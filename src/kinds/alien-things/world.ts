@@ -2,14 +2,14 @@
  * What stands, grows, walks and hangs in the places of the old makers of alien worlds (src/makers/alien), as they made it and where they put it.
  * Imagined: only on worlds whose land says so.
  */
-import type { Mist } from '../../core/mist';
-import { madeCell } from '../../engine/made-land';
+import type { Mist } from '../../core/matter/mist';
+import { madeCell } from '../../engine/things/made-land';
 import { type Copy, item, laidKind } from '../../makers/craft/laid/kind';
 import { alienLaid, alienMaker, decksOf, hazeOf, lampsIn, lifeMist, mistOf } from '../../makers/alien/maker';
 import { alienScene } from '../../makers/alien/places';
-import { isFlat } from '../../makers/alien/stems';
+import { isFlat } from '../../makers/alien/life/stems';
 import type { V3 } from '../../makers/craft/laid/scene';
-import { drop } from '../../makers/alien/old/wild-worlds/land.ts';
+import { drop } from '../../makers/alien/wild-worlds/land.ts';
 
 export const alienThings = laidKind('alien-things', alienMaker, {
   under: ['body'], imagined: true, sceneMs: 15000,

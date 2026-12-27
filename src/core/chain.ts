@@ -1,7 +1,7 @@
 /**
  * The one chain of seeds: universe -> group -> galaxy -> place -> system -> body -> world -> land -> community -> species -> stand -> individual -> part. The seed of a thing is made from its parent's, the name of its layer and its place in the parent:
  * a whole number that never changes, a cell of a lattice, or a name. So the same address gives the same thing, whoever asks, in any order, and a new thing never changes an old one.
- * No maker has a seed of its own: it takes one from here. The mixing is core/stream.ts, whose bits are the same in shaders and in Rust.
+ * No maker has a seed of its own: it takes one from here. The mixing is core/stream/index.ts, whose bits are the same in shaders and in Rust.
  *
  *   const oak = byName(childOf(world, 'community', region), 'species', 'tree 3'), mine = inCell(oak, 'individual', face, level, i, j), lean = draw(mine, 'tree.lean');
  *

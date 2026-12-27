@@ -1,6 +1,6 @@
 import { succeeded, type Result } from '../../core/result';
-import type { V3 } from '../../core/sunlight';
-import type { Moment } from '../../universe/clock';
+import type { V3 } from '../../core/light/sunlight';
+import type { Moment } from '../../universe/time/clock';
 import { add, clamp, cross, dot, scale, unit } from '../land/noise';
 import type { DepthZone, WaterLayerKind, WildSeaZone } from './depth';
 import type { WatersFace, WatersFault } from './face';

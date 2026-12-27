@@ -1,8 +1,8 @@
 import type { SoundEventKind } from '../events';
 import { highestHz, type Making } from '../making';
-import { REFERENCE_AIR, samePower } from '../medium';
-import { addNoise, shareOfPower } from '../noise';
-import { pascalAt1m, wingPowerW } from '../power';
+import { REFERENCE_AIR, samePower } from '../wave/medium';
+import { addNoise, shareOfPower } from '../wave/noise';
+import { pascalAt1m, wingPowerW } from '../wave/power';
 import { comesAndGoes } from '../schedule';
 import { cyclesAt, TWO_PI, wandering } from '../time';
 

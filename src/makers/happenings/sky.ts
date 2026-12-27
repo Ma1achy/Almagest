@@ -1,7 +1,7 @@
-import type { V3 } from '../../core/sunlight';
-import { rate, seconds, window, type Moment } from '../../universe/clock';
+import type { V3 } from '../../core/light/sunlight';
+import { rate, seconds, window, type Moment } from '../../universe/time/clock';
 import { sin } from '../../universe/det';
-import { places, turnOf } from '../../universe/systems/orbit';
+import { places, turnOf } from '../../universe/systems/orbits/orbit';
 import { periodOf, stars, type Body, type StarSystem } from '../../universe/systems/record';
 import { MOST_TOLD, overlaps, type Happening, type HappeningLaw, type Span, type Told } from './record';
 
@@ -37,7 +37,7 @@ const ABOUT_A_ROUND = 16, SAMPLED = 1n;
 const everyStep = (periodS: number): bigint => (1n << 160n) / (rate(periodS) * BigInt(ABOUT_A_ROUND)) + SAMPLED;
 const roundsOf = (span: Span, every: bigint) => Number((span.to - span.from) / every);
 
-// source: the ground's axes are the body's own with the middle one turned about (engine/body/system.ts, rows of `spheres`).
+// source: the ground's axes are the body's own with the middle one turned about (engine/worlds/system/index.ts, rows of `spheres`).
 export function upAt(system: StarSystem, world: Body, onGround: V3, t: Moment): V3 {
   const [x, y, pole] = turnOf(system, world, t);
   return [0, 1, 2].map(k => x[k]! * onGround[0] - y[k]! * onGround[1] + pole[k]! * onGround[2]) as V3;

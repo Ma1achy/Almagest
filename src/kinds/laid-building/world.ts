@@ -1,9 +1,9 @@
-import { meshLevels } from '../../engine/surface/mesh-levels';
+import { meshLevels } from '../../engine/surface/level/mesh';
 /** One house laid of bricks under a tiled roof: from boxes far off to every brick and tile near by. It stands where it is put; settlements will put it. */
 import { facesOf } from '../../engine/solid/bodies';
 import { worldKind, type Made } from '../../engine/kind';
-import { NONE, materialRow, type MaterialRow, type V3 } from '../../core/matter-types';
-import { substance } from '../../engine/matter/substances';
+import { NONE, materialRow, type MaterialRow, type V3 } from '../../core/matter/types';
+import { substance } from '../../engine/matter/surface/substances';
 import { BRICK, COURSE, Mason, PART, at, face, type Face, type Hole } from './mason';
 
 /** `wall`: which of the four faces (0 front, 1 right, 2 back, 3 left); `u` from its left corner, m. Heights go by whole courses. */

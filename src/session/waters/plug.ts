@@ -4,7 +4,7 @@ export default {
   id: 'waters',
   name: 'Seas and standing water',
   ticket: 'waters',
-  fields: { open: () => import('../../search/field-waters').then(m => m.waterFields) },
+  fields: { open: () => import('../../search/field/world/waters').then(m => m.waterFields) },
   verbs: [{
     name: 'water', words: 'worlds|at|tides|waves|depth|float|harbour BODY LAT LON|cut BODY LAT LON LAT LON|debug BODY level|flow|depth|waves|tides|ice|zones|budget BODY|balance BODY [PLACES]',
     inputs: 'action? body? first? second? third? fourth?', example: 'water worlds', needs: 'a visited star (go star)', options: ['at', 'change', 'height', 'distance'],

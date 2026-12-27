@@ -1,4 +1,4 @@
-import { erf } from '../../core/erf';
+import { erf } from '../../core/math/erf';
 import { failed, succeeded, type Result } from '../../core/result';
 import {
   EV,
@@ -11,7 +11,7 @@ import {
   planck,
   thermal,
   umOfNu,
-} from '../../core/spectrum-domain';
+} from '../../core/light/spectrum-domain';
 import type { LightFault } from './faults';
 
 // source: 1 erg/s = 1e-7 W, 1 cm^2 = 1e-4 m^2, so 1 erg s^-1 cm^-2 sr^-1 Hz^-1 = 1e-3 W m^-2 sr^-1 Hz^-1.

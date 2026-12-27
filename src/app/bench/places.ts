@@ -1,9 +1,9 @@
 import { USUAL_UNIVERSE } from '../../names/universe';
 import { numberOf, readNumber } from '../../names/number';
-import type { Where } from '../../names/where';
+import type { Where } from '../../names/place/where';
 import { galaxySeed, starSeed, type StarPlace } from '../../universe/address';
 import type { Address } from '../../universe/interface';
-import { SCENE_RD } from '../../core/dynamics-units';
+import { SCENE_RD } from '../../core/math/dynamics-units';
 import SURFACE from './surface-places.json';
 
 export const BENCH_PLACE_SET_VERSION = '2026-12-26.2';

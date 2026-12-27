@@ -1,12 +1,12 @@
 /**
  * Discs from above at several settings of `uneven`, without a graphics card: the mean gas column of the engine's own processor maps
- * (gas-maps.ts) times the table of makers/galaxy/physics/gas/uneven.ts. No light, no fine noise. A check of shape, not a picture.
+ * (gas-maps.ts) times the table of makers/galaxy/physics/gas/flow/uneven.ts. No light, no fine noise. A check of shape, not a picture.
  *   npx vite-node tools/galaxies/uneven.ts OUT.pgm PRESET[:SEED] ...      (a row a disc, a column a setting: 0, 1, 2)
  */
 import { writeFileSync } from 'node:fs';
-import { PRESETS } from '../../src/makers/galaxy/procedural';
-import { buildGasMaps } from '../../src/makers/galaxy/physics/dust/gas-maps';
-import { unevenAt } from '../../src/makers/galaxy/physics/gas/uneven';
+import { PRESETS } from '../../src/makers/galaxy/presets/procedural/index';
+import { buildGasMaps } from '../../src/makers/galaxy/physics/dust/gas/maps';
+import { unevenAt } from '../../src/makers/galaxy/physics/gas/flow/uneven';
 import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
 import type { ProceduralGalaxyParams } from '../../src/makers/galaxy/types';
 

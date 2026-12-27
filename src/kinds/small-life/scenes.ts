@@ -1,6 +1,6 @@
 import { item, type Copy, type Laid, type Thing } from '../../makers/craft/laid/kind';
 import { onSite, type KindScene } from '../../engine/scene';
-import type { SmallAsk } from '../../makers/fauna/small/small';
+import type { SmallAsk } from '../../makers/fauna/small/index';
 import { smallLaid } from './index';
 
 /** One animal by itself, as the makers' own check asks for it, as large in the picture as any other. */

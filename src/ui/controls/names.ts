@@ -1,5 +1,5 @@
 /** What keys, buttons and fingers are called, for hints that follow the device in the hand. */
-import { GLYPHS } from '../dots';
+import { GLYPHS } from '../drawing/dots';
 import { deviceOf, type Binding, type Device } from './inputs';
 import type { Family } from './pads';
 

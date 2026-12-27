@@ -3,7 +3,7 @@
  *
  * For a new maker, `Example` in src/place/example.wasm:
  *   const core = wasmCore<Example>('example', () => new URL('./example.wasm', import.meta.url), '0123456789ab');
- * - The version is the first twelve signs of the file's sha256; tests/unit/wasm-paths.test.ts fails when they part. What is kept between visits (`keep` of a job) goes by it.
+ * - The version is the first twelve signs of the file's sha256; tests/unit/core/wasm-paths.test.ts fails when they part. What is kept between visits (`keep` of a job) goes by it.
  * - The address stands in the file that asks, in this form, or the build does not find the .wasm.
  * - Its Rust lies beside it, with Cargo.toml and Cargo.lock. Build: RUSTFLAGS="--remap-path-prefix $HOME=/build" cargo build --release --target wasm32-unknown-unknown,
  *   and no env!("CARGO_MANIFEST_DIR") in what is built: the flag does not reach that.

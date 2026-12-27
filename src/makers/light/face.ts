@@ -1,20 +1,20 @@
 import { unhandled, type Result } from '../../core/result';
-import type { Moment } from '../../universe/clock';
+import type { Moment } from '../../universe/time/clock';
 import { airGives, airTakes } from './adapters/air';
-import { deadStarGives, deadStarTakes } from './adapters/dead-stars';
-import { dustGives, dustTakes } from './adapters/dust';
+import { deadStarGives, deadStarTakes } from './adapters/sky/dead-stars';
+import { dustGives, dustTakes } from './adapters/sky/dust';
 import { fireGives, fireTakes } from './adapters/fires';
-import { firstLightGives, firstLightTakes } from './adapters/first-light';
-import { gasGives, gasTakes } from './adapters/gas';
+import { firstLightGives, firstLightTakes } from './adapters/sky/first-light';
+import { gasGives, gasTakes } from './adapters/sky/gas';
 import { groundGives, groundTakes } from './adapters/ground';
-import { holeJetGives, holeJetTakes } from './adapters/holes-jets';
+import { holeJetGives, holeJetTakes } from './adapters/sky/holes-jets';
 import { livingBodyGives, livingBodyTakes } from './adapters/living-bodies';
 import { seaGives, seaTakes } from './adapters/seas';
 import { shipGives, shipTakes } from './adapters/ships';
-import { starGives, starTakes } from './adapters/stars';
+import { starGives, starTakes } from './adapters/sky/stars';
 import { swarmGives, swarmTakes } from './adapters/swarms';
 import { townGives, townTakes } from './adapters/towns';
-import { webGives, webTakes } from './adapters/web';
+import { webGives, webTakes } from './adapters/sky/web';
 import { worldGives, worldTakes } from './adapters/worlds';
 import {
   FULL_SPECTRUM_BAND,

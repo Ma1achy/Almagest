@@ -49,7 +49,7 @@ export class SplatBufferWriter {
   readonly capacity: number;
   count = 0;
   /** Point stars this returns false for belong to another catalogue
-   * (makers/galaxy/scene/solar-neighbourhood.ts) and are not written. */
+   * (makers/galaxy/scene/stellar/solar-neighbourhood.ts) and are not written. */
   keepStar?: (x: number, y: number, z: number, lum1e6Lsun: number) => boolean;
 
   constructor(capacity: number) {

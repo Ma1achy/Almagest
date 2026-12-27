@@ -1,9 +1,9 @@
 import { failed, succeeded, type Result } from '../../core/result';
-import { steps, type Moment } from '../../universe/clock';
+import { steps, type Moment } from '../../universe/time/clock';
 import type { Common } from '../../universe/common';
 import { PHYSICS } from './constants';
 import { course as courseOf, grown, infection, LAW, OWNERS, type Phase, type Stage } from './rules';
-import { seenCoverFromDirection } from './cover';
+import { seenCoverFromDirection } from './growth/cover';
 import { assembleStarLifeFace, starLifeFaceAt, type StarLifeFace } from './face';
 import {
   DEFAULT_HUNTER_LETHAL_N2_BAR,
@@ -12,15 +12,15 @@ import {
   type HostReason,
   type StarHost,
 } from './host';
-import { evaluateStarLifeLevels } from './levels';
-import { evenly } from './mat';
-import { ASTROPHAGE_PARTICLE, particleCountsOf } from './particles';
-import { crowdAt, crowdDepth, LAND } from './quarry';
-import { spreadToStarAt, type PlacedHost, type SpreadFault, type StarSpreadAsk } from './spread';
-import { KEPT_ARC_FIELD, type Vec3 } from './surface-noise';
-import { traceWindSpiralStrand } from './wind-spiral';
-import { strands as strandsOf } from './arc';
-import { approvedArc, straightFlightS } from './flown';
+import { evaluateStarLifeLevels } from './growth/levels';
+import { evenly } from './growth/mat';
+import { ASTROPHAGE_PARTICLE, particleCountsOf } from './flight/particles';
+import { crowdAt, crowdDepth, LAND } from './flight/quarry';
+import { spreadToStarAt, type PlacedHost, type SpreadFault, type StarSpreadAsk } from './growth/spread';
+import { KEPT_ARC_FIELD, type Vec3 } from './growth/surface-noise';
+import { traceWindSpiralStrand } from './growth/wind-spiral';
+import { strands as strandsOf } from './flight/arc';
+import { approvedArc, straightFlightS } from './flight/flown';
 
 export interface DebugCoverMark {
   readonly positionM: Vec3;
@@ -330,7 +330,7 @@ export function starLifeOfStar(host: StarHost, how: Common): object {
 
 const ALLOWED_VERB_ACTIONS = ['inspect', 'why', 'timeline', 'particle'] as const;
 
-// source: MCP & bare-engine data verb handler (ui/verbs.mjs & ui/bare-agent.ts contract).
+// source: MCP & bare-engine data verb handler (ui/verbs.mjs & ui/agent/serve.ts contract).
 export function runStarLifeVerb(request: {
   readonly action?: string;
   readonly galaxySeed: number;

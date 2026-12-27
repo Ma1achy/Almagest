@@ -5,12 +5,12 @@ import type { AshSpec } from '../planet-lava/scene-ash.ts';
 import type { Vent } from '../planet-lava/scene-land.ts';
 import { MAT, type Patch } from './page.ts';
 import { type Clim, type Disc, EARTHLOOK, type Look } from './scene.ts';
-import * as F from './forms.ts';
-import * as R from './forms-rock.ts';
-import * as H from './forms-hot.ts';
-import * as O from './forms-worlds.ts';
-import * as M from './forms-more.ts';
-import * as J from './forms-join.ts';
+import * as F from './forms/index.ts';
+import * as R from './forms/rock.ts';
+import * as H from './forms/hot.ts';
+import * as O from './forms/worlds.ts';
+import * as M from './forms/more.ts';
+import * as J from './forms/join.ts';
 import { type Throw, jets } from './gas.ts';
 
 const unit = (a: number[]) => { const l = Math.hypot(...a); return a.map(x => x / l); };

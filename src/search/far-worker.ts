@@ -1,8 +1,8 @@
 // A star of a galaxy nobody is in, by its address: what makes that galaxy's star field is large, so it has a worker of its own, begun with the first such question (search/worker.ts).
-import { isAddress, type GalaxyAt, type StarAt, type V3 } from '../names/where';
+import { isAddress, type GalaxyAt, type StarAt, type V3 } from '../names/place/where';
 import type { ProceduralGalaxyParams } from '../makers/galaxy/types';
 import type { StarPlace } from '../universe/address';
-import type { Now } from '../universe/now';
+import type { Now } from '../universe/time/now';
 import { galaxiesOf, type Common } from '../universe/common';
 import { openCatalogue } from '../universe/catalogue';
 import { FarStars } from './far';

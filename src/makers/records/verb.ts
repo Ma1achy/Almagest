@@ -1,15 +1,15 @@
 import { failed, succeeded, type Result } from '../../core/result';
-import type { Bases } from './bases';
-import { blend } from './blend';
-import { descentOf } from './descent';
+import type { Bases } from './design/bases';
+import { blend } from './design/blend';
+import { descentOf } from './design/descent';
 import { draw } from './draw';
 import { sayFault, type RecordFault } from './faults';
-import { fits } from './fits';
+import { fits } from './design/fits';
 import { CAUSES, type Cause, type DesignRecord, type Imagined, type Place, type RecordKind, type Where } from './form';
-import { lend } from './lend';
-import { read, written } from './recipe';
+import { lend } from './design/lend';
+import { read, written } from './design/recipe';
 import { sheetOf } from './sheet';
-import { vary } from './vary';
+import { vary } from './design/vary';
 
 interface Ask { readonly args: readonly string[]; readonly flags: Readonly<Record<string, unknown>> }
 type Answer = Result<object, RecordFault>;

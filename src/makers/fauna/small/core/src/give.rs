@@ -1,4 +1,4 @@
-//! A staged picture, or one animal, as numbers for the engine: metres, materials by law 75 (src/makers/fauna/small/small.wgsl), meshes of six materials at most. Strands become three-sided prisms.
+//! A staged picture, or one animal, as numbers for the engine: metres, materials by law 75 (src/makers/fauna/small/draw.wgsl), meshes of six materials at most. Strands become three-sided prisms.
 use crate::{build::{self, Pose}, cast, geo::*, life, look::*, m::*, trace::Scene, Args};
 use std::collections::BTreeMap;
 

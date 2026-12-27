@@ -1,9 +1,9 @@
 /** Rows of a star of gas at a scene's camera, for draw-gas.py: node gas-rows OUT ID WIDTH HEIGHT LINES [light.f32]. LINES 0: its lines left out; 1: the first family in red, the second in green, each at 1, every black body at 1 as well; 2: those black bodies alone, to be taken off again. The last: the study's own table of light in place of ours. */
 import fs from 'node:fs';
-import { gasRows, GasRows } from '../../../src/kinds/star/gas-star';
+import { gasRows, GasRows } from '../../../src/kinds/star/gas/star';
 import { glowRows } from '../../../src/kinds/star/neutron';
-import { GASSY_PLACES } from '../../../src/ui/places';
-import { GASSY, gassySystem, type GassyName } from '../../../src/universe/systems/gassy';
+import { GASSY_PLACES } from '../../../src/ui/place/index';
+import { GASSY, gassySystem, type GassyName } from '../../../src/universe/systems/air/gassy';
 type V3 = [number, number, number];
 const [out, id, width, height, lines, light] = process.argv.slice(2), p = GASSY_PLACES.find(x => x.id === id)!, k = GASSY[p.system.compact as GassyName], { eye, look, up, fov } = p.view!, b = gassySystem(p.system as never).bodies[0]!;
 const unit = (v: V3): V3 => { const l = Math.hypot(...v); return v.map(x => x / l) as V3; }, cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a: readonly number[], b: readonly number[]) => a.reduce((s, x, i) => s + x * b[i]!, 0);

@@ -1,4 +1,4 @@
-import { listSpaceBasesByGroup, SPACE_GROUPS, type SpaceBaseSourceGroup, type SpaceDesignBase } from '../../space-works/bases';
+import { listSpaceBasesByGroup, SPACE_GROUPS, type SpaceBaseSourceGroup, type SpaceDesignBase } from '../../space-works/design/bases';
 import { HOLDS, type Family } from '../family';
 import type { Choice, Handles, NumberHandle, Path } from '../form';
 import { FRAME } from '../sketch/svg';

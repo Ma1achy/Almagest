@@ -1,6 +1,6 @@
 import { type Birth, bodies } from './record';
 import type { BirthTables } from './made';
-import type { V3 } from '../../core/sunlight';
+import type { V3 } from '../../core/light/sunlight';
 import { starSpec, planetLight, otherStar } from './optics';
 
 const STAR_SHOWN = .02;

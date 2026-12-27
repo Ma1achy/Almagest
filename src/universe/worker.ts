@@ -2,10 +2,10 @@
 import { answering } from '../core/spawn';
 import { openCatalogue, type Options, type Sky } from './catalogue';
 import type { Cone, FarEntries, Place } from './interface';
-import { firstSky } from './first-sky';
-import { prepareSky } from './sky-batch';
-import type { Call, Reply } from './pool';
-import type { Survey } from './survey';
+import { firstSky } from './sky/opening';
+import { prepareSky } from './sky/batch';
+import type { Call, Reply } from './web/pool';
+import type { Survey } from './address/survey';
 
 /** An answer in parts lets others be heard after so many ms. */
 const SLICE = 12;
@@ -29,7 +29,7 @@ export function serve(post: (m: Reply, transfer: ArrayBuffer[]) => void) {
         return;
       }
       const from = method === 'stream' || method === 'survey' ? args[1] as Place | undefined : undefined;
-      const value = method === 'survey' ? (await import('./survey')).survey(sky!, args[0] as Cone)
+      const value = method === 'survey' ? (await import('./address/survey')).survey(sky!, args[0] as Cone)
         : method === 'stream' ? sky!.stream(args[0] as Cone)
         : await (sky as unknown as Record<string, (...a: unknown[]) => unknown>)[method]!(...args);
       if (value && typeof value === 'object' && Symbol.iterator in value && 'next' in value) {

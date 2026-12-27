@@ -1,17 +1,17 @@
-/** A kind's scene put on the built-in dry world (engine/body/scene.ts twoSuns): at a flat place where its first sun stands as high as the scene asks. For the bench and for tests. */
+/** A kind's scene put on the built-in dry world (engine/worlds/scene.ts twoSuns): at a flat place where its first sun stands as high as the scene asks. For the bench and for tests. */
 import type { AnyKind, Item } from '../../src/engine/kind';
 import type { KindScene } from '../../src/engine/scene';
-import { inFrame, standing } from '../../src/engine/stand';
+import { inFrame, standing } from '../../src/engine/level/stand';
 import type { Things } from '../../src/engine/things';
-import { mat3ToQuat, type CameraState } from '../../src/core/camera';
-import { convert, convertVector, PC_PER_KM } from '../../src/core/frames';
+import { mat3ToQuat, type CameraState } from '../../src/core/camera/state';
+import { convert, convertVector, PC_PER_KM } from '../../src/core/camera/frames';
 import { groundOf } from '../../src/engine/surface/frame';
 import type { Maker } from '../../src/makers/ground/makers';
-import { direction, faceOf, finestLevel } from '../../src/core/cube';
-import { groundHeight, world as worldOf } from '../../src/kinds/planet/land/relief';
+import { direction, faceOf, finestLevel } from '../../src/core/math/cube';
+import { groundHeight, world as worldOf } from '../../src/kinds/planet/land/ground/relief';
 import { wet } from '../../src/kinds/planet/living/record';
-import { systemFrames, type BodyScene } from '../../src/engine/body/scene';
-import { flightFrames } from '../../src/universe/scene-frames';
+import { systemFrames, type BodyScene } from '../../src/engine/worlds/scene';
+import { flightFrames } from '../../src/universe/time/scene-frames';
 import { spotOn, underSun } from '../ground/spots';
 import { onOrbit } from '../../src/makers/made/orbit';
 import { placeAt } from '../../src/engine/way';

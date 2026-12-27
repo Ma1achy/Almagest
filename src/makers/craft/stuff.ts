@@ -1,6 +1,6 @@
 /** What made things are of: a number for each, as the corners carry it and the shader reads it, and the material it stands for. */
-import { substance } from '../../engine/matter/substances';
-import { NONE, materialRow, type MaterialRow } from '../../core/matter-types';
+import { substance } from '../../engine/matter/surface/substances';
+import { NONE, materialRow, type MaterialRow } from '../../core/matter/types';
 
 /** Names of the materials, in the order of their numbers. Some have a pattern of their own in craft.wgsl. */
 export const STUFF = ['blanket', 'white', 'alu', 'steel', 'gold', 'foil', 'cell', 'amber', 'cooler', 'hot', 'dark', 'rubber', 'glass', 'yellow', 'bell', 'niobium'] as const;

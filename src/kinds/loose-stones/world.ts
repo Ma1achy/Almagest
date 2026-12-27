@@ -1,14 +1,14 @@
-import { meshLevels } from '../../engine/surface/mesh-levels';
+import { meshLevels } from '../../engine/surface/level/mesh';
 import { measure, worst } from '../../engine/surface/measure';
 /** Broken stones lying about on dry ground, from boulders of 4 m to pebbles of 6 cm: one thing is a patch of stones of one size. Smaller ones belong to the ground's own matter. */
 import { worldKind, type Item, type PieceGroup, type Quat } from '../../engine/kind';
-import type { MaterialRow, V3 } from '../../core/matter-types';
+import type { MaterialRow, V3 } from '../../core/matter/types';
 import { worldFor } from '../../engine/fields/near';
 import { cellMiddle, inCell } from '../../engine/place';
-import { onPlace } from '../planet/land/placed';
+import { onPlace } from '../planet/land/made/placed';
 import { facesOf, turnedRows } from '../../engine/solid/bodies';
-import { inFrame, standing, turnTo } from '../../engine/stand';
-import { BLOCKS, BODIES, CELL, STONES, WIDTHS as ALL, chanceOf, covered, lattice, lying } from '../../engine/strewn';
+import { inFrame, standing, turnTo } from '../../engine/level/stand';
+import { BLOCKS, BODIES, CELL, STONES, WIDTHS as ALL, chanceOf, covered, lattice, lying } from '../../engine/things/strewn';
 import { POINT_WORDS, REACH, SHAPES, cut, pointsOf } from './shape';
 
 /** `widthM`: long axis of the largest in the patch; the smallest is half of it. `reachM`: of the whole patch. `seenM`: how far from the eye stones of this size are drawn. */
@@ -35,7 +35,7 @@ export function patch(n: number, place: Item<Patch>['place'], widthM: number, ma
   return { n, place, data: { widthM, material, seenM: SEEN * widthM, reachM: body + Math.max(...pieces.map(s => Math.hypot(...s.at))) }, pieces, groups };
 }
 
-/** Shares of the width that a level is off by in 98 of 100 places (tests/unit/kinds/loose-stones.test.ts measures them); sharp corners are cut by up to three times that. */
+/** Shares of the width that a level is off by in 98 of 100 places (tests/unit/kinds/loose-stones/index.test.ts measures them); sharp corners are cut by up to three times that. */
 export const OFF = [0.1, 0.06, 0.012, 0.002] as const;
 /** The library is the same for every patch. */
 const LIBRARY_KEY = {};

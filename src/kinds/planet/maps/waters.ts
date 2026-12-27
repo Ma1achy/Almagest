@@ -1,12 +1,12 @@
 import { broken } from '../../../core/result';
-import type { V3 } from '../../../core/sunlight';
-import type { Moment } from '../../../universe/clock';
+import type { V3 } from '../../../core/light/sunlight';
+import type { Moment } from '../../../universe/time/clock';
 import { cutThroughSea, type SeaCut } from '../../../makers/waters/debug';
 import type { DepthZone } from '../../../makers/waters/depth';
 import { EARTH_HEAT_WM2, openWaters, type WatersFace, type WatersWorld } from '../../../makers/waters/face';
 import { chooseWorldLiquid } from '../../../makers/waters/liquids';
 import { sayWatersFault } from '../../../makers/waters/verb';
-import { watersWorldOf } from '../living/waters-of';
+import { watersWorldOf } from '../living/sea/waters-of';
 import { addMaps, type Known, type WorldMap } from './record';
 import { round } from './worlds';
 

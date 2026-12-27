@@ -1,31 +1,31 @@
 import { succeeded, type Result } from '../../core/result';
-import { direction } from '../../core/cube';
-import { YEAR_S, type Moment, seconds } from '../../universe/clock';
-import { BARRIER_GRID, buildBarrierGraph, type BarrierGraph, type Dir3, type RegionInfo } from './barriers';
-import type { ConditionsDoor, ConditionsFault, Place } from './conditions';
+import { direction } from '../../core/math/cube';
+import { YEAR_S, type Moment, seconds } from '../../universe/time/clock';
+import { BARRIER_GRID, buildBarrierGraph, type BarrierGraph, type Dir3, type RegionInfo } from './habitat/barriers';
+import type { ConditionsDoor, ConditionsFault, Place } from './habitat/conditions';
 import { kindsListedByEra, type EraList, type RegionKind } from './era-list';
 import { speciesFactSheet, type SpeciesFactSheet } from './fact-sheet';
 import { cubeCellAreaM2, sumsOver, type CellSums, type SphereCell } from './fields';
-import { fuelsAt, type Fuels } from './fuels';
+import { fuelsAt, type Fuels } from './habitat/fuels';
 import { differences, settledShare, type Difference } from './losses';
 import { animalPopulationsForMinds, type MindsSummary } from './minds';
-import { numbersNow, type NumbersNow } from './swings';
+import { numbersNow, type NumbersNow } from './habitat/swings';
 import { solvePlaceWeb, type PlaceWeb } from './web';
-import type { LifeWorld } from './world';
+import type { LifeWorld } from './habitat/world';
 
-export type { LifeWorld, LifeChange } from './world';
-export type { Dir3, RegionInfo } from './barriers';
-export type { ConditionsDoor, ConditionsFault, Place, PlaceConditions, WaterHere } from './conditions';
+export type { LifeWorld, LifeChange } from './habitat/world';
+export type { Dir3, RegionInfo } from './habitat/barriers';
+export type { ConditionsDoor, ConditionsFault, Place, PlaceConditions, WaterHere } from './habitat/conditions';
 export type { PlaceSpecies, PlaceWeb, Meal, EcologicalRelation, MatterYear } from './web';
 export type { SpeciesRecord, Role } from './record';
 export type { SpeciesFactSheet } from './fact-sheet';
-export type { Fuels, FuelBed } from './fuels';
+export type { Fuels, FuelBed } from './habitat/fuels';
 export type { MindsSummary } from './minds';
 export type { SphereCell, CellSums } from './fields';
-export { conditionsDoor, movedTo, PATCH_M, UPPER_M } from './conditions';
+export { conditionsDoor, movedTo, PATCH_M, UPPER_M } from './habitat/conditions';
 export { cubeCellAreaM2, fireRisk, isAnimal } from './fields';
-export { evaluateNeeds, homeRealm } from './niche';
-export { isTall } from './matter';
+export { evaluateNeeds, homeRealm } from './habitat/niche';
+export { isTall } from './habitat/matter';
 
 interface RegionLife { readonly stage: EraList['stage']; readonly why: string; readonly ageGyr: number; readonly clades: EraList['clades']; readonly kinds: readonly RegionKind[]; readonly region: RegionInfo }
 type Asked<T> = Result<T, ConditionsFault>;

@@ -1,6 +1,6 @@
 import { byName, childOf, draw, bellDraw } from '../../core/chain';
 import { failed, succeeded, type Result } from '../../core/result';
-import type { Moment } from '../../universe/clock';
+import type { Moment } from '../../universe/time/clock';
 import {
   AU, kepler3, luminosity, shortestDay, starsUnder, worldSeed,
   type Belt, type Body, type Orbit, type StarSystem, type V3,

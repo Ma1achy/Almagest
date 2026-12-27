@@ -1,6 +1,6 @@
-import type { Vec3 } from '../../core/frames';
+import type { Vec3 } from '../../core/camera/frames';
 import { failed, succeeded, type Result } from '../../core/result';
-import { moment, steps as clockSteps, type Moment } from '../../universe/clock';
+import { moment, steps as clockSteps, type Moment } from '../../universe/time/clock';
 import { cellTraversalSummary, evaluateWayStep, minimumCostPerMetreS, type WayMode } from './cost';
 import {
   chordDistanceM,

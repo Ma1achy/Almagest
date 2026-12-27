@@ -1,6 +1,6 @@
 import { broken } from '../../core/result';
 import { BENCH_PLACE_SET_VERSION, type PlaceGroup, type UniversePlace, UNIVERSE_PLACES } from '../bench/places';
-import { stepFlyCamera, type CameraState } from '../../core/camera';
+import { stepFlyCamera, type CameraState } from '../../core/camera/state';
 
 export const SCENE_SET = BENCH_PLACE_SET_VERSION;
 export const RATE = 60;

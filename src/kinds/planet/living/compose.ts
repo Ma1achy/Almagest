@@ -1,23 +1,23 @@
 /** The living ball as an optional part of the body trace (engine/body/parts.ts). A scene without such a ball never asks for it. */
 import { resolveWgslModule } from '../../../engine/gpu/wgsl-modules';
-import type { TracePart } from '../../../engine/body/trace-part.gpu';
-import worldWgsl from './shaders/world.wgsl?raw';
-import shadeWgsl from './shaders/shade.wgsl?raw';
-import oldWeatherWgsl from './shaders/old-weather.wgsl?raw';
-import oldWaterWgsl from './shaders/old-water.wgsl?raw';
-import oldFoamWgsl from './shaders/old-foam.wgsl?raw';
-import cloudReadWgsl from './shaders/cloud-read.wgsl?raw';
-import seaLightWgsl from './shaders/sea.wgsl?raw';
-import waterWgsl from './shaders/water.wgsl?raw';
-import wavesWgsl from './shaders/waves.wgsl?raw';
-import streamWgsl from './shaders/stream.wgsl?raw';
-import streamReadWgsl from './shaders/stream-read.wgsl?raw';
+import type { TracePart } from '../../../engine/worlds/trace-part.gpu';
+import worldWgsl from './world.wgsl?raw';
+import shadeWgsl from './shade.wgsl?raw';
+import oldWeatherWgsl from './air/earth.wgsl?raw';
+import oldWaterWgsl from './sea/reflection.wgsl?raw';
+import oldFoamWgsl from './sea/lace.wgsl?raw';
+import cloudReadWgsl from './air/cloud-read.wgsl?raw';
+import seaLightWgsl from './sea/surface.wgsl?raw';
+import waterWgsl from './sea/water.wgsl?raw';
+import wavesWgsl from './sea/waves.wgsl?raw';
+import streamWgsl from './stream/index.wgsl?raw';
+import streamReadWgsl from './stream/read.wgsl?raw';
 import seaCommonWgsl from '../shaders/sea-common.wgsl?raw';
 import seaReadWgsl from '../shaders/sea-read.wgsl?raw';
-import rimsWgsl from './shaders/rims.wgsl?raw';
-import giantWgsl from './shaders/giant.wgsl?raw';
+import rimsWgsl from './air/rims.wgsl?raw';
+import giantWgsl from './giants/model.wgsl?raw';
 
-export const LIVING_SOURCES = { 'kinds/planet/living/shaders/rims.wgsl': rimsWgsl, 'kinds/planet/living/shaders/world.wgsl': worldWgsl, 'kinds/planet/living/shaders/shade.wgsl': shadeWgsl, 'kinds/planet/living/shaders/old-weather.wgsl': oldWeatherWgsl, 'kinds/planet/living/shaders/old-water.wgsl': oldWaterWgsl, 'kinds/planet/living/shaders/cloud-read.wgsl': cloudReadWgsl, 'kinds/planet/living/shaders/waves.wgsl': wavesWgsl, 'kinds/planet/living/shaders/water.wgsl': waterWgsl, 'kinds/planet/living/shaders/giant.wgsl': giantWgsl, 'kinds/planet/living/shaders/stream.wgsl': streamWgsl, 'kinds/planet/living/shaders/stream-read.wgsl': streamReadWgsl };
+export const LIVING_SOURCES = { 'kinds/planet/living/air/rims.wgsl': rimsWgsl, 'kinds/planet/living/world.wgsl': worldWgsl, 'kinds/planet/living/shade.wgsl': shadeWgsl, 'kinds/planet/living/air/earth.wgsl': oldWeatherWgsl, 'kinds/planet/living/sea/reflection.wgsl': oldWaterWgsl, 'kinds/planet/living/air/cloud-read.wgsl': cloudReadWgsl, 'kinds/planet/living/sea/waves.wgsl': wavesWgsl, 'kinds/planet/living/sea/water.wgsl': waterWgsl, 'kinds/planet/living/giants/model.wgsl': giantWgsl, 'kinds/planet/living/stream/index.wgsl': streamWgsl, 'kinds/planet/living/stream/read.wgsl': streamReadWgsl };
 /** The wave passes' own readers, with their bindings as the trace's fourth group, and their table as a uniform: the trace has no storage buffer to spare. */
 export const WIND_ROWS = 564;
 /** Rows of that table after the winds: the state of the old sea's foam (old-foam.wgsl `FoamState`), its levels, the light of its water, the levels of its lace. */
@@ -51,7 +51,7 @@ function seaText(): string {
   return `${c}\n${r}`;
 }
 /** A living ball drawn whole, its air and clouds with it, in place of the trace's own ground, air and plain sphere. */
-export const livingPart: TracePart = { id: 'living', module: `${resolveWgslModule('kinds/planet/living/shaders/world.wgsl', LIVING_SOURCES)}\n${seaLightWgsl}\n${seaText()}\n${foamText()}`, at: { surface: `if (b.id == living.body && r_px > LAND_PX) {
+export const livingPart: TracePart = { id: 'living', module: `${resolveWgslModule('kinds/planet/living/world.wgsl', LIVING_SOURCES)}\n${seaLightWgsl}\n${seaText()}\n${foamText()}`, at: { surface: `if (b.id == living.body && r_px > LAND_PX) {
   let alive = life(b, id.xy, d, cos_t, select((cos_t - b.cos_a) * (cos_t + b.cos_a), (b.sin_a - sin_t) * (b.sin_a + sin_t), narrow), inside, r_px, pixel);
   light += through * alive.light;
   if (dist == 0.0) { dist = alive.dist; }

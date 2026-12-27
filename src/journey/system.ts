@@ -1,9 +1,9 @@
 // The worlds a journey moves among: fixed ellipses, pure functions of time (docs/modules.md 4.3). This is the least a journey
 // needs to know of the star system record; `kinds/system` can hand it over as it is.
 import { cos, sin } from '../universe/det';
-import { rate, phase, type Moment } from '../universe/clock';
-import { anomaly, atAnomaly, axes, type State } from './conic';
-import { add, across, cross, len, scale, TAU, unit, type V3 } from './vec';
+import { rate, phase, type Moment } from '../universe/time/clock';
+import { anomaly, atAnomaly, axes, type State } from './orbits/conic';
+import { add, across, cross, len, scale, TAU, unit, type V3 } from './orbits/vec';
 
 export interface Orbit { a: number; e: number; inc: number; node: number; peri: number; /** Share of a turn done at the clock's zero. */ turn: number; /** s */ period: number }
 export interface Ring { name: string; inner: number; outer: number; /** Depth seen straight down; under .02 counts as a gap. */ tau: number }

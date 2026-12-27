@@ -1,9 +1,9 @@
 /** A cloud of gas for the studies, and its drawing in three layers: its stars, lines of equal brightness, tone. */
-import { Cells, coverOf, grown } from '../../src/engine/drawn/tone';
-import { fbm3, name, noise3, unit } from '../../src/engine/drawn/chance';
-import { wovenOrder } from '../../src/engine/drawn/order';
-import { outline } from '../../src/engine/drawn/hatch';
-import { levels } from '../../src/engine/drawn/levels';
+import { Cells, coverOf, grown } from '../../src/engine/drawn/marks/tone';
+import { fbm3, name, noise3, unit } from '../../src/engine/drawn/placement/chance';
+import { wovenOrder } from '../../src/engine/drawn/placement/order';
+import { outline } from '../../src/engine/drawn/marks/hatch';
+import { levels } from '../../src/engine/drawn/placement/levels';
 import { add, dot, len, mul, smooth, type Eye3, type Look, type V } from './solid';
 import { calm, type Setup } from './draw-solid';
 

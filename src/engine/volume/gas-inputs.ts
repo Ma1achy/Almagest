@@ -1,6 +1,6 @@
-import { gasInputs } from '../../makers/galaxy/physics/dust/gas-compute';
-import { GAS_MAP_R, hydrogenPerDust } from '../../makers/galaxy/physics/dust/gas-maps';
-import { vtMidplaneRows } from './midplane';
+import { gasInputs } from '../../makers/galaxy/physics/dust/gas/compute';
+import { GAS_MAP_R, hydrogenPerDust } from '../../makers/galaxy/physics/dust/gas/maps';
+import { vtMidplaneRows } from './light/midplane';
 import type { GalaxyStructureContext } from '../../makers/galaxy/subsystems/galaxy-field';
 
 export type GasLayerInputs = ReturnType<typeof gasLayerInputs>;

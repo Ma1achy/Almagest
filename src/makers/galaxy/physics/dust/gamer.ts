@@ -23,10 +23,10 @@
 // filaments sharpen continuously as octaves resolve. z is standardised by
 // the full-spectrum variance (a constant), never a running rms.
 
-import { randF32 } from '../../../../core/rng';
-import { STREAM_PHOTO_DUST } from '../../../../core/streams';
+import { randF32 } from '../../../../core/random/rng';
+import { STREAM_PHOTO_DUST } from '../../../../core/stream/names';
 import { dustFrame, type DustFieldParams, type ShearFn } from './field';
-import baked from '../data/gamer-mean.json';
+import baked from '../data/gamer/mean.json';
 
 // ---------------------------------------------------------------- octave table
 // 16 octaves from the top period (0.35 kpc) reach ~0.01 pc at lacunarity 2,

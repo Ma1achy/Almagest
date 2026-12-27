@@ -1,7 +1,7 @@
 import { bellDraw, byName, childOf, draw } from '../../../core/chain';
-import { MYR_PER_KPC_PER_KMS } from '../../../core/dynamics-units';
+import { MYR_PER_KPC_PER_KMS } from '../../../core/math/dynamics-units';
 import { failed, succeeded, type Result } from '../../../core/result';
-import { YEAR_S, seconds, type Moment } from '../../../universe/clock';
+import { YEAR_S, seconds, type Moment } from '../../../universe/time/clock';
 import { memberRandom } from '../physics/nebular/census';
 import { dyingMass } from '../physics/nebular/chain';
 import { circularSpeedAtKpc, type GalaxyLaws } from './face';

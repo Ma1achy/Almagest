@@ -2,13 +2,13 @@
 //   npx vite-node tools/variety/flight.ts '{"class":"remnants","frames":24,"from":60,"to":1.6,"width":320,"height":180}' > VIEWS.json
 // class: remnants, wind or planetary. from, to: distance in radii. id: which one (else the one of highest surface brightness near the disc's middle with 0.5 to 2 mag in front).
 import { sceneDust, sceneField } from '../../src/makers/galaxy/physics/gas/birthplace';
-import { discMean } from '../../src/makers/galaxy/physics/gas/scene-gas';
+import { discMean } from '../../src/makers/galaxy/physics/gas/scene';
 import { PN_FLOATS } from '../../src/makers/galaxy/physics/planetary/population';
 import { findScenario } from '../../src/makers/galaxy/presets';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
-import { pnGalaxy } from '../../src/engine/volume/pn-galaxy';
+import { generateProceduralSplats } from '../../src/makers/galaxy/presets/procedural/index';
+import { pnGalaxy } from '../../src/engine/volume/scene/pn-galaxy';
 import { ShellKind } from '../../src/kinds/remnant/population';
-import { mat3ToQuat } from '../../src/core/camera';
+import { mat3ToQuat } from '../../src/core/camera/state';
 
 type V3 = [number, number, number];
 const o = { class: 'remnants', frames: 24, from: 60, to: 1.6, turn: 0.5, width: 320, height: 180, fov: 40, av: [0.5, 2], bands: undefined, id: '', obs: { redshiftZ: 0 }, ...JSON.parse(process.argv[2] ?? '{}') } as { class: string; frames: number; from: number; to: number; turn: number; width: number; height: number; fov: number; av: [number, number]; bands?: string[]; id: string; obs: object };

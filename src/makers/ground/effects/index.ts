@@ -2,7 +2,7 @@
  * Effects of air, ice, water and wind over an old place, from cloud/planet-effects (tools/objects/planet-effects: state.rs, shots.rs). None has a switch: a place has a state, and how much of each effect
  * there is follows from it by a law that gives nothing where its means are missing. What hangs in the air goes into the march of the air (engine/body/shaders/mist.wgsl, sort 7, `mist_law`).
  */
-import type { V3 } from '../../../core/sunlight';
+import type { V3 } from '../../../core/light/sunlight';
 import type { CurtainName } from '../../../kinds/aurora/index';
 import type { Maker } from '../makers';
 

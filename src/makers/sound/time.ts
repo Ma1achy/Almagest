@@ -1,6 +1,6 @@
-import { pcg4d, u32ToUnit } from '../../core/rng';
+import { pcg4d, u32ToUnit } from '../../core/random/rng';
 import { seed32, streamId } from '../../core/stream';
-import { SECOND, words, type Moment } from '../../universe/clock';
+import { SECOND, words, type Moment } from '../../universe/time/clock';
 
 export const SAMPLE_RATE_HZ = 48000;
 export const TWO_PI = 2 * Math.PI;

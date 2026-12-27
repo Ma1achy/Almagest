@@ -1,4 +1,4 @@
-import { meshLevels } from '../../engine/surface/mesh-levels';
+import { meshLevels } from '../../engine/surface/level/mesh';
 import { compareShoots } from '../../engine/surface/bunches';
 /**
  * Small plants of the ground: grasses, reeds, flowers, mosses, fungi, by their makers in src/makers/flora/herbs. One thing is a patch of one sort. They stand where the place gives
@@ -6,20 +6,20 @@ import { compareShoots } from '../../engine/surface/bunches';
  */
 import { unrested, worldKind, type Cell, type Item, type PieceGroup, type PlaceContext, type Quat } from '../../engine/kind';
 import { tuftsIn } from '../../makers/ground/core';
-import { grows } from '../planet/land/relief';
-import { ISLE_CELL, islesOver } from '../../engine/isles-over';
+import { grows } from '../planet/land/ground/relief';
+import { ISLE_CELL, islesOver } from '../../engine/things/isles-over';
 import { hanging } from '../floating-isle/strands';
 import { isLiving, isStony } from '../../makers/ground/makers';
 import { HILL, HILL_HIGH } from '../../makers/flora/herbs/hill';
 import { grownAt } from '../../makers/flora/sites/all';
 import { hasBank } from '../../makers/flora/sites/bank';
-import { BANDS, type Sprout } from '../../makers/flora/sites/floor';
+import { BANDS, type Sprout } from '../../makers/flora/sites/wood/floor';
 import { herbTally } from './tally';
-import { NONE, materialRow, type MaterialRow, type V3 } from '../../core/matter-types';
-import { LEAF_M, substance } from '../../engine/matter/substances';
-import { grownCell, madeCell, madeShare } from '../../engine/made-land';
+import { NONE, materialRow, type MaterialRow, type V3 } from '../../core/matter/types';
+import { LEAF_M, substance } from '../../engine/matter/surface/substances';
+import { grownCell, madeCell, madeShare } from '../../engine/things/made-land';
 import { cellMiddle, inCell } from '../../engine/place';
-import { inFrame, standing, turnTo } from '../../engine/stand';
+import { inFrame, standing, turnTo } from '../../engine/level/stand';
 import { FAR, FORMS } from '../../makers/flora/herbs/slots';
 import { APART, RIVER, SALT, WANTS } from '../../makers/flora/herbs/wants';
 import { noise, smooth } from '../../makers/flora/kit';
@@ -131,7 +131,7 @@ function runs(all: readonly Herb[]): Herb[][] {
   const wide = [0, 1, 2].map(i => { const v = all.map(h => h.at[i]!); return v.reduce((a, b) => Math.max(a, b)) - v.reduce((a, b) => Math.min(a, b)); }), i = wide.indexOf(Math.max(...wide)), order = [...all].sort((p, q) => p.at[i]! - q.at[i]!), half = all.length >> 1;
   return [...runs(order.slice(0, half)), ...runs(order.slice(half))];
 }
-/** The own plants of a place made by hand, where its maker puts them (makers/flora/sites/floor.ts). */
+/** The own plants of a place made by hand, where its maker puts them (makers/flora/sites/wood/floor.ts). */
 function* sown(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell, band: number): Iterable<Item<Bed, Herb> | undefined> {
   const body = ctx.body!, made = madeCell(body, cell) ?? grownCell(body, cell, ctx.fields);
   if (!made) return;

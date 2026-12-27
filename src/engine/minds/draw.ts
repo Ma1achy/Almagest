@@ -1,6 +1,6 @@
 import { cos, sin } from '../../universe/det';
-import { SECOND, type Moment } from '../../universe/clock';
-import { FlatScene, SCREEN, Shape, type FlatPoint, type MarkShape } from '../flat-scene';
+import { SECOND, type Moment } from '../../universe/time/clock';
+import { FlatScene, SCREEN, Shape, type FlatPoint, type MarkShape } from '../debug-picture/scene';
 import type { GroupFarSummary, MindActivity, MindRegion, ScheduledMeeting } from '../../makers/minds/index';
 
 const SCREEN_ORIGIN: FlatPoint = [0, 0, 0];

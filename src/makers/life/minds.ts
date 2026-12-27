@@ -1,7 +1,7 @@
 import { byName, draw } from '../../core/chain';
-import type { Moment } from '../../universe/clock';
-import type { MediaUse } from './media';
-import type { NumbersNow } from './swings';
+import type { Moment } from '../../universe/time/clock';
+import type { MediaUse } from './habitat/media';
+import type { NumbersNow } from './habitat/swings';
 import type { Meal, PlaceWeb } from './web';
 
 interface MindPopulation {

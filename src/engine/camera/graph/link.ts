@@ -1,6 +1,6 @@
 import type { ObsState, PersistentGalaxyState } from '../../../makers/galaxy/types';
-import { PHYSICAL_CAMERA_PRESETS } from '../camera-optics';
-import { REGISTERED_BANDS, SURVEY_PRESETS } from '../../../makers/galaxy/spectra';
+import { PHYSICAL_CAMERA_PRESETS } from '../optics';
+import { REGISTERED_BANDS, SURVEY_PRESETS } from '../../../makers/galaxy/spectrum/spectra';
 import { continuousWavelengthTriplet } from '../settings';
 import { CENTRE_UM, wavelengthLabel } from '../../../makers/galaxy/physics/spectrum/passband';
 import { normaliseFilm } from '../../film/rig';

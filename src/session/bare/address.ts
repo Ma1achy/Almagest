@@ -1,15 +1,15 @@
-import { universeFrame } from '../../core/frames';
-import type { Opening } from '../../engine/bare-choice';
+import { universeFrame } from '../../core/camera/frames';
+import type { Opening } from '../../engine/choice';
 import { isUniverse, USUAL_UNIVERSE } from '../../names/universe';
 import { keyOf, openCatalogue, placeOf, webTileOf, type Sky } from '../../universe/catalogue';
-import { HOME } from '../../universe/home';
+import { HOME } from '../../universe/address/home';
 import type { Common } from '../../universe/common';
 import type { Address } from '../../universe/interface';
-import { TODAY } from '../../universe/now';
-import { firstGalaxy } from '../first-galaxy';
-import { webCentreMpc } from '../flight-web';
-import { galaxyIn } from '../galaxy-frame';
-import { addressOf } from '../galaxy-scene';
+import { TODAY } from '../../universe/time/now';
+import { firstGalaxy } from '../galaxy/start';
+import { webCentreMpc } from '../flight/web';
+import { galaxyIn } from '../galaxy/frame';
+import { addressOf } from '../galaxy/scene';
 
 export interface Destination { at: string | null; seed: number; how?: Common }
 

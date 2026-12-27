@@ -1,6 +1,6 @@
-import type { V3 } from '../../core/matter-types';
+import type { V3 } from '../../core/matter/types';
 import type { PieceGroup } from '../../engine/kind';
-import { dimensions, stubM } from '../../makers/flora/old/grow';
+import { dimensions, stubM } from '../../makers/flora/growth/grow';
 import { formOf, nameOf, speciesOf, placeOf, type FormKey } from './form';
 export interface Part { number: number }
 

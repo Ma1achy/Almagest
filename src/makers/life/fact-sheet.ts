@@ -1,9 +1,9 @@
 import type { CladeNode, EraList } from './era-list';
-import { evaluateNeeds, localVariation, reachability, homeRealm, type LocalVariant, type NeedEvaluation } from './niche';
-import type { BarrierGraph } from './barriers';
+import { evaluateNeeds, localVariation, reachability, homeRealm, type LocalVariant, type NeedEvaluation } from './habitat/niche';
+import type { BarrierGraph } from './habitat/barriers';
 import type { SpeciesRecord } from './record';
 import type { PlaceWeb } from './web';
-import type { LifeWorld } from './world';
+import type { LifeWorld } from './habitat/world';
 
 interface PlaceWhy {
   readonly present: boolean;

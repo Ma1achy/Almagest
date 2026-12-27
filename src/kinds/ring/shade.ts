@@ -1,5 +1,5 @@
 /** What the planet does to its ring's light, and the ring to the planet's: tables of scene.py on cloud/ringed-giants (`shadow_table`, `planetshine`, `ringshine`). Lengths in equatorial radii, light over that of a white matt face turned to the star. */
-import type { V3 } from '../../core/sunlight';
+import type { V3 } from '../../core/light/sunlight';
 import type { Rings } from './systems';
 
 /** Light past the edge of a planet with air, by height over the scale height from -60 to 40 (Baum and Code 1953: bending spreads it), times haze. */

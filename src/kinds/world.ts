@@ -18,8 +18,8 @@ import { looseStones } from './loose-stones/world';
 import { placeThings } from './place-things/world';
 import { rockRoof } from './rock-roof/world';
 import { madeThing } from './made-thing/world';
-import { oldWorks } from './old-works/world';
-import { oldTown } from './old-town/world';
+import { works } from './works/world';
+import { ossar } from './ossar/world';
 import { rockPlace } from './rock-place/world';
 import { rockWall } from './rock-wall/world';
 import { spaceShip } from './space-ship/world';
@@ -33,4 +33,4 @@ import { template } from './template/world';
 
 const registered = import.meta.glob<AnyKind>('./*/register-world.ts', { eager: true, import: 'default' });
 
-export const WORLD_KINDS: readonly AnyKind[] = [smallLife, template, looseStones, groundPieces, laidBuilding, tree, farWood, fern, spaceStation, spaceShip, herb, rockWall, beechWood, floatingIsle, standingMist, alienThings, alienWild, alienAnimal, rockRoof, placeThings, fungi, hangingRock, thrownMelt, laidThings, animal, rockPlace, seaLife, seaIsle, oldTown, madeThing, oldWorks, ...Object.values(registered)];
+export const WORLD_KINDS: readonly AnyKind[] = [smallLife, template, looseStones, groundPieces, laidBuilding, tree, farWood, fern, spaceStation, spaceShip, herb, rockWall, beechWood, floatingIsle, standingMist, alienThings, alienWild, alienAnimal, rockRoof, placeThings, fungi, hangingRock, thrownMelt, laidThings, animal, rockPlace, seaLife, seaIsle, ossar, madeThing, works, ...Object.values(registered)];

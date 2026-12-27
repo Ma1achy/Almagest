@@ -3,10 +3,10 @@
  * Causes first: somebody must be able to live there or in the next world, the way must lie over the air and well inside the world's hold, and the sunlight and shadow on it give the station its wings.
  * What it is made of is the business of a kind; this gives it a seed and its place.
  */
-import { LEAF_OXYGEN, oxygenHistory, PEOPLE_AGE_GYR } from '../../universe/systems/oxygen';
+import { LEAF_OXYGEN, oxygenHistory, PEOPLE_AGE_GYR } from '../../universe/systems/air/oxygen';
 import { byName, childOf, draw } from '../../core/chain';
-import type { LaidRecord } from '../../engine/body/scene';
-import type { V3 } from '../../core/matter-types';
+import type { LaidRecord } from '../../engine/worlds/scene';
+import type { V3 } from '../../core/matter/types';
 import { onOrbit } from '../made/orbit';
 import { luminosity, massOf, worldSeed, type Body, type StarSystem } from '../../universe/systems/record';
 

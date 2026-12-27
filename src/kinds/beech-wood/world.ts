@@ -4,9 +4,9 @@
  */
 import { facesOf } from '../../engine/solid/bodies';
 import { worldKind, type Item, type Made, type PieceGroup } from '../../engine/kind';
-import { madeCell } from '../../engine/made-land';
-import type { V3 } from '../../core/matter-types';
-import { standing } from '../../engine/stand';
+import { madeCell } from '../../engine/things/made-land';
+import type { V3 } from '../../core/matter/types';
+import { standing } from '../../engine/level/stand';
 import { ROW, VALLEY_MAKER, woodBunches, woodMesh, woodThings } from '../../makers/ground/core';
 
 /** As things.rs counts them. */

@@ -1,8 +1,8 @@
 // STScI STPSF data 2.3.0. See tools/instrument-audit/stpsf for reduction.
 import { PHYSICAL_CAMERA_PRESETS } from '../config/physical-cameras.gen';
-import { REGISTERED_BANDS } from '../../makers/galaxy/bands.gen';
+import { REGISTERED_BANDS } from '../../makers/galaxy/spectrum/bands.gen';
 import calibration from '../../generated/stpsf.json' with { type: 'json' };
-import type { PhysicalCameraConfig } from './camera-optics';
+import type { PhysicalCameraConfig } from './optics';
 
 const { maps, masks } = calibration;
 const amplitudes = new Map<string, Uint8Array>();

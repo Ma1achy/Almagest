@@ -218,7 +218,7 @@ fn hii_clumps(phi: f32, fp: f32, front: f32) -> f32 {
 // totals near against far (hii-light.test.ts). Without that a region drawn from its map shone up to four times too strong in [O III].
 fn hii_layers(row: u32, s: f32, rho: f32, x: f32) -> vec4f {
   let own = vt_tables[row + HII_LINES];
-  // The accepted look (makers/galaxy/generator/accepted/hii-regions.ts): the same layers in every region, each with a mean of 1.
+  // The accepted look (makers/galaxy/generator/gas/hii-regions.ts): the same layers in every region, each with a mean of 1.
   if (own.z < 0.0) {
     let lo = exp(-s / 0.18) / 0.1793;
     return vec4f(1.0 / (0.6490 * (1.0 + exp((0.35 - s) / 0.08))), 1.0, lo, HII_RIM_MEAN * lo);

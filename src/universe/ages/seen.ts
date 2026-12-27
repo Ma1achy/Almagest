@@ -1,8 +1,8 @@
 import { type Result, succeeded } from '../../core/result';
-import type { Moment } from '../clock';
+import type { Moment } from '../time/clock';
 import type { Common } from '../common';
 import type { Place } from '../interface';
-import type { TimeLimitFault } from '../now';
+import type { TimeLimitFault } from '../time/now';
 import { between } from '../sky';
 import { cosmicInstantAt, momentAtEtaMpc } from './cosmic-time';
 

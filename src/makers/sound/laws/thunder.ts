@@ -1,6 +1,6 @@
 import type { SoundEventKind } from '../events';
 import type { Making } from '../making';
-import { amplitudeLossAt, impedance, type SoundMedium } from '../medium';
+import { amplitudeLossAt, impedance, type SoundMedium } from '../wave/medium';
 import { heardEvents } from '../schedule';
 import { drawFour, TWO_PI } from '../time';
 import { blast, PULSE_LENGTHS, PUSH_SQUARE } from './crackle';

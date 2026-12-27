@@ -1,17 +1,17 @@
-import { CELLS, STORE, direction, nodeAt } from '../../core/cube';
-import type { Vec3 } from '../../core/frames';
-import { TEXEL_PX, fitted, patchOf, texelKm, type GroundView } from '../../kinds/planet/land/ask';
-import { UNMADE_KM, boundsKm, choose, type Read } from '../../kinds/planet/land/choose';
-import type { Page } from '../../kinds/planet/land/pack';
-import { endsOf, unevenOf, type Land } from '../../kinds/planet/land/relief';
-import type { PageMaker } from '../../kinds/planet/land/page-maker';
-import type { Patch } from '../../kinds/planet/land/patch';
-import { ENTRIES, PageTable, type PageName } from '../../kinds/planet/land/table';
-import { SIDE, Underlay, cubeEdges, wall } from '../../kinds/planet/land/under';
-import { groundColour } from '../../engine/flat-cells';
-import type { FlatScene } from '../../engine/flat-scene';
-import { grid } from '../../engine/flat-sphere';
-import { Setbacks } from '../../engine/setbacks';
+import { CELLS, STORE, direction, nodeAt } from '../../core/math/cube';
+import type { Vec3 } from '../../core/camera/frames';
+import { TEXEL_PX, fitted, patchOf, texelKm, type GroundView } from '../../kinds/planet/land/ground/ask';
+import { UNMADE_KM, boundsKm, choose, type Read } from '../../kinds/planet/land/ground/choose';
+import type { Page } from '../../kinds/planet/land/page/pack';
+import { endsOf, unevenOf, type Land } from '../../kinds/planet/land/ground/relief';
+import type { PageMaker } from '../../kinds/planet/land/page/maker';
+import type { Patch } from '../../kinds/planet/land/ground/patch';
+import { ENTRIES, PageTable, type PageName } from '../../kinds/planet/land/page/table';
+import { SIDE, Underlay, cubeEdges, wall } from '../../kinds/planet/land/ground/under';
+import { groundColour } from '../../engine/debug-picture/cells';
+import type { FlatScene } from '../../engine/debug-picture/scene';
+import { grid } from '../../engine/debug-picture/sphere';
+import { Setbacks } from '../../engine/jobs/setbacks';
 import type { Extent } from '../../engine/world-level';
 
 // source: requested 2,000 ground patches, plus space for their parents
@@ -177,7 +177,7 @@ export class FlatGround {
       else this.count++;
       return;
     }
-    // source: kinds/planet/land/choose.ts UNMADE_KM, deeper than any ground; of a small ball, the width of a face's texel
+    // source: kinds/planet/land/ground/choose.ts UNMADE_KM, deeper than any ground; of a small ball, the width of a face's texel
     if (!name.level) {
       const lowM = this.uneven ? this.footM - this.radiusM : -Math.min(-UNMADE_KM * 1000, texelKm(this.radiusM / 1000)(0) * 1000);
       const points = this.unmade[name.face] ??= patchMesh(this.radiusM, name, { heightM: new Float64Array((SIDE + 1) ** 2).fill(lowM) } as Patch);

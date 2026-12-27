@@ -1,20 +1,20 @@
-import { cameraEye, type CameraState } from '../../core/camera';
-import type { Frame, Vec3 } from '../../core/frames';
-import { smoothstep01 } from '../../core/smooth';
-import { cameraIn } from '../../core/view-axes';
-import type { BareRequest } from '../../engine/bare-choice';
-import { systemReachM } from '../../engine/body/system-reach';
-import { faded } from '../../engine/flat-cells';
-import { Shape, type FlatScene } from '../../engine/flat-scene';
+import { cameraEye, type CameraState } from '../../core/camera/state';
+import type { Frame, Vec3 } from '../../core/camera/frames';
+import { smoothstep01 } from '../../core/math/smooth';
+import { cameraIn } from '../../core/camera/view-axes';
+import type { BareRequest } from '../../engine/choice';
+import { systemReachM } from '../../engine/worlds/system/reach';
+import { faded } from '../../engine/debug-picture/cells';
+import { Shape, type FlatScene } from '../../engine/debug-picture/scene';
 import { heatColour, planetColour, systemMarkPx, type ChartedBodies } from '../../engine/level-system';
 import type { Cell, Eye, WorldLevel } from '../../engine/world-level';
-import type { Moment } from '../../universe/clock';
+import type { Moment } from '../../universe/time/clock';
 import type { StarSystem } from '../../universe/systems/record';
-import { systemMap } from '../system-map';
-import { moonColour, shipColour } from './system-ink';
-import { SystemNames } from './system-names';
-import { SystemPaths } from './system-paths';
-import { SystemRows } from './system-rows';
+import { systemMap } from '../map/system';
+import { moonColour, shipColour } from '../map/ink';
+import { SystemNames } from '../map/names';
+import { SystemPaths } from '../map/paths';
+import { SystemRows } from '../map/rows';
 
 interface Chart extends ChartedBodies {
   record: StarSystem;

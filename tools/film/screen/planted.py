@@ -2,7 +2,7 @@
 import json, re, subprocess, sys, os, tempfile
 import numpy as np
 here = os.path.dirname(os.path.abspath(__file__)); W, H, N, HZ = 3024, 1890, 240, 120; dot, cols, ROWS = 4, 6, 11; finder = [1, 0, 1, 1, 0, 1, 0, 0]
-G = dict(re.findall(r"'(.)': '([^']*)'", open(here + '/../../../src/ui/dots.ts').read()))
+G = dict(re.findall(r"'(.)': '([^']*)'", open(here + '/../../../src/ui/drawing/dots.ts').read()))
 def line(text):
     out = np.zeros((ROWS, len(finder) + len(text) * cols + 1), np.uint8)
     for x, on in enumerate(finder): out[2:9, x] = on

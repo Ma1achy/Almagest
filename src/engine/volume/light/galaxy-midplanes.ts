@@ -1,0 +1,13 @@
+import { GAS_MAP_PHI, GAS_MAP_R, prepareGasMaps } from '../../../makers/galaxy/physics/dust/gas/maps';
+import type { GeneratedSplatBuffers } from '../../../makers/galaxy/presets/procedural/index';
+import { VT_IDENTITY } from '../../../makers/galaxy/scene/placement';
+import { vtMidplaneRows } from './midplane';
+import { MAX_SYSTEMS, type VtGalaxy } from '../scene/index';
+
+export function gassy(data: GeneratedSplatBuffers) {
+  const all: VtGalaxy[] = data.galaxies ?? [{ ctx: data.structureCtx, place: VT_IDENTITY, carried: data.carried?.field }];
+  return all.filter(g => g.ctx.gas).slice(0, MAX_SYSTEMS);
+}
+
+export const midplanesOf = (data: GeneratedSplatBuffers) => gassy(data).map(({ ctx }) =>
+  vtMidplaneRows(ctx.gas!, ctx, prepareGasMaps(ctx.gas!, ctx, GAS_MAP_R, GAS_MAP_PHI, true).rows, GAS_MAP_PHI));

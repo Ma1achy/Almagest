@@ -1,9 +1,9 @@
 // Search off the main thread. One question at a time: a new one stops the last.
 import { openCatalogue } from '../universe/catalogue';
-import type { Where } from '../names/where';
-import type { StarAt } from '../names/where';
-import type { FieldRequest, fieldService } from './field-service';
-import type { FieldPage } from './field-page';
+import type { Where } from '../names/place/where';
+import type { StarAt } from '../names/place/where';
+import type { FieldRequest, fieldService } from './field/service';
+import type { FieldPage } from './field/page';
 import type { AskFar } from './far-worker';
 import { galaxiesOf, sameSky, NONE } from '../universe/common';
 import { Tagged, type Asked, type Found, type Open, type Reach, type Rings } from './tagged';
@@ -36,7 +36,7 @@ export function serveSearch(post: (m: FromSearch) => void, outside?: Rings) {
     try {
       switch (m.do) {
         case 'field': {
-          pages ??= import('./field-service').then(m => m.fieldService());
+          pages ??= import('./field/service').then(m => m.fieldService());
           const page = (await pages)(m.request);
           post({ id, hits: [], page, done: true });
           return;

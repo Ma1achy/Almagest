@@ -1,13 +1,13 @@
 /** All tables of a feeding pair at a scene's camera, for draw-pair.py: node pair-rows OUT WIDTH [light.f32|-] [flow.u8|-] ID... The study's own table of light and its own flow may stand in place of ours, so that the drawing alone is compared. */
 import fs from 'node:fs';
 import { AT, askFlow, FeedingRows, feedingRows } from '../../../src/kinds/star/feeding';
-import { pairOf } from '../../../src/kinds/star/feeding-pair';
-import { makeFlow, packFlow } from '../../../src/kinds/star/feeding-flow';
-import { makeStar } from '../../../src/kinds/star/feeding-star';
+import { pairOf } from '../../../src/kinds/star/feeding/pair';
+import { makeFlow, packFlow } from '../../../src/kinds/star/feeding/flow';
+import { makeStar } from '../../../src/kinds/star/feeding/star';
 import { glowRows } from '../../../src/kinds/star/neutron';
-import { LAYER_TEXELS, layers } from '../../../src/engine/body/tables';
-import { PAIR_PLACES } from '../../../src/ui/places';
-import { feedsOf, pairSystem } from '../../../src/universe/systems/feeding';
+import { LAYER_TEXELS, layers } from '../../../src/engine/worlds/tables';
+import { PAIR_PLACES } from '../../../src/ui/place/index';
+import { feedsOf, pairSystem } from '../../../src/universe/systems/stars/feeding';
 type V3 = [number, number, number];
 const [out, width, light, flow, ...ids] = process.argv.slice(2), read = (f: string) => new Uint8Array(fs.readFileSync(f)); fs.mkdirSync(out!, { recursive: true });
 const unit = (v: V3): V3 => { const l = Math.hypot(...v); return v.map(x => x / l) as V3; }, cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;

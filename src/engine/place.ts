@@ -1,17 +1,17 @@
 /** Fills the ground round the eye: which cells of which kind are wanted, and the kinds' `place` for those that are new, in the workers. */
-import type { Vec3 } from '../core/frames';
-import { direction, faceOf } from '../core/cube';
-import type { Land } from '../kinds/planet/land/relief';
+import type { Vec3 } from '../core/camera/frames';
+import { direction, faceOf } from '../core/math/cube';
+import type { Land } from '../kinds/planet/land/ground/relief';
 import type { Fields } from './fields/index';
 import { fieldsWith, groundOfCell } from './fields/near';
 import type { FieldId } from './fields/index';
-import type { ItemIndex } from './items';
-import { largest } from './visible';
+import type { ItemIndex } from './things/items';
+import { largest } from './level/visible';
 import { jobKey, PERHAPS_PX, type JobSource, type Jobs } from './jobs';
 import { cellKey, type AnyKind, type Cell, type Item, type PlaceContext, type SettingsSpec, type Tally } from './kind';
 import { atOnce } from '../makers/galaxy/slices';
-import type { V3 } from '../core/matter-types';
-import { cellLevel, chanceIn } from './strewn';
+import type { V3 } from '../core/matter/types';
+import { cellLevel, chanceIn } from './things/strewn';
 
 /** A world whose ground the eye is near. `eyeM`: from its middle, on the axes that turn with the ground. */
 export interface NearGround { body: string; frame: string; radiusM: number; gravity: number; seed: number; eyeM: Vec3; /** How high the ground under the eye lies over the sphere, m; left out: level with it. */ highM?: number; /** What its relief is made from; none: level ground. */ land?: Land }

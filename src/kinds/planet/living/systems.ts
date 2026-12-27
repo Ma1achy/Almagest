@@ -1,4 +1,4 @@
-import { SKY_NAMES } from '../../../engine/body/skies';
+import { SKY_NAMES } from '../../../engine/worlds/light/skies';
 
 export const SYSTEM_LIST = [
   { id: 'two-suns', name: 'Two suns' },

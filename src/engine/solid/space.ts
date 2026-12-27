@@ -4,9 +4,9 @@
  * that a ball about the body is empty and the body jumps to its edge; only inside NEAR are triangles and shapes looked at, one by one.
  * Nothing is sampled along the way, so no speed goes through. Work is limited by a count: when it runs out the body stops short.
  */
-import type { Stuff } from '../../core/matter-types';
-import { ballEntry } from '../../core/ground-contact';
-import { faceOf } from '../../core/cube';
+import type { Stuff } from '../../core/matter/types';
+import { ballEntry } from '../../core/camera/ground-contact';
+import { faceOf } from '../../core/math/cube';
 import { Ground, NOT_MADE, ROCK, gapTriangle, off, type Matter, type Relief } from './ground';
 import { boundOf, gap, gapLine, out, type Cone, type Kind, type Shape } from './shapes';
 import { backOf, boxed, crossed, type Bodies } from './bodies';

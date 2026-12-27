@@ -2,7 +2,7 @@
  * Where a galaxy's planetary nebulae are, how big and how bright. Sources and tags: docs/objects/dying-stars.md.
  */
 import { stellarBudget } from '../galaxy-model';
-import { SCENE_RD } from '../../../../core/dynamics-units';
+import { SCENE_RD } from '../../../../core/math/dynamics-units';
 import { evalDiscWarpZ, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
 import { mix, nebulaClass, rnd, PN_MAX_PC, type NebulaKind } from './shape';
 

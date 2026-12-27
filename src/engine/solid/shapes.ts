@@ -2,7 +2,7 @@
  * Plain solids: ball, round cone (a trunk, a branch, a leg), box, egg (a boulder). All are convex and all give their exact distance, so a
  * swept body can be stopped by planes alone (sweep.ts). A rule that places things gives these; leaves, grass and twigs give nothing.
  */
-import type { Stuff } from '../../core/matter-types';
+import type { Stuff } from '../../core/matter/types';
 import { add, along, aside, clamp, dot, len, mul, sub, type Turn, type V3 } from './vec';
 
 /** What it is, for whoever asks what was touched, and how it is underfoot. */

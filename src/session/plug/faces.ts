@@ -1,6 +1,6 @@
 import { attemptAsync, broken, failed, type Result } from '../../core/result';
 import type { Common } from '../../universe/common';
-import type { FaceFault, FaceName, Faces, Take } from '../../universe/faces';
+import type { FaceFault, FaceName, Faces, Take } from '../../universe/address/faces';
 import type { Plug } from './contract';
 import { circleFrom, giverOf, isOn } from './register';
 

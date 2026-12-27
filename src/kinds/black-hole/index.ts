@@ -1,14 +1,14 @@
 /**
  * Disc of gas round a fed black hole: every bit of it a black body at its own temperature, seen on bent rays. From exp/hole-disc (offline form: cloud/disc-volume-4).
- * The disc's numbers come from its Rust core (core/, hole-disc.wasm); src/kinds/black-hole/shaders/disc.wgsl is its gas; layer.ts draws it.
+ * The disc's numbers come from its Rust core (core/, hole-disc.wasm); src/kinds/black-hole/disc.wgsl is its gas; layer.ts draws it.
  */
-import { DISCS } from '../../universe/systems/hole';
+import { DISCS } from '../../universe/systems/stars/hole';
 import { DiscTables } from './core';
 import { lnStar } from './far';
 import { TORN_STAR } from './feed';
 
-import type { HoleDisc } from '../../universe/systems/hole-disc';
-export { discOf, gravityM, thinDisc, type HoleDisc } from '../../universe/systems/hole-disc';
+import type { HoleDisc } from '../../universe/systems/stars/hole-disc';
+export { discOf, gravityM, thinDisc, type HoleDisc } from '../../universe/systems/stars/hole-disc';
 
 let wasm: Promise<ArrayBuffer> | null = null;
 /** Read when the first disc comes, never at the start. */
@@ -21,4 +21,4 @@ export const makeTables = async (r: HoleDisc) => DiscTables.make(await code(), [
 export const reachRg = (r: HoleDisc) => r.state === 'torn' ? 1.02 * TORN_STAR.reach : 1.5 * r.outerRg;
 /** Kelvin that nothing in the disc passes as seen: the unit of its light in memory is made from it before anything is filled. */
 export const hottest = (r: HoleDisc) => Math.exp(lnStar(r) + 0.3);
-export { SHADOW_RG } from '../../universe/systems/hole';
+export { SHADOW_RG } from '../../universe/systems/stars/hole';

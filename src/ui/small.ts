@@ -1,13 +1,13 @@
 /** A thing of the small world as the interface has it: where the eye is on its way inward, what is told of the picture, and how one goes on. */
-import { cameraFocalPx, cameraPlace, cameraRotationMatrix, type CameraState, type FlightFrames } from '../core/camera';
-import { convert, convertVector, type Frame } from '../core/frames';
-import type { BodyScene } from '../engine/body/scene';
-import { EYES } from '../kinds/small/eyes';
+import { cameraFocalPx, cameraPlace, cameraRotationMatrix, type CameraState, type FlightFrames } from '../core/camera/state';
+import { convert, convertVector, type Frame } from '../core/camera/frames';
+import type { BodyScene } from '../engine/worlds/scene';
+import { EYES } from '../kinds/small/cell/eyes';
 import { ladderOf, aimAt, words, type Ladder } from '../kinds/small/ladder';
-import { frameOf } from '../kinds/small/scene-frame';
+import { frameOf } from '../kinds/small/view/scene-frame';
 import { onSheet, type SmallThing } from '../kinds/small/thing';
 import { wayOff, type SheetPose } from '../kinds/small/way';
-import { turned, unit, type Rows, type V3 } from './travel';
+import { turned, unit, type Rows, type V3 } from './flight/travel';
 
 /** Within this many metres the thing is what one is at. */
 const NEAR_M = 2;

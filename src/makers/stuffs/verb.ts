@@ -1,7 +1,7 @@
 import { failed, succeeded, type Result } from '../../core/result';
-import type { StuffElement } from './elements';
+import type { StuffElement } from './tables/elements';
 import { allStuffs, stuffById, stuffNumbers, type StuffFault } from './face';
-import type { PhysicalNumber, Stuff, StuffKind } from './numbers';
+import type { PhysicalNumber, Stuff, StuffKind } from './tables/numbers';
 
 export type StuffAskFault = StuffFault | { readonly kind: 'no-such-question'; readonly action: string };
 

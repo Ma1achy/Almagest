@@ -1,12 +1,12 @@
 import { failed, succeeded, type Result } from '../../../core/result';
-import { seconds, YEAR_S, type Moment } from '../../../universe/clock';
+import { seconds, YEAR_S, type Moment } from '../../../universe/time/clock';
 import type { Inventory } from '../../../universe/elements';
-import { waterHydrogen } from '../../../universe/systems/condensation';
-import { escapedShare } from '../../../universe/systems/escape';
-import { oxygenHistory } from '../../../universe/systems/oxygen';
+import { waterHydrogen } from '../../../universe/systems/orbits/condensation';
+import { escapedShare } from '../../../universe/systems/air/escape';
+import { oxygenHistory } from '../../../universe/systems/air/oxygen';
 import { EARTH_KG, EARTH_M, G, type Make } from '../../../universe/systems/record';
-import { seaAir, type Gases } from '../../../universe/systems/sea-air';
-import { seawater, type SeaSolution } from '../../../universe/systems/seawater';
+import { seaAir, type Gases } from '../../../universe/systems/air/sea';
+import { seawater, type SeaSolution } from '../../../universe/systems/air/seawater';
 
 export const CHEMISTRY_STAGES = ['magma', 'steam', 'anoxic', 'oxygenating', 'oxic', 'iced', 'frozen', 'dry', 'airless', 'envelope'] as const;
 export type ChemistryStage = typeof CHEMISTRY_STAGES[number];

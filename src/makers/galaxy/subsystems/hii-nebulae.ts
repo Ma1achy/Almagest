@@ -1,9 +1,9 @@
-import { MILKY_WAY } from '../milky-way';
-import { DIG_FRACTION, DIG_HEIGHT_KPC } from '../physics/dust/gas-maps';
-import { reynoldsLayer } from '../physics/gas/reynolds';
-import { ALPHA_B, PC_CM, absorbedRate, nebularFraction, recombination, stromgrenPc, ionisingSite } from '../physics/gas/ionisation';
-import { randF32 } from '../../../core/rng';
-import { STREAM_PHOTO_KNOTS } from '../../../core/streams';
+import { MILKY_WAY } from '../catalogue/milky-way';
+import { DIG_FRACTION, DIG_HEIGHT_KPC } from '../physics/dust/gas/maps';
+import { reynoldsLayer } from '../physics/gas/flow/reynolds';
+import { ALPHA_B, PC_CM, absorbedRate, nebularFraction, recombination, stromgrenPc, ionisingSite } from '../physics/gas/light/ionisation';
+import { randF32 } from '../../../core/random/rng';
+import { STREAM_PHOTO_KNOTS } from '../../../core/stream/names';
 import { SplatArchetype, SplatComponent } from '../types';
 import {
   barHook,
@@ -19,7 +19,7 @@ import {
   spiralArmAngleAtR,
   type GalaxyStructureContext,
 } from './galaxy-field';
-import { emitStarClustersSubsystem, type ObRootDonor } from './star-clusters';
+import { emitStarClustersSubsystem, type ObRootDonor } from './stars/star-clusters';
 import { SplatBufferWriter } from './writer';
 
 function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, count: number,
@@ -42,7 +42,7 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
   const sites = [];
   let photons = 0;
   const bubbles: GalaxyStructureContext['superbubbles'] = [];
-  // The gas sets the rate. The slider only hides the regions near 0, as it does their stars (makers/galaxy/scene/populations.ts).
+  // The gas sets the rate. The slider only hides the regions near 0, as it does their stars (makers/galaxy/scene/stellar/populations.ts).
   const rate = absorbedRate(gas, smoothstep01(0, .05, activity));
   // Regions with a map of their own (ctx.hii) give their own light; the packets keep the share too small for one.
   const unmapped = ctx.hii ? ctx.hii.smoothQ / Math.max(ctx.hii.q, 1) : 1;

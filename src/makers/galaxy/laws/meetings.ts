@@ -1,15 +1,15 @@
 import { failed, succeeded, type Result } from '../../../core/result';
 import { starSeed, type StarPlace } from '../../../universe/address';
-import { YEAR_S, seconds, type Moment } from '../../../universe/clock';
+import { YEAR_S, seconds, type Moment } from '../../../universe/time/clock';
 import { newMapSample, type DeformationMap, type MapSample } from '../scene/deformation';
 import { buildGalaxyScene, groupMembers, type GalaxyScene } from '../scene/galaxy-spec';
 import { galaxyScale } from '../scene/units';
-import { GROUP_LAST_MYR, groupCores, groupFlow, groupPaths } from '../sim/group-sim';
-import { MERGER_TIME_UNIT_MYR } from '../sim/merger-sim';
+import { GROUP_LAST_MYR, groupCores, groupFlow, groupPaths } from '../sim/group';
+import { MERGER_TIME_UNIT_MYR } from '../sim/merger/sim';
 import { buildGalaxyStructureContext, evalDiscWarpZ, type GalaxyStructureContext } from '../subsystems/galaxy-field';
 import type { ProceduralGalaxyParams } from '../types';
 import { atomicColumn, molecularColumn } from '../physics/gas/profiles';
-import { dustToGas, oh12 } from '../physics/gas/metallicity';
+import { dustToGas, oh12 } from '../physics/gas/light/metallicity';
 import type { GalaxyLawsError, Kiloparsecs, Megayears, SolarMasses, Vec3KmS, Vec3Kpc } from './types';
 
 export interface MeetingStarAddress {

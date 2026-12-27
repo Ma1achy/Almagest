@@ -1,4 +1,4 @@
-import type { V3 } from '../../../core/sunlight';
+import type { V3 } from '../../../core/light/sunlight';
 import { DEFAULT_DEPTH_BAR, giantMeanAt, type GiantMean } from '../../../makers/weather/giant-mean';
 import type { GiantRecord } from '../../../makers/weather/records';
 import { molar, type Planet } from '../living/record';

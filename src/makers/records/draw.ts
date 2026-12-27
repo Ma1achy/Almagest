@@ -1,12 +1,12 @@
 import { childOf, draw as chance } from '../../core/chain';
 import { failed, succeeded, type Result } from '../../core/result';
-import type { Bases } from './bases';
-import { blend } from './blend';
+import type { Bases } from './design/bases';
+import { blend } from './design/blend';
 import { sayFault, type RecordFault } from './faults';
-import { fits } from './fits';
+import { fits } from './design/fits';
 import type { DesignRecord, Loan, Place, RecordKind } from './form';
-import { lend } from './lend';
-import { vary } from './vary';
+import { lend } from './design/lend';
+import { vary } from './design/vary';
 
 export interface Drawn { readonly record: DesignRecord; readonly refusals: readonly string[] }
 interface Weighed { readonly design: DesignRecord; readonly weight: number }

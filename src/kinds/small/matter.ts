@@ -1,5 +1,5 @@
 /** Chlorophyll a, C55 H72 Mg N4 O5, from its bonds (matter.py of cloud/inner-zoom): the ring is laid flat from the known distances of its atoms to the metal; the rest hangs on by its bonds and is relaxed by springs on bond lengths and on next-but-one distances. Angstrom. */
-import type { Atoms, Element } from './dense';
+import type { Atoms, Element } from './cell/dense';
 import { u01 } from './noise';
 
 type P3 = [number, number, number];

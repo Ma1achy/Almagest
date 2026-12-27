@@ -1,4 +1,4 @@
-import type { Gases } from '../../universe/systems/sea-air';
+import type { Gases } from '../../universe/systems/air/sea';
 
 export type LiquidKind = 'water' | 'brine' | 'methane' | 'lava' | 'ammonia-water';
 export type OpticalBase = 'water' | 'hydrocarbon' | 'opaque';
@@ -173,7 +173,7 @@ export interface LiquidCauses {
   readonly override?: LiquidRecord;
 }
 
-// source: basalt solidus 1400 K (src/engine/body/grown.ts MELTS), Titan methane liquid span ~85-135 K under CH4/N2 air
+// source: basalt solidus 1400 K (src/engine/worlds/grown.ts MELTS), Titan methane liquid span ~85-135 K under CH4/N2 air
 export function chooseWorldLiquid(causes: LiquidCauses): LiquidRecord | null {
   if (causes.override) return causes.override;
   if (causes.localWarmthK >= 1400 || causes.warmthK >= 1400) return LIQUID_RECORDS.lava;

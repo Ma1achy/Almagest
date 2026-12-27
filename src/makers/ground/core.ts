@@ -14,11 +14,11 @@ const RIVERS = { 'river gravel': 700, 'river torrent': 700, 'river lowland': 700
   /* the planet's own river, whose land is a file of its own */ 'river planet': 900000, 'river planet low': 900000, 'river planet hand': 900000, 'river planet drone': 900000, 'river planet plane': 900000, 'river planet high': 900000, 'river planet orbit': 900000 } as const;
 type River = keyof typeof RIVERS;
 export const isRiver = (m: string): m is River => m in RIVERS;
-/** What lies loose on places that are worlds of their own (engine/made-land.ts): no place to go to. */
+/** What lies loose on places that are worlds of their own (engine/things/made-land.ts): no place to go to. */
 export const LOADS = ['lava cinder'] as const;
 type Load = (typeof LOADS)[number];
 export const MAKERS = ['mars', 'moon', 'valley', 'beech wood', ...(Object.keys(OTHERS) as Other[]).filter((m): m is Exclude<Other, Load> => !(LOADS as readonly string[]).includes(m)), ...Object.keys(RIVERS) as River[]] as const, REACH: Readonly<Record<string, number>> = { mars: 5000, moon: 9000, valley: 9000, 'beech wood': 210, 'wide mars': Infinity, 'wide moon': Infinity, ...OTHERS, ...RIVERS };
-/** The dry and the airless ground without end and without hills: for worlds that have hills of their own (kinds/planet/land/strewn.ts). */
+/** The dry and the airless ground without end and without hills: for worlds that have hills of their own (kinds/planet/land/made/strewn.ts). */
 export const WIDE = ['wide mars', 'wide moon'] as const;
 export type Wide = (typeof WIDE)[number];
 /** A place, or ground without end. */

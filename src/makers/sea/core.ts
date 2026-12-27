@@ -12,7 +12,7 @@ export interface Core {
   water(chl: number, silt: number, chalk: number, cdom: number, screen: number): void; lit(el: number, az: number, wind: number): void;
   land(place: number, cells: number): void; land_map(): void; land_surf(x: number, y: number, dx: number, dy: number, count: number, seconds: number, overM: number): void;
 }
-export const seaCore = wasmCore<Core>('sea', () => new URL('./sea.wasm', import.meta.url), 'fa5e5c90e0fb');
+export const seaCore = wasmCore<Core>('sea', () => new URL('./core.wasm', import.meta.url), 'fa5e5c90e0fb');
 /** Kinds of coast, in the order of shore.rs. */
 export const COASTS = ['beach', 'cove', 'islands', 'rocks', 'lagoon'] as const;
 /** A copy of its last answer: the memory is the next question's. */

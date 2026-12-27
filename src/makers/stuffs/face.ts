@@ -1,9 +1,9 @@
-import type { SolidBody, Substance } from '../../core/matter-types';
+import type { SolidBody, Substance } from '../../core/matter/types';
 import { broken, failed, succeeded, type Result } from '../../core/result';
-import { BASE_STUFF_SEEDS } from './base-table';
-import { EXTRA_STUFF_SEEDS } from './extra-table';
-import { bedOf, buildStuff, expansionOf, heatOf, poresOf, type NamedPhysicalNumber, type Stuff, type StuffSeed } from './numbers';
-import { PLANT_STUFF_SEEDS } from './plant-table';
+import { BASE_STUFF_SEEDS } from './tables/base';
+import { EXTRA_STUFF_SEEDS } from './tables/extra';
+import { bedOf, buildStuff, expansionOf, heatOf, poresOf, type NamedPhysicalNumber, type Stuff, type StuffSeed } from './tables/numbers';
+import { PLANT_STUFF_SEEDS } from './tables/plant';
 
 export interface StuffFault { readonly kind: 'unknown-stuff'; readonly id: string }
 

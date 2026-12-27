@@ -1,7 +1,7 @@
 // Runs in the browser: builds the planet from exported maps and draws frames. Used by shot.mjs (software driver) and timing.html (real hardware).
 import { type PageData, type V3, LIGHT, billowBlock, eastNorth, lin, lonlat, readAir, readPage, skipMaps } from '../../../src/kinds/planet/data';
-import { CHEAP, type Camera, DEFAULT, Planet, REFERENCE, type Settings, type Sources } from '../../../src/kinds/planet/planet';
-import { type BakedPage, type PageKey, PAGE, Solid, type SolidSources, wanted } from '../../../src/kinds/planet/solid';
+import { CHEAP, type Camera, DEFAULT, Planet, REFERENCE, type Settings, type Sources } from '../../../src/kinds/planet/index';
+import { type BakedPage, type PageKey, PAGE, Solid, type SolidSources, wanted } from '../../../src/kinds/planet/solid/pass';
 import { resolveWgslModule } from '../../../src/engine/gpu/wgsl-modules';
 declare const WGSL: Record<string, string>;
 export interface ViewSpec { w: number; h: number; lon: number; lat: number; alt: number; fov: number; pitch: number; head: number; el: number; az: number; gpu: string }

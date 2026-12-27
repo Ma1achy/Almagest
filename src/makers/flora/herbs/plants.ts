@@ -1,7 +1,7 @@
 // Plants of the ground, each a small mesh of true shapes: grasses, reeds, ferns, moss, heather, flowers, brambles, succulents, lichen, fungi; and what lies about: leaves, twigs, stones.
 import { type Scene, GOLD, Mesh, Rand, TAU, type V3, add, along, basis, cross, mad, mix, noise, resmooth, sat, scale, smooth, sub, tube, unit } from '../kit';
 import { type LeafSpec, blade, leaf } from '../leaf';
-import { type Pigment, leafColour, season } from '../../../core/pigment';
+import { type Pigment, leafColour, season } from '../../../core/light/pigment';
 import type { Look, Palette } from './palette';
 export const UP: V3 = [0, 0, 1], ring = (a: number, e = 0): V3 => [Math.cos(a) * Math.cos(e), Math.sin(a) * Math.cos(e), Math.sin(e)];
 export interface Mats { green: number; pale: number; dark: number; grey: number; straw: number; brown: number; stem: number; moss: number; petal: (n: string, c: V3, thin?: number) => number; /** A leaf of given colours, sent back and let through. */ thin: (n: string, refl: V3, tran: V3, rough: number) => number; stone: number; lichen: number; skin: (n: string, c: V3, r?: number) => number; leaf: (n: string, p: Pigment) => number }

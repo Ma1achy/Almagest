@@ -1,14 +1,14 @@
 /** The studied nebulae: objects made and judged one by one on branches of their own, each as the engine draws it (README.md here). */
 import debrisSrc from './shaders/debris.wgsl?raw';
-import gasSrc from './shaders/planetary-gas.wgsl?raw';
-import planetarySrc from './shaders/planetary.wgsl?raw';
-import { debris } from './debris';
-import { planetary, PLANETARY_SEEDS, type PlanetarySeed } from './planetary';
-import noiseSrc from '../../kinds/star/shaders/star-noise.wgsl?raw';
-import netSrc from './shaders/net.wgsl?raw';
-import { net } from './net';
-import edgeSrc from './shaders/edge.wgsl?raw';
-import { edge } from './edge';
+import gasSrc from './planetary/gas.wgsl?raw';
+import planetarySrc from './planetary/pass.wgsl?raw';
+import { debris } from './debris/map';
+import { planetary, PLANETARY_SEEDS, type PlanetarySeed } from './planetary/map';
+import noiseSrc from '../../kinds/star/noise.wgsl?raw';
+import netSrc from './net/pass.wgsl?raw';
+import { net } from './net/map';
+import edgeSrc from './edge/pass.wgsl?raw';
+import { edge } from './edge/map';
 import type { StudyBuild, StudyKind } from './types';
 
 interface Study { name: string; make: () => StudyBuild }

@@ -2,7 +2,7 @@
 import { Dice } from '../planet/giants/dice';
 import type { Sums } from './table';
 import { AU, G, SUN_KG } from '../../universe/systems/record';
-import { interp } from '../../core/table';
+import { interp } from '../../core/math/table';
 import { LAM, noise, step } from './systems';
 
 /** What the laws need of the planet: pull times mass (m3 s-2), radius (m), its bulge J2, distance (m) and mass (kg) of its star, tilt of its pole to that of its orbit (deg). */
@@ -41,7 +41,7 @@ const SPECTRUM = [[.06708, -.16759, 1.10051], [-.20686, 1.3485, -.14164], [.9617
 export function reflects(rgb: readonly number[], sums: Sums): [number, number, number] {
   const s = SPECTRUM.map(m => m[0] * rgb[0]! + m[1] * rgb[1]! + m[2] * rgb[2]!), l = LAM.map(x => interp(x, [.44, .54, .62], s)); return sums.channels.map(c => c.reduce((a, w, i) => a + w * l[i]!, 0)) as [number, number, number];
 }
-/** Rows for the shader (kinds/ring/shaders/ring-tilted.wgsl), twelve numbers each. `seconds`: since the clock's zero; a free ring turns with it. */
+/** Rows for the shader (kinds/ring/tilted.wgsl), twelve numbers each. `seconds`: since the clock's zero; a free ring turns with it. */
 export function tiltRows(h: Host, r: TiltedRing, sums: Sums, seconds = 0): Float32Array<ArrayBuffer> {
   const out = new Float32Array(TILT_ROWS * 4 * TILT_TEXELS), deep = ringlets(r), g = new Dice(r.shade ?? r.seed), knots = Array.from({ length: 40 }, () => .04 * g.normal()), at = knots.map((_, i) => r.a0 + (r.a1 - r.a0) * i / 39), mid = .5 * (r.a0 + r.a1), [node, peri] = turning(h, mid, r.incl ?? 0, r.ecc ?? 0);
   for (let i = 0; i < TILT_ROWS; i++) {

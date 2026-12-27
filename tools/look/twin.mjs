@@ -28,7 +28,7 @@ async function built(contents,define,head,mapped) {
         return found.errors.length ? {errors:found.errors} : {path:found.path,namespace:form==='raw' ? 'raw' : 'url'};
       });
       b.onLoad({filter:/.*/,namespace:'raw'},a=>({contents:readFileSync(a.path,'utf8'),loader:'text'}));
-      b.onLoad({filter:/src\/app\/bare-title\.ts$/},()=>({contents:TITLE_WITHOUT_GLASS,loader:'ts'}));
+      b.onLoad({filter:/src\/app\/title\.ts$/},()=>({contents:TITLE_WITHOUT_GLASS,loader:'ts'}));
       b.onLoad({filter:/\/src\/.*\.ts$/},a=>{
         const text = readFileSync(a.path,'utf8');
         return text.includes('import.meta.glob') ? {loader:'ts',contents:withFiles(text,a.path)} : undefined;

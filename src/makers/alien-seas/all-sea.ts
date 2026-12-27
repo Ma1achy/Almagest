@@ -5,7 +5,7 @@
 import type { LaidMaker } from '../craft/laid/scene';
 import { type IsleScene, afloat } from './isles';
 import { ALL_SEA_PLACES } from './places';
-import { put, reader, seasCore } from './seas';
+import { put, reader, seasCore } from './core';
 
 export const ALL_SEA_ANIMALS = ['rinser', 'glim', 'prybar', 'undertow', 'stairling', 'skimwing', 'hourbell', 'sounder', 'combrower', 'mourner', 'drape', 'ferry', 'picklock'] as const;
 export const PORTERS = ['hand', 'sheaf', 'apron', 'stair'] as const;

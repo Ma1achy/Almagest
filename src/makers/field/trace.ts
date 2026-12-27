@@ -1,7 +1,7 @@
 import { failed, succeeded, type Result } from '../../core/result';
-import type { V3 } from '../../core/sunlight';
+import type { V3 } from '../../core/light/sunlight';
 import { evaluateGaussHarmonicsT, evaluatePointDipoleT, rotateZ } from './harmonics';
-import { starField, type StarField } from './star-law';
+import { starField, type StarField } from './star/law';
 import type {
   FieldFault,
   FieldLevel,

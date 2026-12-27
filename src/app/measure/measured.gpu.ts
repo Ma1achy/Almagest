@@ -35,6 +35,6 @@ export interface Subject {
   boot(): { firstMs: number | null; settledMs: number | null };
 
   replay?(): Promise<void>;
-  heat?(): Promise<{ width: number; height: number; unit: string; values: Uint32Array; rows?: ReturnType<typeof import('../../engine/volume/march-work').marchWork>['rows']; time?: import('../../engine/view-picture').DebugPicture | null } | null>;
+  heat?(): Promise<{ width: number; height: number; unit: string; values: Uint32Array; rows?: ReturnType<typeof import('../../engine/volume/march-work').marchWork>['rows']; time?: import('../../engine/views/picture').DebugPicture | null } | null>;
   close(): void;
 }

@@ -1,5 +1,5 @@
 /** The maps of worlds with ground: heights, climate, water and soils. Every number is read from kinds/planet/living/globe.ts or from the ground itself (ground.ts). */
-import type { V3 } from '../../../core/sunlight';
+import type { V3 } from '../../../core/light/sunlight';
 import { add, dot, scale, unit } from '../../../makers/land/noise';
 import { A, LAKE, REACH, cellOf, lapse, readAt } from '../living/globe';
 import { wet } from '../living/record';

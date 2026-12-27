@@ -3,8 +3,8 @@ import { above, land, pieces, rise } from '../../../src/journey/fly';
 import { HOME } from '../../../src/journey/known';
 import { seams, stateAt, type AnyPiece, type Coast } from '../../../src/journey/record';
 import { System } from '../../../src/journey/system';
-import { flyby, transfer } from '../../../src/journey/transfer';
-import { len, scale, sub } from '../../../src/journey/vec';
+import { flyby, transfer } from '../../../src/journey/orbits/transfer';
+import { len, scale, sub } from '../../../src/journey/orbits/vec';
 
 const sys = new System(HOME), DAY = 86400;
 /** Largest gap between the speed given and the slope of the place, over all pieces. */

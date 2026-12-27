@@ -1,11 +1,11 @@
-import { dipoleGauss, spotShare } from '../field/sun-rows';
+import { dipoleGauss, spotShare } from '../field/star/sun-rows';
 import { share, type Common } from '../../universe/common';
 import { EARTH_KG, gravity, luminosity, ownSeed, stars, type Body, type StarSystem } from '../../universe/systems/record';
-import { nitrogen as nitrogenShare, seaAir } from '../../universe/systems/sea-air';
+import { nitrogen as nitrogenShare, seaAir } from '../../universe/systems/air/sea';
 import { ASTROPHAGE_CELL, PHYSICS, SOLAR, liftRatio } from './constants';
 import { carbon, chooseQuarry, dose, huntersLive, nitrogen, OWNERS, quarry, survive, type Laws, type RuleStar, type RuleWorld } from './rules';
 import { clampRange, smoothStep } from './random';
-import type { Vec3 } from './surface-noise';
+import type { Vec3 } from './growth/surface-noise';
 
 export interface QuarryCandidateWorld {
   readonly id: string;

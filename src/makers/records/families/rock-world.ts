@@ -1,5 +1,5 @@
-import type { Air } from '../../alien/old/rock-world/air';
-import { airAt, daylight, HOME, pull, type Rec, unfit } from '../../alien/old/rock-world/world';
+import type { Air } from '../../alien/rock-world/air';
+import { airAt, daylight, HOME, pull, type Rec, unfit } from '../../alien/rock-world/globe';
 import { HOLDS, type Family } from '../family';
 import type { NumberHandle } from '../form';
 import { worldSketch } from '../sketch/world';

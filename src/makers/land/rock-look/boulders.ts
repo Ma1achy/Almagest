@@ -1,5 +1,5 @@
 // Fallen blocks as bodies: broken pieces cut by flat faces, lying on their broad sides, part buried, larger ones further down the slope.
-import { bit, hash, n3 } from '../land-kinds/lib.ts'; import { ASK } from './blocks.ts';
+import { bit, hash, n3 } from '../patterns/lib.ts'; import { ASK } from './blocks.ts';
 export interface Heap { seed: number; /** widths of the size classes drawn as bodies, m, large first */ sizes: readonly number[]; /** share of lattice places with a piece, by place and class 0.. */ cover(x: number, y: number, k: number): number; /** the ground they lie on, m */ ground(x: number, y: number): number; /** corners worn, share of size */ worn: number; rough: number }
 export const STONE = { id: 0, size: 1 };
 interface Lump { key: number; on: boolean; x: number; y: number; z: number; r: number; m: Float64Array; e: Float64Array; cut: Float64Array; id: number }

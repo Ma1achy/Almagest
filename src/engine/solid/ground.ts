@@ -2,7 +2,7 @@
  * The ground that stops a body: triangles between heights on the cube's grid at one fixed width of cell, about 1 m. Everything coarser only
  * proves that nothing is near; it never decides a touch, so the answer is the same however a place was reached.
  */
-import { CELLS, direction, faceOf, onFace, texelM } from '../../core/cube';
+import { CELLS, direction, faceOf, onFace, texelM } from '../../core/math/cube';
 import { cross, dot, flat, len, mul, sub, unit, type V3 } from './vec';
 
 /** What it is like underfoot. */
@@ -20,7 +20,7 @@ export interface Relief {
   radiusM: number;
   /** No ground is higher or lower. */
   most: number; least: number;
-  /** Heights at (n + 1)^2 nodes from (x0, y0) of a face at a level of the cube's grid (core/cube.ts): each a function of its own place alone. */
+  /** Heights at (n + 1)^2 nodes from (x0, y0) of a face at a level of the cube's grid (core/math/cube.ts): each a function of its own place alone. */
   heights(face: number, level: number, x0: number, y0: number, n: number): Float64Array;
   /** At least as high as all ground within `reach` metres of `d`, counted along the sphere. Cheap: asked for some tens of times a step. */
   top(d: V3, reach: number): number;
@@ -83,7 +83,7 @@ export class Ground {
   /** The land may be another now, or known better: heights are asked anew. */
   forget(): void { this.blocks.clear(); this.pairs.clear(); }
   /** The two triangles of a cell, then the least and the most distance from the middle of the world. */
-  // source: cut from (1, 0) to (0, 1), as the drawn ground is (engine/flat-sphere.ts `grid`, kinds/planet/land/under.ts `overM`)
+  // source: cut from (1, 0) to (0, 1), as the drawn ground is (engine/debug-picture/sphere.ts `grid`, kinds/planet/land/ground/under.ts `overM`)
   private pair(face: number, i: number, j: number): Float64Array {
     const key = (face * this.n + j) * this.n + i, old = this.pairs.get(key);
     if (old) return old;

@@ -1,14 +1,14 @@
 import { VolumeKind } from '../../src/makers/galaxy/types';
-import { discDustRatio } from '../../src/makers/galaxy/physics/gas/gas-field';
+import { discDustRatio } from '../../src/makers/galaxy/physics/gas/field';
 import {
   cameraScalePx,
   cameraRotationMatrix,
   cameraFocalPx,
   type CameraState,
-} from '../../src/core/camera';
-import { f16BitsToF32, type GeneratedSplatBuffers } from '../../src/makers/galaxy/procedural';
+} from '../../src/core/camera/state';
+import { f16BitsToF32, type GeneratedSplatBuffers } from '../../src/makers/galaxy/presets/procedural/index';
 import { quatToMat3 } from '../../src/makers/galaxy/scene/deformation';
-import { SCENE_RD as rd } from '../../src/core/dynamics-units';
+import { SCENE_RD as rd } from '../../src/core/math/dynamics-units';
 import { columnArea } from '../../src/makers/galaxy/subsystems/fractal-dust';
 import {
   evalSpiralKinematics,
@@ -369,10 +369,10 @@ export function renderMetrics(
 }
 
 import { params, provenance } from '../../src/makers/galaxy/physics/data/params';
-import { dispersionHI, verticalAt } from '../../src/makers/galaxy/physics/gas/vertical';
+import { dispersionHI, verticalAt } from '../../src/makers/galaxy/physics/gas/flow/vertical';
 import { fitRmol, line } from '../../src/makers/galaxy/physics/gas/pressure';
 
-import { mat3ToQuat } from '../../src/core/camera';
+import { mat3ToQuat } from '../../src/core/camera/state';
 
 function percentile(values: number[], p: number) {
   if (!values.length) return null;

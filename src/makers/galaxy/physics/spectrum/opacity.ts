@@ -1,9 +1,9 @@
-import table from '../data/grain-optics.json';
+import table from '../data/light/grain-optics.json';
 import { ISM_OFFSET } from '../abundances';
 import { grainAlbedo, grainG, grainK } from '../dust/grain';
 import {
   ALPHA, C, EV, H, KB, MEC2, MEC2_EV, R_E, SIGMA_T, T_CMB, assertInDomain, evOfNu, umOfNu, type Basis,
-} from '../../../../core/spectrum-domain';
+} from '../../../../core/light/spectrum-domain';
 
 // Extinction of the neutral and ionised medium from kilohertz to 1e20 eV.
 //

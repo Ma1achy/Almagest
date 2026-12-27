@@ -18,8 +18,8 @@
 // E[F] = 1, so the residual is unbiased about rho_smooth.
 import { CHANNEL_SIGMA, DUST_OCTAVES, OCTAVE_OFFSETS, OCTAVE_ROTATIONS, DUST_TILE, TILE_SPAN, dustFrame, type DustFieldParams,
   type ShearFn, type TileSampler } from './field';
-import { solarRows, CLOUD_ROWS, GAS_TABLE, type GasMaps } from './gas-maps';
-import { GasParams } from './gas-rows';
+import { solarRows, CLOUD_ROWS, GAS_TABLE, type GasMaps } from './gas/maps';
+import { GasParams } from './gas/rows';
 
 /** Where the numbers of a galaxy's gas parameters stand (gas-rows.ts). */
 const Q = {

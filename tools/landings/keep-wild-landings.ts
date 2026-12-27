@@ -1,20 +1,20 @@
-// Finds where one lands among the plants of an alien land, by what each landing must meet, and keeps the places (src/ui/wild-landings.json):
+// Finds where one lands among the plants of an alien land, by what each landing must meet, and keeps the places (src/ui/flight/wild-landings.json):
 //   npx vite-node --config vite.config.ts tools/landings/keep-wild-landings.ts
 // tests/unit/interface/wild-landings.test.ts comes down at each and checks the same causes there.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { faceOf } from '../../src/core/cube';
-import { convertVector, type Vec3 } from '../../src/core/frames';
-import { placed, systemFrame } from '../../src/engine/body/system';
-import { systemFrames } from '../../src/engine/body/scene';
+import { faceOf } from '../../src/core/math/cube';
+import { convertVector, type Vec3 } from '../../src/core/camera/frames';
+import { placed, systemFrame } from '../../src/engine/worlds/system/index';
+import { systemFrames } from '../../src/engine/worlds/scene';
 import { livingPlanet } from '../../src/kinds/planet/living/of-body';
-import { globeOf } from '../../src/kinds/planet/living/relief';
+import { globeOf } from '../../src/kinds/planet/living/ground/relief';
 import { taken } from '../../src/makers/alien/wild/claim';
 import { landOn, spotOn } from '../../src/makers/alien/wild/tell';
 import { inTheWay, plants } from '../../src/makers/alien/wild/stand';
 import { growthOf } from '../../src/makers/flora/sites/grown';
-import { steps } from '../../src/universe/clock';
+import { steps } from '../../src/universe/time/clock';
 import { MOST, withLife } from '../../src/universe/common';
-import { sceneFrame } from '../../src/universe/scene-frames';
+import { sceneFrame } from '../../src/universe/time/scene-frames';
 import { makeSystem } from '../../src/universe/systems/make';
 
 interface Landing { id: string; name: string; seed: number; mass: number; world: string; lat: number; lon: number; seconds: number }
@@ -32,7 +32,7 @@ const IMAGINED = { ...MOST, peoples: 0 };
 // source: the golden angle, which spreads any number of steps evenly round a place.
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 
-const RAD = Math.PI / 180, KEPT = new URL('../../src/ui/wild-landings.json', import.meta.url);
+const RAD = Math.PI / 180, KEPT = new URL('../../src/ui/flight/wild-landings.json', import.meta.url);
 const upAt = (lat: number, lon: number): Vec3 => [Math.cos(lat * RAD) * Math.cos(lon * RAD), Math.cos(lat * RAD) * Math.sin(lon * RAD), Math.sin(lat * RAD)];
 const dot = (a: readonly number[], b: readonly number[]) => a.reduce((sum, x, i) => sum + x * b[i]!, 0);
 const round = (deg: number) => Math.round(1e6 * deg) / 1e6;

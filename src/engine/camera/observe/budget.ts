@@ -1,10 +1,10 @@
 import { PHYSICAL_CAMERA_PRESETS } from '../../config/physical-cameras.gen';
-import { REGISTERED_BANDS } from '../../../makers/galaxy/bands.gen';
-import {cameraEye,cameraRotationMatrix,type CameraState} from '../../../core/camera';
+import { REGISTERED_BANDS } from '../../../makers/galaxy/spectrum/bands.gen';
+import {cameraEye,cameraRotationMatrix,type CameraState} from '../../../core/camera/state';
 import type {ObsState} from '../../../makers/galaxy/types';
-import {bandCamera} from './telescope';
-import { nuOfUm, thermal } from '../../../core/spectrum-domain';
-import {computeCameraPixelScaleArcsec, evaluateDetectorElectronsAndSnr,type PhysicalCameraConfig} from '../camera-optics';
+import {bandCamera} from '../telescope/pass';
+import { nuOfUm, thermal } from '../../../core/light/spectrum-domain';
+import {computeCameraPixelScaleArcsec, evaluateDetectorElectronsAndSnr,type PhysicalCameraConfig} from '../optics';
 // Driver et al. 2016, Table 2, extrapolated integrated galaxy light.
 // Wavelength (µm), νIν (nW/m²/sr). Interpolate between filters, not RGB slots.
 const light = [

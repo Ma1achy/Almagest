@@ -1,17 +1,17 @@
-import { SCENE_RD } from '../../../core/dynamics-units';
+import { SCENE_RD } from '../../../core/math/dynamics-units';
 import { uniform } from '../../../universe/census/chance';
 import { ageAt } from '../../../universe/census/cosmos';
 import type { Formation } from '../../../universe/census/formation';
 import type { Galaxy } from '../../../universe/census/galaxy';
-import type { Moment } from '../../../universe/clock';
-import { drawnParams } from '../census-drawn';
-import { unevenScale } from '../physics/gas/uneven';
+import type { Moment } from '../../../universe/time/clock';
+import { drawnParams } from '../catalogue/census-drawn';
+import { unevenScale } from '../physics/gas/flow/uneven';
 import { SCATTERED } from '../generator';
-import { MILKY_WAY_SCENARIO_ID } from '../milky-way';
+import { MILKY_WAY_SCENARIO_ID } from '../catalogue/milky-way';
 import { findScenario } from '../presets';
 import { lightFor, stellarBudget } from '../physics/galaxy-model';
 import { gasMasses } from '../physics/gas/masses';
-import { PRESETS, defaultParams } from '../procedural';
+import { PRESETS, defaultParams } from '../presets/procedural/index';
 import type { ProceduralGalaxyParams } from '../types';
 import { shapeFromCauses } from './shape';
 import type {

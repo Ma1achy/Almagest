@@ -1,5 +1,5 @@
 import { succeeded } from '../../core/result';
-import type { Picked } from '../bare/inquiry-pick';
+import type { Picked } from '../inquiry/pick';
 import type { VerbAsk } from '../plug/contract';
 import { inquired, liveIn, unusable, type Answer } from './answer';
 

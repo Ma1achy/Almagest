@@ -1,4 +1,4 @@
-import { fft2dInPlace } from '../../src/engine/camera/camera-optics';
+import { fft2dInPlace } from '../../src/engine/camera/optics';
 
 export type Image = Float32Array | Float64Array;
 const pi = Math.PI;

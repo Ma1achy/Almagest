@@ -51,7 +51,7 @@ export class Weather {
   }
   lumps(): Float32Array<ArrayBuffer> { this.c.lumps(); return this.out(); }
 }
-/** Name of a climate on the shelf (engine/shelf.ts): the maker, the world's record and seed. */
+/** Name of a climate on the shelf (engine/memory/shelf.ts): the maker, the world's record and seed. */
 export const climateName = (key: string) => `weather|${WEATHER_MAKER}|${CELLS}|${DAYS}|${key}`;
 
 /** A state as it is shipped: the bytes of its numbers by their place, then deflated; that alone takes it from 3.2 to 2.1 MB. Nothing is rounded. */

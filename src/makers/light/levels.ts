@@ -1,5 +1,5 @@
 import { succeeded, type Result } from '../../core/result';
-import type { Moment } from '../../universe/clock';
+import type { Moment } from '../../universe/time/clock';
 import { TWELVE_BANDS, type SpectralBand } from './bands';
 import {
   gives,

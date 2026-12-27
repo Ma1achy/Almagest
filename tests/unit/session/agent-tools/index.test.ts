@@ -1,0 +1,66 @@
+import { readFileSync } from 'node:fs';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { FlatScene } from '../../../../src/engine/debug-picture/scene';
+import { picked } from '../../../../src/session/inquiry/pick';
+import { LAWS } from '../../../../src/session/inquiry/laws';
+import { askBare } from '../../../../src/ui/agent/serve';
+import { visit } from '../visit';
+
+vi.mock('../../../../src/session/web/reach', async original => ({ ...await original<typeof import('../../../../src/session/web/reach')>(), REACH: [0, 0, 0, 0, 0, 1, 1] }));
+
+let page: Awaited<ReturnType<typeof visit>>;
+const ask = async <T = { summary: string }>(words: string) =>
+  (await askBare(page.session, words.split(' '), () => Promise.resolve(undefined), { turn: page.turn })).value as T;
+
+interface Told { summary: string; holds: boolean; hit: { level: string; address: string; pixel: number[] }; law: { at: string }[]; jobs: unknown[] }
+
+beforeAll(async () => { page = await visit(); }, 120_000);
+afterAll(() => { vi.unstubAllGlobals(); });
+
+describe('tools for agents on the bare page', () => {
+  it('says before the first picture that late is not 0', async () => {
+    expect((await ask<Told>('until late=0 --within 0.001')).holds).toBe(false);
+  });
+  it('tells what is under way while the picture is not done', async () => {
+    page.session.markDirty();
+    await page.turn();
+    expect((await ask<Told>('why-late')).summary).not.toMatch(/^Nothing/);
+  }, 60_000);
+  it('waits until the state holds', async () => {
+    await page.settle();
+    expect((await ask<Told>('until late=0 --within 60')).holds).toBe(true);
+  }, 120_000);
+  it('says that nothing is late in a finished picture', async () => {
+    expect((await ask('why-late')).summary).toBe('Nothing is late in this picture and no job is under way');
+  }, 60_000);
+  it('names what is at a pixel and finds it there again', async () => {
+    const first = await ask<Told>('what');
+    const [x, y] = first.hit.pixel;
+    expect((await ask<Told>(`what ${x} ${y}`)).hit.address).toBe(first.hit.address);
+  }, 60_000);
+  it('gives the line of code that drew it', async () => {
+    const [law] = (await ask<Told>('what')).law;
+    const [file, line] = law!.at.split(':');
+    expect(readFileSync(file!, 'utf8').split('\n')[Number(line) - 1]).toContain('flat(');
+  }, 60_000);
+  it('tells the thing that a mark, a line or a triangle belongs to', async () => {
+    const { camera } = page.session, frames = page.session.flightFrames(), out = new FlatScene(), space = out.space(frames.scene);
+    out.owners = new Map();
+    out.by = 'herb 7';
+    out.mark(space, 0, 0, 0, 0xffffffff, 4);
+    out.by = '';
+    const selection = { out, scene: null, about: () => ({ kind: 'herb' }) } as unknown as Parameters<typeof picked>[0];
+    const reading = { choices: [], chosen: {}, late: [], made: [] } as unknown as Parameters<typeof picked>[2];
+    const found = await picked(selection, { camera, frames } as Parameters<typeof picked>[1], reading, { of: 'what', name: 'herb' });
+    expect(found.hit).toMatchObject({ thing: 'herb 7', drawnAs: 'mark', pixel: [camera.width / 2, Math.round(camera.height / 2)] });
+  });
+  it('names the numbers it has when asked for one it has not', async () => {
+    await expect(ask('until lateness=0')).rejects.toThrow('No number called lateness. Names: ');
+  });
+});
+
+it('points at lines of code that are there', async () => {
+  const gone = [];
+  for (const [, file, text, at] of Object.values(LAWS).flat()) if (!(await text()).includes(at)) gone.push(`${file}: ${at}`);
+  expect(gone).toEqual([]);
+});

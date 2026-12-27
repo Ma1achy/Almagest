@@ -1,22 +1,22 @@
-/** Every tree and bush by name, and the colours of what their shoots bear (makers/alien/old/living-ground/species.ts, flora.ts, tree.ts). */
+/** Every tree and bush by name, and the colours of what their shoots bear (makers/alien/living-ground/plants/species.ts, flora.ts, tree.ts). */
 import type { V3 } from '../kit';
-import { ALIEN_TREES } from '../../alien/trees';
-import { COUSIN_TREES } from '../../alien/cousins';
+import { ALIEN_TREES } from '../../alien/life/trees';
+import { COUSIN_TREES } from '../../alien/places/cousins';
 import { HOLM_TREES } from './invent';
 import { isWild, wildNamed } from './wild';
-import '../old/flora';
-import { people } from '../old/invent';
-import { AGE_PLANTS } from '../old/ages';
-import '../old/elsewhere';
-import '../old/more';
-import '../old/more-places';
-import '../old/places';
-import { BUSHES, SPECIES } from '../old/species';
-import type { Species as TreeSpecies } from '../old/grow';
+import '../growth/flora';
+import { people } from '../growth/invent';
+import { AGE_PLANTS } from '../growth/ages';
+import '../forest/elsewhere';
+import '../forest/more';
+import '../forest/more-places';
+import '../places/index';
+import { BUSHES, SPECIES } from '../growth/species';
+import type { Species as TreeSpecies } from '../growth/grow';
 export type { TreeSpecies };
 
 const PEOPLE: readonly Parameters<typeof people>[] = [['dusk', { T: 14, wet: 0.75, swing: 1, g: 0.45, air: 2.5, star: 3150, sun: 0.7 }, 5, 3], ['gale', { T: 9, wet: 0.6, wind: 0.96, star: 7600 }, 4, 9], ['mist', { T: 15, wet: 0.93, swing: 3, wind: 0.3 }, 4, 3], ['rain', { T: 26, wet: 0.9, swing: 3 }, 6]];
-/** Plants grown up for a place that never was (makers/flora/old/invent.ts) are made by the records that ask for them: these are all of those. */
+/** Plants grown up for a place that never was (makers/flora/growth/invent.ts) are made by the records that ask for them: these are all of those. */
 for (const [kind, at, n, seed] of PEOPLE) people(kind, at, n, seed);
 /** Known kinds are in the list; one whose name is an address (wild.ts) is made when it is asked for, in whichever thread. */
 export const TREES: Readonly<Record<string, TreeSpecies>> = new Proxy<Record<string, TreeSpecies>>({ ...SPECIES, ...BUSHES, ...ALIEN_TREES, ...HOLM_TREES, ...COUSIN_TREES }, { get: (all, k) => typeof k === 'string' && isWild(k) ? wildNamed(k) : all[k as string] });

@@ -1,7 +1,7 @@
-import type { Moment } from '../../universe/clock';
-import { phase, rate } from '../../universe/clock';
+import type { Moment } from '../../universe/time/clock';
+import { phase, rate } from '../../universe/time/clock';
 import { sin, cos } from '../../universe/det';
-import { along, anomaly, orbitAxes, places } from '../../universe/systems/orbit';
+import { along, anomaly, orbitAxes, places } from '../../universe/systems/orbits/orbit';
 import { bodyOf, G, kepler3, massOf, type Orbit, type StarSystem, type V3 } from '../../universe/systems/record';
 import { broken } from '../../core/result';
 

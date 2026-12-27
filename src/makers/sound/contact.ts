@@ -1,5 +1,5 @@
 import type { SoundSolid } from './making';
-import type { SoundMedium } from './medium';
+import type { SoundMedium } from './wave/medium';
 
 export interface Knock { readonly struck: SoundSolid; readonly striker?: SoundSolid; readonly strikerKg: number; readonly radiusM: number; readonly speedMs: number }
 

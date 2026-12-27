@@ -1,6 +1,6 @@
-import type { Moment } from '../../universe/clock';
-import { findMaterialById } from './materials';
-import type { SpaceWorkRecord, WorkPart } from './parts';
+import type { Moment } from '../../universe/time/clock';
+import { findMaterialById } from './design/materials';
+import type { SpaceWorkRecord, WorkPart } from './design/parts';
 import {
   FULL_TURN_RAD,
   SOLAR_LUMINOSITY_W,

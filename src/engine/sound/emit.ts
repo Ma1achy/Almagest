@@ -1,13 +1,13 @@
 import { failed, succeeded, type Result } from '../../core/result';
-import { bandsOf, type Bands8 } from '../../makers/sound/bands';
-import { impedance, type SoundMedium } from '../../makers/sound/medium';
-import { spectrumOf } from '../../makers/sound/spectrum';
+import { bandsOf, type Bands8 } from '../../makers/sound/wave/bands';
+import { impedance, type SoundMedium } from '../../makers/sound/wave/medium';
+import { spectrumOf } from '../../makers/sound/wave/spectrum';
 import { SAMPLE_RATE_HZ } from '../../makers/sound/time';
-import { moment, SECOND, type Moment } from '../../universe/clock';
-import type { Path, Source } from './faces';
+import { moment, SECOND, type Moment } from '../../universe/time/clock';
+import type { Path, Source } from './room/faces';
 import { hear, soundNamed, type SoundFault } from './hear';
-import { hashString32, type Strip, type StripAt } from './protocol';
-import { STRIP, STRIPS_HELD, STRIPS_PER_S } from './strips.hot';
+import { hashString32, type Strip, type StripAt } from './mix/protocol';
+import { STRIP, STRIPS_HELD, STRIPS_PER_S } from './mix/strips.hot';
 
 const STRIP_STEPS = SECOND / BigInt(STRIPS_PER_S);
 export interface Wanted { readonly source: Source; readonly row: number; readonly nth: bigint }

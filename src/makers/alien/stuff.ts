@@ -1,9 +1,9 @@
 /**
- * Substances of other life (makers/alien/old/other-life/matter.ts) as materials of laid scenes: laws of wavelength asked at the three colours of the picture. The old tracer followed light into clear bodies;
+ * Substances of other life (makers/alien/other-life/matter.ts) as materials of laid scenes: laws of wavelength asked at the three colours of the picture. The old tracer followed light into clear bodies;
  * here what comes back out of one is told beforehand by its loss and scatter, and its smooth front mirrors as it did.
  */
-import type { Material } from './old/living-ground/kit.ts';
-import type { Law, Stuff } from './old/other-life/matter.ts';
+import type { Material } from './living-ground/kit.ts';
+import type { Law, Stuff } from './other-life/matter.ts';
 
 type V3 = [number, number, number];
 const UM = [0.61, 0.55, 0.465] as const;

@@ -2,9 +2,9 @@
  * How a point spreads over the pixels: diffraction by the true shape of the opening, seeing, the lens's own blur, focus, tracking,
  * trail and the pixel's own size, all multiplied as frequencies and turned into light in each pixel at once.
  */
-import { fft2dInPlace } from '../engine/camera/camera-optics';
+import { fft2dInPlace } from '../engine/camera/optics';
 import { ARCSEC, DEG, WAVES, type Spectrum } from './light';
-import { seeingAt } from './air';
+import { seeingAt } from './sky/air';
 import type { Gear, Optics } from './gear';
 
 /** Finer steps in each pixel: a star may fall anywhere in one. */

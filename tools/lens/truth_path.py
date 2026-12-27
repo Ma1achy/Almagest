@@ -1,4 +1,4 @@
-"""What the old lensing study's own program gives, for tests/unit/lens/path. python3 tools/lens/truth_path.py OLD OUT, where OLD is photoreal/tools/objects/lensing-system of the
+"""What the old lensing study's own program gives, for tests/unit/engine/light/lens/path. python3 tools/lens/truth_path.py OLD OUT, where OLD is photoreal/tools/objects/lensing-system of the
 branch cloud/lensing-system. Writes path.json (rays: eye, direction, the last leg or null) and cluster.json (the two lens scenes of sheets 05 and 06, whole)."""
 import json, math, os, sys
 import numpy as np

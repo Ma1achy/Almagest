@@ -1,9 +1,9 @@
 /** Carried gas (carried.ts) in the scene's octree and in the texture of small 3d tiles (carried.wgsl reads both). */
 import { CARRY_GRID, CARRY_STORED, type CarriedField } from './carried';
-import { VT_LEVEL_BIAS } from '../../universe/lattice';
+import { VT_LEVEL_BIAS } from '../../universe/web/lattice';
 import { packSlotWord, VT_NO_SLOT, VtKey, VtNodeWord } from './layout';
-import type { V3, VtContent } from './residency';
-import { SUM_AT, type VtTiles } from './tiles';
+import type { V3, VtContent } from './tree/residency';
+import { SUM_AT, type VtTiles } from './tree/tiles';
 import { floatBits, type VtTree } from './tree';
 
 export interface HaloBound { c: V3; r: number; z: number }

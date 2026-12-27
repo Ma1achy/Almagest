@@ -6,9 +6,9 @@ import { cragPlace } from '../../makers/land/crags/place';
 import { CRAG_MAKER, meshOf, THING, things, type CragPlace } from '../../makers/land/crags/index';
 import { facesOf } from '../../engine/solid/bodies';
 import { worldKind, type Item, type Made, type PieceGroup } from '../../engine/kind';
-import type { V3 } from '../../core/matter-types';
+import type { V3 } from '../../core/matter/types';
 import { packNormal } from '../../engine/surface/ball';
-import { faceOf } from '../../core/cube';
+import { faceOf } from '../../core/math/cube';
 import { siteOf } from '../planet/land/made';
 import { TURN, there } from '../hanging-rock/world';
 

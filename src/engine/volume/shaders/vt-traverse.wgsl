@@ -9,7 +9,7 @@ const VT_GAMER: u32 = 16u;  // evaluate Phi (else Phi = 1: column-only bounds, t
 const VT_HI:    u32 = 32u;  // neutral hydrogen (the 21 cm line) in the march samples
 const VT_MAX_OVERLAP: u32 = 4u;
 
-const VT_CELL0: f32 = 0.8;          // universe/clipmap.ts CLIPMAP_CELL (unit test asserts)
+const VT_CELL0: f32 = 0.8;          // universe/web/clipmap.ts CLIPMAP_CELL (unit test asserts)
 const VT_INTERIOR: f32 = 16.0;
 const VT_STORED: u32 = 18u;
 const VT_FLAT_STORED_Z: u32 = 6u;
@@ -237,7 +237,7 @@ fn vt_box_rel(sys: u32, n: VtNode) -> vec3f {
 }
 fn vt_max_level(sys: u32) -> i32 { return i32(vt_systems[sys].tables.w & 0xFFu) - VT_LEVEL_BIAS; }
 
-// Fractional read level for a footprint in local units (universe/lattice.ts vtLevel).
+// Fractional read level for a footprint in local units (universe/web/lattice.ts vtLevel).
 fn vt_level(fp: f32, sys: u32) -> f32 {
   let root = vt_systems[sys].root_lo.w;
   let l = f32(root) + log2(vt_edge(root) / (VT_INTERIOR * max(fp, 1e-30)));

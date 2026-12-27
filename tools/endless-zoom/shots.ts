@@ -11,8 +11,8 @@ import { coneStars, lumOf, shownAt, type Found } from './cone';
 import { bandColour } from '../objects/one-world/colour';
 import { brightT, writeShot, lookAt, type Region } from '../objects/one-world/shots';
 import { galaxyFrame } from '../objects/one-world/address';
-import { at } from '../../src/core/frames';
-import { systemAnchor } from '../../src/engine/volume/origin';
+import { at } from '../../src/core/camera/frames';
+import { systemAnchor } from '../../src/engine/volume/scene/origin';
 import { VT_FRAME_ROWS, VT_SYSTEM_ROWS } from '../../src/engine/volume/layout';
 
 /** Where one-world's home planet is (journey.ts HOME, NIGHT), scene units; aim.ts prints it. */

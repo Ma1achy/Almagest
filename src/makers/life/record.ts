@@ -1,5 +1,5 @@
 import { childOf, draw } from '../../core/chain';
-import type { MediaUse } from './media';
+import type { MediaUse } from './habitat/media';
 
 export interface Quantity {
   readonly value: number;

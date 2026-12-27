@@ -1,14 +1,14 @@
-import { direction } from '../../core/cube';
-import type { V3 } from '../../core/sunlight';
-import { type Moment } from '../../universe/clock';
+import { direction } from '../../core/math/cube';
+import type { V3 } from '../../core/light/sunlight';
+import { type Moment } from '../../universe/time/clock';
 import {
   cloudKindCodeOf,
   cloudKindNameOf,
   precipitationCodeOf,
   precipitationKindOf,
   type PrecipitationKind,
-} from './clouds';
-import { weatherAt } from './column';
+} from './sky/clouds';
+import { weatherAt } from './sky/column';
 import {
   clamp01,
   clampValue,
@@ -22,8 +22,8 @@ import {
 } from './records';
 import { failed, succeeded, type Result } from '../../core/result';
 import type { WeatherError } from './faults';
-import { activeStormsAt } from './storms';
-import { busingerDyerPsiM } from './wind';
+import { activeStormsAt } from './sky/storms';
+import { busingerDyerPsiM } from './sky/wind';
 
 export type WeatherLevel = 'globe' | 'region' | 'place';
 

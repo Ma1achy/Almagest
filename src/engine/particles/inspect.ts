@@ -1,6 +1,6 @@
 import { failed, succeeded, unhandled, type Result } from '../../core/result';
 import type { ParticleFault } from '../../makers/particles/faults';
-import { seconds, type Moment } from '../../universe/clock';
+import { seconds, type Moment } from '../../universe/time/clock';
 import { PARTICLE_DESIGNS, findParticleDesign } from '../../makers/particles/designs';
 import { settledMatterAt, type SettledMatterReading } from '../../makers/particles/settled';
 import type { ParticleSourceRecord, Vector3M, Vector3Mps } from '../../makers/particles/types';

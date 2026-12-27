@@ -8,8 +8,8 @@ import { clots } from '../../makers/land/lava-places/fountain';
 import { cool, glowTable } from '../../makers/land/planet-lava/thermal';
 import { throwing } from '../../makers/land/lava-places/throwing';
 import { worldKind, type Made } from '../../engine/kind';
-import type { V3 } from '../../core/matter-types';
-import { faceOf } from '../../core/cube';
+import type { V3 } from '../../core/matter/types';
+import { faceOf } from '../../core/math/cube';
 import { siteOf } from '../planet/land/made';
 import { TURN, there } from '../hanging-rock/world';
 

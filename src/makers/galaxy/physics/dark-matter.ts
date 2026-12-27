@@ -4,7 +4,7 @@
 // list gives the rotation curve (speedSquared), the dark matter view
 // (column, and dark-matter.wgsl) and light bending (docs/objects/
 // lensing-system.md, section 3.1). Units: kpc, solar masses, km/s.
-import { G, H0 } from '../../../core/dynamics-units';
+import { G, H0 } from '../../../core/math/dynamics-units';
 import { params } from './data/params';
 
 /** Density (w/pi) (s^2 + m^2)^-2. Mass pi w / s. */

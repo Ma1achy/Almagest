@@ -1,4 +1,4 @@
-import type { AutoExposureConfig } from '../camera/camera-optics';
+import type { AutoExposureConfig } from '../camera/optics';
 
 export const EXPOSURE: AutoExposureConfig = {
   "enabled": false,

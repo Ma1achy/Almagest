@@ -17,8 +17,8 @@
 //   [4 k + 2] unit second axis, w sigma
 //   [4 k + 3] unit third axis, w sigma
 import { localParents, type Complex } from '../../subsystems/local-ism';
-import { radialPair, type AnalyticDiscGas } from '../gas/gas-field';
-import { KAPPA_D } from '../gas/metallicity';
+import { radialPair, type AnalyticDiscGas } from '../gas/field';
+import { KAPPA_D } from '../gas/light/metallicity';
 import type { GalaxyStructureContext } from '../../subsystems/galaxy-field';
 
 export interface NamedCloud {

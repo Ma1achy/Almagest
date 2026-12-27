@@ -99,7 +99,7 @@ function roadFactor(who: WayBodyRecord, roadUse: number): number {
   if (!(roadUse > 0)) return 1;
   const { discountAtFullUse, wearWeight } = who.parts.roads;
   if (!(wearWeight > 0) || discountAtFullUse >= 1) return 1;
-  // source: logarithmic trail consolidation law from src/makers/alien/old/other-peoples/grow.ts:40.
+  // source: logarithmic trail consolidation law from src/makers/alien/other-peoples/grow.ts:40.
   const raw = 1 / (1 + wearWeight * Math.log2(1 + roadUse));
   return Math.max(discountAtFullUse, Math.min(1, raw));
 }

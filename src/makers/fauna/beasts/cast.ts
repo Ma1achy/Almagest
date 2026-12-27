@@ -1,7 +1,7 @@
 // Puts animals of life-core into a scene: grown skins are kept on disk, detail follows size on screen, materials come from the form's own pigments.
 import { type Affine, Rand, type Scene, type V3, cross, unit } from '../plans/kit';
 import { type Form, hipOf } from './form';
-import type { Home } from '../../alien/old/life-core/genome';
+import type { Home } from '../../alien/life-core/genome';
 import type { Ask, Skel } from './bones';
 import { stand } from './bones';
 import { type Hull, hull } from './body';

@@ -1,8 +1,8 @@
 import * as det from '../det';
 import { totalMass, type Inventory } from '../elements';
-import type { BirthDisc } from '../systems/birth-disc';
+import type { BirthDisc } from '../systems/orbits/birth-disc';
 import { clamp } from '../systems/chance';
-import { condensation, condensates, freezeK, type Condensate } from '../systems/condensation';
+import { condensation, condensates, freezeK, type Condensate } from '../systems/orbits/condensation';
 import { AU, G, SUN_KG } from '../systems/record';
 import type { GrainProfileAtRadius } from './types';
 

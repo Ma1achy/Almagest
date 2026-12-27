@@ -1,4 +1,4 @@
-import { anomaly, equator, orbitAxes } from '../../../universe/systems/orbit';
+import { anomaly, equator, orbitAxes } from '../../../universe/systems/orbits/orbit';
 import {
   bodyOf,
   luminosity,
@@ -99,7 +99,7 @@ export function skyOf(system: StarSystem, body: Body): ClimateSky | undefined {
   return {
     yearS: periodOf(system, host.id),
     spinS: body.locked && body.orbit ? periodOf(system, body.id) : body.day,
-    // source: rows of engine/body/system.ts `placed`: the ground's middle axis is turned about, so a world that turns forward turns towards the ground's west
+    // source: rows of engine/worlds/system/index.ts `placed`: the ground's middle axis is turned about, so a world that turns forward turns towards the ground's west
     spinWay: body.day < 0 ? 1 : -1,
     locked,
     tiltRad,

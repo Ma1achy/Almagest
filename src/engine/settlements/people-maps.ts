@@ -1,4 +1,4 @@
-import type { NumberRamp } from '../camera/observe/numbers';
+import type { NumberRamp } from '../camera/observe/numbers/read';
 import type { Change, GroundPoint } from '../fields/index';
 import { LAND_USE_CODE } from '../../makers/settlements/sites';
 import { gridCellOf } from '../../makers/settlements/terrain';

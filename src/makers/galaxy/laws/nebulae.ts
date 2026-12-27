@@ -1,8 +1,8 @@
 import { byName, childOf } from '../../../core/chain';
 import { failed, succeeded, type Result } from '../../../core/result';
 import { HA_PER_PHOTON, blastRadius } from '../physics/blast';
-import { YEAR_S, seconds, steps, type Moment } from '../../../universe/clock';
-import { nebularTemperature } from '../physics/gas/nebula';
+import { YEAR_S, seconds, steps, type Moment } from '../../../universe/time/clock';
+import { nebularTemperature } from '../physics/gas/light/nebula';
 import { drawCensus, type Census, type Complex } from '../physics/nebular/census';
 import { CLOUD_ALL, CLOUD_WAIT, CYCLE, cloudDensity, windBubble } from '../physics/nebular/chain';
 import { PN_FLOATS, planetaryNebulae } from '../physics/planetary/population';

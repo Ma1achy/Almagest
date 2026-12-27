@@ -1,17 +1,17 @@
-import { starElements } from './star-elements';
+import { starElements } from './star-systems/elements';
 import { atomsPerH } from '../universe/elements';
-import { solarPerH } from '../universe/solar';
+import { solarPerH } from '../universe/time/solar';
 /** A star of a galaxy as its star field has it: its numbers, its address and seed, and the dead one beside it. Apart from the session, so that a worker can ask for the stars of galaxies nobody is in. */
 import { draw } from '../core/chain';
-import type { StarAt } from '../names/where';
+import type { StarAt } from '../names/place/where';
 import { crowdAt } from '../makers/galaxy/scene/crowd';
 import type { GalaxyStructureContext } from '../makers/galaxy/subsystems/galaxy-field';
 import { Word } from '../makers/galaxy/types';
-import { vtCellSize } from '../universe/lattice';
+import { vtCellSize } from '../universe/web/lattice';
 import { DEAD, starPlace, starSeed, type StarPlace } from '../universe/address';
 import { redLight } from '../universe/systems/bodies';
 import { SUN_M, type V3 } from '../universe/systems/record';
-import { BORN, lone, remnant } from '../universe/systems/remnant';
+import { BORN, lone, remnant } from '../universe/systems/stars/remnant';
 
 export interface HeldStar { at: V3; /** of the Sun's red light */ light: number; /** Gyr */ age: number; metals: number; word: number; pixels: number; distance: number }
 

@@ -23,7 +23,7 @@ function pngOf(rgba, width, height) {
 }
 
 export async function linePicture({ traceEvents }) {
-  letters ??= (await bundle("export { GLYPHS } from './src/ui/dots';", {})).GLYPHS;
+  letters ??= (await bundle("export { GLYPHS } from './src/ui/drawing/dots';", {})).GLYPHS;
   const lanes = traceEvents.filter(e => e.ph === 'M').map(e => ({ name: e.args.name, spans: traceEvents.filter(s => s.ph === 'X' && s.tid === e.tid) }));
   const height = HEAD + ROW * lanes.length, rgba = new Uint8Array(WIDE * height * 4);
   const fill = (x, y, w, h, ink) => {

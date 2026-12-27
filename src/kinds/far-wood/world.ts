@@ -4,20 +4,20 @@
  * blades. At ten times its height a tree comes over from ../tree blade by blade. Farther on still, the tallest of each square of ground bears the leaves of all.
  */
 import { unrested, worldKind, type Cell, type Item, type Made, type PieceGroup, type PlaceContext, type Share } from '../../engine/kind';
-import type { MaterialRow, V3 } from '../../core/matter-types';
-import { grownCell, madeCell } from '../../engine/made-land';
+import type { MaterialRow, V3 } from '../../core/matter/types';
+import { grownCell, madeCell } from '../../engine/things/made-land';
 import { standTileM } from '../../makers/flora/sites/grown';
 import { partsOfBox, type Box } from '../../makers/flora/sites/box';
-import { crowns } from '../../makers/flora/sites/canopy';
+import { crowns } from '../../makers/flora/sites/wood/canopy';
 import { cellMiddle } from '../../engine/place';
-import { inFrame, standing } from '../../engine/stand';
+import { inFrame, standing } from '../../engine/level/stand';
 import { packNormal } from '../../engine/surface/ball';
 import { grownFor, type Stem, type Turn } from '../../makers/flora/sites/wood';
 import { TREES } from '../../makers/flora/trees/all';
 import { matterOf } from '../tree/world';
 import { formOf, gathered, grownOf, type FormKey } from '../tree/form';
 import { skeletonOf } from '../../makers/flora/axes';
-import { evenly } from '../../core/evenly';
+import { evenly } from '../../core/math/evenly';
 import { atOnce } from '../../makers/galaxy/slices';
 import { formsOf, handOverM, readyTrees, tallOf, treesIn, treeTally, type FarSet, type Standing } from '../tree/sown';
 export { HAND } from '../tree/sown';
@@ -71,7 +71,7 @@ function patches(n: number, place: Item<Wood>['place'], trees: readonly (Omit<Fa
   }
   return [...by.values()].map((p, i) => patch(n + i, place, p.set, p.bare, p.turned, p.trees, gather, seenM));
 }
-/** Far wood for stems that somebody has (makers/flora/sites/wood.ts `wood`): `at` is a foot on the patch's axes, m. Near by, `treeOf` of ../tree shows the same ones. Without `seenM` it has no end. */
+/** Far wood for stems that somebody has (makers/flora/sites/wood/index.ts `wood`): `at` is a foot on the patch's axes, m. Near by, `treeOf` of ../tree shows the same ones. Without `seenM` it has no end. */
 export function patchesAt(n: number, place: Item<Wood>['place'], trees: readonly { stem: Stem; at: V3; look?: Turn }[], seenM = 0): Item<Wood, FarTree>[] {
   return patches(n, place, trees.map(({ stem, at, look }) => { const t = grownFor(stem, undefined, false), species = stem.S.name; return { at, turn: t.turn, size: t.size, far: t.far, own: (stem.id >>> 7 & 255) / 255, more: 1, tallM: tallOf({ species, stand: 0, g: 10, as: t.E }) * t.size, set: { species, style: stem.bush ? 'bush' : 'tree', g: 10 } as const, bare: look?.bare ?? 0, turned: Math.round(8 * (look?.autumn ?? 0)) }; }), 0, seenM);
 }

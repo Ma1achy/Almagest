@@ -1,9 +1,9 @@
 import { lightFor, absolutePitchOffset, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
 import { ALL_SCENARIOS, ORIGIN_SCENARIOS, type GalaxyScenarioSpec } from './presets';
-import { drawnParams } from './census-drawn';
+import { drawnParams } from './catalogue/census-drawn';
 import type { Galaxy } from '../../universe/census/galaxy';
 import { showcase, trueDraw, type Wish } from '../../universe/census/population';
-import { MERGER_DEFAULT_MTIME } from './sim/merger-sim';
+import { MERGER_DEFAULT_MTIME } from './sim/merger/sim';
 import type { MergerGalaxyType, ObsState, ProceduralGalaxyParams } from './types';
 
 function round2(v: number): number {

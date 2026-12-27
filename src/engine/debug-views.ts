@@ -8,7 +8,7 @@ const hosts = ['universe', 'galaxies', 'ground', 'sea', 'clouds', 'air', 'volume
 
 export const things = ['alien-animal', 'alien-things', 'alien-wild', 'animal', 'beech-wood', 'far-wood',
   'fern', 'floating-isle', 'fungi', 'ground-pieces', 'hanging-rock', 'herb', 'laid-building', 'laid-things',
-  'loose-stones', 'made-thing', 'old-town', 'old-works', 'place-things', 'rock-place', 'rock-roof',
+  'loose-stones', 'made-thing', 'ossar', 'works', 'place-things', 'rock-place', 'rock-roof',
   'rock-wall', 'sea-isle', 'sea-life', 'small-life', 'space-ship', 'space-station', 'standing-mist',
   'template', 'thrown-melt', 'tree'] as const;
 

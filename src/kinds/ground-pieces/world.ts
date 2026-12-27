@@ -4,10 +4,10 @@
  */
 import { facesOf, turnedRows } from '../../engine/solid/bodies';
 import { worldKind, type PieceGroup, type Quat } from '../../engine/kind';
-import type { V3 } from '../../core/matter-types';
-import { hasLoad, madeCell } from '../../engine/made-land';
+import type { V3 } from '../../core/matter/types';
+import { hasLoad, madeCell } from '../../engine/things/made-land';
 import { ballMesh, packNormal } from '../../engine/surface/ball';
-import { mat3ToQuat } from '../../core/camera';
+import { mat3ToQuat } from '../../core/camera/state';
 import { EACH, GROUND_MAKER, LOADS, MAKERS, PIECE, SKIN, USED, VALLEY_MAKER, VARIANTS, aboutPlace, castOf, classM, handLaid, isRiver, levelAt, piecesIn, skinOf, type Maker } from '../../makers/ground/core';
 import { isStony } from '../../makers/ground/makers';
 

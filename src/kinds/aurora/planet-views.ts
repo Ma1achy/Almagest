@@ -1,13 +1,13 @@
-import { livingSphere, type BodyScene, systemFrames, AU_M, SUN_RADIUS_M } from '../../engine/body/scene';
+import { livingSphere, type BodyScene, systemFrames, AU_M, SUN_RADIUS_M } from '../../engine/worlds/scene';
 import { type GlobeName, type Globe, GLOBES } from './index';
-import type { Moment } from '../../universe/clock';
-import { galacticDirection, MILKY_WAY_KPC_PER_UNIT, SUN_POSITION } from '../../makers/galaxy/milky-way';
-import type { V3 } from '../../core/sunlight';
-import { childFrame, PC_PER_KM, convertVector, convert } from '../../core/frames';
-import { sceneFrame, flightFrames } from '../../universe/scene-frames';
-import { each } from '../../core/components';
-import { unit, cross } from '../../engine/body/eclipse';
-import { type CameraState, mat3ToQuat } from '../../core/camera';
+import type { Moment } from '../../universe/time/clock';
+import { galacticDirection, MILKY_WAY_KPC_PER_UNIT, SUN_POSITION } from '../../makers/galaxy/catalogue/milky-way';
+import type { V3 } from '../../core/light/sunlight';
+import { childFrame, PC_PER_KM, convertVector, convert } from '../../core/camera/frames';
+import { sceneFrame, flightFrames } from '../../universe/time/scene-frames';
+import { each } from '../../core/math/components';
+import { unit, cross } from '../../engine/worlds/light/eclipse';
+import { type CameraState, mat3ToQuat } from '../../core/camera/state';
 
 type Planet = Parameters<typeof livingSphere>[0];
 export function auroraWorlds(WORLDS: Record<'wet' | 'dry' | 'giant', Planet>) {

@@ -1,5 +1,5 @@
 // Three helpers of coral.ts of the same maker: a turned surface, a tube, and normals from a net.
-import { Mesh, TAU, type V3, basis, cross, dot, len, mad, sub, unit } from '../../alien/old/living-ground/kit.ts';
+import { Mesh, TAU, type V3, basis, cross, dot, len, mad, sub, unit } from '../../alien/living-ground/kit.ts';
 /** Surface turned about z from a line of [radius, height], with walls or folds by angle. Normals from its own shape. */
 export function lathe(M: Mesh, line: [number, number, number?, number?][], sides: number, mat: number, o: { warp?: (a: number, i: number, r: number, z: number) => V3; col?: (i: number, a: number) => V3; uv?: [number, number] } = {}): void {
   const b = M.nv, n = line.length, P: V3[] = []; for (let i = 0; i < n; i++) for (let k = 0; k < sides; k++) { const a = TAU * k / sides, [r, z] = line[i]!; P.push(o.warp ? o.warp(a, i, r, z) : [r * Math.cos(a), r * Math.sin(a), z]); }

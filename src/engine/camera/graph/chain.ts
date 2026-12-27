@@ -13,7 +13,7 @@
  * come and go are the lens in the sky (Propagation) and the stages of OPTIONAL.
  */
 import type { ObsState } from '../../../makers/galaxy/types';
-import type { NumberId } from '../observe/numbers';
+import type { NumberId } from '../observe/numbers/read';
 import { compile, currentGraph, graph, type Device, type Stage } from './observe';
 
 export type Port = 'Radiance' | 'Irradiance' | 'Filtered' | 'Dose' | 'Charge' | 'Density' | 'Colour' | 'Encoded';

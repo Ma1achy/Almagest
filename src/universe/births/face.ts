@@ -1,15 +1,15 @@
 import { byName } from '../../core/chain';
 import { failed, succeeded, type Result } from '../../core/result';
 import { isPlace, type StarPlace } from '../address';
-import type { Moment } from '../clock';
+import type { Moment } from '../time/clock';
 import { NONE, specIn, withLife, type Common } from '../common';
 import { enrich } from '../elements';
 import type { Address } from '../interface';
-import { solar } from '../solar';
+import { solar } from '../time/solar';
 import { formSystem } from '../systems/make';
 import { AU, SUN_KG, luminosity, massOf, starsUnder, type Spec, type StarSystem } from '../systems/record';
-import { room } from '../systems/stable';
-import { deadSunWorldsOf, trojansAt } from './company';
+import { room } from '../systems/orbits/stable';
+import { deadSunWorldsOf, trojansAt } from './satellites/company';
 import { clusterFuvFluxG0, evaluateHostDiscAt } from './disc';
 import { worldPairsAt } from './doubles';
 import { drifterAtCell } from './drifters';
@@ -25,8 +25,8 @@ import {
 } from './history';
 import { CORE_TO_STAR_EFFICIENCY, cloudCoreAt } from './infall';
 import { beltLevelBundleAt, discLevelBundleAt } from './levels';
-import { livingMoonsAt } from './moons';
-import { causalRingsOf } from './rings';
+import { livingMoonsAt } from './satellites/moons';
+import { causalRingsOf } from './satellites/rings';
 import type {
   BirthEnvironment,
   BirthStage,
@@ -44,9 +44,9 @@ export { evaluateDoublePlanet, nestedWorldPairFrames, worldPairsAt, type DoubleP
 export { drifterAtCell, drifterCellOf, driftersInCellNeighborhood, DRIFTER_RANK_OFFSET } from './drifters';
 export { bareHistoryEpochs, birthMomentOf, momentAtAgeMyr, ageMyrAtMoment } from './history';
 export { birthDiscGrainMix, grainProfileAt, iceLinesAt, midplaneTemperatureK } from './grains';
-export { causalRingsOf } from './rings';
-export { livingMoonsAt } from './moons';
-export { deadSunWorldsOf, trojansAt } from './company';
+export { causalRingsOf } from './satellites/rings';
+export { livingMoonsAt } from './satellites/moons';
+export { deadSunWorldsOf, trojansAt } from './satellites/company';
 export { beltLevelBundleAt, discLevelBundleAt } from './levels';
 
 interface ResolvedSpecTarget {

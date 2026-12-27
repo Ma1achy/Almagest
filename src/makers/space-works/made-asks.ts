@@ -5,9 +5,9 @@ import {
   wrong as wrongAlienThing,
   type Ask as AlienBuildAsk,
   type Thing as AlienThingRecord,
-} from '../alien/old/alien-technology/thing';
+} from '../alien/technology/thing';
 import { aboutScene, madeHere, placesOf, shapesOf, turnsOf, type About, type Line, type Placed, type Shape, type Turning } from '../made/core';
-import { asNumber, asRecord, asString, readBodyPath, type SpaceDesignBase } from './bases';
+import { asNumber, asRecord, asString, readBodyPath, type SpaceDesignBase } from './design/bases';
 import type { SpaceWorkFault } from './faults';
 
 const BASE_KIND_TO_SCENE: Readonly<Record<string, string>> = {

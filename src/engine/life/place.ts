@@ -1,11 +1,11 @@
 import { draw, inCell as cellChainSeed } from '../../core/chain';
-import { direction } from '../../core/cube';
+import { direction } from '../../core/math/cube';
 import { succeeded, type Result } from '../../core/result';
-import type { Moment } from '../../universe/clock';
+import type { Moment } from '../../universe/time/clock';
 import { cubeCellAreaM2, evaluateNeeds, homeRealm, isAnimal, isTall, movedTo, type ConditionsFault, type Dir3, type Place as LifePlace, type PlaceSpecies, type PlaceWeb, type Role, type SpeciesRecord, type WorldLife } from '../../makers/life';
 import type { Fields } from '../fields/index';
 import type { Cell, Item, Place } from '../kind';
-import { standing } from '../stand';
+import { standing } from '../level/stand';
 
 export const LIFE_PLACE_LAYERS = [
   { name: 'canopy', cellM: 130, reachM: 1600 },

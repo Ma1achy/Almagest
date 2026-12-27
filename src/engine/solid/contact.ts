@@ -1,7 +1,7 @@
-import type { Stuff } from '../../core/matter-types';
-import { at, convert, convertVector, PC_PER_KM, type Frame, type FramePosition } from '../../core/frames';
+import type { Stuff } from '../../core/matter/types';
+import { at, convert, convertVector, PC_PER_KM, type Frame, type FramePosition } from '../../core/camera/frames';
 import { failed, succeeded, type Result } from '../../core/result';
-import type { Moment } from '../../universe/clock';
+import type { Moment } from '../../universe/time/clock';
 import { NOT_MADE, type Matter } from './ground';
 import { NO_WIDTH, TOO_LONG, UNMADE, type Body, type Space, type Touch } from './space';
 import { along, len, mul, unit, type V3 } from './vec';

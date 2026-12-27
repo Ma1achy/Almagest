@@ -8,7 +8,7 @@ impl Role { pub fn word(self) -> &'static str { ["canopy", "understorey", "herb"
     pub fn share(self, w: &World) -> f64 { let wet = sat(w.rain / 1.2); let wind = 0.5 * w.air * w.wind.powi(3); match self { Role::Canopy => sat((w.tall - 4.0) / 10.0), Role::Under => 0.7 * sat((w.tall - 5.0) / 10.0), Role::Herb => 0.8, Role::Reed => 0.5 * sat(w.marsh / 0.06), Role::Store => 0.9 * (1.0 - wet), Role::Sail => sat(wind / 900.0), Role::Cup => 0.25 * wet, Role::Lamp => if w.locked || w.tall > 8.0 { 0.45 } else { 0.1 }, Role::Float => 0.4 * sat((w.air - 1.6) / 2.0) } } }
 /// The bold idea of a plant family: how the stems stand.
 #[derive(Clone, Copy, Debug, PartialEq)] pub enum Habit { Umbrella, Arms, Spiral, Stilts, Tiers, Cage, Fan, Whips, Globe, Barrel }
-/// One order of stems (names as in makers/alien/old/life-core/genome.ts).
+/// One order of stems (names as in makers/alien/life-core/genome.ts).
 #[derive(Clone, Copy, Debug)] pub struct Axis { pub l: f64, pub r: f64, pub taper: f64, pub up: f64, pub crook: f64, pub coil: f64, pub n: usize, pub phi: f64, pub angle: f64, pub from: f64, pub swell: f64 }
 /// One sheet that sweeps round its stem: `wrap` 0 a blade, 1 a full ring; `lift` how far it leaves the axis, `turn` how it goes on turning.
 #[derive(Clone, Copy, Debug)] pub struct Organ { pub l: f64, pub wide: f64, pub wrap: f64, pub lift: f64, pub turn: f64, pub belly: f64, pub ruffle: f64, pub lobes: f64, pub split: f64, pub count: usize, pub droop: f64 }

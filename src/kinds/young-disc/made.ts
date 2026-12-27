@@ -4,9 +4,9 @@
  */
 import { workerCrew } from '../../engine/crew';
 import type { Crew } from '../../engine/jobs';
-import { retire } from '../../engine/gpu/retired';
+import { retire } from '../../engine/gpu/memory/retired';
 import { coarseNumbers, readFlow, sceneNumbers, SEED, THREADS } from './core';
-import { toHalf } from './jet';
+import { toHalf } from './belts/jet';
 import { BIRTH_JOBS, type RowAsk } from './jobs';
 import { optics } from './optics';
 import { at, cellsOf, type Birth, type Cells, type Flow } from './record';
@@ -31,7 +31,7 @@ export class BirthTables {
   done = false; failed = false;
   private crew: Crew | null = null; private gone = false; private wants = ''; private um: readonly number[] = []; private coming: Promise<void> | null = null;
   /** `make`: the crew; a test hands in its own. */
-  constructor(private readonly device: GPUDevice, readonly birth: Birth, private readonly ready: () => void, private readonly make: () => Crew = () => workerCrew(() => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })), private readonly read: (name: string) => Promise<ArrayBuffer> = name => fetch(new URL(`./flow/${name}.flow`, import.meta.url)).then(r => { if (!r.ok) throw new Error(`The flow "${name}" did not come: ${r.status}`); return r.arrayBuffer(); })) {}
+  constructor(private readonly device: GPUDevice, readonly birth: Birth, private readonly ready: () => void, private readonly make: () => Crew = () => workerCrew(() => new Worker(new URL('./jobs/worker.ts', import.meta.url), { type: 'module' })), private readonly read: (name: string) => Promise<ArrayBuffer> = name => fetch(new URL(`./flow/${name}.flow`, import.meta.url)).then(r => { if (!r.ok) throw new Error(`The flow "${name}" did not come: ${r.status}`); return r.arrayBuffer(); })) {}
   /** Asks for everything a picture in these bands (um, one for each channel) needs. Cold sand alone needs no grid. */
   ask(um: readonly number[], sandOnly: boolean): void {
     const key = `${sandOnly} ${um.join()}`;

@@ -1,11 +1,11 @@
 /** Lands whose plants follow from their conditions (cloud/niches). Heights, colours, water and who stands where are its own (src/makers/ground/niches.ts); how they are put up is its dress.ts, step by step. */
 import { type LandName, LANDS, LAND_SUNS, type Level, PLANT_WORDS, solved } from '../../ground/niches';
-import { BUSHES, SPECIES } from '../old/species';
-import '../old/flora';
+import { BUSHES, SPECIES } from '../growth/species';
+import '../growth/flora';
 import { SHEDS } from '../herbs/litter';
 import { type V3, mix, noise, smooth, unit } from '../kit';
 import { type Borne, onTrees } from './borne';
-import type { Log, Sprout } from './floor';
+import type { Log, Sprout } from './wood/floor';
 import { CROWNS_M, ownSpot, type Grown, type Living, type OldSky } from './places';
 import { type Stem, Stems, grownFor } from './wood';
 

@@ -1,6 +1,6 @@
 // What living and dead surfaces under water are made of, in 16 bands of 20 nm from 400 to 700 nm. Never a colour: a base that reflects, two pigments that take light out,
 // proteins that turn blue light green or red, and a glow of its own. draw/src/sea.rs multiplies them with the light that is left at that depth.
-import { Scene } from '../../alien/old/living-ground/kit.ts';
+import { Scene } from '../../alien/living-ground/kit.ts';
 export const BANDS = 16, LAM = Array.from({ length: BANDS }, (_, i) => 400 + 20 * i);
 export type Spec = number[];
 export const flat = (x: number): Spec => LAM.map(() => x);

@@ -2,7 +2,7 @@ import type { AnyKind, Cell } from '../../src/engine/kind';
 import { placing, settingsOf, type NearGround, type Placed } from '../../src/engine/place';
 import type { KindScene } from '../../src/engine/scene';
 import { onSite } from '../../src/engine/scene';
-import { twoSuns } from '../../src/engine/body/scene';
+import { twoSuns } from '../../src/engine/worlds/scene';
 
 export function benchWorld() {
   const scene = twoSuns(), world = scene.spheres.find(s => s.id === 'world')!;

@@ -3,16 +3,16 @@
  * of grids: some tens of bytes per region. The renderer takes its biggest regions from here, its explosions, and what is
  * left as a mean; the census tool (tools/objects/nebula-census) counts it all.
  */
-import { pcg4d } from '../../../../core/rng';
+import { pcg4d } from '../../../../core/random/rng';
 import { stellarBudget } from '../galaxy-model';
 import { birthplace, clump, sceneDust } from '../gas/birthplace';
 import { molecularSite } from '../gas/clouds';
-import type { AnalyticDiscGas } from '../gas/gas-field';
-import { ABSORBED_PER_SFR, absorbedRate } from '../gas/ionisation';
-import { MILKY_WAY } from '../../milky-way';
-import { MYR_PER_KPC_PER_KMS } from '../../../../core/dynamics-units';
-import { oh12 } from '../gas/metallicity';
-import { verticalAt } from '../gas/vertical';
+import type { AnalyticDiscGas } from '../gas/field';
+import { ABSORBED_PER_SFR, absorbedRate } from '../gas/light/ionisation';
+import { MILKY_WAY } from '../../catalogue/milky-way';
+import { MYR_PER_KPC_PER_KMS } from '../../../../core/math/dynamics-units';
+import { oh12 } from '../gas/light/metallicity';
+import { verticalAt } from '../gas/flow/vertical';
 import { evalYoungMidplaneZ, smoothstep01, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
 import { burst, PATCHES, stream, WIDE } from './bunch';
 import * as L from './chain';
@@ -176,7 +176,7 @@ export function drawComplexes(ctx: GalaxyStructureContext, gas: AnalyticDiscGas,
     // The gas map's crest is a line; births spread round it, in bursts.
     const { x: sx, y: sy } = born.settle();
     const rKpc = Math.hypot(sx, sy), phi = Math.atan2(sy, sx);
-    // The Sun's own neighbourhood is filled by hand from the real associations (makers/galaxy/physics/gas/reynolds.ts).
+    // The Sun's own neighbourhood is filled by hand from the real associations (makers/galaxy/physics/gas/flow/reynolds.ts).
     if (sun > 0) msun *= 1 - sun * (1 - smoothstep01(1.2, 1.6, Math.hypot(sx - MILKY_WAY.r0Kpc, sy)));
     const phase = w * L.CYCLE + now, generation = Math.floor(phase / L.CYCLE), ageMyr = phase - generation * L.CYCLE;
     const cloudMsun = L.cloudMass(msun, efficiency, L.cloudTop(column)), cloudPc = L.cloudRadius(cloudMsun), radius = rKpc / k;

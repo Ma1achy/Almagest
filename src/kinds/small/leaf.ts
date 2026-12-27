@@ -4,10 +4,10 @@
  * `Window.cx, cy` move the middle; at 0 each picture is the old one.
  */
 import { chlorophyll } from './matter';
-import { deep, deepInk, ink, project, scale01, trace, warm, type Atoms } from './dense';
+import { deep, deepInk, ink, project, scale01, trace, warm, type Atoms } from './cell/dense';
 import { cells, fbm, latticeNoise, soft, u01, vhash } from './noise';
 import { blur, clip, counts, filtered, gradient, mean, percentiles, std } from './numpy';
-import { GREEN, View, ball, type Picture, type RGB, type Window } from './scope';
+import { GREEN, View, ball, type Picture, type RGB, type Window } from './view/scope';
 
 const SEED = 21, { sin, cos, sqrt, exp, abs, floor, min, max, PI } = Math;
 /** Every pixel's place: `f(x, y, i)`. */

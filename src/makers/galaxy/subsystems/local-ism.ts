@@ -2,7 +2,7 @@
 // a cavity of hot gas the dust march carves around the Sun (dust-volume.ts).
 // Without it the sky toward the Galactic poles shows the tails of the
 // nearest disc packets (A_V 0.27 north, 0.07 south against Planck's 0.02-0.04).
-// Data and sources: makers/galaxy/physics/data/local-ism.json; the Sun from milky-way.ts.
+// Data and sources: makers/galaxy/physics/data/gas/local-ism.json; the Sun from milky-way.ts.
 // The named nearby complexes (Oph, Pipe, CrA, Taurus, Aquila Rift...) sit at
 // their measured distances, sizes and Planck columns (localClouds): within
 // 0.5 kpc of the Sun they cover tens of degrees of the sky above |b| ~ 5 deg,
@@ -11,11 +11,11 @@
 // march integrates each one's Gaussian column along the ray exactly
 // (dust-volume-march.wgsl, dv_clouds) instead of depositing it.
 import { params as gas } from '../physics/data/params';
-import mixture from '../physics/data/cloud-mixture.json';
-import localIsm from '../physics/data/local-ism.json';
-import nearby from '../physics/data/near-clouds.json';
-import beyond from '../physics/data/far-clouds.json';
-import { MILKY_WAY, galacticDirection } from '../milky-way';
+import mixture from '../physics/data/gas/cloud-mixture.json';
+import localIsm from '../physics/data/gas/local-ism.json';
+import nearby from '../physics/data/gas/near-clouds.json';
+import beyond from '../physics/data/gas/far-clouds.json';
+import { MILKY_WAY, galacticDirection } from '../catalogue/milky-way';
 
 /** The Sun in scene units for `kpcPerUnit`. */
 export function sunScene(kpcPerUnit: number): [number, number, number] {

@@ -1,8 +1,8 @@
 // What a run writes. One file a run, plain JSON; a reader refuses another version.
-import type { Comparison } from './compare';
-import type { Contention, State } from './contention';
+import type { Comparison } from './bench/compare';
+import type { Contention, State } from './frame/contention';
 import type { Difference, Flicker, Ghost } from './picture-data';
-import type { FpsSummary, Misses, Spread } from './stats';
+import type { FpsSummary, Misses, Spread } from './frame/stats';
 
 export const SCHEMA = 'almagest.measure', VERSION = 2;
 
@@ -55,7 +55,7 @@ export interface Profile {
   switches: { name: string; how: 'setting' | 'dropped passes'; frameMs: number | null; verdict: Comparison['typical'] }[];
   sizes: { width: number; height: number; medianMs: number }[]; perMegapixelMs: number | null; fixedMs: number | null;
   heat: { file: string; unit: string; p50: number; p99: number; most: number;
-    frame?: import('./frame-report').FrameReport | null;
+    frame?: import('./frame/report').FrameReport | null;
     rows?: ReturnType<typeof import('../../engine/volume/march-work').marchWork>['rows'];
     time?: { file: string; maxMs: number; hottest: string } | null } | null;
 }

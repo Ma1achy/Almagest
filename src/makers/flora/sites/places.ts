@@ -1,22 +1,22 @@
 /**
- * The finished places of living-ground (../old/places.ts, scenes.ts), each by its old record: who grows together, how thick, on what ground. A place's own axes start under the eye of its old
+ * The finished places of living-ground (../places/index.ts, scenes.ts), each by its old record: who grows together, how thick, on what ground. A place's own axes start under the eye of its old
  * picture. Its ground's colour is the law of living-ground/scenes.ts `scene`; its trees, small plants and ground are asked for by box, the same whoever asks.
  */
-import { leafColour, season } from '../../../core/pigment';
+import { leafColour, season } from '../../../core/light/pigment';
 import { type V3, mix, noise, sat, scale, smooth } from '../kit';
 import { TREES } from '../trees/all';
-import { closeWood } from './close-wood';
+import { closeWood } from './wood/close';
 import { SHEDS } from '../herbs/litter';
-import { Scene } from '../../alien/old/living-ground/kit';
+import { Scene } from '../../alien/living-ground/kit';
 import { type Borne, onLog, onTrees, stones } from './borne';
-import { LAST, PLACES as OLD } from '../old/places';
-import { VIEWS2 } from '../old/scenes';
-import { type Setup, clearing } from '../old/setup';
-import { type Log, type Sprout, floor, litter, logs } from './floor';
+import { LAST, PLACES as OLD } from '../places/index';
+import { VIEWS2 } from '../places/scenes';
+import { type Setup, clearing } from '../places/setup';
+import { type Log, type Sprout, floor, litter, logs } from './wood/floor';
 import { type Spot, denseAt } from './site';
 import { type Stem, Stems, type Turn, grownFor, wood } from './wood';
 
-/** The records themselves: makers/made/old/living-ground/places.ts (`p-`, `c-`) and scenes.ts (`s-`). A kelp wood and a reef are under water and wait for the sea's makers. */
+/** The records themselves: makers/made/living-ground/places.ts (`p-`, `c-`) and scenes.ts (`s-`). A kelp wood and a reef are under water and wait for the sea's makers. */
 const RECORDS: Readonly<Record<string, () => Setup>> = { ...Object.fromEntries(Object.entries(OLD).filter(([k]) => k !== 'p-kelp' && k !== 'p-reef')), ...Object.fromEntries(Object.entries(VIEWS2).map(([k, f]) => [`s-${k}`, f])) };
 export const PLACES: Readonly<Record<string, () => Setup>> = { meadow: RECORDS['p-meadow']!, 'autumn wood': RECORDS['s-wood-autumn']!, ...RECORDS, 'close wood': closeWood };
 /** Who sees ground this many metres wide in one texel looks from beyond the last tree drawn (kinds/far-wood, 1400 m): crowns are then a colour of the ground. */

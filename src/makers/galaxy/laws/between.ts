@@ -1,7 +1,7 @@
 import { failed, succeeded, type Result } from '../../../core/result';
-import { E, H, H0, OB, OM, RHO } from '../../../universe/cosmology';
+import { E, H, H0, OB, OM, RHO } from '../../../universe/time/cosmology';
 import { atomicMassU, fromMetalsPerH, inventory, type Inventory } from '../../../universe/elements';
-import { solarPerH } from '../../../universe/solar';
+import { solarPerH } from '../../../universe/time/solar';
 import { ALL_ELEMENTS, elementIndex, mixture } from '../physics/elements';
 import {
   KG_M3_PER_MSUN_PC3,

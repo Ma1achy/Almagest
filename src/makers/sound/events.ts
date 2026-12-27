@@ -1,5 +1,5 @@
 import { stream } from '../../core/stream';
-import type { Moment } from '../../universe/clock';
+import type { Moment } from '../../universe/time/clock';
 import { drawFour, floorDiv, momentOf, sampleAt, samplesIn } from './time';
 
 export type SoundEventKind = 'strike' | 'step' | 'burst' | 'call' | 'touchdown';

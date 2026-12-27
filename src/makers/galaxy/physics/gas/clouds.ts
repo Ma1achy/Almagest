@@ -1,13 +1,13 @@
 import { isAccepted } from '../../generator';
-import * as accepted from '../../generator/accepted/clouds';
-import { randF32 } from '../../../../core/rng';
-import { STREAM_PHOTO_DUST } from '../../../../core/streams';
+import * as accepted from '../../generator/gas/clouds';
+import { randF32 } from '../../../../core/random/rng';
+import { STREAM_PHOTO_DUST } from '../../../../core/stream/names';
 import { smoothstep01 } from '../../subsystems/galaxy-field';
 import { params as p } from '../data/params';
-import { G } from '../../../../core/dynamics-units';
-import { complexesAt, discStructure, LOG_SIGMA, patchGain, structureAt } from './disc-structure';
-import { azimuth, bins, shockSite, modulation, radialPair, ringIndex, type AnalyticDiscGas } from './gas-field';
-import { verticalAt } from './vertical';
+import { G } from '../../../../core/math/dynamics-units';
+import { complexesAt, discStructure, LOG_SIGMA, patchGain, structureAt } from './flow/disc-structure';
+import { azimuth, bins, shockSite, modulation, radialPair, ringIndex, type AnalyticDiscGas } from './field';
+import { verticalAt } from './flow/vertical';
 
 export function cloudSigma(pressure: number, e: number) {
   const alpha = p.virIa + (p.virArm - p.virIa) * e;

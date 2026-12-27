@@ -1,7 +1,7 @@
 /** Ours against published calculators and measured limits: `npx vite-node tools/observe/checks.ts`. "given" is theirs, "assumed" is ours; no number was moved to make a row agree. */
 import { AB0, BANDS, SUNLIGHT, dex, log10, ofSurface, scaled, spectrum, through, type Spectrum } from '../../src/observe/light';
 import { area, bayer, box, silicon, CLEAR_WINDOW, GEAR, STOCK_WINDOW, type Gear, type Sensor } from '../../src/observe/gear';
-import { depths, transmission } from '../../src/observe/air';
+import { depths, transmission } from '../../src/observe/sky/air';
 import { electrons, faintest, patchSignal, pixelArcsec2, pixelSr, shares, starSignal } from '../../src/observe/measure';
 import { spreadOf, widthOf } from '../../src/observe/spread';
 import { answer } from '../../src/observe/gear';

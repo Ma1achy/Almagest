@@ -1,6 +1,6 @@
 /** Who is where in the pictures of the air at any moment, and how each of their three clips goes (views.py, clip.py). */
 import type { Affine } from '../plans/kit';
-import type { Aloft } from './aloft';
+import type { Aloft } from './index';
 import { herd } from './herd.ts';
 import { rnd } from './maker.ts';
 import { type Guests, PICTURES, type Picture, wind } from './pictures.ts';

@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { down, during, line, told, ways, type Way } from '../../../src/journey/ride';
-import * as transfers from '../../../src/journey/transfer';
+import * as transfers from '../../../src/journey/orbits/transfer';
 import { MANNERS } from '../../../src/journey/choice';
 import { obstacles } from '../../../src/journey/clear';
-import { len, sub, type V3 } from '../../../src/journey/vec';
+import { len, sub, type V3 } from '../../../src/journey/orbits/vec';
 import { paceAt, seams, watch } from '../../../src/journey/record';
-import { fromUnixMs } from '../../../src/universe/clock';
+import { fromUnixMs } from '../../../src/universe/time/clock';
 import { makeSystem } from '../../../src/universe/systems/make';
 import type { StarSystem } from '../../../src/universe/systems/record';
 

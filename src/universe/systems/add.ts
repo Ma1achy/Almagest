@@ -2,7 +2,7 @@
 import * as det from '../det';
 import { AU, bodyOf, luminosity, massOf, pairOf, stars, starsUnder, type StarSystem } from './record';
 import { edited, type Edits } from './edit';
-import { room, trouble } from './stable';
+import { room, trouble } from './orbits/stable';
 
 export type Added = 'planet' | 'moon' | 'twin' | 'ring' | 'belt' | 'star';
 /** `at`: the edits for a distance in m. A ring has no distance. */

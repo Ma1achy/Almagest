@@ -3,14 +3,14 @@
  * triangles, fewer (src/makers/made/core/src/less.rs). Colours, seams and wear are the makers' own law (src/makers/made/skin.wgsl).
  */
 import { worldKind, type Item } from '../../engine/kind';
-import { phase, rate } from '../../universe/clock';
+import { phase, rate } from '../../universe/time/clock';
 import { MADE_MAKER, NoScene, TRIANGLE, trianglesOf } from '../../makers/made/core';
 import type { Fields } from '../../engine/fields/index';
-import type { V3 } from '../../core/matter-types';
-import type { LaidRecord } from '../../engine/body/scene';
+import type { V3 } from '../../core/matter/types';
+import type { LaidRecord } from '../../engine/worlds/scene';
 import { PIECE_ROW, ROUND, ROW, bandOf, fixedOf, madeItems, roundWords, spotValues, type MadeThing, type Spot } from '../../makers/made/things';
 import { lineAt, site } from '../../guide/nods/stand';
-import { standing } from '../../engine/stand';
+import { standing } from '../../engine/level/stand';
 
 /** Its width over the cell of each level that is made; 0: every triangle. */
 const CELLS = [10, 25, 60, 150, 400, 1000, 0] as const, FINEST = 6000;

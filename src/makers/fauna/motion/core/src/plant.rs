@@ -1,7 +1,7 @@
 //! Plants in wind and water. Each order of a tree is a spring of its own beat and damping, carried by the one below; grass is laid over by gusts and springs back;
 //! weed under water goes with the flow until its length is paid out. All closed forms of place and time.
 use crate::{m::*, wind::*};
-/// First beat of a tree, Hz, from trunk width and height, m (line of Moore and Maguire 2004 as in `makers/made/old/living-ground/sway.ts`, PRIOR).
+/// First beat of a tree, Hz, from trunk width and height, m (line of Moore and Maguire 2004 as in `makers/made/living-ground/plants/sway.ts`, PRIOR).
 pub fn sway_hz(d: f64, h: f64) -> f64 { 0.095 + 3.44 * (100.0 * d) / (h * h) }
 /// A limb's beat from its own length and width: a tapered rod loaded with leaves, f ~ r / l^2, tied to the trunk's by the same wood.
 pub fn limb_hz(trunk: f64, d: f64, h: f64, r: f64, l: f64) -> f64 { (trunk * (2.0 * r / d) * (h / l.max(0.2)).powi(2) * 0.32).clamp(1.35 * trunk, 9f64.max(1.35 * trunk)) }

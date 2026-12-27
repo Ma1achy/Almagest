@@ -1,7 +1,7 @@
 import { coupledDisc, GasProfiles } from './gas/profiles';
 import type { GasMasses } from './gas/masses';
 import { params } from './data/params';
-import { SCENE_RD, GAS_RD_RATIO, G, kpcPerUnit, MYR_PER_KPC_PER_KMS } from '../../../core/dynamics-units';
+import { SCENE_RD, GAS_RD_RATIO, G, kpcPerUnit, MYR_PER_KPC_PER_KMS } from '../../../core/math/dynamics-units';
 import { abundanceMatch, concentration, flattening, Halo, spin, spiralHaloMass } from './halo';
 import { bar, Bulge, Disc, spiral } from './disc';
 import { galaxyHalo, haloDensity, haloPotential, haloSpeedSquared, enclosedOf, type GalaxyHalo } from './dark-matter';
@@ -30,7 +30,7 @@ export interface GalaxyInput {
   spiralCrRd?: number;
   pitchOffsetDeg?: number;
   /** What sweeps the gas out of the bar: 0 none, 1 a strong bar; and since when (Gyr). */
-  /** Vertical speed of a molecular ring's gas, km/s, where it is not the measured one (makers/galaxy/physics/gas/vertical.ts). */
+  /** Vertical speed of a molecular ring's gas, km/s, where it is not the measured one (makers/galaxy/physics/gas/flow/vertical.ts). */
   molecularKms?: number;
   barSweep?: { strength: number; ageGyr: number };
   /** Milky Way molecular ring profile (GasProfiles). */

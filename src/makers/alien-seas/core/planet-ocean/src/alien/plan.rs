@@ -1,4 +1,4 @@
-//! The animals of one sea, asked of the shared generator (`makers/alien/old/life-core/sea.ts`): conditions go out, a line of numbers for each kind comes back.
+//! The animals of one sea, asked of the shared generator (`makers/alien/life-core/sea.ts`): conditions go out, a line of numbers for each kind comes back.
 use super::world::*; use crate::{core::*, dive::light::*}; use std::collections::HashMap;
 /// What a place offers, worked out from the planet, its water and its floor. Nothing in it is chosen for a picture.
 #[derive(Clone, Debug)] pub struct Sea { pub seed: u32, pub light: f32, pub best: f32, pub see: f32, pub depth: f32, pub clear: f32, pub bar: f32, pub warm: f32, pub oxygen: f32, pub lime: f32, pub grown: f32, pub spring: f32, pub shelter: f32, pub roof: bool }
@@ -33,7 +33,7 @@ impl Plan {
     pub fn deepest(&self) -> f32 { self.girth.iter().fold(0f32, |a, b| a.max(*b)) * self.deep }
 }
 thread_local! { static TOLD: std::cell::RefCell<Vec<Plan>> = const { std::cell::RefCell::new(vec![]) }; }
-/// The generator's answer for the place that is filled next: whoever asks this core runs `makers/alien/old/life-core/sea.ts` itself.
+/// The generator's answer for the place that is filled next: whoever asks this core runs `makers/alien/life-core/sea.ts` itself.
 pub fn tell(lines: &str) { let p = lines.lines().filter_map(Plan::read).collect(); TOLD.with(|t| *t.borrow_mut() = p); }
 /// Who lives here, commonest first (by weight of numbers).
 pub fn who(s: &Sea) -> Vec<Plan> { { let _ = s; TOLD.with(|t| t.borrow().clone()) } }

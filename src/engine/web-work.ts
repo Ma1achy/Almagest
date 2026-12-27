@@ -1,11 +1,11 @@
 import { openCatalogue, type Sky } from '../universe/catalogue';
 import type { FarEntries, LatticeCell, Vec3 } from '../universe/interface';
-import { FINEST } from '../universe/web';
+import { FINEST } from '../universe/web/tree';
 import type { JobSource } from './jobs';
 
 export interface WebTileAsk extends LatticeCell { seed: number }
 
-// source: tests/unit/web-region.test.ts, the 93 tiles about two places make 17 fields with room for them and 199 with 30 MB
+// source: tests/unit/engine/web/region.test.ts, the 93 tiles about two places make 17 fields with room for them and 199 with 30 MB
 const FIELD_ROOM = 90e6;
 
 let held: { seed: number; sky: Sky } | undefined;

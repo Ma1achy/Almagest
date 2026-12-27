@@ -1,5 +1,5 @@
 /** What the march reads of the one studied nebula of a scene (engine/study/shaders/): one uniform buffer in the place of the stored flows' records. */
-import { Table } from '../table';
+import { Table } from '../memory/table';
 
 /** Channels of light a study can have: lines or stretches of spectrum, each with a colour of its own in every band table. */
 export const STUDY_CHANNELS = 17;

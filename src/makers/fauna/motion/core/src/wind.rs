@@ -22,7 +22,7 @@ impl Wind {
     pub fn felt(&self, p: V, t: f64, f: f64, z: f64) -> V { let mut v = O; for q in &self.waves { let (a, d) = answer(q.w, f, z); v += q.a * (a * (q.k.dot(p) - q.w * t + q.ph + d).cos()); } self.mean + v }
     /// How far air has carried a thing that left at t0: the wind summed over time along the mean path.
     pub fn carried(&self, p: V, t0: f64, t1: f64, share: f64) -> V { let mut d = self.mean * ((t1 - t0) * share); let c = self.mean * share; for q in &self.waves { let w = q.k.dot(c) - q.w; let (a, b) = (q.k.dot(p) + q.ph - q.w * t0, 0.0); let f = |t: f64| (a + w * (t - t0) + b).sin(); let step = if w.abs() < 1e-6 { a.cos() * (t1 - t0) } else { (f(t1) - f(t0)) / w }; d += q.a * (share * step); } d }
-    /// Drag's own shape: square of the speed, and less once leaves fold (Vogel; shares in `makers/made/old/living-ground/sway.ts`).
+    /// Drag's own shape: square of the speed, and less once leaves fold (Vogel; shares in `makers/made/living-ground/plants/sway.ts`).
     pub fn push(v: V) -> V { let s = v.len(); v * (s / (1.0 + s / 14.0)) }
 }
 fn lift(z: f64) -> f64 { ((z.max(0.05) / 0.05).ln() / (10.0f64 / 0.05).ln()).clamp(0.05, 1.6) }

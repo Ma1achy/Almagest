@@ -9,7 +9,7 @@ import { SKIN, TOO_LONG, type Body, type Space, type Touch } from './space';
 import { add, along, carry, clamp, cross, dot, flat, into, len, mul, outOf, sub, unit, type V3 } from './vec';
 
 export const STEPS = 120, DT = 1 / STEPS;
-/** The step a moment of a person's own time belongs to, from whole numbers (universe/clock.ts: 2^32 to a second). */
+/** The step a moment of a person's own time belongs to, from whole numbers (universe/time/clock.ts: 2^32 to a second). */
 export const stepOf = (t: bigint): number => Number((t * BigInt(STEPS)) >> 32n);
 
 /** The world as a place to be: beside its solids, what pulls and what hinders. */

@@ -11,7 +11,7 @@ import { readPart, maxPartBytes } from './part.mjs';
 import { start } from './driver.mjs';
 
 const string={type:'string'}, args={type:'array',items:string};
-/** Verbs that `do` does not take, each with why. A verb is in this list or offered (tests/unit/almagest-mcp.test.mjs). */
+/** Verbs that `do` does not take, each with why. A verb is in this list or offered (tests/unit/ui/agent/mcp.test.mjs). */
 export const left={
   mcp:'It is this server', open:'The open tool does it', close:'The close tool does it', help:'The help tool does it',
   look:'The look tool does it',   copy:'It writes the clipboard of the person; export returns the text',

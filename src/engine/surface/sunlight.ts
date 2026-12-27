@@ -1,5 +1,5 @@
-import { radiance } from '../../core/planck';
-import type { Bands } from '../../core/bands';
+import { radiance } from '../../core/light/planck';
+import type { Bands } from '../../core/light/bands';
 import { mean3 } from '../matter/table';
 
 export const SUN_SR = Math.PI * (6.957e8 / 1.495978707e11) ** 2;

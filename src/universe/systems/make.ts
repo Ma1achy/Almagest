@@ -4,26 +4,26 @@
  * would not last is calmed or left out before anyone sees it (stable.ts). Every body draws by a number of its own, sort and place in its family, never by its place in a list: one more changes no other.
  */
 import { enrich } from '../elements';
-import { solar } from '../solar';
-import { birthDisc } from './birth-disc';
-import { BACK, ground, planet } from './planet';
-import { feedSeeds, type Seedling } from './seeds';
+import { solar } from '../time/solar';
+import { birthDisc } from './orbits/birth-disc';
+import { BACK, ground, planet } from './air/planet';
+import { feedSeeds, type Seedling } from './orbits/seeds';
 import * as det from '../det';
 import { tape } from '../../core/tape';
 import { childOf } from '../../core/chain';
 import { balance, dwarf, redLight, solid, starOf } from './bodies';
-import { planetChances, satelliteChances, type SystemBirth } from './ingredients';
+import { planetChances, satelliteChances, type SystemBirth } from './discs/ingredients';
 import { variableSystem } from './frequency';
 import { KEPT } from './kept';
-import { fedHeat, feeding, leavings, spunUp, widowed } from './remnant';
+import { fedHeat, feeding, leavings, spunUp, widowed } from './stars/remnant';
 import { acos, Chance, clamp, lg, poisson, power, rayleigh, S, smooth, ten } from './chance';
-import { holeSystem } from './hole';
-import { youngSystem } from './young';
-import { compactSystem } from './compact';
-import { isSun, sunSystem } from './suns';
-import { isPair, pairSystem } from './feeding';
-import { gassySystem, isGassy } from './gassy';
-import { crowded, hill, room, threeStars } from './stable';
+import { holeSystem } from './stars/hole';
+import { youngSystem } from './stars/young';
+import { compactSystem } from './stars/compact';
+import { isSun, sunSystem } from './stars/suns';
+import { isPair, pairSystem } from './stars/feeding';
+import { gassySystem, isGassy } from './air/gassy';
+import { crowded, hill, room, threeStars } from './orbits/stable';
 import { AU, DAY, EARTH_KG, EARTH_M, G, SUN_KG, SUN_M, kepler3, luminosity, massOf, shortestDay, starsUnder, STEFAN, type Belt, type Body, type Orbit, type Pair, type Spec, type StarSystem } from './record';
 
 const TAU = 2 * Math.PI, SUN_W = 3.828e26, EARTHS = SUN_KG / EARTH_KG, JUP = 317.83, pow = det.pow;

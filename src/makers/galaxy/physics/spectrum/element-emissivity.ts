@@ -1,9 +1,9 @@
 import { atomsPerH, atomicMassU, type Atom, type Inventory } from '../../../../universe/elements';
-import { SOLAR } from '../../../../universe/solar';
+import { SOLAR } from '../../../../universe/time/solar';
 export { SOLAR };
-import meta from '../data/element-emissivity.json';
+import meta from '../data/light/element-emissivity.json';
 import { ELEMENTS, type Composition } from '../abundances';
-import { EV, H, evOfNu } from '../../../../core/spectrum-domain';
+import { EV, H, evOfNu } from '../../../../core/light/spectrum-domain';
 import type { Passband } from './band';
 import { hotGasContinuum } from './sources';
 

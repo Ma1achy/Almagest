@@ -1,5 +1,5 @@
 /** What the makers of small plants colour their meshes with: a list of named materials, filled as they ask. It stands where living-ground had its scene file. */
-import type { Pigment } from '../../../core/pigment';
+import type { Pigment } from '../../../core/light/pigment';
 type Share = readonly [number, number, number];
 
 /** `refl` and `tran`: shares sent back and let through, red green blue. `kind`: 0 a thin leaf or petal, 2 stone, 4 plain. */

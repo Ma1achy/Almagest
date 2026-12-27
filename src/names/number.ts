@@ -6,8 +6,8 @@
 // Spaces only help the eye. A body keeps its capitals. The universe's seed is not in it: a number means a place in one universe.
 import type { Address } from '../universe/interface';
 import type { StarPlace } from '../universe/address';
-import { digits, number, packGalaxy, packStar, SIGNS, unpackGalaxy, unpackStar } from './pack';
-import { isAddress, type Where } from './where';
+import { digits, number, packGalaxy, packStar, SIGNS, unpackGalaxy, unpackStar } from './saving/pack';
+import { isAddress, type Where } from './place/where';
 
 /** Product in the field of 32 elements. */
 function times(a: number, b: number) { let p = 0; for (; b; b >>= 1) { if (b & 1) p ^= a; a <<= 1; if (a & 32) a ^= 37; } return p; }

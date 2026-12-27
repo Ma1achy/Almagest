@@ -2,13 +2,13 @@
 // Bundle with esbuild and run as: node slice.mjs X Y Z NX NY NZ (tiles of level 9, 64 Mpc) REDSHIFT LEAST_HALO OUT.f64
 import { writeFileSync } from 'node:fs';
 import { BAND_NAMES } from '../../../src/universe/census/starlight';
-import { growth2 } from '../../../src/universe/cosmology';
+import { growth2 } from '../../../src/universe/time/cosmology';
 import { openCatalogue } from '../../../src/universe/catalogue';
-import { D2_NOW, pathFor, type HostTile } from '../../../src/universe/hosts';
-import { spacing } from '../../../src/universe/field';
+import { D2_NOW, pathFor, type HostTile } from '../../../src/universe/catalogue/hosts';
+import { spacing } from '../../../src/universe/address/field';
 import type { Vec3 } from '../../../src/universe/interface';
-import { recordOf } from '../../../src/universe/light';
-import { family, momentAt } from '../../../src/universe/members';
+import { recordOf } from '../../../src/universe/time/light';
+import { family, momentAt } from '../../../src/universe/catalogue/members';
 const [X, Y, Z, nx, ny, nz, z, least] = process.argv.slice(2, 10).map(Number) as [number, number, number, number, number, number, number, number];
 const s = openCatalogue({ hostRoom: 400e6, fieldRoom: 60e6 }), m = momentAt(z), D2 = growth2(z), rows: number[] = [], lo = [X, Y, Z].map(v => v * 64), hi = [X + nx, Y + ny, Z + nz].map(v => v * 64);
 const KINDS = ['spiral', 'barred spiral', 'lenticular', 'elliptical', 'irregular', 'clumpy', 'compact', 'merger', 'disc'];

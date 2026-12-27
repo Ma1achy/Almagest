@@ -4,13 +4,13 @@
  */
 import { facesOf } from '../../engine/solid/bodies';
 import { worldKind, type Made, type Quat } from '../../engine/kind';
-import { islesOver, ISLE_CELL } from '../../engine/isles-over';
-import type { Mist } from '../../core/mist';
+import { islesOver, ISLE_CELL } from '../../engine/things/isles-over';
+import type { Mist } from '../../core/matter/mist';
 import { packNormal } from '../../engine/surface/ball';
 import { hash4 } from '../../makers/land/noise';
 import { type V3, mix, noise, sat, smooth } from '../../makers/flora/kit';
 import { fallsOf, puffsOf } from '../../makers/ground/isles/growth';
-import { bedOf, body, frameOf, type Body, type Isle } from '../../makers/ground/isles/isles';
+import { bedOf, body, frameOf, type Body, type Isle } from '../../makers/ground/isles/index';
 import { net } from '../../makers/ground/isles/net';
 
 /** One box of a piece: its low corner on the piece's own axes and its side, m; `mid`: its middle on the place's axes, from which its corners are counted. */

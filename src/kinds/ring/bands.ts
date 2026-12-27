@@ -1,7 +1,7 @@
 /** Spectra known at the eight wavelengths of the old makers (systems.ts LAM), summed to the channels of the picture. */
-import type { Bands } from '../../core/bands';
-import { radiance } from '../../core/planck';
-import { sentAt } from '../../engine/body/scene';
+import type { Bands } from '../../core/light/bands';
+import { radiance } from '../../core/light/planck';
+import { sentAt } from '../../engine/worlds/scene';
 import { LAM } from './systems';
 import type { Sums } from './table';
 

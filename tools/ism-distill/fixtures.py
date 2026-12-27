@@ -1,4 +1,4 @@
-"""Deterministic fixtures shared with tests/unit/ism-stats.ts.
+"""Deterministic fixtures shared with tests/unit/makers/galaxy/physics/dust/gas/stats.ts.
 
 `lcg` and `parity_map` are reproduced exactly in TypeScript: the parity
 test compares the TS statistics with the values Python writes to

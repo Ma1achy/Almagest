@@ -1,10 +1,10 @@
-import type { Accounted } from './accounted';
+import type { Accounted } from './frame/accounted';
 // From raw stamps to answers. Passes overlap, so nothing here adds pass times up: a frame's time on the chip is the union of its
 // passes, and overlap, gaps and what no stamp covers are lines of their own.
 import { belongs } from './modules';
-import { clockStep, median, round, spread, type Spread } from './stats';
+import { clockStep, median, round, spread, type Spread } from './frame/stats';
 import type { Bar, Burst, ProfileLine } from './schema';
-import type { FrameRecord, PassRecord } from './frame-record';
+import type { FrameRecord, PassRecord } from './frame/record';
 
 export interface Lane { begin: number; end: number }
 export interface Cover { /** First begin to last end. */ span: number; covered: number; overlap: number; gap: number; /** For each lane, the time when no other ran. */ alone: number[] }

@@ -1,8 +1,8 @@
 // The proof places for rock and light. A place is a shape of ground, bodies of rock cut by their own beds and joints, a sky and a camera.
-import { bit, c2, C, f2, f3, hash, mix, n2, n3, sat, smooth } from '../land-kinds/lib.ts';
-import type { Cam, Land } from '../land-kinds/render.ts'; import type { Entry } from '../land-kinds/scenes.ts'; import { type SkyKind, blend } from '../land-kinds/light.ts';
-import { ROCK, type Rock, SOIL, earth, lay, rock, rubble, sand, turf } from '../land-kinds/matter.ts'; import { type Out, type Site, blank, over, reset, tint } from '../land-kinds/tiles.ts';
-import { DRY } from '../land-kinds/lands/dry.ts'; import { WET, causeway } from '../land-kinds/lands/wet.ts';
+import { bit, c2, C, f2, f3, hash, mix, n2, n3, sat, smooth } from '../patterns/lib.ts';
+import type { Cam, Land } from '../patterns/render.ts'; import type { Entry } from '../patterns/scenes.ts'; import { type SkyKind, blend } from '../patterns/light.ts';
+import { ROCK, type Rock, SOIL, earth, lay, rock, rubble, sand, turf } from '../patterns/matter.ts'; import { type Out, type Site, blank, over, reset, tint } from '../patterns/tiles.ts';
+import { DRY } from '../patterns/lands/dry.ts'; import { WET, causeway } from '../patterns/lands/wet.ts';
 import { type Cut, blocks } from './blocks.ts'; import { type Heap, boulders } from './boulders.ts'; import { blockSkin, stoneSkin } from './skins.ts';
 const AIR: SkyKind = { kind: 'air' }, OVER: SkyKind = { kind: 'glow', top: [0.33, 0.34, 0.36], low: [0.22, 0.235, 0.255], beam: 0.06, size: 0.2, beta: [0.8e-4, 0.95e-4, 1.2e-4] }, B = blank();
 interface Wall { cut: Cut; rock: Rock; /** scale of the rock's own marks */ big?: number; ground(x: number, y: number, fp: number): number; floor(Q: Site, S: Out): void; heap?: Heap; heapRock?: Rock; /** highest rock near a place */ roof(x: number, y: number): number; more?(Q: Site, S: Out, on: 'wall' | 'stone'): void }

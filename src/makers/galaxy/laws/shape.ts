@@ -1,6 +1,6 @@
 import { bellDraw, draw } from '../../../core/chain';
-import { SCENE_RD } from '../../../core/dynamics-units';
-import { smoothstep01 } from '../../../core/smooth';
+import { SCENE_RD } from '../../../core/math/dynamics-units';
+import { smoothstep01 } from '../../../core/math/smooth';
 import type { GalaxyCausesRecord, GalaxyShapeRecord, NeighbourCause } from './types';
 
 function clamp(value: number, low: number, high: number): number {

@@ -1,10 +1,10 @@
 // Nothing in the way: worlds, their air and their rings, tested over the whole length of every piece. A stretch counts as free only if the
 // distance at its middle is more than anything could close in half of it; else it is halved. So a hit cannot slip between two samples.
 import { cos as cosOf } from '../universe/det';
-import { anomalyAt, axes, period, timeOf } from './conic';
+import { anomalyAt, axes, period, timeOf } from './orbits/conic';
 import { along, type AnyPiece, type Coast } from './record';
 import type { Ring, System, World } from './system';
-import { add, atan2, dot, len, scale, TAU, type V3 } from './vec';
+import { add, atan2, dot, len, scale, TAU, type V3 } from './orbits/vec';
 
 export interface Hit { world: string; t: number; /** m above what must stay clear; under 0 is inside. */ room: number; what: 'ground' | 'air' | 'rings' }
 export interface Crossing { t: number; world: string; radius: number; /** Ring it goes through, or null in open space between or beside rings. */ ring: Ring | null; /** In people's words. */ where: string; open: boolean; speed: number }

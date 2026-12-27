@@ -1,4 +1,4 @@
-import { loopback } from '../ui/agent-verbs.mjs';
+import { loopback } from '../ui/agent/verbs.mjs';
 
 let stop: (()=>void) | undefined;
 const randomHex=(bytes:number)=>Array.from(crypto.getRandomValues(new Uint8Array(bytes)),v=>v.toString(16).padStart(2,'0')).join('');

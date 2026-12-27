@@ -8,9 +8,9 @@
  */
 import type { ProceduralGalaxyParams } from '../types';
 import type { VtPlace } from './placement';
-import { SCENE_RD } from '../../../core/dynamics-units';
-import { randF32 } from '../../../core/rng';
-import { STREAM_PHOTO_VARIATION } from '../../../core/streams';
+import { SCENE_RD } from '../../../core/math/dynamics-units';
+import { randF32 } from '../../../core/random/rng';
+import { STREAM_PHOTO_VARIATION } from '../../../core/stream/names';
 import type { DeformationMap, MapSample, RelaxRole, Vec3 } from './deformation';
 
 /** kpc a km/s covers in a Myr. */

@@ -1,4 +1,4 @@
-import { Shape, type FlatScene } from '../flat-scene';
+import { Shape, type FlatScene } from '../debug-picture/scene';
 import {
   drawExtrudedBox,
   drawPolyline3,

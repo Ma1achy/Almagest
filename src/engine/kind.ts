@@ -3,21 +3,21 @@
  * wrong each of its levels is, and gives a few shader functions. The engine chooses the level, asks for the work, draws, lights and joins.
  * docs/adding-a-kind.md walks through one; docs/modules.md has the reasons.
  */
-import type { Region } from './surface/cluster-levels';
+import type { Region } from './surface/level/cluster';
 import type { SurfaceError } from './surface/measure';
-import type { Lamp } from '../core/lamp';
-import type { Mist } from '../core/mist';
-import type { Fume } from '../core/fume';
-import type { Land } from '../kinds/planet/land/relief';
-import type { FrameKind, Vec3 } from '../core/frames';
-import type { BodyScene } from './body/scene';
-import type { Bands } from '../core/bands';
-import type { Moment } from '../universe/clock';
+import type { Lamp } from '../core/light/lamp';
+import type { Mist } from '../core/matter/mist';
+import type { Fume } from '../core/matter/fume';
+import type { Land } from '../kinds/planet/land/ground/relief';
+import type { FrameKind, Vec3 } from '../core/camera/frames';
+import type { BodyScene } from './worlds/scene';
+import type { Bands } from '../core/light/bands';
+import type { Moment } from '../universe/time/clock';
 import type { ChangeOf, FieldId, Fields, OwnerOf } from './fields/index';
 import type { Job } from './jobs';
-import type { Growing } from './skeleton';
-import type { Joints } from './joints';
-import type { MaterialRow } from '../core/matter-types';
+import type { Growing } from './things/skeleton';
+import type { Joints } from './things/joints';
+import type { MaterialRow } from '../core/matter/types';
 import type { Solid } from './solid/bodies';
 import type { Way } from './way';
 import type { BlockValues, RowSpec } from '../core/row-spec';
@@ -26,7 +26,7 @@ export type Quat = readonly [x: number, y: number, z: number, w: number];
 
 /** Where something is: in a frame that is named, not held, for a turning ground is a new frame at every moment. */
 export interface Place {
-  /** Id of a frame (core/frames.ts): the ground of a world, a star system, a galaxy. */
+  /** Id of a frame (core/camera/frames.ts): the ground of a world, a star system, a galaxy. */
   frame: string;
   /** In that frame's unit, in double precision. */
   offset: Vec3;

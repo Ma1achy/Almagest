@@ -1,7 +1,7 @@
 /** What a craft is put together from: a piece is one mesh at a place on it, or a plain body that stands for a part from afar. */
-import { mat3ToQuat } from '../../core/camera';
+import { mat3ToQuat } from '../../core/camera/state';
 import type { PieceGroup, Quat } from '../../engine/kind';
-import type { V3 } from '../../core/matter-types';
+import type { V3 } from '../../core/matter/types';
 import { long, type Frame3 } from './solid';
 import type { Stuff } from './stuff';
 

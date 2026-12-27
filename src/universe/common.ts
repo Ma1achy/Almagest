@@ -5,10 +5,10 @@ import { enrich } from './elements';
  *   const how = commonIn(session.obs), seed = carried(system, body, 'imagined', how);      // null: none there
  *
  * The draw hangs on the world alone and only the bar moves, so a higher setting adds worlds and never changes one that had some. What lives there is for each kind to say, by its own needs: ask those first. A place
- * opened by its name does not ask here. The settings stand in ObsState beside the universe's seed; links, pictures and kept views bring them along (engine/export.ts, names/place.ts), ui/universes.ts keeps them.
+ * opened by its name does not ask here. The settings stand in ObsState beside the universe's seed; links, pictures and kept views bring them along (engine/frame/export.ts, names/place/index.ts), ui/universe/list.ts keeps them.
  */
 import { byName, draw } from '../core/chain';
-import { FIRST_OXYGEN_GYR, PEOPLE_AGE_GYR } from './systems/oxygen';
+import { FIRST_OXYGEN_GYR, PEOPLE_AGE_GYR } from './systems/air/oxygen';
 import { worldSeed, type Body, type Spec, type StarSystem } from './systems/record';
 
 export const KINDS = ['imagined', 'peoples'] as const;
@@ -22,7 +22,7 @@ function tooYoung(ageGyr: number) {
 }
 /**
  * Causes that a universe may have otherwise than ours: `usual` is ours and is never written, so that a universe without them stays the very record it was. `name`, `unit` and range are what the page shows; `none`: the plain line for a value at which nothing can live.
- * In whole steps from `least`, so that a picture can hold them (names/place.ts): their order there is this one, and a new one goes last.
+ * In whole steps from `least`, so that a picture can hold them (names/place/index.ts): their order there is this one, and a new one goes last.
  */
 export const LAWS = {
   /** How many of the stars that would have planets of a sort do; which ones hangs on the star alone, so more adds planets to stars that had none of the sort. */

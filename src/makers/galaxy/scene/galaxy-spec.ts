@@ -10,7 +10,7 @@
  * tidal maps; nothing here assumes N = 2 beyond the two-body integrator that currently feeds it.
  */
 
-import { SCENE_RD } from '../../../core/dynamics-units';
+import { SCENE_RD } from '../../../core/math/dynamics-units';
 import {
   evaluateDynamicalMerger,
   isDynamicalMergerEnabled,
@@ -19,15 +19,15 @@ import {
   type EvaluatedMergerState,
   type MergerFlowLattice,
   type MergerProgenitorInputs,
-} from '../sim/merger-sim';
+} from '../sim/merger/sim';
 import { tierBudgets } from '../subsystems/galaxy-field';
 import type { ProceduralGalaxyParams } from '../types';
 import type { NodeFrame } from './frame';
 import { displacedParts, isDisplaced } from './displaced';
 import { galaxyScale } from './units';
-import { randF32 } from '../../../core/rng';
-import { STREAM_PHOTO_VARIATION } from '../../../core/streams';
-import { GROUP_LAST_MYR, groupCores, groupFlow, groupPaths, type GroupMember, type GroupPaths } from '../sim/group-sim';
+import { randF32 } from '../../../core/random/rng';
+import { STREAM_PHOTO_VARIATION } from '../../../core/stream/names';
+import { GROUP_LAST_MYR, groupCores, groupFlow, groupPaths, type GroupMember, type GroupPaths } from '../sim/group';
 import {
   canonicalToDiscBasis,
   RigidMap,

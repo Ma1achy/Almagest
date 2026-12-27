@@ -7,9 +7,9 @@ import { installRelease, presentation, releaseFor, releases } from './press';
 import { automaticSeconds, filmDevice, type FilmId } from '../../film/device';
 import { filmName } from '../../film/rig';
 import { defects, type Defect } from '../../film/parameters';
-import { defaultSpikeModeForCameraPreset, PHYSICAL_CAMERA_PRESETS } from '../camera-optics';
-import { SURVEY_PRESETS } from '../../../makers/galaxy/spectra';
-import { instrumentFor } from '../camera-state';
+import { defaultSpikeModeForCameraPreset, PHYSICAL_CAMERA_PRESETS } from '../optics';
+import { SURVEY_PRESETS } from '../../../makers/galaxy/spectrum/spectra';
+import { instrumentFor } from '../state';
 import type { ObsState, SurveyPresetId } from '../../../makers/galaxy/types';
 import type { CameraSettings } from '../settings';
 

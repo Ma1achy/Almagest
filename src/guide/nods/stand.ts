@@ -2,7 +2,7 @@
  * Where the small finds stand in the made universe: the old rule (rule.ts) asked with a system's seed and a body's name, and the body's own facts. The same world has the same find for everybody.
  * A find becomes one laid record on its world; where on the ground is sought by the kind that makes it, which knows the heights (`site`).
  */
-import type { LaidRecord } from '../../engine/body/scene';
+import type { LaidRecord } from '../../engine/worlds/scene';
 import homes from './homes.json';
 import { orbitWay } from '../../engine/way';
 import { makeSystem } from '../../universe/systems/make';
@@ -10,7 +10,7 @@ import { gravity, type Body, type StarSystem } from '../../universe/systems/reco
 import type { Planet } from '../../kinds/planet/living/record';
 import { PICTURES, TOO_LARGE } from '../../makers/made/pictures';
 import type { GroundPoint } from '../../engine/fields/index';
-import { SECOND, type Moment } from '../../universe/clock';
+import { SECOND, type Moment } from '../../universe/time/clock';
 import { all, draw, home, nodAt, spot, type Host, type Nod } from './rule';
 
 type V3 = [number, number, number];
@@ -22,7 +22,7 @@ const standing = (): Nod[] => some ??= all().filter(n => !n.one && SCALES.has(n.
 /** Seed of the one universe's finds: a system's own seed tells universes apart. */
 const SEED = 1;
 
-/** The ones of a kind that have a home: the system that opens as `system:` and its number, and there a world, or a way of their own round its sun. homes.json is written by tests/unit/nods/stand.test.ts (NOD_HOMES=1) from the old rule's walk. */
+/** The ones of a kind that have a home: the system that opens as `system:` and its number, and there a world, or a way of their own round its sun. homes.json is written by tests/unit/guide/nods/stand.test.ts (NOD_HOMES=1) from the old rule's walk. */
 interface Home { seed: number; /** A world of it; none: it goes round the sun. */ body?: string }
 const HOMES = homes as Readonly<Record<string, Home>>;
 export const LONE = ['ladder', 'bead', 'teapot', 'far-garden', 'three-hearths'] as const;

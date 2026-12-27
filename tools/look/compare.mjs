@@ -16,7 +16,7 @@ export async function pictures(work) {
   const server = await createServer({...settings, server:{...settings.server,middlewareMode:true}});
   try {
     const { readPng, writePng, pngBytes } = await server.ssrLoadModule('/tools/drawn/files.ts');
-    const {median}=await server.ssrLoadModule('/src/app/measure/stats.ts');
+    const {median}=await server.ssrLoadModule('/src/app/measure/frame/stats.ts');
     const { difference, differencePicture, linear, LUMA } = await server.ssrLoadModule('/src/app/measure/picture.ts');
     const read = file => {
       const { w:width,h:height,ch,data } = readPng(file);

@@ -5,7 +5,7 @@ import measured from './measurements.json';
 import { efficiency, forgetMeans, LAW } from '../../../src/universe/census/galaxy';
 import { haloDensity } from '../../../src/universe/census/cosmos';
 import { sampleSpace } from '../../../src/universe/census/population';
-import { fieldCounts, HUBBLE } from '../../../src/universe/counts';
+import { fieldCounts, HUBBLE } from '../../../src/universe/catalogue/counts';
 
 type Law = Record<string, number>;
 const law = LAW as unknown as Law, start = { ...law }, M = measured.massFunction.mass, ZS = measured.massFunction.all.map(r => r.z), MAGS = HUBBLE.map(h => h[0]);

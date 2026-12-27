@@ -1,6 +1,6 @@
 // Gives the steep parts of any height map real sides: where the ground is too steep to hold soil, a body of blocks cut by the rock's own beds and joints stands in its place,
 // and the map itself is drawn in behind it. The map says where the cliff is and how high; the rock says how it breaks.
-import { BD, bed, bit, n2, sat, smooth } from '../land-kinds/lib.ts'; import type { Stone } from '../history/stone.ts'; import { type Cut, blocks, facets } from './blocks.ts';
+import { BD, bed, bit, n2, sat, smooth } from '../patterns/lib.ts'; import type { Stone } from '../history/stone.ts'; import { type Cut, blocks, facets } from './blocks.ts';
 export interface Sides { base(x: number, y: number, h: number): number; roof(x: number, y: number): number; solid(x: number, y: number, z: number, g: number, fp: number): number; cut: Cut }
 /** One square of the plan: height, slope, and whether a wall is near. Kept, for rays ask again and again. */
 interface Spot { key: number; h: number; wall: number; top: number; back: number }

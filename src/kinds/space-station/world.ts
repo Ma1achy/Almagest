@@ -2,9 +2,9 @@
  * A crewed space station of our day: launched pieces, a bolted beam, wide wings. Its power gives the wings, its heat the coolers. Its wings turn to the sun, its
  * windows are lit, and it goes round its world on an orbit (craft/orbit.ts). NEEDS.md says what is still missing.
  */
-import { craftLevels } from '../../engine/surface/craft-levels';
+import { craftLevels } from '../../engine/surface/level/craft';
 import { worldKind, type Item } from '../../engine/kind';
-import { randF32 } from '../../core/rng';
+import { randF32 } from '../../core/random/rng';
 import { PIECE_ROW, pieceValues, type Piece } from '../../makers/craft/pieces';
 import { MATTER, ROOM_K, STUFF_ROW } from '../../makers/craft/stuff';
 import { going } from '../../makers/craft/going';

@@ -1,6 +1,6 @@
 /** Islands that float on a sea, with all that grows on them, hangs below them and moves beside them, as their makers laid them (src/makers/alien-seas/isles.ts). Imagined: only on worlds whose land says so. */
 import { type Copy, item, laidKind, shapesOf } from '../../makers/craft/laid/kind';
-import { madeCell } from '../../engine/made-land';
+import { madeCell } from '../../engine/things/made-land';
 import { isleLamps, isleMaker, isleScene, type IsleView } from '../../makers/alien-seas/isles';
 
 export const isleLaid = (isle: IsleView) => shapesOf({ isle }, isleScene(isle));

@@ -1,6 +1,6 @@
-import { GasParams } from '../../makers/galaxy/physics/dust/gas-rows';
-import { GAS_MAP_R, GAS_MAP_PHI } from '../../makers/galaxy/physics/dust/gas-map-parts';
-import { discContent, type V3, type VtContent } from './residency';
+import { GasParams } from '../../makers/galaxy/physics/dust/gas/rows';
+import { GAS_MAP_R, GAS_MAP_PHI } from '../../makers/galaxy/physics/dust/gas/map-parts';
+import { discContent, type V3, type VtContent } from './tree/residency';
 
 /** Where the numbers of a galaxy's gas parameters stand; warm: rms height of warm HI in the first radial row. */
 export const AT = { rMin: GasParams.float('geom', 'rMin'), lnSpan: GasParams.float('geom', 'lnSpan'), lifted: GasParams.float('misc', 'lifted'), warm: GasParams.float('profile') + 2,

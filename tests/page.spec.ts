@@ -1,10 +1,10 @@
 import { expect, test as base, type Page } from '@playwright/test';
 import { hands } from '../tools/look/hand.mjs';
 import { ACTIONS } from '../src/ui/controls/actions';
-import type { frameCounts } from '../src/ui/bare-agent';
-import type { look } from '../src/ui/bare-frame';
-import type { poseOf, starAt } from '../src/ui/bare-moves';
-import type { Picked } from '../src/session/bare/inquiry-pick';
+import type { frameCounts } from '../src/ui/agent/serve';
+import type { look } from '../src/ui/agent/frame-data';
+import type { poseOf, starAt } from '../src/ui/flight/moves';
+import type { Picked } from '../src/session/inquiry/pick';
 import { loseDevice } from './page-loss.gpu';
 import { address, marksAt, visitQuery } from './page-marks';
 import { checkPicture } from './page-picture';
@@ -165,7 +165,7 @@ test('replaces a lost canvas device and draws the same view from the same place'
   expect(await heldMarks(page)).toEqual(marks);
   const size = await canvasSize(page);
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
-  // source: tests/unit/hand-walk.test.mjs, the upright phone viewport
+  // source: tests/unit/ui/controls/walk.test.mjs, the upright phone viewport
   await hand('size', '390x844');
   expect(await laidOutWidth(page)).toBe(390);
   expect(await canvasSize(page)).toEqual(size);
@@ -187,7 +187,7 @@ test('a hand flies from the web to a star, finds a world and lands', async ({ pa
   const centre = [width / 2, height / 2].join(',');
   const opening = await where(page);
   expect(opening.star).toBeUndefined();
-  // source: tests/unit/bare-page.test.ts, seven natural log units out into the web and back
+  // source: tests/unit/ui/commands/page.test.ts, seven natural log units out into the web and back
   const wheelPx = Math.round(7 / ACTIONS.find(a => a.id === 'nearer')!.pixel!);
   await hand('wheel', centre, String(wheelPx));
   await expect.poll(async () => (await where(page)).orbitDistance, { timeout }).toBeGreaterThan(opening.orbitDistance!);

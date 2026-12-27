@@ -1,4 +1,4 @@
-/** makers/made/old/living-places/points.ts, as it was, without its measures. */
+/** makers/made/living-places/points.ts, as it was, without its measures. */
 // Points thrown by a seed, with no lattice in them: even chance, clumps round parents, gaps of many sizes. The same cell always gives the same points, so any view may ask for any square.
 import { Rand, hash4 } from '../../../land/noise';
 /** A Poisson count of mean m. */

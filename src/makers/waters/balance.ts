@@ -1,7 +1,7 @@
-import type { V3 } from '../../core/sunlight';
-import type { Moment } from '../../universe/clock';
+import type { V3 } from '../../core/light/sunlight';
+import type { Moment } from '../../universe/time/clock';
 import { eastNorthAt } from './compass';
-import type { CurrentPart, CurrentReading } from './currents';
+import type { CurrentPart, CurrentReading } from './sea/currents';
 import type { WatersFace, WatersFault } from './face';
 import { failed, succeeded, type Result } from '../../core/result';
 

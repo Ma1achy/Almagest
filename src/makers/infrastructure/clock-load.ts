@@ -1,4 +1,4 @@
-import { phase, rate, YEAR_S } from '../../universe/clock';
+import { phase, rate, YEAR_S } from '../../universe/time/clock';
 import type { PeopleBaseRecord } from '../settlements/records';
 import { clampUnit, type Moment, type Ratio, type UnitDir3 } from '../settlements/units';
 import type { NetKindRecord } from './types';

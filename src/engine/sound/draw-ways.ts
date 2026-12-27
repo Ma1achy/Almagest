@@ -1,11 +1,11 @@
-import { BAND_HZ } from '../../makers/sound/bands';
-import { SCREEN, Shape, type FlatScene } from '../flat-scene';
-import type { Ears } from './faces';
-import type { Solved } from './solve';
-import { metresIn, type TracedPath } from './straight';
+import { BAND_HZ } from '../../makers/sound/wave/bands';
+import { SCREEN, Shape, type FlatScene } from '../debug-picture/scene';
+import type { Ears } from './room/faces';
+import type { Solved } from './room/solve';
+import { metresIn, type TracedPath } from './room/straight';
 import type { SoundWorld } from './world';
 
-// source: packed as unpack4x8unorm reads it (engine/shaders/flat.wgsl): alpha, blue, green, red.
+// source: packed as unpack4x8unorm reads it (engine/debug-picture/pass.wgsl): alpha, blue, green, red.
 const STRAIGHT = 0xffffe538, EDGE = 0xff40b8ff, THROUGH = 0xff6070ff, ONCE = 0xff55ff77, OFTEN = 0xffe860ff, STUFF = 0xff40ffff, EAR = 0xffffffff, SOURCE = 0xff50d8ff, GRID = 0x66786858;
 const BANDS = [0xff3848ff, 0xff2880ff, 0xff20c8ff, 0xff40e890, 0xff90e838, 0xfff0c030, 0xffff8068, 0xffff60c8];
 export function wayColour({ order, way }: TracedPath): number {

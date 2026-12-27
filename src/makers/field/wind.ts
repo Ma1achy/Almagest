@@ -1,7 +1,7 @@
 import { childOf, draw } from '../../core/chain';
-import type { V3 } from '../../core/sunlight';
-import { phase, rate, steps, window, words, YEAR_S, type Moment } from '../../universe/clock';
-import { escapedShare } from '../../universe/systems/escape';
+import type { V3 } from '../../core/light/sunlight';
+import { phase, rate, steps, window, words, YEAR_S, type Moment } from '../../universe/time/clock';
+import { escapedShare } from '../../universe/systems/air/escape';
 import { AU, EARTH_KG, EARTH_M, G } from '../../universe/systems/record';
 import type { InsideBodyInput } from '../inside/records';
 import type {
@@ -427,7 +427,7 @@ export function auroralOvalOf(
   };
 }
 
-// source: Watson et al. 1981 (src/universe/systems/escape.ts) XUV energy-limited loss + Gunell et al. 2018 A&A 614, L3 & Jakosky et al. 2018 MAVEN wind stripping
+// source: Watson et al. 1981 (src/universe/systems/air/escape.ts) XUV energy-limited loss + Gunell et al. 2018 A&A 614, L3 & Jakosky et al. 2018 MAVEN wind stripping
 export function airLossToWind(
   bodyInput: InsideBodyInput,
   worldField: FieldModel,

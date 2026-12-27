@@ -1,14 +1,14 @@
 /** Which tree stands where, for the trees near by and for the far wood alike: the same tree, whichever of the two shows it. */
 import type { Cell, PlaceContext, Tally } from '../../engine/kind';
 import type { OwnerOf } from '../../engine/fields/index';
-import type { V3 } from '../../core/matter-types';
-import { grownCell, madeCell, madeShare } from '../../engine/made-land';
+import type { V3 } from '../../core/matter/types';
+import { grownCell, madeCell, madeShare } from '../../engine/things/made-land';
 import { inCell } from '../../engine/place';
-import { cellLevel } from '../../engine/strewn';
+import { cellLevel } from '../../engine/things/strewn';
 import type { Box } from '../../makers/flora/sites/box';
 import { cellMiddle } from '../../engine/place';
-import { canopyOf } from '../../makers/flora/sites/canopy';
-import { sharedForm } from '../../makers/flora/old/place';
+import { canopyOf } from '../../makers/flora/sites/wood/canopy';
+import { sharedForm } from '../../makers/flora/places/place';
 import { sizeAt } from '../../makers/flora/grow';
 import { noise, smooth } from '../../makers/flora/kit';
 import { grownAt } from '../../makers/flora/sites/all';
@@ -17,9 +17,9 @@ import { sharedForms } from '../../makers/flora/sites/wood';
 import { SPECIES, suits, type SpeciesId } from '../../makers/flora/species';
 import { INVENTED, TREES } from '../../makers/flora/trees/all';
 import { wetness } from '../../makers/flora/wet';
-import { alienTrees } from '../../makers/alien/stems';
+import { alienTrees } from '../../makers/alien/life/stems';
 import { isAlien } from '../../makers/ground/makers';
-import { faceOf } from '../../core/cube';
+import { faceOf } from '../../core/math/cube';
 import { STANDS, type FormKey } from './form';
 
 /** Width of a cell of the lattice, m, and the room a tree has in a closed wood, m. */

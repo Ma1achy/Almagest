@@ -1,4 +1,4 @@
-import { randF32 } from '../../core/rng';
+import { randF32 } from '../../core/random/rng';
 import { onSite, type KindScene } from '../../engine/scene';
 import { patch, type Fern, type Patch } from './index';
 

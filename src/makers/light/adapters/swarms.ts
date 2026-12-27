@@ -1,6 +1,6 @@
 import type { Result } from '../../../core/result';
-import { umOfNu } from '../../../core/spectrum-domain';
-import type { Moment } from '../../../universe/clock';
+import { umOfNu } from '../../../core/light/spectrum-domain';
+import type { Moment } from '../../../universe/time/clock';
 import { H21 } from '../../galaxy/physics/spectrum/lines';
 import {
   FULL_SPECTRUM_BAND,
@@ -119,7 +119,7 @@ export function swarmGives(
         direction: 'isotropic',
         watts: panelReflect.watts,
         basis: 'theory',
-        source: 'Solar-cell coverglass reflection (engine/matter/substances.ts solar cell)',
+        source: 'Solar-cell coverglass reflection (engine/matter/surface/substances.ts solar cell)',
       });
     }
   }

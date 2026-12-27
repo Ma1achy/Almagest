@@ -1,8 +1,8 @@
-import { keepStore, type ChangeDb, type Keeper, type Kept } from '../names/change-keeper';
-import type { ChangeShelf } from '../names/change-shelf';
+import { keepStore, type ChangeDb, type Keeper, type Kept } from '../names/change/keeper';
+import type { ChangeShelf } from '../names/change/shelf';
 import { attemptAsync, failed } from '../core/result';
 import { heard } from '../core/spawn';
-import { saysOfSave, storageFault } from '../names/save-fault';
+import { saysOfSave, storageFault } from '../names/saving/fault';
 
 const NAME = 'almagest.changes', LOG = 'log', FOLD = 'fold', META = 'meta';
 const done = (t: IDBTransaction) => new Promise<void>((yes, no) => { t.oncomplete = () => yes(); t.onabort = t.onerror = () => no(t.error ?? new Error('The browser refused')); });

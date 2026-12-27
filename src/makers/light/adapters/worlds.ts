@@ -1,6 +1,6 @@
 import type { Result } from '../../../core/result';
-import { evOfNu, umOfNu } from '../../../core/spectrum-domain';
-import type { Moment } from '../../../universe/clock';
+import { evOfNu, umOfNu } from '../../../core/light/spectrum-domain';
+import type { Moment } from '../../../universe/time/clock';
 import type { Material } from '../../land/planet-surfaces/materials';
 import {
   STEFAN_BOLTZMANN_W_M2_K4,
@@ -70,7 +70,7 @@ function worldSphericalAlbedoAtNu(r: WorldDayNightRecord, nuHz: number): number 
   return surfR;
 }
 
-// source: Day-night temperature swing adapted from kinds/planet/living/heat.ts swing(p).
+// source: Day-night temperature swing adapted from kinds/planet/living/ground/heat.ts swing(p).
 function dayNightTemperatures(r: WorldDayNightRecord): {
   readonly dayK: number;
   readonly nightK: number;
@@ -199,7 +199,7 @@ export function worldGives(
       watts: dayThermal.watts,
       temperatureK: dayK,
       basis: 'theory',
-      source: 'kinds/planet/living/heat.ts + core/spectrum-domain.ts planck',
+      source: 'kinds/planet/living/ground/heat.ts + core/light/spectrum-domain.ts planck',
     });
   }
 
@@ -219,7 +219,7 @@ export function worldGives(
       watts: nightThermal.watts,
       temperatureK: nightK,
       basis: 'theory',
-      source: 'kinds/planet/land/heat.ts + kinds/planet/living/heat.ts',
+      source: 'kinds/planet/land/heat.ts + kinds/planet/living/ground/heat.ts',
     });
   }
 

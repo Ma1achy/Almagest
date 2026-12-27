@@ -3,12 +3,12 @@
  * `laidKind` makes one for a lane's own makers; its `place` says which scene belongs to a cell and how the scene's axes lie there.
  */
 import { worldKind, type Item, type Kind, type PieceGroup, type PlaceContext, type Cell, type Quat, type SettingsSpec } from '../../../engine/kind';
-import { type Moment, phase, rate } from '../../../universe/clock';
-import { mat3ToQuat } from '../../../core/camera';
+import { type Moment, phase, rate } from '../../../universe/time/clock';
+import { mat3ToQuat } from '../../../core/camera/state';
 import type { Faces } from '../../../engine/solid/bodies';
-import type { Lamp } from '../../../core/lamp';
-import type { Mist } from '../../../core/mist';
-import { OLD_MAT, packOld } from './dress';
+import type { Lamp } from '../../../core/light/lamp';
+import type { Mist } from '../../../core/matter/mist';
+import { OLD_MAT, packOld } from './dress/pass';
 import { type Part, MOST_MATS, coarser, gather, matsOf, pack, placeOn, spanOf } from './mesh';
 import type { LaidCopy, LaidMaker, LaidMaterial, LaidMesh, LaidScene, Rows, V3 } from './scene';
 

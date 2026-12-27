@@ -1,7 +1,7 @@
 /**
  * Light of solved columns of air for every direction of star and eye: numbers of columns.py and globe.py `light` on cloud/ringed-giants, whose solver (every order of
  * scattering in a sphere of gas, cloud and dyed haze) ran once for each pair of cloud and dye at eight wavelengths. The file columns.bin holds them for each angle as
- * sums of six products, by wavelength and column on one side and place on the disc on the other; tests/unit/giants/columns.test.ts says how near they are.
+ * sums of six products, by wavelength and column on one side and place on the disc on the other; tests/unit/kinds/planet/giants/columns.test.ts says how near they are.
  */
 import { LAM } from '../../ring/systems';
 

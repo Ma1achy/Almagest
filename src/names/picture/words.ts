@@ -1,7 +1,7 @@
 /** The three layers as bytes with their checks, to and from code words. The checks of `view` and `edits` start from the core's own
  *  check, so layers of two pictures can never be mixed. */
 import { crc } from './bits';
-import { polarDecode } from './polar';
+import { polarDecode } from './read/polar';
 import { encodeLayer, ROOM, scramble, SPACE, toBytes, type LayerName } from './tile';
 
 export interface Layers { core: Uint8Array; view?: Uint8Array; edits?: Uint8Array }

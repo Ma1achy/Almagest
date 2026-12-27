@@ -1,9 +1,9 @@
 import { childOf } from '../../core/chain';
-import type { Bases } from './bases';
+import type { Bases } from './design/bases';
 import { sayFault } from './faults';
 import type { DesignRecord } from './form';
 import { escaped, FRAME } from './sketch/svg';
-import { vary } from './vary';
+import { vary } from './design/vary';
 
 export interface Sheet { readonly svg: string; readonly variants: readonly string[]; readonly refusals: readonly string[] }
 const COLUMNS = 4, LABEL = 18;

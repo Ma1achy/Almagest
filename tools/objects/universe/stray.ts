@@ -1,6 +1,6 @@
-// How far haloes stray outside the boxes the tile above foretold: sets STRAY in src/universe/hosts.ts.
+// How far haloes stray outside the boxes the tile above foretold: sets STRAY in src/universe/catalogue/hosts.ts.
 // Bundle with esbuild and run as: node stray.mjs PART
-import { SUBS, STRAY } from '../../../src/universe/hosts';
+import { SUBS, STRAY } from '../../../src/universe/catalogue/hosts';
 import { openCatalogue } from '../../../src/universe/catalogue';
 import type { Vec3 } from '../../../src/universe/interface';
 const part = Number(process.argv[2]), s = openCatalogue({ hostRoom: 300e6 }), worst: Record<number, number[]> = {}, tiles: Record<number, number> = {};

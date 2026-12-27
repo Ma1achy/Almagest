@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { rootOf, systemOf } from '../../../src/journey/worlds';
-import { len, sub, type V3 } from '../../../src/journey/vec';
-import { transfer } from '../../../src/journey/transfer';
+import { len, sub, type V3 } from '../../../src/journey/orbits/vec';
+import { transfer } from '../../../src/journey/orbits/transfer';
 import { pieces } from '../../../src/journey/fly';
 import { seams } from '../../../src/journey/record';
-import { fromUnixMs } from '../../../src/universe/clock';
+import { fromUnixMs } from '../../../src/universe/time/clock';
 import { makeSystem } from '../../../src/universe/systems/make';
-import { places, turnOf } from '../../../src/universe/systems/orbit';
+import { places, turnOf } from '../../../src/universe/systems/orbits/orbit';
 
 const all = Array.from({ length: 80 }, (_, i) => makeSystem({ seed: i + 1, mass: 1, age: 4.6, metals: 0, ...(i % 4 === 3 ? { stars: 2 } : {}) }));
 describe('the worlds a journey moves among', () => {

@@ -1,6 +1,6 @@
 // The one bent path of any number of holes, and what solid balls stand on it: the twin of src/engine/light/lens/path/index.ts, ported from the lensing study (its rules are told there).
 // Lengths in one unit, that of `m`. The caller declares  var<storage, read> path_mass: array<PathMass>  and  path_ball: array<PathBall>, with their numbers in path_count: vec2u.
-// #import ./kerr.wgsl
+// #import ../path/kerr.wgsl
 struct PathMass { at: vec3f, m: f32, spin: vec3f, sphere: f32, centre: vec3f, radius: f32, near: f32, group: f32, all: f32, pad: f32 }   // radius 0: a hole alone; all: GM/c^2 of its whole group
 struct PathBall { at: vec3f, radius: f32, glow: vec3f, limb: f32 }
 struct PathEnd { x: vec3f, d: vec3f, state: u32, ball: u32, hit: vec3f }   // state: PATH_SKY, PATH_DARK or PATH_BALL

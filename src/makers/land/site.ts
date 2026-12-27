@@ -11,7 +11,7 @@ import { isLavaPlace, lavaPlace } from './lava-places/place.ts';
 import { cragPlace, isCrag } from './crags/place.ts';
 import { faultPlace, isFault } from './faults/place.ts';
 import type { Lamp } from './lava-places/heat.ts';
-import { isLandKind, landKind } from './land-kinds/place.ts';
+import { isLandKind, landKind } from './patterns/place.ts';
 import { isWater, waterPlace } from './landforms-water/place.ts';
 
 /** `water`: share that is a liquid's mirror, over what `sent` shows through it; `closed`: how much of the sky things too small for the page hide; `warm`: K, where it glows by itself, and `open`: share of a black body's light over a skin's tenth (1 if absent);

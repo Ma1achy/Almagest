@@ -1,12 +1,12 @@
 import { expect, it } from 'vitest';
-import { twoSuns, type BodyScene } from '../../../src/engine/body/scene';
+import { twoSuns, type BodyScene } from '../../../src/engine/worlds/scene';
 import { LAND_VIEWS, landScene } from '../../../src/kinds/planet/land/views';
 import { WORLD_NAMES, livingScene } from '../../../src/kinds/planet/living/example';
 import { WORLD_KINDS } from '../../../src/kinds/world';
 import { ANIMAL_PLACES, hasAnimals } from '../../../src/makers/alien/places';
-import accepted from '../../../src/ui/accepted.json';
-import { namedPlace } from '../../../src/ui/by-name';
-import { LIST, listed } from '../../../src/ui/listed';
+import accepted from '../../../src/ui/universe/accepted.json';
+import { namedPlace } from '../../../src/ui/search/by-name';
+import { LIST, listed } from '../../../src/ui/search/listed';
 
 const UNPROVEN = ['animal', 'rock-place', 'sea-life'];
 const worldSystems = [{ id: 'two-suns', make: twoSuns }, ...WORLD_NAMES.map(w => ({ id: `${w}-world`, make: () => livingScene(w) }))];

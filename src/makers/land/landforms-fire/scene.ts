@@ -8,7 +8,7 @@ import { type Grid, ground } from '../planet-lava/trace.ts';
 import { type Rock, face as F0, faceOut, faceTone, layer, layerAt, solidGap, strata } from '../terrain/face.ts';
 import { type Floor, floorAt, top as T0 } from '../terrain/floor.ts';
 import { type Wood, leafTint, stand, canopy, tree as TR, treeGap } from '../terrain/forest.ts';
-import { stripes } from '../planet-land/detail.ts';
+import { stripes } from '../relief/detail.ts';
 import { MAT, NOWATER, type Patch } from './page.ts';
 
 export interface Water { deep: number[]; clear: number[]; rough: number; /** longest ripple, m */ wave?: number }   // colour of deep water (reflectance), absorption per m, slope of ripples

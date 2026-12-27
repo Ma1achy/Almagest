@@ -3,15 +3,15 @@
  * something for a whole ball adds its maps with `addMaps`; the info view lists what there is (ui/maps-page.ts) and knows none of them by name.
  * A map only reads numbers that the engine already draws from. What is not computed for a world is not in its list.
  */
-import type { NumberRamp } from '../../../engine/camera/observe/numbers';
-import type { Land } from '../land/relief';
-import type { V3 } from '../../../core/sunlight';
+import type { NumberRamp } from '../../../engine/camera/observe/numbers/read';
+import type { Land } from '../land/ground/relief';
+import type { V3 } from '../../../core/light/sunlight';
 import type { Globe } from '../living/globe';
 import type { Planet } from '../living/record';
-import type { Moment } from '../../../universe/clock';
+import type { Moment } from '../../../universe/time/clock';
 import type { KindName } from '../giants/kinds';
-import type { MapWork } from '../giants/work';
-import type { StarLook } from '../../star/star';
+import type { MapWork } from '../giants/jobs/work';
+import type { StarLook } from '../../star/index';
 import type { Ground } from './ground';
 
 /** `amount`: more and more. `signed`: to both sides of nought, by the same steps. `shore`: heights about a sea, ten even steps from the deepest place up to the shore and ten from there to the highest. `regions`: which of many, such as plates or basins: each its own colour, and no order between them. `kinds`: one of these; a map of kinds reads their number in the list. */
@@ -46,7 +46,7 @@ export interface WorldMap {
 /** What is known of a ball by the time its maps are asked for. */
 export interface Known { planet?: Planet; land?: Land; radiusM: number; globe?: Globe; ground?: Ground; /** Its crust is ice, which the soils of a dry world do not know. */ icy?: boolean;
   /** Of a star. */ star?: { look: StarLook; kelvin: number; time: Moment };
-  /** The weather map of a ball of gas (kinds/planet/giants/work.ts), and which kind it is. */ gas?: { kind: KindName; map: MapWork };
+  /** The weather map of a ball of gas (kinds/planet/giants/jobs/work.ts), and which kind it is. */ gas?: { kind: KindName; map: MapWork };
   /** Its suns now: ways to them on its own axes, and the light of each at its distance, W/m2; its tilt to its orbit, rad; seconds from noon to noon, absent where one face is always to its sun. */
   suns?: { now: readonly { to: V3; flux: number }[]; tilt: number; noonS?: number };
   /** Of a body that is not round: m from its middle to its outermost ground that way. */ shape?(d: V3): number }

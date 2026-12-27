@@ -1,7 +1,7 @@
 import { waterBalance } from './balance';
 import { failed, succeeded, unhandled, type Result } from '../../core/result';
-import type { V3 } from '../../core/sunlight';
-import { steps, type Moment } from '../../universe/clock';
+import type { V3 } from '../../core/light/sunlight';
+import { steps, type Moment } from '../../universe/time/clock';
 import {
   cutThroughSea,
   debugWaterPicture,
@@ -9,7 +9,7 @@ import {
   type WaterDebugMode,
 } from './debug';
 import { openWaters, type WatersFace, type WatersFault, type WatersWorld } from './face';
-import type { FloatingBodyRecord } from './float';
+import type { FloatingBodyRecord } from './sea/float';
 
 export interface WatersVerbAsk {
   readonly args: readonly string[];

@@ -1,6 +1,6 @@
 // Works out what can be worked out and says where a record breaks physics.
-import chem from './chem.json';
-import sources from './sources.json';
+import chem from './data/chem.json';
+import sources from './data/sources.json';
 import { type World, VERSION } from './record';
 import * as L from './laws';
 import { fig, hash } from './num';

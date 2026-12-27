@@ -1,4 +1,4 @@
-// The surface of a star in the body trace (src/kinds/star/star.ts puts this in, and explains it). Directions on the star's own axes; lengths in
+// The surface of a star in the body trace (src/kinds/star/index.ts puts this in, and explains it). Directions on the star's own axes; lengths in
 // its radii. All patterns are shares of light over the mean surface's; the light of a share comes from the temperature it has.
 const STARS = 2u;
 const STAR_SPOTS = 1536u;

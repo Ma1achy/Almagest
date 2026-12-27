@@ -1,9 +1,9 @@
 /** Small true-light scenes for the examples. Real: places, whole brightness, size, tilt, line strengths. Invented: every knot and streak. */
 import { ARCSEC2_PER_SR, DEG, RAYLEIGH, SUNLIGHT, WAVES, blackBody, dex, kelvinOf, lines, ofMagnitude, ofSurface, scaled } from '../../src/observe/light';
-import { NEBULA_LINES } from '../../src/observe/targets';
-import { S10, starlightS10 } from '../../src/observe/night';
-import { lightBetween } from '../../src/observe/stars';
-import { fromGalactic, toHorizontal, type Place } from '../../src/observe/ephemeris';
+import { NEBULA_LINES } from '../../src/observe/sky/targets';
+import { S10, starlightS10 } from '../../src/observe/sky/night';
+import { lightBetween } from '../../src/observe/sky/stars';
+import { fromGalactic, toHorizontal, type Place } from '../../src/observe/sky/ephemeris';
 import { seedOf } from '../../src/observe/chance';
 import type { Glow } from '../../src/observe/expose';
 

@@ -1,4 +1,4 @@
-//! Grazers that `makers/alien/old/life-core/kinship.ts` drifts from Earth's four-legged plan, grown from changed numbers (cloud/earth-cousins, makers/fauna/cast/core/cousins/src/beast.rs whole). Its birds wait for the birds' own turn.
+//! Grazers that `makers/alien/life-core/kinship.ts` drifts from Earth's four-legged plan, grown from changed numbers (cloud/earth-cousins, makers/fauna/cast/core/cousins/src/beast.rs whole). Its birds wait for the birds' own turn.
 #![allow(clippy::all, non_snake_case)]
 pub use rosse_animals::m;
 pub mod nums;

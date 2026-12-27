@@ -1,5 +1,5 @@
 // Movements of the ten of Vesper (aliens-vesper/clip.ts on cloud/aliens-vesper): the stance at every moment, and the eye of its film. FPS pictures a second.
-import { motion } from '../../../motion/motion';
+import { motion } from '../../../motion/index';
 import { type Affine, type V3, mix, smooth } from '../../kit';
 import type { Stance } from '../../stance';
 import { POSES, fall, wind } from './poses';

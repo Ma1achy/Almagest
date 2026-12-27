@@ -1,4 +1,4 @@
-import { photosphere, type Photosphere } from './photosphere';
+import { photosphere, type Photosphere } from './sun/photosphere';
 import type { Inventory } from '../../universe/elements';
 /**
  * Light that leaves a star's surface by wavelength and angle, from its temperature, gravity and metals: the solver of cloud/stars-look-3 (stars-close/atmosphere.py), line by line.

@@ -1,6 +1,6 @@
 /**
  * What each land of the old makers needs of a world, beside its maker's name: ranges, each as four numbers. Outside the first and the last nothing of it lives, between the middle two it thrives. No world is
- * named anywhere: a generated world is asked against all of them (claim.ts). They were read off the makers' own worlds (makers/alien/old/alien-lands/world.ts WORLDS, makers/alien/old/wild-worlds/record.ts WILD) and widened by OUR judgement
+ * named anywhere: a generated world is asked against all of them (claim.ts). They were read off the makers' own worlds (makers/alien/lands/world.ts WORLDS, makers/alien/wild-worlds/record.ts WILD) and widened by OUR judgement
  * to what the cause of each land allows; `why` says that cause.
  */
 export type Range = readonly [from: number, best: number, till: number, to: number];
@@ -10,7 +10,7 @@ export const within = ([a, b, c, d]: Range, x: number): number => x <= a || x >=
 export interface Needs {
   why: string;
   /** Warmth of the star that gives most light, K; that light over the Earth's; pull over the Earth's; pressure at the ground, bar. */ star: Range; light: Range; pull: Range; air: Range;
-  /** Mean warmth of the place, C, and how wet its ground is, 0 to 1 (kinds/planet/living/causes.ts). */ T: Range; wet: Range;
+  /** Mean warmth of the place, C, and how wet its ground is, 0 to 1 (kinds/planet/living/ground/causes.ts). */ T: Range; wet: Range;
   /** One face always to its star (true), or a day (false); left out: either. */ still?: boolean;
   /** Where one face stays to the star: how high it stands there, as the sine. Left out: over the horizon. */ height?: Range;
   /** Suns of nearly the same light that the world circles together; left out: any. */ suns?: number;

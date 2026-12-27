@@ -7,14 +7,14 @@ import { siteMaker, type Painting, type SiteMaker } from '../../makers/land/site
 import { EAST, NORTH, PLACE } from '../../makers/land/landforms/scene';
 import { facesOf } from '../../engine/solid/bodies';
 import { worldKind, type Made } from '../../engine/kind';
-import type { V3 } from '../../core/matter-types';
+import type { V3 } from '../../core/matter/types';
 import { cellMiddle, inCell } from '../../engine/place';
 import { around } from '../../engine/light/around';
 import { packNormal } from '../../engine/surface/ball';
-import { standing } from '../../engine/stand';
-import { faceOf } from '../../core/cube';
+import { standing } from '../../engine/level/stand';
+import { faceOf } from '../../core/math/cube';
 import { onOld, siteOf } from '../planet/land/made';
-import { PAINT_UM } from '../planet/land/paint';
+import { PAINT_UM } from '../planet/land/page/paint';
 
 /** A column of the lattice, `i` and `j` of its `side` on the plane; where rock is in it, m; and how much face it has, m2, about. */
 export interface Column { site: string; side: number; i: number; j: number; low: number; high: number; faceM2: number; /** Round the cubes in which it was found, from the column's middle, m, and its colour there: what stands until the first is cut. */ from: V3; to: V3; sent: V3 }

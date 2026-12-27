@@ -1,7 +1,7 @@
 import { filmDevice } from '../film/device';
 import type { ObsState } from '../../makers/galaxy/types';
-import { cameraFocalPx, type CameraState } from '../../core/camera';
-import { instrumentFor } from './camera-state';
+import { cameraFocalPx, type CameraState } from '../../core/camera/state';
+import { instrumentFor } from './state';
 
 export type LensRange = readonly [number, number];
 

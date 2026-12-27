@@ -1,9 +1,9 @@
 // The ways of moving that the shared record lacks, each a closed form of journey time (`track` alone is a stored curve).
 // Import this file once and every reader of a journey (camera, seams, overlay) understands them. Metres, seconds, radians.
 import { cos, exp, log, pow, sin } from '../../universe/det';
-import { atTime, type Elements, type State } from '../conic';
+import { atTime, type Elements, type State } from '../orbits/conic';
 import { frameOf, mover, type Piece } from '../record';
-import { add, asinh, clamp, cosh, cross, dot, len, PI, scale, sinh, sub, unit, type V3 } from '../vec';
+import { add, asinh, clamp, cosh, cross, dot, len, PI, scale, sinh, sub, unit, type V3 } from '../orbits/vec';
 
 /** A soft step (3x^2 - 2x^3), its sum and the sum of that. A push built from it has no jerk without bound. */
 export const soft = (x: number) => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);

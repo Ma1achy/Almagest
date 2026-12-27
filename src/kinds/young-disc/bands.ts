@@ -1,5 +1,5 @@
-import type { Bands } from '../../core/bands';
-import { radiance } from '../../core/planck';
+import type { Bands } from '../../core/light/bands';
+import { radiance } from '../../core/light/planck';
 
 export const SAND_UM = 100;
 const EYE = 0;

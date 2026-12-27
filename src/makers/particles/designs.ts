@@ -1,5 +1,5 @@
 import { ASTROPHAGE_CELL, shellHeatW } from '../star-life/constants';
-import { ASTROPHAGE_IN_CLOUDS } from '../star-life/in-clouds';
+import { ASTROPHAGE_IN_CLOUDS } from '../star-life/growth/in-clouds';
 import type { ParticleDesign } from './types';
 
 const packRgba = (red: number, green: number, blue: number, alpha = 255): number =>

@@ -1,10 +1,10 @@
 /** The example pictures: `npx vite-node tools/observe/examples.ts NAME OUT [small]`. Scenes are stand-ins (standins.ts); stars to V 6.5 are real, fainter ones made up in the right number. */
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { GEAR, bayer, box, type Gear } from '../../src/observe/gear';
-import { night, townFrom, type Night, type Town } from '../../src/observe/night';
-import { fromUnixMs } from '../../src/universe/clock';
-import { centuries, fromHorizontal, julian, precess, toHorizontal, type Equatorial, type Place } from '../../src/observe/ephemeris';
-import { madeUpStars, realStars, type Star } from '../../src/observe/stars';
+import { night, townFrom, type Night, type Town } from '../../src/observe/sky/night';
+import { fromUnixMs } from '../../src/universe/time/clock';
+import { centuries, fromHorizontal, julian, precess, toHorizontal, type Equatorial, type Place } from '../../src/observe/sky/ephemeris';
+import { madeUpStars, realStars, type Star } from '../../src/observe/sky/stars';
 import { expose, falloff, gather, type Glow, type View } from '../../src/observe/expose';
 import { develop, type DevelopOptions } from '../../src/observe/develop';
 import { eyePicture, eyeGear } from '../../src/observe/eyeview';

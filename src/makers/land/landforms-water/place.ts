@@ -5,7 +5,7 @@ import { HOLDS_TOPS } from '../hanging.ts';
 import type { Painting, SiteMaker } from '../site.ts';
 import { DRY, type Region } from './region.ts';
 import { Drawer, type RGB, prepare } from './view.ts';
-import { WATER } from './water/scenes.ts';
+import { WATER } from './channels/scenes.ts';
 
 export const isWater = (id: string) => id.startsWith('water-') && id.slice(6) in WATER;
 /** Lowest dry or wet surface stands this high, m: the engine's own sea lies at 0 and must not come in. */

@@ -1,5 +1,5 @@
-/** Small plants as a colour of the ground: what one of each kind shows from above, from its own leaves and petals (core/paints.json), for where they stand too far off to be drawn one by one. */
-import paints from '../../../core/paints.json';
+/** Small plants as a colour of the ground: what one of each kind shows from above, from its own leaves and petals (core/light/paints.json), for where they stand too far off to be drawn one by one. */
+import paints from '../../../core/light/paints.json';
 import { PLANT, type PlantId } from '../../../kinds/herb/plants';
 import type { V3 } from '../kit';
 

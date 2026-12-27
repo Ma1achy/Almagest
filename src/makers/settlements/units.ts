@@ -1,6 +1,6 @@
 import { broken } from '../../core/result';
 import { log } from '../../universe/det';
-import { SECOND, YEAR_S, moment, type Moment } from '../../universe/clock';
+import { SECOND, YEAR_S, moment, type Moment } from '../../universe/time/clock';
 
 export { YEAR_S, type Moment };
 export type Metres = number;
@@ -19,7 +19,7 @@ export type LocalPoint2 = readonly [eastM: Metres, northM: Metres];
 export type SpacePoint3Pc = readonly [xPc: Parsec, yPc: Parsec, zPc: Parsec];
 export type UnitDir3 = readonly [x: number, y: number, z: number];
 
-// source: src/universe/clock.ts, Julian year of 31557600 s at 2^32 steps per second.
+// source: src/universe/time/clock.ts, Julian year of 31557600 s at 2^32 steps per second.
 export const YEAR_TICKS: Moment = BigInt(YEAR_S) * SECOND;
 export const SQUARE_METRES_PER_HA = 10000;
 export const ZERO_KELVIN_CELSIUS = 273.15;

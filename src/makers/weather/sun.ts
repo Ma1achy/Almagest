@@ -1,5 +1,5 @@
-import type { V3 } from '../../core/sunlight';
-import type { Moment } from '../../universe/clock';
+import type { V3 } from '../../core/light/sunlight';
+import type { Moment } from '../../universe/time/clock';
 import { seasonStateAt } from '../land/climate';
 import type { WeatherWorld } from './records';
 

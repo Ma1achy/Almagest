@@ -1,4 +1,4 @@
-// Follows march.wgsl. The march for the pixels of a picture, a small tile a pass: planes that kinds/planet/living/shaders/world.wgsl reads, each kept as the mean of the rays so far.
+// Follows march.wgsl. The march for the pixels of a picture, a small tile a pass: planes that kinds/planet/living/world.wgsl reads, each kept as the mean of the rays so far.
 // All of it is for one unit of star outside the air, in the picture's three channels: `to` holds each band's share of a channel.
 struct Picture { right: vec4f, down: vec4f, back: vec4f, eye: vec4f, rows: vec4u, to: array<vec4f, 10> }   // axes of the view in this frame, w: focal length, width, height, px; the eye, w: rays held; first column and row, number of the ray, 1: ground known + 2 * place of the tile on the sheet; to[0].w: share of the hills' height, 1: `ends` holds this view's distances
 @group(0) @binding(7) var<uniform> pic: Picture;

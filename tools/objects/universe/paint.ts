@@ -2,7 +2,7 @@
 // Reference painter for the catalogue's own pictures: slow, on one core. Not part of the renderer.
 import { EXPONENTIAL, sprite, VAUCOULEURS } from '../../../src/universe/census/sprite';
 import type { GalaxyRecord, Vec3 } from '../../../src/universe/interface';
-import { hydrogen, lightAt } from '../../../src/universe/light';
+import { hydrogen, lightAt } from '../../../src/universe/time/light';
 
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], unit = (v: Vec3) => { const l = Math.hypot(...v) || 1; return v.map(x => x / l) as Vec3; };

@@ -7,7 +7,7 @@
  * making and erasing.
  */
 import { Rand, dot, hash4, len, mix, noise, sat, scale, shown, smooth } from '../../../makers/land/noise';
-import type { V3 } from '../../../core/sunlight';
+import type { V3 } from '../../../core/light/sunlight';
 /** N(>=1 km) per km^2 on a lunar surface t Gyr old. Constants: 2303.17736 (search text). */
 export const exposure = (t: number) => 5.44e-14 * (Math.exp(6.93 * t) - 1) + 8.38e-4 * t;
 // log10 N(>D) against log10 D (km), Ivanov, Neukum and Hartmann 2001. First three lunar terms seen in

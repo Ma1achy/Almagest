@@ -2,7 +2,7 @@
 import type { Lines, Skeleton } from '../skeleton';
 import type { Skel } from './grow';
 import type { V3 } from './kit';
-import { evenly } from '../../core/evenly';
+import { evenly } from '../../core/math/evenly';
 
 /** Shoots that stand for all: a beech has a hundred thousand. */
 const SHOOTS = 400;

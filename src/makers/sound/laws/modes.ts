@@ -1,5 +1,5 @@
 import type { RingingShape, SoundSolid } from '../making';
-import { impedance, type SoundMedium } from '../medium';
+import { impedance, type SoundMedium } from '../wave/medium';
 import { TWO_PI } from '../time';
 
 export interface Body { readonly solid: SoundSolid; readonly shape: RingingShape; readonly sizeM: number; readonly thicknessM: number; readonly tensionNm: number; readonly beddingLoss: number; readonly warmthK?: number; readonly heldNsM?: number }

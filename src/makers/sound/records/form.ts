@@ -2,7 +2,7 @@ import { failed, succeeded, type Result } from '../../../core/result';
 import type { SoundEventKind } from '../events';
 import type { LawId } from '../laws';
 import type { BodyShape, Numbers } from '../making';
-import { FRICTION_SOUND_SHARE } from '../power';
+import { FRICTION_SOUND_SHARE } from '../wave/power';
 import { drawFour } from '../time';
 
 export interface Range { readonly value: number; readonly min: number; readonly max: number; readonly unit: string }

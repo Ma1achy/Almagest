@@ -3,19 +3,19 @@
  * that takes the bunches' place beyond some 70 m. At ten times its height it goes over into the far wood (../far-wood). All trees of a species share a few grown forms; each has its own size, way round and tone. It owns the field `cover`.
  */
 import { unrested, worldKind, type Cell, type Item, type PlaceContext } from '../../engine/kind';
-import { NONE, materialRow, type MaterialRow, type V3 } from '../../core/matter-types';
+import { NONE, materialRow, type MaterialRow, type V3 } from '../../core/matter/types';
 import { TURNED } from '../../makers/stuffs/leaves';
-import { season } from '../../core/pigment';
+import { season } from '../../core/light/pigment';
 import { leafMix, paintMix, type Mixed } from '../../makers/stuffs/wild';
 import { isWild } from '../../makers/flora/trees/wild';
-import { LEAF_M, hasSubstance, substance } from '../../engine/matter/substances';
-import { grownCell, madeCell } from '../../engine/made-land';
-import { standing } from '../../engine/stand';
+import { LEAF_M, hasSubstance, substance } from '../../engine/matter/surface/substances';
+import { grownCell, madeCell } from '../../engine/things/made-land';
+import { standing } from '../../engine/level/stand';
 import { grownAt } from '../../makers/flora/sites/all';
 import { hasBank } from '../../makers/flora/sites/bank';
 import { grownFor, type Stem, type Turn } from '../../makers/flora/sites/wood';
 import { isLiving } from '../../makers/ground/makers';
-import { grows } from '../planet/land/relief';
+import { grows } from '../planet/land/ground/relief';
 import { TREES, tipPaint } from '../../makers/flora/trees/all';
 import { treeLevels } from './levels';
 import { formOf, grownOf, type FormKey } from './form';
@@ -62,7 +62,7 @@ export function treeAt(n: number, place: Item<Tree>['place'], form: FormKey, siz
   return { n, place, ...whole && { whole }, data: { form: same, ...turned && { turned }, ...open < 1 && { open }, size, own, reachM: reachM * size * 1.02, tallM, seenM: form.log ? LOG_SEEN * form.log.L : handOverM(tallM), crown, thickM }, pieces, groups, size };
 }
 
-/** A tree for a stem that somebody has (makers/flora/sites/wood.ts `wood`): the grown form that the far wood shows too. */
+/** A tree for a stem that somebody has (makers/flora/sites/wood/index.ts `wood`): the grown form that the far wood shows too. */
 export function treeOf(n: number, place: Item<Tree>['place'], stem: Stem, look?: Turn): Item<Tree, Part> {
   const t = grownFor(stem, undefined, false);
   return treeAt(n, place, { species: stem.S.name, stand: t.variant, g: 10, as: t.E, ...look?.bare && { bare: look.bare } }, t.size, (stem.id >>> 7 & 255) / 255, Math.round(8 * (look?.autumn ?? 0)));

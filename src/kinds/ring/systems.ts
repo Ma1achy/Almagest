@@ -4,7 +4,7 @@
  * PRIOR, as docs/objects/ringed-giants.md there says; the fine structure is seeded.
  */
 import { Dice } from '../planet/giants/dice';
-import { interp } from '../../core/table';
+import { interp } from '../../core/math/table';
 
 /** Wavelengths of every spectrum here, um. */
 export const LAM = [.40, .44, .48, .52, .56, .60, .64, .69] as const, L = LAM.length;

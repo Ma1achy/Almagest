@@ -1,5 +1,5 @@
 import { draw } from '../../core/chain';
-import { SECOND, YEAR_S, window, words, type Moment } from '../clock';
+import { SECOND, YEAR_S, window, words, type Moment } from '../time/clock';
 import * as det from '../det';
 import { clamp, smooth } from '../systems/chance';
 import { AU, G, SUN_KG, SUN_M } from '../systems/record';

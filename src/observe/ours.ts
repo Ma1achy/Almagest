@@ -1,16 +1,16 @@
 /** The sky over a place on a world of the star system one is in: its suns and moons by the same ellipses and clock as the picture, and what an eye or a camera makes of one of them. */
 import { rootOf, systemOf } from '../journey/worlds';
 import type { System } from '../journey/system';
-import { add, angle, dot, len, scale, sub, unit, type V3 } from '../journey/vec';
-import type { Moment } from '../universe/clock';
+import { add, angle, dot, len, scale, sub, unit, type V3 } from '../journey/orbits/vec';
+import type { Moment } from '../universe/time/clock';
 import { AU, bodyOf, luminosity, type StarSystem } from '../universe/systems/record';
-import { airMass, usualHaze, usualSeeing } from './air';
+import { airMass, usualHaze, usualSeeing } from './sky/air';
 import { seesStar } from './eye';
 import type { Gear } from './gear';
 import { SUNLIGHT, blackBody, clamp, dex, log10, ofMagnitude, surfaceMagnitude, type Spectrum } from './light';
 import { starSignal, type Exposure } from './measure';
-import { night, type Night } from './night';
-import type { Horizontal } from './ephemeris';
+import { night, type Night } from './sky/night';
+import type { Horizontal } from './sky/ephemeris';
 
 const DEG = Math.PI / 180, SUN_W = 3.828e26, SUN_V = -26.74, MOON_V = -12.74;
 /** Light of the faint stars behind, S10 units: the mean over our own Galaxy's sky away from its band (Pioneer). A STAND-IN until the galaxy one is in is asked. */

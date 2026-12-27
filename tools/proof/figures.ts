@@ -1,11 +1,11 @@
-import { PC_PER_KPC, UNIVERSE_CELL_PC } from '../../src/core/frames';
+import { PC_PER_KPC, UNIVERSE_CELL_PC } from '../../src/core/camera/frames';
 import { USUAL_UNIVERSE } from '../../src/names/universe';
-import { CELLS, faceOf, STORE } from '../../src/core/cube';
+import { CELLS, faceOf, STORE } from '../../src/core/math/cube';
 import { RADIATIVE_SPLAT_3D_FLOATS } from '../../src/makers/galaxy/types';
-import { vtCellIndex, vtCellSize } from '../../src/universe/lattice';
+import { vtCellIndex, vtCellSize } from '../../src/universe/web/lattice';
 import { keyOf } from '../../src/universe/catalogue';
 import { between } from '../../src/universe/sky';
-import { path } from '../../src/universe/systems/orbit';
+import { path } from '../../src/universe/systems/orbits/orbit';
 import { AU } from '../../src/universe/systems/record';
 import { distanceMpc, lightYears, radiusMpc } from './catalogue';
 import { floatBits } from './check';

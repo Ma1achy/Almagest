@@ -1,5 +1,5 @@
 /** What hangs from floating land: leafy vines and torn roots, by alien-lands hang.ts and rope.ts (cloud/alien-lands acf744467), at rest. Known to the kind like any small plant: they grow down from their hold. */
-import { leafColour } from '../../../core/pigment';
+import { leafColour } from '../../../core/light/pigment';
 import { type V3, Mesh, Rand, TAU, along, basis, mad, mix, noise, sat, scale, sub, tube, unit } from '../kit';
 import { type LeafSpec, leaf } from '../leaf';
 import { HOLM_TREES } from '../trees/invent';

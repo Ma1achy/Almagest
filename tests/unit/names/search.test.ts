@@ -1,16 +1,16 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { openCatalogue, addressRow } from '../../../src/universe/catalogue';
-import { steps, YEAR_S } from '../../../src/universe/clock';
+import { steps, YEAR_S } from '../../../src/universe/time/clock';
 import { NONE } from '../../../src/universe/common';
-import { ETA_NOW } from '../../../src/universe/cosmology';
-import { nowIn } from '../../../src/universe/now';
+import { ETA_NOW } from '../../../src/universe/time/cosmology';
+import { nowIn } from '../../../src/universe/time/now';
 import { makeSystem } from '../../../src/universe/systems/make';
 import { ALL_SCENARIOS } from '../../../src/makers/galaxy/presets';
 import { HOME } from '../../../src/session/universe';
 import { read } from '../../../src/search/ask';
 import { Finder, LIMITS, specOf, type Hit, type Look, type Told } from '../../../src/search/find';
 import { SearchClient, serveSearch, type FromSearch, type Port, type ToSearch } from '../../../src/search/worker';
-import { worldKind, type StarAt, type V3 } from '../../../src/names/where';
+import { worldKind, type StarAt, type V3 } from '../../../src/names/place/where';
 import type { Vec3 } from '../../../src/universe/interface';
 
 let q = 5; const rnd = () => (q = q * 48271 % 2147483647) / 2147483647;

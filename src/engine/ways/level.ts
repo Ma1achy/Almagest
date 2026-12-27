@@ -1,6 +1,6 @@
-import { at, separationPc, type Frame, type Vec3 } from '../../core/frames';
+import { at, separationPc, type Frame, type Vec3 } from '../../core/camera/frames';
 import type { FoundWay, WayKnot } from '../../makers/ways/search';
-import { Shape, type FlatScene } from '../flat-scene';
+import { Shape, type FlatScene } from '../debug-picture/scene';
 import type { Cell, Extent, Eye, WorldLevel } from '../world-level';
 import { drawWayKnots, wayModeColour } from './draw';
 

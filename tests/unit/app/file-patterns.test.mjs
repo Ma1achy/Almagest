@@ -1,0 +1,28 @@
+import { expect, it } from 'vitest';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { filesOf, patternOf, withFiles } from '../../../tools/look/file-patterns.mjs';
+import { bundle } from '../../../tools/look/twin.mjs';
+
+const src = join(import.meta.dirname, '../../../src');
+it('reads patterns as Vite does', () => {
+  expect(patternOf('../a/{b,c}/f*.txt').test('../a/c/f12.txt')).toBe(true);
+  expect(patternOf('../a/{b,c}/f*.txt').test('../a/d/f12.txt')).toBe(false);
+  expect(patternOf('./*/x.ts').test('./a/b/x.ts')).toBe(false);
+  expect(patternOf('../**/plug.ts').test('../a/b/plug.ts')).toBe(true);
+  const people = filesOf(join(src, 'makers/space-works'), '../made/core/records/{base,craft,instruments}/peoples/*.json');
+  expect(people.length).toBeGreaterThan(0);
+  expect(people.every(file => existsSync(join(src, 'makers/space-works', file)))).toBe(true);
+});
+it('writes each pattern as its files, at once or late', () => {
+  const at = join(src, 'engine/film/halation.ts');
+  expect(withFiles("const a = import.meta.glob<X>('../../../data/halation/*.json', { import: 'default' });", at)).toMatch(/^const a = \(\{ "\.\.\/\.\.\/\.\.\/data\/halation\/.+\.json": async \(\) => JSON\.parse\(readTable\(/);
+  expect(withFiles("const a = import.meta.glob('./halation.t*', { eager: true, import: 'x' });", at)).toBe('import * as file0 from "./halation.ts";const a = ({ "./halation.ts": file0["x"] });');
+});
+it('gives the twin the designs themselves, not the film\'s tables', async () => {
+  const { designs } = await bundle("export { designs } from './src/makers/records/design/designs';", {});
+  expect(() => structuredClone(JSON.parse(JSON.stringify(designs())))).not.toThrow();
+  const held = [designs()], seen = new Set(), late = [];
+  while (held.length) { const x = held.pop(); if (typeof x === 'function' && /readTable/.test(String(x))) late.push(String(x)); if (x && typeof x === 'object' && !seen.has(x)) { seen.add(x); held.push(...x instanceof Map ? x.values() : Object.values(x)); } }
+  expect(late).toEqual([]);
+}, 120000);

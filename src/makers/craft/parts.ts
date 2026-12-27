@@ -3,7 +3,7 @@
  * Forms and measures are those of space-builders/src/parts.rs on cloud/space-stations 1352827d9, for builders who bolt and who see. z runs out of a part.
  */
 import { Chance, Solid, TAU, add, at, between, face, moved, on, round, spun, sub, joined, times, unit, way, type Frame3, type Profile } from './solid';
-import type { V3 } from '../../core/matter-types';
+import type { V3 } from '../../core/matter/types';
 import { K, type Stuff } from './stuff';
 
 /** Half the thickness of a bar to hold, the reach between two holds, and the hatch, m: from the bodies of the crew, 1.7 m tall. */

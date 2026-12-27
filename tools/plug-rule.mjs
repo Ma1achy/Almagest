@@ -9,9 +9,9 @@ export const PLUG_SAYS = {
 export const isPlug = file => file.endsWith('/plug.ts');
 /** Shared files that are no TypeScript. */
 export const TABLES = ['src/ui/verbs.mjs'];
-const SHARED = new Set([...TABLES, 'src/session/bare/levels.ts', 'src/session/bare/address.worker.ts', 'src/session/bare/crew.worker.ts', 'src/ui/bare-agent.ts',
-  'src/search/fields.ts', 'src/search/field-list.ts', 'src/engine/debug-views.ts', 'src/universe/common.ts']);
-const OWN = /^src\/(((makers|kinds|engine)\/[^/]+\/|kinds\/(world|index|thing-jobs))|search\/field-(?!site|list|page|service)|session\/(?!bare\/|plug\/)[^/]+\/)/;
+const SHARED = new Set([...TABLES, 'src/session/levels.ts', 'src/session/workers/address.worker.ts', 'src/session/workers/crew.worker.ts', 'src/ui/agent/serve.ts',
+  'src/search/fields.ts', 'src/search/field/list.ts', 'src/engine/debug-views.ts', 'src/universe/common.ts']);
+const OWN = /^src\/(((makers|kinds|engine)\/[^/]+\/|kinds\/(world|index|thing-jobs))|search\/field[-\/](?!site|list|page|service)|session\/(?!bare\/|plug\/)[^/]+\/)/;
 const near = file => file.split('/').slice(-2).join('/');
 const bareValue = n => { while (n && (ts.isAsExpression(n) || ts.isSatisfiesExpression(n) || ts.isParenthesizedExpression(n))) n = n.expression; return n; };
 const word = n => n && (ts.isStringLiteralLike(n) || ts.isIdentifier(n)) ? n.text : undefined;
@@ -26,7 +26,7 @@ function cardOf(file, text) {
 
 /** What each table holds: a name in it is a line somebody wrote there. */
 function* rowsOf(file, tree) {
-  const tables = { 'src/ui/verbs.mjs': ['entries', 'verb'], 'src/ui/bare-agent.ts': ['served', 'verb'], 'src/universe/common.ts': ['LAWS', 'setting'], 'src/engine/debug-views.ts': ['views', 'view'] };
+  const tables = { 'src/ui/verbs.mjs': ['entries', 'verb'], 'src/ui/agent/serve.ts': ['served', 'verb'], 'src/universe/common.ts': ['LAWS', 'setting'], 'src/engine/debug-views.ts': ['views', 'view'] };
   const [name, what] = tables[file] ?? [];
   if (!name) return;
   for (const s of tree.statements) if (ts.isVariableStatement(s)) for (const d of s.declarationList.declarations) {

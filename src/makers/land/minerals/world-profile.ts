@@ -1,10 +1,10 @@
 import { childOf, draw } from '../../../core/chain';
 import { broken, failed, succeeded, type Result } from '../../../core/result';
-import type { Moment } from '../../../universe/clock';
+import type { Moment } from '../../../universe/time/clock';
 import { atomicMassU, elements, emptyInventory, inventory, totalMass, type Inventory } from '../../../universe/elements';
-import { solar } from '../../../universe/solar';
-import { dryGas } from '../../../universe/systems/atmosphere';
-import { condensation } from '../../../universe/systems/condensation';
+import { solar } from '../../../universe/time/solar';
+import { dryGas } from '../../../universe/systems/air/atmosphere';
+import { condensation } from '../../../universe/systems/orbits/condensation';
 import { EARTH_KG, SUN_K, SUN_KG, bodyOf, gravity, luminosity, ownSeed, starsUnder, worldSeed, type Body, type StarSystem } from '../../../universe/systems/record';
 import { clamp, dot, fbm, noise, smooth, unit } from '../noise';
 import { MINERAL_CONTENT, blendMixes, elementIndexOf, inventoryOfMix, normalizeMix, type MineralMix, type MineralName } from './catalogue';
@@ -137,7 +137,7 @@ function inventoriesWithoutMix(
     return { bulk, crust: bulk, mantle: bulk, sea: emptyInventory(), air: emptyInventory(), gasShare: 0, waterShare: 0.08 };
   }
 
-  // source: silicate crust enrichment relative to bulk rock matching src/universe/systems/partition.ts
+  // source: silicate crust enrichment relative to bulk rock matching src/universe/systems/orbits/partition.ts
   const crust = normalizeInventory(inventory(e => {
     const boost = e === 'Al' ? 2.8 : e === 'Ca' ? 2.2 : e === 'Na' ? 3.5 : e === 'Si' ? 1.5
       : e === 'Cl' ? 4.0 : e === 'Fe' ? 0.45 : e === 'Mg' ? 0.45 : e === 'Ni' ? 0.05 : 1;

@@ -1,6 +1,6 @@
 import type { Result } from '../../../core/result';
-import { EV, H } from '../../../core/spectrum-domain';
-import type { Moment } from '../../../universe/clock';
+import { EV, H } from '../../../core/light/spectrum-domain';
+import type { Moment } from '../../../universe/time/clock';
 import {
   integrateBandMean,
   integrateBandWatts,

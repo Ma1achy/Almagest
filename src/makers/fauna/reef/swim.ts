@@ -1,7 +1,7 @@
 // The old maker's own text (cloud/reef-life 38752a019, photoreal/tools/objects/reef-life/swim.ts). Only where it imports from is changed.
 // Fish and other swimmers. One body plan maker: a length with a height and a width along it, fins as thin rayed sheets, markings as pigment, scales that mirror the water around.
 // A body wave runs down the fish as measured: half swing 0.02 - 0.0825 x + 0.1625 x^2 of its length, one wave on the body (Videler and Hess 1984, SEARCH).
-import { GOLD, Mesh, type Part, Rand, Scene, TAU, type V3, UNIT, add, along, cross, dot, len, mad, mix, noise, sat, scale, smooth, sub, unit } from '../../alien/old/living-ground/kit.ts';
+import { GOLD, Mesh, type Part, Rand, Scene, TAU, type V3, UNIT, add, along, cross, dot, len, mad, mix, noise, sat, scale, smooth, sub, unit } from '../../alien/living-ground/kit.ts';
 import { BASE, PIG, type Spec, type Stuff, band, flat, stuff, times } from './stuff.ts';
 import { lathe, pipe, shade } from './shapes.ts';
 /** Of coral.ts: what is put down as one thing. */

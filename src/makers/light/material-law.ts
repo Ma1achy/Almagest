@@ -1,4 +1,4 @@
-import { EV, H, evOfNu, umOfNu, type Basis } from '../../core/spectrum-domain';
+import { EV, H, evOfNu, umOfNu, type Basis } from '../../core/light/spectrum-domain';
 import { SPECTRA, sample, type Material } from '../land/planet-surfaces/materials';
 import { kleinNishina, pairOnAtom } from '../galaxy/physics/spectrum/opacity';
 import { STEFAN_BOLTZMANN_W_M2_K4, planckRadianceSiWPerM2SrHz } from './bands';

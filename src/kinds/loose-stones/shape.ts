@@ -2,9 +2,9 @@
  * The bodies of broken stones: a library of shapes, long axis 1. A broken piece is on average a box; corners are lost at random, and bites are struck out of it.
  * Law and numbers: ground-close/src/stone.rs (cloud/ground-close bf3e85e17), `Parts::Block`. Every body can be seen whole from its middle, so it is a length in each direction.
  */
-import { vnoise3d } from '../../core/noise';
-import { randF32 } from '../../core/rng';
-import type { V3 } from '../../core/matter-types';
+import { vnoise3d } from '../../core/random/noise';
+import { randF32 } from '../../core/random/rng';
+import type { V3 } from '../../core/matter/types';
 import { ballMesh, packNormal } from '../../engine/surface/ball';
 
 export const SHAPES = 8, PLANES = 12, BITES = 6;

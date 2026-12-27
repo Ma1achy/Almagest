@@ -1,5 +1,5 @@
-import gas from './gas.json';
-import clouds from './clouds.json';
+import gas from './gas/parameters.json';
+import clouds from './gas/clouds.json';
 import galaxy from './galaxy-priors.json';
 
 export const sources = [gas, clouds, galaxy];

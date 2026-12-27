@@ -1,7 +1,7 @@
 /**
  * The film a lit thing is developed on: ground, water, planets, moons, whatever a sun or a lamp shines on. It is the display curve of the
  * offline tracers (tools/light/film.py on branch cloud/light-everywhere), so a scene keeps its look when it is ported; the golden numbers in
- * tests/unit/film-curve.test.ts come from there. The shader's twin is `film_tone` and `film_colour` in engine/light/sky/look.wgsl, and the
+ * tests/unit/engine/film/curve.test.ts come from there. The shader's twin is `film_tone` and `film_colour` in engine/light/sky/look.wgsl, and the
  * light it is exposed for is `lit_key` in auto-exposure-hist.wgsl.
  *
  * Nothing here lifts a shadow. Drama comes from the hour, the weather and the place to stand (src/engine/body/arrive.ts).

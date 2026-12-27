@@ -1,7 +1,7 @@
 import { failed, succeeded, type Result } from '../../core/result';
-import type { V3 } from '../../core/sunlight';
-import type { Moment } from '../../universe/clock';
-import { places } from '../../universe/systems/orbit';
+import type { V3 } from '../../core/light/sunlight';
+import type { Moment } from '../../universe/time/clock';
+import { places } from '../../universe/systems/orbits/orbit';
 import {
   AU,
   bodyOf,
@@ -30,7 +30,7 @@ import type {
   StellarWindSample,
   WorldBubble,
 } from './records';
-import { starActivityAt } from './star-surface';
+import { starActivityAt } from './star/surface';
 import { fieldAtPoint, fieldOnGround, traceFieldLine } from './trace';
 import {
   airLossToWind,
@@ -241,5 +241,5 @@ export {
   worldBubbleOf,
   type WindStarInput,
 } from './wind';
-export { starActivityAt, starSurfaceAt, traceStarFieldLine } from './star-surface';
+export { starActivityAt, starSurfaceAt, traceStarFieldLine } from './star/surface';
 export { fieldAtPoint, fieldOnGround, normalizedDivergenceAt, traceFieldLine } from './trace';

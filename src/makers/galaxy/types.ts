@@ -1,7 +1,7 @@
 import type { Settings as UniverseSettings } from '../../universe/common';
-import type { FirstLightObs } from '../../kinds/early/settings';
-import type { WebObs } from '../../kinds/early/web-view';
-import type { CameraState } from '../../core/camera';
+import type { FirstLightObs } from '../../kinds/early/background/settings';
+import type { WebObs } from '../../kinds/early/web/view';
+import type { CameraState } from '../../core/camera/state';
 import type { LookId } from '../../engine/camera/graph/looks';
 
 import {
@@ -10,7 +10,7 @@ import {
 } from '../../generated/abi';
 
 import type { DarkObs } from '../../engine/camera/observe/dark-matter-look';
-import type { NumbersObs } from '../../engine/camera/observe/numbers';
+import type { NumbersObs } from '../../engine/camera/observe/numbers/read';
 import type { SenseObs } from '../../engine/camera/senses/sense';
 export * from '../../generated/abi';
 
@@ -39,7 +39,7 @@ export function packSplatFlags(opts: {
   return withFrame(m, opts.frameId ?? 0) >>> SHIFT_FLAGS;
 }
 
-import type { SurveyPresetId } from './instrument-ids.gen';
+import type { SurveyPresetId } from './spectrum/instrument-ids.gen';
 import type { QualityTierId } from './quality-tiers';
 export type { SurveyPresetId, QualityTierId };
 
@@ -74,7 +74,7 @@ export type ViewSurveyModeId =
  */
 export type ModeATelescopeOpticsId = 'off' | 'hst' | 'jwst' | 'roman';
 
-export type CameraPresetSelectionId = import('./instrument-ids.gen').PhysicalCameraPresetId;
+export type CameraPresetSelectionId = import('./spectrum/instrument-ids.gen').PhysicalCameraPresetId;
 
 /**
  * GPU shader inspection modes:
@@ -176,7 +176,7 @@ export interface ProceduralGalaxyParams {
   flocc: number;
   bar: number;
   barLen: number;
-  /** Axis ratio b/a of the stellar bar (makers/galaxy/physics/stellar-bar.ts). */
+  /** Axis ratio b/a of the stellar bar (makers/galaxy/physics/stellar/bar.ts). */
   barWidth?: number;
   /** Measured share of the stars outside the bulge that the bar holds. Without it the law of stellar-bar.ts, from `bar`. */
   barFraction?: number;
@@ -198,7 +198,7 @@ export interface ProceduralGalaxyParams {
   enableHiiNebulae?: boolean;
   /** Remnants, wind shells and planetary nebulae, each drawn as itself (kinds/remnant/population.ts, kinds/nebula/pn-gpu.ts). On unless false. */
   smallNebulae?: boolean;
-  /** Crafted pillars, globules and lanes in star-forming regions, on top of what the dust gives by itself (makers/galaxy/physics/nebular/crafted.ts). */
+  /** Crafted pillars, globules and lanes in star-forming regions, on top of what the dust gives by itself (makers/galaxy/physics/nebular/crafted/index.ts). */
   craftedGas?: boolean;
   /** Star-forming clouds drawn together from the disc's own gas (makers/galaxy/physics/gas/gather.ts); off: smooth birth clouds added to it. */
   gatheredClouds?: boolean;
@@ -210,7 +210,7 @@ export interface ProceduralGalaxyParams {
   enableCameraStars?: boolean;
   /** Sample the local faint-star luminosity function in camera cells. */
   enablePopulationStars?: boolean;
-  /** Real catalogue stars around the Sun (makers/galaxy/scene/solar-neighbourhood.ts). The Milky Way only. */
+  /** Real catalogue stars around the Sun (makers/galaxy/scene/stellar/solar-neighbourhood.ts). The Milky Way only. */
   solarNeighbourhood?: boolean;
 
   /** Boxy/peanut X-shaped pseudobulge strength in [0, 1] (bar buckling). */
@@ -239,16 +239,16 @@ export interface ProceduralGalaxyParams {
   starFormationRate?: number;
   /** Measured gas-phase 12 + log(O/H) profile: [centre, dex/kpc] (direct method); overrides the mass-metallicity relation. */
   gasOH?: readonly [number, number];
-  /** Starlight by age, from a known history (makers/galaxy/physics/star-ages.ts gives the layout). Sets the scene's mass, and the shares of its bulge and of stars under a billion years; where they stand comes from star-history.ts. */
+  /** Starlight by age, from a known history (makers/galaxy/physics/stars/star-ages.ts gives the layout). Sets the scene's mass, and the shares of its bulge and of stars under a billion years; where they stand comes from star-history.ts. */
   ages?: readonly number[];
   births?: readonly import('../../universe/census/returns').BirthStep[];
   /** Outer disc 3D integral-sign S-warp amplitude in [0, 1.5] h_R. */
   warpStrength?: number;
   /** Azimuthal line of nodes of outer disc warp (deg). */
   warpAngleDeg?: number;
-  /** How far the disc departs from the even pattern of its type (makers/galaxy/physics/gas/uneven.ts): 0 none, 1 like measured discs, 2 doubled. */
+  /** How far the disc departs from the even pattern of its type (makers/galaxy/physics/gas/flow/uneven.ts): 0 none, 1 like measured discs, 2 doubled. */
   uneven?: number;
-  /** Thickness and warp of the disc in which young stars' places were drawn, set by the first edit of either (makers/galaxy/physics/gas/place-disc.ts). */
+  /** Thickness and warp of the disc in which young stars' places were drawn, set by the first edit of either (makers/galaxy/physics/gas/flow/place-disc.ts). */
   placeThick?: number; placeWarp?: number; placeWarpAngle?: number;
   /** m=1 azimuthal lopsidedness amplitude in [0, 0.7]. */
   lopsidedM1?: number;
@@ -314,7 +314,7 @@ export interface ProceduralGalaxyParams {
   // --- Dynamical Two-Galaxy KDK Merger Physics (ported from Rosse src/sim/merger.ts) ---
   /** Enable full two-galaxy dynamical KDK merger simulation (overrides static companion when > 0). */
   mergerActive?: boolean;
-  /** Galaxies under each other's gravity, 3 or 4 (makers/galaxy/sim/group-sim.ts); fewer is none. The scene's own galaxy is the heaviest. */
+  /** Galaxies under each other's gravity, 3 or 4 (makers/galaxy/sim/group.ts); fewer is none. The scene's own galaxy is the heaviest. */
   groupMembers?: number;
   /** Myr since the group was set going, 0 to 3000. */
   groupTimeMyr?: number;
@@ -435,7 +435,7 @@ export interface ObsState extends UniverseSettings, DarkObs, NumbersObs, FirstLi
   sourceRedshiftZ?: number;
   /** Multi-configuration strong lensing topology (single galaxy, Einstein cross quasar, cluster, double ring). */
   lensMode?: StrongLensMode;
-  /** In the drawn looks the owner's sketch of a galaxy stands behind the lens (engine/drawn/first/lens-ask.ts). */
+  /** In the drawn looks the owner's sketch of a galaxy stands behind the lens (engine/drawn/lines/sky/lens-ask.ts). */
   lensedDrawing?: boolean;
   /** Whether background source is locked to lens sky vector (true) or world sphere (false, slides across caustics on orbit!). */
   lensLock?: boolean;
@@ -467,7 +467,7 @@ export interface ObsState extends UniverseSettings, DarkObs, NumbersObs, FirstLi
   /** Fires with a photo, never in the live picture; absent: off. Slow: the shutter stays open as long as without it. */
   flash?: 'auto' | 'on' | 'slow';
   /** A flashlight in the hand; absent: off. `degrees`: the whole width of its bright middle. */
-  torch?: import('../../core/torch').Torch;
+  torch?: import('../../core/light/torch').Torch;
   iso?: number;
   filmProgram?: 'Av'|'Tv'|'P'|'Auto';
   filmIndex?: number;
@@ -483,7 +483,7 @@ export interface ObsState extends UniverseSettings, DarkObs, NumbersObs, FirstLi
   filmDevelopmentMin?: number;
   /** Light-leak strength multiplier on the body's data; 0 = sealed. */
   filmLeak?: number;
-  /** Light-leak style override (engine/film/instant.ts leakFamilies). */
+  /** Light-leak style override (engine/film/instant/index.ts leakFamilies). */
   filmLeakStyle?: string;
   /** Pack or roll age past expiry, years. */
   filmAgeYears?: number;
@@ -560,8 +560,8 @@ export interface ObsState extends UniverseSettings, DarkObs, NumbersObs, FirstLi
   /** White of the ideal camera and its looks: by the light in the frame (unset or 'auto'), a sun's, a galaxy's stars', or `whiteKelvin`. */
   whiteBalance?: 'auto' | 'sunlight' | 'starlight' | 'kelvin';
   whiteKelvin?: number;
-  /** Put the picture down by hand, on paper or a board (engine/drawn/stage.ts). Off when unset. */
-  drawn?: import('../../engine/drawn/stage').DrawnSettings;
+  /** Put the picture down by hand, on paper or a board (engine/drawn/paint/stage.ts). Off when unset. */
+  drawn?: import('../../engine/drawn/paint/stage').DrawnSettings;
   /** Order of what is laid over the finished picture; unset: dark matter, numbers, then the drawing (engine/camera/graph/chain.ts). */
   overlays?: ('DarkMatter' | 'Numbers' | 'WorldMap' | 'Senses' | 'Drawing')[];
   /** With a look: colour the scene's galaxies as if at rest with the viewer, as they are for anyone near them.

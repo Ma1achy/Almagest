@@ -1,6 +1,6 @@
-/** Where small plants grow: how many to a square metre at best, and the wetness, light and warmth they like with how far they bear from it (the old maker's: ../old/place.ts, herbs.ts). `patch`: width of their groups, m. */
-import type { Want } from './herbs';
-import { WANTS as ALL } from '../old/place';
+/** Where small plants grow: how many to a square metre at best, and the wetness, light and warmth they like with how far they bear from it (the old maker's: ../places/place.ts, herbs.ts). `patch`: width of their groups, m. */
+import type { Want } from './index';
+import { WANTS as ALL } from '../places/place';
 
 /** The fern has a kind of its own outside places made by hand. */
 const { fern: _fern, ...others } = ALL;

@@ -1,9 +1,9 @@
 import { failed, type Result } from '../../core/result';
-import type { Substance } from '../../core/matter-types';
-import { evOfNu, umOfNu } from '../../core/spectrum-domain';
-import type { Moment } from '../../universe/clock';
-import { SUBSTANCES, hasSubstance, substance } from '../matter/substances';
-import type { Torch } from '../../core/torch';
+import type { Substance } from '../../core/matter/types';
+import { evOfNu, umOfNu } from '../../core/light/spectrum-domain';
+import type { Moment } from '../../universe/time/clock';
+import { SUBSTANCES, hasSubstance, substance } from '../matter/surface/substances';
+import type { Torch } from '../../core/light/torch';
 import { FLASH } from './flash';
 import { kleinNishina, pairOnAtom } from '../../makers/galaxy/physics/spectrum/opacity';
 import {
@@ -36,7 +36,7 @@ function interpLogTable(ums: readonly number[], vals: readonly number[], um: num
   return vals[i]! + (vals[i + 1]! - vals[i]!) * f;
 }
 
-// source: Full gamma-to-radio reflectance & thin-slab transmittance of any engine Substance (engine/matter/substances.ts + Hagen-Rubens metals + Kramers/Compton X-ray).
+// source: Full gamma-to-radio reflectance & thin-slab transmittance of any engine Substance (engine/matter/surface/substances.ts + Hagen-Rubens metals + Kramers/Compton X-ray).
 export function substancePartitionAtNu(
   sub: Substance,
   nuHz: number,

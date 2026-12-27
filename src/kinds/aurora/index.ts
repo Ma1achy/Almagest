@@ -4,13 +4,13 @@
  */
 import type { JobSource } from '../../engine/jobs';
 import { wasmCore, type Exports } from '../../core/wasm';
-import type { Bands } from '../../core/bands';
-import type { V3 } from '../../core/sunlight';
+import type { Bands } from '../../core/light/bands';
+import type { V3 } from '../../core/light/sunlight';
 import type { Own } from './field';
 import { linesIn } from '../planet/giants/night';
-import type { Sphere } from '../../engine/body/scene';
-import { standing, inFrame } from '../../engine/stand';
-import { direction } from '../../core/cube';
+import type { Sphere } from '../../engine/worlds/scene';
+import { standing, inFrame } from '../../engine/level/stand';
+import { direction } from '../../core/math/cube';
 
 interface Core extends Exports { room(n: number): number; at(): number; size(): number; level(k: number): void; veil(): void; lines(): void; globe(which: number): void }
 const core = wasmCore<Core>('aurora', () => new URL('./aurora.wasm', import.meta.url), 'f94319640675');
@@ -54,7 +54,7 @@ export const GLOBES = {
 } as const satisfies Record<string, Globe>;
 export type GlobeName = keyof typeof GLOBES;
 
-/** On a ball: `place` on the ground's cube below the eye of the picture, and `east`, the bearing of the map's x there, radians from the place's own x to its y (engine/stand.ts). */
+/** On a ball: `place` on the ground's cube below the eye of the picture, and `east`, the bearing of the map's x there, radians from the place's own x to its y (engine/level/stand.ts). */
 export interface CurtainsOver { show: CurtainName; place: readonly [face: number, u: number, v: number]; east: number }
 /** Of a world with numbers of its own (field.ts, ovalOf). */
 export type OwnGlobe = Globe & { own: Own };

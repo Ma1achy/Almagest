@@ -1,5 +1,5 @@
 import { byName, childOf, draw } from '../../core/chain';
-import { SECOND, YEAR_S, moment as checkMoment, type Moment } from '../clock';
+import { SECOND, YEAR_S, moment as checkMoment, type Moment } from '../time/clock';
 import * as det from '../det';
 import { balance, solid } from '../systems/bodies';
 import { clamp, smooth } from '../systems/chance';
@@ -7,7 +7,7 @@ import { AU, EARTH_KG, EARTH_M, G, SUN_KG, kepler3, luminosity, periodOf, starsU
 import { starTrackAtAge } from './disc';
 import { midplaneTemperatureK } from './grains';
 import { anchoredPhase, turnsAhead } from './rails';
-import { ringFormedMyr } from './rings';
+import { ringFormedMyr } from './satellites/rings';
 import type {
   BirthStage,
   EvolvedBelt,
@@ -217,7 +217,7 @@ export function evolvedBeltsAt(
     const suns = starsUnder(matureSystem, belt.about).reduce((s, st) => s + luminosity(st), 0) / SUN_W;
     const temperatureK = balance(Math.max(suns, 1e-4), Math.max(midAu, 0.05), icy ? 0.35 : 0.1, 0);
     const widthAu = (belt.outer - belt.inner) / AU;
-    // source: src/universe/systems/belts.ts 16-element Belt row
+    // source: src/universe/systems/discs/belts.ts 16-element Belt row
     const beltsRow: readonly number[] = [
       midAu, widthAu, belt.thick, belt.inc, belt.node, 0.015, 0,
       opticalDepth, icy ? 0.14 : 0, 0, 0, 0,

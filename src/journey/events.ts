@@ -4,7 +4,7 @@ import { cos } from '../universe/det';
 import { crossings } from './clear';
 import { along, pieceAt, type AnyPiece, type Burn, type Coast, type EventKind, type JourneyEvent } from './record';
 import type { System, World } from './system';
-import { add, angle, asin, clamp, dot, len, PI, scale, sub, unit, type V3 } from './vec';
+import { add, angle, asin, clamp, dot, len, PI, scale, sub, unit, type V3 } from './orbits/vec';
 
 /** Where everything is, seen by the traveller, at t. */
 export interface Sight { t: number; frame: string; /** Traveller in the frame. */ r: V3; v: V3; /** Every solid world: direction with length, its speed, and distance. */ to: Map<string, { r: V3; v: V3; d: number }> }

@@ -1,6 +1,6 @@
 import referencePSF from '../../../data/halation-reference.json';
 import {layerBasis,type Medium} from './device';
-import {bins,vision,tableId,type Plate,type SupportEra} from './halation-mc';
+import {bins,vision,tableId,type Plate,type SupportEra} from './halation/mc';
 
 type Cache = {bands:number[];data:string[][][]};
 // One table a film, 60 to 450 kB, fetched when that film is first used: together they are 4.8 MB, a quarter of the page's script.

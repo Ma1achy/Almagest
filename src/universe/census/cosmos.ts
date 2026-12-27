@@ -1,7 +1,7 @@
 // Time, distance, haloes. Flat universe, Planck 2018 numbers as in early-universe/cosmology.py.
 // Exact without radiation (0.3 % at z = 10). Units: Gyr, Msun, comoving Mpc.
 import * as det from '../det';
-import { hubbleOver100 as h, matterShare as om, ordinaryMatterShare as ob, rippleStrength as s8, rippleTilt as ns } from '../cosmic-numbers';
+import { hubbleOver100 as h, matterShare as om, ordinaryMatterShare as ob, rippleStrength as s8, rippleTilt as ns } from '../time/cosmic-numbers';
 
 const ol = 1 - om;
 export const HUBBLE_GYR = 9.77792 / h;

@@ -1,13 +1,13 @@
 /**
  * Binary layouts shared by the CPU (fill, residency, twin) and the WGSL
  * sampler (vt-traverse.wgsl). BRICKS.md sections 3.2-3.4, 4.5 and 7.1.
- * Every offset here is mirrored in WGSL; tests/unit/vt-node-layout.test.ts
+ * Every offset here is mirrored in WGSL; tests/unit/engine/volume/node-layout.test.ts
  * checks the struct sizes against the shader via wgsl_reflect.
  */
-import { Table } from '../table';
+import { Table } from '../memory/table';
 import { DUST_ANCHOR_ROWS } from '../../makers/galaxy/physics/dust/anchor';
-import { GAS_TABLE, GasParams } from '../../makers/galaxy/physics/dust/gas-rows';
-import { VT_LEVEL_BIAS } from '../../universe/lattice';
+import { GAS_TABLE, GasParams } from '../../makers/galaxy/physics/dust/gas/rows';
+import { VT_LEVEL_BIAS } from '../../universe/web/lattice';
 
 /** VtNode: 20 words, 80 B. */
 export const VT_NODE_WORDS = 20;
@@ -92,7 +92,7 @@ export const VtPrimSlot = {
 
 /**
  * vt_tables (array<vec4f>): a frame block at row 0, then a block of every galaxy, the eye's rows, the gas blocks and the regions.
- * Each table is ONE list of names, in order (engine/table.ts). A new use gets a name here, never a number of its own: the offsets of the
+ * Each table is ONE list of names, in order (engine/memory/table.ts). A new use gets a name here, never a number of its own: the offsets of the
  * writers and the shaders' constants (node tools/rows/write.mjs) follow from the list.
  */
 /** Frame block, nothing of which belongs to one galaxy. */

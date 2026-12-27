@@ -2,15 +2,15 @@
  * A world of the atlas as a scene: its suns, itself, what it circles and what circles it, from the numbers of its record. Its ground, air, sea and weather are the engine's own for such
  * numbers. What a record says in words, its bold idea, its life and its builders, is not shown: nothing makes that yet.
  */
-import type { CameraState } from '../../core/camera';
-import { mat3ToQuat } from '../../core/camera';
-import { PC_PER_KM, childFrame, convert, convertVector } from '../../core/frames';
-import type { V3 } from '../../core/sunlight';
+import type { CameraState } from '../../core/camera/state';
+import { mat3ToQuat } from '../../core/camera/state';
+import { PC_PER_KM, childFrame, convert, convertVector } from '../../core/camera/frames';
+import type { V3 } from '../../core/light/sunlight';
 import type { Gases, Planet } from '../../kinds/planet/living/record';
-import { livingSphere, AU_M, SUN_RADIUS_M, systemFrames, type BodyScene, type Sphere } from '../../engine/body/scene';
-import { MILKY_WAY_KPC_PER_UNIT, SUN_POSITION, galacticDirection } from '../../makers/galaxy/milky-way';
-import { flightFrames, sceneFrame } from '../../universe/scene-frames';
-import type { Moment } from '../../universe/clock';
+import { livingSphere, AU_M, SUN_RADIUS_M, systemFrames, type BodyScene, type Sphere } from '../../engine/worlds/scene';
+import { MILKY_WAY_KPC_PER_UNIT, SUN_POSITION, galacticDirection } from '../../makers/galaxy/catalogue/milky-way';
+import { flightFrames, sceneFrame } from '../../universe/time/scene-frames';
+import type { Moment } from '../../universe/time/clock';
 import { GROUND } from './colours';
 import { RE, gravity } from './laws';
 import type { World } from './record';

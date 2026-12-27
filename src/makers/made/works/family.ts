@@ -1,6 +1,6 @@
 /** What a group of old makers of whole places must answer to be places of the engine (index.ts): a record of the land, which src/makers/flora/sites makes with its plants, and the things that stand on it. */
-import type { Placed } from '../../flora/old/placed';
-import type { Scene } from '../old/living-ground/kit.ts';
+import type { Placed } from '../../flora/places/placed';
+import type { Scene } from '../living-ground/kit.ts';
 
 export interface Family {
   /** Names of its pictures. */ views: readonly string[];

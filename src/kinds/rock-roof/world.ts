@@ -1,8 +1,8 @@
 /** The underside of rock that hangs over a land of cloud/niches: a cave's roof, with the edge that shuts it off above. Heights are the land's own; shape and colour as its dress.ts laid them. */
 import { facesOf } from '../../engine/solid/bodies';
 import { type Item, type Made, worldKind } from '../../engine/kind';
-import { madeCell } from '../../engine/made-land';
-import type { V3 } from '../../core/matter-types';
+import { madeCell } from '../../engine/things/made-land';
+import type { V3 } from '../../core/matter/types';
 import { around } from '../../engine/light/around';
 import { packNormal } from '../../engine/surface/ball';
 import { livingPlace } from '../../makers/flora/sites/all';

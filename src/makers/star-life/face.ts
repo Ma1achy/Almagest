@@ -1,11 +1,11 @@
 import { succeeded, type Result } from '../../core/result';
-import { phase, rate, type Moment } from '../../universe/clock';
+import { phase, rate, type Moment } from '../../universe/time/clock';
 import { ASTROPHAGE_CELL, PHYSICS, hungerFloatHeightRadii, transmittedAtWavelength } from './constants';
-import { coverAtPlace, energyBudgetOf, seenCoverFromDirection, type StarLifeEnergyBudget } from './cover';
+import { coverAtPlace, energyBudgetOf, seenCoverFromDirection, type StarLifeEnergyBudget } from './growth/cover';
 import { DEFAULT_HUNTER_LETHAL_N2_BAR, atmosphericCarbonKg, evaluateHostSuitability, lawsWithDose, ruleStarOf, type HostSuitability, type StarHost } from './host';
 import { infection, type Phase, type Stage } from './rules';
-import { spreadToStarAt, type SpreadArrival, type SpreadFault, type StarSpreadAsk } from './spread';
-import type { Vec3 } from './surface-noise';
+import { spreadToStarAt, type SpreadArrival, type SpreadFault, type StarSpreadAsk } from './growth/spread';
+import type { Vec3 } from './growth/surface-noise';
 
 export interface StarLifeOriginInfo { readonly originSeed: number; readonly fromStarSeed: number | null; readonly stepsFromOrigin: number; readonly isHomeBalance: boolean }
 export interface StarLifeSourceWorldInfo { readonly index: number; readonly id: string; readonly orbitAu: number; readonly atmosphericCarbonKg: number }

@@ -1,4 +1,4 @@
-"""Numbers of the old microlensing study's own programs, for tests/unit/lens/micro.test.ts: python3 tools/lens/truth_micro.py OLD OUT, where OLD is photoreal/tools/objects/microlensing of the branch
+"""Numbers of the old microlensing study's own programs, for tests/unit/engine/light/lens/micro/index.test.ts: python3 tools/lens/truth_micro.py OLD OUT, where OLD is photoreal/tools/objects/microlensing of the branch
 cloud/microlensing-surveys (the later copy of cloud/microlensing). Writes micro.json."""
 import json, math, sys
 import numpy as np

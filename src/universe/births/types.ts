@@ -1,10 +1,10 @@
-import type { Frame } from '../../core/frames';
+import type { Frame } from '../../core/camera/frames';
 import type { StarPlace } from '../address';
-import type { Moment } from '../clock';
+import type { Moment } from '../time/clock';
 import type { Common } from '../common';
 import type { Address } from '../interface';
-import type { Condensate } from '../systems/condensation';
-import type { FieldDisc } from '../systems/field-discs';
+import type { Condensate } from '../systems/orbits/condensation';
+import type { FieldDisc } from '../systems/discs/field';
 import type { Belt, Body, Orbit, Spec, StarSystem, V3 } from '../systems/record';
 
 export type BirthStage = 'cloud' | 'falling-gas' | 'disc' | 'belts' | 'finished' | 'drifter';

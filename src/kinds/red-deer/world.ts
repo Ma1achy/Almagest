@@ -1,21 +1,21 @@
 import { omissionM } from '../../engine/surface/measure';
 import { facesOf } from '../../engine/solid/bodies';
-import { meshLevels } from '../../engine/surface/mesh-levels';
+import { meshLevels } from '../../engine/surface/level/mesh';
 /**
  * Red deer in small herds on cool open ground. A few grown forms are shared by all of them (src/makers/fauna); each has its own size, place and moment in its round of feeding,
  * walking and looking about. All of it follows from the record and the clock.
  */
 import { stream } from '../../core/stream';
 import { worldKind, type Item } from '../../engine/kind';
-import { substance } from '../../engine/matter/substances';
-import { NONE, materialRow, type MaterialRow, type V3 } from '../../core/matter-types';
+import { substance } from '../../engine/matter/surface/substances';
+import { NONE, materialRow, type MaterialRow, type V3 } from '../../core/matter/types';
 import { inCell } from '../../engine/place';
-import { inFrame, standing } from '../../engine/stand';
+import { inFrame, standing } from '../../engine/level/stand';
 import type { Fine, Who } from '../../makers/fauna/core';
 import { BUILDER, CLIP_S } from '../../makers/fauna/core';
 import { CORNER, skin, tufts } from '../../makers/fauna/mesh';
 import { roundFor, wayOf, type Living } from '../../makers/fauna/round';
-import { phase, rate } from '../../universe/clock';
+import { phase, rate } from '../../universe/time/clock';
 
 /** `size`: over the grown form's; `own`: 0 to 1; `ahead`: how far it is in its round when the clock stands at nought, 0 to 1. */
 export interface Deer { form: Living; size: number; own: number; ahead: number; seenM: number }

@@ -1,4 +1,4 @@
-import { SECOND, YEAR_S, moment, type Moment } from '../../universe/clock';
+import { SECOND, YEAR_S, moment, type Moment } from '../../universe/time/clock';
 
 export type Metres = number;
 export type SquareMetres = number;

@@ -2,7 +2,7 @@
 // A smooth outline says how far the rock reaches; a block stands if its middle lies inside. Ledges, corners, overhangs and gaps then follow by themselves,
 // as they do in a quarry or a cliff. The same cut (which block, which bed, how far to the joint) is what the skin asks, so shape and pattern agree.
 // Laws: joints stop at beds and are spaced in proportion to bed thickness (search summaries: joint-spacing statistics papers and USGS reports); soft beds stand back; some joints run through several beds.
-import { bit, hash, hash3, n3, smooth } from '../land-kinds/lib.ts';
+import { bit, hash, hash3, n3, smooth } from '../patterns/lib.ts';
 
 export interface Cut {
   seed: number; /** mean bed thickness, m; for rock without beds, the spacing of its flat-lying joints */ bed: number; /** how uneven beds are, 0 even .. 1 */ uneven: number;

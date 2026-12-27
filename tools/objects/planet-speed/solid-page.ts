@@ -1,7 +1,7 @@
 // Browser side of the ground test: draws, asks for what is missing, takes pages, draws again, as the engine would.
 import { type V3, airless, dot } from '../../../src/kinds/planet/data';
-import { type Camera, DEFAULT, Planet, type Sources } from '../../../src/kinds/planet/planet';
-import { type BakedPage, type PageKey, PAGE, Solid, type SolidLook, type SolidSources, wanted } from '../../../src/kinds/planet/solid';
+import { type Camera, DEFAULT, Planet, type Sources } from '../../../src/kinds/planet/index';
+import { type BakedPage, type PageKey, PAGE, Solid, type SolidLook, type SolidSources, wanted } from '../../../src/kinds/planet/solid/pass';
 import { resolveWgslModule } from '../../../src/engine/gpu/wgsl-modules';
 declare const WGSL: Record<string, string>;
 export interface SolidShot { R: number; at: V3; alt: number; fwd: V3; up: V3; fov: number; star: V3; w: number; h: number; look: SolidLook; frames: number; mean: number; out: string; perFrame: number; layers: number; /** measure the largest change between frames while pages come in; fade or not */ jump?: boolean; fade?: boolean; /** bake every shadow again once all pages are here */ relight?: boolean }

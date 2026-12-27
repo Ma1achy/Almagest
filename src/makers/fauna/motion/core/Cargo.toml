@@ -15,4 +15,4 @@ panic = "abort"
 opt-level = 2
 [workspace]
 
-# Build: RUSTFLAGS="--remap-path-prefix $HOME=/build" cargo build --release --lib --target wasm32-unknown-unknown, then copy rosse_motion.wasm to ../motion.wasm.
+# Build: RUSTFLAGS="--remap-path-prefix $HOME=/build" cargo build --release --lib --target wasm32-unknown-unknown, then copy rosse_motion.wasm to ../core.wasm.

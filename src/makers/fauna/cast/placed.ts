@@ -1,5 +1,5 @@
 /** The animals of an old cast in its place (`l-hell-creek`), where they stood. */
-import { madeCell } from '../../../engine/made-land';
+import { madeCell } from '../../../engine/things/made-land';
 import { type Placing, after, animalAt } from '../kind';
 import { CASTS } from './casts';
 import { castAt, middleOf } from './land';

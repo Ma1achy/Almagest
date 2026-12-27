@@ -1,6 +1,6 @@
 /** A thing of the small world as it stands in a star system, and its own frame. */
-import { childFrame, type Frame, type Vec3 } from '../../core/frames';
-import { direction, faceOf } from '../../core/cube';
+import { childFrame, type Frame, type Vec3 } from '../../core/camera/frames';
+import { direction, faceOf } from '../../core/math/cube';
 import { LADDERS, type ThingId } from './ladder';
 import { hash } from './noise';
 import { OLD_BED, goal, sight, type Bed } from './sand';

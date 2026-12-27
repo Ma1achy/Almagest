@@ -1,5 +1,5 @@
 import { byName, inSpace } from '../../core/chain';
-import type { Moment } from '../../universe/clock';
+import type { Moment } from '../../universe/time/clock';
 import { meanParticleMassKg } from './settled';
 import type {
   ParticleDesign,

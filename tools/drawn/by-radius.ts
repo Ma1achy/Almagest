@@ -3,15 +3,15 @@
  * node tools/drawn/run.mjs tools/drawn/by-radius.ts SCENARIO...
  */
 import { readFileSync } from 'node:fs';
-import { drawnScene } from '../../src/engine/drawn/anchors';
-import { firstDots } from '../../src/engine/drawn/first/dots';
-import { openedAs, pageAsk } from '../../src/engine/drawn/first/page';
-import { PagePicture } from '../../src/engine/drawn/first/page-picture';
-import { FIRST } from '../../src/engine/drawn/first/dots';
-import type { FirstSheets } from '../../src/engine/drawn/first/scene';
-import { DRAWN } from '../../src/engine/drawn/stage';
+import { drawnScene } from '../../src/engine/drawn/placement/anchors';
+import { firstDots } from '../../src/engine/drawn/lines/dots';
+import { openedAs, pageAsk } from '../../src/engine/drawn/lines/page/index';
+import { PagePicture } from '../../src/engine/drawn/lines/page/picture';
+import { FIRST } from '../../src/engine/drawn/lines/dots';
+import type { FirstSheets } from '../../src/engine/drawn/lines/galaxy/scene';
+import { DRAWN } from '../../src/engine/drawn/paint/stage';
 import { findScenario } from '../../src/makers/galaxy/presets';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { generateProceduralSplats } from '../../src/makers/galaxy/presets/procedural/index';
 import type { ObsState } from '../../src/makers/galaxy/types';
 import { ensureParamDefaults } from '../../src/session/defaults';
 

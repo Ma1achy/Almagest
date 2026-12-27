@@ -1,5 +1,5 @@
 import { initialHelium, heliumYield } from '../../../universe/elements';
-import data from './data/elements.json';
+import data from './data/light/elements.json';
 
 // Every element from a few numbers per place (docs/objects/elements.md). A place holds the amounts of its SOURCES, not
 // its elements: core collapse, Type Ia, dying low-mass stars, r-process, each 1 at the Sun's birth. Inside an object a

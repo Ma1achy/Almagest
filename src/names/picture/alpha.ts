@@ -4,7 +4,7 @@
  * core record bit by bit in blocks of 64 x 64 pixels, each with its own check: any piece that holds all blocks once is enough.
  */
 import { chance, crc } from './bits';
-import type { Pattern } from './mark';
+import type { Pattern } from './read/mark';
 import { ROOM } from './tile';
 
 const SIDE = 64, CELLS = 32, BLOCK = CELLS * CELLS / 8, BODY = BLOCK - 10;

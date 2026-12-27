@@ -188,7 +188,7 @@ const NO_SPACE: SpaceGaitPart = {
   dockPushMps2: 0.2,
 };
 
-// source: PRIOR: limits of walkers and carts as in src/makers/alien/old/other-peoples/people.ts MOVERS; the boat, draught 0.3 m and 0.2 m under it.
+// source: PRIOR: limits of walkers and carts as in src/makers/alien/other-peoples/people.ts MOVERS; the boat, draught 0.3 m and 0.2 m under it.
 export const WAY_BASE_LIST = [
   {
     id: 'walker',

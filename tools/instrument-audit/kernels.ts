@@ -4,8 +4,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PHYSICAL_CAMERA_PRESETS } from '../../src/engine/config/physical-cameras.gen';
-import { SURVEY_PRESETS } from '../../src/makers/galaxy/survey-presets.gen';
-import { bandKernel } from '../../src/engine/camera/observe/psf';
+import { SURVEY_PRESETS } from '../../src/makers/galaxy/spectrum/survey-presets.gen';
+import { bandKernel } from '../../src/engine/camera/telescope/psf';
 import { jobs } from './jobs.mjs';
 
 const out = process.argv[2]!;

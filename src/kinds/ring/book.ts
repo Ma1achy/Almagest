@@ -1,10 +1,10 @@
 /** All that is worked out for the rings of one planet under its suns, kept between pictures: long work away from the page or in slices, single tables on demand. */
 import { heard } from '../../core/spawn';
 import type { Ring } from '../../universe/systems/record';
-import type { Sphere } from '../../engine/body/scene';
-import type { Bands } from '../../core/bands';
-import { ringsLaid, type RingWork } from '../planet/giants/work';
-import type { V3 } from '../../core/sunlight';
+import type { Sphere } from '../../engine/worlds/scene';
+import type { Bands } from '../../core/light/bands';
+import { ringsLaid, type RingWork } from '../planet/giants/jobs/work';
+import type { V3 } from '../../core/light/sunlight';
 import { inSlices } from '../../makers/galaxy/slices';
 import { pastIce, sumsOf } from './bands';
 import { dustLaw, planetShine, stoneScale, stones, type Sends, type Shows } from './shade';

@@ -2,9 +2,9 @@
  * What a kind draws, once more for whoever walks: the same triangles, or round cones for what is grown, on the thing's own axes. A worker makes them with the kind's own maker, so that
  * what stops a foot is what is seen; they come sorted into boxes, so that a step asks for the few that are near.
  */
-import type { Stuff } from '../../core/matter-types';
+import type { Stuff } from '../../core/matter/types';
 import type { Made, Quat } from '../kind';
-import { turnBy } from '../stand';
+import { turnBy } from '../level/stand';
 import type { Turn, V3 } from './vec';
 
 /** A 3 x 4 matrix by its rows, m. */

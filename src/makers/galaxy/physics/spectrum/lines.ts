@@ -1,4 +1,4 @@
-import { C, EV, H, KB, planck } from '../../../../core/spectrum-domain';
+import { C, EV, H, KB, planck } from '../../../../core/light/spectrum-domain';
 
 // Radio lines with their own opacity: 21 cm and the CO ladder, plus the
 // nuclear and annihilation lines of the gamma-ray sky. Each absorption

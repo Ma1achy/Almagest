@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { USUAL_UNIVERSE } from '../src/names/universe';
-import { written, steps } from '../src/universe/clock';
-import { HOME } from '../src/universe/home';
+import { written, steps } from '../src/universe/time/clock';
+import { HOME } from '../src/universe/address/home';
 import { keyOf } from '../src/universe/rows';
 
 export const address = keyOf(HOME);

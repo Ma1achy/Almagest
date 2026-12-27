@@ -1,7 +1,7 @@
-/** The sea under the old weather, in the map that the trace reads (kinds/planet/living/weather.ts MAP): warmth, wind and ice from the climate's fine page, by the laws of render.rs `ground`. */
+/** The sea under the old weather, in the map that the trace reads (kinds/planet/living/air/weather.ts MAP): warmth, wind and ice from the climate's fine page, by the laws of render.rs `ground`. */
 import { onOld } from '../planet/land/made';
-import { MAP } from '../planet/living/weather';
-import { grains } from '../../makers/land/cloud-land';
+import { MAP } from '../planet/living/air/weather';
+import { grains } from '../../makers/land/cloud-ground/index';
 import { FINE } from './columns/pass';
 import type { V3 } from './march/sky';
 

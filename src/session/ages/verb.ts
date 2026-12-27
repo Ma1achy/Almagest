@@ -1,13 +1,13 @@
 import { failed, succeeded, type Result } from '../../core/result';
 import type { VerbAsk, VerbFault } from '../plug/contract';
-import { catalogueAddress } from '../galaxy-scene';
+import { catalogueAddress } from '../galaxy/scene';
 import { momentFromDeltaGyr } from '../../universe/ages/cosmic-time';
 import { stateAt, type AgeAddress, type AgeFault, type AgeState } from '../../universe/ages/face';
-import { kinOf, type Kin } from '../../universe/ages/galaxy-ages';
+import { kinOf, type Kin } from '../../universe/ages/galaxy';
 import { seenAt } from '../../universe/ages/seen';
 import { openCatalogue, type Sky } from '../../universe/catalogue';
-import { written, type Moment } from '../../universe/clock';
-import { elapsedGyr } from '../../universe/now';
+import { written, type Moment } from '../../universe/time/clock';
+import { elapsedGyr } from '../../universe/time/now';
 import type { Address } from '../../universe/interface';
 import { AU, SUN_KG } from '../../universe/systems/record';
 

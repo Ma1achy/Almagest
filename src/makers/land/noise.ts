@@ -1,6 +1,6 @@
 /** Hashed gradient noise and random streams for the ground, in doubles (from cloud/planet-land-2, planet-surfaces/core.ts). */
 import { tape } from '../../core/tape';
-import type { V3 } from '../../core/sunlight';
+import type { V3 } from '../../core/light/sunlight';
 
 export const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 export const sat = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);

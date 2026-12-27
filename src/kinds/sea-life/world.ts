@@ -4,11 +4,11 @@
  */
 import type { LaidMaker } from '../../makers/craft/laid/scene';
 import { type Copy, type Laid, item, laidKind, shapesOf } from '../../makers/craft/laid/kind';
-import { madeCell } from '../../engine/made-land';
+import { madeCell } from '../../engine/things/made-land';
 import { allSeaMaker, allSeaScene, type AllSeaView } from '../../makers/alien-seas/all-sea';
 import { type AllSeaPlace, isAllSea, seaSeen } from '../../makers/alien-seas/places';
 import { rockScene } from '../../makers/alien-seas/rock';
-import { eyeLamps, seaLamps, seaMaker, seaScene, type SeaPlace } from '../../makers/alien-seas/seas';
+import { eyeLamps, seaLamps, seaMaker, seaScene, type SeaPlace } from '../../makers/alien-seas/core';
 
 type Ask = { sea: SeaPlace } | { rock: SeaPlace } | { allSea: AllSeaView };
 const maker: LaidMaker<Ask> = { version: `${seaMaker.version} ${allSeaMaker.version}`, scene: a => 'sea' in a ? seaMaker.scene(a) : 'rock' in a ? rockScene(a.rock) : allSeaMaker.scene(a) };

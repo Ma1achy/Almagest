@@ -4,7 +4,7 @@
  */
 import type { LaidCopy, LaidMaker, LaidMaterial, LaidMesh, LaidScene, V3 } from '../../craft/laid/scene';
 import { laidMesh, times } from '../../craft/laid/kit';
-import type { Scene } from '../old/living-ground/kit.ts';
+import type { Scene } from '../living-ground/kit.ts';
 import { buildings } from './buildings';
 import type { Family } from './family';
 import { skied } from '../../../engine/light/open';

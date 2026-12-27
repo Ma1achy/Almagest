@@ -1,6 +1,6 @@
-import type { V3 } from '../../../core/sunlight';
+import type { V3 } from '../../../core/light/sunlight';
 import { readAt } from '../living/globe';
-import { EDGE_ROW, PLATE_ROW, VENT_ROW, atAge, plateMotionMmYr, plateNode } from '../living/crust';
+import { EDGE_ROW, PLATE_ROW, VENT_ROW, atAge, plateMotionMmYr, plateNode } from '../living/ground/crust';
 import { addMaps, type Edge, type Known, type Spot, type WorldMap } from './record';
 
 const EDGES = ['Parting', 'Meeting', 'Sliding'] as const, FIRES = ['Hot spot', 'Over a sinking plate', 'In a rift'] as const;

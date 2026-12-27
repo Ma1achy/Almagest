@@ -1,4 +1,4 @@
-/** Cameras and lights of the old pictures of alien places, asked of their makers one after the other: into the file named (src/makers/alien/views.json). Run by a bundler; names given after the file are asked again, the others kept. */
+/** Cameras and lights of the old pictures of alien places, asked of their makers one after the other: into the file named (src/makers/alien/places/views.json). Run by a bundler; names given after the file are asked again, the others kept. */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { ALIENS, alienSoon } from '../../src/makers/alien/places';
 import { camsOf, viewSaid } from './cams';

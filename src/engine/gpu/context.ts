@@ -2,15 +2,15 @@ import { browserOf } from '../../core/browser';
 import { heard } from '../../core/spawn';
 import type { Progress } from '../../core/progress';
 import { sanitise } from './finite';
-import { askDevice, takeDevice, mark } from './first';
-import type { BodyScene } from '../body/scene';
-import { GpuMemoryTracker } from './memory-tracker';
+import { askDevice, takeDevice, mark } from './request';
+import type { BodyScene } from '../worlds/scene';
+import { GpuMemoryTracker } from './memory/tracker';
 import { deviceSignature, easeUnsafe, forgetUnsafe, markUnsafe, safeArea } from './recovery';
 import { LeftOut, Losses, type Part, type Sent, type Shown } from './losses';
-import { carefulSubmits } from './submit-budget';
+import { carefulSubmits } from './memory/submit-budget';
 import type { Things } from '../things';
 import { Faults } from './faults';
-import { deviceMemoryBudget } from './memory-budget';
+import { deviceMemoryBudget } from './memory/budget';
 
 export type Status = (message: string, act?: () => void, label?: string) => void;
 /**
@@ -24,7 +24,7 @@ export type Phase = 'starting' | 'ready' | 'reconnecting' | 'failed' | 'closed';
 export type Fault = 'unknown' | 'destroy' | 'adapter' | 'fallback' | 'limits' | 'pipeline' |
   'canvas' | 'hdr' | 'oom' | 'heap' | 'map' | 'slow';
 
-export { devicePlan } from './first';
+export { devicePlan } from './request';
 
 /** The render size for a canvas: device limits, the quality tier and a learned safe area (pixels). */
 export function viewport(width: number, height: number, limits: GPUSupportedLimits, tier: number, maxArea = Infinity) {
@@ -150,12 +150,12 @@ const ANSWER_MS = 15_000, GIVE_UP_MS = 60_000;
 export class GpuContext {
   generation = 0;
   bodies: BodyScene | null = null;
-  /** What stands on its worlds (engine/things.ts). */
+  /** What stands on its worlds (engine/things/index.ts). */
   get things() {
     if (!this.population) throw Error('Supply the things of this session');
     return this.population;
   }
-  /** What stands in for the painted deep field, or nothing (universe/sky.ts). */
+  /** What stands in for the painted deep field, or nothing (universe/sky/index.ts). */
   universe: import('../../universe/sky').SkySource | null = null;
   /** Layers of the store of ground pages, 1 to 4, 66 MB each; read when the first ground comes. */
   landLayers?: number;

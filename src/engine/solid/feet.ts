@@ -1,5 +1,5 @@
 /** Somebody on foot on a world as it is drawn: the ground of the finest pages there are, its sea, and the things that stand about (near.ts), for the visitor (visitor.ts). */
-import { CELLS, direction } from '../../core/cube';
+import { CELLS, direction } from '../../core/math/cube';
 import { NOT_MADE, type Matter, type Relief } from './ground';
 import { Space, type Put } from './space';
 import { along, cross, dot, len, mul, sub, unit, type V3 } from './vec';

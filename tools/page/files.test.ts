@@ -32,7 +32,7 @@ it('builds index.html from bare.ts without old.html, shares the arm table, and s
       expect(page).toContain('assetRetry');
       const entries = Object.values(bundle).filter(f => f.type === 'chunk' && f.isEntry);
       const mainEntry = entries.find(f => f.name === 'main')!;
-      expect(mainEntry.moduleIds.some(id => id.endsWith('/src/app/bare.ts'))).toBe(true);
+      expect(mainEntry.moduleIds.some(id => id.endsWith('/src/app/main.ts'))).toBe(true);
       expect(mainEntry.moduleIds.some(id => id.endsWith('/src/main.ts'))).toBe(false);
       expect(Object.values(bundle).some(f => f.type === 'chunk' && f.moduleIds.some(id => id.endsWith('/src/app/boot.ts')))).toBe(false);
       const when = new Map<string, string>();
@@ -43,7 +43,7 @@ it('builds index.html from bare.ts without old.html, shares the arm table, and s
         if (f.type === 'chunk') f.imports.forEach(k => walk(k, stage));
       };
       for (const name of names.filter(n => n === 'index.html' || n === mainEntry.fileName)) walk(name, 'page');
-      const stamp = Object.values(bundle).find(f => f.type === 'chunk' && f.moduleIds.some(id => id.endsWith('/src/app/screen-stamp.dev.ts')));
+      const stamp = Object.values(bundle).find(f => f.type === 'chunk' && f.moduleIds.some(id => id.endsWith('/src/app/measure/screen-stamp.dev.ts')));
       expect(stamp?.type === 'chunk' && stamp.isDynamicEntry).toBe(true);
       expect(when.has(stamp!.fileName)).toBe(false);
       const rows = [...when.keys()].map(n => ({ name: n, bytes: bytes(n).length, gzip: gzipSync(bytes(n)).length }));
@@ -58,7 +58,7 @@ it('builds index.html from bare.ts without old.html, shares the arm table, and s
       expect(names.some(name => name.includes('/crew.worker-'))).toBe(true);
       expect(names.some(name => name.endsWith('.js') && bytes(name).includes(commit))).toBe(true);
       const shared = names.find(n => n.includes('/arm-table-'))!.slice(7);
-      const armUser = Object.values(bundle).find(f => f.type === 'chunk' && f.moduleIds.some(id => id.endsWith('/src/makers/galaxy/physics/gas/arm-response.ts')))!;
+      const armUser = Object.values(bundle).find(f => f.type === 'chunk' && f.moduleIds.some(id => id.endsWith('/src/makers/galaxy/physics/gas/flow/arm-response.ts')))!;
       expect(armUser).toBeDefined();
       const users = names.filter(name => name.endsWith('.js') && bytes(name).includes('./' + shared));
       expect(users).toContain(armUser.fileName);
@@ -79,6 +79,6 @@ it('rejects a built index.html that does not start bare.ts', () => {
   expect(() => generateBundle.call(context as never, {} as never, {
     'index.html': { type: 'asset', fileName: 'index.html', source: '<html></head></html>' } as never,
     'assets/other.js': { type: 'chunk', fileName: 'assets/other.js', isEntry: true, name: 'main', moduleIds: ['/src/other.ts'], imports: [], code: '' } as never,
-  }, false)).toThrow('Start index.html from src/app/bare.ts');
-  expect(errors).toEqual(['Start index.html from src/app/bare.ts']);
+  }, false)).toThrow('Start index.html from src/app/main.ts');
+  expect(errors).toEqual(['Start index.html from src/app/main.ts']);
 });

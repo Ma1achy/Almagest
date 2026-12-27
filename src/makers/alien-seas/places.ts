@@ -28,7 +28,7 @@ export type AllSeaPlace = typeof ALL_SEA_PLACES[number];
 /** A view of either, as a place of a world holds it. */
 export type SeaView = SeaPlace | `all-sea-${AllSeaPlace}`;
 export const isAllSea = (v: SeaView): v is `all-sea-${AllSeaPlace}` => v.startsWith('all-sea-');
-/** The same as places of the engine (makers/alien/places.ts). */
+/** The same as places of the engine (makers/alien/places/index.ts). */
 export type SeaId = `sea-${SeaPlace}` | `all-sea-${AllSeaPlace}`;
 export const SEA_IDS = SEA_PLACES.map((v): SeaId => `sea-${v}`), ALL_SEA_IDS = ALL_SEA_PLACES.map((v): SeaId => `all-sea-${v}`);
 const IDS: ReadonlySet<string> = new Set([...SEA_IDS, ...ALL_SEA_IDS]);

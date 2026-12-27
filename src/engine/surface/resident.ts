@@ -1,5 +1,5 @@
-import type { Moment } from '../../universe/clock';
-import type { Entry } from '../items';
+import type { Moment } from '../../universe/time/clock';
+import type { Entry } from '../things/items';
 import type { Made } from '../kind';
 
 export interface Resident { entry: Entry; slot: number; rowAt: number; piecesAt: number; pieces: number; pieceWords: number; jointsAt: number; joints: number; bands: string; moment: Moment; last: number; size: number; serial: number }

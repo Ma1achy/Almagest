@@ -1,7 +1,7 @@
-import type { Bed } from '../../../core/matter-types';
+import type { Bed } from '../../../core/matter/types';
 import type { SoundEventKind } from '../events';
 import { highestHz, type Making, type SoundSolid } from '../making';
-import { joulesPerPa2S, loadInN } from '../power';
+import { joulesPerPa2S, loadInN } from '../wave/power';
 import { heardEvents } from '../schedule';
 import { drawFour, TWO_PI } from '../time';
 

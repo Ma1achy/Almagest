@@ -3,7 +3,7 @@
 // adapter, any build with that library, and on macOS has the system refuse the chip to the whole browser. A real adapter named in the
 // browser's log later on ends the process with code 86: do not try again.
 //
-// This file is the only place that starts a browser (tests/unit/soft-browser.test.ts): softBrowser for the processor, chipBrowser for
+// This file is the only place that starts a browser (tests/unit/engine/gpu/soft-browser.test.ts): softBrowser for the processor, chipBrowser for
 // the real chip, which is the same headless shell, and is refused unless the guard's stop file is named and absent (gpu-safe/guard.mjs).
 import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';

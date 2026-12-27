@@ -2,7 +2,7 @@
  * How small things move, as formulas of time (motion.ts of cloud/inner-zoom, line by line). In water a micrometre-sized body has no coast: it stops within a hair of an atom's width once it stops pushing.
  * So speed is set by the push now, and heat never lets it be. Any moment is reached at once and gives the same place, whichever way one comes to it. Metres and seconds.
  */
-import { steps, window, type Moment } from '../../universe/clock';
+import { steps, window, type Moment } from '../../universe/time/clock';
 import { u01 } from './noise';
 
 const { sin, cos, sqrt, floor, min, PI } = Math;

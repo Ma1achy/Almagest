@@ -1,6 +1,6 @@
 import { log } from '../../universe/det';
 import { byName } from '../../core/chain';
-import { seconds, steps, window, type Moment } from '../../universe/clock';
+import { seconds, steps, window, type Moment } from '../../universe/time/clock';
 import type { ParticleSourceRecord, Vector3M } from './types';
 
 export interface SettledMatterReading {

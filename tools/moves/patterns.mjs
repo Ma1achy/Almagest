@@ -16,11 +16,27 @@ function alternatives(pattern, named) {
   });
 }
 
+function moduleFilters(text, moves, named) {
+  return text.replace(/(modules\.filter\(id => |return )\/((?:\\.|[^\\/\n])+)\/(?=\.test\((?:id|file)\))/g, (whole, prefix, source) => {
+    if (!source.includes('src\\/')) return whole;
+    const before = new RegExp(source), after = new RegExp(alternatives(source, named));
+    const missing = [];
+    for (const [from, to] of moves) {
+      if (!from.endsWith('.ts') || !before.test(from) || after.test(to)) continue;
+      const path = before.test(from.slice(0, -3)) ? to.slice(0, -3) : to;
+      missing.push((source.startsWith('^') ? '^' : '') + escaped(path));
+    }
+    return missing.length ? prefix + '/' + [source, ...missing].join('|') + '/' : whole;
+  });
+}
+
 export function computedPaths(file, text, moves, named) {
   if (!moves.size) return text;
   const next = path => moves.get(path) ?? path;
   if (file === 'tools/rules.mjs') {
     text = text.replace(/^(const (?:NEW|STAGE) = .*?)\/(\^src.*)\/(;|\.test)/gm, (line, before, source, after) => {
+      const path = source.slice(1, -1).replace(/\\([./])/g, '$1');
+      if (source.endsWith('$') && moves.has(path)) return before + '/^' + escaped(next(path)) + '$/' + after;
       const check = new RegExp(source);
       const added = [...moves].filter(([a, b]) => check.test(a) && !check.test(b)).map(([, b]) => b);
       if (!added.length) return line;
@@ -29,6 +45,8 @@ export function computedPaths(file, text, moves, named) {
       return before + '/' + source + '|^(?:' + paths.join('|') + ')$/' + after;
     });
   } else if (text.includes('src\\/') || text.includes('tools\\/')) {
+    if (file === 'tools/bare-imports.mjs' || text.includes('modules.filter(id => /'))
+      text = moduleFilters(text, moves, named);
     text = alternatives(text, named);
   }
   if (text.includes('resolveWgslModule(') && text.includes('#import')) {
@@ -45,6 +63,15 @@ export function computedPaths(file, text, moves, named) {
     text = text.replace(/\[('[\w-]+'(?:, *'[\w-]+')*)\]\.map\((\w+) => \x60([\w/-]+\/)\$\{\2\}(\.\w+)\x60\)/g,
       (expression, list, _, base, extension) => {
         const paths = list.split(/, */).map(item => base + item.slice(1, -1) + extension);
+        if (text.includes(".replace('.gen.', '.')")) {
+          const plain = paths.map(path => {
+            const generated = path.slice(0, -extension.length) + '.gen' + extension;
+            return moves.has(generated) ? next(generated).replace('.gen.', '.') : next(path);
+          });
+          const folder = dirname(plain[0]) + '/';
+          if (plain.every((path, i) => path === folder + basename(paths[i]))) return expression.replace(base, folder);
+          return JSON.stringify(plain);
+        }
         return paths.some(p => moves.has(p)) ? JSON.stringify(paths.map(next)) : expression;
       });
   }
@@ -61,9 +88,6 @@ export function computedPaths(file, text, moves, named) {
       return moves.has(path) ? "at('" + relative('src/engine/drawn', next(path)).slice(0, -3) + "')" : call;
     });
   }
-  if (file === 'tools/streams/check.mjs') {
-    text = text.replace(/core\('([^']+)'\)/g, (_, name) => "core('" + relative('src/core', next('src/core/' + name)) + "')");
-  }
   if (file === 'tools/fauna/casts.mjs') {
     const from = 'src/makers/fauna/cast/core/animals-2';
     const item = [...moves.keys()].find(k => k.startsWith(from + '/casts/'));
@@ -74,7 +98,7 @@ export function computedPaths(file, text, moves, named) {
     const targets = new Set(['observer', 'fall', 'round'].map(n => dirname(next(folder + '/' + n + '.wgsl'))));
     if (targets.size === 1) text = text.replace(folder + '/', [...targets][0] + '/');
   }
-  if (file === 'tests/unit/shader-names.test.ts' && moves.has('src/kinds/star/shaders/star.wgsl')) {
+  if (text.includes('src/kinds/${k}/shaders') && [...moves.keys()].some(path => /^src\/kinds\/[^/]+\/shaders\//.test(path))) {
     text = text.replace('src/kinds/${k}/shaders', 'src/kinds/${k}');
   }
   if (file.startsWith('tools/objects/disc-volume/gpu/') && file.endsWith('.mjs')) {
@@ -82,22 +106,7 @@ export function computedPaths(file, text, moves, named) {
     text = text.replaceAll("'disc-fill.wgsl'", "'" + shader('fill') + "'")
       .replaceAll('disc-${n}.wgsl', shader('march').replace('march', '${n}'));
   }
-  if (file.startsWith('tools/objects/planet-speed/') && moves.has('src/kinds/planet/shaders/planet-frame.wgsl')) {
-    const root = 'src/kinds/planet';
-    text = text.replace(root + "/shaders'", root + "'")
-      .replace('fs.readdirSync(dir).map(', "fs.readdirSync(dir, { recursive: true }).filter(f => f.endsWith('.wgsl')).map(");
-    const paths = [...moves].filter(([a]) => dirname(a) === root + '/shaders' && text.includes("'" + basename(a, '.wgsl') + "'"));
-    if (paths.length) {
-      const ids = Object.fromEntries(paths.map(([a, b]) => [basename(a, '.wgsl'), relative(root, b)]));
-      text = text.replaceAll('resolveWgslModule(`${k}.wgsl`, WGSL)', 'resolveWgslModule((' + JSON.stringify(ids) + ' as Record<string, string>)[k]!, WGSL)');
-    }
-  }
-  if (file === 'tools/dead-files.mjs' && moves.has('src/kinds/planet/shaders/planet-frame.wgsl')) {
-    const folder = 'src/kinds/planet/shaders';
-    const paths = Object.fromEntries([...moves].filter(([a]) => dirname(a) === folder).map(([a, b]) => [basename(a, '.wgsl'), b]));
-    text = text.replace("'" + folder + "/' + name + '.wgsl'", JSON.stringify(paths) + '[name]');
-  }
-  if (file === 'tools/plug-rule.mjs' && moves.has('src/search/field-list.ts')) {
+  if (file === 'tools/plug-rule.mjs' && [...moves.keys()].some(path => path.startsWith('src/search/field-'))) {
     text = text.replace('search\\/field-', 'search\\/field[-\\/]');
   }
   return text;

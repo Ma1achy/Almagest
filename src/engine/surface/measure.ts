@@ -1,6 +1,6 @@
 import type { Faces } from '../solid/bodies';
 import type { V3 } from '../solid/vec';
-import { distance } from '../../makers/land/planet-land/shape';
+import { distance } from '../../makers/land/relief/shape';
 import { distanceTo } from './partition';
 
 export interface Surface extends Faces { light?: Float32Array }

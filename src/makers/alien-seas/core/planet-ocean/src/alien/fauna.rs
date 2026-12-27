@@ -1,4 +1,4 @@
-//! Animals in their places: how many of each kind stand in view follows from the web (`makers/alien/old/life-core/sea.ts`); where they are and how they lie follows
+//! Animals in their places: how many of each kind stand in view follows from the web (`makers/alien/life-core/sea.ts`); where they are and how they lie follows
 //! from closed forms of time, so any moment can be asked for alone. Nobody slides: a stroke is counted from the way swum (`body::stroke`).
 use super::{body::*, grow::*, life::*, mesh::*, plan::*, seas::Make}; use crate::{core::*, dive::light::*}; use planet_water::noise::{grad2, grad3, hash, unit as frac, Rand}; use std::{collections::HashMap, f32::consts::{PI, TAU}, sync::{Arc, Mutex}};
 /// A group's middle at time t: it follows a wide arc and sinks and climbs a little. Exact speed `u` along the arc.

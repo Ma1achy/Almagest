@@ -1,7 +1,7 @@
 import { ARCSEC_PER_RAD, galaxyScale, renderGrid, SCENE_RD } from '../../../makers/galaxy/scene/units';
-import { cameraEye, cameraRotationMatrix, type CameraState } from '../../../core/camera';
+import { cameraEye, cameraRotationMatrix, type CameraState } from '../../../core/camera/state';
 import type { ObsState, ProceduralGalaxyParams } from '../../../makers/galaxy/types';
-import { computeCameraPixelScaleArcsec, type PhysicalCameraConfig } from '../camera-optics';
+import { computeCameraPixelScaleArcsec, type PhysicalCameraConfig } from '../optics';
 
 import {ab,photonBudget} from './budget';
 export {skyComponents,extragalactic} from './budget';

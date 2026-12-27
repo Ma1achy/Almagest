@@ -3,7 +3,7 @@ import { params as p } from './data/params';
 
 // One elemental composition for gas and dust, per position in the gas field.
 //
-// Total abundances scale from the local 12 + log(O/H) (makers/galaxy/physics/gas/metallicity.ts
+// Total abundances scale from the local 12 + log(O/H) (makers/galaxy/physics/gas/light/metallicity.ts
 // oh12). That scale puts the solar neighbourhood at p.solarOH (Rémy-Ruyer
 // et al. 2014, 8.69); the present-day local ISM it describes holds
 // O/H = 682 ppm (Hensley & Draine 2021, Table 2: solar plus Galactic
@@ -37,7 +37,7 @@ export const MASS = atomicMassU;
  * the log gas-phase fraction. Noble gases, N (A = 0) and He do not deplete.
  * At F* = 0.5 these give the gas-phase abundances of Hensley & Draine (2021,
  * Table 2) to <= 0.1 dex once the different reference totals are allowed for
- * (tests/unit/abundances.test.ts).
+ * (tests/unit/makers/galaxy/physics/abundances.test.ts).
  */
 export const JENKINS: Partial<Record<Element, { A: number; B: number; z: number }>> = {
   C: { A: -0.101, B: -0.193, z: 0.803 },

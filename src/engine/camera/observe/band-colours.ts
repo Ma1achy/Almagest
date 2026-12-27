@@ -1,13 +1,13 @@
 // Colours of the bands: any number of bands in one picture, each with a colour of its own. A palette becomes the mix of bands of each of the
 // picture's three channels, which the engine has always had for a few surveys (SurveyPreset.channelMix), so tables, dust, filters'
 // own point spreads and film of the march stay one code path. An interface calls session.applyBandPalette with what is made here.
-import { REGISTERED_BANDS } from '../../../makers/galaxy/bands.gen';
-import type { SurveyPresetId } from '../../../makers/galaxy/instrument-ids.gen';
-import { SURVEY_PRESETS as RAW } from '../../../makers/galaxy/survey-presets.gen';
+import { REGISTERED_BANDS } from '../../../makers/galaxy/spectrum/bands.gen';
+import type { SurveyPresetId } from '../../../makers/galaxy/spectrum/instrument-ids.gen';
+import { SURVEY_PRESETS as RAW } from '../../../makers/galaxy/spectrum/survey-presets.gen';
 
 export type Colour = readonly [number, number, number];
 export interface BandColour {
-  /** A registered band (makers/galaxy/bands.gen.ts REGISTERED_BANDS). */
+  /** A registered band (makers/galaxy/spectrum/bands.gen.ts REGISTERED_BANDS). */
   band: string;
   /** Its colour on the screen, sRGB from 0 to 1. */
   colour: Colour;

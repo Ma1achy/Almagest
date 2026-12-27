@@ -1,5 +1,5 @@
-import type { Vec3 } from '../../core/frames';
-import type { Moment } from '../../universe/clock';
+import type { Vec3 } from '../../core/camera/frames';
+import type { Moment } from '../../universe/time/clock';
 import {
   greatCircleDistanceM,
   latLonFromDirection,
@@ -17,7 +17,7 @@ import {
   wayCellWidthM,
 } from '../../makers/ways/tiles';
 import type { System } from '../system';
-import { dot, scale, sub, unit } from '../vec';
+import { dot, scale, sub, unit } from '../orbits/vec';
 
 export interface LandingSite {
   worldId: string;

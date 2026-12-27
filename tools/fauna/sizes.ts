@@ -1,6 +1,6 @@
 /** Grows every animal of every cast once and writes src/makers/fauna/cast/sizes.ts: node tools/fauna/run.mjs tools/fauna/sizes.ts [cast ...]. What is known already is kept; it stops by itself after eight minutes. */
 import { writeFileSync } from 'node:fs';
-import { bodiesOf, grown, textOf } from '../../src/makers/fauna/cast/cast';
+import { bodiesOf, grown, textOf } from '../../src/makers/fauna/cast/index';
 import { CASTS } from '../../src/makers/fauna/cast/casts';
 import { SIZES, VIEWS, type Size } from '../../src/makers/fauna/cast/sizes';
 

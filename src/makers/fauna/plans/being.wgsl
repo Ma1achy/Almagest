@@ -1,5 +1,5 @@
 // Skins, eyes, hair, webs and quills of bodies made by src/makers/fauna/plans: the material laws of living-draw (cloud/aliens-2, living-ground/draw/src: beast.rs, cover.rs, m.rs) as they
-// were, asked at the skin's place at rest, m. What a skin is like comes with every corner. Noise, leaves and plain things are the text of src/makers/craft/laid/dress.wgsl. Colours are reflectances at 610, 550 and 465 nm.
+// were, asked at the skin's place at rest, m. What a skin is like comes with every corner. Noise, leaves and plain things are the text of src/makers/craft/laid/dress/pass.wgsl. Colours are reflectances at 610, 550 and 465 nm.
 
 fn bh_side(n: vec3f) -> vec3f { return old_basis(n).a; }
 fn bh_unit(v: vec3f) -> vec3f { return v / max(length(v), 1e-20); }

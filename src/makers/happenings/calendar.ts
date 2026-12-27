@@ -1,5 +1,5 @@
 import { failed, succeeded, type Result } from '../../core/result';
-import { steps, type Moment } from '../../universe/clock';
+import { steps, type Moment } from '../../universe/time/clock';
 import type { Area, Happening, HappeningLaw, Span, Told } from './record';
 
 export interface PeoplesHappenings { prevented(id: string): boolean; made(span: Span): readonly Happening[] }

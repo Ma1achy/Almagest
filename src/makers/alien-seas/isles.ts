@@ -2,14 +2,14 @@
  * Islands that float on a sea because something holds them up (cloud/sea-islands, planet-ocean/src/isle whole, in Rust: core/), as each of their pictures had them: rock, sand, trees, what hangs below, and what swims and flies
  * beside them, by the generator of animals that the alien seas use (seas.ts). Sea, waves, clouds and light are the engine's. Imagined.
  */
-import { asked, type Sea } from '../alien/old/life-core/sea.ts';
+import { asked, type Sea } from '../alien/life-core/sea.ts';
 import type { LaidMaker, LaidMaterial, LaidScene, V3 } from '../craft/laid/scene';
-import type { Lamp } from '../../core/lamp';
-import { type Reader, SUN, dressed, livesOf, put, reader, seasCore, type SeaLife } from './seas';
+import type { Lamp } from '../../core/light/lamp';
+import { type Reader, SUN, dressed, livesOf, put, reader, seasCore, type SeaLife } from './core';
 
 export const ISLES = ['air', 'shore', 'below', 'group', 'storm', 'cave', 'night', 'close-quill', 'close-root', 'sinking', 'raft', 'bog', 'old', 'leaning', 'old-below', 'line', 'side', 'split', 'cross', 'swell'] as const;
 export type IsleView = typeof ISLES[number];
-/** The same as places of the engine (makers/alien/places.ts). */
+/** The same as places of the engine (makers/alien/places/index.ts). */
 export type IsleId = `isle-${IsleView}`;
 export const ISLE_IDS = ISLES.map((v): IsleId => `isle-${v}`);
 export const isIsle = (id: string): id is IsleId => (ISLE_IDS as readonly string[]).includes(id);

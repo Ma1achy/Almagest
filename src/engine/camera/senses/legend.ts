@@ -1,4 +1,4 @@
-import type { Key } from '../observe/key';
+import type { Key } from '../meter/key';
 import { heatColour } from './heat';
 import { KEY, EVERY, depthColour, srgb } from './sense';
 

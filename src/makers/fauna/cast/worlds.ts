@@ -1,30 +1,30 @@
-/** The places of the old ages (src/makers/flora/old/ages.ts) as worlds of the engine: the Earth of that time by clock.ts, a sun where the old picture had it, the cast on its ground; and the day the stone fell, from its place and from orbit. */
-import { type CameraState, mat3ToQuat } from '../../../core/camera';
-import { PC_PER_KM, childFrame, convert, convertVector } from '../../../core/frames';
-import { inFrame, standing } from '../../../engine/stand';
-import { CAST_PLACES as AGES } from '../../flora/old/elsewhere';
-import { PLACES_THEN, sky } from '../../flora/old/clock';
+/** The places of the old ages (src/makers/flora/growth/ages.ts) as worlds of the engine: the Earth of that time by clock.ts, a sun where the old picture had it, the cast on its ground; and the day the stone fell, from its place and from orbit. */
+import { type CameraState, mat3ToQuat } from '../../../core/camera/state';
+import { PC_PER_KM, childFrame, convert, convertVector } from '../../../core/camera/frames';
+import { inFrame, standing } from '../../../engine/level/stand';
+import { CAST_PLACES as AGES } from '../../flora/forest/elsewhere';
+import { PLACES_THEN, sky } from '../../flora/growth/clock';
 import type { LivingId } from '../../flora/sites/all';
 import { keptOf, spotOf } from '../../ground/kept';
-import { type Fell, warmth } from '../../../core/ejecta';
-import { direction } from '../../../core/cube';
-import type { V3 } from '../../../core/sunlight';
-import { radiance } from '../../../core/planck';
-import { livingSphere, AU_M, SUN_RADIUS_M, type BodyScene, type Sphere, systemFrames } from '../../../engine/body/scene';
-import { MILKY_WAY_KPC_PER_UNIT, SUN_POSITION, galacticDirection } from '../../galaxy/milky-way';
-import { flightFrames, sceneFrame } from '../../../universe/scene-frames';
-import { linesOf } from './cast';
+import { type Fell, warmth } from '../../../core/matter/ejecta';
+import { direction } from '../../../core/math/cube';
+import type { V3 } from '../../../core/light/sunlight';
+import { radiance } from '../../../core/light/planck';
+import { livingSphere, AU_M, SUN_RADIUS_M, type BodyScene, type Sphere, systemFrames } from '../../../engine/worlds/scene';
+import { MILKY_WAY_KPC_PER_UNIT, SUN_POSITION, galacticDirection } from '../../galaxy/catalogue/milky-way';
+import { flightFrames, sceneFrame } from '../../../universe/time/scene-frames';
+import { linesOf } from './index';
 import { CASTS } from './casts';
 import { placeOf } from './land';
 
 export const AGE_CASTS = ['hell-creek', 'jurassic-plain', 'jehol-lake', 'fern-coast', 'flier', 'inland-sea', 'nest', 'nest-film', 'last-day', 'old-rock'] as const;
 /** The same of the imagined kinds, on two worlds that are not ours. */
 export const ELSE_CASTS = ['w34-reedhorn', 'w34-spanneck', 'w34-tallwalker', 'w34-twintail', 'w30-kilnback', 'ossar-town', 'ossar-hall'] as const;
-/** For the list of what can be opened (src/ui/listed.ts). */
+/** For the list of what can be opened (src/ui/search/listed.ts). */
 export const AGE_NAMES: Readonly<Record<AgeCast, string>> = { 'hell-creek': 'River plain, 66 million years ago', 'jurassic-plain': 'Jurassic plain, 151 million years ago', 'jehol-lake': 'Lake shore, 120 million years ago', 'fern-coast': 'Fern coast, 110 million years ago', flier: 'Great flier over a river meadow', 'inland-sea': 'Inland sea, 80 million years ago', nest: 'Nest of a duck-billed dinosaur', 'nest-film': 'Nest, moving', 'last-day': 'The last day', 'old-rock': 'Trail and bones in old rock, today', 'w34-reedhorn': 'Reedhorn', 'w34-spanneck': 'Spanneck', 'w34-tallwalker': 'Tallwalker', 'w34-twintail': 'Twintail', 'w30-kilnback': 'Kilnback', 'ossar-town': 'Yard of the Ossar', 'ossar-hall': 'Hall of the Ossar' };
 export type AgeCast = typeof AGE_CASTS[number] | typeof ELSE_CASTS[number];
 const RADIUS_M = 6.371e6;
-/** Where each lies on its globe and its level over it: kept with those of the alien places (tests/unit/alien-sites.test.ts). */
+/** Where each lies on its globe and its level over it: kept with those of the alien places (tests/unit/makers/alien/sites.test.ts). */
 const siteOf = (c: AgeCast): { at: [number, number, number]; heading: number; level?: number } => ({ at: [0, 0.31, 0.27], ...spotOf(`l-${c}`), heading: 0 });
 /** Million years ago: of its place by clock.ts; the day itself; the old river sand is seen today. */
 const WHEN: Partial<Record<AgeCast, number>> = { 'last-day': 66.04 + 0.01, 'old-rock': 0 }, whenOf = (c: AgeCast): number => elseOf(c) ? 66 : WHEN[c] ?? PLACES_THEN[placeOf(c)!]!.ma;

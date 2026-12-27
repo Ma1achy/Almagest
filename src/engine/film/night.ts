@@ -1,6 +1,6 @@
 /** The glow of the night sky before a film: air glows of itself, space does not, and neither does the sky of a world without air. */
-import { onTurningGround, type CameraState } from '../../core/camera';
-import type { Sphere } from '../body/scene';
+import { onTurningGround, type CameraState } from '../../core/camera/state';
+import type { Sphere } from '../worlds/scene';
 
 /** cd/m² of a dark site on Earth without a moon, 21.8 mag/arcsec². */
 const DARK = 21.8;

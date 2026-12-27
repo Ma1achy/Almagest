@@ -1,6 +1,6 @@
 import type { Result } from '../../../core/result';
-import { evOfNu, umOfNu } from '../../../core/spectrum-domain';
-import type { Moment } from '../../../universe/clock';
+import { evOfNu, umOfNu } from '../../../core/light/spectrum-domain';
+import type { Moment } from '../../../universe/time/clock';
 import { plasmaFrequency } from '../../galaxy/physics/spectrum/freefree';
 import { gasCrossSection, kleinNishina } from '../../galaxy/physics/spectrum/opacity';
 import {
@@ -23,7 +23,7 @@ import type { AirWindowsRecord } from '../records';
 
 type DepthTable = readonly (readonly [um: number, depth: number])[];
 
-// source: Column optical depths straight down matching kinds/planet/living/gas.ts (20 kg/m^2 H2O, 6 kg/m^2 CO2, Earth O3 & O2, 1 kg/m^2 CH4).
+// source: Column optical depths straight down matching kinds/planet/living/air/gas.ts (20 kg/m^2 H2O, 6 kg/m^2 CO2, Earth O3 & O2, 1 kg/m^2 CH4).
 const VAPOUR_DEPTH: DepthTable = [
   [0.55, 1e-4], [0.68, 0.004], [0.72, 0.05], [0.76, 0.004], [0.82, 0.06], [0.87, 0.003],
   [0.94, 0.5], [1.03, 0.004], [1.13, 0.7], [1.24, 0.02], [1.38, 5], [1.55, 0.04],
@@ -166,13 +166,13 @@ function airOpticsAtNu(r: AirWindowsRecord, nuHz: number): AirColumnOptics {
   if ((r.gases.o2 ?? 0) > 0) {
     const o2Ratio = (r.gases.o2! / 0.21) * (columnKgM2 / 10330);
     tauAbs += curveGrowth(interpDepth(OXYGEN_DEPTH, um), o2Ratio);
-    // source: Stratospheric ozone layer centred near 2.8 * H (22-25 km on Earth, kinds/planet/living/gas.ts).
+    // source: Stratospheric ozone layer centred near 2.8 * H (22-25 km on Earth, kinds/planet/living/air/gas.ts).
     const ozoneAboveShare = altM < 2.1 * scaleHeightM ? 1 : altM > 4.5 * scaleHeightM ? 0 : Math.exp(-(((altM - 2.1 * scaleHeightM) / scaleHeightM) ** 2));
     const totalO2ColumnRatio = (r.gases.o2! / 0.21) * (r.surfacePressurePa / grav / 10330);
     tauAbs += interpDepth(OZONE_DEPTH, um) * Math.min(1.5, totalO2ColumnRatio ** 0.4) * ozoneAboveShare * airMassFactor;
   }
 
-  // source: Rayleigh molecular scattering cross-section ~ 4.6e-31 m^2 at 0.55 um for N2/O2 (lambda^-4.08, engine/body/air.ts).
+  // source: Rayleigh molecular scattering cross-section ~ 4.6e-31 m^2 at 0.55 um for N2/O2 (lambda^-4.08, engine/worlds/air.ts).
   const rayleighSigmaCm2 = 4.6e-27 * Math.min(1e6, (0.55 / Math.max(um, 0.05)) ** 4.08);
   let tauSca = um <= 10 ? moleculesPerCm2 * rayleighSigmaCm2 : 0;
 
@@ -228,7 +228,7 @@ export function airGives(
       watts: thermal.watts,
       temperatureK: effectiveAirK,
       basis: 'theory',
-      source: 'kinds/planet/living/gas.ts molecular depths + core/spectrum-domain.ts planck',
+      source: 'kinds/planet/living/air/gas.ts molecular depths + core/light/spectrum-domain.ts planck',
     });
   }
 
@@ -360,7 +360,7 @@ export function airTakes(
     spread,
     opticalDepth: effTau,
     basis: evOfNu(nuMid) >= 10 ? 'theory' : 'measured',
-    source: 'kinds/planet/living/gas.ts + engine/body/air.ts + spectrum/opacity.ts + Budden 1985 ionosphere',
+    source: 'kinds/planet/living/air/gas.ts + engine/worlds/air.ts + spectrum/opacity.ts + Budden 1985 ionosphere',
     reason,
   });
 }

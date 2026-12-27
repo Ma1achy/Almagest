@@ -4,17 +4,17 @@
 //   node tools/spectrum/run.mjs tools/spectrum/milky-way.ts <output directory>
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { findScenario } from '../../src/makers/galaxy/presets';
-import { MILKY_WAY } from '../../src/makers/galaxy/milky-way';
+import { MILKY_WAY } from '../../src/makers/galaxy/catalogue/milky-way';
 import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
 import { composition } from '../../src/makers/galaxy/physics/abundances';
 import { params as calibration } from '../../src/makers/galaxy/physics/data/params';
 import { topHat } from '../../src/makers/galaxy/physics/spectrum/band';
 import { bremsEmissivity, electronLIS, pionEmissivity, synchrotronEmissivity } from '../../src/makers/galaxy/physics/spectrum/cosmic-rays';
-import { KPC, MSUN, MP, PC, brightnessK, evOfNu, integrateLog, nuOfEv, nuOfUm, umOfNu } from '../../src/core/spectrum-domain';
+import { KPC, MSUN, MP, PC, brightnessK, evOfNu, integrateLog, nuOfEv, nuOfUm, umOfNu } from '../../src/core/light/spectrum-domain';
 import { ElementEmissivity, elementWeights } from '../../src/makers/galaxy/physics/spectrum/element-emissivity';
 import { HALO_GAS, haloSoftEmissivity, hotGasContinuum } from '../../src/makers/galaxy/physics/spectrum/sources';
 import { freeFreeOpacity } from '../../src/makers/galaxy/physics/spectrum/freefree';
-import { MW_COSMIC_RAYS, bandPower, galaxySpectrum, type Component } from '../../src/makers/galaxy/physics/spectrum/galaxy-spectrum';
+import { MW_COSMIC_RAYS, bandPower, galaxySpectrum, type Component } from '../../src/makers/galaxy/physics/spectrum/galaxy';
 import { gaussianProfile, h21OpacityPerColumn } from '../../src/makers/galaxy/physics/spectrum/lines';
 import { CMB, dustOptics, gasCrossSection, photonPairOpacity } from '../../src/makers/galaxy/physics/spectrum/opacity';
 
@@ -168,7 +168,7 @@ export function main([out]: string[]) {
   mkdirSync(out, { recursive: true });
   const params = findScenario('milky_way')!.params;
   const n = 420, nus = Array.from({ length: n }, (_, i) => 1e5 * (eV(1e18) / 1e5) ** (i / (n - 1)));
-  const file = readFileSync('src/makers/galaxy/physics/data/element-emissivity.u16');
+  const file = readFileSync('src/makers/galaxy/physics/data/light/element-emissivity.u16');
   const table = new ElementEmissivity(new Uint16Array(file.buffer.slice(file.byteOffset, file.byteOffset + file.length)),
     elementWeights(composition(calibration.solarOH, 'ionised', 1e-3, 0)));
   const step = Math.log(nus[1]! / nus[0]!);

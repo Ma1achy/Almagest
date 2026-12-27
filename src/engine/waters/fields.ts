@@ -1,6 +1,6 @@
 import { broken } from '../../core/result';
-import type { V3 } from '../../core/matter-types';
-import type { Moment } from '../../universe/clock';
+import type { V3 } from '../../core/matter/types';
+import type { Moment } from '../../universe/time/clock';
 import type { WaterReading, WatersFace } from '../../makers/waters/face';
 import { sayWatersFault } from '../../makers/waters/verb';
 import type { GroundPoint, OwnerOf } from '../fields/index';

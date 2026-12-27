@@ -1,5 +1,5 @@
 import { onSite, type KindScene } from '../../engine/scene';
-import type { V3 } from '../../core/matter-types';
+import type { V3 } from '../../core/matter/types';
 import { PIECE, aboutPlace, piecesIn, type Maker } from '../../makers/ground/core';
 import { lumpOf, patch, type Lump, type Patch } from './index';
 

@@ -1,11 +1,11 @@
-/** Writes the old pictures' cameras of cloud/crags into src/makers/land/views-crags.json. Under a minute each. node --max-old-space-size=6000 --experimental-strip-types tools/land-makers/crag-views.ts [names] */
+/** Writes the old pictures' cameras of cloud/crags into src/makers/land/views/crags.json. Under a minute each. node --max-old-space-size=6000 --experimental-strip-types tools/land-makers/crag-views.ts [names] */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { type V3, cross, dot, unit } from '../../src/makers/land/planet-surfaces/core.ts';
 import { EAST, NORTH, PLACE } from '../../src/makers/land/landforms/scene.ts';
 import { CRAGS } from '../../src/makers/land/crags/index.ts';
 import { cragPlace } from '../../src/makers/land/crags/place.ts';
 
-const file = new URL('../../src/makers/land/views-crags.json', import.meta.url), only = process.argv.slice(2), round = (v: V3, n: number) => v.map(x => +x.toFixed(n));
+const file = new URL('../../src/makers/land/views/crags.json', import.meta.url), only = process.argv.slice(2), round = (v: V3, n: number) => v.map(x => +x.toFixed(n));
 const NAMES: Record<string, string> = { lake: 'Mountain lake', valley: 'Glacial valley', limestone: 'Wall of limestone', granite: 'Wall of granite', sandstone: 'Wall of red sandstone', schist: 'Wall of folded schist', basalt: 'Wall of basalt columns' };
 const views = new Map((JSON.parse(readFileSync(file, 'utf8')) as { id: string }[]).map(v => [v.id, v]));
 for (const id of CRAGS) {

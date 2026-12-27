@@ -1,20 +1,20 @@
 import { broken, failed, succeeded, type Result } from '../../../core/result';
-import type { V3 } from '../../../core/sunlight';
+import type { V3 } from '../../../core/light/sunlight';
 import type { Common } from '../../../universe/common';
 import { conditionsDoor, UPPER_M, worldLife, type LifeChange, type LifeWorld, type WaterHere, type WorldLife } from '../../../makers/life';
 import { buildWorldProfile, placeMatter } from '../../../makers/land/minerals';
-import { illuminationAt } from '../../../makers/waters/daylight';
+import { illuminationAt } from '../../../makers/waters/light/daylight';
 import { openWaters } from '../../../makers/waters/face';
 import { freezingWarmthK } from '../../../makers/waters/liquids';
-import { steps, type Moment } from '../../../universe/clock';
+import { steps, type Moment } from '../../../universe/time/clock';
 import { worldSeed, type Body, type StarSystem } from '../../../universe/systems/record';
-import { broadGroundM } from './broad-ground';
+import { broadGroundM } from './ground/broad';
 import { finerClimate, readAt, type Globe } from './globe';
-import { groundCauses } from './ground-causes';
+import { groundCauses } from './ground/changes';
 import { livingPlanet } from './of-body';
 import { wet, type Planet } from './record';
-import { globeOf } from './relief';
-import { watersWorldOf } from './waters-of';
+import { globeOf } from './ground/relief';
+import { watersWorldOf } from './sea/waters-of';
 
 type NoLife = { readonly kind: 'no-ground' | 'no-air'; readonly body: string };
 

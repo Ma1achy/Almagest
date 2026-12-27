@@ -1,0 +1,86 @@
+import { expect, it, vi } from 'vitest';
+import { BareWorld } from '../../../../src/app/world';
+import { enterFlyFromOrbit } from '../../../../src/core/camera/state';
+import { childFrame, universeFrame } from '../../../../src/core/camera/frames';
+import { BareRenderer } from '../../../../src/engine/render';
+import type { BareAnswer, BareRequest } from '../../../../src/engine/choice';
+import { PRESETS } from '../../../../src/makers/galaxy/presets/galaxies';
+import type { FlatHost } from '../../../../src/engine/debug-picture/pass';
+import { RADIATIVE_SPLAT_3D_FLOATS } from '../../../../src/makers/galaxy/types';
+import { BareSession } from '../../../../src/session/index';
+
+const root = universeFrame();
+const first = childFrame(root, { id: '9/1/0/0/0', kind: 'galaxy', unitPc: 5000 });
+const second = childFrame(root, { id: '9/2/0/0/0', kind: 'galaxy', unitPc: 8000, cell: [0, 1, 0] });
+
+function page() {
+  const session = new BareSession({} as HTMLCanvasElement, { seed: 1, at: null }, {}, () => {});
+  const host = { view: { nowS: 0 }, webMarks: { count: 0 } } as unknown as FlatHost;
+  const prepare = vi.fn(), requests: BareRequest[] = [];
+  const worker = { postMessage: (data: BareRequest) => requests.push(structuredClone(data)), terminate() {} } as unknown as Worker;
+  const flat = session.hosts.flat = new BareRenderer(host, session.gpu, { worker: () => worker, learn() {}, font: {} },
+    { prepare, draw: () => false, readings: [] });
+  const frames = { scene: first, known: [first] };
+  Object.assign(session, { opening: { address: first.id, params: PRESETS.spiral, frames } });
+  const render = () => flat.render(session, false, 0);
+  const answer = (extras: Partial<BareAnswer>) => {
+    const eye = requests.at(-1)!;
+    const data = { coarse: false, spaces: [], edits: [], reading: { eye, ms: {} }, ...extras };
+    worker.onmessage!({ data } as MessageEvent);
+  };
+  render();
+  return { flat, session, prepare, requests, render, answer };
+}
+
+it('draws held rows at the live eye and saves its own axes before the worker catches up', () => {
+  const { session, prepare, answer, render } = page();
+  answer({});
+  enterFlyFromOrbit(session.camera);
+  session.orbitIn({ frame: second, params: PRESETS.barred });
+  render();
+  expect(prepare.mock.calls.at(-1)![0].frames.scene.id).toBe(second.id);
+  const world = new BareWorld(session, new URLSearchParams(), undefined, () => {});
+  expect(new URLSearchParams(world.saved().hash).get('at')).toBe(second.id);
+  expect(world.name()).toBe(second.id);
+});
+
+it('cannot pick a star from old axes while the destination only has its first dots', async () => {
+  const { session, answer, render } = page();
+  const base = new Float32Array(RADIATIVE_SPLAT_3D_FLOATS);
+  const structure = { params: PRESETS.spiral, anchors: [] } as unknown as BareAnswer['structure'];
+  answer({ base, structure });
+  expect([...(await session.survey()).renderer.heldStars()][0]).toBe(base);
+  enterFlyFromOrbit(session.camera);
+  session.orbitIn({ frame: second, params: PRESETS.barred });
+  const travel = await session.survey();
+  expect([...travel.renderer.heldStars()]).toHaveLength(0);
+  render();
+  answer({});
+  expect([...travel.renderer.heldStars()]).toHaveLength(0);
+  expect(travel.renderer.structure).toBeNull();
+  render();
+  const arrived = base.slice();
+  answer({ base: arrived, structure: { ...structure!, params: PRESETS.barred } });
+  expect([...travel.renderer.heldStars()][0]).toBe(arrived);
+}, 30000);
+
+it('returns a galaxy answer to the click that asked for it during another inquiry', async () => {
+  const { flat, requests, render, answer } = page();
+  answer({});
+  const one = flat.inquire({ of: 'late' });
+  render();
+  const two = flat.inquire({ of: 'galaxy', at: [3, 4] });
+  answer({ told: { late: [] } });
+  render();
+  expect(requests.at(-1)!.inquire?.of).toBe('galaxy');
+  answer({ told: null });
+  expect(await one).toEqual({ ok: true, value: { late: [] } });
+  expect(await two).toEqual({ ok: true, value: null });
+});
+
+it('reports the failed inquiry if the picture closes with a galaxy click in flight', async () => {
+  const { flat } = page();
+  const pointed = flat.inquire({ of: 'galaxy', at: [3, 4] });
+  flat.destroy();
+  expect(await pointed).toEqual({ ok: false, error: { kind: 'picture failed', say: 'Picture closed' } });
+});

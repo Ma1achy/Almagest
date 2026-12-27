@@ -1,6 +1,6 @@
 //! Living bodies for the engine: a form (skin, hard parts, coat, bones that carry them) at a level, and a clip (all bones at even moments of a loop). Plain numbers in, words out.
 #![allow(clippy::all)]
-#[path = "../../../../core/stream.rs"] pub mod stream;
+#[path = "../../../../core/stream/seed.rs"] pub mod stream;
 pub mod body; pub mod clip; pub mod coat; pub mod form; pub mod go;
 /// Records that ship with the engine.
 pub fn record(name: &str) -> &'static str { match name { "red-deer" => include_str!("../records/red-deer.body"), "hoofed" => include_str!("../records/hoofed.body"), _ => panic!("no record {name}") } }

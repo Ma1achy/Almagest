@@ -1,7 +1,7 @@
-// What the peaks leave to the law of small haloes: makes TILTS, FOUND and PACE of src/universe/hosts.ts.
+// What the peaks leave to the law of small haloes: makes TILTS, FOUND and PACE of src/universe/catalogue/hosts.ts.
 // Bundle with esbuild and run as: node cal.mjs PART(0-3) OUT.json
-import { Web } from '../../../src/universe/web';
-import { above, sample } from '../../../src/universe/field';
+import { Web } from '../../../src/universe/web/tree';
+import { above, sample } from '../../../src/universe/address/field';
 import { writeFileSync } from 'node:fs';
 const part=Number(process.argv[2]), out=process.argv[3]!;
 const w=new Web(1,60e6), VARL=0.163001;

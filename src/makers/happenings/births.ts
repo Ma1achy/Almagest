@@ -1,5 +1,5 @@
 import type { FormationEvent } from '../../universe/births/types';
-import { YEAR_S } from '../../universe/clock';
+import { YEAR_S } from '../../universe/time/clock';
 import { overlaps, type Happening, type HappeningLaw } from './record';
 
 const EVERY_S = 1e6 * YEAR_S;

@@ -1,4 +1,4 @@
-import type { Moment } from '../../universe/clock';
+import type { Moment } from '../../universe/time/clock';
 import { STEFAN } from '../../universe/systems/record';
 import type { CivilisationSnapshot, WorldCauses } from './people';
 import {

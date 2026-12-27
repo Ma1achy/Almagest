@@ -1,4 +1,4 @@
-import type { Bred } from './cast';
+import type { Bred } from './index';
 import type { V3 } from '../plans/kit';
 /** Groups of the creature generator as its maker set them side by side: who, where, and the camera. Made by tools/fauna/groups.ts. `label`: where its name stood under it, pixels of 2400; `going`: m/s and seconds of a walk, its camera goes along. */
 export interface Group { like: string; eye: V3; to: V3; fovDeg: number; yawDeg: number; sun: V3; going?: readonly [number, number]; who: readonly { a: Bred; at: V3; label: number }[] }

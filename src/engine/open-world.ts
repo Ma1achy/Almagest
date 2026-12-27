@@ -1,9 +1,9 @@
-import type { CameraState } from '../core/camera';
+import type { CameraState } from '../core/camera/state';
 import type { Common } from '../universe/common';
-import type { Take } from '../universe/faces';
-import type { BareRequest } from './bare-choice';
-import type { BodyScene } from './body/scene';
-import type { FlatScene, FlatSpace } from './flat-scene';
+import type { Take } from '../universe/address/faces';
+import type { BareRequest } from './choice';
+import type { BodyScene } from './worlds/scene';
+import type { FlatScene, FlatSpace } from './debug-picture/scene';
 import type { Cell, WorldLevel } from './world-level';
 
 export type ByKind = Map<string, { count: number; colour: number }>;

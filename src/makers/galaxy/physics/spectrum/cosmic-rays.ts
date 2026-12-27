@@ -1,6 +1,6 @@
 import {
   C, EV, H, KB, MEC2, MEC2_EV, QE, SIGMA_T, assertInDomain, evOfNu, integrateLog,
-} from '../../../../core/spectrum-domain';
+} from '../../../../core/light/spectrum-domain';
 import { plasmaFrequency } from './freefree';
 import type { PhotonField } from './opacity';
 

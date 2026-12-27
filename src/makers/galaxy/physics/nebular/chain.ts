@@ -3,7 +3,7 @@
  * star clusters -> single massive stars -> ionising light -> region, bubble, explosion. One set of numbers for every
  * galaxy. Units: Msun, Myr, pc, cm^-3, photons/s. Tags: ABS abstract or search extract, D derived, A assumed, P memory.
  */
-import { ALPHA_B, PC_CM } from '../gas/ionisation';
+import { ALPHA_B, PC_CM } from '../gas/light/ionisation';
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const table = (rows: readonly (readonly [number, number])[], x: number) => {

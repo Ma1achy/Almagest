@@ -1,7 +1,7 @@
 import { rungOf, RUNGS, LOW } from './table';
-import type { BodyFrame } from '../../engine/body/body-frame';
-import type { V3 } from '../../core/sunlight';
-import type { Sphere } from '../../engine/body/scene';
+import type { BodyFrame } from '../../engine/worlds/frame';
+import type { V3 } from '../../core/light/sunlight';
+import type { Sphere } from '../../engine/worlds/scene';
 
 export function rungsFor(low: number, high: number, held: number, now?: { rung: number; each: number }): { rung: number; each: number } {
   const a = Math.floor(rungOf(low)), b = Math.min(Math.ceil(rungOf(high) + 1e-9), RUNGS - 1), each = Math.max(1, Math.ceil((b - a) / (held - 1)));

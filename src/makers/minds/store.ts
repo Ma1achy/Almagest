@@ -1,5 +1,5 @@
 import { attempt, broken, unhandled, type Result } from '../../core/result';
-import { moment, read, steps, written, type Moment } from '../../universe/clock';
+import { moment, read, steps, written, type Moment } from '../../universe/time/clock';
 import type { Vec2M } from './math';
 
 export type MindChange =

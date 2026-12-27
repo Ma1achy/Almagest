@@ -1,8 +1,8 @@
 import { type SheetPose, poseAt } from './way';
-import { type Frame, type Vec3, convert, convertVector } from '../../core/frames';
-import { type FlightFrames, type CameraState, mat3ToQuat } from '../../core/camera';
+import { type Frame, type Vec3, convert, convertVector } from '../../core/camera/frames';
+import { type FlightFrames, type CameraState, mat3ToQuat } from '../../core/camera/state';
 import { onSheet } from './thing';
-import type { SmallScene } from './scene-list';
+import type { SmallScene } from './view/scene-list';
 import { LADDERS } from './ladder';
 
 export function cameraAt(p: SheetPose, frame: Frame, frames: FlightFrames): Pick<CameraState, 'mode' | 'flyPos' | 'place' | 'flyQuat'> {

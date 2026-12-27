@@ -38,6 +38,6 @@ export function eyePicture(v: View): Picture {
   return { width: w, height: h, rgb };
 }
 import { surfaceMagnitude } from './light';
-import { fromHorizontal, toHorizontal } from './ephemeris';
+import { fromHorizontal, toHorizontal } from './sky/ephemeris';
 /** Sky in the middle of the view, V. */
 function vSky(v: View) { const h = 'altDeg' in v.aim ? v.aim : toHorizontal(v.aim, v.place, v.jd); void fromHorizontal; return surfaceMagnitude(v.night.toward({ altDeg: Math.max(1, h.altDeg), azDeg: h.azDeg }).all); }

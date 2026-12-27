@@ -1,4 +1,4 @@
-import { FlatScene, Shape } from '../flat-scene';
+import { FlatScene, Shape } from '../debug-picture/scene';
 import { ease5, mix, vLen, vSub, type Vec3 } from '../../makers/motion/det';
 import type { CompiledBody, EnvironmentSpec } from '../../makers/motion/record';
 import { sampleWayPath, type MotionWay } from '../../makers/motion/way';

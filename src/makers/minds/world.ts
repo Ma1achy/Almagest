@@ -1,4 +1,4 @@
-import type { DayGrid } from './day-grid';
+import type { DayGrid } from './day/grid';
 import type { PlaceFaces } from './faces';
 import type { OpenGround } from './open-ground';
 import type { MindChangeStore } from './store';

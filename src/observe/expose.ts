@@ -3,14 +3,14 @@
  * its own place on the sensor, so any part of the picture can be made alone and is the same as in the whole.
  */
 import { DEG, SUNLIGHT, blackBody, clamp, dex, kelvinOf, ofMagnitude, type Spectrum } from './light';
-import { airMass, transmission, usualSeeing } from './air';
+import { airMass, transmission, usualSeeing } from './sky/air';
 import { answer, darkRate, pixelArcsec, type Gear } from './gear';
 import { electrons, gainOf, pixelSr, type Exposure } from './measure';
 import { FINE, spreadOf, type Spread } from './spread';
 import { Chance, seedOf } from './chance';
-import { fromHorizontal, sidereal, toHorizontal, type Equatorial, type Horizontal, type Place } from './ephemeris';
-import { veiled, type Night } from './night';
-import type { Star } from './stars';
+import { fromHorizontal, sidereal, toHorizontal, type Equatorial, type Horizontal, type Place } from './sky/ephemeris';
+import { veiled, type Night } from './sky/night';
+import type { Star } from './sky/stars';
 
 /** Something soft: a few spectra (a steradian, above the air), and how much of each a direction holds. */
 export interface Glow { spectra: readonly Spectrum[]; /** Direction as a unit vector of the equator of date; writes one number a spectrum. */ at(v: readonly [number, number, number], out: Float64Array): void; /** Already as seen from the ground. */ belowAir?: true; /** Spread over much of the sky: loses less to scattering. */ broad?: true }

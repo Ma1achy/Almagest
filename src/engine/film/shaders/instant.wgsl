@@ -1,5 +1,5 @@
 // Diffusion-transfer print stages shared by every instant type. All
-// behaviour is stock data (engine/film/instant.ts). Two in-place passes:
+// behaviour is stock data (engine/film/instant/index.ts). Two in-place passes:
 //   spread: transferred density, after development (negative()).
 //   print:  reflectance after dye diffusion and TiO₂ scattering.
 // The reagent layer is recomputed analytically in both from the exposure

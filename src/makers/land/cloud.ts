@@ -15,8 +15,8 @@ import { faultGas, type Fault } from './faults/index.ts';
 import { faultPlace, faultSmokes, melt } from './faults/place.ts';
 import { smoking } from './lava-places/throwing.ts';
 import { SHOTS } from './landforms-fire/shots.ts';
-import { n3 } from './land-kinds/lib.ts';
-import { isLandKind, landKind } from './land-kinds/place.ts';
+import { n3 } from './patterns/lib.ts';
+import { isLandKind, landKind } from './patterns/place.ts';
 import { isWater, waterPlace } from './landforms-water/place.ts';
 
 /** Places that have one, told without making them. The chimneys on the sea floor stand in dark water, which no air's march has. */

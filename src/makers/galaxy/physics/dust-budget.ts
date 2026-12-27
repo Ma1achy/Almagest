@@ -1,6 +1,6 @@
-import { KAPPA_D } from './gas/metallicity';
-import type { AnalyticDiscGas } from './gas/gas-field';
-import { verticalAt } from './gas/vertical';
+import { KAPPA_D } from './gas/light/metallicity';
+import type { AnalyticDiscGas } from './gas/field';
+import { verticalAt } from './gas/flow/vertical';
 
 // Both raster and volume measure peak optical depth along the shortest
 // principal axis. The integrated column is invariant under rotation.

@@ -6,7 +6,7 @@
 // its light to the even mean instead. Each frame's mean brightness goes to standard error for the test.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { addressRow, mpcOf, openCatalogue, placeOf } from '../../../src/universe/catalogue';
-import { ageAt, ETA_NOW, zAtChi } from '../../../src/universe/cosmology';
+import { ageAt, ETA_NOW, zAtChi } from '../../../src/universe/time/cosmology';
 import { ENTRY_BYTES, KNOTS, type Clock, type Vec3 } from '../../../src/universe/interface';
 import { cameraOf, colourOf, draw, onto } from './paint';
 import type { Scene } from './scenes';

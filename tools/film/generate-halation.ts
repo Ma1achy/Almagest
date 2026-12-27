@@ -1,7 +1,7 @@
 // node_modules/.bin/vite-node tools/film/generate-halation.ts [stock ...]
 import {mkdirSync,writeFileSync} from 'node:fs';
 import {library,type Medium} from '../../src/engine/film/device';
-import {bands,edgeSlope,cameraGate,tableId,legacyStocks,type Plate,type SupportEra,vision,negative800,coating,support,transport} from '../../src/engine/film/halation-mc';
+import {bands,edgeSlope,cameraGate,tableId,legacyStocks,type Plate,type SupportEra,vision,negative800,coating,support,transport} from '../../src/engine/film/halation/mc';
 
 const out='data/halation';
 mkdirSync(out,{recursive:true});

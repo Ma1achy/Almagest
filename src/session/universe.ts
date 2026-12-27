@@ -1,40 +1,40 @@
 import { gone } from '../journey/gone';
 import { KINDS } from '../universe/census/galaxy';
 // The scene's place in the catalogue's universe: what the sky lists, which galaxy is drawn in full, and the way from one
-// to the next. One galaxy is the scene, in its own frame; all others are rows of the sky (universe/sky.ts). Near enough,
+// to the next. One galaxy is the scene, in its own frame; all others are rows of the sky (universe/sky/index.ts). Near enough,
 // the largest of them becomes the scene, made from its own record; the one left behind folds back into its row.
-import { skyMean } from './sky-mean';
+import { skyMean } from './sky/mean';
 import { mark } from '../core/start';
-import { firstGalaxy, type Start } from './first-galaxy';
-export { STARTS, type Start } from './first-galaxy';
-import { cameraEye, cameraFocalPx, cameraRotationMatrix, enterFlyFromOrbit, mat3ToQuat, type CameraState, type FlyInputState } from '../core/camera';
+import { firstGalaxy, type Start } from './galaxy/start';
+export { STARTS, type Start } from './galaxy/start';
+import { cameraEye, cameraFocalPx, cameraRotationMatrix, enterFlyFromOrbit, mat3ToQuat, type CameraState, type FlyInputState } from '../core/camera/state';
 import type { Galaxy } from '../universe/census/galaxy';
 import { stellarBudget } from '../makers/galaxy/physics/galaxy-model';
 import { galaxyScale } from '../makers/galaxy/scene/units';
-import { SCENE_RD } from '../core/dynamics-units';
+import { SCENE_RD } from '../core/math/dynamics-units';
 import type { ObsState, ProceduralGalaxyParams } from '../makers/galaxy/types';
 import { USUAL_UNIVERSE, seedOf } from '../names/universe';
-import type { GalaxyChanges } from './galaxy-changes';
-import type { UniverseClock } from '../universe/clock';
+import type { GalaxyChanges } from './galaxy/changes';
+import type { UniverseClock } from '../universe/time/clock';
 import { drawnSeed } from '../universe/address';
 import { commonIn, galaxiesOf, sameSky, NONE, type Common } from '../universe/common';
-import { zOfEta } from '../universe/cosmology';
-import { nowIn, TODAY, type Now } from '../universe/now';
+import { zOfEta } from '../universe/time/cosmology';
+import { nowIn, TODAY, type Now } from '../universe/time/now';
 import type { Address, GalaxyRecord, Place, Vec3 } from '../universe/interface';
-import { Pool, type Post } from '../universe/pool';
-import type { Shelf } from '../engine/shelf';
+import { Pool, type Post } from '../universe/web/pool';
+import type { Shelf } from '../engine/memory/shelf';
 import { axesOf, ballShare, between, keyOf, pickSpot, plainLight, sceneSizes, sizeAround, spots, type Seen, type SkyPicture, type SkySource, type Spot, type View } from '../universe/sky';
-import type { FirstSky } from '../universe/first-sky';
-import { companions, NEAR_MPC } from '../universe/companions';
-import { HOME } from '../universe/home';
-import { FlatCatalogue } from '../universe/flat-catalogue';
-import { SkyEpoch } from './sky-epoch';
-import { SkyFlow } from './sky-flow';
-export { firstDepth } from './sky-search';
-import { divideSky } from './sky-picture';
-import type { SkyWatch } from './sky-search';
-import { addressOf, galaxyScene } from './galaxy-scene';
-export { addressOf } from './galaxy-scene';
+import type { FirstSky } from '../universe/sky/opening';
+import { companions, NEAR_MPC } from '../universe/catalogue/companions';
+import { HOME } from '../universe/address/home';
+import { FlatCatalogue } from '../universe/catalogue/rows';
+import { SkyEpoch } from './sky/epoch';
+import { SkyFlow } from './sky/flow';
+export { firstDepth } from './sky/search';
+import { divideSky } from './sky/picture';
+import type { SkyWatch } from './sky/search';
+import { addressOf, galaxyScene } from './galaxy/scene';
+export { addressOf } from './galaxy/scene';
 
 export interface Host {
   readonly clock?: UniverseClock;
@@ -595,7 +595,7 @@ export class Universe implements SkySource {
   }
 }
 
-/** Bank of a view about the line of sight, against the scene's upright (core/camera.ts). */
+/** Bank of a view about the line of sight, against the scene's upright (core/camera/state.ts). */
 function bank([r, , b]: Axes) {
   const f = b.map(x => -x) as Vec3, h = Math.hypot(f[0], f[1]);
   if (h < 1e-4) return 0;

@@ -3,7 +3,7 @@ import ts from 'typescript';
 import { treeOf } from './parsed.mjs';
 import { suffixesOf } from './suffixes.mjs';
 
-export const NEW_ENTRIES = ['src/app/bare.ts'];
+export const NEW_ENTRIES = ['src/app/main.ts'];
 
 const DEVICE_TEXT = /\bGPU(?:Device|Queue|Buffer|Texture|CommandEncoder|ComputePassEncoder|RenderPassEncoder|RenderBundleEncoder|CommandBuffer)\b|\.(?:createBuffer|createTexture|createSampler|createShaderModule|createBindGroup|createBindGroupLayout|createPipelineLayout|createComputePipeline|createComputePipelineAsync|createRenderPipeline|createRenderPipelineAsync|createCommandEncoder|createRenderBundleEncoder|createQuerySet|createView|writeBuffer|writeTexture|beginComputePass|beginRenderPass|setPipeline|setBindGroup|dispatchWorkgroups|drawIndexed|mapAsync|onSubmittedWorkDone)\b/;
 

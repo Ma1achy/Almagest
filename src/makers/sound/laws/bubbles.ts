@@ -1,7 +1,7 @@
 import type { SoundEventKind } from '../events';
 import { highestHz, type Making } from '../making';
-import { samePower, type SoundMedium } from '../medium';
-import { STANDARD_GRAVITY_MS2 } from '../power';
+import { samePower, type SoundMedium } from '../wave/medium';
+import { STANDARD_GRAVITY_MS2 } from '../wave/power';
 import { heardEvents } from '../schedule';
 import { drawFour, TWO_PI } from '../time';
 

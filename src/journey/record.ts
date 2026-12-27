@@ -3,7 +3,7 @@
 // about any moment of it is asked for directly: nothing is stepped, nothing remembers. Metres, seconds, radians; right-handed.
 //
 // THREE TIMES
-//   moment   the universe's clock (universe/clock.ts), whole steps in a bigint. `start` holds it, written as text.
+//   moment   the universe's clock (universe/time/clock.ts), whole steps in a bigint. `start` holds it, written as text.
 //   t        journey time: seconds of the worlds' clock since `start`, a double.
 //   u        watch time: seconds the person in the chair has waited, a double. pace turns u into t.
 //
@@ -11,11 +11,11 @@
 // function (piece, t, sys) -> state. Pieces join end to end: t1 of one is t0 of the next, and place and speed must agree there
 // (`seams` measures it). Everything else (camera, pace, overlay, clearance, events) then works on it unchanged.
 import { cos as turnCos, sin as turnSin } from '../universe/det';
-import type { Moment } from '../universe/clock';
-import { moment, read, steps } from '../universe/clock';
-import { atTime, axes, type Elements, type State } from './conic';
+import type { Moment } from '../universe/time/clock';
+import { moment, read, steps } from '../universe/time/clock';
+import { atTime, axes, type Elements, type State } from './orbits/conic';
 import { System } from './system';
-import { add, clamp, cross, dot, ease, len, qdot, qunit, scale, sub, unit, type Quat, type V3 } from './vec';
+import { add, clamp, cross, dot, ease, len, qdot, qunit, scale, sub, unit, type Quat, type V3 } from './orbits/vec';
 
 export interface Piece {
   kind: string;

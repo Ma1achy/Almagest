@@ -1,11 +1,11 @@
 import { eastNorthAt } from './compass';
 import { failed, succeeded, type Result } from '../../core/result';
-import type { V3 } from '../../core/sunlight';
-import type { Moment } from '../../universe/clock';
+import type { V3 } from '../../core/light/sunlight';
+import type { Moment } from '../../universe/time/clock';
 import type { StarSystem } from '../../universe/systems/record';
-import type { Gases } from '../../universe/systems/sea-air';
+import type { Gases } from '../../universe/systems/air/sea';
 import { add, clamp, sat, scale, smooth, unit } from '../land/noise';
-import { NO_PARTS, currentAt, measureStrait, type CurrentReading } from './currents';
+import { NO_PARTS, currentAt, measureStrait, type CurrentReading } from './sea/currents';
 import {
   depthColumnAt,
   type CrustSeamAtPlace,
@@ -16,10 +16,10 @@ import {
   type BuoyancyFault,
   type BuoyancyReading,
   type FloatingBodyRecord,
-} from './float';
-import { illuminationAt } from './daylight';
-import { fetchM as fetchOf } from './fetch';
-import { NO_INLAND, RIVER_STRIDE, inlandWaterAt } from './inland';
+} from './sea/float';
+import { illuminationAt } from './light/daylight';
+import { fetchM as fetchOf } from './sea/fetch';
+import { NO_INLAND, RIVER_STRIDE, inlandWaterAt } from './sea/inland';
 import {
   harbourAt,
   particlesWaterAt,
@@ -32,7 +32,7 @@ import {
   type WaterHappeningReading,
   type WaysWaterReading,
 } from './givers';
-import { iceAt, type IceReading } from './ice';
+import { iceAt, type IceReading } from './sea/ice';
 import {
   annualWaterBudget,
   levelAt,
@@ -41,7 +41,7 @@ import {
   type AnnualWaterBudget,
   type LevelInputs,
   type LevelReading,
-} from './level';
+} from './sea/level';
 import {
   LIQUID_RECORDS,
   chooseWorldLiquid,
@@ -50,11 +50,11 @@ import {
   type LiquidKind,
   type LiquidRecord,
 } from './liquids';
-import { openWaterMatter } from './optics';
-import type { GasOverLiquid } from './spectrum';
-import { swellsAt, windBelts, type WindBelt } from './swell';
-import { tideScheduleAt } from './tides';
-import { waterWavesAt, type WaveReading } from './waves';
+import { openWaterMatter } from './light/optics';
+import type { GasOverLiquid } from './light/spectrum';
+import { swellsAt, windBelts, type WindBelt } from './sea/swell';
+import { tideScheduleAt } from './sea/tides';
+import { waterWavesAt, type WaveReading } from './sea/waves';
 
 export type WaterBodyKind = 'none' | 'sea' | 'lake' | 'river' | 'pool' | 'ground-water';
 

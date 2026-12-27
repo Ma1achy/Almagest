@@ -4,11 +4,11 @@ import { heldFile } from '../../../core/wasm';
 import { unpackGrid } from '../towns/grid';
 import { revived } from '../towns/grown';
 import { untold } from '../towns/told';
-import type { Scene } from '../old/living-ground/kit.ts';
-import { SETTINGS } from '../old/settlements/land.ts';
-import { Stage } from '../old/settlements/stage.ts';
-import type { Towns } from '../old/settlements/towns.ts';
-import { VIEWS } from '../old/settlements/views.ts';
+import type { Scene } from '../living-ground/kit.ts';
+import { SETTINGS } from '../settlements/land/index.ts';
+import { Stage } from '../settlements/stage.ts';
+import type { Towns } from '../settlements/towns.ts';
+import { VIEWS } from '../settlements/views.ts';
 import { quiet, type Family } from './family';
 import kept from './towns.json';
 
@@ -28,7 +28,7 @@ export function grown(view: string): Towns {
   return region.towns;
 }
 
-/** Heights a little under the maker's ground round each eye, dm, on three squares (tests/unit/made/towns.test.ts writes them). */
+/** Heights a little under the maker's ground round each eye, dm, on three squares (tests/unit/makers/made/towns/places.test.ts writes them). */
 export const NETS = { half: [300, 2000, TOWN_REACH], cells: 97 } as const;
 const nets = heldFile('land under the towns', () => new URL('../towns/nets.bin', import.meta.url));
 /** One of the packed squares: the file begins with the length of each. */

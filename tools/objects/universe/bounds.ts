@@ -1,4 +1,4 @@
-// The brightest a galaxy can be, by halo mass and redshift: makes src/universe/bounds.json.
+// The brightest a galaxy can be, by halo mass and redshift: makes src/universe/address/bounds.json.
 // Two tables: central galaxies by the mass their halo has today; others by the mass they fell in with.
 //   npx esbuild tools/objects/universe/bounds.ts --bundle --platform=node --format=esm --outfile=/tmp/b.mjs && node /tmp/b.mjs PART PARTS OUT
 import { writeFileSync } from 'node:fs';
@@ -7,7 +7,7 @@ import { galaxy, haloPath, LAW } from '../../../src/universe/census/galaxy';
 import { pathOf } from '../../../src/universe/census/population';
 import { ageAt, redshiftAt } from '../../../src/universe/census/cosmos';
 import { BAND_NAMES } from '../../../src/universe/census/starlight';
-import { MASSES, MASS_FROM, MASS_STEP, SHIFTS } from '../../../src/universe/bounds';
+import { MASSES, MASS_FROM, MASS_STEP, SHIFTS } from '../../../src/universe/address/bounds';
 
 const part = Number(process.argv[2]), parts = Number(process.argv[3]), N = 160, out: number[][] = [];
 for (let q = 0; q < 2; q++) for (let i = 0; i < MASSES; i++) for (let j = 0; j < SHIFTS.length; j++) {

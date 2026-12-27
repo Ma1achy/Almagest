@@ -3,7 +3,7 @@
  * asked for and not their keys, so it stays the same when keys are changed. Whatever else moves the view or the clock leaves a mark, and so
  * does every tenth second, so that the record can be cut there.
  */
-import { filmMoment, validMoment, type Moment } from '../../universe/clock';
+import { filmMoment, validMoment, type Moment } from '../../universe/time/clock';
 import { DT, STEPS } from './hands';
 import { STILL, moves, same, type Move, type Source } from './pilot';
 

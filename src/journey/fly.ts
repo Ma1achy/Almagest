@@ -1,11 +1,11 @@
 // From a route (conics and kicks) to pieces that can be ridden: kicks become burns of some length, waiting orbits are put before and
 // after, and the way up from or down to the ground is joined on without a break.
 import { cos as ca, sin as sa } from '../universe/det';
-import { atTime, period, through, type Elements } from './conic';
+import { atTime, period, through, type Elements } from './orbits/conic';
 import { frameOf, type AnyPiece, type Burn, type Coast, type Ground, type Six } from './record';
 import type { System } from './system';
-import type { Kick, Route } from './transfer';
-import { add, asin, atan2, cross, dot, len, scale, sub, unit, type V3 } from './vec';
+import type { Kick, Route } from './orbits/transfer';
+import { add, asin, atan2, cross, dot, len, scale, sub, unit, type V3 } from './orbits/vec';
 
 export interface Ship { /** Mean push while an engine works, m/s2. */ push: number; /** Shortest burn, s. */ least: number }
 export const SHIP: Ship = { push: 12, least: 20 };

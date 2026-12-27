@@ -1,5 +1,5 @@
-import { HOMES } from '../../alien/homes';
-import type { World } from '../../alien/old/alien-lands/world';
+import { HOMES } from '../../alien/places/homes';
+import type { World } from '../../alien/lands/world';
 import { type Home, KELVIN, nearHome } from './near';
 
 const LEAST_SWING = 8;

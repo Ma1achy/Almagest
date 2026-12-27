@@ -1,9 +1,9 @@
 /** What every kind of animal is whose body comes from a record: a design (plans), an animal of the first makers (beasts) or one of a cast (cast). It knows none of them by name. Jobs make the body; the clock alone moves it. */
-import { mat3ToQuat } from '../../core/camera';
+import { mat3ToQuat } from '../../core/camera/state';
 import { stream } from '../../core/stream';
 import { worldKind, type Item, type Kind, type Made, type Quat } from '../../engine/kind';
 import type { RowSpec } from '../../core/row-spec';
-import { materialRow, type MaterialRow } from '../../core/matter-types';
+import { materialRow, type MaterialRow } from '../../core/matter/types';
 import { limbs } from './plans/anatomy';
 import { stand } from './beasts/bones';
 import { tones } from './beasts/paint';
@@ -12,10 +12,10 @@ import type { V3 } from './plans/kit';
 import { strike } from './plans/stance';
 import { BEAST_CELL, COLOURS, beastOf, filmOf, hairWords, planOf, plateWords, skinWords, standing, type Being, type Fine } from './plans/words';
 import { FPS } from './plans/records/clips';
-import { filmRoom, filmSecs } from './aloft/aloft';
+import { filmRoom, filmSecs } from './aloft/index';
 import { sizeOfAloft } from './aloft/sizes';
-import { sizeOf, sizeOfBred, wayOf } from './cast/cast';
-import { phase, rate } from '../../universe/clock';
+import { sizeOf, sizeOfBred, wayOf } from './cast/index';
+import { phase, rate } from '../../universe/time/clock';
 import { COUNTS, FILMS, MADE_BY } from './counts';
 
 /** `form`: what the jobs make. The rest follows from it but for `size`, `own` (0 to 1) and `ahead`: how far it is in its movement when the clock stands at nought. */

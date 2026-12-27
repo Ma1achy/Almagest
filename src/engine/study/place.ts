@@ -7,7 +7,7 @@ const AT_PC: V3 = [8200, 0, 3000], AHEAD: V3 = (() => { const v = [.5, .1, .85],
 export const STUDY_FOV_DEG = 10;
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
-/** The picture's right is up x ahead, as in the engine's camera (ui/travel.ts facing) and in the old programs. `pc`: of one unit of the galaxy's frame. axes: rows that turn a way in that frame into the object's own; eye, ahead and up: of the default look. */
+/** The picture's right is up x ahead, as in the engine's camera (ui/flight/travel.ts facing) and in the old programs. `pc`: of one unit of the galaxy's frame. axes: rows that turn a way in that frame into the object's own; eye, ahead and up: of the default look. */
 export function studyPlace(s: Pick<StudyBuild, 'view' | 'up' | 'right' | 'half' | 'pcPerUnit'>, pc: number) {
   const centre = AT_PC.map(x => x / pc) as V3, side = cross([0, 0, 1], AHEAD), l = Math.hypot(...side), right = side.map(x => x / l) as V3, up = cross(AHEAD, right);
   const axes = [0, 1, 2].map(i => [0, 1, 2].map(j => s.view[i]! * AHEAD[j]! + s.up[i]! * up[j]! + s.right[i]! * right[j]!) as V3) as [V3, V3, V3];

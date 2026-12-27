@@ -1,13 +1,13 @@
 import { bellDraw, childOf, draw } from '../../core/chain';
-import type { V3 } from '../../core/sunlight';
-import { phase, rate, seconds, steps, window, words, YEAR_S, type Moment } from '../../universe/clock';
-import { spinOf } from '../../universe/systems/compact';
+import type { V3 } from '../../core/light/sunlight';
+import { phase, rate, seconds, steps, window, words, YEAR_S, type Moment } from '../../universe/time/clock';
+import { spinOf } from '../../universe/systems/stars/compact';
 import { DAY, gravity, SUN_K, SUN_KG, SUN_M } from '../../universe/systems/record';
 import type { InsideProfile } from '../inside/records';
 import { evaluateGaussHarmonicsT, evaluatePointDipoleT, rotateZ } from './harmonics';
 import { coreFieldT, giantFieldT, poleCoefficients } from './scaling';
-import { groupsClock, starNow } from './star-poles';
-import { SOURCE, sunLaws, type SunNow, type SunStar } from './sun-rows';
+import { groupsClock, starNow } from './star/poles';
+import { SOURCE, sunLaws, type SunNow, type SunStar } from './star/sun-rows';
 import type {
   FieldContext,
   FieldModel,

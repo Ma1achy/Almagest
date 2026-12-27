@@ -4,7 +4,7 @@
  */
 import type { LaidCopy, LaidMaterial, LaidMesh, LaidScene, V3 } from '../craft/laid/scene';
 import { type SeaPlace, type SeaView, isAllSea, seaSeen } from './places';
-import { put, reader, seasCore } from './seas';
+import { put, reader, seasCore } from './core';
 
 /** A core that broke has forgotten which floor it held. */
 const held = new WeakMap<object, SeaPlace>();
