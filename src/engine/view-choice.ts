@@ -12,8 +12,9 @@ const leaving = new WeakMap<ViewHost, () => void>();
 export const whenLeft = (s: ViewHost, off: () => void) => { leaving.set(s, off); };
 
 export function selectedView(s: ViewHost) {
+  if (s.debug.system) return s.debug.system;
   if (s.debug.showOctree) return views.find(v => v.channel === s.debug.octreeChannel)?.id ?? 'volume';
-  if (s.renderer?.bare) return 'bare';
+  if (s.renderer?.bare) return (!s.setBare && chosen.get(s)) || 'bare';
   return views.find(v => v.mode && v.mode === s.obs.shaderDebugMode)?.id ?? chosen.get(s) ?? 'photometric';
 }
 /** The view to be painted after a frame. */
@@ -30,12 +31,13 @@ export function selectView(s: ViewHost, name: string) {
   if (!v) throw Error('Choose a view from views');
   leaving.get(s)?.();
   leaving.delete(s);
+  delete s.debug.system;
   const bare = !!s.renderer?.bare;
   if (bare !== !!v.bare && !(bare && v.channel)) s.setBare?.(!bare);
   s.debug.shaderDebugMode = s.obs.shaderDebugMode = v.mode ?? 0;
   if (v.channel) s.debug.octreeChannel = v.channel;
   s.debug.showOctree = !!v.channel;
-  if (v.mode === undefined && !v.channel && !v.bare) chosen.set(s, v.id);
+  if ((v.mode === undefined || bare && !s.setBare) && !v.channel && !v.bare) chosen.set(s, v.id);
   else chosen.delete(s);
   s.markDirty();
   return v;

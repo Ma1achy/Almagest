@@ -9,7 +9,8 @@ const inGround = (metres: number, s: Solid) => metres * (PC_PER_KM / 1000) / s.g
 
 function height(s: Solid, offset: Vec3): number {
   const distance = Math.hypot(...offset), high = distance - s.radius;
-  return s.height && high < RELIEF_RANGE * s.radius && distance > 0
+  const range = s.top !== undefined ? Math.max(s.top, RELIEF_RANGE * s.radius) : RELIEF_RANGE * s.radius;
+  return s.height && high < range && distance > 0
     ? high - s.height(offset.map(x => x / distance) as Vec3) : high;
 }
 
@@ -38,11 +39,33 @@ export function ballEntry(radiusM: number, startM: Vec3, stepM: Vec3) {
   return { normal: point.map(x => x / distance) as Vec3, fraction: (path.along - half) / path.length };
 }
 
+const LOOKS = 64, HALVINGS = 48;
+function unevenCrossing(s: Solid, start: Vec3, step: Vec3, least: number) {
+  const at = (t: number) => start.map((x, i) => x + t * step[i]!) as Vec3, length = Math.hypot(...step);
+  if (!(length > 0)) return;
+  const along = -start.reduce((sum, x, i) => sum + x * step[i]!, 0) / length ** 2, room = (s.radius + s.top!) ** 2 - Math.hypot(...at(along)) ** 2;
+  if (room <= 0) return;
+  const half = Math.sqrt(room) / length, from = Math.max(0, along - half), to = Math.min(1, along + half);
+  for (let i = 1, before = from; i <= LOOKS && to > from; i++) {
+    const t = from + (to - from) * i / LOOKS;
+    if (height(s, at(t)) < least) {
+      let outside = before, inside = t;
+      for (let k = 0; k < HALVINGS; k++) {
+        const middle = (outside + inside) / 2;
+        if (height(s, at(middle)) < least) inside = middle; else outside = middle;
+      }
+      return { offset: at(outside), fraction: outside };
+    }
+    before = t;
+  }
+}
+
 function crossing(s: Solid, start: Vec3, step: Vec3, least: number) {
+  if (height(s, start) <= least) return { offset: start, fraction: 0 };
+  if (s.top !== undefined && s.height) return unevenCrossing(s, start, step, least);
   const path = chord(start, step);
   if (!path || path.along > path.length || height(s, path.closest) >= least) return;
   let inside = 0, outside = path.along;
-  if (height(s, start) <= least) return { offset: start, fraction: 0 };
   while (outside - inside > Number.EPSILON * Math.max(outside, s.radius)) {
     const middle = (inside + outside) / 2;
     if (height(s, path.back(middle)) < least) inside = middle;

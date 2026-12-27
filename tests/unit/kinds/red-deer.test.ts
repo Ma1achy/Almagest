@@ -9,7 +9,7 @@ import { Jobs } from '../../../src/engine/jobs';
 import { cellLevel, Placer, placing, settingsOf, type NearGround } from '../../../src/engine/place';
 import { onSite } from '../../../src/engine/scene';
 import { BUILDER, clip } from '../../../src/makers/fauna/core';
-import { sentByHair } from '../../../src/engine/matter/hair';
+import { sentByHair } from '../../../src/makers/stuffs/hair';
 import { coatWord } from '../../../src/makers/fauna/fur';
 import { roundFor, wayOf } from '../../../src/makers/fauna/round';
 import { onLand } from '../../../src/engine/way';
@@ -21,7 +21,7 @@ const place = onSite(0, [0, 0, 0], 0).place, wasm = readFileSync(new URL('../../
 describe('a red deer', () => {
   it('is grown by the builder that its kept forms are named after, which tells nobody\'s home', () => {
     const own = (n: string) => readFileSync(new URL(`../../../src/makers/fauna/${n}`, import.meta.url)), hash = (...b: Uint8Array[]) => { const h = createHash('sha256'); for (const x of b) h.update(x); return h.digest('hex').slice(0, 8); };
-    expect(BUILDER, 'What grows a form has changed: write this into BUILDER (src/makers/fauna/core.ts)').toBe(`${hash(wasm)}-${hash(own('mesh.ts'), own('fur.ts'), own('round.ts'), own('../../engine/matter/hair.ts'))}`);
+    expect(BUILDER, 'What grows a form has changed: write this into BUILDER (src/makers/fauna/core.ts)').toBe(`${hash(wasm)}-${hash(own('mesh.ts'), own('fur.ts'), own('round.ts'), own('../../makers/stuffs/hair.ts'))}`);
     expect(wasm.toString('latin1')).not.toMatch(/\/(Users|home)\/|[A-Z]:\\Users/);
   });
   it('stands on the ground and inside its reach all through its round', () => {

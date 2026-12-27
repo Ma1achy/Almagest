@@ -1,6 +1,6 @@
 import type { V3 } from '../../core/matter-types';
 import type { PieceGroup } from '../../engine/kind';
-import { dimensions } from '../../makers/flora/old/grow';
+import { dimensions, stubM } from '../../makers/flora/old/grow';
 import { formOf, nameOf, speciesOf, placeOf, type FormKey } from './form';
 export interface Part { number: number }
 
@@ -29,9 +29,11 @@ export function wholeOf(form: FormKey): Common {
   const name = nameOf(form), had = forms.get(name);
   if (had) return had;
   const K = dimensions(species, placeOf(form));
-  const reachM = Math.hypot(K.H, K.R, K.D), all = { at: [0, 0, 0] as const, reachM: reachM * 1.02, count: 1 };
+  // A dead one bears nothing, and its top has broken off.
+  const dead = form.as?.snag && stubM(placeOf(form), K), high = dead || K.H;
+  const reachM = Math.hypot(high, K.R, K.D), all = { at: [0, 0, 0] as const, reachM: reachM * 1.02, count: 1 };
   const made: Common = {
-    form, reachM, crown: [K.R, K.base, K.H], thickM: K.D / 2,
+    form, reachM, crown: dead ? [0, 0.95 * dead, dead] : [K.R, K.base, K.H], thickM: K.D / 2,
     pieces: [{ number: 0 }, { number: 0 }],
     groups: [{ ...all, mesh: WOOD }, { ...all, count: 0, mesh: LEAVES }, { ...all, mesh: CROWN }],
   };

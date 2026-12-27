@@ -4,7 +4,6 @@ import { expect, it } from 'vitest';
 import type { WhiteTorch } from '../../../src/engine/light/carried-lamps';
 import { DEFAULTS, SETS } from '../../../src/ui/controls/defaults';
 import { TORCH, decodeStateFromHash, encodeStateToHash, snapshotViewportState } from '../../../src/engine/export';
-import { GEAR_TABS } from '../../../src/ui/digicam';
 import { png, rig } from './rig';
 
 const at = (scene: string) => { const r = rig(720, 450); r.m.attach(r.engine); r.m.settings.first = false; r.engine.loadScene(scene as never); r.run(1); r.m.wake(); return r; };
@@ -16,12 +15,12 @@ it('goes on and off by its action, and remembers how it was set', () => {
 it('lights nothing where nothing is near', () => { const r = at('spiral'); r.m.act('torch'); expect(r.engine.torch).toBeNull(); expect(r.m.told?.text).toBe('Nothing near to light'); expect(r.m.camera!.lamp()).toEqual([]); }, 60000);
 it('is set in the camera, and shows its settings only while it is on', () => {
   const r = at('wet-world'), e = r.engine, rows = () => r.m.rows().filter(x => x.id.startsWith('torch')), row = (id: string) => rows().find(x => x.id === id)!;
-  r.m.open('gear', { tab: GEAR_TABS.findIndex(t => t[0] === 'Camera') }); expect(rows().map(x => [x.name, x.text])).toEqual([['Flashlight', 'Off']]); shot(r, 'off');
+  r.m.open('gear', { tab: r.m.camera!.groups().indexOf('Lamps') }); expect(rows().map(x => [x.name, x.text])).toEqual([['Flashlight', 'Off']]); shot(r, 'off');
   row('torch').run!(); expect(rows().map(x => [x.name, x.text])).toEqual([['Flashlight', 'On'], ['Brightness', '1,000 lm'], ['Width', '30°'], ['Bulb', 'White']]); shot(r, 'on');
   row('torch-lumens').set!(1); row('torch-degrees').set!(0); row('torch-colour').run!(); expect(e.torch).toEqual({ lumens: TORCH.lumens[1], degrees: TORCH.degrees[0], kelvin: 2900 }); row('torch-lumens').step!(1); expect((e.torch as WhiteTorch).lumens).toBe(5000); row('torch-lumens').set!(0); expect((e.torch as WhiteTorch).lumens).toBe(50);
 }, 60000);
 it('in infrared keeps its wavelength until its bulb is set', () => {
-  const r = at('wet-world'), e = r.engine; e.session.setObs({ torch: { watts: 5, um: .85, degrees: 20 } }); r.m.open('gear', { tab: GEAR_TABS.findIndex(t => t[0] === 'Camera') }); const rows = () => r.m.rows().filter(x => x.id.startsWith('torch'));
+  const r = at('wet-world'), e = r.engine; e.session.setObs({ torch: { watts: 5, um: .85, degrees: 20 } }); r.m.open('gear', { tab: r.m.camera!.groups().indexOf('Lamps') }); const rows = () => r.m.rows().filter(x => x.id.startsWith('torch'));
   expect(rows().map(x => [x.name, x.text])).toEqual([['Flashlight', 'On'], ['Width', '20°'], ['Bulb', 'Infrared']]);
   e.lightTorch(true, { degrees: 12 }); expect(e.torch).toEqual({ watts: 5, um: .85, degrees: 12 }); r.m.act('torch'); r.m.act('torch'); expect(e.torch).toEqual({ watts: 5, um: .85, degrees: 12 });
   rows().find(x => x.id === 'torch-colour')!.run!(); expect(e.torch).toEqual({ lumens: 1000, degrees: 12, kelvin: 5000 });

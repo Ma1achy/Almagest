@@ -1,8 +1,7 @@
 /** What every kind of animal is whose body comes from a record: a design (plans), an animal of the first makers (beasts) or one of a cast (cast). It knows none of them by name. Jobs make the body; the clock alone moves it. */
-import { oldWgsl } from '../craft/laid/dress';
 import { mat3ToQuat } from '../../core/camera';
 import { stream } from '../../core/stream';
-import { kind, type Item, type Kind, type Made, type Quat, wgslName } from '../../engine/kind';
+import { worldKind, type Item, type Kind, type Made, type Quat } from '../../engine/kind';
 import type { RowSpec } from '../../engine/rows';
 import { materialRow, type MaterialRow } from '../../core/matter-types';
 import { limbs } from './plans/anatomy';
@@ -16,9 +15,7 @@ import { FPS } from './plans/records/clips';
 import { filmRoom, filmSecs } from './aloft/aloft';
 import { sizeOfAloft } from './aloft/sizes';
 import { sizeOf, sizeOfBred, wayOf } from './cast/cast';
-import beingWgsl from './plans/being.wgsl?raw';
 import { phase, rate } from '../../universe/clock';
-import wgsl from './animal.wgsl?raw';
 import { COUNTS, FILMS, MADE_BY } from './counts';
 
 /** `form`: what the jobs make. The rest follows from it but for `size`, `own` (0 to 1) and `ahead`: how far it is in its movement when the clock stands at nought. */
@@ -83,7 +80,7 @@ const job = (make: keyof typeof MAKE, l: number) => ({ estimateMs: MS[l]!, keep:
 
 export type Placing = Pick<Kind<RowSpec, Animal, Part>, 'place' | 'wanted'>;
 /** A kind for animals whose bodies are made by jobs. `placing`: who puts them where. */
-export const animalKind = (id: string, o: { imagined?: true } & Placing) => kind({
+export const animalKind = (id: string, o: { imagined?: true } & Placing) => worldKind({
   id,
   under: ['body'],
   ...o,
@@ -98,5 +95,4 @@ export const animalKind = (id: string, o: { imagined?: true } & Placing) => kind
   time: (a, t) => ({ now: a.filmS ? (phase(t, rate(a.filmS)) + a.ahead) % 1 : 0 }),
   piece: { row: { fixed: { number: 'u32' } }, values: (p: Part) => ({ number: p.number }) },
   jobs: Object.fromEntries([['skin', 1], ['skin', 2], ['skin', 3], ['hair', 1], ['hair', 2], ['hair', 3], ['hair', 4], ['scales', 1], ['scales', 2], ['scales', 3]].map(([m, l]) => [`${m}${l}`, job(m as keyof typeof MAKE, (l as number) - 1)])),
-  gpu: { wgsl: `${oldWgsl}\n${beingWgsl}\n${wgsl.replaceAll('KIND_', `${wgslName(id)}_`)}` },
 });

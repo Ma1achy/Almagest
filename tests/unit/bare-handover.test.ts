@@ -1,12 +1,13 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { defaultCamera } from '../../src/core/camera';
-import { BareRenderer } from '../../src/engine/bare';
 import { BareSelection } from '../../src/session/bare/selection';
 import { DEBUG, PRESETS } from '../../src/engine/config';
 import { FlatHost } from '../../src/engine/flat';
 import type { GpuContext } from '../../src/engine/gpu/context';
 import { Hosts, type FlatFrame } from '../../src/engine/hosts';
-import { bareParts } from '../../src/session/bare/parts';
+import { StageAround, type StageRequest } from '../../src/session/old-stage/around';
+import { StageRenderer } from '../../src/session/old-stage/renderer';
+import { bareParts } from '../../src/session/old-stage/parts';
 import { GLYPHS } from '../../src/ui/dots';
 import { flightFrames } from '../../src/universe/scene-frames';
 import { simulated } from './bare-device';
@@ -19,14 +20,15 @@ async function flight() {
   const hosts = new Hosts<FlatFrame>();
   hosts.add(host);
   const gpu = { submitted: vi.fn(), lease: { device: sim.device } } as unknown as GpuContext;
-  const flat = new BareRenderer(host, gpu, bareParts(GLYPHS), hosts);
-  const world = new BareSelection();
+  const flat = new StageRenderer(host, gpu, bareParts(GLYPHS), hosts);
+  const world = new BareSelection(undefined, undefined, undefined, new StageAround());
   const visit = { address: 'a', params: PRESETS.spiral, paramsEpoch: 1, camera: defaultCamera(1512, 945),
     clock: { now: 0n }, debug: { ...DEBUG }, flightFrames: () => flightFrames(1) };
   const render = () => flat.render(visit, false, performance.now());
   function reply(i: number, blank = false) {
     const request = sim.sent[i]!;
-    const { result, transfer } = world.answer({ ...request, empty: true, catalogue: new Float64Array(blank ? [] : [request.epoch, 0, 0]) });
+    const stage: StageRequest = { ...request, empty: true, catalogue: new Float64Array(blank ? [] : [request.epoch!, 0, 0]) };
+    const { result, transfer } = world.answer(stage);
     if (request.measure) result.memory = world.memory();
     sim.deliver(structuredClone(result, { transfer }));
   }

@@ -10,7 +10,7 @@ import { showFrame } from './world-frame';
 export class PictureHosts {
   private readonly list = new Hosts<FlatFrame | PhotographFrame>();
   flat?: BareRenderer;
-  constructor(private readonly parts: BareParts | undefined, public primary: 'flat' | 'photograph' = 'flat') {}
+  constructor(private readonly parts: (BareParts & { Renderer?: typeof BareRenderer }) | undefined, public primary: 'flat' | 'photograph' = 'flat') {}
 
   open(lease: Lease, gpu: GpuContext, canvas: HTMLCanvasElement, load?: () => Promise<Photograph>) {
     return this.list.open([
@@ -18,7 +18,8 @@ export class PictureHosts {
         const host = await FlatHost.create(lease.device, canvas);
         if (!lease.active) return host;
         try {
-          this.flat = new BareRenderer(host, gpu, this.parts!, this.list);
+          const { Renderer = BareRenderer } = this.parts!;
+          this.flat = new Renderer(host, gpu, this.parts!, this.list);
           return host;
         } catch (error) { host.destroy(); throw error; }
       } },

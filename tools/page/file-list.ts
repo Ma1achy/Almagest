@@ -38,7 +38,7 @@ export function fileList(): Plugin {
     generateBundle(_options, bundle) {
       const page = bundle['index.html'];
       if (page?.type !== 'asset') return;
-      const all = Object.values(bundle), boot = all.find(f => f.type === 'chunk' && !!f.facadeModuleId?.endsWith('/src/app/boot.ts'));
+      const all = Object.values(bundle), boot = all.find(f => f.type === 'chunk' && f.moduleIds.some(id => id.endsWith('/src/app/boot.ts')));
       if (!boot) this.error('The page has no engine to list');
       const first = new Set<string>(), walk = (file: string) => { const f = bundle[file]; if (first.has(file) || f?.type !== 'chunk') return; first.add(file); f.imports.forEach(walk); };
       walk(boot.fileName);

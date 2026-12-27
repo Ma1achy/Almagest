@@ -1,6 +1,7 @@
 /** The rings of a planet's record as sheets. A record that names one of the known systems is that system; any other is made from its edges, depth, ice and seed (ringrecord.py `bands` of cloud/rings-ice-2, in the light of the same law). */
 import type { Ring } from '../../universe/systems/record';
-import { LAM, interp, neptune, noise, rock, saturn, step, uranus, wide, young, type Rings } from './systems';
+import { interp } from '../../core/table';
+import { LAM, neptune, noise, rock, saturn, step, uranus, wide, young, type Rings } from './systems';
 
 const KNOWN = { saturn, uranus, neptune, rock, young, wide } as const;
 const hash = (n: number, seed: number) => { let x = Math.imul(n, 374761393) + Math.imul(seed, 668265263) >>> 0; x = Math.imul(x ^ x >>> 13, 1274126177) >>> 0; return ((x ^ x >>> 16) >>> 0) / 4294967295; };

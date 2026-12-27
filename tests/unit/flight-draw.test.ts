@@ -3,18 +3,18 @@ import { scheduler } from 'node:timers/promises';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { faceOf } from '../../src/core/cube';
 import { flightFrames } from '../../src/app/flight-frames';
-import { flightMarks } from '../../src/app/flight-marks';
 import { FlatHost, FlatScene } from '../../src/engine/flat';
-import * as procedural from '../../src/makers/galaxy/procedural';
 import { flightFrame } from '../../src/session/flight-frame';
 import { SCREEN } from '../../src/engine/flat-scene';
 import { samplePatch } from '../../src/kinds/planet/land/patch';
 import { world } from '../../src/kinds/planet/land/relief';
 import { heatColour } from '../../src/engine/level-system';
-import { loadWeb, webMarks, type Preparation } from '../../src/session/flight-load';
+import { loadWeb, type Preparation } from '../../src/session/flight-load';
 import { destination, universeFlight } from '../../src/session/universe-flight';
 import { GLYPHS } from '../../src/ui/dots';
-import { mpcOf, openCatalogue } from '../../src/universe/catalogue';
+import { webCentreMpc } from '../../src/session/flight-web';
+import { EMERGE_SHAPE_BIT, WebTree, type WebCell } from '../../src/engine/web-tree';
+import { mpcOf, openCatalogue, placeOf } from '../../src/universe/catalogue';
 import { simulated } from './bare-device';
 import { paintFlight } from './flight-painter';
 import { localWorkers } from './flight-workers';
@@ -58,26 +58,24 @@ async function prepare() {
   });
   const { device, canvas, write } = simulated();
   const host = await FlatHost.create(device, canvas);
-  const chunks: Uint32Array<ArrayBuffer>[] = [];
-  const batch = flightMarks(words => { chunks.push(words); host.catalogue.add(words,12); });
+  const webTree = new WebTree(placeOf(webCentreMpc).cell);
   let clock = 0;
   await scheduler.yield();
-  const loads = loadWeb(sky, 'Bare worker', () => ++clock, (_, rows) => webMarks(batch.out, goal.root, rows), 32);
+  const loads = loadWeb(sky, 'Bare worker', () => ++clock, (cell, rows) => { webTree.addTile(cell, rows); }, 32);
   await scheduler.yield();
   const before = loads.at(-1)!.total;
   const groupMpc = mpcOf(goal.web.group.galaxy.place);
-  const group = loadWeb(sky, 'Bare worker', () => ++clock, (_, rows) => webMarks(batch.out, goal.root, rows), 12, groupMpc);
+  const group = loadWeb(sky, 'Bare worker', () => ++clock, (cell, rows) => { webTree.addTile(cell, rows); }, 12, groupMpc);
   for (const cell of group) loads.push({ ...cell, total: before + cell.total });
-  const web = batch.flush()!;
   const width = 640, height = 360, fps = 30;
-  const film = flightFrames(sky, goal, stars, width, height, fps, loads, preparation);
+  const film = flightFrames(sky, goal, stars, width, height, fps, loads, preparation, webTree), web = film.webSpace;
   const path = universeFlight(goal, fps);
   const sample = path.legs.flatMap(leg => leg.views.map((view, i) => ({
     frame: Math.floor(leg.first + (leg.last-leg.first)*(i+.5)/leg.views.length), stage: leg.stage, view,
   })));
   sample.unshift({ frame: 0, stage: 'load', view: 'seed' });
   sample.push({ ...sample.at(-1)!, frame: film.last });
-  return { goal, film, web, host, write, chunks, sample, width, height };
+  return { goal, film, web, webTree, host, write, sample, width, height };
 }
 
 async function landingFrames({ film, web, sample }: Awaited<ReturnType<typeof prepare>>) {
@@ -86,17 +84,18 @@ async function landingFrames({ film, web, sample }: Awaited<ReturnType<typeof pr
   const crew = localWorkers(KINDS);
   const scene = new FlightScene(film, web, GLYPHS);
   const { frame } = sample.find(s => s.view === 'where things stand')!;
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-  try {
-    const moving = scene.move(frame);
-    await Promise.race([crew.placingStarted, moving]);
-    vi.advanceTimersByTime(1000);
-    const early = await moving;
-    const settled = await scene.move(frame);
-    return { FlightScene, early, settled, cells: crew.cells };
-  } finally {
-    vi.useRealTimers();
-  }
+  const moving = scene.move(frame);
+  await crew.placingStarted;
+  return { FlightScene, settled: await moving, cells: crew.cells };
+}
+
+/** The web's marks of a picture as the chip has them, each at its own place. */
+function webWords(tree: WebTree, chosen: readonly WebCell[]) {
+  return chosen.map(cell => {
+    const words = tree.marksFor(cell, 0).words.slice();
+    for (let i = 0; i < words.length; i += 12) if (words[i + 10]! & EMERGE_SHAPE_BIT) { words.fill(0, i + 4, i + 7); words[i + 11] = 0; words[i + 10]! &= ~EMERGE_SHAPE_BIT; }
+    return words;
+  });
 }
 
 let fixture: Awaited<ReturnType<typeof prepare>>;
@@ -122,12 +121,9 @@ it('samples the same elevation, materials and climate as the two landing sites',
   }
 });
 
-it('keeps the ground and counts every missing placement cell at the deadline, then shows the replies', () => {
-  const { early, settled, cells } = landing;
-  expect(early.row.late).toBeGreaterThan(0);
-  expect(early.row.late).toBe(cells);
-  expect(early.row.patchesByLevel).toEqual(settled.row.patchesByLevel);
-  expect(early.row.things).toBe(0);
+it('waits for the ground and for every cell of what stands on it', () => {
+  const { settled, cells } = landing;
+  expect(cells).toBeGreaterThan(0);
   expect(settled.row.late).toBe(0);
   expect(settled.row.patches).toBeGreaterThan(0);
   expect(settled.row.things).toBeGreaterThan(0);
@@ -147,31 +143,34 @@ it('finds on the page every eye of the route that the worker sends', () => {
   console.log('An eye of the route on the page, middle and longest ms', times[times.length >> 1], times.at(-1));
 });
 
-it('goes on along the route with an answer that waits for nothing', async () => {
-  const { FlightScene } = landing, { film, web, sample } = fixture;
-  const scene = new FlightScene(film, web, GLYPHS, true), made = vi.spyOn(procedural, 'generateProceduralSplats');
-  const { frame } = sample.find(s => s.view === 'ground levels')!;
-  expect((await scene.move(sample.find(s => s.stage === 'galaxy A' && s.view === 'stars')!.frame)).row.stars).toBeGreaterThan(0);
-  expect((await scene.move(sample.find(s => s.stage === 'galaxy B' && s.view === 'stars')!.frame)).row.stars).toBeGreaterThan(0);
-  expect(made).not.toHaveBeenCalled();
-  expect((await scene.move(frame)).row.late).toBeGreaterThan(0);
+it('goes on along the route with an answer that waits for nothing, and has the galaxies in the web about it', async () => {
+  const { FlightScene } = landing, { film, web, sample } = fixture, scene = new FlightScene(film, web, GLYPHS, true);
+  for (const stage of ['galaxy A', 'galaxy B']) {
+    const { frame } = sample.find(s => s.stage === stage && s.view === 'stars')!;
+    let { row } = await scene.move(frame);
+    expect(row.galaxies).toBeGreaterThan(0);
+    for (let i = 0; i < 200 && !row.stars; i++) { await scheduler.wait(1); ({ row } = await scene.move(frame)); }
+    expect(row.stars).toBeGreaterThan(0);
+    expect(row.galaxies).toBeGreaterThan(0);
+  }
+  expect((await scene.move(sample.find(s => s.view === 'ground levels')!.frame)).row.late).toBeGreaterThan(0);
 }, 120000);
 
 it('submits every stage and view in order with repeatable scene bytes and complete labels', async () => {
   const { FlightScene } = landing;
-  const { film, web, host, write, chunks, sample, width, height } = fixture;
+  const { film, web, webTree, host, write, sample, width, height } = fixture;
   const run = async (inspect: boolean) => {
     const scene = new FlightScene(film, web, GLYPHS), page = new FlatScene();
     const bytes: string[] = [];
     let things = 0;
     for (const { frame, stage, view } of sample) {
-      const { camera, frames, row } = await scene.move(frame);
+      const { camera, frames, row, web: webUpdate, chosenWeb } = await scene.move(frame), chunks = webWords(webTree, chosenWeb);
       expect(row).toMatchObject({ frame, stage, view, late: 0 });
       if (row.stars) expect(row.cells).toBeGreaterThan(0);
       const transfer: ArrayBuffer[] = [];
       const update = structuredClone({ spaces: scene.out.spaces, edits: scene.out.take(transfer) }, { transfer });
       page.apply(update);
-      host.catalogue.count = row.galaxies;
+      host.webMarks.update(webUpdate!, page.marks.stride);
       expect(host.draw(page, camera, frames, true)).toBe(true);
       write.mockClear();
       inside(page, width, height);

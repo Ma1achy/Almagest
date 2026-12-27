@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { createHash } from 'node:crypto';
 import { expect, it } from 'vitest';
+import { codeHash } from '../code-hash';
 
 // Every kind of cloud of cloud/whole-weather c5066c406 out of the core: at the 40 places and moments that its own finder picked for its pictures, and on six other worlds. kinds-old.bin holds what the old
 // program said there, built with kinds/weather/core/src/tell.rs: the sky as numbers, its layers at 24 places in and round them, and a storm's roof at the same.
@@ -23,5 +23,5 @@ it('reads the 40 kinds of cloud out of the air as the old program did', () => {
 });
 it('asks the browser for nothing, so that all visitors see one sky', () => { expect(WebAssembly.Module.imports(file)).toEqual([]); });
 it('are the old files: whoever changes one changes the pictures', () => {
-  const hash = createHash('sha256'); for (const n of ['state', 'kinds', 'shapes', 'ground']) hash.update(src(n)); expect(hash.digest('hex').slice(0, 12)).toBe('7d24876f8b97');
+  expect(codeHash('rs', ...['state', 'kinds', 'shapes', 'ground'].map(n => src(n).toString()))).toBe('09af61d9406db372');
 });

@@ -131,6 +131,12 @@ it('respects exclusions, tracks local users and distinguishes an imported worker
   expect(rows.find(r => r.name === 'local')?.who).toEqual(['page']);
 });
 
+it('follows the address of a sound worker', () => {
+  const rows = run({ 'src/main.ts': "import url from './ears.worker?worker&url'; url;", 'src/ears.worker.ts': "import './mix';", 'src/mix.ts': '' });
+  expect(rows.filter(r => r.dead)).toEqual([]);
+  expect(rows.find(r => r.file === 'src/ears.worker.ts')?.launchedBy).toEqual(['page']);
+});
+
 it('requires a worker constructor to be used and follows URLs held in a variable', () => {
   const rows = run({
     'src/main.ts': `import W from './idle.ts?worker';

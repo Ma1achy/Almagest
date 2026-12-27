@@ -44,7 +44,7 @@ export async function answerFor(ask,argv,engine,register,provided) {
   const at=location(await engine?.context?.());
   const on=engine?.on;
   if (on) at.settings={...at.settings,on};
-  const structured=value!==null && ['dump','survey','doctor','watch','record','diff','look','sheet','stats','compare'].includes(name) && typeof value==='object' && !Array.isArray(value) && !special;
+  const structured=value!==null && ['dump','survey','doctor','watch','record','diff','look','sheet','stats','compare','see','hand','faults'].includes(name) && typeof value==='object' && !Array.isArray(value) && !special;
   const findings=special ? [] : findingsOf(value);
   const numbers=Object.entries(value?.counts ?? value?.numbers ?? (typeof value==='object' && !Array.isArray(value) ? value ?? {} : {})).filter(([,n])=>typeof n==='number' && Number.isFinite(n));
   const summary=structured && value?.summary ? {...value.summary} : Array.isArray(value) ? {count:value.length} :

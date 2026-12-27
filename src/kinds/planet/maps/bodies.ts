@@ -1,5 +1,5 @@
 /** Maps of balls without ground: a star, from its record and the clock (star.ts), and a ball of gas, from the weather map it is drawn with (giants/). */
-import { interp } from '../../ring/systems';
+import { interp } from '../../../core/table';
 import { FLOWS, KINDS } from '../giants/kinds';
 import { dot } from '../../../makers/land/noise';
 import type { V3 } from '../../../core/sunlight';

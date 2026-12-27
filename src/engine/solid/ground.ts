@@ -27,10 +27,12 @@ export interface Relief {
   matter?(d: V3, height: number): Matter;
   /** Height of a liquid's still surface, or undefined where there is none. */
   water?(d: V3): number | undefined;
+  uncertainM?(d: V3): number | typeof NOT_MADE;
   /** Width of the cells that decide, m; 1 when absent. And how many are made at once, a side; 8 when absent, 1 (node by node) where a height costs little to begin with. */
   cellM?: number; block?: 1 | 2 | 4 | 8;
 }
 
+export const NOT_MADE = null;
 const KEEP = 8192;
 
 export class Ground {
@@ -81,11 +83,12 @@ export class Ground {
   /** The land may be another now, or known better: heights are asked anew. */
   forget(): void { this.blocks.clear(); this.pairs.clear(); }
   /** The two triangles of a cell, then the least and the most distance from the middle of the world. */
+  // source: cut from (1, 0) to (0, 1), as the drawn ground is (engine/flat-sphere.ts `grid`, kinds/planet/land/under.ts `overM`)
   private pair(face: number, i: number, j: number): Float64Array {
     const key = (face * this.n + j) * this.n + i, old = this.pairs.get(key);
     if (old) return old;
     const a = this.corner(face, i, j), b = this.corner(face, i + 1, j), c = this.corner(face, i + 1, j + 1), e = this.corner(face, i, j + 1), t = new Float64Array(20), sag = this.cellM * this.cellM / this.relief.radiusM;
-    t.set(a, 0); t.set(b, 3); t.set(c, 6); t.set(a, 9); t.set(c, 12); t.set(e, 15);
+    t.set(a, 0); t.set(b, 3); t.set(e, 6); t.set(e, 9); t.set(b, 12); t.set(c, 15);
     const A = len(a), B = len(b), C = len(c), E = len(e); t[18] = Math.min(A, B, C, E) - sag; t[19] = Math.max(A, B, C, E);
     if (this.pairs.size >= KEEP) this.pairs.delete(this.pairs.keys().next().value!);
     this.pairs.set(key, t);
@@ -95,7 +98,7 @@ export class Ground {
   private cell(d: V3) {
     const { face, u, v } = faceOf(d), x = (u + 1) / 2 * this.n, y = (v + 1) / 2 * this.n;
     const i = Math.max(0, Math.min(Math.floor(x), this.n - 1)), j = Math.max(0, Math.min(Math.floor(y), this.n - 1));
-    return { face, i, j, low: x - i >= y - j };
+    return { face, i, j, low: (x - i) + (y - j) <= 1 };
   }
   private under(d: V3): [V3, V3, V3] {
     const { face, i, j, low } = this.cell(d), t = this.pair(face, i, j), o = low ? 0 : 9;

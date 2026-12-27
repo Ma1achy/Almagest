@@ -49,11 +49,13 @@ export interface FrameReading {
   /** How many were chosen, by level. */
   chosen: Record<string, number>;
   late: string[];
+  coming: number;
   faults: string[];
   over: number;
   bytes: number;
   hostBytes: number;
   drawn: boolean;
   allocatedRowBytes: number;
+  /** Asked for by a look: the rows of each kind after each item, in the order they were made. */ made?: { level: string; address: string; ends: number[] }[];
   ms: { clock: number; eye: number; ask: number; choose: number; make: number; place: number; draw: number; count: number };
 }

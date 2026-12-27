@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { filmMoment, SECOND, steps, UniverseClock, YEAR_S } from '../../src/universe/clock';
 import { ageAt, zOfEta } from '../../src/universe/cosmology';
 import { commonIn, NONE } from '../../src/universe/common';
-import { nowIn, TODAY } from '../../src/universe/now';
+import { END_OF_LAWS, nowIn, TODAY } from '../../src/universe/now';
 import { STAGE_SECONDS } from '../../src/makers/galaxy/sim/merger-time';
 
 const billion = steps(YEAR_S * 1e9);
@@ -39,7 +39,8 @@ it('uses elapsed Julian years from the chosen age, holding both ends of the cata
   expect(nowIn(NONE, -billion).eta).toBeLessThan(TODAY.eta);
   expect(ageAt(zOfEta(nowIn(young, billion).eta))).toBeCloseTo(7, 2);
   expect(nowIn(young, -billion)).toEqual(nowIn(commonIn({ began: 5 })));
-  expect(nowIn(young, 100n * billion)).toBe(TODAY);
+  expect(nowIn(NONE, billion).eta).toBeGreaterThan(TODAY.eta);
+  expect(nowIn(young, 100n * billion)).toBe(END_OF_LAWS);
   expect(nowIn(NONE, -100n * billion)).toEqual(nowIn(young, -200n * billion));
   expect(nowIn(NONE, 0n)).toBe(TODAY);
 });

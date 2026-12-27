@@ -31,11 +31,11 @@ it('opens the ground maker on demand while keeping a single flat shader', () => 
   const info = barePage(files);
   expect(info.violations).toEqual([]);
   expect(info.files.filter(s => s.endsWith('.wgsl'))).toEqual(['src/engine/shaders/flat.wgsl']);
-  expect(info.files).toContain('src/kinds/planet/land/worker.ts');
+  expect(info.files).toContain('src/session/bare/crew.worker.ts');
   expect(info.files).toContain('src/session/bare/travel.ts');
   expect(info.files).not.toContain('src/engine/renderer.ts');
   expect(info.files).not.toContain('src/engine/renderer-owner.ts');
-  expect(files.get('src/session/bare/address.worker.ts')).toContain("import('./ground-crew')");
+  expect(files.get('src/session/bare/address.worker.ts')).toContain("import('./crew')");
 });
 
 it('counts each live file once and ignores erased types', () => {

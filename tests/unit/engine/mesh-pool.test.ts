@@ -15,7 +15,7 @@ it('uses a prepared worker result only for the matching version and record, incl
   const run = answer([source], read), call: CrewCall = { data, source: source.id, job: 'near', id: 1 };
   for (let i = 0; i < 2; i++) {
     const { reply, move } = run(call);
-    expect(structuredClone(reply, { transfer: move })).toEqual({ id: 1, made });
+    expect(structuredClone(reply, { transfer: move })).toEqual({ id: 1, made, ms: expect.any(Number) });
   }
   expect(calls).toBe(0);
   expect(unpackLevel(key, bytes.slice(0, -1))).toBeUndefined();

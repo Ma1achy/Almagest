@@ -3,13 +3,14 @@
 // Clearings of every size come from `stand` of ../terrain/forest.ts, so near and far woods have the same outline.
 import { GOLD, Rand, TAU, UNIT, type V3, basis, cross, dot, hash4, mix, noise, sat, smooth, unit, Mesh, Scene, type Affine, along } from './kit';
 import { stand } from './forest';
-import { type Place, type Skel, type Species, grow } from './grow';
+import { type Place, type Skel, type Species, growing } from './grow';
+import { atOnce } from '../../galaxy/slices';
 import { BUSHES, SPECIES } from './species';
 import { type Look, ready } from './tree';
 import type { WindAt } from './sway';
 import { type Make, PLANTS, litter, plant, stone } from '../herbs/plants';
 import { HERB_WANTS } from '../herbs/herbs';
-import { keep, spell } from './keep';
+import { keeping, spell } from './keep';
 
 export interface Spot { z: number; gx: number; gy: number; /** Year's mean, C. */ T: number; /** 0 dry .. 1 standing water */ wet: number; /** Depth of soil, 0 bare rock .. 1 deep. */ soil: number }
 export interface Site { at(x: number, y: number): Spot; /** How much wood the climate can bear, 0..1. */ cover: number; /** Broad pattern of wood and open land, 0..1. */ land?: (x: number, y: number) => number; seed: number; /** Level of open water, if any. */ water?: number; /** Share of larger trees that stand dead; browse line, m. */ snags?: number; browse?: number }
@@ -32,7 +33,8 @@ export function wood(site: Site, kinds: string[], x0: number, y0: number, x1: nu
 }
 const memo = new Map<string, Skel>();
 /** Grown once, kept: moving pictures ask again and again. */
-export function grown(S: Species, E: Place): Skel { const k = S.name + JSON.stringify(E); let K = memo.get(k); if (!K) { K = keep('skel2' + spell(S) + spell(E), () => { const G = grow(S, E); return { ...G, n: G.n } as Skel; /* counts are read off a class; a stored copy must carry them itself */ }); if (memo.size > 700) memo.clear(); memo.set(k, K); } return K; }
+export const grown = (S: Species, E: Place): Skel => atOnce(growingKept(S, E));
+export function* growingKept(S: Species, E: Place): Generator<undefined, Skel> { const k = S.name + JSON.stringify(E); let K = memo.get(k); if (!K) { K = yield* keeping('skel2' + spell(S) + spell(E), function* () { const G = yield* growing(S, E); return { ...G, n: G.n } as Skel; /* counts are read off a class; a stored copy must carry them itself */ }); if (memo.size > 700) memo.clear(); memo.set(k, K); } return K; }
 export interface Draw { eye: V3; /** Metres at which each level starts: whole, few-sided, quarter of the leaves, cells. */ near?: [number, number, number, number?]; look?: Look; looks?: (s: Stem) => Look; place?: Partial<Place>; fine?: number; /** Trees at every distance come from the shared set, and two levels blend over a range of distance: for moving cameras. */ blend?: boolean; /** Height eaten clean by animals, m. */ browse?: number; /** Moves everything to time t. */ wind?: { at: WindAt; t: number } }
 /** The shared tree that stands for a stem, its age class and where it goes. The same at every level when `blend` is set. */
 export function sharedForm(s: Pick<Stem, 'S' | 'bush' | 'id' | 'age' | 'crowd' | 'T' | 'wet' | 'snag'>, L: number, o: Pick<Draw, 'browse' | 'blend' | 'place'>) {

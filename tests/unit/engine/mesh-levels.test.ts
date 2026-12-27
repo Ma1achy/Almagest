@@ -15,6 +15,18 @@ import type { AnyKind, Made } from '../../../src/engine/kind';
 const sheet = (z: number, side = 1): Faces => ({
   p: Float32Array.of(0, 0, z, side, 0, z, side, side, z, 0, side, z), f: Uint32Array.of(0, 1, 2, 2, 3, 0),
 });
+it('joins the corners of a ball that its faces share, at every fineness', () => {
+  for (let n = 1; n <= 32; n++) {
+    const { points, index } = ballMesh(n), edges = new Map<string, number>();
+    for (let i = 0; i < index.length; i++) {
+      const next = i % 3 === 2 ? i - 2 : i + 1, key = [index[i]!, index[next]!].sort((a, b) => a - b).join();
+      edges.set(key, (edges.get(key) ?? 0) + 1);
+    }
+    expect(points, `n = ${n}`).toHaveLength(10 * n * n + 2);
+    expect([...edges.values()].filter(k => k !== 2), `n = ${n}`).toEqual([]);
+  }
+});
+
 it('measures both directions, including a missing surface, and separates coverage and incident light', () => {
   const near = sheet(0), raised = sheet(.25), half = sheet(0, .5);
   expect(measure(near, raised).lengthM).toBe(.25);

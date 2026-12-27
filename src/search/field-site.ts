@@ -1,4 +1,8 @@
 import { livingPlanet } from '../kinds/planet/living/of-body';
+import { lapse } from '../kinds/planet/living/globe';
+import { wet, type Planet } from '../kinds/planet/living/record';
+import { groundHeight, type World } from '../kinds/planet/land/relief';
+import { buildWorldClimate, climateRecordFromPlanet, type WorldClimate } from '../makers/land/climate';
 import { faceOf } from '../core/cube';
 import { fieldsWith, groundOfCell, worldFor } from '../engine/fields/near';
 import { landOf, lives } from '../engine/body/system';
@@ -36,8 +40,20 @@ export interface FieldPoint {
   discKpc?: Vec3;
   systemM?: Vec3;
   altitudeM?: number;
+  depthBar?: number;
+  depthM?: number;
   dir?: Vec3;
   groundLevel?: number;
+}
+
+const climates = new WeakMap<World, WorldClimate>();
+export function climateOver(w: World, p: Planet): WorldClimate {
+  const had = climates.get(w);
+  if (had) return had;
+  const high = groundHeight(w, 0), laws = { lapseKM: lapse(p), hasWater: wet(p) };
+  const made = buildWorldClimate(climateRecordFromPlanet(p, w.radiusM, laws), d => high([...d]));
+  climates.set(w, made);
+  return made;
 }
 
 function once<T>(make: () => T) {
@@ -110,6 +126,14 @@ export class FieldSource {
     });
     const world = once(() => land() && worldFor(land()!, body()!.radius));
     const living = () => world()?.living;
+    const climate = once(() => {
+      const b = body(), sys = system();
+      if (!b || !sys || planet()?.giant || !(b.air > 0 || (planet()?.pressure ?? 0) > 0)) return;
+      const l = living();
+      if (l) return l.globe.seasonal;
+      const w = world();
+      return w && climateOver(w, livingPlanet(sys, b));
+    });
     const plants = once(() => living()?.grown ? growthOf(living()!) : undefined);
     const cells = new Map<string, ReturnType<typeof fieldsWith>>();
     function ground(dir: Vec3, level = causeLevel(body()!.radius)) {
@@ -125,7 +149,7 @@ export class FieldSource {
       return { fields: cells.get(key)!, point: { body: frame, radiusM, dir } };
     }
     return { address, time, source: this, record, history, disc, regions, star, birth, system, where,
-      sun, suns, body, orbitHost, mix, planet, land, world, living, plants, ground };
+      sun, suns, body, orbitHost, mix, planet, land, world, living, climate, plants, ground };
   }
 }
 

@@ -59,11 +59,12 @@ function fixture() {
   expect(host.regions().has(host.address.region!)).toBe(true);
   expect(host.system()!.belts.some(b => b.id === host.address.belt)).toBe(true);
   const level = causeLevel(host.body()!.radius), step = 2 / (CELLS * 2 ** level);
-  const u = .75 + 8 * step, v = -.5 + 8 * step;
+  // source: seed 1, A1: woodland some 500 m up; face 0 is all sea.
+  const face = 1, u = -.75 + 8 * step, v = 8 * step;
   const radius = host.record()!.galaxy.discScale;
   const point = {
     webMpc: mpcOf(host.record()!.place), discKpc: [radius, 0, 0] as [number, number, number],
-    systemM: host.where()!.get(host.body()!.id)!, dir: direction(0, u, v), groundLevel: level,
+    systemM: host.where()!.get(host.body()!.id)!, dir: direction(face, u, v), groundLevel: level,
   };
   const pages = new Map<string, FieldPage[]>();
   function read(id: string) {
@@ -74,7 +75,7 @@ function fixture() {
     const view: FieldView = {
       side: surface ? 5 : 13, halfKpc: radius * 4, halfMpc: 4 * spacing(TIDE), halfM: 2 * host.body()!.orbit!.a,
       centre: { webMpc: point.webMpc, groundLevel: level }, pointer: point, eye: { ...point, discKpc: [0, 0, 0] },
-      ...surface && { face: 0, u, v, halfFace: 2 * step },
+      ...surface && { face, u, v, halfFace: 2 * step },
     };
     const first = fieldPage(host, field.id, view), list = [first];
     if (first.pointer?.state === 'not in yet') expect(first.pointer.value).toBeNull();
@@ -85,12 +86,12 @@ function fixture() {
       expect(p.rgba).toHaveLength(4 * p.values.length);
       if (!field.sample) expect(p.key).toHaveLength(0);
       if (p.side) expect(p.values).toHaveLength(p.side ** 2);
-      if (surface && p.pointer?.value != null) expect(p.values[12]).toBe(p.pointer.value);
+      if (surface && p.pointer?.value != null) expect(p.labels.length ? p.labels[p.values[12]!] : p.values[12]).toBe(p.pointer.value);
     }
     pages.set(field.id, list);
     return first;
   }
-  return { host, point, u, v, level, step, read, pages };
+  return { host, point, face, u, v, level, step, read, pages };
 }
 let sample: ReturnType<typeof fixture>;
 beforeAll(() => { sample = fixture(); }, 180000);
@@ -106,7 +107,7 @@ it.each(scales)('samples the %s fields into finite colour and position buffers',
 }, 180000);
 
 it('checks the budgets, clock and terrain against their makers and exports the sample', () => {
-  const { host, point, u, v, level, step, read, pages } = sample;
+  const { host, point, face, u, v, level, step, read, pages } = sample;
   const gas = host.disc()!.gas!, { profiles, rings } = gas.tables;
   for (const k of ['mHI', 'mH2'] as const) {
     expect(rings.reduce((sum, r) => sum + r[k], 0) / profiles.masses[k]).toBeCloseTo(1, 9);
@@ -133,15 +134,15 @@ it('checks the budgets, clock and terrain against their makers and exports the s
   expect(after).not.toEqual(before);
   const delta = Math.hypot(...now.map((x, i) => after[i]! + before[i]! - 2 * x));
   expect(delta / host.body()!.orbit!.a).toBeLessThan(1e-8);
-  const dir = direction(0, u, v);
+  const dir = direction(face, u, v);
   const height = (groundLevel: number) => fieldAnswer(host, 'ground.height', { dir, groundLevel }).value as number;
   for (const l of [level, level + 1]) {
     const n = CELLS / 2 * 2 ** l, x = Math.round((u + 1) * n), y = Math.round((v + 1) * n);
-    const own = sheet(host.world()!, 0, l, x, y, 1, 1);
+    const own = sheet(host.world()!, face, l, x, y, 1, 1);
     expect(height(l)).toBeCloseTo(own.h[0]!, 5);
   }
   expect(Math.abs(height(level) - height(level + 1))).toBeLessThan(texelM(host.body()!.radius, level + 1));
-  const fine = fieldPage(host, 'ground.height', { side: 9, u, v, halfFace: 2 * step, centre: { groundLevel: level } });
+  const fine = fieldPage(host, 'ground.height', { side: 9, face, u, v, halfFace: 2 * step, centre: { groundLevel: level } });
   for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) {
     expect(read('ground.height').values[j * 5 + i]).toBe(fine.values[j * 18 + i * 2]);
   }

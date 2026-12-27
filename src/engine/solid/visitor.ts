@@ -5,7 +5,7 @@
  */
 import { cos, exp, sin } from '../../universe/det';
 import type { Matter } from './ground';
-import { SKIN, type Body, type Space, type Touch } from './space';
+import { SKIN, TOO_LONG, type Body, type Space, type Touch } from './space';
 import { add, along, carry, clamp, cross, dot, flat, into, len, mul, outOf, sub, unit, type V3 } from './vec';
 
 export const STEPS = 120, DT = 1 / STEPS;
@@ -205,10 +205,10 @@ function wishWay(s: Visitor, wish: Wish, up: V3): V3 {
 
 /** What is under the feet: the support itself, and whether a foot holds on it. A thin probe sees the face behind an edge the round body rests on. */
 function footing(w: World, s: Visitor, hit: Touch, up: V3): { m: Matter; n: V3; ok: boolean } {
-  const { space } = w, R = space.contents.relief.radiusM, m: Matter = hit.what === 'ground' ? space.ground.matter(up, len(s.eye) - s.high - R) : { what: hit.what, hold: hit.grip ?? 0.9, slide: 0.6 * (hit.grip ?? 0.9) };
+  const { space } = w, m = space.matterAt(hit, bodyOf(s).body.r);
   if (holds(hit.n, up, m)) return { m, n: hit.n, ok: true };
   const foot = along(s.eye, up, 0.1 - s.high), q = space.sweep(foot, mul(up, -0.1 - STEP_UP), { r: 0.04, tall: 0, up });
-  if (q && dot(q.n, up) > 0.5) { const o = q.what === 'ground' ? m : { what: q.what, hold: q.grip ?? 0.9, slide: 0.6 }; if (holds(q.n, up, o)) return { m: o, n: q.n, ok: true }; }
+  if (q && dot(q.n, up) > 0.5) { const o = space.matterAt(q, 0.04); if (holds(q.n, up, o)) return { m: o, n: q.n, ok: true }; }
   return { m, n: hit.n, ok: false };
 }
 
@@ -344,7 +344,7 @@ function fly(w: World, s: Visitor, wish: Wish, set: Settings): void {
   if (set.through) { s.eye = along(s.eye, s.v, DT); return; }
   // Soft resistance: what it would meet within half a second stands as a plane, and the speed towards that is held to the way left over 0.4 s.
   // The rest is turned along it, so a dive becomes a skim and a wall a slide.
-  if (s.step % 3 === 0 || !s.guard) { const q = len(s.v) > 0.5 ? space.sweep(s.eye, mul(s.v, 0.5), { r: BALL, tall: 0, up }) : undefined; s.guard = q && q.what !== 'too long a way' ? { n: q.n, at: dot(q.at, q.n) } : undefined; }
+  if (s.step % 3 === 0 || !s.guard) { const q = len(s.v) > 0.5 ? space.sweep(s.eye, mul(s.v, 0.5), { r: BALL, tall: 0, up }) : undefined; s.guard = q && q.what !== TOO_LONG ? { n: q.n, at: dot(q.at, q.n) } : undefined; }
   if (s.guard) {
     const n = s.guard.n, left = Math.max(dot(s.eye, n) - s.guard.at - 0.3, 0), toward = -dot(s.v, n), may = left / 0.4 + 0.15;
     if (toward > may) { const before = len(s.v), t = along(s.v, n, toward), m = len(t); s.v = along(m > 0.2 * before ? mul(t, Math.min(Math.sqrt(Math.max(before * before - may * may, 0)) / m, 1 + 0.02)) : t, n, -may); }

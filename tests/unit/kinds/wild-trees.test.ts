@@ -2,7 +2,7 @@
 import { expect, it } from 'vitest';
 import { childOf } from '../../../src/core/chain';
 import { SUBSTANCES } from '../../../src/engine/matter/substances';
-import { leafMix, paintMix } from '../../../src/engine/matter/wild';
+import { leafMix, paintMix } from '../../../src/makers/stuffs/wild';
 import { leafColour } from '../../../src/core/pigment';
 import { half } from '../../../src/makers/flora/old/leaf';
 import { TREES } from '../../../src/makers/flora/trees/all';

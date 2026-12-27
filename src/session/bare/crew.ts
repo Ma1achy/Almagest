@@ -1,0 +1,10 @@
+import { supplyWorkers, work } from '../../engine/work';
+import { drawnMaker } from '../../kinds/planet/land/page-maker';
+import { FlatBodies } from './bodies';
+import { SIDE } from './ground';
+import type { News } from './held-ground';
+
+export function pageCrew(wake: (news?: News) => void) {
+  supplyWorkers(() => new Worker(new URL('./crew.worker.ts', import.meta.url), { type: 'module' }));
+  return { jobs: work(), ground: new FlatBodies((pages, map) => { wake(pages || map ? { pages, map } : undefined); }, () => drawnMaker(SIDE)) };
+}

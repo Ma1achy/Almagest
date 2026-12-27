@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { expect, it } from 'vitest';
+import { codeHash } from '../code-hash';
 import { pageWords } from '../../src/kinds/weather/columns/pass';
 import { openState, packState, WEATHER_MAKER, Weather } from '../../src/kinds/weather/core';
 import { spanCount, WORDS } from '../../src/kinds/weather/march/sky';
@@ -32,8 +33,7 @@ it('a climate goes on from its shipped state with the same bits', () => {
   expect(state).toHaveLength(2 + (4 * 9 + 8) * 32 * 16); expect(Buffer.from(then.out().buffer).equals(Buffer.from(whole.out().buffer))).toBe(true);
 }, 120000);
 it('are the old files: whoever changes one changes the pictures', () => {
-  const hash = createHash('sha256'); for (const n of ['anvil', 'clouds', 'cyclone', 'fog', 'gcm', 'grow', 'noise', 'relief', 'sunvol']) hash.update(src(n));
-  expect(hash.digest('hex').slice(0, 12)).toBe('2a957f7c8862');
+  expect(codeHash('rs', ...['anvil', 'clouds', 'cyclone', 'fog', 'gcm', 'grow', 'noise', 'relief', 'sunvol'].map(n => src(n).toString()))).toBe('73ecc9213c66d60c');
 });
 it('the page pass gets the settings that the old program gave it', () => {
   // `wgsl --lon -96 --lat -45 --half 60 --size 64 --hours 49.3` of planet-clouds-4 wrote these.

@@ -27,6 +27,7 @@ export interface Row {
   picture?: Picture;
   /** A word before the name (how far, what it is), and the small picture after it. */ lead?: string; sign?: Sign;
   /** How large or high it is: on the bottom line while it is lit. */ size?: string;
+  group?: string; differs?: string;
   /** Said to those who hear the page. */ says?: string;
   /** The ball of this system that is meant, or a place on the ground: shown in the scene while the line is lit. */ goal?: string; /** What Right does, where the line cannot be turned. */ right?: [name: string, go: () => void]; spot?: [lat: number, lon: number];
   /** While several are chosen: whether this one is. */ chosen?: boolean;

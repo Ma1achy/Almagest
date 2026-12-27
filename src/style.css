@@ -1,10 +1,17 @@
 :root { color-scheme: dark; }
 * { box-sizing: border-box; }
+/* Nothing beneath the fingers moves, grows or is marked. */
+html, body { overscroll-behavior: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+#edges { position: fixed; visibility: hidden; pointer-events: none; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 html, body, #viewport-root { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #050609; color: #fff; }
 #viewport-root { position: relative; }
 #galaxy-canvas, #debug-overlay, #view-picture:not([hidden]) { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #galaxy-canvas { touch-action: none; outline: none; cursor: crosshair; }
 #debug-overlay, #view-picture { pointer-events: none; }
+/* A page of a phone drawn up over the whole picture: the picture itself goes down by about a stop, evenly, so that the letters read. */
+#galaxy-canvas { transition: opacity .35s ease-in-out; }
+.lowered #galaxy-canvas { opacity: .7; }
+@media (prefers-reduced-motion: reduce) { #galaxy-canvas { transition: none; } }
 
 /* The start: one dark screen until the first whole picture is at rest, then a soft fade into it. */
 #veil { position: absolute; inset: 0; background: #050609; transition: opacity .9s ease-in-out; }

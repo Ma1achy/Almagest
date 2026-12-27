@@ -78,8 +78,8 @@ describe('moons are worlds', () => {
     for (const { s, b } of cold.sort((x, y) => x.b.air / gravity(x.b) - y.b.air / gravity(y.b)).slice(-30)) {
       const f = systemFrame(s, sceneFrame(1), [0, 0, 0]), at = placed(s, f, 0n, null, 32, b.id).spheres.find(q => q.id === b.id)!, from = (radii: number) => placed(s, f, 0n, [at.position[0] + radii * b.radius, at.position[1], at.position[2]], 32, b.id).spheres.find(q => q.id === b.id)!, x = from(5);
       expect(x.air!.pressurePa).toBe(b.air); expect(x.air!.dust.depth).toBeGreaterThan(0); expect(x.air!.dust.depth).toBeLessThanOrEqual(4.5); expect(x.planet).toBeUndefined();
-      // Near by it has the ground that the law of ice gives it (engine/body/grown.ts), and no other grain; from afar it is a plain ball, as before.
-      expect(x.land!.made).toMatchObject({ grown: 'ice' }); expect(x.land!.close).toBeUndefined(); expect(from(800).land).toBeUndefined();
+      // It has the ground that the law of ice gives it (engine/body/grown.ts), and no other grain, from any distance: how finely it is drawn is asked by its size on the picture.
+      expect(x.land!.made).toMatchObject({ grown: 'ice' }); expect(x.land!.close).toBeUndefined(); expect(from(800).land).toEqual(x.land);
       expect(x.air!.dust.depth).toBeGreaterThanOrEqual(.999 * last[1]); last = [b.air, x.air!.dust.depth];
     }
   });

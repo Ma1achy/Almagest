@@ -6,7 +6,7 @@ import { ready, type Look } from './tree';
 import type { Species } from './grow';
 import type { Stem } from './place';
 import { type Fallen, type Land, type Wood } from '../sites/causes/stand';
-import { clumps, even } from '../sites/causes/points';
+import { clumps, even, within } from '../sites/causes/points';
 import { litterMass } from '../sites/causes/cause';
 import type { Country } from '../sites/causes/land';
 const U = (id: number, k: number) => (hash4(id, k, 5, 3) & 0xffffff) / 0x1000000;
@@ -52,7 +52,7 @@ export function stonePositions(L: Land, o: Lie & { much: number; max?: number },
   const e = o.eye;
   for (let q = 0; q < 6; q++) {
     const s0 = (o.max ?? 0.7) * 0.5 ** q, per = o.much * 0.010 * 2 ** (2.4 * q) * (0.7 / (o.max ?? 0.7)) ** 1.2, reach = Math.min(s0 * 420, 260);
-    for (const p of clumps(L.seed + 62, 10 + q, per, 5, 2.5 + 4 * s0, e[0] - reach, e[1] - reach, e[0] + reach, e[1] + reach, clip)) {
+    for (const p of clumps(L.seed + 62, 10 + q, per, 5, 2.5 + 4 * s0, e[0] - reach, e[1] - reach, e[0] + reach, e[1] + reach, clip && within(clip))) {
       const d = Math.hypot(p.x - e[0], p.y - e[1]);
       if (d > reach || d < s0 + 0.5 || !seen(o, p.x, p.y)) continue;
       const a = L.at(p.x, p.y), sl = Math.hypot(a.gx, a.gy);

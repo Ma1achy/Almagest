@@ -6,11 +6,11 @@
 import { readPage, type PageData } from '../data';
 import { add, clamp, cross, dot, hash4, mix, noise, sat, scale, smooth, unit } from '../../../makers/land/noise';
 import type { V3 } from '../../../core/sunlight';
-import { A, N, broad, eastOf, large, lapse, meanWind, readAt, cellEdge, type Globe } from './globe';
+import { A, N, broad, eastOf, large, lapse, readAt, cellEdge, type Globe } from './globe';
 import { wet, type Planet } from './record';
 import { fogAt, type Fog, type SunWay } from './fog';
 import { LandUnder } from './under';
-void N; void meanWind;
+void N;
 
 export const MAP = [512, 256] as const;
 /** Two layers, 8 bits: heaped, layered and high cloud, sea ice; warmth over 400 K, rain over 8 m, wind over 40 m/s, full. Longitude by sine of latitude. */

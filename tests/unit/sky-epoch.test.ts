@@ -214,6 +214,8 @@ it('asks the catalogue to recover the emission time left out of the shipped rows
   const home = sky.recordNow(HOME, TODAY.eta);
   const origin = placeOf([home.place.cell[0] + 25, home.place.cell[1], home.place.cell[2]]);
   const shipped = x.rows(0, 0);
+  // The clock stands, so that the rows are published within the first frame's share on any machine.
+  const timer = vi.spyOn(performance, 'now').mockReturnValue(0);
   const opening = u.open(undefined, undefined, async () => ({ from: origin, looks: [], entries: shipped }));
   await stage(TODAY.eta); await opening;
   const request = u.record({ galaxy: HOME }), call = x.take('record');
@@ -222,7 +224,7 @@ it('asks the catalogue to recover the emission time left out of the shipped rows
   x.reply(call, answer);
   expect((await request).eta).toBeLessThan(TODAY.eta);
   expect(answer).toEqual(sky.recordNow(HOME, answer.eta));
-  u.close();
+  u.close(); timer.mockRestore();
 });
 
 it('changes the field survey epoch with ticks and restores the original field and record exactly', () => {
@@ -288,14 +290,16 @@ it('keeps an edit made while the replacement scene is waiting for its first rows
   const then = nowIn(NONE, past);
   clock.now = past; u.tick(0); await stage(then.eta);
   const previous = cone('look', then.eta);
-  host.params.seed++;
+  host.params.dust += .1;
   const edited = structuredClone(host.params);
   u.edited(); u.tick(0);
   reply(previous, rows(then.eta, 3));
   await stage(then.eta);
   reply(cone('look', then.eta), rows(then.eta, 1)); await flush(); u.tick(0);
   expect(u.stage.own).toBe(true);
-  expect(u.stage.record).toBeUndefined();
+  // An edited galaxy of the catalogue keeps its address.
+  expect(u.stage.record).toBeDefined();
+  expect(host.obs.universeAt).toBe(keyOf(HOME));
   expect(u.stage.params).toEqual(edited);
   expect(u.catalogue().list.map(s => s.key)).toEqual([keyOf(HOME), keyOf(KEPT[1]!.at)]);
   u.close();

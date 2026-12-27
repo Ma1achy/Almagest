@@ -69,13 +69,13 @@ export function family(name: Name, path: Path, m: Moment, least: number, keep = 
   if (top * 0.999 < least) return out;
   for (const a of arrivals(name, path, T_NOW, { bins: binsFor(top, least), least, keep })) {
     if (a.merges <= m.t) continue;
-    const own = pathOf(a.name, a.halo, a.z), at = orbit(a, path, m);
+    const own = pathOf(a.name, a.halo, a.z, path.causes), at = orbit(a, path, m);
     out.push({ name: a.name, path: own, slots: [a.slot], from: a, into: path, at });
     // what fell into it before it fell in itself comes along
     if (a.halo > 3 * least) for (const b of arrivals(a.name, own, a.t, { bins: binsFor(a.halo, least), least })) {
       if (b.merges <= m.t) continue;
       const w = orbit(b, own, m);
-      out.push({ name: b.name, path: pathOf(b.name, b.halo, b.z), slots: [a.slot, b.slot], from: b, into: own, at: [at[0] + w[0], at[1] + w[1], at[2] + w[2]] });
+      out.push({ name: b.name, path: pathOf(b.name, b.halo, b.z, path.causes), slots: [a.slot, b.slot], from: b, into: own, at: [at[0] + w[0], at[1] + w[1], at[2] + w[2]] });
     }
   }
   return out;
@@ -93,7 +93,7 @@ export function memberAt(name: Name, path: Path, slots: readonly number[], m: Mo
     }
     reached.push(s);
     const w = orbit(a, p, m);
-    at = [at[0] + w[0], at[1] + w[1], at[2] + w[2]]; from = a; into = p; until = a.t; n = a.name; p = pathOf(a.name, a.halo, a.z);
+    at = [at[0] + w[0], at[1] + w[1], at[2] + w[2]]; from = a; into = p; until = a.t; n = a.name; p = pathOf(a.name, a.halo, a.z, path.causes);
   }
   return { name: n, path: p, slots: reached, from, into, at };
 }

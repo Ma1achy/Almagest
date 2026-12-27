@@ -22,7 +22,7 @@ export function layoutsOf(k: AnyKind): { row: RowLayout; piece: RowLayout } {
 /** The shader text of one kind, without a host. It needs `var<storage, read> pool: array<u32>` and matter's own table. */
 export function kindCode(k: AnyKind): string {
   const { row, piece } = layoutsOf(k), name = wgslName(k.id);
-  return [kindWgsl, headCode(), matterCode(FAMILIES, new Set(k.matter ?? [])), row.wgsl(name), piece.fields.length ? piece.wgsl(`${name}_piece`) : '', k.gpu.wgsl].join('\n');
+  return [kindWgsl, headCode(), matterCode(FAMILIES, new Set(k.matter ?? [])), row.wgsl(name), piece.fields.length ? piece.wgsl(`${name}_piece`) : '', k.gpu!.wgsl].join('\n');
 }
 
 /** All values of an item's row at a moment, in these bands. */

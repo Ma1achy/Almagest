@@ -15,7 +15,7 @@ import { pastIce, sumsOf } from '../../src/kinds/ring/bands';
 import { ACROSS } from '../../src/kinds/ring/ring';
 import { tree } from '../../src/kinds/tree';
 import { lightTable, starLight, surfacesOf } from '../../src/kinds/star/star-light';
-import { sunLaws } from '../../src/kinds/star/sun-rows';
+import { sunLaws } from '../../src/makers/field/sun-rows';
 import { generateProceduralSplats, PRESETS } from '../../src/makers/galaxy/procedural';
 import sun from '../../tests/unit/data-star-light.json';
 

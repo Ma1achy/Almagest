@@ -1,3 +1,4 @@
+import { hubbleOver100, lightSpeedKmS } from './cosmic-numbers';
 // astropy.cosmology.Planck18 (Planck 2018 VI, Table 2, final column).
 // Reproduce FlatLambdaCDM.efunc including the two massless species and
 // Komatsu et al. (2011) fit for the 0.06 eV neutrino. Constants extracted
@@ -15,5 +16,5 @@ export function luminosityDistanceMpc(z: number): number {
   const n = 128;
   let sum = inverseE(1) + inverseE(1 + z);
   for (let i = 1; i < n; i++) sum += (i % 2 ? 4 : 2) * inverseE(1 + z * i / n);
-  return (1 + z) * (299792.458 / 67.66) * z * sum / (3 * n);
+  return (1 + z) * (lightSpeedKmS / (100 * hubbleOver100)) * z * sum / (3 * n);
 }

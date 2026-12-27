@@ -1,3 +1,4 @@
+import * as det from '../det';
 import { atomicMassU as atom, emptyInventory, totalMass } from '../elements';
 import type { Gathered } from './gather';
 import { molecularIce } from './grains';
@@ -11,12 +12,12 @@ const mobile = Object.keys(surface) as (keyof typeof surface)[];
 
 // source: Wang et al. (2019) empirical rocky depletion trend f = (Tc / 1391 K)^3.676,
 // Lodders (2003) Na condensation at 958 K, from memory. Transfer to melted bodies is a prior.
-const retainedSodium = (958 / 1391) ** 3.676;
+const retainedSodium = det.pow(958 / 1391, 3.676);
 
 // source: Fe–FeS eutectic ~31 wt% S at low pressure, terrestrial core ~1.9% (McDonough
 // 2003, from memory). Empirical inverse concentration linear in hydrostatic pressure GM²/R⁴.
 function coreSulphur(massEarth: number, radiusEarth: number) {
-  const pressureRatio = massEarth ** 2 / radiusEarth ** 4;
+  const pressureRatio = massEarth ** 2 / det.whole(radiusEarth, 4);
   return 1 / (1 / .31 + pressureRatio * (1 / .019 - 1 / .31));
 }
 

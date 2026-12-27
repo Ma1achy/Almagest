@@ -1,5 +1,4 @@
-import { GEAR_TABS, type Digicam, type Page } from './digicam';
-import type { Engine } from './engine';
+import { type Digicam, type Page } from './digicam';
 import { albumLines, choicesOf, proofRows, rowOf, type Picture, type Row } from './rows';
 import * as say from './say';
 import type { Control } from './schema';
@@ -65,7 +64,7 @@ export function pathRow(m: Digicam): Row { return { id: 'path', name: 'Signal pa
 
 export function deviceRow(m: Digicam): Row {
   const S = m.engine!.session;
-  return { id: 'device', name: 'Camera', text: m.engine!.film.deviceInUse(S), run: () => m.open('devices', { tab: Math.max(0, ['Looks', 'Telescopes', 'Film', 'Other'].indexOf(m.engine!.film.devices(S).find(d => d.inUse)?.group ?? 'Looks')) }, true), does: 'List', step: d => m.nextDevice(d) };
+  return { id: 'device', name: 'Camera', text: m.engine!.film.deviceInUse(S), run: () => m.open('devices', {}, true), does: 'List', step: d => m.nextDevice(d) };
 }
 
 export function programRow(m: Digicam): Row {
@@ -78,9 +77,7 @@ export function nextDevice(m: Digicam, d: number) {
   e.history.edit(() => e.film.useDevice(e.session, n.device)); e.session.customBands = [...e.session.obs.bandIds]; e.changed();
 }
 
-function onFilm(m: Digicam, id: Parameters<Engine['previews']['film']>[0]) { return () => m.engine!.previews.film(id); }
 function passBy(m: Digicam, past: boolean) { const e = m.engine!; e.history.edit(() => e.film.passBy(e.session, past)); e.changed(); m.sound('ok'); }
-function partRows(m: Digicam): Row[] { const S = m.engine!.session; return m.engine!.film.onFilm(S) ? m.engine!.film.SLOTS.map(([slot, name]) => ({ id: 'slot-' + slot, name, text: m.engine!.film.partName(S, slot), run: () => m.open('parts', { slot }, true), does: 'List' })) : []; }
 function starRow(m: Digicam): Row[] {
   const e = m.engine!, star = e.aheadStar();
   return star ? [{ id: 'go-star', name: 'Star ahead', text: say.length(star.distance * e.unitM), run: () => { m.page = null; m.back = []; m.sound('ok'); e.goStar(star); m.tell('Star ahead'); }, does: 'Go' }] : [];
@@ -92,9 +89,9 @@ export function pageRows(m: Digicam, p: Page): Row[] {
   if (p.id === 'maps') return m.worlds!.rows();
   const S = e.session;
   if (p.id === 'choice') return choicesOf(e.control(p.control!)!, m.edits, () => { m.page = m.back.pop() ?? null; m.sound('ok'); m.touch(); });
-  if (p.id === 'devices') return [...m.tabs(p)[p.tab] === 'Film' ? [m.camera!.automatic()] : [], ...e.film.devices(S).filter(d => d.group === m.tabs(p)[p.tab]).map(d => ({ id: 'device-' + d.name, name: d.name, lit: d.inUse, ...(d.group === 'Telescopes' ? { bands: e.film.bandsOf(d.device) } : {}), ...(d.group === 'Film' && 'film' in d.device ? { image: onFilm(m, d.device.film), sign: { kind: 'picture' as const } } : {}), does: 'Use', run: () => { m.sound('ok'); e.history.edit(() => e.film.useDevice(S, d.device)); S.customBands = [...S.obs.bandIds]; e.changed(); m.touch(); } }))];
+  if (p.id === 'devices' || p.id === 'films') return m.camera!.list.rows();
   if (p.id === 'parts' && p.slot === 'drawn') return m.drawing!.rows();
-  if (p.id === 'parts') return e.film.onFilm(S) ? [...p.slot === 'stock' ? [m.camera!.automatic()] : [], ...e.film.parts(S, p.slot as 'lens').map(x => ({ id: 'part-' + x.id, name: x.name, text: x.needs ? 'with ' + x.needs : undefined, lit: x.inUse, ...(p.slot === 'stock' && x.film ? { image: onFilm(m, x.film), sign: { kind: 'picture' as const } } : {}), does: 'Use', run: () => { m.sound('ok'); e.history.edit(() => e.film.useFilm(S, x.film!)); e.changed(); m.touch(); } }))] : [];
+  if (p.id === 'parts') return e.film.onFilm(S) ? e.film.parts(S, p.slot as 'lens').map(x => ({ id: 'part-' + x.id, name: x.name, text: x.needs ? 'with ' + x.needs : undefined, lit: x.inUse, does: 'Use', run: () => { m.sound('ok'); e.history.edit(() => e.film.useFilm(S, x.film!)); e.changed(); m.touch(); } })) : [];
   if (p.id === 'path') return e.film.steps(S).map((x): Row => ({ id: 'step-' + x.id, name: x.id, text: x.text, held: x.past, image: () => e.previews.tap(x.tap), run: () => m.open('stage', { slot: x.id }, true), does: 'Open', ...(x.id === 'Propagation' ? { step: () => passBy(m, !x.past), remove: () => passBy(m, !x.past) } : {}) }));
   if (p.id === 'stage') {
     const x = e.film.steps(S).find(s => s.id === p.slot)!, rows = [...(x.id === 'Propagation' ? m.from(['directRadiance']) : []), ...m.from(x.controls), ...x.facts.map(([name, text]): Row => ({ id: 'fact-' + name, name, text }))];
@@ -105,13 +102,9 @@ export function pageRows(m: Digicam, p: Page): Row[] {
     const [, test] = EDIT_TABS[p.sub ?? 0] ?? EDIT_TABS[0]!;
     return [...e.controls.filter(c => test(c) && !NOT_HERE.has(c.id) && (c.visibleWhen?.() ?? true)).map(c => rowOf(c, m.edits)), { id: 'more', name: 'Less', run: () => m.changes!.further(false), does: 'Less', apart: true }];
   }
-  if (p.id === 'gear') {
-    const [name, sec] = GEAR_TABS[p.tab]!, rows: Row[] = [];
-    if (name === 'Camera') rows.push(m.deviceRow(), m.programRow(), ...partRows(m), ...m.camera!.onFilm(), ...m.camera!.lamp(), m.pathRow(), { id: 'pictures', name: 'Pictures', text: String(m.pictures.length), run: () => m.open('places', {}, true), does: 'Open' });
-    if (name === 'Exposure') rows.push(m.programRow());
-    if (name === 'Camera') return [...rows, ...m.from(['focalLength_mm', 'digitalZoom', 'motionBlurStrength'])];
-    return [...rows, ...section(m, c => c.tab === 'observation' && c.section === sec)];
-  }
+  if (p.id === 'gear') return m.camera!.group(p);
+  if (p.id === 'quick') return m.camera!.menuRows();
+  if (p.id === 'camera') return m.camera!.own();
   if (p.id === 'bodies') return e.targets().map((t): Row => ({ id: 'body-' + t.id, name: t.name, text: t.kind, run: () => m.open('body', { slot: t.id }, true), does: 'Open' }));
   if (p.id === 'body') return m.changes?.body(p.slot!) ?? [];
   if (p.id === 'colours') return [m.deviceRow(), ...section(m, c => c.tab === 'observation' && c.section === 'Filters'), ...section(m, c => c.section === 'Other senses')];

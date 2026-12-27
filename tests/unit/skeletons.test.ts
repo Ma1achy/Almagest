@@ -1,0 +1,68 @@
+import { expect, it } from 'vitest';
+import { FlatScene } from '../../src/engine/flat-scene';
+import { Jobs } from '../../src/engine/jobs';
+import { growing } from '../../src/engine/skeleton';
+import { tree } from '../../src/kinds/tree';
+import { farWood } from '../../src/kinds/far-wood';
+import { herb } from '../../src/kinds/herb';
+import { formOf, grownOf, type FormKey } from '../../src/kinds/tree/form';
+import { skeletonOf } from '../../src/makers/flora/axes';
+import { skeletonOf as outlineOf } from '../../src/kinds/herb/skeleton';
+import { Skeletons, WOOD, type Plant } from '../../src/session/bare/skeletons';
+
+const birch: FormKey = { species: 'oak', stand: 2, g: 10 }, kinds = [tree, farWood, herb];
+const plant = (pxPerM: number, from: object = birch): Plant => ({ kind: tree, from, size: 1, turn: [0, 0, 0, 1], at: [0, 0, 0], heightM: 10, pxPerM, frame: 0, offset: [0, 0, 0], axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], metres: 1 });
+const later = () => new Promise(done => setImmediate(done));
+
+it('has every piece of living wood of the very tree at its finest, and hangs together at each level', () => {
+  const { K, reachM } = formOf(birch), { levels, leaves } = skeletonOf(grownOf(birch)), wood = K.r.filter((r, i) => i && K.up[i]! >= 0 && r > 0).length + K.roots.reduce((n, { p }) => n + p.length - 1, 0);
+  expect(levels.at(-1)!.radiiM.length).toBe(wood);
+  expect(leaves.length).toBe(1200);
+  for (const [n, { ends, radiiM, errorM }] of levels.entries()) {
+    expect(ends.length).toBe(6 * radiiM.length);
+    if (n) expect(radiiM.length).toBeGreaterThanOrEqual(levels[n - 1]!.radiiM.length);
+    if (n) expect(errorM).toBeLessThan(levels[n - 1]!.errorM);
+    for (let i = 0; i < ends.length; i += 3) expect(Math.hypot(ends[i]!, ends[i + 1]!, ends[i + 2]!)).toBeLessThanOrEqual(reachM + 1e-3);
+  }
+  // Trunk and main limbs alone.
+  expect(levels[1]!.radiiM.length).toBeGreaterThan(2);
+  expect(levels[1]!.radiiM.length).toBeLessThan(levels.at(-1)!.radiiM.length / 10);
+});
+
+it('leaves a plant its mark until it has grown, then draws more of it the nearer it is', async () => {
+  const source = growing(kinds), jobs = new Jobs({ size: 1, stop() {}, run: async (_s, job, data) => source.jobs![job]!.run(data) as object });
+  const skeletons = new Skeletons(kinds, jobs), out = new FlatScene(), first = plant(4);
+  expect(skeletons.draw(out, [first])).toEqual([first]);
+  expect(out.lines.count).toBe(0);
+  expect(skeletons.missing).toBe(1);
+  await later(); await later();
+  const lines = [4, 20, 100].map(pxPerM => { const out = new FlatScene(); expect(skeletons.draw(out, [plant(pxPerM)])).toEqual([]); return skeletons.lines; });
+  expect(lines[0]).toBeGreaterThan(0);
+  expect(lines[1]).toBeGreaterThan(2 * lines[0]!);
+  expect(lines[2]).toBeGreaterThan(lines[1]!);
+  // Many together stay within what a picture may have.
+  const marks = skeletons.draw(new FlatScene(), Array.from({ length: 500 }, (_, i) => plant(400 / (1 + i / 10))));
+  expect(skeletons.lines).toBeLessThanOrEqual(24_000);
+  expect(skeletons.lines).toBeGreaterThan(6_000);
+  expect(skeletons.drawn).toBeGreaterThan(5);
+  expect(skeletons.drawn + marks.length).toBe(500);
+  jobs.stop();
+});
+
+it('asks for the largest in the picture and lets go of what was left behind', () => {
+  const asked: string[] = [], jobs = new Jobs({ size: 1, stop() {}, run: (_s, _j, data) => { asked.push((data as { from: FormKey }).from.species); return new Promise(() => {}); } });
+  const skeletons = new Skeletons(kinds, jobs), other = (species: string): FormKey => ({ species, stand: 1, g: 10 });
+  skeletons.draw(new FlatScene(), [plant(5, other('oak')), plant(80, other('beech')), plant(20, other('spruce'))]);
+  expect(asked).toEqual(['beech']);
+  expect(jobs.status().waiting).toBe(2);
+  skeletons.draw(new FlatScene(), [plant(5, other('oak'))]);
+  expect(jobs.status().waiting).toBe(1);
+  jobs.stop();
+});
+
+it('gives a small plant the outline of its own mesh', () => {
+  const made = outlineOf({ plant: 'reed', form: 1 });
+  expect(made.levels.at(-1)!.radiiM.length).toBeGreaterThan(3);
+  expect(Math.max(...made.levels.at(-1)!.ends)).toBeGreaterThan(.3);
+  expect(WOOD.map(w => w.fromM)).toEqual([...WOOD.map(w => w.fromM)].sort((a, b) => b - a));
+});

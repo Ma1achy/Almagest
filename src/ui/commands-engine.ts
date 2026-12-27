@@ -7,7 +7,8 @@ import { isNumber, readNumber } from '../names/number';
 import { readHash } from '../names/place';
 import { moment, seconds, steps } from '../universe/clock';
 import { namedPlace } from './by-name';
-import { EYES, type Engine } from './engine';
+import type { Engine } from './engine';
+import { EYES } from './walk';
 import * as say from './say';
 
 export function gotoTarget(e: Engine, raw: string): { ok: boolean; text: string } {

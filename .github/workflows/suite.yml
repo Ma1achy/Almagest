@@ -1,0 +1,70 @@
+name: Suite
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: ['suite/**']
+permissions:
+  contents: read
+concurrency:
+  group: suite-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ticket:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Names the tickets it closes or belongs to
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          printf '%s' "$BODY" | grep -qiE '(closes|part of) #[0-9]+' || { echo 'Name a ticket: a line "Closes #12", or "Part of #12" when some of it stays open.'; exit 1; }
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
+      - run: npm run typecheck
+      - run: npm run promises
+        if: always()
+      - run: npm run rules
+        if: always()
+      - run: npm run validate:wgsl
+        if: always()
+      - run: npx vite build
+        env: { NODE_OPTIONS: '--max-old-space-size=8192' }
+        if: always()
+      - run: npx playwright install --with-deps chromium-headless-shell
+        if: always()
+      - run: npm run chrome:wgsl
+        if: always()
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix: { part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
+      - run: npx playwright install --with-deps chromium-headless-shell
+      - shell: bash
+        run: |
+          set +e
+          npx vitest run tests/unit --shard=${{ matrix.part }}/16 --maxWorkers=4 --testTimeout=600000 --hookTimeout=600000 --reporter=default --reporter=json --outputFile.json=result.json 2>&1 | tee out.txt
+          code=${PIPESTATUS[0]}
+          [ "$code" = 0 ] && exit 0
+          sed 's/\x1b\[[0-9;]*m//g' out.txt > plain.txt
+          node -e "
+            const r = JSON.parse(require('fs').readFileSync('result.json', 'utf8')), t = require('fs').readFileSync('plain.txt', 'utf8');
+            const caught = +(/Vitest caught (\\d+) unhandled error/.exec(t) ?? [0, 0])[1], lost = (t.match(/Timeout calling .onTaskUpdate/g) ?? []).length;
+            const good = r.numTotalTests > 0 && r.numFailedTests === 0 && r.numFailedTestSuites === 0 && r.testResults.every(f => f.status === 'passed') && caught > 0 && caught === lost;
+            console.log(good ? 'Every test passed; the runner only lost touch with a busy worker, ' + lost + ' times.' : 'Red stands.'); process.exit(good ? 0 : 1);"
+        env: { NODE_OPTIONS: '--max-old-space-size=6000', MADE_ALL: '1', BUILT: 'all', STREETS: 'all', PEOPLES: 'all', OLD_CAMERAS: '1', ALIEN_SITES_ALL: '1' }

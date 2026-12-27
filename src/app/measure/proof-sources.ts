@@ -78,7 +78,7 @@ export class ProofSources {
     if (star) {
       const live = host.star, number = live && numberOf({ galaxy, star: live });
       if (!number || !saved?.star || !system || live?.seed !== star.seed || system.spec.seed !== star.seed ||
-          number !== numberOf({ galaxy, star }) || saved.bent || Object.keys(saved.edits ?? {}).length ||
+          number !== numberOf({ galaxy, star }) || saved.bent || Object.keys(host.edits).length ||
           JSON.stringify(system.bodies) !== this.bodies)
         throw new Unverified('The system is missing, edited or outside the catalogue star field.');
       this.sources.add('System ' + system.spec.seed + ' at ' + number);

@@ -239,6 +239,7 @@ export class Hands {
           x += gx; y += gy;
           if (o && !dry) { o[0] -= gx; o[1] -= gy; if (!o[0] && !o[1]) this.owed.delete(a.id); }
         }
+        else if (o && !dry) this.owed.delete(a.id);
       }
       const to = isAmount(a) ? AMOUNT : LEVEL; x = round(x, to); y = round(y, to);
       if (a.kind === 'axis') { if (x) axes[a.id] = x; } else if (x || y) pairs[a.id] = [x, y];

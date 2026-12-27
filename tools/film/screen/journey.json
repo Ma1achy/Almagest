@@ -1,0 +1,10 @@
+[
+  ["hand", "wait", "3"],
+  ["hand", "drag", "500,400", "900,430", "4"],
+  ["hand", "wheel", "700,450", "-300"],
+  ["hand", "press", "Nearest ground"],
+  ["hand", "wait", "20"],
+  ["hand", "keys", "w", "4"],
+  ["hand", "drag", "900,450", "600,430", "3"],
+  ["hand", "wait", "2"]
+]

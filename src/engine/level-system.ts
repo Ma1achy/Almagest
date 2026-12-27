@@ -52,9 +52,10 @@ export function systems(scene: BodyScene | null, leastPx?: (sun: boolean) => num
     },
     size({ sphere, distanceM, ring }) {
       const radiusM = ring ? sphere.ring!.outer : sphere.radiusM;
-      return { radiusM, distanceM, errorM: !ring && sphere.land ? radiusM / LAND_PX : 0 };
+      const patchable = !ring && !!(sphere.land || sphere.planet?.giant);
+      return { radiusM, distanceM, errorM: patchable ? radiusM / LAND_PX : 0 };
     },
-    children: body => body.view && body.sphere.land && !body.ring ? ['ground'] : [],
+    children: body => body.view && !body.ring && (body.sphere.land || body.sphere.planet?.giant) ? ['ground'] : [],
     flat({ sphere, system, own, ring: isRing }, _, out, radiusPx) {
       const { position, radiusM } = sphere;
       const sun = sphere.albedo === undefined, colour = sun ? heatColour(sphere.temperatureK) : planetColour;

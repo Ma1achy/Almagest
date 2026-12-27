@@ -1,0 +1,82 @@
+import type { V3 } from '../../../core/sunlight';
+import { sampleClimateAt, type ClimateSky, type WorldClimate } from '../../../makers/land/climate';
+import { airProperties } from '../../../makers/land/climate/record';
+import { add, cross, scale, smooth, unit } from '../../../makers/land/noise';
+import { AMMONIA_VAPOUR, METHANE_VAPOUR, SILICATE_VAPOUR, WATER_VAPOUR, type ClimateMean, type VapourRecord, type WeatherWorld } from '../../../makers/weather';
+import type { Moment } from '../../../universe/clock';
+import { broadGroundM, mountainsAt } from './broad-ground';
+import { A, eastOf, finerClimate, lapse, readAt, type Globe } from './globe';
+import { molar, type Planet } from './record';
+import { giantRecordOf } from '../giants/profile';
+
+const ONE_BAR_PA = 1e5;
+
+function vapourOf(planet: Planet): VapourRecord {
+  if (planet.giant && planet.warmth > 700) return SILICATE_VAPOUR;
+  if (planet.warmth < 130 && (planet.gases.ch4 ?? 0) > 0.005) return METHANE_VAPOUR;
+  if (planet.giant || planet.warmth < 245 && planet.warmth > 130 && planet.water === 0) return AMMONIA_VAPOUR;
+  return WATER_VAPOUR;
+}
+
+export function weatherWorldFromPlanet(planet: Planet, radiusM: number, sky: ClimateSky): WeatherWorld {
+  const dusty = planet.hazeKind === 'dust' || planet.hazeKind === 'red';
+  const dustSupply = dusty ? Math.min(1, Math.max(0.35, planet.haze)) : Math.max(0.05, 0.25 * (1 - planet.water));
+  return {
+    seed: planet.seed,
+    radiusM,
+    gravityMS2: planet.gravity,
+    sky,
+    lapseKM: lapse(planet),
+    surfacePressurePa: planet.giant ? ONE_BAR_PA : planet.pressure,
+    meanTemperatureK: planet.warmth,
+    molarMassKg: molar(planet.gases),
+    heatCapacityJKgK: airProperties(planet.gases).heatCapacityJKgK,
+    waterShare: planet.giant ? 0 : planet.water,
+    dustSupply: planet.giant ? 0 : dustSupply,
+    landRoughnessM: planet.water > 0.9 ? 0.005 : 0.03,
+    ...planet.giant && { giant: giantRecordOf(planet) },
+    vapour: vapourOf(planet),
+  };
+}
+
+interface Ground { heightM(dir: V3): number; range(dir: V3): number; inland(dir: V3): number }
+const SLOPE_REACH_M = 18000;
+
+function climateMean(climate: WorldClimate, ground: Ground, globe?: Globe): ClimateMean {
+  const stepRad = SLOPE_REACH_M / climate.record.radiusM, dry = (dir: V3) => Math.max(0, ground.heightM(dir));
+  return {
+    sampleAt(dir: V3, moment: Moment) {
+      const elevationM = ground.heightM(dir), now = sampleClimateAt(climate, dir, elevationM, moment, globe && finerClimate(globe, dir));
+      const east = eastOf(dir), north = cross(dir, east), blows = now.windSpeedMS > 0.2;
+      const from = blows ? unit(add(dir, add(scale(east, -stepRad * now.windEastMS / now.windSpeedMS), scale(north, -stepRad * now.windNorthMS / now.windSpeedMS)))) : dir;
+      const upwindSlope = Math.max(-0.6, Math.min(0.9, (dry(dir) - dry(from)) / 700));
+      return {
+        seaLevelTemperatureK: now.seaLevelKelvin,
+        dayWaveK: now.kelvin - now.monthKelvin,
+        elevationM,
+        seaShare: now.isSea ? 1 : 0,
+        precipitationMYr: now.rainMYr,
+        relativeHumidity: Math.max(0.02, Math.min(0.98, now.humidity)),
+        meanWindEastMS: now.windEastMS,
+        meanWindNorthMS: now.windNorthMS,
+        inlandShare: ground.inland(dir),
+        upwindSlope,
+        ridgeHeightM: elevationM > 0 ? ground.range(dir) * 2200 * (9.81 / climate.record.gravityMS2) : 0,
+        ridgeHalfWidthM: 12000,
+        leeDistanceM: upwindSlope < 0 ? 15000 : -8000,
+        meanHeapsCover: now.heaps,
+        meanDecksCover: now.decks,
+        meanHighCover: now.high,
+      };
+    },
+  };
+}
+
+export const climateFromGlobe = (planet: Planet, globe: Globe): ClimateMean => climateMean(globe.seasonal, {
+  heightM: dir => broadGroundM(planet, globe, dir),
+  range: dir => mountainsAt(planet, globe, dir),
+  inland: dir => smooth(0, 1, readAt(globe.inland, A, dir)),
+}, globe);
+
+export const climateOverDryGround = (climate: WorldClimate, heightM: (dir: V3) => number): ClimateMean =>
+  climateMean(climate, { heightM, range: () => 0, inland: () => 1 });

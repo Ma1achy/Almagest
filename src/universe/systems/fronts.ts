@@ -1,3 +1,4 @@
+import * as det from '../det';
 import { condensates, freezeK, type Condensate } from './condensation';
 
 type Line = `${Condensate}LineAu`;
@@ -8,7 +9,7 @@ type DiscProfile = { scaleAu: number; settlingAu: number };
 
 // source: integral of the exponential similarity profile from radiusAu to the settling limit.
 export function outside(disc: DiscProfile, radiusAu: number) {
-  return Math.max(0, Math.exp(-radiusAu / disc.scaleAu) - Math.exp(-disc.settlingAu / disc.scaleAu));
+  return Math.max(0, det.exp(-radiusAu / disc.scaleAu) - det.exp(-disc.settlingAu / disc.scaleAu));
 }
 
 export function fronts(disc: DiscProfile, waterLineAu: number) {

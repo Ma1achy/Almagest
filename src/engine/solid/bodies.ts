@@ -2,6 +2,7 @@
  * What a kind draws, once more for whoever walks: the same triangles, or round cones for what is grown, on the thing's own axes. A worker makes them with the kind's own maker, so that
  * what stops a foot is what is seen; they come sorted into boxes, so that a step asks for the few that are near.
  */
+import type { Stuff } from '../../core/matter-types';
 import type { Made, Quat } from '../kind';
 import { turnBy } from '../stand';
 import type { Turn, V3 } from './vec';
@@ -17,7 +18,7 @@ export interface Bodies extends Faces { box: Float64Array; begin: Uint32Array; f
  * How a kind says what of it is solid. `faces` runs in a worker, `estimateMs` long, on the part of the record that it depends on (`of`). `at`: the matrix that puts a piece on the thing's axes, and
  * which of the parts it is; null for a piece that stops nobody. Without it all is there once, on the thing's own axes, in its own size.
  */
-export interface Solid<R = any, P = any> { estimateMs: number; keep?: string; of?(r: R): object | null; faces(q: any): Faces; at?(p: P, r: R): { rows: Rows; part?: number } | null }
+export interface Solid<R = any, P = any> { estimateMs: number; keep?: string; of?(r: R): object | null; faces(q: any): Faces; stuff?(r: R): Stuff; at?(p: P, r: R): { rows: Rows; part?: number } | null }
 
 /** The triangles of what a job made for the picture: words a corner, of which the first three are its place. `solid`: which corners may be touched, by their number. */
 export function facesOf({ words, index }: Made, stride: number, head = 0, solid?: (corner: number) => boolean): Faces {

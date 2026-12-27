@@ -3,13 +3,15 @@ import { convert, PC_PER_KM } from '../core/frames';
 import { viewAxes } from '../core/view-axes';
 import { FlatRows } from './flat-rows';
 import type { FlatSpace } from './flat-scene';
+import { GROW_S } from './growth';
 
 // source: nearest requested depth, one millimetre, reversed infinite projection
 export const NEAR_M = 1e-3;
 
 export class FlatView {
-  readonly rows = new FlatRows(20, 1);
-  private row = new Float32Array(20);
+  readonly rows = new FlatRows(24, 1);
+  nowS = 0;
+  private row = new Float32Array(24);
 
   update(camera: CameraState, frames: FlightFrames, spaces: readonly FlatSpace[]) {
     const rows = this.rows, f = this.row, focalPx = cameraFocalPx(camera);
@@ -19,6 +21,8 @@ export class FlatView {
     f[3] = 2 / camera.width;
     f[7] = -2 / camera.height;
     f[11] = focalPx;
+    f[20] = this.nowS;
+    f[21] = GROW_S;
     for (let n = 0; n < Math.max(spaces.length, 1); n++) {
       const space = spaces[n];
       let frame = space?.frame ?? frames.scene;

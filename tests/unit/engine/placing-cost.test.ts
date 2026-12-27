@@ -63,12 +63,12 @@ it('measures cold and repeated cells and keeps individual trees and herbs bit fo
             expect(largest).toBe(Math.max(...item.pieces!.map(p => p.size)));
             return { ...item, data: bed };
           });
-          expect(digest(beds)).toBe('a753f9b4d2bd76b70d978c5e07f6a1c959413ef3fceaf0692f00e9edcde64e3f');
-          expect(hash).toBe('8e8d40faec90c8241e1935e0efbbef64d67de215db4f4dbfd68c199268f8d18e');
+          expect(digest(beds)).toBe('e6f3ab5031d5371260f01571b45d82301b4e4dc206d480d3d2cfca20a3a92cda');
+          expect(hash).toBe('9158519fde8514365e71ba2e1d902550a529f59490dc9027f6b993add6f1548e');
         }
         if (kind === tree && pass === 'warm') {
           const full = await ask(false);
-          expect(digest(full.items)).toBe('cf981fc9630c12f8ab92be64163ca100dcccff610dd9694d98afe8882cf14ccf');
+          expect(digest(full.items)).toBe('b67df4fcc6a1d0c0719009bef83c4d816c56e764757bc8fe9d28d9ad562523c2');
           expect(digest(positions(items))).toBe(digest(positions(full.items)));
           expect(items.some(t => t.whole)).toBe(true);
         }
@@ -79,7 +79,8 @@ it('measures cold and repeated cells and keeps individual trees and herbs bit fo
 
 it('shares the ground across layers and filters by height before reading tree feet', () => {
   const { ground: g } = filmGround(), land = g.land!, radiusM = g.radiusM;
-  const cell = { ...cellsRound(g, 130, 600)[0]!, layer: 5 };
+  const cells = cellsRound(g, 130, 600).map(c => ({ ...c, layer: 5 }));
+  const cell = cells.find(c => treesIn(placeContext(tree, c, g, fieldsWith([tree], groundOfCell(land, radiusM, c)), settingsOf(tree)), c, true, 28, 60)[Symbol.iterator]().next().value)!;
   const page = groundOfCell(land, radiusM, cell);
   expect(groundOfCell(structuredClone(land), radiusM, { ...cell, layer: 1 })).toBe(page);
   expect(groundOfCell({ ...land, grown: false }, radiusM, cell)).not.toBe(page);

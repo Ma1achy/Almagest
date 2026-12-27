@@ -29,6 +29,7 @@ export const wood = (site: Site, x0: number, y0: number, x1: number, y1: number,
 
 /** Ground asked for about each tile, m; how many tiles are kept. */
 const ROUND = 48, KEPT = 120;
+const LIT_M = 14;
 /** What stands on a square, and, where the maker has them, the logs it found and its own light under the trees. */
 export interface Stand<L = never> { stems: Stem[]; fallen?: L[]; light?: (x: number, y: number) => number }
 /** The same trees whoever asks: worked out in tiles, each with the ground about it, and kept. */
@@ -36,12 +37,33 @@ export class Stems<L extends { x: number; y: number } = never> {
   private readonly tiles = new Map<string, Stand<L>>();
   private lastLight?: { i: number; j: number; read: (x: number, y: number) => number };
   private readonly shade = new Map<string, (x: number, y: number) => number>();
-  constructor(private readonly ask: (x0: number, y0: number, x1: number, y1: number) => Stand<L>, /** Width of a tile, m: wide ones ask for less ground twice. */ private readonly tileM = 96, /** Ground asked for about each tile, m, where the maker looks no farther. */ private readonly round = ROUND) {}
+  constructor(private readonly ask: (x0: number, y0: number, x1: number, y1: number) => Stand<L>, /** Width of a tile, m: wide ones ask for less ground twice. */ private readonly tileM = 96, /** Ground asked for about each tile, m, where the maker looks no farther. */ private readonly round = ROUND,
+    private readonly asking?: (x0: number, y0: number, x1: number, y1: number) => Generator<undefined, Stand<L>>) {}
+  private about(i: number, j: number) { const x = i * this.tileM, y = j * this.tileM; return [x - this.round, y - this.round, x + this.tileM + this.round, y + this.tileM + this.round] as const; }
+  private own(i: number, j: number, all: Stand<L>): Stand<L> {
+    const mine = (p: { x: number; y: number }) => Math.floor(p.x / this.tileM) === i && Math.floor(p.y / this.tileM) === j;
+    return keep(this.tiles, `${i},${j}`, { ...all, stems: all.stems.filter(mine), fallen: all.fallen?.filter(mine) });
+  }
   private tile(i: number, j: number): Stand<L> {
-    const k = `${i},${j}`, x = i * this.tileM, y = j * this.tileM, mine = (p: { x: number; y: number }) => Math.floor(p.x / this.tileM) === i && Math.floor(p.y / this.tileM) === j, had = this.tiles.get(k);
-    if (had) return keep(this.tiles, k, had);
-    const all = this.ask(x - this.round, y - this.round, x + this.tileM + this.round, y + this.tileM + this.round);
-    return keep(this.tiles, k, { ...all, stems: all.stems.filter(mine), fallen: all.fallen?.filter(mine) });
+    const k = `${i},${j}`, had = this.tiles.get(k);
+    return had ? keep(this.tiles, k, had) : this.own(i, j, this.ask(...this.about(i, j)));
+  }
+  *ready(x0: number, y0: number, x1: number, y1: number): Generator<undefined, void> {
+    for (let j = Math.floor(y0 / this.tileM); j * this.tileM < y1; j++) for (let i = Math.floor(x0 / this.tileM); i * this.tileM < x1; i++) {
+      if (this.tiles.has(`${i},${j}`)) continue;
+      const all = this.asking ? yield* this.asking(...this.about(i, j)) : this.ask(...this.about(i, j));
+      this.own(i, j, all);
+      yield;
+    }
+  }
+  *readyLight(x0: number, y0: number, x1: number, y1: number): Generator<undefined, void> {
+    for (let j = Math.floor(y0 / this.tileM); j * this.tileM < y1; j++) for (let i = Math.floor(x0 / this.tileM); i * this.tileM < x1; i++) {
+      if (this.shade.has(`${i},${j}`)) continue;
+      const X = i * this.tileM, Y = j * this.tileM;
+      yield* this.ready(X - LIT_M, Y - LIT_M, X + this.tileM + LIT_M, Y + this.tileM + LIT_M);
+      this.light(X, Y);
+      yield;
+    }
   }
   private *over(x0: number, y0: number, x1: number, y1: number): Iterable<Stand<L>> { for (let j = Math.floor(y0 / this.tileM); j * this.tileM < y1; j++) for (let i = Math.floor(x0 / this.tileM); i * this.tileM < x1; i++) yield this.tile(i, j); }
   /** Those whose foot is in the box. */
@@ -56,7 +78,7 @@ export class Stems<L extends { x: number; y: number } = never> {
   light(x: number, y: number): number {
     const i = Math.floor(x / this.tileM), j = Math.floor(y / this.tileM);
     if (this.lastLight?.i === i && this.lastLight.j === j) return this.lastLight.read(x, y);
-    const k = `${i},${j}`, far = 14, X = i * this.tileM, Y = j * this.tileM;
+    const k = `${i},${j}`, far = LIT_M, X = i * this.tileM, Y = j * this.tileM;
     const read = this.shade.get(k) ?? this.tile(i, j).light ?? shade(this.in(X - far, Y - far, X + this.tileM + far, Y + this.tileM + far), X, Y, this.tileM);
     keep(this.shade, k, read);
     this.lastLight = { i, j, read };

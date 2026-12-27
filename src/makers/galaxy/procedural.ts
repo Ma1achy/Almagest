@@ -635,46 +635,49 @@ export function* galaxySteps(params: ProceduralGalaxyParams, options: Procedural
   options?.onShare?.(.97);
 
   // Compute global absorbed UV-NIR bolometric luminosity -> DL07 IR thermal dust re-emission
-  const gas = ctx.gas;
-  const annuli = new Float64Array(gas ? bins : 0);
-  // Restore the resolved fraction at its parent field slots. The
-  // radial population gradient also applies to the heating sources.
-  const restoreField = fieldSlot && light.field > 0 ? light.resolved / light.field : 0;
-  let totalBolStellar = 0;
-  for (let i = 0; i < writer.count; i++) {
-    const o = i * RADIATIVE_SPLAT_3D_FLOATS;
-    const logAmp = writer.buf[o + Word.log_amp] ?? -20;
-    if (logAmp < -16) continue;
-    let lr = logAmp > 20 ? logAmp : Math.log1p(Math.exp(logAmp));
-    if (restoreField && fieldSlot!(i)) lr *= 1 + restoreField;
-    const [u0Age, u1LogZ] = unpackHalf2x16Bits(writer.words[o + Word.spec01] ?? 0);
-    const bol = lr * bolometricUvNirPerLr(u0Age, u1LogZ, writer.buf[o + Word.dust_or_neb] ?? 0);
-    totalBolStellar += bol;
-    if (gas) {
-      const x = writer.buf[o]!, y = writer.buf[o + 1]!;
-      // Cloud-in-cell deposition keeps the absorbed luminosity continuous
-      // when an association crosses the boundary of a heating annulus.
-      const r = Math.hypot(x, y) * gas.kpcPerUnit;
-      const { a, f } = radialPair(gas.tables, r);
-      const index = a.index;
-      annuli[index]! += (1 - f) * bol;
-      annuli[index + 1]! += f * bol;
+  let balance: ReturnType<typeof absorbedLuminosity> | null = null;
+  let absorbedBol = 0;
+  if (nDustMaxPool > 0) {
+    const gas = ctx.gas;
+    const annuli = new Float64Array(gas ? bins : 0);
+    // Restore the resolved fraction at its parent field slots. The
+    // radial population gradient also applies to the heating sources.
+    const restoreField = fieldSlot && light.field > 0 ? light.resolved / light.field : 0;
+    let totalBolStellar = 0;
+    for (let i = 0; i < writer.count; i++) {
+      const o = i * RADIATIVE_SPLAT_3D_FLOATS;
+      const logAmp = writer.buf[o + Word.log_amp] ?? -20;
+      if (logAmp < -16) continue;
+      let lr = logAmp > 20 ? logAmp : Math.log1p(Math.exp(logAmp));
+      if (restoreField && fieldSlot!(i)) lr *= 1 + restoreField;
+      const [u0Age, u1LogZ] = unpackHalf2x16Bits(writer.words[o + Word.spec01] ?? 0);
+      const bol = lr * bolometricUvNirPerLr(u0Age, u1LogZ, writer.buf[o + Word.dust_or_neb] ?? 0);
+      totalBolStellar += bol;
+      if (gas) {
+        const x = writer.buf[o]!, y = writer.buf[o + 1]!;
+        // Cloud-in-cell deposition keeps the absorbed luminosity continuous
+        // when an association crosses the boundary of a heating annulus.
+        const r = Math.hypot(x, y) * gas.kpcPerUnit;
+        const { a, f } = radialPair(gas.tables, r);
+        const index = a.index;
+        annuli[index]! += (1 - f) * bol;
+        annuli[index + 1]! += f * bol;
+      }
     }
-  }
-  const reserved = restoreField ? 0 : resolvedStarLum * bolometricUvNirPerLr(light.fieldAge, 0, 0);
-  totalBolStellar += reserved;
+    const reserved = restoreField ? 0 : resolvedStarLum * bolometricUvNirPerLr(light.fieldAge, 0, 0);
+    totalBolStellar += reserved;
 
-  const meanAbsFrac =
-    nDustMaxPool > 0 ? 1.0 - Math.exp(-0.82 * Math.min(Math.max(params.dust, 0), 1.6)) : 0.0;
-  if (gas) {
-    const t = gas.tables;
-    // Tiny budgets can lack field slots for the reserved stars.
-    // Integrate its exponential disc prior instead of putting it at R=0.
-    const tail = (r: number) => (1 + r / gas.model.rd) * Math.exp(-r / gas.model.rd);
-    t.rings.forEach((a, i) => { annuli[i]! += reserved * (tail(a.lo) - (i + 1 === bins ? 0 : tail(a.hi))); });
+    const meanAbsFrac = 1.0 - Math.exp(-0.82 * Math.min(Math.max(params.dust, 0), 1.6));
+    if (gas) {
+      const t = gas.tables;
+      // Tiny budgets can lack field slots for the reserved stars.
+      // Integrate its exponential disc prior instead of putting it at R=0.
+      const tail = (r: number) => (1 + r / gas.model.rd) * Math.exp(-r / gas.model.rd);
+      t.rings.forEach((a, i) => { annuli[i]! += reserved * (tail(a.lo) - (i + 1 === bins ? 0 : tail(a.hi))); });
+    }
+    balance = gas ? absorbedLuminosity(annuli, gas) : null;
+    absorbedBol = balance?.absorbed ?? totalBolStellar * meanAbsFrac;
   }
-  const balance = gas && nDustMaxPool ? absorbedLuminosity(annuli, gas) : null;
-  const absorbedBol = balance?.absorbed ?? totalBolStellar * meanAbsFrac;
 
   let dustColumnBudget = 0;
   if (nDustMaxPool > 0) {

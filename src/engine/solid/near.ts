@@ -47,7 +47,7 @@ export class Near {
         const put = solid.at ? solid.at(p, item.data) : { rows: UNIT, part: 0 }; if (!put) return;
         const m = put.rows, part = put.part ?? 0, on = (k: number) => [0, 1, 2].map(c => size * (m[k]! * own[0][c]! + m[4 + k]! * own[1][c]! + m[8 + k]! * own[2][c]!)) as V3, rows: Turn = [on(0), on(1), on(2)], t = on(3);
         const at: V3 = [o[0] * metres + t[0], o[1] * metres + t[1], o[2] * metres + t[2]], r = this.reachOf(bodies, part) * stretch(rows);
-        if (r > 0 && len(sub(at, eye)) - r < REACH) out.push({ name: `${e.key}#${n}`, what: e.kind.id, at, r, rows, bodies, part });
+        if (r > 0 && len(sub(at, eye)) - r < REACH) out.push({ name: `${e.key}#${n}`, what: e.kind.id, stuff: solid.stuff?.(item.data), at, r, rows, bodies, part });
       });
     }
     for (const k of [...this.made.keys()]) { if (this.made.size <= KEPT) break; if (!used.has(k)) this.made.delete(k); }

@@ -30,7 +30,7 @@ fn bell(x: f32) -> f32 { exp(-x * x) }
 #[derive(Clone, Copy)] pub struct Block { pub d: D3, pub t: f64, pub long: f32, pub wide: f32, pub high: f32, pub id: u32 }
 pub struct Struct {
     pub rc: Rec, pub lid: Lid, pub n: usize, pub dir: Vec<V>,
-    /** crust floating at rest, with floor age, m */ pub float: Vec<f32>, /** km of buoyant crust */ pub thick: Vec<f32>, /** m from the nearest trench: + upper side, - lower */ pub trench: Vec<f32>, /** closing speed there, km/Myr */ pub speed: Vec<f32>, /** m from a rift on land, signed by side */ pub rift: Vec<f32>, pub open: Vec<f32>,
+    /** crust floating at rest, with floor age, m */ pub float: Vec<f32>, /** km of buoyant crust */ pub thick: Vec<f32>, /** m from the nearest trench: + upper side, - lower */ pub trench: Vec<f32>, /** the same without its side, on worlds whose plates are drawn; else empty */ pub off: Vec<f32>, /** closing speed there, km/Myr */ pub speed: Vec<f32>, /** m from a rift on land, signed by side */ pub rift: Vec<f32>, pub open: Vec<f32>,
     /** thickening by shortening, km */ pub strain: Vec<f32>, /** Myr since it stopped */ pub built: Vec<f32>, /** m from the edge of the folded country, + outside */ pub fold: Vec<f32>, /** sediment pile laid before folding, m */ pub cover: Vec<f32>, /** rock taken off since, m */ pub bared: Vec<f32>, /** floor age, Myr; -1 on continents */ pub floor: Vec<f32>,
     pub vents: Vec<Vent>, pub blocks: Vec<Block>, pub cracks: Vec<ice::Crack>, /** age of the ground, Gyr */ pub fresh: Vec<f32>, /** offset that puts the sea at 0 */ pub sea: f32,
 }
@@ -78,7 +78,7 @@ impl Struct {
         // sediment on the old crust: none on shields, a few km in sags and near the margins, most in front of the mountains
         let cover: Vec<f32> = (0..c).map(|i| { let d = dir[i]; let s = swell(d, 1900.0, rc.seed + 300) + 0.5 * swell(d, 800.0, rc.seed + 301); let sag = 900.0 + 2600.0 * smooth(-0.55, 1.0, s) - 1400.0 * smooth(-0.2, -0.75, s); let front = 4200.0 * bell(fold[i].max(0.0) / 1.9e5) * smooth(-2.5e5, 0.0, fold[i]) * smooth(3.0, 14.0, strain[i] + 6.0); let marg = 2500.0 * smooth(33.0, 24.0, thick[i]); if thick[i] > 12.0 { (sag + front.max(marg)).max(0.0) } else { 300.0 } }).collect();
         let bared: Vec<f32> = (0..c).map(|i| strain[i].min(40.0) * 330.0 * smooth(0.0, -3.0e5, fold[i] + 6e4)).collect();
-        let mut s = Struct { rc: rc.clone(), lid: lid.clone(), n, float, thick, trench, speed, rift, open, strain, built, fold, cover, bared, floor, vents: cr.vents.clone(), blocks: vec![], cracks: vec![], fresh: vec![rc.age; c], sea: 0.0, dir };
+        let mut s = Struct { rc: rc.clone(), lid: lid.clone(), n, float, thick, off: if rc.pull > 0.0 { trench.iter().map(|x| x.abs()).collect() } else { vec![] }, trench, speed, rift, open, strain, built, fold, cover, bared, floor, vents: cr.vents.clone(), blocks: vec![], cracks: vec![], fresh: vec![rc.age; c], sea: 0.0, dir };
         s.arcs(&nt, &st); s.still(); (s, cr, own)
     }
     /// Volcanoes over sinking plates: a line some 230 km behind the trench, 30 to 90 km apart, 30 to 400 km3 each.
@@ -113,7 +113,8 @@ impl Struct {
         if self.lid.plates == 1 { // broad rises and sags of a still lid: height falls with length about as the 0.9 power (spectra of Mars, Venus and the Moon fall near l^-2; PRIOR)
             let big = if self.lid.pipe > 0.5 { 0.010 } else if rc.ice > 0.5 { 0.05 } else { 0.085 }; let (a, _) = fbm(p, rad * 1.25, 60.0, dx as f64 * 2.0, 0.95, rc.seed + 400); let (b, _) = fbm(p, 4.0e4, 20.0, dx as f64 * 1.5, 0.75, rc.seed + 401); return a * 1.5 * big * roof + b * 0.0022 * roof.min(9000.0) + self.sea }
         let mut h = self.rd(&self.float, d); let t = self.rd(&self.thick, d); let land = smooth(12.0, 26.0, t);
-        let x = self.rd(&self.trench, d); let v = self.rd(&self.speed, d); let s = smooth(4.0, 40.0, v);
+        // Halfway between a trench where this plate sinks and one where it lies on top the side changes from one cell to the next, far from both: read between them that is no trench
+        let x = self.rd(&self.trench, d); let x = if self.off.is_empty() { x } else { let a = self.rd(&self.off, d); if a > 2.5 * (rad * 1.5708 / self.n as f64) as f32 && x.abs() < 0.9 * a { if x < 0.0 { -a } else { a } } else { x } }; let v = self.rd(&self.speed, d); let s = smooth(4.0, 40.0, v);
         if x < 6e5 && x > -4e5 { let k = x * 1e-3; let wob = 1.0 + 0.3 * swell(d, 400.0, rc.seed + 330);
             // trench 2 to 4 km below the floor, outer rise some 400 m, forearc climbing for about 150 km
             h += s * if k < 0.0 { -3100.0 * wob * bell(k / 38.0) + 420.0 * bell((k + 135.0) / 55.0) } else { -3100.0 * wob * exp(-k / 26.0) - 500.0 * bell((k - 90.0) / 50.0) * (1.0 - land) + (1.0 - land) * (2700.0 + 700.0 * swell(d, 300.0, rc.seed + 331)) * bell((k - 222.0) / 42.0) - (1.0 - land) * 500.0 * bell((k - 420.0) / 90.0) } }

@@ -12,6 +12,8 @@ import { world as landWorld } from '../../src/kinds/planet/land/relief';
 import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../src/makers/galaxy/types';
 import { FlatBodies } from '../../src/session/bare/bodies';
 import { BareSelection } from '../../src/session/bare/selection';
+import { BareSteer } from '../../src/app/bare-steer';
+import { STILL } from '../../src/ui/controls/pilot';
 import type { BareSession } from '../../src/session/bare/session';
 import { BareTravel } from '../../src/session/bare/travel';
 import { wordOf } from '../../src/universe/address';
@@ -30,8 +32,10 @@ function visit() {
   words[Word.seed_id] = wordOf(star.in!);
   Object.assign(camera, { mode: 'fly', flyQuat: [0, 0, 0, 1], flyPos: [star.at[0], star.at[1], star.at[2] + 1] });
   const session = { camera, clock: new UniverseClock(), params: PRESETS.spiral, address: keyOf(place.where.galaxy),
-    flightFrames: () => flightFrames(1), gpu: { bodies: null }, flat: { heldStars: () => [record] }, markDirty: vi.fn() };
+    flightFrames: () => (session.travel as BareTravel | undefined)?.flightFrames() ?? flightFrames(1), gpu: { bodies: null },
+    flat: { heldStars: () => [record] }, markDirty: vi.fn(), travel: undefined as BareTravel | undefined };
   const trip = new BareTravel(session as unknown as BareSession, place.seed);
+  session.travel = trip;
   return { session, trip, star };
 }
 
@@ -52,10 +56,13 @@ it('uses the benchmark star with its own age and light, enters a turning ground 
   trip.stars.open({ ...star, star: true, mass: 1 });
   trip.go(findPlace('ground').where.body!);
   expect(trip.land).toBeDefined();
-  const landed = vi.fn();
-  trip.landed = landed;
-  expect(trip.landHere()).toBe(false);
-  expect(landed).not.toHaveBeenCalled();
+  const steer = new BareSteer(session as unknown as BareSession);
+  /** The hands rest; the page's steps go on. */
+  const wait = (seconds: number) => { for (let i = 0; i < seconds * 120; i++) steer.step(STILL, 1 / 120); };
+  expect(steer.land()).toBe(true);
+  wait(30);
+  expect(steer.walking).toBe(false);
+  expect(steer.message).toBe('Waiting for ground');
   const frames = trip.flightFrames();
   const solid = frames.solid!.find(s => s.frame.id.endsWith('/' + trip.target))!;
   const eye = cameraPlace(camera, frames);
@@ -65,7 +72,7 @@ it('uses the benchmark star with its own age and light, enters a turning ground 
   const ask = vi.fn();
   const world = new BareSelection(new FlatBodies(() => {}, () => ({ ask, stop() {} })));
   const { result } = world.answer({ epoch: 0, camera, frames, debug: { ...DEBUG }, address: session.address, time: clock.now,
-    empty: true, viewChanged: true, bodies: trip.stars.scene });
+    viewChanged: true, bodies: trip.stars.scene });
   expect(result.error).toBe('');
   expect(result.reading.late.some(x => x.includes('/' + trip.target + '/'))).toBe(true);
   expect(ask).toHaveBeenCalled();
@@ -73,8 +80,9 @@ it('uses the benchmark star with its own age and light, enters a turning ground 
   const name = { face: faceOf(up).face, level: 0, i: 0, j: 0, ball: 0 };
   const land = trip.land!, radiusM = solid.radius;
   const page = makePage(landWorld(land, radiusM), name.face, 0, 0, 0);
-  trip.learn({ page: { land, radiusM, name, page } });
-  expect(landed).toHaveBeenCalledOnce();
+  trip.learn({ pages: [{ land, radiusM, name, page }] });
+  wait(30);
+  expect(steer.walking).toBe(true);
   const groundM = drawnOf(land, radiusM, up)!.high;
   const at = cameraPlace(camera, trip.flightFrames());
   expect(Math.hypot(...convert(at, solid.ground).offset) - radiusM - groundM).toBeCloseTo(1.7);

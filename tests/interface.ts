@@ -3,9 +3,11 @@ import type { Page } from '@playwright/test';
 
 export const drawn = (page: Page) => page.waitForFunction(() => window.__galaxyViewer?.getState().lastTelemetry && window.__interface?.digicam.engine && !window.__interface.digicam.opening, null, { timeout: 90_000 });
 export const useDevice = (page: Page, name: string) => page.evaluate(name => {
-  const { digicam } = window.__interface!; digicam.wake(); digicam.act('find'); digicam.typed(name);
-  const row = digicam.rows().find(r => r.id.startsWith('device-') && r.name.includes(name));
-  if (!row) throw Error('No camera ' + name); row.run!();
+  const { digicam } = window.__interface!, e = digicam.engine!; digicam.wake(); digicam.open('devices'); digicam.syncView();
+  // A film camera by its name, or one with that film in it.
+  const film = e.film.devices(e.session).find(d => d.group === 'Film' && d.name.includes(name)); if (film && !digicam.rows().some(r => r.name.includes(name))) { digicam.closePage(); e.history.edit(() => e.film.useDevice(e.session, film.device)); e.changed(); return; }
+  const row = digicam.rows().find(r => !r.head && r.name.includes(name));
+  if (!row) throw Error('No camera ' + name); row.run!(); digicam.closePage(); digicam.syncView();
 }, name);
 /** Writes a setting as one step of undo. */
 export const set = (page: Page, id: string, value: string | number | boolean) => page.evaluate(([id, value]) => {
