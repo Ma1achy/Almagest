@@ -42,10 +42,11 @@ struct Solid {
   @location(0) @interpolate(flat) colour: u32,
 }
 
-@vertex fn solidVertex(@builtin(vertex_index) i: u32) -> Solid {
+fn solidAt(i: u32) -> Solid {
   let v = vertices[i];
   return Solid(clip(v), v.colour);
 }
+@vertex fn solidVertex(@builtin(vertex_index) i: u32) -> Solid { return solidAt(i); }
 
 @fragment fn solidPixel(s: Solid) -> @location(0) vec4f {
   return unpack4x8unorm(s.colour);
@@ -81,7 +82,7 @@ fn markPosition(m: Mark) -> vec4f {
   return pos;
 }
 
-@vertex fn markVertex(@builtin(vertex_index) i: u32, @builtin(instance_index) n: u32) -> Sign {
+fn markAt(i: u32, n: u32) -> Sign {
   let m = marks[n];
   let pos = markPosition(m);
   let emerging = (m.shape & 24u) != 0u;
@@ -92,11 +93,16 @@ fn markPosition(m: Mark) -> vec4f {
   return Sign(pos + vec4f(uv * pixels() * (0.5 * size), 0, 0), uv, m.point.colour, select(shape, 2u, shape == 4u));
 }
 
+@vertex fn markVertex(@builtin(vertex_index) i: u32, @builtin(instance_index) n: u32) -> Sign { return markAt(i, n); }
+
+fn outsideSign(shape: u32, uv: vec2f) -> bool {
+  let a = abs(uv);
+  return (shape == 0u && dot(a, a) > 1.0) ||
+     (shape == 2u && a.x + a.y > 1.0) ||
+     (shape == 3u && min(a.x, a.y) > 0.25);
+}
 @fragment fn markPixel(s: Sign) -> @location(0) vec4f {
-  let a = abs(s.uv);
-  if ((s.shape == 0u && dot(a, a) > 1.0) ||
-     (s.shape == 2u && a.x + a.y > 1.0) ||
-     (s.shape == 3u && min(a.x, a.y) > 0.25)) { discard; }
+  if (outsideSign(s.shape, s.uv)) { discard; }
   return unpack4x8unorm(s.colour);
 }
 
@@ -107,7 +113,7 @@ struct Glyph {
   @location(2) @interpolate(flat) bits: vec4u,
 }
 
-@vertex fn letterVertex(@builtin(vertex_index) i: u32, @builtin(instance_index) n: u32) -> Glyph {
+fn letterAt(i: u32, n: u32) -> Glyph {
   let g = letters[n];
   let pos = clip(g.point);
   let dots = corner(i) * vec2f(f32(g.size & 255u), f32(g.size >> 8u));
@@ -115,9 +121,14 @@ struct Glyph {
   return Glyph(pos + vec4f(offset, 0, 0), dots, g.point.colour, g.bits);
 }
 
-@fragment fn letterPixel(g: Glyph) -> @location(0) vec4f {
-  let p = vec2u(g.dotAt);
+@vertex fn letterVertex(@builtin(vertex_index) i: u32, @builtin(instance_index) n: u32) -> Glyph { return letterAt(i, n); }
+
+fn emptyDot(bits: vec4u, dotAt: vec2f) -> bool {
+  let p = vec2u(dotAt);
   let bit = (p.y & 3u) * 8u + p.x;
-  if ((g.bits[p.y >> 2u] & (1u << bit)) == 0u) { discard; }
+  return (bits[p.y >> 2u] & (1u << bit)) == 0u;
+}
+@fragment fn letterPixel(g: Glyph) -> @location(0) vec4f {
+  if (emptyDot(g.bits, g.dotAt)) { discard; }
   return unpack4x8unorm(g.colour);
 }

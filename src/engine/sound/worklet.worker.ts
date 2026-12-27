@@ -30,7 +30,7 @@ class Ears extends AudioWorkletProcessor {
         const { row, owner, secLo, secMid, secHi, part, samples } = told.strip;
         return layStrip(mixer.strips, row, owner, secLo, secMid, secHi, part, samples);
       }
-      case 'ears': return turnMixerHead(mixer, ...told.facing.forward, ...told.facing.up);
+      case 'ears': return turnMixerHead(mixer, told.facing.forward, told.facing.up);
       case 'output': mixer.output = told.output; return;
       case 'exposure': return setMixerExposure(mixer, told.referenceSplDb, Number(told.held));
       case 'master': mixer.targetMasterGain = told.gain; return;

@@ -3,7 +3,7 @@ import type { WebDraw } from './level-web';
 // source: flight bench, six million catalogue marks took up to 25 ms in one pass at quarter size
 const MARKS_PER_PASS = 500_000;
 
-interface Batch { buffer: GPUBuffer; group?: GPUBindGroup; count: number; start: number }
+interface Batch { buffer: GPUBuffer; groups?: Map<GPURenderPipeline, GPUBindGroup>; count: number; start: number }
 interface Slice { batch: Batch; first: number; count: number }
 
 export class WebMarks {
@@ -107,15 +107,18 @@ export class WebMarks {
   }
 
   private bind(pipe: GPURenderPipeline, camera: GPUBuffer, batch: Batch) {
-    return batch.group ??= this.device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [
+    const groups = batch.groups ??= new Map();
+    let group = groups.get(pipe);
+    if (!group) groups.set(pipe, group = this.device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [
       { binding: 0, resource: { buffer: camera } }, { binding: 2, resource: { buffer: batch.buffer } },
-    ] });
+    ] }));
+    return group;
   }
 
   draw(pass: GPURenderPassEncoder, pipe: GPURenderPipeline, camera: GPUBuffer, index: number) {
     if (this.count > this.loaded) throw Error('Wait for the requested catalogue marks');
     if (camera !== this.camera) {
-      for (const batch of this.allBatches) batch.group = undefined;
+      for (const batch of this.allBatches) batch.groups = undefined;
       this.camera = camera;
     }
     pass.setPipeline(pipe);
@@ -140,6 +143,8 @@ export class WebMarks {
       left -= n;
     }
   }
+
+  *drawn() { for (const pass of this.selectedPasses ?? this.passes.map(batches => batches.map(batch => ({ batch, first: 0, count: batch.count })))) for (const { batch: { buffer }, first, count } of pass) yield { buffer, first, count }; }
 
   destroy() {
     for (const batch of this.allBatches) batch.buffer.destroy();

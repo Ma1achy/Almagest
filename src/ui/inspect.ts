@@ -14,6 +14,7 @@ import { add, unit } from './travel';
 import { nearest, usage, type Request } from './verbs.mjs';
 import { NOT_CHANGES } from '../session/galaxy-changes';
 import { groundReading, residentLevel } from './surface-reading';
+import { field, testCondition } from './conditions';
 import { frameInfo, landOf, levels } from './inspect-frame';
 
 const number = (s: string | undefined) => {
@@ -32,24 +33,6 @@ export function state(e: Engine, env: CommandEnv) {
   return { scene: s.activeScenario.id, universe: e.universe, seed: s.params.seed, causes: e.common,
     where: locationOf(e), clock: { ...e.time(), seconds: e.whereabouts().seconds }, params: s.params,
     camera: s.camera, obs: s.obs, debug: {...s.debug,view:selectedView(s)}, frame, ground: frame.ground, counts: frame.counts };
-}
-export function field(root: unknown, path: string): unknown {
-  let value = root;
-  for (const key of path.split('.')) {
-    if (value == null || typeof value !== 'object' || !Object.hasOwn(value, key))
-      usage(`Unknown field ${key}. Try ${nearest(key, Object.keys(value ?? {}))}`);
-    value = (value as Record<string, unknown>)[key];
-  }
-  return value;
-}
-export function testCondition(root: unknown, condition: string) {
-  const match = /^([\w.]+)(?:\s*(==|!=|>=|<=|=|>|<)\s*(.+))?$/.exec(condition);
-  if (!match) usage('Try check ground.settled or check "counts.bodies>0"');
-  const [, path, op, wanted] = match, actual = field(root, path!);
-  const bound = typeof actual === 'number' && op ? number(wanted) : 0;
-  const pass = !op ? actual === true : op === '!=' ? String(actual) !== wanted : op === '=' || op === '==' ? String(actual) === wanted
-    : typeof actual === 'number' && (op === '>' ? actual > bound : op === '<' ? actual < bound : op === '>=' ? actual >= bound : actual <= bound);
-  return { condition, actual, pass };
 }
 function set(e: Engine, [path, ...parts]: string[]) {
   if (!path || !parts.length) usage('Use set FIELD VALUE. Run read for settings');

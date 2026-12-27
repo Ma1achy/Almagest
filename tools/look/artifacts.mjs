@@ -1,10 +1,8 @@
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, writeFileSync } from 'node:fs';
-import { usage } from '../../src/ui/verbs.mjs';
+import { asText, usage } from '../../src/ui/verbs.mjs';
 
-export const encode = value => JSON.stringify(value, (_,v) =>
-  typeof v==='bigint' || typeof v==='number' && !Number.isFinite(v) ? String(v) :
-  ArrayBuffer.isView(v) ? Array.from(v) : v);
+export const encode = asText;
 
 export function save(bytes,format,out,shape,register) {
   const raw=Buffer.from(bytes);

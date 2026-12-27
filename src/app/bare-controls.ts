@@ -1,10 +1,12 @@
 import { heard } from '../core/spawn';
 import { viewByName } from '../engine/debug-views';
-import { selectView } from '../engine/view-choice';
-import { bareView, viewOptions } from './bare-views';
+import { selectedView, selectView } from '../engine/view-choice';
+import { bareView, findViews, notInYet, viewOptions } from './bare-views';
+import { limiting, setLimits } from '../session/bare/look-words';
+import type { viewWords } from '../session/bare/view-words';
 import type { BareSession } from '../session/bare/session';
 
-export function bareControls(session: BareSession, canvas: HTMLCanvasElement, query: URLSearchParams) {
+export function bareControls(session: BareSession, canvas: HTMLCanvasElement, query: URLSearchParams, asked?: ReturnType<typeof viewWords>) {
   const bar = document.querySelector('nav')!, message = document.createElement('span'), key = document.createElement('ul'), { debug } = session;
   const fields = query.get('field');
   // The register is large: it comes with the first field asked for.
@@ -16,26 +18,76 @@ export function bareControls(session: BareSession, canvas: HTMLCanvasElement, qu
     session.markDirty();
   });
 
-  const list = document.createElement('select');
-  list.setAttribute('aria-label', 'View');
-  for (const { id, label, drawn } of viewOptions()) {
-    const option = new Option(label, id);
-    option.disabled = !drawn;
-    list.add(option);
-  }
-  let asked = '';
-  const show = (name: string) => {
-    const view = bareView(name);
-    if (!view) { message.textContent = viewByName(name)!.label + ': not in yet'; return; }
-    selectView(session, view.id);
-    list.value = asked = view.id;
+  let options = viewOptions();
+  const pickerOf = (label: string) => {
+    const made = document.createElement('select');
+    made.setAttribute('aria-label', label);
+    return made;
   };
-  show('bare');
-  const wanted = query.get('view') ?? query.get('cells');
-  if (wanted) show(wanted);
+  const list = pickerOf('View'), beside = pickerOf('View beside'), search = document.createElement('input');
+  search.type = 'search';
+  search.placeholder = 'Find a view';
+  search.setAttribute('aria-label', 'Find a view');
+  const slider = (label: string, value: string) => {
+    const made = document.createElement('input');
+    made.type = 'range';
+    made.min = '0'; made.max = '1'; made.step = '0.01';
+    made.value = value;
+    made.title = label;
+    made.setAttribute('aria-label', label);
+    made.oninput = () => { session.markDirty(); };
+    return made;
+  };
+  const split = slider('Where the two views meet', '0.5'), strength = slider('View over the picture', '1');
+  const fill = () => {
+    const found = findViews(options, search.value), now = selectedView(session);
+    list.replaceChildren(...found.map(({ id, label, drawn }) => {
+      const option = new Option(label, id);
+      option.disabled = !drawn;
+      return option;
+    }));
+    list.value = now;
+    beside.replaceChildren(new Option('Nothing beside', ''), ...options.filter(o => viewByName(o.id)?.onBare?.look).map(o => new Option(o.label, o.id)));
+  };
+  const show = (name: string) => {
+    if (viewNamed?.(name)) { viewNamed(name)!(); return; }
+    const view = bareView(name);
+    if (!view) { message.textContent = notInYet(viewByName(name)!); return; }
+    message.textContent = '';
+    selectView(session, view.id);
+  };
+  let viewNamed: ((name: string) => (() => void) | undefined) | undefined;
+  selectView(session, 'bare');
+  fill();
+  const wanted = asked?.ok ? asked.value.view : '';
+  if (asked && !asked.ok) message.textContent = asked.error.say;
+  else if (asked?.value.said) setLimits(session.viewing, asked.value.limits);
+  const known = !!wanted && !!viewByName(wanted);
+  if (wanted && known) show(wanted);
+  heard(import('../session/plug/register').then(({ viewNamed: find, viewsOn }) => {
+    viewNamed = name => {
+      const own = find(name);
+      return own && (() => { selectView(session, 'bare'); session.debug.system = own.id; session.markDirty(); });
+    };
+    options = viewOptions(viewsOn(session.obs));
+    fill();
+    if (wanted && !known) show(wanted);
+  }), 'The views of the systems could not be loaded');
   debug.fillCells = query.get('fill') === '1';
   list.onchange = () => { show(list.value); };
-  bar.append(list);
+  search.oninput = fill;
+  search.onkeydown = event => { if (event.key === 'Enter' && list.options[0] && !list.options[0].disabled) { show(list.options[0].value); fill(); } };
+  beside.onchange = () => { split.hidden = !beside.value; session.markDirty(); };
+  split.hidden = true;
+  bar.append(search, list, strength, beside, split);
+  canvas.addEventListener('pointermove', event => {
+    if (!session.look) return;
+    session.look.pointer = [event.offsetX * devicePixelRatio, event.offsetY * devicePixelRatio];
+    if (!session.debug.items && !limiting(session.viewing)) return;
+    session.flat?.host.redraw();
+    session.markDirty();
+  });
+  const steerLook = () => { Object.assign(session.viewing, { beside: beside.value, split: Number(split.value), strength: Number(strength.value) }); };
 
   const button = (label: string, press: () => void) => {
     const made = document.createElement('button');
@@ -52,5 +104,10 @@ export function bareControls(session: BareSession, canvas: HTMLCanvasElement, qu
   button('Agent', () => { heard(import('./agent-tab').then(m => m.shareTab()), 'The agent door did not open'); });
   bar.append(message);
   document.body.append(key);
-  return { bar, message, button, key, view: () => viewByName(asked)! };
+  const view = () => {
+    const id = selectedView(session);
+    if (list.value !== id && document.activeElement !== list) list.value = id;
+    return viewByName(id) ?? viewByName('bare')!;
+  };
+  return { bar, message, button, key, beside, steerLook, view };
 }

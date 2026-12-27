@@ -16,7 +16,7 @@ export function heardNow(scene: SoundScene, controls: MixControls = {}, output: 
   const silent = sources.filter(s => !paths.some(p => p.from === s.address)).map(s => ({ from: s.address, why: 'no way to the ears' }));
   const heard = paths.map((path, i): HeardWay => {
     const source = sources.find(s => s.address === path.from)!, farM = path.distanceM ?? path.delay * medium.soundMps;
-    evaluateHeadDirection(path.direction, farM, ears.body, medium.soundMps, RATE_HZ, output, head);
+    evaluateHeadDirection(path.direction, [farM], 0, ears.body, medium, RATE_HZ, output, head);
     const loud = (bands: Float64Array) => rmsToDb(Math.sqrt(path.gain.reduce((sum, g, b) => sum + impedance(medium) * source.power[b]! * g * bands[b]! ** 2, 0)));
     const right = head.localCoords[0]!, up = head.localCoords[1]!, ahead = head.localCoords[2]!, { muted, solo } = controls;
     const why = muted?.has(path.from) ? 'muted' : solo !== undefined && solo !== path.from ? `only ${solo} is let through` : mixer.candChosen[i] ? 'heard' : 'too quiet beside the others';

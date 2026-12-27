@@ -9,14 +9,14 @@ const fields = {
   march: 'split|whole on software startup', size: 'widthxheight px', view: 'view name', out: 'file', page: 'URL, live or local. Alone on look or film, include the interface', band: 'band id or three comma-separated ids',
   within: 'seconds', why: 'flag', as: 'WGSL struct or scalar', rows: 'first:end (exclusive)',
   before: 'pass label', after: 'pass label', with: 'input JSON file', seconds: 'seconds', at: 'seconds',
-  bare: 'flag', change: 'name=value[,name=value] to make again with', kind: 'kind or body id', distance: 'metres', height: 'metres', strip: 'flag', settled: 'flag', scene: 'place or address',
+  bare: 'flag', seed: 'universe seed', change: 'name=value[,name=value] to make again with', kind: 'kind or body id', distance: 'metres', height: 'metres', strip: 'flag', settled: 'flag', scene: 'place or address',
   place: 'causes of a place: warmth=K,pull=m/s2,air=Pa,light=W/m2,tech=craft, and life or peoples to allow what is imagined',
   here: 'flag', medium: 'air, water or gas by name', stuff: 'slot=material[,slot=material]', wet: 'share of pores filled, 0 to 1', pull: 'gravity of the place, m/s2', number: 'which of many, a whole number', many: 'how many together',
 };
 const capture = 'size march view out page band within settled', read = 'before after within';
 const entries = [
   ['help', '[command]', 'Describe commands and their inputs', 'help --json'],
-  ['goto', 'NAME or ADDRESS', 'Go to a scene, body, place or address', 'goto spiral'],
+  ['goto', 'NAME or ADDRESS', 'Go to a scene, body, place or address', 'goto spiral', 'within'],
   ['tp', 'X [Y Z]', 'Move in scene units or system metres', 'tp 1 2 3'],
   ['time', '[set s|step s|run|pause|date]', 'Read or set the clock in seconds or UTC', 'time step 1', 'within'],
   ['speed', '[speed]', 'Set flight speed from 0.001 to 50', 'speed 2'],
@@ -29,15 +29,15 @@ const entries = [
   ['export', '', 'Export console history as text', 'export', 'out', picture],
   ['clear', '', 'Clear console history', 'clear'],
   ['bench', '[suite|list]', 'Run or list benchmark suites', 'bench list', '', picture],
-  ['open', '', 'Start a private session. It ends after 120 s without a question, or --idle seconds, at most 600', 'open --on twin', 'idle size scene view march'],
+  ['open', '', 'Start a private session. It ends after 120 s without a question, or --idle seconds, at most 600', 'open --on twin', 'idle size scene view march seed change'],
   ['close', '[session]', 'Close a named session', 'close --session NAME'],
   ['state', '', 'Read pose, settings, location and frame', 'state', 'out'],
   ['where', '', 'Read location and address', 'where'],
   ['go', 'place|address|latitude longitude [height]', 'Visit a name or address, or land at degrees and metres', 'go two-suns', 'height within'],
   ['turn', 'dx [dy]', 'Drag the view in pixels', 'turn 20 -10', 'within'],
   ['lens', 'factor', 'Zoom by a positive ratio', 'lens 1.2', 'within'],
-  ['orbit', '[body]', 'Orbit here or travel to a body', 'orbit'],
-  ['walk', '', 'Walk on the ground here', 'walk'],
+  ['orbit', '[body]', 'Orbit here or travel to a body', 'orbit', 'within'],
+  ['walk', '', 'Walk on the ground here', 'walk', 'within'],
   ['set', 'field value', 'Write a setting in its listed units', 'set params.seed 27'],
   ['read', '[field]', 'Read a state path, list settings, or read part of a dump as base64', 'read camera.width','file offset count'],
   ['frame', '', 'Read counts, timings, outstanding work and errors', 'frame', 'out'],
@@ -117,12 +117,22 @@ export const onBare = {
   go:['go star'], turn:['turn 20 -10'], lens:['lens 1.2'], page:['page'], shader:['shader list'],
   stop:['stop'], look:['look --out a.png','a chip or software, the twin draws nothing'], film:['film path.json --strip --out strip.png','a chip or software, the twin draws nothing'],
   see:['see --page bare','open with page bare'], hand:['hand press Fill','open with page bare'], faults:['faults --within 900','open with page bare'],
-  step:['step pass','a held frame (stop)'], passes:['passes','a held frame (stop)'], run:['run'],
-  buffer:['buffer read Marks --rows 0:4'], texture:['texture list'], dump:['dump chosen','a held frame (stop)'],
+  step:['step pass','a held frame (stop)'], passes:['passes','a held frame (stop)'], dump:['dump chosen','a held frame (stop)'], run:['run'],
+  goto:['goto galaxy','a visited star (go star)'], tp:['tp 1 2 3'], speed:['speed 2'], seed:['seed'], debug:['debug on'], copy:['copy','the page of a person: the text goes to its clipboard'], export:['export'], clear:['clear'],
+  orbit:['orbit'], walk:['walk','a visited star (go star)'], set:['set camera.fovYDeg 40'], check:['check camera.widthPx>0'], survey:['survey systems --n 5'], doctor:['doctor'],
+  buffer:['buffer read Marks --rows 0:4'], texture:['texture list'],
   records:['records vary building:alpine-loft 7 0.6'], way:['way bases'], gen:['gen steps system:42'], happenings:['happenings kinds','a visited star (go star)'], particles:['particles inspect snow 81234 --at 14'], physics:['physics motion quadruped --at 2'], sound:['sound hear footstep --stuff ground=snow'], stamp:['stamp','a page opened with ?stamp=1'],
   compare:['compare a.json b.json','two saved answers'], diff:['diff before.json after.json','two recordings'],
-  stats:['stats before.json','a recording'], sheet:['sheet a.png --out sheet.html','saved files'], read:['read --file FILE','a file a call returned'], plugs:['plugs'],
+  stats:['stats before.json','a recording'], sheet:['sheet a.png --out sheet.html','saved files'], read:['read camera.widthPx'], plugs:['plugs'],
   ...each(v => ({ [v.name]: [v.example, ...v.needs ? [v.needs] : []] })),
+};
+/** Verbs the bare engine does not answer, each with why. A verb stands here or in `onBare` (tests/unit/bare-verbs.test.mjs). */
+export const notOnBare = {
+  proof:'The proof tour is a page of the old engine. The proofs of the bare engine are tests/unit/almagest-bare-proof.test.mjs',
+  hunt:'Reserved for the vanishing hunter, which is not made yet for either engine',
+  bench:'Not in yet: the suites are of the old engine. On the bare engine profile frame and profile load measure',
+  watch:'Not in yet: profile frame tells of one frame what each part takes', record:'Not in yet: profile load tells of the frames of an arrival',
+  pixel:'Not in yet: what X Y tells what stands at a point of the picture',
 };
 export const verbs = entries.map(([name, words, help, example, options = '', on = all]) => ({
   name, words, help, example, on, bare: Object.hasOwn(onBare,name),
@@ -150,6 +160,12 @@ export function nearest(word, choices) {
   };
   return choices.map(s => [s, distance(s)]).sort((a,b) => a[1] - b[1])[0]?.[0] ?? 'help';
 }
+/** An answer as text. What text cannot hold is a fault of whoever answers, not a value that goes missing. */
+export const asText = value => JSON.stringify(value, function (key, v) {
+  if (typeof v === 'function' || typeof v === 'symbol') throw Error(`The answer holds a ${typeof v} at ${key || 'its top'}, beside ${Object.keys(this).filter(k => k !== key).slice(0, 4).join(', ') || 'nothing'}. An answer is data alone`);
+  if (typeof v === 'bigint' || typeof v === 'number' && !Number.isFinite(v)) return String(v);
+  return ArrayBuffer.isView(v) && !(v instanceof DataView) ? Array.from(v) : v;
+});
 export function usage(message) { throw Object.assign(Error(message), { status: 2 }); }
 export function parse(argv) {
   const args = [], flags = Object.create(null);
@@ -189,7 +205,9 @@ export function parse(argv) {
   if (flags.rows && (!/^\d+:\d+$/.test(flags.rows) || +flags.rows.split(':')[0] >= +flags.rows.split(':')[1])) usage('Use --rows START:END with END excluded');
   if (name === 'close' && args.length === 1 && !flags.session) flags.session = args.shift();
   if (flags.session && !/^[a-f0-9]{24}$/.test(flags.session)) usage('Use --session with the name returned by open');
-  if (flags.bare && !verb.bare) usage(`${name} is not in yet on the bare engine. It takes ${verbs.filter(v=>v.bare).map(v=>v.name).join(', ')}`);
+  if (flags.bare && !verb.bare) usage(`${name} is not in yet on the bare engine. ${notOnBare[name] ?? ''}`);
+  if ((flags.seed || flags.change && name === 'open') && !flags.bare) usage('A universe is opened with --seed or --change on the bare engine: add --bare');
+  if (flags.seed && !/^\d{1,15}$/.test(flags.seed)) usage('Give --seed a whole number');
   if (flags.on && !flags.bare && verb.on.length && !verb.on.includes(flags.on)) usage(name+' needs --on '+verb.on.join(' or --on '));
   if (args.some(a=>!a.trim())) usage('Give a non-empty value. Try '+verb.example);
   if (!verb.on.length) usage(`${name} is reserved. Run help for available commands`);
@@ -220,6 +238,7 @@ export function parse(argv) {
         usage(`Give ${name} a ${type} in ${unit}. Try ${verb.example}`);
     }
   }
+  if (flags.bare && (name === 'export' || name === 'copy')) return { name, args, flags };
   if (name === 'go' && flags.height && args.length !== 2) usage('Use go LATITUDE LONGITUDE --height METRES in a system');
   if (name === 'set' && args.length < 2) usage('Try '+verb.example);
   if (name === 'time' && ['step','set'].includes(args[0]) && (args.length!==2 || !Number.isFinite(+args[1]))) usage('Use time '+args[0]+' SECONDS');

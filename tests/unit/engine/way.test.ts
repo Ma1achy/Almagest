@@ -39,7 +39,7 @@ describe('on an ellipse', () => {
     }
   });
   it('goes the same way round as the worlds do in the scene', () => {
-    const frame = childFrame(sceneFrame(10), { id: 'sys', kind: 'system', unitPc: 3.2407792894443648e-17, offset: [0, 0, 0], radius: 1e14 }), at = (t: bigint) => { const b = placed(s, frame, t, null, 99).spheres, p = (id: string) => b.find(x => x.id === id)?.position; return [p(moon.id), p(moon.about!)] as const; };
+    const frame = childFrame(sceneFrame(10), { id: 'sys', kind: 'system', unitPc: 3.2407792894443648e-17, offset: [0, 0, 0], radius: 1e14 }), at = (t: bigint) => { const b = placed(s, frame, t, null, 99).spheres, where = places(s, t), p = (id: string) => b.some(x => x.id === id) ? flip(where.get(id)!) : undefined; return [p(moon.id), p(moon.about!)] as const; };
     const [m, p] = at(0n); if (!m || !p) throw new Error('The moon is not among the few that are drawn: take another seed');
     const w = orbitWay(s, moon.about!, moon.orbit!, flip), got = placeAt({ frame: 'x', offset: p, turn: FLAT, way: w }, 0n, 1).offset; expect(away(got, m) / moon.orbit!.a).toBeLessThan(1e-6);
   });

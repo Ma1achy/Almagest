@@ -8,7 +8,8 @@ import { layStrip, makeStrips, readStrips, STRIP, STRIPS_HELD, STRIPS_PER_S } fr
 import { addTail, configureTailFromFlat, makeTailFdn } from '../../../src/engine/sound/tail.hot';
 import { RATE, scene, towards, way } from '../sound/ears-kit';
 
-const BLOCK = 128, SOUND_MPS = 343, HELD_S = STRIPS_HELD / STRIPS_PER_S;
+const BLOCK = 128, HELD_S = STRIPS_HELD / STRIPS_PER_S;
+const AHEAD = [0, 0, -1], UP = [0, 1, 0], AIR = { soundMps: 343.2 }, FAR = Float64Array.of(2);
 const block = (high = 0) => new Float32Array(BLOCK).fill(high);
 const strip = () => new Float32Array(STRIP).fill(0.1);
 
@@ -21,7 +22,7 @@ function mixer() {
   return (i: number) => {
     if (i % 8 === 0) applyPackedScene(mixed, packed, 0);
     const ahead = turns[i & 63]!;
-    turnMixerHead(mixed, ahead[0], ahead[1], ahead[2], 0, 1, 0);
+    turnMixerHead(mixed, ahead, UP);
     mixBlock(mixed, left, right, BLOCK);
   };
 }
@@ -35,8 +36,8 @@ export const DRIVERS: Record<string, () => Promise<(i: number) => void> | ((i: n
   'src/engine/sound/head.hot.ts': () => {
     const head = makeHeadScratch(), ways = Array.from({ length: 64 }, (_, i) => towards(i * 5.6));
     return i => {
-      updateListenerAxes(0, 0, -1, 0, 1, 0, head.axes);
-      evaluateHeadDirection(ways[i & 63]!, 2, HUMAN_BODY, SOUND_MPS, RATE, 'headphones', head);
+      updateListenerAxes(AHEAD, UP, 0, head.axes);
+      evaluateHeadDirection(ways[i & 63]!, FAR, 0, HUMAN_BODY, AIR, RATE, 'headphones', head);
     };
   },
   'src/engine/sound/limiter.hot.ts': () => {
@@ -50,8 +51,8 @@ export const DRIVERS: Record<string, () => Promise<(i: number) => void> | ((i: n
       const turn = (i & 63) / 64;
       cosines[0] = 2 * turn - 1;
       cosines[1] = 1 - 2 * turn;
-      sphereEarDelaysInto(HUMAN_BODY, 2, cosines, SOUND_MPS, delayS);
-      sphereMagnitudesInto(HUMAN_BODY, 2, cosines, hz, SOUND_MPS, left, right);
+      sphereEarDelaysInto(HUMAN_BODY, FAR, 0, cosines, AIR, delayS);
+      sphereMagnitudesInto(HUMAN_BODY, FAR, 0, cosines, hz, AIR, left, right);
     };
   },
   'src/engine/sound/strips.hot.ts': () => {
@@ -65,7 +66,7 @@ export const DRIVERS: Record<string, () => Promise<(i: number) => void> | ((i: n
     const tail = makeTailFdn(RATE), steps = 16, energy = new Float64Array(steps * BANDS).map((_, k) => 1e-3 * Math.exp(-Math.floor(k / BANDS) / 4));
     const axes = Float64Array.of(1, 0, 0, 0, 1, 0, 0, 0, -1), feed = block(0.1), left = block(), right = block();
     return i => {
-      if (i % 8 === 0) configureTailFromFlat(tail, steps, 0.05, 20, 0.5, 0, 0, -1, 1, energy, SOUND_MPS, axes);
+      if (i % 8 === 0) configureTailFromFlat(tail, steps, 0.05, 20, 0.5, 0, 0, -1, 1, energy, AIR.soundMps, axes);
       addTail(tail, feed, left, right, BLOCK, false);
     };
   },

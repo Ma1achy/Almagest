@@ -42,7 +42,6 @@ export default defineConfig(({ command }) => ({
   worker: { format: 'es', plugins: () => [once()] },
   build: {
     target: 'es2022',
-    sourcemap: true,
     rollupOptions: {
       // The app, and the headless entry the batch tools drive (one RendererSession, no UI).
       input: {

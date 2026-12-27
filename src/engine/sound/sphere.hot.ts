@@ -1,4 +1,4 @@
-import type { EarBody, Hertz, Metres, Seconds } from './faces';
+import type { EarBody, Hertz, Metres, Seconds, SoundSpeed } from './faces';
 
 type Ears = Pick<EarBody, 'headRadiusM' | 'earDistanceM'>;
 
@@ -19,8 +19,8 @@ function woodworthEarDelayS(radiusM: Metres, theta: number, soundMps: number): S
 }
 
 // source: Euclidean near-field line-of-sight + tangent geodesic diffraction creep on a sphere of radius a
-function earDelayInto(ears: Ears, distanceM: Metres, cosines: Float64Array, soundMps: number, ear: number, out: Float64Array): void {
-  const apart = ears.earDistanceM, a = 0.5 * (apart > 0 ? apart : 2 * ears.headRadiusM);
+function earDelayInto(ears: Ears, distancesM: ArrayLike<Metres>, way: number, cosines: Float64Array, medium: SoundSpeed, ear: number, out: Float64Array): void {
+  const distanceM = distancesM[way]!, soundMps = medium.soundMps, apart = ears.earDistanceM, a = 0.5 * (apart > 0 ? apart : 2 * ears.headRadiusM);
   if (!(soundMps > 0) || !(a > 0)) { out[ear] = 0; return; }
   const cosTheta = Math.max(-1, Math.min(1, cosines[ear]!)), theta = Math.acos(cosTheta);
   if (!(distanceM <= 1e4 * a)) {
@@ -37,9 +37,9 @@ function earDelayInto(ears: Ears, distanceM: Metres, cosines: Float64Array, soun
   out[ear] = ((-a * a) / (tangentM + r) + a * (theta - thetaT)) / soundMps;
 }
 
-export function sphereEarDelaysInto(ears: Ears, distanceM: Metres, cosines: Float64Array, soundMps: number, out: Float64Array): void {
-  earDelayInto(ears, distanceM, cosines, soundMps, 0, out);
-  earDelayInto(ears, distanceM, cosines, soundMps, 1, out);
+export function sphereEarDelaysInto(ears: Ears, distancesM: ArrayLike<Metres>, way: number, cosines: Float64Array, medium: SoundSpeed, out: Float64Array): void {
+  earDelayInto(ears, distancesM, way, cosines, medium, 0, out);
+  earDelayInto(ears, distancesM, way, cosines, medium, 1, out);
 }
 
 function fillSphericalBessels(maxM: number, jOut: Float64Array, yOut: Float64Array): void {
@@ -221,10 +221,10 @@ export function sphereMagnitude(
   return Math.sqrt(PAIR_A[0]! * PAIR_A[0]! + PAIR_A[1]! * PAIR_A[1]!);
 }
 
-export function sphereMagnitudesInto(ears: Ears, distanceM: Metres, cosines: Float64Array, bandsHz: ArrayLike<Hertz>, soundMps: number, left: Float64Array, right: Float64Array): void {
+export function sphereMagnitudesInto(ears: Ears, distancesM: ArrayLike<Metres>, way: number, cosines: Float64Array, bandsHz: ArrayLike<Hertz>, medium: SoundSpeed, left: Float64Array, right: Float64Array): void {
   ASKED[Asked.headRadiusM] = ears.headRadiusM;
-  ASKED[Asked.distanceM] = distanceM;
-  ASKED[Asked.soundMps] = soundMps;
+  ASKED[Asked.distanceM] = distancesM[way]!;
+  ASKED[Asked.soundMps] = medium.soundMps;
   for (let ear = 0; ear < 2; ear++) {
     const out = ear === 0 ? left : right;
     ASKED[Asked.cosIncidence] = cosines[ear]!;

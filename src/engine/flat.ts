@@ -12,6 +12,10 @@ import code from './shaders/flat.wgsl?raw';
 
 export { FlatScene } from './flat-scene';
 export interface Draw { name: string; rows: number }
+export interface FlatLook {
+  encode(encoder: GPUCommandEncoder, colour: GPUTextureView, scene: FlatScene, width: number, height: number, camera: CameraState, frames: FlightFrames, whole: boolean): void;
+  submitted(): void;
+}
 
 const solid = ['solidVertex', 'solidPixel'] as const;
 export const kinds = [
@@ -45,6 +49,8 @@ export function flatPipelines(device: GPUDevice, format: GPUTextureFormat) {
 class Storage {
   buffer?: GPUBuffer;
   group?: GPUBindGroup;
+  again = 0;
+  private held = 0;
   upload(device: GPUDevice, rows: FlatRows, name: string) {
     const fresh = !this.buffer || rows.bytes > this.buffer.size;
     if (fresh && rows.count) {
@@ -54,7 +60,10 @@ class Storage {
         usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
       this.group = undefined;
     }
-    return rows.upload(device.queue, this.buffer!, fresh);
+    const bytes = rows.upload(device.queue, this.buffer!, fresh);
+    this.again = fresh ? 0 : Math.max(0, bytes - Math.max(0, rows.bytes - this.held));
+    this.held = fresh ? rows.bytes : Math.max(this.held, rows.bytes);
+    return bytes;
   }
 }
 
@@ -71,6 +80,10 @@ export class FlatHost implements Host<FlatFrame> {
     return bytes + (this.time ? 32 : 0) + (this.targets?.bytes ?? 0);
   }
   readonly view = new FlatView();
+  look?: FlatLook;
+  private seen?: Pick<FlatFrame, 'camera' | 'frames'>;
+  readonly writtenBy = new Float64Array(kinds.length + 1);
+  readonly againBy = new Float64Array(kinds.length + 1);
   readonly stats = { frame: 0, bytes: 0, written: 0, marks: 0, lines: 0, triangles: 0, letters: 0, viewMs: 0, uploadMs: 0, submitMs: 0 };
   readonly time?: FlatTime;
   private readonly camera = new Storage();
@@ -105,6 +118,7 @@ export class FlatHost implements Host<FlatFrame> {
     this.redirected = true;
   }
   private redirected = false;
+  redraw() { this.redirected = true; }
   present() { this.targets?.present(this.context); }
   onTime?: () => void;
   externalTiming = false;
@@ -113,10 +127,11 @@ export class FlatHost implements Host<FlatFrame> {
     const { width, height } = camera;
     const resize = this.depth?.width !== width || this.depth.height !== height || canvas.width !== width || canvas.height !== height;
     this.view.update(camera, frames, scene.spaces);
+    if (this.look) this.seen = { camera, frames };
     const views = this.view.rows;
     let changed = this.webMarks.count + scene.marks.count !== stats.marks || force || resize || this.redirected || views.changed;
     for (let i = 0; i < scene.groups.length; i++) changed ||= scene.groups[i]!.changed;
-    if (!changed) { stats.written = 0; return false; }
+    if (!changed) { stats.written = 0; this.writtenBy.fill(0); this.againBy.fill(0); return false; }
     const upload = performance.now();
     stats.viewMs = upload - start;
     if (resize) {
@@ -126,12 +141,12 @@ export class FlatHost implements Host<FlatFrame> {
       this.passes.depthView = this.depth.createView();
     }
     const previous = this.camera.buffer;
-    stats.written = this.camera.upload(device, views, 'Flat view');
+    stats.written = this.note(kinds.length, this.camera, this.camera.upload(device, views, 'Flat view'));
     stats.bytes = views.bytes;
     for (let i = 0; i < kinds.length; i++) {
       const group = this.groups[i]!, rows = scene.groups[i]!, kind = kinds[i]!;
       stats.bytes += rows.bytes;
-      stats.written += group.upload(device, rows, kind[0]);
+      stats.written += this.note(i, group, group.upload(device, rows, kind[0]));
       if (previous !== this.camera.buffer) group.group = undefined;
       if (rows.count && !group.group) group.group = device.createBindGroup({
         layout: this.pipes[i]!.getBindGroupLayout(0), entries: [
@@ -146,6 +161,12 @@ export class FlatHost implements Host<FlatFrame> {
     return true;
   }
 
+  private note(i: number, { again }: Storage, bytes: number) {
+    this.writtenBy[i] = bytes;
+    this.againBy[i] = again;
+    return bytes;
+  }
+
   draw(frame: FlatFrame): boolean;
   draw(scene: FlatScene, camera: CameraState, frames: FlightFrames, force?: boolean): boolean;
   draw(input: FlatScene | FlatFrame, camera?: CameraState, frames?: FlightFrames, force = false) {
@@ -154,13 +175,15 @@ export class FlatHost implements Host<FlatFrame> {
     const { device, stats, canvas: { width, height } } = this;
     const submit = performance.now();
     const encoder = device.createCommandEncoder();
-    this.passes.colourView = this.targets ? this.targets.next(width, height) : this.context.getCurrentTexture().createView();
+    const colour = this.passes.colourView = this.targets ? this.targets.next(width, height) : this.context.getCurrentTexture().createView();
     this.redirected = false;
     const time = !this.externalTiming && this.time?.available ? this.time : undefined;
     this.encode(encoder, this.passes, scene, Infinity, time);
     time?.resolve(encoder);
+    this.look?.encode(encoder, colour, scene, width, height, this.seen!.camera, this.seen!.frames, true);
     this.commands[0] = encoder.finish();
     device.queue.submit(this.commands);
+    this.look?.submitted();
     stats.frame++;
     time?.measure(stats.frame, this.onTime);
     stats.submitMs = performance.now() - submit;
@@ -201,9 +224,13 @@ export class FlatHost implements Host<FlatFrame> {
     attach.depthView = depth;
     const encoder = this.device.createCommandEncoder(), draws: Draw[] = [];
     this.encode(encoder, attach, scene, upTo, undefined, draw => draws.push(draw));
+    const all = this.webMarks.passCount + scene.groups.filter(rows => rows.count).length;
+    if (upTo >= all && this.seen) this.look?.encode(encoder, colour, scene, this.canvas.width, this.canvas.height, this.seen.camera, this.seen.frames, false);
     this.device.queue.submit([encoder.finish()]);
     return draws;
   }
+
+  get rows() { return { camera: this.camera.buffer, buffers: this.groups.map(group => group.buffer), web: this.webMarks }; }
 
   /** What stands in the buffers of the chip, by name. */
   *held() {
@@ -212,6 +239,7 @@ export class FlatHost implements Host<FlatFrame> {
   }
 
   destroy() {
+    this.look = undefined;
     this.webMarks.destroy();
     this.targets?.destroy();
     this.context.unconfigure();

@@ -2,6 +2,7 @@
 import { resolve } from 'node:path';
 import { keepingDevice } from './bare-device.mjs';
 import { fakePage } from './bare-dom.mjs';
+import { bareQuery } from './bare-query.mjs';
 import { bundle } from './twin.mjs';
 import { pageHost } from './remote.mjs';
 import { pageWords } from '../../src/ui/agent-verbs.mjs';
@@ -16,9 +17,9 @@ const workers = [
 let opened = 0;
 const anew = () => `\n/* ${++opened} */`;
 
-export async function bareTwin(flags, define) {
+export async function bareTwin(flags, define, graphics = keepingDevice()) {
   const [width, height] = (flags.size ?? '320x240').split('x').map(Number);
-  const graphics = keepingDevice(), page = fakePage(graphics.context, width, height);
+  const page = fakePage(graphics.context, width, height);
   const due = [], faults = [], scopes = [], live = new Set();
   let flying = 0;
   const later = f => { flying++; setImmediate(() => { flying--; f(); }); };
@@ -63,7 +64,7 @@ export async function bareTwin(flags, define) {
   set('addEventListener', window.addEventListener); set('removeEventListener', window.removeEventListener);
   set('__bareWorkers', scopes); set('window', window); set('document', page.document); set('Worker', Worker);
   set('navigator', { gpu: graphics.gpu, userAgent: 'twin', hardwareConcurrency: 1 });
-  set('location', { search: '?menu=0' + (flags.view ? '&view=' + encodeURIComponent(flags.view) : ''), hash: '', href: 'twin:/bare.html' });
+  set('location', { search: bareQuery(flags), hash: '', href: 'twin:/bare.html' });
   set('devicePixelRatio', 1); set('ResizeObserver', class { observe() {} disconnect() {} });
   set('MessageChannel', class { port1 = { onmessage: null }; port2 = { postMessage: () => { due.push(() => this.port1.onmessage?.()); } }; });
   set('requestAnimationFrame', f => due.push(f)); set('cancelAnimationFrame', () => {});
@@ -84,6 +85,7 @@ export async function bareTwin(flags, define) {
     console.error = say;
     live.clear();
     for (const [name, was] of before) if (was) Object.defineProperty(globalThis, name, was); else delete globalThis[name];
+    globalThis.requestAnimationFrame ??= () => 0;
   };
   try {
     // The page's own naps and waits do not hold a command that has its answer.

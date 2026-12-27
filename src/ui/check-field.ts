@@ -1,6 +1,6 @@
 import { canMap } from '../kinds/planet/maps/ground';
 import type { Engine } from './engine';
-import type { Finding } from './diagnosis';
+import type { Finding } from './body-faults';
 import { fieldSource } from './field-source';
 import { sampleGrid } from './sample-grid';
 

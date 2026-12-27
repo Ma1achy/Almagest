@@ -1,5 +1,6 @@
 import { trace, DENSE } from '../engine/light/lens/path';
 import { pathMasses } from '../engine/light/lens/path-masses';
+import { orbits } from './orbits-now';
 import { collisions } from './inspect-collisions';
 import { illumination } from './surface-reading';
 import { systemFrames } from '../engine/body/scene';
@@ -7,8 +8,7 @@ import { bodyFrame } from '../engine/body/frame';
 import { bandRedshift, channelBands } from '../makers/galaxy/spectra';
 import { flat } from '../kinds/planet/maps/flat';
 import { moment, seconds, steps } from '../universe/clock';
-import { G, ownSeed, worldSeed, type StarSystem } from '../universe/systems/record';
-import { places, turnOf } from '../universe/systems/orbit';
+import { ownSeed, worldSeed, type StarSystem } from '../universe/systems/record';
 import { seedSystem } from '../session/star-system';
 import { edited } from '../universe/systems/edit';
 import { withLife } from '../universe/common';
@@ -17,19 +17,6 @@ import type { Engine } from './engine';
 import { add, unit, type V3 } from './travel';
 import { nearest, usage, type Request } from './verbs.mjs';
 
-function orbits(system: StarSystem, clock: bigint) {
-  const t = moment(clock), positions = places(system,t);
-  return { seconds:seconds(t), bodies:system.bodies.map(b=>{
-    const positionM = positions.get(b.id)!;
-    const accelerationMps2 = system.bodies.reduce((sum,other)=>{
-      if (other === b) return sum;
-      const delta = add(positions.get(other.id)!,positionM,-1);
-      // source: Newton's law of gravitation. G in universe/systems/record.ts.
-      return add(sum,delta,G*other.mass/Math.hypot(...delta)**3);
-    },[0,0,0] as V3);
-    return {id:b.id,positionM,accelerationMps2,axes:turnOf(system,b,t),orbit:b.orbit};
-  }) };
-}
 export function physics(e: Engine, {args,flags}: Request) {
   const s = e.session, frames = s.flightFrames(), b = e.nearest();
   if (args[0] === 'shapes' || args[0] === 'sweep') return collisions(e,args.length > 1 ? args.slice(1).map(Number) as V3 : undefined);

@@ -63,6 +63,6 @@ it('gives one answer for every field on the page and to the tool', async () => {
 });
 
 it('has a handler for every verb of the bare engine that the tool does not answer itself', () => {
-  const byTool = ['help', 'open', 'close', 'mcp', 'compare', 'diff', 'stats', 'sheet', 'read', 'shader'];
+  const byTool = ['help', 'open', 'close', 'mcp', 'compare', 'diff', 'stats', 'sheet', 'shader'];
   expect([...Object.keys(served), ...plugs.flatMap(p => (p.verbs ?? []).map(v => v.name))].sort()).toEqual(Object.keys(onBare).filter(name => !byTool.includes(name)).sort());
 });

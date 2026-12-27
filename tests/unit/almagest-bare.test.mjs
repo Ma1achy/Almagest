@@ -6,15 +6,17 @@ import { client } from './almagest-mcp-client.mjs';
 import { mcp } from '../../tools/look/mcp.mjs';
 import { EventEmitter } from 'node:events';
 
+// Its moon C2-a has ground and air, which some of the examples ask about. The star in the first picture has no such world.
+const STAR_WITH_AIR = 'UnS 4P6B EHH4-XB5G-9';
 let agent;
 beforeAll(async () => { agent = await client(); }, 60_000);
 afterAll(async () => { await agent?.close(); });
 const run = async words => {
   const [verb, ...args] = words.split(' ');
-  const bounded = ['view', 'turn', 'lens', 'time', 'go'].includes(verb) && args.length ? ['--within', verb === 'go' ? '60' : '5'] : [];
+  const travels = ['go', 'goto', 'walk', 'orbit'].includes(verb);
+  const bounded = travels || ['view', 'turn', 'lens', 'time'].includes(verb) && args.length ? ['--within', travels ? '60' : '5'] : [];
   const answer = await agent.tool('do', { verb, args: [...args, ...bounded] });
-  const airless = verbs.find(v => v.name === verb)?.needs?.includes('visited star') !== false && /^No world with ground and air here/.test(answer.error);
-  expect(answer.ok || airless || bounded.length && /Still late/.test(answer.error), words + ': ' + answer.error).toBeTruthy();
+  expect(answer.ok || bounded.length && /Still late/.test(answer.error), words + ': ' + answer.error).toBeTruthy();
   return answer.data;
 };
 const opens = async () => { const answer = await agent.tool('open', { bare: true, on: 'twin' }); expect(answer.ok, answer.error).toBe(true); };
@@ -27,12 +29,15 @@ it('offers every verb or says why not', () => {
 
 it('runs the example of every bare verb on the bare twin', async () => {
   await opens();
-  const own = new Set(['help', 'open', 'close', 'mcp', 'compare', 'diff', 'stats', 'sheet', 'read', 'look', 'film', 'see', 'hand', 'faults', 'stamp']);
-  const examples = Object.entries(onBare).filter(([name]) => !own.has(name)).sort(([a], [b]) => Number(a === 'near') - Number(b === 'near'));
-  for (const [, [example]] of examples) await run(example);
+  const own = new Set(['help', 'open', 'close', 'mcp', 'compare', 'diff', 'stats', 'sheet', 'read', 'look', 'film', 'see', 'hand', 'faults', 'stamp', 'copy']);
+  const last = ['near', 'walk', 'goto'], examples = Object.entries(onBare).filter(([name]) => !own.has(name)).sort(([a], [b]) => last.indexOf(a) - last.indexOf(b));
+  for (const [name, [example]] of examples) {
+    await run(example);
+    if (name === 'go') for (const words of ['go galaxy', `go ${STAR_WITH_AIR}`]) await run(words);
+  }
   const help = await agent.tool('help', { verb: 'go' });
   expect(JSON.stringify(help.data)).toContain('"bareExample":"go star"');
-  expect((await agent.tool('do', { verb: 'walk' })).error).toMatch(/not in yet on the bare engine/);
+  expect((await agent.tool('do', { verb: 'proof' })).error).toMatch(/page of the old engine/);
   expect((await agent.tool('close')).ok).toBe(true);
 }, 420_000);
 

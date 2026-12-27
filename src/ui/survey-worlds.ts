@@ -5,8 +5,8 @@ import { REACH, globe } from '../kinds/planet/living/globe';
 import { wet } from '../kinds/planet/living/record';
 import { makeSystem } from '../universe/systems/make';
 import { EARTH_KG, EARTH_M, SUN_KG, gravity, massOf, type Body, type Make, type StarSystem } from '../universe/systems/record';
-import { bodyFaults, type Finding } from './diagnosis';
-import { testCondition } from './inspect';
+import { bodyFaults, type Finding } from './body-faults';
+import { testCondition } from './conditions';
 import { usage, type Request } from './verbs.mjs';
 
 interface RangeStats { min: number; p50: number; max: number }

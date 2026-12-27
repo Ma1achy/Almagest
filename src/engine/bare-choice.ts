@@ -9,6 +9,7 @@ import type { BodyScene } from './body/scene';
 import type { FlatEdits } from './flat-rows';
 import type { BitmapFont, FlatSpace } from './flat-scene';
 import type { Cell, Item } from './kind';
+import type { AskedJob } from './jobs';
 import type { Chosen } from './things';
 import type { TreePicture } from './volume/scene-look';
 import type { Span } from './profile/span-log';
@@ -63,6 +64,7 @@ export interface BareAnswer {
   memory?: Record<string, number>;
   spans?: Span[];
   /** For a look: the worker's queue of jobs, where it has one. */ queue?: unknown;
+  asked?: readonly AskedJob[];
   spaces: FlatSpace[];
   edits: (FlatEdits | undefined)[];
   stars?: CameraStarfieldStats;

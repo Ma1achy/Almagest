@@ -1,5 +1,8 @@
 import { bareControls } from './bare-controls';
 import { heard } from '../core/spawn';
+import { viewByName } from '../engine/debug-views';
+import { selectedView } from '../engine/view-choice';
+import { limiting } from '../engine/look-limits';
 import { USUAL_UNIVERSE } from '../names/universe';
 import { BareSession } from '../session/bare/session';
 import { runFrameLoop } from '../session/frame-loop';
@@ -7,7 +10,6 @@ import { read } from '../universe/clock';
 import { attempt } from '../core/result';
 import { readLeft } from '../ui/left';
 import { barePanel, pictureMode } from './bare-picture';
-import { watchFrames } from './bare-line';
 import type {} from '../ui/commands';
 import { barePlace } from './place-reading';
 
@@ -18,9 +20,11 @@ const startsOutside = !location.search;
 const query = new URLSearchParams(location.search || readLeft(store)?.view.hash);
 const { font, uncapped } = pictureMode(query);
 const seed = query.has('seed') ? Number(query.get('seed')) : USUAL_UNIVERSE;
-const session = new BareSession(canvas, { at: query.get('at'), seed }, font, text => { status.value = text; });
+const asked = query.get('how'), how = asked ? (await import('./bare-how')).howOf(asked) : undefined;
+const session = new BareSession(canvas, { at: query.get('at'), seed, ...how?.ok && how.value && { how: how.value } }, font, text => { status.value = text; });
 const panel = barePanel(session);
-const noteFrame = watchFrames(session);
+let noteFrame: ((made: boolean) => void) | undefined;
+heard(import('./bare-line').then(({ watchFrames }) => { noteFrame = watchFrames(session); }), 'Late frames are not being kept');
 session.uncapped = uncapped;
 let kept = '';
 session.onStores = shelf => {
@@ -28,7 +32,8 @@ session.onStores = shelf => {
   shelf.waitFor(database);
   heard(database, 'Changes are not being saved');
 };
-const controls = bareControls(session, canvas, query);
+const viewAsked = query.get('view') ?? query.get('cells');
+const controls = bareControls(session, canvas, query, viewAsked ? (await import('../session/bare/view-words')).viewWords(viewAsked) : undefined);
 Object.assign(globalThis, { almagestPlace: () => barePlace(session) });
 let hands: import('./bare-hands').BareHands | undefined, fetching: Promise<void> | undefined;
 let title: ReturnType<typeof import('./bare-title').bareTitle> | undefined;
@@ -38,6 +43,12 @@ function fetchHands() {
   if (fetching || session.flat?.numbers.firstMs == null) return;
   fetching = import('./bare-hands').then(({ bareHands }) => { hands = bareHands(session, canvas, controls, () => !!title?.digicam.outside); });
   heard(fetching, 'The controls could not be loaded');
+}
+let lookFetched = false;
+function fetchLook() {
+  if (lookFetched || !viewByName(selectedView(session))?.onBare && !controls.beside.value && !limiting(session.viewing)) return;
+  lookFetched = true;
+  heard(import('../session/bare/look').then(({ BareLook }) => { session.look = new BareLook(session); session.markDirty(); }), 'The views could not be loaded');
 }
 async function steer() {
   fetchHands();
@@ -52,8 +63,11 @@ async function open() {
   runFrameLoop(session, canvas, now => {
     hands?.frame(now);
     title?.frame(now);
+    fetchLook();
+    controls.steerLook();
+    session.look?.frame(now);
     const frame = session.frame(Math.round(canvas.clientWidth * devicePixelRatio), Math.round(canvas.clientHeight * devicePixelRatio));
-    noteFrame(!!frame);
+    noteFrame?.(!!frame);
     const flat = session.flat;
     if (flat?.numbers.error) status.value = 'Not in yet. ' + flat.numbers.error;
     else if (kept) status.value = kept;
@@ -61,6 +75,7 @@ async function open() {
     if (frame && query.get('numbers') !== '0') panel();
     fetchHands();
   });
+  if (how && !how.ok) { status.value = how.error.why; return; }
   await session.gpu.connect();
 }
 controls.button('Menu', () => { title?.enter(); });

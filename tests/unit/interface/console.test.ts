@@ -161,7 +161,7 @@ describe('command table and external runner', () => {
   const EXPECTED = [
     'help', 'goto', 'tp', 'time', 'speed', 'seed', 'view', 'debug', 'fps', 'stats', 'copy', 'export', 'clear', 'bench', 'open',
     'close', 'state', 'where', 'go', 'turn', 'lens', 'orbit', 'walk', 'set', 'read', 'frame', 'lod', 'views', 'check', 'look',
-    'film', 'compare', 'buffer', 'texture', 'shader', 'pixel', 'profile', 'gen', 'happenings', 'sound', 'way', 'physics',
+    'film', 'compare', 'buffer', 'texture', 'shader', 'pixel', 'gen', 'happenings', 'sound', 'way', 'physics',
     'particles', 'page', 'proof', 'see', 'hand', 'faults', 'dump', 'watch', 'record', 'diff', 'survey', 'sheet', 'doctor', 'mcp',
     'stop', 'step', 'run', 'stamp', 'passes', 'records', 'hunt', 'plugs',
     ...plugs.flatMap(plug => plug.verbs ?? []).map(verb => verb.name),];

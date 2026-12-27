@@ -1,9 +1,9 @@
 import { companionShare, makeSystem } from '../universe/systems/make';
 import { stars } from '../universe/systems/record';
 import { quantile } from '../app/measure/stats';
-import { bodyFaults, type Finding } from './diagnosis';
+import { bodyFaults, type Finding } from './body-faults';
 import { measureColumn } from './sample-grid';
-import { testCondition } from './inspect';
+import { testCondition } from './conditions';
 import { surveyWeb } from './survey-web';
 import { surveyWorlds } from './survey-worlds';
 import { usage, type Request } from './verbs.mjs';

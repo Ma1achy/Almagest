@@ -12,6 +12,8 @@ import { UniverseClock } from '../../universe/clock';
 import { heard } from '../../core/spawn';
 import type { BareChanges } from './kept-changes';
 import type { Settings } from '../../universe/common';
+import type { BareLook } from './look';
+import { freshViewing } from './look-words';
 import type { BareTravel } from './travel';
 import type { Destination } from './address';
 
@@ -37,6 +39,8 @@ export class BareSession {
   get params() { return this.opening!.params; }
   get address() { return this.opening?.address ?? ''; }
   travel?: BareTravel;
+  look?: BareLook;
+  readonly viewing = freshViewing();
   flightFrames() { return this.travel?.flightFrames() ?? this.opening!.frames; }
 
   /** The visit to a star system: what knows of systems is fetched with the first one. */

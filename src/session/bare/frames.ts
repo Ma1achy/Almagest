@@ -13,6 +13,7 @@ export async function answerFrame(selection: BareSelection, request: BareRequest
   if (inquiry) result.told = await inquiry(result);
   result.groundLevels = selection.ground?.levels;
   if (request.look) result.queue = existingWork()?.status();
+  if (request.debug.items) result.asked = existingWork()?.list();
   if (request.measure) {
     const { workerBytes } = await import('./worker-bytes');
     result.memory = { ...selection.memory(existingWork()), ...await workerBytes(existingWork()) };

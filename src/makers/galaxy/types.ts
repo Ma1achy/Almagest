@@ -100,6 +100,7 @@ export interface FieldChoice {
 export interface DebugOverlayConfig {
   fields?: FieldChoice;
   system?: string;
+  items?: boolean;
   shaderDebugMode: ShaderDebugMode;
   showAxesAndDustBox: boolean;
   showOctree: boolean;

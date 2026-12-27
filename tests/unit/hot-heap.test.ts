@@ -35,5 +35,5 @@ it('catches a planted leak and planted garbage, and passes a frame that makes no
 });
 
 it('finds every .hot frame making nothing', () => {
-  for (const [file, bytes] of Object.entries(run('drivers'))) expect(bytes, `${file}: bytes a frame`).toBeLessThan(MOST);
+  for (const [file, bytes] of Object.entries(run('drivers'))) expect(bytes ?? Infinity, `${file}: bytes a frame`).toBeLessThan(MOST);
 }, 300000);

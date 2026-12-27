@@ -26,11 +26,12 @@ it('follows scripts in the page itself', () => {
   expect(barePage(new Map([['bare.html', page]])).violations).toMatchObject([{ file: 'bare.html', line: 1 }]);
 });
 
-it('opens the ground maker on demand while keeping a single flat shader', () => {
+const OWN = ['flat', 'look-census', 'look-paint', 'look-rows'].map(name => `src/engine/shaders/${name}.wgsl`);
+it('opens the ground maker on demand while keeping to the flat shader and the three of its views', () => {
   const files = read('.');
   const info = barePage(files);
   expect(info.violations).toEqual([]);
-  expect(info.files.filter(s => s.endsWith('.wgsl'))).toEqual(['src/engine/shaders/flat.wgsl']);
+  expect(info.files.filter(s => s.endsWith('.wgsl')).sort()).toEqual(OWN);
   expect(info.files).toContain('src/session/bare/crew.worker.ts');
   expect(info.files).toContain('src/session/bare/travel.ts');
   expect(info.files).not.toContain('src/engine/renderer.ts');
@@ -56,7 +57,7 @@ it('reaches the real flat host and worker from the standalone page without photo
   expect(info.files).not.toContain('src/kinds/index.ts');
   expect(info.files).toContain('src/engine/flat-stars.ts');
   expect(info.files).toContain('src/universe/catalogue.ts');
-  expect(info.files.filter(s => s.endsWith('.wgsl'))).toEqual(['src/engine/shaders/flat.wgsl']);
+  expect(info.files.filter(s => s.endsWith('.wgsl')).sort()).toEqual(OWN);
   expect(info.files).not.toContain('src/engine/renderer.ts');
   expect(info.files).not.toContain('src/engine/renderer-owner.ts');
   console.log('Bare source bytes including worker', info.bytes, 'files', info.files.length);

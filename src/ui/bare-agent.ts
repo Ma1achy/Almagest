@@ -1,6 +1,7 @@
-import { parse, usage, verbs, type Request } from './verbs.mjs';
+import { asText, parse, usage, verbs, type Request } from './verbs.mjs';
 import { selectedView, selectView } from '../engine/view-choice';
-import { viewByName, views } from '../engine/debug-views';
+import { viewByName } from '../engine/debug-views';
+import { attemptAsync } from '../core/result';
 import { moment, seconds, steps } from '../universe/clock';
 import { commonIn } from '../universe/common';
 import type { BareSession } from '../session/bare/session';
@@ -12,7 +13,10 @@ import { isOn, listPlugs, sayFault, verbNamed, viewNamed, viewsIn } from '../ses
 import type { BareSteer } from '../app/bare-steer';
 import * as moves from './bare-moves';
 import { settledOrFail, turnOf, type Waits } from './bare-settled';
-import { drawsOnBare } from '../app/bare-views';
+import { keep, pageVerbs } from './bare-page-verbs';
+import { drawsOnBare, notInYet, viewCards } from '../app/bare-views';
+import { setLimits } from '../session/bare/look-words';
+import { viewWords } from '../session/bare/view-words';
 
 const source = () => typeof __ALMAGEST_BUILD_SOURCE__ === 'object' ? __ALMAGEST_BUILD_SOURCE__ : undefined;
 export function placeOf(session: BareSession) {
@@ -48,7 +52,7 @@ export function frameCounts(session: BareSession) {
 
 const settingsOf = (session: BareSession) => session.travel?.obs ?? session.obs;
 export type Steers = () => Promise<BareSteer | undefined>;
-type Verb = (session: BareSession, ask: Request, waits: Waits, steer: () => Promise<BareSteer>) => unknown;
+export type Verb = (session: BareSession, ask: Request, waits: Waits, steer: () => Promise<BareSteer>) => unknown;
 const withinS = (ask: Request) => Number(ask.flags.within ?? 60);
 const lateMs = (ask: Request) => Number(ask.flags.within ?? 30) * 1000;
 const apart = () => import('./bare-frame');
@@ -69,9 +73,10 @@ const served: Record<string, Verb> = {
     visiting(s.travel?.stars.system?.spec);
     return making(args, flags);
   },
-  async records(_, { args, flags }) {
+  async records(s, { args, flags }) {
     const [{ recordsAsked }, { designs }] = await Promise.all([import('../makers/records/verb'), import('../makers/records/designs')]);
-    const told = recordsAsked({ args, flags }, designs());
+    const how = commonIn(settingsOf(s)), allowed = [...how.imagined > 0 ? ['life'] : [], ...how.peoples > 0 ? ['peoples'] : []];
+    const told = recordsAsked({ args, flags: { ...flags, place: [flags.place, ...allowed].filter(Boolean).join(',') } }, designs());
     return told.ok ? told.answer : usage(told.says);
   },
   async happenings(s, { args, flags }) {
@@ -81,6 +86,7 @@ const served: Record<string, Verb> = {
   },
   async physics(s, { args, flags }) {
     if (args[0] === 'motion') return (await import('./inspect-motion')).motionOf(args[1], flags.at ? moment(steps(+flags.at)) : s.clock.now);
+    if (args[0] === 'orbits' || args[0] === 'frames') return (await import('./bare-frames')).framesAsked(s, args[0], flags.at);
     const { contactAsked } = await import('./bare-contact');
     const told = contactAsked(s, args);
     return told.ok ? told.value : usage(told.error.says);
@@ -96,13 +102,11 @@ const served: Record<string, Verb> = {
   where: s => ({ address: placeOf(s).address, body: s.travel?.target || null, star: moves.starAt(s), seconds: seconds(s.clock.now), ...moves.poseOf(s) }),
   frame: frameCounts,
   fps: s => ({ framesPerSecond: s.flat?.numbers.framesPerSecond || null, pageMs: s.flat?.numbers.pageMs ?? null }),
-  lod: s => ({ levels: s.flat?.answer?.reading.chosen ?? {}, visitedCells: s.flat?.numbers.visited ?? 0, patches: s.flat?.numbers.patches ?? 0,
-    things: s.flat?.numbers.things ?? 0, late: s.flat?.numbers.late ?? 0 }),
   plugs: (s, { args: [id] }) => {
     const list = listPlugs(commonIn(settingsOf(s)));
     return id ? list.find(p => p.id === id) ?? usage('No system ' + id + ' on the plug. It holds ' + list.map(p => p.id).join(', ')) : list;
   },
-  views: () => [...views.filter(drawsOnBare), ...viewsIn(plugs)].map(v => ({ id: v.id, label: v.label, sentence: v.sentence, scale: v.scale })),
+  views: () => viewCards(viewsIn(plugs)),
   page: () => ({ status: document.querySelector('output')?.textContent ?? '', controls: controls() }),
   view: (s, ask, waits) => ask.args.length ? showView(s, waits, ask.args.join(' '), lateMs(ask)) : { view: selectedView(s) },
   async time(s, ask, waits) {
@@ -121,11 +125,14 @@ const served: Record<string, Verb> = {
   turn: async (s, ask, waits, steer) => moves.turn(s, await steer(), waits, Number(ask.args[0]), Number(ask.args[1] ?? 0), lateMs(ask)),
   lens: async (s, ask, waits, steer) => moves.lens(s, await steer(), waits, Number(ask.args[0]), lateMs(ask)),
   async look(s, ask, waits, steer) {
+    if (s.held && (ask.args.length || ask.flags.view)) usage('A frame is held. Use look alone for its picture, or run first');
     if (ask.args.length) await moves.go(s, await steer(), waits, ask.args, withinS(ask));
     if (ask.flags.view) await showView(s, waits, ask.flags.view, lateMs(ask));
     return (await apart()).look(s, waits, withinS(ask) * 1000);
   },
 };
+
+Object.assign(served, pageVerbs({ state, frameCounts, withinS }));
 
 async function showView(s: BareSession, waits: Waits, name: string, mostMs: number) {
   const [verb = '', ...rest] = name.split(/\s+/);
@@ -140,7 +147,11 @@ async function showView(s: BareSession, waits: Waits, name: string, mostMs: numb
     await settledOrFail(s, waits, mostMs);
     return { shown: choice?.list.map(f => f.id) ?? [], notInYet: choice?.list.filter(f => f.why).map(f => f.id) ?? [] };
   }
-  const before = selectedView(s), own = viewNamed(name);
+  const words = viewWords(name), before = selectedView(s);
+  if (!words.ok) usage(words.error.say);
+  name = words.value.view || before;
+  if (words.value.said) setLimits(s.viewing, words.value.limits);
+  const own = viewNamed(name);
   if (own) {
     if (!isOn(own.system, commonIn(settingsOf(s)))) usage(`${own.system.name} is off in this universe: ${own.system.onlyWith} is 0`);
     selectView(s, 'bare');
@@ -150,12 +161,13 @@ async function showView(s: BareSession, waits: Waits, name: string, mostMs: numb
     return { before, after: own.id, changed: before !== own.id };
   }
   const view = viewByName(name);
-  if (!view || !drawsOnBare(view)) usage('Run views for what the bare engine draws');
+  if (!view) usage('Run views for what the bare engine draws');
+  if (!drawsOnBare(view)) usage(notInYet(view));
   selectView(s, view.id);
   s.markDirty();
   await settledOrFail(s, waits, mostMs);
   if (selectedView(s) !== view.id) usage('The page did not take that view');
-  return { before, after: view.id, changed: before !== view.id };
+  return { before, after: view.id, changed: before !== view.id, ...s.look && { reading: s.look.readings() } };
 }
 
 function liveOf(session: BareSession, waits: Waits): Live | undefined {
@@ -187,11 +199,13 @@ async function answerOfSystem(session: BareSession, ask: Request, waits: Waits) 
 }
 
 export async function askBare(session: BareSession, words: string[], steer: Steers = async () => undefined, waits: Waits = {}) {
-  const ask = parse(words);
+  const ask = parse(words), answer = await attemptAsync(() => answered(session, ask, steer, waits), thrown => ({ kind: 'thrown', thrown: thrown instanceof Error ? thrown : Error(String(thrown)) }));
+  keep(ask.name, { asked: words.join(' '), went: answer.ok ? 'ok' : answer.error.thrown.message });
+  return answer.ok ? answer.value : Promise.reject(answer.error.thrown);
+}
+async function answered(session: BareSession, ask: Request, steer: Steers, waits: Waits) {
   const verb = served[ask.name];
   const value = await (verb ? verb(session, ask, waits, async () => await steer() ?? usage('The first picture is not up yet. Ask again')) : answerOfSystem(session, ask, waits));
-  return JSON.parse(JSON.stringify({ at: placeOf(session), value: value ?? null }, (_, v) =>
-    typeof v === 'bigint' || typeof v === 'number' && !Number.isFinite(v) ? String(v) :
-      ArrayBuffer.isView(v) && !(v instanceof DataView) ? Array.from(v as unknown as ArrayLike<number>) : v));
+  return JSON.parse(asText({ at: placeOf(session), value: value ?? null }));
 }
 export { served };

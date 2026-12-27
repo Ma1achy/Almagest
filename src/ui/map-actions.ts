@@ -66,9 +66,10 @@ export function actions(m: Digicam, p: MapPick): MapAction[] {
   if (at) {
     add('turn', 'Turn map here', () => turnMap(m, p));
     add('measure', 'Measure from here', () => {
-      m.act('measure');
-      m.measure!.kind = 1;
-      m.measure!.points.push(at);
+      if (!m.measure) m.act('measure');
+      if (!m.measure) return;
+      m.measure.kind = 1;
+      m.measure.points.push(at);
     });
   }
   if (id && e.record && e.valuesOf(id).length) add('edit', 'Edit', () => m.open('body', { slot: id }));

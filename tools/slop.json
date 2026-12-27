@@ -553,9 +553,6 @@
   "comment-out": 17,
   "comment-unsure": 1
  },
- "app/bare-views.ts": {
-  "comment-out": 3
- },
  "app/bare.ts": {
   "comment-out": 3
  },
@@ -5828,8 +5825,7 @@
   "comment-unsure": 1
  },
  "names/sounds.ts": {
-  "comment-out": 19,
-  "comment-unsure": 1
+  "comment-out": 19
  },
  "names/universe.ts": {
   "comment-out": 3,
@@ -9121,9 +9117,6 @@
  "ui/auto-size.ts": {
   "comment-out": 13,
   "comment-unsure": 3
- },
- "ui/bare-agent.ts": {
-  "unsafe-type": 1
  },
  "ui/bare-frame.ts": {
   "unsafe-type": 1

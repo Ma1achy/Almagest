@@ -7,6 +7,7 @@ export const verbs: Verb[];
 export const common: Record<string, string>;
 export function wordsOf(line: string): string[];
 export function nearest(word: string, choices: string[]): string;
+export function asText(value: unknown): string;
 export function usage(message: string): never;
 export function parse(argv: string[]): Request;
 export const onBare: Record<string, string[]>;

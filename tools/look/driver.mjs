@@ -78,6 +78,7 @@ export async function start(ask, connected) {
       const until = performance.now() + Number(flags.within ?? 0)*1000;
       while (!result.pass && performance.now() < until) {
         if (host.page) await host.page.evaluate(() => new Promise(requestAnimationFrame));
+        else if (host.turn) await host.turn();
         else if (host.advancing?.()) await new Promise(resolve => setImmediate(resolve));
         else break;
         result = await host.run(request);

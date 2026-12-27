@@ -31,7 +31,7 @@ import { BadRecord, BitReader, BitWriter, crc } from './picture/bits';
 import { ROOM } from './picture/tile';
 import type { Layers } from './picture/words';
 import { packGalaxy, unpackGalaxy } from './pack';
-import { mix } from './sounds';
+import { mix } from './mix';
 import { galaxyKey, type SceneAt, type V3 } from './where';
 import { attempt } from '../core/result';
 import type { SaveFault } from './save-fault';

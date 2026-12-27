@@ -6,6 +6,9 @@ import { Layout } from '../ui/controls/names';
 import { Profile } from '../ui/controls/profile';
 import type { bareControls } from './bare-controls';
 import { viewKey } from './bare-key';
+import { PanelBox } from './bare-look-page';
+import { Handles } from './bare-handles';
+import { limiting } from '../engine/look-limits';
 import { BareSteer } from './bare-steer';
 
 export type BareHands = ReturnType<typeof bareHands>;
@@ -26,10 +29,14 @@ export function bareHands(session: BareSession, canvas: HTMLCanvasElement, { bar
   const leave = button('Galaxy', () => { steer.leave(); });
   bodies.onchange = () => { steer.go(bodies.value); };
 
+  const box = new PanelBox(), handles = new Handles(bar, session.viewing, () => { session.markDirty(); });
   let written = '';
   /** The key of the view that is on, written anew when it changes. */
   const legend = () => {
-    const rows = viewKey(view(), session.flat?.answer?.groundLevels), text = JSON.stringify(rows);
+    const readings = session.look?.readings() ?? [], [main] = readings;
+    box.show(main?.label ?? '', main?.panel);
+    handles.show(!!main?.unit || limiting(session.viewing), session.look?.census);
+    const rows = viewKey(view(), session.flat?.answer?.groundLevels, readings), text = JSON.stringify(rows);
     if (text === written) return;
     written = text;
     list.replaceChildren(...rows.map(({ label, colour }) => {

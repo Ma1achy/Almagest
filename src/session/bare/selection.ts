@@ -50,7 +50,7 @@ export class BareSelection {
     const made = worldLevels(data, { around, selection, webSelection: web, bodies, ground, worlds, patches: views?.patches, changeMarks: this.changeMarks }, shot && { ...shot, byKind: byKind! });
     const world = views?.hang(made) ?? made;
     ground?.begin(data.ahead);
-    const reading = makeFrame(world, { address, time, camera, frames }, coarse ? { ...LIMITS, errorPx: Infinity } : LIMITS, out, data.look);
+    const reading = makeFrame(world, { address, time, camera, frames }, coarse ? { ...LIMITS, errorPx: Infinity } : LIMITS, out, data.look || debug.items);
     ground?.end();
     if (ground) reading.faults.push(...ground.faults);
     if (worlds) { reading.late.push(...worlds.late); reading.faults.push(...worlds.faults); }
@@ -96,7 +96,7 @@ export class BareSelection {
       if (web.update.words) transfer.push(web.update.words.buffer);
       transfer.push(web.update.drawn.buffer);
     }
-    const result: BareAnswer = { epoch: data.epoch, coarse, reading: data.measure || data.look ? reading : { ...reading, choices: [] }, spaces: out.spaces, edits,
+    const result: BareAnswer = { epoch: data.epoch, coarse, reading: data.measure || data.look || data.debug.items ? reading : { ...reading, choices: [] }, spaces: out.spaces, edits,
       stars: stats, tree, visited, structure: fresh ? stars.data.structureCtx : undefined, base, dynamic, galaxies, standsFor,
       web: web.update, patches, things: count, late, coming: reading.coming, error,
       workerMs: performance.now() - start };

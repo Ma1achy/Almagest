@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { withFiles } from './file-patterns.mjs';
 
+const TITLE_WITHOUT_GLASS='export const bareTitle=()=>({digicam:{outside:false},frame(){},open(){},enter(){}});';
 /** A profile cuts an address off after so many characters (seen in Node 22), and a data: address is the whole bundle. */
 export const URL_KEPT = 1024;
 /** Of the bundles that were given a name: their source maps, by the start of the address. Each begins with a line that holds its name. */
@@ -27,6 +28,7 @@ async function built(contents,define,head,mapped) {
         return found.errors.length ? {errors:found.errors} : {path:found.path,namespace:form==='raw' ? 'raw' : 'url'};
       });
       b.onLoad({filter:/.*/,namespace:'raw'},a=>({contents:readFileSync(a.path,'utf8'),loader:'text'}));
+      b.onLoad({filter:/src\/app\/bare-title\.ts$/},()=>({contents:TITLE_WITHOUT_GLASS,loader:'ts'}));
       b.onLoad({filter:/\/src\/.*\.ts$/},a=>{
         const text = readFileSync(a.path,'utf8');
         return text.includes('import.meta.glob') ? {loader:'ts',contents:withFiles(text,a.path)} : undefined;

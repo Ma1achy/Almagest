@@ -1,3 +1,4 @@
+import { chipTimes } from '../engine/flat-time';
 import { shaders } from '../engine/gpu/pipelines';
 import { frameRing, type Column } from '../engine/profile/frame-ring';
 import { spanLog } from '../engine/profile/span-log';
@@ -19,6 +20,7 @@ export function watchFrames(session: BareSession) {
       }
     }).observe({ type });
   }
+  chipTimes.hear = (frame, ms) => { frameRing.chip(frame, ms); };
   const compiling = new Map<string, number>();
   shaders.hear = (label, made) => {
     if (!made) { compiling.set(label, performance.now()); return; }

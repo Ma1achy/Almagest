@@ -211,7 +211,7 @@ export class BareRenderer {
     const { bodies, population: things } = this.gpu, edits = things?.edits ?? 0, more = this.more(visit);
     if (!more) { this.queued = visit; this.gpu.onOpticsReady?.(); return; }
     const marks = visit.changeMarks?.(), newMarks = marks !== this.marks && !!(marks?.length || this.marks?.length);
-    const key = [address, eye, debug.showOctree, debug.fillCells, debug.octreeChannel, debug.showAxesAndDustBox, debug.fields && JSON.stringify(debug.fields)].join('/');
+    const key = [address, eye, debug.showOctree, debug.fillCells, debug.octreeChannel, debug.showAxesAndDustBox, debug.items, debug.system, debug.fields && JSON.stringify(debug.fields)].join('/');
     if (!this.measure && !this.look && !this.wake && key === this.sent && !this.news(more) && bodies === this.bodies &&
         edits === this.edits && time === this.time && !newMarks) return;
     this.behind = behind && this.wake !== 'now' && key === this.sent;

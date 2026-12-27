@@ -12,7 +12,7 @@ import { base64Of, pngOf } from './png';
 import { usage } from './verbs.mjs';
 
 export interface Pass { name: string; reads: string[]; writes: string[]; rows?: Record<string, [before: number, after: number]>; detail?: unknown; ms?: number; bytes?: number }
-interface Held { passes: Pass[]; cursor: number; frame: number; words: Map<string, Uint32Array>; counts: Map<string, number>; before?: Held; draws: Draw[] }
+interface Held { isApart: boolean; passes: Pass[]; cursor: number; frame: number; words: Map<string, Uint32Array>; counts: Map<string, number>; before?: Held; draws: Draw[] }
 const holds = new WeakMap<BareSession, Held>();
 const GROUPS = kinds.map(k => k[0]);
 
@@ -64,24 +64,27 @@ function replayed(s: BareSession, upTo = Infinity) {
   return { draws, colour, depth, size, device, drop() { colour.destroy(); depth.destroy(); } };
 }
 
+// source: OURS, a worker that has long work in hand is not waited for: the frame is held without its passes
+const APART_MS = 20_000;
+
 async function capture(s: BareSession, waits: Waits) {
   const before = holds.get(s), flat = flatOf(s);
   await until(s, waits, () => !flat.saturated, 30_000);
+  const was = flat.answer;
   flat.look = true;
   s.held = false;
   s.markDirty();
   s.frame(s.camera.width, s.camera.height);
   s.held = true;
   const asked = performance.now();
-  while (!flat.answer?.reading.made || flat.look) {
-    if (performance.now() - asked > 60_000) { s.held = false; usage('The worker has not said how it made a frame after 60 s. Run stop again'); }
-    await turnOf(waits);
-  }
+  const isApart = () => flat.answer !== was && !!flat.answer?.reading.made && !flat.look;
+  while (!isApart() && performance.now() - asked < APART_MS) await turnOf(waits);
+  if (!flat.answer) { s.held = false; usage('There is no picture yet to hold. Ask again'); }
   flat.draw(flat.scene, s.camera, s.flightFrames(), true, performance.now())?.catch((error: unknown) => { noteFault('The held frame', String(error)); });
   const look = replayed(s);
   look.drop();
   const now = buffers(s);
-  holds.set(s, { passes: passesOf(s, look.draws), cursor: 0, frame: flat.host.stats.frame, draws: look.draws,
+  holds.set(s, { isApart: isApart(), passes: passesOf(s, look.draws), cursor: 0, frame: flat.host.stats.frame, draws: look.draws,
     words: new Map(now.map(b => [b.name, b.words.slice(0, b.count * b.stride)])), counts: new Map(now.map(b => [b.name, b.count])),
     before: before && { ...before, before: undefined } });
 }
@@ -95,7 +98,7 @@ export async function stop(s: BareSession, waits: Waits, withinS = 0) {
   if (withinS > 0) await until(s, waits, () => !flatOf(s).waiting && !lateness(s).late.length, withinS * 1000);
   await capture(s, waits);
   const late = lateOf(s);
-  return { held: true, late, ...late && { next: 'Held as it stands. To wait for what is late: run, then stop --within 30' }, ...passes(s) };
+  return { held: true, late, ...!held(s).isApart && { notIn: 'The worker is busy and has not said how it made this frame: look gives its picture, the passes of making are missing' }, ...late && { next: 'Held as it stands. To wait for what is late: run, then stop --within 30' }, ...passes(s) };
 }
 export function resume(s: BareSession) {
   const changed = s.held;
@@ -245,11 +248,16 @@ export async function texture(s: BareSession, action: string, name: string | und
 
 export async function look(s: BareSession, waits: Waits, mostMs?: number) {
   if (drawsNothing(s)) usage(TWIN);
-  s.markDirty();
-  await settledOrFail(s, waits, mostMs);
-  const taken = replayed(s);
+  const isHeld = s.held && holds.has(s);
+  if (!isHeld) {
+    s.markDirty();
+    await settledOrFail(s, waits, mostMs);
+  }
+  const { late } = lateness(s), taken = replayed(s);
   try {
-    return { width: taken.size[0], height: taken.size[1], draws: taken.draws, ...await colourPng(taken) };
+    return { width: taken.size[0], height: taken.size[1], held: isHeld, late, draws: taken.draws, ...await colourPng(taken),
+      ...isHeld && { summary: { held: true, late: late.length ? late.join(', ') : 'nothing' },
+        findings: late.length ? [{ severity: 'warning', text: 'The held frame as it stood. Late then: ' + late.join(', '), value: late.length, next: 'run' }] : [] } };
   } finally { taken.drop(); }
 }
 
@@ -259,5 +267,6 @@ export function dump(s: BareSession, kind: string) {
   if (kind === 'queue') return answer?.queue ?? { note: 'no queue of jobs in this worker: nothing near enough to need one' };
   if (kind === 'spaces') return flat.scene.spaces.map((space, i) => ({ space: i, frame: space.frame.id, cell: space.cell }));
   if (kind === 'bodies') return s.travel?.targets.map(b => ({ ...b })) ?? usage('Visit a star first with go star');
-  usage('Choose chosen, queue, spaces or bodies');
+  if (kind === 'system') return s.travel?.stars.system ?? usage('Visit a star first with go star');
+  usage('Choose chosen, queue, spaces, bodies or system');
 }

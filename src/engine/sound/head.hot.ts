@@ -1,5 +1,5 @@
 import { BANDS } from './bands.hot';
-import { BAND_HZ, type EarBody, type Hertz, type Metres, type OutputMode, type PinnaShape, type UnitVec3 } from './faces';
+import { BAND_HZ, type EarBody, type Hertz, type Metres, type OutputMode, type PinnaShape, type SoundSpeed, type UnitVec3 } from './faces';
 import { sphereEarDelaysInto, sphereMagnitudesInto } from './sphere.hot';
 
 // source: Algazi, Avendano and Duda 2001 JAES 49(6) 472-479 CIPIC average adult head and pinna dimensions
@@ -47,8 +47,9 @@ export function makeHeadScratch(): HeadScratch {
   };
 }
 
-export function updateListenerAxes(aheadX: number, aheadY: number, aheadZ: number, ux0: number, uy0: number, uz0: number, axesOut: Float64Array): void {
-  let fx = aheadX, fy = aheadY, fz = aheadZ;
+export function updateListenerAxes(ahead: ArrayLike<number>, up: ArrayLike<number>, upAt: number, axesOut: Float64Array): void {
+  let fx = ahead[0]!, fy = ahead[1]!, fz = ahead[2]!;
+  const ux0 = up[upAt]!, uy0 = up[upAt + 1]!, uz0 = up[upAt + 2]!;
   const fn = Math.sqrt(fx * fx + fy * fy + fz * fz);
   if (fn > 1e-12) { fx /= fn; fy /= fn; fz /= fn; }
   else { fx = 0; fy = 0; fz = -1; }
@@ -120,14 +121,15 @@ function writePeakingBiquad(
 // source: Duda and Martens 1998 (hard sphere); Brown and Duda 1998 (shoulder); Iida et al. 2007 Applied Acoustics 68(8) (P1, N1, N2 pinna cues)
 export function evaluateHeadDirection(
   directionInEars: UnitVec3,
-  distanceM: Metres,
+  distancesM: ArrayLike<Metres>,
+  way: number,
   body: EarBody,
-  soundMps: number,
+  medium: SoundSpeed,
   sampleRate: Hertz,
   output: OutputMode,
   out: HeadScratch,
 ): void {
-  const axes = out.axes;
+  const axes = out.axes, soundMps = medium.soundMps;
   let dx = directionInEars[0], dy = directionInEars[1], dz = directionInEars[2];
   const dn = Math.sqrt(dx * dx + dy * dy + dz * dz);
   if (dn > 1e-12) { dx /= dn; dy /= dn; dz /= dn; }
@@ -181,8 +183,8 @@ export function evaluateHeadDirection(
   if (cosLeft < -1) cosLeft = -1; else if (cosLeft > 1) cosLeft = 1;
   COSINES[0] = cosLeft;
   COSINES[1] = cosRight;
-  sphereEarDelaysInto(body, distanceM, COSINES, soundMps, out.delayS);
-  sphereMagnitudesInto(body, distanceM, COSINES, BAND_HZ, soundMps, out.bandLeft, out.bandRight);
+  sphereEarDelaysInto(body, distancesM, way, COSINES, medium, out.delayS);
+  sphereMagnitudesInto(body, distancesM, way, COSINES, BAND_HZ, medium, out.bandLeft, out.bandRight);
 
   const pinna = body.pinna;
   const pinnaScale = pinna ? pinna.scale : 1;

@@ -30,3 +30,4 @@ export interface Ears { place: FramePosition; velocity: Vec3Mps; facing: Facing;
 
 export type OutputMode = 'stereo' | 'mono' | 'headphones';
 export interface SoundScene { sources: readonly Source[]; paths?: readonly Path[]; tail?: Tail | null; ears: Ears; medium: SoundMedium | null }
+export interface SoundSpeed { readonly soundMps: number }

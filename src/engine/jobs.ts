@@ -33,6 +33,7 @@ export interface Crew {
   run(source: string, job: string, data: unknown, estimateMs: number, alone?: string, sector?: number, move?: ArrayBuffer[], pause?: (slice: Slice, part?: object) => void, hungMs?: number): Promise<object>;
   stop(): void;
 }
+export interface AskedJob { source: string; job: string; state: 'running' | 'waiting'; why: string; errorPx: number; estimateMs: number }
 export interface Done<M extends object = object> { key: string; made: M; part?: true }
 const urgency = { standing: 6, screen: 5, going: 4, sheet: 3, marked: 2, preview: 1, perhaps: 0 };
 export type Reason = keyof typeof urgency;
@@ -364,6 +365,13 @@ export class Jobs {
   get retries() { return this.setbacks.retries; }
   status() {
     return { waiting: this.pending.size, running: this.running.size, requested: this.asked.size, ...this.count };
+  }
+  list(): AskedJob[] {
+    const say = (wish: Wish, state: AskedJob['state']): AskedJob => {
+      const reasons = Array.from(wish.waiters, w => w.reason).sort((a, b) => urgency[b] - urgency[a]);
+      return { source: wish.source.id, job: wish.job, state, why: reasons[0] ?? 'soon', errorPx: lack(wish), estimateMs: wish.plan.estimateMs };
+    };
+    return [...Array.from(this.running.values(), w => say(w, 'running')), ...Array.from(this.pending.values(), w => say(w, 'waiting'))];
   }
   idle(source: JobSource): boolean {
     return ![...this.pending.values(), ...this.running.values()].some(w => w.source.id === source.id) && !this.done.get(source.id)?.length;
