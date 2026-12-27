@@ -21,7 +21,7 @@ export class OpenUniverse implements Around {
   get spaces() { return [this.web.space]; }
   axes(address: string) { return this.galaxies.axes(address); }
   begin(data: BareRequest) {
-    this.galaxies.begin();
+    this.galaxies.begin(data.address);
     if (data.systemRecords?.size && !this.charts) broken('Load SystemCharts before selecting orbits');
     this.charts?.begin(data);
   }

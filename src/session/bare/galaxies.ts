@@ -23,10 +23,11 @@ export class OpenGalaxies implements Galaxies {
   private readonly held = new Map<string, Held>();
   private readonly wanted = new Map<string, { address: Address; radiusPx: number }>();
   private picture = 0;
+  private own?: string;
   private readonly setbacks = new Setbacks();
   constructor(private readonly sky: Sky, readonly root: Frame, public jobs?: Jobs, private readonly wake = () => {}) {}
 
-  begin() { this.picture++; this.wanted.clear(); }
+  begin(own?: string) { this.picture++; this.wanted.clear(); this.own = own; }
 
   axes(key: string) {
     const { frame, params } = this.held.get(key) ?? galaxyIn(this.sky, this.root, addressOf(key));
@@ -44,7 +45,7 @@ export class OpenGalaxies implements Galaxies {
   }
 
   get waiting() { return this.wanted.size + [...this.held.values()].filter(g => this.lacks(g)).length; }
-  private lacks(g: Held) { return g.seen === this.picture && !isComposed(g.params) && (!g.first || !g.stars && g.radiusPx > WHOLE_PX); }
+  private lacks(g: Held) { return g.seen === this.picture && !isComposed(g.params) && (!g.first || !g.stars && (g.radiusPx > WHOLE_PX || g.address === this.own)); }
   get faults() { return this.setbacks.told; }
 
   make(ms: number): boolean {

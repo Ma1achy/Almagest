@@ -49,10 +49,11 @@ async function starByNumber(s: BareSession, steer: BareSteer, text: string) {
   if (keyOf(read.galaxy) !== s.address) usage('Another galaxy: going there by number is not in yet on the bare engine. Open a visit at its address');
   if (!read.star) usage('That number names a galaxy. Give a star number (UnS)');
   const travel = await s.visit();
-  const [{ StarField }, { specOf }] = await Promise.all([import('../search/far'), import('../search/find')]);
+  const [{ numberedStar }, { specOf }] = await Promise.all([import('../session/bare/numbered-star'), import('../search/find')]);
   const galaxy = galaxySeed(s.obs.universeSeed!, galaxyOf({ obs: { universeAt: s.address }, params: s.params, activeScenario: { id: s.address } }) as ReturnType<typeof addressOf>);
-  const star = new StarField(s.params, galaxy).star(read.star);
-  if (!star) usage('No star of this galaxy at that number');
+  const found = await numberedStar({ params: s.params, galaxySeed: galaxy, star: read.star });
+  if (!found.ok) usage(found.error.kind === 'no-star' ? 'No star of this galaxy at that number' : 'The star could not be looked up: ' + found.error.why);
+  const star = found.value;
   await steer.open(travel.stars.withElements({ ...specOf(star), at: star.at, ...star.in && { in: star.in }, star: true }));
   return read.body;
 }

@@ -12,7 +12,7 @@ import { facesFor } from '../session/plug/faces';
 import { isOn, listPlugs, sayFault, verbNamed, viewNamed, viewsIn } from '../session/plug/register';
 import type { BareSteer } from '../app/bare-steer';
 import * as moves from './bare-moves';
-import { settledOrFail, turnOf, type Waits } from './bare-settled';
+import { settled, settledOrFail, turnOf, type Waits } from './bare-settled';
 import { keep, pageVerbs } from './bare-page-verbs';
 import { drawsOnBare, notInYet, viewCards } from '../app/bare-views';
 import { setLimits } from '../session/bare/look-words';
@@ -144,8 +144,8 @@ async function showView(s: BareSession, waits: Waits, name: string, mostMs: numb
     const { showFields } = await import('./commands-fields');
     const choice = showFields(s, rest.join(' '));
     s.markDirty();
-    await settledOrFail(s, waits, mostMs);
-    return { shown: choice?.list.map(f => f.id) ?? [], notInYet: choice?.list.filter(f => f.why).map(f => f.id) ?? [] };
+    const done = await settled(s, waits, mostMs);
+    return { shown: choice?.list.map(f => f.id) ?? [], notInYet: choice?.list.filter(f => f.why).map(f => f.id) ?? [], ...!done.ok && { late: done.error.late } };
   }
   const words = viewWords(name), before = selectedView(s);
   if (!words.ok) usage(words.error.say);
@@ -165,9 +165,9 @@ async function showView(s: BareSession, waits: Waits, name: string, mostMs: numb
   if (!drawsOnBare(view)) usage(notInYet(view));
   selectView(s, view.id);
   s.markDirty();
-  await settledOrFail(s, waits, mostMs);
+  const done = await settled(s, waits, mostMs);
   if (selectedView(s) !== view.id) usage('The page did not take that view');
-  return { before, after: view.id, changed: before !== view.id, ...s.look && { reading: s.look.readings() } };
+  return { before, after: view.id, changed: before !== view.id, ...s.look && { reading: s.look.readings() }, ...!done.ok && { late: done.error.late } };
 }
 
 function liveOf(session: BareSession, waits: Waits): Live | undefined {

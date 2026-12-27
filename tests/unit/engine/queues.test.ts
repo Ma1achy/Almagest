@@ -148,6 +148,16 @@ describe('short jobs behind long ones', () => {
     expect(of('short')).toEqual([all]);
     jobs.stop();
   });
+  it('lets the ground at the feet go before far galaxies where there is one worker alone', async () => {
+    const { jobs, sent, reply } = crewed(1);
+    for (let i = 0; i < 6; i++) jobs.ask(long, 'cell', i, 1);
+    jobs.begin(long);
+    for (let i = 0; i < 3; i++) jobs.ask(short, 'patch', i, 30);
+    jobs.begin(short);
+    for (let round = 0; round < 3; round++) { for (const c of sent[0]!.filter(c => !told.has(c))) { told.add(c); reply[0]!(c.id, 2); } await later(); }
+    expect(sent[0]!.map(c => c.source).slice(0, 5)).toEqual(['long', 'short', 'short', 'short', 'long']);
+    jobs.stop();
+  });
   it('hands out fewer where they take longer than their estimate', async () => {
     const { jobs, sent, reply, of } = crewed(1);
     for (let i = 0; i < each; i++) jobs.ask(short, 'patch', i, 9);

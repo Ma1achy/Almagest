@@ -210,10 +210,14 @@ export class Jobs {
     const list = this.longs ??= this.pendingOf(false);
     while (list.length && this.busy < this.hands) {
       const i = this.turn(list);
-      if (i < 0) break;
+      if (i < 0 || this.hands === 1 && this.outranked(list[i]!)) break;
       this.start(list.splice(i, 1)[0]!);
     }
     this.crew.spare?.(this.hands - this.long - this.longNext());
+  }
+  private outranked(w: Wish): boolean {
+    const [first] = this.shorts ??= this.pendingOf(true);
+    return !!first && compare(first, w) < 0;
   }
   private startShort(): void {
     if (this.stopped || !this.waiting) return;
