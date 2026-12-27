@@ -12,15 +12,16 @@ import type { BareTravel } from '../session/bare/travel';
 import { STEPS, type Said } from '../ui/controls/hands';
 import { moveOf, type Move } from '../ui/controls/pilot';
 import { Pace } from '../ui/pace';
-import { add, dot, facing, flight, len, looked, round, turned, hand, unit, upright, type Flight, type Pose, type Rows, type V3 } from '../ui/travel';
+import { add, dot, facing, len, looked, round, turned, hand, unit, upright, type Pose, type Rows, type V3 } from '../ui/travel';
 import { EYES, footing, walked } from '../ui/walk';
+import { BareCourse, rowsOf } from './bare-course';
+import { findFlight } from './bare-pick';
 
 // source: ui/engine.ts near(), ground is underfoot below a fifth of the world's radius
 const NEAR_GROUND = .2;
 // source: a flight waits here for the first page of the ground, m over the ball
 const WAIT_HIGH_M = 30_000;
 
-const rowsOf = (flat: ArrayLike<number>) => [0, 3, 6].map(k => [flat[k]!, flat[k + 1]!, flat[k + 2]!]) as Rows;
 const level = (v: V3, up: V3): V3 => add(v, up, -dot(v, up));
 
 /** Towards where one looked, level with the ground and a little down, so the horizon is in the picture. */
@@ -37,7 +38,8 @@ export class BareSteer {
   walking = false;
   /** The body one circles, '' for the whole system; none in free flight. */ about?: string;
   /** What the page says of what it is doing. */ message = '';
-  private trip?: { way: Flight; u: number; end?: () => void };
+  private trip?: BareCourse;
+  private push = 0;
   private descending = false;
   private glide = 0;
   private cursor: [number, number] = [0, 0];
@@ -50,7 +52,7 @@ export class BareSteer {
     this.pace = new Pace({
       camera: () => session.camera, frames: () => session.flightFrames(), walking: () => this.walking, inSystem: () => !!this.travel?.stars.system,
       unitM: () => galaxyScale(session.params) * 1000 * 1000 / PC_PER_KM, gravityMs2: () => this.under()?.sphere.gravity ?? 9.81,
-      anchors: () => session.flat?.structure?.anchors ?? [], changed: () => session.markDirty(),
+      anchors: () => session.structure?.anchors ?? [], changed: () => session.markDirty(),
     });
   }
 
@@ -93,13 +95,17 @@ export class BareSteer {
   }
 
   step(v: Move, dt: number) {
-    const held = Math.abs(v.forward) + Math.abs(v.right) + Math.abs(v.up) > 1e-4;
+    const push = Math.abs(v.forward) + Math.abs(v.right) + Math.abs(v.up), held = push > 1e-4;
+    const pressed = held && push > this.push;
+    this.push = push;
+    if (this.trip && pressed) this.halt();
     if (this.trip) {
-      if (!held) { this.advance(dt); return; }
-      this.halt();
+      const trip = this.trip;
+      if (trip.advance(dt)) { this.trip = undefined; trip.end?.(); }
+      return;
     }
-    if (this.descending && !held) this.descend();
-    else if (held) this.descending = false;
+    if (this.descending && !pressed) this.descend();
+    else if (pressed) this.descending = false;
     if (this.trip) return;
     if (v.turn[0] || v.turn[1]) this.look(v.turn[0], v.turn[1]);
     if (v.pan[0] || v.pan[1]) this.look(v.pan[0], v.pan[1], true);
@@ -113,7 +119,7 @@ export class BareSteer {
       this.put({ ...this.pose(), rows: r.map(x => turned(x, r[2], -a)) as Rows });
     }
     const moved = stepFlyCamera(this.camera, { forward: v.forward, right: v.right, up: v.up, roll: travel ? 0 : v.roll, yawDeltaRad: this.yaw, pitchDeltaRad: this.pitch },
-      dt, this.session.flat?.structure?.anchors, this.session.flightFrames(), v.fast && held ? 4 : 1);
+      dt, this.session.structure?.anchors, this.session.flightFrames(), v.fast && held ? 4 : 1);
     this.yaw = this.pitch = 0;
     if (!moved) return;
     travel?.stars.update();
@@ -162,7 +168,7 @@ export class BareSteer {
     const rest = Math.abs(this.glide) < 5e-4 ? 0 : this.glide * Math.exp(-dt / .085), now = this.glide - rest;
     this.glide = rest;
     if (travel) this.turnAbout(0, 0, Math.exp(-now));
-    else zoomOrbitAtScreenPoint(camera, Math.exp(now), ...this.cursor, this.session.flat?.structure?.anchors);
+    else zoomOrbitAtScreenPoint(camera, Math.exp(now), ...this.cursor, this.session.structure?.anchors);
     this.session.markDirty();
   }
 
@@ -181,17 +187,8 @@ export class BareSteer {
   }
 
   private fly(to: Pose, centre: V3, radius: number, end?: () => void) {
-    this.trip = { way: flight(this.pose(), to, { centre, radius }), u: 0, end };
+    this.trip = new BareCourse(this.travel!, to, centre, radius, end);
     this.session.markDirty();
-  }
-
-  private advance(dt: number) {
-    const trip = this.trip!;
-    trip.u = Math.min(1, trip.u + dt / trip.way.seconds);
-    this.put(trip.way.at(trip.u));
-    if (trip.u < 1) return;
-    this.trip = undefined;
-    trip.end?.();
   }
 
   halt() {
@@ -275,18 +272,24 @@ export class BareSteer {
     else if (said === 'level') {
       const under = this.under();
       if (under) this.put({ ...this.pose(), rows: upright(this.rows(), under.up, 1) });
-    } else if (said === 'centre' && at && !travel) await this.pick(at[0], at[1]);
+    } else if (said === 'centre' && at && !travel) { await this.pick(at[0], at[1]); return; }
     this.session.markDirty();
   }
 
-  /** Opens the system of the star under a point and flies to it. */
-  async pick(xPx: number, yPx: number) {
-    if (this.travel) return false;
-    const travel = await this.session.visit(), star = travel.find(xPx, yPx);
-    if (!star) { this.session.leave(); this.message = 'No star here'; return false; }
-    this.enter(travel, star);
-    this.arrive();
-    this.message = '';
+  async pick(xPx?: number, yPx?: number, kind?: 'star' | 'galaxy', turn?: () => Promise<void>) {
+    if (this.travel || this.trip) return false;
+    const found = await findFlight(this.session, xPx === undefined || yPx === undefined ? undefined : [xPx, yPx], kind, turn);
+    if (this.travel || this.trip) return false;
+    if (!found.ok) { this.message = found.error.say; return false; }
+    const hit = found.value;
+    if (!hit) { this.message = kind === 'galaxy' ? 'No galaxy here' : 'No star here'; return false; }
+    if ('star' in hit) await this.open(hit.star, hit.travel);
+    else {
+      this.still();
+      this.trip = BareCourse.toGalaxy(this.session, hit.travel, hit.axes);
+      this.session.markDirty();
+      this.message = '';
+    }
     return true;
   }
 
@@ -311,8 +314,8 @@ export class BareSteer {
     return best;
   }
 
-  async open(star: Parameters<BareTravel['stars']['open']>[0]) {
-    this.enter(await this.session.visit(), star);
+  async open(star: Parameters<BareTravel['stars']['open']>[0], found?: BareTravel) {
+    this.enter(await this.session.visit(found), star);
     this.arrive();
     this.message = '';
   }
@@ -345,12 +348,14 @@ export class BareSteer {
     return true;
   }
 
-  /** Flies back to where the galaxy was looked at from, and leaves the system. */
   leave() {
     const travel = this.travel;
     if (!travel) return;
     this.still();
-    const home = travel.homePlace();
-    this.fly({ at: home.at, rows: rowsOf(home.rows) }, [0, 0, 0], 0, () => { this.session.leave(); });
+    const view = travel.galaxyView();
+    this.fly({ at: view.at, rows: rowsOf(view.rows) }, [0, 0, 0], 0, () => {
+      this.session.leave();
+      enterOrbitFromFly(this.camera);
+    });
   }
 }

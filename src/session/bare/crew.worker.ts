@@ -5,13 +5,21 @@ import { galaxyJobs } from '../../engine/galaxy-work';
 import { webTileJobs } from '../../engine/web-work';
 import { slices } from '../../engine/slices';
 import { takeMap, type MapNote } from '../../kinds/planet/living/relief';
-import { groundJobs } from '../../kinds/planet/land/work';
+import { groundJobs, loadClimateJobs } from '../../kinds/planet/land/work';
 import { planetPlan } from '../../kinds/planet/requests';
 import { pluggedJobs, type Run } from '../plug/jobs';
 
 const always = [galaxyJobs, webTileJobs, { id: planetPlan.id, jobs: groundJobs }], run = slices(always);
 const ofSystems = pluggedJobs(), running = new Map<number, Run>();
-let runThing: Run | undefined;
+let runThing: Run | undefined, runClimate: Run | undefined;
+
+async function climate(): Promise<Run> {
+  if (!runClimate) {
+    const jobs = await loadClimateJobs();
+    runClimate ??= slices([{ id: planetPlan.id, jobs }]);
+  }
+  return runClimate;
+}
 
 async function things(): Promise<Run> {
   if (!runThing) {
@@ -20,10 +28,11 @@ async function things(): Promise<Run> {
   }
   return runThing;
 }
-const runOf = async (source: string) => always.some(s => s.id === source) ? succeeded(run) : ofSystems(source) ?? succeeded(await things());
+const runOf = async (source: string, job: string) => source === planetPlan.id && !(job in groundJobs) ? succeeded(await climate())
+  : always.some(s => s.id === source) ? succeeded(run) : ofSystems(source) ?? succeeded(await things());
 
 async function answer(call: CrewCall | CrewStep) {
-  const of = 'step' in call ? succeeded(running.get(call.id) ?? run) : await runOf(call.source);
+  const of = 'step' in call ? succeeded(running.get(call.id) ?? run) : await runOf(call.source, call.job);
   if (!of.ok) return { reply: { id: call.id, error: `The work of ${of.error.system} did not load: ${of.error.why}` }, move: [] };
   running.set(call.id, of.value);
   const result = await of.value(call);

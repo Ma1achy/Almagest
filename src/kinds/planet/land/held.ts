@@ -4,7 +4,7 @@
  * The store hands each page over as it takes it in; a place is asked of the finest one held there. Finer ones under the eye come before it is near, as the picture needs them too.
  */
 import type { V3 } from '../../../core/sunlight';
-import { CELLS, STORE, faceOf, texelM } from '../../../core/cube';
+import { CELLS, STORE, direction, faceOf, nodeAt, texelM } from '../../../core/cube';
 import type { Page } from './pack';
 import type { Patch } from './patch';
 import { PAINTED } from './paint';
@@ -12,11 +12,11 @@ import { listOf, type Land } from './relief';
 import type { Soil } from '../../small/bed';
 
 /** Samples kept of one ground, as many as 600 pages have, and the deepest level held: finer than that no camera's height needs, and the number of a page's place stays whole. */
-const MOST = 600 * STORE * STORE, DEEP = 21;
+const MOST = 600 * STORE * STORE, ROOMY = .9 * MOST, DEEP = 21;
 /** `side`: samples in a row; `edge`: how many of them lie before the page's own first; `cells`: samples across the page. */
 interface Held { mid: number; h: Float32Array; side: number; edge: number; cells: number; /** How far under what it says the ground may be, m: a texel's width on its steepest slope. */ slack: number; /** Width of a sample, m. */ sampleM: number; /** What the ground is, as its page or patch has it, and that read at a sample. */ soil: Uint8Array | Float32Array; soilAt(x: number, y: number): Soil }
 interface At { face: number; level: number; i: number; j: number }
-const grounds = new Map<string, Map<number, Held>>(), samples = new WeakMap<Map<number, Held>, number>();
+const grounds = new Map<string, Map<number, Held>>(), samples = new WeakMap<Map<number, Held>, number>(), feet = new WeakMap<Map<number, Held>, V3>();
 export const heldGrounds = () => grounds as ReadonlyMap<string, ReadonlyMap<number, Held>>;
 /** Goes up whenever a page of any ground came: heights kept from before may be coarser. */
 export let heldCount = 0;
@@ -24,6 +24,25 @@ const keyOf = (land: Land, radiusM: number) => JSON.stringify([land, radiusM]);
 const place = (p: At) => ((p.face * 32 + p.level) * 2 ** 21 + p.i) * 2 ** 21 + p.j;
 const SOILS = CELLS / 4 + 1;
 const isFace = (k: number) => k % (32 * 2 ** 42) === 0;
+const placed = (name: number): At => ({ face: Math.floor(name / (32 * 2 ** 42)), level: Math.floor(name / 2 ** 42) % 32, i: Math.floor(name / 2 ** 21) % 2 ** 21, j: name % 2 ** 21 });
+function widthsAway(name: number, from: V3) {
+  const { face, level, i, j } = placed(name), middle = direction(face, nodeAt(level, (i + .5) * CELLS), nodeAt(level, (j + .5) * CELLS));
+  return Math.hypot(...middle.map((x, k) => x - from[k]!)) * 2 ** level;
+}
+/** The six faces stay; of the others those go that lie farthest from the place asked for last, in widths of their own: what is left has every level there. */
+function makeRoom(all: Map<number, Held>, much: number) {
+  const from = feet.get(all), names = [...all.keys()].filter(k => !isFace(k));
+  if (from) {
+    const away = new Map(names.map(k => [k, widthsAway(k, from)]));
+    names.sort((a, b) => away.get(b)! - away.get(a)!);
+  }
+  for (const name of names) {
+    if (much <= ROOMY) break;
+    much -= all.get(name)!.h.length;
+    all.delete(name);
+  }
+  return much;
+}
 
 /** `page`: whole, or a patch, whose heights are those of the ground that the bare picture draws. */
 export function holdPage(land: Land, radiusM: number, at: At, page: Page | Patch): void {
@@ -36,8 +55,7 @@ export function holdPage(land: Land, radiusM: number, at: At, page: Page | Patch
   heldCount++;
   let much = (samples.get(all) ?? 0) + one.h.length - (had?.h.length ?? 0);
   all.set(name, one);
-  // The six faces stay; of the others those go that nobody asked of for longest.
-  if (much > MOST) for (const [k, p] of all) if (!isFace(k)) { all.delete(k); much -= p.h.length; if (much <= MOST) break; }
+  if (much > MOST) much = makeRoom(all, much);
   samples.set(all, much);
 }
 function ofPage(land: Land, radiusM: number, at: At, page: Page): Held {
@@ -72,14 +90,14 @@ export function drawnHeight(land: Land, radiusM: number): (d: V3) => Drawn | nul
 /** The finest page held at a place, and where in it, in texels. */
 function finest(key: string, d: V3): { found: Held; x: number; y: number } | null {
   const all = grounds.get(key), { face, u, v } = faceOf(d); if (!all) return null;
-  let found: Held | undefined, name = 0, x = 0, y = 0;
+  feet.set(all, d);
+  let found: Held | undefined, x = 0, y = 0;
   for (let level = 0; level <= DEEP; level++) {
     const n = 2 ** level, X = (u + 1) / 2 * n, Y = (v + 1) / 2 * n, i = Math.min(n - 1, Math.floor(X)), j = Math.min(n - 1, Math.floor(Y)), at = place({ face, level, i, j }), p = all.get(at);
     // A coarse page may have gone while its finer ones are asked for.
-    if (p) { found = p; name = at; x = (X - i) * p.cells + p.edge; y = (Y - j) * p.cells + p.edge; }
+    if (p) { found = p; x = (X - i) * p.cells + p.edge; y = (Y - j) * p.cells + p.edge; }
   }
-  if (!found) return null;
-  all.delete(name); all.set(name, found); return { found, x, y };
+  return found ? { found, x, y } : null;
 }
 /** What the ground is there, by the same page; null before any came. */
 export function heldSoil(land: Land, radiusM: number, d: V3): Soil | null {

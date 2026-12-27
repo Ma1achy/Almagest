@@ -550,7 +550,7 @@
   "comment-out": 3
  },
  "app/bare-steer.ts": {
-  "comment-out": 17,
+  "comment-out": 15,
   "comment-unsure": 1
  },
  "app/bare.ts": {
@@ -758,7 +758,7 @@
   "comment-out": 5
  },
  "bare/travel.ts": {
-  "comment-out": 15
+  "comment-out": 14
  },
  "bare/web-reach.ts": {
   "comment-out": 2,

@@ -1,0 +1,16 @@
+import { atOnce } from '../../../makers/galaxy/slices';
+import { planetPlan, type LifeAsk } from '../requests';
+import { globeSteps } from './globe';
+import { globeOf } from './relief';
+import { weatherMap } from './weather';
+
+function* climate({ planet, radiusM }: LifeAsk) {
+  const globe = yield* globeSteps(planet, radiusM);
+  yield;
+  return { globe, weather: weatherMap(planet, globe) };
+}
+
+export const climateJobs = {
+  globe: { ...planetPlan.jobs.globe, steps: climate, run: (job: LifeAsk) => atOnce(climate(job)) },
+  weather: { ...planetPlan.jobs.weather, run: ({ planet, radiusM }: LifeAsk) => ({ weather: weatherMap(planet, globeOf(planet, radiusM)) }) },
+};

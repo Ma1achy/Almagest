@@ -4,6 +4,8 @@ const things = read(() => import('./things.ts?raw'));
 
 type Law = readonly [decides: string, file: string, text: () => Promise<string>, at: string];
 export const LAWS: Readonly<Record<string, readonly Law[]>> = {
+  orbits: [['paths and positions', 'src/session/system-map.ts', read(() => import('../system-map.ts?raw')), 'export function systemMap('],
+    ['marks and size', 'src/session/bare/system-charts.ts', read(() => import('./system-charts.ts?raw')), 'const share = smoothstep01(']],
   systems: [['colour', 'src/engine/level-system.ts', system, 'const sun = sphere.albedo === undefined'], ['place and size', 'src/engine/level-system.ts', system, 'flat({ sphere']],
   ground: [['colour, place and size', 'src/session/bare/ground.ts', read(() => import('./ground.ts?raw')), 'flat(out: FlatScene']],
   stars: [['colour, place and size', 'src/engine/level-stars.ts', read(() => import('../../engine/level-stars.ts?raw')), 'flat(item, _, out) {']],

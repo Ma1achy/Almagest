@@ -1,34 +1,18 @@
 import type { BareRequest, Inquiry } from '../../engine/bare-choice';
-import { SCREEN, type FlatScene } from '../../engine/flat-scene';
-import { FlatView, NEAR_M } from '../../engine/flat-view';
+import type { FlatScene } from '../../engine/flat-scene';
+import { picturePoint, pixelOf, type Point } from './picture-point';
 import type { FlatRows } from '../../engine/flat-rows';
 import type { Choice, FrameReading } from '../../engine/world-level';
-import { cameraFocalPx } from '../../core/camera';
 import { lawsOf } from './inquiry-laws';
 import type { BareSelection } from './selection';
 
 // source: a mark's width and half as much again, as for the field pointer
 const REACH_PX = 12;
-const EMERGING = 8 | 16;
 const GROUPS = ['triangle', 'line', 'mark'] as const;
 const VERTICES = { triangle: 3, line: 2, mark: 1 };
 const ORDER = { mark: 0, 'catalogue mark': 1, line: 2, triangle: 3 };
 
-interface Point { x: number; y: number; depthM: number }
 interface Hit { drawnAs: keyof typeof ORDER; offPx: number; depthM: number; pixel: readonly [number, number]; level: string; address: string; thing: string }
-
-function projector(rows: Float32Array, width: number, height: number, focalPx: number) {
-  return (floats: Float32Array, words: Uint32Array, at: number, emerging: boolean): Point | undefined => {
-    const space = words[at + 7]!;
-    if (space === SCREEN) return;
-    const s = space * 24;
-    const d = [0, 1, 2].map(k => floats[at + k]! - rows[s + k]! + (emerging ? 0 : floats[at + 4 + k]! - rows[s + 4 + k]!));
-    const along = (row: number) => d[0]! * rows[s + row]! + d[1]! * rows[s + row + 1]! + d[2]! * rows[s + row + 2]!;
-    const depth = rows[s + 19]! - along(16), depthM = depth * rows[s + 15]!;
-    if (!(depthM > NEAR_M)) return;
-    return { x: width / 2 + along(8) * focalPx / depth, y: height / 2 + along(12) * focalPx / depth, depthM };
-  };
-}
 
 function toSegment([x, y]: readonly [number, number], a: Point, b: Point) {
   const dx = b.x - a.x, dy = b.y - a.y, long = dx * dx + dy * dy;
@@ -42,23 +26,13 @@ function toTriangle(at: readonly [number, number], [a, b, c]: Point[]) {
   return Math.min(toSegment(at, a!, b!), toSegment(at, b!, c!), toSegment(at, c!, a!));
 }
 
-const pixelOf = ({ x, y }: Point) => [Math.round(x), Math.round(y)] as const;
-
 function hitsIn(out: FlatScene, reading: FrameReading, request: BareRequest, at: readonly [number, number]) {
-  const { camera } = request, focalPx = cameraFocalPx(camera), view = new FlatView();
-  view.update(camera, request.frames, out.spaces);
-  const project = projector(view.rows.floats, camera.width, camera.height, focalPx);
+  const { project, marked } = picturePoint(out, request, at);
   const made = reading.made ?? [], hits: Hit[] = [];
   const itemOf = (group: number, row: number) => {
     let low = 0, high = made.length;
     while (low < high) { const mid = low + high >> 1; if (made[mid]!.ends[group]! > row) high = mid; else low = mid + 1; }
     return made[low];
-  };
-  const marked = (floats: Float32Array, words: Uint32Array, i: number) => {
-    const point = project(floats, words, i, !!(words[i + 10]! & EMERGING));
-    if (!point) return;
-    const widePx = Math.max(floats[i + 9]!, floats[i + 8]!, floats[i + 11]! * focalPx / point.depthM);
-    return { offPx: Math.max(0, Math.hypot(point.x - at[0], point.y - at[1]) - widePx / 2), depthM: point.depthM, pixel: pixelOf(point) };
   };
   GROUPS.forEach((drawnAs, group) => {
     const rows: FlatRows = out.groups[group]!, size = VERTICES[drawnAs], owners = out.owners?.get(rows);
@@ -75,7 +49,8 @@ function hitsIn(out: FlatScene, reading: FrameReading, request: BareRequest, at:
       hits.push({ drawnAs, ...found, level: item?.level ?? 'overlay', address: item?.address ?? '', thing: owners?.[row] ?? '' });
     }
   });
-  for (const { address, words } of out.beside ?? []) {
+  for (const { address, words, inline } of out.beside ?? []) {
+    if (inline) continue;
     const floats = new Float32Array(words.buffer, words.byteOffset, words.length);
     for (let i = 0; i < words.length; i += out.marks.stride) {
       const found = marked(floats, words, i);

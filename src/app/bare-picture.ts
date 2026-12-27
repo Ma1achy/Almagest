@@ -49,7 +49,7 @@ export function barePanel(session: { renderer: Pick<RendererSession['renderer'],
       if (!flat) { panel?.remove(); panel = undefined; return; }
       if (!panel) {
         panel = document.createElement('output');
-        panel.style.cssText = 'position:fixed;top:auto;bottom:11em;right:8px;padding:8px;color:white;background:#000b;white-space:pre;font:12px/1.4 monospace;pointer-events:none';
+        panel.style.cssText = 'position:fixed;top:auto;bottom:11em;left:8px;right:auto;padding:8px;color:white;background:#000b;white-space:pre;font:12px/1.4 monospace;pointer-events:none';
         document.body.append(panel);
       }
       flat.host.onTime = show;

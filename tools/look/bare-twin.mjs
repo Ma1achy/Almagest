@@ -9,6 +9,7 @@ import { pageWords } from '../../src/ui/agent-verbs.mjs';
 
 const workers = [
   ['/search/worker.ts', 'src/search/worker.ts'],
+  ['/star.worker.ts', 'src/session/bare/star.worker.ts'],
   ['/address.worker.ts', 'src/session/bare/address.worker.ts'], ['/crew.worker.ts', 'src/session/bare/crew.worker.ts'],
   ['kinds/worker.ts', 'src/kinds/worker.ts'], ['/stage.worker.ts', 'src/session/old-stage/stage.worker.ts'],
 ];

@@ -37,7 +37,7 @@ export interface FlatSpace { frame: Frame; cell: FlatPoint }
 export class FlatScene {
   by = '';
   owners?: Map<FlatRows, string[]>;
-  beside?: { address: string; words: Uint32Array }[];
+  beside?: { address: string; words: Uint32Array; inline?: boolean; galaxy?(row: number): Int32Array | undefined }[];
   readonly marks = new FlatRows(12);
   readonly lines = new FlatRows(8);
   readonly patches = new FlatRows(8);

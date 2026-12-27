@@ -1,7 +1,9 @@
-import { cameraFocalPx, cameraPlace, cameraRotationMatrix, mat3ToQuat, orbitRotationMatrix, type FlightFrames } from '../../core/camera';
-import { convert, settle, type Frame, type Vec3 } from '../../core/frames';
+import { cameraFocalPx, cameraPlace, cameraRotationMatrix, mat3ToQuat, orbitRotationMatrix, ride, type FlightFrames } from '../../core/camera';
+import { at, convert, settle, type Frame, type Vec3 } from '../../core/frames';
 import { drawnOf, systemFrames, type BodyScene } from '../../engine/body/scene';
 import { surfaceOf } from '../../engine/body/system';
+import { systemReachM } from '../../engine/body/system-reach';
+import { systemOfFrame } from '../../engine/body/system-records';
 import { groundOf } from '../../engine/surface/frame';
 import { cross, dot, len, spin, unit } from '../../journey/vec';
 import type { Body, StarSystem } from '../../universe/systems/record';
@@ -9,6 +11,7 @@ import { commonIn } from '../../universe/common';
 import { makeDefaultObs } from '../defaults';
 import { readSystem, seedSystem, StarSystemHost, type SavedSystem } from '../star-system';
 import { groundHeld } from './held-ground';
+import { galaxyDistance } from './galaxy-eye';
 import { causeChainAt } from './causes';
 import type { BareSession } from './session';
 
@@ -30,18 +33,18 @@ export class BareTravel {
   readonly stars = new StarSystemHost(this);
   readonly obs = makeDefaultObs();
   private frames: FlightFrames;
+  private frameTime?: BodyScene['time'];
   private body = '';
   private readonly outside;
-  private readonly home;
   get camera() { return this.session.camera; }
   get clock() { return this.session.clock; }
   get params() { return this.session.params; }
   get changes() { return this.session.changes; }
   get activeScenario() { return { id: this.session.address }; }
   get renderer() {
-    const { flat } = this.session;
-    return { structure: flat?.structure ?? null, getStructureAnchors: () => flat?.structure?.anchors ?? [],
-      heldStars: () => flat?.heldStars() ?? [] };
+    const { flat, address, structure } = this.session;
+    return { structure: structure ?? null, getStructureAnchors: () => structure?.anchors ?? [],
+      heldStars: () => flat?.heldStars(address) ?? [] };
   }
   get targets() { return this.stars.system?.bodies ?? []; }
   get target() { return this.body; }
@@ -60,7 +63,6 @@ export class BareTravel {
     this.obs.universeSeed = seed;
     this.obs.universeAt = session.address;
     this.frames = this.outside = session.flightFrames();
-    this.home = structuredClone(session.camera);
   }
 
   /** Ground that the worker made, to stand on. */
@@ -69,9 +71,15 @@ export class BareTravel {
 
   flightFrames() { return this.frames; }
 
+  syncClock() {
+    if (this.frameTime !== undefined && this.frameTime !== this.clock.now) this.stars.update();
+  }
+
   showSystem(scene: BodyScene, shown: boolean) {
     const local = systemFrames(scene);
     this.frames = { ...local, scene: this.outside.scene, known: [...this.outside.known, ...local.known] };
+    if (this.frameTime !== undefined && this.frameTime !== scene.time) ride(this.camera, this.frames);
+    this.frameTime = scene.time;
     this.session.gpu.bodies = shown ? scene : null;
     this.session.markDirty();
   }
@@ -80,6 +88,7 @@ export class BareTravel {
     if (scene) this.showSystem(scene, true);
     else {
       this.frames = this.outside;
+      this.frameTime = undefined;
       this.session.gpu.bodies = null;
       this.session.markDirty();
     }
@@ -123,9 +132,9 @@ export class BareTravel {
   }
 
   /** The eye in a frame, the system's by default. */
-  place(frame: Frame = this.stars.frame!): Place {
+  place(frame: Frame = this.stars.frame ?? this.frames.scene): Place & { frame: Frame } {
     const at = convert(cameraPlace(this.camera, this.frames), frame).offset;
-    return { at: [...at] as Vec3, rows: Array.from(cameraRotationMatrix(this.camera)) };
+    return { frame, at: [...at] as Vec3, rows: Array.from(cameraRotationMatrix(this.camera)) };
   }
 
   /** Height of the ground, m over the ball, under a way from its middle on its own axes; none until a page of it is there. */
@@ -134,7 +143,7 @@ export class BareTravel {
     return sphere?.land ? drawnOf(sphere.land, sphere.radiusM, way)?.high : undefined;
   }
 
-  put({ at, rows }: Place, frame: Frame = this.stars.frame!) {
+  put({ at, rows }: Place, frame: Frame = this.stars.frame ?? this.frames.scene) {
     const { camera } = this, place = settle({ frame, cell: [0, 0, 0], offset: [...at] }, this.frames.known);
     const flyPos = [...convert(place, this.frames.scene).offset] as Vec3;
     Object.assign(camera, { mode: 'fly', winding: 1, flyPos, place: { at: place, flyPos: [...flyPos] }, flyQuat: mat3ToQuat(rows), flyVel: [0, 0, 0], goToFlight: null, aim: undefined, flyBankRad: 0 });
@@ -146,10 +155,10 @@ export class BareTravel {
   berth(id: string, from?: readonly number[]): Place {
     const sphere = id ? this.stars.ball(id) : undefined;
     if (id && !sphere) throw Error('Choose a body in this system');
-    const reachM = sphere ? sphere.radiusM : Math.max(...this.stars.balls()!.map(b => Math.hypot(...b.position) + b.radiusM));
+    const reachM = sphere ? sphere.radiusM : systemReachM(systemOfFrame(this.place().frame));
     const { camera } = this, rotation = orbitRotationMatrix(camera);
     // source: tangent cone of a sphere fitted to the short side of the canvas
-    const half = Math.atan(Math.min(camera.width, camera.height) / (2 * cameraFocalPx(camera)));
+    const half = Math.atan(Math.min(camera.width, camera.height) / (2 * cameraFocalPx({ ...camera, mode: 'fly' })));
     const distanceM = reachM / Math.sin(half), centre = sphere?.position ?? [0, 0, 0];
     let rows = Array.from(rotation), back = rows.slice(6, 9) as Vec3;
     if (from) {
@@ -164,9 +173,10 @@ export class BareTravel {
     return { at: back.map((x, i) => centre[i]! + x * distanceM) as Vec3, rows };
   }
 
-  /** Where the galaxy was looked at from before the visit. */
-  homePlace(): Place {
-    return { at: [...convert(cameraPlace(this.home, this.outside), this.stars.frame!).offset] as Vec3, rows: Array.from(cameraRotationMatrix(this.home)) };
+  galaxyView(): Place {
+    const rows = Array.from(orbitRotationMatrix(this.camera)), distance = galaxyDistance(this.camera);
+    const eye = at(this.outside.scene, rows.slice(6).map(x => x * distance) as Vec3);
+    return { at: convert(eye, this.stars.frame!).offset, rows };
   }
 
   /** Where the middle of the galaxy is, in the system's frame. */
@@ -188,7 +198,5 @@ export class BareTravel {
 
   leave() {
     this.stars.close();
-    const { width, height } = this.camera;
-    Object.assign(this.camera, this.home, { width, height, place: undefined });
   }
 }

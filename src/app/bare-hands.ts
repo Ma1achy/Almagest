@@ -53,7 +53,7 @@ export function bareHands(session: BareSession, canvas: HTMLCanvasElement, { bar
     bodies.hidden = land.hidden = leave.hidden = !travel;
     fly.hidden = !travel;
     fly.textContent = steer.walking ? 'Fly' : 'Walk';
-    message.textContent = steer.message || (travel ? '' : 'Double-click a star');
+    message.textContent = steer.message || (travel ? '' : 'Double-click a star or galaxy');
     if (!travel) { listed = ''; return; }
     const key = travel.stars.saved!.seed + '/' + travel.stars.system!.bodies.length;
     if (key !== listed) {

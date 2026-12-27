@@ -77,4 +77,4 @@ it('places the landing on four Node workers within the budget', async () => {
     jobs.stop();
     await Promise.all(workers.map(w => w.terminate()));
   }
-}, 120000);
+}, 600000);

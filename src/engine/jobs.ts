@@ -73,6 +73,8 @@ export function jobKey(source: Plan, job: string, data: unknown): string {
 }
 const cancelled = () => new DOMException('Work cancelled', 'AbortError');
 
+const SHORTS_SHARE = 4;
+
 export class Jobs {
   private readonly asked = new Map<string, Wish>();
   private readonly pending = new Map<string, Wish>();
@@ -210,11 +212,17 @@ export class Jobs {
     const list = this.longs ??= this.pendingOf(false);
     while (list.length && this.busy < this.hands) {
       const i = this.turn(list);
-      if (i < 0) break;
+      if (i < 0 || this.hands === 1 && this.outranked(list[i]!)) break;
       this.start(list.splice(i, 1)[0]!);
     }
     this.crew.spare?.(this.hands - this.long - this.longNext());
   }
+  private outranked(w: Wish): boolean {
+    if (this.shortsDue <= 0) return false;
+    const [first] = this.shorts ??= this.pendingOf(true);
+    return !!first && compare(first, w) < 0;
+  }
+  private shortsDue = 0;
   private startShort(): void {
     if (this.stopped || !this.waiting) return;
     const list = this.shorts ??= this.pendingOf(true);
@@ -228,7 +236,7 @@ export class Jobs {
   private start(w: Wish): void {
     const id = w.source.id, { keep, estimateMs, hungMs, move } = w.plan;
     this.pending.delete(w.key);
-    if (w.short) this.waiting--; else this.long++;
+    if (w.short) { this.waiting--; this.shortsDue -= estimateMs; } else { this.long++; this.shortsDue = SHORTS_SHARE * ('steps' in w.plan ? Math.min(estimateMs, SHORT_MS) : estimateMs); }
     this.running.set(w.key, w);
     if (w.slice) {
       const slice = w.slice;

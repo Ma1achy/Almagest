@@ -97,6 +97,7 @@ function addMoments(into: Moments, from: Moments) {
 }
 
 interface SummaryMark {
+  readonly subIdx: number;
   readonly count: number;
   readonly middleMpc: Vec3;
   readonly spreadMpc: number;
@@ -662,7 +663,7 @@ export class WebTree {
     return grid;
   }
 
-  private subIndexIn(node: WebNode, g: number): number {
+  subIndexIn(node: WebNode, g: number): number {
     if (node.level === DEEPEST) return this.sub12[g]!;
     const shift = DEEPEST - 2 - node.level;
     const tx12 = this.tile12X[g]!, ty12 = this.tile12Y[g]!, tz12 = this.tile12Z[g]!;
@@ -845,7 +846,7 @@ export class WebTree {
     }
 
     const subPlaces = new Float64Array(64 * 4);
-    const summaries: (SummaryMark & { subIdx: number })[] = [];
+    const summaries: SummaryMark[] = [];
     const restForms = new Float64Array(KIND_COUNT);
 
     for (let s = 0; s < 64; s++) {
