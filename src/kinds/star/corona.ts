@@ -23,7 +23,7 @@ import { makeThreads, NUMBERS, POINTS, type ThreadAsk, type ThreadsMade } from '
 import { flaresAt } from './star';
 import { PIECES_A_PASS, ThreadRows } from './thread-rows';
 import { lineShare as hydrogenShare, SUN_POLES, sunLike, sunNow, sunSpots, sunStar } from './sun';
-import { SOURCE, type SunNow } from './sun-rows';
+import { SOURCE, type SunNow } from '../../makers/field/sun-rows';
 import { LAYER_TEXELS, type TableRoom } from '../../engine/body/tables';
 import { covered, eruptionsAt, fewer, frontRows, LINE_LAYERS, lineJobs, ropeThreads, WHITE_LAYERS, type LineAsk, type LinesMade } from './white-corona';
 

@@ -2,16 +2,15 @@
  * A kind whose things come from laid scenes (scene.ts): each shape is a mesh as its maker gave it, with coarser ones for afar, each thing one of its copies where the maker put it.
  * `laidKind` makes one for a lane's own makers; its `place` says which scene belongs to a cell and how the scene's axes lie there.
  */
-import { kind, type Item, type Kind, type PieceGroup, type PlaceContext, type Cell, type Quat, type SettingsSpec, wgslName } from '../../../engine/kind';
+import { worldKind, type Item, type Kind, type PieceGroup, type PlaceContext, type Cell, type Quat, type SettingsSpec } from '../../../engine/kind';
 import { type Moment, phase, rate } from '../../../universe/clock';
 import { mat3ToQuat } from '../../../core/camera';
 import type { Faces } from '../../../engine/solid/bodies';
 import type { Lamp } from '../../../engine/surface/lamps';
 import type { Mist } from '../../../engine/surface/mist';
-import { OLD_MAT, oldWgsl, packOld } from './dress';
+import { OLD_MAT, packOld } from './dress';
 import { type Part, MOST_MATS, coarser, gather, matsOf, pack, placeOn, spanOf } from './mesh';
 import type { LaidCopy, LaidMaker, LaidMaterial, LaidMesh, LaidScene, Rows, V3 } from './scene';
-import wgsl from './laid.wgsl?raw';
 
 /** Parts of the scene that `ask` gives, or a body its maker cuts at each level; `cellsM`: of its cells at level 0 to 3, m. A cut may say in which order its materials stand (`mats`). */
 export type Source = { ask: unknown; parts: readonly Part[] } | { cut: unknown; cellsM: readonly number[] };
@@ -95,8 +94,6 @@ export function wordsOf(maker: LaidMaker, q: Source, level: number, skied = fals
   return pack(level === LEVELS - 1 ? whole : coarser(whole, spanOf(whole) / COARSE[level]!), skied);
 }
 
-/** Where a corner is by the clock, and which way it looks. */
-const STANDS = 'fn KIND_gone(it: Head, p: vec3f) -> vec3f { return p; }\nfn KIND_faced(it: Head, n: vec3f) -> vec3f { return n; }', MOVES = 'fn KIND_gone(it: Head, p: vec3f) -> vec3f { return jointed(joint(it, 0u), p); }\nfn KIND_faced(it: Head, n: vec3f) -> vec3f { return turned(n, joint(it, 0u).turn); }';
 /** Materials one goes through: leaves and cloud (scene.ts `kind`). */
 const GIVES = new Set([0, 13]);
 /** The triangles of a shape that stop a body: the maker's own, but for leaves. */
@@ -114,7 +111,7 @@ function firm(maker: LaidMaker, q: Source): Faces {
 const NAMES = Array.from({ length: MOST_MATS * OLD_MAT }, (_, i) => `m${i}`);
 export function laidKind<T extends SettingsSpec = Record<never, never>>(id: string, maker: LaidMaker, o: Pick<Kind, 'under'> & Partial<Pick<Kind, 'imagined' | 'fields' | 'wanted'>> & { /** Its meshes say how much of the sky each corner sees, and one looks through its panes. */ skied?: boolean; settings?: T; layers: NonNullable<Kind['place']>['layers']; items(ctx: PlaceContext<any>, cell: Cell): Iterable<Item<Thing, Copy>>; /** What stops nobody, by what its maker was asked: animals, what floats. */ soft?: true | ((ask: any) => boolean); /** The first job of a worker makes the whole scene: how long that takes. */ sceneMs?: number; /** Things of it may have a `film`. */ moving?: true; /** Its corners say how warm they are: thousands of K, in place of their first uv. */ heat?: true }) {
   const still = [0, 0, 0, 1, 0, 0, 0, 1];
-  return kind({
+  return Object.assign(worldKind({
     id, under: o.under, ...o.moving && { joints: { count: () => 1, at: (t: Thing, m: Moment, out: Float32Array) => { const f = t.film, n = f ? f.at.length / 8 : 0, i = f ? 8 * Math.min(n - 1, Math.floor(phase(m, rate(f.secs)) * n)) : 0; out.set(f ? f.at.slice(i, i + 8) : still); } } }, ...o.imagined && { imagined: true as const }, ...o.settings && { settings: o.settings }, ...o.fields && { fields: o.fields }, ...o.wanted && { wanted: o.wanted as never },
     place: { layers: o.layers, items: o.items },
     reachM: (i: Item<Thing, Copy>) => i.data.spanM,
@@ -130,7 +127,6 @@ export function laidKind<T extends SettingsSpec = Record<never, never>>(id: stri
     piece: { row: { fixed: { a: 'vec4f', b: 'vec4f', c: 'vec4f', tint: 'vec3f' } }, values: (c: Copy) => ({ a: c.m.slice(0, 4), b: c.m.slice(4, 8), c: c.m.slice(8, 12), tint: c.tint }) },
     ...o.soft !== true && { solid: { estimateMs: o.sceneMs ?? 8000, keep: maker.version, of: (t: Thing) => 'ask' in t.of && typeof o.soft === 'function' && o.soft(t.of.ask) ? null : keyOf(t), at: (c: Copy) => ({ rows: c.m }), faces: (q: Source) => firm(maker, q) } },
     jobs: Object.fromEntries(Array.from({ length: LEVELS }, (_, l) => [`cut${l}`, { estimateMs: o.sceneMs ?? 8000, keep: `${maker.version}|laid-${o.skied ? 2 : 1}`, of: keyOf, run: (q: Source) => wordsOf(maker, q, l, o.skied) }])),
-    gpu: { gloss: true, ...o.skied && { sky: true as const, panes: true as const }, wgsl: `${oldWgsl}\nconst LAID_SKIED = ${!!o.skied};\nconst LAID_MATS = 6u;\nconst OLD_MAT_WORDS = ${OLD_MAT}u;\n${wgsl.replace('KIND_MOVING', o.moving ? MOVES : STANDS).replace('  KIND_HEAT\n', o.heat ? '  made.kelvin = 1000.0 * h.uv.x;\n  heard_as = u32(8.0 * h.uv.y + 0.5);\n' : '').replaceAll('KIND_', `${wgslName(id)}_`)}` },
-  });
+  }), { laid: { skied: !!o.skied, moving: !!o.moving, heat: !!o.heat } });
 }
 export type { LaidCopy };

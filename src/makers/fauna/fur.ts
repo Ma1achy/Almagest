@@ -1,5 +1,5 @@
-/** The coat of an animal as shares of the three hairs that it is mixed from (engine/matter/hair.ts). */
-import { HAIRS, HAIR_AT, sentByHair } from '../../engine/matter/hair';
+/** The coat of an animal as shares of the three hairs that it is mixed from (makers/stuffs/hair.ts). */
+import { HAIRS, HAIR_AT, sentByHair } from '../stuffs/hair';
 
 const STEPS = 32, SPLIT = 24;
 let table: Uint32Array | undefined;

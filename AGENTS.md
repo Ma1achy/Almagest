@@ -14,11 +14,29 @@ The general rules are adapted from Lauren Tan's talk "All Code Is Slop (Except M
 ## Fixing
 
 - Mend the cause. No timer, special case or fallback that hides a fault.
-- When you are corrected, or a mistake comes back, propose a change of design or a check.
+- A rule, a correction or a bad habit seen once becomes a check in the same change: a rule in `tools/rules.mjs`, a type, a lint rule or a test, with a planted fault that proves it bites. Only what no tool can judge stays as words here, and says so.
 - Do not copy a workaround you find in the code. Point it out.
 - A new check lists the places that break it today and fails new ones, as `tools/promises.mjs` and `tools/rules.mjs` do. The list only shrinks. Never weaken a check to pass it.
 - A check's message says what to do instead.
 - Tell the plan before a large change.
+
+## Failures
+
+- What can fail returns `Result<T, E>` (`src/core/result.ts`), E a union of named kinds with their facts (checked). The caller deals with every kind; end the `switch` with `unhandled` so that a new kind does not compile.
+- Dealing with it is one of four: pass it on with what you were doing; put it right; try again as `Setbacks` does, and tell; show it where the thing would be. A console line, an empty list, a zero or an early return is none of them (dropped and logged-only failures are checked).
+- Throw for a bug of our own alone, with `broken` (checked). It is caught once, at the edge of the page or the worker, and reported by name.
+- What others throw (fetch, JSON, storage, the graphics device) goes through `attempt` or `attemptAsync` at its edge.
+- Not there is not failed: `undefined` only where nothing being there is usual.
+- Rust: `Result` and `?`. No `unwrap` or `panic!` outside tests; `expect` only with the reason why it always holds (checked).
+
+## One world
+
+- LODs all the way down, and everything exists all the time.
+- The web of galaxies, a galaxy, its stars, their systems, worlds, ground and things are one tree. What is drawn of each follows from its size on the picture, by one rule and one budget. As many are open at once as that asks for.
+- Nothing is swapped in or out: no current galaxy, system or scene that another replaces, no part of the world left out because the eye is elsewhere, no fade from one scene to another.
+- What opens grows out of the place and light of what stood for it. What is not made yet leaves that standing.
+- The eye has a frame near it so that numbers stay exact. Nobody sees it change.
+- A field that holds "the" galaxy, system or planet is a fault. The old renderer still has some; nothing new may depend on them.
 
 ## Where code goes
 
@@ -45,8 +63,7 @@ The code is being moved into this layout one kind at a time. Until a folder has 
 - Joining things for speed needs a measurement on the chip, named beside it.
 - Put new code in the folder it fits. Ask before adding a folder. No README to explain one.
 - A move is a commit of its own and changes no behaviour. After it run `tools/moves/check.mjs` and every check below. Keep no old copy beside the new one.
-- A suffix is a promise about the file, one suffix to a file. It arrives when the file is moved, with a check that holds it:
-  `.gen` is written by a tool; `.gpu` talks to the graphics device; `.twin` has the same rule in a shader, and a test compares the two; `.dev` never reaches the page; `.worker` runs in a worker; `.hot` runs every frame and allocates nothing, added only after profiling.
+- A suffix is a promise about the file, one suffix to a file (checked). `.gpu` talks to the graphics device and `.worker` is started as a worker, and no other file does either; `.gen` is written by the tool its first line names; `.dev` is a tool on the published page, loaded only by `import()` when asked for; `.twin` is the processor's side of a shader's law that the running page needs, written by `tools/twin.mjs`; `.hot` runs every frame and its functions not named `make...` allocate nothing, added only after profiling.
 
 ## Joining
 
@@ -68,7 +85,7 @@ The code is being moved into this layout one kind at a time. Until a folder has 
 
 ## Comments
 
-Write only the source of a number, formula or table, credit, and comments the code depends on: `// #import`, `// #place`, `// #wraps`, `// #instead`, `/*legacy: ... */`, and text a test or tool searches for. Look for those uses before removing a comment. Do not move removed comments into Markdown. Write no documentation that was not asked for.
+None but these (checked): the source of a number, formula or table, credit, and comments the code depends on: `// #import`, `// #place`, `// #wraps`, `// #instead`, `/*legacy: ... */`, and text a test or tool searches for. Look for those uses before removing a comment. Do not move removed comments into Markdown. Write no documentation that was not asked for.
 
 ## Before saying it is done
 

@@ -62,6 +62,14 @@ export class GuidePage {
   /** At the shutter: what is seen now. `keep` once the picture has its number. */
   look(): Omit<Picture, 'id'> | null { const e = this.m.engine!; if (!this.on) return null; const c = e.session.camera; return { time: e.session.clock.now, band: 'visible', width: c.width, height: c.height, span: 0, sights: this.sights() }; }
   keep(p: Omit<Picture, 'id'>, id: number): News[] { return this.kept.take({ ...p, id: String(id) }, [this.kinds, ...this.here()]); }
+  forBody(id: string) {
+    const s = this.m.engine!.record;
+    if (!this.on || !s) return;
+    for (const guide of this.system()) {
+      const page = guide.pages.find(p => !p.hides && p.kind !== 'rings' && p.kind !== 'belt' && bodyOfPage(s, p.id)?.id === id);
+      if (page && this.kept.find(guide.id, page.id)) return () => this.m.open('leaf', { slot: guide.id + '|' + page.id });
+    }
+  }
   /** Pages found, and a blank line for each that is not, without a word of what it would be. */
   rows(): Row[] {
     const out: Row[] = [], line = (guide: Guide, p: Leaf): Row | null => { const f = this.kept.find(guide.id, p.id); return f ? { id: 'leaf-' + p.id, name: f.name, text: this.sort(guide, p), run: () => this.m.open('leaf', { slot: guide.id + '|' + p.id }, true), does: 'Read' } : null; };

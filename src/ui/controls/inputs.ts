@@ -15,7 +15,7 @@ export const ON_SCREEN = 6;
 const NATURE = new Map<string, Nature>([
   ...[0, 1, 2, 3, 4].map((n): [string, Nature] => [`mouse:${n}`, 'button']), ...[0, 1, 2].map((n): [string, Nature] => [`mouse:drag${n}`, 'drag']), ['mouse:move', 'drag'], ['mouse:double', 'tap'],
   ...['wheel:up', 'wheel:down', 'wheel:left', 'wheel:right', 'pinch:out', 'pinch:in', 'touch:out', 'touch:in'].map((s): [string, Nature] => [s, 'step']),
-  ['touch:drag', 'drag'], ['touch:drag2', 'drag'], ['touch:thumb', 'stick'], ['touch:tap', 'tap'], ['touch:double', 'tap'], ['touch:tap2', 'tap'], ['touch:tap3', 'tap'],
+  ['touch:drag', 'drag'], ['touch:drag2', 'drag'], ['touch:thumb', 'stick'], ['touch:push', 'stick'], ['touch:tap', 'tap'], ['touch:double', 'tap'], ['touch:tap2', 'tap'], ['touch:tap3', 'tap'], ['touch:hold', 'tap'],
   ...Array.from({ length: ON_SCREEN }, (_, i): [string, Nature] => [`touch:k${i + 1}`, 'button']),
   ...Array.from({ length: 17 }, (_, n): [string, Nature] => [`pad:${n}`, n === PAD.l2 || n === PAD.r2 ? 'push' : 'button']),
   ...['ls', 'rs'].flatMap((s): [string, Nature][] => [[`pad:${s}`, 'stick'], ...['-x', '+x', '-y', '+y'].map((h): [string, Nature] => [`pad:${s}${h}`, 'push'])]),

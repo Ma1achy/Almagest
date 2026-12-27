@@ -1,0 +1,45 @@
+import { eastNorthAt } from './compass';
+import type { V3 } from '../../core/sunlight';
+import { clamp, smooth } from '../land/noise';
+import type { LiquidRecord } from './liquids';
+import type { SwellTrain } from './spectrum';
+
+export interface WindBelt { readonly from: V3; readonly windMS: number }
+
+const PLACES = 192;
+
+export function windBelts(windAt: (d: V3) => readonly [eastMS: number, northMS: number]): readonly WindBelt[] {
+  const best: (WindBelt | undefined)[] = [undefined, undefined];
+  for (let i = 0; i < PLACES; i++) {
+    const z = 1 - (2 * i + 1) / PLACES, lon = i * 2.399963229728653, r = Math.sqrt(Math.max(0, 1 - z * z));
+    const from: V3 = [r * Math.cos(lon), r * Math.sin(lon), z];
+    const windMS = Math.hypot(...windAt(from)), half = z > 0 ? 0 : 1;
+    if (!best[half] || windMS > best[half]!.windMS) best[half] = { from, windMS };
+  }
+  return best.filter(b => b !== undefined);
+}
+
+function awayRad(from: V3, dir: V3): number {
+  const [east, north] = eastNorthAt(dir);
+  const e = -(from[0] * east[0] + from[1] * east[1] + from[2] * east[2]), n = -(from[0] * north[0] + from[1] * north[1] + from[2] * north[2]);
+  return Math.atan2(n, e);
+}
+
+// source: Pierson and Moskowitz 1964: the peak of a full sea turns at 0.877 g / U, so it is 2 pi U^2 / (0.877^2 g) long; a swell that has run far keeps about 0.011 U^2 / g of height.
+export function swellsAt(dir: V3, belts: readonly WindBelt[], waterShare: number, inlandShare: number, gravityMS2: number, airDensityKgM3: number, liquid: LiquidRecord): SwellTrain[] {
+  if (waterShare < 0.08 || airDensityKgM3 < 0.02 || liquid.kind === 'lava') return [];
+  const open = (1 - smooth(0.35, 0.9, inlandShare)) * smooth(0.05, 0.45, waterShare);
+  if (open <= 0.02) return [];
+  const g = Math.max(gravityMS2, 0.2);
+  const push = Math.sqrt((airDensityKgM3 / 1.22) * (1025 / Math.max(liquid.baseDensityKgM3, 100)));
+  return belts.map((belt, i) => {
+    const u = belt.windMS * push;
+    return {
+      significantHeightM: open * clamp(0.011 * u * u / g, 0, 7.5),
+      wavelengthM: clamp(2 * Math.PI * u * u / (0.877 ** 2 * g), 25, 480),
+      directionRad: awayRad(belt.from, dir),
+      directionalSpreadRad: 0.24 + 0.04 * i,
+      spectralWidth: 0.16 + 0.02 * i,
+    };
+  }).filter(s => s.significantHeightM > 1e-3);
+}

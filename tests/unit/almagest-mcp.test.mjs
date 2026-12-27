@@ -1,6 +1,6 @@
 import { views } from '../../src/engine/debug-views';
 import {expect,it} from 'vitest';
-import {spawnSync} from 'node:child_process';
+import {spawn,spawnSync} from 'node:child_process';
 import {existsSync,unlinkSync,readFileSync} from 'node:fs';
 import {mcp} from '../../tools/look/mcp.mjs';
 import {pairing} from '../../tools/look/pair.mjs';
@@ -11,15 +11,23 @@ const rpc=(id,method,params)=>JSON.stringify({jsonrpc:'2.0',id,method,params});
 const init=rpc(1,'initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'test',version:'1'}});
 const ready=rpc(undefined,'notifications/initialized');
 const ask=(name,args={})=>rpc(4,'tools/call',{name,arguments:args});
-it('speaks newline JSON-RPC on stdio with the same structured answer as the CLI',()=>{
+it('speaks newline JSON-RPC on stdio with the same structured answer as the CLI',async()=>{
   const lines=[init,ready,rpc(2,'tools/list'),ask('open',{on:'twin'}),ask('do',{verb:'read',args:['counts.bodies']}),ask('close')];
   const run=(words,input)=>spawnSync(process.execPath,['tools/almagest.mjs',...words],{encoding:'utf8',input});
-  const response=run(['mcp'],lines.join('\n')+'\n');
+  // The server ends with its caller, so the input stays open until every reply is here.
+  const response=await new Promise((done,no)=>{
+    const child=spawn(process.execPath,['tools/almagest.mjs','mcp']);
+    let stdout='',stderr='';
+    child.stdout.on('data',d=>{ stdout+=d; if (stdout.split('\n').length>5) child.stdin.end(); });
+    child.stderr.on('data',d=>{ stderr+=d; });
+    child.on('error',no).on('close',status=>done({status,stdout,stderr}));
+    child.stdin.write(lines.join('\n')+'\n');
+  });
   expect(response.status,response.stderr).toBe(0);
   const replies=response.stdout.trim().split('\n').map(line=>JSON.parse(line));
   expect(replies).toHaveLength(5);
   expect(replies[0].result.protocolVersion).toBe('2025-06-18');
-  expect(replies[1].result.tools.map(t=>t.name)).toEqual(['open','do','look','read','help','close']);
+  expect(replies[1].result.tools.map(t=>t.name)).toEqual(['open','do','look','read','help','job','close']);
   expect(replies[2].result.structuredContent.ok).toBe(true);
   const result=replies[3].result;
   expect(result.structuredContent).toEqual(JSON.parse(run(['read','counts.bodies']).stdout));

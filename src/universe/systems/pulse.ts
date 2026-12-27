@@ -1,4 +1,5 @@
 /** Yellow giants that swell and shrink (Cepheids): radius and heat over one beat, from cloud/stars-look-3 (stars-look/scenes.py, `cepheid`): hottest and brightest as it begins to swell, a slow fall, a fast rise. */
+import * as det from '../det';
 import { phase, rate, type Moment } from '../clock';
 import { draw } from '../../core/chain';
 import { DAY, luminosity, SUN_K, SUN_M, type Body } from './record';
@@ -9,7 +10,7 @@ const even = (v: readonly number[]) => { let s = 0; for (let i = 0; i < 1000; i+
 /** Seconds a beat, or null for a star that stands still. It beats where its heat lies between 5400 and 6700 K and it shines as over 400 suns; the brighter, the slower: L = 316 suns (days)^1.15 [M, from memory]. */
 export function beatOf(b: Body): number | null {
   if (b.make !== 'star' || b.temperature < 5400 || b.temperature > 6700) return null;
-  const suns = luminosity(b) / (4 * Math.PI * SUN_M ** 2 * 5.670374419e-8 * SUN_K ** 4); return suns < 400 ? null : DAY * (suns / 316) ** (1 / 1.15);
+  const suns = luminosity(b) / (4 * Math.PI * SUN_M ** 2 * 5.670374419e-8 * det.whole(SUN_K, 4)); return suns < 400 ? null : DAY * det.pow(suns / 316, 1 / 1.15);
 }
 /** Factors on its radius and its heat at a moment. */
 export function beat(b: Body, seed: number, t: Moment): { wide: number; heat: number } {

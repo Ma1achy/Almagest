@@ -18,7 +18,7 @@ import { galaxyKey, starKey, compareStars, soundStar, starKind, isAddress, world
 import { read, type Order, type Question } from './ask';
 export { starKind };
 
-export interface Hit { name: string; full: string; /** As one reads it out; null in a built-in scene. */ number: string | null; kind: string; /** pc from the eye, or null where it is not known. */ distance: number | null; where: Where }
+export interface Hit { ringed?: true; moons?: number; earths?: number; kelvin?: number; name: string; full: string; /** As one reads it out; null in a built-in scene. */ number: string | null; kind: string; /** pc from the eye, or null where it is not known. */ distance: number | null; where: Where }
 /** Something the page should say beside the results. */
 export interface Told { note: string }
 /** How many of each kind, and among how many stars or galaxies. */
@@ -82,7 +82,7 @@ export class Finder {
     const s = this.system(w.star, w.galaxy), n = this.namer.name(w, s), b = s.bodies.find(x => x.id === (w.body ?? s.bodies[0]!.id));
     if (!n || !b) return null;
     const kind = b.kind === 'star' ? starKind(b) : b.kind === 'comet' ? 'comet' : b.kind === 'moon' ? `${worldKind(b).replace(/ world$/, '')} moon` : worldKind(b);
-    return { ...n, number: numberOf(w), kind, distance: same ? this.away(w.star) : null, where: w };
+    return { ...n, number: numberOf(w), kind, distance: same ? this.away(w.star) : null, where: w, ...b.ring ? { ringed: true as const } : {}, ...b.kind === 'star' ? { kelvin: b.temperature } : { earths: b.radius / EARTH_M, moons: s.bodies.filter(m => m.kind === 'moon' && m.about === b.id).length } };
   }
 
   async *ask(text: string, o: AskOptions = {}): AsyncGenerator<Hit | Told> {

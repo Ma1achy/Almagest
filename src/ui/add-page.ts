@@ -59,7 +59,7 @@ export class AddPage {
   draw(d: Dots, e: Engine, laid: Laid) {
     const kind = this.kind(), s = kind && this.shown(e, kind); if (!s?.place.range) return;
     const c = s.bad ? AMBER : GREEN, seen = (p: V3) => { const q = e.project(p); return q && toDots(d, e, q); };
-    const f = frameOf(d.w, d.h), left = f.right - 118, foot = f.top + 14 + KINDS.length * ROW, clear = (x: number, y: number) => !(x > left && y > f.top - 50 && y < foot) && !(x > f.cx - 74 && y > f.cy - 64) && y < f.H - 42;
+    const f = frameOf(d.w, d.h, this.m.hold), left = f.right - 118, foot = f.top + 14 + KINDS.length * ROW, clear = (x: number, y: number) => !(x > left && y > f.top - 50 && y < foot) && !(x > f.cx - 74 && y > f.cy - 64) && y < f.H - 42;
     for (const w of s.ways) { const l = w.length ? [...w, w[0]!].map(seen) : []; if (fitsMap(l, d.w)) dotted(d, l, c, s.bad ? 4 : 2, clear); }
     const p = s.at && seen(s.at), words = [farWords(s.place.id, s.a), ...s.bad ? ['Unstable'] : []];
     if (!p || p[0] < 0 || p[1] < 0 || p[0] > d.w || p[1] > d.h) { words.forEach((t, i) => d.textEnd(t, f.right, f.top + 7 + KINDS.length * ROW + 8 + 11 * i, c)); return; }

@@ -3,7 +3,7 @@ import { isAddress, type GalaxyAt, type StarAt, type V3 } from '../names/where';
 import type { ProceduralGalaxyParams } from '../makers/galaxy/types';
 import type { StarPlace } from '../universe/address';
 import type { Now } from '../universe/now';
-import type { Common } from '../universe/common';
+import { galaxiesOf, type Common } from '../universe/common';
 import { openCatalogue } from '../universe/catalogue';
 import { FarStars } from './far';
 
@@ -13,6 +13,6 @@ let stars: { of: string; far: FarStars } | null = null;
 const here = globalThis as unknown as { postMessage(m: StarAt | StarAt[] | null): void; onmessage: ((e: { data: AskFar }) => void) | null };
 here.onmessage = ({ data: { universe, how, now, galaxy, star, ring } }) => {
   const of = JSON.stringify([universe, how, now?.eta]);
-  if (stars?.of !== of) stars = { of, far: new FarStars(openCatalogue({ seed: universe }), universe, how, now) };
+  if (stars?.of !== of) stars = { of, far: new FarStars(openCatalogue({ seed: universe, causes: galaxiesOf(how) }), universe, how, now) };
   try { here.postMessage(ring ? stars.far.ring(galaxy, ring.at, ring.k, ring.params) : star && isAddress(galaxy) ? stars.far.star(galaxy, star) : null); } catch (e) { console.error(e); here.postMessage(null); }
 };

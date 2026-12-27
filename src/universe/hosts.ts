@@ -8,7 +8,7 @@
 // et al. (2010). W and the clustering of each a are averages over the share of space left
 // by the peaks, measured on 64 tiles of level 9 (1.7e7 Mpc^3): tools/objects/universe/cal.ts.
 // It costs a thousandth of finding them as peaks.
-import { child, uniform, type Name } from './census/chance';
+import { child, normal, uniform, type Name } from './census/chance';
 import { LAW, haloPath, type Path } from './census/galaxy';
 import { TILE, type Vec3 } from './interface';
 import { growth2, haloBias, haloCount, massIn, radiusOf } from './cosmology';
@@ -98,7 +98,14 @@ function gather(level: number, cell: Vec3, rows: Row[]): HostTile {
 
 /** Mean and spread of ln(growth steps per doubling of mass) by step of the ladder, measured: how fast the web says a halo grows. */
 const PACE = [-0.797, -0.595, -0.545], PACE_SPREAD = 0.342;
-export const pathFor = (logM: number, speed: number): Path => haloPath(pow(10, logM), 0, speed);
+export const pathFor = (logM: number, speed: number, causes?: Path['causes']): Path => haloPath(pow(10, logM), 0, speed, causes);
+
+export function sampleHost(n: Name, logM: number, causes?: Path['causes']) {
+  const massSolar = 10 ** logM, spread = LAW.growthSpread;
+  const speed = Math.exp(spread * Math.max(-2.6, Math.min(2.6, normal(n, 76))) - spread ** 2 / 2);
+  const keep = Math.min(1, 30 / (0.15 * (massSolar / LEAST[2]!) ** 0.95));
+  return { path: haloPath(massSolar, 0, speed, causes), keep };
+}
 
 /** Radius today of the ball of early matter that a peak has gathered, Mpc. */
 function gathered(p: Knot['peaks'], i: number) {

@@ -9,7 +9,7 @@ import type { Known, Scale, Spot, WorldMap } from './record';
 
 const DEG = Math.PI / 180, asin = (x: number) => Math.asin(Math.max(-1, Math.min(1, x)));
 /** Water of the sea freezes at this, K. */
-const FREEZES = 271.35;
+export const FREEZES = 271.35;
 
 /** Half the time from sunrise to sunset, as an angle: 0 all night, pi all day. */
 export const halfDay = (lat: number, dec: number) => Math.acos(Math.max(-1, Math.min(1, -Math.tan(lat) * Math.tan(dec))));

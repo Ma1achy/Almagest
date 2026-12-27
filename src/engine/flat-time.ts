@@ -1,3 +1,4 @@
+export const chipTimes: { hear?: (frame: number, ms: number) => void } = {};
 export class FlatTime {
   private query!: GPUQuerySet;
   private result!: GPUBuffer;
@@ -7,6 +8,7 @@ export class FlatTime {
   private busy = false;
   private closed = false;
   ms: number | null = null;
+  readonly eachMs: number[] = [];
   frame = 0;
   pending?: Promise<void>;
 
@@ -39,10 +41,16 @@ export class FlatTime {
       if (this.closed) return;
       const times = new BigUint64Array(this.read.getMappedRange());
       let elapsedNs = 0n;
-      for (let i = 0; i < this.count; i += 2) elapsedNs += times[i + 1]! - times[i]!;
+      this.eachMs.length = this.count / 2;
+      for (let i = 0; i < this.count; i += 2) {
+        const passNs = times[i + 1]! - times[i]!;
+        this.eachMs[i / 2] = Number(passNs) / 1e6;
+        elapsedNs += passNs;
+      }
       this.ms = Number(elapsedNs) / 1e6;
       this.read.unmap();
       this.frame = frame;
+      chipTimes.hear?.(frame, this.ms);
       this.busy = false;
       ready?.();
     }, () => { this.ms = null; this.busy = false; });

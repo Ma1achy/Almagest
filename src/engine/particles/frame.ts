@@ -1,0 +1,55 @@
+import { succeeded, type Result } from '../../core/result';
+import type { ParticleFault } from '../../makers/particles/faults';
+import type { Moment } from '../../universe/clock';
+import { Shape, type FlatScene, type MarkShape } from '../flat-scene';
+import { particleEvaluate, particleSlotTiming, particleTint } from './law.twin';
+import { packSourceConfigInto, packWindowTimingInto, SOURCE_CFG_FLOATS, SOURCE_HEADER_WORDS, SOURCE_TIMING_WORDS } from './pack';
+import { planParticleWork, type ParticleAsk, type ParticleFrameWork } from './work';
+
+export interface ParticleDrawReport {
+  readonly work: ParticleFrameWork;
+  readonly marksDrawn: number;
+  readonly wayLinesDrawn: number;
+  readonly solverStepsRun: number;
+}
+
+const SHAPE_BY_CODE: readonly MarkShape[] = [Shape.disc, Shape.square, Shape.diamond, Shape.cross, Shape.pin];
+const LEAST_WAY_PX = 0.75;
+
+export class ParticleFrameWriter {
+  private readonly cfg = new Array<number>(SOURCE_CFG_FLOATS).fill(0);
+  private readonly words = new Array<number>(SOURCE_HEADER_WORDS).fill(0);
+  private readonly timing = new Array<number>(SOURCE_TIMING_WORDS).fill(0);
+
+  drawIntoScene(scene: FlatScene, space: number, asks: readonly ParticleAsk[], now: Moment, focalPx: number, mostSlots?: number): Result<ParticleDrawReport, ParticleFault> {
+    const planned = planParticleWork(asks, now, focalPx, mostSlots);
+    if (!planned.ok) return planned;
+    let marksDrawn = 0, wayLinesDrawn = 0, solverStepsRun = 0;
+    for (const { source, pxPerM, group, window, evaluatedSlots } of planned.value.plans) {
+      packSourceConfigInto(source, this.cfg, 0, this.words, 0, group, pxPerM);
+      packWindowTimingInto(window, this.timing, 0);
+      const seed = this.words[0]!, shape = SHAPE_BY_CODE[this.words[5]!]!;
+      const [firstLow, firstHigh] = window.firstNumberWords;
+      const { wayShutterS } = source.parts.optical;
+      for (let slot = 0; slot < evaluatedSlots; slot++) {
+        const index = slot * group.stride;
+        const timed = particleSlotTiming(seed, firstLow, firstHigh, index, this.timing, window.gridStepS), ageS = timed[0]!;
+        if (ageS < 0) continue;
+        const low = (firstLow + index) >>> 0, high = (firstHigh + (low < firstLow ? 1 : 0)) >>> 0;
+        const state = particleEvaluate(this.cfg, this.words, low, high, ageS, timed[1]!, window.gridStepS, timed[2]!, timed[3]!);
+        solverStepsRun += state[13]!;
+        if (state[0]! < 0.5) continue;
+        const x = state[3]!, y = state[4]!, z = state[5]!, acrossM = state[9]!;
+        const colour = particleTint(this.words[4]!, Math.fround(acrossM * this.cfg[45]!));
+        scene.mark(space, x, y, z, colour, 0, 1, shape, acrossM);
+        marksDrawn++;
+        const dx = state[6]! * wayShutterS, dy = state[7]! * wayShutterS, dz = state[8]! * wayShutterS;
+        if (Math.sqrt(dx * dx + dy * dy + dz * dz) * pxPerM >= LEAST_WAY_PX) {
+          scene.line(space, [x, y, z], [x - dx, y - dy, z - dz], colour);
+          wayLinesDrawn++;
+        }
+      }
+    }
+    return succeeded({ work: planned.value, marksDrawn, wayLinesDrawn, solverStepsRun });
+  }
+}

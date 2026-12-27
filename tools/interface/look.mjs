@@ -14,7 +14,7 @@ export const STEPS = [
   { name: '06-find-galaxies', beside: 'B/P20-Search-6-galaxies', do: [['press', 'left']], see: 'Each small picture resembles its galaxy' },
   { name: '07-find-place', beside: 'B/P21-Search-places-1-coordinates', do: [['type', '12 n 30 e']], see: 'The two lines lie on the ground and cross in the brackets' },
   { name: '08-stars', beside: 'B/P20-Search-1-near', do: [CLOSE, ['scene', 'milky_way'], ['settled'], ['act', 'find'], ['rows', 5]], see: 'The worker answers in the built page; distances grow' },
-  { name: '09-giant', beside: '', do: [['type', 'gas giant'], ['rows', 3], ['press', 'set'], ['trip']], see: 'One stands before a gas giant of that name' },
+  { name: '09-giant', beside: '', do: [['type', 'gas giant'], ['rows', 3], ['press', 'set'], ['press', 'set'], ['press', 'set'], ['trip']], see: 'One stands before a gas giant of that name' },
   { name: '10-sky', beside: 'B/P21-Search-places-5-sky', do: [CLOSE, ['scene', 'milky_way'], ['settled'], ['act', 'find'], ['type', '17h 45m 37s -28 56'], ['press', 'set'], ['trip']], see: 'The middle of the Milky Way in the middle of the picture' },
   { name: '11-taken', beside: 'A/P05-Pictures-c-Taken', do: [CLOSE, SYSTEM, ['trip'], ['act', 'camera'], ['shoot'], ['days', 365], ['shoot'], ['days', 365], ['shoot']], see: 'The small picture is what the screen shows' },
   { name: '12-strip', beside: 'A/P05-Pictures-d-Strip', do: [['press', 'down']], see: '' },

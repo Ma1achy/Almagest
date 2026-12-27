@@ -1,0 +1,162 @@
+import { describe, expect, it } from 'vitest';
+import type { V3 } from '../../../src/core/sunlight';
+import { filmMoment, moment, steps } from '../../../src/universe/clock';
+import { makeSystem } from '../../../src/universe/systems/make';
+import { places } from '../../../src/universe/systems/orbit';
+import { AU, G, massOf, SUN_KG, type Body, type StarSystem } from '../../../src/universe/systems/record';
+import { sceneFrame } from '../../../src/universe/scene-frames';
+import { outward, placed, systemFrame } from '../../../src/engine/body/system';
+import { cometActivity, iceGives, openIce, patches, sunlit, TALL, turnsBack, WIDE, type CometState } from '../../../src/makers/small-bodies/comet';
+import { cometNow } from '../../../src/makers/small-bodies/comet-now';
+import { formOf, waysRound } from '../../../src/makers/small-bodies/form';
+import { movingBody } from '../../../src/makers/small-bodies/moving';
+import { beltMember, beltNear, beltSummary, isSmallBody, ringNear, ringPiece, ringPiecesSummary, smallBodyOf } from '../../../src/makers/small-bodies/population';
+import { STUFF } from '../../../src/makers/small-bodies/stuff';
+import { fieldAnswer } from '../../../src/search/fields';
+import { FieldSource } from '../../../src/search/field-site';
+
+const S0 = 1361, R = 2500, len = (v: readonly number[]) => Math.hypot(...v);
+const systems = Array.from({ length: 24 }, (_, i) => makeSystem({ seed: i + 1, mass: 1, age: 4.6, metals: 0.05 }));
+const value = <T>(x: { ok: true; value: T } | { ok: false; error: unknown }): T => { if (!x.ok) throw Error(JSON.stringify(x.error)); return x.value; };
+
+describe('comets', () => {
+  const form = formOf({ seed: 777, massKg: 4 / 3 * Math.PI * R ** 3 * 500, radiusM: R, dayS: 2e4, ageGyr: 4, from: 'comet', icy: true });
+  const state: CometState = { address: 'c', seed: 777, form, radiusM: R, dayS: 2e4, way: 1, starWatts: 3.828e26, starKg: SUN_KG, fromStarM: [AU, 0, 0], velocityMs: [0, 35000, 0], sunOnBody: [-1, 0, 0] };
+  const near = cometActivity(state);
+
+  it('give water by the balance of their ice with the sun, steeply less past three au', () => {
+    const at = (au: number) => iceGives(0.96 * S0 / au ** 2);
+    expect(at(1).kelvin).toBeGreaterThan(190);
+    expect(at(1).kelvin).toBeLessThan(215);
+    expect(at(1).kg / 2.9915e-26).toBeGreaterThan(5e21);
+    expect(at(1).kg / 2.9915e-26).toBeLessThan(3e22);
+    expect(Math.log2(at(0.5).kg / at(1).kg)).toBeLessThan(2.4);
+    expect(Math.log(at(4).kg / at(5).kg) / Math.log(5 / 4)).toBeGreaterThan(5);
+    expect(turnsBack(4 * S0, R) / turnsBack(S0, R)).toBeCloseTo(0.25, 9);
+  });
+
+  it('let as much through every ball round them as their ground gives', () => {
+    const quiet = cometActivity({ ...state, dayS: 1e9 }), dirs = waysRound(1500);
+    for (const comet of [near, quiet]) for (const radii of [6, 40]) {
+      const r = radii * R, through = (density: (at: V3) => number, speed: number) =>
+        dirs.reduce((sum, d) => sum + density([d[0] * r, d[1] * r, d[2] * r]), 0) / dirs.length * 4 * Math.PI * r * r * speed;
+      expect(Math.abs(through(comet.gasDensityAt, comet.gasMs) / comet.gasKgS - 1)).toBeLessThan(0.05);
+      expect(Math.abs(through(comet.dustDensityAt, comet.dustMs) / comet.dustKgS - 1)).toBeLessThan(0.05);
+    }
+  });
+
+  it('have open ice of their share, more given by day, nothing inside or past where light turns grains back', () => {
+    const share = openIce(777), p = patches({ seed: 777, share }), area = (k: number) => Math.cos(Math.PI * ((Math.floor(k / WIDE) + 0.5) / TALL - 0.5));
+    const mean = (m: Float64Array) => m.reduce((a, x, k) => a + x * area(k), 0) / m.reduce((a, _, k) => a + area(k), 0);
+    expect(Math.abs(mean(p.near) / share - 1)).toBeLessThan(0.25);
+    const lit = sunlit({ form, watts: S0 }, [1, 0, 0]);
+    expect(lit.near[TALL / 2 * WIDE]).toBeGreaterThan(8 * lit.near[TALL / 2 * WIDE + WIDE / 2]!);
+    expect(near.gasDensityAt([0, 0, 0])).toBe(0);
+    expect(near.dustDensityAt([-1.2 * near.tails.standoffM, 0, 0])).toBe(0);
+  });
+
+  it('trail dust as grains let go under light and pull truly fly', () => {
+    expect(near.tails.ionAxis[0]).toBeGreaterThan(0.99);
+    expect(near.tails.ionAxis[1]).toBeLessThan(0);
+    const mu = G * SUN_KG, omega = Math.sqrt(mu / AU ** 3), v = omega * AU, grainM = 5e-6, ageS = 5 * 86400;
+    const round = cometActivity({ ...state, velocityMs: [0, v, 0] }), beta = 3 * 3.828e26 / (16 * Math.PI * 299792458 * mu * 800 * grainM);
+    const fly = (push: number) => {
+      let p = [AU, 0], q = [0, v];
+      const dt = 60;
+      const pull = (x: number[]) => { const d = Math.hypot(x[0]!, x[1]!); return x.map(c => -mu * (1 - push) * c / d ** 3); };
+      for (let t = 0; t < ageS; t += dt) { const a = pull(p); p = p.map((c, i) => c + q[i]! * dt + a[i]! * dt * dt / 2); const b = pull(p); q = q.map((c, i) => c + (a[i]! + b[i]!) * dt / 2); }
+      return p;
+    };
+    const grain = fly(beta), nucleus = fly(0), turned = omega * ageS, off = [grain[0]! - nucleus[0]!, grain[1]! - nucleus[1]!];
+    const outward = off[0]! * Math.cos(turned) + off[1]! * Math.sin(turned), behind = -off[0]! * Math.sin(turned) + off[1]! * Math.cos(turned);
+    const told = round.dustTailAt(grainM, ageS);
+    expect(Math.abs(told[0] / outward - 1)).toBeLessThan(0.05);
+    expect(Math.abs(told[1] / behind - 1)).toBeLessThan(0.05);
+  });
+});
+
+describe('belts and rings', () => {
+  const withBelt = systems.find(s => s.belts.length)!, belt = withBelt.belts[0]!, summary = beltSummary(withBelt, belt);
+  const ringed = systems.flatMap(s => s.bodies.filter(b => b.ring && b.ring.depth > 0.05).map(b => ({ s, b })))[0]!;
+
+  it('hold the mass and the light of the belt they are told of, body by body', () => {
+    let kg = 0, area = 0;
+    const all = Array.from({ length: Math.min(summary.count, 40000) }, (_, i) => value(beltMember(withBelt, belt, i)));
+    for (const m of all) { kg += m.small.massKg / STUFF[m.stuff].densityKgM3 * (summary.icy ? 1100 : 2300); area += Math.PI * m.small.radiusM ** 2; }
+    const named = withBelt.bodies.filter(b => b.kind === 'dwarf' && b.about === belt.about && b.orbit!.a > belt.inner && b.orbit!.a < belt.outer).reduce((a, b) => a + b.mass, 0);
+    expect(summary.count).toBeGreaterThan(1e6);
+    expect(kg / summary.totalMassKg).toBeGreaterThan(0.9);
+    expect(kg / summary.totalMassKg).toBeLessThanOrEqual(1.0001);
+    expect(summary.totalMassKg + named).toBeCloseTo(Math.max(belt.mass, named + belt.mass * 0.1), -18);
+    expect(area).toBeLessThan(summary.totalAreaM2);
+    const over = (m: number) => all.filter(x => x.small.radiusM > m).length;
+    expect(over(summary.largestM / 20) / over(summary.largestM / 10)).toBeCloseTo(2 ** 2.5, 0);
+  });
+
+  it('are the same by address in any order, and say so when there is none', () => {
+    const last = value(beltMember(withBelt, belt, summary.count - 1));
+    expect(value(beltMember(withBelt, belt, 12))).toEqual(value(beltMember(withBelt, belt, 12)));
+    expect(last.small.radiusM).toBeGreaterThanOrEqual(149.9);
+    expect(beltMember(withBelt, belt, summary.count)).toEqual({ ok: false, error: { kind: 'no-such-member', of: belt.id, index: summary.count, count: summary.count } });
+    expect(beltMember(withBelt, belt, 1.5).ok).toBe(false);
+    const bare = withBelt.bodies.find(b => !b.ring)!;
+    expect(ringPiece(withBelt, bare, 0)).toEqual({ ok: false, error: { kind: 'no-ring', body: bare.id } });
+    expect(ringPiecesSummary(bare).ok).toBe(false);
+  });
+
+  it('stand where the clock puts them, however it was reached', () => {
+    const eye: V3 = [belt.inner, 0, 0], t = moment(steps(3600)), found = beltNear(withBelt, belt, eye, t, 8);
+    expect(beltNear(withBelt, belt, eye, filmMoment(0n, 3600 * 240, 1 / 240), 8)).toEqual(found);
+    expect(filmMoment(0n, 3600 * 30, 1 / 30)).toBe(t);
+    expect(found.members).toHaveLength(8);
+    expect(found.count).toBe(summary.count);
+    const own = found.members[3]!;
+    expect(beltNear(withBelt, belt, own.posM, t, 1).members[0]!.address).toBe(own.address);
+  });
+
+  it('put into a ring as many moonlets as its breadth and depth bear', () => {
+    const { s, b } = ringed, { count, largestM } = value(ringPiecesSummary(b)), first = value(ringPiece(s, b, 0));
+    expect(first.small.radiusM).toBeCloseTo(largestM, 6);
+    expect(first.orbit.a).toBeGreaterThanOrEqual(b.ring!.inner);
+    expect(first.orbit.a).toBeLessThanOrEqual(b.ring!.outer);
+    const seen = value(ringNear(s, b, places(s, 0n).get(b.id)!, 0n, 5));
+    expect(seen.count).toBe(count);
+    for (const p of seen.members) expect(Math.abs(p.distanceM / p.orbit.a - 1)).toBeLessThan(1e-3);
+  });
+});
+
+describe('small bodies of generated systems', () => {
+  const smalls = systems.slice(0, 12).flatMap(s => s.bodies.filter(isSmallBody).map(b => ({ s, b })));
+
+  it('move as the system says, at the speed that it moves them', () => {
+    for (const { s, b } of smalls.filter(x => x.b.kind !== 'moon').slice(0, 20)) {
+      const t = steps(4e6), h = 50, at = (seconds: number) => { const w = places(s, steps(4e6 + seconds)), a = w.get(b.about!)!; return w.get(b.id)!.map((v, i) => v - a[i]!); };
+      const now = movingBody(s, b.id, t), a = at(-h), c = at(h), host = places(s, t).get(b.about!)!;
+      expect(len(now.posM.map((v, i) => v - host[i]! - at(0)[i]!))).toBeLessThan(1e-9 * b.orbit!.a);
+      expect(len(now.velMs.map((v, i) => v - (c[i]! - a[i]!) / (2 * h)))).toBeLessThan(1e-3 * Math.sqrt(G * massOf(s, b.about!) / b.orbit!.a));
+    }
+  });
+
+  it('stand with their centre of mass on their orbit, far and near, on ground of their own', () => {
+    expect(smalls.length).toBeGreaterThan(15);
+    for (const { s, b } of smalls) {
+      const frame = systemFrame(s, sceneFrame(3), [1, 2, 0.1]), own = smallBodyOf(s, b), mid = outward(s)(places(s, 0n).get(b.id)!);
+      const seen = (radii: number) => placed(s, frame, 0n, [mid[0] + radii * b.radius, mid[1], mid[2]], 16).spheres.find(x => x.id === b.id);
+      const close = seen(8)!, far = seen(900);
+      expect(close.land?.small?.body).toEqual(own.small);
+      if (far) { expect(far.land).toBe(close.land); expect(far.position).toEqual(close.position); expect(far.reflects).toBe(close.reflects); }
+      const axes = close.spin!.axes!, middle = [0, 1, 2].map(q => close.position[q]! + [0, 1, 2].reduce((sum, k) => sum + own.form.mass[k]! * b.radius * axes[3 * k + q]!, 0));
+      middle.forEach((x, q) => expect(Math.abs(x - mid[q]!)).toBeLessThan(1e-3 * b.radius + 1e-4));
+    }
+  });
+
+  it('answer the register on their own shape', () => {
+    const { s, b } = smalls.find(x => x.b.kind === 'comet')!, belt = s.belts[0];
+    const host = { ...new FieldSource(1).host({ ticks: '0' }), system: () => s as StarSystem, where: () => places(s, 0n), body: () => b as Body, planet: () => undefined, land: () => ({}), mix: () => undefined };
+    const read = (id: string, dir?: V3) => fieldAnswer({ ...host, address: { seed: 1, ticks: '0', body: b.id, belt: belt?.id } } as never, id, dir ? { dir } : {}).value;
+    expect(read('planet.smallSort')).toBe(smallBodyOf(s, b).form.sort);
+    expect(read('ground.pull', [1, 0, 0])).toBeGreaterThan(0);
+    expect(read('planet.comaRate')).toBeCloseTo(cometNow(s, b, 0n)!.gasKgS, 9);
+    if (belt) expect(read('system.beltBodies')).toBe(beltSummary(s, belt).count);
+  });
+});

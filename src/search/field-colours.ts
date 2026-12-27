@@ -1,3 +1,4 @@
+import { levelColour } from '../engine/flat-cells';
 import type { Field, FieldValue, Limits } from './field';
 
 const steps = 9;
@@ -6,8 +7,29 @@ function ink(i: number, count: number) {
   return [Math.round(25 + t * 225), Math.round(45 + t * 175), Math.round(127 - 80 * t), 255];
 }
 
-export function colourSamples(field: Field, samples: (FieldValue | null)[], limits?: Limits) {
-  const labels = [...new Set(samples.filter((v): v is string => typeof v === 'string'))].sort();
+export type Mixed = ReturnType<NonNullable<Field['mix']>>;
+
+function mixtures(samples: (FieldValue | null)[], mixes: Mixed[]) {
+  const labels = [...new Set(mixes.flatMap(m => m ? m.names : []))];
+  const inks = labels.map((_, i) => levelColour(i, 0, Math.max(1, labels.length - 1)));
+  const values = new Float64Array(samples.length), rgba = new Uint8Array(4 * samples.length);
+  samples.forEach((v, at) => {
+    const m = mixes[at];
+    if (v === null || !m) return;
+    values[at] = labels.indexOf(String(v));
+    m.names.forEach((name, i) => {
+      for (let c = 0; c < 3; c++) rgba[4 * at + c]! += Math.round(m.share[i]! * (inks[labels.indexOf(name)]! >> 8 * c & 255));
+    });
+    rgba[4 * at + 3] = 255;
+  });
+  const key: { value: FieldValue; rgba: number[] }[] = labels.map((value, i) => ({ value, rgba: [0, 8, 16, 24].map(s => inks[i]! >>> s & 255) }));
+  return { labels, values, rgba, key, mixed: true };
+}
+
+export function colourSamples(field: Field, samples: (FieldValue | null)[], limits?: Limits, mixes?: Mixed[]) {
+  if (mixes) return mixtures(samples, mixes);
+  if (field.kinds) samples = samples.map(v => v === null ? v : String(v));
+  const labels = [...new Set(samples.filter((v): v is string => typeof v === 'string'))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
   const numbers = samples.filter((v): v is number => typeof v === 'number');
   const log = field.colour === 'powers of ten';
   const values = new Float64Array(samples.length), rgba = new Uint8Array(4 * samples.length);
@@ -37,5 +59,5 @@ export function colourSamples(field: Field, samples: (FieldValue | null)[], limi
     const bin = labels.length ? x : log && !x ? 0 : Number(zero) + Math.round(Math.max(0, Math.min(1, t)) * (n - 1));
     rgba.set(key[bin]!.rgba, 4 * i);
   });
-  return { labels, values, rgba, key };
+  return { labels, values, rgba, key, mixed: false };
 }

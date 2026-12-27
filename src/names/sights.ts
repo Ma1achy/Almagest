@@ -4,7 +4,7 @@ import type { GalaxyStructureContext } from '../makers/galaxy/subsystems/galaxy-
 import { planetaryNebulae, PN_FLOATS } from '../makers/galaxy/physics/planetary/population';
 import { nebulaClass } from '../makers/galaxy/physics/planetary/shape';
 import { ShellKind } from '../kinds/remnant/population';
-import { mix } from './sounds';
+import { mix } from './mix';
 import { NEBULA, NEBULA_HOW } from './words';
 import type { V3 } from './where';
 

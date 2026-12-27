@@ -1,13 +1,18 @@
 import { companionShare, makeSystem } from '../universe/systems/make';
 import { stars } from '../universe/systems/record';
 import { quantile } from '../app/measure/stats';
-import { bodyFaults, type Finding } from './diagnosis';
+import { bodyFaults, type Finding } from './body-faults';
 import { measureColumn } from './sample-grid';
-import { testCondition } from './inspect';
+import { testCondition } from './conditions';
+import { surveyWeb } from './survey-web';
+import { surveyWorlds } from './survey-worlds';
 import { usage, type Request } from './verbs.mjs';
 
-export function surveySystems({args,flags}: Request) {
-  if (!['system','systems'].includes(args[0]!)) usage('Survey of '+args[0]+' not in yet. Use survey system');
+export function surveySystems(request: Request) {
+  const { args, flags } = request;
+  if (args[0] === 'web') return surveyWeb(request);
+  if (['world', 'worlds'].includes(args[0]!)) return surveyWorlds(request);
+  if (!['system', 'systems'].includes(args[0]!)) usage('Survey of ' + args[0] + ' not in yet. Use survey system, survey worlds or survey web');
   const n=Number(flags.n ?? 200);
   const [first,last]=(flags.seeds ?? '1:'+n).split(':').map(Number) as [number,number];
   if (last-first+1<n) usage('Use --seeds with at least --n different seeds');

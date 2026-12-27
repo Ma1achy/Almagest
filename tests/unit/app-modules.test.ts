@@ -53,6 +53,10 @@ describe('the app\'s modules', () => {
     const workers = files.filter((f) => /worker\.ts$/.test(f));
     expect(workers.length).toBeGreaterThan(0);
     vi.stubGlobal('self', { postMessage() {}, addEventListener() {}, location: { href: 'http://localhost/' } });
+    // What the sound's own thread has before its script loads.
+    vi.stubGlobal('AudioWorkletProcessor', class {});
+    vi.stubGlobal('registerProcessor', () => {});
+    vi.stubGlobal('sampleRate', 48000);
     for (const f of [...workers, join(src, 'session/renderer-session.ts')]) {
       vi.resetModules();
       await expect(import(f), relative(src, f)).resolves.toBeDefined();

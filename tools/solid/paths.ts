@@ -6,7 +6,7 @@ import { hash4 } from '../../src/makers/land/noise';
 import { world } from '../../src/kinds/planet/land/relief';
 import { landRelief } from './land';
 import { gap } from '../../src/engine/solid/shapes';
-import { Space, type Body } from '../../src/engine/solid/space';
+import { Space, TOO_LONG, type Body } from '../../src/engine/solid/space';
 import { add, along, len, mul, sub, unit, type V3 } from '../../src/engine/solid/vec';
 import { compass, forest, moon, planet, village } from './worlds';
 
@@ -29,7 +29,7 @@ export function run(name: string, space: Space, N: number, seed: number, mid?: V
     const t0 = performance.now(), hit = space.sweep(p, mul(u, L), b), dt = performance.now() - t0;
     ms += dt; t.most = Math.max(t.most, dt);
     const end = hit ? len(sub(hit.at, p)) : L;
-    if (hit) { t.what[hit.what] = (t.what[hit.what] ?? 0) + 1; if (hit.what === 'too long a way') t.short++; else { t.touched++; const g = space.nearest(hit.at, b, 1); if (!g || g.gap > 0.01) t.early++; } } else t.free++;
+    if (hit) { t.what[hit.what] = (t.what[hit.what] ?? 0) + 1; if (hit.what === TOO_LONG) t.short++; else { t.touched++; const g = space.nearest(hit.at, b, 1); if (!g || g.gap > 0.01) t.early++; } } else t.free++;
     // The part of the way near the world, and points on it: a third of them in the last metres.
     const m = -(p[0] * u[0] + p[1] * u[1] + p[2] * u[2]), near = Math.max(0, m - 1.01 * R), far = Math.min(end, m + 1.01 * R), low = Math.min(Math.max(m, 0), end);
     let inside = len(along(p, u, low)) < R + space.contents.relief.least;

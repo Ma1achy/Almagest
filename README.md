@@ -64,19 +64,18 @@ Pre-alpha. Separate pieces of work are being merged into one engine. Expect bugs
 
 | | |
 | --- | --- |
-| **In the engine** | many galaxies in one scene; stars, dust and gas; light from radio to gamma rays; telescopes, detectors and film |
-| **Being merged** | nebulae; a first planet with a moon and two suns; black hole discs |
-| **Next** | water, air and clouds; plants and animals; star systems; ink and chalk; a new interface |
+| **On the page now** | the older engine: galaxies, stars, dust, telescopes and film, planets by name |
+| **In the new engine, drawn plainly** | one endless universe from the web of galaxies down to the ground of a world, without cuts; title, making a universe |
+| **Next** | light, gas, air and water on the new engine; life, peoples and ships on generated worlds; saves |
 
 ## Layout
 
 | | |
 | --- | --- |
-| [`src`](src) | the engine's source; shaders are in `src/shaders` |
-| [`tests`](tests), [`tools`](tools) | tests, and tools for measuring, checking and offline studies; [checks without a graphics chip](tools/README.md) |
-| [`data`](data), [`docs`](docs) | measured tables with their sources, and documentation |
-| [`site`](site) | the front page |
-| [`docs/readme`](docs/readme) | images of this readme |
+| [`src`](src) | the engine and the page; [`AGENTS.md`](AGENTS.md) says what each folder holds |
+| [`tests`](tests), [`tools`](tools) | tests, and tools for measuring, checking and offline studies |
+| [`data`](data) | measured tables with their sources |
+| [`site`](site), [`docs/readme`](docs/readme) | the front page, and the images of this readme |
 | [`assets/drawings`](assets/drawings) | scanned pen marks |
 
 ## Building
@@ -87,8 +86,6 @@ You need Node 22 and a browser with WebGPU.
 npm ci
 npm run dev
 ```
-
-The engine is documented in [`docs/engine.md`](docs/engine.md).
 
 ## History
 

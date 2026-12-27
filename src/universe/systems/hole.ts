@@ -1,4 +1,5 @@
 /** A black hole fed by a disc of gas, as a body of a system's record. Its size and its light follow from its mass and how fast it is fed. */
+import * as det from '../det';
 import { G, STEFAN, SUN_KG, type Body, type StarSystem, type Spec } from './record';
 
 /** Share of the Eddington limit at which gas comes in: more is hotter and whiter. The first value is the study's own (cloud/disc-volume-4, shots.py HERO). */
@@ -20,7 +21,7 @@ export const gravityRadius = (mass: number) => G * mass / (C * C);
 /** Radius and heat of the ball that stands for it: as wide as the shadow, sending out in all what the disc does. */
 export function settleHole(b: Body): Body {
   b.radius = SHADOW_RG * gravityRadius(b.mass);
-  b.temperature = b.warmth = (b.fed!.eddington * LIMIT_W * b.mass / SUN_KG / (4 * Math.PI * b.radius ** 2 * STEFAN)) ** .25;
+  b.temperature = b.warmth = det.pow(b.fed!.eddington * LIMIT_W * b.mass / SUN_KG / (4 * Math.PI * b.radius ** 2 * STEFAN), .25);
   return b;
 }
 /** A hole alone. */

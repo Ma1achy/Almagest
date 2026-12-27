@@ -1,4 +1,6 @@
+import * as det from '../det';
 import { AGE_EDGES, TIMES, type Past } from './galaxy';
+import { FURTHEST_GYR } from './cosmos';
 
 export interface BirthStep {
   oldGyr: number;
@@ -20,7 +22,7 @@ export const gradientShare = (i: number) => [1, 1, .8, .45][i]!;
 // Unit return at solar birth for constant star formation over 13.5 - 4.6 Gyr.
 function cumulative(rate: (delayGyr: number) => number) {
   const step = .025, integral = [0];
-  for (let i = 0; i * step < 14; i++) integral.push(integral[i]! + rate((i + .5) * step));
+  for (let i = 0; i * step < FURTHEST_GYR; i++) integral.push(integral[i]! + rate((i + .5) * step));
   const at = (age: number) => {
     const t = Math.min(age / step, integral.length - 1), i = Math.floor(t);
     return integral[i]! + (t - i) * ((integral[i + 1] ?? integral[i]!) - integral[i]!);
@@ -30,9 +32,9 @@ function cumulative(rate: (delayGyr: number) => number) {
   for (let i = 0; i < span; i++) solar += at((i + .5) * step) / span;
   return (ageGyr: number) => at(ageGyr) / solar;
 }
-const ia = cumulative(t => t > .1 ? t ** -1.1 : 0);
-const agb = cumulative(t => t > .15 ? t ** -.6 * Math.exp(-t / 6) : 0);
-const rapid = cumulative(t => t > .03 ? t ** -1.2 : 0);
+const ia = cumulative(t => t > .1 ? det.pow(t, -1.1) : 0);
+const agb = cumulative(t => t > .15 ? det.pow(t, -.6) * det.exp(-t / 6) : 0);
+const rapid = cumulative(t => t > .03 ? det.pow(t, -1.2) : 0);
 
 export function returnsAt(history: readonly BirthStep[], radiusKpc: number, ageGyr: number) {
   let prompt = 0, iron = 0, winds = 0, neutron = 0;
@@ -42,7 +44,7 @@ export function returnsAt(history: readonly BirthStep[], radiusKpc: number, ageG
     if (span <= 0) break;
     oxygen = step.oxygen;
     const delayGyr = step.oldGyr - ageGyr - span / 2;
-    const mass = span * step.rateSunsYr * Math.exp(-radiusKpc / step.scaleKpc) / step.scaleKpc ** 2;
+    const mass = span * step.rateSunsYr * det.exp(-radiusKpc / step.scaleKpc) / step.scaleKpc ** 2;
     prompt += mass;
     iron += mass * ia(delayGyr);
     winds += mass * agb(delayGyr);

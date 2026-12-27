@@ -5,6 +5,7 @@ import { workerCrew, type CrewCall } from '../../src/engine/crew';
 import { Jobs } from '../../src/engine/jobs';
 import { ownerBytes } from '../../src/engine/owner-bytes';
 import { BareSelection } from '../../src/session/bare/selection';
+import { StageAround, type StageRequest } from '../../src/session/old-stage/around';
 import { workerBytes } from '../../src/session/bare/worker-bytes';
 import { flightFrames } from '../../src/universe/scene-frames';
 
@@ -47,10 +48,10 @@ it('asks each active maker for its own maps and worlds only on a memory reading'
 });
 
 it('reuses the worker choices, spaces and all packed rows on a still frame, but honours a wake', () => {
-  const world = new BareSelection();
-  const request = { time: 0n, camera: defaultCamera(), frames: flightFrames(1), address: 'home', epoch: 0,
+  const world = new BareSelection(undefined, undefined, undefined, new StageAround());
+  const request: StageRequest = { time: 0n, camera: defaultCamera(), frames: flightFrames(1), address: 'home', epoch: 0,
     empty: true, viewChanged: false, debug: { ...DEBUG } };
-  const first = world.answer({ ...request, viewChanged: true, catalogue: new Float64Array([1, 2, 3]) }).result;
+  const first = world.answer({ ...request, viewChanged: true, catalogue: new Float64Array([1, 2, 3]) } as StageRequest).result;
   const clear = vi.spyOn(world.out, 'clear');
   const second = world.answer(request);
   expect(second.result.reading.choices).toBe(first.reading.choices);
@@ -58,7 +59,7 @@ it('reuses the worker choices, spaces and all packed rows on a still frame, but 
   expect(second.result.reading.allocatedRowBytes).toBe(0);
   expect(second.transfer).toEqual([]);
   expect(clear).not.toHaveBeenCalled();
-  expect(world.memory()).toMatchObject({ catalogue: 24, bodies: 0, crew: 0, things: 0, ground: 0 });
+  expect(world.memory()).toMatchObject({ universe: 24, bodies: 0, crew: 0, things: 0, ground: 0 });
   expect(world.memory().workerRows).toBeGreaterThan(first.reading.bytes);
   world.answer({ ...request, wake: true });
   expect(clear).toHaveBeenCalledOnce();

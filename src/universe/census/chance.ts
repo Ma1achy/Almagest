@@ -1,5 +1,6 @@
 // Seeded chance. A name is two 32-bit words, so a 64-bit name from the web fits.
 // Each property has its own lane: a new property never shuffles the others.
+import * as det from '../det';
 export interface Name { hi: number; lo: number }
 
 function mix(x: number) {
@@ -15,7 +16,7 @@ export const child = (n: Name, lane: number): Name => ({ hi: word(n, 2 * lane + 
 /** Inverse of the normal integral (Acklam's rational form, 1e-9). */
 export function probit(p: number): number {
   if (p < 0.02425 || p > 0.97575) {
-    const q = Math.sqrt(-2 * Math.log(p < 0.5 ? p : 1 - p));
+    const q = Math.sqrt(-2 * det.log(p < 0.5 ? p : 1 - p));
     const v = (((((-0.007784894002430293 * q - 0.3223964580411365) * q - 2.400758277161838) * q - 2.549732539343734) * q + 4.374664141464968) * q + 2.938163982698783) /
       ((((0.007784695709041462 * q + 0.3224671290700398) * q + 2.445134137142996) * q + 3.754408661907416) * q + 1);
     return p < 0.5 ? v : -v;
@@ -42,4 +43,11 @@ export function wave(n: Name, lane: number, tau: number) {
     const w = f * f * f * (f * (6 * f - 15) + 10);
     return (a * (1 - w) + b * w) / Math.sqrt((1 - w) ** 2 + w * w);
   };
+}
+
+export function poisson(mean: number, u: number) {
+  if (mean > 60) return Math.max(0, Math.round(mean + Math.sqrt(mean) * normal({ hi: 0, lo: (u * 4294967296) >>> 0 }, 3)));
+  let p = det.exp(-mean), s = p, k = 0;
+  while (u > s && k < 200) { k++; p *= mean / k; s += p; }
+  return k;
 }

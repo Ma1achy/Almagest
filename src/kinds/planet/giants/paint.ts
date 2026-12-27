@@ -1,5 +1,5 @@
 /** Cloud, dye and height of the tops of a giant from its traced weather: giants.py `_paint`, with the edits of saturnmap.py, and globe.py `bake`, of cloud/ringed-giants, line by line. */
-import { interp } from '../../ring/systems';
+import { interp } from '../../../core/table';
 import { drift, run, unit, type Flow, type V3 } from './flow';
 import type { Kind } from './kinds';
 import { fbm, FOUND, Weather } from './trace';

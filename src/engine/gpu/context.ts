@@ -160,7 +160,7 @@ export class GpuContext {
   /** Layers of the store of ground pages, 1 to 4, 66 MB each; read when the first ground comes. */
   landLayers?: number;
   /** A deferred telescope plan is ready. The session draws again. */
-  onOpticsReady?: () => void;
+  onOpticsReady?: (behind?: boolean) => void;
   phase: Phase = 'starting';
   lease?: Lease;
   paused = false;

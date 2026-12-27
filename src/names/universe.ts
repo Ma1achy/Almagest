@@ -1,5 +1,5 @@
 // The seed of a universe, and the number that typed words stand for: one function for the page, the search and links, so that all open the same one.
-import { mix } from './sounds';
+import { mix } from './mix';
 export const USUAL_UNIVERSE = 1, LAST_UNIVERSE = 2 ** 31 - 1;
 /** Whole numbers from 1 to 2^31 - 1: what the noise takes without folding two seeds into one. */
 export const isUniverse = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= LAST_UNIVERSE;

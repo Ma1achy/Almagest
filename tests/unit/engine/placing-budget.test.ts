@@ -18,7 +18,7 @@ it('places the landing on four Node workers within the budget', async () => {
   const { ground, note } = filmGround();
   const kinds = [tree, herb, farWood], source = placing(kinds);
   const cells = kinds.map(k => k.place!.layers.reduce((n, l) => n + cellsRound(ground, l.cellM, l.reachM).length, 0));
-  expect(cells.reduce((a, b) => a + b, 0)).toBe(616);
+  expect(cells.reduce((a, b) => a + b, 0)).toBe(749);
   const code = await program(), workers = await Promise.all(Array.from({ length: 4 }, () => start(code)));
   const runPace = (n: number) => Promise.all(workers.map((w, i) => {
     const done = once(w, 'message');
@@ -59,7 +59,7 @@ it('places the landing on four Node workers within the budget', async () => {
     jobs.know(GROUND_MAP, note.map, note);
     await new Promise<void>(resolve => {
       jobs.onDone(() => {
-        if (jobs.count.made + jobs.count.failed >= 350 || performance.now() - begin > budgetMs) resolve();
+        if (jobs.count.made + jobs.count.failed >= 429 || performance.now() - begin > budgetMs) resolve();
       });
       update();
     });
@@ -71,8 +71,8 @@ it('places the landing on four Node workers within the budget', async () => {
     expect(elapsedMs).toBeLessThan(budgetMs);
     expect(maps).toEqual([1, 1, 1, 1]);
     expect(placer.idle).toBe(true);
-    expect(jobs.count).toEqual({ made: 350, failed: 0 });
-    expect(index.size).toBe(27576);
+    expect(jobs.count).toEqual({ made: 429, failed: 0 });
+    expect(index.size).toBe(34133);
   } finally {
     jobs.stop();
     await Promise.all(workers.map(w => w.terminate()));

@@ -7,6 +7,7 @@ import { stellarBudget } from '../galaxy-model';
 import { alphaB } from '../gas/lines';
 import { atomicColumn, molecularColumn } from '../gas/profiles';
 import { ABSORBED_PER_SFR } from '../gas/ionisation';
+import { SCENE_RD } from '../../../../core/dynamics-units';
 import {
   bremsEmissivity, electronLIS, gevOfNu, inverseComptonEmissivity, pionEmissivity, synchrotronEmissivity,
 } from './cosmic-rays';
@@ -108,21 +109,24 @@ export interface GalaxySpectrum {
 export function galaxySpectrum(params: ProceduralGalaxyParams, nus: number[], cr = MW_COSMIC_RAYS,
   /** 4 pi j_nu / (n_e n_H) of the hot gas: continuum alone unless an ElementEmissivity is given. */
   hot = (nu: number) => hotGasContinuum(nu, HALO_GAS.T)): GalaxySpectrum {
-  const gas = buildGalaxyStructureContext(params).gas!;
-  const k = gas.kpcPerUnit, g = gas.tables.profiles, rd = MILKY_WAY.thinDisc.scaleLengthKpc;
-  const nR = 48, rMax = 30, dR = rMax / nR;
-  const sfr = g.masses.mH2 / g.masses.depletion;
+  const ctx = buildGalaxyStructureContext(params), gas = ctx.gas;
+  const k = gas?.kpcPerUnit ?? params.kpcPerUnit ?? MILKY_WAY.thinDisc.scaleLengthKpc / SCENE_RD;
+  const g = gas?.tables.profiles, rd = k * SCENE_RD;
+  const nR = 48, rMax = Math.max(30, 10 * rd), dR = rMax / nR;
+  const sfr = g && g.masses.depletion > 0 ? g.masses.mH2 / g.masses.depletion : 0;
+  const dustOn = (params.dust ?? 1) > 0;
   const rings = Array.from({ length: nR }, (_, i) => {
     const r = (i + 0.5) * dR, area = 2 * Math.PI * r * dR * 1e6;   // pc^2
     let tau = 0;
-    for (let j = 0; j < 16; j++) tau += gas.tauFaceOn(r, 2 * Math.PI * (j + 0.5) / 16) / 16;
+    if (gas && dustOn) for (let j = 0; j < 16; j++) tau += gas.tauFaceOn(r, 2 * Math.PI * (j + 0.5) / 16) / 16;
     const toH = MSUN / PC ** 2 / (1.36 * 1.00728 * MP);
-    const hi = atomicColumn(g, r) * toH, h2 = molecularColumn(g, r) * toH;
+    const hi = g ? atomicColumn(g, r) * toH : 0, h2 = g ? molecularColumn(g, r) * toH : 0;
     return { r, area, cm2: area * PC ** 2, tau, hi, h2, cr: Math.exp(r < R0 ? (R0 - Math.max(r, 4)) / cr.rScale : (R0 - r) / cr.rScaleOuter),
-      star: Math.exp(-r / rd) * area, young: molecularColumn(g, r) * area };
+      star: Math.exp(-r / rd) * area, young: g ? molecularColumn(g, r) * area : 0 };
   });
   const sum = (f: (q: typeof rings[number]) => number) => rings.reduce((s, q) => s + f(q), 0);
   const starTotal = sum((q) => q.star), youngTotal = sum((q) => q.young);
+  const youngShare = (q: typeof rings[number]) => youngTotal > 0 ? q.young / youngTotal : 0;
 
   // Stars: the scene's old and disc light, and its star-formation rate
   // continued at the present value over the last 126 Myr.
@@ -147,7 +151,7 @@ export function galaxySpectrum(params: ProceduralGalaxyParams, nus: number[], cr
   const heated = rings.map((q) => {
     let p = 0;
     grid.forEach((nu, i) => {
-      p += dLn * nu * (oldGrid[i]! * q.star / starTotal + youngGrid[i]! * q.young / youngTotal) * (1 - slabEscape(absTau(nu, q.tau)));
+      p += dLn * nu * (oldGrid[i]! * q.star / starTotal + youngGrid[i]! * youngShare(q)) * (1 - slabEscape(absTau(nu, q.tau)));
     });
     // Heating per hydrogen of the dust (tau_V / N_H = 4.9e-22 cm^2) over DL07's 4.47e-24 erg/s at U = 1.
     return { p, u: q.tau > 0 ? p / (q.tau / 4.9e-22 * q.cm2) / 4.47e-24 : 1 };
@@ -157,7 +161,7 @@ export function galaxySpectrum(params: ProceduralGalaxyParams, nus: number[], cr
   // Ionised gas: the photons the scene's gas takes up.
   const Te = 8000, q0 = sfr * ABSORBED_PER_SFR;
   const emTotal = q0 / alphaB(Te);   // int n_e n_i dV
-  const emColumn = (q: typeof rings[number]) => emTotal * q.young / youngTotal / q.cm2;
+  const emColumn = (q: typeof rings[number]) => emTotal * youngShare(q) / q.cm2;
 
   // Hot gas: a layer of the local emission measure over the disc's inner 10 kpc (both faces).
   const hotEm = 2 * HALO_GAS.em * PC * Math.PI * (10 * KPC) ** 2;
@@ -187,7 +191,7 @@ export function galaxySpectrum(params: ProceduralGalaxyParams, nus: number[], cr
 
   const power = {} as Record<Component, number[]>, intrinsic = {} as Record<Component, number[]>;
   for (const c of COMPONENTS) { power[c] = []; intrinsic[c] = []; }
-  const lmxb = XRB.perMsun * MILKY_WAY.stellarMassMsun, hmxb = XRB.perSfr * sfr;
+  const lmxb = XRB.perMsun * b.stellarMass, hmxb = XRB.perSfr * sfr;
   for (const nu of nus) {
     const e = gevOfNu(nu), tau = rings.map((q) => {
       const gasTau = q.hi * gasCrossSection(nu, { h2: 0, hii: 0, oh: 8.69 }).total + q.h2 * gasCrossSection(nu, { h2: 1, hii: 0, oh: 8.69 }).total;
@@ -202,7 +206,7 @@ export function galaxySpectrum(params: ProceduralGalaxyParams, nus: number[], cr
     };
     const slab = (i: number) => slabEscape(tau[i]!.dust + tau[i]!.gas + tau[i]!.ff);
     const lo = old(nu), ly = young(nu);
-    put('stars', (i) => lo * rings[i]!.star / starTotal + ly * rings[i]!.young / youngTotal, slab);
+    put('stars', (i) => lo * rings[i]!.star / starTotal + ly * youngShare(rings[i]!), slab);
     put('dust', (i) => heated[i]!.p * dustLnu(nu, Math.max(heated[i]!.u, 0.1)), slab);
     put('spinning', (i) => 4 * Math.PI * (nu < 3e12 && nu > 1e8 ? spinningDust(nu) : 0) * rings[i]!.tau * rings[i]!.cm2, slab);
     put('ionised', (i) => freeFreeEmissivity(nu, Te) * emColumn(rings[i]!) * rings[i]!.cm2, slab);
@@ -220,7 +224,7 @@ export function galaxySpectrum(params: ProceduralGalaxyParams, nus: number[], cr
     const perAtom = (i: number) => (rings[i]!.r < cr.rMax ? (rings[i]!.hi + rings[i]!.h2) * rings[i]!.cm2 * rings[i]!.cr : 0) * 4 * Math.PI * H * e;
     put('brems', (i) => e > 1e-4 ? perAtom(i) * bremsEmissivity(e) : 0, slab);
     put('pion', (i) => e > 1e-3 && e < 1e10 ? perAtom(i) * pionEmissivity(e) : 0, slab);
-    put('binaries', (i) => xrayBinarySpectrum(nu, 'lmxb', lmxb) * rings[i]!.star / starTotal + xrayBinarySpectrum(nu, 'hmxb', hmxb) * rings[i]!.young / youngTotal, slab);
+    put('binaries', (i) => xrayBinarySpectrum(nu, 'lmxb', lmxb) * rings[i]!.star / starTotal + xrayBinarySpectrum(nu, 'hmxb', hmxb) * youngShare(rings[i]!), slab);
   }
   return { nu: nus, power, intrinsic, budget: {
     sfr, ionisingPhotons: q0, absorbedErgS: absorbed, starErgS: lum.star, hydrogenAtoms: nH, hydrogenTimesCr: nCr,

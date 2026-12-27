@@ -9,7 +9,8 @@ import type { Sky } from '../universe/catalogue';
 import type { Body, StarSystem } from '../universe/systems/record';
 import { cellOf, shellOf } from './pack';
 import { realOf } from './real';
-import { Lexicon, mix, shuffle, TONGUES } from './sounds';
+import { Lexicon, shuffle, TONGUES } from './sounds';
+import { mix } from './mix';
 import { isAddress, worldKind, type GalaxyAt, type StarAt, type Where } from './where';
 import { MOON, RINGED, WORLD } from './words';
 

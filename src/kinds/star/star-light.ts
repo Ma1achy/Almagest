@@ -5,7 +5,7 @@
 import type { JobSource } from '../../engine/jobs';
 import { atmosphere, atmosphereSteps, LAM, MU } from './atmosphere';
 import type { Bands } from '../../engine/body/frame';
-import type { SunLaws } from './sun-rows';
+import type { SunLaws } from '../../makers/field/sun-rows';
 
 export interface SurfaceAsk { /** K, to a tenth */ teff: number; /** log10 cm s-2, to a hundredth */ logg: number; feh: number; elements?: import('../../universe/elements').Inventory }
 export interface SurfaceLight { light: Float32Array }

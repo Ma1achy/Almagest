@@ -4,6 +4,7 @@
  * PRIOR, as docs/objects/ringed-giants.md there says; the fine structure is seeded.
  */
 import { Dice } from '../planet/giants/dice';
+import { interp } from '../../core/table';
 
 /** Wavelengths of every spectrum here, um. */
 export const LAM = [.40, .44, .48, .52, .56, .60, .64, .69] as const, L = LAM.length;
@@ -14,14 +15,6 @@ export type Kind = 0 | 1 | 2 | 3 | 4;
 export interface Rings { name: string; km: number; sheets: Sheet[]; kind: Kind; par: number[]; /** Law of the stones: light by the angle from straight back, to this power, and a surge at none. */ power: number; surge: number }
 
 const line = (a: number, b: number, n: number) => Float64Array.from({ length: n }, (_, i) => i === n - 1 ? b : a + i * ((b - a) / (n - 1)));
-export function interp(x: number, at: readonly number[], v: readonly number[]): number {
-  if (x <= at[0]!) return v[0]!;
-  const n = at.length;
-  if (x >= at[n - 1]!) return v[n - 1]!;
-  let i = 1; while (at[i]! < x) i++;
-  if (at[i] === x) return v[i]!;
-  return v[i - 1]! + (v[i]! - v[i - 1]!) / (at[i]! - at[i - 1]!) * (x - at[i - 1]!);
-}
 const hash = (j: number, s: number) => { let n = Math.imul(j, 374761393) + Math.imul(s, 668265263) | 0; n = Math.imul(n ^ n >>> 13, 1274126177); return ((n ^ n >>> 16) >>> 0) / 4294967295 * 2 - 1; };
 /** Noise along a line with smooth joins, no mean and nearly unit spread. */
 export function noise(x: number, seed: number, octaves: number, gain: number): number {

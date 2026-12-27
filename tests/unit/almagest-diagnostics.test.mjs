@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { parse, verbs, wordsOf } from '../../src/ui/verbs.mjs';
 import { sampleGrid } from '../../src/ui/sample-grid';
 import { surveySystems } from '../../src/ui/survey-systems';
-import { bodyFaults } from '../../src/ui/diagnosis';
+import { bodyFaults } from '../../src/ui/body-faults';
 import { findingsOf } from '../../tools/look/answer.mjs';
 
 const cli=(...args)=>JSON.parse(execFileSync(process.execPath,['tools/almagest.mjs',...args],{encoding:'utf8'}));

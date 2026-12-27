@@ -26,6 +26,7 @@ const fixed = (j: LifeAsk) => keyOf(j.planet, j.radiusM);
 export const planetPlan = { id: 'planet', jobs: {
   /** What a worker holds, bytes. */ held: { estimateMs: 0 },
   page: { estimateMs: 50, remember: true },
+  patch: { estimateMs: 2, remember: true },
   deep: { estimateMs: 60000, alone: heavy, remember: true },
   globe: { estimateMs: 1000, key: fixed, keep: 'globe-1', remember: true },
   weather: { estimateMs: 80, key: fixed, remember: true },
@@ -81,8 +82,8 @@ export function askLife<T>(jobs: Jobs, job: LifeAsk, reason: Reason, signal?: Ab
   return climateOf(jobs, planet, radiusM, reason, signal) as Promise<T>;
 }
 
-export function groundPage(jobs: Jobs, job: PageJob, reason: Reason, signal?: AbortSignal, errorPx?: number) {
-  return jobs.request<ReturnType<typeof pageOf>>(planetPlan, heavy(job) ? 'deep' : 'page', job, reason, signal, errorPx);
+export function groundPage(jobs: Jobs, job: PageJob, reason: Reason, signal?: AbortSignal, errorPx?: () => number) {
+  return jobs.request<ReturnType<typeof pageOf>>(planetPlan, heavy(job) ? 'deep' : job.side ? 'patch' : 'page', job, reason, signal, errorPx);
 }
 
 export function stands(job: StandJob): Promise<Stand[]> {

@@ -17,6 +17,7 @@ import { PAINTED, PAINT_UM } from './paint';
 import { wideOf, type Strewn } from './strewn';
 
 export { PAINTED, PAINT_UM };
+export { paintIn } from '../../../makers/stuffs/paint';
 
 /** `at`: its middle, on the ground's cube (face, u, v); `heading`: radians its axes are turned (engine/stand.ts). */
 export interface PlacedLand { maker: Maker; /** Bare hills of that height, m, that stand round it from some 5 km on, on level land (cloud/planet-effects, places.rs, hills). */ hillsM?: number; /** Its rock and earth are wet, by weather, 0 to 1 (cloud/planet-effects, places.rs, wetrock). */ wetRock?: number; /** What hangs in the air over it, by the state of an old picture (src/makers/ground/effects). */ effect?: string; at: [face: number, u: number, v: number]; heading: number; /** Of its own zero over the globe, m, where that is kept; left out: as high as the land round its middle. */ level?: number; /** An old alien world's place (src/makers/alien): which of its pictures its things are set out for. */ alien?: AlienView; /** A place of the dark world of dense air (src/makers/alien/rock-world.ts). */ rock?: RockPlace; /** A view of islands that float on this sea (src/makers/alien-seas/isles.ts). */ isle?: IsleView; /** An alien sea (src/makers/alien-seas/places.ts): one is under its water, and sees its floor. */ sea?: SeaView; /** The place lies on the floor of a sea, and is seen from there: its ground is made fine however deep it is. */ bed?: true }
@@ -73,8 +74,3 @@ export function paint(p: PlacedLand, l: Lie, level: number, radiusM: number, tex
 }
 /** Whether a place is painted at texels this wide: far off it is too small to be seen, but not a whole globe. */
 export const paints = (p: PlacedLand, texel: number): boolean => texel < WIDEST_PAINT_M || !!p.alien && !!alienGlobe(p.alien.id);
-/** How much of the light of each of the three colours a band sees: straight between them, held on beyond. */
-export function paintIn(um: number): [number, number, number] {
-  const [r, g, b] = PAINT_UM, t = um >= g ? Math.min((um - g) / (r - g), 1) : Math.min((g - um) / (g - b), 1);
-  return um >= g ? [t, 1 - t, 0] : [0, 1 - t, t];
-}

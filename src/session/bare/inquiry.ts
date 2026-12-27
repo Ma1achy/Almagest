@@ -1,0 +1,36 @@
+import type { BareAnswer, BareRequest, Inquiry } from '../../engine/bare-choice';
+import { existingWork } from '../../engine/work';
+import { picked } from './inquiry-pick';
+import type { BareSelection } from './selection';
+
+export function inquiry(selection: BareSelection, request: BareRequest, ask: Inquiry) {
+  if (ask.of === 'late') return async (result: BareAnswer) => waiting(selection, result);
+  const out = selection.out;
+  out.owners = new Map();
+  out.beside = [];
+  return async (result: BareAnswer) => {
+    const told = await picked(selection, request, result.reading, ask);
+    out.owners = undefined;
+    out.beside = undefined;
+    return told;
+  };
+}
+
+function waiting(selection: BareSelection, { reading }: BareAnswer) {
+  const work = existingWork();
+  const groups = new Map<string, number>();
+  for (const name of reading.late) {
+    const group = name.replace(/(\/\d+)+$/, '').replace(/ \d+$/, '');
+    groups.set(group, (groups.get(group) ?? 0) + 1);
+  }
+  return {
+    late: [...groups].map(([what, count]) => ({ what, count })),
+    jobs: [...work?.wishes() ?? []].map(({ data, key, ...wish }) => ({ ...wish, about: key.slice(0, 120) })),
+    failing: work?.retries ?? [],
+    overBudget: reading.over,
+    globesWaiting: selection.ground?.waiting ?? false,
+    queue: work?.status(),
+    faults: reading.faults,
+  };
+}
+export type Waiting = ReturnType<typeof waiting>;

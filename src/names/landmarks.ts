@@ -1,6 +1,6 @@
 /** Names of the landmarks of one world, all from one theme, as mapmakers do: the law of the first names, on the places the ground really has. */
 import type { Landmark, MarkKind } from '../kinds/planet/land/landmarks';
-import { mix } from './sounds';
+import { mix } from './mix';
 import { SIDES, THEMES } from './words';
 
 const said = (kind: MarkKind, t: string, odd: boolean) => kind === 'peak' ? `Mount ${t}` : kind === 'sea' ? odd ? `Sea of ${t}` : `${t} Sea` : `${t} ${kind[0]!.toUpperCase()}${kind.slice(1)}`;

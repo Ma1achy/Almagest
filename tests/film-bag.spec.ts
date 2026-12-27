@@ -29,7 +29,7 @@ test('film camera bag swaps parts and keeps a link',async({page})=>{
   },[slot,not]);
   const before=await film(page), stock=await swap('stock',''), lens=await swap('lens','');
   expect(await film(page)).not.toBe(before);
-  const names=()=>page.evaluate(()=>window.__interface!.digicam.rows({id:'gear',tab:0,row:0,top:0}).filter(r=>r.id.startsWith('slot-')).map(r=>r.text));
+  const names=()=>page.evaluate(()=>[1,2].flatMap(tab=>window.__interface!.digicam.rows({id:'gear',tab,row:0,top:0})).filter(r=>r.id.startsWith('slot-')).map(r=>r.text));
   expect(await names()).toEqual(expect.arrayContaining([stock,lens]));
   await page.keyboard.press('Quote');
   await expect(page).toHaveURL(/#state=/);

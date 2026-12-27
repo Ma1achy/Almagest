@@ -1,6 +1,6 @@
 import { rowSpectrum } from './row-spectrum';
 import type { V3 } from './travel';
-import type { Finding } from './diagnosis';
+import type { Finding } from './body-faults';
 import { usage } from './verbs.mjs';
 
 export interface FieldSource {

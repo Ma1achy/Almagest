@@ -73,3 +73,11 @@ describe('rows on their way to the chip', () => {
     }
   });
 });
+
+it('has room for a quarter more than it is first asked for, so that a few more make no new table', () => {
+  const rows = new FlatRows(12);
+  rows.reserve(34183);
+  const { allocatedBytes } = rows;
+  rows.reserve(42000);
+  expect(rows.allocatedBytes).toBe(allocatedBytes);
+});

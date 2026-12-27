@@ -1,40 +1,20 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { FlightWait } from '../../src/app/flight-wait';
 
-beforeEach(() => { vi.useFakeTimers(); });
-afterEach(() => { vi.useRealTimers(); });
+const later = () => new Promise(done => setImmediate(done));
 
-it('allows the ground all its time, then takes the latest cells after one second across replies', async () => {
-  const wait = new FlightWait(), done = vi.fn();
-  const ground = { groundLate: 5, late: 5, error: '' };
-  let next = ground;
-  const refresh = vi.fn(() => next);
-  const frame = wait.settle(ground, refresh).then(done);
-  await vi.advanceTimersByTimeAsync(2500);
-  expect(refresh).not.toHaveBeenCalled();
-  next = { groundLate: 0, late: 17, error: '' };
+it('takes no frame while anything in it waits, however long that is', async () => {
+  const wait = new FlightWait(), done = vi.fn(), rows = [17, 9, 9, 0].map(late => ({ late, error: '' }));
+  const refresh = vi.fn(() => rows[refresh.mock.calls.length - 1]!), frame = wait.settle({ late: 22, error: '' }, refresh).then(done);
+  for (let i = 0; i < 3; i++) { wait.wake(); await later(); expect(done).not.toHaveBeenCalled(); }
   wait.wake();
-  await vi.advanceTimersByTimeAsync(600);
-  next = { ...next, late: 9 };
-  wait.wake();
-  await vi.advanceTimersByTimeAsync(399);
-  expect(done).not.toHaveBeenCalled();
-  next = { ...next, late: 4 };
-  await vi.advanceTimersByTimeAsync(1);
-  expect(done).toHaveBeenCalledExactlyOnceWith(next);
-  expect(refresh).toHaveBeenCalledTimes(3);
   await frame;
+  expect(done).toHaveBeenCalledExactlyOnceWith(rows[3]);
+  expect(refresh).toHaveBeenCalledTimes(4);
 });
 
-it('returns early on completion or failure and leaves no deadline for the next frame', async () => {
-  const wait = new FlightWait();
-  for (const error of ['', 'Placement failed']) {
-    const started = { groundLate: 0, late: 8, error: '' };
-    const result = { groundLate: 0, late: error ? 8 : 0, error };
-    const frame = wait.settle(started, () => result);
-    expect(vi.getTimerCount()).toBe(1);
-    wait.wake();
-    expect(await frame).toBe(result);
-    expect(vi.getTimerCount()).toBe(0);
-  }
+it('gives a fault back at once', async () => {
+  const wait = new FlightWait(), result = { late: 8, error: 'Placement failed' }, frame = wait.settle({ late: 8, error: '' }, () => result);
+  wait.wake();
+  expect(await frame).toBe(result);
 });

@@ -33,7 +33,7 @@ export class MeasurePage {
     for (const [i, s] of p.entries()) if (s && !this.held(d, e, M.points[i]!)) { d.rect(s[0] - 2, s[1] - 2, 5, 5, BLACK); d.frame(s[0] - 2, s[1] - 2, 5, 5, GREEN); }
     if (kind === 'Sizes') this.sizes(d, e, f);
     // In a low window the bottom line comes this far to the left.
-    scaleBar(d, e, 10, d.h - (!f.narrow && d.h < 330 ? 48 : 24));
+    scaleBar(d, e, f.from + 10, f.form === 'wide' ? f.H - 24 : f.bottom - 8);
   }
   /** The ball a point lies on, where it is too small to show its points: it has the brackets of what is meant. */
   private held(d: Dots, e: Engine, p: V3) { const b = e.ballAt(p); return b && e.size(b.id) * d.h < 14 ? b : null; }

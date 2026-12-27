@@ -91,7 +91,7 @@ it('fits every size: nothing over the edge, and no two lines touch', () => {
       for (const a of rows) for (const b of l.zones) if (a !== b && b.id === 'line-stop') expect(a.y + a.h <= b.y || a.x >= b.x + b.w || b.x >= a.x + a.w, `${name} ${what}: ${a.id} over ${b.id}`).toBe(true);
     };
     clear('first'); m.menu!.goOn(); m.menu!.out(); clear('home'); m.open('universe', {}, true); m.universe!.draft = { name: 'Winter', seed: 819124411, words: '', start: 'elliptical' }; m.touch(); clear('new'); m.page!.row = 3; clear('start'); m.universe!.settings = new Set(['imagined', 'peoples']); m.touch(); clear('life'); m.esc();
-    for (let i = 0; i < 14; i++) engine.shelf.add({ name: ['Long night', 'Autumn', 'A universe with a very long name for a line'][i % 3]!, seed: 100 + i, start: 'spiral', last: view }); m.open('universes', {}, true); clear('saved'); m.page!.row = m.rows().length - 1; clear('saved-end'); m.open('made', { slot: '2' }, true); clear('one'); m.esc(); m.esc();
+    for (let i = 0; i < 14; i++) engine.shelf.add({ name: ['Long night', 'Autumn', 'A universe with a very long name for a line'][i % 3]!, seed: 100 + i, start: 'spiral', last: view }); m.open('universes', {}, true); clear('saved'); m.page!.row = m.rows().length - 1; clear('saved-end'); m.open('made', { slot: String(engine.shelf.list[1]!.id) }, true); clear('one'); m.esc(); m.esc();
     m.pictures = Array.from({ length: 7 }, (_, i) => ({ ...view, id: 7 - i, when: 1.7e12 + i })); for (const p of ['settings', 'places'] as const) { m.open(p, {}, true); clear(p); m.esc(); }
   }
 });

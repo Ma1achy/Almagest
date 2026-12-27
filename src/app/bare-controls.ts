@@ -1,27 +1,94 @@
-import { selectView } from '../engine/view-choice';
-import { viewByName, views } from '../engine/debug-views';
+import { heard } from '../core/spawn';
+import { viewByName } from '../engine/debug-views';
+import { selectedView, selectView } from '../engine/view-choice';
+import { bareView, findViews, notInYet, viewOptions } from './bare-views';
+import { limiting, setLimits } from '../session/bare/look-words';
+import type { viewWords } from '../session/bare/view-words';
 import type { BareSession } from '../session/bare/session';
 
-/** What this page can draw, out of the one list of views: marks, and the cells of the tree. */
-const drawn = views.filter(v => v.bare || v.channel);
+export function bareControls(session: BareSession, canvas: HTMLCanvasElement, query: URLSearchParams, asked?: ReturnType<typeof viewWords>) {
+  const bar = document.querySelector('nav')!, message = document.createElement('span'), key = document.createElement('ul'), { debug } = session;
+  const fields = query.get('field');
+  // The register is large: it comes with the first field asked for.
+  if (fields) void import('../search/field-list').then(({ chooseFields }) => { debug.fields = chooseFields(fields); session.markDirty(); })
+    .catch((error: unknown) => { message.textContent = String(error); });
+  canvas.addEventListener('pointermove', event => {
+    if (!debug.fields) return;
+    debug.fields = { ...debug.fields, pointer: [event.offsetX * devicePixelRatio, event.offsetY * devicePixelRatio] };
+    session.markDirty();
+  });
 
-export function bareControls(session: BareSession, canvas: HTMLCanvasElement, query: URLSearchParams) {
-  const bar = document.querySelector('nav')!, message = document.createElement('span'), { debug } = session;
+  let options = viewOptions();
+  const pickerOf = (label: string) => {
+    const made = document.createElement('select');
+    made.setAttribute('aria-label', label);
+    return made;
+  };
+  const list = pickerOf('View'), beside = pickerOf('View beside'), search = document.createElement('input');
+  search.type = 'search';
+  search.placeholder = 'Find a view';
+  search.setAttribute('aria-label', 'Find a view');
+  const slider = (label: string, value: string) => {
+    const made = document.createElement('input');
+    made.type = 'range';
+    made.min = '0'; made.max = '1'; made.step = '0.01';
+    made.value = value;
+    made.title = label;
+    made.setAttribute('aria-label', label);
+    made.oninput = () => { session.markDirty(); };
+    return made;
+  };
+  const split = slider('Where the two views meet', '0.5'), strength = slider('View over the picture', '1');
+  const fill = () => {
+    const found = findViews(options, search.value), now = selectedView(session);
+    list.replaceChildren(...found.map(({ id, label, drawn }) => {
+      const option = new Option(label, id);
+      option.disabled = !drawn;
+      return option;
+    }));
+    list.value = now;
+    beside.replaceChildren(new Option('Nothing beside', ''), ...options.filter(o => viewByName(o.id)?.onBare?.look).map(o => new Option(o.label, o.id)));
+  };
   const show = (name: string) => {
-    const view = viewByName(name);
-    if (!view || !drawn.includes(view)) throw Error('Choose ' + drawn.map(v => v.id).join(', '));
+    if (viewNamed?.(name)) { viewNamed(name)!(); return; }
+    const view = bareView(name);
+    if (!view) { message.textContent = notInYet(viewByName(name)!); return; }
+    message.textContent = '';
     selectView(session, view.id);
   };
-  const asked = query.get('view') ?? query.get('cells');
-  if (asked) show(asked);
+  let viewNamed: ((name: string) => (() => void) | undefined) | undefined;
+  selectView(session, 'bare');
+  fill();
+  const wanted = asked?.ok ? asked.value.view : '';
+  if (asked && !asked.ok) message.textContent = asked.error.say;
+  else if (asked?.value.said) setLimits(session.viewing, asked.value.limits);
+  const known = !!wanted && !!viewByName(wanted);
+  if (wanted && known) show(wanted);
+  heard(import('../session/plug/register').then(({ viewNamed: find, viewsOn }) => {
+    viewNamed = name => {
+      const own = find(name);
+      return own && (() => { selectView(session, 'bare'); session.debug.system = own.id; session.markDirty(); });
+    };
+    options = viewOptions(viewsOn(session.obs));
+    fill();
+    if (wanted && !known) show(wanted);
+  }), 'The views of the systems could not be loaded');
   debug.fillCells = query.get('fill') === '1';
-
-  const list = document.createElement('select');
-  list.setAttribute('aria-label', 'View');
-  for (const { id, label } of drawn) list.add(new Option(label, id));
-  list.value = asked ? viewByName(asked)!.id : 'bare';
   list.onchange = () => { show(list.value); };
-  bar.append(list);
+  search.oninput = fill;
+  search.onkeydown = event => { if (event.key === 'Enter' && list.options[0] && !list.options[0].disabled) { show(list.options[0].value); fill(); } };
+  beside.onchange = () => { split.hidden = !beside.value; session.markDirty(); };
+  split.hidden = true;
+  bar.append(search, list, strength, beside, split);
+  canvas.addEventListener('pointermove', event => {
+    if (!session.look) return;
+    session.look.pointer = [event.offsetX * devicePixelRatio, event.offsetY * devicePixelRatio];
+    if (!session.debug.items && !limiting(session.viewing)) return;
+    session.flat?.host.redraw();
+    session.markDirty();
+  });
+  const steerLook = () => { Object.assign(session.viewing, { beside: beside.value, split: Number(split.value), strength: Number(strength.value) }); };
+
   const button = (label: string, press: () => void) => {
     const made = document.createElement('button');
     made.textContent = label;
@@ -33,45 +100,14 @@ export function bareControls(session: BareSession, canvas: HTMLCanvasElement, qu
   button('Axes', () => { debug.showAxesAndDustBox = !debug.showAxesAndDustBox; });
   button('Uncapped', () => { session.uncapped = !session.uncapped; });
   button('Memory', () => { session.flat?.measureMemory(); });
-
-  const bodies = document.createElement('select'), land = document.createElement('button'), leave = document.createElement('button');
-  bodies.setAttribute('aria-label', 'Go to');
-  land.textContent = 'Land';
-  leave.textContent = 'Galaxy';
-  const refresh = () => {
-    const { travel } = session;
-    bodies.hidden = leave.hidden = !travel;
-    land.hidden = !travel?.target;
-    land.disabled = !travel?.land;
-    message.textContent = !travel ? 'Double-click a star' : travel.target && !travel.land ? 'Ground not in yet' : '';
+  button('Inspect', () => { heard(import('./bare-inspect').then(m => m.toggleInspect()), 'The panel did not open'); });
+  button('Agent', () => { heard(import('./agent-tab').then(m => m.shareTab()), 'The agent door did not open'); });
+  bar.append(message);
+  document.body.append(key);
+  const view = () => {
+    const id = selectedView(session);
+    if (list.value !== id && document.activeElement !== list) list.value = id;
+    return viewByName(id) ?? viewByName('bare')!;
   };
-  bodies.onchange = () => { session.travel?.go(bodies.value); refresh(); };
-  land.onclick = () => {
-    message.textContent = 'Waiting for ground';
-    session.travel?.landHere();
-  };
-  const listBodies = () => {
-    const { travel } = session;
-    if (!travel) return;
-    travel.landed = () => { message.textContent = 'Ground'; };
-    bodies.replaceChildren(new Option('System', ''));
-    for (const body of travel.targets) bodies.add(new Option(body.name, body.id));
-    refresh();
-  };
-  leave.onclick = () => { session.leave(); refresh(); };
-  canvas.ondblclick = async event => {
-    if (session.travel) return;
-    message.textContent = 'Opening system';
-    try {
-      if (!await session.visitStar(event.offsetX * devicePixelRatio, event.offsetY * devicePixelRatio)) {
-        message.textContent = 'No star here';
-        return;
-      }
-      listBodies();
-    } catch (error) {
-      message.textContent = String(error);
-    }
-  };
-  bar.append(bodies, land, leave, message);
-  refresh();
+  return { bar, message, button, key, beside, steerLook, view };
 }

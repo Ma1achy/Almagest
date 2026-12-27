@@ -4,9 +4,10 @@
  * that a ball about the body is empty and the body jumps to its edge; only inside NEAR are triangles and shapes looked at, one by one.
  * Nothing is sampled along the way, so no speed goes through. Work is limited by a count: when it runs out the body stops short.
  */
+import type { Stuff } from '../../core/matter-types';
 import { ballEntry } from '../../core/ground-contact';
 import { faceOf } from '../../core/cube';
-import { Ground, gapTriangle, off, type Relief } from './ground';
+import { Ground, NOT_MADE, ROCK, gapTriangle, off, type Matter, type Relief } from './ground';
 import { boundOf, gap, gapLine, out, type Cone, type Kind, type Shape } from './shapes';
 import { backOf, boxed, crossed, type Bodies } from './bodies';
 import { along, aside, dot, into, len, mul, outOf, sub, type Turn, type V3 } from './vec';
@@ -16,7 +17,8 @@ export interface Body { r: number; tall: number; up: V3 }
 export interface Touch {
   /** Share of the way done. */ t: number; at: V3;
   /** Out of the solid, towards the body. */ n: V3;
-  what: string; grip?: number;
+  what: string; grip?: number; stuff?: Stuff;
+  land?: true;
   /** Address of the moving thing it belongs to. */ mover?: string;
 }
 
@@ -37,9 +39,9 @@ export const group = (name: string, shapes: readonly Shape[]): Group => {
 /** Something large that moves: shapes on its own axes and a place and turn that are a function of the step's number. */
 export interface Mover { address: string; r: number; shapes: readonly Shape[]; pose(step: number): { at: V3; turn: Turn } }
 /** A body of triangles or round cones as it is drawn (bodies.ts), put somewhere. `rows`: its own axes on the ground's, and with them its size and any mirror. */
-export interface Put { name: string; what: string; at: V3; r: number; rows: Turn; bodies: Bodies; part: number }
+export interface Put { name: string; what: string; stuff?: Stuff; at: V3; r: number; rows: Turn; bodies: Bodies; part: number }
 /** Hollows cut from the ground: inside `c`, `r` what is in one of the round cones is free. They must run on past the ground's face by more than a body. */
-export interface Cave { c: V3; r: number; hollows: readonly Cone[]; what?: string }
+export interface Cave { c: V3; r: number; hollows: readonly Cone[]; what?: string; stuff?: Stuff }
 
 export interface Contents { relief: Relief; strewn?: readonly Strewn[]; groups?: readonly Group[]; movers?: readonly Mover[]; caves?: readonly Cave[] }
 
@@ -49,6 +51,7 @@ export const SKIN = 0.001;
 const NEAR = 4;
 /** Most empty balls and most near pieces for one way: past them the body stops short. */
 export const FAR_COUNT = 512, NEAR_COUNT = 64;
+export const TOO_LONG = 'too long a way', UNMADE = 'not made yet';
 
 interface Cell { shapes: readonly Shape[]; c: V3[]; r: number[] }
 const cellOf = (shapes: readonly Shape[]): Cell => { const b = shapes.map(boundOf); return { shapes, c: b.map(x => x.c), r: b.map(x => x.r) }; };
@@ -100,7 +103,7 @@ export class Space {
     const { relief } = this.contents, R = relief.radiusM, l = len(p), alt = l - R;
     let c = alt - relief.most - this.tall;
     if (c < 0.5 * alt) {
-      const d = l > 0 ? mul(p, 1 / l) : [0, 0, 1] as V3, hollow = this.caveAt(p, 0);
+      const d = l > 0 ? mul(p, 1 / l) : [0, 0, 1] as V3, hollow = this.caveAt(p);
       const g = Math.max(hollow ?? -Infinity, this.over(p, d, alt, 0));
       if (this.bare) c = Math.max(c, g);
       else {
@@ -143,17 +146,16 @@ export class Space {
   }
 
   /** In or near a cave: the free distance there, over the ground or inside a hollow, whichever is more. Undefined away from caves. */
-  private caveAt(p: V3, near: number): number | undefined {
-    for (const v of this.contents.caves ?? []) if (len(sub(p, v.c)) < v.r + near) return this.free(v, p);
-    return undefined;
-  }
+  private caveAt(p: V3): number | undefined { const caves = this.cavesNear(p, 0); return caves.length ? this.free(caves, p) : undefined; }
+  private cavesNear(p: V3, near: number): readonly Cave[] { return this.contents.caves?.filter(v => len(sub(p, v.c)) < v.r + near) ?? NO_CAVES; }
+  private lastWall?: Cave;
   /** Both are never more than the true distance, so the larger is not either. `out` holds the way to the free side. */
-  private free(v: Cave, p: V3): number {
+  private free(caves: readonly Cave[], p: V3): number {
     let best = -Infinity, x = 0, y = 0, z = 1;
-    for (const h of v.hollows) { const f = -gap(h, p); if (f > best) { best = f; x = -out[0]; y = -out[1]; z = -out[2]; } }
+    for (const v of caves) for (const h of v.hollows) { const f = -gap(h, p); if (f > best) { best = f; x = -out[0]; y = -out[1]; z = -out[2]; this.lastWall = v; } }
     // Under the ground only the hollow counts, and it is the usual case.
     const l = len(p), under = l - this.contents.relief.radiusM < this.ground.height(mul(p, 1 / l));
-    if (!(under && best > 0)) { const g = this.overGround(p, 1.5); if (g > best) return g; }
+    if (!(under && best > 0)) { const g = this.overGround(p, 1.5); if (g > best) { this.lastWall = undefined; return g; } }
     out[0] = x; out[1] = y; out[2] = z;
     return best;
   }
@@ -176,8 +178,8 @@ export class Space {
     const is = (g: number, n: V3, kind: Kind, mover?: string) => { if (g > reach) return; each?.(g, [...n], kind, mover); if (!best || g < best.gap) best = { gap: g, n: [...n], what: kind.what, grip: kind.grip, mover }; };
     const mid = along(p, body.up, body.tall / 2), wide = body.r + body.tall / 2 + reach, l = len(mid), d = mul(mid, 1 / l), alt = l - this.contents.relief.radiusM;
     if (alt - wide < this.contents.relief.most) {
-      const cave = this.contents.caves?.find(v => len(sub(mid, v.c)) < v.r + wide);
-      if (cave) for (const q of balls(p, body)) is(this.free(cave, q) - body.r, out, GROUND);
+      const caves = this.cavesNear(mid, wide);
+      if (caves.length) for (const q of balls(p, body)) is(this.free(caves, q) - body.r, out, GROUND);
       else {
         const t = this.nearby; t.length = 0; this.ground.triangles(mid, wide, t); this.count.triangles += t.length / 9;
         const foot = len(p), fd = mul(p, 1 / foot), deep = foot - this.contents.relief.radiusM - this.ground.height(fd);
@@ -232,7 +234,7 @@ export class Space {
     for (;;) {
       const rest = end - s;
       if (!(rest > 0)) return undefined;
-      if (balls_ >= FAR_COUNT || pieces >= NEAR_COUNT) return { t: s / L, at, n: mul(u, -1), what: 'too long a way' };
+      if (balls_ >= FAR_COUNT || pieces >= NEAR_COUNT) return { t: s / L, at, n: mul(u, -1), what: TOO_LONG };
       balls_++;
       const c = this.clear(at) - size;
       if (c > rest) return undefined;
@@ -257,30 +259,33 @@ export class Space {
   private piece(p: V3, u: V3, L: number, body: Body): Touch | undefined {
     const { count } = this, wide = L / 2 + body.r + body.tall / 2 + SKIN, mid = along(along(p, u, L / 2), body.up, body.tall / 2), l = len(mid), d = mul(mid, 1 / l);
     let first = L, best: Touch | undefined;
-    const take = (t: number, n: V3, what: string, grip?: number, mover?: string) => { if (t < first || !best && t <= first) { first = t; best = { t, at: p, n: [...n], what, grip, mover }; } };
+    const take = (t: number, n: V3, { what, grip, stuff }: Kind, more?: Pick<Touch, 'mover' | 'land'>) => { if (t < first || !best && t <= first) { first = t; best = { t, at: p, n: [...n], what, grip, stuff, ...more }; } };
     if (l - this.contents.relief.radiusM - wide < this.contents.relief.most) {
-      const cave = this.contents.caves?.find(v => len(sub(mid, v.c)) < v.r + wide);
-      if (cave) { const h = this.through(cave, p, u, L, body); if (h) take(h.t, h.n, cave.what ?? GROUND.what); }
+      if (this.contents.relief.uncertainM?.(d) === NOT_MADE) return { t: 0, at: p, n: d, what: UNMADE };
+      const caves = this.cavesNear(mid, wide);
+      if (caves.length) { const h = this.through(caves, p, u, L, body); if (h) take(h.t, h.n, { what: h.wall?.what ?? GROUND.what, stuff: h.wall?.stuff }, LAND); }
       else {
-        const t = this.nearby; t.length = 0; this.ground.triangles(mid, wide, t, { from: p, way: mul(u, L), wide: body.r + (body.tall > 0 ? 0.1 : 0) + SKIN }); count.triangles += t.length / 9;
-        for (let o = 0; o < t.length; o += 9) { const h = stop(q => gapTriangle(t, o, q, body.up, body.tall), off, p, u, first, body.r); if (h !== undefined) take(h, off, GROUND.what); }
+        const t = this.nearby; t.length = 0;
+        const tilt = body.tall > 0 ? 0.5 * len(along(body.up, d, -dot(body.up, d))) * body.tall + 0.1 : 0;
+        this.ground.triangles(mid, wide, t, { from: along(p, body.up, body.tall / 2), way: mul(u, L), wide: body.r + tilt + SKIN }); count.triangles += t.length / 9;
+        for (let o = 0; o < t.length; o += 9) { const h = stop(q => gapTriangle(t, o, q, body.up, body.tall), off, p, u, first, body.r); if (h !== undefined) take(h, off, GROUND, LAND); }
       }
-      for (let k = 0; k < this.rules.length; k++) this.strewnNear(k, d, wide, cell => this.those(cell, mid, wide, s => { const h = stop(q => gapLine(s, q, body.up, body.tall), out, p, u, first, body.r); if (h !== undefined) take(h, out, s.what, s.grip); }));
+      for (let k = 0; k < this.rules.length; k++) this.strewnNear(k, d, wide, cell => this.those(cell, mid, wide, s => { const h = stop(q => gapLine(s, q, body.up, body.tall), out, p, u, first, body.r); if (h !== undefined) take(h, out, s); }));
     }
-    for (const g of this.groups) if (len(sub(mid, g.c)) < g.r + wide) this.those(g.cell, mid, wide, s => { const h = stop(q => gapLine(s, q, body.up, body.tall), out, p, u, first, body.r); if (h !== undefined) take(h, out, s.what, s.grip); });
-    for (const g of this.puts) if (len(sub(mid, g.at)) < g.r + wide) this.put(g, mid, wide, (t, o) => { const h = stop(q => gapTriangle(t, o, q, body.up, body.tall, true), off, p, u, first, body.r); if (h !== undefined) take(h, off, g.what); }, s => { const h = stop(q => gapLine(s, q, body.up, body.tall), out, p, u, first, body.r); if (h !== undefined) take(h, out, g.what); });
+    for (const g of this.groups) if (len(sub(mid, g.c)) < g.r + wide) this.those(g.cell, mid, wide, s => { const h = stop(q => gapLine(s, q, body.up, body.tall), out, p, u, first, body.r); if (h !== undefined) take(h, out, s); });
+    for (const g of this.puts) if (len(sub(mid, g.at)) < g.r + wide) this.put(g, mid, wide, (t, o) => { const h = stop(q => gapTriangle(t, o, q, body.up, body.tall, true), off, p, u, first, body.r); if (h !== undefined) take(h, off, g); }, s => { const h = stop(q => gapLine(s, q, body.up, body.tall), out, p, u, first, body.r); if (h !== undefined) take(h, out, g); });
     this.movers.forEach((m, k) => { const q = this.poses[k]!; if (len(sub(mid, q.at)) >= m.r + wide) return;
       const P = into(q.turn, sub(p, q.at)), U = into(q.turn, u), up = into(q.turn, body.up);
-      this.those(m.cell, along(along(P, U, L / 2), up, body.tall / 2), wide, s => { const h = stop(x => gapLine(s, x, up, body.tall), out, P, U, first, body.r); if (h !== undefined) take(h, outOf(q.turn, out), s.what, s.grip, m.address); }); });
+      this.those(m.cell, along(along(P, U, L / 2), up, body.tall / 2), wide, s => { const h = stop(x => gapLine(s, x, up, body.tall), out, P, U, first, body.r); if (h !== undefined) take(h, outOf(q.turn, out), s, { mover: m.address }); }); });
     return best;
   }
   /** In a cave the walls are hollow, so planes prove nothing: steps no longer than the free distance, and at least 2 mm. */
-  private through(v: Cave, p: V3, u: V3, L: number, body: Body): { t: number; n: V3 } | undefined {
+  private through(caves: readonly Cave[], p: V3, u: V3, L: number, body: Body): { t: number; n: V3; wall?: Cave } | undefined {
     let t = 0;
     const bs = balls(p, body);
     for (let n = 0; n < 2048 && t < L; n++) {
       let c = Infinity, way: V3 = [0, 0, 1];
-      for (const b of bs) { const f = this.free(v, along(b, u, t)) - body.r - SKIN; if (f <= 1e-4 && dot(out, u) < -1e-9) return { t, n: [...out] }; if (f < c) { c = f; way = [...out]; } }
+      for (const b of bs) { const f = this.free(caves, along(b, u, t)) - body.r - SKIN; if (f <= 1e-4 && dot(out, u) < -1e-9) return { t, n: [...out], wall: this.lastWall }; if (f < c) { c = f; way = [...out]; } }
       if (n === 2047) return { t, n: way };
       t += Math.max(c, 0.002);
     }
@@ -312,12 +317,22 @@ export class Space {
     const up = mul(p, 1 / len(p)), side = aside(up), ways = [up, along(mul(side, 0.8), up, 0.6), along(mul(side, -0.8), up, 0.6)];
     return this.puts.some(g => { if (len(sub(p, g.at)) >= g.r) return false; const { q, D } = backOf(g.rows); if (!D) return false; const own = (v: V3): V3 => [dot(q[0], v) / D, dot(q[1], v) / D, dot(q[2], v) / D], o = own(sub(p, g.at)); return ways.every(w => crossed(g.bodies, g.part, o, own(w)) % 2 === 1); });
   }
+  clearanceM(p: V3): number {
+    const bound = this.clear(p);
+    if (bound >= NEAR) return bound;
+    return this.nearest(p, NO_WIDTH, NEAR)?.gap ?? NEAR;
+  }
+  matterAt({ at, n, land, what, grip = ROCK.hold }: Touch, r = 0): Matter {
+    if (!land) return { what, hold: grip, slide: 0.6 * grip };
+    const on = along(at, n, -r), l = len(on); return this.ground.matter(mul(on, 1 / l), l - this.contents.relief.radiusM);
+  }
   /** Is the body clear of everything, but for the skin? */
   fits(p: V3, body: Body): boolean { if (this.puts.length && this.within(along(p, body.up, body.tall))) return false; const n = this.nearest(p, body, 0); return !n || n.gap > -SKIN; }
 }
-const GROUND: Kind = { what: 'ground' }, UP: V3 = [0, 0, 1];
+const GROUND: Kind = { what: 'ground' }, LAND = { land: true } as const, UP: V3 = [0, 0, 1], NO_CAVES: readonly Cave[] = [];
+export const NO_WIDTH: Body = { r: 0, tall: 0, up: UP };
 /** Balls along the body no farther apart than 0.7 of its radius. */
-function balls(p: V3, body: Body): V3[] { const n = Math.ceil(body.tall / (0.7 * body.r)); return Array.from({ length: n + 1 }, (_, k) => along(p, body.up, n ? body.tall * k / n : 0)); }
+function balls(p: V3, body: Body): V3[] { const n = body.tall > 0 ? Math.ceil(body.tall / (0.7 * body.r)) : 0; return Array.from({ length: n + 1 }, (_, k) => along(p, body.up, n ? body.tall * k / n : 0)); }
 
 /**
  * When a body along `u` from `p` comes within its radius and the skin of one convex solid, m, or undefined. At the nearest point stands a plane

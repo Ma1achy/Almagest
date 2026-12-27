@@ -1,3 +1,4 @@
+import { WebTree } from '../../src/engine/web-tree';
 import { scheduler } from 'node:timers/promises';
 import { beforeAll, describe, it, expect } from 'vitest';
 import { flightFrames as film } from '../../src/app/flight-frames';
@@ -121,7 +122,7 @@ describe('the web to a world', () => {
     const cells = [1, 2, 3].map(i => ({ worker: 'Crew', level: 10, cell: [i, 0, 0] as [number, number, number],
       galaxies: 1, total: i, elapsedMs: 4 * i, madeMs: 4 }));
     const frames = film(sky, goal, stars, view.width, view.height, path.fps, cells,
-      parts.map(part => ({ part, worker: 'Crew', madeMs: 3 })));
+      parts.map(part => ({ part, worker: 'Crew', madeMs: 3 })), new WebTree());
     expect(parts).toEqual(['Web route', 'Galaxies and stars', 'Systems and landing sites']);
     expect(frames.frame(0).row.made?.part).toBe(parts[0]);
     expect(frames.last).toBe(path.totalFrames);

@@ -10,7 +10,7 @@ interface Company {
 }
 const companies = new WeakMap<ReturnType<typeof companyOf>, Company>();
 
-function canopyOf(step: Step, ground: Ground): Company {
+export function canopyOf(step: Step, ground: Ground): Company {
   const recipe = companyOf(step, ground.of.home), had = companies.get(recipe);
   if (had) return had;
   const cause = causeFor(step), weight = recipe.kinds.reduce((a, k) => a + k.share, 0);

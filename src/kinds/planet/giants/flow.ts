@@ -5,7 +5,7 @@
  * longitude and one tridiagonal solve a wavenumber. The zonal mean is pulled to the jets. APPROXIMATE: quasi-geostrophic, one layer. Metres, seconds, degrees where said.
  */
 import { Dice } from './dice';
-import { interp } from '../../ring/systems';
+import { interp } from '../../../core/table';
 
 export const DAY = 86400;
 export type V3 = [number, number, number];

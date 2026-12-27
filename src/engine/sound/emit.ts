@@ -1,0 +1,63 @@
+import { failed, succeeded, type Result } from '../../core/result';
+import { bandsOf, type Bands8 } from '../../makers/sound/bands';
+import { impedance, type SoundMedium } from '../../makers/sound/medium';
+import { spectrumOf } from '../../makers/sound/spectrum';
+import { SAMPLE_RATE_HZ } from '../../makers/sound/time';
+import { moment, SECOND, type Moment } from '../../universe/clock';
+import type { Path, Source } from './faces';
+import { hear, soundNamed, type SoundFault } from './hear';
+import { hashString32, type Strip, type StripAt } from './protocol';
+import { STRIP, STRIPS_HELD, STRIPS_PER_S } from './strips.hot';
+
+const STRIP_STEPS = SECOND / BigInt(STRIPS_PER_S);
+export interface Wanted { readonly source: Source; readonly row: number; readonly nth: bigint }
+export const stripAt = (nth: bigint): StripAt => {
+  const wholeS = nth >> 3n;
+  return { secLo: Number(BigInt.asUintN(32, wholeS)), secMid: Number(BigInt.asUintN(32, wholeS >> 32n)), secHi: Number(wholeS >> 64n), part: Number(nth & 7n) };
+};
+const nthAt = (t: Moment): bigint => t < 0n ? -((-t + STRIP_STEPS - 1n) / STRIP_STEPS) : t / STRIP_STEPS;
+const offBy = (t: Moment, delayS: number): Moment => t + BigInt(Math.floor(delayS * Number(SECOND)));
+
+export function stripsFor(sources: readonly Source[], paths: readonly Path[], rows: ReadonlyMap<string, number>, now: Moment, aheadS: number): Wanted[] {
+  const nearFar = new Map<string, readonly [number, number]>();
+  for (const { from, delay } of paths) {
+    const [near, far] = nearFar.get(from) ?? [Infinity, 0];
+    nearFar.set(from, [Math.min(near, delay), Math.max(far, delay)]);
+  }
+  const out: (Wanted & { readonly lateS: number })[] = [];
+  for (const source of sources) {
+    const row = rows.get(source.address), span = nearFar.get(source.address);
+    if (row === undefined || !span) continue;
+    const last = nthAt(offBy(now, aheadS)), first = nthAt(offBy(now, -span[1] - EDGE_S)), least = last - BigInt(STRIPS_HELD) + 1n;
+    for (let nth = first > least ? first : least; nth <= last; nth++) out.push({ source, row, nth, lateS: Number(nth * STRIP_STEPS - now) / Number(SECOND) + span[0] });
+  }
+  return out.sort((a, b) => a.lateS - b.lateS);
+}
+// source: PRIOR: a filter's reach and the ears' own lag, well under 5 ms.
+const EDGE_S = 0.005;
+
+export type Emit = (source: Source, start: Moment, count: number, medium: SoundMedium) => Result<Float32Array<ArrayBuffer>, SoundFault>;
+export const emit: Emit = ({ make }, start, count, medium) => {
+  const record = soundNamed(make.law);
+  if (!record.ok) return record;
+  const heard = hear(record.value, { seed: make.seed, start, count, sampleRateHz: SAMPLE_RATE_HZ, causes: make.numbers }, { outside: medium, cabin: medium });
+  if (!heard.ok) return heard;
+  // source: p^2 at r is rho c P / (4 pi r^2); times the way's own 1 / (4 pi d^2) this leaves p r root(4 pi).
+  const { pressurePa, atM, wayIncluded } = heard.value, much = wayIncluded ? 1 : atM * Math.sqrt(4 * Math.PI);
+  return succeeded(pressurePa.map(p => p * much));
+};
+// source: PRIOR: long enough for a call, a wave on shingle or a knock to come round.
+const LISTENS_S = 8;
+export function powerOf(make: Source['make'], medium: SoundMedium): Result<Bands8, SoundFault> {
+  const record = soundNamed(make.law);
+  if (!record.ok) return record;
+  const heard = hear(record.value, { seed: make.seed, start: 0n, count: LISTENS_S * SAMPLE_RATE_HZ, sampleRateHz: SAMPLE_RATE_HZ, causes: make.numbers }, { outside: medium, cabin: medium });
+  if (!heard.ok) return heard;
+  // source: power through a ball about the source, 4 pi r^2 p^2 / (rho c).
+  const { bandsPa2 } = spectrumOf(heard.value.pressurePa, SAMPLE_RATE_HZ), much = 4 * Math.PI * heard.value.atM ** 2 / impedance(medium);
+  return succeeded(bandsOf(b => bandsPa2[b]! * much));
+}
+export function stripOf(from: Emit, { source, row, nth }: Wanted, medium: SoundMedium): Result<Strip, SoundFault> {
+  const samples = from(source, moment(nth * STRIP_STEPS), STRIP, medium);
+  return samples.ok ? succeeded({ ...stripAt(nth), row, owner: hashString32(source.address), samples: samples.value }) : failed(samples.error);
+}

@@ -5,7 +5,7 @@ import { FlareRows, flaresAt, nextFlare, spotsSeen } from '../../src/kinds/star/
 import { LAM, MU } from '../../src/kinds/star/atmosphere';
 import { surfacesOf } from '../../src/kinds/star/star-light';
 import { sunFlares, sunLike, sunNow, sunPart, SunRows, sunRows, sunSpots, sunStar } from '../../src/kinds/star/sun';
-import { sunLaws } from '../../src/kinds/star/sun-rows';
+import { sunLaws } from '../../src/makers/field/sun-rows';
 import { PLACES } from '../../src/ui/places';
 import { steps } from '../../src/universe/clock';
 import { makeSystem } from '../../src/universe/systems/make';

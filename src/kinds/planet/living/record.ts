@@ -1,3 +1,4 @@
+import type { ClimateSky } from '../../../makers/land/climate';
 import { nitrogen, seaAir, type Gases } from '../../../universe/systems/sea-air';
 export { nitrogen, seaAir, type Gases };
 /**
@@ -6,6 +7,7 @@ export { nitrogen, seaAir, type Gases };
  * star system's record (cloud/port-systems, src/universe/systems/record.ts), by the names of its fields alone, so neither needs the other.
  */
 import { gravity } from '../../../universe/systems/record';
+import { whole } from '../../../universe/det';
 import { childOf, draw } from '../../../core/chain';
 import type { Pigment } from '../../../core/pigment';
 import type { Water } from './water';
@@ -23,6 +25,7 @@ export interface Planet {
   water: number;
   /** Its lands, where they are known: outlines in degrees of latitude and longitude. Then `water` does not count. */
   outlines?: readonly (readonly (readonly [lat: number, lon: number])[])[];
+  tectonics?: { seed: number; heat: number; grain: number };
   /** What that water takes, 1/m at 0.61, 0.55 and 0.465 um, where it is not the sea of an earth. */
   takes?: readonly [number, number, number];
   /** What is in the water of its sea, where a place says so (water.ts Water): what is left out is as the open sea of this world has it. Seen from above and from inside alike. */
@@ -47,6 +50,7 @@ export interface Planet {
   suns?: number;
   /** Seconds a turn, and the pole's tilt, rad. */
   day: number; tilt: number;
+  sky?: ClimateSky;
   /** One face always to its star: the sun stands in its sky. */
   still?: boolean;
   /** Direction of that tilt, rad: 0 square to the line to the sun when its year begins (even days and nights), a quarter turn: a pole towards the sun. */
@@ -100,7 +104,7 @@ const step = (a: number, b: number, x: number) => { const t = Math.min(1, Math.m
 /** The pigments that a world's plants share, by the light they live on: under a red star next to all of it is needed and leaves are near black, under a white one the blue is too much and is screened by yellow (Kiang and others 2007). Its kinds differ about this. */
 export function leafOf(past: Past): Pigment {
   const s = childOf(past.world, 'community'), u = (n: string) => draw(s, `leaf.${n}`), red = step(4700, 3300, past.star), white = step(6300, 7600, past.star), dim = step(0.8, 0.35, past.light);
-  return { chl: 22 + 34 * u('chl') + 14 * dim, car: 7 + 8 * u('car') + 14 * white, ant: 6 * u('ant') ** 4 + 14 * red * u('dark'), brown: 0.02, ...red > 0.05 && { dusk: Number((red * (0.35 + 0.65 * u('dusk'))).toFixed(3)) }, body: 0.6 + 0.25 * white };
+  return { chl: 22 + 34 * u('chl') + 14 * dim, car: 7 + 8 * u('car') + 14 * white, ant: 6 * whole(u('ant'), 4) + 14 * red * u('dark'), brown: 0.02, ...red > 0.05 && { dusk: Number((red * (0.35 + 0.65 * u('dusk'))).toFixed(3)) }, body: 0.6 + 0.25 * white };
 }
 /** What a body of a star system's record is as a planet. The gases follow from how much air there is and how warm it is (OURS: the solar system's planets put in order). */
 export function fromBody(b: BodyLike, seed: number, ageGyr: number, past?: Past): Planet {

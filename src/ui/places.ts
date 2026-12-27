@@ -10,6 +10,7 @@ import { MILKY_WAY_KPC_PER_UNIT as K, SUN_POSITION } from '../makers/galaxy/milk
 import { steps, written } from '../universe/clock';
 import type { V3 } from './travel';
 import { LENS_PLACES } from '../engine/light/lens/places';
+import KEPT_WILD from './wild-landings.json';
 
 /** From where a region of a star is seen, in radii: `far` off; over its horizon, or above it where `tilt` is given; across, `wide` times how far its poles lie apart, or as the place says; `behind`: degrees behind the region where a prominence stands (scenes.py, `limb_ha`). */
 export interface RegionView { pair: number; far: number; wide?: number; side?: number; aim?: number; up?: number; tilt?: number; turn?: number; behind?: number }
@@ -41,9 +42,8 @@ export const LANDINGS: readonly Place[] = [
 ];
 /** The same on worlds whose life is imagined (src/makers/alien/wild): their system brings that life with it, whatever the universe's own setting is. The sun is low and sinking; at the lamp trees it has just set, so that they are seen to shine. */
 const wild = (id: string, name: string, seed: number, mass: number, world: string, lat: number, lon: number, seconds: number): Place => { const p = down(id, name, seed, world, lat, lon, seconds); return { ...p, note: 'Its life is imagined', system: { ...p.system, mass, imagined: 1 } }; };
-export const WILD_LANDINGS: readonly Place[] = [
-  wild('land-wild-fungi', 'Wood of fungi', 780, 1.04, 'A3', 43.6935, 157.9918, 22253), wild('land-wild-roofs', 'Desert of shade plants', 1013, 1.2, 'A2', 14.5722, 49.7471, 22435), wild('land-wild-lamps', 'Lamp trees', 318, 0.86, 'AB1', 12.4977, -19.9119, 23258),
-];
+// source: found by what each must meet, tools/landings/keep-wild-landings.ts.
+export const WILD_LANDINGS: readonly Place[] = KEPT_WILD.map(({ id, name, seed, mass, world, lat, lon, seconds }) => wild(id, name, seed, mass, world, lat, lon, seconds));
 const RAD = Math.PI / 180;
 /** The eye of the old pictures (Camera.orbit of cloud/planet-discs-3): so many degrees from the pole, round by `az`, `far` au off, `wide` au across. */
 const orbit = (from: number, az: number, far: number, wide: number) => { const i = from * RAD, a = az * RAD; return { eye: [far * Math.sin(i) * Math.cos(a), far * Math.sin(i) * Math.sin(a), far * Math.cos(i)] as V3, look: [0, 0, 0] as V3, up: [-Math.cos(i) * Math.cos(a), -Math.cos(i) * Math.sin(a), Math.sin(i)] as V3, fov: 2 * Math.atan(wide / 2 / far) / RAD }; };

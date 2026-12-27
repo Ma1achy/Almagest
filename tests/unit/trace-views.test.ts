@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { expect, it } from 'vitest';
 import { WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { bodyTraceCode, markedTrace } from '../../src/engine/body/pass';
@@ -9,11 +8,12 @@ import { pathHole, trace, DENSE, TRUE, unit } from '../../src/engine/light/lens/
 import { plainWgsl, wgslPart, withWgslCount, withWgslPart } from '../../src/engine/gpu/wgsl-modules';
 import { livingPart } from '../../src/kinds/planet/living/compose';
 import { mistPart } from '../../src/engine/body/mist-part';
+import { codeHash } from '../code-hash';
 import see from '../../src/engine/surface/see.wgsl?raw';
 
 it('keeps the normal trace hash and only counts the active air and cloud loops in the replay', () => {
   const normal = bodyTraceCode();
-  expect(createHash('sha256').update(normal).digest('hex').slice(0, 16)).toBe('c25bed488b210f10');
+  expect(codeHash('wgsl', normal)).toBe('c2b1cf8956f491b7');
   expect(normal).not.toContain('tally.');
   const bare = bodyCounts(markedTrace(), 'balls');
   expect(bare).toContain('textureStore(layer_light, id.xy, vec4u(tally.balls');

@@ -8,6 +8,7 @@ import type { Fell } from './fall';
 import type { SenseObs } from '../camera/senses/sense';
 import type { LookId, OldFilmId } from '../camera/graph/looks';
 import { phase, rate, type Moment } from '../../universe/clock';
+import type { StarPlace } from '../../universe/address';
 import { PC_PER_KM, childFrame, type Frame } from '../../core/frames';
 import { LADDERS } from '../../kinds/small/ladder';
 import { onSheet, smallFrame, wayTo, type SmallThing } from '../../kinds/small/thing';
@@ -36,7 +37,7 @@ import { finestLevel } from '../../core/cube';
 import { waitsForPlace } from '../../kinds/planet/land/placed';
 import { drawnHeight, heldHeight, heldWhole, type Drawn } from '../../kinds/planet/land/held';
 import { inWorker } from '../../kinds/planet/land/made';
-import { groundHeight, world, type Land } from '../../kinds/planet/land/relief';
+import { endsOf, groundHeight, unevenOf, world, type Land } from '../../kinds/planet/land/relief';
 import type { Planet } from '../../kinds/planet/living/record';
 import { waitsForMap } from '../../kinds/planet/living/relief';
 
@@ -89,6 +90,8 @@ export interface Sphere {
 /** Things of a whole scene that an old maker laid (src/makers/made): plain words, made in a worker by the kind they name. */
 export interface LaidRecord { kind: string; /** What the maker is asked. */ line: string; /** The sphere they stand on or over. */ body: string; /** Where the scene's origin lies, m from the sphere's middle on the axes of its ground, and how its axes lie there (engine/stand.ts). */ offset: V3; turn: readonly [number, number, number, number]; /** Words of the pool it may use where all of it is near; absent: as any other. */ poolWords?: number; /** It goes round its world (engine/way.ts), in the world's frame that does not turn with it. */ way?: OrbitWay; /** That way is round the system's sun, in the system's own frame; `body` is then only the world that is asked for it, the nearest. */ alone?: true; /** A small find of a world (src/guide/nods/stand.ts): its place on the ground is sought by the kind that makes it; `offset` and `turn` say nothing. */ find?: { id: string; address: string } }
 export interface BodyScene {
+  /** Where its star stands in the galaxy; absent for a system somebody set up. */
+  of?: StarPlace;
   omittedBalls?: number;
   omittedGrounds?: number;
   omittedAir?: number;
@@ -179,10 +182,13 @@ function sphereFrame(scene: BodyScene, s: Sphere): Frame {
  * left-handed, so a turn that runs anticlockwise seen from above the pole has a negative angle in them. */
 function groundFrame(scene: BodyScene, s: Sphere, own: Frame): Frame {
   const { pole, periodS } = s.spin ?? { pole: [0, 0, 1], periodS: Infinity }, t = -2 * Math.PI * phase(scene.time, rate(periodS));
-  if (s.spin?.axes) return childFrame(own, { id: `${own.id}/ground`, kind: 'body', unitPc: own.unitPc, radius: Math.min(GROUND * s.radiusM, own.radius), rotation: s.spin.axes });
+  const reachM = s.land && unevenOf(s.land, s.radiusM)
+    ? Math.max(GROUND * s.radiusM, 1.15 * (s.radiusM + endsOf(s.land, s.radiusM).top))
+    : GROUND * s.radiusM;
+  if (s.spin?.axes) return childFrame(own, { id: `${own.id}/ground`, kind: 'body', unitPc: own.unitPc, radius: Math.min(reachM, own.radius), rotation: s.spin.axes });
   const [x, y, z] = pole.map(v => v / Math.hypot(...pole)) as V3, c = Math.cos(t), n = Math.sin(t), k = 1 - c;
   const turned = [c + k * x * x, k * x * y + n * z, k * x * z - n * y, k * x * y - n * z, c + k * y * y, k * y * z + n * x, k * x * z + n * y, k * y * z - n * x, c + k * z * z];
-  return childFrame(own, { id: `${own.id}/ground`, kind: 'body', unitPc: own.unitPc, radius: Math.min(GROUND * s.radiusM, own.radius), rotation: s.planet ? onPole([x, y, z], turned) : turned });
+  return childFrame(own, { id: `${own.id}/ground`, kind: 'body', unitPc: own.unitPc, radius: Math.min(reachM, own.radius), rotation: s.planet ? onPole([x, y, z], turned) : turned });
 }
 
 /** The same turning ground with its third axis on the pole it turns about: a living planet's climate goes by latitude, and latitude is told from that axis. Without it the ice
@@ -194,7 +200,15 @@ function onPole(p: V3, turned: readonly number[]): number[] {
 
 const heights = new WeakMap<Land, (d: V3) => number>();
 /** Where only a worker can say it, from the pages that came. */
-const heightOf = (land: Land, radiusM: number): (d: V3) => number => heights.get(land) ?? heights.set(land, inWorker(land) ? heldHeight(land, radiusM) : groundHeight(world(land, radiusM), finestLevel(radiusM))).get(land)!;
+const heightOf = (land: Land, radiusM: number): (d: V3) => number => {
+  let fn = heights.get(land);
+  if (!fn) {
+    let resolved: ((d: V3) => number) | undefined;
+    fn = d => (resolved ??= inWorker(land) ? heldHeight(land, radiusM) : groundHeight(world(land, radiusM), finestLevel(radiusM)))(d);
+    heights.set(land, fn);
+  }
+  return fn;
+};
 
 const drawns = new WeakMap<Land, ReturnType<typeof drawnHeight>>();
 /** The ground as it is drawn now (kinds/planet/land/held.ts), and whether the page itself knows the true height. Null while no page of it is there. */
@@ -207,7 +221,9 @@ export function systemFrames(scene: BodyScene): Required<Pick<FlightFrames, 'kno
   const solid = scene.spheres.filter(s => s.albedo !== undefined).map(s => {
     const frame = sphereFrame(scene, s);
     const waits = !!s.land && (waitsForMap(s.land, s.radiusM) || waitsForPlace(s.land) || inWorker(s.land) && !heldWhole(s.land, s.radiusM));
-    return { frame, ground: groundFrame(scene, s, frame), radius: s.radiusM, ...waits ? { waits } : { height: s.land && heightOf(s.land, s.radiusM) } };
+    const uneven = !!s.land && unevenOf(s.land, s.radiusM);
+    const top = uneven ? endsOf(s.land, s.radiusM).top + 0.05 * s.radiusM : undefined;
+    return { frame, ground: groundFrame(scene, s, frame), radius: s.radiusM, ...top !== undefined ? { top } : {}, ...waits ? { waits } : { height: s.land && heightOf(s.land, s.radiusM) } };
   });
   const sheets = (scene.small ?? []).flatMap(thing => {
     const s = solid.find(s => s.frame.id === `${scene.frame.id}/${thing.on}`), l = Math.hypot(...thing.up), up = thing.up.map(x => x / l) as V3;

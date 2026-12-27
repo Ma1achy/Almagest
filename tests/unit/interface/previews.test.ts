@@ -11,7 +11,8 @@ const names = (g: ReturnType<typeof rig>) => g.m.rows().map(r => r.id);
 describe('the way of the light', () => {
   it('shows eight stages, opens each, and leads the light past the lens and back', () => {
     const g = rig(), { m, session } = g;
-    m.attach(g.engine); m.open('gear'); m.runRow(m.rows().find(r => r.id === 'path'));
+    m.attach(g.engine); m.open('gear', { tab: m.camera!.groups().indexOf('Look') }); // The way of the light is one of the lines of Look, behind All of Look.
+    m.runRow(m.rows().find(r => r.id === 'all-of')); m.runRow(m.rows().find(r => r.id === 'path'));
     expect(names(g)).toEqual(['Scene', 'Propagation', 'Optics', 'Filters', 'Exposure', 'Medium', 'Processing', 'Display'].map(x => 'step-' + x));
     session.obs.enableLensing = true;
     g.press('pass-by');

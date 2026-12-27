@@ -12,7 +12,9 @@ import { gotoTarget, setView } from './commands-engine';
 import type { Engine } from './engine';
 import { add, unit } from './travel';
 import { nearest, usage, type Request } from './verbs.mjs';
+import { NOT_CHANGES } from '../session/galaxy-changes';
 import { groundReading, residentLevel } from './surface-reading';
+import { field, testCondition } from './conditions';
 import { frameInfo, landOf, levels } from './inspect-frame';
 
 const number = (s: string | undefined) => {
@@ -31,24 +33,6 @@ export function state(e: Engine, env: CommandEnv) {
   return { scene: s.activeScenario.id, universe: e.universe, seed: s.params.seed, causes: e.common,
     where: locationOf(e), clock: { ...e.time(), seconds: e.whereabouts().seconds }, params: s.params,
     camera: s.camera, obs: s.obs, debug: {...s.debug,view:selectedView(s)}, frame, ground: frame.ground, counts: frame.counts };
-}
-export function field(root: unknown, path: string): unknown {
-  let value = root;
-  for (const key of path.split('.')) {
-    if (value == null || typeof value !== 'object' || !Object.hasOwn(value, key))
-      usage(`Unknown field ${key}. Try ${nearest(key, Object.keys(value ?? {}))}`);
-    value = (value as Record<string, unknown>)[key];
-  }
-  return value;
-}
-export function testCondition(root: unknown, condition: string) {
-  const match = /^([\w.]+)(?:\s*(==|!=|>=|<=|=|>|<)\s*(.+))?$/.exec(condition);
-  if (!match) usage('Try check ground.settled or check "counts.bodies>0"');
-  const [, path, op, wanted] = match, actual = field(root, path!);
-  const bound = typeof actual === 'number' && op ? number(wanted) : 0;
-  const pass = !op ? actual === true : op === '!=' ? String(actual) !== wanted : op === '=' || op === '==' ? String(actual) === wanted
-    : typeof actual === 'number' && (op === '>' ? actual > bound : op === '<' ? actual < bound : op === '>=' ? actual >= bound : actual <= bound);
-  return { condition, actual, pass };
 }
 function set(e: Engine, [path, ...parts]: string[]) {
   if (!path || !parts.length) usage('Use set FIELD VALUE. Run read for settings');
@@ -74,7 +58,8 @@ function set(e: Engine, [path, ...parts]: string[]) {
   if (value === undefined || typeof value === 'function') usage(`Choose ${options?.join(', ') ?? 'true or false'}`);
   const bounds = c.deviceRange?.() ?? c.range;
   if (bounds && (+value < bounds[0] || +value > bounds[1])) usage(`Use ${bounds[0]} to ${bounds[1]} ${c.unit ?? ''}`);
-  c.write!(value);
+  if (c.scope === 'params' && !c.transient && !NOT_CHANGES.has(c.id)) e.changeParams(c.id, () => c.write!(value));
+  else c.write!(value);
   e.changed();
   return c.read!();
 }
@@ -104,6 +89,7 @@ export function inspect({ name, args, flags }: Request, env: CommandEnv): unknow
     case 'doctor': case 'survey': case 'dump':
       return import('./inspect-data').then(m=>m.inspectData(e,env,{name,args,flags}));
     case 'physics': return physics(e,{name,args,flags});
+    case 'particles': usage('Open the bare engine for particles: open --bare');
     case 'gen': return generate(e,{name,args,flags});
     case 'where': return locationOf(e);
     case 'state': return state(e,env);
@@ -114,6 +100,8 @@ export function inspect({ name, args, flags }: Request, env: CommandEnv): unknow
       causes: LAWS, kinds: KINDS };
     case 'check': return testCondition(state(e,env),word);
     case 'set': return set(e,args);
+    case 'changes': case 'undo': case 'redo':
+      return import('./change-verbs').then(async m => { await new Promise<void>(read => { s.changeShelf.whenRead(s.changes, read); }); return m.changeVerb({ changes: s.changes, moved: () => { s.changesMoved(); e.changed(); }, undo: () => e.history.undo(), redo: () => e.history.redo() }, name, args); });
     case 'turn':
       if (args.length > 2 || e.trip) usage('Wait for arrival, then turn DX [DY]');
       e.step({ ...STILL, turn: [number(args[0]),number(args[1] ?? '0')] }, 0);

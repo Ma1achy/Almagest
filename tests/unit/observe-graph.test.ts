@@ -54,6 +54,7 @@ it('reuses the optical frame for metering and development, invalidating on coale
   const frames:unknown[]=[];
   Object.assign(s,{
     debug:{}, dirty:true, paramsEpoch:1,
+    clock:{now:0},
     renderer:{
       isGpuQueueSaturated:()=>false,
       render:(...args:unknown[])=>{

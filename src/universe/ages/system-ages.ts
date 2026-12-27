@@ -1,0 +1,274 @@
+import { failed, succeeded, type Result } from '../../core/result';
+import { systemAt } from '../births/face';
+import { phase, rate, type Moment } from '../clock';
+import * as det from '../det';
+import { elapsedGyr } from '../now';
+import { balance, life } from '../systems/bodies';
+import { acos } from '../systems/chance';
+import { makeSystem } from '../systems/make';
+import { anomaly } from '../systems/orbit';
+import { BACK, surfaceAt } from '../systems/planet';
+import { AU, bodyOf, G, kepler3, luminosity, massOf, ownSeed, stars, starsUnder, STEFAN, SUN_KG, SUN_M, type Body, type Orbit, type Spec, type StarSystem } from '../systems/record';
+import { leavings } from '../systems/remnant';
+import { lobe } from '../systems/roche';
+import { momentFromDeltaGyr, STELLAR_LAW_END_GYR } from './cosmic-time';
+import { chanceLeft, starBodyAtAge, stageEdgesGyr, SUN_WATTS, type StellarPoint } from './stellar-track';
+
+const YOUNGEST_GYR = .01;
+// source: PRIOR, orbits stand still between dates; a new date each time a host has lost, or a moon has moved, a fiftieth.
+const STEP = 1.02, MOST_STEPS = 400;
+// source: k2/Q of rocky ground as in systems/make.ts; of gas .00011, PRIOR between Jupiter's and Saturn's.
+const GIVES = { ground: .0105, gas: 1.1e-4 } as const;
+// source: Domingos, Winter and Yokoyama 2006, widest moon that stays, as a share of the planet's own room.
+const WIDEST_MOON = .4895;
+const SECONDS_A_GYR = 31557600e9, SAMPLES = 48;
+
+export type SystemChangeKind = 'leaves the main sequence' | 'supernova' | 'planetary nebula' | 'fades out' | 'swallowed' | 'thrown out' | 'moon torn apart' | 'moon let go';
+export interface SystemChange {
+  readonly kind: SystemChangeKind; readonly ageGyr: number; readonly moment: Moment; readonly body: string; readonly by?: string; readonly why: string; readonly awayMS?: number;
+}
+export type SystemAgeFault =
+  | { readonly kind: 'beyond-law'; readonly law: 'stellar-evolution'; readonly askedGyr: number; readonly validFromGyr: number; readonly validToGyr: number }
+  | { readonly kind: 'not-in-yet'; readonly what: string };
+export interface WaterZone { readonly innerAu: number; readonly outerAu: number }
+export interface SystemAgeState {
+  readonly ageGyr: number; readonly moment: Moment; readonly system: StarSystem;
+  readonly tracks: ReadonlyMap<string, StellarPoint>; readonly water: WaterZone; readonly gone: ReadonlyMap<string, SystemChange>;
+}
+
+interface Weight { readonly from: Moment; readonly fromGyr: number; readonly massKg: number; readonly sudden: boolean }
+interface Rail { readonly from: Moment; readonly fromGyr: number; readonly orbit: Orbit; readonly hostKg: number }
+interface MoonWay { readonly planet: string; readonly perGyr: number; readonly a65: number }
+const indexAt = (all: readonly { readonly from: Moment }[], moment: Moment) => { let i = all.length - 1; while (i > 0 && all[i]!.from > moment) i--; return i; };
+const share = (x: number) => x - Math.floor(x);
+const turned = (o: Orbit, periodS: number, t: Moment) => share(phase(t, rate(periodS)) + o.phase);
+const withPhase = (o: Orbit, periodS: number, t: Moment, done: number): Orbit => ({ ...o, phase: share(done - phase(t, rate(periodS))) });
+const solve = (lo: number, hi: number, above: (x: number) => boolean) => { let a = lo, b = hi; for (let i = 0; i < 52; i++) { const m = (a + b) / 2; if (above(m)) b = m; else a = m; } return b; };
+
+// source: two bodies whose middle grows lighter all at once (Hills 1983): place and speed stay, the orbit is a new one.
+function kicked(o: Orbit, before: number, after: number, done: number): { orbit: Orbit; done: number } | { awayMS: number } {
+  const TAU = 2 * Math.PI, E = anomaly(done, o.e), sc = { s: 0, c: 0 };
+  det.turn(E / TAU, sc);
+  const flat = Math.sqrt(1 - o.e * o.e), r = o.a * (1 - o.e * sc.c), cosF = (sc.c - o.e) / (1 - o.e * sc.c), sinF = flat * sc.s / (1 - o.e * sc.c);
+  const h = Math.sqrt(G * before * o.a) * flat, out = G * before / h * o.e * sinF, p = h * h / (G * after), energy = (out * out + h * h / (r * r)) / 2 - G * after / r;
+  if (energy >= 0) return { awayMS: Math.sqrt(2 * energy) };
+  const x = p / r - 1, y = out * h / (G * after), e = Math.sqrt(x * x + y * y), angle = (c: number, s: number) => { const t = acos(Math.max(-1, Math.min(1, c))); return s < 0 ? TAU - t : t; };
+  const f = angle(cosF, sinF), g = e > 0 ? angle(x / e, y) : 0, cosG = e > 0 ? x / e : 1, E2 = angle((e + cosG) / (1 + e * cosG), y);
+  det.turn(E2 / TAU, sc);
+  return { orbit: { ...o, a: -G * after / (2 * energy), e, peri: share((o.peri + f - g) / TAU) * TAU }, done: share((E2 - e * sc.s) / TAU) };
+}
+
+export class SystemLife {
+  readonly today: StarSystem;
+  readonly changes: readonly SystemChange[];
+  readonly knownFromGyr: number;
+  private readonly knownToGyr: number;
+  private readonly whyNot: { before: string; after: string };
+  private readonly weights = new Map<string, readonly Weight[]>();
+  private readonly rails = new Map<string, readonly Rail[]>();
+  private readonly moons = new Map<string, MoonWay>();
+  private readonly ends = new Map<string, SystemChange>();
+
+  constructor(readonly spec: Spec) {
+    const s = this.today = makeSystem(spec), sources = stars(s), dead = sources.filter(b => b.gone), changes: SystemChange[] = [];
+    const change = (kind: SystemChangeKind, ageGyr: number, body: string, why: string) => { if (ageGyr <= STELLAR_LAW_END_GYR) changes.push({ kind, ageGyr, moment: this.momentOf(ageGyr), body, why }); };
+    if (spec.fed || spec.birth || spec.compact || sources.some(b => b.feeds)) {
+      const what = 'the past and future of a system whose gas falls from one body to another, or that was kept as a record of one moment';
+      this.knownFromGyr = this.knownToGyr = spec.age; this.whyNot = { before: what, after: what }; this.changes = [];
+      return;
+    }
+    this.knownFromGyr = Math.max(0, ...dead.map(b => this.track(b, spec.age).dates.deathGyr));
+    let knownToGyr = STELLAR_LAW_END_GYR, after = '';
+    const stop = (gyr: number, what: string) => { if (gyr < knownToGyr) { knownToGyr = gyr; after = what; } };
+    for (const star of sources) {
+      const { dates, initialMassSuns } = this.track(star, spec.age), explodes = initialMassSuns >= 8;
+      change('leaves the main sequence', dates.turnoffGyr, star.id, `the hydrogen in the middle of ${star.name} is used up`);
+      change(explodes ? 'supernova' : initialMassSuns < .35 ? 'fades out' : 'planetary nebula', dates.deathGyr, star.id, explodes ? `the core of ${star.name} fell in` : `${star.name} has nothing left to burn`);
+      this.weights.set(star.id, this.weighed(star));
+      if (explodes && sources.length > 1 && dates.deathGyr > spec.age) stop(dates.deathGyr, 'what becomes of several stars when one of them explodes');
+    }
+    for (const p of s.pairs) {
+      this.weights.set(p.id, this.together(starsUnder(s, p.id)));
+      this.rails.set(p.id, this.follow(p.orbit, p.id, 0).rails);
+      for (const id of p.members) for (const star of starsUnder(s, id)) {
+        const met = this.swells(star, ageGyr => { const o = this.railAt(p.id, this.momentOf(ageGyr)).orbit, other = massOf(s, p.id) - massOf(s, id); return o.a * (1 - o.e) * lobe(massOf(s, id) / other); });
+        if (met !== null) stop(met, `what becomes of a pair when ${star.name} swells over its companion`);
+      }
+    }
+    this.knownToGyr = knownToGyr; this.whyNot = { before: 'the planets of a star that is dead today, before it died', after };
+    for (const b of s.bodies) if (b.kind !== 'star' && b.kind !== 'moon' && b.orbit && b.about) {
+      const { rails, away } = this.follow(b.orbit, b.about, b.mass); this.rails.set(b.id, rails);
+      let end: SystemChange | undefined;
+      for (const star of starsUnder(s, b.about)) {
+        const met = this.swells(star, ageGyr => { const o = this.railAt(b.id, this.momentOf(ageGyr)).orbit; return o.a * (1 - o.e); });
+        if (met !== null && met <= knownToGyr && !(end && end.ageGyr <= met)) end = { kind: 'swallowed', ageGyr: met, moment: this.momentOf(met), body: b.id, by: star.id, why: `${star.name} has swollen out to ${b.name}` };
+      }
+      if (!end && away && away.ageGyr <= knownToGyr) end = { kind: 'thrown out', ageGyr: away.ageGyr, moment: this.momentOf(away.ageGyr), body: b.id, why: `the star that held ${b.name} lost most of its weight at once`, awayMS: away.awayMS };
+      if (end) this.ends.set(b.id, end);
+    }
+    for (const m of s.bodies) if (m.kind === 'moon' && m.orbit && m.about) this.moonFrom(m, bodyOf(s, m.about)!);
+    this.changes = [...changes.filter(c => c.ageGyr <= knownToGyr), ...this.ends.values()].sort((a, b) => a.ageGyr - b.ageGyr || (a.body < b.body ? -1 : 1));
+  }
+
+  momentOf(ageGyr: number): Moment { return momentFromDeltaGyr(ageGyr - this.spec.age); }
+  track(star: Body, ageGyr: number): StellarPoint { return starBodyAtAge(star, this.spec.age, this.spec.metals, ageGyr); }
+
+  trackAt(star: Body, moment: Moment): StellarPoint {
+    const ageGyr = this.spec.age + elapsedGyr(moment), { deathGyr } = this.track(star, this.spec.age).dates, over = deathGyr <= STELLAR_LAW_END_GYR && moment >= this.momentOf(deathGyr);
+    return this.track(star, moment === 0n ? ageGyr : over ? Math.max(ageGyr, deathGyr + 1e-12) : Math.min(ageGyr, deathGyr));
+  }
+
+  private settled?: number;
+  private settledGyr(): number {
+    if (this.settled === undefined) { const now = systemAt(this.spec, 0n); this.settled = now.ok ? Math.min(now.value.settledAgeMyr / 1000, this.changes[0]?.ageGyr ?? Infinity) : 0; }
+    return this.settled;
+  }
+  private born(moment: Moment): StarSystem | null { const young = systemAt(this.spec, moment); return young.ok ? young.value.system : null; }
+
+  private weighed(star: Body): Weight[] {
+    const now = this.spec.age, at = (gyr: number) => this.track(star, gyr).massSuns * SUN_KG, { dates, initialMassSuns } = this.track(star, now), out: Omit<Weight, 'from'>[] = [], timed = (all: typeof out) => all.filter(w => w.fromGyr <= STELLAR_LAW_END_GYR).map(w => ({ ...w, from: this.momentOf(w.fromGyr) }));
+    if (star.gone) return timed([{ fromGyr: 0, massKg: star.mass, sudden: false }]);
+    const sudden = initialMassSuns >= 8, last = sudden ? stageEdgesGyr(this.track(star, now)).at(-2)! : dates.deathGyr;
+    let from = 0;
+    const past: number[] = []; for (let m = star.mass * STEP; m < at(0) && past.length < MOST_STEPS; m *= STEP) past.push(m);
+    for (const m of past.reverse()) { const to = solve(from, now, x => at(x) < m); out.push({ fromGyr: from, massKg: m, sudden: false }); from = to; }
+    out.push({ fromGyr: from, massKg: star.mass, sudden: false });
+    from = now;
+    for (let m = star.mass / STEP; m > at(last) && out.length < MOST_STEPS; m /= STEP) out.push({ fromGyr: from = solve(from, last, x => at(x) < m), massKg: m, sudden: false });
+    out.push({ fromGyr: dates.deathGyr, massKg: at(dates.deathGyr + 1e-9), sudden });
+    return timed(out);
+  }
+  private together(sources: readonly Body[]): Weight[] {
+    const each = sources.map(b => this.weights.get(b.id)!), from = [...new Set(each.flatMap(w => w.map(x => x.fromGyr)))].sort((a, b) => a - b);
+    return from.map(fromGyr => ({ fromGyr, from: this.momentOf(fromGyr), massKg: each.reduce((sum, w) => sum + w[indexAt(w, this.momentOf(fromGyr))]!.massKg, 0), sudden: each.some(w => w.some(x => x.fromGyr === fromGyr && x.sudden)) }));
+  }
+  private follow(today: Orbit, host: string, ownKg: number): { rails: Rail[]; away?: { ageGyr: number; awayMS: number } } {
+    const w = this.weights.get(host)!, now = indexAt(w, 0n), period = (o: Orbit, i: number) => kepler3(o.a, w[i]!.massKg + ownKg), rails: Rail[] = [{ from: w[now]!.from, fromGyr: w[now]!.fromGyr, orbit: today, hostKg: w[now]!.massKg }];
+    const wider = (o: Orbit, from: number, to: number, t: Moment) => { const next = { ...o, a: o.a * (w[from]!.massKg + ownKg) / (w[to]!.massKg + ownKg) }; return withPhase(next, period(next, to), t, turned(o, period(o, from), t)); };
+    for (let i = now, o = today; i > 0; i--) { o = wider(o, i, i - 1, w[i]!.from); rails.unshift({ from: w[i - 1]!.from, fromGyr: w[i - 1]!.fromGyr, orbit: o, hostKg: w[i - 1]!.massKg }); }
+    for (let i = now + 1, o = today; i < w.length; i++) {
+      const t = w[i]!.from;
+      if (w[i]!.sudden) {
+        const met = kicked(o, w[i - 1]!.massKg + ownKg, w[i]!.massKg + ownKg, turned(o, period(o, i - 1), t));
+        if ('awayMS' in met) return { rails, away: { ageGyr: w[i]!.fromGyr, awayMS: met.awayMS } };
+        o = withPhase(met.orbit, period(met.orbit, i), t, met.done);
+      } else o = wider(o, i - 1, i, t);
+      rails.push({ from: w[i]!.from, fromGyr: w[i]!.fromGyr, orbit: o, hostKg: w[i]!.massKg });
+    }
+    return { rails };
+  }
+  private railAt(id: string, moment: Moment): Rail { const r = this.rails.get(id)!; return r[indexAt(r, moment)]!; }
+
+  private swells(star: Body, roomM: (ageGyr: number) => number): number | null {
+    if (star.gone) return null;
+    const over = (gyr: number) => this.track(star, gyr).radiusSuns * SUN_M >= roomM(gyr), edges = stageEdgesGyr(this.track(star, this.spec.age));
+    let last = this.spec.age;
+    if (over(last)) return null;
+    for (let k = 1; k < edges.length - 1; k++) for (let i = 0; i <= SAMPLES; i++) {
+      const gyr = edges[k - 1]! + (edges[k]! - edges[k - 1]!) * (i / SAMPLES) * (1 - 1e-9);
+      if (gyr <= last) continue;
+      if (gyr > STELLAR_LAW_END_GYR) return null;
+      if (over(gyr)) return solve(last, gyr, over);
+      last = gyr;
+    }
+    return null;
+  }
+
+  private moonFrom(m: Body, planet: Body): void {
+    const o = m.orbit!, now = this.spec.age, still: MoonWay = { planet: planet.id, perGyr: 0, a65: det.pow(o.a, 6.5) }, leave = this.ends.get(planet.id);
+    let way = still, end: SystemChange | undefined = leave && { ...leave, body: m.id, why: `${m.name} went with ${planet.name}: ${leave.why}` };
+    const inOrbit = planet.orbit && planet.about && !m.twin && !planet.twin && m.mass < .5 * planet.mass;
+    if (inOrbit) {
+      const gas = planet.make === 'giant' || planet.make === 'neptune', inward = planet.locked || o.inc > Math.PI / 2 || planet.day > kepler3(o.a, planet.mass + m.mass);
+      const law = 19.5 * (gas ? GIVES.gas : GIVES.ground) * m.mass * Math.sqrt(G / planet.mass) * det.pow(planet.radius, 5) * SECONDS_A_GYR;
+      const grains = 3 * m.mass / (4 * Math.PI * det.whole(m.radius, 3)), tears = 2.456 * planet.radius * det.pow(3 * planet.mass / (4 * Math.PI * det.whole(planet.radius, 3)) / grains, 1 / 3), p65 = (x: number) => det.pow(x, 6.5);
+      const widest = (gyr: number) => { const r = this.railAt(planet.id, this.momentOf(gyr)); return WIDEST_MOON * r.orbit.a * (1 - r.orbit.e) * det.pow(planet.mass / (3 * r.hostKg), 1 / 3) / (1 + o.e); };
+      // source: a moon of one great impact began at 3.5 radii (systems/make.ts); the others no nearer than they hold together, no wider than they are held.
+      const impact = !gas && !inward && m.make !== 'soot', began = impact ? p65(3.5 * planet.radius) : inward ? p65(widest(now)) : p65(tears), most = Math.max(0, (inward ? began - still.a65 : still.a65 - began) / Math.max(now, YOUNGEST_GYR));
+      way = { ...still, perGyr: (inward ? -1 : 1) * (impact ? most : Math.min(law, most)) };
+      const first = (gyr: number, kind: 'moon torn apart' | 'moon let go', why: string) => { if (gyr > now && gyr <= this.knownToGyr && !(end && end.ageGyr <= gyr)) end = { kind, ageGyr: gyr, moment: this.momentOf(gyr), body: m.id, by: planet.id, why }; };
+      const when = (a: number) => now + (p65(a) - way.a65) / way.perGyr;
+      if (way.perGyr < 0) first(when(tears / (1 - o.e)), 'moon torn apart', `the tide drew ${m.name} in until ${planet.name} pulled it to pieces`);
+      if (way.perGyr > 0) for (const [i, r] of this.rails.get(planet.id)!.entries()) {
+        const to = this.rails.get(planet.id)![i + 1]?.fromGyr ?? STELLAR_LAW_END_GYR, met = Math.max(when(widest(r.fromGyr)), r.fromGyr);
+        if (to > now && met < to) { first(met, 'moon let go', `the tide drove ${m.name} out until ${planet.name} could not hold it`); break; }
+      }
+    }
+    this.moons.set(m.id, way);
+    if (end) this.ends.set(m.id, end);
+  }
+  private moonOrbit(m: Body, ageGyr: number): Orbit {
+    const { planet, perGyr, a65 } = this.moons.get(m.id)!, now = this.spec.age, kg = bodyOf(this.today, planet)!.mass + m.mass;
+    let o = m.orbit!;
+    if (!perGyr) return o;
+    const k = det.log(Math.max(1e-9, (a65 + perGyr * (ageGyr - now)) / a65)) / 6.5 / det.log(STEP), way = Math.sign(k);
+    for (let i = 1; i <= Math.min(MOST_STEPS, Math.floor(Math.abs(k))); i++) {
+      const a = m.orbit!.a * det.pow(STEP, way * i), t = this.momentOf(now + (det.pow(a, 6.5) - a65) / perGyr), next = { ...o, a };
+      o = withPhase(next, kepler3(a, kg), t, turned(o, kepler3(o.a, kg), t));
+    }
+    return o;
+  }
+
+  at(moment: Moment): Result<SystemAgeState, SystemAgeFault> {
+    const ageGyr = this.spec.age + elapsedGyr(moment), s = this.today;
+    if (moment !== 0n) {
+      if (ageGyr > STELLAR_LAW_END_GYR) return failed({ kind: 'beyond-law', law: 'stellar-evolution', askedGyr: ageGyr, validFromGyr: 0, validToGyr: STELLAR_LAW_END_GYR });
+      if (ageGyr >= this.knownToGyr && this.knownToGyr < STELLAR_LAW_END_GYR) return failed({ kind: 'not-in-yet', what: this.whyNot.after });
+      if (ageGyr >= 0 && ageGyr < this.knownFromGyr) return failed({ kind: 'not-in-yet', what: this.whyNot.before });
+    }
+    if (ageGyr < 0) return succeeded({ ageGyr, moment, system: { ...s, bodies: [], pairs: [], belts: [] }, tracks: new Map(), water: { innerAu: 0, outerAu: 0 }, gone: new Map() });
+    const tracks = new Map(stars(s).map(b => [b.id, this.trackAt(b, moment)])), gone = new Map([...this.ends].filter(([, c]) => c.moment <= moment));
+    const system = moment === 0n ? s : (ageGyr < this.settledGyr() ? this.born(moment) : null) ?? this.moved(moment, ageGyr, tracks, gone), suns = stars(system).reduce((sum, b) => sum + luminosity(b), 0) / SUN_WATTS;
+    // source: BARE warmth between which water stays liquid, systems/planet.ts.
+    const edge = (kelvin: number) => (278.3 / kelvin) ** 2 * Math.sqrt(suns);
+    return succeeded({ ageGyr, moment, system, tracks, water: { innerAu: edge(330), outerAu: edge(235) }, gone });
+  }
+
+  private moved(moment: Moment, ageGyr: number, tracks: ReadonlyMap<string, StellarPoint>, gone: ReadonlyMap<string, SystemChange>): StarSystem {
+    const s = this.today, light = (of: StarSystem, id: string) => starsUnder(of, id).reduce((sum, b) => sum + luminosity(b), 0) / SUN_WATTS;
+    const sources = stars(s).map((b): Body => {
+      const p = tracks.get(b.id)!, weights = this.weights.get(b.id)!, massKg = weights[indexAt(weights, moment)]!.massKg;
+      if (p.kind !== 'what-is-left') return { ...b, mass: massKg, radius: p.radiusSuns * SUN_M, temperature: p.temperatureK, warmth: p.temperatureK };
+      const u = b.gone ? b.gone.kind === 'neutron star' ? (b.mass / SUN_KG - 1.2) / .4 : (b.day / 86400 - .5) / 2 : chanceLeft(b), since = ageGyr - p.dates.deathGyr;
+      return { ...b, ...leavings(p.initialMassSuns, life(p.initialMassSuns) + since, this.spec.metals, u, ownSeed(s, b)) };
+    });
+    const system: StarSystem = { ...s, bodies: sources, pairs: s.pairs.map(p => ({ ...p, orbit: this.railAt(p.id, moment).orbit })), belts: [] };
+    for (const b of s.bodies) {
+      if (b.kind === 'star' || gone.has(b.id)) continue;
+      const moon = this.moons.has(b.id), round = moon ? bodyOf(s, b.about!)! : b, orbit = moon ? this.moonOrbit(b, ageGyr) : b.orbit && this.railAt(b.id, moment).orbit;
+      const next: Body = { ...b, orbit }, was = round.orbit, is = was && round.about ? this.railAt(round.id, moment).orbit : null;
+      if (was && is && round.about) warmed(next, light(s, round.about), was, light(system, round.about), is);
+      if (b.locked && orbit) next.day = kepler3(orbit.a, moon ? round.mass + b.mass : this.railAt(b.id, moment).hostKg + b.mass);
+      for (const [id, c] of gone) if (c.kind === 'moon torn apart' && c.by === b.id && !next.ring) next.ring = ringOf(b, bodyOf(s, id)!);
+      system.bodies.push(next);
+    }
+    for (const belt of s.belts) {
+      const w = this.weights.get(belt.about)!, i = indexAt(w, moment), wider = w[indexAt(w, 0n)]!.massKg / w[i]!.massKg;
+      if (!w.slice(0, i + 1).some(x => x.sudden)) system.belts.push({ ...belt, inner: belt.inner * wider, outer: belt.outer * wider });
+    }
+    return system;
+  }
+}
+
+function warmed(b: Body, before: number, was: Orbit, after: number, is: Orbit): void {
+  if (!(before > 0) || before === after && was === is) return;
+  const bare = (suns: number, o: Orbit) => balance(Math.max(suns, 1e-12), o.a / AU, 0, o.e), kneaded = (b.tide ?? 0) / STEFAN, now = bare(after, is), then = bare(before, was), cold = b.make === 'ice';
+  const water = b.mix?.water ?? (cold ? .45 : b.make === 'sea' ? 1e-3 : 0), solid = b.make === 'rock' || b.make === 'ice' || b.make === 'sea' || b.make === 'cloud';
+  const back = BACK[b.make] ?? 0;
+  if (solid && surfaceAt(b.air, water, then, cold) === b.make) b.make = surfaceAt(b.air, water, now, cold);
+  const sunlit = Math.max(0, det.whole(b.warmth, 4) - kneaded) * det.whole(now / then, 4) * (1 - (BACK[b.make] ?? 0)) / (1 - back);
+  b.warmth = det.pow(sunlit + kneaded, .25);
+}
+// source: grains of a torn moon lie inside the distance that tore it; a layer of 100 kg on a square metre hides what is behind it, PRIOR.
+function ringOf(planet: Body, moon: Body): Body['ring'] {
+  const grains = 3 * moon.mass / (4 * Math.PI * det.whole(moon.radius, 3)), outer = Math.min(2.456 * planet.radius * det.pow(3 * planet.mass / (4 * Math.PI * det.whole(planet.radius, 3)) / grains, 1 / 3), 2.4 * planet.radius), inner = 1.15 * planet.radius;
+  return { inner, outer, depth: Math.min(3, moon.mass / (Math.PI * (outer * outer - inner * inner)) / 100), ice: moon.make === 'ice' ? .9 : .05, seed: (moon.seed ?? 0) & 65535 };
+}
+
+const MOST_KEPT = 64, kept = new Map<string, SystemLife>();
+export function lifeOfSystem(spec: Spec): SystemLife {
+  const key = JSON.stringify(spec);
+  let one = kept.get(key);
+  if (!one) { if (kept.size >= MOST_KEPT) kept.clear(); kept.set(key, one = new SystemLife(spec)); }
+  return one;
+}

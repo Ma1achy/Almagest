@@ -8,7 +8,7 @@ const row = (keys = '', mouse = '', pad = '', touch = ''): Set4 => {
 };
 /** Letters stand for the words in the bottom line. pad: L1 is 4, held for the second layer. */
 export const DEFAULTS: Bindings = {
-  'move:whole': row('', '', 'pad:ls', 'touch:thumb'), 'move:left': row('KeyA'), 'move:right': row('KeyD'), 'move:up': row('KeyW'), 'move:down': row('KeyS'),
+  'move:whole': row('', '', 'pad:ls', 'touch:thumb touch:push'), 'move:left': row('KeyA'), 'move:right': row('KeyD'), 'move:up': row('KeyW'), 'move:down': row('KeyS'),
   'rise:-': row('KeyF', '', 'pad:2', 'touch:k2'), 'rise:+': row('Space KeyR', '', 'pad:3', 'touch:k1'), 'roll:-': row('KeyQ', '', 'pad:8&pad:14'), 'roll:+': row('KeyE', '', 'pad:8&pad:15'),
   'turn:whole': row('', 'mouse:drag0 mouse:move', 'pad:rs', 'touch:drag'),
   fast: row('Shift', '', 'pad:10'),
@@ -16,7 +16,7 @@ export const DEFAULTS: Bindings = {
   'pan:whole': row('', 'mouse:drag2 Shift&mouse:drag0', '', 'touch:drag2'),
   glance: row('Digit1', 'mouse:2'), cruise: row('Period'), stop: row('KeyX', '', 'pad:4&pad:10'), level: row('KeyZ', '', 'pad:4&pad:11'), centre: row('', 'mouse:double', '', 'touch:double'), lock: row('Backquote'), pick: row('', 'mouse:0', '', 'touch:tap'),
   orbit: row('KeyO'), fly: row('KeyY'), time: row('Shift&KeyT'), light: row('KeyL'), make: row('KeyN'), camera: row('KeyC'), settings: row('Comma', '', 'pad:9'), wheel: row('', '', 'pad:4'), 'ring:whole': row('', '', 'pad:4&pad:ls'),
-  shutter: row('KeyG', '', 'pad:7', 'touch:tap3'), save: row('Shift&KeyS', '', 'pad:4&pad:5'), places: row('KeyP', '', 'pad:4&pad:3'), find: row('Shift&KeyF', '', 'pad:4&pad:0'), look: row('KeyI', '', 'pad:11'), measure: row('KeyJ', '', 'pad:4&pad:2'), map: row('KeyM', '', 'pad:4&pad:1'),
+  shutter: row('KeyG', '', 'pad:7', 'touch:tap3'), save: row('Shift&KeyS', '', 'pad:4&pad:5'), places: row('KeyP', '', 'pad:4&pad:3'), find: row('Shift&KeyF', '', 'pad:4&pad:0'), look: row('KeyI', '', 'pad:11', 'touch:hold'), measure: row('KeyJ', '', 'pad:4&pad:2'), map: row('KeyM', '', 'pad:4&pad:1'),
   marks: row('KeyV', '', 'pad:4&pad:13'), keys: row('KeyK Shift&Slash', '', 'pad:4&pad:12', 'touch:tap2'), bookmark: row('KeyB', '', 'pad:4&pad:14'), new: row('KeyU', '', 'pad:4&pad:15'), link: row('Quote'), hide: row('KeyH', '', 'pad:8'),
   console: row('KeyT'), command: row('Slash'),
   // F3 is taken by the system on many Macs. The semicolon is in the same place on British and American boards.
@@ -49,7 +49,7 @@ const RIGHT: Bindings = {
   orbit: row('Digit6'), fly: row('Digit7'), shutter: row('Digit8', '', 'pad:7', 'touch:tap3'), time: row('Digit9'), light: row('Digit0'), camera: row('KeyP'), find: row('Shift&KeyK'), look: row('Shift&KeyN'), measure: row('Shift&KeyM', '', 'pad:9&pad:2'), marks: row('Shift&Comma', '', 'pad:9&pad:3'), bookmark: row('Shift&Period'),
   stop: row('Shift&Digit6', '', 'pad:5&pad:11'), level: row('Shift&Digit7'), lock: row('Shift&Digit8'), places: row('Shift&Digit9', '', 'pad:9&pad:0'), hide: row('Shift&Digit0', '', 'pad:9&pad:1'), save: row('Shift&Quote'), new: {}, fast: row('Shift', '', 'pad:11'),
   up: row('ArrowUp', '', 'pad:5&pad:3'), down: row('ArrowDown', '', 'pad:5&pad:0'), left: row('ArrowLeft', '', 'pad:5&pad:2'), right: row('ArrowRight', '', 'pad:5&pad:1'),
-  'move:whole': row('', '', 'pad:rs', 'touch:thumb'), 'turn:whole': row('', 'mouse:drag0 mouse:move', 'pad:5&pad:rs', 'touch:drag'), 'ring:whole': {}, wheel: {}, keys: row('Shift&Slash', '', 'pad:5&pad:9', 'touch:tap2'), tabBack: row('BracketLeft PageUp'), tabNext: row('BracketRight PageDown'),
+  'move:whole': row('', '', 'pad:rs', 'touch:thumb touch:push'), 'turn:whole': row('', 'mouse:drag0 mouse:move', 'pad:5&pad:rs', 'touch:drag'), 'ring:whole': {}, wheel: {}, keys: row('Shift&Slash', '', 'pad:5&pad:9', 'touch:tap2'), tabBack: row('BracketLeft PageUp'), tabNext: row('BracketRight PageDown'),
 };
 /** For the pad, what the other hand would need is taken away. */
 const far = (own: Bindings, side: RegExp): Bindings => Object.fromEntries([...new Set([...Object.keys(DEFAULTS), ...Object.keys(own)])].map(id => { const mine = own[id] ?? DEFAULTS[id]!; return [id, { ...mine, ...mine.pad ? { pad: mine.pad.filter(b => b.split('&').every(i => side.test(i))) } : {} }]; }));

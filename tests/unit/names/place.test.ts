@@ -31,7 +31,7 @@ describe('the core of a place', () => {
       const s = star(), r: PlaceRecord = { world: WORLD, scene: { id: 'milky_way', seed: 1719 }, system: s, moment: BigInt(Math.floor(to(2 ** 40))) * (1n << 32n) + BigInt(Math.floor(rnd() * 2 ** 32)),
         camera: { frame: `system-${s.seed}/A${1 + i % 12}${i % 3 ? '' : '-c'}/ground`, offset: [to(7e6), to(7e6), to(7e6)], turn: turn(), fov: 5 + 60 * rnd(), mode: 'fly', ...i % 2 ? { walking: true } : {}, about: `A${1 + i % 12}` } };
       const l = layersOf(r), got = fromLayers(l)!; if (l.core.length === ROOM.core[0]) small++;
-      expect(got.missing).toEqual([]); expect(got.record.system).toEqual({ ...s, edits: {} }); expect(got.record.moment).toBe(r.moment); expect(got.record.camera).toMatchObject({ frame: r.camera.frame, mode: 'fly', about: r.camera.about });
+      expect(got.missing).toEqual([]); expect(got.record.system).toEqual(s); expect(got.record.moment).toBe(r.moment); expect(got.record.camera).toMatchObject({ frame: r.camera.frame, mode: 'fly', about: r.camera.about });
       got.record.camera.offset.forEach((x, k) => expect(Math.abs(x - r.camera.offset[k]!)).toBeLessThan(1e-5));
     }
     expect(small).toBe(0); // the longer of the two sizes is needed for a star's system
@@ -39,7 +39,7 @@ describe('the core of a place', () => {
   it('a system made by hand, with typed numbers, fits too', () => {
     for (const s of [{ seed: 2 ** 53 - 1, mass: 1.25, age: 4.5, metals: -.02, at: [1.7346153846153847, 0, .0044] as V3 }, { seed: 12, mass: .8, age: 11, metals: 0, light: .52, stars: 2, at: [0, 1 / 3, 0] as V3 }] as SavedSystem[]) {
       const r: PlaceRecord = { world: 1, scene: { id: 'spiral', seed: 7 }, system: s, moment: 1n << 70n, camera: { frame: `system-${s.seed}/A3/ground`, offset: [3123456.789, -5212345.678, 1987654.321], turn: turn(), fov: 40, mode: 'fly' } }, got = fromLayers(layersOf(r))!.record.system as SavedSystem;
-      expect({ ...got, at: 0 }).toEqual({ ...s, edits: {}, at: 0 }); got.at.forEach((x, k) => expect(x).toBeCloseTo(s.at[k]!, 6));
+      expect({ ...got, at: 0 }).toEqual({ ...s, at: 0 }); got.at.forEach((x, k) => expect(x).toBeCloseTo(s.at[k]!, 6));
     }
   });
   it('a scene without a system takes the shorter size; a galaxy of the catalogue comes back', () => {
@@ -62,7 +62,7 @@ describe('the core of a place', () => {
 describe('a kept view, there and back', () => {
   const now = state('barred');
   it('whole: the very same view, settings and all', () => {
-    const s = star(), v = saved(state('spiral', {}, 42), { moment: '-123456789012345678901', system: { ...s, edits: { 'A1.radius': 2 } }, place: { frame: `system-${s.seed}/A1`, offset: [1.23456789e7, -5, .1] }, walking: true, about: 'A1' });
+    const s = star(), v = saved(state('spiral', {}, 42), { moment: '-123456789012345678901', system: s, changes: [{ since: '0', order: 1, op: 'set', address: { galaxy: { scene: 'spiral', seed: 42 }, star: { seed: s.seed, at: s.at, light: 1, age: s.age, metals: s.metals }, body: 'A1' }, field: 'radius', value: 2 }], place: { frame: `system-${s.seed}/A1`, offset: [1.23456789e7, -5, .1] }, walking: true, about: 'A1' });
     const r = fromSaved(v, 'spiral')!, got = readPlace(writePlace(r, 'whole'))!; expect(got.missing).toEqual([]); expect(toSaved(got.record, now)).toEqual(v);
   });
   it('core, flying: the same pose, lens and scene, with the visitor\'s own settings', () => {
