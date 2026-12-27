@@ -1,6 +1,7 @@
 /** Workers for jobs.ts. Each holds two jobs, so that it need not wait for the page between them; one that hangs is stopped and replaced, and another does its work. */
 import { isMobile } from '../core/browser';
 import { arraysOf, SHORT_MS, type Crew, type JobSource, type Slice } from './jobs';
+import { spanLog } from './profile/span-log';
 
 export interface CrewCall { id: number; source: string; job: string; data: unknown; slices?: boolean }
 export interface CrewStep { id: number; step: 'resume' | 'drop' }
@@ -9,9 +10,9 @@ export interface Paused { id: number; paused: true; part?: object }
 export const READY = { id: 0, ready: true } as const;
 /** Something to know, in place of a call. */
 export interface CrewNews { topic: string; value: unknown }
-export type CrewReply = { id: number; made: object; /** How long it took. */ ms?: number } | { id: number; error: string };
+export type CrewReply = { id: number; made: object; /** How long it took. */ ms?: number; atMs?: number } | { id: number; error: string };
 interface Call { /** Workers lost over it. */ lost?: number; hungMs?: number; sector?: number; source: string; job: string; data: unknown; estimateMs: number; alone?: string; move?: ArrayBuffer[]; pause?: (slice: Slice, part?: object) => void; yes: (made: object) => void; no: (e: Error) => void }
-interface Hand { worker: Worker; paused: Map<number, Call>; calls: Map<number, Call>; /** Whose jobs all come here (Job.alone). */ holds: Set<string>; ready?: boolean; gone?: boolean; timer?: ReturnType<typeof setTimeout> }
+interface Hand { number: number; worker: Worker; paused: Map<number, Call>; calls: Map<number, Call>; /** Whose jobs all come here (Job.alone). */ holds: Set<string>; ready?: boolean; gone?: boolean; timer?: ReturnType<typeof setTimeout> }
 
 const EACH = 2;
 /** Work that a worker may have waiting behind what it does, ms. source: tools/perf/filling.test.ts, a slow frame of whoever holds the queue: until it is over nobody hands on the next job. */
@@ -31,7 +32,7 @@ export function handCount(cores = globalThis.navigator?.hardwareConcurrency ?? 4
 
 export function workerCrew(make: () => Worker, hands = handCount()): Crew {
   const all: Hand[] = [], news: { topic: string; name: string; value: unknown }[] = [];
-  let next = 1;
+  let next = 1, started = 0;
   const lose = (h: Hand, why: string) => {
     clearTimeout(h.timer); h.worker.terminate(); h.gone = true;
     const at = all.indexOf(h); if (at >= 0) all.splice(at, 1);
@@ -58,7 +59,7 @@ export function workerCrew(make: () => Worker, hands = handCount()): Crew {
     }, ms);
   };
   const start = (): Hand => {
-    const h: Hand = { worker: make(), paused: new Map(), calls: new Map(), holds: new Set() };
+    const h: Hand = { number: ++started, worker: make(), paused: new Map(), calls: new Map(), holds: new Set() };
     h.worker.onmessage = ({ data: r }: MessageEvent<CrewReply | Paused | typeof READY>) => {
       const first = !h.ready;
       h.ready = true;
@@ -81,6 +82,7 @@ export function workerCrew(make: () => Worker, hands = handCount()): Crew {
         c.pause({ ready: () => !h.calls.size, resume: () => send('resume'), drop: () => send('drop') }, r.part);
       } else if ('made' in r) {
         if (r.ms !== undefined && c.estimateMs <= SHORT_MS) took.set(c.source + '|' + c.job, (3 * costMs(c.source, c.job, c.estimateMs) + r.ms) / 4);
+        if (r.atMs !== undefined && r.ms !== undefined) spanLog.note({ lane: 'maker worker ' + h.number, name: c.source + ' ' + c.job, startMs: r.atMs, ms: r.ms });
         c.yes(r.made);
       }
       else c.no(new Error('error' in r ? r.error : 'Unexpected pause'));
@@ -160,7 +162,7 @@ export function answer(sources: readonly JobSource[], prepared?: (source: JobSou
       const owner = sources.find(k => k.id === source), work = owner?.jobs?.[job];
       if (!work) throw new Error(`No job '${job}' of '${source}'`);
       const start = performance.now(), made = prepared?.(owner!, job, data) ?? work.run(data);
-      return { reply: { id, made, ms: performance.now() - start }, move: arraysOf(made) };
+      return { reply: { id, made, ms: performance.now() - start, atMs: performance.timeOrigin + start }, move: arraysOf(made) };
     } catch (e) { return { reply: { id, error: e instanceof Error ? e.stack ?? e.message : String(e) }, move: [] }; }
   };
 }

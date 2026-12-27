@@ -99,7 +99,7 @@ export class BareWorld implements PageWorld {
     const made = this.shelf.of(id);
     if (!made) return failed({ kind: 'no such save' });
     this.entered = made.id;
-    if (made.last) this.restore(made.last); else void this.begin(made.seed);
+    if (made.last) this.restore(made.last); else heard(this.begin(made.seed), 'The universe could not be opened');
     return succeeded({ reloads: this.leaving });
   }
 

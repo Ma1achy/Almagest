@@ -22,6 +22,8 @@ export class Setbacks {
   over(key: string) { this.all.delete(key); }
   clear() { this.all.clear(); }
 
+  get retries() { return [...this.all].map(([key, { why, tries }]) => ({ key, why, tries })); }
+
   /** Those that go on failing, with the reason. */
   get told() { return [...this.all].filter(([, { tries }]) => tries >= TOLD).map(([key, { why, tries }]) => `${key}: ${why} (${tries} times, tried again)`); }
 }

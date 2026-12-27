@@ -3,7 +3,7 @@ import { evaluateHeadDirection, HUMAN_BODY, makeHeadScratch, updateListenerAxes 
 import { makeEarLimiter, processEarAndLimitBlock } from '../../../src/engine/sound/limiter.hot';
 import { applyPackedScene, makeMixer, mixBlock, setMixerClock, turnMixerHead } from '../../../src/engine/sound/mixer.hot';
 import { hashString32, packSoundScene, Rows } from '../../../src/engine/sound/protocol';
-import { sphereEarDelayS, sphereMagnitude } from '../../../src/engine/sound/sphere.hot';
+import { sphereEarDelaysInto, sphereMagnitudesInto } from '../../../src/engine/sound/sphere.hot';
 import { layStrip, makeStrips, readStrips, STRIP, STRIPS_HELD, STRIPS_PER_S } from '../../../src/engine/sound/strips.hot';
 import { addTail, configureTailFromFlat, makeTailFdn } from '../../../src/engine/sound/tail.hot';
 import { RATE, scene, towards, way } from '../sound/ears-kit';
@@ -45,11 +45,13 @@ export const DRIVERS: Record<string, () => Promise<(i: number) => void> | ((i: n
   },
   'src/engine/sound/mixer.hot.ts': mixer,
   'src/engine/sound/sphere.hot.ts': () => {
-    const out = new Float64Array(2);
+    const cosines = new Float64Array(2), delayS = new Float64Array(2), hz = Float64Array.of(500, 2000), left = new Float64Array(2), right = new Float64Array(2);
     return i => {
       const turn = (i & 63) / 64;
-      out[0] = sphereEarDelayS(0.0875, 0, 1 + turn, Math.PI * turn, SOUND_MPS);
-      out[1] = sphereMagnitude(0.0875, 1 + turn, 2 * turn - 1, 2000, SOUND_MPS);
+      cosines[0] = 2 * turn - 1;
+      cosines[1] = 1 - 2 * turn;
+      sphereEarDelaysInto(HUMAN_BODY, 2, cosines, SOUND_MPS, delayS);
+      sphereMagnitudesInto(HUMAN_BODY, 2, cosines, hz, SOUND_MPS, left, right);
     };
   },
   'src/engine/sound/strips.hot.ts': () => {

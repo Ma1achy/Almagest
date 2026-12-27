@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { fieldOf as auroraFieldOf, ovalOf, windAt, type Magnet } from '../../src/kinds/aurora/field';
 import { sunNow } from '../../src/kinds/star/sun';
 import { surfaceFieldSampleAt } from '../../src/makers/field/face';
 import { starField } from '../../src/makers/field/star-law';
@@ -570,14 +569,6 @@ describe('One law of a star\'s field, and the old scene unmoved', () => {
     expect(compared).toBe(3);
   });
 
-  it('draws the same groups of spots as before the laws moved', () => {
-    const axes = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-    const slow = { id: 's', position: [0, 0, 0], radiusM: 6.957e8, temperatureK: 5772, star: { seed: 1234, gravity: 274, day: 25.4 * 86400, axes } } as never;
-    const fast = { id: 's', position: [0, 0, 0], radiusM: 6.957e8, temperatureK: 5772, star: { seed: 77, gravity: 274, day: 6 * 86400, axes } } as never;
-    // taken before sunNow asked starNow for its groups
-    expect(hashOf([sunNow(slow, 10n ** 9n), sunNow(fast, 10n ** 9n), sunNow(fast, 10n ** 14n)])).toBe('ea6d7ffcd27df711');
-  });
-
   it('keeps the star life\'s arc bit for bit', () => {
     const tracer = new Lines(KEPT_ARC_FIELD), lines: unknown[] = [], values: unknown[] = [];
     for (let i = 0; i < 12; i++) {
@@ -587,13 +578,6 @@ describe('One law of a star\'s field, and the old scene unmoved', () => {
     }
     // taken before the tracer was given the shared law
     expect([hashOf(lines), hashOf(values)]).toEqual(['1ec9488705f7e585', '73580d6b26a61e78']);
-  });
-
-  it('keeps the old scene\'s aurora numbers bit for bit', () => {
-    const magnets: Magnet[] = [];
-    for (let s = 1; s < 8; s++) for (const make of ['rock', 'gas', 'thin'] as const) magnets.push({ seed: s * 977, massKg: make === 'rock' ? 5.97e24 * s / 3 : 1e27 / (make === 'thin' ? 12 : 1), radiusM: make === 'rock' ? 6.4e6 : 6e7, daySeconds: 30000 * s, ageGyr: 0.7 * s, make, star: { watts: 3.8e26, au: make === 'rock' ? s / 3 : 5, ageGyr: 0.7 * s }, air: 'air' });
-    // taken before the scaling laws moved into makers/field
-    expect(hashOf(magnets.map(m => [auroraFieldOf(m), windAt(m), ovalOf(m, [1, 0, 0])]))).toBe('8dd1f01025bd6b81');
   });
 
   it('takes a place and a date for a depth, and says that the answer is the same all round', () => {

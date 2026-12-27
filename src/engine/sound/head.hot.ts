@@ -1,6 +1,6 @@
 import { BANDS } from './bands.hot';
 import { BAND_HZ, type EarBody, type Hertz, type Metres, type OutputMode, type PinnaShape, type UnitVec3 } from './faces';
-import { sphereEarDelayS, sphereMagnitude } from './sphere.hot';
+import { sphereEarDelaysInto, sphereMagnitudesInto } from './sphere.hot';
 
 // source: Algazi, Avendano and Duda 2001 JAES 49(6) 472-479 CIPIC average adult head and pinna dimensions
 export const DEFAULT_PINNA: PinnaShape = { scale: 1, depth: 1, fold: 1 };
@@ -73,6 +73,10 @@ export function updateListenerAxes(aheadX: number, aheadY: number, aheadZ: numbe
   axesOut[6] = fx; axesOut[7] = fy; axesOut[8] = fz;
 }
 
+const COSINES = new Float64Array(2);
+const N1 = 0, N2 = 4;
+const NOTCHES = new Float64Array(8);
+
 function setIdentityBiquad(coeffs: Float64Array, stageOffset: number): void {
   coeffs[stageOffset] = 1;
   coeffs[stageOffset + 1] = 0;
@@ -85,11 +89,11 @@ function setIdentityBiquad(coeffs: Float64Array, stageOffset: number): void {
 function writePeakingBiquad(
   coeffs: Float64Array,
   stageOffset: number,
-  centerHz: Hertz,
-  q: number,
-  gainDb: number,
+  notch: number,
+  ear: number,
   sampleRate: Hertz,
 ): void {
+  const centerHz = NOTCHES[notch]!, gainDb = NOTCHES[notch + 1 + ear]!, q = NOTCHES[notch + 3]!;
   if (!(sampleRate > 0) || centerHz <= 20 || centerHz >= 0.46 * sampleRate || Math.abs(gainDb) < 0.05) {
     setIdentityBiquad(coeffs, stageOffset);
     return;
@@ -175,11 +179,10 @@ export function evaluateHeadDirection(
   let cosLeft = -localRight * cosBack - localForward * sinBack;
   if (cosRight < -1) cosRight = -1; else if (cosRight > 1) cosRight = 1;
   if (cosLeft < -1) cosLeft = -1; else if (cosLeft > 1) cosLeft = 1;
-  const thetaRight = Math.acos(cosRight);
-  const thetaLeft = Math.acos(cosLeft);
-
-  out.delayS[0] = sphereEarDelayS(body.headRadiusM, body.earDistanceM, distanceM, thetaLeft, soundMps);
-  out.delayS[1] = sphereEarDelayS(body.headRadiusM, body.earDistanceM, distanceM, thetaRight, soundMps);
+  COSINES[0] = cosLeft;
+  COSINES[1] = cosRight;
+  sphereEarDelaysInto(body, distanceM, COSINES, soundMps, out.delayS);
+  sphereMagnitudesInto(body, distanceM, COSINES, BAND_HZ, soundMps, out.bandLeft, out.bandRight);
 
   const pinna = body.pinna;
   const pinnaScale = pinna ? pinna.scale : 1;
@@ -187,19 +190,14 @@ export function evaluateHeadDirection(
   const pinnaFold = pinna ? pinna.fold : 1;
   const behind = localForward < 0 ? -localForward : 0;
 
-  for (let b = 0; b < BANDS; b++) {
-    const hz = BAND_HZ[b]!;
-    let gL = sphereMagnitude(body.headRadiusM, distanceM, cosLeft, hz, soundMps);
-    let gR = sphereMagnitude(body.headRadiusM, distanceM, cosRight, hz, soundMps);
-    if (pinnaScale > 0 && pinnaFold > 0 && behind > 0 && b >= 6) {
+  if (pinnaScale > 0 && pinnaFold > 0 && behind > 0) {
+    for (let b = 6; b < BANDS; b++) {
       // source: Shaw 1974 JASA 56(6) outer-helix rear shadow above 3.5 kHz
       const rim = b === 6 ? 1 - 0.18 * Math.min(1.5, pinnaFold) * behind : 1 - 0.30 * Math.min(1.5, pinnaFold) * behind;
       const clampedRim = rim < 0.35 ? 0.35 : rim;
-      gL *= clampedRim;
-      gR *= clampedRim;
+      out.bandLeft[b] = out.bandLeft[b]! * clampedRim;
+      out.bandRight[b] = out.bandRight[b]! * clampedRim;
     }
-    out.bandLeft[b] = gL;
-    out.bandRight[b] = gR;
   }
 
   const shoulder = body.shoulder ?? 0;
@@ -240,11 +238,18 @@ export function evaluateHeadDirection(
     const n1BaseDb = -10.5 * pinnaFold * zenithFade;
     const n2BaseDb = -6.0 * pinnaFold * zenithFade;
 
-    writePeakingBiquad(out.biquadLeft, 0, n1Hz, 4.2, n1BaseDb * ipsiLeft, sampleRate);
-    writePeakingBiquad(out.biquadLeft, 5, n2Hz, 4.5, n2BaseDb * ipsiLeft, sampleRate);
-
-    writePeakingBiquad(out.biquadRight, 0, n1Hz, 4.2, n1BaseDb * ipsiRight, sampleRate);
-    writePeakingBiquad(out.biquadRight, 5, n2Hz, 4.5, n2BaseDb * ipsiRight, sampleRate);
+    NOTCHES[N1] = n1Hz;
+    NOTCHES[N1 + 1] = n1BaseDb * ipsiLeft;
+    NOTCHES[N1 + 2] = n1BaseDb * ipsiRight;
+    NOTCHES[N1 + 3] = 4.2;
+    NOTCHES[N2] = n2Hz;
+    NOTCHES[N2 + 1] = n2BaseDb * ipsiLeft;
+    NOTCHES[N2 + 2] = n2BaseDb * ipsiRight;
+    NOTCHES[N2 + 3] = 4.5;
+    writePeakingBiquad(out.biquadLeft, 0, N1, 0, sampleRate);
+    writePeakingBiquad(out.biquadLeft, 5, N2, 0, sampleRate);
+    writePeakingBiquad(out.biquadRight, 0, N1, 1, sampleRate);
+    writePeakingBiquad(out.biquadRight, 5, N2, 1, sampleRate);
     out.biquadActive = 1;
   }
 }

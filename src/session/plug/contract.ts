@@ -1,4 +1,5 @@
 import type { Result } from '../../core/result';
+import type { Inquiry } from '../../engine/bare-choice';
 import type { JobSource } from '../../engine/jobs';
 import type { HostLevel, OpenWorld, WorldHost } from '../../engine/open-world';
 import type { Field, Science } from '../../search/field';
@@ -20,7 +21,15 @@ export interface ViewCard {
   readonly scale: string;
 }
 export type VerbFault = FaceFault | { readonly kind: 'usage'; readonly say: string };
+export interface Live {
+  numbers(): Readonly<Record<string, number>>;
+  failure(): string;
+  ms(): number;
+  turn(): Promise<void>;
+  inquire(question: Inquiry): Promise<unknown>;
+}
 export interface VerbAsk {
+  readonly live?: Live;
   readonly args: readonly string[];
   readonly flags: Readonly<Record<string, string>>;
   readonly seed: number;

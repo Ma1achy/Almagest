@@ -1109,7 +1109,6 @@
  {"rule":"plug","key":"ui/verbs.mjs: has the verb physics"},
  {"rule":"plug","key":"ui/verbs.mjs: has the verb pixel"},
  {"rule":"plug","key":"ui/verbs.mjs: has the verb plugs"},
- {"rule":"plug","key":"ui/verbs.mjs: has the verb profile"},
  {"rule":"plug","key":"ui/verbs.mjs: has the verb proof"},
  {"rule":"plug","key":"ui/verbs.mjs: has the verb read"},
  {"rule":"plug","key":"ui/verbs.mjs: has the verb records"},

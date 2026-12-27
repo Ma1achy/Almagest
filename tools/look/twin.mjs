@@ -3,11 +3,22 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { withFiles } from './file-patterns.mjs';
 
-export async function bundle(contents,define,head='') {
-  return import('data:text/javascript;base64,' + Buffer.from(await bundled(contents,define,head)).toString('base64'));
+/** A profile cuts an address off after so many characters (seen in Node 22), and a data: address is the whole bundle. */
+export const URL_KEPT = 1024;
+/** Of the bundles that were given a name: their source maps, by the start of the address. Each begins with a line that holds its name. */
+export const maps = new Map();
+export async function bundle(contents,define,head='',name) {
+  const {code,map} = await built(contents,define,head,!!name);
+  const named = name ? Buffer.concat([Buffer.from(`// ${maps.size} ${name}\n`), Buffer.from(code)]) : Buffer.from(code);
+  const url = 'data:text/javascript;base64,' + named.toString('base64');
+  if (name) maps.set(url.slice(0,URL_KEPT), {name,map,code:named.toString()});
+  return import(url);
 }
 /** The code of such a bundle, for whoever runs it elsewhere than here. */
 export async function bundled(contents,define,head='') {
+  return (await built(contents,define,head,false)).code;
+}
+async function built(contents,define,head,mapped) {
   const inputs = {
     name:'engine-inputs',
     setup(b) {
@@ -27,9 +38,11 @@ export async function bundled(contents,define,head='') {
   const {outputFiles} = await build({
     stdin:{contents,resolveDir:process.cwd()}, platform:'node', format:'esm', bundle:true,write:false,
     plugins:[inputs],loader:{'.wgsl':'text','.css':'empty'},banner:{js:banner},logLevel:'error',
+    ...mapped && {sourcemap:'external',outfile:'bundle.js'},
     define:{...define,'import.meta.env':'{}','import.meta.url':JSON.stringify(import.meta.url)},
   });
-  return outputFiles[0].contents;
+  const map = outputFiles.find(f => f.path.endsWith('.map'));
+  return {code:outputFiles.find(f => f !== map).contents, map:map && JSON.parse(map.text)};
 }
 
 export async function twin(flags,define) {

@@ -159,6 +159,7 @@ export function mcp({flags={},pair,launch=start,spawnJob}={}) {
           return content(await answerFor(ask,words,engine,register,await analyse(inputs)));
         }
       }
+      if (ask.name==='profile' && ask.args[0]==='diff' && ask.args.slice(1).some(file=>!files.has(file))) usage('Choose profiles returned by this server');
       const texture=ask.name==='texture' && ask.args[0]==='read';
       // The bare page hands a picture back in the answer itself.
       if (engine.bare) {

@@ -1,3 +1,5 @@
+import { frameRing } from './profile/frame-ring';
+
 export class FlatTime {
   private query!: GPUQuerySet;
   private result!: GPUBuffer;
@@ -43,6 +45,7 @@ export class FlatTime {
       this.ms = Number(elapsedNs) / 1e6;
       this.read.unmap();
       this.frame = frame;
+      frameRing.chip(frame, this.ms);
       this.busy = false;
       ready?.();
     }, () => { this.ms = null; this.busy = false; });

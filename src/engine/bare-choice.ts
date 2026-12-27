@@ -11,6 +11,7 @@ import type { BitmapFont, FlatSpace } from './flat-scene';
 import type { Cell, Item } from './kind';
 import type { Chosen } from './things';
 import type { TreePicture } from './volume/scene-look';
+import type { Span } from './profile/span-log';
 
 export interface ChangeMark {
   frame: string;
@@ -29,7 +30,10 @@ export const TURN_ROOM = 1 / 8;
 /** An eye that is expected soon, and the bodies as they stand then. */
 export interface EyeThen { /** Seconds from now. */ inS: number; camera: CameraState; frames: FlightFrames; bodies?: BodyScene | null }
 /** One frame asked for. What did not change since the last one is left out. */
+export type Inquiry = { readonly of: 'late' } | { readonly of: 'what'; readonly at?: readonly [number, number]; readonly name?: string };
+
 export interface BareRequest {
+  inquire?: Inquiry;
   /** The galaxy whose axes the camera has. */ address: string;
   /** How often the old renderer's session made its galaxy anew; the answer says it back. */ epoch?: number;
   time: Moment;
@@ -52,10 +56,12 @@ export interface BareRequest {
   cause?: CauseChain;
 }
 export interface BareAnswer {
+  told?: unknown;
   epoch?: number;
   /** Marks alone: the same frame comes again with its stars. */ coarse: boolean;
   reading: FrameReading;
   memory?: Record<string, number>;
+  spans?: Span[];
   /** For a look: the worker's queue of jobs, where it has one. */ queue?: unknown;
   spaces: FlatSpace[];
   edits: (FlatEdits | undefined)[];

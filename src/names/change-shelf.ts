@@ -1,3 +1,4 @@
+import { heard } from '../core/spawn';
 import type { Settings } from '../universe/common';
 import { saveKey, universeKey, UniverseChanges } from './changes';
 import type { Snapshot } from './change-log';
@@ -24,7 +25,7 @@ export class ChangeShelf {
   }
   reading(store: UniverseChanges, read: Promise<unknown>): void {
     this.unread.set(store.key, read);
-    void read.then(() => { if (this.unread.get(store.key) === read) this.unread.delete(store.key); });
+    heard(read.then(() => { if (this.unread.get(store.key) === read) this.unread.delete(store.key); }), 'Kept changes could not be read');
   }
   whenRead(store: UniverseChanges, work: () => void): void {
     const next = () => this.whenRead(store, work), wait = this.coming ?? this.unread.get(store.key);

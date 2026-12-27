@@ -7,6 +7,7 @@ import { read } from '../universe/clock';
 import { attempt } from '../core/result';
 import { readLeft } from '../ui/left';
 import { barePanel, pictureMode } from './bare-picture';
+import { watchFrames } from './bare-line';
 import type {} from '../ui/commands';
 import { barePlace } from './place-reading';
 
@@ -19,6 +20,7 @@ const { font, uncapped } = pictureMode(query);
 const seed = query.has('seed') ? Number(query.get('seed')) : USUAL_UNIVERSE;
 const session = new BareSession(canvas, { at: query.get('at'), seed }, font, text => { status.value = text; });
 const panel = barePanel(session);
+const noteFrame = watchFrames(session);
 session.uncapped = uncapped;
 let kept = '';
 session.onStores = shelf => {
@@ -51,6 +53,7 @@ async function open() {
     hands?.frame(now);
     title?.frame(now);
     const frame = session.frame(Math.round(canvas.clientWidth * devicePixelRatio), Math.round(canvas.clientHeight * devicePixelRatio));
+    noteFrame(!!frame);
     const flat = session.flat;
     if (flat?.numbers.error) status.value = 'Not in yet. ' + flat.numbers.error;
     else if (kept) status.value = kept;

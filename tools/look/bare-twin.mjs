@@ -47,7 +47,8 @@ export async function bareTwin(flags, define) {
       scope.setTimeout = (f, ms, ...a) => setTimeout(() => { try { f(...a); } catch (e) { failed(e); } }, ms);
       this.waiting = waiting;
       flying++;
-      bundle(`import './${found[1]}';`, define, `\nconst self = globalThis.__bareWorkers[${id}], setTimeout = self.setTimeout;` + anew())
+      bundle(`import './${found[1]}';`, define, `\nconst self = globalThis.__bareWorkers[${id}], setTimeout = self.setTimeout;` + anew(),
+        'worker ' + (id + 1) + ' ' + found[1])
         .then(() => { for (const data of waiting) this.send(data); this.waiting = null; })
         .catch(e => { faults.push(e.message); this.onerror?.({ message: e.message, preventDefault() {} }); })
         .finally(() => { flying--; });
@@ -86,7 +87,7 @@ export async function bareTwin(flags, define) {
   };
   try {
     // The page's own naps and waits do not hold a command that has its answer.
-    await bundle(`import './src/app/bare.ts';`, define, `\nconst setTimeout = (f, ms, ...a) => { const t = globalThis.setTimeout(f, ms, ...a); t.unref?.(); return t; };` + anew());
+    await bundle(`import './src/app/bare.ts';`, define, `\nconst setTimeout = (f, ms, ...a) => { const t = globalThis.setTimeout(f, ms, ...a); t.unref?.(); return t; };` + anew(), 'page');
     const until = performance.now() + 60_000;
     while (!window.almagest?.ready && !faults.length && performance.now() < until) await turn();
     if (!window.almagest) throw Error('The bare page did not open. ' + [page.output.value, ...faults].join(' '));
@@ -96,6 +97,9 @@ export async function bareTwin(flags, define) {
         return window.almagest.ask(pageWords(ask), undefined, { turn });
       },
     }, { graphics: false, engine: 'bare' });
-    return { ...host, bare: true, faults, turn, directory: resolve('.') };
+    // A step of the mouse wheel on the picture, as the page hears it.
+    const wheel = deltaY => page.canvas.dispatchEvent({ type: 'wheel', deltaY, deltaX: 0, deltaMode: 0, ctrlKey: false, shiftKey: false,
+      clientX: width / 2, clientY: height / 2, timeStamp: performance.now(), preventDefault() {} });
+    return { ...host, bare: true, faults, turn, wheel, directory: resolve('.') };
   } catch (error) { close(); throw error; }
 }

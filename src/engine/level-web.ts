@@ -309,6 +309,7 @@ class WebWorldLevel implements WorldLevel<WebCell, Cell> {
       return;
     }
 
+    out.beside?.push({ address: item.address, words: built.words });
     this.show(slot, built.markCount, built.words, alreadySent);
   }
 

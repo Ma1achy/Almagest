@@ -100,7 +100,7 @@ export class StarSystemHost {
     this.build();
     this.session.renderer.prepareBodies?.();
   }
-  get edits(): Edits { return this.openAddress && this.session.changes.systemEdits(this.openAddress.galaxy, this.openAddress.star) || {}; }
+  get edits(): Edits { return !this.plain && this.openAddress && this.session.changes.systemEdits(this.openAddress.galaxy, this.openAddress.star) || {}; }
   get address() { return this.openAddress; }
   private plain = false;
   asSeeded(on: boolean): void { if (this.plain !== on) { this.plain = on; if (this.saved) this.build(); } }

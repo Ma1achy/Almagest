@@ -1,3 +1,4 @@
+import { UniverseChanges } from '../../src/names/changes';
 import { beforeAll, expect, it } from 'vitest';
 import { findPlace } from '../../src/app/bench/places';
 import { resolveStar } from '../../src/app/bench/resolve-star';
@@ -70,7 +71,7 @@ function world(asked: FieldRequest[], failures: string[] = []) {
   const { frame: scene, params, record: { place: stands } } = galaxyIn(sky, universeFrame(), place.where.galaxy), tree = new WebTree([...stands.cell]);
   sky.around(stands, .1, NOW, LEAST[2], (key, rows) => { tree.addTile(key, rows); });
   const galaxies = new OpenGalaxies(sky, universeFrame());
-  const session = { camera, clock: new UniverseClock(), params, address,
+  const session = { camera, clock: new UniverseClock(), params, address, changes: new UniverseChanges({ seed: place.seed }),
     flightFrames: () => ({ scene, known: [scene] }), gpu: { bodies: null }, flat: { heldStars: () => [record] }, markDirty: () => {} };
   const trip = new BareTravel(session as unknown as BareSession, place.seed);
   const jobs = new Jobs(workerCrew(() => { throw Error('No worker of the crew samples fields'); }, 2));

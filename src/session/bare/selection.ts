@@ -28,6 +28,8 @@ export class BareSelection {
 
   constructor(public ground?: FlatBodies, public worlds?: OpenWorlds, public views?: FieldViews, public around?: Around) {}
 
+  get scene() { return this.bodies; }
+  about(key: string) { return this.worlds?.about(key); }
   get starCount() { return this.selection.marks; }
 
   memory(crew?: unknown) {

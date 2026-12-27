@@ -6,11 +6,12 @@ import { commonIn } from '../universe/common';
 import type { BareSession } from '../session/bare/session';
 import { USUAL_UNIVERSE } from '../names/universe';
 import { plugs } from '../session/plug/cards';
+import type { Live } from '../session/plug/contract';
 import { facesFor } from '../session/plug/faces';
 import { isOn, listPlugs, sayFault, verbNamed, viewNamed, viewsIn } from '../session/plug/register';
 import type { BareSteer } from '../app/bare-steer';
 import * as moves from './bare-moves';
-import { settledOrFail, type Waits } from './bare-settled';
+import { settledOrFail, turnOf, type Waits } from './bare-settled';
 import { drawsOnBare } from '../app/bare-views';
 
 const source = () => typeof __ALMAGEST_BUILD_SOURCE__ === 'object' ? __ALMAGEST_BUILD_SOURCE__ : undefined;
@@ -157,13 +158,30 @@ async function showView(s: BareSession, waits: Waits, name: string, mostMs: numb
   return { before, after: view.id, changed: before !== view.id };
 }
 
+function liveOf(session: BareSession, waits: Waits): Live | undefined {
+  const flat = session.flat;
+  if (!flat) return;
+  return {
+    numbers: () => {
+      const { numbers, host: { stats }, answer } = flat;
+      const chosen = Object.entries(answer?.reading.chosen ?? {}).map(([level, count]) => [`chosen.${level}`, count] as const);
+      return { ...numbers, late: flat.answer ? numbers.late : Math.max(1, numbers.late), firstMs: numbers.firstMs ?? -1, error: 0, faults: numbers.error ? numbers.error.split('\n').length : 0,
+        frame: stats.frame, seconds: seconds(session.clock.now), ...Object.fromEntries(chosen) };
+    },
+    failure: () => flat.numbers.error,
+    ms: () => flat.seenMs,
+    turn: () => { session.markDirty(); return turnOf(waits); },
+    inquire: ask => { const told = flat.inquire(ask); session.markDirty(); return told; },
+  };
+}
+
 async function answerOfSystem(session: BareSession, ask: Request, waits: Waits) {
   const { name, args, flags } = ask;
   const found = verbNamed(name);
   if (!found) usage(`${name} is not in yet on the bare engine. It takes ${verbs.filter(v => v.bare).map(v => v.name).join(', ')}`);
   const obs = settingsOf(session), how = commonIn(obs), { plug, card } = found;
   const told = await card.answer({ args, flags, how, seed: obs.universeSeed ?? USUAL_UNIVERSE, moment: session.clock.now, address: placeOf(session).address,
-    bodies: session.travel?.targets, system: session.travel?.stars.system ?? undefined, take: facesFor(plugs, how)(plug),
+    live: liveOf(session, waits), bodies: session.travel?.targets, system: session.travel?.stars.system ?? undefined, take: facesFor(plugs, how)(plug),
     page: async verb => (await import('./page-verbs')).pageVerb(verb, { session, args, settle: () => settledOrFail(session, waits, lateMs(ask)) }) });
   return told.ok ? told.value : usage(told.error.kind === 'usage' ? told.error.say : sayFault(told.error));
 }

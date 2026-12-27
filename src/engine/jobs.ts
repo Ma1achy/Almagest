@@ -42,6 +42,7 @@ interface Wish {
   sector?: number; slice?: Slice; priority?: number; waiters: Set<Waiter>;
   late?: boolean;
   /** It may wait at a worker behind others. */ short: boolean;
+  since?: number;
 }
 /** Jobs of at most so many ms are handed out ahead, to wait at the workers. */
 export const SHORT_MS = 10;
@@ -84,6 +85,7 @@ export class Jobs {
   private readonly done = new Map<string, Done[]>();
   private readonly hear = new Set<() => void>();
   private stopped = false;
+  private nowMs?: number;
   /** Whether any short job was ever asked for. */
   private short = false;
   readonly count = { made: 0, failed: 0 };
@@ -103,7 +105,7 @@ export class Jobs {
     const plan = source.jobs![job]!;
     const alone = plan.alone?.(data), short = !!this.crew.ahead && plan.estimateMs <= SHORT_MS && alone === undefined;
     this.short ||= short;
-    return { key, source, job, data, plan, alone, short, sector: plan.sector?.(data), waiters: new Set() };
+    return { key, source, job, data, plan, alone, short, sector: plan.sector?.(data), waiters: new Set(), since: this.nowMs };
   }
 
   peek<T extends object>(source: Plan, job: string, data: unknown): T | undefined {
@@ -349,6 +351,17 @@ export class Jobs {
   /** What goes on failing. */
   get faults() { return this.setbacks.told; }
   get active(): number { return this.running.size + this.pending.size; }
+  stamp(nowMs: number) {
+    this.nowMs = nowMs;
+    for (const map of [this.running, this.pending]) for (const w of map.values()) w.since ??= nowMs;
+  }
+  *wishes() {
+    const now = this.nowMs ?? 0;
+    for (const [running, map] of [[true, this.running], [false, this.pending]] as const) for (const w of map.values())
+      yield { key: w.key, short: w.short, source: w.source.id, job: w.job, data: w.data, waitedMs: now - (w.since ?? now), askedPx: lack(w), askedBy: [...w.waiters].map(a => a.reason),
+        state: running ? 'at a worker' : !w.slice ? 'waiting for a hand' : w.slice.ready() ? 'resting, its worker free' : 'resting, its worker busy' };
+  }
+  get retries() { return this.setbacks.retries; }
   status() {
     return { waiting: this.pending.size, running: this.running.size, requested: this.asked.size, ...this.count };
   }

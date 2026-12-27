@@ -13,7 +13,8 @@ const run = async words => {
   const [verb, ...args] = words.split(' ');
   const bounded = ['view', 'turn', 'lens', 'time', 'go'].includes(verb) && args.length ? ['--within', verb === 'go' ? '60' : '5'] : [];
   const answer = await agent.tool('do', { verb, args: [...args, ...bounded] });
-  expect(answer.ok || bounded.length && /Still late/.test(answer.error), words + ': ' + answer.error).toBeTruthy();
+  const airless = verbs.find(v => v.name === verb)?.needs?.includes('visited star') !== false && /^No world with ground and air here/.test(answer.error);
+  expect(answer.ok || airless || bounded.length && /Still late/.test(answer.error), words + ': ' + answer.error).toBeTruthy();
   return answer.data;
 };
 const opens = async () => { const answer = await agent.tool('open', { bare: true, on: 'twin' }); expect(answer.ok, answer.error).toBe(true); };

@@ -51,7 +51,7 @@ const seasonFields: readonly Field[] = [
   seasonal('physics', 'seasonSnow', 'Snow cover', 'share', s => sampleOf(s)?.snowCover,
     ['planet.seasonWarmth', 'planet.seasonRain'], share),
   seasonal('physics', 'snowPack', 'Snow pack', 'kg/m²', s => sampleOf(s)?.snowKgM2,
-    ['planet.seasonWarmth', 'planet.seasonRain'], [0, 300]),
+    ['planet.seasonWarmth', 'planet.seasonRain'], log),
   seasonal('physics', 'glacierIce', 'Permanent ice cover', 'share', s => sampleOf(s)?.glacierIce,
     ['planet.snowPack', 'planet.warmestMonth'], share),
   seasonal('physics', 'seaIce', 'Sea ice cover', 'share', s => sampleOf(s)?.seaIce,

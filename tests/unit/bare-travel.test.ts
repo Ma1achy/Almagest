@@ -1,3 +1,4 @@
+import { UniverseChanges } from '../../src/names/changes';
 import { expect, it, vi } from 'vitest';
 import { findPlace } from '../../src/app/bench/places';
 import { resolveStar } from '../../src/app/bench/resolve-star';
@@ -31,7 +32,7 @@ function visit() {
   record.set(star.at);
   words[Word.seed_id] = wordOf(star.in!);
   Object.assign(camera, { mode: 'fly', flyQuat: [0, 0, 0, 1], flyPos: [star.at[0], star.at[1], star.at[2] + 1] });
-  const session = { camera, clock: new UniverseClock(), params: PRESETS.spiral, address: keyOf(place.where.galaxy),
+  const session = { camera, clock: new UniverseClock(), changes: new UniverseChanges({ seed: place.seed }), params: PRESETS.spiral, address: keyOf(place.where.galaxy),
     flightFrames: () => (session.travel as BareTravel | undefined)?.flightFrames() ?? flightFrames(1), gpu: { bodies: null },
     flat: { heldStars: () => [record] }, markDirty: vi.fn(), travel: undefined as BareTravel | undefined };
   const trip = new BareTravel(session as unknown as BareSession, place.seed);

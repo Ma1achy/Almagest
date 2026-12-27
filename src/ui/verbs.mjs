@@ -51,7 +51,6 @@ const entries = [
   ['texture', 'list|read name', 'Read layer zero as PNG or interleaved .f32', 'texture read "layer distance" --out depth.f32', read + ' out', picture],
   ['shader', 'list|text kernel|run kernel', 'Inspect shaders or dispatch {entry,groups,bindings:{"0":{"0":{type:"f32",data:[1]}}}}', 'shader list', 'with out'],
   ['pixel', 'x y', 'Inspect one camera pixel, origin at top left', 'pixel 30 40 --why', 'why'],
-  ['profile', 'cpu|frame|load [place]', 'Capture CPU samples, a frame or an arrival', 'profile cpu --seconds 5 --out run.cpuprofile', 'seconds out within', picture],
   ['gen', 'explain [address]|trace|diff seed seed|diff a.json b.json|map [name]|things|steps address [n]|again address|part a b|twice address|why ground [species]', 'Inspect generation step by step, change and make again, jobs, world maps or compare seeds or saved builds', 'gen explain system:42', 'out size within change'],
   ['happenings', '[now|span|next|last|kinds] [hour|day|year|seconds|kind]', 'What happens on this world or star, and when: eclipses, tides, quakes, eruptions, falls, novae, the lives of its stars and worlds, and galaxies that join', 'happenings next eclipse', 'here'],
   ['sound', 'list|explain NAME|hear NAME|far CROWD|vary NAME|blend NAME NAME|room|ears NAME|live NAME|now|quiet', 'What things sound like, by their causes and materials: numbers, loudness by band and a WAV file; ears, live: two ears in the room', 'sound hear footstep --stuff ground=snow --change weightKg=80', 'at seconds change medium pull stuff wet number many'],
@@ -75,7 +74,7 @@ const entries = [
   ...cards.map(v => [v.name, v.words ?? '', v.help, v.photographExample ?? v.example, [...v.options ?? [], ...Object.keys(v.flags ?? {})].join(' ')]),
 ];
 const subcommands = {
-  gen: { map:picture, trace:picture }, shader: { run:['twin','soft'] },
+  gen: { map:picture, trace:picture }, shader: { run:['twin','soft'] }, profile: { cpu:picture, frame:picture, load:picture, hot:picture },
 };
 const parameters = {
   dump:'kind address?', survey:'kind', diff:'first:file second:file', sheet:'files:file',
@@ -84,7 +83,7 @@ const parameters = {
   speed: 'speed?:number:ratio', seed: 'seed?:integer|random', turn: 'dx:number:px dy?:number:px',
   lens: 'factor:number:ratio', pixel:'x:integer:px y:integer:px', set: 'field value:setting:see-read',
   check:'condition', compare:'first:file second:file', film:'path:file',
-  buffer:'action name?', texture:'action name?', shader:'action kernel?', profile:'mode place?',
+  buffer:'action name?', texture:'action name?', shader:'action kernel?',
   gen:'action address|map|seed?:string|integer otherSeed?:integer', physics:'action? x?:number:px-or-m y?:number:px-or-m z?:number:m',
   records:'action design? more?', look:'destination?', lod:'channel?', view:'name?', debug:'enabled?:boolean',
   particles:'action? design? number?:number:count-or-m',
@@ -99,7 +98,7 @@ function argumentsOf(name,words) {
 }
 const actions = {
   buffer: { list:[0,0], read:[1] }, texture: { list:[0,0], read:[1] },
-  shader: { list:[0,0], text:[1], run:[1] }, profile: { cpu:[0,0], frame:[0,0], load:[0] },
+  shader: { list:[0,0], text:[1], run:[1] },
   gen: { explain:[0], trace:[0,0], map:[0], diff:[2,2], things:[0,0], steps:[1,2], again:[1,1], part:[2,2], twice:[1,2], why:[1] },
   records: { list:[0,1], show:[1,1], fits:[1,1], vary:[1,3], lend:[3,4], blend:[2,4], draw:[1,2], sheet:[1,3] },
   sound: { list:[0,0], explain:[1,1], hear:[1,1], far:[1,1], vary:[1,1], blend:[2,2], room:[0,0], ears:[1,1], live:[1,1], now:[0,0], quiet:[0,0] },

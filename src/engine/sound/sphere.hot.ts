@@ -1,4 +1,6 @@
-import type { Hertz, Metres, Seconds } from './faces';
+import type { EarBody, Hertz, Metres, Seconds } from './faces';
+
+type Ears = Pick<EarBody, 'headRadiusM' | 'earDistanceM'>;
 
 const MAX_ORDER = 72;
 const J_MU = new Float64Array(MAX_ORDER + 20);
@@ -6,52 +8,42 @@ const Y_MU = new Float64Array(MAX_ORDER + 20);
 const J_RHO = new Float64Array(MAX_ORDER + 20);
 const Y_RHO = new Float64Array(MAX_ORDER + 20);
 const PAIR_A = new Float64Array(2);
+const enum Asked { headRadiusM, distanceM, cosIncidence, frequencyHz, soundMps, x }
+// source: v8.dev/blog/react-cliff: a double handed from one function to another gets a heap object of its own; a typed array holds it in place.
+const ASKED = new Float64Array(6);
 
 // source: Woodworth and Schlosberg 1954 Experimental Psychology, ray + great-circle creep arrival time on a hard sphere
-export function woodworthEarDelayS(
-  headRadiusM: Metres,
-  earDistanceM: Metres,
-  incidenceRad: number,
-  soundMps: number,
-): Seconds {
-  if (!(soundMps > 0)) return 0;
-  const radiusM = earDistanceM > 0 ? 0.5 * earDistanceM : headRadiusM;
-  const theta = incidenceRad < 0 ? 0 : incidenceRad > Math.PI ? Math.PI : incidenceRad;
+function woodworthEarDelayS(radiusM: Metres, theta: number, soundMps: number): Seconds {
   const halfPi = 0.5 * Math.PI;
-  if (theta <= halfPi) return -(radiusM / soundMps) * Math.cos(theta);
-  return (radiusM / soundMps) * (theta - halfPi);
+  return theta <= halfPi ? -(radiusM / soundMps) * Math.cos(theta) : (radiusM / soundMps) * (theta - halfPi);
 }
 
 // source: Euclidean near-field line-of-sight + tangent geodesic diffraction creep on a sphere of radius a
-export function sphereEarDelayS(
-  headRadiusM: Metres,
-  earDistanceM: Metres,
-  distanceM: Metres,
-  incidenceRad: number,
-  soundMps: number,
-): Seconds {
-  if (!(soundMps > 0)) return 0;
-  const a = earDistanceM > 0 ? 0.5 * earDistanceM : headRadiusM;
-  if (!(a > 0)) return 0;
-  if (!Number.isFinite(distanceM) || distanceM > 1e4 * a) {
-    return woodworthEarDelayS(headRadiusM, earDistanceM, incidenceRad, soundMps);
+function earDelayInto(ears: Ears, distanceM: Metres, cosines: Float64Array, soundMps: number, ear: number, out: Float64Array): void {
+  const apart = ears.earDistanceM, a = 0.5 * (apart > 0 ? apart : 2 * ears.headRadiusM);
+  if (!(soundMps > 0) || !(a > 0)) { out[ear] = 0; return; }
+  const cosTheta = Math.max(-1, Math.min(1, cosines[ear]!)), theta = Math.acos(cosTheta);
+  if (!(distanceM <= 1e4 * a)) {
+    out[ear] = woodworthEarDelayS(a, theta, soundMps);
+    return;
   }
-  const r = distanceM > 1.001 * a ? distanceM : 1.001 * a;
-  const theta = incidenceRad < 0 ? 0 : incidenceRad > Math.PI ? Math.PI : incidenceRad;
-  const cosT = a / r;
-  const thetaT = Math.acos(cosT);
+  const r = Math.max(distanceM, 1.001 * a), thetaT = Math.acos(a / r);
   if (theta <= thetaT) {
-    const cosTheta = Math.cos(theta);
     const d = Math.sqrt(r * r + a * a - 2 * r * a * cosTheta);
-    const deltaM = (a * a - 2 * r * a * cosTheta) / (d + r);
-    return deltaM / soundMps;
+    out[ear] = (a * a - 2 * r * a * cosTheta) / (d + r) / soundMps;
+    return;
   }
   const tangentM = Math.sqrt(r * r - a * a);
-  const deltaM = (-a * a) / (tangentM + r) + a * (theta - thetaT);
-  return deltaM / soundMps;
+  out[ear] = ((-a * a) / (tangentM + r) + a * (theta - thetaT)) / soundMps;
 }
 
-function fillSphericalBessels(x: number, maxM: number, jOut: Float64Array, yOut: Float64Array): void {
+export function sphereEarDelaysInto(ears: Ears, distanceM: Metres, cosines: Float64Array, soundMps: number, out: Float64Array): void {
+  earDelayInto(ears, distanceM, cosines, soundMps, 0, out);
+  earDelayInto(ears, distanceM, cosines, soundMps, 1, out);
+}
+
+function fillSphericalBessels(maxM: number, jOut: Float64Array, yOut: Float64Array): void {
+  const x = ASKED[Asked.x]!;
   const sinX = Math.sin(x);
   const cosX = Math.cos(x);
   const invX = 1 / x;
@@ -74,8 +66,8 @@ function fillSphericalBessels(x: number, maxM: number, jOut: Float64Array, yOut:
     return;
   }
 
-  const baseTop = maxM > x ? maxM : Math.ceil(x);
-  const start = baseTop + Math.ceil(4 * Math.cbrt(baseTop)) + 16;
+  const baseTop = maxM > x ? maxM : Math.ceil(x) | 0;
+  const start = baseTop + (Math.ceil(4 * Math.cbrt(baseTop)) | 0) + 16;
   let next = 0;
   let curr = 1e-30;
   for (let m = start; m >= 1; m--) {
@@ -100,23 +92,18 @@ function fillSphericalBessels(x: number, maxM: number, jOut: Float64Array, yOut:
 }
 
 // source: Lord Rayleigh 1904 Theory of Sound; Duda and Martens 1998 JASA 104(5) 3048-3058 eq. 3 & eq. 5
-export function sphereTransferInto(
-  headRadiusM: Metres,
-  distanceM: Metres,
-  cosIncidence: number,
-  frequencyHz: Hertz,
-  soundMps: number,
-  outComplex: Float64Array,
-): void {
+function transferAsked(outComplex: Float64Array): void {
+  const headRadiusM = ASKED[Asked.headRadiusM]!, distanceM = ASKED[Asked.distanceM]!, cosIncidence = ASKED[Asked.cosIncidence]!;
+  const frequencyHz = ASKED[Asked.frequencyHz]!, soundMps = ASKED[Asked.soundMps]!;
   if (!(headRadiusM > 0) || !(soundMps > 0) || !(frequencyHz > 0)) {
     outComplex[0] = 1;
     outComplex[1] = 0;
     return;
   }
-  const cosTheta = cosIncidence < -1 ? -1 : cosIncidence > 1 ? 1 : cosIncidence;
+  const cosTheta = Math.max(-1, Math.min(1, cosIncidence));
   const mu = (2 * Math.PI * frequencyHz * headRadiusM) / soundMps;
-  const farField = !Number.isFinite(distanceM) || distanceM > 1e4 * headRadiusM;
-  const rho = farField ? Infinity : (distanceM > 1.02 * headRadiusM ? distanceM / headRadiusM : 1.02);
+  const farField = !(distanceM <= 1e4 * headRadiusM);
+  const rho = Math.max(1.02, distanceM / headRadiusM);
 
   if (mu < 1e-4) {
     if (farField) {
@@ -143,13 +130,15 @@ export function sphereTransferInto(
     return;
   }
 
-  let maxM = Math.ceil(mu + 4 * Math.cbrt(mu) + 12);
+  let maxM = Math.ceil(mu + 4 * Math.cbrt(mu) + 12) | 0;
   if (maxM < 14) maxM = 14;
   if (maxM > MAX_ORDER) maxM = MAX_ORDER;
 
-  fillSphericalBessels(mu, maxM, J_MU, Y_MU);
+  ASKED[Asked.x] = mu;
+  fillSphericalBessels(maxM, J_MU, Y_MU);
   if (!farField) {
-    fillSphericalBessels(mu * rho, maxM, J_RHO, Y_RHO);
+    ASKED[Asked.x] = mu * rho;
+    fillSphericalBessels(maxM, J_RHO, Y_RHO);
   }
 
   let sumRe = 0;
@@ -175,7 +164,7 @@ export function sphereTransferInto(
     const dhRe = dJm;
     const dhIm = -dYm;
     const denom = dhRe * dhRe + dhIm * dhIm;
-    if (!(denom > 0) || !Number.isFinite(denom)) break;
+    if (!(denom > 0 && denom < Infinity)) break;
 
     let numRe = 0;
     let numIm = 0;
@@ -194,7 +183,7 @@ export function sphereTransferInto(
     const weight = (2 * m + 1) * pm / denom;
     const termRe = weight * (numRe * dhRe + numIm * dhIm);
     const termIm = weight * (numIm * dhRe - numRe * dhIm);
-    if (!Number.isFinite(termRe) || !Number.isFinite(termIm)) break;
+    if (!(Math.abs(termRe) + Math.abs(termIm) < Infinity)) break;
     sumRe += termRe;
     sumIm += termIm;
     if (m > mu + 4 && (2 * m + 1) * radialMag < 1e-13 * (Math.abs(sumRe) + Math.abs(sumIm))) {
@@ -223,6 +212,26 @@ export function sphereMagnitude(
   frequencyHz: Hertz,
   soundMps: number,
 ): number {
-  sphereTransferInto(headRadiusM, distanceM, cosIncidence, frequencyHz, soundMps, PAIR_A);
+  ASKED[Asked.headRadiusM] = headRadiusM;
+  ASKED[Asked.distanceM] = distanceM;
+  ASKED[Asked.cosIncidence] = cosIncidence;
+  ASKED[Asked.frequencyHz] = frequencyHz;
+  ASKED[Asked.soundMps] = soundMps;
+  transferAsked(PAIR_A);
   return Math.sqrt(PAIR_A[0]! * PAIR_A[0]! + PAIR_A[1]! * PAIR_A[1]!);
+}
+
+export function sphereMagnitudesInto(ears: Ears, distanceM: Metres, cosines: Float64Array, bandsHz: ArrayLike<Hertz>, soundMps: number, left: Float64Array, right: Float64Array): void {
+  ASKED[Asked.headRadiusM] = ears.headRadiusM;
+  ASKED[Asked.distanceM] = distanceM;
+  ASKED[Asked.soundMps] = soundMps;
+  for (let ear = 0; ear < 2; ear++) {
+    const out = ear === 0 ? left : right;
+    ASKED[Asked.cosIncidence] = cosines[ear]!;
+    for (let b = 0; b < out.length; b++) {
+      ASKED[Asked.frequencyHz] = bandsHz[b]!;
+      transferAsked(PAIR_A);
+      out[b] = Math.sqrt(PAIR_A[0]! * PAIR_A[0]! + PAIR_A[1]! * PAIR_A[1]!);
+    }
+  }
 }

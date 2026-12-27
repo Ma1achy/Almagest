@@ -1,6 +1,7 @@
 import { keepStore, type ChangeDb, type Keeper, type Kept } from '../names/change-keeper';
 import type { ChangeShelf } from '../names/change-shelf';
 import { attemptAsync, failed } from '../core/result';
+import { heard } from '../core/spawn';
 import { saysOfSave, storageFault } from '../names/save-fault';
 
 const NAME = 'almagest.changes', LOG = 'log', FOLD = 'fold', META = 'meta';
@@ -69,7 +70,7 @@ export function keepChanges(shelf: ChangeShelf, say: (words: string) => void, mo
   }
   const keepers = new Map<string, Keeper>();
   const others = typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel(NAME);
-  if (others) others.onmessage = e => { void keepers.get(String(e.data))?.follow(); };
+  if (others) others.onmessage = e => { const keeper = keepers.get(String(e.data)); if (keeper) heard(keeper.follow(), 'Changes of another window could not be read'); };
   shelf.kept = {
     settled: store => keepers.get(store.key)!.settled(),
     plant: (store, snapshot) => keepers.get(store.key)!.plant(snapshot),

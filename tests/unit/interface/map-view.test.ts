@@ -226,7 +226,7 @@ it('4. gives each body its own colour and each of the 6 kinds its own icon, orde
   }
   for (const ship of e.shipsAround()) {
     const actual = placeAt(ship.place, r.session.clock.now, 1);
-    const expected = add(e.sphere(ship.about)!.position, [...actual.offset]);
+    const expected = add(sm0.bodies.find(b => b.id === ship.about)!.at, [...actual.offset]);
     expect(len(add(ship.at, expected, -1))).toBeLessThan(.01);
   }
   const planetOrbit = sm0.orbits.find(o => o.kind === 'planet')!;

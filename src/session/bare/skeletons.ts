@@ -7,7 +7,7 @@ import type { Lines, Skeleton } from '../../makers/skeleton';
 import type { Vec3 } from '../../core/frames';
 
 /** A plant in the picture whose own form is wanted. `at`: its place on the axes `axes` of a frame, from `offset`, in units of `metres`. */
-export interface Plant { kind: AnyKind; from: object; size: number; turn: Quat; at: Vec3; heightM: number; /** Pixels a metre at its distance. */ pxPerM: number; frame: number; offset: Readonly<Vec3>; axes: readonly Readonly<Vec3>[]; metres: number }
+export interface Plant { by?: string; kind: AnyKind; from: object; size: number; turn: Quat; at: Vec3; heightM: number; /** Pixels a metre at its distance. */ pxPerM: number; frame: number; offset: Readonly<Vec3>; axes: readonly Readonly<Vec3>[]; metres: number }
 
 /** Lower than this a plant stays its mark, px; and how far its lines may be off, or how long wood be that is left out, px. */
 export const MARK_PX = 24, MISSED_PX = 3;
@@ -59,8 +59,10 @@ export class Skeletons {
     this.drawn = 0; this.lines = count;
     for (const one of ready) {
       const lines = level(one);
+      out.by = one.plant.by ?? '';
       if (lines) { this.one(out, one.plant, one.skeleton, lines, missedPx); this.drawn++; } else later.push(one.plant);
     }
+    out.by = '';
     for (const [name, skeleton] of held) {
       if (this.weight <= HELD) break;
       held.delete(name);
