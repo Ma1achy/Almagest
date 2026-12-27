@@ -3,25 +3,29 @@ import ts from 'typescript';
 type Stages = Record<string, Record<string, string>>;
 
 const counts: Stages = {
-  'land/relief.ts': { world: 'world', sheetPlaces: 'sheet' },
-  'living/relief.ts': { fill: 'point' },
+  'planet/land/ground/relief.ts': { world: 'world', sheetPlaces: 'sheet' },
+  'planet/living/ground/relief.ts': { fill: 'point' },
   'fields/near.ts': { groundPage: 'page' },
 };
 
 const timers: Stages = {
-  'living/relief.ts': { livingSheet: 'ground', livingPlaces: 'ground' },
+  'planet/living/ground/relief.ts': { livingSheet: 'ground', livingPlaces: 'ground' },
   'fields/near.ts': { worldFor: 'map' },
-  'living/causes.ts': { read: 'climate', making: 'climate' },
+  'planet/living/ground/causes.ts': { read: 'climate', making: 'climate' },
   'sites/grown.ts': { mixing: 'wood', thrive: 'herbs', loadAt: 'herbs' },
-  'sites/canopy.ts': { canopyOf: 'wood' },
+  'sites/wood/canopy.ts': { canopyOf: 'wood' },
   'sites/borne.ts': { onTree: 'borne', freeing: 'stones' },
   'tree/form.ts': { formOf: 'form' },
   'tree/parts.ts': { wholeOf: 'form' },
 };
 
-export function timed(path: string, source: string, countOnly = false): string {
-  const names = (countOnly ? counts : timers)[path.split('/').slice(-2).join('/')];
-  if (!names) return source;
+export function stagesOf(countOnly: boolean): string[] { return Object.keys(countOnly ? counts : timers); }
+
+export function timed(path: string, source: string, countOnly = false, met?: Set<string>): string {
+  const stage = stagesOf(countOnly).find(end => path.endsWith('/' + end));
+  if (!stage) return source;
+  met?.add(stage);
+  const names = (countOnly ? counts : timers)[stage]!;
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
   const edits: { start: number; end: number; part: string }[] = [];
   function visit(node: ts.Node) {

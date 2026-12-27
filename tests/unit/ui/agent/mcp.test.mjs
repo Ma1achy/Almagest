@@ -142,9 +142,9 @@ it('only invites loopback on request, keeps a visible mark and ends access on di
   } finally {pair.drop();vi.unstubAllGlobals();}
 });
 it('returns a picture as MCP image content and serves both picture files by byte offset',async()=>{
-  const {pageHost}=await import('../../tools/look/remote.mjs');
-  const {start}=await import('../../tools/look/driver.mjs');
-  const {pngBytes}=await import('../../tools/drawn/files');
+  const {pageHost}=await import('../../../../tools/look/remote.mjs');
+  const {start}=await import('../../../../tools/look/driver.mjs');
+  const {pngBytes}=await import('../../../../tools/drawn/files');
   const bytes=pngBytes(2,1,Uint8Array.of(4,7,9,255,255,255));
   const server=mcp({launch:async ask=>start(ask,await pageHost({
     call(q) {

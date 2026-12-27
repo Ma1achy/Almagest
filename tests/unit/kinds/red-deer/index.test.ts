@@ -19,7 +19,7 @@ import { living, redDeer, someDeer } from '../../../../src/kinds/red-deer/world'
 const place = onSite(0, [0, 0, 0], 0).place, wasm = readFileSync(new URL('../../../../src/makers/fauna/core.wasm', import.meta.url));
 describe('a red deer', () => {
   it('is grown by the builder that its kept forms are named after, which tells nobody\'s home', () => {
-    const own = (n: string) => readFileSync(new URL(`../../../../src/makers/fauna/${n}`, import.meta.url)), hash = (...b: Uint8Array[]) => { const h = createHash('sha256'); for (const x of b) h.update(x); return h.digest('hex').slice(0, 8); };
+    const own = (n: string) => readFileSync(new URL(`../../../../src/makers/fauna/${n}`, import.meta.url), 'utf8').replace(/^(?:import |\s*\/[/*]| \*).*\n/gm, ''), hash = (...b: (Uint8Array | string)[]) => { const h = createHash('sha256'); for (const x of b) h.update(x); return h.digest('hex').slice(0, 8); };
     expect(BUILDER, 'What grows a form has changed: write this into BUILDER (src/makers/fauna/core.ts)').toBe(`${hash(wasm)}-${hash(own('mesh.ts'), own('fur.ts'), own('round.ts'), own('../../makers/stuffs/hair.ts'))}`);
     expect(wasm.toString('latin1')).not.toMatch(/\/(Users|home)\/|[A-Z]:\\Users/);
   });
