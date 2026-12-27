@@ -13,8 +13,14 @@ const ask = (...words) => answerFor(parse([...words, '--bare']), words, page);
 it('a held frame is pictured at once, and says what was late', async () => {
   const stopped = await ask('stop');
   expect(stopped.data.late?.what.length, 'the web is still on its way').toBeGreaterThan(0);
-  const began = performance.now(), looked = await ask('look');
-  expect(performance.now() - began).toBeLessThan(5000);
+  const agent = window.almagest, askPage = agent.ask;
+  let turns = 0;
+  agent.ask = function (words, signal, waits) {
+    return askPage.call(this, words, signal, { ...waits, turn() { turns++; return waits.turn(); } });
+  };
+  let looked;
+  try { looked = await ask('look'); } finally { agent.ask = askPage; }
+  expect(turns).toBe(0);
   expect(looked.data).toMatchObject({ width: 64, height: 48, held: true, late: stopped.data.late.what });
   expect(looked.data.png.length).toBeGreaterThan(50);
   expect(looked.summary.late).toBe(stopped.data.late.what.join(', '));

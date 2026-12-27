@@ -1,6 +1,7 @@
 /** The store as it is kept: appended, folded, read again after a crash, followed by a second tab. */
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { keepStore, FOLD_AFTER, type ChangeDb, type Kept } from '../../src/names/change-keeper';
+import { changeWork } from './names/change-work';
 import { UniverseChanges } from '../../src/names/changes';
 import { ChangeShelf } from '../../src/names/change-shelf';
 import { saysOfSave } from '../../src/names/save-fault';
@@ -62,15 +63,18 @@ it('10,000 changes: the log is folded on the way, and one more edit appends one 
   await one.keeper.settled();
   expect(state.forms.size).toBe(1);
   expect(state.log.get('1')?.length ?? 0).toBeLessThan(Math.max(FOLD_AFTER, 10_000 / 4) + 1);
-  const before = state.appends, t = performance.now();
+  const before = state.appends;
+  const read = vi.spyOn(db, 'read'), compact = vi.spyOn(db, 'compact');
+  const snapshot = vi.spyOn(one.store, 'snapshot'), folded = vi.spyOn(one.store, 'folded');
+  const indexes = changeWork(one.store);
   name(one.store, 10_000, 'one more');
-  const ms = performance.now() - t;
   await one.keeper.settled();
   expect(state.appends - before).toBe(1);
   expect(JSON.stringify(state.log.get('1')!.at(-1)).length).toBeLessThan(600);
-  expect(ms).toBeLessThan(5);
-  const t2 = performance.now(), again = await open(db);
-  console.log(`one more edit of 10,000: ${ms.toFixed(3)} ms; reading all again: ${(performance.now() - t2).toFixed(0)} ms`);
+  expect(indexes.map(index => index.writes)).toEqual([1, 0]);
+  for (const index of indexes) expect(index.scans).toBe(0);
+  for (const operation of [read, compact, snapshot, folded]) expect(operation).not.toHaveBeenCalled();
+  const again = await open(db);
   expect(again.store.size).toBe(10_001);
 });
 

@@ -252,6 +252,7 @@ export class BareRenderer {
     const start = performance.now(), { numbers, telemetry } = this;
     numbers.prepareMs = start - began;
     this.nowS = began / 1000;
+    this.host.view.allFar = !!visit.debug.allFar;
     if (this.host.view.nowS < this.growsUntilS) {
       this.host.view.nowS = this.nowS;
       this.gpu.onOpticsReady?.(true);

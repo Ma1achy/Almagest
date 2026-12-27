@@ -1,7 +1,6 @@
+import { STELLAR_RADIUS } from '../../engine/flat-view';
 import { cameraFocalPx, cameraScalePx, defaultCamera, type CameraState } from '../../core/camera';
 
-// source: makers/galaxy/subsystems/camera-starfield.ts, outer disc in galaxy frame units
-export const STELLAR_RADIUS = 4.4;
 
 // source: bare page framing, the stellar diameter spans half the short side
 export function galaxyDistance(camera: CameraState) {

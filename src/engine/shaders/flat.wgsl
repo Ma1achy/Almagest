@@ -4,7 +4,7 @@ struct View {
   right: vec3f, focalPx: f32,
   down: vec3f, metres: f32,
   back: vec3f, shift: f32,
-  nowS: f32, growS: f32, spare: vec2f,
+  nowS: f32, growS: f32, inGalaxy: f32, spare: f32,
 }
 struct Point {
   high: vec3f, colour: u32,
@@ -82,6 +82,19 @@ fn markPosition(m: Mark) -> vec4f {
   return pos;
 }
 
+// source: absolute V magnitude of the sun 4.81, Willmer 2018, ApJS 236, 47; faintest star of a dark sky to the bare eye 6.5
+const SUN_MAG: f32 = 4.81;
+const EYE_MAG: f32 = 6.5;
+const TEN_PC_M: f32 = 3.0857e17;
+fn farShare(m: Mark, distanceM: f32) -> f32 {
+  let light = (m.shape >> 16u) & 0xffffu;
+  let inGalaxy = views[0].inGalaxy;
+  if (light == 0u || inGalaxy <= 0.0) { return 1.0; }
+  let magnitude = SUN_MAG - 2.5 * f32(light) / 4096.0 + 5.0 * log2(max(distanceM, nearM) / TEN_PC_M) / log2(10.0);
+  let seen = min(1.0, pow(10.0, 0.4 * (EYE_MAG - magnitude)));
+  return mix(1.0, pow(seen, 1.0 / 2.2), inGalaxy);
+}
+
 fn markAt(i: u32, n: u32) -> Sign {
   let m = marks[n];
   let pos = markPosition(m);
@@ -90,7 +103,9 @@ fn markAt(i: u32, n: u32) -> Sign {
   let size = max(max(m.sizePx, m.leastPx) * pos.w, diameterM * views[0].focalPx);
   let uv = 2.0 * corner(i) - 1.0;
   let shape = m.shape & 7u;
-  return Sign(pos + vec4f(uv * pixels() * (0.5 * size), 0, 0), uv, m.point.colour, select(shape, 2u, shape == 4u));
+  let ink = unpack4x8unorm(m.point.colour);
+  let colour = pack4x8unorm(vec4f(ink.rgb * farShare(m, pos.w), ink.a));
+  return Sign(pos + vec4f(uv * pixels() * (0.5 * size), 0, 0), uv, colour, select(shape, 2u, shape == 4u));
 }
 
 @vertex fn markVertex(@builtin(vertex_index) i: u32, @builtin(instance_index) n: u32) -> Sign { return markAt(i, n); }

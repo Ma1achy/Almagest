@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { Shelf, type Note, type Room } from '../../../src/engine/shelf';
 import { Jobs, type Crew } from '../../../src/engine/jobs';
 
@@ -33,7 +33,18 @@ it('makes room when the browser gives less, and goes on without a store that fai
   const none = new Shelf({ ...room(), get: async () => { throw new Error('refused'); } }); let n = 0; for (let i = 0; i < 3; i++) await none.through('x', async () => made(++n)); expect(n).toBe(3);
 });
 it('waits once for a store that never answers, not for every job', async () => {
-  const slow = new Shelf({ ...room(), get: () => new Promise(() => {}) }); const from = performance.now(); for (let i = 0; i < 4; i++) expect(await slow.through('x', async () => made(5))).toEqual(made(5)); expect(performance.now() - from).toBeLessThan(2900);
+  const get = vi.fn(() => new Promise<object>(() => {})), slow = new Shelf({ ...room(), get });
+  vi.useFakeTimers();
+  try {
+    for (let i = 0; i < 4; i++) {
+      const result = slow.through('x', async () => made(5));
+      // source: Shelf waits up to PATIENCE (1,500 ms) for its first read.
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(await result).toEqual(made(5));
+    }
+    expect(get).toHaveBeenCalledTimes(1);
+  } finally { vi.useRealTimers(); }
 });
 it('hands back finished work that cannot be copied', async () => {
   const odd = { words: new Uint32Array(1), f: () => 0 }; expect(await new Shelf(room()).through('x', async () => odd)).toBe(odd);

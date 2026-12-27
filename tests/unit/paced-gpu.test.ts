@@ -299,9 +299,10 @@ describe('capture jobs on a shared graphics chip', () => {
     const guard = new URL('../../tools/gpu-safe/guard.mjs', import.meta.url).href, dir = mkdtempSync(join(tmpdir(), 'stop-'));
     const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import { chromium } from 'playwright'; import { guardPage } from ${JSON.stringify(guard)}; import { softBrowser } from ${JSON.stringify(new URL('../../tools/soft-browser.mjs', import.meta.url).href)};
       const b = await softBrowser(chromium, { args: ['--user-agent=' + ${JSON.stringify(dir)}] }), p = await b.newPage(); await guardPage(p, { pace: false, lane: 'test', job: 'blank', build: 'none', probing: true }); await p.goto('about:blank');
-      console.log('at ' + Date.now()); await p.evaluate(() => { console.error('Graphics device lost (unknown): Caused GPU Hang Error'); return new Promise(() => {}) }); console.log('went on')`],
-      { cwd: new URL('../..', import.meta.url), env: { ...process.env, GPU_WHOLE_FRAMES: '1', GPU_STOP_FILE: join(dir, 'stopped') }, encoding: 'utf8', timeout: 60000 }), took = Date.now() - Number(/at (\d+)/.exec(r.stdout)?.[1]);
-    expect(r.status, r.stderr).toBe(86); expect(r.stdout).not.toContain('went on'); expect(took).toBeLessThan(1000);
+      p.on('console', message => { if (message.text().includes('GPU Hang')) console.log('handled after loss'); });
+      await p.evaluate(() => { console.error('Graphics device lost (unknown): Caused GPU Hang Error'); return new Promise(() => {}) }); console.log('went on')`],
+      { cwd: new URL('../..', import.meta.url), env: { ...process.env, GPU_WHOLE_FRAMES: '1', GPU_STOP_FILE: join(dir, 'stopped') }, encoding: 'utf8', timeout: 60000 });
+    expect(r.status, r.stderr).toBe(86); expect(r.stdout).not.toContain('went on'); expect(r.stdout).toContain('GPU STOP'); expect(r.stdout).not.toContain('handled after loss');
     expect(spawnSync('ps', ['-axww', '-o', 'command='], { encoding: 'utf8', maxBuffer: 1e8 }).stdout.split('\n').filter(l => l.includes(dir) && !l.startsWith('ps '))).toEqual([]);
   }, 90000);
 

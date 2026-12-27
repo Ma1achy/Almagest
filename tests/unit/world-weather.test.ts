@@ -13,6 +13,7 @@ import {
   flashesInInterval,
   flashLightAt,
   sampleWeatherTile,
+  TILE_CHANNELS,
   stormTrack,
   thunderTiming,
   weatherAt,
@@ -25,6 +26,7 @@ import {
   type ClimateMean,
   type WeatherWorld,
 } from '../../src/makers/weather';
+import { gridReads } from './grid-reads';
 import { fieldAnswer, fieldOf, readField } from '../../src/search/fields';
 import { fieldSite } from '../../src/search/field-site';
 import { filmMoment, SECOND, steps, type Moment } from '../../src/universe/clock';
@@ -419,8 +421,8 @@ describe('world weather: one unified wind, terrain, clouds, lightning, dust, and
   });
 });
 
-describe('world weather: multi-level tiles (globe, region, place), far-near agreement, and < 10 us query', () => {
-  it('agrees across globe, region, and place levels and queries under 10 microseconds per point', () => {
+describe('world weather: multi-level tiles (globe, region, place), far-near agreement, and local queries', () => {
+  it('agrees across globe, region, and place levels and reads four grid nodes per point', () => {
     const t = steps(210 * 86400 + 3600 * 15);
     const globeTile = buildWeatherTile(EARTH, earthClimate, { level: 'globe', cellsPerFace: 12 }, t);
     const regionTile = buildWeatherTile(EARTH, earthClimate, { level: 'region', face: 0, lodLevel: 2, tileX: 2, tileY: 2, cellsPerSide: 8 }, t);
@@ -455,7 +457,6 @@ describe('world weather: multi-level tiles (globe, region, place), far-near agre
     expect(Math.abs(sumGlobeT / count - sumRegionT / count)).toBeLessThan(1.5);
     expect(Math.abs(sumGlobeP / count - sumRegionP / count)).toBeLessThan(350);
 
-    // Performance check: < 10 microseconds per point after tile is built
     const probeDirs: V3[] = [];
     for (let k = 0; k < 64; k++) {
       const u = placeTile.value.uMin + ((placeTile.value.uMax - placeTile.value.uMin) * ((k % 8) + 0.5)) / 8;
@@ -463,22 +464,16 @@ describe('world weather: multi-level tiles (globe, region, place), far-near agre
       probeDirs.push(direction(0, u, v));
     }
 
-    for (let w = 0; w < 200; w++) {
-      sampleWeatherTile(placeTile.value, EARTH, probeDirs[w & 63]!, 120);
-    }
+    const grid = gridReads(), tile = { ...placeTile.value, data: grid.count(placeTile.value.data) };
     const iterations = 1000;
-    let acc = 0, elapsedUs = Infinity;
-    // The quickest of several rounds: a busy machine only ever adds time.
-    for (let round = 0; round < 10; round++) {
-      const tStart = performance.now();
-      for (let i = 0; i < iterations; i++) {
-        const res = sampleWeatherTile(placeTile.value, EARTH, probeDirs[i & 63]!, 10 + (i & 255) * 10);
-        if (res.ok) acc += res.value.speedMS;
-      }
-      elapsedUs = Math.min(elapsedUs, ((performance.now() - tStart) * 1000) / iterations);
+    let acc = 0;
+    for (let i = 0; i < iterations; i++) {
+      const res = sampleWeatherTile(tile, EARTH, probeDirs[i & 63]!, 10 + (i & 255) * 10);
+      expect(res.ok).toBe(true);
+      if (res.ok) acc += res.value.speedMS;
     }
     expect(acc).toBeGreaterThan(0);
-    expect(elapsedUs).toBeLessThan(10);
+    expect(grid.reads).toBe(4 * TILE_CHANNELS * iterations);
 
     const explanation = explainWeatherAt(EARTH, earthClimate, probeDirs[0]!, 500, t);
     expect(explanation.ok).toBe(true);

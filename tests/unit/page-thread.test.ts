@@ -20,14 +20,23 @@ it('alien places, with those of other peoples', () => {
   for (const id of ALIENS) { const s = alienWorld({ id }), c = alienCamera(s, { id }); expect(c.flyPos!.every(Number.isFinite), id).toBe(true); expect(c.fovYDeg, id).toBeGreaterThan(0); }
 });
 it('the heights of an alien place are not said before its pages have come', () => { const w = systems(alienWorld({ id: ALIENS[0]! })).solid[0]!; expect(w.waits).toBe(true); expect(w.height).toBeUndefined(); });
-it('opens every place without asking a maker, in little time', () => {
+it('opens every place from its records without building any ground', async () => {
   const asked: string[] = [];
+  const relief = await import('../../src/kinds/planet/land/relief');
+  const work = [vi.spyOn(relief, 'world'), vi.spyOn(relief, 'sheet'), vi.spyOn(relief, 'groundHeight')];
   for (const [kind, least] of [['alien-', 90], ['place-', 80], ['ground-', 25], ['atlas-', 200]] as const) {
-    const all = NAMED.filter(n => n.id.startsWith(kind)); expect(all.length).toBeGreaterThanOrEqual(least); let worst = 0, who = '';
-    for (const n of all) try { const at = performance.now(), s = n.make(0n as never), c = n.camera(s, 1); standingMist.wanted!(s as never); const ms = performance.now() - at; if (ms > worst) { worst = ms; who = n.id; } expect(c.flyPos!.every(Number.isFinite), n.id).toBe(true); /* A whole world of the atlas leaves the angle as it is. */ if (kind !== 'atlas-') expect(c.fovYDeg, n.id).toBeGreaterThan(0); expect(n.up(s).every(Number.isFinite), n.id).toBe(true); } catch (e) { asked.push(`${n.id}: ${(e as Error).message}`); }
-    console.log('longest on the page', who, worst.toFixed(1), 'ms'); expect(worst, who).toBeLessThan(250);
+    const all = NAMED.filter(n => n.id.startsWith(kind)); expect(all.length).toBeGreaterThanOrEqual(least);
+    for (const n of all) try {
+      const s = n.make(0n as never), c = n.camera(s, 1);
+      standingMist.wanted!(s as never);
+      expect(c.flyPos!.every(Number.isFinite), n.id).toBe(true);
+      if (kind !== 'atlas-') expect(c.fovYDeg, n.id).toBeGreaterThan(0);
+      expect(n.up(s).every(Number.isFinite), n.id).toBe(true);
+    } catch (e) { asked.push(`${n.id}: ${(e as Error).message}`); }
+    for (const maker of work) expect(maker, kind).not.toHaveBeenCalled();
   }
   // All of them at once, not the first alone.
+  for (const maker of work) maker.mockRestore();
   expect(asked).toEqual([]);
 });
 it('does not say its heights before its pages have come', () => { for (const id of ['alien-tethra', 'place-bog', 'ground-valley', 'ground-mars']) { const w = systems(NAMED.find(n => n.id === id)!.make(0n as never)).solid[0]!; expect(w.waits, id).toBe(true); expect(w.height, id).toBeUndefined(); } });

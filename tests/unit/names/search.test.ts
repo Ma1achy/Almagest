@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { openCatalogue, addressRow } from '../../../src/universe/catalogue';
 import { ETA_NOW } from '../../../src/universe/cosmology';
 import { makeSystem } from '../../../src/universe/systems/make';
@@ -64,7 +64,18 @@ describe('finding', () => {
   });
   it('ends at its count and its time, stops when told, and drops stars that are not sound', async () => {
     expect((await all(f, 'moon', { max: 4 })).hits.length).toBe(4); expect((await all(f, 'planet', { max: 1e9 })).hits.length).toBeLessThanOrEqual(LIMITS.results);
-    const t = performance.now(); expect((await all(new Finder(openCatalogue({ seed: 3 })), 'hottest planet', { time: 1 })).hits).toEqual([]); expect(performance.now() - t).toBeLessThan(2000);
+    const limited = new Finder(openCatalogue({ seed: 3 }));
+    expect((await all(limited, 'hottest planet', { time: 1 })).hits).toEqual([]);
+    limited.move(look);
+    const systems = vi.spyOn(limited, 'system');
+    let ms = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => ms++);
+    try {
+      const answer = await all(limited, 'hottest planet', { time: 1 });
+      expect(answer.hits).toEqual([]);
+      expect(systems).not.toHaveBeenCalled();
+      expect(answer.notes).toEqual(['Stopped after 0 s']);
+    } finally { clock.mockRestore(); systems.mockRestore(); }
     const stop = new AbortController(); let n = 0; for await (const _ of f.ask('planet', { signal: stop.signal })) { if (++n === 2) stop.abort(); } expect(n).toBe(2);
     const g = new Finder(null); g.move({ ...look, galaxy: { scene: 'spiral', seed: 1 }, stars: [{ ...stars[0]!, age: NaN }, { ...stars[1]!, seed: -4 }, { ...stars[2]!, at: [1, 2] as unknown as V3 }, stars[3]!] }); expect((await all(g, 'star')).notes[0]).toMatch(/Among the 1 /);
   });

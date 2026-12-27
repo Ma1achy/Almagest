@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { BareSteer } from '../../src/app/bare-steer';
 import { aimCamera, cameraEye, cameraFocalPx, cameraPlace, enterFlyFromOrbit, projectPoint3DToScreen } from '../../src/core/camera';
+import { madeGalaxy } from '../../src/engine/galaxy-work';
 import { at, convert, type Frame, type Vec3 } from '../../src/core/frames';
 import { viewAxes } from '../../src/core/view-axes';
 import { TURN_ROOM, type BareRequest, type Inquiry } from '../../src/engine/bare-choice';
@@ -22,6 +23,15 @@ import { addressRow, keyOf } from '../../src/universe/catalogue';
 import { pickRows } from '../../src/universe/entries';
 
 const destination = { at: null, seed: 1 };
+
+function farthest(stars: Float32Array) {
+  let row = 0, most = 0;
+  for (let i = 0; i * RADIATIVE_SPLAT_3D_FLOATS < stars.length; i++) {
+    const o = i * RADIATIVE_SPLAT_3D_FLOATS, away = Math.hypot(stars[o]!, stars[o + 1]!, stars[o + 2]!);
+    if (away > most) { most = away; row = i; }
+  }
+  return row;
+}
 
 function track(session: BareSession, steer: BareSteer, frame: Frame, inFlight?: () => void) {
   const { camera } = session, focal = cameraFocalPx(camera);
@@ -243,4 +253,27 @@ it('keeps the same stars and tiles and follows the flight pace through the final
   expect(home().galaxy.stars).toBe(stars);
   expect([...web.tilesHeld]).toContain(tile);
   expect(draw().galaxies).toBeGreaterThan(0);
+}, 120000);
+
+it('finds ground well inside the galaxy when asked from outside it, and arrives with the galaxy behind the world', async () => {
+  const { session, camera, opened, steer, flat } = await skyPage();
+  const made = madeGalaxy(opened.params), stars = made.stars, far: number[] = [];
+  for (let i = 0; i < stars.length; i += RADIATIVE_SPLAT_3D_FLOATS) far.push(Math.hypot(stars[i]!, stars[i + 1]!, stars[i + 2]!));
+  far.sort((a, b) => a - b);
+  Object.assign(flat, { heldStars: () => [stars], structure: made.data.structureCtx, starFrame: opened.address });
+  enterFlyFromOrbit(camera);
+  camera.flyPos = [-16.6, 6, 6.7];
+  camera.place = undefined;
+  expect(await steer.nearestGround()).toBe(true);
+  const travel = session.travel!, star = travel.stars.saved!;
+  expect(Math.hypot(...star.at)).toBeLessThan(far[Math.floor(.75 * far.length)]!);
+  for (let i = 0; steer.flying && i < 60 * 120; i++) steer.step(STILL, 1 / 120);
+  expect(steer.flying).toBe(false);
+  const centre = travel.galaxyCentre(), frame = travel.stars.frame!, back = viewAxes(camera, session.flightFrames(), frame)[2]!;
+  const eye = convert(cameraPlace(camera, session.flightFrames()), frame).offset, way = add(centre, eye, -1);
+  expect(-(back[0]! * way[0] + back[1]! * way[1] + back[2]! * way[2]) / len(way)).toBeGreaterThan(.9);
+
+  // At a star of the rim the next ground is a near one's, not one deep in the disc.
+  const rim = [0, 1, 2].map(a => stars[RADIATIVE_SPLAT_3D_FLOATS * farthest(stars) + a]!), next = travel.nearestGroundedStar(rim)!;
+  expect(Math.hypot(...next.at)).toBeGreaterThan(far[Math.floor(.95 * far.length)]!);
 }, 120000);

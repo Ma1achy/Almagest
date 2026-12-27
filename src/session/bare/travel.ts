@@ -2,6 +2,7 @@ import { cameraFocalPx, cameraPlace, cameraRotationMatrix, mat3ToQuat, orbitRota
 import { at, convert, settle, type Frame, type Vec3 } from '../../core/frames';
 import { drawnOf, systemFrames, type BodyScene } from '../../engine/body/scene';
 import { surfaceOf } from '../../engine/body/system';
+import { RADIATIVE_SPLAT_3D_FLOATS } from '../../makers/galaxy/types';
 import { systemReachM } from '../../engine/body/system-reach';
 import { systemOfFrame } from '../../engine/body/system-records';
 import { groundOf } from '../../engine/surface/frame';
@@ -114,10 +115,20 @@ export class BareTravel {
     return true;
   }
 
+  private placeAmongStars(eye: readonly number[]): readonly number[] {
+    if (this.stars.system) return eye;
+    const far: number[] = [];
+    for (const block of this.renderer.heldStars()) for (let o = 0; o + RADIATIVE_SPLAT_3D_FLOATS <= block.length; o += RADIATIVE_SPLAT_3D_FLOATS) far.push(Math.hypot(block[o]!, block[o + 1]!, block[o + 2]!));
+    far.sort((a, b) => a - b);
+    if (!far.length || Math.hypot(...eye) <= far[Math.floor(.99 * far.length)]!) return eye;
+    const across = Math.hypot(eye[0]!, eye[1]!), half = far[far.length >> 1]!;
+    return across ? [eye[0]! / across * half, eye[1]! / across * half, 0] : [half, 0, 0];
+  }
+
   /** The nearest star about whose worlds there is ground, but for the one one is at. */
   nearestGroundedStar(eye: readonly number[]): SavedSystem | undefined {
     const how = commonIn(this.obs), own = this.stars.saved?.seed;
-    for (const star of this.stars.stars(eye, STARS_SEARCHED)) {
+    for (const star of this.stars.stars(this.placeAmongStars(eye), STARS_SEARCHED)) {
       if (star.seed === own) continue;
       const saved = this.stars.withElements({ ...star, mass: 1, star: true });
       const system = seedSystem(saved, how);

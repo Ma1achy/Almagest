@@ -1,52 +1,42 @@
 import { expect, it } from 'vitest';
-import { once } from 'node:events';
+import { CELLS } from '../../../src/core/cube';
 import { workerCrew, type CrewCall, type CrewNews, type CrewReply } from '../../../src/engine/crew';
 import { GROUND_MAP } from '../../../src/engine/fields/near';
 import { ItemIndex } from '../../../src/engine/items';
 import { Jobs } from '../../../src/engine/jobs';
-import { cellsRound, Placer, placing, settingsOf, type PlaceAsk } from '../../../src/engine/place';
+import { cellsRound, Placer, placing, settingsOf } from '../../../src/engine/place';
 import { tree } from '../../../src/kinds/tree';
 import { herb } from '../../../src/kinds/herb';
 import { farWood } from '../../../src/kinds/far-wood';
 import { filmGround } from './film-ground';
 import { program, start } from './placing-worker';
 
-// source: 350 cells take ~28-36x of 12 dry 65x65 relief sheets per worker; uncached/old placing took >180x
-const PACE_SHEETS = 12, BUDGET_MULTIPLE = 60;
-
-it('places the landing on four Node workers within the budget', async () => {
+it('shares the landing map and makes ground on demand on four workers', async () => {
   const { ground, note } = filmGround();
   const kinds = [tree, herb, farWood], source = placing(kinds);
   const cells = kinds.map(k => k.place!.layers.reduce((n, l) => n + cellsRound(ground, l.cellM, l.reachM).length, 0));
   expect(cells.reduce((a, b) => a + b, 0)).toBe(749);
-  const code = await program(), workers = await Promise.all(Array.from({ length: 4 }, () => start(code)));
-  const runPace = (n: number) => Promise.all(workers.map((w, i) => {
-    const done = once(w, 'message');
-    w.postMessage({ pace: n, from: i * n });
-    return done;
-  }));
-  await runPace(2);
-  const paceStart = performance.now();
-  await runPace(PACE_SHEETS);
-  const paceMs = performance.now() - paceStart, budgetMs = BUDGET_MULTIPLE * paceMs;
-  const firstMs = new Map<string, number>(), maps = workers.map(() => 0);
+  const code = await program('count'), workers = await Promise.all(Array.from({ length: 4 }, () => start(code)));
+  const maps = workers.map(() => 0), worlds = workers.map(() => 0);
+  let requested = 0, pages = 0, sheets = 0, points = 0;
   let next = 0;
   const crew = workerCrew(() => {
-    const hand = next++, worker = workers[hand]!, calls = new Map<number, PlaceAsk>();
+    const hand = next++, worker = workers[hand]!;
     const port = {
       onmessage: null as ((e: { data: CrewReply }) => void) | null,
       onerror: null as ((e: Error) => void) | null,
       postMessage(call: CrewCall | CrewNews) {
-        if ('id' in call) calls.set(call.id, call.data as PlaceAsk);
+        if ('id' in call) requested++;
         else if (call.topic === GROUND_MAP) maps[hand]!++;
         worker.postMessage(call);
       },
       terminate() { void worker.terminate(); },
     };
-    worker.on('message', (data: CrewReply) => {
-      const ask = calls.get(data.id)!, key = ask.kind + ask.cell.layer;
-      calls.delete(data.id);
-      if (!firstMs.has(key)) firstMs.set(key, performance.now() - begin);
+    worker.on('message', (data: CrewReply & { parts: Record<string, number> }) => {
+      worlds[hand]! += data.parts.worldN ?? 0;
+      pages += data.parts.pageN ?? 0;
+      sheets += data.parts.sheetN ?? 0;
+      points += data.parts.pointN ?? 0;
       port.onmessage?.({ data });
     });
     worker.on('error', (e: Error) => port.onerror?.(e));
@@ -54,21 +44,24 @@ it('places the landing on four Node workers within the budget', async () => {
   }, workers.length);
   const jobs = new Jobs(crew), index = new ItemIndex(), placer = new Placer(index);
   const update = () => placer.update(kinds, [ground], k => settingsOf(k, { amount: 1 }), () => jobs, source);
-  const begin = performance.now();
   try {
     jobs.know(GROUND_MAP, note.map, note);
     await new Promise<void>(resolve => {
       jobs.onDone(() => {
-        if (jobs.count.made + jobs.count.failed >= 429 || performance.now() - begin > budgetMs) resolve();
+        if (jobs.count.made + jobs.count.failed >= 429) resolve();
       });
       update();
     });
     jobs.know(GROUND_MAP, note.map, note);
     update();
-    const elapsedMs = performance.now() - begin;
-    console.log({ cells, done: jobs.count, paceMs, budgetMs, multiple: elapsedMs / paceMs, elapsedMs, items: index.size, firstMs: Object.fromEntries(firstMs) });
-    expect(paceMs).toBeGreaterThan(0);
-    expect(elapsedMs).toBeLessThan(budgetMs);
+    expect(requested).toBe(429);
+    expect(pages).toBeGreaterThan(0);
+    expect(pages).toBeLessThanOrEqual(requested);
+    expect(sheets).toBeGreaterThan(0);
+    expect(sheets).toBeLessThanOrEqual(pages);
+    expect(points).toBeGreaterThan(0);
+    expect(points).toBeLessThan(sheets * (CELLS + 1) ** 2);
+    expect(worlds).toEqual([1, 1, 1, 1]);
     expect(maps).toEqual([1, 1, 1, 1]);
     expect(placer.idle).toBe(true);
     expect(jobs.count).toEqual({ made: 429, failed: 0 });

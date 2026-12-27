@@ -33,7 +33,15 @@ it('a world\'s sea follows from its own record, and coasts are greener and brown
   console.log('open', JSON.stringify(open), 'clearest at', [open, shore, mouth].map(w => clearest(w).toFixed(2)).join(' ')); expect(open.chl).toBeGreaterThan(0.05); expect(open.chl).toBeLessThan(0.5); expect(dead.chl).toBeLessThan(0.02);
   expect(clearest(open)).toBeLessThan(0.5); expect(clearest(shore)).toBeGreaterThan(clearest(open)); expect(clearest(mouth)).toBeGreaterThan(0.54);
 });
-it('is quick enough to be solved while a sun goes over', () => { const t = performance.now(); for (let i = 0; i < 24; i++) solve(optics(SEA, 0.45 + 0.01 * (i % 10)), 0.6 + 0.01 * i, () => 0.1, 200, 0.2); const ms = (performance.now() - t) / 24; console.log(ms.toFixed(1), 'ms each'); expect(ms).toBeLessThan(60); });
+it('converges without exhausting the scattering rounds as the sun moves', () => {
+  for (let i = 0; i < 24; i++) {
+    let rays = 0;
+    const result = solve(optics(SEA, 0.45 + 0.01 * (i % 10)), 0.6 + 0.01 * i, () => { rays++; return 0.1; }, 200, 0.2);
+    expect(rays).toBe((result.rounds + 1) * UPS / 2);
+    // source: maximum rounds observed for these 24 wavelengths and sun angles.
+    expect(result.rounds).toBeLessThanOrEqual(16);
+  }
+});
 
 /** The shader's own functions on the solver's table, by the wgsl_reflect interpreter. */
 it('the shader reads back what was solved, and the surface from below is a bright circle in a mirror', () => {

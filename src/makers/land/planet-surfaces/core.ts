@@ -108,7 +108,7 @@ export function fbm(p: V3, l0: number, a0: number, H: number, texel: number, see
 }
 
 /** Cellular pattern in the 3D lattice: nearest and second nearest distances in cells, and the id of the nearest. */
-export const cell = { f1: 0, f2: 0, id: 0, edge: 0 };
+export const cell = { f1: 0, f2: 0, id: 0, edge: 0, toMiddle: [0, 0, 0] as V3 };
 export function cells(x: number, y: number, z: number, seed: number): number {
   const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
   let a = 1e9, b = 1e9, id = 0, ax = 0, ay = 0, az = 0, bx = 0, by = 0, bz = 0;
@@ -119,6 +119,7 @@ export function cells(x: number, y: number, z: number, seed: number): number {
     if (d < a) { b = a; bx = ax; by = ay; bz = az; a = d; id = h; ax = px; ay = py; az = pz; } else if (d < b) { b = d; bx = px; by = py; bz = pz; }
   }
   cell.f1 = Math.sqrt(a); cell.f2 = Math.sqrt(b); cell.id = id;
+  cell.toMiddle[0] = ax; cell.toMiddle[1] = ay; cell.toMiddle[2] = az;
   const l = Math.hypot(bx - ax, by - ay, bz - az) || 1;
   cell.edge = (b - a) / (2 * l);        // distance to the wall between the two
   return cell.f1;

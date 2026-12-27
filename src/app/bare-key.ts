@@ -28,7 +28,7 @@ export function viewKey(view: View, levels: Record<number, number> = {}, reading
     // source: engine/flat-stars.ts, the colours of its three lists
     { label: 'Star of the catalogue', colour: css(0xffffffff) },
     { label: 'Star every eye sees', colour: css(0xffffd8ad) },
-    { label: 'Near star of one cell', colour: css(0xff9bf4b1) },
+    { label: 'Near star of one cell', colour: css(0xffa0a0ff) },
     { label: 'Sun (cross), coloured by heat' },
     { label: 'Planet (disc)', colour: css(planetColour) },
     { label: 'Moon (diamond)', colour: css(moonColour) },

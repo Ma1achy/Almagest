@@ -62,6 +62,17 @@ it('gives one answer for every field on the page and to the tool', async () => {
   await expect(ask(quiet(), 'view field no.such')).rejects.toThrow('No field');
 });
 
+it('puts a field away when any view is chosen, the plain one too', async () => {
+  vi.stubGlobal('__ALMAGEST_VERSION__', '0');
+  for (const next of ['bare', 'volume']) {
+    const session = quiet();
+    await ask(session, 'view field planet.warmth');
+    expect(session.debug.fields?.list).toHaveLength(1);
+    await ask(session, 'view ' + next);
+    expect(session.debug.fields, next).toBeUndefined();
+  }
+});
+
 it('has a handler for every verb of the bare engine that the tool does not answer itself', () => {
   const byTool = ['help', 'open', 'close', 'mcp', 'compare', 'diff', 'stats', 'sheet', 'shader'];
   expect([...Object.keys(served), ...plugs.flatMap(p => (p.verbs ?? []).map(v => v.name))].sort()).toEqual(Object.keys(onBare).filter(name => !byTool.includes(name)).sort());
