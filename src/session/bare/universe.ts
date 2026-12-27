@@ -8,12 +8,11 @@ import { webLevel, type WebSelection } from '../../engine/level-web';
 import type { WebSea } from '../../engine/web-sea';
 import type { WebTree } from '../../engine/web-tree';
 import type { OpenGalaxies } from './galaxies';
-import type { Around } from './levels';
 import type { SystemCharts } from './system-charts';
 
 export interface Web { readonly tree: WebTree; readonly sea?: WebSea; readonly space: FlatSpace; readonly sent?: Set<number>; readonly late?: number; readonly coming?: number; readonly growsUntilS?: number; readonly faults?: readonly string[] }
 
-export class OpenUniverse implements Around {
+export class OpenUniverse {
   get roots() { return this.web.sea ? ['web', 'sea'] : ['web']; }
   deliveries?: number;
   constructor(private readonly web: Web, private readonly galaxies: OpenGalaxies, public charts?: SystemCharts) {}
@@ -25,7 +24,6 @@ export class OpenUniverse implements Around {
     if (data.systemRecords?.size && !this.charts) broken('Load SystemCharts before selecting orbits');
     this.charts?.begin(data);
   }
-  news(data: BareRequest) { return !!data.systemRecords; }
   levels(_: BareRequest, camera: CameraState, selection: WebSelection) {
     const { tree, sea, space, sent } = this.web;
     selection.growsUntilS = this.web.growsUntilS;

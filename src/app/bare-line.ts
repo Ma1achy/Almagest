@@ -20,9 +20,9 @@ export function watchFrames(session: BareSession) {
       }
     }).observe({ type });
   }
-  chipTimes.hear = (frame, ms) => { frameRing.chip(frame, ms); };
+  chipTimes.onChipTime = (frame, ms) => { frameRing.chip(frame, ms); };
   const compiling = new Map<string, number>();
-  shaders.hear = (label, made) => {
+  shaders.onShaderProgress = (label, made) => {
     if (!made) { compiling.set(label, performance.now()); return; }
     const began = compiling.get(label);
     if (began !== undefined) spanLog.note({ lane: 'compiling', name: label, startMs: began, ms: performance.now() - began });

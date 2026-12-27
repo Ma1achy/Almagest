@@ -1,3 +1,4 @@
+import { openWeb } from './open-web';
 import { expect, it, vi } from 'vitest';
 import { defaultCamera } from '../../src/core/camera';
 import { DEBUG } from '../../src/engine/config/debug-overlay';
@@ -57,14 +58,14 @@ it('stands plants and stones in the one tree where they stood, from their own ca
   const picture = () => {
     const data: BareRequest = { address: 'home', time: 0n, camera, frames, viewChanged: true, debug: { ...DEBUG } };
     worlds.begin(data);
-    const { roots, levels } = worldLevels(data, { worlds, selection: new StarSelection(), webSelection: emptyWebSelection(), bodies: null });
-    return { roots, levels: Object.keys(levels) };
+    const { roots, levels } = worldLevels(data, { around: openWeb(), worlds, selection: new StarSelection(), webSelection: emptyWebSelection(), bodies: null });
+    return { roots, levels: Object.keys(levels).sort() };
   };
-  expect(picture()).toEqual({ roots: ['systems'], levels: ['stars', 'systems'] });
+  expect(picture()).toEqual({ roots: ['web', 'systems'], levels: ['web', 'galaxies', 'stars', 'systems'].sort() });
   worlds.start();
   expect(worlds.late).toEqual(['things']);
   await vi.waitFor(() => { expect(worlds.late).toEqual([]); }, 60_000);
-  expect(picture()).toEqual({ roots: ['systems', 'things'], levels: ['stars', 'systems', 'things'] });
+  expect(picture()).toEqual({ roots: ['web', 'systems', 'things'], levels: ['web', 'galaxies', 'stars', 'systems', 'things'].sort() });
   expect(worlds.faults).toEqual([]);
 }, 90_000);
 

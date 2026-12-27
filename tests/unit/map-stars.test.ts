@@ -152,7 +152,6 @@ it('keeps the light on opening the map and restores the whole procedural galaxy 
   const radius = unitsFromKpc(world.radiusM * system.frame.unitPc / PC_PER_KPC);
   const ground = view(radius, direction);
   const before = draw({ ...ground, aim: undefined });
-  // source: ui/engine.ts fit and toStep, world map.
   const half = Math.atan(Math.min(ground.width, ground.height) / 2 / cameraFocalPx(ground));
   const opened = draw(view(radius / Math.sin(.74 * half), direction));
   expect(before.flux).toBeGreaterThan(0);

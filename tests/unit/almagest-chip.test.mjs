@@ -20,28 +20,28 @@ const fakePage = () => {
 };
 
 it('probes the bare page on the chip at a quarter and a half of the size asked, with no march', async () => {
-  const page = fakePage(), tools = { published: async () => ({ run() {} }), offscreen: async () => 'OFF', permitted() {},
+  const page = fakePage(), tools = { published: async () => ({ run() {} }), permitted() {},
     async probe(draw, costs, { state }) { for (const scale of [0.25, 0.5]) { await draw(scale); await costs(); } page.seen.push(state); } };
   await barePage({ page, chip: true, size: { width: 1512, height: 945 }, url: '', flags: {}, close() {}, state: 'guard', lock: { touch() {} }, browser: { on() {} } }, tools);
   expect(page.seen).toEqual(['1512x945', '378x237', '756x473', 'guard', '1512x945']);
   expect(bareGuard('job', 'build')).toMatchObject({ march: false, probing: true, job: 'job' });
 });
 
-it('draws into a texture of its own in software, at the size asked, and does not probe', async () => {
+it('uses the page canvas in software at the size asked, without an injected driver or probe', async () => {
   const page = fakePage();
   await barePage({ page, chip: false, size: { width: 320, height: 200 }, url: '', flags: {}, close() {} },
-    { published: async () => ({}), offscreen: async () => 'OFFSCREEN', probe: () => { throw Error('probed'); } });
-  expect(page.seen).toEqual(['320x200', 'OFFSCREEN']);
+    { published: async () => ({}), probe: () => { throw Error('probed'); } });
+  expect(page.seen).toEqual(['320x200']);
 });
 
 it('asks the bare page for its own buffers and textures, never the raw ones', async () => {
   const asked = [], page = { on() {}, async goto() {}, url: () => 'http://127.0.0.1:1/', async waitForFunction() {},
     async evaluate(_, words) { asked.push(words.join(' ')); return { at: { build: 'b', settings: { engine: 'bare' } }, value: { rows: [] } }; } };
-  const host = await published(page, 'http://127.0.0.1:1/', { bare: true }, () => {});
+  const host = await published(page, 'http://127.0.0.1:1/', {}, () => {});
   const { parse } = await import('../../src/ui/verbs.mjs');
-  await host.run(parse(['buffer', 'read', 'Marks', '--bare']));
-  await host.run(parse(['texture', 'list', '--bare']));
-  expect(asked.slice(1)).toEqual(['buffer read Marks --bare', 'texture list --bare']);
+  await host.run(parse(['buffer', 'read', 'Marks']));
+  await host.run(parse(['texture', 'list']));
+  expect(asked.slice(1)).toEqual(['buffer read Marks', 'texture list']);
 });
 
 it('shows depth over its own reach, where a fourth root left it black', () => {
@@ -87,8 +87,8 @@ it('films the bare engine with its own verbs and pictures', async () => {
   writeFileSync('.film-test.json', JSON.stringify(['turn 5 0', ['lens 2', 'time step 1']]));
   const ran = [];
   try {
-    const out = await bareFilm(async ask => { ran.push([ask.name, ...ask.args, ask.flags.bare ? 'bare' : 'OLD'].join(' ')); }, {}, ['.film-test.json']);
-    expect(ran).toEqual(['turn 5 0 bare', 'look bare', 'lens 2 bare', 'time step 1 bare', 'look bare']);
+    const out = await bareFilm(async ask => { ran.push([ask.name, ...ask.args].join(' ')); }, {}, ['.film-test.json']);
+    expect(ran).toEqual(['turn 5 0', 'look', 'lens 2', 'time step 1', 'look']);
     expect(out).toMatchObject({ engine: 'bare', frames: ['film-0001.png', 'film-0002.png'] });
   } finally { unlinkSync('.film-test.json'); }
 });
@@ -109,19 +109,19 @@ it('films a bare visit with the bare engine, never the old one', async () => {
     children.push(child);
     return child;
   };
-  const tool = await served({ bare: true, on: 'twin', close() {} }, spawnJob);
+  const tool = await served({ on: 'twin', close() {} }, spawnJob);
   expect((await tool('do', { verb: 'film', args: ['["turn 1 0"]'] })).error).toMatch(/Open a visit first/);
   expect(children).toEqual([]);
-  await tool('open', { bare: true });
+  await tool('open', {});
   expect((await tool('do', { verb: 'film', args: ['["turn 1 0"]'] })).data).toMatchObject({ engine: 'bare' });
-  expect(children[0].words).toContain('--bare');
+  expect(children[0].words).not.toContain('--bare');
   await tool('close', {});
 });
 
 it('takes back the files it handed out when the visit closes', async () => {
   const png = Buffer.from(await pngOf(new Uint8Array(4).fill(7), 1, 1)).toString('base64');
-  const tool = await served({ bare: true, on: 'soft', close() {}, run: async () => ({ png, width: 1, height: 1 }) });
-  await tool('open', { bare: true });
+  const tool = await served({ on: 'soft', close() {}, run: async () => ({ png, width: 1, height: 1 }) });
+  await tool('open', {});
   const { data } = await tool('look', {});
   expect(existsSync(data.out)).toBe(true);
   await tool('close', {});

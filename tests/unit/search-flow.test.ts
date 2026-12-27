@@ -24,7 +24,7 @@ async function visit(record: GalaxyRecord) {
   const camera = { ...defaultCamera(1920, 1080), mode: 'fly', fovYDeg: 25, flyPos: [0, 0, 12], flyQuat: [0, 0, 0, 1] };
   const host = { params: ensureParamDefaults(structuredClone(PRESETS.spiral) as ProceduralGalaxyParams),
     camera, obs: { ...makeDefaultObs(), redshiftZ: 0, enableDeepField: true, skyBudgetBytes: count * LIST_BYTES },
-    renderer: { universe: null, bare: true, sceneState: () => 'shown' }, markDirty() {} } as unknown as Host;
+    renderer: { universe: null, sceneState: () => 'shown' }, markDirty() {} } as unknown as Host;
   let id = 0;
   const post: Post = { onmessage: null, postMessage(m) {
     const c = m as Call;

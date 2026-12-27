@@ -1,26 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
-import { sampleDust, terminationRates } from './dust-wgsl';
 import { PRESETS } from './measured';
 import { emitFractalDustSubsystem } from '../../src/makers/galaxy/subsystems/fractal-dust';
 import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
 import { SplatBufferWriter } from '../../src/makers/galaxy/subsystems/writer';
 
-// These pre-G2 byte/height oracles describe the explicit g2=0 control.
 vi.mock('../../src/makers/galaxy/physics/galaxy-model', async original => ({
   ...await original<typeof import('../../src/makers/galaxy/physics/galaxy-model')>(), USE_GAS_FIELD: false,
 }));
 
 describe('volumetric dust', () => {
-  it('keeps the clearest band visible and always integrates the full column for maps', () => {
-    expect(terminationRates()).toEqual(Float32Array.of(0.2, 0.2, 0.2, 0, 0));
-  });
-
-  it.each([0, .01, .5, 1, 4, 7, 12, 24])('uses just the foreground column for a star at depth %f', depth => {
-    const result = sampleDust(depth);
-    expect(result[0]).toBeCloseTo(Math.min(depth, 7), 5);
-    expect(result[1]).toBeCloseTo(Math.exp(-Math.min(depth,7)), 5);
-  });
-
   it.each([1600, 7200])(
     'keeps the cold layer inside the target height range at pool size %i',
     (count) => {
@@ -53,8 +41,6 @@ describe('volumetric dust', () => {
       expect(ratio).toBeLessThan(0.5);
     },
   );
-  // D1 integrals after changing the shared shock, fork and spur geometry. Include a partially
-  // activated rank and pools either side of the density scaling pivot.
   it.each([
     [128, 0.1, 0.16983820413017336],
     [1600, 0.6, 1.4774362665772787],

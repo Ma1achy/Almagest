@@ -20,8 +20,7 @@ import type {
   TidalMap,
 } from '../../src/makers/galaxy/scene/deformation';
 import type { buildGalaxyScene, GalaxySpec } from '../../src/makers/galaxy/scene/galaxy-spec';
-import type { RendererSession } from '../../src/session/renderer-session';
-import type { LinearReadbackOptions } from '../../src/engine/camera/readback';
+import type { LinearReadback as Result, LinearReadbackOptions } from '../../src/engine/camera/readback';
 
 describe('renderer contracts', () => {
   it('keeps current scene producers and transport modes compatible', () => {
@@ -36,7 +35,6 @@ describe('renderer contracts', () => {
   });
 
   it('keeps J1 readback limited to the two implemented linear taps', () => {
-    type Result = Awaited<ReturnType<RendererSession['readback']>>;
     expectTypeOf<LinearReadbackOptions['stage']>().toEqualTypeOf<SessionLinearTap | undefined>();
     expectTypeOf<Result['stage']>().toEqualTypeOf<SessionLinearTap>();
     expectTypeOf<Result['fluxUnit']>().toEqualTypeOf<'nMgy/px' | 'dimensionless'>();

@@ -261,12 +261,23 @@ export async function look(s: BareSession, waits: Waits, mostMs?: number) {
   } finally { taken.drop(); }
 }
 
-export function dump(s: BareSession, kind: string) {
+const bodyUnits = { mass: 'kg', radius: 'm', temperature: 'K', day: 's', tilt: 'rad', lean: 'rad', turn: 'rad', warmth: 'K', air: 'Pa' } as const;
+function bodiesOf(s: BareSession, asked: string | undefined) {
+  const bodies = s.travel?.targets;
+  if (!bodies) return usage('Visit a star first with go star');
+  const names = asked?.split(',');
+  const wrong = names?.find(name => !bodies.some(b => name in b));
+  if (wrong) usage(`A body has no ${wrong}. It has ${Object.keys(bodies[0]!).join(', ')}`);
+  const rows = bodies.map(b => names ? Object.fromEntries(Object.entries(b).filter(([name]) => names.includes(name))) : { ...b });
+  const units = Object.fromEntries(Object.entries(bodyUnits).filter(([name]) => !names || names.includes(name)));
+  return { rows, units, summary: { count: rows.length } };
+}
+export function dump(s: BareSession, kind: string, fields?: string) {
   const flat = flatOf(s), answer = flat.answer;
   if (kind === 'chosen') return answer?.reading.made ? answer.reading.choices : usage('Choices are kept for a held frame. Run stop first');
   if (kind === 'queue') return answer?.queue ?? { note: 'no queue of jobs in this worker: nothing near enough to need one' };
   if (kind === 'spaces') return flat.scene.spaces.map((space, i) => ({ space: i, frame: space.frame.id, cell: space.cell }));
-  if (kind === 'bodies') return s.travel?.targets.map(b => ({ ...b })) ?? usage('Visit a star first with go star');
+  if (kind === 'bodies') return bodiesOf(s, fields);
   if (kind === 'system') return s.travel?.stars.system ?? usage('Visit a star first with go star');
   usage('Choose chosen, queue, spaces, bodies or system');
 }

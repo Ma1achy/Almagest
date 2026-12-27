@@ -1,18 +1,10 @@
 import { expect, it } from 'vitest';
-import { KINDS } from '../../src/kinds';
 import { WORLD_KINDS } from '../../src/kinds/world';
 import { barePage, read, worldOfKinds } from '../../tools/rules.mjs';
 
-it('has one drawing for every kind of the world, in the same order, and no drawing in the world', () => {
-  expect(KINDS.map(k => k.id)).toEqual(WORLD_KINDS.map(k => k.id));
-  for (const [n, k] of WORLD_KINDS.entries()) {
-    expect(k.gpu, k.id).toBeUndefined();
-    expect(KINDS[n]!.gpu.wgsl.length).toBeGreaterThan(100);
-    expect(KINDS[n]!.place?.items).toBe(k.place?.items);
-    expect(KINDS[n]!.levels).toBe(k.levels);
-    expect(KINDS[n]!.jobs).toBe(k.jobs);
-    expect(KINDS[n]!.grows).toBe(k.grows);
-  }
+it('keeps each kind once and its drawing out of the world', () => {
+  expect(new Set(WORLD_KINDS.map(k => k.id)).size).toBe(WORLD_KINDS.length);
+  for (const k of WORLD_KINDS) expect(k.gpu, k.id).toBeUndefined();
 });
 
 it('lets no plain file of a kind reach a shader or the device', () => {

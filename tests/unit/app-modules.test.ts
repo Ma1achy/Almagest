@@ -49,7 +49,7 @@ describe('the app\'s modules', () => {
 
   afterEach(() => { vi.unstubAllGlobals(); });
   // Each by itself: whichever file a page or a worker starts with, its imports must stand.
-  it('load from the renderer\'s and every worker\'s entry', async () => {
+  it('load from the session\'s and every worker\'s entry', async () => {
     const workers = files.filter((f) => /worker\.ts$/.test(f));
     expect(workers.length).toBeGreaterThan(0);
     vi.stubGlobal('self', { postMessage() {}, addEventListener() {}, location: { href: 'http://localhost/' } });
@@ -57,7 +57,7 @@ describe('the app\'s modules', () => {
     vi.stubGlobal('AudioWorkletProcessor', class {});
     vi.stubGlobal('registerProcessor', () => {});
     vi.stubGlobal('sampleRate', 48000);
-    for (const f of [...workers, join(src, 'session/renderer-session.ts')]) {
+    for (const f of [...workers, join(src, 'session/bare/session.ts')]) {
       vi.resetModules();
       await expect(import(f), relative(src, f)).resolves.toBeDefined();
     }

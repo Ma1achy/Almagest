@@ -1,4 +1,4 @@
-import type { Start } from '../session/universe';
+import type { Start } from '../session/first-galaxy';
 import { LEFT, readLeft, readView, type Left } from './left';
 import { commonIn, setCommon, type Settings } from '../universe/common';
 import { cloneChange, soundChange, type ChangeRecord } from '../names/changes';

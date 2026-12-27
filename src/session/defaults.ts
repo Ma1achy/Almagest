@@ -1,5 +1,4 @@
 import { luminosityDistanceMpc } from '../universe/scene-cosmology';
-// Shared app and headless defaults. Preserve the key order used by session serialisation.
 
 import { USE_GALAXY_POTENTIAL } from '../makers/galaxy/physics/galaxy-model';
 import { DEBUG } from '../engine/config/debug-overlay';

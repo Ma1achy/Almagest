@@ -3,8 +3,7 @@ import ts from 'typescript';
 import { treeOf } from './parsed.mjs';
 import { suffixesOf } from './suffixes.mjs';
 
-export const NEW_ENTRIES = ['src/app/bare.ts', 'src/app/bare-flight.ts', 'src/app/flight.worker.ts'];
-export const OLD_ENTRIES = ['src/main.ts', 'src/headless.ts'];
+export const NEW_ENTRIES = ['src/app/bare.ts'];
 
 const DEVICE_TEXT = /\bGPU(?:Device|Queue|Buffer|Texture|CommandEncoder|ComputePassEncoder|RenderPassEncoder|RenderBundleEncoder|CommandBuffer)\b|\.(?:createBuffer|createTexture|createSampler|createShaderModule|createBindGroup|createBindGroupLayout|createPipelineLayout|createComputePipeline|createComputePipelineAsync|createRenderPipeline|createRenderPipelineAsync|createCommandEncoder|createRenderBundleEncoder|createQuerySet|createView|writeBuffer|writeTexture|beginComputePass|beginRenderPass|setPipeline|setBindGroup|dispatchWorkgroups|drawIndexed|mapAsync|onSubmittedWorkDone)\b/;
 
@@ -93,7 +92,6 @@ export function runtimeGraph(files, includeTypes = false) {
     valueImporters,
     reachFrom,
     newReach: reachFrom(NEW_ENTRIES),
-    oldReach: reachFrom(OLD_ENTRIES),
   };
 }
 
@@ -113,11 +111,7 @@ function mixesPureExportsWithGpu(file, text) {
   return pureValueExports > 0 && (gpuExports > 0 || pureValueExports >= 2);
 }
 
-function mendFor(rule, file, files, graph, reach) {
-  if (reach === 'old-only') return 'delete with the old engine';
-  if (reach === 'unreached' && (/\/old\//.test(file) || /^src\/(?:app\/(?:measure|bench)|engine\/(?:drawn|study)|guide)\//.test(file) || rule === 'twin-idle')) {
-    return 'delete with the old engine';
-  }
+function mendFor(rule, file, files, graph) {
   const text = files.get(file) ?? '';
   switch (rule) {
     case 'gpu':
@@ -132,7 +126,6 @@ function mendFor(rule, file, files, graph, reach) {
     case 'short':
       return 'rename';
     case 'twin-idle':
-      return 'delete with the old engine';
     case 'suffix':
     case 'worker-import':
     case 'worker-window':
@@ -181,20 +174,20 @@ export function triageRules(files, list, found) {
     const prefix = item.key.slice(0, item.key.indexOf(': '));
     const file = place?.file ?? (files.has(prefix) ? prefix : byNear.get(prefix)) ?? prefix;
     const line = place?.line ?? 1;
-    const reach = graph.newReach.has(file) ? 'new' : graph.oldReach.has(file) ? 'old-only' : 'unreached';
-    const mend = mendFor(item.rule, file, files, graph, reach);
+    const reach = graph.newReach.has(file) ? 'new' : 'unreached';
+    const mend = mendFor(item.rule, file, files, graph);
     return { rule: item.rule, key: item.key, file, line, reach, mend, ...(item.held ? { held: item.held } : {}) };
   });
 
   const byKind = {};
   const byMend = {};
-  const totals = { total: rows.length, new: 0, 'old-only': 0, unreached: 0 };
+  const totals = { total: rows.length, new: 0, unreached: 0 };
   for (const r of rows) {
     totals[r.reach]++;
-    const k = (byKind[r.rule] ??= { total: 0, new: 0, 'old-only': 0, unreached: 0, rename: 0, 'take apart': 0, 'delete with the old engine': 0 });
+    const k = (byKind[r.rule] ??= { total: 0, new: 0, unreached: 0, rename: 0, 'take apart': 0 });
     k.total++;
     k[r.reach]++;
-    const bucket = r.mend.startsWith('rename') ? 'rename' : r.mend.startsWith('delete') ? 'delete with the old engine' : 'take apart';
+    const bucket = r.mend.startsWith('rename') ? 'rename' : 'take apart';
     k[bucket]++;
     byMend[r.mend] = (byMend[r.mend] ?? 0) + 1;
   }

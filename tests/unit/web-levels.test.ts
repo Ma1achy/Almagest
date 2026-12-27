@@ -1,14 +1,8 @@
-import { localWorkers } from './flight-workers';
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { bareReading } from '../../src/app/bare-picture';
-import { prepareFlight } from '../../src/app/flight-frames';
-import { flightPanel } from '../../src/app/flight-panel';
-import { FlightScene, type FlightRow } from '../../src/app/flight-scene';
 import { cameraFocalPx, cameraRotationMatrix, defaultCamera, mat3ToQuat, type CameraState } from '../../src/core/camera';
 import { universeFrame, UNIVERSE_CELL_PC, type Vec3 } from '../../src/core/frames';
-import type { BareRenderer } from '../../src/engine/bare';
-import { FlatHost, FlatScene } from '../../src/engine/flat';
+import { FlatScene } from '../../src/engine/flat';
 import { NEAR_M } from '../../src/engine/flat-view';
 import { emptyWebSelection, webFrustum, webLevel } from '../../src/engine/level-web';
 import code from '../../src/engine/shaders/flat.wgsl?raw';
@@ -17,9 +11,7 @@ import { mpcToMetres, WebTree, type WebCell } from '../../src/engine/web-tree';
 import { makeFrame } from '../../src/engine/world-frame';
 import { loadWeb } from '../../src/session/flight-load';
 import { webCentreMpc } from '../../src/session/flight-web';
-import { GLYPHS } from '../../src/ui/dots';
 import { openCatalogue, placeOf } from '../../src/universe/catalogue';
-import { simulated } from './bare-device';
 
 function flyCameraAt(root: ReturnType<typeof universeFrame>, eyeMpc: Vec3, lookAtMpc: Vec3, width = 1920, height = 1080, fovYDeg = 60): CameraState {
   const dx = lookAtMpc[0] - eyeMpc[0], dy = lookAtMpc[1] - eyeMpc[1], dz = lookAtMpc[2] - eyeMpc[2];
@@ -237,117 +229,3 @@ it('opens a cell at 1 pixel of error, emerges marks out of the parent place in f
     }
   }
 }, 120_000);
-
-it('bounds web cell visits per flight step, uploads cells once, keeps GPU bytes proportional to drawn marks, and formats both panels', async () => {
-  const sky = openCatalogue({ seed: 1 });
-  let clock = 0;
-  const { destination, universeFlight } = await import('../../src/session/universe-flight');
-  const { flightFrames } = await import('../../src/app/flight-frames');
-  const { mpcOf } = await import('../../src/universe/catalogue');
-  const preparation: { part: string; worker: string; madeMs: number }[] = [];
-  const { route: goal, stars } = await destination(sky, part => {
-    preparation.push({ part, worker: 'Test', madeMs: 1 });
-  });
-  const origin = placeOf(webCentreMpc).cell;
-  const webTree = new WebTree(origin);
-  const loads = loadWeb(sky, 'Test', () => ++clock, (cell, rows) => webTree.addTile(cell, rows), 48, webCentreMpc);
-  const before = loads.at(-1)!.total;
-  const groupMpc = mpcOf(goal.web.group.galaxy.place);
-  for (const cell of loadWeb(sky, 'Test', () => ++clock, (c, rows) => webTree.addTile(c, rows), 16, groupMpc)) {
-    loads.push({ ...cell, total: before + cell.total });
-  }
-  webTree.ensureBuilt();
-  const knownBytes = webTree.count * 48;
-
-  const width = 1920, height = 1080, fps = 30;
-  const film = flightFrames(sky, goal, stars, width, height, fps, loads, preparation, webTree);
-  localWorkers([]);
-  const flight = new FlightScene(film, film.webSpace, GLYPHS);
-  const path = universeFlight(goal, fps);
-
-  const { device, canvas, write } = simulated();
-  const host = await FlatHost.create(device, canvas);
-  const page = new FlatScene(GLYPHS);
-
-  const webStages = ['web', 'filament', 'cluster', 'void', 'group'] as const;
-  let lastRow: FlightRow | undefined;
-  for (const stage of webStages) {
-    const leg = path.legs.find(l => l.stage === stage)!;
-    const midFrame = Math.floor(0.5 * (leg.first + leg.last));
-    const moved = await flight.move(midFrame);
-    lastRow = moved.row;
-    const transfer: ArrayBuffer[] = [];
-    page.apply({ spaces: flight.out.spaces, edits: flight.out.take(transfer) });
-    expect(moved.web).toBeDefined();
-    host.webMarks.update(moved.web!, page.marks.stride);
-    expect(host.draw(page, moved.camera, moved.frames, true)).toBe(true);
-    console.log(
-      `Flight stage ${stage} (frame ${midFrame}): drawn=${moved.row.galaxies} standsFor=${moved.row.standsFor} chipBytes=${host.webMarks.bytes} passes=${host.webMarks.passCount}`,
-    );
-
-    expect(moved.row.galaxies).toBeGreaterThan(0);
-    expect(moved.row.galaxies).toBeLessThan(webTree.count);
-    expect(moved.row.standsFor).toBeGreaterThanOrEqual(moved.row.galaxies);
-    checkNoAncestorDrawnBesideChild(moved.chosenWeb);
-    expect(host.webMarks.passCount).toBe(1);
-    expect(moved.row.galaxies * 48).toBeLessThan(knownBytes * 0.5);
-    expect(host.webMarks.bytes).toBeLessThan(knownBytes * 0.8);
-
-    write.mockClear();
-    const nextStep = await flight.move(midFrame);
-    expect(nextStep.web!.words).toBeUndefined();
-    expect(nextStep.web!.spans).toBeUndefined();
-    host.webMarks.update(nextStep.web!, page.marks.stride);
-    expect(write).not.toHaveBeenCalled();
-  }
-
-  const mockFlat = {
-    numbers: {
-      error: '', late: 0, framesPerSecond: 60, p99Ms: 1.5, worstMs: 1.8, firstMs: 10,
-      replies: 5, requests: 5, movingFrames: 4, skipped: 0, pageMs: 0.4, advanceMs: 0.1, prepareMs: 0.1,
-      chooseMs: 0.2, receiveMs: 0.1, workerMs: 0.5, visited: 120, galaxies: 12345, standsFor: 6070000,
-      patches: 0, things: 0,
-    },
-    startup: { deviceMs: 1, openMs: 2, recordMs: 3, firstWorkerMs: 4, firstReceiveMs: 1, firstDrawMs: 1, detailMs: 12 },
-    host: { offscreen: false, stats: host.stats, time: { ms: 0.8 } },
-  } as unknown as BareRenderer;
-  expect(bareReading(mockFlat)).toContain('galaxies drawn 12345, stand for 6070000');
-  const panelLines: string[] = [];
-  const panelScene = new FlatScene(GLYPHS);
-  const writeText = panelScene.text.bind(panelScene);
-  panelScene.text = (f, p, t, c, x, y, d) => { panelLines.push(t); writeText(f, p, t, c, x, y, d); };
-  flightPanel(panelScene, { width, height }, lastRow!, []);
-  expect(panelLines).toContain(`galaxies drawn ${lastRow!.galaxies}, stand for ${lastRow!.standsFor}`);
-
-  const root = goal.root, space = film.webSpace;
-  const sent = new Set<number>();
-  const budget = 8192;
-  let visits = 0;
-  const cellOf = webTree.cellOf.bind(webTree);
-  webTree.cellOf = (...args) => { visits++; return cellOf(...args); };
-  const stepScene = new FlatScene();
-  for (let i = 0; i < 60; i++) {
-    visits = 0;
-    const cycle = i % 40;
-    const k = cycle <= 20 ? cycle : 40 - cycle;
-    const angle = -0.04 + 0.004 * k;
-    const cam = flyCameraAt(root, [128, 128, 145], [128 + 30 * Math.sin(angle), 128, 115 - 30 * Math.cos(angle)], 1920, 1080, 60);
-    const sel = emptyWebSelection();
-    const world = {
-      roots: ['web'], spaces: [space],
-      levels: { web: webLevel({ tree: webTree, space, camera: cam, selection: sel, sent }) },
-    };
-    const frames = { scene: root, known: [root] };
-    const reading = makeFrame(world, { address: 'web', time: 0n, camera: cam, frames }, { errorPx: 1, budget }, stepScene);
-    sel.finish!();
-    expect(reading.faults).toEqual([]);
-    expect(sel.chosenCells.length).toBeGreaterThan(0);
-    expect(sel.chosenCells.length).toBeLessThanOrEqual(budget);
-    expect(reading.asked).toBeLessThanOrEqual(budget);
-    expect(visits).toBeLessThanOrEqual(reading.asked);
-    expect(visits).toBeGreaterThan(0);
-  }
-
-  expect(typeof prepareFlight).toBe('function');
-  host.destroy();
-}, 240_000);

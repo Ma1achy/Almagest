@@ -224,4 +224,17 @@ describe('submit budget', () => {
     try { expect(SUBMIT_BUDGET_MS).toBe(40); expect(marchPlan(100).bands).toBe(3); } finally { carefulSubmits(false); }
     expect(SUBMIT_BUDGET_MS).toBe(120);
   });
+
+  it('learns a dearer page from a submit over the budget, and not from short ones', async () => {
+    let t = 0; const c = new GpuClock(() => t), send = async (rays: number, ms: number) => { let done!: () => void; c.track(new Promise<void>(r => { done = r; }), 'page', c.pageMs(rays)); t += ms; done(); await null; await null; };
+    c.msPerPixel = 1e-4; const before = c.pageMs(1e5); for (let i = 0; i < 9; i++) await send(1e3, 5); expect(c.pageMs(1e5)).toBe(before);
+    await send(5e5, 300); expect(c.pageMs(5e5)).toBeCloseTo(300, 6); for (let i = 0; i < 60; i++) await send(5e5, 20); expect(c.pageRays).toBeLessThan(1.3);
+  });
+
+  it('sends the passes of a frame one by one until they are known to be short, and again when they are not', async () => {
+    let t = 0; const c = new GpuClock(() => t), send = async (kind: 'rest' | 'frame', ms: number) => { let done!: () => void; c.track(new Promise<void>(r => { done = r; }), kind, 0); t += ms; done(); await null; await null; };
+    const frame = async (ms: number) => { if (c.splitRest) for (let i = 0; i < 9; i++) await send('rest', ms / 10); await send('frame', c.splitRest ? ms / 10 : ms); };
+    expect(c.splitRest).toBe(true); for (let i = 0; i < 20; i++) await frame(100); expect(c.splitRest).toBe(true);
+    for (let i = 0; i < 9; i++) await frame(20); expect(c.splitRest).toBe(false); await frame(300); expect(c.splitRest).toBe(true);
+  });
 });

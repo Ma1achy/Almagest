@@ -1,18 +1,9 @@
-// The eight benchmark places in the one universe (seed 1): one shared list for
-// the in-page benchmark (src/app/bench/) and the benchmark tool (src/app/measure/,
-// tools/measure/). Every place was found by the engine's property search
-// (Sky.search, Finder.ask, Growth.causes) and carries its real universe address
-// plus a deterministic camera path. Pure data and pure measurement helpers only
-// so Node tools can bundle this file without WASM or WebGPU.
-
 import { USUAL_UNIVERSE } from '../../names/universe';
 import { numberOf, readNumber } from '../../names/number';
 import type { Where } from '../../names/where';
 import { galaxySeed, starSeed, type StarPlace } from '../../universe/address';
 import type { Address } from '../../universe/interface';
 import { SCENE_RD } from '../../core/dynamics-units';
-import type { FrameTelemetry } from '../../engine/frame-telemetry';
-import type { FlightFrames } from '../../core/camera';
 import SURFACE from './surface-places.json';
 
 export const BENCH_PLACE_SET_VERSION = '2026-12-26.2';
@@ -183,7 +174,7 @@ const round2 = (x: number) => Math.round(x * 100) / 100;
 
 /**
  * Pictures a second from positive frame durations (ms): median and the worst
- * hundredth (1% low, matching src/app/measure/frame-numbers.ts).
+ * hundredth (1% low).
  */
 export function fpsSummary(durationsMs: Iterable<number | null | undefined>): FpsSummary {
   const sorted = [...durationsMs]
@@ -200,66 +191,4 @@ export function fpsSummary(durationsMs: Iterable<number | null | undefined>): Fp
     median: p50 > 0 ? round2(1000 / p50) : null,
     worstHundredth: slowMean > 0 ? round2(1000 / slowMean) : null,
   };
-}
-
-export interface DrawnSessionLike {
-  camera: { width: number; height: number };
-  renderer: {
-    gpu?: { shown?: { width: number; height: number } | null };
-    telemetry?: { renderScale?: number };
-  };
-}
-
-/** Resolution really drawn by the engine (taking internal renderScale and gpu.shown into account). */
-export function drawnResolution(
-  session: DrawnSessionLike,
-  canvas?: { width: number; height: number } | null,
-): { width: number; height: number } {
-  const shown = session.renderer.gpu?.shown;
-  if (shown && shown.width > 0 && shown.height > 0) {
-    return { width: shown.width, height: shown.height };
-  }
-  const scale = session.renderer.telemetry?.renderScale;
-  if (typeof scale === 'number' && Number.isFinite(scale) && scale > 0) {
-    return {
-      width: Math.max(64, Math.floor(session.camera.width * scale)),
-      height: Math.max(64, Math.floor(session.camera.height * scale)),
-    };
-  }
-  if (canvas && canvas.width > 0 && canvas.height > 0) {
-    return { width: canvas.width, height: canvas.height };
-  }
-  return { width: Math.max(64, Math.floor(session.camera.width)), height: Math.max(64, Math.floor(session.camera.height)) };
-}
-
-export interface LoadingSessionLike {
-  renderer?: { flat?: { numbers: { late: number; error: string } } };
-  lastTelemetry?: FrameTelemetry | null;
-  universe?: { ready?: boolean; depth?: number } | null;
-  flightFrames?: () => FlightFrames;
-}
-
-/** Plain-English names of engine parts that are still loading or refining. Empty when settled. */
-export function stillLoading(session: LoadingSessionLike): string[] {
-  const out: string[] = [];
-  const tel = session.lastTelemetry;
-  const flat = session.renderer?.flat;
-  if (flat) {
-    if (flat.numbers.error) out.push(flat.numbers.error);
-    if (flat.numbers.late || tel?.held) out.push('selection');
-    if (session.universe && (!session.universe.ready || Number.isFinite(session.universe.depth))) out.push('catalogue');
-    return out;
-  }
-  if (tel?.held || tel?.preparing) out.push('shaders');
-  if (tel?.dustAccumulating || tel?.waiting) out.push('dust');
-  if ((tel?.hierarchy?.spawnsThisFrame ?? 0) > 0) out.push('stars');
-  if (tel?.opticsPending) out.push('optics');
-  if (tel?.unfinished) out.push('surface');
-  if (session.flightFrames?.().solid?.some(s => s.waits)) out.push('ground');
-  if (session.universe && (!session.universe.ready || (session.universe.depth !== undefined && Number.isFinite(session.universe.depth)))) {
-    out.push('catalogue');
-  }
-  const g = globalThis as { __vtReady?: boolean; __dustFieldReady?: boolean };
-  if (g.__vtReady === false || g.__dustFieldReady === false) out.push('volume');
-  return out;
 }

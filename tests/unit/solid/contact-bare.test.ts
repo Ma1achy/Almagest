@@ -20,7 +20,7 @@ import { flightFrames } from '../../../src/universe/scene-frames';
 it('tells an agent on the bare page what is under the eye and ahead, and what is not made yet', async () => {
   const camera = defaultCamera(320, 240), place = findPlace('ground'), star = resolveStar(place, openCatalogue({ seed: place.seed }), NONE)!;
   Object.assign(camera, { mode: 'fly', flyQuat: [0, 0, 0, 1], flyPos: [star.at[0], star.at[1], star.at[2] + 1] });
-  const session = { camera, clock: new UniverseClock(), changes: new UniverseChanges({ seed: place.seed }), params: PRESETS.spiral, address: keyOf(place.where.galaxy), debug: {}, renderer: { bare: true },
+  const session = { camera, clock: new UniverseClock(), changes: new UniverseChanges({ seed: place.seed }), params: PRESETS.spiral, address: keyOf(place.where.galaxy), debug: {},
     flightFrames: () => (session.travel as BareTravel | undefined)?.flightFrames() ?? flightFrames(1), gpu: { bodies: null }, flat: undefined, markDirty: vi.fn(), travel: undefined as BareTravel | undefined };
   const ask = async (...words: string[]) => (await askBare(session as unknown as BareSession, ['physics', ...words])).value;
   await expect(ask('ground')).rejects.toThrow('Visit a star first');

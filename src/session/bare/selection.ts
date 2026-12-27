@@ -11,7 +11,8 @@ import { makeFrame } from '../../engine/world-frame';
 import type { FlatBodies } from './bodies';
 import { drawCausePanel } from './cause-panel';
 import type { FieldViews } from './field-view';
-import { worldLevels, type Around, type BareShot } from './levels';
+import { worldLevels, type BareShot } from './levels';
+import type { OpenUniverse } from './universe';
 import type { ByKind } from '../../engine/open-world';
 import type { OpenWorlds } from '../plug/worlds';
 
@@ -26,7 +27,7 @@ export class BareSelection {
   private previous?: BareAnswer;
   private told?: FlatStars;
 
-  constructor(public ground?: FlatBodies, public worlds?: OpenWorlds, public views?: FieldViews, public around?: Around) {}
+  constructor(public ground: FlatBodies | undefined, public worlds: OpenWorlds | undefined, public views: FieldViews | undefined, readonly around: OpenUniverse) {}
 
   get scene() { return this.bodies; }
   about(key: string) { return this.worlds?.about(key); }
@@ -34,7 +35,7 @@ export class BareSelection {
 
   memory(crew?: unknown) {
     const { out, around, bodies, ground, worlds, previous } = this;
-    return ownerBytes({ workerRows: out, universe: around?.held ?? around, bodies, workerMaps: ground?.maps, ground, crew, things: undefined, ...worlds?.held, selection: previous });
+    return ownerBytes({ workerRows: out, universe: around.held, bodies, workerMaps: ground?.maps, ground, crew, things: undefined, ...worlds?.held, selection: previous });
   }
 
   select(data: BareRequest, shot?: BareShot, coarse = false) {
@@ -44,7 +45,7 @@ export class BareSelection {
     this.worlds?.begin(data);
     if (data.changeMarks !== undefined) this.changeMarks = data.changeMarks;
     const { out, around, bodies, ground, worlds, views } = this, selection = this.selection = new StarSelection();
-    around?.begin(data);
+    around.begin(data);
     const byKind: ByKind | undefined = shot && new Map(), web = emptyWebSelection();
     views?.begin(data, this.bodies);
     const made = worldLevels(data, { around, selection, webSelection: web, bodies, ground, worlds, patches: views?.patches, changeMarks: this.changeMarks }, shot && { ...shot, byKind: byKind! });
@@ -55,7 +56,9 @@ export class BareSelection {
     if (ground) reading.faults.push(...ground.faults);
     if (worlds) { reading.late.push(...worlds.late); reading.faults.push(...worlds.faults); }
     const { widest, visited } = selection, { tree, stats } = widest ?? {};
-    if (around) { reading.late.push(...around.late); reading.coming = around.coming ?? 0; reading.faults.push(...around.faults); }
+    reading.late.push(...around.late);
+    reading.coming = around.coming ?? 0;
+    reading.faults.push(...around.faults);
     if (ground?.waiting) reading.late.push('globes');
     const finish = () => {
       views?.draw(out);
@@ -71,8 +74,8 @@ export class BareSelection {
   }
 
   private stands(data: BareRequest, last: BareAnswer) {
-    return !(last.coarse || last.error || last.late || data.font || this.around?.news(data) || this.worlds?.news(data) || data.viewChanged ||
-      data.items || data.changeMarks !== undefined || data.wake || data.look || data.bodies !== undefined) && data.epoch === last.epoch && data.address === last.reading.eye.address && data.time === last.reading.eye.time;
+    return !(last.coarse || last.error || last.late || data.font || data.systemRecords || this.worlds?.news(data) || data.viewChanged ||
+      data.items || data.changeMarks !== undefined || data.wake || data.look || data.bodies !== undefined) && data.address === last.reading.eye.address && data.time === last.reading.eye.time;
   }
 
   answer(data: BareRequest, coarse = false) {
@@ -96,7 +99,7 @@ export class BareSelection {
       if (web.update.words) transfer.push(web.update.words.buffer);
       transfer.push(web.update.drawn.buffer);
     }
-    const result: BareAnswer = { epoch: data.epoch, coarse, reading: data.measure || data.look || data.debug.items ? reading : { ...reading, choices: [] }, spaces: out.spaces, edits,
+    const result: BareAnswer = { coarse, reading: data.measure || data.look || data.debug.items ? reading : { ...reading, choices: [] }, spaces: out.spaces, edits,
       stars: stats, tree, visited, structure: fresh ? stars.data.structureCtx : undefined, base, dynamic, galaxies, standsFor,
       web: web.update, patches, things: count, late, coming: reading.coming, error,
       workerMs: performance.now() - start };

@@ -1,11 +1,7 @@
 import { expect, it } from 'vitest';
 import { galaxy, haloPath, growthSpeed, arrivals, arrivalAt } from '../../src/universe/census/galaxy';
-import { recall } from '../../src/universe/census/formation';
 import { family, memberAt, momentAt, T_NOW } from '../../src/universe/members';
 import { commonIn, galaxiesOf, type GalaxyCauses } from '../../src/universe/common';
-import { openCatalogue, NOW } from '../../src/universe/catalogue';
-import { universeWish } from '../../src/session/universe-wish';
-import { drawnParams } from '../../src/makers/galaxy/census-drawn';
 
 const names = Array.from({ length: 80 }, (_, lo) => ({ hi: 1, lo }));
 const path = (how: GalaxyCauses, n = names[0]!) => haloPath(1e12, 0, growthSpeed(n), galaxiesOf(commonIn(how)));
@@ -24,22 +20,6 @@ it('uses the same merger rate to grow history, place companions and find them ag
   }
   expect(census({ mergers: 0 }).every(g => !g.last && !g.next)).toBe(true);
   expect(census({ mergers: 2 }).some(g => g.last)).toBe(true);
-});
-it('changes the catalogue and the galaxy made from its record', () => {
-  const ours = openCatalogue(), at = ours.search({ satellite: false, logStars: [9, 11], reach: 60 }, NOW.origin, 1)[0]!;
-  const causes = { gas: 1.5, cooling: .5, mergers: 2 }, sky = openCatalogue({ causes });
-  sky.load(ours.save());
-  const one = ours.recordNow(at, NOW.etaNow).galaxy, two = sky.recordNow(at, NOW.etaNow).galaxy;
-  expect(two).toMatchObject({ causes });
-  expect(one).not.toHaveProperty('causes');
-  expect(universeWish(causes)).not.toBe(universeWish({}));
-  expect(universeWish({ planets: 0 })).toBe(universeWish({}));
-  const before = census({ mergers: 0 }), after = census({ mergers: 0, gas: 1.5 });
-  expect(after[0]!.hi / before[0]!.hi).toBeCloseTo(1.5, 12);
-  expect(after[0]!.h2 / before[0]!.h2).toBeCloseTo(1.5, 12);
-  expect(drawnParams(after[0]!).gasFraction).toBeGreaterThan(drawnParams(before[0]!).gasFraction!);
-  const changed = census(causes)[0]!;
-  expect(recall(changed).galaxy.lightAge).toBeCloseTo(changed.lightAge, 9);
 });
 it('a lower cooling limit leaves an older, redder population', () => {
   const sample = (cooling: number) => census({ cooling }).reduce((sum, g) => ({

@@ -11,7 +11,6 @@ const workers = [
   ['/search/worker.ts', 'src/search/worker.ts'],
   ['/star.worker.ts', 'src/session/bare/star.worker.ts'],
   ['/address.worker.ts', 'src/session/bare/address.worker.ts'], ['/crew.worker.ts', 'src/session/bare/crew.worker.ts'],
-  ['kinds/worker.ts', 'src/kinds/worker.ts'], ['/stage.worker.ts', 'src/session/old-stage/stage.worker.ts'],
 ];
 
 // Node keeps a module by its address: each opening and each worker needs an address of its own, or its code never runs again.
@@ -103,6 +102,6 @@ export async function bareTwin(flags, define, graphics = keepingDevice()) {
     // A step of the mouse wheel on the picture, as the page hears it.
     const wheel = deltaY => page.canvas.dispatchEvent({ type: 'wheel', deltaY, deltaX: 0, deltaMode: 0, ctrlKey: false, shiftKey: false,
       clientX: width / 2, clientY: height / 2, timeStamp: performance.now(), preventDefault() {} });
-    return { ...host, bare: true, faults, turn, wheel, directory: resolve('.') };
+    return { ...host, faults, turn, wheel, directory: resolve('.') };
   } catch (error) { close(); throw error; }
 }

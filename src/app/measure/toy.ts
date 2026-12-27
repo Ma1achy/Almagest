@@ -2,8 +2,9 @@
 // built every tenth frame, a look, a display pass. What is planted here must come out of the report.
 import type { Picture } from './picture-data';
 import type { Move, Scene } from './moves';
-import type { Pixels } from './instrument.gpu';
 import type { Drawn, Subject } from './measured.gpu';
+
+type Pixels = (canvas: HTMLCanvasElement) => Promise<Picture>;
 
 const WGSL = /* wgsl */`
 struct U { shift: f32, steps: f32, trail: f32, soft: f32, light: f32, w: f32, h: f32, pad: f32 }

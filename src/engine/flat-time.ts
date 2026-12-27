@@ -1,4 +1,4 @@
-export const chipTimes: { hear?: (frame: number, ms: number) => void } = {};
+export const chipTimes: { onChipTime?: (frame: number, ms: number) => void } = {};
 export class FlatTime {
   private query!: GPUQuerySet;
   private result!: GPUBuffer;
@@ -50,7 +50,7 @@ export class FlatTime {
       this.ms = Number(elapsedNs) / 1e6;
       this.read.unmap();
       this.frame = frame;
-      chipTimes.hear?.(frame, this.ms);
+      chipTimes.onChipTime?.(frame, this.ms);
       this.busy = false;
       ready?.();
     }, () => { this.ms = null; this.busy = false; });

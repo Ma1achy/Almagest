@@ -6,7 +6,6 @@ import type { Cell } from '../../../src/engine/kind';
 import { livingScene } from '../../../src/kinds/planet/living/example';
 import { giveUp, globeOf, held, hold, keyOf, mapNote, takeMap, waitsForMap } from '../../../src/kinds/planet/living/relief';
 import { systemFrames } from '../../../src/engine/body/scene';
-import { rig } from '../interface/rig';
 
 afterEach(() => { vi.unstubAllGlobals(); });
 const empty = {} as never, forget = () => { hold('a', empty); hold('b', empty); };
@@ -15,7 +14,7 @@ const world = () => livingScene('wet').spheres[1]!;
 describe('the one map of a living planet', () => {
   it('is waited for on the page and nowhere else, and not when it cannot be made', () => {
     const w = world(), land = w.land!; forget();
-    expect(waitsForMap(land, w.radiusM)).toBe(false);   // without workers it is made on the spot
+    expect(waitsForMap(land, w.radiusM)).toBe(false);
     vi.stubGlobal('Worker', class {}); expect(waitsForMap(land, w.radiusM)).toBe(true); expect(mapNote(land, w.radiusM)).toBeNull();
     const solid = () => systemFrames(livingScene('wet')).solid.find(s => s.frame.id.endsWith('/world'))!;
     expect(solid()).toMatchObject({ waits: true }); expect(solid().height).toBeUndefined();
@@ -40,15 +39,3 @@ describe('the one map of a living planet', () => {
     const plain = livingScene('dry').spheres[1]!, cell = { frame: 'x', at: [0, 8, 8], level: 5 } as unknown as Cell; expect(fieldsWith([], groundOfCell(plain.land, plain.radiusM, cell)).at('water.level', { body: 'world', dir: cellMiddle(cell, plain.radiusM).dir, radiusM: plain.radiusM })).toBeNull();
   }, 60000);
 });
-it('one lands only where the heights are known: down to 30 km first, and to the ground when the map is there', () => {
-  const w = world(); forget(); vi.stubGlobal('Worker', class {});
-  const r = rig(720, 450, 'spiral'), e = r.engine; r.m.attach(e); e.loadScene('wet-world'); r.run(1);
-  e.land(20, 30); r.run(40);
-  const over = () => e.view() && (e as unknown as { near(): { height: number; s: { radiusM: number } } }).near().height;
-  expect(e.trip).toBeNull(); expect(over()).toBeCloseTo(3e4, -1); expect(e.walking).toBe(false); r.run(5); expect(over()).toBeCloseTo(3e4, -1);
-  vi.unstubAllGlobals(); globeOf(w.land!.planet!, w.radiusM); vi.stubGlobal('Worker', class {});
-  r.run(40); expect(e.mode).toBe('fly'); expect(e.walking).toBe(true); expect(over()).toBeCloseTo(1.7, 2);
-  // Another wish takes the place of a landing that waits.
-  forget(); const q = rig(720, 450, 'spiral'), f = q.engine; q.m.attach(f); f.loadScene('wet-world'); q.run(1); f.land(0, 0); q.run(40); f.halt();
-  vi.unstubAllGlobals(); globeOf(w.land!.planet!, w.radiusM); q.run(20); expect(f.walking).toBe(false);
-}, 90000);

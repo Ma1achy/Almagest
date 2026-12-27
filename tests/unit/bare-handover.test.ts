@@ -2,13 +2,11 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { defaultCamera } from '../../src/core/camera';
 import { BareSelection } from '../../src/session/bare/selection';
 import { DEBUG } from '../../src/engine/config/debug-overlay';
-import { PRESETS } from '../../src/makers/galaxy/galaxy-presets';
 import { FlatHost } from '../../src/engine/flat';
 import type { GpuContext } from '../../src/engine/gpu/context';
 import { Hosts, type FlatFrame } from '../../src/engine/hosts';
-import { StageAround, type StageRequest } from '../../src/session/old-stage/around';
-import { StageRenderer } from '../../src/session/old-stage/renderer';
-import { bareParts } from '../../src/session/old-stage/parts';
+import { BareRenderer } from '../../src/engine/bare';
+import { openWeb } from './open-web';
 import { GLYPHS } from '../../src/ui/dots';
 import { flightFrames } from '../../src/universe/scene-frames';
 import { simulated } from './bare-device';
@@ -21,15 +19,14 @@ async function flight() {
   const hosts = new Hosts<FlatFrame>();
   hosts.add(host);
   const gpu = { submitted: vi.fn(), lease: { device: sim.device } } as unknown as GpuContext;
-  const flat = new StageRenderer(host, gpu, bareParts(GLYPHS), hosts);
-  const world = new BareSelection(undefined, undefined, undefined, new StageAround());
-  const visit = { address: 'a', params: PRESETS.spiral, paramsEpoch: 1, camera: defaultCamera(1512, 945),
+  const flat = new BareRenderer(host, gpu, { font: GLYPHS, worker: () => new Worker('test'), learn() {} }, hosts);
+  const world = new BareSelection(undefined, undefined, undefined, openWeb());
+  const visit = { address: 'a', camera: defaultCamera(1512, 945),
     clock: { now: 0n }, debug: { ...DEBUG }, flightFrames: () => flightFrames(1) };
   const render = () => flat.render(visit, false, performance.now());
-  function reply(i: number, blank = false) {
+  function reply(i: number) {
     const request = sim.sent[i]!;
-    const stage: StageRequest = { ...request, empty: true, catalogue: new Float64Array(blank ? [] : [request.epoch!, 0, 0]) };
-    const { result, transfer } = world.answer(stage);
+    const { result, transfer } = world.answer(request);
     if (request.measure) result.memory = world.memory();
     sim.deliver(structuredClone(result, { transfer }));
   }
@@ -39,32 +36,25 @@ async function flight() {
   return { ...sim, visit, flat, render, reply };
 }
 
-it('keeps submitting the old rows in their own frame until the new epoch arrives', async () => {
-  const { flat, visit, render, reply, submit } = await flight();
-  const before = flat.host.view.rows.words.slice();
+it('sends the moving eye without a scene or a generation number', async () => {
+  const { visit, render, reply, sent, flat } = await flight();
   visit.address = 'b';
-  visit.paramsEpoch++;
   visit.camera.azDeg += 90;
-  for (let i = 0; i < 6; i++) {
-    await Promise.resolve();
-    render();
-    expect(flat.ready).toBe(true);
-    expect(flat.answer?.reading.eye.address).toBe('a');
-    expect(flat.host.view.rows.words).toEqual(before);
-    expect(flat.host.stats.marks).toBe(1);
-    expect(submit).toHaveBeenCalledTimes(i + 2);
-  }
+  render();
+  expect(sent[1]?.address).toBe('b');
+  for (const key of ['epoch', 'params', 'empty', 'catalogue']) expect(sent[1]).not.toHaveProperty(key);
   reply(1);
-  expect(render().held).toBe(false);
   expect(flat.answer?.reading.eye.address).toBe('b');
-  expect(flat.scene.marks.floats[0]).toBe(2);
-  expect(flat.host.view.rows.words).not.toEqual(before);
-  visit.paramsEpoch++;
+});
+
+it('counts an answer as late until it comes, though no frame is drawn after it', async () => {
+  const { visit, render, reply, flat } = await flight();
+  visit.camera.azDeg += 90;
   render();
-  expect(flat.answer?.epoch).toBe(2);
-  reply(2);
-  render();
-  expect(flat.answer?.epoch).toBe(3);
+  const { late } = flat.numbers;
+  expect(late).toBeGreaterThan(0);
+  reply(1);
+  expect(flat.numbers.late).toBe(late - 1);
 });
 
 it('draws still frames without reserving a row and counts page, worker and device capacities on request', async () => {
@@ -106,21 +96,4 @@ it('sends the latest moving eye when a reply lands, without waiting for another 
   expect(flat.numbers.replies).toBe(3);
   expect(flat.numbers.skipped).toBe(4);
   expect(sent).toHaveLength(3);
-});
-
-it('keeps the old picture if the new catalogue answers before it has cells', async () => {
-  const { flat, visit, render, reply } = await flight();
-  visit.paramsEpoch++;
-  visit.address = 'b';
-  render();
-  reply(1, true);
-  expect(render().waiting).toBe(true);
-  expect(flat.answer?.reading.eye.address).toBe('a');
-  expect(flat.host.stats.marks).toBe(1);
-  visit.camera.azDeg++;
-  render();
-  reply(2);
-  expect(render().held).toBe(false);
-  expect(flat.answer?.reading.eye.address).toBe('b');
-  expect(flat.scene.marks.floats[0]).toBe(2);
 });

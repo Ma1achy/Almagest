@@ -6,7 +6,6 @@ import { workerCrew } from '../../../src/engine/crew';
 import { Shelf } from '../../../src/engine/shelf';
 import type { AnyKind, Item } from '../../../src/engine/kind';
 import { cellsRound, Placer, placing, type NearGround } from '../../../src/engine/place';
-import { Residents } from '../../../src/engine/surface/residents';
 import { GpuMemoryTracker } from '../../../src/engine/gpu/memory-tracker';
 import { StellarTree } from '../../../src/makers/galaxy/scene/stellar-tree';
 import { VT_BUDGET_PHONE, VtPool } from '../../../src/engine/volume/pool';
@@ -232,31 +231,6 @@ describe('R5 and R6 · detail, work queues and residency', () => {
     expect(calls.map(c => c.method)).toEqual(['open', 'save']);
     expect(terminate).toHaveBeenCalledOnce();
     await Promise.all([first, late]);
-  });
-
-  it('recycles surface rows over 216,000 picture ticks and releases the buffer on disposal', () => {
-    const { device, tracker } = trackedDevice();
-    const residents = new Residents(device, 64, () => 0);
-    const bands = { channels: [[[0.63, 1]], [[0.53, 1]], [[0.45, 1]]] as [number, number][][], z: 0 };
-    const kept = residents.pool.usedWords;
-    const mesh = { words: new Uint32Array(64), index: new Uint32Array(36) };
-    for (let sec = 0; sec < 3600; sec++) {
-      for (let k = 0; k < 6; k++) {
-        const { entry } = makeSeen(`stone-${sec}-${k}`, 0.4 + 0.1 * k, 10);
-        expect(residents.item(entry, BigInt(sec), bands, 'vis', 0.05)).not.toBeNull();
-      }
-      expect(residents.take(`mesh-${sec % 120}`, mesh, 0.05)).toBe(true);
-      residents.pool.send(old => old.destroy());
-      for (let f = 0; f < 60; f++) residents.next();
-      expect(residents.counts.items).toBeLessThanOrEqual(64);
-      expect(residents.counts.words).toBeLessThanOrEqual(residents.pool.mostWords);
-      expect(tracker.liveBytes).toBe(residents.pool.words.byteLength);
-    }
-    for (let f = 0; f < 300; f++) residents.next();
-    expect(residents.counts).toEqual({ items: 0, made: 120, words: kept + 120 * (mesh.words.length + mesh.index.length) });
-    residents.pool.destroy();
-    expect(tracker.snapshot()).toEqual({ liveBytes: 0, peakBytes: tracker.peakBytes, buffers: 0, textures: 0 });
-    expect(tracker.peakBytes).toBeGreaterThan(0);
   });
 
   it('caps the volume tree and phone atlas across 600 eyes and returns all slots', () => {

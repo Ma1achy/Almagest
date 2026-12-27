@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { askBare } from '../../src/ui/bare-agent';
 
-const session = { clock: { now: 0n }, camera: { width: 1, height: 1 }, debug: {}, obs: {}, renderer: { bare: true }, travel: null } as unknown as Parameters<typeof askBare>[0];
+const session = { clock: { now: 0n }, camera: { width: 1, height: 1 }, debug: {}, obs: {}, travel: null } as unknown as Parameters<typeof askBare>[0];
 const ask = async (...words: string[]) => (await askBare(session, ['bodies', ...words])).value;
 
 it('grows a body by the command and tells the media it lives in and how it moves', async () => {

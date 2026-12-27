@@ -17,7 +17,7 @@ it('takes a fresh agent through the engine by the protocol alone', async () => {
   };
   const run = async words => { const [verb, ...args] = words.split(' '); return call('do', { verb, args }); };
   try {
-    await call('open', { bare: true, on: 'twin' });
+    await call('open', { on: 'twin' });
     const eye = async () => (await run('where')).data;
     const move = async (words, withinS) => {
       const [verb, ...args] = words.split(' ');

@@ -7,7 +7,7 @@ import { lastWords, noteRefused } from './last-words';
 
 const AT_ONCE = 2;
 /** Asked for and there, on this page. */
-export const shaders: { asked: number; made: number; hear?: (label: string, made: boolean) => void } = { asked: 0, made: 0 };
+export const shaders: { asked: number; made: number; onShaderProgress?: (label: string, made: boolean) => void } = { asked: 0, made: 0 };
 
 class Maker {
   private waiting: (() => void)[] = [];
@@ -16,7 +16,7 @@ class Maker {
   /** `urgent`: a picture waits for it. It goes beside the others, not behind them. */
   async run<T>(label: string, make: (device: GPUDevice) => Promise<T>, urgent = false): Promise<T> {
     if (!shaders.asked) mark('first shader requested');
-    shaders.asked++; shaders.hear?.(label, false);
+    shaders.asked++; shaders.onShaderProgress?.(label, false);
     if (urgent) this.busy++; else if (this.busy >= AT_ONCE) await new Promise<void>(go => this.waiting.push(go)); else this.busy++;
     try {
       const pipeline = await make(this.device);
@@ -26,7 +26,7 @@ class Maker {
       const text = `Pipeline ${label} failed: ${lastWords(error instanceof Error ? error.message : String(error))}`;
       noteRefused(text);
       throw new Error(text, { cause: error });
-    } finally { shaders.made++; shaders.hear?.(label, true); const next = this.busy <= AT_ONCE ? this.waiting.shift() : undefined; if (next) next(); else this.busy--; }
+    } finally { shaders.made++; shaders.onShaderProgress?.(label, true); const next = this.busy <= AT_ONCE ? this.waiting.shift() : undefined; if (next) next(); else this.busy--; }
   }
 }
 const makers = new WeakMap<GPUDevice, Maker>();

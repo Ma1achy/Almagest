@@ -7,7 +7,7 @@ export const diagnosticOptions = {
 };
 
 export const diagnostics = [
-  ['dump','KIND [ADDRESS]','Read system, bodies, orbits, chain, galaxy, web, world, or a maker by kind and scene. Use here for the current place.','dump bodies system:42 --fields id,radius,mass','fields region level grid as out'],
+  ['dump','chosen|queue|spaces|bodies|system','Read what the engine holds: the pieces chosen for a held frame, the queue of jobs, the spaces of the scene, or the bodies and record of the visited star','dump bodies --fields id,radius,mass','fields region level grid as out'],
   ['watch','','Read consecutive engine frames, optionally selecting named metrics','watch --n 10 --fields counts.bodies','n fields out'],
   ['record','','Save consecutive frames and their named metrics','record --n 60 --out frames.json','n fields out'],
   ['diff','first second','Compare recorded medians against measured variation','diff before.json after.json','out'],

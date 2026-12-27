@@ -1,16 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { stillLoading } from '../../src/app/bench/places';
-import { bareReading, pictureMode } from '../../src/app/bare-picture';
 import { defaultCamera } from '../../src/core/camera';
 import { simulated } from './bare-device';
-import type { BareAnswer, BareRequest } from '../../src/engine/bare-choice';
 import { FlatHost, FlatScene } from '../../src/engine/flat';
-import { RenderResources } from '../../src/engine/renderer';
-import { RendererOwner } from '../../src/engine/renderer-owner';
-import type { StageRequest } from '../../src/session/old-stage/around';
-import { bareParts } from '../../src/session/old-stage/parts';
 import { runFrameLoop } from '../../src/session/frame-loop';
-import { defaultSessionState, RendererSession } from '../../src/session/renderer-session';
 import { GLYPHS } from '../../src/ui/dots';
 import { flightFrames } from '../../src/universe/scene-frames';
 
@@ -85,8 +77,7 @@ it('runs independently of screen refresh, yields at two pictures in flight and s
   const host = { offscreen: false, present: vi.fn() };
   let inFlight = 0;
   const flat = { ready: true, get saturated() { return inFlight >= 2; }, host, onFree: undefined as (() => void) | undefined };
-  const renderer = { ready: true, flat, gpu: { setPaused: vi.fn(), faults: {} } };
-  const s = { renderer, uncapped: true, wantsFrame: () => true } as unknown as RendererSession;
+  const s = { ready: true, flat, gpu: { setPaused: vi.fn(), faults: {} }, uncapped: true, wantsFrame: () => true } as unknown as Parameters<typeof runFrameLoop>[0];
   runFrameLoop(s, { clientWidth: 10, clientHeight: 10 } as HTMLCanvasElement, () => { inFlight++; });
   next.shift()!();
   next.shift()!();
@@ -124,90 +115,4 @@ it('reads the single pass timestamps asynchronously without waiting for a sample
   host.draw(scene, defaultCamera(), flightFrames(1), true);
   expect(encoder.resolveQuerySet).toHaveBeenCalledOnce();
   host.destroy();
-});
-
-it('starts a Bare session without any photograph resources and selects real cells and stars on demand', async () => {
-  const { canvas, pipeline, buffers, sent, deliver, submit } = simulated();
-  const hierarchy = vi.spyOn(RenderResources, 'createHierarchy');
-  const build = vi.spyOn(RenderResources.prototype, 'build');
-  const picture = pictureMode(new URLSearchParams('bare=1'));
-  const session = await RendererSession.create(canvas, () => {
-    const initial = defaultSessionState(320, 240, 'spiral');
-    Object.assign(initial.params, { qualityTier: 'laptop_32k', nStellar: 100, nDustEmit: 10, nFgStars: 10 });
-    return initial;
-  }, undefined, picture);
-  const renderer = session.renderer;
-  expect(renderer.bare).toBe(true);
-  expect(session.frame(0)).toMatchObject({ held: true, waiting: true });
-  expect(stillLoading(session)).toEqual(['selection']);
-  expect(sent.length).toBe(1);
-  expect(submit).not.toHaveBeenCalled();
-  const first: StageRequest = sent[0]!;
-  first.catalogue = new Float64Array([1, 2, 3]);
-  const answer = vi.fn((data: BareAnswer) => deliver(structuredClone(data)));
-  const scope = { onmessage: null! as (event: { data: BareRequest }) => void, postMessage: answer };
-  vi.stubGlobal('self', scope);
-  await import('../../src/session/old-stage/stage.worker');
-  scope.onmessage({ data: first });
-  expect(answer.mock.calls.map(([a]) => a.coarse)).toEqual([true, false]);
-  const result = answer.mock.calls[1]![0];
-  expect(result.visited).toBeGreaterThan(0);
-  expect(result.galaxies).toBe(1);
-  expect(first.viewChanged).toBe(true);
-  expect(result.edits[2]!.count).toBeGreaterThan(1);
-  expect(session.frame(1)).toMatchObject({ held: false, waiting: false });
-  expect(stillLoading(session)).toEqual([]);
-  expect(session.boot.firstFrameMs).toBeGreaterThan(0);
-  expect(session.wantsFrame(2)).toBe(false);
-  expect(session.frame(2)).toBeNull();
-  const previous = submit.mock.calls.length;
-  session.markDirty();
-  session.frame(3);
-  expect(submit).toHaveBeenCalledTimes(previous);
-  expect(sent).toHaveLength(1);
-  session.debug.showOctree = true;
-  session.debug.octreeChannel = 'gas';
-  session.markDirty();
-  await Promise.resolve();
-  session.frame(4);
-  expect((sent[1]! as StageRequest).params).toBeUndefined();
-  scope.onmessage({ data: sent[1]! });
-  expect(answer.mock.calls[2]![0].tree!.nodes.length).toBeGreaterThan(0);
-  expect(answer.mock.calls[2]![0].edits[2]).toBeUndefined();
-  session.frame(5);
-  expect(renderer.flat!.numbers.galaxies).toBe(1);
-  expect(bareReading(renderer.flat!)).toContain('bytes written');
-  scope.onmessage({ data: { ...sent[1]!, viewChanged: false } });
-  expect(answer.mock.calls[3]![0].edits.every(row => !row)).toBe(true);
-  expect(answer.mock.calls[3]![0].dynamic).toBeUndefined();
-  expect(build).not.toHaveBeenCalled();
-  expect(hierarchy).not.toHaveBeenCalled();
-  expect(pipeline.mock.calls.map(([p]) => p.label)).toEqual(['Patches', 'Lines', 'Marks', 'Letters']);
-  expect(buffers.mock.calls.map(([b]) => b.label)).toEqual(['Flat view', 'Marks', 'Patches', 'Lines', 'Letters']);
-  renderer.gpu.close();
-}, 30000);
-
-it('changes picture on the same device and leaves the photographic path as the default', async () => {
-  const { canvas, requestAdapter } = simulated();
-  const build = vi.fn(), dispose = vi.fn();
-  class Photo {
-    static createHierarchy = vi.fn();
-    build = build;
-    dispose = dispose;
-  }
-  expect(pictureMode(new URLSearchParams()).bare).toBe(false);
-  const owner = new RendererOwner(canvas, Photo as unknown as typeof RenderResources, false, bareParts(GLYPHS));
-  await owner.init();
-  expect(build).toHaveBeenCalledOnce();
-  owner.setBare(true);
-  await vi.waitFor(() => expect(owner.ready).toBe(true));
-  expect(dispose).toHaveBeenCalledOnce();
-  expect(owner.flat).toBeDefined();
-  expect(build).toHaveBeenCalledOnce();
-  owner.setBare(false);
-  await vi.waitFor(() => expect(owner.ready).toBe(true));
-  expect(owner.flat).toBeUndefined();
-  expect(build).toHaveBeenCalledTimes(2);
-  expect(requestAdapter).toHaveBeenCalledOnce();
-  owner.gpu.close();
 });

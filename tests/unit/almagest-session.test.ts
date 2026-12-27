@@ -22,18 +22,18 @@ it('keeps ten commands in order, isolates sessions, closes, times out and report
   const a = (...args: string[]) => run(...args,'--session',first.session);
   const b = (...args: string[]) => run(...args,'--session',second.session);
   try {
-    expect(a('go','two-suns').ok).toBe(true);
-    expect(a('read','counts.bodies').result).toBe(4);
-    expect(b('read','counts.bodies').result).toBe(0);
+    expect(a('go','star').ok).toBe(true);
+    expect(a('dump','bodies').summary.count).toBeGreaterThan(0);
+    expect(b('dump','bodies').ok).toBe(false);
     expect(a('time','set','40').ok).toBe(true);
     expect(a('time','step','2').ok).toBe(true);
-    expect(a('read','clock.seconds').result).toBe(42);
+    expect(a('read','seconds').result).toBe(42);
     expect(a('turn','4','-3').ok).toBe(true);
-    expect(a('set','params.seed','34').ok).toBe(true);
-    expect(a('read','params.seed').result).toBe(34);
-    expect(a('check','seed=34').ok).toBe(true);
-    expect(a('check','seed=35').ok).toBe(false);
-    expect(a('set','params.sead','7').error).toContain('seed');
+    expect(a('set','camera.fovYDeg','34').ok).toBe(true);
+    expect(a('read','camera.fovYDeg').result).toBe(34);
+    expect(a('check','camera.fovYDeg=34').ok).toBe(true);
+    expect(a('check','camera.fovYDeg=35').ok).toBe(false);
+    expect(a('set','camera.fovDeg','7').error).toContain('camera.fovYDeg');
     expect(a('read','constructor.prototype').ok).toBe(false);
     expect(a('close').ok).toBe(true);
     expect(a('state').ok).toBe(false);

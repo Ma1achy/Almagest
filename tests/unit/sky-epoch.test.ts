@@ -21,13 +21,13 @@ import { entries, KEPT, record } from './universe-fake';
 
 const past = steps(-1e9 * YEAR_S);
 const flush = () => new Promise<void>(resolve => setImmediate(resolve));
-function session(bare = false) {
+function session() {
   const clock = new UniverseClock(), calls: Call[] = [];
   const host: Host = {
     clock, camera: defaultCamera(640, 400), obs: { ...makeDefaultObs(), enableDeepField: true },
     params: ensureParamDefaults(structuredClone(PRESETS.spiral) as ProceduralGalaxyParams),
     qualityTier: 'desktop_96k', markDirty() {}, markModelDirty() {}, setCameraMode() {},
-    renderer: { bare, universe: null, canPrepare: false, sceneState: () => 'shown' },
+    renderer: { universe: null, canPrepare: false, sceneState: () => 'shown' },
   };
   const worker: Post = { onmessage: null, postMessage(m) { calls.push(m as Call); } };
   const u = new Universe(host, () => worker, 1);
@@ -62,8 +62,8 @@ function session(bare = false) {
   return { u, clock, host, calls, stage, cone, take, reply, rows, sky };
 }
 
-it.each([false, true])('settles the published rows without another picture, bare %s', async bare => {
-  const { u, host, stage, cone, reply, rows, sky } = session(bare);
+it('settles the published rows without another picture', async () => {
+  const { u, host, stage, cone, reply, rows, sky } = session();
   host.obs.enableDeepField = false;
   host.camera.orbitDistance = 12;
   const timer = vi.spyOn(performance, 'now').mockReturnValue(0);
@@ -76,7 +76,7 @@ it.each([false, true])('settles the published rows without another picture, bare
     expect(u.pictured!.magnitudeR[1]).toBeLessThan(u.shownTo);
     timer.mockReturnValue(FADE_IN_MS - 1);
     u.tick(0);
-    expect(u.pending).toBe(!bare);
+    expect(u.pending).toBe(true);
     timer.mockReturnValue(FADE_IN_MS);
     u.tick(0);
     expect(u.pending).toBe(false);

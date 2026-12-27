@@ -1,4 +1,4 @@
-import { basename, dirname } from 'node:path';
+import { basename } from 'node:path';
 import { searchedTexts } from '../comments.mjs';
 import { writeCounts, writeRules } from '../lists.mjs';
 import { slopPlaces } from '../slop.mjs';
@@ -20,14 +20,6 @@ export function allowances(root, texts, moves, edits) {
   let searched;
   for (const [file, text] of texts) {
     if (!file.startsWith('tools/')) continue;
-    if (file === 'tools/old-engine.json') {
-      const paths = Object.entries(JSON.parse(text)).flatMap(([folder, names]) => names.map(n => folder + '/' + n));
-      if (paths.some(path => moves.has(path))) {
-        const groups = Map.groupBy(paths.map(moved).sort(), dirname);
-        const rows = [...groups].map(([folder, names]) => '  ' + JSON.stringify(folder) + ': ' + JSON.stringify(names.map(f => basename(f))));
-        edits.set(file, '{\n' + rows.join(',\n') + '\n}\n');
-      }
-    }
     if (basename(file) === 'rules.json') {
       const rows = JSON.parse(text);
       if (!Array.isArray(rows)) continue;

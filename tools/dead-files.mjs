@@ -6,7 +6,7 @@ const script = /\.[cm]?[jt]sx?$/;
 const code = /\.(?:wgsl|rs|css|html|py|sh|cpp|toml)$/;
 export function inventory(root) {
   const files = new Map();
-  for (const file of ['index.html', 'old.html', 'headless.html', 'vite.config.ts']) {
+  for (const file of ['index.html', 'vite.config.ts']) {
     if (existsSync(join(root, file))) files.set(file, readFileSync(join(root, file), 'utf8'));
   }
   for (const folder of ['src', 'tests', 'tools', 'assets', 'data', 'public']) {
@@ -86,7 +86,6 @@ export function graph(files) {
     for (const { to, mode } of node.edges) if (mode === 'worker' || mode === 'worker-import') nodes.get(to).worker = true;
     for (const name of node.strings ?? []) {
       if (file.startsWith('tools/objects/planet-speed/')) add(file, 'src/kinds/planet/shaders/' + name + '.wgsl');
-      if (file === 'src/ui/kept.ts') add(file, 'public/kept/' + name + '.webp');
       if (file === 'tools/fauna/casts.mjs') add(file, 'src/makers/fauna/cast/core/' + name);
     }
   }
@@ -100,8 +99,6 @@ export function graph(files) {
     queue.push([file, who]);
   }
   mark('index.html', 'page');
-  mark('old.html', 'page');
-  mark('headless.html', 'headless');
   for (const file of files.keys()) {
     if (file.startsWith('tools/') || file === 'vite.config.ts' || file.endsWith('.py')) mark(file, 'tools');
     if (file.startsWith('tests/') || /\/(?:tests|examples)\/.*\.rs$/.test(file)) mark(file, 'tests');

@@ -1,12 +1,6 @@
-/**
- * A visit that is used as a person uses it: the page as it is built, its own loop running, nothing of the engine taken over. In software the
- * only change is that a frame goes into a texture of the page's own (app/measure/offscreen.ts), because a canvas cannot show it.
- * On the screen it is a real window with the built page of dist, at the screen's own pace. That sends whole frames, so the guard asks for
- * GPU_WHOLE_FRAMES and for a probe of the same journey (GPU_JOB_NAME) at a quarter and at half of the size: on chip, with GPU_PROBE=0.25 and 0.5.
- */
 import { writeFileSync } from 'node:fs';
-import { createServer, preview, transformWithEsbuild } from 'vite';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { createServer, preview } from 'vite';
+import { existsSync, statSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 import { freePort } from '../free-port.mjs';
 import { chipBrowser, screenBrowser, softBrowser } from '../soft-browser.mjs';
@@ -17,18 +11,11 @@ import { newerThan } from './newer.mjs';
 import { picture, readThings } from './see.mjs';
 import { hands, padInThePage } from './hand.mjs';
 
-export const handPage = value => typeof value === 'string' && /^(bare|app)(\?.*)?$/.test(value);
-export const pagePaths = { bare: 'index.html', app: 'old.html' };
-
-/** Frames into a texture of the page's own, as a script for the page before its own runs. */
-export async function offscreenScript() {
-  const own = 'src/app/measure/offscreen.ts';
-  const { code } = await transformWithEsbuild(readFileSync(own, 'utf8'), own, { format: 'iife', globalName: '__offscreen', sourcemap: false });
-  return `${code}\nglobalThis.__offscreen = __offscreen; __offscreen.drawOffscreen();`;
-}
+export const handPage = value => typeof value === 'string' && /^bare(\?.*)?$/.test(value);
+export const pagePaths = { bare: 'index.html' };
 
 export async function startHand(flags, settings, on = 'soft') {
-  const [kind, query = ''] = (flags.page ?? 'app').split(/\?(.*)/s);
+  const [kind, query = ''] = (flags.page ?? 'bare').split(/\?(.*)/s);
   const [width, height] = (flags.size ?? '1280x800').split('x').map(Number);
   const timeout = 1000 * Number(flags.within ?? 180);
   const soft = on !== 'chip' && on !== 'screen', screen = on === 'screen', scale = Number(process.env.GPU_PROBE ?? 0);
@@ -54,7 +41,6 @@ export async function startHand(flags, settings, on = 'soft') {
   };
   try {
     if (screen) {
-      if (kind !== 'bare') usage('The built page on screen is bare. Use --page bare');
       if (!existsSync('dist/index.html')) usage('A film shows the built page. Run npm run build first');
       if (newerThan('src', statSync('dist/index.html').mtimeMs)) usage('The built page is older than the source. Run npm run build first');
       server = await preview({ configFile: false, logLevel: 'error', preview: { host: '127.0.0.1', port: await freePort(), strictPort: true } });
@@ -74,13 +60,11 @@ export async function startHand(flags, settings, on = 'soft') {
     page.on('console', m => { if (m.type() === 'error' && !/websocket/i.test(m.text())) note(m.text()); });
     // What a press may do outside the page's document.
     for (const kind of ['download', 'filechooser', 'dialog', 'popup']) page.on(kind, thing => { events.push(kind); if (kind === 'dialog') void thing.dismiss(); if (kind === 'popup') void thing.close(); });
-    if (soft) await page.addInitScript(await offscreenScript());
     if (!screen) await page.addInitScript(padInThePage);
     await page.route('**/*', route => new URL(route.request().url()).origin === new URL(root).origin ? route.continue() : route.abort());
     const open = async () => {
       await page.goto(url, { waitUntil: 'domcontentloaded', timeout });
       await page.waitForFunction(() => (!window.almagest || window.almagest.ready) &&
-        (!globalThis.__offscreen || [...document.querySelectorAll('canvas')].some(c => globalThis.__offscreen.readOffscreen(c))) &&
         !globalThis.almagestPlace?.().busy, null, { timeout, polling: 500 });
       // The first picture of a page that is still making its shaders can take a minute: it is paid here, not by the first press.
       if (soft) await picture(page, timeout);
@@ -109,7 +93,7 @@ export async function startHand(flags, settings, on = 'soft') {
       const reply = await page.evaluate(words => window.almagest.ask(words), pageWords({ name, args, flags }));
       return reply.value;
     };
-    return { run, close, page, bare: kind === 'bare', info: { page: kind, width, height, on, ...visible && { pid: visible.pid } }, context: async () => ({ settings: { page: flags.page ?? 'app', ...page.viewportSize() ?? { width, height } } }),
+    return { run, close, page, info: { page: kind, width, height, on, ...visible && { pid: visible.pid } }, context: async () => ({ settings: { page: flags.page ?? 'bare', ...page.viewportSize() ?? { width, height } } }),
       onDeath: stop => { browser.on('disconnected', stop); page.on('crash', stop); } };
   } catch (error) { await close(); throw error; }
 }

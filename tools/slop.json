@@ -407,7 +407,7 @@
   "comment-unsure": 3
  },
  "all of src": {
-  "repeated": 1037
+  "repeated": 1034
  },
  "aloft/air.ts": {
   "comment-out": 15,
@@ -540,9 +540,6 @@
  "app/bare-controls.ts": {
   "comment-out": 1
  },
- "app/bare-flight.ts": {
-  "comment-out": 3
- },
  "app/bare-hands.ts": {
   "comment-out": 4
  },
@@ -556,43 +553,8 @@
  "app/bare.ts": {
   "comment-out": 3
  },
- "app/boot.ts": {
-  "comment-out": 18
- },
- "app/debug-overlay.ts": {
-  "comment-out": 3
- },
- "app/fade.ts": {
-  "comment-out": 10
- },
- "app/files.ts": {
-  "comment-out": 11
- },
- "app/flight-scene.ts": {
-  "comment-out": 2,
-  "comment-unsure": 1
- },
- "app/flight-wait.ts": {
-  "comment-out": 1
- },
- "app/instruments.ts": {
-  "comment-out": 5
- },
- "app/interface.ts": {
-  "comment-out": 14
- },
- "app/look.ts": {
-  "comment-out": 1
- },
  "app/place-reading.ts": {
   "comment-out": 1,
-  "comment-unsure": 1
- },
- "app/progress.ts": {
-  "comment-out": 1
- },
- "app/record.ts": {
-  "comment-out": 3,
   "comment-unsure": 1
  },
  "app/screen-stamp.dev.ts": {
@@ -600,12 +562,6 @@
   "comment-unsure": 1
  },
  "app/screen-stamp.gpu.ts": {
-  "comment-out": 1
- },
- "app/viewer-api.ts": {
-  "comment-out": 4
- },
- "app/workbench.dev.ts": {
   "comment-out": 1
  },
  "architecture/build.ts": {
@@ -737,9 +693,6 @@
   "comment-unsure": 3
  },
  "bare/held-ground.ts": {
-  "comment-out": 1
- },
- "bare/kind-crew.ts": {
   "comment-out": 1
  },
  "bare/session.ts": {
@@ -923,41 +876,8 @@
   "comment-out": 8,
   "comment-unsure": 3
  },
- "bench/browser-host.ts": {
-  "comment-out": 3,
-  "comment-unsure": 1,
-  "unsafe-type": 1
- },
- "bench/gate.ts": {
-  "comment-out": 3,
-  "comment-unsure": 2
- },
- "bench/load-place.ts": {
-  "comment-out": 14,
-  "comment-unsure": 1
- },
  "bench/places.ts": {
-  "comment-out": 15,
-  "comment-unsure": 1
- },
- "bench/runner.ts": {
-  "comment-out": 83,
-  "comment-unsure": 8
- },
- "bench/scenarios.ts": {
-  "comment-out": 13,
-  "comment-unsure": 3
- },
- "bench/schema.ts": {
-  "comment-out": 51,
-  "comment-unsure": 7
- },
- "bench/session-engine.ts": {
-  "comment-out": 6,
-  "comment-unsure": 1
- },
- "bench/stats.ts": {
-  "comment-out": 7,
+  "comment-out": 12,
   "comment-unsure": 1
  },
  "black-hole/bent-host.wgsl": {
@@ -995,10 +915,6 @@
  "black-hole/kind.wgsl": {
   "comment-out": 7,
   "comment-unsure": 2
- },
- "black-hole/layer.ts": {
-  "comment-out": 31,
-  "comment-unsure": 4
  },
  "black-hole/lib.rs": {
   "comment-out": 1
@@ -1050,33 +966,9 @@
   "comment-out": 4,
   "comment-unsure": 4
  },
- "body/air-buffer.ts": {
-  "comment-out": 8,
-  "comment-unsure": 1
- },
- "body/air-for.ts": {
-  "comment-out": 1
- },
  "body/air.ts": {
   "comment-out": 15,
   "comment-unsure": 9
- },
- "body/air.wgsl": {
-  "comment-out": 13,
-  "comment-unsure": 5
- },
- "body/arrive-work.ts": {
-  "comment-out": 4,
-  "comment-unsure": 1
- },
- "body/aurora.ts": {
-  "comment-out": 11,
-  "comment-unsure": 3,
-  "unsafe-type": 2
- },
- "body/aurora.wgsl": {
-  "comment-out": 10,
-  "comment-unsure": 10
  },
  "body/body.rs": {
   "comment-out": 37,
@@ -1086,23 +978,6 @@
   "comment-out": 18,
   "comment-unsure": 6
  },
- "body/cloud-axes.ts": {
-  "unsafe-type": 1
- },
- "body/cloud-work.ts": {
-  "comment-unsure": 1
- },
- "body/cloud.ts": {
-  "comment-out": 9,
-  "unsafe-type": 2
- },
- "body/cut.ts": {
-  "comment-out": 7
- },
- "body/develop.ts": {
-  "comment-out": 6,
-  "comment-unsure": 3
- },
  "body/film.rs": {
   "comment-out": 11,
   "comment-unsure": 2
@@ -1110,21 +985,6 @@
  "body/flesh.rs": {
   "comment-out": 48,
   "comment-unsure": 10
- },
- "body/frame.ts": {
-  "comment-out": 11,
-  "comment-unsure": 1
- },
- "body/front.wgsl": {
-  "comment-unsure": 1
- },
- "body/fume.ts": {
-  "comment-out": 5,
-  "comment-unsure": 1
- },
- "body/fume.wgsl": {
-  "comment-out": 20,
-  "comment-unsure": 5
  },
  "body/ground.ts": {
   "comment-out": 1,
@@ -1134,26 +994,8 @@
   "comment-out": 4,
   "comment-unsure": 4
  },
- "body/inspect.ts": {
-  "comment-out": 2
- },
- "body/kept.ts": {
-  "comment-out": 5
- },
- "body/lamps.ts": {
-  "comment-out": 8,
-  "comment-unsure": 1
- },
- "body/lamps.wgsl": {
-  "comment-out": 7,
-  "comment-unsure": 5
- },
  "body/lib.rs": {
   "comment-out": 3
- },
- "body/light.wgsl": {
-  "comment-out": 16,
-  "comment-unsure": 6
  },
  "body/m.rs": {
   "comment-out": 4,
@@ -1161,21 +1003,6 @@
  },
  "body/mesh.rs": {
   "comment-out": 19
- },
- "body/mirage.ts": {
-  "comment-out": 2
- },
- "body/mirage.wgsl": {
-  "comment-out": 2,
-  "comment-unsure": 2
- },
- "body/mist-part.ts": {
-  "comment-out": 6,
-  "comment-unsure": 1
- },
- "body/mist.wgsl": {
-  "comment-out": 43,
-  "comment-unsure": 25
  },
  "body/mod.rs": {
   "comment-out": 1,
@@ -1188,13 +1015,6 @@
  "body/parts.rs": {
   "comment-out": 30,
   "comment-unsure": 6
- },
- "body/parts.ts": {
-  "comment-out": 6
- },
- "body/pass.ts": {
-  "comment-out": 67,
-  "comment-unsure": 5
  },
  "body/record.rs": {
   "comment-out": 13
@@ -1211,35 +1031,6 @@
   "comment-out": 18,
   "comment-unsure": 2
  },
- "body/small-live.ts": {
-  "comment-out": 8,
-  "unsafe-type": 1
- },
- "body/small-swarm.ts": {
-  "comment-out": 3,
-  "comment-unsure": 3
- },
- "body/small.ts": {
-  "comment-out": 27,
-  "comment-unsure": 9,
-  "unsafe-type": 11
- },
- "body/small.wgsl": {
-  "comment-out": 18,
-  "comment-unsure": 3
- },
- "body/sunview-make.wgsl": {
-  "comment-out": 6,
-  "comment-unsure": 1
- },
- "body/sunview.ts": {
-  "comment-out": 23,
-  "comment-unsure": 8
- },
- "body/sunview.wgsl": {
-  "comment-out": 8,
-  "comment-unsure": 4
- },
  "body/system.ts": {
   "comment-out": 18,
   "comment-unsure": 4
@@ -1248,45 +1039,11 @@
   "comment-out": 5,
   "comment-unsure": 1
  },
- "body/tables.wgsl": {
-  "comment-out": 2
- },
- "body/thingsun.ts": {
-  "comment-out": 9
- },
- "body/thrown.ts": {
-  "comment-out": 4,
-  "comment-unsure": 3,
-  "unsafe-type": 1
- },
- "body/thrown.wgsl": {
-  "comment-out": 13,
-  "comment-unsure": 3
- },
- "body/tile-code.ts": {
-  "comment-out": 2
- },
- "body/trace.wgsl": {
-  "comment-out": 23,
-  "comment-unsure": 7
- },
  "body/view.rs": {
   "comment-out": 2
  },
- "body/warm.ts": {
-  "comment-out": 1,
-  "comment-unsure": 1
- },
  "body/weather-view.ts": {
   "unsafe-type": 1
- },
- "body/zodiac.ts": {
-  "comment-out": 2,
-  "comment-unsure": 2
- },
- "body/zodiac.wgsl": {
-  "comment-out": 3,
-  "comment-unsure": 2
  },
  "buildings/age.ts": {
   "comment-out": 15,
@@ -2385,10 +2142,6 @@
  "early/film.ts": {
   "comment-unsure": 2
  },
- "early/first-gas-pass.ts": {
-  "comment-out": 7,
-  "comment-unsure": 1
- },
  "early/first-gas-view.ts": {
   "comment-out": 12,
   "comment-unsure": 7,
@@ -2487,36 +2240,18 @@
   "comment-out": 23,
   "comment-unsure": 33
  },
- "engine/ahead.ts": {
-  "comment-out": 4,
-  "comment-unsure": 2,
-  "unsafe-type": 1
- },
  "engine/bare-choice.ts": {
-  "comment-out": 16,
+  "comment-out": 15,
   "comment-unsure": 1
- },
- "engine/builds.ts": {
-  "comment-out": 3,
-  "comment-unsure": 1,
-  "unsafe-type": 1
  },
  "engine/choose.ts": {
   "comment-out": 8,
   "comment-unsure": 5,
   "unsafe-type": 1
  },
- "engine/compose.ts": {
-  "comment-out": 4,
-  "comment-unsure": 1
- },
  "engine/crew.ts": {
   "comment-out": 13,
   "comment-unsure": 4
- },
- "engine/dark-matter.wgsl": {
-  "comment-out": 25,
-  "comment-unsure": 6
  },
  "engine/debug-overlay.ts": {
   "comment-out": 1
@@ -2599,10 +2334,6 @@
   "comment-unsure": 5,
   "unsafe-type": 2
  },
- "engine/perf-monitor.ts": {
-  "comment-out": 2,
-  "comment-unsure": 4
- },
  "engine/picture-hosts.ts": {
   "comment-out": 1
  },
@@ -2610,21 +2341,6 @@
   "comment-out": 17,
   "comment-unsure": 5,
   "unsafe-type": 8
- },
- "engine/prefetch.ts": {
-  "comment-out": 7
- },
- "engine/renderer-owner.ts": {
-  "comment-out": 34,
-  "comment-unsure": 4
- },
- "engine/renderer.ts": {
-  "comment-out": 221,
-  "comment-unsure": 26,
-  "unsafe-type": 1
- },
- "engine/rows.ts": {
-  "comment-out": 8
  },
  "engine/scene.ts": {
   "comment-out": 5,
@@ -2634,9 +2350,6 @@
  "engine/setbacks.ts": {
   "comment-out": 3,
   "comment-unsure": 3
- },
- "engine/shader-imports.ts": {
-  "comment-out": 2
  },
  "engine/shelf.ts": {
   "comment-out": 14,
@@ -2679,14 +2392,6 @@
  },
  "engine/world-level.ts": {
   "comment-out": 5
- },
- "engine/world-map.wgsl": {
-  "comment-out": 4,
-  "comment-unsure": 3
- },
- "engine/young.wgsl": {
-  "comment-out": 16,
-  "comment-unsure": 1
  },
  "examples/blur.rs": {
   "comment-out": 1
@@ -3551,10 +3256,6 @@
   "comment-unsure": 8,
   "unsafe-type": 2
  },
- "giants/store.ts": {
-  "comment-out": 13,
-  "comment-unsure": 1
- },
  "giants/trace.ts": {
   "comment-out": 12,
   "comment-unsure": 2
@@ -3589,24 +3290,9 @@
   "comment-out": 51,
   "comment-unsure": 2
  },
- "gpu/bake.ts": {
-  "comment-out": 1
- },
  "gpu/context.ts": {
   "comment-out": 81,
   "comment-unsure": 10
- },
- "gpu/dark-matter.ts": {
-  "comment-out": 11,
-  "comment-unsure": 3
- },
- "gpu/display.ts": {
-  "comment-out": 6,
-  "comment-unsure": 2
- },
- "gpu/dust-shafts.ts": {
-  "comment-out": 11,
-  "comment-unsure": 1
  },
  "gpu/faults.ts": {
   "comment-out": 29,
@@ -3615,25 +3301,8 @@
  "gpu/first.ts": {
   "comment-out": 2
  },
- "gpu/frame-context.ts": {
-  "comment-out": 11
- },
- "gpu/frame-graph.ts": {
-  "comment-out": 46,
-  "comment-unsure": 4
- },
- "gpu/last-picture.ts": {
-  "comment-out": 12,
-  "comment-unsure": 1
- },
  "gpu/last-words.ts": {
   "comment-out": 2
- },
- "gpu/layer-distance.ts": {
-  "comment-out": 1
- },
- "gpu/look.ts": {
-  "comment-out": 7
  },
  "gpu/losses.ts": {
   "comment-out": 22,
@@ -3646,25 +3315,9 @@
  "gpu/memory-tracker.ts": {
   "comment-out": 11
  },
- "gpu/numbers.ts": {
-  "comment-out": 8,
-  "comment-unsure": 3
- },
- "gpu/packed-light.ts": {
-  "comment-out": 1
- },
- "gpu/pass-graph.ts": {
-  "comment-out": 20
- },
- "gpu/pieces.ts": {
-  "comment-out": 4
- },
  "gpu/pipelines.ts": {
   "comment-out": 4,
   "comment-unsure": 1
- },
- "gpu/primitive-capacity.ts": {
-  "comment-out": 1
  },
  "gpu/recovery.ts": {
   "comment-out": 16,
@@ -3682,49 +3335,8 @@
   "comment-unsure": 9,
   "shared-variable": 1
  },
- "gpu/telescope-fade.ts": {
-  "comment-out": 5,
-  "comment-unsure": 1
- },
- "gpu/telescope-plan.ts": {
-  "comment-out": 28,
-  "comment-unsure": 4
- },
- "gpu/telescope-pyramid.ts": {
-  "comment-out": 17,
-  "comment-unsure": 16
- },
- "gpu/telescope-split.ts": {
-  "comment-out": 15,
-  "comment-unsure": 1
- },
- "gpu/telescope-wings.ts": {
-  "comment-out": 5,
-  "comment-unsure": 1
- },
- "gpu/telescope-worker.ts": {
-  "comment-out": 2,
-  "unsafe-type": 2
- },
- "gpu/telescope.ts": {
-  "comment-out": 77,
-  "comment-unsure": 7
- },
- "gpu/tile-diagnostics.ts": {
-  "comment-out": 2
- },
- "gpu/timestamps.ts": {
-  "comment-out": 5
- },
- "gpu/turns.ts": {
-  "comment-out": 3
- },
  "gpu/wgsl-modules.ts": {
   "comment-out": 4
- },
- "gpu/world-map.ts": {
-  "comment-out": 6,
-  "comment-unsure": 4
  },
  "graph/chain.ts": {
   "comment-out": 17
@@ -4203,14 +3815,8 @@
  "journey/worlds.ts": {
   "comment-out": 6
  },
- "kinds/index.ts": {
-  "comment-out": 1
- },
  "kinds/scenes.ts": {
   "comment-out": 2
- },
- "kinds/worker.ts": {
-  "comment-out": 1
  },
  "laid-building/house.wgsl": {
   "comment-out": 4
@@ -4436,10 +4042,6 @@
  "land/spectra.ts": {
   "comment-out": 2,
   "comment-unsure": 2
- },
- "land/store.ts": {
-  "comment-out": 62,
-  "comment-unsure": 18
  },
  "land/strewn.ts": {
   "comment-out": 5,
@@ -4898,17 +4500,8 @@
   "comment-out": 8,
   "comment-unsure": 1
  },
- "light/carried-lamps.ts": {
-  "comment-out": 8,
-  "comment-unsure": 4,
-  "unsafe-type": 1
- },
  "light/carried.ts": {
   "comment-out": 2,
-  "comment-unsure": 1
- },
- "light/carried.wgsl": {
-  "comment-out": 1,
   "comment-unsure": 1
  },
  "light/field.rs": {
@@ -4927,15 +4520,6 @@
   "comment-out": 10,
   "comment-unsure": 6
  },
- "light/lamp-view.ts": {
-  "comment-out": 7,
-  "comment-unsure": 4,
-  "unsafe-type": 1
- },
- "light/lamp-view.wgsl": {
-  "comment-out": 6,
-  "comment-unsure": 2
- },
  "light/look.rs": {
   "comment-out": 25,
   "comment-unsure": 3
@@ -4948,33 +4532,8 @@
   "comment-out": 11,
   "comment-unsure": 7
  },
- "light/shade.wgsl": {
-  "comment-out": 2
- },
- "light/sun.ts": {
-  "comment-out": 18,
-  "comment-unsure": 1,
-  "unsafe-type": 7
- },
- "light/things.wgsl": {
-  "comment-out": 7,
-  "comment-unsure": 2
- },
  "light/truth.rs": {
   "comment-out": 16,
-  "comment-unsure": 1
- },
- "light/view-struct.wgsl": {
-  "comment-out": 6,
-  "comment-unsure": 2
- },
- "light/view.ts": {
-  "comment-out": 10,
-  "comment-unsure": 3,
-  "unsafe-type": 1
- },
- "light/view.wgsl": {
-  "comment-out": 10,
   "comment-unsure": 1
  },
  "little/fume.rs": {
@@ -5157,11 +4716,6 @@
   "comment-out": 2,
   "comment-unsure": 1
  },
- "living/living.ts": {
-  "comment-out": 12,
-  "comment-unsure": 5,
-  "unsafe-type": 1
- },
  "living/m.rs": {
   "comment-out": 4,
   "comment-unsure": 1
@@ -5194,10 +4748,6 @@
  "living/old-weather.wgsl": {
   "comment-out": 7,
   "comment-unsure": 5
- },
- "living/pass.ts": {
-  "comment-out": 16,
-  "unsafe-type": 1
  },
  "living/record.ts": {
   "comment-out": 19,
@@ -5246,10 +4796,6 @@
   "comment-out": 2,
   "comment-unsure": 1
  },
- "living/stream.ts": {
-  "comment-out": 12,
-  "comment-unsure": 4
- },
  "living/stream.wgsl": {
   "comment-out": 9,
   "comment-unsure": 5
@@ -5266,10 +4812,6 @@
   "comment-out": 11,
   "comment-unsure": 1
  },
- "living/waves.ts": {
-  "comment-out": 12,
-  "comment-unsure": 4
- },
  "living/waves.wgsl": {
   "comment-out": 8,
   "comment-unsure": 3
@@ -5277,9 +4819,6 @@
  "living/weather.ts": {
   "comment-out": 22,
   "comment-unsure": 8
- },
- "living/work.ts": {
-  "comment-out": 1
  },
  "living/world.wgsl": {
   "comment-out": 82,
@@ -5300,9 +4839,6 @@
  "loose-stones/world.ts": {
   "comment-out": 8,
   "comment-unsure": 3,
-  "unsafe-type": 1
- },
- "made-thing/index.ts": {
   "unsafe-type": 1
  },
  "made-thing/made.wgsl": {
@@ -5402,24 +4938,8 @@
   "comment-out": 7,
   "comment-unsure": 1
  },
- "march/asks.wgsl": {
-  "comment-out": 8,
-  "comment-unsure": 1
- },
- "march/bindings.wgsl": {
-  "comment-out": 8,
-  "comment-unsure": 3
- },
  "march/blur.wgsl": {
   "comment-out": 1
- },
- "march/classify.wgsl": {
-  "comment-out": 3,
-  "comment-unsure": 1
- },
- "march/dense.wgsl": {
-  "comment-out": 4,
-  "comment-unsure": 2
  },
  "march/dome-maker.ts": {
   "comment-out": 3,
@@ -5444,10 +4964,6 @@
   "comment-out": 13,
   "comment-unsure": 5
  },
- "march/light.wgsl": {
-  "comment-out": 26,
-  "comment-unsure": 3
- },
  "march/march.wgsl": {
   "comment-out": 28,
   "comment-unsure": 9
@@ -5459,55 +4975,17 @@
  "march/points.wgsl": {
   "comment-out": 1
  },
- "march/prim.wgsl": {
-  "comment-out": 4,
-  "comment-unsure": 3
- },
- "march/ray.wgsl": {
-  "comment-out": 6
- },
  "march/rays.wgsl": {
   "comment-out": 1,
   "comment-unsure": 2
- },
- "march/regions.wgsl": {
-  "comment-out": 11,
-  "comment-unsure": 6
- },
- "march/segments.wgsl": {
-  "comment-out": 14,
-  "comment-unsure": 5
  },
  "march/sky.ts": {
   "comment-out": 6,
   "comment-unsure": 4
  },
- "march/starlit.wgsl": {
-  "comment-out": 4,
-  "comment-unsure": 1
- },
- "march/stars.wgsl": {
-  "comment-out": 18,
-  "comment-unsure": 8
- },
- "march/state.wgsl": {
-  "comment-out": 15,
-  "comment-unsure": 4
- },
- "march/subspans.wgsl": {
-  "comment-out": 2
- },
  "march/sweep.wgsl": {
   "comment-out": 10,
   "comment-unsure": 1
- },
- "march/tail.wgsl": {
-  "comment-out": 7,
-  "comment-unsure": 1
- },
- "march/tiles.wgsl": {
-  "comment-out": 11,
-  "comment-unsure": 6
  },
  "march/toward.ts": {
   "comment-out": 3,
@@ -5516,10 +4994,6 @@
  "march/toward.wgsl": {
   "comment-out": 5,
   "comment-unsure": 1
- },
- "march/whole.wgsl": {
-  "comment-out": 13,
-  "comment-unsure": 3
  },
  "matter/age.ts": {
   "comment-out": 1,
@@ -5591,41 +5065,15 @@
  "measure/contention.ts": {
   "comment-out": 6
  },
- "measure/engine.ts": {
-  "comment-out": 5,
-  "comment-unsure": 3,
-  "unsafe-type": 1
- },
- "measure/frame-numbers.ts": {
-  "comment-out": 18,
-  "comment-unsure": 1
- },
- "measure/live.ts": {
-  "comment-out": 5
- },
  "measure/modules.ts": {
   "comment-out": 3
  },
  "measure/node.ts": {
   "comment-out": 1
  },
- "measure/offscreen.ts": {
-  "comment-out": 2
- },
- "measure/page.ts": {
-  "comment-out": 6,
-  "unsafe-type": 1
- },
  "measure/picture.ts": {
   "comment-out": 6,
   "comment-unsure": 4
- },
- "measure/proof-session.ts": {
-  "comment-out": 1
- },
- "measure/runner.ts": {
-  "comment-out": 14,
-  "comment-unsure": 1
  },
  "measure/schema.ts": {
   "comment-out": 27,
@@ -5634,14 +5082,6 @@
  "measure/stats.ts": {
   "comment-out": 9,
   "comment-unsure": 1
- },
- "measure/subject.ts": {
-  "comment-out": 1,
-  "comment-unsure": 1
- },
- "measure/tap.ts": {
-  "comment-out": 19,
-  "unsafe-type": 1
  },
  "measure/timeline.ts": {
   "comment-out": 7
@@ -5768,7 +5208,7 @@
   "comment-unsure": 1
  },
  "names/place.ts": {
-  "comment-out": 43,
+  "comment-out": 42,
   "comment-unsure": 6
  },
  "names/real.ts": {
@@ -5819,10 +5259,6 @@
   "comment-out": 17,
   "comment-unsure": 11
  },
- "nebula/hii-gpu.ts": {
-  "comment-out": 27,
-  "comment-unsure": 6
- },
  "nebula/hii-map.ts": {
   "comment-out": 12,
   "comment-unsure": 9
@@ -5835,17 +5271,9 @@
   "comment-out": 8,
   "comment-unsure": 4
  },
- "nebula/hii-sum.ts": {
-  "comment-out": 14,
-  "comment-unsure": 10
- },
  "nebula/hii-sum.wgsl": {
   "comment-out": 12,
   "comment-unsure": 2
- },
- "nebula/pn-gpu.ts": {
-  "comment-out": 22,
-  "comment-unsure": 8
  },
  "nebula/pn-map.ts": {
   "comment-out": 6,
@@ -5967,7 +5395,7 @@
   "unsafe-type": 1
  },
  "nods/stand.ts": {
-  "comment-out": 13,
+  "comment-out": 12,
   "comment-unsure": 5
  },
  "observe/air.ts": {
@@ -6859,47 +6287,13 @@
   "comment-out": 27,
   "comment-unsure": 11
  },
- "points/field-tiles.wgsl": {
-  "comment-out": 7,
-  "comment-unsure": 2
- },
  "points/galaxies.ts": {
   "comment-out": 2,
   "comment-unsure": 7
  },
- "points/lod-cache.ts": {
-  "comment-out": 20,
-  "comment-unsure": 7
- },
- "points/lod-worker.ts": {
-  "comment-out": 8
- },
- "points/scene-tiles.wgsl": {
-  "comment-out": 7,
-  "comment-unsure": 1
- },
- "points/splat-lod.wgsl": {
-  "comment-out": 6
- },
  "points/splat-types.wgsl": {
   "comment-out": 47,
   "comment-unsure": 12
- },
- "points/tile-cull-count.wgsl": {
-  "comment-out": 29,
-  "comment-unsure": 7
- },
- "points/tile-prefix-scatter.wgsl": {
-  "comment-out": 5,
-  "comment-unsure": 1
- },
- "points/tile-radiative-raster.wgsl": {
-  "comment-out": 15,
-  "comment-unsure": 3
- },
- "points/tile-sort.wgsl": {
-  "comment-out": 13,
-  "comment-unsure": 3
  },
  "porter/body.rs": {
   "comment-out": 27,
@@ -7014,10 +6408,6 @@
   "comment-out": 1,
   "comment-unsure": 9
  },
- "remnant/maps.gpu.ts": {
-  "comment-out": 21,
-  "comment-unsure": 9
- },
  "remnant/march.wgsl": {
   "comment-out": 19,
   "comment-unsure": 15
@@ -7117,10 +6507,6 @@
  "ring/ring-tilted.wgsl": {
   "comment-out": 10,
   "comment-unsure": 3
- },
- "ring/ring.ts": {
-  "comment-out": 12,
-  "comment-unsure": 7
  },
  "ring/ring.wgsl": {
   "comment-out": 33,
@@ -7341,51 +6727,6 @@
  "rock-world/world.ts": {
   "comment-out": 6,
   "comment-unsure": 16
- },
- "sample/bounds.wgsl": {
-  "comment-out": 7
- },
- "sample/bricks.wgsl": {
-  "comment-out": 8
- },
- "sample/columns.wgsl": {
-  "comment-out": 20,
-  "comment-unsure": 4
- },
- "sample/cursor.wgsl": {
-  "comment-out": 7,
-  "comment-unsure": 1
- },
- "sample/dense.wgsl": {
-  "comment-out": 17,
-  "comment-unsure": 2
- },
- "sample/gas.wgsl": {
-  "comment-out": 16,
-  "comment-unsure": 4
- },
- "sample/glow.wgsl": {
-  "comment-out": 22,
-  "comment-unsure": 13
- },
- "sample/halo.wgsl": {
-  "comment-out": 10,
-  "comment-unsure": 3
- },
- "sample/sample.wgsl": {
-  "comment-out": 11,
-  "comment-unsure": 4
- },
- "sample/screens.wgsl": {
-  "comment-out": 6,
-  "comment-unsure": 1
- },
- "sample/system.wgsl": {
-  "comment-out": 12
- },
- "sample/types.wgsl": {
-  "comment-out": 21,
-  "comment-unsure": 1
  },
  "scene/crowd.ts": {
   "comment-out": 2,
@@ -7617,19 +6958,13 @@
  "session/arrival.ts": {
   "unsafe-type": 1
  },
- "session/catalogue-view.ts": {
-  "comment-out": 2
- },
  "session/defaults.ts": {
-  "comment-out": 3,
+  "comment-out": 2,
   "comment-unsure": 1
  },
  "session/first-galaxy.ts": {
   "comment-out": 2,
   "unsafe-type": 1
- },
- "session/flight-ahead.ts": {
-  "comment-out": 1
  },
  "session/frame-loop.ts": {
   "comment-out": 5,
@@ -7641,13 +6976,6 @@
  "session/galaxy-scene.ts": {
   "comment-out": 3
  },
- "session/missing-light.ts": {
-  "comment-out": 1
- },
- "session/renderer-session.ts": {
-  "comment-out": 81,
-  "comment-unsure": 8
- },
  "session/sky-picture.ts": {
   "comment-out": 4
  },
@@ -7655,7 +6983,7 @@
   "comment-out": 2
  },
  "session/star-system.ts": {
-  "comment-out": 27,
+  "comment-out": 25,
   "comment-unsure": 1
  },
  "session/star.ts": {
@@ -7665,11 +6993,8 @@
  "session/system-map.ts": {
   "comment-out": 2
  },
- "session/universe-flight.ts": {
-  "comment-out": 1
- },
  "session/universe.ts": {
-  "comment-out": 55,
+  "comment-out": 54,
   "comment-unsure": 5
  },
  "settlements/boats.ts": {
@@ -7849,65 +7174,9 @@
   "comment-out": 4,
   "comment-unsure": 3
  },
- "sky/aces.wgsl": {
-  "comment-out": 4,
-  "comment-unsure": 7
- },
- "sky/bindings.wgsl": {
-  "comment-out": 11,
-  "comment-unsure": 4
- },
- "sky/detector.wgsl": {
-  "comment-out": 33,
-  "comment-unsure": 5
- },
- "sky/display.wgsl": {
-  "comment-out": 41,
-  "comment-unsure": 15
- },
  "sky/hash.wgsl": {
   "comment-out": 8,
   "comment-unsure": 2
- },
- "sky/lens-model.wgsl": {
-  "comment-out": 1,
-  "comment-unsure": 1
- },
- "sky/lensed-sources.wgsl": {
-  "comment-out": 3,
-  "comment-unsure": 2
- },
- "sky/look.wgsl": {
-  "comment-out": 13,
-  "comment-unsure": 3
- },
- "sky/optics.wgsl": {
-  "comment-out": 1
- },
- "sky/press.wgsl": {
-  "comment-out": 7,
-  "comment-unsure": 1
- },
- "sky/scene-light.wgsl": {
-  "comment-out": 2
- },
- "sky/sky-and-lensing-shader.ts": {
-  "comment-out": 3
- },
- "sky/sky-and-lensing.wgsl": {
-  "comment-out": 11,
-  "comment-unsure": 3
- },
- "sky/sky-geometry.wgsl": {
-  "comment-out": 2,
-  "comment-unsure": 1
- },
- "sky/sky-layers.wgsl": {
-  "comment-out": 14,
-  "comment-unsure": 10
- },
- "sky/spectra.wgsl": {
-  "comment-unsure": 6
  },
  "small-green/coat.rs": {
   "comment-out": 18,
@@ -8257,13 +7526,6 @@
   "comment-out": 4,
   "comment-unsure": 6
  },
- "src/headless.ts": {
-  "comment-out": 14,
-  "comment-unsure": 4
- },
- "src/main.ts": {
-  "comment-out": 1
- },
  "src/stream.rs": {
   "comment-out": 2,
   "comment-unsure": 1
@@ -8298,10 +7560,6 @@
  "star/atmosphere.ts": {
   "comment-out": 2,
   "comment-unsure": 2
- },
- "star/corona.ts": {
-  "comment-out": 11,
-  "comment-unsure": 1
  },
  "star/corona.wgsl": {
   "comment-out": 11,
@@ -8688,138 +7946,13 @@
  "surface/ball.ts": {
   "comment-out": 5
  },
- "surface/draws.ts": {
-  "comment-out": 18,
-  "comment-unsure": 2,
-  "unsafe-type": 2
- },
  "surface/frame.ts": {
   "comment-out": 6,
   "comment-unsure": 1,
   "unsafe-type": 5
  },
- "surface/fume.ts": {
-  "comment-out": 3,
-  "comment-unsure": 1,
-  "unsafe-type": 1
- },
- "surface/ground.wgsl": {
-  "comment-out": 2
- },
- "surface/head.ts": {
-  "comment-out": 12,
-  "comment-unsure": 5
- },
- "surface/host.ts": {
-  "comment-out": 42,
-  "comment-unsure": 4
- },
- "surface/item-light.wgsl": {
-  "comment-out": 14,
-  "comment-unsure": 4
- },
- "surface/join.wgsl": {
-  "comment-out": 10,
-  "comment-unsure": 1
- },
- "surface/lamps.ts": {
-  "comment-out": 12,
-  "comment-unsure": 3,
-  "unsafe-type": 1
- },
- "surface/light.wgsl": {
-  "comment-out": 7,
-  "comment-unsure": 4
- },
- "surface/loose-draw.wgsl": {
-  "comment-out": 3,
-  "comment-unsure": 2
- },
- "surface/loose.ts": {
-  "comment-out": 1,
-  "comment-unsure": 3
- },
- "surface/loose.wgsl": {
-  "comment-out": 12,
-  "comment-unsure": 4
- },
  "surface/mesh-levels.ts": {
   "unsafe-type": 1
- },
- "surface/mirror.wgsl": {
-  "comment-out": 11,
-  "comment-unsure": 6
- },
- "surface/mist.ts": {
-  "comment-out": 5,
-  "comment-unsure": 2,
-  "unsafe-type": 2
- },
- "surface/more.ts": {
-  "comment-out": 4,
-  "comment-unsure": 2
- },
- "surface/no-points.wgsl": {
-  "comment-out": 1
- },
- "surface/panes.wgsl": {
-  "comment-out": 4
- },
- "surface/pipes.ts": {
-  "comment-out": 26,
-  "comment-unsure": 2
- },
- "surface/planes.ts": {
-  "comment-out": 11,
-  "comment-unsure": 1
- },
- "surface/points-draw.wgsl": {
-  "comment-out": 3,
-  "comment-unsure": 1
- },
- "surface/points-join.wgsl": {
-  "comment-out": 5
- },
- "surface/points.ts": {
-  "comment-out": 14,
-  "comment-unsure": 3,
-  "unsafe-type": 1
- },
- "surface/points.wgsl": {
-  "comment-out": 5,
-  "comment-unsure": 2
- },
- "surface/pool.ts": {
-  "comment-out": 11,
-  "comment-unsure": 2
- },
- "surface/rays.ts": {
-  "comment-out": 5,
-  "comment-unsure": 3,
-  "unsafe-type": 1
- },
- "surface/rays.wgsl": {
-  "comment-out": 5,
-  "comment-unsure": 2
- },
- "surface/residents.ts": {
-  "comment-out": 6,
-  "comment-unsure": 2
- },
- "surface/see-film.wgsl": {
-  "comment-unsure": 1
- },
- "surface/see.wgsl": {
-  "comment-out": 5,
-  "comment-unsure": 2
- },
- "surface/touch.wgsl": {
-  "comment-out": 7,
-  "comment-unsure": 6
- },
- "surface/under.wgsl": {
-  "comment-out": 1,
-  "comment-unsure": 2
  },
  "systems/add.ts": {
   "comment-out": 5,
@@ -9059,13 +8192,6 @@
   "comment-unsure": 2,
   "unsafe-type": 1
  },
- "ui/add-page.ts": {
-  "comment-out": 6,
-  "comment-unsure": 2
- },
- "ui/album.ts": {
-  "comment-out": 5
- },
  "ui/auto-size.ts": {
   "comment-out": 13,
   "comment-unsure": 3
@@ -9073,199 +8199,56 @@
  "ui/bare-frame.ts": {
   "unsafe-type": 1
  },
- "ui/benchmark.ts": {
-  "comment-out": 25,
-  "comment-unsure": 4
- },
  "ui/by-name.ts": {
   "comment-out": 16,
   "comment-unsure": 8
  },
- "ui/camera-page.ts": {
-  "comment-out": 2
- },
- "ui/capture.ts": {
-  "comment-out": 2
- },
- "ui/changes-page.ts": {
-  "comment-out": 25,
-  "comment-unsure": 5
- },
- "ui/chart.ts": {
-  "comment-out": 1
- },
- "ui/clean.ts": {
-  "comment-out": 4
- },
  "ui/commands-fields.ts": {
   "comment-out": 1
- },
- "ui/commands-inspect.ts": {
-  "comment-out": 1
- },
- "ui/commands.ts": {
-  "comment-out": 2,
-  "unsafe-type": 1
  },
  "ui/console.ts": {
   "comment-out": 22,
   "comment-unsure": 3
  },
- "ui/date-page.ts": {
-  "comment-out": 8,
-  "comment-unsure": 1
- },
- "ui/day-page.ts": {
-  "comment-out": 7,
-  "comment-unsure": 4
- },
  "ui/device-picker.ts": {
   "comment-out": 2
  },
  "ui/digicam.ts": {
-  "comment-out": 135,
-  "comment-unsure": 7
+  "comment-out": 1
  },
  "ui/dots.ts": {
   "comment-out": 2
  },
- "ui/drawing-page.ts": {
-  "comment-out": 9,
-  "comment-unsure": 1
- },
- "ui/engine.ts": {
-  "comment-out": 229,
-  "comment-unsure": 36,
-  "unsafe-type": 6
- },
- "ui/facts.ts": {
-  "comment-out": 2
- },
  "ui/film-parts.ts": {
-  "comment-out": 16,
+  "comment-out": 12,
   "comment-unsure": 1
- },
- "ui/flat-canvas.ts": {
-  "comment-out": 3
  },
  "ui/flat-pen.ts": {
   "comment-out": 2,
   "comment-unsure": 1
  },
- "ui/flight-lines.ts": {
-  "comment-out": 3
- },
  "ui/glass.ts": {
-  "comment-out": 30,
-  "comment-unsure": 2
- },
- "ui/guide-page.ts": {
-  "comment-out": 16
- },
- "ui/hands-page.ts": {
-  "comment-out": 4,
-  "comment-unsure": 1
- },
- "ui/history.ts": {
-  "comment-out": 6,
-  "comment-unsure": 1
- },
- "ui/inspect-collisions.ts": {
-  "comment-out": 1
- },
- "ui/journey-page.ts": {
-  "comment-out": 2,
-  "comment-unsure": 1
- },
- "ui/kept.ts": {
-  "comment-out": 2
- },
- "ui/level-picture.ts": {
-  "comment-out": 1
- },
- "ui/level-view.ts": {
-  "comment-out": 2
+  "comment-out": 14
  },
  "ui/listed.ts": {
   "comment-out": 15,
   "comment-unsure": 2
  },
- "ui/look-page.ts": {
-  "comment-out": 6,
-  "comment-unsure": 1
- },
- "ui/map-colours.ts": {
-  "comment-out": 1
- },
- "ui/map-geometry.ts": {
-  "comment-out": 1
- },
- "ui/map-lines.ts": {
-  "comment-out": 2
- },
- "ui/map-targets.ts": {
-  "comment-out": 1
- },
- "ui/map-zoom.ts": {
-  "comment-out": 7,
-  "comment-unsure": 2
- },
- "ui/maps-near.ts": {
-  "comment-out": 7,
-  "comment-unsure": 1
- },
- "ui/maps-page.ts": {
-  "comment-out": 30,
-  "comment-unsure": 1
- },
- "ui/measure-page.ts": {
-  "comment-out": 9
- },
  "ui/menu-page.ts": {
-  "comment-out": 27,
+  "comment-out": 5,
   "comment-unsure": 1
- },
- "ui/observe-page.ts": {
-  "comment-out": 6,
-  "comment-unsure": 2,
-  "unsafe-type": 1
- },
- "ui/over.ts": {
-  "comment-out": 26,
-  "comment-unsure": 3
- },
- "ui/overlay.ts": {
-  "comment-out": 8
  },
  "ui/paint.ts": {
-  "comment-out": 33,
-  "comment-unsure": 3
- },
- "ui/pen.ts": {
-  "comment-out": 1,
+  "comment-out": 13,
   "comment-unsure": 1
- },
- "ui/pictures-page.ts": {
-  "comment-out": 24,
-  "comment-unsure": 1,
-  "unsafe-type": 1
- },
- "ui/places-near.ts": {
-  "comment-out": 4
  },
  "ui/places.ts": {
   "comment-out": 16,
   "comment-unsure": 19
  },
- "ui/player.ts": {
-  "comment-out": 8
- },
- "ui/previews.ts": {
-  "comment-out": 21
- },
  "ui/rows.ts": {
-  "comment-out": 23,
-  "comment-unsure": 5
+  "comment-out": 3,
+  "comment-unsure": 1
  },
  "ui/say.ts": {
   "comment-out": 6,
@@ -9277,29 +8260,12 @@
  "ui/scene-name.ts": {
   "comment-out": 1
  },
- "ui/schema.ts": {
-  "comment-out": 11,
-  "comment-unsure": 3
- },
  "ui/screen.ts": {
   "comment-out": 26,
   "comment-unsure": 3
  },
  "ui/scroll-bar.ts": {
   "comment-out": 3,
-  "comment-unsure": 1
- },
- "ui/search-page.ts": {
-  "comment-out": 24,
-  "comment-unsure": 5,
-  "unsafe-type": 1
- },
- "ui/seeds-page.ts": {
-  "comment-out": 2,
-  "comment-unsure": 2
- },
- "ui/settings-page.ts": {
-  "comment-out": 1,
   "comment-unsure": 1
  },
  "ui/small.ts": {
@@ -9315,31 +8281,14 @@
   "comment-unsure": 2
  },
  "ui/universe-page.ts": {
-  "comment-out": 20,
-  "comment-unsure": 1
+  "comment-out": 4
  },
  "ui/universes.ts": {
   "comment-out": 5
  },
- "ui/view-picture.ts": {
-  "comment-out": 1
- },
- "ui/viewpoints.ts": {
-  "comment-out": 1
- },
- "ui/wait.ts": {
-  "comment-out": 14,
-  "comment-unsure": 1
- },
  "ui/walk.ts": {
   "comment-out": 2,
   "comment-unsure": 1
- },
- "ui/worlds-near.ts": {
-  "comment-out": 4
- },
- "ui/worlds-near.worker.ts": {
-  "unsafe-type": 1
  },
  "ui/zip.ts": {
   "comment-out": 3,
@@ -9546,10 +8495,6 @@
  "vesper/vary.ts": {
   "comment-out": 4
  },
- "volume/bake-turbulence-3d.wgsl": {
-  "comment-out": 1,
-  "comment-unsure": 7
- },
  "volume/bindings.ts": {
   "comment-out": 8,
   "comment-unsure": 5
@@ -9561,94 +8506,17 @@
  "volume/carried-gpu.ts": {
   "comment-out": 6
  },
- "volume/carried-wgsl.ts": {
-  "comment-out": 3
- },
  "volume/carried.ts": {
   "comment-out": 29,
   "comment-unsure": 14
- },
- "volume/carried.wgsl": {
-  "comment-out": 11,
-  "comment-unsure": 5
- },
- "volume/closure.ts": {
-  "comment-out": 82,
-  "comment-unsure": 17
- },
- "volume/cluster.ts": {
-  "comment-out": 4,
-  "comment-unsure": 1
  },
  "volume/content.ts": {
   "comment-out": 3,
   "comment-unsure": 1
  },
- "volume/dust-closure-march.wgsl": {
-  "comment-out": 9
- },
- "volume/dust-closure-read.wgsl": {
-  "comment-out": 13,
-  "comment-unsure": 2
- },
- "volume/dust-closure.wgsl": {
-  "comment-out": 18,
-  "comment-unsure": 2
- },
- "volume/dust-density.wgsl": {
-  "comment-out": 16,
-  "comment-unsure": 15
- },
- "volume/dust-field.wgsl": {
-  "comment-out": 40,
-  "comment-unsure": 13
- },
- "volume/dust-ir.ts": {
-  "comment-out": 1,
-  "comment-unsure": 1
- },
- "volume/dust-ir.wgsl": {
-  "comment-out": 2,
-  "comment-unsure": 2
- },
- "volume/dust-reads.wgsl": {
-  "comment-out": 2,
-  "comment-unsure": 1
- },
- "volume/dust-shafts.wgsl": {
-  "comment-out": 7,
-  "comment-unsure": 3
- },
- "volume/dust-volume-common.wgsl": {
-  "comment-out": 6,
-  "comment-unsure": 3
- },
- "volume/dust-volume-jitter.wgsl": {
-  "comment-out": 2,
-  "comment-unsure": 4
- },
- "volume/dust-volume-march.wgsl": {
-  "comment-out": 2,
-  "comment-unsure": 1
- },
- "volume/dust-volume-spatial.wgsl": {
-  "comment-unsure": 1
- },
- "volume/dust-volume.ts": {
-  "comment-out": 166,
-  "comment-unsure": 20
- },
  "volume/far-sky-light.wgsl": {
   "comment-out": 8,
   "comment-unsure": 2
- },
- "volume/far-sky-read.wgsl": {
-  "comment-out": 3
- },
- "volume/far-sky.ts": {
-  "comment-out": 40,
-  "comment-unsure": 12,
-  "unsafe-type": 1
  },
  "volume/far-sky.wgsl": {
   "comment-out": 12,
@@ -9658,61 +8526,12 @@
   "comment-out": 22,
   "comment-unsure": 6
  },
- "volume/fill.ts": {
-  "comment-out": 14,
-  "comment-unsure": 1
- },
  "volume/flat-tree.ts": {
   "comment-out": 3
- },
- "volume/flow.ts": {
-  "comment-out": 27,
-  "comment-unsure": 7
- },
- "volume/flow.wgsl": {
-  "comment-out": 24,
-  "comment-unsure": 6
- },
- "volume/frame-rows.ts": {
-  "comment-out": 8
- },
- "volume/galaxy-key.ts": {
-  "comment-out": 6,
-  "comment-unsure": 1
- },
- "volume/gas.ts": {
-  "comment-out": 15,
-  "comment-unsure": 2
- },
- "volume/gather.wgsl": {
-  "comment-out": 8,
-  "comment-unsure": 3
- },
- "volume/group.ts": {
-  "comment-out": 3
- },
- "volume/heat-shaders.ts": {
-  "comment-out": 4
- },
- "volume/host.ts": {
-  "comment-out": 65
- },
- "volume/kernel-prep.ts": {
-  "comment-out": 1
  },
  "volume/layout.ts": {
   "comment-out": 41,
   "comment-unsure": 15
- },
- "volume/light-layers.ts": {
-  "comment-out": 1,
-  "comment-unsure": 2
- },
- "volume/light-planes-packed.wgsl": {
-  "comment-out": 1
- },
- "volume/march-wgsl.ts": {
-  "comment-out": 2
  },
  "volume/midplane.ts": {
   "comment-out": 2
@@ -9729,109 +8548,34 @@
   "comment-out": 4,
   "comment-unsure": 1
  },
- "volume/prims.ts": {
-  "comment-out": 8,
-  "comment-unsure": 10
- },
  "volume/ranges.ts": {
   "comment-out": 3
- },
- "volume/reads.ts": {
-  "comment-out": 2
  },
  "volume/residency.ts": {
   "comment-out": 19,
   "comment-unsure": 3
  },
- "volume/sample-twin.ts": {
-  "comment-out": 42,
-  "comment-unsure": 3
- },
- "volume/sample-wgsl.ts": {
-  "comment-out": 1
- },
- "volume/scene-build.ts": {
-  "comment-out": 11
- },
  "volume/scene-look.ts": {
   "comment-out": 5
- },
- "volume/scene-upload.ts": {
-  "comment-out": 6
  },
  "volume/scene.ts": {
   "comment-out": 27,
   "comment-unsure": 6
  },
- "volume/shelves.ts": {
-  "comment-out": 5
- },
  "volume/sound.ts": {
   "comment-out": 3
- },
- "volume/starlight-fill.wgsl": {
-  "comment-out": 32,
-  "comment-unsure": 4
- },
- "volume/starlight-table.wgsl": {
-  "comment-out": 4,
-  "comment-unsure": 9
- },
- "volume/starlight-view.wgsl": {
-  "comment-out": 5,
-  "comment-unsure": 5
- },
- "volume/starlight.ts": {
-  "comment-out": 20,
-  "comment-unsure": 5
- },
- "volume/starlight.wgsl": {
-  "comment-out": 13,
-  "comment-unsure": 2
  },
  "volume/stellar-field.wgsl": {
   "comment-out": 18,
   "comment-unsure": 11
- },
- "volume/stellar-source.wgsl": {
-  "comment-out": 4,
-  "comment-unsure": 1
- },
- "volume/stellar-spectra.wgsl": {
-  "comment-out": 10,
-  "comment-unsure": 2
- },
- "volume/store.ts": {
-  "comment-out": 6
- },
- "volume/table-rows.ts": {
-  "comment-out": 3
  },
  "volume/tiles.ts": {
   "comment-out": 6,
   "comment-unsure": 2
  },
  "volume/tree.ts": {
-  "comment-out": 25,
+  "comment-out": 24,
   "comment-unsure": 1
- },
- "volume/uneven-gpu.ts": {
-  "comment-out": 5
- },
- "volume/volumetric-lighting.ts": {
-  "comment-out": 3,
-  "comment-unsure": 2
- },
- "volume/vt-fill.wgsl": {
-  "comment-out": 35,
-  "comment-unsure": 8
- },
- "volume/vt-neb.wgsl": {
-  "comment-unsure": 1
- },
- "volume/vt-sample.wgsl": {
-  "comment-out": 5,
-  "comment-unsure": 2
  },
  "volume/vt-traverse.wgsl": {
   "comment-out": 41,
@@ -10010,11 +8754,6 @@
  "weather/land.ts": {
   "comment-out": 2,
   "comment-unsure": 1
- },
- "weather/layer.ts": {
-  "comment-out": 35,
-  "comment-unsure": 9,
-  "unsafe-type": 2
  },
  "weather/layers.ts": {
   "comment-out": 2,
@@ -10371,10 +9110,6 @@
  "young-disc/jobs.ts": {
   "comment-out": 2,
   "comment-unsure": 1
- },
- "young-disc/layer.ts": {
-  "comment-out": 16,
-  "comment-unsure": 3
  },
  "young-disc/layer.wgsl": {
   "comment-out": 2

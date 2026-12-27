@@ -23,7 +23,6 @@ const NO_MARKS: ChangeMark[] = [];
 
 /** The bare page's own session: a universe and a camera in it, without the photograph and what belongs to it. */
 export class BareSession {
-  readonly bare = true;
   readonly clock = new UniverseClock();
   readonly camera = bareCamera();
   readonly debug = { ...DEBUG };
@@ -33,8 +32,6 @@ export class BareSession {
   private opening?: Opening;
   private dirty = true;
   private later = false;
-  readonly scriptedRafActive = false;
-  readonly timelinePlaying = false;
   uncapped = false;
   /** Stopped: a frame is made only when one is asked for. */ held = false;
   onWake?: () => void;
@@ -92,7 +89,6 @@ export class BareSession {
   changeMarks(): ChangeMark[] { return this.kept?.marks() ?? NO_MARKS; }
   changesMoved(): void { this.travel?.stars.refresh(); this.markDirty(); }
 
-  get renderer() { return this; }
   get flat(): BareRenderer | undefined { return this.hosts.flat; }
   get ready() { return this.gpu.phase === 'ready' && !this.gpu.paused; }
 

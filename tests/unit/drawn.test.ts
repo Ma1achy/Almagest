@@ -78,14 +78,6 @@ describe('the graphics side reads the same numbers', () => {
   it('packs rows the shader can walk', () => { const l = lineRows(scene, hand, 160), b = blotRows(data, [.5]); expect(l.length % 24).toBe(0); expect(l.length).toBeGreaterThan(20 * 71 * 10); expect(b.length).toBe(16 * data.dots.length + 12); expect(b[15]).toBeCloseTo(.5); for (const f of ['cells', 'marks', 'page'] as const) expect(drawnShader(f)).toContain('struct Drawn'); expect(DRAWN.layers).toBeLessThanOrEqual(256); });
 });
 
-describe('off', () => {
-  it('makes no stage and gives the renderer its canvas as before', () => {
-    const lines = readFileSync(new URL('../../src/engine/renderer.ts', import.meta.url), 'utf8').split('\n').filter(l => /(this|obs)\.drawn\b|private drawn|DrawnStage|byHand/.test(l) && !/^\s*(\/\/|import )/.test(l)).map(l => l.trim());
-    expect(lines.filter(l => l.includes('new DrawnStage'))).toHaveLength(1); // made in one place, and only behind the setting
-    for (const l of lines) expect(l, l).toMatch(/obs\.drawn && |if \(obs\.drawn\)|\.\.\.obs\.drawn \? \[`drawn: \$\{obs\.drawn\.mode\}`\] : \[\]|byHand \? .* : canvas;|if \(byHand(?: && [^|]+)?\) \{|byHand\?\.|this\.drawn\?\.destroy|private drawn\?|^get drawing\(\) \{ return this\.drawn \?\? null; \}$/); // the last hands the stage out, and makes none
-  });
-});
-
 describe('oil', () => {
   it('sorts strokes by coat and rank, so that a frame can stop early', () => { const a = oilRecords(scene.anchors), u = new Uint32Array(a.data.buffer); expect(oilRecords(scene.anchors)).toEqual(a); expect(a.count.reduce((x, y) => x + y)).toBe(scene.anchors.n); for (let k = 0; k < 4; k++) for (let i = 0, last = -1; i < a.count[k]!; i++) { const o = WORDS * (a.start[k]! + i); if ((u[o + 9]! & 3) !== k || a.data[o + 3]! < last) throw new Error(`stroke ${i} of coat ${k}`); last = a.data[o + 3]!; } });
   it('counts a third of the strokes and finds the whole', () => { const a = oilRecords(scene.anchors); for (let k = 0; k < 4; k++) { const n = Math.ceil(a.count[k]! * COUNTED); expect(a.data[WORDS * (a.start[k]! + n) + 3]!).toBeGreaterThan(COUNTED - .03); expect(a.data[WORDS * (a.start[k]! + n) + 3]!).toBeLessThan(COUNTED + .03); } });

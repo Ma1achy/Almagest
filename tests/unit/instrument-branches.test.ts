@@ -1,8 +1,3 @@
-// One instrument system: every camera is a data record feeding the same
-// stages. A literal camera or survey id, or a family prefix such as
-// 'jwst_', inside a stage is a per-instrument branch; fold it into
-// devices.json or surveys.json instead. The listed exceptions select a record
-// or belong to the display transform, never to optics, detector or sky.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { PHYSICAL_CAMERA_PRESETS } from '../../src/engine/config/physical-cameras.gen';
@@ -15,23 +10,16 @@ const STAGES = [
   'src/engine/camera/observe/exposure.ts',
   'src/engine/camera/observe/budget.ts',
   'src/engine/camera/observe/artefacts.ts',
-  'src/engine/gpu/telescope.ts',
   'src/engine/light/lens/lensing.ts',
-  'src/engine/renderer.ts',
   'src/engine/camera/shaders/telescope.wgsl',
   'src/engine/camera/shaders/telescope-meter.wgsl',
   'src/engine/camera/shaders/meter-bins.wgsl',
   'src/engine/camera/shaders/auto-exposure-hist.wgsl',
-  'src/engine/light/sky/detector.wgsl',
-  'src/engine/light/sky/optics.wgsl',
-  'src/engine/light/sky/sky-layers.wgsl',
   'tools/generate-instruments.mjs',
 ];
 
-// file -> exact source lines allowed to name a camera, with the reason.
 const EXCEPTIONS: Record<string, Record<string, string>> = {
   'src/engine/camera/camera-optics.ts': {
-    // resolveCameraPresetForState maps legacy view modes and spike flags to a record.
     "        return 'sdss_2p5m';": 'record selection',
     "        return 'decals_decam';": 'record selection',
     "        return 'hst_acs';": 'record selection',
@@ -52,12 +40,6 @@ const EXCEPTIONS: Record<string, Record<string, string>> = {
   },
   'src/engine/light/lens/lensing.ts': {
     "    case 'galex':": 'view-mode enum label, not the survey id',
-  },
-  'src/engine/renderer.ts': {
-    // Film devices render through the virtual camera record.
-    "        cameraPreset:'ideal_space',exposureProgram:undefined,apertureDiameterM:undefined,": 'record selection',
-    // Default tone curve: the display transform (owned by the display pipeline).
-    "    const idealLook = presetId === 'ideal_space' && !obs.tonemapMode && this.encoding === 'sdr';": 'display default',
   },
 };
 

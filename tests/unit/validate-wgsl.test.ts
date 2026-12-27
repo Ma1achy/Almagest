@@ -81,17 +81,8 @@ describe('portable tile pipeline', () => {
     .replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '');
 
   it('keeps the baseline free of optional subgroup and read-write texture operations', () => {
-    for (const stage of ['engine/points/shaders/tile-cull-count','engine/points/shaders/tile-prefix-scatter','engine/points/shaders/tile-sort','engine/points/shaders/tile-radiative-raster',
-      'engine/camera/shaders/telescope','engine/light/sky/sky-and-lensing','engine/light/sky/bindings','engine/light/sky/detector']) {
+    for (const stage of ['engine/shaders/flat', 'engine/camera/shaders/telescope']) {
       expect(shader(stage),stage).not.toMatch(/\bsubgroup\w*\b|texture_storage_\w+\s*<[^>]*\bread_write\b/);
     }
-  });
-
-  it('publishes shared strip entries before reading them and fences reuse', () => {
-    const source = shader('engine/points/shaders/tile-radiative-raster');
-    const batch = source.slice(source.indexOf('for (var base = 0u'),source.indexOf('accum_rgb += dv_pixel.yzw'));
-    expect(batch).toMatch(/sh_point\[tid\]\s*=[\s\S]*workgroupBarrier\(\);[\s\S]*sh_point\[k\][\s\S]*workgroupBarrier\(\);\s*}\s*$/);
-    expect(source).toMatch(/workgroupUniformLoad\(&sh_tile_meta\)/);
-    expect(source).toMatch(/atomicAdd\(&sh_gathered,[\s\S]*?workgroupBarrier\(\);\s*storageBarrier\(\);[\s\S]*?atomicLoad\(&sh_gathered\)/);
   });
 });

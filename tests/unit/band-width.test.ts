@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { onLine, type Bands } from '../../src/core/bands';
 import { channelBands, channelWidths } from '../../src/makers/galaxy/spectra';
-import { defaultSessionState } from '../../src/session/renderer-session';
+import { scenarioState } from './scenario-state';
 
 const HA = .65628, SOLAR = 5e-5 / HA;   // a filter of .05 nm
 
@@ -17,7 +17,7 @@ it('tells a filter on a line from a broad one at the same wavelength', () => {
 });
 
 it('hands the bodies the widths of a custom observation only', () => {
-  const { obs } = defaultSessionState(640, 480, 'milky_way'), set = { ...obs, bandWavelengthsUm: [HA, .55, .45] as [number, number, number], bandWidths: [SOLAR, null, null] as [number, null, null] };
+  const { obs } = scenarioState(640, 480, 'milky_way'), set = { ...obs, bandWavelengthsUm: [HA, .55, .45] as [number, number, number], bandWidths: [SOLAR, null, null] as [number, null, null] };
   expect(channelWidths(obs)).toBeUndefined();
   expect(channelWidths({ ...set, surveyPreset: 'custom_lambda', filmDevice: undefined })).toEqual([SOLAR, null, null]);
   expect(channelBands({ ...set, surveyPreset: 'custom_lambda', filmDevice: undefined, presentMode: 2 })[0]).toEqual([[HA, 1]]);

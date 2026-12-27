@@ -26,7 +26,6 @@ const SEED = 1;
 interface Home { seed: number; /** A world of it; none: it goes round the sun. */ body?: string }
 const HOMES = homes as Readonly<Record<string, Home>>;
 export const LONE = ['ladder', 'bead', 'teapot', 'far-garden', 'three-hearths'] as const;
-/** The system that opens by a number (ui/engine.ts loadScene). */
 export const numbered = (seed: number): StarSystem => makeSystem({ seed, mass: 1, age: 4.6, metals: 0 });
 /** The first in the old rule's row of candidates that fits: a system by its number, and one of its worlds. */
 export function walk(id: (typeof LONE)[number], planetOf: (s: StarSystem, b: Body) => Planet | null): Home | null {

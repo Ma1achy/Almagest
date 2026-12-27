@@ -211,3 +211,5 @@ fn population_member(m: u32) -> bool {
     meta_provenance(m) == PROVENANCE_PROCEDURAL_SUB_PSF_LOD &&
     (meta_flags(m) & FLAGS_IS_FOREGROUND_STAR) == 0u;
 }
+
+fn galaxy_flux(log_amp: f32, share: vec4f) -> vec3f { return softplus_f32(log_amp) * share.xyz; }

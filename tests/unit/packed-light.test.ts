@@ -1,7 +1,6 @@
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { describe, expect, it } from 'vitest';
 import source from '../../src/engine/volume/shaders/packed-light.wgsl?raw';
-import { unpackLight } from '../../src/engine/gpu/packed-light';
 
 function pack(pixels: number[][]) {
   const words = new Uint32Array(pixels.length), back = new Float32Array(4 * pixels.length);
@@ -43,6 +42,4 @@ describe('packed light', () => {
       expect(exponent).toBeLessThan(255);
     }
   });
-
-  it('unpacks alike on the CPU', () => expect([...unpackLight(words)]).toEqual([...back]));
 });

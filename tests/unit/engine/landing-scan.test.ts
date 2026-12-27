@@ -25,7 +25,6 @@ function landing() {
   const ground: NearGround = { body: world.id, frame: solid.ground.id, radiusM: world.radiusM, gravity: world.gravity!, seed: world.land!.seed, land: world.land, eyeM, highM: Math.round(heightM) };
   const toSystem = (v: V3) => convertVector(v, solid.ground, scene.frame) as V3;
   const vertical = toSystem(up), sun = unit(add(scene.spheres[0]!.position, world.position, -1));
-  // source: ui/engine.ts land(), heading and dip at touchdown.
   const ahead = turned(unit(add(sun, vertical, -dot(sun, vertical))), vertical, 1.1);
   // source: fit of slab.png gives 354 px focal length at half size.
   const fovYDeg = Math.atan(253 / 708) * 360 / Math.PI;

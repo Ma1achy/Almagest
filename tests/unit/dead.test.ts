@@ -152,7 +152,7 @@ it('requires a worker constructor to be used and follows URLs held in a variable
 
 it('finds both stages of the bare pipelines and the field survey used by the sky tools', () => {
   const shader = 'src/engine/shaders/flat.wgsl', survey = 'src/universe/field-survey.ts';
-  const tools = ['deep-survey', 'first-sky', 'positions'].map(name => 'tools/universe/' + name + '.ts');
+  const tools = ['tools/universe/first-sky.ts'];
   const files = [shader, 'src/engine/flat.ts', survey, ...tools];
   const rows = run({
     'src/main.ts': "import './engine/flat';",
@@ -163,6 +163,6 @@ it('finds both stages of the bare pipelines and the field survey used by the sky
   for (const row of stages) expect(row.who, row.name).toContain('page');
   for (const name of ['FIELD_AXIS', 'FIELD_HALF_RAD', 'FIELD_SEARCH_R']) {
     const field = rows.find(row => row.file === survey && row.name === name)!;
-    expect(field.from).toEqual(name === 'FIELD_SEARCH_R' ? tools : tools.slice(0, 2));
+    expect(field.from).toEqual(tools);
   }
 });

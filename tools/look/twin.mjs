@@ -46,39 +46,3 @@ async function built(contents,define,head,mapped) {
   const map = outputFiles.find(f => f.path.endsWith('.map'));
   return {code:outputFiles.find(f => f !== map).contents, map:map && JSON.parse(map.text)};
 }
-
-export async function twin(flags,define) {
-  const contents = `
-    export { answerPlace } from './src/ui/answer-place';
-    export { rig } from './tests/unit/interface/rig';
-    export { STILL } from './src/ui/controls/pilot';
-    export { NO_FLY_INPUT } from './src/session/renderer-session';
-    export { execute, environmentOf } from './src/ui/commands';
-  `;
-  const {rig,execute,environmentOf,NO_FLY_INPUT,STILL,answerPlace}=await bundle(contents,define);
-  let makers;
-  const {engine,m,session} = rig();
-  m.attach(engine);
-  const env = environmentOf(m);
-  if (flags.size) {
-    const [width,height] = flags.size.split('x').map(Number);
-    session.setCamera({width,height});
-  }
-  const advancing = () => !!(engine.playing || engine.trip || engine.landing || engine.arriving || engine.onward || session.timelinePlaying);
-  let then = performance.now();
-  return { close() {}, context:()=>answerPlace(engine), advancing, info:{graphics:false}, run(ask) {
-    const now = performance.now();
-    if (advancing() || engine.walking) {
-      const seconds = (now-then)/1000;
-      if (engine.walking || engine.onward) engine.step(STILL,seconds);
-      engine.pass(seconds);
-      if (session.timelinePlaying) session.advance(seconds,NO_FLY_INPUT,true);
-    }
-    then = now;
-    if (ask.name==='dump' && !['items','system','chain','bodies','orbits','galaxy','web','world'].includes(ask.args[0])) {
-      makers ??= bundle("export {makerDump} from './tools/look/maker';",define);
-      return makers.then(({makerDump})=>makerDump(ask,session.clock.now));
-    }
-    return execute(ask,env);
-  } };
-}

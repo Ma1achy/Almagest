@@ -11,7 +11,9 @@ export function recordDevice() {
   const createModule = device.createShaderModule;
   device.createShaderModule = function(d) {
     const label = d.label || 'shader';
-    if (shaders.get(label) !== d.code && ![...shaders.values()].includes(d.code)) shaders.set(unique(shaders,label), d.code);
+    if (![...shaders.values()].some(row => row.code === d.code && row.device === this)) {
+      shaders.set(unique(shaders,label), {code:d.code, device:this});
+    }
     return createModule.call(this,d);
   };
   for (const [method, map, Type] of [['createBuffer',buffers,GPUBuffer],['createTexture',textures,GPUTexture]]) {

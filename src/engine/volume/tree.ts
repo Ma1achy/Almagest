@@ -9,7 +9,7 @@ import { Ranges } from './ranges';
 import { unsound } from './sound';
 import { VT_LEVEL_BIAS, VT_LEVEL_MAX, vtCellSize } from '../../universe/lattice';
 import {
-  VT_NO_PARENT, VT_NO_SLOT, VT_NODE_WORDS, VT_PRIM_FLOATS, VT_SYSTEM_FLOATS, VtNodeWord, VtPrimRows, VtSystemFloat,
+  VT_NO_PARENT, VT_NO_SLOT, VT_NODE_WORDS, VT_SYSTEM_FLOATS, VtNodeWord, VtSystemFloat,
   packLevelParent, packSlotWord,
 } from './layout';
 
@@ -222,16 +222,4 @@ export class VtTree {
     return out;
   }
   nodeBuffer(): Uint32Array { return this.nodes.subarray(0, Math.max(1, this.count) * VT_NODE_WORDS); }
-}
-
-/** Pack prims (layout.ts VtPrim, 24 floats). */
-export function packPrim(out: Float32Array, i: number, p: {
-  centre: [number, number, number]; kind: number; rows?: number[][]; params?: number[]; params2?: number[];
-}) {
-  const b = i * VT_PRIM_FLOATS;
-  out.set(p.centre, b);
-  new Uint32Array(out.buffer, out.byteOffset)[b + VtPrimRows.float('centre', 'kind')] = p.kind >>> 0;
-  (p.rows ?? [[0, 0, 0], [0, 0, 0], [0, 0, 0]]).forEach((r, c) => out.set(r, b + VtPrimRows.float('frame') + 4 * c));
-  out.set(p.params ?? [0, 0, 0, 0], b + VtPrimRows.float('params'));
-  out.set(p.params2 ?? [0, 0, 0, 0], b + VtPrimRows.float('params2'));
 }

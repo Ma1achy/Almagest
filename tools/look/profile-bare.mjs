@@ -93,7 +93,7 @@ async function browserLocate(page, parts, heap) {
   };
 }
 
-const ask = words => parse([...words, '--bare']);
+const ask = words => parse(words);
 const turn = host => host.turn ? host.turn() : pause(20);
 
 /** Until nothing is late and every request has its answer, three looks in a row. */

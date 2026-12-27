@@ -67,7 +67,7 @@ const served: Record<string, Verb> = {
   passes: async s => (await apart()).passes(s),
   buffer: async (s, { args: [action = 'list', ...name], flags }) => (await apart()).buffer(s, action, name.join(' '), flags),
   texture: async (s, { args: [action = 'list', ...name], flags }) => (await apart()).texture(s, action, name.join(' ') || undefined, flags),
-  dump: async (s, { args: [kind] }) => (await apart()).dump(s, kind!),
+  dump: async (s, { args: [kind], flags }) => (await apart()).dump(s, kind!, flags.fields),
   async gen(s, { args, flags }) {
     const { making, visiting } = await import('./making');
     visiting(s.travel?.stars.system?.spec);

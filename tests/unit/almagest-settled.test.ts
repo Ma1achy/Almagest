@@ -13,7 +13,7 @@ const still = { async turn() {} };
 const noSteer = async () => undefined;
 
 function quiet() {
-  return { renderer: { bare: true }, debug: {} as BareSession['debug'], obs: { shaderDebugMode: 0 }, clock: { now: 0n }, camera: { width: 1, height: 1 },
+  return { debug: {} as BareSession['debug'], obs: { shaderDebugMode: 0 }, clock: { now: 0n }, camera: { width: 1, height: 1 },
     markDirty() {}, wantsFrame: () => false,
     flat: { waiting: false, numbers: { late: 0 }, host: { stats: { frame: 0 } }, answer: { reading: { late: [] as string[], eye: { address: 'a' } } } } } as unknown as BareSession;
 }

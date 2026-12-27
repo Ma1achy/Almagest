@@ -12,12 +12,10 @@ export function pageUrl(name) {
   return url.href;
 }
 
-const pageCommands=new Set(['help','state','where','read','check','go','goto','turn','lens','orbit','walk','tp','speed','time',
-  'changes','undo','redo','watch','record','seed','view','views','set','near','lod','frame','pixel','gen','physics','doctor','survey','dump','look','stats','fps']);
 export function pageRequest(words) {
   if (!Array.isArray(words) || !words.length || words.some(w=>typeof w!=='string' || w.length>65536)) usage('Give a verb and string arguments');
   const ask=parse(words), {name,args,flags}=ask;
-  if (!(flags.bare ? verbs.find(v=>v.name===name).bare : pageCommands.has(name)) || ['file','out','session','with','page','scene','previous','on','schema','size','band','march'].some(k=>k in flags) ||
+  if (!verbs.find(v=>v.name===name).bare || ['file','out','session','with','page','scene','previous','on','schema','size','band','march'].some(k=>k in flags) ||
       name==='stats' && args.length || name==='gen' && args[0]==='diff' && args.slice(1).some(x=>!/^\d+$/.test(x)))
     usage('Choose an engine verb without file, device or page options');
   return ask;

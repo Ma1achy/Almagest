@@ -13,7 +13,6 @@ import { makePage } from '../../src/kinds/planet/land/page';
 import { world } from '../../src/kinds/planet/land/relief';
 import { clumps, within, type Pt } from '../../src/makers/flora/sites/causes/points';
 import { FlatGround, SIDE } from '../../src/session/bare/ground';
-import { eyesAhead } from '../../src/session/flight-ahead';
 
 const later = () => new Promise(r => setImmediate(r));
 
@@ -34,7 +33,6 @@ it('makes the ground of a view to come once nothing is lacking here, and shows i
   const alone = settle(view(2000), []);
   expect(drawn(view(2000), ahead)).toEqual(alone);
   expect(asked.length).toBeGreaterThan(0);
-  // Behind everything that a picture lacks now.
   expect(asked.every(a => a.errorPx < 1)).toBe(true);
   expect(settle(view(2000), ahead)).toEqual(alone);
   drawn(view(20), ahead);
@@ -68,14 +66,6 @@ it('gives what may never be seen half of the makers and no more', () => {
   jobs.begin(source);
   expect(run).toHaveBeenCalledTimes(3);
   jobs.stop();
-});
-
-it('looks ahead by the same list until a second has gone', () => {
-  const eyes = eyesAhead(index => ({ camera: index, frames: {} }) as never, 10);
-  const list = eyes(3);
-  expect(eyes(9)).toBe(list);
-  expect(eyes(10)).not.toBe(list);
-  expect(list.map(e => Number(e.camera) - 3)).toEqual(list.map(e => 10 * e.inS));
 });
 
 it('stands on the ground that a patch draws, and a patch does not take the place of a whole page', () => {

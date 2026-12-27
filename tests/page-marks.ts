@@ -14,7 +14,7 @@ interface Mark { row: number; point: { frame: number; high: number[] }; marks?: 
 interface BufferRead { count: number; rows: Mark[] }
 
 export async function marksAt(ask: (words: string[]) => Promise<unknown>, at: string) {
-  const spaces = await ask(['dump', 'spaces', '--bare']) as Space[];
+  const spaces = await ask(['dump', 'spaces']) as Space[];
   const space = spaces.find(s => s.frame === at);
   assert.ok(space, 'Draw the addressed galaxy in its own frame');
   const read = (end: number) => ask(['buffer', 'read', 'Marks', '--rows', '0:' + end]) as Promise<BufferRead>;

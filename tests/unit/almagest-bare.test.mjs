@@ -19,7 +19,7 @@ const run = async words => {
   expect(answer.ok || bounded.length && /Still late/.test(answer.error), words + ': ' + answer.error).toBeTruthy();
   return answer.data;
 };
-const opens = async () => { const answer = await agent.tool('open', { bare: true, on: 'twin' }); expect(answer.ok, answer.error).toBe(true); };
+const opens = async () => { const answer = await agent.tool('open', { on: 'twin' }); expect(answer.ok, answer.error).toBe(true); };
 
 it('offers every verb or says why not', () => {
   for (const { name, on } of verbs) expect(names.includes(name) !== (Object.hasOwn(left, name) || !on.length), name).toBe(true);
@@ -37,7 +37,7 @@ it('runs the example of every bare verb on the bare twin', async () => {
   }
   const help = await agent.tool('help', { verb: 'go' });
   expect(JSON.stringify(help.data)).toContain('"bareExample":"go star"');
-  expect((await agent.tool('do', { verb: 'proof' })).error).toMatch(/page of the old engine/);
+  expect((await agent.tool('do', { verb: 'proof' })).error).toMatch(/not in yet/i);
   expect((await agent.tool('close')).ok).toBe(true);
 }, 420_000);
 

@@ -16,7 +16,7 @@ export async function pageWorker(destination: Destination) {
       waiting.splice(0).forEach(tell => { tell(); });
     },
   };
-  localWorkers([]);
+  localWorkers();
   vi.stubGlobal('self', scope);
   vi.resetModules();
   await import('../../src/session/bare/address.worker');

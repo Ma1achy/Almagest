@@ -1,4 +1,3 @@
-import { fakeSession } from './interface/rig';
 import { describe, expect, it } from 'vitest';
 import { defaultCamera, projectPoint3DToScreen, type CameraState } from '../../src/core/camera';
 import { stellarBudget } from '../../src/makers/galaxy/physics/galaxy-model';
@@ -8,11 +7,9 @@ import {
 } from '../../src/makers/galaxy/real-galaxies';
 import { galaxyScale } from '../../src/makers/galaxy/scene/units';
 import { buildGalaxyStructureContext, spiralArmAngleAtR } from '../../src/makers/galaxy/subsystems/galaxy-field';
-import { defaultSessionState } from '../../src/session/renderer-session';
 import { emittedObservables, engineGas, engineSfr } from '../../tools/real-galaxies/observables';
 
-// Measured inputs, copied from the cited papers in real-galaxies.ts. A change
-// here must come with a new citation there.
+// source: cited papers in src/makers/galaxy/real-galaxies.ts
 const INPUTS: Record<string, Partial<MeasuredGalaxy>> = {
   real_m31: {
     distanceMpc: 0.785, inclinationDeg: 77, recedingPaDeg: 38, nearSidePaDeg: 308,
@@ -50,11 +47,6 @@ const INPUTS: Record<string, Partial<MeasuredGalaxy>> = {
   },
 };
 
-// Engine observables at the commit that introduced each preset. The
-// tolerance column is how far a later round may move them before this test
-// asks for a deliberate update. `measured` gives the literature value each
-// observable should approach; the gap is reported, not hidden.
-// TODO(real-galaxies): tighten as the model gains the missing physics.
 const LOCKED: Record<string, {
   discScaleLengthKpc: number; bulgeLightFraction: number; bulgeHalfLightKpc: number; discMeanAbsZKpc: number;
   pitchDeg: number; hiMassMsun: number; hiRadiusKpc: number;
@@ -91,7 +83,6 @@ const observe = (id: string) => {
   return emitted.get(id)!;
 };
 
-/** Sky offset (east, north) in px of a disc point for the preset camera. */
 function sky(id: string, x: number, y: number, z = 0) {
   const s = findScenario(id);
   const cam = { ...defaultCamera(800, 800), ...s.camera, mode: 'orbit' as const, orbitDistance: 1e4,
@@ -111,7 +102,6 @@ describe.each(REAL_GALAXIES.map(g => [g.id, g] as const))('%s', (id, g) => {
     expect(s.id).toBe(id);
     expect(g).toMatchObject(INPUTS[id]!);
     expect(INEXPRESSIBLE[id]!.length).toBeGreaterThan(0);
-    // The observer sits at the measured distance with no redshift.
     expect(s.obsPatch).toMatchObject({ distanceMpc: g.distanceMpc, redshiftZ: 0 });
   });
 
@@ -132,18 +122,14 @@ describe.each(REAL_GALAXIES.map(g => [g.id, g] as const))('%s', (id, g) => {
   it('places the major axis, near side and receding side on the sky as measured', () => {
     const major = sky(id, 1, 0);
     expect(axisDiff(pa(major), g.recedingPaDeg)).toBeLessThan(1e-4);
-    // Near side: the +y half is closer to the camera and lies at the measured PA.
     const near = sky(id, 0, 1);
     expect(near.depth).toBeLessThan(sky(id, 0, -1).depth);
     expect(Math.abs(((pa(near) - g.nearSidePaDeg) % 360 + 540) % 360 - 180)).toBeLessThan(1e-4);
-    // The emitter spins about -winding z, so a disc point r moves along
-    // (-w z) x r = w (y, -x). The (w, 0) end moves away from the camera.
     const w = p.winding ?? 1;
     const end = sky(id, w, 0), ahead = sky(id, w, -1e-3 * w * w);
     expect(ahead.depth).toBeGreaterThan(end.depth);
     expect(Math.abs(((pa(end) - g.recedingPaDeg) % 360 + 540) % 360 - 180)).toBeLessThan(1e-4);
     expect(discOrientation(g).winding).toBe(w);
-    // Arms trail: their azimuth falls behind the spin with radius.
     const ctx = buildGalaxyStructureContext(p);
     expect(-w * (spiralArmAngleAtR(ctx, 0, 2.4) - spiralArmAngleAtR(ctx, 0, 1.6))).toBeLessThan(0);
   });
@@ -166,15 +152,10 @@ describe.each(REAL_GALAXIES.map(g => [g.id, g] as const))('%s', (id, g) => {
 
   it('emits the measured disc, bulge and halo within the stated tolerances', () => {
     const o = observe(id), lock = LOCKED[id]!;
-    // Disc light scale length within 35 % of the measurement (a strong
-    // bar pulls the LMC's light in by 31 %; M31 is 19 % short).
     expect(Math.abs(o.discScaleLengthKpc / g.discScaleLengthKpc - 1)).toBeLessThan(.35);
-    // Bulge r-band light share against its mass share: the old bulge has M/L 3.3,
-    // the discs of M33 and the LMC, half of whose light is under 1 Gyr old, 1.2.
     expect(o.bulgeLightFraction / g.bulgeMassFraction).toBeGreaterThan(.33);
     expect(o.bulgeLightFraction / g.bulgeMassFraction).toBeLessThan(1.6);
     expect(Math.abs(o.haloLightFraction - g.haloLightFraction)).toBeLessThan(.02);
-    // Locks.
     expect(o.discScaleLengthKpc / lock.discScaleLengthKpc).toBeCloseTo(1, 1);
     expect(o.bulgeLightFraction - lock.bulgeLightFraction).toBeCloseTo(0, 1);
     expect(o.bulgeHalfLightKpc / lock.bulgeHalfLightKpc).toBeCloseTo(1, 1);
@@ -184,8 +165,6 @@ describe.each(REAL_GALAXIES.map(g => [g.id, g] as const))('%s', (id, g) => {
   it('locks the gas the engine derives, which the inputs cannot set', () => {
     const gas = engineGas(p), lock = LOCKED[id]!;
     expect(gas.pitchDeg / lock.pitchDeg).toBeCloseTo(1, 2);
-    // TODO(real-galaxies): the engine re-derives the HI mass from the optical
-    // size; these locks record the gap to the measured hydrogen mass.
     expect(gas.mHI / lock.hiMassMsun).toBeCloseTo(1, 1);
     expect(gas.hiRadiusKpc / lock.hiRadiusKpc).toBeCloseTo(1, 1);
   });
@@ -194,7 +173,6 @@ describe.each(REAL_GALAXIES.map(g => [g.id, g] as const))('%s', (id, g) => {
 describe('real galaxies', () => {
   it('puts M32 and M110 where SIMBAD has them relative to M31', () => {
     const [m32, m110] = M31.satellites.map(s => skyOffsetArcsec(M31, s.raDeg, s.decDeg));
-    // M32 24' south, M110 36' north-west.
     expect(Math.hypot(...m32!) / 60).toBeCloseTo(24.2, 0);
     expect(Math.hypot(...m110!) / 60).toBeCloseTo(36.5, 0);
     expect(m110![0]).toBeLessThan(0);
@@ -209,16 +187,5 @@ describe('real galaxies', () => {
     const [x, y] = skyOffsetArcsec(g, satellite.raDeg, satellite.decDeg);
     expect(x).toBeCloseTo(east, 0);
     expect(y).toBeCloseTo(north, 0);
-  });
-
-  it('returns the default distance when another scenario follows a real galaxy', () => {
-    const session = fakeSession('spiral', 640, 480);
-    const initial = { ...defaultSessionState(640, 480, 'spiral').obs };
-    session.applyPreset('real_m31');
-    expect(session.obs.distanceMpc).toBe(M31.distanceMpc);
-    expect(session.obs.redshiftZ).toBe(0);
-    session.applyPreset('spiral');
-    expect(session.obs.redshiftZ).toBe(initial.redshiftZ);
-    expect(session.obs.distanceMpc).toBe(initial.distanceMpc);
   });
 });

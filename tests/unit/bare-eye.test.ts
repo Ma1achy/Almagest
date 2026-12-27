@@ -28,8 +28,8 @@ function page(query = '', kept = new Map<string, string>()) {
     visit: async () => session.travel = travel, leave() { session.travel = undefined; }, saveOf: () => 0,
   };
   const world = new BareWorld(session as never as BareSession, new URLSearchParams(query), store, next => { gone.push(next); });
-  const m = new Digicam({ store, sound() {}, copy: async () => true, download() {}, openFile() {}, keepPicture: async () => 1, dropPicture() {}, lockPointer() {} }, () => 0);
-  m.bare = world; m.menu = new MenuPage(m); m.universe = new UniversePage(m);
+  const m = new Digicam(world, { store, sound() {}, download() {}, openFile() {} }, () => 0);
+  m.menu = new MenuPage(m); m.universe = new UniversePage(m);
   const row = (id: string) => m.rows().find(r => r.id === id)!;
   return { m, world, session, travel, done, gone, kept, row };
 }

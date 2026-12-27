@@ -4,7 +4,7 @@ import { WgslExec, WgslParser, WgslReflect } from 'wgsl_reflect/wgsl_reflect.mod
 import { nearest,usage } from '../../src/ui/verbs.mjs';
 import { settings } from './driver.mjs';
 import { dispatch } from './dispatch.mjs';
-import { scalar } from './resources.mjs';
+import { scalar } from '../../src/ui/row-decode.mjs';
 
 export function describe(code) {
   const bytes = Buffer.byteLength(code);
@@ -79,20 +79,20 @@ async function source(files,key) {
 }
 export async function shader(host,on,[action,...parts],flags) {
   const files = on === 'twin' ? readdirSync('src',{recursive:true}).map(String).filter(f=>f.endsWith('.wgsl')).sort()
-    : await host.page.evaluate(()=>[...globalThis.deviceRecord.shaders.keys()]);
+    : await host.profiled.evaluate(()=>[...globalThis.deviceRecord.shaders.keys()]);
   const origin = on === 'twin' ? 'source with imports' : 'device';
   if (action === 'list') return { origin, kernels:files };
   const key = parts.join(' ');
   if (!['text','run'].includes(action)) usage('Use shader list, text or run');
   if (!files.includes(key)) usage('Unknown kernel. Try '+nearest(key,files));
-  const code = on === 'twin' ? await source(files,key) : await host.page.evaluate(k=>globalThis.deviceRecord.shaders.get(k),key);
+  const code = on === 'twin' ? await source(files,key) : await host.profiled.evaluate(k=>globalThis.deviceRecord.shaders.get(k).code,key);
   if (action === 'run') {
     if (!flags.with) usage('Give --with rows.json');
     if (on === 'chip') usage('Use --on twin or --on soft to interpret small inputs');
     const input = JSON.parse(readFileSync(flags.with,'utf8'));
     if (on === 'twin') return runShader(code,input);
     const spec = dispatchInput(code,input);
-    return results(spec,await host.page.evaluate(dispatch,spec),'WebGPU');
+    return results(spec,await host.profiled.evaluate(dispatch,{ key, entry:spec.entry, groups:spec.groups, rows:spec.rows }),'WebGPU');
   }
   if (flags.out) writeFileSync(flags.out, code);
   let information;

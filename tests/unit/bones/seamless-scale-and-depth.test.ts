@@ -3,13 +3,12 @@ import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import distWgsl from '../../../src/engine/dist.wgsl?raw';
 import packedLightWgsl from '../../../src/engine/volume/shaders/packed-light.wgsl?raw';
 import {
-  DIST_LIGHT, distFromDepth, distHard, distPlace, distScale, distToDepth,
+  distFromDepth, distHard, distToDepth,
 } from '../../../src/engine/dist';
-import { NEAR_M } from '../../../src/engine/surface/draws';
-import { computeAdaptiveNearClipHr, defaultCamera } from '../../../src/core/camera';
+import { defaultCamera } from '../../../src/core/camera';
 import { drawnSeed, galaxySeed, starSeed, wordOf, type StarPlace } from '../../../src/universe/address';
 import { vtCellSize } from '../../../src/universe/lattice';
-import { at, convert, PC_PER_KM, PC_PER_KPC, type Vec3 } from '../../../src/core/frames';
+import { at, convert, PC_PER_KM, type Vec3 } from '../../../src/core/frames';
 import { keyOf } from '../../../src/universe/sky';
 import { systemFrames } from '../../../src/engine/body/scene';
 import { LADDERS } from '../../../src/kinds/small/ladder';
@@ -28,7 +27,6 @@ import { flightFrames } from '../../../src/universe/scene-frames';
 import { fake } from '../universe-fake';
 
 const PC_M = 1000 / PC_PER_KM;
-const KPC_KM = PC_PER_KPC / PC_PER_KM;
 const GPC_M = 1e9 * PC_M;
 const HORIZON_M = 14 * GPC_M;
 
@@ -159,39 +157,6 @@ describe('Time, scale handover, depth and light conservation', () => {
         expect(outDepth[i]!).toBeLessThan(outDepth[i - 1]!);
       }
     }
-  });
-
-  it('models the f32 km join from 5 cm to 10 kpc and exposes the near plane and single-scale soft limit', () => {
-    const f = Math.fround;
-
-    const surfaceKmFromEye = (zViewM: number, rayScale = 1.08): number => {
-      if (zViewM < NEAR_M) return 0;
-      const depth = f(f(NEAR_M) / f(zViewM));
-      const slantM = f(f(f(NEAR_M) / depth) * f(rayScale));
-      return f(slantM * f(1e-3));
-    };
-
-    const stone5cmKm = surfaceKmFromEye(0.05);
-    const boulder10mKm = surfaceKmFromEye(10);
-    const planetHorizonKm = f(120);
-    const moonKm = f(384_400);
-    const sunKm = f(149_597_870.7);
-    const star10kpcKm = f(f(10) * f(KPC_KM));
-
-    expect(stone5cmKm).toBeGreaterThan(0);
-    expect(stone5cmKm).toBeLessThan(boulder10mKm);
-    expect(boulder10mKm).toBeLessThan(planetHorizonKm);
-    expect(planetHorizonKm).toBeLessThan(moonKm);
-    expect(moonKm).toBeLessThan(sunKm);
-    expect(sunKm).toBeLessThan(star10kpcKm);
-
-    expect(surfaceKmFromEye(0.015)).toBe(0);
-
-    expect(computeAdaptiveNearClipHr(defaultCamera())).toBeGreaterThanOrEqual(2e-4);
-
-    const singleSoftScale = distScale(0.01, HORIZON_M);
-    expect(distPlace(singleSoftScale, 42 - 0.01, DIST_LIGHT)).toBe(1);
-    expect(distPlace(singleSoftScale, 1e20, DIST_LIGHT)).toBe(1);
   });
 
   it('conserves stellar population light across LOD fades and quantifies packed-light underflow below 2^-50 nMgy/px', () => {
