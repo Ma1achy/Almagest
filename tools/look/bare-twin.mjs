@@ -65,7 +65,7 @@ export async function bareTwin(flags, define, graphics = keepingDevice()) {
   set('addEventListener', window.addEventListener); set('removeEventListener', window.removeEventListener);
   set('__bareWorkers', scopes); set('window', window); set('document', page.document); set('Worker', Worker);
   set('navigator', { gpu: graphics.gpu, userAgent: 'twin', hardwareConcurrency: 1 });
-  set('location', { search: bareQuery(flags), hash: '', href: 'twin:/bare.html' });
+  set('location', { search: bareQuery(flags), hash: '', href: 'twin:/index.html' });
   set('devicePixelRatio', 1); set('ResizeObserver', class { observe() {} disconnect() {} });
   set('MessageChannel', class { port1 = { onmessage: null }; port2 = { postMessage: () => { due.push(() => this.port1.onmessage?.()); } }; });
   set('requestAnimationFrame', f => due.push(f)); set('cancelAnimationFrame', () => {});

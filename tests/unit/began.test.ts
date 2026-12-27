@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultCamera, mat3ToQuat } from '../../src/core/camera';
 import type { Galaxy } from '../../src/universe/census/galaxy';
-import { PRESETS } from '../../src/engine/config';
+import { PRESETS } from '../../src/makers/galaxy/galaxy-presets';
 import { galaxyScale } from '../../src/makers/galaxy/scene/units';
 import type { ProceduralGalaxyParams } from '../../src/makers/galaxy/types';
 import { ensureParamDefaults, makeDefaultObs } from '../../src/session/defaults';

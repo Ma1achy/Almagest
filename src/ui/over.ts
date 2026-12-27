@@ -1,7 +1,7 @@
 /** What lies over the scene once the engine runs: marks of flight and the ball, the gauge of the light, the way of the light, the album. It comes with the engine. */
 import type { ActionId } from './controls/actions';
 import type { Digicam } from './digicam';
-import type { Engine } from './engine';
+import type { PageEngine as Engine } from './page-engine';
 import { brackets, toDots } from './map-mark';
 export { brackets, skyMark, toDots } from './map-mark';
 import { cap, room, type Frame, type Laid, type Zone } from './paint';
@@ -14,8 +14,6 @@ import { add, cross, dot, len, unit, type V3 } from './travel';
 export { flying, thumbRing, touchMove } from './flight-signs';
 export { tools, thumbTools } from './tool-signs';
 export { SheetHand } from './sheet';
-export { albumLines, deviceRow, editTabNames, engineRows, fromControls, nextDevice, pageRows, pathRow, pictureRows, programRow, sceneRows, shareRows } from './engine-rows';
-export { aimAt, albumStep, awaitInput, comeDown, drawAgain, engineDeeds, goAim, goPick, jumpToPicture, makePilot, moveOf, moves, openPicture, pointAt, runCommand, savePicture, shoot, toggleMap, turnLeaf } from './engine-deeds';
 
 const RED = ink('#ff5a4a'), LEAF = ink('#4fe06a'), BLUE = ink('#5a9cff');
 

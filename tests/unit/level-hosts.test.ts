@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultCamera } from '../../src/core/camera';
-import { BALL_FLOATS, BallRows, type BodyFrame } from '../../src/engine/body/frame';
+import { BALL_FLOATS, BallRows } from '../../src/engine/body/ball-rows';
+import type { BodyFrame } from '../../src/engine/body/body-frame';
 import { segment } from '../../src/engine/level';
 import { Detail } from '../../src/engine/surface/draws';
 import { choose } from '../../src/kinds/planet/land/choose';
@@ -11,7 +12,7 @@ import { bodyMarks, sphereLevel } from '../../src/session/body-levels';
 import { levelView } from '../../src/session/level-views';
 import { ACROSS, FINE, RingLayer, RingRows, RingsRows, TiltRows, WINDOW } from '../../src/kinds/ring/ring';
 import { LAYER_TEXELS } from '../../src/engine/body/tables';
-import { NET } from '../../src/kinds/planet/living/stream';
+import { NET } from '../../src/kinds/planet/living/net';
 import { starMarks, volumeMarks } from '../../src/session/space-levels';
 import { RADIATIVE_SPLAT_3D_FLOATS as stride, Word } from '../../src/makers/galaxy/types';
 import { behind } from '../../src/engine/level-depth';

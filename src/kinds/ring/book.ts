@@ -2,7 +2,7 @@
 import { heard } from '../../core/spawn';
 import type { Ring } from '../../universe/systems/record';
 import type { Sphere } from '../../engine/body/scene';
-import type { Bands } from '../../engine/body/frame';
+import type { Bands } from '../../core/bands';
 import { ringsLaid, type RingWork } from '../planet/giants/work';
 import type { V3 } from '../../core/sunlight';
 import { inSlices } from '../../makers/galaxy/slices';

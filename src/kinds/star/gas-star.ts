@@ -7,33 +7,19 @@ import gasWgsl from './shaders/gas-star.wgsl?raw';
 import cellsWgsl from './shaders/star-cells.wgsl?raw';
 import noiseWgsl from './shaders/star-noise.wgsl?raw';
 import { seconds, type Moment } from '../../universe/clock';
-import { flattened, turning, type Gassy } from '../../universe/systems/gassy';
-import type { Bands, BodyFrame } from '../../engine/body/frame';
+import { flattened, turning } from '../../universe/systems/gassy';
+import type { Bands } from '../../core/bands';
+import type { BodyFrame } from '../../engine/body/body-frame';
 import type { V3 } from '../../core/sunlight';
-import { HELIUM_II, HYDROGEN, lineShare, NEBULA_RED, OXYGEN, type Lines } from '../../engine/body/line-light';
+import { HELIUM_II, HYDROGEN, lineShare, NEBULA_RED, OXYGEN, type Lines } from '../../core/line-light';
 import { glowRows } from './neutron';
-import type { PartLayer, TracePart } from '../../engine/body/parts';
+import type { PartLayer, TracePart } from '../../engine/body/trace-part.gpu';
 import { radiance } from '../../core/planck';
 import type { BodyScene, Sphere } from '../../engine/body/scene';
-import { leaves } from './star';
 import { LAYER_TEXELS, type TableRoom } from '../../engine/body/tables';
-
-export interface GasStarLook { gas: Gassy; seed: number; /** its own axes now as rows on the scene's, right-handed as one sees them */ axes: number[]; mass: number; day: number; /** the pattern's time at the record's moment, and that moment */ t: number; since: Moment }
-const KINDS = { wind: 0, 'wolf-rayet': 0, fast: 0, dust: 1, brown: 2, rubble: 3, nebula: 4 } as const, PC = 3.0856775814913673e16, G = 6.6743e-11;
-/** Lines of a Wolf-Rayet star of carbon: ionised helium and carbon in blue, carbon again in green and yellow. */
-const WOLF: Lines = [[.4650, 1], [.4686, .6], [.5696, .55], [.5808, .55]];
-/** Light of the gas at the ring's inner edge over the star's, times that edge's radius cubed, as light from the star falls on a flat ring: half as bright in red as the ring's middle, as the study prints it. */
-export const RUBBLE_GAS = 4.9e-4;
+import { unitS, hueOf, WOLF, RUBBLE_GAS, gasReach } from './gas-light';
+const KINDS = { wind: 0, 'wolf-rayet': 0, fast: 0, dust: 1, brown: 2, rubble: 3, nebula: 4 } as const, PC = 3.0856775814913673e16;
 export const GasRows = new Table('GAS', { x: ['x', 'y', 'z', 'ball'], y: ['x', 'y', 'z', 't'], z: ['x', 'y', 'z'], own: ['kind', 'kelvin', 'seed', 'reach'], a: ['x', 'y', 'z', 'w'], b: ['x', 'y', 'z', 'w'], c: ['x', 'y', 'z', 'w'], d: ['x', 'y', 'z', 'w'], red: ['r', 'g', 'b'], blue: ['r', 'g', 'b'], hue: ['r', 'g', 'b'] } as const);
-/** Share of a black body's light that the molecules and metals of a cool star leave in a band, by the study's pictures: a carbon star's (1, .62, .36), a brown dwarf's dull magenta, from the broad line of sodium. */
-function hueOf(g: Gassy, kelvin: number, bands: Bands): V3 {
-  if (g.kind !== 'dust' && g.kind !== 'brown') return [1, 1, 1]; const keep = (um: number) => g.kind === 'dust' ? leaves(kelvin, um) / radiance(kelvin, um) * Math.exp(-6 * Math.max(.62 - um, 0)) : um > 1.2 ? 1 : Math.exp(-4.5 / (1 + (Math.log(um / .589) / .13) ** 2));
-  return [0, 1, 2].map(c => { let a = 0, b = 0; for (const [um, w] of bands.channels[c]!) { const l = w * radiance(kelvin, um, bands.z); a += l * keep(um / (1 + bands.z)); b += l; } return Math.max(a / (b || 1e-30), 0); }) as V3;
-}
-/** Seconds of the pattern's unit: a wind crosses the star's radius, a disc turns at its foot, a dust shell goes a radius on, a day of a brown dwarf. */
-function unitS(s: Sphere, g: GasStarLook): number { const turn = Math.sqrt(s.radiusM ** 3 / (G * g.mass)); switch (g.gas.kind) { case 'wind': case 'wolf-rayet': return s.radiusM / 2e6; case 'fast': return turn; case 'rubble': return turn * 17 ** 1.5; case 'dust': return s.radiusM / 1.5e4; case 'brown': return Math.max(g.day, 3600); default: return Infinity; } }
-/** How far its gas goes, radii. */
-export const gasReach = (s: Sphere, g: Gassy) => g.kind === 'wind' ? 16 : g.kind === 'wolf-rayet' ? 24 : g.kind === 'fast' ? 9 : g.kind === 'dust' ? 12.7 * g.gap : g.kind === 'rubble' ? 1.06 * g.outer : g.kind === 'nebula' ? 1.25 * g.parsecs * PC / s.radiusM : 1;
 export function gasRows(s: Sphere, row: number, view: (v: readonly number[]) => V3, bands: Bands, now: Moment): Float32Array<ArrayBuffer> {
   const g = s.gassy!, k = g.gas, out = new Float32Array(4 * LAYER_TEXELS), ax = (i: number) => { const v = view(g.axes.slice(3 * i, 3 * i + 3)); return { x: v[0], y: v[1], z: v[2] }; }, lines = (l: Lines, by: number) => { const v = lineShare(bands, l); return { r: v[0] * by, g: v[1] * by, b: v[2] * by }; }, four = (x = 0, y = 0, z = 0, w = 0) => ({ x, y, z, w });
   const flat = k.kind === 'wind' || k.kind === 'fast' ? flattened(turning({ mass: g.mass, radius: s.radiusM, day: g.day })) : null, t = (g.t + seconds(now - g.since) / unitS(s, g)) % 65536, hue = hueOf(k, s.temperatureK, bands), wind = Math.max(k.kind === 'wind' ? k.depth / .035 : 1, 0);

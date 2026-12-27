@@ -1,15 +1,15 @@
 import { radiance } from '../../core/planck';
-import type { BodyFrame } from '../../engine/body/frame';
+import type { BodyFrame } from '../../engine/body/body-frame';
 import { AU_M } from '../../engine/body/scene';
 import type { Shows } from '../../kinds/ring/shade';
 import { kernelFwhm, telescopeKernels } from '../../engine/camera/observe/psf';
 import { along, dot, len, mul, sub, unit, type V3 } from '../../engine/solid/vec';
 import { channelBands, resolveBandWavelengthsUm } from '../../makers/galaxy/spectra';
 import { leaves } from '../../kinds/star/star';
-import type { LinearReadback } from '../../session/renderer-session';
+import type { LinearReadback } from '../../engine/camera/readback';
 import type { Visit } from './proof-session';
 import type { Image, Target } from './proof-picture';
-import { Missing } from './proof';
+import { Missing } from './missing';
 
 export const check = (label: string, value: number, min: number, max: number) => ({ label, value, min, max });
 

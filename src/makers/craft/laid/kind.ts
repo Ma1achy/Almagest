@@ -6,8 +6,8 @@ import { worldKind, type Item, type Kind, type PieceGroup, type PlaceContext, ty
 import { type Moment, phase, rate } from '../../../universe/clock';
 import { mat3ToQuat } from '../../../core/camera';
 import type { Faces } from '../../../engine/solid/bodies';
-import type { Lamp } from '../../../engine/surface/lamps';
-import type { Mist } from '../../../engine/surface/mist';
+import type { Lamp } from '../../../core/lamp';
+import type { Mist } from '../../../core/mist';
 import { OLD_MAT, packOld } from './dress';
 import { type Part, MOST_MATS, coarser, gather, matsOf, pack, placeOn, spanOf } from './mesh';
 import type { LaidCopy, LaidMaker, LaidMaterial, LaidMesh, LaidScene, Rows, V3 } from './scene';

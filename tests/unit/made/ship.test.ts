@@ -4,13 +4,15 @@ import { shipAsk, stationAsk } from '../../../src/makers/craft/asked';
 import { shapesOf, turnsOf } from '../../../src/makers/made/core';
 import { PICTURES } from '../../../src/makers/made/pictures';
 import { fixedOf, madeItems } from '../../../src/makers/made/things';
-import { madeThing } from '../../../src/kinds/made-thing/index';
-import { marsSpin, shipOf } from '../../../src/kinds/space-ship/index';
-import { stationNow, stationOf } from '../../../src/kinds/space-station/index';
+import { madeThing } from '../../../src/kinds/made-thing/world';
+import { marsSpin, shipOf } from '../../../src/kinds/space-ship/world';
+import { stationNow, stationOf } from '../../../src/kinds/space-station/world';
 import { work } from '../../../src/kinds/space-ship/work';
 import { onSite } from '../../../src/engine/scene';
+import { livingSphere } from '../../../src/engine/body/scene';
+import { WORLDS } from '../../../src/kinds/planet/living/record';
+import { PICTURED, madeStage } from '../../../src/makers/made/stage';
 import { SECOND } from '../../../src/universe/clock';
-import { systemOf } from '../../../src/kinds/planet/living/scenes';
 
 const line = (n: string) => PICTURES.find(p => p[0] === n)![1], count = (l: string) => shapesOf(l).reduce((a, s) => a + s.triangles, 0), wide = (l: string) => { const s = shapesOf(l); return Math.max(...s.map(q => Math.hypot(...q.high.map((x, i) => x - q.low[i]!)))); };
 const PLAIN = 'craft over id=mars-spin yaw=90 pitch=90', APART = `${PLAIN} loose=1`;
@@ -30,4 +32,5 @@ it('is another one for another number, the same for the same, and grows with its
   expect(shapesOf(`base station ${stationAsk(stationNow())}`)).toEqual(shapesOf('base station'));
   expect(wide(`${PLAIN} ${shipAsk({ ...marsSpin(), loadKg: 3e5, crew: 20 })}`)).toBeGreaterThan(1.2 * wide(PLAIN)); expect(wide(`base station ${stationAsk({ ...stationNow(), workW: 1.2e5 })}`)).toBeGreaterThan(wide('base station'));
 }, 400_000);
-it('opens by name, also with a number', () => { for (const n of ['mars-spin', 'mars-spin-push', 'mars-spin~7', 'mars-spin-push~7', 'station~12', 'station-sun~12']) expect(systemOf(`made ${n}`)?.laid?.[0]?.line, n).toMatch(/^(craft|base) /); expect(systemOf('made dock~3')).toBeNull(); });
+const openMade = (name: string) => PICTURED(name) ? madeStage(name, (id, at, radiusM) => livingSphere(WORLDS.wet, id, at, radiusM)) : null;
+it('opens by name, also with a number', () => { for (const n of ['mars-spin', 'mars-spin-push', 'mars-spin~7', 'mars-spin-push~7', 'station~12', 'station-sun~12']) expect(openMade(n)?.laid?.[0]?.line, n).toMatch(/^(craft|base) /); expect(openMade('dock~3')).toBeNull(); });

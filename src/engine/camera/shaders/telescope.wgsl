@@ -1,5 +1,5 @@
-// #import ../../shaders/scene-buffers.wgsl
-// #import ../../volume/shaders/light-planes.wgsl
+// #import ../../shaders/scene-records.wgsl
+// #import ../../volume/shaders/light-planes-float.wgsl
 
 struct Params {
   size: vec2<u32>,

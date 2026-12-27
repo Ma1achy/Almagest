@@ -1,5 +1,5 @@
 /** What stands on a floating piece: its wood by the one maker of woods (makers/flora/sites/wood.ts), each foot on the rock as it is, by makers/alien/old/alien-lands/isle.ts `settle`. */
-import type { Mist } from '../../../engine/surface/mist';
+import type { Mist } from '../../../core/mist';
 import { hangerOf } from '../../flora/herbs/hang';
 import { HOLM_TREES } from '../../flora/trees/invent';
 import { wood, type Stem } from '../../flora/sites/wood';

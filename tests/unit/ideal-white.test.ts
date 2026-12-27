@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { displayStretch } from '../../src/makers/galaxy/spectra';
-import { SURVEY_PRESETS } from '../../src/engine/config';
+import { SURVEY_PRESETS } from '../../src/makers/galaxy/survey-presets.gen';
 import { defaultSessionState } from '../../src/session/renderer-session';
 
 // Mean f_nu of a black body through the ideal camera's three filters (nm).

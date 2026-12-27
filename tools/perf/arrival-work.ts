@@ -7,7 +7,7 @@ import { planetJobs } from '../../src/kinds/planet/living/work';
 import { giantJobs } from '../../src/kinds/planet/giants/jobs';
 import { giantPlan } from '../../src/kinds/planet/giants/work';
 import { mapHere, STEEP } from '../../src/kinds/planet/giants/look';
-import { livingScene } from '../../src/kinds/planet/living/scenes';
+import { livingScene } from '../../src/kinds/planet/living/example';
 import { CLOUD_PAGES, type CloudJob } from '../../src/kinds/planet/living/weather';
 import { hold, takeMap, type MapNote } from '../../src/kinds/planet/living/relief';
 import { askLife, climateOf, groundPage, seaOf, tellMap } from '../../src/kinds/planet/requests';

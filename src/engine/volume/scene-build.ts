@@ -6,7 +6,8 @@ import { vtRootLevel } from '../../universe/lattice';
 import { VtPartRows, VtSysRows, VtPrimKind } from './layout';
 import { eyeRow, gasRow, HII_ROW, SHELL_ROW, systemRow } from './table-rows';
 import type { VtStore } from './store';
-import { cavityPrim, cloudPrims, type VtPrimSource } from './prims';
+import { cavityPrim, cloudPrims } from './prims';
+import type { VtPrimSource } from './prim-source';
 import type { V3, VtContent } from './residency';
 import { AT, HALO_R, discThick, gasContent, haloHeight, sceneContent } from './content';
 import { localCavity } from '../../makers/galaxy/subsystems/local-ism';
@@ -16,28 +17,18 @@ import { placedFrame } from './origin';
 import { sceneFrame } from '../../universe/scene-frames';
 import { carriedReach, discReach, partRegions, pointReach, reachOf, together } from './box';
 import { clusterPrims, placeCluster } from './cluster';
-import { Starlight, type StarlightRegion, mappedStars, starlightBudget } from './starlight';
+import { Starlight, type StarlightRegion, starlightBudget } from './starlight';
+import { mappedStars } from './stellar-heat';
 import { breath, inSlices } from '../../makers/galaxy/slices';
 import { hiiSceneSteps } from '../../kinds/nebula/hii-gpu';
-import { pnGalaxy } from '../../kinds/nebula/pn-gpu';
+import { pnGalaxy } from './pn-galaxy';
 import { PN_FLOATS } from '../../makers/galaxy/physics/planetary/population';
 import { shellScene } from '../../kinds/remnant/maps.gpu';
 import { reviveGas } from './revive';
 import { contentKeySteps } from './galaxy-key';
-import type { AnalyticDiscGas } from '../../makers/galaxy/physics/gas/gas-field';
 import { GAS_MAP_R } from '../../makers/galaxy/physics/dust/gas-maps';
 import { type VtBuilt, type VtRooted, type VtScene, type VtSceneInput, MAX_SYSTEMS, VT_CONTENT_CAP } from './scene';
-
-/** Gas in the disc, Msun: its profiles over the plane. */
-function gasMass(gas: AnalyticDiscGas): number {
-  const { profiles, maxR } = gas.tables, n = 256;
-  let m = 0;
-  for (let i = 0; i < n; i++) {
-    const r = maxR * (i + .5) / n;
-    m += (profiles.sigmaHI(r) + profiles.sigmaH2(r)) * r;
-  }
-  return m * 2 * Math.PI * 1e6 * maxR / n;
-}
+import { gasMass } from './gas-mass';
 
 /** For each galaxy, the number of the same one in the scene before. Of several alike each stands for one: that of its own number first. */
 export function staying(keys: readonly string[], before: readonly string[]): (number | undefined)[] {

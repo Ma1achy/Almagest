@@ -33,7 +33,7 @@ import { isGassy } from '../universe/systems/gassy';
 import { systemMap, type SystemMap } from './system-map';
 import { bodyOf, gravity, type Spec, type StarSystem, type V3 } from '../universe/systems/record';
 import type { StarAt } from '../names/where';
-import type { RendererSession } from './renderer-session';
+import type { PageSession as RendererSession } from './page-session';
 import { deadBeside, held, lightOf, starOf, type HeldStar } from './star';
 export { type HeldStar } from './star';
 import { bentScene, readBent } from '../engine/light/lens/places';

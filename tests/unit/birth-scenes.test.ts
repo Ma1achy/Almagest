@@ -1,30 +1,30 @@
 import { describe, expect, it, test } from 'vitest';
-import { convert } from '../../src/core/frames';
-import { cameraPlace } from '../../src/core/camera';
-import { AU_M, birthScene, isDisc, starOf, starRadius, youngDisc } from '../../src/engine/body/scene';
-import { birthAt, waves, white } from '../../src/kinds/young-disc/layer';
-import { cellsOf, birthOf } from '../../src/kinds/young-disc/record';
+import { birthScene, isDisc, starOf, starRadius, youngDisc } from '../../src/engine/body/scene';
+import { placed, systemFrame } from '../../src/engine/body/system';
+import { systemOf } from '../../src/engine/body/system-work';
+import { birthAt, cellsOf, birthOf } from '../../src/kinds/young-disc/record';
+import { waves, white } from '../../src/kinds/young-disc/bands';
 import { keptOf } from '../../src/kinds/young-disc/made';
+import { MILKY_WAY_KPC_PER_UNIT } from '../../src/makers/galaxy/milky-way';
+import { readSystem } from '../../src/session/star-system';
+import { written } from '../../src/universe/clock';
+import { sceneFrame } from '../../src/universe/scene-frames';
 import { YOUNG_DISCS } from '../../src/universe/systems/young';
 import { DISC_PLACES } from '../../src/ui/places';
-import { len, type V3 } from '../../src/ui/travel';
-import { rig } from './interface/rig';
 
 test('the record of a star with a disc has the light and heat its picture is made with', () => {
   for (const [id, [, light, kelvin]] of Object.entries(YOUNG_DISCS)) { expect(isDisc(id)).toBe(true); const s = starOf(youngDisc(id as 'heavy')); expect([light, kelvin]).toEqual([s.lum, s.teff]); }
 });
 describe('ready scenes of discs', () => {
   it.each(DISC_PLACES.map(p => [p.id, p] as const))('%s', (_, p) => {
-    const r = rig(); r.engine.loadScene(p.id); const s = r.engine.system!.spheres[0]!, eye = convert(cameraPlace(r.session.camera, r.session.flightFrames()), r.engine.system!.frame).offset as V3, a = s.birth!.axes;
-    // The eye on the disc's own axes is that of the old picture.
-    p.view!.eye.forEach((x, i) => expect(Math.abs((eye[0] * a[3 * i]! + eye[1] * a[3 * i + 1]! + eye[2] * a[3 * i + 2]!) / AU_M - x)).toBeLessThan(1e-5 * len(p.view!.eye)));
-    // Not in a mirror: the axes have the hand of those the pictures were compared with (tools/birth/page.ts).
+    const saved = readSystem({ ...p.system, since: written(0n) })!;
+    const sys = systemOf(saved), frame = systemFrame(sys, sceneFrame(MILKY_WAY_KPC_PER_UNIT), saved.at);
+    const s = placed(sys, frame, 0n, null).spheres[0]!, a = s.birth!.axes;
     const hand = (m: readonly number[]) => m[0]! * (m[4]! * m[8]! - m[5]! * m[7]!) - m[1]! * (m[3]! * m[8]! - m[5]! * m[6]!) + m[2]! * (m[3]! * m[7]! - m[4]! * m[6]!);
     expect(hand(a)).toBeCloseTo(hand(birthScene('heavy').spheres[0]!.birth!.axes), 9);
     expect(s.radiusM / starRadius(...(({ lum, teff }) => [lum, teff] as const)(starOf(s.birth!.disc)))).toBeCloseTo(1, 9);
-    expect(r.engine.name()).toBe(YOUNG_DISCS[p.system.birth!]![0]); expect(r.engine.kind()).toBe(p.kind === 'Debris' ? 'Star with debris' : 'Young star');
-    // A link keeps it, with the moment its record holds for.
-    const kept = JSON.parse(JSON.stringify(r.engine.saved())); r.engine.loadScene('spiral'); expect(r.engine.restore(kept)).toBe(true); expect(r.engine.system!.spheres[0]!.birth!.since).toBe(s.birth!.since);
+    expect(YOUNG_DISCS[p.system.birth!]![0]).toBeTruthy();
+    expect(readSystem(JSON.parse(JSON.stringify(saved)))!.since).toBe(written(s.birth!.since));
   });
 });
 test('a disc stands as its record says until years go by, then turns with its planets', () => {

@@ -1,6 +1,6 @@
 import { galaxyScale } from '../../src/makers/galaxy/scene/units';
 import { expect, it, vi } from 'vitest';
-import { defaultSessionState } from '../../src/session/renderer-session';
+import { scenarioState } from './scenario-state';
 import { decodeStateFromHash, encodeStateToHash } from '../../src/engine/export';
 import { flightLabel } from '../../src/engine/debug-overlay';
 import { galaxyInput, lightOfMass, MASS_NORMALIZATION } from '../../src/makers/galaxy/physics/galaxy-model';
@@ -50,7 +50,7 @@ it('uses one disc length in the camera density, catalogue, potential and HUD', (
   // G2 conditions the spin radius on HI size after stellarBudget sets M*.
   expect(units.kpcPerUnit).toBeCloseTo(4.315914, 5);
   expect(units.kpcPerUnit).toBeCloseTo(galaxyScale(PRESETS.barred), 12);
-  const camera = defaultSessionState(512, 512, 'spiral').camera;
+  const camera = scenarioState(512, 512, 'spiral').camera;
   expect(flightLabel({ ...camera, flyPos: [1, 0, 0], flySpeed: 2 }, units.kpcPerUnit))
     .toContain('4.32, 0.00, 0.00) kpc · 8.63 kpc/s');
 });
@@ -111,7 +111,7 @@ it('starts at swing pitch and migrates an absolute permalink exactly once', () =
   const absolute = defaultParams({ pitchDeg: 14.5 });
   expect(Math.atan(build(absolute).tanPitch) * 180 / Math.PI).toBeCloseTo(14.5, 10);
   const old = {
-    ...defaultSessionState(512, 512, 'spiral'), version: 'galaxy-jepa-s0-v4' as const,
+    ...scenarioState(512, 512, 'spiral'), version: 'galaxy-jepa-s0-v4' as const,
     params: { ...PRESETS.spiral, pitchDeg: 14.5 },
   };
   const migrated = decodeStateFromHash(encodeStateToHash(old))!;

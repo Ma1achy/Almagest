@@ -1,7 +1,7 @@
 // Matter (src/engine/matter): the row, the table, the families and the light. The shader is run by the wgsl_reflect interpreter; no graphics chip has run it.
 import { describe, expect, it } from 'vitest';
 import { LOOK, flat, run } from './twin';
-import type { Bands } from '../../../src/engine/body/frame';
+import type { Bands } from '../../../src/core/bands';
 import { radiance } from '../../../src/core/planck';
 import { matterAt } from '../../../src/engine/matter/compose';
 import { matterOver } from '../../../src/engine/matter/bare';

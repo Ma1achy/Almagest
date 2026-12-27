@@ -1,4 +1,5 @@
-import { BALL_FLOATS, BallRows, type BodyFrame } from '../engine/body/frame';
+import { BALL_FLOATS, BallRows } from '../engine/body/ball-rows';
+import type { BodyFrame } from '../engine/body/body-frame';
 import type { BodyPass } from '../engine/body/pass';
 import trace from '../engine/body/shaders/trace.wgsl?raw';
 import cloudMarch from '../kinds/planet/shaders/cloud-march.wgsl?raw';
@@ -7,7 +8,8 @@ import { projectView, segment, type LevelAnswer, type LevelMark } from '../engin
 import { COSTS } from '../kinds/planet/living/clouds';
 import { LivingRows } from '../kinds/planet/living/living';
 import { wet } from '../kinds/planet/living/record';
-import { LAYERS, NET, SIDE } from '../kinds/planet/living/stream';
+import { LAYERS, SIDE } from '../kinds/planet/living/stream';
+import { NET } from '../kinds/planet/living/net';
 import { ringMarks } from '../kinds/ring/levels';
 import world from '../kinds/planet/living/shaders/world.wgsl?raw';
 import type { LevelView } from '../engine/debug-views';

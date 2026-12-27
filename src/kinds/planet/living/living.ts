@@ -4,7 +4,9 @@ import type { CameraState, FlightFrames } from '../../../core/camera';
 import { noteFault } from '../../../core/spawn';
 import { seconds } from '../../../universe/clock';
 import { gasScaleM } from '../../../core/gas-scale';
-import { viewAxes, type Bands, type BodyFrame } from '../../../engine/body/frame';
+import { viewAxes } from '../../../engine/body/frame';
+import type { Bands } from '../../../core/bands';
+import type { BodyFrame } from '../../../engine/body/body-frame';
 import type { V3 } from '../../../core/sunlight';
 import { radiance } from '../../../core/planck';
 import type { BodyScene, Sphere } from '../../../engine/body/scene';
@@ -22,9 +24,10 @@ import { askLife, climateOf, weatherOf } from '../requests';
 import { giveUp, held, keyOf } from './relief';
 import { MAP } from './weather';
 import { oldSea } from './old-weather';
-import type { LifeJob } from './work';
-import type { WavePlane } from './waves';
-import { streamIn } from './stream';
+import type { LifeJob } from './jobs';
+import type { WavePlane } from './sea';
+import { streamIn } from './river';
+import { passes, mean, three, QUARTZ } from './bands';
 
 const DAY = 86400n << 32n, HOUR = 3600n << 32n;
 /** Struct Living of kinds/planet/living/shaders/world.wgsl; what each number is stands there. Its tables follow it. */
@@ -37,15 +40,8 @@ export const PLANET_BYTES = 16 * LivingRows.rows, TAB = 64, LIVING_BYTES = PLANE
 /** The old weather's picture as the eye of now has it (kinds/weather/layer.ts `carried`): its axes and place on those of the view; focal length, width and height, px. */
 export interface Carried { axes: readonly (readonly number[])[]; moved: readonly number[]; size: readonly [number, number, number]; /** Share of what is seen that is this view's own. */ same: number; /** Of the sky's dome that its water mirrors: east, north and up. */ over?: readonly (readonly number[])[] }
 export type LivingBall = Sphere & { planet: Planet };
-/** Light sent back by pale sand of beaches and deserts, round numbers (PRIOR). */
-const QUARTZ = [[0.35, 0.08], [0.42, 0.13], [0.48, 0.19], [0.55, 0.27], [0.62, 0.34], [0.68, 0.38], [0.75, 0.41], [0.86, 0.45], [1.03, 0.5], [1.25, 0.54], [1.65, 0.58], [2.2, 0.55], [2.9, 0.08], [3.7, 0.2], [5, 0.09]] as const;
 const xyz = (v: ArrayLike<number>) => ({ x: v[0]!, y: v[1]!, z: v[2]! }), rgb = (v: ArrayLike<number>) => ({ r: v[0]!, g: v[1]!, b: v[2]! });
 export const isAlive = (s: Sphere): s is LivingBall => !!s.planet;
-
-const mean = (b: Bands, c: number, f: (um: number) => number) => { let s = 0, all = 0; for (const [um, w] of b.channels[c]!) { s += w * f(um / (1 + b.z)); all += w; } return all ? s / all : f(b.channels[c]![0]![0]); };
-const three = (b: Bands, f: (um: number) => number) => [0, 1, 2].map(c => mean(b, c, f)) as V3;
-/** What the gases take must be a mean of what passes: a channel with one clear wavelength is not dark. */
-const passes = (b: Bands, f: (um: number) => number, over: number) => three(b, um => Math.exp(-Math.min(f(um) * over, 60))).map(x => -Math.log(Math.max(x, 1e-26)) / over) as V3;
 
 /** The tables of world.wgsl for one planet and one set of bands. */
 export function tableOf(p: Planet, bands: Bands, topM: number): Float32Array<ArrayBuffer> {

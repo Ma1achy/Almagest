@@ -1,3 +1,4 @@
+import type { PassRecord, FrameRecord } from './frame-record';
 // The profiler's ear: it wraps one graphics device from outside, so every pass, upload, compile and buffer is seen, whoever made it,
 // and the engine needs no slot and no line for it. What was wrapped is unwrapped by `remove`; without a tap nothing of this runs.
 //
@@ -7,15 +8,6 @@
 import { heard } from '../../core/spawn';
 import { textureBytes } from '../../engine/gpu/memory-tracker';
 import { belongs } from './modules';
-
-export interface PassRecord { name: string; pipelines: string[]; kind: 'compute' | 'render'; dispatches: number; draws: number; /** False for work that came between two frames. */ inFrame: boolean; begin: bigint; end: bigint; ok: boolean }
-export interface CompileRecord { name: string; ms: number; background: boolean; /** Page clock. */ at: number }
-export interface FrameRecord {
-  index: number; at: number; passes: PassRecord[]; compiles: CompileRecord[];
-  /** Bytes written by the page, by module. */ bytes: Record<string, number>; uploads: number; uploadMs: number; submits: number; submitMs: number; encodeMs: number;
-  dispatches: number; groups: number; draws: number; vertices: number; /** Work whose size the chip itself decides. */ indirect: number;
-  /** Passes that found no room for stamps. */ unstamped: number;
-}
 export interface TapOptions {
   resources?: import('./frame-resources').FrameResources;
   /** Time the passes. */ stamps?: boolean;

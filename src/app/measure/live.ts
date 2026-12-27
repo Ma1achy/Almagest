@@ -2,8 +2,10 @@
 // of this module, not even its code, is in the page. The look is plain on purpose: the interface is designed elsewhere and may read
 // `LiveNumbers` instead.
 import { misses, spread, type Spread } from './stats';
-import { Tap, type FrameRecord } from './tap';
-import { account, frameGpuMs, type Accounted } from './timeline';
+import { Tap } from './tap';
+import type { FrameRecord } from './frame-record';
+import { account, frameGpuMs } from './timeline';
+import type { Accounted } from './accounted';
 import { logMessage } from '../../core/messages';
 
 export interface LiveNumbers { /** ms between display callbacks. */ frame: Spread | null; /** Union of the passes on the chip; null without stamps. */ chip: Spread | null; missed: number; modules: { name: string; ms: number }[] }

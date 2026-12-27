@@ -2,7 +2,7 @@ import { cameraPlace, type CameraState, type FlightFrames } from '../core/camera
 import { finite3 } from '../core/finite3';
 import { convert, type Vec3 } from '../core/frames';
 import type { SavedPlace } from '../names/place';
-import type { RendererSession } from '../session/renderer-session';
+import type { PageSession as RendererSession } from '../session/page-session';
 import { written } from '../universe/clock';
 
 type Place = NonNullable<SavedPlace['place']>;

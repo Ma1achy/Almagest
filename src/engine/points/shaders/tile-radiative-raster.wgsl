@@ -1,7 +1,7 @@
 // #import ./tile-sort.wgsl
 // #import ../../light/sky/hash.wgsl
 // #import ../../volume/shaders/packed-light.wgsl
-// #import ../../volume/shaders/dust-knots.wgsl
+// #import ../../volume/shaders/dust-depths.wgsl
 
 // Only resolved sources reach the tile lists. The march supplies the sky and column.
 @group(0) @binding(1) var<storage, read> proj_prims: array<TileProjectedPrim>;

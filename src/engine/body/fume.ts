@@ -1,6 +1,6 @@
 /** Fire and smoke in the air of the trace and of things, as an optional part: engine/body/shaders/fume.wgsl explains it. Its text stands round the air's own functions, so that whoever asks for the air on a ray gets both. */
 import fumeWgsl from './shaders/fume.wgsl?raw';
-import type { PartLayer, TracePart } from './parts';
+import type { PartLayer, TracePart } from './trace-part.gpu';
 
 /** Words before the numbers of the makers: head, list, a black body's light (engine/body/shaders/fume.wgsl). */
 export const FUME_AT = 1536, FUME = { count: 0, um: 4, scale: 8, shock: 12, list: 16, row: 16, mids: 400, torch: 480, kelvin: 512 } as const, MOST_FUME = 16;

@@ -3,7 +3,7 @@ import { workerCrew } from '../../../src/engine/crew';
 import { GROUND_MAP, fieldsWith, groundOfCell } from '../../../src/engine/fields/near';
 import { cellMiddle } from '../../../src/engine/place';
 import type { Cell } from '../../../src/engine/kind';
-import { livingScene } from '../../../src/kinds/planet/living/scenes';
+import { livingScene } from '../../../src/kinds/planet/living/example';
 import { giveUp, globeOf, held, hold, keyOf, mapNote, takeMap, waitsForMap } from '../../../src/kinds/planet/living/relief';
 import { systemFrames } from '../../../src/engine/body/scene';
 import { rig } from '../interface/rig';

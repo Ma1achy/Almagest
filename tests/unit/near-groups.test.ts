@@ -3,7 +3,7 @@ import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
 import { SCENARIO_BY_ID, withGenerator } from '../../src/makers/galaxy/presets';
 import { inReach, nearThreshold } from '../../src/makers/galaxy/scene/near-light';
 import { NearGroups, nearInput, NearStars, NEAR_CAP, keep, memberPlace, pictureLimit, pointShare, wholeSky, type NearView } from '../../src/makers/galaxy/subsystems/near-groups';
-import { NEAR_ROWS } from '../../src/engine/volume/stellar-volume';
+import { NEAR_ROWS } from '../../src/makers/galaxy/subsystems/stellar-pattern';
 import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, Word } from '../../src/makers/galaxy/types';
 import { half } from '../../src/makers/galaxy/scene/young-map';
 import { bandLight, drawnShares, K_R } from '../../src/makers/galaxy/subsystems/near-field';

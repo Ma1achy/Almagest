@@ -21,7 +21,7 @@ import { digest, gamerFormula } from '../../makers/galaxy/physics/dust/gamer-lut
 import { atOnce, inSlices } from '../../makers/galaxy/slices';
 import { youngFaceSteps, youngSources, type YoungFace } from '../../makers/galaxy/scene/young-map';
 import { LAYER_MAP, starLayerFace } from '../../makers/galaxy/physics/stellar-layers';
-import { stellarPattern, NEAR_ROWS, STELLAR_PATTERN_FLOATS } from './stellar-volume';
+import { stellarPattern, NEAR_ROWS, STELLAR_PATTERN_FLOATS } from '../../makers/galaxy/subsystems/stellar-pattern';
 import type { GalaxyStructureContext } from '../../makers/galaxy/subsystems/galaxy-field';
 import { GpuClock, SUBMIT_BUDGET_MS, bandRows, marchGroups, marchPlan, type BandPart, type SubmitCut } from '../gpu/submit-budget';
 import { lightLayers, LAYER_PEAK_WORDS, LAYER_NEBULA_WORDS, LAYER_SPECTRA_WORDS, MAX_LIGHT_LAYERS } from './light-layers';

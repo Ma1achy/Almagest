@@ -1,5 +1,6 @@
-import { picture } from '../../debug-picture';
-import type { RendererOwner } from '../../renderer-owner';
+import { picture } from '../../view-picture';
+import type { BodyFrame } from '../../body/body-frame';
+import type { BodyScene } from '../../body/scene';
 import { trace, unit, DENSE, TRUE, type PathMass, type V3 } from './path';
 import { pathMasses } from './path-masses';
 
@@ -31,7 +32,7 @@ export function pathReading(way: V3, masses: PathMass[], compare: boolean) {
   return { last, length, turns: turns / (2 * Math.PI), steps: path.captured ? NaN : path.steps, errorRad };
 }
 
-export function pathView(renderer: RendererOwner, id: string) {
+export function pathView(renderer: { inspection: { frame: BodyFrame | null }; bodies: BodyScene | null }, id: string) {
   const f = renderer.inspection.frame, b = renderer.bodies?.bent;
   if (!f || b?.kind !== 'path') throw new RangeError('Lens paths are not in yet for this scene');
   const scene = pathMasses(b, f);

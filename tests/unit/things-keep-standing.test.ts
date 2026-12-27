@@ -3,10 +3,10 @@ import { ItemIndex } from '../../src/engine/items';
 import { Jobs } from '../../src/engine/jobs';
 import { cellKey, type AnyKind, type Cell } from '../../src/engine/kind';
 import { inCell, Placer, placing, type NearGround, type PlaceAsk } from '../../src/engine/place';
-import { tree } from '../../src/kinds/tree';
-import { farWood } from '../../src/kinds/far-wood';
-import { herb } from '../../src/kinds/herb';
-import { KINDS } from '../../src/kinds/index';
+import { tree } from '../../src/kinds/tree/world';
+import { farWood } from '../../src/kinds/far-wood/world';
+import { herb } from '../../src/kinds/herb/world';
+import { WORLD_KINDS } from '../../src/kinds/world';
 import { FlatThings } from '../../src/session/bare/things';
 
 const R = 6e6, later = () => new Promise(r => setImmediate(r));
@@ -66,7 +66,7 @@ it('leaves what was placed standing when a thing is put or taken by hand', () =>
   const jobs = new Jobs({ size: 1, stop() {}, run: () => new Promise(() => {}) }), flat = new FlatThings(jobs, () => {});
   const things = (flat as unknown as { things: { index: ItemIndex } }).things, kinds = [tree, farWood, herb];
   const cell = (i: number): Cell => ({ frame: 'a/ground', level: 10, at: [0, i, 0] }), item = { n: 0, place: { frame: 'a/ground', offset: [0, 0, R], turn: [0, 0, 0, 1] }, data: { reachM: 1 } };
-  const marker = KINDS.find(k => k.id === 'herb')!;
+  const marker = WORLD_KINDS.find(k => k.id === 'herb')!;
   things.index.put(cell(1), kinds[0]!, [item as never]);
   const placed = [...things.index.all()][0]!;
   const sent = { cell: cell(1), kind: placed.kind.id, item: placed.item };

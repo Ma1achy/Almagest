@@ -56,7 +56,7 @@ try {
           enableDeepField:j.part==='deep field', freezeDetectorNoise:true,
         }});
         if (j.survey==='custom_bands') {
-          const {REGISTERED_BANDS} = await import('/src/engine/config.ts');
+          const {REGISTERED_BANDS} = await import('/src/makers/galaxy/bands.gen.ts');
           const bands = j.rgb.map(b=>REGISTERED_BANDS.find(v=>v.id==='jwst.nircam.'+b));
           s.setInstrument({obs:{bandIds:bands.map(b=>b.id),
             bandWavelengthsUm:bands.map(b=>b.effectiveWavelengthUm)}});

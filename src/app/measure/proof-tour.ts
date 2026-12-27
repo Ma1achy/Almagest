@@ -1,13 +1,14 @@
 import type { RendererSession } from '../../session/renderer-session';
 import type { Unavailable, Result, TourResult } from './proof';
-import { Missing, PROOFS, Unverified } from './proof';
+import { PROOFS, Unverified } from './proof';
+import { Missing } from './missing';
 import { readings } from './proof-live';
 import { bends, lensGrid } from './proof-lens';
 import { checkedPixels } from './proof-counters';
 import { RENDERING } from './proof-paths';
 import { rendering, type Save } from './proof-render';
 import { Visit } from './proof-session';
-import type { Picture } from './picture';
+import type { Picture } from './picture-data';
 
 const lenses = {
   id: 'lenses', name: 'Lenses of the universe', debug: 'Lenses and distant galaxies',

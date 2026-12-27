@@ -1,5 +1,6 @@
 import type { Digicam } from './digicam';
-import type { Engine, MapPick } from './engine';
+import type { PageEngine as Engine } from './page-engine';
+import type { MapPick } from './map-targets';
 import { brackets, dotted, toDots } from './over';
 import type { Frame, Laid } from './paint';
 import { drawPortrait } from './map-icons';

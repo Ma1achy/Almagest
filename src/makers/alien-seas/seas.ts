@@ -4,7 +4,7 @@
  */
 import { asked, type Sea } from '../alien/old/life-core/sea.ts';
 import type { LaidCopy, LaidMaker, LaidMaterial, LaidMesh, LaidScene, V3 } from '../craft/laid/scene';
-import type { Lamp } from '../../engine/surface/lamps';
+import type { Lamp } from '../../core/lamp';
 import { wasmCore } from '../../core/wasm';
 import { SEA_PLACES, type SeaPlace, type SeaView, lampStands, seaSeen } from './places';
 

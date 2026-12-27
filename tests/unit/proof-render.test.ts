@@ -4,10 +4,10 @@ import { pictureResult, scan, type Image, type Pair } from '../../src/app/measur
 import { hostReadings, transitions, type Counts } from '../../src/app/measure/proof-counters';
 import { RENDERING, holeRadius } from '../../src/app/measure/proof-paths';
 import { check, lanes, ringTarget } from '../../src/app/measure/proof-targets';
-import type { Picture } from '../../src/app/measure/picture';
+import type { Picture } from '../../src/app/measure/picture-data';
 import { TOUR } from '../../src/app/measure/proof-tour';
-import type { FrameRecord } from '../../src/app/measure/tap';
-import { livingScene } from '../../src/kinds/planet/living/scenes';
+import type { FrameRecord } from '../../src/app/measure/frame-record';
+import { livingScene } from '../../src/kinds/planet/living/example';
 import { inSlices } from '../../src/makers/galaxy/slices';
 import { bookOf, showBook, type RingBook } from '../../src/kinds/ring/book';
 import { gravityM } from '../../src/kinds/black-hole';
@@ -166,7 +166,7 @@ it('reports sanitised non-finite values even when the returned image looks clean
 
 it('runs both dust paths, pairs the same poses, and keeps an early failure when a later view is missing', async () => {
   const { rendering } = await import('../../src/app/measure/proof-render');
-  const { Missing } = await import('../../src/app/measure/proof');
+  const { Missing } = await import('../../src/app/measure/missing');
   const { findPlace } = await import('../../src/app/bench/places');
   const dust = RENDERING[0], saved: string[] = [], poses: number[] = [];
   const place = (id: 'galaxy' | 'disc') => ({ place: findPlace(id), at: (t: number) => t });

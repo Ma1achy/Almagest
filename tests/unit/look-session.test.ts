@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { defaultCamera } from '../../src/core/camera';
-import { DEBUG } from '../../src/engine/config';
+import { DEBUG } from '../../src/engine/config/debug-overlay';
 import { FlatHost, FlatScene } from '../../src/engine/flat';
 import { selectView } from '../../src/engine/view-choice';
 import { BareLook } from '../../src/session/bare/look';

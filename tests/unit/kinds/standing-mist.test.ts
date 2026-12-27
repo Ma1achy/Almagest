@@ -3,9 +3,10 @@ import { expect, it } from 'vitest';
 import { fieldsWith, groundOfCell, worldFor } from '../../../src/engine/fields/near';
 import { cellsRound, placeContext, settingsOf } from '../../../src/engine/place';
 import { LIVING_ALONE, livingPlace, livingSky } from '../../../src/makers/flora/sites/all';
-import { FOG_M, MIST_M, mistOfPlace, standingMist } from '../../../src/kinds/standing-mist/index';
+import { FOG_M, MIST_M, mistOfPlace, standingMist } from '../../../src/kinds/standing-mist/world';
 import { WORKS } from '../../../src/makers/made/works/index';
-import { systemOf } from '../../../src/kinds/planet/living/scenes';
+import { workNamed, workStage } from '../../../src/makers/made/works/stage';
+import { livingSphere } from '../../../src/engine/body/scene';
 import type { Land } from '../../../src/kinds/planet/land/relief';
 import { NAMED, namedPlace } from '../../../src/ui/by-name';
 
@@ -38,7 +39,8 @@ it('has the low fog of the seven places whose records have one, at its level', (
   const [f] = standingMist.mist!(mistOfPlace('bog')!); expect(f).toMatchObject({ is: 'low', half: [FOG_M, FOG_M, 12], loss: 0.004, falls: 1 }); expect(standingMist.mist!(mistOfPlace('l-day-dawn')!)).toHaveLength(2);
 });
 it('lies about the church, the castle, the mill and one street of the built places, and in one of the old ages; and asks nothing of the others', () => {
-  for (const [id, loss] of [['work b-church', 0.004], ['work b-castle', 0.0022], ['work b-mill', 0.01], ['work a-risen', 0.002]] as const) { const s = systemOf(id)!; expect(standingMist.wanted!(s), id).toEqual({}); expect(mistOfPlace(id.slice(5))!.low!.loss, id).toBe(loss); }
-  for (const w of WORKS) expect(() => standingMist.wanted!(systemOf(`work ${w}`)!), w).not.toThrow(); expect(standingMist.wanted!(systemOf('work b-cottage')!)).toBeNull();
+  const workScene = (id: string) => workStage(workNamed(id)!, livingSphere);
+  for (const [id, loss] of [['work b-church', 0.004], ['work b-castle', 0.0022], ['work b-mill', 0.01], ['work a-risen', 0.002]] as const) { const s = workScene(id); expect(standingMist.wanted!(s), id).toEqual({}); expect(mistOfPlace(id.slice(5))!.low!.loss, id).toBe(loss); }
+  for (const w of WORKS) expect(() => standingMist.wanted!(workScene(`work ${w}`)), w).not.toThrow(); expect(standingMist.wanted!(workScene('work b-cottage'))).toBeNull();
   expect(standingMist.wanted!(scene('age-jehol-lake'))).toEqual({}); expect(standingMist.wanted!(scene('age-hell-creek'))).toBeNull();
 });

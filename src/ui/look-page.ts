@@ -1,6 +1,6 @@
 /** What is known of the thing in view, and of what a click chose. It comes with the engine. */
 import type { Digicam } from './digicam';
-import type { Engine } from './engine';
+import type { PageEngine as Engine } from './page-engine';
 import { brackets, dotted, toDots } from './over';
 import { cap, room, type Frame, type Laid, type Zone } from './paint';
 import * as say from './say';

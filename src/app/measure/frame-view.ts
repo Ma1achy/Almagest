@@ -1,5 +1,5 @@
-import { picture } from '../../engine/debug-picture';
-import type { Reading } from '../../engine/inspect-view';
+import { picture } from '../../engine/view-picture';
+import type { Reading } from '../../engine/reading';
 import { FrameResources } from './frame-resources';
 import { framePair } from './frame-pair';
 import { Tap } from './tap';

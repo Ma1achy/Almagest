@@ -11,7 +11,7 @@ import type { Where } from '../../names/where';
 import { galaxySeed, starSeed, type StarPlace } from '../../universe/address';
 import type { Address } from '../../universe/interface';
 import { SCENE_RD } from '../../core/dynamics-units';
-import type { FrameTelemetry } from '../../engine/renderer';
+import type { FrameTelemetry } from '../../engine/frame-telemetry';
 import type { FlightFrames } from '../../core/camera';
 import SURFACE from './surface-places.json';
 

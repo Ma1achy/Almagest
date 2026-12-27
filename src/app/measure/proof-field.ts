@@ -6,7 +6,7 @@ import { LAW_LEVELS } from '../../universe/hosts';
 import { TILE, type GalaxyRecord } from '../../universe/interface';
 import { axesOf } from '../../universe/sky';
 import { proofDisc } from './proof-places';
-import { Missing } from './proof';
+import { Missing } from './missing';
 
 export function fieldProbe(record: GalaxyRecord, seed: number) {
   const sky = openCatalogue({ seed });

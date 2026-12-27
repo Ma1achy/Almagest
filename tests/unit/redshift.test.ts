@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import sed from '../../src/generated/default_sed_v2.json';
-import { BAND_LUT_HEADER_VEC4S as H, BAND_LUT_N_AGE as A } from '../../src/engine/config';
+import { BAND_LUT_HEADER_VEC4S as H, BAND_LUT_N_AGE as A } from '../../src/makers/galaxy/band-table';
 import { compileBandLut, observationAt } from '../../src/makers/galaxy/spectra';
 import { bandGrainOptics } from '../../src/makers/galaxy/physics/dust/grain';
 import { makeDefaultObs } from '../../src/session/defaults';

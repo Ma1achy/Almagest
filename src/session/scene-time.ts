@@ -7,7 +7,7 @@ import { SPAN } from '../kinds/early/flight';
 import { AGES } from '../kinds/early/young-view';
 import { moment, seconds, steps, YEAR_S, type Moment } from '../universe/clock';
 import { ageAt } from '../universe/cosmology';
-import type { RendererSession } from './renderer-session';
+import type { PageSession as RendererSession } from './page-session';
 
 // source: RendererSession playback at 2.1 merger stages per second.
 export const TIMELINE_RATE = 2.1 * STAGE_SECONDS;

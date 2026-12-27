@@ -8,7 +8,7 @@ import type { V3 } from '../../core/matter-types';
 import { madeCell } from '../../engine/made-land';
 import { packNormal } from '../../engine/surface/ball';
 import { GROUND_MAKER, VALLEY_MAKER, WALL_POINT, dropsOf, isRiver, wallAt, wallsOf, type Drop, type Maker } from '../../makers/ground/core';
-import type { Mist } from '../../engine/surface/mist';
+import type { Mist } from '../../core/mist';
 import { isStony } from '../../makers/ground/makers';
 
 /** `s0`, `z0`: where the tile begins; `sideM`: its length and height. `mid`: its middle on the place's axes; its corners are counted from there. */

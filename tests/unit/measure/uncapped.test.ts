@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { rates, uncapped } from '../../../tools/page/rate';
 import type { RendererSession } from '../../../src/session/renderer-session';
-import type { FrameTelemetry } from '../../../src/engine/renderer';
+import type { FrameTelemetry } from '../../../src/engine/frame-telemetry';
 
 it('uses submission completion and keeps at most two frames in flight with no display callbacks', async () => {
   const stop = new AbortController(), frame = vi.fn(() => { throw Error('display clock used'); });

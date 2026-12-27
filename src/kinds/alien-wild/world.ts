@@ -3,7 +3,7 @@
  * Imagined: only where the planet's record carries a seed of such life, and only where that world meets the needs of one of the lands.
  */
 import type { Cell, PlaceContext } from '../../engine/kind';
-import type { Lamp } from '../../engine/surface/lamps';
+import type { Lamp } from '../../core/lamp';
 import { grownCell } from '../../engine/made-land';
 import type { Ground as Grown } from '../../makers/flora/sites/grown';
 import { type Copy, item, laidKind } from '../../makers/craft/laid/kind';

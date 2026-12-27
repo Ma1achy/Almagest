@@ -5,7 +5,8 @@
 // or belong to the display transform, never to optics, detector or sky.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { PHYSICAL_CAMERA_PRESETS, SURVEY_PRESETS } from '../../src/engine/config';
+import { PHYSICAL_CAMERA_PRESETS } from '../../src/engine/config/physical-cameras.gen';
+import { SURVEY_PRESETS } from '../../src/makers/galaxy/survey-presets.gen';
 
 const STAGES = [
   'src/engine/camera/camera-optics.ts',

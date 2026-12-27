@@ -1,6 +1,7 @@
 import { bodyTraceCode, markedTrace, type BodyPass } from '../../src/engine/body/pass';
 import { plainWgsl, wgslPart } from '../../src/engine/gpu/wgsl-modules';
-import { partsKey, type TracePart, type PartLayer } from '../../src/engine/body/parts';
+import { partsKey } from '../../src/engine/body/parts';
+import type { TracePart, PartLayer } from '../../src/engine/body/trace-part.gpu';
 import { inlined } from '../../tests/unit/engine/inlined';
 
 const bare = bodyTraceCode(), marked = markedTrace();

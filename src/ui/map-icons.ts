@@ -1,7 +1,8 @@
 import { spawn } from '../core/spawn';
 import { phase, rate } from '../universe/clock';
 import { phaseOf } from '../universe/systems/orbit';
-import type { Engine, MapPick } from './engine';
+import type { PageEngine as Engine } from './page-engine';
+import type { MapPick } from './map-targets';
 import { mapColours } from './map-colours';
 import { projectPortrait, type Portrait, type PortraitJob, type SceneJob, type PortraitSize } from './map-portrait';
 import { WHITE, type Dots } from './screen';

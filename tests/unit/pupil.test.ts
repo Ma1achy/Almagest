@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { atRotator, ocularRmsNm, evaluatePupilSample, pupilPhaseScale } from '../../src/engine/camera/camera-optics';
-import { PHYSICAL_CAMERA_PRESETS as cameras, REGISTERED_BANDS } from '../../src/engine/config';
+import { PHYSICAL_CAMERA_PRESETS as cameras } from '../../src/engine/config/physical-cameras.gen';
+import { REGISTERED_BANDS } from '../../src/makers/galaxy/bands.gen';
 
 it('projects six one-sided WFI struts and resolves the wide F146 response', () => {
   const cam = cameras.roman_wfi;

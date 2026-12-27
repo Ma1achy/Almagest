@@ -1,5 +1,5 @@
 /** Every single star of the galaxy round an eye, not only those in its picture: for a sky that is bent, or seen from a ship in flight. Each with the light its record gives it in the bands in use (tile-cull-count.wgsl, point stars). */
-import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, BAND_LUT_N_Z, LUT_AGE, LUT_FLUX } from '../../config';
+import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, BAND_LUT_N_Z, LUT_AGE, LUT_FLUX } from '../../../makers/galaxy/band-table';
 import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../../makers/galaxy/types';
 import { SplatArchetype, SplatFlags, SplatProvenance, metaArchetype, metaFlags, metaProvenance } from '../../../generated/abi';
 

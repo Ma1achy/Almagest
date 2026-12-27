@@ -80,3 +80,11 @@ export const CELLS: Record<'whole' | 'first', Cells> = { whole: { shape: [648, 1
 /** Kinds whose kept picture had a grid of its own. */
 export const OWN_SHAPE: Partial<Record<BirthKind, Cells['shape']>> = { broken: [504, 320, 768], 'main-2': [900, 192, 768], 'broken-2': [900, 192, 768] };
 export const cellsOf = (b: Birth, which: 'whole' | 'first'): Cells => ({ ...CELLS[which], ...which === 'whole' && OWN_SHAPE[b.kind] ? { shape: OWN_SHAPE[b.kind]! } : {} });
+
+// source: The system at a moment: billows go on, the pattern turns with its planets, the tipped inner rim goes round in 16 years (planet-discs-2/clip.py). In steps of its frames, .625 years.
+export function birthAt(b: Birth, years: number): Birth {
+  const y = Math.round(years / .625) * .625;
+  if (!y) return b;
+  const om = 2 * Math.PI * at(b, 'rmap') ** -1.5;
+  return { ...b, params: { ...b.params, time: at(b, 'time') + 2 * Math.PI * y, rot: at(b, 'rot') + om * y, inner_node: at(b, 'inner_node') + 2 * Math.PI * y / 16 } };
+}

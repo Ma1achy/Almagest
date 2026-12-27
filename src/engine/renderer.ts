@@ -1,3 +1,4 @@
+import type { CpuStageTimingsMs, GpuPassTimingsMs, FrameTelemetry } from './frame-telemetry';
 import { opticalView, repeatOptics } from './gpu/optical-frame';
 import { freeRetired, retire } from './gpu/retired';
 import { computePipeline, renderPipeline } from './gpu/pipelines';
@@ -46,10 +47,8 @@ import { FilmPass, type FilmTimestamps } from './film/pass';
 import { DrawnStage } from './drawn/stage';
 import { pageAsk, settled } from './drawn/first/page';
 import { TelescopePass, warmLater } from './gpu/telescope';
-import type { PointSourceBuffer } from './gpu/scene-buffers';
-import {
-  TURB_3D_RES,
-} from './config';
+import type { PointSourceBuffer } from './point-source-buffer.gpu';
+import { TURB_3D_RES } from './gpu/limits';
 import {
   Word,
   ABI_DIGEST,
@@ -81,15 +80,16 @@ import { COPIES, withSecond } from './light/lens/second-images';
 import { pointRows, starSky } from './light/lens/points';
 import { readsSky } from './light/lens/scene';
 import { slideOf } from './light/lens/slide';
-import type { SkyReader } from '../kinds/black-hole/layer';
+import type { SkyReader } from './light/lens/sky-reader';
 import { markedShader, resolveShaderImports } from './shader-imports';
 import { MarchView } from './march-view';
-import { FAR_SKY, faceAxes, placeOf, type FarSky } from './volume/far-sky';
+import { FAR_SKY, type FarSky } from './volume/far-sky';
+import { faceAxes, placeOf } from './volume/sky-face';
 import farSkyLightWgsl from './volume/shaders/far-sky-light.wgsl?raw';
 import farSkyReadWgsl from './volume/shaders/far-sky-read.wgsl?raw';
 import layerFrontWgsl from './body/shaders/front.wgsl?raw';
 import { BodyStart } from './body/start';
-import { displayed, holdFrame, unrefinedCounts, type Contents } from './contents';
+import { displayed, holdFrame, unrefinedCounts } from './contents';
 import { BodyPass } from './body/pass';
 import { work, stopWork, supplyWorkers } from './work';
 import type { Cell } from './kind';
@@ -106,7 +106,9 @@ import { STUDY_HOST_WGSL } from './study/study-wgsl';
 import { isStudy, studyBuild } from './study/index';
 import { isShellStudy, shellStudy } from './study/shells';
 import carriedWgsl from './volume/shaders/carried.wgsl?raw';
-import { FLOW_SLOTS, seededJets, type FlowSpec } from './volume/flow';
+import { FLOW_SLOTS } from './volume/flow';
+import { seededJets } from './volume/placed-flow';
+import type { FlowSpec } from '../makers/galaxy/flow-spec';
 import { withFlow } from './volume/flow-wgsl';
 import { bentStars, STAR_BEND_BINDING, STAR_BEND_BYTES } from './light/lens/stars';
 import { DustVolume } from './volume/dust-volume';
@@ -166,10 +168,8 @@ import {
   type LodDispatch,
 } from './gpu/frame-graph';
 import { compileLensAndSkyUniforms } from './light/lens/lensing';
-import {
-  FourArySplatHierarchy,
-  type HierarchyStats,
-} from './points/lod-cache';
+import { FourArySplatHierarchy } from './points/lod-cache';
+import type { HierarchyStats } from './frame-telemetry';
 import { generateProceduralSplats, type GeneratedSplatBuffers } from '../makers/galaxy/procedural';
 import {
   BAND_LUT_TOTAL_VEC4S,
@@ -252,49 +252,6 @@ const TIMESTAMP_FRAME_BYTES = TIMESTAMP_QUERY_COUNT * 8; // 496 B <= 512 B strid
 const TIMESTAMP_STRIDE_BYTES = 512; // 256-byte aligned multi-frame resolve stride
 const TIMESTAMP_RING_SIZE = 3;
 
-export interface CpuStageTimingsMs {
-  hierarchyMs: number;
-  starfieldMs: number;
-  uniformUploadMs: number;
-  lodSpawnCpuMs: number;
-  totalMs: number;
-}
-
-export interface GpuSubpassTimingsMs {
-  lodSpawnMs: number;
-  clearMs: number;
-  cullCountMs: number;
-  extSplatMs: number;
-  extResolveMs: number;
-  dustVolumeMs?: number;
-  dustDepositMs?: number;
-  prefixMs: number;
-  scatterMs: number;
-  sortMs: number;
-  rasterTilesMs: number;
-  filterRasterMs: number;
-  filterSceneMs: number;
-  filterTelescopeMs: number;
-  fieldTilesMs?: number;
-  sceneMs: number;
-  telescopeMs: number;
-  autoExposureMs?: number;
-  lookMs?: number;
-  composeSkyMs: number;
-  /** Film camera chain: first film compute pass to the scan draw (slot 14). */
-  filmMs?: number;
-}
-
-export interface GpuPassTimingsMs {
-  splatsCullSortMs: number;
-  rasterMs: number;
-  volumetricsMs: number;
-  composeMs: number;
-  totalPassesMs: number;
-  gpuSpanMs: number;
-  subpasses: GpuSubpassTimingsMs;
-}
-
 export interface BenchmarkFrameSample {
   frameIndex: number;
   pacedFrameMs: number;
@@ -326,40 +283,6 @@ export interface BenchmarkSequenceResult {
   numFrames: number;
   frames: BenchmarkFrameSample[];
   continuity: ContinuityMetrics | null;
-}
-
-export interface FrameTelemetry {
-  contents?: Contents;
-  exposure?: { readonly settled: boolean };
-  backend: 'webgpu' | 'canvas2d-fallback';
-  baseSplatCount: number;
-  activeSplatCount: number;
-  hierarchy: HierarchyStats;
-  starfield: CameraStarfieldStats;
-  modelRebuilds: number;
-  cpuMs: number;
-  frameMs: number;
-  hasFloat32Blendable: boolean;
-  hasTimestampQuery?: boolean;
-  cpuStages?: CpuStageTimingsMs;
-  gpuPasses?: GpuPassTimingsMs | null;
-  /** The dust march is still adding frames to its running mean. */
-  /** Nothing was drawn: shaders are being made, and the picture before stays. */
-  held?: boolean;
-  /** The whole scene is on the screen, dust and all, however much it still refines. */
-  coarse?: boolean;
-  stands?: boolean;
-  /** It still accumulates, but drawing again would show the same: something is being made, and will call. */
-  waiting?: boolean;
-  /** Part of a star system is still being made, by a worker or as a shader. It calls for a frame when it comes; until then this picture is not the finished one. */
-  unfinished?: boolean;
-  /** A shader of the star system is being compiled: the page's waiting line says so. */
-  preparing?: boolean;
-  dustAccumulating?: boolean;
-  /** The picture has the temporary optics; the exact ones are being computed. */
-  opticsPending?: boolean;
-  /** The frame reused the previous optical samples and redrew only detector and display. */
-  detectorOnly?: boolean;
 }
 
 export interface ParityFixtureInput {
@@ -395,7 +318,7 @@ export interface ParityFixtureInput {
  * `tauV` stops accumulating once the clearest channel transmits 1.5e-3
  * (tau_V near 7.7). Each packet's optical depth is still clamped at 18.
  */
-export type LinearSceneStage = LinearTapName | 'tauV' | 'tauVColumn' | 'emissionNoDust' | 'lineHa' | 'lineHaObserved';
+import type { SessionLinearTap as LinearSceneStage } from './camera/observe/stages';
 const isTauStage = (stage: LinearSceneStage) => stage === 'tauV' || stage === 'tauVColumn';
 
 // Taps derived from the raster by obs and LUT changes, not by new passes.

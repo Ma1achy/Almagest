@@ -1,4 +1,4 @@
-import { withPart } from '../volume/marks';
+import { withPart } from '../shader-part';
 import hostSrc from './shaders/host.wgsl?raw';
 import joinSrc from './shaders/join.wgsl?raw';
 import { studySource } from './index';

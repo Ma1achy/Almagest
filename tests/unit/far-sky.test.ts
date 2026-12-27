@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { cameraEye, cameraFocalPx, cameraRotationMatrix, type CameraState } from '../../src/core/camera';
-import { EDGE, faceAxes, FAR_SKY, FarSky, floorTiles, levelOf, nameOf, partsOf, placeOf, roomFor, SLOT, TILE, tileMap, tileObs, tilesInView, wanted } from '../../src/engine/volume/far-sky';
+import { EDGE, FAR_SKY, FarSky, floorTiles, levelOf, nameOf, partsOf, roomFor, SLOT, TILE, tileMap, tileObs, tilesInView, wanted } from '../../src/engine/volume/far-sky';
+import { faceAxes, placeOf } from '../../src/engine/volume/sky-face';
 import { sunPose } from '../../src/makers/galaxy/milky-way';
 import { resolveShaderImports } from '../../src/engine/shader-imports';
 import { DustVolume } from '../../src/engine/volume/dust-volume';

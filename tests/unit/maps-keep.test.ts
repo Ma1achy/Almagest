@@ -4,8 +4,10 @@ import { findScenario } from '../../src/makers/galaxy/presets';
 import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
 import { PN_FLOATS } from '../../src/makers/galaxy/physics/planetary/population';
 import { PnRows, ShellRows, VT_SHELL_ROWS } from '../../src/engine/volume/layout';
-import { VtPn, type PnGalaxy } from '../../src/kinds/nebula/pn-gpu';
-import { shellScene, VtShells, type ShellScene } from '../../src/kinds/remnant/maps.gpu';
+import { VtPn } from '../../src/kinds/nebula/pn-gpu';
+import type { PnGalaxy } from '../../src/engine/volume/pn-galaxy';
+import { shellScene, VtShells } from '../../src/kinds/remnant/maps.gpu';
+import type { ShellScene } from '../../src/kinds/remnant/shell-scene';
 import type { VtTiles } from '../../src/engine/volume/tiles';
 import { madeUpGpu } from './made-up-gpu';
 

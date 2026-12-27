@@ -8,7 +8,7 @@ import type { UniverseChanges } from '../names/changes';
 import { MOST_CHANGES, MOST_JSON, refusal } from '../names/save-check';
 import { WORLD } from '../names/place-text';
 import { USUAL_UNIVERSE, isUniverse } from '../names/universe';
-import type { SavedView } from './engine';
+import type { SavedWorldView as SavedView } from '../session/world-face';
 import { SAVE_FORMAT } from '../names/save';
 import { storageFault, type SaveFault } from '../names/save-fault';
 import { attempt, failed, succeeded, type Result } from '../core/result';

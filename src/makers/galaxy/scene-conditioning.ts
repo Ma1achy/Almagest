@@ -1,4 +1,4 @@
-import { CONDITIONING } from '../../engine/config';
+import { CONDITIONING } from './conditioning-ranges';
 import type { ProceduralGalaxyParams } from './types';
 
 /** Level 1 controls from a model or a manually constructed scene edit.

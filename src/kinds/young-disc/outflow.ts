@@ -1,0 +1,3 @@
+// source: Jet and wind that the second pass painted: light by wavelength (um) in the old unit, then their shapes (scenes.py JET, WIND). Between its wavelengths, the nearest within 8 %; else none.
+export const JET_2 = { light: { .66: 2.2e-11, .55: 3e-12, .45: 5e-12, 1.65: 6e-12, 2.0: 5e-12, 12.8: 2e-13 }, shape: [1.4, .012, 24, 600] }, WIND_2 = { light: { 2.2: 3e-14, 2.0: 3e-14, 12.8: 2e-13, 7.7: 1.5e-13 }, shape: [.70, 25, 160, 0] } as const;
+export const lineAt = (t: Readonly<Record<string, number>>, um: number) => { const k = Object.keys(t).map(Number).sort((a, b) => Math.abs(Math.log(a / um)) - Math.abs(Math.log(b / um)))[0]!; return Math.abs(Math.log(k / um)) < .08 ? t[k]! : 0; };

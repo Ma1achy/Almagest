@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { RowLayout, type FieldType, type Fields, type RowSpec } from '../../../src/engine/rows';
+import { RowLayout } from '../../../src/engine/rows';
+import type { FieldType, Fields, RowSpec } from '../../../src/core/row-spec';
 
 let state = 11;
 const random = () => (state = (state * 48271) % 2147483647) / 2147483647;

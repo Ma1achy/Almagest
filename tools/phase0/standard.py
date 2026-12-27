@@ -20,7 +20,7 @@ def photometry(folder, star="standard"):
         * 1e4
     )
     bands = {}
-    for line in (PHOTO / "engine/config.ts").read_text().splitlines():
+    for line in (PHOTO / "makers/galaxy/bands.gen.ts").read_text().splitlines():
         if '"svoFilterId"' in line and '"weights"' in line:
             b = json.loads(line.strip().rstrip(","))
             bands[b["id"]] = b

@@ -122,7 +122,7 @@ try {
           window.__scene = scene; info = s.state().camera.fovYDeg;
         } else if (j.pose || j.far || j.thing) {
           const [m, b, u] = await Promise.all(['/tests/body/poses.ts', '/src/engine/body/scene.ts', '/src/makers/galaxy/scene/units.ts'].map((x) => import(x)));
-          const scene = j.world ? (await import('/src/kinds/planet/living/scenes.ts')).livingScene(j.world, j.change) : b.twoSuns(), k = u.galaxyScale(s.state().params);
+          const scene = j.world ? (await import('/src/kinds/planet/living/example.ts')).livingScene(j.world, j.change) : b.twoSuns(), k = u.galaxyScale(s.state().params);
           for (const sphere of scene.spheres) Object.assign(sphere, j.spheres?.[sphere.id]);
           if (j.detailed !== undefined) scene.detailed = j.detailed;
           if (j.hour) scene.time = (await import('/src/universe/clock.ts')).steps(3600 * j.hour);

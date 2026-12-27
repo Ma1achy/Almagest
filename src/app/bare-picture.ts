@@ -1,5 +1,4 @@
 import type { BareRenderer } from '../engine/bare';
-import type { RendererSession } from '../session/renderer-session';
 import { GLYPHS } from '../ui/dots';
 
 export function pictureMode(query: URLSearchParams) {
@@ -29,7 +28,7 @@ export function bareReading(flat: BareRenderer) {
   ].join('\n');
 }
 
-export function barePanel(session: { renderer: Pick<RendererSession['renderer'], 'flat'> }) {
+export function barePanel(session: { renderer: { readonly flat?: BareRenderer } }) {
   let panel: HTMLOutputElement | undefined, previous: BareRenderer | undefined;
   let queued = false;
   const write = () => {

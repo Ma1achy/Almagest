@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { ANGLES, BEARINGS, FAR, HEIGHTS, SHARE, THICK, angleAt, hanging, rowOf, warmth } from '../../src/engine/body/fall';
+import { ANGLES, BEARINGS, FAR, HEIGHTS, SHARE, THICK, angleAt, hanging, rowOf, warmth } from '../../src/core/ejecta';
 
 /** Told by the old program (cloud/dinosaurs, impact.py `cloud`, 400 000 balls): share still flying, middle height in radii of the Earth and middle angle from the place, hot and rays; warmth. */
 const OLD = {

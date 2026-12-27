@@ -1,9 +1,9 @@
-import { picture, type DebugPicture } from './debug-picture';
+import type { Reading } from './reading';
+import { picture } from './view-picture';
 import { isSnapshot, viewByName } from './debug-views';
-import { describeRow, marchPicture, marchWork } from './volume/march-view';
+import { marchPicture } from './volume/march-view';
+import { describeRow, marchWork } from './volume/march-work';
 import type { RendererOwner } from './renderer-owner';
-
-export interface Reading { image: DebugPicture; note: string; details?: unknown }
 
 export function pointDemand(counts: Uint32Array, written: Uint32Array, dropped: boolean) {
   return Uint32Array.from(written, (n, i) => Math.max(0, counts[2 * i]! + counts[2 * i + 1]! - (dropped ? n : 0)));

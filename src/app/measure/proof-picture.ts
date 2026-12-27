@@ -1,4 +1,5 @@
-import { flicker, type Picture } from './picture';
+import { flicker } from './picture';
+import type { Picture } from './picture-data';
 import type { Result } from './proof';
 
 export const QUESTIONS = ['Present', 'Steady', 'Matches record', 'Clean pixels'] as const;

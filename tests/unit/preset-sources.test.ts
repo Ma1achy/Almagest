@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ELLIPTICAL_BASE, MERGER_BASE, PRESETS, SCENARIO_RECIPES } from '../../src/engine/config';
+import { ELLIPTICAL_BASE, MERGER_BASE, SCENARIO_RECIPES } from '../../src/makers/galaxy/scenario-recipes';
+import { PRESETS } from '../../src/makers/galaxy/galaxy-presets';
 
 type Values = Record<string, unknown>;
 type Table = Record<string, Record<string, [unknown, string]>>;

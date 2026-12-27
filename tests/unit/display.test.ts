@@ -47,7 +47,7 @@ it('confirms PQ and extended P3 independently and recovers from ignored HDR dict
 
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import display from '../../src/engine/light/sky/display.wgsl?raw';
-import { SURVEY_PRESETS } from '../../src/engine/config';
+import { SURVEY_PRESETS } from '../../src/makers/galaxy/survey-presets.gen';
 
 it('stretches integrated Legacy grz flux without a second pixel-area correction', () => {
   const weights = SURVEY_PRESETS.legacy_grz.displayWeightsRgb;

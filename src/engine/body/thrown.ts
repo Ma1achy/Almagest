@@ -2,17 +2,19 @@
 import { Table } from '../table';
 import { NOISE_ORDER } from '../../makers/land/planet-lava/fast.ts';
 import { vents } from '../../makers/land/planet-lava/globe.ts';
-import { ANGLES, BEARINGS, type Fell, HEIGHTS, SHARE, THICK, hanging, warmth } from './fall';
+import { ANGLES, BEARINGS, HEIGHTS, SHARE, THICK, hanging, type Fell, warmth } from '../../core/ejecta';
 import { lieOf } from '../../kinds/planet/land/placed';
 import { direction } from '../../core/cube';
 import { radiance } from '../../core/planck';
 import { cameraPlace, type CameraState, type FlightFrames } from '../../core/camera';
 import { PC_PER_KM, convert } from '../../core/frames';
 import thrownWgsl from './shaders/thrown.wgsl?raw';
-import { viewAxes, type Bands, type BodyFrame } from './frame';
+import { viewAxes } from './frame';
+import type { Bands } from '../../core/bands';
+import type { BodyFrame } from './body-frame';
 import { onOld } from '../../kinds/planet/land/made';
 import type { V3 } from '../../core/sunlight';
-import type { PartLayer, TracePart } from './parts';
+import type { PartLayer, TracePart } from './trace-part.gpu';
 import type { BodyScene, Sphere } from './scene';
 import { LAYER_TEXELS, type TableRoom } from './tables';
 

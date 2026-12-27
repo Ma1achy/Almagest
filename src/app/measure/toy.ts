@@ -1,8 +1,9 @@
 // A small stand-in for the engine, to try the instrument on: a march of a known number of steps, a trail of a known strength, a page
 // built every tenth frame, a look, a display pass. What is planted here must come out of the report.
-import type { Picture } from './picture';
-import type { Move, Scene } from './scenes';
-import { pixels, type Drawn, type Subject } from './subject';
+import type { Picture } from './picture-data';
+import type { Move, Scene } from './moves';
+import type { Pixels } from './instrument.gpu';
+import type { Drawn, Subject } from './measured.gpu';
 
 const WGSL = /* wgsl */`
 struct U { shift: f32, steps: f32, trail: f32, soft: f32, light: f32, w: f32, h: f32, pad: f32 }
@@ -31,15 +32,15 @@ const DEFAULTS: Settings = { steps: 64, trail: 0, light: 1, pages: true };
 export class Toy implements Subject {
   readonly name = 'stand-in'; private set: Settings = { ...DEFAULTS }; private off = new Set<string>(); private shift = 0; private light = 1; private n = 0; private first: number | null = null;
   private u!: GPUBuffer; private now!: GPUBuffer; private old!: GPUBuffer; private count!: GPUBuffer; private bind!: GPUBindGroup; private show!: GPUBindGroup;
-  private constructor(readonly canvas: HTMLCanvasElement, readonly device: GPUDevice, private readonly ctx: GPUCanvasContext, private readonly pipes: Record<string, GPUComputePipeline>, private readonly display: GPURenderPipeline, private readonly layout: GPUBindGroupLayout) { this.size(canvas.width, canvas.height); }
-  static async open(canvas: HTMLCanvasElement): Promise<Toy> {
+  private constructor(private readonly pixels: Pixels, readonly canvas: HTMLCanvasElement, readonly device: GPUDevice, private readonly ctx: GPUCanvasContext, private readonly pipes: Record<string, GPUComputePipeline>, private readonly display: GPURenderPipeline, private readonly layout: GPUBindGroupLayout) { this.size(canvas.width, canvas.height); }
+  static async open(canvas: HTMLCanvasElement, pixels: Pixels): Promise<Toy> {
     const adapter = await navigator.gpu.requestAdapter(); if (!adapter) throw Error('no adapter');
     const device = await adapter.requestDevice({ requiredFeatures: adapter.features.has('timestamp-query') ? ['timestamp-query'] : [] }), ctx = canvas.getContext('webgpu')!, format = 'rgba8unorm'; ctx.configure({ device, format, alphaMode: 'opaque' });
     const module = device.createShaderModule({ label: 'toy', code: WGSL }), layout = device.createBindGroupLayout({ entries: [0, 1, 2, 3].map(binding => ({ binding, visibility: GPUShaderStage.COMPUTE, buffer: { type: binding ? 'storage' as const : 'uniform' as const } })) }), pl = device.createPipelineLayout({ bindGroupLayouts: [layout] });
     const names = { march: 'dust march', trail: 'look', keep: 'look', page: 'closure settle' }, pipes: Record<string, GPUComputePipeline> = {};
     for (const [entryPoint, label] of Object.entries(names)) pipes[entryPoint] = await device.createComputePipelineAsync({ label, layout: pl, compute: { module: device.createShaderModule({ label, code: WGSL }), entryPoint } });
     const display = device.createRenderPipeline({ label: 'display', layout: 'auto', vertex: { module, entryPoint: 'vs' }, fragment: { module: device.createShaderModule({ label: 'display', code: WGSL }), entryPoint: 'fs', targets: [{ format }] } });
-    return new Toy(canvas, device, ctx, pipes, display, layout);
+    return new Toy(pixels, canvas, device, ctx, pipes, display, layout);
   }
   size(width: number, height: number) {
     this.canvas.width = width; this.canvas.height = height; const d = this.device, make = (label: string, size: number) => d.createBuffer({ label, size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
@@ -60,8 +61,8 @@ export class Toy implements Subject {
     d.queue.submit([e.finish()]); this.n++; this.first ??= performance.now(); return 'drawn';
   }
   draw() { return this.frame(this.set.steps, this.set.trail); }
-  picture(): Promise<Picture> { return pixels(this.canvas); }
-  async reference() { this.frame(512, 0); const p = await pixels(this.canvas); await this.device.queue.onSubmittedWorkDone(); return p; }
+  picture(): Promise<Picture> { return this.pixels(this.canvas); }
+  async reference() { this.frame(512, 0); const p = await this.pixels(this.canvas); await this.device.queue.onSubmittedWorkDone(); return p; }
   async settle() { const t = performance.now(); this.frame(this.set.steps, 0); await this.device.queue.onSubmittedWorkDone(); return performance.now() - t; }
   switches() { return [{ name: 'march', what: 'The march' }, { name: 'pages', what: 'Page builds' }]; }
   turn(name: string, on: boolean) { if (on) this.off.delete(name); else this.off.add(name); }

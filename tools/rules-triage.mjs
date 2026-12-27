@@ -1,3 +1,4 @@
+import { posix } from 'node:path';
 import ts from 'typescript';
 import { treeOf } from './parsed.mjs';
 import { suffixesOf } from './suffixes.mjs';
@@ -9,6 +10,10 @@ const DEVICE_TEXT = /\bGPU(?:Device|Queue|Buffer|Texture|CommandEncoder|ComputeP
 
 function resolveRuntime(files, from, spec) {
   const clean = spec.split('?')[0];
+  if (clean.startsWith('@engine/') || clean.startsWith('/src/')) {
+    const local = clean.replace(/^@engine\//, 'src/').replace(/^\//, '');
+    return resolveRuntime(files, from, './' + posix.relative(posix.dirname(from), local));
+  }
   if (!clean.startsWith('.')) return null;
   const parts = from.split('/').slice(0, -1);
   for (const seg of clean.split('/')) {
@@ -24,32 +29,48 @@ const typeOnlyClause = node => ts.isImportTypeNode(node) || node.isTypeOnly || n
   || (!node.importClause?.name && !!(node.importClause?.namedBindings ?? node.exportClause)?.elements?.length
     && (node.importClause?.namedBindings ?? node.exportClause).elements.every(e => e.isTypeOnly));
 
-export function runtimeGraph(files) {
-  const edges = new Map(), valueImporters = new Map();
+export function runtimeGraph(files, includeTypes = false) {
+  const edges = new Map(), valueImporters = new Map(), lines = new Map();
   const shRe = /\/\/\s*#import\s+["']?([^\s"']+)/g;
   for (const [file, text] of files) {
-    if (!/\.(ts|mjs|wgsl)$/.test(file) || file.endsWith('.d.ts')) continue;
+    if (!/\.(ts|mjs|wgsl|mts)$/.test(file) || (!includeTypes && file.endsWith('.d.ts'))) continue;
     const out = new Set();
+    const locations = new Map();
+    if (includeTypes) lines.set(file, locations);
+    const add = (to, node) => {
+      if (!to || out.has(to)) return;
+      out.add(to);
+      if (includeTypes) locations.set(to, typeof node === 'number' ? text.slice(0, node).split('\n').length : sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1);
+    };
     if (file.endsWith('.wgsl')) {
       for (const m of text.matchAll(shRe)) {
         const to = resolveRuntime(files, file, m[1]);
-        if (to) out.add(to);
+        add(to, m.index);
       }
       edges.set(file, out);
       continue;
     }
     const sf = treeOf(file, text);
     const visit = n => {
+      if (includeTypes && ts.isImportTypeNode(n) && ts.isLiteralTypeNode(n.argument) && ts.isStringLiteral(n.argument.literal)) {
+        const to = resolveRuntime(files, file, n.argument.literal.text);
+        add(to, n);
+      }
+      if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === 'glob' && n.expression.getText(sf) === 'import.meta.glob' && n.arguments[0] && ts.isStringLiteralLike(n.arguments[0])) {
+        const spec = n.arguments[0].text;
+        const pattern = spec.startsWith('/') ? spec.slice(1) : posix.join(posix.dirname(file), spec);
+        for (const path of files.keys()) if (posix.matchesGlob(path, pattern)) add(path, n);
+      }
       if (!ts.isTypeNode(n)) {
-        if ((ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) && n.moduleSpecifier && ts.isStringLiteralLike(n.moduleSpecifier) && !typeOnlyClause(n)) {
+        if ((ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) && n.moduleSpecifier && ts.isStringLiteralLike(n.moduleSpecifier) && (includeTypes || !typeOnlyClause(n))) {
           const to = resolveRuntime(files, file, n.moduleSpecifier.text);
-          if (to) { out.add(to); valueImporters.set(to, (valueImporters.get(to) ?? 0) + 1); }
+          if (to) { add(to, n); valueImporters.set(to, (valueImporters.get(to) ?? 0) + 1); }
         } else if (ts.isCallExpression(n) && n.expression.kind === ts.SyntaxKind.ImportKeyword && n.arguments[0] && ts.isStringLiteralLike(n.arguments[0])) {
           const to = resolveRuntime(files, file, n.arguments[0].text);
-          if (to) { out.add(to); valueImporters.set(to, (valueImporters.get(to) ?? 0) + 1); }
+          if (to) { add(to, n); valueImporters.set(to, (valueImporters.get(to) ?? 0) + 1); }
         } else if (ts.isNewExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'URL' && n.arguments?.[0] && ts.isStringLiteralLike(n.arguments[0])) {
           const to = resolveRuntime(files, file, n.arguments[0].text);
-          if (to) out.add(to);
+          add(to, n);
         }
       }
       ts.forEachChild(n, visit);
@@ -68,8 +89,9 @@ export function runtimeGraph(files) {
     return seen;
   };
   return {
-    edges,
+    edges, lines,
     valueImporters,
+    reachFrom,
     newReach: reachFrom(NEW_ENTRIES),
     oldReach: reachFrom(OLD_ENTRIES),
   };

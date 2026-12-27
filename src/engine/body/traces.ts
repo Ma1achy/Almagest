@@ -1,6 +1,7 @@
 import { groundTrace } from './tile-code';
 import { computePipeline } from '../gpu/pipelines';
-import { partsKey, readyFor, type PartLayer, type TracePart } from './parts';
+import { partsKey, readyFor } from './parts';
+import type { PartLayer, TracePart } from './trace-part.gpu';
 
 export class BodyTraces {
   readonly sets = new Map<string, GPUComputePipeline>();

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
 import { SCENARIO_BY_ID, withGenerator } from '../../src/makers/galaxy/presets';
-import { NEAR_ROWS } from '../../src/engine/volume/stellar-volume';
+import { NEAR_ROWS } from '../../src/makers/galaxy/subsystems/stellar-pattern';
 import { keep, NearGroups, nearInput, NearStars, pictureLimit, wholeSky } from '../../src/makers/galaxy/subsystems/near-groups';
 import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, Word, type ProceduralGalaxyParams } from '../../src/makers/galaxy/types';
 

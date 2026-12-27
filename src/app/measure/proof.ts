@@ -1,3 +1,4 @@
+import { Missing } from './missing';
 import { LEAVE } from '../../core/frames';
 import { SKIN } from '../../engine/solid/space';
 import { WIDE } from '../../engine/solid/visitor';
@@ -29,7 +30,6 @@ export type Result = { id: string; name: string; status: 'pass' | 'fail' | 'miss
 export type TourResult = Result & { sources: string[] };
 export class Unverified extends Error {}
 export type Unavailable = { unavailable: string };
-export class Missing extends Error {}
 export interface Entry<K extends ProofId = ProofId> {
   id: K;
   name: string;

@@ -1,7 +1,8 @@
 /** The map of a world laid on it, over the finished picture (engine/shaders/world-map.wgsl). One draw of the picture's pixels with two reads each, and only while a map is shown. */
 import wgsl from '../shaders/world-map.wgsl?raw';
 import type { CameraState, FlightFrames } from '../../core/camera';
-import { viewAxes, type BodyFrame } from '../body/frame';
+import { viewAxes } from '../body/frame';
+import type { BodyFrame } from '../body/body-frame';
 import type { V3 } from '../../core/sunlight';
 import { retire } from './retired';
 

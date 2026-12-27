@@ -9,7 +9,7 @@ const VT_GAMER: u32 = 16u;  // evaluate Phi (else Phi = 1: column-only bounds, t
 const VT_HI:    u32 = 32u;  // neutral hydrogen (the 21 cm line) in the march samples
 const VT_MAX_OVERLAP: u32 = 4u;
 
-const VT_CELL0: f32 = 0.8;          // engine/config.ts CLIPMAP_CELL (unit test asserts)
+const VT_CELL0: f32 = 0.8;          // universe/clipmap.ts CLIPMAP_CELL (unit test asserts)
 const VT_INTERIOR: f32 = 16.0;
 const VT_STORED: u32 = 18u;
 const VT_FLAT_STORED_Z: u32 = 6u;

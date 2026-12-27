@@ -3,8 +3,8 @@ import { serialFFT } from './telescope-serial';
 import aces from '../../src/engine/light/sky/aces.wgsl?raw';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import telescopeStages from '../../src/engine/camera/shaders/telescope.wgsl?raw';
-import floatPlanes from '../../src/engine/volume/shaders/light-planes.wgsl?raw';
-import records from '../../src/engine/shaders/scene-buffers.wgsl?raw';
+import floatPlanes from '../../src/engine/volume/shaders/light-planes-float.wgsl?raw';
+import records from '../../src/engine/shaders/scene-records.wgsl?raw';
 import detector from '../../src/engine/light/sky/detector.wgsl?raw';
 import display from '../../src/engine/light/sky/display.wgsl?raw';
 
@@ -25,7 +25,7 @@ import {
   type Kernel,
 } from '../../src/engine/camera/observe/psf';
 import { TELESCOPE_PRESETS } from '../../src/engine/camera/observe/telescope';
-import { PHYSICAL_CAMERA_PRESETS } from '../../src/engine/config';
+import { PHYSICAL_CAMERA_PRESETS } from '../../src/engine/config/physical-cameras.gen';
 import {
   linearGraph,
   displayGraph,

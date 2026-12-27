@@ -1,20 +1,20 @@
 import { galaxyOf } from '../session/galaxy-scene';
 import { onScreen, targetAt } from './target-at';
-import { forgetWarm, warmRow } from './warm';
 import { isAddress, type Where } from '../names/where';
 import type { Digicam } from './digicam';
 import { brackets, dotted, toDots } from './over';
 import type { Frame } from './paint';
 import { GREEN, WHITE, measure, type Dots } from './screen';
 import { len } from './travel';
-import type { Engine, MapPick } from './engine';
+import type { PageEngine as Engine } from './page-engine';
+import type { MapPick } from './map-targets';
 import { turnMap, type LandingSpot } from './map-actions';
 import { scenePoint } from './map-targets';
 import type { Picture } from './rows';
 
 export function mark(m: Digicam, p: MapPick) {
   const e = m.engine!;
-  forgetWarm(e, 'preview');
+  e.inspection.forgetPreview();
   m.closePage();
   if (!e.mapped) m.map();
   if (p.key && m.mapPick?.key === p.key || p.id && p.id === m.mapPick?.id && !p.spot && !m.mapPick.spot) return m.goPick();
@@ -49,7 +49,7 @@ export function markWhere(m: Digicam, w: Where, name: string, what: string) {
 }
 
 export function drawFindMark(m: Digicam, d: Dots, e: Engine, f: Frame) {
-  const r = m.rows()[m.page!.row]; warmRow(e, r); if (!r) return;
+  const r = m.rows()[m.page!.row]; e.inspection.warmRow(r); if (!r) return;
   if (r.spot) {
     const [lat, lon] = r.spot, net = e.netAt(lat, lon); if (!net) return;
     const wide = 190, foot = f.top + 34 + 18 * Math.min(m.rows().length, Math.floor((f.bottom - f.top - 34) / 18)), clear = (x: number, y: number) => !(x > f.right - wide && y > f.top - 26 && y < foot) && !(x > f.cx - 74 && y > f.cy - 64) && y < f.H - 42;

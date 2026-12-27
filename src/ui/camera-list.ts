@@ -6,8 +6,8 @@ import { catalogue, check, item, rigId, rigOf, type Item } from '../engine/film/
 import { REGISTERED_BANDS, SURVEY_PRESETS } from '../makers/galaxy/spectra';
 import { PHYSICAL_CAMERA_PRESETS } from '../engine/camera/camera-optics';
 import { optics } from '../engine/camera/optical-zoom';
-import type { RendererSession } from '../session/renderer-session';
-import type { Engine } from './engine';
+import type { PageSession as RendererSession } from '../session/page-session';
+import type { PageEngine as Engine } from './page-engine';
 import type { Entry, Word } from './sift';
 import { region } from './say';
 import { metres, millimetres } from './camera-values';

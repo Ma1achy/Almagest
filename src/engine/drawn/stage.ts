@@ -15,7 +15,7 @@ import { cellOf, penOf, standAt } from './draw';
 import { dryFor } from './dry';
 import { Hand, type HandData } from './grow';
 import { KeyPart, Softener } from './key';
-import { BALL_FLOATS } from '../body/frame';
+import { BALL_FLOATS } from '../body/ball-rows';
 import { Pipes, compute, render, sheet } from './pipes';
 import { GROUPS, penRows, stampRows, type Rows, type Stamp } from './first/placed';
 import { FirstSky, type FirstSheets } from './first/scene';

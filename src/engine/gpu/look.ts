@@ -1,39 +1,9 @@
 import { computePipeline } from './pipelines';
-import { FILM, GREY, filmK, type FilmUse } from '../camera/graph/film-curve';
-import { filmOf, lookLevels, lookMatrix, lookWeights, type Look, type OldFilm, type whiteFor } from '../camera/graph/looks';
+import { FILM, type FilmUse } from '../camera/graph/film-curve';
+import { LOOK_FLOATS, filmOf, lookLevels, lookUniform, lookWeights, type Look, type whiteFor } from '../camera/graph/looks';
 
-/** Floats of LookUniform (look-common.wgsl). */
-export const LOOK_FLOATS = 80;
+export { LOOK_FLOATS, lookUniform };
 type White = ReturnType<typeof whiteFor>;
-
-function setFilm(out: Float32Array, film: OldFilm) {
-  film.mix.forEach((row, i) => out.set(row, 32 + 4*i));
-  if (film.curve) { const { a, b, c, d, e, gain, wide } = film.curve; out.set([a, b, c, d, e, gain, Number(!!wide), 1], 44); } else out[12] = film.power;
-}
-/** `glareMost`: the most light a pixel gives to the glare, in units of white, 0 for all of it. `world`: what a world is seen in while the frame's light is a sun's, beside a look for galaxies. `lit`: the film curve for what a sun or a lamp lights (engine/body/develop.ts). */
-export function lookUniform(look: Look | undefined, height: number, peak: number, white?: White, world?: Look, lit?: FilmUse & { metered?: boolean }, glareMost = 0): Float32Array<ArrayBuffer> {
-  const out = new Float32Array(LOOK_FLOATS);
-  if (white) { white.matrix.forEach((row, i) => out.set(row, 20 + 4*i)); out[23] = white.auto ? 2 : 1; }
-  if (!look) return out;
-  const m = lookMatrix(look.white);
-  m.forEach((row, i) => out.set(row, 4*i));
-  const film = filmOf(look), beside = world && filmOf(world);
-  if (look.even) out[35] = 1;
-  out[63] = glareMost;
-  if (film) { out[3] = 3; out[7] = peak; setFilm(out, film); return out; }
-  if (world && beside) { setFilm(out, beside); lookMatrix(world.white).forEach((row, i) => out.set(row, 52 + 4*i)); out[55] = 1; if (world.even) out[59] = 1; }
-  out[3] = 1 + look.rolloff;
-  out[7] = peak;
-  out[11] = look.glare;
-  out.set([look.contrast, look.shoulder, look.chroma, look.chromaLimit,
-    look.detail, look.edge, look.whiten, lookWeights(look, height)[0]![1]], 12);
-  if (lit && lit.share > 0) {
-    lookMatrix(FILM.white).forEach((row, i) => out.set([...row, [lit.share, FILM.contrast, filmK(FILM)][i]!], 64 + 4*i));
-    // The last is 0 where the film is exposed by the look's own white and not by the meter of the lit subject.
-    out.set([GREY*2**FILM.latitude, FILM.toe, FILM.glare, lit.metered === false ? 0 : GREY*2**lit.zone], 76);
-  }
-  return out;
-}
 
 /** Glare and local contrast of the developed looks: one image pyramid, down and back up. */
 export class LookPass {

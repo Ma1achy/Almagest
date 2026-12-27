@@ -2,7 +2,7 @@ import { noteFault } from '../core/spawn';
 import { snapshotViewportState } from '../engine/export';
 import type { CameraState } from '../core/camera';
 import type { ObsState, PersistentGalaxyState } from '../makers/galaxy/types';
-import type { RendererSession } from '../session/renderer-session';
+import type { PageSession as RendererSession } from '../session/page-session';
 
 export const OF_CAMERA = ['filmDevice', 'filmAperture', 'filmSeconds', 'filmAutomatic', 'filmProgram', 'filmIndex', 'filmTracking', 'filmCrop', 'filmDevelopmentMin', 'filmTemperatureC', 'filmFrameEdition', 'filmAgeYears', 'filmStorageC', 'filmPocket', 'filmShield', 'filmDoseMRPerYear',
   'filmDust', 'filmHair', 'filmScratches', 'filmLightPiping', 'filmBackingFog', 'filmPressureMarks', 'filmFrameNumber', 'filmPullSpeed', 'filmDefects', 'filmSpread', 'filmLeak', 'filmLeakStyle', 'filmHandHeld', 'filmGrainPerExposure', 'filmPresentation',

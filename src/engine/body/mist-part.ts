@@ -5,7 +5,7 @@
  */
 import { cloudOf } from './cloud';
 import { MIST_BODY } from './air';
-import type { PartLayer, TracePart } from './parts';
+import type { PartLayer, TracePart } from './trace-part.gpu';
 import type { BodyScene } from './scene';
 
 export const mistPart: TracePart = { id: 'mist', module: '', at: {} };

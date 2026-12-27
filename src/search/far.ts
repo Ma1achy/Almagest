@@ -70,3 +70,24 @@ export class FarStars {
   /** Null where there is no such star, and in galaxies that are merging: their stars go with tides that are worked out on the way there. */
   star(g: Address, p: StarPlace): StarAt | null { return this.field(g)?.star(p) ?? null; }
 }
+
+type StarCatalogue = Pick<Sky, 'recordNow'>;
+const starFields = new WeakMap<StarCatalogue, { key: string; stars: FarStars }>();
+
+export function resolveStar(
+  place: { seed: number; moment: bigint; where: { galaxy: Address; star?: { seed: number; in: StarPlace } } },
+  sky: StarCatalogue,
+  how: Common,
+) {
+  const { galaxy, star } = place.where;
+  if (!star) return null;
+  const now = nowIn(how, place.moment);
+  const key = JSON.stringify([place.seed, now.eta, how]);
+  let field = starFields.get(sky);
+  if (field?.key !== key) {
+    field = { key, stars: new FarStars(sky, place.seed, how, now) };
+    starFields.set(sky, field);
+  }
+  const resolved = field.stars.star(galaxy, star.in);
+  return resolved?.seed === star.seed ? resolved : null;
+}

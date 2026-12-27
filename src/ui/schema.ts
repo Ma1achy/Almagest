@@ -21,7 +21,7 @@ import { leakFamilies, type LeakFamily } from '../engine/film/instant';
 import { grainPerExposure, rigOf, swap } from '../engine/film/rig';
 import ageing from '../../data/parts/ageing.json';
 import { defects, type Defect } from '../engine/film/parameters';
-import type { RendererSession } from '../session/renderer-session';
+import type { PageSession as RendererSession } from '../session/page-session';
 import { onTurningGround, type CameraControlMode } from '../core/camera';
 import { timeControls } from './time-controls';
 import { RING_MYR } from '../makers/galaxy/scene/displaced';
@@ -30,7 +30,7 @@ import { ALL_SCENARIOS, findScenario, type ScenarioFamilyId } from '../makers/ga
 import { REGISTERED_BANDS } from '../makers/galaxy/spectra';
 import { PHYSICAL_CAMERA_PRESETS, resolveCameraPresetForState } from '../engine/camera/camera-optics';
 import { CENTRE_UM, DEFAULT_BAND_SIGMA } from '../makers/galaxy/physics/spectrum/passband';
-import type { ChannelChoice } from '../session/renderer-session';
+import type { ChannelChoice } from '../engine/camera/channel-choice';
 import { linesOf } from '../engine/drawn/ribbon';
 import { regimeLabelForWavelength } from '../session/defaults';
 import { viewpoints } from './viewpoints';

@@ -1,6 +1,6 @@
 /** Checks that every named material passes, a third of them in each of kinds-*.test.ts, which run at once. */
 import { describe, expect, it } from 'vitest';
-import type { Bands } from '../../../src/engine/body/frame';
+import type { Bands } from '../../../src/core/bands';
 import { matterAt } from '../../../src/engine/matter/compose';
 import { KINDS, type KindOfMatter } from '../../../src/engine/matter/kinds';
 import * as L from '../../../src/engine/matter/laws';

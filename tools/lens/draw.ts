@@ -3,7 +3,7 @@ import { bentScene, LENS_PLACES } from '../../src/engine/light/lens/places';
 import { BentLayer, type SkyStars } from '../../src/engine/light/lens/view';
 import { slideOf } from '../../src/engine/light/lens/slide';
 import { fedHole } from '../../src/engine/body/scene';
-import type { BodyFrame } from '../../src/engine/body/frame';
+import type { BodyFrame } from '../../src/engine/body/body-frame';
 import { makeDefaultObs } from '../../src/session/defaults';
 import { channelBands } from '../../src/makers/galaxy/spectra';
 import { skyStandIn } from '../../tests/unit/engine/sky-stand-in';

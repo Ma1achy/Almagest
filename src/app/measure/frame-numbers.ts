@@ -4,7 +4,7 @@
 //   const numbers = new FrameNumbers(session);
 //   numbers.open(); ... numbers.read() a few times a second for the words, gaps / work / spike / head / count for the graph ... numbers.close();
 import { passBuckets, quantileSorted, type PassBucket } from '../bench/stats';
-import type { GpuPassTimingsMs } from '../../engine/renderer';
+import type { GpuPassTimingsMs } from '../../engine/frame-telemetry';
 
 /** What is read of a session: small, so that a test can stand in for it. */
 export interface Watched {

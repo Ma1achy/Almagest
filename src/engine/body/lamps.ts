@@ -12,57 +12,17 @@
  */
 import lampsWgsl from './shaders/lamps.wgsl?raw';
 import type { CameraState, FlightFrames } from '../../core/camera';
-import { radiance } from '../../core/planck';
-import { viewAxes, type Bands, type BodyFrame } from './frame';
+import { viewAxes } from './frame';
+import type { Bands } from '../../core/bands';
+import type { BodyFrame } from './body-frame';
 import type { V3 } from '../../core/sunlight';
-import type { PartLayer, TracePart } from './parts';
+import type { PartLayer, TracePart } from './trace-part.gpu';
 import type { BodyScene } from './scene';
 import { LAYER_TEXELS, type TableRoom } from './tables';
-
-/** `at`: from the ball's centre on the turning ground's axes, m. Light all round. */
-export interface Lamp { at: V3; lumens: number; kelvin: number; /** of the shining body, m */ radiusM: number }
-export const LAMPS_MOST = 256, SIDE = 24, EACH = 8, HEAD_FLOATS = 16;
+import { LAMPS_MOST, type Shining, sum, far2, shining } from './lamp';
+export const SIDE = 24, EACH = 8, HEAD_FLOATS = 16;
 /** Texel of the layer at which the head begins: behind the lamps and the cells. */
 export const HEAD_AT = 2 * LAMPS_MOST + 3 * SIDE * SIDE;
-
-/** Luminance of a black body, cd/m2: the eye's answer by day as a sum of two bells (Wyman, Sloan and Shirley 2013, PRIOR), 683 lm/W. */
-export function luminance(kelvin: number): number {
-  let s = 0; for (let nm = 380; nm < 780; nm += 5) { const um = nm / 1e3, y = .821 * Math.exp(-.5 * ((nm - 568.8) * (nm < 568.8 ? .0213 : .0247)) ** 2) + .286 * Math.exp(-.5 * ((nm - 530.9) * (nm < 530.9 ? .0613 : .0322)) ** 2); s += y * 1.191042972e-16 / (um * 1e-6) ** 5 / Math.expm1(14387.769 / (um * kelvin)) * 5e-9; }
-  return 683 * s;
-}
-const heat = new Map<number, number>();
-/** Light of one lumen of this heat on a face square to it 1 km away, in each channel, nMgy. */
-export function perLumen(kelvin: number, bands: Bands): V3 {
-  let l = heat.get(kelvin); if (l === undefined) heat.set(kelvin, l = luminance(kelvin));
-  // A face of `area` m2 of that heat gives the candelas of one lumen all round.
-  const area = 1 / (4 * Math.PI) / l; return [0, 1, 2].map(c => bands.channels[c]!.reduce((a, [um, w]) => a + w * radiance(kelvin, um, bands.z), 0) * area * 1e-6) as V3;
-}
-/** Share of a town's lamps that burn when the sun stands so high there, degrees: people light them one by one as it gets dark. */
-export const burning = (sunUp: number) => { const t = Math.min(Math.max((3 - sunUp) / 8, 0), 1); return t * t * (3 - 2 * t); };
-/** A lamp or a group of them, km from the eye on the view's axes. */
-export interface Shining { at: V3; light: V3; radius: number }
-const sum = (v: V3) => v[0] + v[1] + v[2], far2 = (a: V3, b: V3) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
-/** Adds up what lies within `width` x distance of each other, wider and wider until at most `most` are left. The sum of their light stays, to the last digit but rounding. */
-export function gathered(all: readonly Shining[], width: number, most = LAMPS_MOST): Shining[] {
-  let now = [...all]; for (let w = width; ; w *= 1.6) {
-    const cell = new Map<string, { s: number; at: V3; light: V3; own: Shining[] }>();
-    for (const x of now) { const d = Math.hypot(...x.at), step = 2 ** Math.ceil(Math.log2(Math.max(d * w, 1e-6))), key = w > 0 ? [Math.log2(step), ...x.at.map(v => Math.floor(v / step))].join() : String(cell.size), c = cell.get(key) ?? { s: 0, at: [0, 0, 0] as V3, light: [0, 0, 0] as V3, own: [] }, q = sum(x.light); c.s += q; for (let i = 0; i < 3; i++) { c.at[i]! += x.at[i]! * q; c.light[i]! += x.light[i]!; } c.own.push(x); cell.set(key, c); }
-    now = [...cell.values()].map(c => { if (c.own.length === 1) return c.own[0]!; const at = c.at.map(v => v / c.s) as V3; return { at, light: c.light, radius: Math.sqrt(c.own.reduce((a, x) => a + sum(x.light) * (far2(x.at, at) + x.radius ** 2), 0) / c.s) }; });
-    if (now.length <= most) return now.sort((a, b) => sum(b.light) - sum(a.light) || a.at[0] - b.at[0]);
-    if (w <= 0) w = 1e-4;
-  }
-}
-/** The lamps of a ball that burn now, from the eye. `view`: from the ground's axes to the view's; `eye`: on the ground's, km; `suns`: ways to them, on the ground's; `pixel`: radians. */
-export function shining(lamps: readonly Lamp[], view: (v: V3) => V3, eye: V3, suns: readonly V3[], bands: Bands, pixel: number): Shining[] {
-  const out: Shining[] = [], each = new Map<number, V3>();
-  for (const l of lamps) {
-    const r = Math.hypot(...l.at), up = Math.max(...suns.map(s => (s[0] * l.at[0] + s[1] * l.at[1] + s[2] * l.at[2]) / r), -1), on = burning(Math.asin(Math.min(up, 1)) * 180 / Math.PI); if (on <= 0) continue;
-    // Not from behind the round of the world.
-    const at = l.at.map((x, i) => x / 1e3 - eye[i]!) as V3, d = Math.hypot(...at), e = Math.hypot(...eye), dip = Math.sqrt(Math.max(e * e - (r / 1e3) ** 2, 0)) + 60; if (d > dip && d > 200) continue;
-    let q = each.get(l.kelvin); if (!q) each.set(l.kelvin, q = perLumen(l.kelvin, bands)); out.push({ at: view(at), light: q.map(x => x * l.lumens * on) as V3, radius: l.radiusM / 1e3 });
-  }
-  return gathered(out, 2 * pixel);
-}
 export interface LampTable { head: Float32Array<ArrayBuffer>; texels: Float32Array<ArrayBuffer> }
 /** The table for lamps already gathered. x, y, up: axes of the level ground; `middle`: a place on it, from the eye; `body`: the ball's row. */
 export function lampTable(lamps: readonly Shining[], x: V3, y: V3, up: V3, middle: V3, body: number): LampTable {

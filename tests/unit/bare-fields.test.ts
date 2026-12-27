@@ -1,9 +1,9 @@
 import { UniverseChanges } from '../../src/names/changes';
 import { beforeAll, expect, it } from 'vitest';
 import { findPlace } from '../../src/app/bench/places';
-import { resolveStar } from '../../src/app/bench/resolve-star';
+import { resolveStar } from '../../src/search/far';
 import { defaultCamera } from '../../src/core/camera';
-import { DEBUG } from '../../src/engine/config';
+import { DEBUG } from '../../src/engine/config/debug-overlay';
 import { universeFrame } from '../../src/core/frames';
 import { WebTree } from '../../src/engine/web-tree';
 import { workerCrew } from '../../src/engine/crew';

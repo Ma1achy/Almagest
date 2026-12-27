@@ -8,7 +8,7 @@ import { encode, oklab, shown, type RGB } from '../engine/camera/observe/dark-ma
 import { roundsOf } from '../makers/craft/round';
 import { shipId, type SystemMap } from '../session/system-map';
 import type { Body, StarSystem } from '../universe/systems/record';
-import type { Engine } from './engine';
+import type { PageEngine as Engine } from './page-engine';
 import { GREEN } from './screen';
 
 export function spectrum(read: (um: number) => number): RGB {

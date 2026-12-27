@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { decodeStateFromHash, encodeStateToHash, parseGalaxyState, snapshotViewportState } from '../../src/engine/export';
-import { PRESETS, SURVEY_PRESETS } from '../../src/engine/config';
+import { PRESETS } from '../../src/makers/galaxy/galaxy-presets';
+import { SURVEY_PRESETS } from '../../src/makers/galaxy/survey-presets.gen';
 import { makeDefaultDebugConfig, makeDefaultObs } from '../../src/session/defaults';
 import { defaultSessionState } from '../../src/session/renderer-session';
 import { createSchema } from '../../src/ui/schema';

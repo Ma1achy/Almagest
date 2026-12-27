@@ -1,3 +1,4 @@
+import type { Draw } from './draw';
 import { largest } from '../visible';
 /**
  * From things to draws: which runs of a thing's pieces go with which mesh, at which level, for the eye and for the sun view. What a better level needs is asked for here.
@@ -12,7 +13,8 @@ import type { V3 } from '../../core/matter-types';
 import { around, type Box } from './frame';
 import type { Region } from './cluster-levels';
 import { measuredM } from './measure';
-import type { MadeAt, Resident, Residents } from './residents';
+import type { Residents } from './residents';
+import type { Resident } from './resident';
 
 /** Nearest distance drawn, m. Reversed depth in 32 bits keeps its precision however far. */
 export const NEAR_M = 0.02;
@@ -22,9 +24,6 @@ export const PART_CORNERS = 2e6, MOST_CORNERS = 2.4e7;
 // source: triangleTarget in reduce.ts, one triangle per pixel, within the submission limit.
 export const pictureCorners = ({ width, height }: { width: number; height: number }) =>
   Math.min(MOST_CORNERS, 3 * width * height);
-
-/** A run of pieces of one thing in one mesh at one level. `mesh`: 0 the level's own, then those of its `more`. */
-export interface Draw { region?: number; decision?: Decision; nextPx?: number; seen: Seen; resident: Resident; made: MadeAt | null; level: number; mesh: number; corners: number; box: Box | null; first: number; count: number }
 /** A thing, or a run of its pieces, as if it were one. */
 interface Part extends Seen { region?: number; first: number; count: number; mesh: number }
 

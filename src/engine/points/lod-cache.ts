@@ -1,3 +1,4 @@
+import type { HierarchyStats } from '../frame-telemetry';
 /**
  * L0 -> L4 4-Ary Tetrahedral Splat Hierarchy + Morton 64-Splat AABB Bricks.
  *
@@ -8,7 +9,7 @@
  * - Pool: blocks of four children. blockPinFrame prevents eviction of active parents during traversal.
  */
 
-import { STANDALONE } from '../config';
+import { STANDALONE } from '../config/point-lod';
 import {
   cameraFocalPx,
   pixelFootprint,
@@ -28,23 +29,10 @@ import {
 } from '../../makers/galaxy/types';
 
 import { Word, metaClassId, metaComponent, metaArchetype, metaFlags, withLevelAndProvenance, LOD_ROOT_BITS } from '../../generated/abi';
+import { morton3D } from '../../core/morton';
 
 const ROOT_CAPACITY = 2 ** LOD_ROOT_BITS;
 const EMPTY_KEY = 0xffffffff;
-
-export interface HierarchyStats {
-  activeL0: number;
-  activeL1: number;
-  activeL2: number;
-  activeL3?: number;
-  residentBlocks: number;
-  maxBlocks: number;
-  cacheHits: number;
-  cacheMisses: number;
-  spawnsThisFrame: number;
-  visibleBricks: number;
-  culledBricks: number;
-}
 
 /** Matches WGSL `SpawnTask` (16 bytes = 4 x u32). */
 export interface SpawnTaskGpu {
@@ -109,22 +97,6 @@ export interface HierarchyDebugSnapshot {
   bricks: BrickDebugEntry[];
   links: HierarchyLinkDebug[];
   activeSplats: ActiveSplatDebug[];
-}
-
-/** 10-bit per-axis 30-bit 3D Morton spatial code for grouping L0 splats into locality bricks. */
-export function morton3D(x: number, y: number, z: number, boundsXy = 4.5, boundsZ = 0.6): number {
-  const qx = Math.min(Math.max(Math.floor(((x / boundsXy) * 0.5 + 0.5) * 1023), 0), 1023);
-  const qy = Math.min(Math.max(Math.floor(((y / boundsXy) * 0.5 + 0.5) * 1023), 0), 1023);
-  const qz = Math.min(Math.max(Math.floor(((z / boundsZ) * 0.5 + 0.5) * 1023), 0), 1023);
-  const expand = (v: number): number => {
-    let n = v & 0x3ff;
-    n = (n | (n << 16)) & 0x30000ff;
-    n = (n | (n << 8)) & 0x300f00f;
-    n = (n | (n << 4)) & 0x30c30c3;
-    n = (n | (n << 2)) & 0x9249249;
-    return n >>> 0;
-  };
-  return (expand(qx) | (expand(qy) << 1) | (expand(qz) << 2)) >>> 0;
 }
 
 export function encodeNodeKey32(rootIdx: number, parentLevel: number, path6: number): number {

@@ -9,7 +9,7 @@ import thingsWgsl from '../light/things.wgsl?raw';
 import viewWgsl from '../light/view.wgsl?raw';
 import lampViewWgsl from '../light/lamp-view.wgsl?raw';
 import type { SunView } from '../light/sun';
-import type { PartLayer, TracePart } from './parts';
+import type { PartLayer, TracePart } from './trace-part.gpu';
 import type { TableRoom } from './tables';
 
 const AIR = '(eye + b.dir * b.dist) * 1e3, d, last * 1e3, t * 1e3)';

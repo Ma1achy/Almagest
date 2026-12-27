@@ -41,11 +41,8 @@ import {
   resolveCameraPresetForState,
 } from '../../src/engine/camera/camera-optics';
 import { compileLensAndSkyUniforms } from '../../src/engine/light/lens/lensing';
-import {
-  encodeNodeKey32,
-  FourArySplatHierarchy,
-  morton3D,
-} from '../../src/engine/points/lod-cache';
+import { encodeNodeKey32, FourArySplatHierarchy } from '../../src/engine/points/lod-cache';
+import { morton3D } from '../../src/core/morton';
 import {
   defaultParams,
   fromVotesPhotometric,

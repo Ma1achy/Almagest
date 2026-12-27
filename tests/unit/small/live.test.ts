@@ -13,7 +13,10 @@ import { LADDERS } from '../../../src/kinds/small/ladder';
 import { plastid } from '../../../src/kinds/small/leaf';
 import { makePage, smallWork, windowOf } from '../../../src/kinds/small/pages';
 import { pond } from '../../../src/kinds/small/pond';
-import { SMALL_SCENES, cameraAt, frameOf, halfOf, smallScene } from '../../../src/kinds/small/scenes';
+import { cameraAt, halfOf } from '../../../src/kinds/small/scene-view';
+import { smallScene } from '../../../src/session/small-world';
+import { SMALL_SCENES } from '../../../src/kinds/small/scene-list';
+import { frameOf } from '../../../src/kinds/small/scene-frame';
 import { poseAt } from '../../../src/kinds/small/way';
 
 Object.assign(globalThis, { GPUTextureUsage: { STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16, TEXTURE_BINDING: 4, COPY_DST: 2, COPY_SRC: 1 }, GPUBufferUsage: { UNIFORM: 64, COPY_DST: 8, STORAGE: 128 } });

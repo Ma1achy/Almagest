@@ -8,7 +8,7 @@ const marked = markedShader(marchWith(VT_MARCH_WGSL), 'engine/volume/shaders/dus
 const photo = resolveShaderImports(marchWith(VT_MARCH_WGSL), 'engine/volume/shaders/dust-volume-march.wgsl');
 
 it('keeps the photographic march byte for byte', () => {
-  expect(createHash('sha256').update(photo).digest('hex')).toBe('f814ecce9659f99da7fb548075d8deb5f27f18b1ee765d84fcedf38352fd5712');
+  expect(createHash('sha256').update(photo).digest('hex')).toBe('554654c356fb557f76039524aaaf35b6f1d9075467d456eaed634262420e5e9e');
 });
 
 import { WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
@@ -24,7 +24,8 @@ it('builds a private counter variant of the resolved shader', () => {
 import { WgslExec } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { bands, elapsedMs, rayPosition } from '../../src/engine/volume/inspect-march';
 import { EVENT_WORDS, HEADER_WORDS, RAY, RAY_WORDS, eventsOf, rayAt, type MarchRows } from '../../src/engine/volume/ray-record';
-import { describeRow, marchPicture, marchWork } from '../../src/engine/volume/march-view';
+import { marchPicture } from '../../src/engine/volume/march-view';
+import { describeRow, marchWork } from '../../src/engine/volume/march-work';
 import { pageSource } from '../../src/engine/volume/ray-reuse';
 import { inspectView, pointDemand } from '../../src/engine/inspect-view';
 import { views } from '../../src/engine/debug-views';

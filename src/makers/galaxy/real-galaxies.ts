@@ -92,7 +92,7 @@ export interface MeasuredGalaxy {
 }
 
 /** Galaxy Zoo-like arm classes mapped onto the engine's own core presets
- * (engine/config.ts: grand-design `spiral`, `flocculent`) and the
+ * (galaxy-presets.ts: grand-design `spiral`, `flocculent`) and the
  * multiple-arm value the Milky Way preset adopted. */
 const FREE_BY_CLASS = {
   grand: { armStrength: 0.86, armWidth: 0.28, flocc: 0.24 },

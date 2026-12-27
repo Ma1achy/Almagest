@@ -3,7 +3,7 @@ import { ItemIndex } from './items';
 import type { AnyKind, Cell, Item } from './kind';
 import { Placer } from './place';
 import type { BodyScene } from './body/scene';
-import type { Draw } from './surface/draws';
+import type { Draw } from './surface/draw';
 import { remember } from './surface/decisions';
 
 export type Chosen = Readonly<Record<string, Readonly<Record<string, unknown>>>>;

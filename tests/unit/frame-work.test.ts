@@ -9,7 +9,7 @@ import { updateMeter } from '../../src/engine/gpu/exposure-progress';
 import { LookPass } from '../../src/engine/gpu/look';
 import { LOOKS, lookLevels } from '../../src/engine/camera/graph/looks';
 import { RADIATIVE_SPLAT_3D_BYTES } from '../../src/makers/galaxy/types';
-import { STELLAR_PATTERN_FLOATS } from '../../src/engine/volume/stellar-volume';
+import { STELLAR_PATTERN_FLOATS } from '../../src/makers/galaxy/subsystems/stellar-pattern';
 import { VOLUMETRIC_UNIFORM_FLOATS } from '../../src/engine/volume/volumetric-lighting';
 import bright from '../../src/engine/camera/shaders/telescope-bright.wgsl?raw';
 import './made-up-gpu';

@@ -7,7 +7,7 @@ import { makeDefaultObs } from '../../src/session/defaults';
 import { VtHost, vtSceneVolume } from '../../src/engine/volume/host';
 import { VtPrimKind } from '../../src/engine/volume/layout';
 import { VtTree } from '../../src/engine/volume/tree';
-import type { VtPrimSource } from '../../src/engine/volume/prims';
+import type { VtPrimSource } from '../../src/engine/volume/prim-source';
 type V3 = [number, number, number];
 
 // Scene builds overlap. One that was superseded can finish last, and must

@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { briskHeat } from '../../../src/engine/body/brisk';
-import { groundHeat } from '../../../src/kinds/planet/land/heat';
-import { dayOf } from '../../../src/engine/body/warm';
+import { briskHeat, groundHeat } from '../../../src/kinds/planet/land/heat';
+import { dayOf } from '../../../src/engine/body/day';
 import { bodyTraceCode } from '../../../src/engine/body/pass';
 import { ringsOf } from '../../../src/kinds/ring/record';
 import { MOST_EVER, outward, placed, systemFrame } from '../../../src/engine/body/system';
-import { bodyFrame, lightAtPoint, type Bands } from '../../../src/engine/body/frame';
+import { bodyFrame } from '../../../src/engine/body/frame';
+import { lightAtPoint } from '../../../src/engine/body/light-at-point';
+import type { Bands } from '../../../src/core/bands';
 import { AU_M, systemFrames, twoSuns, type BodyScene } from '../../../src/engine/body/scene';
 import { convertVector } from '../../../src/core/frames';
 import { defaultCamera, type CameraState } from '../../../src/core/camera';

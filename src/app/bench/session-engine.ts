@@ -10,14 +10,8 @@ import { NO_FLY_INPUT, type RendererSession } from '../../session/renderer-sessi
 import type { SavedSystem } from '../../session/star-system';
 import type { CameraState } from '../../core/camera';
 import type { ObsState, ProceduralGalaxyParams } from '../../makers/galaxy/types';
-import {
-  BENCH_FLIGHT_POSES,
-  BENCH_HOLD_POSES,
-  BENCH_REVERSE_POSES,
-  loadUniversePlace,
-  placeTrajectory,
-  type LoadedPlace,
-} from './load-place';
+import { BENCH_FLIGHT_POSES, BENCH_HOLD_POSES, BENCH_REVERSE_POSES, loadUniversePlace, placeTrajectory } from './load-place';
+import type { LoadedPlace } from './loaded-place';
 import { drawnResolution, stillLoading } from './places';
 import type { BenchEngine, EngineFrame, PathFrame } from './runner';
 import { FIXED_OBS, type BenchOptics, type BenchScene } from './scenarios';

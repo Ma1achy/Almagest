@@ -396,4 +396,4 @@ export interface Gz2ArchetypeRecord {
   votesRaw: Record<string, number>;
 }
 
-export { GZ2_PEAK_VOTE_ARCHETYPES } from '../../engine/config';
+export { GZ2_PEAK_VOTE_ARCHETYPES } from './vote-archetypes';

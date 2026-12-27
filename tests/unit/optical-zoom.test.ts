@@ -1,6 +1,6 @@
 import { stellarLevels } from '../../src/makers/galaxy/subsystems/camera-starfield';
 import { expect, it } from 'vitest';
-import { defaultSessionState } from '../../src/session/renderer-session';
+import { scenarioState } from './scenario-state';
 import { bindCamera } from '../../src/engine/camera/camera-state';
 import { cameraFocalPx, discOctaves, pixelFootprint, projectPoint3DToScreen } from '../../src/core/camera';
 import { setFocalLength, optics } from '../../src/engine/camera/optical-zoom';
@@ -9,7 +9,7 @@ import { bandKernel, kernelFwhm, rayleighArcsec } from '../../src/engine/camera/
 import { PHYSICAL_CAMERA_PRESETS, computeCameraFRatio } from '../../src/engine/camera/camera-optics';
 
 function setup(id: keyof typeof PHYSICAL_CAMERA_PRESETS = 'ideal_space') {
-  const {camera:c,params:p,obs:o} = defaultSessionState(768,512,'spiral');
+  const {camera:c,params:p,obs:o} = scenarioState(768,512,'spiral');
   o.cameraPreset = id;
   bindCamera(c,p,o);
   return {c,p,o};

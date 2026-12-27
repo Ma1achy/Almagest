@@ -2,7 +2,8 @@ import type { CameraState } from '../../core/camera';
 import { pick } from '../choose';
 import type { Seen } from '../items';
 import { largest, Places } from '../visible';
-import { levelKey, within, type Draw } from './draws';
+import { levelKey, within } from './draws';
+import type { Draw } from './draw';
 import { farOnes, MOST_POINTS, type Far } from './points';
 
 export class Visible {

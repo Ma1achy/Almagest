@@ -6,8 +6,23 @@ import { along, cross, dot, flat, len, mul, sub, unit, type V3 } from '../../eng
 import { standing, inFrame } from '../../engine/stand';
 import { cottage, laidBuilding } from '../../kinds/laid-building';
 import { heldCount } from '../../kinds/planet/land/held';
-import { Missing } from './proof';
-import type { Visit } from './proof-session';
+import { Missing } from './missing';
+import type { Frame, Vec3 } from '../../core/frames';
+import type { PageRenderer } from '../../engine/page-renderer';
+import type { CloseGround } from '../../kinds/planet/land/close';
+import type { PageTable } from '../../kinds/planet/land/table';
+import type { PageSession } from '../../session/page-session';
+
+interface FootVisit {
+  readonly session: Pick<PageSession, 'flightFrames' | 'clock'> & {
+    renderer: Pick<PageRenderer, 'solids' | 'things'> & {
+      inspection: { land: NonNullable<CloseGround['land']> & { table: PageTable } };
+    };
+  };
+  look(frame: Frame, eye: Vec3, direction: Vec3, up: Vec3, fovDeg: number): void;
+  draw(): Promise<void>;
+  beat(): Promise<number>;
+}
 
 export function acrossSeam(up: V3, ground: Footing) {
   const { face, u, v } = faceOf(up);
@@ -32,7 +47,7 @@ export function acrossSeam(up: V3, ground: Footing) {
   } };
 }
 
-export async function footsteps(visit: Visit) {
+export async function footsteps(visit: FootVisit) {
   const s = visit.session, { land } = s.renderer.inspection, here = land.under;
   const solid = s.flightFrames().solid?.find(b => b.frame.id.endsWith('/' + here?.sphere.id));
   const near = s.renderer.solids;

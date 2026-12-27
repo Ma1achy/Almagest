@@ -13,7 +13,10 @@ import { unpackLight } from '../../src/engine/gpu/packed-light';
 import { MILKY_WAY_KPC_PER_UNIT } from '../../src/makers/galaxy/milky-way';
 import { flightFrames } from '../../src/universe/scene-frames';
 import { LADDERS } from '../../src/kinds/small/ladder';
-import { cameraAt, frameOf, halfOf, sceneOf, smallScene } from '../../src/kinds/small/scenes';
+import { cameraAt, halfOf } from '../../src/kinds/small/scene-view';
+import { sceneOf } from '../../src/kinds/small/scene-list';
+import { smallScene } from '../../src/session/small-world';
+import { frameOf } from '../../src/kinds/small/scene-frame';
 import { poseAt } from '../../src/kinds/small/way';
 
 /** `field`: m across; `off`: the middle moved aside, in widths; `keys`: as in flight, without the page a view at rest gets; `living`: with its world, not a plain ball; `paths`: light paths a pixel inside a cell, all of them when left out. */
