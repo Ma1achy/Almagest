@@ -21,6 +21,7 @@ const old = JSON.parse(readFileSync(new URL('../fixtures/land-makers/worlds.json
   places: (Spot & { h: number; c: number[]; tan: number; sent: V3; rough: number })[]; sky: (Spot & { open: number })[];
   light: { n: V3; l: V3; v: V3; s2: number; alb: number; surge: number; width: number; value: number }[];
   cloud: { map: [number, number][]; ground: { d: V3; foot: number; h: number; sea: number; wet: number; n: number[]; sent: V3 }[] } };
+// source: worlds.json, two heights, their colours and the open sky on broken ice are recorded anew from planet-surfaces/height.ts: in the old program rounding noise chose the tilt of each plate, and put walls there.
 /** What cloud/planet-surfaces, the first version, says itself at the same places. */
 const first = JSON.parse(readFileSync(new URL('../fixtures/land-makers/worlds-first.json', import.meta.url), 'utf8')) as typeof old.places;
 /** As the old maker reads its tables: straight in the wavelength. */
