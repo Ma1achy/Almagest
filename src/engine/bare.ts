@@ -3,7 +3,9 @@ import { spawn } from '../core/spawn';
 import type { DebugOverlayConfig } from '../makers/galaxy/types';
 import { TURN_ROOM, type BareAnswer, type BareMessage, type BareParts, type BareRequest, type ChangeMark, type Inquiry, type Opening } from './bare-choice';
 import type { BodyScene } from './body/scene';
+import { SystemRecords } from './body/system-records';
 import { FlatScene } from './flat-scene';
+import { BareQuestions } from './bare-questions';
 import type { FlatHost } from './flat';
 import type { FlatFrame, Hosts } from './hosts';
 import { ownerBytes } from './owner-bytes';
@@ -15,6 +17,7 @@ import type { GpuContext } from './gpu/context';
 import type { FrameTelemetry } from './renderer';
 
 export interface Visit {
+  readonly bare?: boolean;
   camera: CameraState;
   debug: DebugOverlayConfig;
   address: string;
@@ -50,7 +53,7 @@ export class BareRenderer {
   private lastEye = '';
   private measure = false;
   look = false;
-  private question?: { ask: Inquiry; told(value: unknown): void };
+  private readonly questions = new BareQuestions(() => this.gpu.onOpticsReady?.());
   memory?: Record<string, number>;
   onOpen?: (opening: Opening) => void;
   private failed = false;
@@ -90,6 +93,7 @@ export class BareRenderer {
   private base: Float32Array = new Float32Array(0);
   private dynamic: Float32Array = new Float32Array(0);
   structure?: BareAnswer['structure'];
+  starFrame?: string;
   answer?: BareAnswer;
 
   constructor(readonly host: FlatHost, protected readonly gpu: GpuContext, private readonly parts: BareParts,
@@ -98,9 +102,7 @@ export class BareRenderer {
     if (gpu.population) gpu.population.onChange = () => gpu.onOpticsReady?.();
   }
 
-  inquire(ask: Inquiry) {
-    return new Promise<unknown>(told => { this.question = { ask, told }; this.look = true; this.gpu.onOpticsReady?.(); });
-  }
+  inquire(ask: Inquiry) { return this.questions.ask(ask); }
 
   measureMemory() {
     this.measure = true;
@@ -124,6 +126,7 @@ export class BareRenderer {
   private begin() {
     const worker = spawn('Bare', () => this.parts.worker(), why => {
       this.failed = true; this.busy = false; this.numbers.error = why;
+      this.questions.close(why);
       this.gpu.onOpticsReady?.();
     });
     worker.onmessage = ({ data }: MessageEvent<BareMessage>) => this.receive(data);
@@ -135,12 +138,17 @@ export class BareRenderer {
   get waiting() { return !this.failed && (this.busy && !this.behind || !!this.queued || this.pending > this.pendingBehind || !this.answer); }
   get saturated() { return this.directing || this.pending >= 2; }
   protected forgetStars() { this.base = this.dynamic = new Float32Array(0); this.structure = undefined; }
-  protected more(_visit: Visit): Partial<BareRequest> | undefined { return {}; }
-  protected news(_more: Partial<BareRequest>) { return false; }
+  private readonly records = new SystemRecords();
+  protected more(_visit: Visit, frames: FlightFrames): Partial<BareRequest> | undefined { return { systemRecords: this.records.changes(frames.known) }; }
+  protected news(more: Partial<BareRequest>) { return !!more.systemRecords; }
   protected sending(_request: BareRequest) { }
   protected takes(_data: BareAnswer) { return true; }
-  protected shows(answer: BareAnswer, visit: Visit) { return answer.reading.eye.address === visit.address; }
-  *heldStars() { yield this.base; yield this.dynamic; }
+  protected shows(answer: BareAnswer, visit: Visit) { return visit.bare || answer.reading.eye.address === visit.address; }
+  *heldStars(address?: string) {
+    if (address !== undefined && address !== this.starFrame) return;
+    yield this.base;
+    yield this.dynamic;
+  }
 
   private receive(data: BareMessage) {
     if (this.closed) return;
@@ -177,14 +185,14 @@ export class BareRenderer {
 
   private accept(data: BareAnswer, start: number) {
     this.answer = data;
-    if (data.told !== undefined) { this.question?.told(data.told); this.question = undefined; }
+    if (data.told !== undefined) this.questions.answer(data.told);
     const { scene, numbers, telemetry } = this;
     scene.apply(data);
     if (data.web) {
       this.host.webMarks.update(data.web, scene.marks.stride);
       this.growsUntilS = data.web.growsUntilS ?? this.growsUntilS;
     }
-    if (data.structure) { this.structure = data.structure; telemetry.modelRebuilds++; }
+    if (data.structure) { this.structure = data.structure; this.starFrame = data.reading.eye.address; telemetry.modelRebuilds++; }
     if (data.base) this.base = data.base;
     if (data.dynamic) this.dynamic = data.dynamic;
     if (data.memory) this.memory = { ...data.memory, ...ownerBytes({
@@ -208,11 +216,12 @@ export class BareRenderer {
       return;
     }
     const { camera, debug, address, clock: { now: time } } = visit;
-    const { bodies, population: things } = this.gpu, edits = things?.edits ?? 0, more = this.more(visit);
+    const { bodies, population: things } = this.gpu, edits = things?.edits ?? 0, more = this.more(visit, frames);
     if (!more) { this.queued = visit; this.gpu.onOpticsReady?.(); return; }
     const marks = visit.changeMarks?.(), newMarks = marks !== this.marks && !!(marks?.length || this.marks?.length);
     const key = [address, eye, debug.showOctree, debug.fillCells, debug.octreeChannel, debug.showAxesAndDustBox, debug.items, debug.system, debug.fields && JSON.stringify(debug.fields)].join('/');
-    if (!this.measure && !this.look && !this.wake && key === this.sent && !this.news(more) && bodies === this.bodies &&
+    const look = this.look || !!this.questions.next;
+    if (!this.measure && !look && !this.wake && key === this.sent && !this.news(more) && bodies === this.bodies &&
         edits === this.edits && time === this.time && !newMarks) return;
     this.behind = behind && this.wake !== 'now' && key === this.sent;
     const request: BareRequest = { address, time, nowS: this.nowS, viewChanged: key !== this.sent,
@@ -220,8 +229,8 @@ export class BareRenderer {
     if (debug.fields) request.seed = visit.obs?.universeSeed;
     if (this.measure) request.measure = true;
     if (this.wake) request.wake = true;
-    if (this.look) request.look = true;
-    if (this.question) request.inquire = this.question.ask;
+    if (look) request.look = true;
+    if (this.questions.next) request.inquire = this.questions.next;
     if (!this.begun) request.font = this.parts.font;
     if (this.bodies !== bodies) request.bodies = bodies;
     if (newMarks) request.changeMarks = marks ? [...marks] : [];
@@ -288,6 +297,7 @@ export class BareRenderer {
 
   destroy() {
     this.closed = true;
+    this.questions.close('Picture closed');
     this.worker?.terminate();
     if (this.gpu.population) this.gpu.population.onChange = undefined;
   }

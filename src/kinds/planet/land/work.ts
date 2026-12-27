@@ -28,3 +28,4 @@ export const groundJobs = {
   deep: { ...deep, run: pageOf },
   held: { ...held, run: () => ownerBytes({ maps: heldGlobes(), worlds: heldWorlds() }) },
 };
+export const loadClimateJobs = () => import('../living/climate-work').then(m => m.climateJobs);

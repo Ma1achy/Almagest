@@ -3,6 +3,7 @@ import type { View } from '../engine/debug-views';
 import { groundColour } from '../engine/flat-cells';
 import { planetColour } from '../engine/level-system';
 import { forms } from '../session/flight-marks';
+import { beltColour, moonColour, orbitColour, shipColour } from '../session/bare/system-ink';
 import type { LookReading } from '../session/bare/look';
 import { lookKey } from './bare-look-page';
 import { scaleOnBare, sentenceOnBare } from './bare-views';
@@ -28,7 +29,12 @@ export function viewKey(view: View, levels: Record<number, number> = {}, reading
     { label: 'Star of the catalogue', colour: css(0xffffffff) },
     { label: 'Star every eye sees', colour: css(0xffffd8ad) },
     { label: 'Near star of one cell', colour: css(0xff9bf4b1) },
-    { label: 'Planet or moon; a sun has the colour of its heat', colour: css(planetColour) },
+    { label: 'Sun (cross), coloured by heat' },
+    { label: 'Planet (disc)', colour: css(planetColour) },
+    { label: 'Moon (diamond)', colour: css(moonColour) },
+    { label: 'Ship or station (square)', colour: css(shipColour) },
+    { label: 'Orbit', colour: css(orbitColour) },
+    { label: 'Belt edges', colour: css(beltColour) },
     ...pages,
   ];
 }

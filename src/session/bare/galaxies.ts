@@ -10,9 +10,9 @@ import { isComposed } from '../../makers/galaxy/scene/galaxy-spec';
 import { addressRow, keyOf, type Sky } from '../../universe/catalogue';
 import type { Address } from '../../universe/interface';
 import { galaxyIn } from '../galaxy-frame';
+import { addressOf } from '../galaxy-scene';
+import { STELLAR_RADIUS } from './galaxy-eye';
 
-/** Radius that holds nearly all of a galaxy's stars, in lengths of its own frame. source: makers/galaxy camera-starfield, whose discs end at 4.4 */
-const STARS_R = 4.4;
 const KEPT = 16, KEPT_FIRST = 600;
 const WHOLE_PX = 100;
 const LEFT = 30;
@@ -27,6 +27,11 @@ export class OpenGalaxies implements Galaxies {
   constructor(private readonly sky: Sky, readonly root: Frame, public jobs?: Jobs, private readonly wake = () => {}) {}
 
   begin() { this.picture++; this.wanted.clear(); }
+
+  axes(key: string) {
+    const { frame, params } = this.held.get(key) ?? galaxyIn(this.sky, this.root, addressOf(key));
+    return { frame, params };
+  }
 
   open(tree: WebTree, number: number, radiusPx: number): OpenGalaxy | undefined {
     const row = tree.addressOf(number);
@@ -48,7 +53,7 @@ export class OpenGalaxies implements Galaxies {
     for (const [key, { address, radiusPx }] of asked) {
       if (made && performance.now() > until) return true;
       const { params, frame } = galaxyIn(this.sky, this.root, address);
-      this.held.set(key, { address: key, frame, params, radiusM: STARS_R * frame.unitPc * 1000 / PC_PER_KM, seen: this.picture, radiusPx });
+      this.held.set(key, { address: key, frame, params, radiusM: STELLAR_RADIUS * frame.unitPc * 1000 / PC_PER_KM, seen: this.picture, radiusPx });
       this.wanted.delete(key);
       made = true;
     }

@@ -1,7 +1,9 @@
 import type { Moment } from '../universe/clock';
+import type { StarSystem } from '../universe/systems/record';
 import type { WebDraw } from './level-web';
 import type { FrameReading } from './world-level';
 import type { CameraState, FlightFrames } from '../core/camera';
+import type { Frame } from '../core/frames';
 import type { CameraStarfieldStats } from '../makers/galaxy/subsystems/camera-starfield';
 import type { GalaxyStructureContext } from '../makers/galaxy/subsystems/galaxy-field';
 import type { DebugOverlayConfig, ProceduralGalaxyParams } from '../makers/galaxy/types';
@@ -30,9 +32,11 @@ export interface FlatItems {
 export const TURN_ROOM = 1 / 8;
 /** An eye that is expected soon, and the bodies as they stand then. */
 export interface EyeThen { /** Seconds from now. */ inS: number; camera: CameraState; frames: FlightFrames; bodies?: BodyScene | null }
-/** One frame asked for. What did not change since the last one is left out. */
-export type Inquiry = { readonly of: 'late' } | { readonly of: 'what'; readonly at?: readonly [number, number]; readonly name?: string };
+export interface GalaxyAxes { frame: Frame; params: ProceduralGalaxyParams }
+export type Inquiry = { readonly of: 'late' } | { readonly of: 'what'; readonly at?: readonly [number, number]; readonly name?: string }
+  | { readonly of: 'galaxy'; readonly at: readonly [number, number] };
 
+/** One frame asked for. What did not change since the last one is left out. */
 export interface BareRequest {
   inquire?: Inquiry;
   /** The galaxy whose axes the camera has. */ address: string;
@@ -50,6 +54,7 @@ export interface BareRequest {
   /** Where the eye will be, the nearest time first: what is lacking there is made while nothing is lacking here. The same list while it says the same. */ ahead?: readonly EyeThen[];
   debug: DebugOverlayConfig;
   /** Of the universe; the fields of the register are sampled from it. */ seed?: number;
+  systemRecords?: ReadonlyMap<string, StarSystem>;
   bodies?: BodyScene | null;
   items?: FlatItems;
   changeMarks?: readonly ChangeMark[];

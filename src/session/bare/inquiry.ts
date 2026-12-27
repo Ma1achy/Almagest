@@ -1,6 +1,7 @@
 import type { BareAnswer, BareRequest, Inquiry } from '../../engine/bare-choice';
 import { existingWork } from '../../engine/work';
 import { picked } from './inquiry-pick';
+import { galaxyAt } from './inquiry-galaxy';
 import type { BareSelection } from './selection';
 
 export function inquiry(selection: BareSelection, request: BareRequest, ask: Inquiry) {
@@ -9,7 +10,8 @@ export function inquiry(selection: BareSelection, request: BareRequest, ask: Inq
   out.owners = new Map();
   out.beside = [];
   return async (result: BareAnswer) => {
-    const told = await picked(selection, request, result.reading, ask);
+    const told = ask.of === 'galaxy' ? galaxyAt(selection, request, result.reading, ask.at) :
+      await picked(selection, request, result.reading, ask);
     out.owners = undefined;
     out.beside = undefined;
     return told;

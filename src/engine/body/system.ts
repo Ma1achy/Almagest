@@ -1,4 +1,5 @@
 import { largest } from '../visible';
+import { recordSystem } from './system-records';
 import { childFrame, PC_PER_KM, type Frame } from '../../core/frames';
 import { phase, rate, seconds, type Moment } from '../../universe/clock';
 import { feedsOf } from '../../universe/systems/feeding';
@@ -124,7 +125,7 @@ function aurora(s: StarSystem, b: Body, suns: readonly Body[], to: readonly numb
 export function sub3(pos: (id: string) => V3, b: Body, suns: readonly Body[]): V3 | null { const k = [...suns].sort((p, q) => luminosity(q) - luminosity(p))[0]; if (!k) return null; const p = pos(b.id), q = pos(k.id); return [q[0] - p[0], q[1] - p[1], q[2] - p[2]]; }
 /** The frame of a system that stands at a place of the scene (its units), on the scene's axes. */
 export function systemFrame(s: StarSystem, scene: Frame, offset: V3, id = `system-${s.spec.seed}`): Frame {
-  return childFrame(scene, { id, kind: 'system', unitPc: PC_PER_KM / 1e3, offset, radius: Math.max(200 * AU_M, ...[...s.bodies, ...s.pairs].map(b => 3 * (b.orbit?.a ?? 0)), ...s.bodies.map(b => b.fed || b.compact ? 200 * b.radius : b.birth ? 1e5 * AU_M : 0)) });
+  return recordSystem(childFrame(scene, { id, kind: 'system', unitPc: PC_PER_KM / 1e3, offset, radius: Math.max(200 * AU_M, ...[...s.bodies, ...s.pairs].map(b => 3 * (b.orbit?.a ?? 0)), ...s.bodies.map(b => b.fed || b.compact ? 200 * b.radius : b.birth ? 1e5 * AU_M : 0)) }), s);
 }
 
 /** One record for as long as the body's own is: the picture's tables go by it. */

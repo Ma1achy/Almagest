@@ -1,6 +1,8 @@
-import { defaultCamera } from '../../core/camera';
+import { bareCamera } from './galaxy-eye';
+import { cameraIn } from '../../core/view-axes';
+import { enterOrbitFromFly } from '../../core/camera';
 import { BareRenderer } from '../../engine/bare';
-import type { ChangeMark, Opening } from '../../engine/bare-choice';
+import type { ChangeMark, GalaxyAxes, Opening } from '../../engine/bare-choice';
 import { DEBUG } from '../../engine/config';
 import type { ViewHost } from '../../engine/view-choice';
 import type { BitmapFont } from '../../engine/flat-scene';
@@ -23,7 +25,7 @@ const NO_MARKS: ChangeMark[] = [];
 export class BareSession {
   readonly bare = true;
   readonly clock = new UniverseClock();
-  readonly camera = defaultCamera();
+  readonly camera = bareCamera();
   readonly debug = { ...DEBUG };
   readonly obs: ViewHost['obs'] & { universeSeed?: number } & Settings = { shaderDebugMode: 0 };
   readonly gpu: GpuContext;
@@ -38,18 +40,32 @@ export class BareSession {
   onWake?: () => void;
   get params() { return this.opening!.params; }
   get address() { return this.opening?.address ?? ''; }
+  get structure() { return this.flat?.starFrame === this.address ? this.flat.structure : undefined; }
   travel?: BareTravel;
   look?: BareLook;
   readonly viewing = freshViewing();
   flightFrames() { return this.travel?.flightFrames() ?? this.opening!.frames; }
 
+  orbitIn({ frame, params }: GalaxyAxes) {
+    Object.assign(this.camera, cameraIn(this.camera, this.flightFrames(), frame));
+    this.opening = { ...this.opening!, address: frame.id, params, frames: { scene: frame, known: [frame] } };
+    enterOrbitFromFly(this.camera);
+    this.markDirty();
+  }
+
   /** The visit to a star system: what knows of systems is fetched with the first one. */
-  async visit() {
+  async survey() {
+    const { BareTravel } = await import('./travel');
+    const travel = new BareTravel(this, this.destination.seed);
+    Object.assign(travel.obs, this.destination.how);
+    return travel;
+  }
+
+  async visit(found?: BareTravel) {
     await this.keeping();
     if (!this.travel) {
-      const { BareTravel } = await import('./travel');
-      this.travel ??= new BareTravel(this, this.destination.seed);
-      Object.assign(this.travel.obs, this.destination.how);
+      const travel = found ?? await this.survey();
+      this.travel ??= travel;
     }
     return this.travel;
   }
@@ -127,6 +143,7 @@ export class BareSession {
       this.dirty = true;
     }
     if (!this.ready || !this.wantsFrame() || !flat || flat.saturated) return;
+    this.travel?.syncClock();
     const behind = !this.dirty && this.later;
     this.dirty = this.later = false;
     if (!opening) return;

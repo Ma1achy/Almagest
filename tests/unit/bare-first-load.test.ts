@@ -48,5 +48,6 @@ it('does not make the first mark wait for the makers of the ground and what stan
   // Modules that left no code behind were only named.
   const modules = [...first].flatMap(c => Object.entries(c.modules).filter(([, m]) => m.renderedLength).map(([id]) => id));
   expect(modules.length).toBeGreaterThan(50);
+  expect(modules.filter(id => /src\/session\/(system-map|bare\/system-(charts|paths|names))\.ts$/.test(id))).toEqual([]);
   expect(modules.filter(id => /src\/(makers\/(made|alien|flora|fauna|land|ground)|kinds\/planet\/requests|session\/bare\/things|search\/fields?\b)/.test(id))).toEqual([]);
 }, 300000);

@@ -33,7 +33,7 @@ export function levelColour(level: number, coarse: number, fine: number) {
 const edges = Array.from({ length: 8 }, (_, n) => [1, 2, 4].filter(bit => !(n & bit)).map(bit => [n, n | bit] as const)).flat();
 const faces = [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 4, 6, 2], [1, 5, 7, 3]] as const;
 
-const faded = (colour: number, opacity: number) => ((colour & 0xffffff) | Math.round(255 * opacity) << 24) >>> 0;
+export const faded = (colour: number, opacity: number) => ((colour & 0xffffff) | Math.round(255 * opacity) << 24) >>> 0;
 /** An edge on one of the outer box's own, which draws it. */
 const outer = (a: FlatPoint, b: FlatPoint, { low, high }: CellBounds) =>
   [0, 1, 2].filter(k => a[k] === b[k] && (a[k] === low[k] || a[k] === high[k])).length === 2;

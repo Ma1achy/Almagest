@@ -33,7 +33,7 @@ const entries = [
   ['close', '[session]', 'Close a named session', 'close --session NAME'],
   ['state', '', 'Read pose, settings, location and frame', 'state', 'out'],
   ['where', '', 'Read location and address', 'where'],
-  ['go', 'place|address|latitude longitude [height]', 'Visit a name or address, or land at degrees and metres', 'go two-suns', 'height within'],
+  ['go', 'place|address|latitude longitude [height]|galaxy [X Y]', 'Visit a place or land. On the bare page, fly to a galaxy at X Y pixels or leave a star with go galaxy', 'go two-suns', 'height within'],
   ['turn', 'dx [dy]', 'Drag the view in pixels', 'turn 20 -10', 'within'],
   ['lens', 'factor', 'Zoom by a positive ratio', 'lens 1.2', 'within'],
   ['orbit', '[body]', 'Orbit here or travel to a body', 'orbit', 'within'],

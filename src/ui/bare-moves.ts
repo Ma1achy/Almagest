@@ -33,7 +33,7 @@ export function starAt(s: BareSession) {
   const number = star.in ? numberOf({ galaxy: addressOf(s.address), star, body: s.travel!.target || undefined }) : null;
   return { seed: star.seed, ...number && { number } };
 }
-const whereOf = (s: BareSession, steer: BareSteer) => ({ star: starAt(s), body: s.travel?.target || undefined, walking: steer.walking, ...poseOf(s) });
+const whereOf = (s: BareSession, steer: BareSteer) => ({ address: s.address, star: starAt(s), body: s.travel?.target || undefined, walking: steer.walking, ...poseOf(s) });
 
 function starOnPicture(s: BareSession, travel: BareTravel) {
   const { width, height } = s.camera, spots: [number, number, number][] = [];
@@ -63,7 +63,7 @@ function stuck(s: BareSession, steer: BareSteer) {
     `its ground ${travel?.land ? 'known' : 'unknown'}, its frame ${travel?.ground(id) ? 'held' : 'not held'}, height of its pages ${travel?.ground(id) && travel.heightM(id, [0, 0, 1]) !== undefined ? 'here' : 'not here'}`;
 }
 
-const FORMS = 'Use go star [X Y] | go UnS-NUMBER | go BODY [LAT LON] | go LAT LON | go ground | go land | go galaxy';
+const FORMS = 'Use go star [X Y] | go UnS-NUMBER | go BODY [LAT LON] | go LAT LON | go ground | go land | go galaxy [X Y]';
 
 export async function go(s: BareSession, steer: BareSteer, waits: Waits, args: string[], within: number) {
   const before = whereOf(s, steer), mostMs = within * 1000;
@@ -72,17 +72,17 @@ export async function go(s: BareSession, steer: BareSteer, waits: Waits, args: s
   const arrived = async () => {
     if (!await until(s, waits, () => !steer.flying, mostMs)) usage('Still on the way after ' + within + ' s. Give a longer --within, or ask where');
   };
-  if (low === 'star') {
+  if (low === 'star' || low === 'galaxy' && rest.length) {
     if (s.travel) usage('Already at a star. Use go galaxy to leave it, or near to list its bodies');
     let at = rest.length ? rest.map(Number) as [number, number] : undefined;
+    if (at && (at.length !== 2 || !at.every(Number.isFinite))) usage('Give X Y in pixels');
     if (!at) {
-      if (!await until(s, waits, () => !!s.flat?.structure, mostMs)) usage('The stars are not made yet. Give a longer --within');
-      const spot = starOnPicture(s, await s.visit());
-      s.leave();
+      if (!await until(s, waits, () => !!s.structure, mostMs)) usage('The stars are not made yet. Give a longer --within');
+      const spot = starOnPicture(s, await s.survey());
       if (!spot) usage('No star in this picture. Turn or zoom, then go star again');
       at = [spot[1], spot[2]];
     }
-    if (!await steer.pick(at[0], at[1])) usage('No star at ' + at.join(' '));
+    if (!await steer.pick(at[0], at[1], low, waits.turn)) usage(steer.message || 'A flight is under way');
     await arrived();
   } else if (isNumber(args.join(' '))) {
     if (s.travel) usage('Leave this star first with go galaxy');

@@ -1,5 +1,6 @@
 import type { Result } from '../../core/result';
 import type { Inquiry } from '../../engine/bare-choice';
+import type { PictureReply } from '../../engine/bare-questions';
 import type { JobSource } from '../../engine/jobs';
 import type { HostLevel, OpenWorld, WorldHost } from '../../engine/open-world';
 import type { Field, Science } from '../../search/field';
@@ -26,7 +27,7 @@ export interface Live {
   failure(): string;
   ms(): number;
   turn(): Promise<void>;
-  inquire(question: Inquiry): Promise<unknown>;
+  inquire(question: Inquiry): Promise<PictureReply>;
 }
 export interface VerbAsk {
   readonly live?: Live;
