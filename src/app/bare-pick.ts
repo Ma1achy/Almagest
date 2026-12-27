@@ -8,7 +8,7 @@ import type { BareTravel } from '../session/bare/travel';
 type PickFault = { kind: 'usage'; say: string } | PictureFault;
 type Pick = { travel: BareTravel } & ({ star: NonNullable<ReturnType<BareTravel['find']>> } | { axes: GalaxyAxes });
 
-async function pickGalaxy(session: BareSession, at: readonly [number, number], turn?: () => Promise<void>): Promise<Result<GalaxyAxes | null, PickFault>> {
+async function pickGalaxy(session: BareSession, at: readonly [number, number] | undefined, turn?: () => Promise<void>): Promise<Result<GalaxyAxes | null, PickFault>> {
   const { flat } = session;
   if (!flat) return failed({ kind: 'picture failed', say: 'Waiting for the picture' });
   const question: Inquiry = { of: 'galaxy', at };
@@ -16,9 +16,9 @@ async function pickGalaxy(session: BareSession, at: readonly [number, number], t
   return flat.inquire(question) as Promise<Result<GalaxyAxes | null, PictureFault>>;
 }
 
-export async function findFlight(session: BareSession, at: readonly [number, number], kind?: 'star' | 'galaxy', turn?: () => Promise<void>): Promise<Result<Pick | undefined, PickFault>> {
+export async function findFlight(session: BareSession, at: readonly [number, number] | undefined, kind?: 'star' | 'galaxy', turn?: () => Promise<void>): Promise<Result<Pick | undefined, PickFault>> {
   const travel = await session.survey();
-  if (kind !== 'galaxy') {
+  if (at && kind !== 'galaxy') {
     const star = travel.find(...at);
     if (star) return succeeded({ travel, star });
     if (kind === 'star') return succeeded(undefined);

@@ -66,7 +66,7 @@ function stuck(s: BareSession, steer: BareSteer) {
 
 const FORMS = 'Use go star [X Y] | go UnS-NUMBER | go BODY [LAT LON] | go LAT LON | go ground | go land | go galaxy [X Y]';
 
-export async function go(s: BareSession, steer: BareSteer, waits: Waits, args: string[], within: number) {
+export async function go(s: BareSession, steer: BareSteer, waits: Waits, args: string[], within: number, settles = true) {
   const before = whereOf(s, steer), mostMs = within * 1000;
   const [first = usage(FORMS), ...rest] = args, low = first.toLowerCase();
   const bodyNamed = (name: string) => s.travel?.targets.find(b => b.id.toLowerCase() === name || b.name.toLowerCase() === name);
@@ -91,8 +91,8 @@ export async function go(s: BareSession, steer: BareSteer, waits: Waits, args: s
     await arrived();
     if (body) { steer.go(body); await arrived(); }
   } else if (low === 'galaxy') {
-    if (!s.travel) usage('No star to leave');
-    steer.leave();
+    if (s.travel) steer.leave();
+    else if (!await steer.pick(undefined, undefined, 'galaxy', waits.turn)) usage(steer.message || 'A flight is under way');
     await arrived();
     if (!await until(s, waits, () => !s.travel, mostMs)) usage('Still at the star');
   } else if (low === 'ground') {
@@ -117,7 +117,7 @@ export async function go(s: BareSession, steer: BareSteer, waits: Waits, args: s
       await arrived();
     }
   }
-  await settledOrFail(s, waits, mostMs);
+  if (settles) await settledOrFail(s, waits, mostMs);
   const after = whereOf(s, steer);
   if (JSON.stringify(before) === JSON.stringify(after)) usage('Nothing changed: already there');
   return { before, after, bodies: s.travel?.targets.map(b => b.id), late: s.flat?.numbers.late ?? 0 };

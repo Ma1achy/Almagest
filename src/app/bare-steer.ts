@@ -273,9 +273,9 @@ export class BareSteer {
     this.session.markDirty();
   }
 
-  async pick(xPx: number, yPx: number, kind?: 'star' | 'galaxy', turn?: () => Promise<void>) {
+  async pick(xPx?: number, yPx?: number, kind?: 'star' | 'galaxy', turn?: () => Promise<void>) {
     if (this.travel || this.trip) return false;
-    const found = await findFlight(this.session, [xPx, yPx], kind, turn);
+    const found = await findFlight(this.session, xPx === undefined || yPx === undefined ? undefined : [xPx, yPx], kind, turn);
     if (this.travel || this.trip) return false;
     if (!found.ok) { this.message = found.error.say; return false; }
     const hit = found.value;

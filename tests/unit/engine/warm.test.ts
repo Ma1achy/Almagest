@@ -41,7 +41,7 @@ const memory = () => new Memory(memoryBytes(false), 60000, () => 0);
 const later = async () => { await Promise.resolve(); await Promise.resolve(); };
 
 it('leaves cores free, including two on mobile, and uses the remaining cores', () => {
-  expect([1, 4, 8, 10].map(n => handCount(n, false))).toEqual([1, 3, 6, 8]);
+  expect([1, 4, 8, 11].map(n => handCount(n, false))).toEqual([1, 3, 6, 7]);
   expect([2, 4, 8].map(n => handCount(n, true))).toEqual([1, 2, 6]);
 });
 

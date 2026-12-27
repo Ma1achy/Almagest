@@ -27,7 +27,8 @@ const START_MS = 120000;
 const LATE_MS = 1000;
 
 export function handCount(cores = globalThis.navigator?.hardwareConcurrency ?? 4, mobile = isMobile()): number {
-  return Math.max(1, cores - (mobile || cores > 4 ? 2 : 1));
+  const pageThreads = cores > 8 ? 4 : mobile || cores > 4 ? 2 : 1;
+  return Math.max(1, cores - pageThreads);
 }
 
 export function workerCrew(make: () => Worker, hands = handCount()): Crew {

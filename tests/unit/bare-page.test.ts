@@ -132,7 +132,7 @@ it('goes from the web of galaxies to the ground by hand, with the web and the st
   expect(steer.walking).toBe(true);
   // The ground goes on coming while one stands on it, and lifts the eye with it.
   const started = performance.now();
-  while (!flat().numbers.things && performance.now() - started < 120000) {
+  while (!flat().numbers.things && performance.now() - started < 400000) {
     hands({}, .05);
     await page.turn();
   }

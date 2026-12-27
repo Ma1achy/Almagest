@@ -34,7 +34,7 @@ export const TURN_ROOM = 1 / 8;
 export interface EyeThen { /** Seconds from now. */ inS: number; camera: CameraState; frames: FlightFrames; bodies?: BodyScene | null }
 export interface GalaxyAxes { frame: Frame; params: ProceduralGalaxyParams }
 export type Inquiry = { readonly of: 'late' } | { readonly of: 'what'; readonly at?: readonly [number, number]; readonly name?: string }
-  | { readonly of: 'galaxy'; readonly at: readonly [number, number] };
+  | { readonly of: 'galaxy'; readonly at?: readonly [number, number] };
 
 /** One frame asked for. What did not change since the last one is left out. */
 export interface BareRequest {

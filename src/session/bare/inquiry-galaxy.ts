@@ -4,6 +4,26 @@ import { addressRow, keyOf } from '../../universe/rows';
 import { picturePoint } from './picture-point';
 import type { BareSelection } from './selection';
 
+export function widestGalaxy({ out, around }: BareSelection, request: BareRequest, reading: FrameReading): GalaxyAxes | null {
+  const { width, height } = request.camera, { marked } = picturePoint(out, request, [width / 2, height / 2]), { marks } = out;
+  const stars = new Map<string, number>();
+  let start = 0;
+  for (const { level, ends } of reading.made ?? []) {
+    const end = ends[2]! * marks.stride;
+    if (level === 'stars') for (let i = start; i < end; i += marks.stride) {
+      const { id } = out.spaces[marks.words[i + 7]!]!.frame;
+      if (id === request.address) continue;
+      const hit = marked(marks.floats, marks.words, i);
+      if (!hit) continue;
+      const [x, y] = hit.pixel;
+      if (x >= 0 && y >= 0 && x < width && y < height) stars.set(id, (stars.get(id) ?? 0) + 1);
+    }
+    start = end;
+  }
+  const [widest] = [...stars].sort((a, b) => b[1] - a[1]);
+  return widest && around?.axes ? around.axes(widest[0]) : null;
+}
+
 export function galaxyAt({ out, around }: BareSelection, request: BareRequest, reading: FrameReading, at: readonly [number, number]): GalaxyAxes | null {
   const { marked } = picturePoint(out, request, at), { marks } = out;
   let best: { address: string; offPx: number; depthM: number } | undefined;

@@ -121,12 +121,12 @@ const served: Record<string, Verb> = {
     if (s.clock.now === before) usage('The clock did not move');
     return { before: seconds(before), after: seconds(s.clock.now) };
   },
-  go: async (s, ask, waits, steer) => moves.go(s, await steer(), waits, ask.args, withinS(ask)),
+  go: async (s, ask, waits, steer) => moves.go(s, await steer(), waits, ask.args, withinS(ask), !ask.flags.arrive),
   turn: async (s, ask, waits, steer) => moves.turn(s, await steer(), waits, Number(ask.args[0]), Number(ask.args[1] ?? 0), lateMs(ask)),
   lens: async (s, ask, waits, steer) => moves.lens(s, await steer(), waits, Number(ask.args[0]), lateMs(ask)),
   async look(s, ask, waits, steer) {
     if (s.held && (ask.args.length || ask.flags.view)) usage('A frame is held. Use look alone for its picture, or run first');
-    if (ask.args.length) await moves.go(s, await steer(), waits, ask.args, withinS(ask));
+    if (ask.args.length) await moves.go(s, await steer(), waits, ask.args, withinS(ask), !ask.flags.arrive);
     if (ask.flags.view) await showView(s, waits, ask.flags.view, lateMs(ask));
     return (await apart()).look(s, waits, withinS(ask) * 1000);
   },
