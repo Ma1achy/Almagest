@@ -39,6 +39,7 @@ export class BareSteer {
   /** The body one circles, '' for the whole system; none in free flight. */ about?: string;
   /** What the page says of what it is doing. */ message = '';
   private trip?: BareCourse;
+  private push = 0;
   private descending = false;
   private glide = 0;
   private cursor: [number, number] = [0, 0];
@@ -94,15 +95,17 @@ export class BareSteer {
   }
 
   step(v: Move, dt: number) {
-    const held = Math.abs(v.forward) + Math.abs(v.right) + Math.abs(v.up) > 1e-4;
-    if (this.trip && held) this.halt();
+    const push = Math.abs(v.forward) + Math.abs(v.right) + Math.abs(v.up), held = push > 1e-4;
+    const pressed = held && push > this.push;
+    this.push = push;
+    if (this.trip && pressed) this.halt();
     if (this.trip) {
       const trip = this.trip;
       if (trip.advance(dt)) { this.trip = undefined; trip.end?.(); }
       return;
     }
-    if (this.descending && !held) this.descend();
-    else if (held) this.descending = false;
+    if (this.descending && !pressed) this.descend();
+    else if (pressed) this.descending = false;
     if (this.trip) return;
     if (v.turn[0] || v.turn[1]) this.look(v.turn[0], v.turn[1]);
     if (v.pan[0] || v.pan[1]) this.look(v.pan[0], v.pan[1], true);

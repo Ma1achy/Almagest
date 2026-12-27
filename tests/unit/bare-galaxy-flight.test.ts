@@ -176,6 +176,19 @@ it('picks a nearby galaxy by one of its resolved marks away from the middle', as
   expect(session.address).toBe(target.frame.id);
 }, 120000);
 
+it('goes on flying while a released key fades, and stops at a new press', async () => {
+  const { camera, opened, target, steer } = await skyPage();
+  enterFlyFromOrbit(camera);
+  aimCamera(camera, convert(at(target.frame, [0, 0, 0]), opened.frames.scene).offset);
+  steer.step({ ...STILL, forward: 1 }, 1 / 120);
+  expect(await steer.pick(camera.width / 2, camera.height / 2)).toBe(true);
+  for (let forward = .9; forward > .001; forward *= .9) steer.step({ ...STILL, forward }, 1 / 120);
+  expect(steer.flying).toBe(true);
+  steer.step(STILL, 1 / 120);
+  steer.step({ ...STILL, forward: .1 }, 1 / 120);
+  expect(steer.flying).toBe(false);
+}, 60000);
+
 it('chooses the widest other galaxy in the picture when no place is given, and says when there is none', async () => {
   const { session, camera, opened, target, steer, galaxies, draw } = await skyPage();
   const centre = convert(at(target.frame, [0, 0, 0]), opened.frames.scene).offset;
