@@ -68,7 +68,12 @@ describe('the search', () => {
     const q: Asked = { ...on('planet'), ranges: { warmth: [273, 303], distance: [0, 15] } }, { found, reach } = run(q); expect(found.length).toBeGreaterThan(5); expect(found.every(x => x.facts.warmth! >= 273 && x.facts.warmth! <= 303 && x.distance! <= 15)).toBe(true); expect(reach!.pc).toBeLessThanOrEqual(15); expect(reach!.stars).toBeLessThan(stars.length);
     expect(run({ tags: [], ranges: { gravity: [.9, 1.1] } }, 5).found.every(x => x.of === 'world')).toBe(true); expect(run({ tags: [] }).found).toEqual([]);
   });
-  it('looks only where something can answer', () => { expect([...sortsFor(on('barred'))]).toEqual(['galaxy']); expect([...sortsFor(on('barred', 'rings'))]).toEqual([]); expect([...sortsFor(on('two-suns'))]).toEqual(['system', 'star', 'world', 'comet']); const t = performance.now(); run(on('barred', 'rings')); expect(performance.now() - t).toBeLessThan(50); });
+  it('looks only where something can answer', () => {
+    expect([...sortsFor(on('barred'))]).toEqual(['galaxy']);
+    expect([...sortsFor(on('barred', 'rings'))]).toEqual([]);
+    expect([...sortsFor(on('two-suns'))]).toEqual(['system', 'star', 'world', 'comet']);
+    expect(run(on('barred', 'rings'))).toMatchObject({ found: [], reach: { done: true, stars: 0, galaxies: 0 } });
+  });
   it('says what may be there and is not sure, and never a finds-of-a-kind', () => { const l = run(on('alien'), 5).found; expect(l).toHaveLength(5); for (const x of l) { expect(x.may).toEqual(['alien']); expect(x.facts.land).toBeDefined(); } expect(JSON.stringify(run(on('planet'), 200).found)).not.toMatch(/find/); });
   it('counts what each tag would show, and which one leaves nothing', () => {
     const go = (q: Asked) => { const o = g.open(q); let v = o.next(); while (!v.done) v = o.next(); return v.value; }, near = things().slice(0, 300).flatMap(x => x.all), a = go(on('planet')); expect(a.more).toBe(true); expect(a.total).toBe(near.filter(x => answers(on('planet'), x)).length);

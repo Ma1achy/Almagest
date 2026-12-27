@@ -23,12 +23,17 @@ describe('a group under gravity', () => {
     expect(Math.hypot(...x!.map((v, k) => v + z![k]! - 2 * y![k]!))).toBeLessThan(1e-5);
   });
   it('goes on from a moment it has worked out, and comes to the same', () => {
-    const at = 13.337, whole = groupFlow(groupPaths(four, 5), 0, at)!, p = groupPaths(four, 5);
+    const at = 13.337;
+    let reads = 0;
+    const path = () => {
+      const p = groupPaths(four, 5), track = p.track;
+      return { ...p, get track() { reads++; return track; } };
+    };
+    const whole = groupFlow(path(), 0, at)!, cold = reads, p = path();
     for (const t of [2, 7.1, 13.2, 4]) groupFlow(p, 0, t);
-    const t0 = performance.now(), on = groupFlow(p, 0, at)!, short = performance.now() - t0;
-    expect(on).toEqual(whole);
-    const t1 = performance.now(); groupFlow(groupPaths(four, 5), 0, at);
-    expect(short).toBeLessThan(.5 * (performance.now() - t1));
+    reads = 0;
+    expect(groupFlow(p, 0, at)).toEqual(whole);
+    expect(reads).toBeLessThan(.5 * cold);
   });
   it('is handed over whole: a page that has the tides makes the same scene without working them out', () => {
     const p = { ...PRESETS.spiral, seed: 77, groupMembers: 3, groupTimeMyr: 900 }, first = buildGalaxyScene(p), tides = structuredClone(groupTides(p))!;

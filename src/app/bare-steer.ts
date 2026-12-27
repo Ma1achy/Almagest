@@ -337,14 +337,14 @@ export class BareSteer {
   async nearestGround() {
     let id = this.travel?.stars.system ? this.nearestHere() : undefined, from: V3 | undefined;
     if (!id) {
-      const travel = await this.session.visit(), at = cameraPlace(this.camera, this.session.flightFrames());
+      const outside = !this.travel?.stars.system, travel = await this.session.visit(), at = cameraPlace(this.camera, this.session.flightFrames());
       const star = travel.nearestGroundedStar(this.camera.mode === 'fly' ? convert(at, this.session.flightFrames().scene).offset : cameraEye(this.camera));
       if (!star) { if (!travel.stars.system) this.session.leave(); this.message = 'No world with ground found near'; return false; }
       this.still();
       this.enter(travel, star);
       id = this.nearestHere();
       if (!id) { this.arrive(); this.message = 'No ground here'; return false; }
-      from = this.outward();
+      if (outside) from = this.outward();
     }
     this.go(id, from);
     this.message = '';

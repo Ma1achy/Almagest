@@ -1,6 +1,14 @@
 import ts from 'typescript';
 
-const timers: Record<string, Record<string, string>> = {
+type Stages = Record<string, Record<string, string>>;
+
+const counts: Stages = {
+  'land/relief.ts': { world: 'world', sheetPlaces: 'sheet' },
+  'living/relief.ts': { fill: 'point' },
+  'fields/near.ts': { groundPage: 'page' },
+};
+
+const timers: Stages = {
   'living/relief.ts': { livingSheet: 'ground', livingPlaces: 'ground' },
   'fields/near.ts': { worldFor: 'map' },
   'living/causes.ts': { read: 'climate', making: 'climate' },
@@ -11,13 +19,16 @@ const timers: Record<string, Record<string, string>> = {
   'tree/parts.ts': { wholeOf: 'form' },
 };
 
-export function timed(path: string, source: string): string {
-  const names = timers[path.split('/').slice(-2).join('/')];
+export function timed(path: string, source: string, countOnly = false): string {
+  const names = (countOnly ? counts : timers)[path.split('/').slice(-2).join('/')];
   if (!names) return source;
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
   const edits: { start: number; end: number; part: string }[] = [];
   function visit(node: ts.Node) {
-    if ((ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node)) && node.name && node.body) {
+    if (ts.isVariableDeclaration(node) && node.initializer && ts.isArrowFunction(node.initializer)) {
+      const part = names?.[node.name.getText(file)], body = node.initializer.body;
+      if (part && ts.isBlock(body)) edits.push({ start: body.getStart(file) + 1, end: body.end - 1, part });
+    } else if ((ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node)) && node.name && node.body) {
       const part = names?.[node.name.getText(file)];
       if (part) edits.push({ start: node.body.getStart(file) + 1, end: node.body.end - 1, part });
     }
@@ -26,6 +37,11 @@ export function timed(path: string, source: string): string {
   visit(file);
   if (edits.length !== Object.keys(names).length) throw Error('Update the placement timers for ' + path);
   for (const { start, end, part } of edits.reverse()) {
+    if (countOnly) {
+      const counter = 'globalThis.parts.' + part + 'N';
+      source = source.slice(0, start) + `${counter} = (${counter} ?? 0) + 1;` + source.slice(start);
+      continue;
+    }
     source = source.slice(0, start) + `
       const was = globalThis.spent, then = performance.now();
       try { ${source.slice(start, end)} } finally {

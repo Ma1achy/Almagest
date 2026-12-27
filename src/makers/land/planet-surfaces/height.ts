@@ -261,7 +261,7 @@ downwind(d, w.R, 1); let drift = 0, bare = 0, body = 0; const X = wind.x, Y = wi
           let raft = 0, lift = 0; const edgeWob = 0.05 * slow(900, 414) * shown(900, texel);
           for (const [S, k, keep] of [[7600, 0, 0.42], [2900, 1, 0.3]] as const) {
             const v = shown(S * 0.7, texel); if (v <= 0 || raft > 0.5) continue; cells(p[0] / S + k * 7.3, p[1] / S, p[2] / S, s + 412 + k); const id = cell.id, e = cell.edge + edgeWob; if ((id & 255) / 255 > keep + 0.35 * smooth(0.9, 0.3, chaos)) continue;
-            const on = smooth(0.045, 0.075, e) * v, q = unit(cross(d, new Rand(id).dir())), ti = dot(p, q); raft = on; const cx2 = ti / S - Math.floor(ti / S) - 0.5; lift = 45 + 95 * ((id >>> 8) & 255) / 255 + 0.02 * S * cx2 * (((id >>> 16) & 255) / 255) + (0.02 * S) * smooth(0.075, 0.04, e) * -0.5;
+            const on = smooth(0.045, 0.075, e) * v, cx2 = -dot(cell.toMiddle, new Rand(id).dir()); raft = on; lift = 45 + 95 * ((id >>> 8) & 255) / 255 + 0.02 * S * cx2 * (((id >>> 16) & 255) / 255) + (0.02 * S) * smooth(0.075, 0.04, e) * -0.5;
           }
           const mat = -70 + 0.75 * ridges(p, 1500, 55, 0.62, texel, s + 415, 4) + 40 * Math.max(0, slow(3800, 416)) * shown(3800, texel);
           const plain = h - m[F.h]!; h = mix(h, m[F.h]! + mix(mat, lift + plain, raft), chaos); stain = mix(stain, mix(0.8 + 0.12 * slow(2500, 417), stain, raft), chaos); if (raft === 0 && texel > 3000) lost.v += 0.03 * chaos;

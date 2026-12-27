@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { STORE } from '../../../src/core/cube';
 import { addedId, isAddedId } from '../../../src/names/change-address';
+import { changeWork } from './change-work';
+import { ChangeIndex } from '../../../src/names/change-index';
 import { UniverseChanges } from '../../../src/names/changes';
 import { readEntry, readSnapshot, writeEntry, writeSnapshot, type LogEntry } from '../../../src/names/change-log';
 import { applySystem } from '../../../src/names/system-changes';
@@ -267,7 +269,7 @@ describe('WORLD rise, unplaced changes, ground difference tiles, and PlaceRecord
     expect(openUniverseFile(json)!.opened.worldMismatch).toBeNull();
   });
 
-  it('10,000 changes across the universe: compact packed size, fast open, and O(1) lookup for untouched regions', () => {
+  it('10,000 changes across the universe: compact packed size, one index write per change, and O(1) lookup for untouched regions', () => {
     const store = new UniverseChanges({ seed: 12345 });
     const galaxies: GalaxyAt[] = Array.from({ length: 100 }, (_, i) => ({ level: 9, cell: [i, -i, i % 7], path: [0] }));
     const stars: StarAt[] = Array.from({ length: 500 }, (_, i) => ({
@@ -290,25 +292,20 @@ describe('WORLD rise, unplaced changes, ground difference tiles, and PlaceRecord
 
     const save = buildSave({ changes: store, moment: 0n });
     const packed = packSave(save);
-    const json = saveToJson(save);
-
-    const t0 = performance.now();
+    const put = vi.spyOn(ChangeIndex.prototype, 'put');
     const opened = openSave(packed)!;
-    const openMs = performance.now() - t0;
-
+    const indexed = put.mock.calls.length;
+    put.mockRestore();
     expect(opened.save.changes).toHaveLength(10_000);
     expect(packed.byteLength).toBeLessThan(350_000);
-    expect(openMs).toBeLessThan(1000);
+    expect(indexed).toBe(opened.save.changes.length);
 
-    // Untouched star costs a single O(1) map lookup.
     const untouchedStar: StarAt = { seed: 999_999, at: [9, 9, 9], light: 1, age: 4.5, metals: 0 };
-    const tLookup = performance.now();
+    const indexes = changeWork(opened.changes);
     let hits = 0;
     for (let i = 0; i < 10_000; i++) if (opened.changes.systemEdits(galaxyA, untouchedStar) !== undefined) hits++;
-    const lookupMs = performance.now() - tLookup;
     expect(hits).toBe(0);
-    expect(lookupMs).toBeLessThan(100);
+    for (const index of indexes) expect(index).toEqual({ lookups: 10_000, reads: 0, writes: 0, scans: 0 });
     expect(opened.changes.systemEdits(galaxies[0]!, stars[0]!)).toBeDefined();
-    console.log(`10,000 changes: packed ${packed.byteLength} B, json ${json.length} B, open ${openMs.toFixed(1)} ms, 10k lookups ${lookupMs.toFixed(1)} ms`);
   });
 });

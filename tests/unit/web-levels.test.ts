@@ -238,7 +238,7 @@ it('opens a cell at 1 pixel of error, emerges marks out of the parent place in f
   }
 }, 120_000);
 
-it('runs the flight web stages under 1 ms per step on Node, uploads cells once, keeps GPU bytes proportional to drawn marks, and formats both panels', async () => {
+it('bounds web cell visits per flight step, uploads cells once, keeps GPU bytes proportional to drawn marks, and formats both panels', async () => {
   const sky = openCatalogue({ seed: 1 });
   let clock = 0;
   const { destination, universeFlight } = await import('../../src/session/universe-flight');
@@ -321,9 +321,13 @@ it('runs the flight web stages under 1 ms per step on Node, uploads cells once, 
 
   const root = goal.root, space = film.webSpace;
   const sent = new Set<number>();
-  const times: number[] = [];
+  const budget = 8192;
+  let visits = 0;
+  const cellOf = webTree.cellOf.bind(webTree);
+  webTree.cellOf = (...args) => { visits++; return cellOf(...args); };
   const stepScene = new FlatScene();
   for (let i = 0; i < 60; i++) {
+    visits = 0;
     const cycle = i % 40;
     const k = cycle <= 20 ? cycle : 40 - cycle;
     const angle = -0.04 + 0.004 * k;
@@ -334,15 +338,15 @@ it('runs the flight web stages under 1 ms per step on Node, uploads cells once, 
       levels: { web: webLevel({ tree: webTree, space, camera: cam, selection: sel, sent }) },
     };
     const frames = { scene: root, known: [root] };
-    const t0 = performance.now();
-    makeFrame(world, { address: 'web', time: 0n, camera: cam, frames }, { errorPx: 1, budget: 8192 }, stepScene);
+    const reading = makeFrame(world, { address: 'web', time: 0n, camera: cam, frames }, { errorPx: 1, budget }, stepScene);
     sel.finish!();
-    if (i >= 30) times.push(performance.now() - t0);
+    expect(reading.faults).toEqual([]);
+    expect(sel.chosenCells.length).toBeGreaterThan(0);
+    expect(sel.chosenCells.length).toBeLessThanOrEqual(budget);
+    expect(reading.asked).toBeLessThanOrEqual(budget);
+    expect(visits).toBeLessThanOrEqual(reading.asked);
+    expect(visits).toBeGreaterThan(0);
   }
-  times.sort((a, b) => a - b);
-  const medianMs = times[times.length >> 1]!;
-  console.log('Web choice step median ms:', medianMs.toFixed(3), 'p90 ms:', times[Math.floor(times.length * 0.9)]!.toFixed(3));
-  expect(medianMs).toBeLessThan(1);
 
   expect(typeof prepareFlight).toBe('function');
   host.destroy();

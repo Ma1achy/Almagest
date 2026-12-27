@@ -1,3 +1,4 @@
+import { searchWork, stepsPerFrame } from './search-work';
 import { scheduler } from 'node:timers/promises';
 import { expect, it } from 'vitest';
 import { cameraFocalPx, defaultCamera } from '../../src/core/camera';
@@ -69,42 +70,42 @@ async function sample() {
 
 it('bounds page work across 2,000 real replies, including publication and the byte limit', async () => {
   const { record, replies } = await sample();
-  const table = new Map<number, Record<string, number[][]>>();
+  const work = searchWork(), { measure } = work;
   let reference: Float64Array | undefined, chips: Uint32Array | undefined;
   for (let run = 0; run < repeats; run++) {
     const { u, inner, receive, end, host } = await visit(record);
     const marks = new CatalogueMarks(), worker = new FlatScene(), page = new FlatScene();
-    const transfer = new FlatTransfer(page.marks, edit => marks.stage(structuredClone(edit, { transfer: [edit.positions.buffer] })));
+    let posted = 0, applied = 0, largest = 0;
+    const transfer = new FlatTransfer(page.marks, edit => {
+      posted += edit.keys.length;
+      largest = Math.max(largest, edit.keys.length + edit.removed.length);
+      marks.stage(structuredClone(edit, { transfer: [edit.positions.buffer] }));
+    });
+    work.watch(inner.survey.flow);
     const { store } = inner, view = inner.view();
     const fullScan = () => { throw Error('Use the grid and changed positions during flight'); };
     inner.galaxies = inner.share = fullScan;
     Object.defineProperty(store, 'list', { get: fullScan });
-    const own = inner.own.bind(u), enqueue = inner.survey.flow.enqueue.bind(inner.survey.flow);
-    const follow = inner.survey.follow.bind(inner.survey);
+    const own = inner.own.bind(u), follow = inner.survey.follow.bind(inner.survey);
+    inner.own = () => measure('own', own);
+    inner.survey.follow = (...args) => measure('follow', () => follow(...args));
     let got = 0;
     for (const size of levels) {
-      const times: Record<string, number[][]> = table.get(size) ?? {};
-      table.set(size, times);
-      const time = <T>(key: string, action: () => T) => {
-        const t = performance.now(), result = action();
-        ((times[key] ??= [])[run] ??= []).push(performance.now() - t);
-        return result;
-      };
-      inner.own = () => time('own', own);
-      inner.survey.follow = (...args) => time('follow', () => follow(...args));
-      inner.survey.flow.enqueue = (...args) => time('enqueue', () => enqueue(...args));
       const tick = () => {
         const processing = inner.survey.flow.pending;
-        time(processing ? 'drain' : 'tick', () => u.tick(.01));
-        time('nearest', () => store.nearest(view.eye));
-        time('sizes', () => sceneSizes(view, store.nearby(view.eye, 0, view.focal / 14), u.stage.key, 14));
-        const action = time('flat', () => transfer.choose(u.flatRows()));
+        measure(processing ? 'drain' : 'tick', () => u.tick(.01));
+        measure('nearest', () => store.nearest(view.eye));
+        measure('sizes', () => sceneSizes(view, store.nearby(view.eye, 0, view.focal / 14), u.stage.key, 14));
+        const action = measure('flat', () => transfer.choose(u.flatRows()));
         if (action === 'publish') {
           marks.publish();
           worker.clear();
           marks.draw(worker, 0);
           const edit = worker.marks.take();
-          if (edit) time('apply', () => page.marks.apply(edit));
+          if (edit) {
+            applied += edit.data.length / page.marks.stride;
+            page.marks.apply(edit);
+          }
         }
       };
       u.watch = { magnitude: replies[size / batch - 1]!.rank[batch - 1], survey() {} };
@@ -112,12 +113,12 @@ it('bounds page work across 2,000 real replies, including publication and the by
       const previous = store.size;
       for (let i = got; i < size / batch; i++) {
         const part = run % 2 ? replies[size / batch - 1 - (i - got)]! : replies[i]!;
-        time('reply', () => receive(part));
+        measure('reply', () => receive(part));
         tick();
         if (store.size !== previous) throw Error('Keep the previous depth until every worker has finished');
       }
       got = size / batch;
-      time('end', end);
+      measure('end', end);
       await scheduler.yield();
       for (let frame = 0; frame < 10000; frame++) {
         tick();
@@ -128,6 +129,15 @@ it('bounds page work across 2,000 real replies, including publication and the by
       expect(store.size).toBe(size);
       expect(page.marks.count).toBe(size - Number(!!store.get(u.stage.key)));
       expect(u.trouble).toBe('');
+      expect(posted).toBe(page.marks.count);
+      expect(applied).toBe(posted);
+      // source: sky-answer inserts eight rows per step. FlatCatalogue checks at most 128 changes per edit.
+      expect(work.peak.insert).toBe(8);
+      expect(largest).toBeLessThanOrEqual(128);
+      expect(work.peaks.get('reply')).toBe(0);
+      expect(work.peaks.get('end')).toBe(0);
+      // source: the nearest query in these four catalogue views reads at most six positions.
+      expect(work.peaks.get('nearest')).toBeLessThanOrEqual(6);
     }
     expect(got).toBe(2000);
     const words = page.marks.words.subarray(0, page.marks.count * page.marks.stride);
@@ -136,49 +146,44 @@ it('bounds page work across 2,000 real replies, including publication and the by
     const flat = u.flatCatalogue();
     if (!reference) reference = flat;
     else expect(Buffer.from(flat.buffer, 0, flat.byteLength).equals(Buffer.from(reference.buffer, 0, reference.byteLength))).toBe(true);
-    const overflow = table.get(count)!;
+    expect(work.added).toBe((run + 1) * count);
     const subset = store.fork(), capacity = Math.floor(SKY_ROOM / LIST_BYTES);
     const look = { ...inner.look(), magnitude: u.goal };
     const retain = subset.reduce(capacity, [look], true);
+    const before = work.removed;
     inner.survey.flow.enqueue(retain);
+    let frames = 0;
     while (inner.survey.flow.pending) {
-      const t = performance.now();
-      inner.survey.flow.frame();
-      const samples = (overflow.retain ??= [])[run] ??= [];
-      samples.push(performance.now() - t);
-      if (samples.length % 8 === 0) await scheduler.yield();
+      measure('retain', () => inner.survey.flow.frame());
+      if (++frames % 8 === 0) await scheduler.yield();
     }
+    expect(work.removed - before).toBe(count - capacity);
     expect(subset.size).toBe(capacity);
     expect(store.size).toBe(count);
     expect(Number.isFinite(subset.depth(look.eye, look.axis, look.half))).toBe(true);
     host.obs.skyBudgetBytes = SKY_ROOM;
+    const retained = work.removed;
     do {
-      const t = performance.now();
-      u.tick(.01);
-      const limits = (overflow.limit ??= [])[run] ??= [];
-      limits.push(performance.now() - t);
-      if (limits.length % 8 === 0) await scheduler.yield();
+      measure('limit', () => u.tick(.01));
+      if (++frames % 8 === 0) await scheduler.yield();
     } while (inner.survey.flow.pending);
+    expect(work.removed - retained).toBe(count - store.size);
     expect(store.size).toBeLessThanOrEqual(capacity);
     expect(Number.isFinite(store.depth(look.eye, look.axis, look.half))).toBe(true);
     u.close();
     await scheduler.yield();
   }
-  const means = new Map<string, number[]>();
-  for (const [size, times] of table) {
-    const costs = Object.entries(times).map(([task, runs]) => {
-      const samples = runs.flat();
-      const mean = runs.reduce((sum, r) => sum + r.reduce((total, x) => total + x, 0) / r.length, 0) / repeats;
-      const slowest = samples.reduce((a, b) => Math.max(a, b), 0);
-      const bySize = means.get(task) ?? [];
-      means.set(task, [...bySize, mean]);
-      return { task, samples: samples.length, mean, slowest };
-    });
-    console.log(size, JSON.stringify(costs));
-  }
-  for (const [task, costs] of means) expect(Math.max(...costs), task).toBeLessThan(2);
-  for (const name of ['reply', 'tick', 'sizes', 'nearest', 'flat']) {
-    const costs = means.get(name)!;
-    expect(Math.max(...costs), name).toBeLessThan(1);
-  }
+  const { peak, peaks } = work;
+  // source: each changed position reads the previous vector and up to three new coordinates.
+  const perStep = 4 * 128;
+  expect(peak.step).toBeLessThanOrEqual(perStep);
+  expect(peak.remove).toBe(1);
+  expect(peak.frame).toBeLessThanOrEqual(stepsPerFrame);
+  // source: the largest local grid query in these four views reads 813 positions.
+  const local = 813;
+  for (const name of ['tick', 'own', 'sizes']) expect(peaks.get(name), name).toBeLessThanOrEqual(local);
+  for (const name of ['follow', 'drain', 'flat']) expect(peaks.get(name), name).toBeLessThanOrEqual(local + stepsPerFrame * perStep);
+  // source: makeRoom reads three coordinates twice per candidate. Limiting also checks the local grid.
+  expect(peaks.get('retain')).toBeLessThanOrEqual(stepsPerFrame * 6);
+  expect(peaks.get('limit')).toBeLessThanOrEqual(local + stepsPerFrame * 6);
 }, 600000);

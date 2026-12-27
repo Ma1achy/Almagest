@@ -116,6 +116,7 @@ export class BareTravel {
   }
 
   private placeAmongStars(eye: readonly number[]): readonly number[] {
+    if (this.stars.system) return eye;
     const far: number[] = [];
     for (const block of this.renderer.heldStars()) for (let o = 0; o + RADIATIVE_SPLAT_3D_FLOATS <= block.length; o += RADIATIVE_SPLAT_3D_FLOATS) far.push(Math.hypot(block[o]!, block[o + 1]!, block[o + 2]!));
     far.sort((a, b) => a - b);

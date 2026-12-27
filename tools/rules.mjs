@@ -7,6 +7,7 @@ import { bareImports, drawing, worldFiles } from './bare-imports.mjs';
 import { slopAgainst, slopCounts, SLOP_SAYS } from './slop.mjs';
 import { FAILURE_SAYS, failurePlaces } from './failures.mjs';
 import { PLUG_SAYS, isPlug, plugPlaces, TABLES } from './plug-rule.mjs';
+import { STOPWATCH_SAYS, stopwatchPlaces } from './stopwatch.mjs';
 import { COMMAND_SAYS, commandPlaces } from './commands.mjs';
 import { PRIVATE_SAYS, privatePlaces } from './private.mjs';
 import { SWITCH_SAYS, openSwitches, programOf } from './switches.mjs';
@@ -70,6 +71,7 @@ export const SAYS = {
   ...SWITCH_SAYS,
   ...PRIVATE_SAYS,
   ...COMMAND_SAYS,
+  ...STOPWATCH_SAYS,
 };
 
 function resolved(files, from, spec) {
@@ -227,7 +229,7 @@ export function read(root) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..'), path = join(root, 'tools/rules.json'), less = process.argv.includes('--less');
   const files = read(root), bare = barePage(files);
-  const tree = trackedFiles(root), found = [...places(files, bare, new Map([...files, ...TABLES.map(t => [t, readFileSync(join(root, t), 'utf8')])])), ...openSwitches(programOf(root), root), ...privatePlaces(tree), ...commandPlaces(tree)], entry = ({ rule, key }) => ({ rule, key });
+  const tree = trackedFiles(root), found = [...places(files, bare, new Map([...files, ...TABLES.map(t => [t, readFileSync(join(root, t), 'utf8')])])), ...openSwitches(programOf(root), root), ...privatePlaces(tree), ...commandPlaces(tree), ...stopwatchPlaces(tree)], entry = ({ rule, key }) => ({ rule, key });
   const write = l => writeFileSync(path, writeRules(l));
   if (process.argv.includes('--list')) {
     const list = JSON.parse(readFileSync(path, 'utf8'));
