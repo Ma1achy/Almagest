@@ -237,7 +237,7 @@ it('preserves full and short allowances, and the files covered by stage rules', 
 });
 
 const literalNames = new Set([
-  ...['first-light-pass.ts', 'first-light.wgsl'].map(name => join('src/kinds/early/background', name)),
+  ...['first-light-pass.gpu.ts', 'first-light.wgsl'].map(name => join('src/kinds/early/background', name)),
   join('src/makers/light/adapters/sky', 'first-light.ts'),
 ]);
 const fixedNames = new Set([
@@ -248,11 +248,9 @@ const fixedNames = new Set([
 ]);
 
 const pending = new Map([
-  ['src/engine', new Set('choice.ts crew.ts debug-views.ts galaxy-work.ts hosts.ts jobs.ts kind.ts kind.wgsl level-stars.ts level-system.ts level-web.ts link-fields.ts open-world.ts place.ts questions.ts render.ts scene.ts shader-part.ts slices.ts view-choice.ts view-forms.ts way.ts web-work.ts world-level.ts'.split(' '))],
   ['src/session', new Set('bodies.ts catalogue-geometry.ts defaults.ts frames.ts index.ts levels.ts selection.ts skeletons.ts star.ts universe.ts until-loaded.ts world-face.ts world.ts'.split(' '))],
   ['src/kinds/small', new Set('atoms.json branch.ts cell.ts cell.wgsl hide.ts hide.wgsl ladder.ts leaf.ts matter.ts motion.ts noise.ts numpy.ts sand.ts scene-thing.ts scene-view.ts thing.ts way.ts z.wgsl'.split(' '))],
   ['src/kinds/planet/shaders', new Set('air-common.wgsl air-read.wgsl air-view.wgsl cloud-blend.wgsl cloud-common.wgsl cloud-light.wgsl cloud-march.wgsl cloud-resolve.wgsl common.wgsl ground-far.wgsl lava-crust.wgsl planet-frame.wgsl sea-common.wgsl sea-fft.wgsl sea-foam.wgsl sea-froth.wgsl sea-light.wgsl sea-mesh.wgsl sea-mips.wgsl sea-patch.wgsl sea-read.wgsl solid-common.wgsl solid-seen.wgsl solid-start.wgsl solid-trace.wgsl'.split(' '))],
-  ['src/session/bare', new Set('address.ts change-level.ts crew.ts galaxies.ts ground.ts look-words.ts system-charts.ts view-words.ts web-stream.ts'.split(' '))],
 ]);
 const waiting = path => pending.get(dirname(path))?.has(basename(path));
 
@@ -272,7 +270,7 @@ function layoutFaults(files, moves) {
       for (let d = dirname(path); !folders.has(d); d = dirname(d)) folders.add(d);
     }
     if (crateOf(projected, path)) continue;
-    if (!(dirname(path) === 'src/session/bare' && waiting(path)) && !literalNames.has(path) && /(^|[./_-])(bare|old|new|two|first|flat|next)(?=[./_-]|$)/.test(path))
+    if (!literalNames.has(path) && /(^|[./_-])(bare|old|new|two|first|flat|next)(?=[./_-]|$)/.test(path))
       faults.push('Name the subject instead of the stage: ' + path);
     const parts = path.split('/').map(p => p.split('.')[0]);
     if (!fixedNames.has(path) && parts.some((part, i) => i && part.split('-').includes(parts[i - 1])))
@@ -302,6 +300,11 @@ it('does not let a directory waiting for its reader to change grow', () => {
   expect(layoutFaults(files, new Map())).toEqual(expect.arrayContaining([
     expect.stringContaining('twelve files'), expect.stringContaining('under ' + dir + '/sea'),
   ]));
+});
+
+it('keeps the engine root clear and the session files with their subjects', () => {
+  expect(readdirSync('src/engine', { withFileTypes: true }).filter(entry => entry.isFile()).map(entry => entry.name)).toEqual([]);
+  expect(existsSync('src/session/bare')).toBe(false);
 });
 
 it('checks the table together with every file that stays put', () => {

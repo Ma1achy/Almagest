@@ -1,10 +1,9 @@
-// The skin of a lava lake close up: age and place in its own plate from the lake map, then heat, cracks and relief that ride with the plate
-// (cloud/planet-lava, crust.ts). Called by the solid pass where a page says lava; `tile` below draws a patch from above, for checks and for page baking.
+// source: cloud/planet-lava crust.ts
 struct Lake { size: f32, n: f32, speed: f32, footprint: f32, corner: vec2f, step_: f32, dt: f32 }   // m; texels; m/s; m; corner of the patch, m a texel; -
 @group(0) @binding(0) var<uniform> L: Lake;
 @group(0) @binding(1) var t_lake: texture_2d<f32>;     // log age s, plate (-1 none), place in the plate x, y, m
-@group(0) @binding(2) var t_perm: texture_2d<u32>;     // the four hashed corners of a cell
-@group(0) @binding(3) var t_grad: texture_2d<f32>;     // gradient by hash
+@group(0) @binding(2) var t_perm: texture_2d<u32>;
+@group(0) @binding(3) var t_grad: texture_2d<f32>;
 @group(0) @binding(4) var<storage, read> heat: array<f32>;   // 181 skin temperatures by log10 seconds from -2 in steps of 0.05; then log light rgb by 5 K from 300 K
 @group(0) @binding(5) var o_light: texture_storage_2d<rgba32float, write>;
 fn n3(p: vec3f) -> f32 {
@@ -17,7 +16,6 @@ fn octs(p: vec3f, l0: f32, n: u32, gain: f32, fp: f32) -> f32 { var s = 0.0; var
 fn hash_(x: i32, y: i32, z: i32) -> u32 { var h = (bitcast<u32>(x) * 0x8da6b343u) ^ (bitcast<u32>(y) * 0xd8163841u) ^ (bitcast<u32>(z) * 0xcb1ab31fu); h = (h ^ (h >> 15u)) * 0x2c1b3c6du; h = (h ^ (h >> 12u)) * 0x297a2d39u; return h ^ (h >> 15u); }
 fn rnd(x: i32, y: i32, z: i32) -> f32 { return f32(hash_(x, y, z)) / 4294967296.0; }
 struct Plate { age: f32, id: f32, at: vec2f, edge: f32 }
-/// Plate, age and place in the plate; the seam comes from the map and is roughened below its cell.
 fn plate_at(x: vec2f) -> Plate {
   let c = L.size / L.n; let a = vec3f(x / (1.7 * c), 0.0); let b = vec3f(x / (0.5 * c), 0.0); let w = x + c * vec2f(0.55 * n3(a + vec3f(0.0, 0.0, 3.3)) + 0.22 * n3(b + vec3f(0.0, 0.0, 1.3)), 0.55 * n3(a + vec3f(0.0, 0.0, 9.3)) + 0.22 * n3(b + vec3f(0.0, 0.0, 6.3)));
   let u = (w + 0.5 * L.size) / c - 0.5; let i = clamp(floor(u), vec2f(0.0), vec2f(L.n - 2.0)); let f = u - i; let q = vec2i(i) + vec2i(step(vec2f(0.5), f)); let m = textureLoad(t_lake, q, 0); var p = Plate(1e5, m.y, vec2f(0.0), 1e9); if (m.y < -0.5) { return p; }
@@ -32,7 +30,6 @@ fn cells(x: vec2f, seed: i32) -> Crack {
   for (var j = -1; j < 2; j++) { for (var k = -1; k < 2; k++) { let h = hash_(i.x + k, i.y + j, seed); let o = c + vec2f(f32(k), f32(j)) + 0.08 + 0.84 * vec2f(f32(h & 65535u), f32(h >> 16u)) / 65536.0 - x; let d = dot(o, o); if (d < a) { b = a; q = p; a = d; p = o; id = h; } else if (d < b) { b = d; q = o; } } }
   return Crack((b - a) / (2.0 * max(length(q - p), 1e-6)), id);
 }
-/// Emitted light: skin by age, thinned unevenly, with cracks where stretched crust opens. Red, green, blue as the light table is; w: skin temperature.
 fn crust_light(x: vec2f, fp: f32) -> vec4f {
   let k = plate_at(x); if (k.id < -0.5) { return vec4f(shine(600.0), 600.0); } let id = k.id * 7.7; let p = vec3f(k.at, id); let thin = exp(octs(p, 9.0, 6u, 0.6, fp) + 0.55 * n3(vec3f(k.age * 0.16 + 3.0 * n3(vec3f(k.at / 9.0, id)), id, 2.2))); let T = skin(k.age * thin);
   var share = 0.0; var hot = 60.0; let S = array(17.0, 4.2); let W = array(0.16, 0.05); let open = array(0.34, 0.2);

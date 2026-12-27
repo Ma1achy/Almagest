@@ -1,6 +1,6 @@
 import { byName, draw, inCell } from '../../core/chain';
 import { direction } from '../../core/math/cube';
-import type { V3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/light/sunlight';
 import { YEAR_S, seconds, steps } from '../../universe/time/clock';
 import { exp, log, pow } from '../../universe/det';
 import { EARTH_M, G } from '../../universe/systems/record';
@@ -17,7 +17,7 @@ const FACE_CELLS = 8, LEVEL = 3, SMALL_AREA_M2 = 1e10;
 const density = (u: number, v: number) => 1 / Math.sqrt(1 + u * u + v * v) ** 3;
 const nearestTo0 = (from: number, to: number) => from > 0 ? from : to < 0 ? to : 0;
 
-interface QuakeCell { face: number; i: number; j: number; mostYearly: number; most: number; middle: V3; reachM: number }
+interface QuakeCell { face: number; i: number; j: number; mostYearly: number; most: number; middle: Vector3; reachM: number }
 function quakeCells({ radiusM }: WorldGround, { nodesAcross: n, yearlyPer10000Km2 }: QuakeMap): QuakeCell[] {
   const cells: QuakeCell[] = [], step = n / FACE_CELLS, wide = 2 / FACE_CELLS;
   for (let face = 0; face < 6; face++) for (let j = 0; j < FACE_CELLS; j++) for (let i = 0; i < FACE_CELLS; i++) {
@@ -30,7 +30,7 @@ function quakeCells({ radiusM }: WorldGround, { nodesAcross: n, yearlyPer10000Km
 }
 function placeInCell(map: QuakeMap, cell: QuakeCell, mostPer10000Km2: number) {
   const { nodesAcross: n, yearlyPer10000Km2 } = map, wide = 2 / FACE_CELLS, u0 = cell.i * wide - 1, v0 = cell.j * wide - 1, most = density(nearestTo0(u0, u0 + wide), nearestTo0(v0, v0 + wide)) * mostPer10000Km2;
-  return (seed: number): V3 | undefined => {
+  return (seed: number): Vector3 | undefined => {
     const u = u0 + wide * draw(seed, 'happenings.place', 0), v = v0 + wide * draw(seed, 'happenings.place', 1);
     const here = yearlyPer10000Km2[(cell.face * (n + 1) + Math.round((v + 1) * n / 2)) * (n + 1) + Math.round((u + 1) * n / 2)]!;
     return draw(seed, 'happenings.stands') * most < density(u, v) * here ? direction(cell.face, u, v) : undefined;
@@ -52,12 +52,12 @@ const wane = (days: number) => pow(days + AFTER.cDays, 1 - AFTER.p);
 const AFTER_MEAN = pow(10, AFTER.a + AFTER.b * AFTER.below) * (wane(0) - wane(AFTER.days)) / (AFTER.p - 1), MOST_AFTER = 64;
 
 const lasting = (lengthS: number, start: bigint) => { const end = start + steps(lengthS); return { start, peak: start + (end - start) / 2n, end }; };
-function shaken(id: string, start: bigint, magnitude: number, place: V3, why: string, parent?: string): Happening {
+function shaken(id: string, start: bigint, magnitude: number, place: Vector3, why: string, parent?: string): Happening {
   return { id, kind: parent ? 'aftershock' : 'quake', label: `${parent ? 'Aftershock' : 'Quake'} of magnitude ${magnitude.toFixed(1)}`, ...lasting(breakM(magnitude) / BREAK_MPS, start), strength: magnitude, unit: 'Mw', onGround: place, reachM: breakM(magnitude), why, ...parent && { parent } };
 }
-function beside(place: V3, awayM: number, turn: number, radiusM: number): V3 {
-  const a = Math.abs(place[0]) < 0.6 ? [1, 0, 0] : [0, 1, 0], dot = place[0] * a[0]! + place[1] * a[1]!, e = a.map((x, k) => x - dot * place[k]!), l = Math.sqrt(e[0]! ** 2 + e[1]! ** 2 + e[2]! ** 2), [x, y, z] = e.map(q => q / l) as V3;
-  const n: V3 = [place[1] * z - place[2] * y, place[2] * x - place[0] * z, place[0] * y - place[1] * x], u = 2 * turn - 1, way = Math.sqrt(1 - u * u), t = awayM / radiusM;
+function beside(place: Vector3, awayM: number, turn: number, radiusM: number): Vector3 {
+  const a = Math.abs(place[0]) < 0.6 ? [1, 0, 0] : [0, 1, 0], dot = place[0] * a[0]! + place[1] * a[1]!, e = a.map((x, k) => x - dot * place[k]!), l = Math.sqrt(e[0]! ** 2 + e[1]! ** 2 + e[2]! ** 2), [x, y, z] = e.map(q => q / l) as Vector3;
+  const n: Vector3 = [place[1] * z - place[2] * y, place[2] * x - place[0] * z, place[0] * y - place[1] * x], u = 2 * turn - 1, way = Math.sqrt(1 - u * u), t = awayM / radiusM;
   const p = [0, 1, 2].map(k => place[k]! + t * (u * [x, y, z][k]! + way * n[k]!)), s = Math.sqrt(p[0]! ** 2 + p[1]! ** 2 + p[2]! ** 2);
   return [p[0]! / s, p[1]! / s, p[2]! / s];
 }
@@ -99,7 +99,7 @@ export function quakes(world: WorldGround, map: QuakeMap): HappeningLaw {
   };
 }
 
-export interface Volcano { readonly place: V3; readonly number: number }
+export interface Volcano { readonly place: Vector3; readonly number: number }
 export interface VolcanicWorld extends WorldGround { readonly heatWm2: number; readonly volcanoes: readonly Volcano[] }
 // source: Newhall and Self 1982 and Simkin and Siebert 1994, from memory, PRIOR: some 30 eruptions a year of index 2 and more on Earth, one of index 7 in a thousand years, half over within seven weeks.
 const ERUPTIONS = { yearly: 30, least: 2, most: 8, fall: 0.9, halfOverDays: 49, earthWm2: 0.092 }, LONGEST_LIVES = 33;
@@ -145,8 +145,8 @@ export function falls(world: FallWorld): HappeningLaw {
     },
   };
 }
-function anywhere(seed: number): V3 | undefined {
-  const p = [0, 1, 2].map(k => 2 * draw(seed, 'happenings.place', k) - 1) as V3;
+function anywhere(seed: number): Vector3 | undefined {
+  const p = [0, 1, 2].map(k => 2 * draw(seed, 'happenings.place', k) - 1) as Vector3;
   for (let turn = 1; ; turn++) {
     const l = Math.sqrt(p[0] ** 2 + p[1] ** 2 + p[2] ** 2);
     if (l <= 1 && l > 1e-3) return [p[0] / l, p[1] / l, p[2] / l];

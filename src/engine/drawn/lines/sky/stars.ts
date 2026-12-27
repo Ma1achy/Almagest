@@ -67,11 +67,6 @@ export function dustTau(x: number, y: number, z: number, cosI: number, dust: num
   return f(f(f(dust * 9) * Math.max(0, f(t2 - t1))) * f(Math.exp(f(-R / f(1.6)))));
 }
 
-/**
- * The `sstars` drawings split into small and bright (generate, app23.js:L181–182: bright are the
- * `outline` kind; starSprites, L401: `outline` and `burst`). Entries are tile indices, a small
- * asterisk's with `STAR_ASTERISK`.
- */
 export function starPools(
   meta: DrawingsMeta,
   sprites: boolean,
@@ -86,98 +81,66 @@ export function starPools(
   return { small, bright };
 }
 
-/** The kinds of job (the `kind` of a `StarJob`). */
 export const StarKind = {
-  /** the saturated heart: knots round the core */
   heart: 0,
-  /** the glare, a power-law fall-off of dots */
   glare: 1,
-  /** one of the four diffraction spikes */
   spike: 2,
-  /** one faint ring in the glare */
   ring: 3,
-  /** the saturation bleed column */
   bleed: 4,
-  /** one drawn star at the core (a vector `sstars` drawing) */
   drawn: 5,
-  /** one line of a satellite trail */
   trail: 6,
-  /** the ghost's disc */
   ghostDisc: 7,
-  /** the ghost's edge */
   ghostRing: 8,
-  /** one cosmic-ray hit */
   cosmic: 9,
 } as const;
 
-/** One call of v21's `aStar(x, y, B, full)` and what it draws from the stream. */
 export interface StarPick {
-  /** its centre, in galaxy units from the plate's centre (the plate x and y, over `U`) */
   ux: number;
   uy: number;
-  /** brightness, 0–1 */
   B: number;
-  /** with spikes, rings and the bleed column, and the full glare */
   full: boolean;
-  /** the spike direction, `r() · 0.4 − 0.2 + VAR.spike` */
   spikeA: number;
-  /** the `sstars` drawing at its core */
   tile: number;
 }
 
-/** A cosmic-ray hit. */
 export interface CosmicPick {
   ux: number;
   uy: number;
-  /** its direction, and its length (3 + 30 u², px) */
   ha: number;
   hl: number;
-  /** a knot at its head (probability 0.15) */
   knot: boolean;
 }
 
-/** The choices of one `starSprites` call. */
 export interface StarCtxPicks {
   stars: StarPick[];
-  /** a satellite trail: its angle, its offset from the centre (units), a second line, its gap (px) */
   trail?: { ta: number; off: number; dbl: boolean; sep: number };
-  /** a ghost: where its star sits (the angle, at 1.1 units), and its radii, over `U` */
   ghost?: { sa: number; k1: number; k0: number };
   cosmic?: CosmicPick[];
 }
 
-/** Every context of a scene: the subject (a star or an artefact), and the two overlays. */
 export interface StarPicks {
   subject?: StarCtxPicks;
   ovStar?: StarCtxPicks;
   ovArt?: StarCtxPicks;
-  /** the overlay ghost's star: its angle in the scene, at 1.1 units and depth 1.4 (`ga0`, L462) */
   ovGhostAngle?: number;
 }
 
-/** Context ids: the high bits of a mark's stream index. */
 export const StarCtx = { subject: 0, ovStar: 1, ovArt: 2 } as const;
 
-/** What a context draws: the parameters v21 gives `starSprites` through `P`. */
 export interface StarCtxDesc {
   id: number;
-  /** drawn as an overlay (`P._ov`): no faint stars, no extra star with an artefact */
   overlay: boolean;
-  /** `star` or `artefact` */
   subject: 'star' | 'artefact';
   artefact: 'trail' | 'ghost' | 'cosmic';
   picks: StarCtxPicks;
-  /** the overlay star is placed in the scene at this offset (units) and depth */
   place?: { x: number; y: number; depth: number };
 }
 
 export interface StarsDesc {
   ctxs: StarCtxDesc[];
-  /** the drawn stars these contexts add (their capacity in the drawn stars' rows) */
   nDrawn: number;
 }
 
-/** The `sstars` drawings a core takes: the bright ones (outline, burst) when there are any. */
 export function corePool(meta: DrawingsMeta): number[] {
   const p = starPools(meta, true);
   const pool = p.bright.length ? p.bright : p.small;
@@ -186,18 +149,11 @@ export function corePool(meta: DrawingsMeta): number[] {
 
 const TAU = 2 * Math.PI;
 
-/**
- * A satellite star's depth from the primary's, in units: a deterministic function of its
- * brightness pick (0.06 to 0.26 maps to -0.8 to 0.8), so that a cluster is a constellation and
- * not a flat disc, with no new draw (the picks, and v21's replayed ones, stay as they are).
- */
 export const satelliteDepth = (s: StarPick, spread = 1): number =>
   f(f(f(s.B - f(0.16)) * f(8)) * f(spread));
 
-/** Stream indices of the descriptors: above the marks' (bit 31), one range per context. */
 const descIndex = (ctx: number, k: number) => (0x80000000 | (ctx << 16) | k) >>> 0;
 
-/** `aStar`'s own draws of the engine: the spike direction and the core's drawing. */
 function ownStar(
   r: Draws,
   V: Variation,
@@ -212,7 +168,6 @@ function ownStar(
   return { ux, uy, B, full, spikeA, tile };
 }
 
-/** One context's choices, on the engine's counter streams (v21's rules, L419–437). */
 export function ownCtxPicks(
   V: Variation,
   meta: DrawingsMeta,
@@ -222,7 +177,6 @@ export function ownCtxPicks(
   overlay: boolean,
   starBright: number,
   key: number,
-  /** `cosmicAuto` (ADR 0078): fewer cosmic rays, spread over the whole plate */
   spread = false,
 ): StarCtxPicks {
   const pool = corePool(meta);
@@ -230,10 +184,6 @@ export function ownCtxPicks(
   const out: StarCtxPicks = { stars: [] };
   if (subject === 'star') {
     out.stars.push(ownStar(at(0), V, pool, 0, 0, starBright, true));
-    // v21 parity: the bound of the loop is drawn afresh at every test (`f < 3 + Math.floor(r()
-    // * 5)`, app23.js:L420), so 3 stars are certain and each test stops with probability
-    // 1/5, 2/5 … 1 (3 with 0.2, 4 with 0.32, 5 with 0.288, 6 with 0.154, 7 with 0.038). v21
-    // draws no satellites for an overlay star (`P._ov ? 0 : …`); here it has them too (ADR 0055)
     const r = at(1);
     for (let i = 0; i < 3 + Math.floor(r.f32() * 5); i++) {
       const q = at(10 + i);
@@ -263,17 +213,12 @@ export function ownCtxPicks(
     const k1 = f(f(0.55) + f(f(0.25) * r.f32()));
     const k0 = f(f(0.45) + f(f(0.15) * r.f32()));
     out.ghost = { sa, k1, k0 };
-    // the star of the ghost, 1.1 units out (in the scene as an overlay: placed by the view)
     out.stars.push(
       ownStar(r, V, pool, f(Math.cos(sa) * f(1.1)), f(Math.sin(sa) * f(1.1)), f(0.85), true),
     );
   } else {
-    // v21 parity: the loop's bound is drawn afresh at every test too (`c < 70 + Math.floor(r() *
-    // 60)`, L433): 70 hits are certain, then a test stops with probability 1/60, 2/60 …
     const r = at(5);
     const hits: CosmicPick[] = [];
-    // ADR 0078: 40 to 70 hits, anywhere on the plate (v21: 70 to 130 in a box of 5.2 units round
-    // the star, so they read as part of it)
     const nSpread = 40 + Math.floor(r.f32() * 31);
     const reach = f(f(PLATE) / f(UNIT_SCALE));
     for (let c = 0; spread ? c < nSpread : c < 70 + Math.floor(r.f32() * 60); c++) {
@@ -296,7 +241,6 @@ export function ownCtxPicks(
   return out;
 }
 
-/** What the parameters draw as star contexts (`render` and `overlaySprites`, L1229, L453–465). */
 export function wantsStars(P: Params): boolean {
   return (
     P.subject === 'star' ||
@@ -306,7 +250,6 @@ export function wantsStars(P: Params): boolean {
   );
 }
 
-/** The model tier's stars: the engine's picks, or the ones given (v21's, for the golden runner). */
 export function describeStars(
   P: Params,
   V: Variation,
@@ -365,7 +308,6 @@ export function describeStars(
       subject: 'artefact',
       artefact: oa,
       picks,
-      // the ghost's star in the scene, at 1.1 units and depth 1.4 (L462)
       ...(oa === 'ghost'
         ? { place: { x: Math.cos(ga) * 1.1, y: Math.sin(ga) * 1.1, depth: 1.4 } }
         : {}),
@@ -376,10 +318,7 @@ export function describeStars(
   return { ctxs, nDrawn };
 }
 
-// ---------------------------------------------------------------------------------------------
-// The view tier: jobs
 
-/** One run of mark slots: the `StarJob` struct of compute/star-marks.wgsl (64 bytes). */
 export const STAR_JOB_LAYOUT: StructLayout = (() => {
   const fields: [string, 'u32' | 'f32' | 'vec2<f32>'][] = [
     ['c', 'vec2<f32>'],
@@ -409,7 +348,6 @@ export const STAR_JOB_LAYOUT: StructLayout = (() => {
 })();
 export const STAR_JOB_WORDS = STAR_JOB_LAYOUT.size / 4;
 
-/** A job, as numbers. */
 export interface StarJob {
   c: [number, number];
   a: number;
@@ -423,26 +361,12 @@ export interface StarJob {
   n: number;
   index: number;
   q: number;
-  /**
-   * The share of the star's marks the dust in front of it lets through, exp(−tau) (ADR 0074): each
-   * mark survives when its draw is below it, so the whole star thins evenly. 1 for what no dust
-   * dims (the subject star, a merger's overlay, an artefact's lines, a cosmic ray, the ghost).
-   */
   keep: number;
 }
 
 const round = (x: number) => Math.floor(x + 0.5);
 
-/** A job before its slots and stream index are assigned. */
 type JobIn = Omit<StarJob, 'first' | 'index' | 'n'>;
-/**
- * The optical depth of the disc itself between a star and the viewer (ADR 0086). `g` is the star's
- * place in the galaxy's frame and `d` the direction to the viewer in that frame. The disc is a thin
- * sheet of surface density `exp(-R / 1.6)`: a star behind its plane looks through the sheet where
- * the line of sight crosses it, `DISC_TAU` times the density there, over the cosine of the angle to
- * the plane's normal (a shallow line of sight crosses more of the sheet), so the star dims strongly
- * through the bright inner disc and not at all in front of it or far outside it.
- */
 export const DISC_TAU = 4;
 export function discTau(g: readonly number[], d: readonly number[]): number {
   const c = d[2] ?? 0;
@@ -457,13 +381,10 @@ export function discTau(g: readonly number[], d: readonly number[]): number {
   return Math.min(7, ((DISC_TAU * Math.exp(-R / 1.6)) / Math.max(Math.abs(c), 0.12)) * front);
 }
 
-/** The least a star behind a disc keeps: faint, never wiped out (ADR 0086). */
 export const DISC_KEEP_FLOOR = 0.04;
 
-/** A job of a star: `starJobsOf` gives it the star's keep. */
 type JobOf = Omit<JobIn, 'keep'>;
 
-/** The numbers of an `aStar` (L405–418), at this zoom, as jobs. */
 function starJobsOf(
   P: Params,
   s: StarPick,
@@ -474,10 +395,6 @@ function starJobsOf(
   push: (j: JobIn, n: number) => void,
 ): void {
   const B = s.B;
-  // the star's light that reaches the camera sets its reach (ADR 0074): dust in front dims it, so
-  // the core, the glare, the spikes and the bleed column are drawn shorter, by sqrt(keep). The
-  // marks of each job keep their counts (so the slots and buffers do not move) and are thinned by
-  // `keep` as well. 1 for a star with nothing in front of it, so v21's picture is unchanged.
   const r = f(Math.sqrt(keep));
   const Ur = f(U * r);
   const core = f(f(f(0.1) + f(f(0.2) * B)) * Ur);
@@ -519,27 +436,15 @@ function starJobsOf(
   });
 }
 
-/**
- * The jobs of a view (src/model/stars.ts header): the stars' centres and the artefacts' lines at
- * zoom `cam.zoom`, the overlays in the scene seen from `home`. Slots run on from `firstSlot`.
- */
 export function starJobs(
   D: StarsDesc,
   P: Params,
   cam: Camera,
   home: Orientation,
-  /** the galaxy's dust (`GalaxyDesc.dust`): 0 where there is no galaxy to dim the overlay star */
   dust = 0,
-  /**
-   * More optical depth for an overlay star placed at a scene point (x, y, depth): a merger's two
-   * discs, which the star's own phantom galaxy cannot give (ADR 0086). When given it replaces the
-   * galaxy's own dimming.
-   */
   extraTau?: (sx: number, sy: number, depth: number) => number,
 ): { jobs: StarJob[]; nSlots: number } {
   const U = f(viewScale(cam.zoom));
-  // the zoom-1 scale: an overlay's trail and cosmic rays are fixed to the camera, the screen, and
-  // do not grow with the zoom (a deliberate divergence from v21, ADR 0055)
   const U1 = f(viewScale(1));
   const jobs: StarJob[] = [];
   let slot = 0;
@@ -554,8 +459,6 @@ export function starJobs(
     const place = ctx.place
       ? scenePoint(home, ctx.place.x, ctx.place.y, ctx.place.depth, cam)
       : null;
-    // the dust in front of an overlay star: tau of its place in the galaxy's frame along the line of
-    // sight (the galaxy marks' own dustTau), 1 for a star with nothing to dim it (ADR 0074)
     const occludes = P.occlAuto > 0;
     const dims = (occludes || !!extraTau) && ctx.overlay && ctx.subject === 'star';
     const cosI = f(rotationOf(cam).ci);
@@ -565,34 +468,22 @@ export function starJobs(
       if (extraTau) return f(Math.max(Math.exp(-extraTau(sx, sy, depth)), DISC_KEEP_FLOOR));
       const g = sceneGalaxyPoint(home, sx, sy, depth);
       const tau = dustTau(g[0], g[1], g[2], cosI, dust);
-      // the disc itself, as well as its dust: dramatic, and present face-on too (ADR 0086)
       return f(Math.max(Math.exp(-(tau + discTau(g, toViewer))), DISC_KEEP_FLOOR));
     };
     const pk = ctx.picks;
-    // a trail or cosmic rays are on the lens, not in the scene: an overlay's always, and a subject
-    // artefact's with depthAuto (v21 grew them with the zoom). A ghost belongs to its star, which
-    // zooms
     const onLens =
       ctx.overlay || (P.depthAuto > 0 && ctx.subject === 'artefact' && ctx.artefact !== 'ghost');
     const UA = onLens ? U1 : U;
-    // the stars: at the plate centre plus their offset, or (an overlay) at the scene point
     pk.stars.forEach((s, i) => {
       let x = cx0 + s.ux * U;
       let y = cx0 + s.uy * U;
       let keep = 1;
-      // the overlay star sits at the scene point; an overlay ghost's star too (its offset is the
-      // angle on 1.1 units)
       if (place && (ctx.subject === 'star' || ctx.artefact === 'ghost') && i === 0) {
         x = place[0];
         y = place[1];
         keep = keepAt(ctx.place?.x ?? 0, ctx.place?.y ?? 0, ctx.place?.depth ?? 0);
       } else if (ctx.subject === 'star' && i > 0 && (ctx.overlay || P.depthAuto > 0)) {
-        // a satellite is a point in the scene beside its primary, at a depth near the primary's,
-        // so the cluster is a constellation under orbit and zoom (ADR 0055). A subject star's
-        // satellites stay on the plate, as v21's, unless depthAuto asks for the depth
         const o = ctx.place ?? { x: 0, y: 0, depth: 0 };
-        // with natural occlusion the cluster is spread twice as deep, and centred nearer the disc
-        // plane, so that some of its stars lie behind the disc and some in front (ADR 0086)
         const depth = occludes ? o.depth * 0.4 + satelliteDepth(s, 2) : o.depth + satelliteDepth(s);
         const p = scenePoint(home, o.x + s.ux, o.y + s.uy, depth, cam);
         x = p[0];
@@ -628,7 +519,6 @@ export function starJobs(
     }
     if (pk.ghost) {
       const g = pk.ghost;
-      // the star of the ghost: the first of the context's stars (placed in the scene as an overlay)
       const st = pk.stars[0];
       let sx = cx0 + (st?.ux ?? 0) * U;
       let sy = cx0 + (st?.uy ?? 0) * U;
@@ -676,13 +566,11 @@ export function starJobs(
   return { jobs, nSlots: slot };
 }
 
-/** The most mark slots a view of these stars can need (at the largest zoom): the buffers' size. */
 export function starSlotCapacity(D: StarsDesc, P: Params, home: Orientation): number {
   const cam: Camera = { incl: P.incl, az: P.az || 0, pa: P.pa, winding: P.winding, zoom: ZOOM_MAX };
   return starJobs(D, P, cam, home).nSlots;
 }
 
-/** The jobs as the `StarJob` array the kernels read. */
 export function packStarJobs(jobs: readonly StarJob[]): ArrayBuffer {
   const buf = new ArrayBuffer(Math.max(1, jobs.length) * STAR_JOB_LAYOUT.size);
   const fl = new Float32Array(buf);

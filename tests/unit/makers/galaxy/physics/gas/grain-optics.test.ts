@@ -17,7 +17,6 @@ describe('grain-model optics', () => {
     expect(attenuationKLambda(0.55)).toBeCloseTo(1, 3);
     expect(attenuationKLambda(0.2175)).toBeGreaterThan(attenuationKLambda(0.16)); // 2175 A bump
     expect(grainK(0.55, 5.5)).toBeCloseTo(1, 3);
-    // Grain growth flattens the curve: k(B) falls with R_V.
     expect(grainK(0.44, 5.5)).toBeLessThan(grainK(0.44, 3.1));
   });
 

@@ -1,9 +1,8 @@
-import { onSite, type KindScene } from '../../engine/scene';
+import { onSite, type KindScene } from '../../engine/things/scene';
 import type { Piece } from '../../makers/craft/pieces';
 import type { Station } from './form';
 import { stationItem, stationNow, stationOf } from './index';
 
-// The first is the makers' own picture: their eye, lens and sun (space-builders, `station`).
 const station = stationItem(0, onSite(0, [0, 0, 0], 0).place, stationNow(0.32));
 export const scenes: readonly KindScene<Station, Piece>[] = [
   { name: 'the station', like: ['space-builders-images/station.png'], items: [station], eye: [-34, 46, 10], to: [0, 1, -1.5], fovDeg: 32.3, sun: { heightDeg: 8, azimuthDeg: 65 } },

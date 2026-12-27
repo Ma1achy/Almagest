@@ -1,4 +1,4 @@
-/** How the old film saw a spectrum (cloud/early-universe film.py to_rgb): three overlapping bells, unmixed; a surface of 5800 K is white. */
+// source: cloud/early-universe film.py (to_rgb)
 const N = 400, WAVE = Float64Array.from({ length: N }, (_, i) => .38 + .37 * i / (N - 1));
 const bell = (l: number, c: number, a: number, b: number) => Math.exp(-.5 * ((l - c) / (l < c ? a : b)) ** 2);
 const BELLS = [WAVE.map(l => bell(l, .605, .033, .034) + .04 * bell(l, .445, .02, .025)), WAVE.map(l => bell(l, .55, .038, .038)), WAVE.map(l => bell(l, .452, .02, .026))];

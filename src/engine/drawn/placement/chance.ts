@@ -1,4 +1,3 @@
-/** Numbers that belong to a mark: same name, same number, for ever. */
 export const mix = (h: number) => {
   h = Math.imul(h ^ (h >>> 16), 0x45d9f3b); h = Math.imul(h ^ (h >>> 16), 0x45d9f3b);
   return (h ^ (h >>> 16)) >>> 0;

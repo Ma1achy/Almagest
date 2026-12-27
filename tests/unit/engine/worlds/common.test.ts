@@ -1,4 +1,3 @@
-// How common imagined life and peoples are (universe/common.ts): which worlds have any, and that the settings travel.
 import { describe, expect, it } from 'vitest';
 import { defaultCamera } from '../../../../src/core/camera/state';
 import { childOf } from '../../../../src/core/chain';
@@ -30,7 +29,6 @@ describe('which worlds have any', () => {
   it('one kind does not tell of the other, and the answer hangs on the world alone', () => {
     const a = worlds.filter(w => carriedBy(w, 'imagined', both(.5)) !== null), b = a.filter(w => carriedBy(w, 'peoples', both(1)) !== null); expect(b.length / a.length).toBeCloseTo(MOST.peoples, 1);
     const w = worlds[7]!, s = carriedBy(w, 'imagined', both(1)); expect(carriedBy(w, 'imagined', { imagined: 1, peoples: 0 })).toBe(s); expect(carriedBy(w, 'peoples', both(1))).not.toBe(s);
-    // Worlds that people have seen go by these numbers.
     expect([1, 2, 3].map(x => carriedBy(x, 'imagined', both(1)))).toEqual([948223783,2496916885,3711494350]);
   });
   it('a system is the very same at 0, and else differs by what its bodies say of themselves', () => {

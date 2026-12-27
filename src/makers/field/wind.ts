@@ -1,5 +1,5 @@
 import { childOf, draw } from '../../core/chain';
-import type { V3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/light/sunlight';
 import { phase, rate, steps, window, words, YEAR_S, type Moment } from '../../universe/time/clock';
 import { escapedShare } from '../../universe/systems/air/escape';
 import { AU, EARTH_KG, EARTH_M, G } from '../../universe/systems/record';
@@ -24,12 +24,12 @@ import { fieldAtPoint, fieldOnGround, traceFieldLine } from './trace';
 const MU0 = 4e-7 * Math.PI;
 const PROTON_KG = 1.67262192e-27;
 
-function unit3(v: V3): V3 {
+function unit3(v: Vector3): Vector3 {
   const len = Math.hypot(v[0], v[1], v[2]);
   return len > 1e-12 ? [v[0] / len, v[1] / len, v[2] / len] : [1, 0, 0];
 }
 
-function dot3(a: V3, b: V3): number {
+function dot3(a: Vector3, b: Vector3): number {
   return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
@@ -45,7 +45,7 @@ export interface WindStarInput {
 // source: Parker 1958 ApJ 128, 664 & Wood et al. 2005 ApJL 628, L143 young-star wind scaling + src/kinds/aurora/field.ts windAt
 export function stellarWindAt(
   star: WindStarInput,
-  positionFromStarM: V3,
+  positionFromStarM: Vector3,
   moment: Moment = 0n,
 ): StellarWindSample {
   const distanceM = Math.max(star.radiusM * 1.05, Math.hypot(positionFromStarM[0], positionFromStarM[1], positionFromStarM[2]));
@@ -82,10 +82,10 @@ export function stellarWindAt(
   const sinTheta = xy / distanceM;
   const spiralRatio = (omega * distanceM * sinTheta) / (speedKmS * 1e3);
   const azimuthalNt = -radialNt * spiralRatio;
-  const phiHat: V3 = xy > 1e-6 ? [-positionFromStarM[1] / xy, positionFromStarM[0] / xy, 0] : [0, 1, 0];
+  const phiHat: Vector3 = xy > 1e-6 ? [-positionFromStarM[1] / xy, positionFromStarM[0] / xy, 0] : [0, 1, 0];
 
   const signSector = Math.cos(streamLon) >= 0 ? 1 : -1;
-  const fieldVectorNt: V3 = [
+  const fieldVectorNt: Vector3 = [
     signSector * (radialNt * rHat[0] + azimuthalNt * phiHat[0]),
     signSector * (radialNt * rHat[1] + azimuthalNt * phiHat[1]),
     signSector * (radialNt * rHat[2] + azimuthalNt * phiHat[2]),
@@ -291,10 +291,10 @@ export function radiationBeltsOf(
     present: zones.length > 0,
     maxTrappedLShell,
     zones,
-    doseAtPointSvYr(pointM: V3): number {
+    doseAtPointSvYr(pointM: Vector3): number {
       const r = Math.hypot(pointM[0], pointM[1], pointM[2]);
       if (r <= rP * 1.01) return 0;
-      const pHat: V3 = [pointM[0] / r, pointM[1] / r, pointM[2] / r];
+      const pHat: Vector3 = [pointM[0] / r, pointM[1] / r, pointM[2] / r];
       const sinMagLat = dot3(pHat, axis);
       const cos2 = Math.max(0.03, 1 - sinMagLat * sinMagLat);
       const lShell = (r / rP) / cos2;
@@ -508,7 +508,7 @@ export function airLossToWind(
 export function doseHandoffAtPlace(
   worldField: FieldModel,
   wind: StellarWindSample,
-  directionOnBody: V3,
+  directionOnBody: Vector3,
   hostGiant?: { readonly dipoleSurfaceT: number; readonly orbitRadiusM: number; readonly giantRadiusM: number },
 ): WorldMineralsDoseHandoff {
   const dir = unit3(directionOnBody);

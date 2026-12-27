@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { defaultCamera } from '../../../../src/core/camera/state';
-import { FlatHost, FlatScene } from '../../../../src/engine/debug-picture/pass';
+import { FlatHost, FlatScene } from '../../../../src/engine/debug-picture/pass.gpu';
 import { flightFrames } from '../../../../src/universe/time/scene-frames';
 import { simulated } from '../../session/device';
 

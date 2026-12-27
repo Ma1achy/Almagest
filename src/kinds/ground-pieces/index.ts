@@ -1,6 +1,6 @@
 export * from './world';
 import { groundPieces as world } from './world';
-import { drawnKind } from '../../engine/kind';
+import { drawnKind } from '../../engine/things/kind';
 import { substance } from '../../engine/matter/surface/substances';
 import wgsl from './draw.wgsl?raw';
 import { ROUGH, FAR } from './world';

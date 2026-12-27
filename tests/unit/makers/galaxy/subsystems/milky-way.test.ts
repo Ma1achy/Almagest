@@ -28,7 +28,6 @@ describe('Milky Way scenario', () => {
     const centre = projectPoint3DToScreen(camera, 0, 0, 0)!;
     expect(centre[0]).toBeCloseTo(480, 6);
     expect(centre[1]).toBeCloseTo(320 + cameraFocalPx(camera) * SUN_POSITION[2] / SUN_POSITION[0], 3);
-    // The Milky Way is the scene. Its foreground layers would count it twice.
     expect(obs.enableForegroundStars).toBe(false);
     expect(obs.cirrusStrength).toBe(0);
   });
@@ -70,15 +69,12 @@ describe('Milky Way scenario', () => {
     const toEnd = end.map((x, i) => x - SUN_POSITION[i]!);
     const l = Math.atan2(toEnd[1]!, -toEnd[0]!) * 180 / Math.PI;
     expect(l).toBeGreaterThan(0);
-    // Galactic longitude increases to the left on the rendered sky.
     const camera = {...scenarioState(960, 640).camera, ...sunPose(0, 0)} as CameraState;
     expect(projectPoint3DToScreen(camera, end[0]!, end[1]!, end[2]!)![0]).toBeLessThan(480);
-    // The emitter spins about -winding z (makers/galaxy/scene/deformation.ts).
     const spin = [0, 0, -(p.winding ?? 1)];
     const velocity = [spin[1]! * SUN_POSITION[2] - spin[2]! * SUN_POSITION[1], spin[2]! * SUN_POSITION[0] - spin[0]! * SUN_POSITION[2], 0];
     const toward90 = galacticDirection(90, 0);
     expect(velocity[0]! * toward90[0] + velocity[1]! * toward90[1]).toBeGreaterThan(0);
-    // Trailing: arm azimuth falls behind the rotation with radius.
     const ctx = buildGalaxyStructureContext(p);
     const sense = Math.sign(spin[2]!);
     expect(sense * (spiralArmAngleAtR(ctx, 0, 2.4) - spiralArmAngleAtR(ctx, 0, 1.6))).toBeLessThan(0);
@@ -116,7 +112,6 @@ it('draws the far ultraviolet the star formation rate implies', () => {
     const f = (age - ages[j]!) / (ages[j + 1]! - ages[j]!);
     total += (a > 20 ? a : Math.log1p(Math.exp(a))) * ((1 - f) * uv[j]! + f * uv[j + 1]!);
   }
-  // The clusters of regions with a map of their own are in no packet.
   for (const c of mappedStars(g.structureCtx)) {
     const age = Math.min(10.15, Math.max(6, c.logAge));
     let j = 0;

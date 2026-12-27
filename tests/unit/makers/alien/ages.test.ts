@@ -30,6 +30,5 @@ it('stands the casts on the heights of their place, and sees them from where the
     const p = placeOf(c)!, h = landOf(p), n = h[3]!, i = 100, j = 77; expect(castAt(`l-${c}`)).toBe(c); expect(heightAt(p, h[0]! + i * h[2]!, h[1]! + j * h[2]!)).toBeCloseTo(h[4 + j * n + i]!, 3);
     const v = livingPlace(`l-${c}` as LivingId).view; expect([...v.eye, ...v.look, v.fov].every(Number.isFinite), c).toBe(true);
   }
-  // The flier's picture was taken by hand from the spot that the place finds by itself.
   expect(Math.hypot(middleOf('hell-creek')[0] + 3.2, middleOf('hell-creek')[1] - 37.7)).toBeLessThan(0.05);
 }, 300_000);

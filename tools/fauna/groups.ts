@@ -1,4 +1,3 @@
-/** Grows the generator's groups and writes src/makers/fauna/cast/groups.ts, where each stands, by the lines of `stand` and `parade` in its main.rs, and their sizes into bred.ts: node tools/fauna/run.mjs tools/fauna/groups.ts [name ...]. What is known is kept; it stops by itself after eight minutes. */
 import { writeFileSync } from 'node:fs';
 import { type Bred, bred, bredKey } from '../../src/makers/fauna/cast/index';
 import { BRED, BRED_VIEWS } from '../../src/makers/fauna/cast/bred';
@@ -7,16 +6,13 @@ import type { Size } from '../../src/makers/fauna/cast/sizes';
 
 type V3 = [number, number, number];
 const t0 = Date.now(), sizes: Record<string, Size> = { ...BRED }, groups: Record<string, Group> = { ...GROUPS }, asked = process.argv.slice(2), r = (v: number) => Math.round(v * 1e4) / 1e4, rad = Math.PI / 180;
-/** `family`: rows of six; the picture is 2400 wide, each row 750 high. */
 const ROW: V3 = [2400, 750, 16], PERSON = { world: 'sel', seed: 1, group: { is: 'person' } } satisfies Bred, SECS = 8, V = 1.15;
 const many = (n: number, f: (n: number) => Bred): Bred[] => Array.from({ length: n }, (_, i) => f(i));
 const family = (world: string, fam: number) => many(12, n => ({ world, seed: 1, group: { is: 'family', n, fam } })), worlds = (life: string) => many(6, n => ({ world: 'sel', seed: 1, group: { is: 'worlds', n, life } }));
 const SHEETS: Readonly<Record<string, readonly Bred[]>> = { 'family-lyre-0': family('lyre', 0), 'family-sel-0': family('sel', 0), 'family-vesper-1': family('vesper', 1), 'worlds-grazer': worlds('grazer'), 'worlds-flier': worlds('flier'), 'mix-and-lend': many(8, n => ({ world: 'lyre', seed: 1, group: { is: 'mix', n, fam: 1, life: 'grazer', with: 'w5:0' } })) };
 interface Grown { lo: V3; hi: V3; middle: number }
-/** The climbers of the families, by the old sheets' tables: one that hangs below its branch is lifted. */
 const CLIMBERS = ['sel 1 family 6 0', 'vesper 1 family 9 1'];
 const seen = new Map<string, Grown>();
-/** Its bounds when turned by `yaw`; and its size, for the engine. */
 function look(a: Bred, yaw: number, rest?: true): Grown {
   const key = `${bredKey(a)} ${yaw} ${rest ?? ''}`, had = seen.get(key); if (had) return had;
   const g = bred(a, { fine: 2, ...rest && { rest } }), c = Math.cos(yaw * rad), s = Math.sin(yaw * rad), lo: V3 = [1e9, 1e9, 1e9], hi: V3 = [-1e9, -1e9, -1e9], own = { lo: [1e9, 1e9, 1e9], hi: [-1e9, -1e9, -1e9] }, sum = [0, 0, 0]; let nt = 0, n = 0;

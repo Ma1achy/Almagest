@@ -37,10 +37,8 @@ const f = Math.fround;
 const sqrt = (x: number) => f(Math.sqrt(x));
 const clamp = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b);
 
-/** The `Vec` uniform's numbers (src/model/vectors.ts `vectorView`). */
 export type VecUniform = Record<string, number>;
 
-/** What the kernels read: the library, this view's instances and streams, the galaxy's pools. */
 export interface VectorInputs {
   lib: PackedVectors;
   instF: Float32Array;
@@ -51,9 +49,7 @@ export interface VectorInputs {
   pool: Uint32Array;
   dotBase: Float32Array;
   noise: NoiseField;
-  /** a merging galaxy's tidal map (M8), for the tide warps */
   tide?: TideData;
-  /** the deep field's lens, for `WarpKind.lens` (ADR 0101) */
   lens?: SkyLens;
 }
 
@@ -81,7 +77,6 @@ export function vectorInputs(
   };
 }
 
-/** The last index in [0, n) whose key is at or before i (a binary search, as the GPU's). */
 function lastAtOrBefore(lo0: number, n: number, i: number, key: (k: number) => number): number {
   let lo = lo0;
   let hi = lo0 + n;
@@ -93,7 +88,6 @@ function lastAtOrBefore(lo0: number, n: number, i: number, key: (k: number) => n
   return lo;
 }
 
-/** An instance's fields. */
 interface Inst {
   m: [number, number, number, number];
   tx: number;
@@ -107,7 +101,6 @@ interface Inst {
   capFirst: number;
   dotFirst: number;
   blobFirst: number;
-  /** 1: not drawn (a lensed image that was rejected) */
   off: number;
   /** the row's alpha: word 22 as f32, 0 meaning 1 (v21); `spiralLit` dims it (ADR 0130) */
   alpha: number;
@@ -136,7 +129,6 @@ function inst(X: VectorInputs, k: number): Inst {
   };
 }
 
-/** The instance holding slot i (field 18: capsule, 19: dot, 20: blob). */
 function instOf(X: VectorInputs, i: number, field: number): Inst {
   const n = X.vu.n_inst ?? 0;
   return inst(
@@ -145,7 +137,6 @@ function instOf(X: VectorInputs, i: number, field: number): Inst {
   );
 }
 
-/** The spiral rewind (rewindFn, app23.js:L844), as `rewind` in vector-expand.wgsl. */
 export function rewindF(px: number, py: number, dk: number, flip: boolean): [number, number] {
   const x = flip ? -px : px;
   const y = py;
@@ -180,10 +171,8 @@ const mul2 = (A: M2, B: M2): M2 => [
   f(f(A[1] * B[2]) + f(A[3] * B[3])),
 ];
 
-/** Whether the last `tf` found its point's image: false for a counter-image warp with none (ADR 0103). */
 let tfOk = true;
 
-/** expandVector's tf (app23.js:L1194–1198): the warp, the matrix, the wobble. */
 function tf(X: VectorInputs, I: Inst, x: number, y: number): [number, number] {
   const wob = X.vu.wobble ?? 0;
   let q: [number, number];
@@ -203,7 +192,6 @@ function tf(X: VectorInputs, I: Inst, x: number, y: number): [number, number] {
     q = [w[0], w[1]];
   } else if (I.warp === WarpKind.lens) {
     if (!X.lens) throw new Error('a lens warp needs the lens');
-    // every vertex is its own source, put at its own primary image (ADR 0101)
     const p = place(I, x, y);
     const l = lensImage(X.lens, p[0], p[1], false, I.w[0]);
     q = [l.x, l.y];
@@ -217,7 +205,6 @@ function tf(X: VectorInputs, I: Inst, x: number, y: number): [number, number] {
   return smWarp(q[0], q[1], wob, X.noise);
 }
 
-/** 1. Capsule slot `i`: into `out` (CAPSULE_WORDS each); returns its key (0 kept, else dropped). */
 export function expandCap(X: VectorInputs, i: number, out: Float32Array): number {
   const I = instOf(X, i, 18);
   const k = i - I.capFirst;
@@ -285,7 +272,6 @@ export function expandCap(X: VectorInputs, i: number, out: Float32Array): number
   return key;
 }
 
-/** 2. Dot `i` as a `dots` sprite (INSTANCE_WORDS). */
 export function expandDot(X: VectorInputs, i: number, outF: Float32Array, outU: Uint32Array) {
   const I = instOf(X, i, 19);
   if (
@@ -321,7 +307,6 @@ export function expandDot(X: VectorInputs, i: number, outF: Float32Array, outU: 
   outF[oo + 7] = size;
 }
 
-/** 3. Blob `i` as a `knots` sprite. */
 export function expandBlob(X: VectorInputs, i: number, outF: Float32Array, outU: Uint32Array) {
   const I = instOf(X, i, 20);
   if (
@@ -349,7 +334,6 @@ export function expandBlob(X: VectorInputs, i: number, outF: Float32Array, outU:
   const s = B[b + 5] ?? 0;
   let m = I.m;
   if (I.warp === WarpKind.lens && X.lens) {
-    // the lens stretches the blob by A^-1 where it lands
     const p = place(I, B[b] ?? 0, B[b + 1] ?? 0);
     m = mul2(lensImage(X.lens, p[0], p[1], true, I.w[0]).m, m);
   }
@@ -373,7 +357,6 @@ export function expandBlob(X: VectorInputs, i: number, outF: Float32Array, outU:
   outF[oo + 7] = f(r3 * sy);
 }
 
-/** 4. Stream slot `i`: a mark into `outF/outU`; returns its class (0 dot, 1 knot, -1 dropped). */
 export function streamMark(
   X: VectorInputs,
   i: number,
@@ -428,28 +411,23 @@ export function streamMark(
   return cls;
 }
 
-/** Everything the vector expansion writes, compacted as the GPU's scan does. */
 export interface VectorOut {
-  /** kept capsules, in slot order */
   caps: Float32Array;
   nCaps: number;
   dots: Float32Array;
   dotsU: Uint32Array;
   blobs: Float32Array;
   blobsU: Uint32Array;
-  /** the streams' dots and knots, kept, in slot order */
   sdots: Float32Array;
   sdotsU: Uint32Array;
   nSdots: number;
   sknots: Float32Array;
   sknotsU: Uint32Array;
   nSknots: number;
-  /** before compaction (parity tests) */
   capsRaw: Float32Array;
   capKeys: Uint32Array;
 }
 
-/** Runs every entry point, as GpuVectors dispatches them. */
 export function runVectors(X: VectorInputs): VectorOut {
   const vu = X.vu;
   const words = (n: number, w: number) => new ArrayBuffer(Math.max(1, n) * w * 4);

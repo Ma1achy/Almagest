@@ -4,19 +4,11 @@ import { catalogueShare, measuredPowerKpc2, ownedByCatalogue, proceduralShare } 
 
 type LocalStar = { index: number; lum1e6LsunR: number; powerKpc2?: number };
 
-/** Refinements (including binaries) redistribute the bright tail. Normalise
- * the active LF once before testing detectability. Never mutate the octree's
- * cached fades, even when rendering another filter or a linear diagnostic.
- * The renderer calls this every frame: it reuses its output and keeps each
- * slot's softplus while that slot's log amplitude is unchanged. */
 export class PopulationWeights {
   private out = new Float32Array(0);
   private amp = new Float32Array(0);
   private lum = new Float64Array(0);
 
-  // Only the renderer opts into residency. Its base catalogue is immutable
-  // for the lifetime of the GPU allocation. Fold the constant prefix once
-  // in the original order, before adding the moving cells.
   private resident?: { base: Float32Array; total: number; local: LocalStar[]; kpcPerUnit?: number };
 
   setResident(base: Float32Array, kpcPerUnit?: number) {
@@ -42,7 +34,6 @@ export class PopulationWeights {
     this.resident = { base, total, local, kpcPerUnit };
   }
 
-  /** The weights of slots [0, end + members) (as far as `fades` reaches), a view valid until the next call. */
   compute(budget: number, base: Float32Array, dynamic: Float32Array,
     fades: Float32Array, first: number, end: number, members = 0, eye?: readonly number[]): Float32Array {
     const n = Math.min(end + members, fades.length);

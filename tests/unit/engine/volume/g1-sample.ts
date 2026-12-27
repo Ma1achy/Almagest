@@ -6,8 +6,6 @@ export const milkyWay = { stellarMass: 5.5e10, gasMass: 1e10, lambda: 0.016 };
 export function sequence(haloPrior: 'moster' | 'spiral') {
   return Array.from({ length: 31 }, (_, i) => {
     const stellarMass = 1e9 * 200 ** (i / 30);
-    // Illustrative gas-rich dwarfs through gas-poor spirals. Hold this
-    // assumption and median spin fixed when comparing halo selections.
     const gasMass = 2.5e9 * Math.sqrt(stellarMass / 1e9);
     return new GalaxyPotential({ stellarMass, gasMass, haloPrior });
   });

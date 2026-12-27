@@ -1,5 +1,5 @@
 import { succeeded, type Result } from '../../core/result';
-import type { V3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/light/sunlight';
 import type { Moment } from '../../universe/time/clock';
 import { add, clamp, cross, dot, scale, unit } from '../land/noise';
 import type { DepthZone, WaterLayerKind, WildSeaZone } from './depth';
@@ -33,7 +33,7 @@ export interface WaterDebugPicture {
 
 export interface SeaCutColumn {
   readonly distanceM: number;
-  readonly dir: V3;
+  readonly dir: Vector3;
   readonly bedHeightM: number;
   readonly stillLevelM: number;
   readonly surfaceLevelM: number;
@@ -138,7 +138,7 @@ export const DEPTH_ZONE_ORDER: readonly DepthZone[] = [
   'brine-pool', 'hydrothermal-vent',
 ];
 
-function dirFromLatLonDeg(latDeg: number, lonDeg: number): V3 {
+function dirFromLatLonDeg(latDeg: number, lonDeg: number): Vector3 {
   const c = Math.cos(latDeg * DEG_TO_RAD);
   return [
     c * Math.cos(lonDeg * DEG_TO_RAD),
@@ -312,7 +312,7 @@ export function debugWaterPicture(
   });
 }
 
-function slerpDir(a: V3, b: V3, t: number): V3 {
+function slerpDir(a: Vector3, b: Vector3, t: number): Vector3 {
   const cosOmega = clamp(dot(a, b), -1, 1);
   const omega = Math.acos(cosOmega);
   if (omega < 1e-6) return unit(add(scale(a, 1 - t), scale(b, t)));
@@ -324,8 +324,8 @@ function slerpDir(a: V3, b: V3, t: number): V3 {
 
 export function cutThroughSea(
   face: WatersFace,
-  fromDir: V3,
-  toDir: V3,
+  fromDir: Vector3,
+  toDir: Vector3,
   at: Moment,
   columnsCount = 48,
   rowsCount = 24,
@@ -373,8 +373,8 @@ export function cutThroughSea(
     const rawChord = add(nextDir, scale(prevDir, -1));
     const tangentRaw = add(rawChord, scale(col.dir, -dot(rawChord, col.dir)));
     const tangentLen = Math.hypot(tangentRaw[0], tangentRaw[1], tangentRaw[2]);
-    const alongAxis: V3 = tangentLen > 1e-8 ? scale(tangentRaw, 1 / tangentLen) : [1, 0, 0];
-    const acrossAxis: V3 = unit(cross(col.dir, alongAxis));
+    const alongAxis: Vector3 = tangentLen > 1e-8 ? scale(tangentRaw, 1 / tangentLen) : [1, 0, 0];
+    const acrossAxis: Vector3 = unit(cross(col.dir, alongAxis));
 
     for (let j = 0; j < rows; j++) {
       const rowShare = (j + 0.5) / rows;

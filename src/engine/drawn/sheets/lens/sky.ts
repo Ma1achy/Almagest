@@ -15,7 +15,6 @@ type M2 = [number, number, number, number];
 export const LENS_STEPS = 5;
 export const LENS_STEPS_SIDE = 10;
 export const LENS_DET_MIN = 0.15;
-/** the floor of the image map's determinant with `lensAuto` (|mu| up to 20) */
 export const LENS_DET_MAP_NAT = 0.05;
 const LENS_STEP_MAX = 0.4;
 const LENS_H = 0.01;
@@ -26,7 +25,6 @@ export const LENS_CONV = 0.005;
 export const LENS_SEP = 0.05;
 
 interface Solved {
-  /** the image θ, the source β, in lens units */
   t: [number, number];
   b: [number, number];
   defl: (x: number, y: number) => [number, number];
@@ -36,7 +34,6 @@ interface Solved {
   ) => { a: [number, number]; A11: number; A12: number; A21: number; A22: number };
 }
 
-/** The lens equation at the plate point (px, py), for a source at depth factor `kz`. */
 function lensSetup(L: SkyLens, px: number, py: number, kz: number) {
   const d = L.desc;
   // the deflection, scaled for the object's depth (`lensDepthK`); twin of `sky_deflect`'s `* kz`
@@ -46,9 +43,6 @@ function lensSetup(L: SkyLens, px: number, py: number, kz: number) {
     const a = deflectF(d, x, y);
     const ga: [number, number] = kz === 1 ? a : [f(a[0] * kz), f(a[1] * kz)];
     if (!d2 || !(kz > 0)) return ga;
-    // the second plane (ADR 0105), as sky_deflect traces it: the source's distance from its depth
-    // factor, the ray carried to the second plane by the first's bend, and the second's bend scaled
-    // by how far behind it the source lies
     const sFar = f(FAR_Z / (CAM_D + FAR_Z));
     const ds = f(CAM_D / f(1 - f(kz * sFar)));
     const dB = f(CAM_D + db);
@@ -158,14 +152,6 @@ export function lensImage(
   return imageAt(L, S, t, withMap);
 }
 
-/**
- * The counter-image of the plate point (ADR 0103): the second root of the lens equation, on the
- * far side of the lens, which a source inside the caustic has (for a lens whose deflection has a
- * constant size, θ = β − α(β) is it exactly). Found by the same Newton steps from θ = β − α(β);
- * null when they do not reach a root (the lens equation to `LENS_CONV`) or reach the primary
- * image (within `LENS_SEP`): the source has no counter-image. Its map A⁻¹ has a negative
- * determinant, so a drawing there is mirrored, as it is.
- */
 export function lensCounter(
   L: SkyLens,
   px: number,
@@ -271,10 +257,6 @@ export function lensCentral(
   return imageAt(L, S, t, withMap);
 }
 
-/**
- * Root `idx` of the lens equation other than the primary image: 0 the counter-image, 1 and 2 the
- * side images (`lensAuto`); a drawing's rows at each go through it vertex by vertex (ADR 0126).
- */
 export function lensRoot(
   L: SkyLens,
   px: number,

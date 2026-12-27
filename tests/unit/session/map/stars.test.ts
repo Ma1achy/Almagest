@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { aimCamera, cameraEye, cameraFocalPx, cameraRotationMatrix, defaultCamera, type CameraState } from '../../../../src/core/camera/state';
-import { at, convert, PC_PER_KM, PC_PER_KPC, type Vec3 } from '../../../../src/core/camera/frames';
+import { positionAt, convert, PC_PER_KM, PC_PER_KPC, type Vec3 } from '../../../../src/core/camera/frames';
 import { scenarioState } from '../../engine/config/scenario-state';
 import { twoSuns } from '../../../../src/engine/worlds/scene';
 import { PHYSICAL_CAMERA_PRESETS } from '../../../../src/engine/camera/optics';
@@ -8,14 +8,17 @@ import { pointRows, starSky } from '../../../../src/engine/light/lens/sky/points
 import { detectorUniforms, idealCamera } from '../../../../src/engine/camera/observe/detector';
 import { generateProceduralSplats } from '../../../../src/makers/galaxy/presets/procedural/index';
 import { resolvedStarFracOf } from '../../../../src/makers/galaxy/scene/stellar/populations';
-import { projectedFraction, StellarField } from '../../../../src/makers/galaxy/scene/stellar/footprint';
+import { StellarField } from '../../../../src/makers/galaxy/scene/stellar/footprint.gpu';
+import { projectedFraction } from '../../../../src/makers/galaxy/scene/stellar/projection';
 import { PopulationWeights } from '../../../../src/makers/galaxy/scene/stellar/partition';
 import { galaxyScale, renderGrid, seenObs } from '../../../../src/makers/galaxy/scene/units';
 import { compileBandLut, resolveBandWavelengthsUm } from '../../../../src/makers/galaxy/spectrum/spectra';
 import { CameraStarfieldRefiner, generateBaseStars, joinStars } from '../../../../src/makers/galaxy/subsystems/stars/camera-starfield';
-import { ClusterFrame, detectionLimit } from '../../../../src/makers/galaxy/subsystems/stars/cluster-frame';
+import { ClusterFrame } from '../../../../src/makers/galaxy/subsystems/stars/cluster-frame.gpu';
+import { detectionLimit } from '../../../../src/makers/galaxy/subsystems/stars/members';
 import { tierBudgets } from '../../../../src/makers/galaxy/subsystems/galaxy-field';
-import { NearGroups, nearInput, NearStars, pictureLimit, wholeSky, type NearList } from '../../../../src/makers/galaxy/subsystems/near/groups';
+import { NearGroups } from '../../../../src/makers/galaxy/subsystems/near/groups.gpu';
+import { nearInput, NearStars, pictureLimit, wholeSky, type NearList } from '../../../../src/makers/galaxy/subsystems/near/stars';
 import { SplatBufferWriter } from '../../../../src/makers/galaxy/subsystems/writer';
 import { RADIATIVE_SPLAT_3D_FLOATS as stride, SplatArchetype, SplatComponent, SplatProvenance, Word } from '../../../../src/makers/galaxy/types';
 
@@ -24,7 +27,7 @@ const { params } = session, kpcPerUnit = galaxyScale(params);
 const data = generateProceduralSplats(params), ctx = data.structureCtx;
 const input = nearInput(ctx, data.splats, data.count)!;
 const system = twoSuns(), world = system.spheres.find(s => s.id === 'world')!;
-const planet = convert(at(system.frame, world.position), system.frame.parent!).offset;
+const planet = convert(positionAt(system.frame, world.position), system.frame.parent!).offset;
 const unitsFromKpc = (distanceKpc: number) => distanceKpc / kpcPerUnit;
 // source: Julian year at the speed of light, as in ui/signs/say.ts.
 const unitsFromLy = (distanceLy: number) => unitsFromKpc(distanceLy * 9.4607304725808e12 * PC_PER_KM / PC_PER_KPC);

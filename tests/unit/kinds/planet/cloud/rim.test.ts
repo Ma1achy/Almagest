@@ -4,16 +4,13 @@ import common from '../../../../../src/kinds/planet/shaders/common.wgsl?raw';
 import resolve from '../../../../../src/kinds/planet/shaders/cloud-resolve.wgsl?raw';
 import world from '../../../../../src/kinds/planet/living/world.wgsl?raw';
 
-/** The text of one function of a shader, its parameters named for it alone: the interpreter lets a parameter overwrite a variable of the caller that has its name. */
 const take = (code: string, name: string) => {
   const from = code.indexOf(`fn ${name}(`); expect(from, name).toBeGreaterThanOrEqual(0); const to = code.indexOf('\n}', from), line = code.indexOf('\n', from), one = code.slice(from, line).trimEnd().endsWith('}');
   let f = one ? code.slice(from, line) : code.slice(from, to + 2); for (const [, p] of /\(([^)]*)\)/.exec(f)![1]!.matchAll(/(\w+)\s*:/g)) f = f.replace(new RegExp(`(?<![.\\w])${p}\\b`, 'g'), `${name}_${p}`); return f;
 };
 const R = 6371, ALT = 14000, D = R + ALT, RIM = Math.asin(R / D), PIXEL = RIM / 186, TEXEL = 2 * PIXEL;
-/** Where a ray `a` from the ball's middle comes to height h: 0, it passes over. */
 const hit = (a: number, h: number) => { const q = (R + h) ** 2 - (D * Math.sin(a)) ** 2; return q > 0 ? D * Math.cos(a) - Math.sqrt(q) : 0; };
 const way = (a: number) => [Math.sin(a), 0, -Math.cos(a)];
-/** Runs a call with P.eye over the ball's top, as the general clouds have it. */
 const run = (lines: string, input: number[]) => {
   const exec = new WgslExec(new WgslParser().parse(`struct Eye { eye: vec4f } struct Ball { dist: f32, radius: f32 }
 @group(0) @binding(0) var<storage, read_write> io: array<f32>; var<private> P: Eye; var<private> wide_: f32;

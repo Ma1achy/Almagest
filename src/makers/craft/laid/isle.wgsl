@@ -2,7 +2,6 @@
 // 1 raft, 2 peat, 3 disc), 2 seed, then colours, each in one number: 3 lime, 4 worn, 5 cinder, 6 sand, 7 soil, 8 moss, 9 film, 10 turf, 11 pink, 12 deep, 13 rust. Its corners bring metres in from the shore, the
 // windward share, and the share of loose sand. l: on the place's axes, 0 the level of the sea.
 fn isle_paint(o: u32) -> vec3f { let v = u32(old_f(o)); let c = vec3f(f32(v >> 16u), f32((v >> 8u) & 255u), f32(v & 255u)) / 255.0; return c * c; }
-// Gradient noise in the plane, rms 0.36.
 fn isle_grad(p: vec2f, s: u32) -> f32 {
   let c = floor(p);
   let i = vec2i(c);
@@ -33,7 +32,6 @@ fn isle_matter(o: u32, q: vec2f, loose: f32, p: vec3f, n0: vec3f, fp: f32) -> Ma
   let e = q.x;
   let w = q.y;
   let sand = old_smooth(0.35, 0.65, loose + 0.35 * isle_no(2.2, 1u) + 0.2 * isle_no(0.5, 2u)) * old_smooth(0.45, 0.75, n0.z) * select(0.0, 1.0, loose > 0.0);
-  // Relief finer than the triangles, deep on rock, ripples on sand.
   var n = n0;
   var by = array<vec2f, 4>(vec2f(0.62, 0.55), vec2f(0.21, 0.50), vec2f(0.07, 0.42), vec2f(0.022, 0.32));
   for (var i = 0; i < 4; i++) {
@@ -72,7 +70,6 @@ fn isle_matter(o: u32, q: vec2f, loose: f32, p: vec3f, n0: vec3f, fp: f32) -> Ma
   var r = rock;
   if (z > -0.25) {
     let live = old_smooth(0.62, 0.86, n0.z + 0.25 * isle_no(1.1, 23u)) * old_smooth(1.9, 3.4, dry - 1.4 * w + 0.03 * e) * (1.0 - sand) * old_smooth(3.0, 8.0, e) * select(1.0, 0.6, body == 1u);
-    // The splash zone: a black film low down, rust lichen above, and streaks where rain runs off the cliff.
     r = mix(r, film, 0.86 * old_smooth(1.5, 0.35, dry) * old_smooth(0.65, 0.9, 1.0 - 0.4 * sand));
     r = mix(r, red, 0.62 * old_smooth(0.12, 0.34, isle_no(0.55, 24u) + 0.5 * isle_no(0.14, 25u)) * old_smooth(1.0, 2.2, dry) * old_smooth(7.5, 3.0, dry));
     r = mix(r, film, 0.45 * old_smooth(0.05, 0.4, sea_grad(vec3f(p.xy / 1.1, z / 9.0), s + 26u)) * (1.0 - abs(n0.z)));

@@ -2,19 +2,19 @@ import { expect, it, vi } from 'vitest';
 import { bareView } from '../../../src/app/views/cards';
 import { viewKey } from '../../../src/app/views/key';
 import { cameraFocalPx, defaultCamera, mat3ToQuat, projectPoint3DToScreen, type CameraState } from '../../../src/core/camera/state';
-import { at, convert, type Vec3 } from '../../../src/core/camera/frames';
+import { positionAt, convert, type Vec3 } from '../../../src/core/camera/frames';
 import { cameraIn } from '../../../src/core/camera/view-axes';
-import type { BareRequest } from '../../../src/engine/choice';
+import type { BareRequest } from '../../../src/engine/frame/choice';
 import { systemFrames } from '../../../src/engine/worlds/scene';
 import { outward, placed, systemFrame } from '../../../src/engine/worlds/system/index';
 import { DEBUG } from '../../../src/engine/config/debug-overlay';
 import { FlatScene, Shape } from '../../../src/engine/debug-picture/scene';
-import { heatColour, planetColour } from '../../../src/engine/level-system';
+import { heatColour, planetColour } from '../../../src/engine/level/system';
 import { WebTree } from '../../../src/engine/web/tree';
-import { OpenGalaxies } from '../../../src/session/bare/galaxies';
+import { OpenGalaxies } from '../../../src/session/galaxy/galaxies';
 import { inquiry } from '../../../src/session/inquiry/index';
 import { BareSelection } from '../../../src/session/selection';
-import { SystemCharts } from '../../../src/session/bare/system-charts';
+import { SystemCharts } from '../../../src/session/map/charts';
 import { OpenUniverse } from '../../../src/session/world';
 import { systemMap } from '../../../src/session/map/system';
 import { openCatalogue } from '../../../src/universe/catalogue/index';
@@ -34,7 +34,7 @@ const pole = flip([0, 0, 1]);
 
 function request(distanceM: number, centreM = sun.at, time = 0n): BareRequest {
   const eye = centreM.map((x, i) => x + pole[i]! * distanceM) as Vec3;
-  const place = at(frame, eye), flyPos = convert(place, scene).offset;
+  const place = positionAt(frame, eye), flyPos = convert(place, scene).offset;
   const camera: CameraState = { ...defaultCamera(1600, 1000), mode: 'fly', fovYDeg: 60, winding: 1, flyPos,
     flyQuat: mat3ToQuat([...flip([1, 0, 0]), ...flip([0, -1, 0]), ...pole]), place: { at: place, flyPos } };
   const bodies = placed(system, frame, time, eye, 3);
@@ -166,7 +166,7 @@ it('keeps two neighbouring systems in their own frames without a selected body s
   const { ask, out, make, line } = picture();
   const data = request(90 * AU);
   const other = makeSystem({ ...system.spec, seed: 13 });
-  const next = systemFrame(other, scene, convert(at(frame, [10 * AU, 0, 0]), scene).offset);
+  const next = systemFrame(other, scene, convert(positionAt(frame, [10 * AU, 0, 0]), scene).offset);
   const systemRecords = new Map([[frame.id, system], [next.id, other]]);
   const reply = ask({ ...data, frames: { scene, known: [scene, frame, next] }, bodies: null, systemRecords });
   expect(reply.result.reading.chosen.orbits).toBe(2);

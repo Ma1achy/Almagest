@@ -46,34 +46,22 @@ import { CpuLens, type CpuLensView } from '../lens/cpu';
 export interface CpuStippleView {
   layers: InkLayer[];
   counts: MarkCounts;
-  /** per-class counts, CLASS_COUNT entries */
   perClass: Uint32Array;
-  /** per sample: class after the view culls, and the projected instance (debugging, parity) */
   classes: Uint32Array;
   projected: Float32Array;
-  /** the line-work's view tier */
   ribbons: RibbonView;
-  /** the placed vector drawings' view tier (M5) */
   vectors: VectorOut;
   vectorView: VectorView;
-  /** the drawn stars (M7): their capsules, dots and blobs, and the rows they are expanded from */
   stars: VectorOut;
   starRows: number;
-  /** proposals the breathing room cleared (M7) */
   cleared: number;
-  /** the deep field and the foreground stars (M7): null without a sky */
   sky: SkyOut | null;
-  /** the galaxies' drawings of the deep field, expanded */
   skyDrawings: VectorOut | null;
-  /** the sky's layers alone: the background, then the foreground stars */
   skyLayers: InkLayer[];
-  /** how many of the first `layers` are the sky's background (a merger's host draws it under the rest) */
   nBack: number;
-  /** the lens's view tier (M9), when the scene is lensed */
   lens?: CpuLensView;
 }
 
-/** The line-work's layers, in the reference's order: ribbons, hatching, pieces. */
 export function lineLayers(rv: RibbonView, M: RibbonModel): InkLayer[] {
   const R = M.R;
   const out: InkLayer[] = [];
@@ -112,7 +100,6 @@ export function lineLayers(rv: RibbonView, M: RibbonModel): InkLayer[] {
   return out;
 }
 
-/** The sheet and tile of each of the deep field's rows (for the used-drawings count). */
 function skyDrawingRows(sky: SkyOut, lib: PackedVectors): { atlas: string; tile: number }[] {
   const order = Object.entries(lib.first).sort((a, b) => a[1] - b[1]);
   const u = new Uint32Array(sky.rows);
@@ -124,7 +111,6 @@ function skyDrawingRows(sky: SkyOut, lib: PackedVectors): { atlas: string; tile:
   });
 }
 
-/** The streams' dots and knots (old ink). */
 export function streamLayers(vo: VectorOut): InkLayer[] {
   return [
     {
@@ -144,7 +130,6 @@ export function streamLayers(vo: VectorOut): InkLayer[] {
   ];
 }
 
-/** A merging galaxy's tides (M8): the tidal map, which galaxy this is, and R2 for this view. */
 export interface CpuTide {
   data: TideData;
   g: 0 | 1;
@@ -155,14 +140,11 @@ export interface CpuTide {
 export class CpuStipple {
   readonly samples: ReturnType<typeof runStipple>;
   readonly lines: RibbonModel;
-  /** the lens (M9): its sources are galaxies of their own, sampled and projected like this one */
   readonly lens: CpuLens | null;
-  /** a merger's discs, for the overlay star's dimming (ADR 0086); set by the merger engine each view */
   occluder: ((sx: number, sy: number, depth: number) => number) | null = null;
 
   constructor(
     readonly scene: GalaxyScene,
-    /** set (and `r2` updated) for a merging galaxy: its marks are carried by the tides after each kernel */
     public tide: CpuTide | null = null,
   ) {
     this.samples = runStipple(scene.galaxy);
@@ -179,7 +161,6 @@ export class CpuStipple {
   view(cam: Camera, mTime?: number, spare?: readonly [number, number]): CpuStippleView {
     const n = this.samples.n;
     const { P, galaxy, ribbons: R } = this.scene;
-    // the marks of a star or an artefact follow the stipple's samples (M7)
     const sj = this.scene.stars
       ? starJobs(
           this.scene.stars,
@@ -226,12 +207,10 @@ export class CpuStipple {
         p.u32,
       );
     }
-    // the breathing room round bright drawn stars: a pure view filter (app23.js:L275–281)
     const cleared =
       galaxy.g.star_mix > 0.01 ? breatheRoom(p.classes, galaxy.g.n, p.f32, this.samples.u32) : 0;
     const T = this.tide;
     if (T) {
-      // carried by the tides: the stipple's marks before the compaction, the line-work's outputs
       warpInstances(T.data, T.g, T.r2, p.f32, n);
       warpRibbons(T.data, T.g, T.r2, rv.segs, R.nSegs);
       warpInstances(T.data, T.g, T.r2, rv.pieces, rv.nPieces);
@@ -268,11 +247,9 @@ export class CpuStipple {
       T?.r2 ?? 0,
       T ? hatchRows(R, cam) : [],
     );
-    // a companion behind the lens plane is lensed (ADR 0104): the main set reads the field's lens
     const vo = runVectors(
       vectorInputs(VD.lib, vv, galaxy.pool, galaxy.dotBase, galaxy.noise, T?.data, skyLens(P, cam)),
     );
-    // the drawn stars, one `sstars` drawing per compacted `rstar` (M7)
     const spec = this.scene.rstars;
     const nStars = counts[Cls.rstar] ?? 0;
     const liveStars = Math.min(nStars, spec.rows);
@@ -287,7 +264,6 @@ export class CpuStipple {
     );
     const starDV = dynView(P, spec, starIn, liveStars, galaxy.g.key, galaxy.g.n_dot_pool);
     const so = runVectors(vectorInputs(VD.lib, starDV, galaxy.pool, galaxy.dotBase, galaxy.noise));
-    // the deep field, the foreground stars (M7): the galaxies' dots, their drawings (a dynamic set)
     const sky = this.scene.sky;
     let skyOut: SkyOut | null = null;
     let skyVec: VectorOut | null = null;
@@ -345,7 +321,6 @@ export class CpuStipple {
           svgLayer: 'background',
           instances: instanceList(skyOut.fg, skyOut.fgU, skyOut.nFg),
         });
-      // `skyLit` (ADR 0132): the stars' cores and constant-width spikes, from the dots
       if (skyOut.nSpikes)
         fgLayers.push({
           kind: 'sprites',
@@ -367,8 +342,6 @@ export class CpuStipple {
     const streams = VD.parts.streams.length ? streamLayers(vo) : [];
     const lens = this.lens?.view(cam, mTime);
     const LL = lens?.layers;
-    // the hatching's and the placed drawings' pen-line quads are one layer, one union per
-    // sample, as on the GPU (ADR 0019)
     const placed = vectorLayers(vo, VD.nDots, VD.nBlobs);
     const hatch = line.find((l) => l.kind === 'capsules');
     const parts = placed.find((l) => l.kind === 'capsules');
@@ -386,7 +359,6 @@ export class CpuStipple {
         c.x = q[0];
         c.y = q[1];
       }
-    // last (v21), or with coreAuto first, under the disc's marks (ADR 0092)
     const coreLayers: InkLayer[] = cores.length
       ? [{ kind: 'sprites', atlas: 'cores', gain: 1, pop: 'old', instances: cores }]
       : [];
@@ -440,7 +412,6 @@ export class CpuStipple {
       strokes: R.curves.map((c) => c.k),
       rows: vv.rows,
       extra: [
-        // the drawn stars (L190) and the deep field's galaxies (L905)
         ...Array.from({ length: counts[Cls.rstar] ?? 0 }, (_, j) => ({
           atlas: 'sstars',
           tile: out[(Cls.rstar * cap + j) * INSTANCE_WORDS + 2] ?? 0,

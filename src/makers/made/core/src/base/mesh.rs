@@ -1,7 +1,6 @@
-//! Shapes: triangles with smooth normals, built from a few strokes (tube, box, turned profile, ring, sweep, truss).
 use super::{bvh::*, math::*, mats::K};
 #[derive(Clone, Copy)]
-pub struct Tri { pub p: [[f32; 3]; 3], pub n: [[f32; 3]; 3], /** m along and across the sheet the face was cut from */ pub uv: [[f32; 2]; 3], pub mat: u16 }
+pub struct Tri { pub p: [[f32; 3]; 3], pub n: [[f32; 3]; 3],   pub uv: [[f32; 2]; 3], pub mat: u16 }
 #[derive(Default)]
 pub struct Mesh { pub t: Vec<Tri> }
 pub struct Blas { pub t: Vec<Tri>, pub tree: Tree, pub lo: V, pub hi: V }
@@ -13,7 +12,6 @@ impl Mesh {
     pub fn tri(&mut self, a: V, b: V, c: V, n: Option<[V; 3]>, k: K) { let g = (b - a).cross(c - a).norm(); let (x, y) = frame(g); self.face([a, b, c], n, [a, b, c].map(|p| (p.dot(x), p.dot(y))), k) }
     pub fn quad(&mut self, a: V, b: V, c: V, d: V, k: K) { let x = (b - a).norm(); let g = x.cross(d - a).norm(); let y = g.cross(x); let q = [a, b, c, d].map(|p| ((p - a).dot(x), (p - a).dot(y))); self.face([a, b, c], None, [q[0], q[1], q[2]], k); self.face([a, c, d], None, [q[0], q[2], q[3]], k) }
     pub fn quadn(&mut self, p: [V; 4], n: [V; 4], uv: [(f64, f64); 4], k: K) { self.face([p[0], p[1], p[2]], Some([n[0], n[1], n[2]]), [uv[0], uv[1], uv[2]], k); self.face([p[0], p[2], p[3]], Some([n[0], n[2], n[3]]), [uv[0], uv[2], uv[3]], k) }
-    /// Box with chamfered edges, centre at the frame's origin.
     pub fn block(&mut self, t: &T, s: V, bevel: f64, k: K) {
         let h = s * 0.5; let b = bevel.min(h.0.min(h.1).min(h.2) * 0.9);
         for ax in 0..3 { for sg in [-1.0, 1.0] { let e = |i: usize, x: f64| { let mut a = [0.0; 3]; a[i] = x; v(a[0], a[1], a[2]) }; let (u, w) = ((ax + 1) % 3, (ax + 2) % 3); let c = e(ax, sg * h.at(ax)); let (hu, hw) = (h.at(u) - b, h.at(w) - b);
@@ -37,11 +35,8 @@ impl Mesh {
     pub fn ball(&mut self, t: &T, r: f64, seg: usize, k: K) { let p: Vec<(f64, f64)> = (0..=seg / 2).map(|i| { let a = PI * i as f64 / (seg / 2) as f64; (r * a.sin(), -r * a.cos()) }).collect(); self.turned(t, &p, seg, 0.0, TAU, 1.0, k) }
     pub fn torus(&mut self, t: &T, big: f64, r: f64, seg: usize, sr: usize, k: K) { let p: Vec<(f64, f64)> = (0..=sr).map(|i| { let a = TAU * i as f64 / sr as f64; (big + r * a.cos(), r * a.sin()) }).collect(); self.turned(t, &p, seg, 0.0, TAU, 1.5, k) }
     pub fn sweep(&mut self, p: &[V], r: f64, seg: usize, k: K) { for i in 0..p.len().saturating_sub(1) { self.tube(p[i], p[i + 1], r, seg, k); if i > 0 && r > 0.02 { self.ball(&T::at(p[i]), r, seg.max(4), k) } } }
-    /// A slack line from a to b, sagging toward `down`.
     pub fn cable(&mut self, a: V, b: V, sag: V, r: f64, k: K) { let n = 8; let p: Vec<V> = (0..=n).map(|i| { let t = i as f64 / n as f64; a.mix(b, t) + sag * (4.0 * t * (1.0 - t)) }).collect(); for i in 0..n { self.tube(p[i], p[i + 1], r, 4, k) } }
-    /// Flat plate from an outline, front and back, with a rim.
     pub fn plate(&mut self, t: &T, ring: &[(f64, f64)], thick: f64, k: K) { let n = ring.len(); let c = ring.iter().fold((0.0, 0.0), |a, p| (a.0 + p.0 / n as f64, a.1 + p.1 / n as f64)); for i in 0..n { let (p, q) = (ring[i], ring[(i + 1) % n]); let g = |p: (f64, f64), z: f64| t.ap(v(p.0, p.1, z)); let h = thick * 0.5; self.tri(g(c, h), g(p, h), g(q, h), None, k); self.tri(g(c, -h), g(q, -h), g(p, -h), None, k); self.quad(g(p, -h), g(q, -h), g(q, h), g(p, h), k) } }
-    /// Square lattice beam from a to b: four chords, posts and crossing diagonals that take turns.
     pub fn truss(&mut self, a: V, b: V, w: f64, bays: usize, r: f64, up: V, k: K) {
         let d = b - a; let m = M::look(d, up.cross(d)); let t = T::new(m, a); let l = d.len(); let h = w * 0.5; let c = [(-h, -h), (h, -h), (h, h), (-h, h)]; let at = |i: usize, z: f64| t.ap(v(c[i % 4].0, c[i % 4].1, z)); let sg = if r * 40.0 > w { 8 } else { 6 };
         for i in 0..4 { self.rod(at(i, 0.0), at(i, l), r, sg, k) }

@@ -1,8 +1,8 @@
-// The surface of a magnetic star, line by line from cloud/stars-look-3 (stars-look/base.h, solar.h): granules, the web between supergranules, spots with combed threads, faculae.
+// source: cloud/stars-look-3 stars-look/base.h, solar.h
 // The noise and the cells it is made of are in star-noise.wgsl. Lengths in radii, field in gauss, time in hours. Whoever takes this in gives `sun: SunRow`, `sun_poles: array<vec4f>`. Nothing is chosen here.
 struct SunRow {
-  m: vec3f, rss: f32,                                     // dipole and the source surface
-  mm: f32, gran: f32, gran_rms: f32, gran_life: f32,      // radius in Mm; granules: size, spread of flux, life
+  m: vec3f, rss: f32,
+  mm: f32, gran: f32, gran_rms: f32, gran_life: f32,
   super_: f32, t0: f32, tu: f32, tp: f32,                 // supergranule; K: quiet, umbra, penumbra
   bpeak: f32, qnet: f32, t: f32, seed: f32, poles: f32, pad0: f32, pad1: f32, pad2: f32,
 }
@@ -13,7 +13,6 @@ fn sn_field(p: vec3f) -> vec3f {
   return b;
 }
 fn sn_level(p: vec3f) -> vec3f { let q = sn_field(p); return normalize(q - p * dot(q, p)); }
-// threads combed along the level field: noise averaged along its line, spread 1
 fn sn_comb(n: vec3f, w: f32, extent: f32, s: u32, shift: f32) -> f32 {
   let N = i32(clamp(extent / (w * 0.75), 3.0, 22.0)); let ds = extent / f32(N); var sum = 0.0; var ww = 0.0; let k = 1.0 / w;
   for (var side = 0; side < 2; side++) {
@@ -34,7 +33,6 @@ fn sn_granules(n: vec3f, foot: f32) -> vec2f {
     let v = sn_noise3(select(select(p * 6.3, p * 2.1 + w, i == 1u), p * 0.55, i == 0u), s + 1u + i);
     if (i == 0u) { w = v * 0.20; q = p + w; } else { q += v * select(0.022 * fine, 0.085, i == 1u); }
   }
-  // Of the grains: how wide the lanes are, two sizes of mottle, the lanes' own, and the wide swell.
   var at = array<vec3f, 5>(p * 0.7, p * 2.7 + w * 3.0, p * 7.1, p * 1.7, p * 0.23); var n5: array<f32, 5>;
   for (var i = 0u; i < select(5u, 0u, p.x > 1e30); i++) { n5[i] = sn_noise(at[i], s + 5u + i); }
   let c = sn_cells(q * 0.80, s + 4u, sun.t / sun.gran_life * 0.5); let lane = 0.20 + 0.20 * (0.5 + 0.5 * clamp(n5[0], -1.0, 1.0));
@@ -62,5 +60,4 @@ fn sun_surface(n: vec3f, foot: f32) -> SunAt {
   let thread = clamp(0.35 + 0.65 * (1.0 - hz) + 0.3 * sn_noise(n * (1.0 / max(0.5 * sun.gran, 1.5 * foot)), s + 39u), 0.0, 1.0);
   return SunAt(pow(t4, 0.25), clamp(plage * clump * 1.5 + 0.22 * web * f32(sun.qnet > 0.0), 0.0, 1.0) * thread, um, pen, bz, hz);
 }
-// what the light is read at: faculae shine where one looks into their walls, toward the edge
 fn sun_kelvin(a: SunAt, mu: f32, wall: f32) -> f32 { let m = max(mu, 0.02); return a.t * (1.0 + a.fac * (0.004 + 0.050 * (1.0 - m) * sn_smooth(0.0, 0.25, m)) + 0.02 * wall * (1.0 - mu) * (1.0 - a.pen)); }

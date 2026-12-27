@@ -3,7 +3,7 @@ import { cameraPlace, defaultCamera, flyBy, jumped, type CameraState } from '../
 import { MILKY_WAY_KPC_PER_UNIT as K } from '../../../../../src/makers/galaxy/catalogue/milky-way';
 import { radiance } from '../../../../../src/core/light/planck';
 import { AU_M, limbDarkening, systemFrames, twoSuns, type BodyScene } from '../../../../../src/engine/worlds/scene';
-import type { V3 } from '../../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../../src/core/light/sunlight';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';
 import { convert, convertVector } from '../../../../../src/core/camera/frames';
 import { place, poses, sphere, unit } from '../../../../body/poses';
@@ -15,12 +15,12 @@ describe('a star system in a frame', () => {
   const s = twoSuns();
   it('flies in steps of a centimetre at 10 m', () => {
     const c = camera(poses(s, K).ground!), frames = F(s), w = sphere(s, 'world');
-    const from = [...cameraPlace(c, frames).offset] as V3, up = from.map((x, i) => (x - w.position[i]!) / (w.radiusM + 10)) as V3;
-    const side = [-up[1], up[0], 0].map(x => x / Math.hypot(up[0], up[1]) * .01) as V3;
+    const from = [...cameraPlace(c, frames).offset] as Vector3, up = from.map((x, i) => (x - w.position[i]!) / (w.radiusM + 10)) as Vector3;
+    const side = [-up[1], up[0], 0].map(x => x / Math.hypot(up[0], up[1]) * .01) as Vector3;
     let last = from, worst = 0;
     for (let i = 0; i < 200; i++) {
-      flyBy(c, convertVector(side, s.frame, frames.scene) as V3, frames);
-      const to = cameraPlace(c, frames).offset as V3;
+      flyBy(c, convertVector(side, s.frame, frames.scene) as Vector3, frames);
+      const to = cameraPlace(c, frames).offset as Vector3;
       worst = Math.max(worst, Math.hypot(...to.map((x, j) => x - last[j]! - side[j]!)));
       last = [...to];
     }
@@ -40,20 +40,20 @@ describe('light from a temperature', () => {
 
 it('does not fly into a hill, and slows down before the ground and not before the sphere', () => {
   const s = twoSuns(), c = camera(poses(s, K).ground!), frames = F(s), solid = frames.solid!.find(x => x.height)!;
-  const over = () => { const o = convert(cameraPlace(c, frames), solid.ground).offset, d = Math.hypot(...o); return d - solid.radius - solid.height!(o.map(x => x / d) as V3); };
+  const over = () => { const o = convert(cameraPlace(c, frames), solid.ground).offset, d = Math.hypot(...o); return d - solid.radius - solid.height!(o.map(x => x / d) as Vector3); };
   expect(over()).toBeCloseTo(10, 3);
-  const down = unit([...convert(cameraPlace(c, frames), solid.ground).offset] as V3).map(x => -x) as V3, step = (m: number) => flyBy(c, convertVector(down.map(x => x * m) as V3, solid.ground, frames.scene), frames);
+  const down = unit([...convert(cameraPlace(c, frames), solid.ground).offset] as Vector3).map(x => -x) as Vector3, step = (m: number) => flyBy(c, convertVector(down.map(x => x * m) as Vector3, solid.ground, frames.scene), frames);
   step(4); expect(over()).toBeCloseTo(6, 3);
   step(50); expect(over()).toBeCloseTo(0.005, 4);
   const side = unit([-down[1], down[0], 0]);
   let least = Infinity;
-  for (let i = 0; i < 100; i++) { flyBy(c, convertVector(side.map(x => x * 100) as V3, solid.ground, frames.scene), frames); least = Math.min(least, over()); }
+  for (let i = 0; i < 100; i++) { flyBy(c, convertVector(side.map(x => x * 100) as Vector3, solid.ground, frames.scene), frames); least = Math.min(least, over()); }
   expect(least).toBeGreaterThan(0.0049);
 });
 it('tells a flight from a jump, on the ground and far out', () => {
   const s = twoSuns(), frames = F(s), w = sphere(s, 'world'), up = unit([0.4, 0.8, 0.1]);
   const land = frames.solid!.find(x => x.height)!.height!;
-  const over = (h: number, dir: V3 = up, fov = 40) => camera(place(s, K, w.position.map((x, k) => x + dir[k]! * (w.radiusM + land(dir) + h)) as V3, unit([-0.8, 0.4, 0]), up, fov));
+  const over = (h: number, dir: Vector3 = up, fov = 40) => camera(place(s, K, w.position.map((x, k) => x + dir[k]! * (w.radiusM + land(dir) + h)) as Vector3, unit([-0.8, 0.4, 0]), up, fov));
   for (const h of [10, 1e3, 1e6, 1e8]) {
     expect(jumped(over(h), over(h), frames)).toBe(false);
     expect(jumped(over(h), over(1.15 * h), frames)).toBe(false);

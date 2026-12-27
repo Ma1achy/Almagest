@@ -1,8 +1,3 @@
-// Composition and nebular state as field functions for the brick volume
-// (BRICKS.md 4-5, 7.4): the fill kernels read the composition, and
-// `vt_emit3` calls `neb_emit3`. Twin: makers/galaxy/physics/nebular/fields.ts, identical
-// arithmetic (tests/unit/makers/galaxy/physics/nebular/fields.test.ts runs this file against it).
-//
 // The host declares
 //   vt_comp  compositionTable(): (total O/H, F*) -> gas O/H, log D/G in C, silicate w/o Fe, Fe
 //            (COMP_NOH x COMP_NF rows; any indexable array, BRICKS: uniform, binding 5)
@@ -33,7 +28,6 @@ fn comp_at(i: u32, j: u32) -> vec4f {
   return vt_comp[i * COMP_NF + j];
 }
 
-// Bilinear in (total 12 + log O/H, F*).
 fn comp_sample(oh: f32, fstar: f32) -> vec4f {
   let x = clamp((oh - COMP_OH0) / COMP_DOH, 0.0, f32(COMP_NOH - 1u));
   let y = clamp(fstar, 0.0, 1.0) * f32(COMP_NF - 1u);
@@ -44,8 +38,6 @@ fn comp_sample(oh: f32, fstar: f32) -> vec4f {
   return mix(mix(comp_at(i0, j0), comp_at(i0, j0 + 1u), fy), mix(comp_at(i0 + 1u, j0), comp_at(i0 + 1u, j0 + 1u), fy), fx);
 }
 
-// Dust/gas mass (x) and silicate mass fraction (y) at [alpha/Fe]: the Fe
-// part scales by 10^-[alpha/Fe] exactly.
 fn comp_dust(oh: f32, fstar: f32, alpha_fe: f32) -> vec2f {
   let c = comp_sample(oh, fstar);
   let carbon = exp2(c.y * 3.3219281);
@@ -76,7 +68,6 @@ fn neb_axis_u(x: f32) -> NebAxis {
   return NebAxis(hi - 1u, (v - NEB_LOG_U[hi - 1u]) / (NEB_LOG_U[hi] - NEB_LOG_U[hi - 1u]));
 }
 
-// Band weights (xyz, per unit Hα) and Hα per photon (w) at total O/H, age, log U.
 fn neb_weight(oh: f32, age_yr: f32, log_u: f32) -> vec4f {
   let a = neb_axis_z(oh - NEB_SOLAR_OH);
   let b = neb_axis_age(log2(max(age_yr, 1.0)) * 0.30103);
@@ -93,8 +84,6 @@ fn neb_weight(oh: f32, age_yr: f32, log_u: f32) -> vec4f {
   return s;
 }
 
-// neb = (j_rec H II smooth, j_rec DIG, x_ion, total 12 + log O/H);
-// hii = (log U, age yr) of the unresolved H II remainder, then of the DIG.
 fn neb_emit3(neb: vec4f, hii: vec4f) -> vec3f {
   let h = neb_weight(neb.w, hii.y, hii.x).xyz;
   let d = neb_weight(neb.w, hii.w, hii.z).xyz;

@@ -1,7 +1,5 @@
-//! Transforms of volumes, lengths of twos, threes and fives. Stands in for scipy.fft: same sums, no scale on the way there, 1/n on the way back.
 use std::f64::consts::TAU;
 
-/// The next length at or over n that has no other factors.
 pub fn fast_len(n: usize) -> usize {
     let mut m = n.max(1);
     loop {
@@ -12,7 +10,6 @@ pub fn fast_len(n: usize) -> usize {
     }
 }
 
-/// How many lines are taken together.
 const B: usize = 16;
 
 struct Pass { p: usize, m: usize, s: usize, w: Vec<[f32; 2]> }
@@ -31,7 +28,6 @@ impl Plan {
         }
         Plan { n, passes }
     }
-    /// `x` holds n rows of B numbers; `y` is room. True when the answer lies in `y`.
     fn run(&self, xr: &mut [f32], xi: &mut [f32], yr: &mut [f32], yi: &mut [f32]) -> bool {
         let mut flip = false;
         for q in &self.passes {
@@ -112,20 +108,17 @@ fn step(q: &Pass, xr: &[f32], xi: &[f32], yr: &mut [f32], yi: &mut [f32]) {
     }
 }
 
-/// A volume of complex numbers, the last axis fastest.
 #[derive(Clone)]
 pub struct Volume { pub n: [usize; 3], pub re: Vec<f32>, pub im: Vec<f32> }
 
 impl Volume {
     pub fn new(n: [usize; 3]) -> Volume { let k = n[0] * n[1] * n[2]; Volume { n, re: vec![0.0; k], im: vec![0.0; k] } }
 
-    /// Along one axis, in place.
     fn along(&mut self, axis: usize) {
         let n = self.n[axis];
         if n < 2 { return; }
         let plan = Plan::new(n);
         let stride = [self.n[1] * self.n[2], self.n[2], 1][axis];
-        // starts of all lines, neighbours together
         let (a, b) = match axis { 0 => (self.n[1], self.n[2]), 1 => (self.n[0], self.n[2]), _ => (self.n[0], self.n[1]) };
         let start = |i: usize| -> usize { let (u, v) = (i / b, i % b); match axis { 0 => u * self.n[2] + v, 1 => u * self.n[1] * self.n[2] + v, _ => (u * self.n[1] + v) * self.n[2] } };
         let (mut xr, mut xi, mut yr, mut yi) = (vec![0f32; n * B], vec![0f32; n * B], vec![0f32; n * B], vec![0f32; n * B]);
@@ -141,7 +134,6 @@ impl Volume {
         }
     }
     pub fn forward(&mut self) { for a in [2, 1, 0] { self.along(a); } }
-    /// With 1/n. The way back is the way there with the parts changed over.
     pub fn back(&mut self) {
         std::mem::swap(&mut self.re, &mut self.im);
         self.forward();
@@ -151,7 +143,6 @@ impl Volume {
     }
 }
 
-/// One line, for rings of the sky; f64 outside, any length of fast_len.
 pub fn line(re: &mut [f64], im: &mut [f64], back: bool) {
     let n = re.len();
     let (mut left, mut s) = (n, 1);
@@ -184,7 +175,6 @@ mod tests {
         for i in 0..v.re.len() { v.re[i] = ((i * 37 % 101) as f32).sin(); v.im[i] = ((i * 53 % 97) as f32).cos(); }
         let a = v.clone();
         v.forward();
-        // one wave against the plain sum
         let (u, w, q) = (5, 3, 7);
         let (mut r, mut m) = (0.0f64, 0.0f64);
         for i in 0..12 { for j in 0..10 { for k in 0..9 {

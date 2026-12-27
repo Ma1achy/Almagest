@@ -1,4 +1,3 @@
-//! The records, carried in the core. A name is the maker's folder, then the file: `makers/made/core/records/craft/moon-lander.json`.
 const ALL: &[(&str, &str)] = &[
     ("base/bag-roost.json", include_str!("../records/base/bag-roost.json")),
     ("base/cloud-raft.json", include_str!("../records/base/cloud-raft.json")),

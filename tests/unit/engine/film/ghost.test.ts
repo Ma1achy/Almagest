@@ -7,8 +7,6 @@ const radius = [58.95,169.66,38.55,81.54,25.5,Infinity,-28.99,81.54,-40.77,874.1
 const index = [1.67,1,1.67,1.699,1,1,1.603,1.658,1,1.717,1];
 const gap = [7.52,.24,8.05,6.55,11.41,9,2.36,12.13,.38,6.44,72.228];
 
-// Fixed global z axis, slope dy/dz. Reverse the travel sign at each
-// mirror. Stop at surface 5 on the first pass defines the chief ray.
 function trace(y: number, slope: number, ghost=false) {
   let direction=1, n=1, stop=0;
   for (let i=0;i<radius.length;i+=direction) {

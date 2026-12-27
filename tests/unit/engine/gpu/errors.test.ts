@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { GpuContext } from '../../../../src/engine/gpu/context';
+import { GpuContext } from '../../../../src/engine/gpu/context.gpu';
 import { Faults } from '../../../../src/engine/gpu/faults';
 import { lastWords, noteRefused } from '../../../../src/engine/gpu/last-words';
 

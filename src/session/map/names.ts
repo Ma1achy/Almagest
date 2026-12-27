@@ -3,7 +3,7 @@ import type { Vec3 } from '../../core/camera/frames';
 import { smoothstep01 } from '../../core/math/smooth';
 import { faded } from '../../engine/debug-picture/cells';
 import type { FlatScene } from '../../engine/debug-picture/scene';
-import { systemMarkPx } from '../../engine/level-system';
+import { systemMarkPx } from '../../engine/level/system';
 
 // source: ui/drawing/dots.ts, seven rows of capitals and two for tails. flight-label.ts writes two pixels per dot.
 const DOT_PX = 2, HEIGHT_PX = 9 * DOT_PX;

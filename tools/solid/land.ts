@@ -2,7 +2,7 @@
 import { CELLS, faceOf, texelM } from '../../src/core/math/cube';
 import { BOTTOM_M, TOP_M, sheet, type World } from '../../src/kinds/planet/land/ground/relief';
 import type { Relief } from '../../src/engine/solid/ground';
-import type { V3 } from '../../src/engine/solid/vec';
+import type { Vector3 } from '../../src/engine/solid/vec';
 
 /**
  * How much higher than a reading at texels as wide as the reach any ground within that reach may be: RISE x reach + BUMP. Measured, not proven
@@ -13,11 +13,10 @@ const KEEP = 2048;
 
 export function landRelief(w: World): Relief {
   const cells = new Map<string, Float64Array>(), R = w.radiusM;
-  const coarse = (d: V3, reach: number): number => {
+  const coarse = (d: Vector3, reach: number): number => {
     // Every second level is enough, and is made half as often.
     let level = 0; while (level < 20 && texelM(R, level) > reach) level += 2;
     const { face, u, v } = faceOf(d); let n = CELLS / 2; for (let k = 0; k < level; k++) n *= 2;
-    // Sixteen cells a side at once: far cheaper than one by one.
     const x = (u + 1) * n, y = (v + 1) * n, i = Math.min(Math.floor(x), 2 * n - 1), j = Math.min(Math.floor(y), 2 * n - 1), a = i >> 4, b = j >> 4, key = `${level}/${face}/${a}/${b}`;
     let h = cells.get(key);
     if (!h) { h = sheet(w, face, level, 16 * a, 16 * b, 17, 17).h; if (cells.size >= KEEP) cells.delete(cells.keys().next().value!); cells.set(key, h); }

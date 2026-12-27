@@ -1,7 +1,7 @@
 import { clusterLevel } from './cluster';
 import { meshId } from '../prebuilt';
-import type { Kind, Level, LevelMesh, Made } from '../../kind';
-import { madeBytes, recordText, type Job } from '../../jobs';
+import type { Kind, Level, LevelMesh, Made } from '../../things/kind';
+import { madeBytes, recordText, type Job } from '../../jobs/queue';
 import { facesOf } from '../../solid/bodies';
 import { identical, measure, type SurfaceError } from '../measure';
 import { reduce, triangleTarget, type MeshRows } from '../reduce';

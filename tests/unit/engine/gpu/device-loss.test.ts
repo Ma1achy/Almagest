@@ -1,5 +1,6 @@
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
-import {GpuContext, Lease, MemoryPressure, devicePlan, viewport} from '../../../../src/engine/gpu/context';
+import { GpuContext, Lease, devicePlan } from '../../../../src/engine/gpu/context.gpu';
+import { MemoryPressure, viewport } from '../../../../src/engine/gpu/state';
 import {sanitiseSplats} from '../../../../src/engine/gpu/finite';
 import {scenarioState} from '../config/scenario-state';
 

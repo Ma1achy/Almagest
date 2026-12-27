@@ -1,8 +1,8 @@
 import { CELLS, direction, faceOf, texelM } from '../../../core/math/cube';
-import type { AnyKind, Cell } from '../../../engine/kind';
+import type { AnyKind, Cell } from '../../../engine/things/kind';
 import { Feet, type Footing } from '../../../engine/solid/feet';
 import { STAND, STEPS } from '../../../engine/solid/visitor';
-import { along, cross, dot, flat, len, mul, sub, unit, type V3 } from '../../../engine/solid/vec';
+import { along, cross, dot, flat, len, mul, sub, unit, type Vector3 } from '../../../engine/solid/vec';
 import { standing, inFrame } from '../../../engine/level/stand';
 import { cottage, laidBuilding } from '../../../kinds/laid-building';
 import { heldCount } from '../../../kinds/planet/land/ground/held';
@@ -10,7 +10,7 @@ import { Missing } from '../missing';
 import type { Frame, Vec3 } from '../../../core/camera/frames';
 import type { Near } from '../../../engine/solid/near';
 import type { Things } from '../../../engine/things/index';
-import type { CloseGround } from '../../../kinds/planet/land/ground/close';
+import type { CloseGround } from '../../../kinds/planet/land/ground/close.gpu';
 import type { PageTable } from '../../../kinds/planet/land/page/table';
 import type { Visit } from '../../../session/star-systems/system';
 
@@ -27,7 +27,7 @@ interface FootVisit {
   beat(): Promise<number>;
 }
 
-export function acrossSeam(up: V3, ground: Footing) {
+export function acrossSeam(up: Vector3, ground: Footing) {
   const { face, u, v } = faceOf(up);
   const house = cottage(face);
   let level = 0;
@@ -44,7 +44,7 @@ export function acrossSeam(up: V3, ground: Footing) {
     return mul(n, ground.radiusM + ground.height(n) + heightM);
   };
   const offset = at(house.longM / 2 + 1, 0);
-  return { house, turn, ahead, normal, offset, level, start: at(-1, STAND), page(eye: V3) {
+  return { house, turn, ahead, normal, offset, level, start: at(-1, STAND), page(eye: Vector3) {
     const p = faceOf(eye);
     return { face: p.face, level, i: Math.floor((p.u + 1) / step), j: Math.floor((p.v + 1) / step) };
   } };

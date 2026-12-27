@@ -1,7 +1,3 @@
-/**
- * Those that swim in a drop of pond or sea water: bacteria and whip-bearers. The pages hold what stays (pond.ts, sea.ts); these are drawn over them for each moment of the clock, moved by motion.ts. The old makers
- * draw a pool of them once, each as the light it adds to the dark picture, blurred for its depth; a picture then lays that light down where they are. At the clock's zero they are where the old pictures have them.
- */
 import type { Moment } from '../../../universe/time/clock';
 import { phase, rate } from '../../../universe/time/clock';
 import { Things } from './life';
@@ -10,7 +6,7 @@ import { u01 } from '../noise';
 import { POND_VIEW, pondLife, swims, type Dweller } from '../ground/pond';
 import { View } from '../view/scope';
 import { seaLife } from '../ground/sea';
-import { toHalf } from '../../young-disc/belts/jet';
+import { toHalf } from '../../../engine/drawn/sheets/marks/f16';
 
 export type RoomName = 'pond' | 'grazer' | 'pasture' | 'box';
 export const isRoom = (s: string): s is RoomName => s === 'pond' || s === 'grazer' || s === 'pasture' || s === 'box';
@@ -18,9 +14,8 @@ export interface Optics { na: number; planes: number; deep: number; seed: number
 const lifeOf = (room: RoomName): { life: Dweller[]; view: Optics } => { if (room !== 'pond') return seaLife(room); const { put, many } = pondLife(); return { life: [...put, ...many], view: POND_VIEW }; };
 export const opticsOf = (room: RoomName): Optics => room === 'pond' ? POND_VIEW : seaLife(room).view;
 
-/** Of each depth: so many whip-bearers of different size, each at so many beats of its whips, and so many bacteria. */
 const POOL = { whips: 6, beats: 8, rods: 6 } as const, EACH = POOL.whips * POOL.beats + POOL.rods, SHEET_W = 2048;
-/** The whips' beat, turns a second (pond.wgsl of the old sketch: 40 radians). */
+// source: pond.wgsl (40 rad/s)
 const BEAT = rate(2 * Math.PI / 40);
 const SIZES = { whip: [5, 14], rod: [1.2, 3.2] } as const, middle = (kind: 'whip' | 'rod', i: number) => { const [lo, hi] = SIZES[kind]; return lo + (hi - lo) * (i + 0.5) / POOL[`${kind}s`]; };
 /** Distances from the plane of focus, um, that a room's planes have. */
@@ -41,7 +36,6 @@ export function poolOf({ room, px }: { room: RoomName; px: number }): Pool {
     for (let i = 0; i < POOL.whips; i++) for (let b = 0; b < POOL.beats; b++) one('whip', i, 2 * Math.PI * b / POOL.beats);
     for (let i = 0; i < POOL.rods; i++) one('rod', i, 0);
   }
-  // On shelves, in the order made: neighbours are about as tall as one another.
   let x = 0, y = 0, tall = 0; const seat = made.map(m => { if (x + m.w > SHEET_W) { x = 0; y += tall; tall = 0; } const s = [x, y]; x += m.w; tall = Math.max(tall, m.h); return s; });
   const w = SHEET_W, h = Math.max(1, y + tall), texels = new Uint16Array(4 * w * h), at = new Float32Array(8 * made.length), one = toHalf(1);
   made.forEach((m, i) => { const [X, Y] = seat[i]!; for (let j = 0; j < m.h; j++) for (let k = 0; k < m.w; k++) { const q = 4 * ((Y! + j) * w + X! + k), s = 3 * (j * m.w + k); for (let b = 0; b < 3; b++) texels[q + b] = toHalf(m.d[s + b]!); texels[q + 3] = one; } at.set([X!, Y!, m.w, m.h, ...m.at, 0], 8 * i); });
@@ -53,7 +47,7 @@ export const ONE = 12;
 interface Swimming { s: Swimmer; x: number; y: number; first: number; size: number; whip: boolean; beat: number }
 export class Swarm {
   private readonly all: Swimming[];
-  constructor(readonly room: RoomName, /** The one the way inward ends in stays where it is. */ held?: { x: number; y: number }) {
+  constructor(readonly room: RoomName,   held?: { x: number; y: number }) {
     const { life, view } = lifeOf(room), deep = depths(view), planes = Array.from({ length: view.planes }, (_, i) => -view.deep + i * 2 * view.deep / (view.planes - 1)), n = { whip: 0, rod: 0 };
     this.all = life.flatMap(([kind, x, y, a, size, z, k]) => {
       if (!swims(kind) || held && Math.hypot(x - held.x, y - held.y) < 1e-3) return [];

@@ -12,7 +12,6 @@ import { SURVEY_PRESETS } from '../../../../src/makers/galaxy/spectrum/survey-pr
 import { TIERS } from '../../../../src/makers/galaxy/quality-tiers';
 import { ALL_SCENARIOS } from '../../../../src/makers/galaxy/presets/index';
 
-// The settings are edited by hand: what one part says of another must be there.
 describe('the engine\'s settings', () => {
   const scenes = new Set(ALL_SCENARIOS.map(s => s.id)), bands = new Set(REGISTERED_BANDS.map(b => b.id));
 

@@ -1,8 +1,6 @@
 import caseB from '../../data/gas/case-b.json';
 import { NATIVE_CURVES as BANDS } from '../../cones';
 
-// Hydrogen recombination lines and their weight in real filters.
-//
 // Case B emissivities are Storey & Hummer (1995), baked from VizieR VI/64 by
 // tools/nebular/bake_caseb.py. A line is a delta in wavelength, so it enters
 // a filter at the throughput where it is observed: T(lambda_rest (1+z)(1+v/c)).
@@ -14,7 +12,6 @@ const C_UM_S = 2.99792458e14;
 type CaseBLine = keyof typeof caseB.lines;
 export const CASE_B_LINES = Object.keys(caseB.lines) as CaseBLine[];
 
-/** Rest wavelength (air above 0.2 um), in um. */
 export const lineRestUm = (line: CaseBLine) => caseB.lines[line].airUm;
 
 function bilinearLog(table: number[][], te: number, ne: number) {
@@ -40,22 +37,16 @@ export function alphaB(teK = 1e4, neCm3 = 100) {
   return bilinearLog(caseB.log10AlphaB, teK, neCm3);
 }
 
-/**
- * Line luminosity per absorbed ionising photon, erg. In ionisation
- * equilibrium Q = alpha_B n_e n_p V, so L = Q * emissivity / alpha_B.
- * Hα at 10^4 K and 100 cm^-3 is 1.36e-12 erg (Osterbrock & Ferland).
- */
+// source: Osterbrock & Ferland (erg per absorbed photon)
 export function caseBPerPhoton(line: CaseBLine, teK = 1e4, neCm3 = 100) {
   return caseBEmissivity(line, teK, neCm3) / alphaB(teK, neCm3);
 }
 
-/** Effective recombination coefficient of a line, alpha_eff = j / (n_e n_p h nu). */
 export function alphaEff(line: CaseBLine, teK = 1e4, neCm3 = 100) {
   return caseBEmissivity(line, teK, neCm3) / (H_ERG_S * C_UM_S / lineRestUm(line));
 }
 
 
-/** Native-resolution throughput of a registered band at an observed wavelength (um). */
 export function throughputAt(bandId: string, um: number) {
   const c = BANDS[bandId];
   if (!c) throw new Error('No native curve for ' + bandId);
@@ -70,19 +61,10 @@ export function throughputAt(bandId: string, um: number) {
   return (1 - u) * t[lo]! + u * t[hi]!;
 }
 
-/**
- * Weight that turns a line's flux per unit ln(lambda) into the band's mean
- * f_nu. A line of flux F at frequency nu has f_nu = F delta(nu - nu_l); a
- * photon counter averages f_nu over T d ln(lambda), an energy detector over
- * T d nu. With the line expressed as E = F / nu_l (the flux of a top-hat
- * one unit of ln(lambda) wide), both reduce to E times this weight.
- * `restUm` is the rest wavelength, `z` the redshift, `vKms` the line-of-sight velocity.
- */
 export function lineFilterWeight(bandId: string, restUm: number, z = 0, vKms = 0) {
   const c = BANDS[bandId];
   if (!c) throw new Error('No native curve for ' + bandId);
   const um = restUm * (1 + z) * (1 + vKms / C_KMS);
-  // H-alpha and [N II] by rest wavelength, for bands that carry an extra exposure of them.
   const t = throughputAt(bandId, um) * (c.ha && restUm > .6545 && restUm < .659 ? c.ha : 1);
   return c.response === 'energy' ? t / (um * c.nuNorm) : t / c.lnNorm;
 }
@@ -91,11 +73,6 @@ export function hasNativeCurve(bandId: string) {
   return bandId in BANDS;
 }
 
-/**
- * Band-mean f_nu of a smooth rest-frame spectrum f(restUm) (per Hz), over the
- * native curve: a photon counter weights by T d ln(lambda), an energy
- * detector by T d nu. Exact for spectra smooth on the curve's sampling.
- */
 export function bandMean(bandId: string, f: (restUm: number) => number, z = 0) {
   const c = BANDS[bandId];
   if (!c) throw new Error('No native curve for ' + bandId);

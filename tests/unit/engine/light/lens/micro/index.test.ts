@@ -2,10 +2,10 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { brighter, einstein, evenDisc, excess, limbDisc } from '../../../../../../src/engine/light/lens/micro/single';
-import { criticalCurve, imagesOf, pointLight, starLightCurve, twoLenses, type C } from '../../../../../../src/engine/light/lens/micro/multi';
+import { criticalCurve, imagesOf, pointLight, starLightCurve, twoLenses, type Complex } from '../../../../../../src/engine/light/lens/micro/multi';
 import { crossStars, lightMap } from '../../../../../../src/engine/light/lens/micro/map';
 
-const old = JSON.parse(readFileSync(new URL('./index.json', import.meta.url), 'utf8')) as { u: number[]; amp: number[]; excess: number[]; einstein: number[]; disc: number[][]; two: { path: C[]; amp: number[]; count: number[]; caustic: number[][]; star: number[] }; three: { z: C[]; e: number[]; amp: number[]; count: number[] }; map: { half: number; n: number; cell: number; K: number; margin: number; radius: number; x: number[]; y: number[]; m: number[]; light: number[] } };
+const old = JSON.parse(readFileSync(new URL('./index.json', import.meta.url), 'utf8')) as { u: number[]; amp: number[]; excess: number[]; einstein: number[]; disc: number[][]; two: { path: Complex[]; amp: number[]; count: number[]; caustic: number[][]; star: number[] }; three: { z: Complex[]; e: number[]; amp: number[]; count: number[] }; map: { half: number; n: number; cell: number; K: number; margin: number; radius: number; x: number[]; y: number[]; m: number[]; light: number[] } };
 const near = (a: number, b: number, share: number) => expect(Math.abs(a / b - 1)).toBeLessThan(share);
 it('one lens', () => { old.u.forEach((u, i) => { near(brighter(u), old.amp[i]!, 1e-12); near(excess(u), old.excess[i]!, 1e-12); }); const t = einstein(.3, 6, 8); near(t.mas, old.einstein[0]!, 1e-9); near(t.au, old.einstein[1]!, 1e-9); });
 it('a star with a size, even and darker at its edge', () => { for (const [u, r, a, b] of old.disc as [number, number, number, number][]) { near(evenDisc(u, r), a, 1e-9); near(limbDisc(u, r, .55), b, 1e-9); } });

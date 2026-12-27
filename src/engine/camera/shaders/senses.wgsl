@@ -1,27 +1,27 @@
-// Echoes of knocks, or a laser's way there and back, from the distances of the picture (engine/camera/senses/pass.ts). The law of `answer` is that of
+// Echoes of knocks, or a laser's way there and back, from the distances of the picture (engine/camera/senses/pass.gpu.ts). The law of `answer` is that of
 // engine/camera/senses/sense.ts. View axes: right, down, back; metres from the eye. Follows nothing; the entry points share one set of bindings.
-struct Knocks { at: vec4f, e: vec4f }   // m right, ahead, over the ground, moment s; strength in each pitch
+struct Knocks { at: vec4f, e: vec4f }
 struct Sense {
   size: vec2f, focal: f32, each_px: f32,   // of the picture; pixels an answer is wide
   up: vec3f, sound: f32,                   // straight up; m/s, 0: a laser
   loss: vec3f, at: f32,                    // energy lost, 1/m, in each pitch; s
-  pad: vec3f, running: f32,                // 1: the knocks return
+  pad: vec3f, running: f32,
   wave: vec3f, every: f32,                 // m; s
-  bell: vec3f, count: f32,                 // deviation of each pitch's blur, answers wide; knocks
+  bell: vec3f, count: f32,
   scale: vec2f, front: f32, memory: f32,   // the laser's near end and 1 / log(far / near); s, s
   knocks: array<Knocks, 4>,
-  skins: array<vec4f, 6>,                  // share thrown back, bumps, how they shrink: rock, glass, dust, crystal, silicone, melt
+  skins: array<vec4f, 6>,
 }
 @group(0) @binding(0) var<uniform> sense: Sense;
 @group(0) @binding(1) var way: texture_2d<f32>;                              // km along the ray, 0: nothing
-@group(0) @binding(2) var<storage, read_write> stood: array<vec4f, 4>;      // where the knocks fell
+@group(0) @binding(2) var<storage, read_write> stood: array<vec4f, 4>;
 @group(0) @binding(3) var heard: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(4) var from_t: texture_2d<f32>;
-@group(0) @binding(5) var<uniform> across: vec4f;                           // which way the bell runs; 1: the coarse picture of the low pitch
+@group(0) @binding(5) var<uniform> across: vec4f;
 
-@group(0) @binding(6) var through: texture_2d<f32>;                          // its last number where a thing stands: which skin, from 1
+@group(0) @binding(6) var through: texture_2d<f32>;
 
-const GAIN = 64.0;   // half floats end near 6e-8
+const GAIN = 64.0;
 const FAR_M = 5000.0;
 
 fn ray_at(px: vec2f) -> vec3f { return vec3f((px - 0.5 * sense.size) / sense.focal, -1.0); }
@@ -33,7 +33,6 @@ fn place_at(px: vec2f) -> vec3f { return normalize(ray_at(px)) * metres(px); }
 fn seen_at(p: vec3f) -> vec2f { return p.xy / max(-p.z, 1e-6) * sense.focal + 0.5 * sense.size; }
 fn outside(px: vec2f) -> bool { return any(px < vec2f(0.0)) || any(px >= sense.size); }
 
-// The ground under a knock: down along the upright line there, the first place that lies behind what is seen. Out of the picture, level with the ground under the eye.
 @compute @workgroup_size(1) fn knock_places() {
   let low = vec2f(0.5 * sense.size.x, sense.size.y - 1.0);
   let below = metres(low);
@@ -63,7 +62,6 @@ fn outside(px: vec2f) -> bool { return any(px < vec2f(0.0)) || any(px >= sense.s
   }
 }
 
-// Does something seen in the picture stand between two places? What the picture hides is not known here.
 fn hidden(a: vec3f, b: vec3f) -> bool {
   for (var i = 0; i < 12; i++) {
     let p = mix(a, b, (f32(i) + 0.5) / 12.0);
@@ -89,7 +87,6 @@ fn answer(skin: vec3f, e: vec3f, n: vec3f, ray: vec3f, back: f32, to: vec3f, shu
   let h = skin.y * pow(min(sense.wave, vec3f(1.0)), vec3f(skin.z));
   let x = 6.2831853 * h * (max(nl, 0.05) + nv) / sense.wave;
   let coh = exp(-x * x);
-  // The mirror's share leaves within a lobe that narrows with the pitch.
   let sharp = min(6.0 / sense.wave, vec3f(900.0));
   let lobe = coh * (sharp + 2.0) / 6.2831853 * pow(vec3f(past), sharp);
   let rough = max(1.0 - coh, vec3f(0.04)) / 3.14159265;
@@ -102,7 +99,6 @@ fn stands(moment: f32, late: f32) -> f32 {
   return 14.0 * exp(-since / sense.front) + exp(-since / sense.memory) / (1.0 - exp(-sense.every / sense.memory));
 }
 
-// Outward normal from the places beside this one, on the side that lies nearer in depth.
 fn normal_at(px: vec2f, p: vec3f) -> vec3f {
   var d = array<vec3f, 2>();
   for (var k = 0; k < 2; k++) {
@@ -127,11 +123,9 @@ fn normal_at(px: vec2f, p: vec3f) -> vec3f {
   let n = normal_at(px, p);
   let ray = p / back;
   if (sense.sound <= 0.0) {
-    // How far, along the scale, and the share a dull face at this slant sends back.
     textureStore(heard, id.xy, vec4f(clamp(log(max(back / sense.scale.x, 1.0)) * sense.scale.y, 0.0, 1.0), max(-dot(n, ray), 0.0), 1.0, 0.0));
     return;
   }
-  // Ground hides all, 255, and is taken for rock; so is what does not say.
   let told = u32(textureLoad(through, vec2i(clamp(px / sense.size * vec2f(textureDimensions(through)), vec2f(0.0), vec2f(textureDimensions(through)) - 1.0)), 0).a * 255.0 + 0.5);
   let skin = sense.skins[select(0u, told - 1u, told > 0u && told < 7u)].xyz;
   var all = vec3f(0.0);
@@ -148,7 +142,6 @@ fn normal_at(px: vec2f, p: vec3f) -> vec3f {
   textureStore(heard, id.xy, vec4f(min(all * GAIN, vec3f(6e4)), 1.0));
 }
 
-// The low pitch blurs so widely that a picture a quarter as wide holds it.
 @compute @workgroup_size(8, 8) fn sense_shrink(@builtin(global_invocation_id) id: vec3u) {
   if (any(id.xy >= textureDimensions(heard))) { return; }
   let last = vec2i(textureDimensions(from_t)) - 1;

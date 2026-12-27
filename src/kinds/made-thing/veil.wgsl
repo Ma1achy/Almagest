@@ -1,5 +1,4 @@
-// The thin stuff that fills a maker's place: haze in a city that turns in space, or the sea round a base (src/makers/made/core, trace.rs `Murk`), line by line. It lies between the eye and what
-// the makers built, and only there. Along the way four looks, placed as its thickness wants them: what each suns' light, the nearest lamps and the day from above send on to the eye.
+// source: src/makers/made/core trace.rs (Murk)
 fn veil_v(o: u32) -> vec3f { return vec3f(bitcast<f32>(pool[o]), bitcast<f32>(pool[o + 1u]), bitcast<f32>(pool[o + 2u])); }
 fn veil_ahead(g: f32, c: f32) -> f32 { return (1.0 - g * g) / (12.5663706 * pow(1.0 + g * g - 2.0 * g * c, 1.5)); }
 // light: of the thing there; p: m from the eye on the view's axes; far: m.
@@ -11,14 +10,13 @@ fn made_thing_veil(it: Head, m: Matter, light: vec3f, p: vec3f, d: vec3f, far: f
   let fade = veil_v(it.row + VEIL_FADE);
   let axis = veil_v(it.row + VEIL_UP);
   let up = it.x * axis.x + it.y * axis.y + it.z * axis.z;
-  let eye = -dot(it.at, up);                                // of the eye, m over the scene's zero along `up`
+  let eye = -dot(it.at, up);
   let top = bitcast<f32>(pool[it.row + VEIL_TOP]);
   let g = bitcast<f32>(pool[it.row + VEIL_G]);
   let sea = pool[it.row + VEIL_SEA] == 1u;
   let rise = dot(d, up);
   var there = light;
   if (sea) {
-    // Under water the day comes down from everywhere, dimmer the deeper; no sun is seen.
     var n = normalize(it.x * m.n.x + it.y * m.n.y + it.z * m.n.z);
     if (dot(n, d) > 0.0) { n = -n; }
     there += matter_skin(m).sent * day * exp(-fade * max(top - eye - dot(p, up), 0.0)) * ((0.55 + 0.45 * dot(n, up)) * 0.5 / 3.14159265);

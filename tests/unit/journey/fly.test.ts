@@ -7,7 +7,6 @@ import { flyby, transfer } from '../../../src/journey/orbits/transfer';
 import { len, scale, sub } from '../../../src/journey/orbits/vec';
 
 const sys = new System(HOME), DAY = 86400;
-/** Largest gap between the speed given and the slope of the place, over all pieces. */
 const honest = (p: AnyPiece[]) => { let w = 0; for (const x of p) for (let i = 1; i < 40; i++) { const t = x.t0 + (x.t1 - x.t0) * i / 40, h = Math.min(0.1, (x.t1 - x.t0) / 200), at = (s: number) => stateAt({ pieces: [x] }, s, sys); w = Math.max(w, len(sub(scale(sub(at(t + h).r, at(t - h).r), 1 / (2 * h)), at(t).v))); } return w; };
 describe('pieces to ride', () => {
   const r = transfer(sys, { from: { world: 'earth', q: 6.9e6, pole: [0, 0, 1] }, to: { world: 'moon', q: 1.84e6, pole: [0, 0, 1] }, leave: 0, arrive: 3 * DAY, pole: [0, 0, 1] })!;

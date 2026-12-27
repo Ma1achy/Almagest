@@ -1,15 +1,13 @@
-/** Each .twin file: made again it is the same bytes, and it gives what the real shader gives on the WGSL interpreter. */
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import kind from '../../../src/engine/kind.wgsl?raw';
+import kind from '../../../src/engine/shaders/kind.wgsl?raw';
 import * as ball from '../../../src/engine/surface/ball.twin';
 import { TWINS, translate, write } from '../../../tools/twin.mjs';
 
 const root = join(import.meta.dirname, '../../..');
 
-/** The shader's own functions, asked for one call. */
 function shader(source: string, names: string[], call: string): number[] {
   const whole = (name: string) => { const i = source.search(new RegExp(`^(fn|const) ${name}\\b`, 'm')); return source.slice(i, source.indexOf(source[i] === 'f' ? '\n}' : ';\n', i) + 2); };
   const text = `${names.map(whole).join('\n')}\n@group(0) @binding(0) var<storage, read_write> out_: array<f32, 3>;\n@compute @workgroup_size(1) fn run() { let v = ${call}; out_[0] = v.x; out_[1] = v.y; out_[2] = v.z; }`;
@@ -20,9 +18,7 @@ function shader(source: string, names: string[], call: string): number[] {
 
 it('has no .twin file that the tool does not write', () => {
   const there = readdirSync(join(root, 'src'), { recursive: true, encoding: 'utf8' }).filter(f => f.includes('.twin.')).map(f => `src/${f}`);
-  // Written by hand before the tool was: on the list of tools/rules.json, which only shrinks.
-  const byHand = ['src/kinds/remnant/map.twin.ts'];
-  expect(there.filter(f => !byHand.includes(f)).sort()).toEqual(Object.keys(TWINS).sort());
+  expect(there.sort()).toEqual(Object.keys(TWINS).sort());
 });
 
 it.each(Object.keys(TWINS))('%s is what the tool writes now', path => { expect(readFileSync(join(root, path), 'utf8')).toBe(write(root, path)); });

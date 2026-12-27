@@ -1,4 +1,3 @@
-//! A number and its slope, carried together. Stands for the old program's complex step (Im f(x + i e) / e), whose answers are the same to rounding.
 use std::ops::*;
 #[derive(Clone, Copy, Debug)] pub struct D { pub re: f64, pub im: f64 }
 pub fn c(re: f64) -> D { D { re, im: 0. } }

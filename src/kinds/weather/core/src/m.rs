@@ -1,5 +1,3 @@
-//! Own arithmetic, so that the same record and seed give the same bits on every machine: only + - * / sqrt and
-//! integer work, which IEEE 754 and WebAssembly fix exactly. No fused operations, no system library functions.
 #[inline(always)] pub fn exp(x: f32) -> f32 {
     let x = x.clamp(-87.0, 87.0); let n = (x * 1.442_695_f32 + if x < 0.0 { -0.5 } else { 0.5 }) as i32; let r = x - n as f32 * 0.693_359_4 + n as f32 * 2.121_944_4e-4;
     let p = 1.0 + r * (1.0 + r * (0.5 + r * (0.166_666_67 + r * (0.041_666_67 + r * (0.008_333_42 + r * 0.001_394)))));
@@ -22,7 +20,6 @@ pub fn cos(x: f64) -> f64 { sin(x + std::f64::consts::FRAC_PI_2) }
 unsafe impl Send for P {} unsafe impl Sync for P {}
 impl P { #[inline(always)] pub fn slice(&self, o: usize, n: usize) -> &'static mut [f32] { unsafe { std::slice::from_raw_parts_mut(self.0.add(o), n) } } }
 pub fn threads() -> usize { if cfg!(target_arch = "wasm32") { return 1 } std::env::var("THREADS").ok().and_then(|v| v.parse().ok()).unwrap_or(4) }
-/// Work items 0..n over the threads. Each writes only its own output, so thread order cannot matter.
 pub fn par<F: Fn(usize) + Sync>(n: usize, f: F) {
     let th = threads().min(n.max(1)); if th <= 1 { for i in 0..n { f(i) } return }
     let next = std::sync::atomic::AtomicUsize::new(0);

@@ -1,9 +1,7 @@
-//! Places of the rock world. The tracer (`trace`) is here for its law of surfaces; the pictures it drew are the engine's now.
 #![allow(non_snake_case, dead_code)]
 mod bvh; mod land; mod life; mod light; mod m; mod net; mod people; mod places; mod scene; mod stone; mod trace;
 use m::*; use places::*; use scene::*; use std::cell::RefCell; use trace::*;
 
-/// Plans of the blocks and the air at four depths, as run.ts writes them.
 const NUMS: &str = include_str!("../nums.txt");
 struct Kept { key: String, shot: Shot, air: trace::Air }
 thread_local! { static KEPT: RefCell<Option<Kept>> = const { RefCell::new(None) }; static IN: RefCell<Vec<u8>> = const { RefCell::new(vec![]) }; static OUT: RefCell<Vec<u32>> = const { RefCell::new(vec![]) }; }
@@ -32,10 +30,8 @@ fn place(name: &str, fine: f32) -> Vec<u32> {
         let w = World { s, land: &k.shot.land, air: k.air.clone(), cam: k.shot.cam, time: 0.0 };
         for (i, sh) in s.shapes.iter().enumerate() {
             let m = &sh.m; o.push(m.p.len() as u32); o.push(m.t.len() as u32);
-            // A shape that stands in many places is coloured as in the first; what differs from one to the next is its luck, which the copies keep.
             let Some(it) = s.items.iter().find(|t| t.shape == i) else { o.extend(std::iter::repeat_n(0, m.p.len() * 13)); o.push(4); o.extend(m.t.iter().flatten()); continue };
             let it = Item { luck: 0.5, ..it.clone() };
-            // As fine as its net can hold.
             let cell = { let mut a = 0f64; for t in &m.t { a += (m.p[t[1] as usize] - m.p[t[0] as usize]).cross(m.p[t[2] as usize] - m.p[t[0] as usize]).len() as f64; } (a / m.t.len().max(1) as f64).sqrt() as f32 * it.m.dir(V(1.0, 0.0, 0.0)).len() };
             for (q, n) in m.p.iter().zip(&m.n) { let (p, n2) = (it.m.pt(*q), it.inv.tdir(*n).unit()); let u = w.made_of(&it, p, n2, *q, cell); for x in [q.0, q.1, q.2, n.0, n.1, n.2, u.col.0, u.col.1, u.col.2, u.rough, u.stuff as f32, u.soft, u.t] { o.push(x.to_bits()); } }
             o.push(match it.mat { Mat::Land => 0, Mat::Stone(_) => 1, Mat::Crystal(_) => 2, Mat::Reef(_) => 3, _ => 4 }); o.extend(m.t.iter().flatten());
@@ -45,9 +41,7 @@ fn place(name: &str, fine: f32) -> Vec<u32> {
 }
 #[no_mangle] pub extern "C" fn room(n: usize) -> *mut u8 { IN.with(|b| { let mut b = b.borrow_mut(); b.clear(); b.resize(n + 4, 0); b.as_mut_ptr() }) }
 #[no_mangle] pub extern "C" fn at() -> *const u32 { OUT.with(|b| b.borrow().as_ptr()) }
-/// Asks for the place whose name stands in the room, `n` bytes; says how many words came.
 #[no_mangle] pub extern "C" fn stand(n: usize, fine: f32) -> usize { let b = IN.with(|b| b.borrow().clone()); let o = place(std::str::from_utf8(&b[..n]).unwrap(), fine); OUT.with(|b| { let l = o.len(); *b.borrow_mut() = o; l }) }
-/// How what moves in a place goes, after `stand` of it: its first item, how many from there on, then for each of `frames` moments, `fps` a second, their matrices, twelve numbers each. No words: nothing moves there.
 #[no_mangle] pub extern "C" fn moves(frames: usize, fps: f32) -> usize {
     let o = KEPT.with(|k| { let mut k = k.borrow_mut(); let s = &mut k.as_mut().expect("a place first").shot; let Some((_, _, first)) = s.act.clone() else { return vec![] };
         let mut o = vec![first as u32, (s.scene.items.len() - first) as u32];
@@ -56,9 +50,6 @@ fn place(name: &str, fine: f32) -> Vec<u32> {
     OUT.with(|b| { let l = o.len(); *b.borrow_mut() = o; l })
 }
 thread_local! { static LAND: RefCell<Option<land::Land>> = const { RefCell::new(None) }; }
-/// Keeps the land of the place whose name stands in the room, for `high` and `tone`; leaves its eye, what it looks at and the width of its view.
 #[no_mangle] pub extern "C" fn land(n: usize) { let b = IN.with(|b| b.borrow().clone()); let k = built(std::str::from_utf8(&b[..n]).unwrap(), 0.05, true).shot; let (c, mut o) = (&k.cam, vec![]); for v in [c.eye, c.eye + c.f] { o.extend([v.0.to_bits(), v.1.to_bits(), v.2.to_bits()]); } o.push((2.0 * c.tan.atan().to_degrees()).to_bits()); OUT.with(|b| *b.borrow_mut() = o); LAND.with(|l| *l.borrow_mut() = Some(k.land)); }
-/// Height of that land there, its melt with it.
 #[no_mangle] pub extern "C" fn high(x: f32, y: f32, fine: f32) -> f32 { LAND.with(|l| -l.borrow().as_ref().unwrap().solid(V(x, y, 0.0), fine)) }
-/// Its colour, left as three numbers.
 #[no_mangle] pub extern "C" fn tone(x: f32, y: f32, z: f32, gx: f32, gy: f32, fine: f32) { LAND.with(|l| { let u = l.borrow().as_ref().unwrap().surf(V(x, y, z), V(-gx, -gy, 1.0).unit(), fine); OUT.with(|b| *b.borrow_mut() = vec![u.col.0.to_bits(), u.col.1.to_bits(), u.col.2.to_bits()]); }) }

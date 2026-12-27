@@ -1,4 +1,3 @@
-/** The living ball as an optional part of the body trace (engine/body/parts.ts). A scene without such a ball never asks for it. */
 import { resolveWgslModule } from '../../../engine/gpu/wgsl-modules';
 import type { TracePart } from '../../../engine/worlds/trace-part.gpu';
 import worldWgsl from './world.wgsl?raw';
@@ -18,11 +17,8 @@ import rimsWgsl from './air/rims.wgsl?raw';
 import giantWgsl from './giants/model.wgsl?raw';
 
 export const LIVING_SOURCES = { 'kinds/planet/living/air/rims.wgsl': rimsWgsl, 'kinds/planet/living/world.wgsl': worldWgsl, 'kinds/planet/living/shade.wgsl': shadeWgsl, 'kinds/planet/living/air/earth.wgsl': oldWeatherWgsl, 'kinds/planet/living/sea/reflection.wgsl': oldWaterWgsl, 'kinds/planet/living/air/cloud-read.wgsl': cloudReadWgsl, 'kinds/planet/living/sea/waves.wgsl': wavesWgsl, 'kinds/planet/living/sea/water.wgsl': waterWgsl, 'kinds/planet/living/giants/model.wgsl': giantWgsl, 'kinds/planet/living/stream/index.wgsl': streamWgsl, 'kinds/planet/living/stream/read.wgsl': streamReadWgsl };
-/** The wave passes' own readers, with their bindings as the trace's fourth group, and their table as a uniform: the trace has no storage buffer to spare. */
 export const WIND_ROWS = 564;
-/** Rows of that table after the winds: the state of the old sea's foam (old-foam.wgsl `FoamState`), its levels, the light of its water, the levels of its lace. */
 export const FOAM_ROWS = { state: 244, levels: 250, water: 290, lace: 340 } as const;
-/** Where that file finds its pages: squares behind the waves (foam.ts, makers/sea/plan.ts `sheet`), four of 256 a page, then the lace. */
 const foamText = () => `${oldFoamWgsl}
 var<private> foam: FoamState;
 fn foam_load() { let a = tab[${FOAM_ROWS.state}]; let b = tab[${FOAM_ROWS.state + 1}]; foam = FoamState(a.x, a.y, a.z, a.w, b.xy, b.z, b.w, tab[${FOAM_ROWS.state + 2}], tab[${FOAM_ROWS.state + 3}], tab[${FOAM_ROWS.state + 4}], tab[${FOAM_ROWS.state + 5}]); }
@@ -41,16 +37,13 @@ function seaText(): string {
   let c = put(seaCommonWgsl, '@group(0)', '@group(3)'), r = seaReadWgsl;
   c = put(c, 'var<storage, read> tab: array<f32>', `var<uniform> tab: array<vec4f, ${WIND_ROWS}>`);
   c = put(c, 'mix(tab[o], tab[o + 1u], x - f32(i))', 'mix(tab[o >> 2u][o & 3u], tab[(o + 1u) >> 2u][(o + 1u) & 3u], x - f32(i))');
-  // One wind for the plane below the eye: it comes in the planet's own numbers, and the wind's texture is not bound.
   c = put(c, 'fn wind_at(', 'fn wind_of_pages(') + '\nfn wind_at(x: vec2f) -> Wind { return Wind(living.gusts.x, living.gusts.y, 0.0, living.gusts.zw); }';
-  // The three planes of a band lie in one array: movement, slopes, spreads, each for all bands. One texture of the trace instead of three.
   r = put(r, '@group(1) @binding(0)', '@group(3) @binding(5)'); r = put(r, '@group(1) @binding(1) var t_move:', '@group(3) @binding(6) var t_waves:');
   r = put(r, '@group(1) @binding(2) var t_slope: texture_2d_array<f32>;\n', ''); r = put(r, '@group(1) @binding(3) var t_spread: texture_2d_array<f32>;\n', '');
   r = put(r, 'textureSampleLevel(t_move,', 'textureSampleLevel(t_waves,');
   r = put(r, 'textureSampleGrad(t_slope, s_tile, uv, i,', 'textureSampleGrad(t_waves, s_tile, uv, i + u32(W.num.x),'); r = put(r, 'textureSampleGrad(t_spread, s_tile, uv, i,', 'textureSampleGrad(t_waves, s_tile, uv, i + 2u * u32(W.num.x),');
   return `${c}\n${r}`;
 }
-/** A living ball drawn whole, its air and clouds with it, in place of the trace's own ground, air and plain sphere. */
 export const livingPart: TracePart = { id: 'living', module: `${resolveWgslModule('kinds/planet/living/world.wgsl', LIVING_SOURCES)}\n${seaLightWgsl}\n${seaText()}\n${foamText()}`, at: { surface: `if (b.id == living.body && r_px > LAND_PX) {
   let alive = life(b, id.xy, d, cos_t, select((cos_t - b.cos_a) * (cos_t + b.cos_a), (b.sin_a - sin_t) * (b.sin_a + sin_t), narrow), inside, r_px, pixel);
   light += through * alive.light;

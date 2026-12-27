@@ -21,16 +21,14 @@ import { C_II, MYR_S, octDecode, octEncode, octWrap, shellVolume, type FrontMap 
 import { PC_CM } from '../../gas/light/ionisation';
 import { craftDensity, type CraftedGas, type CraftSample, type TileRead } from './index';
 
-/** How long the light has been eating a piece, Myr [A]: what stands now has just been uncovered. */
+// source: ESTIMATE, bare exposure time (Myr)
 export const CRAFT_BARE = 0.05;
-/** The skin's depth over the piece's radius (front.ts CONVEX). */
 export const SKIN = 0.12;
-/** Rms radius of the cluster that lights the region, pc (hii-clusters.ts CLUSTER_PC), and the least light that comes back [A]. */
+// source: hii-clusters.ts CLUSTER_PC; ESTIMATE for scattered floor
 const SOURCE_PC = 1, SCATTERED = 0.12;
-/** Most steps along one direction. */
 export const CRAFT_STEPS = 160;
 
-export interface CraftMap { n: number; /** c ln a, c ln b, c ln radius (each over R0), c. */ data: Float32Array; /** Region light over what it would be without the light that comes back. */ balance: number }
+export interface CraftMap { n: number;   data: Float32Array;   balance: number }
 
 /** Share of the light that has come back, averaged from b to the front R. a: skin radius, rho: the piece's radius (pc). */
 export function refill(a: number, b: number, rho: number, R: number) {
@@ -40,7 +38,6 @@ export function refill(a: number, b: number, rho: number, R: number) {
   return SCATTERED + (1 - SCATTERED) * (1 - (1 - Math.exp(-x)) / x);
 }
 
-/** Share of a direction's cavity light made inside radius x R (closed form of front.ts's profile). */
 export function lightWithin(K: number, w: number, x: number) {
   if (x <= w) return 0;
   if (x >= 1) return 1;
@@ -67,7 +64,6 @@ export function craftRay(g: CraftedGas, tile: TileRead, d: readonly number[], wi
     const dr = Math.min(Math.max(s.gap, 0.5 * width * r, (to - from) / (3 * CRAFT_STEPS)), to - r);
     const ion = nII * Math.max(r / meanR, 0.15) ** -1.5;
     if (s.n > ion) {
-      // The front eats inward at cII sqrt(nII / n) (front.ts) for as long as the piece has stood bare.
       const x = Math.sqrt(s.n / ion) * dr;
       if (!a && eaten + x >= bare) { a = r + dr * (bare - eaten) / x; rho = s.radius; }
       eaten += x;
@@ -101,7 +97,6 @@ export function buildCraftMap(m: FrontMap, g: CraftedGas, tile: TileRead, n = m.
     plain += solid * c * (1 - used);
     if (b < R) extra += solid * c * used * refill(a, b, rho, R) * (1 - lightWithin(m.K[t]!, m.w[t]!, b / R));
   }
-  // One texel of smoothing, across the seams too: a ray stands for a patch, not a line.
   const data = new Float32Array(4 * N);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) {
     const [p, q] = octWrap(i + x, j + y, n), w = (x ? 0.2 : 0.6) * (y ? 0.2 : 0.6);

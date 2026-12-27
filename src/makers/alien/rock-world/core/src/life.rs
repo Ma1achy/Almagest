@@ -1,15 +1,11 @@
-//! What grows here beside the people: crystals on vents, the living skin of cliffs, and the chimneys they stand on. Each is a shape in its own unit space:
-//! z runs outward from what it grows on, 0 at its foot and about 1 at its tip.
 use crate::m::*; use crate::net::*; use std::f32::consts::PI;
 
-/// A six-sided crystal with a skewed point. Faces are flat, so each has its own corners.
 pub fn crystal(seed: u64) -> Mesh {
     let mut g = Rng::new(seed, 41);
     let r = 0.075 + 0.075 * g.u();
     let top = 0.70 + 0.16 * g.u();
     let turn = g.u() * PI;
     let tip = V((g.u() - 0.5) * r * 0.8, (g.u() - 0.5) * r * 0.8, 1.0);
-    // broad and narrow faces take turns, as growth is quicker on some
     let ring = |z: f32, k: f32, up: &[f32; 6]| -> Vec<V> { (0..6).map(|i| { let a = turn + i as f32 * PI / 3.0 + if i % 2 == 0 { 0.13 } else { -0.13 }; V(a.cos() * r * k, a.sin() * r * k, z + up[i]) }).collect() };
     let mut skew = [0f32; 6];
     for s in skew.iter_mut() { *s = 0.13 * (g.u() - 0.5); }
@@ -33,14 +29,12 @@ pub fn crystal(seed: u64) -> Mesh {
 fn stick(p: V, a: V, b: V, ra: f32, rb: f32) -> f32 { let e = b - a; let t = sat((p - a).dot(e) / e.dot(e)); (p - a - e * t).len() - (ra + (rb - ra) * t) }
 fn soft_min(a: f32, b: f32, k: f32) -> f32 { let h = (k - (a - b).abs()).max(0.0); a.min(b) - h * h * 0.25 / k }
 
-/// Pieces of a living cliff. 0 shelf, 1 dome, 2 pipes, 3 thicket. y is up along the cliff.
 pub fn reef(kind: usize, seed: u64, cell: f32) -> Mesh {
     let mut g = Rng::new(seed, 57);
     let o = V(g.u() * 50.0, g.u() * 50.0, g.u() * 50.0);
     let (lo, hi) = (V(-1.25, -0.9, -0.2), V(1.25, 0.9, 1.3));
     match kind {
         0 => {
-            // new rings are laid at the rim, so it is thin there and thick at the root; the edge is lobed because each part feeds itself
             let droop = 0.05 + 0.2 * g.u();
             skin(&|p| {
                 let rho = (p.0 * p.0 * 0.8 + p.2 * p.2).sqrt();
@@ -68,7 +62,6 @@ pub fn reef(kind: usize, seed: u64, cell: f32) -> Mesh {
             }, lo, hi, cell, 1.7)
         }
         _ => {
-            // forks in two at each step, thinner each time, always toward open air
             let mut arms: Vec<(V, V, f32, f32)> = vec![];
             let mut tips = vec![(V(0.0, 0.0, -0.15), V(0.0, 0.05, 1.0), 0.10f32)];
             for step in 0..5 {
@@ -89,7 +82,6 @@ pub fn reef(kind: usize, seed: u64, cell: f32) -> Mesh {
     }
 }
 
-/// A chimney of minerals that fell out where hot fluid met cooler air: lumpy, leaning, open at the top. Unit height.
 pub fn chimney(seed: u64, cell: f32) -> Mesh {
     let o = V(seed as f32 * 7.3, 0.0, 3.0);
     skin(&|p| {

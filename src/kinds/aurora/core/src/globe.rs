@@ -8,27 +8,24 @@ fn unit(a: V) -> V { let l = len(a); [a[0] / l, a[1] / l, a[2] / l] }
 const PI: f64 = std::f64::consts::PI;
 /// A field by its Gauss coefficients at the surface, and dipoles buried in a crust: place 3, moment 3.
 pub struct Field { n: usize, g: [[f64; 5]; 5], h: [[f64; 5]; 5], crust: Vec<[f64; 6]> }
-/// Measured ones: IGRF-13; JRM09 to its third poles; Voyager's for Uranus.
+// source: IGRF-13, JRM09 (degree 3), Voyager (Uranus)
 const EARTH: &[(usize, usize, f64, f64)] = &[(1, 0, -29376.2, 0.0), (1, 1, -1413.8, 4523.0), (2, 0, -2554.5, 0.0), (2, 1, 2947.2, -3142.5), (2, 2, 1666.2, -846.6), (3, 0, 1374.2, 0.0), (3, 1, -2410.6, -52.0), (3, 2, 1251.5, 236.4), (3, 3, 465.5, -541.1), (4, 0, 897.0, 0.0), (4, 1, 801.8, 281.3), (4, 2, 56.6, -126.0), (4, 3, -283.4, 217.4), (4, 4, 22.5, -374.5)];
 const JUPITER: &[(usize, usize, f64, f64)] = &[(1, 0, 410244.7, 0.0), (1, 1, -71498.3, 21330.5), (2, 0, 11670.4, 0.0), (2, 1, -56835.8, -42027.3), (2, 2, 48689.5, 19353.2), (3, 0, 4018.6, 0.0), (3, 1, -37791.1, -32957.3), (3, 2, 15926.3, 42084.5), (3, 3, -2710.5, -27544.2)];
 const URANUS: &[(usize, usize, f64, f64)] = &[(1, 0, 11893.0, 0.0), (1, 1, 11579.0, -15684.0), (2, 0, -6030.0, 0.0), (2, 1, -12587.0, 6116.0), (2, 2, 196.0, 4759.0), (3, 0, 2705.0, 0.0), (3, 1, 1188.0, -7095.0), (3, 2, -4808.0, -1616.0), (3, 3, -2412.0, -2608.0)];
 impl Field {
     fn of(rows: &[(usize, usize, f64, f64)]) -> Field { let mut f = Field { n: 4, g: [[0.0; 5]; 5], h: [[0.0; 5]; 5], crust: vec![] }; for &(n, m, a, b) in rows { f.g[n][m] = a; f.h[n][m] = b; } f }
-    /// The striped magnetic crust of a world whose dynamo died (field.py, crust, seed 4).
+    // source: cloud/planet-aurora field.py (crust, seed 4)
     fn dead() -> Field { let mut f = Field::of(&[]); f.n = 1; let v: Vec<f64> = include_str!("crust.txt").split_whitespace().map(|x| x.parse().unwrap()).collect(); f.crust = v.chunks(6).map(|c| [c[0], c[1], c[2], c[3], c[4], c[5]]).collect(); f }
     pub fn dipole(&self) -> V { [self.g[1][1], self.h[1][1], self.g[1][0]] }
-    /// Middle of the dipole that fits best (Bartels).
     pub fn offset(&self) -> V { let (g, h) = (&self.g, &self.h); let (g0, g1, h1) = (g[1][0], g[1][1], h[1][1]); let b2 = g0 * g0 + g1 * g1 + h1 * h1; if b2 == 0.0 { return [0.0; 3]; } let s3 = 3f64.sqrt(); let l0 = 2.0 * g0 * g[2][0] + s3 * (g1 * g[2][1] + h1 * h[2][1]); let l1 = -g1 * g[2][0] + s3 * (g0 * g[2][1] + g1 * g[2][2] + h1 * h[2][2]); let l2 = -h1 * g[2][0] + s3 * (g0 * h[2][1] - h1 * g[2][2] + g1 * h[2][2]); let e = (l0 * g0 + l1 * g1 + l2 * h1) / (4.0 * b2); [(l1 - g1 * e) / (3.0 * b2), (l2 - h1 * e) / (3.0 * b2), (l0 - g0 * e) / (3.0 * b2)] }
     fn at(&self, [x, y, z]: V) -> V { let n_ = self.n; let ir2 = 1.0 / (x * x + y * y + z * z); let mut b = [0.0; 3]; let mut v = [[0f64; 7]; 7]; let mut w = [[0f64; 7]; 7]; v[0][0] = ir2.sqrt();
         for m in 0..n_ + 2 { let mf = m as f64; if m > 0 { let k = (2.0 * mf - 1.0) * ir2; v[m][m] = k * (x * v[m - 1][m - 1] - y * w[m - 1][m - 1]); w[m][m] = k * (x * w[m - 1][m - 1] + y * v[m - 1][m - 1]); } for n in m + 1..n_ + 2 { let nf = n as f64; let a = (2.0 * nf - 1.0) * z * ir2; v[n][m] = a * v[n - 1][m]; w[n][m] = a * w[n - 1][m]; if n > m + 1 { let q = (nf + mf - 1.0) * ir2; v[n][m] -= q * v[n - 2][m]; w[n][m] -= q * w[n - 2][m]; } v[n][m] /= nf - mf; w[n][m] /= nf - mf; } }
         for n in 1..=n_ { for m in 0..=n { let (mut g, mut h) = (self.g[n][m], self.h[n][m]); if g == 0.0 && h == 0.0 { continue; } if m > 0 { let mut s = 2.0; for k in n - m + 1..=n + m { s /= k as f64; } let s = s.sqrt(); g *= s; h *= s; }
             if m == 0 { b[0] += g * v[n + 1][1]; b[1] += g * w[n + 1][1]; } else { let f = ((n - m + 2) * (n - m + 1)) as f64; b[0] += 0.5 * (g * v[n + 1][m + 1] + h * w[n + 1][m + 1] - f * (g * v[n + 1][m - 1] + h * w[n + 1][m - 1])); b[1] += 0.5 * (g * w[n + 1][m + 1] - h * v[n + 1][m + 1] + f * (g * w[n + 1][m - 1] - h * v[n + 1][m - 1])); } b[2] += (n - m + 1) as f64 * (g * v[n + 1][m] + h * w[n + 1][m]); } }
         for c in &self.crust { let p = [x - c[0], y - c[1], z - c[2]]; let q = dot(p, p); let iq = 1.0 / q; let i5 = iq * iq * iq.sqrt(); let d = 3.0 * (p[0] * c[3] + p[1] * c[4] + p[2] * c[5]); for k in 0..3 { b[k] += (d * p[k] - c[3 + k] * q) * i5; } } b }
-    /// Follows a line until it is lower than `stop` or farther than `rmax`: where it ends, and the farthest it was.
     fn trace(&self, mut p: V, sgn: f64, stop: f64, rmax: f64, eps: f64, most: usize) -> (V, f64) { let mut top = 0f64; let more = if self.crust.is_empty() { 0.85 } else { 0.0 }; for k in 0..most { let r = len(p); top = top.max(r); if (r < stop && k > 2) || r > rmax { break; } let s = sgn * eps * r * (0.15 + 3.0 * (r - stop) / r + more).min(1.0); let b = self.at(p); let q = s / (len(b) + 1e-30); let m = [p[0] + 0.5 * q * b[0], p[1] + 0.5 * q * b[1], p[2] + 0.5 * q * b[2]]; let b = self.at(m); let q = s / (len(b) + 1e-30); for i in 0..3 { p[i] += q * b[i]; } } (p, top) }
     fn reach(&self, p: V, stop: f64, rmax: f64, eps: f64, most: usize) -> f64 { let s = if dot(self.at(p), p) > 0.0 { 1.0 } else { -1.0 }; self.trace(p, s, stop, rmax, eps, most).1 }
 }
-/// Ways out over the ball, `n` rows from pole to pole by twice as many.
 fn way(n: usize, j: usize, i: usize) -> V { let a = PI / 2.0 - (j as f64 + 0.5) / n as f64 * PI; let o = (i as f64 + 0.5) / (2 * n) as f64 * 2.0 * PI; [a.cos() * o.cos(), a.cos() * o.sin(), a.sin()] }
 fn net(n: usize, f: impl Fn(V) -> f64) -> Vec<f64> { (0..2 * n * n).map(|q| f(way(n, q / (2 * n), q % (2 * n)))).collect() }
 fn read(a: &[f64], n: usize, p: V) -> f64 { let m = 2 * n; let lon = p[1].atan2(p[0]).rem_euclid(2.0 * PI); let x = lon / (2.0 * PI) * m as f64 - 0.5; let y = ((PI / 2.0 - p[2].asin()) / PI * n as f64 - 0.5).max(0.0).min(n as f64 - 1.001); let i = x.floor(); let j = y as usize; let (u, v) = (x - i, y - j as f64); let i0 = (i as i64).rem_euclid(m as i64) as usize; let i1 = (i0 + 1) % m; (a[j * m + i0] * (1.0 - u) + a[j * m + i1] * u) * (1.0 - v) + (a[(j + 1) * m + i0] * (1.0 - u) + a[(j + 1) * m + i1] * u) * v }
@@ -37,7 +34,6 @@ fn invariant(f: &Field, h0: f64) -> Vec<f64> { net(180, |p| { let k = 1.0 + h0; 
 /// An oval: the field, radius in km, way to the star, storm clock, seed, height of the feet; where it lies and how wide it is, degrees; flux, energy, seconds, its share at noon, how broad its arcs are.
 struct Oval { r: f64, star: V, storm: Phase, seed: u64, colat: f64, width: f64, flux: f64, energy: f64, t: f64, noon: f64, broad: f64 }
 pub const N: usize = 1500;
-/// Rows of a map made for a world of the seed's, which is asked for on the way there: made in a few seconds.
 pub const OWN: usize = 750;
 pub struct Map { pub n: usize, pub v: Vec<[f64; 2]> }
 fn many(a: f64, b: f64, s: i64) -> f64 { gn(a, b, s) + 0.5 * gn(2.3 * a, 2.3 * b, s + 1) + 0.3 * gn(6.0 * a, 6.0 * b, s + 2) }
@@ -52,10 +48,9 @@ fn ring(f: &Field, inv: &[f64], o: &Oval, rows: usize) -> (Map, Vec<[f64; 2]>) {
             if fx > 0.0 && fx < nx as f64 - 1.01 && fy > 0.0 && fy < ny as f64 - 1.01 { let (i, j) = (fx as usize, fy as usize); let (u, w) = (fx - i as f64, fy - j as f64); out[q][0] += ((g[j * nx + i] * (1.0 - u) + g[j * nx + i + 1] * u) * (1.0 - w) + (g[(j + 1) * nx + i] * (1.0 - u) + g[(j + 1) * nx + i + 1] * u) * w) * night * o.flux / 30.0; }
             out[q][0] += (-(y / (0.55 * h)).powi(2)).exp() * night * o.flux * 0.075 * (1.0 + 0.6 * many(mlt * 2.2 + 7.0, y / (0.5 * h), o.seed as i64 + 9)); } }
     for v in out.iter_mut() { v[1] = o.energy.log2() + 0.25 * (v[0] / o.flux).max(0.15).log2(); } (Map { n: rows, v: out }, at.iter().map(|a| [a.0, a.1]).collect()) }
-/// Foot points of a moon's field line and of those it has just passed, north and south, half a degree apart.
-fn feet(f: &Field, r: f64, lon: f64, h0: f64, tail: usize) -> [Vec<V>; 2] { let mut out = [vec![], vec![]]; /* every .4 degrees, as worlds.py asks */ for k in 0..5 * tail / 2 { let l = lon + (0.4 * k as f64).to_radians(); let p = [r * l.cos(), r * l.sin(), 0.0]; for s in [1.0, -1.0] { let q = unit(f.trace(p, s, 1.0 + h0, 60.0, 0.01, 4000).0); out[if q[2] > 0.0 { 0 } else { 1 }].push(q); } } out }
+fn feet(f: &Field, r: f64, lon: f64, h0: f64, tail: usize) -> [Vec<V>; 2] { let mut out = [vec![], vec![]]; /* source: worlds.py */ for k in 0..5 * tail / 2 { let l = lon + (0.4 * k as f64).to_radians(); let p = [r * l.cos(), r * l.sin(), 0.0]; for s in [1.0, -1.0] { let q = unit(f.trace(p, s, 1.0 + h0, 60.0, 0.01, 4000).0); out[if q[2] > 0.0 { 0 } else { 1 }].push(q); } } out }
 fn noise(p: V, f: f64, s: i64) -> f64 { let [mut x, y, z] = [p[0] * f, p[1] * f, p[2] * f]; x += 0.8 * gn(y * 0.5, z * 0.5, s + 9); gn(x + 3.1, y + 0.6 * z, s) + 0.5 * gn(2.1 * x + 0.7 * z, 2.1 * y, s + 1) + 0.28 * gn(4.3 * x, 4.3 * y + 3.0 * z, s + 2) }
-/// The worlds of the old program. Stars, ovals: numbers of its wind and its cameras (worlds.py).
+// source: cloud/planet-aurora worlds.py
 pub fn world(which: usize, star: V) -> (Map, V, V) { let done = |f: &Field, m: Map| { let d = f.dipole(); let ax = if len(d) > 0.0 { unit(d) } else { [0.0; 3] }; (m, ax, f.offset()) };
     match which {
         0 => { let f = Field::of(EARTH); let m = oval(&f, &invariant(&f, 0.017), &Oval { r: 6371.0, star, storm: substorm(1500.0), seed: 7, colat: OVALS[0].0, width: OVALS[0].1, flux: 70.0, energy: 10.0, t: 1500.0, noon: 0.12, broad: 1.0 }).0; done(&f, m) }
@@ -70,5 +65,5 @@ pub fn world(which: usize, star: V) -> (Map, V, V) { let done = |f: &Field, m: M
     } }
 /// Any world: its size, km, the height of the feet in radii, then what `Oval` needs and the field's coefficients g and h of degrees 1 to 3.
 pub fn own(star: V, v: &[f64]) -> (Map, V, V) { let mut rows = vec![]; let mut k = 0; for n in 1..4 { for m in 0..n + 1 { rows.push((n, m, v[11 + 2 * k], v[12 + 2 * k])); k += 1; } } let f = Field::of(&rows); let m = ring(&f, &invariant(&f, v[1]), &Oval { r: v[0], star, storm: substorm(v[8]), seed: v[2] as u64, colat: v[3], width: v[4], flux: v[5], energy: v[6], t: v[8], noon: v[7], broad: v[9] }, OWN).0; (m, unit(f.dipole()), f.offset()) }
-/// Where the ovals of the two Earths lie, and how wide the first is, degrees: from the wind of their stars (wind.py, magnetopause, storm_index, oval).
+// source: wind.py (magnetopause, storm_index, oval); deg
 const OVALS: [(f64, f64); 2] = [(27.63278597082828, 7.88), (45.26031070457354, 9.0)];

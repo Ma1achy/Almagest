@@ -1,4 +1,3 @@
-// The check's second reading (tools/moves/values.mjs): a number may become a name only if it is the same number.
 import { expect, it } from 'vitest';
 // @ts-expect-error plain JavaScript, without types
 import { differences } from '../../../../tools/moves/text.mjs';
@@ -22,7 +21,6 @@ it.each([
 ])('lets %s pass', (_w, a, b, names) => {
   expect(say(f(a), f(b, names))).toEqual([]);
   expect(say(f(b, names), f(a))).toEqual([]);
-  // The same names with the last number changed.
   const wrong = names.replace(/(\d)(u?);$/, (_m, d: string, u: string) => `${(Number(d) + 1) % 10}${u};`).replace('0xFFu', '0xFEu');
   expect(wrong).not.toBe(names);
   expect(say(f(a), f(b, wrong)).join()).toContain('changed: fn f');

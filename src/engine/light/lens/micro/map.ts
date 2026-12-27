@@ -1,13 +1,11 @@
-/** Many stars in one sheet as lenses: how bright a quasar is behind the stars of a galaxy, over a square of the plane it stands in. Ported line by line from the microlensing study's maps.py. Lengths in Einstein radii of one sun. */
-export interface Sheet { /** Of all matter, over the critical density, and the galaxy's own shear. */ kappa: number; gamma: number; /** Half the side of the square. */ half: number; /** Pixels a side. */ n: number; /** Cells of the lens's plane, and into how many a side each is cut. */ cell: number; K: number; margin?: number; near?: number; stars: { x: ArrayLike<number>; y: ArrayLike<number>; m: ArrayLike<number> }; /** Radius of the disc they fill. */ radius: number }
-/** Einstein's Cross, image A: all matter in stars, .3 suns in the mean. The stars are drawn here: their numbers cannot be those of the old picture, whose chance numbers were NumPy's. */
+// source: microlensing study maps.py (lengths in Einstein radii of 1 Msun)
+export interface Sheet {   kappa: number; gamma: number;   half: number; /** Pixels a side. */ n: number;   cell: number; K: number; margin?: number; near?: number; stars: { x: ArrayLike<number>; y: ArrayLike<number>; m: ArrayLike<number> };   radius: number }
 export const CROSS = { kappa: .394, gamma: .395, mass: .3, spread: .6, half: 10, margin: 8 } as const;
 export function crossStars(random: () => number, half: number = CROSS.half): Pick<Sheet, 'stars' | 'radius'> {
   const wx = half / Math.abs(1 - CROSS.kappa - CROSS.gamma) + CROSS.margin, wy = half / Math.abs(1 - CROSS.kappa + CROSS.gamma) + CROSS.margin, radius = Math.hypot(wx, wy) * 1.15, count = Math.round(CROSS.kappa * radius * radius / CROSS.mass), x: number[] = [], y: number[] = [], m: number[] = [];
   for (let i = 0; i < count; i++) { const r = radius * Math.sqrt(random()), f = 2 * Math.PI * random(), g = Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random()); x.push(r * Math.cos(f)); y.push(r * Math.sin(f)); m.push(CROSS.mass * Math.exp(CROSS.spread * g - CROSS.spread ** 2 / 2)); }
   return { stars: { x, y, m }, radius };
 }
-/** Light at each pixel over that without the lens. Far stars and the sheet are read between the corners of a cell, near stars summed exactly; the share of cell area that lands in a pixel is the light there. */
 export function lightMap(o: Sheet): Float64Array {
   const { half, n, K, cell } = o, margin = o.margin ?? 8, near = o.near ?? 3, kx = 1 - o.kappa - o.gamma, ky = 1 - o.kappa + o.gamma, wx = half / Math.abs(kx) + margin, wy = half / Math.abs(ky) + margin, { x: sx, y: sy, m } = o.stars, N = m.length; let all = 0; for (let k = 0; k < N; k++) all += m[k]!;
   const ks = all / o.radius ** 2, cx = kx + ks, cy = ky + ks, nx = Math.ceil(2 * wx / cell), ny = Math.ceil(2 * wy / cell), hx = 2 * wx / nx, hy = 2 * wy / ny, bx = new Float64Array((nx + 1) * (ny + 1)), by = new Float64Array(bx.length);

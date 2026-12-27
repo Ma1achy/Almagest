@@ -6,6 +6,9 @@
 #include <cstring>
 #include <type_traits>
 #include <vector>
+#ifdef REFERENCE
+#define float double
+#endif
 #define kernel
 #define device
 #define constant const
@@ -18,7 +21,7 @@ template <class V> struct Of; template <class V> constexpr int N = 0;
 #define OF(T) template <> struct Of<T##2> { typedef T E; typedef int2 I; typedef bool2 B; }; template <> struct Of<T##3> { typedef T E; typedef int3 I; typedef bool3 B; }; template <> struct Of<T##4> { typedef T E; typedef int4 I; typedef bool4 B; }; template <> constexpr int N<T##2> = 2; template <> constexpr int N<T##3> = 3; template <> constexpr int N<T##4> = 4;
 OF(float) OF(int) OF(uint) OF(bool)
 namespace metal {
-inline float atan2(float y, float x) { return ::atan2f(y, x); }
+inline float atan2(float y, float x) { return std::atan2(y, x); }
 using ::float2; using ::float3; using ::float4; using ::int2; using ::int3; using ::int4; using ::uint2; using ::uint3; using ::uint4; using ::bool2; using ::bool3; using ::bool4;
 #define EACH template <class V, int n = N<V>, class = std::enable_if_t<(n > 0)>>
 #define ONE(f, e) static inline float f(float x) { return e; } EACH static inline V f(V v) { V o; for (int i = 0; i < n; i++) { float x = v[i]; o[i] = e; } return o; }

@@ -1,4 +1,3 @@
-/** The hands on the bare page. Looking, orbiting, flying and walking are one mode of one camera. */
 import { heard } from '../../core/spawn';
 import { cameraEye, cameraPlace, cameraRotationMatrix, enterFlyFromOrbit, enterOrbitFromFly, orbitDragScreenDelta, panOrbitScreenDelta, stepFlyCamera, zoomOrbitAtScreenPoint } from '../../core/camera/state';
 import { convert, convertVector, PC_PER_KM, type Frame } from '../../core/camera/frames';
@@ -12,7 +11,7 @@ import type { BareTravel } from '../../session/flight/travel';
 import { STEPS, type Said } from '../../ui/controls/hands';
 import { moveOf, type Move } from '../../ui/controls/pilot';
 import { Pace } from '../../ui/flight/pace';
-import { add, dot, facing, len, looked, round, turned, hand, unit, upright, type Pose, type Rows, type V3 } from '../../ui/flight/travel';
+import { add, dot, facing, len, looked, round, turned, hand, unit, upright, type Pose, type Rows, type Vector3 } from '../../ui/flight/travel';
 import { EYES, footing, walked } from '../../ui/flight/walk';
 import { BareCourse, rowsOf } from './course';
 import { findFlight } from './pick';
@@ -21,22 +20,20 @@ const NEAR_GROUND = .2;
 // source: a flight waits here for the first page of the ground, m over the ball
 const WAIT_HIGH_M = 30_000;
 
-const level = (v: V3, up: V3): V3 => add(v, up, -dot(v, up));
+const level = (v: Vector3, up: Vector3): Vector3 => add(v, up, -dot(v, up));
 
-/** Towards where one looked, level with the ground and a little down, so the horizon is in the picture. */
-function horizon(r: Rows, up: V3): Rows {
-  // What is ahead, or, looking straight down, what is at the top of the picture.
+function horizon(r: Rows, up: Vector3): Rows {
   let ahead = level(add([-r[2][0], -r[2][1], -r[2][2]], r[1], -1), up);
   if (len(ahead) < 1e-6) ahead = level(r[0], up);
   return facing(add(unit(ahead), up, -.08), up);
 }
 
-interface Under { sphere: Sphere; ground: Frame; up: V3; heightM: number }
+interface Under { sphere: Sphere; ground: Frame; up: Vector3; heightM: number }
 
 export class BareSteer {
   walking = false;
-  /** The body one circles, '' for the whole system; none in free flight. */ about?: string;
-  /** What the page says of what it is doing. */ message = '';
+    about?: string;
+    message = '';
   private trip?: BareCourse;
   private push = 0;
   private descending = false;
@@ -63,14 +60,12 @@ export class BareSteer {
     return this.camera.mode ?? 'orbit';
   }
   get flying() { return !!this.trip; }
-  /** Something goes on by itself. */
   get moving() { return !!this.trip || this.descending || !!this.glide || this.walking && !!this.feet?.speed || Math.hypot(...this.camera.flyVel ?? [0, 0, 0]) > 0; }
 
   private rows() { return rowsOf(cameraRotationMatrix(this.camera)); }
   private pose(frame?: Frame): Pose { const p = this.travel!.place(frame); return { at: p.at, rows: rowsOf(p.rows) }; }
   private put(p: Pose, frame?: Frame) { this.travel!.put({ at: p.at, rows: p.rows.flat() }, frame); }
 
-  /** The world with ground that is underfoot or nearly. */
   private under(): Under | undefined {
     const travel = this.travel;
     if (!travel?.stars.system) return;
@@ -86,7 +81,6 @@ export class BareSteer {
     return best;
   }
 
-  /** One step of the hands (ui/controls/hands.ts). */
   take(said: Said, dt: number) {
     if (said.toggleFly) this.toggleFly();
     for (const id of said.struck) heard(this.act(id, said.at), 'That could not be done');
@@ -136,11 +130,10 @@ export class BareSteer {
     if (travel && this.mode === 'orbit') { this.turnAbout(-dx * .006, -dy * .006, 1); return; }
     const k = .0024;
     if (!travel) { this.yaw += dx * k; this.pitch += dy * k; this.session.markDirty(); return; }
-    const under = this.under(), r = this.rows(), up: V3 = under ? under.up : [-r[1][0], -r[1][1], -r[1][2]];
+    const under = this.under(), r = this.rows(), up: Vector3 = under ? under.up : [-r[1][0], -r[1][1], -r[1][2]];
     this.put({ ...this.pose(), rows: looked(r, dx * k, dy * k, up, under ? this.walking ? 1 : .15 : 0) });
   }
 
-  /** Nearer (above 0) or farther; in flight and on foot, the speed. */
   approach(by: number, at?: [number, number]) {
     if (this.mode !== 'orbit') { this.pace.faster(by); return; }
     this.glide += by;
@@ -151,7 +144,7 @@ export class BareSteer {
   private turnAbout(yaw: number, pitch: number, zoom: number) {
     const ball = this.about ? this.travel!.sphere(this.about) : undefined;
     if (this.about && !ball) return;
-    const centre: V3 = ball ? ball.position : [0, 0, 0], radius = ball?.radiusM ?? 0;
+    const centre: Vector3 = ball ? ball.position : [0, 0, 0], radius = ball?.radiusM ?? 0;
     this.put(round(this.pose(), centre, yaw, pitch, zoom, radius * 1.001, ball ? radius * .002 : 1));
   }
 
@@ -174,7 +167,7 @@ export class BareSteer {
     if (!under || !travel) { this.walking = false; return; }
     const { sphere, ground } = under, solid = this.session.flightFrames().solid?.find(s => s.frame.id.endsWith('/' + sphere.id));
     if (solid?.waits) return;
-    const land = () => travel.sphere(sphere.id)?.land, drawn = (way: V3) => { const now = land(); return now && drawnOf(now, sphere.radiusM, way); };
+    const land = () => travel.sphere(sphere.id)?.land, drawn = (way: Vector3) => { const now = land(); return now && drawnOf(now, sphere.radiusM, way); };
     if (this.feet?.name !== ground.id) this.feet = new Feet(ground.id, {
       ...footing(sphere, way => drawn(way)?.high ?? solid?.height?.(way) ?? 0, () => 0, () => heldCount),
       uncertainM: way => land() ? drawn(way)?.slack ?? NOT_MADE : 0,
@@ -183,7 +176,7 @@ export class BareSteer {
     if (to) this.put(to, ground);
   }
 
-  private fly(to: Pose, centre: V3, radius: number, end?: () => void) {
+  private fly(to: Pose, centre: Vector3, radius: number, end?: () => void) {
     this.trip = new BareCourse(this.travel!, to, centre, radius, end);
     this.session.markDirty();
   }
@@ -197,8 +190,7 @@ export class BareSteer {
 
   private still() { this.halt(); this.walking = false; this.about = undefined; this.feet = undefined; }
 
-  /** Flies to a body of the system, or with no id out to where all of it is seen; `from`: the side it is seen from, else the one one comes from. */
-  go(id: string, from?: V3) {
+  go(id: string, from?: Vector3) {
     const travel = this.travel!;
     travel.choose(id);
     this.still();
@@ -206,7 +198,6 @@ export class BareSteer {
     this.fly({ at: berth.at, rows: rowsOf(berth.rows) }, ball?.position ?? [0, 0, 0], ball?.radiusM ?? 0, () => { this.about = id; });
   }
 
-  /** Down to the ground of the body gone to, or of the nearest world here that has ground. */
   land() {
     const travel = this.travel;
     if (!travel) return false;
@@ -234,7 +225,6 @@ export class BareSteer {
       this.session.markDirty();
       return;
     }
-    // Before the ground has a page there, the eye waits high over it.
     if (highM === undefined && altitudeM <= 1.2 * WAIT_HIGH_M) { this.message = 'Waiting for ground'; this.session.markDirty(); return; }
     const from = this.pose(), up = unit(add(from.at, sphere.position, -1)), radiusM = sphere.radiusM + (highM ?? 0);
     const overM = highM === undefined ? WAIT_HIGH_M : EYES;
@@ -255,7 +245,6 @@ export class BareSteer {
     this.session.markDirty();
   }
 
-  /** What a key or a button asks for by name. */
   async act(said: Said['struck'][number], at?: readonly [number, number]) {
     const travel = this.travel;
     if (said === 'orbit') {
@@ -290,8 +279,7 @@ export class BareSteer {
     return true;
   }
 
-  /** The side from which the galaxy lies behind what one looks at: from a star at the rim, any other way looks past it into a nearly empty sky. */
-  private outward(): V3 {
+  private outward(): Vector3 {
     const centre = this.travel!.galaxyCentre();
     return [-centre[0], -centre[1], -centre[2]];
   }
@@ -325,14 +313,13 @@ export class BareSteer {
     this.still();
     travel.choose(id);
     const lat = latitudeDeg * Math.PI / 180, lon = longitudeDeg * Math.PI / 180;
-    const up = unit(convertVector([Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)], ground, travel.stars.frame!) as V3);
+    const up = unit(convertVector([Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)], ground, travel.stars.frame!) as Vector3);
     const radiusM = sphere.radiusM;
     this.fly({ at: add(sphere.position, up, radiusM + WAIT_HIGH_M), rows: horizon(this.pose().rows, up) }, sphere.position, radiusM, () => { this.land(); });
   }
 
-  /** Flies to the nearest world that can be landed on: of this system, or else of the nearest star that has one. */
   async nearestGround() {
-    let id = this.travel?.stars.system ? this.nearestHere() : undefined, from: V3 | undefined;
+    let id = this.travel?.stars.system ? this.nearestHere() : undefined, from: Vector3 | undefined;
     if (!id) {
       const outside = !this.travel?.stars.system, travel = await this.session.visit(), at = cameraPlace(this.camera, this.session.flightFrames());
       const star = travel.nearestGroundedStar(this.camera.mode === 'fly' ? convert(at, this.session.flightFrames().scene).offset : cameraEye(this.camera));

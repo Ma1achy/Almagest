@@ -1,10 +1,3 @@
-/**
- * The disc's stars over 100 Myr near the eye, one by one: a part of the list of
- * near-groups.ts, drawn by its rule. Space is cut into cells, coarse for bright
- * stars and fine for faint ones; a cell draws its stars from its own place, so
- * a star is the same from anywhere and in any order of travel. The density is
- * the march's own (stellar-field.wgsl disc_density).
- */
 import { isAccepted } from '../../generator';
 import { pcg4d } from '../../../../core/random/rng';
 import { metaArchetype, metaComponent, RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatArchetype, SplatComponent, VolumeKind, Word } from '../../types';
@@ -17,21 +10,13 @@ import { half, youngClass } from '../../scene/regions/young-map';
 import { evalDiscWarpZ, smoothstep01, type GalaxyStructureContext } from '../galaxy-field';
 import { SplatBufferWriter } from '../writer';
 
-/**
- * Stars brighter than M_r (AB) per solar luminosity in r, for stars formed at a
- * steady rate 1-12.6 Gyr ago and .1-1 Gyr ago; from -6 in steps of .5, even in
- * between, and with those too faint for the list of unit light. FSPS 0.4 with
- * MIST isochrones, solar metals, Kroupa mass function. Seen from the Sun the
- * model's stars number 12.7k, 36k, 89k and 216k down to r = 7, 8, 9 and 10;
- * the sky holds about 16k, 43k, 121k and 330k to the same V, with stars under
- * 100 Myr and past 2 kpc among them.
- */
+// source: FSPS 0.4, MIST isochrones, solar metals, Kroupa IMF
 const FIRST = -6, STEP = .5, LAST = 8;
 const COUNT = [
   [0, 0, 1.8447e-10, 1.1142e-8, 1.0617e-7, 1.7275e-7, 5.7908e-6, 4.4367e-5, .00015561, .00029619, .00051337, .00088132, .0013783, .0044546, .0053572, .0065487, .0090652, .014314, .024239, .041512, .068718, .10234, .1436, .19141, .24505, .30126, .36247, .43503, .52284],
   [4.1605e-10, 1.0529e-9, 1.5889e-8, 6.3764e-7, 3.0019e-6, 1.6285e-5, 4.6179e-5, 9.5043e-5, .00016907, .00028881, .00056565, .0010956, .0022553, .0043092, .006836, .010436, .01526, .021136, .02737, .033674, .040862, .048761, .057648, .067524, .078081, .089014, .10054, .11396, .13052],
 ] as const;
-/** Their g - r in hundredths, eight stars even in number for each of those steps, from the same isochrones: giants red, the main sequence of the younger group blue. */
+// source: FSPS 0.4 / MIST isochrones (g - r in 0.01 mag)
 const SPREAD = 8;
 const COLOUR = [
   [[90, 90, 90, 90, 90, 90, 90, 90], [50, 50, 50, 50, 50, 50, 50, 50], [-5, 49, 80, 91, 92, 94, 98, 113], [43, 66, 89, 89, 91, 92, 93, 108], [8, 78, 145, 146, 146, 147, 148, 148], [130, 138, 141, 143, 145, 149, 155, 155], [120, 126, 131, 137, 140, 142, 145, 154], [108, 117, 122, 128, 135, 140, 143, 152], [95, 101, 105, 109, 113, 118, 121, 127], [85, 90, 93, 97, 100, 103, 106, 112], [77, 81, 85, 87, 89, 91, 94, 100], [66, 69, 74, 76, 80, 83, 87, 90], [62, 66, 67, 68, 69, 69, 70, 78], [60, 68, 71, 74, 75, 75, 76, 77], [4, 11, 61, 65, 67, 69, 72, 74], [1, 6, 12, 18, 59, 63, 66, 69], [2, 8, 15, 19, 26, 50, 62, 66], [9, 14, 19, 22, 26, 33, 53, 63], [17, 20, 23, 26, 29, 32, 40, 59], [24, 26, 28, 30, 32, 35, 38, 44], [30, 32, 33, 35, 36, 37, 39, 41], [37, 38, 40, 41, 42, 43, 44, 45], [45, 46, 48, 49, 50, 51, 52, 53], [54, 56, 57, 58, 60, 61, 62, 64], [65, 67, 68, 70, 71, 73, 74, 77], [78, 80, 82, 83, 85, 88, 90, 91], [93, 94, 96, 98, 100, 101, 104, 106], [108, 109, 110, 110, 112, 113, 114, 115]],
@@ -60,7 +45,6 @@ export function fieldShare(pop: number, l: number): number {
   let s = 0;
   for (let i = 0; i < t.length - 1; i++) {
     const m0 = FIRST + STEP * i, m1 = m0 + STEP, slope = (t[i + 1]! - t[i]!) / STEP;
-    // Whole above twice the limit; in eighths where it fades.
     const whole = Math.min(m1, Math.max(m0, m - 2.5 * Math.log10(2)));
     s += slope * (light(m0) - light(whole));
     const end = Math.min(m1, m), d = (end - whole) / 8;
@@ -69,14 +53,11 @@ export function fieldShare(pop: number, l: number): number {
   return s;
 }
 
-/** Ages and metals that stand for a population's light, equal parts of it. */
 const KINDS = 512;
 export interface FieldInput {
-  /** Rows of the star pattern (stellar-volume.ts): head of 20, then 12 a radius. */
   pattern: Float32Array;
   /** r light of the stars over 1 Gyr and of .1-1 Gyr, 1e6 Lsun, and what makes it up: log age and log metals of equal parts. */
   light: [number, number]; kinds: [Float32Array, Float32Array];
-  /** The accepted look: share of the older stars' light in its inner spectrum (stellar-spectra.wgsl). */
   inner?: number;
   /** sech^2 height of the younger group at radii i / 64. */
   height: Float32Array;
@@ -84,7 +65,6 @@ export interface FieldInput {
   seed: number;
 }
 
-/** What the field's stars are drawn from: the same rows the march's light comes from. */
 export function fieldInput(ctx: GalaxyStructureContext, splats: Float32Array, count: number): FieldInput {
   const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length), rows: [number[], number[]] = [[], []], light: [number, number] = [0, 0], accepted = isAccepted(ctx.params);
   let inner = 0;
@@ -98,7 +78,6 @@ export function fieldInput(ctx: GalaxyStructureContext, splats: Float32Array, co
     if (accepted) inner += l * (1 - smoothstep01(.33, .73, Math.hypot(splats[o]!, splats[o + 1]!)));
     rows[p as 0 | 1].push(age, half(spec >>> 16), l);
   }
-  // By age, then metals: every KINDS-th of the light picks the row it falls in.
   const kinds = rows.map((r, p) => {
     const order = Array.from({ length: r.length / 3 }, (_, i) => 3 * i).sort((a, b) => r[a]! - r[b]! || r[a + 1]! - r[b + 1]!), out = new Float32Array(2 * KINDS);
     let sum = 0, i = -1;
@@ -113,22 +92,12 @@ export function fieldInput(ctx: GalaxyStructureContext, splats: Float32Array, co
     warp: { warpStart: ctx.warpStart, warpLimit: ctx.warpLimit, warpAngleRad: ctx.warpAngleRad, params: { warpStrength: ctx.params.warpStrength } }, seed: ctx.params.seed };
 }
 
-/** Light of a source in the three bands of a table (spectra.ts), per unit in r. */
 export function bandLight(lut: Float32Array, age: number, metals: number): [number, number, number] {
   const on = (first: number, n: number, v: number) => { let i = 0; while (i < n - 2 && lut[first + i + 1]! <= v) i++; const a = lut[first + i]!; return [i, Math.min(1, Math.max(0, (v - a) / Math.max(lut[first + i + 1]! - a, 1e-8)))] as const; };
   const [i, f] = on(LUT_AGE, BAND_LUT_N_AGE, age), [j, g] = on(0, BAND_LUT_N_Z, metals), at = (z: number, a: number, c: number) => lut[4 * (BAND_LUT_HEADER_VEC4S + z * BAND_LUT_N_AGE + a) + c]!;
   return [0, 1, 2].map(c => (1 - g) * ((1 - f) * at(j, i, c) + f * at(j, i + 1, c)) + g * ((1 - f) * at(j + 1, i, c) + f * at(j + 1, i + 1, c))) as [number, number, number];
 }
-/** Extinction at r over V's. */
 export const K_R = attenuationKLambda(.6166);
-/**
- * One star's spectrum. A population's will not do: a blue one has red
- * supergiants in its infrared. The hottest continuum of the table (5 Myr, log Z
- * -.5: g - r of -.27) under an extinction curve of the depth its colour asks
- * for, its r light left alone (tile-cull-count.wgsl), follows the isochrones'
- * stars from g to K within .2 mag to g - r = .5 and .6 mag for the reddest,
- * always on the bright side in the infrared.
- */
 const HOT = { age: 6.7, metals: -.5, gr: -.274 };
 const starDepth = (gr: number) => Math.max(0, (gr - HOT.gr) / (2.5 / Math.LN10 * (attenuationKLambda(.4686) - K_R)));
 
@@ -159,12 +128,9 @@ export function drawnShares(kinds: FieldInput['kinds'], lut: Float32Array, k: re
   return out;
 }
 
-/** Stars of one cell, brightest anyhow: catalogue records and lights. */
 export interface FieldCell { records: Float32Array; raw: Float32Array; seen: number }
 
-/** Magnitude steps, each with its own cells. */
 const BINS = LAST - FIRST;
-/** Most cells kept, most stars in one. */
 const KEPT = 40000, FULL = 20000;
 // stellar-field.wgsl.
 const ARM_K = 1.5, ARM_MEAN = .367425, OLD_HEIGHT = .68;
@@ -172,13 +138,10 @@ const ARM_K = 1.5, ARM_MEAN = .367425, OLD_HEIGHT = .68;
 export class NearField {
   private readonly cells = new Map<string, FieldCell>();
   private stamp = 0;
-  /** Cell side of each step, scene units. */
   private readonly size: number[];
   private readonly writer = new SplatBufferWriter(1);
-  /** Draws, and those where the density stood over the bound they were drawn from. */
   draws = 0; over = 0;
 
-  /** `far(l)`: how far a star of light l shows at the common limit. Only the size of the cells comes from it. */
   constructor(readonly n: FieldInput, far: (l: number) => number) {
     this.size = Array.from({ length: BINS }, (_, b) => far(lightOf(FIRST + b)) / 6);
   }
@@ -206,7 +169,6 @@ export class NearField {
     }
   }
 
-  /** The accepted look's older stars, all one population: stellar-field.wgsl al_surface and al_disc, its patches at their mean. */
   private accepted(r: number, angle: number, z: number): number {
     const { pattern: t, light, inner = 0 } = this.n, v = Math.min(254.999, r * 64), i = Math.floor(v), f = v - i, q = 20 + 12 * i, n = t[8]!, power = 1.6 / Math.max(t[10]!, .06);
     let ridge = 0;
@@ -225,12 +187,10 @@ export class NearField {
     return [d[0]!, d[1]!];
   }
 
-  /** Hand over the cells that may hold a star seen from `eye` nearer than far(its light), in the parts of space `inside` lets through (centre from the eye, radius). */
   visit(eye: readonly number[], far: (l: number) => number, inside: (x: number, y: number, z: number, radius: number) => boolean, use: (c: FieldCell) => void) {
     this.stamp++;
     for (let b = 0; b < BINS; b++) {
       const s = this.size[b]!, reach = far(lightOf(FIRST + b));
-      // Down a tree of blocks, so that empty space costs little.
       const down = (level: number, x: number, y: number, z: number) => {
         const w = s * 2 ** level, cx = (x + .5) * w - eye[0]!, cy = (y + .5) * w - eye[1]!, cz = (z + .5) * w - eye[2]!, ball = .8661 * w;
         if (Math.sqrt(cx * cx + cy * cy + cz * cz) - ball > reach || !inside(cx, cy, cz, ball)) return;
@@ -249,7 +209,6 @@ export class NearField {
 
   private fill(b: number, ix: number, iy: number, iz: number): FieldCell {
     const s = this.size[b]!, x0 = ix * s, y0 = iy * s, z0 = iz * s, d = new Float64Array(2), max = [0, 0], raw: number[] = [], w = this.writer;
-    // Bound: at the height nearest the plane the density changes little across a cell but for the arms' ridge.
     let low = Infinity, high = -Infinity;
     for (let k = 0; k < 9; k++) { const p = this.warp(x0 + (k % 3) * s / 2, y0 + Math.floor(k / 3) * s / 2); low = Math.min(low, p); high = Math.max(high, p); }
     const near = Math.max(0, z0 - high, low - z0 - s);

@@ -1,6 +1,6 @@
 import { convert, type Frame, type Vec3 } from '../../core/camera/frames';
 import { Shape } from '../debug-picture/scene';
-import type { Cell, Eye, WorldLevel } from '../world-level';
+import type { Cell, Eye, WorldLevel } from '../level/world';
 import type { SettlementSite } from '../../makers/settlements/sites';
 import { buildTownAt, type TownBlockSummary, type TownPlan, type TownPlot } from '../../makers/settlements/town';
 import type { WorldCivilisation, WorldRegionPatch } from '../../makers/settlements/world';

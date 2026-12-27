@@ -15,41 +15,29 @@ import type { VectorSheet } from './lines/vector';
 import { HATCH, PAGE, PEN, UNIT, allRibbons, beaded, beads, cellHeight, fades, lengths, linesOf, penLines, repeats, taper, type StrokesMeta, strength } from './marks/ribbon';
 import { Cells, DOTS, coverOf, dotted, grown } from './marks/tone';
 
-export interface Drawings { dots: Sheet & { /** Longest side of each dot over its cell. */ fill: number[] }; stars: Sheet; hand?: Hand; /** The first engine's sheets: the owner's long strokes, their beads and spurs, and pen lines. */ first?: { strokes: Sheet & { meta: StrokesMeta }; pieces: Sheet; knots: Sheet; cores: Sheet; /** The first engine's stars, for the images in a drawn lens. */ sparks: Sheet; penlines: VectorSheet } }
-export interface Ask { mode: Mode; pen: number; colour: boolean; /** Share of the owner's own drawings among the dots; the rest are grown. */ own: number; wobble: number; /** The owner's whole drawings on top (stage.ts). */ sketch?: 'arms' | 'whole' | 'envelope'; crossing?: 'trail' | 'cosmic' | 'ghost'; /** The deep field in this view (engine/drawn/lines/galaxy/scene.ts FirstSky), or a page of the first engine (engine/drawn/lines/page/picture.ts), which is a picture by itself: then `alone`. */ alone?: boolean; sky?: Sketched; /** `first`: the first engine's dots, a fixed number by chance (engine/drawn/lines/dots.ts). */ dots?: 'light' | 'first'; /** `scans`: the owner's own long strokes along the arms, as the first engine laid them. */ lines?: 'grown' | 'scans'; /** The picture as key.wgsl leaves it; `shown` is then its light. Without it `shown` is the plain picture's. */ keyed?: Picture }
-/** Where a point is on the page, and how far off. What else a projection gives is not read. */
+export interface Drawings { dots: Sheet & {   fill: number[] }; stars: Sheet; hand?: Hand;   first?: { strokes: Sheet & { meta: StrokesMeta }; pieces: Sheet; knots: Sheet; cores: Sheet;   sparks: Sheet; penlines: VectorSheet } }
+export interface Ask { mode: Mode; pen: number; colour: boolean;   own: number; wobble: number;   sketch?: 'arms' | 'whole' | 'envelope'; crossing?: 'trail' | 'cosmic' | 'ghost';   alone?: boolean; sky?: Sketched;   dots?: 'light' | 'first';   lines?: 'grown' | 'scans';   keyed?: Picture }
 export type See = (x: number, y: number, z: number) => [x: number, y: number, depth: number, ...rest: number[]] | null;
 export interface Placed { index: number; x: number; y: number; size: number; form: 'dot' | 'knot' | 'star'; made: boolean }
 
-/** The owner's dots are longer than round: at the same length they hold 0.72 of a disc's ink. Grown ones are drawn as much smaller, so nobody finds them by weight. */
 export const SLIM = .85;
-/** Pixels across for a mark, from its own number: the same at every distance but for a small share of nearness. */
 export function markOf(id: number, big: number, near: number, pen: number, out = 0): { form: 0 | 1 | 2; size: number; ink: number } {
   const v = unit(id, 30), u = unit(id, 20), form = big && v < .035 || v > .988 ? 2 : big && v < .12 ? 1 : 0;
   const size = Math.max(1.6, pen * near * (form === 2 ? 11 + 9 * u * u : form === 1 ? 7 + 6 * u : (2.2 + 4.2 * u ** 2.2) * (1 + .55 * out))); return { form, size, ink: size * size * (form === 2 ? .16 : form === 1 ? .32 : .62) };
 }
-/** The first engine's dot, laid out on a page of 800. */
 const markFirst = (width: number, what: number, near: number, k: number): ReturnType<typeof markOf> => { const form = Math.floor(what) as 0 | 1 | 2, size = Math.max(1.6, width * k * near); return { form, size, ink: size * size * (form === 2 ? .16 : form === 1 ? .32 : .62) }; };
-/** Far from the middle the owner's dots grow and stand apart: 0 inside, 1 outside. Radius in the galaxy's own scale lengths. */
 export const outer = (r: number) => { const t = Math.min(1, Math.max(0, (r - 1) / 2.4)); return t * t * (3 - 2 * t); };
-/** Light on paper: faint light still gets its dots, as in the owner's outskirts. */
 export const faint = (v: number) => v ** .8;
-/** Pen for a page this high: one pixel at 1000 lines, not below 0.4; and the side of a cell. */
 export const penOf = (h: number) => Math.max(.4, h / 1000), cellOf = (pen: number) => Math.max(8, 12 * pen);
-/** A dot of the star field (anchors.ts): its place among its like, and its mark, fine as old stars are. */
 export const standAt = (id: number) => unit(id, 91);
 const standMark = (id: number, near: number, pen: number): ReturnType<typeof markOf> => { const size = Math.max(1.2, (1.7 + 1.7 * unit(id, 20) ** 2.2) * pen * near); return { form: 0, size, ink: .62 * size * size }; };
-/** Light of the keyed picture, its night taken off. */
 export const keyedLight = (p: Picture): Float32Array => Float32Array.from({ length: p.w * p.h }, (_, i) => Math.min(1, Math.max(0, (.2126 * p.rgb[3 * i]! + .7152 * p.rgb[3 * i + 1]! + .0722 * p.rgb[3 * i + 2]! - .036) / .964)));
 export const nearness = (home: number, depth: number) => Math.min(1.35, Math.max(.75, home / depth));
 
-/** How far the disc is tipped from face on, 0 to 90 degrees, and what a unit is on the page. */
 const flatOf = (see: See) => {
   const o = see(0, 0, 0), e = 1e-3, step = [see(e, 0, 0), see(0, e, 0), see(0, 0, e)]; if (!o || step.some(p => !p)) return null; const [x, y, z] = step.map(p => [(p![0] - o[0]) / e, (p![1] - o[1]) / e]) as [number[], number[], number[]];
-  // Pixels a unit: the page's two directions are at right angles, so the three steps hold it twice.
   const scale = Math.sqrt([...x, ...y, ...z].reduce((s, v) => s + v * v, 0) / 2), l = Math.hypot(z[0]!, z[1]!); return { o, scale, sin: Math.min(1, l / scale) };
 };
-/** Towards the eye, for one far off. */
 const toEye = (see: See) => { const o = see(0, 0, 0)!, e = 1e-3, [a, b] = [0, 1].map(c => [see(e, 0, 0)!, see(0, e, 0)!, see(0, 0, e)!].map(p => p[c]! - o[c]!)) as [number[], number[]], n = [a[1]! * b[2]! - a[2]! * b[1]!, a[2]! * b[0]! - a[0]! * b[2]!, a[0]! * b[1]! - a[1]! * b[0]!], l = Math.hypot(...n) || 1; return n.map(v => v / l); };
 /** The first engine's lines on this page, in pixels: strokes to lay as ribbons, beads as stamps, pen lines. Twin of vs_ribbon, vs_bead and vs_hatch in marks.wgsl. */
 interface FirstMarks { ribbons: { k: number; x: Float32Array; y: Float32Array; w: Float32Array; times: number; a: number }[]; beads: { tile: number; x: number; y: number; cos: number; sin: number; size: number; a: number }[]; pens: { ax: number; ay: number; bx: number; by: number; wide: number }[] }
@@ -66,7 +54,6 @@ function firstMarks(w: number, h: number, see: See, home: number, first: FirstSc
     for (const [x0, y0, x1, y1, r] of penLines(penlines, t.tile)) { const X = (a: number, b: number) => cx + long * (ux * a - uy * HATCH.flat * b), Y = (a: number, b: number) => cy + long * (uy * a + ux * HATCH.flat * b); out.pens.push({ ax: X(x0!, y0!), ay: Y(x0!, y0!), bx: X(x1!, y1!), by: Y(x1!, y1!), wide: 2 * Math.max(PEN / 2 * HATCH.pen * k, r! * long * Math.sqrt(HATCH.flat)) }); } }
   return out;
 }
-/** Starlight a tipped disc keeps from its own dust, against face on (kernels/project.ts). */
 export const inclKeep = (cos: number) => { const x = .38 / Math.max(Math.abs(cos), .14); return (1 - Math.exp(-x)) / x / .83195; };
 /** The owner's drawings: twin of vs_pen and vs_stamp. */
 function layPlaced(page: InkPage, w: number, h: number, see: See, home: number, p: Sketched, S: NonNullable<Drawings['first']>, ask: Ask, D: Drawings) {
@@ -77,7 +64,6 @@ function layPlaced(page: InkPage, w: number, h: number, see: See, home: number, 
   const strength = (q: Pen | Stamp) => { if (q.board === 'page') return q.alpha; const f = frame(q); return !f ? 0 : q.alpha * (q.fades ? inclKeep(f.cos) : 1); };
   const stamp = (q: Stamp) => { const a = wanted(q) ? strength(q) : 0, m = a && at(q, q.at); if (!m) return; const own = q.own ? rgbOf(q.own) : ink, sheet = q.sheet === 'dots' ? D.dots : S[q.sheet]; if (q.wide) { const s = q.wide * k * (q.grow ? Math.min(1.6, Math.max(.8, q.grow * unit_ / UNIT / k)) : 1) / (q.sheet === 'dots' ? D.dots.fill[q.tile] ?? 1 : 1); page.stamp(sheet, q.tile, m[0], m[1], s * q.u[0], s * q.u[1], s * q.v[0], s * q.v[1], own, a); return; } const [u, v] = [q.u, q.v].map(e => { const t = at(q, [q.at[0] + e[0], q.at[1] + e[1], q.at[2] + e[2]]) ?? m, x = t[0] - m[0], y = t[1] - m[1], g = q.grow < 0 ? 1 : Math.max(1, 3 * k / Math.max(Math.hypot(x, y), 1e-3)); return [x * g, y * g]; }); page.stamp(sheet, q.tile, m[0], m[1], u![0]!, u![1]!, v![0]!, v![1]!, own, a); };
   page.what = 'drawings'; for (const q of p.stamps) if (q.sheet === 'cores') stamp(q);
-  // Joined lines are laid as one, so that they do not darken where they meet.
   let run: { x: number[]; y: number[]; w: number; a: number } | undefined; const end = () => { if (run) page.stroke({ x: Float32Array.from(run.x), y: Float32Array.from(run.y), w: new Float32Array(run.x.length).fill(run.w), n: run.x.length }, ink, run.a); run = undefined; };
   for (const q of p.pens) { const a = wanted(q) ? strength(q) : 0, s = a && at(q, q.a), t = a && at(q, q.b); if (!s || !t) { end(); continue; } const wide = PEN * q.ps * k; if (!run || Math.hypot(run.x.at(-1)! - s[0], run.y.at(-1)! - s[1]) > .01 || run.a !== a) { end(); run = { x: [s[0]], y: [s[1]], w: wide, a }; } run.x.push(t[0]); run.y.push(t[1]); } end();
   page.what = 'arms'; if (p.quads?.length) { const f = look([0, 0, 0], [0, 0, 0]); for (const q of p.quads) { const c = q.p.map(v => { if (!q.board) return see(...v); return f && [f.o[0] + v[0] * f.scale, f.o[1] + v[1] * f.scale] as const; }); if (c.every(Boolean)) page.quad(S.strokes, q.row, c as unknown as [number, number][], q.from, q.to, ink, q.alpha); } } page.what = 'drawings';
@@ -90,7 +76,6 @@ function layFirst(page: InkPage, w: number, h: number, see: See, home: number, f
   page.what = 'dust'; for (const p of m.pens) page.stroke({ x: Float32Array.of(p.ax, p.bx), y: Float32Array.of(p.ay, p.by), w: Float32Array.of(p.wide, p.wide), n: 2 }, ink, 1); page.what = 'arms';
 }
 
-/** `shown`: the engine's picture, light 0 to 1 as encoded for the screen. `home`: distance at which marks have their plain size. */
 export function drawPoints(page: InkPage, see: See, home: number, scene: DrawnScene, shown: Float32Array, D: Drawings, ask: Ask, tooth?: Float32Array): { placed: Placed[]; cover: Float32Array } {
   const { w, h } = page.size, A = scene.anchors, cells = new Cells(w, h, cellOf(ask.pen)), lift = ask.keyed ? (v: number) => v : faint, most = ask.keyed && dryFor(ask.mode.id) ? .66 / .92 : 1, knee = DOTS[dryFor(ask.mode.id) ? 'dry' : 'ink'], cover = shown.map(v => dotted(most * coverOf(lift(v), true), knee)), placed: Placed[] = [], at: ([number, number, ReturnType<typeof markOf>] | null)[] = [];
   page.press = dryFor(ask.mode.id)?.press ?? 1; cells.wantFrom(cover); const laid = linesOf(ask.mode.id, ask.lines) === 'scans' && !!D.first && !!scene.first, dealt = ask.dots === 'first' ? scene.laid : undefined, free = (i: number) => laid && !!scene.back?.[i];
@@ -111,5 +96,4 @@ export function drawPoints(page: InkPage, see: See, home: number, scene: DrawnSc
   const dry = dryFor(ask.mode.id); if (dry && tooth) settle(page, tooth, Math.sqrt(tooth.length), dry);
   return { placed, cover };
 }
-/** Drawn cover against wanted, RMS over squares of the page. */
 export function toneError(page: InkPage, cover: Float32Array, box = 24): number { let se = 0, n = 0; for (let y = 0; y + box <= page.h; y += box) for (let x = 0; x + box <= page.w; x += box) { let d = 0; for (let v = 0; v < box; v++) for (let u = 0; u < box; u++) { const o = (y + v) * page.w + x + u; d += page.ink[4 * o + 3]! - cover[o]!; } se += (d / box ** 2) ** 2; n++; } return Math.sqrt(se / n); }

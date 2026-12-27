@@ -22,7 +22,6 @@ function host(): Host & { made: string[] } {
     renderer: { universe: null, canPrepare: false, sceneState: () => 'shown' } } as never;
 }
 const until = async (u: Universe, done: () => boolean, most = 400) => { for (let i = 0; i < most && !done(); i++) { u.tick(0.05); await new Promise(r => setTimeout(r, 5)); } expect(done()).toBe(true); };
-/** The search goes on with each picture: draws until this holds, and no picture more. */
 async function drawn(u: Universe, holds: () => void) {
   for (let left = 1000; ; left--) {
     u.tick(0);
@@ -30,14 +29,12 @@ async function drawn(u: Universe, holds: () => void) {
     try { holds(); return; } catch (error) { if (!left) throw error; }
   }
 }
-/** What is asked until the galaxies are there. A slow picture then asks for deeper ones at once, a quick one with the next. */
 class Opening extends Array<Call> {
   universe?: Universe;
   override push(...calls: Call[]) {
     return this.universe?.last.count ? this.length : super.push(...calls);
   }
 }
-/** On a slow machine every look at the clock finds the allowance of a picture spent. */
 const clocks = ['quick', 'slow'] as const;
 const setClock = (clock: typeof clocks[number]) => { let ms = 0; if (clock === 'slow') vi.spyOn(performance, 'now').mockImplementation(() => ms += 1); };
 afterEach(() => { vi.restoreAllMocks(); });
@@ -82,7 +79,6 @@ describe('the scene among the galaxies of the catalogue', () => {
       expect(u.stage.key).toBe(keyOf(HOME)); expect(u.empty).toBe(false); expect(inner.next).toBeNull(); expect(inner.fetching).toBe('');
     }
     expect(seen).toBeGreaterThan(0);
-    // One fetched while the eye was elsewhere is let go when it is no longer the larger.
     inner.next = { ...u.stage, key: near.key, place: { ...u.stage.place, offset: u.stage.place.offset.map(x => x + 30000) } };
     u.tick(0.05); expect(inner.next).toBeNull(); expect(u.stage.key).toBe(keyOf(HOME));
     u.close();
@@ -100,19 +96,16 @@ describe('the scene among the galaxies of the catalogue', () => {
     while (u.travelling && frames++ < 3000) {
       u.tick(0.05); await new Promise(r => setTimeout(r, 0));
       const now = u.eye(), left = apart(now, there);
-      // Never back, and no step longer than the way still to go allows: a change of frame does not move the eye.
       expect(left).toBeLessThan(was + 1e-9); worst = Math.max(worst, apart(last, now) / Math.min(was, apart(start, last) + 0.05));
       if (stages.at(-1) !== u.stage.key) stages.push(u.stage.key);
       last = now; was = left;
     }
     expect(u.travelling).toBe(false); expect(worst).toBeLessThan(0.45);
     await until(u, () => u.stage.key === key && !u.empty);
-    // What it passes close by may be drawn in full on the way.
     expect(stages[0]).toBe(keyOf(HOME)); expect(stages.at(-1)).toBe(key); expect(new Set(stages).size).toBe(stages.length);
     expect(h.params.ages).toBeDefined(); expect(h.obs.universeAt).toBe(key); expect(u.trouble).toBe('');
     const at = u.targets(1)[0]!;
     expect(at.key).toBe(key); expect(Math.abs(at.x - 320)).toBeLessThan(1); expect(Math.abs(at.y - 200)).toBeLessThan(1); expect(at.size).toBeGreaterThan(FULL_PX * 0.4);
-    // Home is a row of the sky again, and coming back brings the very scene that was left.
     await u.flyTo({ galaxy: HOME });
     for (let i = 0; i < 3000 && u.travelling; i++) { u.tick(0.05); await new Promise(r => setTimeout(r, 0)); }
     await until(u, () => u.stage.key === keyOf(HOME) && !u.empty);
@@ -122,7 +115,6 @@ describe('the scene among the galaxies of the catalogue', () => {
   it('picks a galaxy of the sky by its picture, never the one drawn in full', async () => {
     const h = host(), u = new Universe(h, () => fake(), 1);
     await u.open(); await until(u, () => u.last.count > 0);
-    // Far back, with a wide lens, so that others stand in the picture too.
     h.camera.flyPos = [0, -1200 * 12 / 13, 1200 * 5 / 13]; h.camera.fovYDeg = 100;
     const all = u.targets(9), t = all.find(q => q.key !== keyOf(HOME))!;
     h.camera.flyPos = [0, -120 * 12 / 13, 120 * 5 / 13]; const own = u.targets(9).find(q => q.key === keyOf(HOME))!;
@@ -142,7 +134,6 @@ describe('the scene among the galaxies of the catalogue', () => {
   });
   it('sends the points of a turning camera nothing new, and of another lens only their weights', async () => {
     const h = host(), u = new Universe(h, () => fake(), 1); await u.open(); await until(u, () => u.last.magnitude >= u.goal && u.shownTo === u.goal, 3000);
-    // New galaxies come up over FADE_IN_MS, and their weights with them: from then on nothing changes by itself.
     await new Promise(r => setTimeout(r, FADE_IN_MS + 100)); u.tick(0.05);
     const look = (turn: number, focal: number, x = 0) => u.sky({ width: 640, height: 400, focal, rotation: [Math.cos(turn), 0, Math.sin(turn), 0, 1, 0, -Math.sin(turn), 0, Math.cos(turn)], position: [x, 0, 0], unitKpc: 4.7 }, [.65, .55, .45], 5000, { reach2: 1e8 }).points!;
     const a = look(0, 600), b = look(.3, 600), c = look(.3, 900), d = look(.3, 900, 40);
@@ -178,13 +169,10 @@ describe('the scene among the galaxies of the catalogue', () => {
     c.flyPos = [0, -1200 * 12 / 13, 1200 * 5 / 13]; c.fovYDeg = 100;
     await u.open(); await until(u, () => u.last.magnitude >= u.goal && u.shownTo === u.goal, 3000); await new Promise(r => setTimeout(r, 700)); u.tick(0.05);
     const before = on(), straight = [...c.flyQuat!] as typeof c.flyQuat; expect(before.length).toBeGreaterThan(2);
-    // From now on every question is answered with nothing: what was found must stay.
     give = none; const drawn = () => Array.from(u.sky({ width: c.width, height: c.height, focal: cameraFocalPx(c), rotation: cameraRotationMatrix(c), position: cameraEye(c), unitKpc: 4.7 }, [.65], 5000, { reach2: 1e8 }).points!.weights).filter(w => w > 0).length, points = drawn();
     for (let i = 0; i <= 40; i++) { const a = Math.sin(i / 40 * Math.PI) * .9; c.flyQuat = mat3ToQuat([-Math.cos(a), -Math.sin(a), 0, 5 / 13 * Math.sin(a), -5 / 13 * Math.cos(a), -12 / 13, 12 / 13 * Math.sin(a), -12 / 13 * Math.cos(a), 5 / 13]); u.tick(0.05); await new Promise(r => setTimeout(r, 1)); expect(drawn()).toBeGreaterThanOrEqual(points); }
     c.flyQuat = straight; u.tick(0.05); expect(on()).toEqual(before);
-    // Drawn at a quarter for a while: the same galaxies, and nothing asked anew.
     const n = cones().length, goal = u.goal; c.width /= 4; c.height /= 4; u.tick(0.05); expect(u.goal).toBeCloseTo(goal, 9); expect(on()).toEqual(before); c.width *= 4; c.height *= 4; u.tick(0.05); expect(cones()).toHaveLength(n);
-    // A longer lens goes deeper, never less deep.
     c.fovYDeg = 30; await until(u, () => cones().length > n, 50); expect(cones().at(-1)!.cut.magnitude).toBeGreaterThanOrEqual(goal);
     c.fovYDeg = 100; u.tick(0.05); await until(u, () => u.shownTo === u.goal); expect(on()).toEqual(before); expect(u.trouble).toBe('');
     u.close();
@@ -268,7 +256,6 @@ it.each(clocks)('keeps the exact first record, companion search, streamed cone a
     await shelf.settled();
     expect(u.trouble).toBe('');
     u.close();
-    // Each picture on the way may ask for the mean of one more magnitude.
     return [...new Set(Array.from(asked, m => m.method))].filter(m => m !== 'open').sort();
   };
   const cold = ['look', 'mean', 'record', 'stream'];

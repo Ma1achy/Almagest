@@ -1,30 +1,28 @@
 // The rays of the bed of sand (draw/sand.cpp and draw/grain.h of cloud/inner-zoom, line by line; twin: sand.ts). um, from the address. Light: paths of up to 40 corners through clear grains.
-// Electrons: what a detector gets from each place. One sample a pixel and pass, added up while the view stands still; the first pass takes one pixel in sixteen.
 
 struct Sand {
-  eye: vec3f, px: f32,        // on the bed's axes; a pixel's width at the sheet
+  eye: vec3f, px: f32,
   right: vec3f, focal: f32,
-  down: vec3f, lens: f32,     // radius of the lens
-  back: vec3f, sharp: f32,    // way along the axis to where it is sharp
+  down: vec3f, lens: f32,
+  back: vec3f, sharp: f32,
   size: vec2u, pass_no: u32, block: u32,
   lo: vec3f, cell: f32,
   n: vec3u, first_row: u32,
-  sun: vec3f, field: f32,     // width of the view
-  axis: vec3f, beams: f32,    // the way the top of our grain faces; share of the picture that electrons make
+  sun: vec3f, field: f32,
+  axis: vec3f, beams: f32,
   sun_col: vec3f, sun_cos: f32,
-  share: vec4f,               // of quartz, feldspar, scraps, shell, each with those before it
-  share_dark: f32, list: u32, spare: vec2f,   // the same with the dark ones; where in `grid` the lists begin
+  share: vec4f,
+  share_dark: f32, list: u32, spare: vec2f,
 }
 @group(0) @binding(0) var<uniform> sand: Sand;
-@group(0) @binding(1) var<storage, read> grains: array<vec4f>;   // middle, radius
+@group(0) @binding(1) var<storage, read> grains: array<vec4f>;
 @group(0) @binding(2) var<storage, read> ids: array<i32>;
-@group(0) @binding(3) var<storage, read> grid: array<u32>;       // where each cell's list begins; the lists
-@group(0) @binding(4) var<storage, read_write> sum: array<vec4f>;   // light, then electrons
+@group(0) @binding(3) var<storage, read> grid: array<u32>;
+@group(0) @binding(4) var<storage, read_write> sum: array<vec4f>;
 @group(0) @binding(5) var shown: texture_storage_2d<rgba8unorm, write>;
 @group(0) @binding(6) var<storage, read_write> levels: vec4f;
 
 const PLANES = 13u;
-// The grain at hand. All of it follows from its number, its size and its place.
 var<private> held: i32 = -1;
 var<private> gc: vec3f; var<private> gr: f32; var<private> gid: i32; var<private> ga: vec3f; var<private> gb: vec3f; var<private> gn: vec3f; var<private> gax: vec3f; var<private> ground: f32;
 var<private> gp: array<vec4f, 13>; var<private> gd: array<vec4f, 5>; var<private> ge: array<vec3f, 5>; var<private> dents: u32;
@@ -43,7 +41,6 @@ fn take(i: i32) {
     gd[k] = vec4f(n * (0.80 + R - dep), R); ge[k] = n * 0.8 + normalize(o - n * dot(o, n)) * (R * 0.35);
   }
 }
-// 0 quartz, 1 feldspar, 2 scrap of rock, 3 shell, 4 dark heavy mineral, 5 garnet
 fn kind_of(h: i32) -> i32 { let m = u01(hash1(h, 13)); let s = sand.share; return select(select(select(select(select(5, 4, m < sand.share_dark), 3, m < s.w), 2, m < s.z), 1, m < s.y), 0, m < s.x); }
 struct Stone { ab: vec3f, milk: f32, stain: vec3f, n: f32, rough: f32, clear: bool }
 fn stone() -> Stone {
@@ -60,14 +57,12 @@ fn sends(h: i32) -> f32 { let k = kind_of(h); return select(select(select(select
 fn own(p: vec3f) -> vec3f { let e = p - gc; return vec3f(dot(ga, e), dot(gb, e), dot(gn, e)); }
 fn out_of(q: vec3f) -> vec3f { return ga * q.x + gb * q.y + gn * q.z; }
 
-// Small things that sit in cells on the skin: V-shaped blows (0), etch pits (1), chips that stick (2). n: the way out there.
 fn marks(q: vec3f, n: vec3f, size: f32, share: f32, deep: f32, s: i32, form: i32, fp: f32) -> f32 {
   let vis = ramp(1.0, 3.5, size / fp); if (vis <= 0.0) { return 0.0; }
   let c = vec3i(floor(q / size - 0.5)); let ax = beside(n); var o = 0.0;
   for (var k = 0; k < 8; k++) {
     let i = c + vec3i(k & 1, (k >> 1u) & 1, k >> 2u); let h = bitcast<i32>(endh(mixh(mixh(mixh(mixh(0x9e3779b9u, bitcast<u32>(i.x)), bitcast<u32>(i.y)), bitcast<u32>(i.z)), bitcast<u32>(s))));
     if (u01(bitcast<u32>(h)) > share) { continue; }
-    // The cell's corner is taken off first: a place far from the grain's middle would lose what is small.
     let e0 = (q - vec3f(i) * size) - vec3f(u01(hash1(h, 1)), u01(hash1(h, 2)), u01(hash1(h, 3))) * size; let z = dot(e0, n);
     if (abs(z) > 0.5 * size) { continue; }
     let e = e0 - n * z; let x = dot(e, ax.t); let y = dot(e, ax.b); let r = size * (0.12 + 0.24 * u01(hash1(h, 4))); let fade = ramp(0.5, 0.3, abs(z) / size); let an = select(6.2831853 * u01(hash1(h, 5)), 0.0, form == 1);
@@ -78,16 +73,14 @@ fn marks(q: vec3f, n: vec3f, size: f32, share: f32, deep: f32, s: i32, form: i32
   }
   return vis * o;
 }
-// Height of the skin over the plain form.
 fn skin(l: vec3f, p: vec3f, fp: f32) -> f32 {
   let q = own(p); let n = normalize(l / gax); let k = 0.5 + 0.5 * noise(q / 95.0, gid ^ 31); let worn = ramp(0.25, 0.75, k); let id = gid;
   var h = gr * 0.035 * octaves(q, gr * 0.9, gr * 0.2, 1.0, fp, id ^ 1) + 0.42 * (1.0 - 0.75 * worn) * octaves(q, 24.0, 0.9, 1.05, fp, id ^ 2); var stuck = 0.0;
   if (fp < 9.0) { h += 0.5 * marks(q, n, 17.0, 0.5, 0.30, id ^ 41, 0, fp) + marks(q, n, 7.0, 0.32 * (1.2 - worn), 0.32, id ^ 42, 0, fp); }
   if (fp < 2.0) { stuck = marks(q, n, 9.0, 0.10, 0.30, id ^ 43, 2, fp) + marks(q, n, 3.1, 0.16 * k, 0.5, id ^ 44, 2, fp); }
   if (fp < 0.3) { h += marks(q, n, 0.85, 0.30 * worn + 0.05, 0.16, id ^ 45, 1, fp) + marks(q, n, 0.33, 0.22 * worn, 0.10, id ^ 46, 1, fp); stuck += marks(q, n, 0.9, 0.06, 0.45, id ^ 47, 2, fp); h += 0.0045 * octaves(q, 0.9, 0.02, 1.25, fp, id ^ 3); }
-  if (stuck > 0.0) { return h + stuck; }   // chips are other stones: no ledges of this crystal run over them
+  if (stuck > 0.0) { return h + stuck; }
   if (fp < 0.06) {
-    // Trains of ledges of the crystal: risers of 90, 21 and 4 nm.
     let z = dot(p, sand.axis); let rise = vec3f(0.09, 0.021, 0.0042);
     for (var a = 0; a < 3; a++) {
       let H = rise[a]; let w = 0.9 * select(ramp(H * 0.28, H * 0.09, fp), ramp(H * 26.0, H * 9.0, fp), a < 2); if (w <= 0.0) { continue; }
@@ -96,7 +89,6 @@ fn skin(l: vec3f, p: vec3f, fp: f32) -> f32 {
   }
   return h;
 }
-// Under 0 in the solid of the grain at hand. fp: size of a pixel there. Not a true distance; its slope stays under 1.35.
 fn solid(p: vec3f, fp: f32) -> f32 {
   let l = own(p) / gax / gr; var d = dot(gp[0].xyz, l) - gp[0].w;
   for (var cut_i = 1; cut_i < 13; cut_i++) { d = smax(d, dot(gp[cut_i].xyz, l) - gp[cut_i].w, ground); }
@@ -114,20 +106,17 @@ fn side(p: vec3f, fp: f32) -> vec3f {
   let e = max(fp * 0.7, gr * 1e-6);
   return normalize(vec3f(solid(p + vec3f(e, 0.0, 0.0), fp) - solid(p - vec3f(e, 0.0, 0.0), fp), solid(p + vec3f(0.0, e, 0.0), fp) - solid(p - vec3f(0.0, e, 0.0), fp), solid(p + vec3f(0.0, 0.0, e), fp) - solid(p - vec3f(0.0, 0.0, e), fp)));
 }
-// Later corners of light meet the plain cut form, solved exactly. Its normal is blended over the rounded edges.
 fn plain(p: vec3f) -> vec3f {
   let l = own(p) / gax / gr; var best = -1e9; for (var a = 0; a < 13; a++) { best = max(best, dot(gp[a].xyz, l) - gp[a].w); }
   let k = 5.0 / (ground + 0.05); var n = vec3f(0.0); for (var a = 0; a < 13; a++) { n += gp[a].xyz * exp((dot(gp[a].xyz, l) - gp[a].w - best) * k); }
   return normalize(out_of(n / gax));
 }
-// Where the ray goes in and out; x over y: past it.
 fn cut(o: vec3f, d: vec3f) -> vec2f {
   let l = own(o) / gax / gr; let q = vec3f(dot(ga, d), dot(gb, d), dot(gn, d)) / gax / gr; let inn = ground * 0.16; var a = -1e18; var b = 1e18;
   for (var i = 0; i < 13; i++) { let k = dot(gp[i].xyz, q); let e = gp[i].w - inn - dot(gp[i].xyz, l); if (k > 0.0) { b = min(b, e / k); } else if (k < 0.0) { a = max(a, e / k); } else if (e < 0.0) { return vec2f(1.0, 0.0); } }
   return select(vec2f(1.0, 0.0), vec2f(a, b), a <= b && b > 0.0);
 }
 struct Met { t: f32, g: i32 }
-// skip over -2: plain forms only, leaving that grain out.
 fn walk(o: vec3f, d0: vec3f, px: f32, spread: f32, reach: f32, skip: i32) -> Met {
   let d = select(d0, vec3f(1e-9), abs(d0) < vec3f(1e-9)); let a = (sand.lo - o) / d; let b = (sand.lo + vec3f(sand.n) * sand.cell - o) / d;
   let t0 = max(max(max(min(a.x, b.x), min(a.y, b.y)), min(a.z, b.z)), 0.0); let t1 = min(min(min(max(a.x, b.x), max(a.y, b.y)), max(a.z, b.z)), reach);
@@ -160,7 +149,6 @@ fn walk(o: vec3f, d0: vec3f, px: f32, spread: f32, reach: f32, skip: i32) -> Met
 fn sky(d: vec3f) -> vec3f { let t = clamp(d.z, -0.2, 1.0); let c = select(mix(vec3f(0.95, 0.92, 0.9), vec3f(0.30, 0.48, 0.85), pow(max(t, 0.0), 0.45)), vec3f(0.22, 0.19, 0.15), t < 0.0); return c * 0.55 + vec3f(1.0, 0.75, 0.5) * (0.9 * pow(max(dot(d, sand.sun), 0.0), 24.0)); }
 fn fres(c: f32, n: f32) -> f32 { let s2 = (1.0 - c * c) / (n * n); if (s2 >= 1.0) { return 1.0; } let ct = sqrt(1.0 - s2); let a = (c - n * ct) / (c + n * ct); let b = (n * c - ct) / (n * c + ct); return 0.5 * (a * a + b * b); }
 fn rough(n: vec3f, s: f32) -> vec3f { let x = beside(n); let u = max(chance(), 1e-7); let a = 6.2831853 * chance(); let m = s * sqrt(-log(u)); return normalize(n + x.t * (m * cos(a)) + x.b * (m * sin(a))); }
-// Light along one path.
 fn path(o0: vec3f, d0: vec3f, px: f32, spread: f32) -> vec3f {
   var o = o0; var d = d0; var L = vec3f(0.0); var T = vec3f(1.0); var inn = false; var g = -2;
   for (var k = 0; k < 40; k++) {
@@ -191,7 +179,6 @@ fn path(o0: vec3f, d0: vec3f, px: f32, spread: f32) -> vec3f {
   }
   return min(L, vec3f(6.0));
 }
-// Electrons the detector gets from one place: tilt (a longer way inside the layer they escape from), thin edges, the detector's side, those caught again in hollows.
 fn beam(p: vec3f, n: vec3f, view: vec3f, det: vec3f, px: f32, g: i32) -> f32 {
   let c = clamp(-dot(n, view), 0.08, 1.0); let tilt = min(1.0 / c, 3.2) - 1.0; let to_det = 0.5 + 0.5 * dot(n, det); let close = px < 0.4; var open = 0.0; let gives = sends(gid);
   for (var i = 0; i < 10; i++) {
@@ -203,7 +190,7 @@ fn beam(p: vec3f, n: vec3f, view: vec3f, det: vec3f, px: f32, g: i32) -> f32 {
 }
 
 @compute @workgroup_size(8, 8) fn sand_light(@builtin(global_invocation_id) id: vec3u) {
-  let at = id.xy * sand.block + vec2u(0u, sand.first_row);   // the strip that begins at first_row
+  let at = id.xy * sand.block + vec2u(0u, sand.first_row);
   if (any(at >= sand.size)) { return; }
   seed = endh(mixh(mixh(mixh(mixh(0x9e3779b9u, at.x), at.y), sand.pass_no), 77u));
   let q2 = (vec2f(at) + vec2f(chance(), chance()) - 0.5 * vec2f(sand.size)) / sand.focal * sand.sharp; let foc = sand.eye + sand.right * q2.x + sand.down * q2.y - sand.back * sand.sharp; let i = at.y * sand.size.x + at.x;
@@ -212,14 +199,13 @@ fn beam(p: vec3f, n: vec3f, view: vec3f, det: vec3f, px: f32, g: i32) -> f32 {
     sum[i] += vec4f(path(o, normalize(foc - o), 0.0, sand.px / sand.sharp), 1.0);
   }
   if (sand.beams > 0.004) {
-    // The beam comes down along the axis, everywhere alike. It begins near by, where a number of 32 bits still tells a nanometre.
     let high = max(3.0 * sand.field, 1200.0); let d = -sand.back; let h = walk(foc + sand.back * high, d, sand.px, 0.0, 1e18, -2); var v = 0.0;
     if (h.g >= 0) { take(h.g); let p = foc + sand.back * (high - h.t); v = beam(p, side(p, sand.px), d, normalize(sand.right * 0.75 - sand.down * 0.55 + sand.back * 0.3), sand.px, h.g); }
     sum[sand.size.x * sand.size.y + i] += vec4f(vec3f(v), 1.0);
   }
 }
 
-// quartz.py, beam: the electrons' exposure from the middle and the spread of the picture. levels.x: exposure of the light (film.wgsl); y, z: those two.
+// source: cloud/inner-zoom quartz.py (beam)
 @compute @workgroup_size(1) fn sand_levels() {
   let all = sand.size.x * sand.size.y; let step = film_step(sand.size); let light = film_exposure(sand.size, 0.15); if (light > 0.0) { levels.x = light; }
   var bins: array<f32, 96>; var m = 0.0;
@@ -231,7 +217,6 @@ fn beam(p: vec3f, n: vec3f, view: vec3f, det: vec3f, px: f32, g: i32) -> f32 {
   var c = vec3f(0.0); if (sand.beams < 0.996) { c = filmed(cleaned(vec2i(id.xy), sand.size) * levels.x) * (1.0 - sand.beams); }
   if (sand.beams > 0.004) {
     let all = sand.size.x * sand.size.y; var s = sum[all + id.y * sand.size.x + id.x]; if (s.w == 0.0) { let q = id.xy / 4u * 4u; s = sum[all + q.y * sand.size.x + q.x]; }
-    // Counted: some ninety a place at the middle, the same grain as long as the view stands.
     seed = endh(mixh(mixh(0x9e3779b9u, id.x), id.y)); let a = s.x / max(s.w, 1.0) / levels.y; let dice = sqrt(-2.0 * log(max(chance(), 1e-7))) * cos(6.2831853 * chance());
     c += clamp(0.40 + (a + dice * sqrt(max(a, 0.0) / 90.0) - 1.0) * min(0.15 / levels.z, 2.2), 0.0, 1.0) * vec3f(1.0, 1.0, 0.985) * sand.beams;
   }

@@ -1,4 +1,3 @@
-//! Stones and rock faces as solids, and the skin of bare rock. A stone is what planes of break leave of a block, worn on its edges.
 use crate::g::*;
 fn smax(a: f32, b: f32, k: f32) -> f32 { let h = sat(0.5 + 0.5 * (a - b) / k); mix(b, a, h) + k * h * (1.0 - h) }
 #[derive(Clone)] pub struct Stone { pub at: V, pub r: V, pub worn: f32, seed: f32, cuts: Vec<(V, f32)>, pub rough: f32 }
@@ -10,12 +9,10 @@ impl Stone {
         let a = self.rough * (1.0 - 0.75 * self.worn); d * s - a * (0.075 * s * fbm(q * 1.6 + V(self.seed, 0.0, 0.0), 3) + 0.030 * s * (ridge(q * 2.6 + V(0.0, self.seed, 0.0), 3) - 0.6)) - 0.010 * s * fbm(q * 9.0 + V(self.seed, 3.0, 0.0), 2) * (0.3 + a)
     }
 }
-/// Many stones, found by place: each square of ground lists those that come within `CLEAR` of it.
 pub struct Heap { pub all: Vec<Stone>, side: f32, clear: f32, by: std::collections::HashMap<(i32, i32), Vec<u32>> }
 impl Heap {
     pub fn new(all: Vec<Stone>, side: f32) -> Heap { let clear = side * 0.5; let mut by: std::collections::HashMap<(i32, i32), Vec<u32>> = Default::default(); for (n, s) in all.iter().enumerate() { let r = s.r.max() * 1.45 + clear; let c = |v: f32| (v / side).floor() as i32; for j in c(s.at.1 - r)..=c(s.at.1 + r) { for i in c(s.at.0 - r)..=c(s.at.0 + r) { by.entry((i, j)).or_default().push(n as u32) } } } Heap { all, side, clear, by } }
     pub fn near(&self, p: V) -> impl Iterator<Item = &Stone> { self.by.get(&((p.0 / self.side).floor() as i32, (p.1 / self.side).floor() as i32)).into_iter().flatten().map(|n| &self.all[*n as usize]) }
-    /// Distance to the nearest stone, or to where one might be.
     pub fn dist(&self, p: V, most: f32) -> f32 { let mut d = most.min(self.clear); for s in self.near(p) { let c = (p - s.at).len() - s.r.max() * 1.45; if c < d { d = d.min(if c > s.r.max() { c } else { s.dist(p) }) } } if d >= self.clear { most.min(self.clear) } else { d } }
 }
 /// Rock seen close: relief in mm and units of rust, dark mineral and dirt, for a spot and the size of a corner there. Grains are asked in space, never by plan.

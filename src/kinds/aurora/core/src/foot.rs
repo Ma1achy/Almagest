@@ -1,6 +1,4 @@
 //! The footprint: where electrons land, how strong and how energetic, on a flat map at 110 km; x east, y poleward, km (cloud/planet-aurora, foot.py, number for number).
-//! An arc is a sheet of charge with plasma streaming opposite ways on its two sides. That shear rolls it up. Stuart's exact row of vortices is the flow; each map point is traced back
-//! through it for a limited time, and a straight arc is read there. So any moment can be asked for without the ones before.
 pub fn h(i: i64, j: i64, s: i64) -> f64 { let mut n = (i.wrapping_mul(374761393).wrapping_add(j.wrapping_mul(668265263)).wrapping_add(s.wrapping_mul(1274126177))) & 0xffffffff; n = ((n ^ (n >> 13)).wrapping_mul(1274126177)) & 0xffffffff; n = ((n ^ (n >> 16)).wrapping_mul(2246822519)) & 0xffffffff; ((n ^ (n >> 15)) & 0xffffff) as f64 / 16777216.0 }
 fn quint(f: f64) -> f64 { f * f * f * (f * (f * 6.0 - 15.0) + 10.0) }
 /// Value noise, -1 to 1.
@@ -11,7 +9,6 @@ pub fn gn(x: f64, y: f64, s: i64) -> f64 { let (x, y) = (0.8 * x - 0.6 * y, 0.6 
 /// One arc: centre km, half-width km, peak flux mW/m2, energy keV, shear speed km/s, shear half-width km, share of folds, of curls, of rays, seconds of winding, drift km/s, seed, large wander km, reach of folds along x km (0: everywhere).
 pub type Arc = [f64; 14];
 fn wander(x: f64, a: &Arc, t: f64) -> f64 { let s = a[11] as i64; a[0] + (if a[12] > 0.0 { a[12] * (n2(x / 2900.0 + t / 9000.0, 0.5, s + 3) + 0.5 * n2(x / 1100.0, 0.5, s + 4) + 0.28 * n2(x / 480.0 - t / 3000.0, 0.5, s + 5)) } else { 0.0 }) + 34.0 * n2(x / 420.0 + t / 2400.0, 0.5, s) + 9.0 * n2(x / 130.0 + t / 900.0, 0.5, s + 1) + 2.2 * n2(x / 37.0 - t / 400.0, 0.5, s + 2) }
-/// Ray strengths along the arc, mean 1: two overlapping lives of fresh noise, narrow bright peaks, spacing warped so that no comb shows.
 fn rays(s: f64, t: f64, seed: i64, scale: f64) -> f64 { let mut out = 0.0; for k in 0..3usize { let l = scale * [9.0, 2.4, 0.7][k]; let life = [14.0, 5.0, 1.8][k]; let mut p = 0.0;
     for g in 0..2i64 { let c = t / life + 0.5 * g as f64; let i = c.floor(); let f = c - i; let mut u = s / l; let k_ = k as i64; let v = u; u += 0.55 * n2(v / 2.7, 0.61 * i, seed + 90 + k_) + 0.9 * n2(v / 9.1, 0.43 * i, seed + 95 + k_); p += (std::f64::consts::PI * f).sin() * n2(u, 0.37 * i, seed + 31 + 7 * k_ + g + 2 * (i as i64).rem_euclid(9973)); }
     out += p * [0.75, 0.62, 0.42][k]; } (1.35 * out - 0.62).exp() }
@@ -28,7 +25,6 @@ impl Rows {
         for lev in 0..2usize { let (d, sp) = if lev == 0 { (a[5], a[4]) } else { (a[5] * 0.2, a[4] * 0.62) }; let y_ = q.abs() / d; if y_ > 9.0 { continue; } let e = self.read(o, f, 1 + 2 * lev); let ph = x / d + self.read(o, f, 2 + 2 * lev); let g = y_.exp(); let (ch, sh) = (0.5 * (g + 1.0 / g), 0.5 * (g - 1.0 / g)); let w = sp * e * (-y_ * y_ / 36.0).exp() / (ch - e * ph.cos()); u += 1.2 * w * if q > 0.0 { sh } else { -sh }; v -= w * ph.sin(); } (u, v) }
 }
 #[derive(Clone, Copy)] pub struct Lay { pub nx: usize, pub ny: usize, pub x0: f64, pub y0: f64, pub dx: f64 }
-/// Where each map point was a[9] seconds ago under one arc's flow: along the arc, and distance from its centre line; NaN out of reach.
 pub fn back(m: &Lay, a: &Arc, t: f64) -> Vec<[f32; 2]> { let turn = a[4] / a[5]; let n = if a[9] > 0.0 && (a[6] > 0.0 || a[7] > 0.0) { (a[9] * turn * 1.2).max(6.0).min(26.0) as usize } else { 0 }; let step = a[9] / n.max(1) as f64; let x0 = m.x0 - 150.0; let r = rows(a, t, step, n, x0, (m.nx as f64 * m.dx + 302.0) as usize); let far = (if n > 0 { 4.5 * a[5] } else { 0.0 }) + 5.0 * a[1] + 3.0 * m.dx;
     let mut out = vec![[f32::NAN; 2]; m.nx * m.ny]; for j in 0..m.ny { for i in 0..m.nx { let (mut x, mut y) = (m.x0 + i as f64 * m.dx, m.y0 + j as f64 * m.dx); let f = x - x0; let c = f as usize; let g = f - c as f64; if (y - r.read(c, g, 0)).abs() > far { continue; }
         for k in 0..n { let (u, v) = r.vel(x, y, 2 * k, a); let (u, v) = r.vel(x - 0.5 * step * u, y - 0.5 * step * v, 2 * k + 1, a); x -= step * u; y -= step * v; } let (o, g) = r.at(2 * n, x); out[j * m.nx + i] = [x as f32, (y - r.read(o, g, 0)) as f32]; } } out }
@@ -49,16 +45,15 @@ pub fn broad(m: &Lay, t: f64, dif: [f64; 4], patch: [f64; 4], veil: f64, seed: i
         let v = if veil > 0.0 { veil * (1.0 + 0.5 * gn(x / 170.0, y / 60.0 + t / 2000.0, seed + 18)) / (1.0 + (-(y - dif[1]) / 25.0).exp()) } else { 0.0 }; let o = &mut map[j * m.nx + i]; o[2] = v as f32; o[3] = d as f32; } } map }
 pub fn fill(m: &Lay, arcs: &[Arc], t: f64, dif: [f64; 4], patch: [f64; 4], veil: f64, seed: i64, smooth: bool) -> Vec<[f32; 4]> {
     let mut map = if smooth { broad(m, t, dif, [0.0; 4], veil, seed) } else { vec![[0f32; 4]; m.nx * m.ny] };
-    if patch[0] > 0.0 { /* pulsating patches: hard electrons (25 keV), so a thin low layer with crisp edges */ let p = broad(m, t, [0.0, dif[1], dif[2], 0.0], patch, 0.0, seed); for (o, q) in map.iter_mut().zip(&p) { o[0] += q[3]; o[1] += (q[3] as f64 * 4.64) as f32; } }
+    if patch[0] > 0.0 {   let p = broad(m, t, [0.0, dif[1], dif[2], 0.0], patch, 0.0, seed); for (o, q) in map.iter_mut().zip(&p) { o[0] += q[3]; o[1] += (q[3] as f64 * 4.64) as f32; } }
     for (k, a) in arcs.iter().enumerate() { let p = back(m, a, t); lay(&mut map, &p, m, a, t, k); } map }
 fn step(a: f64, b: f64, x: f64) -> f64 { let q = ((x - a) / (b - a)).max(0.0).min(1.0); q * q * (3.0 - 2.0 * q) }
-/// Storm clock (wind.py, substorm): growth in 60 min, brightening in 3, expansion in 30 to 60, recovery in 2 h.
+// source: cloud/planet-aurora wind.py (substorm)
 #[derive(Clone, Copy)] pub struct Phase { pub minutes: f64, pub growth: f64, pub bright: f64, pub fold: f64, pub expand: f64, pub patches: f64, pub end: f64 }
 pub fn substorm(t: f64) -> Phase { let m = t / 60.0; let s = |a, b| step(a, b, m); Phase { minutes: m, growth: s(-60.0, 0.0), bright: s(-0.5, 2.5) * (1.0 - 0.6 * s(25.0, 70.0)), fold: s(0.0, 5.0) * (1.0 - s(35.0, 80.0)), expand: s(1.0, 30.0), patches: s(25.0, 60.0) * (1.0 - s(120.0, 180.0)), end: s(60.0, 150.0) } }
-/// The arcs of that clock: quiet ones move equatorward in growth, the lowest brightens, folds and spreads poleward.
 pub fn storm_arcs(p: &Phase, seed: u64, y0: f64, n: usize) -> Vec<Arc> { let mut r = crate::random::Rng::new(&[seed, 3]); (0..n).map(|k| { let young = k == 0; let kf = k as f64; let y = y0 + kf * r.uniform(28.0, 55.0) - 40.0 * p.growth * (1.0 - 0.4 * kf / n as f64) + p.expand * (30.0 + 95.0 * kf * r.uniform(0.5, 1.0)); let b = p.bright;
     let flux = if young { 17.0 } else { r.uniform(1.5, 6.0) } * (1.0 + b * if young { 12.0 } else { r.uniform(5.0, 16.0) }) * (1.0 - 0.85 * p.end); let act = p.fold * if young { 1.0 } else { r.uniform(0.4, 1.0) };
     [y, r.uniform(5.0, 9.0) * (1.0 - 0.82 * b), flux, 4.0 + 13.0 * b * r.uniform(0.6, 1.0), 0.35 + 3.0 * act, r.uniform(5.0, 9.0) * (1.0 + 0.9 * act), act * 0.95, (0.15 + act).min(1.0), (0.12 + 0.85 * b).min(0.95), (p.minutes.max(0.0) * 60.0).min(1.0) * (18.0 + 34.0 * act), r.uniform(-0.5, 0.5) - 1.4 * act, (seed * 100 + k as u64 * 13) as f64, 0.0, 0.0] }).collect() }
-/// Many rayed sheets close together, as at the poleward edge of a break-up: overhead they make a corona (scenes.py, crowd).
+// source: cloud/planet-aurora scenes.py (crowd)
 pub fn crowd(p: &Phase, seed: u64, n: usize) -> Vec<Arc> { let mut a = storm_arcs(p, seed, 0.0, n); let mut r = crate::random::Rng::new(&[seed]); let mut col = |a: &mut Vec<Arc>, c: usize, f: &mut dyn FnMut(&mut crate::random::Rng, usize) -> f64| for (k, q) in a.iter_mut().enumerate() { q[c] = f(&mut r, k); };
     col(&mut a, 0, &mut |r, k| -62.0 + 157.0 * k as f64 / (n - 1) as f64 + r.uniform(-8.0, 8.0)); col(&mut a, 1, &mut |r, _| r.uniform(1.5, 4.0)); col(&mut a, 2, &mut |r, _| r.uniform(25.0, 90.0)); col(&mut a, 3, &mut |r, _| r.uniform(2.5, 7.0)); for q in a.iter_mut() { q[5] *= 0.6; q[6] *= 0.8; q[8] = 0.97; q[9] *= 0.5; } a }

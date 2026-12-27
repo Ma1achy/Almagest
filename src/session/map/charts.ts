@@ -1,0 +1,119 @@
+import { cameraEye, type CameraState } from '../../core/camera/state';
+import type { Frame, Vec3 } from '../../core/camera/frames';
+import { smoothstep01 } from '../../core/math/smooth';
+import { cameraIn } from '../../core/camera/view-axes';
+import type { BareRequest } from '../../engine/frame/choice';
+import { systemReachM } from '../../engine/worlds/system/reach';
+import { faded } from '../../engine/debug-picture/cells';
+import { Shape, type FlatScene } from '../../engine/debug-picture/scene';
+import { heatColour, planetColour, systemMarkPx, type ChartedBodies } from '../../engine/level/system';
+import type { Cell, Eye, WorldLevel } from '../../engine/level/world';
+import type { Moment } from '../../universe/time/clock';
+import type { StarSystem } from '../../universe/systems/record';
+import { systemMap } from '../map/system';
+import { moonColour, shipColour } from '../map/ink';
+import { SystemNames } from '../map/names';
+import { SystemPaths } from '../map/paths';
+import { SystemRows } from '../map/rows';
+
+interface Chart extends ChartedBodies {
+  record: StarSystem;
+  radiusM: number;
+  paths?: SystemPaths;
+  names: SystemNames;
+  signs: SystemRows;
+}
+interface ChartCell extends Cell {
+  chart: Chart; frame: Frame; camera: CameraState; distanceM: number;
+}
+
+// source: flat-stars.ts catalogue point
+const POINT_PX = 2;
+const origin: Vec3 = [0, 0, 0];
+
+export class SystemCharts implements WorldLevel<ChartCell> {
+  readonly byFrame = new Map<string, Chart>();
+  private readonly earlier: SystemNames[] = [];
+  private layout = 0;
+  private time?: Moment;
+
+  constructor(private readonly make = systemMap) {}
+
+  private update(records: ReadonlyMap<string, StarSystem>) {
+    for (const id of this.byFrame.keys()) if (!records.has(id)) this.byFrame.delete(id);
+    for (const [id, record] of records) {
+      if (this.byFrame.get(id)?.record === record) continue;
+      this.byFrame.set(id, { record, radiusM: systemReachM(record), spheres: new Map(), resolved: new Set(),
+        names: new SystemNames(), signs: new SystemRows('marks', 'letters') });
+    }
+  }
+
+  begin(data: BareRequest) {
+    if (data.systemRecords) this.update(data.systemRecords);
+    if (data.systemRecords || data.viewChanged || data.bodies !== undefined || this.time !== data.time) this.layout++;
+    this.time = data.time;
+    this.earlier.length = 0;
+    for (const chart of this.byFrame.values()) {
+      chart.spheres.clear();
+      chart.resolved.clear();
+    }
+  }
+
+  *here(_: Cell, eye: Eye) {
+    for (const frame of eye.frames.known) {
+      const chart = this.byFrame.get(frame.id);
+      if (!chart) continue;
+      const camera = cameraIn(eye.camera, eye.frames, frame);
+      yield { address: eye.address + '/' + frame.id, chart, frame, camera, distanceM: Math.hypot(...cameraEye(camera)) };
+    }
+  }
+
+  size({ chart, distanceM }: ChartCell) { return { radiusM: chart.radiusM, distanceM, errorM: 0 }; }
+  children() { return []; }
+
+  flat({ chart, frame, camera }: ChartCell, { time, focalPx }: Eye, out: FlatScene, radiusPx: number) {
+    const space = out.space(frame), { record, spheres, resolved, signs, names } = chart;
+    // source: from the catalogue point's radius to room for five mark widths beside a mark
+    const share = smoothstep01(POINT_PX / 2, 6 * systemMarkPx, radiusPx);
+    const visible = Math.round(share * 255);
+    if (visible) {
+      if (chart.paths?.time !== time) chart.paths = new SystemPaths(time, this.make(record, time));
+      chart.paths.draw(out, space, share);
+    }
+    if (signs.keep(out, space, this.layout)) {
+      if (visible) this.earlier.push(names);
+      return;
+    }
+    if (visible < 255) {
+      const sun = record.bodies.find(b => b.kind === 'star' && b.temperature > 0);
+      if (sun && !resolved.has(sun.id)) {
+        if (out.owners) out.by = sun.id + ' ' + sun.name;
+        out.mark(space, ...origin, faded(heatColour(sun.temperature), 1 - share), POINT_PX, POINT_PX);
+        out.by = '';
+      }
+    }
+    if (!visible) { signs.finish(); return; }
+    const { bodies, ships } = chart.paths!.map;
+    names.begin();
+    for (const [i, body] of bodies.entries()) {
+      const source = record.bodies[i]!, sphere = spheres.get(body.id);
+      const star = body.kind === 'star', moon = body.kind === 'moon';
+      if (star && !source.temperature && !sphere) continue;
+      const radiusM = sphere?.radiusM ?? body.radius;
+      const colour = star ? heatColour(sphere?.temperatureK ?? source.temperature) : moon ? moonColour : planetColour;
+      const shape = star ? Shape.cross : moon ? Shape.diamond : Shape.disc;
+      if (out.owners) out.by = body.id + ' ' + body.name;
+      if (!resolved.has(body.id)) out.mark(space, ...body.at, faded(colour, share), 0, systemMarkPx, shape, 2 * radiusM);
+      names.add(camera, focalPx, body.at, radiusM, body.name, colour, share, moon ? source.orbit?.a : undefined);
+    }
+    for (const ship of ships) {
+      if (out.owners) out.by = ship.id + ' ' + ship.label;
+      out.mark(space, ...ship.at, faded(shipColour, share), 0, systemMarkPx, Shape.square);
+      names.add(camera, focalPx, ship.at, 0, ship.label, shipColour, share);
+    }
+    out.by = '';
+    names.draw(out, space, camera, this.earlier);
+    this.earlier.push(names);
+    signs.finish();
+  }
+}

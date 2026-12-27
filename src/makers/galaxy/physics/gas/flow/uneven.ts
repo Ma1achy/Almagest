@@ -1,14 +1,4 @@
-/**
- * Uneven galaxies (docs/ports/port-galaxies.md): what makes one disc differ from the even pattern of its type. A few causes are
- * drawn first, from the seed alone, and everything reads them: gas, dust, births, the older stars' arms. `uneven` scales the
- * departures and never the draws: 0 the even disc, 1 spread like measured discs, 2 doubled; the same seed is the same galaxy
- * at every setting. Taken over from backup/asymmetry (lopsided discs, arms of their own, bars off centre, forks) and
- * cloud/galaxy-real (arms along their length, torn layer, turning bar lanes).
- *
- * Arms' pitch and phase, and the warp, enter where the scene is made (galaxy-field.ts), so all code that asks for an arm or
- * the mid-plane has them. The rest is one table over the disc: factors on gas and on starlight, and the layer's height. The gas
- * maps and the star map are multiplied by it once, when they are made (uneven-gpu.ts); points take it at their place.
- */
+// source: branches backup/asymmetry and cloud/galaxy-real
 import { randF32 } from '../../../../../core/random/rng';
 import { STREAM_PHOTO_VARIATION } from '../../../../../core/stream/names';
 import { gamerNoise } from '../../dust/gamer';
@@ -23,25 +13,19 @@ import type { ProceduralGalaxyParams } from '../../../types';
  * collected in backup/asymmetry and cloud/galaxy-real [SECONDHAND]. A: assumed, no measurement found.
  */
 export const UNEVEN = {
-  /** Amplitude of the old disc's m = 1 at 2.5 scale lengths, lognormal: median, spread of ln, most. */
   lopsided: [.05, .8, .45],
-  /** Winding of its phase, rad per e-fold of radius: median, spread of ln. */
   winding: [1, 1, 5],
-  /** Share of discs with a warp; its angle, degrees, from 1 to 6. */
   warped: .5, warpDegrees: [1, 6],
-  /** Pitch from arm to arm over the mean: two-armed and other discs. */
   pitch: [.1, .2],
-  /** Strength from arm to arm (ln), two-armed and other discs; along an arm (ln), over so many kpc (A). */
+  // source: ESTIMATE (run in ln, kpc)
   strength: [.12, .25], run: [.38, 5],
-  /** Width from arm to arm and along an arm (ln) (A). */
   width: [.12, .2],
-  /** Gaps an arm at 1, their length along it, kpc (A). */
+  // source: ESTIMATE
   gaps: 1, gapKpc: [.6, 1.8],
-  /** Share of arms with a fork, and its strength over the arm's (A). */
   forks: .5, fork: [.45, .8],
   /** Bar off the disc's centre, kpc: only in light, late discs. */
   offset: [.25, .5, 1.5],
-  /** Part of the molecular layer's rms height that is displacement of whole patches, kpc at most, patches' size kpc (A). */
+  // source: ESTIMATE (kpc max, kpc patch size)
   torn: [.6, .09, 1.6],
 } as const;
 
@@ -49,43 +33,34 @@ const ID = 8200;
 const draw = (seed: number, id: number, lane = 0) => randF32(seed, STREAM_PHOTO_VARIATION, ID + id, lane);
 const normal = (seed: number, id: number, lane = 1) => Math.max(-2.5, Math.min(2.5, Math.sqrt(-2 * Math.log(Math.max(1e-7, draw(seed, id, lane)))) * Math.cos(2 * Math.PI * draw(seed, id, lane + 1))));
 
-/** Strength of the departures. The Milky Way's disc is measured, so none there. */
 export const unevenScale = (p: ProceduralGalaxyParams) => p.scaffoldOnly || (p.localBubble ?? 0) > 0 ? 0 : Math.max(0, Math.min(3, p.uneven ?? 0));
 
-/** The scene's parameters with its drawn warp. Never less than was asked for, and the same when asked twice. */
 export function unevenParams(p: ProceduralGalaxyParams): ProceduralGalaxyParams {
   const s = unevenScale(p);
   if (!s) return p;
   const seed = p.seed >>> 0, [lo, hi] = UNEVEN.warpDegrees;
   const angle = draw(seed, 9) < UNEVEN.warped ? lo + (hi - lo) * draw(seed, 10) : 0;
-  // The scene's warp rises as strength times the square of the way past the edge: an angle over a scale length of 1 / SCENE_RD.
   const slope = s * Math.tan(angle * Math.PI / 180) / (2 * SCENE_RD);
   return slope > (p.warpStrength ?? 0) ? { ...p, warpStrength: slope, warpAngleDeg: p.warpStrength ? p.warpAngleDeg : 360 * draw(seed, 11) } : p;
 }
 
-/** Pitch and phase of each arm, in place. */
 export function unevenArms(p: ProceduralGalaxyParams, arms: ArmVariation[]): void {
   const s = unevenScale(p);
   if (!s) return;
   const seed = p.seed >>> 0, many = smoothstep01(2, 3, p.arms), sigma = UNEVEN.pitch[0] + many * (UNEVEN.pitch[1] - UNEVEN.pitch[0]);
   const z = arms.map((_, k) => normal(seed, 20 + k)), mean = z.reduce((a, b) => a + b, 0) / arms.length;
   arms.forEach((a, k) => {
-    // Relative to the mean, or the setting would wind the whole galaxy up.
     a.pitchMult *= Math.exp(Math.max(-.5, Math.min(.5, s * sigma * (z[k]! - (arms.length > 1 ? mean : 0)))));
     a.phase += Math.max(-.5, Math.min(.5, .5 * s * sigma * normal(seed, 30 + k)));
   });
 }
 
 export const UNEVEN_R = 192, UNEVEN_PHI = 384, UNEVEN_REACH = 8;
-/** Rows of the radius, even from 0 to UNEVEN_REACH, times cells of azimuth. */
 export interface UnevenTable {
-  /** [factor on gas, factor on the older disc's light, height of the cold layer (scene units), factor on births], by radius then azimuth. */
   cells: Float32Array;
-  /** Where the disc's own centre lies at each radius (x, y): the bar, bulge and halo stay at 0. */
   shift: Float32Array;
 }
 
-/** A smooth random function of length, rms 1. */
 const along = (x: number, seed: number, id: number) => gamerNoise(x + 17.3 * (id + 1), .5 + (seed % 977) * .37, id + .5) / .2863;
 
 export function unevenTable(ctx: GalaxyStructureContext, layerKpc: (kpc: number) => number, armAngle: (ctx: GalaxyStructureContext, arm: number, r: number) => number): UnevenTable | null {
@@ -93,10 +68,8 @@ export function unevenTable(ctx: GalaxyStructureContext, layerKpc: (kpc: number)
   if (!s || ctx.wEllip > .95) return null;
   const seed = p.seed >>> 0, k = ctx.units.kpcPerUnit, nR = UNEVEN_R, nF = UNEVEN_PHI, turn = 2 * Math.PI, d1 = SCENE_RD;
   const cells = new Float32Array(4 * nR * nF), shift = new Float32Array(2 * nR), n = ctx.arms.length;
-  // The disc's m = 1: weak inside a scale length, whole past three, further in extent beyond.
   const A = Math.min(UNEVEN.lopsided[2], UNEVEN.lopsided[0] * Math.exp(UNEVEN.lopsided[1] * normal(seed, 1)) * (1 + .4 * ctx.wFlocc)), amp = Math.min(1, 2 * s * A), phi1 = turn * draw(seed, 5);
   const wind = (draw(seed, 6) < .7 ? ctx.winding : -ctx.winding) * Math.min(UNEVEN.winding[2], UNEVEN.winding[0] * Math.exp(UNEVEN.winding[1] * normal(seed, 7)));
-  // Arms, where the scene has any that count.
   const many = smoothstep01(2, 3, p.arms), body = Math.min(1, p.arms) * smoothstep01(0, .3, p.armStrength) * (1 - .75 * ctx.wFlocc), sin = Math.sin(Math.atan(ctx.tanPitch));
   const start = Math.max(.18, ctx.wBar * p.barLen), light = 1 - smoothstep01(9.6, 10.5, Math.log10(Math.max(1, p.intrinsicLum1e6LsunR * 2e6)));
   const sigma = UNEVEN.strength[0] + many * (UNEVEN.strength[1] - UNEVEN.strength[0]);
@@ -107,7 +80,6 @@ export function unevenTable(ctx: GalaxyStructureContext, layerKpc: (kpc: number)
   });
   const forks = ctx.armBranches.filter((b, i) => b.parentArmIdx < Math.max(1, p.arms) && draw(seed, 60 + i) < .5 * UNEVEN.forks * s)
     .map((b, i) => ({ ...b, gain: Math.min(1, s) * (UNEVEN.fork[0] + (UNEVEN.fork[1] - UNEVEN.fork[0]) * draw(seed, 70 + i)) }));
-  // Bars stand off the centre of light, late discs.
   const off = Math.min(UNEVEN.offset[2], s * UNEVEN.offset[0] * Math.exp(UNEVEN.offset[1] * normal(seed, 15))) * light * ctx.wBar / k + .06 * amp;
   const offAt = phi1 + .5 * normal(seed, 17);
   const [torn, tornMost, patch] = UNEVEN.torn, tear = Math.min(1.4, s) * torn;
@@ -138,7 +110,6 @@ export function unevenTable(ctx: GalaxyStructureContext, layerKpc: (kpc: number)
       let arm = 0;
       for (let a = 0; a < n; a++) {
         let x = phi - centre[a]!; x -= turn * Math.round(x / turn);
-        // About a kiloparsec either side, never past half the way to the next arm.
         const wide = Math.min(.9 / kpc / sin, .45 * Math.PI / n);
         const near = Math.exp(-.5 * (x / wide) ** 2), core = Math.exp(-.5 * (x / (wide * width[a]!)) ** 2);
         arm += near * (gain[a]! - 1) + .5 * (core - near) * gain[a]!;
@@ -155,7 +126,6 @@ export function unevenTable(ctx: GalaxyStructureContext, layerKpc: (kpc: number)
       row[o + 3] = Math.exp(2 * lop * m1) * own ** 1.4;
       sums[0]! += row[o]!; sums[1]! += row[o + 1]!; sums[2]! += row[o + 3]!;
     }
-    // Every ring keeps what it had: the factors move gas and light round it, never to another radius.
     for (let j = 0; j < nF; j++) {
       const o = 4 * j, to = 4 * (i * nF + j);
       cells[to] = row[o]! * nF / sums[0]!; cells[to + 1] = row[o + 1]! * nF / sums[1]!;
@@ -167,7 +137,6 @@ export function unevenTable(ctx: GalaxyStructureContext, layerKpc: (kpc: number)
   return { cells, shift };
 }
 
-/** The table at a place of the disc: its four values, and where the disc's centre lies there. */
 export function unevenAt(t: UnevenTable, x: number, y: number): { gas: number; stars: number; height: number; births: number; shift: [number, number] } {
   const u = Math.min(UNEVEN_R - 1.001, Math.max(0, Math.hypot(x, y) / UNEVEN_REACH * UNEVEN_R - .5)), v = (Math.atan2(y, x) / (2 * Math.PI) + 1) * UNEVEN_PHI - .5;
   const i = Math.floor(u), f = u - i, j = Math.floor(v), g = v - j, a = j % UNEVEN_PHI, b = (j + 1) % UNEVEN_PHI;
@@ -175,7 +144,6 @@ export function unevenAt(t: UnevenTable, x: number, y: number): { gas: number; s
   const s = (c: number) => (1 - f) * t.shift[2 * i + c]! + f * t.shift[2 * i + 2 + c]!;
   return { gas: at(0), stars: at(1), height: at(2), births: at(3), shift: [s(0), s(1)] };
 }
-/** Heights of the torn layer over radii r0 to r1: the least and the most (scene units), and how far the disc's centre lies off there. */
 export function unevenBounds(t: UnevenTable, r0: number, r1: number): [number, number, number] {
   const row = (r: number) => Math.min(UNEVEN_R - 1, Math.max(0, Math.floor(r / UNEVEN_REACH * UNEVEN_R - .5)));
   let lo = 0, hi = 0, off = 0;

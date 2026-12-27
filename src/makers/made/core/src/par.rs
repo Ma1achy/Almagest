@@ -1,4 +1,3 @@
-//! Many hands where there are any. In the browser one after the other: the makers' parts do not wait for one another, so the outcome is the same.
 #[cfg(not(target_arch = "wasm32"))] pub use std::thread::scope;
 #[cfg(target_arch = "wasm32")] pub struct Scope;
 #[cfg(target_arch = "wasm32")] impl Scope { pub fn spawn<F: FnOnce() -> T, T>(&self, f: F) { f(); } }

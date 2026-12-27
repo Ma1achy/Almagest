@@ -1,8 +1,7 @@
-import { onSite, type KindScene } from '../../engine/scene';
+import { onSite, type KindScene } from '../../engine/things/scene';
 import { type Copy, type Thing, item, shapesOf } from '../../makers/craft/laid/kind';
 import { recordOf, worksMaker } from '../../makers/made/works/index';
 
-/** The things of an old picture on a level site; the whole place, with its land and plants, is a scene of src/makers/made/works/stage.ts. */
 function of(view: string, name: string, like: string): KindScene<Thing, Copy> {
   let made: ReturnType<typeof item>[] | undefined; const o = () => recordOf(view), v = () => o().view as { sun?: [number, number]; size?: [number, number] } | undefined;
   const a = () => o().to[0] * Math.PI / 180, e = () => o().to[1] * Math.PI / 180, size = () => v()?.size ?? [1600, 1000];

@@ -1,10 +1,7 @@
 import { C, EV, H, KB, MP, MSUN, assertInDomain, evOfNu, integrateLog, planck } from '../../../../core/light/spectrum-domain';
 import { freeFreeEmissivity } from './freefree';
 
-// Thermal and compact sources beyond the stars, dust and H II regions the
-// renderer already draws.
 
-// ---------------------------------------------------------------- hot gas
 /**
  * Emission of 0.5-2 keV X-rays by the Milky Way's hot halo gas, erg cm^3 s^-1
  * per n_e n_H, from the measured brightness and emission measure themselves:
@@ -27,7 +24,6 @@ export function lineDeficit() {
   return haloSoftEmissivity() / integrateLog((nu) => hotGasContinuum(nu, HALO_GAS.T), a, b);
 }
 
-// ---------------------------------------------------------------- X-ray binaries
 /**
  * Milky Way X-ray binaries, 2-10 keV: 5e28 erg/s per solar mass of stars
  * (low-mass donors) and 5e37 erg/s per solar mass per year of star formation
@@ -37,7 +33,7 @@ export function lineDeficit() {
  * luminosity function as point sources.
  */
 export const XRB = { perMsun: 5e28, perSfr: 5e37 } as const;
-/** Cut-off power laws, photon index and e-fold (keV): round values for bright low-mass and for pulsar systems. */
+// source: ESTIMATE, round bright LMXB/HMXB values (keV)
 const XRB_SHAPE = { lmxb: [1.7, 8], hmxb: [1.0, 20] } as const;
 /** L_nu of a binary population of 2-10 keV luminosity l, erg s^-1 Hz^-1. Emitted spectrum, before gas absorption; zero below 0.1 keV, where no shape is measured. */
 export function xrayBinarySpectrum(nu: number, kind: keyof typeof XRB_SHAPE, l: number) {
@@ -49,8 +45,6 @@ export function xrayBinarySpectrum(nu: number, kind: keyof typeof XRB_SHAPE, l: 
   return l * f(keV) / integrateLog(f, 2, 10) * H / (1e3 * EV);
 }
 
-// ---------------------------------------------------------------- dust beyond 1 mm
-/** A_V / tau_353 used by the renderer's named clouds (local-ism.json): 3.1 x 1.49e4. */
 const TAU_V_PER_TAU353 = 3.1 * 1.49e4 / 1.0857;
 /**
  * Spinning dust intensity per tau_V, erg s^-1 cm^-2 sr^-1 Hz^-1. Amplitude:
@@ -66,9 +60,7 @@ export function spinningDust(nu: number) {
   return 2 * KB * 8.3 * n0 * n0 / (C * C) / TAU_V_PER_TAU353 * shape(nu) / shape(n0);
 }
 
-/** Thermal dust spectrum carried past 1 mm: j_nu there times this ratio (kappa ~ nu^beta, Planck at T). */
 export const dustTail = (nu: number, nu0: number, T: number, beta: number) =>
   (nu / nu0) ** beta * planck(nu, T) / planck(nu0, T);
 
-/** Hydrogen nuclei in a gas mass that includes helium (factor 1.36), solar masses. */
 export const hydrogenNuclei = (msun: number) => msun * MSUN / (1.36 * 1.00728 * MP);

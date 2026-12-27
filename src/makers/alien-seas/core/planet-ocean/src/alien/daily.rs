@@ -1,14 +1,9 @@
-//! The daily climb: drifting eaters stay where the light is as dim as they can bear, so they rise at dusk to feed and sink at dawn. The depth of one
-//! light level follows the star's height; a layer follows that depth no faster than it can swim (measured: some 3 to 8 cm/s). No memory is needed:
-//! the last day and a half is run through again from noon for any moment asked for, in steps of five minutes.
 use crate::core::*;
-#[derive(Clone, Copy, Debug)] pub struct Daily { /** length of the day, s */ pub day: f32, /** sine of the star's height at noon, and at midnight below */ pub noon: f32, /** loss of light with depth in the best band, 1/m */ pub k: f32, /** light it keeps to, over noon light above the water */ pub keep: f32, /** fastest climb, m/s */ pub pace: f32, /** never above or below, m */ pub top: f32, pub deep: f32 }
+#[derive(Clone, Copy, Debug)] pub struct Daily { /** length of the day, s */ pub day: f32,   pub noon: f32, /** loss of light with depth in the best band, 1/m */ pub k: f32,   pub keep: f32, /** fastest climb, m/s */ pub pace: f32, /** never above or below, m */ pub top: f32, pub deep: f32 }
 impl Daily {
-    /// Light above the water at `hour` (0..24 of this day), over a high star: direct light by its height; twilight falls a hundred thousand-fold over 18 degrees (PRIOR); moon and stars leave 1e-8.
+    /// source: ESTIMATE, twilight 1e-5 over 18 deg (hour 0..24)
     pub fn above(&self, hour: f32) -> f32 { let h = self.noon * ((hour / 24.0 - 0.25) * std::f32::consts::TAU).sin(); let deg = h.clamp(-1.0, 1.0).asin().to_degrees(); (if deg > 0.0 { 1.6e-3 + 0.95 * h } else { 1.6e-3 * 10f32.powf(deg / 3.6) }).max(1e-8) }
-    /// Depth of the light level itself.
     pub fn level(&self, hour: f32) -> f32 { ((self.above(hour) / self.keep).ln() / self.k).clamp(self.top, self.deep) }
-    /// Depth of the layer: runs after its light level.
     pub fn layer(&self, hour: f32) -> f32 { let dt = 1.0 / 12.0; let step = self.pace * self.day / 24.0 * dt; let from = 12.0 - 36.0; let n = ((hour - from) / dt).floor() as i32; let mut z = self.level(12.0); let mut last = z; for i in 1..=n + 1 { last = z; let want = self.level((from + i as f32 * dt).rem_euclid(24.0)); z += (want - z).clamp(-step, step); } mix(last, z, ((hour - from) / dt).fract()) }
 }
 #[cfg(test)]

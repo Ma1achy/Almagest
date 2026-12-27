@@ -1,11 +1,10 @@
-import { onSite, type KindScene } from '../../engine/scene';
+import { onSite, type KindScene } from '../../engine/things/scene';
 import { type Copy, type Thing, item } from '../../makers/craft/laid/kind';
 import { livingPlace } from '../../makers/flora/sites/all';
 import { laidBetween } from './index';
 
 const PLACE = 'l-taiga', NEAR_M = 4;
 let made: ReturnType<typeof item>[] | undefined;
-/** What lies between the plants of the taiga within some metres of its old eye, on level ground at the height that has under it. */
 function near() {
   const p = livingPlace(PLACE), [ex, ey] = p.foot ?? [0, 0], low = p.base(0, 0), out: ReturnType<typeof item>[] = [];
   for (const { shape, copies } of laidBetween(PLACE)) {

@@ -1,7 +1,6 @@
-/** What the colours and signs of the bare picture stand for. Fetched after the first picture. */
-import type { View } from '../../engine/debug-views';
+import type { View } from '../../engine/views/debug/views';
 import { groundColour } from '../../engine/debug-picture/cells';
-import { planetColour } from '../../engine/level-system';
+import { planetColour } from '../../engine/level/system';
 import { forms } from '../../session/flight/marks';
 import { beltColour, moonColour, orbitColour, shipColour } from '../../session/map/ink';
 import type { LookReading } from '../../session/views/index';
@@ -13,14 +12,12 @@ export interface Key { label: string; colour?: string }
 // source: a mark's colour is stored as red, green, blue from the low byte (shaders/flat.wgsl unpack4x8unorm)
 const css = (abgr: number) => `rgb(${abgr & 255} ${abgr >> 8 & 255} ${abgr >> 16 & 255})`;
 
-/** What the colours and signs of the picture stand for. `levels`: ground pages in the picture, by level. */
 export function viewKey(view: View, levels: Record<number, number> = {}, readings: readonly LookReading[] = []): Key[] {
   const pages = Object.entries(levels).sort(([a], [b]) => Number(a) - Number(b))
     .map(([level, count]) => ({ label: `Ground level ${level}: ${count} pages`, colour: css(groundColour(Number(level))) }));
   if (view.id === 'patches') return pages.length ? pages : [{ label: 'No ground in the picture' }];
   if (view.onBare?.look) return [{ label: sentenceOnBare(view) }, { label: scaleOnBare(view) }, ...lookKey(readings)];
   if (view.onBare?.panel || view.onBare?.field) return [{ label: sentenceOnBare(view) }];
-  // The cells write their own key on the picture.
   if (view.channel) return [{ label: view.sentence }];
   return [
     ...forms.map(f => ({ label: 'Far galaxy, ' + f.label, colour: css(f.colour) })),

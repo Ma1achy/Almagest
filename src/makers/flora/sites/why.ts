@@ -1,16 +1,14 @@
-/** Why a plant stands at a place of a living world, and why others do not: what each of its needs gets there, by the same laws that the sowing goes by. For one place at a time. */
 import { nearestM, pressOf, stays, TREE_NEEDS } from './causes/stand';
 import { HERBS, herbNeeds, treeGround, treesAt, type Growth } from './grown';
 
 export type Need = 'warmth' | 'water' | 'light' | 'slope' | 'soil' | 'dry ground' | 'snow' | 'salt' | 'room';
-export interface Reason { name: string; /** How well each need is met, 0 to 1. */ needs: Partial<Record<Need, number>>; /** All of them together. */ all: number; /** The one that is met worst. */ least: Need }
+export interface Reason { name: string; /** How well each need is met, 0 to 1. */ needs: Partial<Record<Need, number>>;   all: number;   least: Need }
 export interface Why {
-  warmthC: number; /** 0 to 1. */ wet: number; soil: number; /** Rise over run. */ slope: number; /** Share of the sky that trees leave open. */ light: number;
+  warmthC: number; /** 0 to 1. */ wet: number; soil: number;   slope: number;   light: number;
   /** From the nearest water, m, as far as it counts; below 0: in it. */ bankM: number; snow: number; salt: number;
-  /** Trees and bushes whose crowns hang over the place, the nearest foot first, m. */ under: { name: string; footM: number; bush: boolean }[];
-  /** What could stand there, the best first. */ trees: Reason[]; plants: Reason[];
+    under: { name: string; footM: number; bush: boolean }[];
+    trees: Reason[]; plants: Reason[];
 }
-/** Trees farther than this do not reach a place with their crowns, m. */
 const ROUND_M = 26;
 
 function reason(name: string, needs: Reason['needs']): Reason {
@@ -19,7 +17,6 @@ function reason(name: string, needs: Reason['needs']): Reason {
 }
 const best = (all: Reason[]) => all.sort((a, b) => b.all - a.all || (a.name < b.name ? -1 : 1));
 
-/** `x`, `y`: on the lattice of a face, m (kinds/planet/living/ground/causes.ts `onFace`). */
 export function whyAt(growth: Growth, face: number, x: number, y: number): Why {
   const spot = growth.spot(face, x, y), light = growth.light(face, x, y), ground = treeGround(spot);
   const near = growth.stand(face).in(x - ROUND_M, y - ROUND_M, x + ROUND_M, y + ROUND_M).map(stem => ({ stem, footM: Math.hypot(stem.x - x, stem.y - y) })).sort((a, b) => a.footM - b.footM);

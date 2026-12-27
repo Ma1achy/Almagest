@@ -9,7 +9,6 @@ import { meterWeights } from '../../../../../src/engine/camera/observe/tone';
 import { EYE_BANDS, eyeBands } from '../../../../../src/makers/galaxy/physics/cones';
 import { bandMean, lineFilterWeight } from '../../../../../src/makers/galaxy/physics/gas/light/lines';
 
-// Stops taken off white for a frame of blocks, given in log2 surface brightness.
 function patchExcess(stops: number[]) {
   const part = (from: string, to: string) => shader.slice(shader.indexOf(from), shader.indexOf(to));
   const code = `
@@ -56,7 +55,6 @@ describe('meter of a developed look', () => {
       const star = EYE_BANDS.map(id => bandMean(id, um => 1/(um**3*Math.expm1(14387.769/(um*k)))));
       expect(Math.abs(dot(w, star)/dot(plain, star)-1)).toBeLessThan(.03);
     }
-    // H-beta and [O III] stay positive and close.
     for (const um of [.4861, .5007]) expect(Math.abs(dot(w, line(eyeBands(5), um))/dot(plain, line(EYE_BANDS, um))-1)).toBeLessThan(.45);
   });
 });

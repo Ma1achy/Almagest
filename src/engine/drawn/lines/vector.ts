@@ -10,34 +10,24 @@
  */
 
 export interface VectorRecord {
-  /** polylines, each a flat list [x0, y0, x1, y1, …] */
   l: number[][];
-  /** dots [x, y, r] */
   d: number[][];
-  /** blobs [cx, cy, rx, ry, θ] */
   b: number[][];
 }
 
-/** A vector sheet as packed (assets-built/vector/<name>.json), with its per-drawing metadata. */
 export interface VectorSheet {
   n: number;
   src: string[];
   vec: VectorRecord[];
-  /** `whole`: the galaxy type (`galaxy:spiral`, `smooth:elongated`, `edge-on:dust-lane`…) */
   type?: string[];
-  /** `whole`: the drawn winding, 'S', 'Z' or '' (unknown) */
   winding?: string[];
   /** `whole`: the drawn pitch angle in degrees, or null */
   pitch?: (number | null)[];
-  /** `arms`: [tightness, winding, end style, flag] */
   meta?: [string, string, string, number][];
-  /** `bars`: 1 for a filled bar, 0 for an outline */
   solid?: number[];
-  /** the kind of each drawing (`env`: disc or halo; `rings`: curve or drawing; `trails`…) */
   kind?: string[];
 }
 
-/** Every vector sheet, in the reference's `MAGNIFIED` order (app23.js:L1099). */
 export const VECTOR_ATLASES = [
   'arms',
   'whole',
@@ -55,16 +45,10 @@ export const VECTOR_ATLASES = [
 
 export type VectorAtlas = (typeof VECTOR_ATLASES)[number];
 
-/** The whole library, by sheet. */
 export type VectorLibrary = Record<VectorAtlas, VectorSheet>;
 
-/** Words per drawing in `PackedVectors.table`. */
 export const DRAWING_WORDS = 8;
 
-/**
- * The densification step of a warped drawing, in tile units: each segment is cut into
- * max(1, ⌈length / 0.012⌉) pieces before the warp (expandVector, app23.js:L1202).
- */
 export const DENSIFY_STEP = 0.012;
 
 /**
@@ -92,12 +76,10 @@ export interface PackedVectors {
   blobs: Float32Array<ArrayBuffer>;
 }
 
-/** The pieces a segment is cut into under a warp (app23.js:L1202). */
 export function densifyCount(ax: number, ay: number, bx: number, by: number): number {
   return Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / DENSIFY_STEP));
 }
 
-/** Packs every sheet of the library (missing sheets pack as empty). */
 export function packVectors(lib: Partial<VectorLibrary>): PackedVectors {
   const first = {} as Record<VectorAtlas, number>;
   let n = 0;
@@ -167,7 +149,6 @@ export function packVectors(lib: Partial<VectorLibrary>): PackedVectors {
   };
 }
 
-/** The reference's `longestLine(v)` (app23.js:L847): the polyline of a record with the longest path. */
 export function longestLine(v: VectorRecord): number[] | null {
   let best: number[] | null = null;
   let bl = 0;
@@ -183,10 +164,6 @@ export function longestLine(v: VectorRecord): number[] | null {
   return best;
 }
 
-/**
- * The reference's `lineParam(fl)` (app23.js:L848–851): the points of a polyline as (s, d), with s
- * the x position normalised to 0–1 and d the offset from the mean y, sorted by s.
- */
 export function lineParam(fl: readonly number[]): [number, number][] {
   const pts: [number, number][] = [];
   for (let i = 0; i < fl.length; i += 2) pts.push([fl[i] ?? 0, fl[i + 1] ?? 0]);

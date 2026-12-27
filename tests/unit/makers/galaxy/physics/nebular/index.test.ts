@@ -38,7 +38,6 @@ describe('nebular lines from physical state', () => {
   it('keeps the Balmer decrement at Case B: 2.86 within 1 % at 10^4 K', () => {
     expect(caseBPerPhoton('Ha') / caseBPerPhoton('Hb')).toBeGreaterThan(2.86 * 0.99);
     expect(caseBPerPhoton('Ha') / caseBPerPhoton('Hb')).toBeLessThan(2.86 * 1.01);
-    // It follows T_e: cooler, metal-rich nebulae have a larger decrement.
     const hot = nebularLines(region(7.8)), cool = nebularLines(region(8.9));
     expect(cool.Ha / cool.Hb).toBeGreaterThan(hot.Ha / hot.Hb);
     expect(electronTemperature(8.0)).toBeGreaterThan(electronTemperature(8.7));
@@ -76,8 +75,6 @@ describe('nebular lines from physical state', () => {
     // L(Hα) = 10^41.27 erg/s per Msun/yr for Q = 1.36e53 s^-1 per Msun/yr, all absorbed.
     const perSfr = 1.36e53 * HA_PER_PHOTON;
     expect(Math.abs(lg(perSfr) - 41.27)).toBeLessThan(0.02);
-    // The renderer's ledger absorbs 0.65 of Q in hydrogen (the rest in dust or
-    // escaping): Hα per SFR is then 0.65 of K&E, outside the 10 % gate.
     const rendered = ABSORBED_PER_SFR * HA_PER_PHOTON;
     console.log('Hα per SFR: rendered', rendered.toExponential(3), 'K&E', (10 ** 41.27).toExponential(3), 'ratio', (rendered / 10 ** 41.27).toFixed(3));
     expect(rendered / 10 ** 41.27).toBeGreaterThan(0.6);

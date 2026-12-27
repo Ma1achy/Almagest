@@ -1,29 +1,28 @@
-// A planet with sea, weather and thick air, in place of a ball's own part of the trace (src/kinds/planet/living/compose.ts puts it there).
 // One ball at a time is alive: the one that `living` names. Everything else is drawn by the trace as before. Lengths in km, light as in trace.wgsl.
 struct Living {
-  body: u32, kind: u32, clouds: u32, waves: u32,   // its row; 0 ground, 1 giant; 1: the cloud planes are there, 2: those of the old weather (kinds/weather/march/picture.wgsl); waves: 1 the sea's, 2 a river's (stream.wgsl)
-  axes: array<vec4f, 3>,        // the view's axes on the ground's, as LandBody has them
+  body: u32, kind: u32, clouds: u32, waves: u32,
+  axes: array<vec4f, 3>,
   soak: vec4f, murk: vec4f,     // of its sea: light taken and sent back, per m; w: refractive index; warmth at which it freezes, K
   veil: vec4f, spent: vec4f,    // of cloud, by band: depth over that at 0.55 um; share of its light a deep cloud keeps. w: height the tables end, km; gravity over the Earth's
   wind: vec4f, seconds: vec4f,  // m/s: strong wind of the seas; -; mean warmth; - . seconds of its weather, of its waves (each within a day); 1: its water has a record of its own
-  band: vec4f, pale: vec4f, dark: vec4f, red: vec4f,   // of a ball of gas (giant.wgsl)
+  band: vec4f, pale: vec4f, dark: vec4f, red: vec4f,
   gusts: vec4f, eye: vec4f,     // wind of the waves below the eye, m/s: steady, gusty; its way on their plane. The eye over the mean sea, m; 1: near it or under
   east: vec4f, north: vec4f,    // of the plane the waves are worked out in (view axes); w: the eye's place on it, m
-  sand: vec4f,                  // what quartz sand sends back over the dry world's red sandstone, whose row it has
-  gas: vec4f,                   // of a ball of gas too
-  deep: vec4f, turquoise: vec4f, floe: vec4f,   // of the old weather's sea: light sent back by deep and by shallow water, by ice
+  sand: vec4f,
+  gas: vec4f,
+  deep: vec4f, turquoise: vec4f, floe: vec4f,
   was: array<vec4f, 3>, moved: vec4f,           // the old weather's picture: its axes (right, down, back) and its eye, km, on the axes of this view. w: its focal length, width, height, px; share of what is seen that is of this very view: 0 or 1, or between them, where t_cloud has this view's layers and in a strip under them the picture they come in over
-  over: array<vec4f, 3>,                        // of the sky's dome that the old water mirrors: its east, north and up on the axes of this view; w of the first: 1: it is there
+  over: array<vec4f, 3>,
   place_x: vec4f, place_y: vec4f,   // axes of a place with floating islands (view axes); w: the eye's place on them, m
-  rims: array<vec4f, 12>,       // those islands (rims.wgsl); all 0 without any
+  rims: array<vec4f, 12>,
   // Three rows, 64 wide: 0 light taken by gas a km, by root of the height; 1 log of a black body's light at that height; 2 the same by warmth, 100 to 420 K. Here and not in a buffer of their own: the trace has few to give (tests/unit/engine/worlds/budget.test.ts).
   tabs: array<vec4f, 192>,
 }
 @group(2) @binding(0) var<uniform> living: Living;
-@group(0) @binding(25) var water_mirror: texture_storage_2d<rgba32uint, write>;   // for engine/surface/mirror.wgsl; one texel where nobody asks
-@group(2) @binding(1) var smooth_wrap: sampler;               // round the globe, not over the poles
+@group(0) @binding(25) var water_mirror: texture_storage_2d<rgba32uint, write>;
+@group(2) @binding(1) var smooth_wrap: sampler;
 @group(2) @binding(2) var t_weather: texture_2d_array<f32>;   // longitude by sine of latitude. 0: heaped, layered, high cloud, sea ice. 1: warmth over 400 K, rain over 8 m, wind over 40 m/s, -
-@group(2) @binding(4) var t_cloud: texture_2d_array<f32>;     // cloud of this pixel for a sun of one unit, without the air before it; w: what passes. Or the five layers of the old weather
+@group(2) @binding(4) var t_cloud: texture_2d_array<f32>;
 @group(2) @binding(5) var t_cloud_place: texture_2d<u32>;
 // Rows of substances (kinds/planet/land/ground/relief.ts listOf; tests/unit/body-rows.test.ts holds them to it).
 const SOIL_SANDSTONE = 1u;
@@ -31,7 +30,6 @@ const SOIL_STAINED = 3u;
 const SOIL_LEAVES = 6u;
 const SOIL_SNOW = 7u;
 const LIFE_STEPS = 30u;
-// Of those, for an eye low in the air, so many go evenly over the first km: shafts of light and the shadow of mountains in the haze are no longer than a valley.
 const NEAR_STEPS = 18u;
 const NEAR_KM = 12.0;
 const LIFE_SUNS = 4u;
@@ -49,10 +47,8 @@ fn weather(p: vec3f, layer: i32) -> vec4f { return textureSampleLevel(t_weather,
 // #import ./stream/index.wgsl
 // #import ./stream/read.wgsl
 
-// Still the same for one pixel, even over neighbours: where in its step the shadow is asked for, so that coarse steps leave grain and no rings.
 var<private> air_own: f32 = 0.5;
 fn air_grain(id: vec2u) -> f32 { return fract(52.9829189 * fract(0.06711056 * f32(id.x) + 0.00583715 * f32(id.y))); }
-// Does land stand between a place in the air (from the ball's centre, view axes, km) and a low sun? 1: no. A few looks along the way, each on ground averaged as widely as they lie apart.
 const LAND_LOOKS = 4u;
 const LAND_LOOK_KM = 9.0;
 fn land_clear(b: Ball, p: vec3f, l: vec3f) -> f32 {
@@ -71,14 +67,12 @@ fn land_clear(b: Ball, p: vec3f, l: vec3f) -> f32 {
     let off = life_ground(q / far) - lands.bodies[ground].under;
     let wide = reach * 0.3 * sqrt(x);
     let stands = land_h(off, land_level(wide, face_spot(off).front)) - (far - b.radius);
-    // Its edge is as soft as the sun is wide, and as the look is coarse.
     open = min(open, smoothstep(0.02 * s + 0.01, -0.02 * s - 0.01, stands));
     if (open <= 0.0) { return 0.0; }
   }
   return open;
 }
 
-// As air_on (air.wgsl), with what the gases take and send out by their own warmth, so that it holds in every band, and the shadow of clouds in the haze.
 fn life_air(b: Ball, eye: vec3f, d: vec3f, start: f32, end: f32, steps: u32) -> Haze {
   var o = Haze(vec3f(0.0), vec3f(1.0), vec3f(1.0));
   if (!has_air(b.id)) { return o; }
@@ -139,18 +133,15 @@ fn life_air(b: Ball, eye: vec3f, d: vec3f, start: f32, end: f32, steps: u32) -> 
   if (air.mist.z > 0.0 && steps == LIFE_STEPS && start <= 0.0 && inside) { o.light += lamps_air((eye + b.dir * b.dist) * 1000.0, d, length(eye) - b.radius, end); }
   return o;
 }
-// The mist on a ray, under the clouds that hang over it.
 fn life_mist(b: Ball, eye: vec3f, d: vec3f, end: f32) {
   mist_hits = 0u;
   if (air.mist.x < 1.0) { return; }
-  // The nearest body tells for all: they hang together.
   let at = mist_mid(mist_body(0u)) / 1000.0 - b.dir * b.dist;
   let up = normalize(at);
   var dim = vec4f(1.0);
   for (var k = 0u; k < min(view.sources, LIFE_SUNS); k++) { dim[k] = shade_pass(at, sun_way(BodyPoint(b.id, up, 0.0, length(at) - b.radius), k), k); }
   mist_gather(b, eye, d, end, air_own, dim);
 }
-// What the gases above a height leave of the light that comes down at this cosine: a few steps, for sunlight at the ground.
 fn life_down(h: f32, mu: f32) -> vec3f {
   var sum = vec3f(0.0);
   let c = max(mu, 0.02);
@@ -159,13 +150,11 @@ fn life_down(h: f32, mu: f32) -> vec3f {
 }
 
 var<private> falls_lamps = true;
-struct Fall { beams: array<vec3f, 4>, ways: array<vec3f, 4>, sky: vec3f, open: vec3f, lamps: vec3f }   // sunlight on a face turned to it, and the light of the whole sky on level ground, with that of lamps near by on the face; then the two apart
-// Light at a place `up` (unit, view axes) at height h; edge: sine of the height of the ground's edge for each sun.
+struct Fall { beams: array<vec3f, 4>, ways: array<vec3f, 4>, sky: vec3f, open: vec3f, lamps: vec3f }
 fn falls(b: Ball, up: vec3f, h: f32, edge: vec4f, n: vec3f) -> Fall {
   var o: Fall;
   let p = up * (b.radius + h);
   if (living.clouds == 2u) { o = old_falls(b, up, h, edge); } else { o = new_falls(b, up, h, edge); }
-  // Things in the way darken the direct light alone; the sky's is added after, and elsewhere.
   let there = 1e3 * (p + b.dir * b.dist);
   for (var k = 0u; k < min(view.sources, LIFE_SUNS); k++) {
     // #place life_sun
@@ -179,7 +168,6 @@ fn new_falls(b: Ball, up: vec3f, h: f32, edge: vec4f) -> Fall {
   var o: Fall;
   let p = up * (b.radius + h);
   for (var k = 0u; k < min(view.sources, LIFE_SUNS); k++) {
-    // With the ground's edge in its way, and then without: that one lights the sky.
     var l: Lit;
     var free = vec3f(0.0);
     for (var q = 0u; q < twice(); q++) {
@@ -193,11 +181,9 @@ fn new_falls(b: Ball, up: vec3f, h: f32, edge: vec4f) -> Fall {
     if (has_air(b.id)) {
       let beam = air_beam(h, mu, b.radius);
       o.beams[k] = l.light * beam * gone * c.x;
-      // Under cloud the beam comes down spread out; what a cloud sends back up is lost here.
       o.sky += free * gone * (air_sky(h, mu) * mix(1.0, c.y, 0.75) + beam * max(mu, 0.0) * max(c.y - c.x, 0.0));
     } else { o.beams[k] = l.light; }
   }
-  // The warmth of air and cloud comes down as well.
   let own = tab_at(0, high_x(h + 0.4)) * 2.0;
   o.sky += PI_L * (1.0 - exp(-own)) * exp(tab_at(1, high_x(h + 0.7)));
   return o;
@@ -207,9 +193,6 @@ fn fresnel_(c0: f32, n: f32) -> f32 {
   let c = clamp(c0, 0.0, 1.0); let g = sqrt(max(n * n - 1.0 + c * c, 0.0)); let a = (g - c) / (g + c);
   let e = (c * (g + c) - 1.0) / (c * (g - c) + 1.0); return 0.5 * a * a * (1.0 + e * e);
 }
-// What the water of this pixel mirrors, for the pass that puts things and land into it (engine/surface/mirror.wgsl): the way the ray goes on, how much of
-// what comes from there reaches the eye, and the sky's light that is in the picture for it.
-// And for what stands in it (engine/surface/under.wgsl): the light from within it, what of a thing's light its surface lets up; m to the bed on this ray; how steeply that goes down.
 struct StillWater { way: vec3f, share: f32, sky: vec3f, lets: f32, within: vec3f, bed: f32, fall: f32 }
 var<private> mirrored: StillWater;
 fn mirrored_less(w: f32) { mirrored.share *= w; mirrored.sky *= w; mirrored.lets *= w; mirrored.within *= w; }
@@ -225,22 +208,16 @@ fn mirrored_word() -> u32 {
 }
 // The hit's place on the maker's axes, m: `east` and `north` are its axes, and w the eye's place on them.
 fn stream_place(d: vec3f, far: f32) -> vec2f { return vec2f(dot(d, living.east.xyz), dot(d, living.north.xyz)) * far * 1e3 + vec2f(living.east.w, living.north.w); }
-// Where this water lies: from the place under the eye, on the ground's axes, exact; w: 1 where that is said. Set before water_light, for the land that it mirrors.
 var<private> water_place: vec4f;
 // The way from the place under the eye to what the eye sees `far` km off along d, over the radius, without taking two like numbers from each other.
 fn place_off(b: Ball, d: vec3f, far: f32) -> vec4f { if (b.land < 0.5) { return vec4f(0.0); } return vec4f((lands.bodies[ground].under * lands.bodies[ground].above + life_ground(d) * far) / b.radius, 1.0); }
-// Land that water mirrors: its light through the air before it; w: share of the ray that it stops. Where the picture itself shows that land it comes over this (engine/surface/mirror.wgsl): this is what stands there for a
-// hill beside the picture, or behind another.
-// First where it is; the light that falls there is asked for with that of the water itself, and the air on the way with the sky's (life).
 fn land_in_water(b: Ball, up: vec3f, h: f32, r: vec3f) -> LandAhead {
   if (b.land < 0.5 || water_place.w < 0.5) { return LandAhead(); }
   let met = land_ahead(life_ground(up), water_place.xyz, h, life_ground(r));
-  // What lies under the sea is water, and mirrors the sky.
   if (met.share <= 0.0 || (living.soak.w > 1.0 && met.h <= 0.0)) { return LandAhead(); }
   return met;
 }
 fn land_in_water_up(met: LandAhead) -> vec3f { return to_view(normalize(lands.bodies[ground].under + met.off)); }
-// What it sends on, before the air. f: the light there.
 fn land_in_water_light(b: Ball, met: LandAhead, lie: Lie, r: vec3f, f: Fall) -> vec3f {
   let there = normalize(lands.bodies[ground].under + met.off);
   let n = normalize(there - lie.slope);
@@ -254,26 +231,21 @@ fn land_in_water_light(b: Ball, met: LandAhead, lie: Lie, r: vec3f, f: Fall) -> 
 }
 // Light a water surface sends to the eye. up: unit, view axes; n: its mean normal here; rough: spread of the slopes not drawn (both ways together);
 // deep: m of water; bed: share of light the ground under it sends back; warm: K; near: how much air the mirrored sky needs (0: a table will do).
-var<private> foam_there: f32;      // the old sea: 1 its water, 2 its foam as well
+var<private> foam_there: f32;
 var<private> sea_tall: f32;        // its height under this wind, m
-var<private> waves_far: f32;       // m to the water
-var<private> deep_within: vec3f;   // what of it comes from within, not off the surface
-var<private> deep_water: vec4f;    // its light where the bed still shows a little; w: its share
-// Set before water_light by who knows more of the water: light from air beaten into it, and the share that turns back there; lumps of its foam.
+var<private> waves_far: f32;
+var<private> deep_within: vec3f;
+var<private> deep_water: vec4f;
 var<private> water_air: vec4f;
 var<private> water_lump: f32;
-// Of the first sun's light on the bed, how much more or less than under still water.
 var<private> water_net: f32 = 1.0;
-// What is known of water before any light is asked for. n: its mean normal, view axes; share: of the pixel, 0: there is none; ice: of the water.
 struct Wet { n: vec3f, deep: f32, bed: vec3f, rough: f32, warm: f32, silt: f32, foam: f32, share: f32, ice: f32 }
-// Where the bed that shows through it lies, if that has to be asked: off, as land_lie takes it; w: its level, under 0: `bed` is known.
 var<private> wet_bed: vec4f;
-// The way its mirror sends the look on, and how much of that it sends.
 struct WaterWay { r: vec3f, fr: f32, v: f32, sd: f32 }
 fn water_way(up: vec3f, n: vec3f, d: vec3f, rough: f32) -> WaterWay {
   let v = max(-dot(n, d), 0.02);
   let sd = sqrt(0.5 * rough);
-  // Slopes that face the eye are seen more: at a low look the mean mirror stands up (after Bruneton and others 2010).
+  // source: after Bruneton et al. 2010
   let fr = clamp(fresnel_(max(v, 0.0) + 0.7 * sd * (1.0 - v), living.soak.w), 0.0, 1.0);
   var r = reflect(d, normalize(n - 0.7 * sd * (1.0 - v) * normalize(d + up * 1e-4)));
   let ru = dot(r, up);
@@ -281,7 +253,6 @@ fn water_way(up: vec3f, n: vec3f, d: vec3f, rough: f32) -> WaterWay {
   return WaterWay(r, fr, v, sd);
 }
 fn water_old() -> bool { return living.clouds == 2u && living.over[0].w > 0.5; }
-// land: that it mirrors; w: share of the ray it stops. sky: the air on that way; cloud: what hangs there; ahead: the air before the cloud.
 fn water_light(b: Ball, up: vec3f, wet: Wet, d: vec3f, f: Fall, h: f32, way: WaterWay, land: vec4f, sky: Haze, ahead: Haze, cloud: Mirrored) -> vec3f {
   let ior = living.soak.w;
   let n = wet.n; let deep = wet.deep; let bed = wet.bed; let rough = wet.rough; let warm = wet.warm; let silt = wet.silt; let foam = wet.foam;
@@ -294,7 +265,6 @@ fn water_light(b: Ball, up: vec3f, wet: Wet, d: vec3f, f: Fall, h: f32, way: Wat
     let m = old_mirror(up, n, d, select(vec3f(0.5 * rough, 0.5 * rough, 0.0), waves_ways, waves_ways.x > 0.0), ior, l.dir, l.light * old_plane(2).rgb * old_plane(2).w, l.whole, l.width);
     o = m.rgb; fr = m.w;
     o = mix(o, fr * land.rgb, land.w);
-    // The old sea's own water, crests and foam, where the bed is out of sight.
     if (foam_there > 0.5 && deep > 10.0) {
       let e = living.east.xyz; let a = living.north.xyz; let nz = max(dot(n, up), 0.05); var froth = Froth(0.0, 0.0, 0.0, 0.0); if (foam_there > 1.5) { froth = froth_at(waves_rest, living.gusts.y, waves_over); }
       let own = old_wet(m, -vec2f(dot(n, e), dot(n, a)) / nz, -vec3f(dot(d, e), dot(d, a), dot(d, up)), vec3f(dot(l.dir, e), dot(l.dir, a), dot(l.dir, up)), waves_rest, waves_high, froth, f.beams[0], f.sky, sea_tall, waves_over, waves_far) + (1.0 - fr) * black(warm);
@@ -304,19 +274,17 @@ fn water_light(b: Ball, up: vec3f, wet: Wet, d: vec3f, f: Fall, h: f32, way: Wat
     }
   } else {
   o = fr * sky.light;
-  // The air before the cloud lies over it; the light of the air behind passes it. Behind a hill no cloud is asked for.
   if (land.w < 1.0 && cloud.place < 1e29) { o = fr * (ahead.light + ahead.soft * cloud.light + cloud.veil * max(sky.light - ahead.light, vec3f(0.0))); }
   o = mix(o, fr * land.rgb, land.w);
   }
   mirrored = StillWater(r, fr * (1.0 - foam), o * (1.0 - foam), 0.55 * (1.0 - fr) * (1.0 - foam), vec3f(0.0), max(deep, 0.0) / max(-dot(d, up), 0.02), max(-dot(d, up), 0.02));
-  // Water sends back what its body scatters, and what of the ground shows through it.
   let a = living.soak.rgb + silt * vec3f(0.06, 0.18, 0.5) * select(0.0, 1.0, living.soak.g < 2.0);
   let s = living.murk.rgb + silt * vec3f(0.16, 0.12, 0.07) * select(0.0, 1.0, living.soak.g < 2.0);
   let whole = 0.33 * s / max(a + s, vec3f(1e-9));
-  var lit = vec3f(0.0);   // what the bed alone sends back
+  var lit = vec3f(0.0);
   var seen = whole + (bed - whole) * exp(-min(2.3 * (a + s) * max(deep, 0.0), vec3f(60.0)));
   if (living.seconds.z > 0.0) {
-    // Water with a record of its own: down along the bent ray of the first sun, up along the eye's; what deep water sends back is counted over the surface already (cloud/rivers-lakes, draw.rs path).
+    // source: cloud/rivers-lakes draw.rs (path)
     let up_v = sqrt(1.0 - (1.0 - v * v) / (ior * ior));
     let l0 = max(dot(up, f.ways[0]), 0.05);
     let up_l = sqrt(1.0 - (1.0 - l0 * l0) / (ior * ior));
@@ -348,7 +316,6 @@ fn water_light(b: Ball, up: vec3f, wet: Wet, d: vec3f, f: Fall, h: f32, way: Wat
   mirrored.within = mix(mirrored.lets * down / PI_L * seen, deep_within, deep_water.a);
   if (living.seconds.z > 0.0) { let c = max(dot(n, f.ways[0]), 0.0); o += (1.0 - fr) * f.beams[0] * c * (1.0 - fresnel_(c, ior)) / PI_L * lit * 0.55; }
   o += (1.0 - fr) * black(warm);
-  // Foam: many small drops, white where water does not swallow the light.
   let white = 0.55 * exp(-min(living.soak.rgb * 0.002, vec3f(30.0)));
   var on = f.sky;
   for (var k = 0u; k < min(view.sources, LIFE_SUNS); k++) { on += f.beams[k] * max(dot(up, f.ways[k]), 0.0); }
@@ -356,7 +323,6 @@ fn water_light(b: Ball, up: vec3f, wet: Wet, d: vec3f, f: Fall, h: f32, way: Wat
   return mix(mix(o, white * on / PI_L + (1.0 - white) * black(warm), foam), deep_water.rgb, deep_water.a);
 }
 
-// Two numbers of the ground's state, as the pages keep them (kinds/planet/living/ground/relief.ts): soaked; share and depth of fresh water.
 fn land_wet(off: vec3f, level: f32) -> vec2f {
   let f = face_spot(off);
   let l = u32(level);
@@ -380,12 +346,10 @@ fn wet_noise(spot: FaceSpot, level: u32) -> f32 {
   let s = 64u * spot.face + level;
   return mix(mix(wet_hash(a, s), wet_hash(a + vec2i(1, 0), s), u.x), mix(wet_hash(a + vec2i(0, 1), s), wet_hash(a + vec2i(1, 1), s), u.x), u.y);
 }
-// Water on soaked soil (photo-real/src/draw.rs, after rain): x how whole its skin is, thickest on what lies level; y the share that stands in shallow pools.
 fn wet_skin(off: vec3f, soaked: f32, up: f32, far: f32) -> vec2f {
   let film = smoothstep(0.12, 0.33, soaked);
   if (film <= 0.0) { return vec2f(0.0); }
   let level = smoothstep(0.965, 0.99, up);
-  // Pools are some 2 m wide. Past where a pixel shows one, or where the eye is too high for the cells to be told, their mean share.
   let f = face_spot(off);
   let wide = u32(clamp(floor(log2(2e3 * lands.bodies[ground].radius / 1.5)), 0.0, f32(lands.bodies[ground].levels)));
   var seen = 0.0;
@@ -398,7 +362,6 @@ fn wet_skin(off: vec3f, soaked: f32, up: f32, far: f32) -> vec2f {
   return vec2f(film * max(0.45 + 0.55 * smoothstep(0.2, 0.9, up), pool), pool);
 }
 
-// Ground before any light is asked for.
 struct Earth { lie: Lie, n: vec3f, n_view: vec3f, edge: vec4f, state: vec2f, skin: vec2f, spread: f32, rough: f32, soil: f32, place: Places, cool: f32 }
 fn land_known(b: Ball, hit: LandHit, lie: Lie) -> Earth {
   var o: Earth;
@@ -409,7 +372,6 @@ fn land_known(b: Ball, hit: LandHit, lie: Lie) -> Earth {
   for (var k = 0u; k < min(view.sources, LIFE_SUNS); k++) { o.edge[k] = land_edge(p, hit.off, hit.h, to_ground(sun_way(BodyPoint(b.id, hit.at, 0.0, hit.h), k)), lie.slope, hit.level); }
   o.state = land_wet(hit.off, hit.level);
   o.spread = min(0.5 * lie.spread + 0.5 * dot(lie.strewn, vec4f(1.0)), 0.6);
-  // Leaves stand up and shade one another: rougher than bare ground.
   o.rough = min(o.spread + 0.35 * lie.soils[SOIL_LEAVES], 0.8);
   // Soaked soil is darker: light goes round in the water between its grains (Lekner and Dorf 1988). Leaves and snow are not soil.
   o.soil = clamp(1.0 - lie.soils[SOIL_LEAVES] - lie.soils[SOIL_SNOW], 0.0, 1.0);
@@ -418,7 +380,6 @@ fn land_known(b: Ball, hit: LandHit, lie: Lie) -> Earth {
   o.cool = living.wind.w * max(hit.h, 0.0);
   return o;
 }
-// The water that stands on it.
 fn land_water(b: Ball, hit: LandHit, d: vec3f, e: Earth) -> Wet {
   let state = e.state; let skin = e.skin;
   let stands = clamp(2.0 * state.y, 0.0, 1.0);
@@ -427,13 +388,11 @@ fn land_water(b: Ball, hit: LandHit, d: vec3f, e: Earth) -> Wet {
   let q = max(2.0 * state.y - 1.0, 0.0);
   let cold = level_heat(e.place, SOIL_STAINED) - e.cool;
   let ice = smoothstep(living.murk.w - 2.0, living.murk.w - 9.0, cold);
-  // Where a planet's water has a record of its own (living.seconds.z), it has that depth and no silt besides.
-  // An old landform with water (kinds/planet/land/made/index.ts, `wet`) has painted what is seen down through it: its light comes back whole, as from no depth.
   let shown = lands.bodies[ground].width == -1.0 && lands.bodies[ground].surge > 0.5;
-  var top = hit.at;       // the way the surface looks
+  var top = hit.at;
   water_place = vec4f(hit.off, 1.0);
   var foam = 0.0;
-  var fine = 0.004;       // spread of the slopes no pixel parts
+  var fine = 0.004;
   let bed = e.lie.sent;
   water_air = vec4f(0.0); water_lump = 0.0; water_net = 1.0;
   if (living.waves == 2u && stands > 0.0) {
@@ -443,7 +402,6 @@ fn land_water(b: Ball, hit: LandHit, d: vec3f, e: Earth) -> Wet {
     top = normalize(hit.at - living.east.xyz * lean.x - living.north.xyz * lean.y);
     if (dot(top, d) > -0.02) { top = normalize(top - d * (dot(top, d) + 0.02)); }
     foam = clamp(k.foam, 0.0, 1.0); fine = max(k.spread, 2e-6); water_lump = k.lump; water_air = stream_beaten(k.air);
-    // The bed lies where the bent ray meets it, so that it sways under the ripples.
     let into = refract(d, top, 1.0 / living.soak.w);
     let fall = max(-dot(into, hit.at), 0.15);
     let along = (into + hit.at * fall) * (min(60.0 * q * q, 6.0) / fall);
@@ -453,27 +411,22 @@ fn land_water(b: Ball, hit: LandHit, d: vec3f, e: Earth) -> Wet {
   }
   return Wet(top, select(select(0.03, 60.0 * q * q + 0.6 * (1.0 - living.seconds.z), stands >= skin.y), 0.0, shown), select(bed, e.lie.sent / 0.55, shown), fine, cold, 0.55 * (1.0 - living.seconds.z), foam, share, ice);
 }
-// Light the ground sends to the eye, its water with it. f: the light on it; level: on level ground there, with nothing in the way, where that was asked for; round: the land about it.
 fn life_land(b: Ball, hit: LandHit, d: vec3f, e: Earth, f: Fall, level: Fall, round: About, wet: Wet, water: vec3f) -> vec3f {
   let p = to_ground(hit.at);
   let lie = e.lie; let n = e.n; let n_view = e.n_view; let state = e.state; let skin = e.skin; let spread = e.spread; let rough = e.rough; let soil = e.soil; let place = e.place; let cool = e.cool;
   var on = vec3f(0.0);
   if (lands.bodies[ground].width == 0.0) {
-    // The part of the sky that the land about it leaves, and what that land gives on (land-about.wgsl).
     on = f.open * round.sky;
     if (round.near > 0.0 && any(round.back > vec3f(0.0))) { on += about_light(round, level.beams[0], level.beams[1], f.open); }
   }
   if (lands.bodies[ground].width == 0.0 && lie.closed > 0.0) {
-    // Under trees: what they leave of the sky, and light that goes about under them, as on what stands there (engine/surface/more.ts).
     var about = f.open;
     for (var k = 0u; k < min(view.sources, LIFE_SUNS); k++) { about += f.beams[k] * max(dot(hit.at, f.ways[k]), 0.0); }
     let left = 1.0 - lie.closed;
     on = on * left + about * lie.closed * 0.45 * left / (1.0 - 0.45 * lie.closed);
   }
-  // Lamps near by shine on the ground itself: neither walls nor leaves take a share of the sky from them.
   if (lands.bodies[ground].width == 0.0) { on += f.lamps; }
   if (lands.bodies[ground].width != 0.0) {
-    // Ground of an old maker (kinds/planet/land/made/index.ts): its own law, its own sky over each slope, and light from the ground round it, as land_light has them.
     let near = select(vec2f(0.6, 0.5), vec2f(0.55, 1.0), lands.bodies[ground].width < -1.5);
     on = f.sky * (1.0 - lie.closed) + lie.closed * lie.sent * near.y * f.sky;
     for (var k = 0u; k < min(view.sources, LIFE_SUNS); k++) { on += f.beams[k] * made_law(n_view, f.ways[k], -d, min(lie.spread, 0.5), vec3f(1.0), lands.bodies[ground].surge, lands.bodies[ground].width) + lie.closed * lie.sent * near.x * level.beams[k] * max(dot(hit.at, level.ways[k]), 0.0); }
@@ -486,7 +439,6 @@ fn life_land(b: Ball, hit: LandHit, d: vec3f, e: Earth, f: Fall, level: Fall, ro
   var o = sent * on / PI_L + glow;
   if (air.mist.x > 0.0 && air.body == b.id && hit.far < 0.3) { for (var k = 0u; k < min(view.sources, LIFE_SUNS); k++) { if (any(f.beams[k] > vec3f(0.0))) { o += f.beams[k] * law_glint(d * hit.far * 1e3, n_view, d, f.ways[k], 0.00465, 1e3 * hit.far * lands.bodies[ground].pixel); } } }
   if (skin.x > 0.01) {
-    // A thin mirror on each grain: the sun on the slopes that face half way, as wide as the slopes that no pixel parts, and the sky's light by the same share.
     let v = max(-dot(n_view, d), 0.02);
     let a = 0.16 * (1.0 - skin.y) + 0.012 + 0.5 * spread;
     for (var k = 0u; k < min(view.sources, LIFE_SUNS); k++) {
@@ -511,7 +463,6 @@ fn life_land(b: Ball, hit: LandHit, d: vec3f, e: Earth, f: Fall, level: Fall, ro
   return o;
 }
 
-// The sea where a ray meets it, before any light is asked for.
 fn sea_known(b: Ball, at: vec3f, d: vec3f, far: f32, pixel: f32) -> Wet {
   let p = life_ground(at);
   let w1 = weather(p, 1);
@@ -527,7 +478,6 @@ fn sea_known(b: Ball, at: vec3f, d: vec3f, far: f32, pixel: f32) -> Wet {
   water_place = place_off(b, d, far);
   let kelvin = w1.x * 400.0;
   let blow = max(w1.z * 40.0, 1.0);
-  // Round islands that float their own bench and lee stand in for a shore's shoals and surf.
   let rimmed = living.rims[1].x > 0.0;
   var s = waves_at(b, at, d, far, pixel, blow, select(deep, 3000.0, rimmed));
   foam_load(); sea_tall = foam.page3.w; foam_there = select(0.0, foam.on, living.waves != 0u && living.clouds == 2u && waves_over > 0.0); waves_far = 1e3 * far; deep_water = vec4f(0.0);
@@ -542,12 +492,10 @@ fn sea_known(b: Ball, at: vec3f, d: vec3f, far: f32, pixel: f32) -> Wet {
   let silt = select(0.35 * exp(-deep / 12.0), 0.0, rimmed);
   return Wet(s.xyz, deep, bed, waves_left, kelvin, silt, caps, 1.0, ice);
 }
-// Light it sends to the eye: floes on its water.
 fn life_sea(b: Ball, at: vec3f, f: Fall, wet: Wet, water: vec3f) -> vec3f {
   let ice = wet.ice; let kelvin = wet.warm;
   var o = water;
   if (ice > 0.003) {
-    // Floes: snow on top, dark water in the leads between.
     var on = f.sky;
     for (var k = 0u; k < min(view.sources, LIFE_SUNS); k++) { on += f.beams[k] * max(dot(at, f.ways[k]), 0.0); }
     let snow = select(vec3f(0.7), lands.bodies[ground].soils[SOIL_SNOW].sent, b.land > 0.5);
@@ -557,8 +505,6 @@ fn life_sea(b: Ball, at: vec3f, f: Fall, wet: Wet, water: vec3f) -> vec3f {
   return o;
 }
 
-// The planes of the cloud may be coarser than the picture. Their distance belongs to the ray through the middle of their own pixel; what two rays side by side
-// share is the height of the cloud. So this pixel's own ray is brought to that height: else the ground beside it would seem to lie before the cloud.
 fn cloud_on_ray(b: Ball, eye: vec3f, d: vec3f, uv: vec2f, place: f32) -> f32 {
   let there = normalize(vec3f((uv - 0.5) * view.size / view.focal, -1.0));
   let r = length(eye + there * place);
@@ -567,18 +513,15 @@ fn cloud_on_ray(b: Ball, eye: vec3f, d: vec3f, uv: vec2f, place: f32) -> f32 {
   let q = c * c - e;
   if (q <= 0.0) { return place; }
   let root = sqrt(q);
-  // From above, down to it; from below, up to it.
   let t = select(-e / (c + root), select(place, e / (-c + root), c < 0.0), e > 0.0);
   return select(place, t, t > 0.0 && abs(t - place) < 0.5 * place);
 }
 
-// Cloud of one pixel as seen before a surface, from the four pixels of the planes round it. Each has a ray of its own: what it met beyond the surface is
-// not before it, and past the ball's edge the rays that ended on the ball say nothing of the sky. Without this the light over the horizon runs into the sea.
 struct Puffs { cloud: vec4f, place: f32 }
 var<private> puff_rays: array<vec4f, 4>;
-var<private> puff_places: array<f32, 4>;     // brought to this pixel's own ray
+var<private> puff_places: array<f32, 4>;
 var<private> puff_shares: array<f32, 4>;
-var<private> puff_ends: array<bool, 4>;      // the ray ended on the ball
+var<private> puff_ends: array<bool, 4>;
 var<private> puff_tall: array<f32, 4>;
 var<private> puff_across: f32;
 fn puff_place(i: u32, far: f32, ground: f32) -> f32 { let t = puff_places[i]; if (t < far || ground > puff_tall[i]) { return t; } return far * (1.0 - 1e-5); }
@@ -622,7 +565,6 @@ fn puffs_before(far: f32, ground: f32) -> Puffs {      // ground: km over the ba
   return Puffs(sum / all, place.x / place.y);
 }
 
-// Of two waters in one pixel the one that shows more is kept. pass_: what air and cloud before it let through.
 fn mirrored_seen(m: StillWater, pass_: vec3f) {
   let share = m.share * dot(pass_, vec3f(1.0 / 3.0));
   if (share > mirrored.share) { mirrored = StillWater(m.way, share, m.sky * pass_, m.lets * dot(pass_, vec3f(1.0 / 3.0)), m.within * pass_, m.bed, m.fall); }
@@ -630,8 +572,6 @@ fn mirrored_seen(m: StillWater, pass_: vec3f) {
 struct Alive { light: vec3f, through: vec3f, dist: f32 }
 // #import ./air/earth.wgsl
 // #import ./sea/reflection.wgsl
-// The whole of a living ball on one ray, in turns: its ground, its sea, or the sea from inside, and last the air and cloud before them. Each turn is lit by the same calls of falls and
-// life_air, written once: a driver compiles all they hold (every cloud, mist and lamp) again at each place that calls them.
 const TURN_LAND = 0u;
 const TURN_SEA = 1u;
 const TURN_DEEP = 2u;
@@ -640,7 +580,7 @@ fn life(b: Ball, id: vec2u, d: vec3f, cos_t: f32, half2: f32, inside: f32, r_px:
   let eye = -b.dir * b.dist;
   let thin = 1.0 / (24.0 * r_px);
   let half_ = b.dist * sqrt(max(half2, 0.0));
-  let round = b.power / max(b.dist * cos_t + half_, 1e-9);     // to the sphere of level 0
+  let round = b.power / max(b.dist * cos_t + half_, 1e-9);
   var c = clamp(0.5 + inside - thin, 0.0, 1.0);
   if (cos_t <= 0.0 && b.sin_a < 0.7) { c = 0.0; }
   var light = vec3f(0.0);
@@ -649,8 +589,8 @@ fn life(b: Ball, id: vec2u, d: vec3f, cos_t: f32, half2: f32, inside: f32, r_px:
   air_own = air_grain(id);
   if (living.clouds == 1u) { puffs_read(b, eye, d, id); }
   old_at = id;
-  var parts: array<vec4f, 2>;      // light and cover of what is met, near first
-  var wets: array<StillWater, 3>;    // what the water in each mirrors; the last has none
+  var parts: array<vec4f, 2>;
+  var wets: array<StillWater, 3>;
   mirrored = StillWater();
   var fars = vec2f(1e30);
   var turns = array<bool, 4>(false, false, false, true);
@@ -669,7 +609,6 @@ fn life(b: Ball, id: vec2u, d: vec3f, cos_t: f32, half2: f32, inside: f32, r_px:
     }
     let sea = living.soak.w > 1.0;
     sea_far = select(b.dist * cos_t, round, half2 > 0.0);
-    // Land above the sea comes first; the sea covers what lies lower.
     turns[TURN_LAND] = land.cover > 0.0 && (!sea || land.h > 0.0 || c <= 0.0);
     turns[TURN_SEA] = sea && c > 0.0 && (!turns[TURN_LAND] || land.cover < 1.0);
     if (living.clouds == 2u) { old_read(d, select(select(1e30, sea_far, c > 0.0), land.far, turns[TURN_LAND])); }
@@ -678,7 +617,6 @@ fn life(b: Ball, id: vec2u, d: vec3f, cos_t: f32, half2: f32, inside: f32, r_px:
   for (var turn = 0u; turn < 4u; turn++) {
     if (!turns[turn]) { continue; }
     if (turn == TURN_AIR && living.clouds == 2u) { return old_life(b, eye, parts, fars, wets); }
-    // What is there, without light.
     let hit = land;
     let far = sea_far;
     let from_old = turn == TURN_SEA && living.clouds == 2u && living.eye.x > OLD_SEA_M;
@@ -691,7 +629,6 @@ fn life(b: Ball, id: vec2u, d: vec3f, cos_t: f32, half2: f32, inside: f32, r_px:
     wet_bed = vec4f(-1.0);
     if (turn == TURN_LAND) { at = hit.at; high = hit.h; }
     else if (turn == TURN_SEA) { at = normalize(eye + d * sea_far); if (!from_old) { wet = sea_known(b, at, d, far, pixel); } }
-    // The ground's matter where it is seen: 0 where the ray meets it, 1 the bed through water, 2 the land that the water mirrors.
     var floor_: Lie;
     var over: Lie;
     for (var q = 0u; q < 3u; q++) {
@@ -711,7 +648,6 @@ fn life(b: Ball, id: vec2u, d: vec3f, cos_t: f32, half2: f32, inside: f32, r_px:
       else { earth = land_known(b, hit, lie); wet = land_water(b, hit, d, earth); }
     }
 
-    // The light that falls: 0 on it, 1 on level ground there with nothing in the way, for what the land round it gives on, 2 on the land that its water mirrors.
     var fall: array<Fall, 3>;
     var about = About();
     var asked = array<bool, 3>(turn != TURN_AIR && !from_old, false, met.share > 0.0);
@@ -733,7 +669,7 @@ fn life(b: Ball, id: vec2u, d: vec3f, cos_t: f32, half2: f32, inside: f32, r_px:
         if (q == 2u) { place = land_in_water_up(met); h = met.h; n = place; }
         // #place life_round
       }
-      falls_lamps = q != 1u;   // of that light only the beams are taken
+      falls_lamps = q != 1u;
       let f = falls(b, place, h, edge, n);
       fall[q] = f;
       if (q == 0u && turn == TURN_LAND) {
@@ -747,7 +683,6 @@ fn life(b: Ball, id: vec2u, d: vec3f, cos_t: f32, half2: f32, inside: f32, r_px:
       }
     }
 
-    // Before the air is asked for: which parts the eye's own ray shows, and the cloud before each.
     var shows = array<f32, 3>(0.0, 0.0, 0.0);
     var puffs: array<Puffs, 3>;
     if (turn == TURN_AIR) {
@@ -764,11 +699,10 @@ fn life(b: Ball, id: vec2u, d: vec3f, cos_t: f32, half2: f32, inside: f32, r_px:
         if (living.clouds == 1u) { puffs[i] = puffs_before(end, select(length(eye + d * end) - b.radius, 1e9, last)); }
       }
     }
-    // The rays: the one that water sends on; three from under the sea out through its surface; the eye's own. On each its mist, its cloud and its air.
     let mirrors = wet.share > 0.0;
     var below: DeepLight;
     if (turn == TURN_DEEP) { below = deep_light(fall[0], at); }
-    var airs: array<Haze, 6>;    // water: the sky, the air before its cloud, before its land. The eye's: for each part the air before its cloud, and before it
+    var airs: array<Haze, 6>;
     var cloud = Mirrored(vec3f(0.0), vec3f(1.0), 1e30);
     var seen = vec3f(0.0);
     let rays = select(select(0u, 1u, mirrors || turn == TURN_AIR), select(0u, 3u, dive.at == 1u), turn == TURN_DEEP);
@@ -817,7 +751,6 @@ fn life(b: Ball, id: vec2u, d: vec3f, cos_t: f32, half2: f32, inside: f32, r_px:
       if (land.cover > 0.0) { wets[i].bed = max(land.far - sea_far, 0.0) * 1e3; }
       continue;
     }
-    // Air and cloud before each part, and past the ball.
     for (var i = 0u; i < 3u; i++) {
       let last = i == 2u;
       let w = shows[i];
@@ -831,9 +764,7 @@ fn life(b: Ball, id: vec2u, d: vec3f, cos_t: f32, half2: f32, inside: f32, r_px:
         let ahead = airs[2u * i];
         let veil = cloud_veil(c_.cloud.a);
         let h = length(eye + d * place) - b.radius;
-        // The march knows one depth and no loss: other bands take their own share of both.
         let puff = c_.cloud.rgb * cloud_suns(b, eye + d * place) * (1.0 - veil) / max(1.0 - c_.cloud.a, 1e-4) * living.spent.rgb + (1.0 - veil) * (1.0 - living.spent.rgb * 0.9) * exp(tab_at(1, high_x(h)));
-        // The air behind is what the whole way has less what lies before: a cloud that thins to nothing leaves the clear sky, with no line where it ends.
         light += w * (ahead.light + ahead.soft * puff + veil * (max(haze.light - ahead.light, vec3f(0.0)) + haze.soft * part.rgb));
         mirrored_seen(wets[i], w * veil * haze.soft);
         if (last) { through += w * veil * haze.sharp; if (dist == 0.0) { dist = place; } }

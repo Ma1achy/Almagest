@@ -23,7 +23,6 @@ fn bed_knob(p: vec3f, l: f32, a: f32, k: u32) -> f32 {
   }
   return f * a * clamp(m, -0.5, 0.5) * select(-1.3, 1.5, (id & 3u) == 0u);
 }
-// Relief finer than the shape, m outward. broad: the shape is too coarse to have the widest of it.
 fn bed_crust(p: vec3f, form: u32, broad: bool) -> f32 {
   var h = 0.0;
   if (form == 1u || form == 2u) {
@@ -38,7 +37,6 @@ fn bed_crust(p: vec3f, form: u32, broad: bool) -> f32 {
   }
   return h;
 }
-// Distance to the nearest point of cells in the plane, and to the second.
 fn bed_cells(p: vec2f, s: u32) -> vec2f {
   let i = vec2i(floor(p));
   var a = vec2f(9.0);

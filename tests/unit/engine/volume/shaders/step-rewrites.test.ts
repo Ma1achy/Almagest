@@ -35,7 +35,6 @@ describe('step-rewrites verification', () => {
       new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', 128, { 0: [result] });
       expect(result.reduce((a, b) => a + b)).toBeCloseTo(1, 4);
     }
-    // Tail accuracy at z = 8h where base f32 tanh cancels badly
     const tailCode = `${fn}
 @group(0) @binding(0) var<storage, read_write> result: array<f32>;
 @compute @workgroup_size(1) fn main() {
@@ -93,9 +92,7 @@ describe('step-rewrites verification', () => {
         mF2 += Math.exp(2 * tf);
         mLut += Math.exp(tl);
       }
-      // Phi has a long tail (standard deviation 2.5): allow three standard errors of the mean.
       const mean = mF / pts.length;
-      // and 0.1% for the reads between LUT rows.
       const tol = 1e-3 + 3 * Math.sqrt(Math.max(0, mF2 / pts.length - mean * mean) / pts.length);
       expect(Math.abs(mean - 1)).toBeLessThan(tol);
       expect(Math.abs(mLut / pts.length - 1)).toBeLessThan(tol);

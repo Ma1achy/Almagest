@@ -1,4 +1,3 @@
-// The lit edge of a cloud (engine/study/edge-gas.ts) against the old program's own picture: 64 pixels wide, two planes, every light in twelve places.
 import { expect, it } from 'vitest';
 import data from '../../../../src/engine/study/edge/map.json';
 import { DEPTH_PC, EDGE_LINES, edgePlane, edgeShape } from '../../../../src/engine/study/edge-gas';

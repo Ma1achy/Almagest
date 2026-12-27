@@ -1,5 +1,4 @@
-// The old maker's own text (cloud/wild-worlds a1f5b459d, photoreal/tools/objects/living-ground/sites.ts, `planet`): the seeded planet's own land near a wooded valley, by the two grids that its solver of tectonics and rivers
-// (planet-land) made, a minute's work, kept in ../places/holm-site.bin: 7 m apart near by and 40 m farther out; heights to 1 and 3 cm, upstream area and water to 1/255 of their range. Left out: the solver, and other places than the one asked for.
+// source: cloud/wild-worlds a1f5b459d living-ground/sites.ts (holm-site.bin)
 import { heldFile } from '../../../core/wasm';
 import { noise, sat, smooth } from './kit.ts';
 import type { Site, Spot } from './place.ts';
@@ -11,7 +10,6 @@ function grid(k: 0 | 1): Float32Array[] {
   return [Float32Array.from(new Uint16Array(b, at, N), v => lo + v / 65535 * (hi - lo)), Float32Array.from(new Uint8Array(b, at + 2 * N, N), v => al + v / 255 * (ah - al)), Float32Array.from(new Uint8Array(b, at + 3 * N, N), v => v / 255)];
 }
 let kept: Site | undefined;
-/** Asked for one place only (makers/alien/lands/views.ts `under`): -9.4 E -35.5 N on the planet of seed 21. */
 export function planet(_: { lon: number; lat: number; find?: boolean; seed?: number }): Site {
   if (kept) return kept;
   /** Climate there: warmth at sea level, K, and run-off. */ const inp = { T: 282.988, run: 1.0827 };

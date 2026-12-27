@@ -1,4 +1,4 @@
-import { add, dot, len, scale, sub, unit, type V3 } from '../../journey/orbits/vec';
+import { add, dot, len, scale, sub, unit, type Vector3 } from '../../journey/orbits/vec';
 import { addressRow, keyOf, mpcOf, NOW, placeOf, type Sky } from '../../universe/catalogue/index';
 import { r200 } from '../../universe/census/cosmos';
 import { spacing, TIDE } from '../../universe/address/field';
@@ -12,7 +12,7 @@ export const webCentreMpc = scale([1, 1, 1], TILE * pitchMpc / 2);
 export const insideWeb = (r: GalaxyRecord) => len(sub(mpcOf(r.place), webCentreMpc)) <= webRadiusMpc;
 export const virialMpc = (r: GalaxyRecord) => r200(r.galaxy.halo, r.galaxy.z) / 1000;
 
-function crossing(sky: Sky, clusterMpc: V3, shape: 'filament' | 'void') {
+function crossing(sky: Sky, clusterMpc: Vector3, shape: 'filament' | 'void') {
   // source: universe/interface Wish.density and the smoothing length of Sky.squeezed
   const inside = (sample: ReturnType<Sky['squeezed']>) =>
     sample.shape === shape && (shape !== 'void' || sample.density < .3);
@@ -43,7 +43,7 @@ function crossing(sky: Sky, clusterMpc: V3, shape: 'filament' | 'void') {
   return best;
 }
 
-function smallGroup(sky: Sky, nearMpc: V3) {
+function smallGroup(sky: Sky, nearMpc: Vector3) {
   const hosts = sky.search({ logHost: [12, 13], satellite: false, reach: 24 }, placeOf(nearMpc), 24);
   for (const host of hosts) {
     const galaxy = sky.recordNow(host, NOW.etaNow);

@@ -1,9 +1,3 @@
-// Diffusion-transfer print stages shared by every instant type. All
-// behaviour is stock data (engine/film/instant/index.ts). Two in-place passes:
-//   spread: transferred density, after development (negative()).
-//   print:  reflectance after dye diffusion and TiO₂ scattering.
-// The reagent layer is recomputed analytically in both from the exposure
-// seed, so pod-spread defects are stable while nothing changes.
 @group(0) @binding(0) var<storage,read> cfg: array<vec4f>;
 @group(0) @binding(1) var<storage,read> src: array<vec4f>;
 @group(0) @binding(2) var<storage,read_write> dst: array<vec4f>;
@@ -41,10 +35,8 @@ fn reagent(p: vec2i) -> vec2f {
   let extent = ip[1].xy;
   let uv = pos/extent;
   var h = 1.0;
-  // Streaks along the spread direction from roller gap variation.
   let s = ip[7].w;
   h *= 1.0+s*(0.7*noise1(uv.x*7.0+13.0*rnd(1u),1u)+0.3*noise1(uv.x*29.0,2u));
-  // Roller marks: one thin band and one dirty-roller spot per turn.
   let period = ip[9].y;
   if (ip[9].z>0.0 && period>0.0) {
     let phase = fract((pos.y+extent.y)/period+rnd(3u));
@@ -54,8 +46,6 @@ fn reagent(p: vec2i) -> vec2f {
     let spot = exp(-(dx*dx+dy*dy)/(2.0*pow(0.012*extent.x,2.0)));
     h *= 1.0-ip[9].z*(0.25*band+0.9*spot*step(0.5,ip[9].w));
   }
-  // Pressure lines: thin bands across the spread where the roller gap
-  // briefly changed (a hesitation or a ridge), at seeded positions.
   if (ip[22].x>0.0) {
     for (var k=0u; k<3u; k++) {
       let y0 = (2.0*rnd(800u+k)-1.0)*0.9;
@@ -64,8 +54,6 @@ fn reagent(p: vec2i) -> vec2f {
       h *= 1.0+ip[22].x*(0.35*rnd(830u+k)-0.25)*line*(0.8+0.2*noise1(uv.x*11.0,840u+k));
     }
   }
-  // Excess reagent bunched against the trap: a thick lobed blob at the
-  // trailing edge, where the rollers release the spread.
   if (ip[22].y>0.0) {
     let cx = (2.0*rnd(850u)-1.0)*0.6;
     let reach = 0.05+0.1*rnd(851u);
@@ -73,13 +61,10 @@ fn reagent(p: vec2i) -> vec2f {
     let blob = exp(-pow((uv.x-cx)/(0.35*lobes),2.0))*exp(-max(0.0,uv.y+1.0)/(reach*lobes));
     h *= 1.0+0.6*ip[22].y*blob;
   }
-  // Mottle: low-frequency uneven transfer as the reagent dries.
   if (ip[22].z>0.0) {
     let n = noise1(uv.x*6.0+noise1(uv.y*6.0,860u)*2.0,861u)+0.5*noise1(uv.y*13.0+noise1(uv.x*13.0,862u)*2.0,863u);
     h *= 1.0+ip[22].z*0.5*n;
   }
-  // Short or dried reagent stops before the trap. The front lags at the
-  // corners, where the spread is least constrained.
   var m = 1.0;
   let deficit = ip[9].x;
   if (deficit>0.0) {
@@ -87,7 +72,6 @@ fn reagent(p: vec2i) -> vec2f {
     m = smoothstep(front-0.005,front+0.02,uv.y);
     h *= mix(0.7,1.0,smoothstep(front,front+0.25,uv.y));
   }
-  // Bubbles: unspread discs. Crystals: dendritic spots of poor transfer.
   let r = min(extent.x,extent.y);
   for (var k=0u; k<u32(ip[10].x); k++) {
     let c = vec2f(2.0*rnd(100u+k)-1.0,2.0*rnd(200u+k)-1.0)*extent*0.95;
@@ -105,14 +89,11 @@ fn reagent(p: vec2i) -> vec2f {
 }
 
 
-// Relative reagent thickness for the development clock (1 = nominal).
 fn thickness(layer: vec2f) -> f32 {
   return max(0.05,mix(1.0,layer.x,ip[0].y));
 }
 
-// Transfer fraction per dye (CHEMISTRY.md §4.3-4.4): the pH clock stops
-// diffusion at θ = a·atan(t/a) with a ∝ h^β, each dye arrives after the
-// delay with τ ∝ h, normalised to the fitted curve, times the yield.
+// source: CHEMISTRY.md §4.3-4.4
 fn transferred(h: f32) -> vec3f {
   if (ip[0].z==0.0) { return vec3f(1); }
   let a = ip[31].y*pow(h,ip[31].w);
@@ -122,8 +103,6 @@ fn transferred(h: f32) -> vec3f {
   return (1.0-exp(-u/(ip[30].xyz*h)))/ip[32].xyz*ip[33].xyz;
 }
 
-// Opacifier veil reflection density (§4.5): a sigmoid in time per channel,
-// half-times ∝ h^β, plus any fast clearing-layer share.
 fn veiled(h: f32) -> vec3f {
   let t = ip[30].w;
   if (ip[0].z==0.0 || t<0.0) { return vec3f(0); }
@@ -143,12 +122,9 @@ fn spread(@builtin(global_invocation_id) gid: vec3u) {
   let layer = reagent(p);
   let f = transferred(thickness(layer));
   var dmin = ip[17].rgb;
-  // Net image density: unwanted dye absorption, then silver tone, then
-  // fading and fog with age. Chemistry cannot create negative density.
   var net = max(d-dmin,vec3f(0));
   net = max(vec3f(0),vec3f(dot(ip[5].xyz,net),dot(ip[6].xyz,net),dot(ip[7].xyz,net)));
   if (ip[32].w>0.0) {
-    // Short-pulled B&W: lower slope and Dmax, Dmin unchanged.
     let g = min(f,vec3f(1));
     net = min(net*(0.75+0.25*g),vec3f(ip[33].w)*(0.92+0.08*g));
   } else {
@@ -157,7 +133,6 @@ fn spread(@builtin(global_invocation_id) gid: vec3u) {
   }
   net *= ip[8].rgb*ip[12].rgb;
   d = dmin+net+ip[8].w;
-  // Development efficiency follows reagent supply and the trap edge.
   let pos = um(p);
   let edge = min(ip[1].x-abs(pos.x),ip[1].y-abs(pos.y));
   let trap = 1.0-ip[5].w*(1.0-smoothstep(0.0,ip[6].w,edge));
@@ -167,12 +142,8 @@ fn spread(@builtin(global_invocation_id) gid: vec3u) {
 
 fn finish(p: vec2i, light: vec3f) -> vec3f {
   let layer = reagent(p);
-  // Receiver white (TiO₂ with any yellowing) under the opacifier veil still
-  // clearing (a density in front of the image), then surface flare.
   var rgb = ip[14].rgb*ip[13].rgb*light*pow(vec3f(10.0),-veiled(thickness(layer)))+ip[14].w;
-  // Where no reagent arrived the negative shows through the clear sheet.
   rgb = mix(ip[11].rgb,rgb,mix(1.0,layer.y,ip[0].y));
-  // Any lasting residual tint.
   return rgb*ip[16].rgb;
 }
 
@@ -190,8 +161,6 @@ fn notched(q: vec2f) -> bool {
     let reach = select(0.5*n.z,0.5*n.z*(1.0-inward/depth),n.w<0.0);
     if (inward<depth && abs(along-n.y)<reach) { return true; }
   }
-  // Edge code: rows of punched holes along one edge (Type 55 P/N). The
-  // outer row runs three holes on, one off; inner rows carry the code.
   let c0 = ip[28];
   let c1 = ip[29];
   if (c0.w>0.0) {
@@ -210,10 +179,6 @@ fn notched(q: vec2f) -> bool {
   return false;
 }
 
-// Scanned sheet negative (peel-apart P/N): the image inside the reagent
-// margin, clear base beyond it, a fog line where the reagent front
-// stopped, lift-off flecks where the emulsion tore when peeling, notches,
-// and the bare scanner bed (zero density) outside the sheet.
 @compute @workgroup_size(8,8)
 fn sheet(@builtin(global_invocation_id) gid: vec3u) {
   let p = vec2i(gid.xy);
@@ -229,7 +194,6 @@ fn sheet(@builtin(global_invocation_id) gid: vec3u) {
   let rim = -max(inside.x,inside.y);
   if (rim>0.0) {
     d = src[idx(film)].rgb;
-    // Lift-off: small torn patches of emulsion near the image edge.
     for (var k=0u; k<u32(ip[23].y); k++) {
       let side = rnd(900u+k);
       let t = 2.0*rnd(910u+k)-1.0;
@@ -240,16 +204,12 @@ fn sheet(@builtin(global_invocation_id) gid: vec3u) {
       d = mix(dmin,d,smoothstep(0.7*lobed,lobed,distance(rel,c)));
     }
   } else {
-    // Reagent front: a thin line of extra fog just beyond the image.
     d += ip[23].z*exp(-pow((-rim-200.0)/150.0,2.0));
   }
   if (any(abs(q)>ip[18].xy) || notched(q)) { d = vec3f(0); }
   dst[idx(p)] = vec4f(d,src[idx(film)].w);
 }
 
-// Presentation: the image window sits off-centre in the print (SX-70's
-// wide bottom border holds the spent pod). Gather the gate through that
-// offset, then the border edition and, on a table, a soft shadow.
 @compute @workgroup_size(8,8)
 fn print(@builtin(global_invocation_id) gid: vec3u) {
   let p = vec2i(gid.xy);
@@ -264,7 +224,6 @@ fn print(@builtin(global_invocation_id) gid: vec3u) {
   let gate = ip[1].xy;
   let film = p-vec2i(round(offset/cfg[0].z));
   let rel = q-offset;
-  // Ragged reagent margin on peel-apart prints.
   let ragged = ip[21].w*vec2f(noise1(rel.y/1500.0,31u),noise1(rel.x/1500.0,37u));
   let inside = abs(rel)-(gate+ragged);
   let printEdge = abs(q)-ip[18].xy;
@@ -276,7 +235,6 @@ fn print(@builtin(global_invocation_id) gid: vec3u) {
     rgb = mix(ip[21].rgb,rgb,smoothstep(0.0,400.0,rim)*0.6+0.4*step(150.0,rim));
   }
   if (any(printEdge>vec2f(0)) || notched(q)) {
-    // Table: matte surface with a soft contact shadow from the print.
     let gap = length(max(printEdge-vec2f(-1500.0,-2500.0),vec2f(0)));
     rgb = ip[20].rgb*(1.0-0.45*exp(-gap/2500.0))*grain;
   }

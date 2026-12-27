@@ -1,4 +1,3 @@
-/** Pages of ground (src/kinds/planet/land/page/land): pure functions of their place whose edges hold the same numbers. */
 import { expect, it } from 'vitest';
 import { CELLS, STORE, direction, faceOf, nodeAt, onFace } from '../../../../../src/core/math/cube';
 import { DIRECTIONS, HALF, makePage, shareOf, type Page } from '../../../../../src/kinds/planet/land/page/index';
@@ -6,7 +5,6 @@ import { DRY, world } from '../../../../../src/kinds/planet/land/ground/relief';
 
 const w = world({ seed: 4, gravity: 3.71, oldestGyr: 3.85 }, 3.3895e6), K = DRY.length;
 const at = (x: number, y: number) => (y + 1) * STORE + x + 1;
-/** What a node holds: height, and its share of every substance of the planet's list. */
 const height = (p: Page, k: number) => p.midM + p.height[2 * k]!;
 const shares = (p: Page, k: number) => {
   const s = new Float64Array(K);
@@ -14,7 +12,6 @@ const shares = (p: Page, k: number) => {
   p.names.forEach((q, c) => { const v = shareOf(p, k, c); s[q]! += v; rest -= v; });
   return s.map((v, q) => v + Math.max(rest, 0) * p.rest[q]!);
 };
-/** The largest differences over pairs of nodes that are one place. */
 function gap(a: Page, b: Page, pairs: [number, number][]) {
   let h = 0, lost = 0, share = 0, cover = 0;
   for (const [i, j] of pairs) {

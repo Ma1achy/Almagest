@@ -40,7 +40,6 @@ export interface SpurVariation {
   kinematics?: ReturnType<typeof evalSpiralKinematics>;
 }
 
-/** Major outer-disc spiral arm bifurcation / branch (M51-type secondary arm forks). */
 export interface ArmBranchVariation {
   parentArmIdx: number;
   forkPhase?: number;
@@ -67,7 +66,6 @@ export interface SfComplexHub {
   isSpurOrBranch: boolean;
 }
 
-/** Ragged harmonic supernova/OB-wind cleared ISM superbubble cavity (sizes hand-set, unverified). */
 export interface SuperbubbleCavity {
   parentRank?: number;
   z?: number;
@@ -92,11 +90,6 @@ export interface FlocWavelet {
   amp: number;
 }
 
-/**
- * 3D spatial anchor emitted by L0 Globular Clusters (`kind = 0`), Young OB Associations (`kind = 1`),
- * and Giant H II Complexes (`kind = 2`) so `CameraStarfieldRefiner` resolves thousands of King/Plummer
- * RGB + Horizontal-Branch + Blue-Straggler stars, EFF fractal OB trapezia, and reflection nebulae on zoom!
- */
 export interface ClusterNebulaAnchor {
   x: number;
   y: number;
@@ -107,7 +100,6 @@ export interface ClusterNebulaAnchor {
   logZ: number;
   /** 0 = Globular Cluster (King/Plummer), 1 = Young OB / SSC (EFF + binaries), 2 = Giant H II Rosette. */
   kind: 0 | 1 | 2;
-  /** Slot of this young anchor's emitted macro donor in the same generated model. */
   macroRootSlot?: number;
 }
 
@@ -118,25 +110,20 @@ export const BAR_TIP_PHASE = Math.atan(BAR_TIP_Y);
 
 export { smoothstep01 };
 
-/** Quartic bar-tip hook lateral offset at u = |x|/bLen in units of bLen (Rosse ADR 0129). */
+// source: Rosse ADR 0129
 export function barHook(u: number): number {
   if (u <= BAR_HOOK_U) return 0;
   const t = (u - BAR_HOOK_U) / (1.0 - BAR_HOOK_U);
   return BAR_TIP_Y * t * t * t * t;
 }
 
-/** Derivative d(barHook)/du for exact C1 bar-spline tangent quaternion orientation. */
 export function barHookDeriv(u: number): number {
   if (u <= BAR_HOOK_U) return 0;
   const t = (u - BAR_HOOK_U) / (1.0 - BAR_HOOK_U);
   return (4.0 * BAR_TIP_Y * t * t * t) / (1.0 - BAR_HOOK_U);
 }
 
-/**
- * C-infinity generalized variable-pitch bar-departure winding integral at u = ln(R / r0) >= 0.
- * At `wBar = 1` (`bar >= 0.65`), matches Rosse ADR 0121 bit-for-bit (`p0 = 0.5*p, b = p`).
- * As `wBar -> 0` (`bar -> 0`), smoothly converges to pure logarithmic spiral `u / tan(p)` with ZERO step jump!
- */
+// source: Rosse ADR 0121
 export function barWindingCpu(pRad: number, u: number, wBar = 1.0): number {
   const pClamped = Math.min(Math.max(pRad, 0.07), 1.05);
   const wb = Math.min(Math.max(wBar, 0.0), 1.0);
@@ -151,13 +138,9 @@ export function barWindingCpu(pRad: number, u: number, wBar = 1.0): number {
 }
 
 export interface GalaxyStructureContext {
-  /** Population sites already transported by independent progenitor maps. */
   placedPopulations?: boolean;
-  /** The galaxy has no gas: its tables only give the octree a frame and scales, and nothing is read from them (procedural.ts withFrame). */
   gasFree?: boolean;
-  /** What makes this disc uneven (makers/galaxy/physics/gas/flow/uneven.ts); absent where it is even. */
   uneven?: UnevenTable | null;
-  // The LOD worker has its own URL. Carry the scene's dust choice with it.
   readonly useDustColumn: boolean;
   gas: AnalyticDiscGas | null;
   readonly equilibriumGas: boolean;
@@ -186,20 +169,14 @@ export interface GalaxyStructureContext {
   flocWavelets: FlocWavelet[];
   sfComplexes: SfComplexHub[];
   superbubbles: SuperbubbleCavity[];
-  /** Young clusters with a nebula of their own (makers/galaxy/scene/regions/hii-clusters.ts). Plain data for the worker. */
   hii?: HiiPopulation;
-  /** Supernova remnants, pulsar nebulae and wind bubbles (kinds/remnant/population.ts). Plain data for the worker. */
   remnants?: RemnantPopulation;
-  /** Corrugation of the gas layer and the stars born from it (evalCorrugationZ). Plain data for the worker. */
   corrugation: Corrugation;
   anchors: ClusterNebulaAnchor[];
-  /** Where the young stars of a gas disc are (makers/galaxy/physics/stars/young.ts). */
   young?: Float32Array;
   /** log10 age (yr) of each of its rows. */
   youngStars?: Float32Array;
-  /** Where each of them stands in its layer (makers/galaxy/physics/stars/young.ts `stand`). */
   youngStand?: Float32Array;
-  /** Disc light by radius and age (makers/galaxy/physics/stellar/ages.ts), kept by the generator. */
   lightAges?: Float64Array;
 }
 
@@ -234,7 +211,6 @@ export function quatFromTangentAndNormal(
   const x1 = ty / tn;
   const x2 = tz / tn;
 
-  // Local z = normal orthogonalised against x
   const dotXZ = x0 * uzx + x1 * uzy + x2 * uzz;
   let z0 = uzx - dotXZ * x0;
   let z1 = uzy - dotXZ * x1;
@@ -249,12 +225,10 @@ export function quatFromTangentAndNormal(
     z1 /= zn;
     z2 /= zn;
   }
-  // Local y = z cross x
   const y0 = z1 * x2 - z2 * x1;
   const y1 = z2 * x0 - z0 * x2;
   const y2 = z0 * x1 - z1 * x0;
 
-  // Columns [x, y, z] -> quaternion [qx, qy, qz, qw]
   const m00 = x0;
   const m01 = y0;
   const m02 = z0;
@@ -298,7 +272,6 @@ export function quatFromTangentAndNormal(
   return [qx / qn, qy / qn, qz / qn, qw / qn];
 }
 
-/** Arms, spurs, bar and layers of a galaxy, and the model of its masses; the gas in it comes on top (galaxy-field.ts). */
 export function discPattern(given: ProceduralGalaxyParams, isolated = true, patternOnly = false): { ctx: GalaxyStructureContext; model: GalaxyPotential } {
   const params = unevenParams(given);
   const seed = params.seed >>> 0;
@@ -306,43 +279,31 @@ export function discPattern(given: ProceduralGalaxyParams, isolated = true, patt
     ? Math.max(0, Math.ceil(params.arms))
     : Math.min(Math.max(0, Math.ceil(params.arms)), 8);
   const winding: 1 | -1 = (params.winding ?? 1) < 0 ? -1 : 1;
-  // A single axisymmetric equilibrium cannot describe an expanding
-  // collision front, an inclined second disc or an accelerating ICM wake.
-  // Keep the host and the displaced gas on the same mass convention.
   const equilibrium = isolated && !params.collisionalRing && !params.polarRing && !params.ramPressure;
   const model = new GalaxyPotential(galaxyInput(params, equilibrium && USE_GAS_FIELD));
   const potential = USE_GALAXY_POTENTIAL ? model : null;
   const requested = Math.min(Math.max(params.pitchDeg, 4.5), 58) * Math.PI / 180;
-  // Where the molecular model supplies a rotation curve, partially
-  // couple the pattern to its swing pitch. G1b carries its own residual.
   const pitchRad = potential?.pitchRad ?? (model.profiles ? .8 * requested + .2 * model.pitchRad : requested);
   const tanPitch = Math.tan(pitchRad);
 
-  // Combine params.vary AND params.flocc continuously so the Flocculence slider is NEVER dead!
   const floccClamped = Math.min(Math.max(params.flocc, 0.0), 1.0);
   const baseVary = params.vary !== undefined ? Math.min(Math.max(params.vary, 0.0), 1.5) : 0.42;
   const vary = params.scaffoldOnly
     ? 0.0
     : Math.min(baseVary * (0.68 + 0.75 * floccClamped) + 0.34 * floccClamped, 1.55);
 
-  // Continuous C1 morphological blend weights (zero boolean cliffs!)
   const wBar = smoothstep01(0.0, 0.65, params.bar);
   const armAct = params.armStrength * smoothstep01(0, 1, params.arms);
   const wEllip = smoothstep01(0.58, 0.86, params.bulge) * (1.0 - smoothstep01(0.0, 0.28, armAct));
   const wFlocc = params.scaffoldOnly ? 0.0 : smoothstep01(0.45, 0.90, floccClamped);
 
-  // The bar and the spiral can rotate independently. Use the outermost
-  // ILR for x2 orbits when the bar has a double resonance.
   const { cr, ilr, olr } = model.resonances;
   const scale = model.kpcPerUnit;
   const rings = potential && cr.length && ilr.length && olr.length ? {
     x2: ilr[ilr.length - 1]! / scale, inner: cr[0]! / scale, outer: olr[0]! / scale,
   } : null;
-  // Flat-core reference for G0 comparisons.
   const rCoreRot = Math.max(0.14, 0.32 - 0.14 * Math.min(params.bulge, 1.0));
   const rBarTipFull = Math.max(params.barLen, 0.25) * BAR_TIP_R;
-  // The dimensionless fallback uses the potential's 3 Rd pattern,
-  // moving out toward 4 Rd as the longer bar takes over.
   const freeCr = 3 * SCENE_RD + .2 * floccClamped;
   const legacyCr = freeCr + wBar * (Math.max(1.28 * rBarTipFull, 4 * SCENE_RD) - freeCr);
   const time = params.stellarTimeMyr ?? 0;
@@ -404,7 +365,6 @@ export function discPattern(given: ProceduralGalaxyParams, isolated = true, patt
       0.985,
     );
     const r0 = rBarMin * Math.pow(rSpurMax / Math.max(rBarMin, 0.14), uJ);
-    // Launch at +34..+54 deg steeper pitch than the host spiral arm so feathers cross the interarm cleanly!
     const deltaLaunchDeg = 34.0 + 20.0 * randF32(seed, STREAM_PHOTO_VARIATION, idx, 1);
     const launchDeg = Math.min(armPitchDeg + deltaLaunchDeg, 74.0);
     const uLen = randF32(seed, STREAM_PHOTO_VARIATION, idx, 2);
@@ -419,7 +379,6 @@ export function discPattern(given: ProceduralGalaxyParams, isolated = true, patt
     });
   }
 
-  // Outer-disc spiral arm bifurcations / secondary branches (M51-type, 1-2 branches per primary arm)
   const armBranches: ArmBranchVariation[] = [];
   if (armsEff && !params.scaffoldOnly) {
     const nBranches = Math.min(8, armsEff * 2);
@@ -461,8 +420,6 @@ export function discPattern(given: ProceduralGalaxyParams, isolated = true, patt
   const ctxObj: GalaxyStructureContext = {
     useDustColumn: USE_D1_DUST || !!model.profiles || USE_GALAXY_POTENTIAL,
     gas: null,
-    // A settled gas layer can orbit a spheroid. The stellar arm weight
-    // must not switch an isolated dusty host to the merger sampler.
     equilibriumGas: !!model.profiles,
     ...(model.profiles?.ring ? { warpStart: MILKY_WAY.warp.startKpc / scale, warpLimit: MILKY_WAY.warp.limit }
       : model.profiles ? { warpStart: model.profiles.r25 / scale } : {}),
@@ -488,14 +445,10 @@ export function discPattern(given: ProceduralGalaxyParams, isolated = true, patt
     flocWavelets,
     sfComplexes: [],
     superbubbles: [],
-    // Only gas-backed discs have a cold layer to corrugate.
     corrugation: corrugation(seed, model.profiles ? gasPriors.corrugationPc : 0, gasPriors.corrugationKpc),
     anchors: [],
   };
 
-  // Store launch phases once rather than evaluating the same packets
-  // thousands of times in the stellar, dust and nebular response kernels.
-  // Launch conditions are shared by every sample along this feather.
   for (const sp of spurs) {
     sp.launch = spiralArmAngleAtR(ctxObj, sp.armIdx, sp.r0);
     sp.kinematics = evalSpiralKinematics(ctxObj, sp.r0);
@@ -505,8 +458,6 @@ export function discPattern(given: ProceduralGalaxyParams, isolated = true, patt
 
   if (patternOnly) return { ctx: ctxObj, model };
   if (!params.scaffoldOnly) {
-    // A seed fixes the material sites. Environment changes their sizes and
-    // weights, never the mapping of a given birth ID into the catalogue.
     const n = 55 + Math.floor(76 * randF32(seed, STREAM_PHOTO_VARIATION, 1199, 0));
     const tier2Centers = [];
     const hubs = ctxObj.sfComplexes;
@@ -518,8 +469,6 @@ export function discPattern(given: ProceduralGalaxyParams, isolated = true, patt
       const u = (lane: number) => randF32(seed, STREAM_PHOTO_VARIATION, 1200 + g, lane);
       const k = Math.floor(u(0) * m0);
       const next = Math.min(arms.length - 1, Math.floor(u(0) * (m0 + 1)));
-      // Older feedback cavities retain the extended parent distribution.
-      // Current star formation samples the shorter molecular scale length.
       const scattered = u(4) < .34;
       const site = (r: number, forming: boolean) => {
         const kin = evalSpiralKinematics(ctxObj, r);
@@ -528,9 +477,6 @@ export function discPattern(given: ProceduralGalaxyParams, isolated = true, patt
         const fragment = flocWavelets[g % flocWavelets.length]!;
         const mix = scattered ? wFlocc : 0;
         const radius = r + mix * (fragment.r0 - r);
-        // Only part of the star-forming gas is caught in the shock.
-        // The rest forms stars throughout the disc, especially past
-        // corotation. The seed fixes the phase during continuous edits.
         const capture = strength * kin.shockGate * (1 - .65 * smoothstep01(1, 2.1, r));
         const locked = forming ? smoothstep01(0, .35, capture - .85 * u(14)) : strength;
         const phi = (1 - locked) * 2 * Math.PI * u(forming ? 15 : 0) +
@@ -542,8 +488,6 @@ export function discPattern(given: ProceduralGalaxyParams, isolated = true, patt
       const past = site(.18 + 2.78 * u(1) ** .87, false);
       tier2Centers.push({x: past.radius * Math.cos(past.phi), y: past.radius * Math.sin(past.phi),
         r: past.radius, r2: past.width, tang: past.tang});
-      // Gamma(2) is the radial law of an exponential birth disc. A
-      // smooth outer taper leaves a few distant complexes.
       const draw = -.51 * Math.log(Math.max(1e-8, u(1) * u(13)));
       const r = .12 + 3 * Math.tanh(draw / 3);
       const { radius, phi, tang, width, shock } = site(r, true);
@@ -560,7 +504,6 @@ export function discPattern(given: ProceduralGalaxyParams, isolated = true, patt
       }
     }
 
-    // Seed 64 irregular harmonic SF-cleared superbubble cavities (42 active complex bubbles + 22 sheared interarm relics)
 
     const bubbles: SuperbubbleCavity[] = [];
     const nActiveBub = Math.min(42, tier2Centers.length);
@@ -605,13 +548,11 @@ export function discPattern(given: ProceduralGalaxyParams, isolated = true, patt
   return { ctx: ctxObj, model };
 }
 
-/** Stable proposal index. Apply density as a luminosity weight at birth. */
 export function sampleSfComplexHub(ctx: GalaxyStructureContext, u01: number): SfComplexHub | null {
   const hubs = ctx.sfComplexes;
   return hubs[Math.min(hubs.length - 1, Math.floor(u01 * hubs.length))] ?? null;
 }
 
-/** Azimuthal angle along outer-disc spiral arm bifurcation `br` at radius `r >= br.rFork`. */
 export function evalArmBranchAngleAtR(
   ctx: GalaxyStructureContext,
   br: ArmBranchVariation,
@@ -624,13 +565,11 @@ export function evalArmBranchAngleAtR(
   return phiFork + ctx.winding * (u / Math.max(br.tanPitchBranch, 0.12) + wig);
 }
 
-/** Smoothly interpolated cylindrical radius of the hooked bar tip (`0.28` unbarred -> `bLen * BAR_TIP_R` barred). */
 export function barTipRadius(ctx: GalaxyStructureContext): number {
   const rBarFull = Math.max(ctx.params.barLen, 0.25) * BAR_TIP_R;
   return 0.28 + ctx.wBar * (rBarFull - 0.28);
 }
 
-/** Smoothly interpolated azimuthal angle of the hooked bar tip feeding spiral arm `armK`. */
 export function barTipAngle(ctx: GalaxyStructureContext, armK: number): number {
   const m = Math.max(1, Math.min(ctx.armsEff, ctx.params.arms));
   const hookPhi = ctx.wBar * ctx.winding * BAR_TIP_PHASE;
@@ -656,7 +595,6 @@ export function evalSpiralKinematics(
   driftPerUnitTime: number;
 } {
   const t = ctx.potential?.table;
-  // Physical velocities require a kpc lever arm. The G0 path remains dimensionless.
   const rSafe = t ? Math.max(0, r) * ctx.units.kpcPerUnit : Math.max(r, 0.06);
   const omega = t ? sampleTable(t, 'omega', rSafe) : 1.0 / Math.hypot(rSafe, ctx.rCoreRot);
   const kappa = t ? sampleTable(t, 'kappa', rSafe)
@@ -675,7 +613,6 @@ export function evalSpiralKinematics(
     deltaOmega,
     shockGate,
     dustPhaseRad,
-    // Existing population clocks measure time in intervals of 20 Myr.
     driftPerUnitTime: -ctx.winding * deltaOmega * (t ? 20 / MYR_PER_KPC_PER_KMS : 1),
   };
 }
@@ -701,13 +638,8 @@ export function evalBarSweptGap(ctx: GalaxyStructureContext, x: number, y: numbe
   return 1.0 - 0.72 * barStr * wRad * Math.pow(sin2Theta, 0.85);
 }
 
-/** 3D integral-sign outer disc S-warp z_warp(R, phi) in scene units (van der Kruit & Searle / NGC 4013). */
-// The mid-plane of the cold ISM is corrugated on kpc scales by tens to
-// hundreds of pc (the Radcliffe Wave, which carries the gas and the young
-// stars born in it together; HI corrugations in edge-on discs). Eight
-// plane waves with stratified directions and log-uniform wavelengths
-// within a factor of two of `kpc`, summing to an rms of `pcRms`.
-// Continuous in both parameters and in position.
+// source: van der Kruit & Searle / NGC 4013 (scene units)
+// source: Radcliffe Wave / HI corrugations
 export interface Corrugation { amplitudePc: number; waves: number[] }
 export function corrugation(seed: number, pcRms: number, kpc: number): Corrugation {
   const waves: number[] = [];
@@ -738,7 +670,6 @@ export function evalCorrugationZ(ctx: GalaxyStructureContext, x: number, y: numb
 
 export const LOCAL_DISC_KPC = 1.1;
 
-/** Mid-plane of the gas layer and of the stars it forms: the warp plus the corrugation. */
 export function evalYoungMidplaneZ(ctx: GalaxyStructureContext, r: number, phi: number,
   x = r * Math.cos(phi), y = r * Math.sin(phi)): number {
   const background = evalDiscWarpZ(ctx, r, phi) + evalCorrugationZ(ctx, x, y);
@@ -749,11 +680,7 @@ export function evalYoungMidplaneZ(ctx: GalaxyStructureContext, r: number, phi: 
   if (Math.abs(dx) >= LOCAL_DISC_KPC || Math.abs(dy) >= LOCAL_DISC_KPC) return background;
   const d = Math.sqrt(dx * dx + dy * dy);
   if (d >= LOCAL_DISC_KPC) return background;
-  // Edenhofer 2024, tools/milky-way/complexes.py --plane. Dust-weighted
-  // height in pc on a 1.1 kpc disc, polynomial in Cartesian coordinates.
-  // Blend over one cavity radius at the survey boundary. The evacuated
-  // interior has no measured disc: there the plane is z = 0, from which the
-  // Sun's own height is measured.
+  // source: Edenhofer 2024 (tools/milky-way/complexes.py --plane)
   const wall = gasPriors.bubbleRadius / 1000;
   const inner = smoothstep01(0, wall, d), w = Math.min(1, strength) * smoothstep01(0, wall, LOCAL_DISC_KPC - d);
   let z = 0, index = localPlane.length;
@@ -768,8 +695,6 @@ export function evalYoungMidplaneZ(ctx: GalaxyStructureContext, r: number, phi: 
 export function evalDiscWarpZ(ctx: GalaxyStructureContext, r: number, phi: number): number {
   const wStr = ctx.params.warpStrength ?? 0;
   // Garcia-Ruiz et al. 2002 (astro-ph/0207112), Briggs 1990.
-  // Anchor the existing shared warp to the optical edge. Using the
-  // old scene radius here bends the *inner* disc in high-spin systems.
   const start = ctx.warpStart ?? 1.25;
   if (wStr <= 1e-4 || r <= start) return 0;
   const dr = r - start;
@@ -777,9 +702,6 @@ export function evalDiscWarpZ(ctx: GalaxyStructureContext, r: number, phi: numbe
   return amp * Math.sin(phi - ctx.warpAngleRad);
 }
 
-/**
- * Azimuthal angle phi_arm(R) of spiral arm k at cylindrical radius R (with C-infinity smooth bar-to-arm join!).
- */
 export function spiralArmAngleAtR(
   ctx: GalaxyStructureContext,
   armK: number,
@@ -794,22 +716,13 @@ export function spiralArmAngleAtR(
     Math.min(0,u) / pitch : u / pitch;
   const x = Math.log(Math.max(.12, r));
   const ramp = 1 - ctx.wBar + ctx.wBar * smoothstep01(r0, r0 + .55, r);
-  // The local derivative of each packet changes cot(pitch). A short
-  // second mode breaks the symmetry of the longer, sheared ridge.
   const t = ctx.params.stellarTimeMyr ?? 0;
-  // Bound angular scatter relative to the inter-arm separation.
   const spacing = Math.min(1, 2 / Math.max(1, ctx.params.arms));
   const phase = spacing * smoothstep01(.9, 1.5, r) * av.wave * (.46 * Math.sin(5.3 * x + av.beat) +
     .18 * Math.sin(10.2 * x + 2.3 * av.wigglePhase - .017 * t));
-  // Extra shear builds beyond the ansae. A quadratic onset leaves
-  // position and tangent at launch unchanged and approaches a constant
-  // increment in cot(pitch) in the outer disc.
   const d = Math.max(0, u - .075);
   const shear = smoothstep01(.55, .92, ctx.params.bar) * 2.35 * d * d / (.23 + d);
   const tip = barTipAngle(ctx, armK);
-  // A one-sided tidal distortion changes the winding of opposing
-  // streams in opposite directions. Use the radial distortion axis
-  // of the disc and leave both the tip position and tangent intact.
   const lop = ctx.params.lopsidedM1 ?? 0;
   const drift = lop ? .85 * lop * Math.cos(tip - .6) * smoothstep01(0, .72, u) : 0;
   return tip + phaseShiftRad + ctx.winding *
@@ -820,8 +733,6 @@ export function spiralArmAngleAtR(
 function spurCurve(ctx: GalaxyStructureContext, sp: SpurVariation) {
   const kin0 = sp.kinematics ?? evalSpiralKinematics(ctx, sp.r0);
   const dirSgn = Math.tanh(8 * kin0.deltaOmega / kin0.omega);
-  // Differential shear q_shear = -d ln Omega / d ln R bends feather trailing downstream while keeping
-  // pitch 30-55 deg steeper than the host arm (capped at 0.26 so feathers NEVER bend parallel into stripes!)
   const qShear = ctx.potential
     ? 2 - 0.5 * (kin0.kappa / kin0.omega) ** 2
     : (sp.r0 * sp.r0) / (sp.r0 * sp.r0 + ctx.rCoreRot * ctx.rCoreRot);
@@ -831,7 +742,6 @@ function spurCurve(ctx: GalaxyStructureContext, sp: SpurVariation) {
   return { dirSgn, scaleL, invTanLaunch, qShear, invTanArm, dust: kin0.dustPhaseRad };
 }
 
-// The ridge search only needs azimuth. Skip the Cartesian frame and tangent.
 function spurPolar(ctx: GalaxyStructureContext, sp: SpurVariation, curve: ReturnType<typeof spurCurve>,
   s: number, extraPhaseRad: number) {
   const { dirSgn, scaleL, invTanLaunch, qShear, invTanArm } = curve;
@@ -905,9 +815,7 @@ export function evalFlocculentResponse(
   };
 }
 
-/**
- * Broad symmetric old-stellar NIR potential density wave (Pour-Imani et al. 2016: >1 Gyr backbone).
- */
+// source: Pour-Imani et al. 2016
 export function evalSpiralPotentialResponse(
   ctx: GalaxyStructureContext,
   r: number,
@@ -973,7 +881,6 @@ export function evalSpiralResponse(
     const phiArm = spiralArmAngleAtR(ctx, k, r, phaseOffsetRad);
     let dPhi = ((phi - phiArm) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
     if (residuals) residuals[k] = dPhi;
-    // Asymmetric density-wave shock profile: steeper on inner concave upstream side (chi * dPhi > 0)
     if (dPhi * chi > 0) dPhi *= 1.42;
     const outerGate = Math.exp(-Math.max(r - av.rMax, 0) * 1.4);
     const segMod = 1 + (.23 + .43 * smoothstep01(.95, 1.6, r)) * Math.sin(4.6 * Math.log(Math.max(r, .18)) + av.beat);
@@ -999,7 +906,6 @@ export function evalSpiralResponse(
 
   const spurBest = spurResponse(ctx, r, phi, phaseOffsetRad, sigPhi);
 
-  // Blend in Swing-Amplified flocculent fleece smoothly as flocc -> 1 (NGC 4414!)
   let grandScale = 1.0;
   let floccAdd = 0.0;
   let floccTan = 0.0;
@@ -1042,12 +948,10 @@ export function evalTngStellarPopulation(
 ): [number, number, number] {
   const p = ctx.params;
   const qRad = p.quenchRadius ?? 0;
-  // Smooth C1 inside-out quenching activation (quenchGate === 1.0 at qRad = 0, zero jump at qRad = 0 -> 0.05!)
   const qAct = smoothstep01(0.0, 0.22, qRad);
   const rawSig = 1.0 / (1.0 + Math.exp(-(r - qRad) / 0.18));
   const quenchGate = 1.0 - qAct * (1.0 - rawSig);
 
-  // Continuous zBase & vertical thick-disc metal-poor drop (zero bulge > 0.7 or thick = 0.06 cliff!)
   const zBase = 0.08 + 0.04 * smoothstep01(0.45, 0.85, p.bulge);
   const hThick = Math.max(p.thick, 0.02);
   const logZ = Math.min(
@@ -1055,7 +959,6 @@ export function evalTngStellarPopulation(
     0.24,
   );
 
-  // Inside-out disc age gradient + smooth continuous `knots` * `armBoost` rejuvenation + smooth quench blend
   const thickFrac = Math.min(zAbs / Math.max(hThick * 1.15, 0.025), 1.0);
   const baseAge = 9.51 - 0.105 * Math.min(r, 3.2) + 0.42 * thickFrac + (jitterU - 0.5) * 0.26;
   const knotsCont = Math.min(Math.max(p.knots, 0.0), 1.2);
@@ -1086,7 +989,6 @@ function armEnvelope(ctx: GalaxyStructureContext, r: number) {
   const rFull = 0.38 + ctx.wBar * (barTipRadius(ctx) + 0.14 - 0.38);
   const innerGate = smoothstep01(rInnerCut, rFull, r);
   const m = Math.min(ctx.params.arms, ctx.armsEff);
-  // Radial arm-width flaring (sigma_arm ~ r^0.45) so arms broaden naturally into outer disc instead of constant-width tubes!
   const radialFlare = Math.pow(Math.min(Math.max(r, 0.32), 3.1), 0.45);
   const sigPhi = Math.max(((0.15 + 0.42 * ctx.params.armWidth) * radialFlare) / Math.max(m * 0.5, 1), 0.045);
 
@@ -1119,8 +1021,6 @@ function spurResponse(ctx: GalaxyStructureContext, r: number, phi: number, phase
   return spurBest;
 }
 
-// A ring evaluates the same upstream feathers at 128 phases. Cache
-// the launch geometry once and avoid reevaluating unrelated arm light.
 export function ringSpurData(ctx: GalaxyStructureContext, r: number, phase: number) {
   const { innerGate, sigPhi } = armEnvelope(ctx, r);
   if (!ctx.armsEff || ctx.params.armStrength <= 1e-3 || innerGate <= 1e-3) return { cache: [], sigPhi, grand: 0, innerGate };

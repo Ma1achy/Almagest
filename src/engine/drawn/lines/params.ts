@@ -1,12 +1,3 @@
-/**
- * Drawing parameters: the typed equivalent of the reference's `DEF` (app23.js:L11–19), with every
- * key and the same defaults, in the same order, then the keys the port adds (`dustAuto`). The schema (./schema.ts) gives each key its range
- * and its cache tier (ADR 0010); the presets (./presets.ts) are sparse overrides of these.
- *
- * Zoom is not a parameter here, as in the reference (`ZOOM`, app23.js:L857): it belongs to the
- * camera (src/view/camera.ts). Hidden state of the reference (`homeFor`, app23.js:L445) becomes
- * explicit parameters when lensing and overlays arrive (M7, M9).
- */
 import { randF32 } from '../../../core/random/rng';
 import { Stream } from './galaxy/streams';
 
@@ -158,35 +149,21 @@ export const DEF = {
 
 type Widen<T> = T extends number ? number : T extends string ? string : T;
 
-/**
- * A full parameter set. Keys are the reference's `DEF`, and the keys the port adds after them
- * (`dustAuto`, ADR 0075; `bulgeAuto`, ADR 0076; `starsAuto`, ADR 0077; `cosmicAuto`, ADR 0078; `lineWorld`, ADR 0081; `strokesAuto`, ADR 0082; `thinAuto`, ADR 0083; `popAuto`, ADR 0090; `depthAuto`, ADR 0084; `lensLock`, ADR 0072; `occlAuto`, ADR 0086; `peanut`, ADR 0076), whose defaults leave v21's behaviour as it is.
- */
 export type Params = { -readonly [K in keyof typeof DEF]: Widen<(typeof DEF)[K]> };
 
-/**
- * Parameters from a partial set laid over the defaults, as the reference builds `P`
- * (`Object.assign({}, DEF, overrides)`). Unknown keys are rejected.
- */
 export function withDefaults(overrides: Partial<Params> = {}): Params {
   for (const k of Object.keys(overrides))
     if (!(k in DEF)) throw new Error(`unknown parameter ${JSON.stringify(k)}`);
   return { ...DEF, ...overrides };
 }
 
-/** The inner ring's radius in bar semi-major axes, with `barEnds` or `barAuto` (ADR 0129). */
 export const INNER_RING = 1.1;
 
-/**
- * The radius of the ring. A real inner ring of a barred galaxy lies at the bar's end (1.0–1.3 of
- * its semi-major axis, Buta & Combes 1996; Comerón et al. 2014, ARRAKIS): with `barEnds` or
- * `barAuto` (ADR 0117, 0129) it is 1.1 times the bar's, just outside the hooked tip the arms leave
- * from, whatever the preset's ring radius (the Barred spiral's 1.35 is 2.7 times v21's 0.5 bar).
- */
+// source: Buta & Combes 1996; Comerón et al. 2014 (ARRAKIS)
 export function ringROf(
   P: Pick<Params, 'ringR' | 'barLen' | 'barAuto' | 'barEnds' | 'bar' | 'ring'>,
 ): number {
-  const own = (P as { ringAt?: number }).ringAt; // this engine's ring (scene.ts)
+  const own = (P as { ringAt?: number }).ringAt;
   if (own !== undefined) return own;
   return (P.barEnds > 0 || P.barAuto > 0) && P.bar > 0.05 && P.ring > 0.1
     ? INNER_RING * barLenOf(P)
@@ -195,14 +172,10 @@ export function ringROf(
 
 /** The outer ring's diameter over the inner ring's: the median of Buta & Combes (1996), 2.19. */
 export const OUTER_RING_RATIO = 2.19;
-/** The outer ring is held inside the disc, at most this many scale lengths out. */
 export const OUTER_RING_MAX = 3.2;
-/** The outer ring's axis ratio: R1 rings are elongated across the bar, R2 rings along it. */
 export const OUTER_RING_Q = 0.82;
 
-/** A ring this strong is the galaxy's subject (the 'Ringed' preset): its outer ring is always drawn. */
 export const OUTER_RING_ALWAYS = 0.85;
-/** The outer ring's draw: Stream.ringKnots, just below the knot groups' indices (GROUP_INDEX). */
 const OUTER_RING_DRAW = (1 << 24) - 1;
 
 /**
@@ -250,18 +223,10 @@ export function barLenOf(P: Pick<Params, 'barLen' | 'barAuto'>): number {
   return P.barAuto > 0 ? Math.min(1.7, P.barLen * 2.6) : P.barLen;
 }
 
-/**
- * `barEnds` (ADR 0129): the bar's last 0.3 hooks toward the arm it feeds, as the end of a real bar
- * curves into the arm that springs from it. Beyond `BAR_HOOK_U` of the semi-major axis the bar's
- * centreline leaves its axis as a quartic reaching `BAR_TIP_Y` of the axis at the tip, which turns
- * the bar's end by atan(4 · BAR_TIP_Y / (1 − BAR_HOOK_U)) (about 75°) to meet an arm that leaves it
- * square. The arm starts at the hooked tip: at radius `BAR_TIP_R` of the axis, phase `BAR_TIP_PHASE`.
- */
 export const BAR_TIP_Y = 0.28;
 export const BAR_HOOK_U = 0.7;
 export const BAR_TIP_R = Math.hypot(1, BAR_TIP_Y);
 export const BAR_TIP_PHASE = Math.atan(BAR_TIP_Y);
-/** The hook's offset across the bar at `u` = |x| / semi-major axis, in semi-major axes (zero inside it). */
 export function barHook(u: number): number {
   const t = (u - BAR_HOOK_U) / (1 - BAR_HOOK_U);
   return u > BAR_HOOK_U ? BAR_TIP_Y * t * t * t * t : 0;
@@ -294,20 +259,11 @@ export function pitchBand(bulge: number, barred: boolean): [number, number] {
   return [5 + 10 * late + bar, 17 + 11 * late + bar];
 }
 
-/**
- * With `spiralLit` (ADR 0130), the disc's scale length over its scale height by type: about 4 for
- * an S0/Sa, rising to about 9 for an Sc and level after it (de Grijs 1998, astro-ph/9804337;
- * Kregel et al. 2002: 7.3 ± 2.2 over all types).
- */
+// source: de Grijs 1998 (astro-ph/9804337); Kregel et al. 2002
 export function discAspectOf(bulge: number): number {
   return Math.min(9.5, Math.max(4, 9.5 - 18 * Math.max(0, bulge)));
 }
 
-/**
- * The share of the disc's old stars that follow the arms. v21's 0.8 gives the arms 5 times the
- * density of the gaps between them; real old-star arms are 1.5–2 times (blue light up to 3–5),
- * so with `discAuto` it is held to 0.5 (2:1; 2.7:1 with `thinAuto`'s 1.25).
- */
 export function armStrengthOf(P: Pick<Params, 'armStrength' | 'discAuto'>): number {
   return P.discAuto > 0 ? Math.min(P.armStrength, 0.5) : P.armStrength;
 }

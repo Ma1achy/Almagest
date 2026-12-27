@@ -1,5 +1,4 @@
-/** The Milky Way as the accepted pictures had it (f69cebb74), where today's record is not taken: the inner bar counted with the bulge, and the
- * pitch asked for by the rotation curve of that time; no warp, and a slender bar. */
+// source: commit f69cebb74
 import type { ProceduralGalaxyParams } from '../types';
 import { MILKY_WAY } from '../catalogue/milky-way';
 

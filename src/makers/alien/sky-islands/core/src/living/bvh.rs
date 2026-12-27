@@ -1,11 +1,10 @@
-// Eight-wide boxes in a tree, built by binned surface area; used three times over: ground instances, parts of a plant, triangles.
 use crate::m::*;
 #[derive(Clone, Copy)] pub struct Box3 { pub a: V, pub b: V }
 impl Box3 { pub const NONE: Box3 = Box3 { a: V(1e30, 1e30, 1e30), b: V(-1e30, -1e30, -1e30) };
     #[inline(always)] pub fn add(&mut self, o: &Box3) { self.a = self.a.min(o.a); self.b = self.b.max(o.b); }
     #[inline(always)] pub fn pt(&mut self, p: V) { self.a = self.a.min(p); self.b = self.b.max(p); }
     #[inline(always)] pub fn area(&self) -> f32 { let d = self.b - self.a; if d.0 < 0.0 { 0.0 } else { d.0 * d.1 + d.1 * d.2 + d.2 * d.0 } } }
-#[repr(align(32))] #[derive(Clone)] pub struct Node { lo: [[f32; 8]; 3], hi: [[f32; 8]; 3], kid: [u32; 8], num: [u32; 8] }   // num 0: inner node (kid = index) ; else leaf: first item, count. kid = MAX: empty
+#[repr(align(32))] #[derive(Clone)] pub struct Node { lo: [[f32; 8]; 3], hi: [[f32; 8]; 3], kid: [u32; 8], num: [u32; 8] }
 pub struct Bvh { pub nodes: Vec<Node>, pub order: Vec<u32>, pub all: Box3 }
 struct N2 { b: Box3, l: u32, r: u32, first: u32, n: u32 }
 const BINS: usize = 12;
@@ -31,10 +30,9 @@ impl Bvh {
             for (q, &c) in k.iter().enumerate() { let t = &two[c as usize]; for ax in 0..3 { out[at].lo[ax][q] = t.b.a[ax]; out[at].hi[ax][q] = t.b.b[ax]; } if t.n > 0 { out[at].kid[q] = t.first; out[at].num[q] = t.n; } else { let w = wide(two, c, out); out[at].kid[q] = w; } } at as u32 }
         wide(&two, 0, &mut nodes); nodes.shrink_to_fit(); Bvh { nodes, order, all }
     }
-    /// Calls f(item position in order, count) for leaves near first; f lowers tmax. f returns true to stop at once.
     #[inline(always)] pub fn walk<F: FnMut(usize, usize, &mut f32) -> bool>(&self, o: V, d: V, tmin: f32, tmax: &mut f32, mut f: F) -> bool {
         if self.nodes.is_empty() { return false; } let iv = |x: f32| if x.abs() < 1e-18 { 1e18f32.copysign(x) } else { 1.0 / x }; let i = [iv(d.0), iv(d.1), iv(d.2)]; let oo = [o.0, o.1, o.2];
-        let mut st = [std::mem::MaybeUninit::<(u32, u32, f32)>::uninit(); 96]; let mut sp = 1; st[0].write((0, 0, tmin)); // only entries below sp are ever read
+        let mut st = [std::mem::MaybeUninit::<(u32, u32, f32)>::uninit(); 96]; let mut sp = 1; st[0].write((0, 0, tmin));
         while sp > 0 { sp -= 1; let (kid, num, tn) = unsafe { st[sp].assume_init() }; if tn > *tmax { continue; } if num > 0 { if f(kid as usize, num as usize, tmax) { return true; } continue; }
             let n = &self.nodes[kid as usize]; let mut a = [tmin; 8]; let mut b = [*tmax; 8];
             for ax in 0..3 { let (s, q) = (i[ax], oo[ax]); let (lo, hi) = if s >= 0.0 { (&n.lo[ax], &n.hi[ax]) } else { (&n.hi[ax], &n.lo[ax]) }; for k in 0..8 { let x = (lo[k] - q) * s; let y = (hi[k] - q) * s * 1.0000004; a[k] = if x > a[k] { x } else { a[k] }; b[k] = if y < b[k] { y } else { b[k] }; } }

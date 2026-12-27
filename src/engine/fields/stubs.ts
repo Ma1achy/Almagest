@@ -1,4 +1,3 @@
-/** What a field says while nobody owns it: a flat, dry, mild world of grey. Fixed numbers, so that a kind can be written and tested before its neighbours exist. */
 import { materialRow } from '../../core/matter/types';
 import { substance } from '../matter/surface/substances';
 import { Fields, type FieldId, type Owner } from './index';

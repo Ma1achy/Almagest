@@ -1,77 +1,31 @@
-/**
- * Trees, grown by rule from their species, age and room (src/makers/flora/grow.ts). One tree is one thing of three meshes: its wood, its leaves in bunches, and a far crown
- * that takes the bunches' place beyond some 70 m. At ten times its height it goes over into the far wood (../far-wood). All trees of a species share a few grown forms; each has its own size, way round and tone. It owns the field `cover`.
- */
-import { unrested, worldKind, type Cell, type Item, type PlaceContext } from '../../engine/kind';
-import { NONE, materialRow, type MaterialRow, type V3 } from '../../core/matter/types';
-import { TURNED } from '../../makers/stuffs/leaves';
-import { season } from '../../core/light/pigment';
-import { leafMix, paintMix, type Mixed } from '../../makers/stuffs/wild';
-import { isWild } from '../../makers/flora/trees/wild';
-import { LEAF_M, hasSubstance, substance } from '../../engine/matter/surface/substances';
+import { unrested, worldKind, type Cell, type Item, type PlaceContext } from '../../engine/things/kind';
 import { grownCell, madeCell } from '../../engine/things/made-land';
 import { standing } from '../../engine/level/stand';
 import { grownAt } from '../../makers/flora/sites/all';
 import { hasBank } from '../../makers/flora/sites/bank';
 import { grownFor, type Stem, type Turn } from '../../makers/flora/sites/wood';
 import { isLiving } from '../../makers/ground/makers';
-import { grows } from '../planet/land/ground/relief';
-import { TREES, tipPaint } from '../../makers/flora/trees/all';
+import { grows } from '../../engine/things/site-place';
 import { treeLevels } from './levels';
-import { formOf, grownOf, type FormKey } from './form';
-import { partsOf, wholeOf, type Part } from './parts';
+import { formOf, grownOf, type FormKey } from '../../engine/life/tree/form';
+import { partsOf, type Part } from '../../engine/life/tree/parts';
+import { matterOf, treeAt, type Tree } from '../../engine/life/tree/record';
 import { skeletonOf } from '../../makers/flora/axes';
-import { CELL, cover, handOverM, readyTrees, tallOf, treesIn, treeTally } from './sown';
-export { cover, handOverM } from './sown';
-
-/** `size`: over the grown form's; `own`: 0 to 1. `crown`: of the form, its radius and the heights where it begins and ends; `thickM`: half the trunk; for the farthest level. */
-export interface Tree { form: FormKey; /** How far its leaves have turned, in eighths; 0: summer. */ turned?: number; size: number; own: number; reachM: number; /** As the far wood reckons it (sown.ts `tallOf`). */ tallM: number; /** From here on the far wood shows it. */ seenM: number; crown: V3; thickM: number; /** Share of the sky left open at its foot, by its own crown too; all of it when left out. */ open?: number }
-/** The wood, a bunch of leaves, or the far crown: which it is follows from its group's mesh. */
-export type { Part } from './parts';
+import { CELL, cover, handOverM, readyTrees, treesIn, treeTally } from '../../engine/life/tree/sown';
+export { cover, handOverM } from '../../engine/life/tree/sown';
 
 /** Trees by height, m: the small ones are placed in small cells near by only, since they go over into the far wood sooner. */
 const BANDS = [{ from: 0, to: 4, cellM: 32 }, { from: 4, to: 8, cellM: 65 }, { from: 8, to: 14, cellM: CELL }, { from: 14, to: 20, cellM: CELL }, { from: 20, to: 28, cellM: CELL }, { from: 28, to: 60, cellM: CELL }] as const;
-/** The band of the logs, and how far one is seen, in lengths. */
-const LOGS = 2, LOG_SEEN = 25;
-const of = (id: string, rough: number): MaterialRow => materialRow({ sub: [substance(id), NONE, NONE, NONE], rough });
-export interface Matter { leaf: MaterialRow; twig: MaterialRow; ridge: MaterialRow; furrow: MaterialRow; crust: MaterialRow; moss: MaterialRow; tip: MaterialRow }
-const MATTER = new Map<string, Matter>([['oak', { leaf: { ...of('oak leaf', 0.35), thickM: LEAF_M }, twig: of('oak bark', 0.5), ridge: of('oak bark', 0.5), furrow: of('oak furrow', 0.6), crust: of('bark crust', 0.5), moss: of('moss', 0.8), tip: of('oak bark', 0.5) }]]);
-const mixed = (m: Mixed, rough: number): MaterialRow => materialRow({ sub: [0, 1, 2, 3].map(i => m.ids[i] ? substance(m.ids[i]) : NONE) as never, share: [0, 1, 2, 3].map(i => m.share[i] ?? 0) as never, rough });
-/** A species that no list holds is mixed from the ends of what leaves and barks can be (makers/stuffs/wild.ts). */
-function wildMatter(id: string, turned: number): Matter {
-  const S = TREES[id]!, { bark: b } = S, leaf = { ...mixed(leafMix(season(S.pigment, S.evergreen ? 0 : turned / 8, S.red ?? 0)), S.gloss ?? 0.45), thickM: LEAF_M }, tip = tipPaint(S), twig = mixed(paintMix(b.top.map((x, i) => 0.6 * x + 0.4 * b.low[i]!) as never), 0.7);
-  return { leaf, twig, ridge: mixed(paintMix(b.top), 0.8), furrow: mixed(paintMix(b.low), 0.8), crust: mixed(paintMix(b.odd), 0.8), moss: of('moss', 0.8), tip: tip?.tran ? { ...mixed(paintMix(tip.refl, true), tip.rough), thickM: LEAF_M } : tip ? mixed(paintMix(tip.refl), tip.rough) : twig };
-}
-export function matterOf(id: string, turned = 0): Matter {
-  if (isWild(id) || id !== 'oak' && !hasSubstance(`tree ${TREES[id]!.paint ?? id} leaf`)) { const k = `${id},${turned}`; let m = MATTER.get(k); if (!m) MATTER.set(k, m = wildMatter(id, turned)); return m; }
-  if (turned && !TREES[id]!.evergreen) {
-    const key = `${id},${turned}`, had = MATTER.get(key);
-    if (had) return had;
-    const k = Math.min(Math.max(turned, TURNED[0]), TURNED[TURNED.length - 1]!), late = { ...matterOf(id), leaf: { ...of(`tree ${TREES[id]!.paint ?? id} leaf, ${k} of 8`, TREES[id]!.gloss ?? 0.45), thickM: LEAF_M } };
-    MATTER.set(key, late);
-    return late;
-  }
-  let m = MATTER.get(id);
-  if (!m) { const S = TREES[id]!, own = (part: string, rough: number) => of(`tree ${S.paint ?? id} ${part}`, rough), tip = tipPaint(S); MATTER.set(id, m = { leaf: { ...own('leaf', S.gloss ?? 0.45), thickM: LEAF_M }, twig: own('twig', 0.7), ridge: own('top', 0.8), furrow: own('low', 0.8), crust: own('odd', 0.8), moss: of('moss', 0.8), tip: tip ? { ...own('tip', tip.rough), ...tip.tran && { thickM: LEAF_M } } : own('twig', 0.7) }); }
-  return m;
-}
+const LOGS = 2;
 
-export function treeAt(n: number, place: Item<Tree>['place'], form: FormKey, size: number, own: number, turned = 0, open = 1, whole = false, parts = whole ? wholeOf(form) : partsOf(form)): Item<Tree, Part> {
-  const { form: same, pieces, groups, reachM, crown, thickM } = parts;
-  const tallM = tallOf(form) * size;
-  return { n, place, ...whole && { whole }, data: { form: same, ...turned && { turned }, ...open < 1 && { open }, size, own, reachM: reachM * size * 1.02, tallM, seenM: form.log ? LOG_SEEN * form.log.L : handOverM(tallM), crown, thickM }, pieces, groups, size };
-}
-
-/** A tree for a stem that somebody has (makers/flora/sites/wood/index.ts `wood`): the grown form that the far wood shows too. */
 export function treeOf(n: number, place: Item<Tree>['place'], stem: Stem, look?: Turn): Item<Tree, Part> {
   const t = grownFor(stem, undefined, false);
   return treeAt(n, place, { species: stem.S.name, stand: t.variant, g: 10, as: t.E, ...look?.bare && { bare: look.bare } }, t.size, (stem.id >>> 7 & 255) / 255, Math.round(8 * (look?.autumn ?? 0)));
 }
 
-/** Trunk, boughs and logs as round cones along the grown skeleton, wood of more than so much half its width and beginning no higher than so, m: leaves and twigs give way. */
-const FIRM = 0.025, HIGH = 6;
+const FIRM_M = 0.025, HIGH_M = 6;
 function firm(key: FormKey) {
-  const { K } = formOf(key), c: number[] = [], put = (a: readonly number[], b: readonly number[], ra: number, rb: number) => { if (Math.max(ra, rb) > FIRM && Math.min(a[2]!, b[2]!) < HIGH) c.push(...a, ...b, Math.max(ra, 0.005), Math.max(rb, 0.005)); };
+  const { K } = formOf(key), c: number[] = [], put = (a: readonly number[], b: readonly number[], ra: number, rb: number) => { if (Math.max(ra, rb) > FIRM_M && Math.min(a[2]!, b[2]!) < HIGH_M) c.push(...a, ...b, Math.max(ra, 0.005), Math.max(rb, 0.005)); };
   K.P.forEach((p, i) => { const u = K.up[i]!; if (u >= 0 && K.r[i]! > 0 && K.r[u]! > 0) put(K.P[u]!, p, K.r[u]!, K.r[i]!); });
   for (const t of K.roots) for (let i = 1; i < t.p.length; i++) put(t.p[i - 1]!, t.p[i]!, t.r[i - 1]!, t.r[i]!);
   return { p: new Float32Array(0), f: new Uint32Array(0), cones: Float32Array.from(c) };
@@ -84,7 +38,6 @@ function* sow(ctx: PlaceContext<{ amount: number; sorts: string }>, cell: Cell):
   yield* readyTrees(ctx, cell, band.from >= 20, band.from);
   for (const t of treesIn(ctx, cell, band.from >= 20, band.from, band.to)) if (t.tallM >= band.from && t.tallM < band.to) { yield treeAt(k++, { frame: cell.frame, offset: [t.at[0], t.at[1], t.at[2]], turn: standing(t.up, t.turn) }, t.form, t.size, t.own, t.turned, t.open, ctx.whole && grows(body.land)); yield undefined; }
   const place = body.land?.place;
-  // Logs lie with the trees of the middle band.
   if (cell.layer !== LOGS || !place && !grows(body.land)) return;
   const made = madeCell(body, cell) ?? grownCell(body, cell, ctx.fields), grown = made?.grown ?? (place && grownAt(place.maker)); if (!grown) return;
   if (made?.grown) yield* made.grown.ready(made.box);
@@ -96,7 +49,6 @@ function* sow(ctx: PlaceContext<{ amount: number; sorts: string }>, cell: Cell):
 export const tree = worldKind({
   id: 'tree',
   under: ['body'],
-  // Where a place made by hand has them, and on every living world that nobody drew.
   wanted: s => s.spheres.some(x => grows(x.land) || x.land?.place && (isLiving(x.land.place.maker) || hasBank(x.land.place.maker) || x.land.place.alien)) ? {} : null,
   settings: { amount: { default: 1, range: [0, 1], help: 'Share of the trees that the climate would bear.' }, sorts: { default: 'oak', choices: ['oak', 'all', 'river'], help: 'Oaks alone; every tree where the place suits it; or the trees of a river bank.' } },
   place: {

@@ -26,10 +26,8 @@ import { SelfTree, selfGravityDirect, type SelfGravity } from './selfgrav';
 
 const f = Math.fround;
 
-/** Where a snapshot's state comes from (`KIND_*` in merger.wgsl). */
 export const SnapKind = { snap1: 0, chosen: 1, snap2: 2, horizon: 3 } as const;
 
-/** Steps per dispatch (ADR 0009: "chunks of about 200 steps"). */
 export const CHUNK_STEPS = 200;
 
 /**
@@ -61,9 +59,7 @@ export function circularSpeed(G: GalaxyIC, r: number, hw = 1): number {
   return f(Math.sqrt(v2));
 }
 
-/** The `MSim` values of a description. */
 export function simUniform(d: MergerDesc): Record<string, number> {
-  // with live stars the core keeps the rest of the mass (ADR 0100)
   const fd = d.gals[0].live ? f(LIVE_DISC) : 0;
   return {
     seed: d.key,
@@ -88,7 +84,6 @@ export function simUniform(d: MergerDesc): Record<string, number> {
   };
 }
 
-/** What a snapshot selection reads: the `MSel` values. */
 export function selUniform(d: MergerDesc, s: SnapSelect): Record<string, number> {
   const kindOf = (i: number): { kind: number; idx: number } => {
     const closing = i === s.n - 1;
@@ -110,27 +105,19 @@ export function selUniform(d: MergerDesc, s: SnapSelect): Record<string, number>
   };
 }
 
-/** The test stars' state and snapshots on the CPU. */
 export class CpuMergerStars {
   readonly n: number;
-  /** position and velocity, 4 words per star (w unused), as the GPU's `xs` and `vs` */
   readonly xs: Float32Array;
   readonly vs: Float32Array;
-  /** per star: (DX, DY, R0, 0), the initial disc coordinates the tidal map uses */
   readonly ic: Float32Array;
-  /** f16 snapshots, 2 words per star per row: the timeline's, then the future's */
   readonly snap1: Uint32Array;
   readonly snap2: Uint32Array;
-  /** the closing snapshots in f32 (the chosen moment, the horizon's end) */
   readonly chosen: Float32Array;
   readonly horizon: Float32Array;
   private readonly s: Record<string, number>;
-  /** each star's pull from the other stars, refreshed every `MERGER_SELF_STEPS` steps (ADR 0100) */
   readonly ae: Float32Array;
   private readonly tree = new SelfTree();
-  /** sum the stars' pull exactly, as the GPU does, instead of by the tree (tests: minutes for a full merger) */
   exactSelf = false;
-  /** the last `accel` */
   private ax = 0;
   private ay = 0;
   private az = 0;
@@ -148,12 +135,10 @@ export class CpuMergerStars {
     this.horizon = new Float32Array(this.n * 4);
   }
 
-  /** `init_stars` for every star. */
   init(): void {
     for (let i = 0; i < this.n; i++) this.initStar(i);
   }
 
-  /** The initial conditions of star `i` (app23.js:L320–338), on the counter RNG. */
   initStar(i: number): void {
     const d = this.d;
     const seed = d.key;
@@ -209,7 +194,6 @@ export class CpuMergerStars {
     const c = cosF(th);
     const sn = sinF(th);
     const thick0 = G.type === 'lenticular' ? f(0.04) : f(0.02);
-    // ADR 0093: a thicker disc, so a tilted one has depth along its normal
     const thick = f(thick0 * f(1 + f(1.5 * f(G.crisp))));
     const zz = f(gauss(110) * thick);
     for (let a = 0; a < 3; a++) {
@@ -218,7 +202,6 @@ export class CpuMergerStars {
       const nn = f(G.n[a] as number);
       const rad = f(R * f(f(c * e1) + f(sn * e2)));
       this.xs[o + a] = f(f((c0[a] as number) + rad) + f(zz * nn));
-      // a warm disc (ADR 0111): a radial and a tangential scatter about the circular motion
       const wr = f(f(G.warm) * f(vc * gauss(112)));
       const wt = f(f(G.warm) * f(f(0.7) * f(vc * gauss(113))));
       this.vs[o + a] = f(
@@ -232,7 +215,6 @@ export class CpuMergerStars {
     this.ic.set([f(f(R * c) / rmax), f(f(R * sn) / rmax), f(R / rmax), 0], o);
   }
 
-  /** The cores' positions at kick `k` of the phase starting at `off`. */
   private coreW(off: number, k: number, g: number): number {
     return this.d.cores[(off + k * 2 + g) * 4 + 3] as number;
   }
@@ -243,7 +225,6 @@ export class CpuMergerStars {
     return [c[o] as number, c[o + 1] as number, c[o + 2] as number];
   }
 
-  /** `accel` (merger.wgsl): the acceleration of a test star in the field of both cores, into ax, ay, az. */
   private accel(x: number, y: number, z: number, k: number, off: number, i: number): void {
     const s = this.s;
     const c = this.d.cores;
@@ -263,14 +244,11 @@ export class CpuMergerStars {
     let ay = f(f(d0y * i0) + f(d1y * i1));
     let az = f(f(d0z * i0) + f(d1z * i1));
     if ((s.h0 as number) > 0) {
-      // the dark halos: an isothermal sphere's pull, h d / (d² + rc²) (ADR 0096)
       const hr = s.hrc2 as number;
-      // the strength carries the share of a live halo still around its core (ADR 0124; 1 otherwise)
       const j0 = f(
         f((s.h0 as number) * f(c[o0 + 3] as number)) /
           f(f(f(f(d0x * d0x) + f(d0y * d0y)) + f(d0z * d0z)) + hr),
       );
-      // the host's stars feel the satellite's halo as the cores' orbit does (ADR 0131)
       const own = i >= (s.n0 as number);
       const h1 = own ? (s.h1 as number) : (s.h1o as number);
       const j1 = f(
@@ -282,7 +260,6 @@ export class CpuMergerStars {
       az = f(az + f(f(d0z * j0) + f(d1z * j1)));
     }
     if (this.d.gals[0].live) {
-      // the other stars' pull, constant over the block (ADR 0100)
       ax = f(ax + (this.ae[i * 4] as number));
       ay = f(ay + (this.ae[i * 4 + 1] as number));
       az = f(az + (this.ae[i * 4 + 2] as number));
@@ -292,7 +269,6 @@ export class CpuMergerStars {
     this.az = az;
   }
 
-  /** Whether star `i` is gas (ADR 0098): a disc star on the init stream, `MERGER_GAS_FRAC` of them. */
   isGas(i: number): boolean {
     if (!((this.s.gas as number) > 0)) return false;
     const G = this.d.gals[i >= this.d.n[0] ? 1 : 0];
@@ -301,12 +277,6 @@ export class CpuMergerStars {
     );
   }
 
-  /**
-   * The gas's relaxation (ADR 0098), after the kick `k` of a phase starting at `off`: toward the
-   * circular motion about the nearer core in that core's own plane, at `gas` times the local orbital
-   * rate and fading out past the disc's edge, with the semi-implicit step v ← (v + h κ vt)/(1 + h κ).
-   * The new velocity is left in `rx, ry, rz`.
-   */
   private relax(
     x: number,
     y: number,
@@ -344,10 +314,8 @@ export class CpuMergerStars {
     const t = Math.min(Math.max(f(f(r - rmax) / f(f(0.6) * rmax)), 0), 1);
     const w = f(1 - f(f(t * t) * f(3 - f(2 * t))));
     if (!(w > 0) || !(r > f(0.02))) return;
-    // `mergerLit` (ADR 0131): the halo's strength at this kick, as the stars feel it
     const vc = circularSpeed(G, r, s.wcirc ? this.coreW(off, k, g) : 1);
     const idt = f(1 / f(MERGER_DT));
-    // the tangent n × (in-plane radial)
     const ux = f(px / r);
     const uy = f(py / r);
     const uz = f(pz / r);
@@ -395,10 +363,6 @@ export class CpuMergerStars {
     table[o + 1] = packHalf2(r[2] as number, which);
   }
 
-  /**
-   * `start_phase` for every star: for the way in, the first snapshot; then the opening half kick.
-   * `future`: the phase after the chosen moment.
-   */
   startPhase(future: boolean): void {
     const d = this.d;
     const off = future ? d.off.pos2 : d.off.pos1;
@@ -418,7 +382,6 @@ export class CpuMergerStars {
     }
   }
 
-  /** `integrate` for every star: steps `st0 … st1 − 1` of a phase. */
   integrate(future: boolean, st0: number, st1: number): void {
     const d = this.d;
     const ph = future ? d.track.future : d.track.chosen;
@@ -469,26 +432,21 @@ export class CpuMergerStars {
     }
   }
 
-  /** `finish_phase`: the closing snapshot in f32. */
   finishPhase(future: boolean): void {
     (future ? this.horizon : this.chosen).set(this.xs);
   }
 
-  /** Whether the way in and out is known, and not only its two ends. */
   ran = false;
-  /** The two ends of a run that was made before (kept.ts). */
   recall(k: { chosen: Float32Array; horizon: Float32Array }): void {
     this.init();
     this.chosen.set(k.chosen);
     this.horizon.set(k.horizon);
   }
 
-  /** The whole simulation, in chunks of `CHUNK_STEPS`, calling `onChunk` between them. */
   run(onChunk?: (phase: 'timeline' | 'future', done: number, of: number) => void): void {
     this.init();
     this.ran = true;
     const live = this.d.gals[0].live > 0;
-    // with live stars the steps go in blocks of `MERGER_SELF_STEPS`, the field refreshed between
     const block = live ? MERGER_SELF_STEPS : CHUNK_STEPS;
     for (const future of [false, true]) {
       const ph = future ? this.d.track.future : this.d.track.chosen;
@@ -509,7 +467,6 @@ export class CpuMergerStars {
     }
   }
 
-  /** The stars' pull on one another from the current positions (ADR 0100): `ae`, by the tree. */
   refresh(): void {
     const d = this.d;
     (this.exactSelf
@@ -547,7 +504,6 @@ export class CpuMergerStars {
     return [f(ax + c[0]), f(ay + c[1]), f(bx + c[2])];
   }
 
-  /** `blend`: every star's position at the selected state (snapAt), 4 words per star. */
   blend(s: SnapSelect, out = new Float32Array(this.n * 4)): Float32Array {
     const u = selUniform(this.d, s);
     const b1 = f(1 - (u.a as number));
@@ -564,7 +520,6 @@ export class CpuMergerStars {
     return out;
   }
 
-  /** `radii`: the distances of every fifth star of `cur` to `centre`. */
   static radii(cur: Float32Array, n: number, centre: readonly number[]): Float32Array {
     const out = new Float32Array(Math.ceil(n / 5));
     for (let k = 0; k < out.length; k++) {

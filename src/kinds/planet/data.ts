@@ -1,11 +1,10 @@
-// Maps a planet brings to the GPU: solved air, column pages, the billow block. Made by a worker; nothing here runs in a frame.
-export type V3 = [number, number, number];
-export const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-export const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-export const unit = (a: V3): V3 => { const n = Math.hypot(...a); return [a[0] / n, a[1] / n, a[2] / n]; };
-export const lin = (...t: [number, V3][]): V3 => { const o: V3 = [0, 0, 0]; for (const [k, v] of t) for (let i = 0; i < 3; i++) o[i]! += k * v[i]!; return o; };
-export const lonlat = (lo: number, la: number): V3 => { const o = lo * Math.PI / 180, a = la * Math.PI / 180; return [Math.cos(a) * Math.cos(o), Math.cos(a) * Math.sin(o), Math.sin(a)]; };
-export const eastNorth = (d: V3): [V3, V3] => { const r = Math.max(Math.hypot(d[0], d[1]), 1e-9), e: V3 = [-d[1] / r, d[0] / r, 0]; return [e, cross(d, e)]; };
+export type Vector3 = [number, number, number];
+export const dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+export const cross = (a: Vector3, b: Vector3): Vector3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+export const unit = (a: Vector3): Vector3 => { const n = Math.hypot(...a); return [a[0] / n, a[1] / n, a[2] / n]; };
+export const lin = (...t: [number, Vector3][]): Vector3 => { const o: Vector3 = [0, 0, 0]; for (const [k, v] of t) for (let i = 0; i < 3; i++) o[i]! += k * v[i]!; return o; };
+export const lonlat = (lo: number, la: number): Vector3 => { const o = lo * Math.PI / 180, a = la * Math.PI / 180; return [Math.cos(a) * Math.cos(o), Math.cos(a) * Math.sin(o), Math.sin(a)]; };
+export const eastNorth = (d: Vector3): [Vector3, Vector3] => { const r = Math.max(Math.hypot(d[0], d[1]), 1e-9), e: Vector3 = [-d[1] / r, d[0] / r, 0]; return [e, cross(d, e)]; };
 
 const f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
 export function half(x: number): number {
@@ -13,14 +12,13 @@ export function half(x: number): number {
   if (e >= 31) return s | 0x7bff; if (e <= 0) return e < -10 ? s : s | (m | 0x800000) >> (14 - e); return (s | e << 10 | m >> 13) + (m >> 12 & 1);
 }
 
-/** The number a half stands for. */
 export function whole(h: number): number { const e = h >> 10 & 31, m = h & 1023; return (h & 0x8000 ? -1 : 1) * (e ? 2 ** (e - 15) * (1 + m / 1024) : m * 2 ** -24); }
 
 export interface AirData { raw: Float32Array; radius: number; top: number; offsets: Uint32Array; sun: Uint16Array; mean: Uint16Array; phase: Uint16Array; look: Float32Array }
 /** Light is kept in 1/16 of cd/m2 and lux: sunlight, 133,000 lux, would not fit 16-bit floats. */
 export const LIGHT = 1 / 16;
 export const SUN = [256, 64] as const, MEAN = [128, 32] as const, PHASE = 512;
-/** Reads the tables planet-clouds/export_air.py writes, and makes the small colour tables the shaders sample. */
+// source: planet-clouds/export_air.py
 export function readAir(file: ArrayBuffer): AirData {
   const f = new Float32Array(file.slice(0)); const [nl, nr, nat, nax, nc, nth] = [0, 1, 2, 3, 4, 5].map(i => f[i]!) as [number, number, number, number, number, number];
   if (nl !== 10) throw new Error('air tables need ten wavelengths');
@@ -28,7 +26,6 @@ export function readAir(file: ArrayBuffer): AirData {
   const R = take(nr), AT = take(nat), AX = take(nax), TH = take(nth), LAM = take(nl), MAT = take(nl * 3), first = o;
   const EXT = 2, SCA = EXT + nr - 1, G3 = SCA + nr - 1, COMP = G3 + nr - 1, TAU = COMP + nc * (nr - 1), M = TAU + nr * nat, GD = M + nr * nax * 3, PH = GD + nax, stride = PH + nc * nth;
   const DROP = first + nl * stride, ICE = DROP + nth; const r0 = f[R]!, top = (f[R + nr - 1]! - r0) / 1000;
-  // white balance on the planet's own star, then the star's light goes into the matrix
   const E = Array.from({ length: nl }, (_, l) => f[first + l * stride]!), w = [0, 0, 0]; for (let l = 0; l < nl; l++) for (let k = 0; k < 3; k++) w[k]! += E[l]! * f[MAT + l * 3 + k]!;
   const y = 0.2126 * w[0]! + 0.7152 * w[1]! + 0.0722 * w[2]!, rgb = Array.from({ length: nl }, (_, l) => [0, 1, 2].map(k => f[MAT + l * 3 + k]! * y / w[k]! * E[l]! * LIGHT));
   for (let l = 0; l < nl; l++) for (let k = 0; k < 3; k++) f[MAT + l * 3 + k] = rgb[l]![k]!;
@@ -48,21 +45,18 @@ export function readAir(file: ArrayBuffer): AirData {
   const phase = new Uint16Array(PHASE * 2 * 4), white = colour(() => 1), mid = 6;
   for (let i = 0; i < PHASE; i++) {
     const [a, t] = seek(TH, nth, Math.PI * ((i + 0.5) / PHASE) ** 2), at = (b: number) => f[b + a]! * (1 - t) + f[b + a + 1]! * t;
-    // all particles share the shape of their summed light, weighted by how much each scatters near the ground
     const peak = colour(l => { let s = 0, n = 0; for (let c = 1; c < nc; c++) { const q = f[first + l * stride + COMP + c * (nr - 1) + mid]!; s += q * at(first + l * stride + PH + c * nth); n += q; } return s / Math.max(n, 1e-30); }).map((v, k) => v / white[k]!);
     put(phase, i, peak); put(phase, PHASE + i, [at(DROP), at(ICE), 0]);
   }
-  // reflectance given at .4 .5 .6 .7 um, straight between: a matrix from those four numbers to colour, relative to white
   const look = new Float32Array(4 * 4 + 64 * 4), node = [0.4, 0.5, 0.6, 0.7];
   for (let l = 0; l < nl; l++) { const x = f[LAM + l]!, i = x < 0.5 ? 0 : x < 0.6 ? 1 : 2, t = Math.min(1, Math.max(-0.2, (x - node[i]!) / 0.1)); for (let k = 0; k < 3; k++) { const c = rgb[l]![k]! / white[k]!; look[k * 4 + i]! += c * (1 - t); look[k * 4 + i + 1]! += c * t; look[12 + k]! += c * Math.exp(-(((x - 0.552) / 0.03) ** 2)); } }
   for (let i = 0; i < 64; i++) { const [b, t] = seek(AX, nax, i / 63 * 2 - 1); const c = colour(l => f[first + l * stride + GD + b]! * (1 - t) + f[first + l * stride + GD + b + 1]! * t); look.set(c.map(v => Math.max(v, 0)), 16 + i * 4); }
   return { raw: f, radius: rk, top, offsets: Uint32Array.of(nr, nat, nax, nc, nth, first, stride, MAT, R, AT, AX, TH, EXT, SCA, G3, COMP, TAU, M, GD, PH), sun, mean, phase, look };
 }
 
-export interface PageData { c: V3; e: V3; n: V3; texel: number; size: number; heights: Uint16Array; ext: Uint16Array; kind: Uint8Array; /** Lowest base and highest top a block, water and ice, before spreading. */ lo: Float32Array; hi: Float32Array; span: Uint16Array[]; land: Uint16Array; landSize: number }
-/** Packs one exported page: 20 bytes a texel of cloud, 16 a texel of ground at half the side. */
+export interface PageData { c: Vector3; e: Vector3; n: Vector3; texel: number; size: number; heights: Uint16Array; ext: Uint16Array; kind: Uint8Array;   lo: Float32Array; hi: Float32Array; span: Uint16Array[]; land: Uint16Array; landSize: number }
 export function readPage(file: ArrayBuffer): PageData {
-  const h = new Float64Array(file, 0, 12), size = h[10]!, g = h[11]!, a = new Float32Array(file, 96, size * size * 12), b = new Float32Array(file, 96 + size * size * 48, g * g * 8), v = (i: number): V3 => [h[i]!, h[i + 1]!, h[i + 2]!];
+  const h = new Float64Array(file, 0, 12), size = h[10]!, g = h[11]!, a = new Float32Array(file, 96, size * size * 12), b = new Float32Array(file, 96 + size * size * 48, g * g * 8), v = (i: number): Vector3 => [h[i]!, h[i + 1]!, h[i + 2]!];
   const heights = new Uint16Array(size * size * 4), ext = new Uint16Array(size * size * 4), kind = new Uint8Array(size * size * 4), B = 16, m = size / B, lo = new Float32Array(m * m * 2).fill(1e4), hi = new Float32Array(m * m * 2).fill(-1e4);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const i = y * size + x, o = i * 12, q = (y >> 4) * m + (x >> 4), s = i * 4;
@@ -75,8 +69,6 @@ export function readPage(file: ArrayBuffer): PageData {
   return { c: v(0), e: v(3), n: v(6), texel: h[9]!, size, heights, ext, kind, lo, hi, span: [], land, landSize: g };
 }
 
-/** Makes the skip maps of a set of pages, finest first. A mean cloud top is lower than the solid tops a finer page holds, so what a finer page
- *  knows is written into every coarser one under it; then each level takes in its neighbours. */
 export function skipMaps(pages: PageData[], R: number): void {
   pages.forEach((p, i) => { for (const o of pages.slice(i + 1)) { const m = p.size / 16, k = p.texel * p.size, K = o.texel * o.size;
     for (let y = 0; y < m; y++) for (let x = 0; x < m; x++) { const u = ((x + 0.5) / m - 0.5) * k / R, v = ((y + 0.5) / m - 0.5) * k / R, q = u * u + v * v; if (q > 0.99) continue; const d = lin([u, p.e], [v, p.n], [Math.sqrt(1 - q), p.c]); if (dot(d, o.c) < 0) continue;
@@ -91,7 +83,7 @@ export function skipMaps(pages: PageData[], R: number): void {
 
 const hash = (x: number, y: number, z: number, s: number) => { let h = Math.imul(x, 0x8da6b343) ^ Math.imul(y, 0xd8163841) ^ Math.imul(z, 0xcb1ab31f) ^ Math.imul(s, 0x9e3779b9); h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; h = Math.imul(h, 0x297a2d39); return (h ^ h >>> 15) >>> 0; };
 export const BLOCK = 128;
-/** The repeating block of planet-clouds/noise.rs: rounded lumps and a smooth vector, 16 cells a side, signed 8 bits. 8 MB; about a second in a worker. */
+// source: planet-clouds/noise.rs
 export function billowBlock(): Int8Array {
   const N = BLOCK, M = 16, o = new Int8Array(N * N * N * 4), w = (a: number) => a & M - 1, s = (t: number) => t * t * t * (t * (t * 6 - 15) + 10), l = (a: number, b: number, t: number) => a + (b - a) * t, q8 = (x: number) => Math.max(-127, Math.min(127, Math.round(x * 127)));
   const pts = new Float32Array(M * M * M * 3), gr = new Float32Array(M * M * M * 9);
@@ -104,5 +96,4 @@ export function billowBlock(): Int8Array {
   }
   return o;
 }
-/** Stand-in for a body without air: the same tables, empty. */
 export function airless(radius: number): AirData { return { raw: new Float32Array(16), radius, top: 1e-3, offsets: new Uint32Array(20), sun: new Uint16Array(SUN[0] * SUN[1] * 4), mean: new Uint16Array(MEAN[0] * MEAN[1] * 4), phase: new Uint16Array(PHASE * 8), look: new Float32Array(16 + 256) }; }

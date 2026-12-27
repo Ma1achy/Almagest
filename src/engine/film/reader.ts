@@ -2,8 +2,7 @@ import spectra from '../../../data/parts/reader.json';
 import status from '../../../data/parts/densitometry.json';
 import {sample, type Medium} from './device';
 
-// H-1-2383 p4 Status A, ECP-2D. Manual readings at ~0.05 log H
-// precision. Printer lights place a common 0.56 net negative at D=.75.
+// source: Kodak H-1-2383 p4 Status A (ECP-2D, ~0.05 log H)
 const printHD = [
   [-1,.03,.05,.10],[-.25,.03,.06,.16],[0,.05,.10,.34],[.25,.11,.28,.71],
   [.5,.29,.67,1.51],[.75,.64,1.47,2.65],[1,1.38,2.55,3.52],
@@ -13,7 +12,7 @@ const aliases: Record<string,keyof typeof spectra> = {
   portra:'portra_400',ektar:'ektar_100',cinestill:'vision3_500t_remjet',
   phoenix_200:'unmasked',phoenix_ii_200:'unmasked',harman_red:'unmasked',switch_azure:'unmasked',
   purple:'gold_200',metropolis:'gold_200',turquoise:'gold_200',
-  // Dye spectra not published separately: nearest Fujicolor sibling.
+  // source: ESTIMATE, nearest Fujicolor sibling dye spectra
   pro_160ns:'pro_400h',cinestill_50d:'vision3_50d_remjet',superia_200:'superia_xtra_400',natura_1600:'superia_xtra_400',
   fp100c_negative:'unmasked',
   eterna_250d:'vision3_250d_remjet',eterna_500t:'vision3_500t_remjet',eterna_vivid_500:'vision3_500t_remjet',
@@ -21,17 +20,11 @@ const aliases: Record<string,keyof typeof spectra> = {
   pro_image_100:'gold_200'
 };
 
-// Scanner film term. A lab scanner is set up per emulsion (film channel
-// setup, or an IT8 profile for slides) so that a grey card exposed at box
-// speed under the stock's rated illuminant reproduces grey. Return the
-// reader's net density of that card per channel (negatives), or the
-// transmitted signal per channel (slides).
 export function scanGrey(stock:Medium, hd = analyticalHD(stock)) {
   const name = aliases[stock.id] ?? stock.id as keyof typeof spectra;
   const rows = spectra[name];
   if (!rows) return undefined;
   const x = Math.log10(8.125/stock.params.iso);
-  // Slides are read on absolute density; negatives net of the mask.
   const slide = stock.impl === 'photochemical_reversal';
   const dyes = [1,2,3].map(c=>sample(hd,x,c)-(slide ? 0 : sample(hd,-5,c)));
   const clear=[0,0,0], signal=[0,0,0];
@@ -53,9 +46,6 @@ export function configureReader(data:Float32Array, stock:Medium, print:boolean) 
   const name = aliases[stock.id] ?? stock.id as keyof typeof spectra;
   const rows = spectra[name];
   if (!rows) throw Error('Missing dye basis for '+stock.id);
-  // The K-14 table labels the 540 nm peak cyan and the 650 nm peak
-  // magenta. Undo the importer's off-band normalization after swapping
-  // the traces. Retain this stock's measured shapes and D55 weights.
   const k14 = name==='kodachrome_64';
   const clear = [0,0,0];
   rows.forEach((row,i)=>{
@@ -86,11 +76,7 @@ export function dyeBasis(stock:Medium) {
   return rows.map(([r,g,b])=>k14 ? [g!/rows[25]![1]!,r!/rows[14]![0]!,b!] : [r!,g!,b!]);
 }
 
-// Datasheet curves are integral densities: Status A for reversal, Status
-// M for negatives (ANSI/ISO 5-3). Each read includes the other dyes'
-// unwanted absorption, so they are not dye amounts. Convert each neutral
-// row to analytical amounts with the inverse of the dyes' own Status
-// matrix (unit peak density); the stack then reads back the datasheet.
+// source: ANSI/ISO 5-3 Status A/M integral-to-analytical density
 function product(t:{from:number,log:number[],slopes:number[]}, nm:number) {
   const last = t.from+10*(t.log.length-1);
   const log = nm<t.from ? t.log[0]!-t.slopes[0]!*(t.from-nm)
@@ -102,7 +88,6 @@ function statusProducts(stock:Medium) {
   const table = status[stock.impl==='photochemical_reversal' ? 'A' : 'M'];
   return (['R','G','B'] as const).map(c=>Array.from({length:31},(_,i)=>product(table[c],400+10*i)));
 }
-// Status densities of a stack of dye amounts a (cyan, magenta, yellow).
 export function statusRead(stock:Medium, a:number[]) {
   const dyes = dyeBasis(stock)!;
   return statusProducts(stock).map(p=>{
@@ -110,7 +95,6 @@ export function statusRead(stock:Medium, a:number[]) {
     return -Math.log10(dyes.reduce((s,row,i)=>s+p[i]!*10**-(row[0]!*a[0]!+row[1]!*a[1]!+row[2]!*a[2]!),0)/total);
   });
 }
-// Unit-amount Status matrix: m[c][j] is channel c's read of dye j alone.
 export function statusMatrix(stock:Medium) {
   if (!dyeBasis(stock)) return undefined;
   return [0,1,2].map(c=>[0,1,2].map(j=>statusRead(stock,[0,1,2].map(k=>+(k===j)))[c]!));
@@ -126,8 +110,6 @@ export function analyticalHD(stock:Medium) {
   if (!m) return stock.hd;
   let hd = analytical.get(stock);
   if (!hd) {
-    // Status reads are not linear in amount over a broad band: start from
-    // the unit-amount inverse and refine each row with Newton steps.
     const k = invert(m);
     hd = stock.hd.map(([x,...d])=>{
       let a = k.map(r=>r.reduce((s,v,j)=>s+v*d[j]!,0));

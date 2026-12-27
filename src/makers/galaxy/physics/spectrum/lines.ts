@@ -1,15 +1,10 @@
 import { C, EV, H, KB, planck } from '../../../../core/light/spectrum-domain';
 
-// Radio lines with their own opacity: 21 cm and the CO ladder, plus the
-// nuclear and annihilation lines of the gamma-ray sky. Each absorption
-// coefficient is tied to its emission by the excitation temperature, so
-// self-absorption (cold gas in front of warm) needs no extra rule.
 
 /** Line profile at offset v (km/s) for dispersion sigma, per km/s. */
 export const gaussianProfile = (v: number, sigma: number) =>
   Math.exp(-0.5 * (v / sigma) ** 2) / (Math.sqrt(2 * Math.PI) * sigma);
 
-// ---------------------------------------------------------------- 21 cm
 export const H21 = { nu: 1.420405751768e9, A: 2.8843e-15 } as const;
 const T21 = H * H21.nu / KB;
 /**
@@ -19,11 +14,9 @@ const T21 = H * H21.nu / KB;
  */
 export function h21OpacityPerColumn(Ts: number, phiPerKms: number) {
   const x = T21 / Ts;
-  // Ground-state share 1 / (1 + 3 e^-x), stimulated emission 1 - e^-x.
   return 3 * C ** 3 * H21.A / (8 * Math.PI * H21.nu ** 3) * -Math.expm1(-x) / (1 + 3 * Math.exp(-x)) * phiPerKms * 1e-5;
 }
 
-// ---------------------------------------------------------------- CO
 /** CO rotation constant (Hz) and dipole moment (esu cm). */
 const CO = { B0: 57.635968e9, mu: 0.11011e-18 };
 export const coFrequency = (j: number) => 2 * CO.B0 * j;
@@ -47,12 +40,9 @@ export function coOpacityPerColumn(j: number, Tex: number, phiPerKms: number) {
  */
 export const X_CO = 2e20;
 
-/** Excess brightness of a line over its background: (B(Tex) - I_bg)(1 - e^-tau). */
 export const lineExcess = (nu: number, Tex: number, bg: number, tau: number) => (planck(nu, Tex) - bg) * -Math.expm1(-tau);
 
-// ---------------------------------------------------------------- gamma-ray lines
 /** Photons per annihilated positron in the 511 keV line: 2 (1 - 3/4 f_Ps), f_Ps the positronium share (0.93-1). */
 export const annihilationPhotons = (fPs = 0.97) => 2 * (1 - 0.75 * fPs);
 export const E511 = 510998.95 * EV;
-/** 26Al: 1808.63 keV, one photon (99.7 %) per decay, mean life 1.03 Myr. */
 export const AL26 = { erg: 1.80863e6 * EV, perDecay: 0.997, meanLifeS: 1.034e6 * 3.15576e7, massG: 26 * 1.66054e-24 } as const;

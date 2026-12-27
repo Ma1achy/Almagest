@@ -9,8 +9,7 @@ function inverseE(a: number) {
   return 1 / Math.sqrt(.6888463055445441 + .30966 * a ** 3 + 5.402015137139353e-5 * (1 + nu) * a ** 4);
 }
 
-// Hogg (astro-ph/9905116), equations 15 and 21. Composite Simpson
-// integration, checked against Astropy over the full redshift control.
+// source: Hogg (astro-ph/9905116), eqs. 15 and 21
 export function luminosityDistanceMpc(z: number): number {
   if (!(z >= 0 && Number.isFinite(z))) throw new RangeError('Invalid redshift');
   const n = 128;

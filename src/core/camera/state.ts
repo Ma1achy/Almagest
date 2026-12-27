@@ -1,84 +1,56 @@
-// Interactive navigation adapter. The persistent pose uses physical units
-// (CameraStateV2). Legacy zoom is the derived pivot-plane scale for LOD.
 import { CAMERA } from './defaults';
 import { above, onGround } from './ground-contact';
-import { at, convert, convertVector, sameFrame, separationPc, settle, type Frame, type FramePosition } from './frames';
+import { positionAt, convert, convertVector, sameFrame, separationPc, settle, type Frame, type FramePosition } from './frames';
 
 export type { CameraStateV2 } from '../../engine/camera/state';
 export const CAMERA_RESPONSE_SEC = 0.085;
 export type CameraControlMode = 'orbit' | 'fly';
 
-/** Literal uses the requested projection. Native applies the display geometry policy. */
 export type CameraGeometryPolicy = 'literal' | 'native';
 
 export interface CameraState {
-  /** Galactic latitude of the sightline, separate from host inclination. */
   galacticLatitudeDeg?: number;
   inclDeg: number;
   azDeg: number;
   paDeg: number;
-  winding: number; // +1 or -1
+  winding: number;
   zoom: number;
   width: number;
   height: number;
   baseScale256: number;
   schema?: 2;
   sensorShortMm?: number;
-  orbitDistance?: number; // scene units along the optical axis
-  /**
-   * What a telescope is locked on: a point in the scene (docs/endless-zoom.md). The numeric origin then sits on it, not at
-   * the camera, so a pixel keeps its place however narrow the view. `aimCamera` sets it and turns the camera to it.
-   */
+  orbitDistance?: number;
   aim?: [number, number, number];
   ownFraming?: { was: number; digital: number; set: number };
-  digitalZoom?: number; // post-readout crop
+  digitalZoom?: number;
   filmFocalMm?: number;
-  focalLength_mm?: number; // effective at the sensor, including the relay
-  framingCrop?: number; // legacy telescope field relative to the native grid
+  focalLength_mm?: number;
+  framingCrop?: number;
   deviceId?: string;
   panGal: [number, number, number];
-  /** Active camera control scheme ('orbit' by default). */
   mode?: CameraControlMode;
-  /** 6-DOF Fly Mode eye position in 3D galaxy disc scale lengths (h_R). */
   flyPos?: [number, number, number];
-  /** Where flyPos is in the nested frames (flyBy), finer than one scene coordinate can say. */
   place?: CameraPlace;
-  /** 6-DOF Fly Mode orientation quaternion [x, y, z, w] whose transpose rows form R_cam. */
   flyQuat?: [number, number, number, number];
-  /** Pinhole vertical field-of-view in degrees for Fly Mode (default 55°). */
   fovYDeg?: number;
-  /** Fly translation speed in h_R / second (scroll wheel scales multiplicatively). */
   flySpeed?: number;
-  /** Pinhole near-plane clip distance in h_R (default 0.015). */
   nearClip?: number;
-  /** Explicit Q/E roll bank angle in radians for horizon-stabilized Fly Mode (0 = level horizon). */
   flyBankRad?: number;
-  /** If true, uses unconstrained zero-G spacecraft local pitch/yaw instead of horizon-stabilized look. */
   freeZeroGFly?: boolean;
-  /** Runtime smoothed 3D velocity vector in h_R / s for exponential SpaceEngine accel/decel. */
   flyVel?: [number, number, number];
-  /** If true (default), scales flight speed automatically across 100 kpc -> 1 pc by distance to nearest structure. */
   autoDistanceSpeed?: boolean;
-  /** Active smooth C2 "Go To" autopilot trajectory (cancelled automatically on manual WASD / drag input). */
   goToFlight?: GoToFlightState | null;
 }
 
-/**
- * The fly camera's frame and offset in it (docs/nested-frames.md). flyPos is
- * its image in the scene's frame. Setting flyPos alone moves the camera
- * there: a place whose `flyPos` no longer matches is out of date.
- */
 export interface CameraPlace {
   at: FramePosition;
   flyPos: [number, number, number];
 }
-/** The scene's own frame and every frame a camera may enter. */
 export interface FlightFrames {
   scene: Frame;
   known: readonly Frame[];
-  /** Balls centred in frames of `known`, radius in the frame's units; `ground` turns with the ball. The flying speed follows the height above them. */
-  solid?: readonly { frame: Frame; ground: Frame; radius: number; /** of its land over the radius, by direction in `ground` */ height?: (d: [number, number, number]) => number; top?: number; /** It has land whose heights are not known yet: nobody lands or walks there until they are. */ waits?: boolean }[];
-  /** Small things with a frame of their own in `known`: the way to them from a place in it, in its units, which the flying speed follows too, and how near an eye comes to their face. */
+  solid?: readonly { frame: Frame; ground: Frame; radius: number;   height?: (d: [number, number, number]) => number; top?: number;   waits?: boolean }[];
   near?: readonly { frame: Frame; way: (p: [number, number, number]) => number; least: number }[];
 }
 
@@ -101,12 +73,12 @@ export interface GoToFlightState {
 }
 
 export interface FlyInputState {
-  forward: number; // W (+1) / S (-1)
-  right: number; // D (+1) / A (-1)
-  up: number; // Space (+1) / Shift (-1)
-  roll: number; // E (+1) / Q (-1)
-  yawDeltaRad: number; // mouse dx
-  pitchDeltaRad: number; // mouse dy
+  forward: number;
+  right: number;
+  up: number;
+  roll: number;
+  yawDeltaRad: number;
+  pitchDeltaRad: number;
 }
 
 const { persp: _retired, autoPersp: _hybrid, ...navigationDefaults } = CAMERA;
@@ -155,10 +127,6 @@ function quatSlerp(
   ]);
 }
 
-/**
- * Estimate 3D distance in h_R (`1 h_R ~ 3.5 kpc`; `2.86e-4 h_R ~ 1 pc`; `28.5 h_R ~ 100 kpc`)
- * from `pos` to the nearest galaxy structure (nucleus, thin disc/arms, or local star cluster/H II anchor).
- */
 export function estimateNearestStructureDistanceHr(
   pos: readonly [number, number, number],
   anchors?: readonly StructureAnchor3D[],
@@ -168,8 +136,6 @@ export function estimateNearestStructureDistanceHr(
   const rCore = Math.max(Math.hypot(rCyl, z) - 0.015, 2.8e-4);
   const dDiscEnv = Math.hypot(Math.max(rCyl - 3.1, 0), Math.max(Math.abs(z) - 0.018, 0));
 
-  // Inside the disc midplane, baseline distance to typical local arm/interarm cloud scale is ~0.045 h_R (~150 pc),
-  // dropping smoothly to < 2.8e-4 h_R (~1 pc) as the camera approaches the nucleus or any 3D cluster/nebula anchor!
   let minDist = Math.min(rCore, Math.max(dDiscEnv, 0.045 + 0.025 * rCyl));
   if (anchors && anchors.length > 0) {
     for (let i = 0; i < anchors.length; i++) {
@@ -181,30 +147,20 @@ export function estimateNearestStructureDistanceHr(
   return Math.min(Math.max(minDist, 2.8e-4), 45.0);
 }
 
-/**
- * SpaceEngine-style multi-decade logarithmic/power speed factor across 100 kpc (28.5 h_R) -> 1 pc (2.86e-4 h_R):
- *   - At 28.5 h_R (~100 kpc): ~6.8x base speed (~12 h_R/s -> cross 100 kpc in ~8 s)
- *   - At 1.5 h_R (~5 kpc):    ~0.85x base speed
- *   - At 0.05 h_R (~175 pc):  ~0.085x base speed (smooth arm flight)
- *   - At 2.86e-4 h_R (~1 pc): ~0.0018x base speed (sub-parsec cluster inspection without overshooting!)
- */
 export function computeDistanceScaledSpeedMult(distHr: number): number {
   const d = Math.min(Math.max(distHr, 2.8e-4), 45.0);
   return Math.min(Math.max(0.64 * Math.pow(d, 0.74), 0.0016), 9.5);
 }
 
-/** Adaptive pinhole near-clip distance (down to 2.0e-4 h_R < 0.7 pc at close range -> zero splat clipping!). */
 export function computeAdaptiveNearClipHr(
   cam: CameraState,
   anchors?: readonly StructureAnchor3D[],
 ): number {
   const dStruct = estimateNearestStructureDistanceHr(cameraEye(cam), anchors);
   const baseNear = cam.nearClip ?? 0.012;
-  // Only pull nearClip below `baseNear` when physically within `2.8 * baseNear` (~115 pc) of a structure/cluster!
   return Math.min(baseNear, Math.max(2.0e-4, dStruct * 0.36));
 }
 
-/** Express a pose in free-flight coordinates with the same lens. */
 export function toUnifiedPinholeCamera(
   cam: CameraState,
   anchors?: readonly StructureAnchor3D[],
@@ -238,7 +194,6 @@ export function resolveCameraGeometry(
   return cam;
 }
 
-/** Convert unit quaternion [x, y, z, w] directly to row-major 3x3 R_cam. */
 function quatToRowMajorCam(qIn: [number, number, number, number]): Float64Array {
   const [x, y, z, w] = quatNormalize(qIn);
   const xx = x * x;
@@ -263,7 +218,6 @@ function quatToRowMajorCam(qIn: [number, number, number, number]): Float64Array 
   ]);
 }
 
-/** Extract unit quaternion [x, y, z, w] from a proper SO(3) row-major 3x3 matrix (det = +1). */
 export function mat3ToQuat(m: ArrayLike<number>): [number, number, number, number] {
   const m00 = m[0] ?? 1;
   const m01 = m[1] ?? 0;
@@ -308,7 +262,6 @@ export function mat3ToQuat(m: ArrayLike<number>): [number, number, number, numbe
   return quatNormalize([qx, qy, qz, qw]);
 }
 
-/** Orbit-only 3x3 rotation matrix matching Python CameraView.rotation_matrix(). */
 export function orbitRotationMatrix(cam: CameraState): Float64Array {
   const inc = (cam.inclDeg * Math.PI) / 180;
   const az = (cam.azDeg * Math.PI) / 180;
@@ -344,7 +297,6 @@ export function orbitRotationMatrix(cam: CameraState): Float64Array {
   ]);
 }
 
-/** Active 3x3 row-major camera rotation matrix (Orbit or 6-DOF Fly). */
 export function cameraRotationMatrix(cam: CameraState): Float64Array {
   const q = cam.mode === 'fly' && cam.flyQuat ? cam.flyQuat :
     mat3ToQuat(orbitRotationMatrix({...cam,winding:1}));
@@ -353,11 +305,9 @@ export function cameraRotationMatrix(cam: CameraState): Float64Array {
   return r;
 }
 
-/** Where the camera will be `k` frames on if the last step repeats. */
 export function cameraAhead(prev: CameraState, cam: CameraState, k: number): CameraState {
   const on = (a: number, b: number) => b + k * (b - a);
   const turn = (a: number, b: number) => b + k * (((b - a) % 360 + 540) % 360 - 180);
-  // Distances and focal lengths change by ratios.
   const scale = (a?: number, b?: number) => a && b && a > 0 && b > 0 ? b * (b / a) ** k : b;
   const out: CameraState = { ...cam, flyVel: undefined, goToFlight: null,
     inclDeg: on(prev.inclDeg, cam.inclDeg), azDeg: turn(prev.azDeg, cam.azDeg), paDeg: turn(prev.paDeg, cam.paDeg),
@@ -379,8 +329,6 @@ export function cameraViewKey(cam: CameraState) {
     cam.nearClip,cam.baseScale256,...(cam.place ? [cam.place.at.frame.id,...cam.place.at.offset] : [])].join('/');
 }
 
-// A resize samples the same field more finely. The sensor size is
-// independent of canvas density. Only unbound v1 fixtures use zoom.
 export function cameraScalePx(cam: CameraState): number {
   if (cam.orbitDistance && cam.sensorShortMm && cam.focalLength_mm) {
     return cameraFocalPx(cam) / cam.orbitDistance;
@@ -396,7 +344,6 @@ export function cameraFocalPx(cam: CameraState, legacyDistance = LEGACY_DISTANCE
   return cameraScalePx(cam)*(cam.orbitDistance ?? legacyDistance);
 }
 
-/** The same eye and detail with `share` more of the picture on every side. */
 export function widened(cam: CameraState, share: number): CameraState {
   const k = 1 + 2 * share, wide = { ...cam, width: cam.width * k, height: cam.height * k };
   if (cam.sensorShortMm && cam.focalLength_mm) wide.framingCrop = (cam.framingCrop ?? 1) / k;
@@ -410,9 +357,7 @@ function flyFocalPx(cam: CameraState) {
   return (0.5 * cam.height) / Math.tan(0.5 * fovRad);
 }
 
-/** Past this many times too short a lens shows next to nothing of what was in view: one that is long enough takes its place. */
 export const TOO_SHORT = 8;
-// Unbound v1 orthographic fixtures are the distant limit of a pinhole.
 const LEGACY_DISTANCE = 1e5;
 export function cameraEye(cam: CameraState): [number,number,number] {
   if (cam.mode === 'fly' && cam.flyPos) return cam.flyPos;
@@ -421,15 +366,11 @@ export function cameraEye(cam: CameraState): [number,number,number] {
   return cam.panGal.map((x,i)=>x+d*r[i+6]!) as typeof cam.panGal;
 }
 
-// Translate along the optical axis before rounding coordinates to GPU f32.
-// The shift cancels algebraically in both depth and the ray equation.
 export function cameraFrame(cam: CameraState) {
   const eye = cameraEye(cam), r = cameraRotationMatrix(cam);
   if (cam.aim) {
     const n2 = r[6]!**2+r[7]!**2+r[8]!**2, d = cam.aim.map((x,i)=>eye[i]!-x), shift = d.reduce((a,x,i)=>a+x*r[i+6]!,0)/n2;
     if (shift > 0) {
-      // Locked: the origin is the target itself. eye - shift * axis would carry the rounding of the axis, 1e-16 rad,
-      // which is a whole picture at the narrowest views. Turned away from it, the origin is that foot of the axis.
       const off = Math.hypot(...d.map((x,i)=>x-shift*r[i+6]!)), locked = off < 1e-15*(shift+Math.hypot(...eye));
       const origin = cam.aim.map((x,i)=>locked ? x : x+(d[i]!-shift*r[i+6]!)) as typeof eye;
       return {eye,origin,shift,axial:eye.reduce((a,x,i)=>a+x*r[i+6]!,0)/n2};
@@ -439,8 +380,6 @@ export function cameraFrame(cam: CameraState) {
     (r[6]!**2+r[7]!**2+r[8]!**2);
   const t = Math.max(0,Math.min(1,(axial-6)/6));
   const shift = axial*t*t*(3-2*t);
-  // For a distant orbit subtract the axial component from the pivot itself.
-  // Adding the distance and subtracting it again loses subpixel pans.
   const anchor = cam.mode !== 'fly' && shift === axial ? cam.panGal : eye;
   const projection = anchor === eye ? shift : anchor.reduce((a,x,i)=>a+x*r[i+6]!,0) /
     (r[6]!**2+r[7]!**2+r[8]!**2);
@@ -448,7 +387,6 @@ export function cameraFrame(cam: CameraState) {
   return {eye,origin,shift,axial};
 }
 
-/** Lock a fly camera on a point: the axis goes through it, the view's up stays as near as it can to what it was. */
 export function aimCamera(cam: CameraState, at: [number, number, number]): void {
   const eye = cameraEye(cam), r = cameraRotationMatrix(cam), d = Math.hypot(...at.map((x,i)=>x-eye[i]!));
   if (!(d > 0)) return;
@@ -461,17 +399,11 @@ export function aimCamera(cam: CameraState, at: [number, number, number]): void 
   cam.aim = [...at];
 }
 
-/** The fly camera's position in its own frame. */
 export function cameraPlace(cam: CameraState, frames: FlightFrames): FramePosition {
   const eye = cameraEye(cam), p = cam.place;
-  return p && p.flyPos.every((x, i) => x === eye[i]) ? p.at : settle(at(frames.scene, eye), frames.known);
+  return p && p.flyPos.every((x, i) => x === eye[i]) ? p.at : settle(positionAt(frames.scene, eye), frames.known);
 }
 
-/**
- * Move the fly camera by a vector in scene axes and units. The step is added
- * in the camera's own frame, where it is not lost however small it is, and
- * the camera changes frame when it leaves or enters one.
- */
 export function flyBy(cam: CameraState, step: [number, number, number], frames?: FlightFrames): void {
   if (!frames) {
     const p = cameraEye(cam);
@@ -489,10 +421,6 @@ function sameAxes(a: Frame | null, b: Frame | null): boolean {
   return a === b || !!a && !!b && a.rotation.every((x, i) => x === b.rotation[i]) && sameAxes(a.parent, b.parent);
 }
 
-/**
- * Frames that turn or move carry what is in them. Call when `frames` are those of a new moment: a camera on the
- * ground of a turning planet keeps its place on it, and its view turns along.
- */
 export function ride(cam: CameraState, frames: FlightFrames): void {
   if (cam.mode !== 'fly' || !cam.place) return;
   const p = cameraPlace(cam, frames), now = frames.known.find(f => sameFrame(f, p.frame));
@@ -507,40 +435,30 @@ export function ride(cam: CameraState, frames: FlightFrames): void {
   cam.place = { at: to, flyPos: [...flyPos] };
 }
 
-/** Does the camera stand on, or fly just above, ground that turns? Only there do the stars drift past a camera that is not driven. */
 export const onTurningGround = (cam: CameraState) => cam.mode === 'fly' && /\/ground(\/|$)/.test(cam.place?.at.frame.id ?? '');
 
-/** An eye before the face of a small thing stays before it: the third axis of its frame points away from the eye. */
 function before(from: FramePosition, to: FramePosition, frames: FlightFrames): FramePosition {
   const n = frames.near?.find(n => sameFrame(n.frame, from.frame) && sameFrame(n.frame, to.frame));
   return n && from.offset[2] < 0 && to.offset[2] > -n.least && n.way([to.offset[0], to.offset[1], 0]) <= n.least ? { ...to, offset: [to.offset[0], to.offset[1], -n.least] } : to;
 }
-/** Height above the nearest solid ball, scene units. */
 export function clearance(cam: CameraState, frames?: FlightFrames): number {
   if (!frames?.solid?.length) return Infinity;
   const at = cameraPlace(cam, frames);
   return Math.min(...frames.solid.map(s => Math.abs(above(s, at)) * s.frame.unitPc / frames.scene.unitPc), ...(frames.near ?? []).map(n => n.way(convert(at, n.frame).offset) * n.frame.unitPc / frames.scene.unitPc));
 }
-/**
- * No flight leads from one camera to the next picture's: a turn of more than 30 degrees, twice the focal length, or a way longer than
- * half of the height over the nearest ball (without one, of the distance from the middle of the scene).
- */
 export function jumped(a: CameraState, b: CameraState, frames?: FlightFrames): boolean {
   if (a.mode !== b.mode) return true;
   const p = cameraRotationMatrix(a), q = cameraRotationMatrix(b), turn = p[6]! * q[6]! + p[7]! * q[7]! + p[8]! * q[8]!;
   if (turn < Math.cos(Math.PI / 6) || Math.abs(Math.log2(cameraFocalPx(a) / cameraFocalPx(b))) > 1) return true;
   const x = cameraEye(a), y = cameraEye(b), far = Math.hypot(...x) || Infinity;
   if (!frames?.solid?.length) return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) > 0.5 * far;
-  // Near the ground the scene's numbers are too coarse. A frame that has moved on takes the camera along.
   const old = cameraPlace(a, frames), from = { ...old, frame: frames.known.find(f => sameFrame(f, old.frame)) ?? old.frame };
   return Math.hypot(...separationPc(from, cameraPlace(b, frames))) / frames.scene.unitPc > 0.5 * Math.min(clearance(a, frames), far);
 }
-/** Near a planet, heights flown a second. */
 export const HEIGHTS_PER_SEC = 1.5;
 
 export function cameraRefOrigin(cam: CameraState) { return cameraFrame(cam).origin; }
 
-/** Seamlessly transition Orbit -> 6-DOF Fly without jumping the apparent galaxy size or orientation. */
 export function enterFlyFromOrbit(cam: CameraState): void {
   const rOrbit = orbitRotationMatrix({ ...cam, winding: 1 });
   const focalPx = cameraFocalPx(cam);
@@ -551,13 +469,11 @@ export function enterFlyFromOrbit(cam: CameraState): void {
   const backZ = rOrbit[8] ?? 1;
   cam.flyPos = eye;
   cam.flyQuat = mat3ToQuat(rOrbit);
-  // Extract exact horizon bank angle around forward (-back) so Horizon-Stabilized Fly starts with 0.000 deg jump!
   const fx = -backX;
   const fy = -backY;
   const fz = -backZ;
   const horizLen = Math.hypot(fx, fy);
   if (horizLen > 1e-4) {
-    // Right-handed SO(3) horizon frame: r0 = normalize(Z_world x f) = (-fy, fx, 0) / horizLen; d0 = r0 x f
     const r0x = -fy / horizLen;
     const r0y = fx / horizLen;
     const d0x = r0y * fz;
@@ -578,20 +494,16 @@ export function enterFlyFromOrbit(cam: CameraState): void {
   cam.mode = 'fly';
 }
 
-/** Transition 6-DOF Fly -> Orbit around the nearest 3D look-ray point without snapping away when inside the galaxy. */
 export function enterOrbitFromFly(cam: CameraState): void {
   const r = cameraRotationMatrix(cam);
   const eye = cam.flyPos ?? [0, -5, 4];
   const fwdX = -(r[6] ?? 0);
   const fwdY = -(r[7] ?? 0);
   const fwdZ = -(r[8] ?? -1);
-  // Project galaxy origin onto camera look ray; if inside the galaxy, keep a local focal distance instead of snapping to 6.0!
   const tClosest = -(eye[0] * fwdX + eye[1] * fwdY + eye[2] * fwdZ);
   const rEye = Math.hypot(eye[0], eye[1], eye[2]);
   const fallbackD = Math.min(Math.max(rEye * 0.45, 0.08), 6.0);
   const dEye = tClosest > 0.04 ? cameraFrame(cam).axial : fallbackD;
-  // Reuse the original Euler angles when a switch did not rotate the
-  // view. Even a single f32 ulp matters at telescope distances.
   const original = cameraRotationMatrix({...cam,mode:'orbit'});
   if (!original.every((x,i)=>x===r[i])) {
 
@@ -604,9 +516,6 @@ export function enterOrbitFromFly(cam: CameraState): void {
     if (Math.hypot(backX, backY) > 1e-5) {
       cam.azDeg = Number(((Math.atan2(w * backX, backY) * 180) / Math.PI).toFixed(6));
     }
-    // Exact inverse of orbitRotationMatrix position angle `pa`:
-    // Row 0 of R_orbit is `cp * f0 - sp * f1` where `{f0, f1}` are orthonormal perpendicular to `back`.
-    // Thus `cp = dot(r0, f0)` and `sp = -dot(r0, f1)` (0.000000 deg roll error at ALL inclinations & azimuths!).
     const azRad = (cam.azDeg * Math.PI) / 180;
     const ci = Math.cos((cam.inclDeg * Math.PI) / 180);
     const si = Math.sin((cam.inclDeg * Math.PI) / 180);
@@ -634,11 +543,6 @@ export function enterOrbitFromFly(cam: CameraState): void {
   cam.panGal = eye.map((x,i)=>x-dEye*axis[6+i]!) as typeof eye;
 }
 
-/**
- * Smooth, zero-stiction screen-aligned arcball orbit drag.
- * Unrotates (dxPx, dyPx) by `-paDeg` so horizontal/vertical mouse drags always match screen axes
- * regardless of position angle, and avoids integer rounding so slow drags never stick.
- */
 export function orbitDragScreenDelta(cam: CameraState, dxPx: number, dyPx: number): void {
   const paRad = (cam.paDeg * Math.PI) / 180;
   const cp = Math.cos(paRad);
@@ -647,16 +551,12 @@ export function orbitDragScreenDelta(cam: CameraState, dxPx: number, dyPx: numbe
   const v = -sp * dxPx + cp * dyPx;
   const w = cam.winding >= 0 ? 1 : -1;
 
-  // Near-side galaxy surface follows the user's cursor right (+u) and down (+v) smoothly across 0..180 deg
   const nextAz = (((cam.azDeg - u * 0.36 * w) % 360) + 540) % 360 - 180;
   const nextIncl = Math.min(Math.max(cam.inclDeg - v * 0.32, 0.0), 180.0);
   cam.azDeg = Number(nextAz.toFixed(4));
   cam.inclDeg = Number(nextIncl.toFixed(4));
 }
 
-/**
- * Exact 1:1 pixel-locked 3D camera-plane pan (`panGal -= (dx/s) * camRight + (dy/s) * camDown`).
- */
 export function panOrbitScreenDelta(cam: CameraState, dxPx: number, dyPx: number): void {
   const r = cameraRotationMatrix(cam);
   const invScale = 1.0 / (cameraScalePx(cam) * (cam.digitalZoom ?? 1));
@@ -669,10 +569,6 @@ export function panOrbitScreenDelta(cam: CameraState, dxPx: number, dyPx: number
   ];
 }
 
-/**
- * Intersect a screen pixel `(px, py)` with the 3D galaxy density peak or nearest 3D star-cluster / H II anchor
- * along the view ray (works seamlessly in BOTH Orbit Mode AND 6-DOF Pinhole Fly Mode!).
- */
 export function screenPointToGalaxyTarget3D(
   cam: CameraState,
   px: number,
@@ -681,8 +577,6 @@ export function screenPointToGalaxyTarget3D(
 ): [number, number, number] {
   px = cam.width/2 + (px-cam.width/2)/(cam.digitalZoom ?? 1);
   py = cam.height/2 + (py-cam.height/2)/(cam.digitalZoom ?? 1);
-  // Start at the pivot plane so a distant eye never loses sub-pc
-  // precision. The affine ray parameter can be negative on this plane.
   const r = cameraRotationMatrix(cam);
   const [ox,oy,oz] = cameraEye(cam);
   const f = cameraFocalPx(cam);
@@ -690,7 +584,6 @@ export function screenPointToGalaxyTarget3D(
   const ray = [0,1,2].map(i=>vx*r[i]!+vy*r[i+3]!-r[i+6]!);
   const norm = Math.hypot(...ray);
   const dirX=ray[0]!/norm, dirY=ray[1]!/norm, dirZ=ray[2]!/norm;
-  // 1. Check direct ray hit against 3D star-cluster / H II anchors first (enables pinpoint click-to-fly to clusters!)
   if (anchors && anchors.length > 0) {
     let bestAnchorT = Infinity;
     let bestAnchorPos: [number, number, number] | null = null;
@@ -716,7 +609,6 @@ export function screenPointToGalaxyTarget3D(
     }
   }
 
-  // 2. Sample 33 points along the ray around closest approach to galaxy origin to find highest 3D disc+bulge weight
   const t0 = -(ox * dirX + oy * dirY + oz * dirZ);
   const tCenter = Math.max(t0, 0.25);
   let bestT = tCenter;
@@ -777,9 +669,6 @@ function buildLookAtHorizonQuat(
   return mat3ToQuat(new Float64Array([rx, ry, rz, dx, dy, dz, -fx, -fy, -fz]));
 }
 
-/**
- * Start a smooth SpaceEngine-style C2 quintic "Go To" autopilot flight to `targetPos` (switching from Orbit to 6-DOF Fly if needed).
- */
 export function startGoToPoint3D(
   cam: CameraState,
   targetPos: [number, number, number],
@@ -824,7 +713,6 @@ export function startGoToPoint3D(
   };
 }
 
-/** Dolly along the picked ray without changing optical magnification. */
 export function zoomOrbitAtScreenPoint(
   cam: CameraState,
   factor: number,
@@ -833,7 +721,6 @@ export function zoomOrbitAtScreenPoint(
   anchors?: readonly StructureAnchor3D[],
 ): void {
   if (!(factor > 0 && Number.isFinite(factor))) return;
-  // A v1 fixture has only pivot scale. Bind a lens before the first dolly.
   cam.orbitDistance ??= flyFocalPx(cam)/cameraScalePx(cam);
   const distance = cam.orbitDistance;
   const focal = cameraFocalPx(cam);
@@ -843,9 +730,6 @@ export function zoomOrbitAtScreenPoint(
   const depth = distance - back.reduce((sum, b, i) => sum + b * (target[i]! - cam.panGal[i]!), 0);
   const near = cam.nearClip ?? 0.012;
   if (depth <= near) return;
-  // Move the eye towards the intersection by 1 - 1/factor. Keep the
-  // new pivot on the optical axis at the picked depth so drag orbits
-  // locally. No subtraction of two cosmological positions is needed.
   const next = Math.max(near, depth / factor);
   const displayedFocal = focal * (cam.digitalZoom ?? 1);
   const dx = (px - cam.width / 2) * next / displayedFocal;
@@ -855,11 +739,6 @@ export function zoomOrbitAtScreenPoint(
   cam.zoom = focal / (next * cam.baseScale256 * (Math.min(cam.width,cam.height) / 256));
 }
 
-/**
- * Advance 6-DOF Fly camera by `dtSec` under WASD + Space/Shift + Q/E Roll + Mouse-Look.
- * Fixes horizontal yaw sign (+dx -> look right) and defaults to Horizon-Stabilized look
- * (zero uncommanded roll drift on circular mouse motion, with explicit Q/E roll banking).
- */
 export function stepFlyCamera(
   cam: CameraState,
   input: FlyInputState,
@@ -878,12 +757,10 @@ export function stepFlyCamera(
     Math.abs(input.yawDeltaRad) > 1e-7 ||
     Math.abs(input.pitchDeltaRad) > 1e-7;
 
-  // Cancel active "Go To" autopilot immediately if the user grabs manual flight controls
   if (hasManualInput && cam.goToFlight) {
     cam.goToFlight = null;
   }
 
-  // Advance smooth C2 quintic "Go To" autopilot trajectory when active
   if (cam.goToFlight) {
     const g = cam.goToFlight;
     g.elapsedSec = Math.min(g.elapsedSec + dt, g.durationSec);
@@ -913,8 +790,6 @@ export function stepFlyCamera(
 
   const r = cameraRotationMatrix(cam);
 
-  // Local camera axes in galaxy space:
-  // row 0 = right (+X_scr), row 1 = down (+Y_scr -> up = -row 1), row 2 = back (+z_view -> fwd = -row 2)
   let rx = r[0] ?? 1;
   let ry = r[1] ?? 0;
   let rz = r[2] ?? 0;
@@ -926,15 +801,14 @@ export function stepFlyCamera(
   let bz = r[8] ?? 1;
 
   let moved = false;
-  const rollAngle = input.roll * 1.85 * dt; // Q (-1) = CCW, E (+1) = CW
-  const yaw = input.yawDeltaRad; // +dx = look RIGHT
-  const pitch = input.pitchDeltaRad; // +dy = look DOWN, -dy = look UP
+  const rollAngle = input.roll * 1.85 * dt;
+  const yaw = input.yawDeltaRad;
+  const pitch = input.pitchDeltaRad;
 
   if (Math.abs(yaw) > 1e-7 || Math.abs(pitch) > 1e-7 || Math.abs(rollAngle) > 1e-7) {
     moved = true;
 
     if (!cam.freeZeroGFly) {
-      // --- Horizon-Stabilized FPS / SpaceEngine Mode (zero circular-mouse roll drift!) ---
       let fx = -bx;
       let fy = -by;
       let fz = -bz;
@@ -943,12 +817,9 @@ export function stepFlyCamera(
       if (bank < -Math.PI) bank += 2 * Math.PI;
       cam.flyBankRad = bank;
 
-      // Apply mouse displacement in current banked screen axes (dx > 0 -> +right, dy > 0 -> +down),
-      // then reconstruct clean horizon-level frame + explicit bank angle!
       if (Math.abs(yaw) > 1e-7) {
         const cy = Math.cos(yaw);
         const sy = Math.sin(yaw);
-        // Rotate around banked up axis (-d) or world Z when near level so horizontal drag moves strictly right on screen
         const nfx = cy * fx + sy * rx;
         const nfy = cy * fy + sy * ry;
         const nfz = cy * fz + sy * rz;
@@ -958,7 +829,6 @@ export function stepFlyCamera(
         fz = nfz / fn;
       }
       if (Math.abs(pitch) > 1e-7) {
-        // Re-orthogonalize current right-handed horizon frame (r0 = Z_world x f, d0 = r0 x f) before pitching
         let r0x = -fy;
         let r0y = fx;
         const r0z = 0;
@@ -988,7 +858,6 @@ export function stepFlyCamera(
         nfx /= fn;
         nfy /= fn;
         nfz /= fn;
-        // Clamp zenith/nadir within 89.3 deg of world +/-Z so horizon never flips involuntarily
         const maxZ = Math.sin((89.3 * Math.PI) / 180);
         if (Math.abs(nfz) <= maxZ || Math.abs(nfz) < Math.abs(fz)) {
           fx = nfx;
@@ -997,7 +866,6 @@ export function stepFlyCamera(
         }
       }
 
-      // Build exact zero-drift right-handed SO(3) horizon frame (r0 = normalize(Z_world x f), d0 = r0 x f) + explicit Q/E bank
       let r0x = -fy;
       let r0y = fx;
       let r0n = Math.hypot(r0x, r0y);
@@ -1023,7 +891,6 @@ export function stepFlyCamera(
       by = -fy;
       bz = -fz;
     } else {
-      // --- Unconstrained 6-DOF Zero-G Spacecraft Mode (fixed +yaw -> look right!) ---
       if (Math.abs(yaw) > 1e-7) {
         const cy = Math.cos(yaw);
         const sy = Math.sin(yaw);
@@ -1084,8 +951,6 @@ export function stepFlyCamera(
     cam.flyQuat = mat3ToQuat(new Float64Array([rx, ry, rz, dx, dy, dz, bx, by, bz]));
   }
 
-  // Translation: W/S along forward (-back), D/A along right, Space (+up = -down) / Shift (-up = +down)
-  // Smooth exponential acceleration & deceleration + automatic logarithmic distance-to-structure scaling (100 kpc -> 1 pc)!
   const fIn = input.forward;
   const rIn = input.right;
   const uIn = input.up;
@@ -1143,7 +1008,6 @@ export function stepFlyCamera(
   return moved;
 }
 
-/** Project a 3D galaxy-frame point to 2D screen [sx, sy, depthInFront, zView] (null if behind pinhole). */
 export function projectPoint3DToScreen(
   cam: CameraState,
   x: number,
@@ -1167,13 +1031,10 @@ export function projectPoint3DToScreen(
   return [cx + xv * sEff, cy + yv * sEff, depth, zv];
 }
 
-/** Width of one on-axis sample at positive view depth, in scene units. */
 export function pixelFootprint(depth: number, focalPx: number) {
   return depth / focalPx;
 }
 
-/** Split lattice cells from fractional coordinates before crossing the f64 -> f32 boundary.
- * A screen offset is added in local tile units by the rasterizer. */
 export function discOctaves(camera: CameraState, out: Float32Array, cells?: Int32Array) {
   const r = cameraRotationMatrix(camera);
   const {origin,shift} = cameraFrame(camera);
@@ -1184,8 +1045,6 @@ export function discOctaves(camera: CameraState, out: Float32Array, cells?: Int3
   const y = origin[1] - offset*r[7]!;
   const pitch = pixelFootprint(shift+offset,cameraFocalPx(camera));
   if (pitch <= 0) return;
-  // Decorrelate octave axes and avoid harmonics of the baked column.
-  // Preserve the integer address for the hash, including at negative x,y.
   for (let i=0, frequency=256; i<out.length; i+=4, frequency*=2.17) {
     if (pitch*frequency >= .5) break;
     const angle = i*.6+.47;

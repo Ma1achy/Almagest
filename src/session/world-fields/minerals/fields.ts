@@ -2,7 +2,7 @@ import { sub3 } from '../../../engine/worlds/system/index';
 import { fieldOf, windAt } from '../../../kinds/aurora/field';
 import { broken, unhandled } from '../../../core/result';
 import { broadGroundM } from '../../../kinds/planet/living/ground/broad';
-import { finerClimate } from '../../../kinds/planet/living/globe';
+import { finerClimate } from '../../../engine/worlds/living/globe';
 import { groundCauses } from '../../../kinds/planet/living/ground/changes';
 import { magnetOf } from '../../../kinds/planet/living/of-body';
 import { groundHeight, type World } from '../../../kinds/planet/land/ground/relief';

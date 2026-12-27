@@ -1,4 +1,3 @@
-// The atlas of worlds: its records, laws, sketches and mixes, as the old program had them.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'vitest';
@@ -6,14 +5,14 @@ import order from '../../../../src/guide/atlas/data/order.json';
 import { all, shown, write } from '../../../../src/guide/atlas/record';
 import { faults, idle, open, SOURCES, together } from '../../../../src/guide/atlas/check';
 import * as L from '../../../../src/guide/atlas/laws';
-import { exp, ln, sin, atan, pow } from '../../../../src/guide/atlas/num';
+import { exp, naturalLog, sin, atan, pow } from '../../../../src/guide/atlas/num';
 import { asks, unfit } from '../../../../src/guide/atlas/asks';
 import { blend, drawn, lend } from '../../../../src/guide/atlas/mix';
 import { mark, panel, sheet } from '../../../../src/guide/atlas/sketch';
 import { toClimate, toHome, toLand, toSite } from '../../../../src/guide/atlas/adapt';
 const ws = all(), near = (a: number, b: number, e: number) => assert.ok(Math.abs(a / b - 1) < e, `${a} ${b}`), base = ws[0]!;
 const solar = (mass: number, radius: number, far: number, p: number, gas: string, T: number, albedo: number) => ({ ...base, host: undefined, moons: [], body: { ...base.body, kind: 'planet' as const, mass, radius, albedo, inner: 0 }, stars: [{ kind: 'sun', mass: 1, lum: 1, teff: 5772, far }], air: { p, mix: { [gas]: 1 } }, T });
-test('sums agree with the usual ones', () => { for (const x of [0.001, 0.5, 1, 3, 700]) { near(ln(x) + 100, Math.log(x) + 100, 1e-13); near(exp(ln(x)), x, 1e-12); near(atan(x), Math.atan(x), 1e-12); } for (let x = -9; x < 9; x += 0.37) assert.ok(Math.abs(sin(x) - Math.sin(x)) < 1e-12); near(pow(2, 0.5), Math.SQRT2, 1e-13); });
+test('sums agree with the usual ones', () => { for (const x of [0.001, 0.5, 1, 3, 700]) { near(naturalLog(x) + 100, Math.log(x) + 100, 1e-13); near(exp(naturalLog(x)), x, 1e-12); near(atan(x), Math.atan(x), 1e-12); } for (let x = -9; x < 9; x += 0.37) assert.ok(Math.abs(sin(x) - Math.sin(x)) < 1e-12); near(pow(2, 0.5), Math.SQRT2, 1e-13); });
 test('laws give Earth, Venus, Mars and Titan', () => { const e = solar(1, 1, 1, 1.013, 'N2', 15, 0.3); near(L.gravity(1, 1), 9.82, 0.01); near(L.year(e), 365.25, 0.002); near(L.bare(e), 255, 0.01); assert.ok(L.tauWanted(e) < L.tauMost(e)); assert.ok(L.grip(e) > 6); assert.ok(L.grip({ ...e, air: { p: 1, mix: { H2: 1 } } }) < 6); near(L.tide({ ...e, stars: [], moons: [{ mass: 0.0123, radius: 0.27, far: 384.4 }] }), 0.54, 0.02);
   const v = solar(0.815, 0.95, 0.723, 92, 'CO2', 464, 0.77); assert.ok(L.tauWanted(v) < L.tauMost(v)); const m = solar(0.107, 0.532, 1.524, 0.006, 'CO2', -60, 0.25); assert.ok(L.tauWanted(m) < L.tauMost(m)); assert.ok(L.grip(m) > 5.5); const t = solar(0.0225, 0.404, 9.58, 1.5, 'N2', -179, 0.3); assert.ok(L.tauWanted(t) < L.tauMost(t)); assert.ok(L.grip(t) > 5.5); near(L.span('water', 1.013)![1], 373, 0.005); assert.equal(L.span('carbonic', 1), null); near(L.kardashev(1e16), 1, 1e-9); near(L.sunWidth(e), 0.533, 0.01); });
 test('256 worlds, 64 in each group', () => { assert.ok(ws.length >= 256); for (const g of ['quiet', 'strange', 'life', 'people']) assert.ok(ws.filter(w => w.group === g).length >= 64, g); });

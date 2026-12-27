@@ -1,8 +1,8 @@
-// The old maker's own text (cloud/living-places adea8756b, photoreal/tools/objects/living-ground/species.ts): only where it imports from is changed. Do not edit; ask it from outside.
-// The trees. Sizes, crown shapes and leaves are PRIOR (common field-guide figures from memory); rules for form are in grow.ts.
+// source: cloud/living-places adea8756b living-ground/species.ts
+// source: ESTIMATE, field guides from memory
 import type { Species } from './grow';
-import { sat, smooth, type V3 } from './kit';
-const S = (s: Species): Species => s, g = (v: number, k = 1): V3 => [v * 1.05 * k, v * k, v * 0.93 * k];
+import { sat, smooth, type Vector3 } from './kit';
+const S = (s: Species): Species => s, g = (v: number, k = 1): Vector3 => [v * 1.05 * k, v * k, v * 0.93 * k];
 const dome = (t: number) => Math.sqrt(sat(1 - ((t - 0.38) / 0.64) ** 2)) * smooth(-0.12, 0.10, t), egg = (t: number) => Math.sin(Math.PI * sat(t * 0.86 + 0.14)) ** 0.8, spire = (t: number) => (1 - sat(t)) ** 0.85 * (0.72 + 0.28 * smooth(0, 0.18, t)) + 0.015;
 export const SPECIES: Record<string, Species> = {
   oak: S({ name: 'oak', latin: 'Quercus robur', form: 'crown', H: 21, D: 1.05, R: 10, base: 0.17, profile: dome, limbs: 11, angle: [1.25, 0.45], reach: 0.62, lead: 0.12, crook: 0.62, clumps: 95, clump: 0.21, marks: 10500, up: 0.25, sag: 0.35, lai: 7.5, tip: 0.003, hollow: 0.30, folds: 0.03, roots: 7, flare: 1.55,
@@ -52,7 +52,6 @@ export const SPECIES: Record<string, Species> = {
     bark: { kind: 'paper', cell: 1.4, depth: 0.007, top: [0.165, 0.10, 0.078], low: [0.055, 0.038, 0.03], odd: [0.24, 0.165, 0.13], moss: 0.12 }, niche: { T: 11, dT: 5, wet: 0.5, dw: 0.2, shade: 0.3 } }),
 };
 void g;
-/** Bushes: the same law, many stems and no trunk. */
 const bush = (name: string, latin: string, H: number, R: number, o: Partial<Species>): Species => ({ name, latin, form: 'crown', H, D: 0.05, R, base: 0.10, profile: dome, limbs: 27, angle: [0.7, 0.35], reach: 0.28, lead: 0.92, crook: 0.7, clumps: 40, clump: 0.26, marks: 1500, up: 0.4, sag: 0.1, lai: 4.5, tip: 0.0016, hollow: 0.1, flare: 1, stems: 9, leaf: SPECIES.birch!.leaf, shoot: SPECIES.birch!.shoot, pigment: { chl: 40, car: 10, ant: 0, brown: 0.02 }, bark: { ...SPECIES.mangrove!.bark, cell: 0.2 }, niche: { T: 10, dT: 6, wet: 0.5, dw: 0.3, shade: 0.4 }, ...o });
 export const BUSHES: Record<string, Species> = {
   hazel: bush('hazel', 'Corylus avellana', 3.0, 1.7, { leaf: { shape: 'round', L: 0.085, W: 0.075, fold: 0.2, curl: 0.3, stalk: 0.15 }, shoot: { len: 0.26, r: 0.0016, side: 2, angle: 0.8, part: 0.5, set: 'flat', gap: 0.035, lean: 1.0, level: 0.75, crook: 0.2 }, red: 0 }),
@@ -60,7 +59,6 @@ export const BUSHES: Record<string, Species> = {
   sage: bush('sage', 'Artemisia tridentata', 0.9, 0.65, { leaf: { shape: 'lance', L: 0.024, W: 0.006, fold: 0.3, curl: 0.2 }, shoot: { len: 0.14, r: 0.0014, side: 3, angle: 0.6, part: 0.6, set: 'spiral', gap: 0.004, lean: 0.7, crook: 0.2 }, evergreen: true, pigment: { chl: 26, car: 7, ant: 1, brown: 0.02 }, felt: 0.55, gloss: 0.85, lai: 3, niche: { T: 12, dT: 7, wet: 0.17, dw: 0.1, shade: 0.02 } }),
 };
 export { bush, dome, egg, spire };
-/** Kinds for other worlds: the same record with other numbers. Weak pull: tall, thin, wide-reaching wood; strong pull: short and thick; a red star: leaves that take in nearly all it gives. */
 const DUSK = { chl: 22, car: 6, ant: 7, brown: 0, dusk: 1 };
 Object.assign(SPECIES, {
   'dusk-spire': S({ ...SPECIES.pine!, name: 'dusk-spire', latin: '', H: 30, D: 0.7, R: 4.2, base: 0.30, crook: 0.25, limbs: 26, angle: [1.75, 0.9], lead: 0.98, clumps: 60, clump: 0.24, marks: 4500, sag: -0.1, up: 0.7, lai: 4, profile: (t: number) => (1 - sat(t)) ** 0.6 * (0.6 + 0.4 * Math.abs(Math.cos(t * 13))), leaf: { shape: 'linear', L: 0.13, W: 0.011, fold: 0.4, curl: 0.5 }, shoot: { ...SPECIES.pine!.shoot, len: 0.24, gap: 0.004, lean: 0.9, extra: undefined }, pigment: DUSK, gloss: 0.3, bark: { ...SPECIES.eucalyptus!.bark, top: [0.20, 0.13, 0.115], low: [0.09, 0.055, 0.05], odd: [0.30, 0.20, 0.17] }, niche: { T: 12, dT: 9, wet: 0.55, dw: 0.3, shade: 0.3 } }),

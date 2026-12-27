@@ -28,7 +28,6 @@ describe('white balance', () => {
     const stops = Array.from({ length: 301 }, (_, i) => i*.1), share = starlit(stops, true);
     expect(share[0]).toBe(1); expect(share.at(-1)).toBe(0);
     for (let i = 1; i < share.length; i++) { expect(share[i]!).toBeLessThanOrEqual(share[i-1]!); expect(share[i-1]!-share[i]!).toBeLessThan(.06); }
-    // The Milky Way seen from a world's night side is still starlight, and any galaxy without a sun near.
     expect(starlit([1, 3, 4.5], true)).toEqual([1, 1, 1]);
     expect(starlit([3, 12, 20], false)).toEqual([1, 1, 1]);
   });
@@ -51,7 +50,6 @@ describe('white balance', () => {
 
   it('belongs to the ideal camera and its looks only', () => {
     expect(whiteFor(view())).toMatchObject({ to: STARLIGHT, auto: true });
-    // A look keeps the white it was accepted with, unless another is asked for.
     for (const id of ['gallery', 'signature'] as const) { expect(whiteFor(view(id))).toBeUndefined(); expect(whiteFor({ ...view(id), whiteBalance: 'starlight' })).toMatchObject({ to: STARLIGHT, auto: false }); }
     expect(whiteFor({ ...view('signature'), whiteBalance: 'sunlight' })).toBeUndefined();
     expect(whiteFor({ ...view('gallery'), whiteBalance: 'kelvin', whiteKelvin: 6500 })).toMatchObject({ to: 6500, auto: false });

@@ -20,7 +20,7 @@ export function pageVerbs({ state, frameCounts, withinS }: Page): Readonly<Recor
   const rootOf = (s: BareSession) => ({ ...state(s), frame: frameCounts(s), late: lateness(s).late, settled: !lateness(s).late.length });
   return {
     lod: (s, { args: [level] }) => more.lod(s, level),
-    goto: async (s, ask, waits, steer) => moves.go(s, await steer(), waits, ask.args, withinS(ask)),
+    goto: async (s, ask, waits, steer) => moves.goToPlace(s, await steer(), waits, ask.args, withinS(ask)),
     tp: async (s, { args }, _, steer) => more.teleport(s, await steer(), args.map(Number)),
     speed: async (_s, { args: [value] }, _waits, steer) => more.speed(await steer(), value),
     seed: (s, { args: [value] }) => more.seed(s, value),

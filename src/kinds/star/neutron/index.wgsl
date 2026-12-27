@@ -1,20 +1,17 @@
-// A neutron star on bent rays: its smooth crust with heated caps, and the plasma a magnetar's flare leaves on closed field lines. Line by line from cloud/compact-look-4 (compact-look/star3.cpp); src/kinds/star/neutron/index.ts gives the rows.
-// Lengths in radii of the star, on its own turning axes, the axis it turns about last. Needs star-noise.wgsl.
-// Exact: ways of light outside a mass that does not turn, the angle the light leaves at, redshift, Doppler shift and aberration of the turning crust, the lines of a dipole, where a photon's energy is that of an electron's turn.
-// Not exact: the atmosphere's darkening to the edge (a power of mu a band), edges of caps, how much each line carries, one scattering in the halo.
+// source: cloud/compact-look-4 compact-look/star3.cpp
 const NS_LIGHT = 2701u;                                                     // the light of a black body, ln by ln T: a layer of its own behind the rows
 const NS_CRUST = 5402u;                                                    // heat of a crust with buried poles, 512 rows of 1024, four to a texel
 const NS_CAPS = 12u;
 const NS_SKIN = 36u;
-const NS_LEAST_PX = 3.0;                                                    // a star with a smaller radius, pixels, stays an even disc
+const NS_LEAST_PX = 3.0;
 struct Neutron {
   m: f32, turn: f32, caps: u32, grid: f32,                                  // GM/c^2; speed of the equator over light's; heated caps; light of a net drawn on it, 0: none
-  axis: vec3f, pole4: f32, belt4: f32, smear: f32,                          // the field's; heat to the fourth power where the field stands upright and where it lies; share of a turn the picture lasts
-  edge: vec3f, fire: f32,                                                   // darkening to the edge, a power a band; is there plasma
+  axis: vec3f, pole4: f32, belt4: f32, smear: f32,
+  edge: vec3f, fire: f32,
   size: f32, span: f32, core: f32, load: f32,                               // largest line; half width in longitude; heat in the middle, K; opacity
-  soft: f32, halo: f32, wide: f32, thread: f32,                             // fall at the skin; depth of the halo, its width in ln r; unevenness from line to line
-  ring: vec3f, back: f32,                                                   // where each band's light meets the electrons' turning; heat that falls on the crust
-  reach: f32, field: f32, twist: f32, step: f32,                            // no plasma beyond; 1e12 G; of the lines; length of steps
+  soft: f32, halo: f32, wide: f32, thread: f32,
+  ring: vec3f, back: f32,
+  reach: f32, field: f32, twist: f32, step: f32,
   keV: vec3f, drift: f32, points: u32, rays: u32, crust: f32,
 }
 struct NsSeen { light: vec3f, through: f32, dist: f32 }
@@ -34,7 +31,6 @@ fn ns_load() {
   let h = ns_row(10u); ns.keV = h.xyz; ns.drift = h.w;
   let i = ns_row(11u); ns.points = u32(i.x); ns.rays = u32(i.y); ns.crust = i.z;
 }
-// Light of a black body in the picture's bands.
 fn ns_glow(kelvin: f32) -> vec3f {
   let x = clamp((log(max(kelvin, 1.0)) - 6.2146081) / 16.811243, 0.0, 1.0) * 2700.0;      // 500 K to 1e10 K
   let i = min(u32(x), 2699u);
@@ -48,11 +44,11 @@ fn ns_crust(n: vec3f) -> f32 {
   let v = acos(clamp(n.z, -1.0, 1.0)) * 162.97467 - 0.5; let u = atan2(n.y, n.x) * 162.97467 - 0.5; let j = i32(floor(v)); let i = i32(floor(u)); let x = u - floor(u);
   return mix(mix(ns_crust_at(j, i), ns_crust_at(j, i + 1), x), mix(ns_crust_at(j + 1, i), ns_crust_at(j + 1, i + 1), x), v - floor(v));
 }
-// Heat runs along the field: T^4 follows the square of its angle to the upright (Greenstein and Hartke's rule). A cap is a round spot; with a second circle cut out of it, a crescent.
+// source: Greenstein & Hartke (T^4 ~ cos^2 angle)
 fn ns_heat4(n: vec3f) -> f32 {
   let mu = dot(n, ns.axis); let c2 = 4.0 * mu * mu / (1.0 + 3.0 * mu * mu);
   var t4 = ns.pole4 * c2 + ns.belt4 * (1.0 - c2); var lie = 1.0;
-  if (ns.crust > 0.0) { let own = ns_crust(n); t4 = ns.pole4 * own; lie = 0.45 + 0.55 * own; }      // a cap is brighter where the field stands upright
+  if (ns.crust > 0.0) { let own = ns_crust(n); t4 = ns.pole4 * own; lie = 0.45 + 0.55 * own; }
   for (var i = 0u; i < ns.caps; i++) {
     let at = ns_row(NS_CAPS + 3u * i); let cut = ns_row(NS_CAPS + 3u * i + 1u); let q = ns_row(NS_CAPS + 3u * i + 2u);      // q: heat^4, softness of the edge, how much brighter outward
     let a = acos(clamp(dot(n, at.xyz), -1.0, 1.0));
@@ -63,7 +59,6 @@ fn ns_heat4(n: vec3f) -> f32 {
   return t4;
 }
 
-// Plasma on closed lines rooted in one uneven patch. A line is named by its size L and longitude; s = 0 deep inside, 1 near the skin. perp: way across the lines for a step in L.
 struct NsLine { s: f32, L: f32, ph: f32, mu: f32, w: f32, perp: f32, b: vec3f }
 fn ns_patch(ph: f32) -> f32 {
   let q = sn_sq(ph / ns.span);
@@ -73,15 +68,13 @@ fn ns_patch(ph: f32) -> f32 {
 fn ns_line(p: vec3f, r: f32) -> NsLine {
   let m = ns.axis; let e = normalize(vec3f(m.z * m.x, m.z * m.y, -(m.x * m.x + m.y * m.y)) + vec3f(1e-9, 0.0, 0.0)); let f = cross(m, e);
   let mu = dot(p, m) / r; let s2 = max(1.0 - mu * mu, 1e-5); let L = r / s2; let er = p / r;
-  let ph = atan2(dot(p, f), dot(p, e)) + ns.twist * mu * sqrt(max(1.0 - 1.0 / L, 0.0));      // the flare has twisted the lines
+  let ph = atan2(dot(p, f), dot(p, e)) + ns.twist * mu * sqrt(max(1.0 - 1.0 / L, 0.0));
   let w = ns_patch(ph) - 1.0;
-  // Toward the sides of the patch the lines get short and the plasma runs out.
   return NsLine(select((L - 1.0) / max(w, 1e-6) + 1.2 * sn_smooth(0.45, 0.12, w), 9.0, w < 0.12), L, ph, mu, w, s2 * sqrt(s2) / sqrt(1.0 + 3.0 * mu * mu), normalize(er * (3.0 * mu) - m));
 }
 // keV of an electron's turn there; how strongly light of the weak mode is scattered: as (energy / that)^2, over a floor, since a little of it turns into the strong mode and back.
 fn ns_turning(r: f32, mu: f32) -> f32 { return 5.8 * ns.field * sqrt(1.0 + 3.0 * mu * mu) / (r * r * r); }
 fn ns_weak(E: f32, ec: f32) -> f32 { return 0.0004 + min(sn_sq(E / ec), 1.0); }
-// Opacity and heat of the plasma. Heat crosses the field by weak light from a core of one heat: T^4 = T0^4 (tau + 2/3) / (tau of the core + 2/3).
 fn ns_plasma(f: NsLine, r: f32) -> vec2f {
   let l = f.L - 1.0; let t = ns.drift;
   let q = vec3f(f.ph * 5.5, l * 6.5, f.mu * 0.55 + t);
@@ -95,9 +88,8 @@ fn ns_plasma(f: NsLine, r: f32) -> vec2f {
 }
 
 fn ns_bend(x: vec3f, K: f32) -> vec3f { let r2 = dot(x, x); return x * (K / (r2 * r2 * sqrt(r2))); }
-// off: from the star's middle to the ray at its nearest, were it straight; way: the ray; back: how far before that it starts; away: the eye's distance; pix: angle of a pixel.
 fn ns_ray(off: vec3f, way: vec3f, back: f32, away: f32, pix: f32, id: vec2u, ray: u32) -> NsSeen {
-  let far = length(off) / sqrt(max(1.0 - 2.0 * ns.m / away, 0.01));         // the ray's true offset, which gravity keeps
+  let far = length(off) / sqrt(max(1.0 - 2.0 * ns.m / away, 0.01));
   if (far > select(1.02 / sqrt(1.0 - 2.0 * ns.m), ns.reach + 1.0, ns.fire > 0.0)) { return NsSeen(vec3f(0.0), 1.0, 0.0); }
   var p = off - way * back; var r = length(p); let er = p / r;
   let side = way - er * dot(er, way);
@@ -126,14 +118,12 @@ fn ns_ray(off: vec3f, way: vec3f, back: f32, away: f32, pix: f32, id: vec2u, ray
       var AO = vec3f(0.0); var AX = vec3f(0.0); var SO = vec3f(0.0); var SX = vec3f(0.0); let cb = sn_sq(dot(kk, f.b));
       if (f.s < 3.2 && rx < 2.2 * ns.size) {
         let P = ns_plasma(f, rx);
-        // Two kinds of light: one is scattered as sin^2 of its angle to the field; the other weakly, the more the farther out, so it leaves from deep hot layers at the feet and from high up at the top.
         if (P.x > 1e-3) {
           let L = ns_glow(P.y * gs) * 0.5; let ec = ns_turning(rx, f.mu); let x3 = P.x * vec3f(ns_weak(ns.keV.x, ec), ns_weak(ns.keV.y, ec), ns_weak(ns.keV.z, ec)); let o3 = vec3f(P.x * (0.01 + 0.99 * (1.0 - cb))) + x3;
           AO = o3; SO = o3 * L; AX = x3; SX = x3 * L;
         }
       }
       if (ns.halo > 0.0 && rx > 1.3) {
-        // Electrons on the wider lines scatter each photon where its energy is that of their turn: low energies far out, high ones close in. They sit on the lines the flare loaded, so the halo is made of loops too.
         let sh = pow(1.0 + 3.0 * f.mu * f.mu, 1.0 / 6.0); let open = sn_smooth(0.02, 0.30, 1.0 - f.mu * f.mu); let ph = f.ph - 6.2831853 * floor(f.ph / 6.2831853 + 0.5); let beside = 0.12 + 0.88 * exp(-0.5 * sn_sq(ph / (1.35 * ns.span)));
         var J0 = 0.0; var nn = 0.0;
         for (var i = 0u; i < ns.points; i += max(ns.points / 12u, 1u)) { let e = ns_row(NS_SKIN + i).xyz - x; J0 += 1.0 / (dot(e, e) + 0.25); nn += 1.0; }
@@ -157,7 +147,6 @@ fn ns_ray(off: vec3f, way: vec3f, back: f32, away: f32, pix: f32, id: vec2u, ray
     let ca = clamp(-dot(p, v), 0.0, 1.0); let q1 = sqrt(1.0 - 2.0 * ns.m); let kk = p * ca + (-v - p * ca) * q1;
     let g = 1.0 / sqrt(1.0 - ns.turn * ns.turn * (p.x * p.x + p.y * p.y)); let D = 1.0 / (g * (1.0 - ns.turn * (-p.y * kk.x + p.x * kk.y))); let mu = clamp(ca * D, 0.0, 1.0);
     var L = vec3f(0.0);
-    // A picture that lasts longer than a small part of a turn shows the caps drawn out along their way.
     let turns = select(1u, 16u, ns.smear > 0.004);
     for (var i = 0u; i < turns; i++) {
       var X = p;
@@ -166,11 +155,10 @@ fn ns_ray(off: vec3f, way: vec3f, back: f32, away: f32, pix: f32, id: vec2u, ray
       if (ns.fire > 0.0 && ns.back > 0.0) {
         var e = 0.0;
         for (var j = 0u; j < ns.points; j++) { let x = ns_row(NS_SKIN + j).xyz - p; let e2 = dot(x, x) + 0.045; e += max(dot(x, p) / sqrt(e2) + 0.03, 0.0) / e2; }
-        t4 += ns_four(ns.core * 0.42) * ns.back * (e / max(f32(ns.points), 1.0) + 0.0035);      // the last: light the halo sends back to every side
+        t4 += ns_four(ns.core * 0.42) * ns.back * (e / max(f32(ns.points), 1.0) + 0.0035);
       }
       L += ns_glow(pow(t4, 0.25) * D * q1);
     }
-    // An atmosphere of hydrogen a centimetre deep: darker toward the edge, more so for hard light; each band keeps its flux.
     c += L / f32(turns) * pow(vec3f(0.03 + 0.97 * mu), ns.edge) * (1.0 + 0.5 * ns.edge) * tr;
     if (ns.grid > 0.0) {
       let la = asin(clamp(p.z, -1.0, 1.0)) * 3.8197186; let lo = atan2(p.y, p.x) * 3.8197186; let line = pix * away * 4.0;
@@ -181,7 +169,6 @@ fn ns_ray(off: vec3f, way: vec3f, back: f32, away: f32, pix: f32, id: vec2u, ray
   }
   return NsSeen(c, clamp((tr.x + tr.y + tr.z) / 3.0, 0.0, 1.0), seen_at);
 }
-// The star in a pixel. p: the pixel's place on the picture's plane, where the ray meets it (ahead); else d alone.
 fn ns_look(b: Ball, p: vec2f, d: vec3f, ahead: bool, id: vec2u) -> NsSeen {
   ns_load();
   let away = b.dist / b.radius; var all_of = NsSeen(vec3f(0.0), 0.0, 0.0); var met = 0.0; let side = ns.rays; let count = side * side;

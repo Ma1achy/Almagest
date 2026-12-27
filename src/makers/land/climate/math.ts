@@ -1,5 +1,5 @@
 import { cos, log, sin } from '../../../universe/det';
-import type { V3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/light/sunlight';
 
 export { cos, log, sin };
 
@@ -92,7 +92,7 @@ export function dot3(a: readonly number[], b: readonly number[]): number {
   return a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
 }
 
-export function cross3(a: readonly number[], b: readonly number[]): V3 {
+export function cross3(a: readonly number[], b: readonly number[]): Vector3 {
   return [
     a[1]! * b[2]! - a[2]! * b[1]!,
     a[2]! * b[0]! - a[0]! * b[2]!,
@@ -104,12 +104,12 @@ export function len3(a: readonly number[]): number {
   return Math.sqrt(a[0]! * a[0]! + a[1]! * a[1]! + a[2]! * a[2]!);
 }
 
-export function unit3(a: readonly number[]): V3 {
+export function unit3(a: readonly number[]): Vector3 {
   const l = Math.max(len3(a), 1e-20);
   return [a[0]! / l, a[1]! / l, a[2]! / l];
 }
 
-export function eastOf(d: readonly number[]): V3 {
+export function eastOf(d: readonly number[]): Vector3 {
   const r = Math.sqrt(d[0]! * d[0]! + d[1]! * d[1]!);
   return r < 1e-6 ? [0, 1, 0] : [-d[1]! / r, d[0]! / r, 0];
 }

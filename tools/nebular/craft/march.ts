@@ -1,5 +1,3 @@
-// CPU picture of one region: hii_begin / hii_limit / hii_step of hii-march.wgsl for one region seen from far away,
-// with the crafted gas hooked in as crafted-march.wgsl does it.
 import { octEncode, octWrap, shellDepth, shellVolume } from '../../../src/makers/galaxy/physics/nebular/front';
 import { craftDensity, type CraftSample } from '../../../src/makers/galaxy/physics/nebular/crafted';
 import { refill, SKIN } from '../../../src/makers/galaxy/physics/nebular/crafted/front';
@@ -32,9 +30,7 @@ function ionClumps(phi: number, width: number, R: number) {
 }
 
 
-/** The share of the picture's error one dust read may carry: DV_WALK[1] of dust-volume.ts. */
 const READ_DEPTH = Number(process.env.READ_DEPTH ?? 0.012);
-/** HII_STRIDE of hii-march.wgsl; STEP shortens every step in a region, for a reference picture. */
 const LIVE = process.env.LIVE !== '0', MOST = Number(process.env.MOST ?? 1);
 const STRIDE = 0.6, STEP = Number(process.env.STEP ?? 1);
 export class Painter {
@@ -43,13 +39,11 @@ export class Painter {
   private readonly swept: Float32Array; private readonly lnR: Float32Array;
   private readonly s: CraftSample = { n: 0, radius: 1, gap: 1e9 };
   readonly g: Region;
-  /** Light by source when set, 3 bands each: high-ion lines, hydrogen and continuum, low-ion lines, scattered starlight, scattered line light; then V depth of dust in ionised gas, wall, clouds. */
   parts: Float64Array | null = null;
   private readonly shareUsed: number;
   constructor(private sc: Scene, g: Region) {
     let m = g.map;
     this.mix = lineMix(g.c);
-    // The map as the march reads it: the level whose texels are nearest to ANGLE.
     const l = Math.round(Math.max(0, Math.log2(ANGLE / (3.5449 / m.n)))), n = m.n >> l, c = 1 << l;
     const down = (a: Float32Array, ln = false) => {
       const o = new Float32Array(n * n);
@@ -65,10 +59,8 @@ export class Painter {
     this.swept = m.swept.map(x => x / 3.0857e18 * (1 - (g.craft?.share ?? 0))); this.lnR = m.R.map(x => Math.log(x));
   }
   private readonly flow = new Float64Array(3);
-  /** hii_flow: displacement (eddy sizes) at a strain. */
   private carry(u: number[], strain: number, out: Float64Array) { out.fill(0); this.sc.flow(u, strain / EDDY_MOST, out); }
   private readonly y = new Float64Array(3);
-  /** hii_layers and hii_lines of hii-march.wgsl: band light of the lines that shine here. */
   private layers(s: number, rho: number, x: number) {
     const m = this.mix, c = this.sc.colour, hi = highShare(s, Math.max(rho, 0.05), Math.max(x, 0.02), m.edge), h = m.high * hi / m.mean, l = m.low * lowShare(s, hi) / m.meanLow, e = m.rim * rimShare(s) / RIM_MEAN;
     for (let b = 0; b < 3; b++) this.lit3[b] = c[b]! * h + c[4 + b]! + c[8 + b]! * l + c[4 * b + 3]! * e;
@@ -85,7 +77,6 @@ export class Painter {
     if (fine > 0) { const B = this.sc.tile([8 * u[0]! + 0.2, 8 * u[1]! + 0.6, 8 * u[2]! + 0.4]); sx += small * fine * B[0]!; sy += small * fine * B[1]!; sz += small * fine * B[2]!; }
     sx *= push; sy *= push; sz *= push;
     if (LIVE) {
-      // hii_stir: the large eddies.
       const L = this.L, D = this.flow, strain = Math.min(this.g.c.eddy * KMS_MYR * Math.max(this.g.c.ageMyr, 0.02) / Math.sqrt(L), EDDY_MOST, MOST);
       this.carry(u, strain, D); sx = L * ease * D[0]!; sy = L * ease * D[1]!; sz = L * ease * D[2]!;
     }
@@ -102,7 +93,6 @@ export class Painter {
     const R = Math.exp(lr), open = 0.2 * (1 - closed) * R, soft = Math.max(Math.sqrt(0.5 * pix * pix / 12 + open * open), 1e-3 * R);
     let r1 = r;
     if (LIVE) {
-      // hii_small: the front's own speed that way sets how far the small eddies carry it.
       const l = this.L / 8, c = this.g.c, n0 = 3 * Math.exp(ls) / R, nII = Math.sqrt(3 * this.qH / (4 * Math.PI * RECOMB * R ** 3)), strain = Math.min(eddyStrain(l, c.eddy, Math.max(c.ageMyr, 0.02), n0, nII), MOST);
       const go = strain * l * r / (r + 0.15 * this.R0), keep = (1 - smooth(EDDY_NEAR[0], EDDY_NEAR[1], Math.abs(r - R) / (EDDY_MOST * l))) * (1 - smooth(0.25, 0.5, pix / Math.max(go, 1e-9)));
       if (keep > 0) { const D = this.flow; this.carry([8 * (x / L3 + 0.31) + 0.2, 8 * (y / L3 + 0.77) + 0.6, 8 * (z / L3 + 0.13) + 0.4], strain, D); r1 = Math.max(r + keep * go / strain * (D[0]! * x + D[1]! * y + D[2]! * z) / r, 1e-6); }
@@ -112,7 +102,6 @@ export class Painter {
     // Change of ln R per radian: the front leans by this much from the sphere through it.
     o[14] = Math.hypot(gu2, gv2) * n / 3.5449;
     if (!craft) return;
-    // The pieces are not stirred, so their map is read where the point really is.
     const C = this.g.craftMap!.data, nc = Math.sqrt(C.length / 4), [cu, cv] = octEncode([px, py, pz]), gu = cu * nc - 0.5, gv = cv * nc - 0.5, i2 = Math.floor(gu), j2 = Math.floor(gv), a2 = gu - i2, b2 = gv - j2;
     let la = 0, lb = 0, lp = 0, c = 0;
     for (let q = 0; q < 4; q++) {
@@ -136,7 +125,6 @@ export class Painter {
     const craft = !!g.craft;
     let I0 = 0, I1 = 0, I2 = 0, T0 = 1, T1 = 1, T2 = 1, depth = 0, t = t0, steps = 0, was = 0, held = false, A = this.kn[0]!, B = this.kn[1]!, gap = 1e9;
     const lum = g.stars.length || g.core > 0 ? sc.stars * g.c.massMsun : 0;
-    // Small bodies: each one's light sits at one depth.
     const near: { t: number; h: number; l: number; dust: number }[] = [];
     if (g.young) for (const b of g.young.bodies) { const at2 = youngRay(b, o, v, pix, noise, this.y); if (at2 === at2 && at2 > t0 && at2 < t1) near.push({ t: at2, h: this.y[0]!, l: this.y[1]!, dust: this.y[2]! }); }
     near.sort((p, q) => p.t - q.t);
@@ -145,14 +133,12 @@ export class Painter {
       steps++;
       const x0 = o[0] + t * v[0], y0 = o[1] + t * v[1], z0 = o[2] + t * v[2], r = Math.sqrt(x0 * x0 + y0 * y0 + z0 * z0), inner = r <= this.lit;
       let dt: number, fine = 0;
-      // Cosine between the ray and the way to the star. The front cannot come nearer faster than its lean allows at this angle.
       const radial = Math.min(1, Math.abs(x0 * v[0] + y0 * v[1] + z0 * v[2]) / Math.max(r, 1e-6));
       if (!inner) dt = Math.min(Math.max(r - this.lit, 0.05 * this.lit), 0.25 * r);
       else {
         const front = held ? Math.min(Math.abs(A[1]! - A[0]!), A[12]! > 0 ? Math.abs(A[9]! - A[13]!) : 1e9) : 0;
         dt = Math.min(Math.max(1.5 * pix, (front < 1.5 * tex * r ? 0.35 : 0.7) * tex * r, STRIDE / (radial + Math.max(1, A[14]!) * Math.sqrt(1 - radial * radial)) * Math.max(0, front - 1.5 * tex * r)), 0.1 * this.lit); if (held && A[3]! > 0.02) dt = Math.min(dt, Math.max(1.5 * pix, 0.7 * tex * r, 0.5 * Math.abs(A[0]! - A[3]! * A[1]!), 0.12 * A[3]! * A[1]!)); fine = 0.6 * Math.min(dt, Math.max(1.5 * pix, 0.7 * tex * r));
       }
-      // Each ray has its own pace, as in hii_limit: equal steps print the same error beside the same error, as ribs.
       if (inner) dt *= STEP * (0.7 + 0.6 * noise);
       if (ids.length) {
         const s = craftDensity(g.craft!, sc.tile, [x0, y0, z0], pix, this.s, ids); gap = s.gap;
@@ -164,7 +150,6 @@ export class Painter {
       const wx = cen[0] + x * u, wy = cen[1] + y * u, wz = cen[2] + z * u, m = g.from(wx, wy, wz), [wx1, wy1, wz1] = m.from, dense = m.dense; let phi = sc.field(wx1, wy1, wz1, width * u, undefined, m.drawn);
       const qx = x - at[0], qy = y - at[1], qz = z - at[2], gx = x - giant[0], gy = y - giant[1], gz = z - giant[2], gg = gx * gx + gy * gy + gz * gz;
       const gasHere = dense * g.mean((wx1 - cen[0]) / u, (wy1 - cen[1]) / u, (wz1 - cen[2]) / u), birth = g.cloud.peak * Math.exp(-0.5 * Math.min((qx * qx + qy * qy + qz * qz) / s2, 80)) + g.cloud.giantPeak * Math.max(Math.exp(-4.5 * gg / (wide * wide)) - 0.011109, 0) / 0.988891;
-      // Thick dust is read several times a step and averaged, as ks_region_dust does: one read a step leaves black dots.
       const reads = 2 ** Math.round(Math.log2(clamp(Math.min(kx[0]!.k * T0 * (gasHere + birth) * tau * dt / READ_DEPTH, dt / pix), 1, 16)));
       if (reads > 1) {
         phi = 0;
@@ -219,7 +204,6 @@ export class Painter {
         const inside = ion3 * window * (dm < 0 ? 0.5 * Math.exp(Math.max(dm / a, -80)) : 1 - 0.5 * Math.exp(-Math.min(dm / a, 80)));
         const W = Math.max(0.5 * (A[7]! + B[7]!), a), e = W / R, nw = 0.5 * (A[8]! + B[8]!) * 0.5 * (A[6]! + B[6]!) / (W * (1 + 2 * e + 2 * e * e)), e0 = Math.exp(Math.min(d0, 0) / W), e1 = Math.exp(Math.min(d1, 0) / W);
         const wall = window * nw * tau * (Math.abs(d1 - d0) < 0.02 * W ? (dm < 0 ? Math.exp(dm / W) : 0) : W * (e1 - e0) / (d1 - d0)), ion = Math.sqrt((glow + skin) / RECOMB) * tau;
-        // A piece keeps its gas where no light reaches it; the scene's own field grains it below the map's detail.
         const kept = nc * tau * (1 - inside * (1 - c * shade)) * clamp(phi / Math.max(wideField, 1e-4), 0.2, 4);
         dust = (disc + clouds) * (1 - inside) + wall + ion + kept;
         const rm = Math.max(0.5 * (A[0]! + B[0]!), 0.02 * R), skinned = c * shade * nc * tau * Math.max(-0.5 * ((cA > 0 ? A[9]! : B[9]!) - A[13]! + (cB > 0 ? B[9]! : A[9]!) - B[13]!), 0);

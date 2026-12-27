@@ -1,4 +1,4 @@
-//! faults-and-fire (branch cloud/faults-and-fire), whole, over planet-geology's own source; `door` is what the engine's workers call. Left out: its command line, its files on disk, its reports and its pictures.
+//! source: cloud/faults-and-fire, cloud/planet-geology
 #![allow(clippy::needless_range_loop, clippy::too_many_arguments, clippy::type_complexity, dead_code, unused)]
 #[path = "../../../geology/core/src/craters.rs"] pub mod craters;
 #[path = "../../../geology/core/src/forms.rs"] pub mod forms;

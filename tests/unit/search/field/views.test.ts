@@ -12,7 +12,7 @@ import { TIDE, spacing } from '../../../../src/universe/address/field';
 import { colourSamples } from '../../../../src/search/field/colours';
 import { fieldAnswer, fieldOf, fields } from '../../../../src/search/fields';
 import { fieldPage, type FieldPage, type FieldView } from '../../../../src/search/field/page';
-import { serveSearch, type FromSearch } from '../../../../src/search/worker';
+import { serveSearch, type FromSearch } from '../../../../src/search/service';
 import { writeFieldSheet } from '../../../../tools/universe/field-sheet';
 import { FieldSource } from '../../../../src/search/field/site';
 

@@ -1,4 +1,3 @@
-// What a run writes. One file a run, plain JSON; a reader refuses another version.
 import type { Comparison } from './bench/compare';
 import type { Contention, State } from './frame/contention';
 import type { Difference, Flicker, Ghost } from './picture-data';
@@ -7,51 +6,50 @@ import type { FpsSummary, Misses, Spread } from './frame/stats';
 export const SCHEMA = 'almagest.measure', VERSION = 2;
 
 export interface Machine {
-  /** Name the system gives its graphics chip ("Apple M3 Pro"), or the browser's where there is no other. Budgets belong to it. */ gpu: string;
+    gpu: string;
   adapter: 'hardware' | 'software'; vendor: string; architecture: string;
-  os: string; browser: string; cores: number; /** Load of the processors when it began and ended; null if unknown. */ load: [number | null, number | null];
+  os: string; browser: string; cores: number;   load: [number | null, number | null];
   dpr: number; refreshHz: number | null; features: string[];
 }
-export interface Clock { /** Step of the page's clock, ms. */ pageMs: number; /** Step of the chip's stamps, ns; null without stamps. */ stampNs: number | null }
+export interface Clock {   pageMs: number;   stampNs: number | null }
 export interface Build { name: string; commit: string | null; dirty: boolean | null }
 export interface Size { width: number; height: number }
 
 export interface FrameNumbers {
-  /** ms from one completion to the next, sent when at most one frame is in flight (free), or between display callbacks (display). */ cost: Spread | null;
-  /** Pictures a second from frame costs: median and the worst hundredth (1% low). */ fps: FpsSummary;
-  /** ms from the pose being set to the completion of its frame. Free running hides this, so it stands by itself. */ latency: Spread | null;
-  cpu: Spread | null; /** Union of the passes' stamps. */ gpu: Spread | null;
+    cost: Spread | null;
+    fps: FpsSummary;
+    latency: Spread | null;
+  cpu: Spread | null;   gpu: Spread | null;
   misses: Misses[]; longestStallMs: number | null; drawn: number; asked: number;
 }
 export interface Quality {
-  /** Each kept frame against the settled one. */ frames: { index: number; moving: boolean; error: Difference; ghost: Ghost | null; flicker: Flicker | null; files: { shown: string; reference: string; difference: string } | null }[];
-  /** Worst over the frames. */ moving: QualityLine | null; still: QualityLine | null;
+    frames: { index: number; moving: boolean; error: Difference; ghost: Ghost | null; flicker: Flicker | null; files: { shown: string; reference: string; difference: string } | null }[];
+    moving: QualityLine | null; still: QualityLine | null;
 }
 export interface QualityLine { over2: number; seen: number; strong: number; detail: number | null; ghost: number | null; flicker: number | null }
 export interface Memory { liveBytes: number; peakBytes: number; owners: Record<string, number> }
 export interface Uploads { perFrame: Spread | null; by: Record<string, number> }
 
 export interface Run {
-  id: string; scene: string; /** Universe address of the place (UnG ... / UnS ...). */ address: string; move: string; arm: 'A' | 'B' | null; group: number | null; build: string; settings: Record<string, unknown>; size: Size;
-  /** Resolution really drawn by the engine (accounting for internal render scale). */ drawnSize: Size;
+  id: string; scene: string;   address: string; move: string; arm: 'A' | 'B' | null; group: number | null; build: string; settings: Record<string, unknown>; size: Size;
+    drawnSize: Size;
   drive: 'free' | 'display' | 'replay'; pace: 'whole' | 'paced'; status: 'ok' | 'not ready' | 'failed' | 'void'; why: string | null;
   frames: FrameNumbers | null; load: { firstMs: number | null; settledMs: number | null } | null;
-  /** Median milliseconds by part (GPU modules/passes when stamped, else CPU). */ partsMs: Record<string, number> | null;
-  /** Plain-English names of engine parts still loading or refining; empty when settled. */ stillLoading: string[];
+    partsMs: Record<string, number> | null;
+    stillLoading: string[];
   memory: Memory | null; uploads: Uploads | null; quality: Quality | null; counters: Record<string, number> | null;
-  /** Frame by frame, by index. */ raw: { cost: (number | null)[]; latency: (number | null)[]; cpu: (number | null)[]; gpu: (number | null)[]; upload: number[] } | null;
+    raw: { cost: (number | null)[]; latency: (number | null)[]; cpu: (number | null)[]; gpu: (number | null)[]; upload: number[] } | null;
 }
 export interface CompareRecord extends Comparison { scene: string; move: string; a: string; b: string; quality: { a: QualityLine | null; b: QualityLine | null } }
 
-export interface Bar { pass: string; module: string; pipelines: string[]; /** ms from the frame's first stamp. */ begin: number; end: number }
-export interface ProfileLine { name: string; module: string; /** Spread over frames of the time its stamps span; these overlap and do not add up. */ span: Spread; /** Median time when nothing else of ours ran. */ aloneMs: number; perFrame: number }
+export interface Bar { pass: string; module: string; pipelines: string[];   begin: number; end: number }
+export interface ProfileLine { name: string; module: string;   span: Spread;   aloneMs: number; perFrame: number }
 export interface Burst { cause: string; count: number; frames: number; cpuMs: number; gpuMs: number; bytes: number }
 export interface Profile {
   scene: string; move: string; size: Size; frames: number;
-  /** Median ms of a frame: what passes cover, what two or more cover at once, gaps between them, and the rest of the frame no stamp accounts for; that is below zero where two frames in flight overlap on the chip. */
   account: { frameMs: number; coveredMs: number; overlapMs: number; gapMs: number; unaccountedMs: number } | null;
   passes: ProfileLine[]; modules: ProfileLine[]; timeline: Bar[]; cpu: Record<string, Spread | null>; bursts: Burst[]; counters: Record<string, number>;
-  /** Frames with stamps, and stamps thrown away (backwards, zero, no room). */ stamped: number; dropped: number;
+    stamped: number; dropped: number;
   switches: { name: string; how: 'setting' | 'dropped passes'; frameMs: number | null; verdict: Comparison['typical'] }[];
   sizes: { width: number; height: number; medianMs: number }[]; perMegapixelMs: number | null; fixedMs: number | null;
   heat: { file: string; unit: string; p50: number; p99: number; most: number;
@@ -67,7 +65,6 @@ export interface Result {
   runs: Run[]; compares: CompareRecord[]; profiles: Profile[]; overhead: Overhead | null; notes: string[];
 }
 
-// ---- reading
 
 type Check = (v: unknown, at: string, faults: string[]) => void;
 const kind = (name: string): Check => (v, at, f) => { if (typeof v !== name || (name === 'number' && !Number.isFinite(v))) f.push(`${at}: not a ${name}`); };
@@ -100,14 +97,11 @@ const result = shape({ schema: one(SCHEMA), version: one(VERSION), id: str, at: 
     heat: none(shape({ file: str, unit: str, p50: num, p99: num, most: num })) })),
   overhead: none(shape({ off: none(verdict), stamps: none(verdict) })), notes: list(str) });
 
-/** Faults of a value that should be a Result; empty when it is one. */
 export function faults(v: unknown): string[] { const f: string[] = []; result(v, 'result', f); return f; }
 export function read(json: string): Result { const v: unknown = JSON.parse(json), f = faults(v); if (f.length) throw Error(`not a result of version ${VERSION}: ${f.slice(0, 5).join('; ')}`); return v as Result; }
 
-// ---- what may be said of it
 
 export type Number = 'times' | 'tails' | 'compare' | 'passes' | 'counters' | 'pictures';
-/** Which numbers of a run mean something: the table of docs/bench.md. */
 export function trust(what: Number, r: { adapter: Machine['adapter']; chip: State; pace: Run['pace'] }): { ok: boolean; why: string } {
   if (what === 'counters' || what === 'pictures') return { ok: true, why: '' };
   if (r.adapter === 'software') return { ok: false, why: 'drawn by the processor: says nothing about speed' };
@@ -115,7 +109,6 @@ export function trust(what: Number, r: { adapter: Machine['adapter']; chip: Stat
   if (what === 'compare') return { ok: true, why: r.chip === 'clean' ? '' : 'others used the chip: sign only' };
   return r.chip === 'clean' ? { ok: true, why: '' } : { ok: false, why: r.chip === 'contended' ? 'others used the chip' : 'not known whether others used the chip' };
 }
-/** Why two results may not be set against each other; empty if they may. Two results are never one interleaved comparison: only budgets and trends read this. */
 export function apart(a: Result, b: Result): string[] {
   const out: string[] = [], differ = (what: string, x: unknown, y: unknown) => { if (JSON.stringify(x) !== JSON.stringify(y)) out.push(`${what}: ${x} and ${y}`); };
   differ('graphics chip', a.machine.gpu, b.machine.gpu); differ('adapter', a.machine.adapter, b.machine.adapter); differ('browser', a.machine.browser.split('.')[0], b.machine.browser.split('.')[0]);
@@ -124,10 +117,8 @@ export function apart(a: Result, b: Result): string[] {
   return out;
 }
 
-// ---- budgets
 
 export interface Budget { p95Ms: number; p99Ms: number; missShare60: number; over2: number; detail: number; ghost: number; memoryMb: number }
-/** By machine, then by "scene/move", "scene" or "*": the closest wins, field by field. A machine without a line has no budget: it is never guessed from another. */
 export interface Budgets { version: 1; size: Size; machines: Record<string, Record<string, Partial<Budget>>> }
 export interface BudgetLine { what: keyof Budget; limit: number; value: number | null; state: 'within' | 'over' | 'not judged'; why: string }
 export function judgeBudget(r: Result, run: Run, budgets: Budgets): BudgetLine[] {

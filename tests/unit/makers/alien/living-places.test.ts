@@ -1,8 +1,7 @@
-/** The meadow and the autumn wood of living-ground as places in the engine, beside numbers from the old maker's own runs. */
 import { afterEach, expect, it } from 'vitest';
 import { fieldsWith, groundOfCell, worldFor } from '../../../../src/engine/fields/near';
-import type { AnyKind, Item } from '../../../../src/engine/kind';
-import { cellsRound, placeContext, settingsOf } from '../../../../src/engine/place';
+import type { AnyKind, Item } from '../../../../src/engine/things/kind';
+import { cellsRound, placeContext, settingsOf } from '../../../../src/engine/things/place';
 import { inFrame, turnBy } from '../../../../src/engine/level/stand';
 import { livingPlace } from '../../../../src/makers/flora/sites/all';
 import { LivingPlace } from '../../../../src/makers/flora/sites/places';
@@ -10,16 +9,17 @@ import { fern } from '../../../../src/kinds/fern/index';
 import { herb } from '../../../../src/kinds/herb/index';
 import { tree } from '../../../../src/kinds/tree/index';
 import { STORE, faceOf } from '../../../../src/core/math/cube';
-import { onPlace, waterCode } from '../../../../src/kinds/planet/land/made/placed';
+import { waterCode } from '../../../../src/kinds/planet/land/made/placed';
+import { onPlace } from '../../../../src/engine/things/site-place';
 import { world, type Land } from '../../../../src/kinds/planet/land/ground/relief';
 import autumn from '../flora/autumn-wood.reference.json';
 import bog from '../flora/bog.reference.json';
 import mangrove from '../flora/mangrove.reference.json';
 import old from '../flora/meadow.reference.json';
 import { makePage } from '../../../../src/kinds/planet/land/page/index';
-import { WORLDS, type Planet } from '../../../../src/kinds/planet/living/record';
+import { WORLDS, type Planet } from '../../../../src/engine/worlds/living/record';
 import { SUBSTANCES } from '../../../../src/engine/matter/surface/substances';
-import { formOf, leaves, timber, type FormKey } from '../../../../src/kinds/tree/form';
+import { formOf, leaves, timber, type FormKey } from '../../../../src/engine/life/tree/form';
 import { PLANT, type PlantId } from '../../../../src/kinds/herb/plants';
 
 afterEach(() => new Promise(r => setTimeout(r, 0)));
@@ -58,7 +58,6 @@ it('puts them down once in the engine, on the ground, and none of the engine\'s 
   const mine = at.filter(p => Math.hypot(p.x, p.y) < 5), theirs = meadow.herbs.flatMap((_, q) => [...meadow.plants(q, 0, -5, -5, 5, 5)]).filter(p => Math.hypot(p.x, p.y) < 5);
   expect(mine.length).toBe(theirs.length); expect(new Set(mine.map(p => `${p.x.toFixed(3)},${p.y.toFixed(3)}`)).size).toBeGreaterThan(0.999 * mine.length);
   for (const p of mine.slice(0, 200)) expect(Math.abs(p.z - meadow.base(p.x, p.y))).toBeLessThan(0.01);
-  // The way a plant grows is the way up, leaned with the slope by half.
   for (const b of beds.slice(0, 5)) for (const h of b.pieces!.slice(0, 20) as { turn: [number, number, number, number] }[]) expect(turnBy(h.turn, [0, 0, 1])[2]).toBeGreaterThan(0.9);
   expect(itemsOf(herb, 0, 10, { amount: 1 })).toEqual([]); expect(itemsOf(fern, 0, 10)).toEqual([]);
 }, 120000);
@@ -80,7 +79,6 @@ it('grows the old autumn wood, with its colours, litter and logs', () => {
 }, 60000);
 it('makes logs that lie on the ground and are whole, dead trees, and crowns with some leaves gone', () => {
   const g = [...wood.logs(-40, -40, 40, 40)].reduce((a, b) => b.log.r > a.log.r ? b : a), key: FormKey = { species: g.species, stand: 0, g: 10, log: g.log }, f = formOf(key), { index, words } = timber(key, 5), at = new Float32Array(words.buffer); expect(f.bunches.length).toBe(0);
-  // Closed: every side of a triangle is met by another, by place; and its volume is that of a round trunk that thins by a third.
   const p = (i: number) => [0, 1, 2].map(k => at[5 * index[i]! + k]!) as [number, number, number]; let V = 0; const sides = new Map<string, number>(), name = (q: number[]) => q.map(x => Math.round(x * 2e4)).join();
   for (let i = 0; i < index.length; i += 3) { const [a, b, c] = [p(i), p(i + 1), p(i + 2)]; V += (a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6; for (const [u, v] of [[a, b], [b, c], [c, a]]) { const n = name(u!), m = name(v!), k = n < m ? `${n}|${m}` : `${m}|${n}`; sides.set(k, (sides.get(k) ?? 0) + (n < m ? 1 : -1)); } }
   expect([...sides.values()].filter(n => n).length).toBeLessThan(0.01 * sides.size); expect(V / (Math.PI * g.log.r ** 2 * g.log.L * 0.73)).toBeGreaterThan(0.85); expect(V / (Math.PI * g.log.r ** 2 * g.log.L * 0.73)).toBeLessThan(1.2);

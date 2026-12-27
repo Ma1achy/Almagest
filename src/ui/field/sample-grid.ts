@@ -1,5 +1,5 @@
 import { rowSpectrum } from '../drawing/rows/spectrum';
-import type { V3 } from '../flight/travel';
+import type { Vector3 } from '../flight/travel';
 import type { Finding } from '../inspect/body-faults';
 import { usage } from '../verbs.mjs';
 
@@ -8,7 +8,7 @@ export interface FieldSource {
   coordinateUnit: string;
   radius: number;
   ceiling?:Record<string,number>;
-  read(point: V3): Record<string,number>;
+  read(point: Vector3): Record<string,number>;
   source: string;
   edge?: ReturnType<typeof import('../place/ground-edge').groundEdge>;
 }
@@ -56,12 +56,12 @@ export function sampleGrid(source: FieldSource, flags: Record<string,string>) {
   const fields=flags.fields?.split(',') ?? Object.keys(source.units);
   for (const key of fields) if (!Object.hasOwn(source.units,key)) usage(key+' not in yet. Choose '+Object.keys(source.units).join(', '));
   const units=Object.fromEntries(fields.map(k=>[k,source.units[k]]));
-  const rows: number[][] = [], points: V3[] = [];
+  const rows: number[][] = [], points: Vector3[] = [];
   const axis = (i:number,n:number) => n===1 ? 0 : 2*i/(n-1)-1;
   for (let k=0;k<depth;k++) for (let j=0;j<height;j++) for (let i=0;i<width;i++) {
     const east=axis(i,width), north=-axis(j,height);
     const longitude=east*Math.PI, latitude=north*Math.PI/2;
-    const p: V3 = region==='sphere'
+    const p: Vector3 = region==='sphere'
       ? [x+r*Math.cos(longitude)*Math.cos(latitude),y+r*Math.sin(longitude)*Math.cos(latitude),z+r*Math.sin(latitude)]
       : [x+r*east,y+r*north,z+r*axis(k,depth)];
     if (source.coordinateUnit==='unit direction' && region!=='sphere') {

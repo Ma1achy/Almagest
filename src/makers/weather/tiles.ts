@@ -1,5 +1,5 @@
 import { direction } from '../../core/math/cube';
-import type { V3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/light/sunlight';
 import { type Moment } from '../../universe/time/clock';
 import {
   cloudKindCodeOf,
@@ -87,7 +87,7 @@ export interface FastWeatherPoint {
   readonly pressureAnomalyPa: number;
   readonly temperatureK: number;
   readonly relativeHumidity: number;
-  readonly velocityMS: V3;
+  readonly velocityMS: Vector3;
   readonly eastMS: number;
   readonly northMS: number;
   readonly upMS: number;
@@ -309,7 +309,7 @@ function fastBoundaryLayerRatio(
 export function sampleWeatherTile(
   tile: WeatherTile,
   world: WeatherWorld,
-  dir: V3,
+  dir: Vector3,
   altitudeM: number,
 ): Result<FastWeatherPoint, WeatherError> {
   const rawX = dir[0];
@@ -484,7 +484,7 @@ export function sampleWeatherTile(
 export function explainWeatherAt(
   world: WeatherWorld,
   climate: ClimateMean,
-  dir: V3,
+  dir: Vector3,
   altitudeM: number,
   moment: Moment,
 ): Result<WeatherExplanation, WeatherError> {

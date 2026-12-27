@@ -1,14 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { choose, inPixels, MOST_ITEMS, pick, POINT_PX } from '../../../../src/engine/level/choose';
 import { ItemIndex, type Entry, type Seen } from '../../../../src/engine/things/items';
-import { Jobs, type Crew, type JobSource } from '../../../../src/engine/jobs';
-import { workerCrew } from '../../../../src/engine/crew';
+import { Jobs, type Crew, type JobSource } from '../../../../src/engine/jobs/queue';
+import { workerCrew } from '../../../../src/engine/jobs/crew';
 import { Shelf } from '../../../../src/engine/memory/shelf';
-import type { AnyKind, Item } from '../../../../src/engine/kind';
-import { cellsRound, Placer, placing, type NearGround } from '../../../../src/engine/place';
-import { GpuMemoryTracker } from '../../../../src/engine/gpu/memory/tracker';
+import type { AnyKind, Item } from '../../../../src/engine/things/kind';
+import { cellsRound, Placer, placing, type NearGround } from '../../../../src/engine/things/place';
+import { GpuMemoryTracker } from '../../../../src/engine/gpu/memory/tracker.gpu';
 import { StellarTree } from '../../../../src/makers/galaxy/scene/stellar/tree';
-import { VT_BUDGET_PHONE, VtPool } from '../../../../src/engine/volume/tree/pool';
+import { VtPool } from '../../../../src/engine/volume/tree/pool.gpu';
+import { VT_BUDGET_PHONE } from '../../../../src/engine/volume/tree/slots';
 import { discContent, VtResidency } from '../../../../src/engine/volume/tree/residency';
 import { MAX_NODES, VtTree } from '../../../../src/engine/volume/tree/index';
 import { vtRootLevel } from '../../../../src/universe/web/lattice';
@@ -16,7 +17,8 @@ import { vtRootLevel } from '../../../../src/universe/web/lattice';
 import { mulberry32 } from '../../../../src/makers/galaxy/presets/from-votes-photometric';
 
 import { Pool, type Call } from '../../../../src/universe/web/pool';
-import { tree, treeAt } from '../../../../src/kinds/tree';
+import { tree } from '../../../../src/kinds/tree';
+import { treeAt } from '../../../../src/engine/life/tree/record';
 import { greyBall, template } from '../../../../src/kinds/template/index';
 
 function stone(frame: string, n: number, radiusM: number): Item<ReturnType<typeof greyBall>> {

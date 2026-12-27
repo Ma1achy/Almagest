@@ -1,17 +1,11 @@
-/**
- * What the old makers of the small world took from NumPy (cloud/inner-zoom), so that they could come over line by line and give the same numbers:
- * its generator with counts and bell curve, gradients, percentiles, interpolation, and the blur by Fourier of dense.py. Pictures are rows of doubles, top row first.
- * tests/unit/small holds each against the old program.
- */
+// source: cloud/inner-zoom (NumPy PCG64, FFT)
 
-// ---- PCG64 with NumPy's seeding. 128-bit numbers as four words of 32 bits, lowest first.
 const lo = (a: number, b: number) => Math.imul(a, b) >>> 0;
 function hi(a: number, b: number): number {
   const al = a & 0xffff, ah = a >>> 16, bl = b & 0xffff, bh = b >>> 16, m = ah * bl + ((al * bl) >>> 16), n = al * bh + (m % 65536);
   return ah * bh + Math.floor(m / 65536) + Math.floor(n / 65536);
 }
 const M0 = 0x9fccf645, M1 = 0x4385df64, M2 = 0x1fc65da4, M3 = 0x2360ed05;
-/** SeedSequence of one small seed, as eight words. */
 function seeds(seed: number): Uint32Array {
   const pool = new Uint32Array(4); let h = 0x43b0d7e5;
   const hashed = (v: number) => { v = (v ^ h) >>> 0; h = lo(h, 0x931e8875); v = lo(v, h); return (v ^ (v >>> 16)) >>> 0; };
@@ -22,7 +16,6 @@ function seeds(seed: number): Uint32Array {
   for (let i = 0; i < 8; i++) { let v = (pool[i % 4]! ^ g) >>> 0; g = lo(g, 0x58f38ded); v = lo(v, g); out[i] = v ^ (v >>> 16); }
   return out;
 }
-/** Of the bell curve by the ziggurat of 256 steps. */
 const ZIG = (() => {
   const m = 2 ** 52, r = 3.6541528853610087963519472518, v = 0.00492867323399, k = new Float64Array(256), w = new Float64Array(256), f = new Float64Array(256);
   let dn = r, tn = r; const q = v / Math.exp(-0.5 * dn * dn);
@@ -43,7 +36,6 @@ function logGamma(x: number): number {
 }
 export class Generator {
   private s0 = 0; private s1 = 0; private s2 = 0; private s3 = 0; private i0: number; private i1: number; private i2: number; private i3: number;
-  /** The last draw, 64 bits. */
   private h = 0; private l = 0;
   constructor(seed: number) {
     const w = seeds(seed), [a, b, c, d] = [w[2]!, w[3]!, w[0]!, w[1]!], [e, f, g, i] = [w[6]!, w[7]!, w[4]!, w[5]!];
@@ -73,7 +65,6 @@ export class Generator {
     for (;;) {
       this.next();
       const i = this.l & 255, minus = this.l >>> 8 & 1, low = (this.l >>> 9 | (this.h & 0x1ff) << 23) >>> 0;
-      // Bits 9 to 60 of the draw.
       const m = (this.h >>> 9 & 0xfffff) * 4294967296 + low;
       const x = (minus ? -m : m) * ZIG.w[i]!;
       if (m < ZIG.k[i]!) return x;
@@ -97,9 +88,7 @@ export class Generator {
   }
 }
 
-// ---- arrays
 export type Arr = Float64Array | Float32Array;
-/** Slopes by neighbours, one-sided at the edges: down the rows, along the rows. */
 export function gradient(a: Arr, w: number, h: number, px = 1): [down: Float64Array, along: Float64Array] {
   const y = new Float64Array(w * h), x = new Float64Array(w * h);
   for (let j = 0; j < h; j++) for (let i = 0, o = j * w; i < w; i++, o++) {
@@ -108,13 +97,11 @@ export function gradient(a: Arr, w: number, h: number, px = 1): [down: Float64Ar
   }
   return [y, x];
 }
-/** Several at once, of one list. */
 export function percentiles(a: Arr, qs: readonly number[]): number[] {
   const s = Float64Array.from(a).sort(), n = s.length;
   return qs.map(q => { const t = (n - 1) * q / 100, i = Math.min(Math.floor(t), n - 1), u = t - i, p = s[i]!, r = s[Math.min(i + 1, n - 1)]!; return u >= 0.5 ? r - (r - p) * (1 - u) : p + (r - p) * u; });
 }
 export const linspace = (a: number, b: number, n: number): Float64Array => Float64Array.from({ length: n }, (_, i) => i === n - 1 && n > 1 ? b : a + i * ((b - a) / Math.max(n - 1, 1)));
-/** Straight lines between points of rising x; the end values outside, or `right` past the last. */
 export function interp(x: number, xs: Arr, ys: Arr, right = ys[ys.length - 1]!): number {
   const n = xs.length;
   if (x > xs[n - 1]!) return right;
@@ -127,11 +114,9 @@ export function interp(x: number, xs: Arr, ys: Arr, right = ys[ys.length - 1]!):
 export const mean = (a: Arr): number => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i]!; return s / a.length; };
 export const std = (a: Arr, m = mean(a)): number => { let s = 0; for (let i = 0; i < a.length; i++) s += (a[i]! - m) ** 2; return Math.sqrt(s / a.length); };
 export const clip = (x: number, a: number, b: number): number => x < a ? a : x > b ? b : x;
-export const sq = (x: number): number => x * x;
+export const square = (x: number): number => x * x;
 
-// ---- Fourier
 const pr = new Float64Array(12), pi = new Float64Array(12), mr = new Float64Array(12), mi = new Float64Array(12);
-/** Transform of one length: by its prime factors where none is over 23, else by Bluestein's chirp. In place, on pairs of lists. */
 class Fft {
   private static readonly had = new Map<number, Fft>();
   static of(n: number): Fft { let f = this.had.get(n); if (!f) { if (this.had.size > 24) this.had.clear(); this.had.set(n, f = new Fft(n)); } return f; }
@@ -160,7 +145,6 @@ class Fft {
       for (let i = 0; i < n; i++) { const x = ar[i]! / m, y = -ai[i]! / m; re[i] = x * wr[i]! - y * wi[i]!; im[i] = x * wi[i]! + y * wr[i]!; }
       return;
     }
-    // Stockham's order: from list to list, no shuffling.
     let ar = re, ai = im, br = this.tr, bi = this.ti, l = n, s = 1; const c = this.c, w = this.s;
     for (const p of this.factors) {
       const m = l / p;
@@ -179,7 +163,6 @@ class Fft {
             x = a - f; y = b - g; br[o + 2 * s] = x * c[2 * t]! - y * w[2 * t]!; bi[o + 2 * s] = x * w[2 * t]! + y * c[2 * t]!;
             x = d - h; y = e - j; br[o + 3 * s] = x * c[3 * t]! - y * w[3 * t]!; bi[o + 3 * s] = x * w[3 * t]! + y * c[3 * t]!;
           } else {
-            // An odd factor: terms j and p - j share a cosine and a sine.
             const half = p >> 1, x0 = ar[i]!, y0 = ai[i]!; let x = x0, y = y0;
             for (let j = 1; j <= half; j++) { const a = i + j * s * m, b = i + (p - j) * s * m; pr[j] = ar[a]! + ar[b]!; pi[j] = ai[a]! + ai[b]!; mr[j] = ar[a]! - ar[b]!; mi[j] = ai[a]! - ai[b]!; x += pr[j]!; y += pi[j]!; }
             br[o] = x; bi[o] = y;
@@ -197,7 +180,6 @@ class Fft {
     if (ar !== re) { re.set(ar); im.set(ai); }
   }
 }
-/** A list of w by h times a factor by frequency that is alike both ways: `gain(fy, fx)`, in turns a pixel. */
 export function filtered(a: Float64Array, w: number, h: number, gain: (fy: number, fx: number) => number): Float64Array {
   const re = Float64Array.from(a), im = new Float64Array(w * h), fr = (i: number, n: number) => (i < (n + 1) >> 1 ? i : i - n) / n, R = Fft.of(w), C = Fft.of(h), cr = new Float64Array(h), ci = new Float64Array(h);
   for (let j = 0; j < h; j++) R.run(re.subarray(j * w, (j + 1) * w), im.subarray(j * w, (j + 1) * w));
@@ -211,13 +193,12 @@ export function filtered(a: Float64Array, w: number, h: number, gain: (fy: numbe
   for (let j = 0; j < h; j++) R.run(re.subarray(j * w, (j + 1) * w), im.subarray(j * w, (j + 1) * w));
   return re.map(x => x / w);
 }
-/** dense.py, blur: a bell of `s` pixels, by Fourier, the picture carried on past its edges by its own mirror. */
+// source: cloud/inner-zoom dense.py (blur)
 export function blur(a: Arr, w: number, h: number, s: number): Float64Array {
   if (s <= 0.05) return Float64Array.from(a);
   const p = Math.trunc(Math.min(3 * s + 2, 200)), mirror = p < Math.min(h, w), W = w + 2 * p, H = h + 2 * p, out = new Float64Array(w * h);
   const at = (i: number, n: number) => mirror ? i < 0 ? -i : i >= n ? 2 * n - 2 - i : i : i < 0 ? 0 : i >= n ? n - 1 : i;
   const gains = (n: number) => Float64Array.from({ length: n }, (_, i) => { const f = (i < (n + 1) >> 1 ? i : i - n) / n; return Math.exp(-2 * (Math.PI * s) ** 2 * f * f) / n; });
-  // Along and down one after the other, two lines at a time: one as the real part, one as the other.
   const line = (F: Fft, g: Float64Array, re: Float64Array, im: Float64Array) => { F.run(re, im); for (let i = 0; i < g.length; i++) { re[i]! *= g[i]!; im[i]! *= -g[i]!; } F.run(re, im); };
   const F = Fft.of(W), g = gains(W), re = new Float64Array(W), im = new Float64Array(W), mid = new Float64Array(w * h);
   for (let j = 0; j < h; j += 2) {
@@ -235,5 +216,4 @@ export function blur(a: Arr, w: number, h: number, s: number): Float64Array {
   }
   return out;
 }
-/** Counting noise: `a` is a mean signal about 1, `per` the counts a pixel at 1. */
 export function counts(a: Arr, per: number, seed: number): Float64Array { const g = new Generator(seed); return Float64Array.from(a, x => g.poisson(Math.max(x, 0) * per) / per); }

@@ -1,4 +1,3 @@
-/** The coat of an animal as shares of the three hairs that it is mixed from (makers/stuffs/hair.ts). */
 import { HAIRS, HAIR_AT, sentByHair } from '../stuffs/hair';
 
 const STEPS = 32, SPLIT = 24;
@@ -17,7 +16,6 @@ function shares(): Uint32Array {
     return at;
   });
 }
-/** A coat word of the builder (dark, red, bareness, length) as the shader wants it: shares of the three hairs, and bareness in the last byte. */
 export function coatWord(w: number): number {
   const t = shares(), i = (b: number) => Math.round(b / 255 * (STEPS - 1));
   return (t[i(w >>> 8 & 255) * STEPS + i(w & 255)]! | (w >>> 16 & 255) << 24) >>> 0;

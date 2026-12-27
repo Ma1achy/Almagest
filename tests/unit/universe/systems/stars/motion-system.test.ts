@@ -1,12 +1,13 @@
+import { jointPositionM } from '../../../engine/motion/joint-position';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import type { Fault, Result } from '../../../../../src/core/result';
 import { universeFrame } from '../../../../../src/core/camera/frames';
-import { viewByName } from '../../../../../src/engine/debug-views';
+import { viewByName } from '../../../../../src/engine/views/debug/views';
 import { FlatScene } from '../../../../../src/engine/debug-picture/scene';
-import { JOINT_WORDS, jointed } from '../../../../../src/engine/things/joints';
+import { JOINT_WORDS } from '../../../../../src/engine/things/joints';
 import { packBatchTasks, poseBatchOnProcessor, type BatchPoseTask } from '../../../../../src/engine/motion/batch';
 import { drawMotionPose } from '../../../../../src/engine/motion/draw';
 import { inspectMotionAt } from '../../../../../src/engine/motion/inspect';
@@ -19,6 +20,7 @@ import { fallingLeafAt } from '../../../../../src/makers/motion/leaf';
 import { compileBody, type BodyRecord, type CompiledBody, type EnvironmentSpec } from '../../../../../src/makers/motion/record';
 import { evaluateWayAt, type LoopWay, type MotionWay, type PiecesWay } from '../../../../../src/makers/motion/way';
 import { makeWindField } from '../../../../../src/makers/motion/wind';
+import { stuffById } from '../../../../../src/makers/stuffs/face';
 import { motionOf } from '../../../../../src/ui/inspect/motion';
 import { SECOND, UniverseClock, YEAR_S, filmMoment, steps } from '../../../../../src/universe/time/clock';
 
@@ -303,7 +305,7 @@ describe('motion as a function of the clock', () => {
       expect(coarse.phase).toBe(full.phase);
       expect(apartM(mark.rootPosM, full.rootPosM), record.id).toBeLessThanOrEqual(mark.errorM);
       full.joints.forEach((j, i) => expect(apartM(j.worldEndM, coarse.joints[i]!.worldEndM), `${record.id} ${j.id}`).toBeLessThanOrEqual(coarse.errorM + 1e-6));
-      const swung = (joint: number, atM: [number, number, number]) => jointed(mark.engineJoints, joint, atM);
+      const swung = (joint: number, atM: [number, number, number]) => jointPositionM(mark.engineJoints, joint, atM);
       full.joints.forEach((j, i) => expect(apartM(j.worldPosM, swung(i, made.joints[i]!.restWorldM)), `${record.id} ${j.id}`).toBeLessThanOrEqual(mark.errorM + 1e-6));
       expect(mark.cost.groundSamples).toBeLessThanOrEqual(1);
     }
@@ -376,7 +378,7 @@ describe('motion as a function of the clock', () => {
       t0.hipRestM[1] + t0.thighRestVecM[1] + t0.shinRestVecM[1],
       t0.hipRestM[2] + t0.thighRestVecM[2] + t0.shinRestVecM[2],
     ];
-    const endWorld = jointed(gpuOut, 1, ankleRest);
+    const endWorld = jointPositionM(gpuOut, 1, ankleRest);
     for (let c = 0; c < 3; c++) {
       expect(endWorld[c]!).toBeCloseTo(t0.goalPosM[c]!, 4);
     }
@@ -419,5 +421,15 @@ describe('motion as a function of the clock', () => {
       expect(answer).toMatchObject({ unreached: [], stands: expect.stringContaining('not in the universe') });
     }
     expect(() => motionOf('nobody', 0n)).toThrow('physics motion with quadruped');
+  });
+
+  it('reads every base material density from the shared stuffs table', () => {
+    const kgM3 = (id: string) => good(stuffById(id)).density.value;
+    expect(MATERIALS.vertebrate!.densityKgM3).toBe(kgM3('animal tissue'));
+    expect(MATERIALS.arthropod!.densityKgM3).toBe(kgM3('arthropod cuticle'));
+    expect(MATERIALS.wood!.densityKgM3).toBe(kgM3('green wood'));
+    expect(MATERIALS.hemp!.densityKgM3).toBe(kgM3('hemp fibre'));
+    expect(MATERIALS.alloy!.densityKgM3).toBe(kgM3('aluminium'));
+    expect(MATERIALS.steel!.densityKgM3).toBe(kgM3('steel'));
   });
 });

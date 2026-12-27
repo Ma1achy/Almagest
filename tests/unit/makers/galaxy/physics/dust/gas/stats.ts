@@ -17,7 +17,6 @@ export class Lcg {
   }
 }
 
-/** fixtures.parity_map: power-law plane waves, exponentiated, with three rims. */
 export function parityMap(nx = 128, ny = 64, waves = 64, seed = 7): Map2 {
   const r = new Lcg(seed);
   const u = new Float64Array(nx * ny);
@@ -43,7 +42,6 @@ export function parityMap(nx = 128, ny = 64, waves = 64, seed = 7): Map2 {
   return { data: a, nx, ny };
 }
 
-// ------------------------------------------------------------------ helpers
 
 export function mean(v: ArrayLike<number>): number {
   let s = 0;
@@ -69,7 +67,6 @@ export function logField(a: Map2): Map2 {
   return { ...a, data: Float64Array.from(a.data, v => Math.log(v / m)) };
 }
 
-/** Least-squares slope of ln y against ln x over finite positive pairs. */
 export function fitSlope(x: ArrayLike<number>, y: ArrayLike<number>): number {
   const lx: number[] = [], ly: number[] = [];
   for (let i = 0; i < x.length; i++)
@@ -89,8 +86,6 @@ export function gaussKernel(sigma: number): Float64Array {
   return k.map(v => v / s);
 }
 
-// One separable pass along x (axis 1) or y (axis 0). 'reflect' is scipy's
-// half-sample symmetric boundary; 'zero' is mode='constant', cval=0.
 function convolve1d(f: Map2, k: Float64Array, axis: 0 | 1, mode: 'reflect' | 'zero'): Map2 {
   const { nx, ny } = f, r = (k.length - 1) / 2, out = new Float64Array(nx * ny);
   const n = axis === 1 ? nx : ny;
@@ -111,7 +106,6 @@ function convolve1d(f: Map2, k: Float64Array, axis: 0 | 1, mode: 'reflect' | 'ze
   return { data: out, nx, ny };
 }
 
-/** scipy.ndimage.gaussian_filter(mode='reflect', truncate=4). */
 export function smooth(f: Map2, sigma: number): Map2 {
   if (sigma <= 0) return f;
   const k = gaussKernel(sigma);
@@ -123,7 +117,6 @@ function convZero(f: Map2, sigma: number): Map2 {
   return convolve1d(convolve1d(f, k, 0, 'zero'), k, 1, 'zero');
 }
 
-// ------------------------------------------------------------------ S1
 
 export function pdfStats(a: Map2, tailQ = 0.95) {
   const m = mean(a.data);
@@ -147,7 +140,6 @@ export function pdfStats(a: Map2, tailQ = 0.95) {
   };
 }
 
-// ------------------------------------------------------------------ S2
 
 function fft1d(re: Float64Array, im: Float64Array): void {
   const n = re.length;
@@ -169,7 +161,6 @@ function fft1d(re: Float64Array, im: Float64Array): void {
     }
     return;
   }
-  // Direct DFT for other lengths (render windows are small).
   const or = new Float64Array(n), oi = new Float64Array(n);
   for (let k = 0; k < n; k++) for (let t = 0; t < n; t++) {
     const a = -2 * Math.PI * ((k * t) % n) / n;
@@ -202,7 +193,6 @@ export function power2(f: Map2): Float64Array {
 
 const freq = (i: number, n: number) => (i < Math.ceil(n / 2) ? i : i - n) * (1 / n);
 
-/** Shell sums of |F|^2 at integer k in units of 1 / min(nx, ny), with the x- and y-directed parts. */
 export function shellSpectrum(f: Map2) {
   const { nx, ny } = f, n = Math.min(nx, ny), P = power2(f);
   const E = new Float64Array(n >> 1), Ex = new Float64Array(n >> 1), Ey = new Float64Array(n >> 1);
@@ -220,7 +210,6 @@ export function shellSpectrum(f: Map2) {
   return { kb, E: kb.map(k => E[k]!), Ex: kb.map(k => Ex[k]!), Ey: kb.map(k => Ey[k]!) };
 }
 
-/** S2 without apodisation: E(k) slopes of ln N and N over 4 <= k <= n/4. */
 export function powerStats(a: Map2, kmin = 4) {
   const s = logField(a);
   const lin = { ...s, data: Float64Array.from(s.data, Math.exp) };
@@ -236,7 +225,6 @@ export function powerStats(a: Map2, kmin = 4) {
   return out as { slope_s: number; aniso_s: number; slope_N: number; aniso_N: number };
 }
 
-// ------------------------------------------------------------------ S3
 
 export function defaultLags(a: Map2): number[] {
   const top = Math.min(a.nx, a.ny) / 4, lags: number[] = [];
@@ -264,7 +252,6 @@ export function deltaVariance(a: Map2, lags = defaultLags(a), ratio = 1.5) {
   return { lags, dvar, slope: fitSlope(lags, dvar), peak_lag: lags[peak]! };
 }
 
-// ------------------------------------------------------------------ S5
 
 export const NU = [-2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2];
 
@@ -304,9 +291,7 @@ export function minkowski(a: Map2, sigma = 1) {
   return { nu: NU, v0, v1, v2, v2_gauss: vg, lam, v2_asym: amp > 0 ? (v2[i1]! + v2[j1]!) / amp : 0, v2_dev: dev };
 }
 
-// ------------------------------------------------------------------ labels
 
-/** Connected components (4 or 8 neighbours), scanning in raster order like scipy.ndimage.label. */
 export function label(mask: Uint8Array, nx: number, ny: number, eight: boolean) {
   const lab = new Int32Array(nx * ny);
   let n = 0;
@@ -328,7 +313,6 @@ export function label(mask: Uint8Array, nx: number, ny: number, eight: boolean) 
   return { lab, n };
 }
 
-// ------------------------------------------------------------------ S6
 
 /** S6: Hessian ridges of smoothed ln N; ridge angle relative to refDeg (mod 180). */
 export function orientation(a: Map2, sigma = 2, refDeg = 0, k = 1) {
@@ -365,9 +349,7 @@ export function orientation(a: Map2, sigma = 2, refDeg = 0, k = 1) {
   };
 }
 
-// ------------------------------------------------------------------ S8
 
-/** S8: closed cavities of smoothed ln N with a two-pixel rim brighter by rimMin. */
 export function holes(a: Map2, nu = -1, sigma = 1, minArea = 4, rimMin = 0.5) {
   const z = standardised(smooth(logField(a), sigma)), { nx, ny, data } = z, N = nx * ny;
   const { lab, n } = label(Uint8Array.from(data, v => +(v < nu)), nx, ny, false);

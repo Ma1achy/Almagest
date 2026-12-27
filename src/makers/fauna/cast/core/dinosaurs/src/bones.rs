@@ -1,4 +1,3 @@
-//! Skeletons from any body record: what a later age finds in its rocks, or sets up in a museum. Limb bones run along the record's bones; vertebrae follow its chains, with spines as high and ribs as wide as the flesh allowed; skulls, frills and pipes are the record's own bony lofts, with the eye's socket open; horns, plates and claws stay.
 use crate::cast::byte;
 use ::body::{body::Body, bones::Fr, flesh::{Kind, Tube}, m::*, mesh::{net, normals, Mesh}, parts::Stuff, par};
 use animals_2::write::Sheet;
@@ -6,7 +5,6 @@ use animals_2::write::Sheet;
 #[derive(Default)]
 struct Pile { p: Vec<V>, t: Vec<[u32; 3]>, tone: Vec<f32> }
 impl Pile {
-    /// A tube through points, with a radius at each across two axes: along `u` and across it. `tone` marks it apart.
     fn tube(&mut self, c: &[V], r: &[[f32; 2]], u: V, tone: f32) {
         const N: usize = 14;
         let base = self.p.len() as u32;
@@ -19,16 +17,13 @@ impl Pile {
         for i in 0..c.len() as u32 - 1 { for k in 0..N as u32 { let (a, b) = (base + i * N as u32 + k, base + i * N as u32 + (k + 1) % N as u32); let (d, e) = (a + N as u32, b + N as u32); self.t.push([a, b, e]); self.t.push([a, e, d]); } }
         for (row, flip) in [(0u32, true), (c.len() as u32 - 1, false)] { let m = self.p.len() as u32; self.p.push(c[row as usize]); self.tone.push(tone); for k in 0..N as u32 { let (a, b) = (base + row * N as u32 + k, base + row * N as u32 + (k + 1) % N as u32); self.t.push(if flip { [m, b, a] } else { [m, a, b] }); } }
     }
-    /// A long bone: waist, two swollen ends.
     fn long(&mut self, a: V, b: V, r: f32, u: V, tone: f32) { let l: Vec<(f32, f32)> = vec![(0.0, 0.55), (0.03, 1.25), (0.09, 1.42), (0.20, 0.98), (0.40, 0.76), (0.60, 0.74), (0.80, 0.92), (0.91, 1.36), (0.97, 1.22), (1.0, 0.55)]; let c: Vec<V> = l.iter().map(|q| mix(a, b, q.0)).collect(); let r: Vec<[f32; 2]> = l.iter().map(|q| [r * q.1, r * q.1 * 1.12]).collect(); self.tube(&c, &r, u, tone); }
 }
-/// Height over, depth under and half width of the trunk's flesh at a place on bone `i`.
 fn round(b: &Body, tubes: &[Tube], p: V, f: &Fr) -> Option<(f32, f32, f32)> {
     let mut best: Option<(f32, (f32, f32, f32))> = None;
     for t in tubes { if t.kind == Kind::Bone || t.kind == Kind::Cut { continue; } let n = &b.parts[t.part as usize].name; if !(n.starts_with("bulk") || n.starts_with("neck") || n.starts_with("whip") || n.starts_with("tail")) { continue; } for s in &t.sec { if s.t.dot(f.a).abs() < 0.6 { continue; } let d = (s.c - p).len(); if best.is_none_or(|q| d < q.0) { best = Some((d, (s.up, s.dn, s.w))); } } }
     best.map(|q| q.1)
 }
-/// The skeleton in a pose as one sheet of bone. `mat` is its material; colours are those of old bone, darker in the hollows.
 pub fn sheets(b: &Body, fr: &[Fr], scale: f32, mat: u32, tone: V) -> Vec<Sheet> {
     let field = b.field(fr, &[]);
     let mut o = Pile::default();
@@ -39,7 +34,6 @@ pub fn sheets(b: &Body, fr: &[Fr], scale: f32, mat: u32, tone: V) -> Vec<Sheet> 
         let own = (i as f32 * 0.37).fract();
         if x.side != 0.0 {
             if x.name.starts_with("body") || x.name.starts_with("ear") { continue; }
-            // girdles: a shoulder blade for a limb that hangs on trunk or neck, a hip of three bones for one at the root
             if let Some(k) = x.up.filter(|k| bs[*k].side == 0.0 && x.len > 0.05 * b.unit && !x.name.starts_with("whip")) {
                 let (g, l) = (fr[k], x.len);
                 let c = g.p + g.a * (f.p - g.p).dot(g.a);
@@ -61,7 +55,6 @@ pub fn sheets(b: &Body, fr: &[Fr], scale: f32, mat: u32, tone: V) -> Vec<Sheet> 
             }
             let r = 0.42 * 0.5 * (x.r[0] + x.r[1]);
             let r = if r < 1e-5 { 0.03 * x.len } else { r.min(0.16 * x.len) };
-            // two bones side by side below elbow and knee
             let pair = ["radius", "ulna", "tibia", "armb", "fineb", "foreb", "midb", "pierb", "hindb"].iter().any(|n| x.name.starts_with(n));
             if pair { o.long(f.p, end, r * 0.92, f.f, own); o.long(f.at(0.0, 0.0, r * 1.7), f.at(x.len, 0.0, r * 1.5), r * 0.42, f.f, own); } else { o.long(f.p, end, r, f.f, own); }
             continue;
@@ -80,13 +73,11 @@ pub fn sheets(b: &Body, fr: &[Fr], scale: f32, mat: u32, tone: V) -> Vec<Sheet> 
             let own = ((i * 13 + k) as f32 * 0.29).fract();
             let q = [(-1.0, 1.0), (-0.75, 1.02), (0.0, 0.72), (0.75, 1.02), (1.0, 1.0)];
             o.tube(&q.map(|q| c + f.a * (q.0 * half)), &q.map(|q| [r * q.1, r * q.1]), f.f, own);
-            // spine and side processes
             let back = f.a * if x.name.starts_with("tail") || x.name.starts_with("loin") { 0.35 * up } else { -0.30 * up };
             o.tube(&[c + f.f * (0.6 * r), c + f.f * (0.45 * up) + back * 0.45, c + f.f * (0.86 * up) + back], &[[0.55 * half, 0.22 * r], [0.52 * half, 0.13 * r], [0.60 * half, 0.17 * r]], f.a, own);
             for s in [1.0f32, -1.0] { o.tube(&[c + f.f * (0.55 * r), c + f.f * (0.9 * r) + f.o * (s * 0.50 * w.min(4.0 * r))], &[[0.40 * half, 0.24 * r], [0.24 * half, 0.13 * r]], f.a, own); }
             if x.name.starts_with("tail") && dn > 0.05 * w && r > 0.0 { o.tube(&[c - f.f * (0.8 * r), c - f.f * (0.72 * dn) + back * 0.8], &[[0.22 * half, 0.2 * r], [0.16 * half, 0.10 * r]], f.a, own); }
             if x.name.starts_with("trunk") {
-                // ribs: down the inside of the flesh, longest in the middle of the trunk, swept back
                 for s in [1.0f32, -1.0] {
                     let m = 12;
                     let line: Vec<V> = (0..=m).map(|j| { let a = (0.42 + 2.05 * j as f32 / m as f32).min(2.62); let (sn, cs) = a.sin_cos(); let v = if cs > 0.0 { up } else { dn }; c + f.o * (s * 0.88 * w * sn) + f.f * (0.80 * v * cs) - f.a * (0.16 * dn * (j as f32 / m as f32).powi(2)) }).collect();
@@ -102,7 +93,6 @@ pub fn sheets(b: &Body, fr: &[Fr], scale: f32, mat: u32, tone: V) -> Vec<Sheet> 
     let n = normals(&o.p, &o.t);
     let tn = o.tone.clone();
     push(Mesh { p: o.p, n, t: o.t }, &|i| tn[i]);
-    // skull and other bony lofts, the eye's hollow and the window before it cut out
     let eyes: Vec<(V, f32, V)> = b.eyes.iter().map(|e| { let q = b.eye_at(e, fr); (q.c, q.r, q.look) }).collect();
     let skull: Vec<Mesh> = par(field.tubes.len(), |i| {
         let t = &field.tubes[i];
@@ -124,7 +114,6 @@ pub fn sheets(b: &Body, fr: &[Fr], scale: f32, mat: u32, tone: V) -> Vec<Sheet> 
 #[cfg(test)]
 mod tests {
     use crate::cast::One;
-    /// Bone lies inside the flesh that wore it, and every body gives one.
     #[test]
     fn bones_stay_inside_the_animal() {
         for k in ["tyrannosaurus", "ossar"] {

@@ -1,4 +1,3 @@
-/** The study's three discs as settings of one record: chosen, saved, and made by the core with the study's own numbers. */
 import { readFileSync } from 'node:fs';
 import { beforeAll, expect, it } from 'vitest';
 import { discOf, makeTables, useCore } from '../../../../../src/kinds/black-hole/index';

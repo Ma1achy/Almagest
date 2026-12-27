@@ -1,10 +1,8 @@
-// Young clusters keep their places when the disc's thickness or warp are changed: they go steadily up and down, and none jumps
-// (makers/galaxy/physics/gas/flow/place-disc.ts). A scene that was not edited is drawn as ever.
 import { expect, it } from 'vitest';
 import { findScenario } from '../../../../../src/makers/galaxy/presets/index';
 import { generateProceduralSplats } from '../../../../../src/makers/galaxy/presets/procedural/index';
 import { keepPlaces, placeContext, placeParams } from '../../../../../src/makers/galaxy/physics/gas/flow/place-disc';
-import { RADIATIVE_SPLAT_3D_FLOATS as F, Word, metaArchetype } from '../../../../../src/generated/abi';
+import { RADIATIVE_SPLAT_3D_FLOATS as F, Word, metaArchetype } from '../../../../../src/generated/abi.gen';
 import { VolumeKind } from '../../../../../src/makers/galaxy/types';
 
 const base = findScenario('spiral')!.params;
@@ -32,9 +30,7 @@ const centres = (s: ReturnType<typeof scene>) => new Map([...s.clusters].map(([k
   for (const [a, b] of [[usual, at({ thick: .101 })], [at({ thick: .2 }), at({ thick: .21 })], [at({ warpStrength: .3 }), at({ warpStrength: .31 })]] as const) {
     for (const m of [moves(centres(a), centres(b), a.pc), moves(a.packets, b.packets, a.pc)]) { expect(m.flat).toBeLessThan(.01); expect(m.all).toBeLessThan(120); }
   }
-  // Every cloud goes with its clusters, and its list holds the clouds as they stand now.
   const thick = at({ thick: .2 }), own = [...thick.clusters.values()].filter(c => c.gather);
-  // Only the maker of the accepted pictures' regions gathers no gas for its clouds.
   if ('regionMaker' in laws) expect(own).toHaveLength(0); else expect(own.length).toBeGreaterThan(10);
   for (const c of own) { expect(c.gathers!.length).toBeGreaterThan(0); const o = usual.clusters.get(c.id)!; c.centre.forEach((x, i) => expect(x - c.gather!.at[i]!).toBeCloseTo(o.centre[i]! - o.gather!.at[i]!, 9)); }
   const spread = (s: typeof usual) => Math.sqrt([...s.clusters.values()].reduce((t, c) => t + c.centre[2] ** 2, 0) / s.clusters.size);

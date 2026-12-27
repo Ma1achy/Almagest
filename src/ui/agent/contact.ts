@@ -1,4 +1,4 @@
-import { at, PC_PER_KM, type Frame } from '../../core/camera/frames';
+import { positionAt, PC_PER_KM, type Frame } from '../../core/camera/frames';
 import { failed, succeeded, type Result } from '../../core/result';
 import { drawnOf, type Sphere } from '../../engine/worlds/scene';
 import { solidFrom } from '../../engine/matter/surface/solid';
@@ -6,7 +6,7 @@ import { Contact, type Cast, type ContactWorld, type SurfaceFault } from '../../
 import { reliefOf } from '../../engine/solid/feet';
 import { NOT_MADE, ROCK } from '../../engine/solid/ground';
 import { Space } from '../../engine/solid/space';
-import { len, type V3 } from '../../engine/solid/vec';
+import { len, type Vector3 } from '../../engine/solid/vec';
 import { heldCount, heldSoil } from '../../kinds/planet/land/ground/held';
 import type { BareSession } from '../../session/index';
 import { footing } from '../flight/walk';
@@ -18,15 +18,15 @@ const METRE_PC = PC_PER_KM / 1000;
 const NOT_IN = ['things on the ground', 'bodies without ground'];
 
 function worldOf(sphere: Sphere, ground: Frame): ContactWorld {
-  const land = sphere.land!, drawn = (d: V3) => drawnOf(land, sphere.radiusM, d);
+  const land = sphere.land!, drawn = (d: Vector3) => drawnOf(land, sphere.radiusM, d);
   const on = footing(sphere, d => drawn(d)?.high ?? 0, () => 0, () => heldCount);
-  const most = (d: V3) => heldSoil(land, sphere.radiusM, d)?.of?.reduce((a, b) => b[1] > a[1] ? b : a)[0];
+  const most = (d: Vector3) => heldSoil(land, sphere.radiusM, d)?.of?.reduce((a, b) => b[1] > a[1] ? b : a)[0];
   const relief = reliefOf({ ...on, uncertainM: d => drawn(d)?.slack ?? NOT_MADE, matter: d => ({ ...ROCK, what: most(d) ?? ROCK.what }) });
   return { address: ground.id, space: new Space({ relief }), groundAt: () => ground };
 }
 
 const told = (cast: Cast) => {
-  const plain = (stop: { at: { offset: V3 }; world: string; distanceM: number; normal: V3 }) => ({ world: stop.world, distanceM: stop.distanceM, atM: stop.at.offset, normal: stop.normal });
+  const plain = (stop: { at: { offset: Vector3 }; world: string; distanceM: number; normal: Vector3 }) => ({ world: stop.world, distanceM: stop.distanceM, atM: stop.at.offset, normal: stop.normal });
   const water = cast.water && { ...plain(cast.water), fromBelow: cast.water.fromBelow };
   switch (cast.state) {
     case 'free': return { ...cast, water };
@@ -52,16 +52,16 @@ export function contactAsked(session: BareSession, [question = 'ground', ...numb
   if (question === 'ray' && !numbers.length) {
     const place = travel.place(), back = place.rows.slice(6, 9), farthest = near.at(-1);
     const wayM = farthest ? 2 * (farthest.overM + farthest.world.space.contents.relief.radiusM) : travel.stars.frame!.radius * travel.stars.frame!.unitPc / METRE_PC;
-    return succeeded({ ...told(contact.cast({ moment, from: at(travel.stars.frame!, place.at), wayM: back.map(x => -x * wayM) as V3, workSpans: SPANS })), notIn: NOT_IN });
+    return succeeded({ ...told(contact.cast({ moment, from: positionAt(travel.stars.frame!, place.at), wayM: back.map(x => -x * wayM) as Vector3, workSpans: SPANS })), notIn: NOT_IN });
   }
   if (question !== 'ground' && question !== 'sweep') return failed({ kind: 'not in yet', says: `physics ${[question, ...numbers].join(' ')} is not in yet on the bare engine. It takes ground, ray and sweep dx dy dz` });
   if (!near.length) return failed({ kind: 'no ground here', says: 'No world with ground about this star. Use go for another' });
-  const { ground, world } = near[0]!, eyeM = travel.place(ground).at, eye = at(ground, eyeM);
+  const { ground, world } = near[0]!, eyeM = travel.place(ground).at, eye = positionAt(ground, eyeM);
   if (question === 'ground') {
     const surface = contact.surface(world.address, moment, eye);
     return surface.ok ? succeeded({ world: world.address, eyeM, ...surface.value, solid: solidFrom(surface.value.matter.what), notIn: NOT_IN }) : failed({ kind: 'no ground here', says: saysOf(surface.error) });
   }
   const wayM = numbers.map(Number);
   if (!wayM.every(Number.isFinite)) return failed({ kind: 'unknown question', says: 'Give three numbers in metres on the axes of the ground' });
-  return succeeded({ ...told(contact.cast({ moment, from: eye, wayM: wayM as V3, workSpans: SPANS })), notIn: NOT_IN });
+  return succeeded({ ...told(contact.cast({ moment, from: eye, wayM: wayM as Vector3, workSpans: SPANS })), notIn: NOT_IN });
 }

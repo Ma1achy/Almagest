@@ -1,4 +1,3 @@
-/** The galaxy's own shear of the dust field, as the shader reads it: dust_shear (vt-sample.wgsl) from the rows of fill-tables.ts. */
 import type { GalaxyStructureContext } from '../../subsystems/galaxy-field';
 import { type ShearFn } from './field';
 

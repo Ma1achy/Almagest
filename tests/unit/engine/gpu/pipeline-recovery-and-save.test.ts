@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { viewport } from '../../../../src/engine/gpu/context';
-import { bandRows, carefulSubmits, marchGroups, marchPlan, SUBMIT_BUDGET_MS } from '../../../../src/engine/gpu/memory/submit-budget';
+import { viewport } from '../../../../src/engine/gpu/state';
+import { bandRows, carefulSubmits, marchGroups, marchPlan, SUBMIT_BUDGET_MS } from '../../../../src/engine/gpu/memory/march';
 import { cheapSweep, exactWithin, gravityRadius, Lenses, SHARE, sweep } from '../../../../src/engine/light/lens/bend';
 import { decodeStateFromHash, encodeStateToHash, parseGalaxyState, serializeGalaxyState } from '../../../../src/engine/frame/export';
 import { fromSaved } from '../../../../src/names/place/index';

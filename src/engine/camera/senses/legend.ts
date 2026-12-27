@@ -2,10 +2,8 @@ import type { Key } from '../meter/key';
 import { heatColour } from './heat';
 import { KEY, EVERY, depthColour, srgb } from './sense';
 
-/** What the picture says: echoes, a laser's distances, or why there is nothing. */
 export type Told = 'sound' | 'laser' | 'heat' | 'no air' | 'nothing';
 export const far = (m: number) => m >= 1e6 ? `${m / 1e6} thousand km` : m >= 1e3 ? `${m / 1e3} km` : `${m} m`;
-/** Lines of the legend: a title, what each colour is, a last line. */
 export function senseWords(told: Told, at: number | null): { title: string; rows: string[]; last: string } {
   if (told === 'no air') return { title: 'Sound', rows: [], last: 'No air here: nothing to hear' };
   if (told === 'nothing') return { title: 'Laser distance', rows: [], last: 'Nothing near enough' };

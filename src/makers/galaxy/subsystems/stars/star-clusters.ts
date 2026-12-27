@@ -30,21 +30,13 @@ type MolecularSites = {
 const sites = clouds as typeof clouds & MolecularSites;
 
 export function associationClock(seed: number, index: number, timeMyr: number) {
-  // A slot hosts successive generations. At replacement both the fading
-  // association and the emerging one have zero weight and derivative.
   const phase = clouds.random(seed, index, 10) * 72 + timeMyr;
   const generation = Math.floor(phase / 72);
   const ageMyr = phase - generation * 72;
-  // Lights up while the stars assemble (T_ASSEMBLE); its birth cloud hides it after that, not this weight.
   const active = smoothstep01(0, T_ASSEMBLE, ageMyr) * (1 - smoothstep01(49, 72, ageMyr));
   return { generation, ageMyr, weight: active / (1 + (ageMyr / 9) ** 1.25) };
 }
 
-/**
- * What holds back or favours births at a radius, and light at the place (x, y) it has moved to: tides of a hot
- * spheroid (by how much is assumed, a factor of two; a nuclear ring is where they do not), gas removed from the
- * outer disc, shear along the bar.
- */
 export function birthFactor(ctx: GalaxyStructureContext, birthRadius: number, x: number, y: number): number {
   const p = ctx.params, q = p.quenchRadius ?? 0, radius = Math.hypot(x, y);
   const hot = smoothstep01(0, .18, p.bulge) * (1 - smoothstep01(0, .4, p.nuclearRing ?? 0));
@@ -52,13 +44,11 @@ export function birthFactor(ctx: GalaxyStructureContext, birthRadius: number, x:
   return (1 - .5 * hot * (1 - smoothstep01(.65, 1.6, radius / Math.max(.06, p.bulgeSize)))) * quench * barShear(ctx, radius);
 }
 
-/** Strong shear inhibits new associations along the bar shaft. */
 function barShear(ctx: GalaxyStructureContext, radius: number): number {
   const p = ctx.params;
   return 1 - .86 * smoothstep01(.3, 1, p.bar) * (1 - smoothstep01(.35, .95, radius / Math.max(.25, p.barLen))) * (1 - ctx.wEllip);
 }
 
-/** King concentrations log10(r_t / r_c): loose associations, young massive clusters, globulars. */
 const C_ASSOCIATION = 0.5, C_YOUNG = 1.0, C_GLOBULAR = 1.5;
 
 let obScratchCap = 0;
@@ -75,7 +65,6 @@ function ensureObScratch(n: number): Float32Array {
 
 export interface ObRootDonorId {
   readonly family: 'ob-root';
-  /** Caller-owned revision of a canonical physical scene, independent of camera and LOD. */
   readonly sceneRevision: string;
   readonly modelSeed: number;
   readonly candidateIndex: number;
@@ -84,18 +73,13 @@ export interface ObRootDonorId {
 
 export interface ObRootDonor {
   readonly id: ObRootDonorId;
-  /** Macro record slot in this generation, for a local join only. */
   readonly macroIndex: number;
   readonly positionHr: readonly [number, number, number];
-  /** How far its own motion has taken it from the cloud it formed in, scene units; both have gone round the disc since. */
   readonly movedHr: readonly [number, number, number];
-  /** SSP population age in log10(year) at this scene snapshot, before binary16 packing. */
   readonly logAgeYr: number;
   readonly logZSolar: number;
   readonly luminosity1e6LsunR: number;
-  /** Stars formed by this complex, Msun: its share of the galaxy's star formation over one 72 Myr cycle. */
   readonly birthMsun: number;
-  /** Time since birth, Myr, without the SSP's 1 Myr offset. */
   readonly ageMyr: number;
 }
 
@@ -117,15 +101,6 @@ export interface StarClusterBudgets {
   exactBudgetMode?: boolean;
 }
 
-/**
- * Subsystem 3: Decoupled, Zero-Cliff, Rank-Gated Star Clusters & AGN:
- * 1. AGN Nuclear Point Source + Bipolar Ionization Outflow Bicones (`ID_BASE = 20000`, active on mergers too!).
- * 2. Calibrated Bimodal Globular Cluster Swarm (`ID_BASE = 30000`, smooth `gcSwarm` from `0.00` exact zero!).
- * 3. Young Sapphire-Blue OB Associations & Super-Star Clusters (`ID_BASE = 40000`, smooth `sfActivity` from `0.00`,
- *    age-coupled downstream Roberts/Egusa spiral drift, orthogonal x2 nuclear SSC ring + bar-tip ansae,
- *    Polar-Ring OB wave, and Cen A warped minor-axis blue OB strings!).
- * Registers GC (`kind = 0`) and OB (`kind = 1`) anchors in `ctx.anchors` for camera targeting and nebular placement. ClusterFrame owns member resolution.
- */
 export function emitStarClustersSubsystem(
   writer: SplatBufferWriter,
   ctx: GalaxyStructureContext,
@@ -138,9 +113,6 @@ export function emitStarClustersSubsystem(
   const chi = ctx.winding;
   const exact = Boolean(budgets.exactBudgetMode);
 
-  // =========================================================================
-  // 1. Independent Rank-Gated AGN Nucleus + Bipolar Ionization Bicone (ID 20000+)
-  // =========================================================================
   const agnStr = Math.min(Math.max(budgets.agnStrength, 0.0), 1.0);
   if (budgets.nAgnMax > 0 && budgets.agnLum1e6LsunR > 1e-9 && (exact || agnStr > 1e-4)) {
     const agnCenter = [0, 0, 0];
@@ -165,7 +137,7 @@ export function emitStarClustersSubsystem(
       u1: 0.15,
       tauV0: 0,
       microDetail: 0,
-      dustOrNeb: 0, // The narrow-line region is deposited separately.
+      dustOrNeb: 0,
       clsId: 2,
       component: SplatComponent.BULGE,
       archetype: SplatArchetype.POINT_STAR,
@@ -227,10 +199,6 @@ export function emitStarClustersSubsystem(
     }
   }
 
-  // =========================================================================
-  // 2. Independent Rank-Gated Bimodal GCLF Globular Clusters (ID 30000+)
-  //    gcSwarm = 0.00 -> exact 0 GCs! Smooth C1 ramp through [0.00 .. 1.00]!
-  // =========================================================================
   const gcStr = Math.min(Math.max(budgets.gcStrength, 0.0), 1.2);
   if (budgets.nGcMax > 0 && budgets.gcLum1e6LsunR > 1e-9 && (exact || gcStr > 1e-4)) {
     const gGc = exact ? 1.0 : Math.pow(Math.min(gcStr, 1.0), 0.72);
@@ -297,7 +265,6 @@ export function emitStarClustersSubsystem(
         const sz = gcRecs[o + 3] ?? 0.0025;
         const logZ = gcRecs[o + 4] ?? -1.2;
 
-        // Register Globular Cluster anchor (`kind = 0`) for King/Plummer RGB + BHB + Blue Straggler resolution on zoom!
         if (ctx.anchors.length < 1600 && entrance > 0.35) {
           ctx.anchors.push({
             x: wx,
@@ -326,7 +293,6 @@ export function emitStarClustersSubsystem(
           u0: 10.06,
           u1: logZ,
           tauV0: 0,
-          // King concentration of the unresolved remainder.
           microDetail: C_GLOBULAR,
           dustOrNeb: 0,
           clsId: 0,
@@ -338,10 +304,6 @@ export function emitStarClustersSubsystem(
     }
   }
 
-  // =========================================================================
-  // 3. Independent Rank-Gated Young Sapphire-Blue OB Associations & SSCs (ID 40000+)
-  //    sfActivity = 0.00 -> exact 0 OB clusters! Smooth C1 emergence with zero 0.04 / 0.14 cliff!
-  // =========================================================================
   const sfStr = Math.min(Math.max(budgets.sfActivity, 0.0), 1.0);
   if (budgets.nObMax > 0 && budgets.obLum1e6LsunR > 1e-9 && (exact || sfStr > 1e-4)) {
     const gOb = 1;
@@ -364,17 +326,13 @@ export function emitStarClustersSubsystem(
     const wEllDusty = ctx.wEllip * smoothstep01(0.25, 0.65, p.dust) * (1.0 - smoothstep01(0.0, 0.35, polar));
 
 
-    // Follow the camera ruler, including an explicit observation scale.
     const pcPerUnit = 1000 * (p.kpcPerUnit ?? (ctx.gas ? ctx.units.kpcPerUnit : galaxyScale(p)));
     const scratch = ensureObScratch(budgets.nObMax);
     let wMaxSum = 0.0;
-    // Relative birth masses of all slots, dead or alive: their sum is what one cycle of star formation makes.
     const births: number[] = [];
     let birthSum = 0;
-    // The gas sets it; the slider only hides young stars near 0, as in hii-nebulae.ts.
     const cycleMsun = ctx.gas?.tables ? ctx.gas.tables.mH2 / ctx.gas.tables.depletion * smoothstep01(0, .05, sfStr) * ASSOCIATION_LIFE * 1e6 : 0;
 
-    // Places are drawn in a disc of fixed thickness and carried to this one, so that they never jump (place-disc.ts).
     const placed = placeContext(ctx), dust = ctx.gas && typeof ctx.gas.sigma === 'function' ? sceneDust(placed) : undefined;
     for (let i = 0; i < budgets.nObMax; i++) {
       const id = 40000 + i;
@@ -404,7 +362,6 @@ export function emitStarClustersSubsystem(
       let moved = [0, 0, 0];
 
       const clock = associationClock(seed, i, p.stellarTimeMyr ?? 0);
-      // Inverse CDF for dN/dM proportional to M^-2 over two decades.
       const mass = 1 / (1 - .99 * clouds.random(seed, i, 11));
       if (ctx.gas && typeof ctx.gas.sigma === 'function') {
         const gas = ctx.gas;
@@ -414,9 +371,7 @@ export function emitStarClustersSubsystem(
         const phi = site?.phi ?? hub?.phiShock ?? u0 * 2 * Math.PI;
         const r = radius * gas.kpcPerUnit;
         const kin = evalSpiralKinematics(ctx, radius);
-        // A cloud goes round the disc with its stars, so both leave the arm's lane together from birth on, downstream. They
-        // stand in a dense clump of the gas where they are now. Only the stars' own motion parts them, once the cloud is
-        // being cleared (Corbelli+2017, M33).
+        // source: Corbelli+2017 (M33)
         const free = freeMyr(clock.ageMyr), downstream = phi + kin.driftPerUnitTime * (clock.ageMyr / 20);
         const born = carried(placed, ctx, birthplace(placed.gas!, dust!, i, clock.generation, r, downstream));
         const dispersion = (.007 + .014 * clouds.random(seed, i, 15)) * free / gas.kpcPerUnit;
@@ -424,13 +379,10 @@ export function emitStarClustersSubsystem(
         x = born[0] + moved[0]!;
         y = born[1] + moved[1]!;
         z = born[2] + moved[2]!;
-        // Every site stands for the same molecular mass, and stars form in proportion to it (one depletion time), as the
-        // gas maps' young light does. The bar's shear is applied below, for every host.
         w = birthFactor(ctx, radius, x, y) / barShear(ctx, Math.hypot(x, y));
         logZ = oh12(gas.tables.profiles, r) - 8.69;
         obTang = downstream + chi * (Math.PI / 2 - Math.atan(ctx.tanPitch));
       } else if (wEllDusty > 1e-3 && uRole < wEllDusty) {
-        // Centaurus A (NGC 5128) Warped Minor-Axis Young Blue OB Cluster Strings!
         const rEff = Math.max(p.bulgeSize * (1.0 + 0.42 * ctx.wEllip), 0.08);
         const r = rEff * (0.36 + 1.18 * Math.pow(u1, 0.78));
         const phi = 2.0 * Math.PI * u2;
@@ -457,8 +409,6 @@ export function emitStarClustersSubsystem(
 
         let cursor = collShare;
         if (collShare > 1e-4 && uRole < cursor) {
-          // Off-centre eccentric Cartwheel Expanding Shock Age Stratification (`cxRim = +0.24, cyRim = -0.09, qRim = 0.85, paRim = 0.34`):
-          // youngest OB right at beaded outer shock rim (`r = 2.34`), older post-shock B/A clusters trailing inward!
           const cxRim = 0.24;
           const cyRim = -0.09;
           const rRimBase = 2.34;
@@ -504,7 +454,6 @@ export function emitStarClustersSubsystem(
           z = t * cz + g3 * 0.07;
           w = 1.95;
         } else if (polarShare > 1e-4 && uRole < (cursor += polarShare)) {
-          // Polar-Ring 2-Arm Sapphire OB Clusters (NGC 4650A — fixes missing polarRing OB branch!)
           const tilt = ((p.polarTiltDeg ?? 84) * Math.PI) / 180;
           const ct = Math.cos(tilt);
           const st = Math.sin(tilt);
@@ -519,7 +468,6 @@ export function emitStarClustersSubsystem(
           w = 1.35;
           logZ = -0.35;
         } else if (!exact && uRole > .84) {
-          // Clumpy x2 ILR Nuclear SSC Ring (35%), Inner Bar-Lane Young/Intermediate Clusters (25%), and Bar-Tip Ansae (40%)!
           const bLen = Math.max(p.barLen, 0.25);
           const cB = Math.cos(ctx.barAngleRad);
           const sB = Math.sin(ctx.barAngleRad);
@@ -582,9 +530,7 @@ export function emitStarClustersSubsystem(
       const age = 6 + Math.log10(1 + clock.ageMyr);
       const radius = Math.hypot(x, y);
       w *= barShear(ctx, radius);
-      // Hosts without gas maps draw sites past their stars; the maps' own H2 profile already ends the disc.
       const edge = ctx.gas ? 0 : smoothstep01(1.05, 2.35, radius);
-      // Stars formed by this slot (relative), and the light of those drawn in the association at this age.
       const birth = w * mass * (1 - .94 * edge * (1 - Math.max(coll, ram, polar, sepStr)));
       birthSum += birth;
       births.push(birth);
@@ -624,7 +570,6 @@ export function emitStarClustersSubsystem(
       const o = i * OB_STRIDE;
       const entrance = exact ? 1.0 : Math.min(Math.max(nObEff - i, 0.0), 1.0);
       const lum = entrance * ((budgets.obLum1e6LsunR * (scratch[o + 4] ?? 1)) / denomOb);
-      // Keep fading donors through the writer’s faint floor across scale edits.
       if (!exact && lum <= 0) continue;
 
       const rx = scratch[o + 0] ?? 0;
@@ -649,16 +594,13 @@ export function emitStarClustersSubsystem(
         u0: rAge,
         u1: rLogZ,
         tauV0: 0,
-        // King concentration of the unresolved remainder.
         microDetail: scratch[o + 13]!,
-        // Gas hosts already assign the entire recombination budget to H II and DIG.
         dustOrNeb: ctx.gas ? 0 : .16 * (1 - smoothstep01(6.55, 6.95, rAge)),
         clsId: 1,
         component: SplatComponent.CLUMP,
         archetype: VolumeKind.CLUSTER,
         seedId: 80000 + i,
       });
-      // Keep the spatial anchor even if the macro writer is full.
       if (ctx.anchors.length < 1600 && entrance > 0.35) {
         ctx.anchors.push({
           x: rx,

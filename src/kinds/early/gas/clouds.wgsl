@@ -1,19 +1,19 @@
 // #import ../shaders/early-noise.wgsl
-// Gas lit from inside, up to three marches in one picture, by line from cloud/early-universe glow_view.py (_gas, _march) (noise: early-noise.wgsl): which gas the first light has cleared, its skin, and the neutral fog around. Box units.
+// source: cloud/early-universe glow_view.py (_gas, _march); box units
 struct View {
-  eye: vec4f,                       // w: steps
-  right: vec4f, up: vec4f, ahead: vec4f, // w: width and height of the picture, half width at distance one
-  source: vec4f,                    // w: seed
-  threads: vec4f,                   // strength and scale of the finer threads, farthest distance, width of the skin
+  eye: vec4f,
+  right: vec4f, up: vec4f, ahead: vec4f,
+  source: vec4f,
+  threads: vec4f,
   cloud: vec4f,                     // gas round the source: strength, width, steepness; w: radius of a swept shell
-  more: vec4f,                      // strength of that shell; how far out the glow falls off, 0: nowhere; reach of the light, the same every way, 0: by `front`; first row made now
-  ionised: vec4f, neutral: vec4f, rim: vec4f, dims: vec4f, // light and dimming; w: cells of the block each way; share of this march in the picture; how much of the block's gas counts; -
+  more: vec4f,
+  ionised: vec4f, neutral: vec4f, rim: vec4f, dims: vec4f,
 }
 @group(0) @binding(0) var<uniform> marches: array<View, 3>;
 @group(0) @binding(1) var<storage, read> gas: array<f32>;
 @group(0) @binding(2) var<storage, read> front: array<f32>;
 @group(0) @binding(3) var picture: texture_storage_2d<rgba16float, write>;
-@group(0) @binding(4) var behind: texture_2d<f32>;              // galaxies far behind, or one empty point
+@group(0) @binding(4) var behind: texture_2d<f32>;
 var<private> v: View; var<private> N: i32;
 const NA = 128; const NB = 256;
 
@@ -34,7 +34,6 @@ fn reach(r: vec3f, l: f32) -> f32 {
   for (var q = 0; q < 4; q++) { let o = vec2i(q & 1, q >> 1); let w = mix(1. - f, f, vec2f(o)); t += w.x * w.y * front[u32(clamp(i.x + o.x, 0, NA - 1) * NB + ((i.y + o.y + NB) % NB))]; }
   return t;
 }
-// One march: light, and the share of what lies behind that comes through.
 fn marched(id: vec2u, size: vec2u) -> vec4f {
   N = i32(v.ionised.w); let tan = v.ahead.w; let p = (vec2f(id) + .5) / vec2f(size);
   let d = normalize(v.ahead.xyz + (2. * p.x - 1.) * tan * v.right.xyz + (1. - 2. * p.y) * tan * f32(size.y) / f32(size.x) * v.up.xyz);

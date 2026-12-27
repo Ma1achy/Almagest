@@ -1,5 +1,5 @@
 import { stream, streamId, streamOf } from '../../core/stream';
-import type { V3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/light/sunlight';
 import { steps, window, words, type Moment } from '../../universe/time/clock';
 import { specificGasConstant, type VapourRecord, type WeatherWorld } from './records';
 
@@ -38,11 +38,11 @@ export function smoothRange(edge0: number, edge1: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
-export function dot3(a: V3, b: V3): number {
+export function dot3(a: Vector3, b: Vector3): number {
   return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
-export function cross3(a: V3, b: V3): V3 {
+export function cross3(a: Vector3, b: Vector3): Vector3 {
   return [
     a[1] * b[2] - a[2] * b[1],
     a[2] * b[0] - a[0] * b[2],
@@ -50,27 +50,27 @@ export function cross3(a: V3, b: V3): V3 {
   ];
 }
 
-export function unit3(v: V3): V3 {
+export function unit3(v: Vector3): Vector3 {
   const length = Math.hypot(v[0], v[1], v[2]);
   return length > 1e-12 ? [v[0] / length, v[1] / length, v[2] / length] : [0, 0, 1];
 }
 
-export function tangentProject(vec: V3, normal: V3): V3 {
+export function tangentProject(vec: Vector3, normal: Vector3): Vector3 {
   const radial = dot3(vec, normal);
   return [vec[0] - radial * normal[0], vec[1] - radial * normal[1], vec[2] - radial * normal[2]];
 }
 
-export function localEastNorth(dir: V3): { east: V3; north: V3; poleWeight: number } {
+export function localEastNorth(dir: Vector3): { east: Vector3; north: Vector3; poleWeight: number } {
   const horiz = Math.hypot(dir[0], dir[1]);
   if (horiz > 1e-6) {
-    const east: V3 = [-dir[1] / horiz, dir[0] / horiz, 0];
+    const east: Vector3 = [-dir[1] / horiz, dir[0] / horiz, 0];
     return { east, north: cross3(dir, east), poleWeight: horiz };
   }
-  const east: V3 = [0, 1, 0];
+  const east: Vector3 = [0, 1, 0];
   return { east, north: cross3(dir, east), poleWeight: 0 };
 }
 
-export function eastNorthToTangent(dir: V3, eastMS: number, northMS: number): V3 {
+export function eastNorthToTangent(dir: Vector3, eastMS: number, northMS: number): Vector3 {
   const { east, north, poleWeight } = localEastNorth(dir);
   const scale = smoothRange(0, 0.02, poleWeight);
   const e = eastMS * scale;
@@ -82,12 +82,12 @@ export function eastNorthToTangent(dir: V3, eastMS: number, northMS: number): V3
   ];
 }
 
-export function tangentToEastNorth(dir: V3, vec: V3): [eastMS: number, northMS: number] {
+export function tangentToEastNorth(dir: Vector3, vec: Vector3): [eastMS: number, northMS: number] {
   const { east, north } = localEastNorth(dir);
   return [dot3(vec, east), dot3(vec, north)];
 }
 
-export function greatCircleDistanceM(a: V3, b: V3, radiusM: number): number {
+export function greatCircleDistanceM(a: Vector3, b: Vector3, radiusM: number): number {
   const dx = a[0] - b[0];
   const dy = a[1] - b[1];
   const dz = a[2] - b[2];
@@ -95,7 +95,7 @@ export function greatCircleDistanceM(a: V3, b: V3, radiusM: number): number {
   return 2 * radiusM * Math.asin(clampValue(0.5 * chord, 0, 1));
 }
 
-export function transportOnSphere(dir: V3, tangentVelMS: V3, dtS: number, radiusM: number): V3 {
+export function transportOnSphere(dir: Vector3, tangentVelMS: Vector3, dtS: number, radiusM: number): Vector3 {
   const speed = Math.hypot(tangentVelMS[0], tangentVelMS[1], tangentVelMS[2]);
   if (speed < 1e-9 || Math.abs(dtS) < 1e-12) return dir;
   const angle = (speed * dtS) / radiusM;
@@ -109,7 +109,7 @@ export function transportOnSphere(dir: V3, tangentVelMS: V3, dtS: number, radius
   ]);
 }
 
-export function rotateAroundZ(dir: V3, angleRad: number): V3 {
+export function rotateAroundZ(dir: Vector3, angleRad: number): Vector3 {
   const c = Math.cos(angleRad);
   const s = Math.sin(angleRad);
   return [dir[0] * c - dir[1] * s, dir[0] * s + dir[1] * c, dir[2]];
@@ -130,7 +130,7 @@ export function sphereNoiseWithGrad3(
   y: number,
   z: number,
   seed: number,
-): { value: number; grad: V3 } {
+): { value: number; grad: Vector3 } {
   const ix = Math.floor(x);
   const iy = Math.floor(y);
   const iz = Math.floor(z);
@@ -182,12 +182,12 @@ export function drawUnit(seed: number, drawIndex: number): number {
 }
 
 export function advectedSpherePatch(
-  dir: V3,
+  dir: Vector3,
   moment: Moment,
   radiusM: number,
   wavelengthM: number,
   lifeS: number,
-  driftTangentMS: V3,
+  driftTangentMS: Vector3,
   worldSeed: number,
   streamName: string,
 ): number {
@@ -212,7 +212,7 @@ export function advectedSpherePatch(
 }
 
 export function advectedStreamCurl(
-  dir: V3,
+  dir: Vector3,
   moment: Moment,
   radiusM: number,
   wavelengthM: number,
@@ -220,7 +220,7 @@ export function advectedStreamCurl(
   angularDriftRadS: number,
   worldSeed: number,
   streamName: string,
-): { value: number; curl: V3 } {
+): { value: number; curl: Vector3 } {
   const lengthTicks = steps(lifeS);
   const halfTicks = lengthTicks >> 1n;
   const freq = radiusM / Math.max(wavelengthM, 1);

@@ -34,7 +34,6 @@ export type ScenarioFamilyId =
 
 export interface GalaxyScenarioSpec {
   id: string;
-  /** The name of the scenario in Ma1achy/Rosse, for the 45 that come from there, or its TNG50/GZ2 title. */
   originName?: string;
   family: ScenarioFamilyId;
   label: string;
@@ -44,7 +43,6 @@ export interface GalaxyScenarioSpec {
     azDeg: number;
     paDeg: number;
     zoom: number;
-    /** An observer inside the scene. The orbit angles above stay the outside view. */
     pose?: Partial<CameraState>;
   };
   obsPatch?: Partial<ObsState>;
@@ -99,7 +97,6 @@ const BUILTIN_SCENARIOS: readonly GalaxyScenarioSpec[] = SCENARIO_RECIPES.map(
   }),
 );
 
-// Build the 10 Peak-Vote GZ2 Atlas Archetypes directly via the 30-column raw vote mapper
 const GZ2_SCENARIOS: readonly GalaxyScenarioSpec[] = GZ2_PEAK_VOTE_ARCHETYPES.map((rec) => {
   const mapped = fromVotesPhotometricFull(rec.votesRaw, rec.seed, 24000, rec.extras, DEF_TIER);
   return {
@@ -112,16 +109,13 @@ const GZ2_SCENARIOS: readonly GalaxyScenarioSpec[] = GZ2_PEAK_VOTE_ARCHETYPES.ma
   };
 });
 
-/** Literature parameters with citations live in milky-way.ts. Solve the r-band
- * luminosity that gives the literature stellar mass through the engine's own
- * mass-to-light (makers/galaxy/physics/galaxy-model.ts). */
+// source: milky-way.ts
 function milkyWayParams(): ProceduralGalaxyParams {
   const p = baseGal({ ...MILKY_WAY_STRUCTURE, ...MILKY_WAY_FREE, ...ACCEPTED_MILKY_WAY });
   p.intrinsicLum1e6LsunR = lightFor(p, MILKY_WAY.stellarMassMsun) / 1e6;
   return p;
 }
 
-/** The same galaxy under other laws: its stellar mass stays, its light follows from it, and the Milky Way takes the record those laws were held to. */
 export function withGenerator(p: ProceduralGalaxyParams, generator: Generator): ProceduralGalaxyParams {
   const to = { ...p, generator }, record = generator === 'measured' ? MILKY_WAY_STRUCTURE : ACCEPTED_MILKY_WAY;
   if ((p.molecularRing ?? 0) > 0) for (const k of Object.keys(ACCEPTED_MILKY_WAY) as (keyof ProceduralGalaxyParams)[]) Object.assign(to, { [k]: record[k] });

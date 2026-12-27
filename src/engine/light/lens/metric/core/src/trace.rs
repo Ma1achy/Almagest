@@ -1,8 +1,7 @@
-//! One tracer for every space-time: exact equations, adaptive steps of Dormand and Prince. Ported line by line from the metrics study's trace.py. Rays run backwards in time from the eye.
+//! source: metrics study trace.py (Dormand-Prince)
 use crate::{dual::{c as k, var}, space::*};
 pub const ESCAPED: i32 = 0; pub const CAPTURED: i32 = 1; pub const FARSKY: i32 = 2; pub const SURFACE: i32 = 3; pub const GAVEUP: i32 = 4;
 type Y = [f64; 8];
-/// y = t, x, y, z, p_t, p_x, p_y, p_z.
 pub fn rhs(m: &Metric, y: &Y, sg: f64) -> Y {
     if m.kind == BINARY { return binary_rhs(&m.p, y); }
     let mut o = [0.; 8];
@@ -15,7 +14,6 @@ pub fn rhs(m: &Metric, y: &Y, sg: f64) -> Y {
     o[5] = -(hr * n0 - hz * n2 * n0 / rho + c * (p0 - q * n0) + b * p1 + g * (pp * x0 - xp * p0)); o[6] = -(hr * n1 - hz * n2 * n1 / rho + c * (p1 - q * n1) - b * p0 + g * (pp * x1 - xp * p1)); o[7] = -(hr * n2 + hz * (1. - n2 * n2) / rho + c * (p2 - q * n2) + g * (pp * x2 - xp * p2));
     o
 }
-/// 2H: none for light, -1 for a unit mass.
 pub fn hamiltonian(m: &Metric, y: &Y, sg: f64) -> f64 {
     if m.kind >= 20 { return h2cart(m.kind, &m.p, &y.map(k)).re; }
     let (x, p) = ([y[1], y[2], y[3]], [y[5], y[6], y[7]]); let e = -y[4]; let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; let rho = dot(x, x).sqrt(); let q = dot(x, p) / rho; let l = x[0] * p[1] - x[1] * p[0];
@@ -27,10 +25,8 @@ fn dp5(m: &Metric, y: &Y, h: f64, q: &mut [Y; 7], sg: f64) -> (Y, Y) {
     let mut y1 = *y; for s in 0..6 { for i in 0..8 { let mut v = 0.; for j in 0..=s { v += A[s][j] * q[j][i]; } y1[i] = y[i] + h * v; } q[s + 1] = rhs(m, &y1, sg); }
     let mut e = [0.; 8]; for i in 0..8 { e[i] = h * (71. / 57600. * q[0][i] - 71. / 16695. * q[2][i] + 71. / 1920. * q[3][i] - 17253. / 339200. * q[4][i] + 22. / 525. * q[5][i] - 1. / 40. * q[6][i]); } (y1, e)
 }
-/// To the other half of the axis: t' = t -+ 4 l phi.
 fn flip_nut(p: &P, y: &mut Y, sg: f64) { let x2 = y[1] * y[1] + y[2] * y[2]; let c = 4. * p[8] * sg * y[4] / p[11] / x2; let (a, b) = (y[1], y[2]); y[5] -= c * b; y[6] += c * a; y[0] -= 4. * p[8] / p[11] * sg * b.atan2(a); }
 #[derive(Clone, Copy, Default)] pub struct Hit { pub rho: f64, pub phi: f64, pub t: f64, pub pt: f64, pub l: f64 }
-/// Radii are in the chart's rho. `excess`: how much the momentum may grow before a hole that moves is taken to hold the ray.
 #[derive(Clone, Copy)] pub struct Opt { pub tol: f64, pub capture: f64, pub sky: f64, pub disc: [f64; 2], pub steps: usize, pub surface: [f64; 2], pub first: f64, pub excess: f64, pub hits: usize }
 pub struct End { pub status: i32, pub y: Y, pub steps: usize, pub sg: f64, pub hits: [Hit; 4], pub nh: usize }
 fn len3(a: f64, b: f64, c: f64) -> f64 { (a * a + b * b + c * c).sqrt() }
@@ -69,7 +65,6 @@ pub fn ray(m: &Metric, y0: &Y, o: &Opt) -> End {
     }
     done!(GAVEUP, y)
 }
-/// Where the light comes from at the end of a ray.
 pub fn way(m: &Metric, e: &End) -> [f64; 3] {
     let o = rhs(m, &e.y, e.sg); let mut d = [o[1], o[2], o[3]]; if e.status == FARSKY { let x = [e.y[1], e.y[2], e.y[3]]; let (a, b) = (d[0] * x[0] + d[1] * x[1] + d[2] * x[2], x[0] * x[0] + x[1] * x[1] + x[2] * x[2]); for i in 0..3 { d[i] -= 2. * a / b * x[i]; } }
     let l = len3(d[0], d[1], d[2]); d.map(|v| v / l)

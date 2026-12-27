@@ -1,10 +1,10 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { CameraState } from '../../../../src/core/camera/state';
-import { at, childFrame, PC_PER_AU, universeFrame } from '../../../../src/core/camera/frames';
+import { positionAt, childFrame, PC_PER_AU, universeFrame } from '../../../../src/core/camera/frames';
 import { FlatScene } from '../../../../src/engine/debug-picture/scene';
 import { buildSpaceWorksPeopleMaps, dissectSpaceWork, inspectWorkTimeline, makeSpaceWorksLevels, runSpaceWorksVerb, spaceWorksRegisterFields } from '../../../../src/engine/space-works';
 import { ask, choose, make } from '../../../../src/engine/level/choice';
-import type { Cell, Eye, FrameReading, World, WorldLevel } from '../../../../src/engine/world-level';
+import type { Cell, Eye, FrameReading, World, WorldLevel } from '../../../../src/engine/level/world';
 import { madeSoon } from '../../../../src/makers/made/core';
 import { designs } from '../../../../src/makers/records/design/designs';
 import { vary } from '../../../../src/makers/records/design/vary';
@@ -162,7 +162,7 @@ describe('levels', () => {
   it('are drawn as marks, lines and boxes', () => {
     const frame = childFrame(universeFrame(), { id: 'system:309', kind: 'system', unitPc: PC_PER_AU, radius: 100000 }), levels = makeSpaceWorksLevels([{ systemFrame: frame, system, works: late }]);
     const world: World = { roots: ['space-works-system'], levels: levels.levels as unknown as Readonly<Record<string, WorldLevel<Cell>>> }, [x, y, z] = late.stations.find(s => s.lifecycle.stage === 'kept' || s.lifecycle.stage === 'building')!.orbitState.systemPositionM;
-    const eye: Eye = { address: 'system:309', time: when(FAR), camera: makeTestCamera(1280, 720), frames: { scene: frame, known: [frame] }, at: at(frame, [x / ASTRONOMICAL_UNIT_M + 1e-9, y / ASTRONOMICAL_UNIT_M, z / ASTRONOMICAL_UNIT_M]), sceneOffset: [0, 0, 0], focalPx: 900 };
+    const eye: Eye = { address: 'system:309', time: when(FAR), camera: makeTestCamera(1280, 720), frames: { scene: frame, known: [frame] }, at: positionAt(frame, [x / ASTRONOMICAL_UNIT_M + 1e-9, y / ASTRONOMICAL_UNIT_M, z / ASTRONOMICAL_UNIT_M]), sceneOffset: [0, 0, 0], focalPx: 900 };
     const reading = makeTestReading(eye), roots = ask(world, reading, { address: 'root' }, world.roots);
     make(world, reading, choose(world, reading, roots, { errorPx: 1.5, budget: 2048 }), new FlatScene());
     expect(reading.faults).toEqual([]);

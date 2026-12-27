@@ -52,7 +52,6 @@ const f16 = (h: number): number => {
 
 const frob = (A: Float64Array): number => Math.sqrt(A.reduce((a, v) => a + v * v, 0));
 
-// These pre-G2 byte/height oracles describe the explicit g2=0 control.
 vi.mock('../../../../src/makers/galaxy/physics/galaxy-model', async original => ({
   ...await original<typeof import('../../../../src/makers/galaxy/physics/galaxy-model')>(), USE_GAS_FIELD: false,
 }));
@@ -86,15 +85,12 @@ describe('N galaxies, one system: GalaxySpec progenitors placed by deformation m
     }
   });
 
-  // SHA-256 of the emitted bytes after changing the SSP allocation and arm geometry,
-  // with no Milky Way overlay, including the packed flags and seed words.
   it.each([
     ['spiral', '03d1970771f681c1e1061a410643d4e926fff79ae0582e36316ee4abb5cd76cf'],
     ['barred', '1329cd258b8b7a360e69c468f2e0d9f6cf67fd8e073aff2a5a220ff802c8c2fc'],
   ] as const)('preserves isolated %s splats byte for byte', (preset, hash) => {
     const { splats: records } = generateProceduralSplats({ ...PRESETS[preset], generator: 'measured', seed: 7319, nFgStars: 2 });
     const splats = legacyCatalogueBytes(records);
-    // Reconstruct the original wire image, including the pre-J4 layout conversion.
     const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length);
     for (let i = 3; i < words.length; i += 16) {
       const meta = words[i]!;
@@ -108,7 +104,6 @@ describe('N galaxies, one system: GalaxySpec progenitors placed by deformation m
   it('repairs a rank-deficient shear despite round-off in the smallest eigenvalue', () => {
     const J = new Float64Array([10, 17, 0, 0, 0, 0, 0, 0, 1]);
     expect(clampDeformation(J, 1)).toBe(true);
-    // The stretch cap and anisotropy limit give singular values 3, 1, 1.
     const covariance = new Float64Array(9);
     for (let r = 0; r < 3; r++) {
       for (let c = 0; c < 3; c++) {
@@ -188,8 +183,6 @@ describe('N galaxies, one system: GalaxySpec progenitors placed by deformation m
     const at = (mTime: number) => evaluateDynamicalMerger({ ...PRESETS.antennae_merger, mTime });
     let previous = at(0);
     let consumed = 0;
-    // Trapezoidal quadrature over interpolated snapshots is independent of the collision
-    // cadence. Use physical time because the timeline changes speed at the chosen stage.
     for (let i = 1; i <= 120; i++) {
       const current = at(i / 5);
       const dt = (current.timeSincePericentre - previous.timeSincePericentre) * MERGER_TIME_UNIT_MYR;
@@ -212,8 +205,6 @@ describe('N galaxies, one system: GalaxySpec progenitors placed by deformation m
     expect(a!.intrinsicLum1e6LsunR + b!.intrinsicLum1e6LsunR).toBeCloseTo(p.intrinsicLum1e6LsunR, 6);
     expect(Math.abs(a!.nStellar + b!.nStellar - p.nStellar)).toBeLessThanOrEqual(1);
 
-    // Flux: the map moves light and never changes it, so the scene carries exactly its specs' light
-    // (each emitted at the scene's budget mode and starburst gain).
     const lum = (g: { splats: Float32Array; count: number }): number => {
       let s = 0;
       for (let i = 0; i < g.count; i++) s += softplus(g.splats[i * F + 12]!);
@@ -268,7 +259,6 @@ describe('N galaxies, one system: GalaxySpec progenitors placed by deformation m
     let turned = 0;
     const dustAngles: number[] = [];
     let massChecked = 0;
-    // Principal stretch of A on the canonical plane: top eigenvector of A2 A2^T, A2 = A's x and y columns.
     const A2 = new Float64Array(9);
     for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) A2[r * 3 + c] = A[r * 3]! * A[c * 3]! + A[r * 3 + 1]! * A[c * 3 + 1]!;
     const stretchDir = (() => {
@@ -285,7 +275,6 @@ describe('N galaxies, one system: GalaxySpec progenitors placed by deformation m
       const c10 = m[2]! * m[7]! - m[1]! * m[8]!, c11 = m[0]! * m[8]! - m[2]! * m[6]!, c12 = m[1]! * m[6]! - m[0]! * m[7]!;
       const c20 = m[1]! * m[5]! - m[2]! * m[4]!, c21 = m[2]! * m[3]! - m[0]! * m[5]!, c22 = m[0]! * m[4]! - m[1]! * m[3]!;
       const det = m[0]! * c00 + m[1]! * c01 + m[2]! * c02;
-      // R^-T = cofactor / det.
       const invT = [c00, c01, c02, c10, c11, c12, c20, c21, c22].map((v) => v / det);
       Rp = Rp.map((v, k) => 0.5 * (v + invT[k]!));
     }
@@ -302,9 +291,6 @@ describe('N galaxies, one system: GalaxySpec progenitors placed by deformation m
       const arch = (pop >>> 20) & 7;
       if (comp === SplatComponent.BULGE || comp === SplatComponent.HALO || (arch !== VolumeKind.STELLAR && arch !== SplatArchetype.FRACTAL_DUST)) continue;
       if (arch === 1) {
-        // Dust shares the flow: in a sheared region its emitted (isolated-disc) elongation is
-        // replaced by the flow's, so its long axis lies along A's principal in-plane stretch, and
-        // its mass (tau times the projected cross-section) is conserved.
         const e1 = eig(covariance(buf, i));
         const cos = Math.abs(e1.v[0]! * stretchDir[0]! + e1.v[1]! * stretchDir[1]! + e1.v[2]! * stretchDir[2]!);
         dustAngles.push((Math.acos(Math.min(1, cos)) * 180) / Math.PI);
@@ -324,7 +310,6 @@ describe('N galaxies, one system: GalaxySpec progenitors placed by deformation m
       }
       const S0 = covariance(src.splats, i);
       const S1 = covariance(buf, i);
-      // expected = A S0 A^T
       const E = new Float64Array(9);
       for (let r = 0; r < 3; r++) {
         for (let c = 0; c < 3; c++) {
@@ -341,7 +326,6 @@ describe('N galaxies, one system: GalaxySpec progenitors placed by deformation m
         expect(frob(diff) / frob(E)).toBeLessThan(2e-3);
         checked++;
       } else {
-        // Needle bound active: same major axis (length and direction), middle axis thickened to the limit.
         const e1 = eig(S1);
         expect(Math.abs(e1.w[0]! / eE.w[0]! - 1)).toBeLessThan(2e-3);
         expect(Math.abs(e1.v[0]! * eE.v[0]! + e1.v[1]! * eE.v[1]! + e1.v[2]! * eE.v[2]!)).toBeGreaterThan(0.999);
@@ -375,7 +359,6 @@ describe('N galaxies, one system: GalaxySpec progenitors placed by deformation m
     for (let gi = 0; gi < 2; gi++) {
       const g = scene.galaxies[gi]!;
       const G = st.gals[gi as 0 | 1];
-      // The same spec, isolated, then the rigid part of its map (core, disc basis, scale) only.
       const alone = generateGalaxySplats(g.spec.params, undefined, {
         ...overrides,
         dustBudget: g.spec.params.nDustEmit,
@@ -406,7 +389,7 @@ describe('N galaxies, one system: GalaxySpec progenitors placed by deformation m
         const Sr = covariance(ref, i);
         dCov += w * frob(Sm.map((v, k) => v - Sr[k]!));
         cov += w * frob(Sr);
-        expect(merged.splats[m + 12]).toBe(alone.splats[o + 12]); // flux untouched, bit for bit
+        expect(merged.splats[m + 12]).toBe(alone.splats[o + 12]);
       }
       const posErr = Math.sqrt(dPos2 / wSum) / Math.sqrt(r2 / wSum);
       const covErr = dCov / cov;

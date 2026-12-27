@@ -1,20 +1,20 @@
 import { expect, it } from 'vitest';
 import { BareSteer } from '../../../../src/app/flight/steer';
 import { aimCamera, cameraEye, cameraFocalPx, cameraPlace, enterFlyFromOrbit, projectPoint3DToScreen } from '../../../../src/core/camera/state';
-import { madeGalaxy } from '../../../../src/engine/galaxy-work';
-import { at, convert, type Frame, type Vec3 } from '../../../../src/core/camera/frames';
+import { madeGalaxy } from '../../../../src/engine/web/galaxy-work';
+import { positionAt, convert, type Frame, type Vec3 } from '../../../../src/core/camera/frames';
 import { viewAxes } from '../../../../src/core/camera/view-axes';
-import { TURN_ROOM, type BareRequest, type Inquiry } from '../../../../src/engine/choice';
+import { TURN_ROOM, type BareRequest, type Inquiry } from '../../../../src/engine/frame/choice';
 import { RADIATIVE_SPLAT_3D_FLOATS } from '../../../../src/makers/galaxy/types';
-import { openAddress } from '../../../../src/session/bare/address';
-import { OpenGalaxies } from '../../../../src/session/bare/galaxies';
+import { openAddress } from '../../../../src/session/workers/address';
+import { OpenGalaxies } from '../../../../src/session/galaxy/galaxies';
 import { inquiry } from '../../../../src/session/inquiry/index';
 import { BareSelection } from '../../../../src/session/selection';
 import { BareSession } from '../../../../src/session/index';
 import { OpenUniverse } from '../../../../src/session/world';
-import { EndlessWeb } from '../../../../src/session/bare/web-stream';
+import { EndlessWeb } from '../../../../src/session/web/stream';
 import { galaxyIn } from '../../../../src/session/galaxy/frame';
-import { go } from '../../../../src/ui/flight/moves';
+import { goToPlace } from '../../../../src/ui/flight/moves';
 import { STILL } from '../../../../src/ui/controls/pilot';
 import { parse } from '../../../../src/ui/verbs.mjs';
 import { add, flight, len, type Pose, type Rows } from '../../../../src/ui/flight/travel';
@@ -104,7 +104,7 @@ async function skyPage() {
 
 it('flies to a catalogue dot, changes axes without a cut, opens its stars and visits one in that galaxy', async () => {
   const { session, camera, opened, address, target, steer, galaxies, draw, flat, answer } = await skyPage();
-  const centre = convert(at(target.frame, [0, 0, 0]), opened.frames.scene).offset;
+  const centre = convert(positionAt(target.frame, [0, 0, 0]), opened.frames.scene).offset;
   enterFlyFromOrbit(camera);
   aimCamera(camera, centre);
   const before = cameraEye(camera);
@@ -149,13 +149,13 @@ it('flies to a catalogue dot, changes axes without a cut, opens its stars and vi
 it('flies to the pointed galaxy through the bare command while the caller advances the clock', async () => {
   const { session, camera, opened, target, steer, flat } = await skyPage();
   enterFlyFromOrbit(camera);
-  aimCamera(camera, convert(at(target.frame, [0, 0, 0]), opened.frames.scene).offset);
+  aimCamera(camera, convert(positionAt(target.frame, [0, 0, 0]), opened.frames.scene).offset);
   const command = parse(['go', 'galaxy', String(camera.width / 2), String(camera.height / 2)]);
   let turns = 0;
   session.uncapped = true;
   Object.assign(flat, { answer: { reading: { late: [] } }, numbers: { late: 0 } });
   const waits = { async turn() { if (steer.flying) turns++; steer.step(STILL, 1 / 60); } };
-  const answer = await go(session, steer, waits, command.args, 15);
+  const answer = await goToPlace(session, steer, waits, command.args, 15);
   expect(turns).toBeGreaterThan(60);
   expect(answer.before.address).toBe(opened.address);
   expect(answer.after.address).toBe(target.frame.id);
@@ -164,9 +164,9 @@ it('flies to the pointed galaxy through the bare command while the caller advanc
 
 it('picks a nearby galaxy by one of its resolved marks away from the middle', async () => {
   const { session, camera, opened, target, steer, galaxies, draw } = await skyPage();
-  const centre = convert(at(target.frame, [0, 0, 0]), opened.frames.scene).offset;
+  const centre = convert(positionAt(target.frame, [0, 0, 0]), opened.frames.scene).offset;
   enterFlyFromOrbit(camera);
-  camera.flyPos = convert(at(target.frame, [0, 0, 50]), opened.frames.scene).offset;
+  camera.flyPos = convert(positionAt(target.frame, [0, 0, 50]), opened.frames.scene).offset;
   aimCamera(camera, centre);
   draw();
   galaxies.make(Infinity);
@@ -175,7 +175,7 @@ it('picks a nearby galaxy by one of its resolved marks away from the middle', as
   let point: number[] | null = null;
   for (let i = 0; i < marks.count * marks.stride; i += marks.stride) {
     if (spaces[marks.words[i + 7]!]!.frame.id !== target.frame.id) continue;
-    const relative = convert(at(target.frame, [...marks.floats.slice(i, i + 3)] as Vec3), opened.frames.scene);
+    const relative = convert(positionAt(target.frame, [...marks.floats.slice(i, i + 3)] as Vec3), opened.frames.scene);
     const pixel = projectPoint3DToScreen(camera, ...relative.offset);
     if (pixel && Math.hypot(pixel[0] - camera.width / 2, pixel[1] - camera.height / 2) > 12) { point = pixel; break; }
   }
@@ -189,7 +189,7 @@ it('picks a nearby galaxy by one of its resolved marks away from the middle', as
 it('goes on flying while a released key fades, and stops at a new press', async () => {
   const { camera, opened, target, steer } = await skyPage();
   enterFlyFromOrbit(camera);
-  aimCamera(camera, convert(at(target.frame, [0, 0, 0]), opened.frames.scene).offset);
+  aimCamera(camera, convert(positionAt(target.frame, [0, 0, 0]), opened.frames.scene).offset);
   steer.step({ ...STILL, forward: 1 }, 1 / 120);
   expect(await steer.pick(camera.width / 2, camera.height / 2)).toBe(true);
   for (let forward = .9; forward > .001; forward *= .9) steer.step({ ...STILL, forward }, 1 / 120);
@@ -201,9 +201,9 @@ it('goes on flying while a released key fades, and stops at a new press', async 
 
 it('chooses the widest other galaxy in the picture when no place is given, and says when there is none', async () => {
   const { session, camera, opened, target, steer, galaxies, draw } = await skyPage();
-  const centre = convert(at(target.frame, [0, 0, 0]), opened.frames.scene).offset;
+  const centre = convert(positionAt(target.frame, [0, 0, 0]), opened.frames.scene).offset;
   enterFlyFromOrbit(camera);
-  camera.flyPos = convert(at(target.frame, [0, 0, 50]), opened.frames.scene).offset;
+  camera.flyPos = convert(positionAt(target.frame, [0, 0, 50]), opened.frames.scene).offset;
   aimCamera(camera, centre.map((x, i) => 2 * camera.flyPos![i]! - x) as Vec3);
   draw();
   galaxies.make(Infinity);
@@ -221,7 +221,7 @@ it('keeps the same stars and tiles and follows the flight pace through the final
   const { session, camera, opened, steer, galaxies, web, draw } = await skyPage();
   const look = () => {
     const frames = session.flightFrames();
-    const about = camera.mode === 'orbit' ? at(frames.scene, camera.panGal) : undefined;
+    const about = camera.mode === 'orbit' ? positionAt(frames.scene, camera.panGal) : undefined;
     web.look(cameraPlace(camera, frames), { about, seen: { camera, frames } });
   };
   look();
@@ -273,7 +273,6 @@ it('finds ground well inside the galaxy when asked from outside it, and arrives 
   const eye = convert(cameraPlace(camera, session.flightFrames()), frame).offset, way = add(centre, eye, -1);
   expect(-(back[0]! * way[0] + back[1]! * way[1] + back[2]! * way[2]) / len(way)).toBeGreaterThan(.9);
 
-  // At a star of the rim the next ground is a near one's, not one deep in the disc.
   const rim = [0, 1, 2].map(a => stars[RADIATIVE_SPLAT_3D_FLOATS * farthest(stars) + a]!), next = travel.nearestGroundedStar(rim)!;
   expect(Math.hypot(...next.at)).toBeGreaterThan(far[Math.floor(.95 * far.length)]!);
 }, 120000);

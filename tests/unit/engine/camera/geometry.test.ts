@@ -40,7 +40,6 @@ describe('physical camera', () => {
     o.cameraPreset = 'hst_acs';
     const lens = PHYSICAL_CAMERA_PRESETS.hst_acs;
     const pitch = computeCameraPixelScaleArcsec(lens);
-    // Choose native sampling so the test includes ACS charge diffusion.
     c.zoom = (648000/Math.PI) / (pitch * cameraScalePx(c) / c.zoom *
       (o.distanceMpc*1000/(1+o.redshiftZ)**2/galaxyScale(p)));
     bindCamera(c,p,o);
@@ -138,7 +137,6 @@ describe('physical camera', () => {
   });
 });
 
-// Supply the resolved inputs from golden.resolve_scene for a complete G4.8 run.
 const file = process.env.CAMERA_GOLDEN_INPUTS;
 const scenes: Record<string,{preset:string;camera:Partial<CameraState> & {persp?:number}}> = file
   ? JSON.parse(readFileSync(file,'utf8')) : {spiral:{preset:'spiral',camera:{zoom:1.05}}};
@@ -150,7 +148,6 @@ for (const [id,s] of Object.entries(scenes)) {
     const v = migrateCameraV1({...old,orbitDistance:undefined},p,scenarioState(512,512,'spiral').obs);
     const c = resolveCameraGeometry(restoreCamera(v),'native');
     let worst=0;
-    // Probe a 3D volume around the centre of the field, including off-axis depths.
     for(let i=0;i<100;i++) {
       const xyz = old.panGal.map((x,j)=>x+Math.sin((i+1)*(j+1))*Math.min(1,200/cameraScalePx(old))) as [number,number,number];
       if (old.mode==='fly') {

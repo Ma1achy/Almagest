@@ -1,5 +1,5 @@
 import type { Faces } from '../solid/bodies';
-import type { V3 } from '../solid/vec';
+import type { Vector3 } from '../solid/vec';
 import { distance } from '../../makers/land/relief/shape';
 import { distanceTo } from './partition';
 
@@ -14,18 +14,18 @@ export function measuredM(e: SurfaceError, distributed = false) {
 }
 
 export function bounds(surfaces: readonly Surface[]) {
-  const lo: V3 = [Infinity, Infinity, Infinity], hi: V3 = [-Infinity, -Infinity, -Infinity];
+  const lo: Vector3 = [Infinity, Infinity, Infinity], hi: Vector3 = [-Infinity, -Infinity, -Infinity];
   for (const { p, f } of surfaces) for (const v of f) for (let k = 0; k < 3; k++) {
     const x = p[3 * v + k]!;
     if (x < lo[k]!) lo[k] = x;
     if (x > hi[k]!) hi[k] = x;
   }
-  const centreM = lo.map((x, i) => (x + hi[i]!) / 2) as V3;
+  const centreM = lo.map((x, i) => (x + hi[i]!) / 2) as Vector3;
   const widthM = Math.max(...hi.map((x, i) => x - lo[i]!));
   return { centreM, widthM };
 }
 
-export function projection(side: number, centreM: V3, widthM: number, axis: number, capture = false) {
+export function projection(side: number, centreM: Vector3, widthM: number, axis: number, capture = false) {
   const visible = capture ? new Float32Array(9 * side * side) : undefined;
   const depth = new Float32Array(side * side).fill(-Infinity), light = new Float32Array(side * side);
   const x = (axis + 1) % 3, y = (axis + 2) % 3, scale = side / widthM;
@@ -118,7 +118,7 @@ export function compareViews(views: readonly (readonly [View, View])[], pixelM: 
 function directed({ p, f }: Surface, target: Surface, samples: number) {
   if (!f.length) return { far: 0, rms: 0 };
   if (!target.f.length) return { far: Infinity, rms: Infinity };
-  const distance = distanceTo(target), point: V3 = [0, 0, 0];
+  const distance = distanceTo(target), point: Vector3 = [0, 0, 0];
   let far = 0, sum = 0, total = 0;
   const count = Math.min(samples, f.length / 3);
   if (count * 3 < f.length) {

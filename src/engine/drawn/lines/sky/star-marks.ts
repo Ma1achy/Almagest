@@ -26,20 +26,17 @@ const TAU = f(2 * Math.PI);
 const pow = (x: number, y: number) => f(Math.pow(x, y));
 const sqrt = (x: number) => f(Math.sqrt(x));
 
-/** The `StarU` uniform's numbers. */
 export type StarUniform = Record<string, number>;
 
 export interface StarInputs {
   jobsF: Float32Array;
   jobsU: Uint32Array;
   u: StarUniform;
-  /** the galaxy's pools (knots, then dots) and dot sizes */
   pool: Uint32Array;
   dotBase: Float32Array;
   noise: NoiseField;
 }
 
-/** The last job whose first slot is at or before `slot`. */
 function jobOf(X: StarInputs, slot: number): number {
   let lo = 0;
   let hi = X.u.n_jobs ?? 0;
@@ -51,14 +48,8 @@ function jobOf(X: StarInputs, slot: number): number {
   return lo;
 }
 
-/** The draw that decides whether the dust passes a mark: after every draw the marks make (0 to 4). */
 const DRAW_KEEP = 5;
 
-/**
- * Slot `slot` (0-based among the star slots): its mark into `outF`/`outU` at instance
- * `out_base + slot`, and its class (Cls.none when it makes none, or when its draw `DRAW_KEEP` is not
- * below the job's keep, exp(−tau) of the dust in front of the star: ADR 0074).
- */
 export function starMark(
   X: StarInputs,
   slot: number,
@@ -99,7 +90,6 @@ function starMarkOf(X: StarInputs, slot: number, outF: Float32Array, outU: Uint3
   const knotTile = (d: number) => X.pool[Math.floor(f(r(d) * KNOT_POOL))] ?? 0;
   const rot6 = (d: number) => f(r(d) * f(6.28));
 
-  /** a bitmap mark at (x, y) through the hand wobble, a square of `size` turned by `rot` */
   const sprite = (x: number, y: number, tile: number, size: number, rot: number, cls: number) => {
     const [px, py] = smWarp(x, y, X.u.wobble ?? 0, X.noise);
     const c = cosF(rot);
@@ -121,7 +111,6 @@ function starMarkOf(X: StarInputs, slot: number, outF: Float32Array, outU: Uint3
 
   switch (kind) {
     case StarKind.heart: {
-      // the saturated heart: knots within 0.6 core, thickest at the centre
       const ang = f(r(0) * TAU);
       const d = f(f(pow(r(1), f(1.6)) * a) * f(0.6));
       const size = f(f(f(3) + f(f(4) * r(3))) * penDot);
@@ -135,7 +124,6 @@ function starMarkOf(X: StarInputs, slot: number, outF: Float32Array, outU: Uint3
       );
     }
     case StarKind.glare: {
-      // a power-law fall-off: d = core (1 − 0.99u)^−0.62, nothing beyond `b`
       const ang = f(r(0) * TAU);
       const d = f(a * pow(f(1 - f(r(1) * f(0.99))), f(-0.62)));
       if (d > b) return Cls.none;
@@ -149,7 +137,6 @@ function starMarkOf(X: StarInputs, slot: number, outF: Float32Array, outU: Uint3
       );
     }
     case StarKind.spike: {
-      // the spike's `p0` direction: along it from 0.6 core out to `b`, across it by a taper
       const dd = f(f(a * f(0.6)) + f(pow(r(0), f(1.7)) * b));
       const w = f(f(f(1.2) + f(3 * f(1 - f(dd / b)))) * f(r(1) - f(0.5)));
       const ca = cosF(p0);
@@ -164,7 +151,6 @@ function starMarkOf(X: StarInputs, slot: number, outF: Float32Array, outU: Uint3
       );
     }
     case StarKind.ring: {
-      // a faint ring in the glare, broken where the noise is low
       const ang = f(r(0) * TAU);
       const nz = vnoise(
         f(f(cosF(ang) * 2) + q),
@@ -178,13 +164,11 @@ function starMarkOf(X: StarInputs, slot: number, outF: Float32Array, outU: Uint3
       return dot(f(cx + f(cosF(ang) * d)), f(cy + f(sinF(ang) * d)), f(0.8), Cls.young, 2, 3);
     }
     case StarKind.bleed: {
-      // the saturation bleed column: a vertical smear, narrower at its ends
       const by = f(f(f(r(0) * 2) - 1) * a);
       const bx = f(f(r(1) - f(0.5)) * f(2 + f(3 * f(1 - f(Math.abs(by) / a)))));
       return dot(f(cx + bx), f(cy + by), f(0.9), Cls.old, 2, 3);
     }
     case StarKind.drawn: {
-      // one of the star drawings at the core: a vector mark (class rstar), alpha = its pen scale
       const c = cosF(p0);
       const s = sinF(p0);
       outF[oo] = cx;
@@ -198,7 +182,6 @@ function starMarkOf(X: StarInputs, slot: number, outF: Float32Array, outU: Uint3
       return Cls.rstar;
     }
     case StarKind.trail: {
-      // a satellite's line: `a` its half length, `b` the gap of this line, `q` its index
       const tt = f(f(f(r(0) * 2) - 1) * a);
       const flick = f(
         f(0.6) +
@@ -219,7 +202,6 @@ function starMarkOf(X: StarInputs, slot: number, outF: Float32Array, outU: Uint3
       );
     }
     case StarKind.ghostDisc: {
-      // the reflection: a ragged annulus between R0 (`a`) and R1 (`b`), two in three disc, the rest young
       const ang = f(r(0) * TAU);
       const gd = f(a + f(f(b - a) * sqrt(r(1))));
       const nz = vnoise(
@@ -240,14 +222,12 @@ function starMarkOf(X: StarInputs, slot: number, outF: Float32Array, outU: Uint3
       );
     }
     case StarKind.ghostRing: {
-      // the reflection's bright edge at R1
       const ang = f(r(0) * TAU);
       const gd = f(b * f(1 + f(f(r(1) - f(0.5)) * f(0.04))));
       return dot(f(cx + f(cosF(ang) * gd)), f(cy + f(sinF(ang) * gd)), f(0.9), Cls.old, 2, 3);
     }
     case StarKind.cosmic: {
       if (local < q) {
-        // a sharp little hit: dots along a segment of length `a`, through its centre
         const hd = f(f(f(local / b) - f(0.5)) * a);
         return dot(f(cx + f(cosF(p0) * hd)), f(cy + f(sinF(p0) * hd)), f(1.05), Cls.old, 0, 1);
       }
@@ -259,7 +239,6 @@ function starMarkOf(X: StarInputs, slot: number, outF: Float32Array, outU: Uint3
   }
 }
 
-/** Runs every slot: classes into `classes[base + slot]`, instances into `instF/instU`. */
 export function runStarMarks(
   X: StarInputs,
   classes: Uint32Array,

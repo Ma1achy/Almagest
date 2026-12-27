@@ -1,5 +1,4 @@
-//! Living things grown by `cloud/reef-life`, standing on this floor. Reads its scene file (shapes, places, pigments by wavelength) and finds
-//! what a ray meets. Only shapes made of triangles are taken; how they grow and what they are made of is that job's work.
+//! source: cloud/reef-life
 use super::light::*; use crate::core::*;
 type M = [f32; 12];
 #[inline] fn pt(m: &M, p: V3) -> V3 { [m[0] * p[0] + m[1] * p[1] + m[2] * p[2] + m[3], m[4] * p[0] + m[5] * p[1] + m[6] * p[2] + m[7], m[8] * p[0] + m[9] * p[1] + m[10] * p[2] + m[11]] }
@@ -10,21 +9,17 @@ fn undo(m: &M) -> M { let r = |i: usize| [m[4 * i], m[4 * i + 1], m[4 * i + 2]];
 #[derive(Clone, Copy)] struct Cube { a: V3, b: V3 }
 impl Cube { const NONE: Cube = Cube { a: [1e30; 3], b: [-1e30; 3] }; fn add(&mut self, p: V3) { for i in 0..3 { self.a[i] = self.a[i].min(p[i]); self.b[i] = self.b[i].max(p[i]); } } fn with(&mut self, o: &Cube) { self.add(o.a); self.add(o.b); }
     #[inline] fn cut(&self, o: V3, q: V3, far: f32) -> Option<f32> { let (mut x, mut y) = (0f32, far); for i in 0..3 { let (s, t) = ((self.a[i] - o[i]) * q[i], (self.b[i] - o[i]) * q[i]); x = x.max(s.min(t)); y = y.min(s.max(t)); } if x <= y { Some(x) } else { None } } }
-/// Boxes in boxes: halves by the middle of the longest side. `n` > 0: a leaf of n things from `at`; else its second child is `at`.
 struct Tree { node: Vec<(Cube, u32, u32)>, order: Vec<u32> }
 impl Tree {
     fn new(b: &[Cube], leaf: usize) -> Tree { let mut t = Tree { node: vec![], order: (0..b.len() as u32).collect() }; if !b.is_empty() { t.split(b, 0, b.len(), leaf); } t }
     fn split(&mut self, b: &[Cube], i: usize, j: usize, leaf: usize) { let mut all = Cube::NONE; let mut mid = Cube::NONE; let c = |k: u32| { let q = &b[k as usize]; [q.a[0] + q.b[0], q.a[1] + q.b[1], q.a[2] + q.b[2]] }; for k in &self.order[i..j] { all.with(&b[*k as usize]); mid.add(c(*k)); } let me = self.node.len(); self.node.push((all, i as u32, (j - i) as u32)); if j - i <= leaf { return; } let e = [mid.b[0] - mid.a[0], mid.b[1] - mid.a[1], mid.b[2] - mid.a[2]]; let ax = if e[0] > e[1] && e[0] > e[2] { 0 } else if e[1] > e[2] { 1 } else { 2 }; if e[ax] <= 0.0 { return; } let m = (i + j) / 2; self.order[i..j].select_nth_unstable_by(m - i, |x, y| c(*x)[ax].total_cmp(&c(*y)[ax])); self.split(b, i, m, leaf); let two = self.node.len() as u32; self.split(b, m, j, leaf); self.node[me].1 = two; self.node[me].2 = 0; }
-    /// Calls `f` with each leaf's things, nearer boxes first; `f` may shorten the ray, and ends the walk by returning true.
     #[inline] fn walk(&self, o: V3, d: V3, far: &mut f32, mut f: impl FnMut(&[u32], &mut f32) -> bool) { if self.node.is_empty() { return; } let q = d.map(|v| 1.0 / if v.abs() < 1e-12 { 1e-12 } else { v }); let mut st = [(0u32, 0f32); 48]; let mut n = 1; match self.node[0].0.cut(o, q, *far) { Some(t) => st[0] = (0, t), None => return } while n > 0 { n -= 1; let (k, t) = st[n]; if t > *far { continue; } let (_, at, c) = self.node[k as usize]; if c > 0 { if f(&self.order[at as usize..(at + c) as usize], far) { return; } continue; } let (x, y) = (self.node[k as usize + 1].0.cut(o, q, *far), self.node[at as usize].0.cut(o, q, *far)); match (x, y) { (Some(a), Some(b)) => { if a < b { st[n] = (at, b); st[n + 1] = (k + 1, a); } else { st[n] = (k + 1, a); st[n + 1] = (at, b); } n += 2; } (Some(a), None) => { st[n] = (k + 1, a); n += 1; } (None, Some(b)) => { st[n] = (at, b); n += 1; } _ => {} } } }
 }
 struct Shape { p: Vec<V3>, n: Vec<V3>, c: Vec<[u8; 4]>, t: Vec<[u32; 3]>, m: Vec<u16>, tree: Tree, all: Cube }
-/// Base reflectance, two pigments (loss there and back), share let through, shine, own fine relief and its grain a metre.
 struct Stuff { base: S, p1: S, p2: S, thin: f32, f0: f32, bump: f32, fine: f32 }
 struct Inst { shape: u32, to: M, inv: M, tint: V3 }
 pub struct Life { shape: Vec<Shape>, stuff: Vec<Stuff>, mat: Vec<u32>, inst: Vec<Inst>, tree: Tree, pub tris: usize }
 #[derive(Clone, Copy)] pub struct Met { pub t: f32, inst: u32, tri: u32, u: f32, v: f32 }
-/// A living surface at a point: normal turned to the eye, reflectance, share let through, shine, how open it is to its surroundings.
 pub struct Skin { pub n: V3, pub r: S, pub thin: S, pub shine: f32, pub open: f32 }
 impl Life {
     pub fn read(path: &str, b: &Bands) -> std::io::Result<Life> {
@@ -38,7 +33,6 @@ impl Life {
         let mut slot: Vec<(Option<(Vec<V3>, Vec<V3>, Vec<[u8; 4]>, Vec<[u32; 3]>, Vec<u16>)>, Option<Shape>)> = raw.into_iter().map(|r| (Some(r), None)).collect(); par(&mut slot, 1, |_, s| { let (p, n, c, t, m) = s[0].0.take().unwrap(); let bx: Vec<Cube> = t.iter().map(|t| { let mut b = Cube::NONE; for k in t { b.add(p[*k as usize]); } b }).collect(); let tree = Tree::new(&bx, 4); let all = tree.node.first().map_or(Cube::NONE, |n| n.0); s[0].1 = Some(Shape { p, n, c, t, m, tree, all }); }); let shape: Vec<Shape> = slot.into_iter().map(|s| s.1.unwrap()).collect();
         let tris = inst.iter().map(|i| shape[i.shape as usize].t.len()).sum(); let bx: Vec<Cube> = inst.iter().map(|i| { let q = shape[i.shape as usize].all; let mut b = Cube::NONE; for k in 0..8 { b.add(pt(&i.to, [if k & 1 > 0 { q.a[0] } else { q.b[0] }, if k & 2 > 0 { q.a[1] } else { q.b[1] }, if k & 4 > 0 { q.a[2] } else { q.b[2] }])); } b }).collect(); let tree = Tree::new(&bx, 1); Ok(Life { shape, stuff, mat, inst, tree, tris })
     }
-    /// First thing met, or with `any` whatever comes first in the search.
     pub fn meet(&self, o: V3, d: V3, far: f32, any: bool) -> Option<Met> {
         let mut best = None; let mut far = far; self.tree.walk(o, d, &mut far, |list, far| { for k in list { let i = &self.inst[*k as usize]; let s = &self.shape[i.shape as usize]; let (p, q) = (pt(&i.inv, o), dir(&i.inv, d)); s.tree.walk(p, q, far, |ts, far| { for t in ts { let w = s.t[*t as usize]; let a = s.p[w[0] as usize]; let (e, g) = (add(s.p[w[1] as usize], a, -1.0), add(s.p[w[2] as usize], a, -1.0)); let h = cross(q, g); let det = dot(e, h); if det == 0.0 { continue; } let iv = 1.0 / det; let r = add(p, a, -1.0); let u = dot(r, h) * iv; if !(0.0..=1.0).contains(&u) { continue; } let c = cross(r, e); let v = dot(q, c) * iv; if v < 0.0 || u + v > 1.0 { continue; } let x = dot(g, c) * iv; if x > 1e-4 && x < *far { *far = x; best = Some(Met { t: x, inst: *k, tri: *t, u, v }); if any { return true; } } } false }); if any && best.is_some() { return true; } } false }); best
     }

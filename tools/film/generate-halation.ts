@@ -1,4 +1,3 @@
-// node_modules/.bin/vite-node tools/film/generate-halation.ts [stock ...]
 import {mkdirSync,writeFileSync} from 'node:fs';
 import {library,type Medium} from '../../src/engine/film/device';
 import {bands,edgeSlope,cameraGate,tableId,legacyStocks,type Plate,type SupportEra,vision,negative800,coating,support,transport} from '../../src/engine/film/halation/mc';
@@ -17,9 +16,6 @@ function pack(a:Float64Array,smooth=true) {
     for(let j=lo;j<=hi;j++) sum+=h+1-Math.abs(j-i);
     for(let j=lo;j<=hi;j++) b[j]+=a[i]*(h+1-Math.abs(j-i))/sum;
   }
-  // Adaptive linear knots, absolute interpolation error below 0.5%
-  // locally. Store small index and log-mass deltas together.
-  // High nibble 15 escapes to two absolute words for long jumps.
   const words:number[]=[];
   let last=-1, previous=0;
   function add(i:number) {

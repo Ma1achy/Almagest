@@ -1,7 +1,7 @@
 import { eastNorthAt } from '../compass';
 import { moment, phase, rate, steps, type Moment } from '../../../universe/time/clock';
 import { clamp, hash4, sat, smooth } from '../../land/noise';
-import type { V3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/light/sunlight';
 import type { LiquidRecord } from '../liquids';
 import {
   curvatureSpectrumB,
@@ -41,7 +41,7 @@ export interface WaveQueryInput {
   readonly footprintM: number;
   readonly localEastOffsetM?: number;
   readonly localNorthOffsetM?: number;
-  readonly bodyPositionM?: V3;
+  readonly bodyPositionM?: Vector3;
 }
 
 export interface WaveReading {
@@ -124,8 +124,8 @@ function evaluateCornerModes(
   relX: number,
   relY: number,
   relZ: number,
-  east: V3,
-  north: V3,
+  east: Vector3,
+  north: Vector3,
   modes: readonly {
     kPerM: number;
     shoalPhaseRad: number;
@@ -187,10 +187,10 @@ function evaluateCornerModes(
 }
 
 function evaluate3DLatticeModes(
-  worldPosM: V3,
+  worldPosM: Vector3,
   latticeSizeM: number,
-  east: V3,
-  north: V3,
+  east: Vector3,
+  north: Vector3,
   seed: number,
   modes: Parameters<typeof evaluateCornerModes>[6],
   at: Moment,
@@ -266,7 +266,7 @@ function evaluate3DLatticeModes(
 }
 
 // source: src/makers/sea/core/src/tiles.rs, foam.rs, shore.rs and coast/sea.rs
-export function waterWavesAt(dir: V3, input: WaveQueryInput, at: Moment): WaveReading {
+export function waterWavesAt(dir: Vector3, input: WaveQueryInput, at: Moment): WaveReading {
   const [east, north] = eastNorthAt(dir);
   const windSpeed = Math.hypot(input.windEastMS, input.windNorthMS);
   const windDirRad = windSpeed > 1e-4 ? Math.atan2(input.windNorthMS, input.windEastMS) : 0;
@@ -384,7 +384,7 @@ export function waterWavesAt(dir: V3, input: WaveQueryInput, at: Moment): WaveRe
 
   const offsetE = input.localEastOffsetM ?? 0;
   const offsetN = input.localNorthOffsetM ?? 0;
-  const worldPosM: V3 = input.bodyPositionM ?? [
+  const worldPosM: Vector3 = input.bodyPositionM ?? [
     dir[0] * input.radiusM + east[0] * offsetE + north[0] * offsetN,
     dir[1] * input.radiusM + east[1] * offsetE + north[1] * offsetN,
     dir[2] * input.radiusM + east[2] * offsetE + north[2] * offsetN,

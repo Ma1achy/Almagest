@@ -1,4 +1,3 @@
-/** The small finds (src/guide/nods): every one that is drawn has its record, its credit and a page that hides until it is found; the rule gives the same to everybody. */
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { faults } from '../../../../src/guide/record';

@@ -2,10 +2,6 @@
 // #import ./look-common.wgsl
 // #import ../volume/light/packed.wgsl
 
-// Image pyramid of the telescope's linear light, in units of the metered
-// white (rgb) and of its capped log (a). Going down it blurs; coming back up
-// it sums glare (rgb) and local contrast (a). Every step reads the next level
-// through one bilinear tap.
 @group(0) @binding(0) var<uniform> obs: ObsUniform;
 @group(0) @binding(1) var<storage, read> flux: array<vec4f>;
 @group(0) @binding(2) var<storage, read> meter: array<f32>;
@@ -14,10 +10,9 @@
 @group(0) @binding(5) var linear: sampler;
 @group(0) @binding(6) var target_: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(7) var<uniform> look: LookUniform;
-struct Step { weight: vec4f } // glare, contrast of this level against the next, glare of the next
+struct Step { weight: vec4f }
 @group(0) @binding(8) var<uniform> step_: Step;
 
-// look.m1.w = display peak / paper white (engine/gpu/look.ts), q2.w is the map's limit.
 fn given(c: vec3f) -> vec3f {
   let most = select(look.m1.w,look.q2.w,look.q2.w > 0.);
   return c*min(1.,most/max(max(c.r,max(c.g,c.b)),1e-30));
@@ -58,7 +53,6 @@ fn down(@builtin(global_invocation_id) id: vec3u) {
   textureStore(target_,id.xy,.25*sum);
 }
 
-// `source` holds this level (mip 0) and the next (mip 1); `above` the sum so far.
 @compute @workgroup_size(8,8)
 fn up(@builtin(global_invocation_id) id: vec3u) {
   let dims = textureDimensions(target_);
@@ -66,7 +60,6 @@ fn up(@builtin(global_invocation_id) id: vec3u) {
   let uv = (vec2f(id.xy)+.5)/vec2f(dims);
   let here = textureLoad(source,id.xy,0);
   let next = textureSampleLevel(source,linear,uv,1.);
-  // Glare is enlarged by four taps half a dot apart (a quadratic spline): one tap leaves the corners of the dots. Contrast by one, as ever.
   let first_ = step_.weight.z > 0.;
   let d = .5/vec2f(select(textureDimensions(above),textureDimensions(source,1),first_));
   var wide = vec3f(0);

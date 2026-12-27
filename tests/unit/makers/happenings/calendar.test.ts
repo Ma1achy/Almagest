@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { direction, faceOf } from '../../../../src/core/math/cube';
 import { convertVector, universeFrame, type Vec3 } from '../../../../src/core/camera/frames';
-import type { V3 } from '../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../src/core/light/sunlight';
 import { systemFrames } from '../../../../src/engine/worlds/scene';
 import { placed, systemFrame } from '../../../../src/engine/worlds/system/index';
 import { HappeningCalendar, NOBODY } from '../../../../src/makers/happenings/calendar';
@@ -40,7 +40,7 @@ describe('one date however it is asked', () => {
     }
   }, 60_000);
   it('a part of the ground asked alone has what the whole world has there', () => {
-    const area = { middle: direction(4, 0.17, -0.04), radiusM: 1.8e6 }, chord = (p: V3) => Math.hypot(...p.map((x, k) => x - area.middle[k]!)) * plain.radiusM;
+    const area = { middle: direction(4, 0.17, -0.04), radiusM: 1.8e6 }, chord = (p: Vector3) => Math.hypot(...p.map((x, k) => x - area.middle[k]!)) * plain.radiusM;
     for (const [law, years] of [[quakes(plain, everywhere(0.0003)), 1n], [LAWS.fall, 200n], [LAWS.eruption, 20n]] as const) {
       const span = { from: 0n, to: years * YEAR };
       const within = all(law, span).filter(h => chord(h.onGround!) <= area.radiusM);
@@ -107,9 +107,9 @@ describe('what follows', () => {
 
 describe('the sky by its motion', () => {
   it('up on the ground\'s axes is up where the ground is drawn', () => {
-    const t = 5n * DAY + 12345n, scene = placed(system, systemFrame(system, universeFrame(), [0, 0, 0]), t, null), sphere = scene.spheres.find(s => s.id === 'earth')!, d: V3 = [0.48, 0.6, 0.64], ground = systemFrames(scene).solid.find(s => s.frame.id.endsWith('/earth'))!.ground;
-    const drawn = convertVector(d.map(x => x * 1000) as Vec3, ground, scene.frame), sun = scene.spheres.find(s => s.id === 'sun')!, toSun = sun.position.map((x, k) => x - sphere.position[k]!) as V3;
-    const at = places(system, t), own = at.get('sun')!.map((x, k) => x - at.get('earth')![k]!) as V3, up = upAt(system, world, d, t), cos = (a: readonly number[], b: readonly number[]) => a.reduce((s, x, k) => s + x * b[k]!, 0) / Math.hypot(...a) / Math.hypot(...b);
+    const t = 5n * DAY + 12345n, scene = placed(system, systemFrame(system, universeFrame(), [0, 0, 0]), t, null), sphere = scene.spheres.find(s => s.id === 'earth')!, d: Vector3 = [0.48, 0.6, 0.64], ground = systemFrames(scene).solid.find(s => s.frame.id.endsWith('/earth'))!.ground;
+    const drawn = convertVector(d.map(x => x * 1000) as Vec3, ground, scene.frame), sun = scene.spheres.find(s => s.id === 'sun')!, toSun = sun.position.map((x, k) => x - sphere.position[k]!) as Vector3;
+    const at = places(system, t), own = at.get('sun')!.map((x, k) => x - at.get('earth')![k]!) as Vector3, up = upAt(system, world, d, t), cos = (a: readonly number[], b: readonly number[]) => a.reduce((s, x, k) => s + x * b[k]!, 0) / Math.hypot(...a) / Math.hypot(...b);
     expect(cos(up, own)).toBeCloseTo(cos(drawn, toSun), 6);
   });
   it('eclipses are two to five a year when the moon\'s way is tilted, none are missed, each lasts hours', () => {

@@ -1,52 +1,38 @@
-/** Lens or telescope, filter, sensor and mount. A phone, a camera and a space telescope are settings of these, never other code. */
 import { clamp, curve, spectrum, times, type Spectrum } from './light';
 import { pow } from '../universe/det';
 
 export interface Optics {
   apertureM: number; focalM: number;
-  /** Width of the hidden middle over the aperture. */
   obstruction?: number;
-  /** Share of light passed by glass and mirrors. */
   transmission: number | Spectrum;
   vanes?: { count: number; widthM: number; turnDeg?: number };
-  /** Straight edges of a stopped-down diaphragm; none: round. */
   blades?: { count: number; turnDeg?: number };
-  /** Blur of the lens itself on the sensor, one standard deviation each way, micrometres. */
   blurUm: number;
-  /** Width of the disc an error of focus makes on the sensor, micrometres. */
   defocusUm?: number;
-  /** Stops lost in the far corner beyond the cos^4 law. */
   cornerStops?: number;
-  /** Straight lines stay straight (all here); the picture is wide enough for cos^4 to matter. */
   wide?: boolean;
 }
-export interface Gain { label: string; /** Electrons, one standard deviation. */ readE: number; /** Electrons before a pixel is full. */ fullE: number; /** Electrons for each step of the number written. */ ePerStep: number }
+export interface Gain { label: string;   readE: number;   fullE: number;   ePerStep: number }
 export interface Sensor {
   name: string; width: number; height: number; pixelUm: number;
   /** Electrons for each photon: one curve, or red, green and blue behind a Bayer pattern (RGGB). */
   qe: readonly [Spectrum] | readonly [Spectrum, Spectrum, Spectrum];
   gains: readonly [Gain, ...Gain[]];
   bits: number; offset: number;
-  /** Dark current, electrons a second and pixel at `darkAtC`; doubles every `darkDoublesC` degrees. */
   darkE: number; darkAtC: number; darkDoublesC: number;
-  /** Kept at this temperature by a cooler. */
   cooledC?: number;
-  /** Spread from pixel to pixel in answer to light; flat frames take most of it out. */
   uneven?: number;
 }
-export interface Mount { kind: 'fixed' | 'tracked' | 'space'; /** Wander about the right place, one standard deviation each way. */ errorArcsec?: number; driftArcsecPerMin?: number }
+export interface Mount { kind: 'fixed' | 'tracked' | 'space';   errorArcsec?: number; driftArcsecPerMin?: number }
 export interface Gear { name: string; optics: Optics; sensor: Sensor; mount: Mount; filter?: { name: string; through: Spectrum }; longestS: number }
 
 const B = curve([[380, .1], [400, .35], [420, .62], [440, .82], [460, .85], [480, .72], [500, .42], [520, .18], [540, .08], [560, .04], [650, .03], [700, .05], [760, .15], [820, .3], [900, .22], [1000, .08], [1100, 0]]);
 const G = curve([[380, .03], [420, .06], [440, .08], [460, .15], [480, .4], [500, .7], [520, .95], [530, 1], [540, .98], [560, .86], [580, .6], [600, .3], [620, .15], [650, .08], [700, .12], [760, .2], [820, .3], [900, .22], [1000, .08], [1100, 0]]);
 const R = curve([[380, .03], [420, .06], [440, .04], [540, .06], [560, .12], [580, .55], [600, .85], [610, .87], [620, .85], [640, .76], [660, .66], [680, .58], [700, .52], [760, .42], [820, .32], [900, .22], [1000, .08], [1100, 0]]);
-/** What a stock camera's window lets through: a quarter of H-alpha. */
 export const STOCK_WINDOW = spectrum(curve([[380, 0], [410, .85], [430, .95], [590, .95], [610, .85], [630, .62], [656, .27], [680, .1], [700, .02], [710, 0]]));
-/** A window that keeps H-alpha and stops the infrared. */
 export const CLEAR_WINDOW = spectrum(curve([[380, 0], [400, .9], [420, .97], [680, .97], [700, .5], [710, 0]]));
-/** Red, green and blue with a peak in green. The shapes are typical of today's Bayer filters (read off makers' plots from memory): ESTIMATE. */
+// source: ESTIMATE, typical Bayer filter curves
 export const bayer = (peak: number, window: Spectrum) => [R, G, B].map(f => times(spectrum(f), window).map(x => x * peak)) as unknown as [Spectrum, Spectrum, Spectrum];
-/** Silicon behind glass, by its peak. */
 export const silicon = (peak: number, thick = false) => spectrum(curve(([[320, .3], [350, .5], [400, .78], [450, .92], [500, .98], [550, 1], [600, .99], [650, .95], [700, .88], [750, .78], [800, .66], [850, .53], [900, .38], [950, .22], [1000, .09], [1100, 0]] as const)
   .map(([nm, q]) => [nm, peak * (thick && nm > 600 ? pow(q, .25) : q)] as const)));
 export const box = (from: number, to: number, share = 1) => spectrum(nm => share * clamp((nm + 5 - from) / 10, 0, 1) * clamp((to - nm + 5) / 10, 0, 1));
@@ -57,15 +43,12 @@ export function area(o: Optics) {
   return Math.PI / 4 * d * d * (1 - e * e) - (o.vanes ? o.vanes.count * o.vanes.widthM * d * (1 - e) / 2 : 0);
 }
 export const fNumber = (o: Optics) => o.focalM / o.apertureM;
-/** Arc seconds a pixel in the middle. */
 export const pixelArcsec = (g: Gear) => g.sensor.pixelUm * 1e-6 / g.optics.focalM * 648000 / Math.PI;
 export const fieldDeg = (g: Gear): [number, number] => [g.sensor.width, g.sensor.height].map(n => 2 * Math.atan(n * g.sensor.pixelUm * 1e-6 / 2 / g.optics.focalM) * 180 / Math.PI) as [number, number];
-/** Electrons for each photon at the front of the lens, red, green, blue or one. */
 export function answer(g: Gear): Spectrum[] {
   const t = g.optics.transmission;
   return g.sensor.qe.map(q => q.map((x, i) => x * (typeof t === 'number' ? t : t[i]!) * (g.filter?.through[i] ?? 1)));
 }
-/** Dark current in the field, electrons a second and pixel. An uncooled sensor runs `warm` degrees over the air. */
 export const darkRate = (s: Sensor, airC: number, warm = 8) => s.darkE * pow(2, ((s.cooledC ?? airC + warm) - s.darkAtC) / s.darkDoublesC);
 
 const FULL_FRAME: Sensor = {
@@ -74,7 +57,7 @@ const FULL_FRAME: Sensor = {
   bits: 14, offset: 512, darkE: .06, darkAtC: 20, darkDoublesC: 6, uneven: .005,
 };
 const lens = (focalMm: number, f: number, blurUm: number, transmission = .85, cornerStops = 1): Optics => ({ focalM: focalMm / 1000, apertureM: focalMm / 1000 / f, transmission, blurUm, cornerStops, wide: true });
-/** Starting points. Sensor numbers are typical published measurements rounded by us (ESTIMATE); put in your own where you have them. */
+// source: ESTIMATE, rounded published sensor specs
 export const GEAR = {
   phone: {
     name: 'Phone, main camera', optics: { ...lens(6.9, 1.8, .9, .8, 1), }, longestS: 30, mount: { kind: 'fixed' },

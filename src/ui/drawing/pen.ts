@@ -1,10 +1,8 @@
 import { SCREEN, Shape, type FlatPoint, type FlatScene } from '../../engine/debug-picture/scene';
 import { measure, plain } from './screen';
 
-/** Lines and marks lie behind boxes and letters, and a ground behind them all: how far back, 0 to 1. */
 const MIDDLE = .5, BACK = 1;
 
-/** Writes on the picture's own plane, in the interface's dots from its upper left corner. */
 export class FlatPen {
   constructor(private readonly out: FlatScene, readonly w: number, readonly h: number, private readonly dotPx: number) {}
   private at(x: number, y: number, back: number): FlatPoint { return [x * this.dotPx, y * this.dotPx, back]; }
@@ -30,7 +28,6 @@ export class FlatPen {
     for (let i = 0; i < n; i++) this.line(...on(i), ...on(i + 1), colour);
   }
 
-  /** `y` is the top of the capitals. */
   text(text: string, x: number, y: number, colour: number) {
     this.out.text(SCREEN, this.at(Math.round(x), Math.round(y), 0), plain(text), colour, 0, 0, this.dotPx);
   }

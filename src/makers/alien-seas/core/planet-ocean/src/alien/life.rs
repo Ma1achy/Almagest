@@ -1,23 +1,17 @@
-//! Everything alive in one scene, ready to be asked by the underwater tracer: what a line of sight meets, what stands between a place and
-//! the light, and the light that living things give. The tracer (`makers/alien-seas/core/planet-ocean/src/dive/trace.rs`) asks through a handful of calls and draws exactly as
-//! before when there is no `Life`.
 use super::mesh::*; use crate::{core::*, dive::{floor::lumps, light::*}}; use planet_water::noise::{cells, grad3, hash, unit as frac};
 use std::{f32::consts::{PI, TAU}, sync::Arc};
-// ---- what bodies are made of ----
 /// A pigment: middle of its band and half width, nm, and strength against the pale tissue that carries it.
 #[derive(Clone, Copy, Debug)] pub struct Dye(pub f32, pub f32, pub f32);
-/// Light sent back by thick tissue and let through by a film of it (Kubelka and Munk 1931: R = 1 + x - sqrt(x2 + 2x), x = absorbed over scattered).
+/// source: Kubelka & Munk (1931)
 pub fn flesh(b: &Bands, dyes: &[Dye], base: f32, film: f32) -> (S, S) { let k = |l: f32| base + dyes.iter().map(|d| d.2 * (-((l - d.0) / d.1).powi(2)).exp()).sum::<f32>(); (b.mean(|l| { let x = k(l); 0.96 * (1.0 + x - (x * x + 2.0 * x).sqrt()) }), b.mean(|l| 0.62 * (-k(l) * film).exp())) }
 #[derive(Clone, Copy, PartialEq, Debug)] pub enum Marks { Mottle, Bands, Spots, Ribs, Lines, Eye }
 #[derive(Clone, Debug)]
-pub struct Hide { /** two tissues and how they share the surface */ pub a: S, pub b: S, pub marks: Marks, /** size of the marks, m */ pub size: f32, /** share of b, 0..1 */ pub much: f32, /** light through where thin */ pub thru: S, /** relief: size, m, and depth over size */ pub grain: f32, pub deep: f32, pub shine: f32, pub width: f32, /** 0: solid. Else a jelly: scattering depth across the skin seen head on */ pub clear: f32, /** light of its own, radiance over starlight on a white card */ pub glow: S, /** settled dust, by how much a face looks up */ pub dust: f32, /** size of the cups or scales it is built of, m; 0: none */ pub cups: f32, /** pale side below, 0..1, where the second coordinate runs from belly to back */ pub under: f32, /** old wounds and rings left by what held on, 0..1 */ pub scar: f32, /** how far light creeps inside, 0..1: softens the edge of shade, red most */ pub soft: f32, /** built up in layers: the first coordinate is when, the second how alive */ pub grown: bool, /** what covers it where it is bare */ pub turf: S }
+pub struct Hide {   pub a: S, pub b: S, pub marks: Marks, /** size of the marks, m */ pub size: f32, /** share of b, 0..1 */ pub much: f32,   pub thru: S, /** relief: size, m, and depth over size */ pub grain: f32, pub deep: f32, pub shine: f32, pub width: f32,   pub clear: f32,   pub glow: S,   pub dust: f32, /** size of the cups or scales it is built of, m; 0: none */ pub cups: f32, /** pale side below, 0..1, where the second coordinate runs from belly to back */ pub under: f32, /** old wounds and rings left by what held on, 0..1 */ pub scar: f32, /** how far light creeps inside, 0..1: softens the edge of shade, red most */ pub soft: f32,   pub grown: bool,   pub turf: S }
 impl Hide { pub fn new(a: (S, S), b: (S, S)) -> Hide { Hide { a: a.0, b: b.0, marks: Marks::Mottle, size: 0.05, much: 0.4, thru: a.1, grain: 0.004, deep: 0.25, shine: 0.02, width: 0.35, clear: 0.0, glow: [0.0; N], dust: 0.0, cups: 0.0, under: 0.0, scar: 0.0, soft: 0.0, grown: false, turf: [0.0; N] } } }
-/// One copy of a shape.
-#[derive(Clone)] pub struct Inst { pub m: Place, pub mesh: u32, pub id: u32, /** brightness of its hide */ pub tone: f32, /** strength of its own light now */ pub glow: f32 }
-#[derive(Clone, Copy)] pub struct Hit { pub t: f32, pub p: V3, /** turned to the eye */ pub n: V3, pub face: V3, pub local: V3, pub q: Q, pub hide: u16, pub inst: u32 }
+#[derive(Clone)] pub struct Inst { pub m: Place, pub mesh: u32, pub id: u32,   pub tone: f32,   pub glow: f32 }
+#[derive(Clone, Copy)] pub struct Hit { pub t: f32, pub p: V3,   pub n: V3, pub face: V3, pub local: V3, pub q: Q, pub hide: u16, pub inst: u32 }
 /// A small source: place, light at 1 m over starlight on a card.
-#[derive(Clone, Copy, Debug)] pub struct Ember { pub p: V3, pub i: S, /** half width of what shines, m; 0: nothing to see but a point */ pub r: f32, /** drawn as a point */ pub seen: bool }
-/// Where triangle i of m is met: distance and the two shares.
+#[derive(Clone, Copy, Debug)] pub struct Ember { pub p: V3, pub i: S, /** half width of what shines, m; 0: nothing to see but a point */ pub r: f32,   pub seen: bool }
 #[inline] pub fn cut(m: &Mesh, i: u32, o: V3, d: V3) -> Option<(f32, f32, f32)> { let [a, b, c] = m.f[i as usize].map(|k| m.p[k as usize]); let (e, f) = (add(b, a, -1.0), add(c, a, -1.0)); let p = cross(d, f); let det = dot(e, p); if det.abs() < 1e-14 { return None; } let k = 1.0 / det; let s = add(o, a, -1.0); let u = dot(s, p) * k; if !(-1e-5..=1.00001).contains(&u) { return None; } let q = cross(s, e); let v = dot(d, q) * k; if v < -1e-5 || u + v > 1.00001 { return None; } let t = dot(f, q) * k; if t > 0.0 { Some((t, u, v)) } else { None } }
 #[derive(Default)] pub struct Life { pub meshes: Vec<Arc<Mesh>>, pub hides: Vec<Hide>, pub inst: Vec<Inst>, tree: Tree, pub embers: Vec<Ember>, glow: Option<Glow>, sky: Option<Open>, sun: Option<SunMap>, /** seconds */ pub t: f32, /** how far past the last source living light is still stored, m; 0: 5 */ pub reach: f32 }
 impl Life {
@@ -28,33 +22,23 @@ impl Life {
     pub fn triangles(&self) -> (usize, usize) { (self.meshes.iter().map(|m| m.f.len()).sum(), self.inst.iter().map(|i| self.meshes[i.mesh as usize].f.len()).sum()) }
     pub fn bytes(&self) -> usize { self.meshes.iter().map(|m| m.p.len() * 40 + m.f.len() * 14 + m.tree.n.len() * 32 + m.tree.o.len() * 4).sum::<usize>() + self.inst.len() * 72 + self.tree.n.len() * 32 }
     fn boxed(&self, i: &Inst) -> (V3, V3) { let (l, h) = self.meshes[i.mesh as usize].bound(); let mut r = ([f32::MAX; 3], [f32::MIN; 3]); for k in 0..8 { let p = i.m.out([if k & 1 == 0 { l[0] } else { h[0] }, if k & 2 == 0 { l[1] } else { h[1] }, if k & 4 == 0 { l[2] } else { h[2] }]); r = (lo(r.0, p), hi(r.1, p)); } r }
-    /// Must be called once everything stands: tree over copies, openness, shadows, stored living light. `place` turns a point into the spot where the sun ray through it met the surface.
     pub fn ready(&mut self, sun: Option<(V3, [f32; 2])>, eye: V3, water: &Water, floor: &(dyn Fn(V3, V3) -> f32 + Sync), reach: f32) {
         let b: Vec<_> = self.inst.iter().map(|i| self.boxed(i)).collect(); self.tree = Tree::new(&b, 1); self.sky = Some(Open::new(self, eye, reach, floor)); if !self.inst.is_empty() { if let Some((s, lean)) = sun { self.sun = Some(SunMap::new(self, s, lean, eye, reach)); } } if !self.embers.is_empty() { self.glow = Some(Glow::new(&self.embers, water, self.reach)); }
     }
-    /// The tree over copies and the store of living light alone, for a tracer that finds its own shade (`isle`).
     pub fn stand(&mut self, water: &Water) { let b: Vec<_> = self.inst.iter().map(|i| self.boxed(i)).collect(); self.tree = Tree::new(&b, 1); if !self.embers.is_empty() { self.glow = Some(Glow::new(&self.embers, water, self.reach)); } }
-    /// Takes in all of another scene of life; `stand` or `ready` must follow.
     pub fn join(&mut self, o: Life) { let (m, h) = (self.meshes.len() as u32, self.hides.len() as u16); self.hides.extend(o.hides); for a in o.meshes { let mut a = Arc::try_unwrap(a).unwrap_or_else(|a| (*a).clone()); for x in a.h.iter_mut() { *x += h; } self.meshes.push(Arc::new(a)); } self.inst.extend(o.inst.into_iter().map(|mut i| { i.mesh += m; i })); self.embers.extend(o.embers); }
-    /// Boxes and triangles looked at by one line of sight.
     pub fn tally(&self, o: V3, d: V3, far: f32) -> (usize, usize) { let far = self.first(o, d, far).map_or(far, |h| h.t); let (mut b, mut t) = (0, 0); let top = self.tree.tally(o, d, far, &mut |k| { let i = &self.inst[k as usize]; b += self.meshes[i.mesh as usize].tree.tally(i.m.home(o), i.m.back(d), far / i.m.s, &mut |_| t += 1); }); (top + b, t) }
-    /// First thing met.
     pub fn first(&self, o: V3, d: V3, far: f32) -> Option<Hit> {
         let mut best: Option<(f32, u32, u32, f32, f32)> = None; self.tree.walk(o, d, far, &mut |k, far| { let i = &self.inst[k as usize]; let m = &self.meshes[i.mesh as usize]; let (a, b) = (i.m.home(o), i.m.back(d)); let mut near = far / i.m.s; m.tree.walk(a, b, near, &mut |t, f| { if let Some((x, u, v)) = cut(m, t, a, b) { if x < f && x * i.m.s > 1e-4 { best = Some((x * i.m.s, k, t, u, v)); near = x; return x; } } f }); near * i.m.s });
         let (t, k, f, u, v) = best?; let i = &self.inst[k as usize]; let m = &self.meshes[i.mesh as usize]; let c = m.f[f as usize].map(|x| x as usize); let w = [1.0 - u - v, u, v]; let mut n = [0f32; 3]; let mut q = [0f32; 4]; let mut l = [0f32; 3]; let at = if m.r.is_empty() { &m.p } else { &m.r }; for j in 0..3 { n = add(n, m.n[c[j]], w[j]); l = add(l, at[c[j]], w[j]); for z in 0..4 { q[z] += m.q[c[j]][z] * w[j]; } } let face = unit(i.m.turn(cross(add(m.p[c[1]], m.p[c[0]], -1.0), add(m.p[c[2]], m.p[c[0]], -1.0)))); let mut n = unit(i.m.turn(n)); let face = if dot(face, d) > 0.0 { mul(face, -1.0) } else { face }; if dot(n, face) < 0.0 { n = mul(n, -1.0); } if dot(n, d) > -0.02 { n = unit(add(n, d, -(dot(n, d) + 0.03))); }
         Some(Hit { t, p: add(o, d, t), n, face, local: mul(l, i.m.s), q, hide: m.h[f as usize], inst: k })
     }
-    /// Share of light that passes from o along d as far as `far`: solid parts stop it, films dim it, jelly hardly.
     pub fn through(&self, o: V3, d: V3, far: f32) -> f32 {
         let mut left = 1f32; self.tree.walk(o, d, far, &mut |k, far| { let i = &self.inst[k as usize]; let m = &self.meshes[i.mesh as usize]; let (a, b) = (i.m.home(o), i.m.back(d)); m.tree.walk(a, b, far / i.m.s, &mut |t, f| { if let Some((x, _, _)) = cut(m, t, a, b) { if x * i.m.s > 2e-3 && x < f { let h = &self.hides[m.h[t as usize] as usize]; let thin = m.q[m.f[t as usize][0] as usize][2]; left *= if h.clear > 0.0 { 0.93 } else { 0.32 * thin }; if left < 0.02 { left = 0.0; return -1.0; } } } f }); if left <= 0.0 { -1.0 } else { far } }); left
     }
-    /// Sunlight left at p after all life above it. Near the eye by a ray, else from the stored map.
     pub fn sunlit(&self, p: V3, sun: V3, near: bool) -> f32 { if near { let m = if let Some(s) = &self.sun { s.read(add(p, sun, 4.0)) } else { 1.0 }; if m < 0.02 { 0.0 } else { m * self.through(p, sun, 4.0) } } else { self.sun.as_ref().map_or(1.0, |s| s.read(p)) } }
-    /// Share of the light from above left at p.
     pub fn open(&self, p: V3) -> f32 { self.sky.as_ref().map_or(1.0, |s| s.read(p)) }
-    /// Living light falling on a face turned to n, and on a grain (n: None) at p.
     pub fn alight(&self, p: V3, n: Option<V3>, w: &Water) -> S { self.glow.as_ref().map_or([0.0; N], |g| g.on(&self.embers, p, n, w)) }
-    /// Tissue at a hit: light sent back, light let through, normal with its relief, shine, own light.
     pub fn skin(&self, h: &Hit, fp: f32) -> (S, S, V3, f32, f32, S) {
         let i = &self.inst[h.inst as usize]; let k = &self.hides[h.hide as usize]; let l = h.local; let s = i.id ^ 0x51; let noise = |z: f32, q: u32| { let f = smooth(0.7, 0.25, fp / z); if f > 0.0 { f * grad3(l[0] / z, l[1] / z, l[2] / z, s ^ q) } else { 0.0 } };
         let wob = noise(k.size * 1.7, 1) + 0.5 * noise(k.size * 0.6, 2); let v = match k.marks { Marks::Mottle => 0.5 + 0.9 * wob, Marks::Bands => 0.5 + 0.5 * (h.q[0] / k.size * TAU + 1.6 * wob).sin(), Marks::Ribs => 0.5 + 0.5 * (h.q[1] / k.size * TAU + 0.5 * wob).cos(), Marks::Lines => { let g = (noise(k.size, 3)).abs(); smooth(0.10, 0.02, g) } Marks::Eye => smooth(0.20, 0.17, h.q[0]).max(smooth(0.33, 0.40, h.q[0])), Marks::Spots => { let u = k.size; let a = cells(l[0] / u + 0.31 * l[2] / u, l[1] / u + 0.77 * l[2] / u, s, 0); smooth(0.42, 0.30, a.0 + 0.15 * wob) } };
@@ -66,11 +50,10 @@ impl Life {
         if k.cups > 0.0 { let u = k.cups; let f = smooth(0.42, 0.12, fp / u); if f > 0.0 { let g = |p: V3| (lumps(p, u, s ^ 9, 0.30, 0.52).0 / u).clamp(-0.22, 0.22); let c = g(l); let e = 0.12 * u; let q = i.m.turn([(g(add(l, [e, 0.0, 0.0], 1.0)) - c) * 8.3, (g(add(l, [0.0, e, 0.0], 1.0)) - c) * 8.3, (g(add(l, [0.0, 0.0, e], 1.0)) - c) * 8.3]); let q = add(q, n, -dot(q, n)); n = unit(add(n, q, 0.34 * f)); a = sk(a, mix(1.0, 1.06 - 1.5 * (c + 0.05).max(0.0), f)); } }
         (a, sk(k.thru, h.q[2] * i.tone.min(1.1)), n, k.shine, k.width, sk(k.glow, h.q[3] * i.glow))
     }
-    /// How far light creeps inside this hide, by band: long waves farthest (the shape is OURS; measured light in coral tissue is spread by the pale skeleton below it).
+    /// source: ESTIMATE, wavelength creep shape
     pub fn soft(&self, h: &Hit) -> f32 { self.hides[h.hide as usize].soft }
     pub fn clear(&self, h: &Hit) -> f32 { self.hides[h.hide as usize].clear }
 }
-/// Openness to the light from above, on a coarse grid round the eye.
 struct Open { lo: V3, cell: V3, n: [usize; 3], d: Vec<f32> }
 fn grid(lo: V3, cell: V3, n: [usize; 3], d: &[f32], p: V3) -> f32 { let q = [0, 1, 2].map(|a| ((p[a] - lo[a]) / cell[a]).clamp(0.0, n[a] as f32 - 1.001)); let i = q.map(|x| x as usize); let f = [q[0] - i[0] as f32, q[1] - i[1] as f32, q[2] - i[2] as f32]; let mut r = 0.0; for k in 0..8 { let c = [k & 1, k >> 1 & 1, k >> 2]; let w = (0..3).map(|a| if c[a] == 1 { f[a] } else { 1.0 - f[a] }).product::<f32>(); r += w * d[((i[2] + c[2]) * n[1] + i[1] + c[1]) * n[0] + i[0] + c[0]]; } r }
 impl Open {
@@ -78,14 +61,12 @@ impl Open {
         par(&mut d, n[0], |row, out| { let (j, k) = (row % n[1], row / n[1]); for (i, o) in out.iter_mut().enumerate() { let h = hash(i as i32, j as i32, k as i32, 3); let mut s = 0.0; let m = 7; for q in 0..m { let mu: f32 = 1.0 - 0.62 * (q as f32 + 0.5) / m as f32; let a = TAU * (0.618 * q as f32 + frac(h)); let sn = (1.0 - mu * mu).sqrt(); let p = [0, 1, 2].map(|a| lo[a] + cell[a] * ([i, j, k][a] as f32 + 0.8 * (frac(hash(h as i32, q, a as i32, 1)) - 0.5))); let d = [sn * a.cos(), sn * a.sin(), mu]; let g = floor(p, d); if g > 0.0 { s += g * l.through(p, d, 30.0); } } *o = 0.03 + 0.97 * s / m as f32; } }); Open { lo, cell, n, d } }
     fn read(&self, p: V3) -> f32 { let e = [0, 1].map(|a| { let u = (p[a] - self.lo[a]) / (self.cell[a] * (self.n[a] - 1) as f32); smooth(-0.15, 0.0, u) * smooth(1.15, 1.0, u) }); if p[2] > self.lo[2] + self.cell[2] * (self.n[2] - 1) as f32 { return 1.0; } mix(1.0, grid(self.lo, self.cell, self.n, &self.d, p), e[0] * e[1]) }
 }
-/// How much sunlight is left below each place on the surface, at a row of depths: shadows in open water, for the dark beams.
 struct SunMap { c: [f32; 2], half: f32, n: usize, lean: [f32; 2], top: f32, step: f32, d: Vec<[f32; 16]> }
 impl SunMap {
     fn new(l: &Life, sun: V3, lean: [f32; 2], eye: V3, reach: f32) -> SunMap { let b = l.tree.n[0]; let c = [eye[0] - lean[0] * eye[2], eye[1] - lean[1] * eye[2]]; let (n, half) = (640usize, reach); let top = b.hi[2] + 0.05; let step = (top - b.lo[2].max(eye[2] - reach)).max(0.1) / 15.0; let mut d = vec![[1f32; 16]; n * n];
         par(&mut d, n, |j, row| for (i, o) in row.iter_mut().enumerate() { let u = [c[0] + half * (2.0 * (i as f32 + 0.5) / n as f32 - 1.0), c[1] + half * (2.0 * (j as f32 + 0.5) / n as f32 - 1.0)]; let at = |z: f32| [u[0] + lean[0] * z, u[1] + lean[1] * z, z]; let mut left = 1.0; for k in 1..16 { if left > 0.0 { left *= l.through(at(top - step * k as f32), sun, step / sun[2]); } o[k] = left; } }); SunMap { c, half, n, lean, top, step, d } }
     fn read(&self, p: V3) -> f32 { let u = [p[0] - self.lean[0] * p[2], p[1] - self.lean[1] * p[2]]; let q = [0, 1].map(|a| ((u[a] - self.c[a]) / self.half + 1.0) * 0.5 * self.n as f32 - 0.5); let m = self.n as f32 - 1.001; if q[0] < 0.0 || q[1] < 0.0 || q[0] >= m || q[1] >= m { return 1.0; } let z = ((self.top - p[2]) / self.step).clamp(0.0, 14.999); let (i, j, k) = (q[0] as usize, q[1] as usize, z as usize); let (f, g, h) = (q[0] - i as f32, q[1] - j as f32, z - k as f32); let r = |i: usize, j: usize| { let t = &self.d[j * self.n + i]; t[k] + (t[k + 1] - t[k]) * h }; (r(i, j) * (1.0 - f) + r(i + 1, j) * f) * (1.0 - g) + (r(i, j + 1) * (1.0 - f) + r(i + 1, j + 1) * f) * g }
 }
-/// Living light stored in cells: far sources from the store, near ones one by one, one share handed to the other without a step.
 struct Glow { lo: V3, cell: f32, n: [usize; 3], d: Vec<(S, V3)>, near: Vec<Vec<u32>> }
 fn fall(w: &Water, r2: f32) -> S { let r = r2.sqrt(); let k = 1.0 / r2; each(|i| k * exp(-w.k[i] * r)) }
 impl Glow {
@@ -98,9 +79,7 @@ impl Glow {
         for k in &self.near[(i[2] * self.n[1] + i[1]) * self.n[0] + i[0]] { let q = &e[*k as usize]; let v = add(q.p, p, -1.0); let r2 = dot(v, v); let share = 1.0 - smooth(1.2, 2.0, r2.sqrt() / self.cell); if share <= 0.0 { continue; } let r2 = r2.max((q.r * q.r).max(4e-4)); let c = match n { None => 1.0, Some(n) => (dot(v, n) / r2.sqrt()).max(0.0) }; if c > 0.0 { r = sa(r, sm(fall(w, r2), q.i), share * c); } } r
     }
 }
-// ---- light made by living things, in numbers ----
 /// Photons a second, all round, into light at 1 m over starlight on a card, by band. `flux`: starlight on a card above the water, W/m2 between 400 and 700 nm.
-/// One photon at 480 nm carries 4.1e-19 J. The curve is a Gaussian of the measured widths (peaks 440 to 506 nm in most sea animals; bacteria near 490).
 pub fn photons(b: &Bands, rate: f32, peak: f32, half: f32, flux: f32) -> S { let w = (b.hi - b.lo) / N as f32; let e = b.mean(|l| (-((l - peak) / (0.601 * half)).powi(2)).exp()); let all: f32 = e.iter().sum::<f32>() * w; let watt = rate * 1.986e-16 / peak / (4.0 * PI); let star = flux / (b.hi - b.lo); each(|i| e[i] * watt / all.max(1e-9) / star) }
 #[cfg(test)]
 mod tests { use super::*; use planet_water::{Record, SEA};

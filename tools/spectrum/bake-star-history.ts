@@ -1,4 +1,3 @@
-// Bake the census galaxies of makers/galaxy/physics/stars/star-history.ts: npx vite-node tools/spectrum/bake-star-history.ts
 import { writeFileSync } from 'node:fs';
 import { drawPool } from '../../src/makers/galaxy/catalogue/census-history-pool';
 import { BAKED_STEP, FIELDS, HEAD } from '../../src/makers/galaxy/physics/stars/star-history';

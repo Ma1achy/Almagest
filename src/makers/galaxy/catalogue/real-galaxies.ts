@@ -1,24 +1,3 @@
-// Real, well-observed galaxies expressed through the existing parameters.
-// Each galaxy is a set of literature MEASUREMENTS in physical units (with
-// arXiv IDs), converted once to the scene's dimensionless parameters. Nothing
-// here is fitted to the images the comparison harness uses
-// (tools/real-galaxies/). There are no galaxy-id branches anywhere in the
-// engine: a real galaxy is only a parameter set.
-//
-// Three kinds of value appear below:
-//  - measured: copied from the cited paper (abstract unless noted "body");
-//  - derived: a fixed conversion of measured values (geometry, mass ratios);
-//  - free: no literature counterpart. Set by the class rules in FREE_BY_CLASS
-//    before any comparison render, never tuned against the sheets.
-// Engine-solved values (pitch request, knots, dust) are constants here so
-// loading a preset costs nothing; real-galaxies.test.ts re-solves and locks
-// them, so they cannot drift silently.
-//
-// Sky frame. The orbit camera images (right, down) with north up and east
-// left. At paDeg = 0 the disc +x axis points west and +y (the near side)
-// south, so the major axis lies at sky PA 90 - paDeg and the +x end at
-// PA 270 - paDeg. The emitter spins about -winding z, which makes the +x end
-// recede for winding +1. Arms trail by construction.
 import { lightFor } from '../physics/galaxy-model';
 import { SCENE_RD } from '../../../core/math/dynamics-units';
 import type { GalaxyScenarioSpec } from '../presets/index';
@@ -27,73 +6,47 @@ import type { ObsState, ProceduralGalaxyParams } from '../types';
 const DEG = Math.PI / 180;
 const ARCSEC = DEG / 3600;
 
-/** Literature measurements of one galaxy, in physical units. */
 export interface MeasuredGalaxy {
   id: string;
   label: string;
-  /** NGC (or PGC) number; also the scene seed. */
   catalogueNumber: number;
-  /** J2000 centre, deg. */
   raDeg: number;
   decDeg: number;
   distanceMpc: number;
-  /** Observed total B magnitude and B-V colour (comparison only). */
   totalBMag?: number;
   bMinusV?: number;
-  /** Disc inclination, deg (0 = face-on). */
   inclinationDeg: number;
-  /** Sky position angle of the receding major-axis end, deg N through E. */
   recedingPaDeg: number;
-  /** Sky PA of the near side of the minor axis, deg. */
   nearSidePaDeg: number;
   stellarMassMsun: number;
-  /** Bulge stellar mass over total stellar mass. */
   bulgeMassFraction: number;
   bulgeSersicN: number;
   bulgeReKpc: number;
-  /** Share of the bulge mass in a boxy/peanut (bar) component. */
   boxyPeanutShare: number;
   discScaleLengthKpc: number;
-  /** Thin-disc exponential scale height, kpc. */
   discScaleHeightKpc: number;
-  /** Stellar-halo share of the total light. */
   haloLightFraction: number;
-  /** Bar half-length (kpc) and the sky PA of its major axis (deg); null if unbarred. */
   bar: { halfLengthKpc: number; skyPaDeg: number } | null;
   arms: number;
-  /** Measured arm pitch, deg. */
   pitchDeg: number;
-  /** Star-forming or stellar rings, kpc. */
   ringsKpc: number[];
-  /** Total star-formation rate and its literature range, Msun/yr. */
   sfrMsunPerYr: number;
   sfrRangeMsunPerYr: [number, number];
-  /** Hydrogen mass (HI + H2, no helium), Msun. */
   hydrogenMassMsun: number;
-  /** Dust mass, Msun; null when no measurement was adopted. */
   dustMassMsun: number | null;
-  /** Radial metallicity gradient, dex/kpc; null when none was adopted. */
   metallicityGradientDexPerKpc: number | null;
   /** Gas-phase 12 + log(O/H) on the direct (Te) scale: [centre, dex/kpc];
    * null leaves the engine's mass-metallicity relation. */
   gasOH: readonly [number, number] | null;
-  /** Outermost radius with detected HI, kpc. */
   hiExtentKpc: number;
-  /** Radius where the HI warp begins, kpc; null if none measured. */
   warpOnsetKpc: number | null;
   satellites: { name: string; raDeg: number; decDeg: number }[];
-  /** Free-amplitude class (see FREE_BY_CLASS). */
   armClass: 'grand' | 'multiple' | 'flocculent';
-  /** Bar strength class: none, weak (SAB-like) or strong (SB-like). */
   barClass: 'none' | 'weak' | 'strong';
-  /** Fields taken from the paper body or from memory and NOT re-checked
-   * against the cited source in this round. Treat them as provisional. */
   unverified: (keyof MeasuredGalaxy)[];
 }
 
-/** Galaxy Zoo-like arm classes mapped onto the engine's own core presets
- * (galaxy-presets.ts: grand-design `spiral`, `flocculent`) and the
- * multiple-arm value the Milky Way preset adopted. */
+// source: galaxy-presets.ts and Milky Way preset
 const FREE_BY_CLASS = {
   grand: { armStrength: 0.86, armWidth: 0.28, flocc: 0.24 },
   multiple: { armStrength: 0.62, armWidth: 0.28, flocc: 0.3 },
@@ -101,16 +54,12 @@ const FREE_BY_CLASS = {
 } as const;
 const BAR_BY_CLASS = { none: 0, weak: 0.45, strong: 0.92 } as const;
 
-/** Thin-disc splats are Gaussian in z with sigma 0.55 thick (stellar
- * mixing 1, makers/galaxy/subsystems/stars/diffuse-stellar.ts); the mean |z| of a Gaussian,
- * sqrt(2/pi) sigma, equals the exponential scale height. */
 export const THIN_HZ_PER_THICK = 0.55 * Math.sqrt(2 / Math.PI);
-/** Helium and metals over hydrogen mass (Milky Way preset, BHG16). */
+// source: BHG16 (Milky Way preset)
 export const HELIUM_FACTOR = 1.36;
-/** makers/galaxy/physics/data/gas/parameters.json knotsRef: the scaling-relation median. */
+// source: makers/galaxy/physics/data/gas/parameters.json knotsRef
 export const KNOTS_NEUTRAL = 0.84;
 
-// ---------------------------------------------------------------- M31
 // Andromeda. Distance: McConnachie et al. 2005 (astro-ph/0410489), TRGB
 // 785 +- 25 kpc (body, Table). Geometry: Corbelli et al. 2010
 // (arXiv:0912.4133) tilted rings inside the 25 kpc warp onset, i = 77 deg,
@@ -171,22 +120,19 @@ export const M31: MeasuredGalaxy = {
   // (RGB stars, 4-20 kpc).
   metallicityGradientDexPerKpc: -0.020,
   gasOH: null,
-  // Chemin et al. 2009: rotation curve to 38 kpc. Corbelli et al. 2010:
-  // tilted rings to 37 kpc, warp from 25 kpc outwards.
+  // source: Chemin et al. 2009; Corbelli et al. 2010
   hiExtentKpc: 38,
   warpOnsetKpc: 25,
-  // SIMBAD J2000 positions.
   satellites: [
     { name: 'M32', raDeg: 10.67430, decDeg: 40.86528 },
     { name: 'M110', raDeg: 10.09200, decDeg: 41.68531 },
   ],
   armClass: 'multiple',
   barClass: 'weak',
-  // McConnachie distance, i and PA re-checked in the Corbelli et al. body.
+  // source: McConnachie; Corbelli et al.
   unverified: ['nearSidePaDeg'],
 };
 
-// ---------------------------------------------------------------- M33
 // Triangulum. Corbelli et al. 2014 (arXiv:1409.2665, body): D = 840 kpc
 // adopted; M* = 4.8e9 Msun; inner 3.6 um scale length 1.8 +- 0.1 kpc
 // (Verley et al. 2007, 2009); HI mass 1.53e9 and H2 3.0e8 Msun; rotation
@@ -206,7 +152,7 @@ export const M33: MeasuredGalaxy = {
   recedingPaDeg: 202,
   nearSidePaDeg: 112,
   stellarMassMsun: 4.8e9,
-  // No measured bulge: a small nuclear component only.
+  // source: ESTIMATE, small nuclear bulge
   bulgeMassFraction: 0.02,
   bulgeSersicN: 1,
   bulgeReKpc: 0.3,
@@ -237,7 +183,6 @@ export const M33: MeasuredGalaxy = {
     'discScaleHeightKpc', 'pitchDeg', 'sfrMsunPerYr', 'metallicityGradientDexPerKpc'],
 };
 
-// ---------------------------------------------------------------- LMC
 // Large Magellanic Cloud. Pietrzynski et al. 2019 (arXiv:1903.08096):
 // 49.59 +- 0.09 (stat) +- 0.54 (sys) kpc. van der Marel & Cioni 2001
 // (astro-ph/0105339): i = 34.7 +- 6.2 deg, line of nodes 122.5 +- 8.3 deg,
@@ -262,7 +207,7 @@ export const LMC: MeasuredGalaxy = {
   discScaleLengthKpc: 1.4,
   discScaleHeightKpc: 0.4,
   haloLightFraction: 0,
-  // Off-centre stellar bar, ~3 deg long at PA ~120 deg (van der Marel 2001).
+  // source: van der Marel 2001
   bar: { halfLengthKpc: 1.3, skyPaDeg: 120 },
   arms: 1,
   pitchDeg: 25,
@@ -283,7 +228,6 @@ export const LMC: MeasuredGalaxy = {
     'hydrogenMassMsun', 'hiExtentKpc'],
 };
 
-// ---------------------------------------------------------------- M51
 // Whirlpool. McQuinn et al. 2016 (arXiv:1606.04120): TRGB 8.58 +- 0.10 Mpc.
 // Colombo et al. 2014 (arXiv:1401.3759): PA = 173 +- 3 deg, i = 22 +- 5 deg.
 // Leroy et al. 2008 (arXiv:0810.2556, Table 1 at 8.0 Mpc, rescaled here to
@@ -319,7 +263,6 @@ export const M51: MeasuredGalaxy = {
   gasOH: null,
   hiExtentKpc: 30,
   warpOnsetKpc: null,
-  // SIMBAD J2000: NGC 5195, the interacting companion.
   satellites: [{ name: 'NGC 5195', raDeg: 202.49829, decDeg: 47.26614 }],
   armClass: 'grand',
   barClass: 'none',
@@ -327,7 +270,6 @@ export const M51: MeasuredGalaxy = {
     'discScaleHeightKpc', 'haloLightFraction', 'pitchDeg', 'sfrRangeMsunPerYr', 'hiExtentKpc'],
 };
 
-// ---------------------------------------------------------------- NGC 4565 and M106
 // Verified for both: observed B_T and (B-V)_T from RC3 (de Vaucouleurs et al.
 // 1991, VizieR VII/155/rc3), comparison only. The model solves intrinsic r
 // luminosity from mass and derives colours from populations and extinction.
@@ -350,7 +292,7 @@ export const NGC4565: MeasuredGalaxy = {
   // galaxy NGC 4565, Table 2: inclination, stellar disc, outer bulge.
   inclinationDeg: 87.25,
   recedingPaDeg: 314,
-  nearSidePaDeg: 44, // inferred from the NE dust silhouette
+  nearSidePaDeg: 44,
   stellarMassMsun: 1.025e11 * NEEDLE_D2,
   // V-band B/D = 0.47 used as a composite mass proxy. Kormendy &
   // Barentine 2010 (ApJL 715, L176): PB/T ~0.06 inside the boxy bar.
@@ -362,19 +304,17 @@ export const NGC4565: MeasuredGalaxy = {
   discScaleHeightKpc: 8.2 * NEEDLE_KPC,
   haloLightFraction: 0.02,
   // Zschaechner et al. 2012 (ApJ 760, 37): bar half-length 1.25 arcmin.
-  // Assume side-on projection and weak contrast. Sb arm geometry assumed.
   bar: { halfLengthKpc: 75 * NEEDLE_KPC, skyPaDeg: 134 },
   arms: 2, pitchDeg: 15,
   ringsKpc: [],
   sfrMsunPerYr: 0.9208 * NEEDLE_D2,
   sfrRangeMsunPerYr: [0.7244 * NEEDLE_D2, 1.1172 * NEEDLE_D2],
-  // De Looze et al.: HI + CO-inferred H2 at 16.9 Mpc. Their diffuse
-  // dust disc (223 x 2.5 arcsec) and ring (146 arcsec) are distinct.
+  // source: De Looze et al.
   hydrogenMassMsun: (1.8e10 + 2.9e9) * (11.9 / 16.9) ** 2,
   dustMassMsun: 1.209e8 * NEEDLE_D2,
   metallicityGradientDexPerKpc: null,
   gasOH: null,
-  // Approximate asymmetric extent and warp (Zschaechner Fig. 8).
+  // source: Zschaechner Fig. 8
   hiExtentKpc: 35, warpOnsetKpc: 25,
   satellites: [{ name: 'NGC 4562', raDeg: 188.89458, decDeg: 25.85036 }],
   armClass: 'multiple', barClass: 'weak',
@@ -406,7 +346,7 @@ export const M106: MeasuredGalaxy = {
   bulgeReKpc: 17.12 * M106_KPC,
   boxyPeanutShare: 0,
   discScaleLengthKpc: 87.6 * M106_KPC,
-  discScaleHeightKpc: 0.3, // thin-disc estimate
+  discScaleHeightKpc: 0.3,
   haloLightFraction: 0.02,
   // ROSAT Observations of NGC 4258 (doi:10.1017/S025292110007158X):
   // ~3 arcmin full bar. Treat half that angular length as a proxy.
@@ -415,8 +355,7 @@ export const M106: MeasuredGalaxy = {
   ringsKpc: [],
   sfrMsunPerYr: 1.043 * M106_D2,
   sfrRangeMsunPerYr: [0.7555 * M106_D2, 1.3305 * M106_D2],
-  // Ponomareva Tables 1, 6: HI at 7.31 Mpc. Krause et al. p. 1041:
-  // inner H2 at 7.2 Mpc (uncertain CO conversion along the jets).
+  // source: Ponomareva Tables 1, 6; Krause et al. p. 1041
   hydrogenMassMsun: 5.55e9 * (7.6 / 7.31) ** 2 + 1e9 * (7.6 / 7.2) ** 2,
   dustMassMsun: 7.534e7 * M106_D2,
   metallicityGradientDexPerKpc: -0.010,
@@ -424,7 +363,7 @@ export const M106: MeasuredGalaxy = {
   // 2005 calibration, 8.49 - 0.011 R_kpc at 7.2 Mpc, agreeing with the four
   // auroral-line (Te) H II regions; -0.010 at 7.6 Mpc (Kudritzki+2014).
   gasOH: [8.49, -0.010],
-  // HI radius at 1 Msun/pc^2 as an extent proxy (Ponomareva Table 6).
+  // source: Ponomareva Table 6
   hiExtentKpc: 35.4 / 2 * 7.6 / 7.31, warpOnsetKpc: null,
   satellites: [{ name: 'NGC 4248', raDeg: 184.45917, decDeg: 47.40928 }],
   armClass: 'grand', barClass: 'weak',
@@ -432,7 +371,6 @@ export const M106: MeasuredGalaxy = {
     'haloLightFraction', 'bar', 'armClass'],
 };
 
-/** Measured properties the parameter set cannot express, per galaxy. */
 export const INEXPRESSIBLE: Record<string, string[]> = {
   real_m31: [
     'The 10 kpc star-forming ring and the 5.6/15.1 kpc dust rings: `ring` adds a stellar ring of at most ~6 % of the disc light, at the bar resonance when barred; the gas, dust and H II follow the exponential gas profiles, not a ring.',
@@ -475,11 +413,7 @@ export const INEXPRESSIBLE: Record<string, string[]> = {
   ],
 };
 
-/** Galaxy-specific engine-solved constants. real-galaxies.test.ts checks
- * that each still reproduces its target, so a model change shows up there.
- * Regenerate with tools/real-galaxies/solve.ts. M31 asks for the lowest
- * pitch request on the engine's 8.7 deg floor (requests below 4.5 deg all
- * give the floor). */
+// source: tools/real-galaxies/solve.ts
 export const SOLVED: Record<string, { pitchRequestDeg: number; gasFraction: number; dust: number }> = {
   real_m31: { pitchRequestDeg: 4.5, gasFraction: 0.02249, dust: 0.9318 },
   real_m33: { pitchRequestDeg: 29.787, gasFraction: 0.44506, dust: 0.72 },
@@ -489,7 +423,6 @@ export const SOLVED: Record<string, { pitchRequestDeg: number; gasFraction: numb
   real_m51: { pitchRequestDeg: 18.211, gasFraction: 0.2928, dust: 0.72 },
 };
 
-/** Projected sky offset of (ra, dec) from the galaxy centre: east and north, arcsec. */
 export function skyOffsetArcsec(g: MeasuredGalaxy, raDeg: number, decDeg: number): [number, number] {
   const d0 = g.decDeg * DEG, d = decDeg * DEG, da = (raDeg - g.raDeg) * DEG;
   const cosc = Math.sin(d0) * Math.sin(d) + Math.cos(d0) * Math.cos(d) * Math.cos(da);
@@ -498,10 +431,8 @@ export function skyOffsetArcsec(g: MeasuredGalaxy, raDeg: number, decDeg: number
   return [east / ARCSEC, north / ARCSEC];
 }
 
-/** Disc orientation: winding and orbit paDeg from the measured near and receding sides. */
 export function discOrientation(g: MeasuredGalaxy): { winding: 1 | -1; paDeg: number } {
   const wrap = (a: number) => ((a % 360) + 360) % 360;
-  // Near side 90 deg clockwise of the receding end (PA - 90): winding +1.
   const plus = Math.abs(wrap(g.nearSidePaDeg - (g.recedingPaDeg - 90))) < 1e-6;
   if (!plus && Math.abs(wrap(g.nearSidePaDeg - (g.recedingPaDeg + 90))) > 1e-6) {
     throw new RangeError(`${g.id}: near side must lie on the minor axis`);
@@ -509,26 +440,20 @@ export function discOrientation(g: MeasuredGalaxy): { winding: 1 | -1; paDeg: nu
   return plus ? { winding: 1, paDeg: wrap(270 - g.recedingPaDeg) } : { winding: -1, paDeg: wrap(90 - g.recedingPaDeg) };
 }
 
-/** In-plane bar angle (deg from the disc +x axis) whose projection lies at the measured sky PA. */
 export function barInPlaneDeg(g: MeasuredGalaxy): number {
   if (!g.bar) return 0;
   const { winding } = discOrientation(g);
-  // The +x end is the receding end for winding +1, the approaching end
-  // for -1. The near side (+y) is at receding - 90 deg for +1 and +90 for -1.
   const xPa = winding > 0 ? g.recedingPaDeg : g.recedingPaDeg + 180;
   const yPa = winding > 0 ? g.recedingPaDeg - 90 : g.recedingPaDeg + 90;
-  // Sky offsets (east, north) of unit in-plane x and y.
   const e = (pa: number, s: number) => [Math.sin(pa * DEG) * s, Math.cos(pa * DEG) * s];
   const ex = e(xPa, 1), ey = e(yPa, Math.cos(g.inclinationDeg * DEG));
   const target = [Math.sin(g.bar.skyPaDeg * DEG), Math.cos(g.bar.skyPaDeg * DEG)];
-  // Solve ex cos t + ey sin t parallel to the target (an axis, so mod 180).
   const cross = (a: number[], b: number[]) => a[0]! * b[1]! - a[1]! * b[0]!;
   const t = Math.atan2(-cross(ex, target), cross(ey, target));
   const deg = t / DEG;
   return ((deg + 90) % 180 + 180) % 180 - 90;
 }
 
-/** Scene parameters converted from the measurements, before luminosity. */
 export function realGalaxyStructure(g: MeasuredGalaxy): Partial<ProceduralGalaxyParams> {
   const kpcPerUnit = g.discScaleLengthKpc / SCENE_RD;
   const unit = (kpc: number) => kpc / kpcPerUnit;
@@ -539,7 +464,7 @@ export function realGalaxyStructure(g: MeasuredGalaxy): Partial<ProceduralGalaxy
     seed: g.catalogueNumber,
     bulge: g.bulgeMassFraction,
     bulgeSize: unit(g.bulgeReKpc),
-    // Free: no single measured 3D flattening for these composite bulges.
+    // source: ESTIMATE, free 3D bulge flattening
     bulgeFlat: 0.7,
     sersicN: g.bulgeSersicN,
     bpPseudobulge: g.boxyPeanutShare,
@@ -551,21 +476,13 @@ export function realGalaxyStructure(g: MeasuredGalaxy): Partial<ProceduralGalaxy
     bar: g.bar ? BAR_BY_CLASS[g.barClass] : 0,
     barLen: g.bar ? unit(g.bar.halfLengthKpc) : 0.55,
     barAngleDeg: barInPlaneDeg(g),
-    // Free amplitude: the stellar ring the engine can draw (see INEXPRESSIBLE).
     ring: g.ringsKpc.length ? 0.6 : 0,
     ringR: g.ringsKpc.length ? unit(g.ringsKpc[Math.floor(g.ringsKpc.length / 2)]!) : 1,
     nRings: 1,
     winding,
-    // Solved so the engine SFR (H2 mass over the depletion time) equals
-    // the measured SFR. The input cannot also set the HI mass: the engine
-    // re-derives it from the optical size (makers/galaxy/physics/gas/profiles.ts,
-    // coupledDisc), see INEXPRESSIBLE.
     gasFraction: solved.gasFraction,
-    // Neutral activity: knotsRef in makers/galaxy/physics/data/gas/parameters.json, no offset from
-    // the scaling-relation medians.
     knots: KNOTS_NEUTRAL,
-    // Solved so the engine dust mass equals the measured dust mass; the
-    // engine reference (makers/galaxy/physics/data/gas/parameters.json dustRef) when none is adopted.
+    // source: makers/galaxy/physics/data/gas/parameters.json dustRef
     dust: solved.dust,
     ...(g.gasOH ? { gasOH: g.gasOH } : {}),
     warpStrength: 0,
@@ -574,13 +491,10 @@ export function realGalaxyStructure(g: MeasuredGalaxy): Partial<ProceduralGalaxy
   };
 }
 
-/** Solve the r-band luminosity that gives the measured stellar mass through
- * the engine's own mass-to-light ratio (makers/galaxy/physics/galaxy-model.ts). */
 export function withMeasuredMass(p: ProceduralGalaxyParams, stellarMassMsun: number): ProceduralGalaxyParams {
   return { ...p, intrinsicLum1e6LsunR: lightFor(p, stellarMassMsun) / 1e6 };
 }
 
-/** The observer is on Earth at the measured distance, with no redshift. */
 export function realGalaxyObs(g: MeasuredGalaxy): Partial<ObsState> {
   return { distanceMpc: g.distanceMpc, redshiftZ: 0, enableForegroundStars: true };
 }
@@ -591,7 +505,6 @@ export function realGalaxyCamera(g: MeasuredGalaxy) {
 
 export const REAL_GALAXIES: readonly MeasuredGalaxy[] = [M31, M33, LMC, M51, NGC4565, M106];
 
-/** Scenario specs, built with presets.ts's base and observation helpers. */
 export function realGalaxyScenarios(
   base: (overrides: Partial<ProceduralGalaxyParams>) => ProceduralGalaxyParams,
   obs: (overrides: Partial<ObsState>) => Partial<ObsState>,

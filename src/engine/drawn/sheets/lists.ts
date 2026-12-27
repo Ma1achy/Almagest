@@ -1,10 +1,8 @@
-/** Kernels' rows as the lists that are inked: what the galaxy (cpu-stipple.ts) and its lens (cpu-lens.ts) both make. */
 import type { Instance } from '../lines/galaxy/instance';
 import type { InkLayer } from './layers';
 import { INSTANCE_WORDS } from './marks/project-kernel';
 import type { VectorOut } from './marks/vector-kernel';
 
-/** Instances from a buffer of INSTANCE_WORDS words each. */
 export function instanceList(fl: Float32Array, u: Uint32Array, count: number): Instance[] {
   const res = new Array<Instance>(count);
   for (let j = 0; j < count; j++) {
@@ -20,7 +18,6 @@ export function instanceList(fl: Float32Array, u: Uint32Array, count: number): I
   return res;
 }
 
-/** The placed drawings' layers (line ink): capsules, dots, blobs. */
 export function vectorLayers(vo: VectorOut, nDots: number, nBlobs: number): InkLayer[] {
   const out: InkLayer[] = [];
   if (vo.nCaps) out.push({ kind: 'capsules', caps: vo.caps, count: vo.nCaps, gain: 1 });

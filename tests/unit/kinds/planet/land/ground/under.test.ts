@@ -7,7 +7,7 @@ import type { PageMaker } from '../../../../../../src/kinds/planet/land/page/mak
 import { samplePatch } from '../../../../../../src/kinds/planet/land/ground/patch';
 import { world } from '../../../../../../src/kinds/planet/land/ground/relief';
 import type { PageName } from '../../../../../../src/kinds/planet/land/page/table';
-import { FlatGround, SIDE, type Patch } from '../../../../../../src/session/bare/ground';
+import { FlatGround, SIDE, type Patch } from '../../../../../../src/session/things/ground';
 
 type Height = (face: number, level: number, u: number, v: number) => number;
 const patchFrom = (height: Height, { face, level, i, j }: PageName): Patch => {

@@ -1,16 +1,15 @@
-// The old maker's own text (cloud/wild-worlds a1f5b459d, photoreal/tools/objects/wild-worlds/record.ts): without the lines that print it. Do not edit; ask it from outside.
-// The wild worlds as records. Each starts from one cause; `reasons` works out what follows from it, by the laws in laws.ts, and can be printed: node record.ts [name].
+// source: cloud/wild-worlds a1f5b459d wild-worlds/record.ts
 import { type World, grows, lifts, unfit, world as base } from '../lands/world.ts';
 import * as L from './laws.ts';
-export interface Reason { /** What follows. */ so: string; /** Because of what. */ why: string; value?: number; unit?: string; /** KNOWN, GUESS (published), INVENTED or DERIVED. */ mark: 'KNOWN' | 'GUESS' | 'INVENTED' | 'DERIVED' }
-export interface Light { /** Degrees from east, degrees up. */ az: number; el: number; teff: number; /** Half width, degrees. */ half: number; /** Light over full sun on Earth. */ flux: number; seen?: boolean }
-export interface Wild extends World { title: string; cause: string; air0: string; lights: Light[]; reasons: Reason[]; /** Ground or none. */ ground: boolean; mu: number }
+export interface Reason {   so: string;   why: string; value?: number; unit?: string;   mark: 'KNOWN' | 'GUESS' | 'INVENTED' | 'DERIVED' }
+export interface Light { /** Degrees from east, degrees up. */ az: number; el: number; teff: number; /** Half width, degrees. */ half: number;   flux: number; seen?: boolean }
+export interface Wild extends World { title: string; cause: string; air0: string; lights: Light[]; reasons: Reason[];   ground: boolean; mu: number }
 const earth = base('earth'), D = (so: string, why: string, value?: number, unit?: string, mark: Reason['mark'] = 'DERIVED'): Reason => ({ so, why, value, unit, mark });
 const make = (name: string, title: string, cause: string, o: Partial<Wild>, lights: Light[], reasons: (w: Wild) => Reason[]): Wild => { const w: Wild = { ...earth, name, title, cause, air0: name, lights, reasons: [], ground: true, mu: 0.029, stars: lights.filter(l => l.seen !== false).map(l => ({ flux: l.flux * 1361, teff: l.teff })).concat(lights.length ? [] : [{ flux: 0, teff: 5200 }]), imaginedLife: false, imaginedLand: false, ...o }; w.reasons = reasons(w); return w; };
 const rho = (w: Wild) => L.density(w.p0, w.T + L.C2K, w.mu);
 
 const red = L.shineOf(3050, 0.16), aLimn = L.orbitFor(red, 1080);
-const RG = 1.05 * L.RJ, aTeth = 4.3e8, PT = L.year(aTeth, 1.1 * L.MJ);
+const RG = 1.05 * L.JUPITER_RADIUS_M, aTeth = 4.3e8, PT = L.year(aTeth, 1.1 * L.JUPITER_MASS_KG);
 export const WILD: Record<string, Wild> = {
   limn: make('limn', 'The ring of dusk', 'one face always turned to a small red star', { seed: 131, radius: 5.9e6, g: 8.6, p0: 1.2e5, air: 1.22, T: 6, swing: 0, wet: 0.62, wind: 0.55, locked: true, day: L.year(aLimn, 0.13 * L.MSUN), field: 0.6 }, [{ az: 0, el: 5.2, teff: 3050, half: L.halfWidth(0.16 * L.RSUN, aLimn), flux: 1080 / 1361 }], w => { const v = 9, el = 5.2, l = L.leafLight(el); return [
     D('its day is its year, so close to so faint a star', 'light of the star over the light it needs; Kepler', w.day / 86400, 'days'), D('the star never moves in the sky; at the edge of day it stands on the horizon for ever', 'tides have locked the spin (Pierrehumbert and Hammond 2019)', el, 'degrees up', 'KNOWN'),
@@ -43,7 +42,7 @@ export const WILD: Record<string, Wild> = {
     D('brine cools as it runs, and drops its lime and salt where it is shallow, at the rims: each pool builds its own dam', 'loss of gas and warmth is fastest where water is thin (Goldenfeld, Chan and Veysey 2006)', undefined, undefined, 'KNOWN'), D('water 40 m from the spring', 'heat lost to the air, 4 litres a second to the metre', L.runOff(40, 86, w.T, 0.004), 'C'),
     D('above 73 C no leaf green: the pool is blue, the colour of deep water over white stone', 'upper limit of photosynthesis (Brock)', 73, 'C', 'KNOWN'), D('then yellow, orange, rust and brown-green mats in order of coolness', 'pigments that screen strong light, more of them where it is hot and bright (Nugent, Shaw and Vollmer 2015)', undefined, undefined, 'KNOWN'),
     D('off the water life hides inside the salt, a green line a few millimetres down', 'salt draws water from the air above 75 % damp (halite of the Atacama)', undefined, undefined, 'KNOWN'), D('and in the cracks, where shade and dew are', 'dry air, strong light', undefined, undefined, 'DERIVED')]),
-  ebb: make('ebb', 'The forest that folds', 'a great moon close by', { seed: 488, radius: 6.7e6, g: 9.4, p0: 1.25e5, air: 1.25, T: 16, swing: 4, wet: 0.95, wind: 0.25, day: 9.4e4, field: 1.2 }, [{ az: 30, el: 24, teff: 5600, half: 0.26, flux: 0.95 }], w => { const M = w.g * w.radius ** 2 / L.G, d = 3.0e8, m = 0.032 * L.ME, t = L.tide(m, M, w.radius, d), P = 1 / (1 / (w.day) - 1 / L.year(d, M)) / 2; return [
+  ebb: make('ebb', 'The forest that folds', 'a great moon close by', { seed: 488, radius: 6.7e6, g: 9.4, p0: 1.25e5, air: 1.25, T: 16, swing: 4, wet: 0.95, wind: 0.25, day: 9.4e4, field: 1.2 }, [{ az: 30, el: 24, teff: 5600, half: 0.26, flux: 0.95 }], w => { const M = w.g * w.radius ** 2 / L.G, d = 3.0e8, m = 0.032 * L.EARTH_MASS_KG, t = L.tide(m, M, w.radius, d), P = 1 / (1 / (w.day) - 1 / L.year(d, M)) / 2; return [
     D('the moon is this wide in the sky', 'its size over its distance', 2 * L.halfWidth(2.2e6, d), 'degrees'), D('it raises the open sea by', 'tide of equilibrium', t, 'm'), D('every', 'spin against its orbit, twice a turn', P / 3600, 'hours'), D('on a shelf this wide the tide beats with the sea and grows several times', 'a quarter wave over 60 m of water, as in the Bay of Fundy', L.shelf(w.g, 60, P) / 1000, 'km'),
     D('here the shore lies bare for kilometres, then stands under this much water', 'four times the open sea', 4 * t, 'm', 'GUESS'), D('a stiff crown would be torn off: the flood pushes with', 'water at 1.6 m/s, half density times speed squared', L.push(1025, 1.6), 'Pa'), D('so before the flood each tree draws its blades up and lays them along the stem, a spindle; at ebb it opens', 'joints that swell and shrink, as in the leaves of Mimosa', undefined, undefined, 'INVENTED'),
     D('they bear the salt and the drowning: thick skin, air held in the stem, holdfasts of roots', 'as mangrove and kelp do', undefined, undefined, 'KNOWN')]; }),
@@ -52,10 +51,8 @@ export const WILD: Record<string, Wild> = {
     D('food comes up in hot springs: hydrogen, sulphide, iron', 'as at the vents of our sea floor', undefined, undefined, 'KNOWN'), D('light that spring food could feed', 'near a vent, 60 W/m2 of chemical energy; a tenth to food, a fiftieth of that to light', L.glowFed(60), 'W/m2', 'INVENTED'), D('light is spent where it pays: to call, to warn, to lure, at the rims of pools where life crowds', 'it costs food', undefined, undefined, 'INVENTED'),
     D('not even stars: so deep a sea of hydrogen scatters their light away; depth at 550 nm', 'Rayleigh scattering by the whole column', 9.3e-32 * (w.p0 / w.g) / 0.0023 * 6.022e23, 'optical depths')]; }),
 };
-/** Why life cannot stand here, or null. The law of alien-lands, with the two worlds it could not know: no ground needs no puddle, and no star needs heat from below. */
 export const unfitWild = (w: Wild): string | null => { const r = unfit({ ...w, stars: w.name === 'nox' || w.name === 'aloft' ? [{ flux: 6, teff: 5000 }] : w.stars, p0: Math.min(w.p0, 8e5) }); return r; };
 export const alive = (w: Wild): boolean => !!w.imaginedLife && unfitWild(w) === null;
-/** A wild world with both switches as asked; they are off unless someone turns them on. */
 export const wild = (n: string, o: Partial<Wild> = {}): Wild => { const w = WILD[n]; if (!w) throw new Error('no world ' + n); return { ...w, ...o }; };
 export const tell = (w: Wild): string => [`${w.name.toUpperCase()}: ${w.title}. Cause: ${w.cause}.`, ...w.reasons.map(r => `  ${r.mark.padEnd(8)} ${r.so}${r.value !== undefined ? `: ${+r.value.toPrecision(3)}${r.unit ? ' ' + r.unit : ''}` : ''}  [${r.why}]`)].join('\n');
 void grows; void lifts;

@@ -1,4 +1,3 @@
-/** A body more in a system: put there by one edit, kept in a link, at a distance where all lasts. */
 import { expect, it } from 'vitest';
 import { begin, placeFor, unsettled, type Added } from '../../../../src/universe/systems/add';
 import { edited, readEdits } from '../../../../src/universe/systems/edit';
@@ -6,7 +5,6 @@ import { makeSystem } from '../../../../src/universe/systems/make';
 import { bodyOf, stars } from '../../../../src/universe/systems/record';
 import { trouble } from '../../../../src/universe/systems/orbits/stable';
 
-/** Paths of numbers that are none. */
 const broken = (o: unknown, at = ''): string[] => typeof o === 'number' ? Number.isFinite(o) ? [] : [at] : o && typeof o === 'object' ? Object.entries(o).flatMap(([k, v]) => broken(v, at + '.' + k)) : [];
 const spec = (seed: number, count = 1) => makeSystem({ seed, mass: 1, age: 4.6, metals: 0, stars: count }), kinds: Added[] = ['planet', 'moon', 'twin', 'ring', 'belt', 'star'];
 it('puts every kind there, sound in all its numbers, the same from a link', () => {
@@ -29,7 +27,6 @@ it('begins where all lasts, wherever such a place is, and says when a neighbour 
     if (!unsettled(s, edited(s, p.at(begin(s, p))))) calm++; else full.push(seed);
     expect(unsettled(s, edited(s, p.at(near.orbit!.a * 1.01))), String(seed)).toBe(true);
   }
-  // Where it found none there is none, looked for ten times as closely.
   for (const seed of full) { const s = spec(seed), p = placeFor(s, 'planet', s.bodies.find(b => b.kind === 'planet')!.id)!, [lo, hi] = p.range!; for (let k = 0; k <= 600; k++) expect(unsettled(s, edited(s, p.at(lo * (hi / lo) ** (k / 600)))), `${seed} ${k}`).toBe(true); }
   expect(calm / all).toBeGreaterThan(.9);
 });

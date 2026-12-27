@@ -3,13 +3,10 @@ import type { GalaxyPotential } from '../potential';
 import { G, KPC_METRES } from '../../../../core/math/dynamics-units';
 import type { GasProfiles } from './profiles';
 
-// P/k in K cm^-3 from Msun pc^-3 (km/s)^2. The SI velocity and
-// volume factors cancel. IAU nominal solar mass and exact SI k_B.
+// source: IAU nominal Msun and exact SI k_B (P/k K cm^-3)
 const conversion = 1.98847e30 / (KPC_METRES / 1000) ** 3 / 1.380649e-23;
 
 export function leroyPressure(gas: number, stars: number, rd: number) {
-  // Keep the dispersion and stellar flattening used to calibrate the
-  // pressure law independent of the dynamical thickness calculation.
   const g = G * 1000;
   const term = p.sigmaEstimator * Math.sqrt(stars * p.flattenStars / (2 * Math.PI * g * rd * 1000));
   return conversion * Math.PI / 2 * g * gas * (gas + term);

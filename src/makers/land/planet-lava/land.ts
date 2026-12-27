@@ -4,7 +4,6 @@ import { mix, rnd, sat, shared } from './fast.ts';
 
 export interface Land { n: number; size: number; h: Float32Array; id: Float32Array; thick: Float32Array; s: Float32Array; dx: Float32Array; dy: Float32Array; flux: Float32Array }
 export interface Eruption { x: number; y: number; volume: number; hold: number; id: number; line?: [number, number] }
-/** base: starting ground. Coordinates run from -size/2 to size/2. */
 export function newLand(n: number, size: number, base: (x: number, y: number) => number): Land {
   const L: Land = { n, size, h: shared(n * n), id: shared(n * n).fill(-1), thick: shared(n * n), s: shared(n * n), dx: shared(n * n), dy: shared(n * n), flux: shared(n * n) }, c = size / n;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) L.h[j * n + i] = base((i + 0.5) * c - size / 2, (j + 0.5) * c - size / 2); return L;
@@ -29,7 +28,6 @@ export function erupt(L: Land, e: Eruption, pulses = 60): number {
   for (let q = 0; q < n * n; q++) if (T[q]! > e.hold * 0.12) { L.h[q]! += T[q]!; L.id[q] = e.id; L.thick[q] = T[q]!; L.s[q] = S[q]!; const l = Math.hypot(DX[q]!, DY[q]!) || 1; L.dx[q] = DX[q]! / l; L.dy[q] = DY[q]! / l; L.flux[q] = Q[q]!; }
   return work;
 }
-/** Average neighbouring directions of the same flow so ropes and channels run smoothly. */
 export function settle(L: Land, passes = 3): void {
   const n = L.n; for (let p = 0; p < passes; p++) for (const A of [L.dx, L.dy, L.flux, L.s, L.thick]) { const B = A.slice(); for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) { const q = j * n + i, w = L.id[q]!; if (w < 0) continue; let s = B[q]! * 2, k = 2; for (const o of [1, -1, n, -n]) if (L.id[q + o] === w) { s += B[q + o]!; k++; } A[q] = s / k; } }
 }

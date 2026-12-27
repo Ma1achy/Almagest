@@ -1,5 +1,5 @@
 import { failed, succeeded, type Result } from '../../core/result';
-import type { V3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/light/sunlight';
 import { evaluateGaussHarmonicsT, evaluatePointDipoleT, rotateZ } from './harmonics';
 import { starField, type StarField } from './star/law';
 import type {
@@ -14,29 +14,29 @@ import type {
 
 const NO_POLES: StarField['poles'] = [];
 
-function add3(a: V3, b: V3): V3 {
+function add3(a: Vector3, b: Vector3): Vector3 {
   return [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 }
 
-function scale3(v: V3, s: number): V3 {
+function scale3(v: Vector3, s: number): Vector3 {
   return [v[0] * s, v[1] * s, v[2] * s];
 }
 
-function dot3(a: V3, b: V3): number {
+function dot3(a: Vector3, b: Vector3): number {
   return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
-function unit3(v: V3): V3 {
+function unit3(v: Vector3): Vector3 {
   const len = Math.hypot(v[0], v[1], v[2]);
   return len > 1e-30 ? [v[0] / len, v[1] / len, v[2] / len] : [0, 0, 1];
 }
 
 // source: Parker 1958 ApJ 128, 664 divergence-free interplanetary spiral continuation beyond R_ss: B_r = B_ss*(R_ss/r)^2, B_phi = -B_r * Omega * (r - R_ss) * sin(theta) / v_w
-function evaluateWindSpiralOutsideSourceSurfaceT(model: FieldModel, pointM: V3, level: FieldLevel): V3 {
+function evaluateWindSpiralOutsideSourceSurfaceT(model: FieldModel, pointM: Vector3, level: FieldLevel): Vector3 {
   const r = Math.hypot(pointM[0], pointM[1], pointM[2]);
   const rss = model.outerBoundaryRadiusM;
   if (r <= 0 || !Number.isFinite(rss)) return [0, 0, 0];
-  const dir: V3 = [pointM[0] / r, pointM[1] / r, pointM[2] / r];
+  const dir: Vector3 = [pointM[0] / r, pointM[1] / r, pointM[2] / r];
   const windMs = Math.max(8e4, (model.windSpeedKmS ?? 430) * 1e3);
   const absSpinS = Math.abs(model.spinPeriodS);
   const omega = absSpinS > 0 && Number.isFinite(absSpinS)
@@ -44,14 +44,14 @@ function evaluateWindSpiralOutsideSourceSurfaceT(model: FieldModel, pointM: V3, 
     : 0;
   const lagAngle = (-omega * (r - rss)) / windMs;
   const footDir = rotateZ(dir, lagAngle);
-  const footAtRss: V3 = [footDir[0] * rss, footDir[1] * rss, footDir[2] * rss];
+  const footAtRss: Vector3 = [footDir[0] * rss, footDir[1] * rss, footDir[2] * rss];
   const bAtRss = rawFieldVectorT(model, footAtRss, level, true);
   const brAtRss = dot3(bAtRss, footDir);
   const br = brAtRss * ((rss / r) ** 2);
 
   const xy = Math.hypot(pointM[0], pointM[1]);
   const sinTheta = xy / r;
-  const phiHat: V3 = xy > 1e-9 ? [-pointM[1] / xy, pointM[0] / xy, 0] : [0, 1, 0];
+  const phiHat: Vector3 = xy > 1e-9 ? [-pointM[1] / xy, pointM[0] / xy, 0] : [0, 1, 0];
   const bPhi = (-br * omega * (r - rss) * sinTheta) / windMs;
 
   return [
@@ -63,10 +63,10 @@ function evaluateWindSpiralOutsideSourceSurfaceT(model: FieldModel, pointM: V3, 
 
 function rawFieldVectorT(
   model: FieldModel,
-  pointM: V3,
+  pointM: Vector3,
   level: FieldLevel,
   clampInsideSourceSurface = false,
-): V3 {
+): Vector3 {
   if (model.regime === 'none') return [0, 0, 0];
   const r = Math.hypot(pointM[0], pointM[1], pointM[2]);
   if (r <= 0) return [0, 0, model.scalarStrengthT];
@@ -86,7 +86,7 @@ function rawFieldVectorT(
 
   const bodyFixedM = rotateZ(pointM, -model.rotationAngleRad);
   if (model.star) {
-    const radii: V3 = [bodyFixedM[0] / model.radiusM, bodyFixedM[1] / model.radiusM, bodyFixedM[2] / model.radiusM];
+    const radii: Vector3 = [bodyFixedM[0] / model.radiusM, bodyFixedM[1] / model.radiusM, bodyFixedM[2] / model.radiusM];
     // source: 1 G = 1e-4 T
     const gauss = starField(level === 'dipole' ? { m: model.star.m, rss: model.star.rss, poles: NO_POLES } : model.star, radii);
     return rotateZ([gauss[0] * 1e-4, gauss[1] * 1e-4, gauss[2] * 1e-4], model.rotationAngleRad);
@@ -125,7 +125,7 @@ function rawFieldVectorT(
 
 export function fieldAtPoint(
   model: FieldModel,
-  pointM: V3,
+  pointM: Vector3,
   level: FieldLevel = 'all-poles',
 ): Result<FieldSample, FieldFault> {
   if (!Number.isFinite(pointM[0]) || !Number.isFinite(pointM[1]) || !Number.isFinite(pointM[2])) {
@@ -139,7 +139,7 @@ export function fieldAtPoint(
 
   const vectorT = rawFieldVectorT(model, pointM, level);
   const magnitudeT = Math.hypot(vectorT[0], vectorT[1], vectorT[2]);
-  const rHat: V3 = r > 0 ? [pointM[0] / r, pointM[1] / r, pointM[2] / r] : [0, 0, 1];
+  const rHat: Vector3 = r > 0 ? [pointM[0] / r, pointM[1] / r, pointM[2] / r] : [0, 0, 1];
   const radialT = dot3(vectorT, rHat);
   const horizontalT = Math.sqrt(Math.max(0, magnitudeT * magnitudeT - radialT * radialT));
 
@@ -170,7 +170,7 @@ export function fieldAtPoint(
   });
 }
 
-export function fieldOnGround(model: FieldModel, direction: V3, radiusM = model.radiusM): Result<FieldSample, FieldFault> {
+export function fieldOnGround(model: FieldModel, direction: Vector3, radiusM = model.radiusM): Result<FieldSample, FieldFault> {
   const turned = rotateZ(direction, model.rotationAngleRad);
   const sample = fieldAtPoint(model, [turned[0] * radiusM, turned[1] * radiusM, turned[2] * radiusM]);
   if (!sample.ok) return sample;
@@ -180,7 +180,7 @@ export function fieldOnGround(model: FieldModel, direction: V3, radiusM = model.
 // source: 4th-order central finite-difference divergence stencil (div B) / (|B| / r) to verify source-free Maxwell law div(B) = 0
 export function normalizedDivergenceAt(
   model: FieldModel,
-  pointM: V3,
+  pointM: Vector3,
   level: FieldLevel = 'all-poles',
 ): number {
   const r = Math.hypot(pointM[0], pointM[1], pointM[2]);
@@ -190,7 +190,7 @@ export function normalizedDivergenceAt(
   if (bMag <= 1e-24) return 0;
 
   const sampleComp = (axis: 0 | 1 | 2, delta: number): number => {
-    const p: V3 = [
+    const p: Vector3 = [
       pointM[0] + (axis === 0 ? delta : 0),
       pointM[1] + (axis === 1 ? delta : 0),
       pointM[2] + (axis === 2 ? delta : 0),
@@ -209,8 +209,8 @@ export function normalizedDivergenceAt(
   return Math.abs(div) / (bMag / Math.max(1, r));
 }
 
-function resamplePolyline(points: readonly V3[], strengths: readonly number[], targetCount: number): {
-  readonly pointsM: readonly V3[];
+function resamplePolyline(points: readonly Vector3[], strengths: readonly number[], targetCount: number): {
+  readonly pointsM: readonly Vector3[];
   readonly fieldStrengthT: readonly number[];
   readonly lengthM: number;
 } {
@@ -228,7 +228,7 @@ function resamplePolyline(points: readonly V3[], strengths: readonly number[], t
     return { pointsM: points, fieldStrengthT: strengths, lengthM: totalLen };
   }
 
-  const outPts: V3[] = [];
+  const outPts: Vector3[] = [];
   const outB: number[] = [];
   let seg = 0;
   for (let k = 0; k < targetCount; k++) {
@@ -246,7 +246,7 @@ function resamplePolyline(points: readonly V3[], strengths: readonly number[], t
 
 export function traceFieldLine(
   model: FieldModel,
-  startPointM: V3,
+  startPointM: Vector3,
   options: FieldLineTraceOptions = {},
 ): Result<FieldLine, FieldFault> {
   if (!Number.isFinite(startPointM[0]) || !Number.isFinite(startPointM[1]) || !Number.isFinite(startPointM[2])) {
@@ -287,18 +287,18 @@ export function traceFieldLine(
   const surfaceR = model.radiusM;
 
   const marchBranch = (directionSign: -1 | 1): {
-    readonly pts: V3[];
+    readonly pts: Vector3[];
     readonly mags: number[];
     readonly hitSurface: boolean;
-    readonly footDir: V3 | null;
+    readonly footDir: Vector3 | null;
   } => {
-    const pts: V3[] = [];
+    const pts: Vector3[] = [];
     const mags: number[] = [];
     let current = startPointM;
     let hitSurface = false;
-    let footDir: V3 | null = null;
+    let footDir: Vector3 | null = null;
 
-    const unitDirAt = (p: V3): V3 | null => {
+    const unitDirAt = (p: Vector3): Vector3 | null => {
       const b = rawFieldVectorT(model, p, level);
       const m = Math.hypot(b[0], b[1], b[2]);
       if (m <= 1e-25) return null;
@@ -331,7 +331,7 @@ export function traceFieldLine(
       const k3 = unitDirAt(add3(current, scale3(k2, 0.5 * stepSizeM))) ?? k2;
       const k4 = unitDirAt(add3(current, scale3(k3, stepSizeM))) ?? k3;
 
-      const next: V3 = [
+      const next: Vector3 = [
         current[0] + (stepSizeM / 6) * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]),
         current[1] + (stepSizeM / 6) * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]),
         current[2] + (stepSizeM / 6) * (k1[2] + 2 * k2[2] + 2 * k3[2] + k4[2]),
@@ -340,7 +340,7 @@ export function traceFieldLine(
 
       if (nextR <= surfaceR && r >= surfaceR) {
         const frac = (r - surfaceR) / Math.max(1e-6, r - nextR);
-        const hitPt: V3 = [
+        const hitPt: Vector3 = [
           current[0] + (next[0] - current[0]) * frac,
           current[1] + (next[1] - current[1]) * frac,
           current[2] + (next[2] - current[2]) * frac,
@@ -364,7 +364,7 @@ export function traceFieldLine(
   const backward = marchBranch(-1);
   const forward = marchBranch(1);
 
-  const orderedPts: V3[] = [...[...backward.pts].reverse(), startPointM, ...forward.pts];
+  const orderedPts: Vector3[] = [...[...backward.pts].reverse(), startPointM, ...forward.pts];
   const orderedMags: number[] = [...[...backward.mags].reverse(), startMag, ...forward.mags];
 
   let apexRadiusM = startR;
@@ -373,8 +373,8 @@ export function traceFieldLine(
   }
 
   let topology: LineTopology = 'interplanetary';
-  let northFootDir: V3 | null = null;
-  let southFootDir: V3 | null = null;
+  let northFootDir: Vector3 | null = null;
+  let southFootDir: Vector3 | null = null;
 
   if (backward.hitSurface && forward.hitSurface) {
     topology = 'closed';

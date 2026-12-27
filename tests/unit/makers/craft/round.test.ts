@@ -1,9 +1,8 @@
-/** Craft that a visitor meets (src/makers/craft/round.ts): few, by causes, the same at the same world, on ways that hold. */
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { homely, room, roundsLaid, roundsOf } from '../../../../src/makers/craft/round';
 import { MOST, withLife } from '../../../../src/universe/common';
-import { placeAt } from '../../../../src/engine/way';
+import { placeAt } from '../../../../src/engine/ways/way';
 import { outward, placed, systemFrame } from '../../../../src/engine/worlds/system/index';
 import { sceneFrame } from '../../../../src/universe/time/scene-frames';
 import { WORLD_KINDS } from '../../../../src/kinds/world';

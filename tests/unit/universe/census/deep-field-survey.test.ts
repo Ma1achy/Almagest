@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
 import { defaultCamera } from '../../../../src/core/camera/state';
 import { PRESETS } from '../../../../src/makers/galaxy/presets/galaxies';
-import { detectionLimit } from '../../../../src/makers/galaxy/subsystems/stars/cluster-frame';
+import { detectionLimit } from '../../../../src/makers/galaxy/subsystems/stars/members';
 import type { ProceduralGalaxyParams } from '../../../../src/makers/galaxy/types';
 import { ensureParamDefaults, makeDefaultObs } from '../../../../src/session/defaults';
 import { Universe, type Host } from '../../../../src/session/universe';
@@ -81,7 +81,6 @@ it('keeps the brightest in the same order under a byte limit for any worker orde
       return fake([], () => pickRows(sample(), (reverse ? [3,2,1,0] : [0,1,2,3]).filter(i => i % workers === id)));
     });
     const store = new Found(at), search = new SkySearch(pool, { skyBudgetBytes: 2 * LIST_BYTES }, TODAY, s=>s, ()=>{}, e=>{throw Error(e);});
-    // The search goes on with each picture, and asks for one while it is not done.
     await vi.waitFor(() => {
       search.follow(store, { at, eye, axis, half: .1 }, .001, 1e6, .1, true, ()=>{});
       expect(search.status(store.size,false)).toMatchObject({ pending: false, reached: 'bytes', listBytes: 2*LIST_BYTES });

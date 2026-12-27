@@ -1,19 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { MONTHS, buildWorldClimate, buildWorldClimateSteps, gridOf, monthlySun, sampleClimateAt, sampleClimateMonth, sampleClimateMonths, sunsOfMonth, type WorldClimate } from '../../../../../src/makers/land/climate';
 import { EARTH_YEAR_S, atan2, dot3, len3, unit3 } from '../../../../../src/makers/land/climate/math';
-import type { V3 } from '../../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../../src/core/light/sunlight';
 import { filmMoment, moment, steps } from '../../../../../src/universe/time/clock';
-import { A, broad, eastOf, finerClimate, globe, large, readAt } from '../../../../../src/kinds/planet/living/globe';
-import { WORLDS, landOf } from '../../../../../src/kinds/planet/living/record';
+import { CLIMATE_SIDE, broad, eastOf, finerClimate, globe, large, readAt } from '../../../../../src/engine/worlds/living/globe';
+import { WORLDS, landOf } from '../../../../../src/engine/worlds/living/record';
 import { fieldsWith, groundOfCell, worldFor } from '../../../../../src/engine/fields/near';
-import type { Cell } from '../../../../../src/engine/kind';
+import type { Cell } from '../../../../../src/engine/things/kind';
 import { add, cross, scale, unit } from '../../../../../src/makers/land/noise';
 import { gridReads } from '../../../engine/volume/grid-reads';
 import { CLIMATES } from '../../../makers/land/climate/worlds';
 
 const gridIn = (c: WorldClimate) => gridOf(c.solution.cellsAFace);
 
-function hills(d: V3): number {
+function hills(d: Vector3): number {
   const lon = atan2(d[1], d[0]);
   if (Math.abs(lon) >= 0.7 || Math.abs(d[2]) >= 0.9) return -3000;
   const ridge = Math.exp(-(((lon + 0.35) / 0.06) ** 2));
@@ -44,9 +44,9 @@ describe('cubed-sphere grid and multigrid foundations', () => {
     }
     const grad = new Float32Array(3);
     for (let i = 0; i < g.c; i++) {
-      const d: V3 = [g.dir[3 * i]!, g.dir[3 * i + 1]!, g.dir[3 * i + 2]!];
+      const d: Vector3 = [g.dir[3 * i]!, g.dir[3 * i + 1]!, g.dir[3 * i + 2]!];
       const dk = dot3(d, k);
-      const exact: V3 = [k[0] - d[0] * dk, k[1] - d[1] * dk, k[2] - d[2] * dk];
+      const exact: Vector3 = [k[0] - d[0] * dk, k[1] - d[1] * dk, k[2] - d[2] * dk];
       g.gradAt(plane, i, grad, 0);
       expect(len3([grad[0]! - exact[0], grad[1]! - exact[1], grad[2]! - exact[2]])).toBeLessThan(0.03);
     }
@@ -94,8 +94,8 @@ describe('seasonal climate solver physics and conservation', () => {
     expect(Math.abs(midSum / midN - edgeSum / edgeN)).toBeLessThan(0.5);
 
     const landWorld = buildWorldClimate(CLIMATES.terra, hills, { n: 32 });
-    const northMid: V3 = [Math.cos(45 * Math.PI / 180), 0, Math.sin(45 * Math.PI / 180)];
-    const southMid: V3 = [Math.cos(-45 * Math.PI / 180), 0, Math.sin(-45 * Math.PI / 180)];
+    const northMid: Vector3 = [Math.cos(45 * Math.PI / 180), 0, Math.sin(45 * Math.PI / 180)];
+    const southMid: Vector3 = [Math.cos(-45 * Math.PI / 180), 0, Math.sin(-45 * Math.PI / 180)];
     const nSummer = sampleClimateMonth(landWorld, northMid, 200, 4).monthKelvin;
     const nWinter = sampleClimateMonth(landWorld, northMid, 200, 10).monthKelvin;
     const sSummer = sampleClimateMonth(landWorld, southMid, 200, 10).monthKelvin;
@@ -143,7 +143,7 @@ describe('seasonal climate solver physics and conservation', () => {
     expect(meanT(twins)).toBeLessThan(330);
 
     const thin = buildWorldClimate(CLIMATES.thinAir, d => Math.max(0, hills(d) + 3000), { n: 24 });
-    const eq: V3 = [1, 0, 0];
+    const eq: Vector3 = [1, 0, 0];
     let thinMin = Infinity, thinMax = -Infinity;
     for (let h = 0; h < 24; h++) {
       const s = sampleClimateAt(thin, eq, 1000, steps(h * 3600));
@@ -174,7 +174,7 @@ describe('seasonal climate solver physics and conservation', () => {
   it('is bit-for-bit identical across jumped moments, reverse order, and frame rates, with zero-mean diurnal cycle', () => {
     const climate = buildWorldClimate(CLIMATES.terra, hills, { n: 24 });
     const dir = unit3([0.7, 0.3, 0.65]);
-    const farStart = moment(steps(EARTH_YEAR_S) * 1_000_000_000n); // 1 billion years from epoch
+    const farStart = moment(steps(EARTH_YEAR_S) * 1_000_000_000n);
 
     const m30 = filmMoment(farStart, 300, 1 / 30);
     const m240 = filmMoment(farStart, 2400, 1 / 240);
@@ -218,7 +218,7 @@ describe('seasonal climate solver physics and conservation', () => {
     // source: solveClimateSteps runs four coarse and two fine years, with seven setup and river yields.
     expect(yields).toBeLessThanOrEqual(6 * MONTHS + 7);
 
-    const dirs: V3[] = Array.from({ length: 500 }, (_, i) => {
+    const dirs: Vector3[] = Array.from({ length: 500 }, (_, i) => {
       const z = 1 - (2 * i + 1) / 500, ang = i * 2.399963, r = Math.sqrt(1 - z * z);
       return [r * Math.cos(ang), r * Math.sin(ang), z];
     });
@@ -237,23 +237,23 @@ describe('seasonal climate solver physics and conservation', () => {
     const NS = 1000;
     for (let i = 0; i < NS; i++) {
       const z = 1 - (2 * i + 1) / NS, ang = i * 2.399963, r = Math.sqrt(1 - z * z);
-      const d: V3 = [r * Math.cos(ang), r * Math.sin(ang), z];
-      globeT += readAt(g.warmth, A, d) / NS;
-      globeR += readAt(g.rain, A, d) / NS;
+      const d: Vector3 = [r * Math.cos(ang), r * Math.sin(ang), z];
+      globeT += readAt(g.warmth, CLIMATE_SIDE, d) / NS;
+      globeR += readAt(g.rain, CLIMATE_SIDE, d) / NS;
     }
     expect(Math.abs(globeT - P.warmth)).toBeLessThan(1);
     expect(globeR).toBeGreaterThan(0.4);
     expect(globeR).toBeLessThan(2.5);
 
-    const high = (d: V3) => Math.max(broad(large(P, d), g.shore, P), 0);
+    const high = (d: Vector3) => Math.max(broad(large(P, d), g.shore, P), 0);
     const faceR: number[] = [], leeR: number[] = [], faceC: number[] = [], leeC: number[] = [];
     for (let i = 0; i < 6000; i++) {
-      const z = 0.8 * (1 - (2 * i + 1) / 6000), a = 2.399963 * i, r = Math.sqrt(1 - z * z), d: V3 = [r * Math.cos(a), r * Math.sin(a), z];
+      const z = 0.8 * (1 - (2 * i + 1) / 6000), a = 2.399963 * i, r = Math.sqrt(1 - z * z), d: Vector3 = [r * Math.cos(a), r * Math.sin(a), z];
       if (high(d) < 200) continue;
-      const e = readAt(g.east, A, d), v = readAt(g.north, A, d), E = eastOf(d), M = cross(d, E);
+      const e = readAt(g.east, CLIMATE_SIDE, d), v = readAt(g.north, CLIMATE_SIDE, d), E = eastOf(d), M = cross(d, E);
       const up = high(d) - high(unit(add(d, add(scale(E, -0.0069 * e), scale(M, -0.0069 * v)))));
-      if (up > 700) { faceR.push(readAt(g.rain, A, d)); faceC.push(readAt(g.heaps, A, d) + readAt(g.decks, A, d)); }
-      else if (up < -700) { leeR.push(readAt(g.rain, A, d)); leeC.push(readAt(g.heaps, A, d) + readAt(g.decks, A, d)); }
+      if (up > 700) { faceR.push(readAt(g.rain, CLIMATE_SIDE, d)); faceC.push(readAt(g.heaps, CLIMATE_SIDE, d) + readAt(g.decks, CLIMATE_SIDE, d)); }
+      else if (up < -700) { leeR.push(readAt(g.rain, CLIMATE_SIDE, d)); leeC.push(readAt(g.heaps, CLIMATE_SIDE, d) + readAt(g.decks, CLIMATE_SIDE, d)); }
     }
     const avg = (arr: number[]) => arr.reduce((a, b) => a + b, 0) / arr.length;
     expect(Math.min(faceR.length, leeR.length)).toBeGreaterThan(40);
@@ -271,7 +271,7 @@ describe('seasonal climate solver physics and conservation', () => {
     for (const c of worlds) {
       const g = gridIn(c);
       for (let i = 0; i < g.c; i += 3) {
-        const d: V3 = [g.dir[3 * i]!, g.dir[3 * i + 1]!, g.dir[3 * i + 2]!];
+        const d: Vector3 = [g.dir[3 * i]!, g.dir[3 * i + 1]!, g.dir[3 * i + 2]!];
         const elev = c.solution.seaMask[i]! > 0.5 ? -c.solution.seaDepthM[i]! : c.solution.heightM[i]!;
         const s = sampleClimateMonth(c, d, elev, 4);
         if (s.zoneName === 'Ice') {
@@ -306,7 +306,7 @@ describe('seasonal climate solver physics and conservation', () => {
     const cell = { frame: 'world', at: [4, 2, 2], level: 2 } as unknown as Cell;
     const ground = groundOfCell(land, 6.2e6, cell);
     const f = fieldsWith([], ground);
-    const dir = unit3([0.5, 0.3, 0.8]); // northern mid-high latitude
+    const dir = unit3([0.5, 0.3, 0.8]);
     const year = f.at('climate', { body: 'world', radiusM: 6.2e6, dir });
     expect(year).toHaveLength(12);
     const { globe: g } = worldFor(land, 6.2e6).living!, maps = finerClimate(g, dir);
@@ -324,10 +324,10 @@ describe('seasonal climate solver physics and conservation', () => {
 });
 
 it('does not wet the soil of a dry shore with its sea', () => {
-  const coast = (d: V3) => d[0] > 0 ? 300 : -3000, c = buildWorldClimate({ ...CLIMATES.terra }, coast), grid = gridOf(c.solution.cellsAFace);
+  const coast = (d: Vector3) => d[0] > 0 ? 300 : -3000, c = buildWorldClimate({ ...CLIMATES.terra }, coast), grid = gridOf(c.solution.cellsAFace);
   let seen = 0;
   for (let k = 0; k < 400; k++) {
-    const z = 1 - (2 * k + 1) / 400, r = Math.sqrt(1 - z * z), d: V3 = [0.02 * r, k % 2 ? r : -r, z], l = Math.hypot(...d), at: V3 = [d[0] / l, d[1] / l, d[2] / l];
+    const z = 1 - (2 * k + 1) / 400, r = Math.sqrt(1 - z * z), d: Vector3 = [0.02 * r, k % 2 ? r : -r, z], l = Math.hypot(...d), at: Vector3 = [d[0] / l, d[1] / l, d[2] / l];
     const idx = new Int32Array(4), w = new Float32Array(4);
     grid.four(...at, idx, w);
     const land = [0, 1, 2, 3].filter(i => c.solution.seaMask[idx[i]!]! < 1 && w[i]! > 0);

@@ -1,4 +1,3 @@
-// A square of a rock roof. ROOF_COLOURS comes from index.ts. Colours are kept as square roots.
 fn rock_roof_pose(it: Head, piece: u32, v: u32) -> Vertex {
   if (it.level == 0u) { return Vertex(vec3f(0.0), vec3f(0.0, 0.0, 1.0), vec2f(0.3), 0u, 0.3, 0.0); }
   let o = it.made + v * 5u;

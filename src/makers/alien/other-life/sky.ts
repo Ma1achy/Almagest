@@ -1,5 +1,4 @@
-// The old maker's own text (cloud/other-life 6fc4f4dc8, photoreal/tools/objects/other-life/sky.ts). Do not edit; ask it from outside.
-// Light and air of each place, and what a picture is asked with.
+// source: cloud/other-life 6fc4f4dc8 other-life/sky.ts
 import { type Band, BANDS, World } from './matter.ts';
 export interface Shot { w: World; view: Record<string, number | number[] | string>; film: Record<string, string | number> }
 /** Light and air of each place. Star in W/m2/um above the air at the three wavelengths of the band (black body of `star` K, dimmed by distance). */

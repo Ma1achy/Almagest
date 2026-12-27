@@ -1,7 +1,3 @@
-/**
- * Tags: short questions that are asked of the record of anything one can find, so that all of it can be filtered in one way. No list holds what has a tag; each answer follows from what the chain already knows, and nothing is grown for it.
- * One table: whoever makes something new that can be seen adds its question here. What no maker shows has no tag, and one-of-a-kind finds are told by none.
- */
 import type { Galaxy, Kind as GalaxyKind } from '../census/galaxy';
 import type { Sight, SightKind } from '../../names/place/sights';
 import { ovalOf } from '../../kinds/aurora/field';
@@ -9,25 +5,22 @@ import type { Round } from '../../makers/craft/round';
 import { starKind, worldKind, type WorldKind } from '../../names/place/where';
 import { groundLaw } from '../../engine/worlds/grown';
 import { livingPlanet, magnetOf, mayShine } from '../../kinds/planet/living/of-body';
-import { wet } from '../../kinds/planet/living/record';
+import { wet } from '../../engine/worlds/living/record';
 import type { StarKind } from '../../search/ask';
 import type { Common, Kind as Setting } from '../common';
 import { craftOn, LIFE_WORDS, lifeOn, type Group, type LifeWord } from './lives';
 import { AU, EARTH_KG, EARTH_M, gravity, luminosity, SUN_KG, SUN_M, type Body, type StarSystem } from '../systems/record';
 
-interface InSystem { system: StarSystem; /** What its universe has beside its seed. */ how: Common }
-/** What can be found. `craft`: a station or a ship and the world it goes round. */
+interface InSystem { system: StarSystem;   how: Common }
 export type Thing = { of: 'galaxy'; galaxy: Galaxy } | { of: 'nebula'; sight: Sight } | { of: 'system' } & InSystem | { of: 'star' | 'world' | 'comet'; body: Body } & InSystem | { of: 'craft'; body: Body; craft: Round } & InSystem;
-export type Of = Thing['of'];
+export type ThingKind = Thing['of'];
 export type Family = 'kind' | 'form' | 'has' | 'star' | 'life' | 'peoples' | 'conditions';
 export const FAMILIES: readonly { id: Family; word: string }[] = [{ id: 'kind', word: 'Kind' }, { id: 'form', word: 'Form' }, { id: 'has', word: 'Has' }, { id: 'star', word: 'Star' }, { id: 'life', word: 'Life' }, { id: 'peoples', word: 'Peoples' }, { id: 'conditions', word: 'Conditions' }];
-/** 'may': it is likely, and only the thing's own slow map can tell. Never a yes that can be wrong. */
 export type Answer = boolean | 'may';
-export interface Tag { id: string; word: string; family: Family; /** What it can be asked of. */ of: readonly Of[]; test(x: Thing): Answer; /** The setting of the universe without which nothing has it. */ need?: Setting; /** Other words people type for it. */ also?: readonly string[] }
+export interface Tag { id: string; word: string; family: Family;   of: readonly ThingKind[]; test(x: Thing): Answer;   need?: Setting;   also?: readonly string[] }
 
-type On<O extends Of> = Extract<Thing, { of: O }>;
-/** A question for some sorts of things: of others the answer is no. */
-const ask = <O extends Of>(id: string, word: string, family: Family, of: readonly O[], test: (x: On<O>) => Answer, also: readonly string[] = [], need?: Setting): Tag => ({ id, word, family, of, test: x => (of as readonly Of[]).includes(x.of) && test(x as On<O>), ...also.length && { also }, ...need && { need } });
+type On<O extends ThingKind> = Extract<Thing, { of: O }>;
+const ask = <O extends ThingKind>(id: string, word: string, family: Family, of: readonly O[], test: (x: On<O>) => Answer, also: readonly string[] = [], need?: Setting): Tag => ({ id, word, family, of, test: x => (of as readonly ThingKind[]).includes(x.of) && test(x as On<O>), ...also.length && { also }, ...need && { need } });
 type World = Extract<Thing, { of: 'star' | 'world' | 'comet' }>;
 
 const galaxies = (id: string, word: string, kinds: readonly GalaxyKind[], also?: readonly string[]) => ask(id, word, 'form', ['galaxy'], x => kinds.includes(x.galaxy.kind), also);
@@ -36,25 +29,19 @@ const worlds = (id: string, word: string, kinds: readonly WorldKind[], also?: re
 const star = (id: string, word: string, family: Family, test: (x: World) => Answer, also?: readonly string[]) => ask(id, word, family, ['star'], x => test(x as World), also);
 const suns = (id: string, word: string, kinds: readonly StarKind[], also?: readonly string[]) => star(id, word, 'star', x => kinds.includes(starKind(x.body)), also);
 const clouds = (id: string, word: string, kind: SightKind, also?: readonly string[]) => ask(id, word, 'form', ['nebula'], x => x.sight.kind === kind, also);
-/** Of a whole system, and of each thing in it. */
-const around = (id: string, word: string, family: Family, of: readonly ('system' | 'star' | 'world' | 'comet')[], test: (s: StarSystem) => boolean, also?: readonly string[]) => ask(id, word, family, of as readonly Of[], x => 'system' in x && test(x.system), also);
+const around = (id: string, word: string, family: Family, of: readonly ('system' | 'star' | 'world' | 'comet')[], test: (s: StarSystem) => boolean, also?: readonly string[]) => ask(id, word, family, of as readonly ThingKind[], x => 'system' in x && test(x.system), also);
 
 const starsOf = (s: StarSystem) => s.bodies.filter(b => b.kind === 'star'), moonsOf = ({ system, body }: World) => system.bodies.filter(b => b.kind === 'moon' && !b.twin && b.about === body.id).length;
-/** What gives it its place and light: a moon has its planet's. */
 const hostOf = (s: StarSystem, b: Body) => b.kind === 'moon' ? s.bodies.find(x => x.id === b.about) ?? b : b;
-/** There is ground, or a sea, for a warmth to be felt on. */
 const ground = (b: Body) => b.make !== 'giant' && b.make !== 'neptune' && b.make !== 'cloud';
-/** Weaker than this, mW m-2 of falling electrons, an aurora is lost against the dark. */
-const SEEN = 1;
+const MIN_AURORA_MW_M2 = 1;
 function aurora({ system: s, body: b }: World): boolean {
   const far = hostOf(s, b).orbit?.a, watts = starsOf(s).reduce((n, x) => n + luminosity(x), 0); if (!far || !watts || !mayShine(b)) return false;
-  const oval = ovalOf(magnetOf(s, b, watts, far / AU), [1, 0, 0]); return !!oval && oval.own.flux > SEEN;
+  const oval = ovalOf(magnetOf(s, b, watts, far / AU), [1, 0, 0]); return !!oval && oval.own.flux > MIN_AURORA_MW_M2;
 }
 const law = ({ system, body }: World) => ground(body) ? groundLaw(system, body, Math.min(3.9, Math.max(.1, .9 * system.spec.age)))?.grown : undefined;
-/** Life goes by the words of lives.ts. Alien lands are chosen by the world's mean warmth: whether it has ground for them only its map knows. */
 const lives = (word: LifeWord, group: Group, x: World): Answer => { const l = lifeOn(x.system, x.body, x.how); return !!l?.[group]?.includes(word) && (!l.may?.includes(group === 'imagined' ? 'imagined' : word) || 'may'); };
 
-/** In the order of a full list. */
 export const TAGS: readonly Tag[] = [
   ask('galaxy', 'Galaxy', 'kind', ['galaxy'], () => true), ask('nebula', 'Nebula', 'kind', ['nebula'], () => true, ['nebulae']), ask('system', 'Star system', 'kind', ['system'], () => true),
   star('star', 'Star', 'kind', x => x.body.make !== 'hole', ['sun']), star('black-hole', 'Black hole', 'kind', x => x.body.make === 'hole'),
@@ -87,23 +74,18 @@ export const TAGS: readonly Tag[] = [
 ];
 const BY_ID = new Map(TAGS.map(t => [t.id, t]));
 export const tagOf = (id: string): Tag | undefined => BY_ID.get(id);
-/** All tags of a thing, in the order of the table. */
 export function tagsOf(x: Thing): { id: string; may?: true }[] { return TAGS.flatMap(t => { const a = t.test(x); return a ? [{ id: t.id, ...a === 'may' && { may: true as const } }] : []; }); }
-/** Tags that answer the same question widen each other: spiral or barred, hot or mild. All others narrow, also within a family: rings and moons. */
 const SAME: Readonly<Record<string, string>> = { hot: 'warmth', mild: 'warmth', cold: 'warmth', airless: 'air', 'thick-air': 'air', 'light-pull': 'pull', 'heavy-pull': 'pull', 'two-suns': 'suns', 'many-suns': 'suns' };
 const ALONE = new Set(['forests', 'many-arms', 'ring-galaxy', 'dwarf-galaxy', 'double-planet', 'fed', 'dead-sun', 'locked', 'short-day']);
 export const groupOf = (t: Tag): string => SAME[t.id] ?? (t.family === 'has' || t.family === 'peoples' || ALONE.has(t.id) ? t.id : t.family);
-/** Whether anything in this universe can have it: not while it waits for a setting that is 0. */
 export const openIn = (t: Tag, how: Common): boolean => !t.need || how[t.need] > 0;
 
-/** What is a number: for sliders. `read`: null where a thing has none. `log`: its steps are ratios. How far a thing is only the search knows (`distance`, search/tagged.ts). */
-export interface Measure { id: string; word: string; unit: string; of: readonly Of[]; least: number; most: number; log: boolean; read(x: Thing): number | null }
-const measure = (id: string, word: string, unit: string, of: readonly Of[], least: number, most: number, read: (x: World) => number | null): Measure => ({ id, word, unit, of, least, most, log: true, read: x => of.includes(x.of) ? read(x as World) : null });
+export interface Measure { id: string; word: string; unit: string; of: readonly ThingKind[]; least: number; most: number; log: boolean; read(x: Thing): number | null }
+const measure = (id: string, word: string, unit: string, of: readonly ThingKind[], least: number, most: number, read: (x: World) => number | null): Measure => ({ id, word, unit, of, least, most, log: true, read: x => of.includes(x.of) ? read(x as World) : null });
 export const MEASURES: readonly Measure[] = [
   measure('warmth', 'Warmth', 'K', ['world'], 20, 3000, x => x.body.warmth), measure('gravity', 'Gravity', 'g', ['world'], .001, 10, x => gravity(x.body) / 9.80665), measure('size', 'Size', 'Earths', ['world'], .001, 20, x => x.body.radius / EARTH_M), measure('mass', 'Mass', 'Earths', ['world'], 1e-9, 5000, x => x.body.mass / EARTH_KG),
   measure('star-heat', 'Surface', 'K', ['star'], 2000, 50000, x => x.body.temperature || null), measure('star-size', 'Star size', 'Suns', ['star'], 1e-5, 1000, x => x.body.radius / SUN_M), measure('star-mass', 'Star mass', 'Suns', ['star'], .08, 100, x => x.body.mass / SUN_KG),
   measure('age', 'Age', 'billion years', ['system', 'star', 'world'], .001, 13.8, x => x.system.spec.age), measure('stars', 'Stars', 'Suns', ['galaxy'], 1e6, 1e12, x => (x as unknown as { galaxy: Galaxy }).galaxy.stars),
 ];
 export const measureOf = (id: string): Measure | undefined => MEASURES.find(m => m.id === id);
-/** Everything there is in a star system: itself, its bodies, what goes round them. */
 export const thingsIn = (system: StarSystem, how: Common): Thing[] => [{ of: 'system', system, how }, ...system.bodies.flatMap((body): Thing[] => [{ of: body.kind === 'star' ? 'star' : body.kind === 'comet' ? 'comet' : 'world', system, body, how }, ...craftOn(system, body, how).map((craft): Thing => ({ of: 'craft', system, body, craft, how }))])];

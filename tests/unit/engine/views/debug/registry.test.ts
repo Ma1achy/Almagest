@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { isSnapshot, levelViews, viewByName, views } from '../../../../../src/engine/debug-views';
-import { liveView, selectedView, selectView, viewControl, whenLeft, type ViewHost } from '../../../../../src/engine/view-choice';
+import { isSnapshot, levelViews, viewByName, views } from '../../../../../src/engine/views/debug/views';
+import { liveView, selectedView, selectView, viewControl, whenLeft, type ViewHost } from '../../../../../src/engine/views/view-choice';
 
 it('lists the levels of every host and kind with the other views', () => {
   expect(new Set(views.map(v => v.id)).size).toBe(views.length);

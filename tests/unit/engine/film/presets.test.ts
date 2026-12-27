@@ -10,8 +10,6 @@ import {compileBandLut} from '../../../../src/makers/galaxy/spectrum/spectra';
 import {makeDefaultObs} from '../../../../src/session/defaults';
 import {defaultCamera} from '../../../../src/core/camera/state';
 
-// Frozen at 4054b87b, before stages became swappable. Every named device
-// must reach the GPU with the same parameter block, band LUT and framing.
 const golden = new URL('./presets.golden.json', import.meta.url);
 const ids = [...documents.map(d => d.id), ...imaxDocuments.map(d => d.id), 'cinestill_print',
   ...Object.values(stockOptions)] as FilmId[];

@@ -1,9 +1,4 @@
-// A heuristic budget for tracked GPU bytes, shared by the renderer's caches
-// and the benchmark. Browsers do not expose GPU memory: half of
-// navigator.deviceMemory where available, of which no more than 8 GB count
-// (it is the machine's memory, up to 32 GB, and says nothing of the card's), else
-// 1.5 GB on phones and tablets (iOS ends a WebContent process well below
-// physical memory) and 4 GB on desktops.
+// source: ESTIMATE, GPU budget (half deviceMemory <=8 GB; 1.5 GB mobile, 4 GB desktop)
 
 import { isMobile } from '../../../core/browser';
 
@@ -26,7 +21,6 @@ export function deviceMemoryBudget(): DeviceMemoryBudget {
     : {budgetBytes: 4 * GB, source: 'desktop default (no deviceMemory)', mobile};
 }
 
-/** The JavaScript heap is over 70% of its limit (Chromium reports it; elsewhere never). */
 export function heapPressured(): boolean {
   const memory = (globalThis.performance as Performance & {memory?: {usedJSHeapSize?: number; jsHeapSizeLimit?: number}})?.memory;
   const used = memory?.usedJSHeapSize, limit = memory?.jsHeapSizeLimit;

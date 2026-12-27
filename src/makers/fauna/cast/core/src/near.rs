@@ -1,14 +1,11 @@
-//! The nearest of many points.
 use body::m::V;
 
-/// Points halved again and again along x, y and z in turn; `ord`: their numbers, each half's middle first asked.
 pub struct Tree<'a> { p: &'a [V], ord: Vec<u32> }
 fn on(v: V, k: usize) -> f32 { [v.0, v.1, v.2][k % 3] }
 fn halve(p: &[V], ord: &mut [u32], k: usize) { if ord.len() < 2 { return; } let m = ord.len() / 2; ord.select_nth_unstable_by(m, |a, b| on(p[*a as usize], k).total_cmp(&on(p[*b as usize], k))); let (l, r) = ord.split_at_mut(m); halve(p, l, k + 1); halve(p, &mut r[1..], k + 1); }
 impl<'a> Tree<'a> {
     pub fn new(p: &'a [V]) -> Tree<'a> { let mut ord: Vec<u32> = (0..p.len() as u32).collect(); halve(p, &mut ord, 0); Tree { p, ord } }
     pub fn nearest(&self, q: V) -> (usize, f32) { self.within(q, f32::INFINITY) }
-    /// Its number and its distance squared, if that is less than `far`; else `far` comes back.
     pub fn within(&self, q: V, far: f32) -> (usize, f32) { let mut best = (0, far); self.ask(q, 0, self.ord.len(), 0, &mut best); best }
     fn ask(&self, q: V, a: usize, b: usize, k: usize, best: &mut (usize, f32)) {
         if a >= b { return; }

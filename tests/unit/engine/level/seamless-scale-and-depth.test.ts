@@ -2,13 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import distWgsl from '../../../../src/engine/points/dist.wgsl?raw';
 import packedLightWgsl from '../../../../src/engine/volume/light/packed.wgsl?raw';
-import {
-  distFromDepth, distHard, distToDepth,
-} from '../../../../src/engine/points/dist';
 import { defaultCamera } from '../../../../src/core/camera/state';
 import { drawnSeed, galaxySeed, starSeed, wordOf, type StarPlace } from '../../../../src/universe/address/index';
 import { vtCellSize } from '../../../../src/universe/web/lattice';
-import { at, convert, PC_PER_KM, type Vec3 } from '../../../../src/core/camera/frames';
+import { positionAt, convert, PC_PER_KM, type Vec3 } from '../../../../src/core/camera/frames';
 import { keyOf } from '../../../../src/universe/sky/index';
 import { systemFrames } from '../../../../src/engine/worlds/scene';
 import { LADDERS } from '../../../../src/kinds/small/ladder';
@@ -111,7 +108,7 @@ describe('Time, scale handover, depth and light conservation', () => {
       const frames = systemFrames(host.scene!);
       expect(frames.known.length).toBeGreaterThanOrEqual(2);
       const ground = frames.solid.find(s => s.frame.id.endsWith('/' + planet.id))!.ground;
-      const here = at(ground, [0, 0, planet.radius + 2]);
+      const here = positionAt(ground, [0, 0, planet.radius + 2]);
       camera.flyPos = convert(here, travel.flightFrames().scene).offset;
       camera.place = { at: here, flyPos: [...camera.flyPos] };
       host.update();
@@ -151,8 +148,8 @@ describe('Time, scale handover, depth and light conservation', () => {
       const t = samples[i]!;
       expect(outDepth[i]!).toBeGreaterThan(0);
       expect(outDepth[i]!).toBeLessThanOrEqual(1);
-      expect(Math.abs(outBack[i]! / distHard(t) - 1)).toBeLessThan(5e-7);
-      expect(Math.abs(distFromDepth(distToDepth(t, 0.01, 1), 0.01, 1) / t - 1)).toBeLessThan(5e-7);
+      expect(Math.abs(outBack[i]! / inBuf[i]! - 1)).toBeLessThan(5e-7);
+      expect(Math.abs(outBack[i]! / t - 1)).toBeLessThan(5e-7);
       if (i > 0) {
         expect(outDepth[i]!).toBeLessThan(outDepth[i - 1]!);
       }

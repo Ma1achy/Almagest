@@ -1,14 +1,3 @@
-/**
- * Gas and stars carried off their disc (docs/ports/port-galaxies.md): tails, bridges and streams of a merger, the wake of a
- * galaxy in a wind. One field for every cause: a galaxy hands in the map that takes its disc to where it is now
- * (DeformationMap), and the disc's own gas maps are read at the place each point of the picture came from.
- *
- * The map is never inverted: torn gas has no smooth inverse (physics/spectrum/DESIGN.md section 15). Parcels of the disc go
- * forward through it once, and each leaves its linearised place of origin on the texels round its new place. A texel holds
- * where the gas there came from and how much thinner it has become, or, where strands from many places meet, only how much
- * there is. The texels hang as bricks on the nodes of the scene's one octree, in the texture of small 3d tiles (tiles.ts).
- * The reader is engine/volume/shaders/carried.wgsl.
- */
 import type { DeformationMap, MapSample } from '../../makers/galaxy/scene/deformation';
 import { KAPPA_D } from '../../makers/galaxy/physics/gas/light/metallicity';
 import { atomicColumn, molecularColumn } from '../../makers/galaxy/physics/gas/profiles';
@@ -16,65 +5,45 @@ import { radialPair } from '../../makers/galaxy/physics/gas/field';
 import { SCENE_RD } from '../../core/math/dynamics-units';
 import type { GalaxyStructureContext } from '../../makers/galaxy/subsystems/galaxy-field';
 import { f32ToF16Bits, metaArchetype, metaComponent, SplatArchetype, SplatComponent, VolumeKind, Word } from '../../makers/galaxy/types';
-import { RADIATIVE_SPLAT_3D_FLOATS } from '../../generated/abi';
+import { RADIATIVE_SPLAT_3D_FLOATS } from '../../generated/abi.gen';
 import { randF32 } from '../../core/random/rng';
 import { STREAM_PHOTO_VARIATION } from '../../core/stream/names';
 import { vtCellSize } from '../../universe/web/lattice';
 import type { VtPlace } from '../../makers/galaxy/scene/placement';
 
-/** Texels of a brick a side, and with one more each way so that a filtered read stays inside. */
 export const CARRY_CELLS = 8, CARRY_STORED = CARRY_CELLS + 2;
-/** The one setting that bounds the cost: bricks a scene may hold. Past it the texels are twice as wide. 16 KB a brick. */
 export const CARRY_MOST = 2048;
-/** Bricks along x and y of the tile texture; each is two blocks side by side in x (origin, then density). */
 export const CARRY_GRID = [8, 16] as const;
-/** How far off the sheet, in texels, a parcel still says where it came from. Both ends of a thin layer must lie inside. */
 const REACH = 3;
-/** Thinnest and most crowded a sheet may get: a fold is a line without thickness, and a cell of the map is not. */
 const LEAST_AREA = .15;
-/** Parcels across one cell of the grid of map calls, at most: a cell torn wider than this is drawn thinner than it is. */
 const MOST_ACROSS = 40;
 
 export interface CarrySource {
   map: Pick<DeformationMap, 'map'>;
   place: VtPlace;
-  /** Radius the disc is followed to (canonical units). */
   radius: number;
-  /** Mean dust column (tau_V) and star light per area (any unit) at a canonical radius. */
   gas(r: number): number;
   stars(r: number): number;
 }
 export interface CarriedField {
-  /** Octree level of the nodes that hold bricks. */
   level: number;
-  /** Edge of those nodes (local units). */
   edge: number;
-  /** Lattice cell of each brick, xyz. */
   cells: Int32Array;
   /** CARRY_STORED^3 texels of two rgba16float blocks a brick, x fastest: [origin xyz times c, c], [thinning, loose gas, loose stars, share of the stars still in the sheet]. */
   texels: Uint16Array<ArrayBuffer>;
-  /** Box that holds every brick (local units). */
   lo: [number, number, number]; hi: [number, number, number];
-  /** Only gas and young stars were carried: the older stars are where they were (a wind). */
   starsStay: boolean;
-  /** The young were set by the gas as it is now (moveBirths): the reader need not weigh them again. */
   born: boolean;
-  /** Share of the gas the encounter has left (stars were made of the rest). */
   left: number;
-  /** Of all gas: laid down over given, and the share that is in one sheet. */
   kept: number; single: number;
-  /** All the gas given, in the units of `texels`: dust column times area. */
   given: number;
 }
 
 const CH = 9;
-/** Smooth step from 1 to 0 between a and b. */
 const falls = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return 1 - t * t * (3 - 2 * t); };
 
-/** The finest level whose bricks stay under `most`. */
 export function carry(src: CarrySource, most: number = CARRY_MOST, finest = 2): CarriedField | null {
   let level = 0, out = lay(src, level, most);
-  // A sheet needs about four times the bricks a level down.
   while (out && level < finest && 3.6 * out.cells.length / 3 <= most) {
     const next = lay(src, level + 1, most);
     if (!next) break;
@@ -93,7 +62,6 @@ function lay(src: CarrySource, level: number, most: number): CarriedField | null
     const x = out.x[0] - c[0], y = out.x[1] - c[1], z = out.x[2] - c[2];
     for (let k = 0; k < 3; k++) to[o + k] = inv * (R[3 * k]! * x + R[3 * k + 1]! * y + R[3 * k + 2]! * z);
   };
-  // The map on a polar grid, finer inwards. Rows of azimuth repeat, so that no cell sees an end.
   const radiusAt = (i: number) => radius * (i / nR) ** 1.35, W = nF + 1, P = new Float64Array(3 * (nR + 1) * W), relax = new Float32Array((nR + 1) * W);
   for (let i = 0; i <= nR; i++) for (let j = 0; j <= nF; j++) {
     const r = Math.max(radiusAt(i), 1e-4), f = 2 * Math.PI * j / nF, o = i * W + j;
@@ -122,7 +90,6 @@ function lay(src: CarrySource, level: number, most: number): CarriedField | null
   };
   let offset = 0, given = 0;
   const t2 = (d: number) => { const a = Math.abs(d); return a < .5 ? .75 - a * a : a < 1.5 ? .5 * (1.5 - a) ** 2 : 0; };
-  /** Mass on the 27 texels round a place, all of it. */
   const drop = (x: number, y: number, z: number, m: number, ch: number) => {
     const u = x / h - .5, v = y / h - .5, w = z / h - .5, a = Math.round(u), b = Math.round(v), e = Math.round(w), k = m / (h * h * h);
     for (let r = -1; r <= 1; r++) for (let q = -1; q <= 1; q++) for (let p = -1; p <= 1; p++) {
@@ -141,7 +108,6 @@ function lay(src: CarrySource, level: number, most: number): CarriedField | null
       if (!(sg > 0 || ss > 0)) continue;
       for (let iv = 0; iv < nv; iv++) {
         const v = (iv + .5) / nv, f = 2 * Math.PI * (j + v) / nF, cf = Math.cos(f), sf = Math.sin(f);
-        // Place, and how it moves with radius (U) and along the circle (V), per canonical length.
         const w00 = (1 - u) * (1 - v), w01 = (1 - u) * v, w10 = u * (1 - v), w11 = u * v;
         const p = [0, 1, 2].map(k => w00 * P[a + k]! + w01 * P[b + k]! + w10 * P[d + k]! + w11 * P[e + k]!) as [number, number, number];
         const kr = 1 / (r1 - r0), kf = nF / (2 * Math.PI * r);
@@ -155,14 +121,11 @@ function lay(src: CarrySource, level: number, most: number): CarriedField | null
         drop(p[0], p[1], p[2], sg * area0, 7);
         if (rel > .02) {
           at(r * cf, r * sf, loose, 0, true, 1 + i * 7919 + j * 104729 + iu * 31 + iv);
-          // `at` gives the place between flow and remnant; the loose share is all that has left the sheet.
           drop(loose[0]!, loose[1]!, loose[2]!, ss * area0 * rel, 6);
         }
         if (ss > 0) drop(p[0], p[1], p[2], ss * area0 * (1 - rel), 8);
-        // The sheet's own metric, held away from a line.
         const uu = U0 * U0 + U1 * U1 + U2 * U2, vv = V0 * V0 + V1 * V1 + V2 * V2, uv = U0 * V0 + U1 * V1 + U2 * V2, ease = .02 * (uu + vv);
         const guu = uu + ease, gvv = vv + ease, det = guu * gvv - uv * uv, weight = (sg + 1e-6) / area * area0 * cross;
-        // Texels within `tall` of the sheet and `wide` of the parcel along it: rows along the axis nearest the normal.
         N0[0] = n0; N0[1] = n1; N0[2] = n2;
         const m0 = Math.abs(n0), m1 = Math.abs(n1), m2 = Math.abs(n2), K = m2 >= m0 && m2 >= m1 ? 2 : m1 >= m0 ? 1 : 0, A = (K + 1) % 3, B = (K + 2) % 3;
         for (let k = 0; k < 3; k++) C0[k] = p[k]! / h - .5;
@@ -178,7 +141,6 @@ function lay(src: CarrySource, level: number, most: number): CarriedField | null
             if (!to) continue;
             const du = U0 * far[0]! + U1 * far[1]! + U2 * far[2]!, dv = V0 * far[0]! + V1 * far[1]! + V2 * far[2]!;
             const su = (gvv * du - uv * dv) / det, sv = (guu * dv - uv * du) / det;
-            // A sheet that passes near counts for more than one that only reaches here.
             const q = 1 - flat2 / wide2, t = off / h, g = weight * q * q * Math.exp(-1.4 * t * t);
             const X = r * cf + su * cf - sv * sf, Y = r * sf + su * sf + sv * cf;
             to[offset]! += g; to[offset + 1]! += g * X; to[offset + 2]! += g * Y; to[offset + 3]! += g * off;
@@ -194,7 +156,6 @@ function lay(src: CarrySource, level: number, most: number): CarriedField | null
 
 function pack(level: number, h: number, held: Float32Array[], bricks: Map<number, number>, cells: number[], given: number): CarriedField {
   const N = CARRY_CELLS, S = CARRY_STORED, n = held.length, block = S * S * S * 4;
-  // What the reader takes, once a texel: a sheet where the origins agree, else what lies there.
   const made = held.map(t => {
     const out = new Float32Array(N * N * N * 8);
     for (let i = 0; i < N * N * N; i++) {
@@ -202,7 +163,6 @@ function pack(level: number, h: number, held: Float32Array[], bricks: Map<number
       let one = 0;
       if (g > 0) {
         const x = t[o + 1]! / g, y = t[o + 2]! / g, z = t[o + 3]! / g;
-        // The spread that is not the height above one sheet, in texels where the gas is now. Near a sheet it is its bend alone.
         const spread = Math.sqrt(Math.max(0, t[o + 4]! / g - x * x - y * y - z * z)) / h;
         one = falls(1.2, 3.5, spread);
         const w = Math.max(one, 1e-3) , thin = t[o + 5]! / g;
@@ -234,25 +194,13 @@ function pack(level: number, h: number, held: Float32Array[], bricks: Map<number
   return { given, level, edge: N * h, left: 1, starsStay: false, born: false, cells: Int32Array.from(cells), texels, lo, hi, kept: laid * h ** 3 / Math.max(given, 1e-30), single: single / Math.max(laid, 1e-30) };
 }
 
-/**
- * Stars born a unit of area at a gas column (solar masses a square parsec; any unit out): as its molecular part, at one rate, and
- * atomic gas turns molecular past 9 to 14 (Bigiel+2008). So the outer gas of a disc bears next to none until it is pressed together.
- */
+// source: Bigiel et al. (2008), H I -> H2 at 9–14 Msun/pc^2
 const born = (column: number, half = 12) => column / (1 + (half / column) ** 3);
 
-/** Share of the groups that stand where the gas is, and not where the disc at rest bears stars. */
 const SPREAD = .35;
-/**
- * Where the young of a carried disc were born: stars form in the gas as it is now, so gas that was pressed together bears more and
- * gas that was drawn out less, also where the disc at rest bears none. A group's place must not hang on the moment, or it would jump
- * as the clock runs: a fixed share of the groups is spread over the gas at rest, and each shines by what is born round it now over
- * how many groups stand there. Gives for the group at x, y its place on the disc at rest and its light over what it had; `id` draws it.
- */
 export function birthplaces(map: DeformationMap, where: VtPlace, column: (r: number) => number, radius: number, seed: number): (x: number, y: number, id: number) => readonly [number, number, number] {
   const nR = 96, nF = 192, turn = 2 * Math.PI, s: MapSample = { x: [0, 0, 0], J: new Float64Array(9), stretch: 1, unbound: false }, R = where.rotation, c = where.centre;
   const rest = new Float64Array(nR * nF), now = new Float64Array(nR * nF), sum = new Float64Array(nR * nF), at = [new Float32Array(3 * nR * nF), new Float32Array(3 * nR * nF)] as const;
-  // How dense the gas is, at rest and moved: its mass on a lattice of .25 units. The stretch of the map would say so for one sheet,
-  // and says nothing where the strands of a torn disc run through each other.
   const lattice = [new Map<number, number>(), new Map<number, number>()] as const, size = .25;
   const round = (p: Float32Array, o: number, each: (cell: number, w: number) => void) => {
     const x = p[o]! / size + 512, y = p[o + 1]! / size + 512, z = p[o + 2]! / size + 512, a = Math.floor(x), b = Math.floor(y), e = Math.floor(z);
@@ -271,11 +219,9 @@ export function birthplaces(map: DeformationMap, where: VtPlace, column: (r: num
     for (const q of [0, 1] as const) round(at[q], 3 * (i * nF + j), (cell, w) => { dense[q]! += w * (lattice[q].get(cell) ?? 0); });
     const press = Math.min(12, dense[1]! / Math.max(dense[0]!, 1e-30));
     was += rest[i * nF + j] = r * born(there);
-    // Stars a unit of gas: the disc at rest holds `press` times less of it a unit of area.
     is += now[i * nF + j] = r * born(there * press, map.molecularAt) / Math.max(press, 1e-6);
   }
   if (!(was > 0 && is > 0)) return (x, y) => [x, y, 1];
-  // Groups a cell: as the disc at rest bears them, and as its gas lies. Then the light of each.
   let mass = 0;
   for (let k = 0; k < sum.length; k++) sum[k] = mass += radius * (Math.floor(k / nF) + .5) / nR * column(radius * (Math.floor(k / nF) + .5) / nR);
   const light = now.map((n, k) => n / is / ((1 - SPREAD) * rest[k]! / was + SPREAD * (sum[k]! - (k ? sum[k - 1]! : 0)) / mass));
@@ -292,7 +238,6 @@ export function birthplaces(map: DeformationMap, where: VtPlace, column: (r: num
     return [r * Math.cos(f), r * Math.sin(f), light[lo]!];
   };
 }
-/** The same for a galaxy's rows of points, before they are moved, and for its groups as the star map takes them. */
 export function moveBirths(ctx: GalaxyStructureContext, map: DeformationMap, where: VtPlace, splats: Float32Array, count: number): void {
   if (!map.smooth) return;
   const { column, radius, k } = discGas(ctx), place = birthplaces(map, where, r => column(r * k), radius / k, ctx.params.seed >>> 0);
@@ -300,12 +245,10 @@ export function moveBirths(ctx: GalaxyStructureContext, map: DeformationMap, whe
   for (let i = 0; i < count; i++) {
     const o = i * RADIATIVE_SPLAT_3D_FLOATS, meta = words[o + Word.meta]!, kind = metaArchetype(meta);
     if (metaComponent(meta) !== SplatComponent.CLUMP || kind === VolumeKind.STELLAR || kind === SplatArchetype.FRACTAL_DUST) continue;
-    // Drawn by its place: a group and the gas it lights stand at one and go together.
     const [x, y, w] = place(splats[o]!, splats[o + 1]!, (Math.imul(words[o]!, 0x9e3779b1) ^ words[o + 1]!) >>> 0), a = splats[o + Word.log_amp]!, l = a > 20 ? a : Math.log1p(Math.exp(a)), sum = sums.get(kind) ?? [0, 0];
     splats[o] = x; splats[o + 1] = y;
     sum[0] += l; sum[1] += l * w; sums.set(kind, sum); rows.push([o, kind, l * w]);
   }
-  // The light of each kind stays, whatever the draw.
   for (const [o, kind, now] of rows) { const [was, all] = sums.get(kind)!, l = all > 0 ? now * was / all : 0; splats[o + Word.log_amp] = l > 20 ? l : Math.log(Math.expm1(Math.max(l, 1e-9))); }
   const young = ctx.young, was = [0, 0], all = [0, 0];
   if (!young) return;
@@ -317,16 +260,13 @@ export function moveBirths(ctx: GalaxyStructureContext, map: DeformationMap, whe
   for (let i = 0; i < young.length; i += 5) for (const c of [0, 1]) if (all[c]! > 0) young[i + 3 + c]! *= was[c]! / all[c]!;
 }
 
-/** The disc's gas: column in solar masses a square parsec at a radius in kpc, and how far it is followed. */
 function discGas(ctx: GalaxyStructureContext) {
   const t = ctx.gas!.tables, g = t.profiles, column = (r: number) => atomicColumn(g, r) + molecularColumn(g, r) / g.masses.mH2 * t.mH2;
-  // To where the column falls under a tenth of a solar mass a square parsec: thinner gas is ionised by the light between galaxies.
   let radius = t.maxR;
   while (radius > 8 && column(radius) < .1) radius *= .98;
   return { t, column, radius, k: t.kpcPerUnit };
 }
 
-/** The carried gas of a placed galaxy, if its map tears it: its own gas and stars, forward through that map. */
 export function carriedGas(ctx: GalaxyStructureContext, map: DeformationMap | null, place: VtPlace, most?: number): CarriedField | undefined {
   if (!map || map.kind !== 'tidal' || !ctx.gas) return undefined;
   const { t, column, radius, k } = discGas(ctx);

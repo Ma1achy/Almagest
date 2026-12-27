@@ -1,10 +1,7 @@
-// The scene's dust field without allocations, four times as fast as dustField: dust-field.wgsl gamer_band / gamer_ln_phi as the shader reads them.
 import type { SceneDust } from '../gas/birthplace';
 import { type Drawn, gamerBoth, GAMER_BAND, GAMER_BANDS, GAMER_DEFAULTS, GAMER_K, GAMER_OCTAVE_RMS, GAMER_OFFSETS, GAMER_ROTATIONS, gamerDrive, gamerLut, gamerNoise, gamerResolve, gamerSpectrum, LUT_N, LUT_ZMAX } from './gamer';
 
-/** Per-band lag of the last pair() call. */
 export const lagOut = { lag: 0, wide: 1 };
-/** Points are the galaxy's own; the pattern hangs on the warped midplane. */
 export function fastField(p: SceneDust) {
   const { f, band } = gamerSpectrum(GAMER_DEFAULTS, p.ratio), lut4 = gamerLut(GAMER_DEFAULTS, p.ratio), lut = new Float64Array(lut4.length / 4);
   for (let i = 0; i < lut.length; i++) lut[i] = lut4[4 * i]!;

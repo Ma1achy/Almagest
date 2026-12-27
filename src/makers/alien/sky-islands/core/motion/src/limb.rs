@@ -1,19 +1,15 @@
-//! Limbs of any number of joints. A limb keeps the way it bends at rest and only bends more or less, so it never flips and never pops.
 use crate::m::*;
 #[derive(Clone, Debug)]
-pub struct Limb { /** Lengths. */ pub l: Vec<f64>, /** First link at rest. */ d0: V, /** Turn at each joint: axis in the frame carried along, angle. */ turn: Vec<(V, f64)>, /** From root to end at rest. */ pub rest: V, /** Full length. */ pub full: f64 }
+pub struct Limb {   pub l: Vec<f64>,   d0: V,   turn: Vec<(V, f64)>,   pub rest: V,   pub full: f64 }
 impl Limb {
-    /// From the places of the joints at rest, root first. A joint that is straight at rest is given a small bend toward `pole`.
     pub fn new(j: &[V], pole: V) -> Limb {
         let n = j.len() - 1; let l: Vec<f64> = (0..n).map(|i| (j[i + 1] - j[i]).len()).collect(); let d: Vec<V> = (0..n).map(|i| (j[i + 1] - j[i]).unit()).collect(); let mut turn = vec![]; let mut f = R::ONE;
         for i in 1..n { let k = d[i - 1].cross(d[i]); let s = k.len(); let (ax, a) = if s < 0.05 { let side = pole.cross(d[i - 1]); (if side.len() > 1e-6 { side.unit() * if i % 2 == 1 { 1.0 } else { -1.0 } } else { Y }, 0.05) } else { (k * (1.0 / s), s.atan2(d[i - 1].dot(d[i]))) }; turn.push((f.back(ax), a)); f = R::about(ax, a).then(f); }
         Limb { full: l.iter().sum(), l, d0: d[0], turn, rest: j[n] - j[0] }
     }
     fn walk(&self, k: f64, more: &[f64], out: &mut Vec<V>) { out.clear(); out.push(O); let mut p = O; let mut f = R::ONE; let mut d = self.d0; p += d * self.l[0]; out.push(p); for (i, (ax, a)) in self.turn.iter().enumerate() { let w = f.of(*ax); let b = (k * a + a.signum() * more.get(i).copied().unwrap_or(0.0)).clamp(-2.75, 2.75); let r = R::about(w, b); d = r.of(d); f = r.then(f); p += d * self.l[i + 1]; out.push(p); } }
-    /// Joints from root to end, and by how much the end was out of reach. `axes` carries the resting shape; `more`: extra fold of single joints.
     pub fn reach(&self, root: V, end: V, axes: R, more: &[f64]) -> (Vec<V>, f64) {
         let to = axes.back(end - root); let want = to.len(); let mut c = Vec::with_capacity(self.l.len() + 1); let top = self.turn.iter().map(|t| 2.7 / t.1.abs().max(1e-3)).fold(1e9, f64::min).max(1.0);
-        // reach falls as the fold grows: find the fold that fits
         let (mut lo, mut hi) = (0.0, top); self.walk(lo, more, &mut c); let far = c[c.len() - 1].len(); if want >= far { hi = 0.0; } else { for _ in 0..30 { let mid = 0.5 * (lo + hi); self.walk(mid, more, &mut c); if c[c.len() - 1].len() > want { lo = mid } else { hi = mid } } }
         self.walk(hi, more, &mut c); let e = c[c.len() - 1]; let short = (want - e.len()).max(0.0); let r = R::arc(e, to); (c.iter().map(|p| root + axes.of(r.of(*p))).collect(), short)
     }

@@ -1,15 +1,12 @@
-// The front of an ionised region as a read of its map: shared by the march (hii-march.wgsl, whose head says what the rows
-// of a region hold) and by the maker of the stored sum (hii-sum-fill.wgsl).
 @group(1) @binding(24) var t_hii: texture_2d_array<f32>;
 
-// Mean of the [S II] group's share over a region's photons, 0.028 ln(1 + 1 / 0.028) (hii-clusters.ts RIM_MEAN).
+// source: hii-clusters.ts (RIM_MEAN)
 const HII_RIM_MEAN: f32 = 0.100889;
 const HII_MAX: u32 = 12u;
 // alphaB x (cm per pc)^3 / 1e49.
 const HII_RECOMB: f32 = 7.61e-7;
-// Share of the largest front radius from which light in open directions thins out (its light is in hii-clusters.ts, escaping).
+// source: hii-clusters.ts (escaping)
 const HII_FADE: f32 = 0.35;
-// Below this radius in pixels a region is a Gaussian of the same light; the map is full at twice it.
 const HII_MIN_PX: f32 = 3.0;
 
 struct HiiKnot { r: f32, front: f32, k: f32, w: f32, used: f32, soft: f32, swept: f32, wall: f32, closed: f32, eddy: f32, lean: f32 }
@@ -25,7 +22,6 @@ struct HiiSmooth { m: HiiTexel, lean: f32 }
 fn hii_level(cell: vec4f, uv: vec2f, l: u32) -> HiiTexel {
   let n0 = u32(cell.z);
   let n = n0 >> l;
-  // Levels from 1 stack beside level 0, each with a one-texel border.
   var o = cell.xy;
   if (l > 0u) {
     o.x += f32(n0 + 2u);
@@ -34,8 +30,6 @@ fn hii_level(cell: vec4f, uv: vec2f, l: u32) -> HiiTexel {
   let p = (o + 1.0 + uv * f32(n)) / vec2f(textureDimensions(t_hii));
   return HiiTexel(textureSampleLevel(t_hii, s_vt, p, 0, 0.0), textureSampleLevel(t_hii, s_vt, p, 1, 0.0));
 }
-// A level between its texels by the cubic B-spline (four bilinear reads): straight lines between texels would show as
-// ribs on a wall seen from inside. Reads stay on the one-texel border.
 fn hii_smooth(cell: vec4f, uv: vec2f, l: u32) -> HiiSmooth {
   let n0 = u32(cell.z);
   let n = f32(n0 >> l);
@@ -69,18 +63,11 @@ fn hii_smooth(cell: vec4f, uv: vec2f, l: u32) -> HiiSmooth {
   }
   return HiiSmooth(o, length(rise / (hi - lo)) * n / 3.5449077);
 }
-// Turbulence displaces the ionised gas (makers/galaxy/physics/nebular/stir.ts): eddies up to L = 0.4 of the mean radius push it by
-// Larson's speed for one sound crossing, 0.0877 L^1.5 pc, up to the strain where the push would fold back on itself
-// (STIR_MAX, 0.08 of an eddy's size; the same for the eight times finer reading). p: from the star, pc; px: pixel, pc.
-// vt_stir: layer 0 is the tile; 1 where its flow carries a point for a strain of 1/4, in eddy sizes (stir.ts, stirFlow).
+// source: makers/galaxy/physics/nebular/stir.ts (Larson); p, px in pc
 fn hii_flow(u: vec3f, strain: f32) -> vec3f { return (4.0 * strain) * vt_stir(u, 1.0).xyz; }
-// Every region has a part of the tile of its own, by its place in its galaxy.
 fn hii_place(row: u32, p: vec3f, L: f32) -> vec3f { return p / (3.0 * L) + fract(0.137 * vt_tables[row + HII_OWN].x * vt_tables[row + HII_PLACE].xyz); }
-// Nothing at the star, where all directions meet.
 fn hii_ease(r: f32, R: f32) -> f32 { return r / (r + 0.15 * R); }
-// The large eddies: one read. Their strain is the most an eddy can take nearly everywhere, whatever the gas, so only the
-// region's age sets it (stir.ts, eddyStrain).
-fn hii_stir(row: u32, p: vec3f, px: f32) -> vec4f { // w: the eddies' own x, unit rms
+fn hii_stir(row: u32, p: vec3f, px: f32) -> vec4f {
   let R = vt_tables[row].x;
   let L = 0.4 * R;
   let u = hii_place(row, p, L);
@@ -104,10 +91,8 @@ const HII_ANGLE: f32 = 0.028;
 fn hii_texel(row: u32) -> f32 { return 3.5449077 / vt_tables[row + HII_MAP].z; }
 fn hii_base(row: u32) -> f32 { return round(max(log2(HII_ANGLE / hii_texel(row)), 0.0)); }
 fn hii_patch(row: u32) -> f32 { return hii_texel(row) * exp2(hii_base(row)); }
-// The gas field at the last sample over its mean on that patch, and vt_lag there.
 var<private> hii_x: f32 = 1.0;
 var<private> hii_lag: f32 = 0.0;
-// The dust pattern's mean over the step, for the region's own clouds.
 var<private> hii_dust: f32 = 1.0;
 // How far dense gas holds the front back and thin gas lets it on, pc: a clump x times as dense takes sqrt(x) ~ 1 + ln(x) / 2
 // times as long to cross as its surroundings, so the front there lags by that share of the clump's own size. lag: vt_lag, pc.
@@ -115,10 +100,6 @@ fn hii_shift(k: HiiKnot, lag: f32) -> f32 {
   return k.front * (exp(clamp(-0.5 * lag / k.front, -0.7, 0.35)) - 1.0);
 }
 
-// The small eddies, an eighth as large: they ride on the large ones, and the front's speed there, from the map just read,
-// sets how far they go: dense walls are torn, thin sides stay smooth. They move a point by less than half a texel of the
-// map (1/80 of the radius), so the map is not read again: only the distance to the front changes. Left out where they are
-// under a pixel, where they are weak, and away from the front, where all the gas is lit or none is.
 fn hii_small(row: u32, p: vec3f, px: f32, front: f32, swept: f32) -> f32 {
   let own = vt_tables[row + HII_SUM].zw;
   let L = 0.05 * vt_tables[row].x;
@@ -153,13 +134,11 @@ fn hii_knot(row: u32, p0: vec3f, px: f32) -> HiiKnot {
   let front = g.x * exp(m.a.x);
   let swept = exp(m.b.y);
   let r1 = max(r + hii_small(row, p, px, front, swept), 1e-6);
-  // Where no wall stops it, light runs out in thin gas over a long way.
   let open = 0.2 * (1.0 - m.b.w) * front;
   let soft = max(sqrt(0.5 * (0.06 * m.a.y * front * front + px * px / 12.0) + open * open), 5e-3 * front);
   return HiiKnot(r1, front, m.a.z, m.b.x, m.a.w, soft, swept, max(m.b.z * front, soft), m.b.w, stir.w, near.lean);
 }
 
-// Closed forms of hii-map.ts (edgeIntegral, edgeValue, shellVolume, shellDepth, usedBefore).
 fn hii_q(k: f32, a: f32) -> f32 {
   let q = max(a * k, -0.9);
   return select(q, 0.99, abs(q - 1.0) < 0.01);
@@ -178,7 +157,6 @@ fn hii_edge(d: f32, k0: f32, a: f32) -> f32 {
   if (d <= 0.0) { return exp(max(d / a, -80.0)) / (2.0 * (1.0 + q)); }
   return exp(-clamp(q / a * d, -60.0, 80.0)) / (1.0 - q * q) - exp(-min(d / a, 80.0)) / (2.0 * (1.0 - q));
 }
-// Mean of hii_edge over a step from depth d0 to d1.
 fn hii_edge_mean(d0: f32, d1: f32, k: f32, a: f32) -> f32 {
   if (abs(d1 - d0) < 0.02 * a) { return hii_edge(0.5 * (d0 + d1), k, a); }
   return (hii_edge_int(d1, k, a) - hii_edge_int(d0, k, a)) / (d1 - d0);
@@ -202,23 +180,14 @@ fn hii_left(k: f32, w: f32, x0: f32, v: f32) -> f32 {
   if (x <= w) { return 1.0; }
   return 1.0 - clamp(exp(-k * (1.0 - x)) * x * x * x * hii_volume(k * x, w / x) / v, 0.0, 1.0);
 }
-// Clumping of a region's light (vt_ion_clumps is the thin layer's): dense ionised gas fills a share e of a region this
-// wide (hii-clusters.ts, filling). For lognormal gas ln n then has an rms of sqrt(ln(1/e) / 3), and light, as n^2, goes as
-// the field (ln rms 2.23) to twice that over 2.23. Its mean at a footprint (fp, pc) follows from the measured one of 0.4.
+// source: hii-clusters.ts (filling); fp in pc
 fn hii_clumps(phi: f32, fp: f32, front: f32) -> f32 {
   let p = 0.518 * sqrt(-log(clamp(27.0 / (front * front), 0.01, 0.3)));
   return pow(max(phi, 1e-6), p) * pow(0.55 + 0.45 * fp / (fp + 12.0), -p * (1.0 - p) / 0.24);
 }
-// Which lines shine at a share s of the photons left, at rho of the front's radius, in gas x times as dense as around it.
-// High-ion ones need photons above 35 eV, many for each atom: thin gas near the star. [N II] and [O II] take the rest and
-// grow as the light runs out; [S II] (w) shines only at the last of it. Each group's mean over a region's photons is 1
-// (hii-clusters.ts, highShare, lowShare, rimShare), so the region keeps its own totals: what
-// it sums to from afar. How dense its gas is, is in those totals already (lineMix, denseO3). A factor by the density here ([O III] up,
-// [S II] down) may come back only divided by its mean over the region's light, worked out with the region's map; the test is the line
-// totals near against far (hii-light.test.ts). Without that a region drawn from its map shone up to four times too strong in [O III].
+// source: hii-clusters.ts (highShare, lowShare, rimShare, lineMix)
 fn hii_layers(row: u32, s: f32, rho: f32, x: f32) -> vec4f {
   let own = vt_tables[row + HII_LINES];
-  // The accepted look (makers/galaxy/generator/gas/hii-regions.ts): the same layers in every region, each with a mean of 1.
   if (own.z < 0.0) {
     let lo = exp(-s / 0.18) / 0.1793;
     return vec4f(1.0 / (0.6490 * (1.0 + exp((0.35 - s) / 0.08))), 1.0, lo, HII_RIM_MEAN * lo);
@@ -231,5 +200,4 @@ fn hii_layers(row: u32, s: f32, rho: f32, x: f32) -> vec4f {
 
 // No front of a mapped region goes beyond this radius (pc; hii-build's cap with room for the stirring).
 fn hii_lit(row: u32) -> f32 { return 1.3 * min(2.6 * vt_tables[row].x, vt_tables[row].w); }
-// ... nor any of its birth cloud beyond this.
 fn hii_own(row: u32) -> f32 { return max(hii_lit(row), 5.0 * vt_tables[row + HII_CLOUD].w); }

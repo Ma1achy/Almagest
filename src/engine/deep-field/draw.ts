@@ -1,4 +1,4 @@
-import type { V3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/light/sunlight';
 import { rotateZ } from '../../makers/field/harmonics';
 import {
   traceFieldLine,
@@ -33,7 +33,7 @@ export const MATTER_FLAT_COLOUR: Readonly<Record<MatterKind, number>> = {
 };
 
 export interface CoreCutOptions {
-  readonly centerM?: V3;
+  readonly centerM?: Vector3;
   readonly arcSegments?: number;
   readonly showWireGlobe?: boolean;
 }
@@ -44,22 +44,22 @@ export interface CoreCutCounts {
   readonly zonesDrawn: number;
 }
 
-function addOffset(center: V3, x: number, y: number, z: number): FlatPoint {
+function addOffset(center: Vector3, x: number, y: number, z: number): FlatPoint {
   return [center[0] + x, center[1] + y, center[2] + z];
 }
 
-function unit3(v: V3): V3 {
+function unit3(v: Vector3): Vector3 {
   const len = Math.hypot(v[0], v[1], v[2]);
   return len > 1e-12 ? [v[0] / len, v[1] / len, v[2] / len] : [0, 0, 1];
 }
 
-function cross3(a: V3, b: V3): V3 {
+function cross3(a: Vector3, b: Vector3): Vector3 {
   return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 }
 
-function basisAround(axis: V3): readonly [V3, V3, V3] {
+function basisAround(axis: Vector3): readonly [Vector3, Vector3, Vector3] {
   const n = unit3(axis);
-  const ref: V3 = Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+  const ref: Vector3 = Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
   const e1 = unit3(cross3(ref, n));
   const e2 = cross3(n, e1);
   return [e1, e2, n];
@@ -71,7 +71,7 @@ export function drawCoreCut(
   profile: InsideProfile,
   options: CoreCutOptions = {},
 ): CoreCutCounts {
-  const center: V3 = options.centerM ?? [0, 0, 0];
+  const center: Vector3 = options.centerM ?? [0, 0, 0];
   const segs = Math.max(8, options.arcSegments ?? 24);
   const meanR = Math.max(1e-3, profile.shape.meanRadiusM);
   const eqScale = profile.shape.equatorialRadiusM / meanR;
@@ -159,7 +159,7 @@ export function drawCoreCut(
 }
 
 export interface FieldLinesDrawOptions {
-  readonly centerM?: V3;
+  readonly centerM?: Vector3;
   readonly level?: FieldLevel;
   readonly azimuthCount?: number;
   readonly lShells?: readonly number[];
@@ -183,10 +183,10 @@ export function drawFieldLines(
   if (model.regime === 'none') {
     return { lineCount: 0, segmentCount: 0, closedCount: 0, openCount: 0 };
   }
-  const center: V3 = options.centerM ?? [0, 0, 0];
+  const center: Vector3 = options.centerM ?? [0, 0, 0];
   const level: FieldLevel = options.level ?? 'all-poles';
   const rM = model.radiusM;
-  const seeds: { readonly pt: V3; readonly colourOverride?: number }[] = [];
+  const seeds: { readonly pt: Vector3; readonly colourOverride?: number }[] = [];
 
   if (model.regime === 'crustal-patches') {
     for (const patch of model.subsurfaceDipoles.slice(0, 16)) {
@@ -220,7 +220,7 @@ export function drawFieldLines(
       const polarAz = Math.max(4, Math.floor(azCount / 2));
       for (let k = 0; k < polarAz; k++) {
         const az = (2 * Math.PI * k) / polarAz;
-        const dir: V3 = [
+        const dir: Vector3 = [
           sinC * (Math.cos(az) * e1[0] + Math.sin(az) * e2[0]) + cosC * axis[0],
           sinC * (Math.cos(az) * e1[1] + Math.sin(az) * e2[1]) + cosC * axis[1],
           sinC * (Math.cos(az) * e1[2] + Math.sin(az) * e2[2]) + cosC * axis[2],
@@ -281,8 +281,8 @@ export function drawFieldLines(
 }
 
 export interface OvalDrawOptions {
-  readonly centerM?: V3;
-  readonly starDirection?: V3;
+  readonly centerM?: Vector3;
+  readonly starDirection?: Vector3;
   readonly segments?: number;
 }
 
@@ -300,7 +300,7 @@ export function drawAuroralOval(
   options: OvalDrawOptions = {},
 ): OvalDrawCounts {
   if (!oval.present) return { triangles: 0, lines: 0, marks: 0 };
-  const center: V3 = options.centerM ?? [0, 0, 0];
+  const center: Vector3 = options.centerM ?? [0, 0, 0];
   const segs = Math.max(16, options.segments ?? 48);
   const altR = radiusM + oval.peakAltitudeKm * 1e3;
 
@@ -322,7 +322,7 @@ export function drawAuroralOval(
   if (oval.kind === 'global-oval') {
     const [e1, e2, axis] = basisAround(oval.magneticAxis);
     const sunDir = unit3(options.starDirection ?? [1, 0, 0]);
-    const antiSun: V3 = [-sunDir[0], -sunDir[1], -sunDir[2]];
+    const antiSun: Vector3 = [-sunDir[0], -sunDir[1], -sunDir[2]];
     const antiX = antiSun[0] * e1[0] + antiSun[1] * e1[1] + antiSun[2] * e1[2];
     const antiY = antiSun[0] * e2[0] + antiSun[1] * e2[1] + antiSun[2] * e2[2];
     const antiLen = Math.hypot(antiX, antiY);
@@ -377,7 +377,7 @@ export function drawAuroralOval(
         const pt = (ang: number, az: number): FlatPoint => {
           const s = Math.sin(ang);
           const c = Math.cos(ang);
-          const d: V3 = [
+          const d: Vector3 = [
             s * (Math.cos(az) * p1[0] + Math.sin(az) * p2[0]) + c * pAxis[0],
             s * (Math.cos(az) * p1[1] + Math.sin(az) * p2[1]) + c * pAxis[1],
             s * (Math.cos(az) * p1[2] + Math.sin(az) * p2[2]) + c * pAxis[2],
@@ -415,8 +415,8 @@ export function drawDeepFieldDebug(
     readonly profile: InsideProfile;
     readonly field: FieldModel;
     readonly oval?: AuroralOval;
-    readonly centerM?: V3;
-    readonly starDirection?: V3;
+    readonly centerM?: Vector3;
+    readonly starDirection?: Vector3;
     readonly moons?: readonly MoonCouplingInput[];
   },
 ) {

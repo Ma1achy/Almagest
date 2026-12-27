@@ -1,4 +1,3 @@
-//! Motion for everything alive or loose, from form, world, seed and time. See `README.md` and `photoreal/docs/objects/motion.md`.
 pub mod m;
 pub mod alive;
 pub mod late;

@@ -1,9 +1,7 @@
-// Studied nebulae (engine/study/): objects of the old branches as the engine draws them. Their light against the old programs is held by
-// tools/study/lab.mjs, which needs a browser (docs/ports/port-nebulae.md has its numbers); here are the parts that run without one.
 import { describe, expect, it } from 'vitest';
-import { gridBytes, planetaryGrid } from '../../../../src/engine/study/planetary/make';
+import { gridBytes, planetaryGrid } from '../../../../src/engine/study/planetary/grids';
 import { edgeShape } from '../../../../src/engine/study/edge-gas';
-import { e5, EDGE_GRID, edgeTexels } from '../../../../src/engine/study/edge/map';
+import { packRgb9e5, EDGE_GRID, edgeTexels } from '../../../../src/engine/study/edge/planes';
 import { hash } from '../../../../src/engine/study/debris/map';
 import { STUDIES, studyBuild, type StudyId } from '../../../../src/engine/study/index';
 import { drawWhole, gridKnots, knotList, nebulaRows } from '../../../../src/engine/study/planetary/map';
@@ -37,14 +35,12 @@ describe('a studied nebula', () => {
       for (const [world, own] of [[p.ahead, s.view], [p.up, s.up], [right, s.right]] as const) into(world).forEach((x, i) => { expect(x, id).toBeCloseTo(own[i]!, 5); });
       const to = p.centre.map((x, i) => x - p.eye[i]!), far = Math.hypot(...to);
       expect(dot(to, p.ahead) / far, id).toBeCloseTo(1, 9);
-      // The eye stands outside it.
       expect(far * 4730 / s.pcPerUnit, id).toBeGreaterThan(s.reach);
     }
   });
   it('is named by a scene, in bands the engine has', () => {
     expect(new Set(NEBULAE.map(n => n.id)).size).toBe(NEBULAE.length);
     for (const n of NEBULAE) { expect(isShellStudy(n.study) || (ids as string[]).includes(n.study), n.study).toBe(true); if (n.palette) expect(paletteProblems(n.palette)).toEqual([]); }
-    // The planetary nebulae are many: some have scenes, all can be asked for by name.
     for (const id of ids) if (!id.startsWith('planetary-')) expect(NEBULAE.some(n => n.study === id), id).toBe(true);
   });
   it('or is a shell of the old sheets, shown whole and away from the disc', () => {
@@ -69,7 +65,6 @@ describe('a studied nebula', () => {
       bandWavelengthsUm: [6.5e-4, .5007, 34.8] as [number, number, number], bandWidths: [.3, .05, .05] as [number, number, number] };
     const [light] = studyLight(studyBuild('cassiopeia').channels, () => [compileBandLut(obs).lut]), at = (name: string) => { const i = studyBuild('cassiopeia').channels.findIndex(c => c.name === name); return [...light!.subarray(3 * i, 3 * i + 3)]; };
     for (const [name, band] of [['Si', 0], ['[O III]', 1], ['[Si II]', 2]] as const) at(name).forEach((x, c) => { if (c === band) expect(x, name).toBeGreaterThan(0); else expect(x, name).toBe(0); });
-    // A line's light grows with its energy and nothing else is left behind for the galaxy's own tables.
     const plain = compileBandLut(obs).lut; expect(compileBandLut(obs).lut).toEqual(plain);
   });
 });
@@ -82,14 +77,12 @@ it('gives a line the light that the galaxy\'s own nebulae give it', () => {
   const study = light![1]! * erg / haPerMillionLsunR(NEBULA_LOG_AGE, 0), galaxy = group[1]! * erg / nebulaUnit()[0];
   expect(study / galaxy).toBeGreaterThan(.9); expect(study / galaxy).toBeLessThan(1.1);
   expect(light![3]! * erg / haPerMillionLsunR(NEBULA_LOG_AGE, 0) / (group[4]! * erg / nebulaUnit()[1])).toBeGreaterThan(.8);
-  // A study a parsec across in its own unit: its light over its area is the brightness it names.
   const s = studyBuild('cassiopeia'); expect(studyPower(s) * haPerMillionLsunR(NEBULA_LOG_AGE, 0) / s.pcPerUnit ** 2 / s.brightness).toBeCloseTo(1, 9);
 });
 
 describe('the old programs\' draws', () => {
   it('has march.cpp\'s hash', () => { expect([hash(10, 7, 3, 11), hash(-3, 5, 2, 9)]).toEqual([4181801731, 2474969971]); });
   it('draws the globules and outer knots that pn.cpp draws', () => {
-    // ./pn 70: "knots":128,"ansae":6,"dust":4.40,"star":0.91,"starK":41,"rays":0.70,"torus":2.02
     const W = drawWhole(70);
     expect([W.knots.length, W.N.ansae.length]).toEqual([128, 6]);
     expect(W.dust).toBeCloseTo(4.4, 2); expect(W.star).toBeCloseTo(.91, 2); expect(W.N.starK).toBeCloseTo(41, 0); expect(W.N.rays).toBeCloseTo(.7, 2); expect(W.N.torus).toBeCloseTo(2.02, 2);
@@ -109,7 +102,7 @@ describe('the old programs\' draws', () => {
 });
 
 it('no map is larger than the buffer a browser clears it through', () => {
-  // The renderer asks for buffers of 256 MB (engine/gpu/context.ts). A map over that lost the device.
+  // The renderer asks for buffers of 256 MB (engine/gpu/context.gpu.ts). A map over that lost the device.
   const most = 256 * 2 ** 20;
   for (const room of [1e8, 1e9, 1e10]) expect(gridBytes(...planetaryGrid(room, most))).toBeLessThanOrEqual(most);
   expect(planetaryGrid(1e10, most)).toEqual([384, 192]); expect(planetaryGrid(1e10, 2 ** 30)).toEqual([512, 256]);
@@ -118,8 +111,8 @@ it('no map is larger than the buffer a browser clears it through', () => {
 
 it('three lights share an exponent and keep a 512th of the greatest', () => {
   const read = (t: number) => { const s = 2 ** ((t >>> 27) - 24); return [t & 511, t >>> 9 & 511, t >>> 18 & 511].map(x => x * s); };
-  for (const v of [[1, .5, .25], [3e-5, 0, 1e-6], [511.7, 300, 2], [6e4, 1, 0], [.9999, .1, .1]]) { const top = Math.max(...v); read(e5(v[0]!, v[1]!, v[2]!)).forEach((x, i) => { expect(Math.abs(x - v[i]!)).toBeLessThanOrEqual(top / 512 + 2 ** -24); }); }
-  expect(e5(0, 0, 0)).toBe(0);
-  expect(edgeTexels({ lines: new Float32Array(11), radio: new Float32Array(6), dust: Float32Array.of(2) }, 1)[5]).toBe(e5(0, 0, 2));
+  for (const v of [[1, .5, .25], [3e-5, 0, 1e-6], [511.7, 300, 2], [6e4, 1, 0], [.9999, .1, .1]]) { const top = Math.max(...v); read(packRgb9e5(v[0]!, v[1]!, v[2]!)).forEach((x, i) => { expect(Math.abs(x - v[i]!)).toBeLessThanOrEqual(top / 512 + 2 ** -24); }); }
+  expect(packRgb9e5(0, 0, 0)).toBe(0);
+  expect(edgeTexels({ lines: new Float32Array(11), radio: new Float32Array(6), dust: Float32Array.of(2) }, 1)[5]).toBe(packRgb9e5(0, 0, 2));
   expect(StudyRows.rows * 16).toBeLessThanOrEqual(65536);
 });

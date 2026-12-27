@@ -1,8 +1,3 @@
-/**
- * A picture's hand as the kernels that make marks outside the stipple read it (the merger's debris,
- * the shell galaxy's satellite): the knot pool (24 tiles) then the dot pool, and the size of each
- * dot tile's quad at k = 1 (`dotSprite`, app23.js:L81), as `describeGalaxy` packs them.
- */
 import type { Params } from '../lines/params';
 import { KNOT_POOL } from './galaxy';
 import { dotSprite, penWeights, type DrawingsMeta, type Variation } from '../lines/variation';

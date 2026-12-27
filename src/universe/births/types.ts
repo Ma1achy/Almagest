@@ -5,7 +5,7 @@ import type { Common } from '../common';
 import type { Address } from '../interface';
 import type { Condensate } from '../systems/orbits/condensation';
 import type { FieldDisc } from '../systems/discs/field';
-import type { Belt, Body, Orbit, Spec, StarSystem, V3 } from '../systems/record';
+import type { Belt, Body, Orbit, Spec, StarSystem, Vector3 } from '../systems/record';
 
 export type BirthStage = 'cloud' | 'falling-gas' | 'disc' | 'belts' | 'finished' | 'drifter';
 export type YsoClass = 'starless-core' | 'class-0' | 'class-I' | 'flat' | 'class-II' | 'transition' | 'class-III';
@@ -22,7 +22,7 @@ export interface NearbyHotStar {
   readonly luminositySuns: number;
   readonly ionizingPhotonsPerS: number;
   readonly distancePc: number;
-  readonly direction: V3;
+  readonly direction: Vector3;
 }
 
 export interface BirthEnvironment {
@@ -137,7 +137,7 @@ export interface BoiledDiscState {
   readonly massLossMsunPerYr: number;
   readonly fuvFluxG0: number;
   readonly ionizingPhotonsPerS: number;
-  readonly awayFromHotStar: V3;
+  readonly awayFromHotStar: Vector3;
   readonly rimBrightnessNmgySr: number;
   readonly boiledRow: readonly number[];
 }
@@ -332,12 +332,12 @@ export interface WorldPairRecord {
   readonly primaryId: string;
   readonly secondaryId: string;
   readonly hostId: string;
-  readonly barycentrePositionM: V3;
-  readonly primaryOffsetFromBarycentreM: V3;
-  readonly secondaryOffsetFromBarycentreM: V3;
-  readonly primaryPositionM: V3;
-  readonly secondaryPositionM: V3;
-  readonly primaryToSecondaryUnit: V3;
+  readonly barycentrePositionM: Vector3;
+  readonly primaryOffsetFromBarycentreM: Vector3;
+  readonly secondaryOffsetFromBarycentreM: Vector3;
+  readonly primaryPositionM: Vector3;
+  readonly secondaryPositionM: Vector3;
+  readonly primaryToSecondaryUnit: Vector3;
   readonly evaluation: DoublePlanetEvaluation;
 }
 
@@ -380,7 +380,7 @@ export interface TrojanWorldRecord {
   readonly make: Body['make'];
   readonly librationAmplitudeRad: number;
   readonly phaseOffsetRad: number;
-  readonly positionM: V3;
+  readonly positionM: Vector3;
   readonly body: Body;
 }
 
@@ -399,7 +399,7 @@ export interface DrifterWorldRecord {
   readonly address: string;
   readonly galaxy: Address;
   readonly cell: StarPlace;
-  readonly atGalaxyUnits: V3;
+  readonly atGalaxyUnits: Vector3;
   readonly seed: number;
   readonly origin: 'planet-scattering' | 'binary-ejection' | 'post-main-sequence' | 'sub-brown-dwarf';
   readonly ageGyr: number;

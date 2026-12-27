@@ -1,11 +1,9 @@
-/** The meshes of one small plant at one thinning, in three forms, as words for flora.wgsl. A corner keeps: which of the plant's materials, its tone, how far it is tinted, how open to the sky. */
-import type { Made } from '../../engine/kind';
+import type { Made } from '../../engine/things/kind';
 import { bunches, type Put } from '../../makers/flora/pack';
 import { Mesh, sat } from '../../makers/flora/kit';
 import { FORMS, gone, made, plain } from '../../makers/flora/herbs/slots';
 import { PLANT, type PlantId } from './plants';
 
-/** Each corner belongs to one material: those that two share are doubled. */
 function split(M: Mesh, slot: (mat: number) => number): { mesh: Mesh; slots: number[] } {
   const out = new Mesh(), slots: number[] = [], seen = new Map<number, number>();
   for (let i = 0; i < M.nt; i++) {

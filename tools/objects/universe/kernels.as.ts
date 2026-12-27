@@ -1,7 +1,3 @@
-// The hot loops of the web: noise, transforms, interpolation. AssemblyScript, four numbers
-// at a time. Build: tools/objects/universe/build-kernels.mjs writes src/universe/kernels.wasm.ts.
-// WebAssembly fixes every rounding, so the web is the same on every machine.
-// All memory is handed out by the caller (src/universe/kernels.ts); no allocation here.
 
 // @ts-nocheck
 @inline function ld(p: usize): v128 { return v128.load(p); }
@@ -27,7 +23,6 @@ function ln(x: f64): f64 {
   for (let i = 21; i > 0; i -= 2) p = p * z + 1 / <f64>i;
   return <f64>k * 0.693147180369123816490 + (2 * s * p + <f64>k * 1.90821492927058770002e-10);
 }
-/** rho: 8192 rows of 3 f64; cosine: 1024 rows of 3 f64. */
 export function noise(out: usize, x: i64, y: i64, z: i64, n: i32, band: u64, seed: u64, rho: usize, cosine: usize): void {
   let o = out;
   const h0 = seed * GOLD + band;
@@ -51,13 +46,11 @@ export function noise(out: usize, x: i64, y: i64, z: i64, n: i32, band: u64, see
 
 // --- transform of four lines at once: 32 bytes a point, real parts then imaginary ------------
 let N: i32 = 0, W: usize = 0, A: usize = 0, B: usize = 0, R: usize = 0, RN: i32 = 0;
-/** Length, turns (cos, -sin as f32 pairs), radices (i32), two work lines of 32 n bytes. */
 export function plan(n: i32, turns: usize, radices: usize, count: i32, a: usize, b: usize): void { N = n; W = turns; R = radices; RN = count; A = a; B = b; }
 @inline function wr(i: i32): v128 { return v128.load32_splat(W + (<usize>i << 3)); }
 @inline function wi(i: i32): v128 { return v128.load32_splat(W + (<usize>i << 3), 4); }
 @inline function out2(p: usize, u: v128, v: v128, c: v128, d: v128): void { st(p, sub(mul(u, c), mul(v, d))); v128.store(p, add(mul(u, d), mul(v, c)), 16); }
 
-/** Transforms what lies at A; says where the answer is. */
 function run(): usize {
   let x = A, y = B, l = N, s = 1;
   const S3 = f32x4.splat(0.8660254037844386), HALF = f32x4.splat(0.5);
@@ -119,7 +112,6 @@ function run(): usize {
 @inline function turned1(a: v128, b: v128, c: v128, d: v128): v128 { return v128.shuffle<i32>(v128.shuffle<i32>(a, b, 0, 4, 1, 5), v128.shuffle<i32>(c, d, 0, 4, 1, 5), 2, 3, 6, 7); }
 @inline function turned2(a: v128, b: v128, c: v128, d: v128): v128 { return v128.shuffle<i32>(v128.shuffle<i32>(a, b, 2, 6, 3, 7), v128.shuffle<i32>(c, d, 2, 6, 3, 7), 0, 1, 4, 5); }
 @inline function turned3(a: v128, b: v128, c: v128, d: v128): v128 { return v128.shuffle<i32>(v128.shuffle<i32>(a, b, 2, 6, 3, 7), v128.shuffle<i32>(c, d, 2, 6, 3, 7), 2, 3, 6, 7); }
-/** Four lines `gap` apart, n long (n a multiple of 4 or read past the end), into every other vector from `to`. */
 @inline function gather(p: usize, gap: usize, n: i32, to: usize): void {
   for (let k = 0; k < n; k += 4, p += 16, to += 128) {
     const a = ld(p), b = ld(p + gap), c = ld(p + 2 * gap), d = ld(p + 3 * gap);
@@ -133,13 +125,11 @@ export function waves(w: usize, n: i32, m: i32, wide: i32, re: usize, im: usize,
   const my = 2 * m + 1, line = <usize>n << 2, row = <usize>wide << 2, plane1 = <usize>(n * wide) << 2, all1 = plane1 * n, plane2 = <usize>(my * wide) << 2, all2 = plane2 * n;
   const H = f32x4.splat(0.5);
   for (let x = 0; x < n; x++) for (let y = 0; y < n; y += 8) {
-    // eight real lines as four complex; n may leave four over
     const p = w + (<usize>(x * n + y)) * line, two = y + 8 <= n;
     gather(p, line, n, A);
     if (two) gather(p + 4 * line, line, n, A + 16); else for (let k = 0; k < n; k++) st(A + 16 + (<usize>k << 5), f32x4.splat(0));
     const F = run(), q = t1 + <usize>x * plane1 + <usize>y * row;
     for (let k = 0; k < wide; k += 4) {
-      // F1 = (f(k) + f*(-k)) / 2, F2 = (f(k) - f*(-k)) / 2i
       for (let e = 0; e < 4; e++) {
         const kk = k + e, c = F + (<usize>kk << 5), d = F + (<usize>(kk ? n - kk : 0) << 5), ar = ld(c), ai = v128.load(c, 16), br = ld(d), bi = v128.load(d, 16), z = B4 + (<usize>e << 6);
         st(z, mul(H, add(ar, br))); v128.store(z, mul(H, sub(ai, bi)), 16); v128.store(z, mul(H, add(ai, bi)), 32); v128.store(z, mul(H, sub(br, ar)), 48);
@@ -188,7 +178,6 @@ export function field(re: usize, im: usize, n: i32, m: i32, wide: i32, gain: usi
       let g = f32x4(load<f32>(gain + (<usize>k0 << 2)), k1 < top && k + 1 <= m ? load<f32>(gain + (<usize>k1 << 2)) : 0, k2 < top && k + 2 <= m ? load<f32>(gain + (<usize>k2 << 2)) : 0, k3 < top && k + 3 <= m ? load<f32>(gain + (<usize>k3 << 2)) : 0);
       any = true;
       const a = A + (<usize>(kx < 0 ? kx + n : kx) << 5);
-      // the way back is the way there with re and im changed over
       if (axis < 0) { st(a, mul(g, ld(im + p))); v128.store(a, mul(g, ld(re + p)), 16); }
       else {
         g = mul(g, axis == 0 ? f32x4.splat(<f32>kx) : axis == 1 ? f32x4.splat(<f32>ky) : f32x4(<f32>k, <f32>(k + 1), <f32>(k + 2), <f32>(k + 3)));
@@ -209,7 +198,6 @@ export function field(re: usize, im: usize, n: i32, m: i32, wide: i32, gain: usi
     }
     for (let y = 0; y < size; y += 8) {
       const p = t2 + <usize>y * row;
-      // re of 4 lines, im of 4, re of the other 4, im of those: by wave
       gather(p, row, wide, t3); gather(p + all2, row, wide, t3 + 16);
       const more = y + 4 < size;
       if (more) { gather(p + 4 * row, row, wide, t3 + (<usize>wide << 5)); gather(p + all2 + 4 * row, row, wide, t3 + (<usize>wide << 5) + 16); }
@@ -230,7 +218,6 @@ export function field(re: usize, im: usize, n: i32, m: i32, wide: i32, gain: usi
   }
 }
 
-// --- interpolation and smoothing ------------------------------------------------------------
 /** Six-point interpolation to a lattice twice as fine. from: pn^3 with corner (px, py, pz) in parent cells; to: n^3 with corner (x, y, z).
  *  t1: pn x pn x n, t2: pn x n x n floats. */
 export function refine(from: usize, px: i32, py: i32, pz: i32, pn: i32, x0: i32, y0: i32, z0: i32, n: i32, out: usize, t1: usize, t2: usize): void {
@@ -245,7 +232,6 @@ export function refine(from: usize, px: i32, py: i32, pz: i32, pn: i32, x0: i32,
   spread(t1, py, pn, y0, n, n, t2, pn, M0, M1, M2);
   spread(t2, px, pn, x0, n, n * n, out, 1, M0, M1, M2);
 }
-/** Interpolates along an axis whose neighbours lie `step` floats apart, for `times` blocks. */
 @inline function spread(from: usize, p0: i32, pn: i32, x0: i32, n: i32, step: i32, to: usize, times: i32, M0: v128, M1: v128, M2: v128): void {
   const s = <usize>step << 2;
   for (let b = 0; b < times; b++) {
@@ -271,12 +257,10 @@ export function laplacian(f: usize, n: i32, out: usize): void {
     st(out + (i - f), add(add(mul(F, faces), mul(E, edges)), add(mul(C, corners), mul(Z, ld(i)))));
   }
 }
-/** out = f + a l1 + b l2 + c l3, count floats (rounded up to 4). */
 export function blend(f: usize, l1: usize, l2: usize, l3: usize, a: f32, b: f32, c: f32, count: i32, out: usize): void {
   const A1 = f32x4.splat(a), B1 = f32x4.splat(b), C1 = f32x4.splat(c);
   for (let i: usize = 0, e = <usize>count << 2; i < e; i += 16) st(out + i, add(add(ld(f + i), mul(A1, ld(l1 + i))), add(mul(B1, ld(l2 + i)), mul(C1, ld(l3 + i)))));
 }
-/** First cell in z order from `from` (index) to `to` that is over `least` and over its six face neighbours; -1 if none. */
 export function peak(f: usize, n: i32, from: i32, to: i32, least: f32): i32 {
   const X = <usize>(n * n) << 2, Y = <usize>n << 2, L = f32x4.splat(least);
   let i = from;

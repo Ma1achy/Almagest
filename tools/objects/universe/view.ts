@@ -1,6 +1,3 @@
-// One still of a named scene: linear light as float32 RGB.
-// Bundle with esbuild and run as: node view.mjs SCENE.json MAGNITUDE OUT.f32 [WIDTH HEIGHT [FAR [BACK]]]
-// BACK: so many times further from the scene's galaxy than its camera, since a sprite is only a glow when it fills the view.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { addressRow, mpcOf, openCatalogue, placeOf } from '../../../src/universe/catalogue';
 import { ENTRY_BYTES, type Cone, type Vec3 } from '../../../src/universe/interface';

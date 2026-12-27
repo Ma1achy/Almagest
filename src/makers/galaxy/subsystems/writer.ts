@@ -25,10 +25,10 @@ export interface EmitPrimitiveArgs {
   qz: number;
   qw: number;
   lum1e6Lsun: number; // intrinsic 10^6 L_{sun,r} (stellar) or 10^6 L_{sun,bol} (dust), 0 for pure dark dust
-  u0: number; // log10_age_yr or q_pah
-  u1: number; // log10_Z_solar or log10_Umin
-  tauV0: number; // peak V-band optical depth
-  microDetail: number; // Microstructure strength, or -(1 + colour depth) for catalogue stars, -1/8 of it for a single star (near-field.ts)
+  u0: number;
+  u1: number;
+  tauV0: number;
+  microDetail: number;
   dustOrNeb: number; // f_neb or gamma_pdr in [0, 1]
   clsId: number;
   component: number;
@@ -48,8 +48,6 @@ export class SplatBufferWriter {
   readonly words: Uint32Array<ArrayBuffer>;
   readonly capacity: number;
   count = 0;
-  /** Point stars this returns false for belong to another catalogue
-   * (makers/galaxy/scene/stellar/solar-neighbourhood.ts) and are not written. */
   keepStar?: (x: number, y: number, z: number, lum1e6Lsun: number) => boolean;
 
   constructor(capacity: number) {
@@ -58,14 +56,10 @@ export class SplatBufferWriter {
     this.words = new Uint32Array(this.buf.buffer);
   }
 
-  // Spectrum and heating quadrature use the packed catalogue ABI. The
-  // radius is the physical member/illumination scale, never a render kernel.
   population(a: Omit<EmitPrimitiveArgs, 'sx'|'sy'|'sz'|'qx'|'qy'|'qz'|'qw'>, radius = 0): number {
     return this.volumeCell({ ...a, sx: radius, sy: radius, sz: radius, qx: 0, qy: 0, qz: 0, qw: 1 });
   }
 
-  // Oriented support of a finite volume cell (rings, streams, tidal
-  // debris). It is only reconstructed in world space by the grid deposit.
   volumeCell(a: EmitPrimitiveArgs): number {
     return this.append(a);
   }

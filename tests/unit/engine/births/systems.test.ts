@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { at, convert, universeFrame } from '../../../../src/core/camera/frames';
+import { positionAt, convert, universeFrame } from '../../../../src/core/camera/frames';
 import { drawBirthTimeline, drawSystemBirth } from '../../../../src/engine/births/draw';
 import { systemFrame } from '../../../../src/engine/worlds/system/index';
 import { FlatScene } from '../../../../src/engine/debug-picture/scene';
@@ -9,7 +9,7 @@ import {
   boiledRowFromHostDisc,
   fieldDiscFromHostDisc,
 } from '../../../../src/kinds/young-disc/from-birth';
-import { fieldNumbers } from '../../../../src/kinds/young-disc/belts/field';
+import { fieldNumbers } from '../../../../src/kinds/young-disc/belts/rows';
 import { recordOf } from '../../../../src/kinds/young-disc/record';
 import { fieldOf, readField } from '../../../../src/search/fields';
 import { fieldList } from '../../../../src/search/field/list';
@@ -397,7 +397,7 @@ describe('company: habitable double planets, nested frames at any time, moons, t
         );
         expect(sep / secondary.orbit!.a).toBeCloseTo(1, 10);
 
-        const secCenterInPrimary = convert(at(f.secondaryFrame, [0, 0, 0]), f.primaryFrame);
+        const secCenterInPrimary = convert(positionAt(f.secondaryFrame, [0, 0, 0]), f.primaryFrame);
         expect(secCenterInPrimary.offset[0] / sep).toBeCloseTo(1, 9);
         expect(Math.abs(secCenterInPrimary.offset[1]) / sep).toBeLessThan(1e-9);
         expect(Math.abs(secCenterInPrimary.offset[2]) / sep).toBeLessThan(1e-9);

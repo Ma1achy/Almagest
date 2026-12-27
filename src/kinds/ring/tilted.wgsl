@@ -18,7 +18,6 @@ fn tilt_axis(T: Tilt, a: f32) -> vec3f {
   return normalize(mix(ring_texel(at).xyz, ring_texel(at + 3u).xyz, fract(u)));
 }
 fn tilt_high(T: Tilt, p: vec3f) -> f32 { return dot(p, tilt_axis(T, length(p))); }
-// The angle round an axis.
 fn tilt_turn(n: vec3f, p: vec3f) -> f32 {
   var u = vec3f(1.0, 0.0, 0.0);
   if (abs(n.z) <= 0.9999) { u = normalize(vec3f(-n.y, n.x, 0.0)); }
@@ -45,7 +44,6 @@ fn tilt_noise(p: vec3f, s: u32) -> f32 {
   }
   return 1.35 * o;
 }
-// Bunches drawn out by the shear since each was made: they trail, so their lean shows which way the ring runs.
 fn tilt_bunch(T: Tilt, p: vec3f, n: vec3f, a: f32, much: f32, w: f32) -> f32 {
   if (much <= 0.0) { return 1.0; }
   let ph = tilt_turn(n, p) * T.way - T.spin;
@@ -70,13 +68,11 @@ fn tilt_orbit(T: Tilt, p: vec3f) -> f32 {
   if (g.more.y != 0.0 || g.more.z != 0.0) { let ph = tilt_turn(normalize(g.n), p); a = r / (1.0 - (g.more.y * cos(ph) + g.more.z * sin(ph))); }
   return select(-1.0, a, a >= T.a0 && a < tilt_end(T));
 }
-// The way square to the true, warped surface.
 fn tilt_square(T: Tilt, p: vec3f) -> vec3f {
   let r = length(p);
   let h = 0.5 * T.da;
   return normalize(tilt_axis(T, r) + dot(p, tilt_axis(T, r + h) - tilt_axis(T, r - h)) / (2.0 * h) * p / r);
 }
-// Where the ray o + t d comes within reach: from, to; nothing where to is not above from.
 fn tilt_reach(T: Tilt, o: vec3f, d: vec3f, first: f32) -> vec2f {
   let far = 1.25 * tilt_end(T);
   let b = dot(o, d);
@@ -97,7 +93,6 @@ fn tilt_cloud(T: Tilt, p: vec3f) -> f32 {
   let x = dot(p, normalize(g.n)) / g.more.x;
   return select(0.0, g.tau / (g.more.x * 2.5066) * exp(-0.5 * x * x), abs(x) < 4.0);
 }
-// Depth that light meets on its way from a place, through all rings of the planet.
 fn tilt_depth(ball: u32, o: vec3f, d: vec3f) -> f32 {
   var sum = 0.0;
   for (var k = 0u; k < rings.tilted; k++) {
@@ -123,7 +118,6 @@ fn tilt_depth(ball: u32, o: vec3f, d: vec3f) -> f32 {
   }
   return sum;
 }
-// Share of the star's disc past the flattened planet, soft over the star's width.
 fn tilt_shade(p: vec3f, s: vec3f, inv: f32, width: f32) -> f32 {
   let q = p * vec3f(1.0, 1.0, inv);
   let d = s * vec3f(1.0, 1.0, inv);
@@ -134,7 +128,6 @@ fn tilt_shade(p: vec3f, s: vec3f, inv: f32, width: f32) -> f32 {
 }
 fn tilt_lobe(g: f32, c: f32) -> f32 { return (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * c, 1.5); }
 fn tilt_dust(ca: f32) -> f32 { return 0.45 * tilt_lobe(0.75, -ca) + 0.55 * tilt_lobe(0.1, -ca); }
-// Light of one sun toward the eye. n: square to the ring; d: the ray's way.
 fn tilt_light(g: TiltRow, n: vec3f, d: vec3f, s: vec3f, tau: f32) -> vec3f {
   let mu = max(abs(dot(n, d)), 0.01);
   let ms = dot(n, s);
@@ -154,7 +147,6 @@ fn tilt_light(g: TiltRow, n: vec3f, d: vec3f, s: vec3f, tau: f32) -> vec3f {
   return g.colour * 0.25 * once * (big * (1.0 - g.dust) + tilt_dust(ca) * g.dust) + 0.28 * g.colour * g.colour * again * (1.0 - g.dust);
 }
 
-// Every place where the ray meets one of them, among the hits of the flat rings.
 fn tilts_meet(d: vec3f, p: vec2f, len: f32, pixel: f32) {
   for (var k = 0u; k < rings.tilted; k++) {
     let T = rings.tilts[k];
@@ -165,7 +157,6 @@ fn tilts_meet(d: vec3f, p: vec2f, len: f32, pixel: f32) {
       let o = p - b.at;
       m = vec3f(-o.y, o.x, o.x * c.y - o.y * c.x) / (len * length(c));
     }
-    // The ray from its nearest place to the planet's middle, which is exact from any distance.
     let far = b.dist / b.radius;
     let nearest = far * cross(d, m);
     let middle = far * dot(d, b.dir);
@@ -210,7 +201,6 @@ fn tilts_meet(d: vec3f, p: vec2f, len: f32, pixel: f32) {
       was = e;
     }
     if (met.x > 0.0 && ring_many < RING_HITS && view.sources > rings.firstSun) {
-      // A cloud of dust, so thin that it hides nothing.
       let t = met.y / met.x;
       let sun = pairs[b.id * view.balls + sources[rings.firstSun].body].xyz - (nearest + t * d) * b.radius;
       let near = KM_PER_AU / length(sun);

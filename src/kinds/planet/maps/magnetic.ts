@@ -1,4 +1,4 @@
-import type { V3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/light/sunlight';
 import {
   auroralOvalOf,
   buildFieldModel,
@@ -11,10 +11,10 @@ import { solveInside, type InsideBodyInput } from '../../../makers/inside/face';
 import { AU, EARTH_KG, G, SUN_KG } from '../../../universe/systems/record';
 import type { Known, Spot, WorldMap } from './record';
 
-function eastNorthMagneticAt(vectorT: V3, dir: V3, scaleFactor: number): readonly [number, number] {
+function eastNorthMagneticAt(vectorT: Vector3, dir: Vector3, scaleFactor: number): readonly [number, number] {
   const xy = Math.hypot(dir[0], dir[1]);
-  const east: V3 = xy > 1e-6 ? [-dir[1] / xy, dir[0] / xy, 0] : [0, 1, 0];
-  const north: V3 = [
+  const east: Vector3 = xy > 1e-6 ? [-dir[1] / xy, dir[0] / xy, 0] : [0, 1, 0];
+  const north: Vector3 = [
     dir[1] * east[2] - dir[2] * east[1],
     dir[2] * east[0] - dir[0] * east[2],
     dir[0] * east[1] - dir[1] * east[0],
@@ -60,11 +60,11 @@ export function magneticWorldMaps(known: Known): WorldMap[] {
           group: 'Body',
           unit: 'G',
           scale: { of: 'signed', most: mostGauss },
-          read: (d: V3) => {
+          read: (d: Vector3) => {
             const s = fieldOnGround(model, d);
             return s.ok ? s.value.radialT * 1e4 : 0;
           },
-          way: (d: V3) => {
+          way: (d: Vector3) => {
             const s = fieldOnGround(model, d);
             return s.ok ? eastNorthMagneticAt(s.value.vectorT, d, 1e4) : [0, 0];
           },
@@ -145,11 +145,11 @@ export function magneticWorldMaps(known: Known): WorldMap[] {
     group: 'Body',
     unit: 'µT',
     scale: { of: 'amount', low: 0, high: highMicroT, ramp: 'violet' },
-    read: (d: V3) => {
+    read: (d: Vector3) => {
       const s = fieldOnGround(model, d);
       return s.ok ? s.value.magnitudeT * 1e6 : 0;
     },
-    way: (d: V3) => {
+    way: (d: Vector3) => {
       const s = fieldOnGround(model, d);
       return s.ok ? eastNorthMagneticAt(s.value.vectorT, d, 1e6) : [0, 0];
     },

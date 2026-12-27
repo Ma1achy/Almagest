@@ -5,7 +5,6 @@ import { unevenAt, UNEVEN_PHI, UNEVEN_R, UNEVEN_REACH, type UnevenTable } from '
 import { buildGalaxyStructureContext, spiralArmAngleAtR } from '../../../../../src/makers/galaxy/subsystems/galaxy-field';
 
 const disc = (uneven: number | undefined, seed = 42, p = PRESETS.spiral) => buildGalaxyStructureContext({ ...p, seed, uneven });
-/** m = 1 amplitude of a channel on the ring at r. */
 const one = (t: UnevenTable, r: number, c = 1) => {
   const i = Math.round(r / UNEVEN_REACH * UNEVEN_R - .5); let x = 0, y = 0, s = 0;
   for (let j = 0; j < UNEVEN_PHI; j++) { const v = t.cells[4 * (i * UNEVEN_PHI + j) + c]!, f = 2 * Math.PI * (j + .5) / UNEVEN_PHI; x += v * Math.cos(f); y += v * Math.sin(f); s += v; }

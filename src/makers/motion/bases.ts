@@ -1,16 +1,17 @@
 import type { Skeleton } from '../skeleton';
 import { failed, succeeded, type Result } from '../../core/result';
+import { densityOf } from '../stuffs/face';
 import { chance01, dcos, dsin, mix, vLen, vSub, vUnit, type Vec3 } from './det';
 import type { BodyRecord, ChainRecord, JointLimitsRad, JointRecord, MaterialRecord } from './record';
 
 // source: Wainwright et al. 1976, Mechanical Design in Organisms; Ashby 2011, Materials Selection in Mechanical Design.
 export const MATERIALS: Readonly<Record<string, MaterialRecord>> = {
-  vertebrate: { substance: 'flesh-and-bone', densityKgM3: 1050, modulusPa: 1.2e10, dampingRatio: 0.22 },
-  arthropod: { substance: 'chitin', densityKgM3: 1150, modulusPa: 6.0e9, dampingRatio: 0.28 },
-  wood: { substance: 'green-wood', densityKgM3: 780, modulusPa: 9.5e9, dampingRatio: 0.09 },
-  hemp: { substance: 'braided-fibre', densityKgM3: 1350, modulusPa: 1.5e9, dampingRatio: 0.14 },
-  alloy: { substance: 'aluminium-truss', densityKgM3: 2700, modulusPa: 6.9e10, dampingRatio: 0.06 },
-  steel: { substance: 'structural-steel', densityKgM3: 7850, modulusPa: 2.0e11, dampingRatio: 0.04 },
+  vertebrate: { substance: 'flesh-and-bone', densityKgM3: densityOf('animal tissue'), modulusPa: 1.2e10, dampingRatio: 0.22 },
+  arthropod: { substance: 'chitin', densityKgM3: densityOf('arthropod cuticle'), modulusPa: 6.0e9, dampingRatio: 0.28 },
+  wood: { substance: 'green-wood', densityKgM3: densityOf('green wood'), modulusPa: 9.5e9, dampingRatio: 0.09 },
+  hemp: { substance: 'braided-fibre', densityKgM3: densityOf('hemp fibre'), modulusPa: 1.5e9, dampingRatio: 0.14 },
+  alloy: { substance: 'aluminium-truss', densityKgM3: densityOf('aluminium'), modulusPa: 6.9e10, dampingRatio: 0.06 },
+  steel: { substance: 'structural-steel', densityKgM3: densityOf('steel'), modulusPa: 2.0e11, dampingRatio: 0.04 },
 };
 
 const ballLimits = (rx: number, ry: number, rz: number): JointLimitsRad => ({

@@ -2,8 +2,6 @@ import bag from '../../../data/parts/bag.json';
 import { filmDevice, library, presetDocuments, type FilmId, type Hardware, type Medium } from './device';
 import { filmParameters } from './parameters';
 
-// A film camera is four swappable stages. Named devices are only rigs with
-// a short id; any other compatible rig compiles from a composed document.
 export type Slot = 'lens' | 'body' | 'stock' | 'reader';
 export type Rig = Record<Slot, string>;
 export const slots: Slot[] = ['lens', 'body', 'stock', 'reader'];
@@ -23,9 +21,6 @@ export interface Item {
   focal?: number;
   mount?: string;
   formats?: string[];
-  /** Body default for obs.filmGrainPerExposure: a cine camera pulls fresh
-   *  emulsion into the gate every frame, so its grain changes per exposure.
-   *  bag.json `grainPerExposure` overrides; the picker shows it as a toggle. */
   grainPerExposure?: boolean;
 }
 export interface Issue {slot: Slot; message: string; note?: boolean}
@@ -93,7 +88,6 @@ export function shutterRange([fast, slow]: number[]) {
 }
 
 let cached: Item[] | undefined;
-// Read the live library so new stocks and parts appear without picker edits.
 export function catalogue(): Item[] {
   return cached ??= library.flatMap(part => {
     const slot = slots.find(s => kinds[s] === part.kind);
@@ -113,7 +107,6 @@ export function rigOf(id: FilmId): Rig {
 export function grainPerExposure(id: FilmId, override?: boolean) {
   return override ?? item('body',rigOf(id).body).grainPerExposure ?? false;
 }
-// The first named document with these stages, else a composed key.
 export function rigId(rig: Rig): FilmId {
   const preset = presetDocuments.find(d => slots.every((s, i) => d.stages[i]!.part === rig[s]));
   return (preset?.id ?? 'rig:' + slots.map(s => rig[s]).join('.')) as FilmId;
@@ -131,7 +124,6 @@ const list = (names: string[]) => names.length < 3 ? names.join(' or ') : names.
 const clash = (lens: Item, body: Item) => lens.mount !== 'any' && body.mount !== 'any' && lens.mount !== body.mount;
 const fits = (stock: Item, body: Item) => stock.formats!.filter(f => body.formats!.includes(f));
 
-// Physical fit first: mount, film format, then the processing route.
 export function rules(rig: Rig): Issue[] {
   const lens = item('lens', rig.lens), body = item('body', rig.body), stock = item('stock', rig.stock), reader = item('reader', rig.reader);
   if (!lens || !body || !stock || !reader) return slots.filter(s => !item(s, rig[s])).map(slot => ({slot, message: 'This part is not in the library.'}));
@@ -179,8 +171,6 @@ export function rules(rig: Rig): Issue[] {
 const article = (word: string) => /^[aefhilmnorsx]/i.test(word) ? 'an' : 'a';
 
 const verdicts = new Map<string, Issue[]>();
-// Rules, then a dry compile with a nominal exposure. A missing dye basis
-// or curve surfaces here rather than inside the render loop.
 export function check(rig: Rig): Issue[] {
   const id = rigId(rig);
   let issues = verdicts.get(id);
@@ -200,8 +190,6 @@ export function check(rig: Rig): Issue[] {
 }
 export const valid = (rig: Rig) => !check(rig).some(i => !i.note);
 
-// The cheapest valid rig that keeps the chosen part. Prefer changing the
-// print route, then the lens, then the body, and keep the stock's character.
 export function nearest(rig: Rig, keep: Slot): Rig | undefined {
   const all = catalogue();
   const options = (s: Slot) => s === keep ? [rig[s]] : all.filter(i => i.slot === s).map(i => i.id);
@@ -218,7 +206,6 @@ export function nearest(rig: Rig, keep: Slot): Rig | undefined {
     return c;
   };
   const candidates: [number, Rig][] = [];
-  // Skip mount and format clashes before building the remaining stages.
   for (const lens of options('lens')) for (const body of options('body')) {
     const L = item('lens', lens), B = item('body', body);
     if (L && B && clash(L, B)) continue;
@@ -235,8 +222,6 @@ export function nearest(rig: Rig, keep: Slot): Rig | undefined {
   return candidates.find(([c, r]) => c > 0 && valid(r))?.[1];
 }
 
-// Replace one stage. An invalid result is returned with its reasons and
-// the nearest valid rig; the caller decides whether to take the fix.
 export function swap(rig: Rig, slot: Slot, id: string) {
   const next = {...rig, [slot]: id};
   const issues = check(next);
@@ -244,8 +229,6 @@ export function swap(rig: Rig, slot: Slot, id: string) {
   return {rig: next, id: rigId(next), issues, blocked, fix: blocked.length ? nearest(next, slot) : undefined};
 }
 
-// URL boundary. Canonicalise composed keys, and repair a damaged or
-// incompatible link to the nearest rig that keeps its film.
 export function normaliseFilm(id: string): FilmId {
   if (isPreset(id as FilmId)) return id as FilmId;
   let rig: Rig;

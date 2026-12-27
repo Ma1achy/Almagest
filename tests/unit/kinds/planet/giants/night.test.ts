@@ -1,6 +1,7 @@
 /** Aurora, lightning and lost air hold the numbers of the old makers (bands.py and beyond.py of cloud/planet-giants). Places against the shader's text: tools/planetary/giant-night.py. */
 import { describe, expect, it } from 'vitest';
-import { auroraOf, candelas, CELLS, FLASH, FLASHES, flashes, flashList, flashOf, linesIn, tailOf } from '../../../../../src/kinds/planet/giants/night';
+import { auroraOf, candelas, CELLS, FLASH, FLASHES, flashes, flashList, flashOf, tailOf } from '../../../../../src/kinds/planet/giants/night';
+import { linesIn } from '../../../../../src/core/light/lines';
 import { half } from '../../../../../src/kinds/planet/data';
 
 const flat = { channels: [[.4861, .6563, .57].map(um => [um, 1] as [number, number]), [[.55, 1]], [[1.6, 1]]] as [number, number][][], z: 0 };

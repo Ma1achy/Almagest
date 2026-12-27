@@ -23,25 +23,16 @@ export type PlaceView =
 export interface UniversePlace {
   id: PlaceId;
   group: PlaceGroup;
-  /** Plain English label for the interface and reports. */
   label: string;
-  /** Seed of the universe (USUAL_UNIVERSE = 1). */
   seed: number;
-  /** Address in the one universe (`galaxy`, optional `star`, `body`, `point`). */
   where: Pick<Where, 'body' | 'point'> & { galaxy: Address; star?: { in: StarPlace; seed: number } };
-  /** Human-readable universe number (`UnG ...` or `UnS ...`). */
   number: string;
-  /** Fixed universe clock moment (steps since epoch) so orbits and spin match every run. */
   moment: bigint;
-  /** Deterministic camera framing and path parameters. */
   view: PlaceView;
-  /** The property search that found this place. */
   search: { kind: 'catalogue' | 'star' | 'surface'; query: string };
-  /** Parameter or observation change used by the edit-timing move. */
   edit: { params?: Record<string, unknown>; obs?: Record<string, unknown> };
 }
 
-// Galaxy addresses in seed 1 found by Sky.search (tools/objects/universe/scenes.ts).
 const HOME_GALAXY: Address = { level: 10, cell: [273, 448, 247], path: [0] };
 const FIELD_GALAXY: Address = { level: 10, cell: [209, 459, 220], path: [0] };
 const CLUSTER_GALAXY: Address = { level: 7, cell: [35, 51, 17], path: [1] };
@@ -161,21 +152,14 @@ export function findPlace(id: string): UniversePlace {
   return found;
 }
 
-// ---------------------------------------------------------------- shared result metrics
 
 export interface FpsSummary {
-  /** Median pictures a second (1000 / median frame interval ms). */
   median: number | null;
-  /** Worst hundredth pictures a second (1000 / mean of slowest 1% frame intervals, at least 1 frame). */
   worstHundredth: number | null;
 }
 
 const round2 = (x: number) => Math.round(x * 100) / 100;
 
-/**
- * Pictures a second from positive frame durations (ms): median and the worst
- * hundredth (1% low).
- */
 export function fpsSummary(durationsMs: Iterable<number | null | undefined>): FpsSummary {
   const sorted = [...durationsMs]
     .filter((v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0)

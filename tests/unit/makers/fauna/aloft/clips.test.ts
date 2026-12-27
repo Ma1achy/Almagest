@@ -4,7 +4,6 @@ import { CLIPS, inClip } from '../../../../../src/makers/fauna/aloft/picture';
 import { airClip } from '../../../../../src/makers/fauna/aloft/scenes';
 import { FPS } from '../../../../../src/makers/fauna/cast/index';
 
-/** The clips of the life in the clouds: a body carried by its bones lies where its makers put it at that moment, over its length. Most ends of a net's three hundred cords have a bone, for a corner can name 256. */
 const FAR: Readonly<Record<string, number>> = { glimnet: 0.12 };
 it.each(Object.keys(CLIPS))('%s moves as its makers move it', clip => {
   const all = inClip(clip), seen = new Set<string>(); expect(all.some(a => a.moves)).toBe(true);

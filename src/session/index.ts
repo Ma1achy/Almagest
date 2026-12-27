@@ -1,12 +1,12 @@
 import { bareCamera } from './flight/galaxy-eye';
 import { cameraIn } from '../core/camera/view-axes';
 import { enterOrbitFromFly } from '../core/camera/state';
-import { BareRenderer } from '../engine/render';
-import type { ChangeMark, GalaxyAxes, Opening } from '../engine/choice';
+import { BareRenderer } from '../engine/frame/render.gpu';
+import type { ChangeMark, GalaxyAxes, Opening } from '../engine/frame/choice';
 import { DEBUG } from '../engine/config/debug-overlay';
-import type { ViewHost } from '../engine/view-choice';
+import type { ViewHost } from '../engine/views/view-choice';
 import type { BitmapFont } from '../engine/debug-picture/scene';
-import { GpuContext } from '../engine/gpu/context';
+import { GpuContext } from '../engine/gpu/context.gpu';
 import { PictureHosts } from '../engine/frame/picture-hosts';
 import type { ChangeShelf } from '../names/change/shelf';
 import type { UniverseChanges } from '../names/change/updates';
@@ -15,13 +15,12 @@ import { heard } from '../core/spawn';
 import type { BareChanges } from './saving/kept-changes';
 import type { Settings } from '../universe/common';
 import type { BareLook } from './views/index';
-import { freshViewing } from './bare/look-words';
+import { freshViewing } from './views/words';
 import type { BareTravel } from './flight/travel';
-import type { Destination } from './bare/address';
+import type { Destination } from './workers/address';
 
 const NO_MARKS: ChangeMark[] = [];
 
-/** The bare page's own session: a universe and a camera in it, without the photograph and what belongs to it. */
 export class BareSession {
   readonly clock = new UniverseClock();
   readonly camera = bareCamera();
@@ -33,7 +32,7 @@ export class BareSession {
   private dirty = true;
   private later = false;
   uncapped = false;
-  /** Stopped: a frame is made only when one is asked for. */ held = false;
+    held = false;
   onWake?: () => void;
   get params() { return this.opening!.params; }
   get address() { return this.opening?.address ?? ''; }
@@ -50,7 +49,6 @@ export class BareSession {
     this.markDirty();
   }
 
-  /** The visit to a star system: what knows of systems is fetched with the first one. */
   async survey() {
     const { BareTravel } = await import('./flight/travel');
     const travel = new BareTravel(this, this.destination.seed);

@@ -1,4 +1,3 @@
-// Endless materials and kept tiles.
 import { describe, expect, it } from 'vitest';
 import type { Bands } from '../../../../src/core/light/bands';
 import { matterAt } from '../../../../src/engine/matter/compose';
@@ -6,7 +5,8 @@ import { between, material } from '../../../../src/engine/matter/endless';
 import { FAMILIES } from '../../../../src/engine/matter/families/index';
 import { KINDS } from '../../../../src/engine/matter/kinds';
 import { matterSkin } from '../../../../src/engine/matter/light/index';
-import { packMaterial, unpackMaterial } from '../../../../src/engine/matter/row';
+import { readMaterial } from './read';
+import { packMaterial } from '../../../../src/engine/matter/row';
 import { SUBSTANCES, substance } from '../../../../src/engine/matter/surface/substances';
 import { TileStore, bakeCode, levelOf, mayTile, packTexel, texelM, tilesWgsl, unpackTexel, type TileAddress } from '../../../../src/engine/matter/surface/tiles';
 import { NO_CAUSE, NONE, type MaterialRow, type PlaceFacts } from '../../../../src/core/matter/types';
@@ -28,7 +28,7 @@ describe('endless materials', () => {
   });
   it('are surfaces that can be drawn', () => {
     for (let s = 0; s < 400; s++) {
-      const r = unpackMaterial(packMaterial(material(s, place({ kelvin: 150 + s % 5 * 45, rainMm: s % 4, gravity: 1 + s % 20 })))), m = matterAt(r, [s * .13, s * .07, .3], [0, .6, .8], 10 ** (-4 + s % 5), { edge: .3, own: .4, up: .8, age: .6 });
+      const r = readMaterial(packMaterial(material(s, place({ kelvin: 150 + s % 5 * 45, rainMm: s % 4, gravity: 1 + s % 20 })))), m = matterAt(r, [s * .13, s * .07, .3], [0, .6, .8], 10 ** (-4 + s % 5), { edge: .3, own: .4, up: .8, age: .6 });
       expect(m.share.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 5); expect(Math.hypot(...m.n)).toBeCloseTo(1, 5); for (const x of [m.rough, m.open, m.shade]) expect(x > 0 && x < 1.8).toBe(true);
     }
   });
@@ -61,9 +61,7 @@ describe('kept tiles', () => {
   it('are made a few a frame, the largest first, and the oldest go', () => {
     const s = new TileStore(4, 2), ask = (...x: number[]) => x.map(i => ({ tile: tile(i), pixels: 100 - i }));
     expect(s.frame(ask(3, 1, 2)).map(t => t.tile.x)).toEqual([1, 2]); expect(s.frame(ask(1, 2, 3)).map(t => t.tile.x)).toEqual([3]); expect(s.frame(ask(3, 4)).map(t => t.tile.x)).toEqual([4]);
-    // Full: 1 and 2 were last seen before 3 and 4.
     expect(s.frame(ask(3, 4, 5)).map(t => t.tile.x)).toEqual([5]); expect(s.slot(tile(3))).toBeDefined(); expect(s.slot(tile(1)) === undefined || s.slot(tile(2)) === undefined).toBe(true);
-    // More in one picture than there is room for: nothing of this picture is thrown out.
     const t = new TileStore(2, 8); expect(t.frame(ask(1, 2, 3)).length).toBe(2); expect(t.frame(ask(1, 2, 3)).length).toBe(0);
     expect(new Set([1, 2].map(x => t.slot(tile(x)))).size).toBe(2); t.clear(); expect(t.slot(tile(1))).toBeUndefined(); expect(new TileStore().bytes).toBe(32 * 2 ** 20);
   });

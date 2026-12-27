@@ -1,11 +1,9 @@
-// Ferns, many to a patch. One piece is one fern, one of the library that frond.ts makes.
 fn fern_pose(it: Head, piece: u32, v: u32) -> Vertex {
   let one = fern_piece_read(piece);
   let own = f32(one.form >> 8u) / 255.0;
   let middle = it.at + it.x * one.at.x + it.y * one.at.y + it.z * one.at.z;
   let size = one.size * arrived(it, middle, one.size, fern_read(it.row).seen, own);
   if (it.level == 0u) {
-    // Eight fronds, one triangle each.
     let k = v / 3u;
     let a = 2.399963 * f32(k) + 6.2831853 * own;
     let out = vec3f(cos(a), sin(a), 0.0);
@@ -22,7 +20,6 @@ fn fern_matter(it: Head, h: Hit, fp: f32) -> Matter {
   let n = normalize(h.n);
   var m = mat_at(select(row.stalk, row.blade, h.part == 1u), h.p, n, fp, Cause(0.0, h.own, dot(n, it.up), 0.2));
   m.shade *= 0.8 + 0.4 * h.own;
-  // Down between the fronds the others hide the sky.
   m.open *= 0.3 + 0.7 * h.edge;
   return m;
 }

@@ -1,9 +1,7 @@
-/** Work of a young disc's core off the page: rows of its dust, the maps of its flow, flights of light and the table of light. The two blocks of numbers it needs are told beforehand. */
-import type { JobSource } from '../../../engine/jobs';
+import type { JobSource } from '../../../engine/jobs/queue';
 import { fieldColumns, fieldFly, fieldLight, fieldRow, fieldSoft, fieldWarm, fieldWarmed, finishOf, flyOf, mapOf, rowOf, type Room } from '../core';
 import type { Cells } from '../record';
 
-/** Densities and columns are kept as half floats of this many times themselves. The largest is a depth of some ten thousand an au: more cannot be seen. */
 export const SCALE = 65536;
 type Topic = 'system' | 'copy' | 'field' | 'cells' | 'star';
 const held: Partial<Record<Topic, Float64Array>> = {}, TOPICS: readonly string[] = ['system', 'copy', 'field', 'cells', 'star'];
@@ -15,7 +13,6 @@ export const BIRTH_JOBS: JobSource = { id: 'birth', jobs: {
   sand: { estimateMs: 300, run: () => mapOf(the('system'), 'sand') },
   fly: { estimateMs: 20000, run: (a: { optics: number[]; packets: number; seed: number }) => ({ flown: flyOf(the('copy'), a.optics, a.packets, a.seed) }) },
   finish: { estimateMs: 2000, run: (a: { flown: Float64Array; packets: number; second: boolean }) => ({ table: finishOf(the('copy'), a.flown, a.packets, a.second) }) },
-  // the discs of field.ts: their numbers, cells and star are told
   cells: { estimateMs: 500, run: (a: { room: Room; ns: number; i: number }) => ({ rho: fieldRow(the('field'), a.room, a.ns, a.i) }) },
   columns: { estimateMs: 1000, run: (a: { n: number; m: number; nf: number; seg: number; j: number }) => ({ ln: fieldColumns(the('field'), a.n, a.m, a.nf, a.seg, a.j) }) },
   warm: { estimateMs: 20000, run: (a: { room: Room; t: Float64Array | null; packets: number; seed: number }) => ({ flown: fieldWarm(the('field'), the('cells'), a.room, the('star'), a.t, a.packets, a.seed) }) },

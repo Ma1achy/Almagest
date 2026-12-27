@@ -1,10 +1,10 @@
 import { enterFlyFromOrbit } from '../../core/camera/state';
-import { at, convert } from '../../core/camera/frames';
-import type { GalaxyAxes } from '../../engine/choice';
+import { positionAt, convert } from '../../core/camera/frames';
+import type { GalaxyAxes } from '../../engine/frame/choice';
 import { galaxyDistance } from '../../session/flight/galaxy-eye';
 import type { BareSession } from '../../session/index';
 import type { BareTravel } from '../../session/flight/travel';
-import { add, facing, flight, unit, type Flight, type Pose, type Rows, type V3 } from '../../ui/flight/travel';
+import { add, facing, flight, unit, type Flight, type Pose, type Rows, type Vector3 } from '../../ui/flight/travel';
 
 export const rowsOf = (flat: ArrayLike<number>) => [0, 3, 6].map(k => [flat[k]!, flat[k + 1]!, flat[k + 2]!]) as Rows;
 
@@ -12,7 +12,7 @@ export class BareCourse {
   private u = 0;
   private readonly way: Flight;
 
-  constructor(private readonly travel: BareTravel, to: Pose, centre: V3, radius: number, readonly end?: () => void) {
+  constructor(private readonly travel: BareTravel, to: Pose, centre: Vector3, radius: number, readonly end?: () => void) {
     if (travel.camera.mode !== 'fly') enterFlyFromOrbit(travel.camera);
     const from = travel.place();
     this.way = flight({ at: from.at, rows: rowsOf(from.rows) }, to, { centre, radius });
@@ -20,7 +20,7 @@ export class BareCourse {
 
   static toGalaxy(session: BareSession, travel: BareTravel, axes: GalaxyAxes) {
     const { scene } = travel.flightFrames(), { frame } = axes;
-    const centre = convert(at(frame, [0, 0, 0]), scene).offset;
+    const centre = convert(positionAt(frame, [0, 0, 0]), scene).offset;
     const from = travel.place(), down = rowsOf(from.rows)[1];
     const towards = unit(add(centre, from.at, -1));
     const distance = galaxyDistance(travel.camera) * frame.unitPc / scene.unitPc;

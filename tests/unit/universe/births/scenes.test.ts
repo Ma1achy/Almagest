@@ -4,7 +4,7 @@ import { placed, systemFrame } from '../../../../src/engine/worlds/system/index'
 import { systemOf } from '../../../../src/engine/worlds/system/work';
 import { birthAt, cellsOf, birthOf } from '../../../../src/kinds/young-disc/record';
 import { waves, white } from '../../../../src/kinds/young-disc/bands';
-import { keptOf } from '../../../../src/kinds/young-disc/made';
+import { keptOf } from '../../../../src/kinds/young-disc/belts/packets';
 import { MILKY_WAY_KPC_PER_UNIT } from '../../../../src/makers/galaxy/catalogue/milky-way';
 import { readSystem } from '../../../../src/session/star-systems/system';
 import { written } from '../../../../src/universe/time/clock';

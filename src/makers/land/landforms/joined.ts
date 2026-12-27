@@ -1,4 +1,3 @@
-// Landforms that belong together: wind carries sand over cliff country, so it banks against walls, streams round towers and leaves the lee bare.
 import { type Wind, Sand, scatter } from './erosion/sand.ts';
 import { sat, smooth } from '../planet-surfaces/core.ts';
 import { soften } from './erosion/dunes.ts';
@@ -6,7 +5,7 @@ import { Cliffs, type CliffSpec } from './erosion/scarps.ts';
 import { type Look, mottle } from './scene.ts';
 import { keep } from './store.ts';
 import { Tile } from './tile.ts';
-export interface DriftSpec extends CliffSpec { /** corner of the sanded square, m */ x: number; y: number; winds: Wind[]; mean: number; turns: number }
+export interface DriftSpec extends CliffSpec {   /** corner of the sanded square, m */ x: number; y: number; winds: Wind[]; mean: number; turns: number }
 export class SandedCliffs extends Cliffs {
   drift: Tile; q: DriftSpec; L: number;
   constructor(q: DriftSpec) {

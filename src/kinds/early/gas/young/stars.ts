@@ -1,7 +1,4 @@
-/**
- * One early galaxy from near by (cloud/early-universe galaxy_view.py, light.py, galaxies.py, by line): old stars, young stars, glowing gas and dust as separate densities, each brought to the total of the
- * galaxy's record, so that the light of the picture is the light of the galaxy. Clumps live on orbits and have times of birth and fading. This side makes the numbers of a record; young.wgsl marches them.
- */
+// source: cloud/early-universe galaxy_view.py, light.py, galaxies.py
 import SED from '../../../../generated/default_sed_v2.json';
 import { filmRgb } from '../../film';
 
@@ -11,13 +8,12 @@ type Triple = [number, number, number];
 export interface YoungRecord { id: string; z: number; t: number; Ms: number; sfr: number; quiet: number; re: number; mu: number; vrot: number; settled: number; clumpy: number; auv: number; lagn: number; red: number; bar: number; arms: number; thick: number }
 
 const M64 = (1n << 64n) - 1n;
-/** Uniform number for an identity and a lane. */
 export function hash01(id: bigint, lane: number): number {
   let h = (id + ((BigInt(lane) * 0x9E3779B97F4A7C15n + 0x632BE59BD9B4E019n) & M64)) & M64;
   h = ((h ^ (h >> 30n)) * 0xBF58476D1CE4E5B9n) & M64; h = ((h ^ (h >> 27n)) * 0x94D049BB133111EBn) & M64; h ^= h >> 31n;
   return (Number(h >> 11n) + .5) / 2 ** 53;
 }
-/** The normal curve's own inverse: Acklam's fit, brought home by one step of Halley. */
+// source: Acklam inverse normal fit + Halley step
 function ndtri(p: number): number {
   const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239], b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572], c = [-.007784894002430293, -.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783], d = [.007784695709041462, .3224671290700398, 2.445134137142996, 3.754408661907416];
   const tail = (q: number) => (((((c[0]! * q + c[1]!) * q + c[2]!) * q + c[3]!) * q + c[4]!) * q + c[5]!) / ((((d[0]! * q + d[1]!) * q + d[2]!) * q + d[3]!) * q + 1), q = p - .5, r = q * q;
@@ -25,11 +21,9 @@ function ndtri(p: number): number {
   for (let k = 0; k < 2; k++) { const e = below(x) - p, u = e * sqrt(2 * PI) * exp(x * x / 2); x -= u / (1 + x * u / 2); }
   return x;
 }
-/** Share of the normal curve under x: its series, and a fraction in the tails. */
 function below(x: number): number { const z = abs(x); let v: number; if (z < 3) { let t = z, s = z; for (let n = 1; n < 200 && t > 1e-18; n++) { t *= z * z / (2 * n + 1); s += t; } v = .5 + s * exp(-z * z / 2) / sqrt(2 * PI); } else { let f = 0; for (let n = 60; n > 0; n--) f = n / (z + f); v = 1 - exp(-z * z / 2) / sqrt(2 * PI) / (z + f); } return x < 0 ? 1 - v : v; }
 export const normal = (id: bigint, lane: number): number => ndtri(hash01(id, lane));
 
-/** Giant star-forming clumps alive now: place, size, share of young light, how much of their life is gone. */
 export function clumps(g: YoungRecord): number[][] {
   const Rd = g.re / 1.68, id = BigInt(g.id), n = 26;
   const all = Array.from({ length: n }, (_, i) => {
@@ -40,7 +34,6 @@ export function clumps(g: YoungRecord): number[][] {
   return all.map(c => [c.x, c.y, c.z, Rd * (.09 + .12 * g.clumpy) * (c.m / top) ** .33 * (.8 + .5 * c.u), share * c.m / sum, c.gone]);
 }
 
-// noise.py
 function hash(i: number, j: number, k: number, s: number): number { let h = (Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(k, 2147483647) + Math.imul(s, 1274126177)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); h = Math.imul(h ^ (h >>> 16), 2246822519); return h ^ (h >>> 13); }
 const slope = (h: number, x: number, y: number, z: number) => { h &= 15; const u = h < 8 ? x : y, v = h < 4 ? y : h === 12 || h === 14 ? x : z; return (h & 1 ? -u : u) + (h & 2 ? -v : v); };
 export function perlin(x: number, y: number, z: number, s: number): number {
@@ -50,9 +43,7 @@ export function perlin(x: number, y: number, z: number, s: number): number {
 function fbm(x: number, y: number, z: number, s: number, octaves: number, gain: number): number { let a = 1, t = 0, v = 0; for (let o = 0, n = ceil(octaves); o < n; o++) { t += a * min(1, octaves - o) * perlin(x, y, z, s + o); v += a * a * .075; [x, y, z] = [1.6 * y + 1.2 * z + 7.1, -1.6 * x + .72 * y - .96 * z + 3.7, -1.2 * x - .96 * y + 1.28 * z + 1.3]; a *= gain; } return t / sqrt(v); }
 function ridge(x: number, y: number, z: number, s: number, octaves: number, gain: number): number { let a = 1, t = 0, v = 0, c = 1; for (let o = 0, n = ceil(octaves); o < n; o++) { let p = 1 - min(1, abs(perlin(x, y, z, s + o)) * 2.2); p = p * p * c; t += a * min(1, octaves - o) * p; v += a; c = min(1, p * 1.8); [x, y, z] = [1.6 * y + 1.2 * z + 7.1, -1.6 * x + .72 * y - .96 * z + 3.7, -1.2 * x - .96 * y + 1.28 * z + 1.3]; a *= gain; } return t / v; }
 
-/** The 13 numbers of the shape: length of the disc, its thickness, how settled, arms, tangent of their pitch, bar, bulge, its size and flatness, clumpiness, spread of the turbulence, twist, how deep dust buries it. */
 export type Shape = readonly number[];
-/** Old stars, young stars, nebula, gas, stars in clumps: relative densities. */
 export function fields(x: number, y: number, z: number, p: Shape, c: readonly (readonly number[])[], octaves: number, seed: number, out: Float64Array): void {
   const [Rd, th, settled, arms, pitch, bar, bulge, rb, qb, clumpy, sg, twist, bury] = p as unknown as [number, number, number, number, number, number, number, number, number, number, number, number, number], a = .55 * (1 - settled) * Rd;
   if (a > .02 * Rd) { const k = .45 / Rd, wx = perlin(x * k + 3.1, y * k, z * k, seed + 50) * a * 2, wy = perlin(x * k, y * k + 9.2, z * k, seed + 51) * a * 2, wz = perlin(x * k, y * k, 5.5, seed + 52) * a * 1.1; x += wx; y += wy; z += wz; }
@@ -75,13 +66,12 @@ export function fields(x: number, y: number, z: number, p: Shape, c: readonly (r
   }
   out[2] = ne; out[3] = gas * hole; out[4] = cl;
 }
-/** Volume integrals of the densities, on n by n by n/2 places. */
 export function norms(p: Shape, c: readonly (readonly number[])[], seed: number, n: number, box: number): number[] {
   const s = [0, 0, 0, 0, 0], o = new Float64Array(5), m = n >> 1; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) for (let k = 0; k < m; k++) { fields(box * (2 * (i + .5) / n - 1), box * (2 * (j + .5) / n - 1), box * .45 * (2 * (k + .5) / m - 1), p, c, 3, seed, o); for (let a = 0; a < 5; a++) s[a]! += o[a]!; }
   return s.map(v => { const w = v * (2 * box) ** 2 * .9 * box / (n * n * m); return w > 1e-12 ? w : 1e30; });
 }
 
-// ---- light.py: spectra of the engine's own table of stars
+// source: cloud/early-universe light.py
 const WAVE = SED.scrubber.wavelength_um, W = WAVE.length, line = (x: number, xs: readonly number[], ys: ArrayLike<number>): number => { if (x <= xs[0]!) return ys[0]!; if (x >= xs[xs.length - 1]!) return ys[xs.length - 1]!; let a = 0, b = xs.length - 1; while (b - a > 1) { const m = (a + b) >> 1; if (xs[m]! <= x) a = m; else b = m; } return ys[a]! + (ys[b]! - ys[a]!) * (x - xs[a]!) / (xs[b]! - xs[a]!); };
 const K = SED.scrubber.k_ext.map(k => k / line(.55, WAVE, SED.scrubber.k_ext)), LOGZ = SED.grids.log10_z_solar, AGES = SED.grids.log10_age_yr.map((a: number) => 10 ** a), EDGE = [0, ...AGES.slice(1).map((a, i) => sqrt(a * AGES[i]!)), AGES[AGES.length - 1]!];
 const UNIT = SED.units.lum_1e6_lsun_r_to_nmgy_mpc2 * 1e-6 * 3.631e-29 * 4 * PI * (3.0857e24) ** 2;
@@ -103,26 +93,22 @@ function quasar(l: number): number { let f = l > .1216 ? (l / .3) ** .44 : (.121
 const planck = (T: number, l: number) => 1.4745e-47 * (2.99792e14 / l) ** 3 / Math.expm1(min(14387.8 / (l * T), 500));
 /** Compact red source: a dense envelope of gas near 5000 K with a deep Balmer break, a faint blue host, broad H-alpha. */
 function redDot(l: number): number { let f = planck(5000, l) / planck(5000, .55); f *= 1 - .75 / (1 + exp(min((l - .372) / .008, 300))); return f + (l > .0912 ? .05 * (l / .3) ** -.2 : 0) + 5 * exp(-.5 * (log(l / .6563) / .013) ** 2); }
-/** Rest light of a whole galaxy: old stars, stars under 10 Myr with their gas, nucleus. */
 function spectrum(g: YoungRecord, auv: number): [Light, Light, Light] {
   const z0 = metals(g.Ms, g.z), start = g.z > 3 ? .25 + .55 * min(g.t / 3, 1) : .7, T = max(g.t * start, .03), formed = g.Ms / .6, s = clamp(g.sfr * T * 1e9 / formed, 1e-3, 30), f = (k: number) => (abs(k) > 1e-6 ? k / Math.expm1(k) : 1) - s;
   let a = -35, b = 12; for (let i = 0; i < 200; i++) { const m = (a + b) / 2; if (f(m) > 0) a = m; else b = m; } const k = (a + b) / 2, old = population(T, z0, abs(k) > 1e-6 ? T / k : null, 0, -1e7), young = population(.01, z0, null), av = auv / line(.15, WAVE, K);
   return [mixed(W, i => formed * old[i]! * (.35 + .65 * 10 ** (-.4 * av * K[i]!))), mixed(W, i => g.sfr * 1e7 * young[i]! * 10 ** (-.4 * av * K[i]!)), mixed(W, i => g.red ? 10 ** 43.6 / 5.5e14 * redDot(WAVE[i]!) : g.lagn * quasar(WAVE[i]!) * 10 ** (-.4 * .2 * K[i]!))];
 }
-/** What the march takes: shape, clumps, integrals, light of old stars, young stars, nebula and clumps, dimming by dust, light it scatters. */
 export interface Young { p: number[]; c: number[][]; seed: number; nrm: number[]; E: Triple[]; kap: Triple; J0: Triple; Rd: number; stars: Triple; nuc: Triple }
 const RED = [.612, .55, .455] as const;
 const LYMAN = [[1215.67, 1], [1025.72, .47], [972.537, .27], [949.743, .18], [937.803, .13], [930.748, .1]] as const, thickAt = (z: number) => max(.751 * ((1 + z) / 4.5) ** 2.9 - .132, 0) * (z > 5 ? ((1 + z) / 6) ** 7 : 1);
-/** Mean share of light, um as it comes in, that reaches us from redshift z through the hydrogen on the way (gas.py, transmission). `neutral`: share of that gas not yet lit through at z. */
+// source: cloud/early-universe gas.py (transmission)
 export function through(um: number, z: number, neutral: number): number {
   const lam = um * 1e4; let tau = 0; for (const [l0, s] of LYMAN) { const zl = lam / l0 - 1; if (zl < z && zl > 0) tau += s * thickAt(zl); }
   const zc = lam / 911.75 - 1; if (zc < z && zc > 0) tau += .25 * max((1 + z) ** 1.5 - (1 + zc) ** 1.5, 0) * ((1 + z) / 4) ** 1.5;
   if (neutral > .01 && lam > 1215.67 * (1 + z)) tau += 4e5 * neutral * ((1 + z) / 7) ** 1.5 * 2.02e-8 / PI / (max(lam / (1215.67 * (1 + z)) - 1, 1e-4) + 2e-3);
   return exp(-min(tau, 60));
 }
-/** Seen from far with a camera that does not follow: redshift, and how neutral the gas still is there. */
 export interface Afar { z: number; neutral: number }
-/** `coarse`: places along a side for the integrals; the old program had 96. */
 export function setUp(g: YoungRecord, coarse = 96, afar?: Afar): Young {
   const shift = afar?.z ?? 0;
   const id = BigInt(g.id), seed = Number(id % (1n << 28n)), Rd = g.re / 1.68, c = clumps(g), h = (l: number) => hash01(id, l), bulge = clamp(.04 + .28 * g.settled * clamp(log10(g.Ms) - 9.6, 0, 1.2) + .75 * g.quiet, 0, .9), arms = g.arms ? h(70) < .7 ? 2 : 3 : 0, sg = .95 + .35 * g.clumpy + .75 * (1 - g.settled), gas = g.mu * g.Ms;

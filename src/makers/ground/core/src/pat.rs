@@ -1,4 +1,3 @@
-// Patterns that several processes share: smooth noise, cells, wave trains that fork and end, crack nets. All from integer hashes, nothing stored.
 use crate::m::*;
 #[inline(always)] pub fn hash(x: i32, y: i32, z: i32, s: u32) -> u32 { let mut h = (x as u32).wrapping_mul(0x8da6b343) ^ (y as u32).wrapping_mul(0xd8163841) ^ (z as u32).wrapping_mul(0xcb1ab31f) ^ s.wrapping_mul(0x9e3779b1); h = (h ^ (h >> 15)).wrapping_mul(0x2c1b3c6d); h = (h ^ (h >> 12)).wrapping_mul(0x297a2d39); h ^ (h >> 15) }
 /// The k-th free number in 0..1 that belongs to a hash.
@@ -11,22 +10,18 @@ pub fn gn(p: V, s: u32) -> f32 {
     let g = |a: i32, b: i32, c: i32| grad(hash(i + a, j + b, k + c, s), x - a as f32, y - b as f32, z - c as f32);
     l(l(l(g(0, 0, 0), g(1, 0, 0), u), l(g(0, 1, 0), g(1, 1, 0), u), v), l(l(g(0, 0, 1), g(1, 0, 1), u), l(g(0, 1, 1), g(1, 1, 1), u), v), w)
 }
-/// The same on a plane.
 pub fn g2(x: f32, y: f32, s: u32) -> f32 {
     let (fx, fy) = (x.floor(), y.floor()); let (a, b) = (x - fx, y - fy); let (i, j) = (fx as i32, fy as i32); let (u, v) = (quint(a), quint(b)); let g = |p: i32, q: i32| { let t = hash(i + p, j + q, 0, s); let (x, y) = (a - p as f32, b - q as f32); match t & 7 { 0 => x + 0.4 * y, 1 => -x + 0.4 * y, 2 => y - 0.4 * x, 3 => -y - 0.4 * x, 4 => 0.8 * (x + y), 5 => 0.8 * (x - y), 6 => 0.8 * (-x - y), _ => 0.8 * (y - x) } };
     let l = |a: f32, b: f32, t: f32| a + (b - a) * t; 1.25 * l(l(g(0, 0), g(1, 0), u), l(g(0, 1), g(1, 1), u), v)
 }
-/// Rough surface whose height difference grows as distance to the power hur: octaves from length l down to the footprint fp. Value in units of the height at length l.
 pub fn rough3(p: V, l: f32, hur: f32, fp: f32, s: u32) -> f32 { let (mut o, mut a, mut l, mut k) = (0.0, 1.0, l, 0); let q = 0.5f32.powf(hur); while l > 2.0 * fp && k < 12 { let f = smooth(2.0, 4.0, l / fp); let c = k as f32 * 1.7; o += f * a * gn(V(p.0 / l + c, p.1 / l - c, p.2 / l + 0.5 * c), s + k); a *= q; l *= 0.5; k += 1; } o }
 pub fn rough2(x: f32, y: f32, l: f32, hur: f32, fp: f32, s: u32) -> f32 { let (mut o, mut a, mut l, mut k) = (0.0, 1.0, l, 0u32); let q = 0.5f32.powf(hur); let (mut x, mut y) = (x, y); while l > 2.0 * fp && k < 14 { let f = smooth(2.0, 4.0, l / fp); o += f * a * g2(x / l, y / l, s + k); a *= q; l *= 0.5; k += 1; let t = 0.8 * x - 0.6 * y; y = 0.6 * x + 0.8 * y; x = t; } o }
-/// Nearest points of a scattered set: distances, the way to the border with the neighbour, and who it is.
-#[derive(Clone, Copy)] pub struct Cell { pub d1: f32, pub d2: f32, /** distance to the wall between the two */ pub e: f32, pub id: u32, pub c: V }
+#[derive(Clone, Copy)] pub struct Cell { pub d1: f32, pub d2: f32,   pub e: f32, pub id: u32, pub c: V }
 pub fn cell2(x: f32, y: f32, s: u32, jit: f32) -> Cell {
     let (i, j) = (x.floor() as i32, y.floor() as i32); let mut r = [(9.0f32, 0u32, V::default()); 2];
     for b in -1..2 { for a in -1..2 { let h = hash(i + a, j + b, 7, s); let c = V((i + a) as f32 + 0.5 + jit * (bit(h, 1) - 0.5), (j + b) as f32 + 0.5 + jit * (bit(h, 2) - 0.5), 0.0); let d = (c.0 - x) * (c.0 - x) + (c.1 - y) * (c.1 - y); if d < r[0].0 { r[1] = r[0]; r[0] = (d, h, c); } else if d < r[1].0 { r[1] = (d, h, c); } } }
     Cell { d1: r[0].0.sqrt(), d2: r[1].0.sqrt(), e: (r[1].0 - r[0].0) / (2.0 * (r[1].2 - r[0].2).len().max(1e-6)), id: r[0].1, c: r[0].2 }
 }
-/// Cells on a staggered lattice: with little jitter nearly all meet three at a corner, as in cooling columns, old mud and frost ground.
 pub fn hexes(x: f32, y: f32, s: u32, jit: f32) -> Cell {
     let j0 = (y / 0.866).round() as i32; let mut r = [(9.0f32, 0u32, V::default()); 2];
     for b in -2..3 { let j = j0 + b; let off = if j & 1 == 0 { 0.0 } else { 0.5 }; let i0 = (x - off).round() as i32; for a in -1..2 { let i = i0 + a; let h = hash(i, j, 3, s); let c = V(i as f32 + off + jit * (bit(h, 1) - 0.5), j as f32 * 0.866 + jit * (bit(h, 2) - 0.5), 0.0); let d = (c.0 - x) * (c.0 - x) + (c.1 - y) * (c.1 - y); if d < r[0].0 { r[1] = r[0]; r[0] = (d, h, c); } else if d < r[1].0 { r[1] = (d, h, c); } } }
@@ -37,14 +32,13 @@ pub fn cell3(p: V, s: u32) -> Cell {
     for c in -1..2 { for b in -1..2 { for a in -1..2 { let h = hash(i + a, j + b, k + c, s); let q = V((i + a) as f32 + bit(h, 1), (j + b) as f32 + bit(h, 2), (k + c) as f32 + bit(h, 3)); let d = (q - p).dot(q - p); if d < r[0].0 { r[1] = r[0]; r[0] = (d, h, q); } else if d < r[1].0 { r[1] = (d, h, q); } } } }
     Cell { d1: r[0].0.sqrt(), d2: r[1].0.sqrt(), e: (r[1].0 - r[0].0) / (2.0 * (r[1].2 - r[0].2).len().max(1e-6)), id: r[0].1, c: r[0].2 }
 }
-/// Wave train of length 1 across direction (cx, sx), whose crests wander, fork and end (sum of short wave packets; the idea of phasor noise, Tricard and others 2019). Phase 0..1 and how sure it is.
+/// source: Tricard et al. 2019 phasor noise (phase 0..1)
 pub fn waves(x: f32, y: f32, dir: f32, spread: f32, s: u32) -> (f32, f32) {
     let w = 2.6; let (i, j) = ((x / w).floor() as i32, (y / w).floor() as i32); let (mut re, mut im, mut sum) = (0.0f32, 0.0f32, 0.0f32);
     for b in -1..2 { for a in -1..2 { let h = hash(i + a, j + b, 11, s); let (px, py) = (((i + a) as f32 + bit(h, 1)) * w - x, ((j + b) as f32 + bit(h, 2)) * w - y); let d = (px * px + py * py) / (w * w); let g = (1.0 - d).max(0.0); let g = g * g * g; if g <= 0.0 { continue; }
         let t = dir + spread * (bit(h, 3) - 0.5); let f = 1.0 + 0.24 * (bit(h, 4) - 0.5); let k = 6.2831853 * f; let base = 6.2831853 * ((x + px) * dir.cos() + (y + py) * dir.sin()); let ph = -(px * t.cos() + py * t.sin()) * k + base + 0.9 * (bit(h, 5) - 0.5); re += g * ph.cos(); im += g * ph.sin(); sum += g; } }
     let a = im.atan2(re) / 6.2831853; (a - a.floor(), (re * re + im * im).sqrt() / sum.max(1e-6))
 }
-/// Crack net made in order: each new crack starts from an old one and stops square against the next (first drying). Plates are stored as polygons in a square of side `size`.
 pub struct Plates { pub polys: Vec<Vec<(f32, f32)>>, grid: Vec<Vec<u32>>, n: usize, pub size: f32, pub width: f32 }
 impl Plates {
     pub fn new(size: f32, width: f32, seed: u64) -> Plates {
@@ -53,7 +47,6 @@ impl Plates {
         while let Some(p) = if cuts < 260 && !todo.is_empty() { Some(todo.remove(0)) } else { todo.pop() } { cuts += 1;
             let area = { let mut a = 0.0; for k in 0..p.len() { let (b, c) = (p[k], p[(k + 1) % p.len()]); a += b.0 * c.1 - c.0 * b.1; } a.abs() * 0.5 };
             let goal = width * width * (0.35 + 1.5 * r.u() * r.u()); if area < goal.max(1e-9) || p.len() < 3 { done.push(p); continue; }
-            // a crack opens across the longest way of the plate, near its middle, square to one side
             let mut e = 0; let mut l = 0.0; for k in 0..p.len() { let (b, c) = (p[k], p[(k + 1) % p.len()]); let q = (b.0 - c.0).hypot(b.1 - c.1); if q > l { l = q; e = k; } }
             let (b, c) = (p[e], p[(e + 1) % p.len()]); let t = 0.5 + 0.36 * (r.u() - 0.5); let at = (b.0 + (c.0 - b.0) * t, b.1 + (c.1 - b.1) * t); let wild = if cuts < 60 { 1.9 } else { 0.55 }; let a = ((c.1 - b.1).atan2(c.0 - b.0)) + 1.5708 + wild * (r.u() - 0.5); let nrm = (-(a.sin()), a.cos());
             let side = |q: (f32, f32)| (q.0 - at.0) * nrm.0 + (q.1 - at.1) * nrm.1; let (mut u, mut v) = (vec![], vec![]);

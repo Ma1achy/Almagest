@@ -1,9 +1,9 @@
 import { expect, it, vi } from 'vitest';
 import { cameraFocalPx, defaultCamera } from '../../../../src/core/camera/state';
 import { FlatScene } from '../../../../src/engine/debug-picture/scene';
-import { Hosts, type FlatFrame, type Host } from '../../../../src/engine/hosts';
+import { Hosts, type FlatFrame, type Host } from '../../../../src/engine/frame/hosts';
 import { makeFrame, showFrame } from '../../../../src/engine/frame/world';
-import type { Cell, View, World, WorldLevel } from '../../../../src/engine/world-level';
+import type { Cell, View, World, WorldLevel } from '../../../../src/engine/level/world';
 import { filmMoment, SECOND, UniverseClock } from '../../../../src/universe/time/clock';
 import { flightFrames } from '../../../../src/universe/time/scene-frames';
 

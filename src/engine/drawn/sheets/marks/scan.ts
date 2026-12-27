@@ -15,10 +15,8 @@ import { CLASS_COUNT } from './stipple-kernel';
 import { INSTANCE_WORDS } from './project-kernel';
 
 export const SCAN_BLOCK = 256;
-/** Words per block in the block-offset table (CLASS_COUNT rounded up). */
 export const BLOCK_STRIDE = 8;
 
-/** Per-class capacity of the output: n rounded up to a multiple of 8 (256-byte aligned slices). */
 export function classCapacity(n: number): number {
   return Math.max(8, Math.ceil(n / 8) * 8);
 }
@@ -83,7 +81,6 @@ export function scatter(
   }
 }
 
-/** All three passes: per-class instance lists (as one buffer of CLASS_COUNT × cap slots). */
 export function compact(
   classes: Uint32Array,
   n: number,

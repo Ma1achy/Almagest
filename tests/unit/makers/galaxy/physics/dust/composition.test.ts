@@ -8,7 +8,6 @@ import {
 describe('dust composition', () => {
   test('Fitzpatrick 1999 reproduces its defining colours', () => {
     for (const r of [2.5, 3.1, 4.0, 5.5]) {
-      // A(V)/E(B-V) = R_V and A(B) - A(V) = E(B-V) by construction (to the spline's anchors).
       expect(f99(0.55, r)).toBeCloseTo(r, 0);
       expect(f99(0.44, r) - f99(0.55, r)).toBeGreaterThan(0.95);
       expect(f99(0.44, r) - f99(0.55, r)).toBeLessThan(1.08);
@@ -75,7 +74,6 @@ describe('dust composition', () => {
     expect(r[0]).toBeCloseTo(3.1, 4);
     expect(r[1]).toBeCloseTo(5.5, 4);
     expect(r[2]).toBeCloseTo(1.31 / 0.80, 3);
-    // Dense dust reddens less per unit tau_V (greyer cores).
     expect(r[3]).toBeLessThan(r[2]!);
     expect(r[3]).toBeCloseTo((u[2]! + u[6]! * (1 / 5.5 - 1 / 3.1)) / (u[0]! + u[4]! * (1 / 5.5 - 1 / 3.1)), 3);
     expect(r[4]).toBeGreaterThan(0.68);

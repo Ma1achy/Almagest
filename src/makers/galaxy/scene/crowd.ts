@@ -1,4 +1,3 @@
-/** How close stars stand to each other at a place of a galaxy: by the density its star field is drawn with, brought to the number of stars that its mass makes. */
 import { stellarBudget } from '../physics/galaxy-model';
 import { evalLocalGalaxyDensity3D } from '../subsystems/stars/camera-starfield';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
@@ -13,7 +12,6 @@ function unit(ctx: GalaxyStructureContext): number {
   let k = kept.get(ctx);
   if (k !== undefined) return k;
   let sum = 0;
-  // Rings and layers widen outwards: the bulge and the plane hold most of it.
   const at = (i: number, n: number, far: number) => far * (Math.expm1(4 * i / n) / Math.expm1(4));
   for (let i = 0; i < RINGS; i++) for (let j = 0; j < WAYS; j++) for (let h = 0; h < 2 * HIGH; h++) {
     const r0 = at(i, RINGS, 5), r1 = at(i + 1, RINGS, 5), z0 = at(h >> 1, HIGH, 3), z1 = at((h >> 1) + 1, HIGH, 3), r = (r0 + r1) / 2, a = 2 * Math.PI * (j + .5) / WAYS;

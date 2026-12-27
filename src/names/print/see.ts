@@ -1,5 +1,3 @@
-// Finds the square targets of a QR code or of our printed strip in a picture: brightness, a threshold
-// that follows the neighbourhood, then the 1:1:3:1:1 rhythm across and down. Bounded work for any input.
 export interface Grey { w: number; h: number; v: Uint8Array }
 export interface Target { x: number; y: number; /** Pixels a module. */ m: number }
 export const MAX_PIXELS = 40_000_000;
@@ -10,7 +8,6 @@ export function grey(data: ArrayLike<number>, w: number, h: number): Grey {
   for (let i = 0; i < v.length; i++) v[i] = (data[4 * i]! * 77 + data[4 * i + 1]! * 150 + data[4 * i + 2]! * 29) >> 8;
   return { w, h, v };
 }
-/** The picture and its halves and quarters: a big print is found in a small copy. */
 export function sizes(g: Grey): Grey[] {
   const out = [g];
   for (let k = 0; k < 2 && Math.min(g.w, g.h) > 200; k++) {
@@ -20,7 +17,6 @@ export function sizes(g: Grey): Grey[] {
   }
   return out;
 }
-/** 1 where brighter than the middle of the brightest and darkest nearby (blocks of `b`, 5 x 5 of them). */
 function threshold(g: Grey, b: number): Uint8Array {
   const { w, h, v } = g, nx = Math.ceil(w / b), ny = Math.ceil(h / b), lo = new Uint8Array(nx * ny).fill(255), hi = new Uint8Array(nx * ny);
   for (let y = 0; y < h; y++) { const r = Math.floor(y / b) * nx; for (let x = 0; x < w; x++) { const k = r + Math.floor(x / b), p = v[y * w + x]!; if (p < lo[k]!) lo[k] = p; if (p > hi[k]!) hi[k] = p; } }
@@ -38,7 +34,6 @@ const rhythm = (a: number, b: number, c: number, d: number, e: number) => {
   const m = (a + b + c + d + e) / 7, t = Math.max(m * 0.55, 0.8);
   return m >= 1 && Math.abs(a - m) < t && Math.abs(b - m) < t && Math.abs(c - 3 * m) < 1.6 * t && Math.abs(d - m) < t && Math.abs(e - m) < t ? m : 0;
 };
-/** Runs through (x, y) along one axis: middle of the target and module size, or null. */
 function through(bit: Uint8Array, w: number, h: number, x: number, y: number, dx: number, dy: number, on: number, reach: number): { at: number; m: number } | null {
   const get = (k: number) => { const i = x + k * dx, j = y + k * dy; return i < 0 || j < 0 || i >= w || j >= h ? -1 : bit[j * w + i]!; };
   if (get(0) !== on) return null;
@@ -53,7 +48,6 @@ function through(bit: Uint8Array, w: number, h: number, x: number, y: number, dx
   const m = rhythm(run[0]!, run[1]!, run[2]!, run[3]!, run[4]!);
   return m ? { at: -back + (run[2]! - 1) / 2, m } : null;
 }
-/** Whatever the turn, a target is filled within 1.5 modules of its middle and empty from 2.1 to 2.5. Chance rarely is. */
 function ringed(bit: Uint8Array, w: number, h: number, t: Target, turn: number, on: number): boolean {
   let bad = 0;
   for (let k = 0; k < 24; k++) {
@@ -62,7 +56,6 @@ function ringed(bit: Uint8Array, w: number, h: number, t: Target, turn: number, 
   }
   return true;
 }
-/** Targets whose rings are bright (`on` = 1) or dark (0), the best supported first. */
 export function targets(g: Grey, on: 0 | 1, block: number): Target[] {
   const { w, h } = g, bit = threshold(g, block), out: (Target & { n: number })[] = [];
   let work = 0;
@@ -90,7 +83,6 @@ export function targets(g: Grey, on: 0 | 1, block: number): Target[] {
   }
   return out.sort((a, b) => b.n - a.n).slice(0, 40).map(t => ({ x: t.x / t.n, y: t.y / t.n, m: t.m / t.n }));
 }
-/** Mean brightness of the middle of a module. */
 export function sample(g: Grey, x: number, y: number, m: number): number {
   const r = Math.max(0.5, m * 0.3), n = m > 4 ? 3 : 2;
   let s = 0;

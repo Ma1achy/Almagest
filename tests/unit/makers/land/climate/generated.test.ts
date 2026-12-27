@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { buildWorldClimate, gridOf, seasonStateAt, skyOf, type WorldClimate } from '../../../../../src/makers/land/climate';
 import { atan2, dot3, unit3 } from '../../../../../src/makers/land/climate/math';
-import type { V3 } from '../../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../../src/core/light/sunlight';
 import { steps } from '../../../../../src/universe/time/clock';
 import { places, turnOf } from '../../../../../src/universe/systems/orbits/orbit';
 import { makeSystem } from '../../../../../src/universe/systems/make';
 import { luminosity, starsUnder, type Body, type StarSystem } from '../../../../../src/universe/systems/record';
-import { globe, level } from '../../../../../src/kinds/planet/living/globe';
-import { wet } from '../../../../../src/kinds/planet/living/record';
+import { globe, level } from '../../../../../src/engine/worlds/living/globe';
+import { wet } from '../../../../../src/engine/worlds/living/record';
 import { keyOf } from '../../../../../src/kinds/planet/living/ground/relief';
 import { livingPlanet } from '../../../../../src/kinds/planet/living/of-body';
 import { CLIMATES } from './worlds';
@@ -15,7 +15,7 @@ import { CLIMATES } from './worlds';
 const gridIn = (c: WorldClimate) => gridOf(c.solution.cellsAFace);
 
 const turned = (from: number, to: number) => { const d = to - from; return Math.abs(d - Math.round(d)); };
-function sunOverGround(s: StarSystem, b: Body, seconds: number): V3 {
+function sunOverGround(s: StarSystem, b: Body, seconds: number): Vector3 {
   const t = steps(seconds), at = places(s, t), here = at.get(b.id)!, axes = turnOf(s, b, t);
   const host = b.kind === 'moon' ? s.bodies.find(x => x.id === b.about)! : b;
   const sun = starsUnder(s, host.about!).reduce((p, q) => luminosity(q) > luminosity(p) ? q : p);

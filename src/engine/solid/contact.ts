@@ -1,17 +1,17 @@
 import type { Stuff } from '../../core/matter/types';
-import { at, convert, convertVector, PC_PER_KM, type Frame, type FramePosition } from '../../core/camera/frames';
+import { positionAt, convert, convertVector, PC_PER_KM, type Frame, type FramePosition } from '../../core/camera/frames';
 import { failed, succeeded, type Result } from '../../core/result';
 import type { Moment } from '../../universe/time/clock';
 import { NOT_MADE, type Matter } from './ground';
 import { NO_WIDTH, TOO_LONG, UNMADE, type Body, type Space, type Touch } from './space';
-import { along, len, mul, unit, type V3 } from './vec';
+import { along, len, mul, unit, type Vector3 } from './vec';
 import { stepOf } from './visitor';
 import { waterMet, waterOver } from './water';
 
 export interface ContactWorld { readonly address: string; readonly space: Space; groundAt(moment: Moment): Frame }
 
-export interface CastAsk { moment: Moment; from: FramePosition; wayM: V3; body?: Body; workSpans?: number }
-interface Stop { distanceM: number; at: FramePosition; normal: V3; world: string }
+export interface CastAsk { moment: Moment; from: FramePosition; wayM: Vector3; body?: Body; workSpans?: number }
+interface Stop { distanceM: number; at: FramePosition; normal: Vector3; world: string }
 export interface WaterStop extends Stop { fromBelow: boolean }
 export interface Hit extends Stop {
   state: 'hit'; what: string; matter: Matter;
@@ -24,7 +24,7 @@ export type Cast = (Hit | ({ state: 'unmade' | 'cut short' } & Stop) | { state: 
 export type SurfaceFault = { readonly kind: 'no such world'; readonly address: string } | { readonly kind: 'ground not made'; readonly address: string; readonly lowestM: number; readonly highestM: number };
 export interface Surface {
   heightOverBallM: number; uncertainM: number;
-  normal: V3; matter: Matter;
+  normal: Vector3; matter: Matter;
   waterM?: number; waterDepthM: number;
   aboveGroundM: number; clearanceM: number;
 }
@@ -42,10 +42,10 @@ export class Contact {
     if (!(lengthM > 0)) return best;
     const dir = mul(wayM, 1 / lengthM);
     for (const world of this.inOrder()) {
-      const { address, space } = world, ground = world.groundAt(moment), place = this.placeIn(from, ground), turned = (v: V3) => unit(convertVector(mul(v, 1 / unitM), from.frame, ground) as V3);
+      const { address, space } = world, ground = world.groundAt(moment), place = this.placeIn(from, ground), turned = (v: Vector3) => unit(convertVector(mul(v, 1 / unitM), from.frame, ground) as Vector3);
       const way = turned(dir), own = body.tall > 0 ? { ...body, up: turned(body.up) } : body;
       if (space.contents.movers?.length) space.at(stepOf(moment));
-      const stop = (distanceM: number, normal: V3): Stop => ({ distanceM, at: at(ground, mul(along(place, way, distanceM), 1 / inMetres(ground))), normal, world: address });
+      const stop = (distanceM: number, normal: Vector3): Stop => ({ distanceM, at: positionAt(ground, mul(along(place, way, distanceM), 1 / inMetres(ground))), normal, world: address });
       let freeM = 0, touch: Touch | undefined;
       for (let span = 0; span < workSpans && freeM < best.distanceM; span++) {
         const restM = best.distanceM - freeM;
@@ -72,7 +72,7 @@ export class Contact {
   }
 
   private inOrder(): ContactWorld[] { return [...this.worlds.values()].sort((a, b) => a.address < b.address ? -1 : 1); }
-  private placeIn(p: FramePosition, ground: Frame): V3 { return mul(convert(p, ground).offset, inMetres(ground)); }
+  private placeIn(p: FramePosition, ground: Frame): Vector3 { return mul(convert(p, ground).offset, inMetres(ground)); }
   private told(space: Space, touch: Touch, stop: Stop, r: number): Cast {
     if (touch.what === TOO_LONG) return { state: 'cut short', ...stop };
     if (touch.what === UNMADE) return { state: 'unmade', ...stop };

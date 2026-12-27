@@ -1,9 +1,8 @@
-// What the record says against what the live renderer builds from it: npx vite-node tools/objects/galaxy-census/hand.ts [names]
 import { readFileSync } from 'node:fs';
 import { drawnParams } from '../../../src/makers/galaxy/catalogue/census-drawn';
 import { colour, galaxy } from '../../../src/universe/census/galaxy';
 import { pathOf } from '../../../src/universe/census/population';
-import { addLight, NB } from '../../../src/universe/census/starlight';
+import { addLight, BAND_COUNT } from '../../../src/universe/census/starlight';
 import { stellarBudget } from '../../../src/makers/galaxy/physics/galaxy-model';
 import { f16BitsToF32, generateProceduralSplats } from '../../../src/makers/galaxy/presets/procedural/index';
 import { metaArchetype, metaComponent, RADIATIVE_SPLAT_3D_FLOATS as W, SplatArchetype, SplatComponent, Word } from '../../../src/makers/galaxy/types';
@@ -14,7 +13,7 @@ console.log('name | light r 1e9 rec/drawn | mass 1e10 rec/drawn | g-r bare rec/d
 for (const q of list) {
   if (only.length && !only.includes(q.what)) continue;
   const name = { hi: q.hi, lo: q.lo }, g = galaxy({ name, path: pathOf(name, q.halo, q.z), t: q.t, infall: q.infall ?? undefined }), p = drawnParams(g);
-  const s = generateProceduralSplats(p), n = s.count, part: Record<string, number> = {}, sum = new Float64Array(NB), one = new Float64Array(NB);
+  const s = generateProceduralSplats(p), n = s.count, part: Record<string, number> = {}, sum = new Float64Array(BAND_COUNT), one = new Float64Array(BAND_COUNT);
   let L = 0, A = 0, young = 0;
   for (let i = 0; i < n; i++) {
     const o = i * W, a = s.splats[o + Word.log_amp]!; if (a < -16) continue;
@@ -26,7 +25,7 @@ for (const q of list) {
     const k = Object.keys(SplatComponent).find(c => (SplatComponent as Record<string, unknown>)[c] === metaComponent(m)) + '/' + arch;
     part[k] = (part[k] ?? 0) + l; L += l; A += l * age; if (age < 7.5) young += l;
     one.fill(0); const y = 10 ** age; addLight(1, y * 0.97, y * 1.03, z, one);
-    for (let b = 0; b < NB; b++) sum[b]! += l * one[b]! / one[4]!;
+    for (let b = 0; b < BAND_COUNT; b++) sum[b]! += l * one[b]! / one[4]!;
   }
   const gas = s.structureCtx.gas, rd = gas?.model.rd ?? 1;
   let dust = 0;

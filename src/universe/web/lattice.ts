@@ -8,49 +8,33 @@
  */
 import { CLIPMAP_CELL, CLIPMAP_DEPTH } from './clipmap';
 
-/** Interior voxels per brick side. */
 export const VT_INTERIOR = 16;
-/** Stored texels per full brick side (one apron texel each side). */
 export const VT_STORED = VT_INTERIOR + 2;
-/** Interior z samples of a flat (sheet-factored) brick, and its stored depth. */
 export const VT_FLAT_Z = 4;
 export const VT_FLAT_STORED_Z = VT_FLAT_Z + 2;
-/** Flat bricks per full atlas slot (stacked along z). */
 export const VT_FLAT_PER_SLOT = 3;
-/** Levels are stored biased in VtNode.cell.w (low 8 bits). */
 export const VT_LEVEL_BIAS = 32;
-/** Deepest content level (desktop budget; phones use 9 via the budget table). */
 export const VT_LEVEL_MAX = CLIPMAP_DEPTH;
 
 export const binaryLevel = 8, companionRank = 1500;
 export const binarySeparationCells = (draw: number) => 0.005 + 0.025 * draw;
 export const binaryVerticalScale = 0.3;
-// Companions can be 0.03 cells outside their primary's cell. Include
-// that reach in the broad phase while keeping the 1.96 radial taper.
 export const cellReach = (level: number) => level >= binaryLevel ? 1.99 : 1.96;
 
-/** Cell edge of lattice level L, system-local units. */
 export function vtCellSize(level: number): number {
   return CLIPMAP_CELL * 2 ** (1 - level);
 }
 
-/** Voxel edge of a full brick at level L. */
 export function vtVoxel(level: number): number {
   return vtCellSize(level) / VT_INTERIOR;
 }
 
-/**
- * Root level of a system of half extent halfXY: about four cells across,
- * so the always-resident root grid is a few dozen nodes. Never finer than 1.
- * A box far taller than wide takes coarser cells, down to VT_ROOT_MOST of them.
- */
 export function vtRootLevel(halfXY: number, halfZ = 0): number {
   let level = Math.min(1, 1 - Math.ceil(Math.log2(Math.max(halfXY, 1e-9) / (2 * CLIPMAP_CELL))));
   const cells = () => (2 * Math.ceil(halfXY / vtCellSize(level))) ** 2 * 2 * Math.ceil(halfZ / vtCellSize(level));
   while (cells() > VT_ROOT_MOST && level > 1 - VT_LEVEL_BIAS) level--;
   return level;
 }
-/** Most cells of a galaxy's root grid. */
 export const VT_ROOT_MOST = 4096;
 
 /**
@@ -64,7 +48,6 @@ export function vtLevel(fp: number, rootLevel: number, maxLevel: number): number
   return Math.min(Math.max(l, rootLevel), maxLevel);
 }
 
-/** Lattice index of the level-L cell holding coordinate x (one axis). */
 export function vtCellIndex(x: number, level: number): number {
   return Math.floor(x / vtCellSize(level));
 }
@@ -79,10 +62,6 @@ export function hashCellKey(level: number, ix: number, iy: number, iz: number): 
   return (h ^ (h >>> 16)) >>> 0;
 }
 
-// The finest cells can be more than 65536 indices apart within one
-// disc. Never fold them onto each other by truncating the coordinates.
-// The common case packs exactly (4+17+17+15 bits). Outlying halo cells
-// use a separate negative key space with two independently mixed words.
 export function encodeCellKey53(level: number, ix: number, iy: number, iz: number): number {
   const x = ix + 65536, y = iy + 65536, z = iz + 16384;
   if (level >= 0 && level < 16 && x >= 0 && x < 131072 && y >= 0 && y < 131072 && z >= 0 && z < 32768)

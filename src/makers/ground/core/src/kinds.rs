@@ -1,7 +1,5 @@
-// Rocks as records. A kind is numbers: minerals, grain, how it parts, what weather does to it. A new rock is a new record, never new code.
-// Names of minerals and most field names follow ../land-kinds/matter.ts and light.ts, so that records can be exchanged.
 use crate::m::*;
-/// Reflectance of clean medium grains, 400 to 700 nm in steps of 50 (../land-kinds/light.ts, PRIOR there; the last nine rows are added here, PRIOR).
+/// source: ../land-kinds/light.ts and ESTIMATE, 400-700 nm step 50 nm
 pub const MINERAL: &[(&str, [f32; 7])] = &[
     ("quartz", [0.40, 0.42, 0.43, 0.44, 0.45, 0.45, 0.46]), ("orthoclase", [0.36, 0.42, 0.47, 0.52, 0.58, 0.60, 0.61]), ("albite", [0.56, 0.60, 0.62, 0.64, 0.65, 0.65, 0.66]), ("biotite", [0.035, 0.037, 0.040, 0.044, 0.048, 0.050, 0.052]), ("muscovite", [0.42, 0.48, 0.52, 0.55, 0.56, 0.56, 0.56]),
     ("augite", [0.055, 0.060, 0.070, 0.080, 0.078, 0.072, 0.072]), ("forsterite", [0.16, 0.20, 0.27, 0.34, 0.31, 0.27, 0.26]), ("magnetite", [0.04, 0.04, 0.042, 0.042, 0.043, 0.044, 0.045]), ("volcanicGlass", [0.030, 0.031, 0.032, 0.033, 0.034, 0.034, 0.035]),
@@ -15,19 +13,18 @@ pub const MINERAL: &[(&str, [f32; 7])] = &[
 ];
 /// Reflectance in the three bands the sky is made for: 610, 550 and 465 nm.
 pub fn mineral(n: &str) -> V { let t = &MINERAL.iter().find(|m| m.0 == n).unwrap_or_else(|| panic!("no mineral {n}")).1; let at = |nm: f32| { let x = (nm - 400.0) / 50.0; let i = x as usize; t[i] + (t[i + 1] - t[i]) * (x - i as f32) }; V(at(610.0), at(550.0), at(465.0)) }
-/// Colour of mixed fine grains: Kubelka and Munk, absorption adds by share.
+/// source: Kubelka-Munk mixing
 pub fn blend(m: &[(&str, f32)]) -> V { let sum: f32 = m.iter().map(|x| x.1).sum(); let mut k = V::default(); for (n, w) in m { let r = mineral(n); let f = |r: f32| (1.0 - r) * (1.0 - r) / (2.0 * r); k += V(f(r.0), f(r.1), f(r.2)) * (w / sum); } let u = |k: f32| 1.0 + k - (k * k + 2.0 * k).sqrt(); V(u(k.0), u(k.1), u(k.2)) }
-/// How a piece is bounded when it comes off its bed.
-#[derive(Clone, Copy, PartialEq, Debug)] pub enum Parts { /** joints in three sets */ Block, /** thin along the beds */ Slab, /** five to seven upright sides */ Column, /** curved, shell-like */ Shell, /** a body that was soft: pillow, nodule, bomb */ Drop, /** ragged lump */ Clinker, /** six-sided crystals */ Prisms, /** cubes */ Cubes }
+#[derive(Clone, Copy, PartialEq, Debug)] pub enum Parts {   Block,   Slab,   Column,   Shell,   Drop,   Clinker,   Prisms,   Cubes }
 type Mix = &'static [(&'static str, f32)];
 #[derive(Clone, Copy, Debug)]
 pub struct Kind {
-    pub name: &'static str, /** minerals by volume */ pub of: Mix, /** crystal width, m; 0 too fine to see */ pub grain: f32, /** crystals told apart */ pub show: Mix, /** share of bright flakes: mica, cleavage faces */ pub flake: f32,
-    pub parts: Parts, /** middle and short axis over the long one */ pub axes: (f32, f32), /** height of the break at 1 m, m; falls as length to the 0.8 */ pub rough: f32, /** wear of an edge, share of the size */ pub edge: f32, /** GGX roughness */ pub a: f32, pub f0: f32, /** how far light spreads inside, m */ pub deep: f32,
-    /** bed thickness m, how far soft beds stand back (share of thickness), tone */ pub beds: (f32, f32, f32), /** sloping laminae inside a bed, and folding */ pub cross: f32, pub fold: f32,
-    /** bubbles or pits: width m, share */ pub pits: (f32, f32), /** honeycomb of salt weathering: cell m, depth m */ pub comb: (f32, f32), /** solution grooves: spacing m, depth m */ pub flute: (f32, f32), /** curved sheets that come off: thickness m, number */ pub onion: (f32, f32), /** thumb-like hollows, share of size */ pub thumb: f32,
-    /** pebbles or fragments inside: width m, share, colours */ pub lumps: (f32, f32), pub lump: Mix, /** pale vein: width m */ pub vein: f32,
-    /** colour of the weathered skin and how thick it covers; rust, dark varnish, lichen: how readily they come */ pub rind: Mix, pub skin: f32, pub rust: f32, pub dark: f32, pub lichen: f32, /** colour spread */ pub mottle: f32, /** density, t/m3 */ pub rho: f32,
+    pub name: &'static str,   pub of: Mix, /** crystal width, m; 0 too fine to see */ pub grain: f32,   pub show: Mix,   pub flake: f32,
+    pub parts: Parts,   pub axes: (f32, f32), /** height of the break at 1 m, m; falls as length to the 0.8 */ pub rough: f32,   pub edge: f32, /** GGX roughness */ pub a: f32, pub f0: f32, /** how far light spreads inside, m */ pub deep: f32,
+      pub beds: (f32, f32, f32),   pub cross: f32, pub fold: f32,
+      pub pits: (f32, f32),   pub comb: (f32, f32),   pub flute: (f32, f32),   pub onion: (f32, f32),   pub thumb: f32,
+      pub lumps: (f32, f32), pub lump: Mix,   pub vein: f32,
+      pub rind: Mix, pub skin: f32, pub rust: f32, pub dark: f32, pub lichen: f32,   pub mottle: f32, /** density, t/m3 */ pub rho: f32,
 }
 pub const PLAIN: Kind = Kind { name: "", of: &[("quartz", 1.0)], grain: 0.0, show: &[], flake: 0.0, parts: Parts::Block, axes: (0.74, 0.52), rough: 0.012, edge: 0.03, a: 0.8, f0: 0.04, deep: 0.0, beds: (0.0, 0.0, 0.0), cross: 0.0, fold: 0.0, pits: (0.0, 0.0), comb: (0.0, 0.0), flute: (0.0, 0.0), onion: (0.0, 0.0), thumb: 0.0, lumps: (0.0, 0.0), lump: &[], vein: 0.0, rind: &[], skin: 0.0, rust: 0.2, dark: 0.3, lichen: 0.3, mottle: 0.08, rho: 2.6 };
 use Parts::*;

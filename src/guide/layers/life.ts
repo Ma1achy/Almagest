@@ -1,4 +1,3 @@
-/** Pages of what lives on a world, from its species records. A thing that hides is never placed by a hint, and its hint does not say that it lives. */
 import { uniform } from '../../universe/census/chance';
 import { log, pow } from '../../universe/det';
 import type { World } from '../shapes';
@@ -9,7 +8,6 @@ import { child } from '../../universe/census/chance';
 
 const far = (x: number, usual: number, by: number) => Math.min(1, Math.abs(log(x / usual)) / log(by));
 const GROUP: Partial<Record<Species['life'], string>> = { tree: 'What grows', mat: 'What grows', reed: 'What grows', 'climbing plant': 'What grows', flier: 'In the air', soarer: 'In the air', drifter: 'In the air', swimmer: 'In the water', sitter: 'In the water' };
-/** Plain names say what one sees first, as the nebulae's do. */
 const BOLD: Record<Bold, string[]> = { sail: ['Sailback', 'Mainsail', 'Highsail'], horns: ['Horned', 'Forkhorn', 'Hookhorn'], comb: ['Combed', 'Rake', 'Sieve'], pouch: ['Drum', 'Bellows', 'Booming'], hump: ['Humped', 'Saddlebag', 'Pack'], plates: ['Slate', 'Tiled', 'Armoured'], fan: ['Fantail', 'Flag', 'Pennant'], frill: ['Frilled', 'Ruffed', 'Collared'], crest: ['Crested', 'Plumed', 'Topknot'], lamps: ['Lamp', 'Lantern', 'Ember'], none: [] };
 const MARK: Record<Species['mark'], string[]> = { plain: [], bars: ['Barred', 'Striped'], spots: ['Spotted', 'Speckled', 'Dappled'], net: ['Netted', 'Marbled'], saddle: ['Saddled', 'Cloaked'], bands: ['Banded', 'Ringed'] };
 const NOUN: Record<Species['life'], string[]> = { grazer: ['Grazer', 'Cropper', 'Mower'], browser: ['Browser', 'Leafpull', 'Stripper'], giant: ['Strider', 'Longshanks', 'Trudger'], leaper: ['Hopper', 'Skip', 'Springer'], digger: ['Delver', 'Spade', 'Burrower'], chaser: ['Runner', 'Courser', 'Harrier'], lurker: ['Lurker', 'Waiter', 'Stillfoot'], sifter: ['Sifter', 'Windcomb', 'Winnower'], flier: ['Flit', 'Darter', 'Wingling'], climber: ['Climber', 'Clinger', 'Scrambler'], wader: ['Wader', 'Stilts', 'Paddler'], tank: ['Trundler', 'Bulk', 'Plodder'], slider: ['Slider', 'Ribbon', 'Looper'], swimmer: ['Swimmer', 'Fluke', 'Finner'], sitter: ['Sitter', 'Anchorite', 'Stay'], soarer: ['Soarer', 'Glider', 'Kite'], drifter: ['Drifter', 'Balloon', 'Float'], tree: ['Pillar Tree', 'Mast Tree', 'Broom Tree', 'Umbrella Tree'], mat: ['Turf', 'Felt', 'Cushion'], reed: ['Reed', 'Rush', 'Quill'], 'climbing plant': ['Creeper', 'Rope Vine', 'Ladder Vine'] };
@@ -47,5 +45,4 @@ export function lifeGuide(o: { id: string; parent: Guide['parent']; title: strin
   return { id: `${o.id}/l`, layer: 'life', title: `Life on ${o.title}`, parent: o.parent, version: VERSION, seed: child(o.world.name, 9400), pages };
 }
 const SAY: Record<Species['act'], string> = { moult: 'casting its old skin', dance: 'showing off to another', feeding: 'feeding', nest: 'at its nest', flower: 'in flower', call: 'calling', chase: 'on the chase', bask: 'warming itself' };
-/** Seconds in which it visibly moves: a stride, a wingbeat, a day for a plant. */
 export const strideS = (p: Species, dayH: number) => p.beat ? 1 / p.beat : PLANTS.includes(p.life) ? dayH * 3600 : p.pace ? 2.6 * pow(p.mass, 0.17) * 0.4 : 20;

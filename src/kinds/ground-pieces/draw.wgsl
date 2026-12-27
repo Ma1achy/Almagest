@@ -1,4 +1,3 @@
-// Rocks and stones of a place made by hand. MAKER_COLOURS and the words (`bodies`, `meshes`) come from index.ts. Colours are kept as square roots.
 fn ground_pieces_pose(it: Head, piece: u32, v: u32) -> Vertex {
   let one = ground_pieces_piece_read(piece);
   let shape = one.shape & 0x7fffu;
@@ -10,7 +9,6 @@ fn ground_pieces_pose(it: Head, piece: u32, v: u32) -> Vertex {
   var n: vec3f;
   var c: vec4f;
   if (it.level == 0u) {
-    // Its flat faces, as rough as they come with the piece, until a finer body is made.
     var far = array<u32, 11>(one.far0, one.far1, one.far2, one.far3, one.far4, one.far5, one.far6, one.far7, one.far8, one.far9, one.far10);
     var q: array<vec3f, 3>;
     let first = v - v % 3u;
@@ -39,20 +37,16 @@ fn ground_pieces_matter(it: Head, h: Hit, fp: f32) -> Matter {
   maker_airless = all.airless > 0.5;
   let one = ground_pieces_piece_read(it.pieces + h.part * PIECE_WORDS);
   let n = normalize(h.n);
-  // On the piece itself, so that its pattern lies still whatever carries it.
   let p = turned(h.p - one.at, vec4f(-one.turn.xyz, one.turn.w));
   let tone = 2.0 * h.own - 1.0;
   var c = vec3f(h.uv, h.edge);
   c *= c;
-  // Dust on level faces, and the piece's own shade: the last lines of paint.rs, rock.
   let lies = clamp(all.dust.w * 1.3 * smoothstep(0.35, 0.95, dot(n, it.up) + 0.25 * wave3(p * 7.0, one.shape).w), 0.0, 1.0) * 0.95;
   c = mix(c, all.dust.rgb, lies) * (1.0 + 0.13 * tone) * vec3f(1.0 + 0.035 * tone, 1.0, 1.0 - 0.05 * tone);
-  // What stands in a river is wet to a hand over its water (cloud/rivers-lakes, draw.rs, path); the engine darkens wet ground by the same law. Its sheen is 0.3 wide there.
-  // One that rain has wetted has its share of the wet in place of that height (index.ts, WETTED).
+  // source: cloud/rivers-lakes draw.rs (path)
   let damp = select(0.95 * (1.0 - smoothstep(0.02, 0.16, one.over + dot(h.p - one.at, it.up) - 0.05 * wave3(h.p * 3.0, 55u).w)), -one.over / 1e5, one.over < -1000.0);
   let all_three = c.r + c.g + c.b;
   let most = max(all_three, 1.0);
-  // Relief finer than the triangles, as draw.rs, dress, lays it on; dust fills it.
   let g = bumps(p, 0.05 * (1.0 - lies), 0.04 * one.size, fp, one.shape & 0x7fffu);
   let back = turned(g.xyz, one.turn);
   return Matter(MAKER_COLOURS, vec4f(c, max(1.0 - all_three, 0.0)) / most, bend(n, back), min(sqrt(0.09 + g.w) / (1.0 - 0.7 * damp), 1.0), 0.0, most, 1.0, damp, NO_ROW, 0.0, 0.0, NO_ROW, vec2f(0.0));

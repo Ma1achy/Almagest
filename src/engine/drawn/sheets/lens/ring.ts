@@ -1,29 +1,15 @@
 import { PRESETS } from '../presets';
-/**
- * The ring radius the page draws (ADR 0128 (amended)): the θE that puts the images 0.1–0.17 of the plate from
- * the centre (84 px per unit on an 800 px plate), where a quad's four images and a cross's four
- * quasar images stand apart. At 1.0 Re (0.6–0.7 units, 50–60 px) they overlapped into one clump in
- * the real page; v21's 1.6–1.7 spread them across a third of the plate.
- */
 export const RING_R_PAGE = 1.3;
 /** the quad's source: small and near the centre, so its four images are four separate blobs */
 export const QUAD_SRC_SIZE = 0.03;
 export const QUAD_SRC_OFFSET = 0.03;
 export const HOST_STARS = 900;
-/** the drawn host is this fraction of its preset size, so the ring lies clear of it (ADR 0128) */
 export const HOST_SHRINK = 0.3;
-/** the source's size and the dots in its arcs on the page (`lensAuto`, ADR 0128): a thin ring needs a small source */
 export const RING_SRC_SIZE = 0.05;
 export const RING_DOTS = 2500;
-/**
- * `skyLit` (ADR 0132): the ring radius per effective radius of a galaxy-scale lens. SLACS measures
- * θE/Re ≈ 0.6, from 0.2 to 1.3 (docs/research/deep-field-stars-lensing.md); a ring at 0.6 Re lies
- * inside the host's own light, which on a stipple plate is the glare ADR 0128 shrank the host to
- * escape, so the page takes the top of the measured range, the readable end of what real lenses do.
- */
+// source: SLACS (theta_E/R_e ~ 0.2–1.3, median 0.6)
 export const LIT_RING_PER_RE = 1.3;
 
-/** The overrides that set a lens preset's ring radius, or none for any other preset. */
 export function lensRingOverrides(
   name: string,
   lit = false,

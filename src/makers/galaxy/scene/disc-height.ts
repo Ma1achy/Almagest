@@ -2,9 +2,6 @@ import { SCENE_RD } from '../../../core/math/dynamics-units';
 import { RADIATIVE_SPLAT_3D_FLOATS, Word, metaComponent, metaArchetype, VolumeKind, SplatComponent } from '../types';
 import type { SplatBufferWriter } from '../subsystems/writer';
 
-// Fixed quadrature weights for E|Z| in the G0 thin-light aperture.
-// The sum of weighted absolute offsets is piecewise linear. Tabulate
-// the 25 non-negative knots once instead of 49 samples per stellar splat.
 const absMoment = Float64Array.from({ length: 25 }, (_, k) => {
   let sum = 0;
   for (let j = -24; j <= 24; j++)
@@ -19,7 +16,6 @@ function heightMoment(z: number, sigma: number) {
   return sigma * (absMoment[i]! + (t - i) * (absMoment[i + 1]! - absMoment[i]!));
 }
 
-/** Adds one splat's light times height, and its light, if it is of the thin disc: G0's light-weighted aperture and thick-disc IDs. */
 export function thinDisc(writer: SplatBufferWriter, i: number, lr: number, sum: [number, number]) {
   const o = i * RADIATIVE_SPLAT_3D_FLOATS, meta = writer.words[o + Word.meta]!;
   if (Math.abs(writer.buf[o]!) > 2.5 * SCENE_RD || metaArchetype(meta) !== VolumeKind.STELLAR ||
@@ -31,5 +27,4 @@ export function thinDisc(writer: SplatBufferWriter, i: number, lr: number, sum: 
   sum[0] += lr * heightMoment(writer.buf[o + 2]!, sigma);
   sum[1] += lr;
 }
-/** Disc stars drawn ahead of everything else to find the disc's height. */
 export const HEIGHT_STARS = 8192;

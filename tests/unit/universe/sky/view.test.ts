@@ -13,7 +13,7 @@ import { sceneFrame } from '../../../../src/universe/time/scene-frames';
 import { GLYPHS } from '../../../../src/ui/drawing/dots';
 import type { ProceduralGalaxyParams } from '../../../../src/makers/galaxy/types';
 import { Pool, type Call, type Post } from '../../../../src/universe/web/pool';
-import { serve } from '../../../../src/universe/worker';
+import { serve } from '../../../../src/universe/serve';
 import { HOME, Universe, type Host } from '../../../../src/session/universe';
 import { NOW, openCatalogue, placeOf } from '../../../../src/universe/catalogue/index';
 import { TIDE } from '../../../../src/universe/address/field';

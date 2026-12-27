@@ -1,6 +1,6 @@
 import { BODY_CORNERS } from '../../../makers/craft/pieces';
 import { CORNER_WORDS } from '../../../makers/craft/solid';
-import type { Made } from '../../kind';
+import type { Made } from '../../things/kind';
 import { meshLevels } from './mesh';
 
 export function craftLevels<R extends object>(name: string, parts: readonly string[], cutsM: readonly number[], make: (r: R, part: string, cutM: number) => Made) {

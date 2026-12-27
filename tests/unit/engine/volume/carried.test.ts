@@ -6,13 +6,13 @@ import { newMapSample, type DeformationMap, type Vec3 } from '../../../../src/ma
 import { OpenMap, RingMap, WindMap } from '../../../../src/makers/galaxy/scene/displaced';
 import { buildGalaxyScene } from '../../../../src/makers/galaxy/scene/galaxy-spec';
 import { birthplaces, carry, CARRY_CELLS, CARRY_MOST, CARRY_STORED, type CarriedField } from '../../../../src/engine/volume/carried';
-import { carriedContent, CarriedBricks, carriedKey, hangBricks } from '../../../../src/engine/volume/carried-gpu';
+import { CarriedBricks } from '../../../../src/engine/volume/carried.gpu';
+import { carriedContent, carriedKey, hangBricks } from '../../../../src/engine/volume/tree/bricks';
 import { VT_EMPTY, VtNodeWord } from '../../../../src/engine/volume/layout';
 import { VT_IDENTITY } from '../../../../src/makers/galaxy/scene/placement';
 import { VtTree } from '../../../../src/engine/volume/tree/index';
 
 const f16 = (h: number) => { const e = h >> 10 & 31, m = h & 1023, s = h & 32768 ? -1 : 1; return e ? s * 2 ** (e - 15) * (1 + m / 1024) : s * 2 ** -14 * m / 1024; };
-/** The field at a place of the galaxy's frame, filtered as the graphics card filters it. */
 function read(f: CarriedField, p: readonly number[]) {
   const S = CARRY_STORED, cell = p.map(x => Math.floor(x / f.edge));
   let b = -1;
@@ -35,7 +35,6 @@ describe('gas carried off its disc', () => {
     const f = carry(disc(shift))!;
     expect(f.kept).toBeCloseTo(1, 4);
     expect(f.single).toBeGreaterThan(.999);
-    // Area of a sheet sheared by (1.3, 0, .3) and (0, 1/1.3, 0).
     const area = Math.hypot(1.3, .3) / 1.3;
     for (const [x, y] of [[.5, .3], [-1.1, .9], [1.7, -.8], [0, 2]] as const) {
       const at = read(f, [1.3 * x + .4, y / 1.3 - .2, .3 * x])!;
@@ -48,7 +47,6 @@ describe('gas carried off its disc', () => {
     }
   });
   it('lays all gas down where strands of many places meet, as gas without an origin', () => {
-    // Two halves of the disc folded onto one place.
     const fold: Pick<DeformationMap, 'map'> = { map(x, y, z, _hot, out) { out.x = [Math.abs(x), y, z]; out.relax = 0; } };
     const f = carry(disc(fold))!;
     expect(f.kept).toBeCloseTo(1, 4);
@@ -116,7 +114,6 @@ describe('nothing where it is off', () => {
 });
 
 it('gives births to the gas that was pressed together, from places that do not hang on the moment', () => {
-  // What lay between 1 and 2 is pressed on a ring round 1.5; inside, the gas is drawn out. `way`: how far that has gone.
   const to = (r: number) => r < 1 ? 1.4 * r : r < 2 ? 1.4 + .2 * (r - 1) : r - .4;
   const map = (way: number) => ({ kind: 'tidal', scale: 1, map: (x: number, y: number, z: number, _h: boolean, out: { x: Vec3 }) => { const r = Math.hypot(x, y), k = 1 + way * (to(r) / Math.max(r, 1e-9) - 1); out.x[0] = k * x; out.x[1] = k * y; out.x[2] = z; } }) as unknown as DeformationMap;
   const column = (r: number) => 20 * Math.exp(-r), groups: [number, number][] = [];

@@ -1,14 +1,7 @@
-// Appended to the resolved march source. cc_main is dust-volume-march.wgsl main
-// with the same physics functions, split into depth segments: every step, gap
-// and thin column ends at a segment cut, and light is attenuated only by the
-// dust since the segment's own front. Cuts are fixed in the world, so two
-// cameras share them: spheres about the anchor eye inside a galaxy, planes
-// facing the anchor camera for a distant one (a sphere there loses f32 depth). Averages `phase.y` jitter points
-// in one dispatch.
 struct CcParams {
-  centre: vec4f,             // xyz = cut centre, or plane normal (flag 8), w = field filter (fraction of the step)
-  radii: array<vec4f, 4>,    // 15 interior cuts, ascending
-  phase: vec4u,              // x first point, y points, z flags (1: mean transmission, 2: no dust light, 4: march on behind opaque dust, 8: planes, 16: attenuate the whole ray before averaging), w range (first segment | end segment << 8; 0 all) | grid step << 16 (march texels a stored ray covers along each axis; 0 is 1)
+  centre: vec4f,
+  radii: array<vec4f, 4>,
+  phase: vec4u,
   jitter: array<vec4f, 64>,
 }
 @group(2) @binding(2) var<uniform> ccp: CcParams;
@@ -17,13 +10,13 @@ struct CcParams {
 @group(0) @binding(30) var cc_seg: texture_storage_2d_array<rgba32float, write>;
 const CC_K: u32 = 16u;
 
-var<private> ct: array<f32, 16>;      // end of segment j in t (last: 1e30)
+var<private> ct: array<f32, 16>;
 var<private> cs_i: u32;
-var<private> cs_tr: vec3f;            // transmittance since this segment's front
+var<private> cs_tr: vec3f;
 var<private> cs_E: array<vec3f, 16>;
 var<private> cs_tau: array<f32, 16>;
-var<private> cs_me: array<vec2f, 16>; // emission luminance, times distance
-var<private> cs_ma: array<vec2f, 16>; // absorbed fraction, times distance
+var<private> cs_me: array<vec2f, 16>;
+var<private> cs_ma: array<vec2f, 16>;
 var<private> cs_n: array<u32, 16>;
 
 fn cc_at(t: f32) {
@@ -243,7 +236,7 @@ fn cc_main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
   for (var j = 0u; j < CC_K; j++) { cs_n[j] = 0u; }
   for (var p = 0u; p < ccp.phase.y; p++) {
     cc_ray(gid, cc_point(gid, ccp.phase.x + p));
-    if ((ccp.phase.z & 16u) != 0u) { // whole ray, same cuts: attenuate before averaging
+    if ((ccp.phase.z & 16u) != 0u) {
       var tr = vec3f(1.0); var e = vec3f(0.0); var t = 0.0;
       for (var j = 0u; j < CC_K; j++) { e += tr * cs_E[j]; tr *= exp(-obs.k_ext_flags.xyz * cs_tau[j]); t += cs_tau[j]; cs_E[j] = vec3f(0.0); cs_tau[j] = 0.0; }
       cs_E[0] = e; cs_tau[0] = t;

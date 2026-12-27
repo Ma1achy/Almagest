@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { at, childFrame, universeFrame } from '../../../../src/core/camera/frames';
+import { positionAt, childFrame, universeFrame } from '../../../../src/core/camera/frames';
 import { FlatScene } from '../../../../src/engine/debug-picture/scene';
 import { newFields } from '../../../../src/engine/fields/stubs';
 import { ask, choose, make } from '../../../../src/engine/level/choice';
-import type { Eye, FrameReading, World } from '../../../../src/engine/world-level';
+import type { Eye, FrameReading, World } from '../../../../src/engine/level/world';
 import { filmMoment, SECOND, YEAR_S } from '../../../../src/universe/time/clock';
 import {
   ALL_PEOPLE_BASES,
@@ -121,7 +121,7 @@ function makeTestEye(
       height: 720,
     } as unknown as Eye['camera'],
     frames: { universe: bodyFrame.parent!, current: bodyFrame } as unknown as Eye['frames'],
-    at: at(bodyFrame, eyeOffsetM),
+    at: positionAt(bodyFrame, eyeOffsetM),
     sceneOffset: [0, 0, 0],
     focalPx: 900,
   };

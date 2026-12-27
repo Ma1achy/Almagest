@@ -1,6 +1,4 @@
 // A plain spherical atmosphere: single scattering marched, higher orders by the isotropic closed sum (method: Hillaire 2020, PRIOR).
-// Stand-in for the atmosphere job. What the surface needs from that job is this file's interface:
-// sunlight reaching a point, sky irradiance, sky radiance by direction, and haze and transmittance along a segment.
 import { type V3, clamp, dot, len, mad, sat, smooth } from './core.ts';
 
 export interface AirKind { top: number; ray: number; hr: number; mie: number; hm: number; mieSlope: number; ssa: (um: number) => number; g: number; ozone: number; ground: number; refr?: number }
@@ -26,7 +24,6 @@ export class Air {
   }
   dens(h: number): [number, number, number] { return [Math.exp(-h / this.k.hr), Math.exp(-h / this.k.hm), Math.max(0, 1 - Math.abs(h - 25e3) / 15e3)]; }
   private horizon(r: number) { const q = this.R / r; return -Math.sqrt(Math.max(0, 1 - q * q)); }
-  /** Transmittance to space from radius r toward cosine mu; 0 under the horizon, softened over `soft` rad of sun. */
   sun(r: number, mu: number, out: Float64Array, soft = 0.0047): void {
     const n = this.n, h = clamp(r - this.R, 0, this.k.top), mh = this.horizon(Math.max(r, this.R)), vis = smooth(-soft, soft, mu - mh);
     if (vis <= 0) { out.fill(0); return; }
@@ -67,7 +64,6 @@ export class Air {
       const ND = 48;
       for (let q = 0; q < ND; q++) {
         const z = 1 - (2 * q + 1) / ND, a = q * 2.399963, w = Math.sqrt(1 - z * z), d: V3 = [w * Math.cos(a), w * Math.sin(a), z], b = r * z, c = r * r - R * R, D = b * b - c, hit = z < 0 && D > 0 ? -b - Math.sqrt(D) : 1e9;
-        // light scattered once toward here with an even phase, and the share an even glow would return
         const top = -b + Math.sqrt(b * b - r * r + (R + k.top) ** 2), e = Math.min(hit, top), N = 14; Tr.fill(1); let p0 = 0;
         for (let u = 0; u < N; u++) {
           const t = e * ((u + 1) / N) ** 1.5, dt = t - p0, tm = p0 + dt / 2; p0 = t; const p = mad(o, d, tm), rr = len(p), [dr, dm, dz] = this.dens(Math.max(0, rr - R)); this.sun(rr, dot(p, sun) / rr, A);
@@ -87,12 +83,10 @@ export class Air {
   }
   private dsMu(i: number) { const x = i / (DS - 1) * 2 - 0.55; return clamp(Math.sign(x) * Math.abs(x) ** 1.6 * 0.483, -0.35, 1); }
   private dsX(mu: number) { return clamp((Math.sign(mu) * (Math.abs(mu) / 0.483) ** (1 / 1.6) + 0.55) / 2 * (DS - 1), 0, DS - 1.001); }
-  /** Sky radiance seen from the ground, per unit starlight: sun cosine, view cosine, cosine of azimuth from the sun. */
   sky(ms: number, mv: number, ca: number, out: Float64Array): void {
     const n = this.n, x = this.dsX(ms), y = Math.sqrt(sat(mv)) * (DE - 1), z = (Math.acos(clamp(ca, -1, 1)) / Math.PI) ** (1 / 1.5) * (DA - 1), i = x | 0, j = Math.min(y | 0, DE - 2), k = Math.min(z | 0, DA - 2), a = x - i, b = y - j, c = z - k, D = this.dome;
     for (let l = 0; l < n; l++) { let s = 0; for (let q = 0; q < 8; q++) s += (q & 1 ? a : 1 - a) * (q & 2 ? b : 1 - b) * (q & 4 ? c : 1 - c) * D[(((i + (q & 1)) * DE + j + ((q >> 1) & 1)) * DA + k + (q >> 2)) * n + l]!; out[l] = s; }
   }
-  /** Sky irradiance on level ground per unit starlight. */
   skyE(ms: number, out: Float64Array): void { const n = this.n, x = this.dsX(ms), i = x | 0, a = x - i; for (let l = 0; l < n; l++) out[l] = this.E[i * n + l]! * (1 - a) + this.E[i * n + n + l]! * a; }
 }
 const A = new Float64Array(32), B = new Float64Array(32);

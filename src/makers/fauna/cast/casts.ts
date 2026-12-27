@@ -1,4 +1,4 @@
-/** The casts of cloud/dinosaurs and of cloud/animals-2 (pelts: beasts with hair; those of deer wait). `pull`: of their world, m/s2. Written by tools/fauna/casts.mjs. */
+// source: cloud/dinosaurs, cloud/animals-2 via tools/fauna/casts.mjs (pull m/s2)
 export interface Cast { pull: number; imagined?: true; pelts?: true; text: string }
 export const CASTS: Readonly<Record<string, Cast>> = {
  "fern-coast": {

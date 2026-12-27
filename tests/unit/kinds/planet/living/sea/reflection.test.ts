@@ -1,6 +1,3 @@
-// The mirror of the old sea in the trace (old-water.wgsl `old_mirror`) beside the Rust it was written from (makers/sea/core/src/render.rs `water`).
-// A trap of the interpreter (wgsl_reflect): a parameter overwrites a variable of the caller that has its name while the other arguments are still being worked out: with `let c = 2.0`,
-// `f(50.0, 1.0 + c)` of `fn f(c: f32, d: f32)` gets 51 for d. Real compilers do not. Names in what is tested here are kept apart.
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import water from '../../../../../../src/kinds/planet/living/sea/reflection.wgsl?raw';
@@ -11,12 +8,10 @@ const take = (text: string, name: string) => { const i = text.indexOf(`fn ${name
 it('mirrors the same share and throws the same glitter', () => {
   const N = 500, el = 0.42, az = 0.9, given = new Float32Array(8 * N); let state = 77; const rnd = () => (state = (state * 48271) % 2147483647) / 2147483647;
   for (let i = 0; i < N; i++) {
-    // Half of the looks lie near the star's mirror image, where the glitter is.
     const near = i % 2 === 0, up = near ? Math.min(Math.max(el + 0.5 * (rnd() - 0.5), 0.03), 1.5) : 0.02 + 1.5 * rnd(), a = near ? az + Math.PI + 0.6 * (rnd() - 0.5) : 2 * Math.PI * rnd(), xx = 10 ** (-4 + 2.6 * rnd()), yy = xx * (0.4 + 0.6 * rnd()), s = Math.sqrt(xx);
     given.set([s * (rnd() - 0.5), s * (rnd() - 0.5), xx, yy, 0.6 * (rnd() - 0.5) * yy, Math.cos(up) * Math.cos(a), Math.cos(up) * Math.sin(a), Math.sin(up)], 8 * i);
   }
   const c = seaCore.own(), at = c.room(given.length); new Float32Array(c.memory.buffer, at, given.length).set(given); c.glint(el, az); const old = answer(c), out = new Float32Array(2 * N);
-  // The sky is dark here: what is left is the star. The ways of the plane are x and y.
   const code = `const PI_L = 3.14159265; struct Living { east: vec4f, north: vec4f } const living = Living(vec4f(1.0, 0.0, 0.0, 0.0), vec4f(0.0, 1.0, 0.0, 0.0));
 fn dome_at(d: vec3f, wide: f32) -> vec4f { return vec4f(0.0); }
 ${take(world, 'fresnel_')}\n${take(water, 'slope_shade')}\n${take(water, 'old_mirror')}

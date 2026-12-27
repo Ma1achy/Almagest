@@ -1,0 +1,96 @@
+import type { Moment } from '../../universe/time/clock';
+import type { StarSystem } from '../../universe/systems/record';
+import type { WebDraw } from '../level/web';
+import type { FrameReading } from '../level/world';
+import type { CameraState, FlightFrames } from '../../core/camera/state';
+import type { Frame } from '../../core/camera/frames';
+import type { CameraStarfieldStats } from '../../makers/galaxy/subsystems/stars/camera-starfield';
+import type { GalaxyStructureContext } from '../../makers/galaxy/subsystems/galaxy-field';
+import type { DebugOverlayConfig, ProceduralGalaxyParams } from '../../makers/galaxy/types';
+import type { BodyScene } from '../worlds/scene';
+import type { FlatEdits } from '../debug-picture/rows.gpu';
+import type { BitmapFont, FlatSpace } from '../debug-picture/scene';
+import type { Cell, Item } from '../things/kind';
+import type { AskedJob } from '../jobs/queue';
+import type { Chosen } from '../things';
+import type { TreePicture } from '../volume/scene/look';
+import type { Span } from '../profile/span-log';
+
+export interface ChangeMark {
+  frame: string;
+  position: [number, number, number];
+  scope: 'galaxy' | 'star' | 'body' | 'ground' | 'thing';
+}
+export interface CauseStep { stage: string; value: string; from: readonly string[] }
+export interface CauseChain { bodyId: string; bodyName: string; kind: string; latDeg: number; lonDeg: number; depthBar?: number; steps: readonly CauseStep[] }
+
+export interface FlatItems {
+  override: Chosen | null;
+  entries: { cell: Cell; kind: string; item: Item<unknown, unknown> }[];
+}
+// source: two answers of 10 ms under a turn of 290 degrees a second, in a view 60 degrees high
+export const TURN_ROOM = 1 / 8;
+export interface EyeThen {   inS: number; camera: CameraState; frames: FlightFrames; bodies?: BodyScene | null }
+export interface GalaxyAxes { frame: Frame; params: ProceduralGalaxyParams }
+export type Inquiry = { readonly of: 'late' } | { readonly of: 'what'; readonly at?: readonly [number, number]; readonly name?: string }
+  | { readonly of: 'galaxy'; readonly at?: readonly [number, number] };
+
+export interface BareRequest {
+  inquire?: Inquiry;
+    address: string;
+  time: Moment;
+    wake?: boolean;
+    measure?: boolean;
+    look?: boolean;
+  viewChanged: boolean;
+  nowS?: number;
+  font?: BitmapFont;
+  camera: CameraState;
+    room?: number;
+  frames: FlightFrames;
+    ahead?: readonly EyeThen[];
+  debug: DebugOverlayConfig;
+    seed?: number;
+  systemRecords?: ReadonlyMap<string, StarSystem>;
+  bodies?: BodyScene | null;
+  items?: FlatItems;
+  changeMarks?: readonly ChangeMark[];
+  depthBar?: number;
+  cause?: CauseChain;
+}
+export interface BareAnswer {
+  told?: unknown;
+    coarse: boolean;
+  reading: FrameReading;
+  memory?: Record<string, number>;
+  spans?: Span[];
+    queue?: unknown;
+  asked?: readonly AskedJob[];
+  spaces: FlatSpace[];
+  edits: (FlatEdits | undefined)[];
+  stars?: CameraStarfieldStats;
+  tree?: TreePicture & { rootLevel: number };
+  structure?: GalaxyStructureContext;
+  base?: Float32Array;
+  dynamic?: Float32Array;
+  visited: number;
+  galaxies: number;
+  standsFor?: number;
+  web?: WebDraw;
+  patches: number;
+    groundLevels?: Record<number, number>;
+  things: number;
+  late: number;
+  coming: number;
+  error: string;
+  workerMs: number;
+}
+export interface Opening {
+  address: string;
+  params: ProceduralGalaxyParams;
+  frames: FlightFrames;
+  catalogueMs: { record: number };
+}
+export type BareMessage = BareAnswer | { opened: Opening } | { wake: true; news?: unknown; behind?: boolean };
+export interface BareParts { font: BitmapFont; worker(): Worker; learn(news: unknown): void;
+    buffers?(): Record<string, unknown> }

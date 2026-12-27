@@ -1,4 +1,4 @@
-import type { V3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/light/sunlight';
 import { interp } from '../../core/math/table';
 import { phase, rate, steps, window, type Moment } from '../../universe/time/clock';
 import { clampDepthBar, giantMeanAt, giantScaleHeightM, jetByDepth, type GiantAir } from './giant-mean';
@@ -30,7 +30,7 @@ const DEG_TO_RAD = Math.PI / 180;
 const PA_PER_BAR = 1e5;
 const LAT_STEPS = 90;
 
-export function giantVortexCenterAt(vortex: GiantVortexRecord, moment: Moment): V3 {
+export function giantVortexCenterAt(vortex: GiantVortexRecord, moment: Moment): Vector3 {
   const periodS = Math.abs(vortex.driftDegPerDay) > 1e-6
     ? (360 / Math.abs(vortex.driftDegPerDay)) * 86400
     : Infinity;
@@ -52,7 +52,7 @@ export interface GiantWeatherState {
   readonly pressurePa: number;
   readonly pressureAnomalyPa: number;
   readonly temperatureK: number;
-  readonly windTangentMS: V3;
+  readonly windTangentMS: Vector3;
   readonly verticalWindMS: number;
   readonly bandCloudCover: number;
   readonly chromophoreDye: number;
@@ -83,7 +83,7 @@ function stormLatitude(giant: GiantRecord, x: number): number {
   return interp(x, table.share, table.lats);
 }
 
-interface Plume { readonly center: V3; readonly radiusM: number; readonly strength: number }
+interface Plume { readonly center: Vector3; readonly radiusM: number; readonly strength: number }
 const plumesHeld = new WeakMap<GiantRecord, { seed: number; radiusM: number; moment: Moment; plumes: Plume[] }>();
 
 function plumesAt(giant: GiantRecord, world: WeatherWorld, moment: Moment): Plume[] {
@@ -103,7 +103,7 @@ function plumesAt(giant: GiantRecord, world: WeatherWorld, moment: Moment): Plum
   return plumes;
 }
 
-export function giantWeatherAt(giant: GiantRecord, world: WeatherWorld, dir: V3, altitudeM: number, moment: Moment): GiantWeatherState {
+export function giantWeatherAt(giant: GiantRecord, world: WeatherWorld, dir: Vector3, altitudeM: number, moment: Moment): GiantWeatherState {
   const air: GiantAir = { seed: world.seed, gravityMS2: world.gravityMS2, warmthK: world.meanTemperatureK, molarKg: world.molarMassKg, locked: world.sky.locked };
   const scaleM = giantScaleHeightM(world.meanTemperatureK, air), bar = clampDepthBar(Math.exp(-altitudeM / scaleM));
   const mean = giantMeanAt(giant, air, dir, bar), byDepth = jetByDepth(bar, world.gravityMS2);

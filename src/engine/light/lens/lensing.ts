@@ -80,10 +80,6 @@ export function artefactModeToIndex(mode: ArtefactOverlayMode | undefined): numb
   }
 }
 
-/**
- * Flat-LambdaCDM angular-diameter distance lensing efficiency ratio eta(z_l, z_s) = D_ls / D_s
- * (Omega_m = 0.30, Omega_Lambda = 0.70, accurate 16-point Simpson comoving distance integral).
- */
 export function lensingDistanceRatioEta(zLens: number, zSource: number): number {
   const zl = Math.max(zLens, 0.005);
   const zs = Math.max(zSource, zl + 0.02);
@@ -102,14 +98,11 @@ export function lensingDistanceRatioEta(zLens: number, zSource: number): number 
   };
   const chiL = comovingChi(zl);
   const chiS = Math.max(comovingChi(zs), 1e-5);
-  // In spatially flat FLRW: D_A(z1, z2) = (chi(z2) - chi(z1)) / (1 + z2) => D_ls / D_s === (chi_s - chi_l) / chi_s!
   return Math.min(Math.max((chiS - chiL) / chiS, 0.05), 0.98);
 }
 
 export interface CompiledLensAndSkyUniforms {
-  /** [enable_lensing, einstein_r_px, lens_q, lens_core_px] */
   lensCfg0: [number, number, number, number];
-  /** [cos_pa, sin_pa, shear_g1, shear_g2] */
   lensCfg1: [number, number, number, number];
   skyCfg: [enableDeepField: number, midIrDust: number, spikeMode: number, spikeStrength: number];
   /** 36 floats (144 bytes, 9 x vec4<f32>) matching WGSL SkyLensExtraUniform. */
@@ -126,7 +119,6 @@ export function compileLensAndSkyUniforms(
   obs: ObsState,
   showCritCaustics = false,
 ): CompiledLensAndSkyUniforms {
-  // Keep lensing pipeline active whenever checkbox is checked (even at einsteinRadius = 0 so scrubbing 0 -> 1.5 is pop-free!)
   const enableLensing = Boolean(obs.enableLensing);
 
   let primary3D: [number, number, number] = [0, 0, 0];
@@ -154,14 +146,13 @@ export function compileLensAndSkyUniforms(
 
   const sLensPx = cameraFocalPx(camera) / (projPrimary ? Math.max(projPrimary[2],.25) : 6);
 
-  // Smooth C1 lens redshift mapping (eliminates [0.00..0.18] redshiftZ deadzone!)
   const zLens = 0.035 + 0.965 * Math.max(obs.redshiftZ, 0.0);
   const zSrc = Math.max(obs.sourceRedshiftZ ?? 1.85, zLens + 0.20);
   const etaPrimary = lensingDistanceRatioEta(zLens, zSrc);
   const etaScale = enableLensing ? etaPrimary / 0.76 : 0.0;
   const thetaEPx = enableLensing ? Math.max(obs.einsteinRadius ?? 0, 0.0) * sLensPx * etaScale : 0.0;
   const lensQ = Math.min(Math.max(obs.lensAxisRatioQ ?? 0.78, 0.18), 0.9999);
-  // Physical SLACS de Vaucouleurs/cuspy nuclear core (~0.004 h_R default instead of over-soft 0.04)
+  // source: SLACS (~0.004 h_R nuclear core)
   const corePx = Math.max(obs.lensCoreRadius ?? 0.004, 0.0) * sLensPx;
 
   const rCam = cameraRotationMatrix(camera);
@@ -197,7 +188,6 @@ export function compileLensAndSkyUniforms(
   }
 
 
-  // Match pixel_to_world_dir. The projected mass centre already includes pan.
   const pxPerRad = cameraFocalPx(camera);
 
   const offXPx = (obs.sourceOffsetX ?? 0.04) * sLensPx;
@@ -215,7 +205,6 @@ export function compileLensAndSkyUniforms(
     wy = -1.0 / nrm;
     wz = offRadY / nrm;
   } else {
-    // Lens-sky-locked alignment: center on mass-weighted two-halo barycentre when a companion halo is active!
     const wComp = compEnable > 0.5 ? secondaryMassRatio / (1.0 + secondaryMassRatio) : 0.0;
     const anchorCx = lensCx * (1.0 - wComp) + compCx * wComp;
     const anchorCy = lensCy * (1.0 - wComp) + compCy * wComp;
@@ -234,17 +223,12 @@ export function compileLensAndSkyUniforms(
   const srcAngScale = Math.max(((obs.sourceScale ?? 0.14) * sLensPx) / pxPerRad, 1e-10);
   const enableSrc = (obs.enableLensedSource ?? enableLensing) && enableLensing ? 1.0 : 0.0;
 
-  // Model the source at z=1.85 in nMgy/arcsec². Lensing preserves
-  // surface brightness. Only the source redshift dims it (Hogg §7),
-  // and fs_scene integrates the pixel solid angle exactly once.
   const tolmanAb = Math.pow((1.0 + 1.85) / (1.0 + zSrc), 3.0);
   const sourceRadiance = 0.24 * tolmanAb;
 
-  // Secondary redshift plane ratio for Double Einstein Ring (scales smoothly with zSrc — zero [0.5..2.04] deadzone!)
   const zInnerSrc = Math.max(zLens + 0.18, 0.28 + 0.26 * zSrc);
   const etaInnerRing = lensingDistanceRatioEta(zLens, Math.min(zInnerSrc, zSrc * 0.82)) / Math.max(etaPrimary, 0.1);
 
-  // Smooth elliptical weight
   const armAct = params.armStrength * Math.min(Math.max(0, Math.round(params.arms)), 1);
   const tBulge = Math.min(Math.max((params.bulge - 0.55) / 0.33, 0.0), 1.0);
   const tArm = Math.min(Math.max(armAct / 0.28, 0.0), 1.0);
@@ -259,7 +243,6 @@ export function compileLensAndSkyUniforms(
   extra.set([wx, wy, wz, zSrc], 8);
   extra.set(
     [
-      // Effective coadd sky-noise footprint in detector pixels, from the survey record.
       obs.surveyPreset === 'custom_lambda' || obs.surveyPreset === 'custom_bands' ? 1
         : SURVEY_PRESETS[obs.surveyPreset]?.noiseFootprint ?? 1,
       0,
@@ -310,12 +293,12 @@ export function compileLensAndSkyUniforms(
   let effSpikeStr = 1;
   if (isModeA && obs.telescopeOptics !== undefined) {
     if (obs.telescopeOptics === 'off') {
-      effSpikeIdx = 3; // clean (0 diffraction spikes, perfect optics)
+      effSpikeIdx = 3;
       effSpikeStr = 0.0;
     } else if (obs.telescopeOptics === 'hst') {
-      effSpikeIdx = 1; // HST 4-vane spider spikes
+      effSpikeIdx = 1;
     } else if (obs.telescopeOptics === 'jwst') {
-      effSpikeIdx = 0; // JWST 6+2 hexagonal spikes
+      effSpikeIdx = 0;
     }
   }
 

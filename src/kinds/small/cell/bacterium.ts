@@ -1,4 +1,4 @@
-/** Frozen water under electrons (sea.py, in_ice, of cloud/inner-zoom): a small curved bacterium, its two skins, its ribosomes, its thread; viruses beside it. Loss of electrons by path, blurred by the few that may be spent. nm. */
+// source: cloud/inner-zoom sea.py (in_ice); nm
 import { cells, fbm, soft, vhash } from '../noise';
 import { blur, clip, counts, mean, percentiles, std } from '../numpy';
 import type { Picture, Window } from '../view/scope';
@@ -17,7 +17,6 @@ export function inIce({ field, w, h, cx, cy }: Window, seed = 7): Picture {
       if (vhash(k.I, k.J, 445) < 0.62 && e + 0.3 * fbm(X / 60, Y / 40, 447, 2) > 0.85) v += 0.62 * exp(-((k.d1 * 23 / 9.5) ** 4)) * (vhash(k.I, k.J, 446) * 0.5 + 0.5);
       v += 0.22 * abs(fbm(X / 9, Y / 9, 448, 3, px / 9)); if (e < 0.8) v += 0.18 * abs(sin(X / 7 + 3 * fbm(X / 50, Y / 50, 449, 2)));
     }
-    // Store of carbon, pale.
     for (const [gx, gy, r] of [[180, 10, 30], [-215, 25, 26]] as const) v += -0.25 * soft(r, r - 3, hypot(X - gx, Y - gy)) * 1.4;
     for (const [vx, vy, a] of VIRUS) {
       if (abs(x - vx) > 60 || abs(y - vy) > 60) continue;

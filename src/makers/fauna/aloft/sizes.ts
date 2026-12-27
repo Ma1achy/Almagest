@@ -1,6 +1,6 @@
 import type { Size } from '../cast/sizes';
 import type { Aloft } from './index';
-/** Room of the bodies of the air by kind and seed, m, as they hang at rest and a tenth more; triangles; mean colour. Made by tools/fauna/aloft.ts. */
+// source: tools/fauna/aloft.ts (m)
 export const ALOFT: Readonly<Record<string, Size>> = {"hollowhill 0":{"lo":[-1062.59,-1076.985,-4265.852],"hi":[1065.734,1057.155,387.805],"px":1,"triangles":119978,"mean":[0.3,0.24,0.18],"kg":0},
   "hollowhill 1":{"lo":[-1283.464,-1311.817,-5524.132],"hi":[1312.043,1274.685,502.194],"px":1,"triangles":115658,"mean":[0.3,0.24,0.18],"kg":0},
   "hollowhill 2":{"lo":[-1450.833,-1442.436,-4697.356],"hi":[1468.688,1453.917,427.032],"px":1,"triangles":105818,"mean":[0.3,0.24,0.18],"kg":0},

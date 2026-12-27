@@ -1,8 +1,8 @@
 import type { Result } from '../../core/result';
-import type { Inquiry } from '../../engine/choice';
-import type { PictureReply } from '../../engine/questions';
-import type { JobSource } from '../../engine/jobs';
-import type { HostLevel, OpenWorld, WorldHost } from '../../engine/open-world';
+import type { Inquiry } from '../../engine/frame/choice';
+import type { PictureReply } from '../../engine/frame/questions';
+import type { JobSource } from '../../engine/jobs/queue';
+import type { HostLevel, OpenWorld, WorldHost } from '../../engine/level/open-world';
 import type { Field, Science } from '../../search/field';
 import type { Moment } from '../../universe/time/clock';
 import type { Common, Law } from '../../universe/common';

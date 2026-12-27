@@ -1,4 +1,3 @@
-//! The numbers of `USUAL` in model.rs: mean of 8 seeds, and how far single seeds lie from it. cargo run --release --example sample
 use hole_disc::model::{Disc, Record};
 fn main() {
     let mut all = vec![]; for seed in 1..=8 { let mut r = Record::thin(); r.pattern.seed = seed; let d = Disc::new(r, false); let s = d.settling(); println!("{seed}: law {:.5} {:.5} settle {:.5?}", d.mass_law[0], d.mass_law[1], s); all.push((d.mass_law, s)); }

@@ -1,12 +1,12 @@
 import type { StarField } from './star/law';
-import type { V3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/light/sunlight';
 import type { Moment } from '../../universe/time/clock';
 import type { InsideFault, InsideProfile } from '../inside/records';
 
 export type FieldFault =
   | { readonly kind: 'inside-fault'; readonly fault: InsideFault }
   | { readonly kind: 'point-inside-core'; readonly radiusM: number; readonly minimumRadiusM: number }
-  | { readonly kind: 'non-finite-point'; readonly pointM: V3 }
+  | { readonly kind: 'non-finite-point'; readonly pointM: Vector3 }
   | { readonly kind: 'invalid-step-budget'; readonly maxSteps: number };
 
 export type FieldLevel = 'scalar' | 'dipole' | 'all-poles';
@@ -21,8 +21,8 @@ export type MagneticRegime =
   | 'pulsar-magnetar';
 
 export interface SubsurfaceDipole {
-  readonly positionM: V3;
-  readonly momentTm3: V3;
+  readonly positionM: Vector3;
+  readonly momentTm3: Vector3;
   readonly label: string;
 }
 
@@ -38,7 +38,7 @@ export interface MoonCouplingInput {
   readonly id: string;
   readonly name: string;
   readonly radiusM: number;
-  readonly positionM: V3;
+  readonly positionM: Vector3;
   readonly orbitalSpeedMs: number;
   readonly volcanicOutgassingKgS: number;
   readonly subsurfaceOcean: boolean;
@@ -50,12 +50,12 @@ export interface MoonFootprint {
   readonly alfvenPowerW: number;
   readonly torusDensityCm3: number;
   readonly orbitLShell: number;
-  readonly northFootDir: V3 | null;
-  readonly southFootDir: V3 | null;
+  readonly northFootDir: Vector3 | null;
+  readonly southFootDir: Vector3 | null;
 }
 
 export interface FieldContext {
-  readonly starDirection?: V3;
+  readonly starDirection?: Vector3;
   readonly magnetopauseRadiusM?: number;
   readonly sourceSurfaceRadii?: number;
   readonly windSpeedKmS?: number;
@@ -73,9 +73,9 @@ export interface FieldModel {
   readonly scalarStrengthT: number;
   readonly surfaceEquatorialDipoleT: number;
   readonly surfaceMaxT: number;
-  readonly dipoleAxis: V3;
+  readonly dipoleAxis: Vector3;
   readonly dipoleTiltRad: number;
-  readonly dipoleMomentTm3: V3;
+  readonly dipoleMomentTm3: Vector3;
   readonly gaussG: readonly number[];
   readonly gaussH: readonly number[];
   readonly star?: StarField;
@@ -89,10 +89,10 @@ export interface FieldModel {
 }
 
 export interface FieldSample {
-  readonly pointM: V3;
+  readonly pointM: Vector3;
   readonly radiusM: number;
   readonly level: FieldLevel;
-  readonly vectorT: V3;
+  readonly vectorT: Vector3;
   readonly magnitudeT: number;
   readonly radialT: number;
   readonly horizontalT: number;
@@ -109,24 +109,24 @@ export interface FieldLineTraceOptions {
 }
 
 export interface FieldLine {
-  readonly startPointM: V3;
-  readonly pointsM: readonly V3[];
+  readonly startPointM: Vector3;
+  readonly pointsM: readonly Vector3[];
   readonly fieldStrengthT: readonly number[];
   readonly lengthM: number;
   readonly apexRadiusM: number;
   readonly lShell: number;
   readonly topology: LineTopology;
-  readonly northFootDir: V3 | null;
-  readonly southFootDir: V3 | null;
+  readonly northFootDir: Vector3 | null;
+  readonly southFootDir: Vector3 | null;
 }
 
 export interface StellarWindSample {
   readonly distanceM: number;
   readonly distanceAu: number;
   readonly speedKmS: number;
-  readonly radialVelocityMs: V3;
+  readonly radialVelocityMs: Vector3;
   readonly protonDensityCm3: number;
-  readonly fieldVectorNt: V3;
+  readonly fieldVectorNt: Vector3;
   readonly fieldMagnitudeNt: number;
   readonly dynamicPressurePa: number;
   readonly temperatureK: number;
@@ -159,7 +159,7 @@ export interface RadiationBeltModel {
   readonly present: boolean;
   readonly maxTrappedLShell: number;
   readonly zones: readonly RadiationBeltZone[];
-  doseAtPointSvYr(pointM: V3): number;
+  doseAtPointSvYr(pointM: Vector3): number;
 }
 
 export interface WorldMineralsDoseHandoff {
@@ -172,7 +172,7 @@ export interface WorldMineralsDoseHandoff {
 }
 
 export interface CrustalAuroraPatch {
-  readonly centerDir: V3;
+  readonly centerDir: Vector3;
   readonly angularRadiusRad: number;
   readonly peakFluxMwM2: number;
 }
@@ -181,7 +181,7 @@ export interface AuroralOval {
   readonly present: boolean;
   readonly kind: 'global-oval' | 'crustal-patches' | 'none';
   readonly airSpecies: 'air' | 'hydrogen' | 'carbon dioxide';
-  readonly magneticAxis: V3;
+  readonly magneticAxis: Vector3;
   readonly polewardColatitudeDeg: number;
   readonly centerColatitudeDeg: number;
   readonly equatorwardColatitudeDeg: number;
@@ -216,9 +216,9 @@ export interface AtmosphericWindLoss {
 
 export interface StarSpotReading {
   readonly uid: number;
-  readonly centerDir: V3;
-  readonly plusDir: V3;
-  readonly minusDir: V3;
+  readonly centerDir: Vector3;
+  readonly plusDir: Vector3;
+  readonly minusDir: Vector3;
   readonly angularRadiusRad: number;
   readonly areaShare: number;
   readonly fluxWeber: number;
@@ -234,18 +234,18 @@ export interface StarActivitySummary {
   readonly halePolarity: -1 | 1;
   readonly spotCoverShare: number;
   readonly quietTemperatureK: number;
-  readonly dipoleFieldT: V3;
+  readonly dipoleFieldT: Vector3;
   readonly flareActivity: number;
   readonly spots: readonly StarSpotReading[];
 }
 
 export interface StarSurfaceReading {
-  readonly direction: V3;
+  readonly direction: Vector3;
   readonly feature: 'quiet' | 'penumbra' | 'umbra';
   readonly temperatureK: number;
   readonly photospherePressurePa: number;
   readonly bolometricFluxWm2: number;
-  readonly magneticVectorT: V3;
+  readonly magneticVectorT: Vector3;
   readonly radialFieldT: number;
   readonly horizontalFieldG: number;
   readonly grain: { readonly sizeM: number; readonly contrastShare: number; readonly lifeS: number; readonly superSizeM: number } | null;
@@ -254,7 +254,18 @@ export interface StarSurfaceReading {
     readonly open: boolean;
     readonly lengthM: number;
     readonly apexHeightM: number;
-    readonly conjugateFootDir: V3 | null;
+    readonly conjugateFootDir: Vector3 | null;
   };
   readonly windFootSpeedKmS: number | null;
+}
+
+export interface Magnet {
+  seed: number;
+  massKg: number;
+  radiusM: number;
+  daySeconds: number;
+  ageGyr: number;
+  make: 'rock' | 'gas' | 'thin';
+  star: { watts: number; au: number; ageGyr: number };
+  air: 'air' | 'hydrogen' | 'carbon dioxide';
 }

@@ -29,20 +29,16 @@ const wrapPi = (a: number) => {
   );
 };
 
-/** The debris's thinning (render(), app23.js:L1236–1238). */
+// source: app23.js:L1236–1238
 export const KEEP = { dots: 0.16, knots: 0.6, rstars: 0.5 } as const;
 
 export interface MergerSprites {
-  /** MERGER_SLOTS entries per star, INSTANCE_WORDS words each */
   f32: Float32Array;
   u32: Uint32Array;
-  /** the class of each entry (Cls.none when the slot is empty) */
   classes: Uint32Array;
-  /** the stars' plate positions, 2 per star */
   scr: Float32Array;
 }
 
-/** The marks of every star at this view (`sprites`), and the plate positions the tidal map reads. */
 export function runMergerSprites(
   mv: Record<string, number | readonly number[]>,
   cur: ArrayLike<number>,
@@ -103,7 +99,6 @@ export function runMergerSprites(
     const px = rx;
     const py = ry;
     const pz = rz;
-    // view(x, y, z) (L500), then px (L516)
     const xr = f(f(px * num('cos_az')) - f(py * num('sin_az')));
     const yr = f(f(px * num('sin_az')) + f(py * num('cos_az')));
     const yy = f(f(yr * num('cos_i')) - f(pz * num('sin_i')));
@@ -111,7 +106,6 @@ export function runMergerSprites(
     const vy = f(f(xr * num('sin_pa')) + f(yy * num('cos_pa')));
     const X = f(num('vcx') + f(f(vx - num('fcx')) * num('sc')));
     const Y = f(num('vcy') + f(f(vy - num('fcy')) * num('sc')));
-    // the debris's size follows its depth (ADR 0084); exactly 1 without `persp`
     const persp = num('persp');
     let pen = pen0;
     let dk = 1;
@@ -125,7 +119,6 @@ export function runMergerSprites(
     if (tide) {
       tide.fl[tide.L.starOff + i * 4] = X;
       tide.fl[tide.L.starOff + i * 4 + 1] = Y;
-      // the merging galaxies' marks take the same depth scale (ADR 0088)
       tide.fl[tide.L.dkOff + i] = f(dk * (persp !== 0 ? num('zshrink') : 1));
     }
     const hot = (second ? num('hot1') : num('hot0')) !== 0;
@@ -139,9 +132,7 @@ export function runMergerSprites(
     const lane = f(pa[2] as number);
     const rm = f(core[3] as number);
     const stage = num('stage');
-    // `orbitAuto`: a dwarf is one of the galaxy's own chosen stars, once it is in a tail
     const seed = num('mauto') > f(1.5);
-    // a tail keeps the first three seeds (in the order the model names them) that are in it
     let isDwarfId = false;
     if (seed && !hot) {
       const base = second ? 8 : 0;
@@ -160,7 +151,6 @@ export function runMergerSprites(
       if (isDwarfId && before >= 3) isDwarfId = false;
     }
     if (mauto && lane > 0 && !(isDwarfId && inTail)) {
-      // dust lanes on the trailing edge of each arm, carried along with the stars that make them
       const R = f(rn * rm);
       if (R > f(0.12) && (pa[0] as number) > 0) {
         const th0 = Math.atan2(f(ic[i * 4 + 1] as number), f(ic[i * 4] as number));
@@ -172,7 +162,6 @@ export function runMergerSprites(
         }
         if (near < f(0.09) && u01(190) < f(lane * f(0.85))) continue;
       }
-      // a dusty bridge between the two galaxies, while they are still apart
       const ox = f(f(c1[0] as number) - f(c0[0] as number));
       const oy = f(f(c1[1] as number) - f(c0[1] as number));
       const oz = f(f(c1[2] as number) - f(c0[2] as number));
@@ -194,7 +183,6 @@ export function runMergerSprites(
     }
     const smoothHalo = mauto && (pa[3] as number) !== 0;
 
-    /** mstar (L511–512): a drawn star, classified and counted (M7 draws it) */
     const mstar = (base: number, bright: boolean) => {
       if (u01(base + 6) >= num('keep_rstars')) return;
       let size = f(f(Math.exp(f(Math.log(4.6) + f(f(0.38) * gauss(base + 2))))) * pen);
@@ -216,14 +204,10 @@ export function runMergerSprites(
     }
     const tailK = mauto ? f(2) : f(1);
     if (inTail && (isDwarfId || roll < f(f(f(0.012) * tailK) * f(f(0.4) + num('knots'))))) {
-      // a tidal dwarf: a tight, brighter clump of new stars
-      // `orbitAuto` (mauto = 2, ADR 0124): a dwarf is one of three chosen stars of its galaxy, so a
-      // tail has at most three
       const dwarf = seed ? isDwarfId : mauto && u01(11) < f(0.2);
       const nk = dwarf ? 11 : 5 + Math.floor(f(u01(10) * 7));
       const spread = dwarf ? f(2.2) : f(5);
       const grow = dwarf ? f(1.3) : f(1);
-      // a tint rides in the alpha (alpha + 2 tint, ADR 0091)
       const knotAlpha = dwarf ? f(1 + 2 * num('dwarf_tint')) : 1;
       for (let j = 0; j < nk; j++) {
         const b = 20 + j * 8;
@@ -245,7 +229,6 @@ export function runMergerSprites(
       mstar(130, true);
       continue;
     }
-    // star formation where the discs press on each other
     const oc = second ? c0 : c1;
     const ddx = f(rx - f(oc[0] as number));
     const ddy = f(ry - f(oc[1] as number));
@@ -255,8 +238,6 @@ export function runMergerSprites(
       !hot &&
       f(Math.sqrt(f(f(f(ddx * ddx) + f(ddy * ddy)) + f(ddz * ddz)))) <
         f(f(0.9) * f(oc[3] as number));
-    // the gas the merger has driven into a nucleus lights up: a nuclear starburst, fiercest when the
-    // discs have overlapped (ADR 0098)
     if (
       mauto &&
       !hot &&

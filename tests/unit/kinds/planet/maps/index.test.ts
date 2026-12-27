@@ -1,12 +1,11 @@
-/** Maps of a world: they read the numbers that the ground, the air and the water are drawn from, and nothing else. */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import { beforeAll, expect, it } from 'vitest';
 import { oklabLightness } from '../../../../../src/engine/camera/observe/dark-matter-look';
 import { groundHeight, world, type Land } from '../../../../../src/kinds/planet/land/ground/relief';
-import { A, lapse, readAt } from '../../../../../src/kinds/planet/living/globe';
+import { CLIMATE_SIDE, lapse, readAt } from '../../../../../src/engine/worlds/living/globe';
 import { globeOf } from '../../../../../src/kinds/planet/living/ground/relief';
-import { WORLDS, landOf } from '../../../../../src/kinds/planet/living/record';
+import { WORLDS, landOf } from '../../../../../src/engine/worlds/living/record';
 import { arrows, coloursOf, flat, placeOf, pointOf, stepOf, stepsOf, toward, underPoint, valueAt } from '../../../../../src/kinds/planet/maps/projection';
 import { FINE, canMap, groundOf } from '../../../../../src/kinds/planet/maps/ground';
 import { addMaps, mapsOf, type Known, type WorldMap } from '../../../../../src/kinds/planet/maps/record';
@@ -14,8 +13,9 @@ import { gasMaps, starMaps } from '../../../../../src/kinds/planet/maps/bodies';
 import { halfDay, sunny, yearly, zoneOf, ZONES } from '../../../../../src/kinds/planet/maps/derived';
 import '../../../../../src/kinds/planet/maps/worlds';
 import { mapSoon } from '../../../../../src/kinds/planet/giants/look';
-import { spotLight, spotsSeen } from '../../../../../src/kinds/star/index';
-import { REACH } from '../../../../../src/kinds/planet/living/globe';
+import { spotsSeen } from '../../../../../src/kinds/star/flares';
+import { spotLight } from '../../../../../src/makers/field/star/look';
+import { REACH } from '../../../../../src/engine/worlds/living/globe';
 
 const known = (land: Land, radiusM: number, more: Partial<Known> = {}): Known => ({ land, planet: land.planet, radiusM, ...groundOf(land, radiusM), ...more });
 let wet: Known, dry: Known, icy: Known;
@@ -38,8 +38,8 @@ it('lists only what is computed for a world', () => {
 it('reads the very numbers of the ground, the air and the sea', () => {
   const g = globeOf(WORLDS.wet, 6.2e6), high = groundHeight(world(wet.land!, 6.2e6), 1), p = WORLDS.wet; expect(wet.globe).toBe(g);
   for (const d of places) {
-    const h = of(wet, 'height').read(d); expect(Math.abs(h - high(d))).toBeLessThan(1); expect(of(wet, 'temperature').read(d)).toBeCloseTo(readAt(g.warmth, A, d) - lapse(p) * Math.max(h, 0), 6); expect(of(wet, 'rain').read(d)).toBeCloseTo(1000 * readAt(g.rain, A, d), 6);
-    expect(of(wet, 'wind').way!(d)).toEqual([readAt(g.east, A, d), readAt(g.north, A, d)]); expect(Number.isNaN(of(wet, 'currents').read(d))).toBe(h >= 0); expect(Number.isNaN(of(wet, 'soil').read(d)) && Number.isNaN(of(wet, 'snow').read(d))).toBe(h < 0);
+    const h = of(wet, 'height').read(d); expect(Math.abs(h - high(d))).toBeLessThan(1); expect(of(wet, 'temperature').read(d)).toBeCloseTo(readAt(g.warmth, CLIMATE_SIDE, d) - lapse(p) * Math.max(h, 0), 6); expect(of(wet, 'rain').read(d)).toBeCloseTo(1000 * readAt(g.rain, CLIMATE_SIDE, d), 6);
+    expect(of(wet, 'wind').way!(d)).toEqual([readAt(g.east, CLIMATE_SIDE, d), readAt(g.north, CLIMATE_SIDE, d)]); expect(Number.isNaN(of(wet, 'currents').read(d))).toBe(h >= 0); expect(Number.isNaN(of(wet, 'soil').read(d)) && Number.isNaN(of(wet, 'snow').read(d))).toBe(h < 0);
   }
   const o = 0, r = g.rivers, mid = toward(...(q => [q.lat, q.lon] as const)(placeOf([(r[o]! + r[o + 3]!) / 2, (r[o + 1]! + r[o + 4]!) / 2, (r[o + 2]! + r[o + 5]!) / 2]))); expect(of(wet, 'waters').read(mid)).toBeGreaterThan(50); expect([...of(wet, 'waters').courses!()]).toHaveLength(r.length / 10);
   if (g.lakes.length) expect(of(wet, 'waters').says!([g.lakes[0]!, g.lakes[1]!, g.lakes[2]!])).toMatch(/^Lake, \d+ km across$/);
@@ -77,7 +77,6 @@ it('derives slope, depth, sea warmth and zones from the same ground and climate'
 });
 it('gives a whole river one basin, and each place the basin of a river near it', () => {
   const m = of(wet, 'basins'), r = wet.globe!.rivers, n = r.length / REACH; if (m.scale.of !== 'regions') throw new Error('no regions'); expect(m.scale.count).toBeGreaterThan(5);
-  // Where a reach runs on into another, both are of one basin; the last one ends in the sea or dries up.
   const key = (o: number) => [r[o], r[o + 1], r[o + 2]].join(), starts = new Set(Array.from({ length: n }, (_, i) => key(i * REACH))); let all = 0;
   for (let i = 0; i < n; i += 7) { const o = i * REACH; if (!starts.has(key(o + 3))) continue; const a = m.read([r[o]!, r[o + 1]!, r[o + 2]!]), b = m.read([r[o + 3]!, r[o + 4]!, r[o + 5]!]); if (Number.isNaN(a) || Number.isNaN(b)) continue; all++; expect(a).toBe(b); } expect(all).toBeGreaterThan(20);
 });

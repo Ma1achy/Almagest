@@ -1,7 +1,5 @@
-/** From the old makers' kit (living-ground/kit.ts) to laid scenes: a mesh in the neutral form, and one placing after another. */
 import type { LaidMesh } from './scene';
 
-/** What its Mesh has, whichever branch it came with. */
 interface KitMesh { nv: number; nt: number; p: { a: ArrayLike<number> }; q: { a: ArrayLike<number> }; t: { a: ArrayLike<number> }; c: { a: ArrayLike<number> }; f: { a: ArrayLike<number> }; m: ArrayLike<number> }
 type Affine = number[];
 export const laidMesh = (M: KitMesh): LaidMesh => ({ corners: M.nv, triangles: M.nt, p: M.p.a, n: M.q.a, t: M.t.a, c: M.c.a, f: M.f.a, m: M.m });

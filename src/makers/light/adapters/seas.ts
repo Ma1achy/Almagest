@@ -13,7 +13,7 @@ import { starSpectralShapePerHz } from '../material-law';
 import { buildGivesReading, buildTakesReading, type EmissionPart, type GivesReading, type TakesReading } from '../reading';
 import type { SeaColumnRecord } from '../records';
 
-// source: Pure liquid water absorption 1/m (Pope & Fry 1997, Appl. Opt. 36, 8710; kinds/planet/living/sea/water.ts PURE & INFRA).
+// source: Pure liquid water absorption 1/m (Pope & Fry 1997, Appl. Opt. 36, 8710; engine/worlds/living/water.ts PURE & INFRA).
 const PURE_WATER_NM_ABS: readonly [number, number][] = [
   [200, 3.0], [250, 0.08], [300, 0.00467], [350, 0.00089], [400, 0.0045],
   [440, 0.00635], [480, 0.0127], [520, 0.0409], [560, 0.0619], [600, 0.2224],
@@ -45,7 +45,7 @@ function waterAbsorptionPerM(um: number, r: SeaColumnRecord): number {
       }
     }
   }
-  // source: Phytoplankton chlorophyll & CDOM absorption (Bricaud et al. 1995, JGR 100, 13321; kinds/planet/living/sea/water.ts).
+  // source: Phytoplankton chlorophyll & CDOM absorption (Bricaud et al. 1995, JGR 100, 13321; engine/worlds/living/water.ts).
   const chl = Math.max(0, r.chlorophyllMgM3 ?? 0.15);
   const cdom = Math.max(0, r.cdomPerM ?? 0.01);
   const silt = Math.max(0, r.siltGM3 ?? 0.05);
@@ -167,7 +167,7 @@ export function seaGives(
         direction: 'hemisphere',
         watts: reflected.watts,
         basis: 'measured',
-        source: 'Pope & Fry 1997 + Bricaud et al. 1995 (kinds/planet/living/sea/water.ts)',
+        source: 'Pope & Fry 1997 + Bricaud et al. 1995 (engine/worlds/living/water.ts)',
       });
     }
   }
@@ -214,7 +214,7 @@ export function seaTakes(
     spread: forwardSpread,
     opticalDepth: meanTau,
     basis: 'measured',
-    source: 'kinds/planet/living/sea/water.ts Pope & Fry 1997 + Klein & Swift 1977',
+    source: 'engine/worlds/living/water.ts Pope & Fry 1997 + Klein & Swift 1977',
     reason:
       directThrough + forwardSpread > 0.05
         ? `Partially transparent ${r.liquid} column of depth ${depthM} m in '${band.id}'`

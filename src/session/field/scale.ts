@@ -10,7 +10,7 @@ export function reading(page: FieldPage, at: number): FieldReading | null {
 export const say = (value: FieldReading) => typeof value === 'string' ? value : value === 0 ? '0' :
   Math.abs(value) >= 1e5 || Math.abs(value) < 1e-3 ? value.toExponential(2).replace('e+', 'e') : String(Number(value.toPrecision(3)));
 
-// source: session/bare/ground.ts SIDE, four squares per patch edge
+// source: session/things/ground.ts SIDE, four squares per patch edge
 const SIDE = 4;
 
 export function seenRange(tiles: readonly { squares: ArrayLike<number>; values: ArrayLike<number> }[]): [low: number, high: number] | undefined {
@@ -27,7 +27,6 @@ export function seenRange(tiles: readonly { squares: ArrayLike<number>; values: 
   return [at(.02), at(.98)];
 }
 
-/** One scale of colour for every page of a field in the picture, so that neighbours meet in one colour. */
 export class FieldScale {
   low = Infinity;
   high = -Infinity;
@@ -64,7 +63,6 @@ export class FieldScale {
   get labels() { return this.sorted ??= this.parts.size ? [...this.parts.keys()] : [...this.names].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })); }
   get empty() { return !this.names.size && !(this.low <= this.high); }
 
-  /** Share of the way from the low end to the high. */
   share(value: FieldReading): number {
     if (typeof value === 'string') return this.labels.length > 1 ? this.labels.indexOf(value) / (this.labels.length - 1) : .5;
     const at = (x: number) => this.log ? Math.log10(Math.max(x, this.leastPositive)) : x;

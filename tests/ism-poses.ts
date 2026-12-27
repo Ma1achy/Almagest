@@ -1,8 +1,3 @@
-// Standard poses for the ISM statistics baseline (DESIGN §2.1, §6 P0).
-// Every pose names its galaxy explicitly, so the baseline does not move
-// when the page default changes. The Earth view uses MILKY_WAY_LIKE until
-// arch/milky-way lands; then point EARTH_SCENE at its preset and set
-// EARTH_KPC_PER_UNIT (hence SUN_POS and SUN_NEAR_CLIP) and R0, z_sun from it.
 import { readFileSync } from 'node:fs';
 
 // Read, not imported: Playwright's Node loader rejects bare JSON imports.
@@ -12,7 +7,6 @@ const windows = JSON.parse(readFileSync(
 
 export interface Scene { preset: string; params: Record<string, unknown> }
 
-/** The external galaxy: the shipped 'spiral' preset, seed pinned. */
 export const SPIRAL_SCENE: Scene = { preset: 'spiral', params: { seed: 628, generator: 'measured' } };
 // The reference pictures of these poses were made under the measured laws; the accepted look gives the spiral another scale.
 /** galaxyScale() of SPIRAL_SCENE; ism-poses.test.ts keeps it in step. Used only to place patches. */
@@ -38,7 +32,6 @@ export const EARTH_SCENE: Scene = MILKY_WAY_LIKE;
  * measured from the local layer, so the Sun sits 25 pc above it.
  */
 export const SUN_LAYER_PC = -51.13;
-/** The Sun on +x of the galaxy, looking in towards l = 0 along -x. */
 export const SUN_POS: [number, number, number] = [8.2 / EARTH_KPC_PER_UNIT, 0, (0.025 + SUN_LAYER_PC / 1000) / EARTH_KPC_PER_UNIT];
 /** Near clip in scene units (about 10 pc): keeps the local column. */
 export const SUN_NEAR_CLIP = 0.01 / EARTH_KPC_PER_UNIT;
@@ -47,7 +40,6 @@ export const OBS_LINEAR = {
   autoExposure: false, freezeDetectorNoise: true, motionBlurStrength: 0, displayGainMult: 1,
 };
 
-/** Quaternion [x, y, z, w] of a camera whose rows are right, down and back. */
 export function quatFromRows(m: number[]): [number, number, number, number] {
   const tr = m[0]! + m[4]! + m[8]!;
   if (tr > 0) {
@@ -86,7 +78,6 @@ export function skyQuat(lDeg: number, bDeg: number) {
 
 export interface EarthWindow { name: string; l: number; band: string; sign: number; bCentre: number; fovY: number; width: number; height: number }
 
-/** Same order and names as windows.windows() in tools/ism-distill. */
 export function earthWindows(): EarthWindow[] {
   const out: EarthWindow[] = [];
   for (const band of windows.bands) for (const sign of windows.signs) for (const l of windows.longitudes) {
@@ -99,7 +90,6 @@ export function earthWindows(): EarthWindow[] {
   return out;
 }
 
-/** Inside-disc fly poses of dust.spec.ts on the spiral preset. */
 export const INSIDE_POS: [number, number, number] = [1.9, 0, 0.012];
 export const INSIDE_LONGITUDES = [0, 90, 180, 270];
 

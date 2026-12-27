@@ -31,7 +31,6 @@ it('finds a far galaxy, and the ball the camera is locked on', () => {
   const camera = { ...defaultCamera(W, H), mode: 'fly' as const, flyPos: [0, 0, 400] as [number, number, number], flyQuat: mat3ToQuat([1, 0, 0, 0, 1, 0, 0, 0, 1]), fovYDeg: 60 };
   const far = subjectOf(camera, [], 1);
   expect(far[0]).toBeCloseTo(W / 2); expect(far[2]).toBeGreaterThan(8); expect(far[3]).toBeGreaterThan(100);
-  // The ball stands at the edge of the picture; locked on, it is the subject and the galaxy is not.
   const b = { eyeKm: [30, 0, -60] as const, radiusKm: 1, shines: false };
   expect(subjectOf({ ...camera, aim: [30, 0, 340] }, [b], 1)[0]).toBeGreaterThan(W * 0.7);
 });

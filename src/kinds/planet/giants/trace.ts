@@ -1,21 +1,15 @@
-/**
- * Where did this air come from, and what happened to it on the way? trace.py of cloud/planet-giants, line by line. Points are carried back through the kept streamfunctions
- * and seeded eddies below their grid, and gather a fading memory of what they passed: the exact solution for a dye that is carried and slowly renewed, so nothing smears
- * at any magnification. APPROXIMATE: the eddies below the grid.
- */
-import { DAY, drift, pad, table, unit, type Flow, type Run, type V3 } from './flow';
+// source: cloud/planet-giants trace.py
+import { DAY, drift, pad, table, unit, type Flow, type Run, type Vector3 } from './flow';
 import type { Kind } from './kinds';
 
 const hash = (i: number, j: number, k: number, s: number) => { let h = Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(k, 1440662683) + Math.imul(s, 1274126177) | 0; h = Math.imul(h ^ h >>> 15, 2246822519); h = Math.imul(h ^ h >>> 13, 3266489917); return (h ^ h >>> 16) >>> 0; };
 const GX = [1, -1, 1, -1, 1, -1, 1, -1, 0, 0, 0, 0], GY = [1, 1, -1, -1, 0, 0, 0, 0, 1, -1, 1, -1], GZ = [0, 0, 0, 0, 1, 1, -1, -1, 1, 1, -1, -1];
-/** Gradient noise without mean, of nearly unit spread. */
 export function noise(x: number, y: number, z: number, s: number): number {
   const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z); x -= i; y -= j; z -= k;
   const u = x * x * x * (x * (x * 6 - 15) + 10), v = y * y * y * (y * (y * 6 - 15) + 10), w = z * z * z * (z * (z * 6 - 15) + 10); let r = 0;
   for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) for (let c = 0; c < 2; c++) { const g = hash(i + a, j + b, k + c, s) % 12; r += (a ? u : 1 - u) * (b ? v : 1 - v) * (c ? w : 1 - w) * (GX[g]! * (x - a) + GY[g]! * (y - b) + GZ[g]! * (z - c)); }
   return r * 3.75;
 }
-/** Its gradient, added into `G` times `m`. */
 const G = new Float64Array(3);
 function slope(x: number, y: number, z: number, s: number, m: number): void {
   const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z); x -= i; y -= j; z -= k;
@@ -26,17 +20,14 @@ function slope(x: number, y: number, z: number, s: number, m: number): void {
   } } }
   G[0]! += m * gx * 3.75; G[1]! += m * gy * 3.75; G[2]! += m * gz * 3.75;
 }
-/** Octaves added to unit spread, whatever their number. */
 export function fbm(x: number, y: number, z: number, s: number, octaves: number, gain: number): number {
   let a = 1, v = 0, r = 0; for (let o = 0; o < octaves; o++) { r += a * noise(x, y, z, s + 101 * o); v += a * a; a *= gain; x = 2.03 * x + 17.3; y = 2.03 * y - 5.1; z = 2.03 * z + 9.7; } return r / Math.sqrt(v);
 }
-/** The two living generations of a noise: number, age, weight. Squares of the weights add to one. */
 const generations = (t: number, life: number) => [0, 1].map(h => { const g = t / life + .5 * h, n = Math.floor(g); return [2 * n + h, (g - n) * life, Math.sin(Math.PI * (g - n))] as const; });
 const LIVES = [6, 2.5, .8] as const, SIZES = [4.5e6, 1.6e6, 5e5] as const, GAINS = [.62, .55, .5] as const;
 /** Numbers for each point: cloud and dye it remembers; fresh storm cloud, turning, clearing by waves; its own turning. */
 export const FOUND = 6;
 
-/** The kept flow of one planet, ready to be asked at its last moment. */
 export class Weather {
   readonly psi: Float32Array[]; readonly fresh: Float32Array[]; readonly turning: Float32Array[]; readonly dl: number; readonly t1: number; readonly dt: number; readonly n: number; readonly stops: number[]; readonly gens: { g: ReturnType<typeof generations>; at: number[] }[];
   private readonly bands: Float64Array; private readonly eddies: (readonly [fr: number, v: number, life: number, k: number])[];
@@ -49,7 +40,6 @@ export class Weather {
     const at = (age: number) => Math.max(1, Math.min(this.n, evenly(age / this.dt)));
     const gens = (K.lives ?? LIVES).map(l => { const g = generations(this.t1, l * DAY); return { g, at: g.map(x => at(x[1])) }; }); this.stops = [...new Set(gens.flatMap(x => x.at))].sort((a, b) => a - b); this.gens = gens;
   }
-  /** Fresh storm cloud, and turning over f at 45 degrees (+ against the planet's), with ghosts. */
   private sources(p: Float32Array, t: number): [Float32Array, Float32Array] {
     const { F, run, dl } = this, ny = run.ny, nx = 2 * ny, z = new Float64Array(nx), turn = new Float32Array(ny * nx), fresh = new Float32Array(ny * nx), f45 = 2 * F.spin * Math.sin(Math.PI / 4), life = F.stormLife * DAY;
     for (let j = 0; j < ny; j++) {
@@ -57,7 +47,6 @@ export class Weather {
       for (let i = 0; i < nx; i++) { const o = p[j * nx + i]!; z[i] = ((p[j * nx + (i + 1) % nx]! + p[j * nx + (i + nx - 1) % nx]! - 2 * o) / Math.max(c, .03) ** 2 + (cn * (at(j + 1, i) - o) - cs * (o - at(j - 1, i))) / c) / (dl * F.R) ** 2; mean += z[i]! / nx; }
       for (let i = 0; i < nx; i++) turn[j * nx + i] = Math.min(Math.max(-(z[i]! - mean) * Math.sign(la) / f45, -1.5), 1.5);
     }
-    // The jets of the solver, read between the poles as they were stored.
     const u = run.u, wind = (lat: number) => { const x = (lat + Math.PI / 2) / Math.PI * (u.length - 1), i = Math.min(Math.floor(x), u.length - 2); return u[i]! + (u[i + 1]! - u[i]!) * (x - i); };
     for (const [t0, lon, lat, r, , much] of run.births) {
       if (!(t0 <= t && t0 > t - life)) continue;
@@ -83,14 +72,12 @@ export class Weather {
     }
     const o = this.o; o.vx = vx; o.vy = vy; o.vz = vz; o.lat = lat; o.lon = lon;
   }
-  /** Points (unit, three numbers each) carried back: what they found, and where they were at each of `stops`. */
   trace(P: ArrayLike<number>): { found: Float32Array; from: Float32Array } {
     const N = P.length / 3, found = new Float32Array(N * FOUND), S = this.stops.length, from = new Float32Array(N * S * 3), { F, K, n, dt: h, t1, bands: T, o } = this, fade = new Float64Array(K.eddies.length), mem = K.memory.map(m => m * DAY) as [number, number], dlt = Math.PI / 1440, W = 2 * this.run.ny + 4, t0 = this.run.t[0]!;
     const at = (A: Float32Array, g: number, f: number) => { const I = Math.floor(g), J = Math.floor(f); g -= I; f -= J; const p = J * W + I; return (1 - f) * ((1 - g) * A[p]! + g * A[p + 1]!) + f * ((1 - g) * A[p + W]! + g * A[p + W + 1]!); };
     for (let q = 0; q < N; q++) {
       let x = P[3 * q]!, y = P[3 * q + 1]!, z = P[3 * q + 2]!, sum = 0, a = 0, c0 = 0, c1 = 0, c2 = 0, c3 = 0, c4 = 0;
       for (let i = 0; i < n; i++) {
-        // Small eddies fold recent history alone.
         for (const [, , life, k] of this.eddies) fade[k] = Math.exp(-(((i + .5) * h / (1.2 * life)) ** 2));
         const tm = t1 - (i + .5) * h, k = Math.min(Math.max(Math.floor((tm - t0) / h + .5), 0), this.psi.length - 1);
         let f = (Math.asin(Math.min(Math.max(z, -1), 1)) + Math.PI / 2) / dlt, J = Math.min(Math.trunc(f), 1439); f -= J; const amp = T[3 * J + 2]! * (1 - f) + T[3 * J + 5]! * f;
@@ -108,7 +95,6 @@ export class Weather {
     }
     return { found, from };
   }
-  /** The three noises of a point, from where it was at each stop (three numbers a stop, unit). */
   noises(from: ArrayLike<number>, at: number, pxKm: number, out: Float64Array): void {
     for (let k = 0; k < 3; k++) {
       const size = SIZES[k]! * (this.K.scale ?? 1), fr = this.F.R / size, octaves = Math.trunc(Math.min(Math.max(Math.log2(size / 1e3 / pxKm), 1), 7)); let v = 0;
@@ -116,11 +102,9 @@ export class Weather {
       out[k] = v;
     }
   }
-  /** Listed spots about a point at the last moment: radius in each spot's own (99: far), and the angle round it. */
-  spots(): (P: V3, r: Float64Array, angle: Float64Array) => void {
+  spots(): (P: Vector3, r: Float64Array, angle: Float64Array) => void {
     const rows = this.F.vortices.map(([lo, la, a, st], k) => { const c = unit(lo + drift(this.F, k, this.t1), la); return { c, cc: Math.max(Math.hypot(c[0], c[1]), 1e-6), a, st, round: Math.abs(la) > 80 || a > 4e6 }; });
     return (P, r, angle) => rows.forEach(({ c, cc, a, st, round }, k) => { const m = P[0] * c[0] + P[1] * c[1] + P[2] * c[2], e = (-c[1] * P[0] + c[0] * P[1]) / cc, n = (P[2] - m * c[2]) / cc; angle[k] = round ? Math.atan2(n, e) : 0; r[k] = m > .2 ? Math.sqrt((e / st) ** 2 + n * n) * this.F.R / a : 99; });
   }
 }
-/** Rounded as numpy does: halves to the even side. */
 function evenly(x: number): number { const f = Math.floor(x), d = x - f; return d > .5 || d === .5 && f % 2 ? f + 1 : f; }

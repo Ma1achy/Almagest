@@ -3,17 +3,11 @@ import { blank, pickRows, slice } from './entries';
 export { pickRows } from './entries';
 import { addressRow, cellIndex, checkTile, compareAddress, keyOf } from '../rows';
 export { addressRow, keyOf } from '../rows';
-// The universe, asked. See interface.ts for what each question means.
-//
-// A search walks one octree: tiles of level 6 (512 Mpc wide, haloes over 1.4e15 Suns)
-// down to level 12 (8 Mpc, 4e9 Suns). A tile is opened only if the brightest galaxy its
-// haloes could hold would pass the cut at its nearest point, and only if its haloes can
-// lie in the region asked about. So a far view needs the coarse levels alone.
 import { judgeOf, SkyMean, Z_STOP, type Judge } from '../sky/mean';
 import type { Name } from '../census/chance';
 import { expansion, FURTHEST_GYR, HUBBLE_GYR } from '../census/cosmos';
 import { type Galaxy, type Path } from '../census/galaxy';
-import { BAND_NAMES, NB } from '../census/starlight';
+import { BAND_NAMES, BAND_COUNT } from '../census/starlight';
 import { mostLight } from '../address/bounds';
 import { COSMOLOGY, ETA_NOW, etaOf, growth, growth2, radiusOf, snap, zAtAge, zOfEta } from '../time/cosmology';
 import { COARSEST, sample, spacing, TIDE } from '../address/field';
@@ -29,17 +23,14 @@ import { standShares, standsPerOctant, tileMpc } from '../web/stands';
 import { FINEST, Web } from '../web/tree';
 
 const PC = 1e6;
-/** Furthest any halo is ever moved, Mpc: only for tiles whose parent is not known yet. */
-const FAR_PULL = 32;
+const FAR_PULL_MPC = 32;
 export { snap };
 const less = (a: Place, b: Place): Vec3 => [0, 1, 2].map(i => a.cell[i]! - b.cell[i]! + (a.offset[i]! - b.offset[i]!) / PC) as Vec3;
 export const placeOf = (x: Vec3): Place => ({ cell: x.map(Math.round) as Vec3, offset: x.map(v => (v - Math.round(v)) * PC) as Vec3 });
 export const mpcOf = (p: Place): Vec3 => p.cell.map((c, i) => c + p.offset[i]! / PC) as Vec3;
 export const NOW: Clock = { etaNow: ETA_NOW, s: 0, origin: { cell: [0, 0, 0], offset: [0, 0, 0] } };
 
-/** A halo has gathered its matter to 200 times the mean: so many times nearer than it lay at the start. */
 const DENSER = 200 ** (1 / 3);
-/** Largest mass a tile's haloes can have. */
 const topOf = (level: number) => level <= COARSEST ? 6e15 : level <= FINEST ? massOfRung(level, 2) * 3.2 : level === FINEST + 1 ? 1.6e13 : LEAST[level - FINEST - 2]!;
 const moments = new Map<number, Moment>();
 function momentOf(eta: number): Moment {
@@ -48,19 +39,15 @@ function momentOf(eta: number): Moment {
   return m;
 }
 
-/** Light of one member, kept while its time stays. */
-interface Lit { slots: number[]; name: Name; at: Vec3; speed: Vec3; halo: number; light: Float32Array; bytes: Uint8Array; stars: number; /** How far its light reaches, comoving Mpc. */ reach: number }
+interface Lit { slots: number[]; name: Name; at: Vec3; speed: Vec3; halo: number; light: Float32Array; bytes: Uint8Array; stars: number; reachMpc: number }
 interface Family { eta: number; least: number; lit: Lit[] }
 
-/** How far from its centre a family can reach, comoving Mpc: its shell of early matter, less what growth D has drawn in, or its satellites. */
-const familyReach = (mass: number, D: number) => 1.5 + radiusOf(mass) * 1.3 * Math.max(0.08, 1 - D);
+const familyReachMpc = (mass: number, D: number) => 1.5 + radiusOf(mass) * 1.3 * Math.max(0.08, 1 - D);
 
-/** Which of n workers owns a tile: everything below one tile of level 7 stays together. */
 const part = (level: number, c: Vec3, n: number) => { const d = 2 ** Math.max(0, level - TIDE), [x, y, z] = c.map(v => Math.floor(v / d)) as Vec3; return (((x * 5 + y * 3 + z + (level < TIDE ? 1 : 0)) % n) + n) % n; };
 
-/** A test on where and how bright. */
 interface Region {
-  /** Distance range, axis and opening from `from`. */ from: Vec3; axis: Vec3; cos: number; near: number; far: number;
+    from: Vec3; axis: Vec3; cos: number; near: number; far: number;
   clock: Clock & Pick<Cone, 'eyeRadiusMpc'>; aCam: number; share?: [number, number]; trace?: Trace;
 }
 const wide = (box: ArrayLike<number>, o: number, from: Vec3) => {
@@ -69,7 +56,6 @@ const wide = (box: ArrayLike<number>, o: number, from: Vec3) => {
   for (let a = 0; a < 3; a++) { const lo = box[o + a]! - from[a]!, hi = box[o + a + 3]! - from[a]!, h = (hi - lo) / 2; c[a] = (lo + hi) / 2; r += h * h; const d = lo > 0 ? lo : hi < 0 ? -hi : 0; near += d * d; }
   return { near: Math.sqrt(near), mid: c, radius: Math.sqrt(r) };
 };
-/** Could a box hold anything of the region? */
 function meets(g: Region, box: ArrayLike<number>, o: number, more: number) {
   if (!(box[o]! <= box[o + 3]!)) return false;
   const w = wide(box, o, g.from), R = w.radius + more, d = Math.hypot(...w.mid);
@@ -81,22 +67,17 @@ function meets(g: Region, box: ArrayLike<number>, o: number, more: number) {
 
 export interface Found { t: HostTile; i: number; l: Lit; x: Vec3; eta: number; z: number; a: number; rank: number; order: number }
 export const LIT_BYTES = 260;
-/** What one question did with the tiles, and what it met that is too faint for it. */
 export interface Trace { asked: Map<string, LatticeCell>; made: Set<string>; late: Set<string>; missed: Found[]; faint: Found[] }
-/** A galaxy is in view while any of its light is: out to this many half-light radii (99 % of a disc, 90 % of a spheroid). */
 const REACH_OF_LIGHT = 6;
-/** Is a thing at p (distance r, reaching `size`) inside a cone? */
 const inCone = (px: number, py: number, pz: number, r: number, size: number, axis: Vec3, cos: number, open: number) => {
   if (cos <= -1 || r <= size) return true;
   const c = (px * axis[0] + py * axis[1] + pz * axis[2]) / r;
   return c >= cos || Math.acos(Math.max(-1, c)) - Math.asin(size / r) <= open;
 };
-/** Steps of distance in the brightness table: 10 kpc to 15 Gpc. */
-const STEPS = 180, D0 = 0.01, LN_RATIO = Math.log(1.5e6) / STEPS, RATIO = Math.exp(LN_RATIO);
-/** How far (Mpc) and how much (radians) a camera may move before the tree is walked again. */
-const SLACK = 0.25, TURN = 0.05;    // a narrow view gets no more room than its own width, or its cone would be mostly room
+const STEPS = 180, D0_MPC = 0.01, LN_RATIO = Math.log(1.5e6) / STEPS, RATIO = Math.exp(LN_RATIO);
+const SLACK_MPC = 0.25, TURN_RAD = 0.05;
 
-export interface Options { seed?: number; causes?: Path['causes']; /** Bytes for haloes and light, and for the fields they are made from. */ hostRoom?: number; fieldRoom?: number }
+export interface Options { seed?: number; causes?: Path['causes'];   hostRoom?: number; fieldRoom?: number }
 
 export class Sky implements Catalogue {
   readonly cosmology = COSMOLOGY;
@@ -106,12 +87,9 @@ export class Sky implements Catalogue {
   private hostBytes = 0; private litBytes = 0;
   private changes = new Map<string, Edit>();
   private readonly seed: number; private readonly room: number;
-  /** Tiles a search wanted and was not allowed to make. */
   private missing = 0;
   constructor(private readonly o: Options = {}) { this.seed = o.seed ?? 1; this.room = o.hostRoom ?? 26e6; this.web = new Web(this.seed, o.fieldRoom ?? 30e6); }
 
-  // --- tiles -------------------------------------------------------------------
-  /** A tile's fields, for the matter between the galaxies (kinds/early/web/map.ts). */
   knot(level: number, cell: Vec3) { return this.web.knot(level, cell); }
   hosts(level: number, cell: Vec3): HostTile {
     const k = `${level}/${cell[0]}/${cell[1]}/${cell[2]}`, old = this.tiles.get(k);
@@ -128,19 +106,16 @@ export class Sky implements Catalogue {
   }
   private touch(k: string, t: HostTile) { this.tiles.delete(k); this.tiles.set(k, t); }
 
-  /** Tiles that may matter, coarse first. `deepest(near)`: finest level worth opening at that distance. */
   private *walk(g: Region, deepest: (near: number) => number, make: boolean): Generator<HostTile> {
     for (const x of g.from) { cellIndex(Math.floor((x - g.far) / spacing(DEEPEST))); cellIndex(Math.floor((x + g.far) / spacing(DEEPEST))); }
-    const h = spacing(COARSEST) * TILE, reach = g.far + FAR_PULL, lo = g.from.map(v => Math.floor((v - reach) / h)), hi = g.from.map(v => Math.floor((v + reach) / h));
+    const h = spacing(COARSEST) * TILE, reach = g.far + FAR_PULL_MPC, lo = g.from.map(v => Math.floor((v - reach) / h)), hi = g.from.map(v => Math.floor((v + reach) / h));
     const box = new Float64Array(6), stack: [number, Vec3][] = [];
-    // a family reaches past its halo: satellites, and before today all that is still to fall in
-    const more = (level: number, near: number) => familyReach(topOf(level), growth(this.zNear(g, near)));
+    const more = (level: number, near: number) => familyReachMpc(topOf(level), growth(this.zNear(g, near)));
     for (let x = lo[0]!; x <= hi[0]!; x++) for (let y = lo[1]!; y <= hi[1]!; y++) for (let z = lo[2]!; z <= hi[2]!; z++) {
       const c: Vec3 = [x, y, z];
-      for (let a = 0; a < 3; a++) { box[a] = c[a]! * h - FAR_PULL; box[a + 3] = (c[a]! + 1) * h + FAR_PULL; }
+      for (let a = 0; a < 3; a++) { box[a] = c[a]! * h - FAR_PULL_MPC; box[a + 3] = (c[a]! + 1) * h + FAR_PULL_MPC; }
       if (meets(g, box, 0, 0) && deepest(wide(box, 0, g.from).near) >= COARSEST) stack.push([COARSEST, c]);
     }
-    // near tiles last on the stack, so first out
     stack.sort((a, b) => Math.hypot(...b[1].map((v, i) => (v + 0.5) * h - g.from[i]!)) - Math.hypot(...a[1].map((v, i) => (v + 0.5) * h - g.from[i]!)));
     while (stack.length) {
       const [level, cell] = stack.pop()!, k = `${level}/${cell[0]}/${cell[1]}/${cell[2]}`;
@@ -163,23 +138,20 @@ export class Sky implements Catalogue {
     }
   }
   private zNear(g: Region, near: number) {
-    // the latest time seen at that distance or beyond: nearest to the origin of the clock
     if (!g.clock.s) return this.zAt(g.clock.etaNow);
     const o = less(g.clock.origin, placeOf(g.from)), d = Math.hypot(...o);
     return this.zAt(g.clock.etaNow - g.clock.s * Math.max(0, d < 1e-6 ? near : near - d > 0 ? near - d : 0));
   }
   private zAt(eta: number) { return momentOf(snap(Math.max(60, eta))).z; }
 
-  // --- one halo at the time the clock shows -------------------------------------
-  /** Place (Mpc) and moment of host i as the clock shows it. */
-  private seen(t: HostTile, i: number, clock: Clock, out: Vec3): Moment | null {
+  private seen(t: HostTile, i: number, clock: Clock, outMpc: Vec3): Moment | null {
     let m = momentOf(snap(clock.etaNow)), eta = clock.etaNow;
     const o = clock.s ? less(clock.origin, { cell: t.corner, offset: [0, 0, 0] }) : null;
     for (let pass = 0; ; pass++) {
       const u = m.D - 1, v = growth2At(m) - D2_NOW;
-      for (let a = 0; a < 3; a++) out[a] = t.at[3 * i + a]! + t.pull[3 * i + a]! * u + t.pull2[3 * i + a]! * v;
+      for (let a = 0; a < 3; a++) outMpc[a] = t.at[3 * i + a]! + t.pull[3 * i + a]! * u + t.pull2[3 * i + a]! * v;
       if (!o || pass === 3) break;
-      eta = clock.etaNow - clock.s * Math.hypot(out[0] - o[0], out[1] - o[1], out[2] - o[2]);
+      eta = clock.etaNow - clock.s * Math.hypot(outMpc[0] - o[0], outMpc[1] - o[1], outMpc[2] - o[2]);
       if (eta < 60) return null;
       const next = momentOf(snap(eta));
       if (next === m) break;
@@ -191,11 +163,9 @@ export class Sky implements Catalogue {
   private nameOf(t: HostTile, i: number): Name { return { hi: t.name[2 * i]!, lo: t.name[2 * i + 1]! }; }
   private addressOf(t: HostTile, i: number, slots: number[]): Address { return { level: t.level, cell: [t.lattice[3 * i]!, t.lattice[3 * i + 1]!, t.lattice[3 * i + 2]!], path: [t.slot[i]!, ...slots] }; }
   private velocity(t: HostTile, i: number, m: Moment): Vec3 {
-    // dx/dt of the two pulls: comoving km/s times a
     const z2 = m.z >= 0 ? Math.max(0, m.z - 0.01) : Math.max(-0.99, m.z - 0.01), z1 = m.z + 0.01, dt = (momentAt(z2).t - momentAt(z1).t), k = m.a * 977.792 / dt, d1 = growth(z2) - growth(z1), d2 = growth2(z2) - growth2(z1);
     return [0, 1, 2].map(a => k * (t.pull[3 * i + a]! * d1 + t.pull2[3 * i + a]! * d2)) as Vec3;
   }
-  /** Members of host i down to halo mass `least`, with their light. Kept until its time changes. */
   private light(t: HostTile, i: number, m: Moment, eta: number, least: number): Lit[] {
     let kept = this.families.get(t);
     if (!kept) this.families.set(t, kept = new Map());
@@ -218,7 +188,7 @@ export class Sky implements Catalogue {
     if (!g) return null;
     const bytes = new Uint8Array(ENTRY_BYTES), light = Float32Array.from(BAND_NAMES, b => g.seen[b]);
     packEntry(g, new DataView(bytes.buffer), 0, g.disturbed > 0.3);
-    return { slots: q.slots, name: q.name, at: q.at, speed: this.speedOf(q, m, base), halo: q.from ? q.from.halo : g.halo, light, bytes, stars: g.stars, reach: REACH_OF_LIGHT * g.radius * (1 + g.z) / 1000 };
+    return { slots: q.slots, name: q.name, at: q.at, speed: this.speedOf(q, m, base), halo: q.from ? q.from.halo : g.halo, light, bytes, stars: g.stars, reachMpc: REACH_OF_LIGHT * g.radius * (1 + g.z) / 1000 };
   }
   private speedOf(q: Member, m: Moment, base: Vec3): Vec3 {
     if (!q.from) return base;
@@ -231,17 +201,14 @@ export class Sky implements Catalogue {
     return !e ? g : e.hide ? null : { ...g, ...e.set };
   }
 
-  // --- the two searches -----------------------------------------------------------
   private need: { key: string; table: Float64Array } | undefined;
-  /** For steps of distance (STEPS of them, in equal ratios from 10 kpc), the lightest halo (log10) that could pass the cut there. */
   private needFor(g: Region, judge: Judge, cut: Cut): Float64Array {
-    // the clock's origin is only known to a whole Mpc here, so that a small move keeps the table
     const off = g.clock.s ? Math.ceil(Math.hypot(...less(g.clock.origin, placeOf(g.from)))) : 0;
     const key = [off, g.clock.etaNow, g.clock.s, g.aCam, judge.cut, judge.flux, cut.bandWeights].join();
     if (this.need?.key === key) return this.need.table;
-    const table = new Float64Array(STEPS + 1), top = new Float64Array(NB), aCam = g.aCam;
+    const table = new Float64Array(STEPS + 1), top = new Float64Array(BAND_COUNT), aCam = g.aCam;
     for (let i = 0; i <= STEPS; i++) {
-      const d = D0 * RATIO ** i, d1 = d * RATIO, near = off > d1 ? off - d1 - 1 : off ? Math.max(0, d - off) : d, far = d1 + off;
+      const d = D0_MPC * RATIO ** i, d1 = d * RATIO, near = off > d1 ? off - d1 - 1 : off ? Math.max(0, d - off) : d, far = d1 + off;
       const zs = g.clock.s ? [near, (near + far) / 2, far].map(x => this.zAt(g.clock.etaNow - g.clock.s * Math.max(0, x))) : [this.zAt(g.clock.etaNow)];
       let l = 9.2;
       for (; l < 15.7; l += 0.2) if (zs.some(z => {
@@ -255,13 +222,12 @@ export class Sky implements Catalogue {
     this.need = { key, table };
     return table;
   }
-  /** What could pass from anywhere within `slack` Mpc of g.from. Candidates only: `finish` decides. */
-  private candidates(g: Region, judge: Judge | null, cut: Cut, leastHalo: number, make: boolean, slack: number,
+  private candidates(g: Region, judge: Judge | null, cut: Cut, leastHalo: number, make: boolean, slackMpc: number,
     cell?: (key: LatticeCell, galaxies: FarEntries) => void): Found[] {
     this.trim(); this.missing = 0;
     const madeBefore = this.web.made, found: Found[] = [];
     try {
-      for (const { tile, rows } of this.byTile(g, judge, cut, leastHalo, make, slack)) {
+      for (const { tile, rows } of this.byTile(g, judge, cut, leastHalo, make, slackMpc)) {
         if (cell) {
           cell({ level: tile.level, cell: tile.cell }, this.finish(rows, g, judge));
           this.trim();
@@ -272,27 +238,24 @@ export class Sky implements Catalogue {
     }
     return found;
   }
-  /** The candidates of one tile after another; an empty list where it has none. */
   private *byTile(g: Region, judge: Judge | null, cut: Cut, leastHalo: number, make: boolean, slack: number) {
     const x: Vec3 = [0, 0, 0], minCos = g.cos, open = Math.acos(minCos), floor = Math.log10(Math.max(1, leastHalo));
     const table = judge ? this.needFor(g, judge, cut) : null;
-    const needAt = (d: number) => table ? table[Math.max(0, Math.min(STEPS, Math.floor(Math.log(Math.max(D0, d) / D0) / LN_RATIO)))]! : floor;
+    const needAt = (d: number) => table ? table[Math.max(0, Math.min(STEPS, Math.floor(Math.log(Math.max(D0_MPC, d) / D0_MPC) / LN_RATIO)))]! : floor;
     const reach = new Float64Array(DEEPEST + 1);
-    for (let level = COARSEST; level <= DEEPEST; level++) { const l = Math.log10(topOf(level)); if (!table) reach[level] = l > floor ? Infinity : 0; else for (let i = 0; i <= STEPS; i++) if (table[i]! <= l) reach[level] = D0 * RATIO ** (i + 1); }
+    for (let level = COARSEST; level <= DEEPEST; level++) { const l = Math.log10(topOf(level)); if (!table) reach[level] = l > floor ? Infinity : 0; else for (let i = 0; i <= STEPS; i++) if (table[i]! <= l) reach[level] = D0_MPC * RATIO ** (i + 1); }
     const g2 = { ...g, far: Math.min(g.far, Math.max(...reach)) }, deepest = (near: number) => { let l = 0; for (let q = COARSEST; q <= DEEPEST; q++) if (reach[q]! > near - slack) l = q; return l; };
     for (const t of this.walk(g2, deepest, make)) {
       const found: Found[] = [];
       const c: Vec3 = [t.corner[0] - g.from[0], t.corner[1] - g.from[1], t.corner[2] - g.from[2]];
-      // heaviest first: once one is too light to be seen even at the tile's nearest point, so are the rest
-      const lightest = needAt(wide(t.box, 0, g.from).near - slack - familyReach(t.top, 0));
+      const lightest = needAt(wide(t.box, 0, g.from).near - slack - familyReachMpc(t.top, 0));
       for (let i = 0; i < t.count; i++) {
         const logM = t.logM[i]!;
         if (logM < lightest) break;
         const m = this.seen(t, i, g.clock, x);
         if (!m || m.z > Z_STOP) continue;
         const px = x[0] + c[0], py = x[1] + c[1], pz = x[2] + c[2], d = Math.sqrt(px * px + py * py + pz * pz);
-        // everything of the family lies within its shell of early matter
-        const spread = slack + familyReach(10 ** logM, m.D);
+        const spread = slack + familyReachMpc(10 ** logM, m.D);
         if (d - spread > g.far || d + spread < g.near) continue;
         const least = needAt(d - spread);
         if (logM < least) continue;
@@ -300,7 +263,7 @@ export class Sky implements Catalogue {
         const ratio = g.clock.s ? Math.min(1, m.a / g.aCam) : 1, eta = snapOf(m), dim = g.aCam * Math.max(1, g.aCam / m.a);
         for (const l of this.light(t, i, m, eta, Math.max(10 ** least, LEAST[2]!))) {
           const lx = px + l.at[0], ly = py + l.at[1], lz = pz + l.at[2], r = Math.sqrt(lx * lx + ly * ly + lz * lz), close = Math.max(1e-6, r - slack);
-          if (r + slack < g.near || close > g.far || !inCone(lx, ly, lz, r, 2 * slack + l.reach, g.axis, minCos, open)) continue;
+          if (r + slack < g.near || close > g.far || !inCone(lx, ly, lz, r, 2 * slack + l.reachMpc, g.axis, minCos, open)) continue;
           const dimmer = judge ? !(judge.of(l.light, 0, ratio * (slack ? 1.0005 : 1), close * dim, m.z) <= judge.cut + (slack ? 0.01 : 0)) : l.halo < leastHalo;
           if (dimmer && !g.trace) continue;
           (dimmer ? g.trace!.missed : found).push({ t, i, l, x: [x[0] + l.at[0], x[1] + l.at[1], x[2] + l.at[2]], eta, z: m.z, a: m.a, rank: 0, order: 0 });
@@ -309,20 +272,18 @@ export class Sky implements Catalogue {
       yield { tile: t, rows: found };
     }
   }
-  /** Exact test of candidates, order, and the arrays. */
   private finish(all: Found[], g: Region, judge: Judge | null): FarEntries {
     const found: Found[] = [], open = Math.acos(g.cos);
     const candidates = g.trace ? all.concat(g.trace.missed.splice(0)) : all;
     for (let index = 0; index < candidates.length; index++) {
       const f = candidates[index]!;
       const c = f.t.corner, lx = f.x[0] + (c[0] - g.from[0]), ly = f.x[1] + (c[1] - g.from[1]), lz = f.x[2] + (c[2] - g.from[2]), r = Math.max(1e-6, Math.sqrt(lx * lx + ly * ly + lz * lz));
-      if (r < g.near || r > g.far || !inCone(lx, ly, lz, r, f.l.reach + (g.clock.eyeRadiusMpc ?? 0), g.axis, g.cos, open)) continue;
+      if (r < g.near || r > g.far || !inCone(lx, ly, lz, r, f.l.reachMpc + (g.clock.eyeRadiusMpc ?? 0), g.axis, g.cos, open)) continue;
       const rank = judge ? judge.of(f.l.light, 0, g.clock.s ? Math.min(1, f.a / g.aCam) : 1, r * g.aCam * Math.max(1, g.aCam / f.a), f.z) : f.l.halo;
       const order = Math.fround(judge?.flux ? 10 ** (-0.4 * rank) : rank);
       if (judge && !(rank <= judge.cut)) { g.trace?.faint.push({ ...f, rank, order }); continue; }
       if (index < all.length) found.push({ ...f, rank, order });
     }
-    // brightest first; ties by name, so the order never depends on how it was found
     found.sort((a, b) => (judge && !judge.flux ? a.order - b.order : b.order - a.order) || a.l.name.hi - b.l.name.hi || a.l.name.lo - b.l.name.lo
       || compareAddress(this.addressOf(a.t, a.i, a.l.slots), this.addressOf(b.t, b.i, b.l.slots)));
     return this.pack(found, judge);
@@ -334,7 +295,7 @@ export class Sky implements Catalogue {
       for (let a = 0; a < 3; a++) { const w = Math.round(f.x[a]!); cell[a] = w + f.t.corner[a]!; off[a] = f.x[a]! - w; }
       out.set(f.l.bytes, n * ENTRY_BYTES);
       placeEntry(view, n * ENTRY_BYTES, cell, off, f.z, judge ? fadeOf(f.rank, judge.cut) : 1);
-      e.name[2 * n] = f.l.name.hi; e.name[2 * n + 1] = f.l.name.lo; e.light.set(f.l.light, NB * n);
+      e.name[2 * n] = f.l.name.hi; e.name[2 * n + 1] = f.l.name.lo; e.light.set(f.l.light, BAND_COUNT * n);
       e.rank[n] = f.order; e.eta[n] = f.eta; e.offset.set(off, 3 * n); e.velocity.set(f.l.speed, 3 * n);
       const o = 7 * n; e.address[o] = f.t.level; for (let a = 0; a < 3; a++) e.address[o + 1 + a] = f.t.lattice[3 * f.i + a]!;
       e.address[o + 4] = f.t.slot[f.i]!; e.address[o + 5] = f.l.slots[0] ?? -1; e.address[o + 6] = f.l.slots[1] ?? -1;
@@ -344,16 +305,14 @@ export class Sky implements Catalogue {
   private last: { key: string; from: Vec3; axis: Vec3; cos: number; aCam: number; all: Found[]; missing: number } | undefined;
   private scaleAt(clock: Clock, p: Place) { const d = Math.hypot(...less(p, clock.origin)); return momentOf(snap(Math.max(60, clock.etaNow - clock.s * d))).a; }
 
-  /** The whole answer at once, for callers in the same thread. After a small move only the candidates of the last answer are looked at. */
   look(c: Cone, max = Infinity): FarEntries {
     const g = this.regionOf(c), judge = judgeOf(c.cut);
     const key = [c.etaNow, c.s, c.eyeRadiusMpc, ...c.origin.cell, ...c.origin.offset, ...c.chi, judge.cut, judge.flux, c.cut.bandWeights, c.share].join(), old = this.last;
     const turned = (a: Vec3, b: Vec3) => Math.acos(Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]));
-    // the opening may close, turn or both, as long as it stays within the wider one
-    const near = old && old.key === key && Math.hypot(...g.from.map((v, i) => v - old.from[i]!)) <= SLACK && Math.abs(old.aCam / g.aCam - 1) < 4e-4
+    const near = old && old.key === key && Math.hypot(...g.from.map((v, i) => v - old.from[i]!)) <= SLACK_MPC && Math.abs(old.aCam / g.aCam - 1) < 4e-4
       && (old.cos <= -1 || Math.acos(g.cos) + turned(g.axis, old.axis) <= Math.acos(old.cos));
     if (!near || old.missing) {
-      const open = Math.acos(g.cos), cos = g.cos <= -1 ? -1 : Math.cos(Math.min(Math.PI, open + Math.min(TURN, Math.max(0.002, open)))), all = this.candidates({ ...g, cos }, judge, c.cut, 0, !c.heldOnly, Math.max(SLACK, c.eyeRadiusMpc ?? 0));
+      const open = Math.acos(g.cos), cos = g.cos <= -1 ? -1 : Math.cos(Math.min(Math.PI, open + Math.min(TURN_RAD, Math.max(0.002, open)))), all = this.candidates({ ...g, cos }, judge, c.cut, 0, !c.heldOnly, Math.max(SLACK_MPC, c.eyeRadiusMpc ?? 0));
       this.last = { key, from: g.from, axis: g.axis, cos, aCam: g.aCam, all, missing: this.missing };
     }
     this.missing = this.last!.missing;
@@ -364,7 +323,6 @@ export class Sky implements Catalogue {
     const l = Math.hypot(...c.axis);
     return { from: mpcOf(c.apex), axis: c.axis.map(v => v / l) as Vec3, cos: c.cosHalf, near: c.chi[0], far: c.chi[1], clock: c, aCam: this.scaleAt(c, c.apex), share: c.share };
   }
-  /** Other questions may come between two parts: nothing here is shared with them but the tiles. */
   *stream(c: Cone, trace?: Trace): Generator<FarEntries> {
     const g = { ...this.regionOf(c), trace }, judge = judgeOf(c.cut);
     this.trim();
@@ -378,12 +336,10 @@ export class Sky implements Catalogue {
   *haloes(at: Place, radius: number, clock: Clock, least: number, share?: [number, number]): Generator<Haloes> {
     const g: Region = { from: mpcOf(at), axis: [0, 0, 1], cos: -1, near: 0, far: radius, clock, aCam: 1, share }, x: Vec3 = [0, 0, 0];
     this.trim();
-    // Level by level. The fields of a level are made anew for the one below it, an eighth more work, and the heavy ones are all there first.
     for (let level = COARSEST; level <= DEEPEST && (level === COARSEST || topOf(level) > least); level++) for (const t of this.walk(g, () => level, true)) {
       if (t.level !== level) continue;
       const cell: number[] = [], offset: number[] = [], name: number[] = [], address: number[] = [], logMass: number[] = [];
       for (let i = 0; i < t.count; i++) {
-        // haloes only grow: one too light today was too light before
         if (10 ** t.logM[i]! < least) break;
         const m = this.seen(t, i, clock, x), mass = m && m.z <= Z_STOP ? this.pathOf(t, i).mass(m.z) : 0;
         if (!(mass >= least) || Math.hypot(...x.map((v, a) => v + t.corner[a]! - g.from[a]!)) > radius) continue;
@@ -449,7 +405,6 @@ export class Sky implements Catalogue {
     }
   }
 
-  // --- by address -----------------------------------------------------------------
   private hostAt(at: Address): { t: HostTile; i: number } | null {
     at.cell.forEach(cellIndex);
     const t = this.hosts(at.level, at.cell.map(c => Math.floor(c / TILE)) as Vec3);
@@ -482,7 +437,6 @@ export class Sky implements Catalogue {
     const h = this.hostAt(at);
     if (!h) return null;
     const m = momentOf(snap(eta)), all = family(this.nameOf(h.t, h.i), this.pathOf(h.t, h.i), m, LEAST[2]!), mine = at.path.slice(1), key = mine.join();
-    // its own fall into its host, or the next to fall into it
     let best: Member | undefined, other: number[] = mine.slice(0, -1);
     if (mine.length) best = all.find(q => q.slots.join() === key);
     else for (const q of all) if (q.slots.length === 1 && q.from!.ratio > 0.05 && (!best || q.from!.merges < best.from!.merges)) { best = q; other = q.slots; }
@@ -506,17 +460,13 @@ export class Sky implements Catalogue {
   }
   edits(list: Edit[]) { this.changes = new Map(list.map(e => [keyOf(e.at), e])); this.families.clear(); this.litBytes = 0; this.last = undefined; }
 
-  // --- matter -----------------------------------------------------------------------
-  /** Matter over the mean at a place, smoothed over about 4 Mpc: how much the early matter now there was squeezed. */
   densityAt(x: Vec3, D = 1, tile?: PullTile): number { return this.squeezed(x, D, tile).density; }
-  /** Density, and the change of length along the three axes of the squeezing, least first. */
   squeezed(x: Vec3, D = 1, tile: PullTile = cell => this.web.knot(TIDE, cell).total) {
     return squeeze(tile, x, D);
   }
   shapeAt(x: Vec3, D = 1, tile?: PullTile) { return this.squeezed(x, D, tile).shape; }
   async density(key: LatticeCell, eta: number) {
     const h = spacing(key.level), D = momentOf(snap(eta)).D, out = new Float32Array(TILE ** 3), step = key.level > 8 ? 4 : key.level === 8 ? 2 : 1, n = TILE / step;
-    // finer tiles than the smoothing are filled in blocks
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) {
       const v = this.densityAt([i, j, k].map((c, a) => (key.cell[a]! * TILE + (c + 0.5) * step) * h) as Vec3, D);
       for (let a = 0; a < step; a++) for (let b = 0; b < step; b++) out.fill(v, ((i * step + a) * TILE + j * step + b) * TILE + k * step, ((i * step + a) * TILE + j * step + b) * TILE + (k + 1) * step);
@@ -528,9 +478,7 @@ export class Sky implements Catalogue {
   sampleAt(k: number) { return this.sky.sampleAt(k, this.seed); }
   mean(cut: Cut, distance?: number) { return this.sky.mean(cut, this.seed, distance); }
 
-  // --- search by properties ------------------------------------------------------------
   async pick(wish: Wish, near: Place = NOW.origin): Promise<Address> { const a = this.search(wish, near, 1)[0]; if (!a) throw new RangeError('Nothing like that within reach'); return a; }
-  /** Nearest galaxies that keep a wish, in shells outwards. */
   search(w: Wish, near: Place, many: number): Address[] {
     const eta = snap(w.eta ?? ETA_NOW), m = momentOf(eta), clock: Clock = { etaNow: eta, s: 0, origin: NOW.origin }, reach = w.reach ?? 400, out: Address[] = [], from = mpcOf(near);
     const inside = (v: number, r?: [number, number]) => !r || (v >= r[0] && v <= r[1]);
@@ -572,12 +520,10 @@ export class Sky implements Catalogue {
     return out;
   }
   private distanceTo(e: FarEntries, i: number, x: Vec3) { const v = new DataView(e.gpu); return Math.hypot(...x.map((q, a) => v.getInt32(i * ENTRY_BYTES + 4 * a, true) + e.offset[3 * i + a]! - q)); }
-  /** Stars of an entry, from its record. */
   private starsOf(e: FarEntries, i: number) { return this.recordNow(addressRow(e, i), e.eta[i]!).galaxy.stars; }
 
-  // --- tiles in and out -------------------------------------------------------------------
   async tile(key: LatticeCell): Promise<HaloTile> {
-    const t = this.hosts(key.level, key.cell), n = t.count, cell = new Int32Array(3 * n), offset = new Float32Array(3 * n), growthPath = new Float32Array(n * KNOTS.length), bound = new Float32Array(KNOTS.length), top = new Float64Array(NB);
+    const t = this.hosts(key.level, key.cell), n = t.count, cell = new Int32Array(3 * n), offset = new Float32Array(3 * n), growthPath = new Float32Array(n * KNOTS.length), bound = new Float32Array(KNOTS.length), top = new Float64Array(BAND_COUNT);
     for (let i = 0; i < 3 * n; i++) { const w = Math.round(t.at[i]!); cell[i] = cellIndex(w + t.corner[i % 3]!); offset[i] = t.at[i]! - w; }
     for (let i = 0; i < n; i++) { const p = this.pathOf(t, i); for (let k = 0; k < KNOTS.length; k++) growthPath[i * KNOTS.length + k] = Math.log10(p.mass(KNOTS[k]!)); }
     if (n) for (let k = 0; k < KNOTS.length; k++) for (const fell of [false, true]) { mostLight(t.logM[0]!, KNOTS[k]!, fell, top); for (const v of top) bound[k] = Math.max(bound[k]!, v); }
@@ -606,7 +552,6 @@ export class Sky implements Catalogue {
     }
   }
   cost() { return { bytes: this.hostBytes + this.litBytes + this.web.bytes, tiles: this.web.made, seconds: this.web.seconds }; }
-  /** Drop the fields and lights, keep the haloes: for timing. */
   forget(all = false) { this.last = undefined; this.web.forget(); this.families.clear(); this.litBytes = 0; if (all) { this.tiles.clear(); this.hostBytes = 0; } }
 }
 

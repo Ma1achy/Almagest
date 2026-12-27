@@ -1,4 +1,3 @@
-//! Depth and light of single pixels of the 5 degree view, to hold beside the old program's. rays [smooth]
 use hole_disc::{light, model::{Disc, Record}, ray::{Eye, DEPTH, STEP}};
 fn main() {
     let mut r = Record::thin(); let smooth = std::env::args().any(|a| a == "smooth"); if smooth { r.sig = [0.0, 0.0]; r.sig_t = [0.0, 0.0]; r.hump = 0.0; r.tear = 0.0; }

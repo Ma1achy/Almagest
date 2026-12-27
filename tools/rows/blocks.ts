@@ -1,4 +1,3 @@
-/** Which table's constants stand in which shader. write.mjs writes them there; tests/unit/engine/memory/shader-rows.test.ts holds them to the declarations. */
 import type { Table } from '../../src/engine/memory/table';
 import { GasParams } from '../../src/makers/galaxy/physics/dust/gas/rows';
 import { BodyRows, CapRows, CraftRows, PieceRows } from '../../src/kinds/nebula/crafted/gpu';

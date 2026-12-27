@@ -1,4 +1,4 @@
-struct Tile { from_: vec2i, wide: u32, piece: u32 }     // the tile's first texel, which may lie before the page; its width; the piece's first texel in it, two halves
+struct Tile { from_: vec2i, wide: u32, piece: u32 }
 @group(0) @binding(6) var<uniform> tile: Tile;
 @compute @workgroup_size(8, 8) fn tiles(@builtin(global_invocation_id) g0: vec3u) {
   let g = g0.xy + vec2u(tile.piece & 0xffffu, tile.piece >> 16u); if (g.x >= tile.wide || g.y >= tile.wide) { return; }

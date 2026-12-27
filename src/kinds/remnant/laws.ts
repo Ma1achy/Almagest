@@ -6,15 +6,15 @@ import { HA_PER_PHOTON, KMS, blastRadius, shellTime } from '../../makers/galaxy/
 
 export { HA_PER_PHOTON, blastRadius, shellTime };
 const PC_CM = 3.0857e18;
-/** Core collapses per Msun formed: Kroupa's mass function, 8-100 Msun [M, pop.py]. */
+// source: Kroupa IMF 8-100 Msun (pop.py)
 export const CC_PER_MSUN = 0.0105;
 /** Stars of 8-100 Msun die between these ages, Myr [U]. */
 export const CC_FROM = 3, CC_UNTIL = 40;
-/** Type Ia per core collapse in a galaxy like the Milky Way [M]. */
+// source: Milky Way Type Ia / core-collapse rate
 export const IA_PER_CC = 0.2;
-/** Share of core collapses outside older cavities, which alone make an optical shell. Published: 6-50 %; the notes use 40-50 %. */
+// source: ESTIMATE, published 6-50% (notes 40-50%)
 export const OUTSIDE = 0.45;
-/** A shock slower than this no longer shows in optical lines [A]. */
+// source: ESTIMATE, optical shock floor
 export const OPTICAL_KMS = 70;
 /** Wolf-Rayet stars per Msun/yr and the share of them with a ring. */
 export const WR_PER_SFR = 700, WR_RINGS = 0.31;
@@ -24,7 +24,6 @@ export function blastSpeed(t: number, n: number, E = 1, M = 1.4) {
   const h = 1e-3 * t, at = (x: number) => blastRadius(x, n, E, M);
   return t > shellTime(n, E) ? 2 / 7 * at(t) / t * KMS : (at(t) - at(t - h)) / h * KMS;
 }
-/** Age at which the mean shock falls to OPTICAL_KMS. */
 export function opticalUntil(n: number, E = 1) {
   const ts = shellTime(n, E), v = blastSpeed(1.0001 * ts, n, E);
   return v <= OPTICAL_KMS ? ts : ts * (v / OPTICAL_KMS) ** (7 / 5);
@@ -32,16 +31,12 @@ export function opticalUntil(n: number, E = 1) {
 /** H-beta of a cooling shock into gas of density n at v km/s, erg/s/cm^2 (Dopita & Sutherland 1996). */
 export const shockHbeta = (v: number, n: number) => (7.44e-6 * (v / 100) ** 2.41 + (v > 150 ? 9.86e-6 * (v / 100) ** 2.28 : 0)) * n;
 export const HA_PER_HB = 3;
-/** [O III] 5007 over H-beta: none below about 80 km/s, about 5 once the shock ionises O+ (100-200 km/s) [A]. */
+// source: ESTIMATE, shock [O III]/H-beta (v in km/s)
 export const shockO3 = (v: number) => { const x = Math.min(1, Math.max(0, (v - 80) / 40)); return 5 * x * x * (3 - 2 * x); };
 /** H-alpha of a shock too fast to cool: one photon per five to ten neutral atoms (Heng 2010), 3.03e-12 erg each. */
 export const balmerHalpha = (v: number, neutral: number) => 0.15 * neutral * v * 1e5 * 3.03e-12;
 const area = (R: number) => 4 * Math.PI * (R * PC_CM) ** 2;
 
-/**
- * Light of an old remnant whose densest directions (share `cover`) have cooled. While the mean front is faster than a
- * cooling shock, only clouds glow: the same pressure drives a slower shock, v ~ n^-1/2, into them.
- */
 export function shellLight(R: number, v: number, n: number, cover: number) {
   const slow = Math.min(v, 150), dense = n * (v / slow) ** 2, hb = cover * area(R) * shockHbeta(slow, dense);
   return { ha: HA_PER_HB * hb, o3: shockO3(slow) * hb };

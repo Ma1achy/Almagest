@@ -1,7 +1,6 @@
 import type { CameraState } from '../../../src/core/camera/state';
 import type { ObsState, SurveyPresetId } from '../../../src/makers/galaxy/types';
 import { USUAL_UNIVERSE } from '../../../src/names/universe';
-// A small universe that answers like the workers of pool.ts, at once: four galaxies of the census at places given by hand.
 import { HOME } from '../../../src/session/universe';
 import { readFileSync } from 'node:fs';
 import { galaxy } from '../../../src/universe/census/galaxy';
@@ -39,7 +38,6 @@ export function entries(): FarEntries {
   });
   return e;
 }
-/** `most`: what a stream answers with; it comes in two parts, as from a worker. */
 export function fake(asked: Call[] = [], most: () => FarEntries = entries): Post {
   const p: Post = { postMessage(m) {
     const { id, method, args } = m as Call; asked.push(m as Call);

@@ -1,7 +1,4 @@
-/**
- * Places of other life (cloud/other-life): bodies of silicone, sulphur, plated metal, wax, salt glass, and a moor that is one animal, by their own maker (makers/alien/other-life/scenes.ts). An eighth place of his, a living
- * rope in the air ninety kilometres up, has no ground to stand on and is not here.
- */
+// source: cloud/other-life via makers/alien/other-life/scenes.ts
 import type { World } from '../other-life/matter.ts';
 import { SCENES } from '../other-life/scenes.ts';
 import { SITES } from '../other-life/places.ts';
@@ -17,13 +14,10 @@ const SKIES: Record<OtherId, { star: [number, number]; site: string; haze: numbe
   pan: { star: [5400, 5.0e-5], site: 'pan', haze: 0.08, falls: 1 }, moor: { star: [4300, 1.9e-4], site: 'slag', haze: 0.18, falls: 0.9 }, press: { star: [4800, 4e-5], site: 'press', haze: 0.5, falls: 0.3 },
 };
 export const otherSky = (id: OtherId) => ({ ...SKIES[id], at: SITES[SKIES[id].site]! });
-/** Which of its sheets are a liquid that the engine's water can be; lava is not. */
 const WET: Partial<Record<OtherId, true>> = { clang: true, tallow: true, pan: true };
 export const otherLevel = (id: OtherId, w: World): number | null => WET[id] && w.lays[1] ? w.lays[1].h(0, 0) : null;
-/** One of its three pictures: `wide`, `stand`, `close`. */
 export function otherView(id: OtherId, cam = 'stand'): { scene: World; view: Record<string, unknown> } {
   const { w, view } = SCENES[id]!({ at: cam });
-  // The lake of lava is a thing: a sheet as hot as its maker says, 600 K at its plates, that cracks open brighter.
   const hot = id === 'slag' ? w.lays[1] : undefined;
   if (hot) {
     const M = new Mesh(), n = 120, side = 420, at = (i: number, j: number): [number, number] => [-20 + side * i / n, side * (j / n - 0.5)];

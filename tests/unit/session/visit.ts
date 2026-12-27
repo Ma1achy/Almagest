@@ -1,14 +1,13 @@
-/** The bare page as a whole on Node: its session, its real workers' code, its row edits and uploads, and what the chip would place on the picture. */
 import { vi } from 'vitest';
 import { defaultCamera } from '../../../src/core/camera/state';
-import { answer, type CrewCall } from '../../../src/engine/crew';
-import { galaxyJobs } from '../../../src/engine/galaxy-work';
-import { webTileJobs } from '../../../src/engine/web-work';
+import { answer, type CrewCall } from '../../../src/engine/jobs/crew';
+import { galaxyJobs } from '../../../src/engine/web/galaxy-work';
+import { webTileJobs } from '../../../src/engine/web/work';
 import { thingJobs } from '../../../src/kinds/thing-jobs';
 import { WORLD_KINDS } from '../../../src/kinds/world';
 import { groundJobs } from '../../../src/kinds/planet/land/page/work';
 import { planetPlan } from '../../../src/kinds/planet/requests';
-import type { Destination } from '../../../src/session/bare/address';
+import type { Destination } from '../../../src/session/workers/address';
 import type { BareSession } from '../../../src/session/index';
 import { GLYPHS } from '../../../src/ui/drawing/dots';
 import { simulated } from './device';
@@ -87,7 +86,6 @@ export async function visit(destination: Destination = { at: null, seed: 1 }, wi
   await session.gpu.connect();
 
   const tick = () => new Promise(done => setTimeout(done, 0));
-  /** Runs frames and workers until this eye has its answer, with the web and every galaxy that it asks for. Ground goes on coming, and each piece asks for one answer more. */
   async function settle() {
     const { numbers } = session.flat!, before = numbers.requests;
     for (let still = 0; still < 3;) {
@@ -97,7 +95,6 @@ export async function visit(destination: Destination = { at: null, seed: 1 }, wi
       session.markDirty();
       session.frame(width, height);
       const late = session.flat!.answer?.reading.late, whole = tiles && late && !late.some(what => what.startsWith('web')) && !late.includes('galaxies');
-      // The answer under way at the start may be of the eye before.
       if (whole && numbers.replies >= before + 2) return;
       if (whole && idle && numbers.requests === numbers.replies) still++; else still = 0;
       if (idle) await new Promise(done => setTimeout(done, 5));

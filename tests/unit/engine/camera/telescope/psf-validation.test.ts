@@ -28,7 +28,6 @@ for (const e of [0,.35]) it('recovers the annular Airy law, obstruction '+e,()=>
   });
   const diameter = 2*crossing(profile,.5)!/1024;
   if (!e) expect(Math.abs(diameter-1.03)).toBeLessThan(.002);
-  // Bilinear detector interpolation at eight samples per lambda/D.
   expect(Math.abs(m.fwhm/scale-diameter)).toBeLessThan(.01);
   let ee=0;
   for (let i=1; i<profile.length; i++) {
@@ -36,7 +35,6 @@ for (const e of [0,.35]) it('recovers the annular Airy law, obstruction '+e,()=>
     if (i%1024) continue;
     const x = pi*i/1024;
     if (!e) expect(ee).toBeCloseTo(1-j(0,x)**2-j(1,x)**2,5);
-    // Compare equal finite apertures to cancel pupil-edge apodisation.
     const aperture = m.ee[i*scale/1024]!;
     const total = m.ee[4*scale]!;
     const end = profile.slice(1).reduce((s,v,k)=>s+(k+1)*v,0)*pi*pi*(1-e*e)/2/1024**2;
@@ -61,8 +59,6 @@ it('conserves each incident cell under the finite-frame inverse aperture correct
     const {radius:r,flux} = bandKernel(cam,.55,undefined,n-1,.55,true);
     const table = integralImage({radius:r,flux});
     const at = (x:number,y:number)=>table[y*(2*r+2)+x]!;
-    // Test every basis vector. All subpixel deposits and extended sources
-    // are nonnegative linear combinations of these vectors.
     for (let y=0; y<n; y++) for (let x=0; x<n; x++) {
       const l=Math.max(0,r-x), t=Math.max(0,r-y);
       const h=Math.min(2*r+1,n+r-x), b=Math.min(2*r+1,n+r-y);

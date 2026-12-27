@@ -9,7 +9,7 @@ import { WebTree } from '../../../../src/engine/web/tree';
 import { openCatalogue } from '../../../../src/universe/catalogue/index';
 import { octantOf, parentOf, stoodFor, tileMpc } from '../../../../src/universe/web/stands';
 import type { LatticeCell } from '../../../../src/universe/interface';
-import { EndlessWeb } from '../../../../src/session/bare/web-stream';
+import { EndlessWeb } from '../../../../src/session/web/stream';
 import { markPoints } from '../debug-picture/mark-positions';
 import { testRows } from './tiles';
 

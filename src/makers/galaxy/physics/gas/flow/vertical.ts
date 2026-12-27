@@ -3,12 +3,10 @@ import type { GalaxyPotential } from '../../potential';
 import { G } from '../../../../../core/math/dynamics-units';
 import type { GasProfiles } from '../profiles';
 
-// Exponential interpolation between the measured inner and R25
-// dispersions, bounded by the outer HI floor.
 export const dispersionHI = (u: number) =>
   Math.max(p.sigmaMin, Math.min(p.sigmaMax, p.sigmaMax * (p.sigma25 / p.sigmaMax) ** u));
-// Marasco's measured CO layer applies to the Milky Way ring model.
-// External discs follow the HI/CO dispersion ratio (Mogotsi+2016).
+// source: Marasco CO layer (Milky Way)
+// source: Mogotsi+2016 (HI/CO dispersion ratio)
 export const dispersionH2 = (u: number, g: GasProfiles) =>
   g.ring && p.h2Mode === 'marasco' ? g.ring.kms ?? p.mwSigma : dispersionHI(u) / p.dispersionRatio;
 
@@ -17,8 +15,6 @@ function scratch() {
   return { external: new Float64Array(n), a: new Float64Array(n), b: new Float64Array(n) };
 }
 
-// Integrate the stellar sech² and constant spheroid curvature analytically.
-// Only the two gas densities need updating in Poisson's equation.
 export function layer(hi: number, h2: number, stars: number, z0: number, nu: number,
   va: number, vb: number, { external, a, b } = scratch(),
   radial?: (heightPc: number) => number) {
@@ -28,8 +24,6 @@ export function layer(hi: number, h2: number, stars: number, z0: number, nu: num
   const dz = 8 * Math.max(estimate(va), estimate(vb)) / (n - 1);
   const factor = gravity * dz * dz / 2;
   const ia = -1 / va ** 2, ib = -1 / vb ** 2;
-  // Cylindrical Poisson equation. Integrate the signed radial part
-  // twice with reflection symmetry. Spheroids already enter through nu.
   let correction = 0, delta = radial ? -radial(0) * dz * dz / 2 : 0;
   for (let i = 0; i < n; i++) {
     const z = i * dz;
@@ -84,9 +78,6 @@ export function solveVertical(model: GalaxyPotential, g: GasProfiles, hStarPc = 
   const step = Math.log(3 * g.rHI / start) / 95;
   const rows = Array.from({ length: 96 }, (_, i) => {
     const r = start * Math.exp(i * step), u = r / g.r25;
-    // (1/R) d(R dPhi/dR)/dR for the same signed MN terms as the
-    // rotation curve. Use the real z dependence, since extrapolating
-    // negative midplane curvature indefinitely unbinds the gas.
     const discs = model.atomic ? [model.stars, model.gas, model.atomic] : [model.stars, model.gas];
     const radial = (z: number) => {
       let laplacian = 0;
@@ -103,7 +94,6 @@ export function solveVertical(model: GalaxyPotential, g: GasProfiles, hStarPc = 
       }
       return laplacian / 1e6;
     };
-    // For sech²(z/z0), E|z| = z0 ln 2, including the emitted thin disc.
     return layer(g.sigmaHI(r), g.sigmaH2(r), model.stars.surfaceDensity(r) / 1e6,
       hStarPc / Math.LN2, model.sample('nuZSph', r) / 1000, dispersionHI(u), dispersionH2(u, g), buf, radial);
   });

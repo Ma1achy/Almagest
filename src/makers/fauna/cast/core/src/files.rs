@@ -1,4 +1,3 @@
-//! Every record by name.
 pub fn text(n: &str) -> Option<&'static str> {
     Some(match n {
         "anchor-person.body" => include_str!("../creature-generator/anchors/person.body"),

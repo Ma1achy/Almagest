@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { defaultCamera } from '../../../../src/core/camera/state';
-import { FlatHost, FlatScene } from '../../../../src/engine/debug-picture/pass';
+import { FlatHost, FlatScene } from '../../../../src/engine/debug-picture/pass.gpu';
 import { SCREEN } from '../../../../src/engine/debug-picture/scene';
 import { GLYPHS } from '../../../../src/ui/drawing/dots';
 import { flightFrames } from '../../../../src/universe/time/scene-frames';

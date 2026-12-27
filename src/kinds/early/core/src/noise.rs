@@ -1,4 +1,4 @@
-//! Gradient noise of early-universe noise.py, which cmb foreground.py repeats: 0.0 to 1 octaves may be parts, for clean detail.
+// source: cloud/early-universe noise.py, cloud/cmb foreground.py
 #[inline(always)]
 fn h(i: i64, j: i64, k: i64, s: i64) -> i64 {
     let m = 0xFFFFFFFFi64;
@@ -28,7 +28,6 @@ pub fn perlin(x: f64, y: f64, z: f64, s: i64) -> f64 {
 }
 #[inline(always)]
 fn turn(x: f64, y: f64, z: f64) -> (f64, f64, f64) { ((1.6 * y + 1.2 * z) + 7.1, (-1.6 * x + 0.72 * y - 0.96 * z) + 3.7, (-1.2 * x - 0.96 * y + 1.28 * z) + 1.3) }
-/// Fractal noise with a spread of one.
 pub fn fbm(mut x: f64, mut y: f64, mut z: f64, s: i64, octaves: f64, gain: f64) -> f64 {
     let (mut a, mut t, mut v) = (1.0, 0.0, 0.0);
     for o in 0..octaves.ceil() as i64 {

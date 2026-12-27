@@ -1,9 +1,9 @@
 import type { Faces } from '../solid/bodies';
 import { pointGapSquaredM2 } from '../solid/ground';
-import type { V3 } from '../solid/vec';
+import type { Vector3 } from '../solid/vec';
 
 interface Node {
-  low: V3; high: V3; from: number; until: number;
+  low: Vector3; high: Vector3; from: number; until: number;
   left?: Node; right?: Node;
 }
 
@@ -14,7 +14,7 @@ export function partition({ p, f }: Faces, limit: number) {
     centres[i + k] = p[3 * f[i]! + k]! + p[3 * f[i + 1]! + k]! + p[3 * f[i + 2]! + k]!;
   }
   function split(from: number, until: number): Node {
-    const low: V3 = [Infinity, Infinity, Infinity], high: V3 = [-Infinity, -Infinity, -Infinity];
+    const low: Vector3 = [Infinity, Infinity, Infinity], high: Vector3 = [-Infinity, -Infinity, -Infinity];
     for (let i = from; i < until; i++) {
       const at = 3 * order[i]!;
       for (let j = at; j < at + 3; j++) for (let k = 0; k < 3; k++) {
@@ -51,7 +51,7 @@ export function partition({ p, f }: Faces, limit: number) {
   return { root: split(0, order.length), order };
 }
 
-function outside(p: V3, box: Node): number {
+function outside(p: Vector3, box: Node): number {
   let sum = 0;
   for (let k = 0; k < 3; k++) {
     const gap = Math.max(0, box.low[k]! - p[k]!, p[k]! - box.high[k]!);
@@ -60,10 +60,10 @@ function outside(p: V3, box: Node): number {
   return sum;
 }
 
-export function distanceTo(faces: Faces): (p: V3) => number {
+export function distanceTo(faces: Faces): (p: Vector3) => number {
   const { root, order } = partition(faces, 8), { p, f } = faces;
   const tri = new Float32Array(9);
-  function visit(node: Node, point: V3, best: number): number {
+  function visit(node: Node, point: Vector3, best: number): number {
     if (node.left && node.right) {
       const a = outside(point, node.left), b = outside(point, node.right);
       if (Math.min(a, b) < best) best = visit(a <= b ? node.left : node.right, point, best);

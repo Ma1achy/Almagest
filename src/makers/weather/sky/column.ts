@@ -1,6 +1,6 @@
 import { rainShareAt } from './rain-share';
 import { sunElevationRad, summerAt } from '../sun';
-import type { V3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/light/sunlight';
 import type { Moment } from '../../../universe/time/clock';
 import {
   diagnoseSky,
@@ -78,7 +78,7 @@ export interface WeatherSample {
 
 const COLUMN_LEVELS = 32;
 
-function solarGeometryAt(world: WeatherWorld, dir: V3, moment: Moment) {
+function solarGeometryAt(world: WeatherWorld, dir: Vector3, moment: Moment) {
   const degrees = 180 / Math.PI;
   return {
     elevationDeg: sunElevationRad(world, dir, moment) * degrees,
@@ -162,7 +162,7 @@ function liftParcel(
 export function weatherAt(
   world: WeatherWorld,
   climate: ClimateMean,
-  dir: V3,
+  dir: Vector3,
   altitudeM: number,
   moment: Moment,
   options: WeatherOptions = {},

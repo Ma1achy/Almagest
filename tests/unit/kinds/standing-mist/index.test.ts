@@ -1,7 +1,6 @@
-/** The even mist of the living places: from their records, about the eye of the old picture, and nowhere else. */
 import { expect, it } from 'vitest';
 import { fieldsWith, groundOfCell, worldFor } from '../../../../src/engine/fields/near';
-import { cellsRound, placeContext, settingsOf } from '../../../../src/engine/place';
+import { cellsRound, placeContext, settingsOf } from '../../../../src/engine/things/place';
 import { LIVING_ALONE, livingPlace, livingSky } from '../../../../src/makers/flora/sites/all';
 import { FOG_M, MIST_M, mistOfPlace, standingMist } from '../../../../src/kinds/standing-mist/world';
 import { WORKS } from '../../../../src/makers/made/works/index';

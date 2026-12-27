@@ -11,7 +11,7 @@ import { solveSound } from '../../../../../src/engine/sound/room/solve';
 import { metresIn, traceStraightPaths } from '../../../../../src/engine/sound/room/straight';
 import { ringsFor, traceTail } from '../../../../../src/engine/sound/mix/tail';
 import { Space, type Cave } from '../../../../../src/engine/solid/space';
-import type { V3 } from '../../../../../src/engine/solid/vec';
+import type { Vector3 } from '../../../../../src/engine/solid/vec';
 import { sure } from '../ask';
 import { AIR, R, box, boxes, closed, ears, frame, plain, source, swallowing, worldOf } from './ways-kit';
 
@@ -19,19 +19,19 @@ const total = (t: { energy: readonly (readonly number[])[] }, b: number) => t.en
 
 describe('known answers', () => {
   it('box room: all 25 image sources of two bounces (Allen and Berkley 1979)', () => {
-    const L: V3 = [10, 8, 6], s: V3 = [-1.7, 1.1, -0.8], e: V3 = [2.1, -1.4, 0.9], world = closed(L, swallowing(0.2)), c = world.medium([0, 0, R + 200])!.soundMps;
+    const L: Vector3 = [10, 8, 6], s: Vector3 = [-1.7, 1.1, -0.8], e: Vector3 = [2.1, -1.4, 0.9], world = closed(L, swallowing(0.2)), c = world.medium([0, 0, R + 200])!.soundMps;
     const from = source(s[0], s[1], 200 + s[2]), to = ears(e[0], e[1], 200 + e[2]), { direct, bounced } = traceBouncePaths(world, from, to, traceStraightPaths(world, from, to), { maxOrder: 2, probeRays: 96, includeRoughScatter: false, groundEffect: false });
-    const want: { order: number; far: number; d: V3 }[] = [];
+    const want: { order: number; far: number; d: Vector3 }[] = [];
     for (let x = -2; x <= 2; x++) for (let y = -2; y <= 2; y++) for (let z = -2; z <= 2; z++) {
       const n = [x, y, z], order = Math.abs(x) + Math.abs(y) + Math.abs(z); if (order > 2) continue;
-      const d = n.map((k, i) => k * L[i]! + (k % 2 ? -1 : 1) * s[i]! - e[i]!) as V3; want.push({ order, far: Math.hypot(...d), d });
+      const d = n.map((k, i) => k * L[i]! + (k % 2 ? -1 : 1) * s[i]! - e[i]!) as Vector3; want.push({ order, far: Math.hypot(...d), d });
     }
     const by = (a: { order: number; far: number }, b: { order: number; far: number }) => a.order - b.order || a.far - b.far, got = [...direct, ...bounced].map(p => ({ ...p, far: p.delay * c })).sort(by); want.sort(by);
     expect(got.length).toBe(25);
     want.forEach((w, i) => { const g = got[i]!; expect(g.order).toBe(w.order); expect(g.far).toBeCloseTo(w.far, 1); expect(g.direction.reduce((sum, x, k) => sum + x * w.d[k]! / w.far, 0)).toBeGreaterThan(0.999); for (const gain of g.gain) expect(gain * 4 * Math.PI * w.far ** 2 / 0.8 ** w.order).toBeCloseTo(1, 1); });
   });
   it.each([[0.12, 0.12, 2.6], [0.45, 0.45, 1.4]])('ringing by Eyring 1930, and nearer to him than to Sabine: %f swallowed', (share, _same, horizonS) => {
-    const L: V3 = [12, 9, 7], V = 12 * 9 * 7, S = 2 * (12 * 9 + 9 * 7 + 7 * 12), world = closed(L, swallowing(share, 0.12)), c = world.medium([0, 0, R + 200])!.soundMps;
+    const L: Vector3 = [12, 9, 7], V = 12 * 9 * 7, S = 2 * (12 * 9 + 9 * 7 + 7 * 12), world = closed(L, swallowing(share, 0.12)), c = world.medium([0, 0, R + 200])!.soundMps;
     const { tail } = traceTail(world, [0.7, -0.5, R + 200.3], 4242, { rays: 512, maxBounces: 120, horizonS, stepS: 0.01 }), k = 24 * Math.LN10 / c * V / S, eyring = k / -Math.log(1 - share), sabine = k / share, rings = ringsFor(tail)[4];
     expect(Math.abs(rings / eyring - 1)).toBeLessThan(0.12); expect(Math.abs(rings - eyring)).toBeLessThan(Math.abs(rings - sabine)); expect(tail.size / (4 * V / S)).toBeCloseTo(1, 0);
 // source: Kuttruff, Room Acoustics 5.1, bounce by bounce: after n of them (1 - a)^n of a joule is spread over four times the walls' share, so from the second on 4 (1 - a)^2 / (S a).

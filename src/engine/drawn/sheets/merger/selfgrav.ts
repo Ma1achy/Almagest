@@ -1,32 +1,16 @@
-/**
- * The stars' pull on one another (ADR 0100), on the CPU. The GPU sums directly over the sources
- * (compute/merger.wgsl `self_gravity`, one thread per star, a tile of sources in shared memory);
- * here, where that sum would cost minutes, a Barnes–Hut octree over the same sources gives the same
- * field to about a percent in the time it takes to build and walk it.
- *
- * Sources are every `stride`th star, each carrying `stride` stars' mass, so the sum is over a
- * quarter of them; every star is a target and a source never pulls on itself. Softened:
- * `a_i = Σ_j w_j (x_j − x_i) / (|x_j − x_i|² + ε²)^(3/2)`. The tree works in f64 and the result is
- * rounded to f32, the engines' one place where the CPU does not follow the GPU operation by
- * operation (an approximation either way, not a rounding).
- */
 
 const f = Math.fround;
 
-/** The opening angle: a cell is a point when its size over its distance is below this. */
 export const THETA = 0.7;
 
 export interface SelfGravity {
-  /** stars, the first of the second galaxy, the source stride */
   n: number;
   n0: number;
   stride: number;
-  /** the mass of one star of each galaxy, and the softening squared */
   ms: readonly [number, number];
   eps2: number;
 }
 
-/** The exact sum, in f32 like the GPU's (tests, and small systems). Writes 4 words per star. */
 export function selfGravityDirect(xs: Float32Array, S: SelfGravity, out: Float32Array): void {
   const e2 = f(S.eps2);
   for (let i = 0; i < S.n; i++) {
@@ -55,10 +39,8 @@ export function selfGravityDirect(xs: Float32Array, S: SelfGravity, out: Float32
   }
 }
 
-/** A reusable octree over the sources. */
 export class SelfTree {
   private cap = 0;
-  /** per node: mass, mass-weighted position sums, half width and the centre of the cell */
   private m = new Float64Array(0);
   private cx = new Float64Array(0);
   private cy = new Float64Array(0);
@@ -73,9 +55,7 @@ export class SelfTree {
   private count = 0;
   private readonly stack = new Int32Array(1024);
   private pk = new Float64Array(0);
-  /** per node the second moments Σ w x_a x_b about the origin: xx yy zz xy xz yz */
   private q2 = new Float64Array(0);
-  /** the weight of source j, by star index */
   private w = new Float64Array(0);
 
   private grow(n: number): void {
@@ -177,7 +157,6 @@ export class SelfTree {
       const lf = this.leaf[nd] as number;
       if (lf >= 0) {
         if (depth >= 40) {
-          // coincident sources share a cell
           this.m[nd] = (this.m[nd] as number) + w;
           this.cx[nd] = (this.cx[nd] as number) + w * x;
           this.cy[nd] = (this.cy[nd] as number) + w * y;
@@ -185,7 +164,6 @@ export class SelfTree {
           this.addQ(nd, w, x, y, z);
           return;
         }
-        // split the leaf: its source moves into the child it belongs to
         this.leaf[nd] = -1;
         this.put(
           this.child(nd, xs[lf * 4] as number, xs[lf * 4 + 1] as number, xs[lf * 4 + 2] as number),
@@ -202,7 +180,6 @@ export class SelfTree {
     }
   }
 
-  /** Builds the tree over the sources of `xs` and writes the field at every star into `out`. */
   field(xs: Float32Array, S: SelfGravity, out: Float32Array): void {
     const lo = [Infinity, Infinity, Infinity];
     const hi = [-Infinity, -Infinity, -Infinity];
@@ -226,8 +203,6 @@ export class SelfTree {
     this.count = 0;
     this.node(mid[0] as number, mid[1] as number, mid[2] as number, half);
     for (let j = 0; j < S.n; j += S.stride) this.insert(xs, j);
-    // the walk's data packed per node: centre of mass, mass, the squared cell width over θ² (−1
-    // for a leaf, which is always a point), then the second moments about the centre of mass
     const W = 15;
     const cnt = this.count;
     if (this.pk.length < cnt * W) this.pk = new Float64Array(cnt * W * 2);
@@ -252,7 +227,6 @@ export class SelfTree {
       pk[o + 8] = (this.q2[q + 3] as number) - mm * cx * cy;
       pk[o + 9] = (this.q2[q + 4] as number) - mm * cx * cz;
       pk[o + 10] = (this.q2[q + 5] as number) - mm * cy * cz;
-      // the cell's box, for the test that a node holding the target is always opened
       pk[o + 11] = this.ox[nd] as number;
       pk[o + 12] = this.oy[nd] as number;
       pk[o + 13] = this.oz[nd] as number;
@@ -306,7 +280,6 @@ export class SelfTree {
         ay += dy * k;
         az += dz * k;
         if (quad) {
-          // the quadrupole: a = (3 I r − tr(I) r) / D^5/2 − 5/2 (3 rIr − tr(I) D) r / D^7/2, r = x − c
           const ixx = pk[o + 5] as number;
           const iyy = pk[o + 6] as number;
           const izz = pk[o + 7] as number;
@@ -321,7 +294,6 @@ export class SelfTree {
           const uz = ixz * rx + iyz * ry + izz * rz;
           const tr = ixx + iyy + izz;
           const rIr = rx * ux + ry * uy + rz * uz;
-          // softened like the monopole: the quadrupole of a cell much smaller than ε must not blow up
           const i5 = 1 / (q * q * Math.sqrt(q));
           const c1 = 3 * i5;
           const c2 = (2.5 * (3 * rIr - tr * q) * i5) / q;

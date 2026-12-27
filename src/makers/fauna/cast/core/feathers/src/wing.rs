@@ -1,8 +1,4 @@
-//! A wing on three bones that folds. Flight feathers sit on hand and forearm in their true order; the wrist's angle turns every
-//! one of them (a tendon sheet joins the quills, Matloff and others 2020, SEARCH), so one number takes the wing from spread to shut.
-//!
-//! Order of layers, from the body out (closed) or from below up (spread): outermost primary, ... first primary, secondaries from the
-//! wrist inward, tertials; on these the primary coverts, alula, greater, median and lesser coverts. The inner feather lies on the outer one everywhere.
+//! source: Matloff et al. 2020 feather-coupling tendon
 use crate::{lie::*, m::*, plume::*, vane::*};
 
 pub const PRIMARY: u16 = 1; pub const SECONDARY: u16 = 2; pub const TERTIAL: u16 = 3; pub const GREATER: u16 = 4; pub const MEDIAN: u16 = 5;
@@ -12,44 +8,33 @@ pub const LESSER: u16 = 6; pub const PRIMARY_COVERT: u16 = 7; pub const ALULA: u
 #[derive(Clone, Debug)]
 pub struct Plan {
     pub humerus: f32, pub ulna: f32, pub hand: f32,
-    /// Feather lengths from the outermost primary inward.
     pub primaries: Vec<f32>,
     pub secondaries: Vec<f32>,
     pub tertials: Vec<f32>,
-    /// Half width of the vane over its length.
     pub slim: f32,
-    /// How narrow the leading vane of the outer primaries is.
     pub lead: f32,
-    /// Length of greater coverts against their secondary, and rows of lesser coverts.
     pub cover: f32, pub rows: usize,
     /// Real spacing of barbs, m.
     pub barb: f32,
     /// Thickness of the arm, m.
     pub arm: f32,
-    /// Softness of the edges: owls have a fringe.
     pub fringe: f32,
     pub blunt: f32,
 }
-/// Where the bones are and what the air does to the feathers.
 #[derive(Clone, Copy, Debug)]
 pub struct Pose {
     pub shoulder: V, pub elbow: V, pub wrist: V, pub tip: V,
-    /// Out of the upper side of the wing, for forearm and hand.
     pub up: V, pub up_hand: V,
-    /// 0 shut .. 1 spread.
     pub open: f32,
     /// Bend of the feather tips upward, as a share of their length; twist of the leading vane downward, rad; opening of the primaries like slats, rad.
     pub bend: f32, pub twist: f32, pub slats: f32,
     pub side: f32,
 }
-/// Detail and state for the whole wing.
 #[derive(Clone, Copy, Debug)]
-pub struct Care { /** Spacing of barbs against the true one. */ pub coarse: f32, pub seed: u64, pub wet: f32, pub wear: f32, /** Flight feathers in growth: index and share grown. */ pub moult: Option<(usize, f32)>, /** Distance between layers, m. */ pub gap: f32, /** Drawn without the underside. */ pub shut: bool }
+pub struct Care {   pub coarse: f32, pub seed: u64, pub wet: f32, pub wear: f32,   pub moult: Option<(usize, f32)>, /** Distance between layers, m. */ pub gap: f32,   pub shut: bool }
 
 struct Slot { root: V, dir: V, up: V, len: f32, half: f32, layer: f32, tract: u16, index: usize, u: f32, row: f32, c0: f32, sin: f32, below: bool }
 
-/// `drape` takes a point of the flat wing and its height over it and lays it on the body when the wing is shut.
-/// Asked with a negative `a`, it only moves a point out until it stands that high over the body.
 pub fn build(pl: &Plan, q: &Pose, care: &Care, drape: &(dyn Fn(V, V, f32, f32) -> V + Sync)) -> Plume {
     let o = q.open;
     let (np, ns, nt) = (pl.primaries.len(), pl.secondaries.len(), pl.tertials.len());
@@ -59,10 +44,9 @@ pub fn build(pl: &Plan, q: &Pose, care: &Care, drape: &(dyn Fn(V, V, f32, f32) -
     let l = |a: f32, b: f32| a + (b - a) * o;
     let mut slots: Vec<Slot> = vec![];
     let jit = |k: usize, s: u32| { let f = Feather { seed: k as u32 * 77 + care.seed as u32 + 11 + (q.side > 0.0) as u32 * 5000, ..Default::default() }; f.own(s) - 0.5 };
-    // angle of every quill against its bone
-    let ang_p = |i: f32| { let t = i / (np - 1) as f32; l(0.03 + 0.12 * t, 0.10 + 1.12 * t.powf(0.85)) }; // 0 outermost
+    let ang_p = |i: f32| { let t = i / (np - 1) as f32; l(0.03 + 0.12 * t, 0.10 + 1.12 * t.powf(0.85)) };
     let ang_s = |j: f32| { let t = j / (ns + nt) as f32; l(0.30 + 0.14 * t, 1.74 - 0.02 * t - 0.25 * smooth(0.6, 1.0, t)) };
-    let mut root_dir: Vec<(V, V, V, f32, f32)> = vec![]; // root, direction, up, length, sine of angle: for the coverts to follow
+    let mut root_dir: Vec<(V, V, V, f32, f32)> = vec![];
     for i in 0..np {
         let t = i as f32 / (np - 1) as f32;
         let root = mix(q.tip, q.wrist, 0.10 + 0.86 * t);
@@ -72,7 +56,6 @@ pub fn build(pl: &Plan, q: &Pose, care: &Care, drape: &(dyn Fn(V, V, f32, f32) -
     for j in 0..ns + nt {
         let t = (j as f32 + 0.6) / (ns + nt) as f32;
         let len = if j < ns { pl.secondaries[j] } else { pl.tertials[j - ns] };
-        // the innermost sit at the elbow and just past it on the upper arm
         let root = if t < 0.88 { mix(q.wrist, q.elbow, t / 0.88) } else { mix(q.elbow, q.shoulder, (t - 0.88) * 0.9) };
         let mut a = ang_s(j as f32) + 0.012 * jit(j + 40, 1);
         if j >= ns { a -= 0.02 * (j - ns) as f32 * (1.0 - o); }
@@ -84,15 +67,13 @@ pub fn build(pl: &Plan, q: &Pose, care: &Care, drape: &(dyn Fn(V, V, f32, f32) -
         let wide = pl.slim * if tract == PRIMARY { 0.80 + 0.25 * k as f32 / np as f32 } else if tract == TERTIAL { 1.12 } else { 1.05 };
         slots.push(Slot { root: d.0, dir: d.1, up: d.2, len: d.3, half: wide * d.3.min(1.25 * pl.secondaries[ns / 2]), layer: k as f32, tract, index, u: k as f32 / total as f32, row: 0.0, c0: pl.arm * 1.2, sin: d.4, below: false });
     }
-    // coverts: rows that follow the quills under them. `f` runs over the quills, fraction and all
     let at = |f: f32| { let f = f.clamp(0.0, (total - 1) as f32); let i = (f as usize).min(total - 2); let t = f - i as f32; let (a, b) = (&root_dir[i], &root_dir[i + 1]); (mix(a.0, b.0, t), mix(a.1, b.1, t).unit(), mix(a.2, b.2, t).unit(), a.3 + (b.3 - a.3) * t, a.4 + (b.4 - a.4) * t) };
     let sec = pl.secondaries.iter().sum::<f32>() / ns as f32;
     let mut row = |tract: u16, from: f32, to: f32, n: usize, len: f32, half: f32, back: f32, base: f32, rownum: f32, below: bool| {
         for i in 0..n {
             let u = (i as f32 + 0.5) / n as f32;
-            let f = from + (to - from) * (u + (0.5 * (rownum % 2.0) + 0.35 * jit(i + (rownum * 37.0) as usize, 6)) / n as f32); // rows stand in quincunx
+            let f = from + (to - from) * (u + (0.5 * (rownum % 2.0) + 0.35 * jit(i + (rownum * 37.0) as usize, 6)) / n as f32);
             let (r, d, up, _, s) = at(f);
-            // forward of the quills by `back`, square to the bone
             let bone = if f < np as f32 - 0.5 { hand } else { arm };
             let lead = -(if f < np as f32 - 0.5 { trail_h } else { trail_a });
             let _ = bone; let r = r + lead * back * (1.0 + 0.10 * jit(i + (rownum * 53.0) as usize, 7));
@@ -109,10 +90,8 @@ pub fn build(pl: &Plan, q: &Pose, care: &Care, drape: &(dyn Fn(V, V, f32, f32) -
     row(MEDIAN, a0 - 0.6, a1, ((ns + nt) as f32 * 1.1) as usize, g * 0.62, hb * 0.95, pl.arm * 0.55, total as f32 + 6.0, 1.0, false);
     let front = pl.arm * 0.9 + 0.10 * pl.ulna * (0.4 + 0.6 * o);
     for r in 0..pl.rows { let t = (r as f32 + 1.0) / pl.rows as f32; let k = 1.0 - 0.55 * t; row(LESSER, a0 - 0.3 - (1.2 + 1.2 * t) * (o - 0.05).max(0.0), a1, ((ns + nt) as f32 * (1.2 + 0.7 * t)) as usize, g * 0.44 * k, hb * 0.80 * k, pl.arm * 0.6 + front * t, total as f32 + 8.0 + 2.0 * r as f32, 2.0 + r as f32, false); }
-    // a shut wing hides the hand's small coverts and the thumb under the flank
     if !care.shut { for r in 0..3 { let t = r as f32 / 2.0; row(LESSER, 0.6 + 0.5 * t, a0 - 0.5, np + 2 * r, pl.primaries[np / 2] * (0.15 - 0.05 * t), hb * (0.40 - 0.1 * t), pl.arm * (0.35 + 0.45 * t), total as f32 * o + 1.0 + (4.0 + 2.0 * r as f32) * (0.3 + 0.7 * o), 2.0 + r as f32, false); } }
     if !care.shut { for r in 0..4 { let t = r as f32 / 3.0; let k = 1.0 - 0.45 * t; row(UNDER, a0 - 0.6, a1, ns + nt + 3 * r, g * (0.66 - 0.05 * t) * k, hb * 0.80 * k, pl.arm * 0.2 + (front + pl.arm * 0.3) * t, 3.0 + 2.0 * r as f32, r as f32, true); row(UNDER, 0.3, a0, np + r, pl.primaries[np / 2] * 0.30 * k, hb * 0.6 * k, pl.arm * (0.1 + 0.6 * t), 3.0 + 2.0 * r as f32, r as f32, true); } }
-    // alula: three small quills on the thumb
     if !care.shut { for i in 0..3 { let t = i as f32 / 2.0; let root = mix(q.wrist, q.tip, 0.10 + 0.08 * t) - trail_h * (pl.arm * 0.9); let a = l(0.05 + 0.03 * t, 0.16 + 0.12 * t); slots.push(Slot { root, dir: turn(hand, trail_h, a), up: q.up_hand, len: pl.hand * (0.75 - 0.18 * t), half: hb * 0.42, layer: total as f32 * (0.4 + 0.6 * o) + 4.0 * o + i as f32, tract: ALULA, index: i, u: t, row: 0.0, c0: 0.0, sin: 0.3, below: false }); } }
     let chord = sec + pl.arm * 1.2;
     let parts = par(slots.len(), |k| {
@@ -122,18 +101,17 @@ pub fn build(pl: &Plan, q: &Pose, care: &Care, drape: &(dyn Fn(V, V, f32, f32) -
         let remex = matches!(s.tract, PRIMARY | SECONDARY | TERTIAL);
         let mut grown = 1.0;
         if let Some((i, g)) = care.moult { if s.tract == PRIMARY && s.index == np - 1 - i { grown = g; f.len *= 0.25 + 0.75 * g; } }
-        let across = s.dir.cross(s.up).unit() * -1.0; // left of its way, seen from above
-        let lead = across * -q.side;                   // toward the leading edge
+        let across = s.dir.cross(s.up).unit() * -1.0;
+        let lead = across * -q.side;
         let na = if remex { 9 } else { 7 };
         let long = f.len;
         let mut sh = Sheet { p: Vec::with_capacity(na * NY), n: vec![], na };
         let arch = (0.06 * chord) * (0.25 + 0.75 * o);
-        let sweep = if s.tract == PRIMARY { 0.05 } else { 0.03 } * (1.0 + 0.0 * o); // quills curve backward
+        let sweep = if s.tract == PRIMARY { 0.05 } else { 0.03 } * (1.0 + 0.0 * o);
         for i in 0..na { let a = LONG * i as f32 / (na - 1) as f32; for j in 0..NY {
-            let y = j as f32 / (NY - 1) as f32 * 2.0 - 1.0; // + is left; turn it so that + is the leading vane
+            let y = j as f32 / (NY - 1) as f32 * 2.0 - 1.0;
             let yl = -y * q.side;
             let flat = s.root + s.dir * (a * long) - lead * (sweep * long * a * a) + across * (y * s.half);
-            // section of the wing: rounded front, arched back
             let c = s.c0 + a * long * s.sin.abs() - yl * s.half * 0.5;
             let t = sat(c / chord);
             let mut h = arch * 4.0 * t * (1.0 - t);
@@ -144,14 +122,13 @@ pub fn build(pl: &Plan, q: &Pose, care: &Care, drape: &(dyn Fn(V, V, f32, f32) -
             if s.tract == PRIMARY || s.tract == SECONDARY {
                 let k = if s.tract == PRIMARY { 1.0 } else { 0.45 };
                 h += q.bend * k * long * a * a;
-                // the wide trailing vane is pushed up by the air: the leading edge turns down
                 h -= q.twist * k * a * yl * s.half;
                 h -= q.slats * k * yl * s.half * smooth(0.05, 0.5, a);
             }
             let camber = if remex { 0.06 } else { 0.20 };
             h -= camber * y * y * s.half * if s.below { -1.0 } else { 1.0 } * (0.45 + 0.55 * o);
-            if !remex && !s.below { h += 0.05 * a * a * a * long; } // tips stand a little off and throw a shadow
-            if o < 0.98 && matches!(s.tract, PRIMARY | SECONDARY) && a > 0.52 { // past the middle a quill is stiff: it runs straight on, and its vane keeps its set
+            if !remex && !s.below { h += 0.05 * a * a * a * long; }
+            if o < 0.98 && matches!(s.tract, PRIMARY | SECONDARY) && a > 0.52 {
                 let g = |k: usize, j: usize| sh.p[k * NY + j]; let m = NY / 2;
                 let way = mix((g(i - 1, m) - g(i - 2, m)).unit(), s.dir, 0.30).unit(); let straight = g(i - 1, m) + way * (LONG * long / (na - 1) as f32) + (g(i - 1, j) - g(i - 1, m));
                 let k = 1.0 - smooth(0.6, 0.98, o); sh.p.push(mix(drape(flat, s.up, h, a), drape(straight, s.up, h, -a), k));
@@ -164,7 +141,7 @@ pub fn build(pl: &Plan, q: &Pose, care: &Care, drape: &(dyn Fn(V, V, f32, f32) -
         } }
         let mut out = Plume::default();
         let step = pl.barb * care.coarse * if remex { 1.0 } else { 1.0 };
-        let left_leads = q.side < 0.0; // + side of the vane is left of its way
+        let left_leads = q.side < 0.0;
         let (lo, hi) = if s.tract == PRIMARY { let k = s.index as f32 / np as f32; (pl.lead + (0.62 - pl.lead) * k, 1.0) } else if s.tract == SECONDARY { (0.62, 1.0) } else if s.tract == ALULA { (0.5, 1.0) } else { (0.95, 1.0) };
         let mk = Make {
             barbs: (long / step * if remex { 1.0 } else { 1.35 }).clamp(6.0, 1500.0), pts: if remex { 6 } else { 5 },

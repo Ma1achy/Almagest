@@ -1,4 +1,3 @@
-/** What is kept of every view of the alien seas and of the all-sea world (src/makers/alien-seas/places.json: camera, light, water, world) is what their maker says now. */
 import { expect, it } from 'vitest';
 import kept from '../../../../src/makers/alien-seas/places.json';
 import { ALL_SEA_PLACES, SEA_PLACES, seaCamera, seaOf, seaSeen, type SeaId } from '../../../../src/makers/alien-seas/places';

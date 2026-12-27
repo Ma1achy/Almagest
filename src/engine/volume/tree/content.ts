@@ -6,19 +6,18 @@ import { VT_IDENTITY, type VtPlace } from '../../../makers/galaxy/scene/placemen
 import type { CellView } from '../../../universe/web/octree';
 import { vtRootLevel } from '../../../universe/web/lattice';
 import { carriedReach, discReach, together } from './box';
-import { carriedContent } from '../carried-gpu';
-import { AT, HALO_R, discThick, gasContent, haloHeight, sceneContent } from '../content';
+import { carriedContent } from './bricks';
+import { GAS_OFFSETS, HALO_R, discThick, gasContent, haloHeight, sceneContent } from '../content';
 import { vtMidplaneRange } from '../light/midplane';
 import { gassy } from '../light/galaxy-midplanes';
 import { originIn, placedFrame } from '../scene/origin';
-import { VtSlots } from './pool';
+import { VtSlots } from './slots';
 import { VtResidency, type VtContent } from './residency';
 import { VT_BUDGET, VT_CONTENT_CAP } from '../scene/index';
 import { debugTree, wholeTree, type TreeSource } from '../scene/look';
 import { VtTree } from './index';
 import { TreeFrame } from './frame';
 
-/** The brick tree with its content and slots, chosen as for the photograph, and no graphics device. */
 export class FlatTree implements TreeSource {
   readonly tree = new VtTree();
   readonly frames: Frame[] = [];
@@ -35,7 +34,7 @@ export class FlatTree implements TreeSource {
       const { params, rMin, lnSpan } = prepareGasMaps(gas, ctx, GAS_MAP_R, GAS_MAP_PHI, true);
       const range = (a: number, b: number) => vtMidplaneRange(middle, rMin, lnSpan, a, b);
       const { across, up } = together([{ across: Math.max(HALO_R, rMax), up: haloZ },
-        carried ? carriedReach(carried) : discReach(rMax, range(0, rMax), discThick(params[AT.lifted]!))]);
+        carried ? carriedReach(carried) : discReach(rMax, range(0, rMax), discThick(params[GAS_OFFSETS.lifted]!))]);
       const frame = placedFrame(scene, place, `${scene.id}/part ${this.frames.length}`);
       this.tree.addSystem({ rotation: place.rotation, scale: place.scale, translation: originIn(scene, frame, [0, 0, 0]),
         aabbLo: [-across, -across, -up], aabbHi: [across, across, up], rootLevel: vtRootLevel(across, up),
@@ -48,9 +47,7 @@ export class FlatTree implements TreeSource {
     }
   }
 
-  /** Chosen in the one walk with the stars (universe/web/octree.ts). */
   gather(view: CellView) { this.cut.gather(this, view, [0, 0, 0]); }
-  /** Gives slots to what was gathered. */
   select(camera: CameraState, pix: number) {
     this.cut.fills(this, cameraEye(camera), [0, 0, 0], pix, ++this.picture);
     return this.res.stats.nodes;

@@ -1,7 +1,6 @@
-//! What a point of a surface is like: seams, bolts, quilting, cells, stains. Everything finer than the pixel's footprint fades to its mean, so no level is seen to switch.
 use super::{math::*, mats::*};
 #[derive(Clone, Copy)]
-pub struct Surf { pub rho: V, pub f0: V, pub metal: bool, pub rough: f64, pub n: V, pub glow: V, pub temp: f64, pub clear: bool, /** share of the diffuse light sent through */ pub thru: f64, pub dust: bool, pub listed: bool, pub absorb: f64 }
+pub struct Surf { pub rho: V, pub f0: V, pub metal: bool, pub rough: f64, pub n: V, pub glow: V, pub temp: f64, pub clear: bool,   pub thru: f64, pub dust: bool, pub listed: bool, pub absorb: f64 }
 /// A line of half width w at every whole number; returns 0..1, held at its mean when finer than the footprint.
 fn line(x: f64, w: f64, foot: f64) -> f64 { let d = (x - x.round()).abs(); let e = foot.max(1e-6); let sharp = 1.0 - step(w - e * 0.5, w + e * 0.5, d); mix(sharp, 2.0 * w, step(0.3, 0.9, foot)) }
 fn h2(i: f64, j: f64, s: u64) -> f64 { unit(hash2(((i as i64 as u64) << 32) ^ (j as i64 as u64 & 0xffffffff), s)) }

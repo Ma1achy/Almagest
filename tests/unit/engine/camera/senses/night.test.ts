@@ -1,4 +1,3 @@
-// Night vision (src/engine/camera/senses/night/palette.ts): how many electrons a dark place frees, how the gain sets itself, and that its noise is chance of the right kind and the same for the same picture.
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import shader from '../../../../../src/engine/camera/senses/night/pass.wgsl?raw';
@@ -23,7 +22,6 @@ describe('night vision', () => {
   it('counts single electrons under the stars', () => {
     // A sky of 21.5 mag/arcsec2 in every filter: a few in a picture for each element of the tube, as goggles sparkle by starlight.
     const sky = 10 ** (.4 * (22.5 - 21.5)) * OMEGA, n = electrons('goggles', W, H, FOCAL).reduce((a, x) => a + x * sky, 0); expect(n).toBeGreaterThan(.3); expect(n).toBeLessThan(30);
-    // A lens twice as long is twice as wide: a patch of sky frees as many on each element, though it covers a quarter of it.
     const far = electrons('goggles', W, H, 2 * FOCAL); electrons('goggles', W, H, FOCAL).forEach((x, c) => expect(far[c]! / x).toBeCloseTo(4, 6));
   });
   it('numbers its pictures by the clock', () => {
@@ -54,7 +52,6 @@ describe('night vision', () => {
     const gain = (bins: Record<number, number>) => { const m = new Float32Array(152), out = new Float32Array(1); m[6] = m[14] = 1; for (const [i, n] of Object.entries(bins)) m[80 + Number(i)] = n; new WgslExec(made).dispatchWorkgroups('main', 1, { 0: { 0: row(), 2: m, 3: out } }); return out[0]!; };
     expect(gain({ 0: 1000 })).toBeCloseTo(EYES.goggles.most, 5); expect(gain({ 10: 1000 })).toBeCloseTo(EYES.goggles.most, 5);
     const day = gain({ 45: 1000 }), dusk = gain({ 41: 1000 }); expect(day).toBeLessThan(EYES.goggles.most / 10); expect(dusk / day).toBeCloseTo(4, 1);
-    // A lamp in a hundredth of the picture, half a million times as bright.
     const plain = gain({ 33: 1000 }), lamp = gain({ 33: 990, 63: 10 }); expect(lamp).toBeLessThan(plain); expect(lamp).toBeGreaterThan(plain / 2);
   });
 });

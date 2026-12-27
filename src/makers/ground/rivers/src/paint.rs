@@ -1,14 +1,11 @@
-// Colour and gloss of rock at a point, from its minerals first and its years outdoors after. The same function paints a cliff, a boulder and a chip.
 use crate::{kinds::*, m::*, pat::*, stone::*};
 use std::sync::OnceLock;
 /// What the open air does here; 0..1 unless said.
-#[derive(Clone, Copy, Debug)] pub struct Weather { /** black desert varnish */ pub varnish: f32, pub lichen: f32, pub moss: f32, /** dust lying on level faces, and its colour */ pub dust: f32, pub dust_c: V, pub wet: f32, pub rust: f32, /** rime or fresh snow on level faces */ pub rime: f32, /** height below which all is wet, m, and the width of the damp band */ pub tide: f32, pub band: f32 }
+#[derive(Clone, Copy, Debug)] pub struct Weather {   pub varnish: f32, pub lichen: f32, pub moss: f32,   pub dust: f32, pub dust_c: V, pub wet: f32, pub rust: f32,   pub rime: f32, /** height below which all is wet, m, and the width of the damp band */ pub tide: f32, pub band: f32 }
 pub const DRY: Weather = Weather { varnish: 0.0, lichen: 0.0, moss: 0.0, dust: 0.0, dust_c: V(0.35, 0.28, 0.2), wet: 0.0, rust: 0.5, rime: 0.0, tide: -1e4, band: 0.1 };
 struct Paint { body: V, show: Vec<(V, f32)>, lump: V, rind: V }
 fn paints() -> &'static Vec<Paint> { static P: OnceLock<Vec<Paint>> = OnceLock::new(); P.get_or_init(|| KINDS.iter().map(|k| { let t: f32 = k.show.iter().map(|x| x.1).sum(); let mut u = 0.0; let show: Vec<(V, f32)> = k.show.iter().map(|x| { u += x.1 / t; (mineral(x.0), u) }).collect(); Paint { body: blend(k.of), show, lump: if k.lump.is_empty() { V::all(0.0) } else { blend(k.lump) }, rind: if k.rind.is_empty() { blend(k.of) } else { blend(k.rind) } } }).collect()) }
-/// Mean colour of a kind lying about in this weather: what a pixel sees when the pieces are too small to draw.
 pub fn mean(k: usize, w: &Weather, age: f32) -> V { let K = &KINDS[k]; let P = &paints()[k]; let mut c = P.body; if K.lumps.1 > 0.0 { c = mix(c, P.lump, 0.55 * K.lumps.1); } if K.skin > 0.0 { c = mix(c, P.rind, 0.75 * K.skin * age); } let li = K.lichen * w.lichen * age; c = mix(c, V(0.24, 0.23, 0.19), 0.30 * li); c = stain(c, mineral("manganese"), 0.50 * K.dark * w.varnish * age); c = stain(c, mineral("goethite"), 0.16 * K.rust * w.rust); mix(c, w.dust_c, 0.42 * w.dust) * (1.0 - 0.45 * w.wet) }
-/// Thin coat of colour t, amount a.
 pub fn stain(c: V, t: V, a: f32) -> V { V(c.0 * t.0.powf(a), c.1 * t.1.powf(a), c.2 * t.2.powf(a)) }
 /// Water in the pores and a film on top (Angstrom 1925).
 pub fn wetter(c: V, w: f32) -> V { let f = |r: f32| r / (1.777 * (1.0 - r) + r); mix(c, V(f(c.0), f(c.1), f(c.2)), w) }

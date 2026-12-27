@@ -1,5 +1,5 @@
 import type { Moment } from '../../../universe/time/clock';
-import type { Orbit, V3 } from '../../../universe/systems/record';
+import type { Orbit, Vector3 } from '../../../universe/systems/record';
 import type { Recipe } from '../../records/form';
 import type { SpaceWantTag, SpaceWorkFamily } from './bases';
 import type { DriveKind } from './propulsion';
@@ -51,8 +51,8 @@ export interface WorkPart {
   readonly reason: string;
   readonly materialId: string;
   readonly count: number;
-  readonly offsetM: V3;
-  readonly boxM: V3;
+  readonly offsetM: Vector3;
+  readonly boxM: Vector3;
   readonly spanM: Metres;
   readonly massKg: Kilograms;
   readonly powerInW: Watts;
@@ -149,7 +149,7 @@ export interface SpaceWorkRecord {
   readonly totalDryMassKg: Kilograms;
   readonly totalWetMassKg: Kilograms;
   readonly totalVolumeM3: CubicMetres;
-  readonly boundingBoxM: V3;
+  readonly boundingBoxM: Vector3;
   readonly spanM: Metres;
   readonly powerGeneratedW: Watts;
   readonly powerConsumedW: Watts;
@@ -174,7 +174,7 @@ export function sumWorkParts(parts: readonly WorkPart[]): {
   readonly heatOutW: Watts;
   readonly volumeM3: CubicMetres;
   readonly maxSpanM: Metres;
-  readonly boxM: V3;
+  readonly boxM: Vector3;
 } {
   let massKg = 0;
   let powerInW = 0;
@@ -206,7 +206,7 @@ export function sumWorkParts(parts: readonly WorkPart[]): {
     minZ = Math.min(minZ, part.offsetM[2] - hz);
     maxZ = Math.max(maxZ, part.offsetM[2] + hz);
   }
-  const boxM: V3 = [
+  const boxM: Vector3 = [
     Math.max(1, maxX - minX),
     Math.max(1, maxY - minY),
     Math.max(1, maxZ - minZ),

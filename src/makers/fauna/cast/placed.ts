@@ -1,4 +1,3 @@
-/** The animals of an old cast in its place (`l-hell-creek`), where they stood. */
 import { madeCell } from '../../../engine/things/made-land';
 import { type Placing, after, animalAt } from '../kind';
 import { CASTS } from './casts';
@@ -6,7 +5,6 @@ import { castAt, middleOf } from './land';
 import { castItems } from './scenes';
 
 const of = (maker: string | undefined, imagined: boolean): string | undefined => { const c = maker && castAt(maker); return c && !!CASTS[c]!.imagined === imagined ? c : undefined; };
-/** `imagined`: the kinds of other worlds, or those of our Earth. */
 export const placedCasts = (imagined: boolean): Placing & { place: NonNullable<Placing['place']> } => ({
   wanted: s => s.spheres.some(x => of(x.land?.place?.maker, imagined)) ? {} : null,
   place: { layers: [{ cellM: 1500, reachM: 4000 }], *items(ctx, cell) {

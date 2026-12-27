@@ -16,14 +16,12 @@ const rot = (a: number[], t: number) => {
 describe('canonicalDegenerateBasis', () => {
   it('keeps the covariance and gives one basis however the equal pair was rotated', () => {
     const u = [0.48, -0.6, 0.64]; const n = Math.hypot(...u); const axis = u.map(v => v / n);
-    // Basis whose first column (the distinct axis) is `axis`.
     const b1 = [axis[1]!, -axis[0]!, 0]; const l1 = Math.hypot(...b1); const c1 = b1.map(v => v / l1);
     const c2 = [axis[1]! * c1[2]! - axis[2]! * c1[1]!, axis[2]! * c1[0]! - axis[0]! * c1[2]!, axis[0]! * c1[1]! - axis[1]! * c1[0]!];
     const R0 = Float64Array.from([axis[0]!, c1[0]!, c2[0]!, axis[1]!, c1[1]!, c2[1]!, axis[2]!, c1[2]!, c2[2]!]);
     const w = Float64Array.from([4, 1, 1]);
     let first: M | undefined;
     for (const spin of [0, 0.7, 2.3, -1.9]) {
-      // Same shape, different arbitrary basis of the equal-eigenvalue plane.
       const Rs = rot(axis, spin);
       const V = new Float64Array(9);
       for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) for (let k = 0; k < 3; k++) V[r * 3 + c] = V[r * 3 + c]! + Rs[r * 3 + k]! * R0[k * 3 + c]!;

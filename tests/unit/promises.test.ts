@@ -1,4 +1,3 @@
-// The list of places where a promise may still fail unheard (tools/promises.mjs) only shrinks.
 import { expect, it } from 'vitest';
 // @ts-expect-error plain JavaScript, without types
 import { against } from '../../tools/promises.mjs';

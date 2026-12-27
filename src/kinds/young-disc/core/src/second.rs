@@ -1,8 +1,7 @@
-//! The dust of the second pass: `lumps` and `disc_at` of photoreal/tools/objects/planet-discs-2/volume.py, line by line.
+// source: photoreal/tools/objects/planet-discs-2/volume.py (lumps, disc_at)
 use crate::disc::{tilted, Rec, K::*};
 use crate::noise::*;
 
-/// Turbulent lumps in a shearing disc: born round, sheared by the true rotation for 2.6 radians of orbit, then replaced.
 fn lumps(lr: f64, phi: f64, zeta: f64, h: f64, t: f64, o0: i64, o1: i64, seed: i64) -> f64 {
     let d = 0.45; let b = lr / d; let ib = b.floor(); let life = 2.6; let (mut out, mut w2) = (0.0, 0.0);
     for q in 0..2 {

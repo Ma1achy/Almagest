@@ -1,4 +1,4 @@
-import type { ChangeMark } from '../../engine/choice';
+import type { ChangeMark } from '../../engine/frame/choice';
 import { galaxyAddrKey, starAddrKey } from '../../names/change/address';
 import { ChangeShelf } from '../../names/change/shelf';
 import type { UniverseChanges } from '../../names/change/updates';

@@ -1,39 +1,35 @@
 // #import ./noise.wgsl
 // #import ./layer.wgsl
-// Light through the dust of a disc in which planets form: `march` of photoreal/tools/objects/planet-discs-3/light.py with `read`, `jet_at`, `own_disc`, and `_march` of
-// planet-discs-2/sand.py for cold sand in millimetres, line by line. The star is at the origin, the disc's pole is z, lengths are au. The grid comes from birth/core.
-// Changed: places along a ray are told from its point nearest the star, for 32 bits; the wedge that follows a near eye and lumps finer than the grid are left out.
-struct Planet { at: vec4f, light: vec4f }   // place, softening; light over 4 pi, radius of its own disc
+// source: planet-discs-3/light.py, planet-discs-2/sand.py; au
+struct Planet { at: vec4f, light: vec4f }
 struct March {
-  near: vec4f, right: vec4f, up: vec4f, fwd: vec4f,   // point of the middle ray nearest the star, its distance from the eye; axes; and: tangent of a texel, width, height
-  grid: vec4f, cells: vec4f, many: vec4f,             // r0, dl, outer radius, rout; kept radii, first kept row, kept rows, all rows; step in ln r of the table, its cells
-  small: array<vec4f, 3>, medium: array<vec4f, 3>,    // k_abs, k_sca, g for each band
-  star: vec4f, wind: vec4f, jet: vec4f,               // light; hollow cone; size of a cell, how near it narrows, how much, 1 where there is one
-  jet_cells: vec4f, lines: array<vec4f, 3>,           // cells; which band sees which line
+  near: vec4f, right: vec4f, up: vec4f, fwd: vec4f,
+  grid: vec4f, cells: vec4f, many: vec4f,
+  small: array<vec4f, 3>, medium: array<vec4f, 3>,
+  star: vec4f, wind: vec4f, jet: vec4f,
+  jet_cells: vec4f, lines: array<vec4f, 3>,
   warm: vec4f, kv: vec4f, heat: vec4f,                // h nu / k over 5772 K, 1 where dust glows; extinction in V of both grains, disc radius; three temperatures
   sand: vec4f, sand_b: vec4f, tilt: vec4f, spin: vec4f, // surface density, opacity, glow, outer radius; scale height, r_s, root of the star's light, beam in texels; break, tilt, node, warp; r_map, turn, inner edge, rows of its map
-  unit: vec4f, turn: vec4u,                           // light of 1 in the layer; passes done, first row, planets, sand instead of light
+  unit: vec4f, turn: vec4u,
   planets: array<Planet, 4>,
-  painted: array<vec4f, 4>,                           // of the second pass: jet (light, half width; how it opens, knots, reach), wind (light, slope; core, reach)
+  painted: array<vec4f, 4>,
 }
 @group(0) @binding(0) var<uniform> m: March;
-@group(0) @binding(1) var grid: texture_3d<f32>;      // azimuth, latitude, radius: small, medium, columns, times 65536
-@group(0) @binding(2) var many_a: texture_3d<f32>;    // ln J of three bands, flux over J outward
-@group(0) @binding(3) var many_b: texture_3d<f32>;    // along theta, round
+@group(0) @binding(1) var grid: texture_3d<f32>;
+@group(0) @binding(2) var many_a: texture_3d<f32>;
+@group(0) @binding(3) var many_b: texture_3d<f32>;
 @group(0) @binding(4) var jet_v: texture_3d<f32>;
-@group(0) @binding(5) var around: sampler;            // goes round in x, held in y and z
+@group(0) @binding(5) var around: sampler;
 @group(0) @binding(8) var sand_map: texture_2d<f32>;
 
 const PI = 3.14159265;
 fn u_of(lat: f32) -> f32 {
-  // Inverse of the latitude map: Cardano for k u + (1-k) u^3 = y, on the side of positive y where nothing cancels.
   let y = abs(lat) / (0.5 * PI); let p = 0.42 / 0.58; let q = y / 0.58; let d = sqrt(q * q / 4.0 + p * p * p / 27.0);
   let a = pow(q / 2.0 + d, 1.0 / 3.0); let u = a - p / (3.0 * a);
   return sign(lat) * u;
 }
 fn read_grid(r: f32, lat: f32, phi: f32) -> vec4f {
   let a = log(r / m.grid.x) / m.grid.y - 0.5; let b = (u_of(lat) + 1.0) * 0.5 * m.cells.w - 0.5 - m.cells.y;
-  // Outside the kept part there is no dust: the columns are not asked for there.
   if (a > m.cells.x - 1.0 || b < 0.0 || b > m.cells.z - 1.0) { return vec4f(0.0); }
   return textureSampleLevel(grid, around, vec3f(phi / (2.0 * PI), (b + 0.5) / m.cells.z, (max(a, 0.0) + 0.5) / m.cells.x), 0.0) / 65536.0;
 }
@@ -82,7 +78,6 @@ fn march(@builtin(global_invocation_id) id: vec3u) {
   let ray = ray_of(vec2f(texel) + vec2f(chance(), chance())); let d = ray.d; let rmax = m.grid.z;
   let b = dot(ray.q, d); let half2 = b * b - (dot(ray.q, ray.q) - rmax * rmax); let from_eye = m.near.w * ray.len;
   if (half2 <= 0.0) { keep(texel, m.turn.x, vec3f(0.0), vec3f(1.0), 0.0); return; }
-  // s runs from the point nearest the star; the eye stands at -from_eye.
   let half = sqrt(half2); var s = max(-b - half, -from_eye); let end = -b + half;
   var T = vec3f(1.0); var c = vec3f(0.0); var first = true; var grow = 1.0; var dist = 0.0; let rd = m.kv.z; let jets = m.jet.w > 0.0; let thermal = m.warm.w > 0.0;
   for (var ns = 0; ns < 9000 && s < end; ns++) {
@@ -100,7 +95,7 @@ fn march(@builtin(global_invocation_id) id: vec3u) {
       let o = m.planets[k]; let big = o.light.w;
       if (big > 0.0) {
         let q = p - o.at.xyz; own += own_disc(q, big);
-        let u = o.at.xy / length(o.at.xy); let along = dot(q.xy, u); let pe = abs(-q.x * u.y + q.y * u.x);   // its shadow, away from the star
+        let u = o.at.xy / length(o.at.xy); let along = dot(q.xy, u); let pe = abs(-q.x * u.y + q.y * u.x);
         if (along > -2.2 * big && along < 25.0 * big && pe < 1.6 * big && abs(q.z) < 0.6 * big) {
           let lo = -1.6 * big; let e = (min(along, 1.6 * big) - lo) / 9.0;
           for (var i = 0; i < 9; i++) { let bb = lo + (f32(i) + 0.5) * e - along; sh += e * own_disc(vec3f(q.xy + bb * u, q.z), big); }
@@ -109,12 +104,12 @@ fn march(@builtin(global_invocation_id) id: vec3u) {
     }
     a += own; var gl = vec3f(0.0);
     if (jets) { let l = jet_at(p).light; gl = vec3f(dot(m.lines[0].xyz, l), dot(m.lines[1].xyz, l), dot(m.lines[2].xyz, l)); }
-    if (m.wind.x + m.wind.y + m.wind.z > 0.0 && abs(p.z) > 4.0 && r < 2600.0) {                     // wide, slow, hollow, uneven
+    if (m.wind.x + m.wind.y + m.wind.z > 0.0 && abs(p.z) > 4.0 && r < 2600.0) {
       let e = (R / (abs(p.z) + 22.0) - 0.62) / 0.13;
       if (abs(e) < 3.0) { gl += m.wind.xyz * exp(-0.5 * e * e + 2.0 * fbm(vec3f(phi_of(p) * 1.4, log(r) * 2.6, e * 0.8), 4, 720)) / (1.0 + pow(r / 170.0, 2.4)) * exp(-pow(r / 1150.0, 3.0)); }
     }
     let kv = (a * (m.small[2].x + m.small[2].y) + med * (m.medium[2].x + m.medium[2].y)) * ds;
-    if (kv > 0.35 && grow > 1.01) { grow = 1.0; continue; }                                          // stepped into a cloud too fast: go back and walk
+    if (kv > 0.35 && grow > 1.01) { grow = 1.0; continue; }
     s += ds;
     if (kv < select(3e-8, 1e-9, thermal) && gl.x + gl.y + gl.z == 0.0) { grow = min(grow * 1.3, 5.0); continue; }
     let j = read_many(r, lat, phi); let mu = -dot(p, d) / r; let et = -((p.x * d.x + p.y * d.y) * p.z / (R * r) - R / r * d.z); let ef = -(p.x * d.y - p.y * d.x) / R;
@@ -147,7 +142,6 @@ fn march(@builtin(global_invocation_id) id: vec3u) {
 }
 fn phi_of(p: vec3f) -> f32 { let f = atan2(p.y, p.x); return select(f, f + 2.0 * PI, f < 0.0); }
 
-// ---- cold sand in the middle layer ----
 fn tilted(r: f32, p: vec3f) -> vec3f {
   var a = 0.0;
   if (m.tilt.x > 0.0) { a = m.tilt.y / (1.0 + exp(min((r / m.tilt.x - 1.0) / 0.05, 80.0))); }
@@ -163,7 +157,7 @@ fn sand_at(lr: f32, phi: f32) -> f32 {
   return mix(mix(textureLoad(sand_map, vec2i(j0, y), 0).x, textureLoad(sand_map, vec2i(j1, y), 0).x, f - j), mix(textureLoad(sand_map, vec2i(j0, y + 1), 0).x, textureLoad(sand_map, vec2i(j1, y + 1), 0).x, f - j), a - i);
 }
 fn sand(texel: vec2u) {
-  let wide = m.sand_b.w * sqrt(-2.0 * log(1.0 - chance())); let way = 2.0 * PI * chance();              // the beam: rays spread as it is wide
+  let wide = m.sand_b.w * sqrt(-2.0 * log(1.0 - chance())); let way = 2.0 * PI * chance();
   let ray = ray_of(vec2f(texel) + vec2f(chance(), chance()) + wide * vec2f(cos(way), sin(way))); let d = ray.d; let rout = m.sand.w; let reach = 2.2 * rout;
   let b = dot(ray.q, d); let half2 = b * b - (dot(ray.q, ray.q) - reach * reach); let from_eye = m.near.w * ray.len;
   if (half2 <= 0.0) { keep(texel, m.turn.x, vec3f(0.0), vec3f(1.0), 0.0); return; }
@@ -182,10 +176,9 @@ fn sand(texel: vec2u) {
   keep(texel, m.turn.x, c / m.unit.xyz, T, dist);
 }
 
-// ---- how much of a point's light comes through: the star, planets and a second star (`through`, `inner_tau` of light.py) ----
-struct Points { count: vec4f, eye: vec4f, rim: vec4f, rim_b: vec4f, at: array<vec4f, 6> }   // how many; the eye and the record's seed; tau_in, hin, inner_rag, inner_tilt; inner_node, time
+// source: planet-discs-3/light.py (through, inner_tau)
+struct Points { count: vec4f, eye: vec4f, rim: vec4f, rim_b: vec4f, at: array<vec4f, 6> }
 @group(0) @binding(9) var<uniform> points: Points;
-// They go into the last row of the layer's picture, which no march writes: the trace has no texture to spare for so small a table.
 fn inner_column(lat: f32, phi: f32) -> f32 {
   var a = 0.0; var share = 1.0;
   for (var o = 0; o < 5; o++) { let w = 2 << u32(o); a += share * gnoise_round(vec3f(0.37 * f32(o) + points.rim_b.y * 0.03 * f32(o + 1), phi / (2.0 * PI) * f32(w), lat * 1.5 * f32(w)), w, i32(points.eye.w) + 500 + o); share *= 0.62; }
@@ -204,7 +197,7 @@ fn clear(@builtin(global_invocation_id) id: vec3u) {
   textureStore(out_seen, vec2u(id.x, textureDimensions(out_seen).y - 1u), vec4u(bitcast<vec3u>(exp(-min(t, vec3f(80.0)))), 0u));
 }
 
-// ---- the second pass: `glow` and `march` of planet-discs-2/light.py, with its painted jet and wind ----
+// source: planet-discs-2/light.py (glow, march)
 fn painted(p: vec3f, r: f32) -> vec3f {
   var sum = vec3f(0.0); let az = abs(p.z); let side = select(1.0, 0.0, p.z > 0.0); let sd = i32(points.eye.w);
   let j = m.painted[0]; let k = m.painted[1];

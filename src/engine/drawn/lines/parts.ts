@@ -49,7 +49,6 @@ import {
   type Camera,
   type Mat2,
 } from './camera';
-/** A companion galaxy of the old sky (sky.ts). They are laid by placed.ts, in space: none is handed in here. */
 export interface CompanionPick { w: [number, number, number]; n: [number, number, number]; tile: number; scale: number; spin: number }
 import { smWarp, wobbleAmplitude } from './galaxy/warp';
 import { armPhaseCpu } from './curves';
@@ -61,12 +60,9 @@ const DEG = Math.PI / 180;
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 const Rm = (t: number): Mat2 => [Math.cos(t), Math.sin(t), -Math.sin(t), Math.cos(t)];
 const Sm = (x: number, y: number): Mat2 => [x, 0, 0, y];
-/** v21's `simple(size, rot)` (app23.js:L173). */
 const simple = (size: number, rot: number): Mat2 => chain(Rm(rot), Sm(size, size));
-/** v21's `MODEL_SIGN` (app23.js:L7). */
 const MODEL_SIGN = 1;
 
-/** Indices on the `parts` stream, one per part. Fixed forever (ADR 0004). */
 export const PartIndex = {
   env: 1,
   whole: 2,
@@ -79,12 +75,9 @@ export const PartIndex = {
   tail: 9,
   trails: 10,
   arrow: 11,
-  /** bubble i (clump i) uses index `bubbles + i` */
   bubbles: 1000,
   jet: 12,
-  /** stream q uses index `streams + q` */
   streams: 20,
-  /** stream q's tilt out of the galaxy plane (ADR 0085) uses `streamTilt + q` */
   streamTilt: 40,
 } as const;
 
@@ -94,33 +87,19 @@ export const PartIndex = {
  * `spin = r() · 6.28`), so both engines build the same rows from the same picks.
  */
 export interface PartPicks {
-  /** the envelope: an `env` drawing and its spin on the disc (0 for a pure bulge) */
   env: { tile: number; spin: number } | null;
-  /** the whole drawing and its spin on the disc (0 when it is laid flat on the sky) */
   whole: { tile: number; spin: number } | null;
-  /** the drawn arms: one `arms` drawing per arm */
   arms: number[];
-  /** the drawn bar */
   bar: number | null;
-  /** the drawn ring */
   ring: { tile: number; spin: number } | null;
-  /** the nuclear spiral: a `cores` drawing of kind 'nuclear' */
   nuclear: number | null;
-  /** lensed arcs: `u` sets the size, 2·(1.6 + 0.6u)·1.2 units */
   arcs: { tile: number; u: number; spin: number }[];
-  /** drawn shells */
   shells: { tile: number; spin: number } | null;
-  /** the tail: a pen line at angle `ang`, 3.6 units out */
   tail: { tile: number; ang: number } | null;
-  /** trails and cosmic rays, at fixed plate positions (v21 parity: they ignore the zoom) */
   trails: { tile: number; x: number; y: number; size: number; rot: number }[];
-  /** the stray arrow, at a fixed plate position */
   arrow: { x: number; y: number; size: number; rot: number } | null;
-  /** bubbles: a `rings` curve at clump `clump` */
   bubbles: { clump: number; tile: number; spin: number }[];
-  /** the jet: its angle, and `u` setting its length, (3.6 + u)·VIEW.scale */
   jet: { ang: number; u: number } | null;
-  /** the streams: a pen line bent round the galaxy */
   streams: { tile: number; R0: number; span: number; a0: number }[];
 }
 
@@ -141,50 +120,34 @@ export const NO_PICKS: PartPicks = {
   streams: [],
 };
 
-/** The parts of a galaxy in the model tier. */
 export interface PartsDesc {
   picks: PartPicks;
-  /** the type the whole drawing was matched to (L999–1001), when one is drawn */
   wholeType: string | null;
-  /**
-   * Per stream, its pen line bent round the galaxy: points in galaxy units on the plate's axes
-   * about its centre (L1074–1075: `X = cx + Rr cos(ang) · VIEW.scale`, not projected: v21 parity,
-   * the streams lie in the plate, whatever the camera).
-   */
   streams: [number, number][][];
 }
 
-/** One placed vector drawing: v21's row (section 15 of the reference notes). */
 export interface VectorRow {
   atlas: VectorAtlas;
   tile: number;
-  /** translation, plate px */
   x: number;
   y: number;
   /** tile → plate px, column-major */
   m: Mat2;
-  /** pen scale (row[8]) */
   ps: number;
-  /** the row's alpha (row[3]): ignored when drawn, as v21 (reference notes 20.10) */
   alpha: number;
-  /** a warp (row[9]) */
   warp?: { kind: 'rewind'; dk: number; flip: boolean };
-  /** the lens's share for this row's depth (`lensDepthK`, ADR 0102): set, the drawing is lensed (ADR 0104) */
   lensK?: number;
 }
 
-/** v21's `drawingFlip(w)` (app23.js:L841): unknown winding counts as Z-wise. */
 export function drawingFlip(w: string | undefined): number {
   return w === 'S' ? 1 : -1;
 }
 
-/** The rewind warp's `dk` (rewindFn, app23.js:L842–843): cot(target pitch) − cot(drawn pitch). */
 export function rewindDk(drawnPitch: number, targetPitch: number): number {
   const cot = (p: number) => 1 / Math.tan(clamp(p, 5, 60) * DEG);
   return clamp(cot(targetPitch) - cot(drawnPitch), -4, 4);
 }
 
-/** The rewind warp itself, in f64 (rewindFn, L844): for tests and reference only. */
 export function rewind(x: number, y: number, dk: number, flip: boolean): [number, number] {
   if (flip) x = -x;
   const rr = Math.hypot(x, y);
@@ -193,15 +156,9 @@ export function rewind(x: number, y: number, dk: number, flip: boolean): [number
   return [rr * Math.cos(th), rr * Math.sin(th)];
 }
 
-/**
- * The type a whole drawing is matched to (L999–1001): `kind` when set, else from the bulge, the
- * inclination, dust, flocculence, bar and arms.
- */
 export function wholeTypeOf(P: Params, incl: number): string {
   if (P.kind !== 'auto') return P.kind;
   const e = incE(incl);
-  // v21 used the signed cos i, so a galaxy seen from below (90°–270°) was always elongated
-  // (ADR 0073); |cos i| is symmetric about 90°
   const ci = Math.abs(Math.cos(incl * DEG));
   if (P.bulge >= 0.95)
     return P.bulgeFlat * Math.max(ci, 0.05) < 0.5 || (e > 70 && P.bulgeFlat < 0.6)
@@ -218,13 +175,11 @@ export function wholeTypeOf(P: Params, incl: number): string {
   return P.arms >= 1 ? 'galaxy:spiral' : 'smooth';
 }
 
-/** The pool of whole drawings for a type (L1002–1004), with v21's doubled spiral pool. */
 export function wholePool(type: string, types: readonly string[]): number[] {
   const pool: number[] = [];
   types.forEach((t, i) => {
     if (t === type || (type === 'merger' && t === 'galaxy:merger')) pool.push(i);
   });
-  // v21 parity: a spiral lists its own type twice (the pool is doubled, the odds unchanged)
   if (type === 'galaxy:spiral')
     types.forEach((t, i) => {
       if (t === 'galaxy:spiral') pool.push(i);
@@ -236,7 +191,6 @@ export function wholePool(type: string, types: readonly string[]): number[] {
   return pool;
 }
 
-/** The arms of a pitch class (L1017–1019): tight under 14°, medium under 26°, loose. */
 export function armPool(P: Params, meta: readonly [string, string, string, number][]): number[] {
   const cls = P.pitch < 14 ? 'tight' : P.pitch < 26 ? 'medium' : 'loose';
   const pool: number[] = [];
@@ -258,7 +212,6 @@ const indicesOf = (list: readonly string[] | undefined, want: string) => {
   return out;
 };
 
-/** The parts the parameters draw at all (the conditions of `parts()`, without the random gates). */
 export interface PartGates {
   env: boolean;
   whole: boolean;
@@ -271,7 +224,6 @@ export interface PartGates {
   shells: boolean;
   tail: boolean;
   trails: boolean;
-  /** the arrow's own test still draws (L1052) */
   arrow: boolean;
   bubbles: boolean;
   jet: boolean;
@@ -300,10 +252,6 @@ export function partGates(P: Params, incl: number): PartGates {
   };
 }
 
-/**
- * The engine's own picks: v21's rules (L987–1086), each part on its own index of the `parts`
- * stream (ADR 0004).
- */
 export function ownPartPicks(P: Params, V: Variation, meta: DrawingsMeta, incl: number): PartPicks {
   const lib = meta.vectors ?? {};
   const G = partGates(P, incl);
@@ -438,22 +386,15 @@ export function streamTilt(seed: number, q: number): number {
   return 0.35 + 0.95 * new Draws(seed, Stream.parts, PartIndex.streamTilt + q).f32();
 }
 
-/** The streams' pen lines bent round the galaxy (L1072–1075), in galaxy units about the centre. */
 export function streamPolylines(
   picks: PartPicks,
   penlines: VectorSheet | undefined,
-  /**
-   * `mergerLit` (ADR 0131): each stream's arms' offset from its orbit (`litOffset`), or null for
-   * v21's inward spiral. The progenitor sits at the line's middle, the leading half inside the
-   * orbit and the trailing half outside, as the strokes and the stipple's stream stars draw it.
-   */
   litOffsets: readonly number[] | null = null,
 ) {
   const out: [number, number][][] = [];
   for (const [q, s] of picks.streams.entries()) {
     const rec = penlines?.vec[s.tile];
     const fl = rec ? longestLine(rec) : null;
-    // v21 skips a pen line without lines (L1072); none of the 25 has none
     if (!fl) continue;
     out.push(
       lineParam(fl).map(([t, d]): [number, number] => {
@@ -471,7 +412,6 @@ export function streamPolylines(
   return out;
 }
 
-/** The model tier's parts: the engine's picks, or the ones given (v21's, for the golden runner). */
 export function describeParts(
   P: Params,
   V: Variation,
@@ -481,7 +421,6 @@ export function describeParts(
 ): PartsDesc {
   const picks = given ?? ownPartPicks(P, V, meta, incl);
   const wholeType = picks.whole ? wholeTypeOf(P, incl) : null;
-  // with `lineWorld` the streams are bundles of 3D strokes (curves.ts, ADR 0089)
   const strands = P.lineWorld > 0 && P.lines > 0;
   return {
     picks,
@@ -496,12 +435,6 @@ export function describeParts(
   };
 }
 
-/**
- * The rows of the placed vector drawings for a camera (L991–1068), in the reference's `MAGNIFIED`
- * order (arms, whole, env, rings, bars, arcs, shells, trails, penlines, misc), so they are
- * expanded and inked in v21's order (render(), L1287). The dust hatching (also `penlines`) is
- * placed by the line-work (src/model/lanes.ts).
- */
 export function vectorRows(
   P: Params,
   V: Variation,
@@ -517,7 +450,6 @@ export function vectorRows(
   const cy = PLATE / 2;
   const D = discM(cam);
   const pa = cam.pa * DEG;
-  // |cos i|, not v21's signed ci() (ADR 0073): the flattening is symmetric about 90°
   const ci = Math.abs(Math.cos(cam.incl * DEG));
   const by: Record<string, VectorRow[]> = {};
   const add = (atlas: VectorAtlas, row: Omit<VectorRow, 'atlas'>) => {
@@ -548,7 +480,6 @@ export function vectorRows(
         m: chain(Rm(pa), Sm(size, size * Math.max(P.bulgeFlat, ci))),
       });
     else if (P.rewind && pitch && P.arms >= 1)
-      // the drawing's spiral rewound to the model's pitch (L1008–1011)
       add('whole', {
         ...centre,
         tile: wi,
@@ -609,13 +540,8 @@ export function vectorRows(
       m: simple(1.3 * sc, a + 0.4),
     });
   }
-  // v21 parity: trails, cosmic rays and the arrow sit at fixed plate positions and sizes, whatever
-  // the zoom (reference notes 20.15)
   for (const t of pk.trails)
     add('trails', { ...centre, x: t.x, y: t.y, tile: t.tile, m: simple(t.size, t.rot) });
-  // the sky's companions (skyParts, app23.js:L913–919): placed in 3D, seen through the perspective
-  // camera, in front of or behind the galaxy (both are drawn with the parts' line ink here: the ink
-  // does not show the order)
   if (companions.length) {
     const R = rotationOf(cam);
     for (const c of companions) {
@@ -650,7 +576,6 @@ export function vectorRows(
     }
   }
   if (pk.jet && P.lineWorld > 0) {
-    // drawn as a bundle of 3D strokes instead (ADR 0089)
   } else if (pk.jet) {
     const ja = pk.jet.ang;
     const jl = (3.6 + 1.0 * pk.jet.u) * sc;
@@ -683,28 +608,9 @@ export function vectorRows(
   return order.flatMap((a) => by[a] ?? []);
 }
 
-/**
- * How much of the drawn core's ink shows: 1, opaque (ADR 0079, ADR 0092). v21 drew it at 0.9; with
- * `coreAuto` it is drawn first, under the disc's marks, at the same strength.
- */
 export const CORE_BEHIND_ALPHA = 1;
 export const coreAlpha = (P: Params): number => (P.coreAuto > 0 ? CORE_BEHIND_ALPHA : 1);
 
-/**
- * The drawn core (app23.js:L1028–1035): for a bulge between 0.03 and 0.97 and not a Sérsic galaxy.
- * The core drawing is picked by bulge strength among the `core` kind, flattened by
- * max(bulgeFlat, |cos incl|), scaled by bulge size. With `nuclear`, the nuclear spiral (a `cores`
- * drawing of that kind, picked by the parts) laid on the disc at 0.9 of the core's size.
- *
- * Deviations from v21 (ADR 0073, 0079): the flattening uses |cos i| (v21's signed `ci()` squashed a
- * core seen from below), and the core is **one opaque drawing that does not depend on the camera
- * but for its flattening**: v21 drew it at alpha 0.9, swapped its line drawing for the dotted one
- * at incE 70, and dropped it from 80 (ADR 0073 cross-faded both, which left it half transparent
- * over a range of angles). Here it is at full alpha, its style is the dotted one when the galaxy is
- * stipple-only (`stipple > 0.5 && lines < 0.5`) and the line one otherwise, whatever the view, and
- * it stays, flattened by `bulgeFlat`, edge-on. With `coreAuto` it is drawn first, under the disc's marks
- * (`coreAlpha`, ADR 0092).
- */
 export function coreInstances(
   P: Params,
   meta: DrawingsMeta,
@@ -712,7 +618,6 @@ export function coreInstances(
   field?: NoiseField | null,
   nuclear?: number | null,
 ): Instance[] {
-  // a star or an artefact has no galaxy, so no core (render(), app23.js:L1230 empties them)
   if (P.subject !== 'galaxy') return [];
   if (!(P.bulge > 0.03 && P.bulge < 0.97) || (P.sersicN > 0 && P.bulge >= 0.95)) return [];
   const n = meta.cores.kind.filter((k) => k === 'core').length;
@@ -730,10 +635,8 @@ export function coreInstances(
   const ci = Math.abs(Math.cos((cam.incl * Math.PI) / 180));
   const a = (cam.pa * Math.PI) / 180;
   const sy = s * Math.max(P.bulgeFlat, ci);
-  // chain(Rm(pa), Sm(s, sy))
   const c = Math.cos(a);
   const sn = Math.sin(a);
-  // a bitmap mark's centre goes through the hand wobble (inst, app23.js:L171)
   const [x, y] = smWarp(PLATE / 2, PLATE / 2, wobbleAmplitude(P.distort), field);
   const m: Instance['m'] = [c * s, sn * s, -sn * sy, c * sy];
   const dotted = P.stipple > 0.5 && P.lines < 0.5;

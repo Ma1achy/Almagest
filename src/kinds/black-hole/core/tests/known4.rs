@@ -1,4 +1,4 @@
-//! The pattern against the numbers of cloud/disc-volume-4's own program (tests/known4.txt). Tolerance: 1e-9 for the noise, 1e-6 for the fields.
+// source: cloud/disc-volume-4 tests/known4.txt
 use hole_disc::{model::{Disc, Record}, swirl};
 fn lines(key: &str) -> Vec<Vec<f64>> { include_str!("known4.txt").lines().filter_map(|l| l.strip_prefix(key)?.strip_prefix(' ')).map(|l| l.split(' ').map(|x| x.parse().unwrap()).collect()).collect() }
 #[test] fn the_noise_is_the_studys() {
@@ -16,7 +16,6 @@ fn lines(key: &str) -> Vec<Vec<f64>> { include_str!("known4.txt").lines().filter
     println!("worst difference of the pattern {worst:e}"); assert!(worst < 1e-6, "{worst:e}");
 }
 #[test] fn the_rows_are_the_studys() {
-    // ln T, ln height, ln depth, contrast, spread of ln T, skin, heat kept, heat of thin gas; then the light of a layer with the study's own correction. The last three as ratios
     let names = ["ln T", "ln H", "ln tau", "contrast", "spread", "skin", "keep", "extra", "q0", "q1"]; let most = [2e-3, 2e-3, 5e-3, 1e-9, 1e-9, 1e-9, 5e-3, 1e-6, 1e-4, 1e-4]; let mut bad = vec![];
     for (state, r) in [("thin", Record::thin()), ("opaque", Record::opaque()), ("thick", Record::thick())] {
         let f = &lines(&format!("{state}.F"))[0]; let d = Disc::new(r, true); assert!((d.mass_law[0] - f[26]).abs() < 1e-12 && (d.mass_law[1] - f[27]).abs() < 1e-12); let h = &lines(&format!("{state}.head"))[0]; assert!((d.ri - h[0]).abs() < 1e-9 && (d.lr0 - h[2]).abs() < 1e-12);
@@ -47,7 +46,7 @@ fn lines(key: &str) -> Vec<Vec<f64>> { include_str!("known4.txt").lines().filter
         for v in lines(&format!("{state}.source")) { let o = [v[2], v[3], v[4], v[5]]; let (lt, lb) = hole_disc::model::source(&d, v[0], v[1], &o, |_| v[6]); worst[0] = worst[0].max((lt - v[7]).abs()); worst[1] = worst[1].max((lb - v[8]).abs()); n += 1; } }
     println!("worst difference of ln T and ln brightness {worst:?}"); assert_eq!(n, 90); assert!(worst[0] < 2e-3 && worst[1] < 2e-3, "{worst:?}");
 }
-/// Rays through the disc without its pattern, seen from 5 degrees at 60: depth and light against the old program's (march.py at 480 x 270, 16 rays a pixel, both step lengths alike).
+// source: cloud/disc-volume-4 march.py
 #[test] fn a_smooth_disc_is_seen_as_the_study_sees_it() {
     use hole_disc::{light, ray::{Eye, DEPTH, STEP}};
     let mut r = Record::thin(); r.sig = [0.0, 0.0]; r.sig_t = [0.0, 0.0]; r.hump = 0.0; r.tear = 0.0; let d = Disc::new(r, false); let table = light::eye(); let (w, h, n) = (480.0, 270.0, 4); let p = 2.0 * (48f64.to_radians() / 2.0).tan() / w; let i = 5f64.to_radians();

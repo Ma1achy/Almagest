@@ -11,7 +11,7 @@ import {
   riverFlowAt, volcanicHeatAt, waterDepthAt,
 } from '../../../kinds/planet/land/ground/surface-fields';
 import { growing, LIVE, type LivingSheet } from '../../../kinds/planet/living/ground/relief';
-import { wet } from '../../../kinds/planet/living/record';
+import { wet } from '../../../engine/worlds/living/record';
 import { causeLevel } from '../../../kinds/planet/living/ground/causes';
 import { slopeAt } from '../../../makers/flora/sites/grown';
 import { entries, log, missing, share } from '../../field.ts';

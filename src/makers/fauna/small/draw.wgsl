@@ -1,7 +1,7 @@
-// Skins of insects, spiders, crabs, snails and of what they sit on: `dress` of small-animals/src/look.rs and wing.rs (cloud/small-animals 534c5b86a), line by line, in its three colours. Lengths here are millimetres.
+// source: cloud/small-animals 534c5b86a look.rs, wing.rs (mm)
 // A row (give.rs `raw`): 1 pattern, with 32 where it glows, 64 where light turns inside it, 128 where some goes straight through; 2 pigment, 5 let through, 8 rough, 9 front, 10 roughness of its layers,
 // 11 layers: nm, width, peak, or one clear layer: -nm, index, how much; 14 the pattern's own six.
-struct Tiny { n: vec3f, kd: vec3f, kt: vec3f, r1: f32, f0: f32, film: vec3f, r2: f32, two: f32 }   // two: 1 where a clear front lies over layers
+struct Tiny { n: vec3f, kd: vec3f, kt: vec3f, r1: f32, f0: f32, film: vec3f, r2: f32, two: f32 }
 
 fn tiny_hash(x: f32, y: f32, z: f32) -> f32 {
   var h = (bitcast<u32>(i32(x)) * 0x8da6b343u) ^ (bitcast<u32>(i32(y)) * 0xd8163841u) ^ (bitcast<u32>(i32(z * 16.0)) * 0xcb1ab31fu);
@@ -10,7 +10,6 @@ fn tiny_hash(x: f32, y: f32, z: f32) -> f32 {
   return f32((h ^ (h >> 15u)) & 0xffffffu) / 16777216.0;
 }
 fn tiny_waves(q: vec3f) -> vec3f { return vec3f(old_noise(q), old_noise(q + vec3f(9.0, 3.0, 1.0)), old_noise(q + vec3f(2.0, 8.0, 5.0))); }
-// Nearest and second nearest cell point: their ways, the cell, and the way to its point.
 struct TinyCell { a: f32, b: f32, id: vec2f, to: vec2f }
 fn tiny_cells(p: vec2f, loose: f32) -> TinyCell {
   let c = floor(p);
@@ -31,7 +30,6 @@ fn tiny_hex(p: vec2f) -> vec2f {
   let b = p - vec2f(round(p.x - 0.5) + 0.5, round((p.y - h) / (2.0 * h)) * 2.0 * h + h);
   return select(b, a, dot(a, a) < dot(b, b));
 }
-// What layers send back at an angle to the normal of cosine c, at 610, 550 and 465 nm: one clear layer, or a twisted stack.
 const TINY_DUSK = 1.0;
 const TINY_NM = vec3f(610.0, 550.0, 465.0);
 const TINY_WIDE = vec3f(34.0, 38.0, 24.0);
@@ -61,14 +59,12 @@ fn tiny_pit(p: vec2f, pit: f32, bow: f32, own: f32) -> f32 {
   let bump = old_smooth(0.95, 0.1, length(c.to + vec2f(0.10, 0.0)) / big);
   return max(cup - bow * 0.95 * bump * cup, 0.0) * own;
 }
-// The scales of a wing (wing.rs `table`), `o` its first word. side: 1 above, 0 below.
 struct TinyScale { c: vec3f, nm: f32, gone: bool }
 fn tiny_scale(o: u32, level: u32, row: i32, i: i32, side: u32) -> TinyScale {
   let rows = i32(pool[o + 20u + 2u * level]);
   let t = o + pool[o + 21u + 2u * level];
   var j = clamp(row, 0, rows - 1);
   var many = i32(pool[t + 3u * u32(j) + 1u]);
-  // A row past the rim holds none: the last that has some.
   for (var k = 0; k < 4 && many == 0 && j > 0; k++) { j -= 1; many = i32(pool[t + 3u * u32(j) + 1u]); }
   if (many == 0) { return TinyScale(vec3f(0.2), 0.0, false); }
   let at = clamp(i - bitcast<i32>(pool[t + 3u * u32(j)]), 0, many - 1);
@@ -172,7 +168,6 @@ fn tiny_out(l: Tiny, n0: vec3f, out: vec3f, glow: vec3f) -> Matter {
   let seen = dot(n0, out);
   if (dot(n, n0) < 0.05) { n = normalize(n + n0 * (0.05 - dot(n, n0))); }
   let nv = max(dot(select(-n, n, seen >= 0.0), out), 0.02);
-  // Layers lie under the clear front and send back a coloured gleam of their own; both are one gleam here, as rough as their mean by strength.
   var layers = tiny_film(l.film, nv);
   var rough = l.r1;
   if (l.film.x != 0.0) {
@@ -186,7 +181,6 @@ fn tiny_out(l: Tiny, n0: vec3f, out: vec3f, glow: vec3f) -> Matter {
   return m;
 }
 fn tiny_strand(o: u32, g: vec3f, uv: vec2f, n: vec3f, out: vec3f) -> Matter {
-  // The way it runs, out of the square it was folded on.
   let e = vec3f(uv, 1.0 - abs(uv.x) - abs(uv.y));
   let f = max(-e.z, 0.0);
   let x = normalize(vec3f(e.x + select(f, -f, e.x >= 0.0), e.y + select(f, -f, e.y >= 0.0), e.z));
@@ -203,7 +197,6 @@ fn tiny_strand(o: u32, g: vec3f, uv: vec2f, n: vec3f, out: vec3f) -> Matter {
   tissue.colours = mat3x3f(old_bands(vec3f(1.0, 0.0, 0.0)), old_bands(vec3f(0.0, 1.0, 0.0)), old_bands(vec3f(0.0, 0.0, 1.0)));
   return m;
 }
-// part: the corner's code (give.rs `code`); made: first word of the mesh's own; to_eye: unit, on the item's axes.
 fn tiny_matter(o: u32, made: u32, part: u32, bright: f32, own: f32, uv: vec2f, pm: vec3f, n0: vec3f, to_eye: vec3f, fpm: f32) -> Matter {
   let flags = u32(old_f(o + 1u));
   let pattern = select(flags & 31u, 0u, made == ~0u);
@@ -221,7 +214,6 @@ fn tiny_matter(o: u32, made: u32, part: u32, bright: f32, own: f32, uv: vec2f, p
   var l = Tiny(n0, old_v(o + 2u) * tint, old_v(o + 5u) * tint, old_f(o + 8u), old_f(o + 9u), vec3f(0.0), old_f(o + 10u), 0.0);
   if ((flags & 192u) == 0u) { l.film = old_v(o + 11u); }
   var glow = vec3f(0.0);
-  // Its own light was told over the mean light of its sky; full sun on a card is OLD_SUN.
   if ((flags & 32u) != 0u) { glow = b * g * (0.35 + 0.65 * abs(dot(n0, to_eye))) * TINY_DUSK; }
   switch pattern {
     case 1u: {
@@ -356,13 +348,11 @@ fn tiny_matter(o: u32, made: u32, part: u32, bright: f32, own: f32, uv: vec2f, p
       l.n = normalize(l.n + (du * c.to.x + dv * c.to.y) * (a.y * near));
       l.kd *= (1.0 - 0.45 * old_smooth(0.22, 0.02, c.b - c.a) * near) * (0.86 + 0.28 * mix(0.5, tiny_hash(c.id.x, c.id.y, 3.0), near));
     }
-    // A drop of water: what is behind it is seen past its shine.
     case 13u: { l.kd = vec3f(0.0); l.kt = vec3f(0.0); l.r1 = 0.05; l.f0 = 0.02; }
     default: {}
   }
   let m = tiny_out(l, n0, to_eye, glow);
   if ((flags & 64u) != 0u) {
-    // Soft flesh: light wanders some tenths of a millimetre and forgets the small slopes.
     tissue.soft = clamp(old_v(o + 11u).zzz * vec3f(1.4, 0.8, 0.5), vec3f(0.0), vec3f(0.9));
     tissue.plain = n0;
   }

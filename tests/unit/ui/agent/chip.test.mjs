@@ -7,7 +7,7 @@ import { published } from '../../../../tools/look/remote.mjs';
 import { bareFilm } from '../../../../tools/look/bare-film.mjs';
 import { keepingDevice } from '../../../../tools/look/bare-device.mjs';
 import { mcp } from '../../../../tools/look/mcp.mjs';
-import { depthGrey } from '../../../../src/ui/agent/frame-data';
+import { depthGrey } from '../../../../src/ui/agent/frame-values';
 import { pngOf } from '../../../../src/ui/picture/png';
 import { pictureOf } from '../../../../src/ui/universe/making';
 import { turn } from '../../../../src/ui/flight/moves';

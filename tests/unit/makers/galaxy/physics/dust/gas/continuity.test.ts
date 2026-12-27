@@ -1,7 +1,7 @@
 import { legacyCatalogueBytes } from '../../../../../engine/volume/catalogue';
 import { createHash } from 'node:crypto';
 import { generateProceduralSplats } from '../../../../../../../src/makers/galaxy/presets/procedural/index';
-import { buildGasMaps } from '../../../../../../../src/makers/galaxy/physics/dust/gas/maps';
+import { gasMaps } from './maps';
 import { mapColumn } from '../../../../../../../src/makers/galaxy/physics/dust/density';
 import { describe, expect, it } from 'vitest';
 import { PRESETS } from '../../../../../../../src/makers/galaxy/presets/galaxies';
@@ -56,7 +56,6 @@ describe('gas-backed catalogue', () => {
     const scene = generateProceduralSplats(p);
     const { scaleOverRd: scale, tauByQuarterRd: tau } = catalogueMetrics(scene).face;
     expect(scale).toBeLessThan(4);
-    // Compare the outer optical disc (3.5 Rd) to the first fitted bin.
     expect(tau[14]!).toBeLessThan(.5 * tau[4]!);
     expect(scene.emittedIr1e6Lsun / scene.absorbedBol1e6Lsun).toBeCloseTo(1, 6);
   });
@@ -122,8 +121,6 @@ describe('gas-backed catalogue', () => {
       const cleared = byId.get(core.seedId + 2)!;
       expect(cleared.u0).toBeGreaterThan(core.u0);
       expect(cleared.dustOrNeb).toBeLessThanOrEqual(core.dustOrNeb);
-      // Even after splitting, a cleared group should not collapse
-      // to a single compact cluster carrying most of the blue light.
       const sigmaPc = Math.sqrt(cleared.sx * cleared.sy) * ctx.gas!.kpcPerUnit * 1000;
       expect(sigmaPc).toBeGreaterThan(7);
     }
@@ -193,7 +190,6 @@ describe('gas-backed catalogue', () => {
   });
 
   it.each([1, -1] as const)('follows both leading bar edges for winding %i', winding => {
-    // The lane is the leading density ridge of the damped bar flow.
     const c = build({ ...PRESETS.barred, winding });
     const gas = c.gas!, flow = gas.tables.bar!, sense = winding < 0 ? 1 : -1;
     const deep = flow.ridge.filter(q => q.depth > 4 && q.r > .2 * flow.length);
@@ -210,8 +206,6 @@ describe('gas-backed catalogue', () => {
         expect(site.ridge).toBeGreaterThan(.45);
       }
     }
-    // Width and depth vary along the lane (orbit crowding), and it
-    // turns through a quadrant into the nuclear ring.
     const depths = flow.ridge.map(q => q.depth), widths = flow.ridge.map(q => q.width);
     expect(Math.max(...depths) / Math.min(...depths)).toBeGreaterThan(2);
     expect(Math.max(...widths) / Math.min(...widths)).toBeGreaterThan(2);
@@ -242,8 +236,6 @@ describe('gas-backed catalogue', () => {
     const knots: EmitPrimitiveArgs[] = [];
     writer.emit = s => knots.push(s);
     emitHiiNebulaeSubsystem(writer, c, 1520, 100, sfActivityOf(p));
-    // Use diffuse H2, excluding the parent clouds themselves. Compare
-    // with quarter-turned sites to preserve the radial selection.
     const lanes = emitGasFieldDust(gas, 4600, 1).splats.filter(
       s => s.phase === 'H2' && s.sx > 3 * s.sy);
     const radii = [.15, .30, .50];
@@ -261,7 +253,6 @@ describe('gas-backed catalogue', () => {
       }
       return sums.map(sum => sum / total);
     };
-    // On H2 denser than the mean of its own ring: arms and lanes only, not the finer patches the sites also follow.
     const h2 = (r: number, phi: number) => gas.sigma('H2', r, phi);
     const dense = (rotated: boolean) => {
       let total = 0, sum = 0;
@@ -303,16 +294,10 @@ describe('gas-backed catalogue', () => {
       console.log(name, pc, median('real'), median('control'));
       expect(median('real')).toBeGreaterThan(2 * median('control'));
       if (pc === 300) {
-        // The barred floor is a known failure, checked below.
         if (name === 'spiral') expect(median('real')).toBeGreaterThan(.75);
       }
     }
-    // A disc can hold most of its young light in some twenty regions, and the packets know nothing
-    // of the maps' patches the regions sit in, so single seeds are checked against the gas itself.
     console.log(name, 'on dense H2', samples.map(s => s.dense), 'quarter turn', samples.map(s => s.denseControl));
-    // Over 40 seeds: births (counted singly) on dense gas .67-.82 in the spiral, .51-.76 in the barred disc, and
-    // .20-.38 at random places of the same rings. Seven to sixty regions hold most of a disc's light, so its
-    // share scatters more: from .47 in both, medians .88 and .83.
     const least = name === 'spiral' ? .6 : .45;
     for (const s of samples) { expect(s.dense).toBeGreaterThan(.45); expect(s.born).toBeGreaterThan(least); expect(s.random).toBeLessThan(.42); }
     expect(samples.map(s => s.dense).sort((a, b) => a - b)[3]!).toBeGreaterThan(.7);
@@ -320,7 +305,6 @@ describe('gas-backed catalogue', () => {
     expect(mean('dense')).toBeGreaterThan(2 * mean('denseControl'));
   }, 30000);
 
-  // Births follow the H2, so the bar's nuclear gas has its share, away from the spiral's lanes.
   const barredMedian = (generator: 'accepted' | 'measured') => () => {
     const real = [628, 1300, 1365, 3627, 4535, 1566, 715, 42]
       .map(seed => association({ ...PRESETS.barred, seed, generator }).real[1]!).sort((a, b) => a - b);
@@ -343,14 +327,13 @@ describe('gas-backed catalogue', () => {
       }));
     };
     const mass = [0, 0], area = [0, 0], mol = [0, 0], column = [0, 0];
-    const maps = buildGasMaps(gas);
+    const maps = gasMaps(gas);
     for (let i = 0; i < 64; i++) {
       const r = lo + (hi - lo) * (i + .5) / 64;
       for (let j = 0; j < 128; j++) {
         const phi = j * Math.PI / 64, k = arm(r, phi);
         area[k]! += r;
         mol[k]! += r * gas.sigma('H2', r, phi);
-        // The dust is the density function of the gas maps, not the packets.
         column[k]! += r * mapColumn(maps, r / scale * Math.cos(phi), r / scale * Math.sin(phi));
       }
     }
@@ -394,19 +377,16 @@ describe('gas-backed catalogue', () => {
     const paths = [...featherPaths(ctx, gas.model).values()].filter(p => p.points.length > 5);
     const { splats } = emitGasFieldDust(gas, ctx.params.nDustEmit, 1);
     const molecular = splats.filter(s => s.phase === 'cloud' || s.phase === 'H2');
-    // Interarm packets must not inherit a high axial ratio by default.
     expect(molecular.filter(s => s.sx < 2 * s.sy).length).toBeGreaterThan(.2 * molecular.length);
     const arm = Math.atan(ctx.tanPitch), corotation = ctx.rCorotation * scale;
     const quantiles = (x: number[]) => [.16, .5, .84].map(q => +x.sort((a, b) => a - b)[Math.floor(q * x.length)]!.toFixed(2));
     for (let k = 0; k < ctx.armsEff; k++) {
       const roots: number[] = [], angles: number[] = [], turns: number[] = [], lengths: number[] = [];
       for (const { arm: host, points } of paths) {
-        // Gas leaves the arm outwards inside corotation, inwards outside it.
         if (host !== k) continue;
         if (points[0]!.r > corotation) points.reverse();
         const inner = points[0]!, outer = points[points.length - 1]!;
         const middle = points[points.length >> 1]!;
-        // From the ring, trailing positive.
         const pitch = (p: typeof inner) => Math.atan2(1, ctx.winding * p.r * p.slope) * 180 / Math.PI;
         roots.push(inner.r / Math.sin(arm));
         angles.push(pitch(inner) - arm * 180 / Math.PI);
@@ -419,7 +399,6 @@ describe('gas-backed catalogue', () => {
       expect(roots.length).toBeGreaterThan(4);
       expect(spacing).toBeGreaterThan(.3);
       expect(spacing).toBeLessThan(2);
-      // Square to the arm where they leave it, trailing more and more with the shear.
       expect(quantiles(angles)[1]).toBeGreaterThan(40);
       expect(quantiles(angles)[1]).toBeLessThan(100);
       expect(quantiles(turns)[1]).toBeGreaterThan(0);
@@ -436,7 +415,6 @@ describe('gas-backed catalogue', () => {
     for (const s of lifted) {
       area += 2 * Math.PI * s.tau * columnArea(s.sx, s.sy, s.sz);
       expect(s.sx / Math.max(s.sy, s.sz)).toBeGreaterThan(2);
-      // Vertical component of the rotated major axis.
       const [x, y, z, w] = s.orientation;
       expect(Math.abs(2 * (x! * z! - w! * y!))).toBeGreaterThan(.5);
     }
@@ -461,26 +439,14 @@ describe('gas-backed catalogue', () => {
 
   // External discs now use the HI/CO dispersion ratio for molecular
   // packet heights. Only the Milky Way has the measured CO ring.
-  // New active-field witnesses coexist with the pre-G2 ABI controls.
-  // ISM P1 moved packets: loose parcels take their shape and orientation
-  // from shear by age (DESIGN.md R4), and the gas layer, H II regions and
-  // young clusters follow one corrugated mid-plane (evalYoungMidplaneZ).
   // Nebular S0: alpha_B is Storey & Hummer at 10^4 K, 100 cm^-3 (Strömgren radii).
-  // Composition: D/G from the depleted solid phase (makers/galaxy/physics/abundances.ts).
-  // 24 December: the arm table in single precision.
   it.each([
     ['spiral', '6154a3920626463e78671f6ae92df17f832005d416a4e8f5f4e47a96b62d5353', 'measured'],
     ['barred', '08ce6f26e9d20cacf089e340fd0597d8add70bff5b40487da95eb429c8f2276a', 'measured'],
-    // The accepted look (src/makers/galaxy/generator). Changed twice on 25 December, each time for a named cause:
-    // 1. The makers of the 23 December showcase, whose pictures were accepted. Bulge, halo, bar and ring rows are word for word the ones
-    //    before. New are the star clusters (born in dense gas; their mapped light went to the regions), the compact regions, 440 of the
-    //    2200 disc rows (they hold the clusters' share again) and the dust's glow, which follows them. All starlight together: .1 %.
     // 2. Births are looked for from the gas layer's height before the stars have settled it, as that engine did (makers/galaxy/generator/birthplace.ts):
     //    every cluster but one of the spiral stands where the showcase build has it, where some stood up to 500 pc away.
     ['spiral', '5c50a7abe5b8eae3ceb953a2ad52d7e17bdd0f4019d3cb8a1df3f77d938a2073', 'accepted', 'pattern'],
     ['barred', '89cf1f9154780c416f21346c7023cede81c6afc24be79c68f97e8b00558109e7', 'accepted', 'pattern'],
-    // With its young groups at their places (makers/galaxy/generator/index.ts groupsPlaced), what a galaxy gets when nothing is asked: the clusters' and the
-    // regions' shares of light are those of the gas, and the disc's stars give way to them.
     ['spiral', 'a698419ab9f028a50e8328b36ce1db2cb0af1feffb48bcd04e039d1804be5364', 'accepted'],
     ['barred', 'b27531d002a02d3d66b0f161401d26b98ef418139f608a1be7cf860efbd3a69f', 'accepted'],
   ] as [keyof typeof PRESETS, string, 'measured' | 'accepted', 'pattern'?][])('replays all packed fields of the %s gas disc', (name, digest, generator, starGroups) => {
@@ -502,7 +468,6 @@ describe('gas-backed catalogue', () => {
     expect(a.ledger.diffuse / b.ledger.diffuse).toBeCloseTo(1, 12);
     // Case B (Storey & Hummer 1995) over the records' densities: 2.86 within 1 %.
     expect(Math.abs(a.ledger.ha / a.ledger.hb / 2.86 - 1)).toBeLessThan(.01);
-    // A foreground screen reddens the decrement by k at each line's own wavelength.
     const screen = recombination(1e49, 100, 1), bare = recombination(1e49, 100, 0);
     const dk = attenuationKLambda(lineRestUm('Hb')) - attenuationKLambda(lineRestUm('Ha'));
     expect(screen.ha / screen.hb / (bare.ha / bare.hb)).toBeCloseTo(Math.exp(dk), 10);
@@ -529,10 +494,6 @@ describe('gas-backed catalogue', () => {
     expect(alpha[540]! / alpha[100]!).toBeGreaterThan(3);
   });
 
-  // Compare a small step with two successive halvings, including edits
-  // straddling the integer pattern switch and the bar onset.
-  // A few loose parcels jump where a superbubble takes another site (5 of 892
-  // between pitch 17.505 and 17.51 at the spiral's mass), so the points lie between such places: quenchRadius .2 is one.
   it.each([
     ['pitchDeg', 17.4, .01], ['arms', 2.4999, .0004], ['bar', .12, .0002],
     ['bar', 0, .001], ['barLen', .55, .0002], ['barAngleDeg', 22, .01],

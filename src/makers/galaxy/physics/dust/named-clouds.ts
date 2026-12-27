@@ -1,12 +1,4 @@
-// Named clouds: measured clouds, placed one by one instead of by statistics.
-// A galaxy's own largest clouds are not among them: they are the peaks of the
-// dust field where the gas maps hold much molecular gas. Drawn as 64 bodies of
-// their own they lay on the arms as short dark dashes.
-//
-//   * In a scene with the Sun (`localBubble` > 0), the nearby complexes at
-//     their measured distance, sky size and Planck A_V (physics/data/
-//     local-ism.json): the march's analytic screens, now part of the density.
-//
+// source: physics/data/local-ism.json (Planck A_V)
 // Each is a 3D Gaussian ellipsoid or an Edenhofer mixture. Its dust mass is taken out of the
 // clumped map around it (gas-maps.ts), so the clumped mean is unchanged and
 // the clouds are structure, not extra dust. dust-density.wgsl reads four
@@ -25,10 +17,8 @@ export interface NamedCloud {
   centre: [number, number, number];
   /** Dust mass, tau_V scene unit^2. */
   mass: number;
-  /** Unit axes, major first, and their sigmas (scene units). */
   axes: [number[], number[], number[]];
   sigma: [number, number, number];
-  /** Gas mass (Msun) and galactocentric radius (kpc), for the books. */
   gasMsun: number;
   rKpc: number;
   name: string;
@@ -43,7 +33,6 @@ function localComplexes(gas: AnalyticDiscGas, k: number): NamedCloud[] {
   });
 }
 
-/** The scene's named clouds (scene units): in a scene with the Sun, the measured complexes round it. Elsewhere none. */
 export function namedClouds(gas: AnalyticDiscGas, ctx: GalaxyStructureContext = gas.frame): NamedCloud[] {
   return (ctx.params.localBubble ?? 0) > 0 ? localComplexes(gas, gas.tables.kpcPerUnit) : [];
 }

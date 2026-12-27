@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { cellsRound, fieldSources, placing, settingsOf, type NearGround, type Placed } from '../../../../src/engine/place';
+import { cellsRound, fieldSources, placing, settingsOf, type NearGround, type Placed } from '../../../../src/engine/things/place';
 import { herb } from '../../../../src/kinds/herb';
 import { tree } from '../../../../src/kinds/tree';
 import { farWood } from '../../../../src/kinds/far-wood';
@@ -16,7 +16,6 @@ it('works out a place of a living ground by itself, the same as in its whole rec
     some.fill(at);
     for (const part of ['h', 'rubble', 'water'] as const) expect((some.sheet as LivingSheet)[part][at], part).toBe((whole as LivingSheet)[part][at]);
   }
-  // Nothing was worked out that nobody asked for.
   expect(some.sheet.h[1000]).toBe(0);
   expect(whole.h[1000]).not.toBe(0);
 });
@@ -27,7 +26,6 @@ it('lets the worker go many times over a long cell, and places the same things',
   for (const [kind, layer] of [[farWood, 2], [tree, 2], [herb, 4]] as const) {
     const l = kind.place!.layers[layer]!, cell = { ...cellsRound(ground, l.cellM, l.reachM)[0]!, layer };
     const ask = { kind: kind.id, whole: true, cell, ground: { ...ground, eyeM: [0, 0, 0] } as NearGround, settings: settingsOf(kind, { amount: 1 }), on: fieldSources(kind, kinds) };
-    // Every look at the clock finds the stretch used up, so every place to rest is taken.
     const now = vi.spyOn(performance, 'now').mockImplementation(() => clock += 1000);
     const work = source.jobs!.cell!.steps!(ask);
     let rests = 0, step = work.next();

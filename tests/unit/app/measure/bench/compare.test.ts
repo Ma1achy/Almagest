@@ -13,7 +13,6 @@ describe('order', () => {
   });
 });
 describe('one version against itself', () => {
-  // 0.05 by the interval, less by the floor: 400 runs, allowed up to 7 %.
   for (const [name, m] of Object.entries({ quiet: { noise: .03 }, noisy: { noise: .3, blockNoise: .05 }, drifting: { drift: .5, noise: .03 }, 'shared chip': { other: { every: 1700, holds: 900 } } } satisfies Record<string, Machine>))
     it(`is no change on a ${name} machine`, () => { const w = words(m, 400); expect(w.faster + w.slower).toBeLessThanOrEqual(28); });
 });

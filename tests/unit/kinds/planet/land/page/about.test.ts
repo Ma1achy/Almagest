@@ -13,7 +13,6 @@ const LANDS: Record<string, Land> = {
   'slot canyon': { h: (x, y) => 14 * smooth((Math.abs(x + 1.5 * Math.sin(y / 9)) - 2.5) / 7), wgsl: '14.0 * smoothstep(0.0, 1.0, (abs(x + 1.5 * sin(y / 9.0)) - 2.5) / 7.0)', sent: [.5, .28, .14], sun: [50, 10],
     at: [[0, 0], [1.5, 3], [-4, 0], [-6, 0], [-7.5, 5], [4, 0], [6, 0], [7.5, -6], [0, 20], [-5, 25], [5, 30], [20, 0]] },
   'cliff over a plain': { h: x => 60 * smooth(x / 30), wgsl: '60.0 * smoothstep(0.0, 1.0, x / 30.0)', sent: [.4, .33, .25], sun: [35, 180], at: [[-60, 0], [-20, 0], [-5, 0], [0, 0], [6, 0], [12, 0], [15, 0], [20, 0], [27, 0], [40, 0]] },
-  // The same with the sun behind it: its face and its foot lie in its shadow, and little comes back from the plain near by.
   'cliff in its own shade': { h: x => 60 * smooth(x / 30), wgsl: '60.0 * smoothstep(0.0, 1.0, x / 30.0)', sent: [.4, .33, .25], sun: [35, 0], at: [[-20, 0], [-5, 0], [0, 0], [6, 0], [12, 0], [15, 0], [20, 0], [27, 0]] },
   'hills': { h: (x, y) => 40 * Math.sin(x / 60) * Math.cos(y / 45), wgsl: '40.0 * sin(x / 60.0) * cos(y / 45.0)', sent: [.25, .25, .2], sun: [20, 30], at: Array.from({ length: 12 }, (_, i) => [i * 37 % 200, i * 53 % 170] as [number, number]) },
 };
@@ -22,7 +21,6 @@ const normal = (l: Land, x: number, y: number): V => { const e = .02; return uni
 const sunOf = (l: Land): V => { const [e, a] = l.sun.map(q => q * Math.PI / 180) as [number, number]; return [Math.cos(e) * Math.cos(a), Math.cos(e) * Math.sin(a), Math.sin(e)]; };
 
 let state = 11; const random = () => (state = (state * 48271) % 2147483647) / 2147483647;
-/** Where a ray from p meets the land; null: it leaves. */
 function meets(l: Land, p: V, d: V): V | null {
   let t = .02; for (let i = 0; i < 900; i++) { const z = p[2] + d[2] * t, gap = z - l.h(p[0] + d[0] * t, p[1] + d[1] * t); if (gap < 0) return [p[0] + d[0] * t, p[1] + d[1] * t, z - gap]; if (z > 61 || t > 900) return null; t += Math.max(.04, gap * .25, t * .004); }
   return null;
@@ -32,7 +30,6 @@ function truth(l: Land, x: number, y: number, rays: number): { sky: number; ligh
   for (let r = 0; r < rays; r++) {
     let p: V = [x, y, l.h(x, y)], n = normal(l, x, y); const kept: V = [1, 1, 1];
     for (let b = 0; b < 8; b++) {
-      // Off the face by its cosine.
       const u = b ? random() : (r + random()) / rays, a = 6.2831853 * random(), s = Math.sqrt(u), t1 = unit(Math.abs(n[0]) < .9 ? [0, n[2], -n[1]] : [-n[2], 0, n[0]]), t2: V = [n[1] * t1[2] - n[2] * t1[1], n[2] * t1[0] - n[0] * t1[2], n[0] * t1[1] - n[1] * t1[0]], z = Math.sqrt(1 - u);
       const d: V = [0, 1, 2].map(k => t1[k]! * s * Math.cos(a) + t2[k]! * s * Math.sin(a) + n[k]! * z) as V, hit = meets(l, [p[0] + n[0] * .01, p[1] + n[1] * .01, p[2] + n[2] * .01], d);
       if (!hit) { if (d[2] > 0) { if (b) for (let c = 0; c < 3; c++) light[c]! += kept[c]! * SKY / rays; else sky += 1 / rays; } break; }
@@ -84,7 +81,6 @@ describe('the land about a place', () => {
     const mean = (of: (r: typeof rows[0]) => number) => rows.reduce((a, r) => a + of(r), 0) / rows.length, all = (s: number, q: number) => s * SKY + q;
     const now = mean(r => Math.abs(all(r.sky, r.light) - all(r.skyTrue, r.lightTrue))), before = mean(r => Math.abs(all(r.tilt, 0) - all(r.skyTrue, r.lightTrue))), whole = mean(r => all(r.skyTrue, r.lightTrue));
     console.log(`${name}: mean error of all soft light ${(100 * now / whole).toFixed(1)} %, before ${(100 * before / whole).toFixed(1)} %; mean ${(100 * (mean(r => all(r.sky, r.light)) / whole - 1)).toFixed(1)} %`);
-    // What the rays themselves scatter: half of what two halves of them differ by.
     const scatter = halves.reduce((a, [p, q]) => a + Math.abs(all(p.sky, lum(p.light)) - all(q.sky, lum(q.light))) / 2, 0) / halves.length; console.log(`the rays scatter by ${(100 * scatter / whole).toFixed(2)} %`);
     expect(now).toBeLessThan(before + scatter); expect(now / whole).toBeLessThan(.2);
   }, 240000);

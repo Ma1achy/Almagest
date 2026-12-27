@@ -1,5 +1,3 @@
-// vite-node tools/film/transport-audit.ts > audit.json
-// Keep plate-tagged paths and overflow separate for fixed-gain comparisons.
 import {filmDevice} from '../../src/engine/film/device';
 import {filmParameters} from '../../src/engine/film/parameters';
 import {bands,gate,negative800,transport,vision} from '../../src/engine/film/halation/mc';

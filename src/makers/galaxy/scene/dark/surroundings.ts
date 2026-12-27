@@ -19,18 +19,14 @@ function clusterPart(mass: number, centre: Vec3, gas: Vec3): ClusterPart {
   return { centre, halo, gas, core: .12*halo.shape.r200 };
 }
 
-/** Share of the oncoming gas that a gas core meets head on. Set by hand so that the smaller core trails its galaxies by 0.2 Mpc or so. */
+// source: ESTIMATE, set so smaller core trails by ~0.2 Mpc
 const DRAG = .3;
-/** Two clusters some time after the smaller fell through: halves of dark matter follow gravity alone, the gas is also held
- * back by the other's gas. Straight-line motion of four points, 1 Myr steps. */
 export function collision(m1: number, m2: number, separation: number) {
   const h1 = galaxyHalo(m1, concentration(m1)), h2 = galaxyHalo(m2, concentration(m2));
   const pull = (h: GalaxyHalo, d: number) => -G*enclosedOf(h.terms, Math.abs(d)+1)*d/(d*d+80**2)**1.5*Math.abs(d)/(Math.abs(d)+1);
   const kms = 1.0227e-3, step = 1;
-  // From 2.5 Mpc apart at the free-fall speed of the pair.
   const start = 2500, v = Math.sqrt(2*G*(m1+m2)/start), f = m2/(m1+m2);
   const x = [-f*start, (1-f)*start, -f*start, (1-f)*start], w = [f*v, -(1-f)*v, f*v, -(1-f)*v];
-  // Gas column of each beta-model through its core, and the drag it feels from the other's density.
   const gas = [m1, m2].map(m => .12*m), core = [.12*h1.shape.r200, .12*h2.shape.r200], cap = [h1.shape.r200, h2.shape.r200];
   const rho = (i: number, d: number) => gas[i]!/(4*Math.PI*core[i]!**2*cap[i]!)/(1+(d/core[i]!)**2);
   let passed = false, time = 0;
@@ -51,7 +47,6 @@ export function collision(m1: number, m2: number, separation: number) {
 
 export function clusterParts(place: DarkPlace, seed: number): ClusterPart[] {
   if (place === 'cluster') {
-    // One rich cluster about the subject, and a group falling in: most clusters show one.
     const u = random(seed^0x9707), p = point(1350, u);
     return [clusterPart(6e14, [0, 0, 0], [0, 0, 0]), clusterPart(5e13, p, p)];
   }
@@ -61,17 +56,14 @@ export function clusterParts(place: DarkPlace, seed: number): ClusterPart[] {
   return [clusterPart(7.1e14, [0, 0, 0], [x[2]-a, 0, 0]), clusterPart(1.15e14, [x[1]-a, 0, 0], [x[3]-a, 0, 0])];
 }
 
-/** Fill of hot gas, as three terms of a beta = 2/3 model. */
 export function gasBody(mass: number, centre: Vec3, core: number, stretch: Vec3 = [1, 1, 1]): DarkBody {
   const terms: Term[] = [[.55, .9], [.3, 2.2], [.15, 5]].map(([share, s]) => ({ s: s!, w: share!*s!/Math.PI }));
   return body(centre, terms, undefined, stretch.map(x => x*core) as Vec3, mass);
 }
 
-// ---------------------------------------------------------------- threads
 
 const MEAN = physics.omegaM*2.775e11*.677**2/1e9; // mean matter density, solar masses per kpc^3
 
-/** Shortest tree over the galaxies, where heavy pairs count as closer; each edge becomes a bent chain of long soft bodies. */
 export function threads(nodes: { at: Vec3; mass: number }[], seed: number): DarkBody[] {
   const out: DarkBody[] = [], joined = [0], rest = nodes.map((_, i) => i).slice(1), u = random(seed^0x7e4ead);
   const cost = (a: number, b: number) => Math.hypot(...nodes[a]!.at.map((x, i) => x-nodes[b]!.at[i]!))/(nodes[a]!.mass*nodes[b]!.mass/1e24)**.12;
@@ -82,7 +74,7 @@ export function threads(nodes: { at: Vec3; mass: number }[], seed: number): Dark
     joined.push(rest[best[1]!]!);
     rest.splice(best[1]!, 1);
     const d = b.at.map((x, i) => x-a.at[i]!) as Vec3, length = Math.hypot(...d);
-    // Measured threads between heavy pairs are 0.25 Mpc wide at 67 times the mean (2109.06198); these pairs are lighter.
+    // source: arXiv 2109.06198 (0.25 Mpc wide, 67x mean)
     const scale = Math.min(1, (a.mass*b.mass/1e26)**(1/6)), width = 45+150*scale, count = Math.max(4, Math.ceil(length/(1.1*width)));
     const bend = point(.12*length*(.4+u()), u), centre = (t: number) => a.at.map((x, i) => x+t*d[i]!+4*t*(1-t)*bend[i]!) as Vec3;
     const line = MEAN*(12+40*scale)*Math.PI*width*width; // mass per kpc
@@ -94,7 +86,6 @@ export function threads(nodes: { at: Vec3; mass: number }[], seed: number): Dark
   }
   return out;
 }
-/** One term of unit mass and unit radius. */
 export const UNIT: readonly Term[] = [{ s: 1, w: 1/Math.PI }];
 export function axesAlong(n: Vec3): Vec3[] {
   const l = Math.hypot(...n), z = n.map(x => x/l) as Vec3, a: Vec3 = Math.abs(z[2]) < .9 ? [0, 0, 1] : [1, 0, 0];
@@ -102,15 +93,12 @@ export function axesAlong(n: Vec3): Vec3[] {
   return [x, [z[1]*x[2]-z[2]*x[1], z[2]*x[0]-z[0]*x[2], z[0]*x[1]-z[1]*x[0]], z];
 }
 
-// ---------------------------------------------------------------- web
 
 const N = 64, CELL = 1500, BOX = N*CELL; // 96 Mpc on a side
 export interface WebHalo { at: Vec3; mass: number }
-/** Records of WEB_FLOATS: centre, spare, then three map rows with the density scale in the last place. */
 export interface Web { cells: Float32Array<ArrayBuffer>; count: number; halos: WebHalo[]; box: number }
 export const WEB_FLOATS = 16;
 
-/** In-place radix-2 transform along one axis of an N^3 grid. */
 function transform(re: Float64Array, im: Float64Array, axis: number, sign: number) {
   const stride = [1, N, N*N][axis]!, a = new Float64Array(N), b = new Float64Array(N);
   for (let o = 0; o < N*N; o++) {
@@ -137,8 +125,6 @@ const cube = (re: Float64Array, im: Float64Array, sign: number) => { for (const 
 const power = (k: number) => { const q = k/.2; return k**.965*(Math.log1p(2.34*q)/(2.34*q))**2/Math.sqrt(1+3.89*q+(16.1*q)**2+(5.46*q)**3+(6.71*q)**4); };
 
 let cached: { key: string; web: Web } | undefined;
-/** Matter moved from an even grid by gravity's first-order (Zel'dovich) flow, smoothed where orbits have already crossed.
- * Each grid cell stays one soft body of fixed mass, squeezed into sheets, threads and knots as the flow squeezes it. */
 export function cosmicWeb(seed: number, place: DarkPlace = 'field'): Web {
   const key = `${seed}/${place}`;
   if (cached?.key === key) return cached.web;
@@ -146,7 +132,6 @@ export function cosmicWeb(seed: number, place: DarkPlace = 'field'): Web {
   for (let i = 0; i < n3; i++) re[i] = gaussian(u);
   cube(re, im, -1);
   const wave = (i: number) => 2*Math.PI*(i <= N/2 ? i : i-N)/(BOX/1000*h); // h/Mpc
-  // sigma8 = 0.81 fixes the height: white noise of unit variance has power (cell volume).
   let s8 = 0;
   for (let i = 0; i < 2000; i++) { const k = 10**(-3+5*i/2000), x = 8*k, W = 3*(Math.sin(x)-x*Math.cos(x))/x**3; s8 += power(k)*W*W*k**3/(2*Math.PI**2)*5*Math.LN10/2000; }
   const amp = .81/Math.sqrt(s8), cell = CELL/1000*h, smooth = 1.05; // Mpc/h, where the field is just non-linear
@@ -169,13 +154,11 @@ export function cosmicWeb(seed: number, place: DarkPlace = 'field'): Web {
       const d = [p[at(x+1, y, z)]!-p[at(x-1, y, z)]!, p[at(x, y+1, z)]!-p[at(x, y-1, z)]!, p[at(x, y, z+1)]!-p[at(x, y, z-1)]!];
       for (const b of [0, 1, 2]) D.push((a === b ? 1 : 0)+d[b]!*toKpc/(2*CELL));
     }
-    // Shape matrix M = D D^T, never thinner than the 0.25 Mpc of measured threads.
+    // source: arXiv 2109.06198 (0.25 Mpc floor)
     const M = [0, 1, 2].flatMap(a => [0, 1, 2].map(b => D[3*a]!*D[3*b]!+D[3*a+1]!*D[3*b+1]!+D[3*a+2]!*D[3*b+2]!+(a === b ? (250/CELL)**2 : 0)));
     stretch[i] = M;
     density[i] = 1/Math.sqrt(M[0]!*(M[4]!*M[8]!-M[5]!*M[7]!)-M[1]!*(M[3]!*M[8]!-M[5]!*M[6]!)+M[2]!*(M[3]!*M[7]!-M[4]!*M[6]!));
   }
-  // Haloes: masses from a Press-Schechter-like count, heaviest first, at the most squeezed cells that are still free.
-  // Matched with scatter, as haloes trace matter only on average; each sits at a random place in its cell's own ellipsoid.
   const rank = density.map(d => Math.log(d)+.9*gaussian(u));
   const order = Array.from(rank.keys()).sort((a, b) => rank[b]!-rank[a]!), halos: WebHalo[] = [], volume = (BOX/1000)**3;
   const above = (m: number) => .0018*volume*(m/1e12)**-1*Math.exp(-((m/1.5e14)**.8));
@@ -201,7 +184,6 @@ export function cosmicWeb(seed: number, place: DarkPlace = 'field'): Web {
     halos.push({ at: p as Vec3, mass: lo });
     used += lo;
   }
-  // The subject hangs on a thread: a modest halo a few Mpc from a heavy one. A cluster is a knot itself.
   const heavy = halos.slice(0, 12);
   let home = 0, score = -Infinity;
   if (place === 'field') halos.forEach((o, i) => {
@@ -213,12 +195,10 @@ export function cosmicWeb(seed: number, place: DarkPlace = 'field'): Web {
   const origin = halos[home]!.at.slice() as Vec3;
   halos.splice(home, 1);
   for (const o of halos) o.at = o.at.map((x, a) => wrap(x-origin[a]!)) as Vec3;
-  // What the haloes hold is taken from the squeezed cells, so the box keeps the cosmic mean.
   const each = MEAN*CELL**3, squeezed = density.reduce((s, d) => s+Math.max(0, 1-1/d), 0), taken = Math.min(.95, used/(each*squeezed));
   const cells = new Float32Array(n3*WEB_FLOATS);
   for (let i = 0; i < n3; i++) {
     const M = stretch[i]!, L = Math.sqrt(M[0]!), a = M[3]!/L, b = M[6]!/L, c = Math.sqrt(M[4]!-a*a), d = (M[7]!-a*b)/c, e = Math.sqrt(M[8]!-b*b-d*d);
-    // Inverse of the lower Cholesky factor: the map that makes this body round.
     const k = 1/(.95*CELL), mass = each*(1-taken*Math.max(0, 1-1/density[i]!));
     cells.set([wrap(place0[3*i]!-origin[0]), wrap(place0[3*i+1]!-origin[1]), wrap(place0[3*i+2]!-origin[2]), 0, k/L, 0, 0, 0,
       -a/(L*c)*k, k/c, 0, 0, (a*d-b*c)/(L*c*e)*k, -d/(c*e)*k, k/e, k**3/(L*c*e)*mass], i*WEB_FLOATS);

@@ -1,15 +1,14 @@
-// Rays over the nested tiles. Broad shape and relief come from the tiles; the material is asked again at every hit, at the pixel's own size, so nothing is ever a stretched or blurred picture.
 import { COST, bit, hash, mix, n2, n3, sat, smooth } from './lib.ts';
 import { type RGB, type Sky, type SkyKind, type Water, skyAt, waterTable, wx } from './light.ts';
 import { type Out, Place, QR, type Shape, type Tiles, blank, levelOf, openAt, read, readQ } from './tiles.ts';
 export interface Cam { x: number; y: number; /** height above the ground, m */ up: number; /** degrees, 0 looks along +x, 90 along +y */ yaw: number; pitch: number; fov: number }
 export interface Land extends Shape {
   R?: number; sky: SkyKind; sun: [number, number]; cam: Cam; c0?: number; K?: number; exposure?: number;
-  /** Overhanging bodies and holes: given the clearance g of the open ground, the clearance with them. Within `tall` m above the ground. */ solid?(x: number, y: number, z: number, g: number, fp: number): number; tall?: number;
-  water?: Water & { /** set when all the water stands at one height */ flat?: number; level(x: number, y: number): number; wave?: number; /** m */ wind?: [number, number] };
+    solid?(x: number, y: number, z: number, g: number, fp: number): number; tall?: number;
+  water?: Water & {   flat?: number; level(x: number, y: number): number; wave?: number; /** m */ wind?: [number, number] };
   steam?: Steam;
-  /** Light between walls is traced, not estimated. */ gi?: boolean; /** mean reflectance of the surroundings, for the light they throw back */ around?: RGB; spp?: number; W?: number; H?: number;
-  /** Extra light in a direction: planets in the sky. */ backdrop?(x: number, y: number, z: number, o: Float64Array): void; own?(q: Place, o: Float64Array): void;
+    gi?: boolean;   around?: RGB; spp?: number; W?: number; H?: number;
+    backdrop?(x: number, y: number, z: number, o: Float64Array): void; own?(q: Place, o: Float64Array): void;
 }
 /** A cloud in a box. dens gives 1/m; it is asked once for each cell of a grid, with the sun's way through it, and the finest rolls are added along the ray. */
 export interface Steam { dens(x: number, y: number, z: number, fp: number): number; /** middle and half width, m */ x: number; y: number; half: number; z0: number; top: number; far: number; near?: number; steps?: number; fine?: number; wind?: [number, number]; n?: number }
@@ -28,7 +27,6 @@ export class Renderer {
   }
   rand(): number { this.seq++; const v = this.rnd + this.seq * 0.754877666; return v - Math.floor(v); }
   gap(k: number, x: number, y: number, z: number, fp: number): number { const g = z - read(this.T, this.T.H, k, x, y); return this.L.solid && g < this.tall ? this.L.solid(x, y, z, g, fp) : g; }
-  /** Distance to the ground, or -1. */
   march(o: number[], dx: number, dy: number, dz: number, t0: number, tmax: number, dry = true): number {
     const T = this.T, WL = dry ? undefined : T.W; this.hitW = false; const n = T.n, tall = this.tall, inv = this.inv; let t = t0, tp = t0, k = 0; COST.rays++;
     for (let i = 0; i < 1500; i++) {
@@ -40,24 +38,21 @@ export class Renderer {
       tp = t; t += Math.min(Math.max(0.5 * g, 0.55 * c), tall ? Math.max(0.6 * g, 5 * c) : 5 * c);
     } return t;
   }
-  private D = new Float64Array(3); /** did the last ray end on water */ private hitW = false;
+  private D = new Float64Array(3);   private hitW = false;
   sunny(p: number[], nx: number, ny: number, nz: number, c: number): number { const S = this.S.sunDir, a = 6.283 * this.rand(), r = this.S.size * Math.sqrt(this.rand()), ux = -S[1]!, uy = S[0]!, l = Math.hypot(ux, uy) || 1, u = r * Math.cos(a), v = r * Math.sin(a), dx = S[0]! + ux / l * u - S[2]! * S[0]! / l * v, dy = S[1]! + uy / l * u - S[2]! * S[1]! / l * v, dz = S[2]! + l * v; if (dx * nx + dy * ny + dz * nz <= 0) return 0; if (dz <= 0.001) return 0; return this.march(p, dx, dy, dz, c * 0.8, this.far) < 0 ? 1 : 0; }
-  /** Light coming back along a ray. */
   trace(o: number[], dx: number, dy: number, dz: number, out: Float64Array, depth: number, tb = 0): number {
     const L = this.L, w = L.water; let t = this.march(o, dx, dy, dz, tb, this.far, false), wet = this.hitW;
-    if (w && w.flat !== undefined && dz < 0.02) { // first crossing of a water face
+    if (w && w.flat !== undefined && dz < 0.02) {
       const lim = t < 0 ? 1e5 : t + 1e-3, hits = (q: number): boolean => { const x = o[0]! + dx * q, y = o[1]! + dy * q, l = w.level(x, y); if (l < -1e8) return false; const k = levelOf(this.T, x, y); if (k < this.T.K && read(this.T, this.T.H, k, x, y) > l - 1e-4) return false; t = q; wet = true; return true; };
       if (w.flat !== undefined) { const h = o[2]! - w.flat; let q = -h / dz; for (let i = 0; i < 3; i++) q = (h + q * q * this.inv) / -dz; if (h > 0 && dz < 0 && q > tb && q < lim) hits(q); }
     }
     if (t < 0) { this.air(dx, dy, dz, out); return BIG; }
     const p = [o[0]! + dx * t, o[1]! + dy * t, o[2]! + dz * t + t * t * this.inv], fp = Math.max(this.px * t * (depth ? 3 : 1), 1e-6); if (wet) this.pool(p, dx, dy, dz, fp, t, out, depth); else this.ground(p, dx, dy, dz, fp, t, out, depth);
-    // haze: light of the low sky in this direction comes in as the ground's goes out
     const b = this.S.beta; if (b[1]! > 0 && t > 50) { const Hh = this.S.hazeH, zz = dz * t / Hh, path = t * Math.exp(-Math.max(0, o[2]! - this.eye[2]! + L.cam.up) / Hh) * (Math.abs(zz) > 1e-4 ? (1 - Math.exp(-zz)) / zz : 1); skyAt(this.S, dx, dy, Math.max(dz, 0.03), this.D); for (let i = 0; i < 3; i++) { const T = Math.exp(-b[i]! * path); out[i] = out[i]! * T + this.D[i]! * (1 - T); } }
     return t;
   }
   air(dx: number, dy: number, dz: number, out: Float64Array): void { const S = this.S; skyAt(S, dx, dy, Math.max(dz, 0), out); if (S.stars) { const s = 420, a = Math.atan2(dy, dx) * s * 0.9, b = Math.asin(dz) * s, h = hash(Math.floor(a), Math.floor(b), 77), m = bit(h, 0); if (m > 0.985) { const u = a - Math.floor(a) - 0.5, v = b - Math.floor(b) - 0.5, e = 0.06 * ((m - 0.985) / 0.015) ** 6 * Math.exp(-(u * u + v * v) * 26), c = bit(h, 10); out[0]! += e * (1.1 - 0.3 * c); out[1]! += e; out[2]! += e * (0.8 + 0.5 * c); } }
     this.L.backdrop?.(dx, dy, dz, out); const c = dx * S.sunDir[0] + dy * S.sunDir[1] + dz * S.sunDir[2]; if (c > Math.cos(S.size)) for (let i = 0; i < 3; i++) out[i]! += S.sun[i]! / (Math.PI * S.size * S.size); }
-  /** Ground light: material, sun with shadow, open sky, light from round about, gloss. */
   ground(p: number[], dx: number, dy: number, dz: number, fp: number, t: number, out: Float64Array, depth: number, through?: number): void {
     const L = this.L, T = this.T, Q = this.Q, s = this.s, o = this.t; let k = Math.min(levelOf(T, p[0]!, p[1]!), T.K - 1); const c = T.c[k]!, e = Math.max(0.7 * fp, 2e-5); let nx: number, ny: number, nz: number, onSolid = false;
     if (L.solid) { const g = p[2]! - read(T, T.H, k, p[0]!, p[1]!); onSolid = g > 0.6 * c + 2 * fp || L.solid(p[0]!, p[1]!, p[2]!, g, fp) < g - 1e-4 || g < -0.6 * c - 2 * fp; }
@@ -65,7 +60,7 @@ export class Renderer {
       Q.set(p[0]!, p[1]!, fp, k); Q.solid = true; Q.x = p[0]!; Q.y = p[1]!; Q.z = p[2]!; Q.up = nz; Q.gx = -nx / Math.max(nz, 0.05); Q.gy = -ny / Math.max(nz, 0.05); Q.slope = Math.min(12, Math.hypot(nx, ny) / Math.max(nz, 0.05)); Q.k = Math.sqrt(1 + Q.slope ** 2); s.h = 0; s.a = 1; s.f0 = 0.04; s.wet = 0; s.soft = 0; COST.matter++; L.matter(Q, s);
       const h0 = s.h, d = (a: number, b: number, z: number) => { o.h = 0; Q.x = p[0]! + a; Q.y = p[1]! + b; Q.z = p[2]! + z; COST.matter++; L.matter(Q, o); return (o.h - h0) / e; }, hx = d(e, 0, 0), hy = d(0, e, 0), hz = d(0, 0, e), q = hx * nx + hy * ny + hz * nz; nx -= hx - q * nx; ny -= hy - q * ny; nz -= hz - q * nz;
     } else { Q.set(p[0]!, p[1]!, fp, k); const steep = Q.slope > 1; let X = p[0]!, Y = p[1]!, Z = p[2]!;
-      if (steep && !depth) { // walls: walk the last stretch against the material itself, asked in space
+      if (steep && !depth) {
         const G = (w: number) => { X = p[0]! + dx * w; Y = p[1]! + dy * w; Z = p[2]! + dz * w; readQ(T, T.B, k, X, Y); Q.x = X; Q.y = Y; Q.z = Z; s.h = 0; COST.matter++; L.matter(Q, s); return (Z - QR.h) / Q.k - s.h; }; const r = Math.min(2.5 * c * Q.k, 0.04 * t); let w = -r, g = 0; for (let i = 0; i < 9; i++) { g = G(w); if (g < 0.4 * fp) break; w += Math.min(0.8 * g, r); if (w > r) { w = 0; break; } } X = p[0]! + dx * w; Y = p[1]! + dy * w; Z = p[2]! + dz * w; }
       const z = steep ? Z : Q.z; readQ(T, T.H, k, X, Y); Q.cut = Math.hypot(QR.x, QR.y); Q.at = steep ? Q.z0 : Z; Q.x = X; Q.y = Y; Q.z = z; s.h = 0; s.a = 1; s.f0 = 0.04; s.wet = 0; s.soft = 0; COST.matter++; L.matter(Q, s); const h0 = s.h, d = (a: number, b: number, u: number) => { o.h = 0; Q.x = X + a; Q.y = Y + b; Q.z = z + u; COST.matter++; L.matter(Q, o); return (o.h - h0) / e; };
       if (steep) { const l = Q.k, mx = -Q.gx / l, my = -Q.gy / l, mz = 1 / l, hx = d(e, 0, 0), hy = d(0, e, 0), hz = d(0, 0, e), q = hx * mx + hy * my + hz * mz; nx = mx - hx + q * mx; ny = my - hy + q * my; nz = mz - hz + q * mz; }
@@ -78,25 +73,20 @@ export class Renderer {
     if (L.gi && depth < 3) { const z = 2 * this.rand() - 1, an = 6.283 * this.rand(), q = Math.sqrt(1 - z * z); let gx = nx + q * Math.cos(an), gy = ny + q * Math.sin(an), gz = nz + z; const l = Math.hypot(gx, gy, gz) || 1; gx /= l; gy /= l; gz /= l; const save: Out = { ...s }, G = new Float64Array(3); this.trace([P[0]! + nx * lift, P[1]! + ny * lift, P[2]! + nz * lift], gx, gy, gz, G, depth + 1, lift); Object.assign(s, save); er = Math.min(G[0]!, 3) * Math.PI; eg = Math.min(G[1]!, 3) * Math.PI; eb = Math.min(G[2]!, 3) * Math.PI; if (gz < 0 && G[1] === 0) { er = eg = eb = 0; } }
     else { const up = 0.5 + 0.5 * nz, vis = L.gi ? 0.25 : V * up, side = 1 + 0.35 * (nx * D[0] + ny * D[1]), back = 1 - vis, el = D[2]; for (let i = 0; i < 3; i++) { const v = S.amb[i]! * vis * side + (S.amb[i]! + S.sun[i]! * el) * this.around[i]! * back * (0.35 + 0.65 * V); if (i === 0) er = v; else if (i === 1) eg = v; else eb = v; } }
     const sw = 0.22 * s.soft, mu = Math.max((ml + sw) / (1 + sw), 0) * sun; out[0] = r / Math.PI * (S.sun[0] * mu + er); out[1] = g / Math.PI * (S.sun[1] * mu + eg); out[2] = b / Math.PI * (S.sun[2] * mu + eb);
-    // gloss: the face itself, and the film of water over it
     const nv = Math.max(-(nx * dx + ny * dy + nz * dz), 0.02), gloss = (al: number, F: number, w: number, X: number, Y: number, Z: number) => { if (w <= 0) return; const nV = Math.max(-(X * dx + Y * dy + Z * dz), 0.12), mL = X * D[0] + Y * D[1] + Z * D[2]; if (sun > 0 && mL > 0) { let hx = D[0] - dx, hy = D[1] - dy, hz = D[2] - dz; const l = Math.hypot(hx, hy, hz); hx /= l; hy /= l; hz /= l; const nh = Math.max(X * hx + Y * hy + Z * hz, 0), vh = Math.max(-(dx * hx + dy * hy + dz * hz), 0), A = al * al, q = nh * nh * (A - 1) + 1, dd = A / (Math.PI * q * q), Fr = F + (1 - F) * (1 - vh) ** 5, k1 = al / 2, G = 1 / ((nV * (1 - k1) + k1) * (mL * (1 - k1) + k1)) / 4, v = Math.min(dd * Fr * G * mL, 40) * w * sun; for (let i = 0; i < 3; i++) out[i]! += v * S.sun[i]!; }
       if (al < 0.6) { const Fr = (F + (1 - F) * (1 - nV) ** 5 * (1 - al)) * w, v = 2 * nV; let rx = dx + v * X, ry = dy + v * Y, rz = dz + v * Z; if (!S.stars) { rz = Math.max(rz, 0.02 + 0.3 * al); skyAt(S, rx, ry, rz / Math.hypot(rx, ry, rz), this.D); const vis = V * V; for (let i = 0; i < 3; i++) out[i]! += Fr * (this.D[i]! * vis + (1 - vis) * this.around[i]! * S.amb[i]! / Math.PI * 0.6); } } };
     gloss(Math.max(a, 0.03), f0, a < 0.95 ? 1 - wet : 0, nx, ny, nz); if (wet > 0) { const m = 0.65, X = nx * (1 - m), Y = ny * (1 - m), Z = nz * (1 - m) + m, l = 1 / Math.hypot(X, Y, Z); gloss(0.05 + 0.1 * (1 - wet), 0.02, wet, X * l, Y * l, Z * l); } void nv; void through;
     if (L.own) { Q.x = p[0]!; Q.y = p[1]!; Q.z = p[2]!; L.own(Q, out); }
   }
-  /** A water face: mirror, and light that goes in, is taken colour by colour, meets the bed and comes back. */
   pool(p: number[], dx: number, dy: number, dz: number, fp: number, t: number, out: Float64Array, depth: number): void {
     const L = this.L, w = L.water!, S = this.S, D = S.sunDir, wv = w.wave ?? 0.001; let sx = 0, sy = 0, vr = 0; for (let l = 0.9, k = 0, a = wv; k < 6; k++, l *= 0.52, a *= 0.62) { const s = a / l * 6.28; if (l < 2.5 * fp) { vr += s * s * 0.5; continue; } const q = smooth(2.5, 4, l / fp), x = p[0]! / l + k * 5.1, y = p[1]! / l * 0.7; sx += q * s * 0.3 * n2(x, y, 901 + k); sy += q * s * 0.3 * n2(x + 31, y, 951 + k); }
     if (vr > 0) { sx += Math.sqrt(vr) * 0.25 * (this.rand() - 0.5) * 2; sy += Math.sqrt(vr) * 0.25 * (this.rand() - 0.5) * 2; } const l = 1 / Math.hypot(sx, sy, 1), nx = -sx * l, ny = -sy * l, nz = l, c = Math.max(-(dx * nx + dy * ny + dz * nz), 0.01), F0 = 0.0203, F = F0 + (1 - F0) * (1 - c) ** 5;
-    // mirror
     const R = new Float64Array(3); let rx = dx + 2 * c * nx, ry = dy + 2 * c * ny, rz = Math.abs(dz + 2 * c * nz) + 1e-3; if (depth < 1) this.trace([p[0]!, p[1]!, p[2]! + 0.002 + 0.2 * fp], rx, ry, rz, R, depth + 1, 0.01); else skyAt(S, rx, ry, rz, R); if (R[1]! > 50) { const q = 50 / R[1]!; R[0]! *= q; R[1]! *= q; R[2]! *= q; }
-    // into the water
     const e = 1 / 1.333, q = Math.sqrt(1 - e * e * (1 - c * c)), ux = e * dx + (e * c - q) * nx, uy = e * dy + (e * c - q) * ny, uz = Math.min(e * dz + (e * c - q) * nz, -0.05), T = this.T; let s = 0, sp = 0, hit = false; for (let i = 0; i < 90; i++) { const x = p[0]! + ux * s, y = p[1]! + uy * s, z = p[2]! + uz * s, k = Math.min(levelOf(T, x, y), T.K - 1), g = z - read(T, T.H, k, x, y), cc = T.c[k]!; if (g < 0) { hit = true; break; } if (s > 59) break; sp = s; s += Math.max(0.5 * g, 0.5 * cc); } if (hit) for (let i = 0; i < 8; i++) { const m = (s + sp) / 2, x = p[0]! + ux * m, y = p[1]! + uy * m; if (p[2]! + uz * m < read(T, T.H, Math.min(levelOf(T, x, y), T.K - 1), x, y)) s = m; else sp = m; }
     const B = [p[0]! + ux * s, p[1]! + uy * s, p[2]! + uz * s], deep = -uz * s, B3 = new Float64Array(3), sinW = Math.sqrt(1 - (1 - D[2] * D[2]) * e * e), path = s + deep / Math.max(sinW, 0.3), TT = this.wt!.T, SS = this.wt!.S;
     if (hit) { const g = !!L.gi; L.gi = false; this.ground(B, ux, uy, uz, fp * 1.2, t, B3, depth + 1); L.gi = g; if (deep > 0.02) { const m = Math.max(0.12, 0.5 * deep), v = Math.abs(n2(B[0]! / m, B[1]! / m, 71) + 0.5 * n2(B[0]! / m * 2.1, B[1]! / m * 2.1, 72)), ca = 1 + (Math.exp(-v * 5) * 2.6 - 0.62) * sat(deep * 3) * sat(8 / (deep + 4)) * 0.45; for (let i = 0; i < 3; i++) B3[i]! *= ca; } }
     const u = wx(path), i = u | 0, a = u - i, v = wx(s), j = v | 0, b = v - j, up = 0.54, lit = this.sunny([p[0]!, p[1]!, p[2]! + 0.01], 0, 0, 1, T.c0 * 2) * 0.96; for (let h = 0; h < 3; h++) { const Tw = TT[i * 3 + h]! * (1 - a) + TT[i * 3 + 3 + h]! * a, Sw = SS[j * 3 + h]! * (1 - b) + SS[j * 3 + 3 + h]! * b, E = S.sun[h]! * D[2] * lit + S.amb[h]!; out[h] = F * R[h]! + (1 - F) * (hit ? B3[h]! * Tw * 0.9 : 0) + (1 - F) * up * Sw * E / Math.PI; }
   }
-  /** Steam between the eye and t: scatters sun and sky, hides what is behind. */
   vapour(dx: number, dy: number, dz: number, t: number, out: Float64Array): void {
     const s = this.L.steam!, S = this.S, D = S.sunDir, o = this.eye, F = this.F!; let t0 = s.near ?? 0.3, t1 = Math.min(t, s.far); for (const [p, w, lo, hi] of [[o[0]!, dx, s.x - s.half, s.x + s.half], [o[1]!, dy, s.y - s.half, s.y + s.half], [o[2]!, dz, s.z0 - 1, s.top]] as const) { const a = (lo - p) / (w || 1e-12), b = (hi - p) / (w || 1e-12); t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b)); } if (t1 <= t0) return; const n = s.steps ?? 56, c = dx * D[0] + dy * D[1] + dz * D[2], hg = (g: number) => (1 - g * g) / (4 * Math.PI * (1 + g * g - 2 * g * c) ** 1.5), ph = 0.65 * hg(0.75) + 0.35 * hg(-0.05); let T = 1, r = 0, g = 0, b = 0; const j = this.rand();
     for (let i = 0; i < n; i++) { const a = (i + j) / n, t = t0 + (t1 - t0) * a ** 1.5, dt = (t1 - t0) * 1.5 * Math.sqrt(a) / n, x = o[0]! + dx * t, y = o[1]! + dy * t, z = o[2]! + dz * t, d0 = fogAt(s, F, F.d, x, y, z); if (d0 < 1e-5) continue; const l = (s.fine ?? 0.02) * s.half, d = d0 * Math.max(0, 1 + 0.55 * n3(x / l, y / l, z / l, 61) + 0.35 * n3(x / l * 2.3, y / l * 2.3, z / l * 2.3, 62)), sun = fogAt(s, F, F.s, x, y, z), k = T * (1 - Math.exp(-d * dt)), m = ph * (sun + 0.25 * Math.sqrt(sun)) + 0.03; r += k * (S.sun[0] * m + S.amb[0] / 12.57 * 1.5); g += k * (S.sun[1] * m + S.amb[1] / 12.57 * 1.5); b += k * (S.sun[2] * m + S.amb[2] / 12.57 * 1.5); T *= Math.exp(-d * dt); if (T < 0.01) break; }

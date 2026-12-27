@@ -57,5 +57,5 @@ export async function openUniverse(host: Host, at?: string, start?: Start, made?
 
 function createUniverse(host: Host, seed: number, how: Common) {
   const cores = globalThis.navigator?.hardwareConcurrency ?? 4;
-  return new Universe(host, failed => spawn('universe', () => new Worker(new URL('../../universe/worker.ts', import.meta.url), { type: 'module' }), failed) as unknown as Post, Math.max(1, Math.min(4, cores - 2)), seed, how);
+  return new Universe(host, failed => spawn('universe', () => new Worker(new URL('../../universe/catalogue.worker.ts', import.meta.url), { type: 'module' }), failed) as unknown as Post, Math.max(1, Math.min(4, cores - 2)), seed, how);
 }

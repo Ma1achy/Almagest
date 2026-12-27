@@ -1,16 +1,15 @@
-import { onSite, type KindScene } from '../../engine/scene';
+import { onSite, type KindScene } from '../../engine/things/scene';
 import { CASTS } from '../../makers/fauna/cast/casts';
 import { seaPlaces, type OfSea } from '../../makers/fauna/cast/index';
 import { castScene } from '../../makers/fauna/cast/scenes';
 import { animalAt, sizeTurn, type Animal, type Part } from '../../makers/fauna/kind';
 import { REEF } from '../../makers/fauna/reef/index';
 
-/** The finished pictures and clips of cloud/dinosaurs. */
+// source: cloud/dinosaurs
 const LIKE: Readonly<Record<string, string>> = Object.fromEntries([...['hell-creek', 'jurassic-plain', 'jehol-lake', 'fern-coast', 'flier', 'inland-sea', 'nest', 'last-day', 'old-rock', 'scale'].map(n => [n, `dinosaurs-images/finished/${n}`]), ...['run', 'glide', 'walk', 'herd'].map(n => [n, `dinosaurs-images/finished/${n}.mp4`]), ['nest-film', 'dinosaurs-images/finished/nest.mp4']]);
 const HERE = onSite(0, [0, 0, 0], 0).place;
-/** The nineteen fish, jelly, ray, turtle and whale in rows of five, each at the same length. */
 const kinds: KindScene<Animal, Part> = { name: 'swimmers', heavy: true, like: ['reef-life-images/kinds-swimmers'], eye: [0, -9, 0], to: [0, 0, 0], fovDeg: 36, sun: { heightDeg: 60, azimuthDeg: 200 }, get items() { return REEF.map((kind, i) => animalAt(i, { ...HERE, offset: [(i % 5 - 2) * 1.35 + 0.45, 0, (2 - Math.floor(i / 5)) * 1.1] }, { design: kind, pose: '', swims: { kind } })); } };
-/** Swimmers of cloud/earth-animals, each where its maker put it before an eye at 0,0,0 that looks along +y. Their pictures are 8 m and 17 m under the sea; a scene of kinds has no sea yet. */
+// source: cloud/earth-animals
 const swum = (name: string, like: string, of: Omit<OfSea, 'part'>, fovDeg: number, up: number): KindScene<Animal, Part> => ({
   name, heavy: true, like: [like], eye: [0, 0, 0], to: [0, 1, up], fovDeg, sun: { heightDeg: 62, azimuthDeg: -10 },
   get items() { const all = seaPlaces(of), last = Math.max(...all.map(q => q.part)); return all.map(({ part, m }, i) => { const { size, turn } = sizeTurn(m); return animalAt(i, { ...onSite(i, [m[3]!, m[7]!, m[11]!], 0).place, turn }, { design: of.is, pose: of.is === 'school' && part === last ? 'specks' : 'still', sea: { ...of, part } }, { size }); }); },

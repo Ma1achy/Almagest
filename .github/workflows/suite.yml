@@ -55,6 +55,11 @@ jobs:
       - run: npm ci
         env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
       - run: npx playwright install --with-deps chromium-headless-shell
+      - uses: actions/cache@v4
+        id: naga
+        with: { path: ~/.cargo/bin/naga, key: naga-30.0.0-ubuntu-24.04 }
+      - run: cargo install naga-cli --version 30.0.0 --locked
+        if: steps.naga.outputs.cache-hit != 'true'
       - shell: bash
         run: |
           set +e

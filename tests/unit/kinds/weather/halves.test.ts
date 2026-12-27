@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import march from '../../../../src/kinds/weather/march/integrate.wgsl?raw';
 import toward from '../../../../src/kinds/weather/march/toward.wgsl?raw';
-import { FILL_TILE, volBytes } from '../../../../src/kinds/weather/march/toward';
+import { FILL_TILE, volBytes } from '../../../../src/kinds/weather/march/fill';
 import { SETS } from '../../../../src/kinds/weather/place';
 import { half, whole } from '../../../../src/kinds/planet/data';
 

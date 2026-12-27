@@ -1,9 +1,7 @@
-/** Made of pieces by somebody: laid stone, brick and tile, and sawn boards. */
-import { add, bend, bumps, cells2, ease, flatOf, lineOf, lose, matterOf, mh, mix, mix4, mr, mul, oneOf, own, patches, seen, slot, wave3 } from '../laws';
-import type { Family, V3 } from '../../../core/matter/types';
+import { add, bend, bumps, cells2, ease, flatOf, lineOf, lose, matterOf, materialHash, mix, mix4, materialRandom, mul, oneOf, own, patches, seen, slot, wave3 } from '../laws';
+import type { Family, Vector3 } from '../../../core/matter/types';
 
 
-/** Form 0: half over half, as brick; 1: courses of stones of many lengths; 2: straight over one another, as tiles; 3: rubble. Joints are substance 3. */
 export const courses: Family = {
   id: 'courses',
   numbers: ['spread of shade', 'tilt of a face', 'worn border of a piece m', 'uneven outline m', 'longest bump m', 'share of pits', 'pit m'],
@@ -74,7 +72,7 @@ fn mat_courses(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter 
 `,
   twin(r, p, n, fp) {
     const m = matterOf(r, n), at = flatOf(p, n), l = Math.max(r.piece.length, 1e-3), h = Math.max(r.piece.height, 1e-3), least = Math.min(l, h), joint = Math.min(Math.max(r.piece.joint, 0), 0.4 * least), f = seen(least, fp);
-    let gap = r.form === 3 ? Math.min(1, 1.9 * joint / least) : 1 - (1 - joint / l) * (1 - joint / h), made = oneOf(r.share, 3, 0, 0), grey = 1, slope: V3 = [0, 0, 0], self: V3 = [0, 0, 0];
+    let gap = r.form === 3 ? Math.min(1, 1.9 * joint / least) : 1 - (1 - joint / l) * (1 - joint / h), made = oneOf(r.share, 3, 0, 0), grey = 1, slope: Vector3 = [0, 0, 0], self: Vector3 = [0, 0, 0];
     const bevel = Math.min(Math.max(own(r, 2), 0), 0.3 * least), deep = 0.7 * r.piece.depth / Math.max(r.piece.depth + joint, 1e-5);
     if (f > 0) {
       let [qx, qy] = at.q, id = 0, d = 0, worn: [number, number] = [0, 0];
@@ -82,13 +80,13 @@ fn mat_courses(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter 
       if (own(r, 3) > 0) { const w = wave3(mul(p, 2.2 / h), r.seed + 2); qx += w[0] * 0.4 * own(r, 3); qy += w[1] * 0.4 * own(r, 3); }
       if (r.form === 3) { const k = cells2(qx / l, qy / h, r.seed), e = Math.max(Math.hypot(k.to[0], k.to[1]), 1e-4); id = k.id; d = k.edge * least; worn = [k.to[0] / e * by(d), k.to[1] / e * by(d)]; }
       else {
-        const j = Math.floor(qy / h), x = qx / l + (r.form === 0 ? 0.5 * (j - 2 * Math.floor(0.5 * j)) : 0) + (r.form === 1 ? mr(mh(j, 5, 0, r.seed), 0) : 0), i = Math.floor(x + 0.5), border = i + (r.form === 1 ? 0.6 * (mr(mh(i, j, 1, r.seed), 0) - 0.5) : 0);
-        id = mh(x < border ? i - 1 : i, j, 2, r.seed);
+        const j = Math.floor(qy / h), x = qx / l + (r.form === 0 ? 0.5 * (j - 2 * Math.floor(0.5 * j)) : 0) + (r.form === 1 ? materialRandom(materialHash(j, 5, 0, r.seed), 0) : 0), i = Math.floor(x + 0.5), border = i + (r.form === 1 ? 0.6 * (materialRandom(materialHash(i, j, 1, r.seed), 0) - 0.5) : 0);
+        id = materialHash(x < border ? i - 1 : i, j, 2, r.seed);
         const dx = (x - border) * l, y = qy - j * h, dy = y > 0.5 * h ? y - h : y;
         d = Math.min(Math.abs(dx), Math.abs(dy)); worn = [Math.sign(dx) * by(Math.abs(dx)), Math.sign(dy) * by(Math.abs(dy))];
       }
-      gap = mix(gap, lineOf(d, joint, fp), f); made = oneOf(r.share, 3, mr(id, 1), f); grey += own(r, 0) * (2 * mr(id, 2) - 1) * f; self = [mr(id, 5), mr(id, 6), mr(id, 7)];
-      const s = worn.map((w, k) => w + (mr(id, 3 + k) - 0.5) * 2 * own(r, 1));
+      gap = mix(gap, lineOf(d, joint, fp), f); made = oneOf(r.share, 3, materialRandom(id, 1), f); grey += own(r, 0) * (2 * materialRandom(id, 2) - 1) * f; self = [materialRandom(id, 5), materialRandom(id, 6), materialRandom(id, 7)];
+      const s = worn.map((w, k) => w + (materialRandom(id, 3 + k) - 0.5) * 2 * own(r, 1));
       slope = add(mul(at.u, s[0]! * f), at.v, s[1]! * f);
     }
     const pit = patches(add(p, self), Math.max(own(r, 6), 1e-3), own(r, 5), fp, r.seed + 6), b = bumps(add(p, self, 3), r.reliefM, Math.max(own(r, 4), 1e-3), fp, r.seed + 9);
@@ -96,7 +94,6 @@ fn mat_courses(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter 
   },
 };
 
-/** Boards cut out of trunks: the rings are those of the tree, cut where the saw went. Form 0: boards lie level; 1: stand. Substances: early wood, late wood, knot, gap. */
 export const sawn: Family = {
   id: 'sawn',
   numbers: ['ring m', 'spread of shade', 'tilt of a board', 'fibre m', 'slope of fibres', 'share of places with a knot', 'knot m'],
@@ -170,19 +167,19 @@ fn mat_sawn(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
 `,
   twin(r, p, n, fp, c) {
     const m = matterOf(r, n), at = flatOf(p, n), stands = r.form === 1, q = stands ? [at.q[1], at.q[0]] as const : at.q, l = Math.max(r.piece.length, 1e-2), h = Math.max(r.piece.height, 1e-3), joint = Math.min(Math.max(r.piece.joint, 0), 0.3 * h), fh = seen(h, fp), ring = Math.max(own(r, 0), 2e-4);
-    const j = Math.floor(q[1] / h), x = q[0] / l + mr(mh(j, 5, 0, r.seed), 0), i = Math.floor(x), id = mh(i, j, 2, r.seed), y = q[1] - j * h, ends = Math.min(x - i, 1 - x + i) * l;
+    const j = Math.floor(q[1] / h), x = q[0] / l + materialRandom(materialHash(j, 5, 0, r.seed), 0), i = Math.floor(x), id = materialHash(i, j, 2, r.seed), y = q[1] - j * h, ends = Math.min(x - i, 1 - x + i) * l;
     const gap = mix(Math.min(1, joint / h), Math.max(lineOf(Math.min(y, h - y), joint, fp), lineOf(ends, joint, fp)), fh), self = (id & 1023) * 0.37;
     const years = r.answers.time * Math.sqrt(Math.min(Math.max(c.age, 0), 1));
     let ridge = 0, late = 0.225, bulge = 0;
     const many = Math.min(Math.max(own(r, 5), 0), 1), size = own(r, 6), fk = seen(size, fp);
     let knot = 0.0172 * many;
-    if (fk > 0 && many > 0) { const k = cells2(q[0] * 0.35 / (8 * size) + self, q[1] / (8 * size) + self, r.seed + 4), far = Math.hypot(k.to[0] / 0.35, k.to[1] * 1.2) * 8 / (0.6 + 0.7 * mr(k.id, 1)), there = +(mr(k.id, 0) < many); knot = mix(knot, there * (1 - ease(0.85, 1.1, far)), fk); bulge = there * Math.exp(-0.35 * far * far) * size; }
-    const hx = (mr(id, 1) - 0.5) * 2.4 * h - y + 0.5 * h, hy = (0.15 + 1.3 * mr(id, 2)) * h, f = seen(ring * Math.min(Math.hypot(hx, hy) / Math.max(Math.abs(hx), 1e-5), 12), fp);
+    if (fk > 0 && many > 0) { const k = cells2(q[0] * 0.35 / (8 * size) + self, q[1] / (8 * size) + self, r.seed + 4), far = Math.hypot(k.to[0] / 0.35, k.to[1] * 1.2) * 8 / (0.6 + 0.7 * materialRandom(k.id, 1)), there = +(materialRandom(k.id, 0) < many); knot = mix(knot, there * (1 - ease(0.85, 1.1, far)), fk); bulge = there * Math.exp(-0.35 * far * far) * size; }
+    const hx = (materialRandom(id, 1) - 0.5) * 2.4 * h - y + 0.5 * h, hy = (0.15 + 1.3 * materialRandom(id, 2)) * h, f = seen(ring * Math.min(Math.hypot(hx, hy) / Math.max(Math.abs(hx), 1e-5), 12), fp);
     if (f > 0) {
       const sway = wave3([q[0] * 1.4 + self, q[1] * 6, 0], r.seed + 1)[3], d = Math.hypot(hx, hy) + sway * 0.012 + bulge, phase = d / ring - Math.floor(d / ring);
       late = mix(late, ease(0.55, 0.95, phase) * (1 - ease(0.95, 1, phase)), f); ridge = 0.5 * years * f * Math.sin(6.2831853 * phase) * Math.sign(-hx);
     }
-    const fibre = Math.max(own(r, 3), 1e-4), ff = seen(fibre, fp), across = (ff > 0 ? wave3([q[0] / (30 * fibre) + self, q[1] / fibre, 0], r.seed + 3)[1] * own(r, 4) * ff : 0) + ridge + 2 * own(r, 2) * (mr(id, 4) - 0.5) * fh, b = bumps(p, r.reliefM, 0.3, fp, r.seed + 9), sunk = 0.45 * years * (1 - late);
-    return { ...m, share: mix4(mix4(mix4(slot(r, 0), slot(r, 1), late), slot(r, 2), knot), slot(r, 3), gap), n: bend(n, add([b[0], b[1], b[2]], stands ? at.u : at.v, across * (1 - gap))), rough: lose(r.rough, b[3] + (1 - ff * ff) * 0.59 * own(r, 4) ** 2 + (1 - fh * fh) * 0.333 * own(r, 2) ** 2 + 0.125 * years * years * (1 - f * f)), shade: (1 + own(r, 1) * (2 * mr(id, 3) - 1) * fh * (1 - gap)) * (1 - 0.5 * sunk), open: (1 - 0.85 * gap) * (1 - sunk) };
+    const fibre = Math.max(own(r, 3), 1e-4), ff = seen(fibre, fp), across = (ff > 0 ? wave3([q[0] / (30 * fibre) + self, q[1] / fibre, 0], r.seed + 3)[1] * own(r, 4) * ff : 0) + ridge + 2 * own(r, 2) * (materialRandom(id, 4) - 0.5) * fh, b = bumps(p, r.reliefM, 0.3, fp, r.seed + 9), sunk = 0.45 * years * (1 - late);
+    return { ...m, share: mix4(mix4(mix4(slot(r, 0), slot(r, 1), late), slot(r, 2), knot), slot(r, 3), gap), n: bend(n, add([b[0], b[1], b[2]], stands ? at.u : at.v, across * (1 - gap))), rough: lose(r.rough, b[3] + (1 - ff * ff) * 0.59 * own(r, 4) ** 2 + (1 - fh * fh) * 0.333 * own(r, 2) ** 2 + 0.125 * years * years * (1 - f * f)), shade: (1 + own(r, 1) * (2 * materialRandom(id, 3) - 1) * fh * (1 - gap)) * (1 - 0.5 * sunk), open: (1 - 0.85 * gap) * (1 - sunk) };
   },
 };

@@ -1,15 +1,14 @@
 import { heard } from '../../core/spawn';
-import { viewByName } from '../../engine/debug-views';
-import { selectedView, selectView } from '../../engine/view-choice';
+import { viewByName } from '../../engine/views/debug/views';
+import { selectedView, selectView } from '../../engine/views/view-choice';
 import { bareView, findViews, notInYet, viewOptions } from './cards';
-import { limiting, setLimits } from '../../session/bare/look-words';
-import type { viewWords } from '../../session/bare/view-words';
+import { limiting, setLimits } from '../../session/views/words';
+import type { viewWords } from '../../session/views/view-words';
 import type { BareSession } from '../../session/index';
 
 export function bareControls(session: BareSession, canvas: HTMLCanvasElement, query: URLSearchParams, asked?: ReturnType<typeof viewWords>) {
   const bar = document.querySelector('nav')!, message = document.createElement('span'), key = document.createElement('ul'), { debug } = session;
   const fields = query.get('field');
-  // The register is large: it comes with the first field asked for.
   if (fields) void import('../../search/field/list').then(({ chooseFields }) => { debug.fields = chooseFields(fields); session.markDirty(); })
     .catch((error: unknown) => { message.textContent = String(error); });
   canvas.addEventListener('pointermove', event => {

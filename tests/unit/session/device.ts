@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import type { BareAnswer, BareRequest } from '../../../src/engine/choice';
+import type { BareAnswer, BareRequest } from '../../../src/engine/frame/choice';
 
 export function simulated(timestamps = false) {
   const draw = vi.fn(), submit = vi.fn(), write = vi.fn(), pipeline = vi.fn(async (_: GPURenderPipelineDescriptor) => ({ getBindGroupLayout: () => ({}) }));

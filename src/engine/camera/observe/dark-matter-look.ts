@@ -1,25 +1,15 @@
-// How the dark matter view looks: one ramp whose lightness always rises,
-// fixed ranges, the mix with visible light, and the legend.
 import { keyLength, type Key } from '../meter/key';
 
 export type DarkRange = 'galaxy' | 'sky' | 'web';
 export interface DarkObs {
-  /** Show dark matter over the visible frame. Unset or false leaves every picture as it was. */
   darkMatter?: boolean;
-  /** 0 only light, 0.5 light in full over dimmed dark matter, 1 only dark matter. */
   darkMatterMix?: number;
-  /** Fixed range of the column scale. */
   darkMatterRange?: DarkRange;
-  /** Column of mass; the density squared, which picks out clumps and is not mass; or the change from the smooth halo. */
   darkMatterQuantity?: 'column' | 'squared' | 'contrast';
-  /** Clumps too small to hold galaxies, and the companion's trail. */
   darkMatterClumps?: boolean;
-  /** Hot gas of a recent merger, in amber. */
   darkMatterGas?: boolean;
-  /** Surroundings of the scene's galaxy. */
   darkMatterPlace?: DarkPlace;
   darkMatterLegend?: boolean;
-  /** Set the shutter from the eye's distance, so the galaxy is neither burnt out from inside nor lost from afar. */
   darkMatterExposure?: boolean;
 }
 export type DarkPlace = 'field' | 'cluster' | 'collision';
@@ -32,15 +22,14 @@ const SQUARED_RANGE = [1e-3, 1e4] as const;
 export function darkSettings(o: DarkObs) {
   const mix = Math.min(1, Math.max(0, o.darkMatterMix ?? .5)), quantity = o.darkMatterQuantity ?? 'column', squared = quantity === 'squared';
   const [low, high] = squared ? SQUARED_RANGE : DARK_RANGES[o.darkMatterRange ?? 'galaxy'];
-  return { mix, quantity, squared, web: o.darkMatterRange === 'web' && quantity === 'column', low, high, light: Math.min(1, 2*(1-mix)), // Dark matter steps back a little while light is in full, and the legend's bar with it.
+  return { mix, quantity, squared, web: o.darkMatterRange === 'web' && quantity === 'column', low, high, light: Math.min(1, 2*(1-mix)),
     dark: mix*(1+.88*(1-mix)), gas: o.darkMatterGas === false ? 0 : 1,
     legend: o.darkMatterLegend !== false && mix > 0 };
 }
-/** Shutter time (s) of the Ideal camera at a distance (kpc) from the galaxy, judged by eye at 9, 100 and 500 kpc. */
+// source: ESTIMATE, judged by eye at 9, 100, 500 kpc (s)
 export const darkShutter = (kpc: number) => Math.round(Math.min(40000, Math.max(900, 40000*(kpc/300)**.9)));
 export const darkOnly = (o: DarkObs) => !!o.darkMatter && (o.darkMatterMix ?? .5) >= 1;
 
-// ---------------------------------------------------------------- ramps
 
 export const RAMP_SIZE = 1024;
 export type RGB = [number, number, number];
@@ -50,7 +39,6 @@ function oklch(L: number, C: number, h: number): RGB {
   const l = (L+.3963377774*a+.2158037573*b)**3, m = (L-.1055613458*a-.0638541728*b)**3, s = (L-.0894841775*a-1.291485548*b)**3;
   return [4.0767416621*l-3.3077115913*m+.2309699292*s, -1.2684380046*l+2.6097574011*m-.3413193965*s, -.0041960863*l-.7034186147*m+1.707614701*s];
 }
-/** Lower the chroma until the colour is inside sRGB, then encode for the display. */
 export function shown(L: number, C: number, h: number): RGB {
   let lo = 0, hi = C;
   const inside = (c: number) => oklch(L, c, h).every(x => x >= -1e-6 && x <= 1+1e-6);
@@ -67,25 +55,19 @@ export const oklab = ([r, g, b]: RGB): RGB => {
 };
 export const oklabLightness = (rgb: RGB) => oklab(rgb)[0];
 
-/** Black through deep violet and orchid to white. Lightness always rises. The chroma follows a smooth arch inside sRGB,
- * so no false edge appears where a channel would clip, and the hue stays in the violets, where no star is. */
 export function darkRamp(t: number): RGB {
   const L = .985*t**1.18;
   return shown(L, .74*L*(1-L)**1.12, 288+24*t);
 }
-/** Hot gas: black through ember to pale amber. */
 export function gasRamp(t: number): RGB {
   return shown(.8*t, .16*Math.sin(Math.PI*Math.min(1, .1+.8*t)), 40+38*t);
 }
 
-// ---------------------------------------------------------------- legend
 
-/** Change from the smooth halo: teal below, near black for none, violet to white above. */
 export function contrastRamp(t: number): RGB {
   const u = 2*t-1, a = Math.abs(u);
   return u < 0 ? shown(.13+.5*a, .1*a**.7, 200) : shown(.13+.82*a, .74*(.13+.82*a)*(1-(.13+.82*a))**1.12*Math.min(1, 4*a), 288+24*a);
 }
-/** What the colours of the view stand for. `kpcPerDot`: at the distance of the scene's galaxy. */
 export function darkKey(s: ReturnType<typeof darkSettings>, kpcPerDot: number, gas: boolean): Key {
   const at = (v: number) => Math.log1p(v/s.low)/Math.log1p(s.high/s.low), contrast = s.quantity === 'contrast';
   const marks = s.squared ? [{ at: 0, text: 'Low' }, { at: 1, text: 'High' }] : contrast ? [{ at: 0, text: 'Half' }, { at: .5, text: 'No change' }, { at: 1, text: '1.5 times' }]

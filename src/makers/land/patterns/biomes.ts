@@ -1,11 +1,8 @@
-// From climate and ground to land kind and plant cover. Every biome is a soft box in a few plain quantities; a place belongs a little to several, so borders are bands, not lines.
-//
-// Dryness is rain over what the air could take up (UNEP classes: hyper-arid under 0.05, arid to 0.20, semi-arid to 0.50, dry sub-humid to 0.65, humid above; search summary).
-// Take-up is Thornthwaite's, from monthly temperatures. Tundra and taiga lie under about 3 C yearly mean, tropical rain forest at 20 to 30 C with over 2500 mm, temperate rain forest over 2500 mm (search summaries).
+// source: Thornthwaite; biome thresholds (search)
 import { sat, smooth } from './lib.ts';
-export interface Env { /** yearly mean, C */ T: number; /** rain or snow, mm water a year */ rain: number; /** warmest month less coldest, K */ season: number; /** 0 drained .. 1 standing water */ wet: number; /** rise over run */ slope: number; /** share of soluble salts at the top 0..1 */ salt: number; /** thickness of loose ground, m */ soil: number; /** loose blown sand 0..1 */ sand: number; /** soluble rock 0..1 */ lime: number; /** heat from below, W/m2 */ heat: number; /** ice supply above melt, m a year; under 0 none stays */ ice: number; /** starlight temperature, K */ star: number; life: boolean }
+export interface Env {   /** yearly mean, C */ T: number;   /** rain or snow, mm water a year */ rain: number;   /** warmest month less coldest, K */ season: number;   /** 0 drained .. 1 standing water */ wet: number;   slope: number;   /** share of soluble salts at the top 0..1 */ salt: number;   /** thickness of loose ground, m */ soil: number;   /** loose blown sand 0..1 */ sand: number;   /** soluble rock 0..1 */ lime: number;   /** heat from below, W/m2 */ heat: number;   ice: number;   /** starlight temperature, K */ star: number; life: boolean }
 type Box = readonly [number, number, number, number];
-export interface Biome { name: string; /** outer low, inner low, inner high, outer high */ T?: Box; /** rain over take-up */ A?: Box; season?: Box; wet?: Box; slope?: Box; salt?: Box; soil?: Box; sand?: Box; lime?: Box; heat?: Box; ice?: Box; /** how strongly a special ground wins over the plain climate one */ pull: number; /** share of ground under trees, shrubs, grass, moss */ cover: readonly [number, number, number, number]; /** kinds of land found there, by name in scenes.ts or in the older landform documents (in brackets) */ land: string; ground: string }
+export interface Biome { name: string;   T?: Box;   A?: Box; season?: Box; wet?: Box; slope?: Box; salt?: Box; soil?: Box; sand?: Box; lime?: Box; heat?: Box; ice?: Box;   pull: number;   cover: readonly [number, number, number, number];   land: string; ground: string }
 const up = (a: number, b: number): Box => [a, b, 1e9, 1e9], dn = (a: number, b: number): Box => [-1e9, -1e9, a, b];
 export const EARTH: Biome[] = [
   { name: 'ice sheet and glacier', ice: up(-0.1, 0.1), T: dn(1, 5), pull: 6, cover: [0, 0, 0, 0], land: '(valley glacier), dry-valley', ground: 'glacier ice, snow' },
@@ -35,7 +32,7 @@ export const EARTH: Biome[] = [
   { name: 'hot-spring ground', heat: up(3, 12), pull: 9, cover: [0, 0, 0.05, 0], land: 'spring-ground, terraces-hot, geyser, mud-pots, fumaroles', ground: 'sinter, travertine, sulphur' },
 ];
 /** Worlds without weather like ours. T here is the surface in kelvin, p the pressure in Pa, then what frost and rock there are. */
-export interface Far { K: number; p: number; h2o: number; co2: number; so2: number; n2: number; ch4: number; soot: number; dust: number; slope: number; heat: number; /** surface age 0 young .. 1 old */ age: number }
+export interface Far { K: number; p: number; h2o: number; co2: number; so2: number; n2: number; ch4: number; soot: number; dust: number; slope: number; heat: number;   age: number }
 export interface FarBiome { name: string; on: Partial<Record<keyof Far, Box>>; pull: number; land: string; ground: string }
 export const FAR: FarBiome[] = [
   { name: 'dust plain', on: { K: [150, 170, 290, 320], p: [50, 200, 5000, 20000], dust: up(0.3, 0.6), slope: dn(0.3, 0.5) }, pull: 1, land: 'w-mars-chaos', ground: 'rust dust over basalt' }, { name: 'dark sand and rock', on: { K: [150, 170, 290, 320], p: [50, 200, 5000, 20000], dust: dn(0.35, 0.6) }, pull: 1, land: 'w-mars-chaos, (crescent dunes)', ground: 'basalt sand' },
@@ -49,12 +46,11 @@ export const FAR: FarBiome[] = [
 const inBox = (b: Box | undefined, v: number): number => (b ? Math.min(b[1] <= -1e8 ? 1 : smooth(b[0], b[1], v), b[2] >= 1e8 ? 1 : 1 - smooth(b[2], b[3], v)) : 1);
 /** Water the air could take up in a year, mm, from the twelve monthly temperatures (Thornthwaite 1948, PRIOR; day length left out). The UNEP classes were drawn with this family of formula, so the two belong together. */
 export const takeUp = (T: number, season = 0): number => { const m = (k: number) => Math.max(0, T + 0.5 * season * Math.cos(k * Math.PI / 6)); let I = 0; for (let k = 0; k < 12; k++) I += (m(k) / 5) ** 1.514; if (I < 0.5) return 80; const a = 6.75e-7 * I ** 3 - 7.71e-5 * I * I + 1.792e-2 * I + 0.49239; let s = 0; for (let k = 0; k < 12; k++) { const t = m(k); s += t > 26.5 ? -415.85 + 32.24 * t - 0.43 * t * t : 16 * (10 * t / I) ** a; } return Math.max(80, s); };
-/** Shares of all biomes at a place, summing to 1. `sharp` narrows the borders; the boxes themselves stay. */
 export function biomeAt(e: Env, sharp = 2, out = new Float64Array(EARTH.length)): Float64Array {
   const A = e.rain / takeUp(e.T, e.season); let sum = 0; for (let i = 0; i < EARTH.length; i++) { const b = EARTH[i]!; const w = inBox(b.T, e.T) * inBox(b.A, A) * inBox(b.season, e.season) * inBox(b.wet, e.wet) * inBox(b.slope, e.slope) * inBox(b.salt, e.salt) * inBox(b.soil, e.soil) * inBox(b.sand, e.sand) * inBox(b.lime, e.lime) * inBox(b.heat, e.heat) * inBox(b.ice, e.ice); out[i] = w > 0 ? (w * b.pull) ** sharp : 0; sum += out[i]!; }
   if (sum <= 1e-12) { let best = 1e9, k = 0; for (let i = 0; i < EARTH.length; i++) { const b = EARTH[i]!; if (b.pull > 1.7) continue; const d = off(b.T, e.T, 10) + off(b.A, Math.log2(A + 0.02), 1.5, true); if (d < best) { best = d; k = i; } } out[k] = sum = 1; } for (let i = 0; i < out.length; i++) out[i]! /= sum; return out;
 }
 const off = (b: Box | undefined, v: number, s: number, log = false): number => { if (!b) return 0.3; const f = (x: number) => (log ? Math.log2(Math.max(x, 0) + 0.02) : x), lo = b[1] <= -1e8 ? -1e9 : f(b[1]), hi = b[2] >= 1e8 ? 1e9 : f(b[2]); return Math.max(0, lo - v, v - hi) / s; };
 export function farAt(e: Far, sharp = 2): Float64Array { const o = new Float64Array(FAR.length); let s = 0; FAR.forEach((b, i) => { let w = b.pull; for (const k in b.on) w *= inBox(b.on[k as keyof Far], e[k as keyof Far]); o[i] = w ** sharp; s += o[i]!; }); if (s > 0) for (let i = 0; i < o.length; i++) o[i]! /= s; return o; }
-/** Plant colour under another star. Plants there would tune their pigments to the light that arrives; under a cool red star they need to take nearly all of it and look dark (Kiang and others 2007, PRIOR). Factors on a leaf's red, green, blue. A guess about life nobody has seen. */
+// source: Kiang et al. 2007 (ESTIMATE)
 export const leafFor = (star: number): [number, number, number] => { const c = sat((5200 - star) / 2200), h = sat((star - 6300) / 2000); return [1 - 0.45 * c + 0.9 * h, 1 - 0.72 * c + 0.25 * h, 1 - 0.55 * c - 0.2 * h]; };

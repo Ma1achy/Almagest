@@ -1,16 +1,9 @@
-/**
- * Far galaxies narrower than a pixel, as records of the pass of points (tile-cull-count.wgsl, family 4). The records hang on the list, the bands and the frame of the scene;
- * a turn of the camera changes nothing, a step or another lens only the weights. Larger ones are the sky's rows (sky.ts skyTable), with what is left of the weight.
- */
 import { packHalf2x16AsU32, packPopulationBits, packSplatFlags, RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatArchetype, SplatComponent, Word } from '../../makers/galaxy/types';
 import type { Vec3 } from '../../universe/interface';
 import { coloursOf, dimming, halfLight, type Seen } from '../../universe/sky';
 
-/** Emitter family of a far galaxy (tile-cull-count.wgsl FAMILY_GALAXY), and the mark by which it alone is let through where nothing of the scene is drawn (renderer.ts, provenance). */
 export const FAMILY_GALAXY = 4, OF_THE_SKY = 1;
-/** So many can be points at once. */
 export const MOST_POINTS = 65536;
-/** Half-light radius in pixels up to which a galaxy is a point alone, and from which it is a row alone. */
 export const POINT_PX = [0.35, 0.7] as const;
 /** Share of a galaxy's light that is drawn as a point: `half` its half-light radius, kpc, at a way of `mpc`; `focal` in pixels. */
 export function asPoint(half: number, mpc: number, focal: number): number {
@@ -23,7 +16,6 @@ export interface PointFrame {
   axes: readonly [Vec3, Vec3, Vec3]; middle: Vec3; unitMpc: number;
   /** Square of the way at which the pass counts light as it stands, scene units: sourceArea times focal^2 (scene/units.ts renderGrid). */ reach2: number;
 }
-/** A record a galaxy, its light in the picture's three channels. The pass thins it by the square of the way, so it is given here as it would be at `reach2`. */
 export function pointRecords(list: readonly Seen[], waves: readonly number[], f: PointFrame, count = Math.min(list.length, MOST_POINTS)): Float32Array<ArrayBuffer> {
   const out = new Float32Array(count * STRIDE), words = new Uint32Array(out.buffer), key = waves.join();
   const meta = packPopulationBits(0, SplatComponent.HALO, OF_THE_SKY, packSplatFlags({ archetype: SplatArchetype.POINT_STAR, emitterFamily: FAMILY_GALAXY }));

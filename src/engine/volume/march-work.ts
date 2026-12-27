@@ -1,4 +1,4 @@
-import { REASONS } from '../debug-views';
+import { REASONS } from '../views/debug/views';
 import { KERNEL, PRIM, RAY, RAY_WORDS, type MarchRows } from './ray-record';
 
 const totals = () => ({ rays: 0, steps: 0, empty: 0, cells: 0, samples: 0, clouds: 0, regions: 0, shells: 0, nebulae: 0, clusters: 0, sums: 0, screens: 0 });

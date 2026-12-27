@@ -1,6 +1,5 @@
-//! One tree over boxes, used inside a mesh (triangles) and over placed meshes. Built by binned surface area.
 #[derive(Clone, Copy)]
-pub struct Node { pub lo: [f32; 3], pub hi: [f32; 3], pub a: u32, pub n: u32 } // leaf: n > 0, a = first; branch: n = 0, children a and a + 1
+pub struct Node { pub lo: [f32; 3], pub hi: [f32; 3], pub a: u32, pub n: u32 }
 pub struct Tree { pub nodes: Vec<Node>, pub order: Vec<u32> }
 type B = ([f32; 3], [f32; 3]);
 const NONE: B = ([f32::MAX; 3], [f32::MIN; 3]);
@@ -24,7 +23,6 @@ impl Tree {
         }
         Tree { nodes, order }
     }
-    /// Calls `hit(first, count, &mut far)` for leaves met in rough order; `hit` shortens `far` and returns true to stop.
     #[inline(always)] pub fn walk(&self, o: [f32; 3], d: [f32; 3], far: &mut f32, slack: f32, mut hit: impl FnMut(u32, u32, &mut f32) -> bool) -> bool {
         if self.nodes.is_empty() { return false } let inv = [1.0 / d[0], 1.0 / d[1], 1.0 / d[2]]; let mut st = [(0u32, 0f32); 96]; let mut sp = 1usize;
         let slab = |n: &Node, far: f32| -> f32 { let (mut a, mut b) = (0f32, far * slack); for k in 0..3 { let p = (n.lo[k] - o[k]) * inv[k]; let q = (n.hi[k] - o[k]) * inv[k]; let (l, h) = if p < q { (p, q) } else { (q, p) }; if l > a { a = l } if h < b { b = h } } if a <= b * 1.0000004 { a } else { f32::MAX } };

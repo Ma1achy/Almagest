@@ -1,13 +1,12 @@
-//! What things are made of, by wavelength, and the bands that turn them into channels. No finished colours: every number is a reflectance, a temperature or a flow of light.
 use super::math::*;
 pub const KNOTS: [f64; 8] = [0.35, 0.47, 0.55, 0.64, 0.85, 1.65, 2.2, 10.6]; // um
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Pat { Plain, Blanket, Cells, Panel, Radiator, Regolith, Printed, Rock, Grass, Water, Fouled, Tank, Cloth, Windows, Glass, Lamp, Mirror, Leaf, Bark, Roof, Wall, Road, Weave, Shell, Foil, /** diffuse, half of the light goes through */ Veil, /** a net or grid of wires; size = open share */ Mesh, /** sawn wood */ Grain, /** rock where it is steep, snow where it lies */ Drift }
+pub enum Pat { Plain, Blanket, Cells, Panel, Radiator, Regolith, Printed, Rock, Grass, Water, Fouled, Tank, Cloth, Windows, Glass, Lamp, Mirror, Leaf, Bark, Roof, Wall, Road, Weave, Shell, Foil,   Veil,   Mesh,   Grain,   Drift }
 #[derive(Clone, Copy, Debug)]
-pub struct Mat { pub name: &'static str, pub rho: [f64; 8], /** light turned back at once at normal incidence; for metals the whole */ pub f0: f64, pub metal: bool, pub rough: f64, pub pat: Pat, /** size of the pattern, m */ pub size: f64, /** K; 0: from the light it takes in */ pub temp: f64, /** light given out, klm/m2, and its colour temperature */ pub glow: f64, pub kelvin: f64, /** drawn as a lamp in the light list, so not counted twice */ pub listed: bool, /** 0 new .. 1 worn out */ pub worn: f64 }
+pub struct Mat { pub name: &'static str, pub rho: [f64; 8],   pub f0: f64, pub metal: bool, pub rough: f64, pub pat: Pat, /** size of the pattern, m */ pub size: f64, /** K; 0: from the light it takes in */ pub temp: f64, /** light given out, klm/m2, and its colour temperature */ pub glow: f64, pub kelvin: f64,   pub listed: bool,   pub worn: f64 }
 pub const fn m(name: &'static str, rho: [f64; 8], f0: f64, metal: bool, rough: f64, pat: Pat, size: f64) -> Mat { Mat { name, rho, f0, metal, rough, pat, size, temp: 0.0, glow: 0.0, kelvin: 4000.0, listed: false, worn: 0.35 } }
 macro_rules! mats { ($($id:ident = $e:expr;)*) => { #[allow(non_camel_case_types, dead_code, clippy::upper_case_acronyms)] #[derive(Clone, Copy, PartialEq, Debug)] #[repr(u16)] pub enum K { $($id),* } pub fn table() -> Vec<Mat> { vec![$($e),*] } } }
-// Reflectances: paints, metals and minerals are round values from the literature's ranges (PRIOR unless the document names a source); last knot is one minus emissivity.
+// source: ESTIMATE, literature reflectance ranges
 mats! {
     CLOTH = m("glass cloth over blanket", [0.35, 0.74, 0.78, 0.79, 0.80, 0.72, 0.6, 0.12], 0.03, false, 0.6, Pat::Blanket, 0.75);
     WHITE = m("white zinc paint", [0.12, 0.76, 0.82, 0.84, 0.85, 0.72, 0.5, 0.09], 0.04, false, 0.45, Pat::Panel, 1.6);
@@ -78,7 +77,7 @@ mats! {
     HEARTH = Mat { glow: 0.9, kelvin: 2650.0, temp: 294.0, ..m("room by lamplight", [0.3, 0.45, 0.5, 0.55, 0.6, 0.6, 0.5, 0.1], 0.04, false, 0.7, Pat::Plain, 1.0) };
     LAMPPIPE = Mat { glow: 1500.0, kelvin: 5600.0, temp: 340.0, listed: true, ..m("sun pipe", [0.8; 8], 0.04, false, 0.5, Pat::Lamp, 1.0) };
     PIPEOFF = m("sun pipe, shut", [0.5, 0.6, 0.62, 0.62, 0.62, 0.6, 0.5, 0.1], 0.06, false, 0.2, Pat::Panel, 20.0);
-    // for cloud/instruments
+    // source: instruments
     BRASS = m("brass, lacquered", [0.28, 0.42, 0.66, 0.78, 0.86, 0.93, 0.95, 0.97], 0.7, true, 0.24, Pat::Plain, 1.0);
     SPECULUM = m("speculum metal, polished", [0.50, 0.60, 0.63, 0.67, 0.70, 0.80, 0.86, 0.93], 0.63, true, 0.05, Pat::Plain, 1.0);
     BRONZE = m("bronze gone brown", [0.10, 0.15, 0.22, 0.30, 0.42, 0.6, 0.65, 0.8], 0.3, true, 0.42, Pat::Plain, 1.0);
@@ -113,11 +112,9 @@ impl Band {
         let um = match kind { BandKind::Visible => [0.61, 0.55, 0.465], BandKind::Near => [1.65, 0.85, 0.64], BandKind::Thermal => [12.0, 10.5, 8.5] };
         let unit = um.map(|l| if kind == BandKind::Thermal { 1.0 / planck(l, 300.0) } else { 133.0 / (planck(l, 5772.0) * SUN_SR) }); Band { kind, um, unit }
     }
-    /// Radiance of a black body in the band's units.
     pub fn body(&self, t: f64) -> V { let f = |i: usize| planck(self.um[i], t) * self.unit[i]; v(f(0), f(1), f(2)) }
-    /// Reflectance in the three channels.
     pub fn rho(&self, r: &[f64; 8]) -> V { let f = |i: usize| { let l = self.um[i]; for k in 0..7 { if l <= KNOTS[k + 1] { return mix(r[k], r[k + 1], clamp((l / KNOTS[k]).ln() / (KNOTS[k + 1] / KNOTS[k]).ln(), 0.0, 1.0)) } } r[7] }; v(f(0), f(1), f(2)) }
     /// A lamp's flow of light, klm/m2 of colour temperature t, as channels. Lamps are taken to give only visible light; their warmth is in their temperature.
-    pub fn lamp(&self, klm: f64, t: f64) -> V { if t >= 5500.0 && self.kind != BandKind::Visible { /* sunlight led in, not made: the same thinning of a black body in every band */ return self.body(t) * (klm / Band::new(BandKind::Visible).body(t).lum()) } if self.kind != BandKind::Visible { if self.kind == BandKind::Near { return v(0.0, 0.0, klm) } return V::default() } let b = self.body(t); b * (klm / b.lum()) }
+    pub fn lamp(&self, klm: f64, t: f64) -> V { if t >= 5500.0 && self.kind != BandKind::Visible {   return self.body(t) * (klm / Band::new(BandKind::Visible).body(t).lum()) } if self.kind != BandKind::Visible { if self.kind == BandKind::Near { return v(0.0, 0.0, klm) } return V::default() } let b = self.body(t); b * (klm / b.lum()) }
 }
 pub const SUN_SR: f64 = 6.794e-5; // of the Sun from 1 au

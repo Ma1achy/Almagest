@@ -1,4 +1,3 @@
-// One lit region of the real scene, ready to draw: its gas, front map and crafted pieces.
 import { EYE_BANDS, EYE_HA_BANDS, CONE_XYZ } from '../../../src/makers/galaxy/physics/cones';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,7 +17,6 @@ import { drawnGas } from '../../../src/makers/galaxy/physics/gas/gather';
 import { fastField } from '../../../src/makers/galaxy/physics/dust/fast-field';
 
 export type V3 = [number, number, number];
-/** Trilinear periodic read of the turbulence tile into one shared array. */
 export function tileReader(): TileRead {
   const tile = stirTile(1.33), n = STIR_N, m = n - 1;
   const ring = Array.from({ length: 4 }, () => new Float64Array(4));
@@ -37,7 +35,6 @@ export function tileReader(): TileRead {
   };
 }
 
-/** The same read of a stored flow (stirFlow). */
 function flowReader(f: Float32Array) {
   const n = STIR_N, m = n - 1;
   return (u: readonly number[], w0: number, out: Float64Array) => {
@@ -50,7 +47,6 @@ function flowReader(f: Float32Array) {
 }
 
 const XYZ_RGB = [[3.2406, -1.5372, -0.4986], [-0.9689, 1.8758, 0.0415], [0.0557, -0.204, 1.057]];
-/** Light through the cone bands as linear sRGB. */
 const toRgb = (v: number[]) => {
   const X = CONE_XYZ.map(r => r.reduce((a, b, i) => a + b * v[i]!, 0));
   return XYZ_RGB.map(r => r.reduce((a, b, i) => a + b * X[i]!, 0));
@@ -60,9 +56,7 @@ export function scene(seed?: number) {
   const ctx = generateProceduralSplats(params).structureCtx, gas = ctx.gas!, pc = 1000 * gas.kpcPerUnit;
   // Through the eye's cones with the extra hydrogen exposure, as the Signature look sees it.
   const obs = { ...st.obs, redshiftZ: 0, look: 'signature' as const, showAtRest: true, bandIds: process.env.BANDS ? process.env.BANDS.split(',') as unknown as typeof EYE_BANDS : process.env.HYDROGEN === '1' ? EYE_BANDS : EYE_HA_BANDS },
-    // Clusters are born by this field, so the pictures use it too (docs/objects/crafted-gas.md, "Shear").
     dust = sceneDust(ctx), field = fastField(dust);
-  // The share of their gas the disc can give the clouds, as the renderer finds it.
   const { kept } = prepareGasMaps(gas, ctx, GAS_MAP_R, GAS_MAP_PHI, true);
   return { ctx, gas, pc, kept, field, mean: discMean(ctx, gas), seed: params.seed >>> 0, clusters: ctx.hii!.clusters,
     colour: nebularGroupLight(obs), grain: channelGrainOptics(obs, resolveBandWavelengthsUm(obs)),
@@ -70,7 +64,6 @@ export function scene(seed?: number) {
 }
 export type Scene = ReturnType<typeof scene>;
 
-/** Every region young enough to matter, in an order that has nothing to do with looks, spread by a fixed stride. */
 export function unpicked(s: Scene, count: number) {
   const list = s.clusters.filter(c => c.ageMyr > 0.25 && c.ageMyr < 5), step = Math.max(1, Math.floor(list.length / count));
   return Array.from({ length: count }, (_, i) => list[(i * step) % list.length]!);
@@ -79,13 +72,11 @@ export function unpicked(s: Scene, count: number) {
 export interface Region {
   c: HiiCluster; map: FrontMap; craft: CraftedGas | null; craftMap: CraftMap | null; rMax: number;
   mean: (x: number, y: number, z: number) => number;
-  /** Where the disc's gas now at a scene point came from: point, density factor, stretch (gather.wgsl). */
   from: (x: number, y: number, z: number) => ReturnType<typeof drawnGas>;
   /** Longest step that follows the clouds at a scene point, pc. */
   pace: (x: number, y: number, z: number) => number; cloud: ReturnType<typeof birthGas>; stars: { at: V3; light: number }[]; core: number; tau: number; young: YoungBodies | null;
 }
 export function region(s: Scene, c: HiiCluster, crafted: boolean, n = 128, cache?: string): Region {
-  // The disc's mean gas hardly changes over a region: read it once on a coarse grid.
   const rMax = frontReach(c), gathers = c.gathers ?? [], G = gathers.length ? 41 : 13, span = 1.3 * Math.max(rMax, 4 * c.cloudPc, ...gathers.map(g => 0.8 * g.reach + Math.hypot(...g.at.map((x, a) => x - c.centre[a]!)) * s.pc)), grid = new Float64Array(G ** 3);
   for (let k = 0; k < G; k++) for (let j = 0; j < G; j++) for (let i = 0; i < G; i++)
     grid[i + G * (j + G * k)] = s.mean([i, j, k].map((x, a) => c.centre[a]! + (2 * x / (G - 1) - 1) * span / s.pc) as V3);
@@ -113,7 +104,6 @@ export function region(s: Scene, c: HiiCluster, crafted: boolean, n = 128, cache
   const { stars, share } = clusterStars(c, s.seed, s.pc);
   return { c, map, craft, craftMap, rMax, mean, from, pace, cloud, stars, core: 1 - share, tau: TAU_PER_H * 10 ** c.logZ, young };
 }
-/** Front maps take a while: keep them between runs. */
 const KEYS = ['R', 'K', 'w', 'absorbed', 'swept', 'wall', 'closed', 'solid'] as const;
 function stored(file: string | undefined, make: () => FrontMap): FrontMap {
   if (file && fs.existsSync(file)) {

@@ -1,4 +1,3 @@
-/** Pieces of floating land, made here one after the other; the old maker shared them out to threads and kept them on disk (makers/alien/lands/bake.ts). */
 import { Mesh } from '../living-ground/kit.ts';
 import { type Isle, body } from './islands.ts';
 import { net } from './net.ts';

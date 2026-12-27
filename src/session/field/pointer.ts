@@ -8,7 +8,6 @@ import type { Moment } from '../../universe/time/clock';
 // source: a mark's width and half as much again
 const REACH_PX = 12;
 
-/** The value of the drawn sample nearest to the pointer, written beside it. */
 export class FieldPointer {
   private near = REACH_PX;
   private text = '';
@@ -20,7 +19,6 @@ export class FieldPointer {
     this.focalPx = cameraFocalPx(camera);
   }
 
-  /** The point of a ball of this radius that is nearest to the eye: what stands there is not hidden by the ball. */
   front(out: FlatScene, frame: number, centre: FlatPoint, radiusM: number): Vec3 {
     const here = this.now.in(out.spaces[frame]!.frame.id), d = centre.map((x, i) => (here?.eye[i] ?? x) - x) as Vec3;
     const far = Math.hypot(...d), step = far > 0 ? Math.min(1.02 * radiusM / here!.metres, far / 2) / far : 0;

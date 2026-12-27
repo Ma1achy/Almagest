@@ -43,7 +43,6 @@ it('replays the isolated base catalogue from the pre-dust worker snapshot', () =
   const serial = new CameraStarfieldRefiner(false, 0, 0)
     .setModel('base', data.structureCtx, data.resolvedStarLum1e6LsunR).baseStars;
   expect(serial.length).toBeGreaterThan(0);
-  // The stars of nebulae follow once the gas is known.
   expect(Buffer.from(serial.buffer, 0, parallel!.byteLength).equals(Buffer.from(parallel!.buffer))).toBe(true);
   expect(serial.length - parallel!.length).toBe(regionStars(data.structureCtx).buf.length);
 });

@@ -1,16 +1,12 @@
-// Saturn's rings at middle distance: structure.py of cloud/rings-ice-2, line by line. Wakes of the moons and their wavy gap edges, a bending wave, propellers, tall clumps, straw,
-// spokes. Lengths in km. Every feature follows from a place, a size and a seed; nothing is stored. A place is told in two parts, a base and what is added to it (km out, km
-// along), for steps of a hundred metres at 136,000 km are lost in one number.
+// source: cloud/rings-ice-2 structure.py; km
 struct RingAt { r: f32, dr: f32, phi: f32, dl: f32 }
-// Added to the radius that is read; added to the log of the depth; height of the sheet; depth of floating dust.
 struct RingForm { shift: f32, deep: f32, high: f32, dust: f32 }
 
-const RING_KM = 60268.0;       // Saturn's equator
-const RING_B = 117500.0;       // outer edge of the B ring in the maker of the rows (117,570 is the mean of the two-lobed edge)
+const RING_KM = 60268.0;       // source: Saturn
+const RING_B = 117500.0;
 const RING_TURN = 6.2831853;
 
 fn form_wrap(a: f32) -> f32 { return a - RING_TURN * floor((a + 3.14159265) / RING_TURN); }
-// ring_noise at x + dx, y + dy.
 fn form_noise(x: f32, dx: f32, y: f32, dy: f32, s: i32) -> f32 {
   var f = x - floor(x) + dx;
   var g = y - floor(y) + dy;
@@ -24,8 +20,7 @@ fn form_noise(x: f32, dx: f32, y: f32, dy: f32, s: i32) -> f32 {
 }
 fn form_soft(x: f32) -> f32 { let t = clamp(x, 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 
-// Log of the depth and height round a buried moonlet: x outward, y along the orbit. The inner arm runs ahead, the outer one trails. The arms differ in length, depth and reach, the
-// body is off centre between them (Seiler and others 2018), and the passing moonlet leaves ripples 3 pi x distance long.
+// source: Seiler et al. 2018
 fn form_propeller(x: f32, y: f32, h: f32, k: i32) -> vec2f {
   let s = select(-1.0, 1.0, x > 0.0);
   let X = abs(x);
@@ -51,19 +46,16 @@ fn form_propeller(x: f32, y: f32, h: f32, k: i32) -> vec2f {
   return vec2f(q + 1.3 * b, 0.7 * h * exp(-(x * x + sq(y / 6.0)) / sq(1.3 * h)));
 }
 
-// What lifts the sheet: moons, wave, propellers, the edge of the B ring. Heights alone are asked for along the way to the sun.
 fn form_high(at: RingAt, w: f32) -> RingForm {
   let r = at.r + at.dr;
   let turn = at.dl / at.r;
   var o = RingForm(0.0, 0.0, 0.0, 0.0);
-  // A passing moon lifts the orbits: streamlines swing 3 pi x distance long, bunching as they shear. Orbit, half width of the lane, mass over the planet's, longitude: Pan, Daphnis.
   for (var m = 0; m < 2; m++) {
     let moon = array<vec4f, 2>(vec4f(133584.0, 161.0, 8.7e-12, 1.02), vec4f(136505.0, 17.5, 1.36e-13, 0.90))[m];
     let x = at.r - moon.x + at.dr;
     let D = abs(x);
     let way = select(1.0, -1.0, x > 0.0);
     if (D > 14.0 * moon.y + 30.0 || D < 0.5 * moon.y) { continue; }
-    // km since the meeting; the inside runs ahead.
     let y = (form_wrap(at.phi - moon.w) + turn) * moon.x * way;
     if (y <= 0.0) { continue; }
     let D1 = max(D, moon.y * 0.93);
@@ -77,10 +69,9 @@ fn form_high(at: RingAt, w: f32) -> RingForm {
     o.deep -= log(max(1.0 + clamp(g, -0.8, 3.0), 0.2)) * min(1.0, 2.5 * moon.y / D1 + 0.3);
     if (m == 1) { o.high += exp(-max(D - moon.y, 0.0) / 7.0) * sq(max(sin(ps + 0.9), 0.0)) * f; }
   }
-  // The bending wave of Mimas, four arms: runs inward, its length 1500 over the distance.
   let b = 131900.0 - at.r - at.dr;
   if (b > 0.0 && b < 520.0 && 1500.0 / max(b, 20.0) > 1.5 * w) { o.high += 0.45 * exp(-sq(b / 130.0)) * min(b / 22.0, 1.0) * sin(3.14159265 * b * b / 1500.0 + 4.0 * at.phi + 4.0 * turn); }
-  // The large propellers of the outer A ring: orbit, longitude, Hill radius of the body (Bleriot .615, Earhart .37: Tiscareno 2010).
+  // source: Tiscareno 2010 (Bleriot, Earhart)
   if (r > 132500.0 && r < 136450.0) {
     for (var m = 0; m < 5; m++) {
       let p = array<vec3f, 5>(vec3f(134912.0, 0.93, 0.615), vec3f(133797.0, 0.985, 0.37), vec3f(134340.0, 0.87, 0.30), vec3f(135660.0, 0.96, 0.33), vec3f(134050.0, 0.915, 0.25))[m];
@@ -93,7 +84,6 @@ fn form_high(at: RingAt, w: f32) -> RingForm {
       o.high += a.y;
     }
   }
-  // Belts of small ones: one seat every 3 x 60 km, body 30 to 120 m.
   if (w < 0.35 && r > 126750.0 && r < 132000.0) {
     let R = at.r / 3.0;
     let P = at.phi * 2150.0;
@@ -109,7 +99,6 @@ fn form_high(at: RingAt, w: f32) -> RingForm {
       o.high += a.y;
     }
   }
-  // Outer edge of the B ring: two broad lobes, and tall heaps along part of it.
   let x = RING_B - at.r - at.dr;
   if (x > -400.0 && x < 1200.0) {
     let lobes = (38.0 * cos(2.0 * (at.phi + turn - 0.55)) + 9.0 * ring_noise((at.phi + turn) * 40.0, 1.5, 611, 0)) * exp(-max(x, 0.0) / 500.0);
@@ -131,7 +120,6 @@ fn ring_form(at: RingAt, w: f32) -> RingForm {
   var o = form_high(at, w);
   let r = at.r + at.dr;
   let phi = at.phi + at.dl / at.r;
-  // Straw: loose bunches, km wide, drawn out and leaning; strong in the troughs of the great waves.
   if (w < 6.0 && r > 122100.0 && r < 136700.0) {
     var s = 0.22;
     for (var m = 0; m < 3; m++) {
@@ -150,7 +138,6 @@ fn ring_form(at: RingAt, w: f32) -> RingForm {
     }
     o.deep += min(s, 1.3) * v * 0.55 - 0.02;
   }
-  // Spokes: fine dust lifted off the B ring; radial at birth, then sheared.
   if (r > 99000.0 && r < 113500.0) {
     let u = phi / RING_TURN * 46.0;
     let j = i32(floor(u));
@@ -172,9 +159,7 @@ fn ring_form(at: RingAt, w: f32) -> RingForm {
   }
   return o;
 }
-// Where the sheet has heights worth a shadow search.
 fn form_tall(r: f32) -> bool { return (r > RING_B - 1500.0 && r < RING_B + 700.0) || (r > 136300.0 && r < 136700.0) || (r > 131400.0 && r < 132100.0) || (r > 133300.0 && r < 136000.0); }
-// Slope light and cast shadow of the lifted sheet: factor on sunlight for a sheet of middling depth. s: to the sun, on the ring's axes; z0: height here.
 fn ring_relief(r: f32, phi: f32, w: f32, s: vec3f, z0: f32) -> f32 {
   let e = max(0.5 * w, 0.15);
   let c = cos(phi);
@@ -190,7 +175,6 @@ fn ring_relief(r: f32, phi: f32, w: f32, s: vec3f, z0: f32) -> f32 {
   let ta = abs(s.z) / max(hs, 1e-6);
   var S = 1.0;
   if (ta < 0.35) {
-    // Walk toward the sun; the highest crest is 4 km.
     let lim = 4.0 / ta;
     let ur = sr / hs;
     let ul = sp / hs;
@@ -201,12 +185,10 @@ fn ring_relief(r: f32, phi: f32, w: f32, s: vec3f, z0: f32) -> f32 {
       if (b > 0.0) { S = min(S, 1.0 - 0.93 * min(b, 1.0)); }
       d = 1.13 * d + 0.25 * w;
     }
-    // Narrow crests at known edges would slip between steps: look at each edge itself.
     for (var n = 0; n < 3; n++) {
       let rb = array<f32, 3>(RING_B + 38.0 * cos(2.0 * (phi - 0.55)), 136487.5, 136522.5)[n];
       if (abs(rb - r) > lim + 30.0) { continue; }
       for (var i = 0; i < select(14, 22, n == 0); i++) {
-        // The two places on the way that lie `x` farther out than here.
         let x = rb - r + select((f32(i) - 6.5) * 1.1, 13.0 - 1.6 * f32(i), n == 0);
         let D = r * r * ur * ur + x * (2.0 * r + x);
         if (D < 0.0) { continue; }

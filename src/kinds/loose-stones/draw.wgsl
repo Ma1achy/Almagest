@@ -1,9 +1,7 @@
-// Broken stones, many to a thing. STONE_PLANES and STONE_BITES come from shape.ts.
 const STONE_FACES = 12u;
 const STONE_HOLLOWS = 6u;
 
 struct StoneWay { r: f32, n: vec3f }
-// How far the body of a shape reaches in a direction, by its planes and the bites out of it. Twin: plainWay.
 fn stone_way(shape: u32, d: vec3f) -> StoneWay {
   var o = StoneWay(9.0, d);
   for (var i = 0u; i < STONE_FACES; i++) {
@@ -51,7 +49,6 @@ fn loose_stones_pose(it: Head, piece: u32, v: u32) -> Vertex {
 fn loose_stones_matter(it: Head, h: Hit, fp: f32) -> Matter {
   let one = loose_stones_piece_read(it.pieces + h.part * PIECE_WORDS);
   let back = vec4f(-one.turn.xyz, one.turn.w);
-  // As the stone was before it came to lie: its pattern goes with it.
   var m = mat_at(loose_stones_read(it.row).mat, turned(h.p - one.at, back), normalize(turned(h.n, back)), fp, Cause(h.edge, h.own, dot(h.n, it.up), h.own));
   m.n = turned(m.n, one.turn);
   m.shade *= 0.75 + 0.5 * h.own;

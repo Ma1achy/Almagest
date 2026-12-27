@@ -7,14 +7,11 @@ const area = 2 * Math.PI * 1e6; // kpc radii, pc² columns
 // Condition independent log-size and gas draws on the observed diameter
 // covariance. Gaussian posterior in ln radii, with xGASS IQR converted
 // to sigma. Broeils & Rhee 1997 A&A 324, 877 §3 (1.7 +/- 0.5).
-// Held-out: sample membership unchecked; not re-derived.
 export function coupledDisc(rd: number, masses: GasMasses, anchored = false) {
   const optical = p.r25OverRd * rd * Math.exp(p.r25Scatter * normal(masses.seed, 4));
   const atomic = 10 ** (p.wangSlope * Math.log10(masses.mHIH) + p.wangIntercept) / 2;
-  // A measured HI mass is data, not a draw: the size residual moves the
-  // radii alone.
   const vGas = masses.measured ? 0 : (p.wangSlope * Math.LN10 * .96 / 1.349) ** 2;
-  const vDisc = anchored ? 0 : .5 ** 2; // Bullock spin dispersion in ln lambda
+  const vDisc = anchored ? 0 : .5 ** 2;
   const vOpt = p.r25Scatter ** 2;
   const residual = Math.log(atomic / (1.7 * optical)) / (vDisc + vOpt + vGas + (.5 / 1.7) ** 2);
   const mHIH = masses.mHIH * Math.exp(-residual * vGas / p.wangSlope);
@@ -32,7 +29,6 @@ const MW_CMZ = 5e7, MW_CMZ_SCALE = .1;
 const MW_H2_SHAPE = (r: number) => (r < 5 ? Math.exp(-.5 * ((r - 5) / 1.3) ** 2) : Math.exp(-(r - 5) / 2.5));
 function milkyWayMolecular(mH2: number) {
   const step = .005, n = 12001;
-  // Ring normalised to the molecular mass outside the CMZ.
   let ring = 0;
   for (let i = 0; i < n; i++) ring += MW_H2_SHAPE((i + .5) * step) * area * (i + .5) * step * step;
   const scale = Math.max(0, mH2 - MW_CMZ) / ring;
@@ -41,7 +37,6 @@ function milkyWayMolecular(mH2: number) {
     const r = (i + .5) * step;
     outside[i] = outside[i + 1]! + MW_H2_SHAPE(r) * scale * area * r * step;
   }
-  // The CMZ's exponential adds its own mass outside each radius.
   const cmz = Math.min(MW_CMZ, mH2);
   for (let i = 0; i <= n; i++) {
     const x = i * step / MW_CMZ_SCALE;
@@ -121,7 +116,6 @@ function atomicProfile(mass: number) {
   return { scale, outside: outside.map(x => x * scale) };
 }
 
-/** Atomic gas including He. Accept plain data from a structured clone. */
 export function atomicColumn(g: Pick<GasProfiles, 'atomic' | 'hi0' | 'rb' | 'hOut'>, r: number) {
   if (!g.atomic) return g.hi0 * Math.exp(-Math.max(0, r - g.rb) / g.hOut);
   const u = Math.max(0, r - .5), i = Math.floor(u);
@@ -144,7 +138,6 @@ export class GasProfiles {
   /** Milky Way molecular profile: cumulative mass outside r on a fine grid (kpc). */
   readonly ring?: ReturnType<typeof milkyWayMolecular>;
 
-  /** Other barred galaxies: molecular gas swept from the bar. */
   readonly swept?: Swept;
 
   constructor(readonly rd: number, readonly masses: GasMasses, r25: number, molecularRing = false, bar?: Bar) {
@@ -168,8 +161,6 @@ export class GasProfiles {
       this.rHI = hi;
       this.hiProfileClamped = false;
     } else {
-      // Calibrate a single size residual for the two-phase approximation.
-      // Keep the unshifted prediction for the independent diameter check.
       this.rHI = this.rWang * 10 ** p.hiSizeOffset;
       // Wang+2014 MNRAS 441, 2159. Fix the measured outer length
       // and solve for the join instead of forcing a break at R25.
@@ -213,7 +204,6 @@ export class GasProfiles {
     return step * (lo + (a > b ? Math.min(1, (a - mass) / (a - b)) : 0));
   }
 
-  /** Gas the bar's flow is fed with: the column before the bar swept it. */
   supply(r: number) {
     return this.sigmaHI(r) + (this.swept ? molecularColumn({ masses: this.masses, lH2: this.lH2 }, r) : this.sigmaH2(r));
   }

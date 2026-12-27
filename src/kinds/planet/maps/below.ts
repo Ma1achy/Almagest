@@ -1,6 +1,6 @@
-import type { V3 } from '../../../core/light/sunlight';
-import { readAt } from '../living/globe';
-import { EDGE_ROW, PLATE_ROW, VENT_ROW, atAge, plateMotionMmYr, plateNode } from '../living/ground/crust';
+import type { Vector3 } from '../../../core/light/sunlight';
+import { readAt } from '../../../engine/worlds/living/globe';
+import { EDGE_ROW, PLATE_ROW, VENT_ROW, atAge, plateMotionMmYr, plateNode } from '../../../engine/worlds/living/crust';
 import { addMaps, type Edge, type Known, type Spot, type WorldMap } from './record';
 
 const EDGES = ['Parting', 'Meeting', 'Sliding'] as const, FIRES = ['Hot spot', 'Over a sinking plate', 'In a rift'] as const;
@@ -9,12 +9,12 @@ const whole = (x: number) => Math.round(x).toLocaleString('en');
 
 export function belowMaps({ globe, radiusM }: Known): WorldMap[] {
   const c = globe?.crust; if (!c) return [];
-  const km = radiusM / 1e3, count = c.plates.length / PLATE_ROW, near = (d: V3) => plateNode(c.n, d), sea = (d: V3) => c.floorAge[near(d)]! >= 0;
-  const way = (d: V3): [number, number] => plateMotionMmYr(c, radiusM, d);
+  const km = radiusM / 1e3, count = c.plates.length / PLATE_ROW, near = (d: Vector3) => plateNode(c.n, d), sea = (d: Vector3) => c.floorAge[near(d)]! >= 0;
+  const way = (d: Vector3): [number, number] => plateMotionMmYr(c, radiusM, d);
   let fastest = 0; for (let i = 0; i < count; i++) if (c.plates[i * PLATE_ROW + 6]! > 0) fastest = Math.max(fastest, Math.hypot(c.plates[i * PLATE_ROW]!, c.plates[i * PLATE_ROW + 1]!, c.plates[i * PLATE_ROW + 2]!) * km);
   const edges = { names: EDGES, *all(at = 0): Iterable<Edge> { if (at) return; for (let o = 0; o < c.edges.length; o += EDGE_ROW) yield { from: [c.edges[o]!, c.edges[o + 1]!, c.edges[o + 2]!], to: [c.edges[o + 3]!, c.edges[o + 4]!, c.edges[o + 5]!], kind: c.edges[o + 6]! - 1 }; } };
-  const spots = { names: FIRES, *all(): Iterable<Spot> { for (let o = 0; o < c.vents.length; o += VENT_ROW) { const v = c.vents, age = v[o + 3]!; if (v[o + 5]! > 1 || age > 5) continue; const at: V3 = [v[o]!, v[o + 1]!, v[o + 2]!]; yield { at, kind: v[o + 5] === 0 ? 0 : c.edge[near(at)] === 1 ? 2 : 1, says: `Volcano, ${age < .1 ? 'active' : `${age.toFixed(1)} million years old`}` }; } } };
-  const amount = (id: string, name: string, unit: string, read: (d: V3) => number, high: number, more: Partial<WorldMap> = {}): WorldMap => ({ id, name, group: 'Below', unit, read, scale: { of: 'amount', low: 0, high }, ...more });
+  const spots = { names: FIRES, *all(): Iterable<Spot> { for (let o = 0; o < c.vents.length; o += VENT_ROW) { const v = c.vents, age = v[o + 3]!; if (v[o + 5]! > 1 || age > 5) continue; const at: Vector3 = [v[o]!, v[o + 1]!, v[o + 2]!]; yield { at, kind: v[o + 5] === 0 ? 0 : c.edge[near(at)] === 1 ? 2 : 1, says: `Volcano, ${age < .1 ? 'active' : `${age.toFixed(1)} million years old`}` }; } } };
+  const amount = (id: string, name: string, unit: string, read: (d: Vector3) => number, high: number, more: Partial<WorldMap> = {}): WorldMap => ({ id, name, group: 'Below', unit, read, scale: { of: 'amount', low: 0, high }, ...more });
   const out: WorldMap[] = [];
   if (count > 1) {
     const oldest = c.ages.list[0]?.ago ?? 0, steps = Math.floor(oldest / STEP), names = ['Now', ...Array.from({ length: steps }, (_, i) => `${(i + 1) * STEP} million years ago`)];

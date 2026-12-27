@@ -1,16 +1,8 @@
-// The march of the views of the numbers (engine/camera/observe/numbers/read.ts, engine/gpu/numbers.ts), after the text of dust-volume-march.wgsl: the same
-// tree, walk, sampler and star field, summed without light or dimming. Its own kernel, made when a view first asks for it.
-//
-// Each sample's dust depth, by phase, is weighed with what a unit of it stands for at that radius (atoms, suns, atoms times a
-// value): three sums a ray, or for a mean one sum and the atoms under it in y. w holds the steps the ray took.
 
-// band: x first row, y rows, z pixels a ray is wide.
 // 0: x density of the gas (the sums take the local density), y stars, z gas, w cm in a unit of length; 1: shares of the ionised light in
 // regions and in the diffuse layer; then for each galaxy VT_GAS_TABLE radii of NM_PHASES rows.
 @group(2) @binding(1) var<storage, read> nm: array<vec4f>;
-const NM_PHASES: u32 = 5u;
 const NM_HEAD: u32 = 2u;
-// Past this many steps a ray takes ever longer ones, so that every ray ends.
 const NM_EASY: u32 = 384u;
 const NM_MOST: u32 = 1536u;
 
@@ -21,7 +13,6 @@ fn nm_at(sys: u32, pl: vec3f) -> NmAt {
   let i = min(u32(x), u32(VT_GAS_TABLE - 2));
   return NmAt(NM_HEAD + (sys * u32(VT_GAS_TABLE) + i) * NM_PHASES, x - f32(i));
 }
-// What depths `a` of the four dusty phases and `ion` of ionised light stand for.
 fn nm_weigh(at: NmAt, a: vec4f, ion: f32) -> vec3f {
   var s = mix(nm[at.row + 4u], nm[at.row + NM_PHASES + 4u], at.f).xyz * ion;
   for (var k = 0u; k < 4u; k++) { s += mix(nm[at.row + k], nm[at.row + NM_PHASES + k], at.f).xyz * a[k]; }
@@ -59,7 +50,6 @@ fn nm_march(@builtin(global_invocation_id) id: vec3u) {
       if (steps >= NM_MOST) { break; }
       let span = vt_walk(&cur, &way);
       if (way.done) { break; }
-      // Galaxies that overlap are summed one after another, each with its own table.
       for (var k = 0u; k < span.n; k++) {
         let sys = span.sys[k];
         vt_load(sys);
@@ -78,7 +68,6 @@ fn nm_march(@builtin(global_invocation_id) id: vec3u) {
             let fp = max(fp0 + fp_rate * t, 0.0);
             let along = 1.4 * max(fp, dv_level_w(eye + dir * t));
             let ease = max(1.0, f32(steps) / f32(NM_EASY));
-            // Never more than the layer's thickness asks for, however wide a pixel is: a step of its width would jump over a far disc.
             let step_t = min(max(along, fp) / d_len, vert) * ease * ease;
             let dt = min(max(step_t, (span.t1 - span.t0) * 2e-3), span.t1 - t);
             let p = eye + dir * (t + 0.5 * dt);
@@ -93,7 +82,6 @@ fn nm_march(@builtin(global_invocation_id) id: vec3u) {
             t += dt;
           }
         }
-        // Named clouds, each at once where the ray passes it (all molecular). In a map of density they count with the mean of their Gaussian.
         if (one.prims.y > 0u) {
           var hits: VtPrimHits;
           let n = vt_prims(one, ray, &hits);
@@ -112,7 +100,6 @@ fn nm_march(@builtin(global_invocation_id) id: vec3u) {
     }
   }
   if (nm[0].y > 0.0) {
-    // The unresolved stars and the drawn ones alike: the populations' whole mass on their smooth fields.
     m_trans = l_attn(l_zero(), 0.0, 60.0);
     var a = 1e20;
     var b = -1e20;

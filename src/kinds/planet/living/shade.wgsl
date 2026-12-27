@@ -1,7 +1,5 @@
 // What clouds do to the light on its way down; rings are in light_at already (kinds/ring/pass.wgsl). Places are from the ball's centre on the view's axes, km.
-// Where the cloud passes are off, or a sun is not the one they are lit by, the weather map's mean cover stands in.
 
-// Mean over a texel of the map: x the share of a sun's beam that comes straight through, y the share that comes down at all.
 fn mean_cloud(p: vec3f, mu: f32) -> vec2f {
   let c = weather(life_ground(normalize(p)), 0).xyz;
   let clear = (1.0 - 0.8 * c.x) * (1.0 - 0.9 * c.y) * (1.0 - 0.35 * c.z);
@@ -16,22 +14,15 @@ fn cloud_over(p: vec3f, l: vec3f, k: u32) -> vec2f {
   if (living.kind == 1u) { return vec2f(1.0); }
   if (living.clouds != 1u || k > 0u) { return select(mean_cloud(p, 1.0), vec2f(1.0), living.clouds == 0u && living.wind.y > 0.5); }
   let mu = max(dot(normalize(p), l), 0.05);
-  // The table holds the depth along the way to the sun; half the light goes on nearly straight.
   let slant = living.veil.g * cloud_depth(p);
   return vec2f(exp(-min(0.5 * slant, 60.0)), 1.0 / (1.0 + 0.11 * slant * mu));
 }
-// Where the march gives a ray up (kinds/planet/shaders/cloud-march.wgsl: 5.5 / Q2). Its planes hold what is left as halves, which end near a depth of 17: a ray that kept
-// nothing is at least this deep. Bands that cloud hardly weakens need that depth; the disc of a sun, a million times brighter than the cloud, needs its nothing.
 const CLOUD_ENDS = 34.6;
-// What passes the cloud in each band, from what the planes hold.
 fn cloud_veil(kept: f32) -> vec3f {
   let depth = mix(CLOUD_ENDS, -log(clamp(kept, 6e-8, 1.0)), smoothstep(6e-8, 2e-6, kept));
   return exp(-depth * living.veil.rgb);
 }
-// The clouds that water mirrors: their light, what passes them, and how far they are. In the picture they are the ones that are drawn; beside it the map's
-// mean, lit as it is over there and not as it is here: a dark cloud over the eye does not darken the whole sky.
 struct Mirrored { light: vec3f, veil: vec3f, place: f32 }
-// spread: of the slopes that are not drawn, one way: they mirror a patch of the sky twice as wide, longer upwards than across.
 fn cloud_mirror(b: Ball, p: vec3f, r: vec3f, spread: f32, f: Fall) -> Mirrored {
   var o = Mirrored(vec3f(0.0), vec3f(1.0), 1e30);
   if (living.clouds == 0u && living.wind.y > 0.5) { return o; }
@@ -45,7 +36,7 @@ fn cloud_mirror(b: Ball, p: vec3f, r: vec3f, spread: f32, f: Fall) -> Mirrored {
     if (drawn > 0.0) {
       let across = vec2f(textureDimensions(t_cloud_place));
       let wide = max(2.0 * spread * view.focal / view.size, 1.0 / across);
-      let rise = normalize(vec2f(up.x, up.y) + vec2f(0.0, 1e-6));   // up on the picture
+      let rise = normalize(vec2f(up.x, up.y) + vec2f(0.0, 1e-6));
       let side = vec2f(-rise.y, rise.x);
       var v = vec4f(0.0);
       var place = vec2f(0.0);
@@ -78,7 +69,6 @@ fn cloud_mirror(b: Ball, p: vec3f, r: vec3f, spread: f32, f: Fall) -> Mirrored {
   o.place = min(mix(away, min(o.place, 200.0), drawn), 200.0);
   return o;
 }
-// Light of the suns on the clouds, where the march took one of one unit: the first by its own light, others by what they add to a level layer.
 fn cloud_suns(b: Ball, p: vec3f) -> vec3f {
   let up = normalize(p);
   let h = length(p) - b.radius;

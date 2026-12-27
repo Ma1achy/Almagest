@@ -1,6 +1,6 @@
 import { eastNorthAt } from './compass';
 import { failed, succeeded, type Result } from '../../core/result';
-import type { V3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/light/sunlight';
 import type { Moment } from '../../universe/time/clock';
 import type { StarSystem } from '../../universe/systems/record';
 import type { Gases } from '../../universe/systems/air/sea';
@@ -104,31 +104,31 @@ export interface WatersWorld {
   readonly bodyId?: string;
   readonly lapseKPerM?: number;
   readonly crustHeatWm2?: number;
-  readonly bedHeightM: (dir: V3) => number;
-  readonly climateAt: (dir: V3) => LocalClimateSample;
+  readonly bedHeightM: (dir: Vector3) => number;
+  readonly climateAt: (dir: Vector3) => LocalClimateSample;
   readonly rivers?: Float32Array;
   readonly lakes?: Float32Array;
   readonly spatialIndex?: WatersSpatialIndex;
-  readonly closedBasinAt?: (dir: V3) => ClosedBasinSample | undefined;
-  readonly crustAt?: (dir: V3) => CrustSeamAtPlace | undefined;
+  readonly closedBasinAt?: (dir: Vector3) => ClosedBasinSample | undefined;
+  readonly crustAt?: (dir: Vector3) => CrustSeamAtPlace | undefined;
 }
 
 export interface WaterPlaceQuery {
-  readonly dir: V3;
+  readonly dir: Vector3;
   readonly footprintM?: number;
   readonly subSurfaceDepthM?: number;
   readonly localEastOffsetM?: number;
   readonly localNorthOffsetM?: number;
-  readonly bodyPositionM?: V3;
+  readonly bodyPositionM?: Vector3;
   readonly includeGroundWater?: boolean;
 }
 
 export function waterPointFromWatcher(
-  watcherBodyPositionM: V3,
-  offsetBodyM: V3,
+  watcherBodyPositionM: Vector3,
+  offsetBodyM: Vector3,
   options?: Omit<WaterPlaceQuery, 'dir' | 'bodyPositionM' | 'localEastOffsetM' | 'localNorthOffsetM'>,
 ): WaterPlaceQuery {
-  const target: V3 = [
+  const target: Vector3 = [
     watcherBodyPositionM[0] + offsetBodyM[0],
     watcherBodyPositionM[1] + offsetBodyM[1],
     watcherBodyPositionM[2] + offsetBodyM[2],
@@ -162,7 +162,7 @@ export interface WaterReading {
   readonly flowNorthMS: number;
   readonly flowUpMS: number;
   readonly flowSpeedMS: number;
-  readonly flowVectorBodyMS: V3;
+  readonly flowVectorBodyMS: Vector3;
   readonly warmthK: number;
   readonly saltGKg: number;
   readonly clearnessM: number;
@@ -191,7 +191,7 @@ export interface WatersFace {
 // source: mean heat flow out of the Earth, 0.087 W/m2 (Pollack, Hurter and Johnson 1993).
 export const EARTH_HEAT_WM2 = 0.087;
 
-function normalizeDir(raw: readonly number[]): Result<V3, WatersFault> {
+function normalizeDir(raw: readonly number[]): Result<Vector3, WatersFault> {
   if (raw.length !== 3 || !Number.isFinite(raw[0]! + raw[1]! + raw[2]!)) {
     return failed({ kind: 'invalid-direction', dir: raw });
   }
@@ -207,10 +207,10 @@ const STILL: CurrentReading = { eastMS: 0, northMS: 0, upMS: 0, speedMS: 0, vect
 // source: Darcy's law q = -K grad h, K = 1.5e-5 m/s of a fine clean sand (Freeze and Cherry 1979, table 2.2); OURS: one K for all rock, until the rock of the place says its own.
 const SAND_CONDUCTS_MS = 1.5e-5;
 
-function groundFlowAt(dir: V3, stepM: number, [plusE, minusE, plusN, minusN]: readonly number[]): CurrentReading {
+function groundFlowAt(dir: Vector3, stepM: number, [plusE, minusE, plusN, minusN]: readonly number[]): CurrentReading {
   const [east, north] = eastNorthAt(dir);
   const eastMS = -SAND_CONDUCTS_MS * (plusE! - minusE!) / (2 * stepM), northMS = -SAND_CONDUCTS_MS * (plusN! - minusN!) / (2 * stepM);
-  const vectorBodyMS: V3 = [east[0] * eastMS + north[0] * northMS, east[1] * eastMS + north[1] * northMS, east[2] * eastMS + north[2] * northMS];
+  const vectorBodyMS: Vector3 = [east[0] * eastMS + north[0] * northMS, east[1] * eastMS + north[1] * northMS, east[2] * eastMS + north[2] * northMS];
   return { ...STILL, eastMS, northMS, speedMS: Math.hypot(eastMS, northMS), vectorBodyMS };
 }
 
@@ -268,7 +268,7 @@ export function openWaters(world: WatersWorld): Result<WatersFace, WatersFault> 
         return failed({ kind: 'invalid-query-number', field: 'localOffsetM', value: offsetE + offsetN });
       }
       const [e0, n0] = eastNorthAt(dir);
-      const shifted: V3 = [
+      const shifted: Vector3 = [
         dir[0] * world.radiusM + e0[0] * offsetE + n0[0] * offsetN,
         dir[1] * world.radiusM + e0[1] * offsetE + n0[1] * offsetN,
         dir[2] * world.radiusM + e0[2] * offsetE + n0[2] * offsetN,
@@ -779,7 +779,7 @@ export function openWaters(world: WatersWorld): Result<WatersFace, WatersFault> 
       const z = 1 - (2 * i + 1) / sampleCount;
       const lon = i * 2.399963229728653;
       const r = Math.sqrt(Math.max(0, 1 - z * z));
-      const d: V3 = [r * Math.cos(lon), r * Math.sin(lon), z];
+      const d: Vector3 = [r * Math.cos(lon), r * Math.sin(lon), z];
       const h = bedFn(d);
       const c = climateFn(d);
       if (h < 0) {

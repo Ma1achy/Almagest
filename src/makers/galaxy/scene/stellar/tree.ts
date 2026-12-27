@@ -1,6 +1,5 @@
 // Gerome (2026), algorithms 1 and 2. Use the 15 clipmap levels in
 // the principal frame of each SSP. One .8 root spans +/-4 dispersions.
-// Box integrals factor along all three axes, including the vertical.
 import { CLIPMAP_CELL, CLIPMAP_DEPTH } from '../../../../universe/web/clipmap';
 import { erf } from '../../../../core/math/erf';
 
@@ -10,7 +9,6 @@ const cdf = Float64Array.from(
   { length: SIDE + 1 },
   (_, i) => 0.5 + 0.5 * erf(((8 * i) / SIDE - 4) * Math.SQRT1_2),
 );
-// Inverse-CDF starting interval. Resolve steep tails exactly below.
 const inverse = new Uint16Array(65536);
 for (let i = 0, j = 0; i < inverse.length; i++) {
   while (j < SIDE - 1 && cdf[j + 1]! <= i / 65536) j++;
@@ -34,8 +32,6 @@ export function binomial(n: number, p: number, key: number) {
     for (let j = 0; j < n; j++) k += Number(uniform(key + j) < p);
     return k;
   }
-  // In the outer Gaussian tails even large parents can have very
-  // small np. Count geometric waiting times there to avoid rounding bias.
   if (n * Math.min(p, 1 - p) < 5) {
     const step = Math.log1p(-Math.min(p, 1 - p));
     let k = 0,
@@ -47,9 +43,6 @@ export function binomial(n: number, p: number, key: number) {
   return Math.min(n, Math.max(0, Math.round(n * p + Math.sqrt(n * p * (1 - p)) * z)));
 }
 
-// A shared density cascade for coeval stars. Odds perturbations are
-// strongest in young associations and stop below a parsec. Preserve
-// the first split used by the fluid and the integer parent budget.
 export type Association = { seed: number; radiusPc: number; strength: number };
 
 // A balanced conditional binomial chain. The last member of every
@@ -85,8 +78,6 @@ export function splitCounts(
   }
 }
 
-// Invert the tabulated integral within a terminal cell. The terminal
-// threshold is independent of footprint so the star IDs never change.
 function sample(lo: number, size: number, key: number) {
   const u = cdf[lo]! + uniform(key) * (cdf[lo + size]! - cdf[lo]!);
   lo = inverse[(u * 65536) | 0]!;

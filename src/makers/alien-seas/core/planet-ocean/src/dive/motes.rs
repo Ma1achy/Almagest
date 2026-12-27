@@ -1,14 +1,10 @@
-//! What drifts in the water: flakes of marine snow, silt, bubbles, sparks of living light. Each has a place in the world, a size from the
-//! measured power law (number over size falls with the cube), and is put through a lens: small ones melt into the haze, near ones into faint discs.
 use super::{light::*, trace::*}; use crate::core::*;
 use planet_water::noise::{floor, grad3, hash, Rand};
 #[derive(Clone, Debug)] pub struct Drift { /** pieces wider than .2 mm in a cubic metre */ pub many: f32, /** lens opening, m, and distance in focus, m */ pub lens: f32, pub focus: f32, /** sparks a cubic metre and their light */ pub sparks: f32, pub spark: f32, /** bubbles a cubic metre, near the surface */ pub air: f32 }
 impl Default for Drift { fn default() -> Self { Drift { many: 2500.0, lens: 0.0022, focus: 1.6, sparks: 0.0, spark: 0.0, air: 0.0 } } }
 impl Dive {
-    /// Adds the drifting things to a finished picture (linear rgb with its distances). Returns how many were drawn.
     pub fn drift(&self, q: &Drift, pic: &mut [V3], depth: &[f32]) -> usize {
         let c = &self.cam; let (w, h) = (c.w as f32, c.h as f32); let px = c.px(); let mut n = 0; let b = &self.water.bands; let wide = c.tan * (1.0 + (w / h).powi(2)).sqrt();
-        // shells: near ones hold small pieces too, far ones only the large
         for (shell, (r0, r1, least)) in [(0.10f32, 0.45f32, 0.12e-3f32), (0.45, 1.2, 0.30e-3), (1.2, 3.0, 0.7e-3), (3.0, 7.0, 1.6e-3)].into_iter().enumerate() {
             let l = r1 / 4.0; let per = q.many * (0.2e-3 / least).powi(3) * l * l * l; let sp = if shell > 0 { q.sparks * l * l * l } else { 0.0 }; let sway = [0.03 * (self.t * 1.3).sin() + self.current[0] * 0.1 * self.t, 0.02 * (self.t * 1.1).cos() + self.current[1] * 0.1 * self.t, -0.0009 * self.t]; let o = add(self.at, sway, -1.0); let m = (r1 / l).ceil() as i32 + 1; let c0 = [floor(o[0] / l), floor(o[1] / l), floor(o[2] / l)];
             for k in -m..=m { for j in -m..=m { for i in -m..=m { let g = [c0[0] + i, c0[1] + j, c0[2] + k]; let id = hash(g[0], g[1], g[2], 700 + shell as u32); let mid = add([(g[0] as f32 + 0.5) * l, (g[1] as f32 + 0.5) * l, (g[2] as f32 + 0.5) * l], o, -1.0); let zc = dot(mid, c.f); if zc < -l || dot(mid, mid) - zc * zc > (wide * zc.max(0.0) * 1.1 + 1.3 * l).powi(2) { continue; } let mut r = Rand(id as u64); let patch = (1.0 + 0.9 * grad3(g[0] as f32 * l / 0.7, g[1] as f32 * l / 0.7, g[2] as f32 * l / 0.7, 9)).max(0.1);

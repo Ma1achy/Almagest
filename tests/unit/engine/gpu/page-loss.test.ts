@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { ENGINE_EVENT, type EngineState } from '../../../../src/engine/gpu/context';
+import { ENGINE_EVENT, type EngineState } from '../../../../src/engine/gpu/state';
 import { loseDevice } from '../../../page-loss.gpu';
 import { simulated } from '../../session/device';
 

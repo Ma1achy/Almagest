@@ -1,7 +1,5 @@
-//! The table of kinds: one row of numbers each, read from kinds.tsv. The rules know no names; only the columns.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)] pub enum Layer { Tree, Shrub, Herb, Moss, Litter, Fungus, Sitter, Film, Sea }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)] pub enum On { Soil, Rock, Bark, Wood, Water, Snow, Hot, Sea }
-/// Best value and how far from it the kind still does 61 % as well. `t` = infinity where the kind does not care.
 #[derive(Clone, Copy, Debug)] pub struct Want { pub b: f32, pub t: f32 }
 #[derive(Clone, Debug)] pub struct Kind { pub name: String, pub layer: Layer, pub on: On, pub t: Want, pub l: Want, pub f: Want, pub r: Want, pub n: Want, pub salt: f32, pub cold: f32, pub hum: f32, pub met: f32, pub gyp: f32, pub snow: f32, pub wind: f32, pub fire: f32, pub st: f32, pub c: f32, pub h: f32, pub rad: f32, pub clump: f32, pub life: f32, pub heat: Want, pub shape: String, pub scale: f32, pub src: char }
 const ANY: Want = Want { b: 0.0, t: f32::INFINITY };
@@ -15,5 +13,4 @@ pub fn parse(txt: &str) -> Vec<Kind> {
 }
 pub fn all() -> &'static [Kind] { static K: std::sync::OnceLock<Vec<Kind>> = std::sync::OnceLock::new(); K.get_or_init(|| parse(include_str!("../kinds.tsv"))) }
 pub fn id(name: &str) -> usize { all().iter().position(|k| k.name == name).unwrap_or_else(|| panic!("no kind {name}")) }
-/// Numbers of the kinds of each layer, by `Layer as usize`.
 pub fn of(l: Layer) -> &'static [usize] { static L: std::sync::OnceLock<Vec<Vec<usize>>> = std::sync::OnceLock::new(); &L.get_or_init(|| (0..9).map(|q| all().iter().enumerate().filter(|(_, k)| k.layer as usize == q).map(|x| x.0).collect()).collect())[l as usize] }

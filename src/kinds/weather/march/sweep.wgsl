@@ -1,15 +1,12 @@
-// One pass of the light grid (src/grid.rs: pass) in portable WGSL: storage buffers only, eight at most, no optional feature.
-// `emit`: once a pass, every cell. `plane`: for each axis and sense (6), plane after plane; one call works the four directions that share them.
-// Four bands in one vec4f. Cubic or flat cells; no solid cells here (hills are met by the eye march; the full rule is in the reference).
 struct Block { n: vec3u, axis: u32, forward: u32, plane: u32, edge: u32, pad: u32, size: vec4f }
 @group(0) @binding(0) var<uniform> B: Block;
 @group(0) @binding(1) var<storage, read> medium: array<vec4f>;            // 3 a cell: extinction, scattering, scattering times 3 g (scaled)
-@group(0) @binding(2) var<storage, read> first: array<vec4f>;             // 4 a cell: light first scattered there, even part and part along x, y, z
-@group(0) @binding(3) var<storage, read_write> light: array<vec4f>;       // 4 a cell: mean light and its flow, last pass
-@group(0) @binding(4) var<storage, read_write> source: array<vec4f>;      // 7 a cell: source over extinction (4), its lean along x, y, z (3)
-@group(0) @binding(5) var<storage, read_write> line: array<vec4f>;        // 24 directions x 2 planes: light on its way
-@group(0) @binding(6) var<storage, read_write> next: array<vec4f>;        // 4 a cell: this pass
-@group(0) @binding(7) var<storage, read> outside: array<vec4f>;           // 24 x height, then the ground's own light by column
+@group(0) @binding(2) var<storage, read> first: array<vec4f>;
+@group(0) @binding(3) var<storage, read_write> light: array<vec4f>;
+@group(0) @binding(4) var<storage, read_write> source: array<vec4f>;
+@group(0) @binding(5) var<storage, read_write> line: array<vec4f>;
+@group(0) @binding(6) var<storage, read_write> next: array<vec4f>;
+@group(0) @binding(7) var<storage, read> outside: array<vec4f>;
 const LO = 0.2958759; const HI = 0.9082483;
 fn cell(i: vec3u) -> u32 { return (i.z * B.n.y + i.y) * B.n.x + i.x; }
 fn even(o: u32) -> vec4f { let t = max(medium[3 * o], vec4f(1e-9)); return (medium[3 * o + 1] * light[4 * o] + first[4 * o]) / t; }
@@ -20,7 +17,7 @@ fn even(o: u32) -> vec4f { let t = max(medium[3 * o], vec4f(1e-9)); return (medi
   var st = array<u32, 3>(1u, B.n.x, B.n.x * B.n.y);
   for (var a = 0u; a < 3u; a++) {
     var l = vec4f(0);
-    if (i[a] > 0u && i[a] + 1u < B.n[a]) { // the smaller of the slopes on the two sides, none at a peak: no light is thrown past an edge of cloud
+    if (i[a] > 0u && i[a] + 1u < B.n[a]) {
       let p = s - even(o - st[a]); let q = even(o + st[a]) - s; let h = 0.5 * (p + q); l = select(vec4f(0), sign(h) * min(abs(h), 2.0 * min(abs(p), abs(q))), p * q > vec4f(0)); }
     source[7 * o + 4 + a] = l;
   }

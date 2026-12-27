@@ -1,6 +1,6 @@
 import { bellDraw } from '../../core/chain';
 import { direction, faceOf } from '../../core/math/cube';
-import type { V3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/light/sunlight';
 import { add, cross, dot, fbm, len, scale, smooth, unit } from '../land/noise';
 import { AU, G } from '../../universe/systems/record';
 import { reach, waysRound, type Form } from './form';
@@ -59,7 +59,7 @@ export const turnsBack = (watts: number, radiusM: number) =>
   SPEED_MS ** 2 * C_LIGHT / (2 * THIN * watts) / radiusM;
 
 const tilt = (j: number) => Math.PI * ((j + 0.5) / TALL - 0.5);
-const at = (i: number, j: number): V3 => {
+const at = (i: number, j: number): Vector3 => {
   const la = tilt(j), lo = 2 * Math.PI * (i + 0.5) / WIDE;
   return [Math.cos(la) * Math.cos(lo), Math.cos(la) * Math.sin(lo), Math.sin(la)];
 };
@@ -125,9 +125,9 @@ export function patches(g: { seed: number; share: number }): TwoMaps {
   return { near: spread(m, NEAR), far: spread(m, FAR) };
 }
 
-interface Coarse { far: (d: V3) => number; p: V3[]; up: V3[] }
+interface Coarse { far: (d: Vector3) => number; p: Vector3[]; up: Vector3[] }
 const shapeCache = new WeakMap<Form, Coarse>();
-const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const sub = (a: Vector3, b: Vector3): Vector3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 
 function coarse(form: Form): Coarse {
   let c = shapeCache.get(form);
@@ -140,19 +140,19 @@ function coarse(form: Form): Coarse {
       }
     }
   }
-  const far = (d: V3) => {
+  const far = (d: Vector3) => {
     const { face, u, v } = faceOf(d);
     const x = (u + 1) / 2 * N, y = (v + 1) / 2 * N;
     const i = Math.min(N - 1, Math.floor(x)), j = Math.min(N - 1, Math.floor(y));
     const s = x - i, q = y - j, k = (face * W + j) * W + i;
     return (t[k]! * (1 - s) + t[k + 1]! * s) * (1 - q) + (t[k + W]! * (1 - s) + t[k + W + 1]! * s) * q;
   };
-  const p: V3[] = [], up: V3[] = [];
+  const p: Vector3[] = [], up: Vector3[] = [];
   for (let k = 0; k < WIDE * TALL; k++) {
     const d = at(k % WIDE, Math.floor(k / WIDE));
     const e1 = unit(cross(Math.abs(d[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], d));
     const e2 = cross(d, e1);
-    const on = (a: V3, s: number): V3 => {
+    const on = (a: Vector3, s: number): Vector3 => {
       const q = unit([d[0] + s * a[0], d[1] + s * a[1], d[2] + s * a[2]]);
       return scale(q, far(q));
     };
@@ -164,7 +164,7 @@ function coarse(form: Form): Coarse {
   return c;
 }
 
-export function sunlit(g: { form: Form; watts: number }, sun: V3): TwoMaps {
+export function sunlit(g: { form: Form; watts: number }, sun: Vector3): TwoMaps {
   const { far, p, up } = coarse(g.form);
   const most = iceGives(0.96 * g.watts).kg;
   const law = Array.from({ length: 33 }, (_, i) => most > 0 ? iceGives(0.96 * g.watts * i / 32).kg / most : 0);
@@ -173,7 +173,7 @@ export function sunlit(g: { form: Form; watts: number }, sun: V3): TwoMaps {
     const a = p[i]!, n = up[i]!;
     let lit = Math.max(dot(n, sun), 0);
     for (let k = 1; k <= 10 && lit > 0; k++) {
-      const q: V3 = [
+      const q: Vector3 = [
         a[0] + 0.22 * k * sun[0] + 0.04 * n[0],
         a[1] + 0.22 * k * sun[1] + 0.04 * n[1],
         a[2] + 0.22 * k * sun[2] + 0.04 * n[2],
@@ -187,7 +187,7 @@ export function sunlit(g: { form: Form; watts: number }, sun: V3): TwoMaps {
   return { near: spread(m, NEAR), far: spread(m, FAR) };
 }
 
-export function sampleEquirect(map: Float64Array, d: V3): number {
+export function sampleEquirect(map: Float64Array, d: Vector3): number {
   const lat = Math.asin(Math.max(-1, Math.min(1, d[2])));
   const lon = Math.atan2(d[1], d[0]);
   const fx = ((lon / (2 * Math.PI) + 1) % 1) * WIDE - 0.5;
@@ -209,8 +209,8 @@ export function dustBeta(starLuminosityW: number, starMassKg: number, grainRadiu
 }
 
 export interface CometTails {
-  antiSun: V3;
-  ionAxis: V3;
+  antiSun: Vector3;
+  ionAxis: Vector3;
   ionAberrationRad: number;
   standoffM: number;
 }
@@ -224,9 +224,9 @@ export interface CometState {
   way: 1 | -1;
   starWatts: number;
   starKg: number;
-  fromStarM: V3;
-  velocityMs: V3;
-  sunOnBody: V3;
+  fromStarM: Vector3;
+  velocityMs: Vector3;
+  sunOnBody: Vector3;
 }
 
 export interface CometActivity {
@@ -244,9 +244,9 @@ export interface CometActivity {
   readonly gasLivesM: number;
   readonly opticalDepth: number;
   readonly tails: CometTails;
-  gasDensityAt(offsetM: V3): number;
-  dustDensityAt(offsetM: V3): number;
-  dustTailAt(grainM: number, ageS: number): V3;
+  gasDensityAt(offsetM: Vector3): number;
+  dustDensityAt(offsetM: Vector3): number;
+  dustTailAt(grainM: number, ageS: number): Vector3;
 }
 
 function tailsOf({ fromStarM, velocityMs, radiusM }: CometState, watts: number): CometTails {
@@ -259,7 +259,7 @@ function tailsOf({ fromStarM, velocityMs, radiusM }: CometState, watts: number):
 }
 
 // source: Finson & Probstein 1968, grains let go an age ago, to third order in the angle gone round since: a t^2 / 2 outward, w a t^3 / 3 behind
-function dustTail({ fromStarM, velocityMs, starWatts, starKg }: CometState, grainM: number, ageS: number): V3 {
+function dustTail({ fromStarM, velocityMs, starWatts, starKg }: CometState, grainM: number, ageS: number): Vector3 {
   const distanceM = len(fromStarM), out = scale(fromStarM, 1 / distanceM), across = add(velocityMs, scale(out, -dot(velocityMs, out)));
   const push = dustBeta(starWatts, starKg, grainM) * G * starKg / distanceM ** 2;
   return add(scale(out, push * ageS ** 2 / 2), scale(across, -push * ageS ** 3 / (3 * distanceM)));
@@ -277,7 +277,7 @@ export function cometActivity(state: CometState): CometActivity {
   const gasLivesM = gasMs * ION_LIFETIME_1AU_S * (distanceM / AU) ** 2, tails = tailsOf(state, watts);
   const turn = way * 2 * Math.PI * radiusM / (Math.abs(dayS) * SPEED_MS);
 
-  let given: ((d: V3, radii: number) => number) | undefined;
+  let given: ((d: Vector3, radii: number) => number) | undefined;
   const givenTo = () => {
     if (given) return given;
     const ice = patches({ seed, share }), lit = sunlit({ form, watts }, sun);
@@ -290,13 +290,13 @@ export function cometActivity(state: CometState): CometActivity {
     };
   };
   // source: Haser 1957, what is given goes straight out: rate / (4 pi v r^2), of which light breaks up a share on the way
-  const densityAt = (offsetM: V3, kgS: number, speedMs: number, windsUp: number, livesM: number) => {
+  const densityAt = (offsetM: Vector3, kgS: number, speedMs: number, windsUp: number, livesM: number) => {
     const r = len(offsetM);
     if (!(kgS > 0) || r < 0.05 * radiusM) return 0;
     const d = scale(offsetM, 1 / r), groundM = radiusM * reach(form, d);
     if (r < groundM) return 0;
     const back = windsUp * (r / radiusM - 1), c = Math.cos(back), s = Math.sin(back);
-    const left: V3 = [c * d[0] - s * d[1], s * d[0] + c * d[1], d[2]];
+    const left: Vector3 = [c * d[0] - s * d[1], s * d[0] + c * d[1], d[2]];
     return kgS / (4 * Math.PI * speedMs * r * r) * Math.exp(-(r - groundM) / livesM) * givenTo()(left, r / radiusM);
   };
 

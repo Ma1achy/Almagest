@@ -1,6 +1,6 @@
-import type { V3 } from '../light/sunlight';
+import type { Vector3 } from '../light/sunlight';
 
-export interface Fell { seconds: number; at: V3 | { azimuthDeg: number; farM: number } }
+export interface Fell { seconds: number; at: Vector3 | { azimuthDeg: number; farM: number } }
 export const warmth = (t: number): readonly [number, number] => [3400 * (1 + t / 150) ** -0.42, 2300 * (1 + t / 90) ** -0.55];
 
 // source: The day a stone fell (cloud/dinosaurs, impact.py `cloud`, `orbit`, `ground`): what is thrown out flies as free balls round the round world without air. A third goes up hot from the middle, the rest in forty rays at some 51 degrees. The old program threw two million balls for each picture; here the same throws, evenly spread, give how many hang at each height and distance, and the forty ways are a law of bearing over that. thrown.wgsl draws them, from orbit as `orbit` had them and from the ground as `ground` had them.

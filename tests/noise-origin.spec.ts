@@ -1,8 +1,3 @@
-// The march's dust noise at a moving camera origin, on the GPU, through the
-// sampler's own field (dust_place, dust_octave), for the disc and for a named cloud's shear:
-// against the double-precision field at the same galaxy points, and against
-// itself from another origin. The yardstick is the former scheme at its
-// best: the exact field at the galaxy point rounded to f32.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -48,7 +43,6 @@ test('dust noise is that of the galaxy point, wherever the origin is', async ({ 
     const u = Math.min(15, 15 * Math.sqrt(r / maxR)), i = Math.min(14, Math.floor(u));
     return [knots[i]! + (knots[i + 1]! - knots[i]!) * (u - i), .5 * u * Math.abs(knots[i + 1]! - knots[i]!)];
   };
-  // The uniform holds f32 parameters: the reference must use the same.
   const u = dustFieldUniform(params);
   const P = { ...params, topPeriod: u[0]!, ratio: u[1]!, shear: u[2]!, vertical: u[3]!, phase: [u[8]!, u[9]!, u[10]!] as V3 };
   const run = async (origin: V3, offsets: V3[], cloud: number) => {
@@ -97,7 +91,6 @@ test('dust noise is that of the galaxy point, wherever the origin is', async ({ 
       const d = 10 ** (-3 + 4 * r()) * PC, z = 2 * r() - 1, a = 2 * Math.PI * r(), c = Math.sqrt(1 - z * z);
       near.push([d * c * Math.cos(a), d * c * Math.sin(a), d * z].map(Math.fround) as V3);
     }
-    // The same points from an origin a few parsecs away. The offsets are rounded to f32 again: that is the limit held here.
     const step: V3 = [3.1 * PC, -2.3 * PC, .7 * PC], moved = origin.map((x, i) => x + step[i]!) as V3;
     const here = await run(origin, near, cloud);
     const there = await run(moved, near.map(p => p.map((x, i) => Math.fround(x - step[i]!)) as V3), cloud);
@@ -120,6 +113,5 @@ test('dust noise is that of the galaxy point, wherever the origin is', async ({ 
     // Two sets of f32 offsets of up to 14 pc, each good to 5e-7 pc.
     expect(s[8]).toBeLessThan(4e-3);
   }
-  // Not vacuous: the former coordinate fails the same limit.
   expect(summary['8 kpc']![5]).toBeGreaterThan(2e-2);
 });

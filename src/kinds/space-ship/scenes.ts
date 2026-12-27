@@ -1,10 +1,9 @@
-import { onSite, type KindScene } from '../../engine/scene';
-import type { Quat } from '../../engine/kind';
+import { onSite, type KindScene } from '../../engine/things/scene';
+import type { Quat } from '../../engine/things/kind';
 import type { Piece } from '../../makers/craft/pieces';
 import type { Ship } from './work';
 import { marsSpin, shipItem, shipOf } from './index';
 
-/** Its push along east, and its middle at the site's: the stance and the eye of the makers' own picture (`over` with yaw 90, pitch 90, az 155, el 16). */
 const LYING: Quat = [0.5, 0.5, 0.5, 0.5], MID = [-23.2, -4.8, 0] as const;
 const lying = (n: number, at: readonly [number, number, number], s: Ship) => shipItem(n, { ...onSite(0, at, 0).place, turn: LYING }, s);
 export const scenes: readonly KindScene<Ship, Piece>[] = [

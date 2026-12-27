@@ -1,13 +1,12 @@
 // @ts-nocheck
-// The old makers' own text (cloud/buildings 18d744f11, photoreal/tools/objects/planet-land/sources.ts): only where it imports from is changed, and what it asked of files. Do not edit; ask it from outside.
-// What each kind of planet tells the land worker.
-import { type V3, mix, noise, sat, smooth } from '../planet-surfaces/core.ts';
+// source: cloud/buildings 18d744f11 planet-land/sources.ts
+import { type Vector3, mix, noise, sat, smooth } from '../planet-surfaces/core.ts';
 import { type World, earthHeight, mapAt, prepare, tect } from '../planet-surfaces/worlds.ts';
 import { zonalT } from '../planet-surfaces/climate.ts';
 import type { Source } from './surface.ts';
 import { volcanoes } from './forms.ts';
 
-/** Steepness the rivers of a full mountain belt reach, m^0.9, at Earth's gravity. OURS: gives 4 to 6 km over a 250 km wide belt. */
+// source: ESTIMATE, ksn m^0.9 for 4-6 km / 250 km belt
 const BELT = 165;
 export function earthSource(w: World): Source {
   prepare(w); const s = w.seed;
@@ -19,4 +18,4 @@ export function earthSource(w: World): Source {
     o.crystal = sat(smooth(0.55, 0.95, belt) + smooth(0.6, 1.0, old + 0.2 * mix(-1, 1, o.arid)) * 0.8);
   } };
 }
-void (0 as unknown as V3);
+void (0 as unknown as Vector3);

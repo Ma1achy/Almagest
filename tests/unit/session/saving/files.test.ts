@@ -1,4 +1,3 @@
-/** Files of strangers. */
 import { expect, it, vi } from 'vitest';
 import { BareWorld } from '../../../../src/app/world';
 import { ChangeShelf } from '../../../../src/names/change/shelf';

@@ -1,7 +1,7 @@
 import { eastNorthAt } from '../compass';
 import { moment, seconds, steps, type Moment } from '../../../universe/time/clock';
 import { places } from '../../../universe/systems/orbits/orbit';
-import { G, bodyOf, periodOf, type Body, type StarSystem, type V3 } from '../../../universe/systems/record';
+import { G, bodyOf, periodOf, type Body, type StarSystem, type Vector3 } from '../../../universe/systems/record';
 import { balancedTideM, lowsOf, pullsOn } from '../../happenings/sky';
 
 export interface TideContributor {
@@ -34,7 +34,7 @@ const NO_TIDE: TideReading = { heightM: 0, equilibriumRangeM: 0, rateMS: 0, hori
 const PROBE_S = 30;
 const PROBE_STEPS = steps(PROBE_S);
 const PROBE_RAD = 1e-3;
-const unit3 = (a: V3): V3 => { const l = Math.hypot(...a); return [a[0] / l, a[1] / l, a[2] / l]; };
+const unit3 = (a: Vector3): Vector3 => { const l = Math.hypot(...a); return [a[0] / l, a[1] / l, a[2] / l]; };
 
 interface Pull { readonly system: StarSystem; readonly world: Body; readonly address: string }
 
@@ -55,15 +55,15 @@ function contributorsAt({ system, world }: Pull, at: Moment): TideContributor[] 
 }
 
 // source: the pull along the ground that moves water is the gravity, G M / R^2, times the slope of the sea in balance, towards where it would stand higher.
-function alongGround(of: Pull, dir: V3, at: Moment): [eastMS2: number, northMS2: number] {
+function alongGround(of: Pull, dir: Vector3, at: Moment): [eastMS2: number, northMS2: number] {
   const [east, north] = eastNorthAt(dir);
   const gravityMS2 = G * of.world.mass / of.world.radius ** 2;
-  const slope = (way: V3) => (balancedTideM(of, unit3([dir[0] + PROBE_RAD * way[0], dir[1] + PROBE_RAD * way[1], dir[2] + PROBE_RAD * way[2]]), at)
+  const slope = (way: Vector3) => (balancedTideM(of, unit3([dir[0] + PROBE_RAD * way[0], dir[1] + PROBE_RAD * way[1], dir[2] + PROBE_RAD * way[2]]), at)
     - balancedTideM(of, unit3([dir[0] - PROBE_RAD * way[0], dir[1] - PROBE_RAD * way[1], dir[2] - PROBE_RAD * way[2]]), at)) / (2 * PROBE_RAD * of.world.radius);
   return [gravityMS2 * slope(east), gravityMS2 * slope(north)];
 }
 
-export function tideAt(system: StarSystem | undefined, bodyId: string | undefined, dir: V3, at: Moment): TideReading {
+export function tideAt(system: StarSystem | undefined, bodyId: string | undefined, dir: Vector3, at: Moment): TideReading {
   const of = pullOf(system, bodyId);
   if (!of) return NO_TIDE;
   const contributors = contributorsAt(of, at);
@@ -76,7 +76,7 @@ export function tideAt(system: StarSystem | undefined, bodyId: string | undefine
   return { heightM, equilibriumRangeM: rangeM, rateMS, horizontalEastMS2, horizontalNorthMS2, rising: rateMS > 0, lockedStill, contributors };
 }
 
-export function tideScheduleAt(system: StarSystem | undefined, bodyId: string | undefined, dir: V3, at: Moment): TideSchedule {
+export function tideScheduleAt(system: StarSystem | undefined, bodyId: string | undefined, dir: Vector3, at: Moment): TideSchedule {
   const now = tideAt(system, bodyId, dir, at);
   const of = pullOf(system, bodyId);
   const out = { currentM: now.heightM, rangeM: now.equilibriumRangeM, rising: now.rising };

@@ -1,4 +1,4 @@
-// A cloud's edge lit by a hot star: the sum along the ray of tools/objects/molecules/scene.py run(), through the stack of planes that engine/study/edge-gas.ts makes.
+// source: tools/objects/molecules/scene.py run()
 // t_study: six runs of slices, each with its end slices twice, since a sampler is only true to a 256th of a slice, and of three lights over their level: eleven bands, six radio lines, dust (A_V per pc). Unit: 1 pc; x right, y down, z away.
 // Own rows: 0 half sizes of the stack, planes; 1 the star; 2 to 6 opacity of each channel per magnitude of A_V.
 const EDGE_RUNS: u32 = 6u;
@@ -22,7 +22,6 @@ fn st_look(o: vec3f, d: vec3f, a0: f32, b0: f32, px: f32, jitter: f32) {
     let t = a + (i + jitter) * ds;
     let q = (o + t * d) / box.xyz * 0.5 + 0.5;
     let z = clamp(q.z * box.w, 0.5, box.w - 0.5);
-    // The old stack ends at the picture's edge: here it fades over its last fiftieth.
     let rim = min(q.xy, 1.0 - q.xy);
     let keep = smoothstep(0.0, 0.02, rim.x) * smoothstep(0.0, 0.02, rim.y);
     var g: array<vec3f, EDGE_RUNS>;
@@ -36,7 +35,6 @@ fn st_look(o: vec3f, d: vec3f, a0: f32, b0: f32, px: f32, jitter: f32) {
     tau += dA;
     if (t < at_star) { before = tau; }
   }
-  // Its star takes the fifth channel, in the place of the r band, whose lines the three narrow bands have.
   let off = star - o - at_star * d;
   let s2 = max(0.25 * px * px, 1e-12);
   let r2 = dot(off, off);

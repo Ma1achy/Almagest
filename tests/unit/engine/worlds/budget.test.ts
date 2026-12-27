@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { BodyTables, LAYER_TEXELS } from '../../../../src/engine/worlds/tables';
+import { BodyTables } from '../../../../src/engine/worlds/tables.gpu';
+import { LAYER_TEXELS } from '../../../../src/engine/worlds/layers';
 import { COLUMNS, ROWS } from '../../../../src/kinds/planet/land/heat';
 
 afterEach(() => vi.unstubAllGlobals());

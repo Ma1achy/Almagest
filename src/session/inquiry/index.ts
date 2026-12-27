@@ -1,4 +1,4 @@
-import type { BareAnswer, BareRequest, Inquiry } from '../../engine/choice';
+import type { BareAnswer, BareRequest, Inquiry } from '../../engine/frame/choice';
 import { existingWork } from '../../engine/jobs/index';
 import { picked } from './pick';
 import { galaxyAt, widestGalaxy } from './galaxy';

@@ -1,9 +1,7 @@
-/** Made-up tiles of the right shape, for tests of how the web is held: no universe's. */
 import { blank } from '../../../../src/universe/catalogue/entries';
 import { spacing } from '../../../../src/universe/address/field';
 import { ENTRY_BYTES, TILE, type FarEntries, type LatticeCell } from '../../../../src/universe/interface';
 
-/** Galaxies of a tile of levels 6 to 12. */
 const MANY = [1, 2, 4, 4, 4, 6, 8];
 
 export function testRows({ level, cell }: LatticeCell, many = MANY[level - 6]!): FarEntries {

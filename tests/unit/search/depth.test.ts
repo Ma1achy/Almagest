@@ -165,7 +165,7 @@ it('preserves a narrower answer when the budget shrinks after the wider search',
 });
 
 it('unpacks the shipped sky on the catalogue worker and transfers the entry buffers', async () => {
-  const { serve } = await import('../../../src/universe/worker');
+  const { serve } = await import('../../../src/universe/serve');
   const { packSky } = await import('../../../src/universe/sky/opening');
   const bytes = packSky({ from: at, looks: [], entries: entries() });
   vi.stubGlobal('fetch', async () => ({ ok: true, arrayBuffer: async () => bytes.buffer }));

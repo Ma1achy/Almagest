@@ -1,5 +1,5 @@
 import { hash4, noise, sat, smooth } from '../../land/noise';
-import type { V3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/light/sunlight';
 import { freezingWarmthK, type LiquidRecord } from '../liquids';
 
 export interface IceReading {
@@ -29,7 +29,7 @@ const NO_ICE: IceReading = {
 // source: Stefan sea-ice equilibrium thickness k_ice * (T_freeze - T_surf) / Q_flux with k_ice = 2.1 W/(m K), and src/makers/sea/core/src/ice.rs floes/pancakes/grease
 export function iceAt(
   liquid: LiquidRecord,
-  dir: V3,
+  dir: Vector3,
   radiusM: number,
   surfaceWarmthK: number,
   saltGKg: number,

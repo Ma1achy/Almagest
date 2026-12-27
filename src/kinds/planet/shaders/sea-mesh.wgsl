@@ -1,4 +1,3 @@
-// The near sea as a mesh laid out from the eye, a vertex every few pixels, moved by the waves: crests hide troughs. Keeps only the rest place of what is seen.
 // #import ./sea-common.wgsl
 // #import ./sea-read.wgsl
 @group(1) @binding(4) var<storage, read> rows_: array<vec2f>;   // distance, side margin in pixels

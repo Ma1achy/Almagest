@@ -1,4 +1,3 @@
-/** Mass to light of single-age stars from the spectral table, and the age that gives a mass to light. */
 import sed from '../../../../generated/default_sed_v2.json';
 
 // The tabulation is on a heavy mass scale (5.57 at solar Z, 10 Gyr,
@@ -13,9 +12,6 @@ export function solarML(logAge: number): number {
   return massGrid[g.log10_z_solar.indexOf(0)]![g.log10_age_yr.indexOf(logAge)]!;
 }
 
-// Same bilinear interpolation as the SED integrator. Its r-band M/L
-// sequence is monotone from 10 Myr onwards, permitting an exact inverse
-// for the phase-mixed disc population.
 const grid = sed.grids;
 function atZ(i: number, z: number) {
   const j = z < -1 ? 0 : z < -.5 ? 1 : z < 0 ? 2 : 3;

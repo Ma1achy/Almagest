@@ -1,5 +1,3 @@
-// Appended to planet-clouds/src/clouds.rs by prepare.sh. Writes the pages the GPU reads, made by that job's own `column`.
-// A page is a square seen straight from above its centre (orthographic), so that from far away its texels shrink toward the limb as pixels do.
 impl Sky {
     pub fn export(&self, path: &str, c: V, half: f64, size: usize) {
         let (e, n) = frame(c); let g = size / 2; let mut a = vec![0f32; size * size * K]; let mut b = vec![0f32; g * g * 8]; let r = self.r; let tx = 2.0 * half / size as f64;

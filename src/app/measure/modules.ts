@@ -1,7 +1,5 @@
-// Which module a pass, a pipeline, a buffer or a compile belongs to. Until every kind is a folder of its own, names decide. A kind
-// says it itself: anything called "ocean:..." belongs to `ocean`, and a kernel "ks_ocean" too, with no line here.
 
-export interface Rule { test: RegExp; module: string; /** Work that comes now and then, by cause; it is counted apart from the steady frame. */ burst?: string }
+export interface Rule { test: RegExp; module: string;   burst?: string }
 export const RULES: readonly Rule[] = [
   { test: /vt-fill|vt-node|fill\.ts|VtFill|TreeFill/i, module: 'octree', burst: 'tree build' },
   { test: /closure (settle|march)|closure\.ts/i, module: 'kept tiles', burst: 'page build' },
@@ -20,7 +18,6 @@ export const RULES: readonly Rule[] = [
   { test: /compose|display|aces/i, module: 'display' },
 ];
 const seen = new Map<string, { module: string; burst: string | null }>();
-/** The parts of a name are asked in turn: the pipelines, the pass, the place in the code. */
 export function belongs(...names: (string | undefined)[]): { module: string; burst: string | null } {
   const key = names.join('\n'), held = seen.get(key); if (held) return held;
   let out = { module: 'other', burst: null as string | null };

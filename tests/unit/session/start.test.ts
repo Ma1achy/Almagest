@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { openAddress } from '../../../src/session/bare/address';
+import { openAddress } from '../../../src/session/workers/address';
 import { webCentreMpc, webRadiusMpc } from '../../../src/session/flight/web';
 import { addressRow, keyOf } from '../../../src/universe/catalogue/index';
 

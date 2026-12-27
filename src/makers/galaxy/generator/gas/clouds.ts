@@ -1,4 +1,4 @@
-/** Clouds and births of the accepted generator, as in f69cebb74. Used through makers/galaxy/physics/gas/clouds.ts. */
+// source: commit f69cebb74
 import { randF32 } from '../../../../core/random/rng';
 import { STREAM_PHOTO_DUST } from '../../../../core/stream/names';
 import { smoothstep01 } from '../../subsystems/galaxy-field';
@@ -13,8 +13,6 @@ export function cloudSigma(pressure: number, e: number) {
   return Math.sqrt(20 * p.phiP * pressure / (3 * Math.PI * alpha * G * 1000));
 }
 
-// Work in units of the completeness limit. Near gamma=-2 use expm1
-// to retain the logarithmic limit of the mass integral.
 export function spectrum(e: number, toomre: number) {
   const gamma = p.gammaIa + e * (p.gammaArm - p.gammaIa);
   const upper = Math.min(p.massHi, toomre) * p.armRatio ** (e - 1);
@@ -30,8 +28,6 @@ export function above(s: ReturnType<typeof spectrum>, mass: number) {
 
 export const random = (seed: number, i: number, lane: number) => randF32(seed, STREAM_PHOTO_DUST, i, 20 + lane);
 
-// Irrational rotations in mass rank spread the finite catalogue over the
-// conditional CDFs. Seeded shifts preserve nested prefixes at every tier.
 export const goldenStep = (Math.sqrt(5) - 1) / 2;
 
 export function quantile(cdf: Float64Array, u: number) {
@@ -45,11 +41,6 @@ export function quantile(cdf: Float64Array, u: number) {
   return { index: lo, fraction: (u - start) / (cdf[lo]! - start || 1) };
 }
 
-// Persistent ranks. Draw positions from molecular mass, independently of
-// the numerical grid and of how many lower-mass objects fit in this tier.
-// The OB draw and GMC catalogue share a finite prefix. Reuse its
-// coordinates for this immutable gas pattern only. A new edit gets a
-// new field. Changes to the vertical solver do not affect planar ranks.
 type Site = { r: number; phi: number; e: number; ridge: number; bend: number };
 const siteCache = new WeakMap<AnalyticDiscGas, Site[]>();
 export function molecularSite(field: AnalyticDiscGas, id: number, seed: number) {
@@ -60,7 +51,6 @@ export function molecularSite(field: AnalyticDiscGas, id: number, seed: number) 
     if (cache[id]) return cache[id];
   }
   const t = field.tables;
-  // Sum of exponential variates has PDF x exp(-x).
   const r = -t.profiles.lH2 * Math.log(Math.max(1e-10, random(seed, id, 7) * random(seed, id, 8)));
   const row = radialPair(t, r);
   const angle = azimuth(row, false, (random(seed, 0, 1) + id * goldenStep) % 1);
@@ -72,9 +62,7 @@ export function molecularSite(field: AnalyticDiscGas, id: number, seed: number) 
   return site;
 }
 
-// Model a smaller bound fraction in low-pressure gas away from a
-// compression front. The transition in Msun/pc² and the half-mass floor
-// are soft priors. The rest contributes to the diffuse H2 column.
+// source: ESTIMATE, soft priors for bound fraction
 export function boundFraction(sigma: number, ridge: number) {
   return 1 - .5 * (1 - ridge) * (1 - smoothstep01(20, 65, sigma));
 }
@@ -85,17 +73,13 @@ export function cloudCatalogue(field: AnalyticDiscGas, count: number, seed: numb
   const clouds = [];
   for (let i = 0; i < count; i++) {
     const { r, phi, e, ridge, bend } = molecularSite(field, i, seed);
-    // Invert N(>M) per unit molecular mass at the shared OB rank.
-    // Sites already sample H2, so the same fraction of ranks and of
-    // mass belongs to each environment. Unresolved mass stays diffuse.
     const confinement = smoothstep01(.35, .95, ridge);
     const mf = confinement === 0 ? interarm : confinement === 1 ? arm : spectrum(confinement, Infinity);
     const sigma = cloudSigma(verticalAt(t.vertical, r).pMid, e);
     const reservoir = t.mH2 * boundFraction(sigma, ridge);
     const mass = p.massLo * (mf.end + (i + .5) / (mf.norm * reservoir)) ** (1 / (mf.gamma + 1));
     const radius = Math.sqrt(mass / (Math.PI * sigma));
-    // PHANGS-ALMA (Rosolowsky+21): roughly a factor two scatter
-    // about median virial parameters 1.2 (arm) and 1.4 (interarm).
+    // source: PHANGS-ALMA (Rosolowsky+21)
     const z = Math.sqrt(-2 * Math.log(Math.max(1e-9, random(seed, i, 5)))) *
       Math.cos(2 * Math.PI * random(seed, i, 6));
     const alpha = (p.virIa + e * (p.virArm - p.virIa)) * 2 ** z;

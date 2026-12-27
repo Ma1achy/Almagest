@@ -9,7 +9,6 @@ import { displayLevels, lookLevel } from '../../../../../src/engine/camera/obser
 import { scenarioState } from '../../config/scenario-state';
 
 const ids = Object.keys(LOOKS) as LookId[];
-// Mean f_nu of a black body through the cones.
 const bands = (k: number) => EYE_BANDS.map(id => bandMean(id, um => 1/(um**3*Math.expm1(14387.769/(um*k)))));
 const line = (nm: number, ids = EYE_BANDS) => ids.map(id => lineFilterWeight(id, nm/1000));
 const colour = (m: number[][], v: number[]) => {
@@ -41,7 +40,6 @@ describe('developed looks', () => {
     const lut = (o: typeof at) => Array.from(compileBandLut(o).lut);
     const [a, m, z] = [lut(at), lut(moving), lut(still)];
     const total = (v: number[], c: number) => v.reduce((s, x, i) => i >= BAND_LUT_HEADER_VEC4S*4 && i%4 === c ? s+x : s, 0);
-    // Same colours as a galaxy at z = 0; only the flux scale differs.
     for (const c of [1, 2]) expect(total(a, c)/total(a, 0)).toBeCloseTo(total(z, c)/total(z, 0), 5);
     expect(total(m, 1)/total(m, 0)).not.toBeCloseTo(total(z, 1)/total(z, 0), 3);
     const ideal = obs({}); installLook(ideal, 'signature'); installIdeal(ideal);
@@ -52,11 +50,9 @@ describe('developed looks', () => {
   it('give each gas line the colour of its wavelength', () => {
     const m = lookMatrix(LOOKS.signature.white);
     const oiii = colour(m, line(500.7)), ha = colour(m, line(656.3));
-    // Teal: green and blue without red. Deep red: neither green nor blue.
     expect(oiii[0]!).toBeLessThan(0);
     expect(oiii[1]!).toBeGreaterThan(0); expect(oiii[2]!).toBeGreaterThan(.3*oiii[1]!);
     expect(ha[0]!).toBeGreaterThan(3); expect(Math.max(ha[1]!, ha[2]!)).toBeLessThan(.2);
-    // The extra hydrogen exposure keeps the line's hue and touches no other line.
     for (const gain of HYDROGEN) {
       line(656.3, eyeBands(gain)).forEach((v, i) => expect(v).toBeCloseTo(gain*line(656.3)[i]!, 10));
       expect(line(500.7, eyeBands(gain))).toEqual(line(500.7));

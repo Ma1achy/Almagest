@@ -1,16 +1,11 @@
-/** Numbers and units as people read them. */
 import { browserOf } from '../../core/browser';
 const LY_M = 9.4607304725808e15, AU_M = 149597870700;
-/** How lengths, heat and numbers are written: km or miles, °C, °F or K, and 1,000.5 or 1.000,5. */
 export const LENGTHS = ['km', 'miles'], HEATS = ['°C', '°F', 'K'], NUMBERS = ['1,000.5', '1.000,5'];
 export type Units = [length: number, heat: number, numbers: number];
 let units: Units = [0, 0, 0];
 export const use = (u: Units) => { units = u; };
-/** Points and commas change places. */
 const local = (t: string) => units[2] ? t.replace(/[.,]/g, c => c === '.' ? ',' : '.') : t;
 export const grouped = (n: number, digits = 0) => local(n.toLocaleString('en-GB', {maximumFractionDigits: digits}));
-/** Kelvin in the unit in use, whole. */
-/** A height over a world's zero: whole metres or feet. */
 export const altitude = (m: number) => units[0] ? grouped(Math.round(m / .3048)) + ' ft' : grouped(Math.round(m)) + ' m';
 export const heat = (k: number) => { const v = [k - 273.15, k * 1.8 - 459.67, k][units[1]]!; return grouped(Math.round(v)) + ' ' + HEATS[units[1]]; };
 const three = (n: number) => { const a = Math.abs(n); return grouped(Number(n.toPrecision(3)), a >= 100 ? 0 : a >= 10 ? 1 : 2); };
@@ -30,7 +25,6 @@ export const speed = (ms: number) => {
   const c = Math.abs(ms) / 299792458;
   return c > 2 ? large(c) + ' c' : c > .01 ? three(c) + ' c' : units[0] ? Math.abs(ms) >= 1609.344 ? three(ms / 1609.344) + ' miles/s' : three(ms * 2.236936) + ' mph' : Math.abs(ms) >= 1000 ? three(ms / 1000) + ' km/s' : three(ms) + ' m/s';
 };
-/** How long until something, in its two largest parts. */
 export function wait(s: number): string {
   const m = Math.max(1, Math.round(s / 60)), h = Math.floor(m / 60), d = Math.floor(h / 24), y = Math.floor(d / 365);
   return y ? `${grouped(y)} y ${d % 365} d` : d > 2 ? d + ' d' : h ? `${h} h ${String(m % 60).padStart(2, '0')} min` : m + ' min';
@@ -52,9 +46,7 @@ export function wavelength(um: number): string {
 export const REGIONS: readonly [name: string, longest: number][] = [['Gamma', 1e-5], ['X-ray', .01], ['Ultraviolet', .4], ['Visible', .7], ['Infrared', 25], ['Far infrared', 1000], ['Radio', Infinity]];
 export const region = (um: number) => REGIONS.find(r => um < r[1])![0];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-/** Which month somebody typed, from 0; -1 for none. Three letters are enough. */
 export const month = (text: string) => { const t = text.trim().toLowerCase(); return t.length < 3 ? -1 : MONTHS.findIndex(m => m.toLowerCase().startsWith(t)); };
-/** `24 Dec 2026 16:17`: where there is no room for long months. */
 export const brief = (ms: number) => date(ms).replace(/^(\d+ \p{L}{3})\p{L}* (-?\d+), /u, '$1 $2 ');
 export function date(ms: number, clock = true): string {
   const d = new Date(ms);
@@ -62,13 +54,11 @@ export function date(ms: number, clock = true): string {
   const two = (n: number) => String(n).padStart(2, '0');
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}` + (clock ? `, ${two(d.getUTCHours())}:${two(d.getUTCMinutes())}` : '');
 }
-/** A value of a control, as short as its size allows. */
 export function value(v: number): string {
   const a = Math.abs(v);
   if (a !== 0 && (a < .001 || a >= 1e7)) return local(v.toExponential(2).replace('e+', 'e'));
   return a >= 1000 ? grouped(v) : local(String(Number(v.toPrecision(a >= 100 ? 4 : 3))));
 }
-/** What to do when the browser gives a page no graphics device. Only Chromium turns hosts away for two minutes, and only its own reload lifts that. */
 export function gaveUp(agent: string): string {
   const { name, chromium } = browserOf(agent);
   return chromium ? `${name} is resting the graphics card. Reload with ${name}'s own reload button, or wait two minutes. If it comes back, restart ${name}.`

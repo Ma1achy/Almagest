@@ -10,8 +10,6 @@ export const surveys = {
   euclid: 'euclid_ero', roman: 'roman_wfi', galex: 'galex_uv',
 } as const;
 
-// The renderer still consumes the flat v4 fields. Keep one live copy and
-// translate at the URL boundary, before resolving the camera and its pose.
 export function graphLink(state: PersistentGalaxyState) {
   const {viewSurveyMode, surveyPreset, cameraPreset, filmDevice, ccdBleed,
     enableSaturationBleed, artefactMode, ...obs} = state.obs;
@@ -40,12 +38,8 @@ export function restoreGraph(state: Saved) {
     });
     delete state.graph;
   }
-  // A composed film key is data from the link. Repair it before any compile.
   if (obs.filmDevice && obs.filmDevice!=='telescope') obs.filmDevice=normaliseFilm(obs.filmDevice);
-  // Old links sometimes put UI ids in controls instead of storing the
-  // resolved fields. Never run preset handlers: they clear manual overrides.
   const old=(key:string):unknown=>Reflect.get(obs,key) ?? controls[key];
-  // Older film links also carried an inactive telescope pattern.
   const pattern=old('meteringMode');
   const film=obs.filmDevice && obs.filmDevice!=='telescope';
   const filmPattern=film && old('filmMeter');
@@ -94,6 +88,5 @@ export function restoreGraph(state: Saved) {
   if (typeof amount==='number') obs.ccdBleed ??= amount;
   if (obs.enableSaturationBleed) obs.ccdBleed ??= 1;
   if (effect==='none'||effect==='ghost'||effect==='cosmic'||effect==='trail') obs.artefactMode ??= effect;
-  // Detector noise is intrinsic. Never reinterpret the old switch as Freeze.
   Reflect.deleteProperty(obs,'enableDetectorNoise');
 }

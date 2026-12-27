@@ -1,4 +1,3 @@
-/** The store as it is kept: appended, folded, read again after a crash, followed by a second tab. */
 import { expect, it, vi } from 'vitest';
 import { keepStore, FOLD_AFTER, type ChangeDb, type Kept } from '../../../../src/names/change/keeper';
 import { changeWork } from '../../names/change/work';
@@ -12,7 +11,6 @@ const star = (k: number): StarAt => ({ seed: k + 1, at: [k / 1000, 0, 0], light:
 const name = (s: UniverseChanges, k: number, to: string) => s.set({ galaxy: HOME, star: star(k), body: 'A1' }, 'name', to);
 const named = (s: UniverseChanges, k: number) => s.systemEdits(HOME, star(k))?.['A1.name'];
 
-/** A database that keeps copies, as the browser does, and can be told to refuse. */
 function memory() {
   const state = { full: false, appends: 0, lanes: 0, forms: new Map<string, unknown>(), log: new Map<string, unknown[]>() };
   const kept = (u: string): Kept => structuredClone({ snapshot: state.forms.get(u), entries: state.log.get(u) ?? [] });
@@ -47,7 +45,6 @@ it('a write that failed half way loses that edit alone, says so, and it is writt
   state.full = true;
   name(one.store, 1, 'Two'); await one.keeper.settled();
   expect(one.said).toEqual([saysOfSave({ kind: 'storage full' })]);
-  // A crash now: what had been written stands.
   const crashed = await open(db);
   expect([named(crashed.store, 0), named(crashed.store, 1)]).toEqual(['One', undefined]);
   state.full = false;
@@ -86,7 +83,6 @@ it('two tabs both write; each follows the other, and their added bodies have num
   name(b.store, 1, 'from b'); await b.keeper.settled();
   await a.keeper.follow(); await b.keeper.follow();
   for (const s of [a.store, b.store]) expect([named(s, 0), named(s, 1)]).toEqual(['from a', 'from b']);
-  // A step back takes one's own, not the other's.
   expect(a.store.undo()).toBe(true);
   await a.keeper.settled(); await b.keeper.follow();
   for (const s of [a.store, b.store]) expect([named(s, 0), named(s, 1)]).toEqual([undefined, 'from b']);
@@ -110,7 +106,6 @@ it('what is done with a store waits until what was kept of it is read; a link op
   shelf.onOpen = s => shelf.reading(s, keepStore(s, db, { say() {}, moved() {} }).settled());
   const store = shelf.of(1), theirs = new UniverseChanges({ seed: 1 });
   name(theirs, 0, 'Theirs');
-  // Opened while the read is on its way.
   store.look('Link', theirs.folded().changes);
   let seen: string | number | undefined;
   await new Promise<void>(done => shelf.whenRead(store, () => { seen = named(store, 0); done(); }));

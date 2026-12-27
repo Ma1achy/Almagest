@@ -26,7 +26,6 @@ it('keeps still grain fixed and draws new grain for each sequence exposure', () 
   const seeds = new Set([1,2,3,4,5,6,7,8].map(e=>filmParameters({...frame,exposure:e},64,64)[9*4+3]));
   expect(seeds.size).toBe(8);
   for (const s of seeds) expect(s!).toBeLessThan(2**24);
-  // Deterministic: the same exposure index always gives the same field.
   expect(grainSeed(714,3)).toBe(grainSeed(714,3));
 });
 
@@ -40,7 +39,6 @@ it('holds per-stock behaviour in data, not in stock-id branches', () => {
   expect(portra[467*4+2]).toBe(0);
   expect(filmParameters({...frame,id:'vision3_500t_remjet'},64,64)[787*4+3]).toBe(1);
   expect(filmDevice('ilford_xp2_super' as FilmId).stock.chromogenic).toBe(true);
-  // Scanner black point on the base: 800T night scans read neutral blacks.
   expect(filmParameters({...frame,id:'cinestill'},64,64)[1005*4]).toBe(1);
   expect(portra[1005*4]).toBe(0);
   expect(filmParameters({...frame,id:'cinestill_print'},64,64)[1005*4]).toBe(0);
@@ -50,17 +48,13 @@ it('balances each colour negative scan on its own box-speed grey card', () => {
   for (const id of ids) {
     const {stock,mono,reflection,lens} = filmDevice(id);
     if (mono || reflection || stock.impl!=='photochemical_negative' || stock.scan?.balance===false) continue;
-    // Pack and large-format bodies stop down further than f/4.
     const data = filmParameters({...frame,id,fNumber:Math.max(frame.fNumber,lens.fRange![0]!)},64,64);
     const grey = scanGrey(stock)!;
     expect(data[1004*4+3]).toBe(1);
-    // Centred on the common printer grey, offsets equal the card's cast.
     const centre = [0,1,2].map(c=>data[1004*4+c]!);
     expect((centre[0]!+centre[1]!+centre[2]!)/3).toBeCloseTo(.59,5);
     expect(centre[0]!-centre[1]!).toBeCloseTo(grey[0]!-grey[1]!,5);
   }
-  // Slides: IT8-style diagonal gain that maps the card's transmitted
-  // signal to grey about its geometric mean.
   for (const id of ['velvia_50','provia_100f','ektachrome_e100'] as FilmId[]) {
     const data = filmParameters({...frame,id},64,64), s = scanGrey(filmDevice(id).stock)!;
     expect(data[1004*4+3]).toBe(2);
@@ -68,12 +62,10 @@ it('balances each colour negative scan on its own box-speed grey card', () => {
     expect(out[0]!/out[1]!).toBeCloseTo(1,5);
     expect(out[2]!/out[1]!).toBeCloseTo(1,5);
   }
-  // Lab readers and the ECP print keep their own fitted printer points.
   expect(filmParameters({...frame,id:'portra_lab'},64,64)[1004*4+3]).toBe(0);
   expect(filmParameters({...frame,id:'cinestill_print'},64,64)[1004*4+3]).toBe(0);
 });
 
-// Mirror of the shader's interimage term (log-exposure shift) on the uploaded H&D table.
 function develop(data: Float32Array, logH: number[]) {
   const x = logH.map(v=>Math.min(256,Math.max(0,(v+5)*32)));
   const table = (index: number, j: number) => {
@@ -95,7 +87,6 @@ it('leaves neutral exposures on the datasheet curves and raises separation gamma
   for (const id of ids) {
     const {stock} = filmDevice(id);
     if (!stock.interimage) continue;
-    // The uploaded table holds analytical dye amounts (see below).
     const hd = analyticalHD(stock);
     const data = filmParameters({...frame,id},64,64);
     expect(data[1000*4+3]).toBe(1);
@@ -103,9 +94,6 @@ it('leaves neutral exposures on the datasheet curves and raises separation gamma
       const d = develop(data,[logH,logH,logH]);
       for (let c=0;c<3;c++) expect(d[c]!).toBeCloseTo(sample(hd,logH,c+1),4);
     }
-    // Separation exposure: one layer varies, the others are held at the
-    // grey dose. The varying layer's gamma must exceed its neutral gamma
-    // by the row sum of its inhibition coefficients (to first order).
     const grey = Math.log10(8.125/stock.params.iso);
     for (let c=0;c<3;c++) {
       const at = (dx: number) => develop(data,[0,1,2].map(j=>j===c ? grey+dx : grey))[c]!;
@@ -115,7 +103,6 @@ it('leaves neutral exposures on the datasheet curves and raises separation gamma
       const expected = [0,1,2].reduce((s,j)=>s+(j===c ? 0 : k[j]!*
         (sample(hd,grey+.15,j+1)-sample(hd,grey-.15,j+1))/.3),0);
       expect(Math.sign(stock.impl==='photochemical_reversal' ? -separation : separation)).toBe(1);
-      // First-order in k; allow 10 % for curvature at strong (Velvia) settings.
       expect(Math.abs(separation-neutral-expected)).toBeLessThan(.1*Math.abs(expected)+.01);
       // Never leaves the measured curve: no density below the stock's Dmin.
       const far = develop(data,[0,1,2].map(j=>j===c ? grey-2 : grey+1.5))[c]!;
@@ -123,7 +110,6 @@ it('leaves neutral exposures on the datasheet curves and raises separation gamma
       expect(far).toBeGreaterThanOrEqual(dmin-1e-4);
     }
   }
-  // Every coefficient is a physical inhibition: non-negative and bounded.
   for (const s of Object.values(catalogue) as {interimage?: {k:number[][]}}[]) {
     for (const row of s.interimage?.k ?? []) for (const v of row) expect(v>=0 && v<.6).toBe(true);
   }
@@ -141,13 +127,10 @@ it('develops analytical dye amounts that read back the datasheet Status densitie
       const read = statusRead(stock,row.slice(1));
       for (let c=0;c<3;c++) expect(read[c]!).toBeCloseTo(stock.hd[i]![c+1]!,4);
     });
-    // Off-diagonal unwanted absorption is a fraction of each dye's own read.
     for (let c=0;c<3;c++) for (let j=0;j<3;j++) if (c!==j) expect(m[c]![j]!).toBeLessThan(.35*m[j]![j]!);
   }
 });
 
-// Expired film (data/parts/ageing.json): fog as an equivalent flash on
-// each layer, toe speed loss and contrast loss; fresh film is untouched.
 it('ages raw stock: fog lifts the negative base and lowers slide Dmax', () => {
   const at = (id: string, ageYears: number, x: number) => {
     const {stock} = filmDevice(id as FilmId);
@@ -156,7 +139,6 @@ it('ages raw stock: fog lifts the negative base and lowers slide Dmax', () => {
   expect(at('portra',0,-1)).toEqual(at('portra',0,-1).map(v=>v));
   const fresh = at('portra',0,-6), old = at('portra',10,-6);
   for (let c=0;c<3;c++) expect(old[c]!).toBeGreaterThan(fresh[c]!);
-  // Blue and green records fog first; the red layer is thermally stable.
   expect(old[2]!-fresh[2]!).toBeGreaterThan(old[0]!-fresh[0]!);
   const slide = at('velvia_50',0,-6), expired = at('velvia_50',10,-6);
   for (let c=0;c<3;c++) expect(expired[c]!).toBeLessThan(slide[c]!);
@@ -167,8 +149,6 @@ it('ages raw stock: fog lifts the negative base and lowers slide Dmax', () => {
   for (let c=0;c<3;c++) { expect(frozen[c]!).toBeGreaterThan(fresh[c]!); expect(frozen[c]!).toBeLessThan(old[c]!); }
 });
 
-// Handling defects are off by default, seeded per exposure like grain, and
-// fog only the leader frames 1-3 (data/parts/defects.json).
 it('uploads handling defects as controls with the grain seed', () => {
   const at = (extra: object) => filmParameters({...frame,id:'portra',...extra},64,64);
   const clean = at({});
@@ -178,6 +158,5 @@ it('uploads handling defects as controls with the grain seed', () => {
   expect(a[985*4+3]).toBe(a[9*4+3]);
   expect(a[985*4+3]).not.toBe(b[985*4+3]);
   expect([1,2,3,4].map(n=>at({frameNumber:n})[986*4+1])).toEqual([1,.4,.12,0].map(Math.fround));
-  // Stray light enters through the base: the red layer takes most.
   expect(clean[988*4]!).toBeGreaterThan(clean[988*4+2]!);
 });

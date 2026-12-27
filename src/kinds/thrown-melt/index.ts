@@ -1,6 +1,6 @@
 export * from './world';
 import { thrownMelt as world } from './world';
-import { drawnKind } from '../../engine/kind';
+import { drawnKind } from '../../engine/things/kind';
 import { LAMP } from '../../makers/land/lava-places/heat';
 import { substance } from '../../engine/matter/surface/substances';
 import wgsl from './draw.wgsl?raw';

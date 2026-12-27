@@ -1,4 +1,4 @@
-// The grid of a planetary nebula (pn.cpp fill()): n x n directions, octahedral, by m radii that go as k^1.3. Made in strips of `rows` rows of directions.
+// source: pn.cpp fill()
 //   gas     density of a strip                              strip (floats, k slowest, then j, i)
 //   stamp   globules' shades, outer knots and jets on it
 //   use     what a direction's gas could take of the star's light, for the sum over the sphere; density packed for its texture
@@ -26,11 +26,10 @@ fn pnb_wrap(i0: i32, j0: i32) -> vec2i {
 }
 fn pnb_at(i: u32, j: u32, k: u32) -> u32 { return (k * job.rows + j) * job.n + i; }
 @compute @workgroup_size(8, 8, 1) fn gas(@builtin(global_invocation_id) id: vec3u) {
-  let k = id.z + job.border;   // here: the first radius of this dispatch
+  let k = id.z + job.border;
   if (id.x >= job.n || id.y >= job.rows || k >= job.m) { return; }
   strip[pnb_at(id.x, id.y, k)] = pns_gas(pnb_dir(id.x, job.first + id.y), pnb_rad(f32(k) + 0.5));
 }
-// Knots: direction, distance; size, peak, tail, 1 for a round one (outer knots) or 0 (a globule, which trails gas).
 @compute @workgroup_size(8, 8) fn stamp(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= job.n || id.y >= job.rows) { return; }
   let d = pnb_dir(id.x, job.first + id.y);
@@ -85,7 +84,6 @@ fn pnb_at(i: u32, j: u32, k: u32) -> u32 { return (k * job.rows + j) * job.n + i
   taken[2u * id.x + 2u * job.n * (job.first + id.y)] = w * t;
   taken[2u * id.x + 2u * job.n * (job.first + id.y) + 1u] = w;
 }
-// Two neighbours a word, for a texture of half floats.
 @compute @workgroup_size(8, 8, 1) fn pack(@builtin(global_invocation_id) id: vec3u) {
   if (2u * id.x >= job.n || id.y >= job.rows || id.z >= job.m) { return; }
   cells[(id.z * job.rows + id.y) * (job.n / 2u) + id.x] = pack2x16float(vec2f(strip[pnb_at(2u * id.x, id.y, id.z)], strip[pnb_at(2u * id.x + 1u, id.y, id.z)]));
@@ -110,7 +108,6 @@ fn pnb_wide() -> vec2i { let b = max(1, i32(job.n) / 48); return vec2i(b, max(1,
   for (var d = -b.x; d <= b.x; d += b.y) { t += textureLoad(t_left, vec3i(pnb_wrap(i32(id.x) + d, i32(job.first + id.y)), i32(id.z)), 0).x; }
   strip[pnb_at(id.x, id.y, id.z)] = t / f32(2 * (b.x / b.y) + 1);
 }
-// Three numbers with one exponent, as the texture format rgb9e5ufloat has them.
 fn pnb_e5(v: vec3f) -> u32 {
   let c = clamp(v, vec3f(0.0), vec3f(65408.0));
   let top = max(c.x, max(c.y, c.z));

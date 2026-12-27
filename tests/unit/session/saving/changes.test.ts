@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { defaultCamera, mat3ToQuat } from '../../../../src/core/camera/state';
 import { PRESETS } from '../../../../src/makers/galaxy/presets/galaxies';
 import { FlatScene } from '../../../../src/engine/debug-picture/scene';
-import { changeLevel } from '../../../../src/session/bare/change-level';
+import { changeLevel } from '../../../../src/session/saving/change-level';
 import type { ProceduralGalaxyParams } from '../../../../src/makers/galaxy/types';
 import { UniverseChanges } from '../../../../src/names/change/updates';
 import { makeGroundTile } from '../../../../src/names/place/ground-tile';
@@ -51,7 +51,6 @@ it('audit row 1: change star A, open star B, open star A -> exact same edited re
   travel.stars.edit({ [`${planet.id}.radius`]: newRadius, [`${planet.id}.name`]: 'Kept World' });
   expect(bodyOf(travel.stars.system!, planet.id)!.name).toBe('Kept World');
 
-  // Leave A, open B, edit B, close B, reopen A.
   travel.leave();
   expect(travel.stars.system).toBeNull();
   travel.stars.open({ ...starB, mass: 1, star: true });
@@ -111,7 +110,6 @@ it('audit row 16: editing a catalogue galaxy keeps its address, record, and star
   expect(galaxySeed(1, galaxyOf(host))).toBe(seedBefore);
   expect(changes.galaxyEdits(HOME)?.dust).toBe(1.75);
 
-  // Flying to another galaxy and returning preserves the galaxy edits over the catalogue record.
   await u.flyTo({ galaxy: KEPT[1]!.at }, 1);
   for (let i = 0; i < 400 && u.stage.key !== keyOf(KEPT[1]!.at); i++) {
     u.tick(0.05);
@@ -140,12 +138,10 @@ it('marks every change of what is in view, lists them with fly-there and undo, a
   const context = () => ({ star: travel.stars.address!.star, frameId: travel.stars.frame!.id, balls: () => travel.stars.balls(), scene: travel.stars.scene, knownFrameIds: travel.flightFrames().known.map(f => f.id) });
   const marks = new ChangeMarks(), first = marks.update(changes, session.address, () => galaxy, context());
   expect(first.map(m => m.scope).sort()).toEqual(['body', 'galaxy', 'ground', 'star']);
-  // Nothing moved: the very same list, and the store is not walked again.
   const walked = vi.spyOn(changes, 'changedBodies');
   expect(marks.update(changes, session.address, () => galaxy, context())).toBe(first);
   expect(walked).not.toHaveBeenCalled();
 
-  // The level draws one mark for each at its place (session/levels.ts has to hang it in the world).
   const drawn = new FlatScene(), level = changeLevel(first), eye = { frames: travel.flightFrames() };
   (level.flat as (cell: unknown, eye: unknown, out: FlatScene) => void)({ address: 'changes' }, eye, drawn);
   expect(drawn.marks.count).toBe(first.length);

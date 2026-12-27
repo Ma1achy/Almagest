@@ -19,7 +19,6 @@ describe('the parts', () => {
     const c = chance(5), g = () => Math.sqrt(-2 * Math.log((c() + 1) / 2 ** 32)) * Math.cos(2 * Math.PI * c() / 2 ** 32), bits = Uint8Array.from({ length: 520 }, () => c() >>> 31), word = polarEncode(bits, 2048); let good = 0;
     for (let t = 0; t < 10; t++) { const s = Math.sqrt(10 ** .25); if (polarDecode(Float32Array.from(word, v => 2 * ((v ? -1 : 1) + s * g()) / s / s), 520, 32, b => b.every((v, i) => v === bits[i]))) good++; } expect(good).toBeGreaterThanOrEqual(8);
   });
-  // A change here makes every picture ever marked unreadable.
   it('the layout is frozen', () => { const L = layout(); expect(crc(new Uint8Array(L.core.buffer), 32, 0n) ^ crc(new Uint8Array(L.pilotK.buffer), 32, 0n)).toBe(1819807957n); });
   it('PNG: colours and transparency come back bit for bit', async () => { const p = cut(rough, 0, 0, 65, 40); for (let i = 3; i < p.data.length; i += 4) p.data[i] = 250 + i % 5; const back = await decodePng(await encodePng(p)); expect(back!.data).toEqual(p.data); });
 });

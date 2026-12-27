@@ -1,20 +1,14 @@
-//! What a grown coat is made of: feathers, their barbs, and points along each barb. A barb is a flat strip as wide as its barbules reach.
 use crate::m::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub enum Part { #[default] Vane, Shaft, Down, Sheath }
 
-/// One feather. The colour rule of its kind reads this record; nothing here is a colour.
 #[derive(Clone, Copy, Debug)]
 pub struct Feather {
-    /// Which tract or wing row it belongs to (the species' own numbering).
     pub tract: u16,
-    /// Place in its row: outermost primary is 0.
     pub index: u16,
-    /// +1 left, -1 right.
     pub side: f32,
     pub seed: u32,
-    /// Root in the trunk's own measure (x forward, y out, z up; trunk length = 1) and in the head's (skull length = 1, eye at 0).
     pub at: V,
     pub head: V,
     pub len: f32,
@@ -38,15 +32,13 @@ pub struct Barb {
     pub from: f32,
     pub to: f32,
     pub out: f32,
-    /// How much it bends toward the feather's tip, 0 straight .. 1.
     pub bend: f32,
 }
 impl Barb {
-    /// Place on the feather (along, across) at share `s` of the barb.
     #[inline] pub fn at(&self, s: f32) -> (f32, f32) { let b = self.bend; (self.from + (self.to - self.from) * ((1.0 - b) * s + b * s * s), self.out * ((1.0 + b) * s - b * s * s)) }
 }
 #[derive(Clone, Copy, Debug)]
-pub struct Pt { pub p: V, /** Half width, as a vector across the strip. */ pub s: V }
+pub struct Pt { pub p: V,   pub s: V }
 
 #[derive(Default, Clone)]
 pub struct Plume { pub feathers: Vec<Feather>, pub barbs: Vec<Barb>, pub pts: Vec<Pt> }
@@ -59,10 +51,8 @@ impl Plume {
     }
     pub fn strips(&self) -> usize { self.barbs.iter().map(|b| b.n as usize - 1).sum() }
     pub fn bytes(&self) -> usize { self.feathers.len() * std::mem::size_of::<Feather>() + self.barbs.len() * std::mem::size_of::<Barb>() + self.pts.len() * std::mem::size_of::<Pt>() }
-    /// Barb that owns a point.
     pub fn barb_of(&self, pt: u32) -> usize { self.barbs.partition_point(|b| b.first <= pt) - 1 }
 }
-/// Work shared among threads; the result keeps its order.
 pub fn par<T: Send, F: Fn(usize) -> T + Sync>(n: usize, f: F) -> Vec<T> {
     if cfg!(target_arch = "wasm32") { return (0..n).map(f).collect(); }
     let th = std::thread::available_parallelism().map(|x| x.get()).unwrap_or(4);

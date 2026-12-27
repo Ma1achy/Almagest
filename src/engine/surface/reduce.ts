@@ -1,6 +1,6 @@
-import type { Made } from '../kind';
+import type { Made } from '../things/kind';
 import { facesOf } from '../solid/bodies';
-import { cross, dot, len, sub, type V3 } from '../solid/vec';
+import { cross, dot, len, sub, type Vector3 } from '../solid/vec';
 import { partition } from './partition';
 
 export interface MeshRows {
@@ -55,11 +55,11 @@ interface Collapse { from: number; to: number; cost: number; span: number }
 type Triangle = [number, number, number];
 
 // source: Garland and Heckbert, Surface Simplification Using Quadric Error Metrics (1997), restricted to endpoints.
-function addPlane(q: Float64Array, n: V3, p: V3) {
+function addPlane(q: Float64Array, n: Vector3, p: Vector3) {
   const plane = [...n, -dot(n, p)];
   for (let i = 0, k = 0; i < 4; i++) for (let j = i; j < 4; j++) q[k++]! += plane[i]! * plane[j]!;
 }
-function cost(q: Float64Array, [x, y, z]: V3) {
+function cost(q: Float64Array, [x, y, z]: Vector3) {
   return Math.max(0, q[0]! * x * x + q[4]! * y * y + q[7]! * z * z + q[9]!
     + 2 * (q[1]! * x * y + q[2]! * x * z + q[3]! * x + q[5]! * y * z + q[6]! * y + q[8]! * z));
 }
@@ -72,7 +72,7 @@ export function reduce(m: Made, rows: MeshRows, target: number, original?: numbe
     throw new Error('Give indexed triangles with complete vertex rows and valid attribute columns');
   if (m.index.length <= 3 * target) return m;
   const f = new Float32Array(m.words.buffer, m.words.byteOffset, m.words.length);
-  const points = Array.from({ length: count }, (_, i): V3 => {
+  const points = Array.from({ length: count }, (_, i): Vector3 => {
     const o = head + stride * i;
     return [f[o]!, f[o + 1]!, f[o + 2]!];
   });
@@ -83,7 +83,7 @@ export function reduce(m: Made, rows: MeshRows, target: number, original?: numbe
     const t: Triangle = [m.index[i]!, m.index[i + 1]!, m.index[i + 2]!];
     const raw = normal(t), length = len(raw);
     if (!length) continue;
-    const n = raw.map(x => x / length) as V3;
+    const n = raw.map(x => x / length) as Vector3;
     for (const v of t) addPlane(quadrics[v]!, n, points[t[0]]!);
     triangles.push(t);
   }

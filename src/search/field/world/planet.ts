@@ -1,14 +1,14 @@
-import { columnAt } from '../../../kinds/planet/living/air/column';
+import { columnAt } from '../../../engine/worlds/living/column';
 import { sub3 } from '../../../engine/worlds/system/index';
 import { sunOver, tide } from '../../../engine/worlds/grown';
 import { coreHeatWm2, fieldOf, windAt } from '../../../kinds/aurora/field';
 import { DEFAULT_DEPTH_BAR, gasAt } from '../../../kinds/planet/giants/profile';
-import { CELLS_ACROSS, plateMotionMmYr, plateNode, plateVelocityMmYr } from '../../../kinds/planet/living/ground/crust';
-import { A, N, LAKE, REACH, readAt } from '../../../kinds/planet/living/globe';
+import { CELLS_ACROSS, plateMotionMmYr, plateNode, plateVelocityMmYr } from '../../../engine/worlds/living/crust';
+import { CLIMATE_SIDE, GLOBE_SIDE, LAKE, REACH, readAt } from '../../../engine/worlds/living/globe';
 import { broadGroundM, mountainsAt } from '../../../kinds/planet/living/ground/broad';
 import { magnetOf, hasPlants } from '../../../kinds/planet/living/of-body';
-import { molar, nitrogen, wet, type Gases } from '../../../kinds/planet/living/record';
-import { waterOf } from '../../../kinds/planet/living/sea/water';
+import { molar, nitrogen, wet, type Gases } from '../../../engine/worlds/living/record';
+import { waterOf } from '../../../engine/worlds/living/water';
 import { worldKind } from '../../../names/place/where';
 import { AU, gravity, luminosity } from '../../../universe/systems/record';
 import { entries, log, missing, share } from '../../field.ts';
@@ -25,10 +25,10 @@ const above = (s: FieldSite) => {
   return p && columnAt(p, s.point.altitudeM ?? 0);
 };
 const magnetic = entries('planet', 'body', 'one body', 'one dynamo', 'magnetOf → aurora');
-const globe = entries('planet', 'globe', N + ' cells per face', 'one terrain sample', 'large and broad → globe');
+const globe = entries('planet', 'globe', GLOBE_SIDE + ' cells per face', 'one terrain sample', 'large and broad → globe');
 const tectonic = entries('planet', 'globe', CELLS_ACROSS + ' cells per face', 'one crust node', 'crustOf → plates and history');
 const gasLayer = entries('planet', 'globe', 'selectable pressure depth', 'one atmospheric profile', 'gasAt → bands, wind, warmth and clouds');
-const climate = entries('planet', 'globe', A + ' cells per face', 'four nodes', 'globe → weather and ground');
+const climate = entries('planet', 'globe', CLIMATE_SIDE + ' cells per face', 'four nodes', 'globe → weather and ground');
 const crustAt = (s: FieldSite) => s.living()?.globe.crust;
 const gasSample = (s: FieldSite) => {
   const p = s.planet();
@@ -134,7 +134,7 @@ export const planetFields = [
   }, ['planet.range', 'planet.gravity', 'planet.ocean']),
   ...climateRows.map(([key, name, unit]) => climate('physics', key, name, unit, s => {
     const l = s.living();
-    return l && readAt(l.globe[key], A, s.point.dir!);
+    return l && readAt(l.globe[key], CLIMATE_SIDE, s.point.dir!);
   }, ['planet.mean', 'planet.day', 'planet.height'])),
   solution('chemistry', 'salt', 'Dissolved sodium chloride', 'g/kg', s => s.mix()?.solution?.saltGKg,
     ['planet.crustNa', 'planet.crustCl', 'planet.water', 'system.age', 'planet.mean'], log),

@@ -1,5 +1,3 @@
-//! The far light of the usual disc for `far-table.ts`: by feeding rate, angle above the plane and temperature as seen; mean of 8 seeds and moments.
-//! cargo run --release --example far [FROM TO] > table.f32     FROM TO: only these feeding rates, 0 to 6, for a part at a time; the parts put one after another are the table
 use hole_disc::{model::{Disc, Record}, ray::{Eye, BINS}};
 use std::io::Write;
 const RATES: [f64; 7] = [1e-6, 3.1622776601683795e-6, 1e-5, 3.1622776601683795e-5, 1e-4, 3.1622776601683795e-4, 1e-3];

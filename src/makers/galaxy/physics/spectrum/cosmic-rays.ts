@@ -4,12 +4,7 @@ import {
 import { plasmaFrequency } from './freefree';
 import type { PhotonField } from './opacity';
 
-// Emission by cosmic rays: pion decay, bremsstrahlung, inverse Compton and
-// synchrotron, from one pair of particle spectra. Local interstellar
-// spectra are measured at the Sun and past the heliopause; a galaxy scales
-// them by position (DESIGN.md).
 
-// ---------------------------------------------------------------- particle spectra
 const GEV = 1e9 * EV;
 const MP_GEV = 0.93827209, MPI_GEV = 0.1349768;
 const beta2 = (t: number, m: number) => t * (t + 2 * m) / (t + m) ** 2;
@@ -33,19 +28,16 @@ export function nucleonFlux(e: number) {
     const E = a * e;
     s += a * (a1 * E ** -g1 * Math.exp(-E / (z * 4e6)) + a2 * E ** -1.4 * Math.exp(-E / (z * 3e7)));
   }
-  // The table is E dN/dE, the same per nucleus and per nucleon.
   return s / e;
 }
 /** Protons plus everything heavier, on gas with helium and metals: 1.78 times pp (Casandjian 2015, arXiv:1506.00047, sec. 9.1). */
 const NUCLEAR = 1.78;
-/** Per nucleon of a nucleus on ISM gas, relative to pp: 5.12 / 4 for helium (same table). */
+// source: same table (5.12/4 for He)
 const PER_NUCLEON = 1.28;
-/** Flux that, multiplied by the pp cross-section, gives the interaction rate per hydrogen atom. */
 export function effectiveProtonFlux(t: number) {
   const lo = NUCLEAR * protonLIS(t);
   if (t < 50) return lo;
   const hi = PER_NUCLEON * nucleonFlux(t + MP_GEV);
-  // Cross-fade over 50-500 GeV, where both are fitted to data.
   const w = Math.min(1, Math.log(t / 50) / Math.log(10));
   return Math.exp((1 - w) * Math.log(lo) + w * Math.log(Math.max(hi, 1e-300)));
 }
@@ -71,7 +63,6 @@ export function electronLIS(t: number): number {
 /** Flux (per m^2 s sr GeV) to number density per GeV (cm^-3), at speed beta c. */
 const density = (flux: number, b: number) => 4 * Math.PI * flux * 1e-4 / (b * C);
 
-// ---------------------------------------------------------------- pion decay
 /** Inelastic pp cross-section, cm^2 (Kelner et al. 2006, arXiv:astro-ph/0606058, Eq. 79), at total energy e (GeV). */
 export function sigmaPP(e: number) {
   const th = 1.22;
@@ -108,7 +99,7 @@ export function sigmaPi0(t: number) {
     : 0.728 * x ** 0.2503 * (1 + Math.exp(-0.596 * x ** 0.117)) * (1 - Math.exp(-0.491 * x ** 0.25));
   return 1e-27 * inel * n;
 }
-/** d sigma / d E_gamma, cm^2 GeV^-1 (same paper, Eqs. 8-15, Geant 4 coefficients, Tables V and VII). */
+// source: Kafexhiu+2014 Eqs. 8-15, Tables V, VII (cm^2 GeV^-1)
 export function pionGammaCrossSection(t: number, eg: number) {
   if (t <= T_TH) return 0;
   const s = 2 * MP_GEV * (t + 2 * MP_GEV), rs = Math.sqrt(s);
@@ -125,14 +116,9 @@ export function pionGammaCrossSection(t: number, eg: number) {
   const amax = sigmaPi0(t) * (t < 1 ? 5.9 / ePi : b1! * th ** -b2! * Math.exp(b3! * Math.log(th) ** 2) / MP_GEV);
   return amax * (1 - X ** a!) ** b! / (1 + X * yMax / (3 * MPI_GEV)) ** g!;
 }
-/** Proton energy (GeV) where the cross-section passes from the Geant 4 fit to the SIBYLL fit, the lower limit of the latter. */
+// source: Geant 4 / SIBYLL join (GeV)
 const T_JOIN = 100;
-/**
- * Photons s^-1 sr^-1 GeV^-1 per hydrogen atom from pion decay, for the local
- * cosmic rays (flux in m^-2). Protons below 100 GeV use Kafexhiu et al.,
- * above it Kelner et al., each in its own range. Fermi's local emissivity is the
- * check.
- */
+// source: Kafexhiu+ (<100 GeV); Kelner+ (>100 GeV); s^-1 sr^-1 GeV^-1
 export function pionEmissivity(eGev: number, flux = effectiveProtonFlux) {
   const t0 = Math.max(T_TH, eGev) * 1.0001, t1 = Math.max(t0, T_JOIN);
   const lo = integrateLog((t) => flux(t) * pionGammaCrossSection(t, eGev), t0, t1, 240);
@@ -140,10 +126,8 @@ export function pionEmissivity(eGev: number, flux = effectiveProtonFlux) {
   return 1e-4 * (lo + hi);
 }
 
-// ---------------------------------------------------------------- bremsstrahlung on gas
 /** Electron bremsstrahlung per hydrogen atom, photons s^-1 sr^-1 GeV^-1, in the screened limit with helium at 10 % by number. */
 export function bremsEmissivity(eGev: number, flux = electronLIS) {
-  // A / (N_A X0): the PDG radiation lengths of hydrogen and helium.
   const perH = 1.008 / (6.02214076e23 * 63.04) + 0.0977 * 4.0026 / (6.02214076e23 * 94.32);
   const me = MEC2_EV / 1e9;
   return 1e-4 * perH / eGev * integrateLog((t) => {
@@ -152,7 +136,6 @@ export function bremsEmissivity(eGev: number, flux = electronLIS) {
   }, eGev, eGev * 1e5 + 1, 400);
 }
 
-// ---------------------------------------------------------------- inverse Compton
 /** Blumenthal & Gould 1970 kernel, exact in Klein-Nishina: dN / (dt dE1) for one electron on photons of density n(eps). */
 function comptonKernel(g: number, eps: number, e1: number) {
   const E = g * MEC2, G = 4 * eps * g / MEC2, x = e1 / E;
@@ -166,7 +149,6 @@ export function inverseComptonEmissivity(nu: number, field: PhotonField, flux = 
   assertInDomain(nu, 'inverse Compton');
   const e1 = H * nu, kT = KB * field.T, me = MEC2_EV / 1e9;
   const norm = field.u / (7.5657e-15 * field.T ** 4) * 8 * Math.PI / (H * C) ** 3;
-  // The softest electrons that can reach e1 from photons of 25 kT.
   const gMin = Math.max(1.02, 0.5 * (e1 / MEC2 + Math.sqrt((e1 / MEC2) ** 2 + e1 / (25 * kT))));
   if (gMin * me > 1e8) return 0;
   return H * e1 * integrateLog((g) => {
@@ -175,7 +157,6 @@ export function inverseComptonEmissivity(nu: number, field: PhotonField, flux = 
   }, gMin, Math.min(gMin * 1e5, 1e11), 160);
 }
 
-// ---------------------------------------------------------------- synchrotron
 /** Synchrotron F averaged over isotropic pitch angles, x = nu / nu_c with nu_c = 3 e B gamma^2 / (4 pi m c): Aharonian, Kelner & Prosekin 2010 (arXiv:1006.1045) Eq. D7, to 0.2 %. */
 export function synchrotronG(x: number) {
   if (x > 600) return 0;

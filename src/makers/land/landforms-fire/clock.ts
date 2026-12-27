@@ -1,12 +1,10 @@
-// When a geyser plays: known at any time from the seed, with no history to run. Shape after Old Faithful (GSA Today 2013, ABSTRACT; Wikipedia):
-// plays of 1.5 to 5 min, 55 to 120 min apart; a short play spends less heat and is followed by a short wait.
+// source: Old Faithful (GSA Today 2013, Wikipedia)
 import { hash4 } from '../planet-surfaces/core.ts';
-export interface Geyser { seed: number; /** mean time between plays, s */ period: number; /** height of the jet, m */ height: number; /** 0 clockwork .. 1 erratic */ loose: number }
+export interface Geyser { seed: number;   /** mean time between plays, s */ period: number;   /** height of the jet, m */ height: number;   loose: number }
 export const OLD: Geyser = { seed: 3, period: 5100, height: 44, loose: 1 };
 const h = (k: number, s: number) => hash4(k, 17, 5, s) / 4294967296;
 /** Length of play k, s: about a third are short. */
 export const play = (g: Geyser, k: number) => { const u = h(k, g.seed); return (u < 0.33 ? 95 + 60 * h(k, g.seed + 1) : 200 + 90 * h(k, g.seed + 1)) * g.period / 5100; };
-/** Start of play k. The beat is kept by the pipe's steady heat; a short play before it brings it forward, a long one puts it back. */
 export const start = (g: Geyser, k: number) => { const s = g.period / 5100, d = play(g, k - 1) / s; return k * g.period + g.loose * s * ((d < 170 ? -720 : 360) + 700 * (h(k, g.seed + 2) - 0.5)); };
 /** Height of the jet now, m, and the time since this play began (s; negative: still waiting, splashing in the pipe for the last few minutes). */
 export function now(g: Geyser, t: number): { height: number; since: number } {

@@ -1,5 +1,5 @@
 import { BAR_Q, barShape } from '../../../../../../src/makers/galaxy/physics/stellar/bar';
-import { ClusterFrame } from '../../../../../../src/makers/galaxy/subsystems/stars/cluster-frame';
+import { ClusterFrame } from '../../../../../../src/makers/galaxy/subsystems/stars/cluster-frame.gpu';
 import { defaultCamera } from '../../../../../../src/core/camera/state';
 import { VolumeKind } from '../../../../../../src/makers/galaxy/types';
 import { expect, it } from 'vitest';
@@ -30,7 +30,6 @@ const host = { ...PRESETS.spiral, bar: .58, barWidth: .34, armWidth: .14, kpcPer
   nuclearBar: .35, warpStrength: .32, gasFraction: .23, vary: .63, polarRing: .13,
   stellarMixing: .82, discBreakRadius: 2.45, discBreak: .2, warpAngleDeg: 25, ramAngleDeg: 135, polarTiltDeg: 84, ramPressure: .12, companions: .3, enableFractalDust: false, enableHiiNebulae: false };
 
-/** The stars of one galaxy, without its gas: a ring or a wind would make a scene of several, each with a gas model of a second. */
 const alone = (p: ProceduralGalaxyParams) => generateGalaxySplats(p, undefined, { exactBudgetMode: false, starburstGain: 1, dustBudget: p.nDustEmit });
 function catalogue(p: ProceduralGalaxyParams, make: (p: ProceduralGalaxyParams) => { splats: Float32Array } = alone) {
   const {splats: f} = make(p);
@@ -81,7 +80,6 @@ it('advances an association in Myr and extinguishes it before slot reuse', () =>
 
 it('recovers the assigned spheroid mass regardless of the other light pools', () => {
   for (const enableCameraStars of [false, true]) for (const bulge of [.04, .2, .63, .86]) {
-    // A polar ring is a second disc with its part of the light: the share is that of the galaxy it goes round.
     const p = {...host, polarRing: 0, bulge, enableCameraStars};
     let luminosity = 0;
     for (const [key, point] of catalogue(p)) {
@@ -179,7 +177,6 @@ it('retains a faint extended disc beyond a thin-disc truncation', () => {
 
 it('does not create a third harmonic in an axisymmetric field population', () => {
   const disc = catalogue({ ...PRESETS.spiral, bar: 0, arms: 0, armStrength: 0, enableFractalDust: false });
-  // Select the unresolved field lane and measure m=3 in narrow radial bins.
   const bins = Array.from({length: 8}, () => ({ re: 0, im: 0, n: 0 }));
   for (const [key, [x, y]] of disc) {
     if (Math.floor(key / 1e7) !== SplatComponent.DISC || key % 5 !== 3) continue;
@@ -216,7 +213,7 @@ it('gives the bar its measured width, and light at both orbital turning points',
   }
   expect(Math.sqrt(second / inner) / Math.sqrt(s2 / s0)).toBeGreaterThan(.9);
   expect(Math.sqrt(second / inner) / Math.sqrt(s2 / s0)).toBeLessThan(1.1);
-  expect(Math.min(left, right) / total).toBeGreaterThan(.04); // the profile has .046 past .6 at each end
+  expect(Math.min(left, right) / total).toBeGreaterThan(.04);
 });
 
 it('preserves the recent light odds of a disc without a gas model when ageing the underlying disc', () => {
@@ -252,7 +249,6 @@ it('recovers the assigned stellar mass from the packed SSPs', () => {
       light += lr;
     }
     expect(light / p.intrinsicLum1e6LsunR).toBeCloseTo(1, 5);
-    // Allow for binary16 ages and metallicities.
     expect(mass * 1e6 / stellarBudget(p).stellarMass).toBeCloseTo(1, 2);
   }
 });
@@ -306,8 +302,6 @@ it('depletes the unresolved young field inside a strong bar and bends both ends 
   }
 });
 
-// Compact young knots are association member stars, not shrunken
-// diffuse kernels: a kernel standing in for a complex reads as a puff.
 it('keeps resolved young stars and a broad underlying stream just beyond each bar end', () => {
   const p = {...PRESETS.barred, seed: 1269899, barAngleDeg: 0};
   const {splats} = generateProceduralSplats(p);

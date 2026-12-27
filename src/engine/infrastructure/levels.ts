@@ -1,7 +1,7 @@
 import { convert, type Frame, type Vec3 } from '../../core/camera/frames';
 import { Shape } from '../debug-picture/scene';
 import type { SettlementCostReport } from '../settlements/levels';
-import type { Cell, Eye, WorldLevel } from '../world-level';
+import type { Cell, Eye, WorldLevel } from '../level/world';
 import type {
   NetKindId,
   RegionInfrastructure,

@@ -2,16 +2,14 @@
  * What has grown of a region (grown.ts) in few bytes, both ways by one text. Every value goes through a coder that learns, for each field of each record apart, how large its numbers are;
  * most are told as what differs from what is expected: a corner of a plot from that of the plot before it, a point of a line from the way the line runs. Lengths in millimetres.
  */
-import type { P2 } from '../settlements/land/geo.ts';
+import type { Point2 } from '../settlements/land/geo.ts';
 import { area, centre } from '../settlements/land/geo.ts';
 import type { Grown } from './grown';
 
 const TOP = 2 ** 24, ONE = 4096, CLASSES = 42;
 type Step = (p: Uint16Array | null, i: number, bit: number) => number;
-/** A field that is written or read: its value goes in and comes out; when reading what goes in is not looked at. */
 type Field<T> = (step: Step, v: T) => T;
 const fresh = (n: number) => new Uint16Array(n).fill(ONE / 2);
-/** Whole numbers, small ones in few bits; `last`: how large the one before was. */
 function whole(): Field<number> {
   const size = fresh(5 * CLASSES), sign = fresh(3), high = fresh(CLASSES * 4), room = [0, 1, 2, 2, 3, 3, 3, 3, 3, 4]; let last = 0, was = 0;
   return (step, v) => {
@@ -22,12 +20,9 @@ function whole(): Field<number> {
     const s = step(sign, was, v < 0 ? 1 : 0); was = s + 1; return s ? -r : r;
   };
 }
-/** A number to `per` steps of one, told from the one before it. */
 const num = (per = 1): Field<number> => { const f = whole(); let had = 0; return (step, v) => { had += f(step, Math.round((v ?? 0) * per) - had); return had / per; }; };
-/** The same without the one before. */
 const own = (per = 1): Field<number> => { const f = whole(); return (step, v) => f(step, Math.round((v ?? 0) * per)) / per; };
 const yes = (): Field<boolean> => { const f = whole(); return (step, v) => !!f(step, v ? 1 : 0); };
-/** Words, each spelt once; most stand near where the last one stood. */
 const word = (): Field<string> => {
   const at = whole(), long = whole(), sign = fresh(256), list: string[] = [], of = new Map<string, number>(); let had = 0;
   return (step, v) => {
@@ -39,42 +34,36 @@ const word = (): Field<string> => {
 const list = <T>(one: Field<T>): Field<T[]> => { const n = whole(); let had = 0; return (step, v) => { had += n(step, (v?.length ?? 0) - had); const o: T[] = []; for (let i = 0; i < had; i++) o.push(one(step, v?.[i] as T)); return o; }; };
 const record = <T extends object>(fields: { [K in keyof T]?: Field<T[K]> }): Field<T> => { const all = Object.entries(fields) as [keyof T, Field<unknown>][]; return (step, v) => { const o = {} as T; for (const [k, f] of all) o[k] = f(step, v?.[k]) as T[keyof T]; return o; }; };
 const maybe = <T>(one: Field<T>): Field<T | null> => { const f = yes(); return (step, v) => f(step, v != null) ? one(step, v as T) : null; };
-/** Points in the plane. `plot`: a ring like the one before it; else a line that runs on. */
-function points(per: number, plot: boolean): Field<P2[]> {
-  const n = whole(), first = [whole(), whole()], next = [0, 1, 2, 3].map(() => [whole(), whole()]); let had = 0, start: P2 = [0, 0], edge: P2[] = [];
+function points(per: number, plot: boolean): Field<Point2[]> {
+  const n = whole(), first = [whole(), whole()], next = [0, 1, 2, 3].map(() => [whole(), whole()]); let had = 0, start: Point2 = [0, 0], edge: Point2[] = [];
   return (step, v) => {
-    had += n(step, (v?.length ?? 0) - had); const q: P2[] = [];
+    had += n(step, (v?.length ?? 0) - had); const q: Point2[] = [];
     for (let i = 0; i < had; i++) {
       const p = v?.[i], guess = (c: 0 | 1) => !i ? start[c] : plot ? i === 3 && had === 4 ? q[0]![c] + q[2]![c] - q[1]![c] : q[i - 1]![c] + (edge[i]?.[c] ?? 0) : i > 1 ? 2 * q[i - 1]![c] - q[i - 2]![c] : q[0]![c], f = i ? next[plot ? Math.min(i - 1, 3) : i > 1 ? 1 : 0]! : first;
-      q.push(([0, 1] as const).map(c => { const g = guess(c); return g + f[c]!(step, (p ? Math.round(p[c] * per) : 0) - g); }) as unknown as P2);
+      q.push(([0, 1] as const).map(c => { const g = guess(c); return g + f[c]!(step, (p ? Math.round(p[c] * per) : 0) - g); }) as unknown as Point2);
     }
     if (had) { start = q[0]!; edge = q.map((p, i) => i ? [p[0] - q[i - 1]![0], p[1] - q[i - 1]![1]] : [0, 0]); }
     return q.map(p => [p[0] / per, p[1] / per]);
   };
 }
-/** Rings that share their borders: from a corner that is known one mostly goes on to where another ring goes from it. All rings of one field of this kind know each other's corners. */
-function borders(per: number): Field<P2[]> {
-  const n = whole(), way = whole(), first = [whole(), whole()], next = [whole(), whole()], after = new Map<string, P2[]>(), key = (p: P2) => `${p[0]},${p[1]}`; let had = 0, start: P2 = [0, 0];
-  const join = (a: P2, b: P2) => { const k = key(a), l = after.get(k); if (!l) after.set(k, [b]); else if (!l.some(q => q[0] === b[0] && q[1] === b[1])) l.push(b); };
+function borders(per: number): Field<Point2[]> {
+  const n = whole(), way = whole(), first = [whole(), whole()], next = [whole(), whole()], after = new Map<string, Point2[]>(), key = (p: Point2) => `${p[0]},${p[1]}`; let had = 0, start: Point2 = [0, 0];
+  const join = (a: Point2, b: Point2) => { const k = key(a), l = after.get(k); if (!l) after.set(k, [b]); else if (!l.some(q => q[0] === b[0] && q[1] === b[1])) l.push(b); };
   return (step, v) => {
-    had += n(step, (v?.length ?? 0) - had); const q: P2[] = [], V = v?.map(p => p.map(x => Math.round(x * per)) as unknown as P2);
+    had += n(step, (v?.length ?? 0) - had); const q: Point2[] = [], V = v?.map(p => p.map(x => Math.round(x * per)) as unknown as Point2);
     for (let i = 0; i < had; i++) {
       const p = V?.[i], from = q[i - 1], back = q[i - 2], ways = from ? (after.get(key(from)) ?? []).filter(o => !back || o[0] !== back[0] || o[1] !== back[1]) : [];
       if (ways.length) { const at = way(step, p ? ways.findIndex(o => o[0] === p[0] && o[1] === p[1]) + 1 : 0); if (at) { q.push(ways[at - 1]!); continue; } }
-      const f = from ? next : first, g: P2 = !from ? start : back ? [2 * from[0] - back[0], 2 * from[1] - back[1]] : from; q.push(([0, 1] as const).map(c => g[c] + f[c]!(step, (p ? p[c] : 0) - g[c])) as unknown as P2);
+      const f = from ? next : first, g: Point2 = !from ? start : back ? [2 * from[0] - back[0], 2 * from[1] - back[1]] : from; q.push(([0, 1] as const).map(c => g[c] + f[c]!(step, (p ? p[c] : 0) - g[c])) as unknown as Point2);
     }
     if (had) start = q[0]!; q.forEach((p, i) => { const o = q[(i + 1) % had]!; join(p, o); join(o, p); }); return q.map(p => [p[0] / per, p[1] / per]);
   };
 }
-/** Steps of a metre that the kept files are written in: at a hundred, twigs and edges near an eye fell otherwise than their maker had them. */
 export const STEPS = 1000;
-/** The same while a region's fields are made. */
 let LENGTH = STEPS;
-/** Heights or the like along a line, each from the one before, the first by itself. */
 const along = (per: number): Field<number[]> => { const n = whole(), first = whole(), next = whole(); let had = 0; return (step, v) => { had += n(step, (v?.length ?? 0) - had); const o: number[] = []; let q = 0; for (let i = 0; i < had; i++) { q += (i ? next : first)(step, Math.round((v?.[i] ?? 0) * per) - q); o.push(q / per); } return o; }; };
-const at = (): Field<P2> => { const x = num(LENGTH), y = num(LENGTH); return (step, v) => [x(step, v?.[0] as number), y(step, v?.[1] as number)]; };
-/** A line with a height at each point. */
-const deck = (): Field<[number, number, number][]> => { const l = points(LENGTH, false), z = along(LENGTH); return (step, v) => { const p = l(step, v?.map(q => [q[0], q[1]]) as P2[]), h = z(step, v?.map(q => q[2]) as number[]); return p.map((q, i) => [q[0], q[1], h[i]!]); }; };
+const at = (): Field<Point2> => { const x = num(LENGTH), y = num(LENGTH); return (step, v) => [x(step, v?.[0] as number), y(step, v?.[1] as number)]; };
+const deck = (): Field<[number, number, number][]> => { const l = points(LENGTH, false), z = along(LENGTH); return (step, v) => { const p = l(step, v?.map(q => [q[0], q[1]]) as Point2[]), h = z(step, v?.map(q => q[2]) as number[]); return p.map((q, i) => [q[0], q[1], h[i]!]); }; };
 const table = (): Field<Record<string, number>> => { const f = list(record<{ k: string; v: number }>({ k: word(), v: own(1000) })); return (step, v) => Object.fromEntries(f(step, Object.entries(v ?? {}).map(([k, x]) => ({ k, v: x }))).map(e => [e.k, e.v])); };
 
 type Of<K extends keyof Grown> = NonNullable<Grown[K]> extends (infer T)[] ? T : never;
@@ -85,9 +74,8 @@ function region(per: number): Field<Grown> {
   const piece = (deep: boolean): Field<Of<'pieces'>> => {
     const f = record<Of<'pieces'>>({ id: num(), parish: num(), kind: word(), slope: own(FINE), dir: num(FINE), h: num(LENGTH), soil: num(FINE), far: num(10), cleared: num(), hedged: num(), planned: yes(), group: num() } as never), in_ = deep ? null : list(piece(true));
     return (step, v) => {
-      const ring = ring_(step, v?.ring), m = ring.length > 2 ? centre(ring) : [0, 0] as P2, ha = Math.abs(area(ring)) / 1e4, o = f(step, v); o.ring = ring;
-      // Mostly its own middle and its own size.
-      o.c = [0, 1].map(c => m[c]! + about[c]!(step, (v?.c[c] ?? 0) - m[c]!)) as unknown as P2; o.ha = ha + large(step, (v?.ha ?? 0) - ha); o.closes = in_ ? in_(step, v?.closes) : []; return o;
+      const ring = ring_(step, v?.ring), m = ring.length > 2 ? centre(ring) : [0, 0] as Point2, ha = Math.abs(area(ring)) / 1e4, o = f(step, v); o.ring = ring;
+      o.c = [0, 1].map(c => m[c]! + about[c]!(step, (v?.c[c] ?? 0) - m[c]!)) as unknown as Point2; o.ha = ha + large(step, (v?.ha ?? 0) - ha); o.closes = in_ ? in_(step, v?.closes) : []; return o;
     };
   };
   const work = () => record<Of<'works'>>({ id: word(), kind: word(), way: word(), mover: word(), line: deck(), width: num(LENGTH), clear: num(LENGTH), under: along(LENGTH), year: num(), repair: num(FINE), why: word(), need: table() } as never);
@@ -104,7 +92,6 @@ function region(per: number): Field<Grown> {
   } as never);
 }
 const RATE = 5;
-/** `per`: steps of a metre that the file was written in. */
 export function untold(bytes: Uint8Array, per = STEPS): Grown {
   let at = 0, range = 0xffffffff, code = 0; const next = () => bytes[at++] ?? 0; for (let i = 0; i < 4; i++) code = (code * 256 + next()) >>> 0;
   return region(per)((p, i) => {
@@ -115,7 +102,6 @@ export function untold(bytes: Uint8Array, per = STEPS): Grown {
     return bit;
   }, undefined as never);
 }
-/** For the tool that writes such files. */
 export function told(k: Grown, per = STEPS): Uint8Array {
   let out = new Uint8Array(1 << 20), n = 0, low = 0, range = 0xffffffff, cache = 0, held = 1;
   const put = (b: number) => { if (n === out.length) { const o = new Uint8Array(2 * n); o.set(out); out = o; } out[n++] = b; }, shift = () => { if (low < 0xff000000 || low > 0xffffffff) { const carry = low > 0xffffffff ? 1 : 0; let c = cache; do { put(c + carry & 255); c = 255; } while (--held); cache = Math.floor(low / TOP) & 255; } held++; low = low % TOP * 256; };

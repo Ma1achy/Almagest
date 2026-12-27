@@ -11,7 +11,6 @@ for(const [filter, apertures] of Object.entries(radii)) {
   const b=REGISTERED_BANDS.find(b=>b.id==='jwst.miri.'+filter)!;
   const original=b.cruciform, cache=new Map<string,Float32Array>();
   function energy(amplitude:number) {
-    // This standalone calibration process changes only the in-memory band.
     b.cruciform=amplitude;
     const w=b.effectiveWavelengthUm;
     const k=bandKernel(PHYSICAL_CAMERA_PRESETS.jwst_miri,w,.11,255,w,false,w,cache);

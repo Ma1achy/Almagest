@@ -1,22 +1,17 @@
-//! Who stands where, and what each one is doing at time t. All from a seed: nothing is stored between frames.
 use crate::{body::*, coat::*, deer::*, gait::*, m::*, out::*, skin::*};
-/// Heights of the ground: a fine net near the eye, a coarse one round it.
-pub struct Ground { nets: Vec<(f32, f32, f32, usize, Vec<f32>)>, /** Level of open water. */ pub water: Option<f32> }
+pub struct Ground { nets: Vec<(f32, f32, f32, usize, Vec<f32>)>,   pub water: Option<f32> }
 impl Ground {
     pub fn read(path: &str) -> Ground { let b = std::fs::read(path).unwrap(); let f: Vec<f32> = b.chunks(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect(); let mut i = 0; let mut nets = vec![]; while i < f.len() { let n = f[i + 3] as usize; nets.push((f[i], f[i + 1], f[i + 2], n, f[i + 4..i + 4 + n * n].to_vec())); i += 4 + n * n; } Ground { nets, water: None } }
-    /// The ground or the water over it: where a muzzle meets it.
     pub fn top(&self, x: f32, y: f32) -> f32 { self.at(x, y).max(self.water.unwrap_or(-1e9)) }
-    /// Of one net: x0, y0, step, number of rows, heights.
     pub fn of(f: &[f32]) -> Ground { if f.is_empty() { return Ground::flat(); } let n = f[3] as usize; Ground { nets: vec![(f[0], f[1], f[2], n, f[4..4 + n * n].to_vec())], water: None } }
     pub fn flat() -> Ground { Ground { nets: vec![], water: None } }
     pub fn at(&self, x: f32, y: f32) -> f32 { for (x0, y0, d, n, z) in &self.nets { let (u, v) = ((x - x0) / d, (y - y0) / d); if u < 0.0 || v < 0.0 || u >= (*n - 1) as f32 || v >= (*n - 1) as f32 { continue; } let (i, j) = (u as usize, v as usize); let (p, q) = (u - i as f32, v - j as f32); let g = |a: usize, b: usize| z[b * n + a]; return (g(i, j) * (1.0 - p) + g(i + 1, j) * p) * (1.0 - q) + (g(i, j + 1) * (1.0 - p) + g(i + 1, j + 1) * p) * q; } 0.0 }
 }
-/// Four even numbers from a seed and a place in a list.
 pub fn four(seed: f32, k: i32) -> [f32; 4] { let mut r = Rng::new((seed * 977.0) as i64 as u64, k as i64 as u64); [r.u(), r.u(), r.u(), r.u()] }
 #[derive(Clone, Copy, Debug, PartialEq)] pub enum Doing { Alert, Graze, Look, Go(f32) }
 #[derive(Clone, Copy, Debug)] pub enum Who { Doe, Buck, Fawn, Ox, Fox, Wolf, Gazelle, Marmot }
-#[derive(Clone, Debug)] pub struct Actor { pub x: f32, pub y: f32, pub head: f32, pub doing: Doing, pub seed: f32, pub who: Who, pub winter: bool, /** Bearing of what it looks at, in the world. */ pub sees: Option<(f32, f32)>, pub curve: f32 }
-/// Body of one animal: height at the withers in metres, proportions, coat. Spread about 5 % in size and 20 % in pigment (OURS).
+#[derive(Clone, Debug)] pub struct Actor { pub x: f32, pub y: f32, pub head: f32, pub doing: Doing, pub seed: f32, pub who: Who, pub winter: bool,   pub sees: Option<(f32, f32)>, pub curve: f32 }
+/// source: ESTIMATE, 5% size and 20% pigment spread (withers, m)
 pub fn person(a: &Actor) -> (f32, Build, Coat) {
     let r = four(a.seed, 1); let q = four(a.seed, 2); let s = |x: f32, k: f32| 1.0 + (x - 0.5) * 2.0 * k; let mut b = Build { leg: s(r[0], 0.03), neck: s(r[1], 0.05), thick_neck: s(r[2], 0.05), girth: s(r[3], 0.07), belly: 1.0 + 0.18 * q[0], bone: s(q[1], 0.05), muscle: s(q[2], 0.05), head: s(q[3], 0.03), muzzle: s(r[2], 0.04), ear: s(q[1], 0.06), length: s(r[1], 0.03), rump: s(r[0], 0.05), ..Build::ONE };
     let mut c = if a.winter { Coat::WINTER } else { Coat::SUMMER }; let k = s(four(a.seed, 3)[0], 0.20); let e = s(four(a.seed, 3)[1], 0.25); for p in [&mut c.back, &mut c.flank, &mut c.leg, &mut c.neck, &mut c.face] { p.eu *= k * e; p.ph *= k; } c.seed = 1.0 + (a.seed * 7.31) % 50.0; let mut h = 0.90 * s(r[3], 0.05);
@@ -28,12 +23,10 @@ pub fn person(a: &Actor) -> (f32, Build, Coat) {
         Who::Doe => {} Who::Buck => { h *= 1.09; b.thick_neck *= 1.22; b.muscle *= 1.10; b.girth *= 1.05; b.bone *= 1.07; b.head *= 0.98; b.horn = 0.36; } Who::Fawn => { h *= 0.62; b.leg = 1.09; b.head = 1.24; b.muzzle = 0.90; b.ear = 1.18; b.neck = 0.86; b.thick_neck = 0.86; b.girth = 0.90; b.belly = 0.92; b.muscle = 0.88; b.bone = 1.10; b.length = 0.92; b.rump = 0.85; c.spots = 0.9; c.length *= 0.80; } } (h, b, c)
 }
 struct Lane<'a> { g: &'a Ground, x: f32, y: f32, a: f32, c: f32, h: f32 }
-impl Way for Lane<'_> { fn at(&self, s: f32) -> (f32, f32, f32) { // a gentle bend: heading swings by c over some lengths
+impl Way for Lane<'_> { fn at(&self, s: f32) -> (f32, f32, f32) {
         let d = |s: f32| self.a + self.c * (s * 0.35).sin(); let n = 24; let (mut x, mut y) = (self.x / self.h, self.y / self.h); let q = s / n as f32; for i in 0..n { let a = d((i as f32 + 0.5) * q); x += a.cos() * q; y += a.sin() * q; } (x, y, d(s)) }
     fn high(&self, x: f32, y: f32) -> f32 { self.g.at(x * self.h, y * self.h) / self.h } }
-/// Something that happens now and then: 0 outside, a quick rise and fall inside. `every` seconds on average, `long` seconds each.
 fn now_and_then(t: f32, seed: f32, k: i32, every: f32, long: f32) -> f32 { let s = t / every + four(seed, k)[0]; let i = s.floor(); let r = four(seed + i * 0.37, k + 100); let at = r[0] * (1.0 - long / every).max(0.0); let u = ((s - i) - at) * every / long; if r[1] < 0.75 && u > 0.0 && u < 1.0 { let q = 1.0 - (2.0 * u - 1.0).powi(2); q * q } else { 0.0 } }
-/// Slow wander between set values, held still most of the time: heads move in quick turns and long looks.
 fn hold(t: f32, seed: f32, k: i32, every: f32) -> f32 { let s = t / every + four(seed, k)[0] * 7.0; let i = s.floor(); let v = |i: f32| four(seed + i * 0.71, k + 200)[2] * 2.0 - 1.0; let u = ((s - i) * every / 0.7).min(1.0); let e = u * u * (3.0 - 2.0 * u); v(i - 1.0) + (v(i) - v(i - 1.0)) * e }
 /// Pose at time t (seconds), and the place of the body in units of its height.
 pub fn act(p: &Plan, a: &Actor, g: &Ground, h: f32, t: f32, grav: f32) -> (Pose, M) {
@@ -41,7 +34,6 @@ pub fn act(p: &Plan, a: &Actor, g: &Ground, h: f32, t: f32, grav: f32) -> (Pose,
     if let Doing::Go(v) = a.doing { let st = stride(v / (grav * h).sqrt()); let r = moving(p, &st, &lane, t * (grav / h).sqrt(), four(a.seed, 5)[0]); q = r.0; m = r.1; q.tail_side = 0.0; if v > 4.0 { q.tail = 1.1; } }
     else {
         q = Pose::stand(p); let r = four(a.seed, 6); let s = four(a.seed, 7); let graze = a.doing == Doing::Graze; m = hang(&turn_z(a.head), V::all(0.0), V(a.x / h, a.y / h, g.at(a.x, a.y) / h)); let back = m.inv();
-        // no animal stands square: each foot a little out of line, one hind leg eased
         let ease = if r[3] < 0.5 { 2 } else { 3 }; let slack = if graze { 0.0 } else { 1.0 }; for i in 0..4 { let u = four(a.seed, 10 + i as i32); let pair = 0.10 * (four(a.seed, 9)[(i / 2) as usize] - 0.5); let mut dx = 0.06 * (u[0] - 0.5) + if i & 1 == 0 { 1.0 } else { -1.0 } * (pair + 0.045 * pair.signum()); if graze && i < 2 { dx = if (i == 0) == (r[0] < 0.5) { 0.16 + 0.05 * u[0] } else { -0.05 - 0.05 * u[0] }; } if i == ease { dx += 0.05 * slack; } let dy = 0.03 * (u[1] - 0.5) + if graze && i < 2 { if i == 0 { 0.03 } else { -0.03 } } else { 0.0 }; let f = toe(p, i) + V(dx, dy, 0.0); let w = m.pt(f); let z = g.at(w.0 * h, w.1 * h) / h; let l = back.pt(V(w.0, w.1, z)); q.feet[i].toe = l; if i == ease { q.feet[i].heel = 0.30 * slack; q.feet[i].sink = -0.05; } else { q.feet[i].sink = 0.05; } }
         let sway = 0.010 * noise(V(t * 0.21, a.seed, 3.0)); let side = if ease == 2 { -1.0 } else { 1.0 }; q.root = V(0.0, side * -0.012 * slack + sway, 0.0); q.roll = -side * 0.045 * slack; q.breath = 0.5 + 0.5 * (t * 6.2831853 / 3.2 + r[1] * 6.0).sin();
         let zf = 0.5 * (q.feet[0].toe.2 + q.feet[1].toe.2); let zh = 0.5 * (q.feet[2].toe.2 + q.feet[3].toe.2); q.pitch = ((zf - zh) / 0.84).atan() - if graze { 0.045 } else { 0.0 }; q.root.2 = zh - 0.010; let turn = hold(t, a.seed, 20, 5.0); q.bend = 0.10 * (s[0] - 0.5) + 0.06 * turn;
@@ -52,20 +44,19 @@ pub fn act(p: &Plan, a: &Actor, g: &Ground, h: f32, t: f32, grav: f32) -> (Pose,
         for i in 0..2 { let f = now_and_then(t, a.seed, 31 + i as i32, 2.6, 0.32); let w = 0.5 + 0.5 * hold(t, a.seed, 35 + i as i32, 2.9); q.ear[i] = if a.doing == Doing::Alert { (0.10 * w + 0.5 * f, 0.0) } else { (0.15 + 0.65 * w + 0.4 * f, 0.10 + 0.35 * f) }; }
     }
     let (z0, p0) = (q.root.2, q.pitch); let most = if let Doing::Go(v) = a.doing { if v / (grav * h).sqrt() > 1.4 { 0.025 } else { 0.06 } } else { 0.14 };
-    for _ in 0..4 { let sh = bones(p, &q).1; let f = sh[0].max(sh[1]); let r = sh[2].max(sh[3]); if f.max(r) < 0.002 { break; } q.root.2 -= 1.1 * (r + 0.25 * f); q.pitch -= 0.9 * (f - r) / 0.84; q.root.2 = q.root.2.max(z0 - most); q.pitch = q.pitch.max(p0 - most * 0.9).min(p0 + most * 0.9); } // a leg that falls short lets the trunk down on its side
+    for _ in 0..4 { let sh = bones(p, &q).1; let f = sh[0].max(sh[1]); let r = sh[2].max(sh[3]); if f.max(r) < 0.002 { break; } q.root.2 -= 1.1 * (r + 0.25 * f); q.pitch -= 0.9 * (f - r) / 0.84; q.root.2 = q.root.2.max(z0 - most); q.pitch = q.pitch.max(p0 - most * 0.9).min(p0 + most * 0.9); }
     (q, m)
 }
 /// One animal as triangles and hair. px: size of a picture point at the animal, metres. e: error allowed on screen (1 = one point).
 pub fn draw(a: &Actor, g: &Ground, t: f32, px: f32, e: f32, k: &mut Pack, mt: &Mats) -> (usize, usize) {
     let (h, bd, c) = person(a); let p = Plan::deer(&bd); let rest = Body::rest(&p); let u = px * e / h; let cell = (u * 3.0).max(0.007).min(0.060); let fine = if u < 0.0009 { 3 } else if u < 0.003 { 2 } else if u < 0.008 { 1 } else { 0 }; let far = px * e / h; if far > 0.016 { return afar(a, &p, &c, h, g, t, far, k, mt); } let s = grow(&rest, cell, fine); let c = Coat { length: c.length * 0.9 / h, ..c }; let sp = dress(&p, &c, &s);
-    let (q, m) = act(&p, a, g, h, t, 9.81); let (b, short) = bones(&p, &q); if short.iter().any(|x| *x > 0.02) { eprintln!("seed {} leg short {short:?}", a.seed); } let b = Body::new(&p, b); let (v, n) = s.posed(&b, cell); let mut o = Geo::default(); // below about a hair's reach on screen the coat is a colour and a thickness of the skin
+    let (q, m) = act(&p, a, g, h, t, 9.81); let (b, short) = bones(&p, &q); if short.iter().any(|x| *x > 0.02) { eprintln!("seed {} leg short {short:?}", a.seed); } let b = Body::new(&p, b); let (v, n) = s.posed(&b, cell); let mut o = Geo::default();
     let bald = px * e / h > 0.011; for j in 0..v.len() { o.vert(if bald { v[j] + n[j] * (sp[j].len * (0.10 + 0.6 * sp[j].lift)) } else { v[j] }, n[j], [0.0; 2], tint(sp[j].pig) * if bald { 0.81 } else { 0.8 }); }
     for t in &s.f { let st = t.map(|x| sp[x as usize].stuff); let w = |x: Stuff| st.iter().filter(|q| **q == x).count() > 1; o.tri(t[0], t[1], t[2], if w(Stuff::Nose) { mt.nose } else if w(Stuff::Hoof) { mt.hoof } else if w(Stuff::Rim) { mt.rim } else { mt.skin }); }
     let wide = (0.42 * px * e / h).max(0.00020); let mut hr = if bald { vec![] } else { hairs(&p, &c, &s, &sp, &v, &n, wide, 5.0) }; extras(&p, &c, &b, &q, mt, &mut o, &mut hr, wide, 4.0);
     let big = M([h, 0.0, 0.0, 0.0, 0.0, h, 0.0, 0.0, 0.0, 0.0, h, 0.0]); let place = join(&big, &m); for f in &q.feet { let w = m.pt(f.toe + V(-0.03, 0.0, 0.0)); if w.2 * h < g.at(w.0 * h, w.1 * h) + 0.03 { k.press.push(V(w.0 * h, w.1 * h, 0.105 * h)); } } let i = k.geo.len() as u32; let r = (o.f.len(), hr.len()); if bald { hr.clear(); } k.geo.push(o); k.put.push((false, i, place)); let f = k.fur.len() as u32; if !hr.is_empty() { k.fur.push(hr); k.put.push((true, f, place)); } r
 }
 pub const FEATHERED: [&str; 7] = ["pigeon", "buzzard", "duck", "drake", "butterfly", "midges", "goose"];
-/// The far form: some hundreds of triangles, then about a hundred and fifty, ears as two leaves. Coat thickness is added so the outline keeps its size.
 fn afar(a: &Actor, p: &Plan, c: &Coat, h: f32, g: &Ground, t: f32, far: f32, k: &mut Pack, mt: &Mats) -> (usize, usize) { let (sides, step) = if far < 0.05 { (6, 3) } else { (5, 5) }; let (q, m) = act(p, a, g, h, t, 9.81); let b = Body::new(p, bones(p, &q).0); let len = c.length * 0.9 / h; let (v, r, n, f, tag) = simple(&b, &Body::rest(p), sides, step, len * 0.20); let rn = normals(&r, &f); let mut o = Geo::default(); let c = Coat { length: len, ..*c }; for i in 0..v.len() { let flip = if (r[i] - V(r[i].0, 0.0, 0.75)).dot(rn[i]) < 0.0 && tag[i] == 0 { -1.0 } else { 1.0 }; let s = spot(p, &c, r[i], rn[i] * flip, tag[i]); o.vert(v[i], n[i], [0.0; 2], tint(s.pig) * 0.81); } for x in &f { o.tri(x[0], x[1], x[2], mt.skin); }
     let hm = &b.bones[HEAD as usize]; for s in [1.0f32, -1.0] { let e = p.ear_root; let l = p.ear_len / p.head; let at = |u: f32, y: f32, z: f32| hm.pt(p.head_at(e.0 + u * l, (e.1 + y * l) * s, e.2 + z * l)); let c = tint(c.face) * 0.8; let i = [at(0.0, 0.0, 0.0), at(0.12, 0.42, 0.48), at(-0.25, 0.68, 0.62), at(-0.30, 0.30, 0.45)].map(|x| o.vert(x, V(0.0, 0.0, 1.0), [0.0; 2], c)); o.tri(i[0], i[1], i[2], mt.skin); o.tri(i[0], i[2], i[3], mt.skin); }
     let place = join(&M([h, 0.0, 0.0, 0.0, 0.0, h, 0.0, 0.0, 0.0, 0.0, h, 0.0]), &m); let r = (o.f.len(), 0); k.geo.push(o); k.put.push((false, k.geo.len() as u32 - 1, place)); r }

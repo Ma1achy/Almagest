@@ -1,6 +1,6 @@
 import { hourAngleAt, summerAt } from '../sun';
 import { stream } from '../../../core/stream/index';
-import type { V3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/light/sunlight';
 import { seconds, steps, window, type Moment } from '../../../universe/time/clock';
 import { giantWeatherAt } from '../giants';
 import {
@@ -54,9 +54,9 @@ export interface WindOptions {
 }
 
 export interface WindSample {
-  readonly velocityMS: V3;
-  readonly meanMS: V3;
-  readonly gustMS: V3;
+  readonly velocityMS: Vector3;
+  readonly meanMS: Vector3;
+  readonly gustMS: Vector3;
   readonly eastMS: number;
   readonly northMS: number;
   readonly upMS: number;
@@ -74,7 +74,7 @@ export interface WindSample {
 }
 
 export interface CloudWindView {
-  readonly velocityMS: V3;
+  readonly velocityMS: Vector3;
   readonly eastMS: number;
   readonly northMS: number;
   readonly upMS: number;
@@ -99,13 +99,13 @@ export interface SandWindView {
 }
 
 export interface PlantWindView {
-  readonly instantMS: V3;
-  readonly feltMS: V3;
-  readonly vogelPushMS: V3;
+  readonly instantMS: Vector3;
+  readonly feltMS: Vector3;
+  readonly vogelPushMS: Vector3;
 }
 
 export interface ParticleWindView {
-  readonly velocityMS: V3;
+  readonly velocityMS: Vector3;
   readonly speedMS: number;
   readonly upMS: number;
 }
@@ -161,7 +161,7 @@ export function kaimalBandVariance(lambdaLowM: number, lambdaHighM: number, alti
   return Math.max(0, cdf(lambdaLowM) - cdf(lambdaHighM));
 }
 
-function synopticWaveWind(world: WeatherWorld, dir: V3, moment: Moment): V3 {
+function synopticWaveWind(world: WeatherWorld, dir: Vector3, moment: Moment): Vector3 {
   const rd = rossbyRadiusM(world);
   const beltRad = hadleyEdgeRad(world);
   const latScale = Math.abs(Math.asin(clampValue(dir[2], -1, 1))) / beltRad;
@@ -196,7 +196,7 @@ function synopticWaveWind(world: WeatherWorld, dir: V3, moment: Moment): V3 {
   return [vx, vy, vz];
 }
 
-function jetStreamAloftMS(world: WeatherWorld, dir: V3, altitudeM: number, moment: Moment): V3 {
+function jetStreamAloftMS(world: WeatherWorld, dir: Vector3, altitudeM: number, moment: Moment): Vector3 {
   const sinLat = clampValue(dir[2], -1, 1);
   const absLatDeg = Math.asin(Math.abs(sinLat)) * (180 / Math.PI);
   const belt = smoothRange(22, 34, absLatDeg) * smoothRange(78, 62, absLatDeg);
@@ -213,16 +213,16 @@ function jetStreamAloftMS(world: WeatherWorld, dir: V3, altitudeM: number, momen
 
 function turbulentGustAt(
   world: WeatherWorld,
-  dir: V3,
+  dir: Vector3,
   altitudeM: number,
   moment: Moment,
-  meanVelMS: V3,
+  meanVelMS: Vector3,
   frictionSpeedMS: number,
   invObukhovM: number,
   mixedDepthM: number,
   detailM: number,
   includeVertical: boolean,
-): { gustMS: V3; unresolvedRmsMS: number } {
+): { gustMS: Vector3; unresolvedRmsMS: number } {
   const speed = Math.hypot(meanVelMS[0], meanVelMS[1], meanVelMS[2]);
   const safeZ = Math.max(altitudeM, 2);
   const heatFactor = invObukhovM < 0
@@ -286,7 +286,7 @@ function turbulentGustAt(
 export function windAt(
   world: WeatherWorld,
   climate: ClimateMean,
-  dir: V3,
+  dir: Vector3,
   altitudeM: number,
   moment: Moment,
   options: WindOptions = {},
@@ -306,8 +306,8 @@ export function windAt(
     const mixedDepthM = 4000;
     const gustOut = includeGusts
       ? turbulentGustAt(world, d, altitudeM, moment, giant.windTangentMS, frictionSpeedMS, 0, mixedDepthM, detailM, options.includeVerticalGust ?? false)
-      : { gustMS: [0, 0, 0] as V3, unresolvedRmsMS: frictionSpeedMS * 1.4 };
-    const total: V3 = [
+      : { gustMS: [0, 0, 0] as Vector3, unresolvedRmsMS: frictionSpeedMS * 1.4 };
+    const total: Vector3 = [
       giant.windTangentMS[0] + gustOut.gustMS[0] + d[0] * giant.verticalWindMS,
       giant.windTangentMS[1] + gustOut.gustMS[1] + d[1] * giant.verticalWindMS,
       giant.windTangentMS[2] + gustOut.gustMS[2] + d[2] * giant.verticalWindMS,
@@ -346,10 +346,10 @@ export function windAt(
 
   const frontShiftTan = front.coldFrontLift > 0.01
     ? eastNorthToTangent(d, 2.5 * world.sky.spinWay * front.coldFrontLift, -4.5 * Math.sign(d[2] || 1) * front.coldFrontLift)
-    : ([0, 0, 0] as V3);
+    : ([0, 0, 0] as Vector3);
 
   const coastalBand = 4 * climateSample.inlandShare * (1 - climateSample.inlandShare);
-  let breezeTan: V3 = [0, 0, 0];
+  let breezeTan: Vector3 = [0, 0, 0];
   if (coastalBand > 0.05 && !world.sky.locked) {
     const breezeWave = Math.cos(hourAngleAt(world, d, moment) - BREEZE_AFTER_NOON_RAD);
     const cosLat = Math.sqrt(Math.max(0, 1 - d[2] * d[2]));
@@ -398,7 +398,7 @@ export function windAt(
   const cosTurn = Math.cos(ekmanTurnRad);
   const sinTurn = Math.sin(ekmanTurnRad);
   const crossDir = cross3(d, wind10Tan);
-  const turnedMean: V3 = [
+  const turnedMean: Vector3 = [
     profileRatio * (wind10Tan[0] * cosTurn + crossDir[0] * sinTurn),
     profileRatio * (wind10Tan[1] * cosTurn + crossDir[1] * sinTurn),
     profileRatio * (wind10Tan[2] * cosTurn + crossDir[2] * sinTurn),
@@ -429,9 +429,9 @@ export function windAt(
       detailM,
       options.includeVerticalGust ?? false,
     )
-    : { gustMS: [0, 0, 0] as V3, unresolvedRmsMS: frictionSpeedMS * 2.1 };
+    : { gustMS: [0, 0, 0] as Vector3, unresolvedRmsMS: frictionSpeedMS * 2.1 };
 
-  const velocityMS: V3 = [
+  const velocityMS: Vector3 = [
     meanTan[0] + gustOut.gustMS[0] + d[0] * upMS,
     meanTan[1] + gustOut.gustMS[1] + d[1] * upMS,
     meanTan[2] + gustOut.gustMS[2] + d[2] * upMS,
@@ -511,7 +511,7 @@ export function windForSand(
 export function windForPlants(
   sample: WindSample,
   worldSeed: number,
-  localPosM: V3,
+  localPosM: Vector3,
   canopyHeightM: number,
   naturalFreqHz: number,
   dampingRatio: number,
@@ -520,10 +520,10 @@ export function windForPlants(
   // source: Kaimal spectral wave sum & harmonic spring transfer function (fauna/motion/core/src/wind.rs)
   const meanSpeed = Math.hypot(sample.meanMS[0], sample.meanMS[1], sample.meanMS[2]);
   const safeSpeed = Math.max(meanSpeed, 0.25);
-  const forward: V3 = meanSpeed > 1e-4
+  const forward: Vector3 = meanSpeed > 1e-4
     ? [sample.meanMS[0] / meanSpeed, sample.meanMS[1] / meanSpeed, sample.meanMS[2] / meanSpeed]
     : [1, 0, 0];
-  const refUp: V3 = Math.abs(forward[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+  const refUp: Vector3 = Math.abs(forward[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
   const side = unit3(cross3(refUp, forward));
   const waveCount = 16;
   const topLambda = 320;
@@ -531,9 +531,9 @@ export function windForPlants(
   const rootSeed = stream(worldSeed, 'weather.plant.waves', 0);
 
   let energySum = 0;
-  const waveK: V3[] = [];
+  const waveK: Vector3[] = [];
   const waveOmega: number[] = [];
-  const waveAmp: V3[] = [];
+  const waveAmp: Vector3[] = [];
   const wavePhase: number[] = [];
 
   for (let i = 0; i < waveCount; i++) {
@@ -549,7 +549,7 @@ export function windForPlants(
     const skew = 0.55 * (2 * drawUnit(rootSeed, 100 + i) - 1) * (1 + 0.5 * u);
     const cosS = Math.cos(skew);
     const sinS = Math.sin(skew);
-    const dirK: V3 = [
+    const dirK: Vector3 = [
       forward[0] * cosS + side[0] * sinS,
       forward[1] * cosS + side[1] * sinS,
       forward[2] * cosS + side[2] * sinS,

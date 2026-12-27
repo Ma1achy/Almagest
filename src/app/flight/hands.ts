@@ -1,7 +1,6 @@
-/** The browser's keys, pointer and fingers on the bare page, and what the page offers of places. Fetched after the first picture. */
 import type { BareSession } from '../../session/index';
 import { listenKeys, listenPointer } from '../../ui/controls/browser';
-import { DT, Hands } from '../../ui/controls/hands';
+import { STEP_SECONDS, Hands } from '../../ui/controls/hands';
 import { Layout } from '../../ui/controls/names';
 import { Profile } from '../../ui/controls/profile';
 import type { bareControls } from '../views/controls';
@@ -31,7 +30,6 @@ export function bareHands(session: BareSession, canvas: HTMLCanvasElement, { bar
 
   const box = new PanelBox(), handles = new Handles(bar, session.viewing, () => { session.markDirty(); });
   let written = '';
-  /** The key of the view that is on, written anew when it changes. */
   const legend = () => {
     const readings = session.look?.readings() ?? [], [main] = readings;
     box.show(main?.label ?? '', main?.panel);
@@ -59,7 +57,6 @@ export function bareHands(session: BareSession, canvas: HTMLCanvasElement, { bar
     if (key !== listed) {
       listed = key;
       const grounded = new Set(travel.grounded.map(b => b.id));
-      // Worlds one can land on come first.
       const order = [...travel.targets].sort((a, b) => Number(grounded.has(b.id)) - Number(grounded.has(a.id)));
       bodies.replaceChildren(new Option('System', ''), ...order.map(b => new Option(grounded.has(b.id) ? b.name + ' (ground)' : b.name, b.id)));
     }
@@ -68,9 +65,8 @@ export function bareHands(session: BareSession, canvas: HTMLCanvasElement, { bar
 
   return {
     steer,
-    /** All steps of the hands up to this frame. */
     frame(now: number) {
-      hands.frame(now, said => { if (!muted()) steer.take(said, DT); });
+      hands.frame(now, said => { if (!muted()) steer.take(said, STEP_SECONDS); });
       if (steer.moving) session.markDirty();
       refresh();
       legend();

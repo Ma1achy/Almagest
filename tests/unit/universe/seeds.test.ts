@@ -4,7 +4,6 @@ import { hashCell } from '../../../src/universe/noise';
 
 /** Seeds next to one another, a thousand apart (which repeated each other's draws before 24 December 2026), at the ends, and from words. */
 const SEEDS = [1, 2, 3, 1000, 1001, 1002, 2001, 3001, 41001, 2 ** 31 - 1, 2 ** 31 - 1001, ...['rainy tuesday', 'seven grey kettles', 'a', 'b'].map(w => universeOf(w)!)];
-/** All that hosts.ts asks for: three rungs for each level of tiles, and the draws by law from 200 on. */
 const FAMILIES = [...Array.from({ length: 48 }, (_, i) => i - 4), ...Array.from({ length: 48 }, (_, i) => 196 + i)];
 const key = (n: { hi: number; lo: number }) => n.hi * 2 ** 21 + (n.lo >>> 11);
 

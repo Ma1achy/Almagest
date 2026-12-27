@@ -4,9 +4,9 @@ import { expect, it } from 'vitest';
 import { columnsSoon, flatOf, kindOf, heatOf } from '../../../../../src/kinds/planet/giants/look';
 import { ACROSS, DOWN, PHASES, seen, soft, tile, type Columns, LIGHT, TILES } from '../../../../../src/kinds/planet/giants/columns';
 import { KINDS } from '../../../../../src/kinds/planet/giants/kinds';
-import { LAM } from '../../../../../src/kinds/ring/systems';
+import { LAM } from '../../../../../src/engine/light/visible-bands';
 import { livingPart } from '../../../../../src/kinds/planet/living/compose';
-import { WORLDS } from '../../../../../src/kinds/planet/living/record';
+import { WORLDS } from '../../../../../src/engine/worlds/living/record';
 import XYZ from '../../../../giants/xyz.json';
 
 type Row = [cloud: number, dye: number, star: number, eye: number, between: number, X: number, Y: number, Z: number];
@@ -16,7 +16,6 @@ const tilesOf = (c: Columns[string], channels: readonly (readonly number[])[]) =
 it.each(Object.keys(old.seen))('of %s stands within .003 of a white face turned to the star, and within .03 at the thin edge of a crescent', async k => {
   const c = (await columnsSoon())[k]!, tiles = tilesOf(c, XYZ); let far = 0, edge = 0, sum = 0, all = 0; expect([c.depths, c.dyes]).toEqual([KINDS[k as 'saturn'].depths.length, KINDS[k as 'saturn'].dyes.length]);
   for (const [cloud, dye, star, eye, between, ...xyz] of old.seen[k]!) seen(tiles, c, cloud, dye, star, eye, between).forEach((v, i) => { const d = Math.abs(v - xyz[i]!); if (between < Math.cos(135 * Math.PI / 180) && eye < .25) edge = Math.max(edge, d); else far = Math.max(far, d); sum += Math.abs(v - xyz[i]!); all += xyz[i]!; });
-  // The tiles are half as fine as the old table (80 by 32, as its own plan has it): only grazing light from behind changes faster than that.
   expect(far).toBeLessThan(.003); expect(edge).toBeLessThan(.03); expect(sum / all).toBeLessThan(.01);
 });
 it('with its last steps of colour has X, Y and Z just as views.py gives them, at every place of every column', async () => {

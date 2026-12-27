@@ -1,4 +1,4 @@
-import type { V3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/light/sunlight';
 import { rate, seconds, window, type Moment } from '../../universe/time/clock';
 import { sin } from '../../universe/det';
 import { places, turnOf } from '../../universe/systems/orbits/orbit';
@@ -8,7 +8,7 @@ import { MOST_TOLD, overlaps, type Happening, type HappeningLaw, type Span, type
 export interface SkyOf { readonly address: string; readonly system: StarSystem; readonly world: Body }
 
 const GOLDEN = BigInt(Math.round(0.3819660112501051 * 2 ** 40)), PARTS = 40n, FINE = 60, HALVINGS = 48;
-const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len = (a: V3) => Math.sqrt(dot(a, a));
+const sub = (a: Vector3, b: Vector3): Vector3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len = (a: Vector3) => Math.sqrt(dot(a, a));
 const part = (length: bigint) => length * GOLDEN >> PARTS;
 
 export function lowestIn(f: (t: Moment) => number, from: Moment, to: Moment): Moment {
@@ -38,9 +38,9 @@ const everyStep = (periodS: number): bigint => (1n << 160n) / (rate(periodS) * B
 const roundsOf = (span: Span, every: bigint) => Number((span.to - span.from) / every);
 
 // source: the ground's axes are the body's own with the middle one turned about (engine/worlds/system/index.ts, rows of `spheres`).
-export function upAt(system: StarSystem, world: Body, onGround: V3, t: Moment): V3 {
+export function upAt(system: StarSystem, world: Body, onGround: Vector3, t: Moment): Vector3 {
   const [x, y, pole] = turnOf(system, world, t);
-  return [0, 1, 2].map(k => x[k]! * onGround[0] - y[k]! * onGround[1] + pole[k]! * onGround[2]) as V3;
+  return [0, 1, 2].map(k => x[k]! * onGround[0] - y[k]! * onGround[1] + pole[k]! * onGround[2]) as Vector3;
 }
 
 interface Disc { readonly sine: number; readonly cosine: number }
@@ -52,10 +52,10 @@ function angleOf({ sine, cosine }: Disc): number {
   return cosine < 0 ? Math.PI - low : low;
 }
 interface Sight { readonly gap: number; readonly apart: Disc; readonly sun: Disc; readonly cover: Disc; readonly own: Disc }
-function sightOf({ system, world }: SkyOf, sun: Body, cover: Body, t: Moment, onGround?: V3): Sight {
-  const all = places(system, t), middle = all.get(world.id)!, up = onGround && upAt(system, world, onGround, t), eye = up ? middle.map((x, k) => x + world.radius * up[k]!) as V3 : middle;
+function sightOf({ system, world }: SkyOf, sun: Body, cover: Body, t: Moment, onGround?: Vector3): Sight {
+  const all = places(system, t), middle = all.get(world.id)!, up = onGround && upAt(system, world, onGround, t), eye = up ? middle.map((x, k) => x + world.radius * up[k]!) as Vector3 : middle;
   const toSun = sub(all.get(sun.id)!, eye), toCover = sub(all.get(cover.id)!, eye), sunM = len(toSun), coverM = len(toCover), cosine = dot(toSun, toCover) / (sunM * coverM);
-  const across: V3 = [toSun[1] * toCover[2] - toSun[2] * toCover[1], toSun[2] * toCover[0] - toSun[0] * toCover[2], toSun[0] * toCover[1] - toSun[1] * toCover[0]];
+  const across: Vector3 = [toSun[1] * toCover[2] - toSun[2] * toCover[1], toSun[2] * toCover[0] - toSun[0] * toCover[2], toSun[0] * toCover[1] - toSun[1] * toCover[0]];
   const sunDisc = discOf(sun.radius, sunM), coverDisc = discOf(cover.radius, coverM), own = onGround ? { sine: 0, cosine: 1 } : discOf(world.radius, coverM);
   return { gap: both(both(sunDisc, coverDisc), own).cosine - cosine, apart: { sine: len(across) / (sunM * coverM), cosine }, sun: sunDisc, cover: coverDisc, own };
 }
@@ -100,7 +100,7 @@ export function eclipses(of: SkyOf): HappeningLaw {
 
 // source: Newton 1687: height of a sea in balance with the pull of a mass far off, (m / M) R^4 / d^3 (3 cos^2 z - 1) / 2; coasts and the sea's own swing are not in it.
 export const pullsOn = (world: Body, b: Body): boolean => b.id !== world.id && (b.kind === 'star' || b.about === world.id || world.about === b.id);
-export function balancedTideM({ system, world }: SkyOf, onGround: V3, t: Moment): number {
+export function balancedTideM({ system, world }: SkyOf, onGround: Vector3, t: Moment): number {
   const all = places(system, t), middle = all.get(world.id)!, up = upAt(system, world, onGround, t);
   return system.bodies.reduce((sum, b) => {
     if (!pullsOn(world, b)) return sum;

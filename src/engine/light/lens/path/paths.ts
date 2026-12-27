@@ -9,7 +9,6 @@ export function paths(r0: number, n = 256, half = 128, crowd = 12): { table: Flo
     let y: [number, number] = [u0, Math.cos(turn) / b], swept = 0;
     for (let i = 0; i < 6000; i++) { const z = go(y, 0.01); if (z[0] <= 0) { swept += 0.01 * y[0] / (y[0] - z[0]); break; } if (z[0] >= 0.495) { swept += 0.01 * (0.495 - y[0]) / (z[0] - y[0]); break; } swept += 0.01; y = z; }
     all[j] = swept; const piece = swept / (n - 1); y = [u0, Math.cos(turn) / b]; let t = -r0;
-    // how the path moves with its impact parameter at the same angle: q = du/db, by its own equation along the path
     const c0 = Math.cos(turn); let q0 = 0, q1 = -(c0 / b ** 2 + Math.sign(c0) * (lapse / r0) ** 2 / Math.max(Math.abs(c0), 1e-6));
     for (let c = 0; c < n; c++) {
       table.set([b * y[0], b * y[1], Math.min(Math.max(t, -1e3), 1e3), b * b * q0], 4 * (j * n + c));

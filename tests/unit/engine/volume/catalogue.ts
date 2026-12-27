@@ -1,8 +1,6 @@
 import { expect } from 'vitest';
 import { metaArchetype, SplatArchetype, VolumeKind, withArchetype, Word } from '../../../../src/makers/galaxy/types';
 
-// Compare every pre-migration byte except the two repurposed catalogue
-// tags. Fail if a legacy diffuse record escapes the procedural writer.
 export function legacyCatalogueBytes(data: Float32Array): Float32Array {
   const copy = new Uint32Array(data.buffer, data.byteOffset, data.length).slice();
   const legacy = [SplatArchetype.DIFFUSE_STELLAR, SplatArchetype.STAR_CLUSTER];

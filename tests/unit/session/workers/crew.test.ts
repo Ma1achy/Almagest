@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import type { CrewCall, CrewReply } from '../../../../src/engine/crew';
+import type { CrewCall, CrewReply } from '../../../../src/engine/jobs/crew';
 import { planetPlan } from '../../../../src/kinds/planet/requests';
-import { WORLDS } from '../../../../src/kinds/planet/living/record';
+import { WORLDS } from '../../../../src/engine/worlds/living/record';
 
 afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); });
 
@@ -15,7 +15,6 @@ it('knows in the page\'s own workers what the ground of a world with weather nee
   };
   const answer = await ask('globe', { planet: WORLDS.wet, radiusM: 6.2e6 });
   expect('made' in answer && Object.keys(answer.made)).toEqual(['globe', 'weather']);
-  // What the page's ground, flights and fields ask of a planet; clouds, seas and rivers belong to the photograph.
   for (const job of ['page', 'patch', 'deep', 'held', 'globe', 'weather']) {
     const reply = await ask(job, null);
     if ('error' in reply) expect(reply.error).not.toMatch(/No job/);

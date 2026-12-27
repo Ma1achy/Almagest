@@ -9,7 +9,7 @@ import { GalaxyPotential } from '../../src/makers/galaxy/physics/potential';
 import { params } from '../../src/makers/galaxy/physics/data/params';
 
 const source = join(__dirname, 'hll.cpp');
-const maker = readFileSync(join(__dirname, 'roberts-table.ts'), 'utf8').replace(/^import .*\n/gm, '');
+const maker = readFileSync(join(__dirname, 'roberts-table.ts'), 'utf8').replace(/^(?:import |\s*\/\/).*\n/gm, '');
 const sha256 = createHash('sha256').update(maker)
   .update(readFileSync(source)).digest('hex');
 const exe = join(mkdtempSync(join(tmpdir(), 'roberts-')), 'hll');
@@ -26,8 +26,6 @@ for (const p of [PRESETS.spiral, PRESETS.edge_on, PRESETS.barred]) {
 const axes = [log(.25, 8, 24), log(.02, .4, 12), [.5, 1, 1.5], [.15, .3, .5],
   log(Math.min(...span), Math.max(...span), 6)];
 const jobs = [];
-// omega = Omega L/c, so v_c/c = omega m / (2 pi sin i).
-// Reference m=2. At runtime rescale Qs by m/2 at fixed omega.
 for (const mach of axes[0]!) for (const q of axes[1]!) for (const gamma of axes[2]!)
   for (const sin of axes[3]!) for (const omega of axes[4]!)
     jobs.push([mach, q * 2 * (omega / (2 * Math.PI * sin)) ** 2, gamma, omega]);

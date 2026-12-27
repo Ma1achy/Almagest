@@ -1,4 +1,4 @@
-/** The accepted gas field, as it stood in f69cebb74 (see ../index.ts). Used through makers/galaxy/physics/gas/field.ts. */
+// source: commit f69cebb74
 import { params as p } from '../params';
 import type { GalaxyPotential } from '../../physics/potential';
 import type { AnalyticDiscGas } from '../../physics/gas/field';
@@ -37,12 +37,6 @@ function normalise(a: Float64Array) {
   for (let i = 0; i < a.length; i++) a[i]! /= mean;
 }
 
-// The bar's gas response from damped orbits (bar-flow.ts): offset
-// leading lanes that curve into the nuclear ring, with the width and
-// depth of the orbit crowding. Its ring mean is divided out below, so
-// the bar redistributes gas in azimuth and cannot add molecular mass.
-// Canonical bar-frame angles turn with the rotation; the scene's
-// leading side is -winding * x * y > 0.
 export const barSense = (ctx: GalaxyStructureContext) => ctx.winding < 0 ? 1 : -1;
 function barWeight(ctx: GalaxyStructureContext, flow: BarFlow | null, r: number, phi: number) {
   const length = Math.max(ctx.params.barLen, p.barMinimum);
@@ -51,7 +45,6 @@ function barWeight(ctx: GalaxyStructureContext, flow: BarFlow | null, r: number,
   return 1 + ctx.wBar * (d - 1) * (1 - smoothstep01(.88, 1, r / length));
 }
 
-// In-place radix-2 complex FFT (n a power of two).
 function fft(re: Float64Array, im: Float64Array, inverse: boolean) {
   const n = re.length;
   for (let i = 1, j = 0; i < n; i++) {
@@ -74,7 +67,6 @@ function fft(re: Float64Array, im: Float64Array, inverse: boolean) {
     }
   }
 }
-// a <- a (*) kernel, periodic.
 function circularConvolve(a: Float64Array, kernel: Float64Array) {
   const n = a.length, ar = Float64Array.from(a), ai = new Float64Array(n), kr = Float64Array.from(kernel), ki = new Float64Array(n);
   fft(ar, ai, false);
@@ -96,7 +88,6 @@ function circularConvolve(a: Float64Array, kernel: Float64Array) {
 // blending from the local calibration over one radial kpc.
 export function coldNormalisation(g: GasProfiles, r: number, meanPressure: number, capture: number) {
   if (!g.ring || r <= MILKY_WAY.r0Kpc || !(meanPressure > 0)) return p.cnmSolar;
-  // A fraction capture is already fully cold in the shock sheet.
   const ambient = (.175 - capture) / (1 - capture);
   const outer = ambient * (p.cnmPressure / meanPressure) ** p.cnmIndex;
   return p.cnmSolar + (outer - p.cnmSolar) * smoothstep01(0, 1, r - MILKY_WAY.r0Kpc);
@@ -104,8 +95,6 @@ export function coldNormalisation(g: GasProfiles, r: number, meanPressure: numbe
 
 export const coldFraction = (pressure: number, normalisation = p.cnmSolar) =>
   Math.min(p.cnmMax, normalisation * (Math.max(0, pressure) / p.cnmPressure) ** p.cnmIndex);
-// Dust-bearing share of the atomic column: all of the cold phase and the
-// warm phase at its relative dust-to-gas ratio.
 export const carrier = (cold: number) => cold + p.warmDust * (1 - cold);
 
 export function barFront(ctx: GalaxyStructureContext, flow: BarFlow | null, sceneR: number) {
@@ -141,7 +130,7 @@ function barLane(ctx: GalaxyStructureContext, flow: BarFlow | null, sceneR: numb
   return { front, lanes };
 }
 
-/** Half width (sigma) of the gas that cools in an arm's shock, across the arm, kpc: dust lanes are some 100 pc wide [assumed]. */
+// source: ESTIMATE, ~100 pc dust lanes
 const LANE_KPC = .04;
 
 export function ringParameters(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProfiles, r: number, n: number) {
@@ -158,23 +147,14 @@ export function ringParameters(ctx: GalaxyStructureContext, m: GalaxyPotential, 
   const ring = Math.max(.1, ctx.params.ringR);
   const oval = .12 * ctx.wBar;
   const barGate = 1 - ctx.wBar * (1 - smoothstep01(ctx.params.barLen, ctx.params.barLen + p.barTransition, sceneR));
-  // Sample the arm phase once per arm and radius. Blend the registered
-  // shock profiles where two arms compete, so no nearest-arm switch can
-  // advect a whole sheet. Corotation suppresses the reversal continuously.
-  // Cull wavelets once per radius, before evaluating all 64 azimuths.
   const local = { ...ctx, flocWavelets: ctx.flocWavelets.filter(w => Math.abs(sceneR - w.r0) <= 3.8 * w.sigR) };
   const centres = ctx.arms.map((_, k) => spiralArmAngleAtR(ctx, k, sceneR, phase));
   const compression = mach * mach / (1 + mach * mach);
   // MW two-phase arm cycle (Kim, Kim & Ostriker 2008, arXiv:0804.0139
   // §6, SU2). In steady flow 14% residence time puts 14% of the
   // atomic mass in the cold front, occupying 1% of the arm spacing.
-  // This gas cools in the shock, before the cloud-lifetime smoothing.
-  // Use the cold sound speed for the sonic transition, and fade below
-  // SU2's 5% forcing or inside the bar. Approximate a cell average by
-  // adding its top-hat variance to the equal-area Gaussian width.
   const capture = g.ring ? .14 * smoothstep01(0, .05, activity * barGate * qs)
     * smoothstep01(1, 2, Math.abs(mach) * p.cEff / .8) : 0;
-  // Across the arm it is no thinner than LANE_KPC: a line of some 10 pc fell between the cells of the maps, and the noise broke it into dashes.
   const sheetWidth = Math.hypot(.01 * turn / arms / Math.sqrt(turn), turn / n / Math.sqrt(12), LANE_KPC / (r * Math.max(sin, .1)));
   const direction = ctx.winding * Math.sign(mach) * arms * bins / turn;
   return { sceneR, arms, sin, response, phase, drift, activity, ring, oval, barGate, local, centres, compression, capture, sheetWidth, direction };
@@ -200,20 +180,11 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
       if (capture) sheet[i]! += gaussian(offset / sheetWidth);
       lane += gaussian(r * sin * offset / .095);
     }
-    // The response table is already a function of the Mach number;
-    // scaling it again by a compression factor counted it twice.
     shock /= norm || 1;
     const fl = ctx.wFlocc || activity ? evalFlocculentResponse(local, sceneR, phi).fleece : 0;
-    // A finite residence time leaves both a compressed front and a
-    // dispersed molecular component. Use the same seeded short segments
-    // as the star-forming complexes, including in grand-design discs.
     lanes[i] = lane * compression;
     fragments[i] = 1 + 3 * Math.max(0, Math.min(1, ctx.params.flocc)) * fl ** 2;
 
-    // Carry an arm overdensity away from the shock with the gas in
-    // the rotating pattern. Average the upstream source over surviving
-    // ages. Differential rotation winds this wake without prescribing
-    // its downstream pitch. Spur launch sites are still the G1 seeds.
     let wake = 0;
     if (activity && ctx.spurs.length) {
       for (const age of [.5 - 1 / Math.sqrt(12), .5 + 1 / Math.sqrt(12)]) {
@@ -225,7 +196,6 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
       (1 - smoothstep01(.8 * p.nuclearOuter, p.nuclearOuter, sceneR)) *
       gaussian(Math.sin(Math.max(p.nuclearArms, arms) * (phi - ctx.barAngleRad -
         ctx.winding * Math.log(sceneR / p.nuclearInner) / p.nuclearTangent) / 2) / p.nuclearWidth);
-    // An oval orbit crowding term grows from zero with the ring weight.
     const ringRadius = sceneR * (1 - oval * Math.cos(2 * (phi - ctx.barAngleRad)));
     const crowding = 1 + 2 * Math.max(0, ctx.params.ring) *
       gaussian((ringRadius - ring) / (.08 * ring));
@@ -242,20 +212,13 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
     const pressure = leroyPressure((hi + h2) * w, stars, g.rd);
     cold[i] = coldFraction(pressure, cnm);
     const q = (pressure / meanP) ** p.pressureIndex;
-    // Avoid loss of the minority phase in molecular-dominated cells.
     const total = hi + h2 * q;
     H2[i] = total ? w * h2 * q / total : w;
     HI[i] = total ? w * hi / total : w;
   }
-  // Spread the molecular response over the distance travelled in one
-  // cloud lifetime at the effective gas speed. Convert the width normal
-  // to the arm into azimuthal bins at this radius. Wrap across phase zero.
   const sigma = p.cEff * p.lifetime / MYR_PER_KPC_PER_KMS * n / (turn * r * sin);
   const reach = Math.min(n / 2, Math.ceil(4 * sigma));
-  // Atomic gas leaving the shock re-expands over the same distance, so
-  // the atomic lane has the molecular wake's width.
   if (n > bins) {
-    // Map resolution: the same periodic kernel by FFT (O(n log n)).
     const kernel = new Float64Array(n);
     kernel[0] = 1;
     for (let j = 1; j <= reach; ++j) {
@@ -278,9 +241,7 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
   normalise(H2);
   normalise(HI);
   normalise(fragments);
-  // Soft morphology parameters. Let an increasingly strong pattern
-  // redistribute gas into a narrow (95 pc sigma) front and fragments.
-  // Never normalise a vanishingly weak front to a finite mass share.
+  // source: ESTIMATE, 95 pc sigma front
   const mixed = .6 * activity * barGate;
   const front = .49 * mixed * Math.min(1, 1.4 * Math.max(...lanes)) * smoothstep01(.25, 1, r / g.rd);
   normalise(lanes);
@@ -293,11 +254,6 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
     HI[i] = fragments[i]! * (cold[i]! * HI[i]! + 1 - cold[i]!);
   }
   normalise(HI);
-  // The bar's leading shock collects the cold gas of its orbit-crowding
-  // ridge (bar-flow.ts) into a narrow lane, as the arm front does, in
-  // proportion to the crowding depth. Both lanes, bar end to nuclear ring.
-  // A 95 pc lane is below the 64-bin mesh's azimuthal cell, so only the
-  // map resolution carries it; the mesh keeps the crowding ridge.
   const bar = n > bins ? barLane(ctx, flow, sceneR, r, n, offset) : { front: 0, lanes: W };
   if (bar.front > 0) {
     for (let i = 0; i < n; i++) {
@@ -317,8 +273,6 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
   return { HI, H2, W, cold };
 }
 
-// Cross-fade complete normalised endpoint patterns. Both are generated
-// from the same seed, using the structure subsystem's own spiral phases.
 export function armPatterns(ctx: GalaxyStructureContext) {
   const arms = Math.max(0, Math.min(ctx.params.arms, ctx.params.unrestricted ? Infinity : 8));
   if (Number.isInteger(arms)) return [{ ctx, weight: 1 }];
@@ -329,9 +283,6 @@ export function armPatterns(ctx: GalaxyStructureContext) {
   }));
 }
 
-// A lane is a locus on a ring. Transport changes only azimuth, keeping
-// each stratum's mass, D/G and hydrostatic height. Tangents are measured
-// relative to the local azimuthal direction, modulo pi.
 function front(c: GalaxyStructureContext, k: number, r: number, phaseShift: number) {
   const radius = r / c.units.kpcPerUnit;
   const phase = c.arms[k]!.wigglePhase;
@@ -348,12 +299,10 @@ export function featherFrame(c: GalaxyStructureContext) {
   // (NGC 628, 1300, 4736, 5055, 5236) removed: a least-squares line
   // through the other 12 galaxies' 46 spacings gives 0.36 kpc +
   // 0.073 R (rms 0.32 kpc). Integrate dR/dn = sin(pitch) * that.
-  // Keep launch ranks fixed during edits, fading at corotation.
   const start = .22 + c.wBar * (length - .22);
   const pitch = Math.atan(c.tanPitch);
   let rank = 0;
   const spurs = c.spurs.map((sp, i) => {
-    // A renewal process lets groups and gaps persist across edits.
     if (!i || c.spurs[i - 1]!.armIdx !== sp.armIdx) rank = 0;
     rank += (rank ? 1 : .5) * (.30 + 1.14 * randF32(c.params.seed, STREAM_PHOTO_DUST, i, 56));
     const r0 = start + (start + .36 / (.073 * scale)) * Math.expm1(.073 * Math.sin(pitch) * rank);
@@ -369,8 +318,6 @@ function laneGeometry(c: GalaxyStructureContext, field: AnalyticDiscGas) {
   const { spurs } = frame;
   const pitch = Math.atan(c.tanPitch);
   const length = Math.max(.25, c.params.barLen);
-  // The lane is the leading density ridge of the damped bar flow, from
-  // the nuclear ring outward, with its local width and crowding depth.
   const bar: { r: number; phi: number; slope: number; width: number; depth: number }[] = [];
   const flow = field.tables.bar, sense = barSense(c), toScene = flow ? length / flow.length : 0;
   for (const q of c.wBar && flow ? flow.ridge : []) {
@@ -380,9 +327,6 @@ function laneGeometry(c: GalaxyStructureContext, field: AnalyticDiscGas) {
     const l = bar[Math.max(0, i - 1)]!, h = bar[Math.min(bar.length - 1, i + 1)]!;
     point.slope = (h.phi - l.phi) / (h.r - l.r || 1);
   }
-  // Feathers on the lane: gas leaving the shock continues on its damped
-  // orbit. Launch sites follow a renewal process along the ridge; each
-  // spur is the downstream orbit arc, kept while its radius is monotonic.
   const barSpurs: { r: number[]; phi: number[] }[] = [];
   if (flow && bar.length > 2) {
     let at = bar[0]!.r + .05 * length, n = 0;
@@ -415,12 +359,9 @@ function laneGeometry(c: GalaxyStructureContext, field: AnalyticDiscGas) {
       at += (p.barSpurGap + p.barSpurGap * 1.5 * randF32(c.params.seed, STREAM_PHOTO_DUST, n++, 59)) * length;
     }
   }
-  // Bucket by radial support so the hot path visits only local spurs.
   const byRadius = new Map<number, { i: number; dr: number }[]>();
   for (const [i, sp] of spurs.entries()) {
     const dr = Math.tanh(8 * sp.kinematics.deltaOmega / sp.kinematics.omega) * sp.length;
-    // Keep only the outward branch. The capture fades to zero
-    // before a rank crosses corotation, even during a pitch edit.
     if (dr <= 0) continue;
     const end = sp.r0 + dr;
     for (let j = Math.floor(10 * Math.min(sp.r0, end)); j <= 10 * Math.max(sp.r0, end); j++) {
@@ -467,14 +408,9 @@ export function shockSite(field: AnalyticDiscGas, r: number, phi: number, feathe
       const a = bar[j - 1]!, b = bar[j]!;
       const slope = (b.phi - a.phi) / (b.r - a.r);
       const angle = a.phi + (radius - a.r) * slope;
-      // Interpolate the tangent as well as the position so a
-      // length edit does not flip a whole packet at a table knot.
       const u = (radius - a.r) / (b.r - a.r);
       const gradient = a.slope * (1 - u) + b.slope * u;
       const tangent = -c.winding * Math.atan2(1, c.winding * radius * gradient);
-      // The shock collects gas in proportion to the orbit crowding: a
-      // deep, narrow ridge pulls its neighbourhood into a sharp front, a
-      // shallow one leaves a diffuse band. Reach follows the ridge width.
       const depth = a.depth * (1 - u) + b.depth * u, width = a.width * (1 - u) + b.width * u;
       const collect = smoothstep01(1.2, 3, depth);
       const strength = weight * barred * collect * smoothstep01(bar[0]!.r, bar[0]!.r + .1 * length, radius);
@@ -501,8 +437,6 @@ export function shockSite(field: AnalyticDiscGas, r: number, phi: number, feathe
     if (feather && c.spurs.length) {
       const reach = Math.min(1.1, 2.65 / r);
       for (const { i, dr } of byRadius.get(Math.floor(10 * radius)) ?? []) {
-        // Interleaved streams follow separate trajectories where
-        // adjacent captures overlap. Averaging them fills the gaps.
         if (i % 2 !== stream) continue;
         const sp = c.spurs[i]!;
         const launch = sp.kinematics!;
@@ -511,18 +445,12 @@ export function shockSite(field: AnalyticDiscGas, r: number, phi: number, feathe
         const pt = evalSpurPoint(c, i, s);
         const d = offset(pt.phi);
         if (Math.abs(d) >= reach) continue;
-        // Shut off capture if shear brings a trajectory back across
-        // the actual perturbed front, including at the bar transition.
         const host = front(c, sp.armIdx, r, kin.dustPhaseRad);
         const lag = c.winding * (host - pt.phi);
-        // Stop before material could form an upstream branch of the
-        // next arm. Use unwrapped phase so old paths cannot reappear.
         const trailing = smoothstep01(0, .09, lag * r * sin) *
           (1 - smoothstep01(.35, .5, lag * c.armsEff / turn));
         const relative = pt.tangentAngle - pt.phi;
         const tangent = Math.atan2(Math.sin(relative), Math.cos(relative)) - c.winding * Math.PI / 2;
-        // As the radial drift changes sign, a vanishing spur must
-        // lose its capture width too.
         const fade = smoothstep01(0, .06, dr) *
           trailing * (1 - smoothstep01(.55, 1, s));
         attract(d, reach, activity * fade * (.95 + .05 * launch.shockGate), tangent);
@@ -530,9 +458,6 @@ export function shockSite(field: AnalyticDiscGas, r: number, phi: number, feathe
     } else {
       const reach = Math.min(Math.PI, 3.8 / c.armsEff, 1.22 / (sin * r));
       const next = evalSpiralKinematics(c, (r + .02) / field.kpcPerUnit);
-      // Atomic material enters the shock before becoming
-      // molecular. Use the relative pattern speed for a short
-      // formation lag and taper the offset into the bar.
       const lead = upstreamMyr ? c.winding * (field.model.sample('omega', r) - patternSpeed) *
         upstreamMyr / MYR_PER_KPC_PER_KMS * (1 - barred) : 0;
       for (let k = 0; k < c.armsEff; k++) {
@@ -559,10 +484,6 @@ function mixedPattern(patterns: ReturnType<typeof armPatterns>, model: GalaxyPot
       base[k][i] = first.weight * base[k][i]! + second.weight * other[k][i]!;
   }
   const { HI, H2, W, cold } = base;
-  // The polar mesh is a material grid. Use one seeded lognormal draw
-  // per element for both phases, with a stronger compressive response
-  // in H2. The small positive tail approximates intermittent collapse.
-  // Normalise *after* adding structure to preserve each phase integral.
   const seed = first.ctx.params.seed;
   for (let j = 0; j < bins; j++) {
     const id = index * bins + j;
@@ -574,34 +495,21 @@ function mixedPattern(patterns: ReturnType<typeof armPatterns>, model: GalaxyPot
   }
   normalise(HI);
   normalise(H2);
-  // Shared inverse transform for GMCs, associations and diffuse parcels.
   function cumulative(a: Float64Array) {
     let sum = 0;
     const values = a.map(x => sum += x);
-    // Remove the mean displacement from uniform rank. This avoids
-    // dragging the whole ring when a shock crosses the angular origin.
     const shift = values.reduce((s, x, i) => s + x - i - 1, 0) / bins;
     return { values, shift };
   }
-  // Dust rides on H2, the cold atomic phase and the warm atomic phase at
-  // its depleted dust-to-gas ratio (carrier()).
   const carrying = cold.map(carrier);
   const coldMean = HI.reduce((sum, x, j) => sum + x * carrying[j]!, 0) / bins;
   return { HI, H2, W, cold, carrying, coldMean, peak: Math.max(...W), atomicCDF: cumulative(HI), molecularCDF: cumulative(H2) };
 }
 
-// The fibre abundance fit applies to HII regions. For an enriched
-// atomic disc try a mixed neutral reservoir instead of extrapolating
-// that gradient into HI. Fall back to the low-metallicity law in
-// dwarfs and outside the optical disc.
 function discDustRatioBudget(g: GasProfiles, r: number, dust: number) {
   const x = oh12(g, r);
   const prior = dustToGas(x, dust);
-  // Anchor enriched neutral gas at the local Milky Way dust-to-gas mass
-  // ratio (Draine+2007, M_dust/M_H 0.010 over helium 1.36) at the local
-  // abundance, on the same Pilyugin & Thuan scale as oh12, and scale it
-  // with the abundance like any metal (D/G ~ Z above the break,
-  // Remy-Ruyer+2014).
+  // source: Draine+2007; Pilyugin & Thuan; Remy-Ruyer+2014
   const neutral = p.dgDraine * Math.min(p.dgLimit, Math.max(0, dust / p.dustRef)) * 10 ** (x - p.neutralOH);
   // Molecular gas is at least as depleted into grains as atomic gas
   // (Jenkins 2009 arXiv:0905.3173), so the enriched neutral law holds
@@ -618,9 +526,6 @@ export function discDustRatio(g: GasProfiles, r: number, dust: number) {
   // Zhang et al. 2026 §4.3, Fig. 7b (arXiv:2601.02724) measure a
   // 6.6 ± 0.3 kpc scale length in vertically integrated reddening out
   // to R=14 kpc. The outer HI maximum is not a second dust ring.
-  // Anchor the dust surface density to the local depletion law, divide
-  // by the actual gas column, and never exceed the metallicity budget.
-  // Beyond the survey continue the depletion factor at its last value.
   const edge = Math.min(14, r);
   const gas = (radius: number) => g.sigmaHI(radius) + g.sigmaH2(radius);
   const column = discDustRatioBudget(g, sun, dust) * gas(sun) * Math.exp((sun - edge) / 6.6);
@@ -628,13 +533,6 @@ export function discDustRatio(g: GasProfiles, r: number, dust: number) {
   return budget > 0 ? available * Math.min(1, column / (gas(edge) * budget)) : 0;
 }
 
-// Differential rotation shears turbulent structure until the next eddy
-// turnover replaces it (DESIGN.md R4). A hydrostatic layer has
-// h = sigma / nu_z, so the turnover L_inj / sigma is about 1 / nu_z and the
-// strain is q Omega / nu_z (0.3-0.7 here). Backtracing radius R by
-// turn(R) = integral of dOmega / nu_z rotates the texture by an angle
-// whose radial derivative, R dturn/dR, is that local strain. Sampled at
-// R = maxR (k / 15)^2; the shader interpolates in sqrt(R).
 export const SHEAR_SAMPLES = 16;
 export const eddyStrain = (model: GalaxyPotential, r: number) =>
   model.sample('gamma', r) * model.sample('omega', r) / model.sample('nuZ', r);
@@ -678,13 +576,9 @@ export function buildTables(model: GalaxyPotential, g: GasProfiles, ctx: GalaxyS
   });
   const lifted = rings.reduce((s, a, i) => s + a.mH2 * breakout[i]!, 0);
   for (const [i, a] of rings.entries()) a.lift = lifted ? breakout[i]! * mH2 / lifted : 1;
-  // In catalogue generation the measured stellar height arrives after
-  // the light pass. Only standalone contexts need the G0 prior. Cloning
-  // reads the accessor once and transfers plain arrays to the worker.
   let vertical: ReturnType<typeof solveVertical> | undefined;
   // MW thick dust exponential, arXiv:2509.14669 §5, 152 ± 7 pc.
-  // Use this as the lifted component's scale, not the thin disc rms.
-  // Other galaxies retain the external-disc extraplanar prior.
+  // source: ESTIMATE, external-disc extraplanar prior
   const epHeight = g.ring ? .152 : p.epHeight;
   return { rings, bar, maxR, ep, epHeight, dustMass, mH2, depletion: g.masses.depletion, profiles: g, kpcPerUnit: model.kpcPerUnit, shear: shearTable(model, maxR),
     get vertical() { return vertical ??= solveVertical(model, g); },
@@ -705,11 +599,7 @@ function blendRings(a: Float64Array, b: Float64Array, f: number, u: number) {
   return (1 - f) * weight(a, u) + f * weight(b, u);
 }
 
-// Interpolate between centres (not edges) of the stretched mesh.
-// Use these same two rows for the inverse angular CDF and opacity.
 export function radialPair(t: GasFieldTables, r: number) {
-  // Estimate the lower centre by inverting the stretched grid. The
-  // actual centres bracket the radius, even at a rounded index boundary.
   const x = r / t.maxR;
   let j = Math.max(0, Math.min(bins - 2, Math.floor(bins * Math.cbrt(x*x) - .5)));
   while (j > 0 && r < t.rings[j]!.r) j--;
@@ -740,7 +630,6 @@ export function azimuth(row: ReturnType<typeof radialPair>, atomic: boolean, q: 
 }
 
 function molecularPhase(t: GasFieldTables, phase: 'H2' | 'ep', a: ReturnType<typeof radialPair>, molecular: number) {
-  // ep is lifted dust, expressed as an equivalent column at local D/G.
   const lift = (1 - a.f) * a.a.lift + a.f * a.b.lift;
   return molecular * (phase === 'H2' ? t.mH2 : a.dg ? lift * t.ep * t.dustMass / a.dg : 0);
 }
@@ -755,12 +644,9 @@ export function localBubble(ctx: GalaxyStructureContext, kpcPerUnit: number): Bu
   return { centre: [MILKY_WAY.r0Kpc / kpcPerUnit, 0, MILKY_WAY.zSunKpc / kpcPerUnit],
     radius: unit(p.bubbleRadius), north: unit(p.bubbleNorth), south: unit(p.bubbleSouth), shell: unit(p.bubbleShell) };
 }
-// Density multiplier: empty inside the cavity, full beyond its wall.
 export function bubbleFactor(b: Bubble | null, x: number, y: number, z: number) {
   if (!b) return 1;
   const dx = x - b.centre[0], dy = y - b.centre[1], dz = z - b.centre[2];
-  // Along every radial line the shell ends within one shell thickness
-  // of the longest semiaxis. The smoothstep has a minimum width of 1e-6.
   const outside = Math.max(b.radius, b.north, b.south) + Math.max(b.shell, 1e-6);
   if (Math.abs(dx) > outside || Math.abs(dy) > outside || Math.abs(dz) > outside) return 1;
   const plane = dx * dx + dy * dy, h = dz / (dz > 0 ? b.north : b.south);
@@ -789,14 +675,11 @@ function density(t: GasFieldTables, ctx: GalaxyStructureContext, x: number, y: n
   const r = radius * t.kpcPerUnit, phi = Math.atan2(y, x);
   const height = Math.abs(z - evalYoungMidplaneZ(ctx, radius, phi, x, y)) * t.kpcPerUnit * 1000;
   const v = verticalPair(t.vertical, r), pair = radialPair(t, r);
-  // atan2 is already within half a turn. Share both interpolation
-  // coordinates across the atomic, molecular and dust carrier fields.
   const u = (phi / turn + 2) * bins - .5;
   const {a, b, f} = pair;
   const hi = phase === undefined || phase === 'HI' ?
     layerDensity(v.a.HI, v.b.HI, v.blend, height, blendRings(a.HI,b.HI,f,u) * atomicColumn(t.profiles,r)) : 0;
   if (phase === 'HI') return hi;
-  // H2 and lifted dust share the same molecular surface profile.
   const molecular = blendRings(a.H2,b.H2,f,u) * molecularColumn(t.profiles,r) / t.profiles.masses.mH2;
   const h2 = phase === 'ep' ? 0 :
     layerDensity(v.a.H2, v.b.H2, v.blend, height, molecularPhase(t, 'H2', pair, molecular));

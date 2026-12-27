@@ -1,15 +1,12 @@
-// The moving surface of a river, a lake or a fall's pool: ripples that ride on the current in patches scattered through place and time, boils, lanes of wind, foam and the air beaten into the water.
 // All of it is cloud/rivers-lakes (src/makers/ground/rivers/src/stretch.rs Skin::at, ripple.rs, makers/ground/rivers/src/water/foam.rs), number for number; tests/unit/river-skin.test.ts holds the two together. x: m on the place's own axes; fp: width of a pixel there, m.
 // Its numbers stand in `tab` (src/kinds/planet/living/stream.ts, TAB): 0: side of the flow map, m, its points a side, its low corner; 1: roughness, wind, foam, usual depth; 2: usual speed, the wind's way (cosine, sine), paws;
 // 3: sides of the four tiles of waves, m; 4: how long a patch of each lives, s; 5: gravity, seed of the tiles, seed of the skin, trim; 6: seconds, drops of a fall, side of the wide map, 0 the whole and 1 the usual care; 7: middle of the wide map, -, -;
 // 8 to 23: light from water with air in it, by its share in sixteenths; 24 on: the drops, two rows each: lip x, y, half its width, its height; foot, speed at the lip, flow a metre, -.
 const STREAM_DROPS = 24u;
-// Its noise stands with the falling water's in ../mist.wgsl.
 struct Skim { slope: vec2f, foam: f32, air: f32, spread: f32, lump: f32, rise: f32, high: f32 }   // high: height over the still level, m, ripples, boils and foam and all, from which the net of light is cast
-struct Current { deep: f32, way: vec2f, rise: f32, foam: f32, air: f32, slack: f32, inside: f32, open: f32 }   // open: depth over the ground without its stones
+struct Current { deep: f32, way: vec2f, rise: f32, foam: f32, air: f32, slack: f32, inside: f32, open: f32 }
 struct Piece { w: f32, at: vec2f, turn: f32, own: u32 }
 fn stream_bit(h: u32, k: u32) -> f32 { var q = stream_mul(h ^ stream_mul(k, 0x9e3779b9u), 0x85ebca6bu); q = stream_mul(q ^ (q >> 13u), 0xc2b2ae35u); return f32((q ^ (q >> 16u)) >> 8u) / 16777216.0; }
-// The foam's own noise (foam.rs, noise.rs).
 fn lace_hash(x: i32, y: i32, s: u32) -> u32 { let a = stream_mul(bitcast<u32>(y), 0x85EBCA77u); var h = stream_mul(bitcast<u32>(x), 0x9E3779B1u) ^ ((a << 13u) | (a >> 19u)) ^ stream_mul(s, 0x27D4EB2Fu); h = stream_mul(h ^ (h >> 15u), 0x2C1B3C6Du); h = stream_mul(h ^ (h >> 12u), 0x297A2D39u); return h ^ (h >> 15u); }
 fn lace_lean(h: u32, p: vec2f) -> f32 { let a = f32(h >> 28u) * 0.39269908; return dot(vec2f(cos(a), sin(a)), p); }
 fn lace_noise(p: vec2f, s: u32) -> f32 {
@@ -20,7 +17,7 @@ fn lace_noise(p: vec2f, s: u32) -> f32 {
 }
 fn stream_current(x: vec2f) -> Current {
   var o: Current;
-  let u = (x - tab[0].zw) / tab[0].x;                // of the map's side
+  let u = (x - tab[0].zw) / tab[0].x;
   let n = tab[0].y;
   let far = stream_wide((x - tab[7].xy) / tab[6].z + 0.5).xy;
   let k = min(min(u.x, u.y), (n - 1.0) / n - max(u.x, u.y));
@@ -33,7 +30,6 @@ fn stream_current(x: vec2f) -> Current {
   o.rise = a.w * o.inside; o.foam = b.x * o.inside; o.air = b.y * o.inside; o.slack = b.z * o.inside; o.open = mix(tab[1].w, b.w, o.inside);
   return o;
 }
-// The four patches that hold a place now: corners of a simplex net in place and time (ripple.rs, patches). Each keeps one drift for its whole life.
 fn stream_patches(x: vec2f, wide: f32, life: f32, seed: u32) -> array<Piece, 4> {
   var four: array<Piece, 4>;
   let a = vec3f(x / wide, tab[6].x / life);
@@ -57,7 +53,7 @@ fn stream_patches(x: vec2f, wide: f32, life: f32, seed: u32) -> array<Piece, 4> 
   }
   return four;
 }
-// White share of a pixel for foam with `life` left, 0 to 1, and the lumps of its top (foam.rs, cover).
+// source: foam.rs (cover); life0 in 0..1
 fn stream_lace(p: vec2f, life0: f32, fp: f32) -> vec2f {
   if (life0 <= 0.002) { return vec2f(0.0); }
   let x = p + 1.9 * vec2f(lace_noise(p / 13.0, 93u), lace_noise(p / 13.0, 94u));
@@ -75,7 +71,6 @@ fn stream_lace(p: vec2f, life0: f32, fp: f32) -> vec2f {
   if (k > 0.0 && life < 0.5 * k) { e = sqrt(2.0 * k * life) - 0.5 * k; } else if (k > 0.0 && life > 1.0 - 0.5 * k) { e = 1.0 + 0.5 * k - sqrt(2.0 * k * max(1.0 - life, 0.0)); }
   return vec2f(clamp((e - u) / sqrt(12.0 * spread) + 0.5, 0.0, 1.0), a.z + 0.6 * select(k, near, near > 0.0) * b.z);
 }
-// Foam and air beaten in where falling water lands (waters.rs, churn).
 fn stream_churn(x: vec2f) -> vec2f {
   var o = vec2f(0.0);
   let n = u32(tab[6].y);
@@ -97,7 +92,6 @@ fn stream_look(x: vec2f, fp: f32) -> Skim {
   o.rise = c.rise; o.high = c.rise;
   if (c.deep < 1e-3 && c.inside > 0.5) { return o; }
   if (c.inside > 0.0) {
-    // The steady waves' own slope.
     let e = tab[0].x / tab[0].y;
     o.slope = vec2f(stream_current(x + vec2f(e, 0.0)).rise - stream_current(x - vec2f(e, 0.0)).rise, stream_current(x + vec2f(0.0, e)).rise - stream_current(x - vec2f(0.0, e)).rise) / (2.0 * e);
   }
@@ -105,7 +99,6 @@ fn stream_look(x: vec2f, fp: f32) -> Skim {
   let foam0 = min(c.foam * tab[1].z + beaten.x, 1.0);
   o.air = min(c.air * tab[1].z + beaten.y, 1.0);
   let seed = u32(tab[5].z);
-  // Boils: water that has come up from the bed spreads and lies smooth, with a ruffled rim.
   var calm = 1.0;
   if (tab[1].w > 0.7 && sp > 0.25) {
     let sc = 1.1 * tab[1].w;
@@ -149,7 +142,6 @@ fn stream_look(x: vec2f, fp: f32) -> Skim {
         s2 += p[n].w * p[n].w;
       }
       r /= sqrt(s2);
-      // Crests are sharper than troughs: the slope of the old height's second term.
       let crest = r.x / (side / 6.2831853 / 9.0);
       let more = select(0.0, 0.36 * crest * amp / 0.24, crest * crest < 4.0);
       o.slope += f * amp * (1.0 + more) * r.yz;

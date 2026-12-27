@@ -1,10 +1,4 @@
-/**
- * Inks for Paper and Chalkboard, from the reference's PALETTES (app23.js:L1143–1146): ink on cream
- * paper, or cream ink on the chalkboard; and the process inks of the slipped plates (CYAN, MAG and
- * YEL, the Principia palette, L1141). The colour plates' population inks (disc, old, young, HII)
- * are the palette's own: lighter and warmer on the chalkboard. Values are sRGB-encoded, in [0, 1],
- * used as the reference uses them (straight into a premultiplied canvas).
- */
+// source: app23.js:L1141–1146 (sRGB [0, 1])
 
 export type Rgb = readonly [number, number, number];
 
@@ -14,11 +8,6 @@ export interface Palette {
   old: Rgb;
   young: Rgb;
   hii: Rgb;
-  /**
-   * The tints of a dot (ADR 0091): fifteen inks, the stars' temperature from dust-reddened and
-   * orange through gold and cream to ice, sky and periwinkle blue, then the emission nebulae's
-   * rose, coral and lilac and a pale teal: a box of coloured pencils, or of pastel chalks.
-   */
   ramp: readonly Rgb[];
 }
 

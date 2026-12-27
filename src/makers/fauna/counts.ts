@@ -1,6 +1,4 @@
-/** Counted once from the makers' own bodies (`dressed` of makers/fauna/plans/words.ts, first stance, finest cut). `MADE_BY` names the state of what makes bodies: made meshes are kept between visits by it. */
 export const MADE_BY = '76b89ecaa110';
-/** Triangles, hairs and scales of a design at its finest here; the first ideas are coarse, and not counted. */
 export const COUNTS: Readonly<Record<string, readonly [number, number, number]>> = {
   "weir": [431232, 99630, 0],
   "moorling": [792244, 0, 0],
@@ -74,7 +72,6 @@ export const STUDIES: Readonly<Record<string, readonly [readonly number[], reado
   "first shade glider": [[-0.6023, -0.5233, 1.9229], [0.4841, 0.5233, 2.0864]],
   "first lantern bell": [[-0.1507, -0.1507, 1.2932], [0.1507, 0.1507, 2.4061]],
 };
-/** Room of its whole movement, and its seconds. */
 export const FILMS: Readonly<Record<string, readonly [readonly number[], readonly number[], number]>> = {
   "weir": [[-16.427, -6.1959, -2.7009], [24.3527, 6.2935, 20.5433], 7],
   "moorling": [[-3.7654, -3.6722, 0.7715], [2.0897, 3.3637, 6.2066], 5],

@@ -1,4 +1,3 @@
-// STScI STPSF data 2.3.0. See tools/instrument-audit/stpsf for reduction.
 import { PHYSICAL_CAMERA_PRESETS } from '../config/physical-cameras.gen';
 import { REGISTERED_BANDS } from '../../makers/galaxy/spectrum/bands.gen';
 import calibration from '../../generated/stpsf.json' with { type: 'json' };
@@ -30,7 +29,6 @@ function amplitude(key: keyof typeof masks) {
   return grid;
 }
 
-// Noll Z4..Z11, in the WFI frame before STPSF inverts both axes.
 function fieldCorrection(c: number[], x: number, y: number) {
   const r = x*x + y*y;
   return Math.sqrt(3) * c[1]! * (2*r - 1) +
@@ -52,7 +50,6 @@ function select(cam: PhysicalCameraConfig, um: number): keyof typeof maps | unde
   if (cam.stpsf === 'WFI') {
     if (cam.wfiGrism) return cam.wfiGrism;
     um = cam.wfiFilterUm ?? um;
-    // Custom wavelengths lack a filter ID. Use the closest optical configuration.
     const bands = REGISTERED_BANDS.filter(b => b.instrument === cam.instrument);
     const nearest = bands.reduce((a,b) =>
       Math.abs(a.effectiveWavelengthUm - um) <= Math.abs(b.effectiveWavelengthUm - um) ? a : b);
@@ -60,7 +57,6 @@ function select(cam: PhysicalCameraConfig, um: number): keyof typeof maps | unde
   }
   if (cam.stpsf === 'MIRI') return 'MIRI';
   if (cam.stpsf !== 'NIRCam') return;
-  // Mixed surveys share a detector grid but use the optical train of each band.
   if (REGISTERED_BANDS.some(b => b.instrument === cam.companionInstrument && b.effectiveWavelengthUm === um))
     return 'MIRI';
   return `${um < 2.4 ? 'SW' : 'LW'}${cam.nircamModule ?? ''}`;
@@ -81,7 +77,6 @@ export function calibratedPupil(cam: PhysicalCameraConfig, um: number) {
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++)
       nm[j*n+i]! += fieldCorrection(field, 1-(2*i+1)/n, 1-(2*j+1)/n);
   }
-  // FITS width = PUPLSCAL * NAXIS1. Preserve the camera's aperture scaling.
   const width = cam.apertureDiameterM * (roman ? 2.36/2.4 : 6.603464/6.5);
   const nominal = PHYSICAL_CAMERA_PRESETS[cam.presetId].wavefrontRmsNm;
   const rms = (field?.[0] ?? map.rms) * cam.wavefrontRmsNm / nominal;
@@ -90,7 +85,6 @@ export function calibratedPupil(cam: PhysicalCameraConfig, um: number) {
     if (u < 0 || v < 0 || u > 1 || v > 1) return { amp: 0, opdUm: 0 };
     return { amp: interpolate(mask, 512, u, v)/15, opdUm: interpolate(nm, n, u, v)*.001 };
   };
-  // Restore the field's mean square OPD lost to spatial averaging and quantisation.
   let area = 0, first = 0, second = 0;
   for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) {
     const { amp, opdUm } = sample(((i+.5)/256-.5)*width, ((j+.5)/256-.5)*width);
@@ -98,8 +92,6 @@ export function calibratedPupil(cam: PhysicalCameraConfig, um: number) {
     first += amp*amp*opdUm;
     second += amp*amp*opdUm*opdUm;
   }
-  // POPPY matrixDFT uses exp(+2πi ux) for forward propagation. Conjugate
-  // the pupil for our negative-sign FFT, preserving the asymmetric lobes.
   const scale = -rms * .001 / Math.sqrt(second / area - (first / area) ** 2);
   return { sample, scale, key, rms };
 }

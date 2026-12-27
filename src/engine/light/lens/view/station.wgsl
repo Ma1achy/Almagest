@@ -1,6 +1,6 @@
-// The space station of the relativity study's fast passes (flyby.py: station, march_station, shade of kind 1; noise.py), line by line: a shape by its distance, met along a ray in the frame where it rests. Lengths in 10 m.
+// source: relativity study flyby.py, noise.py (lengths in 10 m)
 // It is lit by a star, S.sun, with the share S.light of the Sun's light at the Earth, and by its own warmth. The caller declares  heat(T), light of a black body in the bands in use, and gives their wavelengths, um.
-struct Station { eye: vec3f, light: f32, right: vec4f, up: vec4f, back: vec4f, sun: vec4f, um: vec4f }   // right, up, back: the ray's axes on the station's; w of the first: 1 where there is one
+struct Station { eye: vec3f, light: f32, right: vec4f, up: vec4f, back: vec4f, sun: vec4f, um: vec4f }
 fn sn_h(i: i32, j: i32, k: i32, s: i32) -> u32 {
   var h = (bitcast<u32>(i) * 0x8da6b343u) ^ (bitcast<u32>(j) * 0xd8163841u) ^ (bitcast<u32>(k) * 0xcb1ab31fu) ^ (bitcast<u32>(s) * 0x9e3779b1u);
   h = (h ^ (h >> 15u)) * 0x2c1b3c6du; h = (h ^ (h >> 12u)) * 0x297a2d39u; return h ^ (h >> 15u);
@@ -14,14 +14,12 @@ fn sn_noise(q: vec3f, s: i32) -> f32 {
 }
 fn st_box(p: vec3f, a: vec3f) -> f32 { let q = abs(p) - a; return length(max(q, vec3f(0.0))) + min(max(q.x, max(q.y, q.z)), 0.0); }
 fn st_rod(a: f32, b: f32, r: f32) -> f32 { return sqrt(a * a + b * b) - r; }
-// Python's round: a half goes to the even one, as here
 fn st_truss(q: vec3f, L: f32, w: f32, p: f32, r: f32) -> f32 {
   let b = st_box(q, vec3f(L + r, w + r * 2.0, w + r * 2.0)); if (b > 0.4 * w) { return b; }
   let ay = abs(q.y) - w; let az = abs(q.z) - w; var d = st_rod(ay, az, r * 1.5); let n = clamp(round(q.x / p), -round(L / p), round(L / p)); let e = q.x - n * p;
   d = min(d, min(max(st_rod(e, ay, r), az), max(st_rod(e, az, r), ay))); let m = fract(q.x / p); let s = select(-1.0, 1.0, (i32(floor(q.x / p)) & 1) == 0); let g = sqrt(p * p + 4.0 * w * w);
   d = min(d, min(max(st_rod(((m - 0.5) * p * 2.0 * w - s * q.y * p) / g, az, r * 0.8), ay), max(st_rod(((m - 0.5) * p * 2.0 * w - s * q.z * p) / g, ay, r * 0.8), az))); return max(d, abs(q.x) - L - r);
 }
-// distance and what it is: 4 white paint, 5 foil, 6 solar cells, 7 grey metal, 8 red lamp
 fn station(p: vec3f) -> vec2f {
   var o = vec2f(st_truss(p, 9.0, 0.22, 0.5, 0.018), 7.0);
   for (var k = 0; k < 4; k++) {
@@ -50,7 +48,6 @@ fn station_meet(o: vec3f, d: vec3f, most: f32) -> vec2f {
   for (var k = 0; k < 260; k++) { let h = station(o + t * d); if (h.x < 2.5e-4 * (1.0 + 0.15 * t)) { return vec2f(t, h.y); } t += h.x * 0.92; if (t > end) { break; } }
   return vec2f(-1.0, 0.0);
 }
-// what each sends back, by wavelength, um: white paint, foil, solar cells, grey metal, red lamp
 const ST_UM = array<f32, 22>(0.03, 0.1, 0.2, 0.3, 0.4, 0.47, 0.55, 0.65, 0.75, 0.89, 1.0, 1.15, 1.3, 1.4, 1.6, 1.75, 2.0, 2.3, 3.0, 5.0, 10.0, 1000.0);
 const ST_SENT = array<f32, 110>(0.03, 0.04, 0.05, 0.08, 0.75, 0.84, 0.86, 0.86, 0.85, 0.84, 0.82, 0.78, 0.74, 0.70, 0.66, 0.50, 0.45, 0.35, 0.10, 0.08, 0.07, 0.1,
   0.05, 0.10, 0.25, 0.35, 0.38, 0.45, 0.78, 0.92, 0.95, 0.96, 0.97, 0.97, 0.97, 0.97, 0.98, 0.98, 0.98, 0.98, 0.98, 0.98, 0.98, 0.98,
@@ -58,7 +55,6 @@ const ST_SENT = array<f32, 110>(0.03, 0.04, 0.05, 0.08, 0.75, 0.84, 0.86, 0.86, 
   0.10, 0.15, 0.30, 0.42, 0.46, 0.48, 0.50, 0.52, 0.53, 0.52, 0.56, 0.60, 0.62, 0.64, 0.66, 0.68, 0.70, 0.72, 0.76, 0.8, 0.85, 0.9,
   0.02, 0.03, 0.03, 0.03, 0.03, 0.03, 0.05, 0.60, 0.75, 0.8, 0.8, 0.8, 0.8, 0.8, 0.7, 0.7, 0.6, 0.5, 0.2, 0.1, 0.05, 0.05);
 fn station_sent(um: f32, what: i32) -> f32 { var i = 0; for (var k = 1; k < 21; k++) { if (um > ST_UM[k]) { i = k; } } let f = clamp(log(um / ST_UM[i]) / log(ST_UM[i + 1] / ST_UM[i]), 0.0, 1.0); let o = 22 * (what - 4) + i; return mix(ST_SENT[o], ST_SENT[o + 1], f); }
-// Light it sends along the ray, of the wavelengths that a shift by gc brings into the bands; w: 1 where the ray meets it.
 fn station_light(S: Station, o: vec3f, d: vec3f, pixel: f32, gc: f32) -> vec4f {
   let hit = station_meet(o, d, 1e4); if (hit.x < 0.0) { return vec4f(0.0); }
   let m = i32(hit.y); let p = o + hit.x * d; let e = max(2e-3, hit.x * pixel * 0.5); let x = vec3f(e, 0.0, 0.0);

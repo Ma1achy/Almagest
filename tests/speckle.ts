@@ -1,17 +1,7 @@
-// Speckle metric shared by stellar.spec and its unit tests.
-//
 // Spatial term: residual = frame - smooth background - PSF-model fits of the
 // detected point sources. Each peak is fitted with the frame's empirical PSF,
 // solving for flux and a sub-pixel position. What
 // remains is speckle: single-pixel peaks and structure that is not PSF-shaped.
-//
-// Temporal term: warp frame t onto frame t+1 through the known camera rotation
-// and take the same statistic on the difference. This catches popping and
-// flicker. Detector noise that is independent between the frames is removed
-// in quadrature, using a repeat of frame t+1 with a fresh noise draw.
-//
-// Both terms are judged against the stellar.spec bounds: rms < 3 and
-// frac(|residual| > 20) < .003, in 8-bit display units of (r+g+b)/3.
 
 export interface Rgba { width: number; height: number; data: ArrayLike<number> }
 export interface SpeckleStats { rms: number; fraction: number }
@@ -61,7 +51,6 @@ export function medianBackground(lum: Float32Array, w: number, h: number, r = 3)
         hist[o]!--; if (o < m) below--;
         hist[n]!++; if (n < m) below++;
       }
-      // Move m so that below < half <= below + hist[m].
       while (below >= half) { m--; below -= hist[m]!; }
       while (below + hist[m]! < half) { below += hist[m]!; m++; }
       out[y * w + x] = m / 3;
@@ -70,7 +59,6 @@ export function medianBackground(lum: Float32Array, w: number, h: number, r = 3)
   return out;
 }
 
-// Abramowitz & Stegun 7.1.26, |error| < 1.5e-7.
 export function erf(x: number) {
   const s = Math.sign(x), a = Math.abs(x), t = 1 / (1 + .3275911 * a);
   const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - .284496736) * t + .254829592) * t * Math.exp(-a * a);
@@ -83,8 +71,6 @@ export function pixelGaussian(d: number, sigma: number) {
   return .5 * (erf((d + .5) * k) - erf((d - .5) * k));
 }
 
-// Four samples per detector pixel. Represent shifts as integers on a
-// finer lattice to share interpolated 7x7 stamps between sources.
 const SIDE = 2 * REACH + 1, N = SIDE ** 2;
 const SCALE = 4, CENTER = (REACH + 1) * SCALE, GRID = 2 * CENTER + 1;
 const PHASE = 32;
@@ -95,8 +81,6 @@ function median(a: number[]) {
   return a[a.length >> 1] ?? 0;
 }
 
-/** The pixel response is already in the measurements. Interpolate the
- * signed surface directly, retaining anisotropy and sharpening rings. */
 class EPSF {
   private cache = new Map<number, Float32Array>();
   readonly grid: Float32Array;
@@ -119,9 +103,6 @@ class EPSF {
     }
     return p;
   }
-  // Positive least-squares amplitude dp/pp. Its reduction in squared
-  // residual is dp²/pp. Only the application pass allows dilation for
-  // display compression, using the same range as the old width search.
   fit(i: number, win: Float32Array, use: Float32Array, flexible = false) {
     const f: Fit = {i, x: 0, y: 0, gain: 0, a: 0, p: this.profile(0, 0)};
     let scale = 1;
@@ -149,12 +130,6 @@ class EPSF {
   }
 }
 
-/** Anderson & King style alternating registration and stacking.
- * Initialise from 3x3 centroids and L2 norms, then re-estimate amplitude
- * and pixel phase from the previous stack. Use the median in each phase
- * bin to limit contamination by companions. Smooth over axial neighbours
- * (one quarter pixel), skipping empty bins. No calibrators means a zero
- * model, so an impulse-only field cannot train its own spikes away. */
 function empirical(d: Float32Array, sat: Uint8Array, peaks: number[], w: number, h: number) {
   const stars = [];
   const use = new Float32Array(N).fill(1);
@@ -172,7 +147,6 @@ function empirical(d: Float32Array, sat: Uint8Array, peaks: number[], w: number,
         sx += x * v; sy += y * v; total += v;
       }
     }
-    // Require supporting light in adjacent pixels for a training star.
     if (ok && total > 1.5 * peak) {
       const phase = (sum: number) => Math.min(.5, Math.max(-.5, sum / total));
       stars.push({i, win, x: phase(sx), y: phase(sy), a: Math.hypot(...win)});
@@ -209,16 +183,11 @@ function empirical(d: Float32Array, sat: Uint8Array, peaks: number[], w: number,
   return {psf: psf!, stars: stars.length};
 }
 
-// Photographs are area-averaged to 1280 px wide (Pillow BOX, height
-// rounded to preserve aspect ratio) before measuring. Renders stay native.
 type SpatialOptions = {border?: number} & (
   | {photo: true; repeat?: never}
   | {photo?: false; repeat?: Rgba}
 );
 
-// Mask bright sources and saturation. Estimate sky MAD locally since
-// photon noise varies across the field. Combine variances by tile area,
-// counting a fully masked tile conservatively as zero noise.
 function skyNoise(d: Float32Array, sat: Uint8Array, peaks: number[], offsets: Int32Array, w: number, h: number) {
   const mask = sat.slice();
   for (const i of peaks) {
@@ -253,7 +222,6 @@ export function spatialSpeckle(img: Rgba, opts: SpatialOptions = {}) {
   for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
     const i = y * w + x, v = d[i]!;
     if (v < threshold) continue;
-    // Strict against earlier neighbours, weak against later: one peak per plateau.
     if (v <= d[i - w - 1]! || v <= d[i - w]! || v <= d[i - w + 1]! || v <= d[i - 1]!) continue;
     if (v < d[i + 1]! || v < d[i + w - 1]! || v < d[i + w]! || v < d[i + w + 1]!) continue;
     peaks.push(i);
@@ -266,7 +234,6 @@ export function spatialSpeckle(img: Rgba, opts: SpatialOptions = {}) {
     noise = skyNoise(d, sat, peaks, offsets, w, h);
   } else if (opts.repeat) {
     if (opts.repeat.width !== w || opts.repeat.height !== h) throw Error('Noise repeat has different dimensions');
-    // Independent draws of the same scene have twice the noise variance.
     const other = luminance(opts.repeat);
     noise = statistic(lum.map((v, i) => v - other[i]!), w, h, opts.border).rms / Math.SQRT2;
   }
@@ -287,20 +254,15 @@ export function spatialSpeckle(img: Rgba, opts: SpatialOptions = {}) {
     }
     const f = psf.fit(i, win, use, true);
     if (!judge) return {f, ok: f.a > 0};
-    // Estimate local scatter outside the 3x3 core. Judge the signal
-    // energy in the entire unsaturated window after subtracting the
-    // expected scatter. This local estimate never reduces the score.
     const outer: number[] = [];
     for (let k = 0; k < N; k++) {
       const radius = Math.max(Math.abs(k % SIDE - REACH), Math.abs(Math.floor(k / SIDE) - REACH));
       if (use[k] && radius >= 2) outer.push(Math.abs(win[k]! - f.a * f.p[k]!));
     }
     const bgNoise = 1.4826 * median(outer);
-    // Even a narrow ePSF must beat a competing one-pixel source.
     const spikeGain = Math.max(win[N >> 1]!, 0) ** 2;
     return {f, ok: f.gain > spikeGain && f.gain >= SHAPE * (e - n * bgNoise ** 2)};
   }
-  // Deblend brightest first, then judge each with neighbours removed.
   const fits: Fit[] = [];
   for (const i of peaks) {
     const {f, ok} = fit(i, false);
@@ -336,15 +298,10 @@ export function statistic(r: Float32Array, w: number, h: number, border = 1, val
 export interface View { rotation: ArrayLike<number>; focal: number }
 
 function cubic(t: number) {
-  // Keys, a = -.5: weights for taps at -1, 0, 1, 2.
   const t2 = t * t, t3 = t2 * t;
   return [-.5 * t3 + t2 - .5 * t, 1.5 * t3 - 2.5 * t2 + 1, -1.5 * t3 + 2 * t2 + .5 * t, .5 * t3 - .5 * t2];
 }
 
-/** Resample frame `a` (seen from view `from`) onto the pixels of view `to`
- * under a pure camera rotation. Returns warped luminance, the valid mask
- * (source fully inside `a`, 3 px from its edge) and per-pixel sum of squared
- * interpolation weights (noise variance gain). */
 export function warpRotation(lum: Float32Array, w: number, h: number, from: View, to: View) {
   const out = new Float32Array(w * h), valid = new Uint8Array(w * h), gain = new Float32Array(w * h);
   const A = from.rotation, B = to.rotation;
@@ -372,11 +329,6 @@ export function warpRotation(lum: Float32Array, w: number, h: number, from: View
 
 export interface TemporalResult extends SpeckleStats { raw: SpeckleStats; noiseRms: number; pixels: number }
 
-/** Warp frame t (`a`, view `from`) onto frame t+1 (`b`, view `to`) and take
- * the statistic on the difference. `repeat` is frame t+1 again with an
- * independent noise draw: detector noise, which differs between any two
- * exposures, is removed from the rms in quadrature. The fraction above 20
- * LSB is taken on the raw difference. */
 export function temporalSpeckle(a: Rgba, b: Rgba, from: View, to: View, repeat?: Rgba): TemporalResult {
   const {width: w, height: h} = b;
   const warped = warpRotation(luminance(a), w, h, from, to);
@@ -401,7 +353,6 @@ export function temporalSpeckle(a: Rgba, b: Rgba, from: View, to: View, repeat?:
   };
 }
 
-/** The 4-neighbour high-pass statistic the spec used before (for reports). */
 export function laplacianSpeckle(img: Rgba): SpeckleStats {
   const {width: w, height: h} = img, lum = luminance(img), r = new Float32Array(w * h);
   for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {

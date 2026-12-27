@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { seaPlan } from '../../../../../../src/kinds/planet/living/sea/index';
 import { madeHere, WINDS } from '../../../../../../src/makers/sea/plan';
-import { cloudAir } from '../../../../../../src/kinds/planet/cloud/pass';
-import { cloudPages, aimed, column, finestKm, weatherMap, whirls, widthKm, CLOUD_PAGES, MAP } from '../../../../../../src/kinds/planet/living/air/weather';
+import { cloudAir } from '../../../../../../src/kinds/planet/cloud/atmosphere';
+import { cloudPages, aimed, column, finestKm, weatherMap, whirls, widthKm, CLOUD_PAGES } from '../../../../../../src/kinds/planet/living/air/weather';
+import { MAP } from '../../../../../../src/engine/worlds/weather-files';
 import { globeOf } from '../../../../../../src/kinds/planet/living/ground/relief';
-import { WORLDS, airOf, wet } from '../../../../../../src/kinds/planet/living/record';
+import { WORLDS, airOf, wet } from '../../../../../../src/engine/worlds/living/record';
 import { airTables } from '../../../../../../src/engine/worlds/air';
 import { SUN } from '../../../../../../src/kinds/planet/data';
 import { swing, livingHeat } from '../../../../../../src/kinds/planet/living/ground/heat';

@@ -27,42 +27,23 @@ export const GroupKind = { ringKnots: 0, clump: 1 } as const;
 
 export interface MarkGroup {
   kind: number;
-  /** the group's index within its kind: its marks' stream indices start at id · GROUP_STRIDE */
   id: number;
-  /** centre, galaxy frame */
   c: Vec3;
-  /** Gaussian spread of the marks in x and y */
   s: number;
-  /** marks (knots and dots) */
   count: number;
-  /** drawn stars after the marks */
   rstars: number;
 }
 
-/** Group-level draws (counts, centres): indices on the group's stream. Fixed forever. */
 export const GROUP_INDEX = 1 << 24;
-/** A group's marks use indices `group · GROUP_STRIDE + local` on the group's stream. */
 export const GROUP_STRIDE = 256;
 
-/**
- * A ring-knot cluster, given rather than drawn (ADR 0018): the golden runner passes v21's own
- * (tests/golden/compare/v21-curves.ts `v21RingKnots`, replaying `rr0`), so that the clusters sit
- * where v21's do and hold as many marks; the marks themselves are drawn on the placement key.
- */
 export interface RingKnotPick {
   /** angle on the ring, radians */
   t: number;
-  /** radius */
   R: number;
-  /** marks */
   count: number;
 }
 
-/**
- * `key`: the key of the groups' own draws (ring-knot centres and counts, clumps' drawn stars), the
- * placement key (the seed by default), so that a re-draw (ADR 0013, 0018) re-draws them with the
- * dots. `ringKnots`: v21's clusters instead (ADR 0018).
- */
 export function markGroups(
   P: Params,
   V: Variation,
@@ -78,7 +59,6 @@ export function markGroups(
       const tk = given ? given.t : r.f32() * 6.2832;
       const Rk = given ? given.R : ringROf(P) * (1 + r.gauss() * 0.02);
       let count = given?.count ?? 0;
-      // v21's bound, drawn afresh at every turn of the loop (app23.js:L284)
       if (!given) while (count < 5 + Math.floor(r.f32() * 8)) count++;
       out.push({
         kind: GroupKind.ringKnots,
@@ -89,7 +69,6 @@ export function markGroups(
         rstars: 1,
       });
     }
-    // `spiralLit` (ADR 0130): the outer ring's own knots, fewer and on its ellipse
     const Ro = outerRingOf(P);
     if (Ro > 0) {
       const across = (P.seed & 1) === 0;

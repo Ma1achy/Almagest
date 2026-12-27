@@ -3,7 +3,7 @@ import ts from 'typescript';
 import { treeOf } from './parsed.mjs';
 
 const entry = 'src/app/main.ts';
-const base = ['index.html', entry, 'src/engine/frame/world.ts', 'src/engine/render.ts', 'src/session/selection.ts', 'src/engine/debug-picture/pass.ts'];
+const base = ['index.html', entry, 'src/engine/frame/world.ts', 'src/engine/frame/render.gpu.ts', 'src/session/selection.ts', 'src/engine/debug-picture/pass.gpu.ts'];
 
 function photographic(file) {
   if (file.endsWith('.wgsl')) return !/^(?:src\/engine\/debug-picture\/pass\.wgsl|src\/engine\/views\/rows\.wgsl|src\/engine\/views\/paint\.wgsl|src\/engine\/views\/census\.wgsl)$/.test(file);

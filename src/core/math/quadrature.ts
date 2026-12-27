@@ -1,5 +1,3 @@
-// Adaptive Gauss-Legendre on smooth finite intervals. Compare each component
-// against its own absolute integral to allow cancellation in signed fields.
 const nodes = [
   [.1834346424956498, .362683783378362],
   [.525532409916329, .3137066458778873],

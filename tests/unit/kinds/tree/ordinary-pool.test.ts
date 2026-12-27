@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { preparePool } from '../../../../tools/kinds/mesh-pool';
-import type { AnyKind } from '../../../../src/engine/kind';
+import type { AnyKind } from '../../../../src/engine/things/kind';
 import { tree } from '../../../../src/kinds/tree';
-import { STANDS } from '../../../../src/kinds/tree/form';
+import { STANDS } from '../../../../src/engine/life/tree/form';
 import { redDeer, living, FORMS, type FormId } from '../../../../src/kinds/red-deer';
 import { laidBuilding, cottage } from '../../../../src/kinds/laid-building';
 import { spaceShip, marsSpin } from '../../../../src/kinds/space-ship';

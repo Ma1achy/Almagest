@@ -1,4 +1,4 @@
-// Gas of a planetary nebula: tools/planetary/pn.cpp gas(), wind(), shine(), line by line, in single precision.
+// source: tools/planetary/pn.cpp gas(), wind(), shine()
 // Own rows (engine/study/planetary/map.ts nebulaRows): 0 warp, clump, threads, stretch; 1 freq, fold, lump, ismPush; 2 ism; 3 lop; 4 rays, edge, slope, halo;
 // 5 ringAmp, ringStep, ringPhase, haloR; 6 torus, torusR, torusW, shells; 7 torus axis; 8 q, uLow, nitrogen, dust; 9 hot, rOut, qHe, qHe1;
 // 10 jet, jetBend; 11 jetLight, its ends (- and +), knots; 12 star, skin; 16 on: shells, PN_SHELL_ROWS each.
@@ -10,7 +10,7 @@ fn pns_mix(a: u32) -> u32 {
   return h ^ (h >> 16u);
 }
 fn pns_corner(h: u32, x: f32, y: f32, z: f32) -> f32 {
-  // The sixteen edges of pn.cpp's GX, GY, GZ.
+  // source: pn.cpp GX, GY, GZ
   switch h & 15u {
     case 0u: { return x + y; } case 1u: { return -x + y; } case 2u: { return x - y; } case 3u: { return -x - y; }
     case 4u: { return x + z; } case 5u: { return -x + z; } case 6u: { return x - z; } case 7u: { return -x - z; }
@@ -54,7 +54,6 @@ fn pns_net(p0: vec3f, s: u32, oct: u32) -> f32 {
 fn pns_p8(x: f32) -> f32 { let a = x * x; let b = a * a; return b * b; }
 fn pns_unit(a: vec3f) -> vec3f { return a / max(length(a), 1e-30); }
 fn pns_turn(p: vec3f, k: vec3f, t: f32) -> vec3f { let c = cos(t); return p * c + cross(k, p) * sin(t) + k * (dot(k, p) * (1.0 - c)); }
-// A shell's rows: scale, a, b, twist; core, rim, rimH, body; thick, lean, fill, lobes; axis; then a lobe: axis, len; wide.
 fn pns_law(s: u32, c: f32) -> f32 { let r = st_own(s); return 1.0 - r.y * (1.0 - exp(-2.0 * r.z * c * c)) / (1.0 - exp(-2.0 * r.z)); }
 fn pns_surface(s: u32, n: vec3f) -> f32 {
   let scale = st_own(s).x;
@@ -84,7 +83,6 @@ fn pns_shell(s: u32, x0: f32, soft: f32, uneven: f32, ragged: f32, slope: f32) -
   return inner * outer * (b.y * uneven * exp(-max(x - 1.0, 0.0) / b.z) + b.w * ((1.0 - slope) * (0.75 + 0.5 * t * t) + slope * 1.5 * pow(1.0 - 0.85 * t, 1.5))) + c.z * (1.0 - inner);
 }
 fn pns_last() -> u32 { return PNS_SHELLS + PNS_SHELL_ROWS * (u32(st_own(6u).w) - 1u); }
-// The slow wind beyond the shells, with its rings; densest round the waist. wig: how far a ring wanders, eddy: its clumps.
 fn pns_wind(d: vec3f, rr: f32, outer: f32, wig: f32, eddy: f32) -> f32 {
   let s = pns_last();
   let eq = pns_law(s, dot(d, st_own(s + 3u).xyz));
@@ -127,13 +125,11 @@ fn pns_gas(n: vec3f, r: f32) -> f32 {
     rho += t6.x * exp(-c * c) * select(pow(rr / t6.y, -2.5) * (1.0 - smoothstep(1.4, 2.4, rr / t6.y)), exp(-x * x), x < 0.0);
   }
   rho *= exp(side);
-  // Gas behind the rim keeps the rim's lumps as rays: it streamed out, or was lit, along straight lines from the star.
   if (g4.x > 0.0) {
     let y = smoothstep(1.0, 1.35, rr / max(outer / st_own(pns_last() + 2u).x, 1e-6));
     if (y > 0.0) { rho *= exp(g4.x * y * (2.4 * pns_fbm(d * 13.0, seed ^ 19u, 4u, 0.75) - 0.1)); }
   }
   if (rho < 1e-5 && rr > outer) { return pns_wind(d, rr, outer, 0.25 * w.x, exp(1.2 * g0.y * w.y)); }
-  // Clumps and threads, drawn out along the radius by the wind that made them.
   let k = (d + w * (0.35 * g1.y)) * (g1.x * 1.6 * pow(rr, g0.w));
   let c = pns_fbm(k, seed ^ 21u, 7u, 0.62);
   var t = 0.0;
@@ -145,7 +141,6 @@ fn pns_gas(n: vec3f, r: f32) -> f32 {
   return rho;
 }
 struct PnsLines { he: f32, o3: f32, hb: f32, n2: f32, s2: f32, dust: f32 }
-// Light of gas of density rho at r, with shares s, she, she1 of the star's photons left.
 fn pns_shine(rho: f32, r: f32, s: f32, she: f32, she1: f32) -> PnsLines {
   let g = st_own(8u);
   let hot = st_own(9u).x;

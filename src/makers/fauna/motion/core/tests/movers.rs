@@ -1,4 +1,3 @@
-//! Fliers, groups, plants and loose things.
 use rosse_motion::{detail, fly::*, group::*, loose, m::*, plant, swim, wind::Wind};
 const AIR: Air = Air { g: 9.81, rho: 1.225 };
 fn crow() -> Flier { Flier { mass: 0.5, span: 0.95, area: 0.14, leg: 0.14, glide: 0.35, bounds: false, soft: 0.08, skin: false } }
@@ -14,7 +13,7 @@ fn crow() -> Flier { Flier { mass: 0.5, span: 0.95, area: 0.14, leg: 0.14, glide
 #[test] fn stones_come_to_rest() { let n = V(0.0, -0.2, 1.0).unit(); let mut was = O; for i in 0..900 { let (p, _, still) = loose::stone(V(0.0, 0.0, 0.0), V(0.5, -1.5, 2.0), n, 0.04, 0.4, 0.6, 9.81, i as f64 / 60.0); assert!(p.dot(n) > -1e-6, "{i}"); if i > 0 { assert!((p - was).len() < 0.12, "{i} {}", (p - was).len()); } was = p; if i == 899 { assert!(still); } } }
 #[test] fn dust_has_no_seam() { let w = Wind::new(3.0, 0.4, 0.3, 1.0, 4); let h = loose::Haze { half: 3.0, fall: 0.1, life: 5.0, light: 1.0, seed: 3 }; for k in 0..60 { let mut was: Option<loose::Piece> = None; for i in 0..900 { let t = i as f64 / 60.0; let q = h.at(k, V(0.8 * t, 0.0, 0.0), t, &w); if let Some(p) = was { if (q.p - p.p).len() > 0.25 { assert!(q.show.min(p.show) < 0.02 || q.show.max(p.show) < 0.25, "{} {}", q.show, p.show); } } was = Some(q); } } }
 #[test] fn shares_of_detail_add_up() { for i in 1..400 { let s = detail::share(i as f64, (0.03, 0.12), 1.0, 0.3); assert!((s.full + s.plain + s.few - 1.0).abs() < 1e-12 && s.plain >= -1e-12); } assert!(detail::share(300.0, (0.03, 0.12), 1.0, 0.5).full > 0.99 && detail::share(3.0, (0.03, 0.12), 1.0, 0.5).few > 0.99); }
-#[test] fn it_moves_between_ticks_too() { // read 960 times a second, no mover may hold still for some frames and then jump
+#[test] fn it_moves_between_ticks_too() {
     let mut b = Bird::flying(crow(), AIR, 3, V(0.0, 0.0, 5.0), V(9.0, 0.0, 0.0)); let act = |_: f64| Act::To(V(1e4, 0.0, 5.0), 9.0); b.run(1.0, &act); let (mut lo, mut hi) = (9.0f64, 0.0f64); let mut was = b.frame(1.0); for i in 1..200 { let t = 1.0 + i as f64 / 960.0; b.run(t, &act); let q = b.frame(t); let d = (q.p - was.p).len(); lo = lo.min(d); hi = hi.max(d); assert!((q.phase - was.phase).abs() > 1e-4 && (q.wing[0].up - was.wing[0].up).abs() < 0.03, "{i}"); was = q; } assert!(lo > 0.7 * hi, "{lo} {hi}");
     let bell = swim::Bell { wide: 0.42, fine: 0.4, rho: 1025.0, seed: 3 }; let still = |_: V, _: f64| O; let mut j = swim::Jelly::new(bell, O, Z, 8, 1.2); j.run(6.0, &still); let mut was = j.at(6.0).p; for i in 1..400 { let t = 6.0 + i as f64 / 960.0; j.run(t, &still); let p = j.at(t).p; assert!((p - was).len() > 1e-6, "{i}"); was = p; }
 }

@@ -124,7 +124,7 @@ export function fieldPage(host: FieldHost, id: string, view: FieldView) {
   }
   return {
     field: id, shape: field.shape, unit: field.unit, state: field.state, geometry, positionUnit: unit,
-    /** Of the system whose metres the positions are. */ seed: unit === 'm' ? host.system()?.spec.seed : undefined, log: field.colour === 'powers of ten', positions: Float64Array.from(xyz), ids,
+      seed: unit === 'm' ? host.system()?.spec.seed : undefined, log: field.colour === 'powers of ten', positions: Float64Array.from(xyz), ids,
     side: geometry === 'page' ? side : 0,
     flow: field.flow && Float64Array.from({ length: 3 * samples.length }, (_, i) => flows[i] ?? 0),
     depthBar: field.reads.includes('planet.depthBar') ? centre.depthBar ?? DEFAULT_DEPTH_BAR : undefined,

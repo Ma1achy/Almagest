@@ -6,7 +6,6 @@ it('a whole number stays itself, and one that no universe has is refused', () =>
   for (const text of ['', '   ', '0', '-3', '2147483648', '99999999999999999999']) expect(universeOf(text), text).toBeNull();
 });
 it('words stand for one number, the same for everybody', () => {
-  // Links and pictures hold these numbers: a change of the function would send the same words elsewhere.
   expect(['rainy tuesday', 'seven grey kettles', 'ß', '3.5', 'żółw'].map(universeOf)).toMatchInlineSnapshot(`
     [
       819124411,

@@ -1,5 +1,4 @@
-// The layer that all marches of young discs write (kinds/young-disc/layer.ts): the mean of the passes so far.
-@group(0) @binding(6) var out_seen: texture_storage_2d<rgba32uint, write>;   // root of the light over its unit and share let through as half floats: with the root, twenty decades of light, then distance, au
+@group(0) @binding(6) var out_seen: texture_storage_2d<rgba32uint, write>;
 @group(0) @binding(7) var last_seen: texture_2d<u32>;
 fn keep(texel: vec2u, done: u32, light: vec3f, clear: vec3f, dist: f32) {
   var l = light; var c = clear; var far = dist;

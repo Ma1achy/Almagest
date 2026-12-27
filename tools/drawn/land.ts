@@ -1,4 +1,3 @@
-/** Three amounts of ink for one landscape: land.ts <out> <modes> <amounts> [w h] */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { camera, type Look, type V } from './solid'; import { landEye, landscape, lookLand } from './scenes'; import { setup } from './draw-solid'; import { AMOUNT, drawLand } from './draw-land'; import { kit, compose, MODES } from './draw-galaxy'; import { writePng } from './files';
 const [out, modes = 'ink', amounts = 'sparse,middle,full', w = '1100', h = '800'] = process.argv.slice(2), W = +w, H = +h, K = kit(), sun = (process.env.SUN ?? '.8,.52,.24').split(',').map(Number) as unknown as V, S = landscape(5, sun), e = camera(landEye(W, H));

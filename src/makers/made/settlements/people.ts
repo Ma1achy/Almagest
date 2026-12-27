@@ -1,6 +1,5 @@
 // @ts-nocheck
-// The old makers' own text (cloud/settlements d2f53bc62, photoreal/tools/objects/settlements/people.ts): only where it imports from is changed, and what it asked of files. Do not edit; ask it from outside.
-// The record of a people: what they are and can do, as numbers. It names no style and no age. Settlements, buildings, other peoples and builders in space all read this one file.
+// source: cloud/settlements d2f53bc62 settlements/people.ts
 // Units: metres, kilograms, years, watts, degrees C, shares 0..1. "craft" numbers are continuous: 0 cannot, 1 as well as people of 2000 could, more than 1 beyond that.
 import records from './records.json';
 
@@ -9,7 +8,6 @@ export type Craft = 'earth' | 'wood' | 'stone' | 'brick' | 'lime' | 'glass' | 'i
 /** How a load or a body gets along. Grades are rise over run; `turn` the tightest curve, m; `cost` effort for a tonne moved a kilometre on its own good level way (a person on foot = 1 for their own weight). */
 export type Mover = 'foot' | 'pack' | 'cart' | 'barge' | 'train' | 'tram' | 'car' | 'lorry' | 'boat' | 'sail' | 'ship' | 'wing' | 'swim';
 export interface Move { grade: number; hard: number; turn: number; width: number; speed: number; cost: number; medium: 'land' | 'water' | 'air' }
-/** Engineering limits; sources in docs/objects/settlements.md, table "Ways". `grade` is what a good way is laid to, `hard` the steepest used at all. */
 export const MOVERS: Record<Mover, Move> = {
   foot: { grade: 0.12, hard: 0.60, turn: 0.5, width: 0.9, speed: 1.4, cost: 1, medium: 'land' },
   pack: { grade: 0.12, hard: 0.35, turn: 2, width: 1.6, speed: 1.2, cost: 0.55, medium: 'land' },
@@ -26,29 +24,26 @@ export const MOVERS: Record<Mover, Move> = {
   swim: { grade: 0, hard: 0, turn: 1, width: 0, speed: 1.2, cost: 0.6, medium: 'water' },
 };
 export interface People {
-  v: number; id: string; /** One line: what the record is a good base for. */ base: string; seed: number;
-  body: { /** standing, m */ height: number; mass: number; /** clear way one body needs: width, height, m */ door: [number, number]; /** highest easy reach, m */ reach: number; /** rise of a step; 0: cannot use steps */ step: number; limbs: number; /** 'two' two-sided, 'radial', 'none' no fixed shape */ plan: 'two' | 'radial' | 'none'; /** floor one body needs to live in when poor, m2 */ room: number };
-  senses: { /** weight of each sense in finding the way, sum near 1 */ sight: number; smell: number; sound: number; touch: number; /** light they see, nm */ band: [number, number] };
-  stands: { /** open air they live in without help, year's mean, C */ T: [number, number]; medium: 'air' | 'water'; solvent: string; /** steepest ground they farm without terraces */ plough: number };
-  time: { /** the year of the record */ now: number; /** year the first of them settled here */ came: number; /** years from parent to child */ age: number; /** false: they are gone; what stands has had no repair since `left` */ here: boolean; left?: number };
-  number: { /** bodies a km2 on the best land when full */ dense: number; /** natural growth a year when land is free */ grow: number; /** in one household */ house: number; /** share that lives in towns over 5000 */ town: number; /** how steeply town sizes fall with rank; 1 is the usual law */ rank: number };
-  food: { /** shares of what is eaten, sum 1 */ grain: number; paddy: number; herd: number; garden: number; orchard: number; fish: number; brought: number; /** land one body needs to live, ha, on good land */ land: number; /** 0 none, 1 all fields can be watered by hand-made streams */ water: number };
+  v: number; id: string;   base: string; seed: number;
+  body: { /** standing, m */ height: number; mass: number; /** clear way one body needs: width, height, m */ door: [number, number]; /** highest easy reach, m */ reach: number;   step: number; limbs: number;   plan: 'two' | 'radial' | 'none'; /** floor one body needs to live in when poor, m2 */ room: number };
+  senses: {   sight: number; smell: number; sound: number; touch: number; /** light they see, nm */ band: [number, number] };
+  stands: { /** open air they live in without help, year's mean, C */ T: [number, number]; medium: 'air' | 'water'; solvent: string;   plough: number };
+  time: {   now: number;   came: number; /** years from parent to child */ age: number;   here: boolean; left?: number };
+  number: {   dense: number;   grow: number;   house: number;   town: number;   rank: number };
+  food: {   grain: number; paddy: number; herd: number; garden: number; orchard: number; fish: number; brought: number;   land: number;   water: number };
   craft: Record<Craft, number>;
-  carry: Mover[]; /** heaviest single piece moved a day's way, t */ piece: number;
+  carry: Mover[];   piece: number;
   /** power used for each body beside food, W */ power: number; /** height people will climb without a lift, m; with lifts limited by craft.steel */ lift: boolean;
-  share: { /** 0 one large open field in strips, 1 every holding ringed and apart */ enclosed: number; /** 0 whole to one heir, 1 split evenly */ split: number; /** 0 each for themselves, 1 one will lays out everything */ order: number; /** share held by the richest tenth */ rich: number; /** how likely war is felt in a lifetime */ war: number };
-  sacred: { /** share of yearly work given to it */ much: number; /** preferred ground: height 0..1, water 0..1 */ high: number; water: number; /** bearing buildings for it face, degrees from east, null none */ face: number | null; /** where the dead lie: beside it, apart, none */ dead: 'beside' | 'apart' | 'none' };
-  /** Chosen things with no other cause, drawn from the seed when left out. */ habits?: Partial<Habits>;
+  share: {   enclosed: number;   split: number;   order: number;   rich: number;   war: number };
+  sacred: {   much: number; /** preferred ground: height 0..1, water 0..1 */ high: number; water: number; /** bearing buildings for it face, degrees from east, null none */ face: number | null;   dead: 'beside' | 'apart' | 'none' };
+    habits?: Partial<Habits>;
 }
 /** Choices that differ between peoples of the same needs. All 0..1 unless said. */
-export interface Habits { /** homes face a shared green 1, or stand along the way 0 */ green: number; /** street walls closed 1, houses apart 0 */ closed: number; /** life turned in to a yard 1, out to the street 0 */ yard: number; /** love of straight lines */ straight: number; /** hedge 1, wall 0 where both could be had */ hedge: number; /** strips curve like a reversed S: turn of the team, 0..1 */ curl: number; /** planted trees along ways */ avenue: number; /** share of ground left open inside towns */ open: number }
+export interface Habits {   green: number;   closed: number;   yard: number;   straight: number;   hedge: number; /** strips curve like a reversed S: turn of the team, 0..1 */ curl: number;   avenue: number;   open: number }
 const HASH = (s: number, k: number): number => { let h = Math.imul(s ^ (k * 0x9e3779b1), 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const NAMES: (keyof Habits)[] = ['green', 'closed', 'yard', 'straight', 'hedge', 'curl', 'avenue', 'open'];
-/** Habits of a people: what the record fixes, the rest from its seed. */
 export const habits = (p: People): Habits => Object.fromEntries(NAMES.map((n, i) => [n, p.habits?.[n] ?? HASH(p.seed, i + 1)])) as unknown as Habits;
-/** Kardashev number of so many bodies: (log10 W - 6) / 10. */
 export const kardashev = (p: People, bodies: number): number => (Math.log10(Math.max(1, p.power * bodies)) - 6) / 10;
-/** What is wrong with a record; empty when it holds together. The generator throws away what does not pass. */
 export function faults(p: People): string[] {
   const e: string[] = [], one = (n: string, v: number, a: number, b: number) => { if (!(v >= a && v <= b)) e.push(`${n} = ${v}, wanted ${a}..${b}`); }, f = p.food;
   if (p.v !== VERSION) e.push(`version ${p.v}`); one('food shares', f.grain + f.paddy + f.herd + f.garden + f.orchard + f.fish + f.brought, 0.99, 1.01); one('senses', p.senses.sight + p.senses.smell + p.senses.sound + p.senses.touch, 0.99, 1.01);
@@ -58,5 +53,4 @@ export function faults(p: People): string[] {
 }
 export const people = (id: string): People => structuredClone((records as unknown as Record<string, People>)[id]!);
 export const all = (): People[] => Object.keys(records).sort().map(people);
-/** A record between two others: numbers mixed, lists and words from the nearer. The same rule for every kind of record. */
 export function mixed(a: People, b: People, t: number, id: string, seed: number): People { const go = (x: unknown, y: unknown): unknown => typeof x === 'number' && typeof y === 'number' ? x + (y - x) * t : x && y && typeof x === 'object' && typeof y === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys({ ...x, ...y }).map(k => [k, go((x as never)[k] ?? (y as never)[k], (y as never)[k] ?? (x as never)[k])])) : Array.isArray(x) && Array.isArray(y) && x.every(v => typeof v === 'number') && x.length === y.length ? x.map((v, i) => v + (y[i] - v) * t) : t < 0.5 ? x : y; return { ...(go(a, b) as People), v: VERSION, id, seed }; }

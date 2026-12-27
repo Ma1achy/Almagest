@@ -1,4 +1,3 @@
-/** Offline canonical scene recipe and source-only catalogue. No renderer import. */
 import { createHash } from 'node:crypto';
 import { SCENARIO_BY_ID } from '../src/makers/galaxy/presets';
 import { generateProceduralSplats } from '../src/makers/galaxy/presets/procedural/index';
@@ -6,8 +5,6 @@ import { tierBudgets } from '../src/makers/galaxy/subsystems/galaxy-field';
 import type { ObRootDonor } from '../src/makers/galaxy/subsystems/stars/star-clusters';
 import type { ProceduralGalaxyParams, QualityTierId } from '../src/makers/galaxy/types';
 
-// Bump the generator contract when source-affecting model or identity semantics
-// changes even if the canonical request and its normalized numbers are unchanged.
 const RECIPE_VERSION = 'almagest.ob-root-catalogue/1';
 const GENERATOR_SEMANTICS = 'almagest.procedural-ob-optical-allocation/tracked-v1';
 const SUPPORTED_PRESETS = ['spiral', 'barred', 'flocculent'] as const;
@@ -97,8 +94,6 @@ function fullTier(value: unknown): QualityTierId {
 }
 
 function canonicalByteInput(params: ProceduralGalaxyParams) {
-  // ProceduralGalaxyParams is a flat scalar record. Pass this same normalized
-  // object to the generator so the hashed bytes describe the executed inputs.
   const fields = Object.entries(params).filter(([, value]) => value !== undefined);
   fields.sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
   for (const field of fields) {

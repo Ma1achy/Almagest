@@ -13,8 +13,6 @@ import { instrumentFor } from '../state';
 import type { ObsState, SurveyPresetId } from '../../../makers/galaxy/types';
 import type { CameraSettings } from '../settings';
 
-// Visible broad bands approximate photopic RGB. Avoid the ACS near-IR
-// channel and the illustrative narrow-band hydrogen overlay.
 export function installIdeal(o:ObsState) {
   Object.assign(o,{
     cameraPreset:'ideal_space', surveyStretch:undefined, exposureProgram:'Auto', meteringMode:'matrix', tonemapMode:undefined, look:undefined, showAtRest:undefined, spikeMode:'clean',
@@ -25,10 +23,6 @@ export function installIdeal(o:ObsState) {
   });
 }
 
-/**
- * What stands in where a film is left out (engine/gpu/losses.ts): the ideal camera, as if it had been chosen. A film takes the meter, the look and
- * the stack of the camera before it away, so without them the light of a scene meets an exposure that nobody measured.
- */
 export function withoutFilm(film:ObsState):ObsState {
   const o:ObsState={...film}, s=SURVEY_PRESETS.hst_true_halpha;
   Object.assign(o,{filmDevice:undefined, surveyPreset:s.id, viewSurveyMode:'mode_a', telescopeOptics:undefined, bandPalette:undefined, surveyReplay:undefined,
@@ -37,7 +31,6 @@ export function withoutFilm(film:ObsState):ObsState {
   return o;
 }
 
-/** The same for dark matter, whose own shutter (`darkMatterExposure`) hid what the camera was set to: a fixed time chosen for something else, or none. */
 export function withoutDark(dark:ObsState):ObsState {
   const o:ObsState={...dark, darkMatter:undefined, darkMatterExposure:undefined};
   if (dark.darkMatterExposure && !dark.surveyReplay && (!dark.exposureProgram || dark.exposureProgram==='M') && (!dark.filmDevice || dark.filmDevice==='telescope'))
@@ -45,8 +38,6 @@ export function withoutDark(dark:ObsState):ObsState {
   return o;
 }
 
-// A look develops the ideal camera's light, received by the eye's cones
-// instead of red, green and blue filters.
 export function installLook(o:ObsState, look:LookId) {
   installIdeal(o);
   Object.assign(o,{look, showAtRest:LOOKS[look].atRest, bandIds:[...eyeBands(LOOKS[look].hydrogen)],
@@ -64,7 +55,6 @@ export const library: readonly Device[] = [
   {name:'Ideal space camera', survey:'hst_true_halpha', ideal:true},
   {name:'Cinematic', survey:'hst_true_halpha', ideal:true, cinematic:true},
   ...(Object.keys(LOOKS) as LookId[]).map(look=>({name:LOOKS[look].name, survey:'hst_true_halpha', ideal:true, look} as const)),
-  // The same frame with its dark matter laid under the light. The mix and range are ordinary controls.
   {name:'Dark matter', survey:'hst_true_halpha', ideal:true, dark:true},
   ...releases,
   {name:'Canon AE-1 · Portra 400', film:'portra'},
@@ -90,8 +80,6 @@ export interface Part {
 }
 export interface Graph {device:Device; nodes:Part[]}
 
-// Single-product graphs. The source of Optics is the one switchable edge.
-// Keep the inactive propagation part available for reconnecting.
 export function graph(device:Device, direct=false): Graph {
   const nodes=parts('film' in device,direct,'press' in device && device.press);
   if ('film' in device && filmDevice(device.film).cine) {
@@ -152,8 +140,6 @@ function parts(film:boolean, direct=false, press=false):Part[] {
   return nodes;
 }
 
-// Both inspectors use this same ownership table. Only Scene and Propagation
-// live outside the six device stages in the dock.
 export const stageFor = new Map<string,Stage>();
 for (const node of [...parts(true),...parts(false),...parts(false,false,true)]) {
   for (const id of node.controls) stageFor.set(id,node.id);
@@ -185,8 +171,6 @@ export function currentGraph(o:ObsState):Graph {
   const preset=releaseFor(o) ?? library.find(d=>'survey' in d && !d.press && d.survey===survey && !forced &&
     (d.ideal ? camera.presetId==='ideal_space' && !!d.cinematic===cinematic && !!d.dark===!!(o.darkMatter && !o.look && !cinematic) && d.look===(cinematic ? undefined : o.look) : !o.cameraPreset && !o.telescopeOptics));
   if (preset) return graph(preset,o.directRadiance);
-  // Hardware with no survey recipe uses registered custom bands. Recover
-  // its identity on restore, until the user edits a channel.
   const channels=hardware[camera.presetId as keyof typeof hardware];
   if (survey==='custom_bands' && channels?.every((id,i)=>id===o.bandIds[i]))
     return graph({name:camera.label,survey,instrument:camera.presetId},o.directRadiance);
@@ -196,8 +180,6 @@ export function currentGraph(o:ObsState):Graph {
   return graph({name,survey,view,instrument:survey.startsWith('custom_') ? undefined : o.cameraPreset},o.directRadiance);
 }
 
-// Resolve in dependency order before mutating session state. Only the existing
-// survey and film kernels own calibration, band expansion and detector defaults.
 export function compile(g:Graph) {
   const spec = graph(g.device);
   const parts = new Map(g.nodes.map(n=>[n.id,n]));
@@ -225,8 +207,6 @@ export function compile(g:Graph) {
     delete o.zoomLens;
     delete o.unlockOptics;
     delete session.camera.filmFocalMm;
-    // Don't apply the Ideal disc meter to a survey with a different key.
-    // Each device brings its own metering default; bodies set theirs below.
     o.autoExposure=false;
     o.meteringMode='matrix';
     if (o.tonemapMode==='cinematic_asinh') o.tonemapMode=undefined;
@@ -239,7 +219,6 @@ export function compile(g:Graph) {
     delete o.gainEPerAdu;
     delete o.filmHandHeld;
     if ('film' in d) {
-      // The eye stays. A lens far too short for what is in view gives way to the one that shows it as it was.
       session.camera.filmFocalMm=neededLens(session.camera,d.film,o.filmPresentation);
       const {lens,cine}=filmDevice(d.film);
       Object.assign(o,{filmDevice:d.film,filmAperture:lens.fRange![0],filmSeconds:automaticSeconds(d.film),
@@ -281,7 +260,6 @@ export function compile(g:Graph) {
       if (d.ideal || d.instrument==='ideal_space') {
         const filters={bandIds:o.bandIds, bandLabels:o.bandLabels, bandWavelengthsUm:o.bandWavelengthsUm};
         if (d.look) installLook(o,d.look); else installIdeal(o);
-        // A meter would lift the empty sky round a small galaxy to grey.
         if (d.dark) Object.assign(o,{darkMatter:true, darkMatterExposure:true});
         if (!d.ideal) Object.assign(o,filters);
         session.customBands=[...o.bandIds];

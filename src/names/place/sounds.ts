@@ -1,9 +1,3 @@
-// Words from written sound rules. No name is stored: a word is a whole number written out in
-// the sounds of a tongue, and can be turned back into that number.
-//
-// A tongue is a start, vowels, middles and endings: start vowel (middle vowel)* middle ending.
-// Every place that names things keeps only part of a tongue's sounds, chosen by its key, so its
-// names are kin to each other and unlike those of the next place in the same tongue.
 import { mix } from '../mix';
 import { refused } from '../saving/refuse';
 
@@ -12,7 +6,6 @@ const T = (id: string, start: string, vowel: string, first: string, later: strin
   const [a, b, c, d, e] = [start, vowel, first, later, end].map(s => s.split(' ').map(p => p === '_' ? '' : p)) as [string[], string[], string[], string[], string[]];
   return { id, start: a, vowel: b, first: c, later: d, end: e };
 };
-/** Written for this project. Moods in the ids; no tongue copies a real language, though each leans on sounds that go together in some. */
 export const TONGUES: readonly Tongue[] = [
   T('soft', '_ l m n s v r th f h c t br', 'a e i o', 'l ll r rr n nn v th s nd lv rv ld rn m lm', 'l r n v s m', 'a en ith or an is eth une elle ine ora ane'),
   T('north', 'b br d dr f g gr h hr k sk st t tr v th', 'a e i o u', 'g gg k lk rk nd rd ld st rg lv dr sk rm lm nn', 'd g r l n v', 'ar en ald ir ek ul orn ask oth und a el'),
@@ -38,7 +31,6 @@ export const TONGUES: readonly Tongue[] = [
   T('harbour', '_ b d f g h j k l m n p r s t v w z', 'a e i o u ee', 'l r n d k m v st nd ld rk ft rst rn ll ss', 'l r n d', 'en er el a em ard is ick old ast'),
 ];
 
-/** A shuffle of 0 to w - 1 that can be undone (four rounds between two halves; what falls outside goes round again). */
 export function shuffle(n: number, w: number, key: number, back = false): number {
   const a = Math.ceil(Math.sqrt(w)), b = Math.ceil(w / a);
   do {
@@ -49,24 +41,19 @@ export function shuffle(n: number, w: number, key: number, back = false): number
   } while (n >= w);
   return n;
 }
-/** A fair draw of about `share` of a list, in its own order, at least `least`. */
 function part(list: string[], share: number, least: number, key: number) {
   const order = list.map((_, i) => i).sort((i, j) => mix(key, i) - mix(key, j)).slice(0, Math.min(list.length, Math.max(least, Math.round(list.length * share))));
   return order.sort((i, j) => i - j).map(i => list[i]!);
 }
-/** Words that sound wrong: a sound three times, a syllable twice, mouthfuls. */
 const CLUMSY = /(.)\1\1|([^aeiouy]+[aeiouy]+)\2|([^aeiouy]{2,})[aeiouy]+\3|^(.)[aeiouy]\4|(.)[aeiouy]\5[aeiouy]\5|[aeiouy]{3}|iy|yi|uw|wu|wo[ou]|ngn|[^aeiouy]{4}|uo[^aeiouy]+uo|ie[^aeiouy]+ie|^y[eiy]|ll[aeiou]+ll|rr[aeiou]+r|r[aeiou]rr|nn[aeiou]nn?$|^(..).?\6|(?:ea|ou|au|eo|ee|ch|sh).*(?:ea|ou|au|eo|ee)|([aeiou][^aeiouy]+[aeiou])[^aeiouy]*\7/;
-/** Up to three syllables, one consonant three times is too much. */
 const THRICE = /([^aeiouy]).*\1.*\1/, LIQUID = /[lr][aeiouy]+[lr]+[aeiouy]+[lr]|[lr][^aeiouy]*[aeiouy]+[lr]+[^aeiouy]*[aeiouy]+[lr]+[aeiouy]+/, SAME = /(?=.{6})(?:.*([^aeiouy])[aeiouy]+\1[aeiouy])|([aeiouy]+)[^aeiouy]+\2[^aeiouy]+\2[^aeiouy]+\2/;
 export const clumsy = (w: string, long = false) => CLUMSY.test(w) || THRICE.test(w) || LIQUID.test(w) || SAME.test(w) || w.length > (long ? 11 : 10) || (w.length > 9 && !/(?:[aeiouy]+[^aeiouy]+){3}[aeiouy]/.test(w)) || w.length < 4;
-/** Tries a number may take before it goes without a word, by length: long words fail more often and have room to spare. */
 const TRIES: readonly number[] = [3, 5, 14, 24];
 
 export class Lexicon {
   private readonly t: Tongue; private readonly sizes: number[] = []; private readonly rooms: number[] = [];
   private readonly parts: Map<string, number>[];
-  /** Orders the words; the sounds do not depend on it. */ private order: number;
-  /** `share`: how much of the tongue is kept. */
+    private order: number;
   constructor(tongue: Tongue, key: number, share = 0.8, private readonly layers = 4, private readonly tries = TRIES) {
     this.order = key;
     const k = (i: number) => mix(key, 900 + i);
@@ -74,10 +61,9 @@ export class Lexicon {
     this.parts = [this.t.start, this.t.vowel, this.t.first, this.t.later, this.t.end].map(l => new Map(l.map((s, i) => [s, i])));
     for (let q = 0, w = this.t.start.length * this.t.vowel.length * this.t.first.length * this.t.end.length; q < layers; q++, w *= this.t.later.length * this.t.vowel.length) { this.sizes.push(w); this.rooms.push(Math.floor(w / tries[q]!)); }
   }
-  /** The same sounds, other words for the same numbers: another place of the same people. */
   as(order: number): Lexicon { const l = Object.create(this) as Lexicon; l.order = order; return l; }
   get room() { return this.rooms.reduce((a, b) => a + b, 0); }
-  /** How many numbers have words of two syllables, three, four, five. */ get steps(): readonly number[] { return this.rooms; }
+    get steps(): readonly number[] { return this.rooms; }
   private write(v: number, layer: number): string {
     const { start, vowel, first, later, end } = this.t;
     let take = (l: string[]) => { const s = l[v % l.length]!; v = Math.floor(v / l.length); return s; };
@@ -85,7 +71,6 @@ export class Lexicon {
     for (let i = 0; i < layer; i++) w += take(vowel) + take(later);
     return w + take(end);
   }
-  /** The first way to read a word in these sounds. */
   private read(w: string): { layer: number; v: number } | null {
     const [S, V, F, L, E] = this.parts as [Map<string, number>, Map<string, number>, Map<string, number>, Map<string, number>, Map<string, number>], z = this.t;
     let best: { layer: number; v: number } | null = null;
@@ -94,7 +79,6 @@ export class Lexicon {
       const runs = w.slice(0, -e.length).match(/[aeiou]+|[^aeiou]+/g) as string[] | null;
       if (!runs) continue;
       if ('aeiou'.includes(runs[0]![0]!)) runs.unshift('');
-      // y is a vowel in some tongues: cut runs by hand there
       const cut = V.has('y') ? runsWithY(w.slice(0, -e.length)) : runs, layer = (cut.length - 3) / 2;
       if (!Number.isInteger(layer) || layer < 0 || layer >= this.layers) continue;
       let v = 0, m = 1, ok = true;
@@ -106,9 +90,7 @@ export class Lexicon {
     }
     return best;
   }
-  /** Could these sounds make the word at all? */
   reads(word: string) { return this.read(word.toLowerCase()) !== null; }
-  /** The word of number n, or null where none will do. Different numbers never share a word. `taken`: words to pass over. */
   word(n: number, taken?: (w: string) => boolean): string | null {
     let layer = 0;
     while (layer < this.layers && n >= this.rooms[layer]!) n -= this.rooms[layer++]!;
@@ -122,7 +104,6 @@ export class Lexicon {
     const r = this.read(w);
     return r && r.layer === layer && r.v === v ? w : null;
   }
-  /** The number of a word, or null if it is not one of these. */
   index(word: string, taken?: (w: string) => boolean): number | null {
     const w = word.toLowerCase(), r = this.read(w);
     if (!r) return null;

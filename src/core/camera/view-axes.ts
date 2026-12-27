@@ -9,7 +9,6 @@ export function viewAxes(camera: CameraState, frames: FlightFrames, to: Frame): 
   });
 }
 
-/** The same view, told on the axes of another frame: for whoever holds its things in that frame alone. */
 export function cameraIn(camera: CameraState, frames: FlightFrames, to: Frame): CameraState {
   if (sameFrame(frames.scene, to)) return camera;
   const at = cameraPlace(camera, frames), flyPos = convert(at, to).offset;

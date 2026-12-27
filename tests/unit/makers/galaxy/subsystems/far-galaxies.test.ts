@@ -8,7 +8,6 @@ import { lightBits } from '../../../../../src/engine/level/growth';
 import code from '../../../../../src/engine/debug-picture/pass.wgsl?raw';
 
 const MPC_M = 3.0857e22;
-/** What is left of marks of so much light so far away, for an eye that is `inside` a galaxy. */
 function shares(inside: number, marks: readonly (readonly [lightSun: number, mpc: number])[]) {
   const views = new Float32Array(24), words = new Uint32Array(12 * marks.length), far = new Float32Array(4 * marks.length), out = new Float32Array(4 * marks.length);
   views[22] = inside;

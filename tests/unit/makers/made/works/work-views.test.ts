@@ -1,12 +1,10 @@
-/** What is kept of the old pictures of buildings and streets, beside their records: WORK_VIEWS=1 npx vitest run tests/unit/makers/made/works/work-views.test.ts writes src/makers/made/works/views.json. */
 import { writeFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { WORKS, recordOf, seaOf, type WorkId } from '../../../../../src/makers/made/works/index';
 import { LAND, RADIUS_M, SHORE, WORK_VIEWS, type WorkView } from '../../../../../src/makers/made/works/stage';
 import { world } from '../../../../../src/kinds/planet/land/ground/relief';
-import { WORLDS, landOf } from '../../../../../src/kinds/planet/living/record';
+import { WORLDS, landOf } from '../../../../../src/engine/worlds/living/record';
 
-/** Of the old view where a record leaves it out (makers/made/living-places/build.ts). */
 const USUAL = { size: [1600, 1000], sun: [215, 40], haze: 0.12 };
 function said(id: WorkId): Omit<WorkView, 'level'> {
   const r = recordOf(id), { size, sun, haze, fog } = { ...USUAL, ...r.view } as typeof USUAL & { fog?: number[] };

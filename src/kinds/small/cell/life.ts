@@ -1,7 +1,4 @@
-/**
- * Small living things as records (small_life.py of cloud/inner-zoom, line by line): a kind names a maker and its ranges; the seed fills them in; the place decides which kinds
- * and how many. Makers add thickness and pigment to a View (scope.ts). Sizes in um.
- */
+// source: cloud/inner-zoom small_life.py; um
 import { cells, fbm, latticeNoise, soft, u01 } from '../noise';
 import { clip, interp } from '../numpy';
 import { CYAN, DUST, GOLD, GREEN, RED, ball, rod, type RGB, type Seat, type View } from '../view/scope';
@@ -9,7 +6,7 @@ import { CYAN, DUST, GOLD, GREEN, RED, ball, rod, type RGB, type Seat, type View
 const { sin, cos, sqrt, exp, abs, floor, min, max, hypot, round, atan2, PI } = Math;
 const bell = (x: number) => exp(-x * x), on = (b: boolean) => b ? 1 : 0, trunc = Math.trunc;
 type Maker = 'centric' | 'pennate' | 'chain' | 'horned' | 'armoured' | 'ciliate' | 'whip' | 'desmid' | 'thread' | 'colony' | 'plate' | 'beads' | 'rod' | 'copepod';
-export interface LifeKind { size: readonly [number, number]; /** How many in a microlitre, by place. */ sea: number; pond: number; pig: RGB | null }
+export interface LifeKind { size: readonly [number, number];   sea: number; pond: number; pig: RGB | null }
 export const KINDS: Readonly<Record<Maker, LifeKind>> = {
   centric: { size: [40, 110], sea: 0.010, pond: 0.004, pig: GOLD }, pennate: { size: [35, 120], sea: 0.02, pond: 0.05, pig: GOLD }, chain: { size: [12, 22], sea: 0.02, pond: 0, pig: GOLD },
   horned: { size: [90, 160], sea: 0.008, pond: 0.001, pig: GOLD }, armoured: { size: [25, 45], sea: 0.03, pond: 0.006, pig: GOLD }, ciliate: { size: [45, 170], sea: 0.006, pond: 0.02, pig: null },
@@ -18,10 +15,8 @@ export const KINDS: Readonly<Record<Maker, LifeKind>> = {
   rod: { size: [1.2, 3.2], sea: 800, pond: 2500, pig: null }, copepod: { size: [900, 1500], sea: 0.0004, pond: 0.0003, pig: RED },
 };
 export type LifeId = Maker;
-/** np.round: halves go to the even one. */
 const even = (x: number) => { const r = round(x); return abs(x % 1) === 0.5 && r % 2 ? r - 1 : r; };
 const floorMod = (a: number, b: number) => ((a % b) + b) % b;
-/** A horn that starts at x0, y0, runs away from the middle and curves; tapers to a point. */
 function horn(X: number, Y: number, x0: number, y0: number, bend: number, L: number, r: number): number {
   const u = (x0 > 0 ? 1 : -1) * (X - x0), v = Y - y0 - bend * max(u, 0) * 0.55, w = r * clip(1 - u / L, 0.12, 1), q = w * w - v * v;
   return q > 0 && u > -r && u < L ? 2 * sqrt(q) : 0;
@@ -34,7 +29,6 @@ export class Things {
   put(kind: Maker, x: number, y: number, a: number, size?: number | null, z = 0, k = 0): void {
     const K = KINDS[kind], [lo, hi] = K.size; this[kind](x, y, a, size || lo + (hi - lo) * this.r(k, 90), z, k, K.pig);
   }
-  /** Chloroplasts or grains: n eggs of radius about R at seeded places for which inside(x, y) holds. X, Y: the thing's own axes. */
   private dots(w: Seat, inside: (u: number, v: number) => boolean, n: number, reach: readonly [number, number], R: number, pig: RGB | null, k: number, amount = 0.33): void {
     const { v } = this;
     for (let i = 1, got = 0; got < n && i <= n * 6; i++) {
@@ -45,7 +39,6 @@ export class Things {
       this.close(w, px, py, q * 1.31, (X, Y, o) => { const dx = X - px, dy = Y - py; if (dx * dx + dy * dy < q * q * 1.7) v.add(w.k, o, 0.045, ball(dx * ca + dy * sa, dy * ca - dx * sa, q * 1.2, q * 0.8), pig, amount, pig ? 0 : 0.03); });
     }
   }
-  /** The pixels of a seat within `r` of a place on the thing's axes: what is drawn there is nothing outside. */
   private close(w: Seat, px: number, py: number, r: number, f: (X: number, Y: number, i: number) => void): void {
     const p = this.v.px, cx = w.cx + (px * w.c - py * w.s) / p, cy = w.cy - (px * w.s + py * w.c) / p, R = r / p + 1;
     this.v.each({ ...w, x0: max(w.x0, floor(cx - R)), x1: min(w.x1, floor(cx + R) + 2), y0: max(w.y0, floor(cy - R)), y1: min(w.y1, floor(cy + R) + 2) }, f);
@@ -53,7 +46,6 @@ export class Things {
   private centric(x: number, y: number, a: number, d: number, z: number, k: number, pig: RGB | null): void {
     const { v } = this, w = v.at(x, y, a, d * 0.55, z), R = d / 2; if (!w) return;
     const px = v.px, p = (1.5 + 1.6 * this.r(k, 1)) * (1 + R * 0.008), fine = px < p * 0.55;
-    // Pores in rows out from the middle.
     v.each(w, (X, Y, i) => {
       const r = hypot(X, Y), th = atan2(Y, X), inn = on(r < R);
       v.add(w.k, i, 0.012, 9 * sqrt(clip(1 - (r / R) ** 8, 0, 1)) * inn); v.add(w.k, i, 0.10, bell((r - R * 0.965) / (R * 0.02 + px * 0.5)) * 1.8);
@@ -125,7 +117,6 @@ export class Things {
       if (out > -1 && out < min(9, L * 0.06) * (0.7 + 0.3 * sin(X * 0.23)) && abs(q) < 1.02) add(0.16, (0.5 + 0.5 * cos((X + 3.2 * sin(X * 0.16 + wave) + out * 0.6) * 2 * PI / max(1.9, px * 2.6))) ** 3);
       add(0.035, ball(X + L * 0.06, Y2 - wd * 0.1, L * 0.14, wd * 0.42), DUST, 0.012);
       const gx = X - L * 0.10, gy = Y2 - wd * 0.62; add(-0.020, ball(gx * 0.9 + gy * 0.5, gy, L * 0.17, wd * 0.30));
-      // The groove to its mouth.
       if (gy < 0) add(0.10, 1.2 * bell((hypot(gx / (L * 0.17), gy / (wd * 0.34)) - 1) * wd * 0.3 / 1.2));
       if (abs(Y2) < h) for (const e of [-1, 1]) { const rx = X - e * L * 0.30, rr = hypot(rx, Y2); if (rr > wd * 0.28 && rr < wd * 0.62) { const th = atan2(Y2, rx); for (let j = 0; j < 7; j++) add(-0.03, 3.2 * bell((floorMod(th - (j * 0.8976 + e) + PI, 2 * PI) - PI) * rr / 1.5)); } }
       for (const m of meals) add(0.05, ball(X - m.u, Y2 - m.c, m.R), m.pig, 0.22);
@@ -144,7 +135,6 @@ export class Things {
   private desmid(x: number, y: number, a: number, L: number, z: number, k: number, pig: RGB | null): void {
     const { v } = this, w = v.at(x, y, a, L * 0.6, z); if (!w) return;
     if (this.r(k, 1) < 0.5) {
-      // A crescent.
       const bow = 0.15 + 0.75 * this.r(k, 5), fat = 0.055 + 0.06 * this.r(k, 6);
       v.each(w, (X, Y, i) => {
         const Y2 = Y + bow * X * X / L, q = X / (L * 0.5), h = L * fat * clip(1 - abs(q) ** 2.6, 0, 1) ** 0.8, t = 2 * sqrt(max(h * h - Y2 * Y2, 0)); v.add(w.k, i, 0.035, t);
@@ -153,7 +143,6 @@ export class Things {
       });
       return;
     }
-    // Two halves, notched and lobed.
     const D = L * 0.38, nl = [4, 6, 9, 12][trunc(4 * this.r(k, 7))]!, dp = 0.05 + 0.09 * this.r(k, 8), flat = 0.22 * (this.r(k, 9) - 0.3), drops = [0, 1, 2, 3, 4].map(i => [D * (0.2 + 0.5 * this.r(k, i, 3)), D * (this.r(k, i, 4) - 0.5)] as const);
     v.each(w, (X, Y, i) => {
       const ux = abs(X) - D * 0.08, th = atan2(abs(Y), ux), r = hypot(ux, Y), lob = D * (0.93 - dp + dp * cos(th * nl) + dp * 0.55 * cos(th * nl * 2)) * (1 - flat * cos(th) ** 2), gap = 0.022 * D * clip((abs(Y) - D * 0.15) / (D * 0.3), 0, 1.5);
@@ -170,7 +159,6 @@ export class Things {
       const u = X - (floor(X / Lc) + 0.5) * Lc, m = abs(Y) < R; v.add(w.k, i, 0.022, 2 * sqrt(max(R * R - Y * Y, 0)));
       v.add(w.k, i, 0.08, 1.6 * bell((abs(Y) - R) / max(0.7, px * 0.7)) + (m ? 1.4 * bell((abs(u) - Lc / 2) / max(0.7, px * 0.7)) : 0));
       if (!m) return;
-      // A ribbon wound along the wall.
       const f = X * 2 * PI / (D * 1.25) + 0.55 * latticeNoise(X / 46, 0, 370 + k) + turn, yy = R * (0.80 + 0.08 * latticeNoise(X / 21, 0, 372)) * sin(f);
       if (abs(u) < Lc * 0.465) v.add(w.k, i, 0.045, 4.4 * (0.62 + 0.38 * cos(f)) * exp(-(((Y - yy) / (D * 0.135 * (1 + 0.35 * latticeNoise(X / 7, 0, 374 + k))) / sqrt(0.25 + cos(f) ** 2 * 1.6)) ** 4)), pig, 0.30);
       const py = floor(f / 0.9); v.add(w.k, i, 0.16, 2 * exp(-(((f - (py + 0.5) * 0.9) / 0.16) ** 2) - ((Y - yy) / 1.5) ** 2));
@@ -208,7 +196,6 @@ export class Things {
   private rod(x: number, y: number, a: number, L: number, z: number, _k: number, _pig: RGB | null): void {
     const { v } = this, w = v.at(x, y, a, L, z); if (w) v.each(w, (X, Y, i) => v.add(w.k, i, 0.05, rod(X, Y, L * 0.5 - 0.35, 0.35)));
   }
-  /** Seen from above. Front shield, four plates that lap, a narrow tail part, a fork with plumes; one eye in the middle; feelers of 24 joints with hairs. */
   private copepod(x: number, y: number, a: number, L: number, z: number, k: number, _pig: RGB | null): void {
     const { v } = this, w = v.at(x, y, a, L * 1.25, z); if (!w) return;
     const hair = max(0.0016, v.px / L * 0.55), line = (d: number, wd: number) => bell(d / max(wd, hair)) * min(1, wd / hair) ** 0.7, HX = Float64Array.of(-0.34, -0.30, -0.20, -0.05, 0.12, 0.24, 0.34, 0.385, 0.40), HY = Float64Array.of(0.050, 0.085, 0.118, 0.140, 0.146, 0.128, 0.085, 0.040, 0), VX = Float64Array.of(0, 0.1, 0.5, 0.82), VY = Float64Array.of(0.0125, 0.010, 0.0055, 0.0025);
@@ -226,7 +213,6 @@ export class Things {
       for (const e of [-1, 1]) {
         if (q < u0 && q > u0 - 0.055) add(0.012, L * 0.013 * exp(-(((e * p - 0.019 - 0.10 * max(u0 - q, 0)) / 0.010) ** 4)));
         for (let j = 0; j < 5; j++) { const f = e * p - 0.020 - 0.008 * (j - 2) - max(u0 - 0.05 - q, 0) * (0.10 + 0.20 * (j - 1)); if (q < u0 - 0.05 && q > u0 - 0.24 + 0.025 * abs(j - 2)) add(0.011, L * 0.016 * line(f, 0.0022)); if (q < u0 - 0.06 && q > u0 - 0.21 + 0.025 * abs(j - 2)) add(0.005, L * 0.010 * line(f, 0.012) * (0.5 + 0.5 * sin(q * 900 + 60 * f))); }
-        // Feeler: out from the head, back along the body in a slack curve.
         const u = e * p - 0.05, arc = 0.335 + 0.10 * clip(u / 0.2, 0, 1) - 0.62 * max(u - 0.10, 0) ** 1.6;
         if (u > 0 && u < 0.82) {
           add(0.012, L * 0.034 * exp(-(((q - arc) / max(interp(u, VX, VY), hair)) ** 4)) * (0.55 + 0.45 * abs(sin(u * PI / 0.034)) ** 0.35));
@@ -235,7 +221,7 @@ export class Things {
         for (let j = 0; j < 4; j++) { const g = e * p - (0.105 - 0.008 * j), c = q - (0.20 - 0.075 * j) + 0.8 * g + 2 * g * g; if (g > 0 && g < 0.12 - 0.012 * j) add(0.012, L * 0.030 * exp(-((c / 0.0075) ** 4))); if (cos(g * 520) > 0.2 && g > 0.04 && g < 0.125 - 0.012 * j && c < 0 && c > -0.030) add(0.007, L * 0.010); }
       }
       if (q < 0.25 && q > -0.33) { const gut = exp(-(((p + 0.010 * sin(q * 16)) / (0.018 + 0.012 * sin(q * 23) ** 2)) ** 4)); add(0.004, gut * L * 0.05, [0.30, 0.40, 0.9], 0.008); add(0.004, L * 0.030 * gut * clip(fbm(X / (L * 0.02), Y / (L * 0.02), 390 + k, 3), 0, 1), [0.55, 0.35, 0.95], 0.05); }
-      add(0.010, ball(q - 0.02, p - 0.035, 0.16, 0.022) * L * 0.5, RED, 0.010);   // its winter store, a sack of red-gold wax
+      add(0.010, ball(q - 0.02, p - 0.035, 0.16, 0.022) * L * 0.5, RED, 0.010);
       for (const [dx, dy] of [[0.352, -0.008], [0.352, 0.008], [0.362, 0]] as const) add(0.02, ball(q - dx, p - dy, 0.0065) * L, [0.35, 0.80, 0.85], 0.10);
     });
   }

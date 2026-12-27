@@ -1,36 +1,34 @@
-// The disc as a marched body, on the GPU: bent ray, leaping with the top map, the stored pattern of the present moment.
 // Same steps as march.py (`disc_march`, `density`, `stored`) and gas.py; names are kept so the two can be read side by side.
 // The ray is stepped here (Nystrom fourth order, as metrics.py `kerr_step`) and each step is one cubic piece for the march.
-// First version: no companion, no wind; the pixel size ignores squeezing by the lens.
 struct Params {
-  eye: vec4f, bx: vec4f, by: vec4f, bz: vec4f,      // camera; eye.w = pixel size (tan), bx.w = distance, by.w = width, bz.w = height
-  size: vec4u,                                       // first row, block x, block y, place of the ray in the block (x + y * block x)
-  g0: vec4f,                                         // lr0, dlr, r0, r1 (ln r of the tables, of the grids)
-  g1: vec4f,                                         // rin, rout, a, ri
-  g2: vec4f,                                         // Q, hm, j0, j1
-  s0: vec4f,                                         // step, dtau, skin, share of its light a ray may miss when it ends
-  m0: vec4f,                                         // map: ln r first, last, shear, reach (of H)
-  m1: vec4f,                                         // likeness of neighbouring heights for o0, o1, o2; 1 = bend the ray only, no gas (for timing)
-  f0: vec4f,                                         // F: 5 warp, 6 rise, 7 height of a strand over its width, 8 ridge
-  f1: vec4f,                                         // F: 10 sig0, 11 irr, 12 wisps, 13 fold
-  f2: vec4f,                                         // F: 14 born, 15 rough, 16 hump, 17 haze
-  f3: vec4f,                                         // F: 18 ln rout, 19 rim, 20 tear, 21 slope of the ridge field
-  f4: vec4f,                                         // F: 2 cells, 3 octaves, 4 slope, 22 first fine octave
-  x0: vec4f,                                         // -, 1 = every octave live, nothing stored (the truth to compare with; needs disc-bake.wgsl), time since the volume was baked, softness of the rim (F 25)
-  x1: vec4f,                                         // F: 26, 27 what lumps would add to the mass, 28 floor: gas spread evenly between lumps, 29 lean of the sheets
+  eye: vec4f, bx: vec4f, by: vec4f, bz: vec4f,
+  size: vec4u,
+  g0: vec4f,
+  g1: vec4f,
+  g2: vec4f,
+  s0: vec4f,
+  m0: vec4f,
+  m1: vec4f,
+  f0: vec4f,
+  f1: vec4f,
+  f2: vec4f,
+  f3: vec4f,
+  f4: vec4f,
+  x0: vec4f,
+  x1: vec4f,
   x2: vec4f,                                         // F: 30 how much shorter in radius a cell is before shearing, 31 smallest cell that lasts over r; the brightest light that can lie behind, all channels (march.py `brightest`); F 32 strength of the first octave
 };
 @group(0) @binding(0) var<uniform> P: Params;
 @group(0) @binding(1) var<storage, read> R: array<vec4f>;      // by radius: ln T, ln H, ln tau, contrast | heat contrast, skin, what keeps the mean of T^4
-@group(0) @binding(2) var<storage, read> C: array<vec4f>;      // ln colour by ln T
-@group(0) @binding(4) var<storage, read> JT: array<vec4f>;     // light of the centre
-@group(0) @binding(5) var<storage, read> bands: array<vec4f>;  // clocks of the patches
+@group(0) @binding(2) var<storage, read> C: array<vec4f>;
+@group(0) @binding(4) var<storage, read> JT: array<vec4f>;
+@group(0) @binding(5) var<storage, read> bands: array<vec4f>;
 @group(0) @binding(6) var<storage, read_write> img: array<vec4f>;
-@group(0) @binding(7) var pat: texture_2d_array<f32>;          // stored pattern, layers = heights
-@group(0) @binding(8) var light: texture_3d<f32>;              // 1/(1+shadow), and the same blurred
-@group(0) @binding(9) var top: texture_2d_array<f32>;          // highest gas, one layer a face
-@group(0) @binding(10) var rep: sampler;                       // repeat in azimuth, clamp in radius, linear
-@group(0) @binding(11) var repl: sampler;                     // the same for the light grid, whose azimuth is its second axis
+@group(0) @binding(7) var pat: texture_2d_array<f32>;
+@group(0) @binding(8) var light: texture_3d<f32>;
+@group(0) @binding(9) var top: texture_2d_array<f32>;
+@group(0) @binding(10) var rep: sampler;
+@group(0) @binding(11) var repl: sampler;
 
 const PI = 3.14159265358979;
 const TP = 6.28318530717959;
@@ -76,7 +74,6 @@ fn metric(r: f32, c2: f32, a: f32) -> Met {
   return Met(2.0 * r / Sg - 1.0, -2.0 * a * r * s2 / Sg, (r * r + a * a + 2.0 * a * a * r * s2 / Sg) * s2, Sg / D);
 }
 
-// four-velocity t, r, phi; circular outside the last stable orbit, free fall inside
 fn velocity(r: f32, nz: f32) -> vec3f {
   let a = P.g1.z; let ri = P.g1.w; let g = metric(r, nz * nz, a); let Rc = r * sqrt(max(1.0 - nz * nz, 1e-12));
   if (Rc >= ri) { let Om = 1.0 / (Rc * sqrt(Rc) + a); let n = -(g.tt + 2.0 * g.tp * Om + g.pp * Om * Om); if (n > 1e-3) { let ut = inverseSqrt(n); return vec3f(ut, 0.0, ut * Om); } }
@@ -108,7 +105,6 @@ fn noise(p: vec3f, ny: u32, s: u32) -> f32 {
   return o * SCALE;
 }
 
-// the fine octaves, added to the stored coarse ones: rounded field, ridge field, share of variance kept
 fn fine(lr: f32, phi: f32, zr: f32, back: f32, foot: f32) -> vec3f {
   let b = lr / BAND; let j = floor(b); var f = b - j; f = f * f * (3.0 - 2.0 * f); let Om = 1.0 / (exp(1.5 * lr) + P.g1.z); let noct = i32(P.f4.y); let e0 = i32(P.f4.w);
   var tot = 0.0; var tof = 0.0; for (var e = 0; e < noct; e++) { tot += exp2(-2.0 * P.f4.z * f32(e)); tof += exp2(-2.0 * P.f3.w * f32(e)); }
@@ -171,10 +167,9 @@ fn gas_at(lr: f32, z: f32, w: Row, o: vec4f) -> Gas {
   let base = exp(w.a.z) / (H * over(0.0, sk)) * k; g.above = above * base * H; g.rho = base * (body + e); return g;
 }
 
-fn spent(Tr: f32, I: vec3f) -> bool { return Tr * P.x2.z < P.s0.w * (I.x + I.y + I.z) || Tr < 1e-26; }        // nothing behind can still change this ray by more than the share asked for
+fn spent(Tr: f32, I: vec3f) -> bool { return Tr * P.x2.z < P.s0.w * (I.x + I.y + I.z) || Tr < 1e-26; }
 fn lut(lt: f32) -> vec3f { let x = clamp((lt - LT0) / (LT1 - LT0) * f32(NCOL - 1), 0.0, f32(NCOL) - 1.001); let i = u32(x); return exp(mix(C[i].xyz, C[i + 1u].xyz, x - f32(i))); }
 fn slope(lt: f32) -> f32 { let dx = (LT1 - LT0) / f32(NCOL - 1); let i = u32(clamp((lt - LT0) / dx, 4.0, f32(NCOL) - 6.0)); return (C[i + 4u].y - C[i - 4u].y) / (8.0 * dx); }
-// what the gas sends out: ln T of the surface, limb darkening, share and ln T of scattered light. Only place matters, but for a small term in gg
 fn source(lR: f32, phi: f32, q: f32, nz: f32, gg: f32, w: Row, g: Gas) -> vec4f {
   let tmid = exp(w.a.z); let tu = min(g.above, tmid); let sT = w.b.x; let hn = w.b.z; let n = 0.55 * g.o.z - 0.45 * g.o.x + 0.70 * g.o.y;
   var lT = w.a.x + sT * n - hn; lT += 0.25 * min(slope(lT + log(gg)), 6.0) * hn * g.o.w; let lT0 = lT; var wi = 0.0; var tc = 0.0;
@@ -201,7 +196,7 @@ fn herm(a: Knot, b: Knot, h: f32, x: f32) -> Pt {
 fn chord(k: Knot, r: f32, n: vec3f) -> f32 { let q = 1.0 / max(k.u, 1e-9); let d = n - k.n; return sqrt(max(sq(r - q) + r * q * dot(d, d), 0.0)); }
 
 fn shoot(px: vec2f, id: vec2u) -> vec4f {
-  let pix = P.eye.w; let d = normalize(P.bz.xyz + P.bx.xyz * ((px.x - 0.5 * P.by.w) * pix) - P.by.xyz * ((px.y - 0.5 * P.bz.w) * pix)); let a = P.g1.z; let ab = -a;     // the ray runs backwards, so it feels the opposite spin
+  let pix = P.eye.w; let d = normalize(P.bz.xyz + P.bx.xyz * ((px.x - 0.5 * P.by.w) * pix) - P.by.xyz * ((px.y - 0.5 * P.bz.w) * pix)); let a = P.g1.z; let ab = -a;
   let rho = length(P.eye.xyz); let r0 = rho * (1.0 + 1.0 / rho + (1.0 - a * a) / (4.0 * rho * rho)); let ray = kerr_start(P.eye.xyz * (r0 / rho), d, ab); let lam = ray.lam; let eta = ray.eta; let ef = 1.0 / ray.E;
   let uh = 1.0 / (1.0 + sqrt(1.0 - a * a)); let uo = 1.0 / P.g1.y; let kk = eta + sq(lam - ab); var k0 = ray.k; var I = vec3f(0.0); var Tr = 1.0; var run = 0.0; var del = 0.0; var tau = 0.0; var first = true; var count = 0.0;
   let jt = f32(hash(id.x, id.y, 1u, 9u) & 0xffffu) / 65536.0; let jit = 0.2 + 0.8 * jt; var seed = u32(jit * 1e9);

@@ -1,4 +1,3 @@
-/** Letters, signs and icons as rows of dots, `#` lit, rows parted by `/`. Capitals are 7 dots high, small letters 5, tails 2. */
 
 export const GLYPHS: Readonly<Record<string, string>> = {
   'A': '.###/#...#/#...#/#####/#...#/#...#/#...#', 'B': '####/#...#/#...#/####/#...#/#...#/####', 'C': '.###/#...#/#/#/#/#...#/.###',
@@ -31,7 +30,6 @@ export const GLYPHS: Readonly<Record<string, string>> = {
   '^': '.#/#.#', '⁻': '//##',
 };
 
-/** Icons, most of them in a field of 14 by 14. */
 export const ICONS = {
   orbit: '/..........##/....####.#..#/...######...#/..########.#/..#######.#/..######.##/..#####.###/...##..####/..#..#####/.#...####/.#..#/..##/',
   fly: '/......##/......##/......##/.....####/...########/.############/.##...##...##/......##/.....####/....######/....#....#//',

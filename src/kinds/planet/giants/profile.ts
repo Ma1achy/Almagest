@@ -1,7 +1,7 @@
-import type { V3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/light/sunlight';
 import { DEFAULT_DEPTH_BAR, giantMeanAt, type GiantMean } from '../../../makers/weather/giant-mean';
 import type { GiantRecord } from '../../../makers/weather/records';
-import { molar, type Planet } from '../living/record';
+import { molar, type Planet } from '../../../engine/worlds/living/record';
 import { DAY, drift } from './flow';
 import { FLOWS, KINDS, type KindName } from './kinds';
 import { kindOf } from './look';
@@ -31,7 +31,7 @@ export function giantRecordOf(p: Planet): GiantRecord {
 
 export interface GasSample extends GiantMean { kind: KindName }
 
-export const gasAt = (p: Planet, d: V3, depthBar = DEFAULT_DEPTH_BAR): GasSample => ({
+export const gasAt = (p: Planet, d: Vector3, depthBar = DEFAULT_DEPTH_BAR): GasSample => ({
   kind: kindOf(p),
   ...giantMeanAt(giantRecordOf(p), { seed: p.seed, gravityMS2: p.gravity, warmthK: p.warmth, molarKg: molar(p.gases), locked: !!p.still }, d, depthBar),
 });

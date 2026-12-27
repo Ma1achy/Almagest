@@ -1,4 +1,3 @@
-/** Writes the eyes of slow places into src/makers/ground/kept.json, asked of their makers: the arguments are their names. Spot and level are those of the meadow, which lies on the same globe. Run through a bundler that takes the .wasm files along. */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fungiSky } from '../../src/makers/flora/fungi';
 import { livingSky } from '../../src/makers/flora/sites/all';

@@ -1,6 +1,6 @@
-// The old maker's own text (cloud/wild-worlds a1f5b459d, photoreal/tools/objects/wild-worlds/stairs.ts): `fill` tells the scene where its pools are, the engine draws their water. Do not edit; ask it from outside.
+// source: cloud/wild-worlds a1f5b459d wild-worlds/stairs.ts
 // Stairs of pools below a hot spring. Water drops its lime where it is thin and quick, which is at the rim, so every pool raises its own dam (Goldenfeld, Chan and Veysey 2006). Here each pool is a cell of the slope with its own level; dams stand between, the higher pool's dam falls to the lower pool. No water is simulated.
-import { type Scene, type V3, hash4, mix, noise, smooth } from '../living-ground/kit.ts';
+import { type Scene, type Vector3, hash4, mix, noise, smooth } from '../living-ground/kit.ts';
 import { blend, rolls } from './land.ts';
 import { runOff } from './laws.ts';
 export interface Pool { /** Ground, m; level of water, or below the ground where dry; warmth, C; 0 at the dam .. 1 in the open pool. */ z: number; water: number; T: number; open: number; dry: number; id: number }
@@ -15,7 +15,6 @@ export function pools(s: Stairs, x0: number, y0: number, fp: number): Pool {
   if (dam > m.L + 1.4) dam = m.L + 1.4;
   const floor = m.L - deep * (0.65 + 0.35 * noise(x0 / (0.4 * a), y0 / (0.4 * a), 5, s.seed)) * smooth(0, 0.5, open) - 0.02 * a * open, z = Math.max(floor, dam) + 0.0016 * a * rolls(x0, y0, 0.1 * a, fp, s.seed + 9, 0.6); return { z, water: dry ? -1e9 : m.L - 0.006 * a, T: runOff(s.run(m.px, m.py), s.hot, s.air, 0.0011), open, dry, id: m.h };
 }
-/** Colour of what lives on wet lime by its warmth: bare above 73 C, then yellow, orange, rust, brown-green (Brock; Nugent, Shaw and Vollmer 2015; reflectances OURS, dull as photographs of drained mats are). */
-export function mat(T: number): V3 { const k: [number, V3][] = [[30, [0.115, 0.105, 0.055]], [40, [0.15, 0.095, 0.045]], [48, [0.27, 0.115, 0.045]], [56, [0.44, 0.215, 0.065]], [64, [0.56, 0.42, 0.16]], [71, [0.63, 0.60, 0.45]], [76, [0.70, 0.685, 0.645]]]; if (T <= 30) return k[0]![1]; for (let i = 1; i < k.length; i++) if (T < k[i]![0]) return blend(k[i - 1]![1], k[i]![1], (T - k[i - 1]![0]) / (k[i]![0] - k[i - 1]![0])); return k[k.length - 1]![1]; }
-/** Sheets of water, each level in its own pool, laid over the same fan as the land. */
-export function fill(sc: Scene, f: (x: number, y: number, fp: number) => { z: number; water: number } | null, o: { eye: V3; az: number; wide: number; near: number; far: number; n: number; m: number; deep: V3; rip: number; R: number }): number { sc.pools = f; sc.waters.push({ z: 0, loss: o.deep, rip: o.rip }); return 0; }
+// source: Brock; Nugent, Shaw & Vollmer 2015; ESTIMATE (reflectances)
+export function mat(T: number): Vector3 { const k: [number, Vector3][] = [[30, [0.115, 0.105, 0.055]], [40, [0.15, 0.095, 0.045]], [48, [0.27, 0.115, 0.045]], [56, [0.44, 0.215, 0.065]], [64, [0.56, 0.42, 0.16]], [71, [0.63, 0.60, 0.45]], [76, [0.70, 0.685, 0.645]]]; if (T <= 30) return k[0]![1]; for (let i = 1; i < k.length; i++) if (T < k[i]![0]) return blend(k[i - 1]![1], k[i]![1], (T - k[i - 1]![0]) / (k[i]![0] - k[i - 1]![0])); return k[k.length - 1]![1]; }
+export function fill(sc: Scene, f: (x: number, y: number, fp: number) => { z: number; water: number } | null, o: { eye: Vector3; az: number; wide: number; near: number; far: number; n: number; m: number; deep: Vector3; rip: number; R: number }): number { sc.pools = f; sc.waters.push({ z: 0, loss: o.deep, rip: o.rip }); return 0; }

@@ -1,11 +1,10 @@
-// Codes that can be seen in a picture (src/names/print): dots and a QR code hold the one record of a place, are read back, and give nothing wrong when they are damaged.
 import { describe, expect, it } from 'vitest';
 import { dress, read, readFile, readPrint } from '../../../../src/names/picture/index';
 import { encodePng, decodePng, type Picture } from '../../../../src/names/picture/png';
 import { fromLayers, layersOf, placeHash, WORLD, type PlaceRecord } from '../../../../src/names/place/index';
 import { drawable } from '../../../../src/names/print/font';
 import { OFFERED, print, type Design } from '../../../../src/names/print/index';
-import { qr, type Matrix } from '../../../../src/names/print/qr';
+import { encodeQr, type Matrix } from '../../../../src/names/print/qr';
 import { readQr } from '../../../../src/names/print/qr-read';
 import { grey, type Grey } from '../../../../src/names/print/see';
 import { crc32c, readStrip, strip } from '../../../../src/names/print/strip';
@@ -18,7 +17,6 @@ const places: PlaceRecord[] = Array.from({ length: 12 }, (_, i) => { const d = d
     : { world: WORLD, scene: { id: 'milky_way', seed: 1719 }, system: 'two-suns', moment: 5n << 32n, camera: { frame: 'two-suns/world/ground', offset: [3123456.789 * d.next(), -5212345.678, 1987654.321], ...cam } }; });
 const same = (a: Uint8ClampedArray, b: Uint8ClampedArray) => Buffer.from(a.buffer, a.byteOffset, a.length).equals(Buffer.from(b.buffer, b.byteOffset, b.length));
 const core = (r: PlaceRecord) => layersOf(r).core;
-/** Draws a matrix turned and scaled, with noise, on a noisy ground. */
 function scene(m: Matrix & { width?: number; height?: number }, o: { scale: number; turn?: number; noise?: number; ink?: number; paper?: number }, seed = 1): Grey {
   const d = dice(seed), mw = m.width ?? m.size, mh = m.height ?? m.size, long = Math.hypot(mw, mh), w = Math.ceil(long * o.scale + 80), h = Math.ceil((o.turn ? long : mh) * o.scale + 80), v = new Uint8Array(w * h), c = Math.cos(o.turn ?? 0), s = Math.sin(o.turn ?? 0), ink = o.ink ?? 20, paper = o.paper ?? 235;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -34,8 +32,8 @@ const printed = (p: Picture, design: Design, r: PlaceRecord, name = 'Lantern Rea
 describe('codes that can be seen', () => {
   it('know the published check value of CRC-32C', () => expect(crc32c(new TextEncoder().encode('123456789'))).toBe(0xe3069283));
   it('QR codes hold the short link at every turn and several sizes', () => {
-    places.forEach((r, i) => { const t = BASE + placeHash(r); expect(readQr(scene(qr(t), { scale: 3 + i % 4, turn: i * 0.37, noise: 20 }, i))).toBe(t); });
-    const t = BASE + placeHash(places[0]!); expect(readQr(scene(qr(t), { scale: 4, ink: 200, paper: 10 }))).toBe(t);
+    places.forEach((r, i) => { const t = BASE + placeHash(r); expect(readQr(scene(encodeQr(t), { scale: 3 + i % 4, turn: i * 0.37, noise: 20 }, i))).toBe(t); });
+    const t = BASE + placeHash(places[0]!); expect(readQr(scene(encodeQr(t), { scale: 4, ink: 200, paper: 10 }))).toBe(t);
   });
   it('dots hold the first layer of the record, either way up, from 2.5 pixels a dot', () => {
     places.forEach((r, i) => { for (const turn of [0, Math.PI, 0.03 * i]) expect([...readStrip(scene(strip(core(r)), { scale: 2.5 + i % 5 * 1.3, turn, noise: 25, ink: 180, paper: 12 }, i)) ?? []], `${i} ${turn}`).toEqual([...core(r)]); });

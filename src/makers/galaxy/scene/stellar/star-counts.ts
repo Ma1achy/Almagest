@@ -35,12 +35,6 @@ function logPhi(m: number) {
   return LOG_PHI[i]! + f * (LOG_PHI[i + 1]! - LOG_PHI[i]!);
 }
 
-/**
- * Cumulative tables per unit light, in units of the light of one M = 0
- * star: `brighter[i]` stars, `light[i]` light fraction and `square[i]` the
- * sum of squared luminosities (M = 0 units, for confusion noise) of stars
- * brighter than M = LF_M0 + i LF_DM.
- */
 export const starCountTables = (() => {
   const step = .01;
   const brighter = new Float64Array(LF_N);
@@ -73,9 +67,6 @@ export const starCountTables = (() => {
   return { brighter, light, square, starsPerM0Light: n / total };
 })();
 
-// Use G as a proxy for r in the local population. A cell samples the
-// cumulative number density down to its faintest tracer. Deeper octaves
-// extend down the main sequence as the sampled volume decreases.
 const solarG = 4.67;
 export const faintCeiling = 1e-6 * 10 ** (.4 * (solarG - LF_TOP));
 

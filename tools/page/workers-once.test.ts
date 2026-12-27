@@ -15,7 +15,6 @@ async function bundled(files: Record<string, string>, once: boolean) {
   for (const [name, text] of Object.entries(files)) writeFileSync(join(root, name + '.ts'), text);
   const begun: string[] = [], plugin = workersOnce(root);
   const count: Plugin = { name: 'count', options({ input }) { begun.push(String(input).slice(root.length + 1)); },
-    // Long enough for everyone else who names this worker to come to it.
     async load(id) { if (id.endsWith('shared.ts')) await new Promise(done => setTimeout(done, 100)); return null; } };
   await build({ root, configFile: false, logLevel: 'silent', plugins: once ? [plugin()] : [],
     worker: { format: 'es', plugins: () => once ? [count, plugin()] : [count] },

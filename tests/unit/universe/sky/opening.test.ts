@@ -1,4 +1,3 @@
-// The sky shipped with the page (universe/sky/opening.ts): the catalogue's own galaxies, packed.
 import { existsSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { openCatalogue } from '../../../../src/universe/catalogue/index';
@@ -18,7 +17,6 @@ it('gives back the same galaxies: name, address and row to the bit, light within
 });
 it('has room for the extreme galaxies: the most and the least light in each band, far cells, any magnitude', () => {
   const e = entries(), from = { cell: [0, 0, 0] as [number, number, number], offset: [0, 0, 0] as [number, number, number] }, sky = openCatalogue(), most = new Float64Array(8), least = new Float64Array(8).fill(Infinity);
-  // A fair sample of all masses at every redshift of the ladder.
   for (let k = 0; k < KNOTS.length; k++) sky.sampleAt(k).light.forEach((x, i) => { most[i % 8] = Math.max(most[i % 8]!, x); if (x > 0) least[i % 8] = Math.min(least[i % 8]!, x); });
   expect(Math.max(...most)).toBeGreaterThan(1.3e12); expect(Math.max(...most)).toBeLessThan(1e14);
   const rows = [Array.from(most), Array.from(least), new Array<number>(8).fill(1e15), new Array<number>(8).fill(0)]; rows.forEach((row, i) => e.light.set(row, 8 * i));

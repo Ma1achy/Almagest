@@ -1,4 +1,3 @@
-/** What the imagined life of a world has in common (src/makers/alien/life/kin.ts). */
 import { expect, it } from 'vitest';
 import { kinOf } from '../../../../src/makers/alien/life/kin';
 

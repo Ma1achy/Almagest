@@ -1,7 +1,7 @@
 import { bareControls } from './views/controls';
 import { heard } from '../core/spawn';
-import { viewByName } from '../engine/debug-views';
-import { selectedView } from '../engine/view-choice';
+import { viewByName } from '../engine/views/debug/views';
+import { selectedView } from '../engine/views/view-choice';
 import { limiting } from '../engine/views/limits';
 import { USUAL_UNIVERSE } from '../names/universe';
 import { BareSession } from '../session/index';
@@ -32,12 +32,11 @@ session.onStores = shelf => {
   heard(database, 'Changes are not being saved');
 };
 const viewAsked = query.get('view') ?? query.get('cells');
-const controls = bareControls(session, canvas, query, viewAsked ? (await import('../session/bare/view-words')).viewWords(viewAsked) : undefined);
+const controls = bareControls(session, canvas, query, viewAsked ? (await import('../session/views/view-words')).viewWords(viewAsked) : undefined);
 Object.assign(globalThis, { almagestPlace: () => barePlace(session) });
 let hands: import('./flight/hands').BareHands | undefined, fetching: Promise<void> | undefined;
 let title: ReturnType<typeof import('./title').bareTitle> | undefined;
 
-/** Nothing of the steering is fetched before the first picture. */
 function fetchHands() {
   if (fetching || session.flat?.numbers.firstMs == null) return;
   fetching = import('./flight/hands').then(({ bareHands }) => { hands = bareHands(session, canvas, controls, () => !!title?.digicam.outside); });
@@ -56,7 +55,6 @@ async function steer() {
 }
 async function open() {
   if (!navigator.gpu) throw Error('WebGPU is unavailable');
-  // Before the first picture is handed to the screen: each carries its number.
   if (query.get('stamp') === '1') Object.assign(window, { screenStamp: (await import('./measure/screen-stamp.dev')).stampScreen(canvas.getContext('webgpu')!) });
   if (query.has('time')) session.clock.now = read(query.get('time')!);
   runFrameLoop(session, canvas, now => {
@@ -85,7 +83,6 @@ const titled = Promise.all([import('./title'), saved]).then(([{ bareTitle }, wor
   if (startsOutside) title.open();
 });
 heard(titled, 'The title screen could not be loaded');
-// The door of agents, loaded when one asks (ui/agent/serve.ts).
 window.almagest = {
   get ready() { return !!session.flat?.answer; },
   console: { entries: [] },

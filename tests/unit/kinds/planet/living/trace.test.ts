@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { depthAt, drops, soaks, takenAt } from '../../../../../src/kinds/planet/living/air/gas';
-import { WORLDS } from '../../../../../src/kinds/planet/living/record';
+import { depthAt, drops, soaks, takenAt } from '../../../../../src/engine/worlds/living/gas';
+import { WORLDS } from '../../../../../src/engine/worlds/living/record';
 import { DRY, listOf } from '../../../../../src/kinds/planet/land/ground/relief';
 void depthAt;
 

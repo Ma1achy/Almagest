@@ -1,8 +1,5 @@
-// The Milky Way, seen from the Sun. Literature values stay in physical
-// units here and convert once to the scene's dimensionless parameters.
 // Primary review: Bland-Hawthorn & Gerhard 2016, ARA&A 54, 529,
 // arXiv:1602.07702 (BHG16 below).
-//
 // Frame. The scene places the Galactic Centre (Sgr A*) at the origin and
 // the Sun on +x. The renderer images (right, down, back) rows with
 // right x down = back, so seen from the Sun with the north Galactic pole
@@ -11,8 +8,6 @@
 // is toward l = 90 at the Sun, which is a spin about +z here; the emitter
 // spins about -winding z, hence winding -1. Arms then trail by
 // construction (makers/galaxy/scene/deformation.ts, canonicalToDiscBasis).
-// This module stays free of the physics imports so the Playwright harness
-// can share its frame; presets.ts solves the luminosity.
 import { mat3ToQuat, type CameraState } from '../../../core/camera/state';
 import { SCENE_RD } from '../../../core/math/dynamics-units';
 import type { ObsState, ProceduralGalaxyParams } from '../types';
@@ -26,15 +21,11 @@ export const MILKY_WAY = {
   /** Sun above the midplane, kpc. Bennett & Bovy 2019 (arXiv:1809.03507),
    * 20.8 +- 0.3 pc from Gaia vertical star counts. BHG16 sec. 3.2 gives 25 +- 5 pc. */
   zSunKpc: 0.0208,
-  /** Thin disc. BHG16 sec. 5.1 and Table 2: scale length 2.6 +- 0.5 kpc,
-   * scale height 300 +- 50 pc. */
+  // source: BHG16 sec. 5.1, Table 2
   thinDisc: { scaleLengthKpc: 2.6, scaleHeightKpc: 0.3 },
-  /** Thick disc. BHG16 sec. 5.1 and Table 2: scale length 2.0 +- 0.2 kpc,
-   * scale height 900 +- 180 pc, local surface density 12 +- 4 % of the thin
-   * disc. Only the height is expressible: the engine fixes the thick-disc
-   * share (1 in 5 disc splats) and its radial scale. */
+  // source: BHG16 sec. 5.1, Table 2
   thickDisc: { scaleLengthKpc: 2.0, scaleHeightKpc: 0.9, localSurfaceDensityRatio: 0.12 },
-  /** Total stellar mass, Msun. BHG16 sec. 6.4: 5 +- 1 x 10^10. */
+  // source: BHG16 sec. 6.4
   stellarMassMsun: 5e10,
   /** The boxy, X-shaped part of the bar and the rest of it, Msun: components 1,
    * and 2 with 3, of Sormani+2022 (arXiv:2204.13114, sec. 3), a fit to the
@@ -82,36 +73,28 @@ export const MILKY_WAY = {
   /** Star-formation rate, Msun/yr. Licquia & Newman 2015 (arXiv:1407.1078),
    * 1.65 +- 0.19; BHG16 sec. 6.5. Chomiuk & Povich 2011 give 1.9 +- 0.4. */
   sfrMsunPerYr: 1.65,
-  /** Radial [Fe/H] gradient of the thin disc, dex/kpc. BHG16 sec. 5.3,
-   * about -0.06 from Cepheids and open clusters. */
+  // source: BHG16 sec. 5.3
   metallicityGradientDexPerKpc: -0.06,
   /** Gas-phase 12 + log(O/H) = 8.78 - 0.037 R_G (kpc) from direct-method
    * H II regions at 6-17 kpc with Gaia distances, Arellano-Cordova+2020
    * (arXiv:2005.11372, Table 8): 8.48 at R0. Pilyugin+2003 (astro-ph/0302019)
    * find 8.50 at R0, and the P-method agrees with it. */
   gasOH: [8.78, -0.037] as const,
-  /** Galactic coordinates of the harness pointings and the default view. */
   sgrA: { lDeg: 0, bDeg: 0 },
-  /** Vertical field of the ESO/S. Brunier panorama (eso0932a, CC BY 4.0)
-   * crop used by the comparison sheets: the central 60 x 40 deg. */
+  // source: ESO/S. Brunier panorama (eso0932a, CC BY 4.0)
   panoramaFovYDeg: 40,
 } as const;
 
-/** Scene units per kpc follow the thin-disc scale length (core/math/dynamics-units.ts). */
 export const MILKY_WAY_KPC_PER_UNIT = MILKY_WAY.thinDisc.scaleLengthKpc / SCENE_RD;
 const unit = (kpc: number) => kpc / MILKY_WAY_KPC_PER_UNIT;
 
-/** The Sun in scene coordinates. */
 export const SUN_POSITION: [number, number, number] = [unit(MILKY_WAY.r0Kpc), 0, unit(MILKY_WAY.zSunKpc)];
 
-/** Unit vector toward Galactic (l, b) in the scene frame described above. */
 export function galacticDirection(lDeg: number, bDeg: number): [number, number, number] {
   const l = lDeg * Math.PI / 180, b = bDeg * Math.PI / 180;
   return [-Math.cos(b) * Math.cos(l), Math.cos(b) * Math.sin(l), Math.sin(b)];
 }
 
-/** Camera rows (right, down, back) looking toward (l, b), with the north
- * Galactic pole up. At the poles the Galactic Centre is up instead. */
 export function galacticQuat(lDeg: number, bDeg: number): [number, number, number, number] {
   const f = galacticDirection(lDeg, bDeg);
   const pole = Math.abs(f[2]) > 1 - 1e-9;
@@ -120,12 +103,10 @@ export function galacticQuat(lDeg: number, bDeg: number): [number, number, numbe
   const upRaw = z.map((x, i) => x - along * f[i]!);
   const n = Math.hypot(...upRaw);
   const up = upRaw.map(x => x / n);
-  // Screen right is up x forward, so longitude increases to the left.
   const right = [up[1]! * f[2] - up[2]! * f[1], up[2]! * f[0] - up[0]! * f[2], up[0]! * f[1] - up[1]! * f[0]];
   return mat3ToQuat(new Float32Array([...right, ...up.map(x => -x), ...f.map(x => -x)]));
 }
 
-/** An in-situ observer at the Sun looking toward (l, b). */
 export function sunPose(lDeg: number, bDeg: number, fovYDeg: number = MILKY_WAY.panoramaFovYDeg): Partial<CameraState> {
   return {
     mode: 'fly', flyPos: [...SUN_POSITION], flyQuat: galacticQuat(lDeg, bDeg),
@@ -133,21 +114,14 @@ export function sunPose(lDeg: number, bDeg: number, fovYDeg: number = MILKY_WAY.
   };
 }
 
-// Vertical scales. The thin disc emits at 0.55-0.68 `thick` and the thick
-// disc at 1.58-2.15 `thick` (makers/galaxy/subsystems/stars/diffuse-stellar.ts and
-// camera-starfield.ts). 0.68 `thick` at 300 pc gives 0.95 kpc for the
-// thick disc at 2.15, so one parameter matches both BHG16 heights.
+// source: BHG16 thin/thick disc heights
 const THIN_HEIGHT_PER_THICK = 0.68;
 
 const bulgeFraction = MILKY_WAY.bulgeMassMsun / MILKY_WAY.stellarMassMsun;
 const [bx, by, bz] = MILKY_WAY.bulgeScaleKpc;
-// An exponential has R_e = 1.678 h. Use the geometric mean of the two
-// in-plane scale lengths; the bar supplies the in-plane elongation.
 const bulgeReKpc = 1.678 * Math.sqrt(bx * by);
 const gasMsun = MILKY_WAY.heliumFactor * (MILKY_WAY.hiMassMsun + MILKY_WAY.h2MassMsun);
 
-/** Scene parameters. Every value is either converted from MILKY_WAY or
- * marked as a free amplitude with no direct literature counterpart. */
 export const MILKY_WAY_STRUCTURE: Partial<ProceduralGalaxyParams> = {
   kpcPerUnit: MILKY_WAY_KPC_PER_UNIT,
   bulge: bulgeFraction,
@@ -162,12 +136,8 @@ export const MILKY_WAY_STRUCTURE: Partial<ProceduralGalaxyParams> = {
   thick: unit(MILKY_WAY.thinDisc.scaleHeightKpc) / THIN_HEIGHT_PER_THICK,
   halo: MILKY_WAY.stellarHaloMassMsun / MILKY_WAY.stellarMassMsun,
   arms: MILKY_WAY.arms,
-  // The emitter blends 0.8 of the requested pitch with 0.2 of the swing
-  // pitch of the rotation curve (24.131 deg with the measured HI profile, makers/galaxy/subsystems/galaxy-field.ts).
-  // This request gives the literature 12 deg (milky-way.test.ts).
   pitchDeg: (MILKY_WAY.pitchDeg - .2 * 24.131) / .8,
-  // Free amplitudes: arm contrast, width and flocculence have no single
-  // literature value. The Milky Way's arms are moderate, not grand design.
+  // source: ESTIMATE, free arm amplitudes
   armStrength: 0.62,
   armWidth: 0.28,
   flocc: 0.3,
@@ -180,18 +150,15 @@ export const MILKY_WAY_STRUCTURE: Partial<ProceduralGalaxyParams> = {
   winding: -1,
   gasFraction: gasMsun / (gasMsun + MILKY_WAY.stellarMassMsun),
   companions: 0,
-  // The Sun's neighbourhood is the real sky: Hipparcos stars replace the
-  // procedural ones the Sun would see brighter than V 6.5.
   solarNeighbourhood: true,
   warpStrength: MILKY_WAY.warp.curvaturePerKpc / unit(1),
   warpAngleDeg: MILKY_WAY.warp.nodeDeg,
   lopsidedM1: 0,
-  // The Sun's neighbourhood: the Local Bubble (makers/galaxy/physics/data/gas/local-ism.json).
+  // source: makers/galaxy/physics/data/gas/local-ism.json
   localIsm: 1,
 };
 
-/** Free parameters chosen against the harness, not taken from literature.
- * The seed places the arms (makers/galaxy/subsystems/galaxy-field.ts, barTipAngle). */
+// source: ESTIMATE, chosen against harness
 export const MILKY_WAY_FREE: Partial<ProceduralGalaxyParams> = {
   // Along the Sun's azimuth this seed puts arm ridges at 6.5 kpc
   // (Sagittarius-Carina), 8.75 kpc (Local), 10.0 kpc (Perseus) and 13.6 kpc
@@ -205,22 +172,18 @@ export const MILKY_WAY_FREE: Partial<ProceduralGalaxyParams> = {
   molecularFraction: MILKY_WAY.h2MassMsun / (MILKY_WAY.hiMassMsun + MILKY_WAY.h2MassMsun),
   starFormationRate: MILKY_WAY.sfrMsunPerYr,
   gasOH: MILKY_WAY.gasOH,
-  // The Sun sits in the Local Bubble (gas.json bubble*; Zucker+2022).
+  // source: gas.json bubble*, Zucker+2022
   localBubble: 1,
   // Molecular gas in the CMZ and a 4-6 kpc ring with a deficit between
   // (Heyer & Dame 2015 ARA&A 53 583), not the exponential of other discs.
   molecularRing: 1,
 };
 
-/** The Milky Way's own stars and dust are the scene here, so the sky
- * layers that model them as an Earth foreground would count them twice. */
 export const MILKY_WAY_OBS: Partial<ObsState> = {
   enableForegroundStars: false,
   cirrusStrength: 0,
   meteringMode: 'centre',
 };
 
-/** Outside view: face-on from the north Galactic pole with the Sun below the
- * centre and l = 90 deg on the left, as in the NASA/JPL-Caltech/R. Hurt map
- * (ESO eso1339e). Orbit rows at az 90 deg are right = -y, down = +x. */
+// source: NASA/JPL-Caltech/R. Hurt map (ESO eso1339e)
 export const MILKY_WAY_OUTSIDE = { inclDeg: 0, azDeg: 90, paDeg: 0, zoom: 0.8 };

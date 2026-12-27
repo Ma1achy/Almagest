@@ -26,26 +26,18 @@ function at(rows: number[][], lamUm: number, rV: number) {
   return (1 - v) * row(rows[j]!) + v * row(rows[j + 1]!);
 }
 
-/** Extinction relative to 0.55 um. */
 export const grainK = (lamUm: number, rV = 3.1) => at(table.kRel, lamUm, rV);
 export const grainAlbedo = (lamUm: number, rV = 3.1) => at(table.albedo, lamUm, rV);
 export const grainG = (lamUm: number, rV = 3.1) => at(table.g, lamUm, rV);
 
 export interface BandOptics { k: number; albedo: number; g: number }
 
-/**
- * Optics of a filter for a source flat in f_nu, integrated over its native
- * throughput at rest wavelength lambda_obs / (1 + z): k weighted by the
- * detected photons, albedo by the extinction and g by the scattering.
- */
 export function bandGrainOptics(bandId: string, redshiftZ = 0, rV = 3.1): BandOptics | null {
   const c = BANDS[bandId];
   if (!c) return null;
   let w = 0, k = 0, s = 0, gs = 0;
   for (let i = 0; i < c.um.length; i++) {
     const obs = c.um[i]!;
-    // Trapezoid weight in ln(lambda); photon counters weight f_nu by T dln(lambda),
-    // energy detectors by T dnu ~ T dln(lambda) / lambda.
     const lo = c.um[Math.max(i - 1, 0)]!, hi = c.um[Math.min(i + 1, c.um.length - 1)]!;
     const d = 0.5 * Math.log(hi / lo) * c.t[i]! / (c.response === 'energy' ? obs : 1);
     const rest = obs / (1 + redshiftZ);
@@ -55,7 +47,6 @@ export function bandGrainOptics(bandId: string, redshiftZ = 0, rV = 3.1): BandOp
   return w > 0 ? { k: k / w, albedo: s / Math.max(k, 1e-30), g: gs / Math.max(s, 1e-30) } : null;
 }
 
-/** Monochromatic optics at a rest wavelength (custom wavelengths, lines). */
 export function grainOptics(lamUm: number, rV = 3.1): BandOptics {
   return { k: grainK(lamUm, rV), albedo: grainAlbedo(lamUm, rV), g: grainG(lamUm, rV) };
 }

@@ -1,4 +1,3 @@
-//! Files: a plain store of named number lists that any language can read, wavefront text, and png pictures.
 use std::io::Write;
 /// BDY1: "BDY1", then lists until the end: u32 length of name, name, u32 kind (0 f32, 1 u32), u32 numbers in a row, u32 rows, the numbers; little-endian.
 pub struct Store(pub Vec<u8>);

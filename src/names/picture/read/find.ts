@@ -1,4 +1,3 @@
-/** Finds scale, turn and mirror of a hidden mark from its pilots' peaks in the picture's power spectrum. */
 import { fft2 } from '../fft';
 import { clean, type Clean, type Planes } from './planes';
 import { layout, PILOTS } from '../tile';
@@ -6,7 +5,6 @@ import { layout, PILOTS } from '../tile';
 /** `period`: pixels of this picture along one tile; `turn` in radians; the score is in standard deviations of noise. */
 export interface Guess { period: number; turn: number; mirror: boolean; score: number }
 
-/** Power over its surroundings on an n x n grid of frequencies, all planes together; 1 is ordinary. */
 export function power(p: Planes, parts: Clean[], n: number): Float32Array {
   const hann = Float32Array.from({ length: n }, (_, i) => Math.sin(Math.PI * (i + .5) / n) ** 2);
   const starts = (len: number) => {
@@ -30,7 +28,6 @@ export function power(p: Planes, parts: Clean[], n: number): Float32Array {
       yy[i]! += a * a + b * b; cc[i]! += c * c + d * d; yc[i]! += a * c + b * d;
     }
   }
-  // Surroundings: mean over 17 x 17 on the half plane.
   const half = n / 2 + 1, near = (s: Float32Array) => {
     const o = new Float32Array(n * half), r = 8, m = new Float32Array(n * half);
     for (let v = 0; v < half; v++) {
@@ -48,11 +45,9 @@ export function power(p: Planes, parts: Clean[], n: number): Float32Array {
   const ga = A.gain ** 2, gb = B.gain ** 2;
   for (let v = 0; v < half; v++) for (let u = 0; u < n; u++) {
     const i = v * n + u, a = ny[i]!, b = nc[i]!;
-    // Best sum of the two planes: each by its expected share over its noise.
     const p1 = a > 0 ? A.gain / a : 0, p2 = b > 0 ? B.gain / b : 0, base = (a > 0 ? ga / a : 0) + (b > 0 ? gb / b : 0);
     let s = base > 0 ? (p1 * p1 * yy[i]! + p2 * p2 * cc[i]! + 2 * p1 * p2 * yc[i]!) / base : 0;
     if (s > 10) s = 10;
-    // The 8 x 8 blocks of JPEG draw their own lines, along the axes at every eighth of the grid.
     const e = n / 8, du = Math.abs(u % e - (u % e > e / 2 ? e : 0)), dv = v % e > e / 2 ? e - v % e : v % e, near0 = Math.min(u, n - u) < n / 32, low0 = v < n / 32;
     if (du <= 1.5 && low0 && !near0 || dv <= 1.5 && near0 && !low0) s = 1;
     out[i] = s; out[(n - v & n - 1) * n + (n - u & n - 1)] = s;
@@ -60,17 +55,14 @@ export function power(p: Planes, parts: Clean[], n: number): Float32Array {
   return out;
 }
 
-/** Tries every scale and turn; `upright`: only pictures not turned, or by a quarter. */
 export function search(S: Float32Array, n: number, from: number, to: number, keep: number, upright = false): Guess[] {
   const L = layout(), found: Guess[] = [];
-  // Mean and spread over the band searched, so that the score is in standard deviations.
   let m = 0, q = 0, c = 0;
   for (let i = 0; i < S.length; i += 7) { m += S[i]!; q += S[i]! * S[i]!; c++; }
   m /= c; const sd = Math.sqrt(Math.max(1e-9, q / c - m * m));
   const most = Math.min(n * 44 / from, n * .48), step = .8 / most, scales = Math.ceil(Math.log(to / from) / step), turns = Math.ceil(Math.PI / step);
   for (let i = 0; i <= scales; i++) {
     const period = from * Math.exp(i * step), f = n / period, limit = n * .47;
-    // Only as fine in angle as this scale needs.
     const reach = Math.min(44 * f, limit), ta = Math.min(turns, Math.ceil(Math.PI * reach / .8));
     for (const mirror of [false, true]) for (let j = 0; j < ta; j++) {
       if (upright) { const q = 2 * j / ta, off = Math.abs(q - Math.round(q)); if (off * ta > 2.1) continue; }
@@ -80,7 +72,6 @@ export function search(S: Float32Array, n: number, from: number, to: number, kee
         const x = L.pilotK[z]! * e, y = L.pilotL[z]!, u = x * cs - y * sn, v = x * sn + y * cs;
         if (u > limit || u < -limit || v > limit || v < -limit) continue;
         s += S[(Math.round(v) & n - 1) * n + (Math.round(u) & n - 1)]!; k++;
-        // Most places are hopeless after a third of the pilots.
         if (z === 31 && s - k * m < sd * .8 * Math.sqrt(k)) { k = 0; break; }
       }
       if (k < 24) continue;
@@ -94,7 +85,6 @@ export function search(S: Float32Array, n: number, from: number, to: number, kee
   }
   return found;
 }
-/** Climbs from a guess to the top of its peak, reading the spectrum between its points. */
 export function sharpen(S: Float32Array, n: number, g: Guess): Guess {
   const L = layout(), limit = n * .47, e = g.mirror ? -1 : 1;
   const value = (period: number, turn: number) => {
@@ -114,7 +104,6 @@ export function sharpen(S: Float32Array, n: number, g: Guess): Guess {
   }
   return { ...g, period, turn };
 }
-/** The same with all four numbers of a plain linear map free: for a small piece of a picture seen at a slant. Gives pixels a tile: x = a u + b v, y = c u + d v. */
 export function lean(S: Float32Array, n: number, g: Guess): [number, number, number, number] {
   const L = layout(), limit = n * .47, f = n / g.period, e = g.mirror ? -1 : 1, c = Math.cos(g.turn) * f, s = Math.sin(g.turn) * f;
   const q = [c * e, -s, s * e, c], value = () => {
@@ -127,7 +116,6 @@ export function lean(S: Float32Array, n: number, g: Guess): [number, number, num
     }
     return m ? t / m : 0;
   };
-  // First a coarse look round, as far as a tenth off, then uphill.
   const start = q.slice(), tries: { q: number[]; v: number }[] = [], r = 1.5 / 44 * 1, k = 3;
   for (let i = -k; i <= k; i++) for (let j = -k; j <= k; j++) for (let l = -k; l <= k; l++) for (let m = -k; m <= k; m++) { [i, j, l, m].forEach((x, a) => { q[a] = start[a]! + x * r * f / 1.7; }); tries.push({ q: q.slice(), v: value() }); }
   tries.sort((a, b) => b.v - a.v); let top = { q: start, v: -1 };

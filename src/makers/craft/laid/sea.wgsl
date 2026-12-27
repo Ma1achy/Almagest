@@ -40,7 +40,6 @@ fn sea_grad(p: vec3f, s: u32) -> f32 {
   }
   return r * 0.97;
 }
-// Distance to the nearest point of cells in the plane.
 fn sea_cells(p: vec2f, s: u32) -> f32 {
   let i = vec2i(floor(p));
   var a = 9.0;
@@ -51,7 +50,6 @@ fn sea_cells(p: vec2f, s: u32) -> f32 {
   } }
   return sqrt(a);
 }
-// Lumps on a lattice, one a cell: distance over the cell's size.
 fn sea_lumps(p0: vec3f, l: f32, s: u32, small: f32, big: f32) -> f32 {
   let q = vec3f(dot(p0, vec3f(0.768, -0.424, 0.480)), dot(p0, vec3f(0.640, 0.509, -0.575)), dot(p0, vec3f(0.0, 0.749, 0.662))) / l;
   let b = vec3i(floor(q - 0.5));
@@ -64,14 +62,12 @@ fn sea_lumps(p0: vec3f, l: f32, s: u32, small: f32, big: f32) -> f32 {
   }
   return m;
 }
-// Two numbers in one, twelve bits each.
 fn sea_two(v: f32, most: vec2f) -> vec2f { let k = vec2f(floor(v / 4096.0), v - 4096.0 * floor(v / 4096.0)) / 4095.0; return most * k * k; }
 fn sea_at(l: vec3f, z: f32, s: u32, fp: f32) -> f32 {
   let f = old_smooth(0.7, 0.25, fp / z);
   if (f <= 0.0) { return 0.0; }
   return f * sea_grad(l / z, s);
 }
-// lucky: its tone and its number; own: how much of the skin's light; thin: 1 a film; d: the way one looks.
 fn sea_matter(o: u32, lucky: vec2f, own: f32, thin: f32, uv: vec2f, l: vec3f, n0: vec3f, d: vec3f, fp: f32) -> Matter {
   let kind = u32(old_f(o + 1u));
   let built = kind >= 6u;
@@ -148,7 +144,6 @@ fn sea_matter(o: u32, lucky: vec2f, own: f32, thin: f32, uv: vec2f, l: vec3f, n0
     }
   }
   var through = old_v(o + 8u) * (thin * min(tone, 1.1));
-  // A jelly: what a line of sight through its skin does not meet goes on; here that light is let through instead.
   if (k3.x > 0.0) {
     let see = exp(-min(k3.x * (1.0 + 0.6 * a.g) / max(abs(dot(n, d)), 0.07), 3.0));
     through = mix(through, vec3f(0.95), see);
@@ -158,7 +153,6 @@ fn sea_matter(o: u32, lucky: vec2f, own: f32, thin: f32, uv: vec2f, l: vec3f, n0
   let out = old_matter(m, Dressed(a, through, n, k2.y), select(old_v(o + 11u) * own, vec3f(0.0), built));
   tissue.front = max(k2.x, 0.004);
   tissue.plain = n0;
-  // Light creeps on inside, long waves farthest.
   tissue.soft = k5.y * vec3f(0.80, 0.65, 0.46);
   return out;
 }

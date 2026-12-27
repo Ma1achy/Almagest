@@ -1,12 +1,11 @@
-// A neutron star that is fed: columns on its poles, curtains of falling gas, a burning ocean, an atmosphere lifted by its own light. Line by line from cloud/compact-look-4 (compact-look/star2.cpp, `feed_star`) and cloud/compact-look-3
-// (ns.py, `flame`, `media`). Lengths in radii of the star; it turns about z, and the axis of its field leans in the x-z plane of the axes that turn with it. Part of feeding.wgsl, whose rows 505 to 511 hold its numbers.
+// source: cloud/compact-look-4 star2.cpp, compact-look-3 ns.py; radii
 struct FedStar {
-  radius: f32, tilt: f32, high: f32, wall: f32,                             // over the pair's distance; lean of the field; height of a column and its heat
-  thick: f32, bubble: f32, rin: f32, fall: f32,                             // opacity of the wall; contrast of its bubbles; where the field takes the gas; opacity of the curtains
-  fall_w: f32, fall_t: f32, arc: f32, back: f32,                            // width of a curtain, its heat; how far round it goes; light of the columns on the crust
+  radius: f32, tilt: f32, high: f32, wall: f32,
+  thick: f32, bubble: f32, rin: f32, fall: f32,
+  fall_w: f32, fall_t: f32, arc: f32, back: f32,
   m: f32, turn: f32, t: f32, wide: f32,                                     // GM/c^2; its place in its turn; time of the patterns; width of a wall
   pole4: f32, belt4: f32, swell: f32, swell_t: f32,                         // heat of the crust; radius of a lifted atmosphere, 0: none, and its heat
-  burnt: f32, burn_t: f32, cool: f32, spare: f32, spot: vec3f,              // how far a front has come from where it began, below -1: no burst; its heat; how fast its ash cools
+  burnt: f32, burn_t: f32, cool: f32, spare: f32, spot: vec3f,
 }
 fn fs_load() {
   let a = fd_row(505u); fs.radius = a.x; fs.tilt = a.y; fs.high = a.z; fs.wall = a.w; let b = fd_row(506u); fs.thick = b.x; fs.bubble = b.y; fs.rin = b.z; fs.fall = b.w; let c = fd_row(507u); fs.fall_w = c.x; fs.fall_t = c.y; fs.arc = c.z; fs.back = c.w;
@@ -18,21 +17,17 @@ fn fs_shift(r: f32, k: vec3f, v: vec3f) -> f32 { return sqrt(max(1.0 - 2.0 * fs.
 fn fs_columns(p: vec3f, r: f32, k: vec3f) -> FdGas {
   var g = FdGas(0.0, vec3f(0.0), vec3f(0.0)); let st = sin(fs.tilt); let ct = cos(fs.tilt); let mz = st * p.x + ct * p.z; let mx = ct * p.x - st * p.z; let mu = mz / r; let s2 = max(1.0 - mu * mu, 1e-6); let side = select(-1.0, 1.0, mu > 0.0); let l = r / s2 / fs.rin;
   if (l < 0.55 || l > 1.8 || r > fs.rin * 1.05) { return g; }
-  let ph = atan2(p.y, mx * side); let id = select(53.0, 0.0, side > 0.0); let c = cos(ph); let sn = sin(ph); let t = fs.t;      // ph = 0: the side that leans to the disc
+  let ph = atan2(p.y, mx * side); let id = select(53.0, 0.0, side > 0.0); let c = cos(ph); let sn = sin(ph); let t = fs.t;
   let d = (l - 1.0 - 0.05 * sn_noise(vec3f(c * 1.5, sn * 1.5, id), 601u) - 0.02 * sn_noise(vec3f(c * 6.0, sn * 6.0, id), 602u)) / fs.fall_w; if (abs(d) > 3.2) { return g; }
   var span = sn_smooth(-fs.arc, fs.arc * 0.9 + 0.1, c - 0.1 * sn_noise(vec3f(c * 3.0, sn * 3.0, id + 9.0), 603u) - (0.75 - fs.arc)); span *= span * (0.55 + 0.45 * sn_smooth(-0.6, 1.0, c)); if (span <= 0.0) { return g; }
-  // Gas is loaded unevenly along the arc; more gas stands higher. Light holds the gas up over a depth, so the wall ends in a slow fade, and the curtain just above it is lit from below.
   let h = r - 1.0; let load = span * exp(0.55 * sn_noise(vec3f(c * 5.0, sn * 5.0, id + 31.0), 631u) + 0.30 * sn_noise(vec3f(c * 13.0, sn * 13.0, id + 32.0), 632u)); let Hs = fs.high * pow(load, 0.55) * (1.0 + 0.05 * sn_noise(vec3f(c * 6.0, sn * 6.0, t * 6.0 + id), 604u)); let y = h / max(Hs, 1e-4); let wall = exp(-d * d);
   let fold = sn_fbm(vec3f(c * 10.0, sn * 10.0, d * 0.8 + id), 633u, 4u, 0.6); let v = min(sqrt(2.0 * fs.m * max(1.0 / r - 1.0 / fs.rin, 0.003)), 0.75);
   if (y < 2.6) {
-    // Bubbles of light rise through it: rounded cells, taller than wide.
     let q = vec3f(ph * 34.0, d * 1.1 + id, h / fs.high * 7.0 - t * 5.0); let w = sn_noise3(q * 0.45, 611u) * 0.8; let cell = sn_ridge(vec3f(q.x * 0.55, q.y, q.z * 0.32) + w, 612u, 4u, 0.55, 0.9); let fine = sn_fbm(vec3f(q.x * 1.5, q.y * 2.0, q.z * 0.8) + w, 613u, 4u, 0.6);
     let al = fs.thick * wall / (1.0 + exp((y - 1.0) / 0.20)) * exp(0.40 * fine) * (1.0 + 0.5 * exp(-y * 3.0));
     if (al > 1e-3) { let T = fs.wall * pow(1.10 - 0.74 * sn_smooth(0.0, 1.35, y), 0.25) * (1.0 + fs.bubble * (2.2 * (cell - 0.28) + 0.5 * fine)) * (0.80 + 0.20 * exp(-2.5 * d * d)) * mix(1.0, 0.80, sn_smooth(0.8, 1.5, y)); g.a += al; g.s += fd_glow(T * fs_dim(r)) * al; }
   }
-  // Free fall: the disc's edge lets go in tongues, so the curtain is a sheet of folds, each a bundle of thinner ones, drawn out along the field as the gas speeds up.
   let lr = log(r); let tongue = sn_fbm(vec3f(c * 5.0, sn * 5.0, id + 0.15 * lr), 621u, 3u, 0.6); let str = sn_fbm(vec3f(c * 24.0, sn * 24.0, d * 0.7 + id + 0.3 * lr), 623u, 4u, 0.62); let knot = sn_fbm(vec3f(c * 11.0, sn * 11.0, lr * 4.0 + t * 2.4 / max(sqrt(r), 1.0) + id), 622u, 4u, 0.6);
-  // Light brakes the gas above the shock and evens it out.
   let al = fs.fall * pow(r, -2.5) / (v / 0.5 + 0.05) * exp(-sn_sq(d - 0.7 * fold)) * load * exp(tongue + (0.65 * str + 0.45 * knot) * sn_smooth(0.9, 3.2, y) - 0.75) * (1.0 - 1.0 / (1.0 + exp(min((y - 1.05) / 0.22, 80.0)))) * sn_smooth(1.0, 0.62, r / fs.rin);
   let cb = sqrt(1.0 + 3.0 * mu * mu); let er = p / r; let mv = vec3f(st, 0.0, ct); let et = normalize(er * mu - mv); let D = fs_shift(r, k, (er * (-2.0 * abs(mu) / cb) + et * (-side * sqrt(s2) / cb)) * v);
   let base = mv * side + normalize(vec3f(ct, 0.0, -st) * side * c + vec3f(0.0, sn, 0.0)) / sqrt(fs.rin); let dv = p - normalize(base) * (1.0 + 0.5 * Hs); let e2 = dot(dv, dv); let gleam = fs.high * fs.arc * 0.55 / (e2 + sn_sq(fs.high) * 0.5); let cl = dot(k, dv) / sqrt(e2 + 1e-6);
@@ -42,7 +37,6 @@ fn fs_gas(q: vec3f, r: f32, k: vec3f) -> FdGas {
   var g = FdGas(0.0, vec3f(0.0), vec3f(0.0)); let p = fs_turned(q, -fs.turn);
   if (fs.high > 0.0) { g = fs_columns(p, r, fs_turned(k, -fs.turn)); }
   if (fs.swell > 0.0) {
-    // The atmosphere that light has lifted: density as r^-4, in streamers.
     let t = fs.t; let e = p / r; let lr = log(r); let n = sn_fbm(e * 2.4 + vec3f(0.0, 0.0, 1.6 * lr - 3.0 * t), 81u, 6u, 0.6); let n2 = sn_ridge(e * 3.4 + vec3f(0.0, 0.0, 1.1 * lr - 2.0 * t), 87u, 5u, 0.6, 0.9); let x = r / fs.swell;
     let al = 2.2 / fs.swell * min(pow(x, select(-4.0, -6.0, x < 1.0)) * exp(0.75 * n + 1.2 * (n2 - 0.35)), 300.0); g.a += al; g.s += fd_glow(fs_shift(r, k, q / r * (0.04 * min(x, 2.0))) * fs.swell_t * pow(x, -0.62) * (1.0 + 0.05 * n)) * al;
   }

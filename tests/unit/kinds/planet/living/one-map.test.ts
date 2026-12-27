@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { workerCrew } from '../../../../../src/engine/crew';
+import { workerCrew } from '../../../../../src/engine/jobs/crew';
 import { GROUND_MAP, fieldsWith, groundOfCell } from '../../../../../src/engine/fields/near';
-import { cellMiddle } from '../../../../../src/engine/place';
-import type { Cell } from '../../../../../src/engine/kind';
+import { cellMiddle } from '../../../../../src/engine/things/place';
+import type { Cell } from '../../../../../src/engine/things/kind';
 import { livingScene } from '../../../../../src/kinds/planet/living/example';
 import { giveUp, globeOf, held, hold, keyOf, mapNote, takeMap, waitsForMap } from '../../../../../src/kinds/planet/living/ground/relief';
 import { systemFrames } from '../../../../../src/engine/worlds/scene';

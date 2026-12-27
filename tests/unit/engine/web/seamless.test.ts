@@ -1,12 +1,11 @@
-/** One world from the web into a galaxy, through it and out again: nothing is swapped, nothing appears before what stood for it. */
 import { createHash } from 'node:crypto';
 import { expect, it } from 'vitest';
 import { defaultCamera, type CameraState } from '../../../../src/core/camera/state';
-import { at, move, sameFrame, separationPc, universeFrame, UNIVERSE_CELL_PC, type Frame, type Vec3 } from '../../../../src/core/camera/frames';
-import type { BareRequest } from '../../../../src/engine/choice';
+import { positionAt, move, sameFrame, separationPc, universeFrame, UNIVERSE_CELL_PC, type Frame, type Vec3 } from '../../../../src/core/camera/frames';
+import type { BareRequest } from '../../../../src/engine/frame/choice';
 import { DEBUG } from '../../../../src/engine/config/debug-overlay';
 import { WebTree } from '../../../../src/engine/web/tree';
-import { OpenGalaxies } from '../../../../src/session/bare/galaxies';
+import { OpenGalaxies } from '../../../../src/session/galaxy/galaxies';
 import { BareSelection } from '../../../../src/session/selection';
 import { OpenUniverse } from '../../../../src/session/world';
 import { galaxyIn } from '../../../../src/session/galaxy/frame';
@@ -50,25 +49,21 @@ it('names every galaxy by its address, so that no two are one', () => {
 
 it('goes from the web into a galaxy with the web about it in every picture and no jump', async () => {
   const look = visitor(), rows: ReturnType<typeof look>[] = [];
-  // Between two steps the test runner may speak.
   for (const mpc of way) { rows.push(look(mpc)); await new Promise(done => setImmediate(done)); }
   const most = Math.max(...rows.map(r => r.open.length));
   console.log(rows.flatMap((r, i) => i % 8 ? [] : [`${way[i]!.toFixed(4)} Mpc: web ${r.web} for ${r.standsFor}, open ${r.open.length}, marks ${r.marks}, widest ${Math.max(0, ...r.open.map(o => o.radiusPx)).toFixed(1)} px`]).join('\n'));
   expect(most).toBeGreaterThan(1);
   const seen = new Set<string>();
-  /** Whether a place was in the picture from so far away. */
   const saw = (frame: Frame, mpc: number) => {
-    const [x, y, z] = separationPc(eyeAt(mpc).place!.at, at(frame, [0, 0, 0])).map(v => v / -1e6) as Vec3, t = Math.tan(Math.PI / 6);
+    const [x, y, z] = separationPc(eyeAt(mpc).place!.at, positionAt(frame, [0, 0, 0])).map(v => v / -1e6) as Vec3, t = Math.tan(Math.PI / 6);
     return z > 0 && Math.abs(y) < t * z && Math.abs(x) < t * z * WIDTH / HEIGHT;
   };
   for (const [i, r] of rows.entries()) {
     expect(r.web, `web at ${way[i]}`).toBeGreaterThan(0);
     for (const { address, frame, marks } of r.open) if (!seen.has(address)) {
       seen.add(address);
-      // It begins with a star or two, unless it comes over the picture's edge.
       if (i && saw(frame, way[i - 1]!)) expect(marks, 'first marks of ' + address).toBeLessThan(12);
     }
-    // A step of 8 % of the way gives a galaxy that grows 17 % more marks, and takes a few over the picture's edge.
     if (i) expect(Math.abs(r.marks - rows[i - 1]!.marks), `marks from ${way[i - 1]} to ${way[i]} Mpc`).toBeLessThan(40 + .2 * rows[i - 1]!.marks);
   }
   expect(seen.has(goal.frame.id)).toBe(true);

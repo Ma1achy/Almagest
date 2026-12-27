@@ -3,8 +3,8 @@ import { defaultCamera, type CameraState } from '../../../../src/core/camera/sta
 import { FlatView } from '../../../../src/engine/debug-picture/view';
 import { WebTree } from '../../../../src/engine/web/tree';
 import { webMarkAddress } from '../../../../src/engine/web/mark-address';
-import { openAddress } from '../../../../src/session/bare/address';
-import { OpenGalaxies } from '../../../../src/session/bare/galaxies';
+import { openAddress } from '../../../../src/session/workers/address';
+import { OpenGalaxies } from '../../../../src/session/galaxy/galaxies';
 import { galaxyAt } from '../../../../src/session/inquiry/galaxy';
 import { BareSelection } from '../../../../src/session/selection';
 import { BareSession } from '../../../../src/session/index';

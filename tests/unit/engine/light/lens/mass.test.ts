@@ -42,7 +42,6 @@ it('checks NFW and bounded Hernquist columns and cylindrical mass independently 
     for (const x of [.01,.1,1-1e-5,1,1+1e-5,10]) {
       const r = x*scale;
       const sigma = column(r,z => density(Math.hypot(z,r)));
-      // Add both polar caps from shells at spherical radius R/sin(t).
       const mass = enclosed(r) + 2*Math.PI**2*r**3*integral(u => {
         if (!u) return 0;
         const t = u*Math.PI/2, c = Math.cos(t), v = Math.sin(t);

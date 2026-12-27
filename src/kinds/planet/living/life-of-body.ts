@@ -1,5 +1,5 @@
 import { broken, failed, succeeded, type Result } from '../../../core/result';
-import type { V3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/light/sunlight';
 import type { Common } from '../../../universe/common';
 import { conditionsDoor, UPPER_M, worldLife, type LifeChange, type LifeWorld, type WaterHere, type WorldLife } from '../../../makers/life';
 import { buildWorldProfile, placeMatter } from '../../../makers/land/minerals';
@@ -9,10 +9,10 @@ import { freezingWarmthK } from '../../../makers/waters/liquids';
 import { steps, type Moment } from '../../../universe/time/clock';
 import { worldSeed, type Body, type StarSystem } from '../../../universe/systems/record';
 import { broadGroundM } from './ground/broad';
-import { finerClimate, readAt, type Globe } from './globe';
+import { finerClimate, readAt, type Globe } from '../../../engine/worlds/living/globe';
 import { groundCauses } from './ground/changes';
 import { livingPlanet } from './of-body';
-import { wet, type Planet } from './record';
+import { wet, type Planet } from '../../../engine/worlds/living/record';
 import { globeOf } from './ground/relief';
 import { watersWorldOf } from './sea/waters-of';
 
@@ -35,7 +35,7 @@ function watersOf(planet: Planet, globe: Globe, radiusM: number, system?: StarSy
   if (!opened.ok) return () => undefined;
   const sea = opened.value, day = steps(Math.abs(planet.day));
   return ([x, y, z], date) => {
-    const dir: V3 = [x, y, z], from = date - (date % day + day) % day, hours = Array.from({ length: HOURS }, (_, k) => from + day * BigInt(k) / BigInt(HOURS));
+    const dir: Vector3 = [x, y, z], from = date - (date % day + day) % day, hours = Array.from({ length: HOURS }, (_, k) => from + day * BigInt(k) / BigInt(HOURS));
     const height = (at: Moment) => illuminationAt(sea.world, dir, at).starCosineZenith, noon = hours.reduce((best, at) => height(at) > height(best) ? at : best);
     const upper = sea.at({ dir, subSurfaceDepthM: UPPER_M }, noon);
     if (!upper.ok) return broken(`life asks the waters a proper place, ${upper.error.kind}`);

@@ -50,20 +50,15 @@ export class CpuMerger {
   readonly tide: TideData;
   readonly galaxies: [CpuStipple, CpuStipple];
   readonly frames: { chosen: MergerFrame; end: MergerFrame };
-  /** the simulated shells, when `shellsOn` */
   readonly shells: CpuShellScene | null;
-  /** the lens's host (M9): a merging pair can lens a galaxy behind it */
   readonly lensHost: CpuStipple | null;
-  /** the main parameters' own sky, trails, arrow and overlays, placed by the real camera */
   readonly skyHost: CpuStipple | null;
 
-  /** The model tier: the simulation, the framing, the bins and the two galaxies. */
   constructor(
     P: Params,
     meta: DrawingsMeta,
     opts: MergerSceneOptions = {},
     onChunk?: (phase: 'timeline' | 'future', done: number, of: number) => void,
-    /** the two ends of this very run, made before (kept.ts) */
     kept?: { chosen: Float32Array; horizon: Float32Array },
   ) {
     this.scene = buildMergerScene(P, meta, opts);
@@ -112,7 +107,6 @@ export class CpuMerger {
     ) as [CpuStipple, CpuStipple];
   }
 
-  /** The view tier at a zoom (and, when given, a moment `mTime`). */
   view(zoom: number, mTime?: number, spare?: readonly [number, number]): CpuMergerView {
     const scene = this.scene;
     if (mTime !== undefined) scene.P.mTime = mTime;
@@ -123,7 +117,6 @@ export class CpuMerger {
     const mv = mergerViewUniform(scene, fr, zoom);
     const marks = runMergerSprites(mv, cur, this.stars.ic, scene.pool, scene.dotBase, this.tide);
     this.tide.buildGrid();
-    // the debris, compacted by class as the stipple's
     const n = D.total * MERGER_SLOTS;
     const { out, counts, cap } = compact(marks.classes, n, marks.u32);
     const outF = new Float32Array(out.buffer);
@@ -141,13 +134,11 @@ export class CpuMerger {
       gain: 1,
       instances: list(l.cls),
     }));
-    // each galaxy with its tides
     const views = this.galaxies.map((s, g) => {
       const G = fr.galaxies[g as 0 | 1];
       if (s.tide) s.tide.r2 = G.r2;
       return s.view(G.camera);
     }) as [CpuStippleView, CpuStippleView];
-    // mWarp's drawings
     const MW = mwarpDesc(scene);
     const mw: InkLayer[] = [];
     if (MW) {
@@ -163,8 +154,6 @@ export class CpuMerger {
       );
       mw.push(...vectorLayers(vo, MW.nDots, MW.nBlobs));
     }
-    // after the debris, as the GPU's (src/render/merger.ts inkLayers): the shells, then the lens
-    // over the merged scene
     const tail: InkLayer[] = [];
     const sh = this.shells?.view(zoom);
     if (sh) tail.push(...sh.layers);
@@ -174,7 +163,6 @@ export class CpuMerger {
       tail.push(...LL.line, ...LL.vectors, ...LL.pieces, ...LL.dots, ...LL.knots, ...LL.stars);
       tail.push(...LL.cores);
     }
-    // the main parameters' own sky, trails, arrow and overlays: the background goes under all
     if (this.skyHost && scene.skyHost && scene.P.occlAuto > 0)
       this.skyHost.occluder = mergerOccluder(
         scene,

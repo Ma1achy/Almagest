@@ -1,10 +1,3 @@
-/**
- * The one console for all messages, errors, warnings, hints, loading and commands: bottom left, in the page's own dot letters, with no
- * dark panel. New lines come in below and push older ones up; normal lines fade after a few seconds while errors never vanish unseen.
- * Opened with T or / it shows the whole history, scrolls, accepts / commands, and copies or exports as plain text.
- *
- * Pure state and dot drawing: no DOM and no clock of its own, so tests run it directly.
- */
 import { buildVersion } from '../../core/build';
 import type { LogOptions, MessageKind } from '../../core/messages';
 import { AMBER, GREEN, GREY, RED, WHITE, fit, measure, withAlpha, type Dots } from '../drawing/screen';
@@ -14,15 +7,10 @@ export interface Entry {
   readonly id: number;
   readonly text: string;
   readonly kind: MessageKind;
-  /** Wall-clock ms (Date.now()) when last logged. */
   when: number;
-  /** Monotonic ms (now()) when last logged or when marked seen on close. */
   at: number;
-  /** Hold time before fading, ms. */
   ms: number;
-  /** Number of times this message occurred. */
   count: number;
-  /** Errors start unseen when the console is closed so they never vanish unseen. */
   seen: boolean;
   tone?: 'green';
   act?: () => void;
@@ -35,20 +23,17 @@ export interface ConsoleMeta {
   graphics: () => string;
 }
 
-/** Default hold times before fading, ms. */
 export const HOLD_MS: Readonly<Record<MessageKind, number>> = {
   error: 8000,
   warning: 7000,
   info: 5000,
   debug: 4000,
 };
-/** Duration of the smooth fade-out, ms. */
 export const FADE_MS = 1500;
 const MAX_HISTORY = 500;
 const CLOSED_LINES = 6;
 export const LINE_H = 11;
 
-/** Display text of one entry, including repetition count when > 1. */
 export const entryText = (e: Pick<Entry, 'text' | 'count'>): string =>
   e.count > 1 ? `${e.text} (×${e.count})` : e.text;
 
@@ -56,13 +41,9 @@ export class Console {
   readonly entries: Entry[] = [];
   open = false;
   input = '';
-  /** Lines scrolled up from the bottom when open (0 = newest at bottom). */
   scroll = 0;
-  /** Maximum scroll offset from the last paint. */
   maxScroll = 0;
-  /** Show debug messages even when closed. */
   debugOn = false;
-  /** Previously submitted command lines, oldest to newest. */
   readonly sent: string[] = [];
   private sentAt = -1;
   private draft = '';
@@ -122,7 +103,6 @@ export class Console {
   info(text: string, opts?: LogOptions) { return this.log(text, 'info', opts); }
   debug(text: string, opts?: LogOptions) { return this.log(text, 'debug', opts); }
 
-  /** Removes an action from matching entries (e.g. once a retry succeeded). */
   clearAction(actionId: string) {
     let changed = false;
     for (const e of this.entries) if (e.actionId === actionId && e.act) { e.act = undefined; e.label = undefined; e.actionId = undefined; changed = true; }
@@ -140,12 +120,10 @@ export class Console {
     return Math.max(0, 1 - (age - e.ms) / FADE_MS);
   }
 
-  /** Unseen error entries that have not yet been viewed in the open console. */
   unseenErrors(): Entry[] {
     return this.entries.filter(e => e.kind === 'error' && !e.seen);
   }
 
-  /** Entries currently visible in the closed overlay, oldest to newest. Unseen errors are never dropped. */
   visible(t = this.now(), onlyErrors = false): Entry[] {
     const live = this.entries.filter(e => (!onlyErrors || e.kind === 'error') && this.opacity(e, t) > 0.02);
     if (this.open) return live;
@@ -157,13 +135,11 @@ export class Console {
     return live.filter(e => keep.has(e));
   }
 
-  /** Most recent live entry (or null when quiet). */
   latest(t = this.now()): Entry | null {
     const list = this.visible(t);
     return list.length ? list[list.length - 1]! : null;
   }
 
-  /** Fade out active transient messages (unseen errors remain). */
   dismissTransient(t = this.now()) {
     for (const e of this.entries) {
       if (e.kind === 'error' && !e.seen) continue;
@@ -218,7 +194,6 @@ export class Console {
     if (next !== this.scroll) { this.scroll = next; this.onChange?.(); }
   }
 
-  /** Step through previously sent commands (`-1` older, `+1` newer). */
   recall(delta: number) {
     if (!this.sent.length) { this.scrollBy(-delta * 3); return; }
     if (this.sentAt < 0) {
@@ -234,7 +209,6 @@ export class Console {
     this.onChange?.();
   }
 
-  /** Record a submitted line into input history. */
   recordSent(line: string) {
     if (!line) return;
     if (this.sent[this.sent.length - 1] !== line) this.sent.push(line);
@@ -253,7 +227,6 @@ export class Console {
 
 }
 
-// ---------------------------------------------------------------- dot-letter rendering (no dark panel)
 
 function wrapText(text: string, maxW: number): string[] {
   const out: string[] = [];
@@ -285,7 +258,6 @@ export interface ConsoleActions {
   close(): void;
 }
 
-/** Draws the console at bottom left in dot letters with no dark panel. */
 export function paintConsole(
   d: Dots,
   c: Console,
@@ -315,7 +287,6 @@ export function paintConsole(
 
   if (open) { c.history?.(d, c, f, laid, actions, { x, maxW, visuals }); return; }
 
-  // Closed mode: newest at bottom pushing older lines up; no dark panel.
   const maxLines = Math.max(1, Math.min(12, Math.floor((f.H - bottomMargin - 16) / LINE_H)));
   const shown = visuals.slice(-maxLines);
   const bottomY = Math.min(f.H - 12, Math.max(12 + (shown.length - 1) * LINE_H, f.H - bottomMargin));

@@ -1,5 +1,3 @@
-//! The large shapes of a grown world and what lies below them: crust history (plates.rs) and the height it leaves (Struct::base), without the finer rounds of wear.
-//! Maps are given at the nodes of a cube whose faces are cut evenly in the plane of the face, edges included, as body/living/globe.ts holds its own.
 use crate::{globe::*, grid::*, m::*, plates::*, record::*, solve::DIR};
 
 /// Numbers for each node. Times in Myr, speeds in km/Myr (mm a year).
@@ -10,21 +8,19 @@ pub const PLATE: usize = 8;
 pub const VENT: usize = 8;
 pub const PARTING: f32 = 1.0; pub const MEETING: f32 = 2.0; pub const SLIDING: f32 = 3.0;
 
-pub struct Below { pub nodes: Vec<f32>, pub plates: Vec<f32>, pub vents: Vec<f32>, /** lines between plates: from (3), to (3), kind, speed in km/Myr */ pub edges: Vec<f32>, /** for each earlier time: Myr ago, then how each plate is turned from its own frame (9 numbers, by rows), then for each node of a cube of the coarse grid's cells: plate, height without the sea's level, m */ pub ages: Vec<f32> }
+pub struct Below { pub nodes: Vec<f32>, pub plates: Vec<f32>, pub vents: Vec<f32>,   /** lines between plates: from (3), to (3), kind, speed in km/Myr */ pub edges: Vec<f32>,   /** for each earlier time: Myr ago, then how each plate is turned from its own frame (9 numbers, by rows), then for each node of a cube of the coarse grid's cells: plate, height without the sea's level, m */ pub ages: Vec<f32> }
 
 fn node(n: usize, i: usize) -> V { let w = n + 1; let (f, r) = (i / (w * w), i % (w * w)); let (u, v) = (2.0 * (r % w) as f32 / n as f32 - 1.0, 2.0 * (r / w) as f32 / n as f32 - 1.0); let s = if f & 1 == 1 { -1.0 } else { 1.0 }; let mut d = [0.0; 3]; let a = f / 2; d[a] = s; d[(a + 1) % 3] = u; d[(a + 2) % 3] = v; unit(d) }
 fn bell(x: f32) -> f32 { exp(-x * x) }
 /// Height of crust at rest, m: the laws of Struct::of, for one cell.
 fn floats(t: f32, age: f32) -> f32 { let a = age.max(0.0); let dp = if a < 20.0 { 2600.0 + 365.0 * a.sqrt() } else { 5651.0 - 2473.0 * exp(-0.0278 * a) }; mix(-dp + t * 168.0 * smooth(0.0, 4.0, t), (t - 36.0) * 152.0 + 380.0, smooth(7.0, 17.0, t)) }
-/// Shocks of magnitude 5 and more a year for each km of an edge that moves at v mm a year. Moment laid down: stiffness x depth that locks x slip, drawn out by the fault's
-/// dip; shared over sizes by the tapered law with b = 1 up to a corner size (Bird and Kagan 2004; depths and corners PRIOR, from memory of their table 5).
+/// source: Bird & Kagan 2004 (depths/corners ESTIMATE; /yr/km, mm/yr)
 fn shocks(kind: f32, land: bool, v: f32) -> f32 {
     let (lock, corner, dip) = match (kind as u32, land) { (1, false) => (0.13, 5.86, 2.1), (1, true) => (6.8, 7.64, 2.1), (2, false) => (18.0, 9.58, 4.2), (2, true) => (18.0, 8.46, 3.1), (_, false) => (1.9, 6.55, 1.0), _ => (8.6, 8.01, 1.05) };
     let stiff = if kind == MEETING && !land { 4.9e10f64 } else { 2.8e10 }; let moment = stiff * lock * 1e3 * dip * v as f64 * 1e-3 * 1e3; let size = |m: f64| (1.5 * m + 9.05) * std::f64::consts::LN_10;
     exp((moment.max(1.0).ln() + 0.35f64.ln() - 0.65 * size(5.0) - 0.35 * size(corner) - 0.891f64.ln()) as f32)
 }
 
-/// The last few cells of a plate that has gone under, or was cut off, belong to what lies round them: left alone each would dig a short straight trench of its own along the grid.
 const SLIVER: usize = 12;
 fn whole(cr: &mut Crust) {
     let c = cr.owner.len(); let mut seen = vec![false; c];
@@ -38,7 +34,6 @@ pub fn below(rc: &Rec, coarse: usize, fine: usize, every: usize) -> Below {
     let cr = run_seen(rc, coarse, every, &mut |ago, _, own, c, plates| { let now = c.iter().map(|z| z.born).fold(0.0, f32::max); ages.push(ago); for p in plates { for r in &p.r { ages.extend(r.map(|x| x as f32)) } } for &i in &at { ages.push(own[i] as f32); ages.push(floats(c[i].thick, now - c[i].born)) } });
     let mut cr = cr; whole(&mut cr);
     let (mut s, cr, own) = Struct::of(rc, cr, fine); let (n, c) = (fine, 6 * fine * fine); let km = rc.radius * 1e-3; let nt = net(n, rc.radius, &s.dir); let dx = (rc.radius * 1.5708 / n as f64) as f32;
-    // shields stand a little over the plains, whose hollows have filled with sediment
     if s.lid.plates > 1 { for i in 0..c { s.float[i] -= 0.15 * (s.cover[i] - 900.0) * smooth(14.0, 30.0, s.thick[i]) * (1.0 - smooth(3.0, 12.0, s.strain[i])) } }
     // Rain wears land down to near its sea and no lower: old plains lie some hundred metres over it, wherever that is (the freeboard of continents, Wise 1974). Ranges stand on their roots
     for turn in 0..if s.lid.plates > 1 && rc.rain > 0.0 { 4 } else { 1 } {
@@ -47,10 +42,8 @@ pub fn below(rc: &Rec, coarse: usize, fine: usize, every: usize) -> Below {
     let mut flat: Vec<f32> = (0..c).filter(|&i| s.thick[i] > 28.0 && s.strain[i] < 3.0).map(|i| s.float[i] + s.sea).collect(); if flat.is_empty() { break } flat.sort_by(|a, b| a.partial_cmp(b).expect("heights of cells are finite")); let over = flat[flat.len() / 2] - 320.0; if over < 20.0 { break }
     for i in 0..c { s.float[i] -= over * smooth(14.0, 30.0, s.thick[i]) * (1.0 - 0.7 * smooth(3.0, 14.0, s.strain[i])) }
     }
-    // edges: what the two plates do to each other there
     let mut edge = vec![[0f32; 3]; c]; let mut src = vec![];
     if s.lid.plates > 1 {
-        // the way across, from the lower plate's number to the higher: the slope of the share of cells that are the other's, evened out along the line over some 300 km. One link alone knows only the grid's own ways
         let mut pair = vec![[0u16; 2]; c]; let mut over = vec![[0f32; 3]; c];
         for i in 0..c { for q in 0..4 { let j = nt.nb[i][q]; if j == u32::MAX || own[j as usize] == own[i] { continue } let (a, b) = (own[i], own[j as usize]); let z = [a.min(b) + 1, a.max(b) + 1]; if pair[i][0] == 0 { pair[i] = z; src.push(i as u32) } if pair[i] == z { let e = unit(sub(s.dir[j as usize], s.dir[i])); over[i] = mad(over[i], e, if a < b { 1.0 } else { -1.0 }) } } }
         for _ in 0..(3e5 / dx).powi(2) as usize { let was = over.clone(); for &i in &src { let i = i as usize; let mut o = was[i]; for q in 0..8 { let j = nt.nb[i][q]; if j != u32::MAX && pair[j as usize] == pair[i] { o = mad(o, was[j as usize], 1.0) } } over[i] = scale(o, 0.2) } }
@@ -70,7 +63,6 @@ pub fn below(rc: &Rec, coarse: usize, fine: usize, every: usize) -> Below {
         o[0] = s.base(d, dx); o[1] = s.rd(&s.thick, d).max(0.0); o[2] = if s.floor[k] < 0.0 { -1.0 } else { floor.max(0.0) }; o[3] = s.rd(&s.strain, d).max(0.0); o[4] = built.max(0.0); o[5] = own[k] as f32; o[6] = e[0]; o[7] = e[1]; o[8] = x;
         // W/m2
         o[9] = if s.lid.plates > 1 { hot * if s.floor[k] >= 0.0 { let a = floor.max(0.5); if a < 55.0 { 0.51 / a.sqrt() } else { 0.048 + 0.096 * exp(-0.0278 * a) } } else { 0.05 + 0.03 * exp(-built.max(0.0) / 250.0) + 0.05 * bell(s.rd(&s.rift, d) / 6e4) * smooth(0.2, 3.0, s.rd(&s.open, d)) } } else { rc.heat };
-        // shocks of 5 and more a year on 10,000 km2: spread to both sides, wide over a plate that sinks
         let wide = if e[0] == MEETING { 130.0 } else { 45.0 }; o[10] = if e[0] > 0.0 { shocks(e[0], e[2] > 0.5, e[1]) * bell(x / wide) / (1.772 * wide) * 1e4 } else { 0.0 };
         o[11] = if s.lid.plates > 1 { uplift(&s, d) } else { 0.0 }; o[12] = s.rd(&s.fold, d);
     });

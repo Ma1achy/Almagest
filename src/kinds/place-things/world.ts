@@ -1,4 +1,3 @@
-/** What the old makers of living places laid between the plants: sticks, roots and fallen trunks, marks of animals, webs, and what a record adds by hand (makers/flora/sites/caused.ts `between`). */
 import { madeCell } from '../../engine/things/made-land';
 import { type Copy, type Laid, item, laidKind, shapesOf } from '../../makers/craft/laid/kind';
 import type { LaidMaker, LaidScene } from '../../makers/craft/laid/scene';
@@ -18,7 +17,6 @@ const things = laidKind('place-things', maker, {
   sceneMs: 6000,
   *items(ctx, cell) {
     const made = ctx.body && madeCell(ctx.body, cell), id = made?.maker;
-    // The whole scene belongs to the cell that its middle lies in.
     if (!made || !id || !isLiving(id) || !made.uv(made.there(0, 0, 0)) || !livingPlace(id).between) return;
     const [ex, ey] = livingPlace(id).foot!; let n = 0;
     for (const { shape, copies } of laidBetween(id)) {

@@ -1,5 +1,4 @@
-// A rich cluster or a single galaxy as a lens, with its own light and the galaxies far behind it: the lensing study's cluster.py, line by line. Directions are arcseconds from the middle of
-// the picture and bends are taken from them there, since a unit vector in 32 bits is no finer than .01 to .02 arcseconds. All masses stand in one plane, so the path has two legs.
+// source: lensing study cluster.py (directions in arcseconds)
 // The caller declares  cluster_mass: array<ClusterMass>, cluster_term: array<vec2f>, cluster_light: array<ClusterLight>, cluster: ClusterHead,  and glow(T, g): light of a black body, 5800 K = 1 in each band.
 // #import ../sky/noise.wgsl
 struct ClusterMass { at: vec2f, axis: vec2f, q: f32, first: f32, end: f32, pad: f32 }     // arcseconds on the lens's plane; terms (w, s) so scaled that the bend comes out in arcseconds

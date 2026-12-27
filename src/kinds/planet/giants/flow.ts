@@ -1,14 +1,9 @@
-/**
- * The weather layer of a banded giant, solved once per planet on a sphere: flow.py of cloud/planet-giants, line by line. One moving layer over deep steady jets,
- *   q = lap(psi) - (psi - psi_deep) / Ld^2 + f,   Dq/Dt = storms - drag,
- * with Ld a set length, wider at the equator. q is carried by a semi-Lagrangian step (cubic, held between its neighbours); psi comes from q by a Fourier transform in
- * longitude and one tridiagonal solve a wavenumber. The zonal mean is pulled to the jets. APPROXIMATE: quasi-geostrophic, one layer. Metres, seconds, degrees where said.
- */
-import { Dice } from './dice';
+// source: cloud/planet-giants flow.py; m, s, deg
+import { Dice } from '../../../core/random/dice';
 import { interp } from '../../../core/math/table';
 
 export const DAY = 86400;
-export type V3 = [number, number, number];
+export type Vector3 = [number, number, number];
 /** A spot: longitude, latitude (deg), half its height (m), how much longer than high, speed at its edge (m/s, + against the planet's turning), ring of the other sign about it. */
 export type Vortex = readonly [lon: number, lat: number, half: number, long: number, speed: number, shield: number];
 export interface Flow {
@@ -22,18 +17,15 @@ export interface Flow {
 }
 export const flowOf = (name: string, R: number, spin: number, jets: Flow['jets'], more: Partial<Flow> = {}): Flow => ({ name, R, spin, jets, Ld: 1.6e6, hold: .5, storms: 30, stormR: [6e5, 1.4e6], stormQ: 1.2, stormLife: .8, stormLat: null, cyclones: .3, vortices: [], wakes: [], pull: 12, drag: 90, spinup: 30, keep: 9, seed: 5, ny: 1024, dt: 5400, smooth: .7, ...more });
 const RAD = Math.PI / 180, rad = (x: number) => x * RAD, deg = (x: number) => x * (180 / Math.PI);
-export const unit = (lon: number, lat: number): V3 => { const a = rad(lon), b = rad(lat); return [Math.cos(b) * Math.cos(a), Math.cos(b) * Math.sin(a), Math.sin(b)]; };
+export const unit = (lon: number, lat: number): Vector3 => { const a = rad(lon), b = rad(lat); return [Math.cos(b) * Math.cos(a), Math.cos(b) * Math.sin(a), Math.sin(b)]; };
 export const table = (t: readonly (readonly [number, number])[]) => { const a = t.map(p => p[0]), v = t.map(p => p[1]); return (x: number) => interp(x, a, v); };
-/** Rounded down, for numbers of either sign. */
 const mod = (a: number, m: number) => { const r = a % m; return r < 0 ? r + m : r; };
 
-/** Two ghost rows over each pole and two ghost columns round the date line. */
 export function pad(A: Float64Array | Float32Array, ny: number, nx: number, layers = 1): Float32Array | Float64Array {
   const W = nx + 4, out = A instanceof Float64Array ? new Float64Array((ny + 4) * W * layers) : new Float32Array((ny + 4) * W * layers), h = nx / 2;
   for (let j = -2; j < ny + 2; j++) { const over = j < 0 || j >= ny, y = j < 0 ? -1 - j : j >= ny ? 2 * ny - 1 - j : j; for (let i = -2; i < nx + 2; i++) { const x = mod(i + (over ? h : 0), nx); for (let c = 0; c < layers; c++) out[((j + 2) * W + i + 2) * layers + c] = A[(y * nx + x) * layers + c]!; } }
   return out;
 }
-/** Fourier transform of n numbers, a power of two, in place; sign -1 forward, 1 back without the 1 / n. */
 function fourier(n: number) {
   const cos = new Float64Array(n / 2), sin = new Float64Array(n / 2), turn = new Uint32Array(n), bits = Math.log2(n);
   for (let i = 0; i < n / 2; i++) { cos[i] = Math.cos(2 * Math.PI * i / n); sin[i] = Math.sin(2 * Math.PI * i / n); }
@@ -48,9 +40,7 @@ export function drift(F: Flow, k: number, t: number): number {
   const [, la] = F.vortices[k]!, a = Math.abs(la), u = a > 80 ? 0 : a < 25 ? -3.5 : table(F.jets)(la) * .25;
   return (la < -80 ? -.12 : la > 80 ? .05 : 0) * t / DAY + deg(u * t / (F.R * Math.cos(rad(Math.min(a, 80)))));
 }
-/** Time, longitude, latitude, size, way, strength. */
 export type Birth = readonly [t: number, lon: number, lat: number, r: number, way: number, much: number];
-/** Births between two times. A generator for each day, so that any day can be made alone. */
 export function births(F: Flow, t0: number, t1: number): Birth[] {
   const out: Birth[] = [], n = 360, L = Array.from({ length: n }, (_, i) => -89.5 + i * (179 / 359)), weight = F.stormLat ? table(F.stormLat) : () => 1, w = L.map(l => Math.cos(rad(l)) * weight(l)), all = w.reduce((a, b) => a + b, 0);
   let sum = 0; const share = w.map(x => (sum += x) / all);
@@ -83,7 +73,6 @@ export class Solver {
     this.stamp(this.q, this.rows); this.held = F.vortices.flatMap((v, k) => v[2] > 1.4e6 || Math.abs(v[1]) > 80 ? [k] : []);
     this.births = births(F, -DAY * F.stormLife * 3, DAY * (F.spinup + F.keep + 1));
   }
-  /** Adds patches. */
   private stamp(q: Float64Array, rows: readonly Row[]): void {
     const { ny, nx } = this;
     for (let j = 0; j < ny; j++) {
@@ -100,7 +89,6 @@ export class Solver {
       }
     }
   }
-  /** Pulls q toward each held spot inside its rim, and clears debris of the same sign just outside. */
   private nudge(q: Float64Array, rows: readonly Row[], k: number): void {
     const { ny, nx, q0 } = this;
     for (let j = 0; j < ny; j++) {
@@ -118,7 +106,6 @@ export class Solver {
       }
     }
   }
-  /** The streamfunction of q. Two rows go through one transform. */
   psi(): Float64Array {
     const { ny, nx, dl, lat, k2, fft } = this, nm = ny + 1, R2 = (this.F.R * dl) ** 2, Re = new Float64Array(ny * nm), Im = new Float64Array(ny * nm), re = new Float64Array(nx), im = new Float64Array(nx), out = new Float64Array(ny * nx);
     for (let j = 0; j < ny; j += 2) {
@@ -127,7 +114,6 @@ export class Solver {
       fft(re, im, -1);
       for (let m = 0; m < nm; m++) { const c = (nx - m) % nx; Re[j * nm + m] = .5 * (re[m]! + re[c]!); Im[j * nm + m] = .5 * (im[m]! - im[c]!); Re[(j + 1) * nm + m] = .5 * (im[m]! + im[c]!); Im[(j + 1) * nm + m] = .5 * (re[c]! - re[m]!); }
     }
-    // All wavenumbers at once, row by row, as they lie in memory.
     const s = Float64Array.from({ length: nm }, (_, m) => (2 * Math.sin(Math.PI * m / (2 * ny)) / (Math.PI / ny)) ** 2 * dl * dl), cp = new Float64Array(ny * nm);
     for (let j = 0; j < ny; j++) {
       const cc = Math.cos(lat[j]!), a = j ? Math.cos(lat[j]! - .5 * dl) / cc / R2 : 0, c = j < ny - 1 ? Math.cos(lat[j]! + .5 * dl) / cc / R2 : 0, o = j * nm, p = o - nm;
@@ -146,7 +132,6 @@ export class Solver {
     }
     return out;
   }
-  /** Velocity in space on the grid, with its ghosts. */
   private velocity(psi: Float64Array | Float32Array): Float32Array {
     const { ny, nx, dl, lat } = this, R = this.F.R, W = nx + 4, V = new Float32Array(ny * nx * 3);
     for (let j = 0; j < ny; j++) {
@@ -158,7 +143,6 @@ export class Solver {
     }
     return pad(V, ny, nx, 3) as Float32Array;
   }
-  /** q at the places the nodes' air came from, three midpoint turns in the wind of the middle of the step. */
   private advect(q: Float64Array | Float32Array, V: Float32Array, dt: number): Float64Array {
     const { ny, nx, dl, lat } = this, W = nx + 4, out = new Float64Array(ny * nx), h = .5 * dt / this.F.R, two = 2 * Math.PI;
     for (let j = 0; j < ny; j++) {
@@ -172,7 +156,7 @@ export class Solver {
           const w0 = (1 - f) * (1 - g), w1 = (1 - f) * g, w2 = f * (1 - g), w3 = f * g, p = 3 * (J * W + I), r = p + 3 * W;
           vx = w0 * V[p]! + w1 * V[p + 3]! + w2 * V[r]! + w3 * V[r + 3]!; vy = w0 * V[p + 1]! + w1 * V[p + 4]! + w2 * V[r + 1]! + w3 * V[r + 4]!; vz = w0 * V[p + 2]! + w1 * V[p + 5]! + w2 * V[r + 2]! + w3 * V[r + 5]!;
         }
-        const p = x * a + y * b + z * c; a = 2 * p * a - x; b = 2 * p * b - y; c = 2 * p * c - z;     // the far end of the arc
+        const p = x * a + y * b + z * c; a = 2 * p * a - x; b = 2 * p * b - y; c = 2 * p * c - z;
         let l = Math.atan2(b, a); if (l < 0) l += two; const g = l / dl + 1.5, f = (Math.asin(Math.min(Math.max(c, -1), 1)) + Math.PI / 2) / dl + 1.5, I = Math.floor(g), J = Math.floor(f), s = g - I, t = f - J;
         const x0 = ((-.5 * s + 1) * s - .5) * s, x1 = (1.5 * s - 2.5) * s * s + 1, x2 = ((-1.5 * s + 2) * s + .5) * s, x3 = (.5 * s - .5) * s * s, y0 = ((-.5 * t + 1) * t - .5) * t, y1 = (1.5 * t - 2.5) * t * t + 1, y2 = ((-1.5 * t + 2) * t + .5) * t, y3 = (.5 * t - .5) * t * t, o = J * W + I;
         const row = (k: number) => x0 * q[k - 1]! + x1 * q[k]! + x2 * q[k + 1]! + x3 * q[k + 2]!, m0 = q[o]!, m1 = q[o + 1]!, m2 = q[o + W]!, m3 = q[o + W + 1]!;
@@ -181,7 +165,6 @@ export class Solver {
     }
     return out;
   }
-  /** One step. Returns the streamfunction at its beginning. */
   step(): Float64Array {
     const { F, ny, nx } = this, dt = F.dt, p = this.psi(), V = this.velocity(pad(p, ny, nx)), M = this.V ? V.map((v, i) => 1.5 * v - .5 * this.V![i]!) : V; this.V = V;
     const q = this.advect(pad(this.q, ny, nx), M, dt);
@@ -192,7 +175,6 @@ export class Solver {
     this.q = q; this.t += dt; return p;
   }
 }
-/** Streamfunctions of the days that are kept, one after another, `ny` by twice that (half the solver's where it is fine), and what the makers of cloud need. */
 export interface Run { psi: Float32Array[]; t: number[]; births: Birth[]; u: Float64Array; ny: number }
 export function* run(F: Flow): Generator<number, Run> {
   const s = new Solver(F), psi: Float32Array[] = [], t: number[] = [], n0 = Math.trunc(F.spinup * DAY / F.dt), n = Math.trunc((F.spinup + F.keep) * DAY / F.dt), k = F.ny > 600 ? 2 : 1, ny = F.ny / k, nx = 2 * ny;

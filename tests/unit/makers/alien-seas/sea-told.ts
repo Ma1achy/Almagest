@@ -1,7 +1,6 @@
 import { expect } from 'vitest';
 import type { SeaLife } from '../../../../src/makers/alien-seas/core';
 
-/** What the old programs said of all that lives in a view: shapes, triangles, copies, lamps, skins; sums of the places, sizes and corners. */
 export type Told = readonly [shapes: number, triangles: number, copies: number, lamps: number, hides: number, places: readonly [number, number, number], sizes: number, corners: number];
 /** `seats`: share of the bodies that may have found another seat; `waves`: how high a wave is that the old bodies ride, m: here the sea is the engine's, and what floats lies at its mean level. */
 export function sameLife(l: SeaLife, was: Told, { seats = 0, waves = 0 }: { seats?: number; waves?: number } = {}): void {

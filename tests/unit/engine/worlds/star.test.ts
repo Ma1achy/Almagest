@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { boil, FLARES, flaresAt, granule, HEATS, heatRow, hotGas, leaves, POLES, spotLight, spotsAt, spotsSeen, spotted, STAR_ROWS, StarLayer, starRows, STARS, type StarLook } from '../../../../src/kinds/star/index';
+import { StarLayer } from '../../../../src/kinds/star/layer.gpu';
+import { boil, granule, POLES, spotsAt, spotsSeen, spotted, FLARES, flaresAt, HEATS, heatRow, hotGas, leaves, STAR_ROWS, starRows, STARS } from '../../../../src/kinds/star/flares';
+import { spotLight, type StarLook } from '../../../../src/makers/field/star/look';
 import { radiance } from '../../../../src/core/light/planck';
 import { twoSuns } from '../../../../src/engine/worlds/scene';
 import { placed, systemFrame } from '../../../../src/engine/worlds/system/index';
@@ -68,7 +70,6 @@ describe('what covers a star', () => {
   it('keeps its spots from picture to picture: the same moment looks the same however it was reached, and no step is seen', () => {
     const look = { seed: 15, gravity: 1130, day: 86400, axes: [1, 0, 0, 0, 1, 0, 0, 0, 1] }, t = steps(4e6), first = spotsSeen(look, 3150, t);
     for (let i = 1; i < 40; i++) spotsSeen({ ...look, seed: i }, 3150, t + steps(1e5 * i)); expect(spotsSeen({ ...look }, 3150, t)).toEqual(first);
-    // The true moment against the kept one: no spot is off by more than a hundredth of the widest.
     for (let i = 0; i < 60; i++) { const at = steps(4e6 + 7919 * i), a = spotsAt(look, 3150, at), b = spotsSeen(look, 3150, at), most = a.spots[0]!.radius; for (const p of a.spots) if (p.radius > .05 * most) expect(Math.min(...b.spots.map(q => Math.hypot(p.at[0] - q.at[0], p.at[1] - q.at[1], p.at[2] - q.at[2]) + Math.abs(p.radius - q.radius)))).toBeLessThan(.02 * most); }
   });
 });

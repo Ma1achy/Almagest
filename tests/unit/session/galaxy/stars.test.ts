@@ -1,13 +1,13 @@
 import { expect, it } from 'vitest';
 import { defaultCamera } from '../../../../src/core/camera/state';
 import { FlatStars } from '../../../../src/engine/debug-picture/stars';
-import { madeGalaxy } from '../../../../src/engine/galaxy-work';
+import { madeGalaxy } from '../../../../src/engine/web/galaxy-work';
 import { pointRows } from '../../../../src/engine/light/lens/sky/points';
 import { generateProceduralSplats } from '../../../../src/makers/galaxy/presets/procedural/index';
 import { resolvedStarFracOf } from '../../../../src/makers/galaxy/scene/stellar/populations';
 import { CameraStarfieldRefiner } from '../../../../src/makers/galaxy/subsystems/stars/camera-starfield';
 import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../../../src/makers/galaxy/types';
-import { openAddress } from '../../../../src/session/bare/address';
+import { openAddress } from '../../../../src/session/workers/address';
 
 it('makes the same stars for the bare picture without making the dust and nebulae', async () => {
   const { opened: { params, frames } } = await openAddress({ seed: 1, at: null });
@@ -21,13 +21,11 @@ it('makes the same stars for the bare picture without making the dust and nebula
   expect(bare.base.baseCount).toBe(fullBase.baseCount);
   expect(bare.base.baseStars.slice(0, fullBase.baseCount * RADIATIVE_SPLAT_3D_FLOATS))
     .toEqual(fullBase.baseStars.slice(0, fullBase.baseCount * RADIATIVE_SPLAT_3D_FLOATS));
-  // The points of the catalogue that the picture draws, where they stand.
   const points = ({ splats, count }: { splats: Float32Array; count: number }) => Array.from(pointRows(splats, count), i => {
     const o = i * RADIATIVE_SPLAT_3D_FLOATS;
     return [...splats.subarray(o + Word.pos, o + Word.pos + 3), ...splats.subarray(o + Word.quat, o + Word.quat + 4)];
   });
   expect(points(bare.data)).toEqual(points(full));
-  // The near stars of an eye in the disc.
   const camera = { ...defaultCamera(320, 240), mode: 'fly' as const, flyPos: [.3, .1, .005] as [number, number, number], flyQuat: [0, 0, 0, 1] as [number, number, number, number] };
   const near = (refiner: CameraStarfieldRefiner) => {
     const room = 20_000, rows = new Float32Array(room * RADIATIVE_SPLAT_3D_FLOATS), weights = new Float32Array(room);

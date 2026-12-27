@@ -1,29 +1,23 @@
-/** Lines on a surface, hung from its seats: how many comes from the wanted cover, where and which way from the surface. */
 import { unit } from '../placement/chance';
 import { byHand } from '../hand';
 import { seats, type Seat } from '../placement/ground';
 import type { Bite, InkPage, Rgb } from '../page/index';
 import { areaFor } from './tone';
 
-export type P3 = [number, number, number];
-export interface View { w: number; h: number; focal: number; eye: P3; see(p: P3): [number, number, number, number] }
+export type Point3 = [number, number, number];
+export interface View { w: number; h: number; focal: number; eye: Point3; see(p: Point3): [number, number, number, number] }
 export interface Skin {
   roots: { u: number; v: number; size: number; id: number }[];
-  place(u: number, v: number): P3;
-  normal(p: P3): P3;
-  /** Nearest point of the surface. */
-  snap(p: P3): P3;
+  place(u: number, v: number): Point3;
+  normal(p: Point3): Point3;
+  snap(p: Point3): Point3;
   /** Metres for a chart unit there (a mean of both ways), and the most it can be. */
   scale: number;
-  /** Nothing of it is nearer to the eye than this. */
   nearest?: number;
-  /** Ways the lines may run, first for light tone, the others laid over it as it darkens. */
-  ways: ((p: P3, n: P3) => P3)[];
-  /** Wanted cover at a page point if this surface is what is seen there, else -1. */
+  ways: ((p: Point3, n: Point3) => Point3)[];
   want(x: number, y: number, far: number): number;
 }
-export interface Pen { length: number; width: number; ink: Rgb; bite?: Bite; wobble?: number; /** Lines run out where the light takes over. */ step?: number; bend?: number; most?: number; from?: 'both' | 'start'; coming?: 'grow' | 'fade' | 'draw'; /** Puts the finished line down in its own way: the side of a stick, a brush. It gets the plain path. */ lay?(path: number[], width: number, seed: number, strength: number): void; /** How much of its area such a mark covers, 1 for a pen's line. */ covers?: number; /** Length and weight against the usual, by distance. */ size?(far: number): [number, number] }
-/** Ink area each way may carry before the next one starts: bare, one way, crossed, dense. */
+export interface Pen { length: number; width: number; ink: Rgb; bite?: Bite; wobble?: number;   step?: number; bend?: number; most?: number; from?: 'both' | 'start'; coming?: 'grow' | 'fade' | 'draw';   lay?(path: number[], width: number, seed: number, strength: number): void;   covers?: number;   size?(far: number): [number, number] }
 const FULL = .5, BARE = .035;
 export const share = (area: number, way: number, ways: number) => way === ways - 1 ? Math.max(0, area - way * FULL) : Math.min(FULL, Math.max(0, area - way * FULL));
 
@@ -34,14 +28,13 @@ export function hatch(page: InkPage, view: View, skin: Skin, pen: Pen): number {
     const root = { ...r, id: r.id * 8 + way }, size2 = r.size * r.size, chart = (x: number) => Math.log(Math.max(x, 1e-30)) / Math.log(4);
     const dens = (a: number, z: number, cos: number) => chart(a / (L * W * .82 * (pen.covers ?? 1) * size(z)[0] * size(z)[1]) * (view.focal / z * skin.scale) ** 2 * cos * size2);
     const need = (u: number, v: number, size: number) => {
-      // The cell as a ball: out if it lies wholly outside one side of the view; else as near as its nearest point can be.
       const p = skin.place(u + size / 2, v + size / 2), rad = size * skin.scale * .8, [x, y, z, far] = view.see(p), k = z / view.focal, X = Math.abs(x - view.w / 2) * Math.abs(k), Y = Math.abs(y - view.h / 2) * Math.abs(k), a = view.w / 2 + L, b = view.h / 2 + L;
       if (z < -rad || (X * view.focal - z * a) / Math.hypot(view.focal, a) > rad || (Y * view.focal - z * b) / Math.hypot(view.focal, b) > rad) return -1;
       const near = Math.max(far - rad, skin.nearest ?? .02 * far);
       return dens(share(top, way, n), near, 1); };
     seats(root, need, (s: Seat) => {
       const p = skin.place(s.u, s.v), [x, y, z, far] = view.see(p); if (z <= 0 || x < 0 || y < 0 || x >= view.w || y >= view.h) return;
-      const nrm = skin.normal(p), e: P3 = [(view.eye[0] - p[0]) / far, (view.eye[1] - p[1]) / far, (view.eye[2] - p[2]) / far], cos = nrm[0] * e[0] + nrm[1] * e[1] + nrm[2] * e[2]; if (cos <= .02) return;
+      const nrm = skin.normal(p), e: Point3 = [(view.eye[0] - p[0]) / far, (view.eye[1] - p[1]) / far, (view.eye[2] - p[2]) / far], cos = nrm[0] * e[0] + nrm[1] * e[1] + nrm[2] * e[2]; if (cos <= .02) return;
       const a = area(x, y, far, way); if (a < BARE) return;
       const amp = Math.min(1, (dens(a, z, cos) - s.born) / .3); if (amp <= 0) return; const [long, bold] = size(z);
       const len = long * L * (.62 + .76 * unit(s.id, 7)) * (pen.coming === 'fade' ? 1 : pen.coming === 'draw' ? amp : Math.sqrt(amp)), side = (sign: number, reach: number) => { const q: number[] = []; let c = p, lx = x, ly = y, dx = 0, dy = 0, run = 0;

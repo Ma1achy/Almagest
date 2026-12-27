@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { draw } from '../../../../src/core/chain';
-import { at, childFrame, universeFrame, type Vec3 } from '../../../../src/core/camera/frames';
+import { positionAt, childFrame, universeFrame, type Vec3 } from '../../../../src/core/camera/frames';
 import { FlatScene } from '../../../../src/engine/debug-picture/scene';
 import { ask, choose, make } from '../../../../src/engine/level/choice';
-import type { Eye, FrameReading, World } from '../../../../src/engine/world-level';
+import type { Eye, FrameReading, World } from '../../../../src/engine/level/world';
 import {
   drawCrowdStates,
   drawFoundWay,
@@ -686,7 +686,7 @@ describe('flat debug drawing, WorldLevel LOD choice and verb inspector', () => {
       time: 0n,
       camera: { width: 800, height: 600 } as Eye['camera'],
       frames: { scene: bodyFrame, known: [uFrame, bodyFrame] },
-      at: at(bodyFrame, [distM, 0, 0]),
+      at: positionAt(bodyFrame, [distM, 0, 0]),
       sceneOffset: [distM, 0, 0] as Vec3,
       focalPx: 600,
     });

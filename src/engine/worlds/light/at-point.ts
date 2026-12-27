@@ -1,9 +1,9 @@
 import { each } from '../../../core/math/components';
-import { lightAt, type CoverSeen, type Lit, type SourceSeen, type V3 } from '../../../core/light/sunlight';
+import { lightAt, type CoverSeen, type Lit, type SourceSeen, type Vector3 } from '../../../core/light/sunlight';
 import type { BodyFrame } from '../frame';
 import { SourceRows, SOURCE_FLOATS } from '../ball-rows';
 
-export function lightAtPoint(f: BodyFrame, row: number, normal: V3, k: number, heightM = 0): Lit {
+export function lightAtPoint(f: BodyFrame, row: number, normal: Vector3, k: number, heightM = 0): Lit {
   const n = f.order.length, P = (j: number): CoverSeen => {
     const o = (row * n + j) * 4;
     return { at: each(i => f.pairs[o + i]!), radiusKm: f.pairs[o + 3]! };

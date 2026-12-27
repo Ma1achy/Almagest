@@ -1,5 +1,5 @@
 import type { Kept } from '../field/star/poles';
-import type { V3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/light/sunlight';
 import type { Moment } from '../../universe/time/clock';
 import type { Inventory } from '../../universe/elements';
 
@@ -209,7 +209,7 @@ export interface InsideProfile {
 }
 
 export interface DepthQueryOptions {
-  readonly direction?: V3;
+  readonly direction?: Vector3;
   readonly moment?: Moment;
 }
 

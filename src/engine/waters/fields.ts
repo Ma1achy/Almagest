@@ -1,18 +1,18 @@
 import { broken } from '../../core/result';
-import type { V3 } from '../../core/matter/types';
+import type { Vector3 } from '../../core/matter/types';
 import type { Moment } from '../../universe/time/clock';
 import type { WaterReading, WatersFace } from '../../makers/waters/face';
 import { sayWatersFault } from '../../makers/waters/verb';
 import type { GroundPoint, OwnerOf } from '../fields/index';
 
-const STILL: V3 = [0, 0, 0];
+const STILL: Vector3 = [0, 0, 0];
 
 export function watersFieldOwners(
   face: WatersFace,
   at: Moment,
   footprintM = 0.5,
 ): readonly OwnerOf[] {
-  let lastDir: V3 | null = null;
+  let lastDir: Vector3 | null = null;
   let lastReading: WaterReading | null = null;
 
   const sample = (p: GroundPoint): WaterReading => {

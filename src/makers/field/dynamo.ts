@@ -1,5 +1,5 @@
 import { bellDraw, childOf, draw } from '../../core/chain';
-import type { V3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/light/sunlight';
 import { phase, rate, seconds, steps, window, words, YEAR_S, type Moment } from '../../universe/time/clock';
 import { spinOf } from '../../universe/systems/stars/compact';
 import { DAY, gravity, SUN_K, SUN_KG, SUN_M } from '../../universe/systems/record';
@@ -18,12 +18,12 @@ import type {
 
 const LIGHT_C = 299792458;
 
-function unit3(v: V3): V3 {
+function unit3(v: Vector3): Vector3 {
   const len = Math.hypot(v[0], v[1], v[2]);
   return len > 1e-12 ? [v[0] / len, v[1] / len, v[2] / len] : [0, 0, 1];
 }
 
-function cross3(a: V3, b: V3): V3 {
+function cross3(a: Vector3, b: Vector3): Vector3 {
   return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 }
 
@@ -94,8 +94,8 @@ function buildCrustalPatches(profile: InsideProfile): readonly SubsurfaceDipole[
     const z = Math.max(-0.98, Math.min(0.98, biasedZ));
     const lon = 2 * Math.PI * draw(s, 'field.patch-lon', i);
     const xy = Math.sqrt(Math.max(0, 1 - z * z));
-    const dir: V3 = [xy * Math.cos(lon), xy * Math.sin(lon), z];
-    const east: V3 = [-Math.sin(lon), Math.cos(lon), 0];
+    const dir: Vector3 = [xy * Math.cos(lon), xy * Math.sin(lon), z];
+    const east: Vector3 = [-Math.sin(lon), Math.cos(lon), 0];
     const north = cross3(dir, east);
 
     const orientAngle = 2 * Math.PI * draw(s, 'field.patch-orient', i);
@@ -239,7 +239,7 @@ export function buildFieldModel(
           const z = 2 * draw(s, 'field.crust-z', i) - 1;
           const az = 2 * Math.PI * draw(s, 'field.crust-az', i);
           const xy = Math.sqrt(Math.max(0, 1 - z * z));
-          const dir: V3 = [xy * Math.cos(az), xy * Math.sin(az), z];
+          const dir: Vector3 = [xy * Math.cos(az), xy * Math.sin(az), z];
           const depth = 0.08 * rM;
           const mMag = 0.25 * polarFieldT * (depth ** 3);
           buriedDipoles.push({
@@ -259,7 +259,7 @@ export function buildFieldModel(
     }
 
     const eqDipoleT = 0.5 * polarFieldT;
-    const axisBody: V3 = [Math.sin(tilt) * Math.cos(lon), Math.sin(tilt) * Math.sin(lon), Math.cos(tilt)];
+    const axisBody: Vector3 = [Math.sin(tilt) * Math.cos(lon), Math.sin(tilt) * Math.sin(lon), Math.cos(tilt)];
     const axisRot = rotateZ(axisBody, rotationAngleRad);
     const mScale = eqDipoleT * (rM ** 3);
     const gNt = [axisBody[2] * eqDipoleT * 1e9, axisBody[0] * eqDipoleT * 1e9];
@@ -298,7 +298,7 @@ export function buildFieldModel(
     const eqT = apStar ? 0.04 + 0.25 * draw(s, 'field.ap-strength') : 1.5e-4;
     const tilt = Math.acos(1 - 2 * draw(s, 'field.ap-tilt'));
     const lon = 2 * Math.PI * draw(s, 'field.ap-lon');
-    const axisBody: V3 = [Math.sin(tilt) * Math.cos(lon), Math.sin(tilt) * Math.sin(lon), Math.cos(tilt)];
+    const axisBody: Vector3 = [Math.sin(tilt) * Math.cos(lon), Math.sin(tilt) * Math.sin(lon), Math.cos(tilt)];
     const axisRot = rotateZ(axisBody, rotationAngleRad);
     const mScale = eqT * (rM ** 3);
     return {
@@ -339,7 +339,7 @@ export function buildFieldModel(
       let maxSurfaceT = 0;
       for (const patch of patches) {
         const len = Math.hypot(patch.positionM[0], patch.positionM[1], patch.positionM[2]);
-        const surfacePoint: V3 = len > 0
+        const surfacePoint: Vector3 = len > 0
           ? [(patch.positionM[0] / len) * rM, (patch.positionM[1] / len) * rM, (patch.positionM[2] / len) * rM]
           : [0, 0, rM];
         let bx = 0;
@@ -415,14 +415,14 @@ export function buildFieldModel(
 
   const { g: gaussG, h: gaussH, dipoleT: eqDipoleT } = poleCoefficients({ seed: s, coreT: dynamoCoreT, coreShare, dipoleShare, tilt, lon, sign });
 
-  const axisBody: V3 = unit3([
+  const axisBody: Vector3 = unit3([
     Math.sin(tilt) * Math.cos(lon) * sign,
     Math.sin(tilt) * Math.sin(lon) * sign,
     Math.cos(tilt) * sign,
   ]);
   const axisRot = rotateZ(axisBody, rotationAngleRad);
   const mScale = eqDipoleT * (rM ** 3);
-  const dipoleMomentTm3: V3 = [axisRot[0] * mScale, axisRot[1] * mScale, axisRot[2] * mScale];
+  const dipoleMomentTm3: Vector3 = [axisRot[0] * mScale, axisRot[1] * mScale, axisRot[2] * mScale];
 
   let surfaceMaxT = 2 * eqDipoleT;
   for (let i = 0; i < 24; i++) {

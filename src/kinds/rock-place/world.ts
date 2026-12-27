@@ -1,10 +1,8 @@
-/** Ground, stones, crystals and melt of the dark world of dense air, as its makers laid them (src/makers/alien/rock-world/index.ts). Imagined: only on worlds whose land says so. */
 import { type Copy, filmBy, item, type Laid, laidKind, moving, shapesOf } from '../../makers/craft/laid/kind';
 import { madeCell } from '../../engine/things/made-land';
 import { ROUND_S, rockLamps, rockMaker, rockScene, type RockPlace } from '../../makers/alien/rock-world';
 
 export const rockLaid = (rock: RockPlace) => shapesOf({ rock }, rockScene(rock));
-/** What moves there, part by part, each with its matrices through the round. */
 export const rockGoing = (rock: RockPlace): { laid: Laid; m: readonly (readonly number[])[] }[] => { const s = rockScene(rock); return s.goes.flatMap(({ copies, m }) => shapesOf({ rock }, { ...s, copies }).map(laid => ({ laid, m }))); };
 export const rockPlace = laidKind('rock-place', rockMaker, {
   under: ['body'], imagined: true, sceneMs: 60000, moving: true, heat: true,

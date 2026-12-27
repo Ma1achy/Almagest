@@ -1,17 +1,13 @@
 import { photosphere, type Photosphere } from './sun/photosphere';
 import type { Inventory } from '../../universe/elements';
-/**
- * Light that leaves a star's surface by wavelength and angle, from its temperature, gravity and metals: the solver of cloud/stars-look-3 (stars-close/atmosphere.py), line by line.
- * A flat layer in balance under its own weight, with the study's opacities and a scaled law of temperature with depth. Its own list of limits holds here too: no departure from local
- * balance, metals as one giver of electrons, lines as smooth curves, no molecules but those listed; for O stars wrong by up to tens of per cent. cgs units; wavelengths in um.
- */
+// source: cloud/stars-look-3 stars-close/atmosphere.py; cgs, um
 import { atOnce } from '../../makers/galaxy/slices';
 
 const H = 6.62607015e-27, C = 2.99792458e10, KB = 1.380649e-16, SB = 5.670374e-5, MP = 1.67262192e-24, SIGMA_T = 6.6524587e-25;
 const { exp, log, sqrt, min, max, abs, expm1, PI } = Math, clamp = (x: number, a: number, b: number) => min(max(x, a), b);
 const geom = (a: number, b: number, n: number) => Array.from({ length: n }, (_, i) => i === 0 ? a : i === n - 1 ? b : 10 ** (Math.log10(a) + (Math.log10(b) - Math.log10(a)) * i / (n - 1)));
 export const LAM: readonly number[] = [...geom(.03, .09, 14), ...geom(.0911, .36, 50), ...geom(.365, 1, 90), ...geom(1, 5.5, 70).slice(1), ...geom(5.6, 40, 26)];
-export const MU: readonly number[] = [.02, .06, .1, .2, .3, .4, .5, .6, .7, .8, .9, 1];
+export const ANGLE_COSINES: readonly number[] = [.02, .06, .1, .2, .3, .4, .5, .6, .7, .8, .9, 1];
 const TAU = Array.from({ length: 90 }, (_, i) => 10 ** (-6 + 8 * i / 89)), NU = LAM.map(l => C / (l * 1e-4)), ND = TAU.length, NL = LAM.length;
 const FF_LONG = [[0, 0, 0, 0, 0, 0], [2483.3460, 285.8270, -2054.2910, 2827.7760, -1341.5370, 208.9520], [-3449.8890, -1158.3820, 8746.5230, -11485.6320, 5303.6090, -812.9390],
   [2200.0400, 2427.7190, -13651.1050, 16755.5240, -7510.4940, 1132.7380], [-696.2710, -1841.4000, 8624.9700, -10051.5300, 4400.0670, -655.0200], [88.2830, 444.5170, -1863.8640, 2095.2880, -901.7880, 132.9850]];
@@ -69,7 +65,6 @@ function crossSections(l: number) {
   return { levels, alkali, veil, iron: exp(-((log(l / .13) / .55) ** 2)) };
 }
 let sections: ReturnType<typeof crossSections>[] | undefined;
-/** Total opacity, cm2 per hydrogen nucleus, at every wavelength for one depth. */
 function opacity(t: number, pg: number, mix: Photosphere, cloud: number, out: Float64Array, at: number, depth: ReturnType<typeof thermal>): number {
   const z = mix.iron, A_HE = mix.helium;
   const { pe, n0, xh, h2, he1, he2, ne } = gasAt(t, pg, mix), nele = pe / (KB * t), sig = (x: number) => 1 / (1 + exp(min(x, 300)));
@@ -97,10 +92,9 @@ function opacity(t: number, pg: number, mix: Photosphere, cloud: number, out: Fl
 }
 const WIDE = NU.map((_, i) => abs(i === 0 ? NU[1]! - NU[0]! : i === NL - 1 ? NU[i]! - NU[i - 1]! : (NU[i + 1]! - NU[i - 1]!) / 2));
 const hopf = (tau: number) => .7104 - .1331 * exp(-3.4488 * tau), LT = TAU.map(log);
-/** Integral of I mu dmu, for I in straight pieces between the angles and constant below the first. */
 function overAngles(i: ArrayLike<number>, at: number): number {
-  let s = i[at]! * MU[0]! ** 2 / 2;
-  for (let k = 0; k < MU.length - 1; k++) { const a = MU[k]!, b = MU[k + 1]!, x = i[at + k]!, sl = (i[at + k + 1]! - x) / (b - a); s += (x - sl * a) * (b * b - a * a) / 2 + sl * (b ** 3 - a ** 3) / 3; }
+  let s = i[at]! * ANGLE_COSINES[0]! ** 2 / 2;
+  for (let k = 0; k < ANGLE_COSINES.length - 1; k++) { const a = ANGLE_COSINES[k]!, b = ANGLE_COSINES[k + 1]!, x = i[at + k]!, sl = (i[at + k + 1]! - x) / (b - a); s += (x - sl * a) * (b * b - a * a) / 2 + sl * (b ** 3 - a ** 3) / 3; }
   return s;
 }
 /** `light[lam * MU.length + mu]`: erg s-1 cm-2 Hz-1 sr-1; `raw`: how far the sum was from sigma T^4 before it was set to it. */
@@ -122,15 +116,15 @@ export function* atmosphereSteps(teff: number, logg: number, input: number | Inv
     if (max(...next.map((v, j) => abs(log(v / p[j]!)))) < 2e-3) { p = next; break; }
     p = p.map((v, j) => exp(.35 * log(v) + .65 * log(next[j]!)));
   }
-  const light = new Float64Array(NL * MU.length), tl = new Float64Array(ND), s = new Float64Array(ND), flux: number[] = [];
+  const light = new Float64Array(NL * ANGLE_COSINES.length), tl = new Float64Array(ND), s = new Float64Array(ND), flux: number[] = [];
   for (let i = 0; i < NL; i++) {
     let sum = 0, was = 0; for (let j = 0; j < ND; j++) { const y = k[i * ND + j]! / MASS / kr[j]! * TAU[j]!; if (j) sum += .5 * (y + was) * (LT[j]! - LT[j - 1]!); else sum = y; was = y; tl[j] = sum; s[j] = planck(NU[i]!, t[j]!); }
-    MU.forEach((mu, m) => {
+    ANGLE_COSINES.forEach((mu, m) => {
       let v = s[0]! * -expm1(-tl[0]! / mu); const e = (j: number) => exp(-min(tl[j]! / mu, 700));
       for (let j = 0; j < ND - 1; j++) { const dx = max((tl[j + 1]! - tl[j]!) / mu, 1e-30), a = s[j]!, b = s[j + 1]!, q = (b - a) / dx; v += dx < 1e-4 ? .5 * (a + b) * dx * e(j) : e(j) * (a + q) - e(j + 1) * (b + q); }
-      light[i * MU.length + m] = v + s[ND - 1]! * e(ND - 1);
+      light[i * ANGLE_COSINES.length + m] = v + s[ND - 1]! * e(ND - 1);
     });
-    flux.push(2 * PI * overAngles(light, i * MU.length));
+    flux.push(2 * PI * overAngles(light, i * ANGLE_COSINES.length));
   }
   let raw = 0; for (let i = 0; i < NL - 1; i++) raw += .5 * (flux[i]! + flux[i + 1]!) * (NU[i]! - NU[i + 1]!);
   const whole = SB * teff ** 4; for (let i = 0; i < light.length; i++) light[i]! *= whole / raw;

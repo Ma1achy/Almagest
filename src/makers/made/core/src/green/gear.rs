@@ -1,4 +1,3 @@
-//! What is worn on or beside the body: eyeballs, glasses, collar and jar, hard hat, colander, pack.
 use super::{figure::{Dress, Hat, Look, Person, Skin}, math::*, mats::K, mesh::Mesh, paint::{with, P}};
 use crate::body::{bones::Fr, m::V as V32, Body};
 const W: K = K::WHITE;
@@ -11,15 +10,12 @@ pub fn eye(m: &mut Mesh, c: V, g: V, r: f64, ang: f64) {
 pub fn lash(m: &mut Mesh, a: V, b: V, p: P) { with(m, p, |m| m.cone(a, b, 0.0022, 0.0006, 8, true, W)) }
 pub fn glasses(m: &mut Mesh, rims: &[(V, V, f64)], ears: &[V; 2]) { with(m, P::BRASS, |m| { for (c, n, r) in rims { m.torus(&T::new(M::look(*n, v(0., 0., 1.)), *c), *r, 0.0032, 48, 10, W) } let (a, b) = (rims[0], rims[1]); let d = (b.0 - a.0).norm(); m.rod(a.0 + d * a.2, b.0 - d * b.2, 0.003, 10, W); for i in 0..2 { let (c, _, r) = rims[i]; let d = if i == 0 { -d } else { d }; m.rod(c + d * r, ears[i], 0.0026, 10, W) } }) }
 fn frame_of(f: &Fr) -> T { T::new(M(up(f.f), up(f.o), up(f.a)), up(f.p)) }
-/// Ring that the jar sits on, with four clamps, and a round dial on the breast that nobody reads.
 pub fn collar(m: &mut Mesh, b: &Body, fr: &[Fr], who: &Person, _l: &Look) {
     let t = frame_of(&fr[b.bones.get("neck")]); let z = 0.004; with(m, P::TIN, |m| m.turned(&t, &[(0.128, z - 0.022), (0.158, z - 0.018), (0.170, z - 0.004), (0.170, z + 0.012), (0.158, z + 0.018), (0.136, z + 0.016), (0.128, z - 0.022)], 72, 0.0, TAU, 0.7, W));
     with(m, P::BRASS, |m| for i in 0..4 { let a = PI * (0.25 + 0.5 * i as f64); let q = T::new(M::rot(v(0., 0., 1.), a), v(a.cos() * 0.168, a.sin() * 0.168, z)); m.block(&t.then(&q), v(0.018, 0.028, 0.030), 0.004, W) }); let _ = who;
     let c = frame_of(&fr[b.bones.get("chest")]); let q = c.then(&T::new(M::look(v(1., 0., 0.05), v(0., 0., 1.)), v(0.112, -0.045, 0.125))); with(m, P::BRASS, |m| m.turned(&q, &[(0.024, -0.03), (0.024, 0.004), (0.021, 0.006), (0.021, 0.002)], 40, 0.0, TAU, 0.4, W)); with(m, P::CHALK, |m| m.turned(&q, &[(0.0215, 0.0025), (0.0, 0.0025)], 40, 0.0, TAU, 0.4, W)); with(m, P::PUPIL, |m| m.slab(&q.then(&T::new(M::rot(v(0., 0., 1.), 0.7), v(0.004, 0.004, 0.0035))), v(0.018, 0.002, 0.001), W));
-    // breathing hose from the dial round to the back
     let p: Vec<V> = (0..=22).map(|i| { let k = i as f64 / 22.0; let a = -0.42 - 2.3 * k; c.ap(v((0.122 + 0.03 * (PI * k).sin()) * a.cos(), (0.142 + 0.03 * (PI * k).sin()) * a.sin(), 0.112 - 0.05 * (PI * k).sin())) }).collect(); with(m, P::STRAP, |m| for i in 0..22 { m.tube(p[i], p[i + 1], 0.0095, 14, W); let d = p[i + 1] - p[i]; m.torus(&T::new(M::look(d, v(0., 0., 1.)), p[i]), 0.0095, 0.0028, 14, 6, W) });
 }
-/// Two food tins, a bed roll and an egg whisk for an aerial: life support.
 pub fn pack(m: &mut Mesh, b: &Body, fr: &[Fr], who: &Person) {
     let c = frame_of(&fr[b.bones.get("chest")]); let mut r = R::new(who.seed, 77); let at = |x: f64, y: f64, z: f64| c.then(&T::at(v(x, y, z)));
     with(m, who.trim, |m| m.block(&at(-0.150, 0.0, 0.085), v(0.085, 0.205, 0.215), 0.022, W)); with(m, P::STRAP, |m| for z in [0.035, 0.135] { m.block(&at(-0.150, 0.0, z), v(0.092, 0.212, 0.014), 0.003, W) });

@@ -10,10 +10,6 @@ import { evaluateDynamicalMerger } from '../../../../../../src/makers/galaxy/sim
 import { orbitRotationMatrix } from '../../../../../../src/core/camera/state';
 import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, SplatComponent, metaArchetype, metaComponent } from '../../../../../../src/makers/galaxy/types';
 
-// Splats in a merger must follow the flow that carries them, and the timeline must move them
-// continuously. Every check here measures the output buffer or the map's own positions, never the
-// covariance code under test, so it would catch crossed dust sticks, H II ellipses left in the
-// progenitor's orientation, opaque chips and splats that jump between frames.
 
 const F = RADIATIVE_SPLAT_3D_FLOATS;
 type Buf = { splats: Float32Array; count: number };
@@ -37,7 +33,6 @@ const quantile = (a: number[], q: number): number => {
   return b[Math.min(b.length - 1, Math.floor(q * b.length))]!;
 };
 
-/** Sorted axes of splat i: major direction and sizes (descending). */
 function axes(buf: Float32Array, i: number) {
   const o = i * F;
   const R = quatToMat3(buf[o + 8]!, buf[o + 9]!, buf[o + 10]!, buf[o + 11]!, new Float64Array(9));
@@ -51,7 +46,6 @@ const angleDeg = (a: number[], b: number[]): number => {
   return (Math.acos(Math.min(1, c)) * 180) / Math.PI;
 };
 
-/** Per persistent splat id: speed and acceleration over three consecutive frames. */
 function temporal(p: Buf, c: Buf, n: Buf) {
   const index = (b: Buf) => {
     const w = wordsOf(b);
@@ -75,7 +69,6 @@ function temporal(p: Buf, c: Buf, n: Buf) {
     }
     speed.push(Math.sqrt(v2));
     acc.push(Math.sqrt(a2));
-    // Relative change of light (the word holds the inverse softplus of it: near-linear for bright rows).
     const light = (x: number) => x > 20 ? Math.log(x) : Math.log(Math.log1p(Math.exp(x)));
     if (Math.max(n.splats[k * F + 12]!, c.splats[i * F + 12]!) > -12) amp.push(Math.abs(light(n.splats[k * F + 12]!) - light(c.splats[i * F + 12]!)));
     const A = axes(c.splats, i), B = axes(n.splats, k);
@@ -84,10 +77,6 @@ function temporal(p: Buf, c: Buf, n: Buf) {
   return { missing, speed99: quantile(speed, 0.99), acc99: quantile(acc, 0.99), amp99: quantile(amp, 0.99), turn99: quantile(turn, 0.99) };
 }
 
-/**
- * Principal stretch direction of the map at canonical (px, py), from the map's positions alone
- * (central differences), and its in-plane log anisotropy.
- */
 function flowStretch(map: DeformationMap, px: number, py: number) {
   const a = newMapSample(), b = newMapSample();
   const h = 0.01;
@@ -103,7 +92,6 @@ function flowStretch(map: DeformationMap, px: number, py: number) {
   const g22 = v[0]! ** 2 + v[1]! ** 2 + v[2]! ** 2;
   const hh = Math.hypot((g11 - g22) / 2, g12);
   const l1 = (g11 + g22) / 2 + hh, l2 = Math.max((g11 + g22) / 2 - hh, 1e-12);
-  // Right singular vector for l1, pushed forward.
   const e = Math.abs(g12) > 1e-12 ? [g12, l1 - g11] : g11 >= g22 ? [1, 0] : [0, 1];
   return { dir: [0, 1, 2].map((k) => e[0]! * u[k]! + e[1]! * v[k]!), shear: 0.5 * Math.log(l1 / l2) };
 }
@@ -119,12 +107,10 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
     // is nearly constant. Sampling a torn or phase-mixed pattern moved packets by whole world units.
     expect(r.speed99).toBeLessThan(0.15);
     expect(r.acc99).toBeLessThan(0.1);
-    // Light changes continuously (the young populations follow the starburst history).
     expect(r.amp99).toBeLessThan(0.02);
     expect(r.turn99).toBeLessThan(25);
   });
 
-  // The other encounters late in the timeline, where the owner saw the animation break up.
   it.each(PRESETS.slice(1).flatMap((id) => [16, 20, 23].map((t) => [id, t] as const)))(
     'is temporally coherent late in the %s timeline (mTime %d)', (id, t) => {
       const r = temporal(emitScene(id, t - 0.035), emitScene(id, t), emitScene(id, t + 0.035));
@@ -137,10 +123,6 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
       expect(r.turn99).toBeLessThan(25);
     });
 
-  /**
-   * Canonical and placed buffers of each progenitor, so every packet is known at both ends. Placed
-   * as the scene assembles them: each galaxy through its map, then the dust of both collides.
-   */
   function placed(mTime: number, id = 'antennae_merger') {
     const params = scenario(id, mTime);
     const scene = buildGalaxyScene(params);
@@ -173,7 +155,6 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
       for (let i = 0; i < stream.length; i++) {
         for (let j = i + 1; j < stream.length; j++) {
           const a = stream[i]!, b = stream[j]!;
-          // Overlapping elongated packets (the ones that read as sticks) must not cross.
           if (a.e < 2 || b.e < 2) continue;
           if (Math.hypot(a.x[0]! - b.x[0]!, a.x[1]! - b.x[1]!, a.x[2]! - b.x[2]!) < 0.75 * (a.s + b.s)) pairs.push(angleDeg(a.d, b.d));
         }
@@ -196,10 +177,6 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
 
   it.each(PRESETS.filter((id) => id !== 'merger_coalescing').flatMap((id) => [10, 14].map((t) => [id, t] as const)))(
     'draws dust filaments that bend with the flow instead of straight sticks across it (%s, mTime %d)', (id, mTime) => {
-      // Follow the flow's material line from the packet centre to the ends of its long axis (one
-      // sigma) and measure how far it leaves the packet's straight axis, over the packet's width.
-      // Positions come from the map alone. A fixed 3:1 stretch cap drew straight sticks that left
-      // curved lanes by 0.9-1.7 widths (p90) on the previous code.
       const ratios: number[] = [];
       for (const { map, canon, out } of placed(mTime, id)) {
         const w = wordsOf(canon);
@@ -219,7 +196,6 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
           const r2 = jy[0]! * ax.major[0]! + jy[1]! * ax.major[1]! + jy[2]! * ax.major[2]!;
           const det = g11 * g22 - g12 * g12;
           if (!(det > 1e-12)) continue;
-          // The canonical direction whose image is the packet's axis, scaled to its length.
           let u = [(g22 * r1 - g12 * r2) / det, (g11 * r2 - g12 * r1) / det];
           const img = Math.hypot(...[0, 1, 2].map((k) => jx[k]! * u[0]! + jy[k]! * u[1]!));
           u = u.map((x) => (x * ax.s[0]!) / img);
@@ -311,10 +287,6 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
 
   it.each(['antennae_merger', 'merger_parallel_tails', 'merger_minor'])(
     'draws crisp dust filaments, not haze, mid-interaction (%s, mTime 14)', (id) => {
-      // Where streams meet, the collisional mean rounded every packet (the orientation spread of a
-      // curved lane makes the mean rounder than any packet), and packets emitted standing in the
-      // disc could not turn onto the stream: a brown haze. Measured 0.052 (antennae), 0.064 (parallel tails)
-      // and 0.053 (minor) on the previous code.
       const crisp = laneCrispness(id, 14);
       console.log(`${id} mTime 14: dust lane high-pass fraction ${crisp.toFixed(4)}`);
       expect(crisp).toBeGreaterThan(0.085);
@@ -329,7 +301,6 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
         if (arch !== SplatArchetype.HII_NEBULA && arch !== VolumeKind.CLUSTER) continue;
         const c = axes(canon.splats, i);
         if (c.s[0]! < 1.3 * c.s[1]!) continue;
-        // The canonical major axis carried by the flow, from the map's positions alone.
         const px = canon.splats[i * F]!, py = canon.splats[i * F + 1]!, h = 0.01;
         const a = newMapSample(), b = newMapSample();
         map.map(px + h * c.major[0]!, py + h * c.major[1]!, 0, false, a, true);
@@ -338,7 +309,6 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
         if (flowStretch(map, px, py).shear < 0.5) continue;
         const o = axes(out.splats, i);
         angles.push(angleDeg(o.major, carried));
-        // Emitted sizes are kept: no shear history for objects younger than the encounter.
         expect(o.s[0]! / o.s[1]!).toBeCloseTo(c.s[0]! / c.s[1]!, 3);
       }
     }
@@ -349,7 +319,6 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
 
   it.each([10, 18, 24])('conserves dust mass less what the starburst consumed, and bounds compression (mTime %d)', (mTime) => {
     let before = 0, after = 0, tau0 = 0, tau1 = 0;
-    // Dust is consumed with the gas it lives in (astration): the gas left over an isolated twin.
     const gas = evaluateDynamicalMerger(antennae(mTime)).gasFraction;
     for (const { map, canon, out } of placed(mTime)) {
       const w0 = wordsOf(canon), w1 = wordsOf(out);
@@ -373,7 +342,6 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
 
   it.each(PRESETS.flatMap((id) => [16, 20, 24].map((t) => [id, t] as const)))(
     'never widens an opaque dust core into a chip (%s, mTime %d)', (id, mTime) => {
-      // A packet is opaque out to where its column falls to tau = 1: sqrt(2 ln tau) of its width.
       // Rounding needles, or blending the flow's and the remnant's Jacobians while relaxing, turned
       // thin opaque filaments into opaque blobs: on the previous code this width grew p99 3.8-7.8x
       // (max 8-18x) late in the timeline, the chips seen late in the animation.
@@ -385,9 +353,6 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
           const t0 = f16(w0[i * F + 14]! & 0xffff), t1 = f16(w1[i * F + 14]! & 0xffff);
           if (t0 <= 1 || t1 <= 1) continue;
           const a = axes(canon.splats, i).s, b = axes(out.splats, i).s;
-          // The emitted core is floored at the compression the design allows (tau x 1.25): the
-          // width sqrt(2 ln tau) is singular at tau -> 1, where a packet going from tau 1.00 to
-          // 1.03 read as 6x growth while its opaque core stayed a quarter of its width.
           growth.push((b[1]! * Math.sqrt(2 * Math.log(t1))) / (map.scale * a[1]! * Math.sqrt(2 * Math.log(Math.max(t0, 1.25)))));
         }
       }
@@ -399,15 +364,12 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
 
   it('settles the remnant: relaxed stars at rest in the remnant frame, gas and dust in a thin central disc', () => {
     const late = evaluateDynamicalMerger(antennae(24));
-    // Bound material has phase-mixed into the remnant by the end of the timeline.
     for (const f of late.flows) {
       if (!f) continue;
       let inner = 0, n = 0;
       for (let ir = 0; ir < 8; ir++) for (let ip = 0; ip < f.nPhi; ip++, n++) inner += f.relax![ir * f.nPhi + ip]!;
       expect(inner / n).toBeGreaterThan(0.9);
     }
-    // Dust within the remnant lies in a disc: its smallest principal axis is a small fraction of
-    // the largest (a debris puff is close to round).
     const g = emit(24);
     const w = wordsOf(g);
     const c = late.core0;
@@ -426,17 +388,11 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
     console.log(`remnant dust within 1.2: ${pts.length} packets, axis ratio ${flat.toFixed(3)}`);
     expect(pts.length).toBeGreaterThan(500);
     expect(flat).toBeLessThan(0.3);
-    // Relaxed stars move slowly with the timeline (only shell stars on their radial orbits).
     const r = temporal(emit(23.9), emit(23.95), emit(24));
     expect(r.speed99).toBeLessThan(0.15);
     expect(r.acc99).toBeLessThan(0.02);
   });
 
-  /**
-   * Remnant stars along the final plunge, from the map's positions for a dense exponential-disc
-   * sample of each progenitor: counts in bins of the signed distance along the plunge axis, within
-   * a cone about it. A shell is a caustic: a local maximum whose outer side falls off sharply.
-   */
   function plungeProfile(id: string, mTime: number) {
     const params = scenario(id, mTime);
     const scene = buildGalaxyScene(params);
@@ -489,16 +445,12 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
     const antennae = plungeProfile('antennae_merger', 24);
     console.log(`antennae remnant: shells at ${antennae.shells.map((r) => r.toFixed(1)).join(', ')}`);
     expect(antennae.shells.length).toBeGreaterThanOrEqual(2);
-    // Shells need time after coalescence to wrap: the parallel-tails pair has only just merged at mTime 22.
     const young = plungeProfile('merger_parallel_tails', 22);
     expect(young.tCoal).toBeLessThan(2);
     expect(young.shells.length).toBe(0);
   });
 
   it('returns tail light to the remnant as the tails disperse (tidal light fraction only)', () => {
-    // Light in TIDAL splats from the interaction to the remnant: the tails thin out as they
-    // stretch and their bound part falls back. (Surface brightness along a tail does not yet fall
-    // towards its tip: the restricted dynamics collect tail material at the turnaround.)
     for (const id of ['antennae_merger', 'merger_parallel_tails']) {
       const tail = (t: number) => {
         const g = emitScene(id, t);

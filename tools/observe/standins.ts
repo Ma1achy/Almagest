@@ -1,4 +1,3 @@
-/** Small true-light scenes for the examples. Real: places, whole brightness, size, tilt, line strengths. Invented: every knot and streak. */
 import { ARCSEC2_PER_SR, DEG, RAYLEIGH, SUNLIGHT, WAVES, blackBody, dex, kelvinOf, lines, ofMagnitude, ofSurface, scaled } from '../../src/observe/light';
 import { NEBULA_LINES } from '../../src/observe/sky/targets';
 import { S10, starlightS10 } from '../../src/observe/sky/night';
@@ -15,7 +14,6 @@ export function noise(seed: number, x: number, y: number) {
 export function clouds(seed: number, x: number, y: number, n = 5) { let s = 0, k = .5; for (let i = 0; i < n; i++) { s += k * noise(seed + i, x, y); const X = 1.63 * x + 1.17 * y; y = -1.17 * x + 1.63 * y; x = X; k *= .55; } return s / (1 - .55 ** n) * .9; }
 type V = readonly [number, number, number];
 const vec = (ra: number, dec: number): V => [Math.cos(dec * DEG) * Math.cos(ra * DEG), Math.cos(dec * DEG) * Math.sin(ra * DEG), Math.sin(dec * DEG)];
-/** East and north of a place, minutes of arc. */
 function flat(ra: number, dec: number) {
   const c = vec(ra, dec), e: V = [-Math.sin(ra * DEG), Math.cos(ra * DEG), 0], n: V = [-Math.sin(dec * DEG) * Math.cos(ra * DEG), -Math.sin(dec * DEG) * Math.sin(ra * DEG), Math.cos(dec * DEG)];
   return (v: V): [number, number] | null => { const z = v[0] * c[0] + v[1] * c[1] + v[2] * c[2]; return z < .5 ? null : [(v[0] * e[0] + v[1] * e[1] + v[2] * e[2]) / z / DEG * 60, (v[0] * n[0] + v[1] * n[1] + v[2] * n[2]) / z / DEG * 60]; };
@@ -70,7 +68,6 @@ export function milkyWay(faintest: number): Glow {
     },
   };
 }
-/** A storm seen from the south: rays of oxygen red over green, `edgeKm` away to the magnetic north at its near side. Strengths straight up in kilorayleighs. */
 export function aurora(place: Place, jd: number, o: { edgeKm: number; redKr: number; greenKr: number; northAz: number; seed?: number }): Glow {
   const seed = o.seed ?? 3, R = 6371, unit = RAYLEIGH * 1e3;
   return {

@@ -1,11 +1,11 @@
 import { CELLS, direction, nodeAt, texelM } from '../../../../core/math/cube';
-import type { V3 } from '../../../../core/light/sunlight';
+import type { Vector3 } from '../../../../core/light/sunlight';
 import { len } from '../../../../makers/land/noise';
 import { STEFAN } from '../../../../universe/systems/record';
 import { DEFAULT_DEPTH_BAR, gasAt } from '../../giants/profile';
-import { plateNode, plateVelocityMmYr } from '../../living/ground/crust';
-import { readAt } from '../../living/globe';
-import { wet, type Planet } from '../../living/record';
+import { plateNode, plateVelocityMmYr } from '../../../../engine/worlds/living/crust';
+import { readAt } from '../../../../engine/worlds/living/globe';
+import { wet, type Planet } from '../../../../engine/worlds/living/record';
 import { growing, type LivingSheet } from '../../living/ground/relief';
 import { sortOf } from '../made/index';
 import { steep } from '../page/index';
@@ -148,7 +148,7 @@ export function samplePatch(w: World, { face, level, i, j }: Pick<PageJob, 'face
     if (crust && plate && plateSpeedMmYr && plateVelMmYr && floorAgeMyr) {
       const idx = plateNode(crust.n, up);
       plate[n] = crust.plate[idx]!;
-      const vel: V3 = plateVelocityMmYr(crust, w.radiusM, up);
+      const vel: Vector3 = plateVelocityMmYr(crust, w.radiusM, up);
       plateSpeedMmYr[n] = Math.hypot(vel[0], vel[1], vel[2]);
       plateVelMmYr[3 * n] = vel[0];
       plateVelMmYr[3 * n + 1] = vel[1];

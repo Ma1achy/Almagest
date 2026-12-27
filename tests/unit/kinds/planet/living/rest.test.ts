@@ -1,9 +1,10 @@
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
-import { COSTS, LivingClouds, type CloudView } from '../../../../../src/kinds/planet/cloud/pass';
-import { WORLDS } from '../../../../../src/kinds/planet/living/record';
+import { LivingClouds } from '../../../../../src/kinds/planet/cloud/pass.gpu';
+import { COSTS, type CloudView } from '../../../../../src/kinds/planet/cloud/atmosphere';
+import { WORLDS } from '../../../../../src/engine/worlds/living/record';
 import { STRIDES, WEATHER_STEP_H, strideFor, type CloudJob } from '../../../../../src/kinds/planet/living/air/weather';
 import { AIR_FLOATS } from '../../../../../src/engine/worlds/air';
-import { Planet as Passes } from '../../../../../src/kinds/planet/index';
+import { Planet as Passes } from '../../../../../src/kinds/planet/layer.gpu';
 
 afterEach(() => vi.restoreAllMocks());
 const P = { ...WORLDS.wet, clouds: 'cheap' as const }, R = 6.2e6, unit = (v: number[]) => v.map(x => x / Math.hypot(...v)) as [number, number, number];
@@ -11,7 +12,6 @@ const TURN = 2 * Math.PI / 24;
 const view = (lon: number, altKm: number, hours: number): CloudView => { const a = lon * Math.PI / 180, at = unit([Math.cos(a), Math.sin(a), .3]); return { at, altKm, right: unit([-at[1], at[0], 0]), up: [0, 0, 1], fwd: at.map(x => -x) as [number, number, number], focalPx: 500, width: 320, height: 200, sun: [Math.cos(TURN * hours), Math.sin(TURN * hours), 0], turn: TURN, hours }; };
 interface Seen { places: unknown; states: unknown[][]; share: number; air: unknown; since: unknown[] }
 type Page = { c: unknown; lo: Float32Array; hi: Float32Array; name: { step: number } };
-/** The clouds over passes that only write down what they are given, and a worker that takes its time. */
 function stand(wait = 2, again = () => {}) {
   const seen: Seen = { places: null, states: [], share: 0, air: null, since: [] }, asked: number[][] = [];
   vi.spyOn(Passes, 'create').mockImplementation((_d, _s, light) => { seen.air = light; return Promise.resolve({ radius: R / 1e3, pageSide: COSTS.cheap.side, setStates: (p: Page[], s: Page[][]) => { seen.places = p.map(x => [x.c, [...x.lo], [...x.hi]]); seen.states = s.map(q => q.map(x => x.name)); }, setShare: (x: number) => { seen.share = x; }, setAir: (a: unknown) => { seen.air = a; }, cut: () => { seen.since = ['from nothing']; }, frame: (_e: unknown, cam: unknown, sun: unknown, n: number, still: boolean) => { seen.since.push([cam, sun, seen.share, n, still]); }, destroy() {} } as unknown as Passes); });
@@ -21,7 +21,6 @@ function stand(wait = 2, again = () => {}) {
   const frame = async (v: CloudView, pause = 0) => { if (clouds.update(P, globe, R, v, () => tables, 'air', [.1, .1, .1])) clouds.encode({} as GPUCommandEncoder); await new Promise(r => setTimeout(r, pause)); };
   return { seen, asked, clouds, frame };
 }
-/** What decides the picture: pages, light, the clock's share, and every frame since the clouds last began from nothing. */
 async function walk(way: [CloudView, number][]): Promise<Seen> {
   const { seen, clouds, frame } = stand(); let v = way[0]![0];
   for (const [at, frames] of way) { v = at; for (let i = 0; i < frames; i++) await frame(v, i % 7 ? 0 : 3); }
@@ -34,7 +33,6 @@ it('clouds at rest are one picture for one place and moment, however one came th
   expect(straight.since[0]).toBe('from nothing'); expect(straight.share).toBeCloseTo(.4, 9); expect(straight.states.map(s => (s[0] as { step: number }).step)).toEqual([14, 15]);
   expect(await walk([[view(10, 20, 2), 9], [view(100, 4000, 30), 25], [end, 1]])).toEqual(straight);
   expect(await walk([[view(39, 880, 7.1), 80], [view(41, 900, 7.2), 1], [end, 1]])).toEqual(straight);
-  // With the clock running up to it, and running back.
   expect(await walk([...Array.from({ length: 60 }, (_, i): [CloudView, number] => [view(40, 900, 6.4 + i / 75), 1]), [end, 1]])).toEqual(straight);
   expect(await walk([...Array.from({ length: 60 }, (_, i): [CloudView, number] => [view(40, 900, 8.1 - i / 75), 1]), [end, 1]])).toEqual(straight);
   expect(await walk([[view(40, 900, 7.3), 1]])).not.toEqual(straight);

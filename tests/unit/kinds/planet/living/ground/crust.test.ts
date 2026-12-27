@@ -1,15 +1,15 @@
 import { createHash } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { atAge, crustCause, heatOf, type Crust } from '../../../../../../src/kinds/planet/living/ground/crust';
-import { N, globeSteps, readAt, type Globe } from '../../../../../../src/kinds/planet/living/globe';
-import { WORLDS, type Planet } from '../../../../../../src/kinds/planet/living/record';
+import { atAge, crustCause, heatOf, type Crust } from '../../../../../../src/engine/worlds/living/crust';
+import { GLOBE_SIDE, globeSteps, readAt, type Globe } from '../../../../../../src/engine/worlds/living/globe';
+import { WORLDS, type Planet } from '../../../../../../src/engine/worlds/living/record';
 import { globeOf, livingSheet } from '../../../../../../src/kinds/planet/living/ground/relief';
 import { OLD_LANDS, livingPlanet } from '../../../../../../src/kinds/planet/living/of-body';
 import { belowMaps } from '../../../../../../src/kinds/planet/maps/below';
-import type { V3 } from '../../../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../../../src/core/light/sunlight';
 import { makeSystem } from '../../../../../../src/universe/systems/make';
 
-const R = 6.371e6, round = (n: number): V3[] => Array.from({ length: n }, (_, i) => { const z = 1 - (2 * i + 1) / n, a = i * 2.399963, r = Math.sqrt(1 - z * z); return [r * Math.cos(a), r * Math.sin(a), z]; });
+const R = 6.371e6, round = (n: number): Vector3[] => Array.from({ length: n }, (_, i) => { const z = 1 - (2 * i + 1) / n, a = i * 2.399963, r = Math.sqrt(1 - z * z); return [r * Math.cos(a), r * Math.sin(a), z]; });
 // source: this planet as the solved climate has it (9470169b3): its coasts are the old ones to the last bit, and warmth, rain, wind and what flows from them are the climate's.
 it('leaves a planet without a crust as it was, to the last bit', () => {
   const g = globeOf(WORLDS.wet as Planet, R), h = createHash('sha256'); expect(g.crust).toBeUndefined();
@@ -39,8 +39,8 @@ describe('a world with a crust', () => {
     const deep = (from: number, to: number) => { const l = places.filter(d => { const a = readAt(c.floorAge, c.n, d); return a > from && a < to && readAt(c.thickKm, c.n, d) < 3; }).map(d => readAt(c.h, c.n, d)); return l.reduce((a, b) => a + b, 0) / l.length; }; expect(deep(0, 10)).toBeGreaterThan(deep(100, 160) + 1500);
   });
   it('fills no shut basin with the sea', () => {
-    const b = g.basins!, W = N + 1; expect(b.level.length).toBeGreaterThan(1); for (const l of b.level.slice(1)) expect(l === -1 || l > 0).toBe(true);
-    for (let f = 0; f < 6; f++) { const s = livingSheet({ planet, radiusM: R, globe: g }, f, 1, 0, 0, 129, 129); for (let i = 0; i < s.h.length; i++) { expect(Number.isFinite(s.h[i]!)).toBe(true); const x = Math.round(i % 129 * N / 128), y = Math.round(Math.floor(i / 129) * N / 128); if (b.shut[(f * W + y) * W + x] && b.at[(f * W + y) * W + x]) expect(s.h[i]!, `face ${f}, ${x} ${y}`).toBeGreaterThan(0); } }
+    const b = g.basins!, W = GLOBE_SIDE + 1; expect(b.level.length).toBeGreaterThan(1); for (const l of b.level.slice(1)) expect(l === -1 || l > 0).toBe(true);
+    for (let f = 0; f < 6; f++) { const s = livingSheet({ planet, radiusM: R, globe: g }, f, 1, 0, 0, 129, 129); for (let i = 0; i < s.h.length; i++) { expect(Number.isFinite(s.h[i]!)).toBe(true); const x = Math.round(i % 129 * GLOBE_SIDE / 128), y = Math.round(Math.floor(i / 129) * GLOBE_SIDE / 128); if (b.shut[(f * W + y) * W + x] && b.at[(f * W + y) * W + x]) expect(s.h[i]!, `face ${f}, ${x} ${y}`).toBeGreaterThan(0); } }
   }, 60000);
   it('gives its maps, whose numbers are in their scales', () => {
     const maps = belowMaps({ planet, radiusM: R, globe: g }), of = (id: string) => maps.find(m => m.id === id)!; expect(maps.map(m => m.id)).toEqual(['plates', 'active', 'quakes', 'floor-age', 'folded', 'fires', 'crust', 'heat']); expect(belowMaps({ planet: WORLDS.wet as Planet, radiusM: R })).toEqual([]);

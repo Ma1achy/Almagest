@@ -5,7 +5,6 @@ import type { Sheet } from '../../src/engine/drawn/page';
 import type { Texture } from '../../src/engine/drawn/marks/paper';
 
 export const ROOT = process.cwd();
-/** 8-bit PNG without interlace: values, channels. */
 export function readPng(path: string) {
   const b = readFileSync(path); let p = 8, w = 0, h = 0, ch = 0; const parts: Buffer[] = [];
   while (p < b.length) { const n = b.readUInt32BE(p), t = b.toString('latin1', p + 4, p + 8), d = b.subarray(p + 8, p + 8 + n);
@@ -29,7 +28,6 @@ export function writePng(path: string, w: number, h: number, rgb: Uint8Array) {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, pngBytes(w,h,rgb));
 }
-/** One of the owner's sheets, cut into cells with their own smaller copies. */
 export function sheet(name: string, folder = 'assets/drawings/bitmap'): Sheet & { meta: Record<string, any> } {
   const dir = folder.startsWith('/') ? folder : join(ROOT, folder), meta = JSON.parse(readFileSync(join(dir, name + '.json'), 'utf8')), png = readPng(join(dir, name + '.png'));
   const cellW = meta.w ?? meta.cell, cellH = meta.h ?? meta.cell, cols = meta.cols ?? 1, n = meta.n as number, levels = [{ w: cellW, h: cellH, data: new Uint8Array(cellW * cellH * n) }];

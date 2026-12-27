@@ -1,14 +1,14 @@
 import type { CameraState } from '../core/camera/state';
 import { broken } from '../core/result';
-import type { BareRequest } from '../engine/choice';
+import type { BareRequest } from '../engine/frame/choice';
 import type { FlatSpace } from '../engine/debug-picture/scene';
 import { galaxies as galaxyLevel, opensM } from '../engine/level/galaxies';
 import { seaLevel } from '../engine/waters/level';
-import { webLevel, type WebSelection } from '../engine/level-web';
+import { webLevel, type WebSelection } from '../engine/level/web';
 import type { WebSea } from '../engine/web/sea';
 import type { WebTree } from '../engine/web/tree';
-import type { OpenGalaxies } from './bare/galaxies';
-import type { SystemCharts } from './bare/system-charts';
+import type { OpenGalaxies } from './galaxy/galaxies';
+import type { SystemCharts } from './map/charts';
 
 export interface Web { readonly tree: WebTree; readonly sea?: WebSea; readonly space: FlatSpace; readonly sent?: Set<number>; readonly late?: number; readonly coming?: number; readonly growsUntilS?: number; readonly faults?: readonly string[] }
 

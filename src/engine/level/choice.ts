@@ -1,5 +1,5 @@
 import type { FlatScene } from '../debug-picture/scene';
-import type { Cell, Eye, FrameReading, Limits, World } from '../world-level';
+import type { Cell, Eye, FrameReading, Limits, World } from './world';
 
 interface SlottedCell extends Cell {
   readonly slot?: number;

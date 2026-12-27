@@ -1,4 +1,3 @@
-/** The landmarks of a world are on its own ground: a peak is high, a sea is wet, a crater has a floor. */
 import { expect, it } from 'vitest';
 import { finestLevel } from '../../../../src/core/math/cube';
 import { landmarks, type Landmark } from '../../../../src/kinds/planet/land/made/landmarks';

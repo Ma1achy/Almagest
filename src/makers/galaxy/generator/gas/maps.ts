@@ -1,10 +1,4 @@
-/** The accepted gas maps, as in f69cebb74, in the rows of today. Used through makers/galaxy/physics/dust/gas/maps.ts. */
-// Face-on gas maps: the gas rules (gas-field.ts) rasterised once per galaxy
-// onto a log-polar grid, as the face-on V optical depth of each phase. The
-// dust density function (density.ts, dust-density.wgsl) samples them; it
-// needs no other global pass. Log-polar keeps the cell about 1.2% of the
-// radius in both directions, so a 100-300 pc arm lane is resolved from the
-// nuclear ring to the outer disc.
+// source: commit f69cebb74
 import { DIG_HEIGHT_KPC, params as p } from '../params';
 import { GAS_TABLE, GasParams } from '../../physics/dust/gas/rows';
 import { DIG_FRACTION, DIG_GRID, GAS_MAP_PHI, GAS_MAP_R, HALPHA_PER_SFR, HALPHA_UNIT, logVariance, packClouds, TAU_PER_H } from '../../physics/dust/gas/map-parts';
@@ -19,27 +13,17 @@ import { namedClouds } from './named-clouds';
 import { dispersionHI, dispersionH2, verticalAt } from '../../physics/gas/flow/vertical';
 import { evalSpiralKinematics, evalYoungMidplaneZ, spiralArmAngleAtR, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
 
-// Isothermal sound speeds (km/s): 10 K molecular, 100 K cold and 8000 K
-// warm atomic gas, as gas-dust.ts. The 3D Mach number of the layer's
-// turbulence sets each phase's log-density variance, ln(1 + b^2 M^2)
-// (Padoan & Nordlund 2011; Federrath+2008).
+// source: Padoan & Nordlund 2011; Federrath+2008
 const SOUND = { H2: .19, HIcold: .8, HIwarm: 7.2 } as const;
 
-// Both rasterisers share the radial solve. Each azimuthal response has
-// unit mean, so the SFR integral and the mass available to named clouds
-// are known before dispatch, without reading any GPU texels back.
 export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext, nR: number, nPhi: number, named: boolean) {
   const t = gas.tables, g = t.profiles, k = t.kpcPerUnit;
   const rMinKpc = .02, rMaxKpc = t.maxR;
   const lnSpan = Math.log(rMaxKpc / rMinKpc);
-  // Scene-unit area of a full log-polar row.
   const rowArea = (i: number) => {
     const lo = rMinKpc * Math.exp(lnSpan * i / nR) / k, hi = rMinKpc * Math.exp(lnSpan * (i + 1) / nR) / k;
     return Math.PI * (hi * hi - lo * lo);
   };
-  // Rows are stored in the arm's frame: azimuth minus the arm phase at that
-  // radius (linear between GAS_TABLE knots), so bilinear interpolation
-  // between rows follows a lane instead of combing it into beads.
   const shift = new Float64Array(GAS_TABLE);
   for (let row = 0; row < GAS_TABLE; row++) {
     const r = rMinKpc * Math.exp(lnSpan * (row + .5) / GAS_TABLE) / k;
@@ -51,9 +35,6 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
     const i = Math.min(Math.floor(x), GAS_TABLE - 2);
     return Math.fround(shift[i]! + (x - i) * (shift[i + 1]! - shift[i]!));
   };
-  // Named clouds take their dust out of the clumped map nearby: within a
-  // radial Gaussian of 0.3 kpc or three cloud
-  // sigmas, in proportion to the clumped mass there, so the mean is kept.
   const clouds = named ? namedClouds(gas, ctx) : [];
   const rowMass = new Float64Array(nR), taken = new Float64Array(nR), regions = new Float64Array(nR);
   let sfrTotal = 0;
@@ -80,7 +61,6 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
     const sum = w.reduce((a, b) => a + b, 0);
     if (sum > 0) for (let i = 0; i < nR; i++) taken[i]! += c.mass * w[i]! / sum;
   }
-  // The clouds and clumps round young clusters (makers/galaxy/scene/regions/hii-clusters.ts) take their gas from the map as well.
   for (const c of named ? ctx.hii?.clusters ?? [] : []) if (c.cloudGas) {
     const at = Math.hypot(c.cloudAt[0], c.cloudAt[1]) * k;
     const w = Array.from(rowMass, (m, i) => m * Math.exp(-.5 * ((rows[i]!.r - at) / .6) ** 2));
@@ -97,12 +77,9 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
     rows[i]!.clumped *= rowMass[i]! > 0 ? 1 - cut / rowMass[i]! : 1;
     if (sfrTotal > 0) rows[i]!.young /= sfrTotal;
   }
-  // Where a row had less clumped dust than its clouds, shrink them all.
   const kept = wanted > removed ? removed / wanted : 1;
   for (const c of clouds) c.mass *= kept;
   const components = clouds.flatMap(cloudComponents), bubble = localBubble(ctx, k), profile = new Float32Array(8 * GAS_TABLE);
-  // Radial rows at the map's log radii: rms heights (scene units)
-  // and per-phase log-density variance.
   for (let row = 0; row < GAS_TABLE; row++) {
     const r = rMinKpc * Math.exp(lnSpan * (row + .5) / GAS_TABLE);
     const v = verticalAt(t.vertical, r), u25 = r / g.r25;
@@ -121,23 +98,15 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
     profile,
     clouds: { count: components.length, halpha: HALPHA_PER_SFR / HALPHA_UNIT * sfrTotal, warm: 1 / p.warmDust, near: 0 },
   });
-  // The diffuse ionised layer lies over its own stars here, not spread by their light's reach.
   return { rows, params, clouds: packClouds(components), rMin: rMinKpc / k, lnSpan, kept, lent: cloudsGoBack(ctx.params) ? lent / Math.max(left, 1e-30) : 0, leaks: { grid: new Float32Array(DIG_GRID * DIG_GRID), share: 0 } };
 }
 
-/**
- * Rasterise the gas rules. nR x nPhi defaults to the full 512^2; a coarse
- * map (64^2, 128^2) serves the first frame of an edit while the full one
- * builds. The size travels in GasMapParams.geom.zw.
- */
 export function buildGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext = gas.frame, nR = GAS_MAP_R, nPhi = GAS_MAP_PHI,
   named = true): GasMaps {
   const { rows, ...header } = prepareGasMaps(gas, ctx, nR, nPhi, named);
   return rasterRows(gas, ctx, rows, header, nPhi);
 }
 
-// Retain the original radial coordinates in the height table even for
-// a small window. Only the two bracketing rings are needed at the Sun.
 export function solarRows(gas: AnalyticDiscGas) {
   const { rows, ...header } = prepareGasMaps(gas, gas.frame, GAS_MAP_R, GAS_MAP_PHI, false);
   const q = header.params;
@@ -158,7 +127,6 @@ function rasterRows(gas: AnalyticDiscGas, ctx: GalaxyStructureContext,
   const aux = new Float32Array(4 * nR * nPhi);
   for (const [i, row] of rows.entries()) {
     const { r, offset } = row;
-    // The same arm, bar and wake response as the 64-bin mesh, at map resolution.
     let w = ringWeights(patterns[0]!.ctx, gas.model, g, r, t.bar, nPhi, offset);
     if (patterns[1]) {
       const a = w, b = ringWeights(patterns[1].ctx, gas.model, g, r, t.bar, nPhi, offset);

@@ -7,7 +7,7 @@
 @group(2) @binding(0) var t_full: texture_2d<f32>;
 @group(2) @binding(1) var t_place: texture_2d<u32>;
 @group(2) @binding(2) var o_light: texture_storage_2d<rgba16float, write>;
-@group(2) @binding(3) var t_solid: texture_2d<f32>;     // distance to solid ground; 0 where none
+@group(2) @binding(3) var t_solid: texture_2d<f32>;
 @group(2) @binding(4) var t_ground: texture_2d<f32>;
 @group(2) @binding(5) var t_colour: texture_2d<f32>;
 override SOLID: bool = false;

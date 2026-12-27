@@ -5,7 +5,7 @@ import type { Body, Spec, StarSystem } from '../../universe/systems/record';
 import { surfaceOf } from '../../engine/worlds/system/index';
 import { world, sheet, matter, DRY, listOf } from '../../kinds/planet/land/ground/relief';
 import { steep } from '../../kinds/planet/land/page/index';
-import { globe } from '../../kinds/planet/living/globe';
+import { globe } from '../../engine/worlds/living/globe';
 import { growing, hold, keyOf, livingMatter, type LivingSheet } from '../../kinds/planet/living/ground/relief';
 import { TREES } from '../../makers/flora/trees/all';
 import { grow } from '../../makers/flora/growth/grow';

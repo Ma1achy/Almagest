@@ -1,4 +1,4 @@
-// Remnants by element: tools/objects/elements/march.cpp, kinds 0 (core collapse) and 1 (Type Ia), line by line.
+// source: tools/objects/elements/march.cpp
 // Own rows: 0 Rr/Rb, shocked share, plume, jets; 1 lop, rows of the table, kind; 2, 3 which coasting columns shine and how;
 // 4 axis; 5 kick; 6 offset of the noise; 8 on: the table, 4 rows a line: light of each column by layer coordinate.
 const DB_COLUMNS: u32 = 14u;
@@ -14,7 +14,6 @@ fn db_corner(h: u32, d: vec3f) -> f32 {
   let e = select(d.z, d.y, q == 0u);
   return select(g, -g, (h & 1u) != 0u) + select(e, -e, (h & 2u) != 0u);
 }
-// Gradient noise, rms about 0.27.
 fn db_noise(p: vec3f, s: u32) -> f32 {
   let f = floor(p);
   let x = p - f;
@@ -29,7 +28,6 @@ fn db_noise(p: vec3f, s: u32) -> f32 {
   let b = mix(a.xy, a.zw, w.y);
   return mix(b.x, b.y, w.x);
 }
-// rms 1
 fn db_fbm(p0: vec3f, s: u32, oct: u32, gain: f32) -> f32 {
   var p = p0;
   var a = 1.0;
@@ -64,7 +62,6 @@ fn db_light(p: vec3f, ds: f32) {
   let rb = 1.0 - 0.02 + select(0.02, 0.012, ia) * db_fbm(d * 2.2 + off, seed + 5u, 6u, 0.5);
   if (r > rb) { return; }
   let r1 = h0.x * (1.0 + 0.05 * big + 0.5 * h1.x * dot(d, kick));
-  // Fingers: the edge of the debris reaches out in narrow plumes and falls back between them.
   let fing = db_fbm(d * select(6.0, 9.0, ia) + w * 0.10 + off, seed + 6u, 5u, 0.6);
   let rc = min(rb - 0.015, select(0.84, 0.90, ia) * rb * (1.0 + 0.045 * fing + 0.02 * big));
   if (r > rc) {
@@ -78,7 +75,6 @@ fn db_light(p: vec3f, ds: f32) {
   }
   let hot = r > r1;
   var m = select(h0.y + (1.0 - h0.y) * (1.0 - db_pow(r / r1, 3.0)), h0.y * (rc - r) / max(rc - r1, 1e-3), hot);
-  // Overturn: plumes carry deep gas outwards. Only the layer coordinate moves.
   let pl = db_fbm(d * select(2.1, 3.4, ia) + w * 0.12 + off, seed + 7u, 4u, 0.5);
   m += h0.z * (smoothstep(0.45, 1.25, pl) * (1.0 - m) - 0.35 * smoothstep(0.2, 1.5, -pl) * m) * select(0.7, 1.0, hot) + 0.05 * w.y * m * (1.0 - m) * 4.0;
   let jet = h0.w * smoothstep(0.90, 0.985, abs(dot(d, kick)));
@@ -97,7 +93,6 @@ fn db_light(p: vec3f, ds: f32) {
   let x = clamp(m, 0.0, 1.0) * (h1.y - 1.0);
   let i = min(u32(h1.y) - 2u, u32(x));
   let f = x - f32(i);
-  // First half of the channels: shocked. The other half: debris still coasting (its own table columns).
   for (var c = 0u; c < DB_COLUMNS; c++) {
     let e = mix(st_own(8u + 4u * i + c / 4u)[c % 4u], st_own(12u + 4u * i + c / 4u)[c % 4u], f);
     if (c < 7u) { if (hot) { st_out[c] += ds * e * n * n; } continue; }
@@ -107,7 +102,6 @@ fn db_light(p: vec3f, ds: f32) {
   }
 }
 fn st_look(o: vec3f, d: vec3f, a: f32, b: f32, px: f32, jitter: f32) {
-  // The old march took 260 looks however long the way; here a frame takes fewer, and the frames of a view at rest shift them.
   let n = st_steps();
   let ds = (b - a) / n;
   for (var i = 0.0; i < n; i += 1.0) { db_light(o + (a + (i + jitter) * ds) * d, ds); }

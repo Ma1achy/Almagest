@@ -1,4 +1,3 @@
-// The accepted look: what drawing is handed, pinned to what exp/one hands it.
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { drawnParams } from '../../../../../src/makers/galaxy/catalogue/census-drawn';

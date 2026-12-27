@@ -1,4 +1,3 @@
-// Draws lands: node draw.ts name[,name] [--scale 1] [--spp 4] [--out out] [--n 2048]. One worker a core; tiles and picture are shared memory.
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { resolve } from 'node:path'; import { pathToFileURL } from 'node:url';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -6,7 +5,6 @@ import { writePng } from '../planet-surfaces/png.ts';
 import { glare } from '../landforms/camera.ts';
 import { print, whiteCard } from '../terrain/exposure.ts';
 import { COST } from './lib.ts'; import { sky } from './light.ts'; import { type Tiles, bake, makeTiles } from './tiles.ts'; import { type Fog, type Land, Renderer, fogGrid, fogSlab, fogSun } from './render.ts'; 
-/** The book of scenes: --book path/to/file.ts, which gives LANDS; else the lands of this folder. */
 const book = isMainThread ? (process.argv.includes('--book') ? pathToFileURL(resolve(process.argv[process.argv.indexOf('--book') + 1]!)).href : new URL('./scenes.ts', import.meta.url).href) : (workerData as { book: string }).book, { LANDS } = (await import(book)) as typeof import('./scenes.ts');
 const arg = (k: string, d: string) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1]! : d; };
 interface Task { near: number; name: string; T: Tiles; ctr: Int32Array; img: Float32Array; W: number; H: number; spp: number; th: number; maps?: unknown; fog?: Fog }

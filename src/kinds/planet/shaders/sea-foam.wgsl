@@ -1,9 +1,8 @@
-// Foam: born where the surface folds, fading while it stays on its water. G keeps the deepest fold of the last seconds.
 // #import ./sea-common.wgsl
 // #import ./sea-read.wgsl
 @group(2) @binding(0) var fold: texture_storage_2d_array<r32float, read_write>;
-@group(2) @binding(1) var<storage, read_write> bins: array<atomic<u32>>;        // 1024 a level
-@group(2) @binding(2) var<storage, read_write> level_: array<f32>;               // 512 a level: the fold a share of the places lies above
+@group(2) @binding(1) var<storage, read_write> bins: array<atomic<u32>>;
+@group(2) @binding(2) var<storage, read_write> level_: array<f32>;
 @group(2) @binding(3) var<uniform> step_: vec4f;                                 // seconds since the last step, 1 at the start of a window
 fn bin_of(g: f32) -> u32 { return u32(clamp((g + 1.8) / 1.8, 0.0, 0.99999) * 1024.0); }
 @compute @workgroup_size(8, 8) fn grow(@builtin(global_invocation_id) id: vec3u) {

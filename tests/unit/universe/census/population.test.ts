@@ -9,14 +9,14 @@ import { galaxyInput, stellarBudget } from '../../../../src/makers/galaxy/physic
 import { GalaxyPotential } from '../../../../src/makers/galaxy/physics/potential';
 import { oh12 } from '../../../../src/makers/galaxy/physics/gas/light/metallicity';
 import { AGE_GROUPS } from '../../../../src/universe/census/galaxy';
-import { BAND_NAMES, NB } from '../../../../src/universe/census/starlight';
+import { BAND_NAMES, BAND_COUNT } from '../../../../src/universe/census/starlight';
 import { sampleSpace } from '../../../../src/universe/census/population';
 import { makeSystem } from '../../../../src/universe/systems/make';
 import { specOf } from '../../../../src/search/find';
 import { fieldSite } from '../../../../src/search/field/site';
 import { fieldOf, readField } from '../../../../src/search/fields';
 import { abundances } from '../../../../src/search/field/world/elements';
-import { nitrogen } from '../../../../src/kinds/planet/living/record';
+import { nitrogen } from '../../../../src/engine/worlds/living/record';
 import { livingPlanet } from '../../../../src/kinds/planet/living/of-body';
 import { catalogueSample } from '../../search/field/catalogue';
 
@@ -36,7 +36,7 @@ it('closes each phase and light budget for 100 seeded census galaxies', () => {
     expect(mH2 / (mHI + mH2)).toBeCloseTo(g.h2 / gas, 12);
     BAND_NAMES.forEach((band, q) => {
       let light = 0;
-      for (let i = 0; i < AGE_GROUPS; i++) light += g.byAge[i * NB + q]!;
+      for (let i = 0; i < AGE_GROUPS; i++) light += g.byAge[i * BAND_COUNT + q]!;
       expect(light / g.light[band]).toBeCloseTo(1, 9);
     });
     for (const r of [0, profiles.rd, profiles.r25]) {

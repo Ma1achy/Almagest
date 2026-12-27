@@ -1,4 +1,3 @@
-// The camera's node graph as data to edit (engine/camera/graph/chain.ts).
 import { expect, it } from 'vitest';
 import { OPTIONAL, add, addable, chainOf, connect, faults, lower, move, remove, route, type Chain, type OptionalId } from '../../../../../src/engine/camera/graph/chain';
 import { compile, graph, library } from '../../../../../src/engine/camera/graph/observe';
@@ -16,8 +15,7 @@ for (const device of library) it('reads and writes the chain of ' + device.name,
   expect(faults(c)).toEqual([]);
   expect(route(c)).toEqual(ids(c));
   lower(c)(s.obs);
-  expect(JSON.stringify(s.obs)).toBe(before);   // writing what was read changes nothing
-  // Every stage that can be added can be taken out again, and the state goes round.
+  expect(JSON.stringify(s.obs)).toBe(before);
   for (const { id } of addable(c)) {
     const more = add(c, id);
     if (more.faults.length) { expect((id === 'Numbers' || id === 'Senses') && ids(c).includes('DarkMatter')).toBe(true); continue; }
@@ -70,7 +68,6 @@ it('says what is wrong and never writes it', () => {
   const before = JSON.stringify(s.obs);
   expect(() => lower(connect(c, 'Scene', 'Display').chain)).toThrow(/one way through|One picture|colours/);
   expect(JSON.stringify(s.obs)).toBe(before);
-  // An edit leaves the chain it was given alone.
   expect(chainOf(s.obs)).toEqual(c);
   const film = library.find(d => 'film' in d)!, f = session(); compile(graph(film)).install(f);
   expect(addable(chainOf(f.obs)).map(a => a.id)).not.toContain('Numbers');

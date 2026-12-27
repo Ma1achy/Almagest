@@ -9,13 +9,13 @@ import { sceneFrame } from '../../../../../src/universe/time/scene-frames';
 import { steps } from '../../../../../src/universe/time/clock';
 import { makeSystem } from '../../../../../src/universe/systems/make';
 import { places, poleOf } from '../../../../../src/universe/systems/orbits/orbit';
-import { periodOf, stars, type StarSystem, type V3 } from '../../../../../src/universe/systems/record';
+import { periodOf, stars, type StarSystem, type Vector3 } from '../../../../../src/universe/systems/record';
 import { unit } from '../../../../body/poses';
 
 const K = 3;
 const make = (seed: number, more = {}) => makeSystem({ seed, mass: 1, age: 4.6, metals: 0, ...more });
-const at = (s: StarSystem, t = 0n, eye: V3 | null = null, most = 16): BodyScene => placed(s, systemFrame(s, sceneFrame(K), [1, 2, .1]), t, eye, most);
-const dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!, sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const at = (s: StarSystem, t = 0n, eye: Vector3 | null = null, most = 16): BodyScene => placed(s, systemFrame(s, sceneFrame(K), [1, 2, .1]), t, eye, most);
+const dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!, sub = (a: Vector3, b: Vector3): Vector3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 
 describe('a system in the picture', () => {
   it('holds all suns and what is brightest, never more than asked, and always the ball one is at', () => {
@@ -23,18 +23,18 @@ describe('a system in the picture', () => {
     const c = s.bodies.find(b => b.kind === 'comet')!, p = outward(s)(places(s, 0n).get(c.id)!); expect(at(s, 0n, [p[0] + 10 * c.radius, p[1], p[2]], 4).spheres.some(x => x.id === c.id)).toBe(true);
   });
   it('turns the way its orbits run, a locked moon with one face to its planet', () => {
-    const s = make(2), m = s.bodies.find(b => b.kind === 'moon' && b.locked && b.orbit!.e < .02)!; let first: V3 | null = null;
+    const s = make(2), m = s.bodies.find(b => b.kind === 'moon' && b.locked && b.orbit!.e < .02)!; let first: Vector3 | null = null;
     for (const k of [0, .21, .48, .9]) {
       const scene = at(s, steps(k * periodOf(s, m.id)), null, 32), full = scene.spheres.length < s.bodies.length ? placed({ ...s, bodies: s.bodies.filter(b => [m.id, m.about, 'A'].includes(b.id)) }, scene.frame, scene.time, null, 32) : scene;
-      const a = full.spheres.find(x => x.id === m.id)!, b = full.spheres.find(x => x.id === m.about)!, ground = systemFrames(full).solid.find(x => x.frame.id.endsWith('/' + m.id))!.ground, to = unit(convertVector(unit(sub(b.position, a.position)), full.frame, ground) as V3);
+      const a = full.spheres.find(x => x.id === m.id)!, b = full.spheres.find(x => x.id === m.about)!, ground = systemFrames(full).solid.find(x => x.frame.id.endsWith('/' + m.id))!.ground, to = unit(convertVector(unit(sub(b.position, a.position)), full.frame, ground) as Vector3);
       first ??= to; expect(dot(to, first)).toBeGreaterThan(.998); const R = ground.rotation; expect(R[0]! * (R[4]! * R[8]! - R[5]! * R[7]!) - R[1]! * (R[3]! * R[8]! - R[5]! * R[6]!) + R[2]! * (R[3]! * R[7]! - R[4]! * R[6]!)).toBeCloseTo(1, 9);
     }
   });
   it('knows which way its day goes, as the old road through the ground frame finds it', () => {
     const s = make(10), scene = at(s), suns = scene.spheres.filter(x => x.albedo === undefined);
     for (const b of scene.spheres.filter(x => x.albedo !== undefined)) {
-      const day = dayOf(scene, b, suns), soon = steps(1e-3 * b.spin!.periodS), next = placed(s, scene.frame, soon, null).spheres.find(x => x.id === b.id)!, on = (x: typeof b, v: V3) => { const a = x.spin!.axes!; return [0, 3, 6].map(i => a[i]! * v[0] + a[i + 1]! * v[1] + a[i + 2]! * v[2]) as V3; };
-      const g = on(b, day.noon), a = next.spin!.axes!, moved = [0, 1, 2].map(i => a[i]! * g[0] + a[3 + i]! * g[1] + a[6 + i]! * g[2]) as V3; expect(Math.sign(dot(moved, day.side)), b.id).toBe(Math.sign(day.spin)); expect(dot(b.spin!.pole, outward(s)(poleOf(s, s.bodies.find(x => x.id === b.id)!)))).toBeCloseTo(1, 9);
+      const day = dayOf(scene, b, suns), soon = steps(1e-3 * b.spin!.periodS), next = placed(s, scene.frame, soon, null).spheres.find(x => x.id === b.id)!, on = (x: typeof b, v: Vector3) => { const a = x.spin!.axes!; return [0, 3, 6].map(i => a[i]! * v[0] + a[i + 1]! * v[1] + a[i + 2]! * v[2]) as Vector3; };
+      const g = on(b, day.noon), a = next.spin!.axes!, moved = [0, 1, 2].map(i => a[i]! * g[0] + a[3 + i]! * g[1] + a[6 + i]! * g[2]) as Vector3; expect(Math.sign(dot(moved, day.side)), b.id).toBe(Math.sign(day.spin)); expect(dot(b.spin!.pole, outward(s)(poleOf(s, s.bodies.find(x => x.id === b.id)!)))).toBeCloseTo(1, 9);
     }
   });
 });

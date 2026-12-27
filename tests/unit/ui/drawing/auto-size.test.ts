@@ -1,7 +1,6 @@
 import { expect, it } from 'vitest';
 import { AutoSize, type Change, type Dots } from '../../../../src/ui/drawing/auto-size';
 
-/** A machine that takes `ms` for a picture, at most 60 a second, and a view that is moved and stands. Gives every change. */
 function visit(full: number, ms: (d: Dots) => number, runs = false) {
   const a = new AutoSize(() => full), out: (Change & { moving: boolean })[] = []; let now = 0, pose = 0, left = 0;
   const go = (seconds: number, moving: boolean) => { for (const end = now + 1000 * seconds; now < end;) {

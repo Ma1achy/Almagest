@@ -3,14 +3,14 @@ import type { WayBodyRecord } from '../../makers/ways/record';
 import type { State } from '../orbits/conic';
 import { along } from '../record';
 import type { System } from '../system';
-import { add, cross, dot, len, scale, sub, unit, type V3 } from '../orbits/vec';
+import { add, cross, dot, len, scale, sub, unit, type Vector3 } from '../orbits/vec';
 import { meetSoonest, meetPush, type Meet } from './moves';
 
 export interface DockingTarget {
   id: string;
   frameWorldId: string;
   keepOutRadiusM: number;
-  portOffsetFromCenterM: (t: number) => V3;
+  portOffsetFromCenterM: (t: number) => Vector3;
   stateAtTime: (t: number) => State;
 }
 
@@ -36,7 +36,7 @@ function integrateMeetDv(piece: Meet, samples = 32): number {
   return dv;
 }
 
-function segmentMinDistanceToOrigin(a: V3, b: V3): number {
+function segmentMinDistanceToOrigin(a: Vector3, b: Vector3): number {
   const ab = sub(b, a);
   const ab2 = dot(ab, ab);
   const s = ab2 > 1e-12 ? Math.max(0, Math.min(1, -dot(a, ab) / ab2)) : 0;

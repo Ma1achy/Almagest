@@ -1,6 +1,5 @@
-/** Words for the names of places on a world, from the names of cloud/names-and-search. */
+// source: cloud/names-and-search
 const L = (s: string) => s.split(', ');
-/** Landmarks of one world are all named from one theme, as mapmakers do. */
 export const THEMES: Record<string, string[]> = {
   weaving: L('Selvedge, Heddle, Shuttle, Bobbin, Warp, Weft, Twill, Damask, Tassel, Gusset, Seersucker, Calico, Tweed, Hem, Bodkin, Loom, Gingham, Buttonhole, Spool, Corduroy, Felt, Fringe, Darning, Pleat'),
   knots: L('Bowline, Clove Hitch, Sheepshank, Reef Knot, Figure Eight, Marlin, Sheet Bend, Lanyard, Splice, Rolling Hitch, Cat Paw, Timber Hitch, Slipknot, Halyard, Cringle, Monkey Fist, Toggle, Whipping, Bight, Becket, Grommet, Trefoil, Carrick, Prusik'),
@@ -17,5 +16,4 @@ export const THEMES: Record<string, string[]> = {
   colours: L('Ochre, Umber, Madder, Verdigris, Woad, Saffron, Cinnabar, Slate, Indigo, Russet, Lampblack, Malachite, Sepia, Vermilion, Cobalt, Ash Grey, Bottle Green, Oxblood, Buff, Celadon, Puce, Rose Madder, Chalk, Gamboge'),
   trades: L('Cooper, Chandler, Fletcher, Wheelwright, Tinker, Roofer, Cartographer, Lamplighter, Glazier, Farrier, Cobbler, Drover, Ostler, Weaver, Ferryman, Stonemason, Beekeeper, Bookbinder, Saddler, Ropemaker, Clockmaker, Shepherd, Tanner, Cheesemonger'),
 };
-/** Words put before a theme's word when it has been used up, or to vary. */
 export const SIDES = L('North, South, East, West, Upper, Lower, Far, Near, Long, Little');

@@ -1,7 +1,5 @@
-// A box of a floating piece of land. ISLE_COLOURS comes from index.ts. Colours are kept as square roots.
 fn floating_isle_pose(it: Head, piece: u32, v: u32) -> Vertex {
   if (it.level == 0u) {
-    // A lump of the rock's mean colour.
     let b = ball_corner(v, 1u);
     return Vertex(0.35 * floating_isle_read(it.row).side * b, b, vec2f(0.412, 0.385), 0u, 0.358, 0.0);
   }

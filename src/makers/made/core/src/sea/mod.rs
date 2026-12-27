@@ -1,9 +1,8 @@
-//! The waves of planet-ocean (cloud/ocean-2) as a short list, so that a boat can be asked about them at any time without a tile: the program sea-list of cloud/buildings.
+//! source: cloud/ocean-2, cloud/buildings sea-list
 #![allow(dead_code)]
 pub mod core; pub mod spectrum; pub mod water;
 use self::water::SEA; use spectrum::*;
 fn chance(s: &mut u64) -> f32 { *s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); let x = ((*s >> 18) ^ *s) >> 27; ((x as u32).rotate_right((*s >> 59) as u32)) as f32 / 4294967296.0 }
-/// The waves as a list of words of text, as the old program printed them.
 pub fn list(a: &[f32]) -> String { use std::fmt::Write; let mut said = String::new();
     let st = State { liquid: SEA, gas: AIR, g: 9.81, u: a[0], fetch: a[1], hours: a[2], depth: a[3] }; let sh = Shape::new(&st); let mut s = 0x9e37_79b9u64 ^ ((a[5] as u64) << 20); for _ in 0..8 { chance(&mut s); }
     let tau = std::f32::consts::TAU; let mut swells = vec![]; for w in a[6..].chunks_exact(3) { swells.push(Swell { hs: w[0], l: w[1], dir: w[2].to_radians(), spread: 0.14, width: 0.11 }); } let dir = a[4].to_radians();

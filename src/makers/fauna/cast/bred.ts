@@ -1,5 +1,4 @@
 import type { Size } from './sizes';
-/** The animals of the creature generator's sheets, seeds 1 to 64 of three worlds, the parts of its places (spots.ts) and its groups (groups.ts): as sizes.ts. Made by tools/fauna/bred.ts and groups.ts. */
 export const BRED: Readonly<Record<string, Size>> = {"lyre plant 1":{"lo":[-0.3448,-0.358,-0.0403],"hi":[0.488,0.425,1.2956],"px":1,"triangles":6384,"mean":[0.1867,0.1694,0.1366],"kg":0},
   "lyre plant 2":{"lo":[-0.1135,-0.1503,-0.0238],"hi":[0.1734,0.1255,0.7619],"px":1,"triangles":12204,"mean":[0.0573,0.0487,0.0429],"kg":0},
   "lyre plant 3":{"lo":[-1.4142,-1.3123,-0.1864],"hi":[0.9562,2.3784,3.9762],"px":1,"triangles":4527,"mean":[0.1874,0.157,0.1311],"kg":0},
@@ -256,5 +255,4 @@ export const BRED: Readonly<Record<string, Size>> = {"lyre plant 1":{"lo":[-0.34
   "sel 1 family 9 0":{"lo":[1.1796,-0.1903,-0.0601],"hi":[2.3945,0.1715,1.6866],"px":1,"triangles":640928,"mean":[0.2157,0.2085,0.1646],"kg":9.8347},
   "sel 1 family 10 0":{"lo":[0.1242,-0.0633,-0.02],"hi":[0.6867,0.071,0.2465],"px":1,"triangles":576240,"mean":[0.2374,0.2296,0.1818],"kg":2.3778},
   "sel 1 family 11 0":{"lo":[1.0863,-0.2207,0.0688],"hi":[1.3961,0.2214,0.3123],"px":1,"triangles":394776,"mean":[0.2468,0.24,0.1903],"kg":0.1395}};
-/** Cameras of the places: from and to. */
 export const BRED_VIEWS: Readonly<Record<string, readonly [readonly number[], readonly number[]]>> = {"vesper tank 0 1 0":[[0.9505,-5.3906,0.4371],[0,0,0.5318]],"lyre grazer 1 1 0":[[1.1139,-6.3172,0.6171],[0,0,0.6499]],"sel grazer 0 1 0":[[2.0291,-11.5076,1.0791],[0,0,1.2094]]};

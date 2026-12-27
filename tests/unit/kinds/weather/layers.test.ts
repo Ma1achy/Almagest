@@ -5,8 +5,6 @@ import field from '../../../../src/kinds/weather/march/field.wgsl?raw';
 import layers from '../../../../src/kinds/weather/march/layers.wgsl?raw';
 import { LAYER_FLOATS, layerWords, MOST_LAYERS } from '../../../../src/kinds/weather/layers';
 
-// The march's reader of whole-weather's layers (kinds/weather/march/layers.wgsl) at 1200 places in the 20 layers with pages of the 40 old skies, against what the old program read there out of its own pages: reads-old.bin.
-// A record: sky, layer, place x y z, size seen; then drops, ice, clear way. The shader's text runs here; its texels come from the core by way of a list, not a texture.
 const read = (n: string) => readFileSync(new URL(`../../../${n}`, import.meta.url)), N = 1152, HALF = [11, 46, 175];
 interface Core { memory: WebAssembly.Memory; at(): number; size(): number; room(n: number): number; lumps(): void; whole_sky(w: number, s: number): void; whole_plans(w: number, s: number): void; whole_page(w: number, s: number, layer: number, ring: number, from: number, to: number): void }
 const c = new WebAssembly.Instance(new WebAssembly.Module(read('../src/kinds/weather/weather.wasm')), {}).exports as unknown as Core, out = () => new Float32Array(c.memory.buffer, c.at(), c.size()).slice();
@@ -25,7 +23,6 @@ function oldRounding(x: number, y: number, gx: number, gy: number, hours: number
   const middle = (c: number, k: number) => F(F(F(c + F(0.3)) + F(F(0.4) * h(k))) * 34) - (c + 0.3 + 0.4 * h(k)) * 34, turned = (a: number, b: number, sign: number) => F(F(F(0.8) * a) + sign * F(F(0.6) * b)) - (0.8 * a + sign * 0.6 * b);
   return [F(X + gx), F(Y + gy), turned(X, Y, 1), turned(Y, X, -1), -middle(i, 2), -middle(j, 3), h(0), h(1), h(2), h(3), h(4), h(5), 0, 0];
 }
-/** The interpreter lets a parameter overwrite a variable of the caller that has its name, which no chip does: here each has one of its own. */
 function apart(code: string): string {
   let o = '', at = 0;
   for (const m of code.matchAll(/fn (\w+)\(([^)]*)\)[^{;]*\{/g)) {
@@ -54,7 +51,6 @@ ${rounded}
     if (key !== `${s}`) { key = `${s}`; rows.clear(); put(site); c.whole_sky(0, t); sky = out(); put(site); c.whole_plans(0, t); plans = out(); words = layerWords(sky, plans); }
     const at0 = 74 + 28 * g!, near = oldRounding(x0!, y0!, F(sky[at0 + 20]! * sky[4]!), F(sky[at0 + 21]! * sky[4]!), sky[4]!, sky[at0]!), x = near[0]!, y = near[1]!;
     const slot = [...Array(plans.length / 3).keys()].find(i => plans[3 * i] === g)!, told = new Int32Array(64).fill(-1), base = sky[74 + 28 * g! + 1]!, deep = Math.max(sky[74 + 28 * g! + 2]! - base, 0.03), fall = sky[74 + 28 * g! + 12]!, h = Math.max(base + 0.2 * deep - z!, 0) / Math.max(fall, 1e-9), bend = h * (0.4 + 0.6 * h);
-    // The texels it will ask for: under the place, and where what falls there came from.
     [[x, y, foot!], [x - sky[74 + 28 * g! + 13]! * bend, y - sky[74 + 28 * g! + 14]! * bend, Math.max(foot!, 0.05)]].forEach(([px, py, f], part) => {
       const ring = [0, 1, 2].find(r => r >= (f! > 0.2 ? 2 : f! > 0.05 ? 1 : 0) && Math.max(Math.abs(px!), Math.abs(py!)) < HALF[r]! - 2 * HALF[r]! / N); if (ring === undefined) return; const step = 2 * HALF[ring]! / N, i = Math.floor(Math.fround((px! + HALF[ring]!) / step - 0.5)), j = Math.floor(Math.fround((py! + HALF[ring]!) / step - 0.5));
       [[0, 0], [1, 0], [0, 1], [1, 1]].forEach(([a, b_], m) => { const at = `${g} ${ring} ${j + b_!}`; if (!rows.has(at)) { put(site); c.whole_page(0, t, g!, ring, j + b_!, j + b_! + 1); rows.set(at, new Uint16Array(c.memory.buffer, c.at(), 2 * c.size()).slice()); } const u = rows.get(at)!, q = i + a!; told.set([ring, q, j + b_!, 0, u[2 * q]!, u[2 * q + 1]!, u[2 * N + q]!, 0], 8 * (4 * part + m)); });

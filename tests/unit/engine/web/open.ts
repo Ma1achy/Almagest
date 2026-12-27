@@ -1,6 +1,6 @@
 import { universeFrame } from '../../../../src/core/camera/frames';
 import { WebTree } from '../../../../src/engine/web/tree';
-import { OpenGalaxies } from '../../../../src/session/bare/galaxies';
+import { OpenGalaxies } from '../../../../src/session/galaxy/galaxies';
 import { OpenUniverse } from '../../../../src/session/world';
 import { openCatalogue } from '../../../../src/universe/catalogue/index';
 

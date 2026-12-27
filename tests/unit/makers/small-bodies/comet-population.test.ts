@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { V3 } from '../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../src/core/light/sunlight';
 import { filmMoment, moment, steps } from '../../../../src/universe/time/clock';
 import { makeSystem } from '../../../../src/universe/systems/make';
 import { places } from '../../../../src/universe/systems/orbits/orbit';
@@ -38,7 +38,7 @@ describe('comets', () => {
   it('let as much through every ball round them as their ground gives', () => {
     const quiet = cometActivity({ ...state, dayS: 1e9 }), dirs = waysRound(1500);
     for (const comet of [near, quiet]) for (const radii of [6, 40]) {
-      const r = radii * R, through = (density: (at: V3) => number, speed: number) =>
+      const r = radii * R, through = (density: (at: Vector3) => number, speed: number) =>
         dirs.reduce((sum, d) => sum + density([d[0] * r, d[1] * r, d[2] * r]), 0) / dirs.length * 4 * Math.PI * r * r * speed;
       expect(Math.abs(through(comet.gasDensityAt, comet.gasMs) / comet.gasKgS - 1)).toBeLessThan(0.05);
       expect(Math.abs(through(comet.dustDensityAt, comet.dustMs) / comet.dustKgS - 1)).toBeLessThan(0.05);
@@ -105,7 +105,7 @@ describe('belts and rings', () => {
   });
 
   it('stand where the clock puts them, however it was reached', () => {
-    const eye: V3 = [belt.inner, 0, 0], t = moment(steps(3600)), found = beltNear(withBelt, belt, eye, t, 8);
+    const eye: Vector3 = [belt.inner, 0, 0], t = moment(steps(3600)), found = beltNear(withBelt, belt, eye, t, 8);
     expect(beltNear(withBelt, belt, eye, filmMoment(0n, 3600 * 240, 1 / 240), 8)).toEqual(found);
     expect(filmMoment(0n, 3600 * 30, 1 / 30)).toBe(t);
     expect(found.members).toHaveLength(8);
@@ -153,7 +153,7 @@ describe('small bodies of generated systems', () => {
   it('answer the register on their own shape', () => {
     const { s, b } = smalls.find(x => x.b.kind === 'comet')!, belt = s.belts[0];
     const host = { ...new FieldSource(1).host({ ticks: '0' }), system: () => s as StarSystem, where: () => places(s, 0n), body: () => b as Body, planet: () => undefined, land: () => ({}), mix: () => undefined };
-    const read = (id: string, dir?: V3) => fieldAnswer({ ...host, address: { seed: 1, ticks: '0', body: b.id, belt: belt?.id } } as never, id, dir ? { dir } : {}).value;
+    const read = (id: string, dir?: Vector3) => fieldAnswer({ ...host, address: { seed: 1, ticks: '0', body: b.id, belt: belt?.id } } as never, id, dir ? { dir } : {}).value;
     expect(read('planet.smallSort')).toBe(smallBodyOf(s, b).form.sort);
     expect(read('ground.pull', [1, 0, 0])).toBeGreaterThan(0);
     expect(read('planet.comaRate')).toBeCloseTo(cometNow(s, b, 0n)!.gasKgS, 9);

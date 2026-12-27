@@ -1,20 +1,15 @@
-// Appended to disc-march, disc-bake and disc-fast. The live version for a hole without spin.
-// Path: light round a mass that does not spin stays in a plane, so its height over the disc is a plain sine of the angle swept round the hole, and the places
-// where it can meet gas are known at once. Only the radius (and the delay) is looked up, in a table with one row a path: the idea and the row spacing are those of
-// object-speed's object-orbit.wgsl. Nothing is stepped outside the gas.
 // Gas: thin discs are as warm as their radius says, so a cell holds one byte, ln density. THICK reads the four channels of disc-bake instead, with heat by cell.
 override NX: u32 = 512u; override NY: u32 = 512u; override NZ: u32 = 32u; override ROWS: u32 = 32u; override THICK: bool = false;
 const COLS = 512u; const HALF = 256u; const CROWD = 12.0;
-@group(0) @binding(17) var<storage, read_write> cells: array<u32>;          // one slice of ROWS radii, four cells of azimuth a word; copied to the texture at once, since one-byte textures cannot be written to directly
+@group(0) @binding(17) var<storage, read_write> cells: array<u32>;
 @group(0) @binding(19) var<storage, read> T: array<vec4f>;                  // by radius and band, three a radius, see export.py `thin`
-@group(0) @binding(20) var orbit_: texture_2d<f32>;                         // b/r, its slope with the swept angle, light delay less the camera's distance
-@group(0) @binding(21) var<storage, read> sweep: array<f32>;               // whole angle swept, one a row
+@group(0) @binding(20) var orbit_: texture_2d<f32>;
+@group(0) @binding(21) var<storage, read> sweep: array<f32>;
 @group(0) @binding(22) var orbit_out: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(23) var<storage, read_write> sweep_out: array<f32>;
 @group(0) @binding(24) var lin: sampler;
 
-// ---- the volume ----
-fn dense(lr: f32, ph: f32, q: f32) -> f32 {                                  // density over that of the smooth mid-plane
+fn dense(lr: f32, ph: f32, q: f32) -> f32 {
   let a = abs(q); let w = row(lr); let r = exp(lr); let H = exp(w.a.y); let cell = max(TP / f32(NX), (P.m0.y - P.m0.x) / f32(NY)); let cz = 2.0 * REACH / f32(NZ) * H / r;
   let g = gas_at(lr, q * H, w, fields(lr, ph, q * H / r, P.bx.w, 0.0, cell, cz)); return g.rho * H * over(0.0, w.b.y) * exp(-w.a.z) * clamp((REACH - a) * 3.0, 0.0, 1.0);
 }
@@ -26,7 +21,6 @@ fn bake_thin(@builtin(global_invocation_id) g: vec3u) {
   for (var k = 0u; k < 4u; k++) { let x = g.x * 4u + k; o |= byte(dense(lr, (f32(x) + 0.5) / f32(NX) * TP - P.m0.z * (lr - P.m0.x), q), vec3u(x, y, g.z)) << (8u * k); }
   cells[(g.z * ROWS + g.y) * stride() + g.x] = o;
 }
-// next coarser level, 2 x 2 in azimuth and radius, never in height: mass is kept. NX, NY: size of the level written
 @compute @workgroup_size(4, 4, 4)
 fn halve_thin(@builtin(global_invocation_id) g: vec3u) {
   let y = g.y + P.size.x; if (g.x >= NX / 4u || y >= NY || g.y >= ROWS || g.z >= NZ) { return; } var o = 0u;
@@ -37,7 +31,6 @@ fn halve_thin(@builtin(global_invocation_id) g: vec3u) {
   cells[(g.z * ROWS + g.y) * stride() + g.x] = o;
 }
 
-// ---- the paths ---- one table a camera distance. Rows 0 to HALF-1 fall in, the rest pass by; both crowd towards the path that winds for ever
 fn edge(u: f32) -> f32 { return asin(min(5.196152 * u * sqrt(1.0 - 2.0 * u), 1.0)); }
 fn pull(y: vec2f) -> vec2f { return vec2f(y.y, y.x * (3.0 * y.x - 1.0)); }
 fn next_(y: vec2f, h: f32) -> vec2f { let a = pull(y); let b = pull(y + 0.5 * h * a); let c = pull(y + 0.5 * h * b); return y + h / 6.0 * (a + 2.0 * (b + c) + pull(y + h * c)); }
@@ -55,7 +48,6 @@ fn orbits(@builtin(global_invocation_id) id: vec3u) {
   }
 }
 
-// ---- the march ----
 struct Way { e1: vec3f, L: f32, e2: vec3f, lam: f32, row: f32, all: f32, ef: f32, foot: f32 };
 struct Here { rate: f32, c: vec3f, q: f32, H: f32, tp: f32, u: f32, up: f32 };
 fn here(w: Way, s: f32) -> Here {
@@ -78,8 +70,8 @@ fn shoot_thin(px: vec2f, id: vec2u) -> vec4f {
   let A = length(vec2f(w.e1.z, w.e2.z)); let del = atan2(w.e1.z, w.e2.z); let lid = select(P.g2.y * REACH / LID, P.g2.y, THICK); let wide = select(asin(min(lid / max(A, 1e-6), 1.0)), 0.5 * PI, A <= lid); let uo = 1.0 / P.g1.y;
   let jit = f32(hash(id.x, id.y, 1u, 9u) & 0xffffu) / 65536.0; var k = ceil((del - wide) / PI); var s = 0.0; var end = -1.0; var p: Here; var I = vec3f(0.0); var Tr = 1.0; var tau = 0.0; var count = 0.0; var shrink = 1.0; var first = true;
   for (var it = 0; it < 300; it++) {
-    if (s >= end) { let c = k * PI - del; s = max(c - wide, 0.0); end = min(c + wide, w.all * 0.9999); k += 1.0; if (s >= w.all * 0.9999) { break; } if (end <= s) { end = -1.0; continue; } p = here(w, s); count += 1.0; first = true; continue; }   // the next layer of gas
-    if (p.u < uo) { if (p.up <= 0.0) { break; } s += max((uo - p.u) / p.up, 1e-3); if (s < end) { p = here(w, s); count += 1.0; } continue; }                 // still outside the rim: the tangent never overshoots
+    if (s >= end) { let c = k * PI - del; s = max(c - wide, 0.0); end = min(c + wide, w.all * 0.9999); k += 1.0; if (s >= w.all * 0.9999) { break; } if (end <= s) { end = -1.0; continue; } p = here(w, s); count += 1.0; first = true; continue; }
+    if (p.u < uo) { if (p.up <= 0.0) { break; } s += max((uo - p.u) / p.up, 1e-3); if (s < end) { p = here(w, s); count += 1.0; } continue; }
     let c = abs(A * cos(s + del)); var len = P.s0.x * p.H * p.u / max(c, 0.02); if (THICK && p.q > p.tp) { len = max(len, (p.q - p.tp) * 0.9 * p.H * p.u / max(c, 0.05)); } len = min(len, P.x0.x / sqrt(1.0 + sq(p.up / p.u)));
     if (p.rate > 0.0) { len = min(len, 2.0 * P.s0.y / p.rate); } if (first) { len *= 0.1 + 0.9 * jit; }
     let to = min(s + max(len * shrink, 1e-5), end); let n = here(w, to); count += 1.0; var dt = 0.5 * (p.rate + n.rate) * (to - s);
@@ -88,7 +80,7 @@ fn shoot_thin(px: vec2f, id: vec2u) -> vec4f {
     shrink = 1.0; first = false; s = to; if (dt > 1e-6) { let E = exp(-dt); let m = select((1.0 - E) / dt, 1.0 - 0.5 * dt + dt * dt / 6.0, dt < 0.02); I += Tr * (select(p.c, n.c, p.rate <= 0.0) * (m - E) + select(n.c, p.c, n.rate <= 0.0) * (1.0 - m)); Tr *= E; tau += dt; if (spent(Tr, I)) { break; } }
     p = n;
   }
-  return vec4f(I, select(Tr, count, P.m1.w > 0.0));                          // light, and the share of sky seen (or the samples taken)
+  return vec4f(I, select(Tr, count, P.m1.w > 0.0));
 }
 @compute @workgroup_size(8, 8)
 fn thin(@builtin(global_invocation_id) g: vec3u) {

@@ -1,4 +1,3 @@
-/** Which tiles of the catalogue belong to the web round a place: a tile's reach follows from its width, so what is drawn of the web follows its size on the picture. */
 import { COARSEST, spacing } from '../../universe/address/field';
 import { TILE, type LatticeCell, type Vec3 } from '../../universe/interface';
 
@@ -11,7 +10,6 @@ export const widthMpc = (level: number) => TILE * spacing(level);
 export const reachMpc = (level: number, reach = REACH) => reach[level - COARSEST]! * widthMpc(level);
 export const tileName = ({ level, cell }: LatticeCell) => `${level}/${cell[0]}/${cell[1]}/${cell[2]}`;
 
-/** From a place to the nearest point of a tile, Mpc. */
 export function awayMpc({ level, cell }: LatticeCell, at: readonly number[]) {
   const w = widthMpc(level);
   let sum = 0;
@@ -21,7 +19,6 @@ export function awayMpc({ level, cell }: LatticeCell, at: readonly number[]) {
 
 export interface Wanted extends LatticeCell { name: string }
 
-/** The tiles within reach of a place, and of the places one will be, coarse before fine. */
 export function tilesRound(places: readonly Vec3[], reach = REACH, from = COARSEST): Wanted[] {
   const found = new Map<string, Wanted>();
   for (let level = from; level < from + reach.length; level++) {

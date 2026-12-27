@@ -1,4 +1,4 @@
-//! Footprints about a place, fine inside coarse, the slow red light added up over the last minute and a half, and how far each part of the map is from any arc (render.py, Patch; scenes.py, world).
+// source: cloud/planet-aurora render.py (Patch), scenes.py (world)
 use crate::foot::{crowd, fill, storm_arcs, substorm, Arc, Lay}; use crate::light::{interp, le, Tables, NE};
 /// What is asked for. `crowded`: many rayed sheets close together. `dif` by the storm's clock where its flux is negative. `ages`: how long ago, s, the red light began that still shines.
 pub struct Ask { pub seed: u64, pub minutes: f64, pub y0: f64, pub near: f64, pub size: usize, pub centre: [f64; 2], pub far: [f64; 5], pub expose: f64, pub crowded: bool, pub dif: [f64; 4], pub ages: Vec<f64> }

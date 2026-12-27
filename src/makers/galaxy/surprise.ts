@@ -52,12 +52,10 @@ export interface SurpriseGalaxyResult {
   obsPatch: Partial<ObsState>;
 }
 
-/** `?census=1`: Surprise picks a galaxy that exists in the census (docs/galaxy-census.md). Off until the owner has seen it. */
 export const USE_CENSUS = new URLSearchParams(globalThis.location?.search).get('census') === '1';
 const NEAREST: Record<Galaxy['kind'], string> = {
   spiral: 'spiral', 'barred spiral': 'barred', lenticular: 'quenched_s0', elliptical: 'elliptical', irregular: 'dwarf_irr', clumpy: 'clumpy_vdi', compact: 'clumpy_vdi', merger: 'antennae_merger', disc: 'spiral',
 };
-/** A census galaxy with a random view. `mode` "true" draws in proportion to nature. */
 export function censusGalaxy(r: () => number, mode: 'showcase' | 'true' = 'showcase', wish: Wish = {}): SurpriseGalaxyResult & { galaxy: Galaxy } {
   const g = (mode === 'true' ? trueDraw : showcase)(Math.floor(r() * 4294967296), wish);
   const baseScenario = ALL_SCENARIOS.find(s => s.id === NEAREST[g.kind]) ?? ALL_SCENARIOS[0]!;
@@ -67,19 +65,12 @@ export function censusGalaxy(r: () => number, mode: 'showcase' | 'true' = 'showc
   };
 }
 
-/**
- * Port of Ma1achy/Rosse `src/ui/surprise.ts`: picks from the 45 Rosse + TNG50 astrophysical
- * archetypes and draws fresh physical orientation, chirality, pitch, bar/ring/bulge morphology,
- * KDK dynamical mergers or strong gravitational lenses.
- */
+// source: Ma1achy/Rosse src/ui/surprise.ts
 export function generateSurpriseGalaxy(
   r: () => number = Math.random,
   census = USE_CENSUS,
 ): SurpriseGalaxyResult {
   if (census) return censusGalaxy(r);
-  // Exclude pure calibration-only artefact exposures from base draw so Surprise always produces a rich scene.
-  // An in-situ observer (the Milky Way from the Sun) or a real galaxy at its
-  // measured distance is one measured galaxy, not a population draw.
   const pool = (ORIGIN_SCENARIOS.length > 0 ? ALL_SCENARIOS : ALL_SCENARIOS).filter(
     (s) => s.params.subjectMode !== 'artefact' && !s.camera.pose && s.obsPatch?.distanceMpc === undefined,
   );
@@ -104,8 +95,6 @@ export function generateSurpriseGalaxy(
         p.bulgeFlat = sampleEllipticalAxisRatio(r());
       }
     } else {
-      // A local, magnitude-selected mixture, not a cosmological mass function.
-      // Fixed latent draws keep the rest of Surprise independent of bar/ring incidence.
       const u = Array.from({length: 23}, r);
       const logM = 8.65 + 2.95 * Math.sqrt(u[0]!);
       const massive = 1 / (1 + Math.exp(-3.4 * (logM - 10.3)));
@@ -125,8 +114,7 @@ export function generateSurpriseGalaxy(
         ? .35 + .46 * u[11]! + .12 * massive : 0;
       p.barLen = .55 * (.50 + .34 * massive + .36 * p.bar + .4 * u[12]!);
       p.bpPseudobulge = p.bar * (u[13]! < .05 + .82 * massive ? .8 : 0);
-      // Nair & Abraham face-on flags: inner ~37/13 percent barred/unbarred.
-      // Separate relic OLR and inner populations with a shared bar history.
+      // source: Nair & Abraham face-on flags
       p.ring = u[14]! < .13 + .37 * p.bar ? .5 + .46 * u[15]! : 0;
       p.outerRing = u[16]! < .046 + .045 * p.bar + .095 * Number(p.ring > 0)
         ? .4 + .48 * u[17]! : 0;
@@ -140,7 +128,6 @@ export function generateSurpriseGalaxy(
       p.intrinsicLum1e6LsunR = lightFor(p, 10 ** logM) / 1e6;
     }
 
-    // 18% chance to upgrade into a fresh dynamical two-galaxy KDK encounter!
     if (r() < 0.18) {
       const pickType = (): MergerGalaxyType => {
         const u = r();
@@ -166,10 +153,8 @@ export function generateSurpriseGalaxy(
     }
   }
 
-  // Even a named trail/ghost preset contributes only its subject to Surprise.
   obsPatch.artefactMode = 'none';
   if (p.subjectMode !== 'star') {
-    // Discard the old overlay draws so seeded artefacts and later Surprise calls stay in sequence.
     if (r() < 0.13) {
       r();
       r();

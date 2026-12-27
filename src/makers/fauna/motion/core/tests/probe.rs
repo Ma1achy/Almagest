@@ -1,4 +1,3 @@
-//! Looks inside one walker: `BODY=0 LEG=2 AT=23.8,24 cargo test --release --test probe -- --ignored --nocapture`.
 use rosse_motion::{m::*, sample::*, walk::*};
 fn rough(x: f64, y: f64) -> f64 { 0.55 * (x * 0.30 + 0.4).sin() * (y * 0.26).cos() + 0.16 * (x * 0.9 + y * 0.6).sin() + 0.05 * (x * 2.3 - y * 1.9).sin() }
 fn day(t: f64, top: f64) -> Order { let mut o = Order::default(); match t { t if t < 2.0 => {} t if t < 7.0 => { o.speed = 0.10 * top; } t if t < 10.0 => { o.speed = 0.12 * top; o.yaw = 1.5; } t if t < 13.0 => { o.yaw = 3.0; } t if t < 17.0 => { o.yaw = 3.0; o.graze = 1.0; } t if t < 18.0 => { o.yaw = 3.0; o.alert = 1.0; } t if t < 23.0 => { o.yaw = 3.0; o.speed = top; o.hurry = 1.0; } t if t < 26.0 => { o.yaw = 3.0; o.speed = 0.3 * top; } t if t < 29.0 => { o.yaw = 3.0; } t if t < 37.0 => { o.yaw = 3.0; o.lie = true; } _ => { o.yaw = 3.0; if t > 43.0 { o.speed = 0.1 * top; } } } o }

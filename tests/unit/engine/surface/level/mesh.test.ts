@@ -5,8 +5,8 @@ import { ballMesh } from '../../../../../src/engine/surface/ball';
 import { measure, measuredM } from '../../../../../src/engine/surface/measure';
 import { clusters, reduce, thin, triangleTarget } from '../../../../../src/engine/surface/reduce';
 import { meshLevels } from '../../../../../src/engine/surface/level/mesh';
-import { answer } from '../../../../../src/engine/crew';
-import type { Made } from '../../../../../src/engine/kind';
+import { answer } from '../../../../../src/engine/jobs/crew';
+import type { Made } from '../../../../../src/engine/things/kind';
 
 const sheet = (z: number, side = 1): Faces => ({
   p: Float32Array.of(0, 0, z, side, 0, z, side, side, z, 0, side, z), f: Uint32Array.of(0, 1, 2, 2, 3, 0),

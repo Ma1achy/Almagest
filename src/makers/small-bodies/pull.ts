@@ -1,5 +1,5 @@
 import { direction, faceOf, onFace } from '../../core/math/cube';
-import type { V3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/light/sunlight';
 import { G } from '../../universe/systems/record';
 import { add, cross, dot, len, scale, unit } from '../land/noise';
 import { formOf, reach, type Form, type SmallBody } from './form';
@@ -8,26 +8,26 @@ const SHAPE = 12;
 const KEPT = 16;
 
 export interface PullField {
-  at(d: V3): V3;
-  atPoint(p: V3): V3;
+  at(d: Vector3): Vector3;
+  atPoint(p: Vector3): Vector3;
   density: number;
-  middle: V3;
+  middle: Vector3;
   volumeM3: number;
 }
 
 export interface SlopeInfo {
-  up: V3;
-  normal: V3;
+  up: Vector3;
+  normal: Vector3;
   pullMs2: number;
   slopeRad: number;
   tangent: number;
   tiltRad: number;
-  downhill: V3;
+  downhill: Vector3;
 }
 
-export function pullOf(far: (d: V3) => number, massKg: number, periodS = Infinity): PullField {
+export function pullOf(far: (d: Vector3) => number, massKg: number, periodS = Infinity): PullField {
   const names = new Map<string, number>();
-  const points: V3[] = [];
+  const points: Vector3[] = [];
   const corner = (f: number, i: number, j: number) => {
     const p = onFace(f, 2 * i / SHAPE - 1, 2 * j / SHAPE - 1);
     const key = p.map(x => Math.round(x * SHAPE)).join();
@@ -48,7 +48,7 @@ export function pullOf(far: (d: V3) => number, massKg: number, periodS = Infinit
         const c = corner(f, i + 1, j + 1);
         const d = corner(f, i, j + 1);
         for (const t of (i + j) % 2 ? [[a, b, c], [a, c, d]] : [[a, b, d], [b, c, d]]) {
-          const [p, q, r] = t.map(n => points[n]!) as [V3, V3, V3];
+          const [p, q, r] = t.map(n => points[n]!) as [Vector3, Vector3, Vector3];
           const outward = dot(cross(add(q, scale(p, -1)), add(r, scale(p, -1))), p) > 0;
           faces.push((outward ? t : [t[0], t[2], t[1]]) as [number, number, number]);
         }
@@ -57,7 +57,7 @@ export function pullOf(far: (d: V3) => number, massKg: number, periodS = Infinit
   }
 
   let six = 0;
-  let middle: V3 = [0, 0, 0];
+  let middle: Vector3 = [0, 0, 0];
   const normals = faces.map(([a, b, c]) => {
     const p = points[a]!, q = points[b]!, r = points[c]!;
     const v = dot(p, cross(q, r));
@@ -87,10 +87,10 @@ export function pullOf(far: (d: V3) => number, massKg: number, periodS = Infinit
   });
 
   // source: Werner & Scheeres (1997), Celestial Mechanics and Dynamical Astronomy 65, 313-344, eq. 20
-  const gravAt = (p: V3): V3 => {
+  const gravAt = (p: Vector3): Vector3 => {
     const r = points.map(q => add(q, scale(p, -1)));
     const l = r.map(len);
-    const g: V3 = [0, 0, 0];
+    const g: Vector3 = [0, 0, 0];
     for (const { a, b, l: e, n, side } of pairs) {
       const L = Math.log((l[a]! + l[b]! + e) / Math.max(l[a]! + l[b]! - e, 1e-12 * e));
       for (let k = 0; k < 2; k++) {
@@ -118,7 +118,7 @@ export function pullOf(far: (d: V3) => number, massKg: number, periodS = Infinit
   };
 
   const turn = Number.isFinite(periodS) && periodS !== 0 ? (2 * Math.PI / periodS) ** 2 : 0;
-  const atPoint = (p: V3): V3 => {
+  const atPoint = (p: Vector3): Vector3 => {
     const g = gravAt(p);
     return [g[0] + turn * (p[0] - middle[0]), g[1] + turn * (p[1] - middle[1]), g[2]];
   };
@@ -152,15 +152,15 @@ export function pullOf(far: (d: V3) => number, massKg: number, periodS = Infinit
       return [0, 1, 2].map(k =>
         (kept[o + k]! * (1 - s) + kept[o + 3 + k]! * s) * (1 - t)
         + (kept[o + 3 * W + k]! * (1 - s) + kept[o + 3 * W + 3 + k]! * s) * t,
-      ) as V3;
+      ) as Vector3;
     },
   };
 }
 
-export function surfaceNormal(far: (d: V3) => number, d: V3, stepRad = 0.01): V3 {
+export function surfaceNormal(far: (d: Vector3) => number, d: Vector3, stepRad = 0.01): Vector3 {
   const e1 = unit(cross(Math.abs(d[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], d));
   const e2 = cross(d, e1);
-  const on = (axis: V3, s: number): V3 => {
+  const on = (axis: Vector3, s: number): Vector3 => {
     const q = unit([d[0] + s * axis[0], d[1] + s * axis[1], d[2] + s * axis[2]]);
     return scale(q, far(q));
   };
@@ -170,10 +170,10 @@ export function surfaceNormal(far: (d: V3) => number, d: V3, stepRad = 0.01): V3
   return dot(n, d) < 0 ? scale(n, -1) : n;
 }
 
-export function slopeAgainstPull(far: (d: V3) => number, pull: PullField, d: V3): SlopeInfo {
+export function slopeAgainstPull(far: (d: Vector3) => number, pull: PullField, d: Vector3): SlopeInfo {
   const g = pull.at(d);
   const pullMs2 = len(g);
-  const up: V3 = pullMs2 > 0 ? scale(g, -1 / pullMs2) : d;
+  const up: Vector3 = pullMs2 > 0 ? scale(g, -1 / pullMs2) : d;
   const normal = surfaceNormal(far, d);
   const cosSlope = Math.min(1, Math.max(-1, dot(normal, up)));
   const slopeRad = Math.acos(cosSlope);
@@ -182,7 +182,7 @@ export function slopeAgainstPull(far: (d: V3) => number, pull: PullField, d: V3)
   const tiltRad = Math.acos(Math.min(1, Math.max(-1, dot(up, d))));
   const proj = add(g, scale(normal, -dot(g, normal)));
   const pl = len(proj);
-  const downhill: V3 = pl > 1e-12 ? scale(proj, 1 / pl) : [0, 0, 0];
+  const downhill: Vector3 = pl > 1e-12 ? scale(proj, 1 / pl) : [0, 0, 0];
   return { up, normal, pullMs2, slopeRad, tangent, tiltRad, downhill };
 }
 

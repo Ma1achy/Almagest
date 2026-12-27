@@ -5,17 +5,11 @@ import { DUST_BETA } from './opacity';
 import { dustTail, spinningDust } from './sources';
 import { channelTransport, topHat, type Passband } from './band';
 
-// One observing channel at any wavelength: its filter curve, what the scene's
-// own light does past the ends of the spectral table (0.1 um - 1 mm), and a
-// plain statement of what the picture leaves out.
 
-/** Width (sigma over centre) of the Gaussian a custom wavelength has always used. */
 export const DEFAULT_BAND_SIGMA = 0.14;
-/** The spectral table's ends, um. */
 export const TABLE_UM = [0.1, 1000] as const;
 const LYMAN_UM = 0.0911267;
 
-/** The default filter: a Gaussian in wavelength, to 3 sigma, weighted per photon energy as the table's own. */
 export function gaussianBand(centreUm: number, sigma = DEFAULT_BAND_SIGMA, n = 49): Passband {
   const lo = Math.log(centreUm * (1 - 3 * sigma)), hi = Math.log(centreUm * (1 + 3 * sigma));
   const um = Array.from({ length: n }, (_, i) => Math.exp(lo + (hi - lo) * i / (n - 1)));
@@ -33,9 +27,7 @@ export function channelBand(centreUm: number, width?: number | null): Passband {
   if (!(width >= 0 && width <= 60)) throw new RangeError(`band width ${width} is not a width in ln(wavelength)`);
   return topHat(centreUm, width, width < 0.3 ? 48 : Math.ceil(width * 160));
 }
-/** Centres the default filter fits around with its neighbours a fifth either side, um: 100 Hz to 1e20 eV. */
 export const CENTRE_UM = [umOfNu(NU_MAX) * 4, umOfNu(NU_MIN) / 1.8] as const;
-/** A wavelength in the unit its field uses. */
 export function wavelengthLabel(um: number) {
   const n = (v: number) => String(Number(v.toPrecision(3)));
   const eV = Number((1.23984198 / um).toPrecision(3));
@@ -57,12 +49,6 @@ const LSUN = 3.828e33, MPC = 3.0856775814913673e24, NMGY = 3.631e-29;
 /** L_nu per erg/s of dust light to the table's nMgy at 1 Mpc per 1e6 L_sun. */
 export const DUST_TABLE_UNIT = 1e6 * LSUN / (4 * Math.PI * MPC * MPC) / NMGY;
 
-/**
- * Light past the table, as multiples of its last (1 mm) entries: starlight
- * Rayleigh-Jeans, nebular continuum as free-free at 8000 K, dust as its
- * submillimetre law. `spin` adds spinning dust, in table units, which the
- * table does not have. Emission only: free-free absorption is not in it.
- */
 export function longWave(nu: number, log10U: readonly number[]) {
   const nu0 = nuOfUm(TABLE_UM[1]);
   return {
@@ -73,15 +59,8 @@ export function longWave(nu: number, log10U: readonly number[]) {
   };
 }
 
-// ---------------------------------------------------------------- what is not drawn
-/** A drawn line is named only when redshift moves it out of the filter. */
 interface Gap { name: string; from: number; to: number; line?: true; drawn?: true }
 const ev = (e: number) => e * EV / H;
-/**
- * Emission the renderer does not draw yet, by the frequencies (Hz) where it is
- * more than about 1 % of a Milky-Way-like galaxy (galaxy-spectrum.ts; for
- * lines and compact sources, where they are seen at all).
- */
 const EMISSION: Gap[] = [
   { name: 'synchrotron light of cosmic-ray electrons', from: 0, to: 3e11 },
   { name: '21 cm hydrogen line', from: H21.nu * 0.999, to: H21.nu * 1.001, line: true, drawn: true },
@@ -105,7 +84,6 @@ const ABSORPTION: Gap[] = [
   { name: 'pair production on background light', from: ev(1e14), to: ev(1e20) },
 ];
 
-/** One line per channel that leaves something out, for the screen and exports. */
 export function noteText(label: string, n: ChannelNote) {
   const s: string[] = [];
   if (!n.drawn) s.push('nothing is drawn yet, so black here is missing physics');
@@ -116,26 +94,21 @@ export function noteText(label: string, n: ChannelNote) {
 }
 
 export interface ChannelNote {
-  /** False when the scene draws no emission in this channel: black there is missing physics, not a dark sky. */
   drawn: boolean;
   missingEmission: string[];
   missingAbsorption: string[];
-  /** Largest over smallest extinction across the band; above `MAX_SPREAD` one colour cannot describe it. */
   spread: number;
-  /** Number of equal parts (in ln wavelength) that would each be one colour; 1 if it already is. */
   split: number;
   basis: 'measured' | 'theory' | 'extrapolated';
 }
 export const MAX_SPREAD = 2;
 
-/** `b` is the band in the galaxy's frame. A line also counts if a filter set on its rest wavelength misses it only through the redshift z. */
 export function channelNote(b: Passband, z = 0): ChannelNote {
   const lo = Math.min(...b.nu), hi = Math.max(...b.nu);
   const hit = (g: Gap[]) => g.flatMap((x) => {
     if (hi >= x.from && lo <= x.to) return x.drawn ? [] : [x.name];
     return x.line && hi / (1 + z) >= x.from && lo / (1 + z) <= x.to ? [`${x.name} (which redshift ${z.toFixed(3)} also moves out of this filter)`] : [];
   });
-  // Judge the colour by the part of the filter above half its peak, not its wings.
   const top = Math.max(...b.weight), half = b.nu.map((nu, i) => [nu, b.weight[i]!] as const).filter(([, w]) => w >= top / 2);
   const t = channelTransport({ nu: half.map((x) => x[0]), weight: half.map((x) => x[1]) });
   return {
@@ -145,7 +118,6 @@ export function channelNote(b: Passband, z = 0): ChannelNote {
   };
 }
 
-/** Fewest equal parts of a band, up to 64, whose spread stays under the limit away from edges; an edge itself always stays in one part. */
 function splitCount(b: Passband) {
   const lo = Math.log(Math.min(...b.nu)), hi = Math.log(Math.max(...b.nu));
   for (let n = 2; n < 64; n *= 2) {

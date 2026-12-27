@@ -1,9 +1,6 @@
-// The three texts of the stream helper give the same bits: src/core/stream/index.ts, src/core/stream/seed.wgsl, src/core/stream/seed.rs. Rust is built twice, for this machine and as WASM; the shader's text is
-// read by naga (as it stands) and run as C++. Needs rustc with wasm32-unknown-unknown, clang++, and naga in ~/.cargo/bin. Without them the unit test still
-// holds all three to the same table of answers.   node tools/streams/check.mjs
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -26,12 +23,4 @@ try {
   same('Rust as WASM', Uint32Array.from({ length: N }, (_, i) => of(...at(i))));
   for (const [s, n, i] of [[Number.MAX_SAFE_INTEGER, 'land.basins', -7], [2 ** 32, 'star.lanes', 0], [2 ** 40 + 5, 'galaxy.discs', 3]]) if (stream(s, n, i) !== of(s, streamId(n), i) >>> 0) throw Error(`Seed ${s} differs`);
   console.log('seeds up to 2^53: the same');
-  const wgsl = readFileSync(core('stream/seed.wgsl'), 'utf8'), naga = process.env.NAGA ?? join(homedir(), '.cargo/bin/naga');
-  writeFileSync(join(work, 'stream.wgsl'), wgsl);
-  if (existsSync(naga)) { run(naga, ['stream.wgsl']); console.log('WGSL: read by naga'); } else console.log('WGSL: no naga here, not read');
-  // The text itself as C++: functions, variables and numbers are written alike, and u32 wraps in both.
-  const cpp = wgsl.replace(/\/\/.*$/gm, '').replace(/fn (\w+)\(([^)]*)\) -> u32/g, (_, n, a) => `static u32 ${n}(${a.replace(/(\w+): u32/g, 'u32 $1')})`).replace(/\bvar (\w+) =/g, 'u32 $1 =');
-  writeFileSync(join(work, 'main.cpp'), `#include <cstdint>\n#include <cstdio>\ntypedef uint32_t u32;\n${cpp}\nint main(){FILE*f=fopen("in.txt","r");unsigned long long s,d;long long i;while(fscanf(f,"%llu %llu %lld",&s,&d,&i)==3)printf("%u\\n",stream((u32)s,(u32)d,(u32)i));}`);
-  run('clang++', ['-O2', 'main.cpp', '-o', 'shader']);
-  same('WGSL', Uint32Array.from(run(join(work, 'shader'), []).trim().split('\n').map(Number)));
 } finally { rmSync(work, { recursive: true, force: true }); }

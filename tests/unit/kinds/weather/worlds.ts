@@ -1,8 +1,8 @@
-import type { V3 } from '../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../src/core/light/sunlight';
 import { buildWorldClimate, type ClimateRecord } from '../../../../src/makers/land/climate';
 import { climateOverDryGround } from '../../../../src/kinds/planet/living/air/weather-climate';
 import { AMMONIA_VAPOUR, METHANE_VAPOUR, WATER_VAPOUR, type ClimateMean, type WeatherWorld } from '../../../../src/makers/weather';
-import { WORLDS } from '../../../../src/kinds/planet/living/record';
+import { WORLDS } from '../../../../src/engine/worlds/living/record';
 import { giantRecordOf } from '../../../../src/kinds/planet/giants/profile';
 import { CLIMATES } from '../../makers/land/climate/worlds';
 
@@ -15,8 +15,8 @@ export const TITAN: WeatherWorld = { ...EARTH, seed: 13, radiusM: 2.575e6, gravi
 export const JUPITER: WeatherWorld = { ...EARTH, seed: 5, radiusM: 7e7, gravityMS2: 24.79, sky: { ...EARTH.sky, yearS: 4332.6 * DAY, spinS: 35730, tiltRad: 0.0546 }, surfacePressurePa: 1e5,
   meanTemperatureK: 165, molarMassKg: 0.00222, heatCapacityJKgK: 12360, waterShare: 0, dustSupply: 0, giant: giantRecordOf({ ...WORLDS.giant, like: 'jupiter' }), vapour: AMMONIA_VAPOUR };
 
-const lands = (d: V3) => 900 * Math.sin(3 * d[0] + 1) * Math.cos(2.5 * d[1] - d[2]) - 500;
-const over = (r: ClimateRecord, heightM: (d: V3) => number) => climateOverDryGround(buildWorldClimate(r, heightM), heightM);
+const lands = (d: Vector3) => 900 * Math.sin(3 * d[0] + 1) * Math.cos(2.5 * d[1] - d[2]) - 500;
+const over = (r: ClimateRecord, heightM: (d: Vector3) => number) => climateOverDryGround(buildWorldClimate(r, heightM), heightM);
 export const earthClimate: ClimateMean = over(CLIMATES.terra, lands);
 export const marsClimate: ClimateMean = over(CLIMATES.thinAir, () => 0);
 export const noGround: ClimateMean = { sampleAt: () => { throw Error('no ground'); } };

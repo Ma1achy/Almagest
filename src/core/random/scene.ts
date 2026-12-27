@@ -1,5 +1,4 @@
 import { tape } from '../tape';
-// Small seeded draws for scene layout on the CPU.
 export function random(seed: number) {
   let s = seed>>>0;
   let n = 0;

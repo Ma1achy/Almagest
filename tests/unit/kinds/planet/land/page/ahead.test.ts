@@ -1,4 +1,3 @@
-// A still lake below hills (kinds/planet/land/page/about.wgsl, land_ahead): where rays off the water meet land, against the same rays walked in steps of a metre. The shader's own text runs in the wgsl_reflect interpreter.
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import aboutWgsl from '../../../../../../src/kinds/planet/land/page/about.wgsl?raw';
@@ -8,7 +7,6 @@ const R = 6371;
 const land = (x: number, y: number) => { const r = Math.hypot(x, y), a = Math.atan2(y, x), rise = Math.min(Math.max((r - 300) / 1500, 0), 1); return -8 + 8 * Math.min(r / 300, 1) + rise * rise * (3 - 2 * rise) * (320 + 140 * Math.sin(3 * a + r / 900) + 40 * Math.sin(11 * a + r / 150)); };
 const LAND = `fn formula(x: f32, y: f32) -> f32 { let r = length(vec2f(x, y)); let a = atan2(y, x); let rise = clamp((r - 300.0) / 1500.0, 0.0, 1.0);
   return -8.0 + 8.0 * min(r / 300.0, 1.0) + rise * rise * (3.0 - 2.0 * rise) * (320.0 + 140.0 * sin(3.0 * a + r / 900.0) + 40.0 * sin(11.0 * a + r / 150.0)); }`;
-/** m along the ground to where the ray is under the land; 0: never. */
 const walked = (x: number, y: number, round: number, slope: number) => { for (let D = 2; D < 12000; D += 1) if (D * slope + D * D / (2 * R * 1e3) < land(x + D * Math.cos(round), y + D * Math.sin(round))) return D; return 0; };
 
 describe('a lake below hills', () => {
@@ -42,7 +40,6 @@ ${code}
       if (share > .01 && share < .99) soft++;
       if (D && share > .5) { both++; off += Math.abs(far - D) / D; return; }
       if (!D && share <= .5) { none++; return; }
-      // On the wrong side: how far off is the true edge, as an angle?
       if (D) missed++; else extra++;
       let k = 1; while (k < 60 && !!walked(x, y, a, Math.max(s + (D ? 1 : -1) * k * .002, .001)) === !!D) k++;
       edge.push(k * .002 * 180 / Math.PI);

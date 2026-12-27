@@ -1,7 +1,4 @@
-/**
- * The widest guide: kinds of things that really exist, with what is known of them. The list is fixed. Texts and sources are in kinds.json:
- * [reading that teaches it, sentence, source]. All sources were seen as search results only, none in full (docs/field-guide.md, section 5).
- */
+// source: kinds.json (search-snippet summaries)
 import { type Guide, type Page, type Reading, VERSION } from '../record';
 import data from './kinds.json';
 type Row = [id: string, name: string, group: string, hint: string, rule?: Partial<Page['rule']>, moment?: [string, string]];
@@ -26,5 +23,4 @@ export function universeGuide(): Guide {
   const pages = ROWS.map(([id, name, group, hint, rule, moment], i): Page => ({ id: `u/${id}`, layer: 'universe', kind: 'kind', group, name, truth: 'known', facts: [], lines: FACTS[id]!.map(([needs, text, source]) => ({ needs, text, source })), rule: { across: 0.05, ...rule }, ...(moment && { moment: { doing: moment[0], say: moment[1] } }), hints: [hint], seed: { hi: 0x9a1de, lo: i + 1 } }));
   return { id: 'u', layer: 'universe', title: 'The universe', version: VERSION, seed: { hi: 0x9a1de, lo: 0 }, pages };
 }
-/** Which real kinds a star of `contents/stars.ts` is one of. */
 export const FAMILY_KIND: Readonly<Record<string, string>> = { 'great star': 'great-star', 'blue giant': 'blue-giant', giant: 'red-giant', 'white star': 'white-star', 'sunlike star': 'sunlike-star', 'red dwarf': 'red-dwarf', 'brown dwarf': 'brown-dwarf', 'black hole': 'black-hole', 'neutron star': 'neutron-star', 'white dwarf': 'white-dwarf', 'open cluster': 'open-cluster', 'globular cluster': 'globular-cluster', 'glowing nebula': 'glowing-nebula', 'planetary nebula': 'planetary-nebula', 'supernova remnant': 'supernova-remnant', 'dark nebula': 'dark-nebula' };

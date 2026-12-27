@@ -1,12 +1,3 @@
-/**
- * The camera origin as the shader's noise needs it: integer lattice cells
- * plus small remainders, computed in doubles (docs/nested-frames.md). The
- * march works on offsets from the origin; the noise address of a sample is
- * origin cell + (remainder + small offset), so it is the address of the
- * galaxy-frame point whatever the origin is. The lattice hash starts from a
- * sum linear in the cell (mod 2^32), so a cell travels as that one word.
- * Read by dust-field.wgsl (dust_anchor).
- */
 import { GAMER_BANDS, GAMER_K, GAMER_OFFSETS, GAMER_ROTATIONS, gamerCellHash, gamerFrequencies } from './gamer';
 
 type V = readonly [number, number, number];
@@ -27,16 +18,13 @@ export const DUST_ANCHOR_TURN = DUST_ANCHOR_FREQ + GAMER_BANDS;
 export const DUST_ANCHOR_OCTAVES = DUST_ANCHOR_TURN + 1;
 export const DUST_ANCHOR_SET = 1 + GAMER_K;
 export const DUST_ANCHOR_ROWS = DUST_ANCHOR_TURN + 2 * DUST_ANCHOR_SET;
-/** Shear of a named cloud's pattern over the disc's: clouds are younger than the eddies round them (vt-sample.wgsl VT_CLOUD_SHEAR) [assumed; 20 of 49 Myr when the disc's own was 2.4]. */
+// source: ESTIMATE, 20 of 49 Myr when disc was 2.4
 export const DUST_CLOUD_SHEAR = 0.4;
 
-/** The backtrace table of a system: 16 angles in sqrt(r / maxR), and the flow's sign. */
 export interface TurnTable { knots: ArrayLike<number>; winding: number; maxR: number }
 
-/** Bits a float row carries unchanged: no NaN, infinity or denormal. */
 const carries = (bits: number) => { const e = (bits >>> 23) & 255; return e > 0 && e < 255; };
 
-/** `field` is the DustFieldParams uniform (32 floats). Without a table the backtrace is zero at the origin's radius (hosts anchored at the centre). */
 export function dustAnchor(field: ArrayLike<number>, turns: TurnTable | null, origin: V): Float32Array {
   const out = new Float32Array(4 * DUST_ANCHOR_ROWS), bits = new Uint32Array(out.buffer);
   const top = field[0]!, ratio = field[1]!, shear = field[2]!, vertical = field[3]!;
@@ -62,7 +50,6 @@ export function dustAnchor(field: ArrayLike<number>, turns: TurnTable | null, or
       const R = GAMER_ROTATIONS[k]!, o = GAMER_OFFSETS[k]!, b = 4 * (DUST_ANCHOR_OCTAVES + first + k);
       const x = [0, 1, 2].map(i => (R[3 * i]! * q[0]! + R[3 * i + 1]! * q[1]! + R[3 * i + 2]! * q[2]!) * f + 17 * o[i]! + 31 * field[8 + i]!);
       const cell = x.map(Math.floor);
-      // A cell and its remainder split many ways: step back until the word is a normal float.
       let back = 0;
       while (!carries(gamerCellHash(cell[0]! - back, cell[1]!, cell[2]!))) back++;
       cell[0]! -= back;

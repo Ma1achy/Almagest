@@ -1,11 +1,10 @@
-// The seven numbers per direction of net.py maps(): skin, wall, tip, big | swall, tip2, small, on an octahedral map with a one-texel border.
-// seeds: big cells (direction, height), small cells (direction, owner), then the bend's waves (k, phase).
+// source: net.py maps() (7 channels on octahedral map)
 struct NetJob { n: u32, big: u32, small: u32, first: u32, a: f32, b: f32, full: f32, amp: f32, rows: u32, stride: u32 }
 @group(0) @binding(0) var<uniform> job: NetJob;
 @group(0) @binding(1) var<storage, read> seeds: array<vec4f>;
 @group(0) @binding(2) var<storage, read_write> cells: array<u32>;
 fn nb_dir(i: i32, j: i32) -> vec3f {
-  // net.py dirgrid; past an edge the map goes on at the mirrored place on the same edge.
+  // source: net.py dirgrid
   let n = i32(job.n);
   var a = i;
   var b = j;
@@ -17,7 +16,6 @@ fn nb_dir(i: i32, j: i32) -> vec3f {
   return normalize(vec3f(select(f, (1.0 - abs(f.yx)) * s, z < 0.0), z));
 }
 fn nb_wall(f: vec3f, own: vec3f, rival: vec3f) -> f32 { let g = rival - own; return -dot(g, f) / max(length(g), 1e-9); }
-// Keeps the four nearest: index and squared distance.
 fn nb_near(at: ptr<function, array<u32, 4>>, far: ptr<function, array<f32, 4>>, i: u32, d2: f32) {
   if (d2 >= (*far)[3]) { return; }
   var k = 3u;
@@ -29,7 +27,6 @@ fn nb_near(at: ptr<function, array<u32, 4>>, far: ptr<function, array<f32, 4>>, 
   let side = job.n + 2u;
   if (id.x >= side || id.y >= job.rows) { return; }
   let d = nb_dir(i32(id.x) - 1, i32(job.first + id.y) - 1);
-  // bend()
   let waves = job.big + job.small;
   var o = d;
   for (var m = 0u; m < 6u; m++) {
@@ -38,7 +35,6 @@ fn nb_near(at: ptr<function, array<u32, 4>>, far: ptr<function, array<f32, 4>>, 
     o += job.amp / (1.0 + 0.5 * f32(m)) * w;
   }
   let f = normalize(o);
-  // cells()
   var at = array<u32, 4>(0u, 0u, 0u, 0u);
   var far = array<f32, 4>(1e9, 1e9, 1e9, 1e9);
   for (var i = 0u; i < job.big; i++) { let e = seeds[i].xyz - f; nb_near(&at, &far, i, dot(e, e)); }
@@ -56,7 +52,6 @@ fn nb_near(at: ptr<function, array<u32, 4>>, far: ptr<function, array<f32, 4>>, 
   let v1 = max(min(v.x, v.y), min(max(v.x, v.y), v.z));
   let sw = select(9.0, v0, sfar[0] < 1e8);
   let sj = min(length(vec2f(sw, v1)), length(vec2f(sw, wall)));
-  // net()
   let hh = seeds[at[0]].w;
   let skin = 1.0 + 0.40 * job.full * (1.0 - 2.0 * exp(-wall / (0.16 * job.a))) * (1.0 + 0.5 * hh) + 0.10 * job.full * (1.0 - 2.0 * exp(-min(sw, 1.0) / (0.16 * job.b)));
   let big = exp(-pow(joint / (0.13 * job.a), 1.3));

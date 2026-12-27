@@ -1,6 +1,3 @@
-// Minimal host for neb-fields.wgsl: evaluates the composition and nebular
-// field functions at given states (tests, and the reference binding layout
-// for the fill and the march).
 // #import ./fields.wgsl
 
 struct NebFrame {
@@ -10,7 +7,6 @@ struct NebFrame {
 @group(0) @binding(0) var<storage, read> vt_comp: array<vec4f>;
 @group(0) @binding(1) var<storage, read> vt_neb: array<vec4f>;
 @group(0) @binding(2) var<uniform> u_neb: NebFrame;
-// The per-system smooth H II / DIG state (log U, age; log U, age).
 @group(0) @binding(5) var<uniform> probe_hii: vec4f;
 // x total 12 + log O/H, y F*, z age (yr), w log U.
 @group(0) @binding(3) var<storage, read> probe_in: array<vec4f>;

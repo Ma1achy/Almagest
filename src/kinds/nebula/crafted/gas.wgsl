@@ -51,7 +51,6 @@ fn crf_density(at: u32, ids: u32, p: vec3f, width: f32) -> CrfSample {
     let A = vt_stir(u, 0.0);
     var push = form.x * A.xyz;
     var lg = c0 * A.w - 0.5 * c0 * c0;
-    // Folds finer than the pixel only blur the edge.
     let fine = 1.0 - smoothstep(0.15, 0.6, width * CRF_FINER * 3.0 / place.w);
     if (fine > 0.0) {
       let B = vt_stir(u * CRF_FINER + vec3f(0.37, 0.11, 0.73), 0.0);

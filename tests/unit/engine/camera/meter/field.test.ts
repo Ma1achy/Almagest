@@ -4,8 +4,6 @@ import shader from '../../../../../src/engine/camera/meter/auto-exposure-hist.wg
 import bins from '../../../../../src/engine/camera/meter/bins.wgsl?raw';
 import { AUTO_EXPOSURE_MIN_LOG2 } from '../../../../../src/engine/camera/optics';
 
-// Exercise the shader's single-frame field reduction. Serialize the 4x4
-// block contributions here so the interpreter needs no workgroup atomics.
 function fieldMean(samples: number[]) {
   const code = `
     const AUTO_EXPOSURE_MIN_LOG2 = ${AUTO_EXPOSURE_MIN_LOG2}.0;
@@ -33,7 +31,6 @@ function fieldMean(samples: number[]) {
 }
 
 it('meters extended light in linear flux and retains the area of a dark lane', () => {
-  // 100 equal-area blocks. Trim two at each end, including the isolated star.
   const samples = [...Array(50).fill(0), ...Array(49).fill(8), 65536];
   expect(fieldMean(samples)).toBeCloseTo(4,5);
   expect(fieldMean(samples.reverse())).toBeCloseTo(4,5);

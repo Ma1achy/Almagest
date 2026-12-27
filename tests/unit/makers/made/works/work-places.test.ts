@@ -1,4 +1,3 @@
-/** The old pictures of buildings as places of the engine: their land levelled under the walls, their things where the maker put them, every material with its law. */
 import { country } from '../../../../../src/makers/made/living-places/land.ts';
 import { expect, it } from 'vitest';
 import { broadAt, fullAt } from '../../../../../src/makers/ground/makers';

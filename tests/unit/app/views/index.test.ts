@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { viewKey } from '../../../../src/app/views/key';
 import { bareView, notInYet, viewCards, viewOptions } from '../../../../src/app/views/cards';
-import { viewByName, views } from '../../../../src/engine/debug-views';
-import { selectedView, selectView, type ViewHost } from '../../../../src/engine/view-choice';
+import { viewByName, views } from '../../../../src/engine/views/debug/views';
+import { selectedView, selectView, type ViewHost } from '../../../../src/engine/views/view-choice';
 import { DEBUG } from '../../../../src/engine/config/debug-overlay';
 
 it('offers every view of the one list, those it cannot draw as not in yet', () => {

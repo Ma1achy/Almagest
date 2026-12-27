@@ -2,18 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { atTime, period, through, type Elements, type State } from '../../../src/journey/orbits/conic';
 import { along, curve, gazeAt, paceAt, watch, watchAt, type Burn, type Ground, type Journey } from '../../../src/journey/record';
 import { System, type World } from '../../../src/journey/system';
-import { add, atan2, cross, dot, facing, len, qangle, rotate, scale, sub, type V3 } from '../../../src/journey/orbits/vec';
+import { add, atan2, cross, dot, facing, len, qangle, rotate, scale, sub, type Vector3 } from '../../../src/journey/orbits/vec';
 
 const MU = 3.986004418e14;
 const world: World = { id: 'w', name: 'W', kind: 'planet', parent: null, mu: MU, radius: 6.371e6, reach: 9e8, pole: [0.3, 0.1, 0.9], day: 86164 };
 const sys = new System([world]);
-/** Speed from places, to hold against the speed a mover gives. */
 const slope = (f: (t: number) => State, t: number, h: number) => scale(add(sub(scale(f(t + h).r, 8), scale(f(t - h).r, 8)), sub(f(t + 2 * h).r, f(t - 2 * h).r), -1), 1 / (12 * h));
 
 describe('turns and angles', () => {
   it('atan2 matches Math', () => { for (let i = 0; i < 2000; i++) { const y = Math.sin(i * 1.7) * 10 ** ((i % 13) - 6), x = Math.cos(i * 2.3); expect(Math.abs(atan2(y, x) - Math.atan2(y, x))).toBeLessThan(2e-15); } });
   it('facing looks ahead with its top up', () => {
-    for (let i = 0; i < 200; i++) { const a: V3 = [Math.sin(i), Math.cos(i * 1.3), Math.sin(i * 0.7 + 1)], q = facing(a, [0, 0, 1]); expect(len(sub(rotate(q, [0, 0, -1]), scale(a, 1 / len(a))))).toBeLessThan(1e-14); expect(rotate(q, [0, 1, 0])[2]).toBeGreaterThan(0); }
+    for (let i = 0; i < 200; i++) { const a: Vector3 = [Math.sin(i), Math.cos(i * 1.3), Math.sin(i * 0.7 + 1)], q = facing(a, [0, 0, 1]); expect(len(sub(rotate(q, [0, 0, -1]), scale(a, 1 / len(a))))).toBeLessThan(1e-14); expect(rotate(q, [0, 1, 0])[2]).toBeGreaterThan(0); }
   });
 });
 describe('conics', () => {

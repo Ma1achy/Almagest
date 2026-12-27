@@ -60,7 +60,6 @@ it('uses the benchmark star with its own age and light, enters a turning ground 
   trip.go(findPlace('ground').where.body!);
   expect(trip.land).toBeDefined();
   const steer = new BareSteer(session as unknown as BareSession);
-  /** The hands rest; the page's steps go on. */
   const wait = (seconds: number) => { for (let i = 0; i < seconds * 120; i++) steer.step(STILL, 1 / 120); };
   expect(steer.land()).toBe(true);
   wait(30);

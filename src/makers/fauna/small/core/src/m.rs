@@ -1,4 +1,3 @@
-// Small vector maths, random numbers and value noise.
 use std::ops::*;
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct V(pub f32, pub f32, pub f32);
@@ -23,15 +22,12 @@ impl V {
 #[inline(always)] pub fn mix(a: V, b: V, t: f32) -> V { a * (1.0 - t) + b * t }
 #[inline(always)] pub fn sat(x: f32) -> f32 { x.max(0.0).min(1.0) }
 #[inline(always)] pub fn smooth(a: f32, b: f32, x: f32) -> f32 { let t = sat((x - a) / (b - a)); t * t * (3.0 - 2.0 * t) }
-/// Two unit vectors square to n.
 #[inline(always)] pub fn basis(n: V) -> (V, V) { let s = if n.2 >= 0.0 { 1.0 } else { -1.0 }; let a = -1.0 / (s + n.2); let b = n.0 * n.1 * a; (V(1.0 + s * n.0 * n.0 * a, s * b, -s * n.0), V(b, s + n.1 * n.1 * a, -n.1)) }
-/// Rows of a 3 x 4 matrix.
 #[derive(Clone, Copy, Debug)]
 pub struct M(pub [f32; 12]);
 impl M {
     #[inline(always)] pub fn pt(&self, p: V) -> V { let m = &self.0; V(m[0] * p.0 + m[1] * p.1 + m[2] * p.2 + m[3], m[4] * p.0 + m[5] * p.1 + m[6] * p.2 + m[7], m[8] * p.0 + m[9] * p.1 + m[10] * p.2 + m[11]) }
     #[inline(always)] pub fn dir(&self, p: V) -> V { let m = &self.0; V(m[0] * p.0 + m[1] * p.1 + m[2] * p.2, m[4] * p.0 + m[5] * p.1 + m[6] * p.2, m[8] * p.0 + m[9] * p.1 + m[10] * p.2) }
-    /// Transposed 3 x 3 part: takes normals back when self is the inverse.
     #[inline(always)] pub fn tdir(&self, p: V) -> V { let m = &self.0; V(m[0] * p.0 + m[4] * p.1 + m[8] * p.2, m[1] * p.0 + m[5] * p.1 + m[9] * p.2, m[2] * p.0 + m[6] * p.1 + m[10] * p.2) }
     pub fn inv(&self) -> M {
         let m = &self.0; let (a, b, c) = (V(m[0], m[4], m[8]), V(m[1], m[5], m[9]), V(m[2], m[6], m[10])); let bc = b.cross(c); let d = 1.0 / a.dot(bc); let (r0, r1, r2) = (bc * d, c.cross(a) * d, a.cross(b) * d); let t = V(m[3], m[7], m[11]);
@@ -52,7 +48,6 @@ pub fn noise(p: V) -> f32 {
 pub fn fbm(mut p: V, n: i32) -> f32 { let (mut a, mut s) = (0.5, 0.0); for _ in 0..n { s += a * noise(p); a *= 0.5; p = V(p.0 * 1.6 + p.1 * 1.2 + 3.7, p.1 * 1.6 - p.0 * 1.2 + 1.3, p.2 * 2.0 + 5.1); } s }
 pub const X: V = V(1.0, 0.0, 0.0); pub const Y: V = V(0.0, 1.0, 0.0); pub const Z: V = V(0.0, 0.0, 1.0); pub const O: V = V(0.0, 0.0, 0.0);
 impl V { #[inline(always)] pub fn max3(self) -> f32 { self.0.max(self.1).max(self.2) } pub fn off(self, n: V) -> V { self - n * self.dot(n) } pub fn pow(self, k: f32) -> V { V(self.0.powf(k), self.1.powf(k), self.2.powf(k)) } pub fn sqrt(self) -> V { V(self.0.max(0.0).sqrt(), self.1.max(0.0).sqrt(), self.2.max(0.0).sqrt()) } }
-/// v turned about unit k by a.
 pub fn turn(v: V, k: V, a: f32) -> V { let (s, c) = a.sin_cos(); v * c + k.cross(v) * s + k * (k.dot(v) * (1.0 - c)) }
 pub fn lerp(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
 /// Value of an evenly spaced list at 0..1, smooth, never past its neighbours by much.
@@ -64,7 +59,6 @@ impl M {
     pub fn at(o: V) -> M { M::cols(X, Y, Z, o) }
     pub fn turn(k: V, a: f32) -> M { let k = k.unit(); M::cols(turn(X, k, a), turn(Y, k, a), turn(Z, k, a), O) }
     pub fn size(s: f32) -> M { M::cols(X * s, Y * s, Z * s, O) }
-    /// Forward (x) along f, up as near u as may be.
     pub fn look(o: V, f: V, u: V) -> M { let f = f.unit(); let mut y = u.cross(f); if y.len() < 1e-5 { y = if f.0.abs() < 0.9 { X.cross(f) } else { Y.cross(f) }; } let y = y.unit(); M::cols(f, y, f.cross(y), o) }
     pub fn org(&self) -> V { V(self.0[3], self.0[7], self.0[11]) }
 }

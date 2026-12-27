@@ -1,23 +1,21 @@
-// Whole-weather's layers of cloud at a point: `Sheet::at` of core/src/shapes.rs with its pages, step by step. Follows field.wgsl, whose noise it uses. Lengths in km; q: east, north and height from the place the sky is of.
+// source: core/src/shapes.rs (Sheet::at); km
 // The patterns have drifted tens of thousands of km. Where the eye stands in each is worked out beforehand (kinds/weather/layers.ts): `*_at` are places in cells there, whole repeats left out, w: cells a km.
-// Not here: layers of threads and plates over hills, which have no page, and pouches, which none of these has.
 const LAYERS = 5u;
 const RING = 1152;
 struct Layer {
-  body: vec4f,                 // foot, top, extinction, share of crystals
-  kind: vec4f,                 // width of a cell, how lumpy, how frayed, 1: it is there
-  fall: vec4f,                 // how deep its ice falls, how far the wind takes it, east and north; how much is eaten by holes
-  span: vec4f,                 // it may stand between these heights; heights that its page counts from and over
-  roll: vec4f,                 // breaking waves: length, height; the way across them
+  body: vec4f,
+  kind: vec4f,
+  fall: vec4f,
+  span: vec4f,
+  roll: vec4f,
   roll_at: vec4f,              // x: the eye's place in them, waves; y: hours of the pattern
-  hole_at: vec4f,              // the eye's place in the lattice of holes, within its square
-  hole_in: vec4i,              // that square; seed
-  fine_at: array<vec4f, 6>,    // of the grain, each finer than the one before
+  hole_at: vec4f,
+  hole_in: vec4i,
+  fine_at: array<vec4f, 6>,
   wave_at: vec4f, ice_at: vec4f, thin_at: vec4f, bite_at: vec4f, haul_at: vec4f, hair_at: vec4f,
 }
 struct Whole { layers: array<Layer, LAYERS> }
 @group(0) @binding(14) var<uniform> whole: Whole;
-// Three rings a layer, 1152 a side (core/src/door.rs whole_page): foot and top with four bits of how far inside; its other eight and the cell's height.
 @group(0) @binding(15) var t_plan: texture_2d_array<u32>;
 @group(0) @binding(16) var t_plan_rest: texture_2d_array<u32>;
 struct Seen { drops: f32, ice: f32, way: f32 }   // extinctions, 1/km; how far it is surely clear, or nothing changes
@@ -28,7 +26,6 @@ fn plan_texel(n: u32, ring: i32, i: vec2i) -> vec4f {
   let z = whole.layers[n].span.z + vec2f(a & vec2u(16383u)) / 16383.0 * whole.layers[n].span.w;
   return vec4f(z, f32((a.x >> 14u) | ((a.y >> 14u) << 2u) | ((b & 255u) << 4u)) / 4095.0 * 4.0 - 1.5, f32(b >> 8u) / 255.0);
 }
-// Foot, top, how far inside, the cell's height there. Past the widest ring: open sky.
 fn plan_at(n: u32, x: vec2f, foot: f32) -> vec4f {
   let m = max(abs(x.x), abs(x.y));
   for (var ring = select(select(0, 1, foot > 0.05), 2, foot > 0.2); ring < 3; ring++) {
@@ -38,7 +35,6 @@ fn plan_at(n: u32, x: vec2f, foot: f32) -> vec4f {
   }
   return vec4f(whole.layers[n].body.xy, -1.5, 0.0);
 }
-// The top wound round rolls that lie across the shear: a new top, and how much of it counts.
 fn plan_curl(n: u32, q: vec3f, top: f32, foot: f32) -> vec2f {
   let L = whole.layers[n]; let w = blown(L.wave_at, vec3f(q.xy, 0.0)); let on = sm(-0.35, 0.35, w.y + 0.25); if (on <= 0.0 || seen_at(L.roll.x, foot) <= 0.0) { return vec2f(top, 0.0); }
   let u = L.roll_at.x + dot(q.xy, L.roll.zw) / L.roll.x + 0.35 * w.z; let p = vec2f((u - floor(u) - 0.5) * 2.5, (q.z - top - 0.15 * L.roll.y) / max(L.roll.y, 0.02));
@@ -46,7 +42,6 @@ fn plan_curl(n: u32, q: vec3f, top: f32, foot: f32) -> vec2f {
   return vec2f(q.z - (k + 0.12) * L.roll.y * 0.8 + 0.42 * cos(6.2831853 * u) * L.roll.y * 0.35, on);
 }
 struct Eaten { left: f32, ice: f32 }
-// A hole that a freezing spot has eaten: the drops give their water to a few crystals, which fall out of the middle.
 fn plan_hole(n: u32, q: vec3f, top: f32, foot: f32) -> Eaten {
   let L = whole.layers[n]; let u = L.hole_at.xy + q.xy / 34.0; let i = vec2i(floor(u)) + L.hole_in.xy; let turn = L.roll_at.y / 1.6 + 0.37 * f32(i.x + 3 * i.y); let slot = i32(floor(turn)) * 8; let seed = 83u + u32(L.hole_in.z);
   var h: array<f32, 6>; for (var k = 0; k < 6; k++) { h[k] = f32(hash(i.x, i.y, slot + k, seed) & 0xffffu) / 65536.0; }
@@ -77,7 +72,6 @@ fn layer_at(n: u32, q: vec3f, foot: f32) -> Seen {
       let v = L.body.z * e * wet * thin * mix(1.0, 0.7 + 0.6 * a.w, 0.5 * lumpy) * left; o.drops += v * (1.0 - ice); o.ice += v * ice;
     }
   }
-  // What falls out of it, bent back by the wind as it sinks slower and slower.
   if (L.fall.x > 0.05 && q.z < a.x + 0.1 * deep) {
     let t = max(L.body.x + 0.2 * deep - q.z, 0.0) / L.fall.x;
     if (t < 1.1) {

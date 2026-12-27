@@ -8,16 +8,15 @@
  */
 import { SUBSTANCES } from '../surface/substances';
 import { substanceFloats } from '../table';
-import { NONE, type Matter, type Substance, type V3 } from '../../../core/matter/types';
+import { NONE, type Matter, type Substance, type Vector3 } from '../../../core/matter/types';
 import type { Bands } from '../../../core/light/bands';
 
 type Light = [number, number, number];
-export interface Skin { n: V3; rough: number; sent: Light; front: number; mirror: Light; open: number; warm: Light; clear: number; through: Light }
+export interface Skin { n: Vector3; rough: number; sent: Light; front: number; mirror: Light; open: number; warm: Light; clear: number; through: Light }
 const WATER_INDEX = 1.33, LEAST_ROUGH = 0.02;
 const each = (f: (c: 0 | 1 | 2) => number): Light => [f(0), f(1), f(2)];
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const unit = (x: number) => Math.min(Math.max(x, 0), 1);
-const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const mirrorFront = (index: number) => ((index - 1) / (index + 1)) ** 2;
 const first = (v: readonly number[], at: number): Light => [v[at]!, v[at + 1]!, v[at + 2]!];
 
@@ -49,24 +48,3 @@ export function matterSkin(m: Matter, bands: Bands, substances: readonly Substan
   return { n: m.n, rough: Math.min(Math.max(m.rough * (1 - 0.7 * wet), LEAST_ROUGH), 1), sent: each(c => unit(seen[c])), front: mix(front, clear * mirrorFront(WATER_INDEX), wet),
     mirror: each(c => Math.min(mirror[c], metal)), open: unit(m.open), warm: each(c => unit(warm[c] + sent[c] - seen[c])), clear, through: each(c => Math.min(Math.max(through[c], 0), Math.max(1 - seen[c], 0))) };
 }
-
-const grow = (cosine: number) => (1 - unit(cosine)) ** 5;
-const glass = (s: Skin, cosine: number) => s.front + (s.clear - s.front) * grow(cosine);
-const metalAt = (s: Skin, c: 0 | 1 | 2, cosine: number) => s.mirror[c] + (1 - s.clear - s.mirror[c]) * grow(cosine);
-const past = (s: Skin, cosine: number) => 1 - glass(s, cosine) / Math.max(s.clear, 1e-3);
-
-export function matterSun(s: Skin, to: V3, width: number, out: V3): Light {
-  const l = dot(s.n, to), v = Math.max(dot(s.n, out), 1e-3);
-  if (l <= 0) return each(c => s.through[c] * past(s, -l) * past(s, v) * -l / Math.PI);
-  const a2 = Math.min(s.rough + 0.5 * width, 1) ** 2, h = each(i => to[i] + out[i]), len = Math.hypot(...h);
-  const nh = unit(dot(s.n, h) / len), d = nh * nh * (a2 - 1) + 1, spread = a2 / (Math.PI * d * d), hv = dot(h, out) / len;
-  const hidden = 0.5 / (l * Math.sqrt(v * v * (1 - a2) + a2) + v * Math.sqrt(l * l * (1 - a2) + a2));
-  return each(c => (s.sent[c] * past(s, l) * past(s, v) / Math.PI + (metalAt(s, c, hv) + glass(s, hv)) * spread * hidden) * l);
-}
-
-export function matterSky(s: Skin, light: V3, out: V3): Light {
-  const v = dot(s.n, out);
-  return each(c => light[c] * s.open / Math.PI * (s.sent[c] * past(s, v) + metalAt(s, c, v) + glass(s, v)));
-}
-/** Of an even sky that gives `light` on the far side of a thin thing. */
-export const matterSkyBehind = (s: Skin, light: V3, out: V3): Light => each(c => light[c] * s.open / Math.PI * s.through[c] * past(s, dot(s.n, out)));

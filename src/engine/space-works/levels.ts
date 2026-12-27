@@ -10,9 +10,9 @@ import {
   type WorkPartKind,
 } from '../../makers/space-works';
 import { places, turnOf } from '../../universe/systems/orbits/orbit';
-import { bodyOf, type StarSystem, type V3 } from '../../universe/systems/record';
+import { bodyOf, type StarSystem, type Vector3 } from '../../universe/systems/record';
 import { Shape, type FlatPoint, type FlatScene } from '../debug-picture/scene';
-import type { Cell, Extent, Eye, WorldLevel } from '../world-level';
+import type { Cell, Extent, Eye, WorldLevel } from '../level/world';
 
 export interface SpaceWorksCostReport {
   readonly itemsByLevel: Readonly<Record<string, number>>;
@@ -96,7 +96,7 @@ function metresPerFrameUnit(frame: Frame): number {
   return frame.unitPc * 3.0856775814913673e16;
 }
 
-function toFramePoint(posM: V3, scaleM: number): FlatPoint {
+function toFramePoint(posM: Vector3, scaleM: number): FlatPoint {
   return [posM[0] / scaleM, posM[1] / scaleM, posM[2] / scaleM];
 }
 
@@ -113,8 +113,8 @@ function distM(a: readonly [number, number, number], b: readonly [number, number
 function drawAxisBox(
   scene: FlatScene,
   frameIdx: number,
-  centerM: V3,
-  boxM: V3,
+  centerM: Vector3,
+  boxM: Vector3,
   scaleM: number,
   colour: number,
   solidFaces: boolean,
@@ -165,7 +165,7 @@ function drawAxisBox(
 function drawInclinedCircle(
   scene: FlatScene,
   frameIdx: number,
-  centerM: V3,
+  centerM: Vector3,
   radiusM: number,
   incRad: number,
   nodeRad: number,
@@ -308,7 +308,7 @@ export function makeSpaceWorksLevels(
         if (!host) continue;
         const centerM = bodyPositions.get(host.id) ?? [0, 0, 0];
         const axes = turnOf(context.system, host, context.works.moment);
-        const worldDir: V3 = [
+        const worldDir: Vector3 = [
           axes[0][0] * slot.dir[0] + axes[1][0] * slot.dir[1] + axes[2][0] * slot.dir[2],
           axes[0][1] * slot.dir[0] + axes[1][1] * slot.dir[1] + axes[2][1] * slot.dir[2],
           axes[0][2] * slot.dir[0] + axes[1][2] * slot.dir[1] + axes[2][2] * slot.dir[2],
@@ -492,7 +492,7 @@ export function makeSpaceWorksLevels(
       const partById = new Map<string, WorkPart>(activeParts.map(p => [p.id, p]));
 
       for (const part of activeParts) {
-        const partCenterM: V3 = [
+        const partCenterM: Vector3 = [
           originM[0] + part.offsetM[0],
           originM[1] + part.offsetM[1],
           originM[2] + part.offsetM[2],
@@ -505,7 +505,7 @@ export function makeSpaceWorksLevels(
         for (const joint of part.joints) {
           const other = partById.get(joint.toPartId);
           if (other) {
-            const otherCenterM: V3 = [
+            const otherCenterM: Vector3 = [
               originM[0] + other.offsetM[0],
               originM[1] + other.offsetM[1],
               originM[2] + other.offsetM[2],

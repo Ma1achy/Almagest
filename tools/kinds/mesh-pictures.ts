@@ -1,10 +1,10 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Made } from '../../src/engine/kind';
+import type { Made } from '../../src/engine/things/kind';
 import { drawBunches } from '../../src/engine/surface/bunches';
 import { measuredM, projection, type Surface } from '../../src/engine/surface/measure';
 import { facesOf } from '../../src/engine/solid/bodies';
-import type { V3 } from '../../src/engine/solid/vec';
+import type { Vector3 } from '../../src/engine/solid/vec';
 import { png } from '../observe/png';
 
 interface Column { errorM: number; draw: (draw: (m: Surface) => void) => void }
@@ -15,7 +15,7 @@ export function switchSize(widthM: number, pixelM: number) {
   return { side, zoom: Math.max(1, Math.floor(cell / side)), shrink: Math.ceil(side / cell) };
 }
 
-function sheet(out: string, name: string, columns: Column[], centreM: V3, widthM: number, axis: number) {
+function sheet(out: string, name: string, columns: Column[], centreM: Vector3, widthM: number, axis: number) {
   mkdirSync(out, { recursive: true });
   const width = (cell + 2) * columns.length, height = 3 * (cell + 2);
   const rgb = new Uint8Array(width * height * 3).fill(255);

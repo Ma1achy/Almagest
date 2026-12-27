@@ -3,13 +3,10 @@
 import { expect } from 'vitest';
 import { filmMoment, steps, YEAR_S, type Moment } from '../../../../src/universe/time/clock';
 
-/** One page of a kind: asked for a moment, it gives everything that exists then. It may keep what it likes from before. */
 export interface Page { at(t: Moment): unknown }
-/** Near now, a billion years back and a billion ahead; off the round seconds. */
 export const MOMENTS: Moment[] = [0.37, -1e9 * YEAR_S - 12345.678, 1e9 * YEAR_S + 98765.4321].map(steps);
 
 const plain = (x: unknown) => JSON.stringify(x, (_, v) => typeof v === 'bigint' ? `${v}n` : ArrayBuffer.isView(v) ? Array.from(v as Float64Array) : typeof v === 'number' && !Number.isFinite(v) ? `${v}` : Object.is(v, -0) ? '-0' : v);
-/** frameS: world seconds that pass in a frame while this kind is watched. */
 export function sameMoment(open: () => Page, frameS: number, frames = 600, moments = MOMENTS) {
   for (const t of moments) {
     const jump = (from: Moment[]) => { const p = open(); for (const f of from) p.at(f); return plain(p.at(t)); };

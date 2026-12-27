@@ -1,5 +1,4 @@
-// Skins of built things (cloud/buildings 18d744f11, living-ground/draw built.rs, the same file on cloud/architecture and cloud/settlements), line by line. Kind 20 is its kind 6, 21 a pane (7),
-// 22 a lamp (5). By `vein`: 0 stone, 1 brick, 2 plaster or lime wash, 3 wood (grain along uv.y, m), 4 straw and reed, 5 painted or rusting metal, 6 cast concrete, 7 cloth.
+// source: cloud/buildings 18d744f11 built.rs (kinds 20-22; vein 0-7, wood uv.y in m)
 // nv: width of its largest marks, m; spot: how strong they are. p: metres on the building's axes; ng: the face; px: metres a pixel covers.
 fn built_seen(l: f32, px: f32) -> f32 { return old_smooth(0.7, 0.25, px / l); }
 fn built_stone(q: vec3f, l: f32, px: f32) -> f32 {
@@ -108,7 +107,6 @@ fn built_dress(m: OldMat, col: vec3f, open: f32, uv: vec2f, p: vec3f, ng: vec3f,
   }
   return Dressed(refl, m.tran * col, n, rough);
 }
-// Rain and snow of the old picture (draw/main.rs, weather and the end of dress), kept where a lamp has its light: emit.x how wet, emit.y how much snow.
 fn built_weathered(m: OldMat, d: Dressed, p: vec3f, ng: vec3f) -> Dressed {
   var o = d;
   let wet = m.emit.x;
@@ -131,11 +129,9 @@ fn built_weathered(m: OldMat, d: Dressed, p: vec3f, ng: vec3f) -> Dressed {
   return o;
 }
 fn built_pane_h(p: vec3f) -> f32 { return old_noise(p * 5.0) + 0.35 * old_noise(p * 17.0); }
-// `open` comes halved: the makers go to 2, a corner keeps 1.
 fn built_matter(m: OldMat, col: vec3f, open: f32, uv: vec2f, p: vec3f, ng: vec3f, px: f32) -> Matter {
   if (m.kind == 22u) { return old_matter(m, Dressed(vec3f(0.0), vec3f(0.0), ng, 1.0), m.refl * col); }
   if (m.kind == 23u) {
-    // Water at a level of its own: its bed is out of sight, what is seen is the sky in it and a little light from below.
     let at = old_basis(ng);
     let n = normalize(ng + (at.a * old_noise(p * 1.7) + at.b * old_noise(p * 1.7 + 5.3)) * (0.5 * m.bump * built_seen(0.6, px)));
     var out = old_matter(m, Dressed(vec3f(0.006, 0.009, 0.007) * col, vec3f(0.0), n, 0.05), vec3f(0.0));

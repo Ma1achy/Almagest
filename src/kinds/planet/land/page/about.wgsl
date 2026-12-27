@@ -1,21 +1,14 @@
-// What a place on the ground has of the sky, and of the light that the land about it sends on. The land is looked at six ways round, at distances
-// that grow, each on ground averaged as widely: up to its edge a way shows land, over it sky. Land gives what falls on it there: of a sun only where that sun
-// reaches it, so shade gives nothing on, and in the colour it has there. Light that goes about between walls is summed whole. Follows on land.wgsl.
-// COUNTS a pixel, at most: 60 heights of one level; and for each way that shows land one look at its colour (2 reads) and for each sun two places asked, of a sun view, or without one by 4 heights each.
 const ABOUT_WAYS = 6u;
 const ABOUT_LOOKS = 10u;
 const ABOUT_FIRST = 1.0e-3;    // km; the next is ABOUT_GROWS times as far, the last 512 m
 const ABOUT_GROWS = 2.0;
-const ABOUT_SUNS = 2u;         // land gives on the light of the first two alone
-// near: 0 where the picture is too coarse for any of it, and nothing was looked at. sun: for one unit of a sun's light on a face turned to it; back: for one unit of light that falls on all of it.
+const ABOUT_SUNS = 2u;
 struct About { near: f32, sky: f32, sun: array<vec3f, ABOUT_SUNS>, back: vec3f }
 
-// Light on a face from a wedge of heights t0 to t1 one way round, for one unit of radiance and of angle round: a, b its normal's part up and along that way.
 fn about_wedge(a: f32, b: f32, t0: f32, t1: f32) -> f32 {
   let s0 = sin(t0); let s1 = sin(t1);
   return 0.5 * (a * (s1 * s1 - s0 * s0) + b * (t1 - t0 + s1 * cos(t1) - s0 * cos(t0)));
 }
-// Share sent back in the bands, of one level's page: as land_lie has it, without the rest that it reads.
 fn land_colour(off: vec3f, level: f32) -> vec3f {
   let s = page_spot(face_spot(off), u32(level));
   let share = read_page(land_share, s, s.node);
@@ -25,7 +18,7 @@ fn land_colour(off: vec3f, level: f32) -> vec3f {
   let rest = max(1.0 - fifth - dot(share, vec4f(1.0)), 0.0);
   let last = (pages.heads[s.page].name >> 16u) & 255u;
   var o = fifth * lands.bodies[ground].soils[last].sent;
-  var second = select(0.0, fifth, last == 1u) + rest * pages.heads[s.page].rest[0].y;   // of the second soil, sandstone
+  var second = select(0.0, fifth, last == 1u) + rest * pages.heads[s.page].rest[0].y;
   for (var k = 0u; k < 4u; k++) {
     if (share[k] <= 0.0) { continue; }
     let soil = ((names >> (8u * k)) & 255u) - 1u;
@@ -37,7 +30,7 @@ fn land_colour(off: vec3f, level: f32) -> vec3f {
   return o;
 }
 // Does sun k (unit, ground axes) reach the land at this place, h high, looked at `wide` km across? 0 to 1.
-const ABOUT_FINE = 0.15;       // a look that far off is on ground averaged over this part of it
+const ABOUT_FINE = 0.15;
 fn about_lit(body: u32, k: u32, off: vec3f, h: f32, sun: vec3f, wide: f32) -> f32 {
   // #place about_sun
   let R = lands.bodies[ground].radius;
@@ -64,7 +57,6 @@ fn land_about(body: u32, p: vec3f, off: vec3f, h: f32, n: vec3f, suns: array<vec
   o.near = smoothstep(0.5, 2.0, last / texel);
   if (o.near <= 0.0) { return o; }
   let front = face_spot(off).front;
-  // Fixed to the ground, not to the eye.
   let e1 = normalize(cross(p, vec3f(0.36, 0.48, 0.8)));
   let e2 = cross(p, e1);
   let a = dot(n, p);
@@ -77,8 +69,7 @@ fn land_about(body: u32, p: vec3f, off: vec3f, h: f32, n: vec3f, suns: array<vec
     var top = foot;
     var D = ABOUT_FIRST;
     var before = vec2f(0.0, h);
-    var most = vec2f(0.0);     // the piece that gives most: its share, how far
-    // Of each sun: what falls on all pieces, and the two that have most of it: how much, how far, how high.
+    var most = vec2f(0.0);
     var falls = vec2f(0.0);
     var one: array<vec3f, ABOUT_SUNS>;
     var two: array<vec3f, ABOUT_SUNS>;
@@ -109,13 +100,11 @@ fn land_about(body: u32, p: vec3f, off: vec3f, h: f32, n: vec3f, suns: array<vec
     sky += open;
     if (all - open < 0.004 || most.x <= 0.0) { continue; }
     let place = off + way * (most.y / lands.bodies[ground].radius);
-    // No ground gives on all it gets: a painted one may say so, and light that goes about for ever has no sum (about_light).
     let sent = clamp(land_colour(place, floor(land_level(max(0.2 * most.y, texel), front))), vec3f(0.0), vec3f(0.97)) * (2.0 / f32(ABOUT_WAYS));
     o.back += (all - open) * sent;
     for (var k = 0u; k < min(view.sources, ABOUT_SUNS); k++) {
       if (falls[k] <= 0.002) { continue; }
       var lit = 0.0;
-      // Asked in one place: a compiler makes a function anew wherever it is called.
       for (var q = 0u; q < 2u; q++) {
         let piece = select(two[k], one[k], q == 0u);
         if (piece.x > 0.0) { lit += piece.x * about_lit(body, k, off + way * (piece.y / lands.bodies[ground].radius), piece.z, suns[k], max(ABOUT_FINE * piece.y, texel)); }
@@ -126,16 +115,13 @@ fn land_about(body: u32, p: vec3f, off: vec3f, h: f32, n: vec3f, suns: array<vec
   o.sky = mix(o.sky, clamp(sky * 2.0 / f32(ABOUT_WAYS), 0.0, 1.0), o.near);
   return o;
 }
-// What the land gives on, of beams on a face turned to each sun and of the whole sky: what falls on it, and what it throws on itself.
 fn about_light(o: About, one: vec3f, two: vec3f, sky: vec3f) -> vec3f {
   return o.near * (o.sun[0] * one + o.sun[1] * two + o.back * o.sky * sky) / (vec3f(1.0) - o.back);
 }
 
-// Where a ray that leaves a place on the ground, or on water, meets land again: for mirrors, whose rays do not begin at the eye (land_hit is for those). By steps that grow with the distance, on
-// ground averaged as widely, and then closer by halves. COUNTS: at most 72 heights of one level, and 5 more where land is met.
 const AHEAD_STEPS = 72u;
 const AHEAD_FIRST = 2.0e-3;   // km
-const AHEAD_GROWS = 1.13;     // the last step is 12 km off
+const AHEAD_GROWS = 1.13;
 // share: of the ray that is stopped, soft at an edge as wide as a step sees; off, h: the place; far: km along the ray.
 struct LandAhead { share: f32, off: vec3f, h: f32, far: f32, level: f32 }
 fn land_ahead(p: vec3f, off: vec3f, h: f32, ray: vec3f) -> LandAhead {
@@ -147,10 +133,9 @@ fn land_ahead(p: vec3f, off: vec3f, h: f32, ray: vec3f) -> LandAhead {
   let way = level_ / run;
   let front = face_spot(off).front;
   var before = 0.0;
-  var over = 1.0;       // how far the ray passed over the land at the nearest, by how wide a step sees
+  var over = 1.0;
   var D = AHEAD_FIRST;
   for (var i = 0u; i < AHEAD_STEPS; i++) {
-    // The ray's height where the ground lies D from here.
     let high = h + D * up / run + 0.5 * D * D / R;
     if (high > lands.bodies[ground].top) { break; }
     let wide = 0.5 * (AHEAD_GROWS - 1.0) * D;
@@ -171,7 +156,6 @@ fn land_ahead(p: vec3f, off: vec3f, h: f32, ray: vec3f) -> LandAhead {
       o.level = level;
       return o;
     }
-    // It may only graze: then a part of it is stopped there.
     let near = gap / (0.25 * wide + 1e-9);
     if (near < over && i > 4u) { over = near; o.off = q; o.h = high - gap; o.far = D / run; o.level = level; o.share = 1.0 - smoothstep(0.0, 1.0, near); }
     before = D;

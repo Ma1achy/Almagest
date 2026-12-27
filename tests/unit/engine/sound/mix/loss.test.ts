@@ -7,7 +7,6 @@ import { medium, RATE, solid } from '../ask';
 
 const air = medium('earth-air')!, nothing: SoundMedium = { ...air, densityKgM3: 1e-9 };
 const plate = (name: string, more: Partial<Body> = {}): Body => ({ solid: solid(name), shape: 'plate', sizeM: 0.15, thicknessM: 0.004, tensionNm: 0, beddingLoss: 0, ...more });
-// What a body loses in itself near a pitch: decay over pi f, with no gas to send into.
 const inside = (body: Body, freqHz = 1000) => heatLoss(body, nothing, freqHz) + body.solid.lossFactor;
 const decays = (body: Body) => modesOf(body, nothing, 1)[0]!;
 

@@ -20,7 +20,7 @@ if (part !== undefined) {
   process.exit(0);
 }
 let t = Date.now(); await Promise.all([0, 1, 2, 3].map(i => new Promise((y, n) => fork(me, [out, w, h, obs, sub ?? '2', String(i)]).on('exit', c => c ? n(Error(`part ${i}`)) : y())))); console.log(list.length, 'blocks', (Date.now() - t) / 1000, 's');
-const { chromium } = await import('playwright'), { softBrowser } = await import('../soft-browser.mjs'), page_ = await bundle(`${common} export { EarlyWeb } from './src/kinds/early/web/pass';`, 'browser');
+const { chromium } = await import('playwright'), { softBrowser } = await import('../soft-browser.mjs'), page_ = await bundle(`${common} export { EarlyWeb } from './src/kinds/early/web/pass.gpu';`, 'browser');
 const server = createServer((q, r) => { const p = decodeURIComponent(new URL(q.url, 'http://x').pathname); if (p === '/') { r.setHeader('content-type', 'text/html'); r.end('<!doctype html>'); } else if (p === '/code.js') { r.setHeader('content-type', 'text/javascript'); r.end(page_); } else r.end(readFileSync(join(dir, p.slice(1)))); }).listen(0);
 await new Promise(y => server.once('listening', y));
 const browser = await softBrowser(chromium), page = await browser.newPage(); page.on('console', x => console.log('page:', x.text()));

@@ -18,11 +18,10 @@ import { armScatter } from './disc-structure';
  * line through the other 12 galaxies' 46 spacings, 0.36 + 0.073 R (rms 0.32).
  */
 const SPACING = .36, SPACING_R = .073;
-/** Share of the way to the next arm that a feather reaches, and how far from the arm it goes at most, kpc. Assumed: from a stub to nearly across. */
+// source: ESTIMATE, stub to nearly across (LONGEST in kpc)
 const REACH = [.3, .95] as const, LONGEST = 3;
-/** Peak column over the gas around it, just outside the arm. Assumed. */
 const CONTRAST = [.8, 3.2] as const;
-/** Thickness (1 sigma) over the arm's own scatter: 100 pc at the Sun. Assumed. */
+// source: ESTIMATE, 100 pc at the Sun
 const THICKNESS = .3;
 const STEPS = 512, MAX_SITES = 512, turn = 2 * Math.PI;
 
@@ -31,7 +30,6 @@ interface Table { sites: Site[]; lo: number; hi: number; time: Float64Array[]; o
 export interface Crossing {
   /** Azimuth in the arms' own (unwandered) frame, radians. */
   phi: number;
-  /** Peak extra column over the mean. */
   gain: number;
   /** Radians of azimuth in 1 sigma. */
   width: number;
@@ -39,7 +37,6 @@ export interface Crossing {
   slope: number; site: number;
 }
 
-/** Azimuth of an arm's dust front, scene radius. */
 const armAngle = (ctx: GalaxyStructureContext, arm: number, r: number) => spiralArmAngleAtR(ctx, arm, r, evalSpiralKinematics(ctx, r).dustPhaseRad);
 
 const cache = new WeakMap<GalaxyStructureContext, Table | null>();
@@ -49,8 +46,6 @@ function build(ctx: GalaxyStructureContext, m: GalaxyPotential): Table | null {
   const length = Math.max(.25, ctx.params.barLen), pitch = Math.atan(ctx.tanPitch);
   const lo = (.22 + ctx.wBar * (length - .22)) * k, hi = Math.max(lo * 1.5, Math.min(3.85, 1.8 * ctx.rCorotation) * k);
   const pattern = m.sample('omega', ctx.rCorotation * k), span = Math.log(hi / lo);
-  // Time since shedding: dt = dr / (r (Omega - Omega_p) sin i cos i), summed over ln r; kept finite at corotation, where feathers fade.
-  // Pitch of each arm from its own path: with a = r |dphi / dr| = 1 / tan i, sin i cos i = a / (1 + a^2).
   const omega = Float64Array.from({ length: STEPS + 1 }, (_, i) => m.sample('omega', lo * Math.exp(span * i / STEPS)));
   const time = ctx.arms.map((_, arm) => {
     const sum = new Float64Array(STEPS + 1), at = (i: number) => armAngle(ctx, arm, lo * Math.exp(span * i / STEPS) / k);
@@ -67,7 +62,6 @@ function build(ctx: GalaxyStructureContext, m: GalaxyPotential): Table | null {
     const u = (lane: number, i: number) => randF32(ctx.params.seed, STREAM_PHOTO_DUST, MAX_SITES * arm + i, lane);
     let rank = 0;
     for (let i = 0; i < MAX_SITES; i++) {
-      // A renewal process leaves groups and gaps; ranks stay put while the galaxy is edited.
       rank += (i ? 1 : .5) * (.3 + 1.4 * u(64, i));
       const r = lo + (lo + SPACING / SPACING_R) * Math.expm1(SPACING_R * Math.sin(pitch) * rank);
       if (r >= hi) break;
@@ -85,7 +79,6 @@ const read = (a: Float64Array, t: Table, r: number) => {
   const x = Math.min(STEPS - 1e-9, Math.max(0, Math.log(r / t.lo) / t.span * STEPS)), i = Math.floor(x);
   return a[i]! + (x - i) * (a[i + 1]! - a[i]!);
 };
-/** Azimuth downstream of the arm, positive: |Omega - Omega_p| times the time since the gas was shed; negative where the feather never was. */
 function lagAt(t: Table, s: Site, r: number) {
   if ((s.r - t.corotation) * (r - t.corotation) <= 0) return -1;
   return Math.abs(read(t.omega, t, r) - t.pattern) * (read(t.time[s.arm]!, t, r) - read(t.time[s.arm]!, t, s.r));
@@ -95,10 +88,8 @@ function lagAt(t: Table, s: Site, r: number) {
 export function feathersAt(ctx: GalaxyStructureContext, m: GalaxyPotential, r: number, strength: number, cell = 0): Crossing[] {
   let t = cache.get(ctx);
   if (t === undefined) cache.set(ctx, t = build(ctx, m));
-  // No gas crosses the pattern at corotation, so no feather does.
   if (!t || r <= t.lo || r >= t.hi || !(strength > 0)) return [];
   const k = m.kpcPerUnit, out: Crossing[] = [], arms = ctx.arms.length, sin = ctx.tanPitch / Math.hypot(1, ctx.tanPitch), d = read(t.omega, t, r) - t.pattern;
-  // Shocks make feathers: none where the gas hardly moves through the arm (corotation).
   const kin = evalSpiralKinematics(ctx, r / k), live = strength * smoothstep01(.05, .3, kin.shockGate);
   if (!live) return out;
   const edge = Math.min(1, (r - t.lo) / (.1 * t.lo), (t.hi - r) / (.1 * t.hi)), h = .005 * r, sense = -ctx.winding * Math.sign(d);
@@ -118,7 +109,6 @@ export function feathersAt(ctx: GalaxyStructureContext, m: GalaxyPotential, r: n
   }
   return out;
 }
-/** Extra column at an azimuth of the arms' frame. */
 export function featherSum(list: readonly Crossing[], phi: number) {
   let sum = 0;
   for (const c of list) { const d = phi - c.phi, x = (d - turn * Math.round(d / turn)) / c.width; if (x * x < 20) sum += c.gain * Math.exp(-.5 * x * x); }

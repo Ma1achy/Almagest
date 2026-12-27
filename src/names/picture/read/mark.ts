@@ -1,16 +1,13 @@
 import { drawTile } from '../tile';
 import { busyness, strengthC, strengthY } from './eye';
 
-/** The hidden tile as pixels: `period` need not be whole; `side` is the drawing's own size. */
-export interface Pattern { period: number; side: number; data: Float32Array; /** Drawing's column (and row) for each pixel of the picture. */ at: Uint16Array }
+export interface Pattern { period: number; side: number; data: Float32Array;   at: Uint16Array }
 export function pattern(s: { re: Float32Array; im: Float32Array }, w: number, h: number): Pattern {
   const period = tileSize(w, h), side = Math.ceil(period), at = new Uint16Array(Math.max(w, h));
   for (let i = 0; i < at.length; i++) at[i] = Math.min(side - 1, Math.floor((i + .5) % period / period * side));
   return { period, side, data: drawTile(s, side), at };
 }
 
-/** Tiles along the side of a square as large as the picture. Fixed, so that a picture that was only scaled and packed again tells
- *  its grid by its size alone. Small pictures get larger ones, or the waves would be too short to last. */
 export const TILES = [5, 3] as const, SMALL = 950;
 export const tileSize = (w: number, h: number) => { const g = Math.sqrt(w * h); return Math.min(2000, g / TILES[g < SMALL ? 1 : 0]); };
 
@@ -21,16 +18,14 @@ const dither = Float32Array.from({ length: DITHER * DITHER }, (_, i) => {
   return v - Math.floor(v);
 });
 
-/** Lays a tile over the colours of a picture, in place. Alpha is left alone. `strength` 1 is meant to be just out of sight. */
 export function markColours(px: Uint8ClampedArray | Uint8Array, w: number, h: number, t0: Pattern, strength = 1) {
   const { side, data: tile, at } = t0;
-  // Brightness and fine contrast in cells of 4 x 4.
   const W = Math.ceil(w / 4), H = Math.ceil(h / 4), mean = new Float32Array(W * H), inside = new Float32Array(W * H);
   for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) {
     const y1 = Math.min(h, Y * 4 + 4), x1 = Math.min(w, X * 4 + 4);
     let s = 0, ss = 0, n = 0;
     for (let y = Y * 4; y < y1; y++) for (let x = X * 4, i = (y * w + x) * 4; x < x1; x++, i += 4) {
-      const v = px[i]! * 54 + px[i + 1]! * 183 + px[i + 2]! * 19 >> 4;   // sixteenths of a level
+      const v = px[i]! * 54 + px[i + 1]! * 183 + px[i + 2]! * 19 >> 4;
       s += v; ss += v * v; n++;
     }
     s /= n; mean[Y * W + X] = s / 16; inside[Y * W + X] = Math.max(0, ss / n - s * s) / 256;

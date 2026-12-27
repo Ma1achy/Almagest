@@ -62,18 +62,14 @@ const TAU = f(2 * Math.PI);
 const sqrt = (x: number) => f(Math.sqrt(x));
 const clamp = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b);
 
-/** The numbers a galaxy's stream index reserves for its dots (np ≤ 150 < 256). */
 export const SKY_DOT_STRIDE = 256;
 
-/** The numbers of one view. */
 export interface SkyView {
   V: ViewDesc;
   key: number;
-  /** the hand wobble's amplitude */
   wobble: number;
   nDotPool: number;
   massive: boolean;
-  /** the lens the deep field is seen through (`lensField`, ADR 0097) */
   lens?: SkyLens | undefined;
 }
 
@@ -92,9 +88,7 @@ export interface SkyInputs {
 
 const KNOT_POOL = 24;
 
-/** A galaxy that survived the cull. */
 export interface Visible {
-  /** the catalogue index */
   b: number;
   qx: number;
   qy: number;
@@ -103,7 +97,6 @@ export interface Visible {
   np: number;
 }
 
-/** toView (app23.js:L859): the orbit and tilt without the mirror, f32. */
 export function toViewF(V: ViewDesc, x: number, y: number, z: number): [number, number, number] {
   const cz = V.cos_az ?? 1;
   const sz = V.sin_az ?? 0;
@@ -114,7 +107,6 @@ export function toViewF(V: ViewDesc, x: number, y: number, z: number): [number, 
   return [xr, f(f(yr * ci) - f(z * si)), f(f(yr * si) + f(z * ci))];
 }
 
-/** toScreen (app23.js:L860): roll by pa, scale by VIEW.scale · k, centre on the plate. */
 export function toScreenF(V: ViewDesc, v0: number, v1: number, k: number): [number, number] {
   const fk = f((V.scale ?? 84) * k);
   const cp = V.cos_pa ?? 1;
@@ -125,7 +117,6 @@ export function toScreenF(V: ViewDesc, v0: number, v1: number, k: number): [numb
   ];
 }
 
-/** Background galaxy `b` of the catalogue. */
 function bg(X: SkyInputs, b: number) {
   const o = b * BG_WORDS;
   const F = X.bgF;
@@ -141,10 +132,6 @@ function bg(X: SkyInputs, b: number) {
   };
 }
 
-/**
- * 1. The cull of background galaxy `b`: null when it is not drawn. `slack` relaxes every limit by
- * that fraction, for `skyBound`.
- */
 export function cullGalaxy(X: SkyInputs, b: number, slack = 0): Visible | null {
   const V = X.view.V;
   const g = bg(X, b);
@@ -157,7 +144,7 @@ export function cullGalaxy(X: SkyInputs, b: number, slack = 0): Visible | null {
   const zf = f(sc / 84);
   const q = toScreenF(V, v[0], v[1], k);
   const m = f(f(f(120) * zf) * (1 + slack) + (slack ? 2 : 0));
-  const sx = V.spare_x ?? 0, sy = V.spare_y ?? 0; // how much wider and higher than a square our page is, each side
+  const sx = V.spare_x ?? 0, sy = V.spare_y ?? 0;
   if (!(q[0] > -m - sx && q[0] < f(PLATE + m) + sx && q[1] > -m - sy && q[1] < f(PLATE + m) + sy)) return null;
   const appR = f(f(g.rad * k) * sc);
   if (f(f(g.rad * k) * sc) > f(140 * (1 + slack))) return null;
@@ -166,19 +153,11 @@ export function cullGalaxy(X: SkyInputs, b: number, slack = 0): Visible | null {
   return { b, qx: q[0], qy: q[1], k, appR, np };
 }
 
-/** A galaxy's own number in [0, 1): an integer hash, exact in f32 and in WGSL's u32. */
 export const hashUnit = (b: number) => f(f(Math.imul(b, 2654435761) >>> 8) / 16777216);
 
 /** `skyAuto`: the host's thickness, in scale lengths, below which its projected disc is not taken thinner */
 const HOST_THICK = 0.15;
 
-/**
- * `skyAuto` (ADR 0122): the deep field thins where the host's own stars hide it. The host's
- * surface density is its disc, exp(-R), plus a bulge, (thin - 1)·exp(-R/0.3), at the face-on radius
- * R (scale lengths) of the plate point: the plate offset from the host through the projected disc's
- * own axes (Mahalanobis form, the thickness floored so an edge-on disc is a thin ellipse, not a
- * line). A galaxy is kept with probability 0.15 + 0.85 exp(-3 Σ); which go is a hash of its number.
- */
 export function thinProb(V: ViewDesc, thin: number, qx: number, qy: number, sc: number) {
   const h = toViewF(V, 0, 0, 0);
   const kh = f(CAM / f(CAM - h[2]));
@@ -207,7 +186,6 @@ export function thinProb(V: ViewDesc, thin: number, qx: number, qy: number, sc: 
 const thinKeeps = (V: ViewDesc, thin: number, b: number, qx: number, qy: number, sc: number) =>
   hashUnit(b) < thinProb(V, thin, qx, qy, sc);
 
-/** The basis of the plane with normal n (app23.js:L861), f32. */
 function basis(n: readonly number[]): [[number, number, number], [number, number, number]] {
   const n0 = n[0] ?? 0;
   const n1 = n[1] ?? 0;
@@ -228,7 +206,6 @@ function basis(n: readonly number[]): [[number, number, number], [number, number
   ];
 }
 
-/** 2. Dot `j` of visible galaxy `v` as a `dots` sprite into `outF/outU` at instance `at`. */
 export function skyDot(
   X: SkyInputs,
   v: Visible,
@@ -248,7 +225,6 @@ export function skyDot(
   let ly: number;
   let lz: number;
   if (r(0) < g.bulge) {
-    // the bulge: a Hernquist-like radius, a point of the sphere, flattened to 0.8 in z
     const sq = sqrt(Math.min(r(1), f(0.97)));
     const br = f(f(f(0.18) * sq) / f(1 - sq));
     const z = f(f(2 * r(2)) - 1);
@@ -258,7 +234,6 @@ export function skyDot(
     ly = f(f(q * sinF(t)) * br);
     lz = f(f(z * br) * f(0.8));
   } else {
-    // the disc: an exponential radius; a half of the points on two logarithmic arms
     let R2 = f(f(-0.35) * f(Math.log(f(f(r(1) * r(2)) + f(1e-9)))));
     let th = f(r(3) * f(6.28));
     if (r(4) < f(0.55))
@@ -266,8 +241,6 @@ export function skyDot(
         f(f(f(Math.log(f(f(R2 / f(0.08)) + 1))) / f(0.45)) + f(Math.PI * Math.floor(f(r(5) * 2)))) +
           f(gs(6) * f(0.35)),
       );
-    // `skyLit` (ADR 0132): surface-brightness dimming takes a far disc's outskirts: a dot beyond
-    // the disc's last radius as seen is not drawn
     if (X.S.lit && g.lit !== 0) {
       const disc = f(f(f((g.lit >>> 4) & 255) / f(255)) * f(LIT_DISC_MAX));
       if (R2 > disc) return false;
@@ -291,18 +264,11 @@ export function skyDot(
   const size = f((X.dotBase[t] ?? 0) * k);
   const rot = f(r(11) * f(6.28));
   const kz = X.view.lens ? lensDepthK(pv[2]) : 1;
-  // with the lens on: pass 0 is the primary image, pass 1 the second one (when the source has it),
-  // and a pass above that a copy of the primary image, present as often as the image is magnified
-  // (ADR 0107): the copy is the lensed image of the source point moved within the dot's own spacing
   let lp: { x: number; y: number } | null = null;
   if (X.view.lens) {
     if (pass === 0) lp = lensImage(X.view.lens, pq[0], pq[1], false, kz);
     else if (pass === 1) lp = lensCounter(X.view.lens, pq[0], pq[1], false, kz);
     else if (X.view.lens.natural && pass >= 2 + SKY_LENS_EXTRA) {
-      // `lensAuto` (ADR 0120): the two side images, each kept with probability min(1, |mu|) at its
-      // own place, as a dot is kept by the area it covers (the dots conserve surface brightness)
-      // the last block is the central image (ADR 0128), kept at least `LENS_CENTRAL_MIN` of the time
-      // so the faint odd image shows
       const which = pass - 2 - SKY_LENS_EXTRA;
       const si =
         which >= 2
@@ -310,15 +276,12 @@ export function skyDot(
           : lensSide(X.view.lens, pq[0], pq[1], which as 0 | 1, true, kz);
       if (!si) return false;
       const mu0 = Math.abs(f(f(si.m[0] * si.m[3]) - f(si.m[2] * si.m[1])));
-      // `skyLit` (ADR 0132): the odd image keeps its true |mu| (~0.4% of the bright images' flux
-      // where one has been measured), so it is almost never seen
       const mu = which >= 2 && !X.S.lit ? Math.max(mu0, LENS_CENTRAL_MIN) : mu0;
       if (!(r(12) < mu)) return false;
       lp = si;
     } else {
       const m = lensImage(X.view.lens, pq[0], pq[1], true, kz).m;
       const mu = Math.abs(f(f(m[0] * m[3]) - f(m[2] * m[1])));
-      // n images in all: expected |μ|, so the dots keep their density across the arc
       if (!(Math.floor(f(mu + r(12))) >= pass)) return false;
       const rho = f(f(f(0.6) * v.appR) / sqrt(v.np));
       lp = lensImage(
@@ -338,7 +301,6 @@ export function skyDot(
   outF[o] = px;
   outF[o + 1] = py;
   outU[o + 2] = t;
-  // `skyLit`: the galaxy's tint rides in the dot's alpha, alpha + 2 · tint (ADR 0091)
   outF[o + 3] = X.S.lit && g.lit !== 0 ? f(1 + f(2 * (g.lit & 15))) : 1;
   outF[o + 4] = f(c * size);
   outF[o + 5] = f(s * size);
@@ -356,11 +318,6 @@ const mul2 = (A: M2, B: M2): M2 => [
 ];
 const Rm = (c: number, s: number): M2 => [c, s, f(-s), c];
 
-/**
- * `orient` (app23.js:L863): the plane with normal `n` laid on the plate at `size`, foreshortened by
- * |n_z| (at least `flat`), mirrored when it faces away; with the angle of its tilt taken as a cosine
- * and a sine (no `atan2`).
- */
 export function orientF(
   V: ViewDesc,
   n: readonly number[],
@@ -375,7 +332,6 @@ export function orientF(
   const s0 = rho > 0 ? f(nv[1] / rho) : 0;
   const cp = V.cos_pa ?? 1;
   const sp = V.sin_pa ?? 0;
-  // phi = atan2(n_y, n_x) + π/2 + pa
   const cphi = f(-f(f(s0 * cp) + f(c0 * sp)));
   const sphi = f(f(c0 * cp) - f(s0 * sp));
   const fl = f(size * Math.max(f(flat || 0.12), cosI));
@@ -384,7 +340,6 @@ export function orientF(
   return mul2(M, Rm(cosF(spin), sinF(spin)));
 }
 
-/** 3. The rows of visible galaxy `v`: one, or `na` copies of an `arms` drawing. */
 export function galaxyRows(
   X: SkyInputs,
   v: Visible,
@@ -401,16 +356,12 @@ export function galaxyRows(
 }[] {
   const V = X.view.V;
   const g = bg(X, v.b);
-  // `skyLit` (ADR 0132): a galaxy this small is its tinted dots only
   if (X.S.lit && g.lit !== 0 && v.appR < LIT_DRAWN_MIN) return [];
   const item = X.items[g.item] ?? 0;
   const arms = (item & ARMS_FLAG) !== 0;
-  // a smooth drawing keeps half its width edge-on (`skyAuto`): ellipticals are not razor-thin
   const smooth = (item & SMOOTH_FLAG) !== 0;
   const drawing = item & ~(ARMS_FLAG | SMOOTH_FLAG);
   let M0 = orientF(V, g.n, f(v.appR * f(2.1)), g.spin, smooth ? f(0.5) : 0.12);
-  // v21's weak shear about a mass is the stand-in for a lens the engine does not solve; with the
-  // real lens on (ADR 0097, 0101) every vertex is lensed already, so the shear would bend it twice
   if (X.view.massive && !X.view.lens) {
     const sc = V.scale ?? 84;
     const dx = f(v.qx - PLATE / 2);
@@ -418,7 +369,6 @@ export function galaxyRows(
     const h = sqrt(f(f(dx * dx) + f(dy * dy)));
     const rf = h || 1;
     const gam = Math.min(f(0.45), f(f(f(0.35) * f(f(1.3) * sc)) / rf));
-    // ph = atan2(dy, dx) + π/2
     const cph = h ? f(-f(dy / rf)) : 0;
     const sph = h ? f(dx / rf) : 1;
     let S = mul2(Rm(cph, sph), [f(1 + gam), 0, 0, f(1 - gam)]);
@@ -427,10 +377,7 @@ export function galaxyRows(
   }
   const qx = v.qx;
   const qy = v.qy;
-  // with the lens on the row keeps its source-plane matrix and place, and the vector kernel puts
-  // every vertex at its own primary image (WarpKind.lens, ADR 0101)
   const warp = X.view.lens ? (root >= 0 ? WarpKind.lensCounter : WarpKind.lens) : 0;
-  // the depth of the galaxy's own centre sets how much of the lens it feels (ADR 0102)
   const kz = X.view.lens ? lensDepthK(toViewF(V, g.w[0], g.w[1], g.w[2])[2]) : 0;
   const rows: {
     m: M2;
@@ -462,7 +409,6 @@ export function galaxyRows(
   return rows;
 }
 
-/** 4. Foreground star `i`: its sprite into `outF/outU` at `at`, or false when it is not drawn. */
 export function fgStar(
   X: SkyInputs,
   i: number,
@@ -480,18 +426,14 @@ export function fgStar(
   const k = f(CAM / depth);
   const q = toScreenF(V, v[0], v[1], k);
   if (!(q[0] > -40 - (V.spare_x ?? 0) && q[0] < PLATE + 40 + (V.spare_x ?? 0) && q[1] > -40 - (V.spare_y ?? 0) && q[1] < PLATE + 40 + (V.spare_y ?? 0))) return false;
-  // out of focus (ADR 0090), with `depthAuto`: a star near the camera is larger and fainter
   const out = (V.persp ?? 0) !== 0;
   const near = f(k / f(0.42));
   const size = f((F[o + 3] ?? 0) * Math.min(out ? f(3) : f(2.2), near));
   const tt = out ? Math.min(1, Math.max(0, f(f(near - f(1.1)) / f(1.3)))) : 0;
   const a0 = out ? f(1 - f(f(0.45) * f(f(tt * tt) * f(3 - f(2 * tt))))) : 1;
-  // the star's temperature tint rides in its alpha: alpha + 2 · tint (ADR 0091)
   const alpha = f(a0 + f(2 * (F[o + 6] ?? 0)));
   const rot = F[o + 4] ?? 0;
-  // a foreground star is a star of our own galaxy, in front of any lens (ADR 0107; ADR 0102 bent it)
   const [px, py] = smWarp(q[0], q[1], X.view.wobble, X.noise);
-  // `skyLit` (ADR 0132): the star is its core and spikes (`fgSpikes`), not the drawn star
   if (X.S.lit) {
     if (spikes)
       fgSpikes(X.S.jwst, px, py, size, alpha, rot, spikes.F, spikes.U, i * LIT_SPIKE_SLOTS);
@@ -511,7 +453,6 @@ export function fgStar(
   return true;
 }
 
-/** One dot of a lit star (`fgSpikes`): the `dots` tile at (x, y), `ax` along the angle, `w` across. */
 function spikeDot(
   outF: Float32Array,
   outU: Uint32Array,
@@ -536,12 +477,6 @@ function spikeDot(
   outF[o + 7] = f(c * w);
 }
 
-/**
- * `skyLit` (ADR 0132): a foreground star as its core and its diffraction spikes, `LIT_SPIKE_SLOTS`
- * slots from `base`: the spikes' length follows the star's size (∝ 10^(-0.2 m)) and their width is
- * `LIT_SPIKE_W` whatever the brightness. HST draws four spikes at the star's angle and right angles;
- * JWST six at 60° from the vertical pair, and two short ones across (unused slots stay empty).
- */
 export function fgSpikes(
   jwst: boolean,
   px: number,
@@ -573,20 +508,16 @@ export function fgSpikes(
   }
 }
 
-/** What the sky makes in one view: the CPU engine's lists, in catalogue order. */
 export interface SkyOut {
   visible: Visible[];
-  /** the dots, one instance each */
   dots: Float32Array;
   dotsU: Uint32Array;
   nDots: number;
-  /** the galaxies' drawings as rows of a dynamic set, and how many */
   rows: ArrayBuffer;
   nRows: number;
   fg: Float32Array;
   fgU: Uint32Array;
   nFg: number;
-  /** `skyLit`: the stars' cores and spikes, `LIT_SPIKE_SLOTS` slots per star (empty slots zero) */
   spikes: Float32Array;
   spikesU: Uint32Array;
   nSpikes: number;
@@ -613,7 +544,6 @@ export function skyInputs(
   };
 }
 
-/** Runs the sky for a view. */
 export function runSky(X: SkyInputs): SkyOut {
   const S = X.S;
   const visible: Visible[] = [];
@@ -623,7 +553,6 @@ export function runSky(X: SkyInputs): SkyOut {
   }
   let nDots = 0;
   for (const v of visible) nDots += v.np;
-  // with the lens on, a second pass of dots and rows is the counter-images' (ADR 0103)
   const nPass = X.view.lens ? 2 + SKY_LENS_EXTRA + (X.view.lens.natural ? SKY_LENS_SIDE : 0) : 1;
   const dbuf = new ArrayBuffer(Math.max(1, nDots * nPass) * INSTANCE_WORDS * 4);
   const dots = new Float32Array(dbuf);
@@ -639,10 +568,8 @@ export function runSky(X: SkyInputs): SkyOut {
       for (let j = 0; j < v.np; j++) if (skyDot(X, v, j, dots, dotsU, at, 1)) at++;
       all.push(...galaxyRows(X, v, 0));
     }
-    // `lensAuto`: the drawings at the two side images (ADR 0126)
     if (X.view.lens.natural)
       for (const idx of [1, 2]) for (const v of visible) all.push(...galaxyRows(X, v, idx));
-    // the magnified copies of the primary images
     for (let pass = 2; pass < nPass; pass++)
       for (const v of visible)
         for (let j = 0; j < v.np; j++) if (skyDot(X, v, j, dots, dotsU, at, pass)) at++;

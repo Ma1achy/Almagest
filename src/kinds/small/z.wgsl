@@ -24,7 +24,6 @@ fn hash2(a: i32, b: i32, c: i32) -> f32 { return u01(endh(mixh(mixh(mixh(0x9e377
 fn smax(a: f32, b: f32, k: f32) -> f32 { let h = max(k - abs(a - b), 0.0) / k; return max(a, b) + h * h * k * 0.25; }
 // 0 to 1 from a to b, also where a lies over b.
 fn ramp(a: f32, b: f32, x: f32) -> f32 { let t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
-// Noise over sizes from L0 down to low, each half the one before and 2^-H as high; what a pixel of width fp cannot show is left out.
 fn octaves(p: vec3f, L0: f32, low: f32, H: f32, fp: f32, s: i32) -> f32 {
   var a = 1.0; var v = 0.0; var L = L0; let fall = exp2(-H);
   for (var o = 0; o < 24 && L > low; o++) { let w = ramp(1.5, 4.0, L / fp); if (w <= 0.0) { break; } v += w * a * noise(p / L + vec3f(17.3, 5.1, 9.7) * f32(o), s + o); L *= 0.5; a *= fall; }

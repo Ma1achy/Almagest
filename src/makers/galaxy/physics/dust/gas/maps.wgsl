@@ -12,8 +12,6 @@ struct Row {
 @group(0) @binding(2) var<storage, read_write> weights: array<vec4f>;
 @group(0) @binding(3) var gas: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(4) var aux: texture_storage_2d<rgba32float, write>;
-// The diffuse ionised layer's source on a coarse, unwound log-polar grid:
-// weighted sources, then the spread light. Twin: gas-maps.ts spreadDig.
 @group(0) @binding(5) var<storage, read_write> dig: array<f32>;
 
 const TURN = 6.28318530718;
@@ -33,7 +31,6 @@ fn barWeight(q: Row, theta: f32) -> f32 {
   return mix(1., d, q.bar.x);
 }
 
-// Gradient noise on the integer lattice: gamer_noise of dust-field.wgsl, gamerNoise of gamer.ts.
 fn lattice(c: vec3i, d: vec3f) -> f32 {
   let u = vec3u(c);
   var h = u.x * 0x8da6b343u + u.y * 0xd8163841u + u.z * 0xcb1ab31fu;
@@ -57,8 +54,6 @@ fn noise(p: vec3f) -> f32 {
   let b = mix(mix(v[4], v[5], u.x), mix(v[6], v[7], u.x), u.y);
   return mix(a, b, u.z);
 }
-// Displacement normal to the arm (x, unit rms) and log density (y, unit
-// rms) of the kiloparsec structure. Twin: structureAt in disc-structure.ts.
 const PERIOD = array<f32, 5>(8.000000, 4.000000, 2.000000, 1.000000, 0.500000);
 const LOG_GAIN = array<f32, 5>(1.882346, 1.696465, 1.528940, 1.377958, 1.241885);
 const SHIFT_GAIN = array<f32, 5>(2.530381, 1.771267, 1.239887, 0.867921, 0.607544);
@@ -74,11 +69,9 @@ fn structure(q: Row, phi: f32) -> vec3f {
     if (w <= 0.) { continue; }
     let p = xy / PERIOD[k] + q.patches.xy + f32(k) * vec2f(17., 29.);
     let within = smoothstep(.4, 1., r / PERIOD[k]) * LOG_GAIN[k];
-    // Ridged: long lanes with hollows between them, same mean and rms as the noise.
     sum.y += w * within * (.2645 - abs(noise(vec3f(p, f32(k) + .5)) + .15)) * RIDGE_GAIN;
     sum.x += w * SHIFT_GAIN[k] * noise(vec3f(p, f32(k) + 16.5));
   }
-  // Patches wider than the orbit are only a gradient; the rest take their share of the spread.
   var kept = 0.;
   for (var k = 0u; k < 5u; k++) {
     if (1. - smoothstep(.25, .5, .5 * q.wander.w * length(vec2f(1., q.wander.y)) / PERIOD[k]) <= 0.) { continue; }
@@ -91,7 +84,6 @@ fn structure(q: Row, phi: f32) -> vec3f {
   return vec3f(sum * gate, gate);
 }
 
-// Superbubble holes: gas left at a place, mean 1. Twin: holesAt in disc-structure.ts.
 const HOLE_SIZE = array<f32, 3>(1., .5, .25);
 const HOLE_CELL = 1.5;
 const LANE_SIGMA = .65;
@@ -136,7 +128,6 @@ fn holes(q: Row, phi: f32, local: f32, gate: f32) -> f32 {
   return gain;
 }
 
-// Cloud complexes, few large and many small. Twin: complexesAt in disc-structure.ts.
 const COMPLEX_SIZE = array<f32, 3>(1.6, .8, .4);
 const COMPLEX_TWIST = array<f32, 3>(1., .8, .6);
 const COMPLEX_SHARE = array<f32, 3>(0.386221, 0.221826, 0.127405);
@@ -150,7 +141,6 @@ fn complexes(q: Row, phi: f32, gate: f32) -> f32 {
     if (w <= 0.) { continue; }
     let angle = phi + q.wander.y * COMPLEX_TWIST[k] * log(r);
     let e = r * vec2f(cos(angle), sin(angle)) / (HOLE_CELL * size) + q.patches.xy + f32(k) * vec2f(5., 11.);
-    // The lattice itself is bent, so its rows do not show as even spurs.
     let p = e + 1.5 * vec2f(noise(vec3f(.45 * e, f32(k) + 80.5)), noise(vec3f(.45 * e, f32(k) + 90.5)));
     let i = vec2i(floor(p));
     let bend = exp(1.6 * noise(vec3f(2. * HOLE_CELL * p, f32(k) + 70.5)));
@@ -215,9 +205,8 @@ fn response(q: Row, angle: f32, j: u32) -> vec4f {
 var<workgroup> subtotal: array<vec4f, 128>;
 var<workgroup> raw: array<vec2f, 512>;
 var<workgroup> kernel: array<f32, 257>;
-var<workgroup> hole: array<vec2f, 512>;  // how far the random field counts here, gas left by the holes
+var<workgroup> hole: array<vec2f, 512>;
 
-// The final component can reduce the maximum instead of the sum.
 fn reduce(t: u32, v: vec4f, peak: bool) -> vec4f {
   subtotal[t] = v;
   workgroupBarrier();
@@ -280,7 +269,6 @@ fn rings(@builtin(workgroup_id) id: vec3u, @builtin(local_invocation_index) t: u
   for (var j = t; j < n; j += 128u) {
     let a = j / 128u;
     let w = unit(values[a].x, totals.x, nf);
-    // Leroy pressure = self gravity * W² + stellar term * W.
     let pressure = w * (q.pressure.x + (w - 1.) * q.pressure.y);
     let cold = min(q.cnm.y, q.cnm.x * pow(max(0., pressure) / q.pressure.w, q.cnm.z));
     let pair = vec2f(q.ridge.z, q.ridge.w * pow(pressure / q.pressure.x, q.pressure.z));
@@ -351,7 +339,6 @@ fn rings(@builtin(workgroup_id) id: vec3u, @builtin(local_invocation_index) t: u
     cells[j] = dot(hydrogen, phases[a].xy);
   }
   workgroupBarrier();
-  // Atomic and molecular gas split by the column of each cell (gas-field.ts shield).
   if (mixedGas) {
     let level = equalColumn(t, n, hydrogen.y / hydrogen.x);
     sums = vec4f(0.);
@@ -369,7 +356,6 @@ fn rings(@builtin(workgroup_id) id: vec3u, @builtin(local_invocation_index) t: u
   }
   for (var j = t; j < n; j += 128u) { cells[j] = phases[j / 128u].y; }
   workgroupBarrier();
-  // Molecular gas inside clouds (gas-field.ts cloudShare).
   let level = equalColumn(t, n, (1. - DIFFUSE) / DIFFUSE);
   sums = vec4f(0.);
   for (var j = t; j < n; j += 128u) {
@@ -415,7 +401,6 @@ fn digGather(@builtin(global_invocation_id) id: vec3u) {
       total += w;
     }
   }
-  // The second half holds what each region leaks, until digSpread fills it.
   let c = id.x * m + id.y;
   dig[c] = sum / total * digRing(id.x, m, n).y * rows[id.x * b].emission.x + dig[m * m + c];
 }

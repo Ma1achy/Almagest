@@ -1,20 +1,18 @@
-// A red supergiant: the whole outer star is a volume, with a veil of lifted gas, molecules and new dust round it. Line by line from cloud/stars-look-3 (stars-look/others.h, giant_flux and giant_ray).
+// source: cloud/stars-look-3 others.h (giant_flux, giant_ray)
 // Lengths in radii. Needs star-noise.wgsl and star-cells.wgsl. Whoever takes this in gives `giant: GiantRow` and `giant_glow(kelvin) -> vec3f`, the light of a surface at a temperature. Nothing is chosen here.
 struct GiantRow {
-  kelvin: f32, high: f32, cell: f32, contrast: f32,      // temperature; scale height of its gas; size of the huge cells; spread of their light
-  lump: f32, env: f32, rin: f32, dust: f32,              // height of the uneven surface; end of the veil; where dust begins; its depth
-  life: f32, t: f32, mol: f32, seed: f32,                // of a cell, and the time in the same unit; depth of the molecules
+  kelvin: f32, high: f32, cell: f32, contrast: f32,
+  lump: f32, env: f32, rin: f32, dust: f32,
+  life: f32, t: f32, mol: f32, seed: f32,
 }
 struct GiantRay { light: vec3f, hit: f32, through: vec3f }
 var<private> gi_light: vec3f;
 var<private> gi_through: vec3f;
 fn gi_add(depth: vec3f, source: vec3f) { let e = exp(-depth); gi_light += gi_through * (vec3f(1.0) - e) * source; gi_through *= e; }
-// entry and exit of a sphere about the middle; x > y: missed
 fn gi_sphere(o: vec3f, d: vec3f, r: f32) -> vec2f {
   let b = dot(o, d); let c = o - d * b; let h2 = r * r - dot(c, c); if (h2 <= 0.0) { return vec2f(1.0, 0.0); }
   let s = sqrt(h2); if (s - b <= 0.0) { return vec2f(1.0, 0.0); } return vec2f(-b - s, s - b);
 }
-// lifted gas, molecules and new dust: scatters the star's light, reddens what is behind it
 fn gi_veil(o: vec3f, d: vec3f, start: f32, end: f32, jit: f32) {
   let s = u32(giant.seed); let core = giant_glow(giant.kelvin); let b = -dot(o, d); let h = max(length(o + d * b), 0.8); let u0 = asinh((start - b) / h); let u1 = asinh((end - b) / h);
   for (var i = 0; i < 110; i++) {
@@ -40,9 +38,9 @@ fn giant_ray(o: vec3f, d: vec3f, jit: f32, pix: f32) -> GiantRay {
       if (t >= shell.y) { break; }
       let p = o + d * t; let r = length(p); let n = p / r; if (r < 1.0 - 3.0 * lump - 6.0 * H) { hit = 1.0; break; }
       let first = select(1.0, jit + 0.05, i == 0); let R0 = 1.0 + lump * 0.9 * sn_noise(n * (0.75 / giant.cell) + vec3f(0.0, giant.t / giant.life * 0.3, 0.0), s + 5u); let clear = (r - R0 - 0.54 * lump) / H;
-      if (clear > 5.5) { t += max(0.3 * (clear - 5.0), 0.3) * H * first; continue; }      // still transparent: no pattern needed
+      if (clear > 5.5) { t += max(0.3 * (clear - 5.0), 0.3) * H * first; continue; }
       let fl = huge_flux(p, giant.cell, giant.t / giant.life, u32(giant.seed), t * pix); let x = (r - R0 - lump * 0.45 * clamp(fl, -1.0, 1.2)) / H; let ds = H * clamp(0.45 + 0.32 * max(x, 0.0), 0.3, 3.0) * first; if (x > 9.0) { t += ds; continue; }
-      let g = clamp(-dot(n, d) * ds / H, -4.0, 4.0); var mean = 1.0 + 0.5 * g; if (abs(g) > 0.02) { mean = (exp(g) - 1.0) / g; } let tau = exp(-x) * mean; let dt = min(tau / H * ds, 6.0);      // mean depth over the step, closed form
+      let g = clamp(-dot(n, d) * ds / H, -4.0, 4.0); var mean = 1.0 + 0.5 * g; if (abs(g) > 0.02) { mean = (exp(g) - 1.0) / g; } let tau = exp(-x) * mean; let dt = min(tau / H * ds, 6.0);
       let T = giant.kelvin * pow(max(1.0 + giant.contrast * fl, 0.10) * 0.75 * (min(tau, 4.0) + 0.60), 0.25); let low = sn_smooth(3150.0, 2500.0, T);
       gi_add(vec3f(dt), giant_glow(T) * vec3f(1.0 - 0.15 * low, 1.0 - 0.35 * low, 1.0 - 0.55 * low)); hit = 1.0 - gi_through.y; if (gi_through.y < 0.004) { break; } t += ds;
     }

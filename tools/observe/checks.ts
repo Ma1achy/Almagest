@@ -15,7 +15,7 @@ const ccd = (o: Partial<Sensor> & Pick<Sensor, 'pixelUm' | 'qe'>, readE: number)
 /** The noise that a round Gaussian star covers, pixels (2.266 times the width squared). */
 const gauss = (fwhmPx: number) => 2.266 * fwhmPx ** 2;
 
-{ // Rubin: absolute light and limits
+{
   const wide = { g: [402, 552], r: [552, 691], i: [691, 818] } as const, zero = { g: 28.5, r: 28.36, i: 28.17 }, sky = { g: 22.25, r: 21.2, i: 20.46 }, fwhm = { g: .87, r: .83, i: .8 }, m5 = { g: 24.82, r: 24.36, i: 23.93 };
   // Three mirrors .9, lenses .9, filter .95, thick CCD .92 ; no parts measured by us.
   for (const b of ['g', 'r', 'i'] as const) {
@@ -31,14 +31,14 @@ const gauss = (fwhmPx: number) => 2.266 * fwhmPx ** 2;
     rows.push({ check: `INT camera ${b}, magnitude of 1 electron a second`, unit: 'mag', ours: 2.5 * log10(electrons(gear, scaled(AB0, BANDS[b].jy / 3631))[0]!), theirs: 25.6, given: '2.54 m', assumed: 'middle hidden .45, mirror .87, corrector .85, filter .85, sensor .85', source: 'CASU WFC' });
   }
 }
-{ // Lick worked example: the noise sum alone, their own zero point
+{
   const p = .37, sky = dex(-.4 * (20.88 - 25.03)) * p * p, star = dex(-.4 * (15 - 25.03)), n = gauss(2 / p), sn = (t: number) => star * t / Math.sqrt(star * t + n * (sky * t + 4.1 ** 2));
   let t = .1; while (sn(t) < 100) t += .001;
   rows.push({ check: 'Lick example, seconds for ratio 100 at V 15', unit: 's', ours: t, theirs: 1.1, given: 'zero point, sky, noise, pixel', assumed: 'seeing 2"', source: 'Lick Observatory notes' });
   rows.push({ check: 'Lick example, sky a pixel', unit: 'e/s', ours: sky, theirs: 6.26, given: 'the same', assumed: 'none', source: 'Lick Observatory notes' });
 }
 const colourMean = (g: Gear, sky: Spectrum) => electrons(g, sky).reduce((a, r, i) => a + r * shares(g)[i]!, 0) * pixelSr(g);
-{ // SharpCap's sky calculator
+{
   const optics = { apertureM: .1, focalM: .7, transmission: 1, blurUm: 0 }, sky = ofSurface(SUNLIGHT, 20.5);
   const colour: Gear = { name: '', longestS: 1, mount: { kind: 'tracked' }, optics, sensor: ccd({ pixelUm: 3.75, qe: bayer(.8, CLEAR_WINDOW) }, 1) }, mono: Gear = { ...colour, filter: { name: 'L', through: box(400, 700) }, sensor: ccd({ pixelUm: 3.75, qe: [silicon(.8)] }, 1) };
   rows.push({ check: 'SharpCap, sky a pixel, colour, f/7, Bortle 4.5', unit: 'e/s', ours: colourMean(colour, sky), theirs: .56, given: '3.75 um, 80 %', assumed: 'V 20.5, sunlike sky', source: 'SharpCap forum' });
@@ -48,14 +48,14 @@ const colourMean = (g: Gear, sky: Spectrum) => electrons(g, sky).reduce((a, r, i
   const g: Gear = { name: '', longestS: 1, mount: { kind: 'tracked' }, optics: { apertureM: .107, focalM: .3, transmission: .9, blurUm: 0 }, sensor: ccd({ pixelUm: 4.09, qe: bayer(.59, STOCK_WINDOW) }, 2) };
   rows.push({ check: 'Clark, sky a green pixel, 300 mm f/2.8', unit: 'e/s', ours: electrons(g, ofSurface(SUNLIGHT, 21.2))[1]! * pixelSr(g), theirs: 1.7, given: 'sky 21.2', assumed: '4.09 um, peak .59, lens .9', source: 'Clarkvision M8' });
 }
-{ // ZTF
+{
   const air = transmission(depths({ heightM: 1712, haze: .06 }), 1.2);
   for (const [b, lo, hi, sky, m] of [['g', 410, 552, 21.8, 21.1], ['r', 560, 730, 20.9, 20.9]] as const) {
     const g: Gear = { name: 'ztf', longestS: 30, mount: { kind: 'tracked' }, optics: { apertureM: 1.22, focalM: 3.06, obstruction: .45, transmission: .7, blurUm: 0 }, filter: { name: b, through: box(lo, hi, .95) }, sensor: ccd({ pixelUm: 15, qe: [silicon(.9)] }, 10) };
     rows.push({ check: `ZTF ${b}, faintest at 5, 30 s, dark`, unit: 'mag', ours: faintest(5, v => starSignal(g, ab(v).map((x, i) => x * air[i]!), gauss(2.05 / 1.01), { sky: flatSky(sky) }, { seconds: 30, count: 1 }).ratio), theirs: m, given: '1.2 m, 1.01" pixel, 2.05" wide', assumed: `sky ${sky}, optics .7, read 10 e, air mass 1.2`, source: 'Bellm and others 2019' });
   }
 }
-{ // Evryscope
+{
   const air = transmission(depths({ heightM: 2200, haze: .04 }), 1.3), g: Gear = { name: 'evry', longestS: 120, mount: { kind: 'tracked' }, optics: { apertureM: .061, focalM: .087, transmission: .75, blurUm: 5 }, filter: { name: 'g', through: box(400, 550, .95) }, sensor: ccd({ pixelUm: 5.5, qe: [silicon(.5)] }, 12) };
   const s = spreadOf({ gear: g, weight: answer(g)[0]!, seeing: 1, airMass: 1.3 });
   rows.push({ check: 'Evryscope g, faintest at 3, 120 s', unit: 'mag', ours: faintest(3, m => starSignal(g, ab(m).map((x, i) => x * air[i]!), s.noisePixels, { sky: flatSky(21.8) }, { seconds: 120, count: 1 }).ratio), theirs: 16, given: '61 mm, 13" pixel', assumed: `read 12 e, sensor .5, optics .75, star ${widthOf(s).toFixed(1)} pixels wide, sky 21.8`, source: 'Evryscope papers' });

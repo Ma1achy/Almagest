@@ -86,7 +86,6 @@ describe('catalogue colours', () => {
     const s = toward(l, b);
     expect(s.gr).toBeCloseTo(1.02 * bv - .22, 0);
     expect(s.gr).toBeGreaterThan(1);
-    // Rendered g - r: the reddest population plus the intrinsic depth.
     const rendered = Math.min(s.gr, POPULATION_REDDEST) + 1.0857 * s.depth * (attenuationKLambda(.4686) - attenuationKLambda(.6166));
     expect(rendered).toBeCloseTo(s.gr, 3);
   });

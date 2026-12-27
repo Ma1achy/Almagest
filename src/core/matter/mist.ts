@@ -1,18 +1,18 @@
-import type { V3 } from './types';
+import type { Vector3 } from './types';
 
 export type Mist =
-  | { is: 'fall'; at: V3; out: V3; half: number; high: number; flow: number; speed: number; pull: number; wind: readonly [number, number]; seed: number }
-  | { is: 'puff'; at: V3; half: V3; loss: number; lumps: number; seed: number; under?: number }
+  | { is: 'fall'; at: Vector3; out: Vector3; half: number; high: number; flow: number; speed: number; pull: number; wind: readonly [number, number]; seed: number }
+  | { is: 'puff'; at: Vector3; half: Vector3; loss: number; lumps: number; seed: number; under?: number }
 
-  | { is: 'drop'; at: V3; out: V3; half: number; high: number; flow: number; speed: number; pull: number; lip: V3; nth: number; one: boolean; noise: number }
+  | { is: 'drop'; at: Vector3; out: Vector3; half: number; high: number; flow: number; speed: number; pull: number; lip: Vector3; nth: number; one: boolean; noise: number }
 
-  | { is: 'layer'; at: V3; half: V3; loss: number; lumps: number; seed: number }
+  | { is: 'layer'; at: Vector3; half: Vector3; loss: number; lumps: number; seed: number }
 
-  | { is: 'deck'; at: V3; half: V3; loss: number; lumps: number; seed: number; cover: number; radiusM: number }
+  | { is: 'deck'; at: Vector3; half: Vector3; loss: number; lumps: number; seed: number; cover: number; radiusM: number }
 
-  | { is: 'even'; at: V3; half: V3; loss: number; g: number }
+  | { is: 'even'; at: Vector3; half: Vector3; loss: number; g: number }
 
-  | { is: 'low'; at: V3; half: V3; loss: number; falls: number };
+  | { is: 'low'; at: Vector3; half: Vector3; loss: number; falls: number };
 
 // source: How far to each side of its lip a drop and its spray are looked for (makers/ground/rivers/src/waters.rs, falls: lo and hi).
 export const aside = (m: { half: number; high: number }) => m.half + 3 + 0.3 * m.high, ahead = (m: { speed: number; high: number; pull: number }) => m.speed * Math.sqrt(2 * m.high / m.pull) + 4 + 0.55 * m.high;

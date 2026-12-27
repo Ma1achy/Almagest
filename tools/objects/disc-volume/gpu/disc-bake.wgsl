@@ -35,14 +35,13 @@ fn fields(lr: f32, phi: f32, zr: f32, back: f32, foot: f32, cell: f32, cz: f32) 
   return vec4f(tame(s.x / sqrt(tot)), tame(s.y / sqrt(tof)), tame(s.z / two), max(1.0 - s.w / full, 0.0));
 }
 
-// ln of local thickness, ln of density factor (contrast, rim), ln T of the source over the smooth one, limb darkening
 fn pack_gas(h: f32, w: f32, dT: f32, u: f32, id: vec3u) -> vec4f {
   let j = (f32(hash(id.x, id.y, id.z, 3u) & 0xffffu) / 65536.0 - 0.5) / 255.0; return clamp(vec4f((h + 1.4) / 2.8, (w + 14.0) / 20.0, (dT + 1.6) / 4.0, u) + j, vec4f(0.0), vec4f(1.0));
 }
 
 @compute @workgroup_size(4, 4, 4)
 fn bake(@builtin(global_invocation_id) id0: vec3u) {
-  let n = textureDimensions(vol); let id = id0 + vec3u(0u, P.size.x, 0u); if (id.y >= n.y || id.z >= n.z) { return; }                       // rows from size.x on: a bake can be spread over frames
+  let n = textureDimensions(vol); let id = id0 + vec3u(0u, P.size.x, 0u); if (id.y >= n.y || id.z >= n.z) { return; }
   let lr = P.m0.x + (P.m0.y - P.m0.x) * (f32(id.y) + 0.5) / f32(n.y); let ph = (f32(id.x) + 0.5) / f32(n.x) * TP - P.m0.z * (lr - P.m0.x); let q = REACH * (2.0 * (f32(id.z) + 0.5) / f32(n.z) - 1.0); let a = abs(q);
   let w = row(lr); let r = exp(lr); let z = q * exp(w.a.y); let cell = max(TP / f32(n.x), (P.m0.y - P.m0.x) / f32(n.y)); let cz = 2.0 * REACH / f32(n.z) * exp(w.a.y) / r;
   let o = fields(lr, ph, z / r, P.bx.w, P.eye.w * max(P.bx.w - r, 0.2 * P.bx.w) / r, cell, cz); let x = (P.f3.x - lr) / P.f3.y + P.f3.z * (o.z + 0.6 * o.x) - 0.25 * max(a - 0.8, 0.0);
@@ -51,7 +50,6 @@ fn bake(@builtin(global_invocation_id) id0: vec3u) {
   let e = source(lr, ph, q, z / sqrt(r * r + z * z), 1.0, w, gas_at(lr, z, w, o)); textureStore(vol, id, pack_gas(h, c, e.x - w.a.x, e.y, id));
 }
 
-// next coarser level: 2 x 2 in azimuth and radius, never in height. Mass is kept, and so is the light at shift 1 (mean of density x source, not product of means)
 @group(0) @binding(16) var from_: texture_3d<f32>;
 @compute @workgroup_size(4, 4, 4)
 fn halve(@builtin(global_invocation_id) id: vec3u) {

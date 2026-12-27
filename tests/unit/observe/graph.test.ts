@@ -139,7 +139,6 @@ it('leaves the eye where it is under a film, far, close and in flight, and takes
   expect(s.camera.orbitDistance).toBe(20000);
   expect(s.camera.filmFocalMm).toBeGreaterThan(8*own);
   expect(seen()/before).toBeCloseTo(1,9);
-  // Close by, its own lens will do.
   Object.assign(s.camera,{mode:'fly',flyPos:[2,3,4],fovYDeg:45,focalLength_mm:undefined,sensorShortMm:undefined});
   plan.install(s);
   expect(s.camera.flyPos).toEqual([2,3,4]);

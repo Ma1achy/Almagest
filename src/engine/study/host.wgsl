@@ -1,7 +1,3 @@
-// One studied nebula in the march (study/): a prim whose light is worked out whole, along the ray's chord through it, where the
-// ray passes nearest its middle. It is far smaller than any structure of the disc's dust, so its light joins the ray at one depth.
-// Each kind gives st_look(o, d, a, b, px, jitter): what the ray o + t d (|d| = 1, the object's own unit) gathers from a to b in
-// each channel, into st_out, and how much of the light behind it passes.
 @group(1) @binding(27) var<uniform> study: array<vec4f, STUDY_ROWS>;
 @group(1) @binding(28) var t_study: texture_3d<f32>;
 @group(1) @binding(29) var t_study_list: texture_3d<u32>;

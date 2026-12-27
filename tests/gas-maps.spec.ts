@@ -3,8 +3,6 @@ import { build } from 'vite';
 
 test('GPU gas maps match both CPU planes, including blended arms and named clouds', async ({ page }) => {
   test.setTimeout(120000);
-  // Bundle the actual producer independently of the viewer/march. Serve on
-  // the preview origin for WebGPU without starting another renderer.
   const result = await build({ configFile: false, logLevel: 'error',
     build: { write: false, target: 'es2022',
       lib: { entry: 'tests/gas-map-probe.ts', name: 'gasProbe', formats: ['iife'] } } });

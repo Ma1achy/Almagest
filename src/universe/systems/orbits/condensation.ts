@@ -19,7 +19,7 @@ export function condensation(elements: Inventory) {
   rock.O = Math.min(elements.O, oxygen * mass.O);
   sulphide.S = Math.min(elements.S, rock.Fe * mass.S / mass.Fe);
   // source: CI carbon ~3.5 wt%, nitrogen ~0.25 wt% (Lodders, from memory).
-  // Prior: 6% of solar C in surviving organics (~3.5% of dry grains), N/C by mass ~0.07.
+  // source: ESTIMATE, 6% solar C in organics, N/C ~0.07
   soot.C = elements.C * .06;
   soot.N = Math.min(elements.N, soot.C * .07);
   // source: Öberg et al. (2011) Table 1, 1.5 CO and 0.3 CO2 per 2.4 C by number,

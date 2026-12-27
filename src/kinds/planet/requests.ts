@@ -1,4 +1,4 @@
-import type { Jobs, Plan, Reason } from '../../engine/jobs';
+import type { Jobs, Plan, Reason } from '../../engine/jobs/queue';
 import { work } from '../../engine/jobs/index';
 import { GROUND_MAP } from '../../engine/fields/near';
 import type { StandJob } from './stand-job';
@@ -7,8 +7,8 @@ import type { PageJob, pageOf } from './land/page/work';
 import type { Land } from './land/ground/relief';
 import { inWorker } from './land/made';
 import type { LifeJob } from './living/jobs';
-import type { Planet } from './living/record';
-import type { Globe } from './living/globe';
+import type { Planet } from '../../engine/worlds/living/record';
+import type { Globe } from '../../engine/worlds/living/globe';
 import { held, hold, keyOf, mapNote, type MapNote } from './living/ground/relief';
 
 export type LifeAsk = Omit<LifeJob, 'id'>;
@@ -24,7 +24,7 @@ const fixed = (j: LifeAsk) => keyOf(j.planet, j.radiusM);
 
 // source: tools/perf/arrivals.test.ts, land/store.ts for geology, maps/ground.ts and living/clouds.ts
 export const planetPlan = { id: 'planet', jobs: {
-  /** What a worker holds, bytes. */ held: { estimateMs: 0 },
+    held: { estimateMs: 0 },
   page: { estimateMs: 50, remember: true },
   patch: { estimateMs: 2, remember: true },
   deep: { estimateMs: 60000, alone: heavy, remember: true },

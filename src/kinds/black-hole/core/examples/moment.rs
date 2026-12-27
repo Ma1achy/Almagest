@@ -1,4 +1,3 @@
-//! What the store costs by showing one moment everywhere: light and depth with the gas of one moment over those with the gas as each ray met it, for 8 moments.
 use hole_disc::{light, model::{Disc, Record}, ray::Eye};
 fn main() {
     let d = Disc::new(Record::thin(), true); let t = light::eye();

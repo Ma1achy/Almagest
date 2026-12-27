@@ -1,12 +1,7 @@
-// Words our names must not be: rude ones in the larger languages, and names that belong to
-// someone or somewhere already. Written by hand for this project; a net, not a proof.
 const plain = (s: string) => s.replace(/[a-z]/g, c => String.fromCharCode((c.charCodeAt(0) - 84) % 26 + 97)).split(' ');
-/** Turned by 13 letters, so that nobody reads them by accident. Refused anywhere in a word. */
 const RUDE = plain('phzo ehphz fphz chfg svfg sbhy chxr ones ohat xabo zhss crei frjn fgvax fgnyva fnqqnz chgva pbaqbz fnyzbary nhfpuj geroyv uvzzyre tbroory bfnzn trabpvq ubybpnh nvqf nzpvx nzvan nany nahf nefpu nefr onxn onatonat ourapu oubfq ovgpu ovgr oylng obwv obbo obeqry ohprgn pnoeba pnpng pnapre pnenyu pnmm puvre puvatn puvax puvaxb pubq puhw puhg pyvg pbtyvba pbaaneq pbab pbbyvr pbba pbecfr pbhvyy penc phyb phag phein qntb qvyqb qhcn qlxr rong raphy snra sntt srpny srprf svpx svtn svggn svggr sbqre sbgm shpx shgh tnrfnr tnzb tnaq tnaqba tbbx tbgire tlcfl unenzv uvgyre ubre ubzb uben uhben uher vfvf wnwv wniyn wron wraqr wvon wvunq wvmm wbqre xnssve xnucr xnaxre xniyn xuhl xvpuvxh xvxr xybbgm xahyy xbybf xbba xbfx xhenp xhej xhfb xhff yrfo yhaq znqnepu znynxn znaxb znevpn znevpba zreqn zreqr zvreq zvapuvn zbat zbhav zhqnx zhvr zhfpuv anmv arteb arhx avtt avdhr betnf bebfc cnxv cnabpu cnfxn craqrw cravf crexryr cvpxn cvreqby cvff cvmq cvmqn cbyyn cbbs cbea cbeen cbhgna chyn chffl chgn chgnva chgr chgb chggna enaqv encr encvfg erpghz ergneq ehzcn fnngna fnybc fngna fpurvf fpujnam fpebg frzra funov funezhg fuvony fuvg fxngn fyhg fabg fcvp ffvo fgebam fhxn grfgvp gvgg genaal gebvn ghzbe gheq gjng haxb heva intva iretn ivnqb ivggh ibzvg ibgmr jnax juber jvpuf lnenx lron mroo mbeen');
-/** Refused as a whole word, or at the end of one. */
 const RUDE_SHORT = plain('nob nle pnb pvc uhl wnc xve xxx xbf xhx xhg yhy chf frk fvx jbt jbc');
 
-/** Refused whole, at the start of a word when six or longer, and with one letter more, less or changed when six or longer. */
 export const KNOWN = `
 sirius vega altair rigel deneb antares spica arcturus capella procyon betelgeuse aldebaran pollux castor regulus canopus achernar polaris algol mizar alcor bellatrix saiph alnilam alnitak mintaka hadar mimosa acrux shaula dubhe merak alioth alkaid markab alpheratz mirach almach hamal fomalhaut mira adhara wezen elnath alphard denebola rasalhague vindemiatrix albireo sadr ankaa gienah menkent atria avior peacock zubenelgenubi toliman kochab thuban
 mercury venus earth terra mars jupiter saturn uranus neptune pluto ceres vesta pallas juno hygiea eris haumea makemake sedna quaoar orcus gonggong charon luna phobos deimos europa ganymede callisto amalthea himalia elara mimas enceladus tethys dione rhea titan hyperion iapetus phoebe janus miranda ariel umbriel titania oberon triton nereid proteus
@@ -25,7 +20,6 @@ const less = (w: string) => Array.from(w, (_, i) => w.slice(0, i) + w.slice(i + 
 const whole = new Set(KNOWN), long = new Set<string>(KNOWN.filter(w => w.length > 5)), near = new Set<string>();
 for (const w of long) for (const s of less(w)) near.add(s);
 const rude = new RegExp(`${RUDE.join('|')}|(?:^|[^a-z])(?:${RUDE_SHORT.join('|')})(?:$|[^a-z])|(?:${RUDE_SHORT.filter(w => w.length > 2).join('|')})$`);
-/** Why a word may not be a name, or null. `spaces`: look across the gaps between words too. */
 export function why(text: string): 'rude' | 'known' | null {
   const w = text.toLowerCase();
   if (rude.test(w)) return 'rude';

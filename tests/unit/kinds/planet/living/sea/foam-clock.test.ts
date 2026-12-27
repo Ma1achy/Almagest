@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { AGES, FoamClock, foamRows, levelsOf, WINDOW_S, type FoamStep, type FoamWant } from '../../../../../../src/kinds/planet/living/sea/foam';
+import { AGES, FoamClock, foamRows, levelsOf, WINDOW_S, type FoamStep, type FoamWant } from '../../../../../../src/kinds/planet/living/sea/levels';
 import { waterShares } from '../../../../../../src/kinds/planet/living/air/earth';
 import { EYE_WAVELENGTHS_UM } from '../../../../../../src/makers/galaxy/physics/cones';
 import { half, whole } from '../../../../../../src/kinds/planet/data';
@@ -8,7 +8,6 @@ import { answer, seaCore } from '../../../../../../src/makers/sea/core';
 import { sheet, SHEET_SQUARES } from '../../../../../../src/makers/sea/plan';
 
 const want = (seconds: number, more: Partial<FoamWant> = {}): FoamWant => ({ at: [3, 4], high: 12, ahead: [1, 0], seconds, waves: 'a', ...more });
-/** Frames until foam is shown, with every step on the way. */
 function until(c: FoamClock, w: (frame: number) => FoamWant, most = 60) { const all: FoamStep[] = []; for (let i = 0; i < most; i++) { c.ask(w(i)); const s = c.steps(); all.push(...s); if (c.shown) return { frames: i + 1, all }; } return { frames: Infinity, all }; }
 
 describe('the clock of the foam', () => {
@@ -16,7 +15,7 @@ describe('the clock of the foam', () => {
     const c = new FoamClock(), { all, frames } = until(c, () => want(100)); expect(frames).toBe(Math.ceil(AGES.length / 3));
     expect(all[0]!.first).toBe(true); expect(all.slice(1).some(s => s.first)).toBe(false); expect(all.filter(s => s.show)).toHaveLength(1); expect(all.at(-1)!.show).toBe(true); expect(all.at(-1)!.seconds).toBe(100);
     expect(100 - all[0]!.seconds).toBeGreaterThan(WINDOW_S - 0.5); expect(all.reduce((s, x) => s + x.dt, 0)).toBeCloseTo(100 - all[0]!.seconds, 9); expect(all.every(s => s.dt < 0.46)).toBe(true);
-    c.ask(want(100)); expect(c.steps()).toEqual([]);       // at rest there is nothing to do
+    c.ask(want(100)); expect(c.steps()).toEqual([]);
   });
   it('catches up with a clock that runs, and then goes with it', () => {
     const c = new FoamClock(), { all, frames } = until(c, i => want(100 + i / 60)); expect(frames).toBeLessThan(40); for (let i = 1; i < all.length; i++) expect(all[i]!.seconds).toBeGreaterThan(all[i - 1]!.seconds);

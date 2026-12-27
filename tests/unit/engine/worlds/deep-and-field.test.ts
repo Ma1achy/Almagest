@@ -10,7 +10,7 @@ import { faceSeed, gravity, stars } from '../../../../src/universe/systems/recor
 import deepFieldPlug from '../../../../src/session/deep-field/plug';
 import { plugs } from '../../../../src/session/plug/cards';
 import { NONE } from '../../../../src/universe/common';
-import type { V3 } from '../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../src/core/light/sunlight';
 import {
   askDeepField,
   drawAuroralOval,
@@ -245,7 +245,7 @@ describe('Magnetic fields, winds, ovals, and stellar surfaces (src/makers/field)
 
   it('maintains zero divergence (div B = 0) and closed exterior field lines across planets and stars', () => {
     const testKeys = ['earth', 'jupiter', 'uranus', 'mars', 'sun', 'neutron-star'] as const;
-    const probeDirections: readonly V3[] = [
+    const probeDirections: readonly Vector3[] = [
       [1, 0, 0],
       [0, 1, 0],
       [0, 0, 1],
@@ -261,13 +261,13 @@ describe('Magnetic fields, winds, ovals, and stellar surfaces (src/makers/field)
       const model = modelRes.value;
 
       for (const dir of probeDirections) {
-        const pt: V3 = [dir[0] * model.radiusM * 1.35, dir[1] * model.radiusM * 1.35, dir[2] * model.radiusM * 1.35];
+        const pt: Vector3 = [dir[0] * model.radiusM * 1.35, dir[1] * model.radiusM * 1.35, dir[2] * model.radiusM * 1.35];
         const divRatio = normalizedDivergenceAt(model, pt, 'all-poles');
         expect(divRatio, `${key} div(B) at [${dir.join(',')}]`).toBeLessThan(1e-6);
       }
 
       if (key === 'earth' || key === 'jupiter') {
-        const eqStart: V3 = [2.4 * model.radiusM, 0, 0];
+        const eqStart: Vector3 = [2.4 * model.radiusM, 0, 0];
         const line = traceFieldLine(model, eqStart);
         expect(line.ok).toBe(true);
         if (line.ok) {
@@ -284,7 +284,7 @@ describe('Magnetic fields, winds, ovals, and stellar surfaces (src/makers/field)
       if (key === 'mars') {
         const patch = model.subsurfaceDipoles[0]!;
         const pLen = Math.hypot(...patch.positionM);
-        const abovePatch: V3 = [
+        const abovePatch: Vector3 = [
           (patch.positionM[0] / pLen) * model.radiusM * 1.02,
           (patch.positionM[1] / pLen) * model.radiusM * 1.02,
           (patch.positionM[2] / pLen) * model.radiusM * 1.02,
@@ -302,8 +302,8 @@ describe('Magnetic fields, winds, ovals, and stellar surfaces (src/makers/field)
     const uranus = solveField(SOLAR_SYSTEM_PRESETS.uranus!, 0n);
     expect(uranus.ok).toBe(true);
     if (!uranus.ok) return;
-    const nearPt: V3 = [25 * uranus.value.radiusM, 0, 0];
-    const farPt: V3 = [60 * uranus.value.radiusM, 0, 0];
+    const nearPt: Vector3 = [25 * uranus.value.radiusM, 0, 0];
+    const farPt: Vector3 = [60 * uranus.value.radiusM, 0, 0];
     const nearDip = fieldAtPoint(uranus.value, nearPt, 'dipole');
     const nearAll = fieldAtPoint(uranus.value, nearPt, 'all-poles');
     const farDip = fieldAtPoint(uranus.value, farPt, 'dipole');
@@ -572,11 +572,10 @@ describe('One law of a star\'s field, and the old scene unmoved', () => {
   it('keeps the star life\'s arc bit for bit', () => {
     const tracer = new Lines(KEPT_ARC_FIELD), lines: unknown[] = [], values: unknown[] = [];
     for (let i = 0; i < 12; i++) {
-      const azimuth = i * 0.7, point: V3 = [0.6 * Math.cos(azimuth), 0.6 * Math.sin(azimuth), 0.8];
+      const azimuth = i * 0.7, point: Vector3 = [0.6 * Math.cos(azimuth), 0.6 * Math.sin(azimuth), 0.8];
       lines.push(tracer.line(point, 174));
       values.push(tracer.at([point[0] * 1.3, point[1] * 1.3, point[2] * 1.3]), surfaceMagneticFieldAt(keptSurfaceField(), point));
     }
-    // taken before the tracer was given the shared law
     expect([hashOf(lines), hashOf(values)]).toEqual(['1ec9488705f7e585', '73580d6b26a61e78']);
   });
 
@@ -594,7 +593,7 @@ describe('One law of a star\'s field, and the old scene unmoved', () => {
     const solved = solveInside(SOLAR_SYSTEM_PRESETS.earth!);
     expect(solved.ok).toBe(true);
     if (!solved.ok) return;
-    const direction: V3 = [0.6, 0.64, 0.48];
+    const direction: Vector3 = [0.6, 0.64, 0.48];
     const early = surfaceFieldSampleAt(solved.value, 0n, direction)!;
     const later = surfaceFieldSampleAt(solved.value, steps(solved.value.spinPeriodS * 1000.37), direction)!;
     for (const axis of [0, 1, 2]) expect(later.vectorT[axis]!).toBeCloseTo(early.vectorT[axis]!, 12);

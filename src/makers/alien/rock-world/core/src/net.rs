@@ -1,10 +1,8 @@
-//! Skin of a solid: surface nets on a sparse grid. The solid is any function that is below 0 inside and never grows faster than `lip` times the distance.
 use crate::m::*; use std::collections::HashMap; use std::hash::{BuildHasherDefault, Hasher}; use std::sync::{atomic::{AtomicUsize, Ordering}, Mutex};
 #[derive(Default, Clone)] pub struct Mesh { pub p: Vec<V>, pub n: Vec<V>, pub t: Vec<[u32; 3]> }
 #[derive(Default)] struct Mixer(u64); impl Hasher for Mixer { fn finish(&self) -> u64 { self.0 } fn write(&mut self, _: &[u8]) {} fn write_u64(&mut self, x: u64) { let z = x.wrapping_mul(0x9E3779B97F4A7C15); self.0 = z ^ (z >> 29); } }
 type Map = HashMap<u64, u32, BuildHasherDefault<Mixer>>;
 pub fn threads() -> usize { std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4) }
-/// Runs f over 0..n on all cores and gathers the answers in order.
 pub fn par<T: Send, F: Fn(usize) -> T + Sync>(n: usize, f: F) -> Vec<T> {
     if cfg!(target_arch = "wasm32") { return (0..n).map(f).collect(); }
     let next = AtomicUsize::new(0); let all: Mutex<Vec<(usize, T)>> = Mutex::new(Vec::with_capacity(n));
@@ -19,7 +17,6 @@ pub fn skin(f: &(dyn Fn(V) -> f32 + Sync), lo: V, hi: V, cell: f32, lip: f32) ->
     let parts = par(bx * by * bz, |b| {
         let (ix, iy, iz) = (b % bx, b / bx % by, b / bx / by); let o = lo + V(ix as f32, iy as f32, iz as f32) * (2.0 * half); let mut part = Part { v: vec![], q: vec![] };
         if f(o + V::all(half)).abs() > lip * (half + cell) * 1.7321 { return part; }
-        // corners -1..B+1 in each way, so that the block knows the edges it shares
         const S: usize = B + 2; let mut g = vec![0f32; S * S * S]; let at = |i: usize, j: usize, k: usize| i + S * (j + S * k); for k in 0..S { for j in 0..S { for i in 0..S { g[at(i, j, k)] = f(o + V(i as f32, j as f32, k as f32) * cell); } } }
         let base = ((ix * B) as i64, (iy * B) as i64, (iz * B) as i64); let id = |i: i64, j: i64, k: i64| key(base.0 + i, base.1 + j, base.2 + k);
         for k in 0..B { for j in 0..B { for i in 0..B {

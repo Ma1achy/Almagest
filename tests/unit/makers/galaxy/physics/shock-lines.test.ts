@@ -9,20 +9,17 @@ import { nebulaGroupRatio } from '../../../../../src/makers/galaxy/spectrum/spec
 const whole = (v: number) => shockLines(v, 1);
 describe('lines of a cooling shock', () => {
   it('are those of the Cygnus Loop once it has all cooled', () => {
-    // Published ranges [search extracts]: [N II] pair over H-alpha 0.8-1.5, [S II] pair 0.57-1.64; whole loop [O III] 4959+5007 2.98 of H-beta.
     for (const v of [100, 120, 150]) {
       const l = whole(v);
       expect(l.n2 / l.ha).toBeGreaterThan(0.7); expect(l.n2 / l.ha).toBeLessThan(1.5);
-      expect(l.s2 / l.ha).toBeGreaterThan(0.57); expect(l.s2 / l.ha).toBeLessThan(1.9);   // with [O I]
+      expect(l.s2 / l.ha).toBeGreaterThan(0.57); expect(l.s2 / l.ha).toBeLessThan(1.9);
       expect(1.336 * l.o3 / (l.ha / 3)).toBeGreaterThan(1); expect(1.336 * l.o3 / (l.ha / 3)).toBeLessThan(5);
     }
   });
   it('are blue-green while the shock is unfinished, red alone when it is slow', () => {
     const young = shockLines(110, Math.log10(0.9)), slow = whole(62);
-    // Over the H-beta of that same unfinished shock it is several tens.
     expect(young.o3 / young.ha).toBeGreaterThan(2.5 * whole(110).o3 / whole(110).ha);
     expect(slow.o3 / slow.ha).toBeLessThan(0.1);
-    // Nothing yet from gas that has only just been hit.
     expect(shockLines(110, -0.7).o3).toBe(0);
   });
   it('grow with the column: [O III] first, the red lines later', () => {
@@ -48,6 +45,6 @@ describe('lines of a cooling shock', () => {
   });
   it('has a table that covers what it is asked for, and red ions fewer than all low ones', () => {
     expect(table.lines.Ha.length).toBe(table.speedKms.length); for (const r of table.lines.Ha) expect(r.length).toBe(table.done.length);
-    const { nitrogen, sulphur } = nebulaGroupRatio(); expect(nitrogen).toBeGreaterThan(0.1); expect(sulphur).toBeGreaterThan(0.03);   // without [O II] 7325, which goes with [N II]
+    const { nitrogen, sulphur } = nebulaGroupRatio(); expect(nitrogen).toBeGreaterThan(0.1); expect(sulphur).toBeGreaterThan(0.03);
   });
 });

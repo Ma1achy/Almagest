@@ -1,4 +1,3 @@
-//! Seconds of the parts of one piece of the sky.
 use early::{field, sphere, table::Tables};
 use std::time::Instant;
 fn main() {

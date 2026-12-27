@@ -2,7 +2,7 @@ import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import bins from '../../../../../src/engine/camera/meter/bins.wgsl?raw';
 import hist from '../../../../../src/engine/camera/meter/auto-exposure-hist.wgsl?raw';
 import reading from '../../../../../src/engine/camera/meter/light-reading.wgsl?raw';
-import constants from '../../../../../src/generated/shaders/constants.wgsl?raw';
+import constants from '../../../../../src/generated/shaders/constants.gen.wgsl?raw';
 import { installLook } from '../../../../../src/engine/camera/graph/observe';
 import type { LookId } from '../../../../../src/engine/camera/graph/looks';
 import { displayLevels, lookLevel, meterWeights } from '../../../../../src/engine/camera/observe/tone';

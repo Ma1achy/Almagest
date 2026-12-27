@@ -1,29 +1,27 @@
-// A graphics chip made of arithmetic: each frame costs what the scene asks, times what the machine does to it.
 import type { Block } from '../../../../../src/app/measure/bench/compare';
 import { turns, type Turn } from '../../../../../src/app/measure/bench/compare';
 import type { Probe } from '../../../../../src/app/measure/frame/contention';
 import { chance } from '../../../../../src/app/measure/frame/stats';
 
 export interface Machine {
-  /** Cost of version B over A, 1.05 is a planted 5 %. */ b?: number;
-  /** Noise of each frame, share. */ noise?: number;
-  /** Change of the clock rate over a minute, share: heat. */ drift?: number;
-  /** Noise shared by a whole block, share: what repeats inside a block is not seen by its frames. */ blockNoise?: number;
-  /** Other work: every `every` ms it holds the chip for `holds` ms. */ other?: { every: number; holds: number } | null;
-  /** Even load: all takes this much longer. */ load?: number;
-  /** Step of the clock, ms. */ step?: number;
-  /** Mean cost of a frame, ms. */ frame?: number;
+    b?: number;
+    noise?: number;
+    drift?: number;
+    blockNoise?: number;
+    other?: { every: number; holds: number } | null;
+    load?: number;
+    step?: number;
+    frame?: number;
 }
 export function madeUpChip(m: Machine, seed: number) {
   const next = chance(seed), gauss = () => Math.sqrt(-2 * Math.log(1 - next())) * Math.cos(2 * Math.PI * next());
   let now = 1000 * next(), phase = next();
-  /** Work of `ms` sent now: when it is done. Others' pieces go first when they are due. */
   const work = (ms: number) => {
     const { other } = m; let left = ms * (m.load ?? 1) * (1 + (m.drift ?? 0) * now / 60000), t = now;
     if (!other) t += left;
     else {
       const { every, holds } = other, free = every - holds, shift = phase * every; let n = Math.floor((t + shift) / every), start = n * every - shift;
-      for (;;) { // turn n: theirs from `start` on, then ours
+      for (;;) {
         t = Math.max(t, start + holds); const room = Math.max(0, start + every - t);
         if (left <= room) { t += left; break; }
         left -= room; n++; start = n * every - shift; t = start; if (free <= 0) throw Error('no time left for us');

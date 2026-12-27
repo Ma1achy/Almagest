@@ -1,17 +1,10 @@
-/**
- * Stars inside a view cone, however far away: each rung of the ladder (one-world/ladder.ts) is walked along the axis only where the
- * cone crosses the galaxy, brightest rung first, until the budget is spent. The flux limit then rises to what was reached, so what is
- * left out stays in the smooth light and no light is lost or counted twice.
- */
 import { cellStars, ladder, lumOf, shownAt, STEP, type Star } from '../objects/one-world/ladder';
 import type { Galaxy, V3 } from '../objects/one-world/galaxy';
 
 export interface Found { stars: Star[]; limit: number; cells: number; born: number; rungs: number }
 const ZMAX = 0.55, RMAX = 5.2;
 
-/** Where a cone about eye + d t meets the drawn galaxy: near and far t, or null. */
 export function crossing(eye: V3, d: V3, half: number): [number, number] | null {
-  // the slab and cylinder, widened by the cone at the far side of the galaxy
   const wide = Math.tan(half) * (Math.hypot(...eye) + RMAX), z = ZMAX + wide, R = RMAX + wide; let a = 0, b = Infinity;
   if (Math.abs(d[2]) < 1e-12) { if (Math.abs(eye[2]) > z) return null; } else { const p = (-z - eye[2]) / d[2], q = (z - eye[2]) / d[2]; a = Math.max(a, Math.min(p, q)); b = Math.min(b, Math.max(p, q)); }
   const A = d[0] ** 2 + d[1] ** 2, B = eye[0] * d[0] + eye[1] * d[1], C = eye[0] ** 2 + eye[1] ** 2 - R * R, D = B * B - A * C;
@@ -25,7 +18,6 @@ export function coneStars(g: Galaxy, eye: V3, d: V3, half: number, limit: number
   const tan = Math.tan(half), rs = ladder(g);
   for (let k = 0; k < rs.length; k++) {
     const r = rs[k]!, s = r.size, reach = Math.sqrt(r.lum * 10 ** (0.2 * STEP) / limit), far = Math.min(x[1], reach); if (far <= x[0]) continue;
-    // cells this rung would open, before opening any
     const volume = Math.PI / 3 * ((far * tan + s) ** 3 - (x[0] * tan + s) ** 3) / Math.max(tan, 1e-9) , want = tan > 1e-6 ? volume / s ** 3 : Math.PI * (far - x[0]) / s;
     if (out.stars.length > budget || out.cells + want > most) { out.limit = Math.max(limit, r.lum * 10 ** (0.2 * STEP) / x[0] ** 2 || limit); break; }
     out.rungs = k + 1; const seen = new Set<string>(), hc = 0.8661 * s;

@@ -4,7 +4,7 @@ import {
   type GroundSlotKind,
   type SystemSpaceWorks,
 } from '../../makers/space-works';
-import { bodyOf, type StarSystem, type V3 } from '../../universe/systems/record';
+import { bodyOf, type StarSystem, type Vector3 } from '../../universe/systems/record';
 
 export type SpacePeopleMapScale =
   | { readonly of: 'amount'; readonly low: number; readonly high: number; readonly log?: true; readonly ramp?: NumberRamp; readonly steps?: number }
@@ -12,7 +12,7 @@ export type SpacePeopleMapScale =
   | { readonly of: 'kinds'; readonly names: readonly string[]; readonly colours?: readonly (readonly [number, number, number])[] };
 
 export interface SpacePeopleMapSpot {
-  readonly at: V3;
+  readonly at: Vector3;
   readonly kind: number;
   readonly wide?: number;
   readonly says?: string;
@@ -24,9 +24,9 @@ export interface SpaceWorksPeopleWorldMap {
   readonly group: 'People';
   readonly unit: string;
   readonly scale: SpacePeopleMapScale;
-  read(dir: V3, at?: number): number;
+  read(dir: Vector3, at?: number): number;
   readonly spots?: { readonly names: readonly string[]; all(at?: number): Iterable<SpacePeopleMapSpot> };
-  says?(dir: V3, at?: number): string | undefined;
+  says?(dir: Vector3, at?: number): string | undefined;
 }
 
 const SLOT_KIND_NAMES = ['None', 'Launch pad', 'Shipyard', 'Mine', 'Lift foot', 'Tracking dish'] as const;
@@ -38,7 +38,7 @@ const SLOT_KIND_CODE: Readonly<Record<GroundSlotKind, number>> = {
   dish: 5,
 };
 
-function greatCircleDistM(a: V3, b: V3, radiusM: number): number {
+function greatCircleDistM(a: Vector3, b: Vector3, radiusM: number): number {
   const dot = Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]));
   return Math.acos(dot) * radiusM;
 }

@@ -1,5 +1,4 @@
-//! Light of the skin of a disc of galactic gas against a plain black body, in visible light: ln w, ln f, u by log10 T (3.70 to 7.00 in 56 steps) and log10 gravity 3, 4, 5.
-//! The table of cloud/disc-volume-4 (disc-elements/engine_table.npz, basis nucleus, window visible), as it is.
+// source: cloud/disc-volume-4 disc-elements/engine_table.npz
 pub const SKIN: [[[f64; 3]; 3]; 56] = [
     [[-0.1619873046875, -0.0200042724609375, 0.63525390625], [-0.284912109375, 0.0200042724609375, 0.6123046875], [-0.32080078125, 0.029998779296875, 0.60595703125]],
     [[-0.103271484375, -0.0200042724609375, 0.64990234375], [-0.211181640625, 0.01000213623046875, 0.5986328125], [-0.2357177734375, 0.0200042724609375, 0.59228515625]],

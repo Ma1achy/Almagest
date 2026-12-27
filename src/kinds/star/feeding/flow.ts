@@ -1,19 +1,12 @@
-/**
- * The texture of a feeding disc: gas on a patch of a disc that turns as planets do, full circle, half a unit of ln r to each side, stirred, solved once and kept as a loop. Line by line from cloud/compact-look-4
- * (compact-look/flow.cpp). Orbital motion is taken out by shifting rows; the rest is a second-order finite volume with HLL fluxes, so waves steepen into thin trailing fronts. Magnetic turbulence cannot live in two
- * dimensions: short-lived random stirring about as wide as the disc is thick, riding with the gas, stands for its stress. The chance is ours, so a seed gives another flow of the same kind.
- */
+// source: cloud/compact-look-4 compact-look/flow.cpp
 import { bellDraw, draw } from '../../../core/chain';
 
-/** Moments of the loop, rows by ln r, cells round; a loop lasts SPAN orbits at the middle. As solved: SOLVED rows, of which two make one that is kept: cells are then as wide as high. */
 export const FLOW = { frames: 20, rows: 80, cells: 1024, solved: 160 } as const, SPAN = 1.6;
-/** Texels of the kept loop: two rows of three cells each, two numbers a cell, three bytes a number of the texel. */
 export const FLOW_WIDE = Math.ceil(FLOW.cells / 3), FLOW_TEXELS = FLOW.frames * FLOW.rows / 2 * FLOW_WIDE;
 const TAU = 2 * Math.PI;
 
-export interface FlowAsk { seed: number; /** smaller, for tests */ small?: boolean }
+export interface FlowAsk { seed: number;   small?: boolean }
 export interface FlowMade { flow: Float32Array }
-/** density and heat, one byte each: 112 + 28 spreads. Order: moment, row, cell. */
 export function solveFlow(seed: number, nu: number = FLOW.solved, np: number = FLOW.cells, frames: number = FLOW.frames): { maps: Uint8Array; steps: number } {
   const blend = 5, spinUp = 1.2, h = .055, stir = .22, cool = 1.4, U = .5, du = 2 * U / nu, dp = TAU / np, N = nu * np;
   let n = 0; const u01 = () => draw(seed, 'feeding.flow', n++), bell = () => bellDraw(seed, 'feeding.stir', n++);
@@ -24,7 +17,6 @@ export function solveFlow(seed: number, nu: number = FLOW.solved, np: number = F
   const born = (t: number, age: number): Blob => { const u = -U + 2 * U * u01(), p = TAU * u01(), life = (.5 + 1.2 * u01()) * Math.exp(1.5 * u), size = h * Math.exp(.5 * bell()) * .85; return { u, p, life, t0: t - age * life, l: Math.min(size * 1.6, .3), s: Math.min(size * .75, .15), tilt: .35 + .25 * bell(), amp: bell(), heat: bell() + .35 }; };
   const blobs = Array.from({ length: Math.floor(1.1 * 2 * U * TAU / (h * h)) }, () => born(0, u01())), total = frames + blend, rec = new Float32Array(total * N * 2), dts = SPAN * TAU / frames;
   let t = 0, tsave = spinUp * TAU, saved = 0, steps = 0, tstir = -1;
-  // States on both sides of a wall, first number density, then speeds along r and round, then heat. `k`: which speed crosses the wall.
   const most = Math.max(nu, np), P = new Float32Array((most + 4) * 4), F = new Float32Array((most + 1) * 4), L = new Float64Array(4), R = new Float64Array(4);
   const walls = (count: number, k: 1 | 2, sound: (i: number) => number) => {
     for (let i = 0; i <= count; i++) {
@@ -53,7 +45,6 @@ export function solveFlow(seed: number, nu: number = FLOW.solved, np: number = F
         }
       }
     }
-    // Along r, then round, of the motion left over.
     for (let j = 0; j < np; j++) {
       for (let i = -2; i < nu + 2; i++) { const k = i < 0 ? -1 - i : i >= nu ? 2 * nu - 1 - i : i, a = 4 * (k * np + j), p = 4 * (i + 2), d = Math.max(A[a]!, .02), iv = 1 / d; P[p] = d; P[p + 1] = A[a + 1]! * iv * (k === i ? 1 : -1); P[p + 2] = A[a + 2]! * iv; P[p + 3] = A[a + 3]! * iv; }
       walls(nu, 1, i => h * Math.exp(-.5 * (-U + i * du)));
@@ -66,10 +57,9 @@ export function solveFlow(seed: number, nu: number = FLOW.solved, np: number = F
       walls(np, 2, () => cs);
       for (let j = 0; j < np; j++) {
         const b = 4 * (i * np + j), f = 3 * (i * np + j), w = (c: number) => B[b + c]! - k * (F[4 * j + 4 + c]! - F[4 * j + c]!);
-        let d = Math.max(w(0), .02); const vr = w(1) / d + fr[f]! * dt, vp = w(2) / d + fr[f + 1]! * dt, x = vr * cq + 2 * vp * sq, y = vp * cq - .5 * vr * sq, s = (w(3) / d + fr[f + 2]! * dt) * loss;      // exact epicycle; slow return to an even disc
+        let d = Math.max(w(0), .02); const vr = w(1) / d + fr[f]! * dt, vp = w(2) / d + fr[f + 1]! * dt, x = vr * cq + 2 * vp * sq, y = vp * cq - .5 * vr * sq, s = (w(3) / d + fr[f + 2]! * dt) * loss;
         d = 1 + (d - 1) * rl * damp; row[4 * j] = d; row[4 * j + 1] = d * x * damp; row[4 * j + 2] = d * y * damp; row[4 * j + 3] = d * s;
       }
-      // Rows slide past each other by whole cells; the rest of a cell is remembered, so nothing is smeared.
       shift[i]! += q; let c = Math.floor(shift[i]! / dp + .5); shift[i]! -= c * dp; c = (c % np + np) % np; A.set(row.subarray(0, 4 * (np - c)), 4 * (i * np + c)); A.set(row.subarray(4 * (np - c)), 4 * i * np);
       if (c) { const o = 3 * i * np; rolled.set(fr.subarray(o, o + 3 * np)); fr.set(rolled.subarray(3 * (np - c)), o); fr.set(rolled.subarray(0, 3 * (np - c)), o + 3 * c); }
     }
@@ -79,17 +69,14 @@ export function solveFlow(seed: number, nu: number = FLOW.solved, np: number = F
       saved++; tsave += dts;
     }
   }
-  // Each row to mean 0 and spread 1: the edges' buffers and the slower outer clock leave no trace.
   for (let i = 0; i < nu; i++) for (let c = 0; c < 2; c++) {
     let m = 0, v = 0; const each = (f: (o: number) => void) => { for (let k = 0; k < total; k++) for (let j = 0; j < np; j++) f(2 * (k * N + i * np + j) + c); }; each(o => { m += rec[o]!; v += rec[o]! ** 2; });
     m /= total * np; v = Math.sqrt(Math.max(v / (total * np) - m * m, 1e-12)); each(o => { rec[o] = (rec[o]! - m) / v; });
   }
-  // The first moments fade in from those after the end, so the loop closes.
   const maps = new Uint8Array(frames * N * 2);
   for (let k = 0; k < frames; k++) { const x = (k + .5) / blend * Math.PI / 2, a = k < blend ? Math.sin(x) : 1, b = k < blend ? Math.cos(x) : 0; for (let o = 2 * k * N, e = o + 2 * N; o < e; o++) maps[o] = Math.min(255, Math.max(0, (b > 0 ? a * rec[o]! + b * rec[o + 2 * frames * N]! : rec[o]!) * 28 + 112)); }
   return { maps, steps };
 }
-/** As feeding.wgsl reads it: every two rows of the solution as one, spread 1 again. */
 export function packFlow(maps: Uint8Array): Float32Array {
   const { frames, rows, cells, solved } = FLOW, out = new Float32Array(4 * FLOW_TEXELS), two = solved / rows, v = new Float32Array(cells * frames * 2);
   for (let j = 0; j < rows; j++) {

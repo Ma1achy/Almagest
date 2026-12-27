@@ -1,10 +1,10 @@
 import { expect, it, vi } from 'vitest';
 import { cameraEye, cameraFocalPx, defaultCamera, type CameraState } from '../../../../src/core/camera/state';
-import { at, childFrame, convert, PC_PER_KM, universeFrame } from '../../../../src/core/camera/frames';
+import { positionAt, childFrame, convert, PC_PER_KM, universeFrame } from '../../../../src/core/camera/frames';
 import { VtTree } from '../../../../src/engine/volume/tree/index';
-import { VtResidency, type V3, type VtContent } from '../../../../src/engine/volume/tree/residency';
+import { VtResidency, type Vector3, type VtContent } from '../../../../src/engine/volume/tree/residency';
 import { VT_BUDGET, VT_CONTENT_CAP } from '../../../../src/engine/volume/scene/index';
-import type { VtPool } from '../../../../src/engine/volume/tree/pool';
+import type { VtPool } from '../../../../src/engine/volume/tree/pool.gpu';
 import { TreeFrame, TreeMotion } from '../../../../src/engine/volume/tree/frame';
 import { treeBudget } from '../../../../src/engine/volume/tree/budget';
 import { debugTree, treePicture, wholeTree } from '../../../../src/engine/volume/scene/look';
@@ -23,7 +23,7 @@ import { sunPose } from '../../../../src/makers/galaxy/catalogue/milky-way';
 import { findScenario } from '../../../../src/makers/galaxy/presets/index';
 import { buildGalaxyStructureContext } from '../../../../src/makers/galaxy/subsystems/galaxy-field';
 import { CameraStarfieldRefiner } from '../../../../src/makers/galaxy/subsystems/stars/camera-starfield';
-import { projectedFraction } from '../../../../src/makers/galaxy/scene/stellar/footprint';
+import { projectedFraction } from '../../../../src/makers/galaxy/scene/stellar/projection';
 import { RADIATIVE_SPLAT_3D_FLOATS as stride } from '../../../../src/makers/galaxy/types';
 
 const ctx = buildGalaxyStructureContext(findScenario('milky_way')!.params);
@@ -32,7 +32,7 @@ const base = defaultCamera(1280, 860);
 const inside: CameraState = { ...base, ...sunPose(0, 0, 40), nearClip: .00015 };
 const galaxy = childFrame(universeFrame(), { id: 'disc', kind: 'galaxy', unitPc: kpcPerUnit * 1000 });
 const body = childFrame(galaxy, { id: 'ground', kind: 'body', unitPc: PC_PER_KM, offset: inside.flyPos });
-const ground = at(body, [0, 0, 6371.002]);
+const ground = positionAt(body, [0, 0, 6371.002]);
 const flyPos = convert(ground, galaxy).offset;
 const views: CameraState[] = [
   { ...base, mode: 'orbit', orbitDistance: 5, inclDeg: 22 },
@@ -54,7 +54,7 @@ function scene(count: number, room?: number) {
       aabbLo: [-5,-5,-1.15], aabbHi: [5,5,1.15], rootLevel: vtRootLevel(5), maxLevel: 10, kpcPerUnit, tableRow: i, eyeRow: i });
     content.push({ level: () => VT_CONTENT_CAP, holds: (lo, edge) => lo[2] < 1.15 && lo[2] + edge > -1.15, full: () => false });
   }
-  const places = content.map((_, i) => ({ ...VT_IDENTITY, centre: [-tree.systems[i]![12]!,0,0] as V3 }));
+  const places = content.map((_, i) => ({ ...VT_IDENTITY, centre: [-tree.systems[i]![12]!,0,0] as Vector3 }));
   const frames = places.map((p, i) => placedFrame(galaxy, p, 'scene/' + i));
   return { tree, res, content, places, frames };
 }
@@ -69,7 +69,7 @@ it('keeps the ordered stars, weights and brick words of four moving views', () =
   const records = new Float32Array(76000 * stride), weights = new Float32Array(76000);
   const cuts = views.map((camera, i) => {
     const sc = scene(i === 3 ? 3 : 1), { tree } = sc, cut = new TreeFrame();
-    const velocity: V3 = [0,0,0];
+    const velocity: Vector3 = [0,0,0];
     const stars = new CameraStarfieldRefiner();
     stars.setWorkerContext('disc', ctx);
     const poses = [camera, { ...camera, azDeg: camera.azDeg + .25, flyQuat: sunPose(.25, 0).flyQuat }];
@@ -100,7 +100,7 @@ it('keeps the ordered stars, weights and brick words of four moving views', () =
 
 it('assigns each signed cell once, even across the root edge, a full tree and a gap over 32 levels', () => {
   for (const level of [-31, -1]) {
-    const root = { first: 0, dims: [2,1,1] as V3, lo: [-1,0,0] as V3, level };
+    const root = { first: 0, dims: [2,1,1] as Vector3, lo: [-1,0,0] as Vector3, level };
     const seen = new Map<string, number>();
     const w: CellWindow = { level: 15, lo: [-2,-1,-1], side: 5, take(x, y, z, owner) {
       const key = [x,y,z].join();
@@ -150,7 +150,7 @@ it('uses the same level and address order in the worker, through the brick tree 
 it('reserves once at encode, totals every galaxy and discards a skipped view or replaced scene', () => {
   const cut = new TreeFrame(), sc = scene(3), other = scene(1);
   const branch = vi.spyOn(sc.res, 'branch');
-  const view = starCells(inside, ctx, 0), velocity: V3 = [1,2,3], pix = 2 / Math.fround(view.focalPx);
+  const view = starCells(inside, ctx, 0), velocity: Vector3 = [1,2,3], pix = 2 / Math.fround(view.focalPx);
   cut.gather(other, view, velocity);
   cut.gather(sc, view, velocity);
   expect(sc.res.slotOf(0)).toBeUndefined();

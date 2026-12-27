@@ -9,7 +9,6 @@ it('shows no ripple of the climate that its points stand too far apart to follow
     const curves: number[] = [];
     for (let k = 0; k < 12; k++) {
       const n = 2 ** level, { warmthK, heightM } = samplePatch(w, { face: 2, level, i: Math.floor(n * (.3 + .035 * k)), j: Math.floor(n * (.62 - .03 * k)), radiusM, land }, 4);
-      // Where the ground lies level, neighbours may differ by the slow waves of the climate alone.
       for (let y = 0; y < 5; y++) for (let x = 1; x < 4; x++) {
         const a = 5 * y + x, high = [a - 1, a, a + 1].map(i => Math.max(heightM[i]!, 0));
         if (Math.max(...high) - Math.min(...high) < 30) curves.push(warmthK![a]! - (warmthK![a - 1]! + warmthK![a + 1]!) / 2);

@@ -1,6 +1,6 @@
 import { type Land, world, groundHeight, listOf, sheet, type Matter, matter } from '../kinds/planet/land/ground/relief';
 import { finestLevel, texelM, CELLS, direction, nodeAt } from '../core/math/cube';
-import { type V3, len } from './orbits/vec';
+import { type Vector3, len } from './orbits/vec';
 import { steep } from '../kinds/planet/land/page';
 import { growing, type LivingSheet } from '../kinds/planet/living/ground/relief';
 
@@ -11,7 +11,7 @@ export function landing(land: Land, radiusM: number) {
   for (let grid = 1; grid * grid <= CELLS; grid *= 2) {
     for (let face = 0; face < 6; face++) for (let u = 1 - grid; u < grid; u += 2) for (let v = 1 - grid; v < grid; v += 2) {
       const x = middle * (1 + u / grid), y = middle * (1 + v / grid);
-      const up: V3 = direction(face, nodeAt(level, x), nodeAt(level, y));
+      const up: Vector3 = direction(face, nodeAt(level, x), nodeAt(level, y));
       const heightM = height(up);
       if (!Number.isFinite(heightM) || terrain.living && heightM <= 0) continue;
       const page = sheet(terrain, face, level, x - 1, y - 1, 3, 3);

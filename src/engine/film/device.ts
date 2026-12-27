@@ -9,14 +9,8 @@ import documents from '../../../data/devices/film.json';
 export type FilmId = ImaxId | 'cinestill_print' | 'portra_lab' | 'ektar_lab' | 'turquoise_lab' | 'purple_lab' | 'metropolis_lab'
   | 'prime1000' | 'portra' | 'ektar' | 'trix' | 'cinestill' | 'instant' | keyof typeof catalogue | keyof typeof instant.stocks
   | `rig:${string}`;
-// Reagent spread between rollers. rollerMm is the roller circumference
-// (a dirt speck repeats at that pitch); pressure lines run across the
-// spread; blob is reagent bunched at the trap; pull scales streaks with
-// an uneven peel-apart pull. Bodies and processors may override any key.
 export interface Spread {streak?: number; shortfall?: number; rollerMm?: number; roller?: number; spots?: number;
   bubbles?: number; crystals?: number; unspread?: number[]; pressure?: number; blob?: number; mottle?: number; pull?: number}
-// Diffusion-transfer chemistry and print. Every instant type is data in
-// this one model (see data/parts/instant.json and data/devices/README.md).
 export interface InstantChemistry {
   // Development kinetics (CHEMISTRY.md §4): dye transfer time constants per
   // dye (cyan, magenta, yellow; s at 21 °C, nominal reagent), onset delay,
@@ -25,12 +19,7 @@ export interface InstantChemistry {
   // H&D curve was measured at.
   tauS: number[]; delayS: number; clockS: number; dyeEa: number; timingEa: number; storageEa: number; pullS?: number;
   tempYield: number[]; tempShift?: number[];
-  // Opacifier veil (integral films): reflection density per channel that
-  // clears as a sigmoid of time (half-times at 21 °C, exponent k), with an
-  // optional fast clearing-layer share and time.
   clearing?: {od: number[]; halfS: number[]; k?: number; fast?: number; fastS?: number};
-  // Opacifier transmission density over time for fog after ejection:
-  // O(t) = min + (od - min)/(1 + (t/s)^6).
   opacifierOD?: number; opacifierMinOD?: number; opacifierS?: number;
   white: number[]; flare: number; residual?: number[];
   crosstalk?: number[][]; tone?: number[]; trap?: {um: number; loss: number};
@@ -42,31 +31,21 @@ export interface InstantChemistry {
   // front-sheet veil (share, σ µm). Integral and peel-apart prints have no
   // base halation.
   transferUm?: number; whiteUm?: number; veil?: number; veilUm?: number;
-  // Receiver fog per °C above 24 °C.
   heatFog?: number;
 }
 // Physical print: overall size, image window and its centre offset from
 // the print centre (mm, +y down), border reflectance per frame edition,
 // border texture and the ragged reagent edge of peel-apart prints.
-// Negatives use the same geometry: frames hold extra border density over
-// the clear base, edgeFog the reagent-front line, liftoff the number of
-// torn flecks, and notches the edge code cut into the sheet.
 export interface Notch {edge: 'left'|'right'|'top'|'bottom'; atMm: number; widthMm: number; depthMm: number; shape?: 'v'|'square'}
 export interface PrintGeometry {sizeMm: number[]; offsetMm: number[]; frames: Record<string, number[]>; texture?: number; raggedMm?: number; edge?: number[];
   notches?: Notch[]; codes?: EdgeCode; edgeFog?: number; liftoff?: number}
-/** Rows of punched code holes along one edge of a sheet. */
 export interface EdgeCode {edge: Notch['edge']; pitchMm: number; diaMm: number; insetMm: number; rowGapMm: number; rows: number; fill: number}
 export interface PickerInfo {label?: string; maker?: string; era?: (number|null)[]; format?: string; type?: string; frame?: string; cameras?: string[]; frames?: string[]}
 export type Medium = Pick<typeof media[number],'id'|'kind'|'version'|'impl'|'in'|'out'|'hd'|'logSensitivity'|'source'> & PickerInfo & {
   params: Omit<typeof media[number]['params'],'halo'|'backingOD'> & {halo?:number[]; backingOD?:number};
   hdIlluminant?:string; base?: {mm:number;index:number;backing?:string};
-  // Scanner film term and chroma response; Cineon black for ECN-2.
   scan?: {opponent?: number; balance?: boolean; cineon?: boolean; black?: number; source?: string};
-  // Dye-image monochrome (XP2): grain follows dye clouds, not silver.
   chromogenic?: boolean;
-  // DIR-coupler interimage: k[i][j] is the inhibition of layer i by
-  // development in layer j (density per density). Neutral exposures are
-  // unchanged, so datasheet (neutral) curves remain exact.
   interimage?: {k: number[][]; source?: string};
   // Fuji 4th (cyan-sensitive) layer: a layer peaking near 520 nm that
   // releases development inhibitor into the red layer only, giving the
@@ -74,7 +53,6 @@ export type Medium = Pick<typeof media[number],'id'|'kind'|'version'|'impl'|'in'
   // sensitivity = S_R - k S_CL in linear units, on the datasheet's common
   // log scale; the neutral reference is renormalised with it.
   fourthLayer?: {k: number; logSensitivity: number[][]; source?: string};
-  // Raw-stock ageing overrides (data/parts/ageing.json holds class values).
   ageing?: {kJPerMol?: number; source?: string};
   halation?: {order?: 'emulsion-first'|'base-first'; source?: string}; nr?: number; cc?: (string|number)[][]; holder?: string; preserveCrossover?: boolean; grain?: number[][][]; times?: number[][]; transmission?: number[][];
   instant?: InstantChemistry; print?: PrintGeometry};
@@ -92,8 +70,6 @@ const ports: Record<string, [Port, Port]> = {
   display: ['ColourLinear', 'DisplayEncoded'],
 };
 
-// Instant overlays add chemistry and picker metadata to the four
-// instant parts that predate instant.json, without editing those files.
 const overlay = (part: Medium): Medium => {
   const extra = (instant.existing as unknown as Record<string,Omit<Partial<Medium>,"params"> & {params?: Partial<Medium["params"]>}>)[part.id];
   return extra ? {...part, ...extra, params: {...part.params, ...extra.params}, source: part.source+' '+extra.source} : part;
@@ -108,7 +84,6 @@ export function compileDevice(doc: FilmDocument, parts: (Medium | Hardware)[] = 
   const chain = doc.stages.map(stage => {
     const part = registry.get(stage.part);
     const pair = ports[stage.kind];
-    // In the absence of a separate filter the emulsion defines the spectral basis.
     if (port === 'FocalPlaneIrradiance' && stage.kind === 'exposure') port = 'FilteredIrradiance';
     if (!part || !pair || part.version !== 1 || part.kind !== stage.kind ||
         port !== pair[0] || part.in !== port || part.out !== pair[1]) {
@@ -132,18 +107,15 @@ export function compileDevice(doc: FilmDocument, parts: (Medium | Hardware)[] = 
       row.length !== (curve === stock.hd && !mono ? 4 : 2) || !row.every(Number.isFinite) ||
       (i && row[0]! <= curve[i-1]![0]!))) throw Error('Invalid film curve');
   }
-  // Motion-picture bodies take cine apertures; the 2383 stage prints instead of scanning.
   const cine = chain[1]!.impl === 'rotary_shutter';
   return {lens, body, stock, mono, reflection, cine, print:chain[3]!.id === 'print2383',
     reader:(chain[3] as Hardware).params};
 }
 export type FilmDevice = ReturnType<typeof compileDevice>;
 
-// Calibrations that belong to a body, not to the emulsion alone. The
-// still-camera catalogue stays independent of the IMAX bulletin readings.
 function calibrate(device: FilmDevice) {
   if (!device.cine) return device;
-  // Legacy rem-jet 5219 bulletin, 10 s indicated: +1 stop and CC10R.
+  // source: Kodak 5219 rem-jet bulletin (10 s: +1 stop, CC10R)
   if (device.stock.id==='vision3_500t_remjet') device.stock = {...device.stock,
     times:[[1,1],[20,10]],cc:[[1,''],[10,'CC10R']]};
   const id=device.stock.id;
@@ -154,17 +126,10 @@ function calibrate(device: FilmDevice) {
   return device;
 }
 
-// The ECN-2 proxy has very different channel variances. Preserve them
-// instead of treating the red trace as the whole 800T emulsion.
 const devices = new Map<string,FilmDevice>(documents.map(doc => [doc.id, compileDevice(doc)]));
-// Named devices are parameter sets over the same stages. Swapping a stage
-// recompiles a composed document; nothing here branches on a device id.
 export const presetDocuments: FilmDocument[] = [...documents, ...imaxDocuments];
 for (const doc of imaxDocuments) devices.set(doc.id,calibrate(compileDevice(doc)));
-// Shared with every later composition that loads this emulsion.
 devices.get('cinestill')!.stock.grain = catalogue.vision3_500t_remjet.grain;
-// Reuse the AE-1 document with a different cassette. Instant stocks name
-// their compatible bodies; the first is the default camera.
 export const stockOptions: Record<string,string> = {};
 const parts = new Map(library.map(part => [part.id, part]));
 const instantDoc = documents.find(d=>d.id === 'instant')!;
@@ -194,8 +159,6 @@ for (const stock of [...Object.values(catalogue) as Medium[], ...instantStocks].
   stockOptions[camera+' · '+stock.label+' (estimated)'] = stock.id;
 }
 
-// Area shown in the viewport: the exposed gate, the whole print, or the
-// print lying on a table with a margin around it.
 export type Presentation = 'image' | 'print' | 'table';
 export function viewExtentMm(stock: Medium, gateMm: number[], presentation: Presentation = 'image') {
   if (presentation === 'image' || !stock.print) return gateMm;
@@ -225,8 +188,6 @@ export function sample(rows: number[][], x: number, column = 1) {
   return a[column]! * (1-t) + b[column]! * t;
 }
 
-// The renderer tabulates Fν. Convert to energy per nm and divide by the
-// response to a reference Planck spectrum normalised at visual peak (555 nm).
 export function layerBasis(stock: Medium, channel: number, gridUm: number[], z: number) {
   const curve = stock.logSensitivity[channel] ?? stock.logSensitivity[0]!;
   const weights = new Float64Array(gridUm.length);
@@ -253,24 +214,16 @@ export function layerBasis(stock: Medium, channel: number, gridUm: number[], z: 
     sum += w;
   }
   if (!(norm > 0 && sum > 0)) throw Error('Film layer outside spectral library');
-  // Kodak AS-77 pp. 1,3,10 and TI-2323: AR-5 aerial speed assumes
-  // daylight through No.12. Use that working illuminant for both sides
-  // of the exposure ratio. An unfiltered reference includes a large blue
-  // lobe on the IR record which cannot reach the film in this camera.
   if (stock.hdIlluminant === 'daylight+W12') norm = sky;
   return {weights: weights.map(w => w/norm), restUm: moment/sum, transmission:sky/norm};
 }
 
-// Project a round trip through the support at the critical angle.
-// Return the radius in µm, the same unit as the sampling pitch.
 export function criticalRadiusUm(base: Medium['base']) {
   return base ? 2000*base.mm/Math.sqrt(base.index**2-1) : 0;
 }
 
 export function effectiveSeconds(stock: Medium, seconds: number) {
   const {criticalS, p} = stock.params;
-  // Invert manufacturer correction pairs in log time. Continue with
-  // the estimated exponent from the last calibrated point.
   if (stock.times?.length) {
     let t = .001, h = .001;
     for (const [actual, indicated] of stock.times) {
@@ -286,8 +239,6 @@ export function effectiveSeconds(stock: Medium, seconds: number) {
   return seconds <= criticalS ? seconds : criticalS * (seconds/criticalS)**p;
 }
 
-// Integral of the Boolean disc covariance in units of r². Precompute
-// density-dependent granularity once, normalising to the 48 µm measurement.
 function covariance(d: number) {
   let integral = 0;
   for (let i = 0; i < 128; i++) {
@@ -300,7 +251,6 @@ function covariance(d: number) {
 const unit = covariance(1);
 export const grainTable = Float32Array.from({length: 129}, (_, i) => Math.sqrt(covariance(i/64)/unit));
 
-// Density envelopes followed by a common antithetic Gaussian table.
 export function grainTexture() {
   const field = new Float32Array((129+4096)*2);
   for (let y=0;y<grainTable.length;y++) {
@@ -319,9 +269,6 @@ export function grainTexture() {
   return field;
 }
 
-// Seed Auto within the unmodified shutter range, including previews.
-// The GPU solves the final time from the scene. Tracked manual presets
-// below may require bulb or a modified shutter.
 export function automaticSeconds(id: FilmId) {
   const {body,cine} = filmDevice(id);
   return cine ? cineSeconds : body.shutterS![1]!;
@@ -330,7 +277,6 @@ export function automaticSeconds(id: FilmId) {
 export function trackedSeconds(id: FilmId) {
   if (filmDevice(id).reflection) return 300000;
   const {stock,lens} = filmDevice(id);
-  // Scaled from the f/1.8 standard lens at full aperture.
   const target = 190000/stock.params.iso * (lens.fRange![0]!/1.8)**2;
   let lo = 1, hi = 360000;
   for (let i=0;i<24;i++) {
@@ -341,9 +287,6 @@ export function trackedSeconds(id: FilmId) {
   return Math.round(hi);
 }
 
-// A CC10R filter removes .10 D of green and blue. The *unfiltered*
-// exposure therefore has the opposite imbalance. Remove the mean log
-// gain since the tabulated time factor already sets the overall loss.
 export function layerFailure(stock:Medium, seconds:number) {
   const rows = stock.cc?.map(([t,label])=>{
     const code = String(label).replace('CC','');
@@ -363,7 +306,6 @@ export function reciprocityWarning(stock:Medium, seconds:number) {
   return seconds>last ? 'Estimated beyond '+Number(last.toPrecision(3))+' s' : '';
 }
 
-// Nearest aperture in exposure stops. Geometric midpoints are halfway in EV.
 export function filmStop(lens: {stops?: number[]; fRange?: number[]}, requested: number) {
   const stops = lens.stops;
   if (!stops) return requested;

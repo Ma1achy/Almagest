@@ -1,4 +1,3 @@
-// Means of the tiles for places seen from afar; mean squares less squared means give the slopes left out.
 @group(0) @binding(0) var t0: texture_2d_array<f32>; @group(0) @binding(1) var t1: texture_2d_array<f32>; @group(0) @binding(2) var t2: texture_2d_array<f32>;
 @group(0) @binding(3) var o0: texture_storage_2d_array<rgba16float, write>; @group(0) @binding(4) var o1: texture_storage_2d_array<rgba16float, write>; @group(0) @binding(5) var o2: texture_storage_2d_array<rgba16float, write>;
 @compute @workgroup_size(8, 8) fn mips(@builtin(global_invocation_id) id: vec3u) {

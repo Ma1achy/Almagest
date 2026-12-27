@@ -25,7 +25,6 @@ import { INSTANCE_WORDS } from '../marks/project-kernel';
 
 const f = Math.fround;
 
-/** The satellite's stars on the CPU. */
 export class CpuShells {
   readonly n: number;
   readonly xs: Float32Array;
@@ -34,7 +33,6 @@ export class CpuShells {
 
   constructor(
     readonly p: ShellParams,
-    /** the counter RNG's key: the seed, or another when the goldens re-key */
     readonly key = p.seed >>> 0,
   ) {
     this.n = p.shellStars;
@@ -42,12 +40,10 @@ export class CpuShells {
     this.vs = new Float32Array(this.n * 4);
   }
 
-  /** `init_shell` for every star (app23.js:L716–719). */
   init(): void {
     const g = (i: number, d: number) => randGaussF(this.key, Stream.shells, i, d);
     for (let i = 0; i < this.n; i++) {
       const o = i * 4;
-      // `dynAuto`: the satellite's core as v21's, and an envelope (30%) on a wide bell
       const wide = this.p.auto && randF32(this.key, Stream.shells, i, 14) < f(SHELL_AUTO_ENVELOPE);
       this.xs[o] = wide
         ? f(
@@ -58,7 +54,6 @@ export class CpuShells {
               ),
           )
         : f(3 + f(g(i, 0) * f(0.5)));
-      // the start radius stays in the fourth word: the supply of a shell (ADR 0128)
       if (this.p.auto) this.xs[o + 3] = this.xs[o];
       this.xs[o + 1] = f(g(i, 2) * f(0.02));
       this.xs[o + 2] = f(g(i, 4) * f(0.02));
@@ -68,7 +63,6 @@ export class CpuShells {
     }
   }
 
-  /** `integrate`: steps `st0 … st1 − 1`. */
   integrate(st0: number, st1: number): void {
     const dt = f(SHELL_DT);
     const rc2 = f(SHELL_RC2);
@@ -98,7 +92,6 @@ export class CpuShells {
     }
   }
 
-  /** The whole simulation, then the detection. */
   run(): void {
     this.init();
     const steps = shellSteps(this.p);
@@ -111,10 +104,6 @@ export class CpuShells {
     );
   }
 
-  /**
-   * `dots`: every star as a dots instance (8 words), from x and y only, turned by the infall axis
-   * and placed with `scale` plate px per unit (app23.js:L741–747).
-   */
   dots(
     pool: ArrayLike<number>,
     dotBase: ArrayLike<number>,
@@ -138,7 +127,6 @@ export class CpuShells {
       const s = sinF(rot);
       const o = i * INSTANCE_WORDS;
       if (R) {
-        // in the scene: turned by the infall axis about z, then the galaxy's own camera
         const z = this.xs[i * 4 + 2] as number;
         const gx = f(f(x * ca) - f(y * sn));
         const gy = f(f(x * sn) + f(y * ca));

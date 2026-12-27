@@ -1,4 +1,3 @@
-/** Writes src/makers/made/views.json from the makers' own scenes: MADE_VIEWS=1 npx vitest run tests/unit/makers/made/towns/views.test.ts. Lengths in m on the scene's axes. */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { it } from 'vitest';
 import { PICTURES } from '../../../../../src/makers/made/scenes';

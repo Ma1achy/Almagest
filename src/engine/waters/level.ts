@@ -1,10 +1,10 @@
 import type { CameraState } from '../../core/camera/state';
 import { UNIVERSE_CELL_PC } from '../../core/camera/frames';
 import type { FlatSpace } from '../debug-picture/scene';
-import { classifyFrustum, webFrustum, type Frustum, type WebSelection } from '../level-web';
+import { classifyFrustum, webFrustum, type Frustum, type WebSelection } from '../level/web';
 import type { SeaTile, WebSea } from '../web/sea';
 import { mpcToMetres } from '../web/tree';
-import type { Cell, WorldLevel } from '../world-level';
+import type { Cell, WorldLevel } from '../level/world';
 
 interface SeaCell extends Cell { tile: SeaTile; octants: number[] }
 

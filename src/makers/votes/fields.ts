@@ -14,7 +14,6 @@ import type { Extras, Votes } from './index';
 import { catalogueSeed } from './index';
 import type { Catalogue } from './decode';
 
-/** The columns that are not vote fractions. */
 export const MEASURE_FIELDS = [
   'q',
   'pa',
@@ -28,7 +27,6 @@ export const MEASURE_FIELDS = [
 ] as const;
 export type MeasureField = (typeof MEASURE_FIELDS)[number];
 
-/** The vote columns, in storage order (they are the first 30). */
 export const VOTE_FIELDS = [
   'smooth',
   'feat',
@@ -65,7 +63,6 @@ export type VoteField = (typeof VOTE_FIELDS)[number];
 
 export type Field = VoteField | MeasureField;
 
-/** The value of one field of one galaxy, or undefined where the catalogue has none (0 = missing). */
 export function fieldValue(cat: Catalogue, field: Field, i: number): number | undefined {
   const b = (cat.cols[field] as Uint8Array)[i] as number;
   switch (field) {
@@ -91,14 +88,12 @@ export function fieldValue(cat: Catalogue, field: Field, i: number): number | un
   }
 }
 
-/** v21's `catVotes(i)`: every vote field as a fraction. */
 export function votesAt(cat: Catalogue, i: number): Votes {
   const v: Record<string, number> = {};
   for (const f of VOTE_FIELDS) v[f] = ((cat.cols[f] as Uint8Array)[i] as number) / 15;
   return v as unknown as Votes;
 }
 
-/** v21's `catExtra(i)`: the measurements the catalogue has (a missing one is left out). */
 export function extrasAt(cat: Catalogue, i: number): Extras {
   const c = cat.cols;
   const o: Extras = {};
@@ -110,30 +105,23 @@ export function extrasAt(cat: Catalogue, i: number): Extras {
   return o;
 }
 
-/** Everything v21's `showCat(i)` hands to `fromVotes` and `describe`, for one galaxy. */
 export interface CatalogueGalaxy {
   index: number;
-  /** The DR7 object id, as the decimal string v21 shows. */
   objid: string;
   ra: number;
   dec: number;
   votes: Votes;
-  /** Volunteers, capped at 255. */
   n: number;
-  /** Axis ratio (0.8 where the catalogue has none, as v21). */
   q: number;
   /** Position angle in degrees. */
   pa: number;
-  /** Winding, or 0 where |w| is not above 0.25 (`g.wind` of `showCat`). */
   wind: number;
-  /** The winding sense `fromVotes` takes: -1, 0 or 1. */
   windSign: number;
   extras: Extras;
-  /** The drawing's seed, from the object id. */
   seed: number;
 }
 
-/** v21's `showCat(i)` up to the call of `fromVotes` (app23.js:L1788–1790). */
+// source: app23.js:L1788–1790
 export function galaxyAt(cat: Catalogue, i: number): CatalogueGalaxy {
   if (!(i >= 0 && i < cat.n && Number.isInteger(i))) throw new RangeError(`no galaxy ${String(i)}`);
   const qb = (cat.cols.q as Uint8Array)[i] as number;

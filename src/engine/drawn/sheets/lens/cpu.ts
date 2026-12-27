@@ -65,27 +65,20 @@ import { MAX_IMAGES } from './index';
 
 const f = Math.fround;
 
-/** What a source galaxy's own stipple gives the lens: its samples' classes and projected instances. */
 export interface SourceRun {
   n: number;
   classes: Uint32Array;
   projected: Float32Array;
 }
 
-/** What one view of the lens made. */
 export interface CpuLensView {
   layers: LensLayers;
-  /** instances per class (LENS_CLASSES entries) */
   perClass: number[];
-  /** curves' branches kept, and births the cap refused */
   branches: number;
   overflow: number;
-  /** the queries, for tests and the agreement report */
   Q: QueryOut;
   quasar: QuasarImage[];
-  /** the warped drawings' placed counts */
   vectorCaps: number;
-  /** the slots as the scan made them, and the instances (parity tests) */
   slots: { counts: Uint32Array; at: Uint32Array; cls: Uint32Array };
   out: { f: Float32Array; u: Uint32Array };
 }
@@ -140,7 +133,6 @@ export class CpuLens {
     this.model = ribbonModel(this.ribbons, scene.galaxy.pool, scene.galaxy.dotBase);
   }
 
-  /** The solvers' diagnostics: triangles skipped, and the id table against the GPU's capacity. */
   get solverStats() {
     return this.tiers.map((t) => ({ skipped: t.skipped, ids: t.idTotal, G: t.d.G }));
   }
@@ -156,11 +148,9 @@ export class CpuLens {
       dens: f(s.dens),
       solver: s.solver,
     }));
-    // 1. the images of every mark
     const Q = newQueryOut(lo.nMarks, L.sources.length);
     const scratch = newImageSet();
     for (let m = 0; m < lo.nMarks; m++) queryMark(this.tiers, srcs, this.marks, m, Q, scratch);
-    // 2. the quasar's images
     let quasar: QuasarImage[] = [];
     if (lo.quasarMark >= 0) {
       const set = imageSetOf(Q, lo.quasarMark);
@@ -191,7 +181,6 @@ export class CpuLens {
       spike: f(scene.variation.spike || 0),
       images: quasar,
     };
-    // 3. the slots' counts, and their classes
     const nTot = lo.nSlots + lo.nQSlots;
     const counts = new Uint32Array(nTot);
     const cls = new Uint32Array(nTot).fill(MARK_NONE);
@@ -205,7 +194,6 @@ export class CpuLens {
       counts[lo.nSlots + q] = n;
       if (n) cls[lo.nSlots + q] = quasarClass(q);
     }
-    // 4. the scan: per class, in slot order, as the GPU's blocks give
     const at = new Uint32Array(nTot);
     const total = new Array<number>(LENS_CLASSES).fill(0);
     for (let s = 0; s < nTot; s++) {
@@ -215,7 +203,6 @@ export class CpuLens {
         total[c] = (total[c] ?? 0) + (counts[s] ?? 0);
       }
     }
-    // 5. the marks
     const outBuf = new ArrayBuffer(lo.totalInstances * INSTANCE_WORDS * 4);
     const outF = new Float32Array(outBuf);
     const outU = new Uint32Array(outBuf);
@@ -249,7 +236,6 @@ export class CpuLens {
       outF.set(scratchOut, where * INSTANCE_WORDS);
     }
     const perClass = total.map((t, c) => Math.min(t, lo.ccap[c] ?? 0));
-    // 6. the curves' branches, and their ribbons
     const branches = lo.curves.map((c, i) =>
       trackCurve(Q, c.firstMark, c.n, lo.curveInF[i * 12 + 3] ?? 0),
     );
@@ -274,7 +260,6 @@ export class CpuLens {
     const st = new ArrayBuffer(Math.max(1, R.nCurves) * CURVE_STATE_WORDS * 4);
     const stateF = new Float32Array(st);
     const stateU = new Uint32Array(st);
-    // the view's inclination only, for the `spiralLit` dimming of the line-work (ADR 0130)
     const nPieces = measureCurves(this.model, rib, points, arc, stateF, stateU, {
       cos_i: viewDesc(cam, 0, 0, 0).cos_i ?? 1,
     });
@@ -288,7 +273,6 @@ export class CpuLens {
     const piecesU = new Uint32Array(pb);
     for (let i = 0; i < nPieces; i++)
       placePiece(i, nPieces, this.model, rib, points, arc, stateF, stateU, pieces, piecesU);
-    // 7. the warped drawings
     const members = memberRows(L, cam);
     const vv = lensVectorView(
       this.vectors,
@@ -349,7 +333,6 @@ export class CpuLens {
   }
 }
 
-/** A mark's images as an image set (the quasar's). */
 function imageSetOf(Q: QueryOut, m: number): ImageSet {
   const set = newImageSet();
   const n = Q.imgN[m] ?? 0;
@@ -365,7 +348,6 @@ function imageSetOf(Q: QueryOut, m: number): ImageSet {
   return set;
 }
 
-/** The class a quasar slot emits into: knots, halo dots (the disc's), the drawn star. */
 function quasarClass(q: number): number {
   const k = q % QUASAR_SLOTS;
   if (k < 72) return LensCls.knot;

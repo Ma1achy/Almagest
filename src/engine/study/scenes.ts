@@ -1,28 +1,23 @@
-/** Ready scenes of the studied nebulae: which one, and in which light the old picture shows it. Light without an entry is the look in force. */
 import type { BandColour } from '../camera/observe/band-colours';
 import type { StudyId } from './index';
 import type { ShellStudyId } from './debris/shells';
 
 type Channel = { um: number; width: number };
-/** Strength of hydrogen's red lines at which these close-ups were judged (makers/galaxy/physics/cones.ts HALPHA_GAIN of that time). The galaxies' looks take another: whoever opens a scene hands this one to its look, once looks have such a value. */
+// source: makers/galaxy/physics/cones.ts HALPHA_GAIN
 export const NEBULA_HYDROGEN = 2.5;
 export interface NebulaScene { id: string; name: string; kind: 'Nebula'; study: StudyId | ShellStudyId; hydrogen: number;
   /** Three channels, red first: a centre (um) and a width in ln(wavelength). */ channels?: readonly [Channel, Channel, Channel];
-  /** Registered bands and their colours. */ palette?: readonly BandColour[] }
+    palette?: readonly BandColour[] }
 
-// Oxygen, neon, magnesium and iron's L lines red to yellow, silicon green, sulphur to calcium blue: the old sheets' colours by energy.
 const XRAY: NebulaScene['channels'] = [{ um: 1.31e-3, width: 1.12 }, { um: 7.5e-4, width: .58 }, { um: 4.1e-4, width: .62 }];
-// Warm new dust orange, [Si II] of the debris that still coasts teal.
 const INFRARED: NebulaScene['channels'] = [{ um: 21, width: .3 }, { um: 34.81, width: .08 }, { um: 34.81, width: .05 }];
 const NARROW: readonly BandColour[] = [{ band: 'hst.wfc3.f657n', colour: [1, .35, .1] }, { band: 'hst.acs.f555w', colour: [.05, .45, 1] }];
 const NEAR: readonly BandColour[] = [{ band: 'jwst.nircam.f335m', colour: [1, 0, 0] }, { band: 'jwst.nircam.f212n', colour: [0, 1, 0] }, { band: 'jwst.nircam.f187n', colour: [0, 0, 1] }];
-/** Beside a young star-forming region of the galaxy itself: its light and gas are the engine's own, `crafted` adds pillars and globules (makers/galaxy/physics/nebular/crafted/index.ts). */
 export interface RegionScene { id: string; name: string; kind: 'Nebula'; crafted: boolean; hydrogen: number }
 export const REGIONS: readonly RegionScene[] = [
   { id: 'young-region', name: 'Star-forming region', kind: 'Nebula', crafted: false, hydrogen: NEBULA_HYDROGEN }, { id: 'young-region-pillars', name: 'Star-forming region with pillars', kind: 'Nebula', crafted: true, hydrogen: NEBULA_HYDROGEN },
 ];
 interface Seen { centre: readonly number[]; q: number; ageMyr: number; key: number }
-/** The brightest region of 1 to 4 Myr, whose stars still stand in their gas; with pillars, the brightest that gets some. */
 export function sceneRegion<R extends Seen>(regions: readonly R[], has: (r: R) => boolean = () => true): R | null {
   return regions.filter(r => r.ageMyr > 1 && r.ageMyr < 4 && has(r)).reduce<R | null>((a, r) => a && a.q >= r.q ? a : r, null);
 }

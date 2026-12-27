@@ -1,8 +1,3 @@
-// World-space substructure below the gas deposit's outer scale.
-// Each octave samples one narrow band of log density. RGB encode the same
-// band at three contrasts so interpolation stays in *density* space:
-// all mips, intermediate gains and partially resolved bands have mean one.
-// Alpha carries a softened inverse field for the filamentary contribution.
 import { randF32 } from '../../../../core/random/rng';
 import { STREAM_PHOTO_DUST } from '../../../../core/stream/names';
 import { GAMER_DEFAULTS, GAMER_OCTAVE_RMS, gamerPhi, gamerSpectrum, gamerSum, type Drawn, type GamerParams } from './gamer';
@@ -12,7 +7,6 @@ export const CHANNEL_SIGMA = [0.36, 0.56, 0.76, 0.76] as const;
 const SEED = 0x5d057;
 const draw = (k: number, axis: number) => randF32(SEED + 400, STREAM_PHOTO_DUST, k, axis);
 
-// P_log(k) ~ k^-2.8 gives rms per octave ~ k^0.1. Normalise in quadrature.
 const gain = 1.07;
 const sigma0 = 1.9 * Math.sqrt((gain ** 2 - 1) / (gain ** 24 - 1));
 export const DUST_OCTAVES = [1, 1.5, 2, 2.25, 2.5, 2.75, 3, 3.2, 3.4, 3.6, 3.8, 4].map((vertical, k) => ({
@@ -21,7 +15,6 @@ export const DUST_OCTAVES = [1, 1.5, 2, 2.25, 2.5, 2.75, 3, 3.2, 3.4, 3.6, 3.8, 
   sigma: sigma0 * gain ** k,
 }));
 
-// ------------------------------------------------------------------ bake
 
 export function fft3(re: Float64Array, im: Float64Array, n: number, inverse: boolean) {
   const swaps: number[] = [];
@@ -65,10 +58,6 @@ function standardise(f: Float64Array) {
   return f;
 }
 
-// Four outer wavelengths per texture axis. Eight cells put the peak
-// of gradient noise (~0.8 cycles/cell) near the old band's geometric
-// centre, with 512 independent gradients instead of a few plane waves.
-// Wrap only the gradient addresses. The quintic fade is C2 at the seam.
 export const TILE_SPAN = 4;
 function gradientBand(n: number, cells: number, salt: number) {
   const gradients = Array.from({ length: cells ** 3 }, (_, i) => {
@@ -94,11 +83,6 @@ function gradientBand(n: number, cells: number, salt: number) {
   return standardise(field);
 }
 
-// GAMER inverse sum, evaluated in log space. Fix the power at the
-// noise-fit solar calibration point (the bake is shared). Solve the
-// softening length in standard deviations so the powered channel has
-// the prescribed log width, before normalising its arithmetic mean.
-// P(k) ~ k^-2.8 gives k^-1.4 amplitude for individual modes.
 export function dustTileLogFields(n = DUST_TILE) {
   const base = gradientBand(n, 8, 4);
   const detail = gradientBand(n, 11, 6);
@@ -106,7 +90,6 @@ export function dustTileLogFields(n = DUST_TILE) {
   const gain = (11 / 8) ** -1.4;
   for (let i = 0; i < base.length; i++) detail[i] = (base[i]! + gain * detail[i]!) ** 2;
   let low = 0, high = 16;
-  // Stratify over the flattened cube with an odd stride.
   for (let step = 0; step < 18; step++) {
     const floor2 = (low + high) * .5;
     let sum = 0, squares = 0, count = 0;
@@ -145,35 +128,22 @@ export function bakeDustTile(n = DUST_TILE) {
   }
 }
 
-// ------------------------------------------------------------------ runtime twin
 
 export interface DustFieldParams {
-  /** Period of the coarsest octave in scene units. */
   topPeriod: number;
-  /** Period ratio between octaves. */
   ratio: number;
-  /** Multiplier on the host's backtrace (angle, strain); with the log-spiral default it is gamma = R dtheta/dR (signed by winding) and structure stretches by (|g| + sqrt(4 + g^2)) / 2. */
   shear: number;
-  /** Core radius (scene units) inside which the log-spiral default shear fades. */
   core: number;
-  /** Vertical compression of structure. */
   vertical: number;
-  /** Global contrast multiplier on each octave (1 = calibrated). */
   strength: number;
-  /** Relative field alignment, blending in the alternate fine structure above unity. */
   regime: number;
   phase: [number, number, number];
-  /** Radius (scene units) where the largest eddies reach the top period, and their size at the centre over it. Absent: the top period everywhere. */
-  /** Length of path one read stands for (gamer_depth in dust-field.wgsl); 0, the default, for a point. */
   depth?: number;
   drive?: [number, number];
-  /** Heights in the pattern count from the galaxy's plane, not from the warped layer: the accepted look. */
   flat?: boolean;
 }
 
-// noise-fit relations.csv. Projected targets, calibrated only on
-// 0.30..0.85 R25 at the survey beam. Never substitute a projected width
-// for the volume Mach variance. H uses disc-averaged stellar Msun/pc².
+// source: noise-fit relations.csv (0.30..0.85 R25; Msun/pc^2)
 export function columnTargets(rOverR25: number) {
   if (!(rOverR25 >= .30 && rOverR25 <= .85)) return undefined;
   return { sigmaLn: .421143156 + 1.031537804 * rOverR25,
@@ -184,7 +154,6 @@ export function inverseWeight(stars: number, r25Kpc: number) {
   const h = Math.log10(stars / (Math.PI * (1000 * r25Kpc) ** 2 * 100));
   return h >= -1.040841 && h <= .108085 ? Math.max(0, .059197666 + .059866056 * h) : undefined;
 }
-/** dust-field.wgsl DustFieldParams: scale, shape, phase, amp[4] (16 x a_k / sigma_band), gamer (alpha, octave rms, band decay). */
 export function dustFieldUniform(p: DustFieldParams, g: GamerParams = GAMER_DEFAULTS) {
   const { band } = gamerSpectrum(g, p.ratio);
   return Float32Array.of(p.topPeriod, p.ratio, p.shear, p.vertical, p.strength > 0 ? 1 : 0, p.core, ...(p.drive ?? [0, 0]), ...p.phase, p.flat ? 1 : 0,
@@ -192,8 +161,6 @@ export function dustFieldUniform(p: DustFieldParams, g: GamerParams = GAMER_DEFA
 }
 
 
-// Shoemake uniform unit quaternion from independent PCG draws. Bake
-// these matrices into WGSL constants to keep hashing out of the march.
 export const OCTAVE_ROTATIONS = DUST_OCTAVES.map((_, k) => {
   const u = draw(k, 0), a = 2 * Math.PI * draw(k, 1), b = 2 * Math.PI * draw(k, 2);
   const x = Math.sqrt(1 - u) * Math.sin(a), y = Math.sqrt(1 - u) * Math.cos(a);
@@ -204,19 +171,15 @@ export const OCTAVE_ROTATIONS = DUST_OCTAVES.map((_, k) => {
     2*(x * z - y * w), 2*(y * z + x * w), 1 - 2*(x * x + y * y),
   ];
 });
-// Golden-ratio offsets per octave (tile units) so octaves never share a lattice origin.
 export const OCTAVE_OFFSETS = DUST_OCTAVES.map((_, k) => [0.6180339 * (k + 1) % 1, 0.7548777 * (k + 1) % 1, 0.5698403 * (k + 1) % 1]);
 
-/** Host shear (backtrace angle, strain) at radius r: the raster passes eddy_shear. */
 export type ShearFn = (r: number) => readonly [number, number];
 
-/** Default host shear: theta = ln R (unit strain everywhere), faded inside the core. */
 export const logSpiralShear = (p: DustFieldParams): ShearFn => r => {
   const c2 = p.core * p.core, r2 = r * r;
   return [0.5 * Math.log((r2 + c2) / c2), r2 / (r2 + c2)];
 };
 
-/** Map world to the sheared flow frame; returns the frame point and the largest stretch of the map. */
 export function dustFrame(p: DustFieldParams, w: readonly [number, number, number], shear: ShearFn = logSpiralShear(p)) {
   const [angle, strain] = shear(Math.hypot(w[0], w[1]));
   const theta = angle * p.shear, g = strain * p.shear;
@@ -227,16 +190,13 @@ export function dustFrame(p: DustFieldParams, w: readonly [number, number, numbe
 
 export type TileSampler = (uvw: readonly [number, number, number], lod: number) => readonly [number, number, number, number];
 
-/** Where a galaxy-frame point sits in the pattern: its height is taken above the warped midplane, or above a named cloud's own centre (dust-field.wgsl dust_point). */
 export const dustPoint = (p: readonly [number, number, number], height: number): [number, number, number] => [p[0], p[1], height];
 
-/** CPU twin of dust_field (dust-field.wgsl): GAMER structure filtered to the footprint. The tile argument is unused. */
 export function dustField(p: DustFieldParams, _tile: TileSampler | null, world: readonly [number, number, number], footprint: number, shear?: ShearFn, g: GamerParams = GAMER_DEFAULTS, drawn?: Drawn) {
   if (p.strength === 0) return 1;
   return gamerPhi(gamerSum(p, g, world, footprint, shear, drawn), g, p.ratio);
 }
 
-/** Defaults in kpc, converted to scene units. */
 export function defaultDustFieldParams(kpcPerUnit: number, winding = 1): DustFieldParams {
   return {
     // The ISM density spectrum is a single power law from tens of pc up
@@ -255,7 +215,7 @@ export function defaultDustFieldParams(kpcPerUnit: number, winding = 1): DustFie
     vertical: 1,
     strength: 1.0,
     regime: 1.0,
-    // The random seed. From the Sun its dust depths follow SFD98 to 6%, and the fine ripple toward the centre is weakest.
+    // source: SFD98 (seed matched within 6%)
     phase: [0.279, 0.916, 0.766],
   };
 }

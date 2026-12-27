@@ -3,10 +3,10 @@ import { mapNote, waitsForMap } from '../../../kinds/planet/living/ground/relief
 import type { BodyScene } from '../../worlds/scene';
 import { GROUND_MAP } from '../../fields/near';
 import type { FramesNow } from '../../things/items';
-import type { Jobs } from '../../jobs';
-import type { AnyKind } from '../../kind';
+import type { Jobs } from '../../jobs/queue';
+import type { AnyKind } from '../../things/kind';
 import { carriedWords } from '../../light/carried';
-import { cellLevel, closestGround, type NearGround, type Placer } from '../../place';
+import { cellLevel, closestGround, type NearGround, type Placer } from '../../things/place';
 import type { Chosen } from '../../things/index';
 import { groundOf } from '../frame';
 

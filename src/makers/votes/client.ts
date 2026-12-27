@@ -1,10 +1,9 @@
-/** The page's side of worker.ts: the worker starts with the first question and keeps the catalogue. */
 import { spawn } from '../../core/spawn';
 import type { Ask, VotedGalaxy } from './service';
-import type { FromVotes, ToVotes } from './worker';
+import type { FromVotes, ToVotes } from './count.worker';
 
 export interface VotesPort { postMessage(m: ToVotes): void; onmessage: ((e: { data: FromVotes }) => void) | null; terminate(): void }
-const started = (failed: () => void): VotesPort => spawn('votes', () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }), failed) as unknown as VotesPort;
+const started = (failed: () => void): VotesPort => spawn('votes', () => new Worker(new URL('./count.worker.ts', import.meta.url), { type: 'module' }), failed) as unknown as VotesPort;
 export class VotesClient {
   private port: VotesPort | null = null; private next = 1;
   private waits = new Map<number, { yes(g: VotedGalaxy | null): void; no(e: Error): void; told(share: number): void }>();

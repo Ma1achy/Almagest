@@ -1,9 +1,9 @@
 import { succeeded } from '../../core/result';
-import { READY, type CrewCall, type CrewNews, type CrewStep } from '../../engine/crew';
+import { READY, type CrewCall, type CrewNews, type CrewStep } from '../../engine/jobs/crew';
 import { GROUND_MAP } from '../../engine/fields/near';
-import { galaxyJobs } from '../../engine/galaxy-work';
-import { webTileJobs } from '../../engine/web-work';
-import { slices } from '../../engine/slices';
+import { galaxyJobs } from '../../engine/web/galaxy-work';
+import { webTileJobs } from '../../engine/web/work';
+import { slices } from '../../engine/memory/slices';
 import { takeMap, type MapNote } from '../../kinds/planet/living/ground/relief';
 import { groundJobs, loadClimateJobs } from '../../kinds/planet/land/page/work';
 import { planetPlan } from '../../kinds/planet/requests';

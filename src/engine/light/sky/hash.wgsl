@@ -1,4 +1,3 @@
-// Integer hashes and seeded uniform deviates shared by the sky layers, artefacts and noise.
 
 fn pcg3d_sky(a_in: u32, b_in: u32, c_in: u32) -> vec3<u32> {
   var x = a_in * 1664525u + 1013904223u;
@@ -38,8 +37,6 @@ fn normal_pair(h: vec3<u32>) -> vec2<f32> {
   return radius * vec2<f32>(cos(angle), sin(angle));
 }
 
-// Log Poisson probability for the rejection test. Avoid subtracting two
-// large log factorials near the mode. Expand log(k/mu) in (k-mu)/(k+mu).
 fn log_poisson(k: f32, mu: f32) -> f32 {
   if (k < 8.) {
     let factorial = array<f32,8>(1,1,2,6,24,120,720,5040);
@@ -57,14 +54,9 @@ fn log_poisson(k: f32, mu: f32) -> f32 {
   return -deviance-.5*log(k)-.9189385332-correction;
 }
 
-// Invert the discrete CDF below ten expected electrons.
 fn small_count(mu: f32, h: vec3u) -> f32 {
   if (!(mu>0.)) { return 0.; }
-  // Chop down in groups of four, retaining the original quantile stream.
   var left = u32_to_u01(h.z);
-  // At the very top of the 24-bit quantile range, invert the survival
-  // function to avoid losing the residual in a near-unit CDF. For mu<10
-  // the mass beyond 40 is below 2e-13, far below a uniform step.
   if (left > .99999) {
     var right = 1.-left;
     for (var j=40.; j>0.; j-=1.) {
@@ -74,7 +66,6 @@ fn small_count(mu: f32, h: vec3u) -> f32 {
     return 0.;
   }
   var p = exp(-mu);
-  // Most dark pixels hold no more than three electrons.
   if (left < p) { return 0.; }
   left -= p; p *= mu;
   if (left < p) { return 1.; }
@@ -100,17 +91,13 @@ fn small_count(mu: f32, h: vec3u) -> f32 {
   return 40.;
 }
 
-// Poisson counts of means from ten up at the quantile of a unit normal
-// (Cornish and Fisher). No rejection loop, and a count never jumps to
-// another draw when its mean changes slightly from one frame to the next.
-// Round the displacement before adding a large integer pedestal.
+// source: Cornish-Fisher expansion for Poisson quantiles (mu >= 10)
 fn poisson_quantile(mu: vec3f, z: vec3f) -> vec3f {
   let s = sqrt(mu);
   let k = s*z+(z*z-1.)/6.+(z-z*z*z)/(72.*s);
   return max(vec3f(0),floor(mu)+floor(k+fract(mu)+.5));
 }
 
-// `z` is a unit normal that shares no bits with h.z.
 fn photon_draw(mu: f32, h: vec3u, z: f32) -> f32 {
   if (!(mu >= 10.)) { return small_count(mu,h); }
   return poisson_quantile(vec3f(mu),vec3f(z)).x;
@@ -123,7 +110,6 @@ fn photon_count(mu: f32, h: vec3u) -> f32 {
 fn ideal_counts(mu: vec3f, key: vec2u, seed: u32) -> vec3f {
   var total = vec3f(0);
   if (any(mu >= vec3f(10))) {
-    // Two radii and two 16-bit angles make three independent normals.
     let h = pcg3d_sky(key.x,key.y,seed);
     let radius = sqrt(-2.*log(max(vec2f(u32_to_u01(h.x),u32_to_u01(h.y)),vec2f(5.96e-8))));
     let angle = 6.283185307/65536.*(vec2f(vec2u(h.z & 0xffffu,h.z >> 16u))+.5);

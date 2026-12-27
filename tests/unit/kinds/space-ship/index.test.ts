@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { K } from '../../../../src/makers/craft/stuff';
-import { onSite } from '../../../../src/engine/scene';
+import { STUFF_INDEX } from '../../../../src/makers/craft/stuff';
+import { onSite } from '../../../../src/engine/things/scene';
 import { SECOND } from '../../../../src/universe/time/clock';
 import { HOME, MESHES, build, plan } from '../../../../src/kinds/space-ship/form';
 import { marsSpin, shipItem, shipOf, spaceShip } from '../../../../src/kinds/space-ship/world';
@@ -18,7 +18,7 @@ describe('a space ship', () => {
     for (const s of [marsSpin(), ...Array.from({ length: 12 }, (_, i) => shipOf(i + 1))]) {
       const p = plan(s), { w } = p; near(s.speed, 8900 * Math.log(w.startKg / w.emptyKg), 1e-6);
       expect(p.tanks * Math.PI * p.rTank ** 2 * p.tankLong).toBeGreaterThan(w.fuelM3);
-      const a = area(build(s, 'drive', .003), K.hot) / 2 / w.coolerM2; expect(a).toBeGreaterThan(.9); expect(a).toBeLessThan(1.02);
+      const a = area(build(s, 'drive', .003), STUFF_INDEX.hot) / 2 / w.coolerM2; expect(a).toBeGreaterThan(.9); expect(a).toBeLessThan(1.02);
       expect(w.armM * (2 * Math.PI / w.turnS) ** 2).toBeCloseTo(s.gravity, 6);
     }
   });

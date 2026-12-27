@@ -15,7 +15,6 @@ it('makes every one of them, with an eye over its ground and finite numbers', ()
   }
 }, 600000);
 it('holds its water level where it stands, and shows a bed under it', () => {
-  // A lake lies level; its page is the water's surface where that is over the ground, and the ground where it is not.
   const m = 'lake trough', at: number[] = [], [x, y] = aboutPlace(m).eye; for (let i = 0; i < 60; i++) at.push(x + i * 0.5, y); const b = bedAt(m, at, 0.05), g = groundAt(m, at, 0.05); let wet = 0;
   for (let i = 0; i < 60; i++) if (b[i * BED + 4]! > 0) { wet++; expect(b[i * BED]).toBe(0); expect(b[i * BED + 4]!).toBeGreaterThan(0); } else expect(b[i * BED]!).toBeCloseTo(g[8 * i]!, 5);
   expect(wet).toBeGreaterThan(20);

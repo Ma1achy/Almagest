@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { filmMoment, fromUnixMs, moment, phase, rate, read, SECOND, seconds, steps, tick, tickPart, toUnixMs, turns, UniverseClock, window, words, written, YEAR_S, ZERO_UNIX_MS } from '../../../../src/universe/time/clock';
 
-/** Near now, a billion years back and a billion ahead; off the round seconds. */
 const MOMENTS = [0.37, -1e9 * YEAR_S - 12345.678, 1e9 * YEAR_S + 98765.4321].map(steps);
 const FAR = steps(13.787e9 * YEAR_S);
 describe('the clock', () => {
@@ -23,7 +22,6 @@ describe('the clock', () => {
     const day = 86400, r = rate(day);
     for (const n of [0n, 5n, -3n, 5_000_000_000_000n, -5_000_000_000_000n]) for (const part of [0, 0.25, 0.75]) {
       const t = (n * BigInt(day)) * SECOND + steps(part * day), p = phase(t, r);
-      // Whole days are whole turns, to a hair on either side.
       expect(Math.min(Math.abs(p - part), 1 - Math.abs(p - part))).toBeLessThan(1e-13);
     }
     // A pulsar of 1.4 ms at the start of the universe still moves on by one step's share.

@@ -22,7 +22,6 @@ export function positive(x: number) {
 export function circular([x, y]: Vec, massInside: number, sigma: number): Field {
   const r2 = positive(x*x + y*y);
   const tangential = bend * massInside / r2;
-  // d(alpha)/dR + alpha/R = 2 pi (4G/c²) Sigma.
   const delta = 2 * (Math.PI * bend * sigma - tangential) / r2;
   return {
     alpha: [tangential*x, tangential*y], sigma,
@@ -30,7 +29,6 @@ export function circular([x, y]: Vec, massInside: number, sigma: number): Field 
   };
 }
 
-// Singular centres have no finite Jacobian. Never silently soften them.
 export function pointMass(mass: number): Lens {
   if (mass === 0) return empty;
   positive(mass);
@@ -46,8 +44,6 @@ export function sis(dispersion: number): Lens {
   };
 }
 
-// Common projection integral F. Around x=1 integrate the geometric series
-// F = integral_0^1 du/(1 + t u²), t=x²-1, before forming divided differences.
 function projection(x: number) {
   const t = (x - 1) * (x + 1);
   if (Math.abs(t) < .05) {
@@ -60,14 +56,12 @@ function projection(x: number) {
   }
   const s = Math.sqrt(Math.abs(t));
   const F = t > 0 ? Math.atan(s) / s : Math.acosh(1 / x) / s;
-  // At small x cancel logarithms analytically in M_cyl for NFW.
   const g = x < .5
     ? (Math.log(2 / x) * x*x / (1+s) + Math.log1p(-.5*x*x / (1+s))) / s
     : Math.log(x / 2) + F;
   return { f: (1 - F) / t, h: ((3+t)*F - 3) / (t*t), g };
 }
 
-// Continue the scene's NFW normalization to infinity. M200 is an aperture mass.
 export function nfw({ rs, rhoS }: { rs: number; rhoS: number }): Lens {
   const scale = 2 * positive(rhoS) * positive(rs);
   return p => {

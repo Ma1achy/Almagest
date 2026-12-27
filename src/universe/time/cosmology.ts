@@ -1,6 +1,5 @@
 // The one table of time, distance, growth and matter power. Flat, Planck 2018.
-// The numbers are those of early-universe/cosmology.py, to which this is tested.
-//
+// source: early-universe/cosmology.py
 // sigma8 = 0.8102, not the 0.823 of cloud/cmb. Planck 2018 VI gives 0.811 +- 0.006
 // (abstract, checked); 0.8102 with the other numbers here is its table 2, last
 // column (from memory). The halo barrier and the census were fitted at 0.8102, and
@@ -12,7 +11,6 @@ import { cos, exp, log, pow, sin } from '../det';
 import { firstLightKelvin as T0, hubbleOver100 as H, lightSpeedKmS, matterShare as OM, ordinaryMatterShare as OB, rippleStrength as S8, rippleTilt as NS } from './cosmic-numbers';
 
 export { H, OM, OB, NS, S8, T0 };
-/** Photons and three light neutrinos. */
 export const OR = 4.15e-5 / (H * H), OL = 1 - OM - OR;
 export const C = lightSpeedKmS, H0 = 100 * H, DH = C / H0, GYR = 977.792 / H0;
 /** Mean matter, Msun per comoving Mpc^3. */
@@ -20,9 +18,7 @@ export const RHO = 2.77536627e11 * H * H * OM;
 export const DELTA_C = 1.686;
 export const E = (z: number) => { const a = 1 + z, a3 = a * a * a; return Math.sqrt(OM * a3 + OR * a3 * a + OL); };
 
-/** Straight line in a table with even steps. */
 const line = (t: Float64Array, x: number) => { const i = Math.max(0, Math.min(t.length - 2, Math.floor(x))), f = Math.max(0, Math.min(t.length - 1, x)) - i; return t[i]! + (t[i + 1]! - t[i]!) * f; };
-/** Place of x in a rising table, as a fractional index. */
 function seek(t: ArrayLike<number>, x: number) {
   let a = 0, b = t.length - 1;
   if (x <= t[0]!) return 0;
@@ -31,13 +27,11 @@ function seek(t: ArrayLike<number>, x: number) {
   return a + (x - t[a]!) / (t[b]! - t[a]!);
 }
 
-// Everything against L = ln(1 + z), 0 to ln(1e6): distance, look-back time.
 const N = 8000, LTOP = log(1e6), DL = LTOP / N;
 const CHI = new Float64Array(N + 1), AGE = new Float64Array(N + 1), LND = new Float64Array(N + 1), RATE = new Float64Array(N + 1);
 const NF = 4000, UTOP = 6, DU = UTOP / NF;
 const FUTURE_CHI = new Float64Array(NF + 1), FUTURE_AGE = new Float64Array(NF + 1), FUTURE_LND = new Float64Array(NF + 1), FUTURE_RATE = new Float64Array(NF + 1);
 {
-  // Simpson over each step
   const f = (l: number) => { const a = exp(l); return a / E(a - 1); }, g = (l: number) => 1 / E(exp(l) - 1);
   let f0 = f(0), g0 = g(0);
   for (let i = 1; i <= N; i++) {
@@ -58,7 +52,7 @@ const FUTURE_CHI = new Float64Array(NF + 1), FUTURE_AGE = new Float64Array(NF + 
     FUTURE_AGE[i] = FUTURE_AGE[i - 1]! + GYR * DU / 6 * (gf0 + 4 * gf(u - DU / 2) + gf1);
     ff0 = ff1; gf0 = gf1;
   }
-  // growth: D'' with radiation, from the Meszaros solution at a = 1e-5
+  // source: Meszaros solution at a = 1e-5
   const M = N, x0 = log(1e-5), h = -x0 / M, xs = new Float64Array(M + 1), ds = new Float64Array(M + 1), fs = new Float64Array(M + 1);
   const rhs = (x: number, d: number, v: number) => {
     const a = exp(x), m = OM / (a * a * a), r = OR / (a * a * a * a), e2 = m + r + OL;
@@ -98,7 +92,6 @@ export const zAtChi = (chi: number) => chi >= 0 ? exp(seek(CHI, chi) * DL) - 1 :
 /** Gyr since the start. */
 export const ageAt = (z: number) => z >= 0 ? line(AGE, at(z)) : line(FUTURE_AGE, futureAt(z));
 export const growth = (z: number) => exp(z >= 0 ? line(LND, at(z)) : line(FUTURE_LND, futureAt(z)));
-/** d ln D / d ln a. */
 export const growthRate = (z: number) => z >= 0 ? line(RATE, at(z)) : line(FUTURE_RATE, futureAt(z));
 const LNDUP = Float64Array.from(LND, x => -x);
 export const zAtGrowth = (D: number) => D <= 1 ? exp(seek(LNDUP, -log(D)) * DL) - 1 : exp(-seek(FUTURE_LND, log(D)) * DU) - 1;
@@ -113,7 +106,6 @@ export const zOfEta = (eta: number) => zAtChi(ETA_NOW - eta);
 const lookback = Float64Array.from(AGE, t => -t);
 export const zAtAge = (ageGyr: number) => ageGyr <= AGE[0]! ? Math.min(40, exp(seek(lookback, -ageGyr) * DL) - 1) : exp(-seek(FUTURE_AGE, Math.min(FURTHEST_GYR, ageGyr)) * DU) - 1;
 export const ETA_LAW_END = Math.floor(etaOf(zAtAge(FURTHEST_GYR)) - ETA_NOW) + ETA_NOW;
-/** Time is asked for in steps of 1 Mpc of conformal time (3.3 Myr today), so that the same galaxy asked for twice is the same to the last bit. */
 export const snap = (eta: number) => Math.min(ETA_LAW_END, Math.round(eta - ETA_NOW) + ETA_NOW);
 export const COSMOLOGY: Cosmology = {
   eta: a => etaOf(1 / a - 1), a: eta => 1 / (1 + zOfEta(eta)), age: a => ageAt(1 / a - 1), growth: a => growth(1 / a - 1),
@@ -157,7 +149,6 @@ export const power = (k: number) => exp(LNAMP + line(LNP, (log(Math.max(k, 1e-12
 
 const NR = 200, LR0 = log(3e-3), DR = (log(200) - LR0) / (NR - 1);
 let lnSigma: Float64Array | undefined;
-/** rms of the linear field today in a ball of comoving radius R. */
 export function sigmaR(R: number) {
   const t = lnSigma ??= Float64Array.from({ length: NR }, (_, i) => LNAMP / 2 + log(rms(exp(LR0 + i * DR))));
   return exp(line(t, (log(R) - LR0) / DR));
@@ -165,7 +156,7 @@ export function sigmaR(R: number) {
 export const radiusOf = (M: number) => pow(3 * M / (12.566370614359172 * RHO), 1 / 3);
 export const massIn = (R: number) => 12.566370614359172 / 3 * RHO * R * R * R;
 export const sigmaM = (M: number) => sigmaR(radiusOf(M));
-/** Sheth & Tormen 1999: haloes per Mpc^3 per ln M. */
+// source: Sheth & Tormen 1999 (haloes per Mpc^3 per ln M)
 export function haloCount(M: number, D: number) {
   const s = sigmaM(M), nu = DELTA_C / (s * D), slope = -(log(sigmaM(M * 1.05)) - log(sigmaM(M / 1.05))) / (2 * log(1.05)), x = 0.707 * nu * nu;
   return RHO / M * 0.3222 * Math.sqrt(2 * 0.707 / 3.141592653589793) * (1 + pow(x, -0.3)) * nu * exp(-x / 2) * slope;

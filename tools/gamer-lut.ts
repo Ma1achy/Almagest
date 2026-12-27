@@ -1,6 +1,3 @@
-// Bakes the GAMER filter LUT (makers/galaxy/physics/dust/gamer.ts gamerLut) for the
-// calibrated parameters into a static r16float asset.
-// usage: vite-node tools/gamer-lut.ts   (rerun whenever GAMER_DEFAULTS change)
 import { writeFileSync } from 'node:fs';
 import { GAMER_BANDS, GAMER_DEFAULTS, gamerBandOf, gamerMeanKey, gamerTable } from '../src/makers/galaxy/physics/dust/gamer';
 import { digest, gamerFormula, gamerLutR16, GAMER_LUT_ASSET_PARAMS } from '../src/makers/galaxy/physics/dust/gamer-lut';

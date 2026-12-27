@@ -1,12 +1,10 @@
-//! What `mass.rs` (taken unchanged from the job crags) asks of a body of rock, answered here by a closed form of the body's outline
-//! in place of a worn-down mountain map: how deep a place lies inside, and how the beds run.
 use super::{m::*, noise::*};
 #[derive(Clone, Copy, Debug)] pub struct Unit { pub z: f32, pub kind: u8 }
 #[derive(Clone, Copy, Debug)] pub struct Lie { pub to: V, pub dip: f32, pub seed: u32 }
 impl Lie { pub fn up(&self, p: V) -> f32 { p.2 + self.dip * p.dot(self.to) + 1.6 * gn(V(p.0 / 90.0, p.1 / 90.0, 0.5), self.seed + 1) } }
 pub type Body = Box<dyn Fn(V) -> f32 + Sync + Send>;
 /// Outline of the rock: metres inside, below 0 in the open. It may not change faster than about 1.4 m a metre.
-pub struct Relief { pub body: Body, pub lo: f32, pub hi: f32, /** box that holds it */ pub a: V, pub b: V, pub lie: Lie, pub unit: Vec<Unit> }
+pub struct Relief { pub body: Body, pub lo: f32, pub hi: f32,   pub a: V, pub b: V, pub lie: Lie, pub unit: Vec<Unit> }
 pub fn find(unit: &[Unit], z: f32) -> &Unit { let i = unit.partition_point(|u| u.z <= z); &unit[i.max(1) - 1] }
 impl Relief {
     #[inline] pub fn depth(&self, p: V) -> f32 { (self.body)(p) }

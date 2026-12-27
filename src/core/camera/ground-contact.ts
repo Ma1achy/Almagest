@@ -1,5 +1,5 @@
 import type { FlightFrames } from './state';
-import { at, convert, convertVector, move, PC_PER_KM, settle, type FramePosition, type Vec3 } from './frames';
+import { positionAt, convert, convertVector, move, PC_PER_KM, settle, type FramePosition, type Vec3 } from './frames';
 
 type Solid = NonNullable<FlightFrames['solid']>[number];
 // Source: flyBy's eye clearance and relief range in camera.ts.
@@ -82,7 +82,7 @@ export function onGround(from: FramePosition, step: Vec3, frames: FlightFrames):
     const hit = crossing(s, convert(from, s.ground).offset, convertVector(step, frames.scene, s.ground), least);
     if (hit && hit.fraction < first) {
       first = hit.fraction;
-      stop = settle(at(s.ground, hit.offset), frames.known);
+      stop = settle(positionAt(s.ground, hit.offset), frames.known);
     }
     if (first < Infinity) continue;
     const up = least - above(s, end);

@@ -1,4 +1,3 @@
-/** Picture codes off the main thread. One question at a time; pixels and files are handed over, not copied. */
 import type { PlaceRecord } from '../place';
 import { dress, markFile, type Dress, MOST_PIXELS, readFile, type Answer, type Picture } from './index';
 
@@ -6,7 +5,6 @@ export type Ask = { id: number } & ({ do: 'mark'; picture: Picture; record: Plac
 export type Reply = { id: number } & ({ progress: number } | { file: ArrayBuffer | null } | { answer: Answer | null } | { error: string });
 type Scope = { WorkerGlobalScope?: unknown; postMessage(m: Reply, t: Transferable[]): void; onmessage: ((e: MessageEvent<Ask>) => void) | null };
 
-/** Kinds other than plain PNG: the browser's decoder, asked to leave colours unmultiplied. */
 async function decode(file: Uint8Array): Promise<Picture | null> {
   try {
     const b = await createImageBitmap(new Blob([file as BlobPart]), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });

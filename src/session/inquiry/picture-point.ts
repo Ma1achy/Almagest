@@ -1,5 +1,5 @@
 import { cameraFocalPx } from '../../core/camera/state';
-import type { BareRequest } from '../../engine/choice';
+import type { BareRequest } from '../../engine/frame/choice';
 import { SCREEN, type FlatScene } from '../../engine/debug-picture/scene';
 import { FlatView, NEAR_M } from '../../engine/debug-picture/view';
 import { EMERGE_SHAPE_BIT, GROW_SHAPE_BIT } from '../../engine/level/growth';

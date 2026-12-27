@@ -1,10 +1,7 @@
-/**
- * The magnetic pairs of a star at any moment, from its seed: line by line from cloud/stars-look-3 (stars-close/core.py `pcg3`, `rand`; field.py `seed_pairs`; star.py `Star`).
- * Pairs are born in hashed slots and drift with the star's own shear; nothing is remembered. Lengths in radii, field in gauss, time in days.
- */
+// source: cloud/stars-look-3 core.py, field.py, star.py (radii, G, days)
 type V3 = [number, number, number];
 import * as det from '../../../universe/det';
-export interface Pair { plus: V3; minus: V3; /** G R^2 */ q: number; age: number; life: number; /** both spots, share of the sphere */ area: number; lat: number; uid: number }
+export interface Pair { plus: V3; minus: V3; /** G R^2 */ q: number; age: number; life: number;   area: number; lat: number; uid: number }
 const u32 = (x: number) => x >>> 0, lcg = (v: number) => u32(Math.imul(u32(v), 1664525) + 1013904223);
 /** pcg3d of Jarzynski and Olano (2020). */
 export function pcg3(a: number, b: number, c: number): V3 {
@@ -22,7 +19,7 @@ export function rand(seed: number, ...address: number[]): number {
 const clamp = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b), len = (v: V3) => Math.hypot(...v), unit = (v: V3): V3 => { const l = len(v); return [v[0] / l, v[1] / l, v[2] / l]; };
 const smoothstep = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
-export interface Belts { /** mean number of pairs alive */ count: (born: number) => number; lat: (born: number) => number; width: (born: number) => number; /** rad a day against the equator */ turn: (lat: number) => number; /** days */ cycle: number; median: number; most: number; life?: number; peak?: number }
+export interface Belts {   count: (born: number) => number; lat: (born: number) => number; width: (born: number) => number;   turn: (lat: number) => number; /** days */ cycle: number; median: number; most: number; life?: number; peak?: number }
 export function seedPairs(seed: number, day: number, b: Belts): Pair[] {
   const out: Pair[] = [], life = b.life ?? 30, peak = b.peak ?? 3000, first = Math.floor((day - 3 * life) / life);
   for (let s = first; s < first + 5; s++) {
@@ -34,7 +31,6 @@ export function seedPairs(seed: number, day: number, b: Belts): Pair[] {
       const north = u[3] < .5 ? 1 : -1, h = Math.sqrt(-2 * Math.log(Math.max(u[4], 1e-9))) * Math.cos(2 * Math.PI * u[5]), lat = clamp(b.lat(born) + b.width(born) * h, .02, 1.5) * north, lon = 2 * Math.PI * u[6] + b.turn(lat) * day;
       const a = area * Math.max(Math.min(age / (.12 * own), 1) * Math.min((own - age) / (.5 * own), 1), 0);
       if (a < 1e-6) continue;
-      // The rim of the penumbra is where the upright field has fallen to a quarter of the peak: 1.23 depths out.
       const rho = Math.sqrt(4 * Math.PI * (a / 2) / Math.PI), d = Math.min(rho / 1.23, .35), sep = Math.max(3 * rho, .02) * (.7 + .8 * u[7]) * (.6 + .4 * Math.min(age / (.3 * own), 1)), tilt = .56 * Math.sin(Math.abs(lat)) * north + .25 * (Math.abs(h) < 1.5 ? h : 0);
       const e: V3 = [-Math.sin(lon), Math.cos(lon), 0], up: V3 = [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)], nn: V3 = [up[1] * e[2] - up[2] * e[1], up[2] * e[0] - up[0] * e[2], up[0] * e[1] - up[1] * e[0]];
       const lead = e.map((x, k) => x * Math.cos(tilt) - nn[k]! * Math.sin(tilt)), sign = north * (((Math.floor(born / b.cycle) % 2) + 2) % 2 === 0 ? 1 : -1);
@@ -45,9 +41,7 @@ export function seedPairs(seed: number, day: number, b: Belts): Pair[] {
   return out;
 }
 
-/** What of a star its belts of spots follow from. */
-export interface StarBelts { teff: number; /** days */ period: number; /** rotation over the turnover time */ rossby: number; /** share of the sphere under spots */ cover: number; /** days */ cycle: number; /** 1: an outer layer that boils */ convective: number }
-/** The pairs of `Star.at`: belts that move toward the equator over the cycle, and up to the poles on fast turners. */
+export interface StarBelts { teff: number; /** days */ period: number;   rossby: number;   cover: number; /** days */ cycle: number;   convective: number }
 export function starPairs(seed: number, day: number, s: StarBelts): Pair[] {
   if (s.cover <= 1e-7) return [];
   const phase = (b: number) => ((b / s.cycle) % 1 + 1) % 1, polar = s.convective ? smoothstep(4, 2, s.period) : 0, full = smoothstep(1, .2, s.rossby), rad = Math.PI / 180;
@@ -60,7 +54,6 @@ export function starPairs(seed: number, day: number, s: StarBelts): Pair[] {
 
 /** A source of chance for the rules below: even in [0, 1), and normal with spread 1. */
 export interface Draw { u(): number; n(): number }
-/** Shares that sum to 1, all alike in law (Dirichlet with one strength for each). */
 function shares(d: Draw, n: number, strength: number): number[] {
   // Gamma numbers after Marsaglia and Tsang (2000); under 1 through the next one up.
   const gamma = (k: number): number => {
@@ -73,10 +66,7 @@ function shares(d: Draw, n: number, strength: number): number[] {
 }
 /** A pole under the surface: place, and strength with its sign, G R^2. */
 export interface SunPole { at: V3; q: number }
-/**
- * A tidy pair broken into a real group (look.py, `groups`): one or two compact leading spots, a trail of fragments, pores, and spread weak field. The flux of each sign stays the pair's.
- * The rules are the study's; the chance is not: it drew from NumPy's own generator, so a seed gives another group of the same kind here.
- */
+// source: cloud/stars-look-3 look.py groups
 export function groupOf(p: Pair, d: Draw, peak = 3000): SunPole[] {
   const out: SunPole[] = [], first = d.u() < .5, lead = first ? p.plus : p.minus, trail = first ? p.minus : p.plus, sign = first ? 1 : -1, a = unit(lead), b = unit(trail);
   const sep = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), mid = unit([a[0] + b[0], a[1] + b[1], a[2] + b[2]]), ax = unit([a[0] - b[0], a[1] - b[1], a[2] - b[2]]), sd: V3 = [mid[1] * ax[2] - mid[2] * ax[1], mid[2] * ax[0] - mid[0] * ax[2], mid[0] * ax[1] - mid[1] * ax[0]];
@@ -91,24 +81,18 @@ export function groupOf(p: Pair, d: Draw, peak = 3000): SunPole[] {
   put(mid, near(.1, .12), near(0, .3), .06, 1700, -sign); put(mid, near(-.1, .12), near(0, .3), .06, 1700, sign);
   return out;
 }
-/** The images of the pairs beyond the source surface, which make the field stand upright there (look.py, `Look`). */
+// source: cloud/stars-look-3 look.py Look
 export const mirrored = (pairs: readonly Pair[], rss: number): SunPole[] => pairs.flatMap(p => ([[p.plus, 1], [p.minus, -1]] as const).map(([c, s]) => { const r = len(c); return { at: c.map(x => x * rss * rss / (r * r)) as V3, q: -s * p.q * 1.06 * rss / r }; }));
 
 /** What a spotted star is asked for (spots.py, SpotSet): share of the surface under spots, belts of latitude in degrees, share of that in one spot near a pole, usual radius of a spot. */
-export interface SpotLaw { cover: number; belts: readonly [number, number]; polar: number; size: number; /** days */ life?: number; /** Longitude of a close companion: half of the groups gather on the side that faces it, and the high spot is pushed off the pole (AE Aqr, BV Cen: Watson and others 2006, 2007). */ facing?: number }
+export interface SpotLaw { cover: number; belts: readonly [number, number]; polar: number; size: number; /** days */ life?: number; /* source: Watson et al. (2006, 2007), AE Aqr & BV Cen */ facing?: number }
 export interface SpotPlace { at: V3; radius: number }
-/** A count that has `mean` in the mean (Poisson, by Knuth's product). */
 const poisson = (d: Draw, mean: number) => { const l = det.exp(-mean); let k = 0, p = d.u(); while (p > l) { k++; p *= d.u(); } return k; };
 const crossed = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-/**
- * Spots and the poles under them, line by line from cloud/stars-look-3 (spots.py): groups fill slots until the wanted share is covered. Sizes belong to the slot, place and shape to its generation, so the list
- * never reshuffles. Leaders are compact and nearer the equator, followers broken; the signs change over at the equator. `chance(...address)` gives the numbers of one address, always the same: the study drew
- * from NumPy's generator, so a seed gives another star of the same kind here. Strengths over the peak field of 3000 G.
- */
+// source: cloud/stars-look-3 spots.py (peak 3000 G)
 export function spotSet(law: SpotLaw, days: number, poleLon: number, chance: (...address: number[]) => Draw): { spots: SpotPlace[]; poles: { at: V3; strength: number }[] } {
   const spots: SpotPlace[] = [], poles: { at: V3; strength: number }[] = [], life = law.life ?? 60, want = law.cover * 4 * Math.PI, rad = Math.PI / 180;
   const dir = (lat: number, lon: number): V3 => [det.cos(lat) * det.cos(lon), det.cos(lat) * det.sin(lon), det.sin(lat)], off = (at: V3, e: V3, x: number, f: V3, y: number): V3 => [0, 1, 2].map(k => at[k]! + e[k]! * x + f[k]! * y) as V3;
-  // Its field crosses the edge of the penumbra, a quarter of the peak, at the distance r.
   const pole = (at: V3, r: number, sign: number, peak: number) => { const deep = Math.min(r / Math.sqrt(Math.max(det.pow(peak / 750, 2 / 3) - 1, .05)), .5); poles.push({ at: unit(at).map(x => x * (1 - deep)) as V3, strength: sign * peak / 3000 * deep * deep }); };
   const spot = (d: Draw, at: V3, r: number, sign: number, broken: number) => {
     const e = unit(crossed([0, 0, 1], at)), f = crossed(at, e), n = 1 + poisson(d, 3.2 * broken + .6), s = shares(d, n, broken > .5 ? 1.2 : .6).sort((x, y) => y - x), wide = (.34 + .75 * broken) * r;

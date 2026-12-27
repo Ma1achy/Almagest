@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
 import { CELLS } from '../../../../src/core/math/cube';
-import { workerCrew, type CrewCall, type CrewNews, type CrewReply } from '../../../../src/engine/crew';
+import { workerCrew, type CrewCall, type CrewNews, type CrewReply } from '../../../../src/engine/jobs/crew';
 import { GROUND_MAP } from '../../../../src/engine/fields/near';
 import { ItemIndex } from '../../../../src/engine/things/items';
-import { Jobs } from '../../../../src/engine/jobs';
-import { cellsRound, Placer, placing, settingsOf } from '../../../../src/engine/place';
+import { Jobs } from '../../../../src/engine/jobs/queue';
+import { cellsRound, Placer, placing, settingsOf } from '../../../../src/engine/things/place';
 import { tree } from '../../../../src/kinds/tree';
 import { herb } from '../../../../src/kinds/herb';
 import { farWood } from '../../../../src/kinds/far-wood';

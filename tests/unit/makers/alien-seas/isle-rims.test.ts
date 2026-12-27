@@ -1,4 +1,3 @@
-// What the sea about the floating islands is told of them is what their own maker says (src/makers/alien-seas/core/planet-ocean/src/isle/{plan,views}.rs).
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { ISLES } from '../../../../src/makers/alien-seas/isles';

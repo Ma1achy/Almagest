@@ -7,7 +7,7 @@ import { vtCellSize } from '../web/lattice';
 import { keyOf } from '../rows';
 import { solid } from '../systems/bodies';
 import { clamp, ten } from '../systems/chance';
-import { DAY, EARTH_KG, EARTH_M, G, STEFAN, kepler3, type Body, type V3 } from '../systems/record';
+import { DAY, EARTH_KG, EARTH_M, G, STEFAN, kepler3, type Body, type Vector3 } from '../systems/record';
 import type { DrifterWorldRecord, SystemBirthFault } from './types';
 
 // source: disjoint rank block in galaxy star cells (address.ts: RANKS = 228, companionRank, DEAD = 4096)
@@ -48,7 +48,7 @@ export function drifterAtCell(
   }
 
   const wide = vtCellSize(normalizedCell[0]);
-  const atGalaxyUnits: V3 = [
+  const atGalaxyUnits: Vector3 = [
     Math.fround((normalizedCell[1] + draw(seed, 'drifter.at', 0)) * wide),
     Math.fround((normalizedCell[2] + draw(seed, 'drifter.at', 1)) * wide),
     Math.fround((normalizedCell[3] + draw(seed, 'drifter.at', 2)) * wide),

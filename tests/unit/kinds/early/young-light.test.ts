@@ -44,7 +44,6 @@ it.each([['milky_way'], ['real_m31'], ['barred']])('gives %s the H alpha of its 
   // Kennicutt & Evans 2012: 1.86e41 erg/s per Msun/yr when hydrogen takes every ionising photon. Dust in the
   // regions takes the rest, by the laws of makers/galaxy/physics/nebular/leaks.ts: brighter regions lose more, so it hangs a little on the clusters drawn.
   const sfr = gas.mH2 / gas.depletion, h = ctx.hii!, bright = h.clusters.reduce((a, c) => a + c.q, 0);
-  // Every photon the rate implies is paid out: drawn clusters, and the light of regions too small to draw for the rest.
   expect((bright + h.smoothQ) / (IONISING_PER_SFR * sfr)).toBeCloseTo(1, 4); expect(h.q / (bright + h.smoothQ)).toBeCloseTo(1, 4);
   expect(undrawnShares.used + undrawnShares.leaked).toBeCloseTo(ABSORBED_SHARE, 1);
   expect(Math.abs(ctx.gas!.ionised!.ha / sfr / 1.862e41 / ABSORBED_SHARE - 1)).toBeLessThan(.1);
@@ -66,7 +65,6 @@ it.each([['milky_way', findScenario('milky_way')!.params], ['spiral', PRESETS.sp
     console.log(`${name} far ultraviolet under 12 Myr: ${uv.toFixed(0)} of ${wanted.toFixed(0)}`);
     expect(uv / wanted).toBeGreaterThan(.75);
     expect(uv / wanted).toBeLessThan(1.25);
-    // The regions' own stars give off the photons their lines need.
     for (const age of [6, 6.3, Math.log10(3e6)])
       expect(HA_PER_PHOTON * absorbedRate(ctx.gas!, 1) / (regions * haPerMillionLsunR(age, 0))).toBeLessThan(1);
   });

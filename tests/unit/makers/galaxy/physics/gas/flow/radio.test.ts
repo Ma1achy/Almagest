@@ -1,4 +1,3 @@
-/** Light of radio jets in the engine's bands (flow-spectra.ts RADIO, spectra.ts flowLineRows): a continuum stored at three frequencies. */
 import { expect, it } from 'vitest';
 import { FLOW_SPECTRA, flowSpectrumIndex, RADIO, radioWeights } from '../../../../../../../src/makers/galaxy/physics/gas/flow/spectra';
 import { flowLineRows } from '../../../../../../../src/makers/galaxy/spectrum/spectra';

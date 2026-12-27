@@ -1,8 +1,6 @@
-/** Bits written and read most significant first, and the checks laid over them. Whole-number arithmetic only. */
 export class BitWriter {
   private readonly bits: number[] = [];
   get length() { return this.bits.length; }
-  /** The lowest n bits of a whole number that is not negative. */
   put(value: number | bigint, n: number): this {
     const v = BigInt(value);
     if (v < 0n || v >> BigInt(n)) throw new RangeError(`${value} does not fit in ${n} bits`);
@@ -10,7 +8,6 @@ export class BitWriter {
     return this;
   }
   append(other: BitWriter): this { for (const b of other.bits) this.bits.push(b); return this; }
-  /** Padded with zeros to `size` bytes, or to the next whole byte. */
   bytes(size = Math.ceil(this.bits.length / 8)): Uint8Array {
     if (this.bits.length > size * 8) throw new RangeError('Too many bits');
     const out = new Uint8Array(size);
@@ -18,7 +15,6 @@ export class BitWriter {
     return out;
   }
 }
-/** Thrown for anything a record may not hold. A reader turns it into "nothing found". */
 export class BadRecord extends Error {}
 
 export class BitReader {
@@ -37,7 +33,7 @@ export class BitReader {
   flag() { return this.get(1) === 1; }
 }
 
-/** Checks of 32 and 40 bits: the ordinary CRC-32 polynomial and the GSM one of degree 40. `start` ties a check to its purpose. */
+// source: CRC-32 & GSM 40-bit CRC polynomials
 export function crc(data: Uint8Array, width: 32 | 40, start: bigint): bigint {
   const poly = width === 32 ? 0x04c11db7n : 0x0004820009n, top = 1n << BigInt(width - 1), mask = (1n << BigInt(width)) - 1n;
   let c = start & mask;
@@ -48,7 +44,6 @@ export function crc(data: Uint8Array, width: 32 | 40, start: bigint): bigint {
   return c ^ mask;
 }
 
-/** A small fixed generator: layouts and scrambling must be the same for ever. */
 export function chance(seed: number) {
   let s = seed >>> 0;
   return () => {
@@ -58,7 +53,6 @@ export function chance(seed: number) {
     return (t ^ t >>> 14) >>> 0;
   };
 }
-/** 0 to n-1 in a fixed mixed order. */
 export function shuffled(n: number, seed: number): Uint32Array {
   const next = chance(seed), out = Uint32Array.from({ length: n }, (_, i) => i);
   for (let i = n - 1; i > 0; i--) {

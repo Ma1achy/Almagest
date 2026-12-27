@@ -9,7 +9,7 @@ import optics from '../data/light/dust-optics.json';
 const P = optics.params;
 type Anchor = [number, number, number, number];
 
-/** Fitzpatrick 1999 UV branch, A(x)/E(B-V), x in 1/um (valid x >= 3.7). */
+// source: Fitzpatrick 1999 (x in 1/um, x >= 3.7)
 function f99UV(x: number, rV: number) {
   const { x0, gamma, c3, c4, c2: c2c, c1: c1c } = P.f99UV.value;
   const c2 = c2c[0]! + c2c[1]! / rV;
@@ -19,18 +19,15 @@ function f99UV(x: number, rV: number) {
   return c1 + c2 * x + c3 * d + c4 * f + rV;
 }
 
-/** Not-a-knot cubic spline through (xs, ys) (as scipy CubicSpline), evaluated at x. */
 function spline(xs: number[], ys: number[], x: number) {
   const n = xs.length;
   const h = xs.slice(1).map((v, i) => v - xs[i]!);
-  // Unknown second derivatives m_i; dense solve (n is 9).
   const A = Array.from({ length: n }, () => new Array<number>(n).fill(0));
   const b = new Array<number>(n).fill(0);
   for (let i = 1; i < n - 1; i++) {
     A[i]![i - 1] = h[i - 1]!; A[i]![i] = 2 * (h[i - 1]! + h[i]!); A[i]![i + 1] = h[i]!;
     b[i] = 6 * ((ys[i + 1]! - ys[i]!) / h[i]! - (ys[i]! - ys[i - 1]!) / h[i - 1]!);
   }
-  // Not-a-knot: third derivative continuous at x1 and x_{n-2}.
   A[0]![0] = h[1]!; A[0]![1] = -(h[0]! + h[1]!); A[0]![2] = h[0]!;
   A[n - 1]![n - 3] = h[n - 2]!; A[n - 1]![n - 2] = -(h[n - 3]! + h[n - 2]!); A[n - 1]![n - 1] = h[n - 3]!;
   for (let c = 0; c < n; c++) {
@@ -56,7 +53,7 @@ function spline(xs: number[], ys: number[], x: number) {
     + (ys[i]! / hi - m[i]! * hi / 6) * u + (ys[i + 1]! / hi - m[i + 1]! * hi / 6) * t;
 }
 
-/** Fitzpatrick 1999 A(lambda)/E(B-V) for R_V in [2, 6]. */
+// source: Fitzpatrick 1999 (R_V in [2, 6])
 export function f99(lamUm: number, rV: number) {
   const x = 1 / Math.min(Math.max(lamUm, 0.1), 1e4);
   if (x >= 1 / 0.27) return f99UV(x, rV);
@@ -66,7 +63,6 @@ export function f99(lamUm: number, rV: number) {
   return spline(xs, ys, x);
 }
 
-/** A(lambda)/A(V) at R_V, normalised at 0.55 um so tau_V is unchanged by R_V. */
 export const f99Relative = (lamUm: number, rV: number) => f99(lamUm, rV) / f99(0.55, rV);
 
 function draine(key: 'albedo' | 'g', lamUm: number, rV: number) {
@@ -76,7 +72,6 @@ function draine(key: 'albedo' | 'g', lamUm: number, rV: number) {
   let i = 0;
   while (i < lam.length - 2 && l > Math.log(lam[i + 1]!)) i++;
   const u = (l - Math.log(lam[i]!)) / (Math.log(lam[i + 1]!) - Math.log(lam[i]!));
-  // Interpolate linearly in 1 / R_V, as extinction laws are.
   const inv = 1 / Math.min(Math.max(rV, 3.1), 5.5);
   const r = t.rV;
   let j = 0;
@@ -88,21 +83,18 @@ function draine(key: 'albedo' | 'g', lamUm: number, rV: number) {
 export const draineAlbedo = (lamUm: number, rV: number) => draine('albedo', lamUm, rV);
 export const draineG = (lamUm: number, rV: number) => draine('g', lamUm, rV);
 
-/** R_V from the local hydrogen density: diffuse value, rising by grain growth in dense gas. */
 export function rVFromDensity(nH: number) {
   const [lo, hi] = P.rVDensityLog10nH.value as [number, number];
   const x = Math.min(Math.max((Math.log10(Math.max(nH, 1e-6)) - lo) / (hi - lo), 0), 1);
   return P.rVDiffuse.value + (P.rVDense.value - P.rVDiffuse.value) * x * x * (3 - 2 * x);
 }
 
-/** PAH mass fraction from 12 + log(O/H) (smooth step over 0.2 dex), times an ionised-gas survival factor. */
 export function qPAH(oh: number, ionised = 0) {
   const q = P.qPAH.value;
   const x = Math.min(Math.max((oh - q.breakOH + 0.1) / 0.2, 0), 1);
   return (q.low + (q.high - q.low) * x * x * (3 - 2 * x)) * (1 - Math.min(Math.max(ionised, 0), 1));
 }
 
-// Nodes for the per-band fit X(R_V) = A + B (1 / R_V - 1 / R_V0).
 const NODES = [2.5, 3.1, 4.0, 5.5];
 const INV0 = 1 / 3.1;
 
@@ -119,15 +111,7 @@ function fitB(f: (rV: number) => number) {
 
 export const DUST_COMPOSITION_FLOATS = 36;
 
-/**
- * Per-band coefficients for dust-composition.wgsl (8 vec4).
- *
- * kExt are the pipeline's band extinction ratios at R_V 3.1 (renderer
- * `compiledLut.kExt`), kept exactly at R_V 3.1; F99 gives their R_V slope at
- * each channel's rest-frame effective wavelength. Albedo and g scale the
- * current Draine 2003 values (user omega_V, g_V) by the table ratio, so R_V
- * 3.1 reproduces today's pipeline.
- */
+// source: F99; Draine 2003 (8 vec4 for dust-composition.wgsl)
 export function dustCompositionUniform(opts: {
   kExt: readonly [number, number, number];
   restLambdaUm: readonly [number, number, number];

@@ -1,7 +1,6 @@
 import { params } from './data/params';
 import { G, H0 } from '../../../core/math/dynamics-units';
 
-// Hash separate lanes so changing a prior never resamples the other properties.
 function uniform(seed: number, lane: number): number {
   let x = seed ^ Math.imul(lane + 1, 0x9e3779b9);
   x = Math.imul(x ^ (x >>> 16), 0x7feb352d);
@@ -10,13 +9,12 @@ function uniform(seed: number, lane: number): number {
 }
 
 export function normal(seed: number | undefined, lane: number): number {
-  if (seed === undefined) return 0; // median model for calibration
+  if (seed === undefined) return 0;
   return Math.sqrt(-2 * Math.log(uniform(seed, 2 * lane))) *
     Math.cos(2 * Math.PI * uniform(seed, 2 * lane + 1));
 }
 
 // Moster, Naab & White (2013), eq. 2 and Table 1 at z=0.
-// Use M200 as the virial mass proxy throughout.
 export function stellarMass(m200: number): number {
   const x = m200 / 10 ** 11.59;
   return 2 * 0.0351 * m200 / (x ** -1.376 + x ** 0.608);
@@ -31,11 +29,11 @@ export function abundanceMatch(stars: number, seed?: number): number {
     if (stellarMass(mid) < stars) lo = mid;
     else hi = mid;
   }
-  // Model prior at fixed M*, distinct from forward scatter at fixed halo mass.
+  // source: ESTIMATE, scatter at fixed M*
   return hi * 10 ** (0.17 * normal(seed, 0));
 }
 
-// Optional late-type population, anchored to Moster at 10^12 Msun.
+// source: anchored to Moster at 10^12 Msun
 // Posti et al. (2019, doi:10.1051/0004-6361/201935982, Table 1) find M*/Mh ∝ Vf^1.46
 // and nearly constant Vf/Vvir. With Mh ∝ Vvir³ this gives the exponent
 // below. The pivot and scatter are our priors, not their fitted intercept.
@@ -44,7 +42,7 @@ export function spiralHaloMass(stars: number, seed?: number): number {
 }
 
 export function concentration(m200: number, seed?: number): number {
-  // Dutton & Macciò (2014), Planck 200c. The pivot mass is in h^-1 Msun.
+  // source: Dutton & Maccio 2014 (Planck 200c; h^-1 Msun)
   return 10 ** (0.905 - 0.101 * Math.log10(m200 * (10 * H0) / 1e12) + 0.11 * normal(seed, 1));
 }
 
@@ -61,9 +59,6 @@ function nfwIntegral(x: number): number {
   return x < 1e-4 ? x * x * (0.5 - x * (2 / 3 - 0.75 * x)) : Math.log1p(x) - x / (1 + x);
 }
 
-// All radial mass, density and Jeans quantities refer to the spherical monopole.
-// q deforms only the orbital potential. Its Laplacian can go negative far up
-// the axis, so never use that approximation as a source for DM or lensing.
 export class Hernquist {
   readonly mass: number;
   readonly a: number;
@@ -95,7 +90,6 @@ export class Hernquist {
     if (r === 0) return 0;
     // Hernquist (1990), isotropic Jeans solution. With u=a/(a+r)
     // the integral is -ln(1-u) minus its first four Taylor terms.
-    // Evaluate the remaining tail directly to avoid cancellation at large r.
     const u = this.a / (r + this.a);
     let integral = 0;
     if (u < 0.25) {
@@ -118,9 +112,6 @@ export class Halo extends Hernquist {
     const rs = r200 / c200;
     const f = nfwIntegral(c200);
     const a = rs * Math.sqrt(2 * f); // Springel, Di Matteo & Hernquist (2005)
-    // The original match undershoots NFW by 14% at c=5, R=r200/2.
-    // Raise the edge speed to at least 90.5% there, keeping M/a²
-    // (hence the inner cusp) fixed. m200 always labels the input NFW.
     const edge = r200 / 2;
     const scale = match === 'springel' ? 1 :
       Math.max(1, edge / (edge * Math.sqrt(f / nfwIntegral(c200 / 2)) / 0.905 - a));
@@ -148,8 +139,7 @@ export class Halo extends Hernquist {
     return r === 0 ? 0 : Math.sqrt(G * this.nfwMass(r) / r);
   }
 
-  // Somerville+2018 use Bryan & Norman virial radii. Continue the NFW
-  // mass beyond R200c when changing overdensity, keeping rs fixed.
+  // source: Somerville+2018 (Bryan & Norman virial radii)
   virialRadius(): number {
     const x = params.omegaM - 1;
     const delta = 18 * Math.PI ** 2 + 82 * x - 39 * x ** 2;

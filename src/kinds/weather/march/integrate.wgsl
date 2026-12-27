@@ -1,6 +1,4 @@
-// Follows field.wgsl. One ray through air and cloud: `ray_` of the old render.rs (cloud/planet-clouds-4) with its step rule, its source of light and its ten bands, in 32 bits.
-// It ends at the ground, whose light is the engine's: what comes back is the light on the way and what is left of each band. `lean` is on and `cheap` off, as in the old
-// pictures. Not here yet: flashes, shafts of shade in the air, airglow, fog, known hills, grown clouds.
+// source: cloud/planet-clouds-4 render.rs (ray_)
 struct Bands { a: vec4f, b: vec4f, c: vec2f }
 fn all_(x: f32) -> Bands { return Bands(vec4f(x), vec4f(x), vec2f(x)); }
 fn add_(x: Bands, y: Bands) -> Bands { return Bands(x.a + y.a, x.b + y.b, x.c + y.c); }
@@ -11,16 +9,15 @@ fn mix_(x: Bands, y: Bands, k: f32) -> Bands { return Bands(mix(x.a, y.a, k), mi
 fn exp_(x: Bands) -> Bands { return Bands(exp(x.a), exp(x.b), exp(x.c)); }
 fn floor_(x: Bands) -> Bands { return Bands(max(x.a, vec4f(0.0)), max(x.b, vec4f(0.0)), max(x.c, vec2f(0.0))); }
 
-struct Vol { e: vec4f, n: vec4f, c: vec4f, k: vec4f, at: vec4u }      // stored depth toward the star: its axes in this frame, w the frame's origin along each; k: cell, half its cells, top; at: its first number, cells a side, levels
+struct Vol { e: vec4f, n: vec4f, c: vec4f, k: vec4f, at: vec4u }
 struct March { star: vec4f, q: f32, vols: u32, pad0: u32, pad1: u32, vol: array<Vol, 2> }
-@group(0) @binding(4) var<uniform> way: March;                        // star: toward it, in this frame
-@group(0) @binding(5) var<storage, read> air: array<f32>;             // the table of export_air.py, as Air::load reads it
-@group(0) @binding(6) var<storage, read> toward: array<u32>;          // depth toward the star of the fine block, then of the coarse one: two halves a word (toward.wgsl)
+@group(0) @binding(4) var<uniform> way: March;
+@group(0) @binding(5) var<storage, read> air: array<f32>;             // source: export_air.py (Air::load)
+@group(0) @binding(6) var<storage, read> toward: array<u32>;
 fn depth_of(i: u32) -> f32 { return unpack2x16float(toward[i >> 1u])[i & 1u]; }
 const PI = 3.14159265;
 const NB = 10u;
 
-// ---- the air
 fn n_shell() -> u32 { return u32(air[1]); }
 fn n_sun() -> u32 { return u32(air[2]); }
 fn n_mean() -> u32 { return u32(air[3]); }
@@ -45,23 +42,19 @@ fn loc(at: u32, n: u32, x: f32) -> Loc {
   var lo = 0u; var hi = n; while (lo < hi) { let m = (lo + hi) / 2u; if (air[at + m] < x) { lo = m + 1u; } else { hi = m; } }
   let i = clamp(lo, 1u, n - 1u) - 1u; return Loc(i, clamp((x - air[at + i]) / (air[at + i + 1u] - air[at + i]), 0.0, 1.0));
 }
-// By height: the table's radii are thousands of km.
 fn shell_z(i: u32) -> f32 { return (air[7u + i] - air[7]) * 1e-3; }
 fn shell(z: f32) -> Loc { let n = n_shell(); var i = 0u; while (i < n - 2u && shell_z(i + 1u) <= z) { i++; } return Loc(i, clamp((z - shell_z(i)) / (shell_z(i + 1u) - shell_z(i)), 0.0, 1.0)); }
-// One number of the first band and the same of the other nine.
 fn pick(at: u32) -> Bands { let s = stride(); return Bands(vec4f(air[at], air[at + s], air[at + 2u * s], air[at + 3u * s]), vec4f(air[at + 4u * s], air[at + 5u * s], air[at + 6u * s], air[at + 7u * s]), vec2f(air[at + 8u * s], air[at + 9u * s])); }
 fn row(at: u32) -> Bands { return Bands(vec4f(air[at], air[at + 1u], air[at + 2u], air[at + 3u]), vec4f(air[at + 4u], air[at + 5u], air[at + 6u], air[at + 7u]), vec2f(air[at + 8u], air[at + 9u])); }
-// The star's light after the air, for one unit outside, with the share of its disc over the edge of a round planet.
 fn sun_at(z: f32, mu: f32) -> Bands {
   let lit = sm(-0.0052, 0.0052, mu + sqrt(max(z * (z + 2.0 * sky.r), 0.0)) / (sky.r + z)); if (lit <= 0.0) { return all_(0.0); }
   let k = shell(z); let n = n_sun(); let j = loc(at_sun(), n, mu); let o = of_tau() + k.i * n + j.i;
   return by_(exp_(by_(mix_(mix_(pick(o), pick(o + 1u), j.f), mix_(pick(o + n), pick(o + n + 1u), j.f), k.f), -1.0)), lit);
 }
-struct Diffuse { j: Bands, up: Bands, to: Bands }      // mean and flux of the light that wanders: all round, up, toward the star
+struct Diffuse { j: Bands, up: Bands, to: Bands }
 fn diffuse_one(o: u32, n: u32, j: f32, k: f32) -> Bands { return mix_(mix_(pick(o), pick(o + 3u), j), mix_(pick(o + n), pick(o + n + 3u), j), k); }
 fn diffuse(z: f32, mu: f32) -> Diffuse { let k = shell(z); let j = loc(at_mean(), n_mean(), mu); let n = 3u * n_mean(); let o = of_m() + k.i * n + 3u * j.i; return Diffuse(diffuse_one(o, n, j.f, k.f), diffuse_one(o + 1u, n, j.f, k.f), diffuse_one(o + 2u, n, j.f, k.f)); }
 
-// ---- depth toward the star
 // How far from p along d the sphere at height h is crossed: the first time or the last; below 0: not ahead, or missed.
 fn crosses(p: vec3f, d: vec3f, h: f32, last: bool) -> f32 {
   let b = dot(vec3f(p.xy, p.z + sky.r), d); let z = height_of(p); let c = (z - h) * (z + h + 2.0 * sky.r); let q = b * b - c; if (q <= 0.0) { return -1.0; } let s = sqrt(q);
@@ -81,11 +74,8 @@ fn vol_read(v: u32, p: vec3f) -> f32 {
   if (any(u < vec2f(0.0)) || any(u >= vec2f(2.0 * h - 1.001))) { return -1.0; }
   let i = level_of(v, z); let f = clamp((z - level_z(v, i)) / (level_z(v, i + 1u) - level_z(v, i)), 0.0, 1.0); return mix(vol_plane(v, i, u), vol_plane(v, i + 1u, u), f);
 }
-// Height between levels at height z: a sample must march this far itself.
 fn vol_step(v: u32, z: f32) -> f32 { let i = level_of(v, z); return level_z(v, i + 1u) - level_z(v, i); }
-// All cloud on the line through p along the star's way: read where it meets the ground.
 fn vol_whole(v: u32, p: vec3f) -> f32 { if (dot(up_at(p), way.star.xyz) <= 0.02) { return -1.0; } let t = crosses(p, -way.star.xyz, 0.02, false); if (t < 0.0) { return -1.0; } return vol_read(v, p - way.star.xyz * t); }
-// Depth from a point along `to`, water and ice together, by steps that grow to fill the way out.
 fn depth_along(p: vec3f, to: vec3f, foot: f32, n: u32, first: f32, jit: f32) -> f32 {
   if (height_of(p) > sky.top) { return 0.0; } var l = max(crosses(p, to, sky.top, true), 0.0); let ground = crosses(p, to, 0.0, false); if (ground > 0.0) { l = min(l, ground); } l = min(l, 420.0 * sky.top / 19.0); if (l < 1e-4) { return 0.0; }
   var g = 1.05; for (var i = 0; i < 14; i++) { let s = first * (pow(g, f32(n)) - 1.0) / (g - 1.0); g = max(g * pow(l / s, 1.0 / f32(n)), 1.0001); }
@@ -93,7 +83,6 @@ fn depth_along(p: vec3f, to: vec3f, foot: f32, n: u32, first: f32, jit: f32) -> 
   for (var i = 0u; i < n; i++) { let x = p + to * (t + d * fract(jit + f32(i) * 0.618)); let a = cloud_at(x, max(foot, d * 0.5)); var k = a.drops + a.ice; if (a.c[11] > 0.5) { k += rain_at(x, foot, a); } s += k * d; t += d; d *= g; if (t >= l || s > 90.0) { break; } }
   return s;
 }
-// Toward the star: a few short steps through the true field, then one read.
 fn star_depth(p: vec3f, foot: f32, n: u32, first: f32, jit: f32, ns: u32) -> f32 {
   let z = height_of(p); let m = max(dot(up_at(p), way.star.xyz), 0.03); var W4 = array<f32, 4>(0.08, 0.17, 0.30, 0.45); var W2 = array<f32, 2>(0.32, 0.68);
   for (var v = 0u; v < way.vols; v++) {
@@ -104,17 +93,12 @@ fn star_depth(p: vec3f, foot: f32, n: u32, first: f32, jit: f32, ns: u32) -> f32
   }
   return depth_along(p, way.star.xyz, foot, n, first, jit);
 }
-// Where one read is enough.
 fn star_soft(p: vec3f, foot: f32, n: u32, first: f32, jit: f32) -> f32 { for (var v = 0u; v < way.vols; v++) { let t = vol_read(v, p); if (t >= 0.0) { return t; } } return depth_along(p, way.star.xyz, foot, n, first, jit); }
 
-// ---- light
-var<private> FIT: array<f32, 8> = array<f32, 8>(0.738, 0.841, 0.996, 0.481, 0.674, 0.064, 0.970, 1.177);   // fitted constants of planet-atmospheres/clouds.py
+var<private> FIT: array<f32, 8> = array<f32, 8>(0.738, 0.841, 0.996, 0.481, 0.674, 0.064, 0.970, 1.177);   // source: planet-atmospheres/clouds.py
 fn hg(mu: f32, g: f32) -> f32 { return (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5); }
-// Diffusion solution of a slab: 4 pi / 3 times the mean scattered light at transport depth t of T, star at cosine m.
 fn eddington(t: f32, tt: f32, m: f32) -> f32 { let e = exp(-tt / m); let b = -m * (m * (1.0 - e) + 2.0 / 3.0 * (1.0 + e)) / (tt + 4.0 / 3.0); let a = m * m + 2.0 / 3.0 * (b + m); return max(a + b * t - m * m * exp(-t / m), 0.0); }
-// What drops that absorb a little keep of the light that wanders among them.
 fn keeps(al: vec4f, bd: f32) -> vec4f { let k = sqrt(3.0 * (1.0 - al) * (1.0 - al * 0.8)); return select(exp(-k * bd - 2.6 * sqrt((1.0 - al) / (1.0 - 0.8 * al))), vec4f(1.0), al >= vec4f(0.99995)); }
-// Way of a cloud's face from its slope in the page that covers p.
 fn face_of(p: vec3f, slope: vec2f) -> vec3f { for (var s = 0u; s < sky.sheets; s++) { if (on_sheet(s, p).x >= 0.0) { return normalize(up_at(p) - sky.sheet[s].e.xyz * slope.x - sky.sheet[s].n.xyz * slope.y); } } return up_at(p); }
 fn air_step(hs: f32, z: f32, am: f32) -> f32 { return min((0.9 * hs + 0.16 * max(z, 0.0)) / am, 9.0 * hs + 0.6 * max(z, 0.0)); }
 struct Layer { b: f32, h: f32, k: f32 }
@@ -127,16 +111,14 @@ fn ray_to(o: vec3f, d: vec3f, px: f32, jit: f32, far: f32) -> Seen {
   var out: Seen; out.light = all_(0.0); out.left = all_(1.0); let atop = shell_z(n_shell() - 1u); let end = crosses(o, d, atop, true); if (end <= 0.0) { return out; }
   let down = crosses(o, d, 0.0, false); let hit = down > 0.0 || far < end; let t1 = select(end, min(far, select(1e30, down, down > 0.0)), hit); let s = way.star.xyz; let q = way.q; let cs = dot(d, s); let ang = loc(at_angle(), n_angle(), acos(clamp(cs, -1.0, 1.0))); let qp = 1.0 / (4.0 * PI); let nw = n_shell() - 1u;
   let drop_ph = FIT[4] * qp * mix(air[at_drop() + ang.i], air[at_drop() + ang.i + 1u], ang.f); let ice_ph = FIT[4] * qp * mix(air[at_ice() + ang.i], air[at_ice() + ang.i + 1u], ang.f); let s1 = FIT[5] * hg(cs, FIT[6]) * qp; let s2 = FIT[2] * hg(cs, FIT[3]) * qp;
-  // by angle: cloud drops and rain at each wavelength, where the table has them
   let hue = arrayLength(&air) >= at_hue() + 2u * NB * n_angle(); var tint: array<Bands, 2>;
   if (hue) { for (var m = 0u; m < 2u; m++) { var v: array<f32, 10>; for (var l = 0u; l < NB; l++) { let a = at_hue() + (m * NB + l) * n_angle() + ang.i; v[l] = FIT[4] * qp * mix(air[a], air[a + 1u], ang.f); } tint[m] = Bands(vec4f(v[0], v[1], v[2], v[3]), vec4f(v[4], v[5], v[6], v[7]), vec2f(v[8], v[9])); } }
-  let q0 = 1.0 - FIT[0]; let q2 = 1.0 - FIT[1]; let qv = vec3f(q0, sqrt(q0 * q2), q2); let swap = 1.2 / (0.45 + 1.1 * jit);   // near and far methods change over at a slightly different size in every ray: no line shows
+  let q0 = 1.0 - FIT[0]; let q2 = 1.0 - FIT[1]; let qv = vec3f(q0, sqrt(q0 * q2), q2); let swap = 1.2 / (0.45 + 1.1 * jit);
   let hs = atop / 100.0; let white0 = row(at_white()); let white1 = row(at_white() + NB); let tall = max(sky.top / 19.0, 1.0);
   var t = max(crosses(o, d, atop, false), 0.0); var tc = 0.0; var next = -1.0; var sa = all_(0.0); var sun = all_(0.0); var dj: Diffuse; var wr = 0.0; var kx = 0u; var hz = jit; var last_z = -99.0; var gone = vec3f(1.0); var close = 0; var n = 0u; var seen_at = vec2f(0.0);
   while (t < t1 - 1e-6 && n < 4000u) {
     n++;
     let p = o + d * t; let z = height_of(p); let mv = dot(up_at(p), d); let foot = max(t * px, 0.004); let am = max(abs(mv), 0.012);
-    // step for the air: a part of the local scale height, straight or slanted
     var dt = air_step(hs, z, am) * (0.55 + 0.6 * hz); var e = vec2f(0.0); var cl = false; var tx = 0.0; var c: array<f32, 24>;
     if (z < sky.top && tc * q2 < 4.2) {
       let near = foot < swap; let mg = select(0.0, 0.9, near); let got = sky_read(p); c = got.c; tx = got.tx; var gap = 1e9; var inn = 1e9; var hard = false; var deck = false;
@@ -147,13 +129,11 @@ fn ray_to(o: vec3f, d: vec3f, px: f32, jit: f32, far: f32) -> Seen {
       }
       var fine = (0.022 + 2.2 * foot) * (1.0 + 0.35 * min(tc, 8.0)) / q; let side = max(min(0.10 + 0.012 * t, 0.6 * max(tx, 0.1)), fine);
       if (inn < 1e8) {
-        if (!hard) { fine = select(min(fine * 2.2, 1.2), min(min(fine * 2.5, 0.12 / max(am, 0.06)), 0.8), deck); }   // a deck of drops, however thin, is not stepped over
+        if (!hard) { fine = select(min(fine * 2.2, 1.2), min(min(fine * 2.5, 0.12 / max(am, 0.06)), 0.8), deck); }
         let v = inn / 13.0 / am / q; let slow = min(max(0.6 * foot, 0.012) * (1.0 + 0.45 * min(tc, 12.0)) / q, fine); if (near) { dt = min(dt, min(v, select(fine, slow, close > 0))); } else { dt = min(dt, min(v, tx * 1.2)); }
         var x = p + d * (dt * hz); var f = cloud_at(x, foot);
-        // a step may not pass more than about half a unit of depth at the lit face, more once inside
         if (near) { let k = f.drops + f.ice; let most = (0.6 + 0.6 * tc) / q; if (k * dt > most) { dt = max(most / k, 0.0012); x = p + d * (dt * hz); f = cloud_at(x, foot); } }
         var ra = 0.0; if (f.c[11] > 0.5) { ra = rain_at(x, foot, f); } wr = ra / max(f.drops + f.ice + ra, 1e-9); e = vec2f(f.drops + ra, f.ice); cl = e.x + e.y > 1e-5;
-        // the long steps only look for cloud; once found, this stretch is walked again with short ones
         if (near && hard && cl && close <= 0 && (e.x + e.y) * dt > 0.05) { close = 8; hz = fract(hz + 0.618034); continue; }
         if (cl) { close = 8; } else { close--; }
       } else { let v = max(gap * 0.92 / am, 0.03); dt = min(dt, max(min(v, select(tx * 1.5, side, near)), clear_way(p, z, am))); }
@@ -162,17 +142,13 @@ fn ray_to(o: vec3f, d: vec3f, px: f32, jit: f32, far: f32) -> Seen {
     if (t >= next || abs(z - last_z) > (0.25 * hs + 0.06 * abs(z)) * (0.5 + hz)) {
       let m = p + d * (0.5 * dt); let zm = max(height_of(m), 0.001); let um = up_at(m); let ms = dot(um, s); let dz = dot(um, d); let dh = (cs - ms * dz) / sqrt(max(1.0 - ms * ms, 1e-9)); sun = sun_at(zm, ms); dj = diffuse(zm, ms); kx = shell(zm).i;
       var sum = all_(0.0); for (var k = 0u; k < n_kind(); k++) { let ph = of_ph() + k * n_angle() + ang.i; sum = add_(sum, mul_(pick(of_sca() + k * nw + kx), mix_(pick(ph), pick(ph + 1u), ang.f))); }
-      // the table's own unit, a metre, in both: their share is the same as by km
       let ext = pick(of_ext() + kx); let flux = mul_(pick(of_ext() + 2u * nw + kx), add_(by_(dj.up, dz), by_(dj.to, dh)));
       sa = add_(by_(mul_(over_(sum, ext), sun), qp), mul_(over_(pick(of_ext() + nw + kx), ext), floor_(add_(dj.j, by_(flux, -1.0))))); next = t + air_step(hs, z, am) * (0.35 + 0.9 * hz); last_z = z;
     }
-    // air over this step, seen through the cloud passed so far
     let tcl = exp(-tc); let past = exp_(by_(pick(of_ext() + kx), -1e3 * dt)); out.light = add_(out.light, by_(mul_(mul_(out.left, add_(all_(1.0), by_(past, -1.0))), sa), tcl)); out.left = mul_(out.left, past);
     if (cl) {
       let x = p + d * (dt * hz); let zx = height_of(x); let ux = up_at(x); let k = e.x + e.y; let dd = k * dt; let ms = dot(ux, s); let wi = e.y / k; let first = min(0.03 + 0.4 * foot, 0.6) * tall; let nl = select(7u, 8u, foot < 1.2) + select(0u, 6u, ms < 0.16); let far = foot > swap;
-      // seen from afar a deck is thinner than a shadow step: its own part is integrated exactly, the march starts at its top
       var own = vec2f(0.0); if (far) { for (var i = 0u; i < 4u; i++) { let b = LAY[i]; if (c[b + 2u] > 0.0 && zx > c[b] && zx < c[b + 1u]) { own = vec2f(own.x + c[b + 2u] * (c[b + 1u] - zx), max(own.y, c[b + 1u] - zx)); } } }
-      // light meets the cloud's own face, tilted as its top is. Sideways light in the cloud softens slopes shorter than the light's reach
       let g = select(vec2f(c[18], c[19]), vec2f(c[16], c[17]), zx < c[1] + 0.05 && c[2] > 0.0); var level = max(ms, 0.05);
       if (any(g != vec2f(0.0))) { let soft_ = sm(0.0, 0.5, foot) * mix(0.80, 0.50, wi) * (1.0 - sm(1.6, 4.5, tx)); level = max(dot(face_of(x, g * soft_), s), 0.06 + 0.25 * max(ms, 0.0)); }
       let icy_t = c[8] * (c[7] - c[6]); let icy = ((foot > 0.09 && icy_t > 4.0) || (cs < 0.80 && icy_t < 6.0)) && zx > c[6] && zx < c[7]; let sheet = !far && foot > 0.09 && c[2] > 0.0 && zx > c[0] && zx < c[1] && c[10] < 0.6;
@@ -189,7 +165,7 @@ fn ray_to(o: vec3f, d: vec3f, px: f32, jit: f32, far: f32) -> Seen {
       let q2i = q2 * mix(1.0, 1.35, wi); let first_ = w.x * exp(-q0 * ts); var sharp = all_(w.y * s1 * exp(-qv.y * ts) + w.z * q2 * s2 * exp(-q2 * ts));
       if (hue) { sharp = add_(sharp, by_(add_(add_(by_(tint[0], max(1.0 - wi - wr, 0.0)), by_(tint[1], wr)), all_(ice_ph * wi)), first_)); } else { sharp = add_(sharp, all_(first_ * mix(drop_ph, ice_ph, wi))); }
       let soft = w.z * q2 * FIT[7] / (1.0 + 0.15 * heap * ts * q2) * 3.0 / (4.0 * PI) * eddington(ts * m0 * q2i, (ts + tb) * m0 * q2i, m0); let f = tcl * (1.0 - exp(-dd)); let msp = max(ms, 0.0);
-      let amb = 0.58 / (1.0 + 0.13 * ts * max(msp, 0.15)) + 0.07 + 0.35 * exp(-(ts + tb) * q2 * 1.5);   // cloud that absorbs nothing shows the brightness around it as it grows thin: 1 in that limit
+      let amb = 0.58 / (1.0 + 0.13 * ts * max(msp, 0.15)) + 0.07 + 0.35 * exp(-(ts + tb) * q2 * 1.5);
       let bounce = f * 0.05 * msp / (2.0 * PI) / (1.0 + 0.10 * tb * msp); let bd = min(ts * m0 * q2 * 6.0, 40.0); let al = mix_(white0, white1, wi); let loss = Bands(keeps(al.a, bd), keeps(al.b, bd), keeps(al.c.xyxy, bd).xy);
       out.light = add_(out.light, mul_(out.left, add_(mul_(sun, add_(add_(mul_(mul_(sharp, al), al), by_(loss, soft)), all_(bounce))), by_(mul_(dj.j, loss), f * amb)))); tc += dd; seen_at += vec2f(t + dt * hz, 1.0) * f;
     }

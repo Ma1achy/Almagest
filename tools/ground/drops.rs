@@ -15,7 +15,6 @@ fn table(r: f64, l: f64, th: &[f64]) -> Vec<f64> {
     let m = 1.3199 + 0.00653 / (l * l) - 0.0001 / l.powi(4); let mut i = vec![0.0; th.len()]; for (q, w) in rs.iter().zip(&ln) { mie(2.0 * PI * q / l, m, &mu, (w - top).exp(), &mut i); }
     let mean: f64 = (1..th.len()).map(|k| 0.5 * (i[k] + i[k - 1]) * (mu[k - 1] - mu[k])).sum::<f64>() / 2.0; i.iter().map(|x| x / mean).collect()
 }
-/// Average over the sun's disc.
 fn smear(p: &[f64], th: &[f64]) -> Vec<f64> {
     let q: Vec<f64> = (0..9).map(|k| (k as f64 + 0.5) / 4.5 - 1.0).collect(); let all: f64 = q.iter().map(|x| (1.0 - x * x).sqrt()).sum(); let wide = 0.267f64.to_radians(); let at = |t: f64| { let x = (t / PI).sqrt() * (th.len() - 1) as f64; let mut i = (x as usize).min(th.len() - 2); while i > 0 && th[i] > t { i -= 1; } while i < th.len() - 2 && th[i + 1] < t { i += 1; } let f = ((t - th[i]) / (th[i + 1] - th[i])).clamp(0.0, 1.0); p[i] * (1.0 - f) + p[i + 1] * f };
     th.iter().map(|t| q.iter().map(|a| { let s = (t + a * wide).abs(); let s = if s > PI { 2.0 * PI - s } else { s }; (1.0 - a * a).sqrt() / all * at(s) }).sum()).collect()

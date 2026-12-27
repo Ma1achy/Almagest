@@ -1,11 +1,9 @@
-// What the peaks leave to the law of small haloes: makes TILTS, FOUND and PACE of src/universe/catalogue/hosts.ts.
-// Bundle with esbuild and run as: node cal.mjs PART(0-3) OUT.json
 import { Web } from '../../../src/universe/web/tree';
 import { above, sample } from '../../../src/universe/address/field';
 import { writeFileSync } from 'node:fs';
 const part=Number(process.argv[2]), out=process.argv[3]!;
 const w=new Web(1,60e6), VARL=0.163001;
-const base=[[3,1,-5],[-9,4,2],[14,-7,9],[-3,-12,17]][part]!;  // level 7 tiles
+const base=[[3,1,-5],[-9,4,2],[14,-7,9],[-3,-12,17]][part]!;
 const alphas=Array.from({length:21},(_,i)=>-0.5+i*0.1);
 const W=new Float64Array(21),B=new Float64Array(21); let cells=0, allowed=0;
 const haloes:number[][]=[]; let vol=0;
@@ -18,7 +16,6 @@ for(let i=0;i<2;i++)for(let j=0;j<2;j++)for(let m=0;m<4;m++){
   const k=w.knot(9,cell); const p=k.peaks; done++;
   vol+=64**3;
   k.patches.forEach((q:any)=>{ if(p.born[q.i]!<=1&&q.end>1){ const x=[p.x,p.y,p.z].map((a:any,c)=>a[q.i]+p.corner[c]); haloes.push([9,p.rung[q.i]!,p.born[q.i]!,p.next[q.i]!,longAt(x[0]!,x[1]!,x[2]!)]); } });
-  // excluded: inside any root of chain
   const mask=new Uint8Array(64**3);
   k.chain.forEach((c:any)=>{const P=c.p; for(let a=0;a<P.count;a++){ if(!P.real[a]||P.born[a]!>1)continue; const d=P.next[a]!,D=P.born[a]!; const t=Math.min(1,Math.log(1/D)/Math.log(d/D)); const R=P.radius[a]!*Math.cbrt(2**t*Math.max(1/d,1)**.7);
     const x=[P.x[a]!+P.corner[0]-p.corner[0],P.y[a]!+P.corner[1]-p.corner[1],P.z[a]!+P.corner[2]-p.corner[2]];

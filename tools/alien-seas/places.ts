@@ -1,4 +1,3 @@
-/** What the makers of the alien seas say of each of their places, into src/makers/alien-seas/places.json: node with a loader of TypeScript, `tools/alien-seas/places.ts FILE`. */
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const NAMES = ['shallows', 'stalks', 'rafts', 'twilight', 'cave', 'brine', 'vents', 'giant', 'dark', 'ice', 'soda', 'purple', 'gaze', 'hoops', 'window', 'climb', 'climb-dusk', 'climb-midnight', 'skin', 'skin-red', 'line', 'study-bodies', 'study-sheet', 'study-walk', 'study-grow'];

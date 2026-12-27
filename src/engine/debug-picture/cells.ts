@@ -13,7 +13,6 @@ const rgba = (hue: number, light: number) => {
   };
   return (0xff000000 | channel(4) << 16 | channel(8) << 8 | channel(0)) >>> 0;
 };
-/** A cell's colour, the same in every picture: from red for the largest through yellow, green and blue to violet for the finest. */
 const LARGEST = -2, FINEST = 10;
 export const cellColour = (level: number) => rgba(280 * Math.min(1, Math.max(0, (level - LARGEST) / (FINEST - LARGEST))), .65);
 const sized = (kpc: number) => {
@@ -21,10 +20,8 @@ const sized = (kpc: number) => {
   return ly >= 1 ? `${Number(ly.toPrecision(2)).toLocaleString('en')} light years` : `${Number((ly * 63241.077).toPrecision(2)).toLocaleString('en')} au`;
 };
 
-/** A ground patch's: the same thirteen steps, begun again at level 13. */
 export const groundColour = (level: number) => cellColour(LARGEST + level % (FINEST - LARGEST + 1));
 
-// HSL amber through violet
 export function levelColour(level: number, coarse: number, fine: number) {
   const fraction = fine > coarse ? (level - coarse) / (fine - coarse) : 0;
   return rgba(Math.round(45 + 235 * fraction), Math.round(62 + 8 * fraction) / 100);
@@ -34,7 +31,6 @@ const edges = Array.from({ length: 8 }, (_, n) => [1, 2, 4].filter(bit => !(n & 
 const faces = [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 4, 6, 2], [1, 5, 7, 3]] as const;
 
 export const faded = (colour: number, opacity: number) => ((colour & 0xffffff) | Math.round(255 * opacity) << 24) >>> 0;
-/** An edge on one of the outer box's own, which draws it. */
 const outer = (a: FlatPoint, b: FlatPoint, { low, high }: CellBounds) =>
   [0, 1, 2].filter(k => a[k] === b[k] && (a[k] === low[k] || a[k] === high[k])).length === 2;
 
@@ -73,10 +69,8 @@ export function flatCells(out: FlatScene, frame: number, cells: readonly VtDebug
     if (missing) late++;
     coarse = Math.min(coarse, level); fine = Math.max(fine, level);
   }
-  // Parents and empty cells are quiet, and the coarser the quieter: what holds something finest is read first.
   const opacity = ({ level, holds }: VtDebugNode) => holds ? .16 : fine > coarse ? .3 + .7 * (level - coarse) / (fine - coarse) : 1;
   for (const { place, low, high } of bounds) flatBox(out, out.space(place), low, high, 0xffffffff);
-  // A line hides what comes after it and lies behind it, however faint it is: the finest first, the quiet ones last.
   for (const cell of [...cells].sort((a, b) => Number(!!a.holds) - Number(!!b.holds) || b.level - a.level)) {
     const { level, lo, edge, place } = cell;
     flatBox(out, place ? out.space(place) : frame, lo, [lo[0] + edge, lo[1] + edge, lo[2] + edge],
@@ -93,7 +87,6 @@ export function flatCells(out: FlatScene, frame: number, cells: readonly VtDebug
   return y;
 }
 
-/** Black behind words on the screen, in front of all that is not on it. */
 export function flatGround(out: FlatScene, width: number, height: number, x = 0, y = 0) {
   const a: FlatPoint = [x, y, 0], b: FlatPoint = [x + width, y, 0];
   const c: FlatPoint = [x + width, y + height, 0], d: FlatPoint = [x, y + height, 0];

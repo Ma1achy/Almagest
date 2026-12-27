@@ -34,7 +34,6 @@ function bulk(ours: Inventory, percent: Partial<Inventory>, factor: number) {
 it('matches eleven bulk Earth estimates within a factor of two at one AU', () => {
   const mix = world('rocky', 1, 1).mix!;
   // source: McDonough (2003) compositional model of Earth, rounded mass %, from memory.
-  // C and N are poorly constrained bulk estimates, not direct measurements.
   bulk(mix.elements, { Fe: 32, O: 29.7, Si: 16.1, Mg: 15.4, Ca: 1.71, Al: 1.59,
     Ni: 1.82, Na: .18, S: .635, C: .073, N: .0025 }, 2);
   const { core, mantle, crust } = mix.layers;

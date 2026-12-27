@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import traverseSource from '../../../../src/engine/volume/shaders/vt-traverse.wgsl?raw';
 import {
-  at, childFrame, convert, convertVector, PC_PER_AU, PC_PER_KM, move, separationPc, settle, universeFrame,
+  positionAt, childFrame, convert, convertVector, PC_PER_AU, PC_PER_KM, move, separationPc, settle, universeFrame,
   type Frame, type FramePosition, type Vec3,
 } from '../../../../src/core/camera/frames';
 import {
@@ -52,8 +52,8 @@ describe('Local precision, frame crossings and camera-relative rays', () => {
   it('resolves 1 mm locally at distant addresses and carries signed universe cells at corners', () => {
     for (const cell of [[6000, -6400, 4800], [1_000_000, -1_000_000, 500_000]] as Vec3[]) {
       const { ground, universe, galaxy, known } = buildHierarchy(cell);
-      const a = at(ground, [6_371_000, 0, 0]);
-      const b = at(ground, [6_371_000, 0.001, 0]);
+      const a = positionAt(ground, [6_371_000, 0, 0]);
+      const b = positionAt(ground, [6_371_000, 0.001, 0]);
       expect(distPc(a, b) / PC_PER_M).toBeCloseTo(0.001, 9);
       expect(convert(b, universe).offset).toEqual(convert(a, universe).offset);
       const frames = { scene: galaxy, known };
@@ -63,7 +63,7 @@ describe('Local precision, frame crossings and camera-relative rays', () => {
       expect(cam.flyPos).toEqual(flyPos);
       expect(distPc(cameraPlace(cam, frames), b) / PC_PER_M).toBeLessThan(1e-9);
 
-      const cornerA = at(universe, [499_999.999, -499_999.999, 499_999.999], cell);
+      const cornerA = positionAt(universe, [499_999.999, -499_999.999, 499_999.999], cell);
       const cornerB = move(cornerA, [0.002, -0.002, 0.002]);
       expect(cornerB.cell).toEqual([cell[0] + 1, cell[1] - 1, cell[2] + 1]);
       const sep = separationPc(cornerA, cornerB);
@@ -76,7 +76,7 @@ describe('Local precision, frame crossings and camera-relative rays', () => {
   it('prevents frame-border thrashing via LEAVE = 1.25 hysteresis across 2,000 boundary oscillations', () => {
     const { body, ground, known } = buildHierarchy();
     const reach = ground.radius;
-    let p: FramePosition = settle(at(body, [0, 0, 0.99 * (reach / 1000)]), known);
+    let p: FramePosition = settle(positionAt(body, [0, 0, 0.99 * (reach / 1000)]), known);
     expect(p.frame.id).toBe(ground.id);
 
     let switches = 0;
@@ -103,7 +103,7 @@ describe('Local precision, frame crossings and camera-relative rays', () => {
     const { universe, galaxy, system, body, ground, known } = buildHierarchy([6000, -6400, 4800]);
     const rng = mulberry32(0xa14a6e57);
 
-    const startGround = at(ground, [6_371_000, 12.345, -6.789]);
+    const startGround = positionAt(ground, [6_371_000, 12.345, -6.789]);
     let p: FramePosition = startGround;
     const stepsGround: Vec3[] = [];
     for (let i = 0; i < 5000; i++) {
@@ -131,10 +131,10 @@ describe('Local precision, frame crossings and camera-relative rays', () => {
 
     const waypoints: FramePosition[] = [
       startGround,
-      at(body, [0, 0, 25000]),
-      at(system, [4.2, -1.3, 0.5]),
-      at(galaxy, [0.4, -0.9, 0.1]),
-      at(universe, [120000, -340000, 80000], [6012, -6395, 4803]),
+      positionAt(body, [0, 0, 25000]),
+      positionAt(system, [4.2, -1.3, 0.5]),
+      positionAt(galaxy, [0.4, -0.9, 0.1]),
+      positionAt(universe, [120000, -340000, 80000], [6012, -6395, 4803]),
     ];
     let q: FramePosition = startGround;
     const visitedFrames = new Set<string>([q.frame.id]);
@@ -169,7 +169,7 @@ describe('Local precision, frame crossings and camera-relative rays', () => {
 
     const startSys: Vec3 = [world.position[0] - (world.radiusM + 10_000_000), world.position[1], world.position[2]];
     const cam: CameraState = { ...defaultCamera(1600, 900), mode: 'fly', flyQuat: [0, 0, 0, 1] };
-    const startPlace = settle(at(scene.frame, startSys), frames.known);
+    const startPlace = settle(positionAt(scene.frame, startSys), frames.known);
     cam.flyPos = [...convert(startPlace, frames.scene).offset];
     cam.place = { at: startPlace, flyPos: [...cam.flyPos] };
 
@@ -207,7 +207,7 @@ describe('Local precision, frame crossings and camera-relative rays', () => {
     for (const solid of [solids, [...solids].reverse()]) {
       const ground = solid.find(s => s.frame.id === '0')!.frame;
       const flyPos: Vec3 = [-99.005, 0, 0];
-      const resting: CameraState = { ...defaultCamera(), mode: 'fly', flyPos, place: { at: at(ground, flyPos), flyPos } };
+      const resting: CameraState = { ...defaultCamera(), mode: 'fly', flyPos, place: { at: positionAt(ground, flyPos), flyPos } };
       flyBy(resting, [2e10, 0, 0], { scene, solid, known });
       expect(resting.flyPos![0]).toBeCloseTo(-99.005, 9);
       const fly = (y: number) => {

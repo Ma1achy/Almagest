@@ -6,10 +6,6 @@ import { shaders } from '../shaders';
 const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? files(join(dir, e.name)) : e.name.endsWith('.wgsl') ? [join(dir, e.name)] : []);
 const KIND: Record<string, string> = { '|': 'bit', '&': 'bit', '^': 'bit', '<<': 'shift', '>>': 'shift', '&&': 'both', '||': 'either', '<': 'than', '>': 'than', '<=': 'than', '>=': 'than', '==': 'than', '!=': 'than', '+': 'sum', '-': 'sum', '*': 'sum', '/': 'sum', '%': 'sum' };
 const TEMPLATE = /\b(vec[234]|mat[234]x[234]|array|var|ptr|atomic|bitcast|texture_\w+)\s*<[^<>;{}]*>/g, AFTER = new Set(['return', 'if', 'while', 'switch', 'case', 'else']);
-/**
- * Expressions that WGSL's grammar does not have, and naga reads all the same: | & ^ stand only with their own kind, a shift takes no sum, bit or second
- * shift beside it, and && does not meet ||, unless in brackets. Chrome refuses the whole shader for one of them.
- */
 export function mixed(code: string): string[] {
   let text = code.replace(/\/\*[\s\S]*?\*\//g, x => x.replace(/[^\n]/g, ' ')).replace(/\/\/.*$/gm, '');
   for (let was = ''; was !== text;) { was = text; text = text.replace(TEMPLATE, (x, name: string) => name + x.replace(/[^\n]/g, '')); }

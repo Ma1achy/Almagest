@@ -1,7 +1,3 @@
-/**
- * Which ground a world of a star system has that no living planet covers: laws of the old makers (kinds/planet/land/made/index.ts, GrownWorld), chosen by its causes. Ice cracks and flows where a parent's tide warms it and keeps
- * its craters where nothing does; rock that a tide melts is covered by vents, as Io; the day side of a world locked to a near star melts. What lies where follows from the seed of its land.
- */
 import { STEFAN, bodyOf, gravity, massOf, periodOf, starsUnder, type Body, type StarSystem } from '../../universe/systems/record';
 import type { GrownWorld } from '../../kinds/planet/land/made';
 
@@ -22,19 +18,14 @@ export function sunOver(s: StarSystem, b: Body): { T: number; flux: number; radi
 }
 /** Warmth of black ground right under the sun, K. */
 export const noon = (star: { T: number; radius: number }) => .985 * star.T * Math.sqrt(star.radius);
-/** Rock runs from this warmth on, K; from the second on so much of it that a sea of it covers the day side. */
-const MELTS = 1400, SEA = 2100;
-/** Tide that covers a rocky moon with vents, W m-2; and that of Europa, whose ice is some 60 million years old. */
-const VENTS = .8, EUROPA = .05;
-/** Null: the dry ground of kinds/planet/land/ground/relief.ts. */
+const MELTS_K = 1400, SEA_K = 2100;
+const VENTS_W_M2 = .8, EUROPA_W_M2 = .05;
 export function groundLaw(s: StarSystem, b: Body, oldest: number): GrownWorld | null {
   const star = sunOver(s, b), of = (grown: GrownWorld['grown'], age: number, axis?: [number, number, number]): GrownWorld => ({ grown, radiusM: b.radius, gravity: round(gravity(b)), age: round(age), star, ...axis ? { axis } : {} }), warm = tide(s, b);
-  if (b.make === 'ice') return of('ice', Math.min(oldest, Math.max(.005, .06 * EUROPA / Math.max(warm, 1e-9))));
+  if (b.make === 'ice') return of('ice', Math.min(oldest, Math.max(.005, .06 * EUROPA_W_M2 / Math.max(warm, 1e-9))));
   if (b.make === 'cloud') return of('lava', .5);
   if (b.make !== 'rock') return null;
-  if (warm > VENTS) return of('io', .001);
-  // A locked ball turns the same face to its parent for ever: that face lies toward +x of its ground (systems/orbit.ts, turnOf).
-  if (b.locked && b.kind === 'planet' && noon(star) > MELTS) return of(noon(star) > SEA ? 'magma' : 'lava', .05, [1, 0, 0]);
-  // Under almost no air small hits have beaten the crust to flour, and lava once filled the lowest of it.
+  if (warm > VENTS_W_M2) return of('io', .001);
+  if (b.locked && b.kind === 'planet' && noon(star) > MELTS_K) return of(noon(star) > SEA_K ? 'magma' : 'lava', .05, [1, 0, 0]);
   return b.air < 50 && b.kind !== 'dwarf' ? of('moon', oldest) : null;
 }

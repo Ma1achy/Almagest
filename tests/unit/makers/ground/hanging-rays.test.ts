@@ -1,4 +1,3 @@
-/** The rock as the old camera saw it: rays of the pictures `arch` and `hoodoos` through the old maker's own solid (fixture: way and distance, -1 where it met none), against the triangles that stand in the engine. A share of the 200 rays a picture with which it was proven on 25 December: there 1 parted at the arch and 8 at the pillars, whose outlines are rough. */
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { EAST, NORTH, PLACE } from '../../../../src/makers/land/landforms/scene';
@@ -16,7 +15,6 @@ it.each(old)('$id: each ray meets the rock where it did', async ({ id, eye, rays
     const made = mesh(c, 48), f = new Float32Array(made.words.buffer), n = f.length / WORDS, p = new Float32Array(3 * n), mid = [(c.i + 0.5) * c.side, (c.j + 0.5) * c.side, (c.low + c.high) / 2]; for (let v = 0; v < n; v++) for (let a = 0; a < 3; a++) p[3 * v + a] = f[v * WORDS + a]! + mid[a]!;
     cut.set(k, m = { p, index: made.index }); return m;
   };
-  /** Nearest triangle on the way, up to `far`. */
   const meet = (d: V, far: number): number => {
     let best = Infinity; const seen = new Set<string>();
     for (let t = 0; t < far; t += 4) {
@@ -32,9 +30,8 @@ it.each(old)('$id: each ray meets the rock where it did', async ({ id, eye, rays
   };
   let part = 0; const off: number[] = [];
   for (const [x, y, z, t] of rays) {
-    // The runner wants to hear from a long test now and then.
     await new Promise(r => setTimeout(r)); const d = flat([x, y, z]);
-    if (t < 0) { // It met none: neither may the triangles, before the ground is reached.
+    if (t < 0) {
       let far = 0; while (far < 400 && o[2] + d[2] * far > q.height(o[0] + d[0] * far, o[1] + d[1] * far, 0.5)) far += 2;
       if (meet(d, far) < far - 3) part++; continue;
     }

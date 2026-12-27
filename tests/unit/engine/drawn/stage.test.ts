@@ -1,18 +1,19 @@
-/** The drawn stage on a device that only writes down what is asked of it: every mode binds just what its shaders read, and what a frame costs is counted. No picture is made. */
 import { readFileSync } from 'node:fs';
 import { WgslReflect } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { firstDots } from '../../../../src/engine/drawn/lines/dots';
 import { drawnScene, type DrawnScene } from '../../../../src/engine/drawn/placement/anchors';
-import { keyShader } from '../../../../src/engine/drawn/key/pass';
-import { oilShader } from '../../../../src/engine/drawn/paint/oil';
+import { keyShader } from '../../../../src/engine/drawn/key/shader';
+import { oilShader } from '../../../../src/engine/drawn/marks/coats';
 import { MODES, type ModeId } from '../../../../src/engine/drawn/marks/paper';
-import { LAYERS, MOST, PATH_WORDS, PLACES, ballPaths, nearBalls, pencilPaths, pencilSeats, pencilShader } from '../../../../src/engine/drawn/paint/pencil';
+import { LAYERS, MOST, PATH_WORDS, PLACES, ballPaths, nearBalls, pencilPaths, pencilSeats } from '../../../../src/engine/drawn/marks/paths';
 import { BALL_FLOATS } from '../../../../src/engine/worlds/ball-rows';
 import { withDefaults } from '../../../../src/engine/drawn/lines/params';
-import { DrawnStage, drawnShader, drawnUniform } from '../../../../src/engine/drawn/paint/stage';
-import { thingsShader } from '../../../../src/engine/drawn/marks/things';
-import { washShader } from '../../../../src/engine/drawn/paint/wash';
+import { pencilShader } from '../../../../src/engine/drawn/paint/pencil.gpu';
+import { DrawnStage } from '../../../../src/engine/drawn/paint/stage.gpu';
+import { drawnShader, drawnUniform } from '../../../../src/engine/drawn/records';
+import { thingsShader } from '../../../../src/engine/drawn/marks/shader';
+import { washShader } from '../../../../src/engine/drawn/marks/wash';
 import { defaultParams, generateProceduralSplats } from '../../../../src/makers/galaxy/presets/procedural/index';
 import { defaultCamera, type CameraState } from '../../../../src/core/camera/state';
 
@@ -20,7 +21,6 @@ Object.assign(globalThis, { GPUBufferUsage: { MAP_READ: 1, COPY_SRC: 4, COPY_DST
 /** Fewer than the engine's 160 000: what is asked of the card for them is the same a record. */
 const ANCHORS = 24000;
 type Used = Map<number, { type: string; access: string }>;
-/** What each entry point reads or writes, from the shader's own text. */
 const uses = (() => { const kept = new Map<string, Map<string, Used>>(); return (code: string, entry: string): Used => { let m = kept.get(code); if (!m) { m = new Map(); const e = (new WgslReflect(code) as any).entry; for (const f of [...e.vertex, ...e.fragment, ...e.compute]) m.set(f.name, new Map(f.resources.map((r: any) => [r.binding, { type: r.type.name, access: r.access }]))); kept.set(code, m); } const u = m.get(entry); if (!u) throw new Error('no entry point ' + entry); return u; }; })();
 interface Made { label: string; dead: boolean; usage: number; size: number; format?: string; width: number; height: number }
 function recorder() {
@@ -53,7 +53,6 @@ describe('the stage on a device that only writes things down', () => {
   it('draws a page of the first engine by itself, asks for one at a time, and lets go of the last', async () => {
     const made: any[] = []; vi.stubGlobal('Worker', class { onmessage?: (e: { data: unknown }) => void; asked: any[] = []; over = false; constructor() { made.push(this); } postMessage(m: unknown) { this.asked.push(m); } terminate() { this.over = true; } });
     const r = stage(), page = { P: withDefaults({ seed: 11 }), k: 1 }, go = (az: number, more: object = { page }) => { r.work.length = 0; r.s.encode(r.enc as any, { of: null } as any, view(960, 600, { azDeg: az }), { mode: 'ink', field: .35, dots: 'first', ...more }, {}); return r.work.filter(x => x.instances !== undefined).map(x => [x.pass, x.instances]); }; await frame(r, 'ink', 960, 600); r.s.params = defaultParams({ seed: 11 });
-    // Until the page is there the sheet stays bare: our own marks would be another galaxy.
     expect(go(0)).toEqual([['drawn page', 1]]); expect(made).toHaveLength(1); expect(made[0].asked).toHaveLength(1); expect(made[0].asked[0].setup.ask).toEqual(page); expect(made[0].asked[0].far).toBeGreaterThan(6); expect(r.s.waiting).toBe(true); go(5); go(9); expect(made[0].asked).toHaveLength(1);
     const rows = (n: number) => new Float32Array(24 * n), answer = (w = made[0]) => w.onmessage({ data: { pens: rows(7), quads: rows(3), stamps: { dots: rows(5), knots: rows(0), cores: rows(1), sparks: rows(2), pieces: rows(4) } } }); answer(); expect(made[0].asked).toHaveLength(2); expect(made[0].asked[1].setup).toBeUndefined(); expect(made[0].asked[1].cam.az).toBeCloseTo(9, 3); const held = r.bytes(); answer(); expect(r.bytes()).toBe(held); expect(r.s.waiting).toBe(false);
     expect(go(9).filter(([p]) => p !== 'drawn page')).toEqual([['drawn vs_stamp', 1], ['drawn vs_quad', 3], ['drawn vs_pen', 7], ['drawn vs_stamp', 4], ['drawn vs_stamp', 5], ['drawn vs_stamp', 2]]); expect(made[0].asked).toHaveLength(2); go(9, { page: { ...page, P: { ...page.P, mTime: 1.5 } } }); expect(made).toHaveLength(1); expect(made[0].asked[2].time).toBe(1.5); expect(go(9, {}).some(([p]) => p === 'drawn vs_dot')).toBe(true); expect(made[0].over).toBe(true); expect(r.wrong).toEqual([]);
@@ -81,9 +80,7 @@ describe('pencil illustrations', () => {
 
 const SHADERS = () => [pencilShader(), oilShader(), washShader(), keyShader(), thingsShader(), drawnShader('cells'), drawnShader('marks'), drawnShader('page')];
 it('writes shaders that a strict reader takes too', () => {
-  // The checks above ask by name what a shader reads: no local may carry the name of something bound.
   for (const code of SHADERS()) { const bound = new Set([...code.matchAll(/@binding\(\d+\) var(?:<[^>]*>)? (\w+)/g)].map(m => m[1]!)), rest = code.replace(/\/\/.*$/gm, '').replace(/@binding\(\d+\) var(?:<[^>]*>)? \w+/g, ''); for (const m of rest.matchAll(/\b(?:let|var) (\w+)|[(,]\s*(\w+)\s*:/g)) if (m[1] !== 'd' && m[2] !== 'd' && bound.has(m[1] ?? m[2]!)) throw new Error('a local named like a binding: ' + m[0]); }
-  // A browser wants brackets where shifts, bitwise and other signs meet; our own checker does not. That once cost the oil its picture.
   for (const code of SHADERS()) for (const line of code.replace(/\/\*.*?\*\//g, '').split('\n').map(l => l.replace(/\/\/.*$/, ''))) {
     let l = line, was = ''; while (was !== l) { was = l; l = l.replace(/[A-Za-z_]\w*(<[^<>()]*>)?\([^()[\]]*\)|\([^()[\]]*\)|\[[^()[\]]*\]/g, m => { mixed(m.slice(m.search(/[([]/) + 1, -1), line); return 'x'; }); } mixed(l, line); }
 });

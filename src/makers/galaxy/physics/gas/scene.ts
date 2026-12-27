@@ -1,4 +1,3 @@
-/** The mean gas a shell or a dust column meets, on the CPU. The clumps the march draws on it: birthplace.ts sceneField. */
 import { evalYoungMidplaneZ, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
 import type { AnalyticDiscGas } from './field';
 import { verticalAt } from './flow/vertical';

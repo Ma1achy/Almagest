@@ -1,6 +1,6 @@
 import { atOnce } from '../../../../makers/galaxy/slices';
 import { planetPlan, type LifeAsk } from '../../requests';
-import { globeSteps } from '../globe';
+import { globeSteps } from '../../../../engine/worlds/living/globe';
 import { globeOf } from '../ground/relief';
 import { weatherMap } from './weather';
 

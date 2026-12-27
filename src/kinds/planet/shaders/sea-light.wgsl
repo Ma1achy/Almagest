@@ -1,11 +1,10 @@
-// Light of the sea: mirror sky over the slopes too fine to draw, glitter, light out of the water, foam, haze.
 // #import ./sea-common.wgsl
 // #import ./sea-read.wgsl
 @group(2) @binding(0) var t_rest: texture_2d<f32>;
 @group(2) @binding(1) var t_fold: texture_2d_array<f32>;
 @group(2) @binding(2) var<storage, read> level_: array<f32>;
-@group(2) @binding(3) var t_dome: texture_2d<f32>;        // the sky by direction with mip levels: azimuth, square root of elevation
-@group(2) @binding(4) var t_haze: texture_2d_array<f32>;  // light added and let through, by azimuth from the star and distance
+@group(2) @binding(3) var t_dome: texture_2d<f32>;
+@group(2) @binding(4) var t_haze: texture_2d_array<f32>;
 @group(2) @binding(5) var t_share: texture_2d<f32>;       // share of the star that gets through cloud, 32 km
 @group(2) @binding(6) var o_sea: texture_storage_2d<rgba16float, write>;
 fn fresnel(c0: f32) -> f32 { let n = W.sky.w; let c = clamp(c0, 0.0, 1.0); let g = sqrt(n * n - 1.0 + c * c); let a = (g - c) / (g + c); let b = (c * (g + c) - 1.0) / (c * (g - c) + 1.0); return 0.5 * a * a * (1.0 + b * b); }
@@ -27,7 +26,6 @@ fn foam_at(x: vec2f, U: f32, fp: f32) -> Foam {
   if (any(vec2f(id.xy) >= vec2f(W.f.w, W.u.w))) { return; } let px = W.eye.y; let R = W.eye.z; let c0 = (vec2f(id.xy) + 0.5 - 0.5 * vec2f(W.f.w, W.u.w)) * px; let d = normalize(W.f.xyz + W.r.xyz * c0.x - W.u.xyz * c0.y); var rest = textureLoad(t_rest, id.xy, 0).xy; var X: vec2f; var m = vec3f(0.0); let far_ = rest.x > 9e8;
   if (far_) { let B = (R + W.eye.x) * d.z; let C = W.eye.x * (2.0 * R + W.eye.x); let q = B * B - C; if (q < 0.0 || d.z >= 0.0 || W.eye.x < 250.0) { textureStore(o_sea, id.xy, vec4f(0.0)); return; } rest = d.xy * (C / (-B + sqrt(q))); X = rest; } else { m = moved(rest, max(length(rest) * px * 1.2, 0.004)); X = rest + m.yz; }
   let gd = length(X) + 1e-6; let z = m.x - gd * gd / (2.0 * R) - W.eye.x; let T = length(vec2f(gd, z)); let up = vec3f(X / R, sqrt(max(1.0 - gd * gd / (R * R), 1e-4))); let v = -vec3f(X, z) / T; let e = X / gd; let fp = max(T * px, 0.002); let S = W.star.xyz;
-  // how the pixel lies on the slope of the longer waves decides how long it is drawn out
   let cm = max(dot(v, up), 1e-4); let a = slopes(rest, max(fp * 6.0, 0.02), max(fp * 6.0, 0.02), e, false); let cl = clamp(cm - dot(a.s, v.xy), 0.02, 1.0); let long = min(fp / cl, 40.0 * fp); let o = slopes(rest, fp * 0.85, max(min(long, 16.0 * fp), fp) * 0.85, e, false);
   let ax = 1.0 + o.st.x; let ay = 1.0 + o.st.y; let det = max(ax * ay - o.st.z * o.st.z, 0.12); let s = clamp(vec2f(ay * o.s.x - o.st.z * o.s.y, ax * o.s.y - o.st.z * o.s.x) / det, vec2f(-3.0), vec2f(3.0)) - up.xy / up.z;
   let v1 = o.v.x * e.x * e.x + 2.0 * o.v.z * e.x * e.y + o.v.y * e.y * e.y + 1e-6; let v2 = o.v.x * e.y * e.y - 2.0 * o.v.z * e.x * e.y + o.v.y * e.x * e.x + 1e-6; let s1 = dot(s, e); let s2 = s.y * e.x - s.x * e.y; let sd = sqrt(v1); let hv = -length(v.xy); let wide = 2.0 * sqrt(v2) * (v.z + 0.12);

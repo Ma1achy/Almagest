@@ -3,7 +3,6 @@ import { expect, it } from 'vitest';
 
 const at = 'src', read = (f: string) => readFileSync(`${at}/${f}`, 'utf8'), shade = read('kinds/planet/living/shade.wgsl'), march = read('kinds/planet/shaders/cloud-march.wgsl');
 const ENDS = Number(/const CLOUD_ENDS = ([\d.]+);/.exec(shade)![1]);
-/** The shader's own lines, run here for one band. */
 const veil = (() => {
   const body = /fn cloud_veil\(kept: f32\) -> vec3f \{([\s\S]*?)\n\}/.exec(shade)![1]!.replace(/let /g, 'const ').replace('living.veil.rgb', 'band');
   const smoothstep = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };

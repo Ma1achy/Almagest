@@ -1,8 +1,3 @@
-/**
- * Gas, steam, ash and spray over the places of the old picture makers: the boxes of thrown matter that landforms-fire/views.ts filled for its pictures, by the same makers
- * (gas.ts, erupt.ts, makers/land/planet-lava/scene-ash.ts), and the spray of the falls (landforms-water). Each is a grid of loss a metre and of the light that reaches each place, lit for
- * the sun of its picture. The march of the air reads it (engine/body/shaders/mist.wgsl, mist_store).
- */
 import { type AshSpec, fill, puffs } from './planet-lava/scene-ash.ts';
 import { ground, lightSlab, type Vol, volume } from './planet-lava/trace.ts';
 import { shared } from './planet-lava/fast.ts';
@@ -15,13 +10,11 @@ import { faultGas, type Fault } from './faults/index.ts';
 import { faultPlace, faultSmokes, melt } from './faults/place.ts';
 import { smoking } from './lava-places/throwing.ts';
 import { SHOTS } from './landforms-fire/shots.ts';
-import { n3 } from './patterns/lib.ts';
+import { noise3D } from './patterns/lib.ts';
 import { isLandKind, landKind } from './patterns/place.ts';
 import { isWater, waterPlace } from './landforms-water/place.ts';
 
-/** Places that have one, told without making them. The chimneys on the sea floor stand in dark water, which no air's march has. */
 export const hasCloud = (site: string): boolean => isFire(site) ? !!(SHOTS[site.slice(5)]!.gas || SHOTS[site.slice(5)]!.ash) && site !== 'fire-smoker-ground' : site === 'water-falls' || STEAMING.has(site) || smoking(site) || faultSmokes(site);
-/** Lands with steam or cloud (land-kinds/lands). */
 const STEAMING = new Set(['spring-ground', 'spring-air', 'spring-pool', 'spring-mats', 'geyser', 'mud-pots', 'fumaroles', 'tepui', 'w-enceladus-stripes'].map(x => `kind-${x}`));
 /** Words before the grid (mist.wgsl, mist_store). */
 export const CLOUD_HEAD = 16;
@@ -31,7 +24,7 @@ export const GLOW_STEPS = 64;
  *  where melt or lightning lights it, for each node how much light and how hot (16 bits each, makers/land/lava-places/heat.ts), and room for GLOW_STEPS colours, whose place `glow` says.
  *  `at`: the box's middle on the place's plane and its height, m; `half`: half its sides. `from`, `R`: where the plane touches its world, and the radius of that. */
 export interface CloudMade { words: Uint32Array<ArrayBuffer>; at: [number, number, number]; half: [number, number, number]; most: number; from: [number, number]; R: number; glow?: number }
-export interface CloudAsk { site: string; /** The way to the sun on the plane's axes. */ sun: readonly [number, number, number] }
+export interface CloudAsk { site: string;   sun: readonly [number, number, number] }
 
 const lit = (v: Vol, gs?: Parameters<typeof ground>[0]): void => lightSlab({ v, L: new Float32Array(0), ...(gs ? { gs } : {}) }, 0, Math.ceil(v.nz / v.ls) + 1);
 export function makeCloud({ site, sun }: CloudAsk): CloudMade {
@@ -50,7 +43,6 @@ export function makeCloud({ site, sun }: CloudAsk): CloudMade {
     lit(v, gs); return pack(v, q.lift, [0, 0], q.R);
   }
   if (faultSmokes(site)) {
-    // It has its light already, on the same cells (makers/land/faults/core/src/gas.rs, along): what is left of sun and sky, and the melt's from the foot.
     const g = faultGas(site.slice(6) as Fault), v = volume(g.lo[0], g.lo[1], g.lo[2], g.size[0] - 1e-6, g.size[1] - 1e-6, g.size[2] - 1e-6, g.size[0] / g.n[0], 2, { alb: g.white, sunG: 0.6 }), read = (a: Float32Array, x: number, y: number, z: number) => { const at = [x, y, z].map((q, k) => Math.min(Math.max(Math.floor((q - g.lo[k]!) / g.size[k]! * g.n[k]!), 0), g.n[k]! - 1)); return a[(at[2]! * g.n[1] + at[1]!) * g.n[0] + at[0]!]!; };
     for (let k = 0, o = 0; k < v.nz; k++) for (let j = 0; j < v.ny; j++) for (let i = 0; i < v.nx; i++) v.rho[o++] = read(g.loss, v.x0 + (i + 0.5) * v.dx, v.y0 + (j + 0.5) * v.dx, v.z0 + (k + 0.5) * v.dz);
     const s = v.ls * v.dx, lx = Math.ceil(v.nx / v.ls) + 1, ly = Math.ceil(v.ny / v.ls) + 1, lz = Math.ceil(v.nz / v.ls) + 1; for (let k = 0, o = 0; k < lz; k++) for (let j = 0; j < ly; j++) for (let i = 0; i < lx; i++, o += 5) { const p = [v.x0 + i * s, v.y0 + j * s, v.z0 + k * s] as const; v.lit[o + 3] = read(g.sun, ...p); v.lit[o + 4] = read(g.sky, ...p); }
@@ -61,22 +53,19 @@ export function makeCloud({ site, sun }: CloudAsk): CloudMade {
     lightSlab({ v, L: q.scene.lights, ...(site.startsWith('lava-ash') ? { gs: q.scene.gs } : {}) }, 0, Math.ceil(v.nz / v.ls) + 1); return pack(v, 0, [0, 0], q.R, lit => lampOf(lit, 1));
   }
   if (isLandKind(site)) {
-    // render.ts, fogSlab and vapour: asked once for each cell, thinning out at the box's sides; the finest rolls, which it added along the ray, are as wide as a cell and lie in the grid here.
     const q = landKind(site), s = q.land.steam!, n = s.n ?? 128, w = 2 * s.half / n, l = (s.fine ?? 0.02) * s.half, v = volume(s.x - s.half, s.y - s.half, s.z0, 2 * s.half, 2 * s.half, s.top - s.z0, w, 2, { alb: [1, 1, 1], sunG: 0.75, ...light });
     for (let k = 0; k < v.nz; k++) for (let j = 0; j < v.ny; j++) for (let i = 0; i < v.nx; i++) {
       const x = v.x0 + (i + 0.5) * w, y = v.y0 + (j + 0.5) * w, z = v.z0 + (k + 0.5) * w, e = Math.min(1, Math.max(0, Math.min(i, j, n - 1 - i, n - 1 - j) / (0.1 * n))), d = s.dens(x, y, z, w) * e * e * (3 - 2 * e);
-      if (d > 0) v.rho[(k * v.ny + j) * v.nx + i] = d * Math.max(0, 1 + 0.55 * n3(x / l, y / l, z / l, 61) + 0.35 * n3(x / l * 2.3, y / l * 2.3, z / l * 2.3, 62));
+      if (d > 0) v.rho[(k * v.ny + j) * v.nx + i] = d * Math.max(0, 1 + 0.55 * noise3D(x / l, y / l, z / l, 61) + 0.35 * noise3D(x / l * 2.3, y / l * 2.3, z / l * 2.3, 62));
     }
     lit(v); return pack(v, q.lift, [0, 0], q.R);
   }
   if (!isWater(site)) throw new Error(`No cloud is known at ${site}`);
-  // Spray: normal curves about a few middles (makers/land/landforms-water/view.ts, spray), on a grid two thirds of the finest one's width across a cell.
   const q = waterPlace(site), M = q.region.mist!, least = Math.min(...M.map(m => m[3])), low = [0, 1, 2].map(i => Math.min(...M.map(m => m[i as 0]! - 3 * m[3]))), high = [0, 1, 2].map(i => Math.max(...M.map(m => m[i as 0]! + 3 * m[3]))), v = volume(low[0]!, low[1]!, low[2]!, high[0]! - low[0]!, high[1]! - low[1]!, high[2]! - low[2]!, Math.max(least / 3, Math.max(...high.map((h, i) => h - low[i]!)) / 200), 2, { alb: [0.98, 0.98, 0.98], sunG: 0.55, ...light });
   for (let k = 0; k < v.nz; k++) for (let j = 0; j < v.ny; j++) for (let i = 0; i < v.nx; i++) { const x = v.x0 + (i + 0.5) * v.dx, y = v.y0 + (j + 0.5) * v.dx, z = v.z0 + (k + 0.5) * v.dz; let s = 0; for (const [a, b, c, R, d] of M) { const e = ((x - a) ** 2 + (y - b) ** 2 + (z - c) ** 2) / (R * R); if (e < 9) s += d * Math.exp(-e / 2); } v.rho[(k * v.ny + j) * v.nx + i] = s; }
   lit(v); return pack(v, q.lift, q.hangs?.from ? [...q.hangs.from] : [q.region.n * q.region.dx / 2, q.region.n * q.region.dx / 2], q.region.R);
 }
-/** A filled and lit box of gas as the shader reads it. */
-export function pack(v: Vol, lift: number, from: [number, number], R: number, lamps?: (lit: Float32Array, /** From its foot to its top. */ z: number) => { heat: number; much: number }): CloudMade {
+export function pack(v: Vol, lift: number, from: [number, number], R: number, lamps?: (lit: Float32Array,   z: number) => { heat: number; much: number }): CloudMade {
   let most = 0; for (const r of v.rho) if (r > most) most = r;
   const n = v.nx * v.ny * v.nz, cells = Math.ceil(n / 4), s = v.ls, lx = Math.ceil(v.nx / s) + 1, ly = Math.ceil(v.ny / s) + 1, lz = Math.ceil(v.nz / s) + 1, nodes = lx * ly * lz, at = CLOUD_HEAD + cells + nodes, words = new Uint32Array(at + (lamps ? nodes + 3 * GLOW_STEPS : 0)), f = new Float32Array(words.buffer), half: [number, number, number] = [v.nx * v.dx / 2, v.ny * v.dx / 2, v.nz * v.dz / 2];
   words.set([v.nx, v.ny, v.nz, s, lx, ly, lz, CLOUD_HEAD + cells]); f.set([...v.alb, v.sunG, v.dx, 1 / (2 * R), most, 0], 8);

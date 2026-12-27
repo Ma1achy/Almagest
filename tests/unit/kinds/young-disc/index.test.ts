@@ -26,14 +26,13 @@ describe.each(Object.entries(ref.kinds) as [BirthKind, Ref][])('%s', (kind, q) =
   test('its dust and the columns to its star', () => {
     const got: number[] = []; for (let i = 0; i < q.cells.length; i += 3) { const [r, t, p] = q.cells.slice(i, i + 3) as [number, number, number], o = 4 * (r * nf + p); got.push(...rows[t]!.cells.slice(o, o + 4)); }
     near(got, q.values, coarse ? 2e-3 : 1e-6);
-    if (q.at) for (const w of ['gas', 'sand'] as const) { /* Half floats cannot tell the emptiest places of a map apart. */ const m = mapOf(numbers, w).map, c = m.length / f!.nr; q[w]!.forEach((x, i) => expect(Math.abs(m[q.at![2 * i]! * c + q.at![2 * i + 1]!]! - x)).toBeLessThan(5e-4 * x + 3e-5)); }
+    if (q.at) for (const w of ['gas', 'sand'] as const) {   const m = mapOf(numbers, w).map, c = m.length / f!.nr; q[w]!.forEach((x, i) => expect(Math.abs(m[q.at![2 * i]! * c + q.at![2 * i + 1]!]! - x)).toBeLessThan(5e-4 * x + 3e-5)); }
   });
   test('light scattered many times', () => {
     const c = coarseNumbers(b, cells, rows.map(r => r.sums)), n = 4 * q.jshape.reduce((a, x) => a * x), all = new Float64Array(3 * n);
     ref.um.forEach((um, k) => { const o = optics(um).flat(); for (let t = 0; t < THREADS; t++) flyOf(c, o, ref.packets / THREADS, SEED + t).forEach((x, i) => { all[k * n + i]! += x; }); });
     const j = finishOf(c, all, ref.packets, !!b.second), got: number[] = []; for (let i = 0; i < q.jat.length; i += 3) { const [r, t, p] = q.jat.slice(i, i + 3) as [number, number, number], o = 6 * ((r * q.jshape[1]! + t) * q.jshape[2]! + p); got.push(...j.slice(o, o + 6)); }
     const d = got.map((x, i) => Math.abs(x - q.j[i]!)).sort((x, y) => x - y);
-    // ln of light and shares of flux. Where a packet took another way for the last bit of a number, noise of so few packets shows.
     expect(d[d.length >> 1]).toBeLessThan(1e-3); expect(d[d.length - 1]).toBeLessThan(coarse ? 2e-2 : 1e-3);
   });
 });

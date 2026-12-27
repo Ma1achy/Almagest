@@ -1,6 +1,5 @@
-// The old maker's own text (cloud/earth-cousins 45187b322, photoreal/tools/objects/life-core/earth.ts); its lists are held to the kinds of its day. Do not edit; ask it from outside.
-// Earth's own life as genomes: the point kinship = 1. Plants are the records of ../living-ground (species.ts, flora.ts, herbs.ts), birds the traits of ../birds (earth-birds.json, written by `cousins birds`), beasts the build of ../animals.
-// Sizes of beasts are PRIOR, as in ../animals/src/cast.rs, from where the three founders are taken.
+// source: cloud/earth-cousins 45187b322 life-core/earth.ts
+// source: ESTIMATE, ../animals/src/cast.rs
 import birds from './earth-birds.json';
 import type { Species } from '../living-ground/grow.ts';
 import { BUSHES, SPECIES } from '../living-ground/plants/species.ts';
@@ -8,7 +7,7 @@ import '../living-ground/flora.ts';
 import { type Herb, HERBS } from '../living-ground/plants/herbs.ts';
 export type Numbers = Record<string, number>;
 /** What a kind asks of a place, for all sorts alike. T in C, wet and cover 0..1, each with a half width. */
-export interface Needs { T: [number, number]; wet: [number, number]; cover: [number, number]; group: number; /** Finds it food: grass, leaves, both, seeds, small animals, fish, meat. */ food: 'grass' | 'leaves' | 'both' | 'seeds' | 'small' | 'fish' | 'meat'; /** Feeds in water this deep at most, m; 0 dry ground. */ wades: number }
+export interface Needs { T: [number, number]; wet: [number, number]; cover: [number, number]; group: number;   food: 'grass' | 'leaves' | 'both' | 'seeds' | 'small' | 'fish' | 'meat'; /** Feeds in water this deep at most, m; 0 dry ground. */ wades: number }
 export interface Kind<T> { name: string; sort: 'beast' | 'bird' | 'tree' | 'bush' | 'herb'; /** kg; 0 for plants. */ mass: number; needs: Needs; body: T }
 const DEER: Numbers = { h: 0.90, leg: 1, neck: 1, thick_neck: 1, girth: 1, belly: 1, bone: 1, muscle: 1, head: 1, muzzle: 1, ear: 1, length: 1, rump: 1, cannon: 1, snout: 0.94, skull: 1, eye: 1, tail: 1, brush: 1, ear_w: 1, ear_tri: 0, horn: 0, horn_kind: 0, hair: 0.029, lift: 0.17, clump: 0.62, rump_patch: 1, band: 1, plume: 1, back_eu: 1.55, back_ph: 5.2, flank_eu: 0.62, flank_ph: 4.0, under_eu: 0.10, under_ph: 0.55, leg__eu: 0.75, leg__ph: 3.0, neck__eu: 1.0, neck__ph: 3.6, face_eu: 1.25, face_ph: 2.5, patch_eu: 0.015, patch_ph: 0.06 };
 export const BEASTS: Record<string, Kind<Numbers>> = {
@@ -18,10 +17,9 @@ export const BEASTS: Record<string, Kind<Numbers>> = {
 };
 interface Raw { names: string[]; kinds: Record<string, { kin: string; food: string; warm: [number, number]; deep: [number, number]; salt: number; cover: [number, number]; party: number; trunk: number; t: number[] }> }
 const RAW = birds as unknown as Raw;
-/** Food by family, finer than the bird job's own word for it (PRIOR). */
+// source: ESTIMATE, bird family diets
 const EATS: Record<string, Needs['food']> = { goose: 'grass', fowl: 'seeds', duck: 'both' };
 export const BIRDS: Record<string, Kind<Numbers>> = Object.fromEntries(Object.entries(RAW.kinds).map(([k, r]) => { const b: Numbers = Object.fromEntries(RAW.names.map((n, i) => [n, r.t[i]!])); return [k, { name: k, sort: 'bird' as const, mass: b.mass!, needs: { T: r.warm, wet: [r.deep[1] > 0 ? 0.8 : 0.5, 0.4] as [number, number], cover: r.cover, group: r.party, food: k === 'ostrich' ? 'grass' as const : EATS[r.kin] ?? ({ Plants: 'both', Seeds: 'seeds', Small: 'small', Nectar: 'seeds', Fish: 'fish', Meat: 'meat', Carrion: 'meat' } as const)[r.food as 'Plants'] ?? 'small', wades: Math.max(0, r.deep[1]) }, body: b }]; }));
-/** The kinds that stood in the makers' lists then: the engine's lists have grown since, and who lives on a world must not change by that. */
 const KNOWN = { tree: ['oak', 'birch', 'pine', 'spruce', 'willow', 'palm', 'acacia', 'baobab', 'eucalyptus', 'redwood', 'mangrove', 'joshua', 'saguaro', 'maple', 'cherry', 'beech', 'ash', 'aspen', 'poplar', 'linden', 'alder', 'rowan', 'plane', 'ginkgo', 'hawthorn', 'apple', 'fir', 'larch', 'bog-spruce', 'yew', 'cypress', 'stone-pine', 'dwarf-pine', 'juniper', 'monkey-puzzle', 'swamp-cypress', 'olive', 'cork-oak', 'dragon-tree', 'quiver-tree', 'kapok', 'mahogany', 'fig', 'cecropia', 'acai', 'fan-palm', 'tree-fern', 'banana', 'bamboo'], bush: ['hazel', 'gorse', 'sage', 'elder', 'holly', 'blackthorn', 'dog-rose', 'rhododendron', 'dwarf-birch', 'arctic-willow', 'creosote', 'ocotillo', 'tamarisk', 'lavender', 'rosemary', 'sea-buckthorn', 'laurel-understory'], herb: ['cornflower', 'knapweed', 'scabious', 'yarrow', 'harebell', 'cranesbill', 'campion', 'ragged-robin', 'vetch', 'plantain', 'sorrel', 'yellow-rattle', 'cowslip', 'foxglove', 'orchid', 'sunflower', 'primrose', 'anemone', 'ramsons', 'lily-of-the-valley', 'snowdrop', 'sorrelwood', 'cottongrass', 'bilberry', 'cloudberry', 'gentian', 'edelweiss', 'aster', 'saxifrage', 'arctic-poppy', 'sundew', 'pitcher-plant', 'iris', 'marsh-marigold', 'loosestrife', 'meadowsweet', 'marram', 'sea-holly', 'thrift', 'samphire', 'heliconia', 'philodendron', 'ginger', 'begonia', 'desert-marigold', 'sand-verbena', 'desert-lupin'] };
 const wood = (m: Record<string, Species>, sort: 'tree' | 'bush'): Record<string, Kind<Species>> => Object.fromEntries(KNOWN[sort].map(k => [k, m[k]!] as const).map(([k, S]) => [k, { name: k, sort, mass: 0, needs: { T: [S.niche.T, S.niche.dT], wet: [S.niche.wet, S.niche.dw], cover: [0.6, 1], group: 1, food: 'leaves' as const, wades: S.niche.wet >= 0.97 ? 0.8 : 0 }, body: S }]));
 export const TREES = wood(SPECIES, 'tree'), SHRUBS = wood(BUSHES, 'bush');

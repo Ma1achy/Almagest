@@ -1,6 +1,3 @@
-// Draw unpicked regions with and without crafted pieces, on every core.
-//   node run.mjs sheet.ts OUT [count=12] [size=1000] [first=0] [zoom=1] [seed]
-// Writes OUT/<nn><a|b>.f32 (rgb, linear) and .json (stars, facts); a = natural, b = with crafted pieces.
 // tone.py turns them into pictures and sheets.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -13,7 +10,6 @@ import { region, scene, unpicked, type V3 } from './region';
 const [out, countArg, sizeArg, firstArg, zoomArg, seedArg, job] = process.argv.slice(2);
 const count = Number(countArg ?? 12), size = Number(sizeArg ?? 1000), first = Number(firstArg ?? 0), zoom = Number(zoomArg ?? 1), seed = seedArg && seedArg !== '-' ? Number(seedArg) : undefined;
 const SPP = Number(process.env.SPP ?? 3);
-/** Frame the first crafted trunk (else the first piece) instead of the region, in both pictures. */
 const FOCUS = !!process.env.FOCUS;
 /** ROWS=a/b: only that share of the rows, so that a large picture can be cut into jobs; tone.py joins them. CROP=x,y,w: a square window, as shares of the frame. */
 const rows = (process.env.ROWS ?? '0/1').split('/').map(Number) as [number, number], crop = process.env.CROP?.split(',').map(Number) as [number, number, number] | undefined;
@@ -21,7 +17,6 @@ const only = process.env.ONLY?.split(',').map(Number);
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (a: V3): V3 => { const l = Math.hypot(...a); return a.map(x => x / l) as V3; };
 
-/** IDS=a,b: those clusters' regions (the one that holds the cluster, else the brightest of its complex), to follow a region through a change. */
 function named(sc: ReturnType<typeof scene>, n: number) {
   const ids = process.env.IDS?.split(',');
   if (!ids) return unpicked(sc, Math.max(24, n));
@@ -49,7 +44,6 @@ if (job === undefined) {
     if (kind >= 0 && !body) { console.log(i, 'has none'); continue; }
     if (!crafted) { g.craft = null; g.craftMap = null; g.young = null; }
     const p = new Painter(sc, g);
-    // Six chance directions; the least dusty one is what a telescope would have been pointed at.
     const reach = Math.max(p.own, Math.hypot(...g.cloud.giantAt) + g.cloud.wide);
     let dir: V3 = [0, 0, 1], least = Infinity;
     for (let j = 0; j < 6; j++) {
@@ -67,7 +61,6 @@ if (job === undefined) {
     for (let y = y0; y < y1; y++) for (let x = 0; x < size; x++) {
       if (parts) p.parts = new Float64Array(21);
       const a = (x + 0.5) * pix - half + cx, b = half - (y + 0.5) * pix + cy, o = [0, 1, 2].map(m => a * right[m]! + b * up[m]!) as V3, noise = 0.5 + Number(process.env.JITTER ?? 0) * (((52.9829189 * ((0.06711056 * x + 0.00583715 * y) % 1)) % 1 + 1) % 1 - 0.5);
-      // Each pixel's samples start at their own depth, as the renderer's do: shared depths print contour lines on grazed walls.
       const own = random(sc.seed, x + size * y, 9001);
       const l = Math.sqrt(Math.max(reach * reach - a * a - b * b, 0));
       for (let k2 = 0; k2 < SPP; k2++) {

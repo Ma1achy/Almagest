@@ -1,4 +1,3 @@
-/** The station and the ship of our day by the old makers: cabins that turn by the clock as a part of their own, and others of the same makers by the engine's law (src/makers/craft/asked.ts). */
 import { expect, it } from 'vitest';
 import { shipAsk, stationAsk } from '../../../../../src/makers/craft/asked';
 import { shapesOf, turnsOf } from '../../../../../src/makers/made/core';
@@ -8,9 +7,9 @@ import { madeThing } from '../../../../../src/kinds/made-thing/world';
 import { marsSpin, shipOf } from '../../../../../src/kinds/space-ship/world';
 import { stationNow, stationOf } from '../../../../../src/kinds/space-station/world';
 import { work } from '../../../../../src/kinds/space-ship/work';
-import { onSite } from '../../../../../src/engine/scene';
+import { onSite } from '../../../../../src/engine/things/scene';
 import { livingSphere } from '../../../../../src/engine/worlds/scene';
-import { WORLDS } from '../../../../../src/kinds/planet/living/record';
+import { WORLDS } from '../../../../../src/engine/worlds/living/record';
 import { PICTURED, madeStage } from '../../../../../src/makers/made/stage';
 import { SECOND } from '../../../../../src/universe/time/clock';
 

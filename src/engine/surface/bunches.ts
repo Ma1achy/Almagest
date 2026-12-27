@@ -1,11 +1,11 @@
 import { facesOf } from '../solid/bodies';
-import type { Made } from '../kind';
+import type { Made } from '../things/kind';
 import { CORNER } from '../../makers/flora/pack';
 import { unfolded } from './ball';
-import { cross, type V3 } from '../solid/vec';
+import { cross, type Vector3 } from '../solid/vec';
 import { compareViews, measure, projection, worst, type Surface } from './measure';
 
-function unfold(word: number): V3 {
+function unfold(word: number): Vector3 {
   return unfolded((word << 16 >> 16) / 32767, (word >> 16) / 32767);
 }
 

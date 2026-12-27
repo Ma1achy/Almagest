@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { scenarioState } from '../../../../engine/config/scenario-state';
 import { erf } from '../../../../../../src/engine/camera/telescope/psf';
-import { StellarField } from '../../../../../../src/makers/galaxy/scene/stellar/footprint';
+import { StellarField } from '../../../../../../src/makers/galaxy/scene/stellar/footprint.gpu';
 import { generateProceduralSplats } from '../../../../../../src/makers/galaxy/presets/procedural/index';
 import { fieldLF, stellarBins, stellarSample, SOLAR_R } from '../../../../../../src/makers/galaxy/scene/stellar/luminosity';
 import { hash, SIDE, splitCounts, StellarTree } from '../../../../../../src/makers/galaxy/scene/stellar/tree';
@@ -59,8 +59,6 @@ it('conserves flux across a fixed off-axis sky aperture while the sensor pitch c
             const extent = Math.max(Math.abs(x), Math.abs(y));
             if (extent - r > pitch * (1 + radius / zoom)) return false;
             if (extent + r < pitch * (1 - radius / zoom) && r <= pitch / 16) {
-              // Interior nodes deposit all n stars. Midpoint quadrature
-              // applies only to the extra smooth aperture gradient.
               sum += n * (1 + (0.03 * x - 0.02 * y) / pitch);
               return false;
             }
@@ -252,15 +250,12 @@ it('filters one wider list over a moving orbit with the records of a fresh trave
   const moving = new StellarField();
   let filtered = 0;
   for (let i = 0; i < 12; i++) {
-    // Small steps, as a 60 fps orbit takes them.
     camera.azDeg = 18 + 0.002 * i;
     camera.inclDeg = 22 + 0.001 * i;
     camera.focalLength_mm = 12798.3 * 30 * (1 + 0.002 * i);
     const cones = (moving as unknown as {cones: unknown[]}).cones.slice();
     const actual = snapshot(moving);
-    // The same cached list object means this pose filtered it.
     if ((moving as unknown as {cones: unknown[]}).cones.some((c, b) => c && c === cones[b])) filtered++;
-    // A traversal of this frustum alone, never widened.
     const direct = new StellarField();
     (direct as unknown as {crowded: Int32Array}).crowded.fill(1000);
     const expected = snapshot(direct);
@@ -321,8 +316,6 @@ it('resolves an old helium clump and a rising lower main sequence below the gian
       histogram[5 + Math.floor(magnitude)]! += bin.n / 128;
     }
   }
-  // The clump lies near M_R = 0. Average over two adjacent bins
-  // because its peak straddles the bin boundary.
   expect(histogram[4]! + histogram[5]!).toBeGreaterThan(2 * histogram[3]!);
   expect(histogram[3]!).toBeGreaterThan(histogram[1]!);
   const dwarfs = histogram.slice(12).reduce((a, b) => a + b, 0);
@@ -330,7 +323,6 @@ it('resolves an old helium clump and a rising lower main sequence below the gian
 });
 
 it('keeps light, spectrum and seed of every single star in their words, as its packet has them', () => {
-  // A star's system is made from these: they may not move by a bit (session/star-systems/system.ts, seedOf).
   const { camera, params } = scenarioState(384, 320, 'spiral'), data = generateProceduralSplats(params), words = new Uint32Array(data.splats.buffer, data.splats.byteOffset, data.splats.length);
   Object.assign(camera, { orbitDistance: 20912.27087115975, panGal: [0.95, 0.42, 0], inclDeg: 22, azDeg: 18, paDeg: 0, sensorShortMm: 6.4, framingCrop: 1, focalLength_mm: 1.28e7 });
   const reserved = resolvedStarFracOf(params, data.structureCtx);
@@ -338,13 +330,12 @@ it('keeps light, spectrum and seed of every single star in their words, as its p
   const device = { queue: { writeBuffer: (_b: unknown, _o: number, raw: ArrayBuffer, from: number, length: number) => { bytes = raw.slice(from, from + length); } } } as unknown as GPUDevice;
   const n = new StellarField().upload(device, {} as GPUBuffer, 0, new Float32Array(65536), data, camera, reserved), f = new Float32Array(bytes), u = new Uint32Array(bytes);
   expect(n).toBeGreaterThan(100);
-  // The packets by the seed their stars get.
   const packets = new Map<number, number>();
   for (let i = 0; i < data.count; i++) packets.set(hash(params.seed ^ words[16 * i + 15]! ^ Math.imul(i, 0x9e3779b9)) >>> 0, words[16 * i + 13]!);
   for (let i = 0; i < n; i++) {
     const o = 16 * i, x = [0, 1, 2].map(c => f[o + c]!);
-    expect(packets.has(u[o + 15]!)).toBe(true);                   // seed_id
-    expect(u[o + 13]).toBe(packets.get(u[o + 15]!));              // spec01: log age and log Z of that packet
+    expect(packets.has(u[o + 15]!)).toBe(true);
+    expect(u[o + 13]).toBe(packets.get(u[o + 15]!));
     // log_amp: the softplus' inverse of its light at .62 um, 1e6 Lsun, as every packet has it.
     const light = Math.log1p(Math.exp(f[o + 12]!)); expect(light).toBeGreaterThan(0); expect(light).toBeLessThan(1);
     expect([f[o + 11], f[o + 5], f[o + 6]]).toEqual([2, Math.fround(0.0001), Math.fround(0.0001)]);

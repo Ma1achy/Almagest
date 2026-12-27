@@ -2,7 +2,7 @@ import { smoothstep01 } from '../../../../core/math/smooth';
 import { inReach, nearThreshold } from '../../scene/stellar/near-light';
 import { ownedByCatalogue, proceduralShare } from '../../scene/stellar/solar-neighbourhood';
 import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, Word } from '../../types';
-import type { NearInput, NearView } from './groups';
+import type { NearInput, NearView } from './stars';
 
 export function nearFraction(distanceKpc: number, limit: number, lum1e6LsunR: number) {
   return inReach(distanceKpc) * smoothstep01(1, 2, lum1e6LsunR / nearThreshold(distanceKpc, limit));
@@ -27,9 +27,7 @@ export function nearWeight(input: NearInput, records: Float32Array, index: numbe
   return fraction * share / records[offset + NearWord.fraction]!;
 }
 
-/** Half the picture's angle, rad, from which on the stars are listed all round; and the step of the eye, as a share of the reach, under which it stands. */
-const ROUND = .12, STANDS = 1e-5;
-/** Ways of the eye from the place of a list, as shares of the reach, between which its stars pass over into the glow. */
+const ROUND_RAD = .12, STANDS = 1e-5;
 const PASSES = [.1, .5] as const;
 // source: NearGroups' magnitude step for rebuilding the cone.
 export const LIMIT_STEP_MAG = .05;
@@ -41,7 +39,7 @@ export function nearMotion(picture: NearView, was: NearView | undefined, stood: 
   const distance = (view: NearView) => moved(view.eye);
   const flies = stood && moved(stood) > STANDS;
   const room = Math.min(.25 * half + .07, 2 * half);
-  const wide = half + room > 1.6 || half > ROUND && !flies ? Math.PI : half + room;
+  const wide = half + room > 1.6 || half > ROUND_RAD && !flies ? Math.PI : half + room;
   const view = { eye: [...eye], ahead: [...ahead], half: wide, limit };
   const angle = was ? turn(was.ahead, ahead) : 0;
   const stale = !was || distance(was) > step || was.half < Math.PI && (was.half - half - angle < .5 * room || wide >= Math.PI)

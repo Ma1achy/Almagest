@@ -1,5 +1,5 @@
 import type { Result } from '../../../core/result';
-import type { V3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/light/sunlight';
 import type { Moment } from '../../../universe/time/clock';
 import { G, STEFAN, SUN_M } from '../../../universe/systems/record';
 import type { InsideProfile } from '../../inside/records';
@@ -9,12 +9,12 @@ import type { FieldFault, FieldLine, FieldModel, StarActivitySummary, StarSpotRe
 import type { Pair } from './sun-groups';
 import { fieldAtPoint, fieldOnGround, traceFieldLine } from '../trace';
 
-const unit3 = (v: V3): V3 => {
+const unit3 = (v: Vector3): Vector3 => {
   const length = Math.hypot(v[0], v[1], v[2]);
   return length > 1e-12 ? [v[0] / length, v[1] / length, v[2] / length] : [0, 0, 1];
 };
-const dot3 = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const angleBetween = (a: V3, b: V3): number => Math.acos(Math.max(-1, Math.min(1, dot3(a, b))));
+const dot3 = (a: Vector3, b: Vector3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const angleBetween = (a: Vector3, b: Vector3): number => Math.acos(Math.max(-1, Math.min(1, dot3(a, b))));
 
 function spotOf(pair: Pair, radiusM: number, bpeakG: number): StarSpotReading {
   const plusDir = unit3(pair.plus), minusDir = unit3(pair.minus);
@@ -38,7 +38,7 @@ export function starActivityAt(profile: InsideProfile, moment: Moment = 0n, fiel
   const model = fieldModel ?? buildFieldModel(profile, moment);
   const eqT = model.surfaceEquatorialDipoleT;
   const axis = rotateZ(model.dipoleAxis, -model.rotationAngleRad);
-  const dipoleFieldT: V3 = [axis[0] * eqT, axis[1] * eqT, axis[2] * eqT];
+  const dipoleFieldT: Vector3 = [axis[0] * eqT, axis[1] * eqT, axis[2] * eqT];
   if (!model.star) {
     return { moment, cyclePeriodDays: 0, cyclePhase01: 0, halePolarity: 1, spotCoverShare: 0, quietTemperatureK: profile.surfaceWarmthK, dipoleFieldT, flareActivity: eqT > 1e-3 ? 0.05 : 0, spots: [] };
   }
@@ -62,7 +62,7 @@ export function starActivityAt(profile: InsideProfile, moment: Moment = 0n, fiel
 
 export function starSurfaceAt(
   profile: InsideProfile,
-  directionOnStar: V3,
+  directionOnStar: Vector3,
   moment: Moment = 0n,
   precomputed?: { readonly field?: FieldModel; readonly activity?: StarActivitySummary },
 ): StarSurfaceReading {
@@ -89,7 +89,7 @@ export function starSurfaceAt(
   }
 
   const sample = fieldOnGround(field, direction);
-  const magneticVectorT: V3 = sample.ok ? sample.value.vectorT : [0, 0, 0];
+  const magneticVectorT: Vector3 = sample.ok ? sample.value.vectorT : [0, 0, 0];
 
   const above = rotateZ(direction, field.rotationAngleRad);
   const line = traceFieldLine(field, [above[0] * radiusM * 1.002, above[1] * radiusM * 1.002, above[2] * radiusM * 1.002], {
@@ -97,7 +97,7 @@ export function starSurfaceAt(
     maxSteps: 180,
   });
   const open = !line.ok || line.value.topology !== 'closed';
-  let conjugateFootDir: V3 | null = null;
+  let conjugateFootDir: Vector3 | null = null;
   if (line.ok && !open && line.value.northFootDir && line.value.southFootDir) {
     const north = rotateZ(line.value.northFootDir, -field.rotationAngleRad), south = rotateZ(line.value.southFootDir, -field.rotationAngleRad);
     conjugateFootDir = dot3(north, direction) < dot3(south, direction) ? north : south;
@@ -128,7 +128,7 @@ export function starSurfaceAt(
 }
 
 // source: Wang & Sheeley 1990 ApJ 355, 726, faster wind from flux tubes that widen less; the numbers after Arge & Pizzo 2000, scaled by the speed of escape against the Sun's 617.7 km/s
-function windFootSpeed(field: FieldModel, points: readonly V3[], footT: number, escapeKmS: number): number {
+function windFootSpeed(field: FieldModel, points: readonly Vector3[], footT: number, escapeKmS: number): number {
   const radiusM = field.radiusM, end = points[points.length - 1];
   const endSample = end ? fieldAtPoint(field, end) : null;
   const sourceRadiusM = Number.isFinite(field.outerBoundaryRadiusM) ? field.outerBoundaryRadiusM : 2.5 * radiusM;
@@ -137,7 +137,7 @@ function windFootSpeed(field: FieldModel, points: readonly V3[], footT: number, 
   return (280 + 520 / widening ** 0.42) * (escapeKmS / 617.7);
 }
 
-export function traceStarFieldLine(profile: InsideProfile, startPointM: V3, moment: Moment = 0n, maxRadiusM?: number): Result<FieldLine, FieldFault> {
+export function traceStarFieldLine(profile: InsideProfile, startPointM: Vector3, moment: Moment = 0n, maxRadiusM?: number): Result<FieldLine, FieldFault> {
   const model = buildFieldModel(profile, moment);
   const outerM = maxRadiusM ?? Math.max(3 * model.radiusM, model.outerBoundaryRadiusM * 1.4);
   return traceFieldLine(model, startPointM, { maxRadiusM: outerM, maxSteps: outerM > 10 * model.radiusM ? 900 : 420 });

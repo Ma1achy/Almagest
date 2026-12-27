@@ -9,8 +9,6 @@ interface DiscFit {
   readonly terms: readonly Readonly<Disc['terms'][number]>[];
 }
 
-// x along the line of nodes, y along the projected minor axis. Integrate
-// 2/c² times the transverse gradient and Hessian of -GM/sqrt(x²+y²+t²+b²+a²+2ad).
 export function projectedDisc({ b, terms }: DiscFit, inclination: number): Lens {
   const sin = Math.sin(inclination), cos = Math.cos(inclination);
   return ([x,y]) => {
@@ -31,7 +29,6 @@ export function projectedDisc({ b, terms }: DiscFit, inclination: number): Lens 
       }
       return [ax,ay,xx,xy,yy];
     };
-    // Resolve the thin midplane even when it lies far out on the ray.
     const cuts = [-Math.PI/2, Math.PI/2];
     if (Math.abs(cos) > 1e-14) {
       for (const z of [-b,0,b]) cuts.push(Math.atan((z-y*sin)/(cos*scale)));
@@ -50,7 +47,6 @@ export function projectedDisc({ b, terms }: DiscFit, inclination: number): Lens 
   };
 }
 
-// All profiles continue without a cutoff. SIS and NFW have infinite total mass.
 export type Profile =
   | { kind: 'hernquist'; mass: number; a: number }
   | { kind: 'nfw'; rs: number; rhoS: number }
@@ -65,7 +61,7 @@ export interface Component {
   readonly profile: Readonly<Profile>;
   readonly centre: Vec; // physical kpc relative to plane origin
   readonly inclination: number; // radians from face-on
-  readonly angle: number; // position angle of line of nodes
+  readonly angle: number;
 }
 
 export function galaxyMass(model: GalaxyPotential, options: {
@@ -111,7 +107,6 @@ function kernel(profile: Readonly<Profile>, inclination: number): Lens {
   }
 }
 
-// Pass any selection of components from hosts, explicit members and smooth mass.
 export function composite(components: readonly Component[]): Lens {
   if (new Set(components.map(c => c.id)).size !== components.length) throw new Error('Duplicate lens ID');
   const lenses = components.map(({ profile, centre, angle, inclination }) => ({
@@ -132,8 +127,6 @@ export function composite(components: readonly Component[]): Lens {
   };
 }
 
-// Inclusive *total* mass only. An aperture budget for infinite profiles
-// requires separately specified member masses within that aperture.
 export function clusterMass(total: number, smooth: Omit<Component, 'profile'> & { a: number },
   members: readonly Component[]) {
   let remaining = positive(total);

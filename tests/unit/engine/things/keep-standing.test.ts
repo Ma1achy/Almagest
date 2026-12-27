@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { ItemIndex } from '../../../../src/engine/things/items';
-import { Jobs } from '../../../../src/engine/jobs';
-import { cellKey, type AnyKind, type Cell } from '../../../../src/engine/kind';
-import { inCell, Placer, placing, type NearGround, type PlaceAsk } from '../../../../src/engine/place';
+import { Jobs } from '../../../../src/engine/jobs/queue';
+import { cellKey, type AnyKind, type Cell } from '../../../../src/engine/things/kind';
+import { inCell, Placer, placing, type NearGround, type PlaceAsk } from '../../../../src/engine/things/place';
 import { tree } from '../../../../src/kinds/tree/world';
 import { farWood } from '../../../../src/kinds/far-wood/world';
 import { herb } from '../../../../src/kinds/herb/world';
@@ -20,7 +20,6 @@ function visit() {
   const made: PlaceAsk[] = [], index = new ItemIndex(), placer = new Placer(index);
   const source = placing([plain, shaded, rock, shade]), jobs = new Jobs({ size: 2, stop() {}, run: async (_s, _j, data) => { made.push(data as PlaceAsk); return source.jobs!.cell!.run(data) as object; } });
   const settings: Record<string, Record<string, unknown>> = {};
-  /** Updates until all is made; says what was made on the way, and checks that nothing that stood was taken away meanwhile. */
   async function until(kinds: AnyKind[], grounds: NearGround[]) {
     const from = made.length, stood = [...index.all()].filter(e => grounds.some(g => g.frame === e.cell.frame) && kinds.includes(e.kind)).map(e => e.key);
     for (let i = 0; i < 200; i++) {
@@ -42,21 +41,16 @@ it('makes again only what follows from what changed', async () => {
   expect(cells).toBeGreaterThan(4);
   const of = (asks: PlaceAsk[], kind: string, frame = 'a/ground') => asks.filter(a => a.kind === kind && a.cell.frame === frame).length;
 
-  // One step of the clock: the same worlds in new records.
   expect(await until([plain, shaded], [ground('a', 1e-3)])).toEqual([]);
-  // One more world near.
   const second = await until([plain, shaded], [here, ground('b')]);
   expect(second.filter(a => a.cell.frame === 'a/ground')).toEqual([]);
   expect(second.length).toBeLessThanOrEqual(2 * cells);
-  // One setting of one kind.
   settings.plain = { amount: .5 };
   const changed = await until([plain, shaded], [here]);
   expect([of(changed, 'plain'), of(changed, 'shaded'), changed.length]).toEqual([cells, 0, cells]);
   expect([...index.all()].filter(e => e.kind === plain).map(e => (e.item.data as { settings: { amount: number } }).settings.amount)).toEqual(Array(cells).fill(.5));
-  // A kind that makes no field comes: only its own cells.
   const rocks = await until([plain, shaded, rock], [here]);
   expect([of(rocks, 'rock'), rocks.length]).toEqual([cells, cells]);
-  // The maker of a field comes: its own cells, and those of the one that reads the field.
   const shadows = await until([plain, shaded, rock, shade], [here]);
   expect([of(shadows, 'shade'), of(shadows, 'shaded'), shadows.length]).toEqual([cells, cells, 2 * cells]);
   jobs.stop();

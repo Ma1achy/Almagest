@@ -53,7 +53,6 @@ export class MenuPage {
   frame(f: Frame): Frame { return { ...f, right: f.edge, bottom: f.H - (f.narrow ? 34 : 44), cx: f.narrow ? f.cx : f.edge + 66, cy: f.H + 54 }; }
   draw(d: Dots, f: Frame, laid: Laid): boolean {
     const m = this.m, p = m.page!;
-    // Nothing a hand does here is the scene's.
     laid.areas.push({ x: 0, y: 0, w: f.W, h: f.H });
     const rows = m.rows(), bottom = this.column(d, f, laid, rows, p.id === 'menu' ? 'Almagest' : m.title());
     const hint = rows[p.row]?.says;
@@ -68,7 +67,6 @@ export class MenuPage {
     const most = f.W - x - (f.narrow ? 6 : 14);
     let k = home && !f.narrow && !low ? 4 : 3; while (k > 1 && measure(title) * k > most) k--;
     const y0 = low ? 18 : Math.round(f.H * (f.narrow ? .13 : .17)); d.text(fit(title, most / k), left, y0, WHITE, k);
-    // The names are large, the values too where the longest line has room for it; a name gives way to its value.
     const K = 2, all = Math.max(0, ...rows.map(r => measure(r.name)));
     const extra = (r: Row) => r.share !== undefined ? METER + 8 : r.right ? measure(r.right[0]) + 26 : r.step ? 34 : 10;
     const value = (scale: number) => Math.max(0, ...rows.map(r => r.text && !home ? measure(r.text) * scale + extra(r) : 0));
@@ -78,7 +76,6 @@ export class MenuPage {
     const longest = Math.max(0, ...rows.map(r => r.share !== undefined && r.text ? measure(r.text) : 0));
     const pitch = low ? 25 : 32, top = y0 + 9 * k + (low ? 16 : 32), foot = f.H - (low ? 26 : 44), fits = Math.max(1, Math.floor((foot - top) / pitch)), first = follow(p, rows.length, fits);
     const column = x + (names + G) * K, under = home && !low && !(f.narrow && f.H < 420);
-    // What stands apart gets a little more room, while there is some.
     const gaps = rows.map((r, i) => i > first && (r.apart || under && rows[i - 1]!.text) ? 14 : 0), spare = top + rows.length * pitch + gaps.reduce<number>((a, b) => a + b, 0) <= foot; let down = 0;
     laid.list = { x: left - 6, y: top - 8, w: most + x - left + 12, h: foot - top + 8 };
     scrollBar(d, m, laid, f.W - (f.narrow ? 7 : 12), top, fits * pitch - 12, rows.length, fits);
@@ -108,18 +105,15 @@ export class MenuPage {
         meter(d, X, V === 1 ? Y : y + 4, r.share, !!r.held);
         if (r.set) z.push({ id: 'meter-' + r.id, label: r.name + ' from least to most', x: X - 2, y: y - 7, w: METER + 4, h: pitch - 2, act: () => {}, slide: (sx, _y, again) => { m.choose(i); r.set!(Math.min(1, Math.max(0, (sx * (METER + 4) - 4) / (METER - 4))), again); } });
       } else if (r.right) {
-        // It belongs to the value, so it stands beside it.
         const [word, go] = r.right, X = end + 12, w = measure(word), Y = y + 7 * (K - 1); d.icon('tri-right', X, Y + 1, on ? WHITE : GREY); d.text(word, X + 9, Y, on ? WHITE : GREY);
         z.push({ id: 'more-' + r.id, label: r.name + ', ' + word, x: X - 4, y: y - 7, w: w + 18, h: pitch - 2, act: () => { m.choose(i); go(); } });
       } else if (on && r.step) {
-        // What the arrow keys do, for a finger and a mouse as well.
         const at = Y + 4 * V - 3; d.icon('tri-left', end + 7, at, WHITE); d.icon('tri-right', end + 21, at, WHITE);
         z.push({ id: 'less-' + r.id, label: r.name + ', the one before', x: end + 2, y: y - 7, w: 14, h: pitch - 2, act: () => m.press('left') }, { id: 'more-' + r.id, label: r.name + ', the next one', x: end + 17, y: y - 7, w: 14, h: pitch - 2, act: () => m.press('right') });
       }
     });
     return top + Math.min(fits, rows.length) * pitch + down;
   }
-  /** The way back; messages and warnings go through the console. */
   private foot(d: Dots, f: Frame, laid: Laid) {
     const m = this.m, y = f.H - 20, x = f.narrow ? 18 : f.H < 330 ? 30 : 48; let at = x;
     if (m.page!.id !== 'menu' || this.inside) {

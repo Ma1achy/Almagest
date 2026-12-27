@@ -3,10 +3,10 @@ import { inSpace } from '../../core/chain';
 import { clusterGas } from '../../makers/galaxy/physics/cluster-gas';
 import type { GalaxyStructureContext } from '../../makers/galaxy/subsystems/galaxy-field';
 import type { StarPlace } from '../../universe/address/index';
-import type { V3 } from '../../universe/systems/record';
+import type { Vector3 } from '../../universe/systems/record';
 import { companionRank } from '../../universe/web/lattice';
 
-export function starElements(galaxy: number, ctx: GalaxyStructureContext | null, place: StarPlace, at: V3, ageGyr: number) {
+export function starElements(galaxy: number, ctx: GalaxyStructureContext | null, place: StarPlace, at: Vector3, ageGyr: number) {
   if (!ctx?.gas) return;
   const [level, x, y, z, rank] = place;
   if (!level && x === 2) {

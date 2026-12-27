@@ -1,5 +1,3 @@
-// Sunlight gathered and spread by the ripples, as it lies on the bed of a river (src/makers/ground/rivers/src/draw.rs, Net): one ray goes through each point of a grid of the surface to the bed below it, and what lands is counted. Mean 1.
-// Before it stand the skin's own text (stream.wgsl), its noise and its readers (stream-read.wgsl), whose stream_net reads what it leaves.
 struct NetAsk { at: vec2f, dx: f32, eta: f32, sun: vec4f }   // low corner of the grid, m; its step, m; index of the water; the way to the sun on the place's axes
 @group(0) @binding(0) var<uniform> net: NetAsk;
 @group(0) @binding(1) var t_waves: texture_2d_array<f32>;
@@ -27,13 +25,11 @@ fn net_bent(m: vec3f) -> vec2f { let r = refract(-net.sun.xyz, m, 1.0 / net.eta)
   atomicAdd(&fell[o], u32((1.0 - e.x) * (1.0 - e.y) * NET_ONE + 0.5)); atomicAdd(&fell[o + 1u], u32(e.x * (1.0 - e.y) * NET_ONE + 0.5));
   atomicAdd(&fell[o + NET], u32((1.0 - e.x) * e.y * NET_ONE + 0.5)); atomicAdd(&fell[o + NET + 1u], u32(e.x * e.y * NET_ONE + 0.5));
 }
-// The star is a disc, so the net is never sharper than its image: twice a mean of the nine about a point, which is once a mean of the twenty-five.
 fn net_soft(p: vec2i) -> f32 {
   var way = array<f32, 5>(0.0625, 0.25, 0.375, 0.25, 0.0625); var o = 0.0;
   for (var j = 0; j < 5; j++) { for (var i = 0; i < 5; i++) { let q = clamp(p + vec2i(i, j) - 2, vec2i(0), vec2i(i32(NET) - 1)); o += way[i] * way[j] * f32(atomicLoad(&fell[u32(q.y) * NET + u32(q.x)])); } }
   return o / NET_ONE;
 }
-// Four points of the grid stand in one texel, and two by two squares of 512 hold them all.
 @compute @workgroup_size(8, 8) fn net_keep(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= NET / 2u || id.y >= NET / 2u) { return; }
   let p = vec2i(id.xy) * 2;

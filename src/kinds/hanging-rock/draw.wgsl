@@ -1,7 +1,5 @@
-// A column of rock that hangs over. HANGING_COLOURS comes from index.ts. Colours are kept as square roots.
 fn hanging_rock_pose(it: Head, piece: u32, v: u32) -> Vertex {
   if (it.level == 0u) {
-    // The box it was found in: six sides of two triangles, wound to look out.
     let row = hanging_rock_read(it.row);
     let side = v / 6u;
     let axis = side / 2u;

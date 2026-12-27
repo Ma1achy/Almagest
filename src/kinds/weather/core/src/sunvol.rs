@@ -1,8 +1,3 @@
-//! Depth of cloud toward the star, stored on a block of points over a page (a "Beer shadow map" with height).
-//!
-//! Filled from the top down: a point's depth is that of the place its ray meets one level higher, plus the short stretch between,
-//! so the whole block costs one or two field reads a point however low the star stands. A cloud sample then marches a few short steps
-//! through the true field and reads the rest here. EXACT in the limit of small cells; the block is linear between points.
 use crate::clouds::Sky;
 use crate::m::{par, P};
 use crate::noise::sc;
@@ -25,11 +20,9 @@ impl SunVol {
                 for (i, out) in row.iter_mut().enumerate() {
                     let d = v.dir((i as f64 + 0.5) * cell - half, (j as f64 + 0.5) * cell - half); let rr = v.r + v.z[k] as f64; let p = sc(d, rr); let m = dot(d, s);
                     if m < -0.05 { *out = 300.0; continue }
-                    // way along the ray to the next level, on a round planet
                     let l = -rr * m + (rr * rr * m * m + 2.0 * rr * dz + dz * dz).sqrt();
                     let end = add(p, s, l); let far = match v.uv(end) { Some((x, y)) => v.plane(above, x, y), None => 0.0 };
                     if far > 60.0 { *out = far; continue }
-                    // clear air is leapt over
                     if let Some(way) = sky.clear(d, v.z[k], dz / l) { if way > l { *out = far; continue } }
                     let ns = (l / (1.4 * cell)).ceil().clamp(1.0, 24.0) as usize; let mut t = 0f32;
                     for a in 0..ns { let x = sky.cloud(add(p, s, l * (a as f64 + 0.5) / ns as f64), cell * 0.6); t += x.0 + x.1; if x.2[11] > 0.5 { t += sky.rain(add(p, s, l * (a as f64 + 0.5) / ns as f64), cell * 0.6, &x.2) } }
@@ -40,7 +33,6 @@ impl SunVol {
         }
         v.reads = count.into_inner(); v
     }
-    /// All levels, lowest first: for comparison with the compute shader.
     pub fn raw(&self) -> &[f32] { &self.d }
     fn dir(&self, x: f64, y: f64) -> V { let (x, y) = (x / self.r, y / self.r); let t = (x * x + y * y).sqrt().max(1e-12); let k = t.sin() / t; unit(add(add(sc(self.c, t.cos()), self.e, x * k), self.n, y * k)) }
     fn uv(&self, p: V) -> Option<(f64, f64)> {
@@ -53,16 +45,13 @@ impl SunVol {
         let (i, j) = (u as usize, v as usize); let (x, y) = ((u - i as f64) as f32, (v - j as f64) as f32); let o = j * self.nx + i;
         (a[o] * (1.0 - x) + a[o + 1] * x) * (1.0 - y) + (a[o + self.nx] * (1.0 - x) + a[o + self.nx + 1] * x) * y
     }
-    /// Depth from p to the star. None outside the block.
     pub fn read(&self, p: V) -> Option<f32> {
         let z = (dot(p, p).sqrt() - self.r) as f32; if z >= *self.z.last().unwrap() { return Some(0.0) }
         let (u, v) = self.uv(p)?; let k = self.z.partition_point(|&a| a <= z).clamp(1, self.z.len() - 1) - 1; let n2 = self.nx * self.nx;
         let f = ((z - self.z[k]) / (self.z[k + 1] - self.z[k])).clamp(0.0, 1.0);
         Some(self.plane(&self.d[k * n2..], u, v) * (1.0 - f) + self.plane(&self.d[(k + 1) * n2..], u, v) * f)
     }
-    /// Height between levels at height z: a sample must march this far itself.
     pub fn step(&self, z: f32) -> f64 { let k = self.z.partition_point(|&a| a <= z).clamp(1, self.z.len() - 1); (self.z[k] - self.z[k - 1]) as f64 }
-    /// Depth of all cloud on the line through p along the star's direction: read where it meets the ground.
     pub fn whole(&self, p: V) -> Option<f32> {
         let rr = dot(p, p).sqrt(); let m = dot(p, self.s) / rr; let g = self.r + 0.02; let q = rr * rr * m * m - (rr * rr - g * g);
         if q <= 0.0 || m <= 0.02 { return None } let l = rr * m - q.sqrt(); self.read(add(p, self.s, -l))

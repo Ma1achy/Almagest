@@ -1,26 +1,22 @@
 // #import ../../points/splat-types.wgsl
 // #import ../../volume/shaders/light-planes-float.wgsl
 
-// The far wings of the point spread that the live kernels leave out, for light so strong that they would show: a sun in the
-// picture, or any other source. The bright pixels are listed cell by cell, so a bitten sun keeps its shape; each point of a
-// coarse grid sums the wings of the cells by the laws of src/engine/camera/telescope/wings.ts; the picture reads that grid and
-// gives up the same light where it came from.
 
 const RAYS_MAX = 12u;
-const CELL = 16u;         // pixels
-const COARSE = 4u;        // fine cells a coarse one: used where too much of the picture is bright
+const CELL = 16u;
+const COARSE = 4u;
 const FINE_MAX = 2048u;
 const COARSE_MAX = 2048u;
-const GRID = 4u;          // pixels a point of the glare
+const GRID = 4u;
 
 struct WingParams {
   size: vec2u, stride: u32, rays: u32,
   reach: f32,                                       // half-width in pixels of the square the kernels fill
-  bright: f32,                                      // bright is so many times white
+  bright: f32,
   corona: u32, pad: u32,
   round: vec4f,
-  scatter: vec4f,                                   // amp, core, beta
-  share: vec4f,                                     // light given up, by channel
+  scatter: vec4f,
+  share: vec4f,
   ray: array<array<vec4f, 3>, RAYS_MAX>,            // direction; k; r0^2
 }
 struct BrightCell { at: vec2f, spread: f32, pad: f32, flux: vec4f }
@@ -45,10 +41,9 @@ fn bright(p: vec2u, limit: f32) -> vec3f {
   return v * smoothstep(limit, 4.0 * limit, top);
 }
 
-var<workgroup> sum_light: array<vec4f, 64>;    // light; its weight
-var<workgroup> sum_place: array<vec4f, 64>;    // weight x place; weight x place^2
+var<workgroup> sum_light: array<vec4f, 64>;
+var<workgroup> sum_place: array<vec4f, 64>;
 
-// Join the lanes' sums into the first.
 fn list_cell(lane: u32, origin: vec2f, slot_base: u32, coarse: bool) {
   for (var step = 32u; step > 0u; step /= 2u) {
     workgroupBarrier();
@@ -61,7 +56,6 @@ fn list_cell(lane: u32, origin: vec2f, slot_base: u32, coarse: bool) {
   else { slot = atomicAdd(&list.fine, 1u); if (slot >= FINE_MAX) { return; } }
   let mid = sum_place[0].xy / sum_light[0].w;
   let var2 = max(sum_place[0].zw / sum_light[0].w - mid * mid, vec2f(0.0));
-  // An evenly lit cell of width s has a variance of s^2 / 12 along each axis.
   list.cells[slot_base + slot] = BrightCell(origin + mid, max(f32(GRID), sqrt(6.0 * (var2.x + var2.y))), 0.0, vec4f(sum_light[0].xyz, 0.0));
 }
 fn take(lane: u32, origin: vec2u, side: u32) {
@@ -104,10 +98,8 @@ fn grid_size() -> vec2u { return (wings.size + GRID - 1u) / GRID; }
   for (var i = 0u; i < count; i++) {
     let c = list.cells[first + i];
     let d = p - c.at;
-    // A cell is not a point: no closer than its own width.
     let r2 = dot(d, d) + 0.25 * c.spread * c.spread;
     let r = sqrt(r2);
-    // Outside the kernels' square only, its edge blurred by the cell's width.
     let t = clamp((max(abs(d.x), abs(d.y)) - wings.reach) / c.spread + 0.5, 0.0, 1.0);
     if (t <= 0.0) { continue; }
     var scatter = wings.scatter.x * pow(1.0 + r2 / (wings.scatter.y * wings.scatter.y), -wings.scatter.z);
@@ -121,7 +113,6 @@ fn grid_size() -> vec2u { return (wings.size + GRID - 1u) / GRID; }
     for (var k = 0u; k < wings.rays; k++) {
       let ray = wings.ray[k];
       let across = abs(d.x * ray[0].y - d.y * ray[0].x);
-      // As wide as a pixel's shadow along the ray: a slanted ray then gives the same light wherever it crosses the pixels.
       let half = c.spread * (abs(ray[0].x) + abs(ray[0].y));
       if (across < half) { w += (1.0 - across / half) / half * ray[1].xyz / (r2 + ray[2].xyz); }
     }

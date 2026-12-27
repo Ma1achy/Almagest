@@ -31,7 +31,7 @@ it('keeps the offline meter in the drawing tool and obsolete layouts out of prod
 });
 
 it('keeps only the public names used by the bare engine, tree and sky callers', () => {
-  expect(read('src/engine/debug-picture/pass.ts')).not.toMatch(/export \{[^}]*\b(Shape|SCREEN)\b/);
+  expect(read('src/engine/debug-picture/pass.gpu.ts')).not.toMatch(/export \{[^}]*\b(Shape|SCREEN)\b/);
   expect(read('src/universe/catalogue/index.ts')).not.toMatch(/export \{[^}]*\bslice\b/);
   expect(read('src/universe/sky/index.ts')).not.toMatch(/interface (Listing|Counts)\b/);
 });

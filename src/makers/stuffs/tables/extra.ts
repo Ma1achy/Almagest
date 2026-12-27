@@ -8,6 +8,7 @@ const SRC_SMALL = 'PRIOR: Carry (2012) asteroid densities & DeMeo et al. (2009) 
 const SRC_WORKS = 'PRIOR: Ashby Materials Selection in Mechanical Design & CRC Handbook aerospace tables';
 const SRC_BUILT = 'PRIOR: architecture/matter.ts (cloud/architecture 3b760193d) & traditional building material handbooks';
 const SRC_ALIEN = 'PRIOR: other-life/matter.ts & kinds.ts (cloud/other-life 6fc4f4dc8): physical wavelength laws';
+const SRC_ORGANISM = 'PRIOR: Wainwright et al. (1976) Mechanical Design in Organisms, Niklas (1992) Plant Biomechanics & Ashby (2011)';
 const SRC_HARD = 'PRIOR, ours: pulled apart at 2.2 MPa x hardness^1.7 and crushed at 11 times that; nobody has measured it';
 const SRC_RADIO = 'PRIOR: Olhoeft & Strangway (1975) & Looyenga (1965) mineral/porous dielectric tables';
 
@@ -424,5 +425,61 @@ export const EXTRA_STUFF_SEEDS: readonly StuffSeed[] = [
     pullPa: 85e6, pushPa: 320e6, cutPa: 65e6, strengthSource: SRC_ALIEN, meltingK: 1550, heatHeldJKgK: 890, heatLedWMK: 1.8, thermalSource: SRC_ALIEN,
     wavelengthUm: ROCK_GRID_UM, sent: [0.35, 0.46, 0.54, 0.60, 0.64, 0.65, 0.62, 0.52, 0.07], index: 1.52, scatterPerM: 420, christiansenUm: 6.4, opticsSource: SRC_ALIEN,
     grainM: 1e-5, hardnessMohs: 3.8, permittivity: 7.4, lossTangent: 0.009, radioSource: SRC_RADIO,
+  },
+  {
+    id: 'olivine achondrite', kind: 'asteroid', bonding: 'oxide-silicate', elements: mixElementShares([{ elements: formulaElements('Mg2 Si O4'), massShare: 0.78 }, { elements: formulaElements('Fe2 Si O4'), massShare: 0.10 }, { elements: formulaElements('Mg Si O3'), massShare: 0.08 }, { elements: formulaElements('Fe13 Ni'), massShare: 0.04 }]), elementsSource: SRC_SMALL,
+    densityKgM3: 3350, grainDensityKgM3: 3420, bodySource: SRC_SMALL, youngPa: 120e9, poisson: 0.25, lossFactor: 0.008,
+    pullPa: 12e6, pushPa: 180e6, strengthSource: SRC_SMALL, meltingK: 2050, heatHeldJKgK: 800, heatLedWMK: 2.8, thermalSource: SRC_SMALL,
+    wavelengthUm: ROCK_GRID_UM, sent: [0.12, 0.18, 0.24, 0.31, 0.18, 0.22, 0.30, 0.31, 0.05], index: 1.67, christiansenUm: 8.9, opticsSource: SRC_SMALL,
+    grainM: 4e-4, hardnessMohs: 6.8, permittivity: 7.0, lossTangent: 0.005, radioSource: SRC_RADIO,
+  },
+  {
+    id: 'animal tissue', kind: 'animal', bonding: 'organic', elements: mixElementShares([{ elements: formulaElements('H2 O'), massShare: 0.70 }, { elements: formulaElements('C44 H70 N12 O14 S'), massShare: 0.22 }, { elements: formulaElements('Ca5 P3 O13 H'), massShare: 0.08 }]), elementsSource: SRC_ORGANISM,
+    densityKgM3: 1050, grainDensityKgM3: 1080, bodySource: SRC_ORGANISM, youngPa: 1.2e10, poisson: 0.42, lossFactor: 0.22,
+    pullPa: 18e6, pushPa: 35e6, strengthSource: SRC_ORGANISM, heatHeldJKgK: 3420, heatLedWMK: 0.50, thermalSource: SRC_ORGANISM,
+    wavelengthUm: ROCK_GRID_UM, sent: [0.08, 0.12, 0.14, 0.26, 0.34, 0.30, 0.14, 0.08, 0.03], index: 1.40, opticsSource: SRC_ORGANISM,
+    permittivity: 50, lossTangent: 0.35, radioSource: SRC_RADIO,
+  },
+  {
+    id: 'arthropod cuticle', kind: 'animal', bonding: 'organic', elements: mixElementShares([{ elements: formulaElements('C8 H13 N O5'), massShare: 0.55 }, { elements: formulaElements('H2 O'), massShare: 0.30 }, { elements: formulaElements('C44 H70 N12 O14 S'), massShare: 0.15 }]), elementsSource: SRC_ORGANISM,
+    densityKgM3: 1150, grainDensityKgM3: 1250, bodySource: SRC_ORGANISM, youngPa: 6e9, poisson: 0.36, lossFactor: 0.28,
+    pullPa: 60e6, pushPa: 90e6, strengthSource: SRC_ORGANISM, heatHeldJKgK: 2100, heatLedWMK: 0.25, thermalSource: SRC_ORGANISM,
+    wavelengthUm: ROCK_GRID_UM, sent: [0.05, 0.08, 0.11, 0.15, 0.20, 0.24, 0.18, 0.12, 0.04], index: 1.54, opticsSource: SRC_ORGANISM,
+    permittivity: 6.5, lossTangent: 0.08, radioSource: SRC_RADIO,
+  },
+  {
+    id: 'green wood', kind: 'wood', bonding: 'organic', elements: mixElementShares([{ elements: formulaElements('C6 H10 O5'), massShare: 0.55 }, { elements: formulaElements('H2 O'), massShare: 0.45 }]), elementsSource: SRC_ORGANISM,
+    densityKgM3: 780, grainDensityKgM3: 1500, bodySource: SRC_ORGANISM, youngPa: 9.5e9, poisson: 0.36, lossFactor: 0.09,
+    pullPa: 70e6, pushPa: 34e6, cutPa: 8e6, strengthSource: SRC_ORGANISM, heatHeldJKgK: 2400, heatLedWMK: 0.35, thermalSource: SRC_ORGANISM,
+    wavelengthUm: ROCK_GRID_UM, sent: [0.08, 0.14, 0.22, 0.30, 0.44, 0.50, 0.34, 0.22, 0.05], index: 1.50, opticsSource: SRC_ORGANISM,
+    grainM: 3e-4, permittivity: 6.0, lossTangent: 0.08, radioSource: SRC_RADIO,
+  },
+  {
+    id: 'hemp fibre', kind: 'plant', bonding: 'organic', formula: 'C6 H10 O5', elements: formulaElements('C6 H10 O5'), elementsSource: SRC_ORGANISM,
+    densityKgM3: 1350, grainDensityKgM3: 1500, bodySource: SRC_ORGANISM, youngPa: 1.5e9, poisson: 0.32, lossFactor: 0.14,
+    pullPa: 320e6, pushPa: 25e6, strengthSource: SRC_ORGANISM, heatHeldJKgK: 1550, heatLedWMK: 0.14, thermalSource: SRC_ORGANISM,
+    wavelengthUm: ROCK_GRID_UM, sent: [0.16, 0.24, 0.33, 0.42, 0.52, 0.56, 0.46, 0.32, 0.06], index: 1.53, opticsSource: SRC_ORGANISM,
+    grainM: 2e-4, permittivity: 3.2, lossTangent: 0.03, radioSource: SRC_RADIO,
+  },
+  {
+    id: 'basalt glass', kind: 'ceramic', bonding: 'oxide-silicate', elements: mixElementShares([{ elements: formulaElements('Ca Al2 Si2 O8'), massShare: 0.28 }, { elements: formulaElements('Na Al Si3 O8'), massShare: 0.22 }, { elements: formulaElements('Ca Mg Si2 O6'), massShare: 0.26 }, { elements: formulaElements('Fe Si O3'), massShare: 0.14 }, { elements: formulaElements('Fe3 O4'), massShare: 0.10 }]), elementsSource: SRC_WORKS,
+    densityKgM3: 2800, grainDensityKgM3: 2800, bodySource: 'PRIOR: Fiore et al. (2015) Composites B 74, 74 & Ashby (2011) basalt fibre tables', youngPa: 85e9, poisson: 0.24, lossFactor: 0.002,
+    pullPa: 180e6, pushPa: 800e6, strengthSource: SRC_WORKS, meltingK: 1450, heatHeldJKgK: 840, heatLedWMK: 1.2, thermalSource: SRC_WORKS,
+    wavelengthUm: ROCK_GRID_UM, sent: [0.06, 0.08, 0.10, 0.12, 0.15, 0.18, 0.19, 0.17, 0.08], index: 1.58, christiansenUm: 8.4, opticsSource: SRC_WORKS,
+    hardnessMohs: 6.0, permittivity: 6.5, lossTangent: 0.008, radioSource: SRC_RADIO,
+  },
+  {
+    id: 'chitin', kind: 'animal', bonding: 'organic', formula: 'C8 H13 N O5', elements: formulaElements('C8 H13 N O5'), elementsSource: SRC_ORGANISM,
+    densityKgM3: 1350, grainDensityKgM3: 1425, bodySource: 'PRIOR: Carlström (1957) & Vincent & Wegst (2004) dry sclerotized chitin shell tables', youngPa: 12e9, poisson: 0.34, lossFactor: 0.04,
+    pullPa: 250e6, pushPa: 200e6, strengthSource: SRC_ORGANISM, heatHeldJKgK: 1500, heatLedWMK: 0.22, thermalSource: SRC_ORGANISM,
+    wavelengthUm: ROCK_GRID_UM, sent: [0.09, 0.14, 0.19, 0.26, 0.33, 0.36, 0.28, 0.18, 0.05], index: 1.56, opticsSource: SRC_ORGANISM,
+    permittivity: 4.5, lossTangent: 0.04, radioSource: SRC_RADIO,
+  },
+  {
+    id: 'carbon nanotube', kind: 'synthetic', bonding: 'covalent-dense', formula: 'C', elements: formulaElements('C'), elementsSource: SRC_WORKS,
+    densityKgM3: 1500, grainDensityKgM3: 1600, bodySource: 'PRIOR: Edwards (2000) Acta Astronautica 47, 735 & Yakobson carbon nanotube bundle tables', youngPa: 6e11, poisson: 0.20, lossFactor: 0.002,
+    pullPa: 5e10, pushPa: 4e9, strengthSource: SRC_WORKS, meltingK: 3900, heatHeldJKgK: 710, heatLedWMK: 600, thermalSource: SRC_WORKS,
+    wavelengthUm: ROCK_GRID_UM, sent: [0.015, 0.015, 0.015, 0.015, 0.02, 0.025, 0.03, 0.035, 0.04], index: 1.5, opticsSource: SRC_WORKS,
+    permittivity: 12, lossTangent: 0.3, conductivitySM: 1e6, radioSource: SRC_RADIO,
   },
 ];

@@ -1,5 +1,4 @@
-// Airless soil underfoot as the old ground has it (cloud/ground-real, draw.rs, way 1): shadows hide behind their own grains when the star is at one's back. Radiance over what falls on a face turned to the light, times pi.
-// The same text stands in kinds/planet/land/page/land.wgsl as land_airless: near ground is drawn by a shader that holds both.
+// source: cloud/ground-real draw.rs (way 1)
 fn airless_law(n: vec3f, l: vec3f, v: vec3f, sent: vec3f) -> vec3f {
   let nl = dot(n, l);
   if (nl <= 0.0) { return vec3f(0.0); }

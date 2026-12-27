@@ -6,9 +6,6 @@ type Point = readonly [number, number, number];
 export type Medium = { extinction: Bands; emission: Bands };
 export type Event = { pc: number; tau: Bands; emission: Bands };
 
-/** Integrate from the observer to the far endpoint. Split exactly at events.
- * At a tie all point sources see the same foreground, then the screens apply.
- * No early termination, opacity-dependent steps or history. */
 export function fineTransport(
   farPc: number,
   at: (pc: number) => Medium,

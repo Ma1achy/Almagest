@@ -1,4 +1,3 @@
-/** The bare page left and come back to: the clock, the eye and the star one was visiting stand in the save. */
 import { expect, it } from 'vitest';
 import { BareWorld } from '../../../../src/app/world';
 import type { BareSession } from '../../../../src/session/index';
@@ -55,7 +54,6 @@ it('keeps the star one was at and visits it again once the first picture stands'
   after.world.resume(new URLSearchParams(view.hash));
   after.world.step(.01);
   expect(after.done).toEqual([]);
-  // Left again before the picture stood: the place is not lost.
   expect(new URLSearchParams(after.world.saved().hash).get('eye')).toBe(new URLSearchParams(view.hash).get('eye'));
   after.session.flat = { answer: {} };
   after.world.step(.01);

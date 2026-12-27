@@ -1,4 +1,3 @@
-// Follows field.wgsl, for the check against the core: what stands at points. In: place and the size being resolved; out: drops, ice, rain, texel; then the clear way and three heights.
 @group(0) @binding(4) var<storage, read_write> asked: array<vec4f>;
 @compute @workgroup_size(16) fn points(@builtin(global_invocation_id) g: vec3u) {
   let i = 2u * g.x; if (i >= arrayLength(&asked)) { return; }

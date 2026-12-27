@@ -1,8 +1,7 @@
-//! The numbers of numpy's default_rng(seed).normal: SeedSequence, PCG64 (XSL-RR, 128 bits) and its ziggurat of 256 steps.
+// source: NumPy default_rng (SeedSequence, PCG64 XSL-RR, ziggurat)
 pub struct Rng { state: u128, inc: u128 }
 
 fn seeds(seed: u64) -> [u64; 4] {
-    // numpy/random/bit_generator.pyx: a pool of four words
     let mut entropy = vec![seed as u32];
     if seed >> 32 != 0 { entropy.push((seed >> 32) as u32); }
     let mut hc: u32 = 0x43b0d7e5;
@@ -38,11 +37,10 @@ impl Rng {
 
 const R: f64 = 3.6541528853610087963519472518;
 const V: f64 = 0.00492867323397465524494;
-/// The steps of the ziggurat, worked out from its two numbers.
 pub struct Steps { k: [u64; 256], w: [f64; 256], f: [f64; 256] }
 impl Steps {
     pub fn new() -> Steps {
-        let m = 4503599627370496.0; // 2^52
+        let m = 4503599627370496.0;
         let (mut k, mut w, mut f) = ([0u64; 256], [0f64; 256], [0f64; 256]);
         let (mut d, mut t) = (R, R);
         let q = V / (-0.5 * d * d).exp();
@@ -87,7 +85,6 @@ mod tests {
         let (s, mut g) = (Steps::new(), Rng::new(7));
         let a: Vec<f64> = (0..400000).map(|_| s.normal(&mut g)).collect();
         for (x, y) in a.iter().zip([0.00123015, 0.29874554, -0.27413786, -0.89059184]) { assert!((x - y).abs() < 1e-8); }
-        // the last one agrees only if every one before took as many draws
         assert!((a[399999] + 0.4879730919087396).abs() < 1e-12);
         assert!((a.iter().sum::<f64>() - 214.74227695917074).abs() < 1e-6);
     }

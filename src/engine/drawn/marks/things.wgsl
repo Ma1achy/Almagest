@@ -3,7 +3,6 @@
 @group(0) @binding(1) var picture: texture_2d<f32>;
 @group(0) @binding(16) var<storage, read_write> things: array<Thing>;
 fn luma(c: vec3f) -> f32 { return dot(c, vec3f(0.3, 0.59, 0.11)); }
-// Small things far away: one mark each, of its own size, way and colour. The page is looked through in squares; of neighbours only the brightest counts.
 fn extra_at(p: vec2i) -> f32 { let c = textureLoad(picture, clamp(p, vec2i(0), vec2i(d.page.xy) - 1), 0); return luma(c.rgb) * (c.a - 1.0); }
 @compute @workgroup_size(8, 8)
 fn find(@builtin(global_invocation_id) id: vec3u) {

@@ -1,4 +1,3 @@
-/** The makers' chance and noise in the shader, against their own numbers. */
 import { expect, it } from 'vitest';
 import skin from '../../../../src/makers/made/skin.wgsl?raw';
 import { able, runNative } from './core/native';

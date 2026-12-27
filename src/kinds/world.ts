@@ -1,4 +1,4 @@
-import type { AnyKind } from '../engine/kind';
+import type { AnyKind } from '../engine/things/kind';
 import { alienAnimal } from './alien-animal/world';
 import { animal } from './animal/world';
 import { beechWood } from './beech-wood/world';

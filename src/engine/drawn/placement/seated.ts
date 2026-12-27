@@ -1,13 +1,8 @@
-/**
- * Seats of strokes on any surface: as many as a coat needs at each distance, chosen by size on the screen, the coarse ones among the fine ones. So nothing jumps as
- * the eye comes nearer, and a stroke stays on the stone it was put on. Only the surface and the eye decide; whether it is hidden is asked of the picture later.
- */
 import { seats } from './ground';
 type P3 = readonly [number, number, number];
-export interface SeatView { w: number; h: number; focal: number; eye: P3; /** x, y on the page, depth, distance. */ see(p: P3): readonly [number, number, number, number] }
+export interface SeatView { w: number; h: number; focal: number; eye: P3;   see(p: P3): readonly [number, number, number, number] }
 export interface SeatSkin { roots: { u: number; v: number; size: number; id: number }[]; place(u: number, v: number): P3; normal(p: P3): P3; scale: number; nearest?: number }
 export interface Seated { at: P3; normal: P3; id: number; x: number; y: number; far: number; grown: number }
-/** `perPixel`: strokes a pixel of the page, at most `most` times as many where much happens (`busy` at a page point). */
 export function seated(view: SeatView, skin: SeatSkin, coat: number, perPixel: number, give: (s: Seated) => void, busy: (x: number, y: number) => number = () => 1, most = 1.6) {
   const lg = (x: number) => Math.log(Math.max(x, 1e-30)) / Math.log(4), R = 40, a = view.w / 2 + R, b = view.h / 2 + R, f = view.focal;
   for (const r of skin.roots) { const dens = (z: number, cos: number, k: number) => lg(perPixel * k * (f / z * skin.scale) ** 2 * cos * r.size * r.size);

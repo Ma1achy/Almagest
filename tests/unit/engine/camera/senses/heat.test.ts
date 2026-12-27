@@ -2,15 +2,24 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
+import { compute } from '../../shaders/compute';
 import { radiance } from '../../../../../src/core/light/planck';
-import { GIVES, HEAT_FLOATS, HEAT_NONE, HEAT_UM, heatColour, heatObs, heatRow, heatScale, warmth } from '../../../../../src/engine/camera/senses/heat';
+import { GIVES, HEAT_FLOATS, HEAT_NONE, HEAT_UM, heatColour, heatObs, heatRow, heatScale } from '../../../../../src/engine/camera/senses/heat';
 import { channelBands } from '../../../../../src/makers/galaxy/spectrum/spectra';
 import { makeDefaultObs } from '../../../../../src/session/defaults';
 import { senseOf } from '../../../../../src/ui/drawing/scene-look';
 
 const text = readFileSync('src/engine/volume/light/packed.wgsl', 'utf8') + readFileSync('src/engine/camera/senses/heat.wgsl', 'utf8');
 describe('warmth', () => {
-  it('is read back from the light of a black body', () => { for (const T of [200, 255, 285, 326, 512, 1300]) expect(warmth(radiance(T, HEAT_UM) / radiance(300, HEAT_UM))).toBeCloseTo(T - 273.15, 2); });
+  it('is read back from the light of a black body', () => {
+    const temperaturesK = [200, 255, 285, 326, 512, 1300];
+    const ratios = Float32Array.from(temperaturesK, t => radiance(t, HEAT_UM) / radiance(300, HEAT_UM));
+    const source = text.replace('@binding(0) var<uniform> heat', '@binding(2) var<uniform> heat')
+      .replace('@binding(1) var light', '@binding(3) var light');
+    const run = compute(source, 'result[i] = warmth(given[i]);', 1);
+    const celsius = run(ratios, ratios.length, heatRow(1600, 1000, 1200, [-12, 30]));
+    temperaturesK.forEach((t, i) => expect(celsius[i]).toBeCloseTo(t - 273.15, 2));
+  });
   it('has the old key: near black, violet, orange, pale', () => { expect(heatColour(0).map(v => Math.round(255 * v))).toEqual([6, 5, 22]); expect(heatColour(0.5).map(v => Math.round(255 * v))).toEqual([196, 56, 66]); expect(heatColour(2).map(v => Math.round(255 * v))).toEqual([255, 250, 214]); });
   it('sees all three channels at 10 um, and leaves every other observation alone', () => {
     const o = makeDefaultObs(); expect(heatObs(o)).toBe(o); expect(channelBands(heatObs({ ...o, sense: 'heat' })).flat()).toEqual([[HEAT_UM, 1], [HEAT_UM, 1], [HEAT_UM, 1]]); expect(heatScale({})).toEqual([-12, 30]); expect(heatScale({ senseCold: 40, senseWarm: 2 })).toEqual([40, 41]);

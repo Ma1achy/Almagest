@@ -1,20 +1,16 @@
-/**
- * Random fast ways through a planet, a moon, a wood and a town: does any pass a solid? `node paths.mjs [ways a world] [seed]`
- * The check is separate from the sweep: points along the free part of each way are looked at against every triangle's height and every shape near.
- */
 import { hash4 } from '../../src/makers/land/noise';
 import { world } from '../../src/kinds/planet/land/ground/relief';
 import { landRelief } from './land';
 import { gap } from '../../src/engine/solid/shapes';
 import { Space, TOO_LONG, type Body } from '../../src/engine/solid/space';
-import { add, along, len, mul, sub, unit, type V3 } from '../../src/engine/solid/vec';
+import { add, along, len, mul, sub, unit, type Vector3 } from '../../src/engine/solid/vec';
 import { compass, forest, moon, planet, village } from './worlds';
 
 export function chances(seed: number) { let n = 0; return () => hash4(n++, seed, 17, 91) / 4294967296; }
-const way = (r: () => number): V3 => { const z = 2 * r() - 1, q = Math.sqrt(1 - z * z); let x = 2 * r() - 1, y = 2 * r() - 1; const l = Math.sqrt(x * x + y * y) || 1; x /= l; y /= l; return [q * x, q * y, z]; };
+const way = (r: () => number): Vector3 => { const z = 2 * r() - 1, q = Math.sqrt(1 - z * z); let x = 2 * r() - 1, y = 2 * r() - 1; const l = Math.sqrt(x * x + y * y) || 1; x /= l; y /= l; return [q * x, q * y, z]; };
 
 export interface Tally { ways: number; touched: number; free: number; short: number; through: number; early: number; msEach: number; most: number; what: Record<string, number> }
-export function run(name: string, space: Space, N: number, seed: number, mid?: V3, spread = 40): Tally {
+export function run(name: string, space: Space, N: number, seed: number, mid?: Vector3, spread = 40): Tally {
   const r = chances(seed), R = space.contents.relief.radiusM, t: Tally = { ways: N, touched: 0, free: 0, short: 0, through: 0, early: 0, msEach: 0, most: 0, what: {} };
   let ms = 0;
   for (let n = 0; n < N; n++) {
@@ -30,7 +26,6 @@ export function run(name: string, space: Space, N: number, seed: number, mid?: V
     ms += dt; t.most = Math.max(t.most, dt);
     const end = hit ? len(sub(hit.at, p)) : L;
     if (hit) { t.what[hit.what] = (t.what[hit.what] ?? 0) + 1; if (hit.what === TOO_LONG) t.short++; else { t.touched++; const g = space.nearest(hit.at, b, 1); if (!g || g.gap > 0.01) t.early++; } } else t.free++;
-    // The part of the way near the world, and points on it: a third of them in the last metres.
     const m = -(p[0] * u[0] + p[1] * u[1] + p[2] * u[2]), near = Math.max(0, m - 1.01 * R), far = Math.min(end, m + 1.01 * R), low = Math.min(Math.max(m, 0), end);
     let inside = len(along(p, u, low)) < R + space.contents.relief.least;
     for (let q = 0; q < 24 && !inside && far > near; q++) {
@@ -43,8 +38,7 @@ export function run(name: string, space: Space, N: number, seed: number, mid?: V
   console.log(name.padEnd(8), JSON.stringify(t), JSON.stringify(space.count), 'blocks', space.ground.made, 'tops', space.tops);
   return t;
 }
-/** Is this point in the ground or in a shape? Asks for all shapes about it, and measures nothing along a way. */
-export function solid(space: Space, p: V3): boolean {
+export function solid(space: Space, p: Vector3): boolean {
   const l = len(p), h = l - space.contents.relief.radiusM;
   if (h > space.contents.relief.most + 60) return false;
   if (h < space.ground.height(mul(p, 1 / l)) - 1e-6) return true;
@@ -53,9 +47,8 @@ export function solid(space: Space, p: V3): boolean {
   return hit;
 }
 const mid = unit([0.4, 0.55, 0.5]);
-/** The live renderer's own dry world. */
 export const live = (seed = 4) => ({ relief: landRelief(world({ seed, gravity: 3.71, oldestGyr: 3.85 }, 3.3895e6)) });
-export const WORLDS: [string, () => Space, V3?, number?][] = [['planet', () => new Space(planet())], ['moon', () => new Space(moon())], ['wood', () => new Space(forest()), mid, 120], ['live', () => new Space(live())], ['town', () => new Space(village(9, mid)), mid, 80]];
+export const WORLDS: [string, () => Space, Vector3?, number?][] = [['planet', () => new Space(planet())], ['moon', () => new Space(moon())], ['wood', () => new Space(forest()), mid, 120], ['live', () => new Space(live())], ['town', () => new Space(village(9, mid)), mid, 80]];
 if (typeof process !== 'undefined' && process.argv[1]?.endsWith('paths.mjs')) {
   const N = Number(process.argv[2] ?? 1000), seed = Number(process.argv[3] ?? 1), only = process.argv[4];
   for (const [name, make, at, spread] of WORLDS) if (!only || only === name) run(name, make(), N, seed, at, spread);

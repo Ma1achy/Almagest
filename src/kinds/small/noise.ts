@@ -1,9 +1,8 @@
-/** Chance and noise of the small world: scope.py, matter.py and num.ts of cloud/inner-zoom, a point at a time. The one hash gives the same bits here, in cell.wgsl and in the old programs. */
+// source: cloud/inner-zoom scope.py, matter.py, num.ts
 import { clip } from './numpy';
 
 export function hash(...w: number[]): number { let h = 0x9e3779b9; for (const v of w) { h = Math.imul(h ^ v, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; } h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); return (h ^ (h >>> 13)) >>> 0; }
 export const u01 = (...w: number[]): number => (hash(...w) + 0.5) / 4294967296;
-/** The same for two or three whole numbers, without a list. */
 export function hash3(a: number, b: number, c: number): number {
   let h = Math.imul(0x9e3779b9 ^ a, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
   h = Math.imul(h ^ b, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
@@ -11,7 +10,6 @@ export function hash3(a: number, b: number, c: number): number {
   h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
   return (((h ^ (h >>> 13)) >>> 0) + 0.5) / 4294967296;
 }
-/** Of whole numbers held as doubles, cut towards 0 as NumPy does. */
 export const vhash = (a: number, b: number, c: number): number => hash3(Math.trunc(a), Math.trunc(b), c);
 export function soft(a: number, b: number, x: number): number { const t = clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
 /** Smooth value noise by cell address, -1..1. */
@@ -29,7 +27,6 @@ export function fbm(x: number, y: number, s: number, n = 5, fp = 0): number {
   }
   return v;
 }
-/** Nearest and next seeded point on a unit grid. One place for the answer: read it before the next call. */
 export const near = { d1: 0, d2: 0, I: 0, J: 0, vx: 0, vy: 0 };
 export function cells(x: number, y: number, s: number, jitter = 0.9, hexa = false): typeof near {
   if (hexa) y /= 0.866;

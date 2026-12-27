@@ -1,10 +1,9 @@
-/** A plain development: numbers to colours on a screen, with nothing hidden: dark level off, white of daylight, one curve. */
 import { SUNLIGHT, WAVES, clamp, dex } from './light';
 import { answer, type Gear } from './gear';
 import { darkRate } from './gear';
 import type { Raw } from './expose';
 
-export interface Picture { width: number; height: number; /** 8 bits, red, green, blue. */ rgb: Uint8Array }
+export interface Picture { width: number; height: number;   rgb: Uint8Array }
 const lobe = (x: number, at: number, a: number, b: number) => Math.exp(-.5 * ((x - at) / (x < at ? a : b)) ** 2);
 /** The eye's three curves (Wyman, Sloan and Shirley 2013), for photons. */
 const XYZ = WAVES.map(n => { const k = 550 / n; return [k * (1.056 * lobe(n, 599.8, 37.9, 31) + .362 * lobe(n, 442, 16, 26.7) - .065 * lobe(n, 501.1, 20.4, 26.2)), k * (.821 * lobe(n, 568.8, 46.9, 40.5) + .286 * lobe(n, 530.9, 16.3, 31.1)), k * (1.217 * lobe(n, 437, 11.8, 36) + .681 * lobe(n, 459, 26, 13.8))] as const; });
@@ -15,7 +14,6 @@ function solve3(a: number[][], b: number[]) {
   for (let i = 0; i < 3; i++) { let p = i; for (let j = i + 1; j < 3; j++) if (Math.abs(m[j]![i]!) > Math.abs(m[p]![i]!)) p = j; [m[i], m[p]] = [m[p]!, m[i]!]; for (let j = 0; j < 3; j++) if (j !== i) { const k = m[j]![i]! / m[i]![i]!; for (let q = i; q < 4; q++) m[j]![q]! -= k * m[i]![q]!; } }
   return m.map((r, i) => r[3]! / r[i]!);
 }
-/** From balanced sensor colours to screen colours: least squares over smooth spectra, held so that sunlight stays white. */
 export function colourMatrix(g: Gear): { white: number[]; matrix: number[][] } {
   const a = answer(g), sense = (s: ArrayLike<number>) => a.map(q => q.reduce((t, x, i) => t + x * s[i]!, 0)), white = sense(SUNLIGHT).map(x => 1 / x), white2 = toScreen(SUNLIGHT);
   const set = [...[420, 450, 480, 510, 540, 570, 600, 630].flatMap(c => [40, 90].map(wd => WAVES.map((n, i) => SUNLIGHT[i]! * (.15 + Math.exp(-.5 * ((n - c) / wd) ** 2))))), Array.from(SUNLIGHT)];
@@ -31,13 +29,12 @@ const gamma = (x: number) => x <= .0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) 
 export interface DevelopOptions {
   /** Share of the plain sky taken off, 0 to 1. */ skyOff?: number;
   /** Brightness on the screen of the median pixel, 0 to 1 in light. */ middle?: number;
-  /** How hard faint light is lifted; 1: hardly. */ lift?: number;
-  /** Take out the darkening to the corners, as a flat frame does. */ flat?: (x: number, y: number) => number;
-  /** Do not take the sky's colour for grey. */ keepColour?: boolean;
-  /** Fixed light for white, electrons a second a pixel of green: for pictures to be set side by side. */ whiteAt?: number;
+    lift?: number;
+    flat?: (x: number, y: number) => number;
+    keepColour?: boolean;
+    whiteAt?: number;
   airC?: number;
 }
-/** Colour sensors: each square of four pixels becomes one. */
 export function develop(raw: Raw, o: DevelopOptions = {}): Picture {
   const { gear: g, exposure: e } = raw, s = g.sensor, gain = g.sensor.gains[e.gain ?? 0]!, bayer = s.qe.length === 3, d = bayer ? 2 : 1, w = Math.floor(raw.width / d), h = Math.floor(raw.height / d);
   const dark = darkRate(s, o.airC ?? 10), rate = (x: number, y: number) => ((raw.steps[y * raw.width + x]! - s.offset) * gain.ePerStep / e.seconds - dark) / (o.flat?.(x + raw.x0, y + raw.y0) ?? 1);
@@ -55,6 +52,5 @@ export function develop(raw: Raw, o: DevelopOptions = {}): Picture {
   }
   return { width: w, height: h, rgb };
 }
-/** The numbers as written, 16 bits, rounded: for other programs. */
 export const numbers = (raw: Raw) => Uint16Array.from(raw.steps, x => clamp(Math.round(x), 0, 65535));
 void dex;

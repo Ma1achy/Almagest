@@ -1,19 +1,3 @@
-/**
- * The lens scene as the kernels read it (ADR 0003, 0008): the table of source marks, the curves'
- * table, the warped drawings' instances and the output capacities, laid out once in the model
- * tier from a `LensScene` (./index.ts). WebGPU (src/render/lens.ts) uploads them; the CPU engine
- * (src/fallback/lens.ts) reads them as they are, so both run the same kernels on the same tables.
- *
- * The mark table, in order:
- *   - each source's stipple samples, one mark per sample the source's own culls left (the first
- *     `nStipple[s]` entries of its range; culled ones carry class 255), filled from the source's
- *     projected samples (compute/lens-marks.wgsl, or `fillStippleMarks` on the CPU);
- *   - the drawn cores and nuclear spirals (class 6), one per source mark;
- *   - the anchor of each warped drawing (class 7), whose images the drawing is carried to;
- *   - every point of every curve, resampled in the source plane (class 8);
- *   - the quasar's own position (class 9), whose images are the quasar's.
- * A mark has up to 8 images (slots); a slot makes 0 or more instances of its class.
- */
 import type { Instance } from '../../lines/galaxy/instance';
 import type { InkLayer } from '../layers';
 import { DRAWING_WORDS, type PackedVectors } from '../../lines/vector';
@@ -45,61 +29,44 @@ import type { Params } from '../../lines/params';
 
 const f = Math.fround;
 
-/** The branches the ribbons can hold in all (the rest are dropped). */
 export const LENS_BRANCH_SLOTS = 96;
-/** Repeats the re-spaced pieces of a lensed branch may take (the model's capReps, bounded). */
 export const LENS_CAP_REPS = 8;
-/** Words per curve in the curves' table (LCURVE_LAYOUT of src/render/lens.ts). */
 export const LCURVE_WORDS = 12;
-/** Words per warped drawing's anchor in the table `lvecs`. */
 export const LVEC_WORDS = 2;
-/** Mark classes that are not emitted. */
 export const MarkKind = { vec: 7, curve: 8, quasar: 9, none: 255 } as const;
 
 export interface LensCurveRef {
-  /** its source */
   src: number;
-  /** its marks: first mark index, count */
   firstMark: number;
   n: number;
-  /** its raw branch points, in the kernel's scratch table */
   brawFirst: number;
 }
 
-/** The lens scene's tables. */
 export interface LensLayout {
   L: LensScene;
   /** per source: first stipple mark, samples */
   stippleFirst: number[];
   nStipple: number[];
-  /** index of the first non-stipple mark, and all marks */
   tailFirst: number;
   nMarks: number;
-  /** the non-stipple marks (mark `tailFirst + i` is row i) */
   tail: LensMarks;
   curves: LensCurveRef[];
-  /** CURVE_IN words, per curve */
   curveIn: Uint32Array<ArrayBuffer>;
   curveInF: Float32Array;
   brawPoints: number;
-  /** the longest curve in marks: the compact branch slots' point capacity */
   maxPts: number;
-  /** warped drawings: anchor mark per drawing, k, and the instances' static table */
   vecMark: number[];
   lvecs: Uint32Array<ArrayBuffer>;
   nVec: number;
   quasarMark: number;
   nSlots: number;
   nQSlots: number;
-  /** per class: first instance and capacity */
   cbase: number[];
   ccap: number[];
   totalInstances: number;
-  /** scan blocks over the slots */
   blocks: number;
 }
 
-/** A class's capacity is a multiple of 8 instances (256-byte aligned ranges). */
 const round8 = (n: number) => Math.max(8, Math.ceil(n / 8) * 8);
 
 export function layoutLens(
@@ -164,11 +131,9 @@ export function layoutLens(
     tail.u[o + 9] = r.src;
   });
 
-  // the curves' table
   const curveIn = new Uint32Array(Math.max(1, curves.length) * LCURVE_WORDS);
   const curveInF = new Float32Array(curveIn.buffer);
   let ci = 0;
-  // every stroke's first piece in the pieces table, as `packPieces` lays it out
   const pieceCount = (strokes?.pieces ?? []).map((p) => p?.length ?? 0);
   const firstPiece: number[] = [];
   {
@@ -208,7 +173,6 @@ export function layoutLens(
     lvF[i * LVEC_WORDS + 1] = f(vecK[i] ?? 1);
   });
 
-  // slots and output capacities
   const nSlots = nMarks * MAX_IMAGES;
   const nQSlots = L.quasar ? MAX_IMAGES * QUASAR_SLOTS : 0;
   const dens = L.sources.reduce((a, s) => a + s.dens, 0);
@@ -255,18 +219,13 @@ export function layoutLens(
   };
 }
 
-// ---------------------------------------------------------------------------------------------
-// The warped drawings
 
-/** The lens's drawings as the vector expansion reads them (src/model/vectors.ts). */
 export interface LensVectors {
   D: VectorDesc;
-  /** warped drawings × 8 image slots, then the member galaxies */
   nWarped: number;
   nMembers: number;
 }
 
-/** Slots per instance, as `describeVectors` counts them. */
 function slotsOf(lib: PackedVectors, d: number, warp: number) {
   const o = d * DRAWING_WORDS;
   return {
@@ -325,7 +284,6 @@ export function lensVectors(
     penDot: pen.dot,
     streamKeep: 1,
   };
-  // the static fields of every instance; the kernel writes the warped ones' `w`, `w2` and `pad0`
   const inst = new ArrayBuffer(Math.max(1, rows.length) * 96);
   const fl = new Float32Array(inst);
   const u = new Uint32Array(inst);
@@ -351,7 +309,6 @@ export function lensVectors(
   return { V: { D, nWarped, nMembers: L.members.length }, inst };
 }
 
-/** The view's table of instances: the static one with this view's member galaxies written in. */
 export function lensVectorView(
   V: LensVectors,
   inst: ArrayBuffer,
@@ -396,16 +353,7 @@ export function lensVectorView(
   };
 }
 
-// ---------------------------------------------------------------------------------------------
-// The lensed curves as ribbons
 
-/**
- * The ribbons' model for the lensed branches (src/model/ribbons.ts): `LENS_BRANCH_SLOTS` curves
- * of `maxPts` points each, the slots' points and `n` written by the gather, everything else (the
- * strokes' pieces, the pen, the sheet) the main galaxy's. The textured segments and the pieces
- * are expanded by the line-work's own kernels (compute/ribbons.wgsl `measure`, `expand`,
- * `place_pieces`); a branch shorter than its slot has no segments past its end.
- */
 export function lensRibbonDesc(main: RibbonDesc, maxPts: number): RibbonDesc {
   const nSlots = LENS_BRANCH_SLOTS;
   const curveBuf = new ArrayBuffer(nSlots * 48);
@@ -437,18 +385,12 @@ export function lensRibbonDesc(main: RibbonDesc, maxPts: number): RibbonDesc {
   };
 }
 
-/** The lens's ink layers, grouped by where they go among the galaxy's own (src/render/stipple.ts). */
 export interface LensLayers {
-  /** the lensed curves' textured ribbons (line ink) */
   line: InkLayer[];
-  /** their re-spaced pieces (young ink) */
   pieces: InkLayer[];
-  /** the warped drawings and the member galaxies (line ink) */
   vectors: InkLayer[];
-  /** the dots: old, disc, young */
   dots: InkLayer[];
   knots: InkLayer[];
   stars: InkLayer[];
-  /** the drawn cores (old ink) */
   cores: InkLayer[];
 }

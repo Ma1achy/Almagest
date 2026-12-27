@@ -43,7 +43,6 @@ describe('ISM statistics match the Python harness', () => {
   }
 });
 
-// T0-ref in TS: exact fixtures, statistics to 1 % of their analytic values.
 describe('T0-ref', () => {
   // A sum of single-mode waves, one per shell, with E(k) = k^-beta exactly.
   const n = 128, beta = 2.8;
@@ -72,7 +71,6 @@ describe('T0-ref', () => {
     // Exact lognormal quantiles: sigma_rho = sqrt(exp(sigma_s^2) - 1); b = sigma_rho / Ms.
     const m = 20000, ss = 1, ms = 5;
     const inv = (p: number): number => {
-      // Acklam's inverse normal CDF (relative error < 1.2e-9).
       const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239];
       const b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572];
       const c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];

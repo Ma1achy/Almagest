@@ -1,4 +1,3 @@
-// Time and memory of each question on one core. Bundle with esbuild and run alone on the machine: node --expose-gc time.mjs
 import { addressRow, openCatalogue, NOW, Sky } from '../../../src/universe/catalogue';
 import { ETA_NOW } from '../../../src/universe/time/cosmology';
 import type { Cone, Place, Vec3 } from '../../../src/universe/interface';

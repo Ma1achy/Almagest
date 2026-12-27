@@ -1,4 +1,4 @@
-import type { V3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/light/sunlight';
 import { steps } from '../../../universe/time/clock';
 import type { weatherAt } from './column';
 import type { ClimateMean, WeatherWorld } from '../records';
@@ -28,7 +28,7 @@ function bandExcess(world: WeatherWorld, shares: Shares, band: number, weather: 
       shares.storms[k] = storms = active.value;
     }
     for (let q = 0; q < PLACES; q++) {
-      const lon = 2 * Math.PI * (q + k * SPREAD) / PLACES, dir: V3 = [cosLat * Math.cos(lon), cosLat * Math.sin(lon), sinLat];
+      const lon = 2 * Math.PI * (q + k * SPREAD) / PLACES, dir: Vector3 = [cosLat * Math.cos(lon), cosLat * Math.sin(lon), sinLat];
       const climateSample = shares.climate.sampleAt(dir, moment);
       const now = weather(world, shares.climate, dir, 10, moment, { includeGusts: false, storms, climateSample, rainShare: 1 });
       if (!now.ok) return 1;

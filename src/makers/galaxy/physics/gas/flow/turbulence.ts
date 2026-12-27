@@ -7,7 +7,6 @@ import { STREAM_PHOTO_DUST } from '../../../../../core/stream/names';
 // 0905.1060). The magnetic factor beta / (beta + 1) of Federrath & Klessen
 // 2012 (1209.2856) is left out: The Well MHD_256 at Ms 7 gives sigma_s
 // 1.10 at MA 0.7 and 1.11 at MA 2, where it would predict a factor of 2.
-// The field changes the anisotropy instead (regimeWeight).
 export function logVariance(mach: number, b = p.drivingB) {
   return Math.log1p((b * mach) ** 2);
 }
@@ -23,20 +22,14 @@ export const columnSigma = (mach: number, b = p.drivingB) => Math.sqrt(.11 * log
 export const MACH_CNM = Math.sqrt(3) * 7 / .8;
 export const discSigma = (b = p.drivingB) => columnSigma(MACH_CNM, b) / (LOG_STD * Math.SQRT2);
 
-// Weight of the sub-Alfvenic, field-aligned regime: 1 at MA <= 0.7 and 0 at
-// MA >= 2, the two The Well boxes, with a smooth step in between.
+// source: The Well boxes (MA <= 0.7 and MA >= 2)
 export function regimeWeight(alfvenMach: number) {
   const x = Math.max(0, Math.min(1, (alfvenMach - .7) / 1.3));
   return 1 - x * x * (3 - 2 * x);
 }
-// Length stretch of turbulent structure along the mean field.
 export const fieldStretch = (alfvenMach: number) => 1 + (p.fieldStretch - 1) * regimeWeight(alfvenMach);
 
-// A periodic Gaussian random field with 3D power spectrum k^-slope.
-// Filter independent complex Gaussian Fourier modes, then take the real
-// part of the transform. The shell integral adds two powers of k
-// (Federrath+2010 Fig 14, solenoidal and compressive slopes 1.56 and
-// 2.32, mixed driving proxy 5/3, so slope 11/3).
+// source: Federrath+2010 Fig 14
 export const size = 64;
 export function turbulentCube(slope = 11 / 3) {
   const n = size, count = n ** 3;
@@ -50,8 +43,6 @@ export function turbulentCube(slope = 11 / 3) {
     a[i] = r * Math.cos(theta);
     b[i] = r * Math.sin(theta);
   }
-  // Radix-2 FFT along each axis. Normalisation follows the last pass.
-  // The bit reversal and twiddles are shared by every line.
   const swaps: number[] = [];
   for (let i = 1, j = 0; i < n; i++) {
     let bit = n >> 1;
@@ -89,14 +80,8 @@ export function turbulentCube(slope = 11 / 3) {
   return Uint8Array.from(a, x => Math.round(255 * Math.max(0, Math.min(1, .5 + x / (10 * rms)))));
 }
 
-// Log-density standard deviation of the unit channel: that of the
-// previous level-set sheets, exp(.92 z + 2.65 rim), whose thin rims put
-// texel-scale curves into every slice.
 const LOG_STD = 1.46;
 
-// Preintegrate the *density* (never the logarithm) over dyadic
-// footprints. The four channels bracket the driving amplitude at 0.25 intervals.
-// Linear interpolation preserves the DC term at all Mach numbers.
 export function columnMips(field = turbulentCube()) {
   let level = new Float32Array(field.length * 4);
   for (let c = 0; c < 4; ++c) {
@@ -123,10 +108,5 @@ export function columnMips(field = turbulentCube()) {
   }
 }
 
-// The disc column tile (DESIGN.md R1). A column through a layer thicker
-// than the scale of interest has the 2D spectrum of the 3D field at
-// k_z = 0, k^-11/3 (E(k) ~ k^-8/3; The Well MHD_256 projections measure
-// E(k) slopes of -2.64 +- 0.31). Planar slices of a field with 3D slope
-// 14/3 have that spectrum, so the per-pixel disc column samples this tile.
-// Same seeds, so it shares phases with the stream tile.
+// source: The Well MHD_256 projections (-2.64 +- 0.31)
 export const columnTile = () => columnMips(turbulentCube(14 / 3));

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { soilAt } from '../../../../../src/kinds/planet/land/ground/soil';
 import { bedOf } from '../../../../../src/kinds/small/ground/bed';
+import { sandUnder } from '../../../../../src/kinds/small/ground/index';
 import { address, lay, OLD_BED } from '../../../../../src/kinds/small/sand';
 import { sandIn, sandNamed, smallFrameId } from '../../../../../src/kinds/small/thing';
 import { ladderOf, keyPage } from '../../../../../src/kinds/small/ladder';
@@ -19,6 +20,8 @@ describe('the sand of a place', () => {
     const up: [number, number, number] = [0.4, -0.5, 0.77], l = Math.hypot(...up), d = up.map(x => x / l) as typeof up, soil = soilAt(MARS, R, d)!; expect(soil.of!.reduce((a, [, w]) => a + w, 0)).toBeCloseTo(1, 6);
     const make = (v: typeof up) => sandIn('mars', MARS, R, v, seed => bedOf(soil, seed))!, a = make(d), b = make([d[0] + 2e-9, d[1], d[2]]), c = make([d[0] + 1e-5, d[1], d[2]]);
     expect(b).toEqual(a); expect(c.bed!.seed).not.toBe(a.bed!.seed); expect(sandNamed('mars', MARS, R, a.name!)).toEqual(a); expect(smallFrameId('x', a)).toBe('x/' + a.name); expect(Math.hypot(...a.up.map((x, i) => x - d[i]!)) * R).toBeLessThan(0.3);
+    expect(sandUnder({ id: 'mars', land: MARS, radiusM: R } as never, d, 10, soil)).toEqual(a);
+    expect(sandUnder({ id: 'mars', land: MARS, radiusM: R } as never, d, 10, null)).toBeNull();
     for (const bad of ['sand', 'sand@1.2.3', 'sand@9.0.0.1000.0.0.0.0.0', 'sand@1.0.0.10.0.0.0.0.0']) expect(sandNamed('mars', MARS, R, bad)).toBeNull();
   });
   it('has a way down in every sand, also where quartz is rare', () => {

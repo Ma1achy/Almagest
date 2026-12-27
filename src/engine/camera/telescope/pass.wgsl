@@ -21,9 +21,7 @@ struct Params {
   margin: u32,
   batch: u32,
   initialise: u32,
-  // A wing's kernel may dip below zero where the core overshoots.
   signedWing: u32,
-  // Core weights per band and symmetry orbit (telescope-split.wgsl).
   core: array<vec4f,10>,
 }
 @group(0) @binding(0) var<uniform> cfg: Params;
@@ -35,9 +33,6 @@ struct Params {
 
 @group(0) @binding(8) var<storage, read_write> acc: array<vec2<f32>>;
 
-// With stationary optics the supplementary fragment shader only clamps
-// foreground flux. Fold that into isolation and avoid an rgba32float round trip.
-// Binding 4 reads the raster here, before any transfer coefficients are needed.
 @compute @workgroup_size(8,8)
 fn isolateRaster(@builtin(global_invocation_id) id: vec3<u32>) {
   if (any(id.xy >= cfg.size)) { return; }
@@ -54,8 +49,6 @@ fn saveFilter(p:u32, rgb:vec3<f32>) {
   acc[2u*p+1u] = vec2<f32>(prior.z+rgb.z,0);
 }
 
-// Meter the complete scene, but take each additional filter out of it
-// before the primary convolution so the line flux reaches the detector once.
 @compute @workgroup_size(8,8)
 fn separate(@builtin(global_invocation_id) id: vec3<u32>) {
   if (any(id.xy >= cfg.size)) { return; }
@@ -63,8 +56,6 @@ fn separate(@builtin(global_invocation_id) id: vec3<u32>) {
   let i = id.y*cfg.stride+id.x;
   let pixel = sceneAt(i);
   let rgb = pixel.xyz;
-  // The isolation buffer is bound only during separation. FFT dispatches
-  // use this storage slot for spectral sums to stay within eight bindings.
   if (cfg.layer < cfg.layers) {
     saveFilter(p,rgb);
   } else {
@@ -74,36 +65,25 @@ fn separate(@builtin(global_invocation_id) id: vec3<u32>) {
   }
 }
 
-// WebKit cannot translate a float compare-and-swap loop. Accumulate unsigned
-// Q64.32 nMgy in three words per band, so the brightest stars in the sky
-// (well past magnitude -20 in one pixel) keep their exact flux for
-// saturation and bleed instead of overflowing.
 @group(0) @binding(9) var<storage, read_write> deposits: array<atomic<u32>>;
 const unit = 4294967296.0f;
 const DEPOSIT_WORDS = 9u;
 
-// Bit test rather than a float compare: fast-math compilers may fold isnan away.
 fn finite(v: f32) -> bool { return (bitcast<u32>(v) & 0x7f800000u) != 0x7f800000u; }
-// Flux is finite and non-negative; anything else carries none.
 fn flux(v: f32) -> f32 { return select(0.0, v, finite(v) && v > 0.0); }
 
 fn flux3(v: vec3f) -> vec3f { return vec3f(flux(v.x),flux(v.y),flux(v.z)); }
 
 fn addFlux(pixel: u32, band: u32, amount: f32) {
-  // Non-finite or negative flux has no physical value. Drop it; never let one
-  // bad sample reach the PSF convolution, which would spread it over a tile.
   if (!finite(amount) || !(amount > 0.0)) { return; }
   var top = floor(amount / unit);
   var rest = amount - top*unit;
   if (rest >= unit) { top += 1.0; rest -= unit; }
   let whole = floor(rest);
   let hi = u32(whole);
-  // 4294967040 is the largest f32 below 2^32; clamp before converting.
   let lo = u32(min(round((rest-whole)*unit), 4294967040.0));
   let i = pixel + 3u*band;
   let old = atomicAdd(&deposits[i],lo);
-  // Each wrap belongs to exactly one invocation. The next dispatch sees
-  // all words complete, so the adds need no common critical section.
   let carry = select(0u,1u,old > 0xffffffffu-lo);
   let increment = hi+carry;
   var carry2 = 0u;
@@ -115,8 +95,6 @@ fn addFlux(pixel: u32, band: u32, amount: f32) {
   if (upper != 0u) { atomicAdd(&deposits[i+2u],upper); }
 }
 
-// A star's light is laid at its true place by a cubic B-spline, as the raster lays its points (tile-radiative-raster.wgsl): round,
-// and as wide at every place within a pixel. Shares of the four nearest pixels alone made squares, which grew and shrank as a star
 // moved. What falls off the picture's edge is given to the edge. The point list is disjoint from the scene. Depositing once gives Kcore*(D+P) + Kwings*(D+P) in one FFT.
 @compute @workgroup_size(64)
 fn deposit(@builtin(global_invocation_id) id: vec3<u32>) {
@@ -127,7 +105,6 @@ fn deposit(@builtin(global_invocation_id) id: vec3<u32>) {
   let first = vec2<i32>(floor(p));
   let f = p - floor(p);
   let g = 1.0 - f;
-  // Shares of the pixels at -1, 0, 1 and 2; they sum to one.
   let shares = array<vec2f,4>(g*g*g/6.0, (4.0-6.0*f*f+3.0*f*f*f)/6.0, (4.0-6.0*g*g+3.0*g*g*g)/6.0, f*f*f/6.0);
   for (var y=0; y<4; y++) {
     for (var x=0; x<4; x++) {
@@ -170,7 +147,6 @@ fn prefix(p: vec2<u32>, channel: u32) -> f32 {
   return sums[(channel*side+p.y)*side+p.x];
 }
 
-// All three bands of one source pixel, read once.
 fn source3(p: vec2<i32>) -> vec3<f32> {
   if (any(p < vec2<i32>(0)) || any(p >= vec2<i32>(cfg.size))) { return vec3<f32>(0); }
   let r = i32(cfg.radius);
@@ -190,12 +166,9 @@ fn source3(p: vec2<i32>) -> vec3<f32> {
   return sceneFlux(vec2u(p)) / mass;
 }
 
-// The FFT length is fixed for the lifetime of a transfer plan. Specialise
-// shared storage and the radix-4 loops at pipeline creation.
 override N: u32 = 1024u;
 override LANES: u32 = 256u;
 var<workgroup> line: array<vec2<f32>,N>;
-// A second line: three real bands go through two complex transforms.
 var<workgroup> line2: array<vec2<f32>,N>;
 
 fn product(a: vec2<f32>, b: vec2<f32>) -> vec2<f32> {
@@ -206,8 +179,6 @@ fn reversed(i: u32) -> u32 {
   return reverseBits(i) >> (32u-firstTrailingBit(N));
 }
 
-// Fuse pairs of radix-2 stages in registers. Retaining the original input
-// permutation and twiddles keeps the rounding order without a second line.
 fn rotate(v: vec2<f32>, k: u32, inverse: bool) -> vec2<f32> {
   let w = roots[k];
   return product(v,vec2<f32>(w.x,select(w.y,-w.y,inverse)));
@@ -246,9 +217,6 @@ fn fft(lane: u32, inverse: bool) {
   workgroupBarrier();
 }
 
-// Stockham autosort on short lines. At 512 and above the extra barrier
-// costs more than permutation on load, so use disjoint in-place butterflies.
-// Both orderings interleave four subtransforms in groups of h.
 fn rowIndex(x: u32) -> u32 {
   return select(x,reversed(x),N>=512u);
 }
@@ -303,9 +271,6 @@ fn forward(lane: u32, offset: u32) {
   fft(lane,false);
 }
 
-// Stockham columns. Each lane carries eight values. A quartet combines
-// two binary stages, with the original twiddle and addition order.
-// Values are built with array<...>(...) written out: Safari refuses a list built through its alias.
 alias Quad = array<vec2f,4>;
 alias Octet = array<vec2f,8>;
 fn four(v: Quad, k: u32, inv: bool) -> Quad {
@@ -353,8 +318,6 @@ fn middleColumn(i: u32, inv: bool) -> Octet {
 
 @compute @workgroup_size(LANES)
 fn columns(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: vec3<u32>) {
-  // Longer plans retain the in-place radix-4 transform. The two
-  // short sizes factor as (4 or 8) x 8 x 8.
   if (N!=256u && N!=512u) {
     let n = N;
     let offset = base(g)+g.x*n;
@@ -369,7 +332,6 @@ fn columns(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g:
       }
     }
     fft(lane,true);
-    // Only valid overlap-save rows are consumed by finish3.
     let pad = (n-cfg.step)/2u;
     for (var y=pad+lane; y<pad+cfg.step; y+=LANES) { scratch[offset+y] = line[y]; }
     return;
@@ -382,8 +344,6 @@ fn columns(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g:
   for (var t=0u; t<8u; t++) { v[t] = scratch[offset+lane+t*stride]; }
   beginColumn(lane,v,false);
   let spectrum = middleColumn(lane,false);
-  // The last forward and first inverse butterflies own the same bins.
-  // Multiply in registers, without a shared permutation or a global store.
   for (var t=0u; t<8u; t++) {
     v[t] = product(spectrum[t],transfer[kernel+lane+t*stride]);
   }
@@ -397,8 +357,6 @@ fn columns(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g:
 
 fn bandBase(band: u32, y: u32) -> u32 { return (band*cfg.batch+y)*area(); }
 
-// Narrow plans: one group transforms a row of all three bands. Red and
-// green share one complex transform and are separated by symmetry.
 @compute @workgroup_size(LANES)
 fn rows3(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: vec3<u32>) {
   let n = N;
@@ -410,8 +368,6 @@ fn rows3(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: v
     }
     return;
   }
-  // Away from the frame's edges every pixel keeps the whole kernel, so one
-  // mass serves the row. No edge tables and no bounds tests per pixel.
   let r = i32(cfg.radius);
   let y = origin.y+i32(g.x);
   let whole = r>0 && cfg.reserved.x==0u && y>=r && y+r<i32(cfg.size.y) &&
@@ -422,9 +378,6 @@ fn rows3(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: v
     gain = 1./vec3f(prefix(full,0u),prefix(full,1u),prefix(full,2u));
   }
   for (var i=lane; i<N/4u; i+=LANES) {
-    // The first four bit-reversed inputs are separated by half and
-    // quarter lines. Load contiguous quarters and permute only the
-    // butterfly outputs. No shared-memory round trip for stage one.
     let p = vec2i(origin.x+i32(i),y);
     var u: vec4f;
     var v: vec4f;
@@ -442,7 +395,6 @@ fn rows3(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: v
       w = vec4f(source3(p+vec2i(i32(N/4u),0)),0);
       t = vec4f(source3(p+vec2i(i32(3u*N/4u),0)),0);
     }
-    // Stockham writes consecutive butterflies. Longer lines use bit reversal.
     let a = select(4u*i,reversed(i),N>=512u);
     let odd = twist(w-t,N/4u,false);
     storePair(a,(u+v)+(w+t));
@@ -454,7 +406,6 @@ fn rows3(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: v
   for (var x=lane; x<=n/2u; x+=LANES) {
     let z = line[x];
     let m = line[(n-x)%n];
-    // Z = R + iG with R, G Hermitian: R = (Z + conj Z(-k))/2, G = (Z - conj Z(-k))/2i.
     scratch[bandBase(0u,g.y)+x*n+g.x] = .5*vec2<f32>(z.x+m.x,z.y-m.y);
     scratch[bandBase(1u,g.y)+x*n+g.x] = .5*vec2<f32>(z.y+m.y,m.x-z.x);
     scratch[bandBase(2u,g.y)+x*n+g.x] = line2[x];
@@ -477,11 +428,9 @@ fn tileOrigin(slot: u32) -> vec2u {
   return vec2<u32>(tile%cfg.tiles,tile/cfg.tiles)*cfg.step;
 }
 
-// Leaves one filtered output row of the tile in line and line2.
 fn finishRow(lane: u32, slot: u32, row: u32) {
   let n = N;
   let pad = (n-cfg.step)/2u;
-  // Each band's row is real again: invert red + i green and blue together.
   for (var x=lane; x<=n/2u; x+=LANES) {
     let k = x*n+row+pad;
     let r = scratch[bandBase(0u,slot)+k];
@@ -511,9 +460,6 @@ fn writePixel(p: vec2u, rgb: vec3f) {
   setResult(index,light,p.y*cfg.stride+p.x);
 }
 
-// A smooth PSF is convolved on cells of cfg.step pixels. Sum the flux of
-// each cell: binding 2 holds the coarse scene, cfg.reserved its size and
-// cfg.tiles its row stride. Non-finite or negative pixels carry no flux.
 @compute @workgroup_size(8,8)
 fn decimate(@builtin(global_invocation_id) id: vec3<u32>) {
   if (any(id.xy >= cfg.reserved)) { return; }
@@ -533,9 +479,6 @@ fn decimate(@builtin(global_invocation_id) id: vec3<u32>) {
   setCell(id.y*cfg.tiles+id.x,sum);
 }
 
-// Interpolate the coarse result (binding 5, cfg.tiles cells per row) between
-// cell centres as flux per pixel, extrapolating linearly past the outer
-// centres. A partial cell at the far edge has its own, nearer centre.
 fn cellCentre(c: i32, axis: u32) -> f32 {
   let d = f32(cfg.step);
   return f32(c)*d+.5*min(d,f32(cfg.size[axis])-f32(c)*d);
@@ -574,8 +517,6 @@ fn sceneFlux(p: vec2<u32>) -> vec3<f32> {
   return flux3(sceneAt(p.y*cfg.stride+p.x).xyz);
 }
 
-// Direct jobs reuse the six FFT scheduling words for RGB side/corner
-// weights. Zero weights give an exact copy for diagnostic taps.
 fn pinholeWeights() -> array<vec3f,2> {
   let r = bitcast<vec2<f32>>(vec2u(cfg.step,cfg.tiles));
   let g = bitcast<vec2<f32>>(vec2u(cfg.sourceTiles,cfg.sourceCount));
@@ -591,7 +532,6 @@ fn pinhole(@builtin(global_invocation_id) id: vec3<u32>) {
   let corner = weights[1];
   let centre = sceneFlux(id.xy);
   var value = centre;
-  // Read each neighbour once for all three bands.
   if (any(side > vec3<f32>(0))) {
     for (var y = -1; y <= 1; y++) {
       for (var x = -1; x <= 1; x++) {
@@ -605,8 +545,6 @@ fn pinhole(@builtin(global_invocation_id) id: vec3<u32>) {
   setResult(id.y*cfg.size.x+id.x,value,id.y*cfg.stride+id.x);
 }
 
-// One group finds the brightest optical peak across all filters. Reuse FFT
-// scratch after the last inverse transform so no readback or frame lag is needed.
 var<workgroup> peaks: array<vec2<u32>,256>;
 
 fn opticalPixel(p: u32) -> vec3<f32> {
@@ -634,7 +572,6 @@ fn splitReflection(@builtin(local_invocation_index) lane: u32) {
   var light = vec3<f32>(0);
   var sky = vec3<f32>(0);
   var count = 0.0;
-  // Subtract the local sky so a uniform field cannot manufacture a star.
   for (var y = -5; y <= 5; y++) {
     for (var x = -5; x <= 5; x++) {
       if (max(abs(x),abs(y)) != 5) { continue; }
@@ -650,7 +587,6 @@ fn splitReflection(@builtin(local_invocation_index) lane: u32) {
       let q = centre + vec2<i32>(x,y);
       if (any(q < vec2<i32>(0)) || any(q >= vec2<i32>(cfg.size))) { continue; }
       let i = u32(q.y)*cfg.size.x+u32(q.x);
-      // Effective coating reflectance in the three bands.
       let loss = max(opticalPixel(i)-sky,vec3<f32>(0))*vec3<f32>(sums[0],sums[1],sums[2]);
       light += loss;
       setResult(i,resultAt(i)-loss,u32(q.y)*cfg.stride+u32(q.x));

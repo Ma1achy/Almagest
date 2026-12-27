@@ -1,7 +1,7 @@
-// A magnetic star like the Sun in the body trace (src/kinds/star/sun.ts puts this in, behind star-sun.wgsl). What cloud/stars-look-3 (look.cpp, `photosphere`) does with that surface.
+// source: cloud/stars-look-3 look.cpp (photosphere)
 const SUN_SURFACES = 14u;
 const SUN_ANGLES = 12u;
-const SUN_PX = 6.0;                                // a star with a smaller radius, pixels, stays an even disc
+const SUN_PX = 6.0;
 // Its rows are among the shared tables (tables.wgsl), in the layer `view.sun`: SunRows of sun.ts. Axes on the view axes (w: row of its ball, 1/T of the hottest surface, step of 1/T); SunRow; height of the
 // granules over the lanes, radii; the light, ln by surface and angle over the mean of the star's even disc; the poles, place in radii and G R^2 with its sign.
 const SUN_LIGHT = 9u;
@@ -34,7 +34,6 @@ fn sun_table(kelvin: f32, mu: f32) -> vec3f {
 }
 fn sun_own(v: vec3f) -> vec3f { return vec3f(dot(v, sun_row(0u).xyz), dot(v, sun_row(1u).xyz), dot(v, sun_row(2u).xyz)); }
 fn sun_here(b: Ball) -> bool { return sun_row(0u).w == f32(b.id) && b.radius * view.focal > SUN_PX * max(b.dist - b.radius, 1e-6); }
-// How much of a place burns: two ragged ribbons beside a line, which move apart as the flare dies down. As star_burning of star.wgsl.
 fn sun_burning(n: vec3f, foot: f32) -> f32 {
   var all_of = 0.0;
   for (var i = 0u; i < min(u32(sun_row(SUN_FLARES + 8u).w), 4u); i++) {
@@ -57,7 +56,6 @@ fn sun_light(b: Ball, normal: vec3f, mu: f32) -> vec3f {
   let foot = length(ray) / (view.focal * b.radius);
   var wall = 0.0;
   if (foot < 0.3 * sun.gran && mu < 0.92 && high > 0.0) {
-    // Hills and lanes: where the ray meets the relief. Backwards from the surface, whose place is known best.
     let d = normalize(sun_own(ray));
     let span = sqrt(mu * mu + high * (2.0 + high)) - mu;
     let at = n;
@@ -84,7 +82,6 @@ fn sun_prom(i: u32) -> Prominence {
   let e = sun_row(SUN_LINE + 5u + 3u * i);
   return Prominence(a.xyz, a.w, c.xyz, c.w, e.x, e.y, e.z, 0.0);
 }
-// The Sun through a narrow filter on the red hydrogen line; channels without one show the surface. w: 1 on the disc. m: cross product of the ray and the way to the middle, which holds in the narrowest field.
 fn sun_in_line(b: Ball, d: vec3f, m: vec3f, sin_t: f32, cos_t: f32, pixel: f32) -> vec4f {
   sun_load();
   let l = sun_row(SUN_LINE);
@@ -93,9 +90,7 @@ fn sun_in_line(b: Ball, d: vec3f, m: vec3f, sin_t: f32, cos_t: f32, pixel: f32) 
   let away = b.dist / b.radius;
   let way = sun_own(d);
   let offset = sun_own(cross(b.dir, m) * cos_t - b.dir * sin_t * sin_t) * away;
-  // From no farther than a few radii: from the eye, places would be off by more than a jet is high.
   let back = min(away * cos_t, 3.0);
-  // What a pixel covers grows with the true way to the surface, not with the shortened one.
   let half = sqrt(max(1.0 - sin_t * sin_t * away * away, 0.0));
   let seen = hydrogen_ray(offset - way * back, way, 0.5, pixel * (away * cos_t - half) / max(back - half, 1e-6));
   var light = b.glow * (1.0 - b.albedo / 3.0) * sun_row(SUN_LINE + 2u).rgb * seen.x * share;

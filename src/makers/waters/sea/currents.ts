@@ -1,6 +1,6 @@
 import { eastNorthAt } from '../compass';
 import { clamp, noise, sat, smooth } from '../../land/noise';
-import type { V3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/light/sunlight';
 import type { LiquidRecord } from '../liquids';
 import type { InlandWaterHit } from './level';
 import type { TideReading } from './tides';
@@ -39,7 +39,7 @@ export interface CurrentReading {
   readonly northMS: number;
   readonly upMS: number;
   readonly speedMS: number;
-  readonly vectorBodyMS: V3;
+  readonly vectorBodyMS: Vector3;
   readonly surfaceEastMS: number;
   readonly surfaceNorthMS: number;
   readonly ekmanDepthM: number;
@@ -55,10 +55,10 @@ export const NO_PARTS: CurrentParts = { wind: [0, 0], rounds: [0, 0], deep: [0, 
 const EDDY_MS = 0.09, EDDY_FROM_M = 60, EDDY_FULL_M = 2500;
 
 export function measureStrait(
-  dir: V3,
+  dir: Vector3,
   radiusM: number,
   stillLevelM: number,
-  bedAt: (d: V3) => number,
+  bedAt: (d: Vector3) => number,
 ): { constriction: number; axisEast: number; axisNorth: number } {
   const [east, north] = eastNorthAt(dir);
   const probeDistancesM = [18000, 48000, 110000];
@@ -72,12 +72,12 @@ export function measureStrait(
     for (const distM of probeDistancesM) {
       const ang = distM / Math.max(radiusM, 1e4);
       const c = Math.cos(ang), s = Math.sin(ang);
-      const plus: V3 = [
+      const plus: Vector3 = [
         dir[0] * c + (east[0] * nx + north[0] * ny) * s,
         dir[1] * c + (east[1] * nx + north[1] * ny) * s,
         dir[2] * c + (east[2] * nx + north[2] * ny) * s,
       ];
-      const minus: V3 = [
+      const minus: Vector3 = [
         dir[0] * c - (east[0] * nx + north[0] * ny) * s,
         dir[1] * c - (east[1] * nx + north[1] * ny) * s,
         dir[2] * c - (east[2] * nx + north[2] * ny) * s,
@@ -101,7 +101,7 @@ export function measureStrait(
 }
 
 // source: Ekman 1905 spiral, Stommel 1948 western boundary intensification, thermal wind shear g/(rho f) (k x grad rho), and Manning open-channel profile
-export function currentAt(dir: V3, env: CurrentEnvironment): CurrentReading {
+export function currentAt(dir: Vector3, env: CurrentEnvironment): CurrentReading {
   const [east, north] = eastNorthAt(dir);
   const poleTaper = smooth(0, 0.04, Math.hypot(dir[0], dir[1]));
   if (env.totalDepthM <= 1e-4) {
@@ -133,7 +133,7 @@ export function currentAt(dir: V3, env: CurrentEnvironment): CurrentReading {
     const eastMS = surfE * verticalProfile;
     const northMS = surfN * verticalProfile;
     const speedMS = Math.hypot(eastMS, northMS);
-    const vec: V3 = [
+    const vec: Vector3 = [
       east[0] * eastMS + north[0] * northMS,
       east[1] * eastMS + north[1] * northMS,
       east[2] * eastMS + north[2] * northMS,
@@ -234,8 +234,8 @@ export function currentAt(dir: V3, env: CurrentEnvironment): CurrentReading {
   // source: mesoscale eddy swirl (src/makers/sea/core/src/flow.rs) at the 60 km Rossby deformation scale, as the curl of one stream function, so that what runs into a piece of sea runs out of it.
   const eddyFreq = clamp(env.radiusM / 75000, 8, 240);
   const stepRad = 0.02 / eddyFreq;
-  const stream = (d: V3, way: V3, by: number) => noise((d[0] + way[0] * by) * eddyFreq, (d[1] + way[1] * by) * eddyFreq, (d[2] + way[2] * by) * eddyFreq, env.seed + 760);
-  const slopeAlong = (way: V3) => (stream(dir, way, stepRad) - stream(dir, way, -stepRad)) / (2 * stepRad * eddyFreq);
+  const stream = (d: Vector3, way: Vector3, by: number) => noise((d[0] + way[0] * by) * eddyFreq, (d[1] + way[1] * by) * eddyFreq, (d[2] + way[2] * by) * eddyFreq, env.seed + 760);
+  const slopeAlong = (way: Vector3) => (stream(dir, way, stepRad) - stream(dir, way, -stepRad)) / (2 * stepRad * eddyFreq);
   const deepShare = clamp((env.totalDepthM - EDDY_FROM_M) / (EDDY_FULL_M - EDDY_FROM_M), 0, 1);
   const strengthMS = EDDY_MS * smooth(EDDY_FROM_M, EDDY_FULL_M, env.totalDepthM);
   const strengthPerDepth = EDDY_MS * 6 * deepShare * (1 - deepShare) / (EDDY_FULL_M - EDDY_FROM_M);
@@ -303,7 +303,7 @@ export function currentAt(dir: V3, env: CurrentEnvironment): CurrentReading {
   const frontShare = sat(0.45 * tempFront + 0.45 * saltFront + straitMix);
 
   const speedMS = Math.hypot(eastMS, northMS, upMS);
-  const vectorBodyMS: V3 = [
+  const vectorBodyMS: Vector3 = [
     east[0] * eastMS + north[0] * northMS + dir[0] * upMS,
     east[1] * eastMS + north[1] * northMS + dir[1] * upMS,
     east[2] * eastMS + north[2] * northMS + dir[2] * upMS,

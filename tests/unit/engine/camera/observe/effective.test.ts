@@ -4,8 +4,6 @@ import { REGISTERED_BANDS } from '../../../../../src/makers/galaxy/spectrum/band
 import { effectiveProfile, effectiveValue } from '../../../../../src/engine/camera/observe/effective';
 import { bandKernel } from '../../../../../src/engine/camera/telescope/psf';
 
-// Finite-aperture measurements from the libraries in data/instruments/EFFECTIVE.md.
-// Pixel-centred EE(1), EE(3), outer normalization radius in native pixels.
 const measurements = [
   ['euclid.vis', .55777, .87650, 16],
   ['euclid.nisp.y', .77945, .93209, 16],

@@ -3,15 +3,13 @@
 
 struct Soil { sent: vec3f, inertia: f32, takes: array<vec4f, 2> }   // share sent back in the bands; J m-2 K-1 s-1/2; share of each source's heat it takes
 struct LandBody {
-  axes: array<vec4f, 3>,       // the view's axes on the ground's
+  axes: array<vec4f, 3>,
   pole: vec3f, radius: f32,
-  noon: vec3f, top: f32,       // the first sun's meridian
-  bottom: f32, pixel: f32, levels: u32, shade: f32,   // shade: s a shadow is taken to have lain
-  under: vec3f, above: f32,    // the place under the eye (unit vector) and the eye's height over the sphere
-  texel: f32, surge: f32, width: f32, hot: f32,       // the coarser of the two levels read has texels this many pixels wide, or up to twice that; of a made world (kinds/planet/land/made/index.ts): its light law, and K where its first sun stands overhead, 0 without melt
+  noon: vec3f, top: f32,
+  bottom: f32, pixel: f32, levels: u32, shade: f32,
+  under: vec3f, above: f32,
+  texel: f32, surge: f32, width: f32, hot: f32,
   watts: array<vec4f, 8>,      // W m-2 for each unit of a source's light in the green channel
-  // Where `under` lies: on the faces along each axis (its two coordinates, its part along the axis, that part's sign; 0: too far to the
-  // side to be of use), and on every level's pages for each axis (two page numbers as i32, two rests as f32).
   on: array<vec4f, 3>, cells: array<vec4u, 78>,
   soils: array<Soil, 8>,
   heat: array<array<vec4f, 2>, 2701>,      // K, of each soil on level ground: heat.ts
@@ -19,7 +17,7 @@ struct LandBody {
 }
 struct Lands {
   now: f32, mask: u32, pad0: f32, pad1: f32,   // the store's clock, s; entries of the table less one
-  paint: array<vec4f, 3>,                  // of pages that hold colours and no soils (kinds/planet/land/made/placed.ts): what each of the three gives to the bands
+  paint: array<vec4f, 3>,
   bodies: array<LandBody>,
 }
 // `high` and `steep` hold for the page and all finer ones on it: its highest ground and steepest slope. name: ball 8 bits, face 3, level 5, fifth
@@ -37,17 +35,15 @@ struct Pages { table: array<u32, LAND_TABLE>, heads: array<Head> }   // the tabl
 const LAND_TABLE = 16384u;
 const LAND_PROBES = 16u;
 const LAND_FADE = 0.4;    // s
-const LAND_PAINTED = 255u;   // kinds/planet/land/made/placed.ts PAINTED, and one
+const LAND_PAINTED = 255u;   // source: planet/land/made/placed.ts (PAINTED)
 const LAND_CELLS = 64.0;
-var<private> ground: u32;   // the row of the ground the ray is at
-const LAND_STEPS = 192u;  // the longest of 1260 rays about the skyline, seen from 2 m, took 170
-const LAND_EVEN = 32u;    // steps after which a ray that still grazes the ground takes longer ones: twice as long every 16
+var<private> ground: u32;
+const LAND_STEPS = 192u;  // source: measured max 170 steps over 1260 horizon rays
+const LAND_EVEN = 32u;
 
 fn to_ground(v: vec3f) -> vec3f { return lands.bodies[ground].axes[0].xyz * v.x + lands.bodies[ground].axes[1].xyz * v.y + lands.bodies[ground].axes[2].xyz * v.z; }
 fn to_view(v: vec3f) -> vec3f { return vec3f(dot(lands.bodies[ground].axes[0].xyz, v), dot(lands.bodies[ground].axes[1].xyz, v), dot(lands.bodies[ground].axes[2].xyz, v)); }
 
-// Places on the ground are given as `off`, the way from `under` to the place's unit vector: near the eye it is small and so exact.
-// front: the place's part along the face's axis; du: its face coordinates less those of `under`, where `near`.
 struct FaceSpot { face: u32, uv: vec2f, front: f32, u: vec3f, v: vec3f, w: vec3f, du: vec2f, near: bool }
 fn face_spot(off: vec3f) -> FaceSpot {
   let p = lands.bodies[ground].under + off;
@@ -64,9 +60,7 @@ fn face_spot(off: vec3f) -> FaceSpot {
   let du = (vec2f(off[b], off[c]) - o.xy * way * off[a]) / m[a];
   return FaceSpot(2u * a + select(0u, 1u, p[a] < 0.0), vec2f(p[b], p[c]) / m[a], m[a], u, v, w, du, o.w == way);
 }
-// A place in a page: the page's slot, the node counted from its first, and the layer and corner of its texels.
 struct PageSpot { page: u32, node: vec2f, corner: vec2f, layer: i32, scale: f32, level: u32 }
-// The slot of a page, or none: as PageTable.find.
 fn find_page(name: u32, ij: vec2u) -> u32 {
   var h = (name * 0x9e3779b1u) ^ (ij.x * 0x85ebca6bu) ^ (ij.y * 0xc2b2ae35u);
   h = (h ^ (h >> 15u)) * 0x2c1b3c6du;
@@ -82,7 +76,6 @@ fn find_page(name: u32, ij: vec2u) -> u32 {
   return 0xffffffffu;
 }
 fn page_spot(f: FaceSpot, wanted: u32) -> PageSpot {
-  // Never past the finest: a number that is not one turns into the largest there is, and this would count down from it.
   var level = min(wanted, lands.bodies[ground].levels);
   loop {
     let across = f32(1u << level);
@@ -99,7 +92,6 @@ fn page_spot(f: FaceSpot, wanted: u32) -> PageSpot {
       ij = vec2i(floor(g));
       inside = g - floor(g);
     }
-    // On the last page's far edge, and never off the face.
     let kept = clamp(ij, vec2i(0), vec2i((1 << level) - 1));
     inside = clamp(inside + vec2f(ij - kept), vec2f(0.0), vec2f(1.0));
     let slot = find_page(ground | (f.face << 8u) | (level << 11u), vec2u(kept));
@@ -119,12 +111,9 @@ fn page_shown(s: PageSpot) -> f32 {
 fn read_page(t: texture_2d_array<f32>, s: PageSpot, node: vec2f) -> vec4f {
   return textureSampleLevel(t, land_smooth, (s.corner + node) / 2040.0, s.layer, 0.0);
 }
-// The level whose texel is as wide as this where a face's front is `front`: away from its middle texels grow smaller.
 fn land_level(width: f32, front: f32) -> f32 { return clamp(log2(lands.bodies[ground].radius * front * sqrt(front) / (32.0 * max(width, 1e-9))), 0.0, f32(lands.bodies[ground].levels)); }
-const LAND_UNDER = 6u;   // coarser pages looked through under one that is not all there: they may be new themselves
-// 2, but no compiler can know it: a loop with a number it knows is laid out again as so many copies of what is in it.
+const LAND_UNDER = 6u;
 fn twice() -> u32 { return select(2u, 1u, lands.now < -1e30); }
-// One search of the page table for both levels and for all that lies under a page: a compiler makes that search anew at each place that calls it.
 fn land_h(off: vec3f, level: f32) -> f32 { return height_on(face_spot(off), level, PageSpot(), 0xffffffffu); }
 fn height_on(f: FaceSpot, level: f32, known: PageSpot, at: u32) -> f32 {
   let l = u32(level);
@@ -149,19 +138,14 @@ fn height_on(f: FaceSpot, level: f32, known: PageSpot, at: u32) -> f32 {
   return mix(both.x, both.y, t);
 }
 
-// cover: of the pixel; at: unit vector from the centre, view axes; off: the same place on the ground's axes, from `under`; far: from the eye
 struct LandHit { cover: f32, at: vec3f, h: f32, level: f32, off: vec3f, far: f32 }
 
-// A ray about a sphere: places `base + d v`; the square of their distance from the centre is R^2 + c.x + c.y v + v^2; `far` from the eye to v = 0.
-// Counted from the eye when that is near the ground, else from the ray's lowest point: either way small numbers are not lost in large ones.
 struct Path { base: vec3f, far: f32, c: vec2f, first: f32, last: f32 }
 fn path_height(q: Path, v: f32) -> f32 { let e = q.c.x + v * (q.c.y + v); return e / (sqrt(lands.bodies[ground].radius * lands.bodies[ground].radius + e) + lands.bodies[ground].radius); }
-// Where the ray goes down through (side -1) or up through (1) this height; `none` if it does not.
 fn path_at(q: Path, h: f32, side: f32, none: f32) -> f32 {
   let rise = h * (2.0 * lands.bodies[ground].radius + h);
   let e = 0.25 * q.c.y * q.c.y - q.c.x + rise;
   if (e < 0.0) { return none; }
-  // Without taking two like numbers from each other.
   let half = -0.5 * q.c.y;
   let root = sqrt(e);
   if (side * half < 0.0) { return (q.c.x - rise) / (half - side * root); }
@@ -170,16 +154,13 @@ fn path_at(q: Path, h: f32, side: f32, none: f32) -> f32 {
 // The place at `v` of a ray whose height there is `a`, from `under`. `way`: the ray on the ground's axes; `base`: where v = 0, from the centre.
 fn ray_off(near_by: bool, base: vec3f, way: vec3f, v: f32, a: f32) -> vec3f {
   let n = lands.bodies[ground].under;
-  // From the eye, without taking two like numbers from each other.
   if (near_by) { return (n * (lands.bodies[ground].above - a) + way * v) / (lands.bodies[ground].radius + a); }
   return normalize(base + way * v) - n;
 }
-// How far from here (r from the centre) the ray leaves the page it is on.
 fn page_end(f: FaceSpot, s: PageSpot, r: f32, d: vec3f) -> f32 {
   let side = s.node / LAND_CELLS;
   let edge = f.uv + (vec2f(1.0) - side) * 64.0 / s.scale;
   let back = f.uv - side * 64.0 / s.scale;
-  // Outward speeds over the planes through the centre and the page's four sides, and the ways to them.
   let ahead = vec2f(dot(d, f.u), dot(d, f.v)) - edge * dot(d, f.w);
   let behind = back * dot(d, f.w) - vec2f(dot(d, f.u), dot(d, f.v));
   let k = f.front * r * 64.0 / s.scale;
@@ -188,20 +169,16 @@ fn page_end(f: FaceSpot, s: PageSpot, r: f32, d: vec3f) -> f32 {
   return min(min(far.x, far.y), min(near.x, near.y));
 }
 
-// Where a ray meets the ground. `low`: from the centre of the sphere to the ray's lowest point; `far`: from the eye to that;
-// `power`: square of the eye's distance from the centre less the radius squared; half2: the radius squared less the square of |low|; `thin`: taken off the cover at the edge.
 fn land_hit(low: vec3f, d: vec3f, far: f32, power: f32, half2: f32, thin: f32) -> LandHit {
   let R = lands.bodies[ground].radius;
   let near_by = power < R * R;
   var q = Path(select(low, low - d * far, near_by), select(far, 0.0, near_by), select(vec2f(-half2, 0.0), vec2f(power, -2.0 * far), near_by), 0.0, 0.0);
   let begin = select(-far, 0.0, near_by);
-  // Half a pixel and more above the highest ground, for the edge.
   let top = max(lands.bodies[ground].top, max(far, 0.0) * lands.bodies[ground].pixel);
   let lowest = -0.5 * q.c.y;
   q.last = path_at(q, top, 1.0, -1e30);
   if (q.last <= begin) { return LandHit(); }
   q.first = max(path_at(q, top, -1.0, begin), begin);
-  // The lowest point is never stepped over: there the edge of a round body is.
   let base = to_ground(q.base);
   let way = to_ground(d);
   var v = q.first;
@@ -222,10 +199,8 @@ fn land_hit(low: vec3f, d: vec3f, far: f32, power: f32, half2: f32, thin: f32) -
     let s = page_spot(f, page_level);
     let high = pages.heads[s.page].high;
     let end = v + page_end(f, s, lands.bodies[ground].radius + a, way) + 0.25 * px;
-    // Above all of this page: on to its end, or to where the ray comes down to its highest ground. A pixel to spare, for the edge.
     if (a > high + px) {
       let down = path_at(q, high + 0.99 * px, -1.0, 1e30);
-      // Already there: 32 bits may hold the place it lands on a hair too high. It creeps on; to the page's end would be through the ground.
       let there = down <= v && v < lowest;
       let on = max(select(select(end, min(end, down), down > v), v, there), v + 0.25 * longer * px);
       v = select(on, lowest, v < lowest && on > lowest);
@@ -241,7 +216,6 @@ fn land_hit(low: vec3f, d: vec3f, far: f32, power: f32, half2: f32, thin: f32) -
       if (!found) {
         found = true;
         var y = select(v, mix(before.x, v, before.y / (before.y - gap)), before.y > 0.0);
-        // Once more from there, with the height it has.
         let there = land_h(ray_off(near_by, base, way, y, path_height(q, y)), level);
         let down = path_at(q, there, -1.0, 1e30);
         if (down > before.x && down < v) { y = down; }
@@ -289,7 +263,6 @@ fn painted_soil(way: u32) -> u32 {
     case 12u: { soil = 0u; }
     default: {}
   }
-  // A dry world's list has neither leaves nor snow.
   return select(3u, soil, any(lands.bodies[ground].soils[soil].sent > vec3f(0.0)));
 }
 fn lie_on(o: ptr<function, Lie>, f: FaceSpot, s: PageSpot, w: f32) {
@@ -314,12 +287,10 @@ fn lie_on(o: ptr<function, Lie>, f: FaceSpot, s: PageSpot, w: f32) {
   let share = read_page(land_share, s, s.node);
   let fifth = state.w;
   let rest = max(1.0 - fifth - dot(share, vec4f(1.0)), 0.0);
-  // On a painted page of any other land: the share that trees hide.
   if (made || painted) { (*o).closed += w * select(state.y, state.w, painted); }
   if (painted) {
     let c = share.rgb * share.rgb;
     (*o).sent += w * (c.r * lands.paint[0].rgb + c.g * lands.paint[1].rgb + c.b * lands.paint[2].rgb);
-    // What lies there gives its grain and its heat; where nobody says, it is loose soil.
     (*o).soils[painted_soil(u32(textureLoad(land_share, vec2i(s.corner + s.node), s.layer, 0).w * 255.0 + 0.5) >> 4u)] += w;
     (*o).strewn += w * cover * cover;
     if (hot < 0.0) { (*o).lamp += w * vec2f(state.y + (share.w - 0.50196) / 255.0 * step(0.002, state.y), cover.w); (*o).gloss += w * cover.zy; }
@@ -338,7 +309,6 @@ fn lie_on(o: ptr<function, Lie>, f: FaceSpot, s: PageSpot, w: f32) {
   }
   if (!made) { (*o).strewn += w * cover * cover; }
 }
-// What lies at a place: gradient of the height (ground axes), and its substances mixed by the area they cover, which is right in every band.
 fn land_lie(off: vec3f, level: f32) -> Lie {
   let f = face_spot(off);
   var o = Lie();
@@ -362,8 +332,7 @@ fn land_lie(off: vec3f, level: f32) -> Lie {
 }
 
 const EDGE_GROWS = 1.15;
-const EDGE_FAR = 96u;   // steps from the finest texel to 0.3 of the radius: 76
-// Sine of the height at which the ground at distance D along `way` stands, seen from height h at p.
+const EDGE_FAR = 96u;
 fn edge_from(p: vec3f, off: vec3f, way: vec3f, h: f32, D: f32, level: f32) -> f32 {
   let a = D / lands.bodies[ground].radius;
   let c = 2.0 * sin(0.5 * a) * sin(0.5 * a);
@@ -371,10 +340,8 @@ fn edge_from(p: vec3f, off: vec3f, way: vec3f, h: f32, D: f32, level: f32) -> f3
   let rise = (q - h) - (lands.bodies[ground].radius + q) * c;
   return rise / length(vec2f(rise, (lands.bodies[ground].radius + q) * sin(a)));
 }
-// How high the ground stands towards a sun, as the sine of its angle above the level: marched, so a ridge can cut a sun's disc.
 fn land_edge(p: vec3f, off: vec3f, h: f32, sun: vec3f, slope: vec3f, level: f32) -> f32 {
   let up = dot(sun, p);
-  // Below what the highest ground of this world can see past the round of it, a sun is gone.
   if (up < -1.02 * sqrt(2.0 * lands.bodies[ground].top / lands.bodies[ground].radius)) { return 1.0; }
   if (up > 0.7) { return -1.0; }
   let way = normalize(sun - p * up);
@@ -383,12 +350,10 @@ fn land_edge(p: vec3f, off: vec3f, h: f32, sun: vec3f, slope: vec3f, level: f32)
   let R = lands.bodies[ground].radius;
   let front = face_spot(off).front;
   let texel = R * front * sqrt(front) / (32.0 * exp2(level));
-  // First by steps that grow with the distance, on ground averaged as widely; then closely about the highest found.
   var best = 0.0;
   var D = texel;
   for (var i = 0u; i < EDGE_FAR && D < 0.3 * R; i++) {
     if (i > 0u) { D *= EDGE_GROWS; }
-    // As far as the highest ground could still stand above what is found.
     let a = D / R;
     if ((lands.bodies[ground].top - h) - (R + lands.bodies[ground].top) * 2.0 * sin(0.5 * a) * sin(0.5 * a) < top * D) { break; }
     let e = edge_from(p, off, way, h, D, min(level, land_level(0.5 * (EDGE_GROWS - 1.0) * D, front)));
@@ -418,8 +383,7 @@ fn land_law(n: vec3f, l: vec3f, v: vec3f, spread: f32) -> f32 {
   return nl * (1.0 - 0.5 * spread / (spread + 0.33)) + 0.45 * spread / (spread + 0.09) * select(s * nl, s * nl / max(nl, nv), s > 0.0);
 }
 
-// The light laws of the old worlds (cloud/planet-land-2, makers/land/planet-surfaces/materials.ts), line by line. Hapke's for soil: `w` single scattering, backward lobe, surge and
-// its width; `P`: the part that hangs on the phase angle alone. Radiance over what falls on a face turned to the light, times pi.
+// source: cloud/planet-land-2 planet-surfaces/materials.ts (Hapke)
 fn hapke_part(w: vec3f, mu0: f32, mu: f32, P: f32) -> vec3f {
   let g = sqrt(vec3f(1.0) - w);
   let h0 = (1.0 + 2.0 * mu0) / (vec3f(1.0) + 2.0 * mu0 * g);
@@ -433,7 +397,6 @@ fn hapke_phase(g: f32, surge: f32, width: f32) -> f32 {
   let P = (1.0 + c) / 2.0 * (1.0 - b * b) / pow(1.0 - 2.0 * b * cg + b * b, 1.5) + (1.0 - c) / 2.0 * (1.0 - b * b) / pow(1.0 + 2.0 * b * cg + b * b, 1.5);
   return (1.0 + surge / (1.0 + tan(min(g, 3.1) / 2.0) / width)) * P;
 }
-// The single scattering that sends back `r` seen straight on under a light 30 degrees off, by halving.
 fn hapke_w(r: vec3f) -> vec3f {
   let P = hapke_phase(0.5236, 1.6, 0.06);
   var a = vec3f(0.0);
@@ -446,7 +409,7 @@ fn hapke_w(r: vec3f) -> vec3f {
   }
   return (a + b) / 2.0;
 }
-// Airless soil underfoot as the old ground has it (cloud/ground-real, draw.rs, way 1): shadows hide behind their own grains when the star is at one's back. Radiance over what falls on a face turned to the light, times pi.
+// source: cloud/ground-real draw.rs (way 1)
 fn land_airless(n: vec3f, l: vec3f, v: vec3f, sent: vec3f) -> vec3f {
   let nl = dot(n, l);
   if (nl <= 0.0) { return vec3f(0.0); }
@@ -466,7 +429,6 @@ fn slopes_hide(mu: f32, sigma: f32) -> f32 {
   let a = max(mu, 1e-4) / (sigma * 1.41421356 * sqrt(1.0 - min(mu * mu, 0.99999)));
   return select((1.0 - 1.259 * a + 0.396 * a * a) / (3.535 * a + 2.181 * a * a), 0.0, a > 1.6);
 }
-// Mean over slopes too small to draw, nine of them, each by the area it shows. `w`: hapke_w of the soil; a width below 0 is plain matte, and then what it sends back.
 fn made_law(n: vec3f, l: vec3f, v: vec3f, sigma2: f32, w: vec3f, surge: f32, width: f32) -> vec3f {
   if (width < -1.5) { return w * land_law(n, l, v, surge); }
   let ml = dot(n, l);
@@ -507,9 +469,7 @@ fn made_law(n: vec3f, l: vec3f, v: vec3f, sigma2: f32, w: vec3f, surge: f32, wid
   return sum / seen / (1.0 + slopes_hide(max(ml, 0.01), s));
 }
 
-// Broad-band emissivity of basalt, 0.95 crusted to 0.80 molten (makers/land/planet-lava/thermal.ts).
 fn melt_shines(kelvin: f32) -> f32 { return 0.95 - 0.15 * clamp((kelvin - 1000.0) / 443.0, 0.0, 1.0); }
-// What a soil sends out by its heat: radiance in the bands, and its share of a black body's whole heat.
 fn glow_at(soil: u32, kelvin: f32) -> vec4f {
   let x = clamp(log(max(kelvin, 20.0) / 20.0) / log(200.0) * 63.0, 0.0, 62.999);
   let g = mix(lands.bodies[ground].glow[soil][u32(x)], lands.bodies[ground].glow[soil][u32(x) + 1u], fract(x));
@@ -530,33 +490,28 @@ fn level_heat(at: Places, soil: u32) -> f32 {
   return mix(mix(lands.bodies[ground].heat[o][v][c], lands.bodies[ground].heat[o + 1u][v][c], at.f.x), mix(lands.bodies[ground].heat[o + 73u][v][c], lands.bodies[ground].heat[o + 74u][v][c], at.f.x), at.f.y);
 }
 
-// Fresh lava glass sends the sky on: the way to it (view axes) and the share. The trace takes the sky there.
 var<private> land_gloss: vec4f;
 
-// Radiance the ground sends to the eye.
 fn land_light(hit: LandHit, body: u32, d: vec3f) -> vec3f {
   let p = to_ground(hit.at);
   let lie = land_lie(hit.off, hit.level);
   let n = normalize(p - lie.slope);
   let n_view = to_view(n);
   let n_seen = to_view(normalize(p - lie.slope - lie.grain));
-  // Loose pieces too small to draw stand up as well: they roughen the ground they lie on.
   let spread = min(0.5 * lie.spread + 0.5 * dot(lie.strewn, vec4f(1.0)), 0.6);
-  // A made world has its own law, and light from the ground round it (planet-surfaces/render.ts, shade).
   let own = lands.bodies[ground].width != 0.0;
   let near = select(vec2f(0.6, 0.5), vec2f(0.55, 1.0), lands.bodies[ground].width < -1.5);
   var soil = lie.sent;
   if (lands.bodies[ground].width > 0.0) { soil = hapke_w(clamp(lie.sent, vec3f(0.0), vec3f(0.999))); }
   var made = vec3f(0.0);
-  var shine = vec3f(0.0);    // of each sun in fresh lava glass
-  var even = vec3f(0.0);     // what falls on level ground with nothing in the way
-  var glint = vec3f(0.0);    // of the star in still melt
+  var shine = vec3f(0.0);
+  var even = vec3f(0.0);
+  var glint = vec3f(0.0);
   var lit = vec3f(0.0);
   var watts: array<vec2f, 8>;   // of each source: what falls here, and what would with nothing in the way
-  // What the land about it hides of the sky and gives on (land-about.wgsl); a made world has its own.
   var about = About();
-  var free: array<vec3f, ABOUT_SUNS>;   // of each sun over the land, on a face turned to it
-  var above = vec3f(0.0);               // of the whole sky on level ground
+  var free: array<vec3f, ABOUT_SUNS>;
+  var above = vec3f(0.0);
   if (!own) {
     var ways: array<vec3f, ABOUT_SUNS>;
     for (var k = 0u; k < min(view.sources, ABOUT_SUNS); k++) { ways[k] = to_ground(sun_way(BodyPoint(body, hit.at, 0.0, hit.h), k)); }
@@ -565,7 +520,6 @@ fn land_light(hit: LandHit, body: u32, d: vec3f) -> vec3f {
   for (var k = 0u; k < min(view.sources, 8u); k++) {
     let sun = to_ground(sun_way(BodyPoint(body, hit.at, 0.0, hit.h), k));
     let edge = land_edge(p, hit.off, hit.h, sun, lie.slope, hit.level);
-    // Its light here, and then as it is over the land, with nothing of the ground in its way: open_.
     var l: Lit;
     var open_ = vec3f(0.0);
     for (var q = 0u; q < twice(); q++) {
@@ -576,7 +530,6 @@ fn land_light(hit: LandHit, body: u32, d: vec3f) -> vec3f {
     var beam = vec3f(1.0);
     if (has_air(body)) {
       beam = air_beam(hit.h, dot(hit.at, l.dir), lands.bodies[ground].radius);
-      // The sky: the part of it that a slope faces, dimmer under a moon's shadow but not under a hill's.
       let sky = open_ * air_sky(hit.h, dot(p, sun));
       if (own) { lit += sky * (1.0 - lie.closed) + lie.closed * lie.sent * (max(dot(p, sun), 0.0) * near.x * beam * open_ + near.y * sky); }
       else { above += sky; }
@@ -608,7 +561,6 @@ fn land_light(hit: LandHit, body: u32, d: vec3f) -> vec3f {
     watts[k] = whole * vec2f(max(dot(n_view, l.dir), 0.0) * l.share.y, max(dot(n, sun), 0.0));
   }
   if (!own) { lit += above * about.sky + about_light(about, free[0], free[1], above); }
-  // Lamps of things and of the camera (mist.wgsl), in the air of this ball or where there is none.
   if (air.mist.z > 0.0 && hit.far < 2.0 && (air.top <= 0.0 || air.body == body)) { lit += lamps_on(d * hit.far * 1000.0, n_view); }
   // #place ground_more
   var sent = lie.sent * (lit / 3.14159265) + made / 3.14159265;
@@ -620,8 +572,6 @@ fn land_light(hit: LandHit, body: u32, d: vec3f) -> vec3f {
     land_gloss = vec4f(r, min(mix(0.5, 0.6, lie.gloss.y), 0.045 + 0.955 * pow(1.0 - min(m, 1.0), 5.0)) * lie.gloss.x * (1.0 - lie.closed) * smoothstep(mix(-0.1, 0.15, lie.gloss.y), mix(0.3, 0.6, lie.gloss.y), dot(r, hit.at)));
     sent += lie.gloss.x * shine;
   }
-  // A world whose rock runs glows by what its own maker says of each place: crust, and melt just laid open (planet-lava, crustT at two seconds) over ground its sun warms.
-  // Worlds of melt and sulphur (planet-lava/scene-globe.ts, strip): rock that shines less the more it melts, and over it clouds of rock, lit by the star and warm themselves.
   if (lands.bodies[ground].hot <= -2.0) {
     let cool = -2.0 - lands.bodies[ground].hot;
     let mv = max(dot(hit.at, -d), 0.12);
@@ -632,7 +582,6 @@ fn land_light(hit: LandHit, body: u32, d: vec3f) -> vec3f {
     let shown = cloud.r * lands.paint[0].rgb + cloud.g * lands.paint[1].rgb + cloud.b * lands.paint[2].rgb;
     return (1.0 - cover) * (sent + glint + melt_shines(own) * glow_at(7u, own).rgb) + cover * (shown * even / 3.14159265 + melt_shines(top) * glow_at(7u, top).rgb);
   }
-  // On a world of planet-geology a skin of a tenth of the open melt's strength (view.rs, lit).
   if (lands.bodies[ground].hot < 0.0) { return sent + select(0.0, 0.12 + 0.88 * lie.melt.y, lie.melt.x > 700.0) * glow_at(7u, lie.melt.x).rgb; }
   if (lands.bodies[ground].hot > 0.0) {
     let up = select(0.0, dot(p, to_ground(sun_way(BodyPoint(body, hit.at, 0.0, hit.h), 0u))), view.sources > 0u);
@@ -651,7 +600,6 @@ fn land_light(hit: LandHit, body: u32, d: vec3f) -> vec3f {
     for (var k = 0u; k < min(view.sources, 8u); k++) { lost += lands.bodies[ground].soils[i].takes[k / 4u][k % 4u] * max(watts[k].y - watts[k].x, 0.0); }
     let gives = glow_at(i, flat_heat).a * 5.670374e-8;
     let lead = 0.886227 * lands.bodies[ground].soils[i].inertia / sqrt(lands.bodies[ground].shade);
-    // What it gives off and what comes up from below, together less by the light lost: by Newton's steps, which close in from above.
     var warm = flat_heat;
     let whole = gives * warm * warm * warm * warm + lead * warm - lost;
     for (var step = 0u; step < 4u && lost > 0.0; step++) {

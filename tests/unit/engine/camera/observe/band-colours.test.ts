@@ -29,7 +29,6 @@ it('adds every band to the picture and keeps a flat source white', () => {
   expect(new Set(mix.flat().map(t => t.bandId)).size).toBe(6);
   const { lut } = compileBandLut(o), without = compileBandLut(custom(leadBands(six), six.slice(0, 5))).lut;
   expect(total(lut, 2)).not.toBeCloseTo(total(without, 2), 6);
-  // What goes through the telescope by itself is never more than the whole, and there are three such layers at most.
   const layers = displaySupplements(o);
   expect(layers.length).toBeLessThanOrEqual(3);
   for (let c = 0; c < 3; c++) expect(layers.reduce((s, l) => s + total(l.lut, c), 0)).toBeLessThan(total(lut, c));
@@ -69,10 +68,8 @@ it('says what is wrong with a palette and does not take it', () => {
 });
 it('shows sunlike starlight white, and leaves the balance of a survey alone', () => {
   const six = PALETTES.cliffs.bands.map(b => ({ ...b })), w = whiteOf(six);
-  // Webb's red channel has the faint end of starlight: it needs several times the blue one's weight.
   expect(w[0] / w[2]).toBeGreaterThan(3); expect(w[0] / w[2]).toBeLessThan(12);
   expect(displayStretch(custom(leadBands(six), six)).displayWeightsRgb).toEqual(w);
-  // In the ideal camera's own bands it is that camera's balance.
   const own = whiteOf([{ band: 'hst.acs.f625w', colour: [1, 0, 0] }, { band: 'hst.acs.f555w', colour: [0, 1, 0] }, { band: 'hst.acs.f475w', colour: [0, 0, 1] }]);
   expect(own[0] / own[1]).toBeCloseTo(.828 / 1.009, 1); expect(own[2] / own[1]).toBeCloseTo(1.291 / 1.009, 1);
   expect(whiteOf([{ band: 'sdss.r', colour: [1, 0, 0] }]).slice(1)).toEqual([1, 1]);

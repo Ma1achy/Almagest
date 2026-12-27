@@ -1,8 +1,3 @@
-/**
- * Changes to a system that came from a seed, small enough for a link: {"B1.orbit.e": 0.2, "B1.name": "Home", "-B2": 1}. A path is a body's, pair's or
- * belt's id and a field; "-id" takes a body away with all that goes round it; "+id" puts one there. The record is made again from the seed and these, so the same link gives
- * the same system everywhere. What a person may turn is listed by `values`, with its unit and bounds.
- */
 import * as det from '../det';
 import { AU, DAY, EARTH_KG, EARTH_M, SUN_KG, SUN_M, bodyOf, pairOf, periodOf, massOf, starsUnder, luminosity, type Body, type StarSystem } from './record';
 import { balance, dwarf } from './bodies';
@@ -10,7 +5,7 @@ import { DISCS, settleHole } from './stars/hole';
 
 export type Edits = Record<string, number | string>;
 export interface UnplacedEdit { path: string; value: number | string; why: string }
-export interface Value { path: string; name: string; unit: string; /** as shown: the record's number over `scale` */ value: number | string; scale: number; range?: [number, number]; /** Steps by ratios. */ log?: boolean }
+export interface Value { path: string; name: string; unit: string;   value: number | string; scale: number; range?: [number, number];   log?: boolean }
 
 // source: share of sunlight a world of each make sends back, as universe/systems/air/planet.ts draws them.
 const REFLECTS = { giant: .34, neptune: .3, cloud: .65, sea: .29, ice: .5, rock: .15, soot: .04, star: 0, hole: 0 } as const;
@@ -58,7 +53,6 @@ function addable(s: StarSystem, id: string, v: unknown): boolean {
   if (belt) return typeof v === 'number' && v > 1e-3 * AU && v < 2e4 * AU && sun(belt[1]!);
   return (id === 'B' || /^B#[1-9]\d*$/.test(id)) && v === 'star' && !s.spec.fed && s.bodies.filter(b => b.kind === 'star').length === 1;
 }
-/** Puts it there as something plain: a rock like the Earth, a moon of its planet, a star half as heavy. All its numbers can be turned afterwards. */
 function add(s: StarSystem, id: string, v: number | string): void {
   const orbit = (a: number, like?: { inc: number; node: number }) => ({ a, e: 0, inc: like?.inc ?? 0, node: like?.node ?? 0, peri: 0, phase: (s.bodies.length + s.belts.length) * .381966 % 1 });
   const body = (b: Partial<Body> & Pick<Body, 'kind' | 'make' | 'mass' | 'radius' | 'name'>): Body => ({ id, about: null, orbit: null, temperature: 0, day: DAY, tilt: 0, lean: 0, turn: 0, locked: false, warmth: 0, air: 0, ...b });
@@ -94,14 +88,12 @@ export function seedValue(from: StarSystem, path: string): number | string | und
 }
 export const withAdds = (from: StarSystem, edits: Edits): StarSystem => applyEdits(from, Object.fromEntries(Object.entries(edits).filter(([k]) => k[0] === '+'))).system;
 
-/** Everything of one body, or of a pair's orbit, that can be changed. */
 export function values(s: StarSystem, id: string): Value[] {
   const b = bodyOf(s, id), p = pairOf(s, id), of = b ?? p;
   if (!of) return [];
   const list = Object.entries(b ? rules(b) : ORBIT).map(([path, [name, unit, scale, lo, hi, log]]): Value => ({ path: `${id}.${path}`, name, unit, scale, range: [lo, hi], log, value: Number(read(of, path) ?? 0) / scale }));
   return b ? [{ path: `${id}.name`, name: 'Name', unit: '', scale: 1, value: b.name }, ...(b.kind === 'star' ? [] : [{ path: `${id}.make`, name: 'Made of', unit: '', scale: 1, value: b.make } as Value]), ...(b.fed ? [{ path: `${id}.fed.disc`, name: 'Disc', unit: '', scale: 1, value: b.fed.disc ?? 'thin' } as Value] : []), ...list] : list;
 }
-/** Is this path and number one that `edited` takes? Links are data from outside. */
 export function allowed(s: StarSystem, path: string, v: unknown): boolean {
   const sign = path[0], id = path.replace(/^-/, '').split('.')[0]!, field = path.slice(id.length + 1), b = bodyOf(s, id);
   if (sign === '-') return (!!b && b.kind !== 'star') || s.belts.some(x => x.id === id);
@@ -148,7 +140,6 @@ export function applyEdits(from: StarSystem, edits: Edits): { system: StarSystem
     if (keys[0] === 'ring' && !of.ring) of.ring = { inner: 1.3 * (of.radius as number), outer: 2.2 * (of.radius as number), depth: .5, ice: .9, seed: s.spec.seed & 65535 };
     const last = keys.pop()!, to = keys.reduce((x, k) => x[k] as Record<string, unknown>, of);
     to[last] = last === 'locked' ? edits[path] === 'yes' : edits[path];
-    // To turn by hand is to turn freely.
     if (last === 'day') of.locked = false;
   }
   let starMassChanged = false;
@@ -180,7 +171,6 @@ export function applyEdits(from: StarSystem, edits: Edits): { system: StarSystem
   return { system: s, unplaced };
 }
 export const edited = (from: StarSystem, edits: Edits): StarSystem => applyEdits(from, edits).system;
-/** Edits from a link: only plain numbers and short words, at most 400 of them. */
 export function readEdits(x: unknown): Edits {
   if (!x || typeof x !== 'object' || Array.isArray(x)) return {};
   return Object.fromEntries(Object.entries(x).filter(([k, v]) => k.length < 48 && (typeof v === 'number' && Number.isFinite(v) || typeof v === 'string' && v.length <= 40)).slice(0, 400)) as Edits;

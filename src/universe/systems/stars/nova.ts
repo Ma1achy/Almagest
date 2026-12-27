@@ -5,7 +5,7 @@ import { draw } from '../../../core/chain';
 /** Years since it was thrown off, m s-1, W in its lines, its seed and its axes as rows on the scene's. */
 export interface ShellLook { years: number; speed: number; power: number; seed: number; axes: number[] }
 export const shellRadius = (s: ShellLook) => s.years * YEAR_S * s.speed;
-/** Light of its lines, W: as the shells of well watched novae a century old have [M, from memory: 1e31 to 1e33 erg/s], falling with the square of its age, as gas that thins cools. */
+// source: ESTIMATE, century-old novae 1e31-1e33 erg/s (from memory), W
 export const shellPower = (years: number) => 1e25 * Math.min(1, (100 / Math.max(years, 20)) ** 2);
 // source: PRIOR: one each time 3e-5 suns have fallen on it.
 const BETWEEN_KG = 3e-5 * 1.98847e30, LONGEST_S = 1e6 * YEAR_S;

@@ -1,14 +1,9 @@
-/**
- * Controllers through the Gamepad API. All pads that are plugged in count as one, so that two people, or a pad and an arcade stick, can share.
- * A browser shows a pad only after a button on it was pressed, and only to a page in front.
- */
 import { PAD } from './inputs';
 import type { Event } from './hands';
 import type { PadMap } from './profile';
 
 export interface PadLike { readonly index: number; readonly id: string; readonly mapping: string; readonly connected: boolean; readonly axes: readonly number[]; readonly buttons: readonly { readonly pressed: boolean; readonly value: number }[]; readonly vibrationActuator?: unknown }
 export type Family = 'letters' | 'shapes' | 'swapped' | 'plain';
-/** What is written on the four right-hand buttons, by maker and model as the browser reports them. Names are data from public USB lists. */
 const KNOWN: readonly { vendor: string; product?: RegExp; family: Family; name: string }[] = [
   { vendor: '054c', product: /^0268$/, family: 'shapes', name: 'DualShock 3' }, { vendor: '054c', product: /^(05c4|09cc|0ba0)$/, family: 'shapes', name: 'DualShock 4' },
   { vendor: '054c', product: /^(0ce6|0df2)$/, family: 'shapes', name: 'DualSense' }, { vendor: '054c', family: 'shapes', name: 'PlayStation pad' },
@@ -17,7 +12,6 @@ const KNOWN: readonly { vendor: string; product?: RegExp; family: Family; name: 
   { vendor: '28de', family: 'letters', name: 'Steam pad' }, { vendor: '18d1', product: /^9400$/, family: 'letters', name: 'Stadia pad' }, { vendor: '046d', family: 'letters', name: 'Logitech pad' }, { vendor: '2dc8', family: 'swapped', name: '8BitDo pad' }, { vendor: '1532', family: 'letters', name: 'Razer pad' }, { vendor: '0f0d', family: 'letters', name: 'Hori pad' }, { vendor: '20d6', family: 'letters', name: 'PowerA pad' }, { vendor: '0e6f', family: 'letters', name: 'PDP pad' },
 ];
 export function identify(id: string): { family: Family; name: string } {
-  // Chromium: `Name (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)`. Firefox and Safari: `054c-0ce6-Name`, there without leading zeros at times.
   const m = /vendor:\s*([0-9a-f]{4})\s+product:\s*([0-9a-f]{4})/i.exec(id) ?? /^\s*([0-9a-f]{1,4})-([0-9a-f]{1,4})-/i.exec(id);
   const vendor = m?.[1]!.toLowerCase().padStart(4, '0'), product = m?.[2]!.toLowerCase().padStart(4, '0');
   const k = vendor && KNOWN.find(k => k.vendor === vendor && (!k.product || k.product.test(product!)));
@@ -29,7 +23,6 @@ export function identify(id: string): { family: Family; name: string } {
 }
 export const usable = (p: PadLike, maps: Record<string, PadMap>) => p.mapping === 'standard' || !!maps[p.id];
 
-/** A direction key that reports as one axis goes round in steps of 2/7 and rests outside -1 to 1. */
 const HAT = 16 / 7;
 function pushed(x: number, on: number, off: number): number {
   if (Math.abs(off) > 1.05) { const d = Math.abs(((x - on) % HAT + 1.5 * HAT) % HAT - HAT / 2); return Math.abs(x) <= 1.05 && d < 0.32 ? 1 : 0; }
@@ -46,12 +39,11 @@ export function standard(p: PadLike, map?: PadMap): { buttons: number[]; axes: n
 const finite = (x: number) => Number.isFinite(x) ? x : 0;
 export class Pads {
   private buttons = new Float64Array(17); private axes = [0, 0, 0, 0]; private here = new Map<number, string>();
-  /** Pads seen now that cannot be used before they are set up. */ strange: PadLike[] = [];
+    strange: PadLike[] = [];
   latest?: PadLike;
   onChange?: (what: 'came' | 'went', p: { id: string; name: string }) => void;
   constructor(private say: (e: Event) => void, private maps: () => Record<string, PadMap>) {}
   get count() { return this.here.size; }
-  /** Once a frame. `list` may have holes. */
   read(list: readonly (PadLike | null)[], at: number): void {
     const now = new Map<number, string>(), b = new Float64Array(17), a = [0, 0, 0, 0]; this.strange = [];
     let lost = false;
@@ -77,14 +69,12 @@ export class Pads {
     for (const [i, s] of [[0, 'ls'], [2, 'rs']] as const) if (a[i] !== this.axes[i] || a[i + 1] !== this.axes[i + 1]) this.say({ at, kind: 'stick', input: `pad:${s}`, x: a[i]!, y: a[i + 1]! });
     this.buttons = b; this.axes = a;
   }
-  /** A short shake, where the browser and the pad can. */
   shake(strength: number, ms: number): void {
     const v = this.latest?.vibrationActuator as { playEffect?: (kind: string, o: object) => Promise<unknown> } | undefined;
-    try { v?.playEffect?.('dual-rumble', { duration: Math.min(ms, 400), strongMagnitude: Math.min(1, strength), weakMagnitude: Math.min(1, strength) }).catch(() => undefined); } catch { /* no shake here */ }
+    try { v?.playEffect?.('dual-rumble', { duration: Math.min(ms, 400), strongMagnitude: Math.min(1, strength), weakMagnitude: Math.min(1, strength) }).catch(() => undefined); } catch {   }
   }
 }
 
-/** The questions of the set-up, in order. */
 export const QUESTIONS: readonly { ask: string; button?: number; axis?: number }[] = [
   { ask: 'Press the lowest of the four right-hand buttons', button: PAD.south }, { ask: 'Press the right one of the four', button: PAD.east }, { ask: 'Press the left one of the four', button: PAD.west }, { ask: 'Press the top one of the four', button: PAD.north },
   { ask: 'Press up on the cross', button: PAD.up }, { ask: 'Press down on the cross', button: PAD.down }, { ask: 'Press left on the cross', button: PAD.left }, { ask: 'Press right on the cross', button: PAD.right },
@@ -92,14 +82,13 @@ export const QUESTIONS: readonly { ask: string; button?: number; axis?: number }
   { ask: 'Press the upper left shoulder', button: PAD.l1 }, { ask: 'Press the upper right shoulder', button: PAD.r1 }, { ask: 'Pull the left trigger', button: PAD.l2 }, { ask: 'Pull the right trigger', button: PAD.r2 },
   { ask: 'Press the small left button in the middle', button: PAD.select }, { ask: 'Press the small right button in the middle', button: PAD.start }, { ask: 'Press the left stick in', button: PAD.l3 }, { ask: 'Press the right stick in', button: PAD.r3 },
 ];
-/** Learns a pad that has its own order, one question at a time. A question left alone for `patience` ms is passed over. */
 export class Learn {
   map: PadMap = { buttons: {}, axes: {} }; n = 0;
   private calm: number[] | undefined; private wait = true; private since?: number;
   constructor(readonly patience = 6000) {}
   get done() { return this.n >= QUESTIONS.length; }
   get question() { return QUESTIONS[this.n]?.ask; }
-  /** Share of the patience used. */ left(at: number) { return this.since === undefined ? 0 : Math.min(1, (at - this.since) / this.patience); }
+    left(at: number) { return this.since === undefined ? 0 : Math.min(1, (at - this.since) / this.patience); }
   private next(at: number) { this.n++; this.wait = true; this.since = at; }
   read(p: PadLike, at: number): void {
     if (this.done) return;

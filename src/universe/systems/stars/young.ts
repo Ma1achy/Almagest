@@ -1,7 +1,3 @@
-/**
- * Stars with the disc in which their planets form, and old ones with belts of debris, as bodies of a system's record. What the disc is made of is the picture's matter
- * (kinds/young-disc/record.ts, belts.ts), under the same names; here stand the star's light and heat, which must be the same (tests/unit/universe/births/scenes.test.ts), and a mass that fits them.
- */
 import { SUN_K, SUN_KG, SUN_M, type Body, type Spec, type StarSystem } from '../record';
 
 /** What it is called, then of its star: light (suns), heat (K), mass (suns, a round number). */

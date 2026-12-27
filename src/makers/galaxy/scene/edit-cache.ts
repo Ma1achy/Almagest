@@ -1,5 +1,3 @@
-// CPU-only history for reversing a slider or returning to a recent scene.
-// Entries are per renderer. Never retain GPU resources or worker contexts.
 export class EditCache<T> {
   private readonly entries = new Map<string, {value: T; bytes: number; usedMs: number}>();
   private used = 0;

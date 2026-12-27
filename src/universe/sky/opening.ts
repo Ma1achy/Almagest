@@ -1,15 +1,9 @@
-/**
- * The first sky of the usual home, shipped with the page (first-sky.bin, made by tools/universe/first-sky.ts): the catalogue's own galaxies, found beforehand
- * by the same search, so that no visitor waits for the bright ones. The catalogue finds them again under the same names, and goes deeper.
- */
 import { ENTRY_BYTES, type FarEntries, type Place, type Vec3 } from '../interface';
 
 /** What was asked for and answered to the end: from home, `half` in radians. */
 export interface FirstLook { axis: Vec3; half: number; magnitude: number }
-export interface FirstSky { /** Where the eye stood. */ from: Place; looks: FirstLook[]; entries: FarEntries }
-/** Bytes a galaxy: its row for the graphics card, its address, name, light by band and magnitude. Times seen and speeds are left out; nothing of the sky reads them. */
+export interface FirstSky {   from: Place; looks: FirstLook[]; entries: FarEntries }
 const ROW = ENTRY_BYTES + 2 + 12 + 12 + 4 + 16 + 4;
-/** Light in 4,000 steps a factor ten, from 0.1 Suns to 10^15: within .03 %. The brightest galaxies there are have a few 10^12 in a band. */
 const LIGHT = 4000, STEP = 1 / 65536;
 
 export function packSky(sky: FirstSky): Uint8Array<ArrayBuffer> {
@@ -21,7 +15,6 @@ export function packSky(sky: FirstSky): Uint8Array<ArrayBuffer> {
     let p = o + ENTRY_BYTES; const a = e.address.subarray(7 * i, 7 * i + 7);
     put(p, a[0]!, 16); p += 2;
     for (let k = 1; k < 7; k++, p += 4) v.setInt32(p, a[k]!, true);
-    // The low word of the name is in the row.
     v.setUint32(p, e.name[2 * i]!, true); p += 4;
     for (let b = 0; b < 8; b++, p += 2) { const x = e.light[8 * i + b]!; put(p, x > 0 ? Math.max(1, Math.round((Math.log10(x) + 1) * LIGHT)) : 0, 'u16'); }
     v.setFloat32(p, e.rank[i]!, true);
@@ -34,7 +27,6 @@ export function unpackSky(bytes: Uint8Array): FirstSky {
   const gpu = new ArrayBuffer(n * ENTRY_BYTES), rows = new Uint8Array(gpu), e: FarEntries = { count: n, missing: 0, gpu, name: new Uint32Array(2 * n), light: new Float32Array(8 * n), rank: new Float32Array(n), eta: new Float64Array(n), address: new Int32Array(7 * n), offset: new Float64Array(3 * n), velocity: new Float32Array(3 * n) };
   for (let i = 0, o = 4 + long; i < n; i++, o += rowBytes) {
     rows.set(bytes.subarray(o, o + ENTRY_BYTES), i * ENTRY_BYTES);
-    // Its place in the cell, from the cell's low edge in the row, from its middle in the list (interface.ts).
     for (let a = 0; a < 3; a++) e.offset[3 * i + a] = (v.getUint16(o + 12 + 2 * a, true) + 0.5) * STEP - 0.5;
     let p = o + ENTRY_BYTES;
     e.address[7 * i] = v.getInt16(p, true); p += 2;
@@ -45,7 +37,6 @@ export function unpackSky(bytes: Uint8Array): FirstSky {
   }
   return { from, looks, entries: e };
 }
-/** The shipped file; asked for when the universe opens, not at the page's start. */
 export async function firstSky(): Promise<FirstSky> {
   const r = await fetch(new URL('./opening.bin', import.meta.url));
   if (!r.ok) throw new Error(`The first sky did not come: ${r.status}`);

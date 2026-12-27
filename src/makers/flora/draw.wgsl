@@ -1,10 +1,7 @@
-// Corners of growing things, packed by pack.ts. Every kind that takes this in has its own copy: nothing is shared at run time.
-// mid: the middle of the small mesh it belongs to.
 struct Grown { p: vec3f, n: vec3f, four: vec4f, tone: f32, lit: f32, mid: vec3f }
 fn flora_corner(o: u32) -> Grown {
   return Grown(vec3f(bitcast<f32>(pool[o]), bitcast<f32>(pool[o + 1u]), bitcast<f32>(pool[o + 2u])), unfolded(unpack2x16snorm(pool[o + 3u])), unpack4x8unorm(pool[o + 4u]), 0.5, 1.0, vec3f(0.0));
 }
-// Corner v of bunch `bunch` in what `bunches` made at `made`.
 fn flora_bunch(made: u32, bunch: u32, v: u32) -> Grown {
   let most = pool[made];
   let number = bunch * pool[made + 1u] + v / most;

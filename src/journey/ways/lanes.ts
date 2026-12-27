@@ -11,7 +11,7 @@ import { pieceAt, seenFrom, span, stateAt, type AnyPiece, type Coast, type Piece
 import type { System } from '../system';
 import { arrivalOrbit, choose, MANNERS, orbitNear } from '../choice';
 import { raise, type Route } from '../orbits/transfer';
-import { add, clamp, len, PI, unit, type V3 } from '../orbits/vec';
+import { add, clamp, len, PI, unit, type Vector3 } from '../orbits/vec';
 import { rootOf, systemOf } from '../worlds';
 import { planApproachAndDock, type DockingPlan, type DockingTarget } from './docking';
 import { chooseLandingSites, type LandingSite } from './landing-sites';
@@ -45,9 +45,9 @@ const none = (why: string): Result<never, NoShipWay> => failed({ kind: 'no-ship-
 
 export interface ShipStateAtMoment {
   frameWorldId: string;
-  positionInFrameM: V3;
-  velocityInFrameMps: V3;
-  systemPositionM: V3;
+  positionInFrameM: Vector3;
+  velocityInFrameMps: Vector3;
+  systemPositionM: Vector3;
   speedMps: number;
   pieceKind: string;
   pieceName: string;
@@ -165,7 +165,7 @@ export function worldLanes(starSystem: StarSystem, atMoment: Moment, ship: WayBo
   }));
 }
 
-export function laneConvoyPositionAtMoment(lane: WorldShippingLane, slotIndex: number, slotHeadwayS: number, sideLaneIndex: number, atMoment: Moment): V3 {
+export function laneConvoyPositionAtMoment(lane: WorldShippingLane, slotIndex: number, slotHeadwayS: number, sideLaneIndex: number, atMoment: Moment): Vector3 {
   const { shipWay, laneSeparationM } = lane, { systemPositionM } = shipWayAtMoment(shipWay, moment(atMoment - steps(slotIndex * slotHeadwayS)));
   return add(systemPositionM, unit(shipWay.system.get(rootOf(shipWay.system)).pole), (sideLaneIndex + 0.5) * laneSeparationM);
 }

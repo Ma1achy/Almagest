@@ -1,15 +1,12 @@
-/** Pages of a star system: its suns, planets, moons, rings and belts, from the system record. Everything is worked out from masses, distances and light; nothing is drawn here but the belt. */
 import { child, uniform, type Name } from '../../universe/census/chance';
 import { log, pow } from '../../universe/det';
 import type { System, World } from '../shapes';
 import { fact, type Fact, type Guide, type Page, VERSION } from '../record';
 import { solid, stateOf } from '../standin/world';
 
-export interface SystemInput { /** Catalogue number of the star. */ id: string; name: string; seed: Name; /** Gyr. */ age: number; family: string; system: System; names: readonly { name: string; moons: readonly string[] }[] }
-/** 0 at the usual value, 1 at `far` times or a `far`th of it. */
+export interface SystemInput {   id: string; name: string; seed: Name; /** Gyr. */ age: number; family: string; system: System; names: readonly { name: string; moons: readonly string[] }[] }
 export const off = (x: number, usual: number, far: number) => x > 0 ? Math.min(1, Math.abs(log(x / usual)) / log(far)) : 0;
 const DEG = 57.29577951308232, AU = 1.495978707e11, SUN_R = 6.957e8, EARTH_R = 6.371e6;
-/** Colour of a star as the eye has it. */
 export const colourOf = (k: number) => k < 3700 ? 'orange-red' : k < 5000 ? 'orange' : k < 6000 ? 'yellow-white' : k < 7500 ? 'white' : 'blue-white';
 const radiusOf = (s: { light: number; kelvin: number }) => Math.sqrt(s.light) * (5772 / s.kelvin) ** 2;
 const KIND: Record<World['kind'], string> = { 'lava world': 'lava world', 'rock world': 'rock world', 'desert world': 'desert world', 'ocean world': 'ocean world', 'steam world': 'steam world', 'ice world': 'ice world', 'gas dwarf': 'small gas world', 'ice giant': 'ice giant', 'gas giant': 'gas giant', 'hot giant': 'hot giant' };
@@ -56,7 +53,6 @@ export function systemGuide(o: SystemInput): Guide {
     if (st.fire > 0.55 && ground) f.push(fact('fires', {}, 0.45, 'infrared'));
     pages.push({ id: pid, layer: 'system', kind: KIND[w.kind], group: 'Planets', name, truth: 'made', facts: f, rule: { across: 0.03 }, moment: { doing: 'transit', say: 'crossing its sun' }, hints: ['Something goes round out there.', ground ? 'One with ground to stand on.' : 'One with no ground at all.'], size: 2 * w.radius * EARTH_R, seed: child(w.name, 9000) });
     if (w.rings) {
-      // Ice is pulled apart inside about 2.4 radii; one round there takes this long.
       const R = 2.1 * w.radius * EARTH_R, hours = 2 * Math.PI * Math.sqrt(R ** 3 / (3.986e14 * w.mass)) / 3600;
       pages.push({ id: `${pid}/r`, layer: 'system', kind: 'rings', group: 'Rings and belts', name: `Rings of ${name}`, truth: 'made', facts: [fact('ring-owner', { world: name }, 0.3), fact('ring-round', { hours }, 0.5, 'motion', { key: 'too-close', v: {} }), fact('ring-wide', { km: 2 * R / 1000 * 1.15 }, 0.4, 'measure')], rule: { across: 0.12 }, moment: { doing: 'edge-on', say: 'seen edge-on' }, hints: ['A line of light where there should be none.'], size: 2.3 * R, seed: child(w.name, 9001) });
     }
@@ -70,7 +66,6 @@ export function systemGuide(o: SystemInput): Guide {
       pages.push({ id: `${pid}/m${j + 1}`, layer: 'system', kind: 'moon', group: 'Moons', name: o.names[i]!.moons[j]!, truth: 'made', facts: g, rule: { across: 0.02 }, moment: { doing: 'shadow', say: 'going into the shadow of its world' }, hints: ['A small light beside a larger one.'], size: 2 * m.radius * EARTH_R, seed: child(m.name, 9000) });
     });
   });
-  // A belt where two worlds leave wide room between them: STAND-IN, the system record holds none yet.
   for (let i = 0; i + 1 < count; i++) {
     const a = s.worlds[i]!, b = s.worlds[i + 1]!, au = Math.sqrt(a.far * b.far);
     if (b.far / a.far > 2.35 && uniform(child(o.seed, 9100 + i), 1) < 0.6) { pages.push({ id: `${id}/b${i + 1}`, layer: 'system', kind: 'belt', group: 'Rings and belts', name: `The ${o.names[i]!.name} belt`, truth: 'made', facts: [fact('belt-between', { a: o.names[i]!.name, b: o.names[i + 1]!.name }, 0.4), fact('belt-warm', { au }, 0.3, 'infrared'), fact('belt-year', { years: Math.sqrt(au ** 3 / Math.max(0.05, main.mass)) }, 0.4, 'motion')], rule: { across: 0.1, bands: ['visible', 'infrared'] }, hints: ['Dust, catching the light.'], seed: child(o.seed, 9150 + i) }); break; }

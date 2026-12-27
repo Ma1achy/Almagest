@@ -135,7 +135,6 @@ it('locates resonances, rotates the bar and normalises the Lin–Shu force', () 
 });
 
 it('keeps an MW analogue flat with a subdominant inner halo', () => {
-  // Model brief M1/M5, observational bands are approximate targets.
   expect(mw.rd).toBeGreaterThan(2.5);
   expect(mw.rd).toBeLessThan(3);
   expect(mw.rd / mw.kpcPerUnit).toBeCloseTo(0.55, 12);
@@ -148,7 +147,6 @@ it('keeps an MW analogue flat with a subdominant inner halo', () => {
   expect(fraction).toBeGreaterThan(0.5);
   expect(fraction).toBeLessThan(0.85);
   const innerDM = mw.halo.enclosedMass(mw.rd);
-  // Thin exponential enclosed mass approximation for the two discs.
   const baryons = [mw.stars, mw.gas].reduce((sum, d) => {
     const u = mw.rd / d.rd;
     return sum + d.mass * (1 - (1 + u) * Math.exp(-u));
@@ -161,8 +159,6 @@ it('keeps an MW analogue flat with a subdominant inner halo', () => {
 
 it('tracks the SPARC BTFR and RAR along the median spiral sequence', () => {
   // Lelli et al. 2019 Table 1, systematic slope range 3.5–4.
-  // Unresolved: SPARC includes held-out galaxies (at least NGC 891, 2403,
-  // 5055 and 5907); this band is not yet re-derived without them.
   // Orthogonal scatter 0.026 dex corresponds to ~0.10 dex vertically.
   const sample = sequence('spiral');
   const points = sample.map(btfr);

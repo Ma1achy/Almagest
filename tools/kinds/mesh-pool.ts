@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { AnyKind } from '../../src/engine/kind';
+import type { AnyKind } from '../../src/engine/things/kind';
 import { meshFile, meshKey, packLevel, unpackLevel } from '../../src/engine/surface/prebuilt';
 
 export interface Link { bytesPerMs: number; latencyMs: number }

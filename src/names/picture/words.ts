@@ -1,11 +1,9 @@
-/** The three layers as bytes with their checks, to and from code words. The checks of `view` and `edits` start from the core's own
- *  check, so layers of two pictures can never be mixed. */
 import { crc } from './bits';
 import { polarDecode } from './read/polar';
 import { encodeLayer, ROOM, scramble, SPACE, toBytes, type LayerName } from './tile';
 
 export interface Layers { core: Uint8Array; view?: Uint8Array; edits?: Uint8Array }
-const START = 0x526f737365n;                       // of the core's check, with its size mixed in
+const START = 0x526f737365n;
 const CHECK = { core: 40, view: 32, edits: 32 } as const;
 
 function withCheck(bytes: Uint8Array, layer: LayerName, start: bigint): [Uint8Array, bigint] {
@@ -25,7 +23,6 @@ export function codeWords(l: Layers): Record<LayerName, Uint8Array> {
   };
   return { core: encodeLayer(core, 'core'), view: part('view'), edits: part('edits') };
 }
-/** Bytes of a layer from its ratios (above 0 speaks for a 0), or null when no guess passes its check. */
 export function decodeLayer(llr: Float32Array, layer: LayerName, core: Uint8Array | null, list: number): Uint8Array | null {
   let any = false; for (const v of llr) if (v) { any = true; break; }
   if (!any) return null;

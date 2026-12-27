@@ -28,7 +28,6 @@ import clear from '../../../../src/kinds/early/gas/clear.json';
 import old from '../../../fixtures/early.json';
 
 const { light, web } = old, rms = (a: ArrayLike<number>) => Math.sqrt(Array.from(a).reduce((s, v) => s + v * v, 0) / a.length);
-/** Largest difference over the rms of what the old program says. */
 const off = (made: ArrayLike<number>, was: readonly number[]) => { expect(made.length).toBe(was.length); return Math.max(...was.map((v, i) => Math.abs(v - made[i]!))) / rms(was); };
 
 describe('the first light', () => {
@@ -95,7 +94,6 @@ describe('the first light', () => {
   });
 });
 
-/** The solver itself, where the machine has its libraries. */
 const solver = (() => { try { execFileSync('python3', ['-c', 'import numpy, scipy, numba'], { stdio: 'ignore' }); return true; } catch { return false; } })();
 test.skipIf(!solver)('the table is what the old solver makes again', () => {
   const dir = mkdtempSync(join(tmpdir(), 'first-light-'));
@@ -107,7 +105,6 @@ test.skipIf(!solver)('the table is what the old solver makes again', () => {
       if (/^[TELB]\d\d[UV]$/.test(k)) continue;
       expect(a.get(k)!.dims, k).toEqual(t.dims); expect(off(a.get(k)!.v, t.v), k).toBeLessThan(1e-5);
     }
-    // the two factors of each band may turn among themselves: their product may not
     for (const [k, U] of b) { if (!/U$/.test(k)) continue; const V = b.get(k.replace(/U$/, 'V'))!, P = a.get(k)!, Q = a.get(k.replace(/U$/, 'V'))!, [c, nk] = U.dims as [number, number], nx = V.v.length / c, x: number[] = [], y: number[] = []; expect(P.dims, k).toEqual(U.dims);
       for (let i = 0; i < nk; i += 9) for (let j = 0; j < nx; j += 11) { let p = 0, q = 0; for (let e = 0; e < c; e++) { p += U.v[e * nk + i]! * V.v[e * nx + j]!; q += P.v[e * nk + i]! * Q.v[e * nx + j]!; } x.push(p); y.push(q); } expect(off(y, x), k).toBeLessThan(1e-3); }
   } finally { rmSync(dir, { recursive: true, force: true }); }
@@ -123,7 +120,6 @@ describe('the web of matter', () => {
   });
   test('a block is the engine\'s own field, and its haloes the engine\'s own', () => {
     const a = blockOf({ seed: 1, z: 0, cell: [2, 3, 2] }), b = blockOf({ seed: 1, z: 0, cell: [2, 3, 3] }), at = (m: typeof a, x: number, y: number, z: number, c: number) => m.span[c]! + m.span[c + 3]! * m.moved[4 * ((x * 39 + y) * 39 + z) + c]! / 32767;
-    // neighbours agree along their seam: the first carries on 32 points further
     for (let x = 0; x < 39; x += 6) for (let y = 0; y < 39; y += 6) for (let c = 0; c < 3; c++) expect(at(a, x, y, 35, c)).toBeCloseTo(at(b, x, y, 3, c), 2);
     const rows = halosIn(openCatalogue({ seed: 1 }), [32, 48, 32], 16, 0); expect(rows.length).toBeGreaterThan(5); expect(a.halos.length).toBe(12 * rows.length); expect(rows[0]![3]!).toBeGreaterThan(rows.at(-1)![3]!);
   }, 120000);
@@ -167,7 +163,7 @@ describe('the web of matter', () => {
   test('gas round the first galaxy: the block, the reach of its light, the clock of the bubbles', () => {
     const b = gasBlock(1, [...LIT.bubble.block.centre], 2, 12, 11, 24); expect(off(b, web.block)).toBeLessThan(.05);
     const f = fronts({ at: [.5, .5, .5], core: [0, 0, 0, 0, 0], threads: [.25, 16], seed: 5, n0: .0004, across: 5e23, photons: 1e52, seconds: 1e15, clump: 3, axis: [0, 0, 1], cosine: 1 }, web.block, 24, web.fronts.row, 1);
-    web.fronts.v.forEach((v, i) => expect(Math.abs(f[16 * i]! - v)).toBeLessThan(.0014)); // one step of its walk
+    web.fronts.v.forEach((v, i) => expect(Math.abs(f[16 * i]! - v)).toBeLessThan(.0014));
     const d = Array.from({ length: 1080 }, (_, i) => 1.5 * Math.sin(i * 1.7)); expect(off(clearedAt(clear, d, [12, 10, 9], 2), web.cleared)).toBeLessThan(2e-3);
   }, 60000);
 });

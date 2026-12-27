@@ -1,15 +1,13 @@
-import type { Jobs, Plan } from '../../engine/jobs';
+import type { Jobs, Plan } from '../../engine/jobs/queue';
 import type { FieldPage } from '../../search/field/page';
 import type { FieldRequest } from '../../search/field/service';
 import type { AskField } from './ask';
 
-/** A page that the picture wants: whose it is, how fine, and what it would mend. */
 export interface Want { slot: string; side: number; errorPx: number; request: FieldRequest }
 export interface Held { side: number; ticks: string; page: FieldPage }
-// source: one page under way and the next behind it, as each hand of the crew has (engine/crew.ts)
+// source: one page under way and the next behind it, as each hand of the crew has (engine/jobs/crew.ts)
 const AT_ONCE = 2;
 
-/** Field pages through the one queue of work (engine/jobs.ts): the coarse before the fine, of those the widest first. */
 export class FieldQueue {
   private readonly plan: Plan;
   private readonly held = new Map<string, Held>();
@@ -25,7 +23,6 @@ export class FieldQueue {
   page(slot: string) { return this.held.get(slot); }
   failure(slot: string) { return this.failed.get(slot); }
 
-  /** Everything that this picture wants; what it wants no longer is let go. */
   want(wants: readonly Want[]) {
     this.wants = new Map(wants.map(w => [w.slot, w]));
     for (const slot of this.held.keys()) if (!this.wants.has(slot)) this.held.delete(slot);
