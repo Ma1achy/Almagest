@@ -48,6 +48,5 @@ export function filmWorld() {
 
 export function filmGround() {
   const world = filmWorld();
-  // source: eye height from ui/engine.ts.
   return { ground: forestOf(world), note: mapNote(world.land, world.radiusM)! };
 }

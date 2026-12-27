@@ -1,44 +1,29 @@
-import { LivingStore } from '../../../src/kinds/planet/living/living';
-import { Universe, type Host } from '../../../src/session/universe';
-import type { Call } from '../../../src/universe/pool';
-import { fake, KEPT } from '../universe-fake';
-import { finestLevel } from '../../../src/core/cube';
-import { hold, keyOf } from '../../../src/kinds/planet/living/relief';
-import { work, stopWork, supplyWorkers } from '../../../src/engine/work';
-import { warmBody, forgetWarm } from '../../../src/ui/warm';
-import { groundPort } from '../../../src/ui/planet-port';
-import type { Engine } from '../../../src/ui/engine';
-import { lightTable, starLight, surfacesOf, type SurfaceAsk } from '../../../src/kinds/star/star-light';
-import { sunLaws } from '../../../src/makers/field/sun-rows';
-import { sunStar } from '../../../src/kinds/star/sun';
-import { atOnce } from '../../../src/makers/galaxy/slices';
-import { DAY, SUN_M } from '../../../src/universe/systems/record';
-import { solar } from '../../../src/universe/solar';
-import { readFileSync } from 'node:fs';
-import { createHash } from 'node:crypto';
-import { expect, it, vi } from 'vitest';
-import { READY, handCount, workerCrew, answerJobs, type CrewCall } from '../../../src/engine/crew';
-import { arraysOf, Jobs, madeBytes, type Crew } from '../../../src/engine/jobs';
-import { Memory, memoryBytes } from '../../../src/engine/memory';
-import { planetJobs } from '../../../src/kinds/planet/living/work';
-import { giantJobs } from '../../../src/kinds/planet/giants/jobs';
-import { planetPlan, groundPage, askLife, climateOf } from '../../../src/kinds/planet/requests';
 import { systemJobs, systemOf } from '../../../src/engine/body/system-work';
+import { READY, handCount, workerCrew, type CrewCall } from '../../../src/engine/crew';
+import { arraysOf, Jobs, madeBytes } from '../../../src/engine/jobs';
+import { Memory, memoryBytes } from '../../../src/engine/memory';
 import { slices } from '../../../src/engine/slices';
-import { NONE } from '../../../src/universe/common';
-import type { Spec } from '../../../src/universe/systems/record';
-import { prepare } from '../../../src/session/warm';
-import { world } from '../../../src/kinds/planet/land/relief';
-import { makePage } from '../../../src/kinds/planet/land/page';
-import { WORLDS } from '../../../src/kinds/planet/living/record';
-import { globe } from '../../../src/kinds/planet/living/globe';
-import { layMap } from '../../../src/kinds/planet/giants/work';
+import { stopWork, supplyWorkers, work } from '../../../src/engine/work';
 import { STEEP } from '../../../src/kinds/planet/giants/look';
-import { against, places, type Listed } from '../../../tools/rules.mjs';
+import { layMap } from '../../../src/kinds/planet/giants/work';
+import { globe } from '../../../src/kinds/planet/living/globe';
+import { WORLDS } from '../../../src/kinds/planet/living/record';
+import { hold, keyOf } from '../../../src/kinds/planet/living/relief';
+import { askLife, climateOf, planetPlan } from '../../../src/kinds/planet/requests';
+import { lightTable, starLight } from '../../../src/kinds/star/star-light';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { expect, it, vi } from 'vitest';
 
 const source = { id: 'test', jobs: { work: { estimateMs: 1, remember: true, run: (n: number) => ({ n }) } } };
 const memory = () => new Memory(memoryBytes(false), 60000, () => 0);
 const later = async () => { await Promise.resolve(); await Promise.resolve(); };
+const radiusM = 3.3895e6;
+const digest = (made: object) => {
+  const hash = createHash('sha256');
+  arraysOf(made).forEach(buffer => hash.update(new Uint8Array(buffer)));
+  return hash.digest('hex');
+};
 
 it('leaves cores free, including two on mobile, and uses the remaining cores', () => {
   expect([1, 4, 8, 11].map(n => handCount(n, false))).toEqual([1, 3, 6, 7]);
@@ -125,34 +110,6 @@ it('counts aliased buffers once, drops by use and age, and transfers every neste
   expect(memoryBytes(true)).toBeLessThan(memoryBytes(false));
 });
 
-const land = { seed: 4, gravity: 3.71, oldestGyr: 3.85 }, radiusM = 3.3895e6;
-const sphere = { land, radiusM, position: [0, 0, 0] as [number, number, number], id: 'world', temperatureK: 0 };
-const faces = Array.from({ length: 6 }, (_, face) => ({ land, radiusM, face, level: 0, i: 0, j: 0 }));
-const digest = (made: object) => {
-  const hash = createHash('sha256');
-  arraysOf(made).forEach(buffer => hash.update(new Uint8Array(buffer)));
-  return hash.digest('hex');
-};
-
-it('warms the actual six pages once and preserves the old bytes with one, two or eight hands', async () => {
-  const dry = world(land, radiusM);
-  const expected = faces.map(j => digest(makePage(dry, j.face, 0, 0, 0)));
-  for (const size of [1, 2, 8]) {
-    const run = answerJobs([planetJobs, giantJobs]);
-    let calls = 0;
-    const crew: Crew = { size, stop() {}, async run(source, job, data) {
-      const { reply, move } = await run({ id: ++calls, source, job, data: structuredClone(data) });
-      if ('error' in reply) throw Error(reply.error);
-      return structuredClone(reply.made, { transfer: move });
-    } };
-    const jobs = new Jobs(crew, undefined, undefined, memory());
-    await prepare(jobs, { sphere }, 'going', new AbortController().signal);
-    const got = await Promise.all([...faces].reverse().map(j => groundPage(jobs, j, 'standing')));
-    expect(got.reverse().map(x => digest(x.page))).toEqual(expected);
-    expect(calls).toBe(6);
-  }
-});
-
 it('keeps the original globe and Saturn weather bytes', async () => {
   const file = Uint8Array.from(readFileSync(new URL('../../../src/kinds/planet/giants/maps/saturn.map', import.meta.url))).buffer;
   const saturn = await layMap({ file, radiusKm: 60268, steep: STEEP });
@@ -162,28 +119,6 @@ it('keeps the original globe and Saturn weather bytes', async () => {
     '517604298141fbc8dc1a596fcd7bbc4c6abf6f20515641d073c4bdb0be1e9f8e',
     'c971e978d087fef84ffb5d41a3908da18dcb353bd82a04322ece84b5b1680407',
   ]);
-});
-
-it('keeps the planet makers off the page and the large hosts under their ceilings', () => {
-  const list = JSON.parse(readFileSync('tools/rules.json', 'utf8')) as Listed[];
-  const files = ['engine/renderer', 'ui/engine', 'ui/search-page', 'kinds/planet/land/store', 'kinds/planet/living/living',
-    'kinds/planet/giants/work', 'ui/maps-near', 'ui/places-near', 'engine/jobs', 'engine/crew', 'session/warm', 'engine/slices',
-    'engine/body/cloud', 'engine/body/cloud-work', 'engine/body/arrive-work', 'engine/body/system', 'engine/body/system-work',
-    'kinds/planet/living/globe', 'kinds/planet/living/work', 'kinds/planet/requests', 'kinds/planet/giants/look',
-    'kinds/planet/land/work', 'kinds/planet/maps/ground', 'kinds/star/atmosphere', 'kinds/star/star-light', 'session/universe',
-    'ui/rows', 'ui/warm', 'ui/chart', 'engine/work', 'engine/buffers', 'engine/memory', 'engine/shelf'];
-  const texts = new Map(files.map(name => [`src/${name}.ts`, readFileSync(`src/${name}.ts`, 'utf8')]));
-  expect(against(list, places(texts)).fresh).toEqual([]);
-  for (const [file, text] of texts) {
-    const allowed = file.endsWith('/renderer.ts') ? ['../kinds/worker.ts', '../makers/galaxy/catalogue-worker.ts', '../makers/galaxy/catalogue-worker.ts']
-      : file.endsWith('/search-page.ts') ? ['../search/worker.ts'] : file.endsWith('/universe.ts') ? ['../universe/worker.ts'] : [];
-    const scripts = Array.from(text.matchAll(/new Worker\(new URL\('([^']+)'/g), m => m[1]!);
-    for (const script of scripts) {
-      expect(allowed, 'Send planet makers to Jobs in ' + file).toContain(script);
-      allowed.splice(allowed.indexOf(script), 1);
-    }
-    if (file.endsWith('/living.ts')) expect(text, file).not.toContain('weatherMap(');
-  }
 });
 
 it('pauses for a landing, resumes in the same hand, and frees abandoned slices', async () => {
@@ -221,19 +156,6 @@ it('pauses for a landing, resumes in the same hand, and frees abandoned slices',
   jobs.stop();
 });
 
-it('uses the same record for a prepared system and its selected body', async () => {
-  const jobs = new Jobs({ size: 1, stop() {}, async run(_, name, input) {
-    if (name !== 'record') throw Error(name);
-    return systemJobs.jobs.record.run(input as Spec);
-  } }, undefined, undefined, memory());
-  const system = { seed: 13, mass: 1, age: 4, metals: 0, at: [0, 0, 0] as [number, number, number] };
-  const signal = new AbortController().signal;
-  await prepare(jobs, { system, how: NONE }, 'preview', signal);
-  await prepare(jobs, { system, body: 'A', how: NONE }, 'going', signal);
-  expect(jobs.peek(systemJobs, 'record', system)).toEqual(systemJobs.jobs.record.run(system));
-  expect(jobs.count.made).toBe(1);
-});
-
 it('keeps the original atmosphere bytes and only locates each band sample once', () => {
   const all = [2100, 4100, 5777, 34000].map(teff => starLight.jobs.surface.run({ teff, logg: 4.44, feh: -.2 }));
   let reads = 0;
@@ -243,17 +165,6 @@ it('keeps the original atmosphere bytes and only locates each band sample once',
   expect(digest({ all, table })).toBe('574c294bea451842da479473a64213323443c46e86b5e3e17683af75b44996b0');
   expect(reads).toBeLessThanOrEqual(5);
 }, 60000);
-
-it('makes the six roots before following a landing down to its finest tile', async () => {
-  const levels: number[] = [];
-  const jobs = new Jobs({ size: 2, stop() {}, async run(_, name, data) {
-    expect(name).toBe('page');
-    levels.push((data as { level: number }).level);
-    return {};
-  } });
-  await prepare(jobs, { sphere, direction: [1, 0, 0] }, 'going', new AbortController().signal);
-  expect(levels).toEqual([...Array(6).fill(0), ...Array.from({ length: finestLevel(radiusM) }, (_, i) => i + 1)]);
-});
 
 it('reuses weather after a globe crosses a worker boundary and keys each column by its own position', async () => {
   const planet = { ...WORLDS.wet, seed: 722 }, globe = {} as never, weather = new Uint8Array(4);
@@ -268,73 +179,6 @@ it('reuses weather after a globe crosses a worker boundary and keys each column 
   expect(run.mock.calls.map(c => c[1])).toEqual(['globe', 'pages']);
 });
 
-it('prepares the galaxy once for its address and clock and cancels obsolete previews', async () => {
-  const calls: Call[] = [], prefetchScenario = vi.fn(), galaxy = KEPT[1]!.at;
-  const host = { markDirty() {}, renderer: { canPrepare: true, prefetchScenario }, qualityTier: 'desktop_96k' } as unknown as Host;
-  const universe = new Universe(host, () => fake(calls), 1);
-  const jobs = new Jobs({ size: 1, stop() {}, run: async () => { throw Error('unexpected'); } });
-  const c = new AbortController();
-  const preview = prepare(jobs, { galaxy, universe }, 'preview', c.signal);
-  const arrival = universe.record({ galaxy });
-  await Promise.all([preview, arrival]);
-  expect(prefetchScenario).toHaveBeenCalledOnce();
-  expect(calls.filter(c => c.method === 'record')).toHaveLength(1);
-  await universe.record({ galaxy }, universe.now.eta - 1);
-  expect(calls.filter(c => c.method === 'record')).toHaveLength(2);
-  const stale = universe.prepareVisit(galaxy, c.signal);
-  c.abort(); await stale;
-  expect(prefetchScenario).toHaveBeenCalledOnce();
-  universe.close();
-});
-
-it('joins a map sheet to its live preview even when the map mark is removed', async () => {
-  const calls: CrewCall[] = [];
-  vi.stubGlobal('Worker', class {});
-  let reply!: (made: object) => void;
-  supplyWorkers(() => {
-    const hand = { postMessage(m: CrewCall) {
-      calls.push(m);
-      reply = made => hand.onmessage({ data: { id: m.id, made } });
-    }, onmessage(_: unknown) {}, terminate() {} };
-    return hand as unknown as Worker;
-  });
-  try {
-    const e = { sphere: () => sphere } as unknown as Engine;
-    warmBody(e, sphere.id, 'marked');
-    const port = groundPort(() => { throw Error('Lost the map'); })!;
-    const seen = vi.fn();
-    port.onmessage = seen;
-    port.postMessage({ id: 3, ground: { land, radiusM, map: null } });
-    forgetWarm(e);
-    expect(calls.map(c => c.job)).toEqual(['ground']);
-    reply({ ground: { heights: new Float32Array(2) } });
-    await later(); await later();
-    expect(seen).toHaveBeenCalledOnce();
-    expect(work().count.made).toBe(1);
-  } finally { stopWork(); vi.unstubAllGlobals(); }
-});
-
-it('drops the old visible globe at the next slice when the viewer leaves', async () => {
-  const calls: unknown[] = [];
-  let pause!: () => void;
-  supplyWorkers(() => {
-    const hand = { onmessage(_: unknown) {}, terminate() {}, postMessage(m: CrewCall) {
-      calls.push(m);
-      pause = () => hand.onmessage({ data: { id: m.id, paused: true } });
-    } };
-    return hand as unknown as Worker;
-  });
-  try {
-    const store = Object.create(LivingStore.prototype) as LivingStore;
-    const world = { ...sphere, planet: { ...WORLDS.wet, seed: 1244 } };
-    store.choose({ order: [world], eyeKm: [[1, 0, 0]] } as never);
-    store.choose({ order: [], eyeKm: [] } as never);
-    pause(); await later();
-    expect(calls).toMatchObject([{ job: 'globe' }, { step: 'drop' }]);
-    expect(store.globe).toBeNull();
-  } finally { stopWork(); }
-});
-
 it('uses a finished system job in the synchronous visit path', async () => {
   const spec = { seed: 10, mass: 1, age: 4, metals: 0 };
   supplyWorkers(() => {
@@ -347,28 +191,4 @@ it('uses a finished system job in the synchronous visit path', async () => {
     const made = await work().request(systemJobs, 'record', spec, 'preview');
     expect(systemOf({ ...spec })).toBe(made);
   } finally { stopWork(); }
-});
-
-it('warms a star with its inherited elements across sliced and one-shot surfaces', async () => {
-  const richer = { ...solar, He: solar.He + .01, H: solar.H - .01 - solar.Na, Na: solar.Na * 2 };
-  const ask: SurfaceAsk = { teff: 5500, logg: 4.4, feh: 0, elements: richer };
-  const direct = starLight.jobs.surface.run(ask);
-  expect(atOnce(starLight.jobs.surface.steps(ask)).light).toEqual(direct.light);
-  expect(direct.light).not.toEqual(starLight.jobs.surface.run({ ...ask, elements: solar }).light);
-  const sun: import('../../../src/engine/body/scene').Sphere = {
-    id: 'A', position: [0, 0, 0], radiusM: SUN_M, temperatureK: 5772,
-    star: { seed: 7, gravity: 274, day: 25 * DAY, axes: [1, 0, 0, 0, 1, 0, 0, 0, 1], elements: richer },
-  };
-  const seen: SurfaceAsk[] = [];
-  const jobs = new Jobs({ size: 2, stop() {}, async run(_, __, data) {
-    seen.push(data as SurfaceAsk);
-    return { light: new Float32Array(4) };
-  } }, undefined, undefined, memory());
-  await prepare(jobs, { sphere: sun }, 'going', new AbortController().signal);
-  const info = sunStar(sun), expected = surfacesOf(sunLaws(info), info.logg, 0, richer);
-  expect([...seen].sort((a, b) => b.teff - a.teff)).toEqual(expected);
-  for (const item of expected) {
-    expect(jobs.peek(starLight, 'surface', item)).toBeDefined();
-    expect(jobs.peek(starLight, 'surface', { teff: item.teff, logg: item.logg, feh: item.feh })).toBeUndefined();
-  }
 });

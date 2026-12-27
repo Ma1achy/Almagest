@@ -29,6 +29,12 @@ describe('difference', () => {
     const grain = draw(flat, 7, 5), clump: Field = (x, y) => { const k = 4 * ((y / 5 | 0) * W + (x / 5 | 0)); return grain.data[k]!; }, [fine, coarse] = [grain, draw(clump)].map(p => difference(draw(flat), p));
     expect(Math.abs(fine!.over2 - coarse!.over2)).toBeLessThan(.05); expect(coarse!.eye.strong).toBeGreaterThan(1.2 * fine!.eye.strong);
   });
+  it('detects a changed picture in the recorded comparison size', () => {
+    const image = { width: 64, height: 36, data: new Uint8Array(64 * 36 * 4) }, other = structuredClone(image);
+    other.data[0] = 127;
+    expect(difference(image, image).worst).toBe(0);
+    expect(difference(image, other).worst).toBe(127);
+  });
 });
 describe('flicker', () => {
   it('is none where the error stands still or the scene alone moves, and is found where the error changes', () => {

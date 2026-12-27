@@ -69,11 +69,11 @@ it('a universe file carries what was changed in it into a save of its own, and s
   const changeShelf = new ChangeShelf(), changes = changeShelf.of(1);
   const session = { obs: { universeSeed: 1 }, camera: { mode: 'orbit', azDeg: 10, inclDeg: 60, zoom: 1 }, clock: { now: 0n }, changes, keeping: async () => ({ shelf: changeShelf }), markDirty() {} } as unknown as BareSession;
   const world = new BareWorld(session, new URLSearchParams(), store, () => {});
-  const m = new Digicam({ store, sound() {}, copy: async () => true, download() {}, openFile() {}, keepPicture: async () => 1, dropPicture() {}, lockPointer() {} }, () => 0);
-  m.bare = world; m.menu = new MenuPage(m); const page = m.universe = new UniversePage(m);
+  const m = new Digicam(world, { store, sound() {}, download() {}, openFile() {} }, () => 0);
+  m.menu = new MenuPage(m); const page = m.universe = new UniversePage(m);
   expect(page.take(json)).toBe(true);
   const id = world.shelf.list[0]!.id, savedStore = changeShelf.of(9, undefined, id);
-  await vi.waitFor(() => expect(m.told?.text).toBe('Universe added. 1 change could not be read'));
+  await vi.waitFor(() => expect(m.console.latest()?.text).toBe('Universe added. 1 change could not be read'));
   expect(savedStore.systemEdits(HOME, star)).toEqual({ 'A1.name': 'Theirs' });
   expect([changes.size, changeShelf.of(9).size]).toEqual([0, 0]);
   expect(saveToJson(buildSave({ changes: savedStore, moment: 0n }))).toContain('Theirs');

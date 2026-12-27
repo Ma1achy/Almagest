@@ -49,9 +49,8 @@ function runStaleBundleError(html, href, targetKind = 'module') {
   return { scripts: scripts.length, body, timers, replaced };
 }
 
-it('serves the bare page at index.html, keeps old.html for dev only, and removes bare.html', () => {
-  expect(existsSync('bare.html')).toBe(false);
-  expect(existsSync('old.html')).toBe(true);
+it('serves only the bare page at index.html', () => {
+  for (const page of ['bare.html', 'old.html', 'headless.html']) expect(existsSync(page), page).toBe(false);
   const html = readFileSync('index.html', 'utf8');
   expect(html).toContain('<script type="module" src="./src/app/bare.ts"></script>');
   expect(html).not.toContain('/src/main.ts');
@@ -62,11 +61,9 @@ it('serves the bare page at index.html, keeps old.html for dev only, and removes
   expect(html).not.toContain('galaxy-canvas');
   expect(html).not.toContain('view-picture');
   expect(html).not.toContain('debug-overlay');
-  const oldHtml = readFileSync('old.html', 'utf8');
-  expect(oldHtml).toContain('<script type="module" src="/src/main.ts"></script>');
-  const configured = viteConfig({ command: 'build', mode: 'production' });
+  const configured = viteConfig({ command: 'serve', mode: 'production' });
   const inputs = Object.values(configured.build.rollupOptions.input).map(p => p.split('/').pop());
-  expect(inputs.sort()).toEqual(['headless.html', 'index.html']);
+  expect(inputs.sort()).toEqual(['index.html']);
 });
 
 it('retries a stale module bundle with bounded backoff on index.html and fails without the script', () => {
@@ -106,11 +103,11 @@ it('retries a stale module bundle with bounded backoff on index.html and fails w
   expect(broken.body.children).toHaveLength(0);
 });
 
-it('routes bare tools to index.html and old dev tools to old.html, and opens the page in twin mode', async () => {
+it('routes tools to index.html and opens the page in twin mode', async () => {
   expect(handPage('bare')).toBe(true);
   expect(handPage('bare?at=foo&stamp=1&seed=7')).toBe(true);
-  expect(handPage('app')).toBe(true);
-  expect(pagePaths).toEqual({ bare: 'index.html', app: 'old.html' });
+  expect(handPage('app')).toBe(false);
+  expect(pagePaths).toEqual({ bare: 'index.html' });
 
   const visited = [];
   const fakePage = {
@@ -120,7 +117,7 @@ it('routes bare tools to index.html and old dev tools to old.html, and opens the
     async waitForFunction() {},
     async evaluate() { return { at: { build: 'b', settings: { engine: 'bare' } }, value: {} }; },
   };
-  await published(fakePage, 'http://127.0.0.1:1/', { bare: true, seed: '42' }, () => {});
+  await published(fakePage, 'http://127.0.0.1:1/', { seed: '42' }, () => {});
   expect(visited).toEqual(['http://127.0.0.1:1/index.html?menu=0&seed=42']);
 
   const host = await bareTwin({ seed: '7', size: '160x120' }, {
@@ -130,7 +127,8 @@ it('routes bare tools to index.html and old dev tools to old.html, and opens the
   try {
     expect(location.href).toBe('twin:/index.html');
     expect(location.search).toBe('?menu=0&seed=7');
-    expect(host.bare).toBe(true);
+    expect(host.context().settings.engine).toBe('bare');
+    expect(host).not.toHaveProperty('bare');
     expect(host.faults).toEqual([]);
   } finally {
     host.close();

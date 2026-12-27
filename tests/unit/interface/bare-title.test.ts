@@ -13,8 +13,8 @@ function page(query = '', kept = new Map<string, string>()) {
   const session = { obs: { universeSeed: Number(new URLSearchParams(query).get('seed') || 1) }, camera, clock: { now: 0n }, markDirty() {} } as never as BareSession;
   const gone: string[] = [];
   const world = new BareWorld(session, new URLSearchParams(query), store, next => { gone.push(next); });
-  const m = new Digicam({ store, sound() {}, copy: async () => true, download() {}, openFile() {}, keepPicture: async () => 1, dropPicture() {}, lockPointer() {} }, () => 0);
-  m.bare = world; m.menu = new MenuPage(m); m.universe = new UniversePage(m);
+  const m = new Digicam(world, { store, sound() {}, download() {}, openFile() {} }, () => 0);
+  m.menu = new MenuPage(m); m.universe = new UniversePage(m);
   const dots = new Dots(720, 450);
   const draw = () => paint(dots, m);
   const row = (id: string) => m.rows().find(r => r.id === id)!;

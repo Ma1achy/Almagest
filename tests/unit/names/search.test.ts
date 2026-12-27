@@ -1,6 +1,9 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { openCatalogue, addressRow } from '../../../src/universe/catalogue';
+import { steps, YEAR_S } from '../../../src/universe/clock';
+import { NONE } from '../../../src/universe/common';
 import { ETA_NOW } from '../../../src/universe/cosmology';
+import { nowIn } from '../../../src/universe/now';
 import { makeSystem } from '../../../src/universe/systems/make';
 import { ALL_SCENARIOS } from '../../../src/makers/galaxy/presets';
 import { HOME } from '../../../src/session/universe';
@@ -84,5 +87,13 @@ describe('finding', () => {
     const c = new SearchClient(port); c.move(look); const first = c.ask('planet'); expect(isHit((await first.next()).value as Hit)).toBe(true);
     const got: (Hit | Told)[] = []; for await (const h of c.ask('comet', { max: 2 })) got.push(h); expect(got.filter(isHit).map(h => h.kind)).toEqual(['comet', 'comet']);
     let left = 0; for await (const _ of first) left++; expect(left).toBeLessThan(LIMITS.results); expect((await c.about({ galaxy: HOME }))!.number).toMatch(/^UnG/); expect(await c.about({ galaxy: { ...HOME, path: [63] } })).toBeNull();
+  });
+  it('search uses the visited time and resolves equal distances independently of arrival order', () => {
+    const a: StarAt = { seed: 5, at: [1, 0, 0], in: [1, 0, 0, 0, 1], light: 1, age: 2, metals: 0 };
+    const b: StarAt = { ...a, age: 4, in: [1, 0, 0, 0, 2] };
+    const f = new Finder(null), t = steps(-1e9 * YEAR_S), l: Look = { galaxy: HOME, at: [0, 0, 0], unitPc: 4700, stars: [], now: nowIn(NONE, t) };
+    f.move({ ...l, stars: [b, a] }); const first = f.atHand();
+    expect(f.now).toEqual(nowIn(NONE, t));
+    f.move({ ...l, stars: [a, b] }); expect(f.atHand()).toEqual(first);
   });
 });

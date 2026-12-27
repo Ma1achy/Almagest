@@ -140,10 +140,9 @@ describe('the list only shrinks and triages by reach and mend', () => {
     const at = (dir: string) => found({ [`src/${dir}/gpu/a.ts`]: 'Date.now();' });
     expect(against(at('engine'), at('kinds/tree'))).toEqual({ fresh: [], mended: [] });
   });
-  it('triages new-engine vs old-only entries and distinguishes rename from take apart', () => {
+  it('triages reachable and unreached entries and distinguishes rename from take apart', () => {
     const tree = new Map(Object.entries({
       'src/app/bare.ts': "import { draw } from '../engine/only-gpu'; import { mixed } from '../engine/mixed'; draw(); mixed();",
-      'src/main.ts': "import { oldPass } from './engine/old-pass'; oldPass();",
       'src/engine/only-gpu.ts': 'export const draw = (d?: GPUDevice) => d;',
       'src/engine/mixed.ts': 'export const pure = 1; export const second = 2; export const mixed = (d?: GPUDevice) => d;',
       'src/engine/old-pass.ts': 'export const oldPass = (d?: GPUDevice) => d;',
@@ -151,11 +150,11 @@ describe('the list only shrinks and triages by reach and mend', () => {
     const all = places(tree);
     const list: Listed[] = all.map(({ rule, key }) => ({ rule, key }));
     const report = triageRules(tree, list, all);
-    expect(report.totals).toEqual({ total: 3, new: 2, 'old-only': 1, unreached: 0 });
+    expect(report.totals).toEqual({ total: 3, new: 2, unreached: 1 });
     expect(report.rows.map(r => [r.file, r.reach, r.mend])).toEqual([
       ['src/engine/only-gpu.ts', 'new', 'rename'],
       ['src/engine/mixed.ts', 'new', 'take apart'],
-      ['src/engine/old-pass.ts', 'old-only', 'delete with the old engine'],
+      ['src/engine/old-pass.ts', 'unreached', 'rename'],
     ]);
   });
 });

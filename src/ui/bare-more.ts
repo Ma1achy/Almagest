@@ -43,7 +43,7 @@ export function speed(steer: BareSteer, text: string | undefined) {
   return { beforeMs: before, afterMs: after, times: after / before };
 }
 
-const reopen = (what: string) => usage(`${what} makes another universe, and this page has one for as long as it is open. Open a visit with it: open --bare --seed 17 --change imagined=1,peoples=1`);
+const reopen = (what: string) => usage(`${what} makes another universe, and this page has one for as long as it is open. Open a visit with it: open --seed 17 --change imagined=1,peoples=1`);
 export function seed(s: BareSession, value: string | undefined) {
   if (value !== undefined) reopen('Another seed');
   const { system, star } = s.travel?.stars ?? {};

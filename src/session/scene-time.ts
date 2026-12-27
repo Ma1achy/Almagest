@@ -7,15 +7,28 @@ import { SPAN } from '../kinds/early/flight';
 import { AGES } from '../kinds/early/young-view';
 import { moment, seconds, steps, YEAR_S, type Moment } from '../universe/clock';
 import { ageAt } from '../universe/cosmology';
-import type { PageSession as RendererSession } from './page-session';
+import type { UniverseClock } from '../universe/clock';
+import type { GalaxyScenarioSpec } from '../makers/galaxy/presets';
+import type { ObsState, ProceduralGalaxyParams } from '../makers/galaxy/types';
+
+interface Timeline {
+  readonly clock: UniverseClock;
+  readonly params: ProceduralGalaxyParams;
+  readonly obs: ObsState;
+  readonly activeScenario: GalaxyScenarioSpec;
+  timelinePlaying: boolean;
+  markScrubDirty(): void;
+  markModelDirty(): void;
+  markDirty(): void;
+}
 
 // source: RendererSession playback at 2.1 merger stages per second.
 export const TIMELINE_RATE = 2.1 * STAGE_SECONDS;
 const MYR_S = 1e6 * YEAR_S, GYR_S = 1000 * MYR_S;
 type Setting = 'mTime' | 'groupTimeMyr' | 'encounterMyr' | 'webMoment' | 'webAge';
 
-const startGyr = (s: RendererSession) => s.obs.began ?? ageAt(0);
-export function timeOf(s: RendererSession, key: Setting, value: number): Moment {
+const startGyr = (s: Timeline) => s.obs.began ?? ageAt(0);
+export function timeOf(s: Timeline, key: Setting, value: number): Moment {
   const p = s.activeScenario.params;
   switch (key) {
     case 'mTime': return stageStart(0n, p.mTime ?? MERGER_DEFAULT_MTIME) + steps(value * STAGE_SECONDS);
@@ -26,7 +39,7 @@ export function timeOf(s: RendererSession, key: Setting, value: number): Moment 
   }
 }
 
-export function seekScene(s: RendererSession, key: Setting, value: number) {
+export function seekScene(s: Timeline, key: Setting, value: number) {
   const t = moment(timeOf(s, key, value));
   s.timelinePlaying = false;
   if (key === 'webMoment') delete s.obs.webGone;
@@ -34,7 +47,7 @@ export function seekScene(s: RendererSession, key: Setting, value: number) {
   syncScene(s);
 }
 
-export function syncScene(s: RendererSession) {
+export function syncScene(s: Timeline) {
   const { params: p, obs, clock: { now } } = s, initial = s.activeScenario.params;
   if (obs.web === 'flight' && obs.webGone === undefined) obs.webMoment = Math.max(SPAN[0], Math.min(SPAN[1], seconds(now)));
   if (obs.web === 'one-galaxy') obs.webAge = Math.max(AGES[0]!, Math.min(AGES.at(-1)!, startGyr(s) + seconds(now) / GYR_S));

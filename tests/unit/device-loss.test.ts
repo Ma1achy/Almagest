@@ -1,12 +1,7 @@
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
 import {GpuContext, Lease, MemoryPressure, devicePlan, viewport} from '../../src/engine/gpu/context';
-import {sanitise, sanitiseSplats} from '../../src/engine/gpu/finite';
-import {loadDisplayLut} from '../../src/engine/gpu/display';
-import {RendererOwner} from '../../src/engine/renderer-owner';
-import type {RenderResources} from '../../src/engine/renderer';
-import {defaultSessionState} from '../../src/session/renderer-session';
-import {Prefetch} from '../../src/engine/prefetch';
-import {readLink} from '../../src/ui/history';
+import {sanitiseSplats} from '../../src/engine/gpu/finite';
+import {scenarioState} from './scenario-state';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -47,30 +42,6 @@ beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.useRealTimers(); });
-
-it('waits for display LUTs and discards a late download after device loss', async () => {
-  const {owner, adapters, build} = harness();
-  const bytes = deferred<ArrayBuffer>();
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ok: true, arrayBuffer: () => bytes.promise}));
-  build.mockImplementationOnce(async (lease: Lease) => {
-    await loadDisplayLut(lease.device, 'display-p3', lease);
-  });
-  const connecting = owner.connect();
-  await vi.advanceTimersByTimeAsync(1);
-  expect(owner.phase).toBe('starting');
-  const old = adapters[0]!.device;
-  expect(old.pushErrorScope).not.toHaveBeenCalled();
-  old.destroy();
-  await vi.advanceTimersByTimeAsync(5000);
-  expect(owner.phase).toBe('ready');
-  const replacement = owner.lease;
-  bytes.resolve(new ArrayBuffer(0));
-  await connecting;
-  expect(old.pushErrorScope).not.toHaveBeenCalled();
-  expect(owner.lease).toBe(replacement);
-  expect(owner.phase).toBe('ready');
-  owner.close();
-});
 
 it('invalidates immediately, pauses backoff and ignores stale work and intentional destruction', async () => {
   const {owner, adapters, discard} = harness();
@@ -121,7 +92,6 @@ it('selects compatible features and limits and caps canvas allocations', () => {
   const {adapter} = fakeAdapter();
   const a = adapter as unknown as GPUAdapter;
   expect(devicePlan(a, 0).descriptor.requiredFeatures).toEqual(['timestamp-query']);
-  // A lower level keeps the clock and gives up the rest; a device without a clock is asked for none.
   const all = { ...a, features: new Set(['timestamp-query', 'float32-blendable']) } as unknown as GPUAdapter, none = { ...a, features: new Set() } as unknown as GPUAdapter;
   expect([0, 1, 2].map(t => devicePlan(all, t).descriptor.requiredFeatures)).toEqual([['timestamp-query', 'float32-blendable'], ['timestamp-query'], ['timestamp-query']]);
   expect(devicePlan(none, 1).descriptor.requiredFeatures).toEqual([]);
@@ -174,65 +144,6 @@ it.each(['heap','oom'] as const)('reduces quality after %s pressure, on the same
   expect(adapters[0]!.device.destroy).not.toHaveBeenCalled();
   expect(console.warn).toHaveBeenCalledWith('[Almagest GPU]', expect.stringContaining('level 1'));
   expect(notice).toHaveBeenCalledWith(expect.stringContaining('reduced splat budget'));
-});
-
-it('replays a timed-out cell request once and falls back after worker error', async () => {
-  const workers: Worker[] = [];
-  vi.stubGlobal('Worker', class {
-    constructor() { workers.push(this as unknown as Worker); }
-    postMessage = vi.fn();
-    terminate = vi.fn();
-  });
-  const notice = vi.fn();
-  const restarts: string[] = [];
-  const worker = new Prefetch(vi.fn(), notice, reason => restarts.push(reason));
-  worker.post({type:'prefetch', modelKey:'scene', poses:[]});
-  await vi.advanceTimersByTimeAsync(10000);
-  expect(workers[1]?.postMessage).toHaveBeenCalledOnce();
-  workers[1]!.onerror!(new Event('error') as ErrorEvent);
-  expect(worker.available).toBe(false);
-  expect(notice).toHaveBeenLastCalledWith(expect.stringContaining('main thread'));
-  // Each restart is reported (benchmark device events).
-  expect(restarts).toEqual(['no answer within 10 s', 'worker error']);
-  expect(worker.restarts).toBe(2);
-});
-
-it('keeps the catalogue out of a restarted worker under memory pressure', async () => {
-  const workers: Worker[] = [];
-  vi.stubGlobal('Worker', class {
-    constructor() { workers.push(this as unknown as Worker); }
-    postMessage = vi.fn();
-    terminate = vi.fn();
-  });
-  const worker = new Prefetch(vi.fn(), vi.fn(), () => {}, () => true);
-  const data = {splats: new Float32Array(16), count: 1, structureCtx: {params: {}}} as never;
-  worker.post({type:'stellarData', modelKey:'scene', data});
-  worker.post({type:'stellarCones', modelKey:'scene', camera: {} as never, reserved: 0});
-  await vi.advanceTimersByTimeAsync(10000);
-  expect(vi.mocked(workers[1]!.postMessage).mock.calls.map(([m]) => (m as {type: string}).type)).toEqual(['stellarCones']);
-});
-
-it('replays resident stellar packets before the pending cone request', async () => {
-  const workers: Worker[] = [];
-  vi.stubGlobal('Worker', class {
-    constructor() { workers.push(this as unknown as Worker); }
-    postMessage = vi.fn();
-    terminate = vi.fn();
-  });
-  const worker = new Prefetch(vi.fn(), vi.fn());
-  const data = {splats: new Float32Array(16), count: 1, structureCtx: {params: {}}} as never;
-  worker.post({type:'stellarData', modelKey:'scene', data});
-  worker.post({type:'stellarCones', modelKey:'scene', camera: {} as never, reserved: 0});
-  await vi.advanceTimersByTimeAsync(10000);
-  expect(vi.mocked(workers[1]!.postMessage).mock.calls.map(([m]) => (m as {type: string}).type))
-    .toEqual(['stellarData', 'stellarCones']);
-});
-
-it('isolates non-finite samples and reports corrupt links', () => {
-  const notice = vi.fn();
-  expect([...sanitise(Float32Array.of(1, NaN, Infinity, -Infinity, -1), notice)]).toEqual([1,0,0,0,-1]);
-  expect(readLink('#state=bad', notice)).toBeNull();
-  expect(notice).toHaveBeenCalledTimes(2);
 });
 
 it('asks once and takes a device that comes late, while boot goes on after 15 s', async () => {
@@ -316,7 +227,7 @@ it('preserves packed integer fields when suppressing a non-finite splat', () => 
 
 it('waits for consecutive slow capture frames but reports real device loss across recovery', async () => {
   vi.stubEnv('VITE_ALMAGEST_CAPTURE', '1');
-  expect(defaultSessionState(512, 512, 'spiral').obs.freezeDetectorNoise).toBe(true);
+  expect(scenarioState(512, 512, 'spiral').obs.freezeDetectorNoise).toBe(true);
   const {owner, adapters} = harness();
   await owner.connect();
   const lease = owner.lease;
@@ -337,7 +248,6 @@ it('waits for consecutive slow capture frames but reports real device loss acros
   expect(owner.phase).toBe('ready');
   owner.submitted(Promise.resolve());
   await vi.advanceTimersByTimeAsync(1);
-  // Nothing was drawn yet (no render area): the quality tier stays.
   expect(owner.telemetry).toMatchObject({gpuTier: 0, recoveryCount: 1});
   expect(console.warn).toHaveBeenCalledWith('[Almagest GPU]', expect.stringContaining('Graphics device lost (unknown)'));
 });
@@ -358,30 +268,6 @@ it('reports a feature retry even when the replacement still has tier zero', asyn
   await owner.connect();
   await vi.runAllTimersAsync();
   expect(owner.telemetry).toMatchObject({gpuTier: 0, reducedFeatures: true, recoveryCount: 1});
-});
-
-it('reports the catalogue sent to readback and warns about caps even at tier zero', async () => {
-  harness();
-  const read = vi.fn();
-  class Resources {
-    static createHierarchy() { return {}; }
-    build() {}
-    dispose() {}
-    renderSceneLinearReadback = read;
-  }
-  const renderer = new RendererOwner({} as HTMLCanvasElement, Resources as unknown as typeof RenderResources);
-  vi.spyOn(renderer.gpu, 'notice').mockImplementation(() => {});
-  await renderer.init();
-  const {params, camera, obs} = defaultSessionState(640, 480, 'spiral');
-  params.nStellar = 220000;
-  await renderer.renderSceneLinearReadback(params, camera, obs);
-  expect(renderer.telemetry).toMatchObject({
-    gpuTier: 0, requestedStars: 220000, actualStars: 200000, catalogueReduced: true,
-  });
-  expect(read.mock.calls[0]![0].nStellar).toBe(200000);
-  expect(console.warn).toHaveBeenCalledWith('[Almagest GPU]', expect.stringContaining('220000 → 200000'));
-  await renderer.renderSceneLinearReadback({...params, nStellar: 8400}, camera, obs);
-  expect(renderer.telemetry).toMatchObject({requestedStars: 8400, actualStars: 8400, catalogueReduced: false});
 });
 
 it.each([false,true])('responds to sustained batched fences without losing the device (capture=%s)', async capture => {
@@ -423,40 +309,6 @@ it('ignores slow-frame fault injection and keeps everything after a failed map',
   owner.close();
 });
 
-it('keeps full viewport, tier and catalogue while scrubbing through slow frames', async () => {
-  vi.stubGlobal('document', {getElementById: () => null});
-  harness();
-  const render = vi.fn((..._: Parameters<RenderResources['render']>) => ({held: false}));
-  class Resources {
-    static createHierarchy() { return {}; }
-    build() {}
-    dispose() {}
-    forget() {}
-    render = render;
-  }
-  const owner = new RendererOwner({} as HTMLCanvasElement, Resources as unknown as typeof RenderResources);
-  await owner.init();
-  const {params, camera, obs} = defaultSessionState(1920, 1080, 'spiral');
-  const lease = owner.gpu.lease;
-  for (const zoom of [1, .5, .25, .125, .25, .5, .75, 1, 1, 1]) {
-    camera.zoom = zoom;
-    owner.render(params, camera, obs, false, false, true);
-    const [actual, view] = render.mock.calls.at(-1)!;
-    expect(actual).toEqual(params);
-    expect(view).toEqual(camera);
-    const fence = deferred<void>();
-    owner.gpu.submitted(fence.promise);
-    await vi.advanceTimersByTimeAsync(1100);
-    fence.resolve();
-    await vi.advanceTimersByTimeAsync(1);
-    expect(owner.gpu.lease).toBe(lease);
-    expect(owner.telemetry).toMatchObject({
-      renderScale: 1, gpuTier: 0, recoveryCount: 0, reducedFeatures: false, catalogueReduced: false,
-    });
-  }
-  owner.gpu.close();
-});
-
 it('counts invalid samples before replacement across readbacks',()=>{
   const {owner}=harness();
   owner.sanitise(Float32Array.of(1,NaN,Infinity));
@@ -469,7 +321,6 @@ it('hears an error of its own while it asks for a device again, and does not wai
   requestAdapter.mockResolvedValue(null as never);
   for (let i = 0; i < 12 && owner.phase !== 'failed'; i++) { if (i === 0) await owner.connect(); await vi.advanceTimersByTimeAsync(10_000); }
   expect(owner.phase).toBe('failed');
-  // A listener of ours throws once, in the middle of the next attempt.
   vi.spyOn(console, 'error').mockImplementation(() => {});
   const asked = requestAdapter.mock.calls.length;
   const real = (owner as unknown as {unconnected(m: string): void}).unconnected.bind(owner);

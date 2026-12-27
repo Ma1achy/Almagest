@@ -3,7 +3,6 @@ import { WEB_KEYS } from '../../src/kinds/early/web-view';
 import {filmCamera} from '../../src/engine/film/camera';
 import {filmDevice} from '../../src/engine/film/device';
 import {choices} from '../../src/ui/device-picker';
-import {createSchema} from '../../src/ui/schema';
 import {cameraEye,cameraFocalPx} from '../../src/core/camera';
 import {bindCamera,migrateCameraV1,restoreCamera} from '../../src/engine/camera/camera-state';
 import {hardware} from '../../src/engine/camera/graph/hardware';
@@ -11,7 +10,6 @@ import {expect,it} from 'vitest';
 import {compile,currentGraph,graph,library,stageFor} from '../../src/engine/camera/graph/observe';
 import {cameraSettings} from './camera-settings';
 import {parseGalaxyState,decodeStateFromHash, encodeStateToHash,snapshotViewportState} from '../../src/engine/export';
-import {makeDefaultDebugConfig} from '../../src/session/defaults';
 import {scenarioState} from './scenario-state';
 
 function session() {
@@ -205,13 +203,4 @@ it('offers a visit angle only on rotator-equipped devices',()=>{
   expect(controls('hsc_gri')).toContain('rotatorDeg');
   expect(controls('kids_gri')).toContain('rotatorDeg');
   expect(controls('hst_acs_bvi')).not.toContain('rotatorDeg');
-});
-
-it('has a place for every control: the page builds its panel at once and stops at one without',()=>{
-  // The engine behind the panel is a stand-in that answers everything with itself.
-  const anything:any=new Proxy(()=>anything,{get:(_,k)=>k===Symbol.toPrimitive?()=>0:k===Symbol.iterator?function*(){}:anything});
-  const controls=createSchema(Object.assign(session(),{debug:makeDefaultDebugConfig(),renderer:anything}) as any,anything);
-  const drawn=controls.find(c=>c.id==='drawn');
-  expect(drawn?.section).toBe('Display');
-  expect(controls.filter(c=>!c.section).map(c=>c.id)).toEqual([]);
 });

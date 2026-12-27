@@ -1,7 +1,6 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import field from '../../src/engine/volume/shaders/stellar-field.wgsl?raw';
-import aspect from './volume-aspect.wgsl?raw';
 
 function evaluate(source: string, body: string, count: number) {
   const code = source + `
@@ -24,10 +23,4 @@ it('preserves a thin emitting sheet even when narrower than a voxel', () => {
     `, 64);
     expect(line.reduce((a,b) => a+b)).toBeCloseTo(1, 5);
   }
-});
-
-it('resolves the disc inside and reaches the full polar radius outside', () => {
-  const ratios = evaluate(aspect,
-    'result[i] = dv_aspect(i,true);', 6);
-  expect(Array.from(ratios)).toEqual([.5,.5,.5,.5,1,2]);
 });

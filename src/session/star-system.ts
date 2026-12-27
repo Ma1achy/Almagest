@@ -33,7 +33,10 @@ import { isGassy } from '../universe/systems/gassy';
 import { systemMap, type SystemMap } from './system-map';
 import { bodyOf, gravity, type Spec, type StarSystem, type V3 } from '../universe/systems/record';
 import type { StarAt } from '../names/where';
-import type { PageSession as RendererSession } from './page-session';
+import type { CameraState, FlightFrames } from '../core/camera';
+import type { UniverseClock } from '../universe/clock';
+import type { ClusterNebulaAnchor, GalaxyStructureContext } from '../makers/galaxy/subsystems/disc-pattern';
+import type { ObsState, ProceduralGalaxyParams } from '../makers/galaxy/types';
 import { deadBeside, held, lightOf, starOf, type HeldStar } from './star';
 export { type HeldStar } from './star';
 import { bentScene, readBent } from '../engine/light/lens/places';
@@ -57,13 +60,22 @@ export function readSystem(x: unknown): SavedSystem | null {
   return { ...s.in && { in: s.in }, ...(bent ? { bent } : {}), seed: Math.floor(s.seed), mass: s.mass, age: s.age, metals: s.metals, ...s.elements && { elements: s.elements }, at: [s.at[0], s.at[1], s.at[2]], ...(finite(s.stars) ? { stars: s.stars } : {}), ...(isCrowd(s.crowd) ? { crowd: s.crowd } : {}), ...(finite(s.dead) && BORN.includes(s.dead) ? { dead: s.dead } : {}), ...(finite(s.light) && s.light > 0 ? { light: s.light } : {}), ...(s.star ? { star: true } : {}), ...(share(s.imagined) ? { imagined: share(s.imagined) } : {}), ...(s.fed ? { fed: s.fed } : {}), ...(s.disc !== undefined ? { disc: s.disc } : {}), ...(s.birth ? { birth: s.birth, ...(s.since ? { since: s.since } : {}) } : {}), ...(s.compact ? { compact: s.compact, ...(s.since ? { since: s.since } : {}) } : {}), ...(finite(s.most) ? { most: Math.min(MOST_EVER, Math.max(2, Math.round(s.most))) } : {}) };
 }
 export const seedSystem = (saved: SavedSystem, how: Common) => systemOf(saved.star ? specIn(saved, how) : saved);
-/** What a star system needs of whoever visits it: the whole session, or the bare page's own travel. */
-export type Visit = Pick<RendererSession, 'params' | 'camera' | 'clock' | 'obs' | 'setBodies' | 'showSystem' | 'flightFrames'> & {
+export interface Visit {
+  readonly camera: CameraState;
+  readonly clock: UniverseClock;
+  readonly obs: ObsState;
+  readonly params: ProceduralGalaxyParams;
+  flightFrames(): FlightFrames;
+  setBodies(scene: BodyScene | null): void;
+  showSystem(scene: BodyScene, shown: boolean): void;
   activeScenario: { id: string };
   changes: UniverseChanges;
-  renderer: Pick<RendererSession['renderer'], 'getStructureAnchors' | 'structure' | 'heldStars'> &
-    Partial<Pick<RendererSession['renderer'], 'prepareBodies'>>;
-};
+  readonly renderer: {
+    readonly structure: GalaxyStructureContext | null;
+    getStructureAnchors(): readonly ClusterNebulaAnchor[];
+    heldStars(): Iterable<Float32Array>;
+  };
+}
 
 export const starAtOf = (s: SavedSystem): StarAt => ({
   seed: s.seed, at: [s.at[0], s.at[1], s.at[2]], light: s.light ?? 1, age: s.age, metals: s.metals,
@@ -98,7 +110,6 @@ export class StarSystemHost {
     this.openAddress = this.addressOf(saved);
     this.saved = saved; this.key = ''; this.all.balls = [];
     this.build();
-    this.session.renderer.prepareBodies?.();
   }
   get edits(): Edits { return !this.plain && this.openAddress && this.session.changes.systemEdits(this.openAddress.galaxy, this.openAddress.star) || {}; }
   get address() { return this.openAddress; }
@@ -154,7 +165,6 @@ export class StarSystemHost {
     });
     const scene = this.saved?.bent ? bentScene(plain, this.saved.bent, time) : plain;
     if (this.saved?.star) scene.of = this.saved.in;
-    // The sand one has gone down to stays while its world is in the picture (ui/engine.ts, goSand).
     const lies = this.scene?.small?.filter(t => t.name && scene.spheres.some(b => b.id === t.on)); if (lies?.length) scene.small = [...(scene.small ?? []).filter(t => !t.name), ...lies];
     return scene;
   }
@@ -183,7 +193,7 @@ export class StarSystemHost {
   /** The star of the galaxy under a point of the picture: of those within `reach` pixels the brightest to the eye. `crowd`: null where more than so many are about as bright. */
   starAt(px: number, py: number, reach = 12, crowd = Infinity): HeldStar | null {
     const c = this.session.camera, e = cameraEye(c), r = cameraRotationMatrix(c), f = cameraFocalPx(c) * (c.digitalZoom ?? 1); let best: HeldStar | null = null, most = 0; const rivals: number[] = [];
-    for (const block of this.session.renderer.heldStars?.() ?? []) for (let o = 0; o + RADIATIVE_SPLAT_3D_FLOATS <= block.length; o += RADIATIVE_SPLAT_3D_FLOATS) {
+    for (const block of this.session.renderer.heldStars()) for (let o = 0; o + RADIATIVE_SPLAT_3D_FLOATS <= block.length; o += RADIATIVE_SPLAT_3D_FLOATS) {
       const x = block[o]! - e[0]!, y = block[o + 1]! - e[1]!, z = block[o + 2]! - e[2]!, w = -(r[6]! * x + r[7]! * y + r[8]! * z);
       if (!(w > 0)) continue;
       const u = c.width / 2 + (r[0]! * x + r[1]! * y + r[2]! * z) / w * f - px, v = c.height / 2 + (r[3]! * x + r[4]! * y + r[5]! * z) / w * f - py, off = Math.hypot(u, v), d = Math.hypot(x, y, z);
@@ -200,7 +210,7 @@ export class StarSystemHost {
   }
   /** The stars of the galaxy nearest to a place of the scene, any order, each with the seed its system is made from. */
   stars(near: readonly number[], most = 4000): StarAt[] {
-    const blocks = [...this.session.renderer.heldStars?.() ?? []], n = blocks.reduce((s, b) => s + Math.floor(b.length / RADIATIVE_SPLAT_3D_FLOATS), 0), far = new Float32Array(n); let k = 0;
+    const blocks = [...this.session.renderer.heldStars()], n = blocks.reduce((s, b) => s + Math.floor(b.length / RADIATIVE_SPLAT_3D_FLOATS), 0), far = new Float32Array(n); let k = 0;
     for (const b of blocks) for (let o = 0; o + RADIATIVE_SPLAT_3D_FLOATS <= b.length; o += RADIATIVE_SPLAT_3D_FLOATS) far[k++] = Math.hypot(b[o]! - near[0]!, b[o + 1]! - near[1]!, b[o + 2]! - near[2]!);
     const limit = n > most ? far.slice().sort()[most - 1]! : Infinity, out: StarAt[] = [], galaxy = this.galaxy, oldest = oldestStar(this.common); k = 0;
     for (const b of blocks) {

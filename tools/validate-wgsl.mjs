@@ -2,12 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WgslReflect, WgslScanner } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { buildSync } from 'esbuild';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-// Not every Node loads TypeScript by itself: this one is translated first, with what it imports.
-const { withCarried } = await import('data:text/javascript,' + encodeURIComponent(buildSync({
-  entryPoints: [path.resolve(__dirname, '../src/engine/volume/carried-wgsl.ts')], bundle: true, write: false, format: 'esm' }).outputFiles[0].text));
 const shadersRoot = path.resolve(__dirname, '../src');
 const words = JSON.parse(fs.readFileSync(new URL('./wgsl-words.json', import.meta.url), 'utf8'));
 const reserved = new Set([...words.reserved, ...words.legacy]);
@@ -136,20 +132,6 @@ for (const f of files) {
     ];
     if (native) modules.push({ label: rel, code });
     console.log(`OK  ${rel}  [${eps.join(', ') || 'library'}]`);
-    // The same shader as a scene with a stored flow compiles it (engine/volume/flow-wgsl.ts).
-    if (/^\s*\/\/ #flow /m.test(code)) {
-      const flow = resolveImports(path.join(shadersRoot, 'engine/volume/shaders/flow.wgsl'));
-      const spliced = code.replace('// #flow-module', () => flow).replace(/^(\s*)\/\/ #flow /gm, '$1');
-      reflectWhole(spliced);
-      if (native) modules.push({ label: `${rel} with a stored flow`, code: spliced });
-      console.log(`OK  ${rel} with a stored flow`);
-      // And as a scene with carried gas compiles it (engine/volume/carried-wgsl.ts).
-      if (!rel.endsWith('engine/volume/shaders/dust-volume-march.wgsl')) continue;
-      const carried = withCarried(code, resolveImports(path.join(shadersRoot, 'engine/volume/shaders/carried.wgsl')));
-      reflectWhole(carried);
-      if (native) modules.push({ label: `${rel} with carried gas`, code: carried });
-      console.log(`OK  ${rel} with carried gas`);
-    }
   } catch (err) {
     const why = err instanceof Error ? err.message : String(err);
     if (known.get(rel) === why.replace(/^\S+?:\d+: /, '')) { known.delete(rel); console.log(`KNOWN ${rel}: ${why}`); continue; }

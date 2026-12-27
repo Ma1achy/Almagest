@@ -4,16 +4,21 @@ import { answerFor } from '../../tools/look/answer.mjs';
 import { notOnBare, onBare, parse, verbs, wordsOf } from '../../src/ui/verbs.mjs';
 
 let engine;
-beforeAll(async () => { engine = await start(parse(['open', '--bare', '--on', 'twin', '--size', '64x48', '--change', 'imagined=1,peoples=1'])); }, 90_000);
+beforeAll(async () => { engine = await start(parse(['open', '--on', 'twin', '--size', '64x48', '--change', 'imagined=1,peoples=1'])); }, 90_000);
 afterAll(() => engine?.close());
-const ask = async words => { const list = wordsOf(words); return (await answerFor(parse([...list, '--bare']), list, engine)).data; };
+const ask = async words => { const list = wordsOf(words); return (await answerFor(parse(list), list, engine)).data; };
 /** What was asked is done though something far off is still late: the page says so in its refusal. */
 const done = async words => { try { return await ask(words); } catch (error) { if (!/Still late/.test(error.message)) throw error; } };
 const where = () => ask('where'), state = () => ask('state');
 
+it('opens the universe directly without an engine selector', () => {
+  expect(parse(['open', '--seed', '17']).flags.seed).toBe('17');
+  expect(() => parse(['open', '--bare'])).toThrow();
+});
+
 it('every verb is answered on the bare engine, or says why not', () => {
   for (const { name } of verbs) expect(Object.hasOwn(onBare, name) !== Object.hasOwn(notOnBare, name), name).toBe(true);
-  for (const [name, why] of Object.entries(notOnBare)) { expect(why.length, name).toBeGreaterThan(20); expect(() => parse([name, '--bare'])).toThrow(why); }
+  for (const [name, why] of Object.entries(notOnBare)) { expect(why.length, name).toBeGreaterThan(20); expect(() => parse([name])).toThrow(why); }
 });
 
 describe('what a verb says it did has happened', () => {
@@ -53,12 +58,12 @@ describe('what a verb says it did has happened', () => {
   });
   it('seed and settings, which are those it was opened with', async () => {
     expect((await ask('seed')).settings).toMatchObject({ imagined: 1, peoples: 1 });
-    await expect(ask('seed 18')).rejects.toThrow(/open --bare --seed/);
+    await expect(ask('seed 18')).rejects.toThrow(/open --seed/);
   });
   it('export and clear', async () => {
     const { text } = await ask('export');
     expect(text).toContain('tp 1 2 3');
-    expect(text).toMatch(/seed 18 --bare\n {2}Another seed/);
+    expect(text).toMatch(/seed 18\n {2}Another seed/);
     expect((await ask('clear')).cleared).toBeGreaterThan(5);
     expect((await ask('export')).lines).toBe(0);
   });
@@ -66,7 +71,7 @@ describe('what a verb says it did has happened', () => {
 });
 
 it('the doctor says in ten lines what is healthy, late or fails', async () => {
-  const words = ['doctor'], told = await answerFor(parse(['doctor', '--bare']), words, engine);
+  const words = ['doctor'], told = await answerFor(parse(['doctor']), words, engine);
   expect(told.data.lines).toHaveLength(10);
   expect(told.data.lines.join('\n')).toMatch(/late +what is wanted: \d+ late/);
   expect(told.summary.fails).toBe('nothing');

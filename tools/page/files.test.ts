@@ -10,14 +10,14 @@ import viteConfig from '../../vite.config';
 it('builds index.html from bare.ts without old.html, shares the arm table, and ships only the gamut rows used', async () => {
   const { build } = await import('vite');
   const root = resolve('.'), once = workersOnce(root);
-  const configured = viteConfig({ command: 'build', mode: 'production' });
+  const configured = viteConfig({ command: 'serve', mode: 'production' });
   const inputs = Object.values(configured.build!.rollupOptions!.input as Record<string, string>).map(p => p.split('/').pop());
-  expect(inputs.sort()).toEqual(['headless.html', 'index.html']);
+  expect(inputs.sort()).toEqual(['index.html']);
   const commit = '12345678'.repeat(5);
   await build({ configFile: false, envFile: false, logLevel: 'error',
     define: { __ALMAGEST_VERSION__: JSON.stringify('0.1.0'), __ALMAGEST_BUILD_SOURCE__: JSON.stringify({ mode: 'build', commit, dirty: false }) },
     worker: { format: 'es', plugins: () => [once()] },
-    build: { write: false, target: 'es2022', rollupOptions: { input: { main: 'index.html', headless: 'headless.html' } } },
+    build: { write: false, target: 'es2022', rollupOptions: { input: configured.build!.rollupOptions!.input } },
     plugins: [once(), fileList(), { name: 'measure', enforce: 'post', generateBundle(_, bundle) {
       const names = Object.keys(bundle);
       const bytes = (name: string) => {
@@ -25,7 +25,6 @@ it('builds index.html from bare.ts without old.html, shares the arm table, and s
         return Buffer.from(f.type === 'chunk' ? f.code : f.source as string);
       };
       expect(names).toContain('index.html');
-      expect(names).toContain('headless.html');
       expect(names).not.toContain('old.html');
       expect(names).not.toContain('bare.html');
       const page = bytes('index.html').toString();
@@ -44,6 +43,9 @@ it('builds index.html from bare.ts without old.html, shares the arm table, and s
         if (f.type === 'chunk') f.imports.forEach(k => walk(k, stage));
       };
       for (const name of names.filter(n => n === 'index.html' || n === mainEntry.fileName)) walk(name, 'page');
+      const stamp = Object.values(bundle).find(f => f.type === 'chunk' && f.moduleIds.some(id => id.endsWith('/src/app/screen-stamp.dev.ts')));
+      expect(stamp?.type === 'chunk' && stamp.isDynamicEntry).toBe(true);
+      expect(when.has(stamp!.fileName)).toBe(false);
       const rows = [...when.keys()].map(n => ({ name: n, bytes: bytes(n).length, gzip: gzipSync(bytes(n)).length }));
       console.table(rows);
       const pageBytes = rows.reduce((n, r) => n + r.bytes, 0);
@@ -51,19 +53,16 @@ it('builds index.html from bare.ts without old.html, shares the arm table, and s
       console.log('page bytes', pageBytes, 'gzip', pageGzipBytes);
       expect(pageGzipBytes).toBeLessThan(150 * 1024);
       expect(names.filter(n => n.includes('/arm-table-'))).toHaveLength(1);
-      const catalogue = bytes(names.find(n => n.includes('/catalogue-worker-'))!);
-      expect(catalogue.includes(commit)).toBe(true);
+      expect(names.filter(name => name.endsWith('.html'))).toEqual(['index.html']);
+      expect(names.some(name => name.includes('/address.worker-'))).toBe(true);
+      expect(names.some(name => name.includes('/crew.worker-'))).toBe(true);
+      expect(names.some(name => name.endsWith('.js') && bytes(name).includes(commit))).toBe(true);
       const shared = names.find(n => n.includes('/arm-table-'))!.slice(7);
       const armUser = Object.values(bundle).find(f => f.type === 'chunk' && f.moduleIds.some(id => id.endsWith('/src/makers/galaxy/physics/gas/arm-response.ts')))!;
       expect(armUser).toBeDefined();
-      for (const target of [
-        names.find(n => n.includes('/catalogue-worker-'))!,
-        names.find(n => n.includes('/lod-worker-'))!,
-        armUser.fileName,
-      ]) {
-        const code = bytes(target);
-        expect(code.includes('./' + shared), target + ' ' + code.toString().slice(0, 180)).toBe(true);
-      }
+      const users = names.filter(name => name.endsWith('.js') && bytes(name).includes('./' + shared));
+      expect(users).toContain(armUser.fileName);
+      expect(users.length).toBeGreaterThan(1);
       for (const name of ['srgb', 'p3']) {
         const source = readFileSync('public/aces/' + name + '.bin');
         expect(bytes('aces/' + name + '-table.bin').equals(source.subarray(CUBE_BYTES))).toBe(true);
@@ -72,7 +71,7 @@ it('builds index.html from bare.ts without old.html, shares the arm table, and s
     }}] });
 }, 900000);
 
-it('rejects a built index.html that starts neither bare.ts nor boot.ts', () => {
+it('rejects a built index.html that does not start bare.ts', () => {
   const plugin = fileList();
   const generateBundle = typeof plugin.generateBundle === 'function' ? plugin.generateBundle : plugin.generateBundle!.handler;
   const errors: string[] = [];
@@ -80,6 +79,6 @@ it('rejects a built index.html that starts neither bare.ts nor boot.ts', () => {
   expect(() => generateBundle.call(context as never, {} as never, {
     'index.html': { type: 'asset', fileName: 'index.html', source: '<html></head></html>' } as never,
     'assets/other.js': { type: 'chunk', fileName: 'assets/other.js', isEntry: true, name: 'main', moduleIds: ['/src/other.ts'], imports: [], code: '' } as never,
-  }, false)).toThrow('The page has no engine to list');
-  expect(errors).toEqual(['The page has no engine to list']);
+  }, false)).toThrow('Start index.html from src/app/bare.ts');
+  expect(errors).toEqual(['Start index.html from src/app/bare.ts']);
 });

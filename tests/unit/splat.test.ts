@@ -5,8 +5,6 @@ import {
   computeAdaptiveNearClipHr,
   resolveCameraGeometry,
   computeDistanceScaledSpeedMult,
-  cameraFocalPx,
-  cameraFrame,
   defaultCamera,
   enterFlyFromOrbit,
   enterOrbitFromFly,
@@ -41,8 +39,6 @@ import {
   resolveCameraPresetForState,
 } from '../../src/engine/camera/camera-optics';
 import { compileLensAndSkyUniforms } from '../../src/engine/light/lens/lensing';
-import { encodeNodeKey32, FourArySplatHierarchy } from '../../src/engine/points/lod-cache';
-import { morton3D } from '../../src/core/morton';
 import {
   defaultParams,
   fromVotesPhotometric,
@@ -80,14 +76,10 @@ import {
   type EvaluatedMergerState,
 } from '../../src/makers/galaxy/sim/merger-sim';
 import {
-  metaArchetype, Word,
   SplatArchetype,
   SplatComponent,
   SplatFlags,
 } from '../../src/makers/galaxy/types';
-import {
-  VolumetricLightingCompiler,
-} from '../../src/engine/volume/volumetric-lighting';
 import {
   attenuationKLambda,
   BAND_LUT_HEADER_VEC4S,
@@ -120,8 +112,6 @@ function makeTestObs(): ObsState {
   };
 }
 
-// Let the worker acknowledge Vitest's progress messages between CPU-heavy cases.
-// Otherwise synchronous physics and Fourier tests together can starve IPC for over a minute.
 afterEach(() => new Promise<void>(resolve => setImmediate(resolve)));
 
 describe('Core & canonical binary contract', () => {
@@ -195,7 +185,6 @@ describe('Template-backed FSPS v3.2 + DL07 BandLutBuffer & procedural generator'
       bandLabels: [...miriCfg.bandLabels] as [string, string, string],
     });
     const offDust = (BAND_LUT_HEADER_VEC4S + 2 * BAND_LUT_N_STAR) * 4;
-    // MW3.1_60 (iq=4, highest PAH) at U=1 (iu=4) has positive 7.7 um (channel 2) & 11.3 um (channel 1) flux
     const cellIdx = offDust + (4 * 10 + 4) * 4;
     expect(miriLut.lut[cellIdx + 2]).toBeGreaterThan(0);
     expect(miriLut.lut[cellIdx + 1]).toBeGreaterThan(0);
@@ -223,80 +212,7 @@ describe('Template-backed FSPS v3.2 + DL07 BandLutBuffer & procedural generator'
   });
 });
 
-describe('L0 -> L2 4-Ary Splat Hierarchy (Uint32Array open-addressing + pin-safe LRU)', () => {
-  it('scans a protected pool at most once after exhaustion and retries next frame', () => {
-    // Keep enough eligible parents in view to exhaust the protected pool.
-    const gen = generateProceduralSplats(defaultParams({ nStellar: 512, nDustEmit: 32 }));
-    const h = new FourArySplatHierarchy({ maxLevel: 2, childPoolCapacity: 64, rSplitPx: 2, rFadePx: 4 });
-    h.setBaseScene(gen.splats, gen.count, 42, 32);
-    const weights = new Float32Array(gen.count + h.childPoolCapacity);
-    const cam = defaultCamera(512, 512);
-    cam.zoom = 4;
-    const pool = h as unknown as { allocateBlock(key: number, frame: number): number };
-    const allocate = pool.allocateBlock.bind(h);
-    const failed: number[] = [];
-    pool.allocateBlock = (key, frame) => {
-      const block = allocate(key, frame);
-      if (block < 0) failed.push(frame);
-      return block;
-    };
-    let spawned = 0;
-    for (let i = 0; i < 12; i++) {
-      cam.zoom = i === 2 ? .001 : 4;
-      cam.panGal = [i % 2 ? 0.6 : -0.6, 0, 0];
-      const result = h.update(cam, weights);
-      if (i > 1) spawned += result.tasks.length;
-    }
-    expect(failed.length).toBeGreaterThan(0);
-    expect(new Set(failed).size).toBe(failed.length);
-    expect(spawned).toBeGreaterThan(0);
-  });
-
-  it('spawns L1 and L2 children on arm zoom, achieves 0 misses on revisit, and protects pinned L1 parents under pool eviction', () => {
-    expect(encodeNodeKey32(42, 1, 3)).toBe(((42 << 8) | (1 << 6) | 3) >>> 0);
-    expect(morton3D(0.1, -0.2, 0.01)).toBeGreaterThan(0);
-
-    const gen = generateProceduralSplats(defaultParams({ nStellar: 160, nDustEmit: 32 }));
-    // Small 64-child (16-block) pool to actively exercise pin-safe LRU eviction!
-    const hier = new FourArySplatHierarchy({
-      maxLevel: 2,
-      childPoolCapacity: 64,
-      hashCapacity: 64,
-      maxSpawnsPerFrame: 32,
-      rSplitPx: 5.0,
-      rFadePx: 12.0,
-    });
-    hier.setBaseScene(gen.splats, gen.count, 42, 32);
-
-    const weights = new Float32Array(gen.count + hier.childPoolCapacity);
-    const cam = defaultCamera(512, 512);
-    cam.zoom = 3.8;
-    cam.panGal = [1.0, 0.4, 0.0];
-
-    const f1 = hier.update(cam, weights);
-    expect(f1.tasks.length).toBeGreaterThan(0);
-    expect(f1.stats.activeL1 + f1.stats.activeL2).toBeGreaterThan(0);
-
-    // Converge multi-frame throttled spawns, then verify steady-camera revisit has 0 misses
-    const hierLarge = new FourArySplatHierarchy({
-      maxLevel: 2,
-      childPoolCapacity: 8192,
-      maxSpawnsPerFrame: 512,
-      rSplitPx: 5.0,
-      rFadePx: 12.0,
-    });
-    hierLarge.setBaseScene(gen.splats, gen.count, 42, 32);
-    const wLarge = new Float32Array(gen.count + 8192);
-    let guard = 0;
-    while (hierLarge.update(cam, wLarge).tasks.length > 0 && guard < 10) {
-      guard++;
-    }
-    const revisit = hierLarge.update(cam, wLarge);
-    expect(revisit.tasks.length).toBe(0);
-    expect(revisit.stats.cacheMisses).toBe(0);
-    expect(revisit.stats.cacheHits).toBeGreaterThan(100);
-  });
-
+describe('URL hash state', () => {
   it('round-trips v2 URL hash state', () => {
     const state: PersistentGalaxyState = {
       version: 'galaxy-jepa-s0-v2',
@@ -323,12 +239,10 @@ describe('Stage S0 v3 Arcball Camera, TNG50 Presets, SpaceEngine Starfield & Kee
     cam.azDeg = 20.0;
     cam.paDeg = 60.0;
 
-    // Tiny 1.5 px drag produces smooth fractional float inclination/azimuth (zero Math.round stiction!)
     orbitDragScreenDelta(cam, 1.5, 1.5);
     expect(Number.isInteger(cam.inclDeg)).toBe(false);
     expect(Number.isInteger(cam.azDeg)).toBe(false);
 
-    // 1:1 screen pan moves projected origin by exact pixel delta regardless of paDeg/inclDeg/azDeg
     const before = projectPoint3DToScreen(cam, 0, 0, 0)!;
     panOrbitScreenDelta(cam, 24.0, -16.0);
     const after = projectPoint3DToScreen(cam, 0, 0, 0)!;
@@ -359,12 +273,9 @@ describe('Stage S0 v3 Arcball Camera, TNG50 Presets, SpaceEngine Starfield & Kee
     const lutNoHa = compileBandLut({ ...hstObs, halphaNarrowbandWeight: 0.0 });
     const offSc = BAND_LUT_HEADER_VEC4S * 4;
     const offSn = (BAND_LUT_HEADER_VEC4S + BAND_LUT_N_STAR) * 4;
-    // Continuum is untouched by narrowband H-alpha excess, whereas young nebular line excess (ia=0) boosts Red!
     expect(lutHa.lut[offSc]).toBeCloseTo(lutNoHa.lut[offSc] ?? 0, 6);
     expect(lutHa.lut[offSn] ?? 0).toBeGreaterThan(lutNoHa.lut[offSn] ?? 0);
 
-    // The line stays in the primary red channel: no separate raster layer
-    // (each layer re-deposited and re-marched the dust volume every frame).
     expect(displaySupplements(hstObs)).toEqual([]);
     expect(displaySupplements({ ...hstObs, presentMode: 2 })).toEqual([]);
     expect(displaySupplements({ ...hstObs, halphaNarrowbandWeight: 0 })).toEqual([]);
@@ -373,10 +284,8 @@ describe('Stage S0 v3 Arcball Camera, TNG50 Presets, SpaceEngine Starfield & Kee
     const lensUni = compileLensAndSkyUniforms(PRESETS.antennae_merger, cam, hstObs, true);
     expect(lensUni.lensCfg0[0]).toBe(1.0);
     expect(lensUni.lensCfg0[1]).toBeGreaterThan(50.0);
-    // Merger preset activates secondary companion NIE halo deflection
     expect(lensUni.extraUniformF32[2]).toBe(1.0);
 
-    // Verify all TNG50 presets generate finite buffers and SpaceEngine octree stars hit cache on revisit
     for (const preset of Object.values(PRESETS)) {
       const g = generateProceduralSplats({ ...preset, nStellar: 120, nDustEmit: preset.nDustEmit > 0 ? 32 : 0 });
       expect(g.count).toBeGreaterThan(0);
@@ -401,7 +310,6 @@ describe('Stage S0 v3 Arcball Camera, TNG50 Presets, SpaceEngine Starfield & Kee
     expect(s1.dynamicPrimCount).toBeGreaterThan(0);
     expect(s1.cellMisses).toBeGreaterThan(0);
 
-    // Revisit same 3D volume -> 0 misses, 100% deterministic cached stars & sub-clouds
     const s2 = refiner.updateDynamicOctree(cam, dynBuf, lodW, 100, 4096, false);
     expect(s2.dynamicPrimCount).toBe(s1.dynamicPrimCount);
     expect(s2.cellMisses).toBe(0);
@@ -433,10 +341,8 @@ describe('Stage S0 v4 Horizon-Stabilized Fly Camera, 15-Shell MGE, C1 Bar Join, 
     const r1 = cameraRotationMatrix(cam);
     const fwd1: [number, number, number] = [-(r1[6] ?? 0), -(r1[7] ?? 0), -(r1[8] ?? 1)];
     const dotRight = fwd1[0] * right0[0] + fwd1[1] * right0[1] + fwd1[2] * right0[2];
-    // +dx (+yawDeltaRad) MUST turn the camera forward vector toward the camera's right vector!
     expect(dotRight).toBeGreaterThan(0.05);
 
-    // Closed 64-step circular mouse path must induce zero unintended SO(3) horizon roll drift
     const camCircle = defaultCamera(800, 800);
     camCircle.inclDeg = 60.0;
     camCircle.azDeg = 10.0;
@@ -460,7 +366,6 @@ describe('Stage S0 v4 Horizon-Stabilized Fly Camera, 15-Shell MGE, C1 Bar Join, 
     const rEnd = cameraRotationMatrix(camCircle);
     expect(Math.abs(rEnd[2] ?? 0)).toBeLessThan(1e-4);
 
-    // The near plane bounds approach, even on a single large scroll.
     const camZoom = defaultCamera(800, 800);
     zoomOrbitAtScreenPoint(camZoom, 5000.0, 400, 400);
     expect(camZoom.orbitDistance).toBe(camZoom.nearClip);
@@ -528,7 +433,6 @@ describe('Stage S0 v4 Horizon-Stabilized Fly Camera, 15-Shell MGE, C1 Bar Join, 
       return { scenario: baseScenario.id, seed: params.seed, camera, artefact: obsPatch.artefactMode, rngState };
     });
 
-    // Fixed latent draws for the mass-conditioned population and isotropic inclinations.
     expect(samples).toEqual([
       {
         scenario: 'cartwheel_ring',
@@ -585,7 +489,6 @@ describe('Stage S0 v4 Horizon-Stabilized Fly Camera, 15-Shell MGE, C1 Bar Join, 
     expect(ALL_SCENARIOS.filter((s) => s.id === 'milky_way').length).toBe(1);
     expect(ALL_SCENARIOS.length).toBe(64 + REAL_GALAXIES.length);
 
-    // Far galaxies switched off: exactly 0 in skyCfg[0].
     const cam = defaultCamera(512, 512);
     const obsZero: ObsState = {
       ...makeTestObs(),
@@ -596,12 +499,10 @@ describe('Stage S0 v4 Horizon-Stabilized Fly Camera, 15-Shell MGE, C1 Bar Join, 
     };
     const uZero = compileLensAndSkyUniforms(PRESETS.elliptical, cam, obsZero, true);
     expect(uZero.skyCfg[0]).toBe(0.0);
-    // Calibrated Tolman surface brightness is < 0.5 nMgy/px (eliminating 30x neon blow-out!)
     expect(uZero.extraUniformF32[29]).toBeGreaterThan(0.01);
     expect(uZero.extraUniformF32[29]).toBeLessThan(0.5);
-    expect(uZero.extraUniformF32[19]).toBe(2.0); // cluster mode
+    expect(uZero.extraUniformF32[19]).toBe(2.0);
 
-    // KDK leapfrog two-galaxy dynamical merger integrator
     const mergerSc = findScenario('Merger: long tails');
     const snapEarly = evaluateDynamicalMerger({ ...mergerSc.params, mTime: 3.0 });
     const snapLate = evaluateDynamicalMerger({ ...mergerSc.params, mTime: 18.0 });
@@ -611,7 +512,6 @@ describe('Stage S0 v4 Horizon-Stabilized Fly Camera, 15-Shell MGE, C1 Bar Join, 
     expect(latticeNodes(snapLate)).toBe(latticeNodes(snapEarly));
     expect(snapEarly.core0[0]).not.toBeCloseTo(snapLate.core0[0], 2);
 
-    // Surprise me generator + sample across Rosse scenarios (including star/artefact/lens/merger)
     let rngState = 1337;
     const rng = (): number => {
       rngState = (rngState * 1664525 + 1013904223) >>> 0;
@@ -621,7 +521,6 @@ describe('Stage S0 v4 Horizon-Stabilized Fly Camera, 15-Shell MGE, C1 Bar Join, 
     const gSurprise = generateProceduralSplats({ ...surprise.params, nStellar: 96, nDustEmit: 24 });
     expect(gSurprise.count).toBeGreaterThan(0);
 
-    // Verify every single one of the 45 Rosse scenarios generates finite 64-byte splats!
     for (const sc of ORIGIN_SCENARIOS) {
       const g = generateProceduralSplats({
         ...sc.params,
@@ -633,7 +532,7 @@ describe('Stage S0 v4 Horizon-Stabilized Fly Camera, 15-Shell MGE, C1 Bar Join, 
   });
 });
 
-describe('Stage S0 v5 Zero-Deadzone C1 Slider Continuity, Merger Isolation, 2nd-Moment LOD & 15-Level Octree', () => {
+describe('Stage S0 v5 Zero-Deadzone C1 Slider Continuity, Merger Isolation & Fly Camera', () => {
   const emergesSmoothly = (generator: 'accepted' | 'measured') => () => {
     const softplus = (x: number): number => (x > 20 ? x : Math.log1p(Math.exp(x)));
     const u32View = (f32: Float32Array): Uint32Array =>
@@ -649,7 +548,6 @@ describe('Stage S0 v5 Zero-Deadzone C1 Slider Continuity, Merger Isolation, 2nd-
         }),
       );
       const u32 = u32View(gen.splats);
-      // Bright regions give their own light, not a packet's; all their stars count, also those drawn one by one.
       let hiiLum = gen.mappedLineLum1e6LsunR + (gen.structureCtx.gas?.ionised?.mappedStars ?? 0);
       let hiiCount = 0;
       let totalLum = hiiLum;
@@ -671,24 +569,19 @@ describe('Stage S0 v5 Zero-Deadzone C1 Slider Continuity, Merger Isolation, 2nd-
       return { hiiLum, hiiCount, totalLum };
     };
 
-    // Sweep knots right through the former 0.14 cliff: 0.00 -> 0.02 -> 0.06 -> 0.12 -> 0.14 -> 0.16 -> 0.30 -> 0.65 -> 1.00
     const knotsGrid = [0.0, 0.02, 0.06, 0.12, 0.14, 0.16, 0.3, 0.65, 1.0];
     const samples = knotsGrid.map((k) => ({ k, ...measureHiiLum(k) }));
 
-    // 1. At knots == 0.00, zero H II nebulae exist; at knots == 0.02 (well below 0.14!), H II nebulae ALREADY emerge smoothly!
     expect(samples[0]!.hiiCount).toBe(0);
     expect(samples[0]!.hiiLum).toBe(0);
     expect(samples[1]!.hiiCount).toBeGreaterThan(0);
     expect(samples[1]!.hiiLum).toBeGreaterThan(0);
 
-    // 2. H II luminosity never falls across the entire [0..1] sweep (the gas sets the rate, so it can level off) with NO jump across 0.12 -> 0.14 -> 0.16!
     for (let i = 1; i < samples.length; i++) {
-      expect(samples[i]!.hiiLum).toBeGreaterThan(samples[i - 1]!.hiiLum * (1 - 1e-5));   // level, to the rounding of the packets
+      expect(samples[i]!.hiiLum).toBeGreaterThan(samples[i - 1]!.hiiLum * (1 - 1e-5));
     }
-    // No cliff: across the former step the light changes by less than a tenth of itself.
     for (const i of [4, 5]) expect(samples[i]!.hiiLum / samples[i - 1]!.hiiLum).toBeLessThan(1.1);
 
-    // 3. Dust slider works smoothly from 0.00 -> 0.02 -> 0.25 even on an elliptical preset initialized with nDustEmit: 0!
     const ellipDust0 = generateProceduralSplats({ ...PRESETS.elliptical, nStellar: 2400, dust: 0.0 });
     const ellipDust003 = generateProceduralSplats({ ...PRESETS.elliptical, nStellar: 2400, dust: 0.03 });
     const ellipDust030 = generateProceduralSplats({ ...PRESETS.elliptical, nStellar: 2400, dust: 0.30 });
@@ -696,128 +589,13 @@ describe('Stage S0 v5 Zero-Deadzone C1 Slider Continuity, Merger Isolation, 2nd-
     expect(ellipDust003.absorbedBol1e6Lsun).toBeGreaterThan(0);
     expect(ellipDust030.absorbedBol1e6Lsun).toBeGreaterThan(ellipDust003.absorbedBol1e6Lsun);
 
-    // 4. Non-merger presets NEVER trigger dynamical KDK 2-galaxy merger even when UI sets default mStage = 1.2!
     for (const sc of ALL_SCENARIOS) {
       const withUiDefaults = { ...sc.params, mStage: sc.params.mStage ?? 1.2 };
       expect(isDynamicalMergerEnabled(withUiDefaults)).toBe(Boolean(sc.params.mergerActive));
     }
   };
   it('eliminates the knots=0.14 cliff and all low-end slider deadzones with strictly monotonic smooth H II & dust emergence', emergesSmoothly('measured'));
-  // Known shortfall of the accepted look: at one step of the sweep the light of its regions falls by .3 %.
   it.fails('eliminates the knots=0.14 cliff and all low-end slider deadzones with strictly monotonic smooth H II & dust emergence (accepted look)', emergesSmoothly('accepted'));
-
-  it('conserves 0th, 1st & 2nd spatial moments in 4-ary tetrahedral splitting and guarantees zero octree boundary pop', () => {
-    const softplus = (x: number): number => (x > 20 ? x : Math.log1p(Math.exp(x)));
-    // Single isotropic L0 diffuse stellar Gaussian at (0.5, -0.3, 0.1) with sigma = 0.12
-    const gen = generateProceduralSplats(
-      defaultParams({ nStellar: 1, nDustEmit: 0, knots: 0, bar: 0, scaffoldOnly: true }),
-    );
-    gen.splats[0] = 0.5;
-    gen.splats[1] = -0.3;
-    gen.splats[2] = 0.1;
-    gen.splats[4] = 0.12;
-    gen.splats[5] = 0.12;
-    gen.splats[6] = 0.12;
-    gen.splats[8] = 0;
-    gen.splats[9] = 0;
-    gen.splats[10] = 0;
-    gen.splats[11] = 1;
-
-    const hier = new FourArySplatHierarchy({
-      maxLevel: 1,
-      childPoolCapacity: 64,
-      rSplitPx: 2.0,
-      rFadePx: 4.0,
-      etaSpread: 0.30,
-    });
-    hier.setBaseScene(gen.splats, gen.count, 42, 8);
-    const cam = defaultCamera(512, 512);
-    cam.zoom = 32.0;
-    cam.panGal = [0.5, -0.3, 0.1];
-    const weights = new Float32Array(gen.count + 64);
-    // Advance 5 frames so the 4-frame temporal blockSpawnFrame soft fade reaches 1.0
-    for (let f = 0; f < 5; f++) {
-      hier.update(cam, weights, true);
-    }
-    const snap = hier.getDebugSnapshot()!;
-    const l1Children = snap.activeSplats.filter((s) => s.level === 1).slice(0, 4);
-    expect(l1Children.length).toBe(4);
-
-    // Check child scale sigma_child = sqrt(1 - eta) * sigma_parent and 2nd moment sigma_child^2 + E[delta^2] == sigma_parent^2!
-    const parentVar = 0.12 * 0.12;
-    let cxMean = 0;
-    let cyMean = 0;
-    let czMean = 0;
-    for (const c of l1Children) {
-      cxMean += 0.25 * c.x;
-      cyMean += 0.25 * c.y;
-      czMean += 0.25 * c.z;
-    }
-    // Equal-share centroid matches parent (within random Dirichlet share centering; verify finite & bounded inside parent sigma!)
-    expect(Math.hypot(cxMean - 0.5, cyMean + 0.3, czMean - 0.1)).toBeLessThan(0.05);
-    const c0 = l1Children[0]!;
-    // Unimodal condition: displacement |delta| = sqrt(3 * 0.30) * 0.12 ~ 0.1138, child sigma = sqrt(0.70) * 0.12 ~ 0.1004,
-    // and per-axis variance (1 - eta) * sigma^2 + eta * sigma^2 === 1.0000 * sigma^2!
-    expect(c0.sx).toBeCloseTo(Math.sqrt(0.7) * 0.12, 5);
-    expect(c0.sx * c0.sx + 0.3 * parentVar).toBeCloseTo(parentVar, 6);
-
-    // Verify 15-level clipmap octree spawns stars only at 2048x zoom with non-negative bounded weights
-    const spiralGen = generateProceduralSplats({
-      ...PRESETS.spiral,
-      qualityTier: 'laptop_32k',
-      nStellar: 2400,
-      nDustEmit: 600,
-    });
-    const refiner = new CameraStarfieldRefiner();
-    refiner.setModel('v5_deep_octree', spiralGen.structureCtx, spiralGen.resolvedStarLum1e6LsunR);
-    cam.zoom = 2048.0;
-    cam.panGal = [0.94, 0.38, 0.0];
-    const dynBuf = new Float32Array(12000 * RADIATIVE_SPLAT_3D_FLOATS);
-    const lodW = new Float32Array(20000);
-    const st = refiner.updateDynamicOctree(cam, dynBuf, lodW, 100, 12000, false);
-    // The stars of a level reach 1.16 of its cells from the middle: one that ends inside the picture would show as a ball (makers/galaxy/scene/stellar-focus.ts).
-    const corner = 0.5 * Math.hypot(cam.width, cam.height) * cameraFrame(cam).axial / cameraFocalPx(cam);
-    expect(st.activeOctreeLevels).toBe(Array.from({ length: 15 }, (_, i) => 1.16 * 0.8 * 2 ** -i).filter(reach => reach > corner).length);
-    expect(st.dynamicPrimCount).toBeGreaterThan(200);
-    expect(st.splatsChanged).toBe(true);
-    const words = new Uint32Array(dynBuf.buffer);
-    let positiveWeightPrims = 0;
-    for (let i = 0; i < st.dynamicPrimCount; i++) {
-      const o = i * RADIATIVE_SPLAT_3D_FLOATS;
-      expect(metaArchetype(words[o + Word.meta]!)).toBe(SplatArchetype.POINT_STAR);
-      expect(dynBuf[o + Word.dust_or_neb]).toBe(0);
-      const w = lodW[100 + i]!;
-      expect(w).toBeGreaterThanOrEqual(0.0);
-      expect(w).toBeLessThanOrEqual(1.0);
-      if (w > 0) positiveWeightPrims++;
-      expect(softplus(dynBuf[i * 16 + 12] ?? -20)).toBeGreaterThan(0);
-    }
-    expect(positiveWeightPrims).toBeGreaterThan(80);
-
-    // Sub-cell camera micro-pan keeps identical copied cell blocks (`splatsChanged === false` => 0 MB GPU upload!)
-    cam.zoom = 2050.0;
-    const stSameCells = refiner.updateDynamicOctree(cam, dynBuf, lodW, 100, 12000, false);
-    expect(stSameCells.splatsChanged).toBe(false);
-    expect(stSameCells.cellMisses).toBe(0);
-
-    // Grain albedo and g are in tests/unit/grain-optics.test.ts.
-    const volComp = new VolumetricLightingCompiler();
-    const volU = volComp.compile(spiralGen.structureCtx.params, spiralGen.structureCtx, makeTestObs());
-    expect(volU.length).toBe(256); // 1024 B
-    expect(volU[232]).toBe(spiralGen.structureCtx.winding);
-    expect(volU[11]).toBe(16);
-    expect(volU.slice(40,232).every(v => v === 0)).toBe(true);
-  });
-
-  it('requires actual young anchors for nuclear scattering even in a knot-rich bar', () => {
-    const p = { ...PRESETS.barred, knots: 1 };
-    const ctx = buildGalaxyStructureContext(p);
-    const compiler = new VolumetricLightingCompiler();
-    const obs = makeTestObs();
-    // No synthetic bar or nuclear lights in the CPU uniform.
-    const lights = compiler.compile(p, ctx, obs);
-    expect(lights.slice(40,232).every(v => v === 0)).toBe(true);
-  });
 
   it('ignores legacy preview grain strengths', () => {
     const camera = defaultCamera(512, 512);
@@ -837,7 +615,6 @@ describe('Stage S0 v5 Zero-Deadzone C1 Slider Continuity, Merger Isolation, 2nd-
     const mult1pc = computeDistanceScaledSpeedMult(d1pc);
     expect(mult100kpc / mult1pc).toBeGreaterThan(1500);
 
-    // Smooth exponential accel/decel glide + sub-parsec adaptive nearClip
     const cam = defaultCamera(1280, 720);
     enterFlyFromOrbit(cam);
     cam.flyPos = [1.2 + 0.006, 0.4, 0.01];
@@ -847,12 +624,9 @@ describe('Stage S0 v5 Zero-Deadzone C1 Slider Continuity, Merger Isolation, 2nd-
       0.016,
       anchors,
     );
-    // The renderer adapts the cut for this pose. It must not ratchet
-    // down the requested clip after each fly-through.
     expect(resolveCameraGeometry(cam,'native',anchors).nearClip!).toBeLessThan(.002);
     expect(cam.nearClip).toBe(defaultCamera().nearClip);
     expect(computeAdaptiveNearClipHr(cam, anchors)).toBeLessThan(0.002);
-    // Coasting after releasing W continues gliding smoothly instead of snapping abruptly to zero
     const posBeforeCoast = [...cam.flyPos!] as [number, number, number];
     const coastMoved = stepFlyCamera(
       cam,
@@ -863,7 +637,6 @@ describe('Stage S0 v5 Zero-Deadzone C1 Slider Continuity, Merger Isolation, 2nd-
     expect(coastMoved).toBe(true);
     expect(Math.hypot(cam.flyPos![0] - posBeforeCoast[0], cam.flyPos![1] - posBeforeCoast[1], cam.flyPos![2] - posBeforeCoast[2])).toBeGreaterThan(0);
 
-    // Smooth C2 quintic "Go To" autopilot converges to standoff distance from target3D
     const camGo = defaultCamera(1280, 720);
     startGoToPoint3D(camGo, [1.2, 0.4, 0.01], { standoffHr: 0.05, durationSec: 0.5 });
     expect(camGo.mode).toBe('fly');
@@ -883,14 +656,13 @@ describe('Stage S0 v5 Zero-Deadzone C1 Slider Continuity, Merger Isolation, 2nd-
     );
     expect(finalDist).toBeCloseTo(0.05, 2);
 
-    // Mode A Telescope Optics toggle ('off' = 0 spikes, 'hst' = 4-vane, 'jwst' = 6+2)
     const obsOff = compileLensAndSkyUniforms(PRESETS.spiral, cam, { ...makeTestObs(), viewSurveyMode: 'mode_a', telescopeOptics: 'off' }, false);
     const obsHst = compileLensAndSkyUniforms(PRESETS.spiral, cam, { ...makeTestObs(), viewSurveyMode: 'mode_a', telescopeOptics: 'hst' }, false);
     const obsJwst = compileLensAndSkyUniforms(PRESETS.spiral, cam, { ...makeTestObs(), viewSurveyMode: 'mode_a', telescopeOptics: 'jwst' }, false);
-    expect(obsOff.skyCfg[2]).toBe(3); // clean
+    expect(obsOff.skyCfg[2]).toBe(3);
     expect(obsOff.skyCfg[3]).toBe(0);
-    expect(obsHst.skyCfg[2]).toBe(1); // HST 4-vane
-    expect(obsJwst.skyCfg[2]).toBe(0); // JWST 6+2
+    expect(obsHst.skyCfg[2]).toBe(1);
+    expect(obsJwst.skyCfg[2]).toBe(0);
   });
 
   it('renders identical 3D pinhole pose, hierarchy weights, and dynamic octree stars between Orbit and Fly camera modes', () => {
@@ -928,7 +700,6 @@ describe('Stage S0 v5 Zero-Deadzone C1 Slider Continuity, Merger Isolation, 2nd-
       }
       expect(uOrbit.nearClip!).toBeCloseTo(uFly.nearClip!, 6);
 
-      // Verify identical dynamic octree starfield primitives & LOD weights between Orbit and Fly
       const refOrbit = new CameraStarfieldRefiner();
       refOrbit.setModel('parity_o', spiralGen.structureCtx, spiralGen.resolvedStarLum1e6LsunR);
       const refFly = new CameraStarfieldRefiner();
@@ -949,7 +720,6 @@ describe('Stage S0 v5 Zero-Deadzone C1 Slider Continuity, Merger Isolation, 2nd-
       }
     }
 
-    // Verify exact Orbit -> Fly -> Orbit round-trip rotation matrix & position angle preservation
     const rtCam = defaultCamera(1920, 1080);
     rtCam.inclDeg = 63.5;
     rtCam.azDeg = -48.2;
@@ -982,7 +752,6 @@ describe('Iteration 15 Physically Based Camera, Fourier-Optics Pupil PSF & 3D St
       apertureDiameterM: 4.0,
     };
 
-    // Fixed well-sampled angular pixel step (0.004"/px -> >6 px across 4m Airy FWHM)
     const commonStepArcsec = 0.004;
     const psf1 = computeMonochromaticFourierPsf(baseCam, 0.55, 256, commonStepArcsec);
     const psf2 = computeMonochromaticFourierPsf(doubleCam, 0.55, 256, commonStepArcsec);
@@ -1001,7 +770,6 @@ describe('Iteration 15 Physically Based Camera, Fourier-Optics Pupil PSF & 3D St
   });
 
   it('Test 2: doubling exposure time doubles signal electrons and improves sky-limited SNR by sqrt(2)', () => {
-    // Faint source in sky-background-dominated ground-survey regime (sky_e >> source_e + read_noise^2)
     const camT1 = {
       ...PHYSICAL_CAMERA_PRESETS.decals_decam,
       exposureTimeSec: 120.0,
@@ -1031,13 +799,11 @@ describe('Iteration 15 Physically Based Camera, Fourier-Optics Pupil PSF & 3D St
     const fluxes = [0.2, 5.0, 50.0, 500.0, 5000.0];
     const metrics = fluxes.map((f) => computeStarSaturationAndSpikeReach(hstCcd, f, 0.0, 1.0));
 
-    // Faintest star does not saturate; brightest stars saturate and clamp per-exposure signal at fullWellElectrons
     expect(metrics[0]!.isSaturated).toBe(false);
     expect(metrics[4]!.isSaturated).toBe(true);
     const brightRad = evaluateDetectorElectronsAndSnr(hstCcd, 5000.0, 1, 1.0);
     expect(brightRad.clampedSignalElectronsPerExp).toBeCloseTo(hstCcd.fullWellElectrons, 3);
 
-    // Saturation radius and visible spike reach grow monotonically with star flux
     for (let i = 1; i < metrics.length; i++) {
       expect(metrics[i]!.visibleSpikeLengthPx).toBeGreaterThanOrEqual(
         metrics[i - 1]!.visibleSpikeLengthPx,
@@ -1049,12 +815,10 @@ describe('Iteration 15 Physically Based Camera, Fourier-Optics Pupil PSF & 3D St
     expect(metrics[4]!.visibleSpikeLengthPx).toBeGreaterThan(40.0);
     expect(metrics[4]!.bleedColumnLengthPx).toBeGreaterThan(10.0);
 
-    // H2RG CMOS-hybrid infrared detector (JWST / Roman) saturates at full-well WITHOUT CCD vertical bleed trails
     const jwstBright = computeStarSaturationAndSpikeReach(jwstH2rg, 5000.0, 0.0, 1.0);
     expect(jwstBright.isSaturated).toBe(true);
     expect(jwstBright.bleedColumnLengthPx).toBe(0.0);
 
-    // Behind thick 3D dust (tau_V = 12), post-extinction flux drops by exp(-12) -> zero saturation, zero spikes, zero bleed!
     const behindThickDust = computeStarSaturationAndSpikeReach(hstCcd, 500.0, 12.0, 1.05);
     expect(behindThickDust.isSaturated).toBe(false);
     expect(behindThickDust.saturationRadiusPx).toBe(0.0);
@@ -1071,18 +835,16 @@ describe('Iteration 15 Physically Based Camera, Fourier-Optics Pupil PSF & 3D St
 
     const makeHist = (midBin: number, brightStarEdgeSpikes: number): Uint32Array => {
       const h = new Uint32Array(AUTO_EXPOSURE_HIST_BINS);
-      h[0] = 4000; // dark space void (ignored by meter)
+      h[0] = 4000;
       for (let b = -3; b <= 3; b++) {
         const idx = Math.min(Math.max(midBin + b, 1), 62);
         h[idx] = (h[idx] ?? 0) + (4 - Math.abs(b)) * 300;
       }
-      h[63] = brightStarEdgeSpikes; // top-bin saturated foreground star entering/leaving frame!
+      h[63] = brightStarEdgeSpikes;
       return h;
     };
 
-    // Initial dark outer-arm framing
     const e0 = ctrl.updateFromHistogram(makeHist(24, 0), cfg, 0.48, 1 / 60);
-    // Toggle a bright foreground star in bin 63 (<1.5% of active weights, clipped by P_98.5) across 20 frames:
     const starFlickerSeries: number[] = [];
     for (let f = 0; f < 20; f++) {
       const spikes = f % 2 === 0 ? 18 : 0;
@@ -1092,7 +854,6 @@ describe('Iteration 15 Physically Based Camera, Fourier-Optics Pupil PSF & 3D St
       Math.max(...starFlickerSeries.map((v) => Math.abs(v - e0))) / Math.max(e0, 1e-6);
     expect(maxFlickerRel).toBeLessThan(0.015);
 
-    // Enter the bright core, then revisit the original view at a different cadence.
     const target = new AutoExposureController().updateFromHistogram(makeHist(36, 0), cfg, .48, 1);
     expect(target).toBeLessThan(e0);
     expect(ctrl.updateFromHistogram(makeHist(36, 0), cfg, .48, 1/240)).toBe(target);
@@ -1119,12 +880,10 @@ describe('Iteration 15 Physically Based Camera, Fourier-Optics Pupil PSF & 3D St
       expect(camId).toBe(expectedCam);
       expect(defaultSpikeModeForCameraPreset(camId)).toBe(expectedSpike);
     }
-
   });
 });
 
 describe('Iteration 16 merger dynamics: two-galaxy integration feeding per-progenitor flow maps', () => {
-  /** Every flow-lattice node of the stellar disc (the rings past it follow the gas): parent galaxy, distance from its own core (sim units), tidal stretch. */
   const latticeNodes = (st: EvaluatedMergerState): { gal: 0 | 1; dCore: number; stretch: number }[] => {
     const out: { gal: 0 | 1; dCore: number; stretch: number }[] = [];
     for (const f of st.flows) {
@@ -1159,7 +918,6 @@ describe('Iteration 16 merger dynamics: two-galaxy integration feeding per-proge
   };
 
   it('Test 1: prograde vs retrograde Toomre & Toomre (1972) spin-orbit resonance & deterministic spin-inclination invariant', () => {
-    // Evaluate clean post-1st-pericentre 1st-apocentre Toomre & Toomre (1972) encounter (`mStage: 1.95`)
     const baseOrb = {
       ...PRESETS.antennae_merger,
       mergerActive: true,
@@ -1179,7 +937,6 @@ describe('Iteration 16 merger dynamics: two-galaxy integration feeding per-proge
       let stripped = 0;
       const nodes = latticeNodes(st);
       for (const nd of nodes) {
-        // Unframed distance from the parent nucleus (`rmax = 2.35`, so genuine outer tidal tails sit beyond `r > 2.55`)
         dists.push(nd.dCore);
         if (nd.stretch > 1.75 && nd.dCore > 2.55) stripped++;
       }
@@ -1196,7 +953,6 @@ describe('Iteration 16 merger dynamics: two-galaxy integration feeding per-proge
     expect(mProg.r98).toBeGreaterThanOrEqual(1.40 * mRetro.r98);
     expect(mProg.r98 - 2.35).toBeGreaterThanOrEqual(2.2 * Math.max(mRetro.r98 - 2.35, 0.05));
 
-    // Exact seed-invariant disc-spin vs orbital-angular-momentum dot product |n_g . L_orb - cos(spinDeg)| < 1e-5!
     for (const seed of [101, 202, 303]) {
       const sCheck = evaluateDynamicalMerger({ ...baseOrb, seed, mSpin1: 37.5, mSpin2: 142.0 });
       const dot0 =
@@ -1243,7 +999,6 @@ describe('Iteration 16 merger dynamics: two-galaxy integration feeding per-proge
     const f1 = strip1 / Math.max(tot1, 1);
     expect(f1 / Math.max(f0, 1e-4)).toBeGreaterThan(2.0);
 
-    // Exact unframed two-core momentum/barycentre conservation (<1e-5) across the entire mTime timeline [0..24]
     for (const mt of [0, 4, 8, 12, 18, 24]) {
       const st = evaluateDynamicalMerger({ ...PRESETS.antennae_merger, mTime: mt });
       const bDrift = Math.hypot(
@@ -1254,13 +1009,11 @@ describe('Iteration 16 merger dynamics: two-galaxy integration feeding per-proge
       expect(bDrift).toBeLessThan(1e-5);
     }
 
-    // Chandrasekhar dynamical friction decays 2nd apocentre below 55% of 1st apocentre and coalesces nuclei by mTime = 24
     const ant = evaluateDynamicalMerger({ ...PRESETS.antennae_merger, mTime: 24.0 });
     expect(ant.apoRadii.length).toBeGreaterThanOrEqual(2);
     expect(ant.apoRadii[1]!).toBeLessThan(0.55 * ant.apoRadii[0]!);
     expect(ant.unframedSep).toBeLessThan(0.20);
 
-    // Minor 1:6 satellite merger (`merger_minor`, q=0.18, mEcc=0.64) remains gravitationally bound with >=1 apocentre!
     const minorSc = findScenario('Merger: minor, a stream');
     const minorSt = evaluateDynamicalMerger({ ...minorSc.params, mTime: 10.0 });
     expect(minorSt.apoRadii.length).toBeGreaterThanOrEqual(1);
@@ -1268,7 +1021,6 @@ describe('Iteration 16 merger dynamics: two-galaxy integration feeding per-proge
   });
 
   it('Test 3: causal shock starburst bounded at x3.5 galaxy-wide, zero dry-merger gas & aged ivory stellar tails', () => {
-    // Compare pre-pericentre infall (`mTime = 1.0`) vs active pericentre/overlap (`mTime = 10.0`) on Antennae
     const measureYoungAndTail = (mTime: number) => {
       const gen = generateProceduralSplats({
         ...PRESETS.antennae_merger,
@@ -1320,19 +1072,14 @@ describe('Iteration 16 merger dynamics: two-galaxy integration feeding per-proge
     const preInfall = measureYoungAndTail(1.0);
     const activeCollision = measureYoungAndTail(10.0);
 
-    // Causal: no enhancement before the first strong interaction, a real one during the collision.
     const stInfall = evaluateDynamicalMerger({ ...PRESETS.antennae_merger, mTime: 1.0 });
     const stActive = evaluateDynamicalMerger({ ...PRESETS.antennae_merger, mTime: 10.0 });
     expect(stInfall.sfrEnhancement).toBeCloseTo(1.0, 6);
     expect(stActive.sfrEnhancement).toBeGreaterThan(1.5);
-    // Bounded: never above the Ellison (2008/2013) galaxy-wide x3.5 cap anywhere on the timeline
-    // (the old multiplier sat at ~11x through every collision, which saturated the starburst).
     for (const mt of [0, 3, 6, 9, 12, 15, 18, 21, 24]) {
       expect(evaluateDynamicalMerger({ ...PRESETS.antennae_merger, mTime: mt }).sfrEnhancement)
         .toBeLessThanOrEqual(MERGER_SFR_ENHANCEMENT_CAP);
     }
-    // Gas-limited: the burst consumes a finite reservoir, so the gas left relative to an isolated twin
-    // only ever falls, and the SFR gain is the enhancement times that gas (never above E).
     let lastGas = 1.0;
     for (const mt of [0, 3, 6, 9, 12, 15, 18, 21, 24]) {
       const st = evaluateDynamicalMerger({ ...PRESETS.antennae_merger, mTime: mt });
@@ -1342,25 +1089,18 @@ describe('Iteration 16 merger dynamics: two-galaxy integration feeding per-proge
       lastGas = st.gasFraction;
     }
     expect(stInfall.gasFraction).toBeCloseTo(1.0, 6);
-    // <30 Myr H II + SSC light surges with the gain, which adds new stars and never exceeds E.
     const burstRatio = activeCollision.youngBurstLum / Math.max(preInfall.youngBurstLum, 1e-6);
     expect(burstRatio).toBeGreaterThan(1.3);
     expect(burstRatio).toBeLessThanOrEqual(stActive.sfrEnhancement + 1e-6);
 
-    // Zero neon-blue diffuse tails: tidal material stopped forming stars from its disc's arm wave when
-    // it was torn off at first pericentre, so no diffuse tail light is younger than the tail itself
-    // (binary16 rounding allowed), and tails are older, light-weighted, than the disc they left.
-    // (Replaces the deleted tail painter's authored ">= 85% at logAge >= 8.5".)
     const tailAgeYr = Math.max(stActive.timeSincePericentre, 0) * MERGER_TIME_UNIT_MYR * 1e6;
     expect(tailAgeYr).toBeGreaterThan(5e7);
     expect(activeCollision.tailTotalLum).toBeGreaterThan(0);
     expect(activeCollision.tailMinLogAge).toBeGreaterThanOrEqual(Math.log10(tailAgeYr) - 0.01);
     expect(activeCollision.tailMeanLogAge).toBeGreaterThan(activeCollision.discMeanLogAge + 0.05);
 
-    // Dry elliptical-elliptical merger emits zero gas tracers, zero H II nebulae, and zero dust clouds
     const drySc = findScenario('Merger: dry (two ellipticals)');
     const dryState = evaluateDynamicalMerger(drySc.params);
-    // Two hot spheroids: no flow lattice (rigid placement only), and the elliptical specs carry no gas.
     expect(dryState.flows.every((f) => f === null)).toBe(true);
     const dryGen = generateProceduralSplats({ ...drySc.params, nStellar: 1600, nDustEmit: 0 });
     const dryU32 = new Uint32Array(dryGen.splats.buffer, dryGen.splats.byteOffset, dryGen.splats.length);
@@ -1388,13 +1128,9 @@ describe('Iteration 16 merger dynamics: two-galaxy integration feeding per-proge
       return sum;
     };
 
-    // The starburst adds light (new stars from gas), so module toggles are compared on the scene's
-    // existing population: every spec emitted at starburst gain 1 (its isolated twin's SFR).
     const existingLum = (p: typeof PRESETS.antennae_merger, gain: number): number => {
       let sum = 0;
       for (const g of buildGalaxyScene(p).galaxies) {
-        // Emitted as the scene emits them, without an equilibrium of their own. An isolated galaxy with gas gives .35 % more:
-        // regions with maps add their line light to their stars' whole light, where a packet's lines are a part of its share.
         const gen = generateGalaxySplats(g.spec.params, undefined, { exactBudgetMode: false, starburstGain: gain, dustBudget: g.spec.params.nDustEmit });
         sum += sumIntrinsicStellarLum(gen.splats, gen.count) + gen.resolvedStarLum1e6LsunR + gen.mappedLineLum1e6LsunR + gen.mappedStarLum1e6LsunR;
       }
@@ -1406,20 +1142,17 @@ describe('Iteration 16 merger dynamics: two-galaxy integration feeding per-proge
       const lumNoKnots = existingLum({ ...sc.params, nStellar: 2400, nDustEmit: 480, knots: 0 }, 1);
       expect(Math.abs(lumNoKnots - lumBase) / lumBase).toBeLessThan(0.015);
 
-      // The dust toggle leaves the burst alone, so it is still checked on the composed scene as is.
       const base = generateProceduralSplats({ ...sc.params, nStellar: 2400, nDustEmit: 480 });
       const noDust = generateProceduralSplats({ ...sc.params, nStellar: 2400, nDustEmit: 0, dust: 0 });
       const lumSceneBase = sumIntrinsicStellarLum(base.splats, base.count) + base.resolvedStarLum1e6LsunR + base.mappedLineLum1e6LsunR + base.mappedStarLum1e6LsunR;
       const lumSceneNoDust = sumIntrinsicStellarLum(noDust.splats, noDust.count) + noDust.resolvedStarLum1e6LsunR + noDust.mappedLineLum1e6LsunR + noDust.mappedStarLum1e6LsunR;
       expect(Math.abs(lumSceneNoDust - lumSceneBase) / lumSceneBase).toBeLessThan(0.015);
 
-      // The burst only adds young light, linearly in its gain: L(g) - L(1) = (g - 1) * L_young.
       const p = { ...sc.params, nStellar: 2400, nDustEmit: 480 };
       const add2 = existingLum(p, 2) - lumBase;
       const add3 = existingLum(p, 3) - lumBase;
       expect(add2).toBeGreaterThan(0);
       expect(Math.abs(add3 / add2 - 2) ).toBeLessThan(1e-3);
-      // ... and the scene carries exactly that: its specs at the scene's gain, nothing else.
       const scene = buildGalaxyScene(p);
       const composed = generateProceduralSplats(p);
       const lumComposed = sumIntrinsicStellarLum(composed.splats, composed.count) + composed.resolvedStarLum1e6LsunR + composed.mappedLineLum1e6LsunR + composed.mappedStarLum1e6LsunR;

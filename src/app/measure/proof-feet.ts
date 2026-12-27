@@ -8,14 +8,17 @@ import { cottage, laidBuilding } from '../../kinds/laid-building';
 import { heldCount } from '../../kinds/planet/land/held';
 import { Missing } from './missing';
 import type { Frame, Vec3 } from '../../core/frames';
-import type { PageRenderer } from '../../engine/page-renderer';
+import type { Near } from '../../engine/solid/near';
+import type { Things } from '../../engine/things';
 import type { CloseGround } from '../../kinds/planet/land/close';
 import type { PageTable } from '../../kinds/planet/land/table';
-import type { PageSession } from '../../session/page-session';
+import type { Visit } from '../../session/star-system';
 
 interface FootVisit {
-  readonly session: Pick<PageSession, 'flightFrames' | 'clock'> & {
-    renderer: Pick<PageRenderer, 'solids' | 'things'> & {
+  readonly session: Pick<Visit, 'flightFrames' | 'clock'> & {
+    renderer: {
+      solids: Near | null;
+      things: Things;
       inspection: { land: NonNullable<CloseGround['land']> & { table: PageTable } };
     };
   };

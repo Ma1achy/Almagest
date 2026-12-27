@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { category, graph, inventory } from './dead-files.mjs';
 import { shaderUses } from './dead-shaders.mjs';
 
-const runtime = root => root === 'page' || root === 'headless' || root.startsWith('worker:');
+const runtime = root => root === 'page' || root.startsWith('worker:');
 function symbols(nodes) {
   const result = [], declarations = new Map(), settings = new Map();
   for (const [file, node] of nodes) {
@@ -112,7 +112,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     for (const [kind, items] of Object.entries(Object.groupBy(rows, row => row.kind))) {
       const count = root => items.filter(row => (row.launchedBy ?? row.who).some(root)).length;
       console.log(kind + 's  ' + items.length + ' total, ' + count(x => x === 'page') + ' page, '
-        + count(x => x === 'headless') + ' headless, ' + count(x => x.startsWith('worker:')) + ' worker, '
+        + count(x => x.startsWith('worker:')) + ' worker, '
         + count(x => x === 'tools') + ' tools, ' + count(x => x === 'tests') + ' tests');
     }
     console.log(rows.length + ' checked, ' + rows.filter(r => r.waiting).length + ' waiting, ' + fresh.length + ' new.');

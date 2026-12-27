@@ -3,7 +3,6 @@ import { isSnapshot, viewByName, views } from './debug-views';
 
 export interface ViewHost {
   debug: DebugOverlayConfig; obs: Pick<ObsState, 'shaderDebugMode'>; markDirty(): void;
-  renderer?: { bare?: boolean }; setBare?(on: boolean): void;
 }
 /** The view that is on, where no setting of the picture says so. */
 const chosen = new WeakMap<ViewHost, string>();
@@ -15,8 +14,7 @@ export function selectedView(s: ViewHost) {
   if (s.debug.system) return s.debug.system;
   if (s.debug.showOctree) return views.find(v => v.channel === s.debug.octreeChannel)?.id ?? 'volume';
   const own = chosen.get(s);
-  if (s.renderer?.bare) return own && (!s.setBare || viewByName(own)?.bare) ? own : 'bare';
-  return views.find(v => v.mode && v.mode === s.obs.shaderDebugMode)?.id ?? own ?? 'photometric';
+  return own ?? 'bare';
 }
 /** The view to be painted after a frame. */
 export function liveView(s: ViewHost) {
@@ -33,12 +31,10 @@ export function selectView(s: ViewHost, name: string) {
   leaving.get(s)?.();
   leaving.delete(s);
   delete s.debug.system;
-  const bare = !!s.renderer?.bare;
-  if (bare !== !!v.bare && !(bare && v.channel)) s.setBare?.(!bare);
   s.debug.shaderDebugMode = s.obs.shaderDebugMode = v.mode ?? 0;
   if (v.channel) s.debug.octreeChannel = v.channel;
   s.debug.showOctree = !!v.channel;
-  if ((v.mode === undefined || bare && !s.setBare) && !v.channel && v.id !== 'bare') chosen.set(s, v.id);
+  if (!v.channel && v.id !== 'bare') chosen.set(s, v.id);
   else chosen.delete(s);
   s.markDirty();
   return v;

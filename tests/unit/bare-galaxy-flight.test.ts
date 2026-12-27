@@ -150,7 +150,7 @@ it('flies to the pointed galaxy through the bare command while the caller advanc
   const { session, camera, opened, target, steer, flat } = await skyPage();
   enterFlyFromOrbit(camera);
   aimCamera(camera, convert(at(target.frame, [0, 0, 0]), opened.frames.scene).offset);
-  const command = parse(['go', 'galaxy', String(camera.width / 2), String(camera.height / 2), '--bare']);
+  const command = parse(['go', 'galaxy', String(camera.width / 2), String(camera.height / 2)]);
   let turns = 0;
   session.uncapped = true;
   Object.assign(flat, { answer: { reading: { late: [] } }, numbers: { late: 0 } });

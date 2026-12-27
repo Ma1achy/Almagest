@@ -1,23 +1,36 @@
 import { describe, expect, it } from 'vitest';
 import { choose } from '../../../src/kinds/planet/land/choose';
 import { PageTable } from '../../../src/kinds/planet/land/table';
-import { world } from '../../../src/kinds/planet/land/relief';
-import { sheet } from '../../../src/kinds/planet/land/relief';
+import { groundHeight, sheet, world } from '../../../src/kinds/planet/land/relief';
 import { DROWNED_KM, WORLDS, landOf, wetGround } from '../../../src/kinds/planet/living/record';
-import { viewOf } from '../../living/alone';
-import { viewAxes } from '../../../src/engine/body/frame';
+import { livingScene } from '../../../src/kinds/planet/living/example';
+import { viewAxes } from '../../../src/core/view-axes';
 import { systemFrames } from '../../../src/engine/body/scene';
 import { flightFrames } from '../../../src/universe/scene-frames';
-import { cameraFocalPx, cameraPlace } from '../../../src/core/camera';
-import { convert } from '../../../src/core/frames';
+import { cameraFocalPx, cameraPlace, defaultCamera, type CameraState } from '../../../src/core/camera';
+import { convert, convertVector } from '../../../src/core/frames';
 import { MILKY_WAY_KPC_PER_UNIT as k } from '../../../src/makers/galaxy/milky-way';
 import type { GroundView } from '../../../src/kinds/planet/land/ask';
 import type { V3 } from '../../../src/core/sunlight';
+import { place, unit } from '../../body/poses';
 
 describe('pages under a deep sea', () => {
   it('are not made finer: a boat needs a tenth of what it asked for', () => {
-    const v = viewOf({ world: 'wet', sun: 25, height: 0.004, pitch: -4 }, k, 300, 188), R = 6200, w = world(landOf(WORLDS.wet)!, R * 1e3), frames = flightFrames(k, systemFrames(v.scene)), ground = frames.solid!.find(x => x.frame.id.endsWith('/world'))!.ground;
-    const view: GroundView = { eye: convert(cameraPlace(v.camera, frames), ground).offset.map(x => x / 1e3) as V3, axes: viewAxes(v.camera, frames, ground) as [V3, V3, V3], focalPx: cameraFocalPx(v.camera), widthPx: 300, heightPx: 188 };
+    const scene = livingScene('wet'), R = 6200, w = world(landOf(WORLDS.wet)!, R * 1e3), frames = flightFrames(k, systemFrames(scene)), ground = frames.solid!.find(x => x.frame.id.endsWith('/world'))!.ground, worldSphere = scene.spheres.find(x => x.id === 'world')!;
+    const gh = groundHeight(w, 4);
+    let seaDir: V3 = [1, 0, 0];
+    for (let i = 0; i < 64; i++) {
+      const a = i * 2.399963, z = 1 - (2 * i + 1) / 64, r = Math.sqrt(1 - z * z), d: V3 = [r * Math.cos(a), r * Math.sin(a), z];
+      if (gh(d) < -1500) { seaDir = d; break; }
+    }
+    const ref: V3 = Math.abs(seaDir[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+    const east = unit([ref[1] * seaDir[2] - ref[2] * seaDir[1], ref[2] * seaDir[0] - ref[0] * seaDir[2], ref[0] * seaDir[1] - ref[1] * seaDir[0]]);
+    const pitch = -4 * Math.PI / 180;
+    const fwdG = unit(east.map((x, i) => x * Math.cos(pitch) + seaDir[i]! * Math.sin(pitch)) as V3);
+    const eyeG = seaDir.map(x => x * (R + 0.004) * 1e3) as V3;
+    const eyeS = convertVector(eyeG, ground, scene.frame).map((x, i) => x + worldSphere.position[i]!) as V3;
+    const camera = { ...defaultCamera(300, 188), focalLength_mm: undefined, ...place(scene, k, eyeS, convertVector(fwdG, ground, scene.frame) as V3, convertVector(seaDir, ground, scene.frame) as V3, 45) } as CameraState;
+    const view: GroundView = { eye: convert(cameraPlace(camera, frames), ground).offset.map(x => x / 1e3) as V3, axes: viewAxes(camera, frames, ground) as [V3, V3, V3], focalPx: cameraFocalPx(camera), widthPx: 300, heightPx: 188 };
     const count = (drowned?: number) => {
       const table = new PageTable(3600), low = new Float32Array(3600), high = new Float32Array(3600);
       for (let turn = 0; turn < 27; turn++) {

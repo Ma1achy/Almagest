@@ -17,7 +17,6 @@ import type { GpuContext } from './gpu/context';
 import type { FrameTelemetry } from './frame-telemetry';
 
 export interface Visit {
-  readonly bare?: boolean;
   camera: CameraState;
   debug: DebugOverlayConfig;
   address: string;
@@ -40,8 +39,6 @@ export class BareRenderer {
     starfield: { baseStarCount: 0, dynamicPrimCount: 0, activeOctreeLevels: 0, cachedCells: 0, cellHits: 0, cellMisses: 0 },
   };
   private worker?: Worker;
-  directed = false;
-  directing = false;
   private sent = '';
   private time?: Moment;
   private begun = false;
@@ -59,7 +56,7 @@ export class BareRenderer {
   private failed = false;
   private wake?: 'now' | 'behind';
   private behind = false;
-  protected closed = false;
+  private closed = false;
   private receivedMs = 0;
   private askedMs = 0;
   private nowS = 0;
@@ -96,7 +93,7 @@ export class BareRenderer {
   starFrame?: string;
   answer?: BareAnswer;
 
-  constructor(readonly host: FlatHost, protected readonly gpu: GpuContext, private readonly parts: BareParts,
+  constructor(readonly host: FlatHost, private readonly gpu: GpuContext, private readonly parts: BareParts,
     private readonly hosts: Pick<Hosts<FlatFrame>, 'prepare' | 'draw' | 'readings'>) {
     this.telemetry.hasTimestampQuery = !!host.time;
     if (gpu.population) gpu.population.onChange = () => gpu.onOpticsReady?.();
@@ -111,12 +108,6 @@ export class BareRenderer {
   openedAt(start: number) {
     this.startup.deviceMs = this.started - start;
     this.started = start;
-  }
-
-  direct(make: () => Worker, failed: (reason: string) => void) {
-    this.worker?.terminate();
-    this.directed = true;
-    return this.worker = spawn('Bare', make, failed);
   }
 
   start() {
@@ -134,16 +125,10 @@ export class BareRenderer {
   }
 
   get seenMs() { return this.nowS * 1000; }
-  get ready() { return (this.directed || !!this.answer) && !this.failed; }
+  get ready() { return !!this.answer && !this.failed; }
   get waiting() { return !this.failed && (this.busy && !this.behind || !!this.queued || this.pending > this.pendingBehind || !this.answer); }
-  get saturated() { return this.directing || this.pending >= 2; }
-  protected forgetStars() { this.base = this.dynamic = new Float32Array(0); this.structure = undefined; }
+  get saturated() { return this.pending >= 2; }
   private readonly records = new SystemRecords();
-  protected more(_visit: Visit, frames: FlightFrames): Partial<BareRequest> | undefined { return { systemRecords: this.records.changes(frames.known) }; }
-  protected news(more: Partial<BareRequest>) { return !!more.systemRecords; }
-  protected sending(_request: BareRequest) { }
-  protected takes(_data: BareAnswer) { return true; }
-  protected shows(answer: BareAnswer, visit: Visit) { return visit.bare || answer.reading.eye.address === visit.address; }
   *heldStars(address?: string) {
     if (address !== undefined && address !== this.starFrame) return;
     yield this.base;
@@ -172,15 +157,21 @@ export class BareRenderer {
       if (!this.answer) startup.firstWorkerMs = data.workerMs;
       numbers.workerMs = data.workerMs;
       numbers.error = data.error;
-      if (this.takes(data)) this.accept(data, start);
+      this.accept(data, start);
       if (!this.busy && this.queued) {
         const next = this.queued;
         this.queued = undefined;
         this.ask(next, next.flightFrames(), start);
       }
+      this.countLate();
     }
     this.receivedMs += performance.now() - start;
     this.gpu.onOpticsReady?.(behind);
+  }
+
+  private countLate() {
+    const { answer } = this;
+    this.numbers.late = Number(this.busy && !this.behind || !!this.queued || !answer) + (answer?.late ?? 0);
   }
 
   private accept(data: BareAnswer, start: number) {
@@ -216,16 +207,15 @@ export class BareRenderer {
       return;
     }
     const { camera, debug, address, clock: { now: time } } = visit;
-    const { bodies, population: things } = this.gpu, edits = things?.edits ?? 0, more = this.more(visit, frames);
-    if (!more) { this.queued = visit; this.gpu.onOpticsReady?.(); return; }
+    const { bodies, population: things } = this.gpu, edits = things?.edits ?? 0, systemRecords = this.records.changes(frames.known);
     const marks = visit.changeMarks?.(), newMarks = marks !== this.marks && !!(marks?.length || this.marks?.length);
     const key = [address, eye, debug.showOctree, debug.fillCells, debug.octreeChannel, debug.showAxesAndDustBox, debug.items, debug.system, debug.fields && JSON.stringify(debug.fields)].join('/');
     const look = this.look || !!this.questions.next;
-    if (!this.measure && !look && !this.wake && key === this.sent && !this.news(more) && bodies === this.bodies &&
+    if (!this.measure && !look && !this.wake && key === this.sent && !systemRecords && bodies === this.bodies &&
         edits === this.edits && time === this.time && !newMarks) return;
     this.behind = behind && this.wake !== 'now' && key === this.sent;
     const request: BareRequest = { address, time, nowS: this.nowS, viewChanged: key !== this.sent,
-      camera, room: TURN_ROOM, frames: { scene: frames.scene, known: frames.known }, debug, ...more };
+      camera, room: TURN_ROOM, frames: { scene: frames.scene, known: frames.known }, debug, systemRecords };
     if (debug.fields) request.seed = visit.obs?.universeSeed;
     if (this.measure) request.measure = true;
     if (this.wake) request.wake = true;
@@ -236,7 +226,6 @@ export class BareRenderer {
     if (newMarks) request.changeMarks = marks ? [...marks] : [];
     if (things && this.edits !== edits) request.items = { override: things.override,
       entries: Array.from(things.index.all(), ({ cell, kind, item }) => ({ cell, kind: kind.id, item })) };
-    this.sending(request);
     this.askedMs = atMs;
     this.start().postMessage(request);
     this.numbers.requests++;
@@ -264,15 +253,14 @@ export class BareRenderer {
     numbers.receiveMs = this.receivedMs;
     this.receivedMs = 0;
     numbers.chooseMs = performance.now() - start;
-    const { answer } = this, shown = !!answer && this.shows(answer, visit);
+    const { answer } = this, shown = !!answer;
     numbers.coming = answer?.coming ?? 0;
-    numbers.late = Number(this.busy && !this.behind || !!this.queued || !shown) + (answer?.late ?? 0);
+    this.countLate();
     telemetry.stands = shown;
     telemetry.held = !shown;
     telemetry.waiting = telemetry.unfinished = !!numbers.late;
     if (answer) {
-      const view = shown ? { camera, frames } : answer.reading.eye;
-      const done = this.draw(this.scene, view.camera, view.frames, force || !!this.onFree || !shown, start, answer.reading, shown && !numbers.late, behind);
+      const done = this.draw(this.scene, camera, frames, force || !!this.onFree, start, answer.reading, !numbers.late, behind);
       if (done && !answer.coarse) this.startup.detailMs ||= performance.now() - this.started;
     }
     if (this.memory) for (const host of this.hosts.readings) this.memory[host.name] = host.bytes;

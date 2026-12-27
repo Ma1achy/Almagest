@@ -3,7 +3,7 @@ import { EYE_BANDS, EYE_HA_BANDS, CONE_XYZ } from '../../../src/makers/galaxy/ph
 import fs from 'node:fs';
 import path from 'node:path';
 import { generateProceduralSplats } from '../../../src/makers/galaxy/procedural';
-import { defaultSessionState } from '../../../src/session/renderer-session';
+import { scenarioState } from '../../../tests/unit/scenario-state';
 import { sceneDust } from '../../../src/makers/galaxy/physics/gas/birthplace';
 import { GAS_MAP_PHI, GAS_MAP_R, prepareGasMaps, TAU_PER_H } from '../../../src/makers/galaxy/physics/dust/gas-maps';
 import { HA_PER_PHOTON } from '../../../src/makers/galaxy/physics/gas/ionisation';
@@ -56,7 +56,7 @@ const toRgb = (v: number[]) => {
   return XYZ_RGB.map(r => r.reduce((a, b, i) => a + b * X[i]!, 0));
 };
 export function scene(seed?: number) {
-  const st = defaultSessionState(256, 256), params = { ...st.params, ...(seed === undefined ? {} : { seed }), gatheredClouds: process.env.GATHER !== '0', regionHistory: process.env.PAST !== '0' };
+  const st = scenarioState(256, 256), params = { ...st.params, ...(seed === undefined ? {} : { seed }), gatheredClouds: process.env.GATHER !== '0', regionHistory: process.env.PAST !== '0' };
   const ctx = generateProceduralSplats(params).structureCtx, gas = ctx.gas!, pc = 1000 * gas.kpcPerUnit;
   // Through the eye's cones with the extra hydrogen exposure, as the Signature look sees it.
   const obs = { ...st.obs, redshiftZ: 0, look: 'signature' as const, showAtRest: true, bandIds: process.env.BANDS ? process.env.BANDS.split(',') as unknown as typeof EYE_BANDS : process.env.HYDROGEN === '1' ? EYE_BANDS : EYE_HA_BANDS },

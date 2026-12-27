@@ -1,3 +1,4 @@
+import { openWeb } from './open-web';
 import { afterEach, expect, it, vi } from 'vitest';
 import { cameraFocalPx, cameraFrame, cameraRotationMatrix, defaultCamera, widened, type CameraState } from '../../src/core/camera';
 import { STORE } from '../../src/core/cube';
@@ -134,7 +135,7 @@ it('asks the crew for named ground patches once, nearest first, and takes their 
       return { page: { height: new Float32Array(STORE * STORE * 2), midM: 0, lowM: 0, highM: 0 }, ms: 1 };
     },
   });
-  const world = new BareSelection(new FlatBodies(() => {}, () => pageMaker(undefined, jobs)));
+  const world = new BareSelection(new FlatBodies(() => {}, () => pageMaker(undefined, jobs)), undefined, undefined, openWeb());
   const { reading } = world.answer(request).result;
   expect(reading.faults).toEqual([]);
   expect(reading.late).toHaveLength(6);

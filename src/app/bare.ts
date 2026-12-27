@@ -10,7 +10,6 @@ import { read } from '../universe/clock';
 import { attempt } from '../core/result';
 import { readLeft } from '../ui/left';
 import { barePanel, pictureMode } from './bare-picture';
-import type {} from '../ui/commands';
 import { barePlace } from './place-reading';
 
 const canvas = document.querySelector('canvas')!, status = document.querySelector('output')!;

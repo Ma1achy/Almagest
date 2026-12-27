@@ -66,24 +66,9 @@ export function readThings() {
     words: globalThis.almagestWords?.() ?? [] };
 }
 
-/** Lays a still copy of every canvas whose frames are kept off the screen under the interface, for a screenshot. */
-export async function showOffscreen() {
-  for (const canvas of document.querySelectorAll('canvas')) {
-    const reading = globalThis.__offscreen?.readOffscreen(canvas);
-    if (!reading) continue;
-    const { width, height, data } = await reading, copy = document.createElement('canvas'), box = canvas.getBoundingClientRect(), style = getComputedStyle(canvas);
-    copy.width = width; copy.height = height; copy.dataset.handCopy = '';
-    copy.getContext('2d').putImageData(new ImageData(data, width, height), 0, 0);
-    copy.style.cssText = `position:fixed;left:${box.x}px;top:${box.y}px;width:${box.width}px;height:${box.height}px;margin:0;pointer-events:none;z-index:${style.zIndex};display:${style.display};visibility:${style.visibility};opacity:${style.opacity}`;
-    canvas.after(copy);
-  }
-}
-export function removeCopies() { for (const c of document.querySelectorAll('[data-hand-copy]')) c.remove(); }
 
-export async function picture(page, timeout) {
-  await page.evaluate(showOffscreen);
-  try { return await page.screenshot({ timeout, caret: 'initial', scale: 'css' }); }
-  finally { await page.evaluate(removeCopies); }
+export function picture(page, timeout) {
+  return page.screenshot({ timeout, caret: 'initial', scale: 'css' });
 }
 
 const overlap = (a, b) => Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]));

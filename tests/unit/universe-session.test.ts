@@ -236,8 +236,8 @@ describe('the scene among the galaxies of the catalogue', () => {
   });
 });
 
-it('requests the new bare scene with its stars on the handover tick', async () => {
-  const h = host(), u = new Universe({ ...h, renderer: { ...h.renderer, bare: true } }, () => fake(), 1);
+it('shows the stars of an already available catalogue on the handover tick', async () => {
+  const h = host(), u = new Universe(h, () => fake(), 1);
   await u.open();
   await until(u, () => u.last.count > 0);
   const before = u.stage;

@@ -4,13 +4,9 @@ import { gapTriangle } from '../../../src/engine/solid/ground';
 import { ballMesh } from '../../../src/engine/surface/ball';
 import { measure, measuredM } from '../../../src/engine/surface/measure';
 import { clusters, reduce, thin, triangleTarget } from '../../../src/engine/surface/reduce';
-import { automaticLevels, meshLevels } from '../../../src/engine/surface/mesh-levels';
+import { meshLevels } from '../../../src/engine/surface/mesh-levels';
 import { answer } from '../../../src/engine/crew';
-import { jobKey } from '../../../src/engine/jobs';
-import { Chooser, Refused } from '../../../src/engine/surface/draws';
-import { inPixels } from '../../../src/engine/choose';
-import type { Seen } from '../../../src/engine/items';
-import type { AnyKind, Made } from '../../../src/engine/kind';
+import type { Made } from '../../../src/engine/kind';
 
 const sheet = (z: number, side = 1): Faces => ({
   p: Float32Array.of(0, 0, z, side, 0, z, side, side, z, 0, side, z), f: Uint32Array.of(0, 1, 2, 2, 3, 0),
@@ -136,43 +132,6 @@ it('preserves area and light of uneven, thin pieces when thinning them', () => {
     const area = (l: typeof leaves) => l.reduce((sum, p) => sum + p.size ** 2 * (lit ? p.lit : 1), 0);
     expect(area(kept)).toBeCloseTo(area(leaves), 9);
   }
-});
-
-it('builds and draws mixed resolutions from a single mesh recipe on a worker', () => {
-  const m = globe(7);
-  let calls = 0;
-  const jobs = automaticLevels({
-    version: 'globe', corners: 3, estimateMs: 1, radiiPx: [4], reachM: () => 1, rows,
-    make() { calls++; return m; },
-  });
-  const kind = { ...jobs, id: 'globe' } as AnyKind, work = answer([kind]), data = { seed: 9 };
-  const done = new Map<string, Made>();
-  for (const job of ['surface2', 'surface1']) {
-    const { reply, move } = work({ source: kind.id, id: 0, data, job });
-    if ('error' in reply) throw new Error(reply.error);
-    done.set(jobKey(kind, job, data), structuredClone(reply.made, { transfer: move }) as Made);
-  }
-  expect(calls).toBe(1);
-  expect(m.words.length).toBeGreaterThan(0);
-  const [near, far] = [...done.values()];
-  expect(near!.words).toEqual(m.words);
-  expect(far!.words.length).toBeLessThan(near!.words.length);
-  expect(far!.words.slice(0, 2)).toEqual(m.words.slice(0, 2));
-  expect(far!.index.every(i => (i + 1) * rows.stride + rows.head <= far!.words.length)).toBe(true);
-  const residents = {
-    has: (name: string) => done.has(name), error: (name: string) => done.get(name)?.error,
-    regions: (name: string) => done.get(name)?.regions,
-    use(name: string) {
-      const m = done.get(name)!;
-      return { indexAt: 0, wordsAt: 0, words: m.words.length, index: m.index.length, regions: m.regions, error: m.error };
-    },
-  };
-  const chooser = new Chooser(residents as never, () => { throw new Error('Already prepared'); }, {} as never, new Refused(() => 1e6));
-  const seen = { entry: { kind, item: { data }, reachM: 1 }, axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], at: [0, 0, -1.1], distM: .1, originM: 1.1 } as unknown as Seen;
-  const draw = (focalPx: number) => chooser.of(seen, {} as never, d => inPixels(d, focalPx, 1), () => null);
-  const mixed = [1, 2, 4, 8, 16, 32, 64].map(draw).find(list => new Set(list.map(d => d.level)).size > 1);
-  expect(mixed?.length).toBe([...done.values()][0]!.regions!.length);
-  expect(mixed!.every(d => d.first === 0 && d.made!.index === d.made!.regions![d.region!]!.count)).toBe(true);
 });
 
 it('does not share a reference mesh across makers with the same local version', () => {

@@ -11,7 +11,12 @@ import { periodOf } from '../../../src/universe/systems/record';
 import { places } from '../../../src/universe/systems/orbit';
 import { sceneFrame } from '../../../src/universe/scene-frames';
 import { childFrame } from '../../../src/core/frames';
-import { host, later, stage } from './stage';
+import { flightFrames } from '../../../src/universe/scene-frames';
+import { defaultCamera } from '../../../src/core/camera';
+import { systemFrames, twoSuns } from '../../../src/engine/body/scene';
+import { standing } from '../../../src/engine/stand';
+import type { Cell } from '../../../src/engine/kind';
+import { place as cameraAt } from '../../body/poses';
 type V3 = readonly [number, number, number];
 const away = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const det = ([a, b, c]: [V3, V3, V3]) => a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
@@ -63,13 +68,11 @@ describe('a round over land', () => {
 
 describe('in the picture', () => {
   it('stands where its way is at the scene\'s moment, and things that do not move stay to the last bit', () => {
-    const s = stage(20), x = new Things(), still = s.ball(0), goes = { ...s.ball(1), place: { ...s.ball(1).place, way: { way: 'land', periodS: 10, phase: 0, knots: [[0, 0, 0], [4, 0, 0]], at: [0, .5] } as LandWay } }; x.index.put(s.cell, template, [still, goes]);
-    const at = (t: bigint) => [...x.index.all()].map(e => seen(e, new FramesNow(s.camera, s.frames, t))!), [a0, b0] = at(0n), [a5, b5] = at(steps(5));
+    const scene = twoSuns(), frames = flightFrames(10, systemFrames(scene)), world = scene.spheres[2]!, ground = frames.solid![0]!.ground, high = world.radiusM + 100;
+    const eye = world.position.map((v, i) => v + (i === 2 ? 0 : 20)) as [number, number, number], camera = { ...defaultCamera(640, 400), ...cameraAt(scene, 10, eye, [0, 1, 0], [0, 0, 1], 40) };
+    const cell: Cell = { frame: ground.id, level: 0, at: [0, 0, 0] }, ball = (n: number) => ({ n, data: greyBall(1), place: { frame: ground.id, offset: [.6 * high, 0, .8 * high] as [number, number, number], turn: standing([.6, 0, .8], .4) } });
+    const x = new Things(), still = ball(0), goes = { ...ball(1), place: { ...ball(1).place, way: { way: 'land', periodS: 10, phase: 0, knots: [[0, 0, 0], [4, 0, 0]], at: [0, .5] } as LandWay } }; x.index.put(cell, template, [still, goes]);
+    const at = (t: bigint) => [...x.index.all()].map(e => seen(e, new FramesNow(camera, frames, t))!), [a0, b0] = at(0n), [a5, b5] = at(steps(5));
     expect(a5!.at).toEqual(a0!.at); expect(b0!.at).toEqual(a0!.at); expect(away(b5!.at, a0!.at)).toBeCloseTo(4, 4); expect(b5!.offset).not.toEqual(still.place.offset);
-  });
-  it('is shaded anew as it goes, and not while the clock stands', async () => {
-    const s = stage(8), t = host(s), ball = { ...s.ball(0), data: greyBall(1), place: { ...s.ball(0).place, way: { way: 'land', periodS: 10, phase: 0, knots: [[0, 0, 0], [1, 0, 0]], at: [0, .5] } as LandWay } };
-    t.things.put(s.cell, template, [ball]); t.write(); await later(); t.write(); await later(); t.write(); t.h.encodeSun(t.enc); t.write(); expect(t.h.shades).toBe(false);
-    s.scene.time = steps(1); t.write(); expect(t.h.shades).toBe(true);
   });
 });

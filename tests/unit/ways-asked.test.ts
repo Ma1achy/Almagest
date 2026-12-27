@@ -11,7 +11,7 @@ import { makeSystem } from '../../src/universe/systems/make';
 const LAND = { seed: 4, gravity: 3.71, oldestGyr: 3.85 }, RADIUS_M = 3.3895e6;
 const system = Array.from({ length: 25 }, (_, i) => makeSystem({ seed: i + 1, mass: 1, age: 4.6, metals: 0 })).find(s => s.bodies.filter(b => b.kind === 'planet').length > 1)!, [first, second] = system.bodies.filter(b => b.kind === 'planet');
 const world = { id: 'world', air: 610, warmth: 285 };
-const session = { clock: { now: 0n }, camera: { width: 1, height: 1 }, debug: {}, renderer: { bare: true }, travel: { stars: { system }, target: '', grounded: [world], sphere: () => ({ land: LAND, radiusM: RADIUS_M }) } } as unknown as BareSession;
+const session = { clock: { now: 0n }, camera: { width: 1, height: 1 }, debug: {}, travel: { stars: { system }, target: '', grounded: [world], sphere: () => ({ land: LAND, radiusM: RADIUS_M }) } } as unknown as BareSession;
 const ask = async (words: string) => (await askBare(session, words.split(' '), () => Promise.resolve(undefined))).value;
 
 it('finds a cart its way over the ground that is drawn, and reads where it is later', async () => {

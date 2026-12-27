@@ -19,7 +19,7 @@ export const left={
 export const names=verbs.filter(v=>v.on.length && !Object.hasOwn(left,v.name)).map(v=>v.name);
 const tool=(name,description,properties={},required=[])=>({name,description,inputSchema:{type:'object',properties,required,additionalProperties:false}});
 export const tools=[
-  tool('open','Open a private visit, of the bare engine with bare (then also a seed, and settings as change: imagined=1,peoples=1), or connect using the code shown by the visitor.',{on:{enum:['twin','soft','chip','screen']},bare:{type:'boolean'},page:string,scene:string,size:string,view:string,seed:string,change:string,code:string}),
+  tool('open','Open a private visit with an optional seed and settings such as imagined=1,peoples=1, or connect using the code shown by the visitor.',{on:{enum:['twin','soft','chip','screen']},page:string,scene:string,size:string,view:string,seed:string,change:string,code:string}),
   tool('do','Run a verb. Supply arguments as individual command line words. Use --schema for the answer form.',{verb:{enum:names},args},['verb']),
   tool('look','Capture the picture and its numbers.',{args}),
   tool('read','Read bytes from a returned file. Continue with the next offset. Contents are base64.',{file:string,offset:{type:'integer',minimum:0},count:{type:'integer',minimum:1,maximum:maxPartBytes}},['file']),
@@ -88,14 +88,13 @@ export function mcp({flags={},pair,launch=start,spawnJob}={}) {
         if (Object.keys(ask.flags).some(k=>!['strip','size','settled'].includes(k))) usage('A film takes --strip, --size and --settled');
         const stem='.almagest-'+randomBytes(16).toString('hex');
         writeFileSync(stem+'.json',JSON.stringify(entries),{flag:'wx',mode:0o600});
-        const bare=engine.bare ? ['--bare'] : [];
-        const job=long.begin(['film',stem+'.json','--on','soft','--out',stem+'.png',...bare,...options],ended=>{
+        const job=long.begin(['film',stem+'.json','--on','soft','--out',stem+'.png',...options],ended=>{
           unlinkSync(stem+'.json');
           if (ended.state==='done' && existsSync(stem+'.png')) register(stem+'.png',readFileSync(stem+'.png'));
         });
         job.file=stem+'.png';
         return content(await answerFor({name:'job',flags:{}},words,engine,undefined,{job:job.id,state:job.state,file:job.file,
-          engine:engine.bare ? 'bare' : 'old',on:'soft',from:'a fresh visit, not the one that is open'}));
+          engine:'bare',on:'soft',from:'a fresh visit, not the one that is open'}));
       }
       if (name==='help') {
         words=['help',...input.verb?[input.verb]:[],input.schema?'--schema':'--json'];
@@ -119,22 +118,17 @@ export function mcp({flags={},pair,launch=start,spawnJob}={}) {
             const value=input[key] ?? flags[key];
             if (value) words.push('--'+key,value);
           }
-          if (input.bare ?? flags.bare) words.push('--bare');
           engine=await launch(parse(words));
         }
         engine.setRegister?.(register);
         return content(await answerFor(parse(words),words,engine,register,{opened:true,...engine.info}));
       }
       words=[name==='do'?input.verb:'look',...input.args ?? []];
-      const automatic=!engine?.bare && words[0]==='texture' && words[1]==='read' && !words.some(w=>/^--out(?:=|$)/.test(w));
-      if (engine?.bare && !words.includes('--bare')) words.push('--bare');
-      const ask=parse(automatic ? [...words,'--out','texture.f32'] : words);
-      if (automatic) delete ask.flags.out;
+      const ask=parse(words);
       if (ask.flags.schema) return content(await answerFor(ask,words));
       if (ask.name==='read' && ask.flags.file)
         return content(await answerFor(ask,words,engine,undefined,readPart(ask.flags,files)));
       if (!engine) usage('Open a visit first');
-      if (ask.name==='export' && !engine.bare) usage('The old engine hands its history to the person as a download. Open with bare');
       if (['session','out','with','previous','page','scene','on','march'].some(key=>key in ask.flags))
         usage('Choose the device and scene at open. Files are assigned by the server');
       if (ask.name==='shader' && ask.args[0]==='run' || ask.name==='gen' && ask.args[0]==='diff' && ask.args.slice(1).some(x=>!/^\d+$/.test(x)))
@@ -160,34 +154,24 @@ export function mcp({flags={},pair,launch=start,spawnJob}={}) {
         }
       }
       if (ask.name==='profile' && ask.args[0]==='diff' && ask.args.slice(1).some(file=>!files.has(file))) usage('Choose profiles returned by this server');
-      const texture=ask.name==='texture' && ask.args[0]==='read';
-      // The bare page hands a picture back in the answer itself.
-      if (engine.bare) {
-        const value=await engine.run(ask), bytes=value?.png && Buffer.from(value.png,'base64');
-        if (bytes) {
-          delete value.png;
-          value.artifact=save(bytes,'png',undefined,[value.height,value.width],register);
-          value.out=value.artifact.file;
-        }
-        if (value?.wav) {
-          value.artifact=save(Buffer.from(value.wav,'base64'),'wav',undefined,[value.sampleRateHz],register);
-          delete value.wav;
-          value.out=value.artifact.file;
-        }
-        return content(await answerFor(ask,words,engine,register,value ?? null),bytes);
-      }
-      const picture=ask.name==='look' || ask.name==='see' || ask.name==='gen' && ask.args[0]==='map' && ask.args.length>1;
-      if (!picture && !texture) return content(await answerFor(ask,words,engine,register));
-      const format=texture?'f32':'png';
-      temp='.almagest-'+randomBytes(16).toString('hex')+'.'+format;
-      ask.flags.out=temp;
+      const toFile=ask.name==='see' || ask.name==='look' && ask.flags.describe;
+      if (toFile) ask.flags.out=temp='.almagest-'+randomBytes(16).toString('hex')+'.png';
       const value=await engine.run(ask);
-      if (value.out!==temp) usage('The engine did not return the requested file');
-      const bytes=readFileSync(temp);
-      value.artifact=save(bytes,format,undefined,[value.height,value.width,...texture?[value.channels]:[]],register);
-      value.out=value.artifact.file;
-      for (const picture of value.pictures ?? []) if (picture.file===temp) picture.file=value.out;
-      return content(await answerFor(ask,words,engine,register,value),picture?bytes:undefined);
+      if (toFile && value?.out!==temp) usage('The engine did not return the requested file');
+      const bytes=toFile ? readFileSync(temp) : value?.png && Buffer.from(value.png,'base64');
+      if (bytes) {
+        delete value.png;
+        for (const picture of value.pictures ?? []) if (picture.file===temp) delete picture.file;
+        value.artifact=save(bytes,'png',undefined,[value.height,value.width],register);
+        value.out=value.artifact.file;
+        for (const picture of value.pictures ?? []) picture.file??=value.out;
+      }
+      if (value?.wav) {
+        value.artifact=save(Buffer.from(value.wav,'base64'),'wav',undefined,[value.sampleRateHz],register);
+        delete value.wav;
+        value.out=value.artifact.file;
+      }
+      return content(await answerFor(ask,words,engine,register,value ?? null),bytes);
     } catch (e) {
       return content(await engineFailure(words,e,engine));
     } finally {

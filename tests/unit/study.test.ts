@@ -14,8 +14,7 @@ import { StudyRows, STUDY_CHANNELS, STUDY_OWN_ROWS } from '../../src/engine/stud
 import { NEBULAE, REGIONS, sceneRegion } from '../../src/engine/study/scenes';
 import { studyPower, studyUniform } from '../../src/engine/study/uniform';
 import { paletteProblems } from '../../src/engine/camera/observe/band-colours';
-import { studies } from './engine/shaders';
-import { MARCH_WGSL } from '../../src/engine/volume/march-wgsl';
+import { studies, plainMarch } from './engine/shaders';
 import { compileBandLut, haPerMillionLsunR, nebularGroupLight, nebulaUnit, NEBULA_LOG_AGE, studyLight } from '../../src/makers/galaxy/spectra';
 import { makeDefaultObs } from '../../src/session/defaults';
 
@@ -63,7 +62,7 @@ describe('a studied nebula', () => {
   });
   it('has kernels of its own, and leaves the plain march without a word of it', () => {
     for (const [name, code] of Object.entries(studies())) if (!name.endsWith('build')) expect(code, name).toContain('st_glow(s, q, vt_from_centre');
-    expect(MARCH_WGSL).not.toMatch(/st_glow|t_study|VT_PRIM_STUDY/);
+    expect(plainMarch).not.toMatch(/st_glow|t_study|VT_PRIM_STUDY/);
   });
   it('shines in the bands its lines lie in', () => {
     const obs = { ...makeDefaultObs(), surveyPreset: 'custom_lambda' as const, look: undefined, bandPalette: undefined, halphaNarrowbandWeight: 0, bandIds: ['custom_r', 'custom_g', 'custom_b'] as [string, string, string],

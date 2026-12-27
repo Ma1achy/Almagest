@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { displayStretch } from '../../src/makers/galaxy/spectra';
 import { SURVEY_PRESETS } from '../../src/makers/galaxy/survey-presets.gen';
-import { defaultSessionState } from '../../src/session/renderer-session';
+import { scenarioState } from './scenario-state';
 
 // Mean f_nu of a black body through the ideal camera's three filters (nm).
 const bands = (k: number) => [[550, 710], [465, 615], [400, 550]].map(([lo, hi]) => {
@@ -11,7 +11,7 @@ const bands = (k: number) => [[550, 710], [465, 615], [400, 550]].map(([lo, hi])
 });
 
 it('balances the ideal camera for its own filters, not the Hubble BVI set', () => {
-  const { obs } = defaultSessionState(800, 500);
+  const { obs } = scenarioState(800, 500);
   const white = (w: readonly number[], k: number) => { const c = bands(k).map((v, i) => v*w[i]!); return c[2]!/c[0]!; };
   const w = displayStretch(obs).displayWeightsRgb;
   expect(white(w, 5900)).toBeCloseTo(1, 1);

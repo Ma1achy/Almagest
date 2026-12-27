@@ -12,7 +12,7 @@ it('discovers every command and reads its schema without a device',()=>{
   expect(help.data.verbs.map(v=>v.name)).toEqual(verbs.map(v=>v.name));
   for (const verb of verbs) {
     expect(parse([verb.name,'--schema']).flags.schema).toBe(true);
-    if (verb.on.length) expect(parse(wordsOf(verb.example).map(s=>s==='NAME'?'a'.repeat(24):s)).name).toBe(verb.name);
+    if (verb.bare) expect(parse(wordsOf(verb.example).map(s=>s==='NAME'?'a'.repeat(24):s)).name).toBe(verb.name);
   }
   const form=cli('dump','--schema').data;
   expect(form.properties.data.properties.measures.additionalProperties.properties.leastPoint.items.type).toBe('number');
@@ -22,11 +22,12 @@ it('discovers every command and reads its schema without a device',()=>{
     expect(()=>parse(['dump','web',...args])).toThrow();
 });
 it('uses the real twin, includes the build and reports body values in SI units',()=>{
-  const body=cli('dump','bodies','system:42','--fields','id,radius');
+  const body=cli('dump','bodies','--scene','star','--fields','id,radius');
   expect(body.data.rows[0].radius).toBeGreaterThan(0);
+  expect(Object.keys(body.data.rows[0]).sort()).toEqual(['id','radius']);
   expect(body.at.build).toContain('local');
   expect(body.units.radius).toBe('m');
-  expect(body.at.address).toContain('#state=');
+  expect(body.at.address).toMatch(/^\d+(\/\d+)+$/);
 });
 it('names faults in a grid and locates the extremes',()=>{
   const grid=sampleGrid({units:{density:'ratio'},coordinateUnit:'Mpc',radius:1,ceiling:{density:1},
@@ -61,28 +62,6 @@ it('names a discontinuity at a shared tile node separately from parent detail',a
   const data=sampleGrid({units:{height:'m'},coordinateUnit:'unit direction',radius:1,
     edge:{level:1,parent,neighbour},read:([,y])=>({height:y})},{region:'line',grid:'3'});
   expect(data.findings.map(f=>f.text)).toEqual(['Ground heights disagree at 1 shared nodes on +x and +y. Largest gap is 6 m.']);
-});
-it('waits for the requested frame and honours disconnection before reading the image',async()=>{
-  const {vi}=await import('vitest');
-  const {agentFrame}=await import('../../src/ui/agent-frame');
-  const session={lastTelemetry:{id:1},markDirty(){this.dirty=true;}};
-  let ticks=0;
-  vi.stubGlobal('requestAnimationFrame',resolve=>{
-    ticks++;
-    session.dirty=false;
-    if (ticks===2) session.lastTelemetry={id:2,held:true};
-    if (ticks===3) session.lastTelemetry={id:3};
-    resolve(ticks);
-  });
-  try {
-    expect(await agentFrame({session},10,false,f=>f.id)).toBe(3);
-    const controller=new AbortController();
-    const read=vi.fn();
-    const pending=agentFrame({session},10,false,read,controller.signal);
-    controller.abort();
-    await expect(pending).rejects.toMatchObject({name:'AbortError'});
-    expect(read).not.toHaveBeenCalled();
-  } finally {vi.unstubAllGlobals();}
 });
 it('finds a repeating four-sample ripple with the measured variance and counts skipped rows',async()=>{
   const {rowSpectrum}=await import('../../src/ui/row-spectrum');

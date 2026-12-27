@@ -1,5 +1,5 @@
-export async function dispatch({code,entry,groups,rows}) {
-  const device = window.__galaxyRenderer.device;
+export async function dispatch({key,entry,groups,rows}) {
+  const {device, code} = globalThis.deviceRecord.shaders.get(key);
   const buffers = [];
   device.pushErrorScope('validation');
   let popped = false;

@@ -104,8 +104,8 @@ it('writes a row for each frame of the page, with what came since the one before
   tick(true);
   flat.saturated = true;
   tick(false);
-  shaders.hear!('Marks', false);
-  shaders.hear!('Marks', true);
+  shaders.onShaderProgress!('Marks', false);
+  shaders.onShaderProgress!('Marks', true);
   Object.assign(numbers, { replies: 1, answerMs: 12, workerMs: 9 });
   Object.assign(stats, { frame: 2, written: 128 });
   tick(true);
@@ -115,7 +115,7 @@ it('writes a row for each frame of the page, with what came since the one before
   expect([second!.uploadMs, second!.writtenBytes, second!.answerMs, second!.askMs, second!.waitedChip]).toEqual([3, 128, 12, 2, 1]);
   expect([third!.answerMs, third!.writtenBytes, third!.waitedChip]).toEqual([0, 0, 0]);
   expect(frameRing.rows(from)).toHaveLength(3);
-  shaders.hear = undefined;
+  shaders.onShaderProgress = undefined;
 });
 
 

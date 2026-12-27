@@ -3,7 +3,7 @@ import { spawn, spawnSync } from 'node:child_process';
 
 const line = (id, method, params) => JSON.stringify({ jsonrpc: '2.0', ...id && { id }, method, params }) + '\n';
 const opening = line(1, 'initialize', { protocolVersion: '2025-06-18' }) + line(0, 'notifications/initialized') +
-  line(2, 'tools/call', { name: 'open', arguments: { bare: true, on: 'twin' } });
+  line(2, 'tools/call', { name: 'open', arguments: { on: 'twin' } });
 const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const childrenOf = pid => spawnSync('pgrep', ['-P', String(pid)], { encoding: 'utf8' }).stdout.split('\n').filter(Boolean).map(Number);
 async function goneWithin(pids, ms) {

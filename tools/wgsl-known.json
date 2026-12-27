@@ -1,9 +1,6 @@
 {
  "engine/kind.wgsl": "Reserved WGSL identifier 'out'",
  "engine/matter/matter-light.wgsl": "Reserved WGSL identifier 'out'",
- "engine/surface/item-light.wgsl": "Reserved WGSL identifier 'out'",
- "engine/surface/mirror.wgsl": "Reserved WGSL identifier 'out'",
- "engine/surface/touch.wgsl": "Reserved WGSL identifier 'out'",
  "kinds/beech-wood/wood.wgsl": "Reserved WGSL identifier 'out'",
  "kinds/fern/fern.wgsl": "Reserved WGSL identifier 'out'",
  "kinds/herb/herb.wgsl": "Reserved WGSL identifier 'out'",

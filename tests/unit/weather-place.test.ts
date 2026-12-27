@@ -1,12 +1,11 @@
 import { expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { hillsAt, onward, placed, setFor, shareFor } from '../../src/kinds/weather/place';
+import { hillsAt, onward, SETS, placed, setFor, shareFor } from '../../src/kinds/weather/place';
 import { reaches, ROOM, wordRooms } from '../../src/kinds/weather/columns/maps';
 import { towardCode, volBytes } from '../../src/kinds/weather/march/toward';
 import { marchWords, pictureCode, skyWords } from '../../src/kinds/weather/march/sky';
 import oldWeather from '../../src/kinds/planet/living/shaders/old-weather.wgsl?raw';
-import { MIRROR_KM, coarseOf, mapBytes, nextTiles, WIDER } from '../../src/kinds/weather/layer';
 import { carried, type Eye } from '../../src/engine/body/weather-view';
 import { fineAt, surfaceMap, TS, UL } from '../../src/kinds/weather/surface';
 import { MAP } from '../../src/kinds/planet/living/weather';
@@ -43,9 +42,6 @@ it('makes the maps as large as the room lets them, in whole blocks', () => {
   for (const h of [0.03, 9, 380, 25000]) { const s = shareFor(h, 256 * 2 ** 20), p = placed([1, 0, 0], [-1, 0, 0], h, 6371, s); expect(p.sheets.reduce((t, x) => t + 32 * x.size ** 2, 0)).toBeLessThanOrEqual(257 * 2 ** 20); for (const x of p.sheets) expect(x.size % 8).toBe(0); }
   expect(shareFor(9, 1e12)).toBe(1);
 });
-it('sends fewer tiles after a slow frame at once, and more only step by step', () => {
-  expect(nextTiles(40, 48)).toBe(10); expect(nextTiles(40, 1000)).toBe(10); expect(nextTiles(1, 500)).toBe(1); expect(nextTiles(8, 5)).toBe(10); expect(nextTiles(256, 1)).toBe(256);
-});
 it('gives the trace the sea of the old climate at the right place, turned to its axes', () => {
   // Cold north of 60 degrees; wind only between longitudes 60 and 120 of the old axes, which are 60 to 120 west here.
   const wide = 128, high = 64, fine = new Float32Array(wide * high * 37); for (let y = 0; y < high; y++) for (let x = 0; x < wide; x++) { const o = (y * wide + x) * 37, la = 90 - 180 * (y + 0.5) / high, lo = 360 * (x + 0.5) / wide - 180; fine[o + TS] = la > 60 ? 250 : 300; fine[o + UL] = lo > 60 && lo < 120 ? 6 : 0; fine[o + UL + 1] = lo > 60 && lo < 120 ? 8 : 0; }
@@ -54,7 +50,6 @@ it('gives the trace the sea of the old climate at the right place, turned to its
   expect(m[two + at(-90, 0.1) + 2]! / 255 * 40).toBeCloseTo(10, 0); expect(m[two + at(90, 0.1) + 2]).toBe(0); expect(m[at(0, 0.97) + 3]).toBe(255); expect(m[at(0, 0.97)]).toBe(0); expect(m[at(0, 0.3)]).toBe(255); expect(m[at(0, 0.3) + 3]).toBe(0); expect(m[two + at(0, 0.3)]! / 255 * 400).toBeCloseTo(300, 0);
 });
 const eye = (at: V3, altKm: number, right: V3, down: V3, back: V3): Eye => ({ at, altKm, axes: [right, down, back], focalPx: 800, width: 1600, height: 1000, star: [1, 0, 0], shares: [] });
-it('makes the picture of a moving view smaller and wider', () => { const c = coarseOf(eye([1, 0, 0], 10, [0, 1, 0], [0, 0, -1], [1, 0, 0])); expect([c.width, c.height]).toEqual([400, 250]); expect(c.width / c.focalPx).toBeCloseTo(WIDER * 1600 / 800, 10); });
 it('carries a picture to the eye of now: a place falls on the pixel where the old eye saw it', () => {
   const R = 6371, was = eye([1, 0, 0], 10, [0, 1, 0], [0, 0, -1], [1, 0, 0]), a = 0.3, l = Math.hypot(1, 0.001), now = eye([1 / l, 0.001 / l, 0], 12, [-Math.sin(a), Math.cos(a), 0], [0, 0, -1], [Math.cos(a), Math.sin(a), 0]), c = carried(was, now, R);
   const place: V3 = [R + 2, 3, 1.5], on = (e: Eye) => { const q = place.map((x, i) => x - e.at[i]! * (R + e.altKm)); return e.axes.map(v => v[0] * q[0]! + v[1] * q[1]! + v[2] * q[2]!); };
@@ -64,8 +59,6 @@ it('carries a picture to the eye of now: a place falls on the pixel where the ol
 });
 it('spreads the maps over three buffers that every device can bind, by what the machine has', () => {
   expect(wordRooms(300 * 2 ** 20).map(x => x / 2 ** 20)).toEqual([128, 128, 44]); expect(wordRooms(1000)).toEqual([1000, 32, 32]); expect(() => wordRooms(3 * ROOM + 32)).toThrow('three'); expect(ROOM / 4).toBe(33554432);
-  expect([1.5, 4, 0.5].map(g => mapBytes(g * 2 ** 30) / 2 ** 20)).toEqual([128, 384, 128]);
-  for (const h of [0.03, 9, 380, 25000]) { const b = mapBytes(4 * 2 ** 30), p = placed([1, 0, 0], [-1, 0, 0], h, 6371, shareFor(h, b)); expect(p.sheets.reduce((t, x) => t + 32 * x.size ** 2, 0)).toBeLessThanOrEqual(b); }
 });
 it('binds nothing larger than every device can, and no more buffers', () => {
   for (const h of [0.03, 9, 380, 25000]) for (const v of placed([1, 0, 0], [-1, 0, 0], h, 6371).vols) expect(volBytes(v), `star depth at ${h} km`).toBeLessThanOrEqual(ROOM);
@@ -77,5 +70,6 @@ it('asks the core for a hurricane where one may reach a tile, and nowhere else',
   expect(reaches(at(1130), page, 6371, 1072, 536)).toBe(true); expect(reaches(at(800), page, 6371, 1072, 536)).toBe(true); expect(reaches(at(0), page, 6371, 1072, 536)).toBe(false); expect(reaches(at(0), page, 6371, 536, 536)).toBe(true);
 });
 it('draws the sky for the water at the height where the water reads it, and lays new maps there', () => {
+  const MIRROR_KM = SETS[0]!.under;
   expect(Number(oldWeather.match(/OLD_SEA_M = ([\d.]+)/)![1])).toBe(1000 * MIRROR_KM); expect(setFor(MIRROR_KM - 1e-6).name).not.toBe(setFor(MIRROR_KM).name);
 });

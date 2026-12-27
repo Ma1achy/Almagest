@@ -21,7 +21,7 @@ export function widestGalaxy({ out, around }: BareSelection, request: BareReques
     start = end;
   }
   const [widest] = [...stars].sort((a, b) => b[1] - a[1]);
-  return widest && around?.axes ? around.axes(widest[0]) : null;
+  return widest ? around.axes(widest[0]) : null;
 }
 
 export function galaxyAt({ out, around }: BareSelection, request: BareRequest, reading: FrameReading, at: readonly [number, number]): GalaxyAxes | null {
@@ -53,5 +53,5 @@ export function galaxyAt({ out, around }: BareSelection, request: BareRequest, r
       if (address !== request.address) best = { ...hit, address };
     }
   }
-  return best && around?.axes ? around.axes(best.address) : null;
+  return best ? around.axes(best.address) : null;
 }

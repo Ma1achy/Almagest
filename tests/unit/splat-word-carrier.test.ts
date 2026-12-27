@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { FourArySplatHierarchy } from '../../src/engine/points/lod-cache';
 import { generateProceduralSplats, PRESETS } from '../../src/makers/galaxy/procedural';
 import { CameraStarfieldRefiner } from '../../src/makers/galaxy/subsystems/camera-starfield';
 import { SplatBufferWriter, type EmitPrimitiveArgs } from '../../src/makers/galaxy/subsystems/writer';
@@ -34,42 +33,6 @@ describe('64-byte splat integer carriers', () => {
     }
   });
 
-  it('preserves CPU LOD metadata through child placement and ordinary spawn tasks', () => {
-    const writer = new SplatBufferWriter(1);
-    writer.emit({ ...primitive, frameId: 63, emitterFamily: 5 });
-    // Synthetic payload words exercise the carrier even though ordinary early
-    // LOD keys do not produce signaling NaNs with the current hierarchy limits.
-    writer.words[13] = 0x7f800234;
-    writer.words[14] = 0xff808000;
-    const hier = new FourArySplatHierarchy({ maxLevel: 1, childPoolCapacity: 16, rSplitPx: 2, rFadePx: 4 });
-    hier.setBaseScene(writer.buf, 1, 42, 8);
-    const camera = defaultCamera(512, 512);
-    camera.zoom = 32;
-    camera.panGal = [primitive.x, primitive.y, primitive.z];
-    const weights = new Float32Array(1 + hier.childPoolCapacity);
-    const [task] = hier.update(camera, weights, true).tasks;
-    expect(task).toBeDefined();
-    const cpu = hier as unknown as {
-      cpuChildPoolU32: Uint32Array;
-      synthesizeCpuMirror(
-        parent: Float32Array, words: Uint32Array, offset: number, slot: number, key: number, level: number,
-      ): void;
-    };
-    for (let j = 0; j < 4; j++) {
-      const off = (task!.childSlotBase + j) * stride;
-      expect(cpu.cpuChildPoolU32[off + 3]).toBe((writer.words[3]! | (1 << 17) | (2 << 12)) >>> 0);
-      expect(cpu.cpuChildPoolU32[off + 13]).toBe(writer.words[13]);
-      expect(cpu.cpuChildPoolU32[off + 14]).toBe(writer.words[14]);
-      // The seed names the population and the galaxy, so children inherit it.
-      expect(cpu.cpuChildPoolU32[off + 15]).toBe(writer.words[15]);
-    }
-    for (const seed of [0x7f800123, 0xff802342]) {
-      writer.words[15] = seed;
-      cpu.synthesizeCpuMirror(writer.buf, writer.words, 0, 4, 7, 1);
-      expect(cpu.cpuChildPoolU32[4 * stride + 15]).toBe(seed);
-    }
-  });
-
   it('carries seed bytes through cell prefetch copies, worker transfer and upload staging', () => {
     const scene = generateProceduralSplats({
       ...PRESETS.spiral, qualityTier: 'laptop_32k', nStellar: 2400, nDustEmit: 600,
@@ -90,7 +53,6 @@ describe('64-byte splat integer carriers', () => {
     const nonempty = generated.filter(({ key53 }) => blockFor(key53).length >= stride);
     expect(nonempty.length).toBeGreaterThan(0);
 
-    // Place witness words directly in the cached cells before the real prefetch-copy operation.
     for (const { key53 } of nonempty) {
       const cached = blockFor(key53);
       const words = new Uint32Array(cached.buffer, cached.byteOffset, cached.length);

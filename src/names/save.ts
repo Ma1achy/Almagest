@@ -1,4 +1,4 @@
-import type { Start } from '../session/universe';
+import type { Start } from '../session/first-galaxy';
 import { validMoment } from '../universe/clock';
 import { commonIn, setCommon, type Settings } from '../universe/common';
 import type { StarSystem } from '../universe/systems/record';

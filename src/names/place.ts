@@ -55,7 +55,6 @@ export interface PlaceRecord extends Settings {
   changes?: ChangeRecord[];
   tiles?: GroundTileDiff[];
 }
-/** What a kept view is to the interface (ui/engine.ts SavedView), without the album's own name and date. */
 export interface SavedPlace { hash: string; /** Seed of its universe, where that is not the usual one. */ universe?: number; system?: string | SavedSystem; moment: string; place?: { frame: string; cell?: V3; offset: V3 }; walking?: boolean; /** Id of the ball turned about. */ about?: string; changes?: ChangeRecord[] }
 export type Missing = 'settings' | 'edits' | 'lens' | 'common' | 'fraction' | 'world';
 export interface ReadPlace { record: PlaceRecord; /** What could not be brought along; a page says so. */ missing: Missing[] }

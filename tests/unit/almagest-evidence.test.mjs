@@ -75,29 +75,6 @@ it('makes the picture from exactly the data exported as JSON, CSV and little end
     }
   } finally {discard(paths);}
 });
-it('samples actual galaxy and web fields and runs the existing mesh maker without drawing',async()=>{
-  const engine=await start(parse(['open','--on','twin']));
-  const run=(...words)=>engine.run(parse(words));
-  try {
-    const galaxy=await run('dump','galaxy','spiral','--grid','3');
-    expect(galaxy.measures.gas.count).toBe(9);
-    expect(galaxy.measures.dust.most).toBeGreaterThan(0);
-    expect(galaxy.measures.turbulence.spread).toBeGreaterThan(0);
-    expect(galaxy.units.dispersionHI).toBe('km/s');
-    const web=await run('dump','web','here','--grid','2','--region','line:4,4,4,1');
-    expect(web.measures.density.least).toBeGreaterThan(0);
-    const world=await run('dump','world','two-suns','--fields','height','--grid','3','--level','1');
-    expect(world.measures.height.count).toBe(9);
-    expect(world.edge.neighbour).toMatchObject({samples:65,mismatches:0,nonFinite:0});
-    expect(world.edge.parent.samples).toBe(33);
-    const report=await run('doctor');
-    expect(report.field).toMatchObject({samples:9,nonFinite:0,kind:'world'});
-    expect(report.field.edge).toEqual(world.edge);
-    const mesh=await run('dump','template','0','--level','2');
-    expect(mesh.rows[0].meshes[0].shape).toMatchObject({degenerate:0,boundary:0});
-    expect(mesh.summary.triangles).toBeGreaterThan(0);
-  } finally {await engine.close();}
-});
 it('keeps full findings and the build in saved diagnostic reports when the reply is shortened',async()=>{
   const out=file+'-doctor.json';
   const words=['doctor','--out',out];

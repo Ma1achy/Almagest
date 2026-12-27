@@ -12,18 +12,13 @@ export function bareTitle(canvas: HTMLCanvasElement, query: URLSearchParams, sto
   const root = document.getElementById('viewport-root')!, pick = document.createElement('input');
   pick.type = 'file'; pick.accept = 'application/json,.json'; pick.hidden = true; pick.ariaLabel = 'Open a file';
   root.append(pick);
-  const digicam = new Digicam({
+  const digicam = new Digicam(world, {
     store,
     sound: () => {},
-    copy: async () => false,
     copyText: async text => { try { await navigator.clipboard.writeText(text); return true; } catch (error) { digicam.console.error(String(error)); return false; } },
     download: (blob, name) => downloadBlob(blob, name, blob.type),
     openFile: () => pick.click(),
-    keepPicture: () => Promise.reject(new Error('Pictures are not in yet')),
-    dropPicture: () => {},
-    lockPointer: () => {},
   });
-  digicam.bare = world;
   world.shelf.hear = fault => { digicam.tell(saysOfSave(fault), 'amber', 8000); };
   digicam.menu = new MenuPage(digicam);
   digicam.universe = new UniversePage(digicam);

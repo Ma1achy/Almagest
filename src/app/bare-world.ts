@@ -3,7 +3,6 @@ import type { SavedWorldView } from '../session/world-face';
 import type { PageWorld } from '../ui/page-world';
 import { savesOf } from '../ui/saves-door';
 import { FIRST, fromFile, randomSeed, STARTING, toFile, Universes, type Made } from '../ui/universes';
-import { NONE } from '../universe/common';
 import { failed, succeeded, type Result } from '../core/result';
 import { heard } from '../core/spawn';
 import { validMoment } from '../universe/clock';
@@ -15,8 +14,6 @@ const DRIFT_DEG_PER_S = 2;
 
 export class BareWorld implements PageWorld {
   readonly universes = { first: FIRST, starting: STARTING, seedOf: universeOf, random: randomSeed, toFile, fromFile };
-  readonly history = { forget() {}, undo() {} };
-  readonly common = NONE;
   readonly shelf: Universes;
   entered: number;
   private before: number | null = null;

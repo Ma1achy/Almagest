@@ -10,5 +10,4 @@ export interface PageWorld extends WorldFace {
   madeHere(): Made | undefined;
   changeShelf(): Promise<ChangeShelf>;
   readonly leaving?: boolean;
-  readonly history: { forget(): void; undo(): void };
 }

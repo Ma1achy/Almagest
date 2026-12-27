@@ -20,7 +20,7 @@ it('refuses where there is none, and a browser that opens the chip by itself, al
   const s = place(); build(s, 'chromium_headless_shell-1', 'liboptimization_guide_internal.dylib'); expect(() => findShell({ PLAYWRIGHT_BROWSERS_PATH: s })).toThrow('opens the graphics chip');
   const app = join(place(), 'Some.app/Contents'); mkdirSync(join(app, 'MacOS'), { recursive: true }); mkdirSync(join(app, 'Frameworks')); writeFileSync(join(app, 'MacOS/browser'), ''); writeFileSync(join(app, 'Frameworks/liboptimization_guide_internal.dylib'), ''); expect(() => findShell({ SOFT_CHROME: join(app, 'MacOS/browser') })).toThrow('opens the graphics chip');
 });
-it('is what the software tools start', () => { for (const f of ['compile-wgsl', 'validate-wgsl', 'closure-cache/soft', 'body/capture', 'measure/bench']) expect(readFileSync(`tools/${f}.mjs`, 'utf8'), f).toMatch(/(soft|open|chip)Browser/); });
+it('is what the software tools start', () => { for (const f of ['validate-wgsl', 'kinds/chrome', 'look/hand-page', 'look/page']) expect(readFileSync(`tools/${f}.mjs`, 'utf8'), f).toMatch(/(soft|open|chip)Browser/); });
 it('hears what the started program writes, a real adapter too, and hands on its arguments', () => {
   const dir = place(), shell = join(dir, "it's a shell"); writeFileSync(shell, '#!/bin/sh\necho "I0000 environment.cc:564] Selected adapter: Apple M3 Pro, backend=Metal, adapterType=Integrated GPU" >&2\necho "$1|$2"\n'); chmodSync(shell, 0o755);
   const g = guarded(shell, dir), lines: string[] = [], ear = g.watch(l => lines.push(l)); expect(ear.heard()).toBe(false);

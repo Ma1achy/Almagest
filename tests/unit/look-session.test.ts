@@ -25,7 +25,7 @@ async function page() {
     choices: [{ level: 'ground', address: 'g/s/b/0/7/3/3', errorPx: 2, radiusPx: 40, distanceM: 9 }], made: [{ level: 'ground', address: '', ends: [0, 0, 1, 0] }] };
   const flat = { host, numbers: { replies: 2, requests: 3 }, measureMemory: vi.fn(), memory: { ground: 5, rows: 9 },
     answer: { reading, asked: [{ source: 'ground', job: 'patch', state: 'running', why: 'screen', errorPx: 12, estimateMs: 2 }, { source: 'ground', job: 'patch', state: 'waiting', why: 'going', errorPx: 30, estimateMs: 2 }] } };
-  const session = { renderer: { bare: true }, debug: { ...DEBUG }, obs: { shaderDebugMode: 0 }, viewing: freshViewing(), clock: { now: 1n << 33n }, gpu: { lease: { device }, adapter: { info: { vendor: 'soft' } } }, flat, markDirty: vi.fn(), wantsFrame: () => true } as unknown as BareSession;
+  const session = { debug: { ...DEBUG }, obs: { shaderDebugMode: 0 }, viewing: freshViewing(), clock: { now: 1n << 33n }, gpu: { lease: { device }, adapter: { info: { vendor: 'soft' } } }, flat, markDirty: vi.fn(), wantsFrame: () => true } as unknown as BareSession;
   return { session, look: new BareLook(session), draw: () => host.draw(scene, camera, frames), probe, flat, host };
 }
 

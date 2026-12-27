@@ -1,6 +1,3 @@
-// WgslExec has no workgroup barriers. Specialise the pipeline constants and
-// run each stage serially. Stockham reads across lanes, so snapshot both
-// lines before the first lane overwrites the previous stage's inputs.
 export function serialFFT(shader: string, n: 8 | 16) {
   return shader
     .replace('override N: u32 = 1024u;', `const N: u32 = ${n}u;`)

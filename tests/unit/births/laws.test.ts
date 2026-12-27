@@ -128,7 +128,7 @@ describe('pairs, jets, light and what people ask', () => {
   });
 
   it('is a verb: parsed, answered for the visited spec, at a named age', () => {
-    const asked = parse(['births', 'why', '--ageMyr', '1.2', '--bare']);
+    const asked = parse(['births', 'why', '--ageMyr', '1.2']);
     expect(asked.flags.ageMyr).toBe('1.2');
     const told = answerBirths({ args: asked.args, flags: asked.flags, address: spec });
     expect(told.ok && (told.value as { stage: string }).stage).toBe('disc');

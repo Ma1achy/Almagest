@@ -6,9 +6,9 @@ import { answerFor } from '../../tools/look/answer.mjs';
 import { parse } from '../../src/ui/verbs.mjs';
 
 let page;
-beforeAll(async () => { page = await bareTwin({ bare: true, size: '64x48' }, settings.define, keepingDevice('drawn nowhere')); }, 90_000);
+beforeAll(async () => { page = await bareTwin({ size: '64x48' }, settings.define, keepingDevice('drawn nowhere')); }, 90_000);
 afterAll(() => page?.close());
-const ask = (...words) => answerFor(parse([...words, '--bare']), words, page);
+const ask = (...words) => answerFor(parse(words), words, page);
 
 it('a held frame is pictured at once, and says what was late', async () => {
   const stopped = await ask('stop');

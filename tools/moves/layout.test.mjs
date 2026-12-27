@@ -219,16 +219,14 @@ it('keeps the order of composed shader names and updates the host template', () 
   expect(read('tests/names.ts')).toBe(JSON.stringify([gpu + 'march.wgsl', gpu + 'fill.wgsl']));
 });
 
-it('preserves grouped lists, full and short allowances, and the files covered by stage rules', () => {
+it('preserves full and short allowances, and the files covered by stage rules', () => {
   plant([['src/app/bare-fly.ts', 'src/app/flight/fly.ts'], ['src/session/star-system.ts', 'src/session/stars/system.ts']], {
     'src/app/bare-fly.ts': '', 'src/app/boot.ts': '', 'src/session/star-system.ts': '',
-    'tools/old-engine.json': '{"src/app":["bare-fly.ts","boot.ts"]}',
     'tools/slop.json': '{"src/app/bare-fly.ts":{"unsafe-type":1},"session/star-system.ts":{"repeated":2}}',
     'docs/gpu-work.json': '[{"file":"src/app/bare-fly.ts"}]',
     'tools/rules.mjs': 'const NEW = /^src\\/app\\/bare[\\w.-]*\\.ts$/;\nconst STAGE = { has: file => /^src\\/session\\/star-system\\.ts$/.test(file) };',
   });
   expect(layout(root, true).ok).toBe(true);
-  expect(JSON.parse(read('tools/old-engine.json'))).toEqual({ 'src/app/flight': ['fly.ts'], 'src/app': ['boot.ts'] });
   expect(JSON.parse(read('tools/slop.json'))).toEqual({ 'src/app/flight/fly.ts': { 'unsafe-type': 1 }, 'stars/system.ts': { repeated: 2 } });
   expect(JSON.parse(read('docs/gpu-work.json'))[0].file).toBe('src/app/flight/fly.ts');
   const [current, stage] = read('tools/rules.mjs').split('\n').map(line => new RegExp(line.slice(line.indexOf('/') + 1, line.lastIndexOf('/'))));

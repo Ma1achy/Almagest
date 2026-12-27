@@ -49,7 +49,7 @@ it('lists every field once, by scale and science, and takes a choice of up to si
 
 it('answers the console and the command line by one verb', () => {
   const debug = { ...DEBUG }, shown: string[] = [];
-  const engine = { session: { debug, obs: { shaderDebugMode: 0 }, renderer: { bare: true }, markDirty: () => {} }, changed: () => shown.push('changed') };
+  const engine = { session: { debug, obs: { shaderDebugMode: 0 }, markDirty: () => {} }, changed: () => shown.push('changed') };
   expect(fieldCommand(engine as never, 'field galaxy.HI,planet.height height')).toBe('Fields: galaxy.HI, planet.height');
   expect(debug.fields!.layout).toBe('height');
   expect(fieldCommand(engine as never, 'fields geology planet')).toContain('planet.height');

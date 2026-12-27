@@ -1,4 +1,4 @@
-/** The hands on the bare page. Looking, orbiting, flying and walking are one mode of one camera, by the rules of the full page. */
+/** The hands on the bare page. Looking, orbiting, flying and walking are one mode of one camera. */
 import { heard } from '../core/spawn';
 import { cameraEye, cameraPlace, cameraRotationMatrix, enterFlyFromOrbit, enterOrbitFromFly, orbitDragScreenDelta, panOrbitScreenDelta, stepFlyCamera, zoomOrbitAtScreenPoint } from '../core/camera';
 import { convert, convertVector, PC_PER_KM, type Frame } from '../core/frames';
@@ -17,7 +17,6 @@ import { EYES, footing, walked } from '../ui/walk';
 import { BareCourse, rowsOf } from './bare-course';
 import { findFlight } from './bare-pick';
 
-// source: ui/engine.ts near(), ground is underfoot below a fifth of the world's radius
 const NEAR_GROUND = .2;
 // source: a flight waits here for the first page of the ground, m over the ball
 const WAIT_HIGH_M = 30_000;
@@ -135,7 +134,6 @@ export class BareSteer {
       return;
     }
     if (travel && this.mode === 'orbit') { this.turnAbout(-dx * .006, -dy * .006, 1); return; }
-    // source: ui/engine.ts look(), radians a pixel
     const k = .0024;
     if (!travel) { this.yaw += dx * k; this.pitch += dy * k; this.session.markDirty(); return; }
     const under = this.under(), r = this.rows(), up: V3 = under ? under.up : [-r[1][0], -r[1][1], -r[1][2]];
@@ -164,7 +162,6 @@ export class BareSteer {
       else { orbitDragScreenDelta(camera, -v.right * 260 * dt * pace, v.up * 260 * dt * pace); this.glide += v.forward * dt * 1.4 * pace; this.session.markDirty(); }
     }
     if (!this.glide) return;
-    // source: ui/engine.ts turnRound(), the glide of a wheel dies in 85 ms
     const rest = Math.abs(this.glide) < 5e-4 ? 0 : this.glide * Math.exp(-dt / .085), now = this.glide - rest;
     this.glide = rest;
     if (travel) this.turnAbout(0, 0, Math.exp(-now));

@@ -36,14 +36,13 @@ import type { SkyWatch } from './sky-search';
 import { addressOf, galaxyScene } from './galaxy-scene';
 export { addressOf } from './galaxy-scene';
 
-/** What is asked of a session: the part of RendererSession used here, so that tests need no graphics. */
 export interface Host {
   readonly clock?: UniverseClock;
   readonly galaxy?: GalaxyChanges;
   readonly params: ProceduralGalaxyParams; readonly camera: CameraState; /** What the last picture was made with. */ readonly shownCamera?: CameraState | null; /** The scene stays while the map's camera flies out over it. */ readonly holdScene?: boolean; readonly obs: ObsState; qualityTier: ProceduralGalaxyParams['qualityTier'];
   markDirty(): void; markModelDirty(): void; setCameraMode(mode: 'orbit' | 'fly'): unknown;
   /** The star system one is at, in the frame of the galaxy that is the scene. */ readonly starSystem?: { close(): void };
-  readonly renderer: { readonly bare?: boolean; universe: SkySource | null; canPrepare: boolean; freshScene?(): void; sceneState(p: ProceduralGalaxyParams): 'none' | 'made' | 'shown'; prefetchScenario?(p: ProceduralGalaxyParams): void };
+  readonly renderer: { universe: SkySource | null; canPrepare: boolean; freshScene?(): void; sceneState(p: ProceduralGalaxyParams): 'none' | 'made' | 'shown'; prefetchScenario?(p: ProceduralGalaxyParams): void };
 }
 /** The same shape as `Where` of cloud/names-and-search: names, numbers and search take and give it. */
 export interface Where { galaxy: Address }
@@ -78,7 +77,7 @@ export class Universe implements SkySource {
   /** Something is on its way that the next picture would show. */
   get pending() {
     return !!(this.changing && !this.changing.failed || this.survey.pending || this.fetching || this.next ||
-      this.shared?.coming && !this.host.renderer.bare);
+      this.shared?.coming);
   }
   /** What the last sky was drawn from. */
   get pictured() { return this.picture.drawn; }
@@ -435,13 +434,12 @@ export class Universe implements SkySource {
     }
     const c = this.host.camera, enabled = this.host.obs.enableDeepField !== false;
     epoch.survey.follow(epoch.store, this.look(stage, epoch), 1 / cameraFocalPx(c), c.width * c.height, dt,
-      enabled, () => { void this.keepTiles().catch(e => { if (this.epoch === epoch && this.requested === epoch.now) this.trouble = told(e); }); },
-      !this.host.renderer.bare);
+      enabled, () => { void this.keepTiles().catch(e => { if (this.epoch === epoch && this.requested === epoch.now) this.trouble = told(e); }); });
     if (change) {
       if (!epoch.ready(enabled)) return;
       this.publish(change, stage);
     }
-    if (this.shared?.coming && !this.host.renderer.bare) {
+    if (this.shared?.coming) {
       if (performance.now() >= this.shared.fadeUntilMs) this.shared = null;
       this.host.markDirty();
     }
@@ -512,7 +510,8 @@ export class Universe implements SkySource {
     if (JSON.stringify(params) !== JSON.stringify(this.stage.params)) this.edited();
     this.host.galaxy?.lay(n.params, addressOf(n.key));
     this.host.starSystem?.close();
-    this.empty = !r.bare; this.hidden = new Set(r.bare ? [n.key] : []);
+    this.empty = r.sceneState(n.params) !== 'shown';
+    this.hidden = new Set(this.empty ? [] : [n.key]);
     this.become(n.params, n.record ? n.key : undefined);
     this.stage = n; this.origin = n.key;
     this.epoch.companions(n.place);

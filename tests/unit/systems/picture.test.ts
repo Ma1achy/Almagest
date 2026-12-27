@@ -1,35 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
 import { briskHeat, groundHeat } from '../../../src/kinds/planet/land/heat';
 import { dayOf } from '../../../src/engine/body/day';
-import { bodyTraceCode } from '../../../src/engine/body/pass';
 import { ringsOf } from '../../../src/kinds/ring/record';
 import { MOST_EVER, outward, placed, systemFrame } from '../../../src/engine/body/system';
-import { bodyFrame } from '../../../src/engine/body/frame';
-import { lightAtPoint } from '../../../src/engine/body/light-at-point';
-import type { Bands } from '../../../src/core/bands';
-import { AU_M, systemFrames, twoSuns, type BodyScene } from '../../../src/engine/body/scene';
+import { systemFrames, type BodyScene } from '../../../src/engine/body/scene';
 import { convertVector } from '../../../src/core/frames';
-import { defaultCamera, type CameraState } from '../../../src/core/camera';
-import { flightFrames, sceneFrame } from '../../../src/universe/scene-frames';
+import { sceneFrame } from '../../../src/universe/scene-frames';
 import { steps } from '../../../src/universe/clock';
 import { makeSystem } from '../../../src/universe/systems/make';
-import { edited } from '../../../src/universe/systems/edit';
 import { places, poleOf } from '../../../src/universe/systems/orbit';
 import { periodOf, stars, type StarSystem, type V3 } from '../../../src/universe/systems/record';
-import { place, unit } from '../../body/poses';
+import { unit } from '../../body/poses';
 
-const K = 3, bands: Bands = { channels: [[[.63, 1]], [[.53, 1]], [[.45, 1]]], z: 0 };
+const K = 3;
 const make = (seed: number, more = {}) => makeSystem({ seed, mass: 1, age: 4.6, metals: 0, ...more });
 const at = (s: StarSystem, t = 0n, eye: V3 | null = null, most = 16): BodyScene => placed(s, systemFrame(s, sceneFrame(K), [1, 2, .1]), t, eye, most);
 const dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!, sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 
-describe('without rings or a system of its own', () => {
-  it('the trace is word for word the files it was made of, with no binding for rings', () => {
-    const read = (f: string) => readFileSync(new URL(`../../../src/${f}`, import.meta.url), 'utf8'), code = bodyTraceCode();
-    expect(code).not.toMatch(/\brings?(_|\b)/i); expect(code).toContain(read('engine/body/shaders/light.wgsl').trim().slice(0, 4000)); expect(twoSuns().spheres.some(s => s.ring || s.reflects || s.spin?.axes)).toBe(false); expect(twoSuns().calm).toBeUndefined();
-  });
-});
 describe('a system in the picture', () => {
   it('holds all suns and what is brightest, never more than asked, and always the ball one is at', () => {
     const s = make(5); for (const most of [4, 16, 99]) { const n = at(s, 0n, null, most).spheres; expect(n.length).toBeLessThanOrEqual(Math.min(most, MOST_EVER)); expect(n.filter(x => x.albedo === undefined).length).toBe(stars(s).length); }
@@ -50,17 +37,6 @@ describe('a system in the picture', () => {
       const g = on(b, day.noon), a = next.spin!.axes!, moved = [0, 1, 2].map(i => a[i]! * g[0] + a[3 + i]! * g[1] + a[6 + i]! * g[2]) as V3; expect(Math.sign(dot(moved, day.side)), b.id).toBe(Math.sign(day.spin)); expect(dot(b.spin!.pole, outward(s)(poleOf(s, s.bodies.find(x => x.id === b.id)!)))).toBeCloseTo(1, 9);
     }
   });
-  it('has its transits: a moon before the sun takes its light away, and nothing else does', () => {
-    const base = make(2), p = base.bodies.find(b => b.make === 'neptune')!, m = base.bodies.filter(b => b.about === p.id && b.radius > 2e5)[0]!, s = edited(base, { [`${p.id}.tilt`]: 0, [`${p.id}.orbit.inc`]: 0, [`${m.id}.orbit.inc`]: 0, [`${m.id}.orbit.e`]: 0 }), T = periodOf(s, m.id);
-    let least = 1, most = 0;
-    for (let i = 0; i < 400; i++) {
-      const scene = placed({ ...s, bodies: s.bodies.filter(b => ['A', p.id, m.id].includes(b.id)) }, systemFrame(s, sceneFrame(K), [1, 2, .1]), steps(T * i / 400), null, 32), w = scene.spheres.find(x => x.id === p.id)!, sun = scene.spheres.find(x => x.id === 'A')!, up = unit(sub(sun.position, w.position)), frames = flightFrames(K, systemFrames(scene));
-      const cam = Object.assign(defaultCamera(640, 400), place(scene, K, w.position.map((x, k) => x + up[k]! * 5 * w.radiusM) as V3, up.map(x => -x) as V3, [0, 0, 1], 40)) as CameraState, f = bodyFrame(scene, cam, frames, bands), row = f.order.findIndex(x => x.id === p.id), n = f.pairs.slice((row * f.order.length + f.sourceRow[0]!) * 4), share = lightAtPoint(f, row, unit([n[0]!, n[1]!, n[2]!]), 0).share[1];
-      least = Math.min(least, share); most = Math.max(most, share);
-    }
-    expect(most).toBe(1); expect(least).toBeLessThan(.97);
-  });
-  it('is lit by each of its suns by their distance', () => { const s = make(3, { stars: 3 }), scene = at(s), w = scene.spheres.find(x => x.albedo !== undefined)!, cam = Object.assign(defaultCamera(640, 400), place(scene, K, w.position.map((x, i) => x + (i ? 0 : 9 * w.radiusM)) as V3, [-1, 0, 0], [0, 0, 1], 40)) as CameraState, f = bodyFrame(scene, cam, flightFrames(K, systemFrames(scene)), bands); expect(f.sourceRow.length).toBe(stars(s).length); expect(f.sources.every(Number.isFinite)).toBe(true); expect(f.balls.every(Number.isFinite)).toBe(true); expect(AU_M).toBeGreaterThan(0); });
 });
 describe('the quick heat of far bodies', () => {
   it('gives back what it takes, and comes near the slow sum by day and by night', () => {

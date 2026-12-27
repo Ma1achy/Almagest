@@ -17,7 +17,7 @@ it('offers every view of the one list, those it cannot draw as not in yet', () =
 });
 
 it('keeps each drawn view chosen on the bare session, with its key', () => {
-  const session: ViewHost = { debug: { ...DEBUG }, obs: { shaderDebugMode: 0 }, renderer: { bare: true }, markDirty() {} };
+  const session: ViewHost = { debug: { ...DEBUG }, obs: { shaderDebugMode: 0 }, markDirty() {} };
   for (const { id } of viewOptions().filter(o => o.drawn)) {
     selectView(session, id);
     expect(selectedView(session)).toBe(id);

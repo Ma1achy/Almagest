@@ -1,17 +1,35 @@
-// A walk past the faces, edges and corners of the octree: the shader's own vt_enter, run by the interpreter. That counts in double
-// precision, so what rounding does is tried on a model of the same lines that rounds after every step.
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import traverse from '../../src/engine/volume/shaders/vt-traverse.wgsl?raw';
-import { MARCH_WGSL } from '../../src/engine/volume/march-wgsl';
-import { SAMPLE_WGSL } from '../../src/engine/volume/sample-wgsl';
-import { VtTwin, type V3 } from '../../src/engine/volume/sample-twin';
-import { buildFixture } from './vt-fixture';
+import { VT_FRAME_ROWS, VT_NO_SLOT, VT_SYSTEM_ROWS, VtNodeWord, packSlotWord } from '../../src/engine/volume/layout';
+import { VtTree } from '../../src/engine/volume/tree';
+import { vtCellSize, vtRootLevel } from '../../src/universe/lattice';
 
-const { twin: data, tree } = buildFixture(), root = tree.roots[0]!, E = VtTwin.edge(root.level);
+type V3 = [number, number, number];
+const tree = new VtTree();
+const half = 3.2, rootLevel = vtRootLevel(half), th = 0.3, c = Math.cos(th), s = Math.sin(th);
+tree.addSystem({
+  rotation: [c, -s, 0, s * 0.96, c * 0.96, -0.28, s * 0.28, c * 0.28, 0.96],
+  scale: 1.25, translation: [0.4, -0.3, 0.05],
+  aabbLo: [-half, -half, -0.8], aabbHi: [half, half, 0.8], rootLevel, maxLevel: rootLevel + 4, kpcPerUnit: 4.7,
+  tableRow: VT_FRAME_ROWS, eyeRow: VT_FRAME_ROWS + VT_SYSTEM_ROWS,
+});
+const root = tree.roots[0]!, E = vtCellSize(root.level);
+let slot = 0;
+for (let i = 0; i < root.dims[0] * root.dims[1] * root.dims[2]; i++) tree.setWord(root.first + i, VtNodeWord.dust, packSlotWord(slot++, { resident: true }));
+const ca = tree.split(root.first + 5), cb = tree.split(root.first + 6), flatSlot = slot++;
+for (let o = 0; o < 8; o++) {
+  const n = ca + o;
+  if (o < 3) tree.setWord(n, VtNodeWord.dust, packSlotWord(flatSlot, { sub: o, flat: true, resident: true }));
+  else if (o === 3) tree.setWord(n, VtNodeWord.dust, packSlotWord(slot++, { resident: false }));
+  else if (o === 4) tree.setWord(n, VtNodeWord.dust, packSlotWord(slot++, { resident: true }));
+  else tree.setWord(n, VtNodeWord.dust, packSlotWord(VT_NO_SLOT));
+}
+const cc = tree.split(cb + 2);
+for (let o = 0; o < 8; o++) tree.setWord(cc + o, VtNodeWord.dust, packSlotWord(o % 2 ? VT_NO_SLOT : slot++, { resident: true }));
+const systems = tree.systemBuffer(), nodes = tree.nodeBuffer().slice();
 const mid = [0, 1, 2].map(a => E * (root.lo[a]! + Math.floor(root.dims[a]! / 2))) as V3, size = root.dims.map(n => n * E), from = root.lo.map(x => x * E);
 const MAX = 400;
-/** Walks each ray through the root grid: [spans, shortest but the last, sum of their lengths, end, nodes entered twice running]. */
 function walk(rays: { o: V3; d: V3; t0: number; t1: number }[], enter = true) {
   const out = new Float32Array(8 * rays.length).fill(NaN), input = new Float32Array(8 * rays.length);
   rays.forEach((r, i) => input.set([...r.o, r.t0, ...r.d, r.t1], 8 * i));
@@ -37,10 +55,9 @@ function walk(rays: { o: V3; d: V3; t0: number; t1: number }[], enter = true) {
   }
   result[8u * id.x] = f32(spans); result[8u * id.x + 1u] = least; result[8u * id.x + 2u] = sum; result[8u * id.x + 3u] = t; result[8u * id.x + 4u] = f32(same);
 }`;
-  new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', rays.length, { 0: [out, input], 1: [data.systems.slice(), data.nodes.slice()] });
+  new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', rays.length, { 0: [out, input], 1: [systems.slice(), nodes.slice()] });
   return rays.map((_, i) => ({ spans: out[8 * i]!, least: out[8 * i + 1]!, sum: out[8 * i + 2]!, end: out[8 * i + 3]!, same: out[8 * i + 4]! }));
 }
-/** Rays along axis `a` that cross the planes in `on` in the middle of the grid at slopes of `s`: a face for one plane, an edge for two. */
 const along = (a: number, on: number[], s: number, sign: number, off: number): { o: V3; d: V3; t0: number; t1: number } => {
   const d: V3 = [0, 0, 0], at: V3 = [0, 0, 0]; d[a] = sign; at[a] = mid[a]! + 0.37 * E;
   for (let k = 0; k < 3; k++) if (k !== a) { at[k] = on.includes(k) ? mid[k]! + off : mid[k]! + 0.31 * E; d[k] = on.includes(k) ? s * (k % 2 ? 1 : -1) : 0; }
@@ -50,60 +67,17 @@ const along = (a: number, on: number[], s: number, sign: number, off: number): {
 
 describe('a walk past the faces of the octree', () => {
   const slopes = [0, 1e-7, 3e-6, 3e-5, 1e-3, 0.3].flatMap(s => [s, -s]), rays = [0, 1, 2].flatMap(a => [[(a + 1) % 3], [(a + 2) % 3], [(a + 1) % 3, (a + 2) % 3]].flatMap(on => slopes.flatMap(s => [1, -1].flatMap(sign => [0, 1e-6, -1e-6].map(off => along(a, on, s, sign, off))))));
-  // Through corners: every diagonal, exactly and a little beside.
   for (const x of [1, -1]) for (const y of [1, -1]) for (const z of [1, -1]) for (const off of [0, 1e-6]) { const d = [x, y, z].map(v => v / Math.sqrt(3)) as V3, R = 0.9 * E; rays.push({ o: mid.map((v, k) => v - R * d[k]! + (k ? 0 : off)) as V3, d, t0: 0, t1: 2 * R }); }
   const now = walk(rays), was = walk(rays, false);
 
   it('goes on by a real step: no span is a sliver, no node is entered twice running, and the whole way is covered', () => {
     now.forEach((w, i) => { const r = rays[i]!, name = JSON.stringify(r);
-      expect(w.end, name).toBeCloseTo(r.t1, 3); expect(w.sum, name).toBeCloseTo(r.t1 - r.t0, 3); // what is passed over is in the next span
+      expect(w.end, name).toBeCloseTo(r.t1, 3); expect(w.sum, name).toBeCloseTo(r.t1 - r.t0, 3);
       expect(w.same, name).toBe(0); expect(w.spans, name).toBeLessThan(40); expect(w.least, name).toBeGreaterThan(5e-4 * E / 2 ** 4);
     });
   });
   it('gives the same nodes as before to rays that cross faces squarely', () => {
     const square = rays.map((r, i) => ({ r, i })).filter(({ r }) => Math.min(...r.d.filter(x => x).map(Math.abs)) > 0.2 && r.t0 > 0); expect(square.length).toBeGreaterThan(20);
     for (const { i } of square) expect(Math.abs(now[i]!.spans - was[i]!.spans)).toBeLessThanOrEqual(2);
-  });
-  it('is the step of every walk in the march', () => {
-    const src = `${MARCH_WGSL}\n${SAMPLE_WGSL}`;
-    expect(src.match(/vt_enter\(/g)).toHaveLength(5); expect(src).not.toMatch(/vt_exit\(/); expect(src).not.toMatch(/vt_locate\([^;]*\btq\b/);
-  });
-});
-
-describe('the same walk in single precision', () => {
-  const f = Math.fround, e = f(1.6), add = (a: number, b: number) => f(f(a) + f(b)), mul = (a: number, b: number) => f(f(a) * f(b));
-  const cellOf = (p: V3) => p.map(x => Math.floor(f(x / e))) as V3;
-  /** vt_enter (now) or vt_locate and vt_exit (before) on a grid of cells of 1.6, line for line. */
-  function enter(o: V3, d: V3, tq: number, now: boolean): [V3, number] {
-    let p = o.map((x, a) => add(x, mul(d[a]!, tq))) as V3, n = cellOf(p), leave = tq;
-    for (let i = 0; i < 6; i++) {
-      const lo = n.map(c => mul(c, e)), t = d.map((x, a) => Math.abs(x) < 1e-30 ? 1e30 : mul(add(x > 0 ? add(lo[a]!, e) : lo[a]!, -o[a]!), f(1 / x))), near = add(tq, f(mul(1e-3, e) / f(Math.hypot(...d))));
-      leave = Math.min(...t); if (!now || leave > near) break;
-      p = p.map((x, a) => t[a]! > near ? x : d[a]! > 0 ? add(add(lo[a]!, e), mul(add(Math.abs(lo[a]!), e), 5e-7)) : add(lo[a]!, -mul(add(Math.abs(lo[a]!), e), 5e-7))) as V3; n = cellOf(p);
-    }
-    return [n, leave];
-  }
-  function walk(o: V3, d: V3, t0: number, t1: number, now: boolean) {
-    const reach = f(f(Math.hypot(...o)) / f(Math.hypot(...d))), cells: string[] = [], ends: number[] = []; let t = f(t0);
-    while (t < t1 && cells.length < 5000) { const tq = add(t, Math.max(mul(add(Math.abs(t), reach), 4e-6), 1e-9)), [n, leave] = enter(o, d, tq, now); t = Math.max(Math.min(leave, t1), tq); cells.push(n.join()); ends.push(t); }
-    return { cells, ends, least: Math.min(...ends.slice(0, -1).map((x, i) => x - (i ? ends[i - 1]! : t0))) };
-  }
-  // Face on: an eye 1e5 away, so rays lean by some 3e-5; the ray starts near the disc, 4 before its middle, which it crosses at a face.
-  const rays: { o: V3; d: V3 }[] = [];
-  for (const axis of [0, 1, 2]) for (const sign of [1, -1]) for (const [u, v] of [[1, 0], [0, 1], [1, 1], [1, -1], [-1, 1]]) for (const face of [-3.2, -1.6, 0, 1.6, 3.2, 4.8]) for (const lean of [1e-5, 3.2e-5, -3.2e-5, 5e-4]) for (const at of [-1.13, 0.021, 0.5]) {
-    const d: V3 = [0, 0, 0], o: V3 = [0, 0, 0], a = (axis + 1) % 3, b = (axis + 2) % 3; d[axis] = sign; o[axis] = f(-4 * sign);
-    d[a] = u ? f(u * lean) : 0; o[a] = u ? f(face - (4 + at) * d[a]!) : 0.7; d[b] = v ? f(v * lean) : 0; o[b] = v ? f(face - (4 + at) * d[b]!) : 0.7; rays.push({ o, d });
-  }
-  it('has no slivers, never turns back, and crosses each cell once, where the old one went on by nudges', () => {
-    let before = 0, bad = 0;
-    for (const { o, d } of rays) {
-      const now = walk(o, d, 2.3, 5.7, true), was = walk(o, d, 2.3, 5.7, false), name = JSON.stringify({ o, d });
-      expect(now.cells.length, name).toBeLessThanOrEqual(6); expect(new Set(now.cells).size, name).toBe(now.cells.length); expect(now.least, name).toBeGreaterThan(5e-4 * 1.6); expect(now.ends.at(-1), name).toBeCloseTo(5.7, 5);
-      before = Math.max(before, was.cells.length); if (was.cells.length > 6) bad++;
-      // Every span lies in its cell, counted exactly: along the way to a thousandth of the edge, sideways to what the lean makes of that and rounding.
-      now.cells.forEach((c, i) => { for (const t of [i ? now.ends[i - 1]! : 2.3, now.ends[i]!]) c.split(',').forEach((n, a) => { const x = o[a]! + t * d[a]!, room = 2e-3 * Math.abs(d[a]!) + 3e-6; expect(x, name).toBeGreaterThan(+n * 1.6 - room); expect(x, name).toBeLessThan((+n + 1) * 1.6 + room); }); });
-    }
-    console.log(`${rays.length} rays along faces and edges: longest walk before ${before} spans, ${bad} rays of more than 6; now ${Math.max(...rays.map(r => walk(r.o, r.d, 2.3, 5.7, true).cells.length))}`);
-    expect(before).toBeGreaterThan(40);
   });
 });

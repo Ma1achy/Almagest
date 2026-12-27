@@ -1,3 +1,4 @@
+import { openWeb } from './open-web';
 import { UniverseChanges } from '../../src/names/changes';
 import { expect, it, vi } from 'vitest';
 import { findPlace } from '../../src/app/bench/places';
@@ -72,8 +73,8 @@ it('uses the benchmark star with its own age and light, enters a turning ground 
   const here = convert(eye, solid.ground).offset;
   expect(Math.hypot(...here)).toBeGreaterThan(solid.radius + 1.7);
   const ask = vi.fn();
-  const world = new BareSelection(new FlatBodies(() => {}, () => ({ ask, stop() {} })));
-  const { result } = world.answer({ epoch: 0, camera, frames, debug: { ...DEBUG }, address: session.address, time: clock.now,
+  const world = new BareSelection(new FlatBodies(() => {}, () => ({ ask, stop() {} })), undefined, undefined, openWeb());
+  const { result } = world.answer({ camera, frames, debug: { ...DEBUG }, address: session.address, time: clock.now,
     viewChanged: true, bodies: trip.stars.scene });
   expect(result.error).toBe('');
   expect(result.reading.late.some(x => x.includes('/' + trip.target + '/'))).toBe(true);

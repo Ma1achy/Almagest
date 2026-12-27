@@ -9,7 +9,7 @@ import { decodeStateFromHash, encodeStateToHash } from '../../src/engine/export'
 import type { PersistentGalaxyState } from '../../src/makers/galaxy/types';
 import type { BareSession } from '../../src/session/bare/session';
 import { BareTravel } from '../../src/session/bare/travel';
-import { defaultSessionState } from '../../src/session/renderer-session';
+import { scenarioState } from './scenario-state';
 import { HOME } from '../../src/session/universe';
 import { fromFile, readMade, toFile } from '../../src/ui/universes';
 import { keyOf } from '../../src/universe/catalogue';
@@ -20,7 +20,7 @@ import { makeSystem } from '../../src/universe/systems/make';
 import type { Spec } from '../../src/universe/systems/record';
 
 const worlds = Array.from({ length: 20000 }, (_, i) => childOf(i, 'world')), steps = [0, .01, .1, .35, .5, .8, 1], both = (x: number) => ({ imagined: x, peoples: x });
-const state = (more: object = {}): PersistentGalaxyState => { const s = defaultSessionState(800, 600, 'spiral'); return { version: 'galaxy-jepa-s0-v5', params: s.params, obs: { ...s.obs, ...more }, camera: s.camera }; };
+const state = (more: object = {}): PersistentGalaxyState => { const s = scenarioState(800, 600, 'spiral'); return { version: 'galaxy-jepa-s0-v5', params: s.params, obs: { ...s.obs, ...more }, camera: s.camera }; };
 
 describe('which worlds have any', () => {
   it('none at 0, as many as the setting says above it, and a higher one only adds', () => {

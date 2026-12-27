@@ -9,7 +9,7 @@ const fields = {
   march: 'split|whole on software startup', size: 'widthxheight px', view: 'view name', out: 'file', page: 'URL, live or local. Alone on look or film, include the interface', band: 'band id or three comma-separated ids',
   within: 'seconds', why: 'flag', arrive: 'flag', as: 'WGSL struct or scalar', rows: 'first:end (exclusive)',
   before: 'pass label', after: 'pass label', with: 'input JSON file', seconds: 'seconds', at: 'seconds',
-  bare: 'flag', seed: 'universe seed', change: 'name=value[,name=value] to make again with', kind: 'kind or body id', distance: 'metres', height: 'metres', strip: 'flag', settled: 'flag', scene: 'place or address',
+  seed: 'universe seed', change: 'name=value[,name=value] to make again with', kind: 'kind or body id', distance: 'metres', height: 'metres', strip: 'flag', settled: 'flag', scene: 'place or address',
   place: 'causes of a place: warmth=K,pull=m/s2,air=Pa,light=W/m2,tech=craft, and life or peoples to allow what is imagined',
   here: 'flag', medium: 'air, water or gas by name', stuff: 'slot=material[,slot=material]', wet: 'share of pores filled, 0 to 1', pull: 'gravity of the place, m/s2', number: 'which of many, a whole number', many: 'how many together',
 };
@@ -59,7 +59,7 @@ const entries = [
   ['particles', '[inspect design [number]|levels design [metres]]', 'Where one particle of a design is and why, or how its groups and sums stand at a distance, on a test ground', 'particles inspect snow 81234 --at 14', 'at'],
   ['page', '', 'Read interface, focus, held keys, log and storage', 'page', '', picture],
   ['proof', '', 'Open the engine proof tour', 'proof', '', picture],
-  ['see', '[word]', 'The whole page as one picture, and each thing on it that can be pressed or read. Open with --page bare or app', 'see --page bare --out page.png', 'out within size', byHand],
+  ['see', '[word]', 'The whole page as one picture, and each thing on it that can be pressed or read. Open with --page bare', 'see --page bare --out page.png', 'out within size', byHand],
   ['hand', 'action [what...]', 'Act by real input at a place x,y or on a thing by name or @ref: move press hold double drag wheel keys text choose tap swipe pinch pad size wait', 'hand press Fill', 'within size', byHand],
   ['faults', '[wide|upright]', 'Walk the controls and list faults of the interface', 'faults --within 900', 'out within n size', ['soft']],
   ...diagnostics,
@@ -111,7 +111,7 @@ const actions = {
 /** What the bare engine answers (ui/bare-agent.ts): the example it runs there and what it needs first. */
 const LONGEST_IDLE_S = 600;
 export const onBare = {
-  help:['help view'], open:['open --bare'], close:['close --session NAME','an open visit'], mcp:['mcp'],
+  help:['help view'], open:['open'], close:['close --session NAME','an open visit'], mcp:['mcp'],
   state:['state'], where:['where'], frame:['frame'], fps:['fps'], lod:['lod'],
   views:['views'], view:['view volume'], time:['time step 1'],
   go:['go star'], turn:['turn 20 -10'], lens:['lens 1.2'], page:['page'], shader:['shader list'],
@@ -128,9 +128,9 @@ export const onBare = {
 };
 /** Verbs the bare engine does not answer, each with why. A verb stands here or in `onBare` (tests/unit/bare-verbs.test.mjs). */
 export const notOnBare = {
-  proof:'The proof tour is a page of the old engine. The proofs of the bare engine are tests/unit/almagest-bare-proof.test.mjs',
-  hunt:'Reserved for the vanishing hunter, which is not made yet for either engine',
-  bench:'Not in yet: the suites are of the old engine. On the bare engine profile frame and profile load measure',
+  proof:'Not in yet. The proof tests run separately',
+  hunt:'Not in yet. The search tool is still in development',
+  bench:'Not in yet. Use profile frame or profile load',
   watch:'Not in yet: profile frame tells of one frame what each part takes', record:'Not in yet: profile load tells of the frames of an arrival',
   pixel:'Not in yet: what X Y tells what stands at a point of the picture',
 };
@@ -141,12 +141,12 @@ export const verbs = entries.map(([name, words, help, example, options = '', on 
   ...(actions[name] && {actions:Object.keys(actions[name])}),
   ...(subcommands[name] && {devices:subcommands[name]}),
 }));
-export function devices({name,args,flags}) {
+export function devices({name,args}) {
   const v = verbs.find(v=>v.name===name);
-  if (flags?.bare && v.bare && v.name !== 'see' && v.name !== 'hand' && v.name !== 'faults') return all;
+  if (v.bare && v.name !== 'see' && v.name !== 'hand' && v.name !== 'faults') return all;
   return v.devices && Object.hasOwn(v.devices,args[0]) ? v.devices[args[0]] : v.on;
 }
-export const common = Object.fromEntries(['on','soft','session','json','scene','schema','page','bare'].map(k => [k, fields[k]]));
+export const common = Object.fromEntries(['on','soft','session','json','scene','schema','page'].map(k => [k, fields[k]]));
 export const wordsOf = (s) => (s.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map(w => w.replace(/^(['"])(.*)\1$/, '$2'));
 export function nearest(word, choices) {
   const distance = candidate => {
@@ -205,15 +205,15 @@ export function parse(argv) {
   if (flags.rows && (!/^\d+:\d+$/.test(flags.rows) || +flags.rows.split(':')[0] >= +flags.rows.split(':')[1])) usage('Use --rows START:END with END excluded');
   if (name === 'close' && args.length === 1 && !flags.session) flags.session = args.shift();
   if (flags.session && !/^[a-f0-9]{24}$/.test(flags.session)) usage('Use --session with the name returned by open');
-  if (flags.bare && !verb.bare) usage(`${name} is not in yet on the bare engine. ${notOnBare[name] ?? ''}`);
-  if ((flags.seed || flags.change && name === 'open') && !flags.bare) usage('A universe is opened with --seed or --change on the bare engine: add --bare');
+  if (!verb.bare) usage(`${name} is not in yet on the bare engine. ${notOnBare[name] ?? ''}`);
   if (flags.seed && !/^\d{1,15}$/.test(flags.seed)) usage('Give --seed a whole number');
-  if (flags.on && !flags.bare && verb.on.length && !verb.on.includes(flags.on)) usage(name+' needs --on '+verb.on.join(' or --on '));
+  const supported = devices({name, args});
+  if (flags.on && supported.length && !supported.includes(flags.on)) usage(name+' needs --on '+supported.join(' or --on '));
   if (args.some(a=>!a.trim())) usage('Give a non-empty value. Try '+verb.example);
   if (!verb.on.length) usage(`${name} is reserved. Run help for available commands`);
   if ((!verb.words || name === 'close') && args.length || !args.length && !(name==='compare' && flags.a) && verb.words && !verb.words.startsWith('[')) usage(`Try ${verb.example}`);
-  if (flags.bare && ['buffer','texture'].includes(name) && args[0]==='read' && args.length>1) return { name, args, flags };
-  if (flags.bare && name==='dump' && args.length===1) return { name, args, flags };
+  if (['buffer','texture'].includes(name) && args[0]==='read' && args.length>1) return { name, args, flags };
+  if (name==='dump' && args.length===1) return { name, args, flags };
   if (actions[name] && args.length) {
     const [action,...values] = args;
     if (!Object.hasOwn(actions[name],action)) usage(`Try ${name} ${nearest(action,verb.actions)}`);
@@ -230,15 +230,7 @@ export function parse(argv) {
     if (action === 'run' && (!flags.with || flags.on === 'chip')) usage('Use shader run KERNEL --with rows.json --on twin or --on soft');
     if (name === 'texture' && action === 'read' && !/\.(png|f32)$/.test(flags.out ?? '')) usage('Use --out FILE.png or FILE.f32');
   }
-  if (!flags.bare && !(name==='compare' && flags.a) && (ofSystem.has(name) || ['dump','survey','diff','doctor','stats','turn','lens','pixel','compare','film','help','speed','seed','debug','read','lod'].includes(name))) {
-    if (args.length > verb.arguments.length || args.length < verb.arguments.filter(x=>!x.optional).length) usage('Try '+verb.example);
-    for (const [i,arg] of args.entries()) {
-      const {type,unit} = verb.arguments[i];
-      if (type === 'number' && !Number.isFinite(+arg) || type === 'integer' && !Number.isSafeInteger(+arg))
-        usage(`Give ${name} a ${type} in ${unit}. Try ${verb.example}`);
-    }
-  }
-  if (flags.bare && (name === 'export' || name === 'copy')) return { name, args, flags };
+  if (name === 'export' || name === 'copy') return { name, args, flags };
   if (name === 'go' && flags.height && args.length !== 2) usage('Use go LATITUDE LONGITUDE --height METRES in a system');
   if (name === 'set' && args.length < 2) usage('Try '+verb.example);
   if (name === 'time' && ['step','set'].includes(args[0]) && (args.length!==2 || !Number.isFinite(+args[1]))) usage('Use time '+args[0]+' SECONDS');

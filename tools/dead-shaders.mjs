@@ -88,9 +88,6 @@ export function shaderUses(files, nodes) {
   }
   for (const [file, defs] of definitions) {
     for (const [name, { symbol }] of defs) {
-      if (/_(?:pose|matter)$/.test(name) && /^(src\/kinds|src\/makers)\//.test(file)) {
-        work.push([symbol, nodes.get(file).who, 'src/engine/surface/pipes.ts']);
-      }
       if (wraps.has(name) || wraps.has('gas') && name === 'vt_gas_direct_with_heights') work.push([symbol, nodes.get(file).who, file]);
     }
   }

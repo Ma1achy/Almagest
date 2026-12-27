@@ -2,8 +2,6 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
-import { commands } from './tools/page/commands';
-import { hot } from './tools/page/hot';
 import { fileList } from './tools/page/file-list';
 import { workersOnce } from './tools/page/workers-once';
 
@@ -25,7 +23,7 @@ const once = workersOnce(fileURLToPath(new URL('.', import.meta.url)));
 export default defineConfig(({ command }) => ({
   // GitHub Pages serves the build under /<repo>/; CI sets PHOTOREAL_BASE.
   base: process.env.PHOTOREAL_BASE ?? '/',
-  plugins: [fileList(), hot(), commands(), once()],
+  plugins: [fileList(), once()],
   define: {
     __ALMAGEST_VERSION__: JSON.stringify(
       (JSON.parse(readFileSync(new URL('package.json', import.meta.url), 'utf8')) as { version: string }).version,
@@ -43,10 +41,8 @@ export default defineConfig(({ command }) => ({
   build: {
     target: 'es2022',
     rollupOptions: {
-      // The app, and the headless entry the batch tools drive (one RendererSession, no UI).
       input: {
         main: fileURLToPath(new URL('index.html', import.meta.url)),
-        headless: fileURLToPath(new URL('headless.html', import.meta.url)),
       },
     },
   },

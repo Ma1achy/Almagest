@@ -554,7 +554,7 @@ export function birthGas(c: HiiCluster, pcPerUnit: number, field: SceneField, me
   return { density, ...b };
 }
 
-/** Msun pc^-3 (km/s)^2 as P/k in K cm^-3. */
+// source: P/k = density times speed squared divided by the Boltzmann constant, from Msun pc^-3 (km/s)^2 to K cm^-3.
 const PRESSURE_K = 1.98847e36 / 3.0856776e16 ** 3 / 1.380649e-17;
 /**
  * The disc's gas at a scene point, before the dust field: H per cm^3, and pressure P/k in K cm^-3 (each phase's density

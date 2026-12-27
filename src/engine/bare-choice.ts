@@ -40,7 +40,6 @@ export type Inquiry = { readonly of: 'late' } | { readonly of: 'what'; readonly 
 export interface BareRequest {
   inquire?: Inquiry;
   /** The galaxy whose axes the camera has. */ address: string;
-  /** How often the old renderer's session made its galaxy anew; the answer says it back. */ epoch?: number;
   time: Moment;
   /** Something it waited for has come. */ wake?: boolean;
   /** Count what is held, and say every choice. */ measure?: boolean;
@@ -63,7 +62,6 @@ export interface BareRequest {
 }
 export interface BareAnswer {
   told?: unknown;
-  epoch?: number;
   /** Marks alone: the same frame comes again with its stars. */ coarse: boolean;
   reading: FrameReading;
   memory?: Record<string, number>;

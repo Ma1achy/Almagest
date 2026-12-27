@@ -2,7 +2,7 @@ import type { BareRenderer } from '../engine/bare';
 import { GLYPHS } from '../ui/dots';
 
 export function pictureMode(query: URLSearchParams) {
-  return { bare: query.get('bare') === '1' || query.get('flight') === '1', uncapped: query.get('uncapped') === '1', font: GLYPHS };
+  return { uncapped: query.get('uncapped') === '1', font: GLYPHS };
 }
 
 export function bareReading(flat: BareRenderer) {
@@ -28,7 +28,7 @@ export function bareReading(flat: BareRenderer) {
   ].join('\n');
 }
 
-export function barePanel(session: { renderer: { readonly flat?: BareRenderer } }) {
+export function barePanel(session: { readonly flat?: BareRenderer }) {
   let panel: HTMLOutputElement | undefined, previous: BareRenderer | undefined;
   let queued = false;
   const write = () => {
@@ -41,7 +41,7 @@ export function barePanel(session: { renderer: { readonly flat?: BareRenderer } 
     requestAnimationFrame(write);
   };
   return () => {
-    const flat = session.renderer.flat;
+    const flat = session.flat;
     if (flat !== previous) {
       if (previous) previous.host.onTime = undefined;
       previous = flat;
