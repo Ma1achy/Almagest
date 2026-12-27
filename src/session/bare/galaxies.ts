@@ -11,7 +11,7 @@ import { addressRow, keyOf, type Sky } from '../../universe/catalogue';
 import type { Address } from '../../universe/interface';
 import { galaxyIn } from '../galaxy-frame';
 import { addressOf } from '../galaxy-scene';
-import { STELLAR_RADIUS } from './galaxy-eye';
+import { STELLAR_RADIUS } from '../../engine/flat-view';
 
 const KEPT = 16, KEPT_FIRST = 600;
 const WHOLE_PX = 100;

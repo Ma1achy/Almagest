@@ -83,6 +83,7 @@ const SETTINGS: Readonly<Record<string, Setting>> = {
   'camera.zoom': { unit: 'times', range: [1e-6, 1e12], read: s => s.camera.zoom, write: (s, v) => { s.camera.zoom = Number(v); } },
   uncapped: flag(s => s.uncapped, (s, on) => { s.uncapped = on; }),
   axes: flag(s => s.debug.showAxesAndDustBox, (s, on) => { s.debug.showAxesAndDustBox = on; }),
+  allFar: flag(s => s.debug.allFar ?? false, (s, on) => { s.debug.allFar = on; }),
   fill: flag(s => s.debug.fillCells ?? false, (s, on) => { s.debug.fillCells = on; }),
 };
 const settingsNow = (s: BareSession) => Object.fromEntries(Object.entries(SETTINGS).map(([id, { unit, range, read }]) => [id, { value: read(s), unit, ...range && { range } }]));

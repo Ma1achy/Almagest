@@ -108,6 +108,7 @@ export interface DebugOverlayConfig {
   octreeChannel: OctreeChannel;
   /** The bare engine leaves the catalogue's galaxies out. */
   hideGalaxies?: boolean;
+  allFar?: boolean;
   showCriticalCaustics?: boolean;
 }
 

@@ -1,4 +1,4 @@
-import { selectView } from '../engine/view-choice';
+import { selectView, whenLeft } from '../engine/view-choice';
 import { chooseFields, fieldList, findFields, MOST_FIELDS, sciences, type ListedField } from '../search/field-list';
 import { scales } from '../search/field';
 import type { Engine } from './engine';
@@ -9,6 +9,7 @@ export function showFields(session: Parameters<typeof selectView>[0] & { debug: 
   const choice = chooseFields(words);
   if (choice) selectView(session, 'bare');
   session.debug.fields = choice;
+  if (choice) whenLeft(session, () => { session.debug.fields = undefined; });
   return choice;
 }
 

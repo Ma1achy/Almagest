@@ -98,15 +98,23 @@ export function bareControls(session: BareSession, canvas: HTMLCanvasElement, qu
   };
   button('Fill', () => { debug.fillCells = !debug.fillCells; });
   button('Axes', () => { debug.showAxesAndDustBox = !debug.showAxesAndDustBox; });
+  button('Far galaxies', () => { debug.allFar = !debug.allFar; });
   button('Uncapped', () => { session.uncapped = !session.uncapped; });
   button('Memory', () => { session.flat?.measureMemory(); });
   button('Inspect', () => { heard(import('./bare-inspect').then(m => m.toggleInspect()), 'The panel did not open'); });
   button('Agent', () => { heard(import('./agent-tab').then(m => m.shareTab()), 'The agent door did not open'); });
   bar.append(message);
   document.body.append(key);
+  const fieldShown = new Option('', 'field');
+  fieldShown.disabled = true;
   const view = () => {
-    const id = selectedView(session);
-    if (list.value !== id && document.activeElement !== list) list.value = id;
+    const id = selectedView(session), names = debug.fields?.list.map(f => f.name).join(', ');
+    if (names) {
+      if (fieldShown.text !== names) fieldShown.text = names;
+      if (fieldShown.parentNode !== list) list.prepend(fieldShown);
+    } else if (fieldShown.parentNode) fieldShown.remove();
+    const shown = names ? fieldShown.value : id;
+    if (list.value !== shown) list.value = shown;
     return viewByName(id) ?? viewByName('bare')!;
   };
   return { bar, message, button, key, beside, steerLook, view };

@@ -293,11 +293,13 @@ export class BareSteer {
     return true;
   }
 
-  /** Out to the whole system with the galaxy behind it: from a star at the rim, any other way looks past it into a nearly empty sky. */
-  private arrive() {
+  /** The side from which the galaxy lies behind what one looks at: from a star at the rim, any other way looks past it into a nearly empty sky. */
+  private outward(): V3 {
     const centre = this.travel!.galaxyCentre();
-    this.go('', [-centre[0], -centre[1], -centre[2]]);
+    return [-centre[0], -centre[1], -centre[2]];
   }
+
+  private arrive() { this.go('', this.outward()); }
 
   private enter(travel: BareTravel, star: Parameters<BareTravel['stars']['open']>[0]) {
     travel.stars.open(star);
@@ -333,7 +335,7 @@ export class BareSteer {
 
   /** Flies to the nearest world that can be landed on: of this system, or else of the nearest star that has one. */
   async nearestGround() {
-    let id = this.travel?.stars.system ? this.nearestHere() : undefined;
+    let id = this.travel?.stars.system ? this.nearestHere() : undefined, from: V3 | undefined;
     if (!id) {
       const travel = await this.session.visit(), at = cameraPlace(this.camera, this.session.flightFrames());
       const star = travel.nearestGroundedStar(this.camera.mode === 'fly' ? convert(at, this.session.flightFrames().scene).offset : cameraEye(this.camera));
@@ -342,8 +344,9 @@ export class BareSteer {
       this.enter(travel, star);
       id = this.nearestHere();
       if (!id) { this.arrive(); this.message = 'No ground here'; return false; }
+      from = this.outward();
     }
-    this.go(id);
+    this.go(id, from);
     this.message = '';
     return true;
   }

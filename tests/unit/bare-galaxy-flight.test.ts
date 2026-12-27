@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { BareSteer } from '../../src/app/bare-steer';
 import { aimCamera, cameraEye, cameraFocalPx, cameraPlace, enterFlyFromOrbit, projectPoint3DToScreen } from '../../src/core/camera';
+import { madeGalaxy } from '../../src/engine/galaxy-work';
 import { at, convert, type Frame, type Vec3 } from '../../src/core/frames';
 import { viewAxes } from '../../src/core/view-axes';
 import { TURN_ROOM, type BareRequest, type Inquiry } from '../../src/engine/bare-choice';
@@ -243,4 +244,23 @@ it('keeps the same stars and tiles and follows the flight pace through the final
   expect(home().galaxy.stars).toBe(stars);
   expect([...web.tilesHeld]).toContain(tile);
   expect(draw().galaxies).toBeGreaterThan(0);
+}, 120000);
+
+it('finds ground well inside the galaxy when asked from outside it, and arrives with the galaxy behind the world', async () => {
+  const { session, camera, opened, steer, flat } = await skyPage();
+  const made = madeGalaxy(opened.params), stars = made.stars, far: number[] = [];
+  for (let i = 0; i < stars.length; i += RADIATIVE_SPLAT_3D_FLOATS) far.push(Math.hypot(stars[i]!, stars[i + 1]!, stars[i + 2]!));
+  far.sort((a, b) => a - b);
+  Object.assign(flat, { heldStars: () => [stars], structure: made.data.structureCtx, starFrame: opened.address });
+  enterFlyFromOrbit(camera);
+  camera.flyPos = [-16.6, 6, 6.7];
+  camera.place = undefined;
+  expect(await steer.nearestGround()).toBe(true);
+  const travel = session.travel!, star = travel.stars.saved!;
+  expect(Math.hypot(...star.at)).toBeLessThan(far[Math.floor(.75 * far.length)]!);
+  for (let i = 0; steer.flying && i < 60 * 120; i++) steer.step(STILL, 1 / 120);
+  expect(steer.flying).toBe(false);
+  const centre = travel.galaxyCentre(), frame = travel.stars.frame!, back = viewAxes(camera, session.flightFrames(), frame)[2]!;
+  const eye = convert(cameraPlace(camera, session.flightFrames()), frame).offset, way = add(centre, eye, -1);
+  expect(-(back[0]! * way[0] + back[1]! * way[1] + back[2]! * way[2]) / len(way)).toBeGreaterThan(.9);
 }, 120000);

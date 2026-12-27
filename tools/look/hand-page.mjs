@@ -6,13 +6,14 @@
  */
 import { writeFileSync } from 'node:fs';
 import { createServer, preview, transformWithEsbuild } from 'vite';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 import { freePort } from '../free-port.mjs';
 import { chipBrowser, screenBrowser, softBrowser } from '../soft-browser.mjs';
 import { buildId, guardPage, judge } from '../gpu-safe/guard.mjs';
 import { pageWords } from '../../src/ui/agent-verbs.mjs';
 import { usage } from '../../src/ui/verbs.mjs';
+import { newerThan } from './newer.mjs';
 import { picture, readThings } from './see.mjs';
 import { hands, padInThePage } from './hand.mjs';
 
@@ -54,6 +55,7 @@ export async function startHand(flags, settings, on = 'soft') {
   try {
     if (screen) {
       if (!existsSync('dist/bare.html')) usage('A film shows the built page. Run npm run build first');
+      if (newerThan('src', statSync('dist/bare.html').mtimeMs)) usage('The built page is older than the source. Run npm run build first');
       server = await preview({ configFile: false, logLevel: 'error', preview: { host: '127.0.0.1', port: await freePort(), strictPort: true } });
     } else {
       server = await createServer({ ...settings, server: { ...settings.server, port: await freePort(), strictPort: true, ws: true } });

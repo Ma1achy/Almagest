@@ -2,8 +2,7 @@ import { cameraFocalPx } from '../../core/camera';
 import type { BareRequest } from '../../engine/bare-choice';
 import { SCREEN, type FlatScene } from '../../engine/flat-scene';
 import { FlatView, NEAR_M } from '../../engine/flat-view';
-import { GROW_SHAPE_BIT } from '../../engine/growth';
-import { EMERGE_SHAPE_BIT } from '../../engine/web-tree';
+import { EMERGE_SHAPE_BIT, GROW_SHAPE_BIT } from '../../engine/growth';
 
 export interface Point { x: number; y: number; depthM: number }
 const EMERGING = EMERGE_SHAPE_BIT | GROW_SHAPE_BIT;
