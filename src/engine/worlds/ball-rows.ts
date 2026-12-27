@@ -1,4 +1,4 @@
-import { Table } from '../memory/table';
+import { Table } from '../../core/memory/table';
 
 export const BallRows = new Table('BALL', {
   dir: ['x', 'y', 'z', 'dist'], disc: ['sin', 'cos', 'radius', 'power'], plane: ['x', 'y', 'ahead', 'id:u32'], glow: ['r', 'g', 'b', 'star'], albedo: ['r', 'g', 'b', 'land'],

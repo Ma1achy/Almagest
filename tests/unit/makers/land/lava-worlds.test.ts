@@ -3,9 +3,9 @@ import { expect, it } from 'vitest';
 import { fbm } from '../../../../src/makers/land/planet-lava/fast';
 import { LAVA_WORLDS, lavaGlobe, lavaPlace, nearBy, type WorldKind } from '../../../../src/makers/land/planet-lava/globe';
 import { CELLS, STORE } from '../../../../src/core/math/cube';
-import { lawOf } from '../../../../src/kinds/planet/land/made/index';
+import { lawOf } from '../../../../src/makers/worlds/made/index';
 import { makePage } from '../../../../src/kinds/planet/land/page/index';
-import { world } from '../../../../src/kinds/planet/land/ground/relief';
+import { world } from '../../../../src/makers/worlds/land/ground/relief';
 
 const old = JSON.parse(readFileSync(new URL('../../../fixtures/land-makers/lava-worlds.json', import.meta.url), 'utf8')) as [WorldKind, number, number, number, number, number, number, number, number][];
 const MX = 4096, MY = 2048, px = 2 * Math.PI / MX;

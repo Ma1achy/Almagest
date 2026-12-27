@@ -1,10 +1,7 @@
 import { absolutePitchOffset, stellarBudget, USE_GALAXY_POTENTIAL } from '../physics/galaxy-model';
 import { smoothstep01, tierBudgets } from '../subsystems/galaxy-field';
-import type {
-  ObsState,
-  ProceduralGalaxyParams,
-  QualityTierId,
-} from '../types';
+import type { ProceduralGalaxyParams, QualityTierId } from '../types';
+import type { ObsState } from '../obs';
 
 export interface Gz2CatalogExtras {
   q?: number;

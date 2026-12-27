@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 import { afterEach, expect, it, vi } from 'vitest';
 import { defaultCamera } from '../../../../src/core/camera/state';
 import { DEBUG } from '../../../../src/engine/config/debug-overlay';
@@ -19,7 +20,7 @@ async function page() {
   vi.stubGlobal('GPUBufferUsage', { STORAGE: 1, COPY_DST: 2, COPY_SRC: 4, UNIFORM: 8, MAP_READ: 16 });
   const make = buffers.getMockImplementation()!;
   buffers.mockImplementation(desc => { const made = make(desc); if (desc.label === 'Look readback') Object.assign(made, { getMappedRange: () => probe.buffer }); return made; });
-  const host = await FlatHost.create(device, canvas), scene = new FlatScene(), frames = flightFrames(1), camera = defaultCamera();
+  const host = valueOf(await FlatHost.create(device, canvas)), scene = new FlatScene(), frames = flightFrames(1), camera = defaultCamera();
   scene.mark(scene.space(frames.scene), 1, 1, 0, 0xffffffff, 2);
   const reading = { chosen: { ground: 1 }, late: ['ground 0/1/0/0', 'ground 0/1/1/0', 'web'], faults: ['ground 3: no room to keep it'], over: 0, eye: { time: 0n },
     choices: [{ level: 'ground', address: 'g/s/b/0/7/3/3', errorPx: 2, radiusPx: 40, distanceM: 9 }], made: [{ level: 'ground', address: '', ends: [0, 0, 1, 0] }] };

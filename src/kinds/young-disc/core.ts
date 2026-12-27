@@ -1,5 +1,5 @@
 import { wasmCore } from '../../core/wasm';
-import { recordOf, type Birth, type Cells, type Flow } from './record';
+import { recordOf, type Birth, type Cells, type Flow } from '../../makers/worlds/young-disc';
 
 interface Core {
   memory: WebAssembly.Memory; room(n: number): number; at(): number; size(): number;

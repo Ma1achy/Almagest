@@ -1,3 +1,4 @@
+import { unhandled } from '../core/result';
 import type { Address, Vec3 } from '../universe/interface';
 import { TILE } from '../universe/interface';
 import type { Sky } from '../universe/catalogue';
@@ -5,8 +6,9 @@ import type { Body, StarSystem } from '../universe/systems/record';
 import { cellOf, shellOf } from './saving/pack';
 import { realOf } from './saving/real';
 import { Lexicon, shuffle, TONGUES } from './place/sounds';
-import { mix } from './mix';
-import { isAddress, worldKind, type GalaxyAt, type StarAt, type Where } from './place/where';
+import { mix } from '../core/random/mix';
+import type { GalaxyAt } from '../universe/address/index';
+import { isAddress, worldKind, type StarAt, type Where } from './place/where';
 import { MOON, RINGED, WORLD } from './words';
 
 /** Side of a region, Mpc. */
@@ -111,7 +113,8 @@ export class Namer {
         case 'star': return suns > 1 ? `${word} ${x.id}` : word;
         case 'comet': return `Comet ${made()}`;
         case 'moon': return plain ? pick(MOON, i) : made();
-        default: return plain ? pick(x.ring && u(3, i) < .6 ? RINGED : WORLD[worldKind(x)], i) : made();
+        case 'planet': case 'dwarf': return plain ? pick(x.ring && u(3, i) < .6 ? RINGED : WORLD[worldKind(x)], i) : made();
+        default: return unhandled(x.kind);
       }
     };
     s.bodies.forEach((x, i) => out.set(x.id, name(x, i)));

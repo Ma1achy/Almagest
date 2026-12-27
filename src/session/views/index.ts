@@ -1,4 +1,4 @@
-import { heard } from '../../core/spawn';
+import { heard, noteFault } from '../../core/spawn';
 import type { BareRenderer } from '../../engine/frame/render.gpu';
 import { viewByName, type View } from '../../engine/views/debug/views';
 import { cellLevel, itemTable, keepSince, type ItemTable } from '../../engine/views/items';
@@ -121,7 +121,9 @@ export class BareLook {
     const { session } = this, { debug } = session;
     heard(import('../../search/field/list').then(({ chooseFields }) => {
       if (viewByName(selectedView(session))?.onBare?.field !== field) return;
-      const choice = debug.fields = chooseFields(field);
+      const result = chooseFields(field);
+      if (!result.ok) { noteFault(result.error.message); return; }
+      const choice = debug.fields = result.value;
       whenLeft(session, () => { if (debug.fields?.list === choice?.list) debug.fields = undefined; });
       session.markDirty();
     }), 'The register of fields could not be loaded');

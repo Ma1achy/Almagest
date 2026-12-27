@@ -1,12 +1,12 @@
-import { livingPlanet } from '../../kinds/planet/living/of-body';
-import { lapse } from '../../engine/worlds/living/globe';
-import { wet, type Planet } from '../../engine/worlds/living/record';
-import { groundHeight, type World } from '../../kinds/planet/land/ground/relief';
+import { livingPlanet } from '../../makers/worlds/living/of-body';
+import { lapse } from '../../makers/worlds/living/globe';
+import { wet, type Planet } from '../../makers/worlds/living/record';
+import { groundHeight, type World } from '../../makers/worlds/land/ground/relief';
 import { buildWorldClimate, climateRecordFromPlanet, type WorldClimate } from '../../makers/land/climate';
 import { faceOf } from '../../core/math/cube';
 import { fieldsWith, groundOfCell, worldFor } from '../../engine/fields/near';
-import { landOf, lives } from '../../engine/worlds/system/index';
-import { causeLevel } from '../../kinds/planet/living/ground/causes';
+import { landOf, lives } from '../../session/star-systems/scene';
+import { causeLevel } from '../../makers/worlds/living/ground/causes';
 import { growthOf } from '../../makers/flora/sites/grown';
 import { recall } from '../../universe/census/formation';
 import { openCatalogue } from '../../universe/catalogue/index';

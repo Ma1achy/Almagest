@@ -3,7 +3,7 @@ import { beforeEach, expect, it } from 'vitest';
 import { solved, type LandName, PLANT_WORDS } from '../../../../../src/makers/ground/niches';
 import { keptOf } from '../../../../../src/makers/ground/kept';
 import { livingPlace } from '../../../../../src/makers/flora/sites/all';
-import { PLANT, type PlantId } from '../../../../../src/kinds/herb/plants';
+import { PLANT, type PlantId } from '../../../../../src/makers/flora/herbs/records';
 import { TREES } from '../../../../../src/makers/flora/trees/all';
 import { mesh, tilesOf } from '../../../../../src/kinds/rock-roof/index';
 import old from './checks.reference.json';

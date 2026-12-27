@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { depthAt, drops, soaks, takenAt } from '../../../../../src/engine/worlds/living/gas';
-import { WORLDS } from '../../../../../src/engine/worlds/living/record';
-import { DRY, listOf } from '../../../../../src/kinds/planet/land/ground/relief';
+import { depthAt, drops, soaks, takenAt } from '../../../../../src/makers/worlds/living/gas';
+import { WORLDS } from '../../../../../src/makers/worlds/living/record';
+import { DRY, listOf } from '../../../../../src/makers/worlds/land/ground/relief';
 void depthAt;
 
 describe('the trace of a living planet', () => {

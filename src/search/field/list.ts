@@ -1,3 +1,4 @@
+import { failed, succeeded, type Result } from '../../core/result';
 import type { FieldChoice } from '../../makers/galaxy/types';
 import type { Field, Scale, Science, Shape } from '../field';
 import { fields } from '../fields';
@@ -43,16 +44,18 @@ export function findFields(query: string): ListedField[] {
 }
 
 export const MOST_FIELDS = 6;
-export function chooseFields(text: string): FieldChoice | undefined {
+type ChoiceFault = { kind: 'count'; count: number; message: string } | { kind: 'field'; word: string; message: string };
+export function chooseFields(text: string): Result<FieldChoice | undefined, ChoiceFault> {
   const words = text.split(/[\s,]+/).filter(Boolean);
-  if (words.length === 1 && words[0] === 'off') return;
+  if (words.length === 1 && words[0] === 'off') return succeeded(undefined);
   const last = words.at(-1), layout = last === 'height' || last === 'side' ? (words.pop(), last) : 'side';
-  if (!words.length || words.length > MOST_FIELDS) throw Error(`Name 1 to ${MOST_FIELDS} fields`);
-  const list = words.map(word => {
+  if (!words.length || words.length > MOST_FIELDS) return failed({ kind: 'count', count: words.length, message: `Name 1 to ${MOST_FIELDS} fields` });
+  const list = [];
+  for (const word of words) {
     const found = fieldList.find(f => f.id.toLowerCase() === word.toLowerCase());
-    if (!found) throw Error('No field ' + word + '. Try /view fields ' + word.split('.').at(-1));
+    if (!found) return failed({ kind: 'field', word, message: 'No field ' + word + '. Try /view fields ' + word.split('.').at(-1) });
     const { id, name, unit, shape, why } = found;
-    return { id, name, unit, shape, ...why && { why } };
-  });
-  return { layout, list };
+    list.push({ id, name, unit, shape, ...why && { why } });
+  }
+  return succeeded({ layout, list });
 }

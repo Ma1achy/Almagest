@@ -1,11 +1,12 @@
-import { fromLayers, fromText, layersOf, placeHash, readHash, readPlace, toText, writePlace, type PlaceRecord, type ReadPlace } from '../place';
+import { succeeded, type Result } from '../../core/result';
+import { fromLayers, fromText, layersOf, placeHash, readHash, readPlace, toText, writePlace, type PlaceFault, type PlaceRecord, type ReadPlace } from '../place';
 import { fitsAlpha, markAlpha, readAlpha } from './alpha';
 import { markColours, pattern } from './read/mark';
-import { chunk, decodePng, encodePng, join, SIGN, type Picture } from './png';
+import { chunk, decodePng, encodePng, join, SIGN, type PngFault, type Picture } from './png';
 import { readHidden, type ReadOptions } from './read';
 import { spectrum } from './tile';
 import { codeWords } from './words';
-import { print, type Design } from '../print/index';
+import { print, type PrintFault, type Design } from '../print/index';
 import { readQr } from '../print/qr-read';
 import { grey, MAX_PIXELS } from '../print/see';
 import { readStrip } from '../print/strip';
@@ -17,16 +18,23 @@ export const MOST_PIXELS = 4e7, MOST_FILE = 1 << 27;
 const WORD = 'Almagest place';
 const ascii = (s: string) => Uint8Array.from(s, c => c.charCodeAt(0));
 
-export function mark(p: Picture, record: PlaceRecord | null, o: {   strength?: number; alpha?: boolean } = {}): Picture {
+type PictureFault = PlaceFault | PngFault | PrintFault;
+
+export function mark(p: Picture, record: PlaceRecord | null, o: {   strength?: number; alpha?: boolean } = {}): Result<Picture, PlaceFault> {
   const out = { width: p.width, height: p.height, data: new Uint8ClampedArray(p.data) };
-  if (!record) return out;
-  const t = pattern(spectrum(codeWords(layersOf(record))), p.width, p.height), strength = o.strength ?? 1;
+  if (!record) return succeeded(out);
+  const layers = layersOf(record);
+  if (!layers.ok) return layers;
+  const t = pattern(spectrum(codeWords(layers.value)), p.width, p.height), strength = o.strength ?? 1;
   if (strength > 0) markColours(out.data, p.width, p.height, t, strength);
   if (o.alpha ?? true) {
     const full = writePlace(record, 'whole');
-    markAlpha(out.data, p.width, p.height, t, fitsAlpha(p.width, p.height, full.length) ? full : writePlace(record, 'core'));
+    if (!full.ok) return full;
+    const place = fitsAlpha(p.width, p.height, full.value.length) ? full : writePlace(record, 'core');
+    if (!place.ok) return place;
+    markAlpha(out.data, p.width, p.height, t, place.value);
   }
-  return out;
+  return succeeded(out);
 }
 export function read(p: Picture, o: ReadOptions = {}): Answer | null {
   if (!(p.width > 0 && p.height > 0 && p.width * p.height <= MOST_PIXELS) || p.data.length < p.width * p.height * 4) return null;
@@ -37,26 +45,55 @@ export function read(p: Picture, o: ReadOptions = {}): Answer | null {
 }
 export function readPrint(p: Picture): Answer | null {
   if (p.width * p.height > MAX_PIXELS) return null;
-  const g = grey(p.data, p.width, p.height), core = readStrip(g), dots = core && fromLayers({ core });
+  const g = grey(p.data, p.width, p.height);
+  if (!g.ok) return null;
+  const core = readStrip(g.value), dots = core && fromLayers({ core });
   if (dots) return { ...dots, from: 'print' };
-  const text = readQr(g), got = text === null ? null : readHash(text);
+  const text = readQr(g.value), got = text === null ? null : readHash(text);
   return got && { ...got, from: 'print' };
 }
 export interface Dress { record: PlaceRecord;   hidden: boolean; print?: { design: Design; name: string;   base: string } }
-export async function dress(file: Uint8Array, o: Dress): Promise<Uint8Array | null> {
-  const parts = chunks(file), was = parts && await decodePng(file); if (!was) return null;
+export async function dress(file: Uint8Array, o: Dress): Promise<Result<Uint8Array | null, PictureFault>> {
+  const parts = chunks(file);
+  if (!parts) return succeeded(null);
+  const was = await decodePng(file);
+  if (!was) return succeeded(null);
   let p: Picture = was;
-  if (o.print) { const q = print({ w: p.width, h: p.height, data: p.data }, { design: o.print.design, name: o.print.name, core: layersOf(o.record).core, link: o.print.base + placeHash(o.record, 'core') }); p = { width: q.w, height: q.h, data: q.data }; }
-  const extra = parts!.filter(c => !['IHDR', 'IDAT', 'IEND', 'sRGB'].includes(c.kind) && !(o.hidden && isPlace(file, c)))
+  if (o.print) {
+    const layers = layersOf(o.record);
+    if (!layers.ok) return layers;
+    const hash = placeHash(o.record, 'core');
+    if (!hash.ok) return hash;
+    const result = print({ w: p.width, h: p.height, data: p.data }, {
+      design: o.print.design, name: o.print.name, core: layers.value.core, link: o.print.base + hash.value,
+    });
+    if (!result.ok) return result;
+    p = { width: result.value.w, height: result.value.h, data: result.value.data };
+  }
+  const extra = parts.filter(c => !['IHDR', 'IDAT', 'IEND', 'sRGB'].includes(c.kind) && !(o.hidden && isPlace(file, c)))
     .map(c => file.subarray(c.at, c.end));
-  if (o.hidden) extra.push(placeChunk(o.record));
-  return encodePng(o.hidden ? mark(p, o.record) : p, extra, parts!.some(c => c.kind === 'sRGB'));
+  if (o.hidden) {
+    const text = placeChunk(o.record);
+    if (!text.ok) return text;
+    extra.push(text.value);
+    const marked = mark(p, o.record);
+    if (!marked.ok) return marked;
+    p = marked.value;
+  }
+  return encodePng(p, extra, parts.some(c => c.kind === 'sRGB'));
 }
-export const placeChunk = (r: PlaceRecord) => chunk('tEXt', ascii(`${WORD}\0${toText(writePlace(r, 'whole'))}`));
-export function attach(file: Uint8Array, r: PlaceRecord): Uint8Array | null {
-  const parts = chunks(file); if (!parts) return null;
+export function placeChunk(r: PlaceRecord): Result<Uint8Array, PlaceFault> {
+  const place = writePlace(r, 'whole');
+  if (!place.ok) return place;
+  return succeeded(chunk('tEXt', ascii(WORD + '\0' + toText(place.value))));
+}
+export function attach(file: Uint8Array, r: PlaceRecord): Result<Uint8Array | null, PlaceFault> {
+  const parts = chunks(file);
+  if (!parts) return succeeded(null);
+  const text = placeChunk(r);
+  if (!text.ok) return text;
   const kept = parts.filter(c => !isPlace(file, c)).map(c => file.subarray(c.at, c.end));
-  return join([file.subarray(0, 8), kept[0]!, placeChunk(r), ...kept.slice(1)]);
+  return succeeded(join([file.subarray(0, 8), kept[0]!, text.value, ...kept.slice(1)]));
 }
 interface Chunk { at: number; end: number; kind: string }
 function chunks(f: Uint8Array): Chunk[] | null {
@@ -70,7 +107,14 @@ export function readText(file: Uint8Array): Answer | null {
   for (const c of chunks(file) ?? []) if (isPlace(file, c)) { let s = ''; for (let i = c.at + 9 + WORD.length; i < c.end - 4; i += 8192) s += String.fromCharCode(...file.subarray(i, Math.min(c.end - 4, i + 8192))); const b = fromText(s), got = b && readPlace(b); if (got) return { ...got, from: 'text' }; }
   return null;
 }
-export const markFile = async (p: Picture, r: PlaceRecord | null): Promise<Uint8Array> => encodePng(mark(p, r), r ? [placeChunk(r)] : []);
+export async function markFile(p: Picture, r: PlaceRecord | null): Promise<Result<Uint8Array, PictureFault>> {
+  const marked = mark(p, r);
+  if (!marked.ok) return marked;
+  if (!r) return encodePng(marked.value);
+  const text = placeChunk(r);
+  if (!text.ok) return text;
+  return encodePng(marked.value, [text.value]);
+}
 export async function readFile(file: Uint8Array, decode: (file: Uint8Array) => Promise<Picture | null>, o: ReadOptions = {}): Promise<Answer | null> {
   if (file.length > MOST_FILE) return null;
   const said = readText(file); if (said) return said;

@@ -1,7 +1,7 @@
 import type { Result } from '../../core/result';
 import { saysOfSave, type SaveFault } from '../../names/saving/fault';
 import { commonIn } from '../../universe/common';
-import { isUniverse } from '../../names/universe';
+import { isUniverse } from '../../core/random/universe';
 import { copySave, deleteSave, fileOfSave, newSave, renameSave, takeSave, type SaveDoors } from '../saving/saves';
 import { FIRST, readFile, saveRow, type Made } from './list';
 import { usage } from '../verbs.mjs';

@@ -1,3 +1,4 @@
+import { broken } from '../core/result';
 import type { Name } from '../universe/census/chance';
 import { faults, LAYERS, READINGS, VERSION, type Fact, type Guide, type Layer, type Line, type Page, type Rule } from './record';
 import { BANK } from './text/bank';
@@ -12,5 +13,5 @@ export function designed(d: Designed): Guide {
     return { id: `${d.id}/${p.id}`, layer: d.layer, kind: p.kind, group: p.group, name: p.name, ...(p.own && { own: p.own }), truth: 'made', facts: (p.facts ?? []).map(f => ({ v: {}, odd: 0.5, needs: 'plain', ...f })), ...(p.lines && { lines: p.lines }), rule: { across: 0.06, ...p.rule }, ...(p.moment && { moment: p.moment }), ...(p.hides && { hides: true as const }), ...(p.hints && { hints: p.hints }), ...(p.size && { size: p.size }), seed: nameOf(`${d.id}/${p.id}`) };
   });
   const g: Guide = { id: d.id, layer: d.layer, title: d.title, ...(d.parent && { parent: d.parent }), version: VERSION, seed: nameOf(d.id), pages };
-  wrong.push(...faults(g)); if (wrong.length) throw new TypeError(wrong.join('\n')); return g;
+  wrong.push(...faults(g)); if (wrong.length) broken(wrong.join('\n'), TypeError); return g;
 }

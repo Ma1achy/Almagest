@@ -1,3 +1,4 @@
+import { broken } from '../../../../core/result';
 import { luminosityDistanceMpc } from '../../../../universe/time/scene-cosmology';
 import { bend, C, positive, type Lens, type Matrix, type Vec } from './fields';
 
@@ -62,7 +63,7 @@ export function trace(theta: Vec, planes: readonly Plane[], source: Depth, born 
   }
   let previous = 0;
   for (const { depth, field } of planes) {
-    if (depth.chi < previous) throw new RangeError('Unordered lens planes');
+    if (depth.chi < previous) broken('Unordered lens planes', RangeError);
     previous = depth.chi;
     if (depth.chi >= source.chi) continue;
     const { beta, A } = born ? { beta: theta, A: [1,0,0,1] as Matrix } : crossing(depth);

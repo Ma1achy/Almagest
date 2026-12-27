@@ -1,10 +1,10 @@
-import { spawn } from '../../core/spawn';
+import { spawn, noteFault } from '../../core/spawn';
 import type { Post } from '../../universe/web/pool';
 import { recordBuild } from '../../core/build';
 import { workShelf } from '../../engine/jobs/index';
 import { nowIn } from '../../universe/time/now';
 import { firstSky } from '../../universe/sky/opening';
-import { seedOf } from '../../names/universe';
+import { seedOf } from '../../core/random/universe';
 import { commonIn, type Common } from '../../universe/common';
 import { type Host, Universe, type Start } from '../universe';
 
@@ -35,7 +35,11 @@ export function prepareOpening(host: Host, seed: number, start: Start, how: Comm
   };
   void item.ready.then(() => {
     if (waiting.get(host) === item) return item.universe.prepareStart(start);
-  }).catch(stop);
+  }).catch(error => {
+    if (waiting.get(host) !== item) return;
+    stop();
+    noteFault('Could not prepare the opening view', String(error));
+  });
   return stop;
 }
 
@@ -45,13 +49,19 @@ export async function openUniverse(host: Host, at?: string, start?: Start, made?
   const { universe, ready } = use ? ahead : begin(host, seed, how, start);
   if (use) waiting.delete(host);
   made?.(universe);
+  let opened = false;
   try {
     await ready;
-    await universe.open(at, start, firstSky);
+    await universe.open(at, start, async () => {
+      const sky = await firstSky();
+      if (sky.ok) return sky.value;
+      noteFault(sky.error.message);
+      return undefined;
+    });
+    opened = true;
     return universe;
-  } catch (error) {
-    universe.close();
-    throw error;
+  } finally {
+    if (!opened) universe.close();
   }
 }
 

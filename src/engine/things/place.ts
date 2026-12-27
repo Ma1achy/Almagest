@@ -1,13 +1,15 @@
+import { profileMs } from '../../core/profile';
 import type { Vec3 } from '../../core/camera/frames';
 import { direction, faceOf } from '../../core/math/cube';
-import type { Land } from '../../kinds/planet/land/ground/relief';
+import type { Land } from '../../makers/worlds/land/ground/relief';
 import type { Fields } from '../fields/index';
 import { fieldsWith, groundOfCell } from '../fields/near';
 import type { FieldId } from '../fields/index';
 import type { ItemIndex } from './items';
 import { largest } from '../level/visible';
 import { jobKey, PERHAPS_PX, type JobSource, type Jobs } from '../jobs/queue';
-import { cellKey, type AnyKind, type Cell, type Item, type PlaceContext, type SettingsSpec, type Tally } from './kind';
+import { cellKey, type AnyKind, type Cell, type PlaceContext, type SettingsSpec, type Tally } from './kind';
+import type { Item } from '../../makers/records/things';
 import { atOnce } from '../../makers/galaxy/slices';
 import type { Vector3 } from '../../core/matter/types';
 import { cellLevel, chanceIn } from './strewn';
@@ -66,13 +68,13 @@ const REST_MS = 25;
 export interface Placed { items: Item<any, any>[] }
 export interface Counted extends Tally { at: Vector3 }
 
-export const placing = (kinds: readonly AnyKind[]): JobSource => {
+export const placing = (kinds: readonly AnyKind[], nowMs = profileMs): JobSource => {
   const told = (a: PlaceAsk) => {
     const kind = kinds.find(k => k.id === a.kind)!, fields = fieldsWith(kinds.filter(k => a.on.includes(k.id)), groundOfCell(a.ground.land, a.ground.radiusM, a.cell));
     return { place: kind.place!, ctx: { ...placeContext(kind, a.cell, a.ground, fields, a.settings), whole: a.whole } };
   };
   function* count(a: PlaceAsk): Generator<void, { tally: Counted | null }> {
-    let since = performance.now();
+    let since = nowMs();
     const { place, ctx } = told(a), work = place.tally!(ctx, a.cell);
     for (;;) {
       const step = work.next();
@@ -80,23 +82,23 @@ export const placing = (kinds: readonly AnyKind[]): JobSource => {
         const { dir } = cellMiddle(a.cell, a.ground.radiusM), r = a.ground.radiusM + ctx.fields.at('land.height', { body: a.ground.body, dir, radiusM: a.ground.radiusM });
         return { tally: step.value && { ...step.value, at: [dir[0] * r, dir[1] * r, dir[2] * r] } };
       }
-      if (performance.now() - since >= REST_MS) { yield; since = performance.now(); }
+      if (nowMs() - since >= REST_MS) { yield; since = nowMs(); }
     }
   }
   return { id: 'place', jobs: { tally: { estimateMs: CELL_TAKES_MS, hungMs: CELL_HUNG_MS, run: (a: PlaceAsk) => atOnce(count(a)), steps: count }, cell: { estimateMs: CELL_TAKES_MS, hungMs: CELL_HUNG_MS, alone: (a: PlaceAsk) => kinds.find(k => k.id === a.kind)?.alone && a.kind,
     run: (a: PlaceAsk): Placed => { const { place, ctx } = told(a); return { items: [...place.items(ctx, a.cell)] }; },
     *steps(a: PlaceAsk): Generator<void | Placed, Placed> {
-      let since = performance.now();
+      let since = nowMs();
       const { place, ctx } = told(a), items: Placed['items'] = [];
       let sent = 0, share: (() => Placed['items']) | undefined, shares = false;
       for (const next of place.steps?.(ctx, a.cell) ?? place.items(ctx, a.cell)) {
         if (next) { if ('share' in next) { share = () => [...next.share()]; shares = true; } else items.push(next); }
-        if (performance.now() - since >= REST_MS) {
+        if (nowMs() - since >= REST_MS) {
           const early = shares ? share?.() ?? [] : items.slice(sent);
           sent = items.length;
           share = undefined;
           yield early.length ? { items: early } : undefined;
-          since = performance.now();
+          since = nowMs();
         }
       }
       return { items };

@@ -16,7 +16,7 @@ import { openCatalogue } from '../../../src/universe/catalogue/index';
 import { commonIn, LAWS } from '../../../src/universe/common';
 import { nowIn } from '../../../src/universe/time/now';
 import { BORN } from '../../../src/universe/systems/stars/remnant';
-import { FAMILIES, groupOf, MEASURES, openIn, tagOf, TAGS, tagsOf, thingsIn, type Thing } from '../../../src/universe/catalogue/tags';
+import { FAMILIES, groupOf, MEASURES, openIn, tagOf, TAGS, tagsOf, thingsIn, type Thing } from '../../../src/search/catalogue/tags';
 
 const ALL = { imagined: 1, peoples: 1 }, sky = openCatalogue({ seed: 1 });
 const stars: StarAt[] = Array.from({ length: 4000 }, (_, i) => { const u = (k: string) => draw(i + 1, `t.${k}`); return { in: [9, i, 3, 0, 5] as const, seed: 9e6 + i, at: [0, 1, 2].map(k => (draw(i, 't.at', k) - .5) * .02) as Vector3, light: 10 ** (-2.5 + 5 * u('l') ** 2), age: .3 + 10 * u('a'), metals: -.2, crowd: 8, ...i % 40 === 0 && { dead: BORN[Math.floor(255 * u('dead'))]! } }; });

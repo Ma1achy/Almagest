@@ -1,12 +1,12 @@
-import { interpolateAt as along, mean3 } from '../../engine/matter/table';
-import type { Item, PieceGroup, Place } from '../../engine/things/kind';
+import { interpolateAt as along, mean3 } from '../../core/light/bands';
+import type { Item, PieceGroup, Place } from '../records/things';
 import type { Fume } from '../../core/matter/fume';
 import type { Lamp } from '../../core/light/lamp';
 import type { Vector3 } from '../../core/matter/types';
 import type { Bands } from '../../core/light/bands';
-import { sunIn } from '../../engine/surface/sunlight';
+import { sunIn } from './sunlight';
 import { firesIn, lampsIn } from './fire';
-import { packNormal } from '../../engine/surface/ball';
+import { packNormal } from '../../core/math/normal';
 import { TRIANGLE, type Murk, aboutScene, placesOf, runsOf, stuffOf, turnsOf, type Turning, type Line, type Placed, type Run, type Stuff } from './core';
 
 export const STUFFS = 24, EACH = 12000;

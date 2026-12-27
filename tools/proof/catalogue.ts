@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { draw } from '../../src/core/chain';
 import { PC_PER_KM, UNIVERSE_CELL_PC } from '../../src/core/camera/frames';
 import { stream } from '../../src/core/stream';
-import { USUAL_UNIVERSE } from '../../src/names/universe';
+import { USUAL_UNIVERSE } from '../../src/core/random/universe';
 import { BAND_NAMES } from '../../src/universe/census/starlight';
 import { add, scale } from '../../src/makers/land/noise';
 import { addressOf, galaxyScene } from '../../src/session/galaxy/scene';

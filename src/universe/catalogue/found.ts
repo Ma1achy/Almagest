@@ -1,3 +1,4 @@
+import { profileMs } from '../../core/profile';
 import { type FarEntries, type Place, type Vec3 } from '../interface';
 import { readEntries, type Seen } from '../sky/index';
 import { SkyRows } from '../sky/rows';
@@ -32,7 +33,7 @@ export class Found {
   private arrival?: { ms: number };
   private looks: Look[] = [];
   /** All places are Mpc from `from`, which stays. */
-  constructor(readonly from: Place, private readonly now: () => number = () => performance.now(), private readonly most = Infinity) {}
+  constructor(readonly from: Place, private readonly now: () => number = profileMs, private readonly most = Infinity) {}
   get size(): number { return this.all.size; }
   values(): Iterable<Held> { return this.all.held(); }
   get(key: string): Held | undefined { const row = this.all.get(key); return row && asHeld(row); }

@@ -1,3 +1,5 @@
+import { valueOf } from '../../names/value';
+import { recovery } from '../../../../src/app/recovery';
 import { expect, it, vi } from 'vitest';
 import { eyeOf, holdEye, readEye } from '../../../../src/app/flight/eye';
 import { BareSteer } from '../../../../src/app/flight/steer';
@@ -7,7 +9,7 @@ import { openAddress } from '../../../../src/session/workers/address';
 import { STILL } from '../../../../src/ui/controls/pilot';
 
 const destination = { at: null, seed: 1 };
-const page = () => new BareSession({} as HTMLCanvasElement, destination, {}, () => {});
+const page = () => new BareSession({} as HTMLCanvasElement, destination, {}, () => {}, recovery(undefined));
 const star = { seed: 101, mass: 1, age: 4.6, metals: 0, at: [.1, .2, .3] as [number, number, number], star: true };
 
 it('opens at a tilted half-picture disc with an ordinary lens that the first wheel step keeps', () => {
@@ -43,7 +45,7 @@ it('keeps the scale and position of an older orbit link that only carried zoom',
 });
 
 it('a miss only says what happened, without opening a visit or clearing an exact position', async () => {
-  const session = page(), { opened } = await openAddress(destination);
+  const session = page(), { opened } = valueOf(await openAddress(destination));
   Object.assign(session, { opening: opened });
   Object.assign(session.hosts, { flat: { heldStars: () => [], inquire: async () => ({ ok: true, value: null }) } });
   const steer = new BareSteer(session);
@@ -60,7 +62,7 @@ it('a miss only says what happened, without opening a visit or clearing an exact
 }, 60000);
 
 it('releasing system controls never writes the camera, even after a change of lens', async () => {
-  const session = page(), { opened } = await openAddress(destination);
+  const session = page(), { opened } = valueOf(await openAddress(destination));
   Object.assign(session, { opening: opened });
   const travel = await session.visit();
   travel.stars.open(star);
@@ -72,7 +74,7 @@ it('releasing system controls never writes the camera, even after a change of le
 }, 60000);
 
 it('the Galaxy button flies out even if the visit began inside the saved system', async () => {
-  const session = page(), { opened } = await openAddress(destination);
+  const session = page(), { opened } = valueOf(await openAddress(destination));
   Object.assign(session, { opening: opened });
   const { camera } = session;
   Object.assign(camera, { mode: 'fly', flyPos: [...star.at], fovYDeg: 37 });

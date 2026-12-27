@@ -6,7 +6,7 @@
  * - A thin thing (leaf, cloth, wing) sends back and lets through what two streams of light in its thickness leave (Kubelka and Munk 1931), evenly to all sides.
  * - Heat: what is neither sent back nor let through is given off (Kirchhoff).
  */
-import { SUBSTANCES } from '../surface/substances';
+import { SUBSTANCES } from '../../../makers/stuffs/substances';
 import { substanceFloats } from '../table';
 import { NONE, type Matter, type Substance, type Vector3 } from '../../../core/matter/types';
 import type { Bands } from '../../../core/light/bands';

@@ -1,16 +1,18 @@
+import { broken } from '../../../core/result';
 import { neededLens } from '../../film/camera';
 import { imaxFilms } from '../../../../data/devices/imax';
 import {hardware} from './hardware';
 import { LOOKS, type LookId } from './looks';
 import { eyeBands, EYE_WAVELENGTHS_UM } from '../../../makers/galaxy/physics/cones';
 import { installRelease, presentation, releaseFor, releases } from './press';
-import { automaticSeconds, filmDevice, type FilmId } from '../../film/device';
+import { automaticSeconds, filmDevice, type FilmId } from '../../../makers/galaxy/spectrum/film-device';
 import { filmName } from '../../film/rig';
 import { defects, type Defect } from '../../film/parameters';
 import { defaultSpikeModeForCameraPreset, PHYSICAL_CAMERA_PRESETS } from '../optics';
 import { SURVEY_PRESETS } from '../../../makers/galaxy/spectrum/spectra';
 import { instrumentFor } from '../state';
-import type { ObsState, SurveyPresetId } from '../../../makers/galaxy/types';
+import type { SurveyPresetId } from '../../../makers/galaxy/types';
+import type { ObsState } from '../../../makers/galaxy/obs';
 import type { CameraSettings } from '../settings';
 
 export function installIdeal(o:ObsState) {
@@ -183,13 +185,13 @@ export function currentGraph(o:ObsState):Graph {
 export function compile(g:Graph) {
   const spec = graph(g.device);
   const parts = new Map(g.nodes.map(n=>[n.id,n]));
-  if (parts.size!==spec.nodes.length || parts.size!==g.nodes.length) throw Error('Incomplete graph');
+  if (parts.size!==spec.nodes.length || parts.size!==g.nodes.length) broken('Incomplete graph');
   for (const part of spec.nodes) {
     const n=parts.get(part.id);
-    if (!n || n.input!==part.input || n.output!==part.output) throw Error('Invalid '+part.id+' ports');
+    if (!n || n.input!==part.input || n.output!==part.output) broken('Invalid '+part.id+' ports');
     const source = n.source && parts.get(n.source);
-    if ((source?.output ?? null)!==n.input) throw Error('Expected '+n.input+' at '+n.id);
-    if (n.source!==part.source && !(n.id==='Optics' && n.source==='Scene')) throw Error('Invalid route');
+    if ((source?.output ?? null)!==n.input) broken('Expected '+n.input+' at '+n.id);
+    if (n.source!==part.source && !(n.id==='Optics' && n.source==='Scene')) broken('Invalid route');
   }
   const passes:Part[]=[];
   let n=parts.get('Display');

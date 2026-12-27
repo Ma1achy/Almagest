@@ -2,12 +2,12 @@ import { expect, it } from 'vitest';
 import { groundOf } from '../../../../../src/engine/surface/frame';
 import { Things } from '../../../../../src/engine/things/index';
 import { cellsRound } from '../../../../../src/engine/things/place';
-import { turnBy, inFrame } from '../../../../../src/engine/level/stand';
+import { turnBy, inFrame } from '../../../../../src/core/camera/stand';
 import { madeThing } from '../../../../../src/kinds/made-thing/world';
 import { PICTURES } from '../../../../../src/makers/made/pictures';
-import { LISTED, VIEWS, madeStage } from '../../../../../src/makers/made/stage';
+import { LISTED, VIEWS, madeStage } from '../../../../../src/session/worlds/made-stage';
 import { livingSphere } from '../../../../../src/engine/worlds/scene';
-import { WORLDS } from '../../../../../src/engine/worlds/living/record';
+import { WORLDS } from '../../../../../src/makers/worlds/living/record';
 
 it('lists only pictures of the makers, each once', () => { const names = LISTED.map(([n]) => n); expect(names.filter(n => !PICTURES.some(p => p[0] === n))).toEqual([]); expect(new Set(names).size).toBe(names.length); });
 it.each(['coast', 'station', 'dock'])('%s stands before the eye', name => {

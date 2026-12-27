@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { cooled, fogAt, nightAt, toDew } from '../../../../../../src/kinds/planet/living/air/fog';
-import { LAKE, eastOf, readAt, CLIMATE_SIDE } from '../../../../../../src/engine/worlds/living/globe';
-import { globeOf, livingSheet } from '../../../../../../src/kinds/planet/living/ground/relief';
+import { LAKE, eastOf, readAt, CLIMATE_SIDE } from '../../../../../../src/makers/worlds/living/globe';
+import { globeOf, livingSheet } from '../../../../../../src/makers/worlds/living/ground/relief';
 import { LandUnder } from '../../../../../../src/kinds/planet/living/ground/under';
-import { WORLDS } from '../../../../../../src/engine/worlds/living/record';
+import { WORLDS } from '../../../../../../src/makers/worlds/living/record';
 import { faceOf } from '../../../../../../src/core/math/cube';
 import { livingScene } from '../../../../../../src/kinds/planet/living/example';
 import { systemFrames } from '../../../../../../src/engine/worlds/scene';

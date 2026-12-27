@@ -1,4 +1,5 @@
-import type { ObsState, PersistentGalaxyState } from '../../../makers/galaxy/types';
+import { broken } from '../../../core/result';
+import type { ObsState, PersistentGalaxyState } from '../../../makers/galaxy/obs';
 import { PHYSICAL_CAMERA_PRESETS } from '../optics';
 import { REGISTERED_BANDS, SURVEY_PRESETS } from '../../../makers/galaxy/spectrum/spectra';
 import { continuousWavelengthTriplet } from '../settings';
@@ -29,7 +30,7 @@ type Saved = PersistentGalaxyState & {
 export function restoreGraph(state: Saved) {
   const {graph,obs,controls={}}=state;
   if (graph) {
-    if (graph.version!==1) throw Error('Unsupported observation graph');
+    if (graph.version!==1) broken('Unsupported observation graph');
     const {device,medium,effects}=graph;
     Object.assign(obs,{
       viewSurveyMode:device.view, surveyPreset:device.survey, cameraPreset:device.instrument,

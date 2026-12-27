@@ -1,19 +1,20 @@
-import type { AnyKind, Item } from '../../src/engine/things/kind';
+import type { AnyKind } from '../../src/engine/things/kind';
+import type { Item } from '../../src/makers/records/things';
 import type { KindScene } from '../../src/engine/things/scene';
-import { inFrame, standing } from '../../src/engine/level/stand';
+import { inFrame, standing } from '../../src/core/camera/stand';
 import type { Things } from '../../src/engine/things';
 import { mat3ToQuat, type CameraState } from '../../src/core/camera/state';
 import { convert, convertVector, PC_PER_KM } from '../../src/core/camera/frames';
 import { groundOf } from '../../src/engine/surface/frame';
 import type { Maker } from '../../src/makers/ground/makers';
 import { direction, faceOf, finestLevel } from '../../src/core/math/cube';
-import { groundHeight, world as worldOf } from '../../src/kinds/planet/land/ground/relief';
-import { wet } from '../../src/engine/worlds/living/record';
+import { groundHeight, world as worldOf } from '../../src/makers/worlds/land/ground/relief';
+import { wet } from '../../src/makers/worlds/living/record';
 import { systemFrames, type BodyScene } from '../../src/engine/worlds/scene';
 import { flightFrames } from '../../src/universe/time/scene-frames';
 import { spotOn, underSun } from '../ground/spots';
 import { onOrbit } from '../../src/makers/made/orbit';
-import { placeAt } from '../../src/engine/ways/way';
+import { placeAt } from '../../src/makers/ways/way';
 import { G, type StarSystem } from '../../src/universe/systems/record';
 
 type V3 = [number, number, number];

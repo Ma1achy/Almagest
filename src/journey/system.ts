@@ -1,3 +1,4 @@
+import { broken } from '../core/result';
 import { cos, sin } from '../universe/det';
 import { rate, phase, type Moment } from '../universe/time/clock';
 import { anomaly, atAnomaly, axes, type State } from './orbits/conic';
@@ -30,7 +31,7 @@ export class System {
       this.rail.set(w.id, { ax: axes(o), at0: (phase(start, rate(o.period)) + o.turn) % 1, mu: n * n * o.a * o.a * o.a, q: o.a * (1 - o.e) });
     }
   }
-  get(id: string): World { const w = this.worlds.get(id); if (!w) throw new RangeError(`No world ${id}`); return w; }
+  get(id: string): World { const w = this.worlds.get(id); if (!w) broken(`No world ${id}`, RangeError); return w; }
   local(id: string, t: number): State {
     const w = this.get(id), o = w.orbit, l = this.rail.get(id);
     if (!o || !l) return { r: [0, 0, 0], v: [0, 0, 0] };
@@ -39,7 +40,7 @@ export class System {
     return { r: scale(s.r, k), v: scale(s.v, k) };
   }
   chain(id: string): string[] { const out = [id]; for (let w = this.get(id); w.parent !== null; w = this.get(w.parent)) out.push(w.parent); return out; }
-  common(a: string, b: string): string { const c = new Set(this.chain(a)); for (const id of this.chain(b)) if (c.has(id)) return id; throw new RangeError('Two systems'); }
+  common(a: string, b: string): string { const c = new Set(this.chain(a)); for (const id of this.chain(b)) if (c.has(id)) return id; broken('Two systems', RangeError); }
   from(a: string, b: string, t: number): State {
     if (a === b) return { r: [0, 0, 0], v: [0, 0, 0] };
     const top = this.common(a, b); let r: Vector3 = [0, 0, 0], v: Vector3 = [0, 0, 0];

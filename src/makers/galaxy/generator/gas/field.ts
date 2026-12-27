@@ -5,7 +5,7 @@ import type { AnalyticDiscGas } from '../../physics/gas/field';
 import { MYR_PER_KPC_PER_KMS } from '../../../../core/math/dynamics-units';
 import { randF32 } from '../../../../core/random/rng';
 import { MILKY_WAY } from '../../catalogue/milky-way';
-import { STREAM_PHOTO_DUST } from '../../../../core/stream/names';
+import { STREAM_PHOTO_DUST } from '../../../../universe/stream/names';
 import { armResponse } from '../../physics/gas/flow/arm-response';
 import { barDensity, barFlow, orbitPoint, type BarFlow } from '../../physics/gas/flow/bar';
 import { dustToGas, oh12 } from '../../physics/gas/light/metallicity';

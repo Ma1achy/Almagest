@@ -1,3 +1,5 @@
+import { valueOf } from '../../names/value';
+import { recovery } from '../../../../src/app/recovery';
 import { expect, it } from 'vitest';
 import { defaultCamera, type CameraState } from '../../../../src/core/camera/state';
 import { FlatView } from '../../../../src/engine/debug-picture/view';
@@ -15,8 +17,8 @@ import { markPositions } from '../../engine/debug-picture/mark-positions';
 const destination = { at: null, seed: 1 };
 
 it('projects neighbours of the opening galaxy on the very first frame, before more tiles arrive', async () => {
-  const { opened, sky, root, near } = await openAddress(destination);
-  const session = new BareSession({} as HTMLCanvasElement, destination, {}, () => {});
+  const { opened, sky, root, near } = valueOf(await openAddress(destination));
+  const session = new BareSession({} as HTMLCanvasElement, destination, {}, () => {}, recovery(undefined));
   const tree = new WebTree();
   tree.addTile(near.key, near.rows);
   const { camera, debug } = session, { frames, address } = opened;
@@ -56,7 +58,7 @@ it('projects neighbours of the opening galaxy on the very first frame, before mo
 }, 90000);
 
 it('keys individual rows and leaves marks representing a group without a galaxy address', async () => {
-  const { near } = await openAddress(destination);
+  const { near } = valueOf(await openAddress(destination));
   const tree = new WebTree();
   tree.addTile(near.key, near.rows);
   tree.ensureBuilt();

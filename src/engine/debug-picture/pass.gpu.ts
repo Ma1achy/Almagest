@@ -1,3 +1,6 @@
+import { noteFault } from '../../core/spawn';
+import { attemptAsync, attempt, failed, type Result } from '../../core/result';
+import { profileMs } from '../../core/profile';
 import type { CameraState, FlightFrames } from '../../core/camera/state';
 import type { FlatFrame, Host } from '../frame/hosts';
 import { renderPipeline } from '../gpu/pipelines.gpu';
@@ -46,7 +49,6 @@ class Storage {
   upload(device: GPUDevice, rows: FlatRows, name: string) {
     const fresh = !this.buffer || rows.bytes > this.buffer.size;
     if (fresh && rows.count) {
-      if (rows.bytes > device.limits.maxStorageBufferBindingSize) throw new RangeError('Reduce the number of ' + name + ' to fit this device');
       this.buffer?.destroy();
       this.buffer = device.createBuffer({ label: name, size: Math.min(rows.words.byteLength, device.limits.maxStorageBufferBindingSize),
         usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
@@ -85,19 +87,25 @@ export class FlatHost implements Host<FlatFrame> {
   private readonly passes: FlatPasses;
   private readonly commands = new Array<GPUCommandBuffer>(1);
   private constructor(private readonly device: GPUDevice, private readonly canvas: HTMLCanvasElement,
-    private readonly format: GPUTextureFormat, private readonly pipes: GPURenderPipeline[], overlay: boolean, timing: boolean) {
+    context: GPUCanvasContext, private readonly format: GPUTextureFormat, private readonly pipes: GPURenderPipeline[], overlay: boolean, timing: boolean) {
     this.webMarks = new WebMarks(device);
-    const context = canvas.getContext('webgpu');
-    if (!context) throw Error('WebGPU canvas unavailable');
     this.context = context;
     context.configure({ device, format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST, alphaMode: overlay ? 'premultiplied' : 'opaque' });
     this.passes = new FlatPasses(overlay);
     if (timing && device.features.has('timestamp-query')) this.time = new FlatTime(device);
   }
 
-  static async create(device: GPUDevice, canvas: HTMLCanvasElement, overlay = false, timing = true) {
-    const format = navigator.gpu.getPreferredCanvasFormat();
-    return new FlatHost(device, canvas, format, await flatPipelines(device, format), overlay, timing);
+  static async create(device: GPUDevice, canvas: HTMLCanvasElement, overlay = false, timing = true):
+    Promise<Result<FlatHost, { kind: 'canvas' | 'setup'; message: string; cause?: unknown }>> {
+    const opened = attempt(() => canvas.getContext('webgpu'),
+      cause => ({ kind: 'canvas', message: 'WebGPU canvas unavailable', cause } as const));
+    if (!opened.ok) return opened;
+    const context = opened.value;
+    if (!context) return failed({ kind: 'canvas', message: 'WebGPU canvas unavailable' });
+    return attemptAsync(async () => {
+      const format = navigator.gpu.getPreferredCanvasFormat();
+      return new FlatHost(device, canvas, context, format, await flatPipelines(device, format), overlay, timing);
+    }, cause => ({ kind: 'setup', message: 'Could not prepare the picture. ' + String(cause), cause } as const));
   }
 
   private targets?: FlatTargets;
@@ -115,7 +123,7 @@ export class FlatHost implements Host<FlatFrame> {
   onTime?: () => void;
   externalTiming = false;
   prepare({ scene, camera, frames, force }: FlatFrame) {
-    const start = performance.now(), stats = this.stats, { device, canvas } = this;
+    const start = profileMs(), stats = this.stats, { device, canvas } = this;
     const { width, height } = camera;
     const resize = this.depth?.width !== width || this.depth.height !== height || canvas.width !== width || canvas.height !== height;
     this.view.update(camera, frames, scene.spaces);
@@ -124,7 +132,13 @@ export class FlatHost implements Host<FlatFrame> {
     let changed = this.webMarks.count + scene.marks.count !== stats.marks || force || resize || this.redirected || views.changed;
     for (let i = 0; i < scene.groups.length; i++) changed ||= scene.groups[i]!.changed;
     if (!changed) { stats.written = 0; this.writtenBy.fill(0); this.againBy.fill(0); return false; }
-    const upload = performance.now();
+    const limit = device.limits.maxStorageBufferBindingSize;
+    if (views.bytes > limit) { noteFault('Reduce the number of Flat view rows to fit this device'); return false; }
+    for (let i = 0; i < kinds.length; i++) if (scene.groups[i]!.bytes > limit) {
+      noteFault('Reduce the number of ' + kinds[i]![0] + ' to fit this device');
+      return false;
+    }
+    const upload = profileMs();
     stats.viewMs = upload - start;
     if (resize) {
       canvas.width = width; canvas.height = height;
@@ -149,7 +163,7 @@ export class FlatHost implements Host<FlatFrame> {
     }
     stats.marks = this.webMarks.count + scene.marks.count; stats.lines = scene.lines.count / 2;
     stats.triangles = scene.patches.count / 3; stats.letters = scene.letters.count;
-    stats.uploadMs = performance.now() - upload;
+    stats.uploadMs = profileMs() - upload;
     return true;
   }
 
@@ -165,7 +179,7 @@ export class FlatHost implements Host<FlatFrame> {
     if ('groups' in input && !this.prepare({ scene: input, camera: camera!, frames: frames!, force })) return false;
     const scene = 'groups' in input ? input : input.scene;
     const { device, stats, canvas: { width, height } } = this;
-    const submit = performance.now();
+    const submit = profileMs();
     const encoder = device.createCommandEncoder();
     const colour = this.passes.colourView = this.targets ? this.targets.next(width, height) : this.context.getCurrentTexture().createView();
     this.redirected = false;
@@ -178,7 +192,7 @@ export class FlatHost implements Host<FlatFrame> {
     this.look?.submitted();
     stats.frame++;
     time?.measure(stats.frame, this.onTime);
-    stats.submitMs = performance.now() - submit;
+    stats.submitMs = profileMs() - submit;
     return true;
   }
 

@@ -1,7 +1,7 @@
 import type { Vector3 } from '../../../core/light/sunlight';
 import { DEFAULT_DEPTH_BAR, giantMeanAt, type GiantMean } from '../../../makers/weather/giant-mean';
 import type { GiantRecord } from '../../../makers/weather/records';
-import { molar, type Planet } from '../../../engine/worlds/living/record';
+import { molar, type Planet } from '../../../makers/worlds/living/record';
 import { DAY, drift } from './flow';
 import { FLOWS, KINDS, type KindName } from './kinds';
 import { kindOf } from './look';

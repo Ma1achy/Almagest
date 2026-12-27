@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 import { createHash } from 'node:crypto';
 import { expect, it } from 'vitest';
 import { defaultCamera, type CameraState } from '../../../../src/core/camera/state';
@@ -13,7 +14,7 @@ import { webRoute } from '../../../../src/session/flight/web';
 import { keyOf, NOW, openCatalogue } from '../../../../src/universe/catalogue/index';
 import { LEAST } from '../../../../src/universe/catalogue/hosts';
 
-const sky = openCatalogue(), { group } = webRoute(sky), root = universeFrame(), REACH_MPC = 24;
+const sky = openCatalogue(), { group } = valueOf(webRoute(sky)), root = universeFrame(), REACH_MPC = 24;
 const tree = new WebTree(group.galaxy.place.cell as Vec3);
 sky.around(group.galaxy.place, REACH_MPC, NOW, LEAST[2]!, (key, rows) => { tree.addTile(key, rows); });
 tree.ensureBuilt();

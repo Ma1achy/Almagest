@@ -4,11 +4,11 @@ import type { PageWorld } from '../ui/page/world';
 import { savesOf } from '../ui/saving/door';
 import { FIRST, fromFile, randomSeed, STARTING, toFile, Universes, type Made } from '../ui/universe/list';
 import { failed, succeeded, type Result } from '../core/result';
-import { heard } from '../core/spawn';
+import { heard, noteFault } from '../core/spawn';
 import { validMoment } from '../universe/time/clock';
 import type { SaveFault } from '../names/saving/fault';
 import { eyeOf, holdEye, readEye, visitEye, type Eye } from './flight/eye';
-import { universeOf } from '../names/universe';
+import { universeOf } from '../core/random/universe';
 
 const DRIFT_DEG_PER_S = 2;
 
@@ -56,7 +56,8 @@ export class BareWorld implements PageWorld {
   }
   private hold(kept: URLSearchParams) {
     const time = kept.get('time'), eye = readEye(kept.get('eye'));
-    if (validMoment(time)) this.session.clock.now = BigInt(time) as typeof this.session.clock.now;
+    if (validMoment(time)) this.session.clock.now = BigInt(time);
+    else if (time !== null) noteFault('The saved time is outside the universe clock');
     this.pending = eye?.star ? eye : undefined;
     if (eye) holdEye(this.session, eye);
   }

@@ -1,9 +1,9 @@
-import { globeOf, held, heldGlobes, keyOf, mapNote, type MapNote } from '../kinds/planet/living/ground/relief';
-import type { Planet } from '../engine/worlds/living/record';
-import type { Page } from '../kinds/planet/land/page/pack';
+import { globeOf, held, heldGlobes, keyOf, mapNote, type MapNote } from '../makers/worlds/living/ground/relief';
+import type { Planet } from '../makers/worlds/living/record';
+import type { Page } from '../makers/worlds/land/pack';
 import type { PageMaker } from '../kinds/planet/land/page/maker';
 import type { Patch } from '../kinds/planet/land/ground/patch';
-import type { Land } from '../kinds/planet/land/ground/relief';
+import type { Land } from '../makers/worlds/land/ground/relief';
 import type { GroundBody } from '../engine/level/system';
 import type { Cell, WorldLevel } from '../engine/level/world';
 import type { Frame, Vec3 } from '../core/camera/frames';
@@ -56,7 +56,7 @@ export class FlatBodies {
         this.wake(undefined, mapNote({ planet }, radiusM) ?? undefined);
       }, (why: unknown) => {
         this.loadingGlobes.delete(k);
-        setTimeout(() => this.wake(), this.setbacks.add(k, String(why)));
+        this.setbacks.add(k, String(why), () => this.wake());
       });
     }
     return false;

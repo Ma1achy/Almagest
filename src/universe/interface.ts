@@ -1,3 +1,5 @@
+import { type SavedTileFault } from './catalogue/restore';
+import { type Result } from '../core/result';
 // CPU workers only. Lengths: comoving Mpc. Times: conformal time in Mpc (light goes
 // 1 per 1; today is COSMOLOGY.etaNow). Masses: solar. Every answer is made of plain
 // typed arrays and is transferred, never copied. This follows section 15 of
@@ -14,6 +16,7 @@ export interface Place { cell: Vec3; offset: Vec3 }
 /** Lattice spacing is 512 / 2^level Mpc. A tile is TILE cells wide; its `cell` counts tiles. */
 export interface LatticeCell { level: number; cell: Vec3 }
 export const TILE = 64;
+export type PickFault = { kind: 'no match'; wish: Wish; message: string };
 export interface Address extends LatticeCell { path: number[] }
 
 export interface Cosmology {
@@ -97,6 +100,11 @@ export interface Haloes {
   /** log10 Suns at that time, and the radius in which it holds 200 times the mean, comoving Mpc. */ logMass: Float32Array; radius: Float32Array;
 }
 
+export type RecordFault =
+  | { kind: 'halo'; address: Address; message: string }
+  | { kind: 'light-cone'; address: Address; origin: Place; etaMpc: number; message: string }
+  | { kind: 'record'; address: Address; why: string; message: string };
+
 export interface GalaxyRecord {
   galaxy: Galaxy; address: Address; place: Place; velocity: Vec3; axis: Vec3; turn: number; eta: number;
   /** Power beyond the eight bands: Lsun and K; W/Hz; erg/s; erg/s. */
@@ -127,15 +135,15 @@ export interface Catalogue {
   haloes(at: Place, radiusMpc: number, clock: Clock, leastMsun: number, share?: [number, number]): Iterable<Haloes>;
   within(at: Place, radiusMpc: number, clock: Clock, leastHalo?: number): Promise<FarEntries>;
   ahead(path: Cone[], max?: number): AsyncIterable<FarEntries & { leg: number }>;
-  record(at: Address, eta: number, follow?: boolean, origin?: Place): Promise<GalaxyRecord>;
+  record(at: Address, eta: number, follow?: boolean, origin?: Place): Promise<Result<GalaxyRecord, RecordFault>>;
   pair(at: Address, eta?: number): Promise<Pair | null>;
   /** Light per comoving Mpc^3 of galaxies too faint for the cut, KNOTS x 8 bands: for each knot, as if at `distance` luminosity
    *  distance (that knot's own from today when left out). Multiply by `density`. */
   mean(cut: Cut, distance?: number): Promise<Float32Array>;
   density(key: LatticeCell, eta: number): Promise<Float32Array>;
   locate(name: Name, hint?: LatticeCell): Promise<Address | null>;
-  pick(wish: Wish, near?: Place): Promise<Address>;
+  pick(wish: Wish, near?: Place): Promise<Result<Address, PickFault>>;
     edits(list: Edit[]): void;
-  save(): ArrayBuffer; load(saved: ArrayBuffer): void;
+  save(): ArrayBuffer; load(saved: ArrayBuffer): Result<void, SavedTileFault>;
     cost(): { bytes: number; tiles: number; seconds: number };
 }

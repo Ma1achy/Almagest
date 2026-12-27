@@ -14,7 +14,7 @@ export function cometNow(s: StarSystem, comet: Body, time: Moment): CometActivit
   return cometActivity({
     address: comet.id, seed: small.seed, form, radiusM: small.radiusM, dayS: small.dayS, way: comet.day < 0 ? 1 : -1,
     starWatts: suns.reduce((sum, b) => sum + luminosity(b), 0), starKg: sun.mass, fromStarM, velocityMs: velMs,
-    // source: rows of engine/worlds/system/index.ts `placed`: the ground's middle axis is turned about
+    // source: rows of session/star-systems/scene.ts `placed`: the ground's middle axis is turned about
     sunOnBody: [toSun(x), -toSun(y), toSun(z)],
   });
 }

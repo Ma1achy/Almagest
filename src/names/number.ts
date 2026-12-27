@@ -26,9 +26,14 @@ export function readNumber(text: string): ReadNumber {
   const c = m[1]!.toUpperCase(), raw = m[2]!.split('-').map(p => p.replace(/\s+/g, '')), sum = tidy(raw.pop()!), g = tidy(raw[0] ?? ''), s = raw[1] && tidy(raw[1]), b = raw[2];
   if (!g || raw.length > (c === 'S' ? 3 : 1) || (c === 'S') !== !!s || raw.some(p => !p) || g.length > 60 || (s?.length ?? 0) > 20) return wrong('Not a whole number');
   if (check(c + [g, ...s ? [s] : [], ...b ? [b] : []].join('-')) !== sum) return wrong('The last sign does not fit: a slip in typing');
-  try {
-    const galaxy = unpackGalaxy(number(g)), star = s ? unpackStar(number(s)) : undefined;
-    if (digits(packGalaxy(galaxy)) !== g || (star && digits(packStar(star)) !== s) || (b && !BODY.test(b))) return wrong('No such object');
-    return { galaxy, ...star ? { star } : {}, ...b ? { body: b.replace(/(\d)([a-p])$/, '$1-$2') } : {} };
-  } catch { return wrong('No such object'); }
+  const packed = number(g);
+  if (!packed.ok) return wrong('No such object');
+  const galaxy = unpackGalaxy(packed.value);
+  if (!galaxy.ok || digits(packGalaxy(galaxy.value)) !== g || (b && !BODY.test(b))) return wrong('No such object');
+  if (!s) return { galaxy: galaxy.value };
+  const code = number(s);
+  if (!code.ok) return wrong('No such object');
+  const star = unpackStar(code.value);
+  if (!star.ok || digits(packStar(star.value)) !== s) return wrong('No such object');
+  return { galaxy: galaxy.value, star: star.value, ...b ? { body: b.replace(/(\d)([a-p])$/, '$1-$2') } : {} };
 }

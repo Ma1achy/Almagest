@@ -1,9 +1,10 @@
 import { HOLM, isles, type Isle, type World } from '../../makers/ground/isles/index';
 import { wetness } from '../../makers/flora/wet';
-import type { Cell, PlaceContext, Quat } from './kind';
+import type { Cell, PlaceContext } from './kind';
+import type { Quat } from '../../core/matter/types';
 import type { Vector3 } from '../../core/matter/types';
 import { cellMiddle } from './place';
-import { inFrame, standing } from '../level/stand';
+import { inFrame, standing } from '../../core/camera/stand';
 
 export const ISLE_CELL = { cellM: 8000, reachM: 12000 } as const;
 const INNER = 0.4;

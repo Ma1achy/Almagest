@@ -1,3 +1,5 @@
+import { failed, succeeded } from '../../../../src/core/result';
+import { workerFaults } from '../../../../src/core/spawn';
 import { expect, it } from 'vitest';
 import { BareWorld } from '../../../../src/app/world';
 import type { BareSession } from '../../../../src/session/index';
@@ -16,7 +18,11 @@ function page(query = '', kept = new Map<string, string>()) {
       saved: null as null | object, ball: (id: string) => id === 'A1' || undefined,
       open(system: object) { travel.stars.saved = system; done.push('open'); },
     },
-    choose(id: string) { travel.target = id; },
+    choose(id: string) {
+      if (id && !travel.stars.ball(id)) return failed({ kind: 'body', id, message: 'Choose a body in this system' });
+      travel.target = id;
+      return succeeded(undefined);
+    },
     visitSaved(system: object) { travel.stars.open(system); return true; },
     place: () => ({ at: [5e10, 0, -2e3], rows: ROWS }),
     put(p: unknown) { done.push(p); },
@@ -102,4 +108,12 @@ it('on the way to another galaxy of the same universe the old view is not writte
   expect(p.gone).toHaveLength(1);
   p.m.universe!.stamp();
   expect(p.world.shelf.of(b.id)!.last).toEqual(last);
+});
+
+it('reports malformed saved time and keeps the previous clock', () => {
+  const { world, session } = page();
+  session.clock.now = 50n;
+  world.resume(new URLSearchParams('time=broken'));
+  expect(session.clock.now).toBe(50n);
+  expect(workerFaults).toContain('The saved time is outside the universe clock');
 });

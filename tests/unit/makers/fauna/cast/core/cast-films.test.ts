@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { FPS, grown } from '../../../../../../src/makers/fauna/cast/index';
-import { castItems } from '../../../../../../src/makers/fauna/cast/scenes';
+import { castItems } from '../../../../../../src/engine/life/fauna/cast-scenes';
 import type { InCast } from '../../../../../../src/makers/fauna/cast/index';
 
 it.each(['run', 'glide', 'walk', 'herd', 'nest-film'])('%s moves as the makers move it', file => {

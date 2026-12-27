@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { coarseNumbers, finishOf, flyOf, mapOf, readFlow, rowOf, sceneNumbers, SEED, THREADS } from '../../../../src/kinds/young-disc/core';
 import { optics, planetLight, sizes, starSpec } from '../../../../src/kinds/young-disc/optics';
-import { bodies, birthOf, type BirthKind, type Cells, type Flow } from '../../../../src/kinds/young-disc/record';
+import { bodies, birthOf, type BirthKind, type Cells, type Flow } from '../../../../src/makers/worlds/young-disc';
 
 /** Discs in which planets form, held against the old program (tools/birth/reference.py on cloud/planet-discs-3). */
 interface Ref { cells: number[]; values: number[]; filled: number; sum: number[]; star: number[]; planets: number[][]; at?: number[]; gas?: number[]; sand?: number[]; jshape: number[]; jat: number[]; j: number[] }

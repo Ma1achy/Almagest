@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { CELLS, STORE, direction, faceOf, nodeAt, onFace } from '../../../../../src/core/math/cube';
 import { DIRECTIONS, HALF, makePage, shareOf, type Page } from '../../../../../src/kinds/planet/land/page/index';
-import { DRY, world } from '../../../../../src/kinds/planet/land/ground/relief';
+import { DRY, world } from '../../../../../src/makers/worlds/land/ground/relief';
 
 const w = world({ seed: 4, gravity: 3.71, oldestGyr: 3.85 }, 3.3895e6), K = DRY.length;
 const at = (x: number, y: number) => (y + 1) * STORE + x + 1;

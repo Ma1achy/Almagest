@@ -5,8 +5,8 @@ import { add, cross, scale, smooth, unit } from '../../../../makers/land/noise';
 import { AMMONIA_VAPOUR, METHANE_VAPOUR, SILICATE_VAPOUR, WATER_VAPOUR, type ClimateMean, type VapourRecord, type WeatherWorld } from '../../../../makers/weather';
 import type { Moment } from '../../../../universe/time/clock';
 import { broadGroundM, mountainsAt } from '../ground/broad';
-import { CLIMATE_SIDE, eastOf, finerClimate, lapse, readAt, type Globe } from '../../../../engine/worlds/living/globe';
-import { molar, type Planet } from '../../../../engine/worlds/living/record';
+import { CLIMATE_SIDE, eastOf, finerClimate, lapse, readAt, type Globe } from '../../../../makers/worlds/living/globe';
+import { molar, type Planet } from '../../../../makers/worlds/living/record';
 import { giantRecordOf } from '../../giants/profile';
 
 const ONE_BAR_PA = 1e5;

@@ -1,6 +1,6 @@
 // source: cloud/variety-2 tools/variety
 import data from './shells.json';
-import type { Shell } from '../../../kinds/remnant/population';
+import type { Shell } from '../../../makers/galaxy/physics/remnant/population';
 import type { Vector3 } from '../types';
 
 export type ShellStudyId = keyof typeof data;

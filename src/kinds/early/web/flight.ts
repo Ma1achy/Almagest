@@ -3,7 +3,8 @@ import { chiAt, zAtChi } from '../../../universe/time/cosmology';
 import { filmRgb } from '../film';
 import OLD from './flight.json';
 import { BLOCK, between, look, type Row } from '../view-blocks';
-import type { WebObs, WebView } from './view';
+import type { WebObs } from '../../../makers/galaxy/obs';
+import type { WebView } from './view';
 
 /** Redshift, Mpc a frame while there, frames there; in between the speed rises and falls. */
 export const STOPS = [[.004, .55, 110], [.5, 1.1, 80], [2, 1.1, 90], [4, 1, 70], [7, .8, 80], [11, .8, 70]] as const;

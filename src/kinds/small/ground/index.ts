@@ -1,7 +1,8 @@
 import type { BodyScene } from '../../../engine/worlds/scene';
 import type { Soil } from '../../../makers/stuffs/land-light';
 import { bedOf } from './bed';
-import { sandIn, type SmallThing } from '../thing';
+import type { SmallThing } from '../../../makers/made/small/thing';
+import { sandIn } from '../sand';
 
 export function sandUnder(ball: BodyScene['spheres'][number], up: readonly [number, number, number], heightM: number, soil: Soil | null): SmallThing | null {
   const { land, radiusM, id } = ball; if (!land || land.planet && heightM < 0) return null;

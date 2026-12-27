@@ -1,3 +1,4 @@
+import { broken } from '../../core/result';
 
 function normalisePath(path: string): string {
   const out: string[] = [];
@@ -24,7 +25,7 @@ export function resolveWgslModule(entry: string, sources: Readonly<Record<string
     if (seen.has(path)) return '';
     seen.add(path);
     const src = sources[path];
-    if (src === undefined) throw new Error(`WGSL import not found: ${path}`);
+    if (src === undefined) broken(`WGSL import not found: ${path}`);
     return src.replace(/^\/\/\s*#import\s+(.+)$/gm, (_line, rel: string) =>
       visit(normalisePath(`${dirname(path)}/${rel.trim()}`)),
     );
@@ -34,13 +35,13 @@ export function resolveWgslModule(entry: string, sources: Readonly<Record<string
 
 function linesOf(code: string, mark: string): { start: number; end: number } {
   const found = [...code.matchAll(new RegExp(`^[ \\t]*// #${mark}\\n`, 'gm'))];
-  if (found.length !== 1) throw new Error(`The shader has ${found.length} lines "#${mark}"`);
+  if (found.length !== 1) broken(`The shader has ${found.length} lines "#${mark}"`);
   return { start: found[0]!.index, end: found[0]!.index + found[0]![0].length };
 }
 
 export function wgslPart(code: string, name: string): string {
   const start = linesOf(code, `part ${name}`), end = linesOf(code, `end ${name}`);
-  if (end.start < start.end) throw new Error(`The part "${name}" ends before it begins`);
+  if (end.start < start.end) broken(`The part "${name}" ends before it begins`);
   return code.slice(start.end, end.start);
 }
 

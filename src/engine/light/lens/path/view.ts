@@ -1,3 +1,4 @@
+import { failed, succeeded, type Result } from '../../../../core/result';
 import { picture } from '../../../views/picture';
 import type { BodyFrame } from '../../../worlds/frame';
 import type { BodyScene } from '../../../worlds/scene';
@@ -32,11 +33,13 @@ export function pathReading(way: Vector3, masses: PathMass[], compare: boolean) 
   return { last, length, turns: turns / (2 * Math.PI), steps: path.captured ? NaN : path.steps, errorRad };
 }
 
-export function pathView(renderer: { inspection: { frame: BodyFrame | null }; bodies: BodyScene | null }, id: string) {
+type PathView = { image: ReturnType<typeof picture>; note: string; details: { pitchRad: number; radiusKm: number } };
+type PathFault = { kind: 'path' | 'masses'; message: string };
+export function pathView(renderer: { inspection: { frame: BodyFrame | null }; bodies: BodyScene | null }, id: string): Result<PathView, PathFault> {
   const f = renderer.inspection.frame, b = renderer.bodies?.bent;
-  if (!f || b?.kind !== 'path') throw new RangeError('Lens paths are not in yet for this scene');
+  if (!f || b?.kind !== 'path') return failed({ kind: 'path', message: 'Lens paths are not in yet for this scene' });
   const scene = pathMasses(b, f);
-  if (!scene) throw new RangeError('The lens masses are not in yet');
+  if (!scene) return failed({ kind: 'masses', message: 'The lens masses are not in yet' });
   const masses = b.off ? [] : scene.holes;
   const stride = Math.max(1, Math.ceil(Math.max(f.width, f.height) / 128));
   const width = Math.ceil(f.width / stride), height = Math.ceil(f.height / stride);
@@ -52,5 +55,5 @@ export function pathView(renderer: { inspection: { frame: BodyFrame | null }; bo
       !d ? 2 : +(onLine(Math.atan2(d[0], -d[2])) || onLine(Math.atan2(d[1], Math.hypot(d[0], d[2]))));
   }
   const note = `CPU path · ${width} × ${height} rays · ${masses.length} holes · grid spacing ${pitchRad.toPrecision(4)} rad`;
-  return { image: picture(id, width, height, values), note, details: { pitchRad, radiusKm: scene.radiusKm } };
+  return succeeded({ image: picture(id, width, height, values), note, details: { pitchRad, radiusKm: scene.radiusKm } });
 }

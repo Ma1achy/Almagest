@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { shapesOf } from '../../../../../src/makers/craft/laid/kind';
+import { shapesOf } from '../../../../../src/makers/craft/laid/shapes';
 import { coarser, gather, pack } from '../../../../../src/makers/craft/laid/mesh';
 import { SMALL_IDS, SMALL_PICTURES, pictureOf, smallSky } from '../../../../../src/makers/fauna/small/pictures';
 import { smallScene } from '../../../../../src/makers/fauna/small/index';

@@ -1,3 +1,4 @@
+import { broken } from '../../../core/result';
 import * as det from '../../det';
 import { solarPerH } from '../../time/solar';
 import { atomsPerH, inventory, totalMass, type Inventory } from '../../elements';
@@ -23,7 +24,7 @@ export function birthDisc(massSuns: number, ageGyr: number, elements: Inventory)
 export type BirthDisc = ReturnType<typeof birthDisc>;
 
 export function discAt(disc: BirthDisc, radiusAu: number) {
-  if (!(radiusAu > 0)) throw new RangeError('Give a positive disc radius in AU');
+  if (!(radiusAu > 0)) broken('Give a positive disc radius in AU', RangeError);
   const { hostKg, scaleAu, elements } = disc;
   const { grains: solid } = grainsAt(disc, radiusAu);
   const gas = inventory(e => Math.max(0, elements[e] - solid[e]));

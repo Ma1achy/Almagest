@@ -1,6 +1,7 @@
 import type { Stuff } from '../../core/matter/types';
-import type { Made, Quat } from '../things/kind';
-import { turnBy } from '../level/stand';
+import type { Made } from '../../makers/records/things';
+import type { Quat } from '../../core/matter/types';
+import { turnBy } from '../../core/camera/stand';
 import type { Turn, Vector3 } from './vec';
 
 /** A 3 x 4 matrix by its rows, m. */

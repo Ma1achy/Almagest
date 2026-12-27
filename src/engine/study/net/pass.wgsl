@@ -1,6 +1,6 @@
 // source: tools/objects/nebula-physics/ref/net.py
 // Own rows: 0 big spacing, small spacing, length of the fingers, lateness; 1 the axis it is drawn out along, how much; 2 the pulsar's wind: its filling, its ring with torus and jets, radius of its shock, depth of dust a
-// column of the threads; 3 the pulsar's axis, the wind's clock. Channels of the wind: aged, fresh, the ring. Its glow is web.cpp glow() and nebula.cpp filling() of cloud/compact-look-4. Needs kinds/star/noise.wgsl.
+// column of the threads; 3 the pulsar's axis, the wind's clock. Channels of the wind: aged, fresh, the ring. Its glow is web.cpp glow() and nebula.cpp filling() of cloud/compact-look-4. Needs engine/study/shaders/star-noise.wgsl.
 fn net_uv(d: vec3f) -> vec2f {
   let q = d.xy / max(abs(d.x) + abs(d.y) + abs(d.z), 1e-30);
   let s = select(vec2f(-1.0), vec2f(1.0), q >= vec2f(0.0));

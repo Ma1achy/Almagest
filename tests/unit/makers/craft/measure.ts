@@ -1,5 +1,6 @@
 import { expect } from 'vitest';
-import type { AnyKind, Item, Made } from '../../../../src/engine/things/kind';
+import type { AnyKind } from '../../../../src/engine/things/kind';
+import type { Item, Made } from '../../../../src/makers/records/things';
 import type { Piece } from '../../../../src/makers/craft/pieces';
 
 /** Area of one stuff in a mesh, m2. */

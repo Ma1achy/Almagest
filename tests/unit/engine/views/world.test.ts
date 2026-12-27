@@ -12,7 +12,7 @@ import { twoSuns, type BodyScene } from '../../../../src/engine/worlds/scene';
 import { besideLook, cardLight, lookIn, seenIn, worldMeter, worldShare } from '../../../../src/engine/camera/meter/scene-exposure';
 import { lookLevel } from '../../../../src/engine/camera/observe/tone';
 import { channelBands } from '../../../../src/makers/galaxy/spectrum/spectra';
-import type { ObsState } from '../../../../src/makers/galaxy/types';
+import type { ObsState } from '../../../../src/makers/galaxy/obs';
 import { NAMED } from '../../../../src/ui/search/by-name';
 import { lookOf } from '../../../../src/ui/drawing/scene-look';
 import { scenarioState } from '../config/scenario-state';

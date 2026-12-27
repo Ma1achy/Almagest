@@ -1,3 +1,4 @@
+import { noteFault } from '../../core/spawn';
 import { Setbacks } from './setbacks';
 import type { Shelf } from '../memory/shelf';
 import type { Memory } from '../memory/usage';
@@ -79,7 +80,6 @@ export class Jobs {
   private readonly running = new Map<string, Wish>();
   private readonly wanted = new Map<string, ReadonlySet<string>>();
   private readonly setbacks = new Setbacks();
-  private readonly due = new Set<ReturnType<typeof setTimeout>>();
   private readonly done = new Map<string, Done[]>();
   private readonly hear = new Set<() => void>();
   private stopped = false;
@@ -88,7 +88,7 @@ export class Jobs {
   readonly count = { made: 0, failed: 0 };
   readonly hands: number;
 
-  constructor(private readonly crew: Crew, private readonly say: (text: string, error: unknown) => void = (t, e) => console.error(t, e),
+  constructor(private readonly crew: Crew, private readonly say: (text: string, error: unknown) => void = (text, error) => noteFault(text, String(error)),
     private readonly shelf?: Shelf, private readonly memory?: Memory) {
     this.hands = crew.hands ?? crew.size;
   }
@@ -275,8 +275,7 @@ export class Jobs {
       if (this.stopped) return;
       if (needed(w)) this.count.failed++;
       if (w.priority !== undefined) {
-        const again = setTimeout(() => { this.due.delete(again); for (const f of this.hear) f(); }, this.setbacks.add(w.key, String(error)) + 1);
-        this.due.add(again);
+        this.setbacks.add(w.key, String(error), this.hear.size ? () => { for (const f of this.hear) f(); } : undefined);
         this.say(`The work '${w.job}' for '${id}' failed; it stays at a coarser level until another try.`, error);
       }
       for (const a of w.waiters) a.fail(error);
@@ -374,7 +373,6 @@ export class Jobs {
   open(): void { this.crew.open?.(); }
   stop(): void {
     this.stopped = true;
-    for (const t of this.due) clearTimeout(t);
     for (const w of [...this.pending.values(), ...this.running.values()]) for (const a of w.waiters) a.fail(cancelled());
     this.longs = this.shorts = undefined; this.waiting = this.long = 0;
     this.pending.clear(); this.running.clear(); this.asked.clear(); this.done.clear(); this.wanted.clear(); this.setbacks.clear(); this.hear.clear(); this.memory?.clear(); this.crew.stop();

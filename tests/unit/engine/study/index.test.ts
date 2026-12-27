@@ -11,10 +11,10 @@ import { isShellStudy, shellLook, shellStudy } from '../../../../src/engine/stud
 import { StudyRows, STUDY_CHANNELS, STUDY_OWN_ROWS } from '../../../../src/engine/study/rows';
 import { NEBULAE, REGIONS, sceneRegion } from '../../../../src/engine/study/scenes';
 import { studyPower, studyUniform } from '../../../../src/engine/study/uniform';
-import { paletteProblems } from '../../../../src/engine/camera/observe/band-colours';
+import { paletteProblems } from '../../../../src/makers/galaxy/spectrum/band-colours';
 import { studies, plainMarch } from '../shaders';
 import { compileBandLut, haPerMillionLsunR, nebularGroupLight, nebulaUnit, NEBULA_LOG_AGE, studyLight } from '../../../../src/makers/galaxy/spectrum/spectra';
-import { makeDefaultObs } from '../../../../src/session/defaults';
+import { makeDefaultObs } from '../../../../src/engine/camera/defaults';
 
 const ids = Object.keys(STUDIES) as StudyId[], dot = (a: readonly number[], b: readonly number[]) => a.reduce((s, x, i) => s + x * b[i]!, 0);
 

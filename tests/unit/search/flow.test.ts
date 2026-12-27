@@ -1,10 +1,10 @@
 import { searchWork, stepsPerFrame } from './work';
 import { scheduler } from 'node:timers/promises';
-import { expect, it } from 'vitest';
+import { assert, expect, it } from 'vitest';
 import { cameraFocalPx, defaultCamera } from '../../../src/core/camera/state';
 import { PRESETS } from '../../../src/makers/galaxy/presets/galaxies';
 import type { ProceduralGalaxyParams } from '../../../src/makers/galaxy/types';
-import { ensureParamDefaults, makeDefaultObs } from '../../../src/session/defaults';
+import { ensureParamDefaults, makeDefaultObs } from '../../../src/engine/camera/defaults';
 import { HOME, Universe, type Host } from '../../../src/session/universe';
 import { FAR_MPC, type SkySearch } from '../../../src/session/sky/search';
 import { openCatalogue } from '../../../src/universe/catalogue/index';
@@ -30,7 +30,7 @@ async function visit(record: GalaxyRecord) {
     const c = m as Call;
     if (c.method === 'stream' || c.method === 'survey') { id = c.id; return; }
     if (c.method === 'open' || c.method === 'stop') return;
-    const value = c.method === 'record' ? record : c.method === 'mean' ? new Float32Array(8 * KNOTS.length).fill(1) : blank(0);
+    const value = c.method === 'record' ? { ok: true, value: record } : c.method === 'mean' ? new Float32Array(8 * KNOTS.length).fill(1) : blank(0);
     queueMicrotask(() => post.onmessage!({ data: { id: c.id, value } }));
   }};
   const u = new Universe(host, () => post, 1);
@@ -47,7 +47,9 @@ async function visit(record: GalaxyRecord) {
 }
 
 async function sample() {
-  const sky = openCatalogue({ seed: 1 }), record = await sky.record(HOME, TODAY.eta);
+  const sky = openCatalogue({ seed: 1 }), answer = await sky.record(HOME, TODAY.eta);
+  assert(answer.ok);
+  const record = answer.value;
   const { cone, u } = await visit(record);
   u.close();
   let n = 0, tiles = 0;

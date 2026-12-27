@@ -8,7 +8,7 @@
  * above that scale changes.
  */
 import { evalYoungMidplaneZ, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
-import { vtDustField } from '../../../../engine/volume/fill-tables';
+import { vtDustField } from '../dust/gas/eddy';
 import { sceneShear } from '../dust/scene-shear';
 import { dustField, dustPoint, type DustFieldParams, type ShearFn } from '../dust/field';
 import type { Drawn } from '../dust/gamer';

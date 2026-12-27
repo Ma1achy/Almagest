@@ -1,4 +1,4 @@
-import { type Birth, bodies } from './record';
+import { type Birth, bodies } from '../../makers/worlds/young-disc';
 import type { BirthTables } from './made.gpu';
 import type { Vector3 } from '../../core/light/sunlight';
 import { starSpec, planetLight, otherStar } from './optics';

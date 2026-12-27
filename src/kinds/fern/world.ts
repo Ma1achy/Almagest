@@ -1,9 +1,11 @@
-import { worldKind, type Item, type PieceGroup, type Quat } from '../../engine/things/kind';
+import { worldKind } from '../../engine/things/kind';
+import type { Item, PieceGroup } from '../../makers/records/things';
+import type { Quat } from '../../core/matter/types';
 import { NONE, materialRow, type MaterialRow, type Vector3 } from '../../core/matter/types';
-import { LEAF_M, substance } from '../../engine/matter/surface/substances';
+import { LEAF_M, substance } from '../../makers/stuffs/substances';
 import { madeShare } from '../../engine/things/made-land';
 import { cellMiddle, inCell } from '../../engine/things/place';
-import { inFrame, standing } from '../../engine/level/stand';
+import { inFrame, standing } from '../../core/camera/stand';
 import { smooth } from '../../makers/flora/kit';
 import { suits } from '../../makers/flora/species';
 import { FERNS, REACH, library } from './frond';

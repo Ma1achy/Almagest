@@ -1,5 +1,5 @@
 import { positionAt, convert, type Frame, type Vec3 } from '../../core/camera/frames';
-import { outward } from '../../engine/worlds/system/index';
+import { outward } from '../star-systems/scene';
 import { groundColour } from '../../engine/debug-picture/cells';
 import { SCREEN, Shape, type FlatScene } from '../../engine/debug-picture/scene';
 import type { FieldPage } from '../../search/field/page';

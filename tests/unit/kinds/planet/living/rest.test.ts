@@ -1,9 +1,9 @@
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import { LivingClouds } from '../../../../../src/kinds/planet/cloud/pass.gpu';
 import { COSTS, type CloudView } from '../../../../../src/kinds/planet/cloud/atmosphere';
-import { WORLDS } from '../../../../../src/engine/worlds/living/record';
+import { WORLDS } from '../../../../../src/makers/worlds/living/record';
 import { STRIDES, WEATHER_STEP_H, strideFor, type CloudJob } from '../../../../../src/kinds/planet/living/air/weather';
-import { AIR_FLOATS } from '../../../../../src/engine/worlds/air';
+import { AIR_FLOATS } from '../../../../../src/makers/worlds/air';
 import { Planet as Passes } from '../../../../../src/kinds/planet/layer.gpu';
 
 afterEach(() => vi.restoreAllMocks());

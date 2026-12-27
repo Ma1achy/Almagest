@@ -1,4 +1,4 @@
-import { BLACK, DIM, Dots, GREY, WHITE, fit, measure } from '../../../ui/drawing/screen';
+import { BLACK, DIM, Dots, GREY, WHITE, fit, measure } from '../../../core/drawing/screen';
 
 type RGB = readonly number[];
 export interface KeyStrip { name?: string; colour: (share: number) => RGB; marks?: readonly { at: number; text: string }[];   text?: string }

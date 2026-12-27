@@ -1,6 +1,6 @@
-/** The live renderer's own land (kinds/planet/land/ground/relief.ts) as something solid: heights by its full rules at cells of about 1 m. */
+/** The live renderer's own land (makers/worlds/land/ground/relief.ts) as something solid: heights by its full rules at cells of about 1 m. */
 import { CELLS, faceOf, texelM } from '../../src/core/math/cube';
-import { BOTTOM_M, TOP_M, sheet, type World } from '../../src/kinds/planet/land/ground/relief';
+import { BOTTOM_M, TOP_M, sheet, type World } from '../../src/makers/worlds/land/ground/relief';
 import type { Relief } from '../../src/engine/solid/ground';
 import type { Vector3 } from '../../src/engine/solid/vec';
 

@@ -1,3 +1,4 @@
+import { simulateFrames } from '../gpu/frames';
 import { afterEach, expect, it, vi } from 'vitest';
 import { workerCrew, type CrewCall, type CrewReply } from '../../../../src/engine/jobs/crew';
 import { FlatScene } from '../../../../src/engine/debug-picture/scene';
@@ -14,8 +15,8 @@ const R = 6e6;
 const ground: NearGround = { body: 'a', frame: 'a/ground', radiusM: R, gravity: 9.8, seed: 1, eyeM: [0, 0, R + 2] };
 const post = { id: 'post', reachM: () => 1, place: { layers: [{ cellM: 100, reachM: 150 }],
   *items(_: unknown, c: Cell) { yield { n: 0, place: { frame: c.frame, offset: inCell(c, .5, .5).map(x => x * R), turn: [0, 0, 0, 1] }, data: {} }; } } } as unknown as AnyKind;
-const fakeTime = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
-afterEach(() => { vi.useRealTimers(); });
+const fakeTime = () => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] }); simulateFrames(); };
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 it('keeps a cell that failed open and late, asks for it again, and tells of it when it goes on failing', async () => {
   fakeTime();

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { Table, withRows } from '../../../../src/engine/memory/table';
+import { Table, withRows } from '../../../../src/core/memory/table';
 
 const shape = { front: ['radius', 'used'], map: ['x', 'y', 'size', 'left:u32'], turns: 2, lastOne: ['a', 'b', 'c', 'd'] } as const;
 const T = new Table('REG', shape);

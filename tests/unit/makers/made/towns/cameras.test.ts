@@ -3,12 +3,12 @@ import type { Vector3 } from '../../../../../src/core/light/sunlight';
 import { ALIENS, alienSoon, oldView, type AlienId } from '../../../../../src/makers/alien/places/index';
 import { deepAt } from '../../../../../src/makers/ground/makers';
 import '../../../../../src/makers/alien/ossar/code';
-import { alienCamera, alienWorld } from '../../../../../src/makers/alien/places/worlds';
-import { AGE_CASTS, ELSE_CASTS, ageCamera, ageWorld } from '../../../../../src/makers/fauna/cast/worlds';
+import { alienCamera, alienWorld } from '../../../../../src/ui/search/alien-worlds';
+import { AGE_CASTS, ELSE_CASTS, ageCamera, ageWorld } from '../../../../../src/ui/search/cast-worlds';
 import { WORKS, type WorkId } from '../../../../../src/makers/made/works/index';
-import { workNamed, workStage } from '../../../../../src/makers/made/works/stage';
+import { workNamed, workStage } from '../../../../../src/session/worlds/works-stage';
 import { finestLevel } from '../../../../../src/core/math/cube';
-import { groundHeight, world } from '../../../../../src/kinds/planet/land/ground/relief';
+import { groundHeight, world } from '../../../../../src/makers/worlds/land/ground/relief';
 import { livingSphere, systemFrames, type BodyScene } from '../../../../../src/engine/worlds/scene';
 import { convertVector } from '../../../../../src/core/camera/frames';
 

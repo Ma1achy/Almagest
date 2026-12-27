@@ -1,5 +1,5 @@
 import { randF32 } from '../../../../core/random/rng';
-import { STREAM_PHOTO_FGSTARS } from '../../../../core/stream/names';
+import { STREAM_PHOTO_FGSTARS } from '../../../../universe/stream/names';
 import type { ProceduralGalaxyParams } from '../../../../makers/galaxy/types';
 import { orientationOf, PLATE, UNIT_SCALE, type Camera } from '../camera';
 import { Cls, INSTANCE_WORDS, KNOT_POOL } from '../classes';

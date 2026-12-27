@@ -2,7 +2,7 @@ import { lightFor, stellarBudget } from '../../makers/galaxy/physics/galaxy-mode
 import type { ProceduralGalaxyParams } from '../../makers/galaxy/types';
 import { galaxyAddrKey } from '../../names/change/address';
 import type { ChangeValue, UniverseChanges } from '../../names/change/updates';
-import type { GalaxyAt } from '../../names/place/where';
+import type { GalaxyAt } from '../../universe/address/index';
 
 type Params = ProceduralGalaxyParams;
 const LIGHT = 'intrinsicLum1e6LsunR', HELD = ['bulge', 'gasFraction', 'knots', 'quenchRadius', 'seed'];

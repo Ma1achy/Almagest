@@ -4,7 +4,8 @@ import type { FlightFrames } from '../../core/camera/state';
 export const SCENE_RADIUS = 40;
 
 export function sceneFrame(kpcPerUnit: number): Frame {
-  return childFrame(universeFrame(), { id: 'scene', kind: 'galaxy', unitPc: PC_PER_KPC * kpcPerUnit, radius: SCENE_RADIUS });
+  const parent = universeFrame(), unitPc = PC_PER_KPC * kpcPerUnit;
+  return childFrame(parent, { id: `scene@${parent.id}:0,0,0:${unitPc}pc`, kind: 'galaxy', unitPc, radius: SCENE_RADIUS });
 }
 
 type System = Pick<FlightFrames, 'known' | 'solid' | 'near'>;

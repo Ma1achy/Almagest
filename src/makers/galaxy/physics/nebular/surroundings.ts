@@ -4,8 +4,8 @@
  * without the gas field's own clumps, which enter the light as a spread of densities.
  * pc, kyr, km/s, H per cm^3; positions from the explosion.
  */
-import { balmerHalpha, blastSpeed, blastRadius } from '../../../../kinds/remnant/laws';
-import { shockLines } from '../../../../kinds/remnant/shock';
+import { balmerHalpha, blastSpeed, blastRadius } from '../remnant/laws';
+import { shockLines } from '../remnant/shock';
 
 export type Vector3 = [number, number, number];
 export interface Surroundings {

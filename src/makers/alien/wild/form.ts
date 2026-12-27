@@ -1,6 +1,6 @@
 import type { LaidMaterial, LaidMesh, LaidMaker, Vector3 } from '../../craft/laid/scene';
 import { laidMesh } from '../../craft/laid/kit';
-import { type Shape } from '../../craft/laid/kind';
+import type { Shape } from '../../craft/laid/shapes';
 import { matsOf } from '../../craft/laid/mesh';
 import { packOld } from '../../craft/laid/dress/pass';
 import { Mesh, Rand, Scene, TAU, mix, scale, unit } from '../living-ground/kit.ts';

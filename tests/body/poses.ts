@@ -4,7 +4,7 @@ import { convert, convertVector, settle, type Frame, type FramePosition } from '
 import { flightFrames } from '../../src/universe/time/scene-frames';
 import { AU_M, systemFrames, type BodyScene } from '../../src/engine/worlds/scene';
 import { finestLevel } from '../../src/core/math/cube';
-import { groundHeight, world as landOf } from '../../src/kinds/planet/land/ground/relief';
+import { groundHeight, world as landOf } from '../../src/makers/worlds/land/ground/relief';
 import type { Vector3 } from '../../src/core/light/sunlight';
 
 const add = (a: Vector3, b: Vector3, k = 1): Vector3 => [a[0] + k * b[0], a[1] + k * b[1], a[2] + k * b[2]];

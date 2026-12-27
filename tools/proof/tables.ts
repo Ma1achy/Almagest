@@ -1,4 +1,4 @@
-import { USUAL_UNIVERSE } from '../../src/names/universe';
+import { USUAL_UNIVERSE } from '../../src/core/random/universe';
 import { keyOf, mpcOf } from '../../src/universe/catalogue';
 import { TILE, type Address } from '../../src/universe/interface';
 import { between } from '../../src/universe/sky';

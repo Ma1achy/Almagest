@@ -1,4 +1,4 @@
-import { type ThingId, KILN_AT } from '../ladder';
+import { type ThingId, KILN_AT } from '../../../makers/made/small/ladder';
 
 export interface SmallScene { id: string; name: string; thing: ThingId; field: number; fov: number; like: string }
 export const SMALL_SCENES: readonly SmallScene[] = [

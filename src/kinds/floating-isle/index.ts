@@ -1,7 +1,7 @@
 export * from './world';
 import { floatingIsle as world } from './world';
 import { drawnKind } from '../../engine/things/kind';
-import { substance } from '../../engine/matter/surface/substances';
+import { substance } from '../../makers/stuffs/substances';
 import wgsl from './draw.wgsl?raw';
 
 export const floatingIsle = drawnKind(world, { wgsl: `const ISLE_COLOURS = vec4u(${[1, 2, 3].map(k => `${substance(`maker colour ${k}`)}u`).join(', ')}, ${substance('maker dark')}u);\n${wgsl}` });

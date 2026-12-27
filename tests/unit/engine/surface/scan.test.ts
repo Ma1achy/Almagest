@@ -14,7 +14,7 @@ import { place } from '../../../body/poses';
 import { jobKey } from '../../../../src/engine/jobs/queue';
 import { scheduler } from 'node:timers/promises';
 import { checkCoarse, checkMesh } from './mesh';
-import type { Made } from '../../../../src/engine/things/kind';
+import type { Made } from '../../../../src/makers/records/things';
 
 const radiusM = 60;
 function landing() {

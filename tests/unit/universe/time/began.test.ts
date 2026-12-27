@@ -4,7 +4,7 @@ import type { Galaxy } from '../../../../src/universe/census/galaxy';
 import { PRESETS } from '../../../../src/makers/galaxy/presets/galaxies';
 import { galaxyScale } from '../../../../src/makers/galaxy/scene/units';
 import type { ProceduralGalaxyParams } from '../../../../src/makers/galaxy/types';
-import { ensureParamDefaults, makeDefaultObs } from '../../../../src/session/defaults';
+import { ensureParamDefaults, makeDefaultObs } from '../../../../src/engine/camera/defaults';
 import { deadBeside } from '../../../../src/session/star';
 import { HOME, seenAt, Universe, type Host } from '../../../../src/session/universe';
 import { openCatalogue } from '../../../../src/universe/catalogue/index';

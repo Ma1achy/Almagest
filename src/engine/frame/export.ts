@@ -1,3 +1,4 @@
+import { attempt, attemptAsync, failed, type Result } from '../../core/result';
 import { commonIn, KINDS, LAW_KEYS, setCommon } from '../../universe/common';
 import { defects } from '../film/parameters';
 import { graphLink, restoreGraph } from '../camera/graph/link';
@@ -6,14 +7,10 @@ import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from '../../makers/galaxy/p
 import { migrateCameraV1, restoreCamera, type CameraStateV2 } from '../camera/state';
 import { luminosityDistanceMpc } from '../../universe/time/scene-cosmology';
 import { galaxyScale } from '../../makers/galaxy/scene/units';
-import { USUAL_UNIVERSE, isUniverse } from '../../names/universe';
+import { USUAL_UNIVERSE, isUniverse } from '../../core/random/universe';
 import type { CameraState, GoToFlightState } from '../../core/camera/state';
-import type {
-  DebugOverlayConfig,
-  ObsState,
-  PersistentGalaxyState,
-  ProceduralGalaxyParams,
-} from '../../makers/galaxy/types';
+import type { DebugOverlayConfig, ProceduralGalaxyParams } from '../../makers/galaxy/types';
+import type { ObsState, PersistentGalaxyState } from '../../makers/galaxy/obs';
 
 export function serializeGalaxyState(state: PersistentGalaxyState): string {
   return JSON.stringify(persistent(state), null, 2);
@@ -135,12 +132,15 @@ export function snapshotViewportState(state: PersistentGalaxyState, overlay: Deb
   };
 }
 
-export async function embedViewportMetadata(png: Blob, json: string): Promise<Blob> {
+type ViewportFault = { kind: 'read' | 'write'; cause: unknown } | { kind: 'missing end'; bytes: number };
+export async function embedViewportMetadata(png: Blob, json: string): Promise<Result<Blob, ViewportFault>> {
   const iend = Uint8Array.of(0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130);
   const endStart = png.size - iend.length;
-  const end = new Uint8Array(await png.slice(endStart).arrayBuffer());
+  const read = await attemptAsync(() => png.slice(endStart).arrayBuffer(), cause => ({ kind: 'read', cause } as const));
+  if (!read.ok) return read;
+  const end = new Uint8Array(read.value);
   if (endStart < 8 || end.length !== iend.length || !iend.every((byte, i) => end[i] === byte)) {
-    throw new Error('Viewport PNG has no terminal IEND chunk');
+    return failed({ kind: 'missing end', bytes: png.size });
   }
 
   const data = new TextEncoder().encode('Almagest viewport\0\0\0\0\0' + json);
@@ -157,7 +157,7 @@ export async function embedViewportMetadata(png: Blob, json: string): Promise<Bl
     }
   }
   view.setUint32(chunk.length - 4, (crc ^ 0xffffffff) >>> 0);
-  return new Blob([png.slice(0, endStart), chunk, end], { type: 'image/png' });
+  return attempt(() => new Blob([png.slice(0, endStart), chunk, end], { type: 'image/png' }), cause => ({ kind: 'write', cause } as const));
 }
 
 function persistent(state: PersistentGalaxyState) {
@@ -209,7 +209,7 @@ export function parseGalaxyState(json: string): PersistentGalaxyState {
 
 export function decodeStateFromHash(hash: string): PersistentGalaxyState | null {
   if (!hash.startsWith('#state=')) return null;
-  try {
+  const state = attempt(() => {
     const b64 = hash.slice(7).split('&at=', 1)[0]!.replace(/-/g, '+').replace(/_/g, '/');
     const bin = atob(b64);
     const bytes = new Uint8Array(bin.length);
@@ -223,7 +223,6 @@ export function decodeStateFromHash(hash: string): PersistentGalaxyState | null 
       parsed?.version === 'galaxy-jepa-s0-v5'
       ? parsed
       : null;
-  } catch {
-    return null;
-  }
+  }, cause => ({ kind: 'state', cause } as const));
+  return state.ok ? state.value : null;
 }

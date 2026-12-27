@@ -1,5 +1,5 @@
 import type { ChangeShelf } from '../../names/change/shelf';
-import type { universeOf } from '../../names/universe';
+import type { universeOf } from '../../core/random/universe';
 import type { WorldFace } from '../../session/world-face';
 import type { fromFile, Made, randomSeed, STARTING, toFile, Universes } from '../universe/list';
 

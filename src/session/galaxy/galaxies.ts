@@ -1,3 +1,4 @@
+import { profileMs } from '../../core/profile';
 import { PC_PER_KM, type Frame } from '../../core/camera/frames';
 import type { Galaxies, OpenGalaxy } from '../../engine/level/galaxies';
 import { FlatFirstStars, FlatStars } from '../../engine/debug-picture/stars';
@@ -25,7 +26,7 @@ export class OpenGalaxies implements Galaxies {
   private picture = 0;
   private own?: string;
   private readonly setbacks = new Setbacks();
-  constructor(private readonly sky: Sky, readonly root: Frame, public jobs?: Jobs, private readonly wake = () => {}) {}
+  constructor(private readonly sky: Sky, readonly root: Frame, public jobs?: Jobs, private readonly wake = () => {}, private readonly nowMs = profileMs) {}
 
   begin(own?: string) { this.picture++; this.wanted.clear(); this.own = own; }
 
@@ -49,17 +50,17 @@ export class OpenGalaxies implements Galaxies {
   get faults() { return this.setbacks.told; }
 
   make(ms: number): boolean {
-    const until = performance.now() + ms, asked = [...this.wanted].sort(([, a], [, b]) => b.radiusPx - a.radiusPx);
+    const until = this.nowMs() + ms, asked = [...this.wanted].sort(([, a], [, b]) => b.radiusPx - a.radiusPx);
     let made = false;
     for (const [key, { address, radiusPx }] of asked) {
-      if (made && performance.now() > until) return true;
+      if (made && this.nowMs() > until) return true;
       const { params, frame } = galaxyIn(this.sky, this.root, address);
       this.held.set(key, { address: key, frame, params, radiusM: STELLAR_RADIUS * frame.unitPc * 1000 / PC_PER_KM, seen: this.picture, radiusPx });
       this.wanted.delete(key);
       made = true;
     }
     for (const g of [...this.held.values()].filter(g => this.lacks(g) && !this.setbacks.waits(g.address)).sort((a, b) => b.radiusPx - a.radiusPx)) {
-      if (made && performance.now() > until) return true;
+      if (made && this.nowMs() > until) return true;
       const job = g.first ? 'made' : 'first';
       if (this.jobs && !(g.first ? g.made : g.came)) { this.ask(g, job, this.jobs); continue; }
       if (job === 'first') g.first = new FlatFirstStars((g.came ?? firstStars(g.params)).places);
@@ -87,7 +88,7 @@ export class OpenGalaxies implements Galaxies {
     }, (why: unknown) => {
       if (asked.signal.aborted) return;
       g.asked = undefined;
-      setTimeout(this.wake, this.setbacks.add(g.address, String(why)));
+      this.setbacks.add(g.address, String(why), this.wake);
       this.wake();
     });
   }

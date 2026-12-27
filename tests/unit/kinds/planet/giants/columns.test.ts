@@ -6,7 +6,7 @@ import { ACROSS, DOWN, PHASES, seen, soft, tile, type Columns, LIGHT, TILES } fr
 import { KINDS } from '../../../../../src/kinds/planet/giants/kinds';
 import { LAM } from '../../../../../src/engine/light/visible-bands';
 import { livingPart } from '../../../../../src/kinds/planet/living/compose';
-import { WORLDS } from '../../../../../src/engine/worlds/living/record';
+import { WORLDS } from '../../../../../src/makers/worlds/living/record';
 import XYZ from '../../../../giants/xyz.json';
 
 type Row = [cloud: number, dye: number, star: number, eye: number, between: number, X: number, Y: number, Z: number];

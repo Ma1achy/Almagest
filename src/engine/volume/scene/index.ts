@@ -1,10 +1,10 @@
-import type { Shell } from '../../../kinds/remnant/population';
+import type { Shell } from '../../../makers/galaxy/physics/remnant/population';
 import type { ShellScene } from './shell';
 import type { Frame } from '../../../core/camera/frames';
 import type { GalaxyStructureContext } from '../../../makers/galaxy/subsystems/galaxy-field';
-import type { CarriedField } from '../carried';
+import type { CarriedField } from '../../../makers/galaxy/scene/carried';
 import type { CarriedBricks } from '../carried.gpu';
-import type { VtIsm } from '../fill-tables';
+import type { VtIsm } from '../../../makers/galaxy/physics/dust/gas/eddy';
 import type { GasMaps } from '../light/gas-maps.gpu';
 import type { HiiScene } from './hii';
 import type { VtPlace } from '../../../makers/galaxy/scene/placement';

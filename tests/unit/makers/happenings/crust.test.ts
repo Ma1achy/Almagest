@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import { surfaceOf } from '../../../../src/engine/worlds/system/index';
-import { smoothAt } from '../../../../src/engine/worlds/living/crust';
-import { readAt } from '../../../../src/engine/worlds/living/globe';
-import { globeOf } from '../../../../src/kinds/planet/living/ground/relief';
+import { surfaceOf } from '../../../../src/session/star-systems/scene';
+import { smoothAt } from '../../../../src/makers/worlds/living/crust';
+import { readAt } from '../../../../src/makers/worlds/living/globe';
+import { globeOf } from '../../../../src/makers/worlds/living/ground/relief';
 import { quakeMapOf, volcanoesOf } from '../../../../src/kinds/planet/living/ground/unrest';
 import { quakes } from '../../../../src/makers/happenings/ground';
 import type { BareSession } from '../../../../src/session/index';

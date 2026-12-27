@@ -3,7 +3,7 @@ import { direction, faceOf } from '../../../../src/core/math/cube';
 import { convertVector, universeFrame, type Vec3 } from '../../../../src/core/camera/frames';
 import type { Vector3 } from '../../../../src/core/light/sunlight';
 import { systemFrames } from '../../../../src/engine/worlds/scene';
-import { placed, systemFrame } from '../../../../src/engine/worlds/system/index';
+import { placed, systemFrame } from '../../../../src/session/star-systems/scene';
 import { HappeningCalendar, NOBODY } from '../../../../src/makers/happenings/calendar';
 import { cellStepsFor, countOf } from '../../../../src/makers/happenings/chance';
 import { eruptions, falls, quakes, steeperBy, type QuakeMap } from '../../../../src/makers/happenings/ground';

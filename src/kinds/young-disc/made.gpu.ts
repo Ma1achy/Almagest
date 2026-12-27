@@ -6,7 +6,7 @@ import { coarseNumbers, readFlow, sceneNumbers, SEED, THREADS } from './core';
 import { toHalf } from './belts/jet';
 import { BIRTH_JOBS, type RowAsk } from './jobs';
 import { optics } from './optics';
-import { cellsOf, type Birth, type Cells, type Flow } from './record';
+import { cellsOf, type Birth, type Cells, type Flow } from '../../makers/worlds/young-disc';
 import { PACKETS, type Kept, keptOf } from './belts/packets';
 
 export interface Dust { which: 'whole' | 'first'; cells: Cells; kept: Kept; grid: GPUTexture; copy: Float64Array<ArrayBuffer> }

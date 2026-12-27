@@ -5,7 +5,8 @@ import { CameraStarfieldRefiner } from '../makers/galaxy/subsystems/stars/camera
 import type { GalaxyStructureContext } from '../makers/galaxy/subsystems/galaxy-field';
 import { RADIATIVE_SPLAT_3D_FLOATS as N, Word, type ProceduralGalaxyParams } from '../makers/galaxy/types';
 import type { Galaxy } from '../universe/census/galaxy';
-import { compareStars, isAddress, type GalaxyAt, type StarAt, type Vector3 } from '../names/place/where';
+import type { GalaxyAt } from '../universe/address/index';
+import { compareStars, isAddress, type StarAt, type Vector3 } from '../names/place/where';
 import { vtCellSize } from '../universe/web/lattice';
 import { deadBeside, held, starOf } from '../session/star';
 import { DEAD, drawnSeed, galaxySeed, wordOf, type StarPlace } from '../universe/address';

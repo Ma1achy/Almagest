@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 import { UniverseChanges } from '../../../../src/names/change/updates';
 import { expect, it, vi } from 'vitest';
 import { findPlace } from '../../../../src/app/bench/places';
@@ -8,7 +9,7 @@ import type { Vec3 } from '../../../../src/core/camera/frames';
 import { drawnOf } from '../../../../src/engine/worlds/scene';
 import { PRESETS } from '../../../../src/makers/galaxy/presets/galaxies';
 import { makePage } from '../../../../src/kinds/planet/land/page/index';
-import { world } from '../../../../src/kinds/planet/land/ground/relief';
+import { world } from '../../../../src/makers/worlds/land/ground/relief';
 import type { BareSession } from '../../../../src/session/index';
 import { BareTravel } from '../../../../src/session/flight/travel';
 import { askBare } from '../../../../src/ui/agent/serve';
@@ -18,7 +19,7 @@ import { NONE } from '../../../../src/universe/common';
 import { flightFrames } from '../../../../src/universe/time/scene-frames';
 
 it('tells an agent on the bare page what is under the eye and ahead, and what is not made yet', async () => {
-  const camera = defaultCamera(320, 240), place = findPlace('ground'), star = resolveStar(place, openCatalogue({ seed: place.seed }), NONE)!;
+  const camera = defaultCamera(320, 240), place = valueOf(findPlace('ground')), star = resolveStar(place, openCatalogue({ seed: place.seed }), NONE)!;
   Object.assign(camera, { mode: 'fly', flyQuat: [0, 0, 0, 1], flyPos: [star.at[0], star.at[1], star.at[2] + 1] });
   const session = { camera, clock: new UniverseClock(), changes: new UniverseChanges({ seed: place.seed }), params: PRESETS.spiral, address: keyOf(place.where.galaxy), debug: {},
     flightFrames: () => (session.travel as BareTravel | undefined)?.flightFrames() ?? flightFrames(1), gpu: { bodies: null }, flat: undefined, markDirty: vi.fn(), travel: undefined as BareTravel | undefined };

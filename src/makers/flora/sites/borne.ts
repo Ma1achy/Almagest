@@ -1,6 +1,6 @@
 import { mat3ToQuat } from '../../../core/camera/state';
 import { atOnce } from '../../galaxy/slices';
-import type { Quat } from '../../../engine/things/kind';
+import type { Quat } from '../../../core/matter/types';
 import { type Affine, Scene, type Vector3, transformPoint, mul } from '../kit';
 import { plant } from '../herbs/plants';
 import type { Place, Species } from '../growth/grow';

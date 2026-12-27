@@ -1,6 +1,7 @@
 import type { CameraState } from '../../../src/core/camera/state';
-import type { ObsState, SurveyPresetId } from '../../../src/makers/galaxy/types';
-import { USUAL_UNIVERSE } from '../../../src/names/universe';
+import type { SurveyPresetId } from '../../../src/makers/galaxy/types';
+import type { ObsState } from '../../../src/makers/galaxy/obs';
+import { USUAL_UNIVERSE } from '../../../src/core/random/universe';
 import { HOME } from '../../../src/session/universe';
 import { readFileSync } from 'node:fs';
 import { galaxy } from '../../../src/universe/census/galaxy';
@@ -44,8 +45,9 @@ export function fake(asked: Call[] = [], most: () => FarEntries = entries): Post
     if (method === 'open') return;
     queueMicrotask(() => {
       const reply = (r: Omit<Reply, 'id'>) => p.onmessage?.({ data: { id, ...r } });
+      if (method === 'load') { reply({ value: { ok: true, value: undefined } }); return; }
       if (method === 'stream') { const e = most(), half = Math.ceil(e.count / 2), rows = Array.from({ length: e.count }, (_, i) => i); for (const some of [rows.slice(0, half), rows.slice(half)]) if (some.length) reply({ value: pickRows(e, some), more: true }); reply({}); return; }
-      try { reply({ value: method === 'look' ? entries() : method === 'record' ? record(args[0] as Address) : method === 'mean' ? new Float32Array(8 * KNOTS.length).fill(1e6) : null }); } catch (e) { reply({ error: (e as Error).message }); }
+      try { reply({ value: method === 'look' ? entries() : method === 'record' ? { ok: true, value: record(args[0] as Address) } : method === 'mean' ? new Float32Array(8 * KNOTS.length).fill(1e6) : null }); } catch (e) { reply({ error: (e as Error).message }); }
     });
   }, onmessage: null };
   return p;

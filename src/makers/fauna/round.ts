@@ -1,5 +1,6 @@
 import type { Vector3 } from '../../core/matter/types';
-import { onLand, type LandWay } from '../../engine/ways/way';
+import { onLand } from '../ways/way';
+import type { LandWay } from '../records/things';
 import { steps } from '../../universe/time/clock';
 import { CLIP_S, clip, type Clip, type Who } from './core';
 

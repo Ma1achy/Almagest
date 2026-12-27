@@ -2,7 +2,7 @@ export * from './world';
 import { thrownMelt as world } from './world';
 import { drawnKind } from '../../engine/things/kind';
 import { LAMP } from '../../makers/land/lava-places/heat';
-import { substance } from '../../engine/matter/surface/substances';
+import { substance } from '../../makers/stuffs/substances';
 import wgsl from './draw.wgsl?raw';
 import { FAR, WIDEST } from './world';
 

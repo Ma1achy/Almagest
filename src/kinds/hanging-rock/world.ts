@@ -2,13 +2,14 @@ import { hasHanging, type HangingRock } from '../../makers/land/hanging';
 import { siteMaker, type Painting, type SiteMaker } from '../../makers/land/site';
 import { EAST, NORTH, PLACE } from '../../makers/land/landforms/scene';
 import { facesOf } from '../../engine/solid/bodies';
-import { worldKind, type Made } from '../../engine/things/kind';
+import { worldKind } from '../../engine/things/kind';
+import type { Made } from '../../makers/records/things';
 import type { Vector3 } from '../../core/matter/types';
 import { cellMiddle, inCell } from '../../engine/things/place';
 import { around } from '../../engine/light/around';
-import { packNormal } from '../../engine/surface/ball';
+import { packNormal } from '../../core/math/normal';
 import { faceOf } from '../../core/math/cube';
-import { onOld, siteOf, TURN, there } from '../../engine/things/site-place';
+import { onOld, siteOf, TURN, there } from '../../makers/worlds/site-place';
 import { PAINT_UM } from '../../makers/stuffs/paint';
 
 /** A column of the lattice, `i` and `j` of its `side` on the plane; where rock is in it, m; and how much face it has, m2, about. */

@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import { afterEach, expect, it } from 'vitest';
 import { fieldsWith, groundOfCell, worldFor } from '../../../../src/engine/fields/near';
-import type { AnyKind, Item } from '../../../../src/engine/things/kind';
+import type { AnyKind } from '../../../../src/engine/things/kind';
+import type { Item } from '../../../../src/makers/records/things';
 import { cellsRound, placeContext, settingsOf } from '../../../../src/engine/things/place';
-import { inFrame } from '../../../../src/engine/level/stand';
+import { inFrame } from '../../../../src/core/camera/stand';
 import { livingPlace } from '../../../../src/makers/flora/sites/all';
 import type { Stem } from '../../../../src/makers/flora/sites/wood/index';
 import { SCENES } from '../../../../src/kinds/scenes';
@@ -11,8 +12,8 @@ import { evenly } from '../../../../src/core/math/evenly';
 import { BLADES, FORMS_VERSION, farWood, gatherM, library, type FarTree, type Wood } from '../../../../src/kinds/far-wood/world';
 import { handOverM, tree } from '../../../../src/kinds/tree/world';
 import type { Tree } from '../../../../src/engine/life/tree/record';
-import { onPlace } from '../../../../src/engine/things/site-place';
-import type { Land } from '../../../../src/kinds/planet/land/ground/relief';
+import { onPlace } from '../../../../src/makers/worlds/site-place';
+import type { Land } from '../../../../src/makers/worlds/land/ground/relief';
 
 afterEach(() => new Promise(r => setTimeout(r, 0)));
 const R = 6.4e6, land: Land = { seed: 4, gravity: 9.8, oldestGyr: 3.85, place: { maker: 'autumn wood', at: [0, -0.3085, -0.61244], heading: 0.7 } }, { lie, level: zero } = worldFor(land, R).placed!;

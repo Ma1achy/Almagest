@@ -3,7 +3,7 @@ import type { FlightFrames } from '../../core/camera/state';
 import { lightAtPoint } from '../../engine/worlds/light/at-point';
 import type { BodyFrame } from '../../engine/worlds/frame';
 import { drawnOf, type Sphere } from '../../engine/worlds/scene';
-import { heldSoil } from '../../kinds/planet/land/ground/held';
+import { heldSoil } from '../../makers/worlds/land/ground/held';
 import { faceOf } from '../../core/math/cube';
 import type { PageTable } from '../../kinds/planet/land/page/table';
 import { add, cross, dot, unit, type Vector3 } from '../flight/travel';

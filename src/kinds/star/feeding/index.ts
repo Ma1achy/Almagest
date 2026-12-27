@@ -1,8 +1,8 @@
 import type { FeedingLook } from '../../../universe/systems/stars/feeding-look';
 // source: cloud/compact-look-4 compact-look/feed2.py, scenes3.py
-import { Table } from '../../../engine/memory/table';
+import { Table } from '../../../core/memory/table';
 import type { Jobs, JobSource } from '../../../engine/jobs/queue';
-import noiseWgsl from '../noise.wgsl?raw';
+import noiseWgsl from '../../../engine/study/shaders/star-noise.wgsl?raw';
 import feedingWgsl from './index.wgsl?raw';
 import fedStarWgsl from './fed-star.wgsl?raw';
 import { draw } from '../../../core/chain';

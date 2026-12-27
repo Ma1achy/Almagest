@@ -6,7 +6,7 @@ import { library } from '../../../../src/kinds/fern/frond';
 import { fern } from '../../../../src/kinds/fern/world';
 import { SPECIES, suits } from '../../../../src/makers/flora/species';
 import { fieldsWith, LEVEL_GROUND } from '../../../../src/engine/fields/near';
-import type { Made } from '../../../../src/engine/things/kind';
+import type { Made } from '../../../../src/makers/records/things';
 
 type P = [number, number, number];
 const keys = STANDS.map((_, stand) => ({ species: 'oak', stand, g: 10 }) as const), dot = (a: P, b: P) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];

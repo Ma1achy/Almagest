@@ -4,9 +4,9 @@ import { cellLevel, placeContext, type NearGround } from '../../../../../src/eng
 import type { Cell } from '../../../../../src/engine/things/kind';
 import { withLife } from '../../../../../src/universe/common';
 import { makeSystem } from '../../../../../src/universe/systems/make';
-import { livingPlanet } from '../../../../../src/kinds/planet/living/of-body';
-import { globeOf } from '../../../../../src/kinds/planet/living/ground/relief';
-import { landOf as groundLand } from '../../../../../src/engine/worlds/living/record';
+import { livingPlanet } from '../../../../../src/makers/worlds/living/of-body';
+import { globeOf } from '../../../../../src/makers/worlds/living/ground/relief';
+import { landOf as groundLand } from '../../../../../src/makers/worlds/living/record';
 import { faceOf } from '../../../../../src/core/math/cube';
 import { growthOf } from '../../../../../src/makers/flora/sites/grown';
 import { holdsAt, landOf, taken } from '../../../../../src/makers/alien/wild/claim';

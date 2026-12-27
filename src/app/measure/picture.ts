@@ -1,3 +1,4 @@
+import { failed, succeeded, type Result } from '../../core/result';
 import type { Picture, EyeError, Difference, Flicker, Ghost } from './picture-data';
 import { quantile, median, round } from './frame/stats';
 
@@ -27,14 +28,23 @@ function blur(src: Plane, w: number, h: number, sigma: number): Plane {
   for (let i = 0; i < 3; i++) { a = pass(a, h, w, 1, w); a = pass(a, w, h, w, 1); }
   return a;
 }
-const same = (a: Picture, b: Picture) => { if (a.width !== b.width || a.height !== b.height) throw Error(`pictures differ in size: ${a.width} x ${a.height} and ${b.width} x ${b.height}`); };
+type SizeFault = { kind: 'size'; width: number; height: number; message: string };
+function same(a: Picture, ...others: Picture[]): Result<void, SizeFault> {
+  for (const b of others) if (a.width !== b.width || a.height !== b.height) {
+    return failed({ kind: 'size', width: b.width, height: b.height,
+      message: `pictures differ in size: ${a.width} x ${a.height} and ${b.width} x ${b.height}` });
+  }
+  return succeeded(undefined);
+}
 
 /** Share of the sensitivity of the eye at `cpd` cycles a degree, of its best (Mannos and Sakrison 1974). */
 export const sensitivity = (cpd: number) => 2.6 * (.0192 + .114 * cpd) * Math.exp(-((.114 * cpd) ** 1.1)) / .981;
 const JUST_SEEN = 1;
 const PEAK = .47;
-export function eyeError(reference: Picture, shown: Picture, pixelsPerDegree = 60): EyeError {
-  same(reference, shown); const { width: w, height: h } = reference, n = w * h, total = new Float32Array(n);
+export function eyeError(reference: Picture, shown: Picture, pixelsPerDegree = 60): Result<EyeError, SizeFault> {
+  const size = same(reference, shown);
+  if (!size.ok) return size;
+  const { width: w, height: h } = reference, n = w * h, total = new Float32Array(n);
   const add = (a: Plane, b: Plane, weight: number) => {
     let ra = a, rb = b;
     for (const sigma of [1, 2, 4, 8, 16]) {
@@ -48,7 +58,7 @@ export function eyeError(reference: Picture, shown: Picture, pixelsPerDegree = 6
   add(luma(reference), luma(shown), 1);
   const [a, b] = colours(reference), [c, d] = colours(shown); add(a, c, .5); add(b, d, .3);
   let seen = 0; for (const x of total) if (x > 1) seen++;
-  return { seen: round(seen / n, 5), strong: round(quantile(total, .99), 2) };
+  return succeeded({ seen: round(seen / n, 5), strong: round(quantile(total, .99), 2) });
 }
 export const linear = Float64Array.from({ length: 256 }, (_, i) => { const x = i / 255; return x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; });
 
@@ -66,25 +76,29 @@ function detail(a: Plane, b: Plane, w: number, h: number): [number | null, numbe
   return [0, 1].map(s => { const r = A[s]!.map((x, i) => [x, B[s]![i]!] as const).filter(([x]) => x > .05); return r.length < 4 ? null : round(median(r.map(([x, y]) => y / x)), 3); }) as [number | null, number | null];
 }
 
-export function difference(reference: Picture, shown: Picture, pixelsPerDegree = 60): Difference {
-  same(reference, shown); const { width: w, height: h } = reference, n = w * h, levels = new Uint32Array(256); let worst = -1, at = 0, la = 0, lb = 0;
+export function difference(reference: Picture, shown: Picture, pixelsPerDegree = 60): Result<Difference, SizeFault> {
+  const eye = eyeError(reference, shown, pixelsPerDegree);
+  if (!eye.ok) return eye;
+  const { width: w, height: h } = reference, n = w * h, levels = new Uint32Array(256); let worst = -1, at = 0, la = 0, lb = 0;
   for (let i = 0, k = 0; i < n; i++, k += 4) {
     let m = 0; for (let c = 0; c < 3; c++) { const x = reference.data[k + c]!, y = shown.data[k + c]!; m = Math.max(m, Math.abs(x - y)); la += LUMA[c]! * linear[x]!; lb += LUMA[c]! * linear[y]!; }
     levels[m]!++; if (m > worst) { worst = m; at = i; }
   }
   let left = Math.ceil(n * .01), p99 = 255; while (p99 > 0 && (left -= levels[p99]!) > 0) p99--;
-  return { over2: round(1 - (levels[0]! + levels[1]! + levels[2]!) / n, 5), p99, worst, at: [at % w, Math.floor(at / w)], eye: eyeError(reference, shown, pixelsPerDegree),
-    detail: detail(luma(reference), luma(shown), w, h), light: la > 0 ? round(lb / la, 5) : null };
+  return succeeded({ over2: round(1 - (levels[0]! + levels[1]! + levels[2]!) / n, 5), p99, worst, at: [at % w, Math.floor(at / w)], eye: eye.value,
+    detail: detail(luma(reference), luma(shown), w, h), light: la > 0 ? round(lb / la, 5) : null });
 }
 /** Two neighbouring frames, each with its own reference: what moves in the picture though nothing in the scene does it. */
-export function flicker(before: Picture, beforeRef: Picture, now: Picture, nowRef: Picture): Flicker {
-  for (const p of [beforeRef, now, nowRef]) same(before, p);
+export function flicker(before: Picture, beforeRef: Picture, now: Picture, nowRef: Picture): Result<Flicker, SizeFault> {
+  const size = same(before, beforeRef, now, nowRef);
+  if (!size.ok) return size;
   const n = before.width * before.height; let sum = 0, jumped = 0;
   for (let i = 0, k = 0; i < n; i++, k += 4) { let m = 0; for (let c = 0; c < 3; c++) { const x = now.data[k + c]! - nowRef.data[k + c]! - before.data[k + c]! + beforeRef.data[k + c]!; sum += x * x; m = Math.max(m, Math.abs(x)); } if (m > 4) jumped++; }
-  return { rms: round(Math.sqrt(sum / (3 * n))), jumped: round(jumped / n, 5) };
+  return succeeded({ rms: round(Math.sqrt(sum / (3 * n))), jumped: round(jumped / n, 5) });
 }
-export function ghosting(before: Picture, now: Picture, after: Picture, shown: Picture): Ghost | null {
-  for (const p of [now, after, shown]) same(before, p);
+export function ghosting(before: Picture, now: Picture, after: Picture, shown: Picture): Result<Ghost | null, SizeFault> {
+  const size = same(before, now, after, shown);
+  if (!size.ok) return size;
   const { width: w, height: h } = now, N = 8, cells = Array.from({ length: N * N }, () => ({ oo: 0, os: 0, ss: 0, eo: 0, es: 0, n: 0, moved: 0 }));
   const [p, r, q, x] = [before, now, after, shown].map(luma) as [Plane, Plane, Plane, Plane];
   for (let y = 0; y < h; y++) for (let u = 0; u < w; u++) {
@@ -94,11 +108,13 @@ export function ghosting(before: Picture, now: Picture, after: Picture, shown: P
   const solve = (c: { oo: number; os: number; ss: number; eo: number; es: number }) => { const ss = c.ss + 1e-3 * c.oo + 1e-9, det = c.oo * ss - c.os * c.os; return det > 1e-3 * c.oo * ss ? (c.eo * ss - c.es * c.os) / det : NaN; };
   const good = cells.filter(c => c.moved > Math.max(8, .002 * c.n)), all = good.reduce((s, c) => ({ oo: s.oo + c.oo, os: s.os + c.os, ss: s.ss + c.ss, eo: s.eo + c.eo, es: s.es + c.es }), { oo: 0, os: 0, ss: 0, eo: 0, es: 0 });
   const share = solve(all), each = good.map(solve).filter(Number.isFinite);
-  return good.length && Number.isFinite(share) ? { share: round(share), worst: round(quantile(each, .9)), parts: good.length } : null;
+  return succeeded(good.length && Number.isFinite(share) ? { share: round(share), worst: round(quantile(each, .9)), parts: good.length } : null);
 }
 
-export function differencePicture(reference: Picture, shown: Picture, gain = 16): Picture {
-  same(reference, shown); const data = new Uint8ClampedArray(reference.data.length);
+export function differencePicture(reference: Picture, shown: Picture, gain = 16): Result<Picture, SizeFault> {
+  const size = same(reference, shown);
+  if (!size.ok) return size;
+  const data = new Uint8ClampedArray(reference.data.length);
   for (let i = 0; i < data.length; i++) data[i] = i % 4 === 3 ? 255 : 128 + gain * (shown.data[i]! - reference.data[i]!);
-  return { width: reference.width, height: reference.height, data };
+  return succeeded({ width: reference.width, height: reference.height, data });
 }

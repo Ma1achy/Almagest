@@ -18,7 +18,7 @@ export function spawn(name: string, make: () => Worker, failed: (why: string) =>
   };
   return worker;
 }
-export const answering = <E>(work: (event: E) => Promise<void>) => (event: E): void => { work(event).catch((error: unknown) => { setTimeout(() => { throw error; }); }); };
+export const answering = <E>(work: (event: E) => Promise<void>) => (event: E): void => { work(event).catch((error: unknown) => globalThis.reportError(error)); };
 export function heard(work: Promise<unknown>, what: string): void {
   work.catch((error: unknown) => {
     if (error instanceof Error && error.name === 'AbortError') return;

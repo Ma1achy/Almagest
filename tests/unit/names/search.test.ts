@@ -98,3 +98,17 @@ describe('finding', () => {
     f.move({ ...l, stars: [a, b] }); expect(f.atHand()).toEqual(first);
   });
 });
+
+it('tells a failed distant lookup apart from a missing star', async () => {
+  const finder = new Finder(sky, 1, async () => { throw Error('offline'); });
+  finder.move({ ...look, stars: [] });
+  const number = finder.about({ galaxy: HOME, star: stars[0]! })!.number!;
+  expect((await all(finder, number)).notes).toEqual([expect.stringContaining('offline')]);
+});
+
+it('reports a damaged catalogue when looking up a galaxy', async () => {
+  const { workerFaults } = await import('../../../src/core/spawn');
+  const finder = new Finder({ hosts: sky.hosts.bind(sky), around: sky.around.bind(sky), recordNow() { throw Error('bad record'); } });
+  expect(finder.about({ galaxy: HOME })).toBeNull();
+  expect(workerFaults).toContain('Could not look up this galaxy. Error: bad record');
+});

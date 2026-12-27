@@ -1,3 +1,4 @@
+import { heard } from '../../core/spawn';
 import { PAD } from './inputs';
 import type { Event } from './hands';
 import type { PadMap } from './profile';
@@ -71,7 +72,11 @@ export class Pads {
   }
   shake(strength: number, ms: number): void {
     const v = this.latest?.vibrationActuator as { playEffect?: (kind: string, o: object) => Promise<unknown> } | undefined;
-    try { v?.playEffect?.('dual-rumble', { duration: Math.min(ms, 400), strongMagnitude: Math.min(1, strength), weakMagnitude: Math.min(1, strength) }).catch(() => undefined); } catch {   }
+    if (!v?.playEffect) return;
+    const magnitude = Math.min(1, strength);
+    heard((async () => v.playEffect!('dual-rumble', {
+      duration: Math.min(ms, 400), strongMagnitude: magnitude, weakMagnitude: magnitude,
+    }))(), 'The controller could not vibrate');
   }
 }
 

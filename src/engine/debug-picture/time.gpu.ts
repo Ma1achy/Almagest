@@ -1,3 +1,5 @@
+import { attempt } from '../../core/result';
+import { noteFault } from '../../core/spawn';
 export const chipTimes: { onChipTime?: (frame: number, ms: number) => void } = {};
 export class FlatTime {
   private query!: GPUQuerySet;
@@ -37,7 +39,17 @@ export class FlatTime {
   }
   measure(frame: number, ready?: () => void) {
     this.busy = true;
-    this.pending = this.read.mapAsync(GPUMapMode.READ).then(() => {
+    const refused = (cause: unknown) => {
+      if (this.closed) return;
+      this.ms = null;
+      this.eachMs.length = 0;
+      this.busy = false;
+      noteFault('Could not read graphics timings', String(cause));
+      ready?.();
+    };
+    const mapping = attempt(() => this.read.mapAsync(GPUMapMode.READ), cause => ({ kind: 'timing', cause } as const));
+    if (!mapping.ok) return refused(mapping.error.cause);
+    this.pending = mapping.value.then(() => {
       if (this.closed) return;
       const times = new BigUint64Array(this.read.getMappedRange());
       let elapsedNs = 0n;
@@ -53,7 +65,7 @@ export class FlatTime {
       chipTimes.onChipTime?.(frame, this.ms);
       this.busy = false;
       ready?.();
-    }, () => { this.ms = null; this.busy = false; });
+    }, refused);
   }
   private release() {
     this.query?.destroy(); this.result?.destroy(); this.read?.destroy();

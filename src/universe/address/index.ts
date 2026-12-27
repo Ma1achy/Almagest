@@ -1,8 +1,10 @@
 import { byName, childOf, inSpace, wideChild } from '../../core/chain';
 import type { Address } from '../interface';
-import type { GalaxyAt } from '../../names/place/where';
 import { binaryLevel, binarySeparationCells, binaryVerticalScale, companionRank, hashCellKey, vtCellSize } from '../web/lattice';
 import { CLIPMAP_DEPTH } from '../web/clipmap';
+
+export interface SceneAt { scene: string; seed: number }
+export type GalaxyAt = Address | SceneAt;
 
 export type StarPlace = readonly [level: number, x: number, y: number, z: number, n: number];
 const LISTS = [200000, 400000, 500000] as const, LOOSE = 3;

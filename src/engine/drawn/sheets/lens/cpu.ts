@@ -1,3 +1,4 @@
+import { broken } from '../../../../core/result';
 /**
  * The lens on the CPU engine (ADR 0008, 0011): the twin of src/render/lens.ts, running the
  * kernels of ./kernels/lens.ts in the order the GPU dispatches them.
@@ -98,7 +99,7 @@ export class CpuLens {
     readonly meta: DrawingsMeta,
     runSource: (s: GalaxyScene, cam: Camera) => SourceRun,
   ) {
-    if (!scene.lens) throw new Error('no lens in the scene');
+    if (!scene.lens) broken('no lens in the scene');
     this.L = scene.lens;
     const L = this.L;
     this.tiers = L.solvers.map(buildSolver);

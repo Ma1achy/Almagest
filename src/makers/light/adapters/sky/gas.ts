@@ -233,7 +233,7 @@ export function gasGives(
   }
 
   if (r.gasKind === 'shocked') {
-    // source: Radiative + Sedov shock (Dopita & Sutherland 1996, kinds/remnant/laws.ts shockHbeta, flow-spectra.ts SHOCK, plus post-shock T = (3/16) mu m_p v^2 / k_B X-rays & SNR synchrotron).
+    // source: Radiative + Sedov shock (Dopita & Sutherland 1996, makers/galaxy/physics/remnant/laws.ts shockHbeta, flow-spectra.ts SHOCK, plus post-shock T = (3/16) mu m_p v^2 / k_B X-rays & SNR synchrotron).
     const vKmS = Math.max(40, r.shockSpeedKmS ?? 250);
     const tShockK = Math.min(5e8, Math.max(2e4, 1.38e5 * (vKmS / 100) ** 2));
     const hbErgSCm2 = (7.44e-6 * Math.min(vKmS / 100, 3) ** 2.41) * Math.max(0.01, nH);

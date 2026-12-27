@@ -3,7 +3,7 @@ import gasSrc from './planetary/gas.wgsl?raw';
 import planetarySrc from './planetary/pass.wgsl?raw';
 import { debris } from './debris/map';
 import { planetary, PLANETARY_SEEDS, type PlanetarySeed } from './planetary/map';
-import noiseSrc from '../../kinds/star/noise.wgsl?raw';
+import noiseSrc from './shaders/star-noise.wgsl?raw';
 import netSrc from './net/pass.wgsl?raw';
 import { net } from './net/channels';
 import edgeSrc from './edge/pass.wgsl?raw';

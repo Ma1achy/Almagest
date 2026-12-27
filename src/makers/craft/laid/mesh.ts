@@ -1,5 +1,5 @@
-import type { Made } from '../../../engine/things/kind';
-import { packNormal } from '../../../engine/surface/ball';
+import type { Made } from '../../records/things';
+import { packNormal } from '../../../core/math/normal';
 import { f32ToF16Bits } from '../../galaxy/types';
 import type { LaidMesh, Rows, Vector3 } from './scene';
 

@@ -1,7 +1,7 @@
 // source: ESTIMATE, sediment textbook grain shares
 import type { LandSubstance as Substance, Soil } from '../../../makers/stuffs/land-light';
 import { hash } from '../noise';
-import type { Bed } from '../sand';
+import type { Bed } from '../../../makers/made/small/ladder';
 
 type Six = readonly [quartz: number, feldspar: number, scraps: number, shell: number, dark: number, garnet: number];
 const BASALT: Six = [.02, .25, .43, 0, .28, .02], LUNAR: Six = [.02, .40, .20, 0, .38, 0], HIGH: Six = [.02, .75, .15, 0, .08, 0], EARTH: Six = [.60, .16, .19, 0, .04, .01];

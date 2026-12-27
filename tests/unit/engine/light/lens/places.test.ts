@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { bentScene, BEFORE_GALAXY, LENS_PLACES, readBent } from '../../../../../src/engine/light/lens/view/places';
 import { pointRows, resolvedShare, starSky, CELLS } from '../../../../../src/engine/light/lens/sky/points';
 import { compileBandLut } from '../../../../../src/makers/galaxy/spectrum/spectra';
-import { makeDefaultObs } from '../../../../../src/session/defaults';
+import { makeDefaultObs } from '../../../../../src/engine/camera/defaults';
 import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../../../../src/makers/galaxy/types';
 import { SHIFT_ARCHETYPE, SHIFT_FLAGS, SHIFT_PROVENANCE, SplatArchetype } from '../../../../../src/generated/abi.gen';
 import { fedHole } from '../../../../../src/engine/worlds/scene';

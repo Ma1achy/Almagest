@@ -10,7 +10,8 @@
 // construction (makers/galaxy/scene/deformation.ts, canonicalToDiscBasis).
 import { mat3ToQuat, type CameraState } from '../../../core/camera/state';
 import { SCENE_RD } from '../../../core/math/dynamics-units';
-import type { ObsState, ProceduralGalaxyParams } from '../types';
+import type { ProceduralGalaxyParams } from '../types';
+import type { ObsState } from '../obs';
 
 export const MILKY_WAY_SCENARIO_ID = 'milky_way';
 

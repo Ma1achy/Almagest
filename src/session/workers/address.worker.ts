@@ -16,7 +16,9 @@ import { EndlessWeb, workedTiles } from '../web/stream';
 const MAKE_MS = 4;
 
 self.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
-  const { opened, sky, root, near } = await openAddress(data);
+  const result = await openAddress(data);
+  if (!result.ok) { self.postMessage({ refused: result.error.message } satisfies BareMessage); return; }
+  const { opened, sky, root, near } = result.value;
   const wake = (news?: unknown, behind?: boolean) => { self.postMessage({ wake: true, news, behind } satisfies BareMessage); };
   const galaxies = new OpenGalaxies(sky, root, undefined, () => { wake(); });
   const worlds = openPlugs(plugs, data.how ?? NONE, () => { wake(); });

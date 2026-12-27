@@ -2,11 +2,12 @@ import type { CameraState } from '../../core/camera/state';
 import type { ChannelChoice } from './channel-choice';
 import type { LinearReadback, LinearReadbackOptions } from './readback';
 import { bindCamera, instrumentFor } from './state';
-import { leadBands, paletteProblems, type BandColour } from './observe/band-colours';
+import { leadBands, paletteProblems, type BandColour } from '../../makers/galaxy/spectrum/band-colours';
 import type { SurveyPresetId } from '../../makers/galaxy/spectrum/instrument-ids.gen';
 import { CENTRE_UM, channelBand, wavelengthLabel } from '../../makers/galaxy/physics/spectrum/passband';
 import { REGISTERED_BANDS, SURVEY_PRESETS } from '../../makers/galaxy/spectrum/spectra';
-import type { ObsState, ProceduralGalaxyParams } from '../../makers/galaxy/types';
+import type { ProceduralGalaxyParams } from '../../makers/galaxy/types';
+import type { ObsState } from '../../makers/galaxy/obs';
 
 export interface CameraSettings {
   readonly camera: CameraState;

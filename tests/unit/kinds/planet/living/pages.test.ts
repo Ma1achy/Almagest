@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { choose } from '../../../../../src/kinds/planet/land/ground/choose';
 import { PageTable } from '../../../../../src/kinds/planet/land/page/table';
-import { groundHeight, sheet, world } from '../../../../../src/kinds/planet/land/ground/relief';
-import { DROWNED_KM, WORLDS, landOf, wetGround } from '../../../../../src/engine/worlds/living/record';
+import { groundHeight, sheet, world } from '../../../../../src/makers/worlds/land/ground/relief';
+import { DROWNED_KM, WORLDS, landOf, wetGround } from '../../../../../src/makers/worlds/living/record';
 import { livingScene } from '../../../../../src/kinds/planet/living/example';
 import { viewAxes } from '../../../../../src/core/camera/view-axes';
 import { systemFrames } from '../../../../../src/engine/worlds/scene';

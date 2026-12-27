@@ -1,8 +1,8 @@
 import { readPage, type PageData } from '../../data';
 import { add, clamp, cross, dot, hash4, mix, noise, sat, scale, smooth, unit } from '../../../../makers/land/noise';
 import type { Vector3 } from '../../../../core/light/sunlight';
-import { CLIMATE_SIDE, GLOBE_SIDE, broad, eastOf, large, lapse, readAt, cellEdge, type Globe } from '../../../../engine/worlds/living/globe';
-import { wet, type Planet } from '../../../../engine/worlds/living/record';
+import { CLIMATE_SIDE, GLOBE_SIDE, broad, eastOf, large, lapse, readAt, cellEdge, type Globe } from '../../../../makers/worlds/living/globe';
+import { wet, type Planet } from '../../../../makers/worlds/living/record';
 import { fogAt, type Fog, type SunWay } from './fog';
 import { LandUnder } from '../ground/under';
 import { MAP } from '../../../../engine/worlds/weather-files';

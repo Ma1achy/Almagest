@@ -5,7 +5,7 @@ export const within = ([a, b, c, d]: Range, x: number): number => x <= a || x >=
 export interface Needs {
   why: string;
   /** Warmth of the star that gives most light, K; that light over the Earth's; pull over the Earth's; pressure at the ground, bar. */ star: Range; light: Range; pull: Range; air: Range;
-  /** Mean warmth of the place, C, and how wet its ground is, 0 to 1 (kinds/planet/living/ground/causes.ts). */ T: Range; wet: Range;
+  /** Mean warmth of the place, C, and how wet its ground is, 0 to 1 (makers/worlds/living/ground/causes.ts). */ T: Range; wet: Range;
     still?: boolean;
     height?: Range;
     suns?: number;

@@ -55,7 +55,7 @@ export const SAYS = {
   layer: `Each folder of src imports only from those before it: ${LAYERS.map(l => l.filter(n => !n.includes('.')).join(' ')).join(', ')}. Hand the value in, or move the shared part down.`,
   place: 'This folder is not part of the layout. Put the file into one of the folders AGENTS.md names.',
   kinds: 'A kind imports no other kind. Move what both need into src/engine or a folder of its own beside the kinds.',
-  chance: 'Math.random gives another world each time. Draw from a seeded stream (src/core/stream/names.ts).',
+  chance: 'Math.random gives another world each time. Draw from a seeded stream (src/universe/stream/names.ts).',
   exact: 'Each machine rounds the last bit of this its own way, so a seed would make another universe there. Use src/universe/det.ts: whole(x, n) for a whole power, two(k) for one of 2.',
   clock: 'Time is an input. Take the moment as an argument from the caller; the page reads the clock.',
   bare: 'The base loads a photographic pass or its data. Put it behind an enabled guest and pass the base plain records.',

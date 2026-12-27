@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 import { UniverseChanges } from '../../../../src/names/change/updates';
 import { expect, it, vi } from 'vitest';
 import { findPlace } from '../../../../src/app/bench/places';
@@ -13,7 +14,7 @@ import { NONE } from '../../../../src/universe/common';
 import { flightFrames } from '../../../../src/universe/time/scene-frames';
 
 it('tells an agent what happens where one is, asks the clock alone, and says what is not made yet', async () => {
-  const camera = defaultCamera(320, 240), place = findPlace('ground'), star = resolveStar(place, openCatalogue({ seed: place.seed }), NONE)!;
+  const camera = defaultCamera(320, 240), place = valueOf(findPlace('ground')), star = resolveStar(place, openCatalogue({ seed: place.seed }), NONE)!;
   Object.assign(camera, { mode: 'fly', flyQuat: [0, 0, 0, 1], flyPos: [star.at[0], star.at[1], star.at[2] + 1] });
   const session = { camera, clock: new UniverseClock(), changes: new UniverseChanges({ seed: place.seed }), params: PRESETS.spiral, address: keyOf(place.where.galaxy), obs: { universeSeed: place.seed }, debug: {},
     flightFrames: () => (session.travel as BareTravel | undefined)?.flightFrames() ?? flightFrames(1), gpu: { bodies: null }, flat: undefined, markDirty: vi.fn(), travel: undefined as BareTravel | undefined };

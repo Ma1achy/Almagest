@@ -1,3 +1,4 @@
+import { succeeded } from '../../../../src/core/result';
 import { expect, it, vi } from 'vitest';
 import { cameraFocalPx, defaultCamera } from '../../../../src/core/camera/state';
 import { FlatScene } from '../../../../src/engine/debug-picture/scene';
@@ -119,8 +120,8 @@ it('hears a failed level, discards its partial rows and continues the others', (
 
 it('never loads a disabled guest, prepares the whole list before drawing and releases in reverse order', async () => {
   const log: string[] = [], hosts = new Hosts<FlatFrame>();
-  const off = vi.fn(async () => host(log));
-  await hosts.open([{ name: 'film', load: off }, { name: 'flat', load: async () => host(log) }], new Set(['flat']));
+  const off = vi.fn(async () => succeeded(host(log)));
+  await hosts.open([{ name: 'film', load: off }, { name: 'flat', load: async () => succeeded(host(log)) }], new Set(['flat']));
   hosts.add({ ...host([]), name: 'point', prepare() { log.push('point'); return false; }, destroy() { log.push('drop point'); } });
   showFrame(hosts, { ...view(), scene: new FlatScene(), force: false });
   hosts.destroy();
@@ -131,9 +132,21 @@ it('never loads a disabled guest, prepares the whole list before drawing and rel
 
 it('releases a host that finished loading after its device left', async () => {
   const hosts = new Hosts<FlatFrame>(), log: string[] = [];
-  const opening = hosts.open([{ name: 'flat', load: async () => host(log) }], new Set(['flat']));
+  const opening = hosts.open([{ name: 'flat', load: async () => succeeded(host(log)) }], new Set(['flat']));
   hosts.destroy();
   await opening;
+  expect(log).toEqual(['release']);
+  expect(hosts.readings).toEqual([]);
+});
+
+it('releases preceding hosts when a later canvas refuses to open', async () => {
+  const hosts = new Hosts<FlatFrame>(), log: string[] = [];
+  const error = { kind: 'canvas', message: 'missing' } as const;
+  const result = await hosts.open([
+    { name: 'flat', load: async () => succeeded(host(log)) },
+    { name: 'film', load: async () => ({ ok: false, error }) },
+  ], new Set(['flat', 'film']));
+  expect(result).toEqual({ ok: false, error });
   expect(log).toEqual(['release']);
   expect(hosts.readings).toEqual([]);
 });

@@ -1,3 +1,4 @@
+import { failed, succeeded, type Result } from '../../core/result';
 import type { Matrix } from './qr';
 import { GF256, checks, mend } from './rs';
 import { sample, sizes, targets, type Grey, type Target } from './see';
@@ -10,9 +11,9 @@ export function crc32c(b: Uint8Array, end = b.length): number { let c = 0xffffff
 export const SIZES = [{ data: 65, columns: 102 }, { data: 89, columns: 130 }] as const;
 const veil = (() => { let a = 0x2f6e2b1; return Uint8Array.from({ length: 113 }, () => { a ^= a << 13; a ^= a >>> 17; a ^= a << 5; return a & 255; }); })();
 
-export function strip(data: Uint8Array): Matrix & { width: number; height: number } {
+export function strip(data: Uint8Array): Result<Matrix & { width: number; height: number }, { kind: 'strip'; message: string }> {
   const size = SIZES.find(s => data.length + 5 <= s.data);
-  if (!size) throw new RangeError('The address is too long for the strip');
+  if (!size) return failed({ kind: 'strip', message: 'The address is too long for the strip' });
   const body = new Uint8Array(size.data);
   body.set([data.length, ...data]);
   const c = crc32c(body, size.data - 4);
@@ -20,7 +21,7 @@ export function strip(data: Uint8Array): Matrix & { width: number; height: numbe
   const word = [...body, ...checks(GF256, body, PARITY)].map((v, i) => v ^ veil[i]!), width = size.columns + 16, dark = new Uint8Array(width * ROWS);
   for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) if (Math.max(Math.abs(x - 3), Math.abs(y - 3)) !== 2) dark[y * width + x] = dark[y * width + width - 7 + x] = 1;
   for (let i = 0; i < size.columns * ROWS; i++) dark[(i % ROWS) * width + 8 + Math.floor(i / ROWS)] = i < word.length * 8 ? (word[i >> 3]! >> (7 - (i & 7))) & 1 : i & 1;
-  return { size: width, width, height: ROWS, dark };
+  return succeeded({ size: width, width, height: ROWS, dark });
 }
 function between(g: Grey, a: Target, b: Target, columns: number, on: 0 | 1): Uint8Array | null {
   const n = columns + 9, ux = (b.x - a.x) / n, uy = (b.y - a.y) / n, m = Math.hypot(ux, uy);

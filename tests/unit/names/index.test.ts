@@ -27,7 +27,7 @@ describe('numbers', () => {
   });
   it('a galaxy\'s number turns back into its address, with no list, however it is typed', () => {
     expect(galaxies.length).toBeGreaterThan(30);
-    for (const a of galaxies) { const n = numberOf({ galaxy: a })!; expect(readNumber(n)).toEqual({ galaxy: a }); expect(readNumber(`  ${n.toLowerCase().replace(/0/g, 'o').replace(/ /g, '  ')} `)).toEqual({ galaxy: a }); expect(unpackGalaxy(packGalaxy(a))).toEqual(a); }
+    for (const a of galaxies) { const n = numberOf({ galaxy: a })!; expect(readNumber(n)).toEqual({ galaxy: a }); expect(readNumber(`  ${n.toLowerCase().replace(/0/g, 'o').replace(/ /g, '  ')} `)).toEqual({ galaxy: a }); expect(unpackGalaxy(packGalaxy(a))).toEqual({ ok: true, value: a }); }
     expect(new Set(galaxies.map(a => numberOf({ galaxy: a }))).size).toBe(galaxies.length);
   });
   it('a star\'s number holds its place in the galaxy and a body', () => {

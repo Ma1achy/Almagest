@@ -6,15 +6,15 @@ import { aboutPlace, baseAt, classM, EACH, GROUND, GROUND_MAKER, groundAt, PIECE
 import { groundOfCell, fieldsWith } from '../../../../src/engine/fields/near';
 import { cellLevel, placeContext, settingsOf } from '../../../../src/engine/things/place';
 import type { AnyKind } from '../../../../src/engine/things/kind';
-import { inFrame } from '../../../../src/engine/level/stand';
+import { inFrame } from '../../../../src/core/camera/stand';
 import { ballMesh } from '../../../../src/engine/surface/ball';
 import { groundPieces, CLASSES, lumpOf } from '../../../../src/kinds/ground-pieces/index';
 import { looseStones } from '../../../../src/kinds/loose-stones/index';
 import { CELLS, STORE, faceOf, direction, nodeAt, texelM } from '../../../../src/core/math/cube';
 import { makePage, type Page } from '../../../../src/kinds/planet/land/page/index';
-import { PAINTED, paintIn } from '../../../../src/kinds/planet/land/made/placed';
-import { onPlace } from '../../../../src/engine/things/site-place';
-import { groundHeight, world, type Land } from '../../../../src/kinds/planet/land/ground/relief';
+import { PAINTED, paintIn } from '../../../../src/makers/worlds/made/placed';
+import { onPlace } from '../../../../src/makers/worlds/site-place';
+import { groundHeight, world, type Land } from '../../../../src/makers/worlds/land/ground/relief';
 
 afterEach(() => new Promise(r => setTimeout(r, 0)));
 const R = 3.3895e6, SITE: [number, number, number] = [0, -0.3085, -0.61244], land: Land = { seed: 4, gravity: 3.71, oldestGyr: 3.85, place: { maker: 'mars', at: SITE, heading: 0.7 } }, W = world(land, R), WILD = world({ ...land, place: undefined }, R);

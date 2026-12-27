@@ -6,7 +6,7 @@
 import { unevenScale } from './uneven';
 import { MILKY_WAY } from '../../../catalogue/milky-way';
 import { randF32 } from '../../../../../core/random/rng';
-import { STREAM_PHOTO_DUST } from '../../../../../core/stream/names';
+import { STREAM_PHOTO_DUST } from '../../../../../universe/stream/names';
 import { gamerNoise, gamerResolve } from '../../dust/gamer';
 import type { GalaxyStructureContext } from '../../../subsystems/galaxy-field';
 

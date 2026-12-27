@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { inFrame } from '../../../../src/engine/level/stand';
+import { inFrame } from '../../../../src/core/camera/stand';
 import { branch, stood } from '../../../../src/kinds/small/branch';
 import { LEAF_HIGH_M, thingAt } from '../../../../src/kinds/small/scene-thing';
 

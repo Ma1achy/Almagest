@@ -1,3 +1,5 @@
+import { attempt } from '../../../core/result';
+import { noteFault } from '../../../core/spawn';
 import { type GpuMemory, textureBytes } from './size';
 
 export class GpuMemoryTracker implements GpuMemory {
@@ -10,21 +12,21 @@ export class GpuMemoryTracker implements GpuMemory {
   private readonly collected = typeof FinalizationRegistry === 'undefined' ? null
     : new FinalizationRegistry<{bytes: number; texture: boolean; token: object}>(held => this.release(held.token, held));
 
-  readonly active: boolean;
+  private tracking: boolean;
+  get active() { return this.tracking; }
 
   constructor(device: GPUDevice) {
     const wrap = <K extends 'createBuffer' | 'createTexture'>(name: K, next: (create: GPUDevice[K]) => GPUDevice[K]) => {
       if (typeof device[name] !== 'function') return false;
-      try {
+      const wrapped = attempt(() => {
         device[name] = next(device[name].bind(device) as GPUDevice[K]);
-        return true;
-      } catch {
-        return false;
-      }
+      }, cause => ({ kind: 'tracking', name, cause } as const));
+      if (!wrapped.ok) noteFault('Graphics memory use cannot be measured', name + ' ' + String(wrapped.error.cause));
+      return wrapped.ok;
     };
     const buffers = wrap('createBuffer', create => desc => this.track(create(desc), desc.size, false));
     const textures = wrap('createTexture', create => desc => this.track(create(desc), textureBytes(desc), true));
-    this.active = buffers && textures;
+    this.tracking = buffers && textures;
   }
 
   resetPeak() {
@@ -55,12 +57,15 @@ export class GpuMemoryTracker implements GpuMemory {
     else this.buffers++;
     if (this.liveBytes > this.peakBytes) this.peakBytes = this.liveBytes;
     const destroy = typeof resource.destroy === 'function' ? resource.destroy.bind(resource) : () => {};
-    try {
+    const hooked = attempt(() => {
       resource.destroy = () => {
         this.release(token, held);
         destroy();
       };
-    } catch {
+    }, cause => ({ kind: 'destroy', cause } as const));
+    if (!hooked.ok) {
+      this.tracking = false;
+      noteFault('Released graphics memory cannot be measured', String(hooked.error.cause));
     }
     this.collected?.register(resource, held, token);
     return resource;

@@ -1,5 +1,5 @@
 // source: first engine line work (commit 368ede2b6~1)
-import { STREAM_PHOTO_VARIATION } from '../../../../core/stream/names';
+import { STREAM_PHOTO_VARIATION } from '../../../../universe/stream/names';
 import { randF32 } from '../../../../core/random/rng';
 import { evalYoungMidplaneZ, spiralArmAngleAtR, type GalaxyStructureContext } from '../../../../makers/galaxy/subsystems/galaxy-field';
 import { name, unit } from '../../placement/chance';

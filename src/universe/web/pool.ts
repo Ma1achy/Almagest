@@ -1,3 +1,5 @@
+import { type SavedTileFault } from '../catalogue/restore';
+import { type Result } from '../../core/result';
 import type { FirstSky } from '../sky/opening';
 import type { Survey } from '../address/survey';
 import { noteFault } from '../../core/spawn';
@@ -27,7 +29,7 @@ export function join(parts: FarEntries[], low: boolean): FarEntries {
   return pickRows(all, rows);
 }
 
-type Remote = { [K in 'tile' | 'record' | 'pair' | 'mean' | 'density' | 'locate' | 'pick']: Catalogue[K] } & { firstSky(): Promise<FirstSky>; save(): Promise<ArrayBuffer>; load(saved: ArrayBuffer): Promise<void> };
+type Remote = { [K in 'tile' | 'record' | 'pair' | 'mean' | 'density' | 'locate' | 'pick']: Catalogue[K] } & { firstSky(): Promise<FirstSky>; save(): Promise<ArrayBuffer>; load(saved: ArrayBuffer): Promise<Result<void, SavedTileFault>> };
 const TRIES = 3;
 export class Pool {
   private next = 1; private waiting = new Map<number, [(v: unknown) => void, (e: Error) => void, who: number, each?: (part: unknown) => void]>();

@@ -9,7 +9,12 @@ import type { BareSession } from '../../session/index';
 export function bareControls(session: BareSession, canvas: HTMLCanvasElement, query: URLSearchParams, asked?: ReturnType<typeof viewWords>) {
   const bar = document.querySelector('nav')!, message = document.createElement('span'), key = document.createElement('ul'), { debug } = session;
   const fields = query.get('field');
-  if (fields) void import('../../search/field/list').then(({ chooseFields }) => { debug.fields = chooseFields(fields); session.markDirty(); })
+  if (fields) void import('../../search/field/list').then(({ chooseFields }) => {
+    const result = chooseFields(fields);
+    if (!result.ok) { message.textContent = result.error.message; return; }
+    debug.fields = result.value;
+    session.markDirty();
+  })
     .catch((error: unknown) => { message.textContent = String(error); });
   canvas.addEventListener('pointermove', event => {
     if (!debug.fields) return;
@@ -50,7 +55,9 @@ export function bareControls(session: BareSession, canvas: HTMLCanvasElement, qu
   };
   const show = (name: string) => {
     if (viewNamed?.(name)) { viewNamed(name)!(); return; }
-    const view = bareView(name);
+    const found = bareView(name);
+    if (!found.ok) { message.textContent = found.error.message; return; }
+    const view = found.value;
     if (!view) { message.textContent = notInYet(viewByName(name)!); return; }
     message.textContent = '';
     selectView(session, view.id);

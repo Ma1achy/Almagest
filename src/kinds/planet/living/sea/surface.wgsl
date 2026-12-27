@@ -1,5 +1,5 @@
 // Light in a sea, for whoever lights or looks through water: the planet's trace (kinds/planet/living/sea/water.wgsl) and things (engine/surface/item-light.wgsl). The table is made by
-// engine/worlds/living/water.ts and lies behind the air's. Lengths in m, light as elsewhere for a sun of one unit. Goes with body/light and body/air.
+// makers/worlds/living/water.ts and lies behind the air's. Lengths in m, light as elsewhere for a sun of one unit. Goes with body/light and body/air.
 const WATER_STEPS = 24u;
 const WATER_N = 1.34;
 const W_DEPTHS = 16u;

@@ -7,9 +7,9 @@ import { OF_CASTS } from '../../../../src/makers/flora/sites/caused';
 import { MAKERS as STONY, groundSoon } from '../../../../src/makers/ground/core';
 import { keptOf, type Kept } from '../../../../src/makers/ground/kept';
 import { isFungi, isLiving, viewOf, type Maker } from '../../../../src/makers/ground/makers';
-import { world } from '../../../../src/kinds/planet/land/ground/relief';
-import { keyOf } from '../../../../src/kinds/planet/living/ground/relief';
-import { wet } from '../../../../src/engine/worlds/living/record';
+import { world } from '../../../../src/makers/worlds/land/ground/relief';
+import { keyOf } from '../../../../src/makers/worlds/living/ground/relief';
+import { wet } from '../../../../src/makers/worlds/living/record';
 import { spotOn, type At } from '../../../../tools/ground/spots';
 import { placeBall } from '../../../../src/ui/search/by-name';
 

@@ -66,3 +66,7 @@ it('walks a grown plant', () => {
   const run = make('plant:oak/5');
   expect(run.steps.map(s => s.name)).toEqual(expect.arrayContaining(['size', 'axes', 'view: axes up to order 0']));
 }, 60_000);
+
+it('refuses an invalid galaxy key before consulting the catalogue', () => {
+  expect(() => make('galaxy:9/4294967296/0/0/0')).toThrow('Choose a galaxy in the catalogue');
+});

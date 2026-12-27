@@ -1,7 +1,8 @@
+import { broken } from '../../core/result';
 import { GROWS } from './age';
 import { FAMILIES, family } from './families/index';
 import { materialRandom, materialHash } from './laws';
-import { SUBSTANCES, substance } from './surface/substances';
+import { SUBSTANCES, substance } from '../../makers/stuffs/substances';
 import { NONE, NO_ANSWERS, materialRow, type MaterialRow, type PlaceFacts } from '../../core/matter/types';
 
 const isWater = (row: number) => /snow|ice/.test(SUBSTANCES[row]?.id ?? '');
@@ -37,7 +38,7 @@ export function material(seed: number, place: PlaceFacts): MaterialRow {
 }
 
 export function between(a: MaterialRow, b: MaterialRow, t: number): MaterialRow {
-  if (a.family !== b.family) throw new Error(`No way from ${FAMILIES[a.family]?.id} to ${FAMILIES[b.family]?.id}`);
+  if (a.family !== b.family) broken(`No way from ${FAMILIES[a.family]?.id} to ${FAMILIES[b.family]?.id}`);
   if (t <= 0) return a;
   if (t >= 1) return b;
   const near = t < 0.5 ? a : b, step = (x: number, y: number) => x > 0 && y > 0 ? x * (y / x) ** t : x + (y - x) * t;

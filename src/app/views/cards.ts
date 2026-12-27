@@ -1,4 +1,6 @@
-import { viewByName, views, type View } from '../../engine/views/debug/views';
+import { succeeded, type Result } from '../../core/result';
+import { requestedView, type UnknownView } from '../../engine/views/view-choice';
+import { views, type View } from '../../engine/views/debug/views';
 import type { ViewCard } from '../../session/plug/contract';
 
 export const drawsOnBare = (v: View) => !v.onBare?.waits;
@@ -26,8 +28,8 @@ export function findViews(options: readonly ViewOption[], query: string) {
   return options.filter(o => words.every(word => o.words.includes(word)));
 }
 
-export function bareView(name: string) {
-  const view = viewByName(name);
-  if (!view) throw Error('Choose a view from views');
-  return drawsOnBare(view) ? view : undefined;
+export function bareView(name: string): Result<View | undefined, UnknownView> {
+  const view = requestedView(name);
+  if (!view.ok) return view;
+  return succeeded(drawsOnBare(view.value) ? view.value : undefined);
 }

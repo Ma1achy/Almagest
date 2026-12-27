@@ -1,8 +1,9 @@
+import { broken } from '../../core/result';
 import { roundsOf, type Round } from '../../makers/craft/round';
-import type { Place } from '../../engine/things/kind';
-import { roundOf } from '../../engine/ways/way';
+import type { Place } from '../../makers/records/things';
+import { roundOf } from '../../makers/ways/way';
 import { onOrbit } from '../../makers/made/orbit';
-import { outward } from '../../engine/worlds/system/index';
+import { outward } from '../star-systems/scene';
 import type { Moment } from '../../universe/time/clock';
 import { along, anomaly, orbitAxes, path, phaseOf, places } from '../../universe/systems/orbits/orbit';
 import { bodyOf, massOf, periodOf, type Body, type Orbit, type StarSystem, type Vector3 } from '../../universe/systems/record';
@@ -46,7 +47,7 @@ export function systemMap(s: StarSystem, moment: Moment): SystemMap {
     for (const [i, r] of list.entries()) {
       const place = onOrbit(s, b.id, b.id, r, flip, r.kind === 'space-station' ? 'station' : 'ship');
       const { way } = place;
-      if (way?.way !== 'orbit') throw Error('Expected an orbit');
+      if (way?.way !== 'orbit') broken('Expected an orbit');
       const same = list.filter(q => q.kind === r.kind);
       const label = (r.kind === 'space-station' ? 'station' : 'ship') + (same.length > 1 ? ' ' + (same.indexOf(r) + 1) : '');
       const id = shipId(b.id, i);

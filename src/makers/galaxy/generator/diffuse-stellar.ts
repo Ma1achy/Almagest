@@ -3,7 +3,7 @@ import { SCALE as MASS_NORMALIZATION, stellarML, discAge } from './budget';
 import { stellarLight } from './populations';
 import { SCENE_RD } from '../../../core/math/dynamics-units';
 import { randF32 } from '../../../core/random/rng';
-import { STREAM_PHOTO_STELLAR, STREAM_PHOTO_VARIATION } from '../../../core/stream/names';
+import { STREAM_PHOTO_STELLAR, STREAM_PHOTO_VARIATION } from '../../../universe/stream/names';
 import { SplatArchetype, SplatComponent } from '../types';
 import {
   BAR_TIP_R,

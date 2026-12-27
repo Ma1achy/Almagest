@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { atOnce } from '../../../../src/makers/galaxy/slices';
-import { ANGLES, AIR_FLOATS, DEPTH, DEPTHS, LATERS, SKIES, SKY, airOver, airSteps, airTables, channelsOf, grains, mie, thinAir } from '../../../../src/engine/worlds/air';
+import { ANGLES, AIR_FLOATS, DEPTH, DEPTHS, LATERS, SKIES, SKY, airOver, airSteps, airTables, channelsOf, grains, mie, thinAir } from '../../../../src/makers/worlds/air';
 import { gasScaleM } from '../../../../src/core/matter/gas-scale';
 import type { Bands } from '../../../../src/core/light/bands';
 

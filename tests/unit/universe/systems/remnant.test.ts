@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { worldKind } from '../../../../src/names/place/where';
-import { placed, systemFrame } from '../../../../src/engine/worlds/system/index';
+import { placed, systemFrame } from '../../../../src/session/star-systems/scene';
 import { sceneFrame } from '../../../../src/universe/time/scene-frames';
 import { makeSystem } from '../../../../src/universe/systems/make';
 import { places } from '../../../../src/universe/systems/orbits/orbit';

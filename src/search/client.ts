@@ -1,6 +1,7 @@
+import { noteFault } from '../core/spawn';
+import { fieldReply, type FieldReply } from './field/reply';
 import type { Where } from '../names/place/where';
 import type { FieldRequest } from './field/service';
-import type { FieldPage } from './field/page';
 import type { Asked, Found, Open, Reach } from './tagged';
 import type { AskOptions, Count, Hit, Look, SceneEntry, Told } from './find';
 import type { FromSearch, ToSearch } from './service';
@@ -9,16 +10,16 @@ export interface Port { postMessage(m: unknown): void; onmessage: ((e: { data: F
 export class SearchClient {
   private next = 1; private now: { id: number; push(m: FromSearch): void } | undefined; private waits = new Map<number, (m: FromSearch) => void>();
   constructor(private readonly port: Port, seed = 1) {
-    port.onmessage = ({ data }) => { const w = this.waits.get(data.id); if (w) { this.waits.delete(data.id); w(data); } else if (this.now?.id === data.id) this.now.push(data); };
+    port.onmessage = ({ data }) => { const w = this.waits.get(data.id); if (w) { this.waits.delete(data.id); if (data.error) noteFault('Search failed. ' + data.error); w(data); } else if (this.now?.id === data.id) this.now.push(data); };
     this.send({ do: 'open', seed });
   }
   private send(m: ToSearch) { this.port.postMessage(m); }
   scenes(list: SceneEntry[]) { this.send({ do: 'scenes', list }); }
   move(to: Look) { this.send({ do: 'move', to }); }
   field(request: FieldRequest) {
-    return new Promise<FieldPage>((yes, no) => {
+    return new Promise<FieldReply>(yes => {
       const id = this.next++;
-      this.waits.set(id, m => m.page ? yes(m.page) : no(new Error(m.error)));
+      this.waits.set(id, m => yes(fieldReply(m)));
       this.send({ do: 'field', id, request });
     });
   }
@@ -38,8 +39,8 @@ export class SearchClient {
       for (;;) {
         while (!queue.length) await new Promise<void>(r => { wake = r; });
         const m = queue.shift()!;
+        if (m.error) { noteFault('Search failed. ' + m.error); return; }
         yield m;
-        if (m.error) throw new Error(m.error);
         if (m.done) return;
       }
     } finally { if (this.now?.id === id) { this.now = undefined; this.send({ do: 'stop' }); } }

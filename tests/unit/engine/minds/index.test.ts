@@ -6,7 +6,7 @@ import { makeFrame } from '../../../../src/engine/frame/world';
 import { defaultCamera, type CameraState } from '../../../../src/core/camera/state';
 import { childFrame, PC_PER_KM, universeFrame } from '../../../../src/core/camera/frames';
 import { DayGrid, deserializeMindChanges, MindRegion, selectMindRecords, type MindChange, type MindRecord } from '../../../../src/makers/minds';
-import { GLYPHS } from '../../../../src/ui/drawing/dots';
+import { GLYPHS } from '../../../../src/core/drawing/dots';
 import { openPlace, plainPlace } from '../../makers/minds/plain-place';
 
 const EARTHS_YEAR = BigInt(Math.round(86400 * 365.2422)) * SECOND;

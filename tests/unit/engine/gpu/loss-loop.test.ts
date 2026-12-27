@@ -1,3 +1,5 @@
+import { simulateFrames } from './frames';
+import { recovery } from '../../../../src/app/recovery';
 // A machine whose graphics process dies whenever the whole scene is drawn, in a browser that counts the deaths as Chromium does.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { GpuContext } from '../../../../src/engine/gpu/context.gpu';
@@ -23,7 +25,7 @@ function browser(agent: string, dies: (n: number) => number, blocks = true) {
   vi.stubGlobal('navigator', { userAgent: agent, gpu: { requestAdapter } });
   vi.stubGlobal('CustomEvent', class { constructor(readonly type: string, readonly init: { detail: EngineNews }) {} });
   vi.stubGlobal('dispatchEvent', (e: { type: string; init: { detail: EngineNews } }) => { if (e.type === ENGINE_EVENT) news.push(e.init.detail); });
-  const gpu = new GpuContext(() => {}, () => {}, () => {}, () => {}); gpu.onAdapterGone = reload; gpu.renderArea = 1920 * 1080;
+  const gpu = new GpuContext(() => {}, () => {}, () => {}, () => {}, recovery(globalThis.localStorage)); gpu.onAdapterGone = reload; gpu.renderArea = 1920 * 1080;
   const draw = async (seconds: number) => {
     for (let i = 0; i < seconds * 16; i++) {
       if (gpu.phase === 'ready') { gpu.submitted(Promise.resolve(), true, gpu.frames >= 4); if (--left <= 0) lose?.('GPU connection lost'); }
@@ -33,7 +35,7 @@ function browser(agent: string, dies: (n: number) => number, blocks = true) {
   return { gpu, deaths, asked, news, reload, draw };
 }
 beforeEach(() => {
-  vi.useFakeTimers(); vi.spyOn(console, 'warn').mockImplementation(() => {}); vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.useFakeTimers(); simulateFrames(); vi.spyOn(console, 'warn').mockImplementation(() => {}); vi.spyOn(console, 'error').mockImplementation(() => {});
   const kept = new Map<string, string>(); vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
 });
 afterEach(() => { carefulSubmits(false); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
@@ -120,14 +122,14 @@ it('keeps the last five losses with what was drawn, and nothing of the person', 
   const b = browser(CHROME, () => 32); b.gpu.buildId = '1.0 abc'; await b.gpu.connect();
   b.gpu.shown = { scene: 'star system', width: 1920, height: 1080, parts: ['living planet'] }; b.gpu.sent = { kind: 'rest', passes: ['body-trace'], joined: false };
   await b.draw(3);
-  const [l] = new Losses().all(); expect(l).toMatchObject({ reason: 'unknown', message: 'GPU connection lost', build: '1.0 abc', width: 1920, height: 1080, tier: 0, scene: 'star system', parts: ['living planet'], sent: { kind: 'rest', passes: ['body-trace'], joined: false } });
+  const [l] = new Losses(localStorage).all(); expect(l).toMatchObject({ reason: 'unknown', message: 'GPU connection lost', build: '1.0 abc', width: 1920, height: 1080, tier: 0, scene: 'star system', parts: ['living planet'], sent: { kind: 'rest', passes: ['body-trace'], joined: false } });
   expect(l!.at).toBe(b.deaths[0]);
   expect(lossLines([l!])[0]).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC; unknown: GPU connection lost; build 1\.0 abc; 1920 × 1080, tier 0, 0 MB; star system with living planet; last sent: rest \(body-trace\), passes cut apart$/);
-  const all = new Losses(); for (let i = 0; i < 7; i++) all.keep({ ...l!, at: l!.at + i, message: 'at https://a.b/c in /Users/someone/x' });
+  const all = new Losses(localStorage); for (let i = 0; i < 7; i++) all.keep({ ...l!, at: l!.at + i, message: 'at https://a.b/c in /Users/someone/x' });
   expect(all.all()).toHaveLength(5); expect(JSON.stringify(all.all())).not.toMatch(/someone|https/);
 });
 it('reads a damaged record as none, and keeps count in a browser that stores nothing', () => {
-  localStorage.setItem('almagest.gpu.losses', '{"a":1}'); expect(new Losses().all()).toEqual([]); localStorage.setItem('almagest.gpu.losses', '[null,{"at":"x"}]'); expect(new Losses().all()).toEqual([]);
+  localStorage.setItem('almagest.gpu.losses', '{"a":1}'); expect(new Losses(localStorage).all()).toEqual([]); localStorage.setItem('almagest.gpu.losses', '[null,{"at":"x"}]'); expect(new Losses(localStorage).all()).toEqual([]);
   const none = new Losses(null), one = loss(0); none.keep(one); none.keep(loss(5000)); expect(none.rest(Date.now())).toBe(0); expect(none.rest(5000)).toBe(120_000);
 });
 const loss = (at: number, parts: Part[] = [], reason = 'unknown'): Loss => ({ at, parts, reason, message: '', build: '', scene: 'galaxy', width: 1, height: 1, tier: 0, liveBytes: 0, sent: null });
@@ -144,8 +146,8 @@ it('leaves out what was there at two losses within ten minutes, and says so once
   await b.draw(4); expect(b.gpu.leftOut.parts).toEqual([]); b.gpu.shown = { ...b.gpu.shown, parts: ['film'] };
   await b.draw(6); expect(b.deaths).toHaveLength(2); expect(b.gpu.leftOut.parts).toEqual(['film']); expect(b.news.at(-1)!.text).toBe('The graphics card stopped twice in two minutes.');
   await b.draw(130); expect(b.news.filter(n => n.note).map(n => n.note)).toEqual(['The picture is smaller after a graphics fault. Settings, Video: Try full size.', 'Film is left out. Choose the film again to use it.']);
-  const next = new GpuContext(() => {}, () => {}, () => {}, () => {}); expect(next.leftOut.parts).toEqual(['film']); next.leftOut.ask('film'); expect(next.leftOut.parts).toEqual([]);
-  expect(new GpuContext(() => {}, () => {}, () => {}, () => {}).leftOut.parts).toEqual([]);
+  const next = new GpuContext(() => {}, () => {}, () => {}, () => {}, recovery(globalThis.localStorage)); expect(next.leftOut.parts).toEqual(['film']); next.leftOut.ask('film'); expect(next.leftOut.parts).toEqual([]);
+  expect(new GpuContext(() => {}, () => {}, () => {}, () => {}, recovery(globalThis.localStorage)).leftOut.parts).toEqual([]);
 });
 it('takes a part back when it is chosen, switched off or changed, and not because the clock goes on', () => {
   const back = vi.fn(), out = new LeftOut(back), planet = (s: string) => new Map<Part, string>([['living planet', s]]);

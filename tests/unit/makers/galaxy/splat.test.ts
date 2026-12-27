@@ -19,9 +19,9 @@ import {
   screenPointToGalaxyTarget3D,
 } from '../../../../src/core/camera/state';
 import { computeSharedViewDepthSlabs } from '../../../../src/core/math/depth-slabs';
-import { fbm3d, vnoise2d } from '../../../../src/core/random/noise';
+import { fbm3d, vnoise2d } from '../../../../src/universe/stream/noise';
 import { pcg4d, randF32 } from '../../../../src/core/random/rng';
-import { PhotoStream, RESERVED_STREAM_LIMIT } from '../../../../src/core/stream/names';
+import { PhotoStream, RESERVED_STREAM_LIMIT } from '../../../../src/universe/stream/names';
 import {
   decodeStateFromHash,
   encodeStateToHash,
@@ -89,13 +89,8 @@ import {
   displaySupplements,
   SURVEY_PRESETS,
 } from '../../../../src/makers/galaxy/spectrum/spectra';
-import {
-  PROJECTED_SPLAT_2D_FLOATS,
-  RADIATIVE_SPLAT_3D_FLOATS,
-  SPLAT_RESIDUAL_FLOATS,
-  type ObsState,
-  type PersistentGalaxyState,
-} from '../../../../src/makers/galaxy/types';
+import { PROJECTED_SPLAT_2D_FLOATS, RADIATIVE_SPLAT_3D_FLOATS, SPLAT_RESIDUAL_FLOATS } from '../../../../src/makers/galaxy/types';
+import type { ObsState, PersistentGalaxyState } from '../../../../src/makers/galaxy/obs';
 
 function makeTestObs(): ObsState {
   const s = SURVEY_PRESETS.sdss_opt;

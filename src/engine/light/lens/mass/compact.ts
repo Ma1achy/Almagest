@@ -1,3 +1,4 @@
+import { broken } from '../../../../core/result';
 import { bend, positive } from './fields';
 import { integrate } from '../../../../core/math/quadrature';
 
@@ -5,12 +6,12 @@ export const gravitationalRadiusKpc = (massSolar: number) => positive(massSolar)
 export const criticalImpactM = 3 * Math.sqrt(3);
 
 export function shadowAngle(observerRadiusM: number) {
-  if (!(observerRadiusM > 3)) throw new RangeError('Static observer must be outside the photon sphere');
+  if (!(observerRadiusM > 3)) broken('Static observer must be outside the photon sphere', RangeError);
   return Math.asin(criticalImpactM * Math.sqrt(1 - 2/observerRadiusM) / observerRadiusM);
 }
 
 export function schwarzschild(impactM: number) {
-  if (!(impactM >= 0 && Number.isFinite(impactM))) throw new RangeError('Invalid impact');
+  if (!(impactM >= 0 && Number.isFinite(impactM))) broken('Invalid impact', RangeError);
   if (impactM < criticalImpactM) return { status: 'captured' } as const;
   if (impactM === criticalImpactM) return { status: 'critical' } as const;
 
@@ -35,7 +36,7 @@ export function schwarzschild(impactM: number) {
 
 export function kerrBoundary(spin: number, inclination: number, azimuth: number) {
   if (!(Math.abs(spin) < 1 && inclination >= 0 && inclination <= Math.PI && Number.isFinite(azimuth))) {
-    throw new RangeError('Invalid Kerr spin or angle');
+    broken('Invalid Kerr spin or angle', RangeError);
   }
   const c = Math.cos(azimuth), s = Math.sin(azimuth);
   if (spin === 0) return { x: criticalImpactM*c, y: criticalImpactM*s, orbitM: 3 };

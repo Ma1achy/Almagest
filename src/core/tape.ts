@@ -1,3 +1,4 @@
+import { profileMs } from './profile';
 
 export type StatePicture =
   | { kind: 'height'; width: number; height: number; values: ArrayLike<number> }
@@ -31,9 +32,9 @@ export class Tape {
   private draws: Record<string, Drawn> = {};
   private readonly seen = new Set<string>();
   private readonly asked = new Map<string, number>();
-  private since = performance.now();
+  private since: number;
    private readonly given = new Map<string, number>();
-  constructor(private readonly changed: ReadonlyMap<string, number> = new Map()) {}
+  constructor(private readonly changed: ReadonlyMap<string, number> = new Map(), private readonly nowMs = profileMs) { this.since = nowMs(); }
 
   draw(stream: string, address: string, value: number) {
     const key = stream + ' ' + address, n = this.asked.get(stream) ?? 0, change = this.changed.get(stream + '#' + n);
@@ -50,9 +51,9 @@ export class Tape {
 
   step(name: string, causes: unknown, output: unknown, picture?: StatePicture) {
     const made = copy(output);
-    this.steps.push({ name, causes: copy(causes), output: made, draws: this.draws, ms: performance.now() - this.since, bytes: bytesOf(made), picture });
+    this.steps.push({ name, causes: copy(causes), output: made, draws: this.draws, ms: this.nowMs() - this.since, bytes: bytesOf(made), picture });
     this.draws = {};
-    this.since = performance.now();
+    this.since = this.nowMs();
   }
 }
 

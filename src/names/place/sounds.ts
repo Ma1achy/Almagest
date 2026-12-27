@@ -1,4 +1,4 @@
-import { mix } from '../mix';
+import { mix } from '../../core/random/mix';
 import { refused } from '../saving/refuse';
 
 export interface Tongue { id: string; start: string[]; vowel: string[]; first: string[]; later: string[]; end: string[] }

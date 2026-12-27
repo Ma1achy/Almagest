@@ -1,6 +1,6 @@
 // source: cloud/planet-effects (state.rs, shots.rs)
 import type { Vector3 } from '../../../core/light/sunlight';
-import type { CurtainName } from '../../../kinds/aurora/index';
+import type { CurtainName } from '../../worlds/aurora';
 import type { Maker } from '../makers';
 
 // source: cloud/planet-effects state.rs State

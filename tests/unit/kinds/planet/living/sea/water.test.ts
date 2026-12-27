@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import waterWgsl from '../../../../../../src/kinds/planet/living/sea/surface.wgsl?raw';
-import { soaks } from '../../../../../../src/engine/worlds/living/gas';
-import { keyOf } from '../../../../../../src/kinds/planet/living/ground/relief';
-import { WORLDS } from '../../../../../../src/engine/worlds/living/record';
-import { DEPTHS, HEIGHTS, INDEX, KEPT, SOURCES, STEEPEST, UPS, WATER_ROWS, byGrains, byMolecules, byShore, depthAt, mirror, onLevel, optics, pigment, pure, solve, seaIn, sentUp, waterOf, waterSteps, type Water } from '../../../../../../src/engine/worlds/living/water';
+import { soaks } from '../../../../../../src/makers/worlds/living/gas';
+import { keyOf } from '../../../../../../src/makers/worlds/living/ground/relief';
+import { WORLDS } from '../../../../../../src/makers/worlds/living/record';
+import { DEPTHS, HEIGHTS, INDEX, KEPT, SOURCES, STEEPEST, UPS, WATER_ROWS, byGrains, byMolecules, byShore, depthAt, mirror, onLevel, optics, pigment, pure, solve, seaIn, sentUp, waterOf, waterSteps, type Water } from '../../../../../../src/makers/worlds/living/water';
 
 const SEA: Water = { chl: 0.12, cdom: 0, silt: 0, chalk: 0 };
 it('takes light as measured waters do', () => {

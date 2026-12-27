@@ -1,5 +1,6 @@
 import { livingSphere, type BodyScene, systemFrames, AU_M, SUN_RADIUS_M } from '../../engine/worlds/scene';
-import { type GlobeName, type Globe, GLOBES } from './index';
+import type { Globe, GlobeName } from '../../makers/worlds/aurora';
+import { GLOBES } from './index';
 import type { Moment } from '../../universe/time/clock';
 import { galacticDirection, MILKY_WAY_KPC_PER_UNIT, SUN_POSITION } from '../../makers/galaxy/catalogue/milky-way';
 import type { Vector3 } from '../../core/light/sunlight';

@@ -3,7 +3,7 @@ import { cameraEye, cameraFocalPx, cameraRotationMatrix, defaultCamera } from '.
 import { PRESETS } from '../../../../src/makers/galaxy/presets/galaxies';
 import { galaxyScale } from '../../../../src/makers/galaxy/scene/units';
 import type { ProceduralGalaxyParams } from '../../../../src/makers/galaxy/types';
-import { ensureParamDefaults, makeDefaultObs } from '../../../../src/session/defaults';
+import { ensureParamDefaults, makeDefaultObs } from '../../../../src/engine/camera/defaults';
 import { HOME, moved, Universe, type Host } from '../../../../src/session/universe';
 import { steps, UniverseClock, YEAR_S } from '../../../../src/universe/time/clock';
 import { mpcOf, openCatalogue, placeOf } from '../../../../src/universe/catalogue/index';
@@ -54,7 +54,7 @@ const view = () => {
     expect(i, method).toBeGreaterThanOrEqual(0);
     const { id } = pending.splice(i, 1)[0]!;
     const more = method === 'stream';
-    worker.onmessage!({ data: { id, value, more } });
+    worker.onmessage!({ data: { id, value: method === 'record' ? { ok: true, value } : value, more } });
     if (more) worker.onmessage!({ data: { id } });
     await flush();
     ms += FADE_IN_MS;

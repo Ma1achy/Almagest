@@ -1,16 +1,17 @@
+import { valueOf } from '../names/value';
 import { afterEach, expect, it, vi } from 'vitest';
 import { defaultCamera } from '../../../src/core/camera/state';
 import { simulated } from './device';
 import { FlatHost, FlatScene } from '../../../src/engine/debug-picture/pass.gpu';
 import { runFrameLoop } from '../../../src/session/flight/frame-loop';
-import { GLYPHS } from '../../../src/ui/drawing/dots';
+import { GLYPHS } from '../../../src/core/drawing/dots';
 import { flightFrames } from '../../../src/universe/time/scene-frames';
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 it('submits one draw per kind, stays still, uploads one changed mark and only the camera when moving', async () => {
   const { canvas, device, submit, write, draw, pipeline, buffers } = simulated();
-  const host = await FlatHost.create(device, canvas);
+  const host = valueOf(await FlatHost.create(device, canvas));
   const scene = new FlatScene(GLYPHS), camera = defaultCamera(), frames = flightFrames(1);
   function render(y: number) {
     scene.clear();
@@ -43,7 +44,7 @@ it('submits one draw per kind, stays still, uploads one changed mark and only th
 
 it('rotates three offscreen targets, presents the latest once and can go back to the canvas', async () => {
   const { canvas, device, encoder } = simulated();
-  const host = await FlatHost.create(device, canvas);
+  const host = valueOf(await FlatHost.create(device, canvas));
   const scene = new FlatScene(), frames = flightFrames(1), camera = defaultCamera();
   host.offscreen = true;
   const pictures = [];
@@ -100,7 +101,7 @@ it('runs independently of screen refresh, yields at two pictures in flight and s
 
 it('reads the single pass timestamps asynchronously without waiting for a sample', async () => {
   const { canvas, device, encoder } = simulated(true);
-  const host = await FlatHost.create(device, canvas);
+  const host = valueOf(await FlatHost.create(device, canvas));
   const scene = new FlatScene();
   host.draw(scene, defaultCamera(), flightFrames(1));
   expect(encoder.resolveQuerySet).toHaveBeenCalledOnce();

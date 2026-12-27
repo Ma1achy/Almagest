@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { twoSuns } from '../../../../src/engine/worlds/scene';
-import { placed, systemFrame } from '../../../../src/engine/worlds/system/index';
+import { placed, systemFrame } from '../../../../src/session/star-systems/scene';
 import { ItemIndex } from '../../../../src/engine/things/items';
 import { Jobs, jobKey } from '../../../../src/engine/jobs/queue';
 import type { AnyKind } from '../../../../src/engine/things/kind';

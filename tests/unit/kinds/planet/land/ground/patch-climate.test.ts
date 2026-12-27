@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { samplePatch } from '../../../../../../src/kinds/planet/land/ground/patch';
-import { world } from '../../../../../../src/kinds/planet/land/ground/relief';
+import { world } from '../../../../../../src/makers/worlds/land/ground/relief';
 import { filmGround } from '../../../../engine/film-ground';
 
 it('shows no ripple of the climate that its points stand too far apart to follow', () => {

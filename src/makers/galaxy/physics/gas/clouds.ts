@@ -1,7 +1,7 @@
 import { isAccepted } from '../../generator';
 import * as accepted from '../../generator/gas/clouds';
 import { randF32 } from '../../../../core/random/rng';
-import { STREAM_PHOTO_DUST } from '../../../../core/stream/names';
+import { STREAM_PHOTO_DUST } from '../../../../universe/stream/names';
 import { smoothstep01 } from '../../subsystems/galaxy-field';
 import { params as p } from '../data/params';
 import { G } from '../../../../core/math/dynamics-units';

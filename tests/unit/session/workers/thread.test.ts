@@ -8,12 +8,12 @@ vi.mock('../../../../src/makers/flora/sites/all', async whole => { const a = awa
 
 const { NAMED } = await import('../../../../src/ui/search/by-name'), { standingMist } = await import('../../../../src/kinds/standing-mist/world');
 const { ALIENS } = await import('../../../../src/makers/alien/places/index');
-const { alienCamera, alienWorld } = await import('../../../../src/makers/alien/places/worlds');
+const { alienCamera, alienWorld } = await import('../../../../src/ui/search/alien-worlds');
 const { MADE, WORKS, systems, openNamed } = await (async () => {
   const { livingSphere, systemFrames } = await import('../../../../src/engine/worlds/scene');
-  const { WORLDS } = await import('../../../../src/engine/worlds/living/record');
-  const { PICTURED, madeStage } = await import('../../../../src/makers/made/stage');
-  const { workNamed, workStage } = await import('../../../../src/makers/made/works/stage');
+  const { WORLDS } = await import('../../../../src/makers/worlds/living/record');
+  const { PICTURED, madeStage } = await import('../../../../src/session/worlds/made-stage');
+  const { workNamed, workStage } = await import('../../../../src/session/worlds/works-stage');
   return {
     MADE: await import('../../../../src/makers/made/pictures').then(m => m.PICTURES.filter(p => !m.TOO_LARGE.includes(p[0]))),
     WORKS: (await import('../../../../src/makers/made/works/index')).WORKS,
@@ -32,7 +32,7 @@ it('alien places, with those of other peoples', () => {
 it('the heights of an alien place are not said before its pages have come', () => { const w = systems(alienWorld({ id: ALIENS[0]! })).solid[0]!; expect(w.waits).toBe(true); expect(w.height).toBeUndefined(); });
 it('opens every place from its records without building any ground', async () => {
   const asked: string[] = [];
-  const relief = await import('../../../../src/kinds/planet/land/ground/relief');
+  const relief = await import('../../../../src/makers/worlds/land/ground/relief');
   const work = [vi.spyOn(relief, 'world'), vi.spyOn(relief, 'sheet'), vi.spyOn(relief, 'groundHeight')];
   for (const [kind, least] of [['alien-', 90], ['place-', 80], ['ground-', 25], ['atlas-', 200]] as const) {
     const all = NAMED.filter(n => n.id.startsWith(kind)); expect(all.length).toBeGreaterThanOrEqual(least);

@@ -1,6 +1,6 @@
 import { cameraViewKey, cameraEye, cameraFocalPx, cameraRotationMatrix, type CameraState } from '../../../../core/camera/state';
 import { randF32 } from '../../../../core/random/rng';
-import { STREAM_PHOTO_KNOTS } from '../../../../core/stream/names';
+import { STREAM_PHOTO_KNOTS } from '../../../../universe/stream/names';
 import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatArchetype, SplatComponent, Word } from '../../types';
 import { associationOffset, clusterUnresolvedSources, kingTable, sampleKingRadius, type ClusterUnresolvedSource } from './cluster-king';
 import { smoothstep01, type GalaxyStructureContext } from '../galaxy-field';

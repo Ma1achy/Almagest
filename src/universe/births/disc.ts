@@ -235,7 +235,7 @@ function buildFieldAndYoungParams(
     reachAu, hostSeed % 65535, 0, 9.0,
   ];
   const fieldGaps = gaps.slice(0, 12).map(g => [g.radiusAu, 0.5 * g.widthAu, g.depthShare, g.pebbleExtraDepthShare] as const);
-  // source: src/kinds/young-disc/record.ts NAMES parameter keys
+  // source: src/makers/worlds/young-disc.ts NAMES parameter keys
   const youngDiscParams: Record<string, number> = {
     sig_s: clamp(sigS, 1e-6, 0.05),
     sig_m: clamp(sigL, 1e-6, 0.12),

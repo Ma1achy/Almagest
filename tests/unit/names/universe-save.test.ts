@@ -1,3 +1,4 @@
+import { valueOf } from './value';
 import { describe, expect, it, vi } from 'vitest';
 import { STORE } from '../../../src/core/math/cube';
 import { addedId, isAddedId } from '../../../src/names/change/address';
@@ -11,7 +12,8 @@ import {
 } from '../../../src/names/place/ground-tile';
 import { fromLayers, layersOf, readPlace, WORLD, writePlace, type PlaceRecord } from '../../../src/names/place';
 import { buildSave, openSave, packSave, readSaveHash, saveHash, saveToJson, unpackSave } from '../../../src/names/saving/write';
-import type { GalaxyAt, StarAt } from '../../../src/names/place/where';
+import type { GalaxyAt } from '../../../src/universe/address/index';
+import type { StarAt } from '../../../src/names/place/where';
 import { HOME } from '../../../src/session/universe';
 import { fromFile, openUniverseFile, toFile } from '../../../src/ui/universe/list';
 import { makeSystem } from '../../../src/universe/systems/make';
@@ -246,10 +248,10 @@ describe('WORLD rise, unplaced changes, ground difference tiles, and PlaceRecord
       camera: { offset: [1, 2, 3], turn: [0, 0, 0, 1], fov: 40, mode: 'fly' },
       changes: folded.changes,
     };
-    const readWhole = readPlace(writePlace(rec, 'whole'))!;
+    const readWhole = readPlace(valueOf(writePlace(rec, 'whole')))!;
     expect(readWhole.missing).toEqual([]);
     expect(readWhole.record.changes).toEqual(folded.changes);
-    expect(fromLayers(layersOf(rec))!.missing).toContain('settings');
+    expect(fromLayers(valueOf(layersOf(rec)))!.missing).toContain('settings');
 
     const json = toFile({ id: 1, name: 'Two Places', seed: 99, start: 'spiral', world: WORLD, changes: folded.changes });
     const back = fromFile(json)!;

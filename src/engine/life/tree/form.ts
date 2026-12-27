@@ -7,7 +7,7 @@ import { sharedMesh } from '../../surface/level/mesh';
 import type { Skin } from '../../../makers/flora/bark';
 import { TREES } from '../../../makers/flora/trees/all';
 import { skinOf } from '../../../makers/flora/trees/bark';
-import type { Made } from '../../things/kind';
+import type { Made } from '../../../makers/records/things';
 import { thin } from '../../surface/reduce';
 
 export const STANDS = [{ age: 1, crowd: 0.15 }, { age: 0.85, crowd: 0.55 }, { age: 0.6, crowd: 0.55 }, { age: 0.35, crowd: 0.4 }] as const;

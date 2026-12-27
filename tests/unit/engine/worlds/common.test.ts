@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 import { describe, expect, it } from 'vitest';
 import { defaultCamera } from '../../../../src/core/camera/state';
 import { childOf } from '../../../../src/core/chain';
@@ -5,7 +6,7 @@ import { PRESETS } from '../../../../src/makers/galaxy/presets/galaxies';
 import { UniverseChanges } from '../../../../src/names/change/updates';
 import { fromLayers, fromSaved, layersOf, readHash, placeHash, readPlace, toSaved, writePlace, WORLD, type PlaceRecord } from '../../../../src/names/place/index';
 import { decodeStateFromHash, encodeStateToHash } from '../../../../src/engine/frame/export';
-import type { PersistentGalaxyState } from '../../../../src/makers/galaxy/types';
+import type { PersistentGalaxyState } from '../../../../src/makers/galaxy/obs';
 import type { BareSession } from '../../../../src/session/index';
 import { BareTravel } from '../../../../src/session/flight/travel';
 import { scenarioState } from '../config/scenario-state';
@@ -51,9 +52,9 @@ describe('the settings belong to the universe', () => {
   });
   it('go through a picture and a short link with the seed, and a place without them sets none', () => {
     const r: PlaceRecord = { world: WORLD, universe: 77, imagined: .07, peoples: .99, scene: { id: 'spiral', seed: 7 }, moment: 5n, camera: { offset: [1, 2, 3], turn: [.5, .5, .5, .5], fov: 12, mode: 'orbit', pivot: [1, 2, 3], about: 'ABCDEF12-abcdefg' } };
-    for (const size of ['core', 'whole'] as const) expect(readPlace(writePlace(r, size))!.record).toMatchObject({ universe: 77, imagined: .07, peoples: .99 }); expect(readHash(placeHash(r))!.record).toMatchObject({ imagined: .07, peoples: .99 });
-    const { imagined: _i, peoples: _p, ...plain } = r; void _i; void _p; expect(readPlace(writePlace(plain, 'core'))!.record).not.toHaveProperty('imagined');
-    const obs = (x: PlaceRecord) => decodeStateFromHash(toSaved(x, state({ imagined: .5 })).hash)!.obs; expect(commonIn(obs(r))).toEqual({ imagined: .07, peoples: .99 }); expect(commonIn(obs(plain))).toEqual(NONE);
+    for (const size of ['core', 'whole'] as const) expect(readPlace(valueOf(writePlace(r, size)))!.record).toMatchObject({ universe: 77, imagined: .07, peoples: .99 }); expect(readHash(valueOf(placeHash(r)))!.record).toMatchObject({ imagined: .07, peoples: .99 });
+    const { imagined: _i, peoples: _p, ...plain } = r; void _i; void _p; expect(readPlace(valueOf(writePlace(plain, 'core')))!.record).not.toHaveProperty('imagined');
+    const obs = (x: PlaceRecord) => decodeStateFromHash(valueOf(toSaved(x, state({ imagined: .5 }))).hash)!.obs; expect(commonIn(obs(r))).toEqual({ imagined: .07, peoples: .99 }); expect(commonIn(obs(plain))).toEqual(NONE);
     expect(fromSaved({ hash: encodeStateToHash(state({ peoples: .2 }), true), moment: '0' }, 'spiral')).toMatchObject({ peoples: .2 });
   });
   it('are kept with a universe that somebody made', () => {
@@ -115,9 +116,9 @@ describe('causes that are not ours', () => {
     const base: PlaceRecord = { world: WORLD, universe: 77, imagined: 1, peoples: 1, scene: { id: 'spiral', seed: 7 }, moment: 5n, camera: { offset: [1, 2, 3], turn: [.5, .5, .5, .5], fov: 12, mode: 'orbit', pivot: [1, 2, 3], about: 'ABCDEF12-abcdefg' } };
     for (const k of LAW_KEYS) for (let i = 0; LAWS[k].least + i * LAWS[k].step < LAWS[k].most + LAWS[k].step / 2; i++) {
       const v = lawful(k, LAWS[k].least + i * LAWS[k].step), how = { [k]: v }, want = commonIn({ imagined: 1, peoples: 1, ...how }), r = { ...base, ...how };
-      expect(commonIn(readHash(placeHash(r))!.record)).toEqual(want); expect(commonIn(fromLayers(layersOf(r))!.record)).toEqual(want); expect(commonIn(decodeStateFromHash(encodeStateToHash(state(how), true))!.obs)).toEqual(commonIn(how)); expect(commonIn(fromFile(toFile({ id: 1, name: 'a', seed: 9, start: 'spiral', ...how }))!)).toEqual(commonIn(how));
-      const cut = layersOf(r); delete (cut as { edits?: Uint8Array }).edits; expect(fromLayers(cut)!.missing.includes('common')).toBe(v !== LAWS[k].usual);
+      expect(commonIn(readHash(valueOf(placeHash(r)))!.record)).toEqual(want); expect(commonIn(fromLayers(valueOf(layersOf(r)))!.record)).toEqual(want); expect(commonIn(decodeStateFromHash(encodeStateToHash(state(how), true))!.obs)).toEqual(commonIn(how)); expect(commonIn(fromFile(toFile({ id: 1, name: 'a', seed: 9, start: 'spiral', ...how }))!)).toEqual(commonIn(how));
+      const cut = valueOf(layersOf(r)); delete (cut as { edits?: Uint8Array }).edits; expect(fromLayers(cut)!.missing.includes('common')).toBe(v !== LAWS[k].usual);
     }
-    const plain = layersOf(base); expect(plain.edits.every(x => !x)).toBe(true); expect(fromLayers(plain)!.missing).toEqual([]);
+    const plain = valueOf(layersOf(base)); expect(plain.edits.every(x => !x)).toBe(true); expect(fromLayers(plain)!.missing).toEqual([]);
   });
 });

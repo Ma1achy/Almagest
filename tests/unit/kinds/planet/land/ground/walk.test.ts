@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import * as sight from '../../../../../../src/kinds/planet/land/ground/ask';
 import { choose, UNMADE_KM } from '../../../../../../src/kinds/planet/land/ground/choose';
-import { BOTTOM_M } from '../../../../../../src/kinds/planet/land/ground/relief';
+import { BOTTOM_M } from '../../../../../../src/makers/worlds/land/ground/relief';
 import { PageTable } from '../../../../../../src/kinds/planet/land/page/table';
 import type { GroundView } from '../../../../../../src/kinds/planet/land/ground/ask';
 

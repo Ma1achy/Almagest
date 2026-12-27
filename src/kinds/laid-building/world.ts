@@ -1,8 +1,9 @@
 import { meshLevels } from '../../engine/surface/level/mesh';
 import { facesOf } from '../../engine/solid/bodies';
-import { worldKind, type Made } from '../../engine/things/kind';
+import { worldKind } from '../../engine/things/kind';
+import type { Made } from '../../makers/records/things';
 import { NONE, materialRow, type MaterialRow, type Vector3 } from '../../core/matter/types';
-import { substance } from '../../engine/matter/surface/substances';
+import { substance } from '../../makers/stuffs/substances';
 import { BRICK, COURSE, Mason, PART, facePoint, face, type Face, type Hole } from './mason';
 
 /** `wall`: which of the four faces (0 front, 1 right, 2 back, 3 left); `u` from its left corner, m. Heights go by whole courses. */

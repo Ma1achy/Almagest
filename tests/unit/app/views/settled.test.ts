@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 import { expect, it, vi } from 'vitest';
 import { drawsOnBare, bareView, viewOptions } from '../../../../src/app/views/cards';
 import { views } from '../../../../src/engine/views/debug/views';
@@ -45,7 +46,7 @@ it('gives one answer for every view on the page and to the tool', async () => {
   const listed = (await ask(quiet(), 'views')).value.map((v: { id: string }) => v.id);
   expect(listed).toEqual(views.filter(drawsOnBare).map(v => v.id));
   for (const { id, drawn } of viewOptions()) {
-    expect(!!bareView(id), id).toBe(drawn);
+    expect(!!valueOf(bareView(id)), id).toBe(drawn);
     const answer = await ask(quiet(), 'view ' + id).then(() => true, () => false);
     expect(answer, id).toBe(drawn);
   }
@@ -57,7 +58,7 @@ it('gives one answer for every field on the page and to the tool', async () => {
   for (const { id } of fieldList) {
     const session = quiet();
     await ask(session, 'view field ' + id);
-    expect(session.debug.fields, id).toEqual(chooseFields(id));
+    expect(session.debug.fields, id).toEqual(valueOf(chooseFields(id)));
   }
   await expect(ask(quiet(), 'view field no.such')).rejects.toThrow('No field');
 });

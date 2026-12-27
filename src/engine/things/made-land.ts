@@ -1,16 +1,17 @@
 import { faceOf } from '../../core/math/cube';
-import type { MadeKind } from '../../kinds/planet/land/made/index';
+import type { MadeKind } from '../../makers/worlds/made/index';
 import { EAST, NORTH, PLACE } from '../../makers/land/landforms/scene';
-import { blockLevel, blockOf, onBlock, wideOf, type Strewn } from '../../kinds/planet/land/made/strewn';
+import { blockLevel, blockOf, onBlock, wideOf, type Strewn } from '../../makers/worlds/made/strewn';
 import { broadAt, reachOf, type Maker } from '../../makers/ground/makers';
 import { Ground, growthOf } from '../../makers/flora/sites/grown';
 import type { Fields } from '../fields/index';
 import { worldFor } from '../fields/near';
-import type { Cell, PlaceContext, Quat } from './kind';
+import type { Cell, PlaceContext } from './kind';
+import type { Quat } from '../../core/matter/types';
 import type { Vector3 } from '../../core/matter/types';
-import { grows, onOld, onPlace, siteOf, type Lie } from './site-place';
+import { grows, onOld, onPlace, siteOf, type Lie } from '../../makers/worlds/site-place';
 import { cellMiddle, inCell } from './place';
-import { inFrame, standing } from '../level/stand';
+import { inFrame, standing } from '../../core/camera/stand';
 
 const dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
 type Body = NonNullable<PlaceContext['body']>;
@@ -31,7 +32,7 @@ function loadOn(body: Body): { maker: Maker; heading: number; lie: Lie; level: n
   const m = body.land?.made && siteOf(body.land.made), maker = m && LOADS[m.site]; if (!maker) return null;
   return { maker, heading: Math.PI, lie: { mid: onOld([...PLACE]), x: onOld([...EAST]), y: onOld([...NORTH]), reachM: reachOf(maker) }, level: 0 };
 }
-/** Null where the cell has nothing of a made place. `height`: of the world's ground, m, where the old ground lies all over it (kinds/planet/land/made/strewn.ts). */
+/** Null where the cell has nothing of a made place. `height`: of the world's ground, m, where the old ground lies all over it (makers/worlds/made/strewn.ts). */
 export function madeCell(body: Body, cell: Cell, height?: (dir: Vector3) => number): MadeCell | null {
   if (body.land?.strewn && height) return strewnCell(body, body.land.strewn, cell, height);
   const place = body.land?.place ?? loadOn(body);

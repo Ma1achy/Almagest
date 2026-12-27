@@ -1,6 +1,6 @@
 import type { LaidCopy, LaidMaker, LaidScene, Vector3 } from '../craft/laid/scene';
 import { laidMesh, times } from '../craft/laid/kit';
-import { type Copy, type Laid, cutShape, shapesOf } from '../craft/laid/kind';
+import { type Copy, type Laid, cutShape, shapesOf } from '../craft/laid/shapes';
 import { net } from './lands/net.ts';
 import type { Affine, Mesh, Scene } from './living-ground/kit.ts';
 import { onePiece } from './studio-worlds/stage.ts';

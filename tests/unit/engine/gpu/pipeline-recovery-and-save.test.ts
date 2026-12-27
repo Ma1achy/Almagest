@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 import { describe, expect, it } from 'vitest';
 import { viewport } from '../../../../src/engine/gpu/state';
 import { bandRows, carefulSubmits, marchGroups, marchPlan, SUBMIT_BUDGET_MS } from '../../../../src/engine/gpu/memory/march';
@@ -13,7 +14,7 @@ describe('R7, R8 & R9: one pipeline/wavelengths/lensing, graceful degradation, a
     const rg = gravityRadius(holeKg);
     const distM = 1e6 * rg;
     const pixelRad = 1e-5;
-    const lenses = new Lenses([{ id: 'sgr-a', at: [0, 0, distM], kg: holeKg, metric: { kind: 'hole' } }], pixelRad);
+    const lenses = valueOf(Lenses.create([{ id: 'sgr-a', at: [0, 0, distM], kg: holeKg, metric: { kind: 'hole' } }], pixelRad));
 
     const bHandover = exactWithin(pixelRad);
     const rRg = distM / rg;
@@ -22,8 +23,8 @@ describe('R7, R8 & R9: one pipeline/wavelengths/lensing, graceful degradation, a
 
     const thetaIn = (bHandover * 0.99999) / rRg;
     const thetaOut = (bHandover * 1.00001) / rRg;
-    const inside = lenses.bend([Math.sin(thetaIn), 0, Math.cos(thetaIn)]);
-    const outside = lenses.bend([Math.sin(thetaOut), 0, Math.cos(thetaOut)]);
+    const inside = valueOf(lenses.bend([Math.sin(thetaIn), 0, Math.cos(thetaIn)]));
+    const outside = valueOf(lenses.bend([Math.sin(thetaOut), 0, Math.cos(thetaOut)]));
     expect(inside.by).toBe('exact');
     expect(outside.by).toBe('cheap');
     const stepAngle = Math.hypot(
@@ -34,9 +35,9 @@ describe('R7, R8 & R9: one pipeline/wavelengths/lensing, graceful degradation, a
     expect(stepAngle / pixelRad).toBeLessThan(SHARE + 0.02);
 
     const thetaCapture = (2.5 * rg) / distM;
-    expect(lenses.bend([Math.sin(thetaCapture), 0, Math.cos(thetaCapture)])).toEqual({ to: null, gain: 0, by: 'exact' });
+    expect(valueOf(lenses.bend([Math.sin(thetaCapture), 0, Math.cos(thetaCapture)]))).toEqual({ to: null, gain: 0, by: 'exact' });
 
-    const imgs = lenses.images([1e-6 * distM, 0, 2 * distM]);
+    const imgs = valueOf(lenses.images([1e-6 * distM, 0, 2 * distM]));
     expect(imgs.length).toBeGreaterThanOrEqual(2);
     expect(imgs[0]!.gain).toBeGreaterThan(1);
   });

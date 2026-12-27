@@ -15,7 +15,7 @@ import type { NodeFrame } from './frame';
 import { displacedParts, isDisplaced } from './displaced';
 import { galaxyScale } from './units';
 import { randF32 } from '../../../core/random/rng';
-import { STREAM_PHOTO_VARIATION } from '../../../core/stream/names';
+import { STREAM_PHOTO_VARIATION } from '../../../universe/stream/names';
 import { GROUP_LAST_MYR, groupCores, groupFlow, groupPaths, type GroupMember, type GroupPaths } from '../sim/group';
 import {
   canonicalToDiscBasis,

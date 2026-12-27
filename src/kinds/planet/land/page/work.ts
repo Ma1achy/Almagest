@@ -1,10 +1,10 @@
 import '../../../../makers/alien/ossar/code';
 import { sampleGasPatch, samplePatch } from '../ground/patch';
 import { makePage } from './index';
-import type { Land } from '../ground/relief';
+import type { Land } from '../../../../makers/worlds/land/ground/relief';
 import { heldWorlds, worldFor } from '../../../../engine/fields/near';
 import { ownerBytes } from '../../../../engine/memory/owner-bytes';
-import { heldGlobes } from '../../living/ground/relief';
+import { heldGlobes } from '../../../../makers/worlds/living/ground/relief';
 import { planetPlan } from '../../requests';
 
 export interface PageJob { land: Land; radiusM: number; face: number; level: number; i: number; j: number; side?: number; depthBar?: number }

@@ -1,5 +1,5 @@
 // source: cloud/spacecraft b4b2229cd (ship.rs, kit.rs, grow.rs)
-import type { Made } from '../../engine/things/kind';
+import type { Made } from '../../makers/records/things';
 import type { Vector3 } from '../../core/matter/types';
 import { box, dish, port, tank, window } from '../../makers/craft/parts';
 import { assembled, body, madeAt } from '../../makers/craft/pieces';

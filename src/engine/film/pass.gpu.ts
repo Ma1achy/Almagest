@@ -1,9 +1,12 @@
+import { heard, noteFault } from '../../core/spawn';
+import { profileMs } from '../../core/profile';
+import { attemptAsync, broken } from '../../core/result';
 import { computePipeline, renderPipeline } from '../gpu/pipelines.gpu';
 import {deviceMemoryBudget} from '../gpu/memory/budget';
 import {HalationPass} from './halation/pass.gpu';
 import {controlOptics,hasTable,loadTable} from './halation';
 import type { Lease } from '../gpu/context.gpu';
-import { filmDevice, grainTexture, type FilmId } from './device';
+import { filmDevice, grainTexture, type FilmId } from '../../makers/galaxy/spectrum/film-device';
 import leakSource from './instant/leak.wgsl?raw';
 import instantSource from './shaders/instant.wgsl?raw';
 import { filmParameters, type FilmFrame } from './parameters';
@@ -160,8 +163,7 @@ export class FilmPass {
   seconds = 0;
   onSeconds?: () => void;
 
-  pollMeter() {
-    const now = performance.now();
+  pollMeter(now = profileMs()) {
     if (this.pending || now < this.nextPoll) return;
     this.nextPoll = now+400;
     this.pending = true;
@@ -170,17 +172,27 @@ export class FilmPass {
     enc.copyBufferToBuffer(this.meter,0,buf,0,16);
     this.device.queue.submit([enc.finish()]);
     const longest = this.lastFrame ? filmDevice(this.lastFrame.id).body.shutterS![1]! : Infinity;
-    void (this.lease?.map(buf) ?? buf.mapAsync(GPUMapMode.READ)).then(() => {
-      this.lease?.check();
+    let released = false;
+    const mapped = this.lease?.map(buf) ?? attemptAsync(() => buf.mapAsync(GPUMapMode.READ), cause => ({ kind: 'mapping', cause } as const));
+    heard(mapped.then(result => {
+      if (!result.ok) {
+        released = !!this.lease;
+        this.metered = null;
+        if (result.error.kind === 'changed') return;
+        this.reading = 'The film meter could not be read.';
+        noteFault(this.reading, String(result.error.cause));
+        return;
+      }
+      if (this.lease && !this.lease.active) return;
       const v = new Float32Array(buf.getMappedRange());
       this.reading = exposureText(v[0]!,v[1]!,v[3]!,longest);
       this.metered = [v[0]!,v[1]!,v[3]!];
       const now = steadySeconds(v[1]!,this.seconds);
       if (now !== this.seconds) { this.seconds = now; this.onSeconds?.(); }
-    }).catch(() => { this.reading = ''; }).finally(() => {
-      buf.destroy();
+    }).finally(() => {
+      if (!released) buf.destroy();
       this.pending = false;
-    });
+    }), 'Could not update the film meter');
   }
 
   private releaseLayers() {
@@ -204,12 +216,12 @@ export class FilmPass {
 
   reprocess(enc: GPUCommandEncoder, scene: GPUTexture, target: GPUTextureView | (() => GPUTextureView),
             changes: Pick<FilmFrame,'metering'|'developmentMin'|'temperatureC'>, stamps?: FilmTimestamps) {
-    if (!this.lastFrame) throw Error('Missing film exposure');
+    if (!this.lastFrame) broken('Missing film exposure');
     this.encode(enc, scene, target, {...this.lastFrame, ...changes}, true, stamps);
   }
 
   encode(enc: GPUCommandEncoder, scene: GPUTexture, target: GPUTextureView | (() => GPUTextureView), frame: FilmFrame, timeOnly = false,
-         stamps?: FilmTimestamps, sceneChanged = false) {
+         stamps?: FilmTimestamps, sceneChanged = false, now = profileMs()) {
     const workspace = this.borrowed?.();
     if (workspace && (workspace.input !== this.rows || workspace.result !== this.scratch)) {
       this.transport.destroy();
@@ -254,7 +266,6 @@ export class FilmPass {
     if (reflection) this.transport.destroy();
     else this.transport.configure(stock,params,a,layered ? [b,...this.extra] : [b],
       frame.spectra,frame.lineNm,frame.halation,this.rows);
-    const now=performance.now();
     params[470*4+1]=frame.automatic && this.lastStock===frame.id && this.lastTracking===frame.tracking ?
       -Math.expm1(-(now-this.lastMeterTime)/850) : 1;
     this.lastTracking=frame.tracking;

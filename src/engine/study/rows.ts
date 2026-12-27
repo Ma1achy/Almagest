@@ -1,4 +1,4 @@
-import { Table } from '../memory/table';
+import { Table } from '../../core/memory/table';
 
 export const STUDY_CHANNELS = 17;
 export const STUDY_BLOCKS = 4;

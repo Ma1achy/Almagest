@@ -3,10 +3,11 @@ import { lavaPlace } from '../../makers/land/lava-places/place';
 import { clots } from '../../makers/land/lava-places/fountain';
 import { cool, glowTable } from '../../makers/land/planet-lava/thermal';
 import { throwing } from '../../makers/land/lava-places/throwing';
-import { worldKind, type Made } from '../../engine/things/kind';
+import { worldKind } from '../../engine/things/kind';
+import type { Made } from '../../makers/records/things';
 import type { Vector3 } from '../../core/matter/types';
 import { faceOf } from '../../core/math/cube';
-import { siteOf, TURN, there } from '../../engine/things/site-place';
+import { siteOf, TURN, there } from '../../makers/worlds/site-place';
 
 /** One cloud of clots: where its middle is on the place's plane, m; half the box round it; how many, and how many of them are wide; the mean of their heat, K, and of their share of a black body's light. */
 export interface Melt { site: string; bolts: boolean; count: number; wide: number; mid: Vector3; half: Vector3; kelvin: number; share: number }

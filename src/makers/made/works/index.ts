@@ -3,7 +3,7 @@ import { laidMesh, times } from '../../craft/laid/kit';
 import type { Scene } from '../living-ground/kit.ts';
 import { buildings } from './buildings';
 import type { Family } from './family';
-import { skied } from '../../../engine/light/open';
+import { skied } from '../../../core/light/open';
 import { streets } from './streets';
 import { TOWN_REACH, towns } from './towns';
 

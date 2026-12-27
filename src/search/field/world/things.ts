@@ -1,9 +1,9 @@
 import { BLOCKS, BODIES, CELL, WIDTHS, cellLevel, chanceOf, covered } from '../../../engine/things/strewn';
 import { faceOf } from '../../../core/math/cube';
 import { inCell } from '../../../engine/things/place';
-import { causeOf } from '../../../kinds/planet/living/ground/causes';
+import { causeOf } from '../../../makers/worlds/living/ground/causes';
 import { closure } from '../../../makers/flora/sites/causes/cause';
-import { LIFE_KEYS, LIFE_WORDS, lifeOn } from '../../../universe/catalogue/lives';
+import { LIFE_KEYS, LIFE_WORDS, lifeOn } from '../../catalogue/lives';
 import { entries, missing, share } from '../../field.ts';
 import type { FieldSite } from '../site';
 

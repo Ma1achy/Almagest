@@ -6,9 +6,10 @@ import { changeTargetKey, cloneChange, isTile, sameValue, type ChangeItem, type 
 import { ChangeIndex, cloneItem, slotOf, tileSlot, type StarKeyed } from './index';
 import type { ChangeLog, LogEntry, KeyedChange, Snapshot, Step } from './log';
 import { cloneGroundTile, isZeroTile, type GroundTileDiff } from '../place/ground-tile';
-import { USUAL_UNIVERSE } from '../universe';
+import { USUAL_UNIVERSE } from '../../core/random/universe';
 import { WORLD } from '../place/text';
-import type { GalaxyAt, StarAt } from '../place/where';
+import type { GalaxyAt } from '../../universe/address/index';
+import type { StarAt } from '../place/where';
 
 export { cloneChange, soundChange } from './record';
 export type { ChangeOp, ChangeRecord, ChangeValue, UnplacedChange } from './record';

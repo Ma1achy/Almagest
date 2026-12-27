@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { finestLevel } from '../../../../src/core/math/cube';
 import { landmarks, type Landmark } from '../../../../src/kinds/planet/land/made/landmarks';
-import { groundHeight, world } from '../../../../src/kinds/planet/land/ground/relief';
-import { systemOf } from '../../../../src/kinds/planet/living/scenes';
+import { groundHeight, world } from '../../../../src/makers/worlds/land/ground/relief';
+import { systemOf } from '../../../../src/session/worlds/scenes';
 import { landmarkNames } from '../../../../src/names/place/landmarks';
 
 const towards = (lat: number, lon: number) => { const a = lat * Math.PI / 180, o = lon * Math.PI / 180; return [Math.cos(a) * Math.cos(o), Math.cos(a) * Math.sin(o), Math.sin(a)] as [number, number, number]; };

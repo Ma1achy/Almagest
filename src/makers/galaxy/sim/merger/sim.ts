@@ -22,7 +22,7 @@ import {
 } from './settings';
 export { MERGER_DEFAULT_MTIME, MERGER_MAX_MTIME, MERGER_SFR_ENHANCEMENT_CAP, GAS_DEPLETION_TIME_MYR };
 import { randF32 } from '../../../../core/random/rng';
-import { STREAM_PHOTO_VARIATION } from '../../../../core/stream/names';
+import { STREAM_PHOTO_VARIATION } from '../../../../universe/stream/names';
 import type { MergerGalaxyType, ProceduralGalaxyParams } from '../../types';
 
 export interface MergerGalFrame {

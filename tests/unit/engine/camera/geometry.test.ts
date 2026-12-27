@@ -6,7 +6,8 @@ import { cameraEye, enterFlyFromOrbit, enterOrbitFromFly, cameraRotationMatrix, 
 import { bindCamera, migrateCameraV1, restoreCamera, placeTarget } from '../../../../src/engine/camera/state';
 import { scenarioState } from '../config/scenario-state';
 import { luminosityDistanceMpc } from '../../../../src/universe/time/scene-cosmology';
-import { seenObs, displayAreaRatio, galaxyScale, renderGrid } from '../../../../src/makers/galaxy/scene/units';
+import { displayAreaRatio, galaxyScale, renderGrid } from '../../../../src/makers/galaxy/scene/units';
+import { seenObs } from '../../../../src/engine/camera/senses/seen';
 import { findScenario } from '../../../../src/makers/galaxy/presets/index';
 import { observedFluxScale } from '../../../../src/makers/galaxy/spectrum/spectra';
 import { decodeStateFromHash, encodeStateToHash, serializeGalaxyState } from '../../../../src/engine/frame/export';

@@ -8,7 +8,7 @@ import type { Painting } from '../../../../src/makers/land/site';
 import { SIDE, WORDS, columnsIn, mesh } from '../../../../src/kinds/hanging-rock/index';
 import { CELLS, STORE } from '../../../../src/core/math/cube';
 import { makePage } from '../../../../src/kinds/planet/land/page/index';
-import { world } from '../../../../src/kinds/planet/land/ground/relief';
+import { world } from '../../../../src/makers/worlds/land/ground/relief';
 import { LAND_VIEWS } from '../../../../src/kinds/planet/land/views';
 
 const old = JSON.parse(readFileSync(new URL('../../../fixtures/land-makers/kinds.json', import.meta.url), 'utf8')) as { id: string; at: [number, number, number, number][] }[];

@@ -1,3 +1,4 @@
+import { valueOf } from '../names/value';
 import { describe, expect, it } from 'vitest';
 import python from './index.python.json';
 import { addressRow, mpcOf, NOW, openCatalogue, placeOf, Sky } from '../../../src/universe/catalogue/index';
@@ -124,7 +125,7 @@ describe('one galaxy, whoever asks', () => {
   });
   it('comes back from a saved file unchanged, without the web', () => {
     const c = cone(14.5, { chi: [0, 60] }), a = sky.look(c), b = new Sky();
-    b.load(sky.save()); const e = b.look(c);
+    valueOf(b.load(sky.save())); const e = b.look(c);
     expect(b.web.made).toBe(0); expect(Buffer.from(e.gpu).equals(Buffer.from(a.gpu))).toBe(true);
   });
 }, 60000);
@@ -140,7 +141,7 @@ describe('nothing is missed, lost or suddenly there', () => {
   });
   it('gives the same after a small move as after a new walk', () => {
     const c = cone(15.5), moved = { ...c, apex: { cell: HOME.cell, offset: [1.2e5, -4e4, 3e4] as Vec3 }, axis: [1, 0.22, 0.11] as Vec3 };
-    sky.look(c); const quick = sky.look(moved), fresh = new Sky(); fresh.load(sky.save()); const slow = fresh.look(moved);
+    sky.look(c); const quick = sky.look(moved), fresh = new Sky(); valueOf(fresh.load(sky.save())); const slow = fresh.look(moved);
     expect(quick.count).toBe(slow.count); expect(Buffer.from(quick.gpu).equals(Buffer.from(slow.gpu))).toBe(true);
   });
   it('has a finite mean light at every epoch, and none before the first stars', async () => {
@@ -216,7 +217,7 @@ describe('groups, search and edits', () => {
     expect(pairs).toBeGreaterThan(0);
   });
   it('finds by wish, by name, and hides or changes by edit', async () => {
-    const at: Address = await sky.pick({ logStars: [10, 11.5], reach: 60 }, HOME), r = sky.recordNow(at, co.ETA_NOW);
+    const at: Address = valueOf(await sky.pick({ logStars: [10, 11.5], reach: 60 }, HOME)), r = sky.recordNow(at, co.ETA_NOW);
     expect(Math.log10(r.galaxy.stars)).toBeGreaterThan(10);
     expect(await sky.locate(r.galaxy.name)).toEqual(at);
     sky.edits([{ id: 'a', at, hide: true }]);

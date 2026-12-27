@@ -4,7 +4,7 @@ import project from '../../../../../src/engine/light/lens/view/project.wgsl?raw'
 import { slideAt, slideOf, SLIDE_STEPS } from '../../../../../src/engine/light/lens/view/slide';
 import { compileBandLut, resolveBandWavelengthsUm } from '../../../../../src/makers/galaxy/spectrum/spectra';
 import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE } from '../../../../../src/makers/galaxy/spectrum/band-table';
-import { makeDefaultObs } from '../../../../../src/session/defaults';
+import { makeDefaultObs } from '../../../../../src/engine/camera/defaults';
 import sed from '../../../../../src/generated/default_sed_v2.json';
 
 const obs = { ...makeDefaultObs(), presentMode: 2 as const, surveyPreset: 'custom_lambda' as const, bandWavelengthsUm: [.65, .55, .45] as [number, number, number] }, s = slideOf(obs), { lut } = compileBandLut(obs);

@@ -173,7 +173,7 @@ function askInto(pool: ChoicePool, world: World, reading: FrameReading, cell: Ce
     const level = names[n]!;
     try {
       const source = world.levels[level];
-      if (!source) throw Error('Register this level');
+      if (!source) { fault(reading, level, cell, 'Register this level'); continue; }
       const rank = pool.rankByLevel.get(level) ?? 0;
       const steady = pool.steadyByRank[rank]!;
       const items = source.here(cell, eye);
@@ -183,7 +183,10 @@ function askInto(pool: ChoicePool, world: World, reading: FrameReading, cell: Ce
           reading.asked++;
           try {
             const { radiusM, distanceM, errorM } = source.size(item, eye);
-            if (!(distanceM >= 0 && radiusM >= 0 && errorM >= 0)) throw Error('Supply non-negative distances in metres');
+            if (!(distanceM >= 0 && radiusM >= 0 && errorM >= 0)) {
+              fault(reading, level, item, 'Supply non-negative distances in metres');
+              continue;
+            }
             pool.add(item, level, rank, steady, distanceM, pixels(radiusM, distanceM, eye), pixels(errorM, distanceM, eye));
           } catch (error) { fault(reading, level, item, error); }
         }
@@ -192,7 +195,10 @@ function askInto(pool: ChoicePool, world: World, reading: FrameReading, cell: Ce
           reading.asked++;
           try {
             const { radiusM, distanceM, errorM } = source.size(item, eye);
-            if (!(distanceM >= 0 && radiusM >= 0 && errorM >= 0)) throw Error('Supply non-negative distances in metres');
+            if (!(distanceM >= 0 && radiusM >= 0 && errorM >= 0)) {
+              fault(reading, level, item, 'Supply non-negative distances in metres');
+              continue;
+            }
             pool.add(item, level, rank, steady, distanceM, pixels(radiusM, distanceM, eye), pixels(errorM, distanceM, eye));
           } catch (error) { fault(reading, level, item, error); }
         }
@@ -232,17 +238,19 @@ export function choose(world: World, reading: FrameReading, roots: PoolSlice, li
           const branches = world.levels[level]!.children(item, reading.eye);
           if (branches.length) {
             const slot = (item as SlottedCell).slot;
+            let repeated: boolean;
             if (slot !== undefined && slot >= 0) {
-              if (!pool.markOpenedSlot(slot, pool.levelRank[parentId]!)) throw Error('A child returned to its parent');
+              repeated = !pool.markOpenedSlot(slot, pool.levelRank[parentId]!);
             } else {
               openedStrings ??= new Map();
               let set = openedStrings.get(level);
               if (!set) openedStrings.set(level, set = new Set());
-              if (set.has(item.address)) throw Error('A child returned to its parent');
+              repeated = set.has(item.address);
               set.add(item.address);
             }
             const childStart = pool.count;
-            askInto(pool, world, reading, item, branches);
+            if (repeated) fault(reading, level, item, 'A child returned to its parent');
+            else askInto(pool, world, reading, item, branches);
             const childCount = pool.count - childStart;
             if (childCount && childCount <= room + 1) {
               room -= childCount - 1;

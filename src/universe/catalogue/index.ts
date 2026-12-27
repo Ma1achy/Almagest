@@ -1,3 +1,5 @@
+import { restoreTiles } from './restore';
+import { attempt, failed, succeeded, type Result } from '../../core/result';
 import { two } from '../det';
 import { blank, pickRows, slice } from './entries';
 export { pickRows } from './entries';
@@ -13,7 +15,7 @@ import { COSMOLOGY, ETA_NOW, etaOf, growth, growth2, radiusOf, snap, zAtAge, zOf
 import { COARSEST, sample, spacing, TIDE } from '../address/field';
 import { squeeze, type PullTile } from '../web/squeeze';
 import { D2_NOW, DEEPEST, hostBytes, lawHosts, LEAST, peakHosts, pathFor, SUBS, type HostTile } from './hosts';
-import { ENTRY_BYTES, KNOTS, TILE, type Address, type Catalogue, type Clock, type Cone, type Cut, type Edit, type FarEntries, type GalaxyRecord, type Haloes, type HaloTile, type LatticeCell, type Pair, type Place, type Vec3, type Wish } from '../interface';
+import { ENTRY_BYTES, KNOTS, TILE, type Address, type RecordFault, type PickFault, type Catalogue, type Clock, type Cone, type Cut, type Edit, type FarEntries, type GalaxyRecord, type Haloes, type HaloTile, type LatticeCell, type Pair, type Place, type Vec3, type Wish } from '../interface';
 import { atLimit as fadeOf } from '../units';
 import { axisOf, beyond, lightAt, packEntry, placeEntry, recordOf, turnOf } from '../time/light';
 import { family, memberAt, momentAt, orbit, type Member, type Moment } from './members';
@@ -415,6 +417,9 @@ export class Sky implements Catalogue {
   recordNow(at: Address, eta: number, follow = false): GalaxyRecord {
     const h = this.hostAt(at);
     if (!h) throw new RangeError('No halo at that address');
+    return this.recordFrom(h, at, eta, follow);
+  }
+  private recordFrom(h: { t: HostTile; i: number }, at: Address, eta: number, follow: boolean): GalaxyRecord {
     const { t, i } = h, e = snap(eta), m = momentOf(e), path = this.pathOf(t, i), q = memberAt(this.nameOf(t, i), path, at.path.slice(1), m, follow);
     if (!q) throw new RangeError('No such member');
     const g = this.edited(recordOf(q, m), t, i, q.slots);
@@ -425,13 +430,19 @@ export class Sky implements Catalogue {
     for (let a = 0; a < 3; a++) { const v = x[a]! + q.at[a]!, w = Math.round(v); cell[a] = w + t.corner[a]!; offset[a] = (v - w) * PC; }
     return { galaxy: g, address: this.addressOf(t, i, q.slots), place: { cell, offset }, velocity: this.speedOf(q, m, this.velocity(t, i, m)), axis: axisOf(q.name), turn: turnOf(q.name), eta: e, ...beyond(g) };
   }
-  async record(at: Address, eta: number, follow = false, origin?: Place) {
-    if (!origin) return this.recordNow(at, eta, follow);
-    const h = this.hostAt(at);
-    if (!h) throw new RangeError('No halo at that address');
-    const emission = this.seen(h.t, h.i, { etaNow: eta, s: 1, origin }, [0, 0, 0]);
-    if (!emission) throw new RangeError('Beyond the light cone');
-    return this.recordNow(at, snapOf(emission), follow);
+  async record(address: Address, etaMpc: number, follow = false, origin?: Place): Promise<Result<GalaxyRecord, RecordFault>> {
+    const unavailable = (cause: unknown) => ({ kind: 'record', address, why: String(cause), message: 'Could not read this galaxy from the catalogue' } as const);
+    const found = attempt(() => this.hostAt(address), unavailable);
+    if (!found.ok) return found;
+    const host = found.value;
+    if (!host) return failed({ kind: 'halo', address, message: 'No halo at that address' });
+    let time = etaMpc;
+    if (origin) {
+      const emission = this.seen(host.t, host.i, { etaNow: etaMpc, s: 1, origin }, [0, 0, 0]);
+      if (!emission) return failed({ kind: 'light-cone', address, origin, etaMpc, message: 'Light from that galaxy has not reached this place yet' });
+      time = snapOf(emission);
+    }
+    return attempt(() => this.recordFrom(host, address, time, follow), unavailable);
   }
   async pair(at: Address, eta = ETA_NOW): Promise<Pair | null> {
     const h = this.hostAt(at);
@@ -478,7 +489,10 @@ export class Sky implements Catalogue {
   sampleAt(k: number) { return this.sky.sampleAt(k, this.seed); }
   mean(cut: Cut, distance?: number) { return this.sky.mean(cut, this.seed, distance); }
 
-  async pick(wish: Wish, near: Place = NOW.origin): Promise<Address> { const a = this.search(wish, near, 1)[0]; if (!a) throw new RangeError('Nothing like that within reach'); return a; }
+  async pick(wish: Wish, near: Place = NOW.origin): Promise<Result<Address, PickFault>> {
+    const address = this.search(wish, near, 1)[0];
+    return address ? succeeded(address) : failed({ kind: 'no match', wish, message: 'Nothing like that within reach' });
+  }
   search(w: Wish, near: Place, many: number): Address[] {
     const eta = snap(w.eta ?? ETA_NOW), m = momentOf(eta), clock: Clock = { etaNow: eta, s: 0, origin: NOW.origin }, reach = w.reach ?? 400, out: Address[] = [], from = mpcOf(near);
     const inside = (v: number, r?: [number, number]) => !r || (v >= r[0] && v <= r[1]);
@@ -539,17 +553,13 @@ export class Sky implements Catalogue {
     return out.buffer;
   }
   load(saved: ArrayBuffer) {
-    const n = new DataView(saved).getUint32(0, true), [version, seed, head] = JSON.parse(new TextDecoder().decode(new Uint8Array(saved, 4, n))) as [number, number, [number, Vec3, number, number, number][]];
-    if (version !== 1 || seed !== this.seed) throw new RangeError('Saved from another universe');
-    let o = 4 + n;
-    const take = <T>(Make: { new(b: ArrayBuffer): T; BYTES_PER_ELEMENT: number }, count: number) => { const b = saved.slice(o, o += count * Make.BYTES_PER_ELEMENT); return new Make(b); };
-    for (const [level, cell, count, top, has] of head) {
-      checkTile(cell, spacing(level));
-      const at = take(Float64Array, 3 * count), box = take(Float64Array, 6), below = has ? take(Float64Array, 48 * SUBS) : undefined, name = take(Uint32Array, 2 * count), pull = take(Float32Array, 3 * count), pull2 = take(Float32Array, 3 * count);
-      const t: HostTile = { level, cell, corner: cell.map(c => c * spacing(level) * TILE) as Vec3, count, at, box, below, name, pull, pull2, logM: take(Float32Array, count), speed: take(Float32Array, count), born: take(Float32Array, count), lattice: take(Int32Array, 3 * count), slot: take(Uint8Array, count), top };
-      const k = `${level}/${cell[0]}/${cell[1]}/${cell[2]}`;
+    const data = restoreTiles(saved, this.seed);
+    if (!data.ok) return data;
+    for (const t of data.value) {
+      const k = t.level + '/' + t.cell.join('/');
       if (!this.tiles.has(k)) { this.tiles.set(k, t); this.hostBytes += hostBytes(t); }
     }
+    return succeeded(undefined);
   }
   cost() { return { bytes: this.hostBytes + this.litBytes + this.web.bytes, tiles: this.web.made, seconds: this.web.seconds }; }
   forget(all = false) { this.last = undefined; this.web.forget(); this.families.clear(); this.litBytes = 0; if (all) { this.tiles.clear(); this.hostBytes = 0; } }

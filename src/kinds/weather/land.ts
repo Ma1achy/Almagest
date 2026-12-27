@@ -1,5 +1,5 @@
-import { CLIMATE_SIDE, broad, large, readAt, type Globe } from '../../engine/worlds/living/globe';
-import type { Planet } from '../../engine/worlds/living/record';
+import { CLIMATE_SIDE, broad, large, readAt, type Globe } from '../../makers/worlds/living/globe';
+import type { Planet } from '../../makers/worlds/living/record';
 
 /** Height m, relief (0 flat to 1 mountains), warmth at sea level K, rain m a year, sand (not kept here: 0), share of land. */
 export const LAND = 6, LAND_WIDE = 1152;

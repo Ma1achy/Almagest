@@ -6,9 +6,9 @@ import { MOVES, SCENES, cameraAt, editAt, find, type Move } from '../../../../sr
 
 describe('result', () => {
   it('goes through JSON, and faults are named by their place', () => {
-    const r = made(); expect(faults(r)).toEqual([]); expect(read(JSON.stringify(r))).toEqual(r);
+    const r = made(); expect(faults(r)).toEqual([]); expect(read(JSON.stringify(r))).toEqual({ ok: true, value: r });
     const bad = made() as any; bad.runs[0].frames.cost.p99 = NaN; bad.chip.state = 'busy'; delete bad.machine.gpu; expect(faults(bad).map(f => f.split(':')[0])).toEqual(['result.machine.gpu', 'result.chip.state', 'result.runs[0].frames.cost.p99']);
-    expect(() => read(JSON.stringify({ ...r, version: 99 }))).toThrow('not a result of version');
+    expect(read(JSON.stringify({ ...r, version: 99 }))).toMatchObject({ ok: false, error: { kind: 'schema', message: expect.stringContaining('not a result of version') } });
   });
   it('knows what may be said, by adapter, pace and company', () => {
     const at = { adapter: 'hardware', chip: 'clean', pace: 'whole' } as const;

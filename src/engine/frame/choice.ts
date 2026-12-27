@@ -10,7 +10,8 @@ import type { DebugOverlayConfig, ProceduralGalaxyParams } from '../../makers/ga
 import type { BodyScene } from '../worlds/scene';
 import type { FlatEdits } from '../debug-picture/rows.gpu';
 import type { BitmapFont, FlatSpace } from '../debug-picture/scene';
-import type { Cell, Item } from '../things/kind';
+import type { Cell } from '../things/kind';
+import type { Item } from '../../makers/records/things';
 import type { AskedJob } from '../jobs/queue';
 import type { Chosen } from '../things';
 import type { TreePicture } from '../volume/scene/look';
@@ -91,6 +92,6 @@ export interface Opening {
   frames: FlightFrames;
   catalogueMs: { record: number };
 }
-export type BareMessage = BareAnswer | { opened: Opening } | { wake: true; news?: unknown; behind?: boolean };
+export type BareMessage = BareAnswer | { refused: string } | { opened: Opening } | { wake: true; news?: unknown; behind?: boolean };
 export interface BareParts { font: BitmapFont; worker(): Worker; learn(news: unknown): void;
     buffers?(): Record<string, unknown> }

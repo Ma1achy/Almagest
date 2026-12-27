@@ -1,5 +1,5 @@
 import type { BareRenderer } from '../../engine/frame/render.gpu';
-import { GLYPHS } from '../../ui/drawing/dots';
+import { GLYPHS } from '../../core/drawing/dots';
 
 export function pictureMode(query: URLSearchParams) {
   return { uncapped: query.get('uncapped') === '1', font: GLYPHS };

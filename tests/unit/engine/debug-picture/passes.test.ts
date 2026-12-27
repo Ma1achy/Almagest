@@ -1,8 +1,9 @@
+import { valueOf } from '../../names/value';
 import { afterEach, expect, it, vi } from 'vitest';
 import { defaultCamera } from '../../../../src/core/camera/state';
 import { FlatHost, FlatScene } from '../../../../src/engine/debug-picture/pass.gpu';
 import { SCREEN } from '../../../../src/engine/debug-picture/scene';
-import { GLYPHS } from '../../../../src/ui/drawing/dots';
+import { GLYPHS } from '../../../../src/core/drawing/dots';
 import { flightFrames } from '../../../../src/universe/time/scene-frames';
 import { simulated } from '../../session/device';
 
@@ -28,7 +29,7 @@ it('keeps colour and depth across twelve catalogue passes and sums only the meas
     if (desc.label === 'Flat readback') buffer.getMappedRange = () => stamps.buffer;
     return buffer;
   });
-  const host = await FlatHost.create(device, canvas);
+  const host = valueOf(await FlatHost.create(device, canvas));
   const scene = new FlatScene(GLYPHS), frames = flightFrames(1), camera = defaultCamera();
   const frame = scene.space(frames.scene);
   scene.triangle(frame, [0,0,0], [1,0,0], [1,1,0], 0xffffffff);
@@ -73,7 +74,7 @@ it('keeps colour and depth across twelve catalogue passes and sums only the meas
 
 it('splits across worker deliveries and preserves every mark in order without timestamps', async () => {
   const { device, canvas, encoder, draw, write } = simulated();
-  const host = await FlatHost.create(device, canvas), scene = new FlatScene();
+  const host = valueOf(await FlatHost.create(device, canvas)), scene = new FlatScene();
   const stride = scene.marks.stride;
   const rows = new Uint32Array(500_002 * stride);
   rows[499_999 * stride] = 41;
@@ -86,5 +87,25 @@ it('splits across worker deliveries and preserves every mark in order without ti
   expect(draw.mock.calls).toEqual([[4, 499_999], [4, 1], [4, 2]]);
   expect(encoder.beginRenderPass).toHaveBeenCalledTimes(2);
   expect(encoder.resolveQuerySet).not.toHaveBeenCalled();
+  host.destroy();
+});
+
+it('refuses a missing canvas and keeps the previous picture when the rows exceed device limits', async () => {
+  const { workerFaults } = await import('../../../../src/core/spawn');
+  const { device, canvas, write } = simulated();
+  const missing = { getContext: () => null } as unknown as HTMLCanvasElement;
+  expect(await FlatHost.create(device, missing)).toMatchObject({ ok: false, error: { kind: 'canvas' } });
+  const host = valueOf(await FlatHost.create(device, canvas));
+  const scene = new FlatScene(), frames = flightFrames(1), camera = defaultCamera();
+  scene.space(frames.scene);
+  const frame = { scene, frames, camera, force: true };
+  const limit = device.limits.maxStorageBufferBindingSize;
+  Object.assign(device.limits, { maxStorageBufferBindingSize: 1 });
+  write.mockClear();
+  expect(host.prepare(frame)).toBe(false);
+  expect(write).not.toHaveBeenCalled();
+  expect(workerFaults.some(text => text.includes('to fit this device'))).toBe(true);
+  Object.assign(device.limits, { maxStorageBufferBindingSize: limit });
+  expect(host.prepare(frame)).toBe(true);
   host.destroy();
 });

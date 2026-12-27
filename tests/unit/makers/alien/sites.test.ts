@@ -3,13 +3,13 @@ import '../../../../src/makers/alien/ossar/code';
 import { expect, it } from 'vitest';
 import { alienGlobe, globeLevel } from '../../../../src/makers/alien/places/globe';
 import { ALIENS, alienSoon, type AlienId } from '../../../../src/makers/alien/places/index';
-import { alienBall, firstSite, planetOf } from '../../../../src/makers/alien/places/worlds';
-import { AGE_CASTS, ELSE_CASTS, ageWorld, type AgeCast } from '../../../../src/makers/fauna/cast/worlds';
+import { alienBall, firstSite, planetOf } from '../../../../src/ui/search/alien-worlds';
+import { AGE_CASTS, ELSE_CASTS, ageWorld, type AgeCast } from '../../../../src/ui/search/cast-worlds';
 import { livingPlace, type LivingId } from '../../../../src/makers/flora/sites/all';
 import { broadAt, deepAt, reachOf, type Maker } from '../../../../src/makers/ground/makers';
 import { gasScaleM } from '../../../../src/core/matter/gas-scale';
 import { direction, faceOf, texelM } from '../../../../src/core/math/cube';
-import { groundHeight, world, type Land } from '../../../../src/kinds/planet/land/ground/relief';
+import { groundHeight, world, type Land } from '../../../../src/makers/worlds/land/ground/relief';
 import type { Vector3 } from '../../../../src/core/light/sunlight';
 import type { Sphere } from '../../../../src/engine/worlds/scene';
 

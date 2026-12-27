@@ -18,8 +18,11 @@ it('says the failure of work that nobody waits for, once, and nothing of work th
   expect(workerFaults).toHaveLength(1); expect(workerFaults[0]).toContain('The test\'s work failed\nError: no room');
 });
 it('lets an error after a wait inside a worker out as an error', async () => {
+  const report = vi.fn(), cause = new Error('late');
+  vi.stubGlobal('reportError', report);
   vi.useFakeTimers();
-  answering(async () => { await Promise.resolve(); throw new Error('late'); })({});
-  await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
-  expect(() => vi.runAllTimers()).toThrow('late');
+  answering(async () => { await Promise.resolve(); throw cause; })({});
+  await Promise.resolve(); await Promise.resolve();
+  expect(report).toHaveBeenCalledExactlyOnceWith(cause);
+  expect(vi.getTimerCount()).toBe(0);
 });

@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { defaultCamera } from '../../../../src/core/camera/state';
-import { makeDefaultObs, ensureParamDefaults } from '../../../../src/session/defaults';
+import { makeDefaultObs, ensureParamDefaults } from '../../../../src/engine/camera/defaults';
 import { HOME, Universe, type Host } from '../../../../src/session/universe';
 import { PRESETS } from '../../../../src/makers/galaxy/presets/galaxies';
 import type { ProceduralGalaxyParams } from '../../../../src/makers/galaxy/types';

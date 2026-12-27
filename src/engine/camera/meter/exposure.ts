@@ -1,5 +1,5 @@
 import type {PhysicalCameraConfig} from '../optics';
-import type {ObsState} from '../../../makers/galaxy/types';
+import type { ObsState } from '../../../makers/galaxy/obs';
 
 // source: STScI ACS/WFC3 IHB, JWST NIRCam/MIRI, Spitzer IRAC, ARRI ALEXA 65 (s)
 export function exposureLimits(c: PhysicalCameraConfig) {

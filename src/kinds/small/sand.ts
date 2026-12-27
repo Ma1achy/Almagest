@@ -2,11 +2,13 @@
  * A bed of sand, one geometry down to the last nanometres (draw/grain.h and draw/sand.cpp of cloud/inner-zoom, line by line). Every grain is a function of its cell and the bed's seed; a bed is
  * a seed and shares of minerals, so any beach has one (bed.ts). um, from the address: the top of one clear quartz grain near the middle.
  */
+import { direction, faceOf } from '../../core/math/cube';
+import type { Bed } from '../../makers/made/small/ladder';
+import type { SmallThing } from '../../makers/made/small/thing';
 import { hash } from './noise';
 import { add, ball, basis, cross, dot, fbm, len, noise, scale, smax, smooth, turn, u01, unit, type Vector3 } from './view/z';
 
 const { abs, atan, ceil, cos, exp, floor, log, max, min, PI, sin, sqrt } = Math;
-export interface Bed { seed: number; share: readonly [number, number, number, number, number, number] }
 export const OLD_BED: Bed = { seed: 11, share: [0.8, 0.09, 0.045, 0.03, 0.025, 0.01] };
 const QUARTZ = 0, SHELL = 3;
 const CELL = 400, GRID = 220, PLANES = 13;
@@ -188,4 +190,25 @@ export function heights(s: Sand, W: number, H: number, cx = 0, cy = 0, only?: re
   const w = sight(s, W), g = grain(s, s.target), px = w.px, at = (x: number, y: number) => { const q = add(scale(w.right, cx + (x + 0.5 - W * 0.5) * px), w.up, cy + (H * 0.5 - y - 0.5) * px); let m = 0; for (let i = 0; i < 14; i++) m -= lim(solid(g, add(q, w.back, m), px, s.axis), -0.3 * s.field, 0.3 * s.field); return m * 1e3; };
   if (only) return Float64Array.from(only, ([x, y]) => at(x, y));
   return Float64Array.from({ length: W * H }, (_, i) => at(i % W, Math.floor(i / W)));
+}
+
+type V3 = readonly [number, number, number];
+const unitV3 = (v: V3): Vector3 => { const l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; };
+export function sandAt(on: string, up: V3, bed: Bed = OLD_BED, aboveM = 0): SmallThing {
+  const u = unitV3(up), e = unit(cross(abs(u[2]) < 0.95 ? [0, 0, 1] : [1, 0, 0], u)), n = cross(u, e), w = sight({ axis: goal(bed).axis, field: 1 }, 1, { film: true });
+  const at = (v: readonly number[]): V3 => [e[0] * v[0]! + n[0] * v[1]! + u[0] * v[2]!, e[1] * v[0]! + n[1] * v[1]! + u[1] * v[2]!, e[2] * v[0]! + n[2] * v[1]! + u[2] * v[2]!];
+  return { id: 'sand', on, up, aboveM, front: at(w.back), top: at(w.up), bed };
+}
+const netOf = (radiusM: number) => 2 ** Math.round(Math.log2(2 * radiusM / 0.25));
+const seedOf = (seed: number, face: number, i: number, j: number) => hash(seed, face, i, j, 41) >>> 1;
+export function sandIn(on: string, land: { seed: number }, radiusM: number, up: V3, bed: (seed: number) => Bed | null): SmallThing | null {
+  const n = netOf(radiusM), { face, u, v } = faceOf(unitV3(up)), i = min(n - 1, floor((u + 1) / 2 * n)), j = min(n - 1, floor((v + 1) / 2 * n)), made = bed(seedOf(land.seed, face, i, j));
+  return made && sandNamed(on, land, radiusM, `sand@${[face, i, j, ...made.share.map(x => Math.round(1e3 * x))].join('.')}`);
+}
+export function sandNamed(on: string, land: { seed: number }, radiusM: number, name: string): SmallThing | null {
+  const p = /^sand@(\d+(?:\.\d+){8})$/.exec(name)?.[1]!.split('.').map(Number); if (!p) return null;
+  const face = p[0]!, i = p[1]!, j = p[2]!, n = netOf(radiusM), s = p.slice(3);
+  if (face > 5 || i >= n || j >= n || s.reduce((a, x) => a + x, 0) !== 1000 || !s[0]) return null;
+  const share: Bed['share'] = [s[0]! / 1e3, s[1]! / 1e3, s[2]! / 1e3, s[3]! / 1e3, s[4]! / 1e3, s[5]! / 1e3];
+  return { ...sandAt(on, direction(face, 2 * (i + 0.5) / n - 1, 2 * (j + 0.5) / n - 1), { seed: seedOf(land.seed, face, i, j), share }), name };
 }

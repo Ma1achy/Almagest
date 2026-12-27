@@ -1,4 +1,4 @@
-import { local, read, write } from './recovery';
+import { type Store, read, write } from './records';
 
 const LOSSES_KEY = 'almagest.gpu.losses';
 const KEPT = 5;
@@ -14,25 +14,30 @@ export interface Loss extends Shown {
   reason: string; message: string; build: string;
   tier: number; liveBytes: number;
   sent: Sent | null;
-    asked?: Part[];
+  asked?: Part[];
 }
 
 export const plain = (text: string) => text.replace(/\b(?:https?|file|blob|data):[^\s)'"]+/g, '<address>').replace(/(?:[A-Z]:\\|\/(?:Users|home)\/)[^\s)'"]+/gi, '<path>').slice(0, 1500);
 
 const unasked = (l: Loss) => l.reason !== 'destroyed';
-const whole = (l: Loss | null) => !!l && Number.isFinite(l.at) && Array.isArray(l.parts);
+const parts = (v: unknown) => Array.isArray(v) && v.every(p => typeof p === 'string' && Object.hasOwn(PLAIN, p));
+const whole = (l: Loss | null) => !!l && [l.at, l.width, l.height, l.tier, l.liveBytes].every(Number.isFinite) &&
+  [l.message, l.build, l.scene, l.reason].every(s => typeof s === 'string') && parts(l.parts) &&
+  (l.asked === undefined || parts(l.asked)) && (l.sent === null || !!l.sent && typeof l.sent.kind === 'string' &&
+    typeof l.sent.joined === 'boolean' && Array.isArray(l.sent.passes) && l.sent.passes.every(p => typeof p === 'string'));
 
 export class Losses {
   private own: Loss[] = [];
-  constructor(private readonly store = local()) {}
+  private unsaved = false;
+  constructor(private readonly store: Store | null) {}
 
-  all(): Loss[] { const kept = read<Loss[]>(this.store, LOSSES_KEY); return Array.isArray(kept) ? kept.filter(whole) : this.own; }
+  all(): Loss[] { return this.unsaved ? this.own : read(this.store, LOSSES_KEY, (v): v is Loss[] => Array.isArray(v) && v.every(whole)) ?? this.own; }
   keep(loss: Loss): void { this.put([...this.all(), { ...loss, message: plain(loss.message || '').slice(0, 300) }].slice(-KEPT)); }
-  private put(all: Loss[]): void { this.own = all; write(this.store, LOSSES_KEY, all); }
+  private put(all: Loss[]): void { this.own = all; this.unsaved = !write(this.store, LOSSES_KEY, all); }
 
   private deaths(): Loss[] { return this.all().filter(unasked).filter((l, i, all) => !all[i + 1] || all[i + 1]!.at - l.at >= SAME_MS); }
 
-  rest(now = Date.now()): number {
+  rest(now: number): number {
     const near = this.deaths().filter(l => l.at <= now && now - l.at < REST_MS);
     const first = near.at(-2);
     return first && near.at(-1)!.at - first.at < PAIR_MS ? first.at + REST_MS - now : 0;
@@ -41,7 +46,7 @@ export class Losses {
     const all = this.deaths(), last = all.pop();
     return last ? last.parts.filter(p => all.some(l => last.at - l.at < BLAME_MS && l.parts.includes(p))) : [];
   }
-  stillOut(now = Date.now()): Part[] {
+  stillOut(now: number): Part[] {
     const last = this.deaths().at(-1);
     return last && now - last.at < BLAME_MS ? this.blamed().filter(p => !last.asked?.includes(p)) : [];
   }

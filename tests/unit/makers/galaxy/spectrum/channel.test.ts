@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BAND_LUT_HEADER_VEC4S as H, BAND_LUT_N_AGE as A, BAND_LUT_N_STAR as N, SURVEY_PRESETS, channelExposure, channelGrainOptics, channelNotes, compileBandLut, hydrogenLineFlux,
 } from '../../../../../src/makers/galaxy/spectrum/spectra';
-import type { ObsState } from '../../../../../src/makers/galaxy/types';
+import type { ObsState } from '../../../../../src/makers/galaxy/obs';
 import { grainK } from '../../../../../src/makers/galaxy/physics/dust/grain';
 import { nuOfUm, umOfNu } from '../../../../../src/core/light/spectrum-domain';
 import { freeFreeEmissivity } from '../../../../../src/makers/galaxy/physics/spectrum/freefree';

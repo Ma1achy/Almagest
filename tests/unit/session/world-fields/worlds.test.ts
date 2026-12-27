@@ -1,14 +1,15 @@
+import { valueOf } from '../../names/value';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { CELLS, direction, nodeAt } from '../../../../src/core/math/cube';
 import type { Vector3 } from '../../../../src/core/light/sunlight';
 import { FlatScene } from '../../../../src/engine/debug-picture/scene';
 import { worldFor } from '../../../../src/engine/fields/near';
-import { surfaceOf } from '../../../../src/engine/worlds/system/index';
+import { surfaceOf } from '../../../../src/session/star-systems/scene';
 import { gasAt } from '../../../../src/kinds/planet/giants/profile';
-import { crustCause } from '../../../../src/engine/worlds/living/crust';
-import { WORLDS, type Planet } from '../../../../src/engine/worlds/living/record';
+import { crustCause } from '../../../../src/makers/worlds/living/crust';
+import { WORLDS, type Planet } from '../../../../src/makers/worlds/living/record';
 import { sampleGasPatch, samplePatch, type Patch } from '../../../../src/kinds/planet/land/ground/patch';
-import type { Land, World } from '../../../../src/kinds/planet/land/ground/relief';
+import type { Land, World } from '../../../../src/makers/worlds/land/ground/relief';
 import { drawCausePanel, formatCauseLines } from '../../../../src/session/inquiry/cause-panel';
 import { causeChainAt } from '../../../../src/session/inquiry/causes';
 import * as draw from '../../../../src/session/field/draw';
@@ -18,13 +19,13 @@ import { SIDE } from '../../../../src/session/things/ground';
 import { faceOf } from '../../../../src/core/math/cube';
 import { defaultCamera } from '../../../../src/core/camera/state';
 import { fieldsWith, groundOfCell } from '../../../../src/engine/fields/near';
-import { causeLevel } from '../../../../src/kinds/planet/living/ground/causes';
+import { causeLevel } from '../../../../src/makers/worlds/living/ground/causes';
 import { growthOf } from '../../../../src/makers/flora/sites/grown';
 import { fieldOf, readField } from '../../../../src/search/fields';
 import { fieldPage } from '../../../../src/search/field/page';
 import { fieldSite, type FieldHost } from '../../../../src/search/field/site';
 import { sceneFrame } from '../../../../src/universe/time/scene-frames';
-import { GLYPHS } from '../../../../src/ui/drawing/dots';
+import { GLYPHS } from '../../../../src/core/drawing/dots';
 import { makeSystem } from '../../../../src/universe/systems/make';
 import { AU, EARTH_KG, EARTH_M, type Body, type StarSystem } from '../../../../src/universe/systems/record';
 
@@ -106,7 +107,7 @@ function hostOf(system: StarSystem, body: Body, world?: World, planet?: Planet, 
 }
 
 function drawn(host: FieldHost, id: string, depthBar?: number) {
-  const pages = [0, 1, 2, 3, 4, 5].map(face => fieldPage(host, id, { side: SIDE + 1, face, centre: { depthBar } }));
+  const pages = [0, 1, 2, 3, 4, 5].map(face => valueOf(fieldPage(host, id, { side: SIDE + 1, face, centre: { depthBar } })));
   const scale = new FieldScale(), scene = new FlatScene(GLYPHS), frame = scene.space(sceneFrame(1));
   const pointer = new FieldPointer(defaultCamera(640, 480), { scene: sceneFrame(1), known: [] } as never, 0n);
   for (const page of pages) scale.add(page);

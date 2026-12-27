@@ -1,7 +1,7 @@
 import type { Vector3 } from '../../../core/light/sunlight';
 import { add, dot, scale, unit } from '../../../makers/land/noise';
-import { CLIMATE_SIDE, LAKE, REACH, cellOf, lapse, readAt } from '../../../engine/worlds/living/globe';
-import { wet } from '../../../engine/worlds/living/record';
+import { CLIMATE_SIDE, LAKE, REACH, cellOf, lapse, readAt } from '../../../makers/worlds/living/globe';
+import { wet } from '../../../makers/worlds/living/record';
 import { derived } from './derived';
 import { FINE } from './ground';
 import { addMaps, type Course, type Known, type WorldMap } from './record';

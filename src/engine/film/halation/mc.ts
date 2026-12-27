@@ -1,5 +1,6 @@
+import { broken } from '../../../core/result';
 import catalogue from '../../../../data/parts/catalogue.json';
-import {sample, type Medium} from '../device';
+import {sample, type Medium} from '../../../makers/galaxy/spectrum/film-device';
 
 export const bands = [365,390,415,440,460,480,500,520,540,555,570,580,589,596,605,620,635,650,670,695,720,760,810,870];
 export const bins = 1501; // 2 µm centres, last cell includes overflow
@@ -13,7 +14,7 @@ export const legacyStocks = ['portra','portra_800','portra_160','ektar','gold_20
 export function support(stock:Medium,era:SupportEra='current') {
   const base = stock.base!;
   const od = stock.params.backingOD!;
-  if (!(od>=0 && Number.isFinite(od))) throw Error('Invalid backing density');
+  if (!(od>=0 && Number.isFinite(od))) broken('Invalid backing density');
   const acetate=stock.id==='cinestill' || (era==='2016' && legacyStocks.includes(stock.id));
   return {od, n:acetate ? 1.485 : base.index, um:acetate ? 127 : 1000*base.mm, reverse:stock.halation?.order==='base-first'};
 }

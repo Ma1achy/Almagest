@@ -1,4 +1,4 @@
-import type { Table } from '../../src/engine/memory/table';
+import type { Table } from '../../src/core/memory/table';
 import { GasParams } from '../../src/makers/galaxy/physics/dust/gas/rows';
 import { BodyRows, CapRows, CraftRows, PieceRows } from '../../src/kinds/nebula/crafted/gpu';
 import { HiiRows, ShellRows, VtBandRows, VtEyeRows, VtFrameRows, VtGasBlock, VtPartRows, VtSysRows } from '../../src/engine/volume/layout';

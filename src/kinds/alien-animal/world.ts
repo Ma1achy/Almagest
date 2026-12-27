@@ -3,8 +3,8 @@ import { drop } from '../../makers/alien/wild-worlds/land.ts';
 import { alienScene } from '../../makers/alien/places';
 import { bodyWarmth } from '../../makers/alien/life/warm';
 import { madeCell } from '../../engine/things/made-land';
-import { placedCasts } from '../../makers/fauna/cast/placed';
-import { after, animalAt, animalKind, sizeTurn } from '../../makers/fauna/kind';
+import { placedCasts } from '../../engine/life/fauna/cast-placed';
+import { after, animalAt, animalKind, sizeTurn } from '../../engine/life/fauna/kind';
 
 const casts = placedCasts(true);
 export const alienAnimal = animalKind('alien-animal', {

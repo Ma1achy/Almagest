@@ -1,8 +1,8 @@
 import { onSite, type KindScene } from '../../engine/things/scene';
 import { CASTS } from '../../makers/fauna/cast/casts';
 import { seaPlaces, type OfSea } from '../../makers/fauna/cast/index';
-import { castScene } from '../../makers/fauna/cast/scenes';
-import { animalAt, sizeTurn, type Animal, type Part } from '../../makers/fauna/kind';
+import { castScene } from '../../engine/life/fauna/cast-scenes';
+import { animalAt, sizeTurn, type Animal, type Part } from '../../engine/life/fauna/kind';
 import { REEF } from '../../makers/fauna/reef/index';
 
 // source: cloud/dinosaurs

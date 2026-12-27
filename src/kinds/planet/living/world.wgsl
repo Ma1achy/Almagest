@@ -24,7 +24,7 @@ struct Living {
 @group(2) @binding(2) var t_weather: texture_2d_array<f32>;   // longitude by sine of latitude. 0: heaped, layered, high cloud, sea ice. 1: warmth over 400 K, rain over 8 m, wind over 40 m/s, -
 @group(2) @binding(4) var t_cloud: texture_2d_array<f32>;
 @group(2) @binding(5) var t_cloud_place: texture_2d<u32>;
-// Rows of substances (kinds/planet/land/ground/relief.ts listOf; tests/unit/body-rows.test.ts holds them to it).
+// Rows of substances (makers/worlds/land/ground/relief.ts listOf; tests/unit/body-rows.test.ts holds them to it).
 const SOIL_SANDSTONE = 1u;
 const SOIL_STAINED = 3u;
 const SOIL_LEAVES = 6u;

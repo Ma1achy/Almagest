@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cameraEye, cameraFocalPx, enterFlyFromOrbit, type CameraState } from '../../../../src/core/camera/state';
 import { filmCamera } from '../../../../src/engine/film/camera';
-import { filmDevice, presetDocuments, type FilmId } from '../../../../src/engine/film/device';
+import { filmDevice, presetDocuments, type FilmId } from '../../../../src/makers/galaxy/spectrum/film-device';
 import type { Device } from '../../../../src/engine/camera/graph/observe';
 import { choices } from '../../../../src/ui/device-picker';
 import { currentGraph, stageFor } from '../../../../src/engine/camera/graph/observe';

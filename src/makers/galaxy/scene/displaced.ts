@@ -2,7 +2,7 @@
  * Galaxies whose gas, or gas and stars, stand away from a flat disc: a ring a passing galaxy sent outwards (Cartwheel), a second
  * disc at a tilt (polar ring), gas swept off by the wind of a cluster (jellyfish). Each is an ordinary galaxy of the one model and
  * a map that takes its disc to where it is now, as in a merger. No kind has gas, dust, stars or shaders of its own: the map is
- * read forward by engine/volume/carried.ts, and the points go through it like every other placed point.
+ * read forward by makers/galaxy/scene/carried.ts, and the points go through it like every other placed point.
  *
  * Maps are closed forms in time, so any moment can be asked for. Canonical units (disc scale length .55), Myr, km/s.
  */
@@ -10,7 +10,7 @@ import type { ProceduralGalaxyParams } from '../types';
 import type { VtPlace } from './placement';
 import { SCENE_RD } from '../../../core/math/dynamics-units';
 import { randF32 } from '../../../core/random/rng';
-import { STREAM_PHOTO_VARIATION } from '../../../core/stream/names';
+import { STREAM_PHOTO_VARIATION } from '../../../universe/stream/names';
 import type { DeformationMap, MapSample, RelaxRole, Vec3 } from './deformation';
 
 const KPC_PER_KMS_MYR = 1.0227e-3;

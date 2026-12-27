@@ -1,7 +1,7 @@
-import type { Made } from '../../../engine/things/kind';
+import type { Made } from '../../records/things';
 import { OLD_MAT, packOld } from '../../craft/laid/dress/pass';
-import { substance } from '../../../engine/matter/surface/substances';
-import { packNormal } from '../../../engine/surface/ball';
+import { substance } from '../../stuffs/substances';
+import { packNormal } from '../../../core/math/normal';
 import { type Form, formed } from '../beasts/form';
 import { stagedBeast } from '../../alien/beasts/stages';
 import type { Home } from '../../alien/life-core/genome';

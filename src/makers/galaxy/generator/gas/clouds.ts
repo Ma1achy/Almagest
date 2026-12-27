@@ -1,6 +1,6 @@
 // source: commit f69cebb74
 import { randF32 } from '../../../../core/random/rng';
-import { STREAM_PHOTO_DUST } from '../../../../core/stream/names';
+import { STREAM_PHOTO_DUST } from '../../../../universe/stream/names';
 import { smoothstep01 } from '../../subsystems/galaxy-field';
 import { params as p } from '../params';
 import { G } from '../../../../core/math/dynamics-units';

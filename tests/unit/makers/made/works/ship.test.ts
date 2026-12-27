@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { shipAsk, stationAsk } from '../../../../../src/makers/craft/asked';
+import { shipAsk, stationAsk } from '../../../../../src/session/worlds/craft-asked';
 import { shapesOf, turnsOf } from '../../../../../src/makers/made/core';
 import { PICTURES } from '../../../../../src/makers/made/pictures';
 import { fixedOf, madeItems } from '../../../../../src/makers/made/things';
@@ -9,8 +9,8 @@ import { stationNow, stationOf } from '../../../../../src/kinds/space-station/wo
 import { work } from '../../../../../src/kinds/space-ship/work';
 import { onSite } from '../../../../../src/engine/things/scene';
 import { livingSphere } from '../../../../../src/engine/worlds/scene';
-import { WORLDS } from '../../../../../src/engine/worlds/living/record';
-import { PICTURED, madeStage } from '../../../../../src/makers/made/stage';
+import { WORLDS } from '../../../../../src/makers/worlds/living/record';
+import { PICTURED, madeStage } from '../../../../../src/session/worlds/made-stage';
 import { SECOND } from '../../../../../src/universe/time/clock';
 
 const line = (n: string) => PICTURES.find(p => p[0] === n)![1], count = (l: string) => shapesOf(l).reduce((a, s) => a + s.triangles, 0), wide = (l: string) => { const s = shapesOf(l); return Math.max(...s.map(q => Math.hypot(...q.high.map((x, i) => x - q.low[i]!)))); };

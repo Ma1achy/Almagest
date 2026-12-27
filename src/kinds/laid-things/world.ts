@@ -2,11 +2,12 @@
 import { cragPlace } from '../../makers/land/crags/place';
 import { CRAG_MAKER, meshOf, THING, things, type CragPlace } from '../../makers/land/crags/index';
 import { facesOf } from '../../engine/solid/bodies';
-import { worldKind, type Item, type Made, type PieceGroup } from '../../engine/things/kind';
+import { worldKind } from '../../engine/things/kind';
+import type { Item, Made, PieceGroup } from '../../makers/records/things';
 import type { Vector3 } from '../../core/matter/types';
-import { packNormal } from '../../engine/surface/ball';
+import { packNormal } from '../../core/math/normal';
 import { faceOf } from '../../core/math/cube';
-import { siteOf, TURN, there } from '../../engine/things/site-place';
+import { siteOf, TURN, there } from '../../makers/worlds/site-place';
 
 export interface Lot { place: CragPlace; mesh: number; leaf: boolean; low: Vector3; high: Vector3; sent: Vector3; longM: number; seenM: number; reachM: number }
 export interface Copy { a: readonly number[]; b: readonly number[]; c: readonly number[]; tint: readonly number[] }

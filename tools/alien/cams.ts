@@ -1,7 +1,7 @@
 import { isCousin } from '../../src/makers/alien/places/cousins';
 import { isOther } from '../../src/makers/alien/life/others';
 import { type AlienId, OF_HOLM, alienScene, isWild } from '../../src/makers/alien/places';
-import { ALIEN_SYSTEMS } from '../../src/makers/alien/systems';
+import { ALIEN_SYSTEMS } from '../../src/ui/search/alien-systems';
 import { PLACES } from '../../src/makers/alien/wild-worlds/places.ts';
 import { type TableView, tableCamera } from '../../src/makers/alien/sky/isles';
 

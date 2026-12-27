@@ -1,5 +1,6 @@
-import type { ThingId } from './ladder';
-import { type SmallThing, sandAt } from './thing';
+import type { ThingId } from '../../makers/made/small/ladder';
+import type { SmallThing } from '../../makers/made/small/thing';
+import { sandAt } from './sand';
 
 type V3 = readonly [number, number, number];
 const UP: V3 = [-0.1505, -0.962, -0.2277], unit = (v: V3): V3 => { const l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; };

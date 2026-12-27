@@ -1,3 +1,5 @@
+import { succeeded, type Result } from '../../core/result';
+import { profileMs } from '../../core/profile';
 import type { CameraState, FlightFrames } from '../../core/camera/state';
 import type { FlatScene } from '../debug-picture/scene';
 
@@ -21,9 +23,10 @@ export interface Host<F> {
   readonly chipMs: number | null;
 }
 
+type HostFault = { kind: 'canvas' | 'setup'; message: string; cause?: unknown };
 export interface Guest<F> {
   name: HostName;
-  load(): Promise<Host<F>>;
+  load(): Promise<Result<Host<F>, HostFault>>;
 }
 
 export class Hosts<F> {
@@ -36,36 +39,39 @@ export class Hosts<F> {
     this.readings.push({ name: host.name, prepareMs: 0, drawMs: 0, bytes: 0, chipMs: null });
   }
 
-  async open(guests: readonly Guest<F>[], enabled: ReadonlySet<HostName>) {
+  async open(guests: readonly Guest<F>[], enabled: ReadonlySet<HostName>): Promise<Result<void, HostFault>> {
     this.destroy();
     const generation = this.generation;
+    let opened = false;
     try {
       for (const guest of guests) {
         if (!enabled.has(guest.name)) continue;
-        const host = await guest.load();
-        if (generation !== this.generation) { host.destroy(); return; }
-        this.add(host);
+        const loaded = await guest.load();
+        if (!loaded.ok) return loaded;
+        if (generation !== this.generation) { loaded.value.destroy(); return succeeded(undefined); }
+        this.add(loaded.value);
       }
-    } catch (error) {
-      if (generation === this.generation) this.destroy();
-      throw error;
+      opened = true;
+      return succeeded(undefined);
+    } finally {
+      if (!opened && generation === this.generation) this.destroy();
     }
   }
 
   prepare(frame: F) {
     for (let i = 0; i < this.active.length; i++) {
-      const part = this.active[i]!, start = performance.now();
+      const part = this.active[i]!, start = profileMs();
       part.ready = part.host.prepare(frame);
-      this.readings[i]!.prepareMs = performance.now() - start;
+      this.readings[i]!.prepareMs = profileMs() - start;
     }
   }
 
   draw(frame: F) {
     let drawn = false;
     for (let i = 0; i < this.active.length; i++) {
-      const { host, ready } = this.active[i]!, reading = this.readings[i]!, start = performance.now();
+      const { host, ready } = this.active[i]!, reading = this.readings[i]!, start = profileMs();
       if (ready && host.draw(frame)) drawn = true;
-      reading.drawMs = ready ? performance.now() - start : 0;
+      reading.drawMs = ready ? profileMs() - start : 0;
       reading.bytes = host.bytes;
       reading.chipMs = host.chipMs;
     }

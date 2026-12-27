@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 import { expect, it } from 'vitest';
 import { defaultCamera } from '../../../../src/core/camera/state';
 import { FlatHost, FlatScene } from '../../../../src/engine/debug-picture/pass.gpu';
@@ -7,7 +8,7 @@ import { simulated } from '../../session/device';
 it('splits a catalogue at the binding limit and draws only delivered rows, without replacing the marks', async () => {
   const { canvas, device, draw, write } = simulated();
   Object.assign(device.limits, { maxStorageBufferBindingSize: 96 });
-  const host = await FlatHost.create(device, canvas);
+  const host = valueOf(await FlatHost.create(device, canvas));
   host.webMarks.add(new Uint32Array(60), 12);
   const scene = new FlatScene(), frames = flightFrames(1);
   scene.space(frames.scene);

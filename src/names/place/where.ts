@@ -1,13 +1,12 @@
+import { unhandled } from '../../core/result';
 import { keyOf } from '../../universe/rows';
 import type { Address } from '../../universe/interface';
-import { isPlace, type StarPlace } from '../../universe/address/index';
+import { isPlace, type GalaxyAt, type StarPlace } from '../../universe/address/index';
 import { BORN } from '../../universe/systems/stars/remnant';
 import { SUN_M, type Body } from '../../universe/systems/record';
 import type { StarKind } from '../../search/ask';
 
 export type Vector3 = [number, number, number];
-export interface SceneAt { scene: string; seed: number }
-export type GalaxyAt = Address | SceneAt;
 export interface StarAt { elements?: import('../../universe/elements').Inventory; seed: number; at: Vector3;   light: number; /** Gyr */ age: number; metals: number;
     crowd?: number;   dead?: number;   in?: StarPlace }
 export interface Where {
@@ -33,7 +32,8 @@ export function worldKind(b: Pick<Body, 'kind' | 'make' | 'warmth'>): WorldKind 
     case 'sea': return 'ocean world';
     case 'ice': return 'ice world';
     case 'cloud': return 'cloud world';
-    default: return b.warmth > 1000 ? 'lava world' : 'rock world';
+    case 'rock': case 'soot': case 'hole': case 'star': return b.warmth > 1000 ? 'lava world' : 'rock world';
+    default: return unhandled(b.make);
   }
 }
 export const starKind = (b: Pick<Body, 'temperature' | 'radius' | 'gone'>): StarKind => b.gone ? b.gone.kind : b.radius > 6 * SUN_M && b.temperature < 7000 ? 'giant star' : b.temperature < 3900 ? 'red dwarf' : b.temperature < 7300 ? 'sunlike star' : b.temperature < 10000 ? 'white star' : 'blue star';

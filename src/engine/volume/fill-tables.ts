@@ -1,15 +1,13 @@
-import { defaultDustFieldParams, dustFieldUniform, inverseWeight } from '../../makers/galaxy/physics/dust/field';
+import { broken } from '../../core/result';
 import { solarLayer } from '../../makers/galaxy/physics/dust/density';
 import { CALM_LOSS, GAS_PARAM_VEC4, HALPHA_PER_SFR, HALPHA_UNIT, GAS_TABLE } from '../../makers/galaxy/physics/dust/gas/maps';
 import { SFR_SUN } from '../../makers/galaxy/physics/gas/flow/disc-structure';
-import { params as gasPriors } from '../../makers/galaxy/physics/data/params';
-import { columnSigma, fieldStretch } from '../../makers/galaxy/physics/gas/flow/turbulence';
-import { isAccepted } from '../../makers/galaxy/generator';
 import { localCavity } from '../../makers/galaxy/subsystems/local-ism';
 import type { GalaxyStructureContext } from '../../makers/galaxy/subsystems/galaxy-field';
 import { VT_MAX_COMP, VT_SYSTEM_ROWS, VtGasBlock, VtPartRows, VtSysRow, VtSysRows } from './layout';
 import { GasParams } from '../../makers/galaxy/physics/dust/gas/rows';
-import { Table } from '../memory/table';
+import { vtDustField, type VtIsm } from '../../makers/galaxy/physics/dust/gas/eddy';
+import { Table } from '../../core/memory/table';
 
 export const VtFillRows = new Table('VT_FILL', {
   head: ['parts:u32', 'count:u32', 'oh', 'gas:u32'],
@@ -22,43 +20,6 @@ export const VtFillRows = new Table('VT_FILL', {
 } as const);
 export const VT_FILL_ROWS = VtFillRows.rows;
 export const VT_FILL_COMP_ROWS = VtPartRows.rows, VT_FILL_COMP_FLOATS = 4 * VT_FILL_COMP_ROWS;
-
-export interface VtIsm { alfvenMach?: number; drivingB?: number; localIsm?: number; localBubble?: number; softHaloEdge?: boolean }
-
-// source: gamer.ts (350 pc eddy / 95 pc MW H2 rms height)
-const EDDY_PER_HEIGHT = 3.7;
-export function eddyDrive(g: Float32Array, topPeriod: number): [number, number] {
-  const size = (i: number) => g[GasParams.float('profile') + 8 * i]! * EDDY_PER_HEIGHT / topPeriod, radius = (i: number) => g[GasParams.float('geom', 'rMin')]! * Math.exp(g[GasParams.float('geom', 'lnSpan')]! * (i + .5) / GAS_TABLE);
-  let k = 0;
-  while (k < GAS_TABLE - 1 && size(k) < 1) k++;
-  let j = k;
-  while (j > 0 && radius(j) > radius(k) / 3) j--;
-  const x = radius(j) / radius(k);
-  return [radius(k), k ? Math.min(.9, Math.max(0, (size(j) - x) / (1 - x))) : 1];
-}
-
-export function vtDustField(ctx: GalaxyStructureContext, ism: VtIsm, lutReady: boolean, gasParams?: Float32Array): Float32Array {
-  const kpcPerUnit = ctx.gas?.tables.kpcPerUnit ?? 1;
-  const fp = defaultDustFieldParams(kpcPerUnit, ctx.winding);
-  const b = ism.drivingB ?? gasPriors.drivingB;
-  const ma = ism.alfvenMach ?? gasPriors.alfvenMach;
-  const external = ctx.gas && !ctx.gas.tables.profiles.ring;
-  // source: Planck/Edenhofer dust gradients (~9% flatter than wide)
-  fp.vertical = 1 / Math.sqrt(.846);
-  if (external) fp.strength *= 1.4;
-  // source: ESTIMATE, 1 eddy turnover (350 pc at 7 km/s = 49 Myr)
-  fp.shear = 1.3;
-  if (ctx.gas) {
-    const g = ctx.gas.tables.profiles;
-    fp.regime += inverseWeight(g.masses.stars, g.r25) ?? 0;
-  }
-  fp.regime *= fieldStretch(ma) / fieldStretch(gasPriors.alfvenMach);
-  fp.strength *= columnSigma(10, b) / columnSigma(10, gasPriors.drivingB);
-  if (gasParams && !lutReady) fp.drive = eddyDrive(gasParams, fp.topPeriod);
-  if (!lutReady) fp.strength = 0;
-  fp.flat = isAccepted(ctx.params);
-  return dustFieldUniform(fp);
-}
 
 export interface VtSystemTableInput {
   ctx: GalaxyStructureContext;
@@ -137,7 +98,7 @@ export function vtFillComp(out: Float32Array, i: number, c: { rotation: number[]
 
 export function vtSystemComps(sysRows: Float32Array, comps: Float32Array, gasBlockRow: (layer: number) => number) {
   const n = comps.length / VT_FILL_COMP_FLOATS;
-  if (n > VT_MAX_COMP) throw Error(`vtSystemComps: ${n} components (max ${VT_MAX_COMP})`);
+  if (n > VT_MAX_COMP) broken(`vtSystemComps: ${n} components (max ${VT_MAX_COMP})`);
   const u = new Uint32Array(sysRows.buffer, sysRows.byteOffset, sysRows.length);
   const cu = new Uint32Array(comps.buffer, comps.byteOffset, comps.length);
   for (let c = 0; c < n; c++) {

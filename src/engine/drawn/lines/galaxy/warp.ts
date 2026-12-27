@@ -6,7 +6,7 @@
  * smooth noise field in plate coordinates (so a galaxy slides through it when orbited or zoomed,
  * as in v21, reference notes 20.15).
  *
- * The field is the lattice noise of src/core/random/noise.ts (deliberate divergence 5) at v21's scale and
+ * The field is the lattice noise of src/universe/stream/noise.ts (deliberate divergence 5) at v21's scale and
  * offsets, with a fixed lattice key: like v21's, it is the same field for every seed. f32 through
  * `Math.fround`, so both engines move a point by the same amount.
  *

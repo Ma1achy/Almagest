@@ -1,7 +1,8 @@
 import type { LaidScene } from '../../makers/craft/laid/scene';
 import { onSite, type KindScene } from '../../engine/things/scene';
 import { SEAS, seaLamps, seaScene, type SeaLife } from '../../makers/alien-seas/core';
-import { item, type Copy, type Thing } from '../../makers/craft/laid/kind';
+import { item, type Thing } from '../../engine/things/laid-kind';
+import type { Copy } from '../../makers/craft/laid/shapes';
 import { ALL_SEA, allSeaScene, type AllSeaView } from '../../makers/alien-seas/all-sea';
 import { allSeaLaid, seaLaid } from './index';
 

@@ -1,7 +1,7 @@
 // source: cloud/stars-look-3
-import { Table } from '../../engine/memory/table';
+import { Table } from '../../core/memory/table';
 import type { Jobs } from '../../engine/jobs/queue';
-import noiseWgsl from './noise.wgsl?raw';
+import noiseWgsl from '../../engine/study/shaders/star-noise.wgsl?raw';
 import hydrogenWgsl from './sun/hydrogen.wgsl?raw';
 import surfaceWgsl from './sun/surface.wgsl?raw';
 import sunWgsl from './sun/index.wgsl?raw';

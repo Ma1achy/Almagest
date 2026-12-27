@@ -1,8 +1,8 @@
-import type { NumberRamp } from '../../../engine/camera/observe/numbers/read';
-import type { Land } from '../land/ground/relief';
+import type { NumberRamp } from '../../../makers/galaxy/obs';
+import type { Land } from '../../../makers/worlds/land/ground/relief';
 import type { Vector3 } from '../../../core/light/sunlight';
-import type { Globe } from '../../../engine/worlds/living/globe';
-import type { Planet } from '../../../engine/worlds/living/record';
+import type { Globe } from '../../../makers/worlds/living/globe';
+import type { Planet } from '../../../makers/worlds/living/record';
 import type { Moment } from '../../../universe/time/clock';
 import type { KindName } from '../giants/kinds';
 import type { MapWork } from '../giants/jobs/work';

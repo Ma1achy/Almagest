@@ -3,7 +3,7 @@ import { work } from '../../../engine/jobs/index';
 import type { Bands } from '../../../core/light/bands';
 import type { Vector3 } from '../../../core/light/sunlight';
 import { reflectAt, tops } from '../living/giants/model';
-import type { Planet } from '../../../engine/worlds/living/record';
+import type { Planet } from '../../../makers/worlds/living/record';
 import { LAM, sumsOf, type Sends } from '../../../engine/light/visible-bands';
 import type { Sphere } from '../../../engine/worlds/scene';
 import { readColumns, seen, tile, type Columns } from './columns';

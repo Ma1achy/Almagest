@@ -1,3 +1,4 @@
+import { broken } from '../../../../core/result';
 import type { Params } from '../../lines/params';
 import { Draws } from '../../lines/rng';
 import { randF32 } from '../../../../core/random/rng';
@@ -462,7 +463,7 @@ export function mwarpDesc(scene: MergerScene): VectorDesc | null {
 
 export function mwarpView(scene: MergerScene, D: VectorDesc, fr: MergerFraming): VectorView {
   const mw = scene.mwarp;
-  if (!mw) throw new Error('no mWarp');
+  if (!mw) broken('no mWarp');
   const inst = new ArrayBuffer(Math.max(1, D.nInst) * VINST_LAYOUT.size);
   const fl = new Float32Array(inst);
   const u = new Uint32Array(inst);

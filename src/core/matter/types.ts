@@ -1,4 +1,5 @@
 export type Vector3 = readonly [number, number, number];
+export type Quat = readonly [x: number, y: number, z: number, w: number];
 
 export const NONE = 0xffffffff;
 export const NONE16 = 0xffff;

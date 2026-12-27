@@ -1,7 +1,7 @@
 import { beforeAll, expect, it } from 'vitest';
 import { LivingClouds } from '../../../../../src/kinds/planet/cloud/pass.gpu';
 import { cloudAir, cloudSources, COSTS } from '../../../../../src/kinds/planet/cloud/atmosphere';
-import { AIR_FLOATS } from '../../../../../src/engine/worlds/air';
+import { AIR_FLOATS } from '../../../../../src/makers/worlds/air';
 import { Planet } from '../../../../../src/kinds/planet/layer.gpu';
 import type { PageData } from '../../../../../src/kinds/planet/data';
 

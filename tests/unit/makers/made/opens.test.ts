@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { livingSphere } from '../../../../src/engine/worlds/scene';
-import { WORLDS } from '../../../../src/engine/worlds/living/record';
+import { WORLDS } from '../../../../src/makers/worlds/living/record';
 import { PICTURES, TOO_LARGE } from '../../../../src/makers/made/pictures';
-import { LISTED, PICTURED, madeStage } from '../../../../src/makers/made/stage';
+import { LISTED, PICTURED, madeStage } from '../../../../src/session/worlds/made-stage';
 
 const openMade = (n: string) => PICTURED(n) ? madeStage(n, (id, at, radiusM) => livingSphere(WORLDS.wet, id, at, radiusM)) : null;
 

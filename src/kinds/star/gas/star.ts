@@ -1,8 +1,8 @@
 // source: cloud/stars-look-3
-import { Table } from '../../../engine/memory/table';
+import { Table } from '../../../core/memory/table';
 import gasWgsl from './star.wgsl?raw';
 import cellsWgsl from '../cells.wgsl?raw';
-import noiseWgsl from '../noise.wgsl?raw';
+import noiseWgsl from '../../../engine/study/shaders/star-noise.wgsl?raw';
 import { seconds, type Moment } from '../../../universe/time/clock';
 import { flattened, turning } from '../../../universe/systems/air/gassy';
 import type { Bands } from '../../../core/light/bands';

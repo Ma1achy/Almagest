@@ -1,4 +1,4 @@
-import type { Made } from '../../engine/things/kind';
+import type { Made } from '../records/things';
 import { form, type Clip, type Fine } from './core';
 import { coatWord } from './fur';
 import { roundFor, type Living } from './round';

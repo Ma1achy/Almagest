@@ -1,5 +1,6 @@
 import { madeCell } from '../../engine/things/made-land';
-import { type Copy, type Laid, item, laidKind, shapesOf } from '../../makers/craft/laid/kind';
+import { item, laidKind } from '../../engine/things/laid-kind';
+import { type Copy, type Laid, shapesOf } from '../../makers/craft/laid/shapes';
 import type { LaidMaker, LaidScene } from '../../makers/craft/laid/scene';
 import { laidScene } from '../../makers/alien/maker';
 import { type LivingId, livingPlace } from '../../makers/flora/sites/all';

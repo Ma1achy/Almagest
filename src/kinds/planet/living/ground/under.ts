@@ -1,7 +1,7 @@
 import { CELLS, faceOf, texelM } from '../../../../core/math/cube';
 import { clamp } from '../../../../makers/land/noise';
 import type { Vector3 } from '../../../../core/light/sunlight';
-import { livingSheet, type Living } from './relief';
+import { livingSheet, type Living } from '../../../../makers/worlds/living/ground/relief';
 
 const SIDE = 32, MOST = 3000;
 export class LandUnder {

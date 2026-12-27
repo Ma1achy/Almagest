@@ -1,3 +1,4 @@
+import { broken } from '../../core/result';
 // Units are those a person would say: Earth masses and radii, hours, degrees C, bar, AU, thousands of km. adapt.ts turns a record into the SI records above.
 import worlds from './data/worlds.json';
 export const VERSION = 1;
@@ -28,7 +29,7 @@ export interface World {
 export interface Ask { on: 'ground' | 'cloud' | 'none' | 'built'; T?: [number, number]; p?: [number, number] }
 export interface Part { kind: string; size: number; n: number }
 const ALL = worlds as unknown as World[], byId = new Map(ALL.map(w => [w.id, w]));
-export const read = (id: string): World => { const w = byId.get(id); if (!w) throw new RangeError(`No world is called ${id}`); return structuredClone(w); };
+export const read = (id: string): World => { const w = byId.get(id); if (!w) broken(`No world is called ${id}`, RangeError); return structuredClone(w); };
 export const all = (): World[] => structuredClone(ALL);
 export const write = (w: World): string => JSON.stringify(w, null, 1).replace(/\{\s*"kind": ("[^"]*"),\s*"size": (\d+),\s*"n": (\d+)\s*\}/g, '{ "kind": $1, "size": $2, "n": $3 }') + '\n';
 export const shown = (w: World, o: { imaginedLife?: boolean; imaginedPeople?: boolean } = {}): World => ({ ...w, life: o.imaginedLife ? w.life : null, people: o.imaginedLife && o.imaginedPeople ? w.people : null });

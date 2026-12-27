@@ -1,3 +1,4 @@
+import { attemptAsync } from '../../core/result';
 import { BareRenderer } from './render.gpu';
 import { FlatHost } from '../debug-picture/pass.gpu';
 import type { BareParts } from './choice';
@@ -14,15 +15,19 @@ export class PictureHosts {
   open(lease: Lease, gpu: GpuContext, canvas: HTMLCanvasElement, load?: () => Promise<Host<FlatFrame | PhotographFrame>>) {
     return this.list.open([
       { name: 'flat', load: async () => {
-        const host = await FlatHost.create(lease.device, canvas);
-        if (!lease.active) return host;
+        const opened = await FlatHost.create(lease.device, canvas);
+        if (!opened.ok || !lease.active) return opened;
+        const host = opened.value;
+        let attached = false;
         try {
           const { Renderer = BareRenderer } = this.parts!;
           this.flat = new Renderer(host, gpu, this.parts!, this.list);
-          return host;
-        } catch (error) { host.destroy(); throw error; }
+          attached = true;
+          return opened;
+        } finally { if (!attached) host.destroy(); }
       } },
-      ...load ? [{ name: 'photograph' as const, load }] : [],
+      ...load ? [{ name: 'photograph' as const, load: () => attemptAsync(load,
+        cause => ({ kind: 'setup', message: 'Could not open the photograph', cause } as const)) }] : [],
     ], new Set([this.primary]));
   }
 

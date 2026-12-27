@@ -1,3 +1,5 @@
+import { noteFault } from '../../core/spawn';
+import { attempt, attemptAsync, failed, succeeded, type Result } from '../../core/result';
 const TABLE = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ n >>> 1 : n >>> 1; return n >>> 0; });
 export function crcPng(b: Uint8Array): number { let c = 0xffffffff; for (const v of b) c = TABLE[(c ^ v) & 255]! ^ c >>> 8; return (c ^ 0xffffffff) >>> 0; }
 export const SIGN = [137, 80, 78, 71, 13, 10, 26, 10];
@@ -12,29 +14,46 @@ export function join(parts: Uint8Array[]): Uint8Array {
   for (const p of parts) { o.set(p, at); at += p.length; }
   return o;
 }
-async function through(data: Uint8Array, by: { readable: ReadableStream; writable: WritableStream }, most: number): Promise<Uint8Array> {
-  const out: Uint8Array[] = []; let n = 0;
-  const w = by.writable.getWriter(), r = (by.readable as ReadableStream<Uint8Array>).getReader();
-  const fed = (async () => { await w.write(data as BufferSource); await w.close(); })().catch(() => {});
+export type PngFault = { kind: 'compression' | 'cancel'; message: string; cause: unknown }
+  | { kind: 'oversize'; message: string; bytes: number; limit: number };
+
+async function through(data: Uint8Array, compress: boolean, most: number): Promise<Result<Uint8Array, PngFault>> {
+  const fault = (cause: unknown): PngFault => ({ kind: 'compression', cause,
+    message: compress ? 'Could not compress the picture' : 'Could not read the compressed picture' });
+  const stream = attempt(() => {
+    const by = compress ? new CompressionStream('deflate') : new DecompressionStream('deflate');
+    return new Blob([data as BlobPart]).stream().pipeThrough(by).getReader();
+  }, fault);
+  if (!stream.ok) return stream;
+  const reader = stream.value, out: Uint8Array[] = [];
+  let bytes = 0;
   for (;;) {
-    const { done, value } = await r.read(); if (done) break;
-    n += value.length; if (n > most) { await r.cancel().catch(() => {}); throw new RangeError('The picture is larger than it says'); }
-    out.push(value);
+    const part = await attemptAsync(() => reader.read(), fault);
+    if (!part.ok) return part;
+    if (part.value.done) return succeeded(join(out));
+    bytes += part.value.value.length;
+    if (bytes > most) {
+      const stopped = await attemptAsync(() => reader.cancel(), cause => ({
+        kind: 'cancel', message: 'Could not stop reading an oversized picture', cause,
+      } as const));
+      if (!stopped.ok) return stopped;
+      return failed({ kind: 'oversize', message: 'The picture is larger than it says', bytes, limit: most });
+    }
+    out.push(part.value.value);
   }
-  await fed;
-  return join(out);
 }
 export interface Picture { width: number; height: number;   data: Uint8ClampedArray }
 
-export async function encodePng(p: Picture, extra: Uint8Array[] = [], srgb = true): Promise<Uint8Array> {
+export async function encodePng(p: Picture, extra: Uint8Array[] = [], srgb = true): Promise<Result<Uint8Array, PngFault>> {
   const { width: w, height: h, data } = p, line = w * 4, raw = new Uint8Array((line + 1) * h);
   for (let y = 0; y < h; y++) {
     const o = y * (line + 1), s = y * line; raw[o] = y ? 2 : 0;
     if (!y) raw.set(data.subarray(0, line), 1); else for (let i = 0; i < line; i++) raw[o + 1 + i] = data[s + i]! - data[s + i - line]!;
   }
   const head = new Uint8Array(13), v = new DataView(head.buffer); v.setUint32(0, w); v.setUint32(4, h); head.set([8, 6, 0, 0, 0], 8);
-  const z = await through(raw, new CompressionStream('deflate'), Infinity);
-  return join([Uint8Array.from(SIGN), chunk('IHDR', head), ...srgb ? [chunk('sRGB', new Uint8Array(1))] : [], ...extra, chunk('IDAT', z), chunk('IEND', new Uint8Array(0))]);
+  const z = await through(raw, true, Infinity);
+  if (!z.ok) return z;
+  return succeeded(join([Uint8Array.from(SIGN), chunk('IHDR', head), ...srgb ? [chunk('sRGB', new Uint8Array(1))] : [], ...extra, chunk('IDAT', z.value), chunk('IEND', new Uint8Array(0))]));
 }
 /** The plain kinds only (8 bits, not interlaced, no palette); null for others: let the browser decode those. */
 export async function decodePng(file: Uint8Array): Promise<Picture | null> {
@@ -52,8 +71,15 @@ export async function decodePng(file: Uint8Array): Promise<Picture | null> {
     at += 12 + len;
   }
   if (!w || !parts.length) return null;
-  const line = w * n, size = (line + 1) * h, raw = await through(join(parts), new DecompressionStream('deflate'), size + 64).catch(() => null);
-  if (!raw || raw.length < size) return null;
+  const line = w * n, size = (line + 1) * h;
+  const expanded = await through(join(parts), false, size);
+  if (!expanded.ok) {
+    const fault = expanded.error;
+    noteFault(fault.message, fault.kind === 'oversize' ? String(fault.bytes) : String(fault.cause));
+    return null;
+  }
+  const raw = expanded.value;
+  if (raw.length < size) return null;
   const out = new Uint8ClampedArray(w * h * 4);
   let up: Uint8Array = new Uint8Array(line);
   for (let y = 0; y < h; y++) {

@@ -1,7 +1,8 @@
 import { TILE, type Address, type FarEntries, type Vec3 } from './interface';
 
+export const isCellIndex = (index: number) => index === (index | 0);
 export function cellIndex(index: number) {
-  if (index !== (index | 0)) throw new RangeError('Outside the catalogue. Cell numbers must fit in 32 signed bits.');
+  if (!isCellIndex(index)) throw new RangeError('Outside the catalogue. Cell numbers must fit in 32 signed bits.');
   return index;
 }
 

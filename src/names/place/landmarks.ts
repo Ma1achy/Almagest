@@ -1,5 +1,5 @@
 import type { Landmark, MarkKind } from '../../kinds/planet/land/made/landmarks';
-import { mix } from '../mix';
+import { mix } from '../../core/random/mix';
 import { SIDES, THEMES } from '../words';
 
 const said = (kind: MarkKind, t: string, odd: boolean) => kind === 'peak' ? `Mount ${t}` : kind === 'sea' ? odd ? `Sea of ${t}` : `${t} Sea` : `${t} ${kind[0]!.toUpperCase()}${kind.slice(1)}`;

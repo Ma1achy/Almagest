@@ -1,7 +1,7 @@
 import { direction } from '../../core/math/cube';
 import type { Vec3 } from '../../core/camera/frames';
 import type { FlatScene } from './scene';
-import { inFrame, standing } from '../level/stand';
+import { inFrame, standing } from '../../core/camera/stand';
 
 export function grid(out: FlatScene, frame: number, points: Vec3[], side: number, colour: number | ((at: number) => number)) {
   for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {

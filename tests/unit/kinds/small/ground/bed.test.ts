@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { soilAt } from '../../../../../src/kinds/planet/land/ground/soil';
 import { bedOf } from '../../../../../src/kinds/small/ground/bed';
 import { sandUnder } from '../../../../../src/kinds/small/ground/index';
-import { address, lay, OLD_BED } from '../../../../../src/kinds/small/sand';
-import { sandIn, sandNamed, smallFrameId } from '../../../../../src/kinds/small/thing';
-import { ladderOf, keyPage } from '../../../../../src/kinds/small/ladder';
+import { address, lay, OLD_BED, sandIn, sandNamed } from '../../../../../src/kinds/small/sand';
+import { smallFrameId } from '../../../../../src/makers/made/small/thing';
+import { ladderOf, keyPage } from '../../../../../src/makers/made/small/ladder';
 import { laid } from '../../../../../src/kinds/small/view/pages';
 
 const MARS = { seed: 7, gravity: 3.71, oldestGyr: 3.9 }, R = 3.39e6;

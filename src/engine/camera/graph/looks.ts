@@ -1,4 +1,4 @@
-import type { ObsState } from '../../../makers/galaxy/types';
+import type { ObsState } from '../../../makers/galaxy/obs';
 import { CONE_XYZ, type Hydrogen } from '../../../makers/galaxy/physics/cones';
 import { FILM, GREY, filmK, type FilmUse } from './film-curve';
 import { hardware } from './hardware';

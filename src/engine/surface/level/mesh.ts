@@ -1,9 +1,12 @@
+import { broken } from '../../../core/result';
 import { clusterLevel } from './cluster';
 import { meshId } from '../prebuilt';
-import type { Kind, Level, LevelMesh, Made } from '../../things/kind';
+import type { Kind, Level, LevelMesh } from '../../things/kind';
+import type { Made } from '../../../makers/records/things';
 import { madeBytes, recordText, type Job } from '../../jobs/queue';
 import { facesOf } from '../../solid/bodies';
-import { identical, measure, type SurfaceError } from '../measure';
+import { identical, measure } from '../measure';
+import type { SurfaceError } from '../../../makers/records/things';
 import { reduce, triangleTarget, type MeshRows } from '../reduce';
 
 export const MESH_VERSION = 'surface-2';
@@ -73,13 +76,13 @@ export function meshLevels<R extends object, Q extends object>(recipe: Recipe<R,
     return copyMesh(m);
   };
   meshes.forEach((mesh, slot) => {
-    if (mesh.names.length + start.length !== count) throw new Error('Give each mesh the same number of steps, with null for unused steps');
+    if (mesh.names.length + start.length !== count) broken('Give each mesh the same number of steps, with null for unused steps');
     const source = meshes[mesh.referenceSlot ?? slot]!;
     const last = lastOf[mesh.referenceSlot ?? slot]!;
     if (last < 0) return;
     mesh.names.forEach((name, i) => {
       if (!name || mesh.names.lastIndexOf(name) !== i) return;
-      if (jobs[name]) throw new Error('Use a distinct job name for each mesh');
+      if (jobs[name]) broken('Use a distinct job name for each mesh');
       const level = start.length + i;
       jobs[name] = {
         of, estimateMs: mesh.estimateMs, keep: version,
@@ -88,13 +91,13 @@ export function meshLevels<R extends object, Q extends object>(recipe: Recipe<R,
           const reference = (index: number) => shared(version + '|' + index + '|' + recordText(record), () => {
             const part = meshes[index]!;
             const step = lastOf[index]!;
-            if (step < 0) throw new Error('Use a mesh with a near form as the reference');
+            if (step < 0) broken('Use a mesh with a near form as the reference');
             return part.make(record, start.length + step);
           });
           const near = reference(mesh.referenceSlot ?? slot);
           if (mesh.clustered) {
             const rows = typeof mesh.rows === 'function' ? mesh.rows(near) : mesh.rows;
-            if (!rows) throw new Error('Give a row layout for mesh clusters');
+            if (!rows) broken('Give a row layout for mesh clusters');
             return clusterLevel(near, rows, mesh.radiusPx!(level) ?? Infinity);
           }
           if (i === last && source === mesh) {
@@ -117,7 +120,7 @@ export function meshLevels<R extends object, Q extends object>(recipe: Recipe<R,
             return { ...other, error: compare(near, other, full, part, record) };
           }
           if (mesh.compare) return { ...other, error: mesh.compare(near, other, record, reference) };
-          if (!nearRows || !otherRows) throw new Error('Give the vertex layout or a comparison for packed forms');
+          if (!nearRows || !otherRows) broken('Give the vertex layout or a comparison for packed forms');
           const error = measure(facesOf(near, nearRows.stride, nearRows.head), facesOf(other, otherRows.stride, otherRows.head));
           return { ...other, error };
         },
@@ -143,7 +146,7 @@ export function automaticLevels<R extends object>(options: {
   rows: MeshRows; reachM(record: R): number; radiiPx?: readonly number[];
 }) {
   const radii = [...options.radiiPx ?? [8, 16, 32, 64, 128, 256], Infinity];
-  if (radii.some((x, i) => !(x > (radii[i - 1] ?? 0)))) throw new Error('Supply increasing positive radii in pixels');
+  if (radii.some((x, i) => !(x > (radii[i - 1] ?? 0)))) broken('Supply increasing positive radii in pixels');
   return meshLevels<R, R>({
     version: options.version + '-clusters-' + radii.join(','), of: r => r, start: [{ corners: [options.corners] }],
     featureM: (r, l) => options.reachM(r) / (l ? radii[l - 1]! : 1),

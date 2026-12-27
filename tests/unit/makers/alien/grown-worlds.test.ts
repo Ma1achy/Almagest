@@ -1,4 +1,4 @@
-import { PLANT } from '../../../../src/kinds/herb/plants';
+import { PLANT } from '../../../../src/makers/flora/herbs/records';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { fieldsWith, groundOfCell } from '../../../../src/engine/fields/near';
 import { cellLevel, placeContext, type NearGround } from '../../../../src/engine/things/place';
@@ -8,11 +8,11 @@ import { AGES_OF_WOOD, Ground, Growth, HERBS, companyOf } from '../../../../src/
 import { SPECIES } from '../../../../src/makers/flora/growth/species';
 import { faceOf, texelM } from '../../../../src/core/math/cube';
 import { makePage } from '../../../../src/kinds/planet/land/page/index';
-import { PAINTED } from '../../../../src/kinds/planet/land/made/placed';
-import { world } from '../../../../src/kinds/planet/land/ground/relief';
-import type { Here } from '../../../../src/kinds/planet/living/ground/causes';
-import { WORLDS, landOf, type Planet } from '../../../../src/engine/worlds/living/record';
-import { globeOf } from '../../../../src/kinds/planet/living/ground/relief';
+import { PAINTED } from '../../../../src/makers/worlds/made/placed';
+import { world } from '../../../../src/makers/worlds/land/ground/relief';
+import type { Here } from '../../../../src/makers/worlds/living/ground/causes';
+import { WORLDS, landOf, type Planet } from '../../../../src/makers/worlds/living/record';
+import { globeOf } from '../../../../src/makers/worlds/living/ground/relief';
 import { tree } from '../../../../src/kinds/tree/index';
 import { herb } from '../../../../src/kinds/herb/index';
 import { CELL, treesIn } from '../../../../src/engine/life/tree/sown';

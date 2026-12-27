@@ -12,7 +12,7 @@ import { BUILDER, clip } from '../../../../src/makers/fauna/core';
 import { sentByHair } from '../../../../src/makers/stuffs/hair';
 import { coatWord } from '../../../../src/makers/fauna/fur';
 import { roundFor, wayOf } from '../../../../src/makers/fauna/round';
-import { onLand } from '../../../../src/engine/ways/way';
+import { onLand } from '../../../../src/makers/ways/way';
 import { steps } from '../../../../src/universe/time/clock';
 import { living, redDeer, someDeer } from '../../../../src/kinds/red-deer/world';
 

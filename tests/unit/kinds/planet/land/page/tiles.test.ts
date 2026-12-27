@@ -4,7 +4,7 @@ import { choose } from '../../../../../../src/kinds/planet/land/ground/choose';
 import { CELLS, DEEPEST, STORE, direction, texelM } from '../../../../../../src/core/math/cube';
 import { cross, unit } from '../../../../../../src/makers/land/noise';
 import { makePage } from '../../../../../../src/kinds/planet/land/page/index';
-import { groundHeight, world } from '../../../../../../src/kinds/planet/land/ground/relief';
+import { groundHeight, world } from '../../../../../../src/makers/worlds/land/ground/relief';
 import { ENTRIES, FADE, PROBES, PageTable, hashName, nameWord, type PageName } from '../../../../../../src/kinds/planet/land/page/table';
 import type { Vector3 } from '../../../../../../src/core/light/sunlight';
 import landWgsl from '../../../../../../src/kinds/planet/land/page/land.wgsl?raw';

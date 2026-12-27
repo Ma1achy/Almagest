@@ -1,4 +1,4 @@
-import type { Box } from '../drawing/screen';
+import type { Box } from '../../core/drawing/screen';
 
 export type Form = 'wide' | 'upright' | 'low';
 export interface Inset { l: number; t: number; r: number; b: number }

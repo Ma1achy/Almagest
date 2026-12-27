@@ -1,3 +1,4 @@
+import { attempt } from '../../core/result';
 import { ALNUM, MASKS, formatPlaces, formatWord, frame, layout, zigzag, type Level } from './qr';
 import { GF256, mend } from './rs';
 import { sample, sizes, targets, type Grey, type Target } from './see';
@@ -14,7 +15,9 @@ function decode(words: number[], v: number): string | null {
     else if (mode === 4) for (let n = get([8, 16, 16][k]!); n > 0; n--) { if (at + 8 > end) return null; bytes.push(get(8)); }
     else return null;
   }
-  try { return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(bytes)); } catch { return null; }
+  const text = attempt(() => new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(bytes)),
+    cause => ({ kind: 'utf8', cause } as const));
+  return text.ok ? text.value : null;
 }
 function grid(g: Grey, c: Target, x: Target, y: Target, v: number, dark: 0 | 1): string | null {
   const size = 17 + 4 * v, n = size - 7, ux = (x.x - c.x) / n, uy = (x.y - c.y) / n, vx = (y.x - c.x) / n, vy = (y.y - c.y) / n, m = Math.hypot(ux, uy);

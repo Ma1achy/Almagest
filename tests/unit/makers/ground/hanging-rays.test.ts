@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { EAST, NORTH, PLACE } from '../../../../src/makers/land/landforms/scene';
 import { siteMaker } from '../../../../src/makers/land/site';
-import { PAINT_UM } from '../../../../src/kinds/planet/land/page/paint';
+import { PAINT_UM } from '../../../../src/makers/worlds/land/paint';
 import { SIDE, WORDS, columnAt, mesh } from '../../../../src/kinds/hanging-rock/index';
 
 type V = [number, number, number];

@@ -38,11 +38,11 @@ export class SkyEpoch {
     this.survey.close();
     this.survey.flow.discard(this);
   }
-  begin(place: Place, shipped?: Promise<FirstSky> | null) {
-    this.store = new Found(place);
+  begin(place: Place, shipped?: Promise<FirstSky | undefined> | null) {
+    this.store = new Found(place, this.survey.flow.nowMs);
     this.companions(place);
     shipped?.then(sky => {
-      if (this.current) this.survey.give(this.store, sky);
+      if (this.current && sky) this.survey.give(this.store, sky);
     }).catch(this.failed);
   }
   companions(place: Place) {

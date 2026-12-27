@@ -69,7 +69,7 @@ describe('R1: one endless universe from one seed, order-independent, one clock',
     const saved = skyForward.save();
     const skyLoaded = openCatalogue({ seed: 42 });
     skyLoaded.load(saved);
-    expect(() => openCatalogue({ seed: 43 }).load(saved)).toThrow(RangeError);
+    expect(openCatalogue({ seed: 43 }).load(saved)).toMatchObject({ ok: false, error: { kind: 'universe' } });
     const order = [1, 2, 0];
     const loaded: FarEntries[] = [];
     for (const idx of order) loaded[idx] = skyLoaded.look(cones[idx]!);

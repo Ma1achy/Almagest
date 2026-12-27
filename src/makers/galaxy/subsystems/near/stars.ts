@@ -4,7 +4,7 @@ import { faintest, inReach, nearThreshold, NEAR_REACH_KPC as REACH, shownToKpc, 
 import { localShare, nearFraction } from './view';
 import { NEAR_ROWS } from '../stars/stellar-pattern';
 import { randF32 } from '../../../../core/random/rng';
-import { STREAM_PHOTO_KNOTS } from '../../../../core/stream/names';
+import { STREAM_PHOTO_KNOTS } from '../../../../universe/stream/names';
 import { GROUP_LIGHT } from '../../physics/stars/young';
 import { historyOf, KNOT_LIFE, lightPerFormed, youngPlace, YOUNG_LIFE } from '../../physics/galaxy-model';
 import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatArchetype, SplatComponent } from '../../types';

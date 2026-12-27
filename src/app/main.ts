@@ -1,26 +1,33 @@
+import { keepWork } from '../engine/jobs/index';
+import { workStore } from './work-store';
+import { recovery } from './recovery';
 import { bareControls } from './views/controls';
-import { heard } from '../core/spawn';
+import { heard, noteFault } from '../core/spawn';
 import { viewByName } from '../engine/views/debug/views';
 import { selectedView } from '../engine/views/view-choice';
 import { limiting } from '../engine/views/limits';
-import { USUAL_UNIVERSE } from '../names/universe';
+import { USUAL_UNIVERSE } from '../core/random/universe';
 import { BareSession } from '../session/index';
 import { runFrameLoop } from '../session/flight/frame-loop';
-import { read } from '../universe/time/clock';
+import { read, validMoment } from '../universe/time/clock';
 import { attempt } from '../core/result';
 import { readLeft } from '../ui/saving/left';
 import { barePanel, pictureMode } from './views/picture';
 import { barePlace } from './place-reading';
 
 const canvas = document.querySelector('canvas')!, status = document.querySelector('output')!;
-const storage = attempt(() => localStorage, () => ({ kind: 'no storage' }));
+const storage = attempt(() => localStorage, cause => ({ kind: 'no storage', cause } as const));
+if (!storage.ok) noteFault('This browser cannot keep your settings', String(storage.error.cause));
 const store = storage.ok ? storage.value : undefined;
+const cache = workStore(globalThis);
+if (cache.ok) keepWork(cache.value);
+else noteFault('This browser cannot keep finished work for another visit', String(cache.error.cause));
 const startsOutside = !location.search;
 const query = new URLSearchParams(location.search || readLeft(store)?.view.hash);
 const { font, uncapped } = pictureMode(query);
 const seed = query.has('seed') ? Number(query.get('seed')) : USUAL_UNIVERSE;
 const asked = query.get('how'), how = asked ? (await import('./settings')).howOf(asked) : undefined;
-const session = new BareSession(canvas, { at: query.get('at'), seed, ...how?.ok && how.value && { how: how.value } }, font, text => { status.value = text; });
+const session = new BareSession(canvas, { at: query.get('at'), seed, ...how?.ok && how.value && { how: how.value } }, font, text => { status.value = text; }, recovery(store));
 const panel = barePanel(session);
 let noteFrame: ((made: boolean) => void) | undefined;
 heard(import('./measure/frame/late').then(({ watchFrames }) => { noteFrame = watchFrames(session); }), 'Late frames are not being kept');
@@ -54,9 +61,13 @@ async function steer() {
   return hands?.steer;
 }
 async function open() {
-  if (!navigator.gpu) throw Error('WebGPU is unavailable');
+  if (!navigator.gpu) { status.value = 'WebGPU is unavailable'; return; }
   if (query.get('stamp') === '1') Object.assign(window, { screenStamp: (await import('./measure/screen-stamp.dev')).stampScreen(canvas.getContext('webgpu')!) });
-  if (query.has('time')) session.clock.now = read(query.get('time')!);
+  const ticks = query.get('time');
+  if (ticks !== null) {
+    if (!validMoment(ticks)) { status.value = 'Choose a time on the universe clock'; return; }
+    session.clock.now = read(ticks);
+  }
   runFrameLoop(session, canvas, now => {
     hands?.frame(now);
     title?.frame(now);
@@ -71,7 +82,7 @@ async function open() {
     else if (frame) status.value = frame.held ? 'Making the galaxy' : flat?.answer?.reading.eye.address ?? '';
     if (frame && query.get('numbers') !== '0') panel();
     fetchHands();
-  });
+  }, undefined, () => performance.now());
   if (how && !how.ok) { status.value = how.error.why; return; }
   await session.gpu.connect();
 }
@@ -93,4 +104,4 @@ window.almagest = {
     return (await import('../ui/agent/serve')).askBare(session, words, steer, waits);
   },
 };
-heard(open().catch((error: unknown) => { status.value = String(error); throw error; }), 'The universe could not open');
+open().catch((error: unknown) => { status.value = String(error); noteFault('The universe could not open', String(error)); });

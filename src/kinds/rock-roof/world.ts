@@ -1,10 +1,11 @@
 // source: cloud/niches (dress.ts)
 import { facesOf } from '../../engine/solid/bodies';
-import { type Item, type Made, worldKind } from '../../engine/things/kind';
+import { worldKind } from '../../engine/things/kind';
+import type { Item, Made } from '../../makers/records/things';
 import { madeCell } from '../../engine/things/made-land';
 import type { Vector3 } from '../../core/matter/types';
 import { around } from '../../engine/light/around';
-import { packNormal } from '../../engine/surface/ball';
+import { packNormal } from '../../core/math/normal';
 import { livingPlace } from '../../makers/flora/sites/all';
 import { NICHE_MAKER, nicheOf, solved, type LandName } from '../../makers/ground/niches';
 import { noise } from '../../makers/flora/kit';

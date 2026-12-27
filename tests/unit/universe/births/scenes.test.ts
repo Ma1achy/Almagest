@@ -1,8 +1,8 @@
 import { describe, expect, it, test } from 'vitest';
 import { birthScene, isDisc, starOf, starRadius, youngDisc } from '../../../../src/engine/worlds/scene';
-import { placed, systemFrame } from '../../../../src/engine/worlds/system/index';
+import { placed, systemFrame } from '../../../../src/session/star-systems/scene';
 import { systemOf } from '../../../../src/engine/worlds/system/work';
-import { birthAt, cellsOf, birthOf } from '../../../../src/kinds/young-disc/record';
+import { birthAt, cellsOf, birthOf } from '../../../../src/makers/worlds/young-disc';
 import { waves, white } from '../../../../src/kinds/young-disc/bands';
 import { keptOf } from '../../../../src/kinds/young-disc/belts/packets';
 import { MILKY_WAY_KPC_PER_UNIT } from '../../../../src/makers/galaxy/catalogue/milky-way';

@@ -1,6 +1,6 @@
 import type { JobSource } from '../../../engine/jobs/queue';
 import { fieldColumns, fieldFly, fieldLight, fieldRow, fieldSoft, fieldWarm, fieldWarmed, finishOf, flyOf, mapOf, rowOf, type Room } from '../core';
-import type { Cells } from '../record';
+import type { Cells } from '../../../makers/worlds/young-disc';
 
 export const SCALE = 65536;
 type Topic = 'system' | 'copy' | 'field' | 'cells' | 'star';

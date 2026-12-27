@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 import { afterEach, expect, it, vi } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { lookKey, rampKey, said, underKey } from '../../../../src/app/views/page';
@@ -142,7 +143,7 @@ it('draws nothing more while no view is on, and its own passes while one is', as
   Object.assign(encoder, { beginRenderPass(d: GPURenderPassDescriptor) { labels.push(d.label!); return Object.assign(begin(), { setScissorRect: vi.fn(), setViewport: vi.fn() }); } });
   vi.stubGlobal('GPUTextureUsage', { RENDER_ATTACHMENT: 1, TEXTURE_BINDING: 2, COPY_SRC: 4 });
   vi.stubGlobal('GPUBufferUsage', { STORAGE: 1, COPY_DST: 2, COPY_SRC: 4, UNIFORM: 8, MAP_READ: 16 });
-  const host = await FlatHost.create(device, canvas), scene = new FlatScene(), camera = defaultCamera(), frames = flightFrames(1);
+  const host = valueOf(await FlatHost.create(device, canvas)), scene = new FlatScene(), camera = defaultCamera(), frames = flightFrames(1);
   scene.mark(scene.space(frames.scene), 1, 1, 0, 0xffffffff, 2);
   host.draw(scene, camera, frames);
   expect(labels).toEqual(['Flat']);

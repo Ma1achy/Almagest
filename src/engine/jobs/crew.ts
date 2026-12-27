@@ -1,3 +1,7 @@
+import { noteFault } from '../../core/spawn';
+import { attempt } from '../../core/result';
+import { frameAction } from '../../core/frame-action';
+import { profileMs } from '../../core/profile';
 import { isMobile } from '../../core/browser';
 import { arraysOf, SHORT_MS, type Crew, type JobSource, type Slice } from './queue';
 import { spanLog } from '../profile/span-log';
@@ -9,7 +13,7 @@ export const READY = { id: 0, ready: true } as const;
 export interface CrewNews { topic: string; value: unknown }
 export type CrewReply = { id: number; made: object;   ms?: number; atMs?: number } | { id: number; error: string };
 interface Call {   lost?: number; hungMs?: number; sector?: number; source: string; job: string; data: unknown; estimateMs: number; alone?: string; move?: ArrayBuffer[]; pause?: (slice: Slice, part?: object) => void; yes: (made: object) => void; no: (e: Error) => void }
-interface Hand { number: number; worker: Worker; paused: Map<number, Call>; calls: Map<number, Call>;   holds: Set<string>; ready?: boolean; gone?: boolean; timer?: ReturnType<typeof setTimeout> }
+interface Hand { number: number; worker: Worker; paused: Map<number, Call>; calls: Map<number, Call>;   holds: Set<string>; ready?: boolean; gone?: boolean; deadline: ReturnType<typeof frameAction> }
 
 const EACH = 2;
 /** Work that a worker may have waiting behind what it does, ms. source: tools/perf/filling.test.ts, a slow frame of whoever holds the queue: until it is over nobody hands on the next job. */
@@ -24,33 +28,36 @@ export function handCount(cores = globalThis.navigator?.hardwareConcurrency ?? 4
   return Math.max(1, cores - pageThreads);
 }
 
-export function workerCrew(make: () => Worker, hands = handCount()): Crew {
+export function workerCrew(make: () => Worker, hands = handCount(), nowMs = profileMs): Crew {
   const all: Hand[] = [], news: { topic: string; name: string; value: unknown }[] = [];
   let next = 1, started = 0;
   const lose = (h: Hand, why: string) => {
-    clearTimeout(h.timer); h.worker.terminate(); h.gone = true;
+    h.deadline.cancel(); h.worker.terminate(); h.gone = true;
     const at = all.indexOf(h); if (at >= 0) all.splice(at, 1);
     const [first, ...rest] = h.calls.values();
     h.calls.clear();
     if (first) {
       first.lost = (first.lost ?? 0) + 1;
-      if (first.lost < MOST_LOST && !first.move?.length) give(first);
+      if (first.lost < MOST_LOST && !first.move?.length) {
+        noteFault('A worker stopped. Trying the work again.', why);
+        give(first);
+      }
       else first.no(new Error(why));
     }
     for (const c of rest) give(c);
   };
   const watch = (h: Hand) => {
-    clearTimeout(h.timer);
+    h.deadline.cancel();
     const c = h.calls.values().next().value;
-    if (!c && h.ready) return;
-    const ms = h.ready ? c!.hungMs ?? Math.max(LONGEST_MS, 20 * c!.estimateMs) : START_MS, due = performance.now() + ms;
-    h.timer = setTimeout(() => {
-      if (performance.now() - due > LATE_MS) watch(h);
+    if (!c && h.ready || typeof requestAnimationFrame !== 'function') return;
+    const ms = h.ready ? c!.hungMs ?? Math.max(LONGEST_MS, 20 * c!.estimateMs) : START_MS, due = nowMs() + ms;
+    h.deadline.at(due, () => {
+      if (nowMs() - due > LATE_MS) watch(h);
       else lose(h, h.ready ? `no answer after ${ms} ms` : `the worker did not start in ${ms} ms`);
-    }, ms);
+    });
   };
   const start = (): Hand => {
-    const h: Hand = { number: ++started, worker: make(), paused: new Map(), calls: new Map(), holds: new Set() };
+    const h: Hand = { number: ++started, worker: make(), deadline: frameAction(), paused: new Map(), calls: new Map(), holds: new Set() };
     h.worker.onmessage = ({ data: r }: MessageEvent<CrewReply | Paused | typeof READY>) => {
       const first = !h.ready;
       h.ready = true;
@@ -102,8 +109,15 @@ export function workerCrew(make: () => Worker, hands = handCount()): Crew {
       if (c.alone !== undefined) h.holds.add(c.alone);
       h.calls.set(id, c);
       if (h.ready && h.calls.size === 1) watch(h);
-      try { h.worker.postMessage({ id, source: c.source, job: c.job, data: c.data, ...c.pause && { slices: true } } satisfies CrewCall, c.move ?? []); }
-      catch (error) { h.calls.delete(id); watch(h); throw error; }
+      const sent = attempt(() => h.worker.postMessage({
+        id, source: c.source, job: c.job, data: c.data, ...c.pause && { slices: true },
+      } satisfies CrewCall, c.move ?? []), cause => ({ kind: 'send', cause } as const));
+      if (!sent.ok) {
+        h.calls.delete(id);
+        watch(h);
+        const { cause } = sent.error;
+        c.no(cause instanceof Error ? cause : new Error(String(cause)));
+      }
     } catch (e) { c.no(e instanceof Error ? e : new Error(String(e))); }
   };
   return {
@@ -132,7 +146,7 @@ export function workerCrew(make: () => Worker, hands = handCount()): Crew {
     run: (source, job, data, estimateMs, alone, sector, move, pause, hungMs) => new Promise((yes, no) => give({ sector, source, job, data, estimateMs, hungMs, alone, move, pause, yes, no })),
     stop: () => {
       for (const h of all.splice(0)) {
-        clearTimeout(h.timer);
+        h.deadline.cancel();
         h.worker.onmessage = h.worker.onerror = h.worker.onmessageerror = null;
         h.worker.terminate();
         for (const c of [...h.calls.values(), ...h.paused.values()]) c.no(new DOMException('Crew stopped', 'AbortError'));
@@ -147,9 +161,9 @@ export function answer(sources: readonly JobSource[], prepared?: (source: JobSou
   return ({ id, source, job, data }) => {
     try {
       const owner = sources.find(k => k.id === source), work = owner?.jobs?.[job];
-      if (!work) throw new Error(`No job '${job}' of '${source}'`);
-      const start = performance.now(), made = prepared?.(owner!, job, data) ?? work.run(data);
-      return { reply: { id, made, ms: performance.now() - start, atMs: performance.timeOrigin + start }, move: arraysOf(made) };
+      if (!work) return { reply: { id, error: `No job '${job}' of '${source}'` }, move: [] };
+      const start = profileMs(), made = prepared?.(owner!, job, data) ?? work.run(data);
+      return { reply: { id, made, ms: profileMs() - start, atMs: performance.timeOrigin + start }, move: arraysOf(made) };
     } catch (e) { return { reply: { id, error: e instanceof Error ? e.stack ?? e.message : String(e) }, move: [] }; }
   };
 }

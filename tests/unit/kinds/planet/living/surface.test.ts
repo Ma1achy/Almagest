@@ -1,9 +1,9 @@
-import { airOf } from '../../../../../src/engine/worlds/system/index';
-import { molar, rayleigh } from '../../../../../src/engine/worlds/living/record';
+import { airOf } from '../../../../../src/session/star-systems/scene';
+import { molar, rayleigh } from '../../../../../src/makers/worlds/living/record';
 import { atmosphere } from '../../../../../src/universe/systems/air/atmosphere';
 import { expect, it } from 'vitest';
-import { columnAt } from '../../../../../src/engine/worlds/living/column';
-import { livingPlanet } from '../../../../../src/kinds/planet/living/of-body';
+import { columnAt } from '../../../../../src/makers/worlds/living/column';
+import { livingPlanet } from '../../../../../src/makers/worlds/living/of-body';
 import { crustOf, nutrients } from '../../../../../src/makers/land/history/crust';
 import { parentRock } from '../../../../../src/makers/land/history/minerals';
 import { atomicMassU, elements, inventory, totalMass } from '../../../../../src/universe/elements';

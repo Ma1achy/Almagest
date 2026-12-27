@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { PC_PER_KPC } from '../../src/core/camera/frames';
 import { numberOf, readNumber } from '../../src/names/number';
-import { USUAL_UNIVERSE } from '../../src/names/universe';
+import { USUAL_UNIVERSE } from '../../src/core/random/universe';
 import { faceOf } from '../../src/core/math/cube';
 import { add, scale, unit } from '../../src/makers/land/noise';
 import { makePage } from '../../src/kinds/planet/land/page';
-import { groundHeight, world, type Land } from '../../src/kinds/planet/land/ground/relief';
-import { MOST, outward, placed, systemFrame } from '../../src/engine/worlds/system/index';
+import { groundHeight, world, type Land } from '../../src/makers/worlds/land/ground/relief';
+import { MOST, outward, placed, systemFrame } from '../../src/session/star-systems/scene';
 import { generateProceduralSplats } from '../../src/makers/galaxy/presets/procedural/index';
 import { sceneFrame } from '../../src/universe/time/scene-frames';
 import { galaxyScale } from '../../src/makers/galaxy/scene/units';

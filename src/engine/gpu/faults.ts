@@ -1,3 +1,5 @@
+import { attempt, type Result } from '../../core/result';
+import { profileMs } from '../../core/profile';
 
 import { lastWords, refusedPipelines } from './last-words';
 import { logMessage } from '../../core/messages';
@@ -11,7 +13,7 @@ const FRAME = 'the frame';
 
 export interface PassGuard {
   skips(pass: string): boolean;
-  run<T>(pass: string, encode: () => T): T;
+  run<T>(pass: string, encode: () => T): Result<T, { kind: 'encode'; pass: string; cause: unknown }>;
 }
 
 export class Faults {
@@ -27,7 +29,7 @@ export class Faults {
   private threw = new WeakMap<object, string>();
 
   constructor(private readonly tell: (text: string) => void = text => { console.error('[Almagest GPU]', text); logMessage(text, 'error'); },
-    private readonly now: () => number = () => performance.now()) {}
+    private readonly now: () => number = profileMs) {}
 
   get passesOut(): string[] { return [...this.out.keys()]; }
   get reasons(): Record<string, string> { return Object.fromEntries(this.out); }
@@ -116,10 +118,13 @@ export class Faults {
     return {
       skips: pass => this.out.has(pass),
       run: (pass, encode) => {
-        try {
+        return attempt(() => {
           if (!this.careful) return encode();
           return scope(`pass '${pass}'`, () => { const made = encode(); send(); return made; });
-        } catch (error) { this.mark(error, pass); throw error; }
+        }, cause => {
+          this.mark(cause, pass);
+          return { kind: 'encode', pass, cause } as const;
+        });
       },
     };
   }

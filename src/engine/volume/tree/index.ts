@@ -1,3 +1,4 @@
+import { broken } from '../../../core/result';
 import type { RootRun } from '../../../universe/web/octree';
 import { TREE_ROOM } from './budget';
 import { Ranges } from './ranges';
@@ -70,7 +71,7 @@ export class VtTree {
     const bad = unsound({ rotation: d.rotation, 'scale and its inverse': [d.scale, 1 / d.scale], translation: d.translation,
       'low corner': d.aabbLo, 'high corner': d.aabbHi, 'kpc per unit': [d.kpcPerUnit] });
     const hole = this.systems.indexOf(null), number = hole < 0 ? this.systems.length : hole;
-    if (bad) throw new RangeError(`vt: galaxy ${number} refused, its ${bad}`);
+    if (bad) broken(`vt: galaxy ${number} refused, its ${bad}`, RangeError);
     const e = vtCellSize(d.rootLevel);
     const lo = d.aabbLo.map(x => Math.floor(x / e)) as [number, number, number];
     const hi = d.aabbHi.map(x => Math.ceil(x / e)) as [number, number, number];
@@ -116,7 +117,7 @@ export class VtTree {
   arrange(from: readonly (number | undefined)[]): void {
     const { systems, roots } = this, of = <T>(l: (T | null)[]) => from.map(n => n === undefined ? null : l[n] ?? null);
     const lost = systems.findIndex((s, i) => s && !from.includes(i));
-    if (lost >= 0) throw new Error(`vt: galaxy ${lost} is in the tree and has no number any more`);
+    if (lost >= 0) broken(`vt: galaxy ${lost} is in the tree and has no number any more`);
     this.systems = of(systems); this.roots = of(roots);
   }
 

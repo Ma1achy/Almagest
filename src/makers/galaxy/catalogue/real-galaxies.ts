@@ -1,7 +1,8 @@
 import { lightFor } from '../physics/galaxy-model';
 import { SCENE_RD } from '../../../core/math/dynamics-units';
 import type { GalaxyScenarioSpec } from '../presets/index';
-import type { ObsState, ProceduralGalaxyParams } from '../types';
+import type { ProceduralGalaxyParams } from '../types';
+import type { ObsState } from '../obs';
 
 const DEG = Math.PI / 180;
 const ARCSEC = DEG / 3600;

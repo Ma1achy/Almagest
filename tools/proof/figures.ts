@@ -1,5 +1,5 @@
 import { PC_PER_KPC, UNIVERSE_CELL_PC } from '../../src/core/camera/frames';
-import { USUAL_UNIVERSE } from '../../src/names/universe';
+import { USUAL_UNIVERSE } from '../../src/core/random/universe';
 import { CELLS, faceOf, STORE } from '../../src/core/math/cube';
 import { RADIATIVE_SPLAT_3D_FLOATS } from '../../src/makers/galaxy/types';
 import { vtCellIndex, vtCellSize } from '../../src/universe/web/lattice';

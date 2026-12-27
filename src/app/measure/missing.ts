@@ -1,1 +1,1 @@
-export class Missing extends Error {}
+export type Missing = { kind: 'ground'; message: string } | { kind: 'wall'; message: string };

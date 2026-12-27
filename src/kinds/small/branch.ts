@@ -1,5 +1,6 @@
-import type { Cell, Item } from '../../engine/things/kind';
-import { inFrame, standing } from '../../engine/level/stand';
+import type { Cell } from '../../engine/things/kind';
+import type { Item } from '../../makers/records/things';
+import { inFrame, standing } from '../../core/camera/stand';
 import { formOf } from '../../engine/life/tree/form';
 import type { Part } from '../../engine/life/tree/parts';
 import { treeAt, type Tree } from '../../engine/life/tree/record';

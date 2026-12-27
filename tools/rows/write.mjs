@@ -8,7 +8,7 @@ const root = resolve(import.meta.dirname, '../..');
 const server = await createServer({ root, configFile: false, envFile: false, logLevel: 'error', cacheDir: join(process.env.TMPDIR ?? tmpdir(), `vite-write-${process.pid}`),
   server: { middlewareMode: true, hmr: false, ws: false, watch: null }, optimizeDeps: { noDiscovery: true, include: [] }, appType: 'custom' });
 try {
-  const { blocks } = await server.ssrLoadModule('/tools/rows/blocks.ts'), { withRows } = await server.ssrLoadModule('/src/engine/memory/table.ts');
+  const { blocks } = await server.ssrLoadModule('/tools/rows/blocks.ts'), { withRows } = await server.ssrLoadModule('/src/core/memory/table.ts');
   for (const [file, ...tables] of blocks) {
     const was = readFileSync(join(root, file), 'utf8'), is = tables.reduce(withRows, was);
     if (is !== was) writeFileSync(join(root, file), is);

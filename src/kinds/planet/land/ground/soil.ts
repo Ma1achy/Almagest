@@ -1,10 +1,10 @@
 import type { Soil } from '../../../../makers/stuffs/land-light';
 import type { Vector3 } from '../../../../core/light/sunlight';
 import { CELLS, STORE, faceOf, texelM } from '../../../../core/math/cube';
-import { heldSoil, soilOf } from './held';
-import { inWorker } from '../made/index';
+import { heldSoil, soilOf } from '../../../../makers/worlds/land/ground/held';
+import { inWorker } from '../../../../makers/worlds/made/index';
 import { makePage } from '../page/index';
-import { listOf, world, type Land, type World } from './relief';
+import { listOf, world, type Land, type World } from '../../../../makers/worlds/land/ground/relief';
 
 const TEXEL_M = 2;
 const worlds = new WeakMap<Land, World>();

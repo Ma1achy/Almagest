@@ -1,3 +1,4 @@
+import { broken } from '../../../core/result';
 import { randF32 } from '../../../core/random/rng';
 import { Stream } from './galaxy/streams';
 
@@ -153,7 +154,7 @@ export type Params = { -readonly [K in keyof typeof DEF]: Widen<(typeof DEF)[K]>
 
 export function withDefaults(overrides: Partial<Params> = {}): Params {
   for (const k of Object.keys(overrides))
-    if (!(k in DEF)) throw new Error(`unknown parameter ${JSON.stringify(k)}`);
+    if (!(k in DEF)) broken(`unknown parameter ${JSON.stringify(k)}`);
   return { ...DEF, ...overrides };
 }
 

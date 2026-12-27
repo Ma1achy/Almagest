@@ -7,7 +7,7 @@ import { galaxySeed } from '../../universe/address/index';
 import type { BareSession } from '../../session/index';
 import type { BareTravel } from '../../session/flight/travel';
 import { usage } from '../verbs.mjs';
-import { settled, settledOrFail, type Waits } from '../agent/settled';
+import { settled, settledOrFail, turnOf, type Waits } from '../agent/settled';
 
 export function poseOf(s: BareSession) {
   const { camera } = s, r = cameraRotationMatrix(camera);
@@ -15,14 +15,13 @@ export function poseOf(s: BareSession) {
     flyPos: camera.flyPos && [...camera.flyPos], lookDirection: [-r[6]!, -r[7]!, -r[8]!], upDirection: [-r[3]!, -r[4]!, -r[5]!], fovYDeg: camera.fovYDeg };
 }
 
-const pause = (ms: number) => new Promise<void>(done => { setTimeout(done, ms); });
 export async function until(s: BareSession, waits: Waits, holds: () => boolean, mostMs: number) {
   const end = performance.now() + mostMs;
   do {
     s.markDirty();
     const now = await settled(s, waits, Math.min(200, Math.max(0, end - performance.now())));
     if (holds()) return true;
-    if (now.ok) await pause(16);
+    if (now.ok) await turnOf(waits);
   } while (performance.now() < end);
   return holds();
 }
@@ -89,7 +88,7 @@ export async function goToPlace(s: BareSession, steer: BareSteer, waits: Waits, 
     if (s.travel) usage('Leave this star first with go galaxy');
     const body = await starByNumber(s, steer, args.join(' '));
     await arrived();
-    if (body) { steer.go(body); await arrived(); }
+    if (body) { if (!steer.go(body)) usage(steer.message); await arrived(); }
   } else if (low === 'galaxy') {
     if (s.travel) steer.leave();
     else if (!await steer.pick(undefined, undefined, 'galaxy', waits.turn)) usage(steer.message || 'A flight is under way');
@@ -108,12 +107,13 @@ export async function goToPlace(s: BareSession, steer: BareSteer, waits: Waits, 
     const point = bare ? [first, ...rest].map(Number) : rest.map(Number);
     if (point.length) {
       if (point.length !== 2 || !point.every(Number.isFinite)) usage(FORMS);
-      travel.choose(body);
+      const choice = travel.choose(body);
+      if (!choice.ok) usage(choice.error.message);
       if (!await until(s, waits, () => !!travel.ground(body), mostMs)) usage('No ground here, or it is not made yet');
       steer.over(body, point[0]!, point[1]!);
       if (!await until(s, waits, () => steer.walking, mostMs)) usage('Not on the ground after ' + within + ' s: ' + stuck(s, steer) + '. Give a longer --within');
     } else {
-      steer.go(body);
+      if (!steer.go(body)) usage(steer.message);
       await arrived();
     }
   }

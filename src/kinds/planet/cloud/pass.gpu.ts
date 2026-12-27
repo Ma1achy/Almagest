@@ -5,9 +5,9 @@ import { skipMaps, type PageData } from '../data';
 import type { Vector3 } from '../../../core/light/sunlight';
 import { unit } from '../../../makers/land/noise';
 import type { SunWay } from '../living/air/fog';
-import type { Globe } from '../../../engine/worlds/living/globe';
+import type { Globe } from '../../../makers/worlds/living/globe';
 import type { LifeAsk } from '../requests';
-import type { Planet } from '../../../engine/worlds/living/record';
+import type { Planet } from '../../../makers/worlds/living/record';
 import { CLOUD_PAGES, WEATHER_STEP_H, aimed, strideFor, widthKm } from '../living/air/weather';
 import { COSTS, cloudSources, cloudAir, type CloudView } from './atmosphere';
 

@@ -1,12 +1,11 @@
+import { broken } from '../../core/result';
+import type { SurfaceError } from '../../makers/records/things';
 import type { Faces } from '../solid/bodies';
 import type { Vector3 } from '../solid/vec';
 import { distance } from '../../makers/land/relief/shape';
 import { distanceTo } from './partition';
 
 export interface Surface extends Faces { light?: Float32Array }
-export interface SurfaceError {
-  omittedM: number; forwardM: number; reverseM: number; lengthM: number; rmsM: number; projectedM: number; appearanceM: number; light: number; coverage: number;
-}
 export const identical: SurfaceError = { omittedM: 0, forwardM: 0, reverseM: 0, lengthM: 0, rmsM: 0, projectedM: 0, appearanceM: 0, light: 0, coverage: 0 };
 
 export function measuredM(e: SurfaceError, distributed = false) {
@@ -152,7 +151,7 @@ function directed({ p, f }: Surface, target: Surface, samples: number) {
 }
 
 export function measure(near: Surface, other: Surface, samples = 2048, views?: ReturnType<typeof compareViews>): SurfaceError {
-  if (!Number.isInteger(samples) || samples < 1) throw new RangeError('Sample at least one triangle on each surface');
+  if (!Number.isInteger(samples) || samples < 1) broken('Sample at least one triangle on each surface', RangeError);
   if (near === other || !near.f.length && !other.f.length) return identical;
   const a = directed(near, other, samples), b = directed(other, near, samples);
   return { omittedM: 0, forwardM: a.far, reverseM: b.far, lengthM: Math.max(a.far, b.far), rmsM: Math.max(a.rms, b.rms), ...views ?? appearance(near, other) };

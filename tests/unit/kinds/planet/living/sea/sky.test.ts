@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { seaPlan } from '../../../../../../src/kinds/planet/living/sea/index';
-import { madeHere, WINDS } from '../../../../../../src/makers/sea/plan';
+import { madeHere, WINDS } from '../../../../../../src/kinds/planet/living/sea/plan';
 import { cloudAir } from '../../../../../../src/kinds/planet/cloud/atmosphere';
 import { cloudPages, aimed, column, finestKm, weatherMap, whirls, widthKm, CLOUD_PAGES } from '../../../../../../src/kinds/planet/living/air/weather';
 import { MAP } from '../../../../../../src/engine/worlds/weather-files';
-import { globeOf } from '../../../../../../src/kinds/planet/living/ground/relief';
-import { WORLDS, airOf, wet } from '../../../../../../src/engine/worlds/living/record';
-import { airTables } from '../../../../../../src/engine/worlds/air';
+import { globeOf } from '../../../../../../src/makers/worlds/living/ground/relief';
+import { WORLDS, airOf, wet } from '../../../../../../src/makers/worlds/living/record';
+import { airTables } from '../../../../../../src/makers/worlds/air';
 import { SUN } from '../../../../../../src/kinds/planet/data';
 import { swing, livingHeat } from '../../../../../../src/kinds/planet/living/ground/heat';
 import { reflectAt, tops } from '../../../../../../src/kinds/planet/living/giants/model';
@@ -70,7 +70,7 @@ describe('light on clouds and heat', () => {
 
 describe('haze', () => {
   it('has no rings of its own making: the light thrown by its grains falls evenly from 3 to 60 degrees', async () => {
-    const { grains, ANGLES } = await import('../../../../../../src/engine/worlds/air'), dust = airOf(WORLDS.dry)!.dust, bumps = () => { const p = grains(dust, 0.547).phase; let up = 0; for (let i = 1; i < ANGLES; i++) { const a = 180 * (i / (ANGLES - 1)) ** 2; if (a > 3 && a < 60) up = Math.max(up, p[i]! / p[i - 1]!); } return up; };
+    const { grains, ANGLES } = await import('../../../../../../src/makers/worlds/air'), dust = airOf(WORLDS.dry)!.dust, bumps = () => { const p = grains(dust, 0.547).phase; let up = 0; for (let i = 1; i < ANGLES; i++) { const a = 180 * (i / (ANGLES - 1)) ** 2; if (a > 3 && a < 60) up = Math.max(up, p[i]! / p[i - 1]!); } return up; };
     expect(bumps()).toBeLessThan(1.02);
   });
 });

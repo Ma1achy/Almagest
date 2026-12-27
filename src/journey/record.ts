@@ -1,3 +1,4 @@
+import { broken } from '../core/result';
 // THE JOURNEY RECORD, shared by every way of moving (orbits here; BURN and WARP from fast-travel; the catalogue and the ship from
 // ship-and-manoeuvres). A journey is plain JSON: a short list of pieces with times, a pace, a gaze and named events. Anything
 // about any moment of it is asked for directly: nothing is stepped, nothing remembers. Metres, seconds, radians; right-handed.
@@ -57,7 +58,7 @@ export type Mover = (piece: never, t: number, sys: System) => State & {   aboard
 const movers = new Map<string, Mover>();
 export function mover<P extends Piece>(kind: string, f: (piece: P, t: number, sys: System) => ReturnType<Mover>) { movers.set(kind, f as unknown as Mover); }
 export function along(p: Piece, t: number, sys: System): ReturnType<Mover> {
-  const f = movers.get(p.kind); if (!f) throw new RangeError(`No way of moving called ${p.kind}`);
+  const f = movers.get(p.kind); if (!f) broken(`No way of moving called ${p.kind}`, RangeError);
   return f(p as never, t, sys);
 }
 const drawn = new WeakMap<Elements, [Vector3, Vector3, Vector3]>();

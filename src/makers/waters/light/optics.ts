@@ -73,7 +73,7 @@ export function blackbodyLuminanceCdM2(warmthK: number): number {
   return 683 * sum;
 }
 
-// source: open-sea and coastal bio-optical constituents, src/engine/worlds/living/water.ts waterOf & byShore
+// source: open-sea and coastal bio-optical constituents, src/makers/worlds/living/water.ts waterOf & byShore
 export function openWaterMatter(
   liquid: LiquidRecord,
   warmthK: number,

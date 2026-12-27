@@ -1,10 +1,12 @@
+import { broken } from '../../core/result';
 import { cameraPlace, type CameraState, type FlightFrames } from '../../core/camera/state';
 import { convert, type Frame, type Vec3 } from '../../core/camera/frames';
 import { PC_PER_KM } from '../../core/camera/frames';
 import { viewAxes } from '../../core/camera/view-axes';
-import { cellKey, type AnyKind, type Cell, type Item } from './kind';
+import { cellKey, type AnyKind, type Cell } from './kind';
+import type { Item } from '../../makers/records/things';
 import type { Vector3 } from '../../core/matter/types';
-import { placeAt } from '../ways/way';
+import { placeAt } from '../../makers/ways/way';
 import type { Moment } from '../../universe/time/clock';
 
 const PC_PER_M = PC_PER_KM / 1e3;
@@ -19,8 +21,8 @@ export class ItemIndex {
     const stood = new Map(at.kinds.get(kind.id)?.map((e: Entry) => [e.item.n, e.came] as const));
     const entries = [...items].sort((a, b) => a.n - b.n).map(item => ({ kind, cell, item, groundSeed, key: `${key}|${kind.id}|${item.n}`, reachM: kind.reachM(item), came: stood.get(item.n) ?? came }));
     entries.forEach((e, i) => {
-      if (i && entries[i - 1]!.item.n === e.item.n) throw new Error(`Two things numbered ${e.item.n} in cell ${key} of '${kind.id}'`);
-      if (!(e.reachM > 0 && e.reachM < Infinity)) throw new RangeError(`'${e.key}' has no radius that holds it: ${e.reachM}`);
+      if (i && entries[i - 1]!.item.n === e.item.n) broken(`Two things numbered ${e.item.n} in cell ${key} of '${kind.id}'`);
+      if (!(e.reachM > 0 && e.reachM < Infinity)) broken(`'${e.key}' has no radius that holds it: ${e.reachM}`, RangeError);
     });
     at.kinds.set(kind.id, entries); this.cells.set(key, at); this.version++;
   }

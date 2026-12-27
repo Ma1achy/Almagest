@@ -1,5 +1,5 @@
 import paints from '../../../core/light/paints.json';
-import { PLANT, type PlantId } from '../../../kinds/herb/plants';
+import { PLANT, type PlantId } from './records';
 import type { Vector3 } from '../kit';
 
 export interface Mean { sent: Vector3; leafM2: number }

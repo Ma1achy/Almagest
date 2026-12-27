@@ -1,6 +1,6 @@
 import type { Jobs, Reason } from '../../../../engine/jobs/queue';
 import { work } from '../../../../engine/jobs/index';
-import { mapNote } from '../../living/ground/relief';
+import { mapNote } from '../../../../makers/worlds/living/ground/relief';
 import { groundPage, tellMap } from '../../requests';
 import type { Page } from './index';
 import type { Patch } from '../ground/patch';

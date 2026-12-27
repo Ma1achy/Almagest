@@ -90,7 +90,7 @@ function beforeLeaching({ crust, mantle, sea }: ChemistryTimeInput) {
   return { water, rock, deep };
 }
 
-// source: critical point of water, 647 K (Wagner & Pruss 2002); 235 K as `wet` of engine/worlds/living/record.ts has it
+// source: critical point of water, 647 K (Wagner & Pruss 2002); 235 K as `wet` of makers/worlds/living/record.ts has it
 const NO_SEA_ABOVE_K = 647, OPEN_SEA_ABOVE_K = 235;
 // source: surface of a magma ocean, some 1500 K, cooling in 15 Myr (Elkins-Tanton 2012); molten rock above 1300 K
 const MAGMA_K = 1500, MAGMA_GYR = 0.015, SOLID_UNDER_K = 450;

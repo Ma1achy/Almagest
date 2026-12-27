@@ -3,7 +3,8 @@ import {
 } from './address';
 import { changeTargetKey, cloneChange, isTile, type ChangeItem, type ChangeRecord, type ChangeValue } from './record';
 import { cloneGroundTile, type GroundTileDiff } from '../place/ground-tile';
-import type { GalaxyAt, StarAt } from '../place/where';
+import type { GalaxyAt } from '../../universe/address/index';
+import type { StarAt } from '../place/where';
 
 export type StarKeyed = Pick<StarAt, 'in' | 'seed' | 'at'>;
 export const tileSlot = (a: GroundTileDiff['address']) => `tile:${bodyAddrKey(a.galaxy, a.star, a.body)}\x1f${groundTileKey(a.ground)}`;

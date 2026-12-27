@@ -1,6 +1,6 @@
 import { logMessage } from '../../core/messages';
 import { Fine } from './fine';
-import { Dots, EDGE } from './screen';
+import { Dots, EDGE } from '../../core/drawing/screen';
 import { fieldKey } from '../field/keys';
 import { paint, type Laid, type Zone } from './paint';
 import { formOf, grown, type Hold } from '../signs/form';

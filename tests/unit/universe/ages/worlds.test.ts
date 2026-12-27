@@ -1,9 +1,9 @@
 import '../../../../src/makers/alien/ossar/code';
 import { expect, it } from 'vitest';
 import { convert, convertVector } from '../../../../src/core/camera/frames';
-import { inFrame, standing } from '../../../../src/engine/level/stand';
-import { broad, globe, large } from '../../../../src/engine/worlds/living/globe';
-import { AGE_CASTS, ELSE_CASTS, ORBIT_MOMENTS, ageCamera, ageWorld, fallCamera, fallWorld, sunOf } from '../../../../src/makers/fauna/cast/worlds';
+import { inFrame, standing } from '../../../../src/core/camera/stand';
+import { broad, globe, large } from '../../../../src/makers/worlds/living/globe';
+import { AGE_CASTS, ELSE_CASTS, ORBIT_MOMENTS, ageCamera, ageWorld, fallCamera, fallWorld, sunOf } from '../../../../src/ui/search/cast-worlds';
 import { livingPlace, type LivingId } from '../../../../src/makers/flora/sites/all';
 import { alienAnimal } from '../../../../src/kinds/alien-animal/index';
 import { animal } from '../../../../src/kinds/animal/index';

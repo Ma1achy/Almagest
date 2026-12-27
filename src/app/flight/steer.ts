@@ -4,7 +4,7 @@ import { convert, convertVector, PC_PER_KM, type Frame } from '../../core/camera
 import { drawnOf, type Sphere } from '../../engine/worlds/scene';
 import { Feet } from '../../engine/solid/feet';
 import { NOT_MADE } from '../../engine/solid/ground';
-import { heldCount } from '../../kinds/planet/land/ground/held';
+import { heldCount } from '../../makers/worlds/land/ground/held';
 import { galaxyScale } from '../../makers/galaxy/scene/units';
 import type { BareSession } from '../../session/index';
 import type { BareTravel } from '../../session/flight/travel';
@@ -192,10 +192,14 @@ export class BareSteer {
 
   go(id: string, from?: Vector3) {
     const travel = this.travel!;
-    travel.choose(id);
+    const place = travel.berth(id, from ?? this.pose().at);
+    if (!place.ok) { this.message = place.error.message; return false; }
+    const choice = travel.choose(id);
+    if (!choice.ok) { this.message = choice.error.message; return false; }
     this.still();
-    const berth = travel.berth(id, from ?? this.pose().at), ball = id ? travel.sphere(id)! : undefined;
+    const berth = place.value, ball = id ? travel.sphere(id)! : undefined;
     this.fly({ at: berth.at, rows: rowsOf(berth.rows) }, ball?.position ?? [0, 0, 0], ball?.radiusM ?? 0, () => { this.about = id; });
+    return true;
   }
 
   land() {
@@ -204,7 +208,8 @@ export class BareSteer {
     if (!travel.land) {
       const id = this.nearestHere();
       if (!id) { this.message = 'No ground here'; return false; }
-      travel.choose(id);
+      const choice = travel.choose(id);
+      if (!choice.ok) { this.message = choice.error.message; return false; }
     }
     this.still();
     this.descending = true;
@@ -288,7 +293,8 @@ export class BareSteer {
 
   private enter(travel: BareTravel, star: Parameters<BareTravel['stars']['open']>[0]) {
     travel.stars.open(star);
-    travel.choose('');
+    const choice = travel.choose('');
+    if (!choice.ok) this.message = choice.error.message;
   }
 
   private nearestHere() {
@@ -310,8 +316,9 @@ export class BareSteer {
   over(id: string, latitudeDeg: number, longitudeDeg: number) {
     const travel = this.travel!, sphere = travel.sphere(id), ground = travel.ground(id);
     if (!sphere || !ground) return;
+    const choice = travel.choose(id);
+    if (!choice.ok) { this.message = choice.error.message; return; }
     this.still();
-    travel.choose(id);
     const lat = latitudeDeg * Math.PI / 180, lon = longitudeDeg * Math.PI / 180;
     const up = unit(convertVector([Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)], ground, travel.stars.frame!) as Vector3);
     const radiusM = sphere.radiusM;
@@ -330,7 +337,7 @@ export class BareSteer {
       if (!id) { this.arrive(); this.message = 'No ground here'; return false; }
       if (outside) from = this.outward();
     }
-    this.go(id, from);
+    if (!this.go(id, from)) return false;
     this.message = '';
     return true;
   }

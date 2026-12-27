@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import buildSrc from '../../../../../src/kinds/remnant/build.wgsl?raw';
 import table from '../../../../../src/makers/galaxy/physics/data/gas/shock-lines.json';
-import { shockLines, SHOCK_WGSL } from '../../../../../src/kinds/remnant/shock';
+import { shockLines, SHOCK_WGSL } from '../../../../../src/makers/galaxy/physics/remnant/shock';
 import { sectorLight, type Surroundings } from '../../../../../src/makers/galaxy/physics/nebular/surroundings';
 import { nebulaGroupRatio } from '../../../../../src/makers/galaxy/spectrum/spectra';
 

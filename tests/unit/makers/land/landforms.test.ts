@@ -4,9 +4,9 @@ import { expect, it } from 'vitest';
 import { firePlace } from '../../../../src/makers/land/landforms-fire/place';
 import { type Painting, siteMaker } from '../../../../src/makers/land/site';
 import { CELLS, STORE } from '../../../../src/core/math/cube';
-import { lawOf } from '../../../../src/kinds/planet/land/made/index';
+import { lawOf } from '../../../../src/makers/worlds/made/index';
 import { makePage } from '../../../../src/kinds/planet/land/page/index';
-import { world } from '../../../../src/kinds/planet/land/ground/relief';
+import { world } from '../../../../src/makers/worlds/land/ground/relief';
 
 interface Old { id: string; um: number[]; at: number[][] }
 const old = JSON.parse(readFileSync(new URL('../../../fixtures/land-makers/landforms.json', import.meta.url), 'utf8')) as { dry: Old[]; fire: Old[] };

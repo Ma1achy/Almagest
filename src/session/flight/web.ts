@@ -1,3 +1,4 @@
+import { failed, succeeded, type Result } from '../../core/result';
 import { add, dot, len, scale, sub, unit, type Vector3 } from '../../journey/orbits/vec';
 import { addressRow, keyOf, mpcOf, NOW, placeOf, type Sky } from '../../universe/catalogue/index';
 import { r200 } from '../../universe/census/cosmos';
@@ -39,7 +40,6 @@ function crossing(sky: Sky, clusterMpc: Vector3, shape: 'filament' | 'void') {
     const [startMpc, endMpc] = toward === (shape === 'filament') ? [a, b] : [b, a];
     best = { startMpc, endMpc, midMpc: mid, spanMpc };
   }
-  if (!best) throw Error(shape + ' crossing not in yet');
   return best;
 }
 
@@ -53,16 +53,24 @@ function smallGroup(sky: Sky, nearMpc: Vector3) {
       .filter(a => keyOf({ ...a, path: a.path.slice(0, 1) }) === keyOf(host));
     if (members.length >= 3) return { galaxy, members };
   }
-  throw Error('A group with companions is not in yet');
 }
 
-export function webRoute(sky: Sky) {
+type Crossing = NonNullable<ReturnType<typeof crossing>>;
+interface Route {
+  filament: Crossing; cluster: GalaxyRecord; through: Vector3; voidPath: Crossing;
+  group: NonNullable<ReturnType<typeof smallGroup>>;
+}
+type RouteFault = { kind: 'cluster' | 'filament' | 'void' | 'group'; message: string };
+export function webRoute(sky: Sky): Result<Route, RouteFault> {
   // source: owner’s cluster threshold of 1e14 solar masses
   const [host] = sky.search({ logHost: [14, Infinity], satellite: false, reach: webRadiusMpc / 3 }, placeOf(webCentreMpc), 1);
-  if (!host) throw Error('A cluster is not in yet');
+  if (!host) return failed({ kind: 'cluster', message: 'A cluster is not in yet' });
   const cluster = sky.recordNow(host, NOW.etaNow), centre = mpcOf(cluster.place);
   const filament = crossing(sky, centre, 'filament'), voidPath = crossing(sky, centre, 'void');
+  if (!filament) return failed({ kind: 'filament', message: 'filament crossing not in yet' });
+  if (!voidPath) return failed({ kind: 'void', message: 'void crossing not in yet' });
   const group = smallGroup(sky, voidPath.endMpc);
+  if (!group) return failed({ kind: 'group', message: 'A group with companions is not in yet' });
   const through = unit(sub(centre, filament.endMpc));
-  return { filament, cluster, through, voidPath, group };
+  return succeeded({ filament, cluster, through, voidPath, group });
 }

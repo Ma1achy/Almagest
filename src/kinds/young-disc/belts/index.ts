@@ -1,5 +1,5 @@
 // source: cloud/discs-systems belts.py, sheets.py; au
-import { Table } from '../../../engine/memory/table';
+import { Table } from '../../../core/memory/table';
 import noiseWgsl from '../noise.wgsl?raw';
 import layerWgsl from '../layer.wgsl?raw';
 import beltsWgsl from './index.wgsl?raw';

@@ -1,4 +1,4 @@
-import { Table } from '../../memory/table';
+import { Table } from '../../../core/memory/table';
 import { resolveWgslModule } from '../../gpu/wgsl-modules';
 import viewWgsl from './view/project.wgsl?raw';
 import lookWgsl from './view/look.wgsl?raw';

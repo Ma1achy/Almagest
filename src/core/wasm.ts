@@ -1,3 +1,5 @@
+import { noteFault } from './spawn';
+
 export interface Exports { memory: WebAssembly.Memory }
 export interface WasmCore<E extends Exports> {
   readonly version: string;
@@ -26,8 +28,11 @@ export function heldFile(name: string, url: () => URL): HeldFile {
   };
   const here = (onHere: () => void = () => {}): boolean => {
     if (code || !waits()) return true;
-    coming ??= fetch(url()).then(r => { if (!r.ok) throw lost(r.status); return r.arrayBuffer(); }).then(b => { code = b; }, e => { coming = undefined; throw e; });
-    coming.then(onHere, (e: unknown) => console.error(e));
+    coming ??= fetch(url()).then(r => {
+      if (!r.ok) throw lost(r.status);
+      return r.arrayBuffer();
+    }).then(b => { code = b; }).finally(() => { coming = undefined; });
+    coming.then(onHere, (e: unknown) => noteFault('Could not load the maker "' + name + '"', String(e)));
     return false;
   };
   return { bytes, here, soon: async () => { if (!here()) await coming; } };

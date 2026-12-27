@@ -1,12 +1,13 @@
-import { worldKind, type Item } from '../../engine/things/kind';
+import { worldKind } from '../../engine/things/kind';
+import type { Item } from '../../makers/records/things';
 import { phase, rate } from '../../universe/time/clock';
 import { MADE_MAKER, NoScene, TRIANGLE, trianglesOf } from '../../makers/made/core';
 import type { Fields } from '../../engine/fields/index';
 import type { Vector3 } from '../../core/matter/types';
-import type { LaidRecord } from '../../engine/worlds/scene';
+import type { LaidRecord } from '../../makers/records/things';
 import { PIECE_ROW, ROUND, ROW, bandOf, fixedOf, madeItems, roundWords, spotValues, type MadeThing, type Spot } from '../../makers/made/things';
-import { lineAt, site } from '../../guide/nods/stand';
-import { standing } from '../../engine/level/stand';
+import { lineAt, site } from '../../engine/nods/stand';
+import { standing } from '../../core/camera/stand';
 
 const CELLS = [10, 25, 60, 150, 400, 1000, 0] as const, FINEST = 6000;
 const offOf = (t: MadeThing, l: number) => t.sizeM * t.spanM / (CELLS[l] || FINEST);

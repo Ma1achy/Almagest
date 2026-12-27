@@ -4,7 +4,8 @@ import { drawnParams } from './catalogue/census-drawn';
 import type { Galaxy } from '../../universe/census/galaxy';
 import { showcase, trueDraw, type Wish } from '../../universe/census/population';
 import { MERGER_DEFAULT_MTIME } from './sim/merger/sim';
-import type { MergerGalaxyType, ObsState, ProceduralGalaxyParams } from './types';
+import type { MergerGalaxyType, ProceduralGalaxyParams } from './types';
+import type { ObsState } from './obs';
 
 function round2(v: number): number {
   return Math.round(v * 100) / 100;

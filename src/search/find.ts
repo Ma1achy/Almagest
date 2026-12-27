@@ -1,3 +1,7 @@
+import { noteFault } from '../core/spawn';
+import { attempt, attemptAsync } from '../core/result';
+import { nextTurn } from '../core/turn';
+import { profileMs } from '../core/profile';
 import type { Sky } from '../universe/catalogue';
 import { lawsAt, nowIn, type Now } from '../universe/time/now';
 import type { StarPlace } from '../universe/address';
@@ -10,7 +14,8 @@ import { isNumber, numberOf, readNumber } from '../names/number';
 import type { Sight } from '../names/place/sights';
 import type { ProceduralGalaxyParams } from '../makers/galaxy/types';
 import { REAL } from '../names/saving/real';
-import { galaxyKey, starKey, compareStars, soundStar, starKind, isAddress, worldKind, type GalaxyAt, type StarAt, type Vector3, type Where } from '../names/place/where';
+import type { GalaxyAt } from '../universe/address/index';
+import { galaxyKey, starKey, compareStars, soundStar, starKind, isAddress, worldKind, type StarAt, type Vector3, type Where } from '../names/place/where';
 import { read, type Order, type Question } from './ask';
 export { starKind };
 
@@ -29,6 +34,9 @@ export interface AskOptions {   max?: number;   time?: number; signal?: AbortSig
 /** What one question may cost: stars whose systems are made, galaxies looked at one by one, Mpc looked out to. */
 export const LIMITS = { results: 100, systems: 2000, galaxies: 1500, reach: 64, stars: 20000, time: 10000, scenes: 2000 } as const;
 
+// source: one turn per page of search results, even if every candidate misses
+export const SEARCH_BATCH = LIMITS.results;
+
 const len = (v: readonly number[]) => Math.hypot(...v), within = (v: number, r?: [number, number]) => !r || (v >= r[0] && v <= r[1]);
 export const specOf = (s: StarAt) => ({ seed: s.seed, mass: 1, light: s.light, age: s.age, metals: s.metals, ...s.elements && { elements: s.elements }, ...(s.dead ? { dead: s.dead } : {}), ...(s.crowd !== undefined ? { crowd: s.crowd } : {}) });
 
@@ -39,7 +47,7 @@ export class Finder {
   look: Look | null = null; private scenes: SceneEntry[] = [];
   private readonly made = new Map<string, StarSystem>();
   private far: { key: string; star: StarAt | null } | null = null;
-  constructor(readonly sky: Pick<Sky, 'hosts' | 'around' | 'recordNow'> | null, readonly seed = 1, private readonly farther?: Far) { this.namer = new Namer(sky, seed); }
+  constructor(readonly sky: Pick<Sky, 'hosts' | 'around' | 'recordNow'> | null, readonly seed = 1, private readonly farther?: Far, private readonly nowMs = profileMs) { this.namer = new Namer(sky, seed); }
   get now() { return this.look?.now ?? nowIn(this.look?.how ?? NONE); }
   setScenes(list: readonly SceneEntry[]) { this.scenes = list.slice(0, LIMITS.scenes); }
   move(l: Look) {
@@ -60,7 +68,11 @@ export class Finder {
     const here = this.look, same = here && galaxyKey(here.galaxy) === galaxyKey(w.galaxy);
     if (!w.star) {
       if (!isAddress(w.galaxy)) { const id = w.galaxy.scene, s = this.scenes.find(x => x.id === id), real = REAL.find(r => r.scene === id), n = this.namer.name(w); return n && { ...n, name: real?.names[0] ?? s?.label ?? n.name, number: null, kind: real?.kind ?? 'scene', distance: same ? 0 : null, where: w }; }
-      let r; try { r = this.sky?.recordNow(w.galaxy, this.now.eta, true); } catch { r = undefined; }
+      const galaxy = w.galaxy;
+      const record = attempt(() => this.sky?.recordNow(galaxy, this.now.eta, true),
+        cause => ({ kind: 'catalogue', galaxy, cause }));
+      if (!record.ok) { noteFault('Could not look up this galaxy. ' + String(record.error.cause)); return null; }
+      const r = record.value;
       if (!r) return null;
       w = { ...w, galaxy: r.address };
       const number = numberOf(w)!, n = this.namer.name(w) ?? { name: number, full: number }, p = here?.place;
@@ -74,15 +86,29 @@ export class Finder {
   }
 
   async *ask(text: string, o: AskOptions = {}): AsyncGenerator<Hit | Told> {
-    const max = Math.min(LIMITS.results, Math.max(1, Math.floor(o.max ?? 20))), end = o.time === undefined ? Infinity : performance.now() + Math.min(LIMITS.time, Math.max(1, o.time)), seen = new Set<string>();
+    const max = Math.min(LIMITS.results, Math.max(1, Math.floor(o.max ?? 20))), end = o.time === undefined ? Infinity : this.nowMs() + Math.min(LIMITS.time, Math.max(1, o.time)), seen = new Set<string>();
     const asked = this.farther && isNumber(text) ? readNumber(text) : null;
-    if (asked && 'galaxy' in asked && asked.star && !this.atHandAs(asked.galaxy, asked.star)) this.far = { key: JSON.stringify([asked.galaxy, asked.star]), star: await this.farther!(asked.galaxy, asked.star, this.look?.how ?? NONE, this.now).catch(() => null) };
+    if (asked && 'galaxy' in asked && asked.star && !this.atHandAs(asked.galaxy, asked.star)) {
+      const { galaxy, star } = asked;
+      const reply = await attemptAsync(() => this.farther!(galaxy, star, this.look?.how ?? NONE, this.now),
+        cause => ({ kind: 'distant star', galaxy, star, cause }));
+      if (!reply.ok) {
+        if (!o.signal?.aborted) yield { note: 'Could not look up this star. ' + String(reply.error.cause) };
+        return;
+      }
+      this.far = { key: JSON.stringify([galaxy, star]), star: reply.value };
+    }
     if (o.signal?.aborted) return;
-    let sent = 0, rested = performance.now(), late = false;
-    for (const x of this.run(text)) {
+    let sent = 0, work = 0, late = false;
+    const expired = () => o.time !== undefined && this.nowMs() >= end;
+    const workItems = this.run(text);
+    for (;;) {
+      if (expired()) { late = true; break; }
+      const item = workItems.next();
+      if (item.done) break;
+      const x = item.value;
       if (o.signal?.aborted) return;
-      if (performance.now() > end) { late = true; break; }
-      if (performance.now() - rested > 8) { await new Promise(r => setTimeout(r, 0)); rested = performance.now(); if (o.signal?.aborted) return; }
+      if (++work % SEARCH_BATCH === 0) { await nextTurn(); if (o.signal?.aborted) return; }
       if (!x) continue;
       if ('note' in x) { yield x; continue; }
       const k = JSON.stringify([galaxyKey(x.where.galaxy), x.where.star && starKey(x.where.star), x.where.body]);
@@ -95,8 +121,8 @@ export class Finder {
   }
   async count(texts: readonly string[], signal?: AbortSignal): Promise<Count | null> {
     const asked = texts.map(t => read(t).question), of = asked[0]?.aim.of; if (!of || asked.some(q => !q || (q.aim.of === 'galaxy') !== (of === 'galaxy'))) return null;
-    const counts = asked.map(() => 0); let n = 0, rested = performance.now();
-    const rest = async () => { if (performance.now() - rested > 8) { await new Promise(r => setTimeout(r, 0)); rested = performance.now(); } return !signal?.aborted; };
+    const counts = asked.map(() => 0); let n = 0;
+    const rest = async () => { if (n && n % SEARCH_BATCH === 0) await nextTurn(); return !signal?.aborted; };
     if (of === 'galaxy') {
       const from = this.look?.place; if (!this.sky || !from) return null;
       for (const { address } of this.haloes(from, 4, 1e10)) {

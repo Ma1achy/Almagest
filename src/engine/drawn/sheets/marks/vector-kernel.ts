@@ -1,3 +1,4 @@
+import { broken } from '../../../../core/result';
 /**
  * Vector drawings to capsules and sprites, and the streams' marks: the CPU twin of
  * src/shaders/compute/vector-expand.wgsl (ADR 0011, 0014), entry point for entry point, in f32
@@ -182,21 +183,21 @@ function tf(X: VectorInputs, I: Inst, x: number, y: number): [number, number] {
     q = place(I, r[0], r[1]);
   } else if (I.warp === WarpKind.post) q = post(I, place(I, x, y));
   else if (I.warp === WarpKind.tide) {
-    if (!X.tide) throw new Error('a tide warp needs the tidal map');
+    if (!X.tide) broken('a tide warp needs the tidal map');
     const p = place(I, x, y);
     const w = X.tide.post(I.w[0], p[0], p[1], I.w[1]);
     q = [w[0], w[1]];
   } else if (I.warp === WarpKind.tideScreen) {
-    if (!X.tide) throw new Error('a tide warp needs the tidal map');
+    if (!X.tide) broken('a tide warp needs the tidal map');
     const w = X.tide.nn(I.w[0], I.w[1] !== 0 ? -x : x, y);
     q = [w[0], w[1]];
   } else if (I.warp === WarpKind.lens) {
-    if (!X.lens) throw new Error('a lens warp needs the lens');
+    if (!X.lens) broken('a lens warp needs the lens');
     const p = place(I, x, y);
     const l = lensImage(X.lens, p[0], p[1], false, I.w[0]);
     q = [l.x, l.y];
   } else if (I.warp === WarpKind.lensCounter) {
-    if (!X.lens) throw new Error('a lens warp needs the lens');
+    if (!X.lens) broken('a lens warp needs the lens');
     const p = place(I, x, y);
     const l = lensRoot(X.lens, p[0], p[1], I.w[1], false, I.w[0]);
     tfOk = l !== null;

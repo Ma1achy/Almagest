@@ -1,5 +1,5 @@
 // source: cloud/space-stations 1352827d9 (scenes.rs bolted)
-import type { Made } from '../../engine/things/kind';
+import type { Made } from '../../makers/records/things';
 import type { Vector3 } from '../../core/matter/types';
 import { cells, plate } from '../../makers/craft/budget';
 import { arm, box, cooler, coolerLong, dish, hull, rail, tank, visitor, wing, wingLong } from '../../makers/craft/parts';

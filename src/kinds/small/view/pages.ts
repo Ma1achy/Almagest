@@ -2,7 +2,7 @@ import type { JobSource } from '../../../engine/jobs/queue';
 import { branch, type Branch } from '../branch';
 import { inIce } from '../cell/bacterium';
 import { seats } from '../cell';
-import { LADDERS, STEP, type Page } from '../ladder';
+import { LADDERS, STEP, type Bed, type Page } from '../../../makers/made/small/ladder';
 import { againstLight, frozen, membrane, metal, plastid, skin } from '../leaf';
 import { charge, felt } from '../cell/crystal';
 import { pond } from '../ground/pond';
@@ -10,7 +10,7 @@ import { salt, water } from '../ground/brine';
 import { laidHide } from '../hide';
 import { chains, glassSkin, leaves, section, silicon, sliceLight } from '../ground/kiln';
 import { onGlass, openWater, phage, plankton } from '../ground/sea';
-import { OLD_BED, lay, type Bed } from '../sand';
+import { OLD_BED, lay } from '../sand';
 import type { Picture, Window } from './scope';
 import { poolOf, type Pool, type RoomName } from '../cell/swarm';
 

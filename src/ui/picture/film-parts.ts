@@ -4,7 +4,7 @@ import { hardware } from '../../engine/camera/graph/hardware';
 import { DEFAULT_LOOK, LOOKS } from '../../engine/camera/graph/looks';
 import { imaxFilms } from '../../../data/devices/imax';
 import { neededLens } from '../../engine/film/camera';
-import { filmDevice, trackedSeconds, type FilmId } from '../../engine/film/device';
+import { filmDevice, trackedSeconds, type FilmId } from '../../makers/galaxy/spectrum/film-device';
 import { catalogue, check, filmName, item, rigId, rigOf, swap, type Slot } from '../../engine/film/rig';
 import { SURVEY_PRESETS } from '../../makers/galaxy/spectrum/spectra';
 import { shutter } from '../../engine/camera/meter/exposure';

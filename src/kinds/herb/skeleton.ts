@@ -1,6 +1,6 @@
 import type { Skeleton } from '../../makers/skeleton';
 import { FAR, made } from '../../makers/flora/herbs/slots';
-import type { PlantId } from './plants';
+import type { PlantId } from '../../makers/flora/herbs/records';
 
 export interface HerbForm { plant: PlantId; form: number }
 export function skeletonOf({ plant, form }: HerbForm): Skeleton {

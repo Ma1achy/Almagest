@@ -9,7 +9,7 @@ async function open(load: () => Promise<unknown>, broken = false) {
   await load(); return { posted, ask: (data: unknown) => scope.onmessage({ data }) };
 }
 it.each([
-  ['pictures', () => import('../../../src/names/picture/worker'), { id: 4, do: 'mark', picture: null, record: null }],
+  ['pictures', () => import('../../../src/names/picture/worker'), { id: 4, do: 'dress', file: new ArrayBuffer(0), how: {} }],
   ['search', () => import('../../../src/search/find.worker'), { id: 4, do: 'about', where: null }],
 ] as const)('%s: a failure that the answer itself cannot tell is still told', async (_, load, question) => {
   const a = await open(load); a.ask(null); await vi.waitFor(() => expect(a.posted).toHaveLength(1)); expect(a.posted[0]).toMatchObject({ id: 0, error: expect.any(String) as string });

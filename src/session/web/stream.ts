@@ -279,7 +279,7 @@ export class EndlessWeb {
       }, (why: unknown) => {
         if (abort.signal.aborted || this.stopped) return;
         this.asked.delete(name);
-        setTimeout(() => { if (!this.stopped) this.tell(name); }, this.setbacks.add(name, String(why)));
+        this.setbacks.add(name, String(why), () => this.tell(name));
       });
     }
   }
@@ -290,6 +290,7 @@ export class EndlessWeb {
 
   destroy() {
     this.stopped = true;
+    this.setbacks.clear();
     for (const abort of this.asked.values()) abort.abort();
     this.asked.clear();
     this.came = [];

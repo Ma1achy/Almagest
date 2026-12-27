@@ -1,4 +1,4 @@
-import { USUAL_UNIVERSE } from '../../names/universe';
+import { USUAL_UNIVERSE } from '../../core/random/universe';
 
 export const SHALLOW = 11, DEEPEST = 24;
 

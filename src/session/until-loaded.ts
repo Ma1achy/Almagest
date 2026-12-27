@@ -1,13 +1,14 @@
+import { attemptAsync } from '../core/result';
 import { noteFault } from '../core/spawn';
 import { Setbacks } from '../engine/jobs/setbacks';
 
 export async function untilLoaded<T>(what: string, load: () => Promise<T>): Promise<T> {
   const setbacks = new Setbacks();
   for (;;) {
-    try { return await load(); }
-    catch (why) {
-      noteFault(`${what} did not load`, String(why));
-      await new Promise(due => setTimeout(due, setbacks.add(what, String(why))));
-    }
+    const result = await attemptAsync(load, cause => ({ kind: 'load', what, cause } as const));
+    if (result.ok) return result.value;
+    const reason = String(result.error.cause);
+    noteFault(`${what} did not load`, reason);
+    await new Promise<void>(due => setbacks.add(what, reason, due));
   }
 }

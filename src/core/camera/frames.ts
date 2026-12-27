@@ -1,3 +1,4 @@
+import { broken } from '../result';
 export type Vec3 = [number, number, number];
 type V = readonly [number, number, number];
 export type FrameKind = 'universe' | 'galaxy' | 'system' | 'body';
@@ -39,7 +40,7 @@ export function universeFrame(id = 'universe'): Frame {
 export function childFrame(parent: Frame, o: {
   id: string; kind: FrameKind; unitPc: number; cell?: Vec3; offset?: Vec3; rotation?: number[]; radius?: number;
 }): Frame {
-  if (!(o.unitPc > 0 && Number.isFinite(o.unitPc))) throw new RangeError('Invalid frame unit');
+  if (!(o.unitPc > 0 && Number.isFinite(o.unitPc))) broken('Invalid frame unit', RangeError);
   const at = normalise({ frame: parent, cell: o.cell ?? [0, 0, 0], offset: o.offset ?? [0, 0, 0] });
   return { id: o.id, kind: o.kind, parent, unitPc: o.unitPc, cellSize: 0, cell: at.cell, offset: at.offset,
     rotation: o.rotation ?? IDENTITY, radius: o.radius ?? 0 };
@@ -51,7 +52,7 @@ export const positionAt = (frame: Frame, offset: V, cell: V = [0, 0, 0]): FrameP
 export function normalise(p: FramePosition): FramePosition {
   const s = p.frame.cellSize;
   if (!s) {
-    if (p.cell.some(c => c !== 0)) throw new RangeError(`Frame ${p.frame.id} has no cells`);
+    if (p.cell.some(c => c !== 0)) broken(`Frame ${p.frame.id} has no cells`, RangeError);
     return p;
   }
   const carry = p.offset.map(x => Math.round(x / s)) as Vec3;
@@ -88,7 +89,7 @@ export function commonFrame(a: Frame, b: Frame): Frame {
   const p = path(a), q = path(b);
   let n = 0;
   while (n < p.length && n < q.length && sameFrame(p[n]!, q[n]!)) n++;
-  if (!n) throw new RangeError(`Frames ${a.id} and ${b.id} share no root`);
+  if (!n) broken(`Frames ${a.id} and ${b.id} share no root`, RangeError);
   return p[n - 1]!;
 }
 

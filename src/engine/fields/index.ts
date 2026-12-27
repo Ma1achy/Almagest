@@ -1,3 +1,4 @@
+import { broken } from '../../core/result';
 import type { Vector3 } from '../../core/matter/types';
 import type { MaterialRow } from '../../core/matter/types';
 
@@ -37,14 +38,14 @@ export class Fields {
   own(o: OwnerOf): this {
     this.open(o.id);
     const other = this.owners.get(o.field);
-    if (other) throw new Error(`Field '${o.field}' belongs to '${other.id}': '${o.id}' cannot own it too, only change it`);
+    if (other) broken(`Field '${o.field}' belongs to '${other.id}': '${o.id}' cannot own it too, only change it`);
     this.owners.set(o.field, o as Owner);
     return this;
   }
   change(c: ChangeOf): this {
     this.open(c.id);
     const all = this.changes.get(c.field) ?? [], same = all.find(x => x.order === c.order);
-    if (same) throw new Error(`Field '${c.field}': '${same.id}' and '${c.id}' both change it at ${c.order}; their order must be certain`);
+    if (same) broken(`Field '${c.field}': '${same.id}' and '${c.id}' both change it at ${c.order}; their order must be certain`);
     this.changes.set(c.field, [...all, c as Change].sort((a, b) => a.order - b.order));
     return this;
   }
@@ -53,7 +54,7 @@ export class Fields {
     const state = new Map<FieldId, 'open' | 'done'>(), way: string[] = [];
     const visit = (f: FieldId) => {
       if (state.get(f) === 'done') return;
-      if (state.get(f) === 'open') throw new Error(`Fields wait for one another in a ring: ${[...way.slice(way.findIndex(w => w.startsWith(`${f} `))), f].join(' -> ')}`);
+      if (state.get(f) === 'open') broken(`Fields wait for one another in a ring: ${[...way.slice(way.findIndex(w => w.startsWith(`${f} `))), f].join(' -> ')}`);
       state.set(f, 'open');
       for (const w of [this.owners.get(f) ?? this.stubs[f], ...this.changes.get(f) ?? []]) for (const r of w.reads ?? []) { way.push(`${f} (${w.id})`); visit(r); way.pop(); }
       state.set(f, 'done');
@@ -64,12 +65,12 @@ export class Fields {
   }
 
   at<F extends FieldId>(field: F, p: GroundPoint): FieldTypes[F] {
-    if (!this.sealed) throw new Error('Fields are read before they are sealed');
+    if (!this.sealed) broken('Fields are read before they are sealed');
     let v = ((this.owners.get(field) ?? this.stubs[field]) as unknown as Owner<F>).value(p, this);
     for (const c of (this.changes.get(field) ?? []) as unknown as Change<F>[]) v = c.value(p, v, this);
     return v;
   }
   who(field: FieldId): string { return [(this.owners.get(field) ?? this.stubs[field]).id, ...(this.changes.get(field) ?? []).map(c => c.id)].join(' + '); }
 
-  private open(id: string) { if (this.sealed) throw new Error(`'${id}' comes too late: the fields are sealed`); }
+  private open(id: string) { if (this.sealed) broken(`'${id}' comes too late: the fields are sealed`); }
 }

@@ -4,7 +4,7 @@ import { GROUND_MAP } from '../../engine/fields/near';
 import { galaxyJobs } from '../../engine/web/galaxy-work';
 import { webTileJobs } from '../../engine/web/work';
 import { slices } from '../../engine/memory/slices';
-import { takeMap, type MapNote } from '../../kinds/planet/living/ground/relief';
+import { takeMap, type MapNote } from '../../makers/worlds/living/ground/relief';
 import { groundJobs, loadClimateJobs } from '../../kinds/planet/land/page/work';
 import { planetPlan } from '../../kinds/planet/requests';
 import { pluggedJobs, type Run } from '../plug/jobs';

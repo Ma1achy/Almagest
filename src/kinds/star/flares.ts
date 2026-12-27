@@ -1,4 +1,4 @@
-import { Table } from '../../engine/memory/table';
+import { Table } from '../../core/memory/table';
 import starWgsl from './shaders/star.wgsl?raw';
 import { SUN_K, SUN_M } from '../../universe/systems/record';
 import { Chance, clamp, smooth } from '../../universe/systems/chance';

@@ -1,11 +1,11 @@
-import { sub3 } from '../../../engine/worlds/system/index';
+import { sub3 } from '../../star-systems/scene';
 import { fieldOf, windAt } from '../../../kinds/aurora/field';
 import { broken, unhandled } from '../../../core/result';
 import { broadGroundM } from '../../../kinds/planet/living/ground/broad';
-import { finerClimate } from '../../../engine/worlds/living/globe';
+import { finerClimate } from '../../../makers/worlds/living/globe';
 import { groundCauses } from '../../../kinds/planet/living/ground/changes';
-import { magnetOf } from '../../../kinds/planet/living/of-body';
-import { groundHeight, type World } from '../../../kinds/planet/land/ground/relief';
+import { magnetOf } from '../../../makers/worlds/living/of-body';
+import { groundHeight, type World } from '../../../makers/worlds/land/ground/relief';
 import { sampleClimateMonth } from '../../../makers/land/climate';
 import { smooth } from '../../../makers/land/noise';
 import type { Moment } from '../../../universe/time/clock';

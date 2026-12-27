@@ -1,5 +1,6 @@
+import { broken } from '../../core/result';
 import { facesOf } from '../solid/bodies';
-import type { Made } from '../things/kind';
+import type { Made } from '../../makers/records/things';
 import { CORNER } from '../../makers/flora/pack';
 import { unfolded } from './ball';
 import { cross, type Vector3 } from '../solid/vec';
@@ -36,7 +37,7 @@ function shoots({ words }: Made, herb: boolean) {
 
 export function compareShoots(near: Made, other: Made, herb = false) {
   const full = shoots(near, herb), cut = shoots(other, herb);
-  if (full.length !== cut.length) throw new Error('Keep a matching set of plant forms at each level');
+  if (full.length !== cut.length) broken('Keep a matching set of plant forms at each level');
   return worst(full.map((a, i) => {
     const e = measure(a, cut[i]!);
     const scale = a.largest;

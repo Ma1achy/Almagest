@@ -1,3 +1,5 @@
+import { heard, noteFault } from '../../../core/spawn';
+import { profileMs } from '../../../core/profile';
 
 
 const USUAL_MS = (() => {
@@ -55,7 +57,7 @@ export class GpuClock {
   private lastDone = 0;
   private span: {start: number; pixels: number} | null = null;
 
-  constructor(private readonly now: () => number = () => performance.now()) {}
+  constructor(private readonly now: () => number = profileMs) {}
 
   marchMs(pixels: number): number {
     return this.msPerPixel * pixels;
@@ -102,7 +104,7 @@ export class GpuClock {
     const estimate = Math.max(0, estimateMs);
     this.inFlightMs += estimate;
     const expected = { set: this.set, sets: this.sets, split: this.splitRest };
-    void done.then(() => {
+    heard(done.then(() => {
       const t = this.now();
       const start = Math.max(submitted, this.lastDone);
       this.lastDone = t;
@@ -113,7 +115,11 @@ export class GpuClock {
         this.span = null; if (expected.split && expected.set) expected.set.calm = 0;
         if (kind === 'frame') this.restMs = 0;
       });
-    }, () => { this.inFlightMs = Math.max(0, this.inFlightMs - estimate); });
+    }, error => {
+      this.inFlightMs = Math.max(0, this.inFlightMs - estimate);
+      this.span = null;
+      noteFault('Graphics work did not finish', String(error));
+    }), 'Could not check whether the graphics device accepted the frame');
   }
 
   private account(kind: SubmitKind, submitted: number, start: number, t: number, estimate: number, marchPixels: number, band: BandPart | undefined, expected: Expected): void {

@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
 import { LOW_SUN, ashore, roughly } from '../../../../../../src/kinds/planet/living/sea/shore';
-import { groundHeight, world } from '../../../../../../src/kinds/planet/land/ground/relief';
+import { groundHeight, world } from '../../../../../../src/makers/worlds/land/ground/relief';
 import { finestLevel } from '../../../../../../src/core/math/cube';
 import type { Vector3 } from '../../../../../../src/core/light/sunlight';
-import { WORLDS, landOf, wet, type Planet } from '../../../../../../src/engine/worlds/living/record';
-import { livingPlanet } from '../../../../../../src/kinds/planet/living/of-body';
+import { WORLDS, landOf, wet, type Planet } from '../../../../../../src/makers/worlds/living/record';
+import { livingPlanet } from '../../../../../../src/makers/worlds/living/of-body';
 import { makeSystem } from '../../../../../../src/universe/systems/make';
 
 const dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], worlds: { name: string; planet: Planet; radiusM: number }[] = [{ name: 'wet', planet: WORLDS.wet, radiusM: 6.2e6 }];

@@ -11,7 +11,8 @@ import { resolvedStarFracOf } from '../../../../src/makers/galaxy/scene/stellar/
 import { StellarField } from '../../../../src/makers/galaxy/scene/stellar/footprint.gpu';
 import { projectedFraction } from '../../../../src/makers/galaxy/scene/stellar/projection';
 import { PopulationWeights } from '../../../../src/makers/galaxy/scene/stellar/partition';
-import { galaxyScale, renderGrid, seenObs } from '../../../../src/makers/galaxy/scene/units';
+import { galaxyScale, renderGrid } from '../../../../src/makers/galaxy/scene/units';
+import { seenObs } from '../../../../src/engine/camera/senses/seen';
 import { compileBandLut, resolveBandWavelengthsUm } from '../../../../src/makers/galaxy/spectrum/spectra';
 import { CameraStarfieldRefiner, generateBaseStars, joinStars } from '../../../../src/makers/galaxy/subsystems/stars/camera-starfield';
 import { ClusterFrame } from '../../../../src/makers/galaxy/subsystems/stars/cluster-frame.gpu';

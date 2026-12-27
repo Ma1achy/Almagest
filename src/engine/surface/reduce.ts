@@ -1,4 +1,5 @@
-import type { Made } from '../things/kind';
+import { broken } from '../../core/result';
+import type { Made } from '../../makers/records/things';
 import { facesOf } from '../solid/bodies';
 import { cross, dot, len, sub, type Vector3 } from '../solid/vec';
 import { partition } from './partition';
@@ -30,7 +31,7 @@ export function compact(m: Made, rows: MeshRows, ids: number[], original?: numbe
 }
 
 export function clusterIndices(m: Made, rows: MeshRows, limit = 128): number[][] {
-  if (!Number.isInteger(limit) || limit < 1) throw new RangeError('Give a positive number of triangles per cluster');
+  if (!Number.isInteger(limit) || limit < 1) broken('Give a positive number of triangles per cluster', RangeError);
   const { root, order } = partition(facesOf(m, rows.stride, rows.head), limit);
   const result: number[][] = [];
   function visit(node: typeof root) {
@@ -69,7 +70,7 @@ export function reduce(m: Made, rows: MeshRows, target: number, original?: numbe
   if (!Number.isInteger(stride) || !Number.isInteger(head) || head < 0 || count < 0 || !Number.isInteger(count) ||
     stride < 3 || m.index.length % 3 || m.corners || keep.some(x => !Number.isInteger(x) || x < 3 || x >= stride) ||
     m.index.some(i => i >= count) || !(target >= 0))
-    throw new Error('Give indexed triangles with complete vertex rows and valid attribute columns');
+    broken('Give indexed triangles with complete vertex rows and valid attribute columns');
   if (m.index.length <= 3 * target) return m;
   const f = new Float32Array(m.words.buffer, m.words.byteOffset, m.words.length);
   const points = Array.from({ length: count }, (_, i): Vector3 => {
@@ -143,7 +144,7 @@ export function reduce(m: Made, rows: MeshRows, target: number, original?: numbe
 
 export function thin<T extends { size: number; lit: number }>(pieces: readonly T[], count: number,
   sample?: { fraction(): number; place(piece: T, index: number): T }): T[] {
-  if (!Number.isInteger(count) || count < 1) throw new RangeError('Keep at least one piece');
+  if (!Number.isInteger(count) || count < 1) broken('Keep at least one piece', RangeError);
   if (!sample && pieces.length <= count) return pieces.slice();
   const total = pieces.reduce((sum, p) => sum + p.size ** 2, 0);
   if (!total) return [];

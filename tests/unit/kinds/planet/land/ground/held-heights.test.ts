@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
 import { geoHeights } from '../../../../../../src/makers/land/geology';
 import { CELLS, direction, faceOf, nodeAt } from '../../../../../../src/core/math/cube';
-import { drawnHeight, heldHeight, heldWhole, holdPage } from '../../../../../../src/kinds/planet/land/ground/held';
-import { onOld } from '../../../../../../src/engine/things/site-place';
+import { drawnHeight, heldHeight, heldWhole, holdPage } from '../../../../../../src/makers/worlds/land/ground/held';
+import { onOld } from '../../../../../../src/makers/worlds/site-place';
 import { makePage } from '../../../../../../src/kinds/planet/land/page/index';
-import { world } from '../../../../../../src/kinds/planet/land/ground/relief';
+import { world } from '../../../../../../src/makers/worlds/land/ground/relief';
 import type { Vector3 } from '../../../../../../src/core/light/sunlight';
 
 it('are the ground itself, finer as pages come', () => {

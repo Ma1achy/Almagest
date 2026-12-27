@@ -5,7 +5,7 @@ import { attemptAsync } from '../../core/result';
 import { moment, seconds, steps } from '../../universe/time/clock';
 import { commonIn } from '../../universe/common';
 import type { BareSession } from '../../session/index';
-import { USUAL_UNIVERSE } from '../../names/universe';
+import { USUAL_UNIVERSE } from '../../core/random/universe';
 import { plugs } from '../../session/plug/cards';
 import type { Live } from '../../session/plug/contract';
 import { facesFor } from '../../session/plug/faces';
@@ -142,7 +142,9 @@ async function showView(s: BareSession, waits: Waits, name: string, mostMs: numb
   }
   if (verb.toLowerCase() === 'field') {
     const { showFields } = await import('../commands/fields');
-    const choice = showFields(s, rest.join(' '));
+    const result = showFields(s, rest.join(' '));
+    if (!result.ok) usage(result.error.message);
+    const choice = result.value;
     s.markDirty();
     const done = await settled(s, waits, mostMs);
     return { shown: choice?.list.map(f => f.id) ?? [], notInYet: choice?.list.filter(f => f.why).map(f => f.id) ?? [], ...!done.ok && { late: done.error.late } };

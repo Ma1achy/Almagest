@@ -1,7 +1,7 @@
 import type { Console, ConsoleActions, Lines } from './console';
 import { drawEntryAction, LINE_H } from './console';
 import type { Frame, Laid, Zone } from '../drawing/paint';
-import { DIM, FAINT, GREEN, GREY, WHITE, measure, type Dots } from '../drawing/screen';
+import { DIM, FAINT, GREEN, GREY, WHITE, measure, type Dots } from '../../core/drawing/screen';
 
 export const cleanText = (text: string): string =>
   text

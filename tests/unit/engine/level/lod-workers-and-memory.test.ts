@@ -4,7 +4,8 @@ import { ItemIndex, type Entry, type Seen } from '../../../../src/engine/things/
 import { Jobs, type Crew, type JobSource } from '../../../../src/engine/jobs/queue';
 import { workerCrew } from '../../../../src/engine/jobs/crew';
 import { Shelf } from '../../../../src/engine/memory/shelf';
-import type { AnyKind, Item } from '../../../../src/engine/things/kind';
+import type { AnyKind } from '../../../../src/engine/things/kind';
+import type { Item } from '../../../../src/makers/records/things';
 import { cellsRound, Placer, placing, type NearGround } from '../../../../src/engine/things/place';
 import { GpuMemoryTracker } from '../../../../src/engine/gpu/memory/tracker.gpu';
 import { StellarTree } from '../../../../src/makers/galaxy/scene/stellar/tree';

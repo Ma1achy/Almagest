@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 import { expect, it } from 'vitest';
 import { defaultCamera } from '../../../../src/core/camera/state';
 import { FlatStars } from '../../../../src/engine/debug-picture/stars';
@@ -10,7 +11,7 @@ import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../../../src/makers/galaxy/t
 import { openAddress } from '../../../../src/session/workers/address';
 
 it('makes the same stars for the bare picture without making the dust and nebulae', async () => {
-  const { opened: { params, frames } } = await openAddress({ seed: 1, at: null });
+  const { opened: { params, frames } } = valueOf(await openAddress({ seed: 1, at: null }));
   let start = performance.now();
   const full = generateProceduralSplats(params);
   const fullBase = new CameraStarfieldRefiner().setModel('0', full.structureCtx, full.resolvedStarLum1e6LsunR);

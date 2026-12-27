@@ -1,10 +1,10 @@
-import type { Region } from '../surface/level/cluster';
-import type { SurfaceError } from '../surface/measure';
+import { broken } from '../../core/result';
+import type { Item, Made, MadeParts } from '../../makers/records/things';
 import type { Lamp } from '../../core/light/lamp';
 import type { Mist } from '../../core/matter/mist';
 import type { Fume } from '../../core/matter/fume';
-import type { Land } from '../../kinds/planet/land/ground/relief';
-import type { FrameKind, Vec3 } from '../../core/camera/frames';
+import type { Land } from '../../makers/worlds/land/ground/relief';
+import type { FrameKind } from '../../core/camera/frames';
 import type { BodyScene } from '../worlds/scene';
 import type { Bands } from '../../core/light/bands';
 import type { Moment } from '../../universe/time/clock';
@@ -14,33 +14,11 @@ import type { Growing } from './skeleton';
 import type { Joints } from './joints';
 import type { MaterialRow } from '../../core/matter/types';
 import type { Solid } from '../solid/bodies';
-import type { Way } from '../ways/way';
 import type { BlockValues, RowSpec } from '../../core/row-spec';
 import { type Build } from '../jobs/build.gpu';
 
-export type Quat = readonly [x: number, y: number, z: number, w: number];
-
-export interface Place {
-  frame: string;
-  offset: Vec3;
-  turn: Quat;
-  way?: Way;
-}
-
 export interface Cell { frame: string; level: number; at: readonly [number, number, number];   layer?: number }
 export const cellKey = (c: Cell): string => `${c.frame}|${c.level}|${c.at.join()}|${c.layer ?? 0}`;
-
-export interface Item<R, P = never> {
-  n: number;
-  place: Place;
-  data: R;
-  whole?: boolean;
-  pieces?: readonly P[];
-  groups?: readonly PieceGroup[];
-  size?: number;
-}
-/** `at`: middle on the item's axes, m; `reachM`: holds all that its pieces draw. */
-export interface PieceGroup { count: number; at: readonly [number, number, number]; reachM: number;   mesh?: number }
 
 export interface PlaceContext<S = unknown> {
   whole?: boolean;
@@ -59,8 +37,6 @@ export type SettingsOf<T extends SettingsSpec> = { [K in keyof T]: T[K]['default
 
 export interface Tally { count: number; what: string; tallM: number }
 export interface Share<T> { share(): readonly T[] }
-export interface MadeParts { groups: PieceGroup[]; pieces: object[]; reachM: number }
-export interface Made { parts?: MadeParts;   index: Uint32Array<ArrayBuffer>; words: Uint32Array<ArrayBuffer>; corners?: number; error?: SurfaceError; regions?: Region[] }
 export interface PointForm {
   halfM: readonly [number, number, number];
   /** Its middle on those axes, m; the thing's origin when left out. */
@@ -141,7 +117,7 @@ export type AnyKind = Kind<any, any, any, any>;
 export type AnyDrawnKind = AnyKind & { gpu: GpuPart };
 export function* unrested<T extends object>(steps: Iterable<T | Share<T> | undefined>): Iterable<T> { for (const x of steps) if (x && !('share' in x)) yield x; }
 
-const refuse = (id: string, why: string): never => { throw new Error(`Kind '${id}': ${why}`); };
+const refuse = (id: string, why: string): never => { broken(`Kind '${id}': ${why}`); };
 export function worldKind<S extends RowSpec, R extends object, P extends object = never, T extends SettingsSpec = Record<never, never>>(k: Kind<S, R, P, T>): Kind<S, R, P, T> {
   const wrong = (why: string) => refuse(k.id, why);
   if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(k.id)) wrong('an id has small letters and figures, joined by -');

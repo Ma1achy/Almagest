@@ -1,8 +1,9 @@
+import { broken } from '../../core/result';
 import type { CameraState } from '../../core/camera/state';
 import { mat3ToQuat } from '../../core/camera/state';
 import { PC_PER_KM, childFrame, convert, convertVector } from '../../core/camera/frames';
 import type { Vector3 } from '../../core/light/sunlight';
-import type { Gases, Planet } from '../../engine/worlds/living/record';
+import type { Gases, Planet } from '../../makers/worlds/living/record';
 import { livingSphere, AU_M, SUN_RADIUS_M, systemFrames, type BodyScene, type Sphere } from '../../engine/worlds/scene';
 import { MILKY_WAY_KPC_PER_UNIT, SUN_POSITION, galacticDirection } from '../../makers/galaxy/catalogue/milky-way';
 import { flightFrames, sceneFrame } from '../../universe/time/scene-frames';
@@ -26,7 +27,7 @@ export function planetOf(w: Bodies): Planet {
     haze: giant || pressure < 50 ? 0 : tar || has('haze') ? .4 : has('dust') ? .5 : has('mist') ? .25 : .1, hazeKind: tar ? 'tar' : dust ? 'dust' : 'salt', day: b.day * 3600, tilt: b.tilt * Math.PI / 180, ...giant ? { giant: true } : {}, ...b.locked ? { still: true } : {} };
 }
 export function atlasScene(w: Bodies, time: Moment, id = `atlas-${w.id}`): BodyScene {
-  const why = missing(w); if (why) throw new RangeError(`${w.name}: ${why}`);
+  const why = missing(w); if (why) broken(`${w.name}: ${why}`, RangeError);
   const pc = 5.2, dir = galacticDirection(140, 24), k = pc / (1e3 * MILKY_WAY_KPC_PER_UNIT), far = w.stars[0]!.far * AU_M, at: Vector3 = [far, 0, 0], radiusM = w.body.radius * RE;
   const beside = (d: number, turn: number): Vector3 => [at[0] - Math.cos(turn) * d, Math.sin(turn) * d, .05 * d];
   const suns = w.stars.map((s, i): Sphere => ({ id: `sun ${'abc'[i] ?? i}`, position: i ? [0, s.far * AU_M, 0] : [0, 0, 0], radiusM: SUN_RADIUS_M * Math.sqrt(s.lum) / (s.teff / 5772) ** 2, temperatureK: s.teff }));

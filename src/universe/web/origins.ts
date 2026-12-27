@@ -1,3 +1,4 @@
+import { broken } from '../../core/result';
 import { draw, inSpace } from '../../core/chain';
 import { seconds, steps, window, words, type Moment } from '../time/clock';
 import { share, type Common } from '../common';
@@ -10,9 +11,9 @@ const MOST_CELLS = 2e5, CHANCES = 4;
 
 export function origins(galaxy: number, law: Law, near: V3, reachPc: number, now: Moment, agoS: number, how: Common): Origin[] {
   const common = share(how.imagined); if (!common || !(reachPc > 0) || !(agoS > 0)) return [];
-  const { cellPc, windowS, many } = law; if (!(cellPc > 0 && windowS > 0 && many > 0 && many <= 8)) throw new RangeError('Not a law of origins');
+  const { cellPc, windowS, many } = law; if (!(cellPc > 0 && windowS > 0 && many > 0 && many <= 8)) broken('Not a law of origins', RangeError);
   const long = steps(windowS), last = window(now, long).number, first = window(now - steps(agoS), long).number, lo = near.map(x => Math.floor((x - reachPc) / cellPc)), hi = near.map(x => Math.floor((x + reachPc) / cellPc)), n = Math.max(1, Math.ceil(CHANCES * many)), bar = common * many / n;
-  if ((hi[0]! - lo[0]! + 1) * (hi[1]! - lo[1]! + 1) * (hi[2]! - lo[2]! + 1) * Number(last - first + 1n) > MOST_CELLS) throw new RangeError('Too wide or too long a look for origins');
+  if ((hi[0]! - lo[0]! + 1) * (hi[1]! - lo[1]! + 1) * (hi[2]! - lo[2]! + 1) * Number(last - first + 1n) > MOST_CELLS) broken('Too wide or too long a look for origins', RangeError);
   const out: Origin[] = [];
   for (let x = lo[0]!; x <= hi[0]!; x++) for (let y = lo[1]!; y <= hi[1]!; y++) for (let z = lo[2]!; z <= hi[2]!; z++) {
     const cell = inSpace(galaxy, 'place', LATTICE, x, y, z);

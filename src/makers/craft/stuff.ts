@@ -1,4 +1,4 @@
-import { substance } from '../../engine/matter/surface/substances';
+import { substance } from '../stuffs/substances';
 import { NONE, materialRow, type MaterialRow } from '../../core/matter/types';
 
 export const STUFF = ['blanket', 'white', 'alu', 'steel', 'gold', 'foil', 'cell', 'amber', 'cooler', 'hot', 'dark', 'rubber', 'glass', 'yellow', 'bell', 'niobium'] as const;

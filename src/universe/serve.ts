@@ -1,3 +1,4 @@
+import { nextTurn } from '../core/turn';
 import { openCatalogue, type Options, type Sky } from './catalogue';
 import type { Cone, FarEntries, Place } from './interface';
 import { firstSky } from './sky/opening';
@@ -5,7 +6,6 @@ import { prepareSky } from './sky/batch';
 import type { Call, Reply } from './web/pool';
 import type { Survey } from './address/survey';
 
-const SLICE_MS = 12;
 function buffers(v: unknown): ArrayBuffer[] {
   if (v instanceof ArrayBuffer) return [v];
   if (!v || typeof v !== 'object') return [];
@@ -21,7 +21,8 @@ export function serve(post: (m: Reply, transfer: ArrayBuffer[]) => void) {
       if (method === 'stop') { running.delete(args[0] as number); return; }
       if (method === 'firstSky') {
         const value = await firstSky();
-        post({ id, value }, buffers(value.entries));
+        if (value.ok) post({ id, value: value.value }, buffers(value.value.entries));
+        else post({ id, error: value.error.message }, []);
         return;
       }
       const from = method === 'stream' || method === 'survey' ? args[1] as Place | undefined : undefined;
@@ -29,14 +30,15 @@ export function serve(post: (m: Reply, transfer: ArrayBuffer[]) => void) {
         : method === 'stream' ? sky!.stream(args[0] as Cone)
         : await (sky as unknown as Record<string, (...a: unknown[]) => unknown>)[method]!(...args);
       if (value && typeof value === 'object' && Symbol.iterator in value && 'next' in value) {
-        running.add(id); let since = performance.now();
+        running.add(id);
         for (const part of value as Iterable<{ count: number; survey?: Survey }>) {
           if (part.survey) post({ id, value: part, more: true }, [...buffers(part), ...buffers(part.survey), ...buffers(part.survey.faint)]);
-          else if (part.count || method !== 'haloes' && performance.now() - since > SLICE_MS) {
+          else if (part.count || method !== 'haloes') {
             const answer = from && part.count ? prepareSky(part as FarEntries, from) : part;
             post({ id, value: answer, more: true }, buffers(answer));
           }
-          if (performance.now() - since > SLICE_MS) { await new Promise(r => setTimeout(r)); since = performance.now(); if (!running.has(id)) break; }
+          await nextTurn();
+          if (!running.has(id)) break;
         }
         running.delete(id); post({ id }, []); return;
       }

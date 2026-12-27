@@ -1,12 +1,14 @@
+import { simulateFrames } from '../gpu/frames';
 import { describe, expect, it, vi } from 'vitest';
 import { childFrame, universeFrame } from '../../../../src/core/camera/frames';
 import { choose, inPixels, inView, pick, wanted } from '../../../../src/engine/level/choose';
 import { ItemIndex, type Entry, type Seen } from '../../../../src/engine/things/items';
 import { Jobs, jobKey, PERHAPS_PX, madeBytes, type Crew, type Slice } from '../../../../src/engine/jobs/queue';
 import { AHEAD_MS, READY, answer, workerCrew, type CrewCall, type CrewReply } from '../../../../src/engine/jobs/crew';
-import { cellKey, worldKind, type AnyKind, type Cell, type Item, type Made } from '../../../../src/engine/things/kind';
+import { cellKey, worldKind, type AnyKind, type Cell } from '../../../../src/engine/things/kind';
+import type { Item, Made } from '../../../../src/makers/records/things';
 import { groundOfCell } from '../../../../src/engine/fields/near';
-import { groundHeight, world } from '../../../../src/kinds/planet/land/ground/relief';
+import { groundHeight, world } from '../../../../src/makers/worlds/land/ground/relief';
 import { Placer, placing, cellMiddle, cellsRound, inCell, type NearGround } from '../../../../src/engine/things/place';
 import { greyBall, template } from '../../../../src/kinds/template/world';
 
@@ -102,7 +104,7 @@ describe('one queue for several askers', () => {
 });
 
 it('work that failed is asked for again after a while, and is there once it comes off', async () => {
-  vi.useFakeTimers();
+  vi.useFakeTimers(); simulateFrames();
   try {
     let broken = true, runs = 0;
     const source = { id: 's', jobs: { j: { estimateMs: 1, run: () => ({}) } } };
@@ -111,7 +113,7 @@ it('work that failed is asked for again after a while, and is there once it come
     const key = await ask(); expect(jobs.hopeless(key)).toBe(true); await ask(); expect(runs).toBe(1);
     await vi.advanceTimersByTimeAsync(1000); expect(jobs.hopeless(key)).toBe(false); await ask(); expect(runs).toBe(2); await vi.advanceTimersByTimeAsync(2000); await ask(); expect(runs).toBe(3); expect(jobs.faults).toHaveLength(1);
     broken = false; await vi.advanceTimersByTimeAsync(4000); await ask(); expect(runs).toBe(4); expect(jobs.faults).toEqual([]); jobs.stop();
-  } finally { vi.useRealTimers(); }
+  } finally { vi.unstubAllGlobals(); vi.useRealTimers(); }
 });
 
 describe('short jobs behind long ones', () => {
@@ -211,16 +213,16 @@ describe('workers', () => {
     for (const x of [w[1]!, w[2]!]) for (const m of x.sent) x.onmessage!({ data: { id: m.id, made: { v: 10 } } }); await later(); expect(out.sort()).toEqual(['0 10', '1 10', '2 10', '3 10']); crew.stop(); expect(w.every(x => x.gone)).toBe(true);
   });
   it('are lost three times over one job, no more, and the job then says why', async () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers(); simulateFrames();
     try {
       const { crew, made: w } = crewWith(), out: string[] = [];
       crew.run('s', 'j', 0, 1).then(() => out.push('made'), (e: Error) => out.push(e.message));
       for (let i = 1; i <= 3; i++) { expect(out).toEqual([]); expect(w).toHaveLength(i); w[i - 1]!.onmessage!({ data: READY as never }); await vi.advanceTimersByTimeAsync(20001); }
       expect(out).toEqual(['no answer after 20000 ms']); expect(w).toHaveLength(3); crew.stop();
-    } finally { vi.useRealTimers(); }
+    } finally { vi.unstubAllGlobals(); vi.useRealTimers(); }
   });
   it('have two minutes to load, which count for no job, and are all started when asked', async () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers(); simulateFrames();
     try {
       const { crew, made: w } = crewWith(), out: string[] = [];
       crew.open!(); expect(w).toHaveLength(2);
@@ -229,15 +231,15 @@ describe('workers', () => {
       w[0]!.onmessage!({ data: READY as never }); await vi.advanceTimersByTimeAsync(19000); expect(w[0]!.gone).toBe(false);
       w[0]!.onmessage!({ data: { id: w[0]!.sent[0]!.id, made: {} } }); await vi.advanceTimersByTimeAsync(1); expect(out).toEqual(['made']);
       await vi.advanceTimersByTimeAsync(41000); expect(w.map(x => x.gone)).toEqual([false, true]); crew.stop();
-    } finally { vi.useRealTimers(); }
+    } finally { vi.unstubAllGlobals(); vi.useRealTimers(); }
   });
   it('are not lost because this thread stood still', async () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers(); simulateFrames();
     try {
       const { crew, made: w } = crewWith(); void crew.run('s', 'j', 0, 1).catch(() => {}); w[0]!.onmessage!({ data: READY as never });
       const now = performance.now(), clock = vi.spyOn(performance, 'now').mockReturnValue(now + 30000);
       await vi.advanceTimersByTimeAsync(20001); expect(w[0]!.gone).toBe(false); clock.mockRestore(); crew.stop();
-    } finally { vi.useRealTimers(); }
+    } finally { vi.unstubAllGlobals(); vi.useRealTimers(); }
   });
   it('begin a paused job anew when the one that held its half is lost', async () => {
     const { crew, made: w } = crewWith(), out: unknown[] = []; let slice: Slice | undefined;

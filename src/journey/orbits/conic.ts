@@ -1,3 +1,4 @@
+import { broken } from '../../core/result';
 // One conic, asked for at any moment. Ellipse, parabola and hyperbola go through the same universal-variable sums from the
 // closest point, so nothing special happens near a parabola. Metres, seconds, radians; right-handed axes.
 import { cos, pow, sin } from '../../universe/det';
@@ -58,7 +59,7 @@ export function atTime(o: Elements, t: number, ax = axes(o)): State {
 }
 export function through(mu: number, { r, v }: State, t: number): Elements {
   const R = len(r), h = cross(r, v), H = len(h);
-  if (!(H > 1e-9 * R * len(v)) || !(R > 0)) throw new RangeError('A straight fall is not a conic of this module');
+  if (!(H > 1e-9 * R * len(v)) || !(R > 0)) broken('A straight fall is not a conic of this module', RangeError);
   let E = add(scale(cross(v, h), 1 / mu), r, -1 / R), e = len(E);
   if (e < 1e-13) { E = r; e = 0; }
   const q = H * H / mu / (1 + e), al = (1 - e) / q, sg = dot(r, v) / Math.sqrt(mu);

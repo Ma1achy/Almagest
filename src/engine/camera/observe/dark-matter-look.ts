@@ -1,18 +1,5 @@
 import { keyLength, type Key } from '../meter/key';
-
-export type DarkRange = 'galaxy' | 'sky' | 'web';
-export interface DarkObs {
-  darkMatter?: boolean;
-  darkMatterMix?: number;
-  darkMatterRange?: DarkRange;
-  darkMatterQuantity?: 'column' | 'squared' | 'contrast';
-  darkMatterClumps?: boolean;
-  darkMatterGas?: boolean;
-  darkMatterPlace?: DarkPlace;
-  darkMatterLegend?: boolean;
-  darkMatterExposure?: boolean;
-}
-export type DarkPlace = 'field' | 'cluster' | 'collision';
+import type { DarkObs, DarkRange } from '../../../makers/galaxy/obs';
 
 /** Solar masses per square parsec. One range holds for every view until the user picks another. */
 export const DARK_RANGES: Record<DarkRange, readonly [number, number]> = { galaxy: [.3, 3000], sky: [10, 3000], web: [.03, 300] };

@@ -1,3 +1,4 @@
+import { attemptAsync, failed, type Result } from '../../../core/result';
 import type { Picture } from '../picture-data';
 import type { Move, Scene } from '../moves';
 import type { Drawn, Subject } from '../measured.gpu';
@@ -28,13 +29,29 @@ fn wave(p: vec2f) -> f32 { return sin(p.x * .05 + 2 * sin(p.y * .031)) * sin(p.y
 
 interface Settings { steps: number; trail: number; light: number; pages: boolean }
 const DEFAULTS: Settings = { steps: 64, trail: 0, light: 1, pages: true };
+type ToyFault = { kind: 'adapter' | 'device' | 'setup'; message: string; cause?: unknown };
 export class Toy implements Subject {
   readonly name = 'stand-in'; private set: Settings = { ...DEFAULTS }; private off = new Set<string>(); private shift = 0; private light = 1; private n = 0; private first: number | null = null;
   private u!: GPUBuffer; private now!: GPUBuffer; private old!: GPUBuffer; private count!: GPUBuffer; private bind!: GPUBindGroup; private show!: GPUBindGroup;
   private constructor(private readonly pixels: Pixels, readonly canvas: HTMLCanvasElement, readonly device: GPUDevice, private readonly ctx: GPUCanvasContext, private readonly pipes: Record<string, GPUComputePipeline>, private readonly display: GPURenderPipeline, private readonly layout: GPUBindGroupLayout) { this.size(canvas.width, canvas.height); }
-  static async open(canvas: HTMLCanvasElement, pixels: Pixels): Promise<Toy> {
-    const adapter = await navigator.gpu.requestAdapter(); if (!adapter) throw Error('no adapter');
-    const device = await adapter.requestDevice({ requiredFeatures: adapter.features.has('timestamp-query') ? ['timestamp-query'] : [] }), ctx = canvas.getContext('webgpu')!, format = 'rgba8unorm'; ctx.configure({ device, format, alphaMode: 'opaque' });
+  static async open(canvas: HTMLCanvasElement, pixels: Pixels): Promise<Result<Toy, ToyFault>> {
+    const found = await attemptAsync(() => navigator.gpu.requestAdapter(),
+      cause => ({ kind: 'adapter', message: 'Could not request a graphics adapter', cause } as const));
+    if (!found.ok) return found;
+    const adapter = found.value;
+    if (!adapter) return failed({ kind: 'adapter', message: 'No graphics adapter available' });
+    const requested = await attemptAsync(() => adapter.requestDevice({ requiredFeatures: adapter.features.has('timestamp-query') ? ['timestamp-query'] : [] }),
+      cause => ({ kind: 'device', message: 'Could not open the graphics device', cause } as const));
+    if (!requested.ok) return requested;
+    const device = requested.value;
+    const result = await attemptAsync(() => Toy.prepare(canvas, pixels, device),
+      cause => ({ kind: 'setup', message: 'Could not prepare the benchmark', cause } as const));
+    if (!result.ok) device.destroy();
+    return result;
+  }
+  private static async prepare(canvas: HTMLCanvasElement, pixels: Pixels, device: GPUDevice) {
+    const ctx = canvas.getContext('webgpu')!, format = 'rgba8unorm';
+    ctx.configure({ device, format, alphaMode: 'opaque' });
     const module = device.createShaderModule({ label: 'toy', code: WGSL }), layout = device.createBindGroupLayout({ entries: [0, 1, 2, 3].map(binding => ({ binding, visibility: GPUShaderStage.COMPUTE, buffer: { type: binding ? 'storage' as const : 'uniform' as const } })) }), pl = device.createPipelineLayout({ bindGroupLayouts: [layout] });
     const names = { march: 'dust march', trail: 'look', keep: 'look', page: 'closure settle' }, pipes: Record<string, GPUComputePipeline> = {};
     for (const [entryPoint, label] of Object.entries(names)) pipes[entryPoint] = await device.createComputePipelineAsync({ label, layout: pl, compute: { module: device.createShaderModule({ label, code: WGSL }), entryPoint } });

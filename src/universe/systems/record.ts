@@ -16,6 +16,27 @@ export interface Orbit { a: number; e: number; inc: number; node: number; peri: 
 export type Kind = 'star' | 'planet' | 'moon' | 'dwarf' | 'comet';
 export type Make = 'star' | 'rock' | 'cloud' | 'sea' | 'ice' | 'neptune' | 'giant' | 'soot' | 'hole';
 export interface Ring { inner: number; outer: number;   depth: number;   ice: number; seed: number;   like?: 'saturn' | 'uranus' | 'neptune' | 'rock' | 'young' | 'wide' }
+export interface Host { gm: number; radiusM: number; j2: number; starM: number; starKg: number; tilt: number }
+export interface TiltedRing {
+  a0: number;
+  a1: number;
+  depth: number;
+  rough: number;
+  seed: number;
+  gaps?: readonly (readonly [from: number, to: number])[];
+  colour: readonly [number, number, number];
+  dust: number;
+  way: 1 | -1;
+  plane: 'equator' | 'laplace' | 'free';
+  incl?: number;
+  node?: number;
+  ecc?: number;
+  peri?: number;
+  thick?: number;
+  clump?: number;
+  shade?: number;
+}
+export interface Tilted { host: Host; rings: readonly TiltedRing[] }
 export interface Body {
   mix?: import('./air/layers').PlanetMix;
   id: string; name: string; kind: Kind; make: Make;

@@ -1,9 +1,9 @@
 // source: cloud/stars-look-3
-import { Table } from '../../../engine/memory/table';
+import { Table } from '../../../core/memory/table';
 import giantWgsl from './index.wgsl?raw';
 import rayWgsl from './ray.wgsl?raw';
 import cellsWgsl from '../cells.wgsl?raw';
-import noiseWgsl from '../noise.wgsl?raw';
+import noiseWgsl from '../../../engine/study/shaders/star-noise.wgsl?raw';
 import { steps, window } from '../../../universe/time/clock';
 import type { Bands } from '../../../core/light/bands';
 import type { BodyFrame } from '../../../engine/worlds/frame';

@@ -1,3 +1,4 @@
+import { broken } from '../../core/result';
 import { answerJobs, type answer, type CrewCall, type CrewReply, type CrewStep, type Paused } from '../jobs/crew';
 import { arraysOf, type JobSource } from '../jobs/queue';
 
@@ -12,7 +13,7 @@ export function slices(sources: readonly JobSource[], prepared?: Parameters<type
       let work: Generator<void | object, object> | undefined;
       if ('step' in call) {
         work = waiting.get(id);
-        if (!work) throw Error('There is no paused job to resume');
+        if (!work) broken('There is no paused job to resume');
         waiting.delete(id);
         if (call.step === 'drop') { work.return({}); return; }
       } else {

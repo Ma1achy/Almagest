@@ -219,7 +219,7 @@ export function worldGives(
       watts: nightThermal.watts,
       temperatureK: nightK,
       basis: 'theory',
-      source: 'kinds/planet/land/heat.ts + kinds/planet/living/ground/heat.ts',
+      source: 'engine/worlds/light/heat.ts + kinds/planet/living/ground/heat.ts',
     });
   }
 

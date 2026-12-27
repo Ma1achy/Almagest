@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { Table, withRows } from '../../../../src/engine/memory/table';
+import { Table, withRows } from '../../../../src/core/memory/table';
 import { HiiRows } from '../../../../src/engine/volume/layout';
 import { blocks } from '../../../../tools/rows/blocks';
 

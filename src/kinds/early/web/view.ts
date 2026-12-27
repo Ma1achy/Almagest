@@ -3,17 +3,7 @@ import type { Vec3 } from '../../../universe/interface';
 import { deepView, type Grain } from '../deep';
 import { flightView, type DarkLook } from './flight';
 import { between, look, type Row } from '../view-blocks';
-import type { LitName } from '../gas/view';
-import type { YoungName } from '../gas/young/view';
-
-export interface WebObs {
-    web?: 'picture' | 'here' | 'flight' | 'deep-field' | 'one-galaxy' | 'by-eye' | 'by-camera' | LitName | YoungName;
-    webRedshift?: number;
-    webGone?: number;
-  /** The flight as a film: seconds from its start, before 0 leaving home, after the last galaxies the dark ages and the glow. It goes before webGone. */ webMoment?: number;
-  /** For 'one-galaxy': its age, Gyr after the start; the nearest of ten is shown. */ webAge?: number;
-    webGrow?: number;
-}
+import type { WebObs } from '../../../makers/galaxy/obs';
 export const WEB_KEYS = ['web', 'webRedshift', 'webGone', 'webMoment', 'webAge', 'webGrow'] as const satisfies readonly (keyof WebObs)[];
 export interface WebView {
   seed: number; /** Mpc in the universe's axes. */ eye: Row;   rows: [Row, Row, Row];   tan: number;

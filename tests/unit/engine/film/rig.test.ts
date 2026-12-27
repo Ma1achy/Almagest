@@ -1,5 +1,5 @@
 import {it, expect} from 'vitest';
-import {filmDevice, presetDocuments, type FilmId} from '../../../../src/engine/film/device';
+import {filmDevice, presetDocuments, type FilmId} from '../../../../src/makers/galaxy/spectrum/film-device';
 import {filmParameters} from '../../../../src/engine/film/parameters';
 import {catalogue, check, item, normaliseFilm, rigId, rigOf, swap, valid} from '../../../../src/engine/film/rig';
 

@@ -1,11 +1,12 @@
 // source: living-ground/draw main.rs (beam)
-import { worldKind, type Item } from '../../engine/things/kind';
+import { worldKind } from '../../engine/things/kind';
+import type { Item } from '../../makers/records/things';
 import { madeCell } from '../../engine/things/made-land';
 import { isLiving, type Maker } from '../../makers/ground/makers';
 import type { OldSky } from '../../makers/flora/sites/places';
 import { keptOf } from '../../makers/ground/kept';
 import works from '../../makers/made/works/views.json';
-import { substance } from '../../engine/matter/surface/substances';
+import { substance } from '../../makers/stuffs/substances';
 import { materialRow } from '../../core/matter/types';
 import type { Vector3 } from '../../core/matter/types';
 import type { Mist } from '../../core/matter/mist';

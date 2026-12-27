@@ -4,9 +4,9 @@ import { claim, groundOf, landOf, type Land as AlienLand } from '../../alien/wil
 import { inTheWay } from '../../alien/wild/stand';
 import { faceOf } from '../../../core/math/cube';
 import { hash4 } from '../../land/noise';
-import { Causes, causeOf, fireOf, type Here } from '../../../kinds/planet/living/ground/causes';
-import { keyOf, type Living as Planet } from '../../../kinds/planet/living/ground/relief';
-import { PLANT } from '../../../kinds/herb/plants';
+import { Causes, causeOf, fireOf, type Here } from '../../worlds/living/ground/causes';
+import { keyOf, type Living as Planet } from '../../worlds/living/ground/relief';
+import { PLANT } from '../herbs/records';
 import { TAU, type Vector3, mix, noise, sat, scale, smooth, unit } from '../kit';
 import { meanOf } from '../herbs/carpet';
 import { SHEDS } from '../herbs/litter';

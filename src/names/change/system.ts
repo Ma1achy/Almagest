@@ -4,7 +4,8 @@ import { cloneAddress, type ChangeAddress } from './address';
 import { cloneChange, type ChangeRecord, type UnplacedChange } from './record';
 import { OLD_ADDED, type UniverseChanges } from './updates';
 import { cleanName } from '../own';
-import type { GalaxyAt, StarAt } from '../place/where';
+import type { GalaxyAt } from '../../universe/address/index';
+import type { StarAt } from '../place/where';
 
 type AddKind = 'planet' | 'moon' | 'twin' | 'belt' | 'star';
 const kindOfAdd = (id: string, v: unknown): AddKind => v === 'moon' || v === 'twin' ? v : id.includes('~') ? 'belt' : v === 'star' ? 'star' : 'planet';

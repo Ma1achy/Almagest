@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 import { GEO, GEOLOGY, geoHeights, geoSheet, type Geology } from '../../../../../src/makers/land/geology';
 import { CELLS, STORE } from '../../../../../src/core/math/cube';
 import { makePage } from '../../../../../src/kinds/planet/land/page/index';
-import { world } from '../../../../../src/kinds/planet/land/ground/relief';
+import { world } from '../../../../../src/makers/worlds/land/ground/relief';
 import type { Vector3 } from '../../../../../src/core/light/sunlight';
 
 const old = JSON.parse(readFileSync(new URL('../../../../fixtures/land-makers/geology.json', import.meta.url), 'utf8')) as { id: string; world: Geology; n: number; at: Vector3; halves: number[]; cells: number; steps: number; rays: { d: Vector3; fp: number; z: number; g: number; warm: number; melt: number; slope: number }[] }[];

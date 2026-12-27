@@ -1,6 +1,6 @@
 import { NOW } from '../../../../src/universe/catalogue/index';
 import { uniform } from '../../../../src/universe/census/chance';
-import { hasPlants, livingPlanet, plantsOn } from '../../../../src/kinds/planet/living/of-body';
+import { hasPlants, livingPlanet, plantsOn } from '../../../../src/makers/worlds/living/of-body';
 import { makeSystem } from '../../../../src/universe/systems/make';
 import { FieldSource } from '../../../../src/search/field/site';
 import { specOf } from '../../../../src/search/find';

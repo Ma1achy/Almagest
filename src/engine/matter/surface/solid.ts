@@ -3,7 +3,7 @@ import { failed, succeeded, type Result } from '../../../core/result';
 import { FAMILIES } from '../families/index';
 import { KINDS, type KindOfMatter } from '../kinds';
 import { LOOSE_RATTLE } from '../../../makers/stuffs/tables/numbers';
-import { SUBSTANCES, hasSubstance, substance } from './substances';
+import { SUBSTANCES, hasSubstance, substance } from '../../../makers/stuffs/substances';
 
 export interface RoughSolid extends Solid { asperityM: number; looseShare: number; reliefM: number }
 export interface GroundState { loadPa: number; wet: number; frozen: boolean }

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { inFrame } from '../../../../src/engine/level/stand';
-import { PAINT_UM } from '../../../../src/kinds/planet/land/page/paint';
-import { onOld, TURN, there } from '../../../../src/engine/things/site-place';
+import { inFrame } from '../../../../src/core/camera/stand';
+import { PAINT_UM } from '../../../../src/makers/worlds/land/paint';
+import { onOld, TURN, there } from '../../../../src/makers/worlds/site-place';
 import { EAST, NORTH, PLACE } from '../../../../src/makers/land/landforms/scene';
 import { siteMaker } from '../../../../src/makers/land/site';
 import { SIDE, WORDS, columnAt, columnsIn, mesh, type Column } from '../../../../src/kinds/hanging-rock/index';

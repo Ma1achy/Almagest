@@ -1,6 +1,6 @@
 // source: planet-clouds develop.py
 import { DEFAULT_LOOK, LUMA, OLD_FILMS, filmOf, lookFor, lookMatrix, LOOKS, whiteAsked, type Look, type LookId, type OldFilm, type White } from '../graph/looks';
-import type { ObsState } from '../../../makers/galaxy/types';
+import type { ObsState } from '../../../makers/galaxy/obs';
 import { observer } from '../../../makers/galaxy/physics/cones';
 import type { Bands } from '../../../core/light/bands';
 import { radiance } from '../../../core/light/planck';

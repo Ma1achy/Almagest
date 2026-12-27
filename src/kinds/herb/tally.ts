@@ -1,5 +1,5 @@
 import type { Tally } from '../../engine/things/kind';
-import { PLANT } from './plants';
+import { PLANT } from '../../makers/flora/herbs/records';
 import { WANTS } from '../../makers/flora/places/place';
 import { canopyOf } from '../../makers/flora/sites/wood/canopy';
 import { type Ground, stands, thrown } from '../../makers/flora/sites/grown';

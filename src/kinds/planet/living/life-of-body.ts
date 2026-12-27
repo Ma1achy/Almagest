@@ -9,11 +9,11 @@ import { freezingWarmthK } from '../../../makers/waters/liquids';
 import { steps, type Moment } from '../../../universe/time/clock';
 import { worldSeed, type Body, type StarSystem } from '../../../universe/systems/record';
 import { broadGroundM } from './ground/broad';
-import { finerClimate, readAt, type Globe } from '../../../engine/worlds/living/globe';
+import { finerClimate, readAt, type Globe } from '../../../makers/worlds/living/globe';
 import { groundCauses } from './ground/changes';
-import { livingPlanet } from './of-body';
-import { wet, type Planet } from '../../../engine/worlds/living/record';
-import { globeOf } from './ground/relief';
+import { livingPlanet } from '../../../makers/worlds/living/of-body';
+import { wet, type Planet } from '../../../makers/worlds/living/record';
+import { globeOf } from '../../../makers/worlds/living/ground/relief';
 import { watersWorldOf } from './sea/waters-of';
 
 type NoLife = { readonly kind: 'no-ground' | 'no-air'; readonly body: string };

@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
-import { CLIMATE_SIDE, broad, large, readAt } from '../../../../../src/engine/worlds/living/globe';
-import { globeOf } from '../../../../../src/kinds/planet/living/ground/relief';
+import { CLIMATE_SIDE, broad, large, readAt } from '../../../../../src/makers/worlds/living/globe';
+import { globeOf } from '../../../../../src/makers/worlds/living/ground/relief';
 import { column, weatherMap, whirls } from '../../../../../src/kinds/planet/living/air/weather';
 import { MAP } from '../../../../../src/engine/worlds/weather-files';
-import { WORLDS } from '../../../../../src/engine/worlds/living/record';
+import { WORLDS } from '../../../../../src/makers/worlds/living/record';
 import type { Vector3 } from '../../../../../src/core/light/sunlight';
 
 const P = WORLDS.wet, g = globeOf(P, 6.2e6), unit = (v: Vector3): Vector3 => { const l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; };

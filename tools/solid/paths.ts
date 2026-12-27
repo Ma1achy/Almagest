@@ -1,5 +1,5 @@
 import { hash4 } from '../../src/makers/land/noise';
-import { world } from '../../src/kinds/planet/land/ground/relief';
+import { world } from '../../src/makers/worlds/land/ground/relief';
 import { landRelief } from './land';
 import { gap } from '../../src/engine/solid/shapes';
 import { Space, TOO_LONG, type Body } from '../../src/engine/solid/space';

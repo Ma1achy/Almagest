@@ -1,7 +1,7 @@
 import type { Vector3 } from '../../../../core/light/sunlight';
-import { smoothAt } from '../../../../engine/worlds/living/crust';
-import { GLOBE_SIDE, broad, large, readAt, shape, type Globe } from '../../../../engine/worlds/living/globe';
-import type { Planet } from '../../../../engine/worlds/living/record';
+import { smoothAt } from '../../../../makers/worlds/living/crust';
+import { GLOBE_SIDE, broad, large, readAt, shape, type Globe } from '../../../../makers/worlds/living/globe';
+import type { Planet } from '../../../../makers/worlds/living/record';
 
 export function broadGroundM(p: Planet, g: Globe, d: Vector3): number {
   if (!g.crust) return broad(large(p, d), g.shore, p);

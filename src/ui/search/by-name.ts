@@ -1,11 +1,12 @@
-import { ALIEN_SYSTEMS, type AlienSystem, UNLISTED_SYSTEMS } from '../../makers/alien/systems';
-import { alienCamera, alienWorld } from '../../makers/alien/places/worlds';
+import { broken } from '../../core/result';
+import { ALIEN_SYSTEMS, type AlienSystem, UNLISTED_SYSTEMS } from './alien-systems';
+import { alienCamera, alienWorld } from './alien-worlds';
 import { ATLAS } from '../../guide/atlas';
 import { auroraWorlds } from '../../kinds/aurora/planet-views';
 import { mat3ToQuat, type CameraState } from '../../core/camera/state';
 import { PC_PER_KM, childFrame, convert, convertVector } from '../../core/camera/frames';
-import { inFrame, standing } from '../../engine/level/stand';
-import { AGE_CASTS, AGE_NAMES, ELSE_CASTS, ageCamera, ageWorld } from '../../makers/fauna/cast/worlds';
+import { inFrame, standing } from '../../core/camera/stand';
+import { AGE_CASTS, AGE_NAMES, ELSE_CASTS, ageCamera, ageWorld } from './cast-worlds';
 import { FUNGI_IDS } from '../../makers/flora/fungi';
 import { townSoon } from '../../makers/flora/forest/town';
 import { LIVING_ALONE } from '../../makers/flora/sites/all';
@@ -18,7 +19,7 @@ import { keptOf, type Kept } from '../../makers/ground/kept';
 import { isFungi, isLiving, type Maker } from '../../makers/ground/makers';
 import { direction } from '../../core/math/cube';
 import type { Vector3 } from '../../core/light/sunlight';
-import { type Planet, WORLDS } from '../../engine/worlds/living/record';
+import { type Planet, WORLDS } from '../../makers/worlds/living/record';
 import { livingSphere, AU_M, SUN_RADIUS_M, systemFrames, type BodyScene, type Sphere } from '../../engine/worlds/scene';
 import { moonBefore } from '../../engine/worlds/light/eclipse';
 import { galacticDirection, MILKY_WAY_KPC_PER_UNIT, SUN_POSITION } from '../../makers/galaxy/catalogue/milky-way';
@@ -52,7 +53,9 @@ export function oldLight(m: Maker, sky?: OldSky): { sun: Vector3; radiusM: numbe
     const w = ELSEWHERE[likeOf(m)] ?? { radiusM: 6.2e6, planet: { ...WORLDS.wet, haze: HAZE[m] ?? WORLDS.wet.haze } }, s = STREAMS[m];
     return { sun: STONY_SUNS[m]!, ...w, planet: s ? { ...w.planet, liquid: { index: s.index,   freezes: m === 'river titan' ? 60 : m === 'river mars' ? 150 : 271.3, takes: s.takes, deep: s.deep } } : w.planet };
   }
-  const { sun, haze, thick, star } = sky ?? keptOf(m).sky!; if (!sun) throw Error(m + ' has no sun');
+  const light = sky ?? keptOf(m).sky;
+  if (!light?.sun) broken(m + ' has no sun');
+  const { sun, haze, thick, star } = light;
   return { sun: way(...sun), radiusM: 6.2e6, planet: { ...WORLDS.wet, haze: haze ?? USUAL, pressure: AIR * (thick ?? 1) }, ...star && { star } };
 }
 

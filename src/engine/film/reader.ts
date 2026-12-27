@@ -1,6 +1,7 @@
+import { broken } from '../../core/result';
 import spectra from '../../../data/parts/reader.json';
 import status from '../../../data/parts/densitometry.json';
-import {sample, type Medium} from './device';
+import {sample, type Medium} from '../../makers/galaxy/spectrum/film-device';
 
 // source: Kodak H-1-2383 p4 Status A (ECP-2D, ~0.05 log H)
 const printHD = [
@@ -45,7 +46,7 @@ export function scanGrey(stock:Medium, hd = analyticalHD(stock)) {
 export function configureReader(data:Float32Array, stock:Medium, print:boolean) {
   const name = aliases[stock.id] ?? stock.id as keyof typeof spectra;
   const rows = spectra[name];
-  if (!rows) throw Error('Missing dye basis for '+stock.id);
+  if (!rows) broken('Missing dye basis for '+stock.id);
   const k14 = name==='kodachrome_64';
   const clear = [0,0,0];
   rows.forEach((row,i)=>{

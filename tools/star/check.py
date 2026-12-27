@@ -4,7 +4,7 @@ check.py [OUT]     needs clang++ and numpy. known.txt was made by known.py and p
 import pathlib, re, subprocess, sys, tempfile
 import numpy as np
 here = pathlib.Path(__file__).resolve().parent; root = here.parents[1]; out = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp()); out.mkdir(parents=True, exist_ok=True)
-(out / 'in.wgsl').write_text('@group(0) @binding(0) var<uniform> sun: SunRow;\n@group(0) @binding(1) var<storage, read> sun_poles: array<vec4f>;\n' + ''.join((root / 'src' / f).read_text() for f in ('kinds/star/noise.wgsl', 'kinds/star/sun/surface.wgsl')))
+(out / 'in.wgsl').write_text('@group(0) @binding(0) var<uniform> sun: SunRow;\n@group(0) @binding(1) var<storage, read> sun_poles: array<vec4f>;\n' + ''.join((root / 'src' / f).read_text() for f in ('engine/study/shaders/star-noise.wgsl', 'kinds/star/sun/surface.wgsl')))
 subprocess.run([sys.executable, str(root / 'tools/transport-split/wgsl2cpp.py'), str(out), 'in.wgsl', str(out / 'sun.gen.hpp'), 'sun,sun_poles,sn_noise,sn_fbm,sn_ridge,sn_cells,sn_field,sn_granules,sn_network,sun_surface,sun_kelvin'], check=True, stdout=subprocess.DEVNULL)
 t = (out / 'sun.gen.hpp').read_text()
 for n in re.findall(r'^struct (\w+) \{', t, re.M):      # a struct made by its name: braces in C++

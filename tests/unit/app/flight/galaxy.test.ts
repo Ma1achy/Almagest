@@ -1,3 +1,5 @@
+import { valueOf } from '../../names/value';
+import { recovery } from '../../../../src/app/recovery';
 import { expect, it } from 'vitest';
 import { BareSteer } from '../../../../src/app/flight/steer';
 import { aimCamera, cameraEye, cameraFocalPx, cameraPlace, enterFlyFromOrbit, projectPoint3DToScreen } from '../../../../src/core/camera/state';
@@ -66,8 +68,8 @@ function track(session: BareSession, steer: BareSteer, frame: Frame, inFlight?: 
 }
 
 async function skyPage() {
-  const { opened, sky, root, near } = await openAddress(destination);
-  const session = new BareSession({} as HTMLCanvasElement, destination, {}, () => {});
+  const { opened, sky, root, near } = valueOf(await openAddress(destination));
+  const session = new BareSession({} as HTMLCanvasElement, destination, {}, () => {}, recovery(undefined));
   Object.assign(session, { opening: opened });
   const { camera } = session, steer = new BareSteer(session);
   Object.assign(camera, { width: 1280, height: 800 });

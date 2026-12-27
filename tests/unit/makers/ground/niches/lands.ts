@@ -1,9 +1,9 @@
 import { beforeEach, expect, it } from 'vitest';
-import { SUBSTANCES } from '../../../../../src/engine/matter/surface/substances';
+import { SUBSTANCES } from '../../../../../src/makers/stuffs/substances';
 import { livingPlace } from '../../../../../src/makers/flora/sites/all';
 import { TREES } from '../../../../../src/makers/flora/trees/all';
 import { LANDS } from '../../../../../src/makers/ground/niches';
-import { PLANT } from '../../../../../src/kinds/herb/plants';
+import { PLANT } from '../../../../../src/makers/flora/herbs/records';
 import { matterOf } from '../../../../../src/engine/life/tree/record';
 
 export function asksOfLands(part: number): void {

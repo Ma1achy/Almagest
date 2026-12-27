@@ -17,6 +17,11 @@ const workers = [
 let opened = 0;
 const anew = () => `\n/* ${++opened} */`;
 
+function keptHere() {
+  const kept = new Map();
+  return { getItem: k => kept.get(k) ?? null, setItem: (k, v) => { kept.set(k, String(v)); }, removeItem: k => { kept.delete(k); }, clear: () => kept.clear(), key: i => [...kept.keys()][i] ?? null, get length() { return kept.size; } };
+}
+
 export async function bareTwin(flags, define, graphics = keepingDevice()) {
   const [width, height] = (flags.size ?? '320x240').split('x').map(Number);
   const page = fakePage(graphics.context, width, height);
@@ -61,6 +66,7 @@ export async function bareTwin(flags, define, graphics = keepingDevice()) {
     terminate() { live.delete(this); }
   }
   const window = { addEventListener() {}, removeEventListener() {} };
+  set('localStorage', keptHere());
   set('addEventListener', window.addEventListener); set('removeEventListener', window.removeEventListener);
   set('__bareWorkers', scopes); set('window', window); set('document', page.document); set('Worker', Worker);
   set('navigator', { gpu: graphics.gpu, userAgent: 'twin', hardwareConcurrency: 1 });

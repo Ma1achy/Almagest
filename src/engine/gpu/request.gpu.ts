@@ -1,32 +1,39 @@
 import { mark } from '../../core/start';
-import { devicePlan } from './memory/plan';
+import { attemptAsync, failed, succeeded, type Result } from '../../core/result';
+import { heard } from '../../core/spawn';
+import { devicePlan, type InsufficientLimit } from './memory/plan';
 
 export { mark } from '../../core/start';
 
-export function askDevice(pressure: number, reducedFeatures: boolean) {
-  let asked = false;
+interface Connection { adapter: GPUAdapter; device: GPUDevice }
+type RequestFault = InsufficientLimit | { kind: 'no-adapter' } | { kind: 'adapter'; cause: unknown }
+  | { kind: 'device'; cause: unknown; features: GPUFeatureName[] };
+
+export async function askDevice(pressure: number, reducedFeatures: boolean): Promise<Result<Connection, RequestFault>> {
   mark('request adapter');
-  const adapter = navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
-  const device = adapter.then(async a => {
-    if (!a) return;
-    mark('adapter');
-    const { descriptor } = devicePlan(a, pressure);
-    if (reducedFeatures) descriptor.requiredFeatures = [];
-    asked = true;
-    const d = await a.requestDevice(descriptor);
-    mark('device');
-    return d;
-  });
-  const discard = () => { void device.then(d => d?.destroy(), () => {}); };
-  void device.catch(() => {});
-  return { adapter, device, asked: () => asked, discard };
+  const request = await attemptAsync(() => navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }),
+    cause => ({ kind: 'adapter', cause } as const));
+  if (!request.ok) return request;
+  const adapter = request.value;
+  if (!adapter) return failed({ kind: 'no-adapter' });
+  mark('adapter');
+  const plan = devicePlan(adapter, pressure);
+  if (!plan.ok) return plan;
+  const { descriptor } = plan.value;
+  if (reducedFeatures) descriptor.requiredFeatures = [];
+  const features = descriptor.requiredFeatures;
+  const device = await attemptAsync(() => adapter.requestDevice(descriptor), cause => ({ kind: 'device', cause, features } as const));
+  if (!device.ok) return device;
+  if (!device.value) return failed({ kind: 'device', cause: 'No graphics device available', features });
+  mark('device');
+  return succeeded({ adapter, device: device.value });
 }
 
 let first: ReturnType<typeof askDevice> | undefined;
 export function startDevice(prepare: (device: GPUDevice) => Promise<unknown>) {
   if (!globalThis.navigator?.gpu || first) return;
   first = askDevice(0, false);
-  void first.device.then(d => d && prepare(d)).catch(() => {});
+  heard(first.then(result => result.ok ? prepare(result.value.device) : undefined), 'The graphics device could not be prepared');
 }
 export function takeDevice() {
   const request = first;

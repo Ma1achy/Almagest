@@ -5,7 +5,7 @@ import { boil, granule, POLES, spotsAt, spotsSeen, spotted, FLARES, flaresAt, HE
 import { spotLight, type StarLook } from '../../../../src/makers/field/star/look';
 import { radiance } from '../../../../src/core/light/planck';
 import { twoSuns } from '../../../../src/engine/worlds/scene';
-import { placed, systemFrame } from '../../../../src/engine/worlds/system/index';
+import { placed, systemFrame } from '../../../../src/session/star-systems/scene';
 import { sceneFrame } from '../../../../src/universe/time/scene-frames';
 import { makeSystem } from '../../../../src/universe/systems/make';
 import { steps } from '../../../../src/universe/time/clock';

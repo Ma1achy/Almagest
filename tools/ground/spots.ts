@@ -1,6 +1,6 @@
 import { CELLS, faceOf, texelM } from '../../src/core/math/cube';
-import { groundHeight, sheet, world, type Land } from '../../src/kinds/planet/land/ground/relief';
-import type { LivingSheet } from '../../src/kinds/planet/living/ground/relief';
+import { groundHeight, sheet, world, type Land } from '../../src/makers/worlds/land/ground/relief';
+import type { LivingSheet } from '../../src/makers/worlds/living/ground/relief';
 import type { Vector3 } from '../../src/core/light/sunlight';
 
 export type At = [face: number, u: number, v: number];

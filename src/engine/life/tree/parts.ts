@@ -1,5 +1,5 @@
 import type { Vector3 } from '../../../core/matter/types';
-import type { PieceGroup } from '../../things/kind';
+import type { PieceGroup } from '../../../makers/records/things';
 import { dimensions, stubM } from '../../../makers/flora/growth/grow';
 import { formOf, nameOf, speciesOf, placeOf, type FormKey } from './form';
 export interface Part { number: number }

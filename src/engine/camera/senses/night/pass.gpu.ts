@@ -2,7 +2,8 @@ import { computePipeline } from '../../../gpu/pipelines.gpu';
 import { retire } from '../../../gpu/memory/retired.gpu';
 import type { Moment } from '../../../../universe/time/clock';
 import nightWgsl from './pass.wgsl?raw';
-import { NIGHT_BYTES, nightRow, type NightObs } from './palette';
+import type { NightObs } from '../../../../makers/galaxy/obs';
+import { NIGHT_BYTES, nightRow } from './palette';
 
 export interface NightLight {
   obs: NightObs; width: number; height: number; focalPx: number; arcsec2: number; clock: Moment;

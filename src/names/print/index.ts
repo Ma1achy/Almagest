@@ -1,3 +1,4 @@
+import { succeeded, type Result } from '../../core/result';
 import { letters } from './font';
 import { encodeQr, type Matrix } from './qr';
 import { strip } from './strip';
@@ -32,8 +33,11 @@ function grown(p: Picture, extra: number): Page {
 }
 const cut = (s: string, room: number) => { let t = s; while (t && wide(t) > room) t = [...t].slice(0, -1).join('').trimEnd(); return t; };
 
-export function print(p: Picture, o: { design: Design; name: string; core: Uint8Array; link?: string }): Picture {
-  const { design, name } = o, dots = strip(o.core), W = p.w, short = Math.min(W, p.h * 1.6);
+export type PrintFault = { kind: 'qr'; message: string } | { kind: 'strip'; message: string };
+export function print(p: Picture, o: { design: Design; name: string; core: Uint8Array; link?: string }): Result<Picture, PrintFault> {
+  const address = strip(o.core);
+  if (!address.ok) return address;
+  const { design, name } = o, dots = address.value, W = p.w, short = Math.min(W, p.h * 1.6);
   if (design === 'edge' || design === 'edge-white' || design === 'lcd') {
     const h = Math.max(1, Math.floor(W / 440)), pad = 4 * h, u = Math.max(1, Math.min(3 * h, Math.floor(0.45 * W / dots.width))), x = W - 2 * pad - dots.width * u, room = Math.floor((x - 4 * pad) / h);
     const words = 7 * h, high = Math.max(words, 7 * u), tall = high + 2 * pad, page = grown(p, tall), y = p.h + pad + ((high - words) >> 1);
@@ -41,24 +45,26 @@ export function print(p: Picture, o: { design: Design; name: string; core: Uint8
     page.box(0, p.h, W, tall, ground);
     page.text(cut(name, room), 2 * pad, y, h, ink);
     page.dots(dots, x, p.h + pad + ((high - 7 * u) >> 1), u, ink);
-    return page.p;
+    return succeeded(page.p);
   }
   if (design === 'wide') {
     const u = Math.max(1, Math.floor(W / (dots.width + 4))), h = Math.max(1, Math.round(W / 560)), tall = 9 * u + 11 * h, page = grown(p, tall), x = Math.floor((W - dots.width * u) / 2);
     page.box(0, p.h, W, tall, BLACK);
     page.dots(dots, x, p.h + u, u, AMBER);
     page.text(cut(name, (W - 2 * x) / h), x, p.h + 8 * u + 2 * h + Math.round(u / 2), h, AMBER);
-    return page.p;
+    return succeeded(page.p);
   }
   const page = grown(p, 0);
   if (design === 'qr') {
-    const m = encodeQr(o.link ?? '', 'M'), u = Math.max(2, Math.floor(short / 300)), h = Math.max(1, Math.round(u / 2)), side = (m.size + 8) * u;
+    const encoded = encodeQr(o.link ?? '', 'M');
+    if (!encoded.ok) return encoded;
+    const m = encoded.value, u = Math.max(2, Math.floor(short / 300)), h = Math.max(1, Math.round(u / 2)), side = (m.size + 8) * u;
     const tall = side + 14 * h, x = W - side - 6 * u, y = p.h - tall - 6 * u;
     page.box(x, y, side, tall, BLACK);
     page.box(x, y, side, side, AMBER);
     page.dots(m, x + 4 * u, y + 4 * u, u, BLACK, 0);
     page.text(cut(name, m.size * u / h), x + 4 * u, y + side + 4 * h, h, AMBER);
-    return page.p;
+    return succeeded(page.p);
   }
   const h = Math.max(1, Math.round(short / 560)), u = 2 * h, w = dots.width * u, left = design === 'corner' ? 8 * u : W - w - 8 * u, top = p.h - 16 * h - 6 * h - 8 * u;
   const draw = (dx: number, dy: number, a: Ink) => {
@@ -66,5 +72,5 @@ export function print(p: Picture, o: { design: Design; name: string; core: Uint8
   };
   if (design === 'plate') { page.box(left - 4 * h, top - 4 * h, w + 8 * h, 33 * h, BLACK); draw(0, 0, AMBER); }
   else { const e = Math.max(1, Math.round(h / 2)); if (design === 'corner') for (const [a, b] of [[e, 0], [-e, 0], [0, e], [0, -e], [e, e]] as const) draw(a, b, BLACK); draw(0, 0, design === 'corner' ? WHITE : AMBER); }
-  return page.p;
+  return succeeded(page.p);
 }

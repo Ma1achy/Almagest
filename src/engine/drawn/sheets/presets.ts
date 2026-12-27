@@ -1,3 +1,4 @@
+import { broken } from '../../../core/result';
 // source: app23.js:L20–66
 import { DEF, type Params } from '../lines/params';
 
@@ -461,6 +462,6 @@ export function presetParams(
   extra: Partial<Params> = {},
 ): Params {
   const p = PRESETS[name];
-  if (!p) throw new Error(`unknown preset ${JSON.stringify(name)}`);
+  if (!p) broken(`unknown preset ${JSON.stringify(name)}`);
   return { ...DEF, ...p, seed, ...extra };
 }

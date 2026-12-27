@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 import { regionMembers } from '../../../../src/makers/galaxy/scene/regions/region-members';
 import { expect, it } from 'vitest';
 import { fieldTable, fields, fieldOf, fieldAnswer, readField } from '../../../../src/search/fields';
@@ -57,9 +58,9 @@ it('reads the actual seed one catalogue from the web to root level in any order'
   expect(values.get('planet.acid')).toBeGreaterThan(0);
   expect(values.get('planet.oxygen')).toBeGreaterThan(0);
   expect(values.get('ground.minerals')).toBeGreaterThan(0);
-  const vapour = fieldAnswer(host, 'planet.profile', { altitudeM: 5000 });
+  const vapour = valueOf(fieldAnswer(host, 'planet.profile', { altitudeM: 5000 }));
   expect(vapour.value).toBeLessThan(values.get('planet.profile') as number);
-  expect(() => fieldAnswer(host, 'planet.profile', { altitudeM: -1 })).toThrow('height');
+  expect(fieldAnswer(host, 'planet.profile', { altitudeM: -1 })).toMatchObject({ ok: false, error: { message: expect.stringContaining('height') } });
   expect(values.get('ground.height')).toEqual(expect.any(Number));
   expect(values.get('ground.wet')).toEqual(expect.any(Number));
   expect(values.get('system.metals')).toBe(host.star()!.metals);
@@ -88,7 +89,7 @@ it('reads the actual seed one catalogue from the web to root level in any order'
   expect(readField(fieldOf('ground.craters'), drySite)).toBeGreaterThanOrEqual(0);
   expect(readField(fieldOf('ground.water'), drySite)).toBeNull();
   expect(readField(fieldOf('ground.matter6'), drySite)).toBeNull();
-  const answer = fieldAnswer(host, 'planet.gravity', {});
+  const answer = valueOf(fieldAnswer(host, 'planet.gravity', {}));
   expect(JSON.parse(JSON.stringify(answer))).toEqual(answer);
   expect(answer.causes.map(c => c.value)).toEqual([host.body()!.mass, host.body()!.radius]);
 }, 120000);

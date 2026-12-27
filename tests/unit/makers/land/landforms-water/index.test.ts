@@ -6,11 +6,11 @@ import worldWgsl from '../../../../../src/kinds/planet/living/world.wgsl?raw';
 import { waterPlace } from '../../../../../src/makers/land/landforms-water/place';
 import { EAST, NORTH, PLACE } from '../../../../../src/makers/land/landforms/scene';
 import { CELLS, STORE, faceOf, texelM } from '../../../../../src/core/math/cube';
-import { lawOf } from '../../../../../src/kinds/planet/land/made/index';
-import { onOld } from '../../../../../src/engine/things/site-place';
+import { lawOf } from '../../../../../src/makers/worlds/made/index';
+import { onOld } from '../../../../../src/makers/worlds/site-place';
 import { LAND_VIEWS, landScene } from '../../../../../src/kinds/planet/land/views';
 import { makePage } from '../../../../../src/kinds/planet/land/page/index';
-import { world } from '../../../../../src/kinds/planet/land/ground/relief';
+import { world } from '../../../../../src/makers/worlds/land/ground/relief';
 import type { Vector3 } from '../../../../../src/core/light/sunlight';
 
 const old = JSON.parse(readFileSync(new URL('../../../../fixtures/land-makers/water.json', import.meta.url), 'utf8')) as { id: string; at: number[][] }[];

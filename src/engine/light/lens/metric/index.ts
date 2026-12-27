@@ -1,3 +1,4 @@
+import { broken } from '../../../../core/result';
 import { wasmCore } from '../../../../core/wasm';
 import type { Vector3 } from '../path';
 
@@ -8,7 +9,7 @@ export interface Space { kind: number; p: number[];   flat: boolean;   field?: n
 const round = (kind: number, p: number[], slice = 1, sheet = 0, flat = true): Space => { const o = new Array<number>(28).fill(0); if (kind < 20) { o[0] = sheet; o[1] = slice; } p.forEach((v, i) => { o[2 + i] = v; }); return { kind, p: o, flat }; };
 // source: Plebanski-Demianski metric
 export function general({ M = 1, a = 0, Q = 0, l = 0, lam = 0, acc = 0, slice = 1, sheet = 0 }: { M?: number; a?: number; Q?: number; l?: number; lam?: number; acc?: number; slice?: number; sheet?: number } = {}): Space {
-  if (acc && l && !a) throw new RangeError('An accelerating NUT hole without spin is outside this family');
+  if (acc && l && !a) broken('An accelerating NUT hole without spin is outside this family', RangeError);
   const e2 = Q * Q, w = acc && !l ? a : acc ? (a * a + l * l) / a : 1, aw = acc && !l ? acc : acc * a / w, lw = acc && !l ? 0 : acc * l / w, A = a ? acc / w : 0, d = a * a - l * l, kap = (1 + 2 * lw * M - 3 * lw * lw * e2 - l * l * lam) / (1 + 3 * lw * lw * d), alone = acc !== 0 && !a;
   const X = alone ? e2 : d * kap + e2, Y = alone ? lam / 3 : A * A * X + lam / 3, eps = alone ? 1 - acc * acc * e2 : kap + 4 * lw * M - (a * a + 3 * l * l) * Y, n = l * kap - (a ? A * d * M : 0) + d * l * Y;
   const c3 = a ? -2 * A * n : 2 * acc * acc * M, c4 = a ? -(A * A * kap * d + lam / 3) : -(acc * acc + lam / 3), a3 = 2 * aw * M - 4 * aw * lw * X - 4 * lam / 3 * a * l, a4 = -aw * aw * X - lam / 3 * a * a;

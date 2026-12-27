@@ -2,7 +2,7 @@ import { faceOf } from '../../../core/math/cube';
 import { groundOfCell } from '../../../engine/fields/near';
 import { causesOfBody } from '../../../engine/settlements/system-causes';
 import { surfaceOfWorld } from '../../../engine/settlements/world-ground';
-import { causeLevel } from '../../../kinds/planet/living/ground/causes';
+import { causeLevel } from '../../../makers/worlds/living/ground/causes';
 import {
   buildWorldInfrastructure,
   type WorldInfrastructure,
@@ -12,7 +12,7 @@ import {
 } from '../../../makers/settlements';
 import { evaluateSystemSpaceWorks } from '../../../makers/space-works';
 import { broken } from '../../../core/result';
-import { hasPlants } from '../../../kinds/planet/living/of-body';
+import { hasPlants } from '../../../makers/worlds/living/of-body';
 import { entries, log, share, type Field } from '../../field.ts';
 import type { FieldSite } from '../site';
 

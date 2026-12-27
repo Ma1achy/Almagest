@@ -3,9 +3,9 @@ import type { System, World, WorldKind } from './shapes';
 import { fact, type Guide, type Page } from './record';
 import { systemGuide, type SystemInput } from './layers/system';
 import type { Name } from '../universe/census/chance';
-import { livingPlanet } from '../kinds/planet/living/of-body';
-import { levelOver } from '../engine/worlds/living/globe';
-import { wet } from '../engine/worlds/living/record';
+import { livingPlanet } from '../makers/worlds/living/of-body';
+import { levelOver } from '../makers/worlds/living/globe';
+import { wet } from '../makers/worlds/living/record';
 import { AU, DAY, EARTH_KG, EARTH_M, gravity, luminosity, pairOf, periodOf, stars, starsUnder, SUN_KG, SUN_M, type Body, type StarSystem } from '../universe/systems/record';
 
 const SUN_W = 3.828e26, DEG = 180 / Math.PI;

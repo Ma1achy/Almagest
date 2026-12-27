@@ -1,5 +1,6 @@
-import type { ObsState } from '../../../makers/galaxy/types';
-import type { NumberId } from '../observe/numbers/read';
+import { broken } from '../../../core/result';
+import type { ObsState } from '../../../makers/galaxy/obs';
+import type { NumberId } from '../../../makers/galaxy/obs';
 import { compile, currentGraph, graph, type Device, type Stage } from './observe';
 
 export type Port = 'Radiance' | 'Irradiance' | 'Filtered' | 'Dose' | 'Charge' | 'Density' | 'Colour' | 'Encoded';
@@ -138,7 +139,7 @@ const words = (p: Port | null) => p ? { Radiance: 'light from the sky', Irradian
 
 export function lower(c: Chain): (o: ObsState) => void {
   const wrong = faults(c);
-  if (wrong.length) throw Error(wrong[0]!.text);
+  if (wrong.length) broken(wrong[0]!.text);
   const plain = graph(c.device, !at(c, 'Propagation')), plan = compile(plain), ways = route(c);
   return o => {
     plan.route(o);

@@ -1,3 +1,4 @@
+import { profileMs } from '../core/profile';
 import { RADIATIVE_SPLAT_3D_FLOATS } from '../makers/galaxy/types';
 import type { BareAnswer, BareRequest, ChangeMark } from '../engine/frame/choice';
 import type { BodyScene } from '../engine/worlds/scene';
@@ -79,10 +80,10 @@ export class BareSelection {
   }
 
   answer(data: BareRequest, coarse = false) {
-    const start = performance.now(), last = this.previous;
+    const start = profileMs(), last = this.previous;
     if (last && !coarse && this.stands(data, last)) {
       const ms = { clock: 0, eye: 0, ask: 0, choose: 0, make: 0, place: 0, draw: 0, count: 0 };
-      return { result: { ...last, reading: { ...last.reading, allocatedRowBytes: 0, ms }, workerMs: performance.now() - start }, transfer: [] };
+      return { result: { ...last, reading: { ...last.reading, allocatedRowBytes: 0, ms }, workerMs: profileMs() - start }, transfer: [] };
     }
     const { reading, tree, stats, late, error, count, visited, patches, galaxies, standsFor, web, finish } = this.select(data, undefined, coarse);
     finish();
@@ -102,7 +103,7 @@ export class BareSelection {
     const result: BareAnswer = { coarse, reading: data.measure || data.look || data.debug.items ? reading : { ...reading, choices: [] }, spaces: out.spaces, edits,
       stars: stats, tree, visited, structure: fresh ? stars.data.structureCtx : undefined, base, dynamic, galaxies, standsFor,
       web: web.update, patches, things: count, late, coming: reading.coming, error,
-      workerMs: performance.now() - start };
+      workerMs: profileMs() - start };
     this.previous = { ...result, edits: edits.map(() => undefined), web: undefined, structure: undefined, base: undefined, dynamic: undefined };
     return { result, transfer };
   }

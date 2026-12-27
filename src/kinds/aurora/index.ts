@@ -3,21 +3,15 @@ import type { JobSource } from '../../engine/jobs/queue';
 import { wasmCore, type Exports } from '../../core/wasm';
 import type { Bands } from '../../core/light/bands';
 import type { Vector3 } from '../../core/light/sunlight';
-import type { Own } from './field';
+import type { CurtainName, Curtains, Globe, GlobeName, OwnGlobe } from '../../makers/worlds/aurora';
 import { linesIn } from '../../core/light/lines';
 import type { Sphere } from '../../engine/worlds/scene';
-import { standing, inFrame } from '../../engine/level/stand';
+import { standing, inFrame } from '../../core/camera/stand';
 import { direction } from '../../core/math/cube';
 
 interface Core extends Exports { room(n: number): number; at(): number; size(): number; level(k: number): void; veil(): void; lines(): void; globe(which: number): void }
 const core = wasmCore<Core>('aurora', () => new URL('./aurora.wasm', import.meta.url), 'f94319640675');
 
-/**
- * Curtains over a place, on a flat map about it, km: x east, y poleward (scenes.py, world). `minutes` after a storm broke; `near`, `size`: km a point and points a side of the fine map about `centre`;
- * `far`: first point x and y, points across and up and km a point of the coarse one; `expose`: s the picture was open; `ages`: how long ago the slow red light began that still shines, s.
- * `at`: where on the map the eye stands; `t`: the clock of the faint ripples.
- */
-export interface Curtains { seed: number; minutes: number; near: number; size?: number; centre?: readonly [number, number]; far?: readonly [number, number, number, number, number]; expose?: number; ages?: readonly number[];   crowded?: boolean;   even?: readonly [number, number, number, number]; at: readonly [number, number]; t: number; /** An eye far up sees cloud and snow below lit by it: the widest cloud, km. */ below?: number }
 // source: cloud/planet-aurora scenes.py (VIEWS), planet-effects shots.rs
 export const CURTAINS = {
   breakup: { seed: 2, minutes: 4, near: 0.2, at: [0, -128], t: 240 },
@@ -27,14 +21,8 @@ export const CURTAINS = {
   plane: { seed: 5, minutes: 6, near: 0.2, at: [0, -190], t: 360, below: 14 },
   orbit: { seed: 2, minutes: 9, near: 0.45, size: 2000, far: [-1500, -700, 1900, 1100, 1.6], expose: 0.2, at: [-420, -900], t: 540, below: 330 },
   snow: { seed: 2, minutes: 5, near: 0.35, size: 1000, expose: 0.2, ages: [0, 15, 45], far: [-900, -500, 1200, 860, 1.5], at: [0, -70], t: 300 },
-} as const satisfies Record<string, Curtains>;
-export type CurtainName = keyof typeof CURTAINS;
+} as const satisfies Record<CurtainName, Curtains>;
 
-/**
- * Ovals of whole balls (worlds.py), on the axes of the ball's ground, lengths in its radii. `star`: the way to it; `cam`, `look`, `fov`: the old camera, degrees across; `sends`: which air shines;
- * `z`: lowest and highest height of it, km; `peak`, `fades`: of hydrogen's light at 10 keV; `back`, `thick`: share of light sent back by what lies below, and depth of the air over it.
- */
-export interface Globe { which: number; radiusKm: number; star: Vector3; cam: Vector3; look: Vector3; fov: number; sends: 'air' | 'hydrogen' | 'carbon dioxide'; z: readonly [number, number]; peak?: number; fades?: readonly [number, number]; back: number; thick: number }
 const DEG = Math.PI / 180, ball = (lat: number, lon: number, r = 1): Vector3 => [r * Math.cos(lat * DEG) * Math.cos(lon * DEG), r * Math.cos(lat * DEG) * Math.sin(lon * DEG), r * Math.sin(lat * DEG)];
 function behind(cam: Vector3, off: number, about: Vector3): Vector3 { const l = Math.hypot(...cam), c = cam.map(x => x / l), s = c.reduce((a, x, i) => a + x * about[i]!, 0), p = about.map((x, i) => x - c[i]! * s), q = Math.hypot(...p); return c.map((x, i) => -Math.cos(off * DEG) * x + Math.sin(off * DEG) * p[i]! / q) as unknown as Vector3; }
 const EARTH = { radiusKm: 6371, sends: 'air', z: [80, 480], back: 0.3, thick: 0.14 } as const;
@@ -46,13 +34,8 @@ export const GLOBES = {
   'uranus-north': { ...URANUS, star: [-0.556590146323, 0.822257158371, 0.118745840029], cam: [1.70734430013, -4.44778396592, -0.584972848345] },
   'uranus-south': { ...URANUS, star: [0.402365776889, -0.907745122303, 0.118745840029], cam: [-2.8671800891, 3.8048764899, -0.584972848345] },
   mars: { which: 4, radiusKm: 3390, star: behind(ball(-38, -112), 7, ball(0, 0)), cam: ball(-38, -112, 4.2), look: [0, 0, 0], fov: 44, sends: 'carbon dioxide', z: [90, 300], back: 0.16, thick: 0.14 },
-} as const satisfies Record<string, Globe>;
-export type GlobeName = keyof typeof GLOBES;
+} as const satisfies Record<GlobeName, Globe>;
 
-/** On a ball: `place` on the ground's cube below the eye of the picture, and `east`, the bearing of the map's x there, radians from the place's own x to its y (engine/level/stand.ts). */
-export interface CurtainsOver { show: CurtainName; place: readonly [face: number, u: number, v: number]; east: number }
-export type OwnGlobe = Globe & { own: Own };
-export type AuroraOver = CurtainsOver | { globe: GlobeName | OwnGlobe };
 export const globeNamed = (g: GlobeName | OwnGlobe): Globe => typeof g === 'string' ? GLOBES[g] : g;
 
 const asked = (c: Curtains): number[] => [c.seed, c.minutes, 0, c.near, c.size ?? 1500, ...c.centre ?? [0, 0], ...c.far ?? [-900, -500, 1800, 1300, 1], c.expose ?? 0.8, Number(!!c.crowded), ...c.even ?? [-1, 0, 0, 0], ...c.ages ?? [0, 6, 15, 30, 55, 90]];

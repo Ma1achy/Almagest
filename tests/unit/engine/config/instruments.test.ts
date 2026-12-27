@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { makeDefaultObs } from '../../../../src/session/defaults';
+import { makeDefaultObs } from '../../../../src/engine/camera/defaults';
 import { defaultCamera } from '../../../../src/core/camera/state';
 import { PHYSICAL_CAMERA_PRESETS as devices } from '../../../../src/engine/config/physical-cameras.gen';
 import { REGISTERED_BANDS as bands } from '../../../../src/makers/galaxy/spectrum/bands.gen';

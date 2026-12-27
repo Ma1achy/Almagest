@@ -1,4 +1,4 @@
-import type { Item } from '../../engine/things/kind';
+import type { Item } from '../../makers/records/things';
 import { onSite, type KindScene } from '../../engine/things/scene';
 import { someDeer, type Deer, type Part } from './index';
 

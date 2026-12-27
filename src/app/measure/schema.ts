@@ -1,3 +1,4 @@
+import * as check from '../../core/result';
 import type { Comparison } from './bench/compare';
 import type { Contention, State } from './frame/contention';
 import type { Difference, Flicker, Ghost } from './picture-data';
@@ -98,7 +99,14 @@ const result = shape({ schema: one(SCHEMA), version: one(VERSION), id: str, at: 
   overhead: none(shape({ off: none(verdict), stamps: none(verdict) })), notes: list(str) });
 
 export function faults(v: unknown): string[] { const f: string[] = []; result(v, 'result', f); return f; }
-export function read(json: string): Result { const v: unknown = JSON.parse(json), f = faults(v); if (f.length) throw Error(`not a result of version ${VERSION}: ${f.slice(0, 5).join('; ')}`); return v as Result; }
+type ReportFault = { kind: 'json'; cause: unknown; message: string } | { kind: 'schema'; faults: string[]; message: string };
+export function read(json: string): check.Result<Result, ReportFault> {
+  const parsed = check.attempt(() => JSON.parse(json) as unknown, cause => ({ kind: 'json', cause, message: 'Could not read the measurement file' } as const));
+  if (!parsed.ok) return parsed;
+  const errors = faults(parsed.value);
+  if (errors.length) return check.failed({ kind: 'schema', faults: errors, message: 'not a result of version ' + VERSION + ': ' + errors.slice(0, 5).join('; ') });
+  return check.succeeded(parsed.value as Result);
+}
 
 
 export type Number = 'times' | 'tails' | 'compare' | 'passes' | 'counters' | 'pictures';

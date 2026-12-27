@@ -1,3 +1,4 @@
+import { broken } from '../../../core/result';
 import { phase, rate, type Moment, type Rate } from '../../time/clock';
 import * as det from '../../det';
 import { bodyOf, massOf, pairOf, periodOf, type Body, type Orbit, type StarSystem, type Vector3 } from '../record';
@@ -44,7 +45,7 @@ export function places(s: StarSystem, t: Moment): Map<string, Vector3> {
   const find = (id: string, deep = 0): Vector3 => {
     const had = out.get(id);
     if (had) return had;
-    if (deep > 32) throw new RangeError('A star system that goes round itself');
+    if (deep > 32) broken('A star system that goes round itself', RangeError);
     const own = bodyOf(s, id), pair = pairOf(s, id), of = inPair.get(id);
     let at: Vector3 = [0, 0, 0];
     if (of) {

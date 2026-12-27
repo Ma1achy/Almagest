@@ -1,10 +1,11 @@
+import { valueOf } from '../../names/value';
 import { elementMaps } from '../../../../tools/universe/element-maps';
 import { totalMass } from '../../../../src/universe/elements';
 import { beforeAll, expect, it } from 'vitest';
-import { sheet } from '../../../../src/kinds/planet/land/ground/relief';
+import { sheet } from '../../../../src/makers/worlds/land/ground/relief';
 import { scales } from '../../../../src/search/field';
 import { CELLS, direction, texelM } from '../../../../src/core/math/cube';
-import { causeLevel } from '../../../../src/kinds/planet/living/ground/causes';
+import { causeLevel } from '../../../../src/makers/worlds/living/ground/causes';
 import { leftByDust } from '../../../../src/makers/galaxy/physics/nebular/leaks';
 import { mpcOf } from '../../../../src/universe/catalogue/index';
 import { SECOND } from '../../../../src/universe/time/clock';
@@ -17,13 +18,13 @@ import { writeFieldSheet } from '../../../../tools/universe/field-sheet';
 import { FieldSource } from '../../../../src/search/field/site';
 
 it('keeps zero, missing data, labels and powers of ten distinct', () => {
-  const f = fieldOf('galaxy.HI'), p = colourSamples(f, [null, 0, 1, 10, 100], [1, 100]);
+  const f = fieldOf('galaxy.HI'), p = valueOf(colourSamples(f, [null, 0, 1, 10, 100], [1, 100]));
   expect(p.rgba[3]).toBe(0);
   expect(p.rgba[7]).toBe(255);
   expect(p.key.map(k => k.value)).toEqual([0, ...Array.from({ length: 9 }, (_, i) => 10 ** (i / 4))]);
   expect([...p.rgba.slice(12, 16)]).toEqual(p.key[5]!.rgba);
-  expect(() => colourSamples(f, [-1])).toThrow('positive');
-  const labels = colourSamples(fieldOf('universe.shape'), ['wall', null, 'node']);
+  expect(colourSamples(f, [-1])).toMatchObject({ ok: false, error: { message: expect.stringContaining('positive') } });
+  const labels = valueOf(colourSamples(fieldOf('universe.shape'), ['wall', null, 'node']));
   expect(labels.labels[labels.values[0]!]).toBe('wall');
   expect(labels.labels[labels.values[2]!]).toBe('node');
 });
@@ -77,9 +78,9 @@ function fixture() {
       centre: { webMpc: point.webMpc, groundLevel: level }, pointer: point, eye: { ...point, discKpc: [0, 0, 0] },
       ...surface && { face, u, v, halfFace: 2 * step },
     };
-    const first = fieldPage(host, field.id, view), list = [first];
+    const first = valueOf(fieldPage(host, field.id, view)), list = [first];
     if (first.pointer?.state === 'not in yet') expect(first.pointer.value).toBeNull();
-    if (field.shape === 'disc' && field.sample) list.push(fieldPage(host, field.id, { ...view, edge: true }));
+    if (field.shape === 'disc' && field.sample) list.push(valueOf(fieldPage(host, field.id, { ...view, edge: true })));
     for (const p of list) {
       expect(p.values.every(Number.isFinite) && p.positions.every(Number.isFinite), field.id).toBe(true);
       expect(p.positions).toHaveLength(3 * p.values.length);
@@ -128,21 +129,21 @@ it('checks the budgets, clock and terrain against their makers and exports the s
   }
   const t = (seconds: bigint) => {
     const h = host.source.host({ ...host.address, ticks: String(seconds * SECOND) });
-    return ['x', 'y', 'z'].map(k => fieldAnswer(h, 'system.' + k, {}).value as number);
+    return ['x', 'y', 'z'].map(k => valueOf(fieldAnswer(h, 'system.' + k, {})).value as number);
   };
   const before = t(-1n), now = t(0n), after = t(1n);
   expect(after).not.toEqual(before);
   const delta = Math.hypot(...now.map((x, i) => after[i]! + before[i]! - 2 * x));
   expect(delta / host.body()!.orbit!.a).toBeLessThan(1e-8);
   const dir = direction(face, u, v);
-  const height = (groundLevel: number) => fieldAnswer(host, 'ground.height', { dir, groundLevel }).value as number;
+  const height = (groundLevel: number) => valueOf(fieldAnswer(host, 'ground.height', { dir, groundLevel })).value as number;
   for (const l of [level, level + 1]) {
     const n = CELLS / 2 * 2 ** l, x = Math.round((u + 1) * n), y = Math.round((v + 1) * n);
     const own = sheet(host.world()!, face, l, x, y, 1, 1);
     expect(height(l)).toBeCloseTo(own.h[0]!, 5);
   }
   expect(Math.abs(height(level) - height(level + 1))).toBeLessThan(texelM(host.body()!.radius, level + 1));
-  const fine = fieldPage(host, 'ground.height', { side: 9, face, u, v, halfFace: 2 * step, centre: { groundLevel: level } });
+  const fine = valueOf(fieldPage(host, 'ground.height', { side: 9, face, u, v, halfFace: 2 * step, centre: { groundLevel: level } }));
   for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) {
     expect(read('ground.height').values[j * 5 + i]).toBe(fine.values[j * 18 + i * 2]);
   }

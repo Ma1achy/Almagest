@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import { globeOf, livingSheet } from '../../../../../../src/kinds/planet/living/ground/relief';
+import { globeOf, livingSheet } from '../../../../../../src/makers/worlds/living/ground/relief';
 import { faceOf, texelM } from '../../../../../../src/core/math/cube';
-import { REACH, LAKE } from '../../../../../../src/engine/worlds/living/globe';
-import { WORLDS } from '../../../../../../src/engine/worlds/living/record';
+import { REACH, LAKE } from '../../../../../../src/makers/worlds/living/globe';
+import { WORLDS } from '../../../../../../src/makers/worlds/living/record';
 import type { Vector3 } from '../../../../../../src/core/light/sunlight';
 
 it('no river or lake stands on a wall: the ground beside them has no cliff of its own making', () => {

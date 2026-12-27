@@ -6,10 +6,10 @@ import { steps } from '../../../../../src/universe/time/clock';
 import { places, turnOf } from '../../../../../src/universe/systems/orbits/orbit';
 import { makeSystem } from '../../../../../src/universe/systems/make';
 import { luminosity, starsUnder, type Body, type StarSystem } from '../../../../../src/universe/systems/record';
-import { globe, level } from '../../../../../src/engine/worlds/living/globe';
-import { wet } from '../../../../../src/engine/worlds/living/record';
-import { keyOf } from '../../../../../src/kinds/planet/living/ground/relief';
-import { livingPlanet } from '../../../../../src/kinds/planet/living/of-body';
+import { globe, level } from '../../../../../src/makers/worlds/living/globe';
+import { wet } from '../../../../../src/makers/worlds/living/record';
+import { keyOf } from '../../../../../src/makers/worlds/living/ground/relief';
+import { livingPlanet } from '../../../../../src/makers/worlds/living/of-body';
 import { CLIMATES } from './worlds';
 
 const gridIn = (c: WorldClimate) => gridOf(c.solution.cellsAFace);

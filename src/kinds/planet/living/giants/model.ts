@@ -1,5 +1,5 @@
 // source: ESTIMATE, Jupiter/Neptune/Venus cloud-top spectra
-import type { Planet } from '../../../../engine/worlds/living/record';
+import type { Planet } from '../../../../makers/worlds/living/record';
 
 export type Tint = readonly (readonly [um: number, share: number])[];
 const bitten = (t: Tint, much: number): Tint => {

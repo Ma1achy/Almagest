@@ -1,7 +1,8 @@
 import { LIGHT_ERROR } from '../../src/engine/level/choose';
-import type { AnyKind, Item } from '../../src/engine/things/kind';
+import type { AnyKind } from '../../src/engine/things/kind';
+import type { Item } from '../../src/makers/records/things';
 import type { KindScene } from '../../src/engine/things/scene';
-import { turnTo } from '../../src/engine/level/stand';
+import { turnTo } from '../../src/core/camera/stand';
 import { mul } from './site';
 
 export type Example = Item<any, any>;

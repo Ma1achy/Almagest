@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import wgsl from '../../../../../../src/kinds/planet/land/ground/matter.wgsl?raw';
 import { GROUND_CELL_M, WIDEST_M, groundEye, groundMatterCode, groundRows, groundWords, type GroundPlace } from '../../../../../../src/engine/matter/surface/ground';
-import { DRY } from '../../../../../../src/kinds/planet/land/ground/relief';
-import { LIVE } from '../../../../../../src/kinds/planet/living/ground/relief';
-import { SUBSTANCES as SOILS, reflectance, type Substance } from '../../../../../../src/kinds/planet/land/page/spectra';
+import { DRY } from '../../../../../../src/makers/worlds/land/ground/relief';
+import { LIVE } from '../../../../../../src/makers/worlds/living/ground/relief';
+import { SUBSTANCES as SOILS, reflectance, type Substance } from '../../../../../../src/makers/worlds/land/spectra';
 import { exact } from '../../../../engine/matter/probe';
 
 const BANDS = { channels: [[[.65, 1]], [[.55, 1]], [[.45, 1]]] as [number, number][][], z: 0 }, MARS: GroundPlace = { seed: 7, gravity: 3.7, ageGyr: 4, air: true, rainMm: 0 }, R = 3.39e6;

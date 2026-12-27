@@ -1,3 +1,6 @@
+import { noteFault } from '../../../../core/spawn';
+import { nextTurn } from '../../../../core/turn';
+import { attemptAsync, broken, failed, type Result } from '../../../../core/result';
 import {
   checkSpec,
   frameTime,
@@ -34,15 +37,17 @@ export function frameTimes(n: number, end: number): number[] {
 
 let recording = false;
 
+export type GifFault = { kind: 'busy' | 'frames'; message: string }
+  | { kind: 'frame' | 'encoding' | 'finish'; message: string; cause: unknown };
 export async function recordGif(
   src: GifSource,
   rec: GifRecording,
   encode: GifEncoder,
   onProgress: (done: number, total: number) => void = () => undefined,
   done: () => void | Promise<void> = () => undefined,
-): Promise<Uint8Array> {
-  if (recording) throw new Error('a GIF is already being recorded');
-  if (!(rec.frames >= 1)) throw new Error('a GIF needs at least one frame');
+): Promise<Result<Uint8Array, GifFault>> {
+  if (recording) return failed({ kind: 'busy', message: 'A GIF is already being recorded' });
+  if (!Number.isSafeInteger(rec.frames) || rec.frames < 1) return failed({ kind: 'frames', message: 'A GIF needs at least one frame' });
   const spec: GifSpec = {
     width: src.width,
     height: src.height,
@@ -56,17 +61,23 @@ export async function recordGif(
   try {
     const frames: Uint8Array[] = [];
     for (const t of frameTimes(rec.frames, rec.end)) {
-      const rgba = await src.frame(t);
+      const frame = await attemptAsync(() => src.frame(t),
+        cause => ({ kind: 'frame', message: 'Could not draw frame ' + (frames.length + 1), cause } as const));
+      if (!frame.ok) return frame;
+      const rgba = frame.value;
       if (rgba.length !== src.width * src.height * 4)
-        throw new Error('a frame is not width × height RGBA pixels');
+        broken('a frame is not width × height RGBA pixels');
       frames.push(quantiseFrame(rgba, spec));
       onProgress(frames.length, rec.frames);
-      await new Promise((ok) => setTimeout(ok, 0));
+      await nextTurn();
     }
-    return await encode(frames, spec);
+    return await attemptAsync(async () => encode(frames, spec),
+      cause => ({ kind: 'encoding', message: 'Could not encode the GIF', cause } as const));
   } finally {
+    const finished = await attemptAsync(async () => done(),
+      cause => ({ kind: 'finish', message: 'Could not restore the drawing', cause } as const));
     recording = false;
-    await done();
+    if (!finished.ok) noteFault(finished.error.message, String(finished.error.cause));
   }
 }
 

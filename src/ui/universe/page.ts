@@ -3,8 +3,8 @@ import type { Row } from '../drawing/rows/index';
 import { readFile, type Made } from './list';
 import { copySave, deleteSave, fileOfSave, renameSave, takeSave } from '../saving/saves';
 import { saysOfSave, type SaveFault } from '../../names/saving/fault';
-import type { Result } from '../../core/result';
-import { heard } from '../../core/spawn';
+import { attemptAsync, type Result } from '../../core/result';
+import { heard, noteFault } from '../../core/spawn';
 import { hasCode, readCode, universeCode } from './code';
 import { barren, commonIn, setCommon, type Settings } from '../../universe/common';
 
@@ -97,9 +97,13 @@ export class UniversePage {
       this.m.sound(ok ? 'ok' : 'no');
       this.m.tell(ok ? 'Code copied' : 'Could not copy the code', ok ? 'green' : 'amber');
     };
-    const pending = this.m.out.copyText?.(universeCode(u));
-    if (pending) pending.then(copied, () => copied(false));
-    else copied(false);
+    const { out } = this.m;
+    if (!out.copyText) return copied(false);
+    const pending = attemptAsync(() => out.copyText!(universeCode(u)), cause => ({ kind: 'copy', cause } as const));
+    heard(pending.then(result => {
+      if (!result.ok) noteFault('Could not copy the code', String(result.error.cause));
+      copied(result.ok && result.value);
+    }), 'Could not show the result of copying the code');
   }
   stamp() { const e = this.m.world, u = e?.madeHere(); if (!e || this.making || this.m.outside || e.leaving) return; const view = e.saved(); e.shelf.leave({ made: u?.id ?? 0, view }); if (u) { u.last = view; e.shelf.write(); } }
   private create() {

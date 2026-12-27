@@ -1,9 +1,10 @@
+import { broken } from '../../core/result';
 import type {HalationOptions,Spectrum} from './halation';
 import {cineSeconds} from '../../../data/devices/imax';
 import {analyticalHD, configureReader, scanGrey} from './reader';
 import ageing from '../../../data/parts/ageing.json';
 import handling from '../../../data/parts/defects.json';
-import { layerFailure, effectiveSeconds, layerBasis, filmStop, filmDevice, sample, viewExtentMm, type FilmId, type Medium, type Presentation } from './device';
+import { layerFailure, effectiveSeconds, layerBasis, filmStop, filmDevice, sample, viewExtentMm, type FilmId, type Medium, type Presentation } from '../../makers/galaxy/spectrum/film-device';
 
 export interface FilmFrame {
   id: FilmId;
@@ -74,7 +75,7 @@ export interface Development {
 const arrhenius = (ea: number, temperatureC: number) => Math.exp(ea/8.314*(1/294.15-1/(temperatureC+273.15)));
 export function development(temperatureC: number, minutes: number | undefined, id: FilmId = 'instant'): Development {
   const k = filmDevice(id).stock.instant;
-  if (!k) throw Error('Not an instant medium');
+  if (!k) broken('Not an instant medium');
   const kd = arrhenius(k.dyeEa, temperatureC), ka = arrhenius(k.timingEa, temperatureC);
   const t = minutes === undefined ? k.pullS ?? Infinity : Math.max(0, minutes*60);
   const reference = k.pullS === undefined ? k.clockS*Math.PI/2 : k.clockS*Math.atan(k.pullS/k.clockS);
@@ -253,7 +254,7 @@ function stockTables(id: FilmId) {
 export function prepareFilmStock(id: FilmId) {
   const prepare = () => { stockTables(id); };
   if (typeof requestIdleCallback === 'function') requestIdleCallback(prepare,{timeout: 80});
-  else setTimeout(prepare,0);
+  else prepare();
 }
 
 export function highlightRoom(stock: Medium, mono: boolean) {
@@ -284,7 +285,7 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   const seconds = Math.max(body.shutterS![0]!, frame.seconds);
   const f = frame.unlockOptics ? frame.fNumber : cine ? Math.max(lo,Math.min(hi,frame.fNumber)) : lo === hi ? lo : filmStop(lens, frame.fNumber);
   if (![pitch, seconds, f, frame.cdPerUnit].every(v => v > 0 && Number.isFinite(v)) ||
-      f < lo || f > hi || frame.skyCd < 0) throw Error('Invalid film exposure');
+      f < lo || f > hi || frame.skyCd < 0) broken('Invalid film exposure');
   const data = stockTables(frame.id).slice();
   const put = (i: number, ...values: number[]) => data.set(values, 4*i);
   const silver = mono && !stock.chromogenic;
@@ -368,7 +369,7 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
     f,seconds,lo,frame.index ?? p.iso,body.k!,...body.shutterS!,...p.mtf50,correction];
   if (!data.every(Number.isFinite) || frame.skyCd > 1e30 ||
       positive.some(value=>Math.fround(value)<2**-126) || (base && base.index<=1)) {
-    throw Error('Invalid film calibration or exposure');
+    broken('Invalid film calibration or exposure');
   }
   return data;
 }

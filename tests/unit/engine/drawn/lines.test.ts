@@ -27,7 +27,7 @@ import { PagePicture } from '../../../../src/engine/drawn/lines/page/picture';
 import { CpuStipple } from '../../../../src/engine/drawn/sheets/marks/cpu-stipple';
 import { buildScene } from '../../../../src/engine/drawn/sheets/scene';
 import type { InkLayer } from '../../../../src/engine/drawn/sheets/layers';
-import type { ObsState } from '../../../../src/makers/galaxy/types';
+import type { ObsState } from '../../../../src/makers/galaxy/obs';
 import { packNoise } from '../../../../src/engine/drawn/lines/noise';
 import { trailLine } from '../../../../src/engine/drawn/lines/sky/lens-marks';
 import { makeVariation, type DrawingsMeta } from '../../../../src/engine/drawn/lines/variation';

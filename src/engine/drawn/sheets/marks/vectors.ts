@@ -1,3 +1,4 @@
+import { broken } from '../../../../core/result';
 /**
  * The placed vector drawings as the GPU reads them (ADR 0003, 0006): the library's tables
  * (src/marks/vector.ts `packVectors`, built once per set of drawings), the instance table of the
@@ -320,7 +321,7 @@ export function vectorView(
   hatches: readonly VectorRow[] = [],
 ): VectorView {
   const rows = [...vectorRows(P, V, meta, D.parts, cam, D.companions), ...hatches];
-  if (rows.length !== D.nInst) throw new Error('the placed drawings changed with the view');
+  if (rows.length !== D.nInst) broken('the placed drawings changed with the view');
   const dimA = dimsLines(P) ? f(inclKeep(f(Math.cos((cam.incl * Math.PI) / 180)), false)) : 0;
   const inst = new ArrayBuffer(Math.max(1, rows.length) * VINST_LAYOUT.size);
   const fl = new Float32Array(inst);

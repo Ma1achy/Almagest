@@ -1,5 +1,5 @@
 import { broken, unhandled } from '../../../core/result';
-import { groundHeight } from '../../../kinds/planet/land/ground/relief';
+import { groundHeight } from '../../../makers/worlds/land/ground/relief';
 import { climateFromGlobe, climateOverDryGround, weatherWorldFromPlanet } from '../../../kinds/planet/living/air/weather-climate';
 import { skyOf } from '../../../makers/land/climate';
 import { activeStormsAt, weatherAt, type ClimateMean, type StormRecord, type WeatherError, type WeatherSample, type WeatherWorld } from '../../../makers/weather';

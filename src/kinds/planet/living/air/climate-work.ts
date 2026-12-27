@@ -1,7 +1,7 @@
 import { atOnce } from '../../../../makers/galaxy/slices';
 import { planetPlan, type LifeAsk } from '../../requests';
-import { globeSteps } from '../../../../engine/worlds/living/globe';
-import { globeOf } from '../ground/relief';
+import { globeSteps } from '../../../../makers/worlds/living/globe';
+import { globeOf } from '../../../../makers/worlds/living/ground/relief';
 import { weatherMap } from './weather';
 
 function* climate({ planet, radiusM }: LifeAsk) {

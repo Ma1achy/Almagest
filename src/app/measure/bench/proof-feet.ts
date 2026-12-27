@@ -1,12 +1,13 @@
+import type { Missing } from '../missing';
 import { CELLS, direction, faceOf, texelM } from '../../../core/math/cube';
 import type { AnyKind, Cell } from '../../../engine/things/kind';
 import { Feet, type Footing } from '../../../engine/solid/feet';
 import { STAND, STEPS } from '../../../engine/solid/visitor';
 import { along, cross, dot, flat, len, mul, sub, unit, type Vector3 } from '../../../engine/solid/vec';
-import { standing, inFrame } from '../../../engine/level/stand';
+import { standing, inFrame } from '../../../core/camera/stand';
 import { cottage, laidBuilding } from '../../../kinds/laid-building';
-import { heldCount } from '../../../kinds/planet/land/ground/held';
-import { Missing } from '../missing';
+import { heldCount } from '../../../makers/worlds/land/ground/held';
+import { failed, succeeded, type Result } from '../../../core/result';
 import type { Frame, Vec3 } from '../../../core/camera/frames';
 import type { Near } from '../../../engine/solid/near';
 import type { Things } from '../../../engine/things/index';
@@ -50,11 +51,12 @@ export function acrossSeam(up: Vector3, ground: Footing) {
   } };
 }
 
-export async function footsteps(visit: FootVisit) {
+interface Walk { stood: boolean; driftM: number; walkedM: number; pages: number; crossed: boolean; wallGapM: number; pushM: number }
+export async function footsteps(visit: FootVisit): Promise<Result<Walk, Missing>> {
   const s = visit.session, { land } = s.renderer.inspection, here = land.under;
   const solid = s.flightFrames().solid?.find(b => b.frame.id.endsWith('/' + here?.sphere.id));
   const near = s.renderer.solids;
-  if (!here?.sphere.gravity || !solid?.height || !near) throw new Missing('Ground height, gravity or solid bodies unavailable');
+  if (!here?.sphere.gravity || !solid?.height || !near) return failed({ kind: 'ground', message: 'Ground height, gravity or solid bodies unavailable' });
   const footing = { radiusM: solid.radius, height: solid.height, gravity: here.sphere.gravity, version: () => heldCount };
   const test = acrossSeam(here.n, footing);
   const { house, offset, ahead, normal, turn } = test, frame = solid.ground.id;
@@ -75,7 +77,7 @@ export async function footsteps(visit: FootVisit) {
       await visit.beat();
       puts = near.about(frame, eye, 1, s.clock.now);
     }
-    if (!puts.length) throw Error('0 solid objects beside the wall');
+    if (!puts.length) return failed({ kind: 'wall', message: 'No solid objects beside the wall' });
     const pages = new Set<number>();
     const walk = (forward: number, seconds: number) => {
       for (let i = 0; i < seconds * STEPS; i++) {
@@ -95,7 +97,7 @@ export async function footsteps(visit: FootVisit) {
     walk(1, 1);
     const pushM = Math.abs(gap() - wallGapM);
     await display();
-    return { stood, driftM, walkedM: dot(sub(eye, start), ahead), pages: pages.size,
-      crossed: test.page(eye).i === test.page(start).i + 1, wallGapM, pushM };
+    return succeeded({ stood, driftM, walkedM: dot(sub(eye, start), ahead), pages: pages.size,
+      crossed: test.page(eye).i === test.page(start).i + 1, wallGapM, pushM });
   } finally { things.drop(cell, laidBuilding as AnyKind); }
 }

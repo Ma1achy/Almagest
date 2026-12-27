@@ -1,3 +1,4 @@
+import { workerFaults } from '../../../../src/core/spawn';
 import { expect, it } from 'vitest';
 import { calendarOf, calendarsOf, read, write, type Calendar } from '../../../../src/universe/time/calendar';
 import { steps, type Moment } from '../../../../src/universe/time/clock';
@@ -62,5 +63,5 @@ it('gives back what is written, carries on past the end, and knows no day that a
   expect(seen).toBeGreaterThan(40);
 });
 it('says the same however far off, and nothing outside the clock', () => {
-  const c = of('earth'), y = read(c, 0n)[0]!; expect(y.most).toBeGreaterThan(2.9e11); expect(write(c, 0n, 0, y.most * 2)).toBe(0n); expect(at(c, write(c, 0n, 0, y.most))[0]).toBe(y.most); expect(at(c, write(c, 0n, 0, y.least))[0]).toBe(y.least);
+  const c = of('earth'), y = read(c, 0n)[0]!; expect(y.most).toBeGreaterThan(2.9e11); expect(write(c, 0n, 0, y.most * 2)).toBe(0n); expect(workerFaults).toContain('That date is outside the range of the universe clock'); expect(at(c, write(c, 0n, 0, y.most))[0]).toBe(y.most); expect(at(c, write(c, 0n, 0, y.least))[0]).toBe(y.least);
 });

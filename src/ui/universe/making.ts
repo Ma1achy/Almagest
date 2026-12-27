@@ -2,17 +2,17 @@ import { record, tape, type StatePicture, type Step } from '../../core/tape';
 import { CELLS, direction, nodeAt, texelM } from '../../core/math/cube';
 import { formSystem } from '../../universe/systems/make';
 import type { Body, Spec, StarSystem } from '../../universe/systems/record';
-import { surfaceOf } from '../../engine/worlds/system/index';
-import { world, sheet, matter, DRY, listOf } from '../../kinds/planet/land/ground/relief';
+import { surfaceOf } from '../../session/star-systems/scene';
+import { world, sheet, matter, DRY, listOf } from '../../makers/worlds/land/ground/relief';
 import { steep } from '../../kinds/planet/land/page/index';
-import { globe } from '../../engine/worlds/living/globe';
-import { growing, hold, keyOf, livingMatter, type LivingSheet } from '../../kinds/planet/living/ground/relief';
+import { globe } from '../../makers/worlds/living/globe';
+import { growing, hold, keyOf, livingMatter, type LivingSheet } from '../../makers/worlds/living/ground/relief';
 import { TREES } from '../../makers/flora/trees/all';
 import { grow } from '../../makers/flora/growth/grow';
 import { openCatalogue, NOW } from '../../universe/catalogue/index';
 import { HOME } from '../../universe/address/home';
 import { drawnSeed } from '../../universe/address/index';
-import { addressOf, galaxyScene } from '../../session/galaxy/scene';
+import { catalogueAddress, galaxyScene } from '../../session/galaxy/scene';
 import { generateProceduralSplats } from '../../makers/galaxy/presets/procedural/index';
 import { RADIATIVE_SPLAT_3D_FLOATS } from '../../makers/galaxy/types';
 import { base64Of, pngOf } from '../picture/png';
@@ -95,8 +95,11 @@ function plant(words: string[], inputs: Changes) {
 }
 
 function galaxy(words: string[], inputs: Changes) {
-  // source: names/universe.ts USUAL_UNIVERSE
-  const universe = inputs.seed ?? 1, address = words.length ? addressOf(words.join('/')) : HOME;
+  // source: core/random/universe.ts USUAL_UNIVERSE
+  const universe = inputs.seed ?? 1;
+  const destination = words.length ? catalogueAddress(words.join('/')) : undefined;
+  if (destination && !destination.ok) usage('Choose a galaxy in the catalogue');
+  const address = destination?.value ?? HOME;
   const entry = openCatalogue({ seed: universe }).recordNow(address, NOW.etaNow);
   tape?.step('web: the record at this address', { universe, address }, entry);
   const params = galaxyScene(entry.galaxy, drawnSeed(universe, address));

@@ -1,3 +1,4 @@
+import { broken } from '../../core/result';
 import { crc } from './bits';
 import { polarDecode } from './read/polar';
 import { encodeLayer, ROOM, scramble, SPACE, toBytes, type LayerName } from './tile';
@@ -14,11 +15,11 @@ function withCheck(bytes: Uint8Array, layer: LayerName, start: bigint): [Uint8Ar
 }
 export const coreCheck = (core: Uint8Array) => crc(core, 40, START + BigInt(core.length));
 export function codeWords(l: Layers): Record<LayerName, Uint8Array> {
-  if (!(ROOM.core as readonly number[]).includes(l.core.length)) throw new RangeError('Core of a wrong size');
+  if (!(ROOM.core as readonly number[]).includes(l.core.length)) broken('Core of a wrong size', RangeError);
   const [core, c] = withCheck(l.core, 'core', START + BigInt(l.core.length)), low = c & 0xffffffffn;
   const part = (layer: 'view' | 'edits') => {
     const b = l[layer] ?? new Uint8Array(ROOM[layer][0]);
-    if (b.length !== ROOM[layer][0]) throw new RangeError(`${layer} of a wrong size`);
+    if (b.length !== ROOM[layer][0]) broken(`${layer} of a wrong size`, RangeError);
     return encodeLayer(withCheck(b, layer, low)[0], layer);
   };
   return { core: encodeLayer(core, 'core'), view: part('view'), edits: part('edits') };

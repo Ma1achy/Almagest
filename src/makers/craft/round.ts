@@ -1,6 +1,6 @@
 import { LEAF_OXYGEN, oxygenHistory, PEOPLE_AGE_GYR } from '../../universe/systems/air/oxygen';
 import { byName, childOf, draw } from '../../core/chain';
-import type { LaidRecord } from '../../engine/worlds/scene';
+import type { LaidRecord } from '../records/things';
 import type { Vector3 } from '../../core/matter/types';
 import { onOrbit } from '../made/orbit';
 import { luminosity, massOf, worldSeed, type Body, type StarSystem } from '../../universe/systems/record';

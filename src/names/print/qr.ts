@@ -1,3 +1,4 @@
+import { failed, succeeded, type Result } from '../../core/result';
 // source: ISO/IEC 18004 (QR model 2, versions 1–40)
 import { GF256, checks } from './rs';
 
@@ -116,11 +117,11 @@ function badness(m: Uint8Array, n: number): number {
   return sum + 10 * Math.floor(Math.abs(dark / (n * n) - 0.5) * 20);
 }
 
-export function encodeQr(text: string | Segment[], level: Level = 'M', o: { least?: number; mask?: number } = {}): Matrix {
+export function encodeQr(text: string | Segment[], level: Level = 'M', o: { least?: number; mask?: number } = {}): Result<Matrix, { kind: 'qr'; message: string }> {
   const list = typeof text === 'string' ? segments(text) : text;
   let v = o.least ?? 1, bits: number[] | null = null;
   for (; v <= 40; v++) { bits = bitsOf(list, v); if (bits && bits.length <= layout(v, level).data * 8) break; bits = null; }
-  if (!bits) throw new RangeError('Too long for a QR code');
+  if (!bits) return failed({ kind: 'qr', message: 'Too long for a QR code' });
   for (const l of LEVELS.slice(LEVELS.indexOf(level) + 1)) if (bits.length <= layout(v, l).data * 8) level = l;
   const { total, blocks, per, data } = layout(v, level);
   for (let i = 0; i < 4 && bits.length < data * 8; i++) bits.push(0);
@@ -146,5 +147,5 @@ export function encodeQr(text: string | Segment[], level: Level = 'M', o: { leas
     const bad = badness(m, size);
     if (bad < least) { best = m; least = bad; }
   }
-  return { size, dark: best!, version: v, level };
+  return succeeded({ size, dark: best!, version: v, level });
 }

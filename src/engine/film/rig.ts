@@ -1,5 +1,7 @@
+import { noteFault } from '../../core/spawn';
+import { broken, failed, succeeded, type Result } from '../../core/result';
 import bag from '../../../data/parts/bag.json';
-import { filmDevice, library, presetDocuments, type FilmId, type Hardware, type Medium } from './device';
+import { filmDevice, library, presetDocuments, type FilmId, type Hardware, type Medium } from '../../makers/galaxy/spectrum/film-device';
 import { filmParameters } from './parameters';
 
 export type Slot = 'lens' | 'body' | 'stock' | 'reader';
@@ -98,11 +100,17 @@ export function catalogue(): Item[] {
 let byId: Map<string, Item> | undefined;
 export const item = (slot: Slot, id: string) => (byId ??= new Map(catalogue().map(i => [i.slot + ':' + i.id, i]))).get(slot + ':' + id)!;
 
-export function rigOf(id: FilmId): Rig {
+function readRig(id: string): Result<Rig, { kind: 'unknown rig'; id: string }> {
   const doc = presetDocuments.find(d => d.id === id);
   const parts = doc ? doc.stages.map(s => s.part) : /^rig:(.+)$/.exec(id)?.[1]!.split('.');
-  if (!parts || parts.length < 4) throw Error('Unknown film device');
-  return {lens: parts[0]!, body: parts[1]!, stock: parts[2]!, reader: parts[3]!};
+  if (!parts || parts.length < 4) return failed({ kind: 'unknown rig', id });
+  return succeeded({lens: parts[0]!, body: parts[1]!, stock: parts[2]!, reader: parts[3]!});
+}
+
+export function rigOf(id: FilmId): Rig {
+  const rig = readRig(id);
+  if (!rig.ok) broken('Unknown film device ' + rig.error.id);
+  return rig.value;
 }
 export function grainPerExposure(id: FilmId, override?: boolean) {
   return override ?? item('body',rigOf(id).body).grainPerExposure ?? false;
@@ -231,14 +239,18 @@ export function swap(rig: Rig, slot: Slot, id: string) {
 
 export function normaliseFilm(id: string): FilmId {
   if (isPreset(id as FilmId)) return id as FilmId;
-  let rig: Rig;
-  try {
-    rig = rigOf(id as FilmId);
-  } catch {
+  const read = readRig(id);
+  if (!read.ok) {
+    noteFault('The saved film device is unknown. Using Portra.', read.error.id);
     return 'portra';
   }
+  const rig = read.value;
   if (slots.every(s => item(s, rig[s])) && valid(rig)) return rigId(rig);
-  if (!item('stock', rig.stock)) return 'portra';
+  if (!item('stock', rig.stock)) {
+    noteFault('The saved film is unavailable. Using Portra.', rig.stock);
+    return 'portra';
+  }
+  noteFault('Some saved camera parts are unavailable. Using compatible parts.', id);
   const home = {...rig, ...Object.fromEntries(slots.filter(s => !item(s, rig[s])).map(s => [s, rigOf('portra')[s]]))};
   return valid(home) ? rigId(home) : rigId(nearest(home, 'stock') ?? rigOf('portra'));
 }

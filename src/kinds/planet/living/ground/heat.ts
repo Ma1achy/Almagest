@@ -1,7 +1,7 @@
-import { COLUMNS, ROWS, type Soil } from '../../land/heat';
-import { listOf } from '../../land/ground/relief';
-import { level, levelAt } from '../../../../engine/worlds/living/globe';
-import { wet, type Planet } from '../../../../engine/worlds/living/record';
+import { COLUMNS, ROWS, type Soil } from '../../../../engine/worlds/light/heat';
+import { listOf } from '../../../../makers/worlds/land/ground/relief';
+import { level, levelAt } from '../../../../makers/worlds/living/globe';
+import { wet, type Planet } from '../../../../makers/worlds/living/record';
 
 // source: makers/land/history/world.ts (derive); K
 export const swing = (p: Planet) => 140 / (1 + (p.pressure / p.gravity / 80) ** 0.55) * Math.min(3, (p.day / 86400) ** 0.25) * (wet(p) ? 1 : 1.3);

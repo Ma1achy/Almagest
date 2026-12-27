@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { CELLS, faceOf, nodeAt, direction } from '../../../../src/core/math/cube';
 import type { Vector3 } from '../../../../src/core/light/sunlight';
-import type { Land } from '../../../../src/kinds/planet/land/ground/relief';
-import { sheet, world } from '../../../../src/kinds/planet/land/ground/relief';
+import type { Land } from '../../../../src/makers/worlds/land/ground/relief';
+import { sheet, world } from '../../../../src/makers/worlds/land/ground/relief';
 
 const radiusM = 451732;
 const land = { seed: 55751, gravity: .2336, oldestGyr: 1.951, made: { grown: 'ice', radiusM, gravity: .2336, age: 1.951, star: { T: 3943, flux: 1232, radius: .009482 } } } as unknown as Land;
