@@ -19,6 +19,9 @@ const CANNOT: Record<string, string> = {
 /** The tool writes beside itself: it is run from a tree of its own. */
 const RUNS: Record<string, { tool: string; with: string }> = { 'src/generated/blue-noise.ts': { tool: 'tools/bake-blue-noise.py', with: 'numpy' } };
 
+/** Held to their data by instrument-tables.test.ts. */
+const INSTRUMENTS = ['src/engine/config/physical-cameras.ts', ...['bands', 'instrument-ids', 'survey-presets'].map(name => `src/makers/galaxy/${name}.ts`)];
+
 const plain = (path: string) => path.replace('.gen.', '.');
 /** The path as it is now: with .gen once the file is moved. */
 const now = (path: string) => existsSync(join(root, path)) ? path : path.replace(/\.(\w+)$/, '.gen.$1');
@@ -26,7 +29,7 @@ const now = (path: string) => existsSync(join(root, path)) ? path : path.replace
 it('knows every file that a tool writes', () => {
   const written = (f: string) => !f.includes('.twin.') && /\.(ts|wgsl)$/.test(f) && (f.startsWith('src/generated/') || /^\/[/*]+\s*(Generated|Made) by /.test(read(f)));
   const there = readdirSync(join(root, 'src'), { recursive: true, encoding: 'utf8' }).map(f => `src/${f}`).filter(written).map(plain);
-  expect([...Object.keys(CANNOT), ...Object.keys(RUNS)].sort()).toEqual(there.sort());
+  expect([...Object.keys(CANNOT), ...Object.keys(RUNS), ...INSTRUMENTS].sort()).toEqual(there.sort());
 });
 
 for (const [path, { tool, with: needs }] of Object.entries(RUNS)) {

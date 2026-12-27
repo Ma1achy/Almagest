@@ -9,7 +9,8 @@ import { GalaxyPotential } from '../../src/makers/galaxy/physics/potential';
 import { params } from '../../src/makers/galaxy/physics/data/params';
 
 const source = join(__dirname, 'hll.cpp');
-const sha256 = createHash('sha256').update(readFileSync(join(__dirname, 'roberts-table.ts')))
+const maker = readFileSync(join(__dirname, 'roberts-table.ts'), 'utf8').replace(/^import .*\n/gm, '');
+const sha256 = createHash('sha256').update(maker)
   .update(readFileSync(source)).digest('hex');
 const exe = join(mkdtempSync(join(tmpdir(), 'roberts-')), 'hll');
 execFileSync('c++', ['-std=c++17', '-O3', '-ffp-contract=fast', '-mcpu=native', source, '-o', exe]);

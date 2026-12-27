@@ -227,7 +227,7 @@ export class Engine implements PageEngine {
   private wanted: { done: (b: Taken) => void; fail: (e: unknown) => void; since?: number } | null = null;
   /** The view a map was opened from: the player, who waits there while the map's own camera flies. */
   private home: { camera: CameraState; walking: boolean; about: { id: string } | null; playing: boolean; timeline: boolean; focal: number | undefined; glide: number; yaw: number; pitch: number; glance: Engine['glance'] } | null = null;
-  private mapView = new MapCamera(this);
+  private mapView: MapCamera = new MapCamera(this);
   mapped = false;
   history!: ViewerHistory;
   controls: Control[] = [];

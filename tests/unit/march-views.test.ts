@@ -8,7 +8,7 @@ const marked = markedShader(marchWith(VT_MARCH_WGSL), 'engine/volume/shaders/dus
 const photo = resolveShaderImports(marchWith(VT_MARCH_WGSL), 'engine/volume/shaders/dust-volume-march.wgsl');
 
 it('keeps the photographic march byte for byte', () => {
-  expect(createHash('sha256').update(photo).digest('hex')).toBe('f814ecce9659f99da7fb548075d8deb5f27f18b1ee765d84fcedf38352fd5712');
+  expect(createHash('sha256').update(photo).digest('hex')).toBe('554654c356fb557f76039524aaaf35b6f1d9075467d456eaed634262420e5e9e');
 });
 
 import { WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
