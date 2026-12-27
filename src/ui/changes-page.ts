@@ -2,7 +2,7 @@
 import { DISCS, type DiscState } from '../universe/systems/hole';
 import type { Edits } from '../universe/systems/edit';
 import type { Digicam, Dir, Duty } from './digicam';
-import type { Engine } from './engine';
+import type { PageEngine as Engine } from './page-engine';
 import { fitsMap } from './chart';
 import { drawLimits } from './map-lines';
 import { dotted, toDots } from './over';

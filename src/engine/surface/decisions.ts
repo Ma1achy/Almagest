@@ -1,6 +1,6 @@
 import type { LevelChoice } from '../choose';
 import type { Entry } from '../items';
-import type { Draw } from './draws';
+import type { Draw } from './draw';
 import type { SurfaceError } from './measure';
 
 export interface Decision {

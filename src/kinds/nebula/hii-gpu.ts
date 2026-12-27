@@ -1,3 +1,4 @@
+import type { HiiScene, Region, Slot } from '../../engine/volume/hii-scene';
 /**
  * H II regions in the live march: their prims and table rows, and the GPU
  * build of their front maps (hii-build.wgsl) into one atlas. A region gets a
@@ -6,29 +7,26 @@
 import { heard } from '../../core/spawn';
 import { computePipeline } from '../../engine/gpu/pipelines';
 import { atOnce } from '../../makers/galaxy/slices';
-import { DIG_HEIGHT_KPC, DIG_REACH_KPC, digKernel, TAU_PER_H } from '../../makers/galaxy/physics/dust/gas-maps';
-import { sceneDust, sceneField } from '../../makers/galaxy/physics/gas/birthplace';
-import { HA_PER_PHOTON } from '../../makers/galaxy/physics/gas/ionisation';
-import { C_II, holdBack, shellVolume, spitzer, type GasDensity } from '../../makers/galaxy/physics/nebular/front';
+import { TAU_PER_H } from '../../makers/galaxy/physics/dust/gas-maps';
+import { C_II, holdBack, shellVolume } from '../../makers/galaxy/physics/nebular/front';
 import { KMS_MYR, readTile, STIR_N } from '../../makers/galaxy/physics/nebular/stir';
 import { Shelves } from '../../engine/volume/shelves';
 import { stirNow } from '../../engine/volume/tiles';
-import { haPerMillionLsunR, NEBULA_LOG_AGE } from '../../makers/galaxy/spectra';
 import type { GalaxyStructureContext } from '../../makers/galaxy/subsystems/galaxy-field';
 import { VT_HII_BUILD_WGSL } from '../../engine/volume/fill';
 import type { SumRegion } from './hii-sum';
-import { CRAFT_BLOCK, CRAFT_MIN_MAP, craftRegion, type CraftedRegion } from './crafted-gpu';
-import { birthCloud, birthGas, CLOUD_N, CLUSTER_PC, clusterStars, discMean, frontAge, frontPast, frontReach, leakedPhotons, meanFront, lineMix, regionPast, RIM_MEAN, sourceSpread, type BirthCloud, type HiiCluster } from '../../makers/galaxy/scene/hii-clusters';
+import { CRAFT_BLOCK, CRAFT_MIN_MAP, craftRegion } from './crafted-gpu';
+import { CLOUD_N, frontAge, frontPast, meanFront, lineMix, regionPast, RIM_MEAN } from '../../makers/galaxy/scene/hii-clusters';
 import { Table } from '../../engine/table';
 import { mapSizes } from '../../engine/visible';
 import { HiiRows, VT_FRAME_ROWS, VT_HII_ROWS, VT_SYSTEM_ROWS, VtPrimKind, VtSysRows } from '../../engine/volume/layout';
-import { sumRecord, type RegionLight, type VtPrimSource } from '../../engine/volume/prims';
+import { sumRecord } from '../../engine/volume/prims';
+import type { VtPrimSource } from '../../engine/volume/prim-source';
+import { type GalaxyRegions, galaxyRegions, faintestDrawn, summed, hiiLight, ABSORBED, LINE, WALL_TAU, VT_HII_ALL, rowShares, regionScore } from '../../engine/volume/hii-light';
 
 type V3 = [number, number, number];
 /** Regions with rows of their own at once: those that show most from here (rowShares). */
 export const VT_HII_MAX = 4096;
-/** Regions that can have them: past this many the faintest are light alone (prims.ts, regionSums). */
-const VT_HII_ALL = 32768;
 /** Atlas cells: maps of each size, and the radius in pixels from which a region wants that size. */
 const ATLAS_WIDTH = 2048;
 // The march reads no finer than HII_ANGLE (hii-march.wgsl), a texel of the 128 map; what is finer comes from the dust field.
@@ -47,79 +45,13 @@ export const HiiJobRows = new Table('HB_JOB', {
 } as const);
 const JOB_BYTES = 16 * HiiJobRows.rows;
 
-/** One galaxy's. near: share of its leaked photons that the thin gas takes within reach of their own regions; reach: how far
- * that is, pc, their mean (lightReach); light: starlight that dust near them scatters itself. */
-export interface HiiLight { near: number; reach: number; light: number }
-export interface HiiScene { /** By system. */ light: HiiLight[]; /** By their number in the prims. */ regions: Region[]; /** By system. */ prims: VtPrimSource[][]; rows: Float32Array; firstRow: number; /** Photons/s that leak from all its regions, by system. */ leaked: number[] }
-/** A region's light. */
-interface Lit { c: HiiCluster; stars: number; core: number; system: number; rMax: number; radius: number; pc: number }
-/** Mean share of a front's light that its gas takes, before it has a map. */
-const ABSORBED = 0.75;
-interface Region extends Lit { /** Its light's reach (pc) and halo (rows 8 and 9), photons its halo takes from the wide layer, starlight that dust near it scatters. */ out: number; halo: number; near: number; scatters: number;
-  /** Its seat among the rows (-1: none) and how much of it is drawn from there (rowShares). */ row: number; share: number; cloud: BirthCloud; kept: number; /** Height of the disc's midplane there. */ plane: number; spread: number; slot: Slot | null; /** Mean and farthest front of map `known`, pc. */ front?: number; far?: number; known?: number; /** Changes with its map. */ map: number; /** Its crafted gas once asked for; null for none. */ craft?: CraftedRegion | null; gas: () => GasDensity; seed: number; crafted: boolean; /** Eddies by speed and density (stir.ts, eddyStrain). */ live: boolean }
-/** Map `i` of size n; its place in the atlas is known once it is used. */
-interface Slot { i: number; x: number; y: number; n: number; region: Region | null }
-
-
-
 /** Row 6; `at`: the first row of its crafted gas (0: none). */
 const craftRow = (r: Region, at = 0) => ({ block: at, walls: at ? r.craft!.walls : 1, light: at ? r.craft!.light : 1, stars: r.stars + (r.c.around ?? 0) });
 const mapRow = (r: Region, s: Slot | null) => ({ x: s?.x ?? 0, y: s?.y ?? 0, size: s?.n ?? 0, core: r.core });
 const xyz = ([x, y, z]: V3) => ({ x, y, z });
 
-/** How much a region shows from an eye (its galaxy's local units): the root of its light times the area it covers there. */
-export function regionScore(r: Pick<Region, 'c' | 'radius' | 'pc'>, eye: V3) {
-  const size = Math.max(r.radius, r.c.gather?.radius ?? 0), c = r.c.centre, d = Math.max(size, r.pc * Math.hypot(c[0] - eye[0], c[1] - eye[1], c[2] - eye[2]));
-  return size * Math.sqrt(r.c.q / 1e49) / (d * d);
-}
-/**
- * Share of each region that is drawn from rows of its own: none at the score of the last that gets rows and below, all from 1.5
- * times that. It follows the eye, not the clock, so nothing appears at once, a jump needs no time, and a region gets or gives up its
- * rows only while it is drawn as its summed light alone.
- */
-export function rowShares(scores: Float64Array, most: number): Float32Array {
-  if (scores.length <= most) return new Float32Array(scores.length).fill(1);
-  const cut = Float64Array.from(scores).sort()[scores.length - most - 1]!;
-  return Float32Array.from(scores, s => { const t = Math.min(1, Math.max(0, 2 * (s / cut - 1))); return t * t * (3 - 2 * t); });
-}
-
-/** Line light (1e6 Lsun r) of 1e49 photons/s. */
-const LINE = HA_PER_PHOTON * 1e49 / haPerMillionLsunR(NEBULA_LOG_AGE, 0);
-
 /** Prims and first table rows of a galaxy's regions (system-local coordinates are the galaxy's own). */
 export const hiiScene = (galaxies: { ctx: GalaxyStructureContext; kept: number }[], firstRow: number): HiiScene => atOnce(hiiSceneSteps(galaxies, firstRow));
-/** The light of one galaxy's regions, worked out from that galaxy alone; hiiSceneSteps numbers them. */
-interface GalaxyRegions { all: Lit[]; /** Those bright enough to be drawn one by one, were it alone. */ regions: Region[]; leaked: number }
-function* galaxyRegions({ ctx, kept }: { ctx: GalaxyStructureContext; kept: number }, system: number): Generator<void, GalaxyRegions> {
-  const regions: Region[] = [], all: Lit[] = [];
-  if (!ctx.hii || !ctx.gas) return { all, regions, leaked: 0 };
-  const faintest = faintestDrawn(ctx.hii.clusters.map(c => c.q));
-  const pc = 1000 * ctx.gas.kpcPerUnit, dust = sceneDust(ctx), field = sceneField(dust), mean = discMean(ctx, ctx.gas);
-  for (const c of ctx.hii.clusters) {
-    yield;
-    const lit: Lit = { c, system, pc, stars: ctx.gas.ionised.mappedStars * c.massMsun / ctx.hii.mass, core: ctx.params.enableCameraStars === false ? 1 : 1 - clusterStars(c, ctx.params.seed >>> 0, pc).share, rMax: frontReach(c), radius: spitzer(c.q, 100, c.ageMyr) };
-    all.push(lit);
-    if (c.q >= faintest) regions.push({ ...lit, cloud: birthCloud(c, pc, field, mean, kept), kept, out: 0, halo: 0, near: 0, scatters: 0, row: -1, share: 0, plane: dust.plane(c.centre[0], c.centre[1]), spread: sourceSpread(c, pc), slot: null, map: 0,
-      gas: () => birthGas(c, pc, field, mean, kept).density, seed: ctx.params.seed >>> 0, crafted: ctx.params.craftedGas === true, live: ctx.params.liveEddies !== false });
-  }
-  const reaches = lightReach(all), halos = yield* haloLight(all, reaches), at = new Map(all.map((r, i) => [r.c, i]));
-  for (const r of regions) {
-    yield;
-    const i = at.get(r.c)!; r.out = reaches[i]!; r.halo = halos[i]!;
-    r.near = leakedPhotons(r.c) * nearShare(r.out) * haloKept(r, r.out, r.halo);
-    // Of the light scattered in the dust layer, 120 pc deep with a path of some 500 pc out of it, what falls within reach.
-    r.scatters = (r.stars + (r.c.around ?? 0)) * Math.min(1, Math.max(0, 8 / 15 * r.out - hiiLit(r)) / 500);
-  }
-  return { all, regions, leaked: all.reduce((a, r) => a + leakedPhotons(r.c), 0) };
-}
-/** The least light of a region that is drawn by itself: the brightest VT_HII_ALL are. */
-const faintestDrawn = (light: number[]) => light.length > VT_HII_ALL ? light.sort((a, b) => b - a)[VT_HII_ALL - 1]! * (1 + 1e-12) : 0;
-/** What a node's sum counts of a region (prims.ts). */
-function summed(r: Lit, own: boolean): RegionLight {
-  const m = lineMix(r.c), g = r.c.gather, used = 0.7 * r.c.q / 1e49 * ABSORBED * LINE;
-  return { at: r.c.centre, light: [m.high * used, used, m.low * used, m.rim * used, r.stars * r.core], radius: r.radius / r.pc, core: CLUSTER_PC / r.pc, own,
-    from: Math.max(Math.min(r.rMax, 4 * r.radius) / 3, g ? 0.12 * g.reach : 0, r.c.cloudGas ? 1e30 : 0) / r.pc };
-}
 
 export function* hiiSceneSteps(galaxies: { ctx: GalaxyStructureContext; kept: number }[], firstRow: number): Generator<void, HiiScene> {
   const parts: GalaxyRegions[] = [];
@@ -142,14 +74,6 @@ export function* hiiSceneSteps(galaxies: { ctx: GalaxyStructureContext; kept: nu
   scene.light = hiiLight(scene);
   return scene;
 }
-/** What the regions drawn from rows of their own do to the light near them, by system. */
-function hiiLight({ leaked, regions }: Pick<HiiScene, 'leaked' | 'regions'>): HiiLight[] {
-  return leaked.map((total, system) => {
-    let near = 0, light = 0, reach = 0, n = 0;
-    for (const r of regions) if (r.system === system) { near += r.share * r.near; light += r.share * r.scatters; reach += r.out; n++; }
-    return { near: near / Math.max(total, 1), reach: reach / Math.max(n, 1), light };
-  });
-}
 /** A region's rows before it has a map (hii-march.wgsl). */
 function regionRows(r: Region): Float32Array {
   const q49 = r.c.q / 1e49, within = 1.2 * r.rMax, g = r.c.gather, b = r.cloud, tau = TAU_PER_H * 10 ** r.c.logZ, m = lineMix(r.c);
@@ -169,44 +93,6 @@ function regionRows(r: Region): Float32Array {
     sum: { held: 0, coming: 0, push: r.live ? r.c.eddy / (C_II / 1e5) : 0, drift: r.live ? r.c.eddy * KMS_MYR * Math.max(r.c.ageMyr, 0.02) : 0 },
     rim: { sulphur: m.rim / RIM_MEAN, nitrogen: m.meanLow },
   });
-}
-
-/** Hydrogen in a swept wall is a third of the front's radius times the cloud's 100 cm^-3, on the four fifths of the sky it covers. */
-const WALL_TAU = 0.8 * 100 / 3;
-/** How far a region's light goes on beyond it, pc: there it has fallen to the mean light of all of them (that of a slab lit
- *  from inside, L / 2 A), below which it is the smooth light of the disc's young stars. */
-function lightReach(regions: Lit[]) {
-  const of = new Map<number, { total: number; area: number }>();
-  for (const o of regions) { const g = of.get(o.system) ?? { total: 0, area: 0 }; g.total += o.stars; g.area += o.stars * ((o.c.centre[0] * o.pc) ** 2 + (o.c.centre[1] * o.pc) ** 2); of.set(o.system, g); }
-  return regions.map(r => { const g = of.get(r.system)!; return Math.min(700, Math.max(1.5 * hiiLit(r), 2 * Math.sqrt(r.stars * g.area / g.total / g.total))); });
-}
-/** No front of a mapped region goes beyond this radius, pc (hii_lit). */
-const hiiLit = (r: Lit) => 1.3 * Math.min(2.6 * r.radius, 1.2 * r.rMax);
-/** Share of the leaked photons that the thin gas takes within R pc: the layer's own spreading length is 1 kpc. */
-const nearShare = (R: number) => 1 - Math.exp(-R / (1000 * DIG_REACH_KPC));
-/** ... and of those the share that shows: hii_shine is soft at the region itself and caps the halo (HII_HALO_MAX); the rest stays in the wide layer. */
-function haloKept(r: Lit, R: number, light: number) {
-  const soft = (0.925 * hiiLit(r)) ** 2 / 4 + 1, n = 200;
-  let all = 0, kept = 0;
-  for (let k = 0; k < n; k++) {
-    const d2 = ((k + 0.5) / n * R) ** 2, w = light * (1 - d2 / R ** 2) ** 2, x = w / (d2 + soft);
-    all += w; kept += x / (1 + x / 20) * d2;
-  }
-  return kept / all;
-}
-/** Those photons over the layer's own there, times r^2 (pc^2). */
-function* haloLight(regions: Lit[], reach: number[]): Generator<void, number[]> {
-  const out: number[] = [];
-  for (const [i, r] of regions.entries()) {
-    yield;
-    // The layer's photons a cubic pc at this place: what every region leaks, spread as spreadDig does it, over twice its height.
-    let column = 0;
-    for (const o of regions) if (o.system === r.system) column += leakedPhotons(o.c)
-      * digKernel((((o.c.centre[0] - r.c.centre[0]) ** 2 + (o.c.centre[1] - r.c.centre[1]) ** 2) * r.pc ** 2) / 1e6, DIG_REACH_KPC) / 1e6;
-    const R = reach[i]!;
-    out.push(nearShare(R) * leakedPhotons(r.c) / (4 * Math.PI * R * 8 / 15) / (column / (2000 * DIG_HEIGHT_KPC)));
-  }
-  return out;
 }
 
 const ENTRIES = ['hb_sample', 'hb_mean', 'hb_march', 'hb_fill', 'hb_shape', 'hb_mip', 'hb_store', 'cb_pair', 'cb_smooth', 'cb_mip', 'cb_store'] as const;

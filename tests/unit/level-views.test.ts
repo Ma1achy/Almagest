@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { choose, inPixels } from '../../src/engine/choose';
 import { ItemIndex, type Seen } from '../../src/engine/items';
-import type { Draw } from '../../src/engine/surface/draws';
+import type { Draw } from '../../src/engine/surface/draw';
 import { thingLevel, thingMarks } from '../../src/engine/surface/levels';
 import { rockScene } from '../../src/makers/alien/rock-world';
 import { isleScene } from '../../src/makers/alien-seas/isles';

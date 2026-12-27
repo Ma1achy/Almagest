@@ -1,6 +1,6 @@
 // A browser without a graphics chip can compute with WebGPU and cannot show it: the first frame on a canvas loses the device. So a
 // software run draws into a texture of its own, of the canvas's size, and reads that.
-import type { Picture } from './picture';
+import type { Picture } from './picture-data';
 
 const shown = new WeakMap<HTMLCanvasElement, { config: GPUCanvasConfiguration; texture: GPUTexture | null }>();
 export function drawOffscreen(): void {

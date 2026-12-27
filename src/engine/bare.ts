@@ -14,7 +14,7 @@ import { showFrame } from './world-frame';
 import type { FrameReading } from './world-level';
 import type { Moment } from '../universe/clock';
 import type { GpuContext } from './gpu/context';
-import type { FrameTelemetry } from './renderer';
+import type { FrameTelemetry } from './frame-telemetry';
 
 export interface Visit {
   readonly bare?: boolean;

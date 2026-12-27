@@ -1,5 +1,5 @@
 /** The one buffer of matter: substances in the bands in use, materials, and a black body's light. Laid out as matter.wgsl reads it. */
-import type { Bands } from '../body/frame';
+import type { Bands } from '../../core/bands';
 import { radiance } from '../../core/planck';
 import { MATERIAL_WORDS, packMaterial } from './row';
 import { SUBSTANCES } from './substances';

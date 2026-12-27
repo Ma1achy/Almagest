@@ -12,7 +12,7 @@ import { catalogue, check, filmName, item, rigId, rigOf, swap, type Slot } from 
 import { SURVEY_PRESETS } from '../makers/galaxy/spectra';
 import { shutter } from '../engine/camera/observe/exposure';
 import { instrumentFor } from '../engine/camera/camera-state';
-import type { RendererSession } from '../session/renderer-session';
+import type { PageSession as RendererSession } from '../session/page-session';
 import { choices, films } from './device-picker';
 
 const names = new Map<string, string>(Object.entries(films).map(([name, id]) => [id, name]));

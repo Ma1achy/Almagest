@@ -6,7 +6,7 @@ import { discMean } from '../../src/makers/galaxy/physics/gas/scene-gas';
 import { PN_FLOATS } from '../../src/makers/galaxy/physics/planetary/population';
 import { findScenario } from '../../src/makers/galaxy/presets';
 import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
-import { pnGalaxy } from '../../src/kinds/nebula/pn-gpu';
+import { pnGalaxy } from '../../src/engine/volume/pn-galaxy';
 import { ShellKind } from '../../src/kinds/remnant/population';
 import { mat3ToQuat } from '../../src/core/camera';
 

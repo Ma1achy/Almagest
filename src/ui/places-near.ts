@@ -3,7 +3,7 @@ import { markPort } from './planet-port';
 import { landmarkNames } from '../names/landmarks';
 import type { Land } from '../kinds/planet/land/relief';
 import type { Landmark } from '../kinds/planet/land/landmarks';
-import type { MarkJob } from '../kinds/planet/living/work';
+import type { MarkJob } from '../kinds/planet/living/jobs';
 import { mapNote, waitsForMap } from '../kinds/planet/living/relief';
 
 export interface NamedPlace extends Landmark { name: string }

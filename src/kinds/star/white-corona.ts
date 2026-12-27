@@ -8,7 +8,7 @@ import type { JobSource } from '../../engine/jobs';
 import { steps, window, words, type Moment } from '../../universe/clock';
 import type { V3 } from '../../core/sunlight';
 import { dice, POINTS, wave } from './star-threads';
-import type { BodyFrame } from '../../engine/body/frame';
+import type { BodyFrame } from '../../engine/body/body-frame';
 import { LAYER_TEXELS } from '../../engine/body/tables';
 
 /** Places of the grid: heights, evenly in the square root, latitudes and longitudes. Then the field on the source surface, latitudes and longitudes. */

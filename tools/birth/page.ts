@@ -1,7 +1,8 @@
 /** Runs the engine's own layer of a young disc (kinds/young-disc/layer.ts) in a browser and hands back its linear light, for march.mjs: the grid is made on the page, of any size. */
 import { defaultCamera, type CameraState } from '../../src/core/camera';
 import { MILKY_WAY_KPC_PER_UNIT as K } from '../../src/makers/galaxy/milky-way';
-import { bodyFrame, type Bands } from '../../src/engine/body/frame';
+import { bodyFrame } from '../../src/engine/body/frame';
+import type { Bands } from '../../src/core/bands';
 import { CORE } from '../../src/kinds/young-disc/core';
 import { BIRTH_JOBS, tell } from '../../src/kinds/young-disc/jobs';
 import { BirthLayer, BirthRows } from '../../src/kinds/young-disc/layer';
@@ -37,7 +38,7 @@ async function draw(a: Ask) {
   const enc = device.createCommandEncoder(), c = enc.beginComputePass(); c.setPipeline(pipe); c.setBindGroup(0, device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: seen }, { binding: 1, resource: { buffer: back } }] })); c.dispatchWorkgroups(Math.ceil(wide / 8), Math.ceil(high / 8)); c.end();
   enc.copyBufferToBuffer(back, 0, read, 0, stride * high); device.queue.submit([enc.finish()]); await read.mapAsync(GPUMapMode.READ); const v = new Uint32Array(read.getMappedRange()), out: number[] = [];
   // Light in the old unit: over the white of the bands.
-  const { white } = await import('../../src/kinds/young-disc/layer'), W = a.kind === 'boiled' ? [1.66e15, 1.66e15, 1.66e15] : white(bands), u = [0, 1, 2].map(k => p[k]! / W[k]!);
+  const { white } = await import('../../src/kinds/young-disc/bands'), W = a.kind === 'boiled' ? [1.66e15, 1.66e15, 1.66e15] : white(bands), u = [0, 1, 2].map(k => p[k]! / W[k]!);
   for (let y = 0; y < high; y++) for (let x = 0; x < wide; x++) { const o = (y * stride / 16 + x) * 4, h = [v[o]! & 65535, v[o]! >>> 16, v[o + 1]! & 65535, v[o + 1]! >>> 16, v[o + 2]! & 65535, v[o + 2]! >>> 16].map(half); out.push(h[0]! ** 2 * u[0]!, h[1]! ** 2 * u[1]!, h[2]! ** 2 * u[2]!, h[3]!, h[4]!, h[5]!); }
   return { wide, high, light: out, faults, made: (t1 - t0) / 1e3, drawn: (performance.now() - t1) / 1e3 };
 }

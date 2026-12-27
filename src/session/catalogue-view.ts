@@ -1,10 +1,8 @@
-import { PC_PER_KM } from '../core/frames';
 import { cube, projectView, segment, type LevelMark, type Point, type Stroke } from '../engine/level';
 import { numberOf } from '../names/number';
 import { Namer } from '../names/name';
 import { USUAL_UNIVERSE } from '../names/universe';
-import { YEAR_S } from '../universe/clock';
-import { ageAt, C, zOfEta } from '../universe/cosmology';
+import { ageAt, zOfEta } from '../universe/cosmology';
 import { spacing } from '../universe/field';
 import { TILE, type Place, type Vec3 } from '../universe/interface';
 import { formOf, GALAXY_FORMS, type GalaxyForm } from '../universe/listing';
@@ -14,6 +12,7 @@ import type { CellReading, Survey } from '../universe/survey';
 import type { Pictured } from './sky-picture';
 import type { SkyWatch } from './sky-search';
 import { addressOf, seenAt, type Universe } from './universe';
+import { lightYears, metresPerMpc, viewAxes } from './catalogue-geometry';
 
 export interface LevelCounts {
   level: number; cells: number; haloes: number; galaxies: number; bytes: number; asked: number; made: number; late: number;
@@ -69,10 +68,6 @@ export function catalogueCounts(parts: Survey[], galaxies: readonly Seen[]) {
   return { cells: [...cells.values()], levels: [...levels.values()].sort((a, b) => a.level - b.level) };
 }
 
-const metresPerMpc = 1e9 / PC_PER_KM;
-// source: distance travelled by light in a Julian year
-const lightYears = (mpc: number) => mpc * metresPerMpc / (C * 1000 * YEAR_S);
-
 export function distanceRings(v: View, scaleMpc: number, etaMpc: number) {
   const pitch = 10 ** Math.floor(Math.log10(lightYears(scaleMpc)));
   const below = .12 * pitch / lightYears(1), now = ageAt(zOfEta(etaMpc));
@@ -87,10 +82,6 @@ export function distanceRings(v: View, scaleMpc: number, etaMpc: number) {
     const lines = points.slice(1).flatMap((b, i) => segment(v, points[i]!, b));
     return [{ lines, depthM: distance * metresPerMpc, distanceLy, agoYears: (now - ageAt(zOfEta(etaMpc - distance))) * 1e9 }];
   });
-}
-
-function viewAxes(v: View) {
-  return [0, 3, 6].map(o => [0, 1, 2].map(i => v.axes.reduce((s, a, j) => s + a[i]! * v.rotation[o + j]!, 0)));
 }
 
 /** What the view reads of the universe. */

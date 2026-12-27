@@ -1,9 +1,13 @@
+import type { Heater } from '../../../core/heater';
 /**
  * Temperature of level ground through the day, without air: sunlight taken up, heat sent out, and heat led into the ground and
  * back (one dimension, a day repeated until it settles). What a substance takes of a star's light and what it sends out both follow
  * from its one spectrum (Kirchhoff). Slopes and shadows are added where the ground is drawn.
  */
 import { atOnce } from '../../../makers/galaxy/slices';
+import type { Bands } from '../../../core/bands';
+import { radiance } from '../../../core/planck';
+import type { Sphere } from '../../../engine/body/scene';
 
 export const STEFAN = 5.670374e-8;
 /** Rows from pole to pole, columns round the planet from the first sun's meridian, both ends included. */
@@ -12,8 +16,6 @@ export const ROWS = 37, COLUMNS = 73;
 export const LOOSE = 80, ROCK = 2000;
 /** Of the Moon's soil (Hayne et al. 2017): what an airless sphere without a ground of its own is taken to have. */
 export const REGOLITH = 55;
-/** A sun as the ground has it: sine of its latitude, its longitude from the first one's, W m-2 on a face turned to it. */
-export interface Heater { sinLatitude: number; longitude: number; watts: number }
 /** Ground of one kind: the share of each sun's heat it takes, and of a black body's heat it sends out at a temperature. */
 export interface Soil { inertia: number; takes: readonly number[]; emits: (kelvin: number) => number; sends?: Float64Array }
 const HOT = 3000;
@@ -60,3 +62,28 @@ export function* groundHeatSteps(suns: readonly Heater[], spin: number, soils: r
   }
   return out;
 }
+
+// source: thermal response 4 e s T^3 + G sqrt(i w), neglecting the lag behind the sun
+export function briskHeat(suns: readonly Heater[], spin: number, soil: Soil): Float32Array {
+  const out = new Float32Array(ROWS * COLUMNS), taken = new Float64Array(COLUMNS), n = COLUMNS - 1;
+  for (let r = 0; r < ROWS; r++) {
+    const lat = (r / (ROWS - 1) - .5) * Math.PI, sin = Math.sin(lat), cos = Math.cos(lat);
+    let mean = 0;
+    for (let c = 0; c < COLUMNS; c++) {
+      taken[c] = suns.reduce((a, s, k) => a + soil.takes[k]! * s.watts * Math.max(sin * s.sinLatitude + cos * Math.sqrt(Math.max(1 - s.sinLatitude ** 2, 0)) * Math.cos(2 * Math.PI * c / n - s.longitude), 0), 0);
+      if (c < n) mean += taken[c]! / n;
+    }
+    const warm = Math.max(Math.sqrt(Math.sqrt(mean / (soil.emits(150) * STEFAN))), 5), e = soil.emits(warm) * STEFAN, back = 4 * e * warm ** 3, store = soil.inertia * Math.sqrt(Math.abs(spin) / 2), k = back / Math.hypot(back + store, store);
+    for (let c = 0; c < COLUMNS; c++) out[r * COLUMNS + c] = Math.min(3000, Math.max(5, Math.sqrt(Math.sqrt(Math.max(mean + (taken[c]! - mean) * k, 0) / e))));
+  }
+  return out;
+}
+export interface Part { share: number; sent: (um: number) => number }
+export function glowMap(heat: Float32Array, parts: readonly Part[], bands: Bands): Float32Array<ArrayBuffer> {
+  const out = new Float32Array(ROWS * COLUMNS * 4), S = parts.length;
+  for (let at = 0; at < ROWS * COLUMNS; at++) parts.forEach((p, k) => {
+    if (p.share > 0) for (let c = 0; c < 3; c++) for (const [um, w] of bands.channels[c]!) out[4 * at + c]! += p.share * w * (1 - p.sent(um / (1 + bands.z))) * radiance(heat[at * S + k]!, um, bands.z);
+  });
+  return out;
+}
+export const greySoil = (s: Sphere, suns: readonly Sphere[]): Soil => ({ inertia: s.inertia ?? REGOLITH, takes: suns.map(() => 1 - s.albedo!), emits: () => 1 - s.albedo! });

@@ -10,7 +10,9 @@ import { Hands } from './controls/hands';
 import { Layout, hintFor, words } from './controls/names';
 import type { Family, Learn } from './controls/pads';
 import { PLACE, Profile, type Feel } from './controls/profile';
-import type { Engine, MapPick, SavedView } from './engine';
+import type { PageEngine as Engine } from './page-engine';
+import type { SavedWorldView as SavedView } from '../session/world-face';
+import type { MapPick } from './map-targets';
 import type { UniversePage } from './universe-page';
 import type { MenuPage } from './menu-page';
 import type { PageWorld } from './page-world';
@@ -35,10 +37,10 @@ import { SILENT, soundSettings, type SoundId, type SoundSettings } from './sound
 import * as say from './say';
 import { Wait } from './wait';
 import { BARE, type Hold } from './form';
-import type { Progress } from '../app/progress';
+import type { Progress } from '../core/progress';
 import { Console } from './console';
 import { buildName } from '../core/build';
-import type { Instruments } from '../app/instruments';
+import type { PageInstruments as Instruments } from './page-instruments';
 import type { V3 } from './travel';
 import type { HeldStar } from '../session/star-system';
 
@@ -72,7 +74,7 @@ type Store = Pick<Storage, 'getItem' | 'setItem'>;
 export interface Tools { on: boolean; graph: boolean; stages: boolean }
 export interface Outside {
   store?: Store;
-  inspection?(reading: import('../engine/inspect-view').Reading | null): void;
+  inspection?(reading: import('../engine/reading').Reading | null): void;
   sound(id: SoundId): void;
   copy(text: string): Promise<boolean>;
   /** Copies plain text directly to the clipboard without changing the page URL. */

@@ -4,10 +4,13 @@
  */
 import type { JobSource } from '../../engine/jobs';
 import { wasmCore, type Exports } from '../../core/wasm';
-import type { Bands } from '../../engine/body/frame';
+import type { Bands } from '../../core/bands';
 import type { V3 } from '../../core/sunlight';
 import type { Own } from './field';
 import { linesIn } from '../planet/giants/night';
+import type { Sphere } from '../../engine/body/scene';
+import { standing, inFrame } from '../../engine/stand';
+import { direction } from '../../core/cube';
 
 interface Core extends Exports { room(n: number): number; at(): number; size(): number; level(k: number): void; veil(): void; lines(): void; globe(which: number): void }
 const core = wasmCore<Core>('aurora', () => new URL('./aurora.wasm', import.meta.url), 'f94319640675');
@@ -152,3 +155,9 @@ export function globeTables(g: Globe, bands: Bands, of = (um: number): V3 => lin
 }
 /** Three numbers of 0 and more in a word (door.rs, nines). */
 export function nines(a: number, b: number, c: number): number { const top = Math.max(a, b, c); if (!(top > 0)) return 0; let e = Math.max(Math.floor(Math.log2(top)), -16) + 1; if (Math.round(top * 2 ** (9 - e)) >= 512) e++; const k = 2 ** (9 - e), q = (x: number) => Math.min(511, Math.round(Math.max(x, 0) * k)); return (q(a) | q(b) << 9 | q(c) << 18 | e + 15 << 27) >>> 0; }
+
+export function mapAxes(a: NonNullable<Sphere['aurora']>): V3[] {
+  if ('globe' in a) return [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  const turn = standing(direction(...a.place), a.east), M = axesAt(CURTAINS[a.show].at), here = ([[1, 0, 0], [0, 1, 0], [0, 0, 1]] as V3[]).map(v => inFrame(turn, v));
+  return M.map(m => [0, 1, 2].map(k => m[0]! * here[0]![k]! + m[1]! * here[1]![k]! + m[2]! * here[2]![k]!) as unknown as V3);
+}

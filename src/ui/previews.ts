@@ -7,7 +7,7 @@ import { filmCamera } from '../engine/film/camera';
 import { automaticSeconds, filmDevice, type FilmId } from '../engine/film/device';
 import { loadTableQuietly } from '../engine/film/halation';
 import type { Tap } from '../engine/camera/graph/observe';
-import type { RendererSession } from '../session/renderer-session';
+import type { PageSession as RendererSession } from '../session/page-session';
 
 /** A frame may take many seconds on a slow chip. */
 const SHOWN = 'tap display', SHOWN_MS = 30_000;

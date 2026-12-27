@@ -5,7 +5,7 @@ import { faceOf } from '../../src/core/cube';
 import type { Vec3 } from '../../src/core/frames';
 import { TURN_ROOM, type BareRequest } from '../../src/engine/bare-choice';
 import { answer, type CrewCall, type CrewNews } from '../../src/engine/crew';
-import { DEBUG } from '../../src/engine/config';
+import { DEBUG } from '../../src/engine/config/debug-overlay';
 import { GROUND_MAP } from '../../src/engine/fields/near';
 import { placing } from '../../src/engine/place';
 import { growing } from '../../src/engine/skeleton';

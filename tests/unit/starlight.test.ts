@@ -2,7 +2,8 @@
 // its absorbed power never sees the displayed bands, and the numbers shared
 // between the host and the shaders agree.
 import { expect, it } from 'vitest';
-import { SFE_DIM, SF_DIM, SF_HEAT_K, SF_LAYERS, SF_POP_GROUP, SF_WORDS, STARLIGHT_FILL_WGSL, STARLIGHT_PASS_WGSL, eyeRows, mappedStars, starlightBudget } from '../../src/engine/volume/starlight';
+import { SFE_DIM, SF_DIM, SF_LAYERS, SF_WORDS, STARLIGHT_FILL_WGSL, STARLIGHT_PASS_WGSL, eyeRows, starlightBudget } from '../../src/engine/volume/starlight';
+import { SF_HEAT_K, SF_POP_GROUP, mappedStars } from '../../src/engine/volume/stellar-heat';
 import { findScenario, withGenerator } from '../../src/makers/galaxy/presets';
 import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
 import { clusterPrims } from '../../src/engine/volume/cluster';

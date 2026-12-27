@@ -7,7 +7,7 @@ import { AU_M, SUN_RADIUS_M, type BodyScene, type Sphere } from '../../src/engin
 import type { V3 } from '../../src/core/sunlight';
 import { SATURN, TILTED, WARM } from '../../src/kinds/ring/tilted';
 import type { Ring } from '../../src/universe/systems/record';
-import { livingSphere } from '../../src/kinds/planet/living/scenes';
+import { livingSphere } from '../../src/engine/body/scene';
 import { place } from '../body/poses';
 
 /** The giants that have old pictures at a camera of their own. */

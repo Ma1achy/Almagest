@@ -1,7 +1,7 @@
-import type { RendererSession } from '../session/renderer-session';
-import type { FrameTelemetry } from '../engine/renderer';
+import type { PageSession as RendererSession } from '../session/page-session';
+import type { FrameTelemetry } from '../engine/frame-telemetry';
 import { embedViewportMetadata, snapshotViewportState } from '../engine/export';
-import type { SavedView } from './engine';
+import type { SavedWorldView as SavedView } from '../session/world-face';
 
 /** What of a place goes into a file. Its name and the date on this device stay in the album. */
 export function travels({ name: _name, when: _when, ...place }: SavedView): Omit<SavedView, 'name' | 'when'> { void _name; void _when; return place; }

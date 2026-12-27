@@ -2,7 +2,7 @@
  * The table of an uneven galaxy (makers/galaxy/physics/gas/uneven.ts) on its gas maps and its star map. Both are made once a galaxy; this
  * takes the place of one copy there and adds one read to the other. An even galaxy never makes these pipelines.
  */
-import { withPart } from './marks';
+import { withPart } from '../shader-part';
 import { computePipeline, perDevice } from '../gpu/pipelines';
 import { UNEVEN_PHI, UNEVEN_R, UNEVEN_REACH, type UnevenTable } from '../../makers/galaxy/physics/gas/uneven';
 

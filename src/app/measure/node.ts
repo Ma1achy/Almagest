@@ -4,4 +4,4 @@ export * from './compare';
 export * from './contention';
 export * from './schema';
 export * from './chip';
-export { SCENES, MOVES, SCENE_SET, NATIVE, find } from './scenes';
+export { SCENES, MOVES, SCENE_SET, NATIVE, find } from './moves';

@@ -1,0 +1,31 @@
+import type { CameraState } from '../../src/core/camera';
+import type { ChannelChoice } from '../../src/engine/camera/channel-choice';
+import type { BandColour } from '../../src/engine/camera/observe/band-colours';
+import { applyBandPalette, applyContinuousWavelength, applySurveyPreset, observeBands, syncInstrument } from '../../src/engine/camera/settings';
+import type { SurveyPresetId } from '../../src/makers/galaxy/instrument-ids.gen';
+import type { ObsState, ProceduralGalaxyParams } from '../../src/makers/galaxy/types';
+
+export function cameraSettings(state: { params: ProceduralGalaxyParams; camera: CameraState; obs: ObsState; customBands?: [string, string, string] }) {
+  const self = {
+    params: state.params,
+    camera: state.camera,
+    obs: state.obs,
+    customBands: state.customBands ?? ([...state.obs.bandIds] as [string, string, string]),
+    syncInstrument(): void {
+      syncInstrument(self.camera, self.params, self.obs);
+    },
+    applySurveyPreset(pid: SurveyPresetId): void {
+      applySurveyPreset(self, pid);
+    },
+    applyBandPalette(bands: readonly BandColour[]): string[] {
+      return applyBandPalette(self, bands);
+    },
+    applyContinuousWavelength(centerUm: number): number {
+      return applyContinuousWavelength(self.obs, centerUm);
+    },
+    observeBands(channels: readonly [ChannelChoice, ChannelChoice, ChannelChoice], whiteK?: number, tint?: [number, number, number]): void {
+      observeBands(self.obs, channels, whiteK, tint);
+    },
+  };
+  return self;
+}

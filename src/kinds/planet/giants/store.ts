@@ -3,7 +3,10 @@ import { noteFault } from '../../../core/spawn';
 import { retire } from '../../../engine/gpu/retired';
 import { half } from '../data';
 import { inSlices } from '../../../makers/galaxy/slices';
-import { firstSun, SOURCE_FLOATS, type Bands, type BodyFrame } from '../../../engine/body/frame';
+import { firstSun } from '../../../engine/body/frame';
+import { SOURCE_FLOATS } from '../../../engine/body/ball-rows';
+import type { Bands } from '../../../core/bands';
+import type { BodyFrame } from '../../../engine/body/body-frame';
 import type { V3 } from '../../../core/sunlight';
 import type { Planet } from '../living/record';
 import { radiance } from '../../../core/planck';
@@ -11,16 +14,11 @@ import { bookOf, type RingBook } from '../../ring/book';
 import { ringShine } from '../../ring/shade';
 import { sumsOf } from '../../ring/bands';
 import type { Sphere } from '../../../engine/body/scene';
-import { ACROSS, DOWN, PHASES, tile } from './columns';
+import { ACROSS, DOWN, PHASES, tile, LIGHT } from './columns';
 import { KINDS, type Kind, type KindName } from './kinds';
 import { auroraOf, candelas, flashList, flashOf, tailOf } from './night';
-import { channelsOf, columnsHere, columnsSoon, flatOf, kindOf, mapHere, mapSoon, NEAR, pieceSoon, STEEP } from './look';
+import { channelsOf, columnsHere, columnsSoon, flatOf, kindOf, mapHere, mapSoon, pieceSoon, STEEP, heatOf, pieceNear } from './look';
 import type { PieceHead } from './pack';
-
-/** Columns side by side in the texture of light, and rows of angles. */
-export const TILES = 24, LIGHT = [TILES * ACROSS, PHASES.length * DOWN] as const;
-/** Least and greatest warmth of a giant's table of heat, K. */
-export const heatOf = (p: Planet): [number, number] => [.5 * p.warmth, Math.max(1.6 * p.warmth + 400 * Number(p.warmth > 380), p.warmth + 60)];
 /** Latitudes by hours of the ring's light on the planet. One latitude is the equator, whose two sides see different faces of the ring. */
 export const SHINE = [15, 8] as const;
 /** Row of the table where the weights of LAM stand. */
@@ -28,19 +26,6 @@ export const SPECTRUM = 120;
 /** Rows whose fourth number holds the light that a giant sends out by itself, three each: aurora, lightning, its tail of lost air (night.ts); 0 where it has none. */
 export const GLOWS = { aurora: 120, flash: 123, tail: 0 } as const;
 const TAB = 64;
-
-/** A piece comes when a pixel on it takes less than this, km (a texel of the globe's map is 220), and goes when it takes twice that. */
-export const CLOSE_KM = 110;
-/** Which piece the eye is near to: `eye` in radii on the axes of the map; `pixel` radians. One that is there stays until it is far. */
-export function pieceNear(kind: KindName, eye: V3, pixel: number, radiusKm: number, now: string | null): string | null {
-  let best: string | null = null, least = Infinity;
-  for (const n of NEAR) {
-    if (n.kind !== kind) continue; const to = eye.map((x, i) => x - n.at[i]!), d = Math.hypot(...to), over = to.reduce((a, x, i) => a + x * n.at[i]!, 0) / d;
-    // Seen from below its horizon: not at all. Near the edge of the disc it waits.
-    if (over > .05 && d * pixel * radiusKm < CLOSE_KM * (n.name === now ? 2 : 1) && d * (n.name === now ? .8 : 1) < least) { best = n.name; least = d * (n.name === now ? .8 : 1); }
-  }
-  return best;
-}
 /** All tiles for one set of channels, as half floats; a row of angles at a time. */
 export function* lightOf(kind: KindName, channels: readonly (readonly number[])[]): Generator<void, Uint16Array<ArrayBuffer>> {
   if (KINDS[kind].far) return new Uint16Array(LIGHT[0] * LIGHT[1] * 4);

@@ -2,7 +2,9 @@
 import fs from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { cameraFocalPx, defaultCamera } from '../../src/core/camera';
-import { FLOW_FAR, FLOW_NEAR, FLOW_SLOTS, FlowLibrary, FlowScene, flowWeight, placeFlow, type FlowSpec } from '../../src/engine/volume/flow';
+import { FLOW_FAR, FLOW_NEAR, flowWeight, placeFlow } from '../../src/engine/volume/placed-flow';
+import { FLOW_SLOTS, FlowLibrary, FlowScene } from '../../src/engine/volume/flow';
+import type { FlowSpec } from '../../src/makers/galaxy/flow-spec';
 import { loadPiece, spec } from './flow-fixture';
 
 it('moves from points to volume without a gap', async () => {

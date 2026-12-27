@@ -1,4 +1,4 @@
-import type { Engine } from './engine';
+import type { PageEngine as Engine } from './page-engine';
 import { pixel } from './inspect';
 
 export function pictureRegions(e:Engine) {

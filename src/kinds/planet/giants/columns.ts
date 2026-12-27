@@ -62,3 +62,5 @@ export function seen(tiles: (phase: number, column: number) => Float32Array, c: 
   }
   return o;
 }
+
+export const TILES = 24, LIGHT = [TILES * ACROSS, PHASES.length * DOWN] as const;

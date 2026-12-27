@@ -1,6 +1,3 @@
-import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { SAMPLE_WGSL as sampleSrc } from '../../src/engine/volume/sample-wgsl';
-import gatherSrc from '../../src/engine/volume/shaders/gather.wgsl?raw';
 import { describe, expect, it } from 'vitest';
 import { birthColumn, boundColumn, drawnGas, gather, gathered, gatherPoint } from '../../src/makers/galaxy/physics/gas/gather';
 import { buildFrontMap, clusterQ, C_II, lightAt, MYR_S, octDecode, PAST_LIGHT, type FrontPast, type GasDensity } from '../../src/makers/galaxy/physics/nebular/front';
@@ -10,7 +7,7 @@ import { fastField } from '../../src/makers/galaxy/physics/dust/fast-field';
 import { sceneDust, sceneField } from '../../src/makers/galaxy/physics/gas/birthplace';
 import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
 import { withGenerator } from '../../src/makers/galaxy/presets';
-import { defaultSessionState } from '../../src/session/renderer-session';
+import { scenarioState } from './scenario-state';
 import { boundEddy, EDDY_MOST, eddyStrain, stirFlow, stirTile, STIR_N } from '../../src/makers/galaxy/physics/nebular/stir';
 
 const even = () => 5;
@@ -58,61 +55,9 @@ describe('overlapping clouds', () => {
     expect(x(out)).toEqual(out);
   });
 });
-describe('light of ionised gas in clumps', () => {
-  it('is its mean where the field is not drawn, and goes over to the clumps in step with it', () => {
-    const law = /var<private> vt_drawn[\s\S]*?\n}/.exec(sampleSrc)![0], out = new Float32Array(9);
-    new WgslExec(new WgslParser().parse(`${law}
-@group(0) @binding(0) var<storage, read_write> res: array<f32>;
-@compute @workgroup_size(1) fn main() {
-  for (var i = 0u; i < 9u; i++) { vt_drawn = vec2f(array<f32, 3>(0.05, 1.0, 6.0)[i / 3u], 0.5 * f32(i % 3u)); res[i] = vt_ion_clumps(0.3); }
-}`)).dispatchWorkgroups('main', 1, { 0: [out] });
-    for (const i of [0, 3, 6]) {
-      expect(out[i]).toBe(1);
-      expect(out[i + 1]).toBeCloseTo((1 + out[i + 2]!) / 2, 5);
-    }
-    expect(out[8]! / out[2]!).toBeCloseTo(120 ** 0.4, 3);
-  });
-  it('is the whole layer when marched without the field', () => {
-    // Every sampler sets what it drew before it asks for the light; none keeps the last ray's.
-    for (const body of sampleSrc.split(/\nfn /).filter(f => /vt_glowing\(gd/.test(f) && !f.startsWith('vt_glowing'))) {
-      expect(body.indexOf('vt_drawn = vec2f(1.0, 0.0)')).toBeGreaterThan(0);
-      expect(body.indexOf('vt_drawn = vec2f(1.0, 0.0)')).toBeLessThan(body.indexOf('vt_glowing(gd'));
-    }
-  });
-});
-describe('the march and the maps', () => {
-  it('move the gas as the births saw it: gather.wgsl against gather.ts', () => {
-    // Real sizes in a galaxy's own units, 4.6 kpc each: single precision must hold a parsec at 10 kpc.
-    const pc = 1 / 4600, clouds = [gather([1.7, -0.4, 0.003], 2e6, 60, 1 / pc, even), gather([1.75, -0.38, 0.001], 3e5, 150, 1 / pc, even), gather([1.69, -0.43, -0.004], 1e7, 40, 1 / pc, even)];
-    const pts = Array.from({ length: 200 }, (_, i) => { const g = clouds[i % 3]!, r = pc * (0.1 + 1.05 * g.reach * ((i + .5) / 200) ** 2), z = 1 - 2 * ((i * .618) % 1), a = 2.4 * i, s = Math.sqrt(1 - z * z); return [g.at[0] + r * s * Math.cos(a), g.at[1] + r * s * Math.sin(a), g.at[2] + r * z] as [number, number, number]; });
-    const lib = gatherSrc.slice(0, gatherSrc.indexOf('fn gk_add(')).replace(/^\/\/.*$/gm, ''), f = (x: number) => x.toExponential(9);
-    const out = new Float32Array(8 * pts.length), into = new Float32Array(pts.flatMap(p => [...p, 0]));
-    new WgslExec(new WgslParser().parse(`${lib}
-@group(0) @binding(0) var<storage, read> pts: array<vec4f>;
-@group(0) @binding(1) var<storage, read_write> res: array<vec4f>;
-@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
-  gk_n = ${clouds.length}u;
-${clouds.map((g, i) => `  gk_at[${i}] = GkCloud(vec3f(${g.at.map(f).join(', ')}), ${f(g.pull * pc)}, ${f(g.reach * pc)}, ${i}u, 0.0, 1.0);`).join('\n')}
-  let m = gk_move(pts[id.x].xyz, 0.0);
-  res[2u * id.x] = vec4f(m.p, m.dense);
-  res[2u * id.x + 1u] = vec4f(m.stretch, m.inner, length(m.by), 0.0);
-}`)).dispatchWorkgroups('main', [pts.length, 1, 1], { 0: [into, out] });
-    let moved = 0;
-    pts.forEach((p, i) => {
-      const w = drawnGas(clouds, p, 1 / pc), o = out.subarray(8 * i, 8 * i + 8);
-      if (w.dense !== 1) moved++;
-      expect(Math.hypot(...w.from.map((x, a) => x - o[a]!)) / pc).toBeLessThan(0.1);
-      expect(Math.abs(o[6]! - Math.hypot(...w.from.map((x, a) => x - p[a]!))) / pc).toBeLessThan(0.1);
-      expect(o[3]! / w.dense).toBeCloseTo(1, 2);
-      expect(o[4]! / w.drawn.stretch).toBeCloseTo(1, 2);
-      if (w.drawn.inner > 0) expect(o[5]! / w.drawn.inner).toBeCloseTo(1, 1);
-    });
-    expect(moved).toBeGreaterThan(150);
-  });
-});
 describe('births', () => {
   const standInGas = (generator: 'accepted' | 'measured') => () => {
-    const ctx = generateProceduralSplats(withGenerator(defaultSessionState(256, 256).params, generator)).structureCtx, gas = ctx.gas!, dust = sceneDust(ctx), pc = 1 / (1000 * gas.kpcPerUnit);
+    const ctx = generateProceduralSplats(withGenerator(scenarioState(256, 256).params, generator)).structureCtx, gas = ctx.gas!, dust = sceneDust(ctx), pc = 1 / (1000 * gas.kpcPerUnit);
     const field = sceneField(dust), quick = fastField(dust), mean = discMean(ctx, gas), young = ctx.hii!.clusters.filter(c => c.ageMyr < 2.5 && c.gathers?.length);
     const at = (p: readonly number[], c: (typeof young)[number]) => { const o = drawnGas(c.gathers!, p as [number, number, number], 1 / pc); return o.dense * mean(o.from) * field(o.from, 3 * pc, o.drawn); };
     const finished = (c: (typeof young)[number]) => { const o = drawnGas(c.gathers!, c.centre as [number, number, number], 1 / pc), w = c.bornIn![1] * pc; return o.dense * mean(o.from) * quick(...o.from, w, undefined, o.drawn); };

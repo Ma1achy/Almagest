@@ -2,6 +2,7 @@
 import { half } from '../data';
 import type { SeaPlan } from '../sea';
 import type { Made } from '../../../makers/sea/plan';
+import type { V3 } from '../../../core/sunlight';
 
 /** The plan of the passes from the sea that the old makers grew (makers/sea/plan.ts): waves alone, no foam. */
 export function seaPlan(m: Made, gravity: number, tension: number, radiusM: number): SeaPlan {
@@ -16,3 +17,7 @@ export function windPage(strong: number, x: number, y: number): Uint16Array<Arra
   for (let i = 0; i < 4; i++) { o.set([half(strong), half(1.15 * strong), 0, 0], 4 * i); o.set([half(x / l), half(y / l), 0, 0], 16 + 4 * i); }
   return o;
 }
+
+// source: core/water SEA
+export const OLD_WATER = { chl: 0.12, silt: 0, chalk: 0, cdom: 0 };
+export interface WavePlane { east: V3; north: V3; at: [number, number]; wind: [number, number, number, number] }

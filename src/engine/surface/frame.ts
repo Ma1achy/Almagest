@@ -1,6 +1,6 @@
 /** What the host works out for one picture before anything is drawn: which things, at which level, where on the screen, and their heads. No graphics card in here. */
 import type { CameraState, FlightFrames } from '../../core/camera';
-import type { BodyFrame } from '../body/frame';
+import type { BodyFrame } from '../body/body-frame';
 import type { BodyScene } from '../body/scene';
 import type { Fields } from '../fields/index';
 import type { Seen } from '../items';

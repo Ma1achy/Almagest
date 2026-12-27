@@ -6,7 +6,7 @@ import { unevenArms, unevenParams, type UnevenTable } from '../physics/gas/uneve
 import { galaxyInput, USE_D1_DUST, USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from '../physics/galaxy-model';
 import { GalaxyPotential, sampleTable } from '../physics/potential';
 import { MYR_PER_KPC_PER_KMS, SCENE_RD } from '../../../core/dynamics-units';
-import { TIERS } from '../../../engine/config';
+import { TIERS } from '../quality-tiers';
 import defaults from '../procedural_defaults.json';
 import { smoothstep01 } from '../../../core/smooth';
 import { randF32 } from '../../../core/rng';

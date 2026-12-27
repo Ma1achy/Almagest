@@ -6,7 +6,7 @@ import {
 } from '../../../core/camera';
 import { evaluateMergerCores, isDynamicalMergerEnabled } from '../../../makers/galaxy/sim/merger-sim';
 import { resolveBandWavelengthsUm } from '../../../makers/galaxy/spectra';
-import { SURVEY_PRESETS } from '../../config';
+import { SURVEY_PRESETS } from '../../../makers/galaxy/survey-presets.gen';
 import type {
   ArtefactOverlayMode,
   DiffractionSpikeMode,

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { WgslReflect } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { computeCameraPixelScaleArcsec } from '../../src/engine/camera/camera-optics';
-import { REGISTERED_BANDS } from '../../src/engine/config';
+import { REGISTERED_BANDS } from '../../src/makers/galaxy/bands.gen';
 import {
   FRAME_TABLE_ENTRY_BYTES,
   FrameTableWord,
@@ -20,7 +20,8 @@ import type {
   TidalMap,
 } from '../../src/makers/galaxy/scene/deformation';
 import type { buildGalaxyScene, GalaxySpec } from '../../src/makers/galaxy/scene/galaxy-spec';
-import type { LinearReadbackOptions, RendererSession } from '../../src/session/renderer-session';
+import type { RendererSession } from '../../src/session/renderer-session';
+import type { LinearReadbackOptions } from '../../src/engine/camera/readback';
 
 describe('renderer contracts', () => {
   it('keeps current scene producers and transport modes compatible', () => {
@@ -56,7 +57,7 @@ describe('renderer contracts', () => {
   it('matches storage alignment, stride, field offsets and f32 shapes', () => {
     expectTypeOf<keyof typeof FrameTableWord>().toEqualTypeOf<keyof FrameTableEntry>();
     expectTypeOf<keyof typeof PointSourceWord>().toEqualTypeOf<keyof PointSource>();
-    const url = new URL('../../src/engine/shaders/scene-buffers.wgsl', import.meta.url);
+    const url = new URL('../../src/engine/shaders/scene-records.wgsl', import.meta.url);
     const shader = new WgslReflect(readFileSync(url, 'utf8'));
     for (const [name, bytes, words, types] of [
       ['FrameTableEntry', FRAME_TABLE_ENTRY_BYTES, FrameTableWord, ['mat3x3f', 'vec3f', 'vec3f']],

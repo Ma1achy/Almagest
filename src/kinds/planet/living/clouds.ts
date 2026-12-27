@@ -18,7 +18,7 @@ import type { V3 } from '../../../core/sunlight';
 import { unit } from '../../../makers/land/noise';
 import type { SunWay } from './fog';
 import type { Globe } from './globe';
-import type { LivingStore } from './living';
+import type { LifeAsk } from '../requests';
 import type { Planet } from './record';
 import { CLOUD_PAGES, WEATHER_STEP_H, aimed, strideFor, widthKm } from './weather';
 
@@ -68,7 +68,7 @@ export class LivingClouds {
   passes: CloudPasses | null = null;
   private building = false; private key = ''; private airKey = ''; private pages: PageData[] = []; private job = false; private n = 0; private stood = 0; private last = ''; private asked = '';
   private planet: Planet | null = null; private failed = false;
-  constructor(private readonly device: GPUDevice, private readonly store: LivingStore, private readonly again: () => void) {}
+  constructor(private readonly device: GPUDevice, private readonly store: { ask<T>(job: LifeAsk): Promise<T> }, private readonly again: () => void) {}
 
   /** Still something to come: pages, shadows, or rays of a view that stands. */
   get settling() { return !this.failed && (this.building || this.job || !this.shown || this.shown.stride !== this.stride || this.steps < this.shown.step || this.steps > this.shown.step + this.shown.stride || !this.passes || this.stood < COSTS[this.grade].settle); }

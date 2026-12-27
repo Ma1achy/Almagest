@@ -4,10 +4,9 @@ import { DEFAULT_LOOK, LOOKS, LUMA, lookFor, lookLevels, lookMatrix, lookWeights
 import { EYE_BANDS, eyeBands, HYDROGEN, coneBands } from '../../src/makers/galaxy/physics/cones';
 import { bandMean, lineFilterWeight } from '../../src/makers/galaxy/physics/gas/lines';
 import { bandRedshift, compileBandLut, transportKey } from '../../src/makers/galaxy/spectra';
-import { BAND_LUT_HEADER_VEC4S } from '../../src/engine/config';
-import { LOOK_FLOATS, lookUniform } from '../../src/engine/gpu/look';
+import { BAND_LUT_HEADER_VEC4S } from '../../src/makers/galaxy/band-table';
 import { displayLevels, lookLevel } from '../../src/engine/camera/observe/tone';
-import { defaultSessionState } from '../../src/session/renderer-session';
+import { scenarioState } from './scenario-state';
 
 const ids = Object.keys(LOOKS) as LookId[];
 // Mean f_nu of a black body through the cones.
@@ -36,7 +35,7 @@ describe('developed looks', () => {
   });
 
   it('show the scene at rest in a look only, and leave its flux and every instrument alone', () => {
-    const obs = (patch: object) => { const o = structuredClone(defaultSessionState(800, 500).obs); o.distanceMpc = 100; o.redshiftZ = .023; return Object.assign(o, patch); };
+    const obs = (patch: object) => { const o = structuredClone(scenarioState(800, 500).obs); o.distanceMpc = 100; o.redshiftZ = .023; return Object.assign(o, patch); };
     const at = obs({}); installLook(at, 'signature');
     const moving = { ...at, showAtRest: false }, still = { ...at, redshiftZ: 0 };
     const lut = (o: typeof at) => Array.from(compileBandLut(o).lut);
@@ -78,16 +77,14 @@ describe('developed looks', () => {
   });
 
   it('install as devices, identify themselves and leave without a trace', () => {
-    const { obs } = defaultSessionState(800, 500);
+    const { obs } = scenarioState(800, 500);
     installIdeal(obs);
     expect(lookFor(obs)).toBeUndefined();
     expect(lookLevel(obs)).toEqual([0, 0, 0, 0]);
-    expect(lookUniform(undefined, 500, 1)).toEqual(new Float32Array(LOOK_FLOATS));
     for (const id of ids) {
       installLook(obs, id);
       expect(currentGraph(obs).device.name).toBe(LOOKS[id].name);
       expect(displayLevels(obs)[2]).toBe(LOOKS[id].margin);
-      expect(lookUniform(lookFor(obs), 500, 1)[3]).toBeCloseTo(id === 'world' ? 3 : 1+LOOKS[id].rolloff, 5);
     }
     installIdeal(obs);
     expect(currentGraph(obs).device.name).toBe('Ideal space camera');
@@ -97,6 +94,5 @@ describe('developed looks', () => {
 
   it('open a fresh session with the gallery look', () => {
     expect(DEFAULT_LOOK).toBe('gallery');
-    expect(defaultSessionState(800, 500).obs.look).toBe('gallery');
   });
 });

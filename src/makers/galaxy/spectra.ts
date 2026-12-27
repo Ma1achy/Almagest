@@ -14,17 +14,11 @@ import {
   LUT_QPAH,
   LUT_UMIN,
   LUT_FLUX,
-  REGISTERED_BANDS,
-  SURVEY_PRESETS,
-} from '../../engine/config';
-export {
-  BAND_LUT_HEADER_VEC4S,
-  BAND_LUT_N_AGE,
-  BAND_LUT_N_STAR,
-  BAND_LUT_TOTAL_VEC4S,
-  REGISTERED_BANDS,
-  SURVEY_PRESETS,
-} from '../../engine/config';
+} from './band-table';
+import { REGISTERED_BANDS } from './bands.gen';
+import { SURVEY_PRESETS } from './survey-presets.gen';
+import type { PhysicalCameraPresetId } from './instrument-ids.gen';
+export { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, BAND_LUT_N_STAR, BAND_LUT_TOTAL_VEC4S, REGISTERED_BANDS, SURVEY_PRESETS };
 import { filmDevice, layerBasis } from '../../engine/film/device';
 import { radiance } from '../../core/planck';
 import { BAND_LAYERS, channelMixFor, whiteOf } from '../../engine/camera/observe/band-colours';
@@ -68,8 +62,8 @@ export interface SurveyBandMixTerm {
 
 export interface SurveyPresetConfig {
   id: BuiltinSurveyId;
-  camera: import('../../engine/config').PhysicalCameraPresetId;
-  bandCameras?: Record<string, import('../../engine/config').PhysicalCameraPresetId>;
+  camera: PhysicalCameraPresetId;
+  bandCameras?: Record<string, PhysicalCameraPresetId>;
   stretch?: 'sdss_rgb';
   stackCount?: number;
   halphaBandId?: string;

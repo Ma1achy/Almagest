@@ -1,3 +1,4 @@
+import type { PageRenderer } from './page-renderer';
 import type { BareParts } from './bare-choice';
 import { PictureHosts } from './picture-hosts';
 import { Things } from './things';
@@ -37,7 +38,7 @@ function partsOf(obs: ObsState, bodies: BodyScene | null): Map<Part, string> {
   return out;
 }
 
-export class RendererOwner {
+export class RendererOwner implements PageRenderer {
   // Frozen detector noise belongs to the observation, across device generations.
   private readonly catalogue: {key?: string; data?: GeneratedSplatBuffers; detectorFrame: number} = {detectorFrame: 0};
   private resources?: RenderResources;
@@ -123,9 +124,11 @@ export class RendererOwner {
   get ready() { return !this.gpu.paused && ((this.fallback && this.gpu.phase === 'starting') || this.gpu.phase === 'ready'); }
   get generation() { return this.gpu.generation; }
   get device() { return this.gpu.lease?.device; }
+  get groundPages() { return this.resources?.body?.land; }
+  get poolStats() { return this.resources?.dustVolume?.vt?.poolStats(); }
   get inspection() {
-    const { body, items, dustVolume, opticalCamera } = this.current;
-    return { camera: opticalCamera, frame: body.frame, parts: body.parts, land: body.land, items: items.state, pool: dustVolume.vt?.poolStats() };
+    const { body, items, opticalCamera } = this.current;
+    return { camera: opticalCamera, frame: body.frame, parts: body.parts, land: body.land, items: items.state, pool: this.poolStats };
   }
   /** The stage of the drawn looks, once one has been drawn. */
   get drawing() { return this.resources?.drawing ?? null; }

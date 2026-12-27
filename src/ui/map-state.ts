@@ -1,5 +1,6 @@
 import type { Digicam } from './digicam';
-import type { Engine, MapPick } from './engine';
+import type { PageEngine as Engine } from './page-engine';
+import type { MapPick } from './map-targets';
 
 interface State { hover: MapPick | null; touch: MapPick | null; row: number }
 const states = new WeakMap<Digicam, State>();

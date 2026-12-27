@@ -1,4 +1,4 @@
-import type { RendererSession } from './renderer-session';
+import type { PageSession as RendererSession } from './page-session';
 import { RETRY_MS } from '../engine/gpu/faults';
 
 type FrameLoop = Pick<RendererSession, 'markDirty' | 'wantsFrame' | 'onWake' | 'scriptedRafActive' | 'timelinePlaying' | 'uncapped'> & {

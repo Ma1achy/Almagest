@@ -1,14 +1,13 @@
 import { expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { layoutsOf } from '../../../src/engine/compose';
 import { fieldsWith, groundOfCell, worldFor } from '../../../src/engine/fields/near';
 import { growthOf } from '../../../src/makers/flora/sites/grown';
 import { treesIn } from '../../../src/kinds/tree/sown';
 import { cellsRound, placeContext, settingsOf, type Placed } from '../../../src/engine/place';
-import { herb } from '../../../src/kinds/herb';
-import { tree } from '../../../src/kinds/tree';
-import { farWood } from '../../../src/kinds/far-wood';
+import { herb } from '../../../src/kinds/herb/world';
+import { tree } from '../../../src/kinds/tree/world';
+import { farWood } from '../../../src/kinds/far-wood/world';
 import { filmGround } from './film-ground';
 import { start, program } from './placing-worker';
 
@@ -40,10 +39,10 @@ it('measures cold and repeated cells and keeps individual trees and herbs bit fo
       let hash: string | undefined, exact: string | undefined;
       for (const pass of ['cold', 'warm']) {
         const { items, ms, parts } = await ask(true);
-        const startRows = performance.now(), { row, piece } = layoutsOf(kind), words = new Uint32Array(row.words + piece.words);
+        const startRows = performance.now();
         for (const item of items) {
-          row.write(kind.fixed(item.data), words, 0, () => 1);
-          for (const part of item.pieces!) piece.write(kind.piece!.values(part), words, row.words, () => 1);
+          kind.fixed(item.data);
+          for (const part of item.pieces!) kind.piece!.values(part);
         }
         console.log(kind.id, layer, pass, JSON.stringify({ ms, ...parts, rowsMs: performance.now() - startRows }));
         expect(items.length).toBeGreaterThan(0);

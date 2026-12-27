@@ -1,10 +1,12 @@
 import { expect, it } from 'vitest';
 import { whiteOf, GRADIENTS, MAX_BANDS, PALETTES, channelMixFor, gradientPalette, leadBands, mixOf, paletteOfSurvey, paletteProblems, type GradientId } from '../../src/engine/camera/observe/band-colours';
 import { compileBandLut, displaySupplements, displayStretch, transportKey } from '../../src/makers/galaxy/spectra';
-import { REGISTERED_BANDS, SURVEY_PRESETS } from '../../src/engine/config';
+import { REGISTERED_BANDS } from '../../src/makers/galaxy/bands.gen';
+import { SURVEY_PRESETS } from '../../src/makers/galaxy/survey-presets.gen';
+import { cameraSettings } from './camera-settings';
 import { makeDefaultObs } from '../../src/session/defaults';
-import { RendererSession, defaultSessionState } from '../../src/session/renderer-session';
 import type { ObsState } from '../../src/makers/galaxy/types';
+import { scenarioState } from './scenario-state';
 
 const custom = (bands: string[], bandPalette?: ObsState['bandPalette']): ObsState => ({ ...makeDefaultObs(), presentMode: 1, surveyPreset: 'custom_bands', halphaNarrowbandWeight: 0, bandIds: bands as ObsState['bandIds'], bandPalette });
 const total = (lut: ArrayLike<number>, c: number) => { let s = 0; for (let i = 44 + c; i < lut.length; i += 4) s += lut[i]!; return s; };
@@ -57,7 +59,7 @@ it('says what is wrong with a palette and does not take it', () => {
   expect(paletteProblems([{ band: 'nope', colour: [1, 0, 0] }])[0]).toMatch(/Unknown/);
   expect(paletteProblems([{ band: 'sdss.r', colour: [0, 0, 0] }])[0]).toMatch(/black/);
   expect(paletteProblems([{ band: 'sdss.r', colour: [2, 0, 0] }])[0]).toMatch(/0 to 1/);
-  const s = Object.assign(Object.create(RendererSession.prototype), defaultSessionState(640, 480, 'spiral')) as RendererSession, before = JSON.stringify(s.obs);
+  const s = cameraSettings(scenarioState(640, 480, 'spiral')), before = JSON.stringify(s.obs);
   expect(s.applyBandPalette([{ band: 'nope', colour: [1, 0, 0] }])).toHaveLength(1);
   expect(JSON.stringify(s.obs)).toBe(before);
   expect(s.applyBandPalette(PALETTES.cliffs.bands)).toEqual([]);

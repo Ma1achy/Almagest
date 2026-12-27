@@ -7,7 +7,7 @@ import { waterPlace } from '../../src/makers/land/landforms-water/place';
 import { EAST, NORTH, PLACE } from '../../src/makers/land/landforms/scene';
 import { CELLS, STORE, faceOf, texelM } from '../../src/core/cube';
 import { lawOf, onOld } from '../../src/kinds/planet/land/made';
-import { systemOf } from '../../src/kinds/planet/living/scenes';
+import { LAND_VIEWS, landScene } from '../../src/kinds/planet/land/views';
 import { makePage } from '../../src/kinds/planet/land/page';
 import { world } from '../../src/kinds/planet/land/relief';
 import type { V3 } from '../../src/core/sunlight';
@@ -33,8 +33,8 @@ it('lies in the pages where the plane says, with its water', () => {
   expect(shown).toBeGreaterThan(0); expect(dry).toBeGreaterThan(0);
 }, 120000);
 it('gives the methane rivers a mirror of their own, and leaves water as it was', () => {
-  const s = systemOf('water-titan-air')!, p = s.spheres[1]!.planet!; expect(p.liquid).toEqual({ index: 1.28, freezes: 90.7 }); expect(p.warmth).toBeGreaterThan(p.liquid!.freezes + 2); expect(s.spheres[1]!.air).toBeDefined();
-  expect(lawOf(s.spheres[1]!.land!)).toEqual({ surge: 1, width: -1, hot: 0 }); expect(systemOf('water-meander-air')!.spheres[1]!.planet!.liquid).toBeUndefined();
+  const s = landScene(LAND_VIEWS.find(v => v.id === 'water-titan-air')!), p = s.spheres[1]!.planet!; expect(p.liquid).toEqual({ index: 1.28, freezes: 90.7 }); expect(p.warmth).toBeGreaterThan(p.liquid!.freezes + 2); expect(s.spheres[1]!.air).toBeDefined();
+  expect(lawOf(s.spheres[1]!.land!)).toEqual({ surge: 1, width: -1, hot: 0 }); expect(landScene(LAND_VIEWS.find(v => v.id === 'water-meander-air')!).spheres[1]!.planet!.liquid).toBeUndefined();
 });
 it('mirrors by the old law of the methane rivers, at every look down', () => {
   // The old picture maker's (makers/land/landforms-water/view.ts, liquid), for its liquid of 1.28.

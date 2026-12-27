@@ -1,4 +1,11 @@
-import { SCENARIO_RECIPES, SCENARIO_ALIASES, LEGACY_SCENARIO_NAMES, ELLIPTICAL_BASE, MERGER_BASE, OBS_BASE } from '../../engine/config';
+import {
+  SCENARIO_RECIPES,
+  SCENARIO_ALIASES,
+  LEGACY_SCENARIO_NAMES,
+  ELLIPTICAL_BASE,
+  MERGER_BASE,
+  OBS_BASE,
+} from './scenario-recipes';
 import {
   fromVotesPhotometricFull,
   GZ2_PEAK_VOTE_ARCHETYPES,

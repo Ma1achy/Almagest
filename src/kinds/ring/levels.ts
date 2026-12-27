@@ -1,6 +1,6 @@
 import type { V3 } from '../../core/sunlight';
-import type { BodyFrame } from '../../engine/body/frame';
-import type { PartLayer } from '../../engine/body/parts';
+import type { BodyFrame } from '../../engine/body/body-frame';
+import type { PartLayer } from '../../engine/body/trace-part.gpu';
 import { LAYER_TEXELS } from '../../engine/body/tables';
 import { segment, type LevelMark, type Stroke } from '../../engine/level';
 import { cross, unit } from '../../makers/land/noise';

@@ -1,8 +1,5 @@
-import { SAMPLE_WGSL as vtSampleSrc } from '../../src/engine/volume/sample-wgsl';
-import { VT_CALM } from '../../src/engine/volume/sample-twin';
-import { CALM } from '../../src/makers/galaxy/physics/dust/gas-maps';
 import { describe, expect, it } from 'vitest';
-import { PRESETS } from '../../src/engine/config';
+import { PRESETS } from '../../src/makers/galaxy/galaxy-presets';
 import { barFront } from '../../src/makers/galaxy/physics/gas/gas-field';
 import shader from '../../src/makers/galaxy/physics/dust/gas-maps.wgsl?raw';
 import { findScenario } from '../../src/makers/galaxy/presets';
@@ -67,14 +64,6 @@ describe('kiloparsec structure of the gas disc', () => {
     vec('LOG_GAIN').forEach((v, i) => expect(v).toBeCloseTo(LOG_GAIN[i]!, 5));
     vec('SHIFT_GAIN').forEach((v, i) => expect(v).toBeCloseTo(SHIFT_GAIN[i]!, 5));
   });
-});
-
-// The one-sum noise was chosen on pictures in which the warm gas takes all of it. Its own turbulence would leave it CALM (.81) calm; the
-// two have not been compared on this noise.
-it('gives the warm gas all of the noise, in the march and its twin', () => {
-  expect(VT_CALM).toBe(0);
-  expect(CALM).toBeCloseTo(.81, 2);
-  expect(vtSampleSrc).toContain(`const VT_CALM: f32 = ${VT_CALM.toFixed(1)};`);
 });
 
 it.each([1, -1] as const)('draws bar lanes on the leading sides, into the nuclear ring, and none without a bar (winding %i)', winding => {

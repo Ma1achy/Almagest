@@ -2,7 +2,8 @@ import { cameraFocalPx, type CameraState } from '../core/camera';
 import { convertVector } from '../core/frames';
 import type { Sphere } from '../engine/body/scene';
 import { gridShare } from './map-zoom';
-import type { Engine, MapPick } from './engine';
+import type { PageEngine as Engine } from './page-engine';
+import type { MapPick } from './map-targets';
 import { add, dot, len, unit, type V3, type Rows } from './travel';
 
 export function projection(c: CameraState, eye: V3, axes: Rows) {
@@ -64,7 +65,7 @@ export function groundHides(e: Engine, pick: MapPick) {
   return false;
 }
 
-interface GridLine { points: V3[]; main: boolean; kind: 'lat' | 'lon'; name: string }
+export interface GridLine { points: V3[]; main: boolean; kind: 'lat' | 'lon'; name: string }
 
 export function globe(e: Engine) {
   const lines: GridLine[] = [], c = e.drawnCamera(), frames = e.drawnFrames;

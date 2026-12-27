@@ -1,5 +1,6 @@
 import type { ObsState } from '../../../makers/galaxy/types';
 import { CONE_XYZ, type Hydrogen } from '../../../makers/galaxy/physics/cones';
+import { FILM, GREY, filmK, type FilmUse } from './film-curve';
 import { hardware } from './hardware';
 
 // Developed looks: one display stage, driven only by these numbers. The
@@ -186,4 +187,33 @@ export function lookWeights(l: Look, height: number) {
   const octave = Array.from({length: lookLevels(height)}, (_, i) => i+1-Math.log2(height/945));
   const glare = octave.map(o => l.reach**o), sum = glare.reduce((a, b) => a+b, 0);
   return octave.map((o, i) => [glare[i]!/sum, i < contrastLevels(height) ? Math.exp(-.5*((o-l.size)/l.span)**2) : 0] as const);
+}
+
+export const LOOK_FLOATS = 80;
+
+function setFilm(out: Float32Array, film: OldFilm) {
+  film.mix.forEach((row, i) => out.set(row, 32 + 4*i));
+  if (film.curve) { const { a, b, c, d, e, gain, wide } = film.curve; out.set([a, b, c, d, e, gain, Number(!!wide), 1], 44); } else out[12] = film.power;
+}
+export function lookUniform(look: Look | undefined, height: number, peak: number, white?: ReturnType<typeof whiteFor>, world?: Look, lit?: FilmUse & { metered?: boolean }, glareMost = 0): Float32Array<ArrayBuffer> {
+  const out = new Float32Array(LOOK_FLOATS);
+  if (white) { white.matrix.forEach((row, i) => out.set(row, 20 + 4*i)); out[23] = white.auto ? 2 : 1; }
+  if (!look) return out;
+  const m = lookMatrix(look.white);
+  m.forEach((row, i) => out.set(row, 4*i));
+  const film = filmOf(look), beside = world && filmOf(world);
+  if (look.even) out[35] = 1;
+  out[63] = glareMost;
+  if (film) { out[3] = 3; out[7] = peak; setFilm(out, film); return out; }
+  if (world && beside) { setFilm(out, beside); lookMatrix(world.white).forEach((row, i) => out.set(row, 52 + 4*i)); out[55] = 1; if (world.even) out[59] = 1; }
+  out[3] = 1 + look.rolloff;
+  out[7] = peak;
+  out[11] = look.glare;
+  out.set([look.contrast, look.shoulder, look.chroma, look.chromaLimit,
+    look.detail, look.edge, look.whiten, lookWeights(look, height)[0]![1]], 12);
+  if (lit && lit.share > 0) {
+    lookMatrix(FILM.white).forEach((row, i) => out.set([...row, [lit.share, FILM.contrast, filmK(FILM)][i]!], 64 + 4*i));
+    out.set([GREY*2**FILM.latitude, FILM.toe, FILM.glare, lit.metered === false ? 0 : GREY*2**lit.zone], 76);
+  }
+  return out;
 }

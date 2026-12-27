@@ -1,6 +1,7 @@
 /** The tree's nodes and prims on their way to the card. */
 import { VT_NODE_WORDS, VtSystemFloat } from './layout';
-import { attachPrims, type VtPrimSource } from './prims';
+import { attachPrims } from './prims';
+import type { VtPrimSource } from './prim-source';
 import type { V3 } from './residency';
 import { MAX_NODES, VtTree } from './tree';
 import type { VtScene } from './scene';

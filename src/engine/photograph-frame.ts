@@ -1,0 +1,11 @@
+import type { FrameTelemetry } from './frame-telemetry';
+import type { CameraState } from '../core/camera';
+import type { PointSourceBuffer } from './point-source-buffer.gpu';
+import type { ObsState, ProceduralGalaxyParams } from '../makers/galaxy/types';
+
+export interface PhotographFrame {
+  args: [params: ProceduralGalaxyParams, camera: CameraState, obs: ObsState,
+    collectDebug?: boolean, showCritCaustics?: boolean, interactiveScrub?: boolean, paramsEpoch?: number,
+    points?: PointSourceBuffer, snapshot?: boolean, previousOptics?: FrameTelemetry | null, progressive?: boolean, refineOnly?: boolean];
+  result?: FrameTelemetry;
+}

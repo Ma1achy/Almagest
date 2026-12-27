@@ -4,8 +4,8 @@ import { fieldsWith, groundOfCell, worldFor } from '../../src/engine/fields/near
 import { madeCell } from '../../src/engine/made-land';
 import { inFrame } from '../../src/engine/stand';
 import { Things } from '../../src/engine/things';
-import { groundPieces } from '../../src/kinds/ground-pieces/index';
-import { KINDS } from '../../src/kinds/index';
+import { groundPieces } from '../../src/kinds/ground-pieces/world';
+import { WORLD_KINDS } from '../../src/kinds/world';
 import { CELLS, STORE, direction, faceOf, texelM } from '../../src/core/cube';
 import { makePage } from '../../src/kinds/planet/land/page';
 import { PAINTED } from '../../src/kinds/planet/land/placed';
@@ -47,8 +47,8 @@ it('puts the maker\'s stones on that ground at any place, each in one cell', () 
   expect(count).toBeGreaterThan(20);
 }, 120000);
 it('is switched on by the scene\'s own record, and a tool\'s word goes before it', () => {
-  const t = new Things(), s = twoSuns(), w = s.spheres.find(x => x.id === 'world')!; t.follow(KINDS, s); expect(t.chosen).toEqual({});
-  w.land = { ...w.land!, strewn: 'mars' }; t.follow(KINDS, s); expect(Object.keys(t.chosen)).toEqual(['ground-pieces']); expect(t.none).toBe(false);
-  t.chosen = {}; expect(t.none).toBe(true); t.chosen = null; expect(t.none).toBe(false); t.follow(KINDS, null); expect(t.none).toBe(true);
-  expect(KINDS.some(k => k.id === 'red-deer')).toBe(false);
+  const t = new Things(), s = twoSuns(), w = s.spheres.find(x => x.id === 'world')!; t.follow(WORLD_KINDS, s); expect(t.chosen).toEqual({});
+  w.land = { ...w.land!, strewn: 'mars' }; t.follow(WORLD_KINDS, s); expect(Object.keys(t.chosen)).toEqual(['ground-pieces']); expect(t.none).toBe(false);
+  t.chosen = {}; expect(t.none).toBe(true); t.chosen = null; expect(t.none).toBe(false); t.follow(WORLD_KINDS, null); expect(t.none).toBe(true);
+  expect(WORLD_KINDS.some(k => k.id === 'red-deer')).toBe(false);
 });

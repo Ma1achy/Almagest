@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { defaultSessionState } from '../../src/session/renderer-session';
+import { scenarioState } from './scenario-state';
 import { erf } from '../../src/engine/camera/observe/psf';
 import { StellarField } from '../../src/makers/galaxy/scene/stellar-footprint';
 import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
@@ -23,7 +23,7 @@ function enclosed(x: number, r: number) {
 }
 
 it('conserves flux across a fixed off-axis sky aperture while the sensor pitch changes', () => {
-  const { camera, params } = defaultSessionState(768, 640, 'spiral');
+  const { camera, params } = scenarioState(768, 640, 'spiral');
   Object.assign(camera, {
     orbitDistance: 20912.27087115975,
     panGal: [0.9499825198466845, 0.41990654392411064, 0],
@@ -177,7 +177,7 @@ it('retains star positions, luminosities and colours when the viewing cone skips
 });
 
 it('reuses the worker cones without changing the lens-selected star records', () => {
-  const { camera, params } = defaultSessionState(384, 320, 'spiral');
+  const { camera, params } = scenarioState(384, 320, 'spiral');
   const data = generateProceduralSplats(params);
   Object.assign(camera, {
     orbitDistance: 20912.27087115975,
@@ -231,7 +231,7 @@ it('reuses the worker cones without changing the lens-selected star records', ()
 });
 
 it('filters one wider list over a moving orbit with the records of a fresh traversal', () => {
-  const { camera, params } = defaultSessionState(384, 320, 'spiral');
+  const { camera, params } = scenarioState(384, 320, 'spiral');
   const data = generateProceduralSplats(params);
   Object.assign(camera, {
     orbitDistance: 20912.27087115975,
@@ -331,7 +331,7 @@ it('resolves an old helium clump and a rising lower main sequence below the gian
 
 it('keeps light, spectrum and seed of every single star in their words, as its packet has them', () => {
   // A star's system is made from these: they may not move by a bit (session/star-system.ts, seedOf).
-  const { camera, params } = defaultSessionState(384, 320, 'spiral'), data = generateProceduralSplats(params), words = new Uint32Array(data.splats.buffer, data.splats.byteOffset, data.splats.length);
+  const { camera, params } = scenarioState(384, 320, 'spiral'), data = generateProceduralSplats(params), words = new Uint32Array(data.splats.buffer, data.splats.byteOffset, data.splats.length);
   Object.assign(camera, { orbitDistance: 20912.27087115975, panGal: [0.95, 0.42, 0], inclDeg: 22, azDeg: 18, paDeg: 0, sensorShortMm: 6.4, framingCrop: 1, focalLength_mm: 1.28e7 });
   const reserved = resolvedStarFracOf(params, data.structureCtx);
   let bytes = new ArrayBuffer(0);

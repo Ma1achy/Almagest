@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { FLOW, packFlow, solveFlow } from '../../src/kinds/star/feeding-flow';
 import { skinMap, warmMap } from '../../src/kinds/star/feeding-star';
-import { AT, feedingRows, FeedingRows, pairOf, ringTable } from '../../src/kinds/star/feeding';
+import { AT, feedingRows, FeedingRows, ringTable } from '../../src/kinds/star/feeding';
+import { pairOf } from '../../src/kinds/star/feeding-pair';
 import { feedingState, feedsOf, PAIRS, pairSystem, steadyOver, throughAt, type Feeds, type PairName } from '../../src/universe/systems/feeding';
 import { fall, gradient, innerPoint, lobe, potential } from '../../src/universe/systems/roche';
 import { places } from '../../src/universe/systems/orbit';

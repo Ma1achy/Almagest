@@ -8,7 +8,7 @@ import { systemFrames, twoSuns, AU_M, type BodyScene } from '../../src/engine/bo
 import { makePage } from '../../src/kinds/planet/land/page';
 import { world, groundHeight, type World } from '../../src/kinds/planet/land/relief';
 import { finestLevel } from '../../src/core/cube';
-import { livingScene } from '../../src/kinds/planet/living/scenes';
+import { livingScene } from '../../src/kinds/planet/living/example';
 import { globeOf } from '../../src/kinds/planet/living/relief';
 import type { Planet, WorldName } from '../../src/kinds/planet/living/record';
 import type { V3 } from '../../src/core/sunlight';

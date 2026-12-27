@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PRESETS } from '../../src/engine/config';
+import { PRESETS } from '../../src/makers/galaxy/galaxy-presets';
 import { galaxyInput } from '../../src/makers/galaxy/physics/galaxy-model';
 import { GalaxyPotential } from '../../src/makers/galaxy/physics/potential';
 import { params } from '../../src/makers/galaxy/physics/data/params';

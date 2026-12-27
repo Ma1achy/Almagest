@@ -1,6 +1,6 @@
 /** Measures, drawn on the thing itself: its sizes, a distance, an angle, the heights along a line. It comes with the engine. */
 import type { Digicam } from './digicam';
-import type { Engine } from './engine';
+import type { PageEngine as Engine } from './page-engine';
 import { brackets, scaleBar, toDots } from './over';
 import { tabRow, type Frame, type Laid } from './paint';
 import * as say from './say';

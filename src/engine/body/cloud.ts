@@ -21,13 +21,11 @@ import { viewAxes } from './frame';
 import { onOld, siteOf } from '../../kinds/planet/land/made';
 import type { V3 } from '../../core/sunlight';
 import type { BodyScene, Sphere } from './scene';
-import type { Bands } from './frame';
+import type { Bands } from '../../core/bands';
 import { radiance } from '../../core/planck';
+import { unit, level } from './cloud-axes';
 
-const dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!, unit = (v: V3): V3 => { const l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; };
-const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-/** The axes of a place's plane laid where it is asked, on the world's old axes: up, and east and north level there. */
-function level(x: number, y: number): { up: V3; east: V3; north: V3 } { const up: V3 = [0, 1, 2].map(i => PLACE[i]! * Math.sqrt(1 - x * x - y * y) + EAST[i]! * x + NORTH[i]! * y) as unknown as V3, east = unit(cross(cross(up, EAST as V3), up)); return { up, east, north: cross(up, east) }; }
+const dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
 /** The old place whose gas, or `effect …` the picture whose air (src/makers/ground/effects) hangs over this ball. */
 export const cloudOf = (s: Sphere): string | null => { if (s.land?.place?.effect) return `effect ${s.land.place.effect}`; const m = s.land?.made && siteOf(s.land.made); return !m ? null : m.site in OVER ? `effect ${m.site}` : hasCloud(m.site) ? m.site : null; };
 

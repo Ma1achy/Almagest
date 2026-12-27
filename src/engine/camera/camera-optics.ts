@@ -1,24 +1,18 @@
 import { calibratedPupil } from './stpsf';
-import {
-  PSF_OUTER_HALF_SPAN_PX,
-  AUTO_EXPOSURE_HIST_BINS,
-  AUTO_EXPOSURE_MIN_LOG2,
-  AUTO_EXPOSURE_MAX_LOG2,
-  PHYSICAL_CAMERA_PRESETS,
-  SURVEY_PRESETS,
-  EXPOSURE,
-} from '../config';
+import { PSF_OUTER_HALF_SPAN_PX } from '../config/psf';
+import { AUTO_EXPOSURE_HIST_BINS, AUTO_EXPOSURE_MIN_LOG2, AUTO_EXPOSURE_MAX_LOG2, EXPOSURE } from '../config/exposure';
+import type { PhysicalCameraPresetId } from '../../makers/galaxy/instrument-ids.gen';
+import { PHYSICAL_CAMERA_PRESETS } from '../config/physical-cameras.gen';
+import { SURVEY_PRESETS } from '../../makers/galaxy/survey-presets.gen';
 export {
   PSF_OUTER_HALF_SPAN_PX,
   AUTO_EXPOSURE_HIST_BINS,
   AUTO_EXPOSURE_MIN_LOG2,
   AUTO_EXPOSURE_MAX_LOG2,
   PHYSICAL_CAMERA_PRESETS,
-} from '../config';
+};
 import { type DiffractionSpikeMode, type SurveyPresetId, type ViewSurveyModeId } from '../../makers/galaxy/types';
-
-import type { PhysicalCameraPresetId } from '../config';
-export type { PhysicalCameraPresetId } from '../config';
+export type { PhysicalCameraPresetId };
 
 export type ApertureShape = 'circular' | 'hexagonal_18' | 'megaprime' | 'gaia_rectangular';
 export type DetectorArchitecture = 'ideal' | 'ccd' | 'h2rg' | 'cmos_abg' | 'retina' | 'mcp' | 'si_as' | 'h4rg_10' | 'hgcdte' | 'insb' | 'bolometer';

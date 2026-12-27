@@ -5,7 +5,7 @@
 // web implementations.
 
 import { gate, summarise, DUPLICATE_NATIVE } from './gate';
-import type { GpuPassTimingsMs } from '../../engine/renderer';
+import type { GpuPassTimingsMs } from '../../engine/frame-telemetry';
 import {
   BENCH_SCHEMA, BENCH_SCHEMA_VERSION,
   type BenchmarkReport, type BuildRecord, type DeviceRecord, type EditTiming, type FrameTable, 

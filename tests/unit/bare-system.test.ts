@@ -7,7 +7,7 @@ import { cameraIn } from '../../src/core/view-axes';
 import type { BareRequest } from '../../src/engine/bare-choice';
 import { systemFrames } from '../../src/engine/body/scene';
 import { outward, placed, systemFrame } from '../../src/engine/body/system';
-import { DEBUG } from '../../src/engine/config';
+import { DEBUG } from '../../src/engine/config/debug-overlay';
 import { FlatScene, Shape } from '../../src/engine/flat-scene';
 import { heatColour, planetColour } from '../../src/engine/level-system';
 import { WebTree } from '../../src/engine/web-tree';

@@ -2,9 +2,9 @@ import { parentPort } from 'node:worker_threads';
 import { answer, type CrewCall, type CrewNews } from '../../../src/engine/crew';
 import { placing } from '../../../src/engine/place';
 import { takeMap, type MapNote } from '../../../src/kinds/planet/living/relief';
-import { tree } from '../../../src/kinds/tree';
-import { herb } from '../../../src/kinds/herb';
-import { farWood } from '../../../src/kinds/far-wood';
+import { tree } from '../../../src/kinds/tree/world';
+import { herb } from '../../../src/kinds/herb/world';
+import { farWood } from '../../../src/kinds/far-wood/world';
 
 const work = answer([placing([tree, herb, farWood])]);
 parentPort!.on('message', (data: CrewNews | CrewCall) => {

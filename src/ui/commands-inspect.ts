@@ -1,11 +1,35 @@
-import { inspectView, type Reading } from '../engine/inspect-view';
+import { inspectView } from '../engine/inspect-view';
+import type { Reading } from '../engine/reading';
 import { FAULTS, SOURCES, views } from '../engine/debug-views';
 import { whenLeft } from '../engine/view-choice';
-import { describeRow, fault, marchWork } from '../engine/volume/march-view';
+import { fault } from '../engine/volume/march-view';
+import { describeRow, marchWork } from '../engine/volume/march-work';
 import { RAY_WORDS, rayAt } from '../engine/volume/ray-record';
 import { screenRay } from '../engine/debug-overlay';
+import { bodyFrame } from '../engine/body/frame';
+import { gotoTarget, teleport, setClock, setView } from './commands-engine';
+import { forgetWarm, warmRow } from './warm';
+import type { PageTools } from './page-actions';
 import type { Engine } from './engine';
 import type { CommandEnv } from './commands';
+
+export function pageTools(engine: Engine): PageTools {
+  return {
+    gotoTarget: target => gotoTarget(engine, target),
+    teleport: (x, y, z) => teleport(engine, x, y, z),
+    setClock: text => setClock(engine, text),
+    setView: text => setView(engine, text),
+    clearView: env => clearView(engine, env),
+    snapshot: (env, id, json) => snapshot(engine, env, id, json),
+    pixel: args => pixel(engine, args),
+    openProof: menu => import('./proof-page').then(page => page.openProof(menu, engine.session)),
+    forgetPreview: () => forgetWarm(engine, 'preview'),
+    warmRow: row => warmRow(engine, row),
+    bodyFrame,
+    get land() { return engine.session.renderer.groundPages; },
+    get poolStats() { return engine.session.renderer.poolStats; },
+  };
+}
 
 const serialise = (data: unknown) => JSON.stringify(data, (_, v) =>
   typeof v === 'number' && !Number.isFinite(v) || typeof v === 'bigint' ? String(v) : v);

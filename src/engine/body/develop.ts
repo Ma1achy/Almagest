@@ -1,7 +1,8 @@
 /** What of a star system is lit by a sun, as the film of the display asks for it (src/engine/camera/graph/film-curve.ts). */
 import { cameraFocalPx, type CameraState } from '../../core/camera';
 import { FILM, filmUse, type FilmUse, type LitBall } from '../camera/graph/film-curve';
-import { PAIR_FLOATS, type BodyFrame } from './frame';
+import { PAIR_FLOATS } from './ball-rows';
+import type { BodyFrame } from './body-frame';
 import type { BodyScene } from './scene';
 
 /** The row of the strongest sun. By night a moon may lead the lights (frame.ts, moonOver): it is not one. */

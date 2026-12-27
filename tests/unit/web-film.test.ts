@@ -6,7 +6,7 @@ import { flightOverlay } from '../../src/session/flight-label';
 import { walk } from './film-walk';
 import { destination, universeFlight, type Route, type RouteStars } from '../../src/session/universe-flight';
 import { dot, len, sub } from '../../src/journey/vec';
-import { directionIn } from '../../src/session/flight-course';
+import { directionIn } from '../../src/journey/flight-path';
 import { STAND } from '../../src/engine/solid/visitor';
 import { flightFrame } from '../../src/session/flight-frame';
 import { webCentreMpc, virialMpc } from '../../src/session/flight-web';

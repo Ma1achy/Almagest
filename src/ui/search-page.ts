@@ -6,7 +6,7 @@ import { drawFindMark, mark, markBody, markWhere, picturePick } from './map-find
 import { drawPortrait } from './map-icons';
 import { scenePoint } from './map-targets';
 import { heard, spawn } from '../core/spawn';
-import { forgetWarm, hitSign } from './warm';
+import { hitSign } from './hit-sign';
 import type { Hit } from '../search/find';
 import { spelled } from '../search/ask';
 import { fitOf, grouped } from './sift';
@@ -19,7 +19,7 @@ import type { Ask } from '../makers/votes/service';
 import type { GalaxyType } from '../makers/votes/tools';
 import { Pen } from './pen';
 import type { Digicam } from './digicam';
-import type { Engine } from './engine';
+import type { PageEngine as Engine } from './page-engine';
 import { type Frame, type Zone } from './paint';
 import type { Tab } from './listed';
 import type { NamedPlace } from './places-near';
@@ -93,7 +93,7 @@ export class SearchPage {
 
   // ---------------------------------------------------------------- lines
 
-  private shut(sound = true) { forgetWarm(this.m.engine!, 'preview'); this.m.closePage(); if (sound) this.m.sound('ok'); }
+  private shut(sound = true) { this.m.engine!.inspection.forgetPreview(); this.m.closePage(); if (sound) this.m.sound('ok'); }
   private ball(t: { id: string; name: string; distance: number }): Row { const e = this.m.engine!; return { id: 'go-' + t.id, name: t.name, lead: e.name() === t.name ? 'Here' : say.length(t.distance), says: e.targets().find(x => x.id === t.id)?.kind, group: 'This system', sign: e.signOf(t.id), goal: t.id, run: () => markBody(this.m, t.id, t.name), does: 'Mark' }; }
   private hit(h: Hit, i: number): Row {
     const w = h.where, id = 'hit-' + i;

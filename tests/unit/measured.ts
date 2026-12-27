@@ -1,6 +1,6 @@
 /** Galaxies under the measured laws (src/makers/galaxy/generator/index.ts), for tests that hold those and not the accepted look. */
 import { findScenario as accepted, withGenerator } from '../../src/makers/galaxy/presets';
-import { PRESETS as ACCEPTED } from '../../src/engine/config';
+import { PRESETS as ACCEPTED } from '../../src/makers/galaxy/galaxy-presets';
 import type { GalaxyScenarioSpec } from '../../src/makers/galaxy/presets';
 
 export const PRESETS = Object.fromEntries(Object.entries(ACCEPTED).map(([k, p]) => [k, { ...p, generator: 'measured' as const }])) as unknown as typeof ACCEPTED;

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { generateProceduralSplats, PRESETS } from '../../src/makers/galaxy/procedural';
 import { epicycle } from '../../src/makers/galaxy/physics/young-stars';
-import { armDepth } from '../../src/engine/volume/stellar-volume';
+import { armDepth } from '../../src/makers/galaxy/subsystems/stellar-pattern';
 
 it('follows an epicycle as its equations of motion do', () => {
   const om = 1.05, ka = 1.56, u = .3, v = -.2, end = 6.3, n = 60000, h = end / n;

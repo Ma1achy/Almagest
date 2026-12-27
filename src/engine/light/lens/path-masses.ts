@@ -1,4 +1,4 @@
-import type { BodyFrame } from '../../body/frame';
+import type { BodyFrame } from '../../body/body-frame';
 import { pathGroup, pathHole, type V3 } from './path';
 import { SUN_KM, type Bent } from './scene';
 

@@ -8,7 +8,8 @@ import tilesWgsl from '../../src/kinds/planet/living/shaders/stream-tiles.wgsl?r
 import { STREAMS } from '../../src/makers/ground/streams';
 import { exact } from './river-wgsl';
 import { aboutPlace, lookOf, netOf, riverMaps, streamOf, type Maker, type Waves } from '../../src/makers/ground/core';
-import { SIDE, WIDE_M, beside, fours, halves, phasesOf, riverOf, tableOf, type River } from '../../src/kinds/planet/living/stream';
+import { SIDE, WIDE_M, beside, fours, halves, phasesOf, tableOf } from '../../src/kinds/planet/living/stream';
+import { riverOf, type River } from '../../src/kinds/planet/living/river';
 
 /** The skin's own text with the noise it shares with falling water. */
 const skin = mistWgsl.slice(mistWgsl.indexOf('fn stream_mul'), mistWgsl.indexOf('// One drop of a fall')) + streamWgsl;

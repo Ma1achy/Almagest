@@ -8,7 +8,7 @@ import { keyShader } from '../../src/engine/drawn/key';
 import { oilShader } from '../../src/engine/drawn/oil';
 import { MODES, type ModeId } from '../../src/engine/drawn/paper';
 import { LAYERS, MOST, PATH_WORDS, PLACES, ballPaths, nearBalls, pencilPaths, pencilSeats, pencilShader } from '../../src/engine/drawn/pencil';
-import { BALL_FLOATS } from '../../src/engine/body/frame';
+import { BALL_FLOATS } from '../../src/engine/body/ball-rows';
 import { withDefaults } from '../../src/engine/drawn/first/params';
 import { DrawnStage, drawnShader, drawnUniform } from '../../src/engine/drawn/stage';
 import { thingsShader } from '../../src/engine/drawn/things';

@@ -39,8 +39,9 @@ export function packSplatFlags(opts: {
   return withFrame(m, opts.frameId ?? 0) >>> SHIFT_FLAGS;
 }
 
-import type { SurveyPresetId, QualityTierId } from '../../engine/config';
-export type { SurveyPresetId, QualityTierId } from '../../engine/config';
+import type { SurveyPresetId } from './instrument-ids.gen';
+import type { QualityTierId } from './quality-tiers';
+export type { SurveyPresetId, QualityTierId };
 
 export type DiffractionSpikeMode =
   | 'jwst_6plus2'
@@ -73,7 +74,7 @@ export type ViewSurveyModeId =
  */
 export type ModeATelescopeOpticsId = 'off' | 'hst' | 'jwst' | 'roman';
 
-export type CameraPresetSelectionId = import('../../engine/config').PhysicalCameraPresetId;
+export type CameraPresetSelectionId = import('./instrument-ids.gen').PhysicalCameraPresetId;
 
 /**
  * GPU shader inspection modes:
@@ -123,7 +124,7 @@ export interface ProceduralGalaxyParams {
    */
   localIsm?: number;
   /** Stored flows placed in the scene (engine/volume/flow.ts). They do not change the galaxy's catalogue. */
-  flows?: import('../../engine/volume/flow').FlowSpec[];
+  flows?: import('./flow-spec').FlowSpec[];
   /** This many young-star jets, each in one of the galaxy's young clusters, from the seed. */
   jets?: number;
   /** One studied nebula beside the galaxy (engine/study/index.ts), by its name. */
@@ -466,7 +467,7 @@ export interface ObsState extends UniverseSettings, DarkObs, NumbersObs, FirstLi
   /** Fires with a photo, never in the live picture; absent: off. Slow: the shutter stays open as long as without it. */
   flash?: 'auto' | 'on' | 'slow';
   /** A flashlight in the hand; absent: off. `degrees`: the whole width of its bright middle. */
-  torch?: { lumens: number; degrees: number; kelvin: number } | { watts: number; um: number; degrees: number };
+  torch?: import('../../core/torch').Torch;
   iso?: number;
   filmProgram?: 'Av'|'Tv'|'P'|'Auto';
   filmIndex?: number;

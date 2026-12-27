@@ -1,3 +1,5 @@
+import type { VtPrimSource } from './prim-source';
+import type { RegionLight } from './hii-light';
 /**
  * Compact primitives on nodes (BRICKS.md section 4.5): the Local Bubble
  * cavity and the named clouds (makers/galaxy/physics/dust/named-clouds.ts: the galaxy's
@@ -14,24 +16,6 @@ import { vtCellSize, vtVoxel } from '../../universe/lattice';
 import { packPrim, type VtTree } from './tree';
 
 type V3 = [number, number, number];
-/** What single precision leaves of a centre, as a prim's first row (vt_from_centre): the two add up to the real place. */
-export const fineCentre = (c: V3): number[][] => [c.map(x => x - Math.fround(x)), [0, 0, 0], [0, 0, 0]];
-export interface VtPrimSource { kind: number; centre: V3; rows?: number[][]; params?: number[]; params2?: number[]; lo: V3; hi: V3;
-  /** An H II region as the merged light of a node counts it. */
-  sum?: RegionLight;
-  /** Reaches this share of a node's edge further at every level: light spread over pixels, which grow with the nodes read. */
-  pad?: number }
-export interface RegionLight {
-  at: V3;
-  /** Line light by group (high-ion, hydrogen + continuum, [N II], [S II] and [O I]), then starlight, 1e6 Lsun r. */
-  light: [number, number, number, number, number];
-  /** Radius of its front, and that of its stars per axis, local units. */
-  radius: number; core: number;
-  /** Smallest footprint (local units) at which nothing but its light shows: no front of its own, no gas drawn into its cloud. */
-  from: number;
-  /** Whether it has rows of its own, so that it can be more than light. */
-  own: boolean;
-}
 
 /** Local Bubble from the live clip rows (local-ism.ts localCavity, 8 floats). Null when off. */
 // The solar layer (live clip.solar; density.ts solarLayer) rides on the cavity prim: rows[0].xyz,

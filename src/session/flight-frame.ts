@@ -2,7 +2,8 @@ import { defaultCamera, mat3ToQuat, type CameraState, type FlightFrames } from '
 import { convert } from '../core/frames';
 import { systemFrames } from '../engine/body/scene';
 import { placed } from '../engine/body/system';
-import { directionIn, type FlightCourse } from './flight-course';
+import { directionIn } from '../journey/flight-path';
+import type { FlightCourse } from './flight-course';
 import type { Route } from './universe-flight';
 
 export type FlightStep = ReturnType<FlightCourse['step']>;

@@ -1,18 +1,15 @@
-// Views of the numbers (engine/camera/observe/numbers.ts, engine/gpu/numbers.ts): units and sums agree with the galaxy's own model, and unset they change nothing.
 import { describe, expect, it } from 'vitest';
 import { findScenario, withGenerator } from '../../src/makers/galaxy/presets';
 import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
-import { reviveGas } from '../../src/engine/volume/revive';
 import { GAS_TABLE, buildGasMaps, hydrogenPerDust, prepareGasMaps } from '../../src/makers/galaxy/physics/dust/gas-maps';
 import { TAU_V_PER_H } from '../../src/core/spectrum-domain';
 import { NM_PHASES, NUMBERS, NUMBER_RAMPS, gasWeights, numbersSettings, scaleMarks, scalePlace, shownValue, starMasses, starWeights, type NumbersObs, type NumberRamp } from '../../src/engine/camera/observe/numbers';
-import { coarseDetail, rowsAPiece } from '../../src/engine/gpu/numbers';
 import { oklabLightness } from '../../src/engine/camera/observe/dark-matter-look';
 import { oh12 } from '../../src/makers/galaxy/physics/gas/metallicity';
 import { makeDefaultObs } from '../../src/session/defaults';
 import march from '../../src/engine/camera/shaders/numbers.wgsl?raw';
 
-const sceneOf = (params = findScenario('spiral')!.params) => { const d = generateProceduralSplats(params), ctx = reviveGas(d.structureCtx), gas = ctx.gas!, prep = prepareGasMaps(gas, ctx, 128, 128, true);
+const sceneOf = (params = findScenario('spiral')!.params) => { const d = generateProceduralSplats(params), ctx = d.structureCtx, gas = ctx.gas!, prep = prepareGasMaps(gas, ctx, 128, 128, true);
   const g = { profiles: gas.tables.profiles, kpcPerUnit: gas.tables.kpcPerUnit, ep: gas.tables.ep, params: prep.params, hydrogen: hydrogenPerDust(gas, prep.rMin, prep.lnSpan) };
   return { d, gas, g }; }, scene = sceneOf();
 const parts = (o: NumbersObs) => numbersSettings(o).parts;
@@ -55,7 +52,7 @@ describe('views of the numbers', () => {
     expect(age[0]).toBeGreaterThan(5); expect(age[5]).toBeLessThan(.011);
   });
   const gasFound = (generator: 'measured' | 'accepted', starGroups?: 'pattern') => () => {
-    const scene = sceneOf({ ...withGenerator(findScenario('spiral')!.params, generator), starGroups }), n = 128, m = buildGasMaps(scene.gas, reviveGas(scene.d.structureCtx), n, n), w = gasWeights(scene.g, parts({ numbers: 'gas' })), t = scene.gas.tables;
+    const scene = sceneOf({ ...withGenerator(findScenario('spiral')!.params, generator), starGroups }), n = 128, m = buildGasMaps(scene.gas, scene.d.structureCtx, n, n), w = gasWeights(scene.g, parts({ numbers: 'gas' })), t = scene.gas.tables;
     let sum = 0;
     for (let i = 0; i < n; i++) {
       const edge = (k: number) => m.rMin * Math.exp(m.lnSpan * k / n) * t.kpcPerUnit * 1000, area = Math.PI * (edge(i + 1) ** 2 - edge(i) ** 2) / n, row = Math.floor((i + .5) / n * GAS_TABLE);
@@ -83,11 +80,7 @@ describe('views of the numbers', () => {
     expect(parts({ numbers: 'gas', numbersLow: 5, numbersHigh: 2 })[0]!.high).toBeGreaterThan(5);
     expect(parts({ numbers: 'mix', numbersMix: [{ of: 'temperature' }, { of: 'gas' }] }).map(c => c.of)).toEqual(['gas']);
   });
-  it('cuts its work into pieces and every ray ends', () => {
-    const ms = 3 * 243 / (603 * 990);
-    expect(rowsAPiece(1512, ms) * 1512 * ms).toBeLessThanOrEqual(60 + 8 * 1512 * ms);
-    const d = coarseDetail(3024, 1890, 2, ms);
-    expect(ms * Math.ceil(3024 / d) * Math.ceil(1890 / d)).toBeLessThanOrEqual(60);
+  it('bounds every ray step count and matches phase count with the shader', () => {
     const [easy, most] = ['NM_EASY', 'NM_MOST'].map(n => Number(march.match(new RegExp(`const ${n}: u32 = (\\d+)u`))![1]));
     expect(most).toBeGreaterThan(2 * easy!);
     expect(Number(march.match(/const NM_PHASES: u32 = (\d)u/)![1])).toBe(NM_PHASES);

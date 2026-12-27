@@ -1,7 +1,7 @@
 import { metaArchetype, RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, Word } from '../../generated/abi';
 import { VtPrimKind } from './layout';
 import type { VtPlace } from '../../makers/galaxy/scene/placement';
-import type { VtPrimSource } from './prims';
+import type { VtPrimSource } from './prim-source';
 
 /** Compact complexes from emitIonisedGas. Their packet is the coeval
  * continuum and its H II light in one SED, evaluated in the active band

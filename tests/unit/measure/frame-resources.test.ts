@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { FrameResources } from '../../../src/app/measure/frame-resources';
-import type { PassRecord } from '../../../src/app/measure/tap';
+import type { PassRecord } from '../../../src/app/measure/frame-record';
 
 it('counts a bound allocation once, with its dimensions and format, and restores the view maker', () => {
   const book = new FrameResources();

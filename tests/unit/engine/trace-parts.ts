@@ -1,7 +1,7 @@
 /** Every mix of the body trace's optional parts that a scene can have (a hole with its disc, bent light, a star's corona and a nova's shell never stand in one, engine/body/pass.ts), for the parser (tools/kinds/naga.mjs) and for tests/unit/body-parts.test.ts. */
 import { shortTrace, sortCode } from '../../../src/engine/body/tile-code';
 import { bodyTraceCode, markedTrace } from '../../../src/engine/body/pass';
-import type { TracePart } from '../../../src/engine/body/parts';
+import type { TracePart } from '../../../src/engine/body/trace-part.gpu';
 import { birthPart } from '../../../src/kinds/young-disc/layer';
 import { holePart } from '../../../src/kinds/black-hole/layer';
 import { livingPart } from '../../../src/kinds/planet/living/compose';

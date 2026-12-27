@@ -11,7 +11,6 @@ import type { Part, Tree } from '../../kinds/tree/index';
 import { stood, type Branch } from '../../kinds/small/branch';
 import { cameraPlace, type CameraState, type FlightFrames } from '../../core/camera';
 import { convert } from '../../core/frames';
-import { CONES, EYE_WAVELENGTHS_UM } from '../../makers/galaxy/physics/cones';
 import zWgsl from '../../kinds/small/z.wgsl?raw';
 import cellWgsl from '../../kinds/small/cell.wgsl?raw';
 import sandWgsl from '../../kinds/small/sand.wgsl?raw';
@@ -20,16 +19,19 @@ import filmWgsl from '../../kinds/small/film.wgsl?raw';
 import { NET } from '../../kinds/small/hide';
 import smallWgsl from './shaders/small.wgsl?raw';
 import { isRoom, type Pool, type RoomName } from '../../kinds/small/swarm';
-import { LADDERS, ROD, STEP, beamsAt, ladderOf, keyPage, restPage, stepOf, weights, type Ladder, type Look, type Page } from '../../kinds/small/ladder';
+import { LADDERS, ROD, STEP, beamsAt, ladderOf, keyPage, restPage, stepOf, weights, type Ladder, type Look, type Page, type SheetView, sheetView } from '../../kinds/small/ladder';
 import { bedFor, smallWork, type Laid, type MadePage } from '../../kinds/small/pages';
 import { OLD_BED, sight, type Bed } from '../../kinds/small/sand';
 import { onSheet, smallFrameId, type SmallThing } from '../../kinds/small/thing';
 import { Live, type LiveKind } from './small-live';
 import { SwarmLayer } from './small-swarm';
-import { viewAxes, type Bands, type BodyFrame } from './frame';
+import { viewAxes } from './frame';
+import type { Bands } from '../../core/bands';
+import type { BodyFrame } from './body-frame';
 import type { V3 } from '../../core/sunlight';
-import type { PartLayer, TracePart } from './parts';
+import type { PartLayer, TracePart } from './trace-part.gpu';
 import type { BodyScene } from './scene';
+import { pageBands } from './page-bands';
 
 /** Struct Small and struct SmallPage of small.wgsl; struct Crowd of cell.wgsl; struct Sand of sand.wgsl; struct Hide of hide.wgsl. */
 export const SmallRows = new Table('SMALL', { plane: ['x', 'y', 'z', 'count'], move: ['ax', 'ay', 'bx', 'by'], middle: ['x', 'y', 'halfX', 'halfY'], from: ['x', 'y', 'height', 'near'], red: ['r', 'g', 'b', 'cell'], green: ['r', 'g', 'b', 'width'], blue: ['r', 'g', 'b', 'height'], open: ['cover', 'life', 'lift'] } as const);
@@ -61,53 +63,6 @@ if (small_one.cover > 0.0) {
   through *= 1.0 - small_one.cover;
   dist = small_one.far * len;
 }` } };
-
-/** What the picture covers of a thing's sheet, from the camera in double precision. */
-export interface SheetView {
-  look: Look; /** Height along the ray that stands for the middle, and its change along the picture's x and y. */ plane: V3; /** Change of place along the picture, times that height, in widths of the view. */ move: readonly [number, number, number, number];
-  /** On the image plane, the ray that stands for the middle. */ from: readonly [number, number]; heightM: number; eye: V3; axes: readonly [V3, V3, V3];
-}
-/** `eye`, `axes` (right, down, back): on the sheet's axes. `a`, `b`: tangents of half the picture. Null where the sheet is not before the eye. */
-export function sheetView(eye: V3, axes: readonly [V3, V3, V3], a: number, b: number, { half, middle }: Pick<Ladder, 'half' | 'middle'>): SheetView | null {
-  const [R, D, B] = axes, h = eye[2], ray = (x: number, y: number): V3 => [R[0] * x + D[0] * y - B[0], R[1] * x + D[1] * y - B[1], R[2] * x + D[2] * y - B[2]], hits = (r: V3) => h * r[2] < 0;
-  if (!h) return null;
-  let from: [number, number] = [0, 0], m = ray(0, 0); const at = (r: V3) => [eye[0] - h * r[0] / r[2], eye[1] - h * r[1] / r[2]] as const, inside = (p: readonly [number, number]) => Math.abs(p[0] - middle[0]) < 1.5 * half[0] && Math.abs(p[1] - middle[1]) < 1.5 * half[1];
-  if (!hits(m) || !inside(at(m))) {
-    // The middle of the picture misses it: the ray to the sheet's own middle stands in.
-    const v = [0, 1, 2].map(i => -(axes[i]![0] * (eye[0] - middle[0]) + axes[i]![1] * (eye[1] - middle[1]) + axes[i]![2] * eye[2]));
-    if (!(v[2]! < 0)) return null;
-    from = [-v[0]! / v[2]!, -v[1]! / v[2]!]; m = ray(...from);
-    if (!hits(m)) return null;
-  }
-  const [x, y] = at(m), step = (q: V3) => [-h * (q[0] * m[2] - m[0] * q[2]) / m[2], -h * (q[1] * m[2] - m[1] * q[2]) / m[2]] as const, u = step(R), v = step(D), place = (px: number, py: number): [number, number] | null => { const p = px - from[0], q = py - from[1], z = m[2] + R[2] * p + D[2] * q; return z * m[2] > 1e-6 * m[2] * m[2] ? [(u[0] * p + v[0] * q) / z, (u[1] * p + v[1] * q) / z] : null; };
-  // Past the sheet's edge nothing is asked of a page.
-  const reach = 1.05 * Math.hypot(half[0], half[1]) + Math.hypot(x - middle[0], y - middle[1]), corners = [[-a, -b], [a, -b], [a, b], [-a, b]].map(([p, q]) => { const c = place(p!, q!), l = c ? Math.hypot(...c) : Infinity; if (c && l <= reach) return c; const r = ray(p!, q!), flat = Math.hypot(r[0], r[1]) || 1; return c ? [c[0] * reach / l, c[1] * reach / l] as [number, number] : [r[0] / flat * reach, r[1] / flat * reach] as [number, number]; });
-  const field = 2 * a * Math.hypot(...step(R)) / Math.abs(m[2]), S = field;
-  return { look: { x, y, corners, field }, plane: [m[2], R[2], D[2]], move: [u[0] / S, u[1] / S, v[0] / S, v[1] / S], from, heightM: Math.abs(h), eye, axes };
-}
-
-/** The lights a screen makes its colours of, by their dominant wavelengths, um: the pages were made to be looked at on one. */
-/** A screen's red, green and blue as CIE XYZ (IEC 61966-2-1). */
-const XYZ = [[0.4124, 0.3576, 0.1805], [0.2126, 0.7152, 0.0722], [0.0193, 0.1192, 0.9505]] as const;
-const SCREEN = [0.6114, 0.5491, 0.4643] as const, LAM = [0.61, 0.55, 0.465] as const;
-/**
- * What each band gets from a page's red, green and blue, white giving 1. Bands may overlap, as the eye's cones do: a page is then three lines of light, each as strong as makes the three
- * together white to every band, so that the camera finds the page's own colour again. Where the lines cannot do that (infrared, radio, one narrow band) a band goes by the nearest of the makers' three wavelengths.
- */
-export function pageBands(bands: Bands): number[][] {
-  // The eye's cones come to the body pass as one wavelength each. What a cone gets of a screen's red, green and blue is known, and nothing of the page's colour is lost.
-  if (bands.channels.every((c, i) => c.length === 1 && Math.abs(c[0]![0] - EYE_WAVELENGTHS_UM[i]!) < 1e-4)) return CONES.map(r => { const v = [0, 1, 2].map(p => r[0]! * XYZ[0]![p]! + r[1]! * XYZ[1]![p]! + r[2]! * XYZ[2]![p]!), all = v[0]! + v[1]! + v[2]!; return v.map(x => x / all); });
-  const near = bands.channels.map(c => { const all = c.reduce((a, [, x]) => a + x, 0) || 1; return c.reduce((a, [um, x]) => {
-    const l = um / (1 + bands.z), [r, g, b] = LAM, q = l >= r ? [1, 0, 0] : l <= b ? [0, 0, 1] : l > g ? [(l - g) / (r - g), (r - l) / (r - g), 0] : [0, (l - b) / (g - b), (g - l) / (g - b)];
-    return a.map((v, i) => v + x / all * q[i]!);
-  }, [0, 0, 0]); });
-  // How much of a line a band takes: its weights as a curve over wavelength.
-  const curve = bands.channels.map(c => { const all = c.reduce((a, [, x]) => a + x, 0) || 1, wide = Math.max(0.02, ...c.slice(1).map(([um], i) => Math.abs(um - c[i]![0]) / (1 + bands.z))); return SCREEN.map(l => c.reduce((a, [um, x]) => a + x / all * Math.max(0, 1 - Math.abs(um / (1 + bands.z) - l) / wide), 0)); });
-  const det = (m: readonly (readonly number[])[]) => m[0]![0]! * (m[1]![1]! * m[2]![2]! - m[1]![2]! * m[2]![1]!) - m[0]![1]! * (m[1]![0]! * m[2]![2]! - m[1]![2]! * m[2]![0]!) + m[0]![2]! * (m[1]![0]! * m[2]![1]! - m[1]![1]! * m[2]![0]!), D = det(curve), top = Math.max(...curve.flat());
-  if (!(Math.abs(D) > 1e-4 * top ** 3)) return near;
-  const power = [0, 1, 2].map(p => det(curve.map(r => r.map((v, i) => i === p ? 1 : v))) / D);
-  return power.every(x => x > 0) ? curve.map(r => r.map((v, p) => v * power[p]!)) : near;
-}
 
 interface Held { page: Page; tone: Float32Array; slot: number; came: number; used: number }
 /** What the shader is told of the pages of one picture, and what is lacking for it. */

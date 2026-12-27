@@ -13,6 +13,8 @@ import type { Pigment } from '../../../core/pigment';
 import type { Water } from './water';
 import type { Air } from '../../../engine/body/air';
 import type { Land } from '../land/relief';
+import type { StandJob, Sun, Ground } from '../../../engine/body/standing';
+import type { V3 } from '../../../core/sunlight';
 
 /** Shares by number of molecules; what is missing to 1 is nitrogen. Water vapour is not counted: the weather gives it. */
 export interface Planet {
@@ -122,3 +124,8 @@ export const WORLDS = {
   giant: { seed: 7, gravity: 10.44, age: 4.5, water: 0, warmth: 95, pressure: 1e5, gases: { h2: 0.86, he: 0.136, ch4: 0.003 }, haze: 0, hazeKind: 'tar', day: 38362, tilt: 0.466, lean: 1.12, giant: true, like: 'saturn' },
 } as const satisfies Record<string, Planet>;
 export type WorldName = keyof typeof WORLDS;
+
+export function sunsOf(job: Pick<StandJob<Land>, 'ways' | 'lights' | 'dayS'>): (t: number) => Sun[] {
+  return t => job.ways.map((w, k) => { const x = Math.min(Math.max(t / job.dayS, 0), 1) * (w.length - 1) || 0, i = Math.min(Math.floor(x), Math.max(w.length - 2, 0)), a = w[i]!, b = w[Math.min(i + 1, w.length - 1)]!, v = [0, 1, 2].map(c => a[c]! + (b[c]! - a[c]!) * (x - i)), l = Math.hypot(...v); return { way: v.map(c => c / l) as V3, light: job.lights[k]! }; });
+}
+export const dry = (land: Land, height: Ground['height']): Ground['height'] => land.planet && wet(land.planet) ? (d, cellM) => Math.max(0, height(d, cellM)) : height;

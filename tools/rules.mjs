@@ -15,6 +15,7 @@ import { trackedFiles } from './tracked.mjs';
 import { writeCounts, writeRules } from './lists.mjs';
 import { searchedTexts } from './comments.mjs';
 import { treeOf } from './parsed.mjs';
+import { listOld, oldImports, shrinkOld } from './old-engine.mjs';
 import { triageRules } from './rules-triage.mjs';
 import { STUFF_SAYS, stuffPlaces } from './stuffs.mjs';
 import { SUFFIX_SAYS, suffixPlaces } from './suffixes.mjs';
@@ -52,6 +53,7 @@ const kindOf = file => file.startsWith('src/kinds/') && file.split('/').length >
 
 /** What each rule says to whoever breaks it. */
 export const SAYS = {
+  'old-engine': 'A file that stays imports one of the old engine, which is being taken out. Move the shared record or calculation to its owner and pass old page actions in from the caller.',
   layer: `Each folder of src imports only from those before it: ${LAYERS.map(l => l.filter(n => !n.includes('.')).join(' ')).join(', ')}. Hand the value in, or move the shared part down.`,
   place: 'This folder is not part of the layout. Put the file into one of the folders AGENTS.md names.',
   kinds: 'A kind imports no other kind. Move what both need into src/engine or a folder of its own beside the kinds.',
@@ -177,6 +179,8 @@ export function worldOfKinds(files) { return bareImports(files, imports, resolve
 
 const SYSTEMS = LAYERS.findIndex(l => l.includes('session'));
 
+export { oldImports, oldSources } from './old-engine.mjs';
+
 export function places(files, bare = barePage(files), tables = files) {
   const out = [], near = f => f.split('/').slice(-2).join('/');
   for (const [file, text] of files) {
@@ -200,7 +204,7 @@ export function places(files, bare = barePage(files), tables = files) {
       if (rule === 'chance' || rule === 'frame' || rule === 'timer' || !page) put(rule, node, what);
     }
   }
-  return out.concat(suffixPlaces(files, resolved), failurePlaces(files), stuffPlaces(files), plugPlaces(tables, imports, resolved), bare.violations, worldOfKinds(files).violations);
+  return out.concat(oldImports(files), suffixPlaces(files, resolved), failurePlaces(files), stuffPlaces(files), plugPlaces(tables, imports, resolved), bare.violations, worldOfKinds(files).violations);
 }
 
 /** New places, and entries of the list that no place answers to any more. */
@@ -217,10 +221,15 @@ export function hiddenSources(root) {
 
 export function read(root) {
   const files = new Map();
-  const entry = join(root, 'bare.html');
-  if (existsSync(entry)) files.set('bare.html', readFileSync(entry, 'utf8'));
+  const entry = join(root, 'index.html');
+  if (existsSync(entry)) files.set('index.html', readFileSync(entry, 'utf8'));
   for (const d of readdirSync(join(root, 'src'), { recursive: true, withFileTypes: true })) {
-    if (!d.isFile() || !/\.(ts|wgsl|json|txt|rs)$/.test(d.name)) continue;
+    if (!d.isFile()) continue;
+    if (/\.(bin|flow|r16f)$/.test(d.name)) {
+      files.set(relative(root, join(d.parentPath, d.name)).split(sep).join('/'), '');
+      continue;
+    }
+    if (!/\.(ts|mjs|mts|wgsl|json|txt|rs)$/.test(d.name)) continue;
     const path = join(d.parentPath, d.name); files.set(relative(root, path).split(sep).join('/'), readFileSync(path, 'utf8'));
   }
   return files;
@@ -229,6 +238,11 @@ export function read(root) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..'), path = join(root, 'tools/rules.json'), less = process.argv.includes('--less');
   const files = read(root), bare = barePage(files);
+  if (process.argv[2] === '--old-engine') {
+    const missing = listOld(files, readFileSync(process.argv[3], 'utf8'));
+    if (missing.length) console.error('Restore the missing sources or cut the imports from kept code before listing them.', missing);
+    process.exit(missing.length ? 1 : 0);
+  }
   const tree = trackedFiles(root), found = [...places(files, bare, new Map([...files, ...TABLES.map(t => [t, readFileSync(join(root, t), 'utf8')])])), ...openSwitches(programOf(root), root), ...privatePlaces(tree), ...commandPlaces(tree), ...stopwatchPlaces(tree)], entry = ({ rule, key }) => ({ rule, key });
   const write = l => writeFileSync(path, writeRules(l));
   if (process.argv.includes('--list')) {
@@ -254,7 +268,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const list = JSON.parse(readFileSync(path, 'utf8')), { fresh, mended } = against(list, found);
   if (process.argv.includes('--add')) { write(list.concat(fresh.filter(f => process.argv.includes(f.rule)).map(entry))); process.exit(0); }
   const slim = list.filter(l => !mended.includes(l));
-  if (less) write(slim);
+  if (less) { write(slim); shrinkOld(files); }
   for (const f of fresh) console.error(`${f.file}:${f.line}: ${f.what}. ${SAYS[f.rule]}`);
   if (!less) for (const m of mended) console.error(`Mended, take it off the list with npm run rules -- --less: ${m.rule}, ${m.key}`);
   console.log(`${found.length} places, ${less ? slim.length : list.length} on the list, ${fresh.length} new`);

@@ -15,7 +15,7 @@ import { LIST, listed } from '../../../src/ui/listed';
 import { NAMED, namedPlace } from '../../../src/ui/by-name';
 import { JETS, PLACES } from '../../../src/ui/places';
 import { NEBULAE, REGIONS } from '../../../src/engine/study/scenes';
-import { GALAXY_TO_ATOM, SMALL_SCENES } from '../../../src/kinds/small/scenes';
+import { GALAXY_TO_ATOM, SMALL_SCENES } from '../../../src/kinds/small/scene-list';
 
 /** Nebulae, and things of the small world with the flight to them. */
 const MORE = [...NEBULAE, ...REGIONS, ...SMALL_SCENES, { id: GALAXY_TO_ATOM }].map(x => x.id);

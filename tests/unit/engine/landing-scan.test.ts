@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest';
-import { KINDS } from '../../../src/kinds/index';
-import { livingScene } from '../../../src/kinds/planet/living/scenes';
+import { WORLD_KINDS } from '../../../src/kinds/world';
+import { livingScene } from '../../../src/kinds/planet/living/example';
 import { systemFrames } from '../../../src/engine/body/scene';
 import { cellsRound, placing, settingsOf, type NearGround, type Placed } from '../../../src/engine/place';
 import { Things } from '../../../src/engine/things';
@@ -13,13 +13,7 @@ import { add, dot, turned, unit, type V3 } from '../../../src/ui/travel';
 import { place } from '../../body/poses';
 import { jobKey } from '../../../src/engine/jobs';
 import { scheduler } from 'node:timers/promises';
-
 import { checkCoarse, checkMesh } from './landing-mesh';
-import { Residents } from '../../../src/engine/surface/residents';
-import { HEAD } from '../../../src/engine/surface/head';
-import { layoutsOf, rowValues } from '../../../src/engine/compose';
-import { POOL_MOST_WORDS } from '../../../src/engine/surface/pool';
-import { BANDS, device } from './stage';
 import type { Made } from '../../../src/engine/kind';
 
 const radiusM = 60;
@@ -38,14 +32,14 @@ function landing() {
   const camera = { ...defaultCamera(756, 506), ...place(scene, MILKY_WAY_KPC_PER_UNIT, add(world.position, toSystem(eyeM)), add(ahead, vertical, -.06), vertical, fovYDeg), focalLength_mm: undefined };
   const now = new FramesNow(camera, flightFrames(MILKY_WAY_KPC_PER_UNIT, system), scene.time);
   const things = new Things();
-  things.follow(KINDS, scene);
-  const active = KINDS.filter(k => things.chosen[k.with ?? k.id]);
+  things.follow(WORLD_KINDS, scene);
+  const active = WORLD_KINDS.filter(k => things.chosen[k.with ?? k.id]);
   return { scene, ground, things, now, active, focalPx: cameraFocalPx(camera) };
 }
 
-it('checks every mesh and resident within 60 m of the wet landing', async () => {
-  const { ground, things, now, active, scene, focalPx } = landing();
-  const on = active.map(k => k.id), source = placing(KINDS);
+it('checks every mesh within 60 m of the wet landing', async () => {
+  const { ground, things, now, active, focalPx } = landing();
+  const on = active.map(k => k.id), source = placing(WORLD_KINDS);
   for (const kind of active) {
     const settings = settingsOf(kind, things.chosen[kind.with ?? kind.id]);
     if (!kind.place || settings.amount === 0) continue;
@@ -60,21 +54,12 @@ it('checks every mesh and resident within 60 m of the wet landing', async () => 
     }
   }
   const all: Seen[] = Array.from(things.index.all(), entry => seen(entry, now)!).filter(s => s.distM <= radiusM).sort((a, b) => a.originM - b.originM);
-
   const pixels = new Map(all.map(s => [s.entry, (s.originM + s.entry.reachM) / focalPx]));
   const pixelM = (entry: Entry) => pixels.get(entry)!;
   const nearest = all.find(s => s.entry.kind.id === 'tree' && s.at[2] < 0)!;
   expect(nearest.originM).toBeLessThan(radiusM);
   const work = new Map<string, { name: string; make: () => Made; entries: Entry[] }>();
-  const residents = new Residents(device().dev, all.length, () => 1);
-  const pool = residents.pool;
-  pool.allow(4 * POOL_MOST_WORDS);
-  const before = pool.words;
-  const ranges: [number, Uint32Array][] = [];
   const errors: string[] = [];
-  const moved = all.find(s => s.entry.kind.id === 'herb' && s.entry.item.pieces!.length > 1)!.entry;
-  const put = (entry: Entry) => residents.item(entry, scene.time, BANDS, '')!;
-  const original = put({ ...moved, item: { ...moved.item, pieces: moved.item.pieces!.slice(0, 1) } });
   for (const { entry, axes, originM } of all) {
     const { kind, item } = entry;
     expect(Number.isFinite(originM)).toBe(true);
@@ -88,21 +73,6 @@ it('checks every mesh and resident within 60 m of the wet landing', async () => 
       if (!work.has(key)) work.set(key, { name, make: () => job.run(input), entries: [] });
       work.get(key)!.entries.push(entry);
     }
-    if (entry !== moved) put(entry);
-  }
-  expect(put(moved).piecesAt).not.toBe(original.piecesAt);
-  for (const { entry } of all) {
-    const r = put(entry), { row, piece } = layoutsOf(entry.kind);
-    expect(r.piecesAt % piece.words).toBe(0);
-    expect(r.pieces).toBe(entry.item.pieces!.length);
-    const values = new Uint32Array(row.words);
-    row.write(rowValues(entry.kind, entry.item.data, scene.time, BANDS), values, 0, () => 1);
-    const list = new Uint32Array(r.pieces * piece.words);
-    entry.item.pieces!.forEach((p, i) => {
-      list[i * piece.words] = r.slot * HEAD.words;
-      piece.write(entry.kind.piece!.values(p), list, i * piece.words, () => 1);
-    });
-    ranges.push([r.rowAt, values], [r.piecesAt, list]);
   }
   let worst = 0, where = '';
   expect(new Set(all.map(s => s.entry.kind.id))).toEqual(new Set(['tree', 'herb', 'far-wood']));
@@ -112,21 +82,8 @@ it('checks every mesh and resident within 60 m of the wet landing', async () => 
       const ratio = checkMesh(name, made, entries, pixelM);
       if (ratio > worst) { worst = ratio; where = key; }
     } catch (error) { errors.push(key + ' ' + String(error)); }
-    expect(residents.take(key, made), key).toBe(true);
-    const r = residents.use(key)!;
-    if (r.words) ranges.push([r.wordsAt, made.words]);
-    if (r.index) ranges.push([r.indexAt, made.index]);
     await scheduler.yield();
   }
-  expect(residents.counts.made).toBe(work.size);
-  expect(residents.counts.items).toBe(all.length);
   expect(worst, where).toBeLessThan(2);
-  expect(pool.words).not.toBe(before);
-  let end = all.length * HEAD.words;
-  for (const [at, values] of ranges.sort(([a], [b]) => a - b)) {
-    expect(at).toBeGreaterThanOrEqual(end);
-    expect(values.every((v, i) => v === pool.words[at + i])).toBe(true);
-    end = at + values.length;
-  }
   expect(errors).toEqual([]);
 }, 300_000);

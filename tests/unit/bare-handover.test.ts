@@ -1,7 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { defaultCamera } from '../../src/core/camera';
 import { BareSelection } from '../../src/session/bare/selection';
-import { DEBUG, PRESETS } from '../../src/engine/config';
+import { DEBUG } from '../../src/engine/config/debug-overlay';
+import { PRESETS } from '../../src/makers/galaxy/galaxy-presets';
 import { FlatHost } from '../../src/engine/flat';
 import type { GpuContext } from '../../src/engine/gpu/context';
 import { Hosts, type FlatFrame } from '../../src/engine/hosts';

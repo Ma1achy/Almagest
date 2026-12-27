@@ -1,6 +1,6 @@
 // #import ../../light/sky/sky-and-lensing.wgsl
 // #import ./field-tiles.wgsl
-// #import ../../volume/shaders/dust-knots.wgsl
+// #import ../../volume/shaders/dust-depths.wgsl
 
 // The display frame's scene in one pass: the tiled deep field and the
 // linear scene radiance, written straight into the telescope's input plane

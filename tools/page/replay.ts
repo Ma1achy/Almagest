@@ -1,4 +1,5 @@
-import { difference, type Picture } from '../../src/app/measure/picture';
+import { difference } from '../../src/app/measure/picture';
+import type { Picture } from '../../src/app/measure/picture-data';
 import { Runner, type Driven } from '../../src/app/measure/runner';
 import { WORLD } from '../../src/names/place';
 import { NO_FLY_INPUT } from '../../src/session/renderer-session';

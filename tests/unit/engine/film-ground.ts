@@ -6,7 +6,7 @@ import { livingPlanet } from '../../../src/kinds/planet/living/of-body';
 import { landOf } from '../../../src/kinds/planet/living/record';
 import { A, lapse, readAt } from '../../../src/kinds/planet/living/globe';
 import { mapNote } from '../../../src/kinds/planet/living/relief';
-import { tree } from '../../../src/kinds/tree';
+import { tree } from '../../../src/kinds/tree/world';
 import { treeTally } from '../../../src/kinds/tree/sown';
 import { growthOf } from '../../../src/makers/flora/sites/grown';
 import { atOnce } from '../../../src/makers/galaxy/slices';

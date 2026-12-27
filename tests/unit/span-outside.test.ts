@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { GAMER_LACUNARITY, gamerResolve } from '../../src/makers/galaxy/physics/dust/gamer';
-import { spheroidFit } from '../../src/engine/volume/stellar-volume';
+import { spheroidFit } from '../../src/makers/galaxy/subsystems/stellar-pattern';
 import { fineTransport, type Bands } from '../harness/fine-transport';
 
 const phi1 = (x: number) => (x < 1e-3 ? 1 - x * (0.5 - x * (1 / 6 - x / 24)) : -Math.expm1(-x) / x);

@@ -1,6 +1,6 @@
 // Pipe stdout to arm-mask.json alongside morphology.py's scene readbacks.
 // Use the same kinematic arm definition as ism-continuity.test.ts.
-import { PRESETS } from '../../src/engine/config';
+import { PRESETS } from '../../src/makers/galaxy/galaxy-presets';
 import {
   buildGalaxyStructureContext, evalSpiralKinematics, spiralArmAngleAtR,
 } from '../../src/makers/galaxy/subsystems/galaxy-field';

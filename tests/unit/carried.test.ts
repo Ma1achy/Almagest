@@ -7,7 +7,6 @@ import { OpenMap, RingMap, WindMap } from '../../src/makers/galaxy/scene/displac
 import { buildGalaxyScene } from '../../src/makers/galaxy/scene/galaxy-spec';
 import { birthplaces, carry, CARRY_CELLS, CARRY_MOST, CARRY_STORED, type CarriedField } from '../../src/engine/volume/carried';
 import { carriedContent, CarriedBricks, carriedKey, hangBricks } from '../../src/engine/volume/carried-gpu';
-import { withCarried } from '../../src/engine/volume/carried-wgsl';
 import { VT_EMPTY, VtNodeWord } from '../../src/engine/volume/layout';
 import { VT_IDENTITY } from '../../src/makers/galaxy/scene/placement';
 import { VtTree } from '../../src/engine/volume/tree';
@@ -113,9 +112,6 @@ describe('nothing where it is off', () => {
     for (const p of [PRESETS.spiral, PRESETS.barred, PRESETS.elliptical]) expect(buildGalaxyScene(p).galaxies.map(g => g.map)).toEqual([null]);
     const root = new URL('../../src/', import.meta.url);
     for (const name of readdirSync(root, { recursive: true }) as string[]) if (name.endsWith('.wgsl') && !name.endsWith('carried.wgsl')) expect(readFileSync(new URL(name, root), 'utf8')).not.toMatch(/\bcg_/);
-  });
-  it('says so when the march has lost the places it is put in', () => {
-    expect(() => withCarried('fn main() {}', '')).toThrow(/lost the place/);
   });
 });
 

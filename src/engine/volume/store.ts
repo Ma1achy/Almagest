@@ -4,7 +4,7 @@
  */
 import { VtFill } from './fill';
 import { vtFillData } from './fill-tables';
-import type { VtGasMaps } from './gas';
+import type { GasMaps } from './gas-maps.gpu';
 import { VtPool, type VtPoolBudget } from './pool';
 import { VtResidency } from './residency';
 import { MAX_SYSTEMS, type VtBuilt, type VtRooted, type VtScene } from './scene';
@@ -14,7 +14,7 @@ export class VtStore {
   readonly pool: VtPool;
   readonly fill: VtFill;
   /** The gas maps of the galaxies shown. Those of a coming scene are made beside them, so at most both are held. */
-  gas: VtGasMaps | null = null;
+  gas: GasMaps | null = null;
   /** What the filling of bricks reads of each galaxy (vtFillData), with places for MAX_SYSTEMS. Written when a scene is shown. */
   readonly fillData: GPUBuffer;
   constructor(device: GPUDevice, budget: VtPoolBudget) {

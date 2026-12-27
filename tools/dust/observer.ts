@@ -1,5 +1,5 @@
 import { solarCamera } from './dust-metrics';
-import { PRESETS } from '../../src/engine/config';
+import { PRESETS } from '../../src/makers/galaxy/galaxy-presets';
 import { USE_GAS_FIELD } from '../../src/makers/galaxy/physics/galaxy-model';
 import { galaxyScale } from '../../src/makers/galaxy/scene/units';
 

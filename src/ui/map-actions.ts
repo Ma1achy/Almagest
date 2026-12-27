@@ -3,7 +3,8 @@ import { placeOf, toward } from '../kinds/planet/maps/flat';
 import { bodyOf } from '../universe/systems/record';
 import { ofGas } from './facts';
 import type { Digicam } from './digicam';
-import type { Engine, MapPick } from './engine';
+import type { PageEngine as Engine } from './page-engine';
+import type { MapPick } from './map-targets';
 import { add, unit, type V3 } from './travel';
 
 export interface LandingSpot { latDeg: number; lonDeg: number; heightM?: number }

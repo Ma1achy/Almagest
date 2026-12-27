@@ -2,7 +2,9 @@
 import {readFileSync,writeFileSync,readdirSync,mkdirSync} from 'node:fs';
 import {gzipSync} from 'node:zlib';
 import {join} from 'node:path';
-import {REGISTERED_BANDS, PHYSICAL_CAMERA_PRESETS as cameras, SURVEY_PRESETS} from '../src/engine/config.ts';
+import { REGISTERED_BANDS } from '../src/makers/galaxy/bands.gen.ts';
+import { PHYSICAL_CAMERA_PRESETS as cameras } from '../src/engine/config/physical-cameras.gen.ts';
+import { SURVEY_PRESETS } from '../src/makers/galaxy/survey-presets.gen.ts';
 import {check,compareNative,miriDrift,missingResponses,opticalFailures} from '../tests/psf/compare.ts';
 
 const [, , input, out] = process.argv;

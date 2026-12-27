@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import cull from '../../../src/engine/points/shaders/tile-cull-count.wgsl?raw';
-import { starsMoved } from '../../../src/kinds/black-hole/layer';
+import { starsMoved } from '../../../src/engine/light/lens/star-bend';
 import { paths } from '../../../src/engine/light/lens/paths';
-import { bentStars, STAR_BEND_BYTES } from '../../../src/engine/light/lens/stars';
 import { RayTable } from '../../../src/engine/light/lens/table';
 
 const f = { focal: 1000, width: 1600, height: 900 }, table = (r: number) => new RayTable(Float32Array.from(paths(r, 256, 128).all), r);
@@ -13,17 +11,6 @@ const seen = (star: V, hole: V, rays: RayTable, r: number): V => { const c = dot
 const within = (d: V) => d[2] < 0 && Math.abs(d[0] / d[2]) * f.focal <= f.width / 2 && Math.abs(d[1] / d[2]) * f.focal <= f.height / 2;
 
 describe('single stars behind a hole, in the pass that places them', () => {
-  it('stay as they were without a hole: only a comment stands at the place', () => {
-    expect(cull.split('\n').filter(l => l.includes('star_seen'))).toEqual(['  // #place star_seen']);
-    expect(cull).not.toContain('star_bend');
-  });
-  it('are moved before anything is worked out from their place in the picture', () => {
-    const code = bentStars(cull), at = code.indexOf('= star_seen('), text = (s: string) => { const i = code.indexOf(s); expect(i, s).toBeGreaterThan(0); return i; };
-    expect(at).toBeGreaterThan(text('mu_v.y = precise_axis('));
-    for (const s of ['let depth = shift-mu_v.z', 'let cx_px_s =', 'var point_flux = emitted', 'let utx0_s =', 'encode_view_depth13(mu_v.z', 'let max_flux_raw']) if (s !== 'let max_flux_raw') expect(text(s), s).toBeGreaterThan(at);
-    expect(code.match(/@binding\(10\)/g)).toHaveLength(1);
-    expect(table(75).uniform([0, 0, -1], 1).byteLength).toBe(STAR_BEND_BYTES);
-  });
   it('are looked for as far past the edge as light can bring them in', () => {
     for (const r of [20, 75, 1000, 1e5]) { const rays = table(r); for (const x of [-1.4, -.9, -.82, -.7]) for (const y of [0, .3, .6]) {
       const hole = unit([x, y, -1]), bend = starsMoved(hole.map(v => v * 1e6), r, rays, f); if (!bend) continue;

@@ -1,5 +1,5 @@
 import { selectedView } from '../engine/view-choice';
-import type { Engine } from './engine';
+import type { PageEngine as Engine } from './page-engine';
 
 export function answerPlace(e: Engine) {
   const s=e.session, where=e.whereabouts();

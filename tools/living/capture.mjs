@@ -3,7 +3,7 @@
 //   sun? (degrees of the sun over the horizon at the place below the eye) with north? (degrees towards the pole), or place? [longitude, latitude] on the ground, height (km over the ground there, or over the sea),
 //   or old? (a picture of tests/giants/old-camera.ts: its own scene and camera, nothing else asked),
 //   or scene (the id of a scene with its own camera: kinds/planet/living/scenes.ts systemOf) instead of world,
-//   or small (a scene of the small world: kinds/small/scenes.ts) with field? (m across), off? (the middle moved aside, in widths) and bare? (its world a plain ball: the sheet alone, much sooner),
+//   or small (a scene of the small world: kinds/small/scene-list.ts) with field? (m across), off? (the middle moved aside, in widths) and bare? (its world a plain ball: the sheet alone, much sooner),
 //   turn? (degrees from the sun's side), pitch? (degrees up from level; absent: at the ball's middle), fov?, pose? (tests/body/poses.ts, for two-suns), obs?, wait?, read? (an expression for the line printed)}.
 // WATCH=1: stays, and does jobs.json again each time it is written, on a page loaded anew; a file `stop` beside it ends that.
 // The way of tools/systems/capture.mjs (cloud/port-systems): one page for all jobs; the galaxy's long shaders get empty bodies unless WHOLE=1, so the sky has stars but no glow.
@@ -64,12 +64,12 @@ try { for (let turn = 0, done = 0; !turn || process.env.WATCH === '1' && !exists
           s.setBodies(own); s.setCamera({ ...s.state().camera, ...o.place(own, k, v.eye, v.fwd, v.up, j.fov ?? v.fov), width: innerWidth, height: innerHeight, focalLength_mm: undefined }); return { scene: j.scene };
         }
         if (j.small) {
-          const m = await import('/src/kinds/small/scenes.ts'), { LADDERS } = await import('/src/kinds/small/ladder.ts'), { poseAt } = await import('/src/kinds/small/way.ts'), { flightFrames } = await import('/src/universe/scene-frames.ts');
-          const S = m.sceneOf(j.small), own = m.smallScene(S), k = u.galaxyScale(s.state().params), fov = j.fov ?? S.fov; if (j.bare) for (const x of own.spheres) { delete x.planet; delete x.land; delete x.air; } const frames = flightFrames(k, b.systemFrames(own)); globalThis.__scene = own; globalThis.__framesAt = s.renderer.gpu.frames;
-          if (!j.look) s.setInstrument({ obs: { look: 'bench' } }); s.setBodies(own); s.setCamera({ ...s.state().camera, ...m.cameraAt(poseAt(LADDERS[S.thing], j.field ?? S.field, m.halfOf(innerWidth, innerHeight, fov), j.off), m.frameOf(own, frames, own.small[0]), frames), fovYDeg: fov, width: innerWidth, height: innerHeight, focalLength_mm: undefined }); return { small: j.small, field: j.field ?? S.field };
+          const { cameraAt, halfOf } = await import('/src/kinds/small/scene-view.ts'), { frameOf } = await import('/src/kinds/small/scene-frame.ts'), { sceneOf } = await import('/src/kinds/small/scene-list.ts'), { smallScene } = await import('/src/session/small-world.ts'), { LADDERS } = await import('/src/kinds/small/ladder.ts'), { poseAt } = await import('/src/kinds/small/way.ts'), { flightFrames } = await import('/src/universe/scene-frames.ts');
+          const S = sceneOf(j.small), own = smallScene(S), k = u.galaxyScale(s.state().params), fov = j.fov ?? S.fov; if (j.bare) for (const x of own.spheres) { delete x.planet; delete x.land; delete x.air; } const frames = flightFrames(k, b.systemFrames(own)); globalThis.__scene = own; globalThis.__framesAt = s.renderer.gpu.frames;
+          if (!j.look) s.setInstrument({ obs: { look: 'bench' } }); s.setBodies(own); s.setCamera({ ...s.state().camera, ...cameraAt(poseAt(LADDERS[S.thing], j.field ?? S.field, halfOf(innerWidth, innerHeight, fov), j.off), frameOf(own, frames, own.small[0]), frames), fovYDeg: fov, width: innerWidth, height: innerHeight, focalLength_mm: undefined }); return { small: j.small, field: j.field ?? S.field };
         }
         if (!j.world) { s.setBodies(null); return null; }
-        const scene = j.world === 'two-suns' ? b.twoSuns() : l.livingScene(j.world, j.change), k = u.galaxyScale(s.state().params), sized = { width: innerWidth, height: innerHeight, focalLength_mm: undefined };
+        const scene = j.world === 'two-suns' ? b.twoSuns() : (await import('/src/kinds/planet/living/example.ts')).livingScene(j.world, j.change), k = u.galaxyScale(s.state().params), sized = { width: innerWidth, height: innerHeight, focalLength_mm: undefined };
         scene.time = c.steps(3600 * (j.hours ?? 0)); globalThis.__scene = scene;
         if (j.pose) { s.setBodies(scene); s.setCamera({ ...s.state().camera, ...o.poses(scene, k)[j.pose], ...sized }); return { pose: j.pose }; }
         // Pages and the slow map made at once, before the first frame: each frame in software costs seconds.
@@ -84,10 +84,10 @@ try { for (let turn = 0, done = 0; !turn || process.env.WATCH === '1' && !exists
         let high = 0; if (w.land && j.height < 60) high = Math.max(0, relief.groundHeight(relief.world(w.land, R), cube.finestLevel(R) - 8)(down));
         // sand: m across the picture. From that place straight down into the sand its own ground makes (kinds/small/ground.ts).
         if (j.sand) {
-          const m = await import('/src/kinds/small/scenes.ts'), { sandUnder, withSand } = await import('/src/kinds/small/ground.ts'), { ladderOf } = await import('/src/kinds/small/ladder.ts'), { poseAt } = await import('/src/kinds/small/way.ts'), { flightFrames } = await import('/src/universe/scene-frames.ts');
+          const { cameraAt, halfOf } = await import('/src/kinds/small/scene-view.ts'), { frameOf } = await import('/src/kinds/small/scene-frame.ts'), { sandUnder, withSand } = await import('/src/kinds/small/ground.ts'), { ladderOf } = await import('/src/kinds/small/ladder.ts'), { poseAt } = await import('/src/kinds/small/way.ts'), { flightFrames } = await import('/src/universe/scene-frames.ts');
           const h = relief.groundHeight(relief.world(w.land, R), cube.finestLevel(R))(down), t = sandUnder(w, down, h); if (!t) throw new Error(`no sand there, ${h} m`);
           scene.small = withSand(scene.small, t); const fov = j.fov ?? 19.3, fr = flightFrames(k, b.systemFrames(scene)); if (!j.look) s.setInstrument({ obs: { look: 'bench' } }); s.setBodies(scene);
-          s.setCamera({ ...s.state().camera, ...m.cameraAt(poseAt(ladderOf(t), j.sand, m.halfOf(innerWidth, innerHeight, fov)), m.frameOf(scene, fr, t), fr), fovYDeg: fov, ...sized }); return { sand: t.name, over: h };
+          s.setCamera({ ...s.state().camera, ...cameraAt(poseAt(ladderOf(t), j.sand, halfOf(innerWidth, innerHeight, fov)), frameOf(scene, fr, t), fr), fovYDeg: fov, ...sized }); return { sand: t.name, over: h };
         }
         const eye = add(w.position, up, R + high + j.height * 1e3);
         let look = up.map(x => -x), top = Math.abs(dot(up, pole)) > 0.95 ? side : pole;

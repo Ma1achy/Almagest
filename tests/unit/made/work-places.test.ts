@@ -5,7 +5,7 @@ import { broadAt, fullAt } from '../../../src/makers/ground/makers';
 import { livingPlace } from '../../../src/makers/flora/sites/all';
 import { WORKS, recordOf, worksMaker, worksOf } from '../../../src/makers/made/works/index';
 import { workStage } from '../../../src/makers/made/works/stage';
-import { livingSphere } from '../../../src/kinds/planet/living/scenes';
+import { livingSphere } from '../../../src/engine/body/scene';
 import { alienThings } from '../../../src/kinds/alien-things/index';
 import { oldWorks } from '../../../src/kinds/old-works/index';
 

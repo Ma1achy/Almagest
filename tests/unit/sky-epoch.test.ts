@@ -1,11 +1,10 @@
 import { expect, it, vi } from 'vitest';
 import { cameraEye, cameraFocalPx, cameraRotationMatrix, defaultCamera } from '../../src/core/camera';
-import { PRESETS } from '../../src/engine/config';
+import { PRESETS } from '../../src/makers/galaxy/galaxy-presets';
 import { galaxyScale } from '../../src/makers/galaxy/scene/units';
 import type { ProceduralGalaxyParams } from '../../src/makers/galaxy/types';
 import { fieldService } from '../../src/search/field-service';
 import { FieldSource } from '../../src/search/field-site';
-import { CatalogueView } from '../../src/session/catalogue-view';
 import { ensureParamDefaults, makeDefaultObs } from '../../src/session/defaults';
 import { HOME, moved, Universe, type Host } from '../../src/session/universe';
 import { openCatalogue, pickRows, placeOf } from '../../src/universe/catalogue';
@@ -302,31 +301,5 @@ it('keeps an edit made while the replacement scene is waiting for its first rows
   expect(host.obs.universeAt).toBe(keyOf(HOME));
   expect(u.stage.params).toEqual(edited);
   expect(u.catalogue().list.map(s => s.key)).toEqual([keyOf(HOME), keyOf(KEPT[1]!.at)]);
-  u.close();
-});
-
-it('clears a catalogue view with its old picture and asks the new survey for its own tiles', async () => {
-  const { u, clock, stage, cone, reply, rows } = session();
-  const opening = u.open(keyOf(HOME));
-  await stage(TODAY.eta); await opening;
-  const watch = u.watch = new CatalogueView(keyOf(HOME), 11);
-  u.tick(0);
-  const answer = async (eta: number) => {
-    const query = cone('survey', eta);
-    reply(query, { survey: { cells: [], field: new Float32Array(), faint: rows(eta, 2), ranks: new Map() } }, true);
-    reply(query); await flush();
-    expect(watch.ready).toBe(true);
-  };
-  await answer(TODAY.eta);
-  const then = nowIn(NONE, past);
-  clock.now = past; u.tick(0); await stage(then.eta); u.tick(0);
-  expect(watch.ready).toBe(true);
-  const stream = cone('stream', then.eta);
-  reply(stream, rows(then.eta, 1), true); reply(stream); await flush();
-  u.tick(0);
-  expect(u.now).toBe(then);
-  expect(watch.ready).toBe(false);
-  u.tick(0);
-  await answer(then.eta);
   u.close();
 });

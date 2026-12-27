@@ -3,7 +3,7 @@ import { cameraIn } from '../../core/view-axes';
 import { enterOrbitFromFly } from '../../core/camera';
 import { BareRenderer } from '../../engine/bare';
 import type { ChangeMark, GalaxyAxes, Opening } from '../../engine/bare-choice';
-import { DEBUG } from '../../engine/config';
+import { DEBUG } from '../../engine/config/debug-overlay';
 import type { ViewHost } from '../../engine/view-choice';
 import type { BitmapFont } from '../../engine/flat-scene';
 import { GpuContext } from '../../engine/gpu/context';

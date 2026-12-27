@@ -1,22 +1,25 @@
 /** What a living planet adds to the body trace (compose.ts) and the passes before it. Made with the first such planet: a scene without one holds none of this. */
 import type { CameraState, FlightFrames } from '../../../core/camera';
-import type { Bands, BodyFrame } from '../../../engine/body/frame';
+import type { Bands } from '../../../core/bands';
+import type { BodyFrame } from '../../../engine/body/body-frame';
 import type { V3 } from '../../../core/sunlight';
 import type { BodyScene, Sphere } from '../../../engine/body/scene';
 import { convert, convertVector, PC_PER_KM } from '../../../core/frames';
 import { cameraFocalPx, cameraPlace } from '../../../core/camera';
 import { seconds } from '../../../universe/clock';
 import { viewAxes } from '../../../engine/body/frame';
-import type { AirNow, PartLayer } from '../../../engine/body/parts';
+import type { AirNow, PartLayer } from '../../../engine/body/trace-part.gpu';
 import { livingPart } from './compose';
 import { LivingClouds } from './clouds';
 import { LivingWaves } from './waves';
-import { carried, WeatherLayer, type Eye } from '../../weather/layer';
+import { carried, type Eye } from '../../../engine/body/weather-view';
+import { WeatherLayer } from '../../weather/layer';
 import { onOld } from '../land/made';
 import { FILES, seenBy, sharesOf, TOP_KM, waterShares } from './old-weather';
-import { LivingStream, SIDE, WIDE_M, streamIn, type River } from './stream';
+import { LivingStream, SIDE, WIDE_M } from './stream';
+import { streamIn, type River } from './river';
 import { LivingRows, LivingStore, isAlive, type Carried } from './living';
-import { dayOf } from '../../../engine/body/warm';
+import { dayOf } from '../../../engine/body/day';
 import { wet } from './record';
 import { retire } from '../../../engine/gpu/retired';
 

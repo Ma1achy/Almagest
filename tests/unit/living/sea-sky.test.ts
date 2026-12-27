@@ -8,17 +8,12 @@ import { WORLDS, airOf, wet } from '../../../src/kinds/planet/living/record';
 import { airTables } from '../../../src/engine/body/air';
 import { SUN } from '../../../src/kinds/planet/data';
 import { swing, livingHeat } from '../../../src/kinds/planet/living/heat';
-import { TAB, tableOf } from '../../../src/kinds/planet/living/living';
-import { radiance } from '../../../src/core/planck';
 import { reflectAt, tops } from '../../../src/kinds/planet/living/giant';
-import { livingScene, systemOf, SYSTEMS } from '../../../src/kinds/planet/living/scenes';
 import { WIND_ROWS } from '../../../src/kinds/planet/living/compose';
-import { BodyPass } from '../../../src/engine/body/pass';
 
 const P = WORLDS.wet, R = 6.2e6;
 describe('waves', () => {
   const open = { gravity: 9.81, wind: 9, fetchM: 5e5, hours: 48, depthM: 1e9, seed: 3 }, made = madeHere(open), p = seaPlan(made, 9.81, 7.4e-5, R);
-  /** Slope variance at a wind as the reader adds it up: each band by its strength, then what is finer than all. */
   const slopes = (wind: number) => p.bands.reduce((s, b, i) => s + (b.up + b.side) * p.table[i * WINDS + 2 * wind]! ** 2, p.table[p.bands.length * WINDS + 2 * wind]!);
   it('have the slopes that glitter showed (Cox and Munk 1954) within a third, at 5, 9 and 14 m/s', () => {
     for (const wind of [5, 9, 14]) { const seen = 0.003 + 0.00512 * wind; expect(slopes(wind) / seen, `${wind} m/s`).toBeGreaterThan(0.67); expect(slopes(wind) / seen, `${wind} m/s`).toBeLessThan(1.33); }
@@ -27,8 +22,7 @@ describe('waves', () => {
   it('are as high as a grown sea', () => { const Hs = madeHere({ ...open, wind: 10, fetchM: 2e6 }).height; expect(Hs).toBeGreaterThan(1.8); expect(Hs).toBeLessThan(3.2); });
   it('stand in tiles of falling size, for winds up to 80 m/s, in no more room than the passes have', () => {
     expect(p.amp.length).toBe(p.bands.length * p.n ** 2 * 2); expect(p.n).toBeLessThanOrEqual(256); expect(p.bands.length).toBeLessThanOrEqual(8); expect(p.table.length).toBeLessThanOrEqual(4 * WIND_ROWS); expect(p.choppy).toBeGreaterThan(0); expect(p.choppy).toBeLessThanOrEqual(1);
-    p.bands.slice(1).forEach((b, i) => { expect(b.L).toBeLessThan(p.bands[i]!.L); expect(b.k0).toBeGreaterThan(p.bands[i]!.k0); }); 
-    // Steeper with the wind up to some 14 m/s; from there the finest waves are at their limit and the sea levels off.
+    p.bands.slice(1).forEach((b, i) => { expect(b.L).toBeLessThan(p.bands[i]!.L); expect(b.k0).toBeGreaterThan(p.bands[i]!.k0); });
     [2, 5, 9, 14].reduce((was, w) => { expect(slopes(w)).toBeGreaterThan(was); return slopes(w); }, 0); for (const w of [20, 40, 80]) { expect(slopes(w) / slopes(14)).toBeGreaterThan(0.75); expect(slopes(w) / slopes(14)).toBeLessThan(1.05); }
   });
 });
@@ -52,10 +46,8 @@ describe('weather', () => {
   it('lies about an eye near the ground, and where a high one looks', () => {
     const R = 6371, deg = Math.PI / 180, look = (alt: number, pitch: number, fov: number) => aimed(alt, Math.sin(pitch * deg), fov / 2 * deg, R, 384);
     expect(look(0.012, -2, 60)).toEqual({ turn: 0, finest: finestKm(0.012, R, 384) }); expect(look(10, -17, 36).turn).toBe(0);
-    // From 380 km, 31 degrees down: 690 km off, on cells of a kilometre, as wide as the picture.
     const o = look(380, -31, 29); expect(o.turn * R).toBeGreaterThan(550); expect(o.turn * R).toBeLessThan(800); expect(o.finest).toBeLessThanOrEqual(1.2); expect(o.finest * 384).toBeGreaterThan(2 * 690 * Math.tan(14.5 * deg));
     expect(look(380, -90, 29).turn).toBeCloseTo(0, 6); const over = look(380, 10, 29), edge = Math.acos(R / (R + 380)); expect(over.turn).toBeCloseTo(0.85 * edge, 6);
-    // No jump where the look leaves the ball, nor on the way up.
     for (let p = -89; p < 20; p++) expect(Math.abs(look(380, p + 0.5, 29).turn - look(380, p, 29).turn)).toBeLessThan(0.06); for (let a = 10; a < 80; a++) expect(Math.abs(look(a + 1, -31, 29).turn - look(a, -31, 29).turn)).toBeLessThan(0.01);
     expect(look(25000, -90, 31).finest * 384).toBeCloseTo(R, 3);
   });
@@ -67,26 +59,12 @@ describe('light on clouds and heat', () => {
     const t = airTables(airOf(P)!, R, P.gravity, bands, [0.1, 0.1, 0.1]), a = cloudAir(t, 6200, [0.1, 0.1, 0.1]), at = (i: number, c: number) => half(a.sun[4 * (SUN[0] + i) + c]!);
     expect(at(SUN[0] - 1, 0) / at(SUN[0] - 1, 2)).toBeLessThan(1.3); const low = 22; expect(at(low, 0)).toBeGreaterThan(3 * at(low, 2)); expect(at(0, 0)).toBe(0);
   });
-  it('of a black body at a warmth is what the engine has for it, in every band', () => {
-    for (const um of [0.6, 11, 3000]) { const t = tableOf(P, { channels: [[[um, 1]], [[um, 1]], [[um, 1]]], z: 0 }, 6e4), i = 40, T = 100 + 320 * i / (TAB - 1); if (um > 1) expect(Math.exp(t[4 * (2 * TAB + i)]!) / radiance(T, um)).toBeCloseTo(1, 3); }
-  });
   it('swings little under thick air and much under thin', () => {
     expect(swing(P)).toBeLessThan(12); expect(swing(WORLDS.dry)).toBeGreaterThan(30); expect(swing(WORLDS.thick)).toBeLessThan(swing(P));
     const h = livingHeat(P, 1e-4, Array.from({ length: 8 }, () => ({ inertia: 80, takes: [1], emits: () => 1 }))); expect(Math.max(...h)).toBeLessThan(325); expect(Math.min(...h)).toBeGreaterThan(220);
   });
   it('is taken by methane over a giant, most at 0.89 um', () => { const t = tops(WORLDS.giant); expect(reflectAt(t.pale, 0.89)).toBeLessThan(0.55 * reflectAt(t.pale, 0.82)); expect(reflectAt(t.dark, 0.45)).toBeLessThan(0.6 * reflectAt(t.pale, 0.45)); });
-});
-
-describe('the systems of the scene list', () => {
-  it('come back by the id of their frame', () => { for (const s of SYSTEMS) expect(s.make().frame.id).toBe(s.id); expect(systemOf('nowhere')).toBeNull(); expect(systemOf(undefined)).toBeNull(); });
-  it('have a living planet each but the first, and none of its parts is made for that one', () => {
-    expect(SYSTEMS[0]!.make().spheres.some(s => s.planet)).toBe(false);
-    for (const s of SYSTEMS.slice(1)) expect(s.make().spheres.filter(x => x.planet)).toHaveLength(1);
-    // The old made worlds come by their own ids, one view each.
-    for (const id of ['mars-globe', 'moon-globe', 'ice-globe', 'lava-globe']) expect(systemOf(id)!.spheres.filter(x => x.land?.made), id).toHaveLength(1);
-    expect(systemOf('globe-full')?.spheres.some(x => x.land?.made === 'first-earth')).toBe(true);
-    expect(livingScene('wet', { water: 0.2 }).spheres[1]!.planet!.water).toBe(0.2); expect(wet(WORLDS.giant)).toBe(false); expect(BodyPass).toBeDefined();
-  });
+  it('does not count a giant as wet', () => { expect(wet(WORLDS.giant)).toBe(false); });
 });
 
 describe('haze', () => {

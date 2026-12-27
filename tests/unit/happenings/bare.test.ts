@@ -1,9 +1,9 @@
 import { UniverseChanges } from '../../../src/names/changes';
 import { expect, it, vi } from 'vitest';
 import { findPlace } from '../../../src/app/bench/places';
-import { resolveStar } from '../../../src/app/bench/resolve-star';
+import { resolveStar } from '../../../src/search/far';
 import { defaultCamera } from '../../../src/core/camera';
-import { PRESETS } from '../../../src/engine/config';
+import { PRESETS } from '../../../src/makers/galaxy/galaxy-presets';
 import type { BareSession } from '../../../src/session/bare/session';
 import { BareTravel } from '../../../src/session/bare/travel';
 import { askBare } from '../../../src/ui/bare-agent';

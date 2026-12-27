@@ -5,13 +5,13 @@
  */
 import type { Region } from './surface/cluster-levels';
 import type { SurfaceError } from './surface/measure';
-import type { Lamp } from './surface/lamps';
-import type { Mist } from './surface/mist';
-import type { Fume } from './surface/fume';
+import type { Lamp } from '../core/lamp';
+import type { Mist } from '../core/mist';
+import type { Fume } from '../core/fume';
 import type { Land } from '../kinds/planet/land/relief';
 import type { FrameKind, Vec3 } from '../core/frames';
 import type { BodyScene } from './body/scene';
-import type { Bands } from './body/frame';
+import type { Bands } from '../core/bands';
 import type { Moment } from '../universe/clock';
 import type { ChangeOf, FieldId, Fields, OwnerOf } from './fields/index';
 import type { Job } from './jobs';
@@ -20,7 +20,7 @@ import type { Joints } from './joints';
 import type { MaterialRow } from '../core/matter-types';
 import type { Solid } from './solid/bodies';
 import type { Way } from './way';
-import type { BlockValues, RowSpec } from './rows';
+import type { BlockValues, RowSpec } from '../core/row-spec';
 
 export type Quat = readonly [x: number, y: number, z: number, w: number];
 

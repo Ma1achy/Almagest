@@ -1,6 +1,6 @@
 /** The disc's core (core/, Rust) as WebAssembly: 116 kB, no imports, one thread. Same bits on every machine, since it brings its own exp and log. */
 import type { Moment as Time } from '../../universe/clock';
-import type { Bands } from '../../engine/body/frame';
+import type { Bands } from '../../core/bands';
 
 interface Exports {
   memory: WebAssembly.Memory;

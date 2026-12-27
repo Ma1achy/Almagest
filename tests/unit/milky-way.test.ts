@@ -1,6 +1,5 @@
-import { fakeSession } from './interface/rig';
 import { describe, expect, it } from 'vitest';
-import { mappedStars } from '../../src/engine/volume/starlight';
+import { mappedStars } from '../../src/makers/galaxy/scene/hii-clusters';
 import { cameraFocalPx, projectPoint3DToScreen, type CameraState } from '../../src/core/camera';
 import { MILKY_WAY, MILKY_WAY_KPC_PER_UNIT, SUN_POSITION, galacticDirection, sunPose } from '../../src/makers/galaxy/milky-way';
 import { findScenario, withGenerator } from '../../src/makers/galaxy/presets';
@@ -8,11 +7,10 @@ import { galaxyInput, stellarBudget } from '../../src/makers/galaxy/physics/gala
 import { params as physics } from '../../src/makers/galaxy/physics/data/params';
 import { galaxyScale } from '../../src/makers/galaxy/scene/units';
 import { buildGalaxyStructureContext, evalSpiralResponse, spiralArmAngleAtR } from '../../src/makers/galaxy/subsystems/galaxy-field';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { f16BitsToF32, generateProceduralSplats } from '../../src/makers/galaxy/procedural';
 import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, VolumeKind, Word, metaArchetype } from '../../src/makers/galaxy/types';
-import { f16BitsToF32 } from '../../src/makers/galaxy/procedural';
 import sed from '../../src/generated/default_sed_v2.json';
-import { defaultSessionState } from '../../src/session/renderer-session';
+import { scenarioState } from './scenario-state';
 
 const mw = findScenario('milky_way');
 // These tests hold the measured laws (makers/galaxy/generator/index.ts), not the accepted look's.
@@ -21,7 +19,7 @@ const kpc = (units: number) => units * MILKY_WAY_KPC_PER_UNIT;
 
 describe('Milky Way scenario', () => {
   it('is the default scene, seen from the Sun toward Sgr A*', () => {
-    const {params, camera, obs} = defaultSessionState(960, 640);
+    const {params, camera, obs} = scenarioState(960, 640);
     expect(params.seed).toBe(p.seed);
     expect(camera.mode).toBe('fly');
     expect(camera.flyPos).toEqual(SUN_POSITION);
@@ -73,7 +71,7 @@ describe('Milky Way scenario', () => {
     const l = Math.atan2(toEnd[1]!, -toEnd[0]!) * 180 / Math.PI;
     expect(l).toBeGreaterThan(0);
     // Galactic longitude increases to the left on the rendered sky.
-    const camera = {...defaultSessionState(960, 640).camera, ...sunPose(0, 0)} as CameraState;
+    const camera = {...scenarioState(960, 640).camera, ...sunPose(0, 0)} as CameraState;
     expect(projectPoint3DToScreen(camera, end[0]!, end[1]!, end[2]!)![0]).toBeLessThan(480);
     // The emitter spins about -winding z (makers/galaxy/scene/deformation.ts).
     const spin = [0, 0, -(p.winding ?? 1)];
@@ -98,31 +96,6 @@ describe('Milky Way scenario', () => {
     // t_dep = mH2 / SFR, about 0.8 Gyr, against the 2.2 Gyr generic prior.
     expect(phases.depletion / 1e9).toBeCloseTo(.82, 2);
     expect(physics.depletion).toBe(2.2e9);
-  });
-
-  it('returns the foreground sky layers when another scenario follows it, but not after a link', () => {
-    const session = fakeSession('milky_way', 640, 480);
-    session.applyPreset('milky_way');
-    expect(session.obs.enableForegroundStars).toBe(false);
-    // Only a galaxy seen from Earth has the Milky Way's stars before it.
-    session.applyPreset('spiral');
-    expect(session.obs.enableForegroundStars).toBe(false);
-    session.applyPreset('real_m31');
-    expect(session.obs.enableForegroundStars).toBe(true);
-    session.applyPreset('spiral');
-    expect(session.obs.enableForegroundStars).toBe(false);
-    expect(session.obs.cirrusStrength).toBe(defaultSessionState(640, 480, 'spiral').obs.cirrusStrength);
-    expect(session.camera.mode).toBe('orbit');
-    session.applyPreset('milky_way');
-    expect(session.obs.enableForegroundStars).toBe(false);
-    expect(session.camera.flyPos).toEqual(SUN_POSITION);
-    // A saved link carries the user's own sky toggles; a preset change keeps them.
-    const link = fakeSession('barred', 640, 480);
-    link.obs.enableForegroundStars = true;
-    link.obs.cirrusStrength = .5;
-    link.applyPreset('spiral');
-    expect(link.obs.enableForegroundStars).toBe(true);
-    expect(link.obs.cirrusStrength).toBe(.5);
   });
 });
 

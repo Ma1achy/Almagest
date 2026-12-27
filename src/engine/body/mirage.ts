@@ -1,7 +1,7 @@
 /** Looks through a long lens over hot ground, bent and shaken by the warm air on it (mirage.wgsl): an optional part of the trace, for a place whose state asks for it. */
 import mirageWgsl from './shaders/mirage.wgsl?raw';
 import { EFFECTS } from '../../makers/ground/effects/index';
-import type { PartLayer, TracePart } from './parts';
+import type { PartLayer, TracePart } from './trace-part.gpu';
 import type { BodyScene } from './scene';
 
 export const miragePart: TracePart = { id: 'mirage', module: mirageWgsl, at: { begin: 'd = mirage_way(d);' } };

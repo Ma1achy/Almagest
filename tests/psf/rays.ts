@@ -1,6 +1,7 @@
 import rays from './rays.json' with { type: 'json' };
 import {sample} from './measure';
-import {PHYSICAL_CAMERA_PRESETS as cameras, REGISTERED_BANDS} from '../../src/engine/config';
+import { PHYSICAL_CAMERA_PRESETS as cameras } from '../../src/engine/config/physical-cameras.gen';
+import { REGISTERED_BANDS } from '../../src/makers/galaxy/bands.gen';
 import {bandKernel} from '../../src/engine/camera/observe/psf';
 
 // Use the same radii and folded angles as the empirical fits. These faint

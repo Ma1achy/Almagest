@@ -1,7 +1,7 @@
 // Gerome (2026), algorithms 1 and 2. Use the 15 clipmap levels in
 // the principal frame of each SSP. One .8 root spans +/-4 dispersions.
 // Box integrals factor along all three axes, including the vertical.
-import { CLIPMAP_CELL, CLIPMAP_DEPTH } from '../../../engine/config';
+import { CLIPMAP_CELL, CLIPMAP_DEPTH } from '../../../universe/clipmap';
 import { erf } from '../../../core/erf';
 
 const cellPitch = CLIPMAP_CELL * 2 ** (1 - CLIPMAP_DEPTH);

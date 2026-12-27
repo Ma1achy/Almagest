@@ -1,19 +1,18 @@
+import type { Lamp } from '../../core/lamp';
 import { Places } from '../visible';
 /**
  * Small lamps of things: glowing plants, midges, windows. A kind says where its own are (`Kind.lamps`); they light the ground and all things near, a face by how it is turned to each. Of those
  * that say so the strongest few near the eye have a view of their own and throw shadows (engine/light/lamp-view.ts). Those that are far off stand together as one, where the strongest of them is. The list lies behind that of the mist (mist.ts) in the air's buffer.
  */
 import { AIR_FLOATS, MOST_LAMPS, AirRows } from '../body/air';
-import type { Bands } from '../body/frame';
+import type { Bands } from '../../core/bands';
 import { perMicron } from '../../core/planck';
 import { planckFloats, PLANCK, substanceFloats } from '../matter/table';
 import { SUBSTANCES, substance } from '../matter/substances';
 import type { V3 } from '../../core/matter-types';
 import type { Seen } from '../items';
 import { LAMP_REACH_M, LAMP_VIEWS, lookAxes, slotsOf, type LampView } from '../light/lamp-view';
-
-/** On the thing's own axes, m: place, width, and the light it sends each way as W sr-1 at 610, 550 and 465 nm on the old makers' scale, where the Sun over the Earth is 19.6 on a face turned to it. */
-export interface Lamp { p: V3; r: number; i: V3; /** Where it points, and the half angles of its bright middle and of its edge, rad; left out: it shines all round. */ cone?: { to: V3; hot: number; edge: number }; /** It sends one wavelength alone, um, and so much of it straight ahead, W sr-1; `i` then only says how strong it counts among lamps. */ line?: { um: number; watts: number }; /** Things near it throw shadows, if it is one of the strongest near the eye. Told, not guessed: a lamp that stands inside its own plant or shade would go dark. */ casts?: true }
+import { lineIn } from '../../core/lamp-line';
 export interface Group { at: [number, number, number]; r2: number; i: [number, number, number]; w: number; cone?: number; line?: Lamp['line']; /** Of the strongest in it: how much it gives, and how it would see. */ top: number; view?: () => LampView }
 const OLD_SUN = 19.6, OLD_SUN_OMEGA = 6.794e-5 * 0.959;
 /** Steps of a cone's edge, rad, 15 at most: a number with all of them would be none. */
@@ -70,18 +69,6 @@ function coloursIn(bands: Bands): number[][] {
   }
   return c;
 }
-/** What one watt at one wavelength is in a channel, over a watt a micrometre all across it. A channel without a filter of its own is told by where it is read. */
-export function lineIn(bands: Bands, c: number, um: number): number {
-  const at = um * (1 + bands.z), width = bands.widths?.[c], nodes = [...bands.channels[c]!].sort((a, b) => a[0] - b[0]);
-  if (width != null) return Math.abs(Math.log(nodes[nodes.length >> 1]![0] / at)) <= width / 2 ? 1 / (width * at) : 0;
-  if (nodes.length === 1) return Math.abs(Math.log(nodes[0]![0] / at)) <= BROAD / 2 ? 1 / (BROAD * at) : 0;
-  const dense = nodes.map(([x, w], i) => w / ((i + 1 < nodes.length ? nodes[i + 1]![0] : 2 * x - nodes[i - 1]![0]) - (i ? nodes[i - 1]![0] : 2 * x - nodes[1]![0])) * 2), last = nodes.length - 1, lap = (i: number) => (nodes[Math.min(i + 1, last)]![0] - nodes[Math.max(i - 1, 0)]![0]) / (i && i < last ? 4 : 2);
-  if (at < nodes[0]![0] - lap(0) || at > nodes[last]![0] + lap(last)) return 0;
-  const j = nodes.findIndex(n => n[0] >= at); if (j < 0) return dense[last]!; if (!j) return dense[0]!;
-  const t = (at - nodes[j - 1]![0]) / (nodes[j]![0] - nodes[j - 1]![0]); return dense[j - 1]! * (1 - t) + dense[j]! * t;
-}
-/** Width of a channel that is read in one place, ln(wavelength). */
-const BROAD = 0.25;
 /** Into the list that mist.ts `mistRows` began. */
 export function lampRows(f: Float32Array, list: readonly Group[], bands: Bands): void {
   const c = coloursIn(bands);

@@ -7,7 +7,7 @@ import { byCamera, byEye, plan, type Lamp, type NightPlan, type Sky } from '../o
 import { REGISTERED_BANDS } from '../makers/galaxy/spectra';
 import { steps } from '../universe/clock';
 import type { Digicam, Dir, Duty } from './digicam';
-import type { Engine } from './engine';
+import type { PageEngine as Engine } from './page-engine';
 import { brackets, toDots } from './over';
 import { tabRow, type Frame, type Laid } from './paint';
 import * as say from './say';

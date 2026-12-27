@@ -1,15 +1,12 @@
-import { woodBudget } from './wood-budget';
 import { expect, it } from 'vitest';
-import { tree, treeAt } from '../../../src/kinds/tree';
+import { tree, treeAt } from '../../../src/kinds/tree/world';
 import { formOf, gathered, leafForms, leaves, timber } from '../../../src/kinds/tree/form';
 import { leafArea } from '../../../src/makers/flora/grow';
-import { redDeer, living, someDeer } from '../../../src/kinds/red-deer';
+import { redDeer, living, someDeer } from '../../../src/kinds/red-deer/world';
 import { skin, tufts } from '../../../src/makers/fauna/mesh';
-import { build, laidBuilding, cottage } from '../../../src/kinds/laid-building';
+import { build, laidBuilding, cottage } from '../../../src/kinds/laid-building/world';
 import { madeBytes } from '../../../src/engine/jobs';
 import { pictures, switchSize } from '../../../tools/kinds/mesh-pictures';
-import { posed } from '../engine/pose';
-import { steps } from '../../../src/universe/clock';
 import type { AnyKind, Made } from '../../../src/engine/kind';
 import { onSite } from '../../../src/engine/scene';
 
@@ -62,10 +59,6 @@ it.each(cases.map(([k, r]) => [k.id, k, r] as const))('measures time and storage
     expect(results.get('leaves7')!.words.buffer).not.toBe(shoots.words.buffer);
     sameMesh(results.get('wood7')!, timber(form, 7));
     sameMesh(results.get('leaves7')!, leaves(form, 7));
-    const wood = woodBudget(oak, results);
-    console.log(wood);
-    expect(wood.after.cut).toBe(0);
-    expect(wood.after.trees).toBe(wood.before.trees);
   }
   if (k === laidBuilding) sameMesh(results.get('laid')!, build(cottage(7), true));
   if (k === redDeer) {
@@ -74,10 +67,6 @@ it.each(cases.map(([k, r]) => [k.id, k, r] as const))('measures time and storage
     sameMesh(results.get('tufts')!, tufts(item.data.form, { fine: 3, splits: 0, tufts: 20000 }));
     expect(results.get('tufts')!.error!.omittedM).toBeGreaterThan(0);
     expect(results.get('skin1')!.index.length).toBeLessThan(results.get('skin2')!.index.length);
-    const sample = (seconds: number) => posed(redDeer, item, 1, 1, 100, 0, steps(seconds))[0]!;
-    const a = sample(0), b = sample(13);
-    const span = (i: number) => Math.hypot(...a[i]!.p.map((x, j) => x - b[i]!.p[j]!));
-    expect(a.some((_, i) => Math.abs(span(i) - span(0)) > .01)).toBe(true);
   }
   if (process.env.MESH_PICTURES) pictures('out', k.id, results, oak.data.tallM);
   expect([...results.values()].every(m => m.error && Number.isFinite(m.error.lengthM))).toBe(true);

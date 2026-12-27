@@ -2,7 +2,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { bentScene, LENS_PLACES } from '../../../src/engine/light/lens/places';
 import { BentLayer, viewCode, type SkyStars } from '../../../src/engine/light/lens/view';
-import type { BodyFrame } from '../../../src/engine/body/frame';
+import type { BodyFrame } from '../../../src/engine/body/body-frame';
 import { fedHole } from '../../../src/engine/body/scene';
 import { skyStandIn } from '../engine/sky-stand-in';
 import type { Bent } from '../../../src/engine/light/lens/scene';

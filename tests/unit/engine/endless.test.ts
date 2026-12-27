@@ -1,6 +1,6 @@
 // Endless materials and kept tiles.
 import { describe, expect, it } from 'vitest';
-import type { Bands } from '../../../src/engine/body/frame';
+import type { Bands } from '../../../src/core/bands';
 import { matterAt } from '../../../src/engine/matter/compose';
 import { between, material } from '../../../src/engine/matter/endless';
 import { FAMILIES } from '../../../src/engine/matter/families/index';

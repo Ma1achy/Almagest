@@ -6,7 +6,7 @@
  * arch/dust-volume-noise (a6b15438, 1543e1b3: dust-bricks.ts dbCellSize,
  * dbVoxel, dbRootLevel, DB_LEVEL_BIAS) and camera-starfield.ts (keys).
  */
-import { CLIPMAP_CELL, CLIPMAP_DEPTH } from '../engine/config';
+import { CLIPMAP_CELL, CLIPMAP_DEPTH } from './clipmap';
 
 /** Interior voxels per brick side. */
 export const VT_INTERIOR = 16;

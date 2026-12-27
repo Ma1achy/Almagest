@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { ALL_SCENARIOS } from '../../src/makers/galaxy/presets';
 import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
-import { stellarPattern } from '../../src/engine/volume/stellar-volume';
+import { stellarPattern } from '../../src/makers/galaxy/subsystems/stellar-pattern';
 import { starLayerFace } from '../../src/makers/galaxy/physics/stellar-layers';
 import { NearGroups } from '../../src/makers/galaxy/subsystems/near-groups';
 

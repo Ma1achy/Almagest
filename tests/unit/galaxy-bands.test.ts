@@ -4,7 +4,7 @@ import { MARCH_WGSL as march } from '../../src/engine/volume/march-wgsl';
 import field from '../../src/engine/volume/shaders/stellar-field.wgsl?raw';
 import { compileBandLut, galaxyRedshifts, observationAt } from '../../src/makers/galaxy/spectra';
 import { VT_FRAME_ROWS, VT_SYSTEM_ROWS, VtBandRows, VtSysRow, VtSysRows } from '../../src/engine/volume/layout';
-import { LUT_FLUX } from '../../src/engine/config';
+import { LUT_FLUX } from '../../src/makers/galaxy/band-table';
 import { makeDefaultObs } from '../../src/session/defaults';
 
 const source = field + march;

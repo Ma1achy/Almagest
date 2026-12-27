@@ -3,7 +3,7 @@ import { finite3 } from '../../core/finite3';
 import type { FilmId } from '../film/device';
 import { makeDefaultObs } from '../../session/defaults';
 import { cameraEye, cameraFocalPx, cameraFrame, cameraRotationMatrix, defaultCamera, mat3ToQuat, orbitRotationMatrix, TOO_SHORT, type CameraState } from '../../core/camera';
-import { PHYSICAL_CAMERA_PRESETS } from '../config';
+import { PHYSICAL_CAMERA_PRESETS } from '../config/physical-cameras.gen';
 import { resolveCameraPresetForState } from './camera-optics';
 import { eyeNearby, galaxyScale } from '../../makers/galaxy/scene/units';
 import { luminosityDistanceMpc } from '../../universe/scene-cosmology';
