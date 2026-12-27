@@ -157,9 +157,9 @@ it('keeps the original globe and Saturn weather bytes', async () => {
   const file = Uint8Array.from(readFileSync(new URL('../../../src/kinds/planet/giants/maps/saturn.map', import.meta.url))).buffer;
   const saturn = await layMap({ file, radiusKm: 60268, steep: STEEP });
   const values = [digest(globe(WORLDS.wet, 6.2e6)), digest(saturn)];
-  // source: unsliced globe and Saturn levels before optimisation, in array order
+  // source: Saturn's levels before optimisation; the globe under the solved climate (9470169b3), which changed every map but `inland`; in array order
   expect(values).toEqual([
-    '9031c9dc47b54aaca8db11350a096ee30d6a9fd3ec5d86719aacc4bd29b1c3c7',
+    '517604298141fbc8dc1a596fcd7bbc4c6abf6f20515641d073c4bdb0be1e9f8e',
     'c971e978d087fef84ffb5d41a3908da18dcb353bd82a04322ece84b5b1680407',
   ]);
 });

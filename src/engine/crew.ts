@@ -133,7 +133,7 @@ export function workerCrew(make: () => Worker, hands = handCount()): Crew {
     spare: most => { shortHands = Math.max(1, most); },
     ahead: (source, job, estimateMs) => {
       const ms = costMs(source, job, estimateMs), at = forShort();
-      return at.some(h => load(h) + ms <= AHEAD_MS) || all.length < hands && at.filter(h => h.calls.size).length < shortHands;
+      return at.some(h => !h.calls.size || load(h) + ms <= AHEAD_MS) || all.length < hands && at.filter(h => h.calls.size).length < shortHands;
     },
     know: (topic, name, value) => {
       if (news.some(n => n.topic === topic && n.name === name)) return;

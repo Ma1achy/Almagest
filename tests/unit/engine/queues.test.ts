@@ -140,6 +140,14 @@ describe('short jobs behind long ones', () => {
     expect(sent.flat().map(c => c.data)).not.toContain(2 * each - 1); expect(sent.flat().map(c => c.data)).toContain(2 * each);
     jobs.stop();
   });
+  it('goes on handing them out where each takes longer than all that may lie ahead', async () => {
+    const { jobs, sent, reply, of } = crewed(1), all = each + 8;
+    for (let i = 0; i < all; i++) jobs.ask(short, 'patch', i, 9);
+    jobs.begin(short);
+    for (let round = 0; round < all; round++) for (const c of sent[0]!.filter(c => !told.has(c))) { told.add(c); reply[0]!(c.id, 40 * AHEAD_MS); await later(); }
+    expect(of('short')).toEqual([all]);
+    jobs.stop();
+  });
   it('hands out fewer where they take longer than their estimate', async () => {
     const { jobs, sent, reply, of } = crewed(1);
     for (let i = 0; i < each; i++) jobs.ask(short, 'patch', i, 9);

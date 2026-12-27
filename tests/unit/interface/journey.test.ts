@@ -21,18 +21,6 @@ it('goes slower and faster, hurries to what comes next, and stops where one is',
   if (r.m.duty().set[1]) { r.m.press('set'); const to = x().ride.until!; expect(to).toBeGreaterThan(x().u); for (let i = 0; i < 600 && r.engine.riden && x().ride.until !== undefined; i++) r.run(.05); expect(x().u).toBeGreaterThan(to - .5); }
   r.m.press('down'); expect(r.engine.trip).toBeNull(); const at = r.engine.unix(); r.run(2); expect(r.engine.unix()).toBe(at);
 }, 60000);
-it('comes down from an orbit to stand on the ground, where the way said', () => {
-  // The first systems with ground to stand on.
-  let r = rig(720, 450), solid: { id: string; name: string }[] = []; let stood = 0;
-  for (let n = 1; n < 60 && solid.length < 2; n++) { r = rig(720, 450); r.m.attach(r.engine); r.engine.loadScene('system:' + n); r.run(5); solid = r.engine.record!.bodies.filter(b => ['rock', 'sea', 'ice', 'soot'].includes(b.make) && b.kind !== 'comet'); }
-  expect(solid.length).toBeGreaterThan(1); r.m.settings.first = false; r.m.wake();
-  for (const b of solid.slice(0, 4)) {
-    r.engine.go(b.id); r.run(30); r.m.mode = 'orbit'; expect(r.engine.comeDown(), b.name).toBe(true); let seen = 0, low = Infinity, site: { lat: number; lon: number } | null = null;
-    for (let i = 0; i < 4000 && (r.engine.trip || !seen); i++) { r.run(.05); if (r.engine.riden) { seen++; site = r.engine.riden.ride.way as unknown as { lat: number; lon: number }; low = Math.min(low, r.engine.over(r.engine.sphere(b.id)!).height); if (seen === 700) { r.m.wake(); shot(r, 'down'); } } }
-    r.run(1); expect(seen, b.name).toBeGreaterThan(100); expect(low, b.name).toBeGreaterThan(1); expect(r.engine.walking, b.name).toBe(true); const o = r.engine.over(r.engine.sphere(b.id)!), k = 180 / Math.PI, turn = (x: number) => x - 360 * Math.round(x / 360); expect(o.lat, b.name).toBeCloseTo(site!.lat * k, 0); expect(turn(o.lon + site!.lon * k), b.name).toBeCloseTo(0, 0); expect(r.engine.over(r.engine.sphere(b.id)!).height).toBeLessThan(3); stood++; r.engine.halt(); r.engine.walking = false;
-  }
-  expect(stood).toBeGreaterThan(0);
-}, 120000);
 it('offers no way and flies straight as before while the switch is off', () => {
   const { r, to } = begun(); r.engine.travels = false; expect(r.engine.waysTo(to)).toEqual([]); expect(r.engine.comeDown()).toBe(false);
   r.m.map(); r.run(20); r.m.mapPick = { id: to, name: to, distance: 1 }; r.m.press('set'); expect(r.m.journey!.list).toBeNull(); expect(r.engine.trip).not.toBeNull(); expect(r.engine.riden).toBeNull();

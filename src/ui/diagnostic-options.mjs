@@ -38,7 +38,7 @@ export function validateDiagnostics(name,args,flags,usage) {
     usage('Use compare --a live --b local [--verb "doctor system:42"]');
   if (flags.previous && !flags.describe) usage('Use --previous with --describe');
   if (flags.page && flags.page !== true) {
-    if (flags.session || flags.on && flags.on !== 'soft' || flags.march) usage('Use --page with --on soft when starting a page');
-    flags.on = 'soft';
+    if (flags.session || flags.on === 'twin' || flags.march) usage('Use --page with --on soft, chip or screen when starting a page');
+    flags.on ??= 'soft';
   }
 }
