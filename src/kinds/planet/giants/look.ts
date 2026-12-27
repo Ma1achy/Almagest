@@ -1,17 +1,17 @@
 /** Which of the known giants a planet is like, and what that says of its shape, its air and its light, for all that asks: its own picture (store.ts) and its rings. */
 import type { Reason } from '../../../engine/jobs';
-import { work } from '../../../engine/work';
-import type { Bands } from '../../../core/bands';
-import type { V3 } from '../../../core/sunlight';
-import { reflectAt, tops } from '../living/giant';
+import { work } from '../../../engine/jobs/index';
+import type { Bands } from '../../../core/light/bands';
+import type { V3 } from '../../../core/light/sunlight';
+import { reflectAt, tops } from '../living/giants/model';
 import type { Planet } from '../living/record';
 import { sumsOf } from '../../ring/bands';
 import type { Sends } from '../../ring/shade';
 import { LAM } from '../../ring/systems';
-import type { Sphere } from '../../../engine/body/scene';
+import type { Sphere } from '../../../engine/worlds/scene';
 import { readColumns, seen, tile, type Columns } from './columns';
 import { KINDS, type KindName } from './kinds';
-import { MEANS, mapLaid, pieceLaid, type MapWork, type PieceWork } from './work';
+import { MEANS, mapLaid, pieceLaid, type MapWork, type PieceWork } from './jobs/work';
 
 /** By the warmth of its tops: methane ice, ammonia ice under more haze or less, water; and too warm for any of them. */
 export function kindOf(p: Planet): KindName { return p.like ?? (p.warmth < 95 ? p.seed % 2 ? 'neptune' : 'uranus' : p.warmth < 115 ? 'saturn' : p.warmth < 200 ? 'jupiter' : p.warmth < 380 ? 'veiled' : 'hot'); }
@@ -55,8 +55,8 @@ export async function mapSoon(k: KindName, radiusM: number, reason: Reason = 'sc
 }
 /** Pieces for close views (paint.ts PIECES) and the way to the middle of each on the axes of its map; they are fetched when the eye is near one. */
 export const NEAR: readonly { name: string; kind: KindName; at: V3; url: () => URL }[] = [
-  { name: 'spot', kind: 'jupiter', at: [.30952, -.8712, -.38107], url: () => new URL('./maps/spot.piece', import.meta.url) }, { name: 'festoon', kind: 'jupiter', at: [.49627, -.85957, .12187], url: () => new URL('./maps/festoon.piece', import.meta.url) },
-  { name: 'southpole', kind: 'jupiter', at: [0, 0, -1], url: () => new URL('./maps/southpole.piece', import.meta.url) }, { name: 'northpole', kind: 'jupiter', at: [0, 0, 1], url: () => new URL('./maps/northpole.piece', import.meta.url) }, { name: 'hexagon', kind: 'saturn', at: [0, 0, 1], url: () => new URL('./maps/hexagon.piece', import.meta.url) }];
+  { name: 'spot', kind: 'jupiter', at: [.30952, -.8712, -.38107], url: () => new URL('./maps/storms/spot.piece', import.meta.url) }, { name: 'festoon', kind: 'jupiter', at: [.49627, -.85957, .12187], url: () => new URL('./maps/storms/festoon.piece', import.meta.url) },
+  { name: 'southpole', kind: 'jupiter', at: [0, 0, -1], url: () => new URL('./maps/storms/southpole.piece', import.meta.url) }, { name: 'northpole', kind: 'jupiter', at: [0, 0, 1], url: () => new URL('./maps/storms/northpole.piece', import.meta.url) }, { name: 'hexagon', kind: 'saturn', at: [0, 0, 1], url: () => new URL('./maps/storms/hexagon.piece', import.meta.url) }];
 export const pieceSoon = (name: string): Promise<PieceWork> => file(NEAR.find(n => n.name === name)!.url()).then(file => pieceLaid({ name, file }));
 /** The weights of LAM in each channel, and past LAM the spectrum of its cloud. */
 export function channelsOf(p: Planet, bands: Bands, kelvin: number): number[][] {

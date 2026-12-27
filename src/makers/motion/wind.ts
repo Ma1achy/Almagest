@@ -1,4 +1,4 @@
-import { phase, rate, seconds, type Moment, type Rate } from '../../universe/clock';
+import { phase, rate, seconds, type Moment, type Rate } from '../../universe/time/clock';
 import { TAU, chance01, clamp, dcos, dexp, dlog, dpow, dsin, dtanh, smoothStep, vLen, wanderAt, type Vec3 } from './det';
 import { oscillatorResponse, vogelWindPush } from './law.twin';
 

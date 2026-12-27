@@ -1,11 +1,11 @@
-/** Writes the old pictures' cameras of cloud/planet-lava on the ground (src/makers/land/lava-places/shots.ts) into src/makers/land/views-lava.json. A minute or two. node --experimental-strip-types tools/land-makers/lava-views.ts [names] */
+/** Writes the old pictures' cameras of cloud/planet-lava on the ground (src/makers/land/lava-places/shots.ts) into src/makers/land/views/lava.json. A minute or two. node --experimental-strip-types tools/land-makers/lava-views.ts [names] */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { type V3, cross, dot, unit } from '../../src/makers/land/planet-surfaces/core.ts';
 import { EAST, NORTH, PLACE } from '../../src/makers/land/landforms/scene.ts';
 import { lavaPlace } from '../../src/makers/land/lava-places/place.ts';
 import { SHOTS } from '../../src/makers/land/lava-places/shots.ts';
 
-const file = new URL('../../src/makers/land/views-lava.json', import.meta.url), only = process.argv.slice(2), round = (v: V3, n: number) => v.map(x => +x.toFixed(n));
+const file = new URL('../../src/makers/land/views/lava.json', import.meta.url), only = process.argv.slice(2), round = (v: V3, n: number) => v.map(x => +x.toFixed(n));
 const views = new Map((existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) as { id: string }[] : []).map(v => [v.id, v]));
 for (const [id, o] of Object.entries(SHOTS)) {
   if (only.length && !only.includes(id)) continue;

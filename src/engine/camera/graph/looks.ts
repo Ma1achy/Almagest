@@ -57,7 +57,7 @@ export const LOOKS = {
   // ones, and the looks for galaxies would lift their black and grey their colours. The same bands as the gallery's, so that going over to it makes nothing anew.
   bench: {name:'Laboratory bench', white:5772, atRest:true, hydrogen:5, glare:.001, reach:.85, black:.01, margin:1.02, key:.4, stretch:[.05,.3],
     contrast:1, shoulder:9, detail:0, edge:1, size:3, span:1.8, chroma:1, chromaLimit:1.6, rolloff:.05, whiten:24},
-  // How the old programs showed their worlds, and what a world gets when nobody has chosen a look (engine/camera/observe/scene-exposure.ts). The film does all of it, with the light of the world's own sun as white; the other numbers are not used.
+  // How the old programs showed their worlds, and what a world gets when nobody has chosen a look (engine/camera/meter/scene-exposure.ts). The film does all of it, with the light of the world's own sun as white; the other numbers are not used.
   world: {name:'World', white:5772, atRest:true, hydrogen:5, glare:0, reach:.75, black:0, margin:1, key:.18, stretch:[1,1],
     contrast:1, shoulder:3, detail:0, edge:.35, size:2.6, span:1.6, chroma:1, chromaLimit:.2, rolloff:.75, whiten:5, film:'planet-surfaces', even:true},
 } as const satisfies Record<string, Look>;
@@ -98,7 +98,7 @@ export function planckXyz(kelvin: number) {
 
 /**
  * How an old program developed its pictures, as numbers from its own file: linear light in the screen's colours, the light of a white card in full sun being `card` at EV 0; a mix of the three layers;
- * then on each layer 1 - exp(-x^power). A scene from such a picture names it (engine/body/scene.ts `film`). No glare: without the old one the old pictures come out within 0.8 of 255 in the mean.
+ * then on each layer 1 - exp(-x^power). A scene from such a picture names it (engine/worlds/scene.ts `film`). No glare: without the old one the old pictures come out within 0.8 of 255 in the mean.
  */
 export interface OldFilm { mix: readonly (readonly [number, number, number])[]; card: number;
   /** The exponent, or 0 with `curve`: x is multiplied by `gain`, then x(ax+b)/(x(cx+d)+e). `wide`: the layers are the primaries of BT.2020. */

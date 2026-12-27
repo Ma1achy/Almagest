@@ -2,12 +2,12 @@
 // with the crafted gas hooked in as crafted-march.wgsl does it.
 import { octEncode, octWrap, shellDepth, shellVolume } from '../../../src/makers/galaxy/physics/nebular/front';
 import { craftDensity, type CraftSample } from '../../../src/makers/galaxy/physics/nebular/crafted';
-import { refill, SKIN } from '../../../src/makers/galaxy/physics/nebular/crafted-front';
+import { refill, SKIN } from '../../../src/makers/galaxy/physics/nebular/crafted/front';
 import { youngRay } from '../../../src/makers/galaxy/physics/nebular/young';
-import { edgeIntegral, edgeValue } from '../../../src/kinds/nebula/hii-map';
+import { edgeIntegral, edgeValue } from '../../../src/kinds/nebula/hii/map';
 import { EDDY_MOST, EDDY_NEAR, eddyStrain, KMS_MYR, stirFine, stirLength, stirPush } from '../../../src/makers/galaxy/physics/nebular/stir';
 import type { Region, Scene, V3 } from './region';
-import { highShare, lineMix, lowShare, RIM_MEAN, rimShare } from '../../../src/makers/galaxy/scene/hii-clusters';
+import { highShare, lineMix, lowShare, RIM_MEAN, rimShare } from '../../../src/makers/galaxy/scene/regions/hii-clusters';
 import { lagOut } from '../../../src/makers/galaxy/physics/dust/fast-field';
 // HII_ANGLE and hii_shift of hii-march.wgsl.
 const ANGLE = 0.028, shift = (R: number, lag: number) => R * (Math.exp(clamp(-0.5 * lag / R, -0.7, 0.35)) - 1);

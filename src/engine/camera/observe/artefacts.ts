@@ -2,7 +2,7 @@ import {
   computeCameraPixelScaleArcsec,
   evaluatePupilSample,
   type PhysicalCameraConfig,
-} from '../camera-optics';
+} from '../optics';
 
 // At infinity focus a satellite at range R projects a pupil of diameter D/R radians.
 // Match its transverse variance (radius²/4). The telescope adds its own PSF later.

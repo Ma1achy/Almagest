@@ -4,7 +4,7 @@
  */
 import { bellDraw, childOf, draw } from '../../core/chain';
 import { coreFieldT, giantFieldT, ovalBand, ovalPowerW, poleCoefficients, reachRadii, stormDrive, windDensityCm3, windRadialNt, windSpeedKmS, windYouth } from '../../makers/field/scaling';
-import type { V3 } from '../../core/sunlight';
+import type { V3 } from '../../core/light/sunlight';
 import type { Globe } from './index';
 
 const PROTON = 1.6726e-27, EARTH_KG = 5.972e24;

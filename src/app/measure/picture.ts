@@ -1,7 +1,7 @@
 import type { Picture, EyeError, Difference, Flicker, Ghost } from './picture-data';
 // What a faster frame costs in quality. Pictures are 8-bit display levels, as a screen shows them; the reference is the same
 // engine, same pose, settled. None of these numbers is a gate by itself: the pictures are always kept, and a person decides on look.
-import { quantile, median, round } from './stats';
+import { quantile, median, round } from './frame/stats';
 
 type Plane = Float32Array;
 export const LUMA = [.2126, .7152, .0722] as const;

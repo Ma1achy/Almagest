@@ -1,10 +1,10 @@
 /** The ground of a whole ball in one grid, from the same functions its pages are made of: heights, and which soils lie there. Takes about a second: for a worker. */
 import { atOnce } from '../../../makers/galaxy/slices';
 import { worldFor } from '../../../engine/fields/near';
-import { CELLS, STORE, direction, nodeAt, texelM } from '../../../core/cube';
+import { CELLS, STORE, direction, nodeAt, texelM } from '../../../core/math/cube';
 import { inWorker, painted } from '../land/made';
 import { makePage, shareOf, steep } from '../land/page';
-import { listOf, matter, sheet, type Land, type Matter } from '../land/relief';
+import { listOf, matter, sheet, type Land, type Matter } from '../land/ground/relief';
 import type { Globe } from '../living/globe';
 
 const LEVEL = 1;

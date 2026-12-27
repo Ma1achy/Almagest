@@ -1,4 +1,4 @@
-import { seconds, type Moment } from '../../universe/clock';
+import { seconds, type Moment } from '../../universe/time/clock';
 import { PI, qToEulerZyx } from '../../makers/motion/det';
 import type { CompiledBody, EnvironmentSpec } from '../../makers/motion/record';
 import type { MotionWay } from '../../makers/motion/way';

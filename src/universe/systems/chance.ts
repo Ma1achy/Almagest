@@ -1,5 +1,5 @@
 /** Numbers by address: value = f(key, stream, index, draw). No state and no order, so a new draw never changes an old one. Same bits everywhere (det.ts). */
-import { pcg4d } from '../../core/rng';
+import { pcg4d } from '../../core/random/rng';
 import * as det from '../det';
 import { tape } from '../../core/tape';
 

@@ -3,9 +3,9 @@
  * One question to the scene, the nearest surface along a ray, from the distances the picture has already found. What is sent out,
  * how fast it goes and what a surface sends back differ. The sound's laws come whole from the rock world (air.ts, sound.ts).
  */
-import type { Air as BodyAir } from '../../body/air';
+import type { Air as BodyAir } from '../../worlds/air';
 import { gasLaw } from '../../sound/medium';
-import type { NightObs } from './night';
+import type { NightObs } from './night/palette';
 import { STUFF, type Stuff } from './sound';
 
 export type SenseId = 'sound' | 'laser' | 'heat' | 'night';

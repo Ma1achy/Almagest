@@ -1,4 +1,4 @@
-import { type SeaCamera, type SeaPlan, SeaRender, type SeaSky, type SeaSources } from '../../../src/kinds/planet/sea';
+import { type SeaCamera, type SeaPlan, SeaRender, type SeaSky, type SeaSources } from '../../../src/kinds/planet/sea/pass';
 import { resolveWgslModule } from '../../../src/engine/gpu/wgsl-modules';
 declare const WGSL: Record<string, string>;
 export function unpack(b: ArrayBuffer): any { const [n, p] = new Uint32Array(b, 0, 2) as unknown as [number, number], base = 8 + n + p; return JSON.parse(new TextDecoder().decode(new Uint8Array(b, 8, n)), (_, v) => (v && v.$ ? (v.$ === 'f' ? new Float32Array(b, base + v.at, v.n / 4) : new Uint16Array(b, base + v.at, v.n / 2)) : v)); }

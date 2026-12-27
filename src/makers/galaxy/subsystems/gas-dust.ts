@@ -2,11 +2,11 @@ import { params as p } from '../physics/data/params';
 import { columnArea, splatTau } from '../physics/dust-budget';
 import { cloudCatalogue, goldenStep, quantile, random } from '../physics/gas/clouds';
 import { azimuth, eddyStrain, localBubble, shockSite, modulation, radialPair, bins, type AnalyticDiscGas,
-  type Bubble } from '../physics/gas/gas-field';
-import { columnSigma } from '../physics/gas/turbulence';
-import { dispersionHI, dispersionH2, verticalAt } from '../physics/gas/vertical';
-import { MIN_VOLUME_SIGMA, MYR_PER_KPC_PER_KMS } from '../../../core/dynamics-units';
-import { mat3ToQuat } from '../../../core/camera';
+  type Bubble } from '../physics/gas/field';
+import { columnSigma } from '../physics/gas/flow/turbulence';
+import { dispersionHI, dispersionH2, verticalAt } from '../physics/gas/flow/vertical';
+import { MIN_VOLUME_SIGMA, MYR_PER_KPC_PER_KMS } from '../../../core/math/dynamics-units';
+import { mat3ToQuat } from '../../../core/camera/state';
 import { evalYoungMidplaneZ, quatFromTangentAndNormal, smoothstep01, type GalaxyStructureContext } from './galaxy-field';
 
 const turn = Math.PI * 2;

@@ -1,5 +1,5 @@
-import { type V3, unit, across, cross, spin, len, angle, scale } from './vec';
-import { type FramePosition, type Frame, convertVector, separationPc, commonFrame, move } from '../core/frames';
+import { type V3, unit, across, cross, spin, len, angle, scale } from './orbits/vec';
+import { type FramePosition, type Frame, convertVector, separationPc, commonFrame, move } from '../core/camera/frames';
 import { gone } from './gone';
 
 export type Rows = [V3, V3, V3];

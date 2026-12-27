@@ -1,5 +1,5 @@
-import type { ItemValue } from './look-items';
-import { cellColour } from './flat-cells';
+import type { ItemValue } from './views/items';
+import { cellColour } from './debug-picture/cells';
 
 export type Channel = readonly [number, number, number, number];
 export interface LookForm {

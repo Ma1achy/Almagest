@@ -1,8 +1,8 @@
-/** The wood of a grown tree as tubes, as fine as the engine asks: `wood` of makers/flora/old/grow.ts with relief and what lies on the bark at each corner, a cut and a size of face by level. All growing is the old maker's. */
+/** The wood of a grown tree as tubes, as fine as the engine asks: `wood` of makers/flora/growth/grow.ts with relief and what lies on the bark at each corner, a cut and a size of face by level. All growing is the old maker's. */
 import { type V3, Mesh, TAU, len, mad, mix, noise, sat, smooth, sub, tube, unit } from './kit';
 import { type Skin, bark, blotches, flutes } from './bark';
-import { type Skel, type Species, mainKid } from './old/grow';
-export { type Place, type ShootAt, type Species, Skel, grow, sizeAt, leafArea } from './old/grow';
+import { type Skel, type Species, mainKid } from './growth/grow';
+export { type Place, type ShootAt, type Species, Skel, grow, sizeAt, leafArea } from './growth/grow';
 /** Without a kind's own bark: that of bark.ts, so deep, and with so much moss. */
 const OAK = { deep: 1, moss: 0.32 };
 /** Wood as tubes. level 0..3 drops thin wood and sides. `fine`: size of a face on the trunk, m, up to the height `top`; 0 for coarse. `cut`: thinner wood is left out, m. */

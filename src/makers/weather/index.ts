@@ -37,7 +37,7 @@ export {
   type StormKind,
   type StormRecord,
   type StormTrackPoint,
-} from './storms';
+} from './sky/storms';
 
 export {
   boundaryLayerSpeedFactor,
@@ -57,7 +57,7 @@ export {
   type WaveWindView,
   type WindOptions,
   type WindSample,
-} from './wind';
+} from './sky/wind';
 
 export {
   classifyHeapsName,
@@ -85,7 +85,7 @@ export {
   type SkyDiagnosis,
   type StormCloud,
   type UpperClouds,
-} from './clouds';
+} from './sky/clouds';
 
 export {
   convectiveCellsAt,
@@ -97,13 +97,13 @@ export {
   type LightningFlash,
   type LightningStormContext,
   type ThunderTiming,
-} from './lightning';
+} from './sky/lightning';
 
 export {
   weatherAt,
   type WeatherOptions,
   type WeatherSample,
-} from './column';
+} from './sky/column';
 
 export {
   buildWeatherTile,

@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { livePage, loopback, pageUrl, pageWords } from '../../src/ui/agent-verbs.mjs';
+import { livePage, loopback, pageUrl, pageWords } from '../../src/ui/agent/verbs.mjs';
 
 export function pairing(page) {
   if (page==='local') throw Error('Give --page the exact loopback URL of the visitor’s local build');

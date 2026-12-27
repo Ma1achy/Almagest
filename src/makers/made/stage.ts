@@ -1,13 +1,13 @@
-/** The makers' own pictures as scenes of the engine: their things, their sun, the worlds round them, first seen from their eye. src/makers/made/views.json holds their numbers (tests/unit/made/views.test.ts writes it), so that a list can be read before the core has come. */
+/** The makers' own pictures as scenes of the engine: their things, their sun, the worlds round them, first seen from their eye. src/makers/made/views.json holds their numbers (tests/unit/makers/made/towns/views.test.ts writes it), so that a list can be read before the core has come. */
 import views from './views.json';
-import { PC_PER_KM, childFrame } from '../../core/frames';
-import { inFrame, standing } from '../../engine/stand';
+import { PC_PER_KM, childFrame } from '../../core/camera/frames';
+import { inFrame, standing } from '../../engine/level/stand';
 import type { Quat } from '../../engine/kind';
-import { AU_M, SUN_RADIUS_M, type BodyScene, type LaidRecord, type Sphere } from '../../engine/body/scene';
-import type { V3 } from '../../core/sunlight';
+import { AU_M, SUN_RADIUS_M, type BodyScene, type LaidRecord, type Sphere } from '../../engine/worlds/scene';
+import type { V3 } from '../../core/light/sunlight';
 import { WORLDS, airOf } from '../../kinds/planet/living/record';
-import { MILKY_WAY_KPC_PER_UNIT, SUN_POSITION, galacticDirection } from '../galaxy/milky-way';
-import { sceneFrame } from '../../universe/scene-frames';
+import { MILKY_WAY_KPC_PER_UNIT, SUN_POSITION, galacticDirection } from '../galaxy/catalogue/milky-way';
+import { sceneFrame } from '../../universe/time/scene-frames';
 import { PICTURES } from './pictures';
 import { RELATED, shipAsk, stationAsk } from '../craft/asked';
 import { shipOf } from '../../kinds/space-ship/index';
@@ -51,7 +51,7 @@ export function madeStage(name: string, livingSphere: (id: string, at: V3, radiu
 }
 /** Pictures whose ground is laid by the maker, on worlds without air. */
 const GROUNDED: ReadonlySet<string> = new Set(['moon', 'others-2', 'pole', 'vault-1-whole', 'vault-2-dock', 'vault-3-day', 'vault-4-night', 'arches', 'far-ice']);
-/** Names for the list of what can be opened (src/ui/listed.ts). All open by `made ` and their own name. */
+/** Names for the list of what can be opened (src/ui/search/listed.ts). All open by `made ` and their own name. */
 export const LISTED: readonly (readonly [name: string, title: string])[] = [
   ['coast', 'Shuttle over a coast'], ['station', 'Space station'], ['station-sun', 'Space station, wings to the sun'], ['mars-spin', 'Ship with turning cabins'], ['mars-spin-push', 'Ship with turning cabins, under push'], ['dock', 'Docking'], ['moon', 'Moon landing'], ['launch-dawn', 'Launch at dawn'], ['pad-dawn', 'Rocket on its pad'], ['row-ours', 'Rockets to scale'], ['landed', 'Landed stage'], ['wreck', 'Wreck in the dunes'],
   ['sail', 'Solar sail'], ['beyond-1', 'Ship over ice'], ['long-home', 'Ship between stars'], ['city', 'City in space'], ['inside', 'Inside a turning city'], ['ring', 'Ring world'], ['belts', 'Ring world from outside'], ['swarm', 'Mirror swarm'], ['pole', 'Moon pole base'], ['sea', 'Sea base'], ['wing', 'Orbital wing'],

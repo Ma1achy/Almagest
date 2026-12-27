@@ -9,7 +9,7 @@ const drawn = [3, 2, 1, 0] as const;
 function shootLevel(leaf: LeafSpec, level: number): number {
   const chosen = drawn[level - 4]!;
   if (leaf.shape === 'needle' || leaf.shape === 'fan' || leaf.shape === 'feather') return chosen;
-  // source: makers/flora/old/leaf.ts leaf(), a circular midrib. The finest simplified blade has two chords, each subtending half the curl.
+  // source: makers/flora/growth/leaf.ts leaf(), a circular midrib. The finest simplified blade has two chords, each subtending half the curl.
   const curl = leaf.curl ?? 0.4;
   const sagittaM = curl > 0 ? leaf.L / curl * (1 - Math.cos(curl / 4)) : 0;
   return sagittaM > treeErrorM[4] ? 0 : chosen;

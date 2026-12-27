@@ -2,7 +2,7 @@
  * The second image of a star behind a hole: inside the ring, on the far side of the hole, mostly fainter. The pass that places stars has one record a star, so the page puts a copy of
  * each star that has a visible one at the end of the list, with a weight below zero. Without a hole that pass skips such weights, so a copy can never be drawn as a star of its own.
  */
-import type { RayTable } from './table';
+import type { RayTable } from './mass/table';
 
 /** Fainter than this share of the star itself it is left out. */
 export const LEAST = 0.004;

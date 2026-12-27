@@ -1,13 +1,13 @@
 /**
  * Places that move: a function of the clock and of plain numbers in the item, worked out anew for each picture. No steps and no memory, so every moment can be
- * jumped to. Two of them: an ellipse, by the same law as the worlds' (universe/systems/orbit.ts), and a closed round over the land.
+ * jumped to. Two of them: an ellipse, by the same law as the worlds' (universe/systems/orbits/orbit.ts), and a closed round over the land.
  */
-import { phase, rate, type Moment, type Rate } from '../universe/clock';
-import { along, anomaly, orbitAxes } from '../universe/systems/orbit';
+import { phase, rate, type Moment, type Rate } from '../universe/time/clock';
+import { along, anomaly, orbitAxes } from '../universe/systems/orbits/orbit';
 import { kepler3, massOf, type Orbit, type StarSystem } from '../universe/systems/record';
 import type { Place } from './kind';
-import type { V3 } from '../core/matter-types';
-import { inFrame, turnBy } from './stand';
+import type { V3 } from '../core/matter/types';
+import { inFrame, turnBy } from './level/stand';
 
 /** `phase`: share of the round done at the clock's zero. */
 interface Round { periodS: number; phase: number }
@@ -30,7 +30,7 @@ export interface LandWay extends Round {
 }
 export type Way = OrbitWay | LandWay;
 
-/** A satellite's way in the frame of a body that does not turn with it: elements as a moon's, from the body's equator. `flip`: from the record's axes to the scene's (engine/body/system.ts, outward). */
+/** A satellite's way in the frame of a body that does not turn with it: elements as a moon's, from the body's equator. `flip`: from the record's axes to the scene's (engine/worlds/system/index.ts, outward). */
 export function orbitWay(s: StarSystem, about: string, o: Orbit, flip: (v: readonly number[]) => V3, keeps: OrbitWay['keeps'] = 'world'): OrbitWay {
   const [near, on] = orbitAxes(s, about, o);
   return { way: 'orbit', a: o.a, e: o.e, periodS: kepler3(o.a, massOf(s, about)), phase: o.phase, near: flip(near), on: flip(on), keeps };

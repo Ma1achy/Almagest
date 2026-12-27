@@ -1,5 +1,5 @@
-import type { CameraState, FlightFrames } from '../core/camera';
-import type { FlatScene } from './flat-scene';
+import type { CameraState, FlightFrames } from '../core/camera/state';
+import type { FlatScene } from './debug-picture/scene';
 
 export type HostName = 'flat' | 'volume' | 'body' | 'surface' | 'point' | 'lens' | 'telescope' | 'film' | 'photograph';
 export interface FlatFrame {

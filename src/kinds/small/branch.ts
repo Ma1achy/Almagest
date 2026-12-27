@@ -3,7 +3,7 @@
  * Growing it takes some 0.3 s: `branch` runs in a worker, `stood` puts it on its ground.
  */
 import type { Cell, Item } from '../../engine/kind';
-import { inFrame, standing } from '../../engine/stand';
+import { inFrame, standing } from '../../engine/level/stand';
 import { formOf } from '../tree/form';
 import { treeAt, type Part, type Tree } from '../tree/world';
 

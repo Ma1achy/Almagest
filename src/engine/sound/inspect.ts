@@ -1,27 +1,27 @@
 import { failed, succeeded, type Result } from '../../core/result';
 import { stream } from '../../core/stream';
-import { BAND_HZ } from '../../makers/sound/bands';
+import { BAND_HZ } from '../../makers/sound/wave/bands';
 import { CROWDS, crowdOf, type CrowdName } from '../../makers/sound/crowds';
 import { renderFarSum, sumOf, type HeardApart } from '../../makers/sound/far-sum';
 import { LAWS } from '../../makers/sound/laws';
 import type { Numbers } from '../../makers/sound/making';
-import { referencePa, type SoundMedium } from '../../makers/sound/medium';
+import { referencePa, type SoundMedium } from '../../makers/sound/wave/medium';
 import { SOUND_RECORDS } from '../../makers/sound/records/catalogue';
 import { blendRecords, varyRecord, type NothingShared, type SoundRecord } from '../../makers/sound/records/form';
 import type { Heard } from '../../makers/sound/render';
-import { decibels, loudestHz, middleHz, spectrumOf } from '../../makers/sound/spectrum';
+import { decibels, loudestHz, middleHz, spectrumOf } from '../../makers/sound/wave/spectrum';
 import { SAMPLE_RATE_HZ } from '../../makers/sound/time';
 import { wavOf } from '../../makers/sound/wav';
-import type { Moment } from '../../universe/clock';
-import { AS_IT_LIES } from '../matter/solid';
+import type { Moment } from '../../universe/time/clock';
+import { AS_IT_LIES } from '../matter/surface/solid';
 import { emit, powerOf } from './emit';
-import type { SoundScene } from './faces';
+import type { SoundScene } from './room/faces';
 import { hear, solidsFor, soundNamed, type SoundFault } from './hear';
 import { heardNow } from './heard-now';
 import { listen } from './listen';
 import { gasMedium } from './medium';
 import { hearRoom, type HeardRoom } from './room';
-import { MEDIUM_NAMES, mediumNamed, type NoSuchMedium } from './media';
+import { MEDIUM_NAMES, mediumNamed, type NoSuchMedium } from './medium/media';
 
 export interface SoundAsk { readonly action: string; readonly names: readonly string[]; readonly start: Moment; readonly seconds: number; readonly seed: number; readonly causes: Numbers; readonly stuffs: Readonly<Record<string, string>>; readonly wet: number; readonly gravityMs2?: number; readonly medium?: string; readonly many: number }
 export interface NoSuchAction { readonly kind: 'no-such-action'; readonly action: string; readonly has: readonly string[] }

@@ -1,6 +1,6 @@
 /** The settings of kinds/weather/march/field.wgsl: what kinds/weather/core/src/clouds.rs works out in 64 bits for a place, cut so that 32 bits hold it. Lengths in km, axes the planet's. */
 import field from './field.wgsl?raw';
-import march from './march.wgsl?raw';
+import march from './integrate.wgsl?raw';
 import picture from './picture.wgsl?raw';
 import points from './points.wgsl?raw';
 import layers from './layers.wgsl?raw';

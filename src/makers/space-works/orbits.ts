@@ -1,7 +1,7 @@
 import { draw } from '../../core/chain';
 import { failed, succeeded, type Result } from '../../core/result';
-import { phase, rate, type Moment } from '../../universe/clock';
-import { along, anomaly, orbitAxes, places } from '../../universe/systems/orbit';
+import { phase, rate, type Moment } from '../../universe/time/clock';
+import { along, anomaly, orbitAxes, places } from '../../universe/systems/orbits/orbit';
 import {
   bodyOf,
   gravity,
@@ -15,7 +15,7 @@ import {
   type V3,
 } from '../../universe/systems/record';
 import type { SpaceWorkFault } from './faults';
-import type { OrbitalPlacement, StationOrbitUse } from './parts';
+import type { OrbitalPlacement, StationOrbitUse } from './design/parts';
 import {
   ATOMIC_MASS_KG,
   ASTRONOMICAL_UNIT_M,

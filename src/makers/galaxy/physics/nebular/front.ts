@@ -16,7 +16,7 @@
  * Units: pc, Myr, cm^-3, photons/s, dyn. Tags: [R] read in the source by the
  * research notes, [D] derived, [A] assumed.
  */
-import { ALPHA_B, PC_CM } from '../gas/ionisation';
+import { ALPHA_B, PC_CM } from '../gas/light/ionisation';
 
 export const MYR_S = 3.15576e13;
 const KB = 1.380649e-16;

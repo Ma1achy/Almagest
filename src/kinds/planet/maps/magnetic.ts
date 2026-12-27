@@ -1,4 +1,4 @@
-import type { V3 } from '../../../core/sunlight';
+import type { V3 } from '../../../core/light/sunlight';
 import {
   auroralOvalOf,
   buildFieldModel,

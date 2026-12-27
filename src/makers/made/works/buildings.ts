@@ -1,10 +1,10 @@
 /** cloud/buildings: houses, a castle, a church, an abbey through the years, boats, each on land levelled for it. */
-import type { Placed } from '../../flora/old/placed';
+import type { Placed } from '../../flora/places/placed';
 import type { V3 } from '../../craft/laid/scene';
-import { Scene } from '../old/living-ground/kit.ts';
-import { country } from '../old/living-places/land.ts';
-import { stage } from '../old/buildings/scene.ts';
-import { VIEWS } from '../old/buildings/views.ts';
+import { Scene } from '../living-ground/kit.ts';
+import { country } from '../living-places/land.ts';
+import { stage } from '../buildings/scene.ts';
+import { VIEWS } from '../buildings/views.ts';
 import { quiet, type Family } from './family';
 
 type Raised = Omit<Placed, 'extra' | 'at'> & { at: [number, number, number]; extra?: (sc: Scene, land: unknown, wood: null, eye: V3) => void };

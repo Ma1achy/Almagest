@@ -1,4 +1,4 @@
-import { nuOfUm, NU_MAX, NU_MIN, type Basis } from '../../../../core/spectrum-domain';
+import { nuOfUm, NU_MAX, NU_MIN, type Basis } from '../../../../core/light/spectrum-domain';
 import { freeFreeOpacity } from './freefree';
 import { CMB, dustOptics, gasCrossSection, photonPairOpacity, type GasState } from './opacity';
 

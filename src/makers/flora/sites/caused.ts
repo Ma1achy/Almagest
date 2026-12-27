@@ -1,27 +1,27 @@
 /** Places of living-places (cloud/living-places), which follow from their causes: climate, soil, water, age. Its wood, ground and points are in causes/; here are its records, its ground's colour (build.ts) and its sowing (carpet.ts). */
-import { leafColour, season } from '../../../core/pigment';
+import { leafColour, season } from '../../../core/light/pigment';
 import { TAU, type V3, mix, noise, sat, scale, smooth, unit } from '../kit';
 import { SHEDS } from '../herbs/litter';
-import '../old/more';
-import { CAST_PLACES } from '../old/elsewhere';
-import { PLACES as OLD } from '../old/more-places';
-import { WANTS } from '../old/place';
-import { traces, underTrees } from '../old/between';
-import { Scene } from '../../alien/old/living-ground/kit';
-import { type Placed, standpoint } from '../old/placed';
+import '../forest/more';
+import { CAST_PLACES } from '../forest/elsewhere';
+import { PLACES as OLD } from '../forest/more-places';
+import { WANTS } from '../places/place';
+import { traces, underTrees } from '../places/between';
+import { Scene } from '../../alien/living-ground/kit';
+import { type Placed, standpoint } from '../places/placed';
 import { hash4 } from '../../land/noise';
 import { litterMass } from './causes/cause';
 import { country, earth, rockTone, type Country } from './causes/land';
 import { clumps, even } from './causes/points';
 import { wood, type Fallen, type Land, type Recipe } from './causes/stand';
 import { type Borne, breathing, freed, onTrees } from './borne';
-import { BANDS, litter, type Log, type Sprout } from './floor';
+import { BANDS, litter, type Log, type Sprout } from './wood/floor';
 import { CROWNS_M, ownSpot, turnOf, type Grown, type Living } from './places';
 import { type Spot, bell } from './site';
 import { Stems, grownFor } from './wood';
 
 /** The records themselves (`l-`): climate, water, soil and past, and who could reach the place. The hills far behind some of them were solved by planet-climate and are not there. */
-/** `bog` is seen as in cinematic-light/shots.ts `moon-bog`: its land keeps its own axes, and the eye stands in the gap that the old photographer looked for (makers/flora/old/placed.ts `standpoint`, by its `open`), 1.3 m up. */
+/** `bog` is seen as in cinematic-light/shots.ts `moon-bog`: its land keeps its own axes, and the eye stands in the gap that the old photographer looked for (makers/flora/places/placed.ts `standpoint`, by its `open`), 1.3 m up. */
 export const OF_CASTS: readonly string[] = Object.keys(CAST_PLACES).map(k => `l-${k}`);
 export const CAUSED: Readonly<Record<string, () => Placed>> = { mangrove: OLD.mangrove!, bog: () => { const { open: _, ...r } = OLD.bog!(); return { ...r, seen: { eye: [1.68616, 2.19929, 1.3175], look: [2.09234, 3.11158, 1.26516], fov: 60.3 } }; }, ...Object.fromEntries(Object.entries({ ...OLD, ...CAST_PLACES }).map(([k, f]) => [`l-${k}`, f])) };
 
@@ -59,7 +59,7 @@ export class CausedPlace implements Living {
   base(x: number, y: number): number { return Math.max(this.bed(x, y, 0.5), this.land.water ?? -Infinity); }
   deep(x: number, y: number): number { return Math.max(0, (this.land.water ?? -Infinity) - this.bed(x, y, 0.5)); }
   ground(x: number, y: number, sample: number): { z: number; sent: V3 } {
-    // The `colour` of makers/made/old/living-places/build.ts, step by step; `sample` is its `fp`. It showed the mean of what grows from a distance on, here it comes with the width of the texel.
+    // The `colour` of makers/made/living-places/build.ts, step by step; `sample` is its `fp`. It showed the mean of what grows from a distance on, here it comes with the width of the texel.
     const P = this.o, L = this.land, c = L.cause, X = x + P.eye[0], Y = y + P.eye[1], z0 = L.high(X, Y, sample), path = P.path?.(X, Y) ?? 0, z = z0 - (path && sample < 0.5 ? 0.035 * path : 0);
     const n = noise(X / 2.3, Y / 2.3, 1, 9) * (sample < 1.2 ? 1 : 0) + noise(X / 11, Y / 11, 1, 10) * (sample < 6 ? 1 : 0) + noise(X / 75, Y / 75, 1, 11), d = noise(X / 0.33, Y / 0.33, 2, 12) * smooth(0.16, 0.08, sample);
     const e = Math.max(0.4, sample), sl = Math.hypot(L.high(X + e, Y, sample) - L.high(X - e, Y, sample), L.high(X, Y + e, sample) - L.high(X, Y - e, sample)) / (2 * e), under = sat(1.3 - 1.5 * this.stems.light(X, Y)) * this.mass;
@@ -105,7 +105,7 @@ export class CausedPlace implements Living {
   }
   get foot(): readonly [number, number] { return this.o.eye; }
   open(x: number, y: number): number { return this.stems.light(x + this.o.eye[0], y + this.o.eye[1]); }
-  /** What the old maker laid by hand between the plants, all round the eye and on the land's own axes: sticks, roots and trunks under the trees, the marks of animals, and what a record adds (makers/made/old/living-places/build.ts `build`). Leaves are not in it: `litter` has them. */
+  /** What the old maker laid by hand between the plants, all round the eye and on the land's own axes: sticks, roots and trunks under the trees, the marks of animals, and what a record adds (makers/made/living-places/build.ts `build`). Leaves are not in it: `litter` has them. */
   between(): Scene {
     const sc = new Scene(), { o, land } = this, [ex, ey] = o.eye, eye: V3 = [ex, ey, land.high(ex, ey, 0.1) + o.high], r = (o.trees ?? 220) + 34, W = o.wood ? wood(land, o.wood, ex - r, ey - r, ex + r, ey + r) : null, lie = { eye, dir: o.to[0] * Math.PI / 180, half: Math.PI, look: o.look ?? {} };
     if (W && o.high < 30) underTrees(sc, land, W, { ...lie, leaves: 0 });

@@ -1,4 +1,4 @@
-import { phase, rate, seconds, steps, turns, type Moment, type Rate } from '../../universe/clock';
+import { phase, rate, seconds, steps, turns, type Moment, type Rate } from '../../universe/time/clock';
 import { clamp, datan2, dexp, dsin, ease5, ease5Rate, frac, hermiteScalar, mix, smoothStep, vLen, vSub, wrapRad, type Vec3 } from './det';
 import { tableAt, shareAtStrides, strideTable, type StrideTable } from './stride-table';
 import type { CompiledBody } from './record';

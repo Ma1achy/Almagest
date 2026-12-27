@@ -1,5 +1,5 @@
 import type { Result } from '../../../core/result';
-import type { Moment } from '../../../universe/clock';
+import type { Moment } from '../../../universe/time/clock';
 import { H21 } from '../../galaxy/physics/spectrum/lines';
 import {
   STEFAN_BOLTZMANN_W_M2_K4,

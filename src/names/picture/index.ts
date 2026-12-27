@@ -8,12 +8,12 @@
  */
 import { fromLayers, fromText, layersOf, placeHash, readHash, readPlace, toText, writePlace, type PlaceRecord, type ReadPlace } from '../place';
 import { fitsAlpha, markAlpha, readAlpha } from './alpha';
-import { markColours, pattern } from './mark';
+import { markColours, pattern } from './read/mark';
 import { chunk, decodePng, encodePng, join, SIGN, type Picture } from './png';
 import { readHidden, type ReadOptions } from './read';
 import { spectrum } from './tile';
 import { codeWords } from './words';
-import { print, type Design } from '../print/print';
+import { print, type Design } from '../print/index';
 import { readQr } from '../print/qr-read';
 import { grey, MAX_PIXELS } from '../print/see';
 import { readStrip } from '../print/strip';

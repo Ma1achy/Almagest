@@ -1,14 +1,14 @@
-/** One plant of a wild land (claim.ts), grown by the old maker's own growth (makers/alien/old/life-core/plant.ts) from its record: at four finenesses, with the lamps it bears. Same key, same plant. */
+/** One plant of a wild land (claim.ts), grown by the old maker's own growth (makers/alien/life-core/plant.ts) from its record: at four finenesses, with the lamps it bears. Same key, same plant. */
 import type { LaidMaterial, LaidMesh, LaidMaker, V3 } from '../../craft/laid/scene';
 import { laidMesh } from '../../craft/laid/kit';
 import { type Shape } from '../../craft/laid/kind';
 import { matsOf } from '../../craft/laid/mesh';
-import { packOld } from '../../craft/laid/dress';
-import { Mesh, Rand, Scene, TAU, mix, scale, unit } from '../old/living-ground/kit.ts';
-import { shine } from '../old/alien-lands/world.ts';
+import { packOld } from '../../craft/laid/dress/pass';
+import { Mesh, Rand, Scene, TAU, mix, scale, unit } from '../living-ground/kit.ts';
+import { shine } from '../lands/world.ts';
 import { draw } from '../../../core/chain';
-import { spar } from '../old/alien-lands/worlds.ts';
-import { grow, materials } from '../old/life-core/plant.ts';
+import { spar } from '../lands/worlds.ts';
+import { grow, materials } from '../life-core/plant.ts';
 import { type LandKey, type Sort, landFrom } from './claim';
 
 /** `sort`: by its number in the land; `form`: which plant of its kind. */
@@ -22,7 +22,7 @@ export function formFor(s: Sort, chance: number, sine: number): number { return 
 /** Fineness of the old growth at each level: 2 far, 0 near. */
 const FINE = [2, 2, 1, 0] as const;
 
-/** A bunch of the glass spars of SEL, as its old picture stood them (makers/alien/old/alien-lands/worlds.ts `bunch`): one in three has stood for ages, milky, some of it fallen. The seed moves how wide, stout and clear the bunches of a world are. */
+/** A bunch of the glass spars of SEL, as its old picture stood them (makers/alien/lands/worlds.ts `bunch`): one in three has stood for ages, milky, some of it fallen. The seed moves how wide, stout and clear the bunches of a world are. */
 function spars(s: Sort, form: number, fine: number): Grown {
   const u = (use: string) => 2 * draw(s.seed, `wild.${use}`) - 1, wide = Math.exp(0.35 * u('wide')), stout = Math.exp(0.35 * u('stout')), cloud = Math.exp(0.6 * u('cloud')), hue = 0.5 * u('hue'), old = form % 3 === 2, n = fine === 2 ? 5 : old ? 9 : 16;
   const M = new Mesh(), R = new Rand((s.seed + form * 7919) >>> 0), tint = (v: V3): V3 => [v[0] * (1 + hue), v[1], v[2] * (1 - hue)];
@@ -36,7 +36,7 @@ interface Grown { mesh: LaidMesh; materials: readonly LaidMaterial[]; sparks: Re
 function grown(s: Sort, star: number, form: number, fine: number): Grown {
   if (!s.g.plant) return spars(s, form, fine);
   const sc = new Scene(), lamp = s.g.plant.lamp, emit = s.glow && lamp ? scale(shine(s.glow), lamp) as unknown as V3 : null, mats = materials(sc, s.g, star, emit as never);
-  // Another plant of the kind has its plan and other chances (makers/alien/old/wild-worlds/grow.ts `planted`).
+  // Another plant of the kind has its plan and other chances (makers/alien/wild-worlds/grow.ts `planted`).
   const faced = !!s.g.plant.face, own = faced ? form & 1 : form, e = HEIGHTS[form >> 1]! * Math.PI / 180, q = grow(own ? { ...s.g, seed: (s.g.seed + own * 7919) >>> 0 } : s.g, mats, fine, faced ? [Math.cos(e), 0, Math.sin(e)] : undefined);
   return { mesh: laidMesh(q.M), materials: sc.mat as unknown as LaidMaterial[], sparks: q.sparks, H: q.H, emit };
 }
@@ -53,7 +53,7 @@ export function formOf(land: LandKey, sort: number, form: number): Form {
   const made: Form = {
     triangles: coarse.mesh.triangles,
     shape: { of: { cut: { land: { name, seed, home, ...still && { still } }, sort, form, mats } satisfies FormKey, cellsM: [0.12, 0.1, 0.035, 0.01].map(k => k * wide) }, mid: lo.map((v, c) => (v + hi[c]!) / 2) as unknown as V3, half: lo.map((v, c) => 0.52 * (hi[c]! - v) + 1e-3) as unknown as V3, mats: mats.flatMap(n => packOld(g.materials[n]!)) },
-    // A lamp stands for its glowing skin: brightness times area over four, as for a small round body (makers/alien/old/alien-lands/sow.ts `light`).
+    // A lamp stands for its glowing skin: brightness times area over four, as for a small round body (makers/alien/lands/sow.ts `light`).
     lamp: g.emit && A > 0 ? { p: [0, 1, 2].map(c => g.sparks.reduce((t, a) => t + a.p[c]! * a.area, 0) / A) as unknown as V3, r: 0.4 * g.H, i: g.emit.map(e => e * A * 0.25) as unknown as V3 } : null,
   };
   if (forms.size > 600) forms.clear(); forms.set(key, made); return made;

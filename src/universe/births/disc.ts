@@ -1,11 +1,11 @@
 import { byName, draw } from '../../core/chain';
-import type { Moment } from '../clock';
+import type { Moment } from '../time/clock';
 import * as det from '../det';
 import type { Inventory } from '../elements';
-import { birthDisc } from '../systems/birth-disc';
+import { birthDisc } from '../systems/orbits/birth-disc';
 import { dwarf } from '../systems/bodies';
 import { clamp, smooth, ten } from '../systems/chance';
-import type { FieldDisc } from '../systems/field-discs';
+import type { FieldDisc } from '../systems/discs/field';
 import { AU, G, SUN_K, SUN_KG, SUN_M, type Spec, type V3 } from '../systems/record';
 import { grainProfileAt, iceLinesAt, midplaneTemperatureK } from './grains';
 import { infallStateAt, jetStateAt, ysoClassAt } from './infall';
@@ -21,7 +21,7 @@ import type {
 
 const SUN_W = 3.828e26;
 const ALPHA_GAP = 1e-3;
-// source: kinds/young-disc/boiled.ts, H-alpha recombination brightness calibration 1.66e15 nMgy/sr
+// source: kinds/young-disc/belts/boiled.ts, H-alpha recombination brightness calibration 1.66e15 nMgy/sr
 const RIM_NMGY = 1.66e15;
 
 export function clusterFuvFluxG0(spec: Spec, env?: BirthEnvironment): {
@@ -181,7 +181,7 @@ function boiledStateAt(
   const awayFromHotStar: V3 = [-hotStar.direction[0], -hotStar.direction[1], -hotStar.direction[2]];
   const rimScale = clamp((hotStar.ionizingPhotonsPerS / 1e49) * ((0.047 / Math.max(hotStar.distancePc, 0.02)) ** 2), 0.15, 6);
   const rimBrightnessNmgySr = rimScale * RIM_NMGY;
-  // source: kinds/young-disc/boiled.ts 16-element BOILED row layout
+  // source: kinds/young-disc/belts/boiled.ts 16-element BOILED row layout
   const boiledRow: readonly number[] = [
     0, 0, 0,
     frontRadiusAu, tailLengthAu, discCutRadiusAu,
@@ -226,7 +226,7 @@ function buildFieldAndYoungParams(
     ? infall.envelopeMassKg * 1000 / ((4 / 3) * Math.PI * (Math.max(infall.envelopeRadiusAu, 100) * 1.495978707e13) ** 3)
     : 0;
   const reachAu = infall.active ? Math.max(infall.envelopeRadiusAu * 2.2, 2500) : Math.max(gasOuterAu * 3, 600);
-  // source: src/kinds/young-disc/field.ts 24-slot FieldDisc.p order
+  // source: src/kinds/young-disc/belts/field.ts 24-slot FieldDisc.p order
   const p: readonly number[] = [
     sigS, sigL, scaleAu, 1.0, Math.max(0.05, Math.min(innerEdgeAu, 0.5)),
     cavRadius, 0.002, h100, 1.18, 0.08,

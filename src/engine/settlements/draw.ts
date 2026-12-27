@@ -1,4 +1,4 @@
-import { Shape, type FlatPoint, type FlatScene } from '../flat-scene';
+import { Shape, type FlatPoint, type FlatScene } from '../debug-picture/scene';
 import type { LocalPoint2, Metres, UnitDir3 } from '../../makers/settlements/units';
 import { tangentBasisAt } from '../../makers/settlements/world';
 

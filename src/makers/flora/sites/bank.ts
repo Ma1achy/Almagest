@@ -4,11 +4,11 @@
  */
 import { aboutPlace, bankAt, type Maker } from '../../ground/core';
 import { noise, sat, smooth } from '../kit';
-import type { Setup } from '../old/setup';
-import type { Site, Spot } from '../old/place';
-import type { Look } from '../old/tree';
+import type { Setup } from '../places/setup';
+import type { Site, Spot } from '../places/place';
+import type { Look } from '../growth/tree';
 import type { Borne } from './borne';
-import type { Log, Sprout } from './floor';
+import type { Log, Sprout } from './wood/floor';
 import { type Grown, type Living, LivingPlace, type OldSky } from './places';
 import { TREES } from '../trees/all';
 

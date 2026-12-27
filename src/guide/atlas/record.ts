@@ -1,7 +1,7 @@
 // The record of a world. All of them, by group and then by name, in worlds.json, a line for each. Nothing here draws: makers read these numbers.
 // Field names are taken from the records that exist, and marked: [L] alien-lands World, [W] wild-worlds Wild, [C] planet-climate Rec, [P] settlements People, [O] other-life chem. Marked [+] where this job had to add one.
 // Units are those a person would say: Earth masses and radii, hours, degrees C, bar, AU, thousands of km. adapt.ts turns a record into the SI records above.
-import worlds from './worlds.json';
+import worlds from './data/worlds.json';
 export const VERSION = 1;
 export type Group = 'quiet' | 'strange' | 'life' | 'people';
 /** How far to trust it: ordinary, seen or nearly so; plausible, nothing against it; speculative, a named source argues for it; invented, ours alone. */

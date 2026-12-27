@@ -1,5 +1,5 @@
-import type { Moment } from '../../universe/clock';
-import { places, turnOf } from '../../universe/systems/orbit';
+import type { Moment } from '../../universe/time/clock';
+import { places, turnOf } from '../../universe/systems/orbits/orbit';
 import { luminosity, starsUnder, type Body, type StarSystem, type V3 } from '../../universe/systems/record';
 import { cometActivity, type CometActivity } from './comet';
 import { movingBody } from './moving';
@@ -14,7 +14,7 @@ export function cometNow(s: StarSystem, comet: Body, time: Moment): CometActivit
   return cometActivity({
     address: comet.id, seed: small.seed, form, radiusM: small.radiusM, dayS: small.dayS, way: comet.day < 0 ? 1 : -1,
     starWatts: suns.reduce((sum, b) => sum + luminosity(b), 0), starKg: sun.mass, fromStarM, velocityMs: velMs,
-    // source: rows of engine/body/system.ts `placed`: the ground's middle axis is turned about
+    // source: rows of engine/worlds/system/index.ts `placed`: the ground's middle axis is turned about
     sunOnBody: [toSun(x), -toSun(y), toSun(z)],
   });
 }

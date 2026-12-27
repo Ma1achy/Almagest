@@ -1,10 +1,10 @@
 /** Ferns on cool damp ground, in groups: one thing is a patch of them. */
 import { worldKind, type Item, type PieceGroup, type Quat } from '../../engine/kind';
-import { NONE, materialRow, type MaterialRow, type V3 } from '../../core/matter-types';
-import { LEAF_M, substance } from '../../engine/matter/substances';
-import { madeShare } from '../../engine/made-land';
+import { NONE, materialRow, type MaterialRow, type V3 } from '../../core/matter/types';
+import { LEAF_M, substance } from '../../engine/matter/surface/substances';
+import { madeShare } from '../../engine/things/made-land';
 import { cellMiddle, inCell } from '../../engine/place';
-import { inFrame, standing } from '../../engine/stand';
+import { inFrame, standing } from '../../engine/level/stand';
 import { smooth } from '../../makers/flora/kit';
 import { suits } from '../../makers/flora/species';
 import { FERNS, REACH, library } from './frond';

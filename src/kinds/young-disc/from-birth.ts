@@ -1,5 +1,5 @@
-import type { Belts } from '../../universe/systems/belts';
-import type { FieldDisc } from '../../universe/systems/field-discs';
+import type { Belts } from '../../universe/systems/discs/belts';
+import type { FieldDisc } from '../../universe/systems/discs/field';
 import type { HostDiscState, SystemAtMoment } from '../../universe/births/types';
 import { BASE, streamer, type Birth, type BirthKind } from './record';
 

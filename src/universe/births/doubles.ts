@@ -1,11 +1,11 @@
-import { PC_PER_KM, childFrame, type Frame } from '../../core/frames';
-import type { Moment } from '../clock';
+import { PC_PER_KM, childFrame, type Frame } from '../../core/camera/frames';
+import type { Moment } from '../time/clock';
 import * as det from '../det';
 import { balance } from '../systems/bodies';
 import { clamp } from '../systems/chance';
-import { along, anomaly, orbitAxes, phaseOf, places } from '../systems/orbit';
+import { along, anomaly, orbitAxes, phaseOf, places } from '../systems/orbits/orbit';
 import { AU, EARTH_KG, G, SUN_KG, kepler3, luminosity, massOf, starsUnder, type StarSystem, type V3 } from '../systems/record';
-import { roundBoth, roundOne } from '../systems/stable';
+import { roundBoth, roundOne } from '../systems/orbits/stable';
 import type { DoublePlanetEvaluation, NestedWorldPairFrames, WorldPairRecord } from './types';
 
 const SUN_W = 3.828e26;

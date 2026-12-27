@@ -1,6 +1,6 @@
 import { params as p } from '../data/params';
 import type { GalaxyPotential } from '../potential';
-import { G, KPC_METRES } from '../../../../core/dynamics-units';
+import { G, KPC_METRES } from '../../../../core/math/dynamics-units';
 import type { GasProfiles } from './profiles';
 
 // P/k in K cm^-3 from Msun pc^-3 (km/s)^2. The SI velocity and

@@ -1,18 +1,18 @@
 /**
- * The search behind the tags (universe/tags.ts): outwards from where one is, star by star and galaxy by galaxy, each thing asked by itself. It says how far it has looked and goes on until it is stopped or has enough.
+ * The search behind the tags (universe/catalogue/tags.ts): outwards from where one is, star by star and galaxy by galaxy, each thing asked by itself. It says how far it has looked and goes on until it is stopped or has enough.
  * The same place of the same universe gives the same things in the same order. Tags that answer the same question widen, all others narrow (tags.ts `groupOf`), one with `not` always takes away.
  */
 import type { Galaxy } from '../universe/census/galaxy';
-import { whiteOf } from '../engine/body/reflect';
+import { whiteOf } from '../engine/worlds/light/reflect';
 import type { LandName } from '../makers/alien/wild/needs';
-import { galaxyKey, starKey, type StarAt, type Where } from '../names/where';
+import { galaxyKey, starKey, type StarAt, type Where } from '../names/place/where';
 import { NONE, type Common } from '../universe/common';
 import type { Address } from '../universe/interface';
-import { lifeOn } from '../universe/lives';
+import { lifeOn } from '../universe/catalogue/lives';
 import { EARTH_M } from '../universe/systems/record';
-import { groupOf, measureOf, openIn, tagOf, TAGS, tagsOf, thingsIn, type Of, type Tag, type Thing } from '../universe/tags';
+import { groupOf, measureOf, openIn, tagOf, TAGS, tagsOf, thingsIn, type Of, type Tag, type Thing } from '../universe/catalogue/tags';
 import type { Finder, Look } from './find';
-import { vtCellSize } from '../universe/lattice';
+import { vtCellSize } from '../universe/web/lattice';
 
 export interface Asked { tags: readonly { id: string; not?: boolean }[]; /** By measure, or `distance` in pc: least and most. */ ranges?: Readonly<Record<string, readonly [number, number]>> }
 type Marks = readonly { id: string; may?: true }[];

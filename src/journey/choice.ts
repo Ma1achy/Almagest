@@ -1,6 +1,6 @@
 import type { System, World } from './system';
-import { transfer, type Route } from './transfer';
-import { clamp, cross, len, PI, unit } from './vec';
+import { transfer, type Route } from './orbits/transfer';
+import { clamp, cross, len, PI, unit } from './orbits/vec';
 
 export interface Manner { readonly name: string; readonly watchS: number; readonly ofHalfTurn: readonly [least: number, most: number]; readonly waits: boolean }
 export const MANNERS: readonly Manner[] = [

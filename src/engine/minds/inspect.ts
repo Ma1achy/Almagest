@@ -1,5 +1,5 @@
 import { broken } from '../../core/result';
-import { seconds, written, type Moment } from '../../universe/clock';
+import { seconds, written, type Moment } from '../../universe/time/clock';
 import { hypot2 } from '../../makers/minds/math';
 import type {
   ActivityCounts,

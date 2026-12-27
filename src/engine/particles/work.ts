@@ -2,7 +2,7 @@ import { failed, succeeded, type Result } from '../../core/result';
 import type { ParticleFault } from '../../makers/particles/faults';
 import type { ParticleSourceRecord } from '../../makers/particles/types';
 import { activeParticleWindow, type ParticleWindow } from '../../makers/particles/window';
-import type { Moment } from '../../universe/clock';
+import type { Moment } from '../../universe/time/clock';
 import { gatheringsAt, gatheringsLeaving, groupFor, type ParticleGroup } from './levels';
 
 export const MARK_STRIDE_BYTES = 48;

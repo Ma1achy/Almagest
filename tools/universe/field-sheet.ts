@@ -1,8 +1,8 @@
 import { elementMaps } from './element-maps';
 import { byElementShare } from './element-order';
-import type { FieldHost } from '../../src/search/field-site';
+import type { FieldHost } from '../../src/search/field/site';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import type { FieldPage } from '../../src/search/field-page';
+import type { FieldPage } from '../../src/search/field/page';
 import { fieldTable } from '../../src/search/fields';
 
 const escape = (x: unknown) => String(x).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');

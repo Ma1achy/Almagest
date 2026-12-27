@@ -1,10 +1,10 @@
 /** What the weather's worker does, apart from being a worker: one world's climate, its sky, and maps of cloud on demand. Long work is cut up, so that a question in between is answered. */
-import type { Shelf } from '../../engine/shelf';
+import type { Shelf } from '../../engine/memory/shelf';
 import { breath } from '../../makers/galaxy/slices';
 import { cut, type Box } from './columns/maps';
 import { FINE } from './columns/pass';
 import { surfaceMap } from './surface';
-import { cloudLand } from '../../makers/land/cloud-land';
+import { cloudLand } from '../../makers/land/cloud-ground/index';
 import { climateName, FINE_WIDE, openState, Weather, type Like, type Storm, type Stormy } from './core';
 import type { SheetAt, V3 } from './march/sky';
 

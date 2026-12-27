@@ -33,7 +33,7 @@ fn l_mul(a: Light, b: Light) -> Light { return a * b; }
 // #light-layers end
 fn spectrum(pop: u32) -> Light { return l_peak(32u*stellar_sys + 8u+3u*pop); }
 // Share of the light of the stars over 1 Gyr (0) and of .1-1 Gyr (1) that is drawn star by
-// star (makers/galaxy/subsystems/near-field.ts), by the row of dv_drawn; under 0: none is.
+// star (makers/galaxy/subsystems/near/field.ts), by the row of dv_drawn; under 0: none is.
 var<private> dv_drawn: f32 = -1.;
 fn left_of(group: u32, light: Light) -> Light {
   if (dv_drawn < 0.) { return light; }
@@ -61,7 +61,7 @@ fn sheet(z: f32, h: f32, dz: f32) -> f32 {
 // Light per unit area of the thin disc's stars over 1 Gyr (x) and of 100 Myr
 // to 1 Gyr (y), each of unit integral before its arms. Filled once per system version into the face-on star
 // map (stellar-source.wgsl) beside the young stars' own places
-// (makers/galaxy/scene/young-map.ts); the march reads both at its footprint. `surf` below:
+// (makers/galaxy/scene/regions/young-map.ts); the march reads both at its footprint. `surf` below:
 // x and w = these two, yz = the knots (under 10 Myr) and the skirt (10-100 Myr),
 // of unit integral too.
 // The accepted look's older stars are one group, filtered to `voxel`.
@@ -80,7 +80,7 @@ fn stellar_disc_surface(p: vec2f, voxel: f32) -> vec2f {
 
 // The bar.s wings are sech^2, with the mean height above the plane of an exponential of the disc
 // is the scale height itself. sech^2(z / z0) has mean height z0 ln 2, so it
-// takes the scale height over ln 2 (as the gas layers' gravity does, makers/galaxy/physics/gas/vertical.ts).
+// takes the scale height over ln 2 (as the gas layers' gravity does, makers/galaxy/physics/gas/flow/vertical.ts).
 const SECH2: f32 = 1.4426950;
 
 // Old stars of many ages, each layer with its own speed, add up to an exponential in height, and the measured scale
@@ -97,7 +97,7 @@ struct DiscLight { thick: f32, old: f32, young: vec3f }
 
 // Few groups of young stars stand over one place, each at its own height: seen from the side they are clouds of
 // light in the layer, not columns through all of it. `tall`: their light times height, and times height squared, in
-// units of the layer's height (makers/galaxy/scene/young-map.ts), filtered like the light itself. Zero: the whole layer.
+// units of the layer's height (makers/galaxy/scene/regions/young-map.ts), filtered like the light itself. Zero: the whole layer.
 fn own_layer(light: vec2f, tall: vec4f, lay: vec4f) -> vec4f {
   let at = tall.xz / max(light, vec2f(1e-9));
   let wide = sqrt(max(tall.yw / max(light, vec2f(1e-9)) - at*at, vec2f(.01))) / .9069;
@@ -111,7 +111,7 @@ fn own_layer(light: vec2f, tall: vec4f, lay: vec4f) -> vec4f {
 // layer the knots, the skirt and the stars of 100 Myr to 1 Gyr. `lay`: the
 // mid-planes of the gas and of the older disc, and the heights under and over
 // 100 Myr
-// (makers/galaxy/physics/stellar-layers.ts). `own`: mid-plane and height of the knots and of the skirt here (own_layer).
+// (makers/galaxy/physics/stellar/layers.ts). `own`: mid-plane and height of the knots and of the skirt here (own_layer).
 fn disc_density(p: vec3f, dz: f32, surf: vec4f, lay: vec4f, own: vec4f) -> DiscLight {
   if (accepted_look()) { return al_disc(p, dz, surf, lay, own); }
   let r = length(p.xy);
@@ -162,7 +162,7 @@ fn bulge_density(p: vec3f, voxel: f32, dz: f32) -> f32 {
   return bulge_d;
 }
 
-// Profile and numbers: makers/galaxy/physics/stellar-bar.ts.
+// Profile and numbers: makers/galaxy/physics/stellar/bar.ts.
 fn bar_density(p: vec3f, dz: f32) -> f32 {
   if (accepted_look() && !(al_placed() && clips[stellar_sys].disc.y < 16.)) { return al_bar(p, dz); }
   let bar = clips[stellar_sys].bar;

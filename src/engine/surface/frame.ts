@@ -1,13 +1,13 @@
 /** What the host works out for one picture before anything is drawn: which things, at which level, where on the screen, and their heads. No graphics card in here. */
-import type { CameraState, FlightFrames } from '../../core/camera';
-import type { BodyFrame } from '../body/body-frame';
-import type { BodyScene } from '../body/scene';
+import type { CameraState, FlightFrames } from '../../core/camera/state';
+import type { BodyFrame } from '../worlds/frame';
+import type { BodyScene } from '../worlds/scene';
 import type { Fields } from '../fields/index';
-import type { Seen } from '../items';
-import type { V3 } from '../../core/matter-types';
+import type { Seen } from '../things/items';
+import type { V3 } from '../../core/matter/types';
 
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-/** Id of the frame that turns with a sphere's ground (engine/body/scene.ts). */
+/** Id of the frame that turns with a sphere's ground (engine/worlds/scene.ts). */
 export const groundOf = (scene: BodyScene, sphere: string): string => `${scene.frame.id}/${sphere}/ground`;
 
 /** The world a thing belongs to: the one whose ground it stands on, else the nearest. */

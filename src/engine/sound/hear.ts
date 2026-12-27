@@ -1,11 +1,11 @@
-import type { MaterialRow } from '../../core/matter-types';
+import type { MaterialRow } from '../../core/matter/types';
 import { failed, succeeded, type Result } from '../../core/result';
 import type { SoundSolid } from '../../makers/sound/making';
-import type { SoundMedium } from '../../makers/sound/medium';
+import type { SoundMedium } from '../../makers/sound/wave/medium';
 import { SOUND_RECORDS } from '../../makers/sound/records/catalogue';
 import type { SoundRecord } from '../../makers/sound/records/form';
 import { renderRecord, type Asked, type Heard } from '../../makers/sound/render';
-import { AS_IT_LIES, solidNamed, solidOf, type GroundState, type NoSuchMaterial } from '../matter/solid';
+import { AS_IT_LIES, solidNamed, solidOf, type GroundState, type NoSuchMaterial } from '../matter/surface/solid';
 
 export interface NoSuchSlot { readonly kind: 'no-such-slot'; readonly record: string; readonly slot: string; readonly has: readonly string[] }
 export type Stuffs = Readonly<Record<string, string | MaterialRow>>;

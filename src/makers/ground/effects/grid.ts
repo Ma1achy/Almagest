@@ -4,7 +4,7 @@ import { GLOW_STEPS } from '../../land/cloud';
 import { lampOf } from '../../land/lava-places/heat';
 import { isLavaPlace, lavaPlace } from '../../land/lava-places/place';
 import { bit, skinAt } from '../../land/lava-places/skin';
-import type { V3 } from '../../../core/sunlight';
+import type { V3 } from '../../../core/light/sunlight';
 import { keptOf } from '../kept';
 import { fullAt, type Maker } from '../makers';
 import { GROUND, isRiver, levelAt } from '../core';
@@ -15,7 +15,7 @@ const ICE = { 'ice-20': heldFile('ice-20', () => new URL('./ice-20.bin', import.
 /** Light thrown by even small drops, by angle (tools/ground/drops.rs): eight radii by 1024. */
 const DROPS = heldFile('drops', () => new URL('./drops.bin', import.meta.url));
 /** The old program's own maps of the wind 8 m up about the eye (its wind.ts), by its ten-minute speed: the largest number, m/s, then toward x and toward y as signed bytes of it, 41 by 41 points 6 m apart, 49 moments a quarter of a second apart. */
-const GUSTS = { 'wind-0.6': heldFile('wind-0.6', () => new URL('./wind-0.6.bin', import.meta.url)), 'wind-1.5': heldFile('wind-1.5', () => new URL('./wind-1.5.bin', import.meta.url)), 'wind-14': heldFile('wind-14', () => new URL('./wind-14.bin', import.meta.url)), 'wind-2.5': heldFile('wind-2.5', () => new URL('./wind-2.5.bin', import.meta.url)), 'wind-3': heldFile('wind-3', () => new URL('./wind-3.bin', import.meta.url)), 'wind-5': heldFile('wind-5', () => new URL('./wind-5.bin', import.meta.url)) }, GUST = { n: 41, cellM: 6, moments: 49 };
+const GUSTS = { 'wind-0.6': heldFile('wind-0.6', () => new URL('./wind/0.6.bin', import.meta.url)), 'wind-1.5': heldFile('wind-1.5', () => new URL('./wind/1.5.bin', import.meta.url)), 'wind-14': heldFile('wind-14', () => new URL('./wind/14.bin', import.meta.url)), 'wind-2.5': heldFile('wind-2.5', () => new URL('./wind/2.5.bin', import.meta.url)), 'wind-3': heldFile('wind-3', () => new URL('./wind/3.bin', import.meta.url)), 'wind-5': heldFile('wind-5', () => new URL('./wind/5.bin', import.meta.url)) }, GUST = { n: 41, cellM: 6, moments: 49 };
 /** Words before the heights: points a side; m apart; the first point, x and y; then of the gusts: points a side, m apart, the first point x and y, where their bytes begin (0: none), moments; mean wind x and y; what it sends back in the three colours; where the crystals' table begins;
  * the gusts' largest number; where the loose things' sources begin, and how many there are; at 23 how much of the ground is snow whose flakes glitter; then where the light of melt in the air begins (0: none), and its colours; where the table of small drops begins; from word 24 on the radius of a sheet's drops at its edge and within it, um, and its cover; or, for a place whose air bends looks, the air, K, the strength of its swirls and how fast they cross, and at 27 how much warmer the ground is (engine/body/shaders/mirage.wgsl). */
 export const EFFECT_HEAD = 28;

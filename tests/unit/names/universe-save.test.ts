@@ -1,19 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
-import { STORE } from '../../../src/core/cube';
-import { addedId, isAddedId } from '../../../src/names/change-address';
-import { changeWork } from './change-work';
-import { ChangeIndex } from '../../../src/names/change-index';
-import { UniverseChanges } from '../../../src/names/changes';
-import { readEntry, readSnapshot, writeEntry, writeSnapshot, type LogEntry } from '../../../src/names/change-log';
-import { applySystem } from '../../../src/names/system-changes';
+import { STORE } from '../../../src/core/math/cube';
+import { addedId, isAddedId } from '../../../src/names/change/address';
+import { changeWork } from './change/work';
+import { ChangeIndex } from '../../../src/names/change/index';
+import { UniverseChanges } from '../../../src/names/change/updates';
+import { readEntry, readSnapshot, writeEntry, writeSnapshot, type LogEntry } from '../../../src/names/change/log';
+import { applySystem } from '../../../src/names/change/system';
 import {
   DEFAULT_TILE_SCALE_M, makeGroundTile, packTileData, unpackTileData,
-} from '../../../src/names/ground-tile';
+} from '../../../src/names/place/ground-tile';
 import { fromLayers, layersOf, readPlace, WORLD, writePlace, type PlaceRecord } from '../../../src/names/place';
-import { buildSave, openSave, packSave, readSaveHash, saveHash, saveToJson, unpackSave } from '../../../src/names/save';
-import type { GalaxyAt, StarAt } from '../../../src/names/where';
+import { buildSave, openSave, packSave, readSaveHash, saveHash, saveToJson, unpackSave } from '../../../src/names/saving/write';
+import type { GalaxyAt, StarAt } from '../../../src/names/place/where';
 import { HOME } from '../../../src/session/universe';
-import { fromFile, openUniverseFile, toFile } from '../../../src/ui/universes';
+import { fromFile, openUniverseFile, toFile } from '../../../src/ui/universe/list';
 import { makeSystem } from '../../../src/universe/systems/make';
 import { applyEdits, edited, isAddedBodyId, seedValue } from '../../../src/universe/systems/edit';
 import { dwarf } from '../../../src/universe/systems/bodies';

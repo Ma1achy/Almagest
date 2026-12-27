@@ -1,5 +1,5 @@
 // Movements of the six, through the shared motion system (aliens-2/clip.ts on cloud/aliens-2): the stance at every moment, and the eye of its film. FPS pictures a second.
-import { motion } from '../../motion/motion';
+import { motion } from '../../motion/index';
 import { type V3, add, mix, scale, smooth, sub } from '../kit';
 import { limbs } from '../anatomy';
 import { gait, gaiter } from '../walk';

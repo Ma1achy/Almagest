@@ -5,9 +5,9 @@
  */
 import { hash } from './noise';
 
-import { add, ball, cross, dot, len, noise, scale, turn, u01, unit, basis, type V } from './z';
+import { add, ball, cross, dot, len, noise, scale, turn, u01, unit, basis, type V } from './view/z';
 const { sqrt, sin, cos, abs, max, min, floor, trunc, PI } = Math;
-export type { V } from './z';
+export type { V } from './view/z';
 const smin = (a: number, b: number, k: number) => { const h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k * 0.25; };
 
 /** 0 ribosome, 1 folding barrel, 2 big enzyme, 3 the many, 4 transfer RNA, 5 small proteins. */

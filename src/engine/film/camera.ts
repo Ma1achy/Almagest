@@ -1,4 +1,4 @@
-import { cameraFocalPx, TOO_SHORT, type CameraState } from '../../core/camera';
+import { cameraFocalPx, TOO_SHORT, type CameraState } from '../../core/camera/state';
 import { filmDevice, viewExtentMm, type FilmId, type Presentation } from './device';
 
 /** The camera the picture is made with: a film camera's own where one is in use, else the camera as it is. */

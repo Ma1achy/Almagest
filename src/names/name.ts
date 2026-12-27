@@ -7,11 +7,11 @@ import type { Address, Vec3 } from '../universe/interface';
 import { TILE } from '../universe/interface';
 import type { Sky } from '../universe/catalogue';
 import type { Body, StarSystem } from '../universe/systems/record';
-import { cellOf, shellOf } from './pack';
-import { realOf } from './real';
-import { Lexicon, shuffle, TONGUES } from './sounds';
+import { cellOf, shellOf } from './saving/pack';
+import { realOf } from './saving/real';
+import { Lexicon, shuffle, TONGUES } from './place/sounds';
 import { mix } from './mix';
-import { isAddress, worldKind, type GalaxyAt, type StarAt, type Where } from './where';
+import { isAddress, worldKind, type GalaxyAt, type StarAt, type Where } from './place/where';
 import { MOON, RINGED, WORLD } from './words';
 
 /** Side of a region, Mpc. */

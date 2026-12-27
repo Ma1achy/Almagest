@@ -1,7 +1,7 @@
 // The close-range part of a beast's record: `form`. A body is a core with outgrowths. An outgrowth is one kind of thing with numbers: a leg bears load, a neck ends in a head,
 // an arm grips, a wing is webbed, a tail does none of these. Nothing here or in the modules that read it asks for a name.
 import { Rand, clamp, mix, sat, smooth } from '../plans/kit';
-import { type Genome, type Home, LAWS } from '../../alien/old/life-core/genome';
+import { type Genome, type Home, LAWS } from '../../alien/life-core/genome';
 
 /** Anything that grows out of the core. Lengths are in body lengths. */
 export interface Reach {
@@ -21,7 +21,7 @@ export interface Form {
   ways: { /** Shares of moving by leaps, by rolling, by gas, by wing. */ hop: number; roll: number; bag: number; wing: number; /** Sits and passes for a plant. */ sit: number; herd: number; /** Bodies that act as one. */ colony: number };
   back: { /** Sail, spines or fronds along the back: height, number, share joined by skin, first and last station, leafy share. */ h: number; n: number; skin: number; from: number; to: number; leaf: number };
   shell: { cover: number; ridge: number; spike: number }; lamps: number }
-declare module '../../alien/old/life-core/genome' { interface Genome { form?: Form } }
+declare module '../../alien/life-core/genome' { interface Genome { form?: Form } }
 
 const pick = <T>(R: Rand, l: readonly T[]): T => l[Math.min(l.length - 1, Math.floor(R.u() * l.length))]!;
 const leg = (o: Partial<Reach>): Reach => ({ n: 2, rows: 1, from: 0.15, to: 0.85, rise: -0.35, L: 0.9, r: 0.05, taper: 0.45, segs: 3, upper: 0.38, splay: 0.15, bend: 0.5, way: 1, load: 1, web: 0, grip: 0, head: 0, carry: -0.3, hang: -0.6, toes: 3, foot: 1, claw: 0.4, meat: 0.5, ...o });

@@ -1,12 +1,12 @@
 import { byName, draw } from '../../core/chain';
-import { BUSHES, SPECIES } from '../flora/old/species';
-import { KINDS as OLD_AGE_KINDS } from '../flora/old/clock';
+import { BUSHES, SPECIES } from '../flora/growth/species';
+import { KINDS as OLD_AGE_KINDS } from '../flora/growth/clock';
 import { FISH } from '../fauna/reef/swim';
 import { IDEAS } from '../fauna/plans/records/ideas';
 import { NEEDS, type LandName, type Needs as AlienNeeds } from '../alien/wild/needs';
-import { leafFor } from '../land/land-kinds/biomes';
-import { LAWS } from '../alien/old/life-core/genome';
-import { alike, shares, type MediaUse } from './media';
+import { leafFor } from '../land/patterns/biomes';
+import { LAWS } from '../alien/life-core/genome';
+import { alike, shares, type MediaUse } from './habitat/media';
 import {
   GUTS,
   quantity,
@@ -825,7 +825,7 @@ export function earthLandFaunaBases(worldSeed: number, gravityMS2: number): Spec
       coat: makeCoat('scaled hide', 'scale', 8, [0.27, 0.25, 0.19], ['mesozoic']),
       parts: [{ name: 'hind legs', kind: 'limbs', quantities: { hipM: quantity(k.hip, 'm', 0.1, 6), footM: quantity(k.foot ?? 0.3, 'm', 0.02, 2) }, tags: ['striding'] }],
       ways: { locomotion: 'bipedal or columnar walk', diet: isHunter ? 'large herbivores' : 'ferns and conifers', activity: 'day', social: isHunter ? 'solitary' : 'herd', shelter: 'open plain', seasonal: 'active' },
-      causes: [`Mesozoic age record (${k.from}-${k.to} Ma) from makers/flora/old/clock.ts`],
+      causes: [`Mesozoic age record (${k.from}-${k.to} Ma) from makers/flora/growth/clock.ts`],
     });
   }
 

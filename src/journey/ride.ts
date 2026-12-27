@@ -1,15 +1,15 @@
 /** Ways from where one is to another world of the system, or down to its ground, with the pace of the clock and where the eye looks on the way. */
-import { written, type Moment } from '../universe/clock';
+import { written, type Moment } from '../universe/time/clock';
 import type { StarSystem } from '../universe/systems/record';
 import { events, sight, walk } from './events';
 import { land, pieces } from './fly';
 import { obstacles } from './clear';
 import { gazeAt, paceAt, seenFrom, span, stateAt, thrust, watch, type AnyPiece, type Burn, type Journey, type Place } from './record';
 import { arrivalOrbit, choose, MANNERS, orbitNear } from './choice';
-import { period, through } from './conic';
+import { period, through } from './orbits/conic';
 import { rootOf, systemOf } from './worlds';
 import type { System } from './system';
-import { add, asin, clamp, cross, dot, ease, facing, len, PI, qangle, qdot, rotate, scale, slerp, sub, unit, type Quat, type V3 } from './vec';
+import { add, asin, clamp, cross, dot, ease, facing, len, PI, qangle, qdot, rotate, scale, slerp, sub, unit, type Quat, type V3 } from './orbits/vec';
 
 export interface Way { name: string; journey: Journey; /** The worlds as the journey sees them. */ sys: System; /** Seconds one watches. */ watch: number; /** Seconds of the worlds' clock. */ lasts: number; /** Seconds until it is time to leave. */ wait: number }
 export interface Moment3 { /** m from the middle of the system, and the way there; the record's axes. */ at: V3; look: V3; up: V3; /** Of the worlds' clock since the start, and seconds of it in one watched. */ t: number; rate: number; /** m/s in the frame of its piece. */ speed: number; piece: AnyPiece; burn: { push: number; done: number } | null }

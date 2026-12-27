@@ -26,26 +26,26 @@ const STORAGE = new Set(['localStorage', 'sessionStorage', 'indexedDB']);
 const GLOBALS = new Set(['globalThis', 'window', 'self']);
 
 export const PHYSICS = {
-  'src/core/dynamics-units.ts': new Set(['G', 'H0']),
-  'src/core/spectrum-domain.ts': new Set(['C', 'H', 'KB', 'ME', 'MP', 'QE', 'EV', 'PC']),
-  'src/universe/cosmology.ts': new Set(['H', 'OM', 'OB', 'NS', 'S8', 'T0', 'OR', 'OL', 'C', 'H0', 'DH', 'E']),
+  'src/core/math/dynamics-units.ts': new Set(['G', 'H0']),
+  'src/core/light/spectrum-domain.ts': new Set(['C', 'H', 'KB', 'ME', 'MP', 'QE', 'EV', 'PC']),
+  'src/universe/time/cosmology.ts': new Set(['H', 'OM', 'OB', 'NS', 'S8', 'T0', 'OR', 'OL', 'C', 'H0', 'DH', 'E']),
   'src/universe/systems/record.ts': new Set(['G', 'AU']),
-  'src/kinds/early/sky.ts': new Set(['T0']),
+  'src/kinds/early/background/sky.ts': new Set(['T0']),
   'src/kinds/small/motion.ts': new Set(['KB']),
   'src/engine/camera/senses/air.ts': new Set(['R', 'KB', 'M']),
-  'src/engine/light/lens/fields.ts': new Set(['C']),
-  'src/engine/sound/dense-co2.ts': new Set(['R', 'KB', 'M']),
+  'src/engine/light/lens/mass/fields.ts': new Set(['C']),
+  'src/engine/sound/medium/dense-co2.ts': new Set(['R', 'KB', 'M']),
   'src/guide/atlas/laws.ts': new Set(['G', 'SB', 'ME', 'RE', 'MS', 'RS', 'AU', 'KB', 'MU', 'mu']),
   'src/makers/fauna/aloft/air.ts': new Set(['R', 'KB']),
-  'src/makers/alien/old/rock-world/air.ts': new Set(['R', 'KB', 'M']),
-  'src/makers/alien/old/wild-worlds/laws.ts': new Set(['G', 'SB', 'AU']),
+  'src/makers/alien/rock-world/air.ts': new Set(['R', 'KB', 'M']),
+  'src/makers/alien/wild-worlds/laws.ts': new Set(['G', 'SB', 'AU']),
 };
 
-export const TIMERS = new Set(['src/ui/download.ts', 'src/ui/glass.ts']);
+export const TIMERS = new Set(['src/ui/picture/download.ts', 'src/ui/drawing/glass.ts']);
 
 /** The new engine, and what keeps one galaxy or one system on show at a time. */
-const NEW = /^src\/(engine\/(bare|flat|level|world|web)[\w.-]*|session\/(bare\/.+|flight-[\w-]+|universe-flight|galaxy-frame)|app\/(bare|flight|live-flight)[\w.-]*)\.ts$/;
-const STAGE = { has: file => /^src\/session\/((universe|star-system|renderer-session)\.ts$|old-stage\/)/.test(file) };
+const NEW = /^src\/(engine\/(bare|flat|level|world|web)[\w.-]*|session\/(bare\/.+|flight-[\w-]+|universe-flight|galaxy-frame)|app\/(bare|flight|live-flight)[\w.-]*)\.ts$|^(?:src\/app\/views\/(?:controls\.ts|handles\.ts|inspect\.ts|key\.ts|page\.ts|picture\.ts|cards\.ts)|src\/app\/flight\/(?:course\.ts|eye\.ts|hands\.ts|pick\.ts|steer\.ts)|src\/app\/(?:settings\.ts|title\.ts|world\.ts|main\.ts)|src\/app\/measure\/frame\/(?:late\.ts)|src\/engine\/(?:choice\.ts|questions\.ts|render\.ts)|src\/engine\/debug-picture\/(?:cells\.ts|passes\.ts|rows\.ts|scene\.ts|sphere\.ts|stars\.ts|targets\.ts|time\.ts|view\.ts|pass\.ts)|src\/engine\/level\/(?:galaxies\.ts|choice\.ts)|src\/engine\/waters\/(?:level\.ts)|src\/engine\/web\/(?:mark-address\.ts|marks\.ts|sea\.ts|tree\.ts)|src\/engine\/frame\/(?:world\.ts)|src\/session\/workers\/(?:address\.worker\.ts|crew\.worker\.ts|star\.worker\.ts|bytes\.ts)|src\/session\/(?:bodies\.ts|frames\.ts|levels\.ts|selection\.ts|index\.ts|skeletons\.ts|world\.ts|until-loaded\.ts)|src\/session\/inquiry\/(?:cause-panel\.ts|causes\.ts|galaxy\.ts|laws\.ts|pick\.ts|index\.ts|picture-point\.ts)|src\/session\/saving\/(?:changes\.ts|kept-changes\.ts)|src\/session\/field\/(?:ask\.ts|crew\.ts|draw\.ts|pointer\.ts|queue\.ts|scale\.ts|view\.ts)|src\/session\/flight\/(?:galaxy-eye\.ts|travel\.ts|load\.ts|marks\.ts|web\.ts)|src\/session\/things\/(?:held-ground\.ts|crew\.ts|index\.ts)|src\/session\/views\/(?:panels\.ts|index\.ts)|src\/session\/galaxy\/(?:numbered-star\.ts|frame\.ts)|src\/session\/map\/(?:ink\.ts|names\.ts|paths\.ts|rows\.ts)|src\/session\/web\/(?:reach\.ts))$/;
+const STAGE = { has: file => /^src\/session\/((universe|star-system|renderer-session)\.ts$|old-stage\/)|^(?:src\/session\/star-systems\/(?:system\.ts))$/.test(file) };
 
 const part = (file, n = 1) => file.split('/')[n];
 const kindOf = file => file.startsWith('src/kinds/') && file.split('/').length > 3 ? part(file, 2) : null;
@@ -55,7 +55,7 @@ export const SAYS = {
   layer: `Each folder of src imports only from those before it: ${LAYERS.map(l => l.filter(n => !n.includes('.')).join(' ')).join(', ')}. Hand the value in, or move the shared part down.`,
   place: 'This folder is not part of the layout. Put the file into one of the folders AGENTS.md names.',
   kinds: 'A kind imports no other kind. Move what both need into src/engine or a folder of its own beside the kinds.',
-  chance: 'Math.random gives another world each time. Draw from a seeded stream (src/core/streams.ts).',
+  chance: 'Math.random gives another world each time. Draw from a seeded stream (src/core/stream/names.ts).',
   exact: 'Each machine rounds the last bit of this its own way, so a seed would make another universe there. Use src/universe/det.ts: whole(x, n) for a whole power, two(k) for one of 2.',
   clock: 'Time is an input. Take the moment as an argument from the caller; the page reads the clock.',
   bare: 'The base loads a photographic pass or its data. Put it behind an enabled guest and pass the base plain records.',

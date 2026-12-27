@@ -1,10 +1,10 @@
-/** After small.wasm was built: writes its version into src/makers/fauna/small/small.ts and the cameras of its pictures into src/makers/ground/kept.json. node --experimental-strip-types tools/fauna/small.ts */
+/** After small.wasm was built: writes its version into src/makers/fauna/small/index.ts and the cameras of its pictures into src/makers/ground/kept.json. node --experimental-strip-types tools/fauna/small.ts */
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { OLD_NAME, SMALL_IDS, pictureOf, smallSky } from '../../src/makers/fauna/small/pictures.ts';
 
 // Coarse bodies and no hairs: cameras do not hang on them. Two minutes and a half.
-const bytes = readFileSync('src/makers/fauna/small/small.wasm'), version = createHash('sha256').update(bytes).digest('hex').slice(0, 12), HOME = 'src/makers/fauna/small/small.ts', FILE = 'src/makers/ground/kept.json';
+const bytes = readFileSync('src/makers/fauna/small/small.wasm'), version = createHash('sha256').update(bytes).digest('hex').slice(0, 12), HOME = 'src/makers/fauna/small/index.ts', FILE = 'src/makers/ground/kept.json';
 writeFileSync(HOME, readFileSync(HOME, 'utf8').replace(/(small\.wasm', import\.meta\.url\), ')[0-9a-f]{12}/, `$1${version}`));
 const module = new WebAssembly.Module(bytes), fine = (v: number[]) => v.map(x => Math.round(x * 1e5) / 1e5), kept = JSON.parse(readFileSync(FILE, 'utf8')) as Record<string, object>, { at, level } = kept.meadow as { at: number[]; level: number };
 for (const id of SMALL_IDS) {

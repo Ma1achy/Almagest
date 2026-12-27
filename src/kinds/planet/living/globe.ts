@@ -7,13 +7,13 @@
  */
 import { tape } from '../../../core/tape';
 import { atOnce } from '../../../makers/galaxy/slices';
-import { direction } from '../../../core/cube';
+import { direction } from '../../../core/math/cube';
 import { clamp, cross, dot, hash4, mix, noise, sat, scale, add, smooth, unit, slope } from '../../../makers/land/noise';
 import { warmthAcross, warmthFromAfar, type WarmthFromAfar, buildWorldClimateSteps, gridOf, climateRecordFromPlanet, type FinerMaps, type WorldClimate } from '../../../makers/land/climate';
-import type { V3 } from '../../../core/sunlight';
+import type { V3 } from '../../../core/light/sunlight';
 import { wet, type Planet } from './record';
-import { crustOf, smoothAt, ventsNear, volcano, type Crust } from './crust';
-import { balance, settle, type Basins, type Nodes } from './basins';
+import { crustOf, smoothAt, ventsNear, volcano, type Crust } from './ground/crust';
+import { balance, settle, type Basins, type Nodes } from './sea/basins';
 
 /** Cells across a face for the water's ways, and for the air. */
 export const N = 192, A = 48;

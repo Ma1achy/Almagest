@@ -1,6 +1,6 @@
 import { draw } from '../../core/chain';
 import { exp, log } from '../../universe/det';
-import { LEAF_OXYGEN } from '../../universe/systems/oxygen';
+import { LEAF_OXYGEN } from '../../universe/systems/air/oxygen';
 import type { WorldCauses } from './people';
 import type { PeopleBaseRecord } from './records';
 import { clampUnit, saganKardashevOfWatts, SPEED_OF_LIGHT_MS, YEAR_S, type PopulationCount, type Ratio, type Watts, type Years } from './units';

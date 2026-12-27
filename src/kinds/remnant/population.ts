@@ -5,13 +5,13 @@
  */
 import { sceneField, type SceneDust } from '../../makers/galaxy/physics/gas/birthplace';
 import { random } from '../../makers/galaxy/physics/gas/clouds';
-import type { AnalyticDiscGas } from '../../makers/galaxy/physics/gas/gas-field';
+import type { AnalyticDiscGas } from '../../makers/galaxy/physics/gas/field';
 import { params as gasParams } from '../../makers/galaxy/physics/data/params';
-import { oh12 } from '../../makers/galaxy/physics/gas/metallicity';
+import { oh12 } from '../../makers/galaxy/physics/gas/light/metallicity';
 import { blastRadius, CC_FROM, CC_PER_MSUN, CC_UNTIL, HA_PER_HB, HA_PER_PHOTON, IA_PER_CC, opticalUntil, OUTSIDE, pulsarRadius, WR_PER_SFR, WR_RINGS } from './laws';
 import { carryFront, FEW, sectorLight, type Surroundings } from '../../makers/galaxy/physics/nebular/surroundings';
-import type { ObRootDonor } from '../../makers/galaxy/subsystems/star-clusters';
-import type { SceneMean } from '../../makers/galaxy/physics/gas/scene-gas';
+import type { ObRootDonor } from '../../makers/galaxy/subsystems/stars/star-clusters';
+import type { SceneMean } from '../../makers/galaxy/physics/gas/scene';
 
 type V3 = [number, number, number];
 /** Numbers shared with kinds/remnant/build.wgsl. */

@@ -1,14 +1,14 @@
 /** What lab.mjs runs in a page: a study's own shader and maps, and a kernel that sends parallel rays through it as the old programs did. */
-import hostSrc from '../../src/engine/study/shaders/host.wgsl?raw';
+import hostSrc from '../../src/engine/study/host.wgsl?raw';
 import { studyBuild, studySource, type StudyId } from '../../src/engine/study/index';
 import { studyUniform } from '../../src/engine/study/uniform';
-import { knotList, LIST_ROWS } from '../../src/engine/study/planetary';
-import { makeNet } from '../../src/engine/study/net';
+import { knotList, LIST_ROWS } from '../../src/engine/study/planetary/map';
+import { makeNet } from '../../src/engine/study/net/map';
 import { DEPTH_PC, edgePlane, edgeShape } from '../../src/engine/study/edge-gas';
-import { edgeTexels, putPlane } from '../../src/engine/study/edge';
-import { makePlanetary } from '../../src/engine/study/planetary-make';
-import edgeData from '../../src/engine/study/edge.json';
-import data from '../../src/engine/study/debris.json';
+import { edgeTexels, putPlane } from '../../src/engine/study/edge/map';
+import { makePlanetary } from '../../src/engine/study/planetary/make';
+import edgeData from '../../src/engine/study/edge/map.json';
+import data from '../../src/engine/study/debris/map.json';
 
 /** The stack of planes as edge.ts makes it, here on the page's own thread. */
 function edgeMap(d: GPUDevice, W: number, planes: number): GPUTexture {

@@ -1,8 +1,8 @@
-import { YEAR_S, type Moment } from '../../universe/clock';
+import { YEAR_S, type Moment } from '../../universe/time/clock';
 import type { Common } from '../../universe/common';
 import { momentAtCosmicGyr } from '../../universe/ages/cosmic-time';
-import { clockGyrOf, joiningIn, type Kin } from '../../universe/ages/galaxy-ages';
-import { lifeOfSystem } from '../../universe/ages/system-ages';
+import { clockGyrOf, joiningIn, type Kin } from '../../universe/ages/galaxy';
+import { lifeOfSystem } from '../../universe/ages/system';
 import { keyOf } from '../../universe/rows';
 import { bodyOf, type Spec } from '../../universe/systems/record';
 import { overlaps, type Happening, type HappeningLaw } from './record';

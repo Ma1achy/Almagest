@@ -2,8 +2,8 @@
 // Zero-Magnitude Flux Densities, Aperture Corrections, and Color Corrections,
 // Table 2. These are calibration targets, not independent validation data.
 import { PHYSICAL_CAMERA_PRESETS } from '../../src/engine/config/physical-cameras.gen';
-import { REGISTERED_BANDS } from '../../src/makers/galaxy/bands.gen';
-import {bandKernel} from '../../src/engine/camera/observe/psf';
+import { REGISTERED_BANDS } from '../../src/makers/galaxy/spectrum/bands.gen';
+import {bandKernel} from '../../src/engine/camera/telescope/psf';
 
 import {radii, enclosed} from './miri-apertures';
 

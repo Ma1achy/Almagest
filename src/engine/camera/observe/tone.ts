@@ -1,7 +1,7 @@
 import {lookFor} from '../graph/looks';
 import type {ObsState} from '../../../makers/galaxy/types';
 import {EYE_BANDS, type Hydrogen} from '../../../makers/galaxy/physics/cones';
-import {bandMean, lineFilterWeight} from '../../../makers/galaxy/physics/gas/lines';
+import {bandMean, lineFilterWeight} from '../../../makers/galaxy/physics/gas/light/lines';
 
 // Display levels are set the way the real images are made: black at the
 // sky background (a low quantile of the frame's surface brightness, sky

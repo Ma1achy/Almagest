@@ -1,4 +1,4 @@
-import { nitrogen, type Gases } from '../../../universe/systems/sea-air';
+import { nitrogen, type Gases } from '../../../universe/systems/air/sea';
 import {
   EARTH_YEAR_S,
   STEFAN_WM2K4,

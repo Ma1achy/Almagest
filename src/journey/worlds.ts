@@ -1,9 +1,9 @@
-/** The star system one is in, handed to the travel code as the worlds it knows: the same ellipses, poles and clock (universe/systems/orbit.ts). */
-import type { Moment } from '../universe/clock';
+/** The star system one is in, handed to the travel code as the worlds it knows: the same ellipses, poles and clock (universe/systems/orbits/orbit.ts). */
+import type { Moment } from '../universe/time/clock';
 import { bodyOf, G, gravity, luminosity, massOf, periodOf, type Body, type Orbit as Way, type StarSystem } from '../universe/systems/record';
-import { equator, orbitAxes } from '../universe/systems/orbit';
+import { equator, orbitAxes } from '../universe/systems/orbits/orbit';
 import { System, type Air, type Orbit, type World } from './system';
-import { across, acos, atan2, clamp, cross, dot, TAU, type V3 } from './vec';
+import { across, acos, atan2, clamp, cross, dot, TAU, type V3 } from './orbits/vec';
 
 /** An orbit's elements from its axes in the system, whatever plane they were counted from. */
 function elements(o: Way, [P, Q, N]: [V3, V3, V3], period: number): Orbit {

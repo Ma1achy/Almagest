@@ -1,6 +1,6 @@
 /** How close stars stand to each other at a place of a galaxy: by the density its star field is drawn with, brought to the number of stars that its mass makes. */
 import { stellarBudget } from '../physics/galaxy-model';
-import { evalLocalGalaxyDensity3D } from '../subsystems/camera-starfield';
+import { evalLocalGalaxyDensity3D } from '../subsystems/stars/camera-starfield';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { galaxyScale } from './units';
 

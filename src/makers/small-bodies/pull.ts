@@ -1,5 +1,5 @@
-import { direction, faceOf, onFace } from '../../core/cube';
-import type { V3 } from '../../core/sunlight';
+import { direction, faceOf, onFace } from '../../core/math/cube';
+import type { V3 } from '../../core/light/sunlight';
 import { G } from '../../universe/systems/record';
 import { add, cross, dot, len, scale, unit } from '../land/noise';
 import { formOf, reach, type Form, type SmallBody } from './form';

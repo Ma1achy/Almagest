@@ -1,6 +1,6 @@
 /**
- * What grows on a world that nobody drew: the woods and plants of living-places (caused.ts), whose causes are asked of the planet's own maps (kinds/planet/living/causes.ts) and not of a record.
- * Who is there follows from needs alone: trees from their niches (makers/flora/old/species.ts), small plants from their wants (makers/flora/old/place.ts). No place and no biome is named.
+ * What grows on a world that nobody drew: the woods and plants of living-places (caused.ts), whose causes are asked of the planet's own maps (kinds/planet/living/ground/causes.ts) and not of a record.
+ * Who is there follows from needs alone: trees from their niches (makers/flora/growth/species.ts), small plants from their wants (makers/flora/places/place.ts). No place and no biome is named.
  *
  * The maker of woods takes one cause for a whole wood. So the causes are cut into steps, each with a company of its own that is the same all over the world, and where one step goes over into the
  * next both stand mixed, by their share of the ground. Points of a company lie on the lattice of the world (makers/flora/sites/causes/points.ts): any two who ask for the same ground get the same trees.
@@ -9,20 +9,20 @@ import { byName, childOf, draw } from '../../../core/chain';
 import { stream } from '../../../core/stream';
 import { claim, groundOf, landOf, type Land as AlienLand } from '../../alien/wild/claim';
 import { inTheWay } from '../../alien/wild/stand';
-import { faceOf } from '../../../core/cube';
+import { faceOf } from '../../../core/math/cube';
 import { hash4 } from '../../land/noise';
-import { Causes, causeOf, fireOf, type Here } from '../../../kinds/planet/living/causes';
-import { keyOf, type Living as Planet } from '../../../kinds/planet/living/relief';
+import { Causes, causeOf, fireOf, type Here } from '../../../kinds/planet/living/ground/causes';
+import { keyOf, type Living as Planet } from '../../../kinds/planet/living/ground/relief';
 import { PLANT } from '../../../kinds/herb/plants';
 import { TAU, type V3, mix, noise, sat, scale, smooth, unit } from '../kit';
 import { meanOf } from '../herbs/carpet';
 import { SHEDS } from '../herbs/litter';
 import { APART, SALT } from '../herbs/wants';
-import '../old/flora';
-import '../old/more-places';
-import { BUSHES, SPECIES } from '../old/species';
-import { WANTS } from '../old/place';
-import type { Species } from '../old/grow';
+import '../growth/flora';
+import '../forest/more-places';
+import { BUSHES, SPECIES } from '../growth/species';
+import { WANTS } from '../places/place';
+import type { Species } from '../growth/grow';
 import { INVENTED, TREES } from '../trees/all';
 import { homeOf, isWild, kindsNear, type Home } from '../trees/wild';
 import { type Borne, breathing, freed, freeing, onTrees, readyOnTree } from './borne';
@@ -30,7 +30,7 @@ import { type Cause, closure, litterMass } from './causes/cause';
 import { type Country, earth, rockTone } from './causes/land';
 import { clumps, even, type Wanted } from './causes/points';
 import { type Fallen, type Kind, type Recipe, wood } from './causes/stand';
-import { BANDS, litter, type Log, type Sprout } from './floor';
+import { BANDS, litter, type Log, type Sprout } from './wood/floor';
 import type { Grown, Living } from './places';
 import { type Site, type Spot, bell } from './site';
 import { Stems, type Stem, grownFor } from './wood';

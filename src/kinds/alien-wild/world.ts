@@ -3,15 +3,15 @@
  * Imagined: only where the planet's record carries a seed of such life, and only where that world meets the needs of one of the lands.
  */
 import type { Cell, PlaceContext } from '../../engine/kind';
-import type { Lamp } from '../../core/lamp';
-import { grownCell } from '../../engine/made-land';
+import type { Lamp } from '../../core/light/lamp';
+import { grownCell } from '../../engine/things/made-land';
 import type { Ground as Grown } from '../../makers/flora/sites/grown';
 import { type Copy, item, laidKind } from '../../makers/craft/laid/kind';
 import type { V3 } from '../../makers/craft/laid/scene';
-import type { Land as Ground } from '../planet/land/relief';
-import { grows } from '../planet/land/relief';
+import type { Land as Ground } from '../planet/land/ground/relief';
+import { grows } from '../planet/land/ground/relief';
 import { draw } from '../../core/chain';
-import { along } from '../../makers/alien/old/living-ground/kit.ts';
+import { along } from '../../makers/alien/living-ground/kit.ts';
 import { type Land, landOf, lightAt } from '../../makers/alien/wild/claim';
 import { plants, sizeOf } from '../../makers/alien/wild/stand';
 import { FORMS, formFor, formOf, wildMaker } from '../../makers/alien/wild/form';
@@ -41,7 +41,7 @@ export const alienWild = laidKind('alien-wild', wildMaker, {
       for (const p of plants(land, q, face, made.box, (x, y) => causes.at(face, x, y), (x, y) => causes.dir(face, x, y), (x, y) => causes.crowds(face, x, y))) {
         const z = ground.base(p.x, p.y), o = made.there(p.x, p.y, z - 0.015 * s.g.size); if (!made.uv(o) || ground.deep(p.x, p.y) > 0) continue;
         const u = (use: string) => draw(p.seed, `wild.${use}`), h = causes.at(face, p.x, p.y), d = causes.dir(face, p.x, p.y), light = lightAt(land, d), form = formFor(s, u('form'), light[0] * d[0]! + light[1] * d[1]! + light[2] * d[2]!), size = sizeOf(s, p), off = made.own(o);
-        // What turns its leaves to the light has its own x under it, but for a small turn (makers/alien/old/wild-worlds/grow.ts `sheer`).
+        // What turns its leaves to the light has its own x under it, but for a small turn (makers/alien/wild-worlds/grow.ts `sheer`).
         const to = s.g.plant?.face ? made.own([o[0] + light[0], o[1] + light[1], o[2] + light[2]]).map((v, c) => v - off[c]!) : null, yaw = to ? Math.atan2(to[1]!, to[0]!) + 0.32 * (u('turn') - 0.5) : 2 * Math.PI * u('turn');
         // It stands up, a little out of the slope, with a lean and a girth of its own.
         const up: [number, number, number] = [-0.3 * h.gx + 0.14 * (u('lean') - 0.5), -0.3 * h.gy + 0.14 * (u('lean-b') - 0.5), 1], m = [...along(up, [Math.cos(yaw), Math.sin(yaw), 0], [off[0], off[1], off[2]], size)], stout = 0.9 + 0.2 * u('stout'), t = 0.84 + 0.32 * u('tone');

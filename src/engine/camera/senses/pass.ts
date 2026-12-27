@@ -1,14 +1,14 @@
 /** Echoes and laser distances on the graphics card (engine/camera/shaders/senses.wgsl): answers from the picture's distances, blurred by pitch, then the key over the finished picture. */
-import { retire } from '../../gpu/retired';
+import { retire } from '../../gpu/memory/retired';
 import { computePipeline } from '../../gpu/pipelines';
-import type { BodyFrame } from '../../body/body-frame';
-import { SECOND, window as cut, type Moment } from '../../../universe/clock';
+import type { BodyFrame } from '../../worlds/frame';
+import { SECOND, window as cut, type Moment } from '../../../universe/time/clock';
 import answerWgsl from '../shaders/senses.wgsl?raw';
-import packedWgsl from '../../volume/shaders/packed-light.wgsl?raw';
-import heatWgsl from '../shaders/senses-heat.wgsl?raw';
+import packedWgsl from '../../volume/light/packed.wgsl?raw';
+import heatWgsl from './heat.wgsl?raw';
 import toneWgsl from '../shaders/senses-tone.wgsl?raw';
 import { HEAT_FLOATS, heatRow, heatScale } from './heat';
-import { keyPicture, keyZoom } from '../observe/key';
+import { keyPicture, keyZoom } from '../meter/key';
 import { senseKey, type Told } from './legend';
 import { EVERY, FRONT, KEY, KNOCKS, MEMORY, PITCH, RAMP, SKINS, SPAN, WEIGH, blurOf, mediumOf, reach, type Medium, type SenseObs } from './sense';
 

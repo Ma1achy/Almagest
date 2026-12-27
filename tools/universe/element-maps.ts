@@ -1,11 +1,11 @@
 import { elements, totalMass, type Element, type Inventory } from '../../src/universe/elements';
-import { layers } from '../../src/universe/systems/layers';
+import { layers } from '../../src/universe/systems/air/layers';
 import { AU } from '../../src/universe/systems/record';
-import { discAt } from '../../src/universe/systems/birth-disc';
-import { condensates, freezeK } from '../../src/universe/systems/condensation';
-import { lineKey } from '../../src/universe/systems/fronts';
-import type { FieldHost } from '../../src/search/field-site';
-import type { FieldPage } from '../../src/search/field-page';
+import { discAt } from '../../src/universe/systems/orbits/birth-disc';
+import { condensates, freezeK } from '../../src/universe/systems/orbits/condensation';
+import { lineKey } from '../../src/universe/systems/discs/fronts';
+import type { FieldHost } from '../../src/search/field/site';
+import type { FieldPage } from '../../src/search/field/page';
 
 const n = (x: number) => Number(x.toPrecision(3));
 const paint = (e: Element) => 'hsl(' + elements.indexOf(e) * 137.508 % 360 + ',55%,43%)';

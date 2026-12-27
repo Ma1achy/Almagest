@@ -2,12 +2,12 @@ import { posix } from 'node:path';
 import ts from 'typescript';
 import { treeOf } from './parsed.mjs';
 
-const entry = 'src/app/bare.ts';
-const base = ['index.html', entry, 'src/engine/world-frame.ts', 'src/engine/bare.ts', 'src/session/bare/selection.ts', 'src/engine/flat.ts'];
+const entry = 'src/app/main.ts';
+const base = ['index.html', entry, 'src/engine/frame/world.ts', 'src/engine/render.ts', 'src/session/selection.ts', 'src/engine/debug-picture/pass.ts'];
 
 function photographic(file) {
-  if (file.endsWith('.wgsl')) return !/^src\/engine\/shaders\/(flat|look-rows|look-paint|look-census)\.wgsl$/.test(file);
-  return /^src\/engine\/(renderer(-owner)?(\.ts)?$|photograph(\.ts)?$|film\/|drawn\/|shaders\/|shader-imports|camera\/(camera-optics|stpsf|graph\/|observe\/psf))/.test(file)
+  if (file.endsWith('.wgsl')) return !/^(?:src\/engine\/debug-picture\/pass\.wgsl|src\/engine\/views\/rows\.wgsl|src\/engine\/views\/paint\.wgsl|src\/engine\/views\/census\.wgsl)$/.test(file);
+  return /^src\/engine\/(renderer(-owner)?(\.ts)?$|photograph(\.ts)?$|film\/|drawn\/|shaders\/|shader-imports|camera\/(camera-optics|stpsf|graph\/|observe\/psf))|^src\/engine\/camera\/optics|^src\/engine\/camera\/telescope\/psf/.test(file)
     || /^src\/generated\/(stpsf|effective|blue-noise|hole-far-table)\./.test(file)
     || /^data\/(parts|devices|film|camera|optics)\//.test(file);
 }

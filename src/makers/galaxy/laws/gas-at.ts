@@ -1,5 +1,5 @@
 import { succeeded, type Result } from '../../../core/result';
-import type { Moment } from '../../../universe/clock';
+import type { Moment } from '../../../universe/time/clock';
 import { galaxyAt, type GalaxyLaws } from './face';
 import type { GalaxyLawsError, Vec3Kpc } from './types';
 

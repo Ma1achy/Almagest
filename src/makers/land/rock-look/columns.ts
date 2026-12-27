@@ -1,7 +1,7 @@
 // Columns of lava that cooled from its faces: many-sided pillars standing side by side, cut across by joints at uneven heights.
 // Widths are uneven and most have five to seven sides. A column ends where one of its cross joints let go, so tops are slightly domed or hollow (ball and socket).
 // Its sides carry faint level bands a few centimetres high, left as the crack grew by steps; their size goes with the width of the column (Goehring and Morris 2008, abstract).
-import { bit, hash, n2, n3 } from '../land-kinds/lib.ts'; import { facets } from './blocks.ts';
+import { bit, hash, n2, n3 } from '../patterns/lib.ts'; import { facets } from './blocks.ts';
 
 export interface Columns { seed: number; /** mean width, m */ width: number; /** 0 honeycomb .. 1 scattered */ uneven: number; /** mean height of a piece over the width */ piece: number; /** crack opening, m */ open: number; /** corners worn to, m */ worn: number; /** height the columns reach at a place, m */ reach(x: number, y: number): number }
 interface Pillar { key: number; x: number; y: number; id: number; n: number; /** sides: facing and distance from the middle */ s: Float64Array; top: number; bow: number; /** cross joints from the top down: height and chip */ z: Float64Array }

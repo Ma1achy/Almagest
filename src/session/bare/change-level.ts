@@ -1,5 +1,5 @@
-import type { ChangeMark } from '../../engine/bare-choice';
-import { Shape } from '../../engine/flat-scene';
+import type { ChangeMark } from '../../engine/choice';
+import { Shape } from '../../engine/debug-picture/scene';
 import type { Cell, WorldLevel } from '../../engine/world-level';
 
 const COLOUR: Record<ChangeMark['scope'], number> = { galaxy: 0xffffd166, star: 0xffffb703, body: 0xffff8c42, ground: 0xff00f5d4, thing: 0xff72efdd };

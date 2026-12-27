@@ -1,5 +1,5 @@
-import { noise1, unit } from './chance';
-import type { Hand } from './grow';
+import { noise1, unit } from './placement/chance';
+import type { Hand } from './placement/grow';
 
 /**
  * How the owner's pen behaves, measured in the scans (docs/drawn-modes.md, part 7; tools/drawn/measure.py). Middle values; the

@@ -1,7 +1,7 @@
 import { childOf, draw } from '../../core/chain';
 import { streamId, streamOf } from '../../core/stream';
-import type { V3 } from '../../core/sunlight';
-import { SECOND, steps, window, words, type Moment } from '../../universe/clock';
+import type { V3 } from '../../core/light/sunlight';
+import { SECOND, steps, window, words, type Moment } from '../../universe/time/clock';
 import { exp } from '../../universe/det';
 import { MOST_TOLD, type Span } from './record';
 

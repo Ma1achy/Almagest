@@ -1,4 +1,4 @@
-import { convert, type Frame, type Vec3 } from '../../core/frames';
+import { convert, type Frame, type Vec3 } from '../../core/camera/frames';
 import {
   collectorAtSwarmAddress,
   liftFootPositionAtMoment,
@@ -9,9 +9,9 @@ import {
   type WorkPart,
   type WorkPartKind,
 } from '../../makers/space-works';
-import { places, turnOf } from '../../universe/systems/orbit';
+import { places, turnOf } from '../../universe/systems/orbits/orbit';
 import { bodyOf, type StarSystem, type V3 } from '../../universe/systems/record';
-import { Shape, type FlatPoint, type FlatScene } from '../flat-scene';
+import { Shape, type FlatPoint, type FlatScene } from '../debug-picture/scene';
 import type { Cell, Extent, Eye, WorldLevel } from '../world-level';
 
 export interface SpaceWorksCostReport {

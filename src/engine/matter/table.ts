@@ -1,9 +1,9 @@
 /** The one buffer of matter: substances in the bands in use, materials, and a black body's light. Laid out as matter.wgsl reads it. */
-import type { Bands } from '../../core/bands';
-import { radiance } from '../../core/planck';
+import type { Bands } from '../../core/light/bands';
+import { radiance } from '../../core/light/planck';
 import { MATERIAL_WORDS, packMaterial } from './row';
-import { SUBSTANCES } from './substances';
-import type { MaterialRow, Substance } from '../../core/matter-types';
+import { SUBSTANCES } from './surface/substances';
+import type { MaterialRow, Substance } from '../../core/matter/types';
 
 export const SUBSTANCE_FLOATS = 16;
 /** Black body: ln of the radiance at even steps of ln kelvin, from the first light to the hottest gas. Read between two steps in 1 / T, in

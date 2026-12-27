@@ -2,31 +2,31 @@
  * Stars like the Sun, drawn as cloud/stars-look-3 drew its Sun: star-sun.wgsl with the rows of sun-rows.ts and the light of star-light.ts. The widest one in the picture; until its light has come, and for
  * all others, the plainer surface of star.ts stands. All its light together stays that of its even disc, so a star does not jump as its surface shows. Flares burn on it by star.ts's record and clock, over the spots this surface shows; the study's Sun had none.
  */
-import { Table } from '../../engine/table';
+import { Table } from '../../engine/memory/table';
 import type { Jobs } from '../../engine/jobs';
-import noiseWgsl from './shaders/star-noise.wgsl?raw';
-import hydrogenWgsl from './shaders/star-hydrogen.wgsl?raw';
-import surfaceWgsl from './shaders/star-sun.wgsl?raw';
-import sunWgsl from './shaders/sun.wgsl?raw';
-import { steps, window, type Moment } from '../../universe/clock';
-import type { Bands } from '../../core/bands';
-import type { BodyFrame } from '../../engine/body/body-frame';
-import type { V3 } from '../../core/sunlight';
-import type { PartLayer, TracePart } from '../../engine/body/trace-part.gpu';
-import type { BodyScene, Sphere } from '../../engine/body/scene';
-import { ANGLES, readLight, starLight, SURFACES, surfacesOf, type SurfaceAsk, type SurfaceLight, overDisc } from './star-light';
-import { FlareRows, FLARES, leaves } from './star';
-import { LAID, sunLike, sunStar, SUN_POLES, sunNow } from './sun-spots';
-export { sunLike, sunSpots, sunStar } from './sun-spots';
-import { LAYER_TEXELS, type TableRoom } from '../../engine/body/tables';
-import { SOURCE, sunLaws, type SunNow } from '../../makers/field/sun-rows';
-import { PROMS, prominences } from './prominences';
-import { sunFlares } from './active-regions';
-import { lineShare } from './hydrogen';
+import noiseWgsl from './noise.wgsl?raw';
+import hydrogenWgsl from './sun/hydrogen.wgsl?raw';
+import surfaceWgsl from './sun/surface.wgsl?raw';
+import sunWgsl from './sun/index.wgsl?raw';
+import { steps, window, type Moment } from '../../universe/time/clock';
+import type { Bands } from '../../core/light/bands';
+import type { BodyFrame } from '../../engine/worlds/frame';
+import type { V3 } from '../../core/light/sunlight';
+import type { PartLayer, TracePart } from '../../engine/worlds/trace-part.gpu';
+import type { BodyScene, Sphere } from '../../engine/worlds/scene';
+import { ANGLES, readLight, starLight, SURFACES, surfacesOf, type SurfaceAsk, type SurfaceLight, overDisc } from './sun/light';
+import { FlareRows, FLARES, leaves } from './index';
+import { LAID, sunLike, sunStar, SUN_POLES, sunNow } from './sun/sunspots';
+export { sunLike, sunSpots, sunStar } from './sun/sunspots';
+import { LAYER_TEXELS, type TableRoom } from '../../engine/worlds/tables';
+import { SOURCE, sunLaws, type SunNow } from '../../makers/field/star/sun-rows';
+import { PROMS, prominences } from './corona/prominences';
+import { sunFlares } from './corona/active-regions';
+import { lineShare } from './sun/hydrogen';
 const each = (f: (c: number) => number): V3 => [f(0), f(1), f(2)], xyz = (v: V3) => ({ x: v[0], y: v[1], z: v[2] });
 /** Height of granules over the lanes, Mm: the study's. */
 const RELIEF = .35;
-/** The rows kinds/star/shaders/sun.wgsl reads, in one layer of the shared tables: the trace has no uniform or storage buffer left when every part is on. */
+/** The rows kinds/star/sun/index.wgsl reads, in one layer of the shared tables: the trace has no uniform or storage buffer left when every part is on. */
 export const SunRows = new Table('SUN', {
   x: ['x', 'y', 'z', 'ball'], y: ['x', 'y', 'z', 'from'], z: ['x', 'y', 'z', 'step'], m: ['x', 'y', 'z', 'rss'], size: ['mm', 'gran', 'rms', 'life'], heat: ['super', 't0', 'tu', 'tp'], peak: ['b', 'net', 't', 'seed'],
   count: ['poles', 'pad0', 'pad1', 'pad2'], relief: ['high', 'pad0', 'pad1', 'pad2'], light: SURFACES * ANGLES, pole: SUN_POLES, flare: FlareRows.rows * FLARES, hot: ['r', 'g', 'b', 'flares'], line: ['fib', 'spic', 'proms', 'curves'], share: ['r', 'g', 'b', 'any'], middle: ['r', 'g', 'b', 'pad4'], prom: 3 * PROMS,

@@ -1,15 +1,15 @@
 // Every named picture: a ground and a camera.
 import { type Kind } from '../planet-surfaces/worlds.ts';
 import { type Cam, type Ground } from './scene.ts';
-import { Cliffs } from './scarps.ts';
-import { SaltPan, Yardangs } from './wear.ts';
+import { Cliffs } from './erosion/scarps.ts';
+import { SaltPan, Yardangs } from './erosion/wear.ts';
 import { IceGround } from './ice.ts';
-import { Slide } from './slide.ts';
+import { Slide } from './erosion/slide.ts';
 import { Crust } from './crust.ts';
-import { Fins, Hoodoos } from './towers.ts';
+import { Fins, Hoodoos } from './erosion/towers.ts';
 import { ColdGround } from './cold.ts';
 import { SandedCliffs } from './joined.ts';
-import { SandSea } from './dunes.ts';
+import { SandSea } from './erosion/dunes.ts';
 export interface Site { world: Kind; ground: () => Ground; cam: Cam | ((g: Ground) => Cam); note: string; exposure?: number; pct?: number }
 const memo = new Map<string, Ground>(); const once = (k: string, f: () => Ground) => () => { let g = memo.get(k); if (!g) memo.set(k, g = f()); return g; };
 const gold = { sand: [['sand', 1], ['redRock', 0.22]] as any, floor: [['gravel', 1], ['soil', 0.45]] as any }, namib = { sand: [['sand', 1], ['redRock', 0.55]] as any, floor: [['limestone', 1], ['soil', 0.35]] as any };

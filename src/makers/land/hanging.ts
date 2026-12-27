@@ -11,7 +11,7 @@ export interface HangingRock {
   /** How its plane lies on the world: seen from above, or, `gnomonic`, from the world's middle. */
   lies?: 'gnomonic';
 }
-/** Of the land kinds and the close rock (makers/land/land-kinds/place.ts). */
+/** Of the land kinds and the close rock (makers/land/patterns/place.ts). */
 const SOLID = /^(kind-(slot-canyon|tafoni|toadstools|column-coast|chalk-coast)|rock-(?!balls|clip).+)$/;
 /** Of cloud/faults-and-fire (makers/land/faults/place.ts, faultHangs). */
 const FAULTS = /^fault-(ridge-(stand|down)|columns|rope|rope-close|scarp|slip-stand|ice|io|mud|wrinkle|skylight|lake|ladder-[34]|neck|shield-rim|maar)$/;

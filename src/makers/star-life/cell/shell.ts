@@ -1,8 +1,8 @@
 import { PcgGenerator, smoothStep } from '../random';
-import { starGradientNoise, type Vec3 } from '../surface-noise';
+import { starGradientNoise, type Vec3 } from '../growth/surface-noise';
 import shellData from './shells.json';
 
-export type { Vec3 } from '../surface-noise';
+export type { Vec3 } from '../growth/surface-noise';
 
 export const SHELL_KEYS = [
   'facet',

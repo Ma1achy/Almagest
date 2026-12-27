@@ -1,6 +1,6 @@
-import { build, type Need } from '../../made/old/architecture/architecture/build';
-import { climeOf, fit, lend, PARTS, type Part, type Way, ways } from '../../made/old/architecture/architecture/way';
-import type { Kind } from '../../made/old/architecture/buildings/kinds';
+import { build, type Need } from '../../made/architecture/build';
+import { climeOf, fit, lend, PARTS, type Part, type Way, ways } from '../../made/architecture/way';
+import type { Kind } from '../../made/architecture/buildings/kinds';
 import { HOLDS, type Family } from '../family';
 import type { Amount, Choice, Handles, NumberHandle, Path } from '../form';
 import { numberAt } from '../places';

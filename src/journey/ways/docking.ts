@@ -1,9 +1,9 @@
 import { failed, succeeded, type Result } from '../../core/result';
 import type { WayBodyRecord } from '../../makers/ways/record';
-import type { State } from '../conic';
+import type { State } from '../orbits/conic';
 import { along } from '../record';
 import type { System } from '../system';
-import { add, cross, dot, len, scale, sub, unit, type V3 } from '../vec';
+import { add, cross, dot, len, scale, sub, unit, type V3 } from '../orbits/vec';
 import { meetSoonest, meetPush, type Meet } from './moves';
 
 export interface DockingTarget {

@@ -1,10 +1,10 @@
-import { cameraFocalPx, cameraPlace, type CameraState, type FlightFrames } from '../core/camera';
-import { convert, UNIVERSE_CELL_PC, type Vec3 } from '../core/frames';
-import { viewAxes } from '../core/view-axes';
-import { DEEPEST } from '../universe/hosts';
-import type { FlatSpace } from './flat-scene';
-import { webMarkAddress } from './web-mark-address';
-import { mpcToMetres, STANDS_SLOT, type WebCell, type WebNode, type WebTree } from './web-tree';
+import { cameraFocalPx, cameraPlace, type CameraState, type FlightFrames } from '../core/camera/state';
+import { convert, UNIVERSE_CELL_PC, type Vec3 } from '../core/camera/frames';
+import { viewAxes } from '../core/camera/view-axes';
+import { DEEPEST } from '../universe/catalogue/hosts';
+import type { FlatSpace } from './debug-picture/scene';
+import { webMarkAddress } from './web/mark-address';
+import { mpcToMetres, STANDS_SLOT, type WebCell, type WebNode, type WebTree } from './web/tree';
 import type { Cell, Eye, WorldLevel } from './world-level';
 
 export interface WebDraw {

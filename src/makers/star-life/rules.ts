@@ -16,9 +16,9 @@ import {
   shellHeatW,
   type CellKind,
 } from './constants';
-import { FOUND, GAS_AT_SUN_PER_CM3, LEAVE, reachM, shareThatArrives } from './dust';
+import { FOUND, GAS_AT_SUN_PER_CM3, LEAVE, reachM, shareThatArrives } from './flight/dust';
 import { legInSystem, voyage } from './flight';
-import { longerThanStraight, straightFlightS } from './flown';
+import { longerThanStraight, straightFlightS } from './flight/flown';
 import { clampRange, expExact, exponentialWait, lnExact, sqrtExact, unitDraw, wordHash } from './random';
 
 export type Stage = 'none' | 'early' | 'bloom' | 'collapse';

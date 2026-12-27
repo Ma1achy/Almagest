@@ -1,7 +1,7 @@
 import type { SoundEventKind } from '../events';
 import type { Making } from '../making';
-import { samePower } from '../medium';
-import { joulesPerPa2S, powerInW } from '../power';
+import { samePower } from '../wave/medium';
+import { joulesPerPa2S, powerInW } from '../wave/power';
 import { heardEvents } from '../schedule';
 import { drawFour } from '../time';
 

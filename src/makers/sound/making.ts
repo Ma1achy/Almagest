@@ -1,6 +1,6 @@
-import type { Solid } from '../../core/matter-types';
+import type { Solid } from '../../core/matter/types';
 import type { EventStream } from './events';
-import type { SoundMedium } from './medium';
+import type { SoundMedium } from './wave/medium';
 
 export interface SoundSolid extends Solid { readonly asperityM: number; readonly looseShare: number }
 export type Numbers = Readonly<Record<string, number>>;

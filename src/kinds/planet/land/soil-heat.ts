@@ -1,9 +1,9 @@
-import { type Substance, sentBack, SUBSTANCES } from './spectra';
-import type { Day } from '../../../engine/body/body-frame';
-import type { Sphere } from '../../../engine/body/scene';
-import { type Land, listOf } from './relief';
+import { type Substance, sentBack, SUBSTANCES } from './page/spectra';
+import type { Day } from '../../../engine/worlds/frame';
+import type { Sphere } from '../../../engine/worlds/scene';
+import { type Land, listOf } from './ground/relief';
 import { type Soil, sendsOf, ROCK, LOOSE, groundHeatSteps } from './heat';
-import { livingHeat } from '../living/heat';
+import { livingHeat } from '../living/ground/heat';
 
 export const warmAs = (name: Substance, list: readonly Substance[]): Substance => name === 'shade' ? list[0]! : name;
 const SENDS = new Map<string, Float64Array>();

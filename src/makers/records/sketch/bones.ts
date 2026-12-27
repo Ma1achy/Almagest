@@ -1,4 +1,4 @@
-import type { BoneSegment } from '../../bodies/types';
+import type { BoneSegment } from '../../creatures/growth/types';
 import { linear, onto } from './svg';
 
 export function bonesSketch(bones: readonly BoneSegment[], colour: readonly number[]): string {

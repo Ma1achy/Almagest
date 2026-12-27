@@ -2,9 +2,9 @@
  * An animal's round taken apart: where it goes over the ground becomes the way of its place (engine/way.ts), and the clip keeps the body on that way, so the two together
  * are the motion the builder made. The place can then follow the land, and the animal is held by a ball no larger than itself.
  */
-import type { V3 } from '../../core/matter-types';
+import type { V3 } from '../../core/matter/types';
 import { onLand, type LandWay } from '../../engine/way';
-import { steps } from '../../universe/clock';
+import { steps } from '../../universe/time/clock';
 import { CLIP_S, clip, type Clip, type Who } from './core';
 
 export interface Living { who: Who; gravity: number; day: number }

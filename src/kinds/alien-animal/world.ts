@@ -1,9 +1,9 @@
 /** Imagined animals: the designs of src/makers/fauna/plans, the beasts of the first makers and the imagined ones of the casts, each a record. */
-import { animalsOf } from '../../makers/alien/animals';
-import { drop } from '../../makers/alien/old/wild-worlds/land.ts';
+import { animalsOf } from '../../makers/alien/life/animals';
+import { drop } from '../../makers/alien/wild-worlds/land.ts';
 import { alienScene } from '../../makers/alien/places';
-import { bodyWarmth } from '../../makers/alien/warm';
-import { madeCell } from '../../engine/made-land';
+import { bodyWarmth } from '../../makers/alien/life/warm';
+import { madeCell } from '../../engine/things/made-land';
 import { placedCasts } from '../../makers/fauna/cast/placed';
 import { after, animalAt, animalKind, sizeTurn } from '../../makers/fauna/kind';
 

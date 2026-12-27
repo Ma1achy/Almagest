@@ -1,7 +1,7 @@
 // What a person typed, as a question: `ocean world with two suns`, `biggest galaxy`, `ringed planet warmer than 300 K`. Words that are not
 // understood are given back, so that the text can be taken as a name instead. English, a fixed set of phrases. Only things the engine makes.
 import type { Kind } from '../universe/census/galaxy';
-import type { WorldKind } from '../names/where';
+import type { WorldKind } from '../names/place/where';
 import { meant } from './spell';
 
 export type Order = 'near' | 'bright' | 'faint' | 'big' | 'small' | 'hot' | 'cold' | 'heavy' | 'light';

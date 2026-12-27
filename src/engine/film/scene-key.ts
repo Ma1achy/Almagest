@@ -1,5 +1,5 @@
-import type { InputSnapshot } from '../../core/input-snapshot';
-import type { BodyScene } from '../body/scene';
+import type { InputSnapshot } from '../../core/camera/input-snapshot';
+import type { BodyScene } from '../worlds/scene';
 
 export function filmSceneKey(snapshot: InputSnapshot, view: string, body: { scene: BodyScene | null; parts: string },
   camera: object, obs: object, showCritCaustics: boolean) {

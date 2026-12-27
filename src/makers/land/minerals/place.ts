@@ -1,6 +1,6 @@
 import { failed, succeeded, type Result } from '../../../core/result';
 import { inventory, type Inventory } from '../../../universe/elements';
-import { nitrogen } from '../../../universe/systems/sea-air';
+import { nitrogen } from '../../../universe/systems/air/sea';
 import { clamp, fbm, smooth } from '../noise';
 import {
   blendMixes,

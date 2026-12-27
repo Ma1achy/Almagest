@@ -1,4 +1,4 @@
-import type { MaterialRow } from './matter-types';
+import type { MaterialRow } from './matter/types';
 
 export type Two = readonly [number, number];
 type Three = readonly [number, number, number];

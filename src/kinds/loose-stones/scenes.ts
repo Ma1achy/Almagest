@@ -1,6 +1,6 @@
 import { onSite, type KindScene } from '../../engine/scene';
-import { materialRow, type V3 } from '../../core/matter-types';
-import { randF32 } from '../../core/rng';
+import { materialRow, type V3 } from '../../core/matter/types';
+import { randF32 } from '../../core/random/rng';
 import { patch, type Patch, type Stone } from './index';
 
 const material = materialRow({ rough: 0.5 });

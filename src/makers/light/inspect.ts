@@ -1,6 +1,6 @@
 import { failed, succeeded, type Result } from '../../core/result';
 import { AU, EARTH_KG, EARTH_M, SUN_K, SUN_KG, SUN_M } from '../../universe/systems/record';
-import type { Moment } from '../../universe/clock';
+import type { Moment } from '../../universe/time/clock';
 import type { Common } from '../../universe/common';
 import {
   TWELVE_BANDS,

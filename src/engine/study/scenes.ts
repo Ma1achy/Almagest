@@ -1,7 +1,7 @@
 /** Ready scenes of the studied nebulae: which one, and in which light the old picture shows it. Light without an entry is the look in force. */
 import type { BandColour } from '../camera/observe/band-colours';
 import type { StudyId } from './index';
-import type { ShellStudyId } from './shells';
+import type { ShellStudyId } from './debris/shells';
 
 type Channel = { um: number; width: number };
 /** Strength of hydrogen's red lines at which these close-ups were judged (makers/galaxy/physics/cones.ts HALPHA_GAIN of that time). The galaxies' looks take another: whoever opens a scene hands this one to its look, once looks have such a value. */
@@ -16,7 +16,7 @@ const XRAY: NebulaScene['channels'] = [{ um: 1.31e-3, width: 1.12 }, { um: 7.5e-
 const INFRARED: NebulaScene['channels'] = [{ um: 21, width: .3 }, { um: 34.81, width: .08 }, { um: 34.81, width: .05 }];
 const NARROW: readonly BandColour[] = [{ band: 'hst.wfc3.f657n', colour: [1, .35, .1] }, { band: 'hst.acs.f555w', colour: [.05, .45, 1] }];
 const NEAR: readonly BandColour[] = [{ band: 'jwst.nircam.f335m', colour: [1, 0, 0] }, { band: 'jwst.nircam.f212n', colour: [0, 1, 0] }, { band: 'jwst.nircam.f187n', colour: [0, 0, 1] }];
-/** Beside a young star-forming region of the galaxy itself: its light and gas are the engine's own, `crafted` adds pillars and globules (makers/galaxy/physics/nebular/crafted.ts). */
+/** Beside a young star-forming region of the galaxy itself: its light and gas are the engine's own, `crafted` adds pillars and globules (makers/galaxy/physics/nebular/crafted/index.ts). */
 export interface RegionScene { id: string; name: string; kind: 'Nebula'; crafted: boolean; hydrogen: number }
 export const REGIONS: readonly RegionScene[] = [
   { id: 'young-region', name: 'Star-forming region', kind: 'Nebula', crafted: false, hydrogen: NEBULA_HYDROGEN }, { id: 'young-region-pillars', name: 'Star-forming region with pillars', kind: 'Nebula', crafted: true, hydrogen: NEBULA_HYDROGEN },

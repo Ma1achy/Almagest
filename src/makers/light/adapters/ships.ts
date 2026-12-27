@@ -1,6 +1,6 @@
 import type { Result } from '../../../core/result';
-import { H, evOfNu } from '../../../core/spectrum-domain';
-import type { Moment } from '../../../universe/clock';
+import { H, evOfNu } from '../../../core/light/spectrum-domain';
+import type { Moment } from '../../../universe/time/clock';
 import { freeFreeEmissivity } from '../../galaxy/physics/spectrum/freefree';
 import { E511 } from '../../galaxy/physics/spectrum/lines';
 import {
@@ -56,7 +56,7 @@ export function shipGives(
         watts: hullThermal.watts,
         temperatureK: r.hullTemperatureK,
         basis: 'theory',
-        source: 'engine/matter/substances.ts CRAFT + makers/light/material-law.ts',
+        source: 'engine/matter/surface/substances.ts CRAFT + makers/light/material-law.ts',
       });
     }
   }
@@ -77,7 +77,7 @@ export function shipGives(
         direction: 'dayside',
         watts: hullRefl.watts,
         basis: 'extrapolated',
-        source: 'engine/matter/substances.ts CRAFT',
+        source: 'engine/matter/surface/substances.ts CRAFT',
       });
     }
   }

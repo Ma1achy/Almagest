@@ -1,7 +1,7 @@
 import { byName, draw, inCell } from '../../core/chain';
-import { direction } from '../../core/cube';
-import type { V3 } from '../../core/sunlight';
-import { YEAR_S, seconds, steps } from '../../universe/clock';
+import { direction } from '../../core/math/cube';
+import type { V3 } from '../../core/light/sunlight';
+import { YEAR_S, seconds, steps } from '../../universe/time/clock';
 import { exp, log, pow } from '../../universe/det';
 import { EARTH_M, G } from '../../universe/systems/record';
 import { drawnBetween, tooManyFor, type Drawn, type Source } from './chance';

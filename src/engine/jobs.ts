@@ -1,8 +1,8 @@
-import { Setbacks } from './setbacks';
-import type { Shelf } from './shelf';
-import type { Memory } from './memory';
-import { madeBytes } from './buffers';
-export { arraysOf, madeBytes } from './buffers';
+import { Setbacks } from './jobs/setbacks';
+import type { Shelf } from './memory/shelf';
+import type { Memory } from './memory/usage';
+import { madeBytes } from './memory/buffers';
+export { arraysOf, madeBytes } from './memory/buffers';
 
 export interface JobPlan<R = any> {
   estimateMs: number;

@@ -1,10 +1,10 @@
 import { byName, draw } from '../../core/chain';
-import type { Moment } from '../../universe/clock';
+import type { Moment } from '../../universe/time/clock';
 import type { Body, StarSystem, V3 } from '../../universe/systems/record';
-import type { GreatWorkRecord } from './great-works';
-import type { SpaceWorkRecord } from './parts';
+import type { GreatWorkRecord } from './great';
+import type { SpaceWorkRecord } from './design/parts';
 import type { WorldPeopleRecord } from '../settlements/people';
-import { makersAt } from './people-face';
+import { makersAt } from './design/people-face';
 import {
   FULL_TURN_RAD,
   clampRange,

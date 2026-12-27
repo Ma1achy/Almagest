@@ -1,6 +1,6 @@
 /** The solid things about somebody who walks: asked of what stands in the world (things.ts), made by workers, put on the axes of the ground. */
-import type { Moment } from '../../universe/clock';
-import type { ItemIndex } from '../items';
+import type { Moment } from '../../universe/time/clock';
+import type { ItemIndex } from '../things/items';
 import { jobKey, type Jobs, type JobSource } from '../jobs';
 import type { AnyKind } from '../kind';
 import { placeAt } from '../way';

@@ -1,7 +1,7 @@
 import { clamp, sat, smooth } from '../land/noise';
 import type { LiquidRecord } from './liquids';
-import type { WaveReading } from './waves';
-import type { TideSchedule } from './tides';
+import type { WaveReading } from './sea/waves';
+import type { TideSchedule } from './sea/tides';
 
 export interface WaysWaterReading {
   readonly walkableOnFoot: boolean;

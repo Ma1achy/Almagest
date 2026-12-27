@@ -2,7 +2,7 @@
  * Small worlds for the tests and the clips of solid-ground. They are scenery to walk on, not a proposal for how land is made: plain noise,
  * bowls, one kind of cliff. What matters is that each says how high it can be within a reach, by a proof and not by a measurement.
  */
-import { direction, faceOf, nodeAt } from '../../src/core/cube';
+import { direction, faceOf, nodeAt } from '../../src/core/math/cube';
 import { hash4 } from '../../src/makers/land/noise';
 import { Ground, type Matter, type Relief } from '../../src/engine/solid/ground';
 import { upright, type Shape } from '../../src/engine/solid/shapes';

@@ -4,7 +4,7 @@
 // fraction. The volume calls `dust_optics` (dust-composition.wgsl) per
 // sample with coefficients packed here once per band set, so every mode
 // shares one code path: only the band wavelengths differ.
-import optics from '../data/dust-optics.json';
+import optics from '../data/light/dust-optics.json';
 
 const P = optics.params;
 type Anchor = [number, number, number, number];
@@ -134,7 +134,7 @@ export function dustCompositionUniform(opts: {
   albedo: readonly [number, number, number];
   g: readonly [number, number, number];
   kpcPerUnit: number;
-  /** 12 + log(O/H) at R = 0 and its gradient per kpc, from makers/galaxy/physics/gas/metallicity.ts oh12 (linear inside 1.2 R25). */
+  /** 12 + log(O/H) at R = 0 and its gradient per kpc, from makers/galaxy/physics/gas/light/metallicity.ts oh12 (linear inside 1.2 R25). */
   oh0: number;
   ohGradPerKpc: number;
 }) {

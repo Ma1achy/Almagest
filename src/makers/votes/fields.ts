@@ -10,8 +10,8 @@
  *   conc: byte / 60 + 1   r90: byte / 4   gr: byte / 170 - 0.3   z: byte / 800
  *   fdev: (byte - 1) / 254                (0 = missing for conc, r90, gr, z, fdev)
  */
-import type { Extras, Votes } from './votes';
-import { catalogueSeed } from './votes';
+import type { Extras, Votes } from './index';
+import { catalogueSeed } from './index';
 import type { Catalogue } from './decode';
 
 /** The columns that are not vote fractions. */

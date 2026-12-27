@@ -1,5 +1,5 @@
 import type { StarPlace } from '../../../universe/address';
-import type { Moment } from '../../../universe/clock';
+import type { Moment } from '../../../universe/time/clock';
 import type { Atom, Inventory } from '../../../universe/elements';
 import type { ProceduralGalaxyParams } from '../types';
 

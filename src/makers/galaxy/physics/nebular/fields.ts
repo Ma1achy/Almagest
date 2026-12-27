@@ -1,9 +1,9 @@
-import grid from '../data/nebular-lines.json';
+import grid from '../data/gas/nebular-lines.json';
 import sedTable from '../../../../generated/default_sed_v2.json';
-import dustIr from '../data/dust-ir.json';
+import dustIr from '../data/light/dust-ir.json';
 import { ELEMENTS, MASS, composition, depletionStrength, type Element } from '../abundances';
-import { bandMean, caseBPerPhoton, lineFilterWeight } from '../gas/lines';
-import { continuumOverHa, gridLogU, nebularLines, nebularRestUm, stromgrenLogU } from '../gas/nebula';
+import { bandMean, caseBPerPhoton, lineFilterWeight } from '../gas/light/lines';
+import { continuumOverHa, gridLogU, nebularLines, nebularRestUm, stromgrenLogU } from '../gas/light/nebula';
 
 // Field contracts for the brick volume (BRICKS.md sections 4-5, 7): the
 // shared composition and the nebular state as functions of position-local

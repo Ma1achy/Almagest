@@ -11,7 +11,7 @@ export function fileList(): Plugin {
   return {
     name: 'file-list', apply: 'build', enforce: 'post',
     async config() {
-      arms = 'export default ' + JSON.stringify(readFileSync('src/makers/galaxy/physics/data/roberts-table.txt', 'utf8')) + ';';
+      arms = 'export default ' + JSON.stringify(readFileSync('src/makers/galaxy/physics/gas/data/roberts-table.txt', 'utf8')) + ';';
       name = 'arm-table-' + createHash('sha256').update(arms).digest('hex').slice(0, 16) + '.js';
       const rollupOptions = {
         external: [armImport], makeAbsoluteExternalsRelative: false as const,
@@ -33,8 +33,8 @@ export function fileList(): Plugin {
     generateBundle(_options, bundle) {
       const all = Object.values(bundle);
       if (bundle['index.html']?.type !== 'asset') return;
-      if (!all.some(f => f.type === 'chunk' && f.isEntry && f.moduleIds.some(id => id.endsWith('/src/app/bare.ts'))))
-        this.error('Start index.html from src/app/bare.ts');
+      if (!all.some(f => f.type === 'chunk' && f.isEntry && f.moduleIds.some(id => id.endsWith('/src/app/main.ts'))))
+        this.error('Start index.html from src/app/main.ts');
     },
   };
 }

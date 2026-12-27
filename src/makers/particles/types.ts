@@ -1,4 +1,4 @@
-import type { Moment } from '../../universe/clock';
+import type { Moment } from '../../universe/time/clock';
 
 export type Vector3M = readonly [number, number, number];
 export type Vector3Mps = readonly [number, number, number];

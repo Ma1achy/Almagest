@@ -1,0 +1,80 @@
+import { expect, it } from 'vitest';
+import { defaultCamera, type CameraState } from '../../../../src/core/camera/state';
+import { FlatView } from '../../../../src/engine/debug-picture/view';
+import { WebTree } from '../../../../src/engine/web/tree';
+import { webMarkAddress } from '../../../../src/engine/web/mark-address';
+import { openAddress } from '../../../../src/session/bare/address';
+import { OpenGalaxies } from '../../../../src/session/bare/galaxies';
+import { galaxyAt } from '../../../../src/session/inquiry/galaxy';
+import { BareSelection } from '../../../../src/session/selection';
+import { BareSession } from '../../../../src/session/index';
+import { OpenUniverse } from '../../../../src/session/world';
+import { addressRow, keyOf } from '../../../../src/universe/rows';
+import { markPositions } from '../../engine/debug-picture/mark-positions';
+
+const destination = { at: null, seed: 1 };
+
+it('projects neighbours of the opening galaxy on the very first frame, before more tiles arrive', async () => {
+  const { opened, sky, root, near } = await openAddress(destination);
+  const session = new BareSession({} as HTMLCanvasElement, destination, {}, () => {});
+  const tree = new WebTree();
+  tree.addTile(near.key, near.rows);
+  const { camera, debug } = session, { frames, address } = opened;
+  Object.assign(camera, { width: 1280, height: 800 });
+  const count = (camera: CameraState) => {
+    const web = { tree, space: { frame: root, cell: [0, 0, 0] as const }, sent: new Set<number>() };
+    const selection = new BareSelection(undefined, undefined, undefined, new OpenUniverse(web, new OpenGalaxies(sky, root)));
+    const request = { camera, frames, address, time: session.clock.now, debug, viewChanged: true, look: true };
+    selection.out.beside = [];
+    const picture = selection.select(request);
+    picture.finish();
+    expect(picture.error).toBe('');
+    const view = new FlatView();
+    view.update(camera, frames, selection.out.spaces);
+    const positions = markPositions(view.rows.floats, picture.web.update!.words!);
+    let visible = 0, picked = 0;
+    const keys = new Set(Array.from({ length: near.rows.count }, (_, i) => keyOf(addressRow(near.rows, i))));
+    for (let i = 0; i < positions.length; i += 4) {
+      const w = positions[i + 3]!;
+      if (!(w > 0 && Math.abs(positions[i]!) < w && Math.abs(positions[i + 1]!) < w)) continue;
+      visible++;
+      const x = Math.round(camera.width / 2 * (1 + positions[i]! / w));
+      const y = Math.round(camera.height / 2 * (1 - positions[i + 1]! / w));
+      const axes = galaxyAt(selection, request, picture.reading, [x, y]);
+      if (!axes) continue;
+      expect(axes.frame.id).not.toBe(address);
+      expect(keys.has(axes.frame.id)).toBe(true);
+      picked++;
+    }
+    return { visible, picked };
+  };
+  const old = count({ ...defaultCamera(camera.width, camera.height), inclDeg: camera.inclDeg });
+  const live = count(camera);
+  console.log('Opening tile, visible web marks at the same inclination, old and live', old, live);
+  expect(live.visible).toBeGreaterThan(old.visible);
+  expect(live.picked).toBeGreaterThan(0);
+}, 90000);
+
+it('keys individual rows and leaves marks representing a group without a galaxy address', async () => {
+  const { near } = await openAddress(destination);
+  const tree = new WebTree();
+  tree.addTile(near.key, near.rows);
+  tree.ensureBuilt();
+  let groups = 0, singles = 0;
+  for (const node of tree.roots) {
+    const cell = tree.cellOf(node), { counts, summaries } = tree.marksFor(cell, 0);
+    for (let row = 0; row < counts.length; row++) {
+      const address = webMarkAddress(tree, cell, row);
+      if (counts[row] !== 1) {
+        expect(address).toBeUndefined();
+        groups++;
+      } else {
+        expect(address).toBeDefined();
+        if (node.top[row] !== undefined && summaries.length) expect(address).toEqual(tree.addressOf(node.top[row]!));
+        singles++;
+      }
+    }
+  }
+  expect(groups).toBeGreaterThan(0);
+  expect(singles).toBeGreaterThan(0);
+}, 90000);

@@ -1,5 +1,5 @@
-/** The old sea as the plan of the wave passes (kinds/planet/sea.ts): its own bands, strengths and amplitudes (makers/sea/core/src/tiles.rs), made in a worker. */
-import type { SeaPlan } from '../../kinds/planet/sea';
+/** The old sea as the plan of the wave passes (kinds/planet/sea/pass.ts): its own bands, strengths and amplitudes (makers/sea/core/src/tiles.rs), made in a worker. */
+import type { SeaPlan } from '../../kinds/planet/sea/pass';
 import { half, whole } from '../../kinds/planet/data';
 import { answer, planOf, seaCore, type Core } from './core';
 

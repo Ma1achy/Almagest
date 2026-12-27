@@ -1,17 +1,17 @@
 /**
- * What lives on trees and logs, and the stones that lie about: put there by the old maker itself (../old/tree.ts `tree`, ../old/place.ts `log` and `lying`), which fills a scene of its own;
+ * What lives on trees and logs, and the stones that lie about: put there by the old maker itself (../growth/tree.ts `tree`, ../places/place.ts `log` and `lying`), which fills a scene of its own;
  * here is read off that scene which plant went where. Each comes back as a small plant, to be drawn like those of the ground.
  */
-import { mat3ToQuat } from '../../../core/camera';
+import { mat3ToQuat } from '../../../core/camera/state';
 import { atOnce } from '../../galaxy/slices';
 import type { Quat } from '../../../engine/kind';
 import { type Affine, Scene, type V3, at, mul } from '../kit';
 import { plant } from '../herbs/plants';
-import type { Place, Species } from '../old/grow';
-import { grown, growingKept, log, lying } from '../old/place';
-import { hangers } from '../old/tree';
-import { stonePositions } from '../old/between';
-import { pegs } from '../old/more';
+import type { Place, Species } from '../growth/grow';
+import { grown, growingKept, log, lying } from '../places/place';
+import { hangers } from '../growth/tree';
+import { stonePositions } from '../places/between';
+import { pegs } from '../forest/more';
 import type { Country } from './causes/land';
 import type { Site } from './site';
 
@@ -74,7 +74,7 @@ export function stones(site: Site, much: number, x0: number, y0: number, x1: num
   }
   return [...out.values()];
 }
-/** Stones by what freed them (makers/flora/old/between.ts `stones`), asked from two places, since the maker keeps a circle about its eye free. */
+/** Stones by what freed them (makers/flora/places/between.ts `stones`), asked from two places, since the maker keeps a circle about its eye free. */
 export const freed = (land: Country, o: { much: number; max?: number }, x0: number, y0: number, x1: number, y1: number): Borne[] => atOnce(freeing(land, o, x0, y0, x1, y1));
 export function* freeing(land: Country, o: { much: number; max?: number }, x0: number, y0: number, x1: number, y1: number): Generator<undefined, Borne[]> {
   const out = new Map<string, Borne>();

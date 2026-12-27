@@ -1,11 +1,11 @@
 /** The stars and the gas of a galaxy, worked out away from the frame: plain records that are handed over. */
-import { generateProceduralSplats, type GeneratedSplatBuffers } from '../makers/galaxy/procedural';
-import { CameraStarfieldRefiner, generateBaseStars, hangsOnBirths, regionStars } from '../makers/galaxy/subsystems/camera-starfield';
+import { generateProceduralSplats, type GeneratedSplatBuffers } from '../makers/galaxy/presets/procedural/index';
+import { CameraStarfieldRefiner, generateBaseStars, hangsOnBirths, regionStars } from '../makers/galaxy/subsystems/stars/camera-starfield';
 import { buildGalaxyStructureContext } from '../makers/galaxy/subsystems/galaxy-field';
 import { RADIATIVE_SPLAT_3D_FLOATS as stride, Word, type ProceduralGalaxyParams } from '../makers/galaxy/types';
-import { evenly } from '../core/evenly';
+import { evenly } from '../core/math/evenly';
 import type { JobSource } from './jobs';
-import { midplanesOf } from './volume/galaxy-midplanes';
+import { midplanesOf } from './volume/light/galaxy-midplanes';
 
 export interface GalaxyMade {
   data: GeneratedSplatBuffers;

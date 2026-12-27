@@ -1,18 +1,18 @@
 import { attempt, failed, succeeded, type Result } from '../../core/result';
 import { openCatalogue } from '../../universe/catalogue';
-import type { Moment } from '../../universe/clock';
+import type { Moment } from '../../universe/time/clock';
 import { NONE, specIn, withLife, type Common } from '../../universe/common';
 import type { Address, GalaxyRecord } from '../../universe/interface';
-import { nowIn } from '../../universe/now';
-import { SystemBirth } from '../../universe/systems/ingredients';
+import { nowIn } from '../../universe/time/now';
+import { SystemBirth } from '../../universe/systems/discs/ingredients';
 import { formSystem } from '../../universe/systems/make';
-import { places } from '../../universe/systems/orbit';
+import { places } from '../../universe/systems/orbits/orbit';
 import { AU, EARTH_KG, EARTH_M, SUN_K, SUN_KG, SUN_M, bodyOf, stars } from '../../universe/systems/record';
-import { MILKY_WAY } from '../galaxy/milky-way';
-import { drawnParams } from '../galaxy/census-drawn';
-import { PRESETS as GALAXY_PRESETS, defaultParams } from '../galaxy/procedural';
+import { MILKY_WAY } from '../galaxy/catalogue/milky-way';
+import { drawnParams } from '../galaxy/catalogue/census-drawn';
+import { PRESETS as GALAXY_PRESETS, defaultParams } from '../galaxy/presets/procedural/index';
 import { lightFor } from '../galaxy/physics/galaxy-model';
-import { defaultMilkyWayParams } from './adapters/web';
+import { defaultMilkyWayParams } from './adapters/sky/web';
 import type { LightFault } from './faults';
 import type { LightAddress, PhysicalLightRecord } from './records';
 

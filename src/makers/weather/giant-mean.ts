@@ -1,5 +1,5 @@
-import type { V3 } from '../../core/sunlight';
-import { interp } from '../../core/table';
+import type { V3 } from '../../core/light/sunlight';
+import { interp } from '../../core/math/table';
 import { clamp, noise, sat } from '../land/noise';
 import { GAS_CONSTANT_J_MOL_K } from './records';
 import type { GiantRecord } from './records';

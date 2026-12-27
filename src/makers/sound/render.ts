@@ -1,11 +1,11 @@
-import type { Moment } from '../../universe/clock';
+import type { Moment } from '../../universe/time/clock';
 import { stream } from '../../core/stream';
 import { failed, succeeded, type Result } from '../../core/result';
 import { onlyOf, type EventStream } from './events';
 import { lawOf } from './laws';
 import type { Numbers, SoundSolid } from './making';
-import type { SoundMedium } from './medium';
-import { STANDARD_GRAVITY_MS2 } from './power';
+import type { SoundMedium } from './wave/medium';
+import { STANDARD_GRAVITY_MS2 } from './wave/power';
 import { causesOf, numbersOf, type NoSuchCause, type OutsideRange, type SoundRecord } from './records/form';
 import { drawFour, sampleAt } from './time';
 

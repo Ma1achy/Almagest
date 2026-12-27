@@ -2,19 +2,19 @@
 import type { LaidCopy, LaidMaker, LaidScene, V3 } from '../craft/laid/scene';
 import { laidMesh, times } from '../craft/laid/kit';
 import { type Copy, type Laid, cutShape, shapesOf } from '../craft/laid/kind';
-import { net } from './old/alien-lands/net.ts';
-import type { Affine, Mesh, Scene } from './old/living-ground/kit.ts';
-import { onePiece } from './old/studio-worlds/stage.ts';
-import type { Rock, Shape as Solid } from './old/wild-worlds/solids.ts';
-import { stuffOf } from './old/studio-life/grow.ts';
-import { readPlace } from './old/studio-life/place.ts';
+import { net } from './lands/net.ts';
+import type { Affine, Mesh, Scene } from './living-ground/kit.ts';
+import { onePiece } from './studio-worlds/stage.ts';
+import type { Rock, Shape as Solid } from './wild-worlds/solids.ts';
+import { stuffOf } from './studio-life/grow.ts';
+import { readPlace } from './studio-life/place.ts';
 import { at as lawAt } from './stuff';
-import { isWarm, warmed } from './warm';
+import { isWarm, warmed } from './life/warm';
 import { type AlienScene, type AlienView, type OldView, alienScene, isLife } from './places';
-import { isOther } from './others';
-import type { Lamp } from '../../core/lamp';
-import type { Mist } from '../../core/mist';
-import type { Fog } from './old/living-ground/kit.ts';
+import { isOther } from './life/others';
+import type { Lamp } from '../../core/light/lamp';
+import type { Mist } from '../../core/matter/mist';
+import type { Fog } from './living-ground/kit.ts';
 
 const laid = new WeakMap<Scene, LaidScene>();
 /** Of a view of living light: its resting share, and what has just touched it: place, reach, strength. */
@@ -51,7 +51,7 @@ export function laidScene(s: Scene, view: Waking = {}): LaidScene {
   return l;
 }
 
-/** A box of one of the solids that stand on a land, by the name its maker gave it (`raise` of makers/alien/old/wild-worlds/solids.ts). `whole`: not cut into boxes, for one that must be looked at whole. */
+/** A box of one of the solids that stand on a land, by the name its maker gave it (`raise` of makers/alien/wild-worlds/solids.ts). `whole`: not cut into boxes, for one that must be looked at whole. */
 interface Cut { view: AlienView; name: string; lo: V3; side: number; whole?: true }
 const solids = new WeakMap<Scene, Map<string, { S: Solid; rock: Rock }>>();
 function solid(view: AlienView, name: string): { S: Solid; rock: Rock } {
@@ -102,7 +102,7 @@ export function decksOf({ eye, deck }: OldView, radiusM: number): Mist[] {
 }
 /** Its small lamps, as awake as they are in the picture. */
 export const lampsIn = ({ scene, view }: AlienScene): Lamp[] => scene.lamps.map(l => { const a = awake(view, ...(l.p as unknown as [number, number, number])); return { p: l.p, r: l.r, i: l.i.map(x => x * a) as unknown as V3 }; });
-/** Smoke that a place of other life built of balls, each with a substance of its own (makers/alien/old/other-life/land.ts `smoke`): each ball a body of mist, or a few neighbours as one that holds as much. The air has room for 64. */
+/** Smoke that a place of other life built of balls, each with a substance of its own (makers/alien/other-life/land.ts `smoke`): each ball a body of mist, or a few neighbours as one that holds as much. The air has room for 64. */
 const BALLS = 60;
 function smokeOf(s: Scene): Mist[] {
   const balls: { lo: number[]; hi: number[]; loss: number }[] = [];

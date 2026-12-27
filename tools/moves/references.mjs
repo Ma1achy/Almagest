@@ -3,12 +3,15 @@ import ts from 'typescript';
 import { resolveFile } from '../dead-source.mjs';
 import { LAYERS } from '../rules.mjs';
 import { patternOf } from '../look/file-patterns.mjs';
+import { embeddedPaths } from './embedded.mjs';
+import { buildPaths } from './build-paths.mjs';
+import { pathBuilders } from './path-builders.mjs';
 import { computedPaths } from './patterns.mjs';
 
 const local = path => /^\.{1,2}(?:\/|$)/.test(path);
 const dot = path => local(path) ? path : './' + path;
 const pathFrom = (file, path) => relative(dirname(file), path) || '.';
-const rootPath = (file, path) => local(path) ? join(dirname(file), path) :
+const rootPath = (file, path) => local(path) ? join(dirname(file), path).replace(/\/$/, '') :
   path.replace(/^\//, '').replace(/^@engine\//, 'src/').replace(/^@measure\//, 'src/app/measure/');
 const layer = path => {
   if (!path.startsWith('src/')) return -1;
@@ -55,10 +58,11 @@ export function references({ files, folders }, moves, texts) {
   const moved = path => moves.get(path) ?? path;
   const dirs = directories(files, moved), after = new Set([...files].map(moved));
   const edits = new Map(), errors = [];
+  let where;
   const check = (from, to) => {
     const a = moved(from), b = moved(to);
     if (upward(a, b) && !upward(from, to) || betweenKinds(a, b) && !betweenKinds(from, to))
-      errors.push(`Move the shared part down. ${a} would import ${b}.`);
+      errors.push(`${where()} Move the shared part down. ${a} would import ${b}.`);
   };
   const named = path => {
     const slash = path.match(/^\.?\//)?.[0] ?? '', name = path.slice(slash.length);
@@ -72,7 +76,11 @@ export function references({ files, folders }, moves, texts) {
   };
   for (const [file, text] of texts) {
     const next = moved(file);
-    const examples = tableReaders.has(file);
+    const examples = tableReaders.has(file) || file.startsWith('tools/moves/') && file.endsWith('.test.mjs');
+    let position = 0;
+    where = (at = position) => file + ':' + text.slice(0, at).split('\n').length;
+    const fail = (at, why) => errors.push(where(at) + ' ' + why);
+    const refuse = (node, why) => fail(node.getStart(), why);
     const repair = (spec, edge = false, directory = false, from = file) => {
       const next = moved(from);
       const [path] = spec.split(/[?#]/), tail = spec.slice(path.length);
@@ -81,7 +89,7 @@ export function references({ files, folders }, moves, texts) {
       const to = modulePath(files, from, path);
       if (!to && edge) {
         const found = modulePath(after, next, path);
-        if (found && (upward(next, found) || betweenKinds(next, found))) errors.push('Resolve the newly captured import in ' + file + ': ' + spec);
+        if (found && (upward(next, found) || betweenKinds(next, found))) errors.push(where() + ' Resolve this newly captured import: ' + spec);
       }
       if (to && !(directory && folders.has(base))) {
         if (edge) check(from, to);
@@ -98,7 +106,7 @@ export function references({ files, folders }, moves, texts) {
           if (value === '.' || value === '..') continue;
           if (modulePath(after, next, value) === target) return value + tail;
         }
-        errors.push(`Give ${file} an unambiguous address for ${to} after the move.`);
+        errors.push(`${where()} Give ${file} an unambiguous address for ${to} after the move.`);
       }
       if (folders.has(base) && (local(path) || directory)) {
         const target = dirs.get(base) ?? base;
@@ -112,9 +120,25 @@ export function references({ files, folders }, moves, texts) {
     const record = (start, end, value) => {
       if (text.slice(start, end) !== value) ranges.push({ start, end, value });
     };
+    buildPaths(file, text, { files, moves, dirs, record, fail });
+    if (/^tools\/[^/]+\.json$/.test(file)) {
+      for (const key of text.matchAll(/"([\w./-]+)"\s*:/g)) {
+        const name = key[1];
+        const to = moves.get('src/' + name);
+        if (to) record(key.index + 1, key.index + 1 + name.length, to.slice(4));
+      }
+    }
     const script = /\.[cm]?[jt]sx?$/.test(file);
     if (script) {
       const tree = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+      const handled = !examples && /\b(?:URL|join|resolve|readdirSync)\b/.test(text)
+        ? pathBuilders(tree, { file, files, folders, moves, dirs, record, refuse }) : new Set();
+      const embedded = embeddedPaths(text, { record, repair(spec, at, origin = file) {
+        position = at;
+        if (origin !== file && !modulePath(files, origin, spec))
+          return address(moved(origin), spec, rootPath(origin, spec));
+        return repair(spec, false, false, origin);
+      } });
       const shaders = new Map();
       for (const statement of tree.statements) {
         if (!ts.isImportDeclaration(statement)) continue;
@@ -127,7 +151,7 @@ export function references({ files, folders }, moves, texts) {
         const array = ts.isArrayLiteralExpression(arg);
         const items = array ? arg.elements : [arg];
         if (!items.every(ts.isStringLiteralLike)) {
-          errors.push('Use a literal import.meta.glob pattern in ' + file);
+          refuse(arg, 'Use a literal import.meta.glob pattern.');
           return;
         }
         const patterns = items.map(n => n.text);
@@ -151,43 +175,38 @@ export function references({ files, folders }, moves, texts) {
           });
           if (kept) parts.push(sign + address(next, spec, kept));
           else if (matches.length) for (const to of desired) parts.push(sign + address(next, spec, to));
-          else errors.push('Keep the empty pattern in ' + file + ' from matching new files: ' + name);
+          else refuse(arg, 'Keep the empty pattern from matching new files: ' + name);
         }
         if (parts.length === patterns.length) {
           parts.forEach((p, i) => record(items[i].getStart() + 1, items[i].end - 1, p));
         } else record(arg.getStart(), arg.end, JSON.stringify(parts));
       };
       function visit(node) {
+        if (!examples) embedded(node);
+        if (handled.has(node)) return;
         if (ts.isCallExpression(node) && node.expression.getText(tree) === 'import.meta.glob' && node.arguments.length) {
           glob(node.arguments[0]);
           return;
         }
-        if (ts.isCallExpression(node) && /(?:^|\.)(?:join|resolve)$/.test(node.expression.getText())) {
-          const args = [...node.arguments];
-          const base = args.findIndex(n => ts.isStringLiteralLike(n) && /^(src|tests|tools)(\/|$)/.test(n.text));
-          if (base >= 0 && base + 1 < args.length && args.slice(base).every(ts.isStringLiteralLike)) {
-            const name = join(...args.slice(base).map(n => n.text));
-            const value = named(name);
-            if (value !== name) {
-              record(args[base].getStart(), args.at(-1).end, JSON.stringify(value));
-              return;
-            }
-          }
-        }
         if (ts.isStringLiteralLike(node) || ts.isTemplateHead(node)) {
+          position = node.getStart();
           const parent = node.parent, name = node.text;
           const head = ts.isTemplateHead(node);
           const start = node.getStart() + 1, end = node.end - (head ? 2 : 1);
           const host = head ? parent.parent : parent;
-          const entry = ts.isCallExpression(host) ? host.arguments[0] : ts.isArrayLiteralExpression(host) ? host.elements[0] : undefined;
-          if (!examples && entry && entry !== node && ts.isStringLiteralLike(entry) && files.has(entry.text)) {
-            const source = text.slice(start, end);
-            for (const match of source.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*|\bnew URL\(\s*)['"](\.{1,2}\/[^'"\n]+)['"]/g)) {
-              const pos = start + match.index + match[0].length - match[1].length - 1;
-              record(pos, pos + match[1].length, repair(match[1], false, false, entry.text));
+          if (file.startsWith('tools/look/') && ts.isArrayLiteralExpression(host) && host.elements.length === 2 && node === host.elements[0]) {
+            const path = host.elements[1];
+            if (ts.isStringLiteralLike(path) && moves.has(path.text) && name.startsWith('/') && path.text.endsWith(name)) {
+              const suffix = moved(path.text).split('/').slice(1 - name.split('/').length).join('/');
+              record(start, end, '/' + suffix);
+              return;
             }
           }
-          if (text.slice(start, end) !== name) return;
+          if (text.slice(start, end) !== name) {
+            if (moves.has(rootPath(file, name)) || named(name) !== name)
+              refuse(node, 'Write the path without escapes so it can be moved: ' + name);
+            return;
+          }
           const imported = (ts.isImportDeclaration(parent) || ts.isExportDeclaration(parent)) && parent.moduleSpecifier === node
             || ts.isLiteralTypeNode(parent) && ts.isImportTypeNode(parent.parent)
             || ts.isExternalModuleReference(parent)
@@ -213,6 +232,7 @@ export function references({ files, folders }, moves, texts) {
     }
     if (file.endsWith('.wgsl')) {
       for (const match of text.matchAll(/^\s*\/\/\s*#import\s+["']?([^\s"']+)/gm)) {
+        position = match.index;
         const spec = match[1], start = match.index + match[0].length - spec.length;
         const path = local(spec) ? spec : './' + spec;
         const value = repair(path, true);
@@ -226,7 +246,7 @@ export function references({ files, folders }, moves, texts) {
           if (!name) continue;
           const before = join(dirname(file), name + '.py'), target = join(dirname(next), name + '.py');
           if (files.has(before) ? moved(before) !== target : after.has(target))
-            errors.push(`Keep the Python import of ${name} in ${file} pointing to the same module. Move siblings together and avoid shadowing names.`);
+            errors.push(`${where(row.index)} Keep the Python import of ${name} in ${file} pointing to the same module. Move siblings together and avoid shadowing names.`);
         }
       }
     }
@@ -240,6 +260,10 @@ export function references({ files, folders }, moves, texts) {
       }
     }
     if (/\.(rs|toml|html|css|py|sh|cpp|h)$/.test(file)) {
+      if (!file.endsWith('.sh')) for (const m of text.matchAll(/(?:^|[\s"'`(])((?:\.\.\/)+[\w./-]+\.(?:wasm|ts|rs|wgsl))(?=[\s"'`).]|$)/gm)) {
+        const start = m.index + m[0].length - m[1].length;
+        if (!ranges.some(r => r.start === start)) record(start, start + m[1].length, repair(m[1]));
+      }
       for (const m of text.matchAll(/["']\/?((?:\.\.\/)+[\w./-]+)["']/g)) {
         const start = m.index + m[0].length - 1 - m[1].length;
         if (!ranges.some(r => r.start === start)) record(start, start + m[1].length, repair(m[1]));
@@ -248,13 +272,17 @@ export function references({ files, folders }, moves, texts) {
         const path = m[1], start = m.index + m[0].length - path.length;
         const spec = local(path) || path.startsWith('/') ? path : './' + path;
         const value = repair(spec, true, file.endsWith('.toml'));
-        if (value !== spec && !ranges.some(r => r.start === start)) record(start, start + path.length, value.replace(/^\.\//, ''));
+        if (value !== spec && !ranges.some(r => r.start === start)) record(start, start + path.length, path === spec ? value : value.replace(/^\.\//, ''));
       }
     }
-    const words = chunk => examples ? chunk : chunk.replace(sourceWord, named);
+    const words = chunk => examples ? chunk : chunk.replace(/(src\/[\w./-]+)\.\{([\w,]+)\}/g, (spec, base, list) => {
+      const parts = list.split(',').map(ext => base + '.' + ext);
+      return parts.some(f => moves.has(f)) ? parts.map(moved).join(', ') : spec;
+    }).replace(sourceWord, named)
+      .replace(/(\.{3}\/)(src\/[\w./-]+)/g, (_, dots, path) => dots + named(path));
     let result = '', at = 0;
     for (const { start, end, value } of ranges.sort((a, b) => a.start - b.start)) {
-      if (start < at) errors.push(`Resolve overlapping references in ${file} at ${start}.`);
+      if (start < at) errors.push(`${where(start)} Resolve overlapping references before moving.`);
       result += words(text.slice(at, start)) + value;
       at = end;
     }

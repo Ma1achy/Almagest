@@ -1,5 +1,5 @@
 import { commonIn, KINDS, LAWS, LAW_KEYS, onStep, type Common, type Kind, type LawKey } from '../../universe/common';
-import type { FaceFault, FaceName } from '../../universe/faces';
+import type { FaceFault, FaceName } from '../../universe/address/faces';
 import { unhandled } from '../../core/result';
 import { plugs } from './cards';
 import type { Cause, Plug } from './contract';

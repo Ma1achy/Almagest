@@ -1,5 +1,5 @@
 import { buildTownByAddress, findSettlementByAddress, type WorldCivilisation } from '../../makers/settlements/world';
-import { starSeenFrom, type PolityScene, type StarWorlds } from '../../makers/settlements/polities';
+import { starSeenFrom, type PolityScene, type StarWorlds } from '../../makers/settlements/people/polities';
 import type { Moment, SpacePoint3Pc } from '../../makers/settlements/units';
 import type { SettlementCostReport } from './levels';
 

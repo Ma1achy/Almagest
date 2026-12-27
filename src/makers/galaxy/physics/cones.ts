@@ -1,4 +1,4 @@
-import curves from './data/filter-curves.json';
+import curves from './data/light/filter-curves.json';
 
 // The eye's three cone classes as transport bands. Any light through them,
 // starlight or a single spectral line, has an exact CIE 1931 colour, which

@@ -1,12 +1,12 @@
 import type { Result } from '../../core/result';
-import type { Inquiry } from '../../engine/bare-choice';
-import type { PictureReply } from '../../engine/bare-questions';
+import type { Inquiry } from '../../engine/choice';
+import type { PictureReply } from '../../engine/questions';
 import type { JobSource } from '../../engine/jobs';
 import type { HostLevel, OpenWorld, WorldHost } from '../../engine/open-world';
 import type { Field, Science } from '../../search/field';
-import type { Moment } from '../../universe/clock';
+import type { Moment } from '../../universe/time/clock';
 import type { Common, Law } from '../../universe/common';
-import type { FaceFault, FaceName, Faces, Take } from '../../universe/faces';
+import type { FaceFault, FaceName, Faces, Take } from '../../universe/address/faces';
 import type { Body, StarSystem } from '../../universe/systems/record';
 
 export type Cause = Omit<Law, 'none'> & Partial<Pick<Law, 'none'>>;

@@ -3,7 +3,7 @@
  * (cloud/planet-land-2) had one of each at places that were typed in; here every world has its own, from its seed, its pull and its age. That first one is kept as it was.
  */
 import { bellDraw, childOf, draw } from '../../../core/chain';
-import type { V3 } from '../../../core/sunlight';
+import type { V3 } from '../../../core/light/sunlight';
 import { add, cross, dot, scale, unit } from '../../../makers/land/noise';
 
 export interface Shield { at: V3; /** m */ height: number; /** radians */ radius: number }

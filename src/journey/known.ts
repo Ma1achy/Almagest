@@ -1,6 +1,6 @@
 // Two real systems, for tests and first tries: published sizes and mean orbits, rounded; no ephemeris.
 import type { World } from './system';
-import { TAU } from './vec';
+import { TAU } from './orbits/vec';
 const D = TAU / 360, DAY = 86400;
 /** Laplace's reach of a small body's pull. */
 export const reach = (a: number, m: number, M: number) => a * Math.pow(m / M, 0.4);

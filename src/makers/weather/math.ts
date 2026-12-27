@@ -1,6 +1,6 @@
 import { stream, streamId, streamOf } from '../../core/stream';
-import type { V3 } from '../../core/sunlight';
-import { steps, window, words, type Moment } from '../../universe/clock';
+import type { V3 } from '../../core/light/sunlight';
+import { steps, window, words, type Moment } from '../../universe/time/clock';
 import { specificGasConstant, type VapourRecord, type WeatherWorld } from './records';
 
 const GRAD_X = new Float64Array(256);

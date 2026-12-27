@@ -1,12 +1,12 @@
 /**
- * Runs the first engine's mergers for our scenes once and keeps where their stars end: public/drawn/mergers.json and mergers.bin (engine/drawn/first/whole/kept.ts).
+ * Runs the first engine's mergers for our scenes once and keeps where their stars end: public/drawn/mergers.json and mergers.bin (engine/drawn/sheets/kept.ts).
  * node tools/drawn/run.mjs tools/drawn/keep-mergers.ts
  */
 import { writeFileSync } from 'node:fs';
-import { openedAs, pageAsk, presetOf } from '../../src/engine/drawn/first/page';
-import { runName, type KeptIndex } from '../../src/engine/drawn/first/whole/kept';
-import { CpuMergerStars } from '../../src/engine/drawn/first/whole/merger-kernel';
-import { describeMerger } from '../../src/engine/drawn/first/whole/merger-sim';
+import { openedAs, pageAsk, presetOf } from '../../src/engine/drawn/lines/page/index';
+import { runName, type KeptIndex } from '../../src/engine/drawn/sheets/kept';
+import { CpuMergerStars } from '../../src/engine/drawn/sheets/merger/kernel';
+import { describeMerger } from '../../src/engine/drawn/sheets/merger/sim';
 import { ALL_SCENARIOS } from '../../src/makers/galaxy/presets';
 import { ensureParamDefaults } from '../../src/session/defaults';
 import type { ObsState } from '../../src/makers/galaxy/types';

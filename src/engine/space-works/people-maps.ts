@@ -1,4 +1,4 @@
-import type { NumberRamp } from '../camera/observe/numbers';
+import type { NumberRamp } from '../camera/observe/numbers/read';
 import {
   distanceFromPrimaryStarM,
   type GroundSlotKind,

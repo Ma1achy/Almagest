@@ -1,17 +1,17 @@
-import type { HiiPopulation } from '../scene/hii-clusters';
+import type { HiiPopulation } from '../scene/regions/hii-clusters';
 import type { RemnantPopulation } from '../../../kinds/remnant/population';
-import type { AnalyticDiscGas } from '../physics/gas/gas-field';
-import { MILKY_WAY } from '../milky-way';
-import { unevenArms, unevenParams, type UnevenTable } from '../physics/gas/uneven';
+import type { AnalyticDiscGas } from '../physics/gas/field';
+import { MILKY_WAY } from '../catalogue/milky-way';
+import { unevenArms, unevenParams, type UnevenTable } from '../physics/gas/flow/uneven';
 import { galaxyInput, USE_D1_DUST, USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from '../physics/galaxy-model';
 import { GalaxyPotential, sampleTable } from '../physics/potential';
-import { MYR_PER_KPC_PER_KMS, SCENE_RD } from '../../../core/dynamics-units';
+import { MYR_PER_KPC_PER_KMS, SCENE_RD } from '../../../core/math/dynamics-units';
 import { TIERS } from '../quality-tiers';
-import defaults from '../procedural_defaults.json';
-import { smoothstep01 } from '../../../core/smooth';
-import { randF32 } from '../../../core/rng';
-import { STREAM_PHOTO_DUST, STREAM_PHOTO_VARIATION } from '../../../core/streams';
-import localPlane from '../physics/data/local-plane.json';
+import defaults from '../presets/procedural/defaults.json';
+import { smoothstep01 } from '../../../core/math/smooth';
+import { randF32 } from '../../../core/random/rng';
+import { STREAM_PHOTO_DUST, STREAM_PHOTO_VARIATION } from '../../../core/stream/names';
+import localPlane from '../physics/data/gas/local-plane.json';
 import { params as gasPriors } from '../physics/data/params';
 import type { ProceduralGalaxyParams, QualityTierId } from '../types';
 
@@ -155,7 +155,7 @@ export interface GalaxyStructureContext {
   placedPopulations?: boolean;
   /** The galaxy has no gas: its tables only give the octree a frame and scales, and nothing is read from them (procedural.ts withFrame). */
   gasFree?: boolean;
-  /** What makes this disc uneven (makers/galaxy/physics/gas/uneven.ts); absent where it is even. */
+  /** What makes this disc uneven (makers/galaxy/physics/gas/flow/uneven.ts); absent where it is even. */
   uneven?: UnevenTable | null;
   // The LOD worker has its own URL. Carry the scene's dust choice with it.
   readonly useDustColumn: boolean;
@@ -186,20 +186,20 @@ export interface GalaxyStructureContext {
   flocWavelets: FlocWavelet[];
   sfComplexes: SfComplexHub[];
   superbubbles: SuperbubbleCavity[];
-  /** Young clusters with a nebula of their own (makers/galaxy/scene/hii-clusters.ts). Plain data for the worker. */
+  /** Young clusters with a nebula of their own (makers/galaxy/scene/regions/hii-clusters.ts). Plain data for the worker. */
   hii?: HiiPopulation;
   /** Supernova remnants, pulsar nebulae and wind bubbles (kinds/remnant/population.ts). Plain data for the worker. */
   remnants?: RemnantPopulation;
   /** Corrugation of the gas layer and the stars born from it (evalCorrugationZ). Plain data for the worker. */
   corrugation: Corrugation;
   anchors: ClusterNebulaAnchor[];
-  /** Where the young stars of a gas disc are (makers/galaxy/physics/young-stars.ts). */
+  /** Where the young stars of a gas disc are (makers/galaxy/physics/stars/young.ts). */
   young?: Float32Array;
   /** log10 age (yr) of each of its rows. */
   youngStars?: Float32Array;
-  /** Where each of them stands in its layer (makers/galaxy/physics/young-stars.ts `stand`). */
+  /** Where each of them stands in its layer (makers/galaxy/physics/stars/young.ts `stand`). */
   youngStand?: Float32Array;
-  /** Disc light by radius and age (makers/galaxy/physics/stellar-ages.ts), kept by the generator. */
+  /** Disc light by radius and age (makers/galaxy/physics/stellar/ages.ts), kept by the generator. */
   lightAges?: Float64Array;
 }
 

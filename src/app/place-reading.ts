@@ -1,7 +1,7 @@
-import { cameraPlace, cameraRotationMatrix, type CameraState, type FlightFrames } from '../core/camera';
-import { convert } from '../core/frames';
-import type { BareSession } from '../session/bare/session';
-import { seconds } from '../universe/clock';
+import { cameraPlace, cameraRotationMatrix, type CameraState, type FlightFrames } from '../core/camera/state';
+import { convert } from '../core/camera/frames';
+import type { BareSession } from '../session/index';
+import { seconds } from '../universe/time/clock';
 
 /** Where an eye is, as data: what a page tells a hand that used it (tools/look/hand.mjs). */
 export function placeReading(camera: CameraState, frames: FlightFrames) {

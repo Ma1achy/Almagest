@@ -1,4 +1,4 @@
-import table from '../data/grain-optics.json';
+import table from '../data/light/grain-optics.json';
 import { NATIVE_CURVES as BANDS } from '../cones';
 
 // The grain model's optics: extinction k(lambda) = C_ext / C_ext(V), single

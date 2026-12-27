@@ -1,7 +1,9 @@
 import { copyFileSync, constants, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { crateFaults } from './crates.mjs';
 import { references } from './references.mjs';
+import { obsolete } from './obsolete.mjs';
 import { allowances } from './allowances.mjs';
 
 const table = 'tools/moves/layout.tsv';
@@ -41,6 +43,7 @@ function plan(text, { files, folders, links }) {
     else if (suffix(from) !== suffix(to)) reject('Keep the suffix of ' + from);
     else moves.set(from, to);
   }
+  errors.push(...crateFaults(files, moves));
   const used = new Map();
   function claim(name, kind) {
     const key = fold(name), other = used.get(key);
@@ -115,6 +118,8 @@ export function layout(root, write = false) {
     const edits = result.value;
     const lists = allowances(root, texts, moves, edits);
     if (!lists.ok) return lists;
+    const stale = obsolete(moves, texts, edits);
+    if (stale.length) return failed('reference', stale.join('\n'));
     if (write) {
       const done = apply(root, moves, edits);
       if (!done.ok) return done;

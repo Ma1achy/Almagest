@@ -4,7 +4,7 @@ import { cellTraversalSummary } from '../../makers/ways/cost';
 import { directionFromLatLon, greatCircleDistanceM, latLonFromDirection, WAY_LAYERS, type WayGroundSource, type WayLayer, type WorldWayPoint } from '../../makers/ways/ground-sample';
 import { WAY_BASE_LIST, type WayBodyRecord } from '../../makers/ways/record';
 import { findWay, type FoundWay, type NoWay } from '../../makers/ways/search';
-import { seconds, type Moment } from '../../universe/clock';
+import { seconds, type Moment } from '../../universe/time/clock';
 
 export interface WayAsked { readonly action: string; readonly words: readonly string[]; readonly now: Moment; readonly at?: Moment; readonly layer: string; readonly heightM: number }
 export interface WayPlace { readonly source?: WayGroundSource; grown?(recipe: string): Result<WayBodyRecord, { readonly kind: 'bad-recipe'; readonly why: string }> }

@@ -1,4 +1,4 @@
-import type { Moment } from '../../universe/clock';
+import type { Moment } from '../../universe/time/clock';
 import type { Vec3M } from './math';
 
 export interface ClimateReading {

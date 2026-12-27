@@ -1,4 +1,4 @@
-import { randF32 } from '../../core/rng';
+import { randF32 } from '../../core/random/rng';
 import { onSite, type KindScene } from '../../engine/scene';
 import { RIVER } from '../../makers/flora/herbs/wants';
 import { bed, type Bed, type Herb } from './index';

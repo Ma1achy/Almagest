@@ -1,6 +1,6 @@
-import { PC_PER_KM, at as frameAt, separationPc, type Frame } from '../../core/frames';
+import { PC_PER_KM, at as frameAt, separationPc, type Frame } from '../../core/camera/frames';
 import type { Cell, Extent, Eye, WorldLevel } from '../world-level';
-import type { FlatScene } from '../flat-scene';
+import type { FlatScene } from '../debug-picture/scene';
 import type { GroupFarSummary, MindRegion } from '../../makers/minds/index';
 import { drawMindGroupFar, drawMindGroupNear, drawMindPlace, drawMindTimeline } from './draw';
 

@@ -2,13 +2,13 @@
 import type { JobSource } from '../../engine/jobs';
 import { BEND_RINGS, EARLY_MAKER, RINGS, bakePart, clusterPart, deflection, project, skyPiece, type Triple } from './core';
 import { BAKED, PART, PIECE, TIMES, WEB_TIMES, slabSize, type BakeAsk, type PatchAsk, type PieceAsk } from './ask';
-import { PATCH, patchWay, ringAngle, spinOf } from './sky';
-import { litGas } from './first-gas';
-import type { LitName } from './first-gas-view';
-import { closeUp, type CloseName } from './young-view';
-import { beamOf } from './beam';
-import { darkOf } from './dark';
-import { blockOf, peopleOf, type BlockAsk, type PeopleAsk } from './web';
+import { PATCH, patchWay, ringAngle, spinOf } from './background/sky';
+import { litGas } from './gas/clouds';
+import type { LitName } from './gas/view';
+import { closeUp, type CloseName } from './gas/young/view';
+import { beamOf } from './background/beam';
+import { darkOf } from './web/dark';
+import { blockOf, peopleOf, type BlockAsk, type PeopleAsk } from './web/map';
 
 const waysOf = (rows: number, cols: number, row0: number, col0: number) => {
   const d = new Float64Array(3 * rows * cols);

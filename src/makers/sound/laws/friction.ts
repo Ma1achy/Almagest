@@ -1,7 +1,7 @@
 import type { SoundEventKind } from '../events';
 import { addJolt, contactS, joltPa, pushAt } from '../contact';
 import { highestHz, type Making } from '../making';
-import { FRICTION_SOUND_SHARE, joulesPerPa2S, powerInW } from '../power';
+import { FRICTION_SOUND_SHARE, joulesPerPa2S, powerInW } from '../wave/power';
 import { comesAndGoes } from '../schedule';
 import { drawFour, floorDiv, samplesIn, TWO_PI, wandering, WANDER_SQUARE } from '../time';
 import { modesOf, tunedTo } from './modes';

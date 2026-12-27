@@ -1,0 +1,11 @@
+import type { Bands } from '../../../core/light/bands';
+import type { V3 } from '../../../core/light/sunlight';
+import { lineShare } from '../../../core/light/lines';
+import { lineShare as hydrogenShare } from '../sun/hydrogen';
+
+// source: cloud/stars-look-3
+export const FAMILIES = [.0304, .0171, .0193, .0211, .0094] as const;
+export const COLUMN = 100 / (299792458 / .0171e-6 * .14) / 3.631e-32;
+export const familyLight = (bands: Bands): V3[] => FAMILIES.map(um => lineShare(bands, [[um, um / .0171]]));
+export const showsHot = (bands: Bands) => familyLight(bands).some(v => Math.max(...v) > .02);
+export const showsLine = (bands: Bands) => [0, 1, 2].some(c => hydrogenShare(bands, c) > .2);

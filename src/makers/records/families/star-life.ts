@@ -1,7 +1,7 @@
 import { HUNTER_DESIGNS, HUNTER_PARTS, HUNTER_RANGES, placed, type HunterRecord, type PlacedHunter } from '../../star-life/cell/hunter';
 import { SHELL_DESIGNS, SHELL_PARTS, SHELL_RANGES, whole, type Mesh, type ShellRecord } from '../../star-life/cell/shell';
 import { ANCESTOR_DESIGNS, ANCESTOR_PARTS, ANCESTOR_RANGES, evaluateThermalVoyage, growAncestorHelix, SHELLED_PARTS, SHELLED_RANGES, THERMAL_DRIFTER_DESIGN, TWO_CORE_CARRIER_DESIGN, type Measured, type NumberRange } from '../../star-life/designs';
-import { DRUM_ENGINE_DESIGN, DRUM_PARTS, DRUM_RANGES, evaluateDrumEngine } from '../../star-life/drum';
+import { DRUM_ENGINE_DESIGN, DRUM_PARTS, DRUM_RANGES, evaluateDrumEngine } from '../../star-life/flight/drum';
 import type { Family } from '../family';
 import type { Cause, Original, RecordKind, Span } from '../form';
 import { drumSketch, helixSketch, hunterSketch, shellSketch } from '../sketch/star-life';

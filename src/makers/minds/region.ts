@@ -1,5 +1,5 @@
 import { broken, failed, succeeded, type Result } from '../../core/result';
-import { SECOND, type Moment } from '../../universe/clock';
+import { SECOND, type Moment } from '../../universe/time/clock';
 import { byName } from '../../core/chain';
 import { selectMindRecords, type MindRosterOptions } from './bases';
 import {
@@ -10,7 +10,7 @@ import {
   type CompanyLaw,
   type CompanyScript,
   type CompanyThreat,
-} from './company';
+} from './day/company';
 import {
   buildGroupWindowPlan,
   closedPiecesOfWindow,
@@ -18,8 +18,8 @@ import {
   memberPlainAt,
   type ClosedDayPiece,
   type GroupWindowPlan,
-} from './day-plan';
-import { DayGrid } from './day-grid';
+} from './day/plan';
+import { DayGrid } from './day/grid';
 import type { ClimateReading, PlaceFaces } from './faces';
 import { OpenGround } from './open-ground';
 import {
@@ -29,7 +29,7 @@ import {
   massAtAgeKg,
   shoulderHeightAtAgeM,
   type BeingId,
-} from './lives';
+} from './day/lives';
 import {
   atan2Det,
   addVec3,
@@ -42,11 +42,11 @@ import {
   ZERO_VEC3,
   type Vec3M,
 } from './math';
-import { solveMeeting, type KinematicState, type ScheduledMeeting, type SolvedMeeting } from './meetings';
+import { solveMeeting, type KinematicState, type ScheduledMeeting, type SolvedMeeting } from './day/meetings';
 import type { MindActivity, MindRecord } from './record';
 import { MindChangeStore, type MindChange } from './store';
 import type { MindWorld } from './world';
-import { buildYearBook, groupHomeOf, slotMapKey, type DeathCause, type YearBook } from './year-book';
+import { buildYearBook, groupHomeOf, slotMapKey, type DeathCause, type YearBook } from './day/year-book';
 import { populationFromYield, type SpeciesPopulation } from './yield';
 
 export interface MindRegionOptions extends MindRosterOptions {

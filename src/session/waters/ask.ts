@@ -1,11 +1,11 @@
 import { failed, succeeded, type Result } from '../../core/result';
-import { surfaceOf } from '../../engine/body/system';
-import { globeOf } from '../../kinds/planet/living/relief';
-import { watersWorldOf } from '../../kinds/planet/living/waters-of';
+import { surfaceOf } from '../../engine/worlds/system/index';
+import { globeOf } from '../../kinds/planet/living/ground/relief';
+import { watersWorldOf } from '../../kinds/planet/living/sea/waters-of';
 import { EARTH_HEAT_WM2 } from '../../makers/waters/face';
 import { chooseWorldLiquid, type LiquidKind } from '../../makers/waters/liquids';
 import { sayWatersFault, watersAsked } from '../../makers/waters/verb';
-import type { Moment } from '../../universe/clock';
+import type { Moment } from '../../universe/time/clock';
 import type { Body, StarSystem } from '../../universe/systems/record';
 import type { VerbFault } from '../plug/contract';
 

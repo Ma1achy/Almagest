@@ -1,18 +1,18 @@
 /** Stars of galaxies nobody is in: the star field of a galaxy made from its record alone, one cell at a time. Slow for the first star of a galaxy (its gas and births), quick after. */
-import { galaxyScene, tiered } from '../session/galaxy-scene';
-import { generateProceduralSplats } from '../makers/galaxy/procedural';
+import { galaxyScene, tiered } from '../session/galaxy/scene';
+import { generateProceduralSplats } from '../makers/galaxy/presets/procedural/index';
 import { isComposed } from '../makers/galaxy/scene/galaxy-spec';
-import { CameraStarfieldRefiner } from '../makers/galaxy/subsystems/camera-starfield';
+import { CameraStarfieldRefiner } from '../makers/galaxy/subsystems/stars/camera-starfield';
 import type { GalaxyStructureContext } from '../makers/galaxy/subsystems/galaxy-field';
 import { RADIATIVE_SPLAT_3D_FLOATS as N, Word, type ProceduralGalaxyParams } from '../makers/galaxy/types';
 import type { Galaxy } from '../universe/census/galaxy';
-import { compareStars, isAddress, type GalaxyAt, type StarAt, type V3 } from '../names/where';
-import { vtCellSize } from '../universe/lattice';
+import { compareStars, isAddress, type GalaxyAt, type StarAt, type V3 } from '../names/place/where';
+import { vtCellSize } from '../universe/web/lattice';
 import { deadBeside, held, starOf } from '../session/star';
 import { DEAD, drawnSeed, galaxySeed, wordOf, type StarPlace } from '../universe/address';
 import type { Sky } from '../universe/catalogue';
 import { NONE, oldestStar, type Common } from '../universe/common';
-import { lawsAt, nowIn } from '../universe/now';
+import { lawsAt, nowIn } from '../universe/time/now';
 import type { Address } from '../universe/interface';
 
 export class StarField {

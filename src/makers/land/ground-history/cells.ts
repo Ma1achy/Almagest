@@ -1,5 +1,5 @@
 // Two patterns the ground needs that lib.ts lacks: ground split again and again along lines that end on older lines, and stones cut by flat faces.
-import { COST, bit, hash, mix, smooth } from '../land-kinds/lib.ts';
+import { COST, bit, hash, mix, smooth } from '../patterns/lib.ts';
 /** e: distance to the nearest line, in the units of (x, y). id: the smallest piece. l: its size. */
 export const SP = { e: 0, id: 0, l: 1, eo: 0, tx: 0, ty: 0, n: 0 };
 /** Distance to the line and id for each step of splitting, for callers that treat old and young lines differently. */

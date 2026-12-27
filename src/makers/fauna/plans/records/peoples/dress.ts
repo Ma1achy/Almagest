@@ -1,4 +1,4 @@
-// The old makers' own text (cloud/other-peoples f08aa4ddc, photoreal/tools/objects/other-peoples/dress.ts): what the makers look like and how they hold themselves; what they wear is in src/makers/alien/old/other-peoples/dress.ts. Do not edit; ask it from outside.
+// The old makers' own text (cloud/other-peoples f08aa4ddc, photoreal/tools/objects/other-peoples/dress.ts): what the makers look like and how they hold themselves; what they wear is in src/makers/alien/other-peoples/dress.ts. Do not edit; ask it from outside.
 import type { Coat, Cover } from '../../cover';
 import type { Stance } from '../../stance';
 const c = (o: Cover): Cover => o;

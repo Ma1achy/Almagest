@@ -1,9 +1,9 @@
 /** Offline canonical scene recipe and source-only catalogue. No renderer import. */
 import { createHash } from 'node:crypto';
 import { SCENARIO_BY_ID } from '../src/makers/galaxy/presets';
-import { generateProceduralSplats } from '../src/makers/galaxy/procedural';
+import { generateProceduralSplats } from '../src/makers/galaxy/presets/procedural/index';
 import { tierBudgets } from '../src/makers/galaxy/subsystems/galaxy-field';
-import type { ObRootDonor } from '../src/makers/galaxy/subsystems/star-clusters';
+import type { ObRootDonor } from '../src/makers/galaxy/subsystems/stars/star-clusters';
 import type { ProceduralGalaxyParams, QualityTierId } from '../src/makers/galaxy/types';
 
 // Bump the generator contract when source-affecting model or identity semantics

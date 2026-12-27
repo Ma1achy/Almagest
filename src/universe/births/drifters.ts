@@ -3,7 +3,7 @@ import { failed, succeeded, type Result } from '../../core/result';
 import { galaxySeed, isPlace, starSeed, type StarPlace } from '../address';
 import * as det from '../det';
 import type { Address } from '../interface';
-import { vtCellSize } from '../lattice';
+import { vtCellSize } from '../web/lattice';
 import { keyOf } from '../rows';
 import { solid } from '../systems/bodies';
 import { clamp, ten } from '../systems/chance';

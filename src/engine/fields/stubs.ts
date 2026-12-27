@@ -1,6 +1,6 @@
 /** What a field says while nobody owns it: a flat, dry, mild world of grey. Fixed numbers, so that a kind can be written and tested before its neighbours exist. */
-import { materialRow } from '../../core/matter-types';
-import { substance } from '../matter/substances';
+import { materialRow } from '../../core/matter/types';
+import { substance } from '../matter/surface/substances';
 import { Fields, type FieldId, type Owner } from './index';
 
 const STILL = [0, 0, 0] as const, GREY = { material: materialRow({ sub: [substance('grey'), 0xffffffff, 0xffffffff, 0xffffffff] }), wet: 0, broken: 0.3 };

@@ -1,6 +1,6 @@
-import type { Vec3 } from '../../core/frames';
+import type { Vec3 } from '../../core/camera/frames';
 import { succeeded, type Result } from '../../core/result';
-import { seconds, YEAR_S, steps, type Moment } from '../../universe/clock';
+import { seconds, YEAR_S, steps, type Moment } from '../../universe/time/clock';
 import {
   greatCircleDistanceM,
   unitDir,

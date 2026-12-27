@@ -1,15 +1,15 @@
 import { isAccepted } from '../generator';
-import { MOLECULAR_KMS } from '../generator/accepted/params';
-import { acceptedBudget, acceptedLightPerMass } from '../generator/accepted/budget';
-import { starHistory, type StarHistory } from './star-history';
+import { MOLECULAR_KMS } from '../generator/params';
+import { acceptedBudget, acceptedLightPerMass } from '../generator/budget';
+import { starHistory, type StarHistory } from './stars/star-history';
 import { gasMasses } from './gas/masses';
-import { discAge, MASS_NORMALIZATION, solarML, stellarML } from './mass-to-light';
+import { discAge, MASS_NORMALIZATION, solarML, stellarML } from './stars/mass-to-light';
 export { discAge, MASS_NORMALIZATION, stellarML };
 import type { ProceduralGalaxyParams } from '../types';
 import { GalaxyPotential, type GalaxyInput } from './potential';
 import { abundanceMatch, spiralHaloMass } from './halo';
-import { SCENE_RD } from '../../../core/dynamics-units';
-import { starAges } from './star-ages';
+import { SCENE_RD } from '../../../core/math/dynamics-units';
+import { starAges } from './stars/star-ages';
 
 /** Gyr since the Milky Way's bar formed, 8 +- 1 (Sanders+2024 arXiv:2311.00035); taken for bars with no measured age. */
 export const BAR_AGE = 8;

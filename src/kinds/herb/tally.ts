@@ -1,7 +1,7 @@
 import type { Tally } from '../../engine/kind';
 import { PLANT } from './plants';
-import { WANTS } from '../../makers/flora/old/place';
-import { canopyOf } from '../../makers/flora/sites/canopy';
+import { WANTS } from '../../makers/flora/places/place';
+import { canopyOf } from '../../makers/flora/sites/wood/canopy';
 import { type Ground, stands, thrown } from '../../makers/flora/sites/grown';
 
 const LOOKS = 4;

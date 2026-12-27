@@ -1,6 +1,6 @@
 import { bellDraw } from '../../core/chain';
-import { direction, faceOf } from '../../core/cube';
-import type { V3 } from '../../core/sunlight';
+import { direction, faceOf } from '../../core/math/cube';
+import type { V3 } from '../../core/light/sunlight';
 import { add, cross, dot, fbm, len, scale, smooth, unit } from '../land/noise';
 import { AU, G } from '../../universe/systems/record';
 import { reach, waysRound, type Form } from './form';

@@ -1,4 +1,4 @@
-import { words, type Moment } from '../../universe/clock';
+import { words, type Moment } from '../../universe/time/clock';
 import { chance01, clamp, dcos, dpow, dsin, ease5, mix, smoothStep, type Vec3 } from '../../makers/motion/det';
 import { gaitForSpeed, type GaitState } from '../../makers/motion/gait';
 import { stancePush } from '../../makers/motion/law.twin';

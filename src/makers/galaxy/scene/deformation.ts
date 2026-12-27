@@ -13,7 +13,7 @@ import { VolumeKind } from '../types';
  * Nothing here builds a density or inverts the map.
  *
  * This is the G7 seam. Today the tidal map comes from the restricted merger simulation in
- * makers/galaxy/sim/merger-sim.ts (test-particle phase sheets and collisional gas rings moving in the two
+ * makers/galaxy/sim/merger/sim.ts (test-particle phase sheets and collisional gas rings moving in the two
  * progenitors' analytic potentials). A future self-consistent N-body + gas simulation replaces
  * that source without touching the emitters or the renderer: it must produce this same
  * DeformationMap (x, J, stretch, unbound per canonical point), plus the shock, compression and
@@ -22,7 +22,7 @@ import { VolumeKind } from '../types';
  */
 
 import { Word, metaComponent, metaArchetype, withComponent } from '../../../generated/abi';
-import { hermiteWeights, type MergerFlowLattice } from '../sim/merger-sim';
+import { hermiteWeights, type MergerFlowLattice } from '../sim/merger/sim';
 import { columnArea } from '../physics/dust-budget';
 import { packHalf2x16AsU32, RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, SplatComponent } from '../types';
 

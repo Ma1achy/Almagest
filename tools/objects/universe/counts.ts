@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { openCatalogue } from '../../../src/universe/catalogue';
-import { countBins, fieldCounts } from '../../../src/universe/counts';
+import { countBins, fieldCounts } from '../../../src/universe/catalogue/counts';
 
 const mag = Array.from({ length: 19 }, (_, i) => 11.5 + i);
 const edges = [-Infinity, 14, 16, 17.77, 20, 21, 22, 23, 23.5, 24, 24.5, 25.5, 26.5, 27.5, 28.5, 29.5, 30.3];

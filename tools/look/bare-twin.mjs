@@ -5,12 +5,12 @@ import { fakePage } from './bare-dom.mjs';
 import { bareQuery } from './bare-query.mjs';
 import { bundle } from './twin.mjs';
 import { pageHost } from './remote.mjs';
-import { pageWords } from '../../src/ui/agent-verbs.mjs';
+import { pageWords } from '../../src/ui/agent/verbs.mjs';
 
 const workers = [
   ['/search/worker.ts', 'src/search/worker.ts'],
-  ['/star.worker.ts', 'src/session/bare/star.worker.ts'],
-  ['/address.worker.ts', 'src/session/bare/address.worker.ts'], ['/crew.worker.ts', 'src/session/bare/crew.worker.ts'],
+  ['/star.worker.ts', 'src/session/workers/star.worker.ts'],
+  ['/address.worker.ts', 'src/session/workers/address.worker.ts'], ['/crew.worker.ts', 'src/session/workers/crew.worker.ts'],
 ];
 
 // Node keeps a module by its address: each opening and each worker needs an address of its own, or its code never runs again.
@@ -89,7 +89,7 @@ export async function bareTwin(flags, define, graphics = keepingDevice()) {
   };
   try {
     // The page's own naps and waits do not hold a command that has its answer.
-    await bundle(`import './src/app/bare.ts';`, define, `\nconst setTimeout = (f, ms, ...a) => { const t = globalThis.setTimeout(f, ms, ...a); t.unref?.(); return t; };` + anew(), 'page');
+    await bundle(`import './src/app/main.ts';`, define, `\nconst setTimeout = (f, ms, ...a) => { const t = globalThis.setTimeout(f, ms, ...a); t.unref?.(); return t; };` + anew(), 'page');
     const until = performance.now() + 60_000;
     while (!window.almagest?.ready && !faults.length && performance.now() < until) await turn();
     if (!window.almagest) throw Error('The bare page did not open. ' + [page.output.value, ...faults].join(' '));

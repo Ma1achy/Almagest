@@ -1,4 +1,4 @@
-import { at, type FramePosition } from '../../core/frames';
+import { at, type FramePosition } from '../../core/camera/frames';
 import { defaultContactOcclusion, type ContactOcclusionFace } from '../../makers/light/sources';
 import type { Contact } from '../solid/contact';
 

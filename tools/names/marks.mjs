@@ -3,7 +3,7 @@ import { build } from 'esbuild';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-const root = fileURLToPath(new URL('../../', import.meta.url)), entry = `export * from './src/names/picture/index'; export { fromLayers, layersOf } from './src/names/place';`;
+const root = fileURLToPath(new URL('../../', import.meta.url)), entry = `export * from './src/names/picture/index'; export { fromLayers, layersOf } from './src/names/place/index';`;
 const made = await build({ stdin: { contents: entry, resolveDir: root, loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', write: false, loader: { '.wgsl': 'text' }, plugins: [{ name: 'raw', setup(b) { b.onResolve({ filter: /\?raw$/ }, a => ({ path: a.path, namespace: 'raw' })); b.onLoad({ filter: /.*/, namespace: 'raw' }, () => ({ contents: '', loader: 'text' })); } }], logLevel: 'error', define: { 'import.meta.env': '{}' } });
 const M = await import('data:text/javascript;base64,' + Buffer.from(made.outputFiles[0].text).toString('base64'));
 const get = f => { const b = readFileSync(f), w = b.readUInt32LE(0), h = b.readUInt32LE(4); return { width: w, height: h, data: new Uint8ClampedArray(b.buffer, b.byteOffset + 8, w * h * 4) }; };

@@ -1,7 +1,7 @@
 // When a run may use the real graphics chip, which others share. These are checks, not advice: the runner asks before each stage
 // and stops at the first no. Order: every piece alone at a quarter of the size, at half, at the full size; whole frames only after
 // that, ten of them first, then a look, then the run.
-import type { State } from './contention';
+import type { State } from './frame/contention';
 
 export type Pace = 'paced' | 'whole';
 export type Stage = 'quarter' | 'half' | 'full' | 'first-ten' | 'run';

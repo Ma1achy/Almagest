@@ -4,7 +4,7 @@
  *   npx vite-node tools/galaxies/shapes.ts PRESET OUT.pgm [NAME=VALUE ...]     (SIZE pixels a view, SPAN units across)
  */
 import { writeFileSync } from 'node:fs';
-import { PRESETS } from '../../src/makers/galaxy/procedural';
+import { PRESETS } from '../../src/makers/galaxy/presets/procedural/index';
 import { buildGalaxyScene } from '../../src/makers/galaxy/scene/galaxy-spec';
 import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
 import { CARRY_CELLS, CARRY_MOST, CARRY_STORED, carriedGas, type CarriedField } from '../../src/engine/volume/carried';

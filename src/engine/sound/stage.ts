@@ -1,11 +1,11 @@
 import { attemptAsync, failed, succeeded, type Result } from '../../core/result';
-import type { Moment } from '../../universe/clock';
+import type { Moment } from '../../universe/time/clock';
 import { stripsFor, type Wanted } from './emit';
-import type { Facing, Hertz, SoundScene } from './faces';
+import type { Facing, Hertz, SoundScene } from './room/faces';
 import type { SoundFault } from './hear';
-import { packSoundScene, Rows, splitMoment, type MixControls, type WorkletCommand, type WorkletMeter } from './protocol';
-import type { StripAnswer, StripsAsked } from './strips.worker';
-import earsUrl from './worklet.worker?worker&url';
+import { packSoundScene, Rows, splitMoment, type MixControls, type WorkletCommand, type WorkletMeter } from './mix/protocol';
+import type { StripAnswer, StripsAsked } from './mix/strips.worker';
+import earsUrl from './mix/worklet.worker?worker&url';
 
 export interface NoSoundCard { readonly kind: 'no-sound-card'; readonly says: string }
 export interface Card { readonly rateHz: Hertz; send(told: WorkletCommand, moved?: Transferable[]): void; wake(): Promise<Result<undefined, NoSoundCard>>; rest(): Promise<void>; close(): Promise<void> }
@@ -34,7 +34,7 @@ export const pageDoors: Doors = {
     });
   },
   maker(done) {
-    const worker = new Worker(new URL('./strips.worker.ts', import.meta.url), { type: 'module' });
+    const worker = new Worker(new URL('./mix/strips.worker.ts', import.meta.url), { type: 'module' });
     worker.onmessage = ({ data }: MessageEvent<StripAnswer>) => { done(data); };
     return { ask: asked => { worker.postMessage(asked); }, stop: () => { worker.terminate(); } };
   },

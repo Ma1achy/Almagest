@@ -2,7 +2,7 @@
  * From hands to the one camera. The view moves on the same grid of steps as the hands, so a flight is the same at any frame rate; a frame that
  * falls between two steps is drawn a part of a step ahead, and that part is taken back afterwards.
  */
-import type { CameraState } from '../../core/camera';
+import type { CameraState } from '../../core/camera/state';
 import { DT, pair, type Said } from './hands';
 
 /** What is asked of the view in one step. */

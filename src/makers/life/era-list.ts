@@ -1,13 +1,13 @@
 import { byName, childOf, draw } from '../../core/chain';
-import type { Moment } from '../../universe/clock';
-import type { BarrierGraph, RegionInfo } from './barriers';
+import type { Moment } from '../../universe/time/clock';
+import type { BarrierGraph, RegionInfo } from './habitat/barriers';
 import { earthFloraBases, earthFungiBases, earthLandFaunaBases, earthMicrobeBases, earthSeaBases, imaginedBases } from './bases';
-import type { ConditionsDoor } from './conditions';
+import type { ConditionsDoor } from './habitat/conditions';
 import { branchGrown, mediaDrawn } from './grown';
-import { alike, type MediaUse } from './media';
-import { homeRealm, reachability } from './niche';
+import { alike, type MediaUse } from './habitat/media';
+import { homeRealm, reachability } from './habitat/niche';
 import { varySpecies, type LifeStage, type Role, type SpeciesOrigin, type SpeciesRecord } from './record';
-import { earthLikeness, lifeStageAt, spanStart, worldAgeAt, type EraTimeline, type LifeWorld } from './world';
+import { earthLikeness, lifeStageAt, spanStart, worldAgeAt, type EraTimeline, type LifeWorld } from './habitat/world';
 
 export interface CladeNode {
   readonly id: string;

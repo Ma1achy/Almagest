@@ -1,8 +1,8 @@
 /** Named materials: points in the space that the families and substances span. A new kind is a new row of numbers here, never new code. Lengths in metres. */
 import { family } from './families/index';
 import { GROWS } from './age';
-import { substance } from './substances';
-import { NONE, NO_ANSWERS, materialRow, type Answers, type MaterialRow } from '../../core/matter-types';
+import { substance } from './surface/substances';
+import { NONE, NO_ANSWERS, materialRow, type Answers, type MaterialRow } from '../../core/matter/types';
 
 type Mix = readonly [string, number][];
 interface Made {

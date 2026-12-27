@@ -1,9 +1,9 @@
 /** Fallen leaves in patches 1.5 m wide, by living-ground/plants.ts `litter` and place.ts `lying`: `litter-oak` under a wood in leaf, `fallen-oak` in its autumn. Known to the kind like any small plant. */
-import { leafColour, season } from '../../../core/pigment';
+import { leafColour, season } from '../../../core/light/pigment';
 import { Rand, Scene, TAU, UNIT, type V3, along, cross, noise, tube, unit } from '../kit';
 import { leaf } from '../leaf';
-import { SPECIES } from '../old/species';
-import '../old/flora';
+import { SPECIES } from '../growth/species';
+import '../growth/flora';
 import { PLANTS, ring, stone } from './plants';
 
 /** The trees whose leaves can lie about. */
@@ -25,7 +25,7 @@ PLANTS.stone = (M, R, m, f) => {
   M.add(sc.mesh[0]!, UNIT);
   for (let i = from; i < M.nt; i++) M.m[i] = m.stone;
 };
-/** A breathing root of a mangrove, by the old maker (makers/flora/old/more.ts `pegs`). */
+/** A breathing root of a mangrove, by the old maker (makers/flora/forest/more.ts `pegs`). */
 PLANTS.peg = (M, R, m, f) => {
   const k = Math.floor(5 * R.u()), h = 0.10 + 0.04 * k;
   tube(M, [0, 1, 2, 3, 4, 5].map(i => [0.012 * noise(i * 0.8, k, 1, 3), 0.012 * noise(i * 0.8, k, 5, 3), h * i / 5 - 0.03] as V3), [1, 0.95, 0.9, 0.8, 0.62, 0.3].map(v => v * 0.0065), f > 1 ? 4 : 7, m.skin('peg', [0.105, 0.085, 0.062], 0.85), { cap: true });

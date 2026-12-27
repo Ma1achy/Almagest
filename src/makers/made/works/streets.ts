@@ -1,8 +1,8 @@
 /** cloud/architecture: streets of many ways of building. The old maker laid its own ground, trees and hills as things; the world's land lies just under them. */
 import type { V3 } from '../../craft/laid/scene';
-import type { Scene } from '../old/living-ground/kit.ts';
-import { lay } from '../old/architecture/architecture/street.ts';
-import { STREETS } from '../old/architecture/architecture/views.ts';
+import type { Scene } from '../living-ground/kit.ts';
+import { lay } from '../architecture/street.ts';
+import { STREETS } from '../architecture/views.ts';
 import { quiet, type Family } from './family';
 
 interface Street { seed: number; width: number; bend: number; slope: number; water?: boolean; soil: V3; green: V3; blades: number; left: { to: number }; right: { to: number }; eye: V3; look: V3; fov: number; view: Record<string, number | number[]> }

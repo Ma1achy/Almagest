@@ -1,5 +1,5 @@
 // Bodies of anatomy.ts driven by the shared motion system (../motion): the walker says where trunk, feet, neck and tail are, and the record's own axes are laid along them.
-import type { Build, Frame, Leg } from '../motion/motion';
+import type { Build, Frame, Leg } from '../motion/index';
 import { type V3, add, dot, len, mad, scale, sub, unit } from './kit';
 import { type Limb, type Plan, type Skin, bulk, limbs } from './anatomy';
 import type { Stance } from './stance';

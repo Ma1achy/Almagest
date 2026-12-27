@@ -1,12 +1,12 @@
 import { draw } from '../../core/chain';
-import { LAWS } from '../alien/old/life-core/genome';
-import { DRIVES } from '../alien/old/life-core/sea';
-import { leafFor } from '../land/land-kinds/biomes';
+import { LAWS } from '../alien/life-core/genome';
+import { DRIVES } from '../alien/life-core/sea';
+import { leafFor } from '../land/patterns/biomes';
 import { clamp } from '../land/noise';
-import { inRealm, livesIn, shares, skillOf, usedMedia, type MediaUse, type Medium, type Shares } from './media';
-import type { PlaceConditions } from './conditions';
+import { inRealm, livesIn, shares, skillOf, usedMedia, type MediaUse, type Medium, type Shares } from './habitat/media';
+import type { PlaceConditions } from './habitat/conditions';
 import { GUTS, quantity, tolerance, type LifeStage, type PartRecord, type Role, type SpeciesOrigin, type SpeciesRecord } from './record';
-import type { LifeWorld } from './world';
+import type { LifeWorld } from './habitat/world';
 
 interface BranchAsk {
   readonly id: string;

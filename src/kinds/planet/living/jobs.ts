@@ -1,7 +1,7 @@
-import type { Land } from '../land/relief';
-import type { MapNote } from './relief';
+import type { Land } from '../land/ground/relief';
+import type { MapNote } from './ground/relief';
 import type { Asked, InWater } from '../../../makers/sea/plan';
-import type { CloudJob } from './weather';
+import type { CloudJob } from './air/weather';
 import type { Planet } from './record';
 import type { Maker } from '../../../makers/ground/core';
 

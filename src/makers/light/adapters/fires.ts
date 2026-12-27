@@ -1,6 +1,6 @@
 import type { Result } from '../../../core/result';
-import { evOfNu, umOfNu } from '../../../core/spectrum-domain';
-import type { Moment } from '../../../universe/clock';
+import { evOfNu, umOfNu } from '../../../core/light/spectrum-domain';
+import type { Moment } from '../../../universe/time/clock';
 import {
   integrateBandMean,
   integrateBandWatts,

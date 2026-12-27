@@ -1,8 +1,8 @@
-/** What each small plant is made of and how large it is, read off its own mesh. tools/flora/paints.ts writes the outcome down; tests/unit/kinds/herb.test.ts holds the two together. */
+/** What each small plant is made of and how large it is, read off its own mesh. tools/flora/paints.ts writes the outcome down; tests/unit/kinds/herb/index.test.ts holds the two together. */
 import { Mesh, Rand } from '../kit';
 import { Palette, type Look, type Paint } from './palette';
 import { PLANTS, mats } from './plants';
-import './herbs';
+import './index';
 import './litter';
 import './hang';
 import './hill';

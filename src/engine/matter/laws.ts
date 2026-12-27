@@ -3,7 +3,7 @@
  * it falls under a pixel. A pattern never just stops: its slope goes on as roughness, its shares as their mean.
  * All of it is asked in metres, on the item's own axes, in space; `flat_of` is the one place where a surface is laid flat.
  */
-import { NONE, type MaterialRow, type V3 } from '../../core/matter-types';
+import { NONE, type MaterialRow, type V3 } from '../../core/matter/types';
 
 export const lawsWgsl = /* wgsl */`
 // The offline interpreter keeps a product as a double and loses its low bits: tests put an exact one in this place.
@@ -188,7 +188,7 @@ export function wave3(at: V3, s: number): V4 {
   const gx = mix(mix(v[1]! - v[0]!, v[3]! - v[2]!, u[1]!), mix(v[5]! - v[4]!, v[7]! - v[6]!, u[1]!), u[2]!);
   return [...upright([gx * d[0]!, mix(x1 - x0, x3 - x2, u[2]!) * d[1]!, (y1 - y0) * d[2]!]), mix(y0, y1, u[2]!)];
 }
-/** Mean square slope of wave3 within a plane, per cell squared (measured: tests/unit/engine/families.test.ts). */
+/** Mean square slope of wave3 within a plane, per cell squared (measured: tests/unit/engine/matter/families.test.ts). */
 export const WAVE_SLOPE2 = 1.18;
 export function bumps(p: V3, high: number, big: number, fp: number, s: number): V4 {
   const out: V4 = [0, 0, 0, 0];
@@ -244,7 +244,7 @@ export function oneOf(share: readonly number[], k: number, x: number, f: number)
   return mix4(w, [0, 1, 2, 3].map(j => +(j === i)) as V4, f);
 }
 /** Start of a twin: the bare material, whose shares a family then works out anew. */
-export { matterOf } from './bare';
+export { matterOf } from './base';
 /** Share of a pixel taken by a line `wide` metres across, d metres from its middle: the exact mean, however thin the line. */
 export const lineOf = (d: number, wide: number, fp: number) => { const w = Math.max(fp, 1e-6); return Math.min(Math.max((0.5 * (wide + w) - d) / w, 0), Math.min(1, wide / w)); };
 /** Substance slot i, or the first when a material leaves it out. */

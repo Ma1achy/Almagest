@@ -1,9 +1,9 @@
 // Ground moved by the crust and worn while it moves: rifts, and belts of folded beds. Faults and folds are ours;
 // the wearing is planet-land's river solver, so valleys, facets and fans follow from the movement.
 import { Rand, noise, sat, shown, smooth } from '../planet-surfaces/core.ts';
-import { type Bed, column } from '../planet-land/beds.ts';
-import { gullies } from '../planet-land/detail.ts';
-import { Solver, regular } from '../planet-land/solve.ts';
+import { type Bed, column } from '../relief/beds.ts';
+import { gullies } from '../relief/detail.ts';
+import { Solver, regular } from '../relief/solve.ts';
 import { at as home, past } from '../terrain/edge.ts';
 import { floorAt, top as open } from '../terrain/floor.ts';
 import { DUSTY, type Dress, type Ground, type Look, mottle } from './scene.ts';

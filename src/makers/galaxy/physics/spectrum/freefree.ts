@@ -1,4 +1,4 @@
-import { C, H, KB, ME, QE, RYDBERG, assertInDomain, planck } from '../../../../core/spectrum-domain';
+import { C, H, KB, ME, QE, RYDBERG, assertInDomain, planck } from '../../../../core/light/spectrum-domain';
 
 // Thermal free-free emission and absorption of ionised gas, one formula from
 // kilohertz radio to the bremsstrahlung X-rays of hot gas. Kirchhoff's law

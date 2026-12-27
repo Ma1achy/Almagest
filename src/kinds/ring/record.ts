@@ -1,6 +1,6 @@
 /** The rings of a planet's record as sheets. A record that names one of the known systems is that system; any other is made from its edges, depth, ice and seed (ringrecord.py `bands` of cloud/rings-ice-2, in the light of the same law). */
 import type { Ring } from '../../universe/systems/record';
-import { interp } from '../../core/table';
+import { interp } from '../../core/math/table';
 import { LAM, neptune, noise, rock, saturn, step, uranus, wide, young, type Rings } from './systems';
 
 const KNOWN = { saturn, uranus, neptune, rock, young, wide } as const;

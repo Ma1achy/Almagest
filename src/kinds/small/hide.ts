@@ -3,7 +3,7 @@
  * Its rays are walked for the view (hide.wgsl, the twin of `scene`); this side lays out the pores and finds where on the middle one's tube the way goes on.
  */
 import { hash } from './noise';
-import { add, cross, dot, len, noise, fbm, smooth, u01, unit, type V } from './z';
+import { add, cross, dot, len, noise, fbm, smooth, u01, unit, type V } from './view/z';
 
 const { sin, cos, abs, hypot, max, min, floor, atan2, PI } = Math, clamp = (x: number, a: number, b: number) => min(b, max(a, x)), smin = (a: number, b: number, k: number) => { const h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k * 0.25; };
 export function ground(x: number, y: number, fp: number): number {

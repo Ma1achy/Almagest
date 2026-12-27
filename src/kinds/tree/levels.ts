@@ -1,4 +1,4 @@
-import { meshLevels } from '../../engine/surface/mesh-levels';
+import { meshLevels } from '../../engine/surface/level/mesh';
 import { compareCrowns, compareShoots } from '../../engine/surface/bunches';
 import { CORNER } from '../../makers/flora/pack';
 import { treeErrorM } from './detail';

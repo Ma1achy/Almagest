@@ -1,10 +1,10 @@
 import { returnsAt } from '../../../universe/census/returns';
 import { SOLAR_OH } from '../../../universe/census/galaxy';
 import { atoms, atomicMassU, atomsPerH, fromMetalsPerH, inventory } from '../../../universe/elements';
-import { solarPerH } from '../../../universe/solar';
+import { solarPerH } from '../../../universe/time/solar';
 import { ALL_ELEMENTS, elementIndex, mixture } from './elements';
 import { ISM_OFFSET } from './abundances';
-import { oh12 } from './gas/metallicity';
+import { oh12 } from './gas/light/metallicity';
 import type { GasProfiles } from './gas/profiles';
 
 const other = ALL_ELEMENTS.filter(e => !(e in atomicMassU));

@@ -1,6 +1,6 @@
-import { direction, faceOf, onFace } from '../../core/cube';
-import type { Vec3 } from '../../core/frames';
-import type { Moment } from '../../universe/clock';
+import { direction, faceOf, onFace } from '../../core/math/cube';
+import type { Vec3 } from '../../core/camera/frames';
+import type { Moment } from '../../universe/time/clock';
 import type { BuildingSample, GroundSample, WayGroundSource } from './ground-sample';
 
 export const WAY_TILE_SIDE = 16;

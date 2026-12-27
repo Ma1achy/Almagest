@@ -1,5 +1,5 @@
 /** Who grows where nobody chose a company of trees. */
-import type { Species } from './old/grow';
+import type { Species } from './growth/grow';
 import { sat } from './kit';
 import { TREES } from './trees/all';
 

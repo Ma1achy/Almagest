@@ -1,4 +1,4 @@
-import { YEAR_S, phase, rate, type Moment } from '../clock';
+import { YEAR_S, phase, rate, type Moment } from '../time/clock';
 
 const TAU = 2 * Math.PI, CELLS = 192, FIRST_MYR = 1e-3, MYR_S = 1e6 * YEAR_S;
 

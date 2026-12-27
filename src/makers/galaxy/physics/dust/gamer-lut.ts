@@ -1,6 +1,6 @@
 // The GAMER filter LUT as shipped: r16float, LUT_N x LUT_N x LUT_NA, the r
 // channel of gamerLut for the calibrated parameters and lacunarity 2.
-// Baked by tools/gamer-lut.ts; tests/unit/dust-field.test.ts checks the
+// Baked by tools/gamer-lut.ts; tests/unit/makers/galaxy/physics/dust/field.test.ts checks the
 // asset against a fresh bake.
 import { f32ToF16Bits } from '../../types';
 import { GAMER_BANDS, GAMER_DEFAULTS, GAMER_LACUNARITY, GAMER_PAIR, gamerBandOf, gamerG, gamerLut, LUT_N, LUT_NA, gamerSpectrum, type GamerParams } from './gamer';

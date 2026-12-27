@@ -1,6 +1,6 @@
-import type { Kept } from '../field/star-poles';
-import type { V3 } from '../../core/sunlight';
-import type { Moment } from '../../universe/clock';
+import type { Kept } from '../field/star/poles';
+import type { V3 } from '../../core/light/sunlight';
+import type { Moment } from '../../universe/time/clock';
 import type { Inventory } from '../../universe/elements';
 
 export type InsideFault =

@@ -2,8 +2,8 @@
  * Hands that lay brick by brick and tile by tile. The laws (courses, Flemish bond, joints, worn edges, the mortar behind) are those of buildings/solid.ts on
  * cloud/architecture 3b760193d; more matters and shapes of openings come with the content jobs. Metres, z up.
  */
-import { randF32 } from '../../core/rng';
-import type { V3 } from '../../core/matter-types';
+import { randF32 } from '../../core/random/rng';
+import type { V3 } from '../../core/matter/types';
 import { packNormal } from '../../engine/surface/ball';
 
 /** What a face or a piece is made of: the parts of the record's materials (index.ts), as the shader counts them. */

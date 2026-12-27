@@ -1,5 +1,5 @@
 import { params } from './data/params';
-import { G, H0 } from '../../../core/dynamics-units';
+import { G, H0 } from '../../../core/math/dynamics-units';
 
 // Hash separate lanes so changing a prior never resamples the other properties.
 function uniform(seed: number, lane: number): number {

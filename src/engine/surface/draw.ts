@@ -1,5 +1,5 @@
-import type { Decision } from './decisions';
-import type { Seen } from '../items';
+import type { Decision } from './level/decisions';
+import type { Seen } from '../things/items';
 import type { Box } from './frame';
 import type { MadeAt, Resident } from './resident';
 

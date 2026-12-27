@@ -1,5 +1,5 @@
 /** What the old makers of living places laid between the plants: sticks, roots and fallen trunks, marks of animals, webs, and what a record adds by hand (makers/flora/sites/caused.ts `between`). */
-import { madeCell } from '../../engine/made-land';
+import { madeCell } from '../../engine/things/made-land';
 import { type Copy, type Laid, item, laidKind, shapesOf } from '../../makers/craft/laid/kind';
 import type { LaidMaker, LaidScene } from '../../makers/craft/laid/scene';
 import { laidScene } from '../../makers/alien/maker';

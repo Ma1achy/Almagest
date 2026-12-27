@@ -16,4 +16,4 @@ panic = "abort"
 [workspace]
 exclude = ["planet-ocean", "planet-water"]
 
-# Build as src/makers/fauna/cast/core/Cargo.toml says, then copy alien_seas.wasm to ../alien-seas.wasm.
+# Build as src/makers/fauna/cast/core/Cargo.toml says, then copy alien_seas.wasm to ../core.wasm.

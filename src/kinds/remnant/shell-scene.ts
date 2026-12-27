@@ -1,4 +1,4 @@
-import type { ShellScene as Scene } from '../../engine/volume/shell-scene';
+import type { ShellScene as Scene } from '../../engine/volume/scene/shell';
 import type { Shell } from './population';
 
 export type ShellScene = Scene<Shell>;

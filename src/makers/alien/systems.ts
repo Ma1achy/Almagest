@@ -1,16 +1,16 @@
 /** The imagined worlds by name, for a list that shows them only when they are asked for (as SYSTEMS of kinds/planet/living/scenes.ts). None is met otherwise. */
-import type { CameraState } from '../../core/camera';
-import type { BodyScene } from '../../engine/body/scene';
-import { readPlace } from './old/studio-life/place.ts';
+import type { CameraState } from '../../core/camera/state';
+import type { BodyScene } from '../../engine/worlds/scene';
+import { readPlace } from './studio-life/place.ts';
 import { ANIMAL_PLACES, FOLK_PLACES, PEOPLE_PLACES, TOOL_PLACES, folkOf, type PeoplePlace, type AlienId, type AlienView, LIFE, OF_HOLM, STUDIO, alienSoon } from './places';
-import studio from './studio.json';
-import { ORBITS } from './globe';
-import { COUSINS } from './cousins';
-import { OTHERS } from './others';
+import studio from './places/studio.json';
+import { ORBITS } from './places/globe';
+import { COUSINS } from './places/cousins';
+import { OTHERS } from './life/others';
 import { ISLES } from '../alien-seas/isles';
 import { ALL_SEA_PLACES, SEA_PLACES } from '../alien-seas/places';
 import { DARK } from './rock-world';
-import { alienCamera, alienWorld } from './worlds';
+import { alienCamera, alienWorld } from './places/worlds';
 
 export interface AlienSystem { id: string; name: string; /** The place as a picture was made of it. */ view: AlienView; /** Until its land can be asked. */ soon(): Promise<void>; make(): BodyScene; /** By which other sense its picture is made. */ sensed?: BodyScene['sensed']; camera(scene: BodyScene, kpcPerUnit?: number): Partial<CameraState> }
 const big = (s: string) => s[0]!.toUpperCase() + s.slice(1).replaceAll('-', ' ');

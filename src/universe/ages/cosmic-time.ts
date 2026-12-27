@@ -1,9 +1,9 @@
 import { failed, succeeded, type Result } from '../../core/result';
-import { moment, SECOND, steps, YEAR_S, type Moment } from '../clock';
+import { moment, SECOND, steps, YEAR_S, type Moment } from '../time/clock';
 import { FURTHEST_GYR } from '../census/cosmos';
 import { NONE, type Common } from '../common';
-import { ageAt, ETA_NOW, etaOf, growth, zAtAge, zOfEta } from '../cosmology';
-import { COSMIC_MIN_GYR, elapsedGyr, type TimeLimitFault } from '../now';
+import { ageAt, ETA_NOW, etaOf, growth, zAtAge, zOfEta } from '../time/cosmology';
+import { COSMIC_MIN_GYR, elapsedGyr, type TimeLimitFault } from '../time/now';
 
 // source: 96-bit signed clock reaches +-292 Gyr; stellar tracks are bounded at 250 Gyr within the clock range.
 export const STELLAR_LAW_END_GYR = 250;

@@ -1,5 +1,5 @@
 import type { ClimateSky } from '../../../makers/land/climate';
-import { nitrogen, seaAir, type Gases } from '../../../universe/systems/sea-air';
+import { nitrogen, seaAir, type Gases } from '../../../universe/systems/air/sea';
 export { nitrogen, seaAir, type Gases };
 /**
  * One record says what a living planet is: how much water, how warm, which air, how fast it turns, and a seed. Its land, its air,
@@ -9,17 +9,17 @@ export { nitrogen, seaAir, type Gases };
 import { gravity } from '../../../universe/systems/record';
 import { whole } from '../../../universe/det';
 import { childOf, draw } from '../../../core/chain';
-import type { Pigment } from '../../../core/pigment';
-import type { Water } from './water';
-import type { Air } from '../../../engine/body/air';
-import type { Land } from '../land/relief';
-import type { StandJob, Sun, Ground } from '../../../engine/body/standing';
-import type { V3 } from '../../../core/sunlight';
+import type { Pigment } from '../../../core/light/pigment';
+import type { Water } from './sea/water';
+import type { Air } from '../../../engine/worlds/air';
+import type { Land } from '../land/ground/relief';
+import type { StandJob, Sun, Ground } from '../../../engine/worlds/standing';
+import type { V3 } from '../../../core/light/sunlight';
 
 /** Shares by number of molecules; what is missing to 1 is nitrogen. Water vapour is not counted: the weather gives it. */
 export interface Planet {
   crust?: import('../../../universe/elements').Inventory;
-  solution?: import('../../../universe/systems/layers').PlanetMix['solution'];
+  solution?: import('../../../universe/systems/air/layers').PlanetMix['solution'];
   seed: number;
   /** m s-2; Gyr */
   gravity: number; age: number;
@@ -39,10 +39,10 @@ export interface Planet {
   /** Depth of its haze or dust at 0.55 um over level ground, and what it is. */
   haze: number; hazeKind: 'salt' | 'dust' | 'tar' | 'damp' | 'fine' | 'clear' | 'spray' | 'ice' | 'red' | 'soot' | 'sulphur';
   /** What lies in its lakes and rivers, where that is not water: how it bends light, and the warmth, K, below which it is ice. */
-  liquid?: { index: number; freezes: number; /** Light lost in it, 1/m, and what a deep body of it sends back, at the three colours of old makers (kinds/planet/land/paint.ts PAINT_UM). Left out: clear water. */ takes?: readonly number[]; deep?: readonly number[] };
+  liquid?: { index: number; freezes: number; /** Light lost in it, 1/m, and what a deep body of it sends back, at the three colours of old makers (kinds/planet/land/page/paint.ts PAINT_UM). Left out: clear water. */ takes?: readonly number[]; deep?: readonly number[] };
   /** Colour of its bare ground, as a look rather than a measurement: light sent back at 0.61, 0.55 and 0.465 um, linear, 0 to 1. Its soils keep their differences; leaves and snow stay as they are, and so does its heat. Absent: its soils' own. */
   ground?: readonly [number, number, number];
-  /** What its leaves are green with, or not green: pigments of one leaf (core/pigment.ts). Absent: an ordinary green leaf. */
+  /** What its leaves are green with, or not green: pigments of one leaf (core/light/pigment.ts). Absent: an ordinary green leaf. */
   leaf?: Pigment;
   /** Its own past, from which its lineages of plants come (makers/flora/trees/wild.ts). Absent: only the known kinds grow. */
   past?: Past;
@@ -95,11 +95,11 @@ export function airOf(p: Planet): Air | undefined {
 /** Ground under more water than this, km over the zero of height, is not seen from above; and whether a ground has a sea at all. */
 export const DROWNED_KM = -0.06;
 export const wetGround = (l: Land) => !!l.planet && wet(l.planet);
-/** Ground that knows its planet. The cratered world of kinds/planet/land/relief.ts is drawn where no water ever ran. */
+/** Ground that knows its planet. The cratered world of kinds/planet/land/ground/relief.ts is drawn where no water ever ran. */
 export const landOf = (p: Planet): Land | undefined => p.giant ? undefined : { ...p.crust && { crust: p.crust }, seed: p.seed, gravity: p.gravity, oldestGyr: Math.min(3.9, p.age), close: true, ...(wet(p) || p.pressure > 2e4 ? { planet: p } : {}) };
 
 /** Fields of a star system's body that a planet is read from. */
-export interface BodyLike { mix?: import('../../../universe/systems/layers').PlanetMix; make: string; mass: number; radius: number; warmth: number; air: number; day: number; tilt: number; /** One face always to its star. */ still?: boolean }
+export interface BodyLike { mix?: import('../../../universe/systems/air/layers').PlanetMix; make: string; mass: number; radius: number; warmth: number; air: number; day: number; tilt: number; /** One face always to its star. */ still?: boolean }
 /** What a world's own past makes of its air and leaves. `world`: its seed in the chain; `star`: its sun's warmth, K; `light`: of its sun, over what the Earth gets. */
 export interface Past { world: number; star: number; light: number }
 const step = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };

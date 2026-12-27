@@ -1,4 +1,4 @@
-// makers/made/old/living-places/land.ts (cloud/living-places adea8756b) as it was; only its solved land comes from `given` and not from disk. Do not edit; ask it from outside.
+// makers/made/living-places/land.ts (cloud/living-places adea8756b) as it was; only its solved land comes from `given` and not from disk. Do not edit; ask it from outside.
 // The ground of a place: near relief with a cause for each size, joined to far land solved by ../planet-climate (its .site files: heights, streams, ice), so hills behind a view are worn hills and not a painted screen.
 import { mix, noise, sat, smooth, type V3 } from '../../kit';
 import type { Spot } from '../site';

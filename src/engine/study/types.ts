@@ -16,9 +16,9 @@ export interface StudyBuild {
   /** How the old picture looks at it: the way of the look, up and right on the picture, and half its width in own units. */
   view: V3; up: V3; right: V3; half: number;
   /** Of the kind planetary: what its grid and its globules are made from. */
-  nebula?: import('./planetary').WholeNebula;
+  nebula?: import('./planetary/map').WholeNebula;
   /** Of the kind edge: its planes are made in workers. */
   edge?: true;
   /** Of the kind net: which. */
-  net?: import('./net').NetName;
+  net?: import('./net/map').NetName;
 }

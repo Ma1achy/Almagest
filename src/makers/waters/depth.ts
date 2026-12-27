@@ -1,8 +1,8 @@
-import { phase, rate, type Moment } from '../../universe/clock';
+import { phase, rate, type Moment } from '../../universe/time/clock';
 import { clamp, hash4, noise, sat, smooth } from '../land/noise';
-import type { V3 } from '../../core/sunlight';
+import type { V3 } from '../../core/light/sunlight';
 import { boilingWarmthK, freezingWarmthK, liquidDensityKgM3, type LiquidRecord } from './liquids';
-import { opticsAtDepth, type DepthOpticsReading, type DissolvedMatter } from './optics';
+import { opticsAtDepth, type DepthOpticsReading, type DissolvedMatter } from './light/optics';
 
 export type WaterLayerKind =
   | 'ice-lid'

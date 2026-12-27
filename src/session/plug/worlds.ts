@@ -1,11 +1,11 @@
 import { attempt } from '../../core/result';
 import { heard } from '../../core/spawn';
-import type { BareRequest } from '../../engine/bare-choice';
-import type { FlatScene, FlatSpace } from '../../engine/flat-scene';
+import type { BareRequest } from '../../engine/choice';
+import type { FlatScene, FlatSpace } from '../../engine/debug-picture/scene';
 import type { HostLevel, OpenWorld, WorldAsk, WorldHost } from '../../engine/open-world';
 import type { Cell, WorldLevel } from '../../engine/world-level';
 import type { Common } from '../../universe/common';
-import { untilLoaded } from '../bare/until-loaded';
+import { untilLoaded } from '../until-loaded';
 import type { Plug } from './contract';
 import { facesFor } from './faces';
 import { isOn, valueOf } from './register';

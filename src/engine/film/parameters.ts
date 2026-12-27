@@ -35,7 +35,7 @@ export interface FilmFrame {
   developmentMin?: number;
   /** Light-leak strength multiplier on the body's data; 0 = sealed. */
   leak?: number;
-  /** Leak geometry family override (engine/film/instant.ts leakFamilies). */
+  /** Leak geometry family override (engine/film/instant/index.ts leakFamilies). */
   leakStyle?: string;
   /** Years past expiry of a pack or roll. */
   ageYears?: number;

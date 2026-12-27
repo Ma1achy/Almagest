@@ -1,9 +1,9 @@
 /** Rows of some stars for draw.py: node rows.mjs OUT. Each: name, distance (radii), field of view that holds it, what the shader gets. */
 import fs from 'node:fs';
-import { leaves, spotsAt, starRows, type StarLook } from '../../src/kinds/star/star';
-import { radiance } from '../../src/core/planck';
-import { limbDarkening } from '../../src/engine/body/scene';
-import { steps } from '../../src/universe/clock';
+import { leaves, spotsAt, starRows, type StarLook } from '../../src/kinds/star/index';
+import { radiance } from '../../src/core/light/planck';
+import { limbDarkening } from '../../src/engine/worlds/scene';
+import { steps } from '../../src/universe/time/clock';
 
 const bands = { channels: [[[.62, 1]], [[.54, 1]], [[.45, 1]]] as [number, number][][], z: 0 }, SUN = 6.957e8, view = (v: readonly number[]) => [v[0]!, v[1]!, v[2]!] as [number, number, number];
 // The eye on the x axis looks at the first meridian; the pole points up in the picture.

@@ -1,6 +1,6 @@
-import { faceOf } from '../../core/cube';
-import type { Vec3 } from '../../core/frames';
-import type { Moment } from '../../universe/clock';
+import { faceOf } from '../../core/math/cube';
+import type { Vec3 } from '../../core/camera/frames';
+import type { Moment } from '../../universe/time/clock';
 
 export type WayLayer = 'burrow' | 'ground' | 'water' | 'canopy' | 'inside' | 'air';
 

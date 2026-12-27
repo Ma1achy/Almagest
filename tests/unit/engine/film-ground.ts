@@ -1,11 +1,11 @@
-import { faceOf, finestLevel } from '../../../src/core/cube';
+import { faceOf, finestLevel } from '../../../src/core/math/cube';
 import { fieldsWith, groundOfCell, worldFor } from '../../../src/engine/fields/near';
 import { cellsRound, placeContext, settingsOf, type NearGround } from '../../../src/engine/place';
-import { groundHeight, type Land } from '../../../src/kinds/planet/land/relief';
+import { groundHeight, type Land } from '../../../src/kinds/planet/land/ground/relief';
 import { livingPlanet } from '../../../src/kinds/planet/living/of-body';
 import { landOf } from '../../../src/kinds/planet/living/record';
 import { A, lapse, readAt } from '../../../src/kinds/planet/living/globe';
-import { mapNote } from '../../../src/kinds/planet/living/relief';
+import { mapNote } from '../../../src/kinds/planet/living/ground/relief';
 import { tree } from '../../../src/kinds/tree/world';
 import { treeTally } from '../../../src/kinds/tree/sown';
 import { growthOf } from '../../../src/makers/flora/sites/grown';

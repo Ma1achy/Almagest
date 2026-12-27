@@ -10,7 +10,7 @@ body = { path = "body" }
 dinosaurs = { path = "dinosaurs" }
 cousins = { path = "cousins" }
 animals = { path = "animals" }
-animals-2 = { path = "animals-2" }
+animals-2 = { path = "posed-animals" }
 creature-generator = { path = "creature-generator" }
 cloud-life = { path = "cloud-life" }
 motion = { package = "rosse-motion", path = "../../motion/core" }
@@ -20,6 +20,6 @@ lto = true
 strip = true
 panic = "abort"
 [workspace]
-exclude = ["animals", "cousins", "cousins/legs", "body", "reptiles", "animals-2", "creature-generator", "feathers", "dinosaurs", "cloud-life"]
+exclude = ["animals", "cousins", "cousins/legs", "body", "reptiles", "posed-animals", "creature-generator", "feathers", "dinosaurs", "cloud-life"]
 
-# Build, so that no path of the machine stays in it: CARGO_ENCODED_RUSTFLAGS=$(printf '%s\037%s\037%s\037%s' --remap-path-prefix "$HOME=/build" --remap-path-prefix "$(git rev-parse --show-toplevel)=/src") cargo build --release --target wasm32-unknown-unknown, then copy cast.wasm to ../cast.wasm.
+# Build, so that no path of the machine stays in it: CARGO_ENCODED_RUSTFLAGS=$(printf '%s\037%s\037%s\037%s' --remap-path-prefix "$HOME=/build" --remap-path-prefix "$(git rev-parse --show-toplevel)=/src") cargo build --release --target wasm32-unknown-unknown, then copy cast.wasm to ../core.wasm.

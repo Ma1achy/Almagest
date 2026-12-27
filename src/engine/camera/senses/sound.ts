@@ -1,4 +1,4 @@
-import { mirrored } from '../../sound/surface';
+import { mirrored } from '../../sound/room/surface';
 import { type Air, loss } from './air';
 
 export interface Stuff { rho: number; c: number; rough: number; hurst: number }

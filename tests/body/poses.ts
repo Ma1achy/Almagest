@@ -1,12 +1,12 @@
 /** Cameras for the built-in star system: in the browser (tools/body/capture.mjs) and in the unit tests. */
-import { filmMoment } from '../../src/universe/clock';
-import { aimCamera, cameraPlace, flyBy, mat3ToQuat, ride, type CameraState, type FlightFrames } from '../../src/core/camera';
-import { convert, convertVector, settle, type Frame, type FramePosition } from '../../src/core/frames';
-import { flightFrames } from '../../src/universe/scene-frames';
-import { AU_M, systemFrames, type BodyScene } from '../../src/engine/body/scene';
-import { finestLevel } from '../../src/core/cube';
-import { groundHeight, world as landOf } from '../../src/kinds/planet/land/relief';
-import type { V3 } from '../../src/core/sunlight';
+import { filmMoment } from '../../src/universe/time/clock';
+import { aimCamera, cameraPlace, flyBy, mat3ToQuat, ride, type CameraState, type FlightFrames } from '../../src/core/camera/state';
+import { convert, convertVector, settle, type Frame, type FramePosition } from '../../src/core/camera/frames';
+import { flightFrames } from '../../src/universe/time/scene-frames';
+import { AU_M, systemFrames, type BodyScene } from '../../src/engine/worlds/scene';
+import { finestLevel } from '../../src/core/math/cube';
+import { groundHeight, world as landOf } from '../../src/kinds/planet/land/ground/relief';
+import type { V3 } from '../../src/core/light/sunlight';
 
 const add = (a: V3, b: V3, k = 1): V3 => [a[0] + k * b[0], a[1] + k * b[1], a[2] + k * b[2]];
 export const unit = (v: V3): V3 => { const l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; };

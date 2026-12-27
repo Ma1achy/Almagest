@@ -1,7 +1,7 @@
 import type { SoundEventKind } from '../events';
 import { highestHz, type Making } from '../making';
-import { samePower, type SoundMedium } from '../medium';
-import { addNoise, shareOfPower } from '../noise';
+import { samePower, type SoundMedium } from '../wave/medium';
+import { addNoise, shareOfPower } from '../wave/noise';
 import { heardEvents, swell } from '../schedule';
 import { drawFour, TWO_PI } from '../time';
 

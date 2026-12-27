@@ -1,7 +1,7 @@
 import { succeeded, type Result } from '../../core/result';
 import type { ParticleFault } from '../../makers/particles/faults';
-import type { Moment } from '../../universe/clock';
-import { Shape, type FlatScene, type MarkShape } from '../flat-scene';
+import type { Moment } from '../../universe/time/clock';
+import { Shape, type FlatScene, type MarkShape } from '../debug-picture/scene';
 import { particleEvaluate, particleSlotTiming, particleTint } from './law.twin';
 import { packSourceConfigInto, packWindowTimingInto, SOURCE_CFG_FLOATS, SOURCE_HEADER_WORDS, SOURCE_TIMING_WORDS } from './pack';
 import { planParticleWork, type ParticleAsk, type ParticleFrameWork } from './work';

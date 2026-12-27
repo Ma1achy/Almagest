@@ -6,13 +6,13 @@
 import * as det from '../det';
 import { AU, DAY, EARTH_KG, EARTH_M, SUN_KG, SUN_M, bodyOf, pairOf, periodOf, massOf, starsUnder, luminosity, type Body, type StarSystem } from './record';
 import { balance, dwarf } from './bodies';
-import { DISCS, settleHole } from './hole';
+import { DISCS, settleHole } from './stars/hole';
 
 export type Edits = Record<string, number | string>;
 export interface UnplacedEdit { path: string; value: number | string; why: string }
 export interface Value { path: string; name: string; unit: string; /** as shown: the record's number over `scale` */ value: number | string; scale: number; range?: [number, number]; /** Steps by ratios. */ log?: boolean }
 
-// source: share of sunlight a world of each make sends back, as universe/systems/planet.ts draws them.
+// source: share of sunlight a world of each make sends back, as universe/systems/air/planet.ts draws them.
 const REFLECTS = { giant: .34, neptune: .3, cloud: .65, sea: .29, ice: .5, rock: .15, soot: .04, star: 0, hole: 0 } as const;
 const DEG = Math.PI / 180, MAKES = ['rock', 'ice', 'sea', 'cloud', 'neptune', 'giant', 'soot'];
 type Rule = [name: string, unit: string, scale: number, lo: number, hi: number, log?: boolean];

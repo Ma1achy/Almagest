@@ -1,10 +1,10 @@
-/** The old pictures of each alien place, by the camera's name: for the tool that keeps their views (views.ts) and the test that holds them to their makers (tests/unit/alien-views.ts). */
-import { isCousin } from '../../src/makers/alien/cousins';
-import { isOther } from '../../src/makers/alien/others';
+/** The old pictures of each alien place, by the camera's name: for the tool that keeps their views (views.ts) and the test that holds them to their makers (tests/unit/makers/alien/places/check.ts). */
+import { isCousin } from '../../src/makers/alien/places/cousins';
+import { isOther } from '../../src/makers/alien/life/others';
 import { type AlienId, OF_HOLM, alienScene, isWild } from '../../src/makers/alien/places';
 import { ALIEN_SYSTEMS } from '../../src/makers/alien/systems';
-import { PLACES } from '../../src/makers/alien/old/wild-worlds/places.ts';
-import { type TableView, tableCamera } from '../../src/makers/alien/sky-isles';
+import { PLACES } from '../../src/makers/alien/wild-worlds/places.ts';
+import { type TableView, tableCamera } from '../../src/makers/alien/sky/isles';
 
 /** Those that the old words change stand after the others, `camera word=value`. */
 const worded = (id: AlienId): string[] => ALIEN_SYSTEMS.filter(a => a.view.id === id && a.view.words).map(a => [a.view.cam ?? '', ...Object.entries(a.view.words!).map(([k, x]) => `${k}=${x}`)].join(' '));

@@ -1,6 +1,6 @@
 import { type Page, shareOf } from './page';
-import { STORE } from '../../../core/cube';
-import { PAINTED } from './placed';
+import { STORE } from '../../../core/math/cube';
+import { PAINTED } from './made/placed';
 
 export const SOILS = 8;
 export function mixOf(page: Page): Float32Array {

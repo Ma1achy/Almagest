@@ -1,9 +1,9 @@
-import type { Frame, Vec3 } from '../core/frames';
-import { radiance } from '../core/planck';
-import type { BodyScene, Sphere } from './body/scene';
-import { ball, ring } from './flat-sphere';
-import { Shape } from './flat-scene';
-import { FramesNow } from './items';
+import type { Frame, Vec3 } from '../core/camera/frames';
+import { radiance } from '../core/light/planck';
+import type { BodyScene, Sphere } from './worlds/scene';
+import { ball, ring } from './debug-picture/sphere';
+import { Shape } from './debug-picture/scene';
+import { FramesNow } from './things/items';
 import { groundOf } from './surface/frame';
 import type { Cell, WorldLevel } from './world-level';
 

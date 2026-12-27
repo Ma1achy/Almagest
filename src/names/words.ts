@@ -1,6 +1,6 @@
 // The word lists, all written for this project. Short on purpose: what makes a plain name good
 // is that it is true, so each list belongs to something one can see.
-import type { WorldKind } from './where';
+import type { WorldKind } from './place/where';
 const L = (s: string) => s.split(', ');
 
 /** Nebulae by the shape they have. Names of real nebulae are left out. */

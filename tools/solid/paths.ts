@@ -3,7 +3,7 @@
  * The check is separate from the sweep: points along the free part of each way are looked at against every triangle's height and every shape near.
  */
 import { hash4 } from '../../src/makers/land/noise';
-import { world } from '../../src/kinds/planet/land/relief';
+import { world } from '../../src/kinds/planet/land/ground/relief';
 import { landRelief } from './land';
 import { gap } from '../../src/engine/solid/shapes';
 import { Space, TOO_LONG, type Body } from '../../src/engine/solid/space';

@@ -1,8 +1,8 @@
 // Engine observables of a real-galaxy preset, measured in node from the
 // parameters and from the emitted splats (no GPU). Shared by the unit test
-// (tests/unit/real-galaxies.test.ts) and the solver (solve.ts).
+// (tests/unit/makers/galaxy/catalogue/real-galaxies.test.ts) and the solver (solve.ts).
 import { galaxyInput, stellarBudget } from '../../src/makers/galaxy/physics/galaxy-model';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { generateProceduralSplats } from '../../src/makers/galaxy/presets/procedural/index';
 import { galaxyScale } from '../../src/makers/galaxy/scene/units';
 import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
 import {

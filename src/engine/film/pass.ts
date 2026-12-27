@@ -1,12 +1,12 @@
 import { computePipeline, renderPipeline } from '../gpu/pipelines';
-import {deviceMemoryBudget} from '../gpu/memory-budget';
-import {HalationPass} from './halation-pass';
+import {deviceMemoryBudget} from '../gpu/memory/budget';
+import {HalationPass} from './halation/pass';
 import {controlOptics,hasTable,loadTable} from './halation';
 import type { Lease } from '../gpu/context';
 import { filmDevice, grainTexture, type FilmId } from './device';
-import film from './shaders/film.wgsl?raw';
-import reading from '../camera/shaders/light-reading.wgsl?raw';
-import leakSource from './shaders/leak.wgsl?raw';
+import film from './pass.wgsl?raw';
+import reading from '../camera/meter/light-reading.wgsl?raw';
+import leakSource from './instant/leak.wgsl?raw';
 import instantSource from './shaders/instant.wgsl?raw';
 import { filmParameters, type FilmFrame } from './parameters';
 import { instantParameters, instantRows } from './instant';

@@ -1,4 +1,4 @@
-import type { FieldSite } from './field-site';
+import type { FieldSite } from './field/site';
 
 export const scales = ['universe', 'galaxy', 'nebula', 'system', 'star', 'planet', 'ground', 'things'] as const;
 export type Scale = typeof scales[number];

@@ -1,5 +1,5 @@
 import { bellDraw, draw } from '../../core/chain';
-import type { V3 } from '../../core/sunlight';
+import type { V3 } from '../../core/light/sunlight';
 import { G, shortestDay } from '../../universe/systems/record';
 import { add, dot, fbm, len, noise, scale, smooth } from '../land/noise';
 

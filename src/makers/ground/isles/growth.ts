@@ -1,10 +1,10 @@
-/** What stands on a floating piece: its wood by the one maker of woods (makers/flora/sites/wood.ts), each foot on the rock as it is, by makers/alien/old/alien-lands/isle.ts `settle`. */
-import type { Mist } from '../../../core/mist';
+/** What stands on a floating piece: its wood by the one maker of woods (makers/flora/sites/wood/index.ts), each foot on the rock as it is, by makers/alien/lands/isle.ts `settle`. */
+import type { Mist } from '../../../core/matter/mist';
 import { hangerOf } from '../../flora/herbs/hang';
 import { HOLM_TREES } from '../../flora/trees/invent';
 import { wood, type Stem } from '../../flora/sites/wood';
 import { Rand, TAU, type V3, clamp, mix, noise, sat, unit } from '../../flora/kit';
-import { body, frameOf, site, supply, type Isle, type World } from './isles';
+import { body, frameOf, site, supply, type Isle, type World } from './index';
 
 /** `at`: its foot on the axes of the land under the pieces, m. Trees stand upright there, not square to a tilted piece. */
 export interface Rooted { at: V3; stem: Stem }
@@ -28,7 +28,7 @@ export function treesOn(w: World, i: Isle): readonly Rooted[] {
   made.set(key, out);
   return out;
 }
-/** Water that leaves a piece at the lowest places of its rim (makers/alien/old/alien-lands/isle.ts `springs`). `storm`: 0 to 1, as after rain. */
+/** Water that leaves a piece at the lowest places of its rim (makers/alien/lands/isle.ts `springs`). `storm`: 0 to 1, as after rain. */
 export function fallsOf(w: World, i: Isle, wind: readonly [number, number], storm = 0.35): Mist[] {
   const B = body(i), fr = frameOf(i), res: Mist[] = [], wat = supply(w, i), n = i.R > 200 ? 5 : i.R > 60 ? 3 : i.R > 22 ? 1 : 0, used: number[] = [];
   const low = Array.from({ length: 64 }, (_, k) => { const g = TAU * k / 64, r = B.rim(g) * 0.9; return { g, z: B.top(r * Math.cos(g), r * Math.sin(g)) + (fr.m[8]! * Math.cos(g) + fr.m[9]! * Math.sin(g)) * r }; }).sort((x, y) => x.z - y.z);
@@ -45,7 +45,7 @@ export function fallsOf(w: World, i: Isle, wind: readonly [number, number], stor
   }
   return res;
 }
-/** Cloud about a piece: damp air lifted over it, thickest to windward and round its waist (makers/alien/old/alien-lands/isle.ts `clouds`). */
+/** Cloud about a piece: damp air lifted over it, thickest to windward and round its waist (makers/alien/lands/isle.ts `clouds`). */
 export function puffsOf(i: Isle, seed: number, wind: readonly [number, number], share = 1): Mist[] {
   if (i.R < 45) return [];
   const R = new Rand(i.seed * 7 + seed), n = Math.round((3 + i.R / 60) * share);
@@ -57,7 +57,7 @@ export function puffsOf(i: Isle, seed: number, wind: readonly [number, number], 
 }
 /** A strand of a plant (makers/flora/herbs/hang.ts): its hold on the axes of the land under the pieces; the way it leaves the rock, radians. */
 export interface Strand { plant: string; at: V3; turn: number; size: number; form: number; own: number }
-/** Vines and roots of a piece (makers/alien/old/alien-lands/isle.ts `settle`): from the rim, from ledges of the wall, and where the soil was torn open. Where soil and water are good a curtain hangs. */
+/** Vines and roots of a piece (makers/alien/lands/isle.ts `settle`): from the rim, from ledges of the wall, and where the soil was torn open. Where soil and water are good a curtain hangs. */
 export function strandsOf(i: Isle): Strand[] {
   const B = body(i), fr = frameOf(i), R = new Rand(i.seed + 5), out: Strand[] = [], n = Math.round(TAU * i.R * 1.1);
   const put = (leafy: boolean, L: number, r: number, c: number, q: number, z: number, size: number) => { const w = fr.to([(r - 0.2) * c, (r - 0.2) * q, z + 0.3]), v = Math.floor(R.u() * 64), m = fr.m; out.push({ plant: hangerOf(leafy ? 'vine' : 'root', L), at: w, turn: Math.atan2(m[4]! * c + m[5]! * q, m[0]! * c + m[1]! * q), size, form: v % 3, own: (v * 0.618) % 1 }); };

@@ -10,9 +10,9 @@
  * Mach number (1.33 at 1.5).
  */
 import { fft3 } from '../dust/field';
-import { randF32 } from '../../../../core/rng';
-import { STREAM_PHOTO_DUST } from '../../../../core/streams';
-import { G } from '../../../../core/dynamics-units';
+import { randF32 } from '../../../../core/random/rng';
+import { STREAM_PHOTO_DUST } from '../../../../core/stream/names';
+import { G } from '../../../../core/math/dynamics-units';
 import { C_II } from './front';
 import { atOnce } from '../../slices';
 

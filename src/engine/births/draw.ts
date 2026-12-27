@@ -1,9 +1,9 @@
-import type { Frame } from '../../core/frames';
+import type { Frame } from '../../core/camera/frames';
 import * as det from '../../universe/det';
-import { places } from '../../universe/systems/orbit';
+import { places } from '../../universe/systems/orbits/orbit';
 import { AU, type V3 } from '../../universe/systems/record';
 import type { SystemAtMoment } from '../../universe/births/types';
-import { SCREEN, Shape, type FlatPoint, type FlatScene } from '../flat-scene';
+import { SCREEN, Shape, type FlatPoint, type FlatScene } from '../debug-picture/scene';
 
 const TAU = 2 * Math.PI;
 const INK_CLOUD = 0xff8a7a68;

@@ -2,21 +2,21 @@
  * The web without end. It is told where the eye is; tiles of the catalogue round it are made by others and put into the one
  * tree, and those left far behind are taken out. `tree`, `space` and `sent` are what a picture draws it with (universe.ts Web).
  */
-import { cameraFocalPx, type CameraState, type FlightFrames } from '../../core/camera';
-import { convert, universeFrame, type FramePosition } from '../../core/frames';
-import type { FlatSpace } from '../../engine/flat-scene';
+import { cameraFocalPx, type CameraState, type FlightFrames } from '../../core/camera/state';
+import { convert, universeFrame, type FramePosition } from '../../core/camera/frames';
+import type { FlatSpace } from '../../engine/debug-picture/scene';
 import type { Jobs } from '../../engine/jobs';
-import { Setbacks } from '../../engine/setbacks';
-import { WebTree } from '../../engine/web-tree';
-import { GROW_S } from '../../engine/growth';
+import { Setbacks } from '../../engine/jobs/setbacks';
+import { WebTree } from '../../engine/web/tree';
+import { GROW_S } from '../../engine/level/growth';
 import { classifyFrustum, webFrustum, type Box } from '../../engine/level-web';
-import { WebSea } from '../../engine/web-sea';
+import { WebSea } from '../../engine/web/sea';
 import { webTileJobs, type WebTile, type WebTileAsk } from '../../engine/web-work';
-import { COARSEST } from '../../universe/field';
-import { DEEPEST } from '../../universe/hosts';
+import { COARSEST } from '../../universe/address/field';
+import { DEEPEST } from '../../universe/catalogue/hosts';
 import type { LatticeCell, Vec3 } from '../../universe/interface';
-import { parentOf, STANDS_FROM, standsErrorMpc, stoodFor } from '../../universe/stands';
-import { awayMpc, REACH, reachMpc, SEA_REACH, tileName, tilesRound, widthMpc, type Wanted } from './web-reach';
+import { parentOf, STANDS_FROM, standsErrorMpc, stoodFor } from '../../universe/web/stands';
+import { awayMpc, REACH, reachMpc, SEA_REACH, tileName, tilesRound, widthMpc, type Wanted } from '../web/reach';
 
 /** Makes the galaxies of a tile. `urgency`: the higher of two waiting ones is made first. */
 export type WebTiles = (tile: LatticeCell, signal: AbortSignal, urgency: () => number) => Promise<WebTile>;

@@ -1,7 +1,7 @@
 /**
  * Rays round one hole, spinning or not: the separable polynomial form in Mino time. Ported line by line from the lensing study's metrics.py (docs/ports/port-lensing.md).
  * Lengths in GM/c^2. State y = (u, u', n, n', psi): u = 1 / r, n a unit direction, psi the rotation about the spin axis.
- * A backward ray is a photon running along the line of sight round a hole of opposite spin: callers hand in -a. Its twin on the chip is engine/light/lens/shaders/kerr.wgsl.
+ * A backward ray is a photon running along the line of sight round a hole of opposite spin: callers hand in -a. Its twin on the chip is engine/light/lens/path/kerr.wgsl.
  */
 export type V3 = [number, number, number];
 export type State = number[];

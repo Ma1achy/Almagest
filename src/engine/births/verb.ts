@@ -11,9 +11,9 @@ import {
   type SystemBirthAddress,
   type SystemBirthFault,
 } from '../../universe/births/face';
-import { steps, type Moment } from '../../universe/clock';
+import { steps, type Moment } from '../../universe/time/clock';
 import type { Common } from '../../universe/common';
-import { HOME } from '../../universe/home';
+import { HOME } from '../../universe/address/home';
 import { AU, EARTH_KG, EARTH_M, SUN_KG } from '../../universe/systems/record';
 
 const SUN_W = 3.828e26;

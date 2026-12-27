@@ -1,7 +1,7 @@
 import { failed, type Result } from '../../core/result';
-import type { Moment } from '../../universe/clock';
+import type { Moment } from '../../universe/time/clock';
 import { looseMassKg, type Body, type StarSystem, type V3 } from '../../universe/systems/record';
-import { buildStationsForPeople, type SpaceWorkBrief } from './briefs';
+import { buildStationsForPeople, type SpaceWorkBrief } from './design/briefs';
 import type { SpaceWorkFault } from './faults';
 import {
   collectorAtSwarmAddress,
@@ -10,7 +10,7 @@ import {
   type GreatWorkRecord,
   type GreatWorkStateAtMoment,
   type SwarmCollectorAtMoment,
-} from './great-works';
+} from './great';
 import { planSystemGroundSlots, type GroundSpaceSlot } from './ground-slots';
 import { evaluateWorkLifecycleAt, type WorkLifecycleSnapshot } from './lifecycle';
 import {
@@ -18,9 +18,9 @@ import {
   systemTotalStarLuminosityW,
   type OrbitalStateAtMoment,
 } from './orbits';
-import type { SpaceWorkRecord, WorkPart } from './parts';
+import type { SpaceWorkRecord, WorkPart } from './design/parts';
 import type { WorldPeopleRecord } from '../settlements/people';
-import { makersAt, type PeopleSmallFace } from './people-face';
+import { makersAt, type PeopleSmallFace } from './design/people-face';
 import {
   clampRatio,
   wattsToKardashev,

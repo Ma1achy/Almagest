@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { designed, type Designed } from '../../../src/guide/designed';
-import dark from '../../../src/guide/designs/dark-basin.json';
+import dark from '../../../src/guide/dark-basin.json';
 import { universeGuide, KINDS } from '../../../src/guide/layers/universe';
 import { faults } from '../../../src/guide/record';
 import { BANK, CAUSED } from '../../../src/guide/text/bank';

@@ -1,8 +1,8 @@
 export * from './world';
 import { beechWood as world } from './world';
 import { drawnKind } from '../../engine/kind';
-import { LEAF_M, substance } from '../../engine/matter/substances';
-import wgsl from './wood.wgsl?raw';
+import { LEAF_M, substance } from '../../engine/matter/surface/substances';
+import wgsl from './draw.wgsl?raw';
 
 export const beechWood = drawnKind(world, { wgsl: `const BEECH_SOLID = vec4u(${[1, 2, 3].map(k => `${substance(`maker colour ${k}`)}u`).join(', ')}, ${substance('maker dark')}u);
 const BEECH_LEAF = vec4u(${[1, 2, 3].map(k => `${substance(`maker leaf colour ${k}`)}u`).join(', ')}, ${substance('maker dark')}u);

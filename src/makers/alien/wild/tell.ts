@@ -5,9 +5,9 @@
 import { carried, type Common } from '../../../universe/common';
 import type { Body, StarSystem } from '../../../universe/systems/record';
 import { hasPlants, livingPlanet } from '../../../kinds/planet/living/of-body';
-import { globeOf } from '../../../kinds/planet/living/relief';
-import type { Here } from '../../../kinds/planet/living/causes';
-import { faceOf } from '../../../core/cube';
+import { globeOf } from '../../../kinds/planet/living/ground/relief';
+import type { Here } from '../../../kinds/planet/living/ground/causes';
+import { faceOf } from '../../../core/math/cube';
 import { growthOf } from '../../flora/sites/grown';
 import { type Land, landOf, taken } from './claim';
 import type { LandName } from './needs';

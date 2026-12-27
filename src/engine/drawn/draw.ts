@@ -1,22 +1,22 @@
 /** The drawn stage on the processor: the twin of stage.ts and its shaders, step for step. Tests and offline pictures use it. */
-import type { DrawnScene } from './anchors';
-import { unit } from './chance';
-import { FIRST } from './first/dots';
-import type { Vec3 } from './first/curves';
-import { rgbOf, type Pen, type Placed as Sketched, type Stamp } from './first/placed';
-import type { FirstScene } from './first/scene';
-import { broad, dryFor, settle, side as stick } from './dry';
-import type { Hand } from './grow';
+import type { DrawnScene } from './placement/anchors';
+import { unit } from './placement/chance';
+import { FIRST } from './lines/dots';
+import type { Vec3 } from './lines/curves';
+import { rgbOf, type Pen, type Placed as Sketched, type Stamp } from './lines/galaxy/placed';
+import type { FirstScene } from './lines/galaxy/scene';
+import { broad, dryFor, settle, side as stick } from './marks/dry';
+import type { Hand } from './placement/grow';
 import { byHand } from './hand';
 import { InkPage, type Rgb, type Sheet } from './page';
-import type { Picture } from './paint';
-import type { Mode } from './paper';
-import type { VectorSheet } from './first/vector';
-import { HATCH, PAGE, PEN, UNIT, allRibbons, beaded, beads, cellHeight, fades, lengths, linesOf, penLines, repeats, taper, type StrokesMeta, strength } from './ribbon';
-import { Cells, DOTS, coverOf, dotted, grown } from './tone';
+import type { Picture } from './marks/paint';
+import type { Mode } from './marks/paper';
+import type { VectorSheet } from './lines/vector';
+import { HATCH, PAGE, PEN, UNIT, allRibbons, beaded, beads, cellHeight, fades, lengths, linesOf, penLines, repeats, taper, type StrokesMeta, strength } from './marks/ribbon';
+import { Cells, DOTS, coverOf, dotted, grown } from './marks/tone';
 
 export interface Drawings { dots: Sheet & { /** Longest side of each dot over its cell. */ fill: number[] }; stars: Sheet; hand?: Hand; /** The first engine's sheets: the owner's long strokes, their beads and spurs, and pen lines. */ first?: { strokes: Sheet & { meta: StrokesMeta }; pieces: Sheet; knots: Sheet; cores: Sheet; /** The first engine's stars, for the images in a drawn lens. */ sparks: Sheet; penlines: VectorSheet } }
-export interface Ask { mode: Mode; pen: number; colour: boolean; /** Share of the owner's own drawings among the dots; the rest are grown. */ own: number; wobble: number; /** The owner's whole drawings on top (stage.ts). */ sketch?: 'arms' | 'whole' | 'envelope'; crossing?: 'trail' | 'cosmic' | 'ghost'; /** The deep field in this view (engine/drawn/first/scene.ts FirstSky), or a page of the first engine (engine/drawn/first/page-picture.ts), which is a picture by itself: then `alone`. */ alone?: boolean; sky?: Sketched; /** `first`: the first engine's dots, a fixed number by chance (engine/drawn/first/dots.ts). */ dots?: 'light' | 'first'; /** `scans`: the owner's own long strokes along the arms, as the first engine laid them. */ lines?: 'grown' | 'scans'; /** The picture as key.wgsl leaves it; `shown` is then its light. Without it `shown` is the plain picture's. */ keyed?: Picture }
+export interface Ask { mode: Mode; pen: number; colour: boolean; /** Share of the owner's own drawings among the dots; the rest are grown. */ own: number; wobble: number; /** The owner's whole drawings on top (stage.ts). */ sketch?: 'arms' | 'whole' | 'envelope'; crossing?: 'trail' | 'cosmic' | 'ghost'; /** The deep field in this view (engine/drawn/lines/galaxy/scene.ts FirstSky), or a page of the first engine (engine/drawn/lines/page/picture.ts), which is a picture by itself: then `alone`. */ alone?: boolean; sky?: Sketched; /** `first`: the first engine's dots, a fixed number by chance (engine/drawn/lines/dots.ts). */ dots?: 'light' | 'first'; /** `scans`: the owner's own long strokes along the arms, as the first engine laid them. */ lines?: 'grown' | 'scans'; /** The picture as key.wgsl leaves it; `shown` is then its light. Without it `shown` is the plain picture's. */ keyed?: Picture }
 /** Where a point is on the page, and how far off. What else a projection gives is not read. */
 export type See = (x: number, y: number, z: number) => [x: number, y: number, depth: number, ...rest: number[]] | null;
 export interface Placed { index: number; x: number; y: number; size: number; form: 'dot' | 'knot' | 'star'; made: boolean }

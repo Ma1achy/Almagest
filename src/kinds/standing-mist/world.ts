@@ -3,15 +3,15 @@
  * (living-ground/draw main.rs `beam`, 160 m). And the low fog of those that have one (`fog`, `fogged`). It has no body of its own to see; the march of the air takes it in (engine/surface/mist.ts).
  */
 import { worldKind, type Item } from '../../engine/kind';
-import { madeCell } from '../../engine/made-land';
+import { madeCell } from '../../engine/things/made-land';
 import { isLiving, type Maker } from '../../makers/ground/makers';
 import type { OldSky } from '../../makers/flora/sites/places';
 import { keptOf } from '../../makers/ground/kept';
 import works from '../../makers/made/works/views.json';
-import { substance } from '../../engine/matter/substances';
-import { materialRow } from '../../core/matter-types';
-import type { V3 } from '../../core/matter-types';
-import type { Mist } from '../../core/mist';
+import { substance } from '../../engine/matter/surface/substances';
+import { materialRow } from '../../core/matter/types';
+import type { V3 } from '../../core/matter/types';
+import type { Mist } from '../../core/matter/mist';
 
 /** The even mist goes so far; the low fog as far as a visitor sees it as a layer: the old one had no end. */
 export const MIST_M = 160, FOG_M = 4000;

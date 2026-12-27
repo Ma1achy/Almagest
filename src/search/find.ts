@@ -3,7 +3,7 @@
 //
 // Which stars there are only the picture's star field knows. The page hands them over (`Look.stars`); the search is among those, and says so.
 import type { Sky } from '../universe/catalogue';
-import { lawsAt, nowIn, type Now } from '../universe/now';
+import { lawsAt, nowIn, type Now } from '../universe/time/now';
 import type { StarPlace } from '../universe/address';
 import { NONE, sameLaws, specIn, type Common } from '../universe/common';
 import type { Address, Place, Vec3 } from '../universe/interface';
@@ -11,10 +11,10 @@ import { makeSystem } from '../universe/systems/make';
 import { EARTH_KG, EARTH_M, SUN_KG, SUN_M, type Body, type StarSystem } from '../universe/systems/record';
 import { Namer } from '../names/name';
 import { isNumber, numberOf, readNumber } from '../names/number';
-import type { Sight } from '../names/sights';
+import type { Sight } from '../names/place/sights';
 import type { ProceduralGalaxyParams } from '../makers/galaxy/types';
-import { REAL } from '../names/real';
-import { galaxyKey, starKey, compareStars, soundStar, starKind, isAddress, worldKind, type GalaxyAt, type StarAt, type V3, type Where } from '../names/where';
+import { REAL } from '../names/saving/real';
+import { galaxyKey, starKey, compareStars, soundStar, starKind, isAddress, worldKind, type GalaxyAt, type StarAt, type V3, type Where } from '../names/place/where';
 import { read, type Order, type Question } from './ask';
 export { starKind };
 
@@ -30,14 +30,14 @@ export interface Look {
   galaxy: GalaxyAt; /** Of the eye in the universe, where the scene has a place there. */ place?: Place;
   /** Eye in the galaxy, scene units, and pc a unit. */ at: V3; unitPc: number; /** What the universe has beside its seed; none and ours when left out. */ how?: Common;
   /** Stars of the picture's star field: any order. */ stars: StarAt[];
-  /** The star one is at. */ star?: StarAt; /** The nebulae of the galaxy one is in (names/sights.ts): only the page knows them. */ sights?: readonly Sight[]; /** Of a scene that is no record of the catalogue: its values, so that stars out of the picture can be found too. */ params?: ProceduralGalaxyParams;
+  /** The star one is at. */ star?: StarAt; /** The nebulae of the galaxy one is in (names/place/sights.ts): only the page knows them. */ sights?: readonly Sight[]; /** Of a scene that is no record of the catalogue: its values, so that stars out of the picture can be found too. */ params?: ProceduralGalaxyParams;
 }
 export interface AskOptions { /** Results. */ max?: number; /** ms in all. */ time?: number; signal?: AbortSignal }
 /** What one question may cost: stars whose systems are made, galaxies looked at one by one, Mpc looked out to. */
 export const LIMITS = { results: 100, systems: 2000, galaxies: 1500, reach: 64, stars: 20000, time: 10000, scenes: 2000 } as const;
 
 const len = (v: readonly number[]) => Math.hypot(...v), within = (v: number, r?: [number, number]) => !r || (v >= r[0] && v <= r[1]);
-/** `ofStar` of session/star-system.ts: what a star's system is made from. */
+/** `ofStar` of session/star-systems/system.ts: what a star's system is made from. */
 export const specOf = (s: StarAt) => ({ seed: s.seed, mass: 1, light: s.light, age: s.age, metals: s.metals, ...s.elements && { elements: s.elements }, ...(s.dead ? { dead: s.dead } : {}), ...(s.crowd !== undefined ? { crowd: s.crowd } : {}) });
 
 /** Stars that are not at hand, by their address (far.ts). */

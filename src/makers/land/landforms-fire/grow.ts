@@ -2,7 +2,7 @@
 //   lava      makers/land/planet-lava/land.ts   (lobes that pass on what they cannot hold)
 //   rivers    planet-land/solve.ts  (stream power with deposition, slopes that fail)
 //   ash, crater, collapse, caldera, avalanche: here.
-import { Solver, regular } from '../planet-land/solve.ts';
+import { Solver, regular } from '../relief/solve.ts';
 import { erupt, type Land } from '../planet-lava/land.ts';
 import { fbm, mix, n3, rnd, sat, shared, smooth } from '../planet-lava/fast.ts';
 import { MAT, NOWATER, type Patch, cellOf, each } from './page.ts';

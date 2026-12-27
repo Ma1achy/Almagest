@@ -1,6 +1,6 @@
 /** Grows the generator's sheets coarsely and writes src/makers/fauna/cast/bred.ts: node tools/fauna/run.mjs tools/fauna/bred.ts [world ...]. What is known is kept; it stops by itself after eight minutes. */
 import { writeFileSync } from 'node:fs';
-import { type Bred, bred, bredKey } from '../../src/makers/fauna/cast/cast';
+import { type Bred, bred, bredKey } from '../../src/makers/fauna/cast/index';
 import { BRED, BRED_VIEWS } from '../../src/makers/fauna/cast/bred';
 import { SPOTS } from '../../src/makers/fauna/cast/spots';
 import type { Size } from '../../src/makers/fauna/cast/sizes';

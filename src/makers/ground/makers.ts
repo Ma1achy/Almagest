@@ -1,8 +1,8 @@
 /** All that can make a piece of land to be put into a world, behind the same few questions: the stony places of the wasm (core.ts), those where things grow (src/makers/flora/sites), the old alien places (src/makers/alien), and wood floors with fungi (src/makers/flora/fungi). */
-import { alienGround, alienReach } from '../alien/ground';
+import { alienGround, alienReach } from '../alien/places/ground';
 import { ALIENS, alienHere, type AlienId } from '../alien/places';
 import { FUNGI_IDS, FUNGI_REACH, type FungiId, fungiGround, fungiHere, fungiView } from '../flora/fungi';
-import { ofTown, townHere } from '../flora/old/town';
+import { ofTown, townHere } from '../flora/forest/town';
 import { SMALL_FLOOR, SMALL_IDS, SMALL_REACH, type SmallId, isSmall } from '../fauna/small/pictures';
 import { smooth } from '../flora/kit';
 import { LIVING, LIVING_REACH, farOf, grownAt, isWork, livingPlace, type LivingId } from '../flora/sites/all';

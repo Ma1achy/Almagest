@@ -4,7 +4,7 @@ import { GOLD, Mesh, Rand, type V3, dot, mad, noise, sat, unit } from '../../mak
 import { type Shoot, shoot } from '../../makers/flora/leaf';
 import { shootForm, shootMaterial, shootRadiiM } from './detail';
 import { type Put, bunches, corners, repeatBunches, triangles } from '../../makers/flora/pack';
-import { sharedMesh } from '../../engine/surface/mesh-levels';
+import { sharedMesh } from '../../engine/surface/level/mesh';
 import type { Skin } from '../../makers/flora/bark';
 import { TREES } from '../../makers/flora/trees/all';
 import { skinOf } from '../../makers/flora/trees/bark';
@@ -166,7 +166,7 @@ function openings(f: Pick<Form, 'S' | 'K' | 'puts'>): Float64Array {
 }
 /** Blades of the far crown at levels 1 to 3, each for very many leaves. Four times as many a level: where a level is chosen, one is some 14 pixels wide. */
 const FAR = [600, 2400, 9500] as const;
-/** Of leaves that lie open by less than one part in this many, only a share is drawn. Set so that the far crown covers as much of the sky as the near one does (tests/unit/kinds/tree.test.ts). */
+/** Of leaves that lie open by less than one part in this many, only a share is drawn. Set so that the far crown covers as much of the sky as the near one does (tests/unit/kinds/tree/index.test.ts). */
 const SEEN = [2, 2.4, 2.8] as const;
 /** The crown from afar: of all its leaves those that can be seen from somewhere, gathered into larger ones that have the same area together, lie the same way and get the same share of the sky. */
 export function crown(k: FormKey, level: number): Made {

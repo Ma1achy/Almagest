@@ -10,7 +10,7 @@ import { expect, test } from '@playwright/test';
 import { defaultDustFieldParams, dustFieldUniform } from '../src/makers/galaxy/physics/dust/field';
 import { GAMER_DEFAULTS, gamerSum } from '../src/makers/galaxy/physics/dust/gamer';
 import { DUST_CLOUD_SHEAR } from '../src/makers/galaxy/physics/dust/anchor';
-import { systemAnchor } from '../src/engine/volume/origin';
+import { systemAnchor } from '../src/engine/volume/scene/origin';
 import { VT_SYSTEM_ROWS, VtSysRow } from '../src/engine/volume/layout';
 
 const here = path.dirname(fileURLToPath(import.meta.url));

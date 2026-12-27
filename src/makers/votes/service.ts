@@ -3,8 +3,8 @@ import { decodeCatalogueBytes, gunzip, type Catalogue } from './decode';
 import { galaxyAt } from './fields';
 import header from './header.json';
 import { GALAXY_TYPE_NAMES, find, raDiff, randomOf, type GalaxyType } from './tools';
-import { made } from './votes';
-import type { MappedGz2Scenario } from '../galaxy/from-votes-photometric';
+import { made } from './index';
+import type { MappedGz2Scenario } from '../galaxy/presets/from-votes-photometric';
 
 export interface VotedGalaxy { objid: string; ra: number; dec: number; /** How many volunteers answered; 255 stands for more. */ voters: number; made: MappedGz2Scenario }
 export type Ask = { do: 'random'; type: GalaxyType; /** 0 to 1. */ draw: number } | { do: 'find'; text: string };

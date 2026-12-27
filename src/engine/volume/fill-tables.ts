@@ -6,16 +6,16 @@
  */
 import { defaultDustFieldParams, dustFieldUniform, inverseWeight } from '../../makers/galaxy/physics/dust/field';
 import { solarLayer } from '../../makers/galaxy/physics/dust/density';
-import { CALM_LOSS, GAS_PARAM_VEC4, HALPHA_PER_SFR, HALPHA_UNIT, GAS_TABLE } from '../../makers/galaxy/physics/dust/gas-maps';
-import { SFR_SUN } from '../../makers/galaxy/physics/gas/disc-structure';
+import { CALM_LOSS, GAS_PARAM_VEC4, HALPHA_PER_SFR, HALPHA_UNIT, GAS_TABLE } from '../../makers/galaxy/physics/dust/gas/maps';
+import { SFR_SUN } from '../../makers/galaxy/physics/gas/flow/disc-structure';
 import { params as gasPriors } from '../../makers/galaxy/physics/data/params';
-import { columnSigma, fieldStretch } from '../../makers/galaxy/physics/gas/turbulence';
+import { columnSigma, fieldStretch } from '../../makers/galaxy/physics/gas/flow/turbulence';
 import { isAccepted } from '../../makers/galaxy/generator';
 import { localCavity } from '../../makers/galaxy/subsystems/local-ism';
 import type { GalaxyStructureContext } from '../../makers/galaxy/subsystems/galaxy-field';
 import { VT_MAX_COMP, VT_SYSTEM_ROWS, VtGasBlock, VtPartRows, VtSysRow, VtSysRows } from './layout';
-import { GasParams } from '../../makers/galaxy/physics/dust/gas-rows';
-import { Table } from '../table';
+import { GasParams } from '../../makers/galaxy/physics/dust/gas/rows';
+import { Table } from '../memory/table';
 
 /** One galaxy's rows for the fill, in f_data of vt-fill.wgsl. */
 export const VtFillRows = new Table('VT_FILL', {

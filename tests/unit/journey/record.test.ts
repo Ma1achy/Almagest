@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { atTime, period, through, type Elements, type State } from '../../../src/journey/conic';
+import { atTime, period, through, type Elements, type State } from '../../../src/journey/orbits/conic';
 import { along, curve, gazeAt, paceAt, watch, watchAt, type Burn, type Ground, type Journey } from '../../../src/journey/record';
 import { System, type World } from '../../../src/journey/system';
-import { add, atan2, cross, dot, facing, len, qangle, rotate, scale, sub, type V3 } from '../../../src/journey/vec';
+import { add, atan2, cross, dot, facing, len, qangle, rotate, scale, sub, type V3 } from '../../../src/journey/orbits/vec';
 
 const MU = 3.986004418e14;
 const world: World = { id: 'w', name: 'W', kind: 'planet', parent: null, mu: MU, radius: 6.371e6, reach: 9e8, pole: [0.3, 0.1, 0.9], day: 86164 };

@@ -1,4 +1,4 @@
-// Skins of what lives in the alien seas: `skin` of makers/alien-seas/core/planet-ocean/src/alien/life.rs and `built` of reef.rs (cloud/alien-seas-2 289eefed4), line by line, in three of its eight bands. A row, by src/makers/alien-seas/seas.ts: 0 kind,
+// Skins of what lives in the alien seas: `skin` of makers/alien-seas/core/planet-ocean/src/alien/life.rs and `built` of reef.rs (cloud/alien-seas-2 289eefed4), line by line, in three of its eight bands. A row, by src/makers/alien-seas/core.ts: 0 kind,
 // 1 marks (6 more: built in layers), 2 a, 5 b, 8 let through, 11 own light (built: turf), then by twos in one number 14 size and much, 15 grain and deep, 16 shine and width, 17 clear and dust, 18 cups and
 // under, 19 scar and soft. Its patterns are read where the thing stands, not where the body was at rest.
 fn sea_hash(x: i32, y: i32, z: i32, s: u32) -> u32 {

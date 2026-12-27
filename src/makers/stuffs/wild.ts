@@ -1,4 +1,4 @@
-import { slab, type Pigment } from '../../core/pigment';
+import { slab, type Pigment } from '../../core/light/pigment';
 
 type Three = readonly [number, number, number];
 const CHL = [1.5, 9, 26, 62] as const;

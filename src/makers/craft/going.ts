@@ -1,6 +1,6 @@
-/** How a kind of craft comes into a scene: by the records laid for it (engine/body/scene.ts `LaidRecord`), each going round its world in the world's frame that does not turn with it. */
+/** How a kind of craft comes into a scene: by the records laid for it (engine/worlds/scene.ts `LaidRecord`), each going round its world in the world's frame that does not turn with it. */
 import type { Item, Place, PlaceContext, Cell } from '../../engine/kind';
-import type { BodyScene, LaidRecord } from '../../engine/body/scene';
+import type { BodyScene, LaidRecord } from '../../engine/worlds/scene';
 
 const settings = { laid: { default: '' as string, help: 'The records of the scene shown (BodyScene.laid), in words' } };
 interface Told { seed: number; sunWm2: number; shade: number }

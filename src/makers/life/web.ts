@@ -1,13 +1,13 @@
-import type { Moment } from '../../universe/clock';
+import type { Moment } from '../../universe/time/clock';
 import { clamp, sat, smooth } from '../land/noise';
-import type { BarrierGraph, RegionInfo } from './barriers';
-import type { Place, PlaceConditions } from './conditions';
+import type { BarrierGraph, RegionInfo } from './habitat/barriers';
+import type { Place, PlaceConditions } from './habitat/conditions';
 import type { EraList, RegionKind } from './era-list';
-import { bodyOfOneGram, buriedShare, isTall, NO_MATTER, plus, uptakeOf, type Matter } from './matter';
-import { inRealm, livesIn, MEDIA, skillOf, uses, type Realm } from './media';
-import { evaluateNeeds, homeRealm, localVariation, wetFaceOf, type LocalVariant, type NeedEvaluation } from './niche';
+import { bodyOfOneGram, buriedShare, isTall, NO_MATTER, plus, uptakeOf, type Matter } from './habitat/matter';
+import { inRealm, livesIn, MEDIA, skillOf, uses, type Realm } from './habitat/media';
+import { evaluateNeeds, homeRealm, localVariation, wetFaceOf, type LocalVariant, type NeedEvaluation } from './habitat/niche';
 import type { LifeStage, Role, SpeciesRecord } from './record';
-import { dayPhaseAt, seasonAt, worldLeafColour, type LifeWorld } from './world';
+import { dayPhaseAt, seasonAt, worldLeafColour, type LifeWorld } from './habitat/world';
 
 const J_PER_GC = 40_000;
 const YEAR_S = 365.25 * 86400;

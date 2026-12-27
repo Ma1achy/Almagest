@@ -1,6 +1,6 @@
 // How the dark matter view looks: one ramp whose lightness always rises,
 // fixed ranges, the mix with visible light, and the legend.
-import { keyLength, type Key } from './key';
+import { keyLength, type Key } from '../meter/key';
 
 export type DarkRange = 'galaxy' | 'sky' | 'web';
 export interface DarkObs {

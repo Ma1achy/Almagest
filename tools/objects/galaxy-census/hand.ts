@@ -1,11 +1,11 @@
 // What the record says against what the live renderer builds from it: npx vite-node tools/objects/galaxy-census/hand.ts [names]
 import { readFileSync } from 'node:fs';
-import { drawnParams } from '../../../src/makers/galaxy/census-drawn';
+import { drawnParams } from '../../../src/makers/galaxy/catalogue/census-drawn';
 import { colour, galaxy } from '../../../src/universe/census/galaxy';
 import { pathOf } from '../../../src/universe/census/population';
 import { addLight, NB } from '../../../src/universe/census/starlight';
 import { stellarBudget } from '../../../src/makers/galaxy/physics/galaxy-model';
-import { f16BitsToF32, generateProceduralSplats } from '../../../src/makers/galaxy/procedural';
+import { f16BitsToF32, generateProceduralSplats } from '../../../src/makers/galaxy/presets/procedural/index';
 import { metaArchetype, metaComponent, RADIATIVE_SPLAT_3D_FLOATS as W, SplatArchetype, SplatComponent, Word } from '../../../src/makers/galaxy/types';
 
 const list = JSON.parse(readFileSync(new URL('eight.json', import.meta.url), 'utf8')) as { what: string; hi: number; lo: number; halo: number; z: number; t: number; infall: number | null }[];

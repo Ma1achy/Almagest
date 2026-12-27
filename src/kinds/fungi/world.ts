@@ -2,8 +2,8 @@
  * Fruit bodies of fungi with the wood floor and the trees about them, each scene whole as its old maker built it (src/makers/flora/fungi). Nothing is chosen or placed here.
  */
 import { type Item, type PieceGroup, worldKind } from '../../engine/kind';
-import { madeCell } from '../../engine/made-land';
-import type { V3 } from '../../core/matter-types';
+import { madeCell } from '../../engine/things/made-land';
+import type { V3 } from '../../core/matter/types';
 import { FUNGI_IDS, FUNGI_MAKER, type FungiCopy, type FungiId, type FungiPart, fungiMesh, fungiThings } from '../../makers/flora/fungi';
 
 /** `reachMm`: from the middle of the part to its farthest corner; `grow`: size of its largest copy. */

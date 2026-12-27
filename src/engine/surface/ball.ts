@@ -1,7 +1,7 @@
 /** A ball of 20 n x n triangles, and a mesh of it for jobs. */
 import type { V3 as Way } from '../solid/vec';
 import { ballCorner as cornerOf, unfolded as unfoldedOf } from './ball.twin';
-import type { V3 } from '../../core/matter-types';
+import type { V3 } from '../../core/matter/types';
 
 /** `ball_corner` and `unfolded` of the shader, written from it (ball.twin.ts). */
 export const ballCorner = (v: number, n: number) => cornerOf(v, n) as V3;

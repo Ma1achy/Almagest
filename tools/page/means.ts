@@ -1,4 +1,4 @@
-import { SHALLOW, DEEPEST } from '../../src/session/sky-mean';
+import { SHALLOW, DEEPEST } from '../../src/session/sky/mean';
 import { openCatalogue } from '../../src/universe/catalogue';
 import { USUAL_UNIVERSE } from '../../src/names/universe';
 

@@ -3,9 +3,9 @@
  * from the address the way ends at. Each STAGE is one old maker with the widths of view it serves and where its own middle lies on the sheet; from stage to stage the eye
  * changes, over part of a decade, as clip.py let it. A PAGE is what a maker draws of one window. Pages stand a half step of two apart, as the keys of the old film did.
  */
-import type { Eye } from './eyes';
+import type { Eye } from './cell/eyes';
 import type { Bed } from './sand';
-import type { V3 } from '../../core/sunlight';
+import type { V3 } from '../../core/light/sunlight';
 
 /** `unit`: metres in one of the maker's lengths. `at`: the sheet's origin in the maker's lengths; `turn`: its x axis on the sheet, anticlockwise. `down`: view, m, where the next stage takes over, over `wide` decades. */
 export interface Stage { id: string; unit: number; at: readonly [number, number]; turn: number; down: number; wide: number; /** By width of view, m, from the widest: eye, and what is seen, in plain words. */ says: readonly (readonly [from: number, eye: Eye, what: string])[]; /** Worked out for the view, not a page. */ live?: true; /** Its own light, whatever the hour; without it the sun's. */ lamp?: false; /** Its key pages are so much smaller each way: they are dear, and soft by nature. */ coarse?: number }
@@ -38,7 +38,7 @@ const LEAF: Ladder = {
 };
 
 // ---- the drop. One of its bacteria (pond.ts, the rod of number ROD.i) is the one of sea.py's ice; the way ends in the middle of it, where crowd.cpp's room lies.
-/** Place, um, and turn of that rod in the drop; tests/unit/small/ladder.test.ts holds it to the maker. */
+/** Place, um, and turn of that rod in the drop; tests/unit/kinds/small/ladder.test.ts holds it to the maker. */
 export const ROD = { i: 812, x: 212.86340692313388, y: -35.75804352294654, turn: 3.517482457314618 - Math.PI };
 /** The middle of the bacterium in its own old picture, nm: on its axis, which lies 20 nm under that maker's own. */
 const CELL = [-40 + 20 * Math.sin(0.5), -30 - 20 * Math.cos(0.5)] as const, R = ROD.turn - 0.5, ice = turned(-CELL[0] * 1e-9, -CELL[1] * 1e-9, R);
@@ -67,7 +67,7 @@ const SAND: Ladder = {
 /** In each maker's own lengths, where the way goes: beside the virus, nm; from there outward by the thing two pictures share. */
 const STAIN = [48, 20] as const, HEAD = [8 * Math.sin(0.25), 8 * Math.cos(0.25)] as const, LEAN = 1.25 - Math.PI / 2, beside = turned(STAIN[0] - HEAD[0], STAIN[1] - HEAD[1], LEAN), ICE = [395 + beside[0], 60 + beside[1]] as const;
 const GLASS = [0.15 + (ICE[0] - CELL[0]) / 1e3, 0.1 + (ICE[1] - CELL[1]) / 1e3] as const, BOX = [GLASS[0] + 27, GLASS[1] + 15] as const, GRAZER = [1150 + BOX[0], 650 + BOX[1]] as const, SUNLIT = turned(GRAZER[0] - 60, GRAZER[1] + 30, -0.07);
-/** From that proton, angstrom: the sodium, and the middle of the old picture of its water; tests/unit/small/ladder.test.ts holds them to the maker (brine.ts). */
+/** From that proton, angstrom: the sodium, and the middle of the old picture of its water; tests/unit/kinds/small/ladder.test.ts holds them to the maker (brine.ts). */
 export const SODIUM = [-2.739350766401298, -0.8443307471112294] as const, WATER = [-0.8164904309201173, 0.32735896651551455] as const;
 /** Where a place of a stage lies on the sheet, m. */
 const lies = (at: readonly [number, number], unit: number, turn: number, x = 0, y = 0) => { const p = turned((x - at[0]) * unit, (y - at[1]) * unit, turn); return { x: p[0], y: p[1], turn }; };
@@ -90,7 +90,7 @@ const SEA: Ladder = {
 
 // ---- the hide of a Kiln, an imagined silicone creature (imaginedLife). The sheet touches the tube of one pore where the middle of its old picture falls, and faces that picture's eye (hide.ts, stand). From
 // there two ways go on, as the old pictures did: into the living foam under the pore, and over the smoke on the glass.
-/** hide.ts, stand and kiln.ts, sliceAt, leafTurn, oil; tests/unit/small/ladder.test.ts holds them to the makers. Millimetres; the slice's place, um; the oil's middle, angstrom. */
+/** hide.ts, stand and kiln.ts, sliceAt, leafTurn, oil; tests/unit/kinds/small/ladder.test.ts holds them to the makers. Millimetres; the slice's place, um; the oil's middle, angstrom. */
 export const KILN_AT = { near: 14.625724491620273, far: { field: 110.5326364658006, y: 2.736261745451716, lean: 0.19092526497554635 }, slice: [-5.397541628391235, -2.391492549899373], leaves: -0.9491785294152038, oil: [3.1370597138758893, -1.3142024461722384] } as { near: number; far: { field: number; y: number; lean: number }; slice: readonly [number, number]; leaves: number; oil: readonly [number, number] };
 const BACK: Stage = { id: 'hide', unit: 1e-3, at: [0, 0], turn: 0, down: 1.8e-3, wide: 0.5, live: true, says: [[1, 'camera', 'The back of a Kiln at dusk: it draws its waste out as glass'], [4e-2, 'macro', 'One pore, lined with its own glass against the heat']] };
 const OUTSIDE: Stage = { id: 'smoke', unit: 1e-6, at: [-14, 8], turn: 0, down: 1.4e-4, wide: 0.3, says: [[1, 'sem', 'The skin of the glass: lines of the pull, a crack that stopped'], [6e-5, 'sem', 'Smoke of burnt silicon, frozen as beads of silica']] };

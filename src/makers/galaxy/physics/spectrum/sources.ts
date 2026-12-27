@@ -1,4 +1,4 @@
-import { C, EV, H, KB, MP, MSUN, assertInDomain, evOfNu, integrateLog, planck } from '../../../../core/spectrum-domain';
+import { C, EV, H, KB, MP, MSUN, assertInDomain, evOfNu, integrateLog, planck } from '../../../../core/light/spectrum-domain';
 import { freeFreeEmissivity } from './freefree';
 
 // Thermal and compact sources beyond the stars, dust and H II regions the

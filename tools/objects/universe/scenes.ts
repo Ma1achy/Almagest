@@ -2,7 +2,7 @@
 // Bundle with esbuild and run as: node scenes.mjs NAME OUT.json   (one scene a process; join.py puts them together)
 import { writeFileSync } from 'node:fs';
 import { addressRow, mpcOf, NOW, openCatalogue, placeOf, type Sky } from '../../../src/universe/catalogue';
-import { chiAt, ETA_NOW, etaOf } from '../../../src/universe/cosmology';
+import { chiAt, ETA_NOW, etaOf } from '../../../src/universe/time/cosmology';
 import type { Address, Clock, Place, Vec3 } from '../../../src/universe/interface';
 
 const START: Place = { cell: [96, 224, 96], offset: [0, 0, 0] };

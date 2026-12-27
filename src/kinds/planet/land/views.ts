@@ -1,19 +1,19 @@
 /** Scenes of the old made worlds, each from the camera and under the light of its picture (cloud/planet-land-2, planet-surfaces/sheets.ts; views.json is written from that list). */
-import views from '../../../makers/land/views.json';
-import dry from '../../../makers/land/views-dry.json';
-import fire from '../../../makers/land/views-fire.json';
-import kinds from '../../../makers/land/views-kinds.json';
-import lava from '../../../makers/land/views-lava.json';
-import faults from '../../../makers/land/views-faults.json';
-import crags from '../../../makers/land/views-crags.json';
-import earth from '../../../makers/land/views-earth.json';
-import water from '../../../makers/land/views-water.json';
-import { PC_PER_KM, childFrame } from '../../../core/frames';
-import { SUN_POSITION, MILKY_WAY_KPC_PER_UNIT, galacticDirection } from '../../../makers/galaxy/milky-way';
-import { sceneFrame } from '../../../universe/scene-frames';
-import { thinAir } from '../../../engine/body/air';
-import { AU_M, SUN_RADIUS_M, type BodyScene } from '../../../engine/body/scene';
-import type { V3 } from '../../../core/sunlight';
+import views from '../../../makers/land/views/index.json';
+import dry from '../../../makers/land/views/dry.json';
+import fire from '../../../makers/land/views/fire.json';
+import kinds from '../../../makers/land/views/kinds.json';
+import lava from '../../../makers/land/views/lava.json';
+import faults from '../../../makers/land/views/faults.json';
+import crags from '../../../makers/land/views/crags.json';
+import earth from '../../../makers/land/views/earth.json';
+import water from '../../../makers/land/views/water.json';
+import { PC_PER_KM, childFrame } from '../../../core/camera/frames';
+import { SUN_POSITION, MILKY_WAY_KPC_PER_UNIT, galacticDirection } from '../../../makers/galaxy/catalogue/milky-way';
+import { sceneFrame } from '../../../universe/time/scene-frames';
+import { thinAir } from '../../../engine/worlds/air';
+import { AU_M, SUN_RADIUS_M, type BodyScene } from '../../../engine/worlds/scene';
+import type { V3 } from '../../../core/light/sunlight';
 import { WORLDS as LIVING, airOf } from '../living/record';
 import { hasCloud } from '../../../makers/land/cloud';
 import { geologyOf, oldWorld, siteOf, onOld, sortOf, type MadeKind } from './made';
@@ -56,7 +56,7 @@ const SEA = { ...LIVING.wet, gravity: 9.81, clouds: 'off', rivers: false } as co
 const TAR = { ...LIVING.thick, gravity: 1.352, warmth: 94, pressure: 1.5e5, gases: { ch4: 0.05 }, haze: 0.76 } as const;
 /** The lowest air of a world under cloud that never opens: the old pictures had an even orange sky and a sixth of the light as a beam. Its real weight is past what the air's tables hold. */
 const DIM = { ...LIVING.thick, gravity: 8.87, warmth: 330, pressure: 1.9e5, gases: { co2: 0.96 }, haze: 1.8, hazeKind: 'tar' } as const;
-/** Liquid methane: it bends light as the old scene of its rivers had it (makers/land/landforms-water/water/scenes.ts, ior), and freezes at 90.7 K. */
+/** Liquid methane: it bends light as the old scene of its rivers had it (makers/land/landforms-water/channels/scenes.ts, ior), and freezes at 90.7 K. */
 const METHANE = { index: 1.28, freezes: 90.7 };
 export function landScene(v: LandView): BodyScene {
   const w = oldWorld(v.made), far = Math.sin(w.star.radius), dir = galacticDirection(75, 18), k = 4.1 / (1e3 * MILKY_WAY_KPC_PER_UNIT), radiusM = SUN_RADIUS_M * (w.star.T < 5000 ? 0.72 : w.star.T < 5500 ? 0.86 : 1), at: V3 = [radiusM / far, 0, 0];

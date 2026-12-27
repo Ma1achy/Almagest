@@ -1,17 +1,17 @@
-import { PC_PER_KM, type Frame } from '../../core/frames';
-import type { Galaxies, OpenGalaxy } from '../../engine/level-galaxies';
-import { FlatFirstStars, FlatStars } from '../../engine/flat-stars';
+import { PC_PER_KM, type Frame } from '../../core/camera/frames';
+import type { Galaxies, OpenGalaxy } from '../../engine/level/galaxies';
+import { FlatFirstStars, FlatStars } from '../../engine/debug-picture/stars';
 import { firstStars, galaxyJobs, madeGalaxy, type FirstStars, type GalaxyAsk, type GalaxyMade } from '../../engine/galaxy-work';
 import type { Jobs } from '../../engine/jobs';
-import { Setbacks } from '../../engine/setbacks';
-import type { WebTree } from '../../engine/web-tree';
+import { Setbacks } from '../../engine/jobs/setbacks';
+import type { WebTree } from '../../engine/web/tree';
 import type { ProceduralGalaxyParams } from '../../makers/galaxy/types';
 import { isComposed } from '../../makers/galaxy/scene/galaxy-spec';
 import { addressRow, keyOf, type Sky } from '../../universe/catalogue';
 import type { Address } from '../../universe/interface';
-import { galaxyIn } from '../galaxy-frame';
-import { addressOf } from '../galaxy-scene';
-import { STELLAR_RADIUS } from '../../engine/flat-view';
+import { galaxyIn } from '../galaxy/frame';
+import { addressOf } from '../galaxy/scene';
+import { STELLAR_RADIUS } from '../../engine/debug-picture/view';
 
 const KEPT = 16, KEPT_FIRST = 600;
 const WHOLE_PX = 100;

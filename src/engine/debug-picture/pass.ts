@@ -1,0 +1,251 @@
+import type { CameraState, FlightFrames } from '../../core/camera/state';
+import type { FlatFrame, Host } from '../hosts';
+import { renderPipeline } from '../gpu/pipelines';
+import { WebMarks } from '../web/marks';
+import { FlatPasses } from './passes';
+import { FlatTargets } from './targets';
+import { FlatTime } from './time';
+import { FlatView, NEAR_M } from './view';
+import type { FlatRows } from './rows';
+import type { FlatScene } from './scene';
+import code from './pass.wgsl?raw';
+
+export { FlatScene } from './scene';
+export interface Draw { name: string; rows: number }
+export interface FlatLook {
+  encode(encoder: GPUCommandEncoder, colour: GPUTextureView, scene: FlatScene, width: number, height: number, camera: CameraState, frames: FlightFrames, whole: boolean): void;
+  submitted(): void;
+}
+
+const solid = ['solidVertex', 'solidPixel'] as const;
+export const kinds = [
+  ['Patches', 'triangle-list', solid, 1],
+  ['Lines', 'line-list', solid, 1],
+  ['Marks', 'triangle-strip', ['markVertex', 'markPixel'], 2],
+  ['Letters', 'triangle-strip', ['letterVertex', 'letterPixel'], 3],
+] as const;
+
+const pipelines = new WeakMap<GPUDevice, Map<GPUTextureFormat, Promise<GPURenderPipeline[]>>>();
+export function flatPipelines(device: GPUDevice, format: GPUTextureFormat) {
+  let formats = pipelines.get(device);
+  if (!formats) pipelines.set(device, formats = new Map());
+  const previous = formats.get(format);
+  if (previous) return previous;
+  const module = device.createShaderModule({ label: 'Flat', code });
+  const blend: GPUBlendState = {
+    color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
+    alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' },
+  };
+  const made = Promise.all(kinds.map(([name, topology, [vertex, fragment]]) => renderPipeline(device, name, {
+    label: name, layout: 'auto', primitive: { topology },
+    vertex: { module, entryPoint: vertex, constants: { nearM: NEAR_M } },
+    fragment: { module, entryPoint: fragment, targets: [{ format, blend }] },
+    depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'greater-equal' },
+  })));
+  formats.set(format, made);
+  return made;
+}
+
+class Storage {
+  buffer?: GPUBuffer;
+  group?: GPUBindGroup;
+  again = 0;
+  private held = 0;
+  upload(device: GPUDevice, rows: FlatRows, name: string) {
+    const fresh = !this.buffer || rows.bytes > this.buffer.size;
+    if (fresh && rows.count) {
+      if (rows.bytes > device.limits.maxStorageBufferBindingSize) throw new RangeError('Reduce the number of ' + name + ' to fit this device');
+      this.buffer?.destroy();
+      this.buffer = device.createBuffer({ label: name, size: Math.min(rows.words.byteLength, device.limits.maxStorageBufferBindingSize),
+        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+      this.group = undefined;
+    }
+    const bytes = rows.upload(device.queue, this.buffer!, fresh);
+    this.again = fresh ? 0 : Math.max(0, bytes - Math.max(0, rows.bytes - this.held));
+    this.held = fresh ? rows.bytes : Math.max(this.held, rows.bytes);
+    return bytes;
+  }
+}
+
+export class FlatHost implements Host<FlatFrame> {
+  readonly name = 'flat';
+  readonly needs = ['scene', 'camera', 'frames', 'force'] as const;
+  readonly webMarks: WebMarks;
+  get chipMs() { return this.time?.ms ?? null; }
+  get bytes() {
+    let bytes = (this.camera.buffer?.size ?? 0) + this.webMarks.bytes;
+    for (const group of this.groups) bytes += group.buffer?.size ?? 0;
+    // source: depth32float, the flat colour targets and the two timestamp buffers
+    if (this.depth) bytes += this.depth.width * this.depth.height * 4;
+    return bytes + (this.time ? 32 : 0) + (this.targets?.bytes ?? 0);
+  }
+  readonly view = new FlatView();
+  look?: FlatLook;
+  private seen?: Pick<FlatFrame, 'camera' | 'frames'>;
+  readonly writtenBy = new Float64Array(kinds.length + 1);
+  readonly againBy = new Float64Array(kinds.length + 1);
+  readonly stats = { frame: 0, bytes: 0, written: 0, marks: 0, lines: 0, triangles: 0, letters: 0, viewMs: 0, uploadMs: 0, submitMs: 0 };
+  readonly time?: FlatTime;
+  private readonly camera = new Storage();
+  private readonly groups = kinds.map(() => new Storage());
+  private readonly context: GPUCanvasContext;
+  private depth?: GPUTexture;
+  private readonly passes: FlatPasses;
+  private readonly commands = new Array<GPUCommandBuffer>(1);
+  private constructor(private readonly device: GPUDevice, private readonly canvas: HTMLCanvasElement,
+    private readonly format: GPUTextureFormat, private readonly pipes: GPURenderPipeline[], overlay: boolean, timing: boolean) {
+    this.webMarks = new WebMarks(device);
+    const context = canvas.getContext('webgpu');
+    if (!context) throw Error('WebGPU canvas unavailable');
+    this.context = context;
+    context.configure({ device, format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST, alphaMode: overlay ? 'premultiplied' : 'opaque' });
+    this.passes = new FlatPasses(overlay);
+    if (timing && device.features.has('timestamp-query')) this.time = new FlatTime(device);
+  }
+
+  static async create(device: GPUDevice, canvas: HTMLCanvasElement, overlay = false, timing = true) {
+    const format = navigator.gpu.getPreferredCanvasFormat();
+    return new FlatHost(device, canvas, format, await flatPipelines(device, format), overlay, timing);
+  }
+
+  private targets?: FlatTargets;
+  get latest() { return this.targets?.latest; }
+  get offscreen() { return !!this.targets; }
+  set offscreen(on: boolean) {
+    if (on === this.offscreen) return;
+    this.targets?.destroy();
+    this.targets = on ? new FlatTargets(this.device, this.format) : undefined;
+    this.redirected = true;
+  }
+  private redirected = false;
+  redraw() { this.redirected = true; }
+  present() { this.targets?.present(this.context); }
+  onTime?: () => void;
+  externalTiming = false;
+  prepare({ scene, camera, frames, force }: FlatFrame) {
+    const start = performance.now(), stats = this.stats, { device, canvas } = this;
+    const { width, height } = camera;
+    const resize = this.depth?.width !== width || this.depth.height !== height || canvas.width !== width || canvas.height !== height;
+    this.view.update(camera, frames, scene.spaces);
+    if (this.look) this.seen = { camera, frames };
+    const views = this.view.rows;
+    let changed = this.webMarks.count + scene.marks.count !== stats.marks || force || resize || this.redirected || views.changed;
+    for (let i = 0; i < scene.groups.length; i++) changed ||= scene.groups[i]!.changed;
+    if (!changed) { stats.written = 0; this.writtenBy.fill(0); this.againBy.fill(0); return false; }
+    const upload = performance.now();
+    stats.viewMs = upload - start;
+    if (resize) {
+      canvas.width = width; canvas.height = height;
+      this.depth?.destroy();
+      this.depth = device.createTexture({ label: 'Flat depth', size: [width, height], format: 'depth32float', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+      this.passes.depthView = this.depth.createView();
+    }
+    const previous = this.camera.buffer;
+    stats.written = this.note(kinds.length, this.camera, this.camera.upload(device, views, 'Flat view'));
+    stats.bytes = views.bytes;
+    for (let i = 0; i < kinds.length; i++) {
+      const group = this.groups[i]!, rows = scene.groups[i]!, kind = kinds[i]!;
+      stats.bytes += rows.bytes;
+      stats.written += this.note(i, group, group.upload(device, rows, kind[0]));
+      if (previous !== this.camera.buffer) group.group = undefined;
+      if (rows.count && !group.group) group.group = device.createBindGroup({
+        layout: this.pipes[i]!.getBindGroupLayout(0), entries: [
+          { binding: 0, resource: { buffer: this.camera.buffer! } },
+          { binding: kind[3], resource: { buffer: group.buffer! } },
+        ],
+      });
+    }
+    stats.marks = this.webMarks.count + scene.marks.count; stats.lines = scene.lines.count / 2;
+    stats.triangles = scene.patches.count / 3; stats.letters = scene.letters.count;
+    stats.uploadMs = performance.now() - upload;
+    return true;
+  }
+
+  private note(i: number, { again }: Storage, bytes: number) {
+    this.writtenBy[i] = bytes;
+    this.againBy[i] = again;
+    return bytes;
+  }
+
+  draw(frame: FlatFrame): boolean;
+  draw(scene: FlatScene, camera: CameraState, frames: FlightFrames, force?: boolean): boolean;
+  draw(input: FlatScene | FlatFrame, camera?: CameraState, frames?: FlightFrames, force = false) {
+    if ('groups' in input && !this.prepare({ scene: input, camera: camera!, frames: frames!, force })) return false;
+    const scene = 'groups' in input ? input : input.scene;
+    const { device, stats, canvas: { width, height } } = this;
+    const submit = performance.now();
+    const encoder = device.createCommandEncoder();
+    const colour = this.passes.colourView = this.targets ? this.targets.next(width, height) : this.context.getCurrentTexture().createView();
+    this.redirected = false;
+    const time = !this.externalTiming && this.time?.available ? this.time : undefined;
+    this.encode(encoder, this.passes, scene, Infinity, time);
+    time?.resolve(encoder);
+    this.look?.encode(encoder, colour, scene, width, height, this.seen!.camera, this.seen!.frames, true);
+    this.commands[0] = encoder.finish();
+    device.queue.submit(this.commands);
+    this.look?.submitted();
+    stats.frame++;
+    time?.measure(stats.frame, this.onTime);
+    stats.submitMs = performance.now() - submit;
+    return true;
+  }
+
+  /** The draws of one frame, in order; `upTo` of them for a look, `told` hears each. */
+  private encode(encoder: GPUCommandEncoder, attach: FlatPasses, scene: FlatScene, upTo: number, time?: FlatTime, told?: (draw: Draw) => void) {
+    const passes = Math.max(1, this.webMarks.passCount);
+    time?.begin(passes);
+    let pass = attach.begin(encoder, 0, passes, time), n = 0;
+    for (let i = 0; i < kinds.length; i++) {
+      if (kinds[i]![0] === 'Marks') for (let p = 0; p < this.webMarks.passCount && n < upTo; p++) {
+        if (p) {
+          pass.end();
+          pass = attach.begin(encoder, p, passes, time);
+        }
+        this.webMarks.draw(pass, this.pipes[i]!, this.camera.buffer!, p);
+        n++;
+        told?.({ name: 'Catalogue marks ' + p, rows: this.webMarks.count });
+      }
+      const count = scene.groups[i]!.count;
+      if (!count || n >= upTo) continue;
+      pass.setPipeline(this.pipes[i]!);
+      pass.setBindGroup(0, this.groups[i]!.group!);
+      if (kinds[i]![1] === 'triangle-strip') pass.draw(4, count);
+      else pass.draw(count);
+      n++;
+      told?.({ name: kinds[i]![0], rows: count });
+    }
+    pass.end();
+  }
+
+  /** The last frame drawn again into pictures of a looker's own, up to so many draws. Nothing of the frame is written. */
+  replay(scene: FlatScene, colour: GPUTextureView, depth: GPUTextureView, upTo = Infinity) {
+    const attach = new FlatPasses(false, true);
+    attach.colourView = colour;
+    attach.depthView = depth;
+    const encoder = this.device.createCommandEncoder(), draws: Draw[] = [];
+    this.encode(encoder, attach, scene, upTo, undefined, draw => draws.push(draw));
+    const all = this.webMarks.passCount + scene.groups.filter(rows => rows.count).length;
+    if (upTo >= all && this.seen) this.look?.encode(encoder, colour, scene, this.canvas.width, this.canvas.height, this.seen.camera, this.seen.frames, false);
+    this.device.queue.submit([encoder.finish()]);
+    return draws;
+  }
+
+  get rows() { return { camera: this.camera.buffer, buffers: this.groups.map(group => group.buffer), web: this.webMarks }; }
+
+  /** What stands in the buffers of the chip, by name. */
+  *held() {
+    yield { name: 'Flat view', binding: 0, rows: this.view.rows, bytes: this.camera.buffer?.size ?? 0 };
+    for (let i = 0; i < kinds.length; i++) yield { name: kinds[i]![0], binding: kinds[i]![3], bytes: this.groups[i]!.buffer?.size ?? 0 };
+  }
+
+  destroy() {
+    this.look = undefined;
+    this.webMarks.destroy();
+    this.targets?.destroy();
+    this.context.unconfigure();
+    this.depth?.destroy();
+    this.time?.destroy();
+    this.camera.buffer?.destroy();
+    for (const group of this.groups) group.buffer?.destroy();
+  }
+}

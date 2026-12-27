@@ -1,5 +1,5 @@
-import { phase, rate, type Moment } from '../../universe/clock';
-import { JOINT_WORDS, setJoint } from '../joints';
+import { phase, rate, type Moment } from '../../universe/time/clock';
+import { JOINT_WORDS, setJoint } from '../things/joints';
 import {
   PI,
   TAU,

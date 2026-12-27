@@ -5,7 +5,7 @@
  * layout needs a new seed for its pilots, so that a reader can tell the two apart.
  */
 import { shuffled, chance } from './bits';
-import { polarEncode } from './polar';
+import { polarEncode } from './read/polar';
 
 export const TILE = 128;          // cells of the reader's grid along one tile
 export const RMIN = 10, RMAX = 50;

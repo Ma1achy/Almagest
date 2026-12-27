@@ -19,7 +19,7 @@ function reason(name: string, needs: Reason['needs']): Reason {
 }
 const best = (all: Reason[]) => all.sort((a, b) => b.all - a.all || (a.name < b.name ? -1 : 1));
 
-/** `x`, `y`: on the lattice of a face, m (kinds/planet/living/causes.ts `onFace`). */
+/** `x`, `y`: on the lattice of a face, m (kinds/planet/living/ground/causes.ts `onFace`). */
 export function whyAt(growth: Growth, face: number, x: number, y: number): Why {
   const spot = growth.spot(face, x, y), light = growth.light(face, x, y), ground = treeGround(spot);
   const near = growth.stand(face).in(x - ROUND_M, y - ROUND_M, x + ROUND_M, y + ROUND_M).map(stem => ({ stem, footM: Math.hypot(stem.x - x, stem.y - y) })).sort((a, b) => a.footM - b.footM);

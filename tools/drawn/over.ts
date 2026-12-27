@@ -4,26 +4,26 @@
  * The last `first`: opened as a drawing: the first engine's own page of the scene, at its framing.
  * `plain`: the light of the picture as it is, without the key the paints work from. `light`: the picture is the keyed light itself.
  */
-import { drawnScene } from '../../src/engine/drawn/anchors';
+import { drawnScene } from '../../src/engine/drawn/placement/anchors';
 import { drawPoints, keyedLight, penOf, type Drawings } from '../../src/engine/drawn/draw';
-import { FirstSky, type FirstSheets } from '../../src/engine/drawn/first/scene';
-import { firstDots } from '../../src/engine/drawn/first/dots';
-import { openedAs, pageAsk, pageFraming, settled } from '../../src/engine/drawn/first/page';
-import { pageCamera } from '../../src/engine/drawn/first/page-camera';
-import { PagePicture } from '../../src/engine/drawn/first/page-picture';
+import { FirstSky, type FirstSheets } from '../../src/engine/drawn/lines/galaxy/scene';
+import { firstDots } from '../../src/engine/drawn/lines/dots';
+import { openedAs, pageAsk, pageFraming, settled } from '../../src/engine/drawn/lines/page/index';
+import { pageCamera } from '../../src/engine/drawn/lines/page/camera';
+import { PagePicture } from '../../src/engine/drawn/lines/page/picture';
 import type { ObsState } from '../../src/makers/galaxy/types';
-import { eyeOf } from '../../src/engine/drawn/first/sky-marks';
-import { Hand } from '../../src/engine/drawn/grow';
+import { eyeOf } from '../../src/engine/drawn/lines/sky/marks';
+import { Hand } from '../../src/engine/drawn/placement/grow';
 import { setHand } from '../../src/engine/drawn/hand';
 import { InkPage } from '../../src/engine/drawn/page';
-import { keyed } from '../../src/engine/drawn/paint';
-import { MODES, compose, toothOf, type ModeId } from '../../src/engine/drawn/paper';
-import { DRAWN, drawnUniform } from '../../src/engine/drawn/stage';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
-import { cameraEye, defaultCamera, projectPoint3DToScreen } from '../../src/core/camera';
+import { keyed } from '../../src/engine/drawn/marks/paint';
+import { MODES, compose, toothOf, type ModeId } from '../../src/engine/drawn/marks/paper';
+import { DRAWN, drawnUniform } from '../../src/engine/drawn/paint/stage';
+import { generateProceduralSplats } from '../../src/makers/galaxy/presets/procedural/index';
+import { cameraEye, defaultCamera, projectPoint3DToScreen } from '../../src/core/camera/state';
 import { findScenario } from '../../src/makers/galaxy/presets';
 import { ensureParamDefaults } from '../../src/session/defaults';
-import { recalled } from '../../src/engine/drawn/first/whole/kept';
+import { recalled } from '../../src/engine/drawn/sheets/kept';
 import { existsSync, readFileSync } from 'node:fs';
 import { readPng, sheet, writePng } from './files';
 

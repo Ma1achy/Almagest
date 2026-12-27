@@ -1,22 +1,22 @@
 /**
- * A body of a star system's record as a living planet, and what follows from that alone: whether leaves grow on its ground and whether it is drawn as such. Numbers only, no ground, no map and no shader: the picture (engine/body/system.ts)
- * and the search (universe/lives.ts) both ask here.
+ * A body of a star system's record as a living planet, and what follows from that alone: whether leaves grow on its ground and whether it is drawn as such. Numbers only, no ground, no map and no shader: the picture (engine/worlds/system/index.ts)
+ * and the search (universe/catalogue/lives.ts) both ask here.
  */
 import { skyOf } from '../../../makers/land/climate';
-import { LEAF_OXYGEN } from '../../../universe/systems/oxygen';
+import { LEAF_OXYGEN } from '../../../universe/systems/air/oxygen';
 import { draw } from '../../../core/chain';
 import type { Magnet } from '../../aurora/field';
 import { AU, luminosity, starsUnder, worldSeed, type Body, type StarSystem } from '../../../universe/systems/record';
-import { crustCause } from './crust';
+import { crustCause } from './ground/crust';
 import { level, levelAt } from './globe';
 import { fromBody, wet, type Past, type Planet } from './record';
-import { grows } from './relief';
+import { grows } from './ground/relief';
 
 export const OLD_LANDS: ReadonlySet<string> = new Set(['594 E2', '498 A1']);
 
 /** Seed of its ground. */
 export const landSeed = (s: StarSystem, b: Body): number => b.land ?? 1 + Math.floor(draw(worldSeed(s, b), 'world.land') * 65535);
-/** Leaves cover its ground: there is a sea, and the oxygen in its air that they made (kinds/planet/living/relief.ts paints them by the same). */
+/** Leaves cover its ground: there is a sea, and the oxygen in its air that they made (kinds/planet/living/ground/relief.ts paints them by the same). */
 export const hasPlants = (p: Planet): boolean => wet(p) && (p.gases.o2 ?? 0) > LEAF_OXYGEN;
 /** 'may': only its slow map can tell. */
 export type Stands = boolean | 'may';

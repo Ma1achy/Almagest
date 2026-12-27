@@ -1,6 +1,6 @@
 import { failed, succeeded, unhandled, type Result } from '../../core/result';
-import type { V3 } from '../../core/sunlight';
-import { moment, seconds, steps, type Moment } from '../../universe/clock';
+import type { V3 } from '../../core/light/sunlight';
+import { moment, seconds, steps, type Moment } from '../../universe/time/clock';
 import { AU, bodyOf, type StarSystem } from '../../universe/systems/record';
 import {
   airLossToWind,

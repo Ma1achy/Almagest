@@ -1,19 +1,19 @@
 /**
  * Trees and bushes that no list holds: a whole record of a species, drawn from its address. World -> lineage -> species: a world has a handful of lineages, each with a leaf, a habit and a bark of
  * its own; a lineage has spread over the climates and has a kind in many of them, which is still of its family but as large, thick, toothed or thorny as that climate makes it. What climate makes of
- * a tree is the old rule (makers/flora/old/invent.ts); what the family makes of it is here. The 84 known kinds are points in the same space and are not touched.
+ * a tree is the old rule (makers/flora/growth/invent.ts); what the family makes of it is here. The 84 known kinds are points in the same space and are not touched.
  *
  * The name of a species is its address, so that any worker and any later visit makes the same one from the name alone, and nobody has to send a record.
  */
 import { byName, childOf, draw } from '../../../core/chain';
-import type { Pigment } from '../../../core/pigment';
+import type { Pigment } from '../../../core/light/pigment';
 import { type Past, leafOf } from '../../../kinds/planet/living/record';
 import { type V3, clamp, mix, smooth } from '../kit';
-import type { LeafSpec, Outline } from '../old/leaf';
-import type { Species } from '../old/grow';
-import { from } from '../old/flora';
-import { invent } from '../old/invent';
-import { BUSHES, SPECIES } from '../old/species';
+import type { LeafSpec, Outline } from '../growth/leaf';
+import type { Species } from '../growth/grow';
+import { from } from '../growth/flora';
+import { invent } from '../growth/invent';
+import { BUSHES, SPECIES } from '../growth/species';
 
 /** The same on all of a world: its seed in the chain, its star, K, light over the Earth's, pull and air over the Earth's. Rounded, for they stand in names. */
 export interface Home { world: number; star: number; light: number; g: number; air: number }

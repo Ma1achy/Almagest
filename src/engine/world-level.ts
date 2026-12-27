@@ -1,7 +1,7 @@
-import type { CameraState, FlightFrames } from '../core/camera';
-import type { FramePosition, Vec3 } from '../core/frames';
-import type { Moment } from '../universe/clock';
-import type { FlatScene, FlatSpace } from './flat-scene';
+import type { CameraState, FlightFrames } from '../core/camera/state';
+import type { FramePosition, Vec3 } from '../core/camera/frames';
+import type { Moment } from '../universe/time/clock';
+import type { FlatScene, FlatSpace } from './debug-picture/scene';
 
 export interface View {
   address: string;

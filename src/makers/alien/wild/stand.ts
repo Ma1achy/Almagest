@@ -1,6 +1,6 @@
 /** Where the single plants of a wild land stand on the lattice of a world's causes: the same whoever asks, for whatever box. */
 import { draw, inCell } from '../../../core/chain';
-import type { Causes, Here } from '../../../kinds/planet/living/causes';
+import type { Causes, Here } from '../../../kinds/planet/living/ground/causes';
 import { mix } from '../../land/noise';
 import { type Land, type Sort, clump, holdsAt, taken } from './claim';
 

@@ -1,8 +1,8 @@
 // How bodies of rock are coloured: the shared rock routine, asked with the piece that was hit, and what the place adds to it.
-import { BD, bed, bit, f3, hash, mix, n2, n3, sat, smooth } from '../land-kinds/lib.ts';
-import { type Rock, ROCK, lichen, rock } from '../land-kinds/matter.ts';
-import { blend } from '../land-kinds/light.ts';
-import { type Out, type Site, over } from '../land-kinds/tiles.ts';
+import { BD, bed, bit, f3, hash, mix, n2, n3, sat, smooth } from '../patterns/lib.ts';
+import { type Rock, ROCK, lichen, rock } from '../patterns/matter.ts';
+import { blend } from '../patterns/light.ts';
+import { type Out, type Site, over } from '../patterns/tiles.ts';
 import { HIT } from './blocks.ts'; import { PILLAR } from './columns.ts'; import { STONE } from './boulders.ts';
 const P = { id: 0, edge: 9, hard: 0.5, bed: 0, age: 0.5 };
 /** Skin of a jointed or bedded body at the point just asked. */

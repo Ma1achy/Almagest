@@ -1,12 +1,12 @@
-import type { Moment } from '../../universe/clock';
+import type { Moment } from '../../universe/time/clock';
 import { stream } from '../../core/stream';
 import { failed, succeeded, type Result } from '../../core/result';
-import { bandAt, bandsOf, type Bands8 } from './bands';
+import { bandAt, bandsOf, type Bands8 } from './wave/bands';
 import type { Numbers } from './making';
-import { addNoise, shareOfPower } from './noise';
+import { addNoise, shareOfPower } from './wave/noise';
 import type { Heard, NoStuff } from './render';
 import type { NoSuchCause, OutsideRange, SoundRecord } from './records/form';
-import { spectrumOf } from './spectrum';
+import { spectrumOf } from './wave/spectrum';
 import { sampleAt, wandering, WANDER_SQUARE } from './time';
 
 export interface Member { readonly record: SoundRecord; readonly count: number; readonly causes?: Numbers }

@@ -1,6 +1,6 @@
 import { ASTROPHAGE_CELL, DRIVE_GRIP, PHYSICS, coatMassKg, crossingFlight, planckRadiance } from './constants';
 import { clampRange, smoothStep } from './random';
-import type { Vec3 } from './surface-noise';
+import type { Vec3 } from './growth/surface-noise';
 
 export interface NumberRange { readonly min: number; readonly max: number; readonly unit: string }
 export interface Measured<K extends string = string> { readonly id: string; readonly name: string; readonly credit: string; readonly numbers: Readonly<Record<K, number>> }

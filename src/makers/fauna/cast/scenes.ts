@@ -2,12 +2,12 @@
 import { onSite, type KindScene } from '../../../engine/scene';
 import { animalAt, after, sizeTurn, type Animal, type Part } from '../kind';
 import { BRED, BRED_VIEWS } from './bred';
-import { CAST_PLACES as AGES } from '../../flora/old/elsewhere';
+import { CAST_PLACES as AGES } from '../../flora/forest/elsewhere';
 import { CAUSED, CausedPlace } from '../../flora/sites/caused';
 import type { Quat } from '../../../engine/kind';
 import type { V3 } from '../plans/kit';
 import type { Being } from '../plans/words';
-import { bodiesOf, bredKey, linesOf } from './cast';
+import { bodiesOf, bredKey, linesOf } from './index';
 import { heightAt, placeOf } from './land';
 import { CASTS } from './casts';
 import { SIZES, VIEWS } from './sizes';

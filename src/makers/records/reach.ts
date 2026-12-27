@@ -1,8 +1,8 @@
 import { childOf, draw } from '../../core/chain';
 import { formSystem } from '../../universe/systems/make';
 import { bodyOf, gravity, stars, luminosity, starsUnder, type Body, type StarSystem } from '../../universe/systems/record';
-import type { Bases } from './bases';
-import { fits } from './fits';
+import type { Bases } from './design/bases';
+import { fits } from './design/fits';
 import type { Place } from './form';
 
 const UNIVERSE = 20261226;

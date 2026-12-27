@@ -1,16 +1,16 @@
-import { layerFields } from './field-layers';
-import { finestLevel } from '../core/cube';
+import { layerFields } from './field/world/layers';
+import { finestLevel } from '../core/math/cube';
 import { type Field, type FieldValue } from './field';
-import { type FieldPoint, type FieldSite, type FieldHost, fieldSite } from './field-site';
+import { type FieldPoint, type FieldSite, type FieldHost, fieldSite } from './field/site';
 import { broken } from '../core/result';
 import { withPlugged } from '../session/plug/fields';
-import { universeFields } from './field-universe';
-import { galaxyFields } from './field-galaxy';
-import { nebulaFields } from './field-nebula';
-import { starFields } from './field-star';
-import { planetFields } from './field-planet';
-import { groundFields } from './field-ground';
-import { thingFields } from './field-things';
+import { universeFields } from './field/space/universe';
+import { galaxyFields } from './field/space/galaxy';
+import { nebulaFields } from './field/space/nebula';
+import { starFields } from './field/space/star';
+import { planetFields } from './field/world/planet';
+import { groundFields } from './field/world/ground';
+import { thingFields } from './field/world/things';
 
 const registered = await withPlugged([
   ...universeFields, ...galaxyFields, ...nebulaFields, ...starFields, ...planetFields, ...layerFields, ...groundFields, ...thingFields,

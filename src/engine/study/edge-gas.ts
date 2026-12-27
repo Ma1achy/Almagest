@@ -2,7 +2,7 @@
  * A cloud's edge lit by a hot star: tools/objects/molecules/scene.py with the rules of chem.py, line by line. The volume is a stack of planes through or
  * beside the star; star columns are followed inside each plane. The gas light is read from tables of the exact solvers (edge.json, written by tools/study/edge.py).
  */
-import data from './edge.json';
+import data from './edge/map.json';
 
 const PC = 3.0857e18, Q0 = 10 ** 49.1, G_1PC = 2.6e3, CAB = 1.6e-4, OAB = 3.2e-4, AV_H = 1 / 1.87e21, C = 2.99792458e10, R_H2 = 3e-17, D0 = 3.4e-11, PUMP = 9;
 export const WIDTH_PC = 2.4, DEPTH_PC = 1.1, EDGE_LINES = 11, EDGE_RADIO = 6;

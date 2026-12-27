@@ -1,5 +1,5 @@
 import type { Recipe } from '../../makers/records/form';
-import type { Moment } from '../../universe/clock';
+import type { Moment } from '../../universe/time/clock';
 import {
   evaluateWorkLifecycleAt,
   sumWorkParts,

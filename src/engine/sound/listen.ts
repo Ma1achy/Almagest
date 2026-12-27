@@ -1,11 +1,11 @@
 import { failed, succeeded, type Result } from '../../core/result';
-import { moment, SECOND, steps, type Moment } from '../../universe/clock';
+import { moment, SECOND, steps, type Moment } from '../../universe/time/clock';
 import { stripOf, stripsFor, type Emit } from './emit';
-import type { Decibels, Hertz, OutputMode, Seconds, SoundScene } from './faces';
+import type { Decibels, Hertz, OutputMode, Seconds, SoundScene } from './room/faces';
 import type { SoundFault } from './hear';
-import { applyPackedScene, makeMixer, mixBlock, resetMixer, setMixerClock, setMixerExposure } from './mixer.hot';
-import { packSoundScene, Rows, splitMoment, type MixControls } from './protocol';
-import { layStrip } from './strips.hot';
+import { applyPackedScene, makeMixer, mixBlock, resetMixer, setMixerClock, setMixerExposure } from './mix/mixer.hot';
+import { packSoundScene, Rows, splitMoment, type MixControls } from './mix/protocol';
+import { layStrip } from './mix/strips.hot';
 
 export interface Listening {
   readonly start: Moment;

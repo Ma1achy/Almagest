@@ -1,6 +1,6 @@
-import { PC_PER_KM } from '../core/frames';
-import { C } from '../universe/cosmology';
-import { YEAR_S } from '../universe/clock';
+import { PC_PER_KM } from '../core/camera/frames';
+import { C } from '../universe/time/cosmology';
+import { YEAR_S } from '../universe/time/clock';
 import type { View } from '../universe/sky';
 
 export const metresPerMpc = 1e9 / PC_PER_KM;

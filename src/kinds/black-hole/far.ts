@@ -2,8 +2,8 @@
  * The light of a whole disc, without a job: how much sky each temperature covers as seen, by angle and feeding rate, and the Planck law. All temperatures of a
  * thin disc go as (feeding rate / mass)^1/4, so one table serves every mass and every band. For the usual disc, hole without spin.
  */
-import { radiance } from '../../core/planck';
-import type { Bands } from '../../core/bands';
+import { radiance } from '../../core/light/planck';
+import type { Bands } from '../../core/light/bands';
 import type { HoleDisc } from './index';
 import { LOW, TABLE } from '../../generated/hole-far-table';
 

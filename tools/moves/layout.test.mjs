@@ -1,7 +1,8 @@
 import { afterEach, expect, it } from 'vitest';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { crateOf } from './crates.mjs';
 import { layout } from './layout.mjs';
 
 let root;
@@ -135,17 +136,17 @@ it('resolves a sibling file with the same stem as the destination folder', () =>
 
 it('keeps checks and embedded programs pointed at the files they name', () => {
   plant([
-    ['src/app/bare-title.ts', 'src/app/title.ts'],
+    ['src/app/bare-note.ts', 'src/app/title.ts'],
     ['src/core/view.ts', 'src/core/eye/view.ts'],
-    ['src/app/bare.ts', 'src/app/main.ts'],
-    ['src/engine/shaders/flat.wgsl', 'src/engine/flat/pass.wgsl'],
+    ['src/app/bare-demo.ts', 'src/app/main.ts'],
+    ['src/engine/shaders/pins.wgsl', 'src/engine/flat/pass.wgsl'],
     ['src/engine/shaders/marks.wgsl', 'src/engine/marks/draw.wgsl'],
   ], {
-    'src/app/bare-title.ts': '', 'src/app/bare.ts': '', 'src/core/view.ts': '',
-    'src/engine/shaders/flat.wgsl': '', 'src/engine/shaders/marks.wgsl': '',
-    'tools/embed.mjs': "bundle(\"import './src/app/bare.ts'\"); const title = /src\\/app\\/bare-title\\.ts$/; const ok = /^src\\/engine\\/shaders\\/(flat|marks)\\.wgsl$/;",
-    'tests/test.ts': "const file = join(root, 'src', 'app', 'bare.ts'); const pair = ['src/app/bare.ts', \"import '../core/view'\"];",
-    'tools/read.py': "open('../src/app/bare.ts')",
+    'src/app/bare-note.ts': '', 'src/app/bare-demo.ts': '', 'src/core/view.ts': '',
+    'src/engine/shaders/pins.wgsl': '', 'src/engine/shaders/marks.wgsl': '',
+    'tools/embed.mjs': "bundle(\"import './src/app/bare-demo.ts'\"); const title = /src\\/app\\/bare-note\\.ts$/; const ok = /^src\\/engine\\/shaders\\/(pins|marks)\\.wgsl$/;",
+    'tests/test.ts': "const file = join(root, 'src', 'app', 'bare-demo.ts'); const pair = ['src/app/bare-demo.ts', \"import '../core/view'\"];",
+    'tools/read.py': "open('../src/app/bare-demo.ts')",
   });
   expect(layout(root, true).ok).toBe(true);
   const embedded = read('tools/embed.mjs');
@@ -220,11 +221,11 @@ it('keeps the order of composed shader names and updates the host template', () 
 });
 
 it('preserves full and short allowances, and the files covered by stage rules', () => {
-  plant([['src/app/bare-fly.ts', 'src/app/flight/fly.ts'], ['src/session/star-system.ts', 'src/session/stars/system.ts']], {
-    'src/app/bare-fly.ts': '', 'src/app/boot.ts': '', 'src/session/star-system.ts': '',
-    'tools/slop.json': '{"src/app/bare-fly.ts":{"unsafe-type":1},"session/star-system.ts":{"repeated":2}}',
+  plant([['src/app/bare-fly.ts', 'src/app/flight/fly.ts'], ['src/session/sample-system.ts', 'src/session/stars/system.ts']], {
+    'src/app/bare-fly.ts': '', 'src/app/boot.ts': '', 'src/session/sample-system.ts': '',
+    'tools/slop.json': '{"src/app/bare-fly.ts":{"unsafe-type":1},"session/sample-system.ts":{"repeated":2}}',
     'docs/gpu-work.json': '[{"file":"src/app/bare-fly.ts"}]',
-    'tools/rules.mjs': 'const NEW = /^src\\/app\\/bare[\\w.-]*\\.ts$/;\nconst STAGE = { has: file => /^src\\/session\\/star-system\\.ts$/.test(file) };',
+    'tools/rules.mjs': 'const NEW = /^src\\/app\\/bare[\\w.-]*\\.ts$/;\nconst STAGE = { has: file => /^src\\/session\\/sample-system\\.ts$/.test(file) };',
   });
   expect(layout(root, true).ok).toBe(true);
   expect(JSON.parse(read('tools/slop.json'))).toEqual({ 'src/app/flight/fly.ts': { 'unsafe-type': 1 }, 'stars/system.ts': { repeated: 2 } });
@@ -233,5 +234,92 @@ it('preserves full and short allowances, and the files covered by stage rules', 
   expect(current.test('src/app/flight/fly.ts')).toBe(true);
   expect(current.test('src/app/boot.ts')).toBe(false);
   expect(stage.test('src/session/stars/system.ts')).toBe(true);
+});
+
+const literalNames = new Set([
+  ...['first-light-pass.ts', 'first-light.wgsl'].map(name => join('src/kinds/early/background', name)),
+  join('src/makers/light/adapters/sky', 'first-light.ts'),
+]);
+const fixedNames = new Set([
+  'src/kinds/template/template.wgsl', 'src/engine/matter/matter.wgsl',
+  'src/kinds/aurora/aurora.wasm', 'src/kinds/early/early.wasm', 'src/kinds/weather/weather.wasm',
+  'src/makers/fauna/small/small.wasm', 'src/makers/ground/ground.wasm', 'src/makers/made/made.wasm',
+  ...['crags', 'faults', 'geology'].map(name => `src/makers/land/${name}/${name}.wasm`),
+]);
+
+const pending = new Map([
+  ['src/engine', new Set('choice.ts crew.ts debug-views.ts galaxy-work.ts hosts.ts jobs.ts kind.ts kind.wgsl level-stars.ts level-system.ts level-web.ts link-fields.ts open-world.ts place.ts questions.ts render.ts scene.ts shader-part.ts slices.ts view-choice.ts view-forms.ts way.ts web-work.ts world-level.ts'.split(' '))],
+  ['src/session', new Set('bodies.ts catalogue-geometry.ts defaults.ts frames.ts index.ts levels.ts selection.ts skeletons.ts star.ts universe.ts until-loaded.ts world-face.ts world.ts'.split(' '))],
+  ['src/kinds/small', new Set('atoms.json branch.ts cell.ts cell.wgsl hide.ts hide.wgsl ladder.ts leaf.ts matter.ts motion.ts noise.ts numpy.ts sand.ts scene-thing.ts scene-view.ts thing.ts way.ts z.wgsl'.split(' '))],
+  ['src/kinds/planet/shaders', new Set('air-common.wgsl air-read.wgsl air-view.wgsl cloud-blend.wgsl cloud-common.wgsl cloud-light.wgsl cloud-march.wgsl cloud-resolve.wgsl common.wgsl ground-far.wgsl lava-crust.wgsl planet-frame.wgsl sea-common.wgsl sea-fft.wgsl sea-foam.wgsl sea-froth.wgsl sea-light.wgsl sea-mesh.wgsl sea-mips.wgsl sea-patch.wgsl sea-read.wgsl solid-common.wgsl solid-seen.wgsl solid-start.wgsl solid-trace.wgsl'.split(' '))],
+  ['src/session/bare', new Set('address.ts change-level.ts crew.ts galaxies.ts ground.ts look-words.ts system-charts.ts view-words.ts web-stream.ts'.split(' '))],
+]);
+const waiting = path => pending.get(dirname(path))?.has(basename(path));
+
+function layoutFaults(files, moves) {
+  const faults = [], folders = new Set(['src']), paths = files.map(file => moves.get(file) ?? file);
+  for (const [from, to] of moves) {
+    if (!['src/', 'tests/unit/'].some(root => from.startsWith(root) && to.startsWith(root)))
+      faults.push('Move only within src or tests/unit. Leave fixtures in place: ' + from);
+    if (fixedNames.has(from))
+      faults.push('Keep the exact path required by its reader or generator: ' + from);
+    if (/\/(?:plug|register-world|examples|example\.test)\.ts$/.test(from) && basename(from) !== basename(to))
+      faults.push('Keep the name used for discovery: ' + from);
+  }
+  const projected = new Set(paths);
+  for (const path of paths) {
+    if (path.startsWith('src/')) {
+      for (let d = dirname(path); !folders.has(d); d = dirname(d)) folders.add(d);
+    }
+    if (crateOf(projected, path)) continue;
+    if (!(dirname(path) === 'src/session/bare' && waiting(path)) && !literalNames.has(path) && /(^|[./_-])(bare|old|new|two|first|flat|next)(?=[./_-]|$)/.test(path))
+      faults.push('Name the subject instead of the stage: ' + path);
+    const parts = path.split('/').map(p => p.split('.')[0]);
+    if (!fixedNames.has(path) && parts.some((part, i) => i && part.split('-').includes(parts[i - 1])))
+      faults.push('Drop the repeated folder name: ' + path);
+  }
+  for (const [dir, all] of Map.groupBy(paths, dirname)) {
+    if (dir.startsWith('tests/') && !folders.has(dir.replace(/^tests\/unit/, 'src')))
+      faults.push('Mirror the source folder in tests/unit: ' + dir);
+    if (crateOf(projected, all[0])) continue;
+    if (all.length > 12 && !all.every(waiting)) faults.push('Split by subject to keep at most twelve files in ' + dir);
+    for (const [word, group] of Map.groupBy(all, path => basename(path).split(/[._-]/)[0]))
+      if (group.length >= 3 && !group.every(waiting)) faults.push('Drop the prefix and group the files under ' + join(dir, word));
+  }
+  return faults;
+}
+
+it('leaves the inside of each crate to Rust, including folders of more than twelve files', () => {
+  const files = ['src/makers/ocean/Cargo.toml', ...Array.from({ length: 13 }, (_, i) => 'src/makers/ocean/examples/test-' + i + '.rs')];
+  expect(layoutFaults(files, new Map())).toEqual([]);
+  plant([[files[1], 'src/makers/ocean/examples/case/main.rs']], Object.fromEntries(files.map(file => [file, ''])));
+  expect(layout(root, true)).toMatchObject({ ok: false, error: { kind: 'table', message: expect.stringContaining('whole crate') } });
+});
+
+it('does not let a directory waiting for its reader to change grow', () => {
+  const dir = 'src/kinds/planet/shaders';
+  const files = [...pending.get(dir), 'sea-tides.wgsl'].map(name => join(dir, name));
+  expect(layoutFaults(files, new Map())).toEqual(expect.arrayContaining([
+    expect.stringContaining('twelve files'), expect.stringContaining('under ' + dir + '/sea'),
+  ]));
+});
+
+it('checks the table together with every file that stays put', () => {
+  const files = ['src', 'tests/unit'].flatMap(dir => readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile()).map(entry => join(entry.parentPath, entry.name)));
+  const rows = readFileSync('tools/moves/layout.tsv', 'utf8').trimEnd().split('\n').map(line => line.split('\t'));
+  expect(layoutFaults(files, new Map(rows))).toEqual([]);
+});
+
+it('catches crowded folders, misleading names, lost discovery and misplaced tests', () => {
+  const files = ['src/land/planet-land.ts', 'src/app/bare-canvas.ts', 'src/ui/map-a.ts', 'src/ui/map-b.ts', 'src/ui/map-c.ts',
+    'src/session/plug.ts', 'tests/unit/absent/example.test.ts', ...Array.from({ length: 13 }, (_, i) => `src/core/f${i}.ts`)];
+  const moves = new Map([['src/session/plug.ts', 'src/session/card.ts'], ['tests/fixtures/a.json', 'tests/unit/a.json']]);
+  moves.set('src/kinds/template/template.wgsl', 'src/kinds/template/draw.wgsl');
+  expect(layoutFaults(files, moves)).toEqual(expect.arrayContaining([
+    expect.stringContaining('repeated folder'), expect.stringContaining('stage'), expect.stringContaining('src/ui/map'),
+    expect.stringContaining('twelve files'), expect.stringContaining('discovery'), expect.stringContaining('Mirror'),
+    expect.stringContaining('fixtures'), expect.stringContaining('exact path'),
+  ]));
 });
 

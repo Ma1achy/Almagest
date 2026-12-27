@@ -1,11 +1,11 @@
 import { onSite, type KindScene } from '../../engine/scene';
 import { type Copy, type Thing, item } from '../../makers/craft/laid/kind';
-import type { Home } from '../../makers/alien/old/life-core/genome.ts';
+import type { Home } from '../../makers/alien/life-core/genome.ts';
 import { landFrom } from '../../makers/alien/wild/claim';
 import type { LandName } from '../../makers/alien/wild/needs';
 import { formOf } from '../../makers/alien/wild/form';
 
-/** Plants of one land side by side on a level site, as one world has them: the first form of each sort that is so high, and then its sister's. The land itself, on a generated world, is opened by its landing (ui/places.ts). */
+/** Plants of one land side by side on a level site, as one world has them: the first form of each sort that is so high, and then its sister's. The land itself, on a generated world, is opened by its landing (ui/place/index.ts). */
 function sheet(name: LandName, seed: number, home: Partial<Home>, lowM: number, highM: number, sun: KindScene['sun'], like?: string): KindScene<Thing, Copy> {
   const key = { name, seed, home: { seed: seed % 1e6, g: 0.8, air: 1.2, T: 8, wet: 0.7, wind: 0.3, star: 5600, light: 1, ...home } }; let made: ReturnType<typeof item>[] | undefined, wide = 0; const at = (x: number, y: number, z: number): readonly [number, number, number] => (all(), [x * wide, y * wide, z * wide]);
   const all = () => made ??= landFrom(key).sorts.flatMap((s, q) => s.g.size >= lowM && s.g.size < highM ? [{ q, size: s.g.size }] : []).map(({ q, size }, n) => { const f = formOf(key, q, n % 3), x = wide + size * 0.7; wide = x + size * 0.7; return item(n, onSite(n, [x, 0, 0], 0).place as never, { shape: f.shape, copies: [{ m: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], tint: [1, 1, 1] }] }, undefined, f.lamp ? [f.lamp] : undefined); });

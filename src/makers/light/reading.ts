@@ -1,9 +1,9 @@
 import { failed, succeeded, unhandled, type Result } from '../../core/result';
-import type { Basis } from '../../core/spectrum-domain';
+import type { Basis } from '../../core/light/spectrum-domain';
 import { bandWidthHz, type SpectralBand } from './bands';
 import { DIRECTION_CLASSES, type DirectionClass, type FamilyId, type LightFault } from './faults';
 import type { Vec3 } from './records';
-import type { Moment } from '../../universe/clock';
+import type { Moment } from '../../universe/time/clock';
 
 export interface EmissionPart {
   readonly name: string;

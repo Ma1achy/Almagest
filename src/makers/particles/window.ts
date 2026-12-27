@@ -1,6 +1,6 @@
 import { failed, succeeded, type Result } from '../../core/result';
 import { type ParticleFault } from './faults';
-import { SECOND, steps, validMoment, words, type Moment } from '../../universe/clock';
+import { SECOND, steps, validMoment, words, type Moment } from '../../universe/time/clock';
 import type { ParticleSourceRecord } from './types';
 import { validateParticleSource } from './validate';
 

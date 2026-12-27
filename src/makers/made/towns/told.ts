@@ -2,8 +2,8 @@
  * What has grown of a region (grown.ts) in few bytes, both ways by one text. Every value goes through a coder that learns, for each field of each record apart, how large its numbers are;
  * most are told as what differs from what is expected: a corner of a plot from that of the plot before it, a point of a line from the way the line runs. Lengths in millimetres.
  */
-import type { P2 } from '../old/settlements/geo.ts';
-import { area, centre } from '../old/settlements/geo.ts';
+import type { P2 } from '../settlements/land/geo.ts';
+import { area, centre } from '../settlements/land/geo.ts';
 import type { Grown } from './grown';
 
 const TOP = 2 ** 24, ONE = 4096, CLASSES = 42;

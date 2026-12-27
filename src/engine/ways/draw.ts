@@ -1,6 +1,6 @@
-import { direction } from '../../core/cube';
-import { at, convert, type Frame, type Vec3 } from '../../core/frames';
-import type { Moment } from '../../universe/clock';
+import { direction } from '../../core/math/cube';
+import { at, convert, type Frame, type Vec3 } from '../../core/camera/frames';
+import type { Moment } from '../../universe/time/clock';
 import { cellTraversalSummary, type WayMode } from '../../makers/ways/cost';
 import { wayAtMoment, type RepeatingWaySchedule } from '../../makers/ways/closed-form';
 import type { CrowdWalkerState } from '../../makers/ways/crowd';
@@ -9,8 +9,8 @@ import type { WayBodyRecord } from '../../makers/ways/record';
 import type { GrownRoad } from '../../makers/ways/roads';
 import type { FoundWay, WayKnot } from '../../makers/ways/search';
 import { WAY_TILE_SIDE, faceCellsAtLevel, type WayTile } from '../../makers/ways/tiles';
-import { flatGround } from '../flat-cells';
-import { SCREEN, Shape, type FlatPoint, type FlatScene } from '../flat-scene';
+import { flatGround } from '../debug-picture/cells';
+import { SCREEN, Shape, type FlatPoint, type FlatScene } from '../debug-picture/scene';
 
 const BLOCKED_COLOUR = 0xff4824d8;
 

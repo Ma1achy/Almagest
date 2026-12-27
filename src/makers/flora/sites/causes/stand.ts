@@ -1,10 +1,10 @@
-/** makers/made/old/living-places/stand.ts, as it was, without its survey. */
+/** makers/made/living-places/stand.ts, as it was, without its survey. */
 // A wood put together from its causes. Mothers scatter young in clumps; the larger tree takes the light and the smaller gives way as its kind bears shade; old trees fall and leave gaps
 // that fill again with light-loving kinds; what fell lies there. Every stem asks for the waterline at its own foot.
 import { hash4 } from '../../../land/noise';
 import { TAU, mix, sat, smooth } from '../../kit';
 import { TREES } from '../../trees/all';
-import type { Species } from '../../old/grow';
+import type { Species } from '../../growth/grow';
 import type { Site, Spot } from '../site';
 import type { Stem } from '../wood';
 import { type Cause, canopy, closure, dead, reach } from './cause';

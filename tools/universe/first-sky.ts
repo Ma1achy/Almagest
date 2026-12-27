@@ -1,16 +1,16 @@
-// Finds the first sky that the page ships (src/universe/first-sky.ts). PART=i/n makes one part of n and writes it beside; JOIN=n puts them together.
+// Finds the first sky that the page ships (src/universe/sky/opening.ts). PART=i/n makes one part of n and writes it beside; JOIN=n puts them together.
 //   npx esbuild tools/universe/first-sky.ts --bundle --platform=node --format=esm --loader:.txt=text --outfile=/tmp/first-sky.mjs
 import { deserialize } from 'node:v8';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { cameraFocalPx, cameraRotationMatrix, defaultCamera } from '../../src/core/camera';
+import { cameraFocalPx, cameraRotationMatrix, defaultCamera } from '../../src/core/camera/state';
 import { INITIAL_SCENARIO } from '../../src/engine/config/initial-scenario';
 import { findScenario } from '../../src/makers/galaxy/presets';
 import { openCatalogue } from '../../src/universe/catalogue';
-import { ETA_NOW } from '../../src/universe/cosmology';
-import { packSky, unpackSky, type FirstLook } from '../../src/universe/first-sky';
+import { ETA_NOW } from '../../src/universe/time/cosmology';
+import { packSky, unpackSky, type FirstLook } from '../../src/universe/sky/opening';
 import type { Cone, FarEntries, Place, Vec3 } from '../../src/universe/interface';
-import { FIELD_AXIS, FIELD_HALF_RAD, FIELD_SEARCH_R } from '../../src/universe/field-survey';
-import { HOME } from '../../src/universe/home';
+import { FIELD_AXIS, FIELD_HALF_RAD, FIELD_SEARCH_R } from '../../src/universe/address/field-survey';
+import { HOME } from '../../src/universe/address/home';
 
 const OUT = process.env.OUT ?? 'out', ALL = Number(process.env.ALL ?? 14), AHEAD = Number(process.env.AHEAD ?? 25);
 // The page's opening view, in the axes of the universe (a guest's own are those), with the room the session asks for beyond the corners.

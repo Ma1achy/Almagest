@@ -2,12 +2,12 @@
  * A ship for people between two worlds, some thirty years from now: a reactor that heats hydrogen, tanks, goods, and cabins on turning arms. Its task decides its size (work.ts).
  * It goes round a world on an orbit (craft/orbit.ts), its arms turn by the clock and its windows are lit. The light of its drive and a point when far are still missing (../space-station/NEEDS.md).
  */
-import { craftLevels } from '../../engine/surface/craft-levels';
+import { craftLevels } from '../../engine/surface/level/craft';
 import { worldKind, type Item } from '../../engine/kind';
-import { randF32 } from '../../core/rng';
+import { randF32 } from '../../core/random/rng';
 import { PIECE_ROW, pieceValues, type Piece } from '../../makers/craft/pieces';
 import { MATTER, ROOM_K, STUFF_ROW } from '../../makers/craft/stuff';
-import { phase, rate } from '../../universe/clock';
+import { phase, rate } from '../../universe/time/clock';
 import { going } from '../../makers/craft/going';
 import { MESHES, build, parts } from './form';
 import { work, type Ship } from './work';

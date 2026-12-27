@@ -1,4 +1,4 @@
-import { diagnostics, diagnosticOptions, validateDiagnostics } from './diagnostic-options.mjs';
+import { diagnostics, diagnosticOptions, validateDiagnostics } from './inspect/diagnostic-options.mjs';
 import { plugs } from '../session/plug/for-tools.mjs';
 const all = ['twin', 'soft', 'chip', 'screen'], picture = ['soft', 'chip', 'screen'], byHand = ['soft', 'chip', 'screen'];
 const cards = plugs.flatMap(p => p.verbs ?? []), ofSystem = new Set(cards.map(v => v.name));
@@ -108,7 +108,7 @@ const actions = {
   particles: { inspect:[1,2], levels:[1,2] },
   ...each(v => v.actions && { [v.name]: v.actions }),
 };
-/** What the bare engine answers (ui/bare-agent.ts): the example it runs there and what it needs first. */
+/** What the bare engine answers (ui/agent/serve.ts): the example it runs there and what it needs first. */
 const LONGEST_IDLE_S = 600;
 export const onBare = {
   help:['help view'], open:['open'], close:['close --session NAME','an open visit'], mcp:['mcp'],
@@ -126,7 +126,7 @@ export const onBare = {
   stats:['stats before.json','a recording'], sheet:['sheet a.png --out sheet.html','saved files'], read:['read camera.widthPx'], plugs:['plugs'],
   ...each(v => ({ [v.name]: [v.example, ...v.needs ? [v.needs] : []] })),
 };
-/** Verbs the bare engine does not answer, each with why. A verb stands here or in `onBare` (tests/unit/bare-verbs.test.mjs). */
+/** Verbs the bare engine does not answer, each with why. A verb stands here or in `onBare` (tests/unit/ui/commands/verbs.test.mjs). */
 export const notOnBare = {
   proof:'Not in yet. The proof tests run separately',
   hunt:'Not in yet. The search tool is still in development',

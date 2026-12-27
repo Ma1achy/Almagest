@@ -1,6 +1,6 @@
 // Time and memory of each question on one core. Bundle with esbuild and run alone on the machine: node --expose-gc time.mjs
 import { addressRow, openCatalogue, NOW, Sky } from '../../../src/universe/catalogue';
-import { ETA_NOW } from '../../../src/universe/cosmology';
+import { ETA_NOW } from '../../../src/universe/time/cosmology';
 import type { Cone, Place, Vec3 } from '../../../src/universe/interface';
 const HOME: Place = { cell: [96, 224, 96], offset: [0, 0, 0] }, now = () => performance.now();
 const cone = (magnitude: number, deg: number, moved: Vec3 = [0, 0, 0], turned = 0): Cone => ({ etaNow: ETA_NOW, s: 1, origin: HOME, apex: { cell: HOME.cell, offset: moved }, axis: [1, 0.2 + turned, 0.1], cosHalf: Math.cos(deg / 2 * Math.PI / 180), chi: [0, 1.5e4], cut: { magnitude } });

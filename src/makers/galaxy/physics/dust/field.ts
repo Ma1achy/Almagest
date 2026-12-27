@@ -3,8 +3,8 @@
 // band at three contrasts so interpolation stays in *density* space:
 // all mips, intermediate gains and partially resolved bands have mean one.
 // Alpha carries a softened inverse field for the filamentary contribution.
-import { randF32 } from '../../../../core/rng';
-import { STREAM_PHOTO_DUST } from '../../../../core/streams';
+import { randF32 } from '../../../../core/random/rng';
+import { STREAM_PHOTO_DUST } from '../../../../core/stream/names';
 import { GAMER_DEFAULTS, GAMER_OCTAVE_RMS, gamerPhi, gamerSpectrum, gamerSum, type Drawn, type GamerParams } from './gamer';
 
 export const DUST_TILE = 64;

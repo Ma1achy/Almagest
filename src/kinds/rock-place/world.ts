@@ -1,6 +1,6 @@
-/** Ground, stones, crystals and melt of the dark world of dense air, as its makers laid them (src/makers/alien/rock-world.ts). Imagined: only on worlds whose land says so. */
+/** Ground, stones, crystals and melt of the dark world of dense air, as its makers laid them (src/makers/alien/rock-world/index.ts). Imagined: only on worlds whose land says so. */
 import { type Copy, filmBy, item, type Laid, laidKind, moving, shapesOf } from '../../makers/craft/laid/kind';
-import { madeCell } from '../../engine/made-land';
+import { madeCell } from '../../engine/things/made-land';
 import { ROUND_S, rockLamps, rockMaker, rockScene, type RockPlace } from '../../makers/alien/rock-world';
 
 export const rockLaid = (rock: RockPlace) => shapesOf({ rock }, rockScene(rock));

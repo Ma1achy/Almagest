@@ -3,9 +3,9 @@
  * 1352827d9. New here: every stroke knows how far the level may be off. What is thinner than that is left out, a round has only as many sides as it takes, and a
  * profile loses the points that nobody would miss. Metres.
  */
-import { randF32 } from '../../core/rng';
+import { randF32 } from '../../core/random/rng';
 import type { Made } from '../../engine/kind';
-import type { V3 } from '../../core/matter-types';
+import type { V3 } from '../../core/matter/types';
 import { packNormal } from '../../engine/surface/ball';
 import type { Stuff } from './stuff';
 

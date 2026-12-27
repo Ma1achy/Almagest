@@ -2,7 +2,7 @@
  * Lines of a cooling shock by its speed and by how far it has cooled: tools/shocks/shock.py's table, for the light laws here
  * and, written out as constants, for the maps (kinds/remnant/build.wgsl rb_lines).
  */
-import table from '../../makers/galaxy/physics/data/shock-lines.json';
+import table from '../../makers/galaxy/physics/data/gas/shock-lines.json';
 
 const L = table.lines, speeds = table.speedKms, dones = table.done;
 /** [N II] 6548 comes with 6584 at 1/2.96 [P]. */

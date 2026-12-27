@@ -12,10 +12,10 @@ import { vtDustField } from '../../../../engine/volume/fill-tables';
 import { sceneShear } from '../dust/scene-shear';
 import { dustField, dustPoint, type DustFieldParams, type ShearFn } from '../dust/field';
 import type { Drawn } from '../dust/gamer';
-import { GAS_TABLE } from '../dust/gas-maps';
-import type { AnalyticDiscGas } from './gas-field';
+import { GAS_TABLE } from '../dust/gas/maps';
+import type { AnalyticDiscGas } from './field';
 import { random } from './clouds';
-import { verticalAt } from './vertical';
+import { verticalAt } from './flow/vertical';
 
 type V3 = [number, number, number];
 interface Level { n: number; scatter: number; width: number; height?: number }

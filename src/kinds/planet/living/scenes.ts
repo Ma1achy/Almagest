@@ -1,15 +1,15 @@
 /** Systems of one star, one living planet and a moon, to look at. The planets are the records of record.ts; cloud/port-systems places such planets round any star. */
-import { livingSphere, twoSuns, type BodyScene } from '../../../engine/body/scene';
+import { livingSphere, twoSuns, type BodyScene } from '../../../engine/worlds/scene';
 import { PICTURED, madeStage } from '../../../makers/made/stage';
 import { workNamed, workStage } from '../../../makers/made/works/stage';
 import { LAND_VIEWS, landScene } from '../land/views';
 import { SYSTEM_LIST } from './systems';
-import { OLD_SKIES } from '../../../engine/body/skies';
+import { OLD_SKIES } from '../../../engine/worlds/light/skies';
 import { skyOver } from '../land/coast-sky';
 import { WORLDS } from './record';
 import { livingScene } from './example';
 
-/** Star systems made for a scene, by the id of their frame; what a link or a picture names comes back by it, as an old landform does (systemOf). What a visitor finds is in ui/listed.ts. */
+/** Star systems made for a scene, by the id of their frame; what a link or a picture names comes back by it, as an old landform does (systemOf). What a visitor finds is in ui/search/listed.ts. */
 export const SYSTEMS: readonly { id: string; name: string; make: () => BodyScene }[] = SYSTEM_LIST.map(s => ({
   id: s.id, name: s.name,
   make: 'sky' in s ? () => skyOver(s.sky, OLD_SKIES[s.sky]) : 'world' in s ? () => livingScene(s.world) : twoSuns,

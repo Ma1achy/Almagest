@@ -2,9 +2,9 @@
  * The universe as an infrared deep field (cloud/early-universe scenes.py, _deep): every galaxy on our past light cone inside a narrow beam along +x, 130 by 73 seconds of arc; red 4.4, green 2.0, blue 0.9 and
  * 1.15 um, equal weights per frequency. The galaxies are the engine's own (beam.ts); this file holds what the page needs of it.
  */
-import { chiAt } from '../../universe/cosmology';
+import { chiAt } from '../../universe/time/cosmology';
 import { look } from './view-blocks';
-import type { WebView } from './web-view';
+import type { WebView } from './web/view';
 
 /** Width of the field, seconds of arc, and of the old picture, points; faintest light, Lsun / Mpc^2 (5 nJy is .08); farthest redshift; Mpc in one piece of work. */
 export const DEEP = { arcsec: 130, wide: 1600, faint: .03, z: 15, piece: 96, near: 192 } as const;

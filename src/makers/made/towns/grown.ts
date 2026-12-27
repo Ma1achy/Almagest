@@ -2,16 +2,16 @@
  * A region as it had grown by its last year, told and not grown again: a thousand years take minutes, and one centimetre of ground more or less makes other streets. Kept are the ways, the
  * fields, the lots and all that was built, with their years; the land under them is solved anew from its heights (land.ts), but for its streams, which the fields follow.
  */
-import { Coast } from '../old/settlements/coast.ts';
-import { Fields, type Piece } from '../old/settlements/fields.ts';
-import { type P2, Index, box } from '../old/settlements/geo.ts';
-import { World } from '../old/settlements/history.ts';
-import { Region, type Stream } from '../old/settlements/land.ts';
-import { people } from '../old/settlements/people.ts';
-import type { Work } from '../old/settlements/plot.ts';
-import type { Place } from '../old/settlements/places.ts';
-import { type Lot, Towns } from '../old/settlements/towns.ts';
-import { Net, type Way } from '../old/settlements/ways.ts';
+import { Coast } from '../settlements/land/coast.ts';
+import { Fields, type Piece } from '../settlements/land/fields.ts';
+import { type P2, Index, box } from '../settlements/land/geo.ts';
+import { World } from '../settlements/history.ts';
+import { Region, type Stream } from '../settlements/land/index.ts';
+import { people } from '../settlements/people.ts';
+import type { Work } from '../settlements/land/plot.ts';
+import type { Place } from '../settlements/places.ts';
+import { type Lot, Towns } from '../settlements/towns.ts';
+import { Net, type Way } from '../settlements/land/ways.ts';
 
 export interface Grown {
   streams: Stream[]; ways: Way[]; works: Work[]; pieces: Piece[]; places: Place[]; /** By their numbers among the places; the first is the chief town. */ markets: number[];

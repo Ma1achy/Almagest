@@ -1,8 +1,8 @@
-import { SUN_RADIUS_M, AU_M, type BodyScene, type Sphere } from '../../../engine/body/scene';
-import { SUN_K, type OldSkyOver } from '../../../engine/body/skies';
+import { SUN_RADIUS_M, AU_M, type BodyScene, type Sphere } from '../../../engine/worlds/scene';
+import { SUN_K, type OldSkyOver } from '../../../engine/worlds/light/skies';
 import { landScene, LAND_VIEWS } from './views';
-import { unit, dot, cross } from '../../../engine/body/eclipse';
-import type { V3 } from '../../../core/sunlight';
+import { unit, dot, cross } from '../../../engine/worlds/light/eclipse';
+import type { V3 } from '../../../core/light/sunlight';
 
 // source: cloud/many-suns, tools/objects/one-world/world/shots
 const RAD = Math.PI / 180;

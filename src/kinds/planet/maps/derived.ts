@@ -1,8 +1,8 @@
 /** Maps that follow from the ground, the climate and the sky of a world by a law, with no new making: each says which numbers it is of. */
 import { exposure } from '../land/craters';
 import { add, cross, dot, scale, unit } from '../../../makers/land/noise';
-import { world } from '../land/relief';
-import type { V3 } from '../../../core/sunlight';
+import { world } from '../land/ground/relief';
+import type { V3 } from '../../../core/light/sunlight';
 import { A, REACH, eastOf, lapse, readAt } from '../living/globe';
 import { FINE } from './ground';
 import type { Known, Scale, Spot, WorldMap } from './record';

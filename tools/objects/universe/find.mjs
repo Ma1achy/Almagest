@@ -1,5 +1,5 @@
 // Finds all named scenes again after a change of the universe, writes src/universe/scenes.json and says which moved. Some four minutes, one scene after another.
-//   node tools/objects/universe/find.mjs            then set HOME in src/session/universe.ts to the galaxy it names, and raise WORLD in src/names/place.ts
+//   node tools/objects/universe/find.mjs            then set HOME in src/session/universe.ts to the galaxy it names, and raise WORLD in src/names/place/index.ts
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';

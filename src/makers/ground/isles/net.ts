@@ -1,5 +1,5 @@
 // Skin of a solid given as a function (positive inside): naive surface nets on a grid. Values are asked only where needed, so blocks far from the skin cost one question. Used for rock and for bodies.
-// makers/alien/old/alien-lands/net.ts (cloud/alien-lands acf744467), as it was.
+// makers/alien/lands/net.ts (cloud/alien-lands acf744467), as it was.
 import { Mesh, type V3, unit } from '../../flora/kit';
 export type Solid = (x: number, y: number, z: number) => number;
 export interface Net { /** Corners of the box and cell width, m. */ lo: V3; hi: V3; cell: number; /** Greatest change of f over a metre: blocks farther than this allows are skipped. */ steep?: number; /** f beyond the smooth shape: noise that a block's middle may not show. */ rough?: number; mat: number | ((p: V3, n: V3) => number); tone?: (p: V3, n: V3) => V3; open?: (p: V3, n: V3) => number; uv?: (p: V3) => [number, number]; /** This share of the blocks only: k of n. The pieces fit without a seam. */ part?: [number, number] }

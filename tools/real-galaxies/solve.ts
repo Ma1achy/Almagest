@@ -1,11 +1,11 @@
-// Re-solve the engine constants in src/makers/galaxy/real-galaxies.ts (SOLVED):
+// Re-solve the engine constants in src/makers/galaxy/catalogue/real-galaxies.ts (SOLVED):
 // the pitch request, gas fraction, star-formation activity (knots) and dust
 // scale that make the engine reproduce each galaxy's measured pitch, gas
 // mass, SFR and dust mass. Run from the root:
 //   npx vite-node tools/real-galaxies/solve.ts
 // Paste the printed table into SOLVED; real-galaxies.test.ts locks it.
 import { findScenario } from '../../src/makers/galaxy/presets';
-import { REAL_GALAXIES, HELIUM_FACTOR, withMeasuredMass } from '../../src/makers/galaxy/real-galaxies';
+import { REAL_GALAXIES, HELIUM_FACTOR, withMeasuredMass } from '../../src/makers/galaxy/catalogue/real-galaxies';
 import { params as physics } from '../../src/makers/galaxy/physics/data/params';
 import type { ProceduralGalaxyParams } from '../../src/makers/galaxy/types';
 

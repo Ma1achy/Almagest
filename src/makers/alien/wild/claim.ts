@@ -4,21 +4,21 @@
  *
  *   planet     which land, how much of the fit ground it holds, how thick it stands, the pigments its star asks for
  *   terrain    where its patches lie, and which of two sister species has a district
- *   species    a small step from the old maker's own plan (makers/alien/old/life-core/genome.ts `kin`), borne by this world's pull
+ *   species    a small step from the old maker's own plan (makers/alien/life-core/genome.ts `kin`), borne by this world's pull
  *   variation  the single plant: its own form, size, turn, lean and tint (kinds/alien-wild)
  *
  * The plans are the old makers' (lands.json, by tools/alien/lands.ts) and stay as they are there. Pure: the same seed, planet and place always give the same.
  */
 import { byName, childOf, draw } from '../../../core/chain';
-import type { Here } from '../../../kinds/planet/living/causes';
+import type { Here } from '../../../kinds/planet/living/ground/causes';
 import type { Planet } from '../../../kinds/planet/living/record';
 import { levelAt } from '../../../kinds/planet/living/globe';
 import { clamp, mix, noise, sat, smooth } from '../../land/noise';
-import { leafColour } from '../../../core/pigment';
-import { type Kin, kinOf } from '../kin';
-import { Rand } from '../old/living-ground/kit.ts';
-import { type Genome, type Home, kin, limits, pigments } from '../old/life-core/genome.ts';
-import type { Glow } from '../old/alien-lands/world.ts';
+import { leafColour } from '../../../core/light/pigment';
+import { type Kin, kinOf } from '../life/kin';
+import { Rand } from '../living-ground/kit.ts';
+import { type Genome, type Home, kin, limits, pigments } from '../life-core/genome.ts';
+import type { Glow } from '../lands/world.ts';
 import { LANDS, NEEDS, type LandName, type Needs, within } from './needs';
 import kept from './lands.json';
 
@@ -27,7 +27,7 @@ type V3 = [number, number, number];
 export interface Plan { g: Genome; n: number; patch: number; gather?: number; size?: readonly number[]; /** How much oftener small ones come than large. */ over?: number; glow?: Glow }
 interface Kept { home: Home; plans: readonly Plan[] }
 const KEPT = kept as unknown as Readonly<Record<LandName, Kept | undefined>>;
-/** The spars of SEL (makers/alien/old/alien-lands/worlds.ts): bunches in three sizes, as thick as they stood there. They are glass, no plan of a plant. */
+/** The spars of SEL (makers/alien/lands/worlds.ts): bunches in three sizes, as thick as they stood there. They are glass, no plan of a plant. */
 const SPARS: readonly Plan[] = ([[7, 1, 3.6], [2.3, 0.5, 1.5], [0.8, 0.14, 0.55]] as const).map(([d, a, b], i) => ({ g: { id: `sel-spar-${i}`, line: 'sel-spar', seed: 77 + i, kind: 'plant', size: 1 }, n: 1 / d ** 2, patch: 38, gather: 0.95, size: [a, b], over: 2.2 }));
 const SEL_HOME: Home = { seed: 77, g: 0.826, air: 1, T: 7, wet: 0.24, wind: 0.35, star: 6600, light: 1.1 };
 const keptOf = (name: LandName): Kept | undefined => name === 'sel' ? { home: SEL_HOME, plans: SPARS } : KEPT[name];
@@ -39,7 +39,7 @@ export interface Sort extends Omit<Plan, 'g'> { /** Which plan, and which sister
 export interface LandKey { name: LandName; seed: number; home: Home; /** One face always to its star. */ still?: true }
 export interface Land extends LandKey { needs: Needs; sorts: readonly Sort[]; /** Share of the ground that suits it which it holds. */ holds: number; soil: V3; kin: Kin }
 
-/** The first meridian of a world that turns one face to its star stays under it (universe/systems/orbit.ts): there the star's height is the sine of the way from it. */
+/** The first meridian of a world that turns one face to its star stays under it (universe/systems/orbits/orbit.ts): there the star's height is the sine of the way from it. */
 const OVER = [0, 0.12, 2, 3] as const;
 /** What the world is to a plant, rounded: it stands in the names of forms. */
 function homeFor(seed: number, p: Planet, star: number): Home {
@@ -90,7 +90,7 @@ export function landFrom({ name, seed, home, still }: LandKey): Land {
   };
   if (lands.size > 40) lands.clear(); lands.set(key, land); return land;
 }
-/** Steps of the two sisters from the plan: 0.12 is another plant of its kind, 0.45 another species (makers/alien/old/life-core/genome.ts). */
+/** Steps of the two sisters from the plan: 0.12 is another plant of its kind, 0.45 another species (makers/alien/life-core/genome.ts). */
 const STEP = [0.16, 0.34] as const;
 function sortOf(p: Plan, of: number, sister: 0 | 1, land: number, was: Home, home: Home, k: Kin, thick: number): Sort {
   const seed = childOf(childOf(land, 'community', sister), 'species', of), u = (use: string) => draw(seed, `wild.${use}`), many = p.n * thick * Math.exp(0.7 * (u('many') - 0.5)), patch = p.patch * Math.exp(0.6 * (u('patch') - 0.5)), wet = u('wet');
@@ -133,7 +133,7 @@ export function holdsAt(land: Land, q: number, h: Here, dir: readonly number[]):
   const side = noise(dir[0]! * f + s.of * 7.1, dir[1]! * f, dir[2]! * f, (childOf(land.seed, 'community') >>> 8) + s.of) + 0.35 * noise(dir[0]! * 9 * f, dir[1]! * 9 * f + s.of, dir[2]! * 9 * f, 5), share = smooth(-0.3, 0.3, side);
   return like * (s.sister ? share : 1 - share);
 }
-/** Whether a clump of a sort is there, 0 to 1, by the lattice's metres (makers/alien/old/wild-worlds/grow.ts `strew`). */
+/** Whether a clump of a sort is there, 0 to 1, by the lattice's metres (makers/alien/wild-worlds/grow.ts `strew`). */
 export function clump(s: Sort, x: number, y: number): number { const p = s.patch, k = (s.seed >>> 8) & 0xffff; return mix(1, smooth(-0.25, 0.45, noise(x / p + s.of * 5.1, y / p, s.of * 2.3, k) + 0.5 * noise(x / p * 2.7, y / p * 2.7, s.of, k)), s.gather ?? 0.9); }
 
 /** Colour of a plant from afar, and the ground it hides, m2 of leaves over the square of its size. */

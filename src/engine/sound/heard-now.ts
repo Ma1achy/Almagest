@@ -1,9 +1,9 @@
-import { impedance } from '../../makers/sound/medium';
-import type { OutputMode, SoundScene } from './faces';
-import { evaluateHeadDirection } from './head.hot';
-import { rmsToDb } from './limiter.hot';
-import { applyPackedScene, makeMixer } from './mixer.hot';
-import { packSoundScene, Rows, type MixControls } from './protocol';
+import { impedance } from '../../makers/sound/wave/medium';
+import type { OutputMode, SoundScene } from './room/faces';
+import { evaluateHeadDirection } from './mix/head.hot';
+import { rmsToDb } from './mix/limiter.hot';
+import { applyPackedScene, makeMixer } from './mix/mixer.hot';
+import { packSoundScene, Rows, type MixControls } from './mix/protocol';
 
 export interface HeardWay { readonly from: string; readonly law: string; readonly way: string; readonly order: number; readonly delayS: number; readonly farM: number | null; readonly leftDb: number; readonly rightDb: number; readonly rightLaterUs: number; readonly toRightDeg: number; readonly upDeg: number; readonly why: string }
 const DEGREES = 180 / Math.PI, RATE_HZ = 48000;

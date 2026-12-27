@@ -1,4 +1,4 @@
-import { C, EV, H, NU_MAX, NU_MIN, nuOfUm, umOfNu } from '../../../../core/spectrum-domain';
+import { C, EV, H, NU_MAX, NU_MIN, nuOfUm, umOfNu } from '../../../../core/light/spectrum-domain';
 import { freeFreeEmissivity } from './freefree';
 import { H21, coFrequency } from './lines';
 import { DUST_BETA } from './opacity';

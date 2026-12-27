@@ -1,6 +1,6 @@
-import type { V3 } from '../../core/sunlight';
-import { interp } from '../../core/table';
-import { phase, rate, steps, window, type Moment } from '../../universe/clock';
+import type { V3 } from '../../core/light/sunlight';
+import { interp } from '../../core/math/table';
+import { phase, rate, steps, window, type Moment } from '../../universe/time/clock';
 import { clampDepthBar, giantMeanAt, giantScaleHeightM, jetByDepth, type GiantAir } from './giant-mean';
 import {
   advectedSpherePatch,

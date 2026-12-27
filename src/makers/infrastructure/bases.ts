@@ -1,5 +1,5 @@
 import { draw } from '../../core/chain';
-import alienTechRaw from '../alien/old/alien-technology/records.json';
+import alienTechRaw from '../alien/technology/records.json';
 import baseKindsRaw from '../made/core/records/base/kinds.json';
 import craftIndexRaw from '../made/core/records/craft/index.json';
 import instrumentsIndexRaw from '../made/core/records/instruments/index.json';

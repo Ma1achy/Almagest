@@ -2,7 +2,7 @@
  * Seeing by warmth: every surface by its own heat at 10 µm (Planck's law), as a thermal camera has it. The renderer's own light in that band is read back to a temperature, and that is
  * coloured by the key of the first heat pictures (cloud/other-peoples, band.py). Colour here is a label, not light.
  */
-import { radiance } from '../../../core/planck';
+import { radiance } from '../../../core/light/planck';
 import type { ObsState } from '../../../makers/galaxy/types';
 import type { SenseObs, V3 } from './sense';
 

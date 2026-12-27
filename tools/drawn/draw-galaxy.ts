@@ -1,13 +1,13 @@
 /** Draws scene G in any mode: dots by record, knots and drawn stars for the bright, the owner's long strokes on arms and lanes. */
-import { Cells, coverOf, grown } from '../../src/engine/drawn/tone';
+import { Cells, coverOf, grown } from '../../src/engine/drawn/marks/tone';
 import { InkPage, type Sheet, type Rgb } from '../../src/engine/drawn/page';
-import { MODES, biteOf, compose, toothOf, type Mode, type Texture } from '../../src/engine/drawn/paper';
-import { name, noise1, unit } from '../../src/engine/drawn/chance';
+import { MODES, biteOf, compose, toothOf, type Mode, type Texture } from '../../src/engine/drawn/marks/paper';
+import { name, noise1, unit } from '../../src/engine/drawn/placement/chance';
 import { byHand, setHand } from '../../src/engine/drawn/hand';
-import { Hand } from '../../src/engine/drawn/grow';
-import { broad, dryFor, settle, side as sideStroke } from '../../src/engine/drawn/dry';
+import { Hand } from '../../src/engine/drawn/placement/grow';
+import { broad, dryFor, settle, side as sideStroke } from '../../src/engine/drawn/marks/dry';
 import { faint, outer } from '../../src/engine/drawn/draw';
-import { faces } from '../../src/engine/drawn/order';
+import { faces } from '../../src/engine/drawn/placement/order';
 import { existsSync, readFileSync } from 'node:fs';
 import { dustPlane, project, shown, type Eye, type Galaxy } from './galaxy';
 import { paper, sheet } from './files';

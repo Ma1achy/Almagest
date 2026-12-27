@@ -105,4 +105,4 @@ if len(sys.argv) < 2 or len(sys.argv) > 2:
     text = lambda a: base64.b64encode(np.ascontiguousarray(a, "<f4").tobytes()).decode()
     d = np.linspace(0, float(bg.chi(2600.0)), 2048)
     json.dump({"from": float(rr[0]), "step": float(rr[1] - rr[0]), "lnKappa": text(np.log(bg.NH0 * bg.x_relic(zr) * bg.SIGT * bg.MPC * (1 + zr) ** 2)),
-               "farStep": float(d[1]), "lnZ": text(np.log1p(bg.z_at_chi(d)))}, open(sys.argv[2] if len(sys.argv) > 2 else os.path.join(HERE, "../../../src/kinds/early/far.json"), "w"))
+               "farStep": float(d[1]), "lnZ": text(np.log1p(bg.z_at_chi(d)))}, open(sys.argv[2] if len(sys.argv) > 2 else os.path.join(HERE, "../../../src/kinds/early/background/far.json"), "w"))

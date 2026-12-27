@@ -5,10 +5,10 @@
  */
 import * as det from '../det';
 import { byName, childOf } from '../../core/chain';
-import type { Gone } from './remnant';
-import type { Compact } from './compact';
-import type { DiscState } from './hole';
-import type { Gassy } from './gassy';
+import type { Gone } from './stars/remnant';
+import type { Compact } from './stars/compact';
+import type { DiscState } from './stars/hole';
+import type { Gassy } from './air/gassy';
 
 export type V3 = [number, number, number];
 
@@ -19,7 +19,7 @@ export type Kind = 'star' | 'planet' | 'moon' | 'dwarf' | 'comet';
 export type Make = 'star' | 'rock' | 'cloud' | 'sea' | 'ice' | 'neptune' | 'giant' | 'soot' | 'hole';
 export interface Ring { inner: number; outer: number; /** optical depth square to the ring */ depth: number; /** share of ice in its grains */ ice: number; seed: number; /** It is one of the systems that are known, with their own edges and depths (kinds/ring/systems.ts). */ like?: 'saturn' | 'uranus' | 'neptune' | 'rock' | 'young' | 'wide' }
 export interface Body {
-  mix?: import('./layers').PlanetMix;
+  mix?: import('./air/layers').PlanetMix;
   id: string; name: string; kind: Kind; make: Make;
   /** What it goes round: a body or a pair. The first star, and members of a pair, have none. */
   about: string | null; orbit: Orbit | null;
@@ -41,7 +41,7 @@ export interface Body {
   fed?: { eddington: number; disc?: DiscState };
   /** Of a neutron star or a white dwarf (compact.ts). */
   compact?: Compact;
-  /** Of a white dwarf in a kept record: years since it threw off a shell, m s-1, and the shell's seed; else by the clock (kinds/star/nova-shell.ts). */
+  /** Of a white dwarf in a kept record: years since it threw off a shell, m s-1, and the shell's seed; else by the clock (kinds/star/corona/nova-shell.ts). */
   shell?: { years: number; speed: number; seed: number };
   /** Of a star whose look is its gas or dust (gassy.ts), and where its pattern stands in a kept record. */
   gas?: Gassy; pattern?: { seed: number; t: number };
@@ -62,7 +62,7 @@ export interface Spec { elements?: import('../elements').Inventory; seed: number
   /** Light at 0.62 um over the Sun's, for a star seen in the galaxy before one goes there. */ light?: number;
   /** The main body is a black hole, fed at this share of the Eddington limit (hole.ts). */ fed?: number; /** And its disc; thin when left out. */ disc?: DiscState;
   /** One star with this disc (young.ts), and the moment its record holds for, as the clock writes it: later the disc has turned. */ birth?: string; since?: string; /** A kept neutron star, a pair that feeds or a star of gas (compact.ts, COMPACTS; feeding.ts, PAIRS; gassy.ts, GASSY), whose record holds for `since` too. */ compact?: string }
-export interface StarSystem { discs?: Record<string, import('./birth-disc').BirthDisc>; spec: Spec; bodies: Body[]; pairs: Pair[]; belts: Belt[] }
+export interface StarSystem { discs?: Record<string, import('./orbits/birth-disc').BirthDisc>; spec: Spec; bodies: Body[]; pairs: Pair[]; belts: Belt[] }
 
 export const G = 6.6743e-11, AU = 149597870700, SUN_KG = 1.98847e30, SUN_M = 6.957e8, SUN_K = 5772, EARTH_KG = 5.9722e24, EARTH_M = 6.371e6, DAY = 86400, STEFAN = 5.670374419e-8;
 

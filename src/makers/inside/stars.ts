@@ -1,7 +1,7 @@
 import { emptyInventory, enrich, inventory, totalMass, type Inventory } from '../../universe/elements';
-import { solar } from '../../universe/solar';
+import { solar } from '../../universe/time/solar';
 import { dwarf, life } from '../../universe/systems/bodies';
-import { crustHeat } from '../../universe/systems/compact';
+import { crustHeat } from '../../universe/systems/stars/compact';
 import { G, STEFAN, SUN_K, SUN_KG, SUN_M } from '../../universe/systems/record';
 import { integrateHydrostaticGrid, shellMetricsOf } from './hydrostatic';
 import type {

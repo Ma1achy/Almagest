@@ -1,13 +1,13 @@
 /** The old pictures of giants with rings (views.py and finals.sh of cloud/ringed-giants and cloud/planet-giants) as scenes and cameras of the engine: for proofs (tools/planetary) and for pictures. */
-import { PC_PER_KM, childFrame } from '../../src/core/frames';
-import type { CameraState } from '../../src/core/camera';
-import { SUN_POSITION, MILKY_WAY_KPC_PER_UNIT, galacticDirection } from '../../src/makers/galaxy/milky-way';
-import { sceneFrame } from '../../src/universe/scene-frames';
-import { AU_M, SUN_RADIUS_M, type BodyScene, type Sphere } from '../../src/engine/body/scene';
-import type { V3 } from '../../src/core/sunlight';
+import { PC_PER_KM, childFrame } from '../../src/core/camera/frames';
+import type { CameraState } from '../../src/core/camera/state';
+import { SUN_POSITION, MILKY_WAY_KPC_PER_UNIT, galacticDirection } from '../../src/makers/galaxy/catalogue/milky-way';
+import { sceneFrame } from '../../src/universe/time/scene-frames';
+import { AU_M, SUN_RADIUS_M, type BodyScene, type Sphere } from '../../src/engine/worlds/scene';
+import type { V3 } from '../../src/core/light/sunlight';
 import { SATURN, TILTED, WARM } from '../../src/kinds/ring/tilted';
 import type { Ring } from '../../src/universe/systems/record';
-import { livingSphere } from '../../src/engine/body/scene';
+import { livingSphere } from '../../src/engine/worlds/scene';
 import { place } from '../body/poses';
 
 /** The giants that have old pictures at a camera of their own. */

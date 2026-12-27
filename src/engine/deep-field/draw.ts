@@ -1,4 +1,4 @@
-import type { V3 } from '../../core/sunlight';
+import type { V3 } from '../../core/light/sunlight';
 import { rotateZ } from '../../makers/field/harmonics';
 import {
   traceFieldLine,
@@ -8,7 +8,7 @@ import {
   type MoonCouplingInput,
 } from '../../makers/field/face';
 import type { InsideProfile, MatterKind } from '../../makers/inside/face';
-import { FlatScene, Shape, type FlatPoint } from '../flat-scene';
+import { FlatScene, Shape, type FlatPoint } from '../debug-picture/scene';
 
 // source: ABGR 32-bit packed flat colours (0xAABBGGRR) per physical interior substance
 export const MATTER_FLAT_COLOUR: Readonly<Record<MatterKind, number>> = {

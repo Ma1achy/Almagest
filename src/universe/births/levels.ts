@@ -1,8 +1,8 @@
 import { byName, draw } from '../../core/chain';
-import { phase, rate, type Moment } from '../clock';
+import { phase, rate, type Moment } from '../time/clock';
 import * as det from '../det';
 import { clamp, smooth } from '../systems/chance';
-import type { Condensate } from '../systems/condensation';
+import type { Condensate } from '../systems/orbits/condensation';
 import { AU, SUN_KG, kepler3 } from '../systems/record';
 import { midplaneTemperatureK } from './grains';
 import type {

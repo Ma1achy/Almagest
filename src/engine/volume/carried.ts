@@ -10,16 +10,16 @@
  * The reader is engine/volume/shaders/carried.wgsl.
  */
 import type { DeformationMap, MapSample } from '../../makers/galaxy/scene/deformation';
-import { KAPPA_D } from '../../makers/galaxy/physics/gas/metallicity';
+import { KAPPA_D } from '../../makers/galaxy/physics/gas/light/metallicity';
 import { atomicColumn, molecularColumn } from '../../makers/galaxy/physics/gas/profiles';
-import { radialPair } from '../../makers/galaxy/physics/gas/gas-field';
-import { SCENE_RD } from '../../core/dynamics-units';
+import { radialPair } from '../../makers/galaxy/physics/gas/field';
+import { SCENE_RD } from '../../core/math/dynamics-units';
 import type { GalaxyStructureContext } from '../../makers/galaxy/subsystems/galaxy-field';
 import { f32ToF16Bits, metaArchetype, metaComponent, SplatArchetype, SplatComponent, VolumeKind, Word } from '../../makers/galaxy/types';
 import { RADIATIVE_SPLAT_3D_FLOATS } from '../../generated/abi';
-import { randF32 } from '../../core/rng';
-import { STREAM_PHOTO_VARIATION } from '../../core/streams';
-import { vtCellSize } from '../../universe/lattice';
+import { randF32 } from '../../core/random/rng';
+import { STREAM_PHOTO_VARIATION } from '../../core/stream/names';
+import { vtCellSize } from '../../universe/web/lattice';
 import type { VtPlace } from '../../makers/galaxy/scene/placement';
 
 /** Texels of a brick a side, and with one more each way so that a filtered read stays inside. */

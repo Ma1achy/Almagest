@@ -1,17 +1,17 @@
-import { kpcPerUnit } from '../../../core/dynamics-units';
+import { kpcPerUnit } from '../../../core/math/dynamics-units';
 import { galaxyInput, USE_GAS_FIELD } from '../physics/galaxy-model';
 import { params } from '../physics/data/params';
 import { coupledDisc } from '../physics/gas/profiles';
 import { Halo, concentration, spin, spiralHaloMass, abundanceMatch } from '../physics/halo';
-import { luminosityDistanceMpc } from '../../../universe/scene-cosmology';
-import defaults from '../procedural_defaults.json';
-import { cameraEye, cameraFocalPx, type CameraState } from '../../../core/camera';
+import { luminosityDistanceMpc } from '../../../universe/time/scene-cosmology';
+import defaults from '../presets/procedural/defaults.json';
+import { cameraEye, cameraFocalPx, type CameraState } from '../../../core/camera/state';
 import { heatObs } from '../../../engine/camera/senses/heat';
-import { nightObs } from '../../../engine/camera/senses/night';
+import { nightObs } from '../../../engine/camera/senses/night/palette';
 import type { ObsState, ProceduralGalaxyParams } from '../types';
 
 export const ARCSEC_PER_RAD = 648000 / Math.PI;
-export { SCENE_RD } from '../../../core/dynamics-units';
+export { SCENE_RD } from '../../../core/math/dynamics-units';
 
 // Use the supplied dynamical scale when available. For legacy scenes infer
 // the median late-type r-band R50 (Shen et al. 2003, eq. 15, Table 1,

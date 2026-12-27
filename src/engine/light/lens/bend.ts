@@ -7,9 +7,9 @@
  *
  * Metres, kilograms, seconds, radians; the axes of whoever asks, the eye at the origin. Still masses: a lens that moves is out by about its speed over that of light.
  */
-import { C as C_KMS, type Lens as Field } from './fields';
-import { integrate } from '../../../core/quadrature';
-import type { RayTable } from './table';
+import { C as C_KMS, type Lens as Field } from './mass/fields';
+import { integrate } from '../../../core/math/quadrature';
+import type { RayTable } from './mass/table';
 
 export type V3 = [number, number, number];
 /** The most the cheap map may be out by, of a pixel. */

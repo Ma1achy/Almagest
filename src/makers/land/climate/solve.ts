@@ -1,5 +1,5 @@
 import { EARTH_GRAVITY_MS2, EARTH_OMEGA_RADS, EARTH_PRESSURE_PA, EARTH_YEAR_S, HALF_PI, PI, STEFAN_WM2K4, TAU, aboveZero, asin, clamp, cos, eastOf, exp, iceAlbedo, mix, pow, pressureOpticalScale, qsatKgM3, sat, shareBelow, sin, smooth, snowAlbedo } from './math';
-import type { V3 } from '../../../core/sunlight';
+import type { V3 } from '../../../core/light/sunlight';
 import { ClimateGrid, Tower, gridOf, towerOf } from './grid';
 import {
   airDensityKgM3,

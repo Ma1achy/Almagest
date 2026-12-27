@@ -1,6 +1,6 @@
 import { failed, succeeded, type Result } from '../../../core/result';
 import { atomicMassU, totalMass, type Inventory } from '../../../universe/elements';
-import { SOLAR } from '../../../universe/solar';
+import { SOLAR } from '../../../universe/time/solar';
 import { blendMixes, normalizeMix, type MineralMix } from './catalogue';
 
 // source: IUPAC molecular weights of rock-forming oxides and sulphide sulphur
@@ -25,7 +25,7 @@ export type NormError =
   | { readonly kind: 'invalid-melt-fraction'; readonly meltFraction: number }
   | { readonly kind: 'negative-age'; readonly ageGyr: number };
 
-// source: Asplund, Amarsi & Grevesse (2021) solar ratios in src/universe/solar.ts (K=19, Ti=22, P=15)
+// source: Asplund, Amarsi & Grevesse (2021) solar ratios in src/universe/time/solar.ts (K=19, Ti=22, P=15)
 // source: and Lodders (2003) CI chondrite Th/Ca and U/Ca mass ratios; half-lives Th-232 14.05 Gyr, U-238 4.468 Gyr.
 const SOLAR_K_PER_NA = 10 ** (SOLAR[18]! - SOLAR[10]!) * 39.098 / 22.990;
 const SOLAR_TI_PER_CA = 10 ** (SOLAR[21]! - SOLAR[19]!) * 47.867 / 40.078;

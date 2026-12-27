@@ -1,10 +1,10 @@
-"""Write the engine's table (src/makers/galaxy/physics/data/elements.json) from this folder, so both read one truth."""
+"""Write the engine's table (src/makers/galaxy/physics/data/light/elements.json) from this folder, so both read one truth."""
 import json, os
 import numpy as np
 from table import *
 from yields import *
 R = lambda x: float("%.4g" % x)
-here = os.path.dirname(os.path.abspath(__file__)); out = os.path.join(here, "../../../src/makers/galaxy/physics/data/elements.json")
+here = os.path.dirname(os.path.abspath(__file__)); out = os.path.join(here, "../../../src/makers/galaxy/physics/data/light/elements.json")
 E = [e for e in EL if e not in ("Li", "Be", "B")]
 def rows(L): return [[R(v[IDX[e]] / v.sum()) for e in E] for v in L]
 def main():

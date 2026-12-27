@@ -1,13 +1,13 @@
-import type { Heater } from '../../../core/heater';
+import type { Heater } from '../../../core/light/heater';
 /**
  * Temperature of level ground through the day, without air: sunlight taken up, heat sent out, and heat led into the ground and
  * back (one dimension, a day repeated until it settles). What a substance takes of a star's light and what it sends out both follow
  * from its one spectrum (Kirchhoff). Slopes and shadows are added where the ground is drawn.
  */
 import { atOnce } from '../../../makers/galaxy/slices';
-import type { Bands } from '../../../core/bands';
-import { radiance } from '../../../core/planck';
-import type { Sphere } from '../../../engine/body/scene';
+import type { Bands } from '../../../core/light/bands';
+import { radiance } from '../../../core/light/planck';
+import type { Sphere } from '../../../engine/worlds/scene';
 
 export const STEFAN = 5.670374e-8;
 /** Rows from pole to pole, columns round the planet from the first sun's meridian, both ends included. */

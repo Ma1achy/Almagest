@@ -1,13 +1,13 @@
-import type { CameraState } from '../core/camera';
-import { convert, PC_PER_KM, type Vec3 } from '../core/frames';
-import { cameraIn } from '../core/view-axes';
-import type { TreeCell } from '../universe/octree';
-import type { BareAnswer, BareRequest } from './bare-choice';
-import type { FlatScene } from './flat-scene';
-import { FlatStars, type FlatFirstStars } from './flat-stars';
-import { marksFor, type OpenGalaxy } from './level-galaxies';
-import { treePicture } from './volume/scene-look';
-import { treeBudget } from './volume/tree-budget';
+import type { CameraState } from '../core/camera/state';
+import { convert, PC_PER_KM, type Vec3 } from '../core/camera/frames';
+import { cameraIn } from '../core/camera/view-axes';
+import type { TreeCell } from '../universe/web/octree';
+import type { BareAnswer, BareRequest } from './choice';
+import type { FlatScene } from './debug-picture/scene';
+import { FlatStars, type FlatFirstStars } from './debug-picture/stars';
+import { marksFor, type OpenGalaxy } from './level/galaxies';
+import { treePicture } from './volume/scene/look';
+import { treeBudget } from './volume/tree/budget';
 import type { Cell, WorldLevel } from './world-level';
 
 const MARKS_PER_PX2 = 0.1;

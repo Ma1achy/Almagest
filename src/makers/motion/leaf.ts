@@ -1,4 +1,4 @@
-import { seconds, steps, type Moment } from '../../universe/clock';
+import { seconds, steps, type Moment } from '../../universe/time/clock';
 import { TAU, chance01, dcos, dexp, dsin, ease5, mix, smoothStep, vAdd, vCross, vDot, vScale, vSub, vUnit, wander1, type Vec3 } from './det';
 import type { EnvironmentSpec } from './record';
 import { windCarriedDisplacement, type WindField } from './wind';

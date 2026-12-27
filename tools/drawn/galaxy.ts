@@ -1,11 +1,11 @@
 /** Study scene G: a galaxy made by the engine's own record generator, seen by a simple camera. Fills the input contract of docs/drawn-modes.md. */
-import { defaultParams, generateProceduralSplats, PRESETS } from '../../src/makers/galaxy/procedural';
+import { defaultParams, generateProceduralSplats, PRESETS } from '../../src/makers/galaxy/presets/procedural/index';
 import { barTipRadius, evalSpiralKinematics, evalSpiralPotentialResponse, evalYoungMidplaneZ, spiralArmAngleAtR } from '../../src/makers/galaxy/subsystems/galaxy-field';
-import { youngGroups } from '../../src/makers/galaxy/physics/young-stars';
+import { youngGroups } from '../../src/makers/galaxy/physics/stars/young';
 import { Word, metaArchetype, metaComponent } from '../../src/makers/galaxy/types';
-import { name, unit } from '../../src/engine/drawn/chance';
-import { points, type Anchors, type Points } from '../../src/engine/drawn/anchors';
-import { evenOrder, reachOf, wovenOrder } from '../../src/engine/drawn/order';
+import { name, unit } from '../../src/engine/drawn/placement/chance';
+import { points, type Anchors, type Points } from '../../src/engine/drawn/placement/anchors';
+import { evenOrder, reachOf, wovenOrder } from '../../src/engine/drawn/placement/order';
 
 export interface Eye { incl: number; az: number; dist: number; focal: number; w: number; h: number; look?: [number, number, number]; roll?: number }
 export const project = (e: Eye, x: number, y: number, z: number): [number, number, number, number] => {

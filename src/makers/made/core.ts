@@ -4,7 +4,7 @@
  * Build: tools/made/build.sh.
  */
 import { wasmCore } from '../../core/wasm';
-import type { V3 } from '../../core/matter-types';
+import type { V3 } from '../../core/matter/types';
 
 /** Words of a triangle: corners 9, normals 3, sheet 6, stuff. */
 export const TRIANGLE = 19;

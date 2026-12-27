@@ -3,7 +3,7 @@
  * from the world. The plan is `bolted` of space-builders/src/scenes.rs on cloud/space-stations 1352827d9; the person outside and the line that holds them are left there.
  */
 import type { Made } from '../../engine/kind';
-import type { V3 } from '../../core/matter-types';
+import type { V3 } from '../../core/matter/types';
 import { cells, plate } from '../../makers/craft/budget';
 import { arm, box, cooler, coolerLong, dish, hull, rail, tank, visitor, wing, wingLong } from '../../makers/craft/parts';
 import { assembled, body, madeAt, type Part, type Piece } from '../../makers/craft/pieces';

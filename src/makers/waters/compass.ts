@@ -1,4 +1,4 @@
-import type { V3 } from '../../core/sunlight';
+import type { V3 } from '../../core/light/sunlight';
 import { cross } from '../land/noise';
 
 export function eastNorthAt(dir: V3): [east: V3, north: V3] {

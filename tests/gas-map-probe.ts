@@ -1,8 +1,8 @@
-import { PRESETS } from '../src/makers/galaxy/galaxy-presets';
+import { PRESETS } from '../src/makers/galaxy/presets/galaxies';
 import { findScenario } from '../src/makers/galaxy/presets';
 import { buildGalaxyStructureContext } from '../src/makers/galaxy/subsystems/galaxy-field';
-import { buildGasMaps } from '../src/makers/galaxy/physics/dust/gas-maps';
-import { createGasMapProducer } from '../src/makers/galaxy/physics/dust/gas-compute';
+import { buildGasMaps } from '../src/makers/galaxy/physics/dust/gas/maps';
+import { createGasMapProducer } from '../src/makers/galaxy/physics/dust/gas/compute';
 
 // Relative L1 error separately for every channel. H-alpha alone would
 // otherwise dominate the auxiliary plane by ~40 orders of magnitude.

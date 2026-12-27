@@ -2,7 +2,7 @@ export * from './bands';
 export * from './energy';
 export * from './face';
 export * from './faults';
-export * from './feeds';
+export * from './adapters/feeds';
 export * from './inspect';
 export * from './levels';
 export * from './material-law';

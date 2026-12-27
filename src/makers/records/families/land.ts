@@ -1,7 +1,7 @@
-import { HOMES } from '../../alien/homes';
-import { boils, climate, unfit, type World } from '../../alien/old/alien-lands/world';
-import { kinds } from '../../alien/old/alien-lands/sow';
-import type { Genome } from '../../alien/old/life-core/genome';
+import { HOMES } from '../../alien/places/homes';
+import { boils, climate, unfit, type World } from '../../alien/lands/world';
+import { kinds } from '../../alien/lands/sow';
+import type { Genome } from '../../alien/life-core/genome';
 import { HOLDS, type Family } from '../family';
 import type { Handles, NumberHandle, Path } from '../form';
 import { numberAt } from '../places';

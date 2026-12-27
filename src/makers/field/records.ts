@@ -1,6 +1,6 @@
-import type { StarField } from './star-law';
-import type { V3 } from '../../core/sunlight';
-import type { Moment } from '../../universe/clock';
+import type { StarField } from './star/law';
+import type { V3 } from '../../core/light/sunlight';
+import type { Moment } from '../../universe/time/clock';
 import type { InsideFault, InsideProfile } from '../inside/records';
 
 export type FieldFault =

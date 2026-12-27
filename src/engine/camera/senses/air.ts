@@ -1,5 +1,5 @@
-// Dense carbon dioxide as air: shared physical law in engine/sound/dense-co2.ts, with vertical column, convection and grain settling.
-import { ATM, carriesM as carries, denseCo2 as air, denseCo2Loss as loss, density, type DenseAir as Air } from '../../sound/dense-co2';
+// Dense carbon dioxide as air: shared physical law in engine/sound/medium/dense-co2.ts, with vertical column, convection and grain settling.
+import { ATM, carriesM as carries, denseCo2 as air, denseCo2Loss as loss, density, type DenseAir as Air } from '../../sound/medium/dense-co2';
 export { ATM, type Air, air, carries, density, loss };
 
 /** Air at depths below the plain, equal warmth throughout. */

@@ -3,18 +3,18 @@
 import { type V3, NOISE_G2, Rand, cell, cells, clamp, cross, dot, fbm, hash4, len, lost, mad, mix, ng, noise, sat, scale, shown, sector, smooth, su, sub, sv, unit } from './core.ts';
 import { type Crater, type Ground, basins, exposure, gather, lostCraterSlope, secondaries, stamp } from './craters.ts';
 import { Rivers, toSegment, type Node } from './network.ts';
-import { type Ground as MapGround, ground } from '../planet-land/sample.ts';
-import { Land } from '../planet-land/land.ts';
-import { earthSource } from '../planet-land/sources.ts';
+import { type Ground as MapGround, ground } from '../relief/sample.ts';
+import { Land } from '../relief/surface.ts';
+import { earthSource } from '../relief/sources.ts';
 import { windEast } from './climate.ts';
-import { gullies, lostSlope } from '../planet-land/detail.ts';
-import { COVER, lattice, stands } from '../planet-land/rocks.ts';
-import { sand as SAND, sea as sandSea } from '../planet-land/sand.ts';
-import { type Cone, coneShare, hull, volcanoes, yardangs } from '../planet-land/forms.ts';
-import { cell2, cells2, crust, plain } from '../planet-land/lavafield.ts';
+import { gullies, lostSlope } from '../relief/detail.ts';
+import { COVER, lattice, stands } from '../relief/detail/rocks.ts';
+import { sand as SAND, sea as sandSea } from '../relief/detail/sand.ts';
+import { type Cone, coneShare, hull, volcanoes, yardangs } from '../relief/forms.ts';
+import { cell2, cells2, crust, plain } from '../relief/detail/lavafield.ts';
 import { type Floor, floorAt, top as FLOOR } from '../terrain/floor.ts';
 import { flat } from '../terrain/noise.ts';
-import { bedAt, column, fold } from '../planet-land/beds.ts';
+import { bedAt, column, fold } from '../relief/beds.ts';
 import { F, FIELDS, type World, macro, prepare, relief } from './worlds.ts';
 
 /** Channels of a page texel beside the height. */
@@ -276,7 +276,7 @@ downwind(d, w.R, 1); let drift = 0, bare = 0, body = 0; const X = wind.x, Y = wi
         const pool = has * smooth(1.03, 0.97, ld);
         const fv = shown(6e4, texel), flow = fv * noise(p[0] / 6e4, p[1] / 6e4, p[2] / 6e4, s + 80), lobe = noise(p[0] / 2100 + flow, p[1] / 2100, p[2] / 2100, s + 81);
         h += (1 - melt) * (ridges(p, 26000, 420 * rel, 0.85, texel, s + 100, 50) + fbm(p, 30, 0.22, 0.8, texel, s + 130, 0.01) + 6 * smooth(0, 0.35, lobe) * shown(700, texel));
-        // cold crust close up (makers/land/planet-land/lavafield.ts)
+        // cold crust close up (makers/land/relief/detail/lavafield.ts)
         let rubble = 0; if (melt < 0.99) { const f = sector(d), X = su * w.R, Y = sv * w.R; void f; plain(X, Y, texel, s + 185); const on = 1 - melt; h += on * crust.h; lost.v += on * crust.lost; rubble = on * (crust.block + 0.3 * crust.slab + 0.012); c[C.tint] = on * (crust.tone + 0.2 * crust.ropy - 0.15 * crust.block); c[C.damp] = on * crust.crack; }
         if (has > 0) { h += has * (1 - melt) * (ld < 1.03 ? 0 : 160 * ld ** -2.2 * smooth(6, 2, ld)); h = mix(h, m[F.h]! - 240, pool); melt = Math.max(melt, pool); }
         // crust in plates of three sizes; walls between plates are where the melt shows
@@ -308,7 +308,7 @@ downwind(d, w.R, 1); let drift = 0, bare = 0, body = 0; const X = wind.x, Y = wi
         if (q > R2 * R2) continue;
         if (!stands(w.kind, b, stone)) continue;
         const f = 1 / b.r, X = dx * f, Y = dy * f, Z = dz * f, r = new Rand(b.id), ax = r.dir(), lng = 0.55 + 0.4 * r.u(), k0 = X * ax[0] + Y * ax[1] + Z * ax[2], wob = shown(b.r * 1.1, texel) * 0.13 * noise(X * 1.6, Y * 1.6, Z * 1.6, b.id), t = Math.sqrt(Math.max(0, q * f * f + (1 / (lng * lng) - 1) * (q * f * f - k0 * k0))) * (1 + wob);
-        if (t < 1.75) bank = Math.max(bank, 0.16 * b.h * smooth(1.75, 0.9, t)); if (t >= 1.02) continue; const far = 1 - smooth(3.5, 6.5, 2 * b.r / texel); if (far <= 0) continue;      // nearer, the stone is a solid (makers/land/planet-land/rocks.ts)
+        if (t < 1.75) bank = Math.max(bank, 0.16 * b.h * smooth(1.75, 0.9, t)); if (t >= 1.02) continue; const far = 1 - smooth(3.5, 6.5, 2 * b.r / texel); if (far <= 0) continue;      // nearer, the stone is a solid (makers/land/relief/detail/rocks.ts)
         // smooth least of a dome and four to seven faces
         const K = 11; let e = Math.exp(-K * Math.max(0, 1 - t ** 5) ** 0.45); const faces = 4 + (b.id & 3), worn = 0.7 + 0.25 * r.u();
         for (let i = 0; i < faces; i++) { const v = r.dir(), steep = 0.25 + 1.15 * r.u() ** 1.5; e += Math.exp(-K * (worn + 0.25 * r.u() + steep * (0.22 - (X * v[0] + Y * v[1] + Z * v[2])))); }

@@ -1,4 +1,4 @@
-import { SECOND, phase, rate, window, type Moment } from '../../universe/clock';
+import { SECOND, phase, rate, window, type Moment } from '../../universe/time/clock';
 import {
   PI,
   TAU,

@@ -1,5 +1,5 @@
 // The printed dot code: seven rows of dots between two square targets, like the code on the edge of a film.
-// It holds the first layer of the record of a place (names/place.ts) with a CRC-32C and 24 check bytes, so 12 of its 89 (113) bytes may be wrong.
+// It holds the first layer of the record of a place (names/place/index.ts) with a CRC-32C and 24 check bytes, so 12 of its 89 (113) bytes may be wrong.
 //
 //   7 modules target, 1 empty, 102 or 130 columns of data, 1 empty, 7 modules target; one module empty all round
 //   bits run down each column, first column first; the last 2 (6) places alternate and carry nothing

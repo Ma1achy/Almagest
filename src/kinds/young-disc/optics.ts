@@ -3,8 +3,8 @@
  * planet-discs-3/light.py, line by line. Small grains: the renderer's own Draine table (R_V 5.5). Larger ones: Mie's solution over a power law of sizes.
  * Unit of light, as there: the surface brightness of a black body of 5772 K in the same band.
  */
-import table from '../../makers/galaxy/physics/data/grain-optics.json';
-import { radiance } from '../../core/planck';
+import table from '../../makers/galaxy/physics/data/light/grain-optics.json';
+import { radiance } from '../../core/light/planck';
 
 const ROW = 2, LAM = table.lambdaUm as number[];
 /** cm2 of V extinction per gram of dust. */

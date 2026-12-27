@@ -1,6 +1,6 @@
 import { succeeded, type Result } from '../../core/result';
-import { COARSE_STRIPS, STRIPS, lightAt, type CoverSeen } from '../../core/sunlight';
-import { seconds, steps, type Moment } from '../../universe/clock';
+import { COARSE_STRIPS, STRIPS, lightAt, type CoverSeen } from '../../core/light/sunlight';
+import { seconds, steps, type Moment } from '../../universe/time/clock';
 import type { Happening } from '../happenings/record';
 import { LIGHT_SPEED_M_S, bandWidthHz, type SpectralBand } from './bands';
 import {
@@ -42,7 +42,7 @@ export interface ContactOcclusionAnswer {
   readonly hiddenBehind?: string;
 }
 
-// source: core/sunlight.ts lightAt (eclipse and horizon) for round bodies; engine/light/contact-shade.ts adds what stands on the ground.
+// source: core/light/sunlight.ts lightAt (eclipse and horizon) for round bodies; engine/light/contact-shade.ts adds what stands on the ground.
 export interface ContactOcclusionFace {
   visibility(query: ContactOcclusionQuery): ContactOcclusionAnswer;
 }

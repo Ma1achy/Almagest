@@ -1,5 +1,5 @@
 // Mountains and valleys around a landform: planet-land's river and hillslope solver on a region, coarse to fine.
-import { Solver, regular, type Fields } from '../planet-land/solve.ts';
+import { Solver, regular, type Fields } from '../relief/solve.ts';
 import { type Region, n2 } from './region.ts';
 
 /** Bicubic doubling. */

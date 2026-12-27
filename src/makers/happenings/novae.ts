@@ -1,9 +1,9 @@
-import { steps, YEAR_S } from '../../universe/clock';
-import { betweenNovaeS, novaeBetween } from '../../universe/systems/nova';
+import { steps, YEAR_S } from '../../universe/time/clock';
+import { betweenNovaeS, novaeBetween } from '../../universe/systems/stars/nova';
 import { ownSeed, stars, type StarSystem } from '../../universe/systems/record';
 import { MOST_TOLD, overlaps, type Happening, type HappeningLaw, type Span, type Told } from './record';
 
-// source: its shell shows from 15 years on (universe/systems/nova.ts); the star itself fades within some 100 days, PRIOR.
+// source: its shell shows from 15 years on (universe/systems/stars/nova.ts); the star itself fades within some 100 days, PRIOR.
 const FADES = steps(100 * 86400);
 export function novae(address: string, system: StarSystem): HappeningLaw {
   const fed = stars(system).flatMap(giver => { const dwarf = stars(system).find(b => b.id === giver.feeds?.to && b.compact?.kind === 'white dwarf'); return dwarf ? [{ giver, dwarf, rateKgS: giver.feeds!.rate, seed: ownSeed(system, dwarf) }] : []; });

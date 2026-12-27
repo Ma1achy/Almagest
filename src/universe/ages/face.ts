@@ -1,14 +1,14 @@
 import { failed, succeeded, type Result } from '../../core/result';
 import type { Sky } from '../catalogue';
 import { FURTHEST_GYR } from '../census/cosmos';
-import type { Moment } from '../clock';
+import type { Moment } from '../time/clock';
 import { NONE, type Common } from '../common';
 import type { Address } from '../interface';
 import { bodyOf, stars, type Body, type Spec } from '../systems/record';
 import { momentAtCosmicGyr } from './cosmic-time';
-import { clockGyrOf, galaxyAtMoment, type GalaxyAgeFault, type GalaxyAgeState } from './galaxy-ages';
+import { clockGyrOf, galaxyAtMoment, type GalaxyAgeFault, type GalaxyAgeState } from './galaxy';
 import type { StellarPoint } from './stellar-track';
-import { lifeOfSystem, type SystemAgeFault, type SystemAgeState, type SystemChange } from './system-ages';
+import { lifeOfSystem, type SystemAgeFault, type SystemAgeState, type SystemChange } from './system';
 
 export type LifePhase = 'not yet' | 'being born' | 'living' | 'dying' | 'what is left' | 'gone';
 export type AgeAddress = { readonly spec: Spec; readonly body?: string } | { readonly sky: Sky; readonly address: Address; readonly how?: Common };

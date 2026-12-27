@@ -3,7 +3,7 @@
  * a seed and shares of minerals, so any beach has one (bed.ts). um, from the address: the top of one clear quartz grain near the middle. `path` and `beam` are the twin of sand.wgsl, for tests.
  */
 import { hash } from './noise';
-import { Rng, add, ball, basis, cross, dot, fbm, len, noise, scale, smax, smooth, turn, u01, unit, type V } from './z';
+import { Rng, add, ball, basis, cross, dot, fbm, len, noise, scale, smax, smooth, turn, u01, unit, type V } from './view/z';
 
 const { abs, atan, ceil, cos, exp, floor, log, max, min, PI, sin, sqrt } = Math;
 /** `share`: of quartz, feldspar, scraps of rock, shell, dark heavy mineral, garnet, by number; they sum to 1. */

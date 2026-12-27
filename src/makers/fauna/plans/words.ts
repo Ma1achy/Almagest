@@ -1,16 +1,16 @@
 /** From a dressed body to the words that being.wgsl draws from: skin with eyes, webs and quills; hair; scales. Each part has the movement of its bones in front of it. */
 import type { Made } from '../../../engine/kind';
-import { OLD_MAT, packOld } from '../../craft/laid/dress';
-import { substance } from '../../../engine/matter/substances';
+import { OLD_MAT, packOld } from '../../craft/laid/dress/pass';
+import { substance } from '../../../engine/matter/surface/substances';
 import { packNormal } from '../../../engine/surface/ball';
 import { type Form, formed } from '../beasts/form';
-import { stagedBeast } from '../../alien/stages';
-import type { Home } from '../../alien/old/life-core/genome';
+import { stagedBeast } from '../../alien/beasts/stages';
+import type { Home } from '../../alien/life-core/genome';
 import { living, show } from '../beasts/cast';
-import { swims, type Swims } from '../reef/reef';
-import { aloftOn, type Aloft } from '../aloft/aloft';
+import { swims, type Swims } from '../reef/index';
+import { aloftOn, type Aloft } from '../aloft/index';
 import { CASTS } from '../cast/casts';
-import { bred, grown as castGrown, seaBody, sizeOf, type Bred, type InCast, type OfSea, type Cousin, cousinBody } from '../cast/cast';
+import { bred, grown as castGrown, seaBody, sizeOf, type Bred, type InCast, type OfSea, type Cousin, cousinBody } from '../cast/index';
 import { bonesOf, limbs, type Bone, type Limb, type Plan } from './anatomy';
 import { body, design } from './bodies';
 import { wear, type Plate, type Rest, type Wear } from './cover';
@@ -24,7 +24,7 @@ import { dye, stray } from './stray';
 /** Which body, how it stands or moves, and how it was grown and dressed. The same record is the same body, always. */
 export interface Being {
   design: string;
-  /** Instead of a design (`design` is then only a name): an animal of the first makers (src/makers/fauna/beasts). Either the one that this seed gives on this world, at a moment of its own way of moving, s; or number `n` of a picture of theirs (src/makers/alien/stages.ts). */
+  /** Instead of a design (`design` is then only a name): an animal of the first makers (src/makers/fauna/beasts). Either the one that this seed gives on this world, at a moment of its own way of moving, s; or number `n` of a picture of theirs (src/makers/alien/beasts/stages.ts). */
   beast?: { home: Home; seed: number; size?: number; t?: number } | { stage: string; words: Readonly<Record<string, string>>; n: number };
   /** Instead of a design: an animal of a cast (src/makers/fauna/cast), grown from a record of bones and flesh. */ cast?: InCast;
   /** Instead of a design: what a world of the creature generator has for a seed. */ bred?: Bred;

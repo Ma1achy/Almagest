@@ -3,10 +3,10 @@ import {
   cameraRotationMatrix,
   projectPoint3DToScreen,
   type CameraState,
-} from '../../../core/camera';
-import { evaluateMergerCores, isDynamicalMergerEnabled } from '../../../makers/galaxy/sim/merger-sim';
-import { resolveBandWavelengthsUm } from '../../../makers/galaxy/spectra';
-import { SURVEY_PRESETS } from '../../../makers/galaxy/survey-presets.gen';
+} from '../../../core/camera/state';
+import { evaluateMergerCores, isDynamicalMergerEnabled } from '../../../makers/galaxy/sim/merger/sim';
+import { resolveBandWavelengthsUm } from '../../../makers/galaxy/spectrum/spectra';
+import { SURVEY_PRESETS } from '../../../makers/galaxy/spectrum/survey-presets.gen';
 import type {
   ArtefactOverlayMode,
   DiffractionSpikeMode,
