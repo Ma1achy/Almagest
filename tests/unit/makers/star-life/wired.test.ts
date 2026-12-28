@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { systemOf } from '../../../../src/engine/worlds/system/work';
+import { systemOf } from '../../../../src/engine/run/worlds/work';
 import { BareSession } from '../../../../src/session/index';
 import { askBare } from '../../../../src/ui/agent/serve';
 

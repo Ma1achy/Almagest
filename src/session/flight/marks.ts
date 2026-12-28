@@ -1,4 +1,4 @@
-import { levelColour } from '../../engine/debug-picture/cells';
+import { levelColour } from '../../engine/render/debug-picture/cells';
 import { COARSEST } from '../../universe/address/field';
 import { DEEPEST } from '../../universe/catalogue/hosts';
 import { KINDS } from '../../universe/census/galaxy';

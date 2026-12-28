@@ -1,8 +1,8 @@
 import { noteFault } from '../../core/spawn';
 // source: living-ground/draw main.rs (beam)
-import { worldKind } from '../../engine/things/kind';
+import { worldKind } from '../../engine/run/things/kind';
 import type { Item } from '../../makers/records/things';
-import { madeCell } from '../../engine/things/made-land';
+import { madeCell } from '../../engine/run/things/made-land';
 import { isLiving } from '../../makers/ground/makers';
 import type { OldSky } from '../../makers/flora/sites/places';
 import { keptOf } from '../../makers/ground/kept';

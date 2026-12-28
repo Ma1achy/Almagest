@@ -12,7 +12,7 @@ const { NAMED } = await import('../../../../src/ui/search/by-name'), { standingM
 const { ALIENS } = await import('../../../../src/makers/alien/places/index');
 const { alienCamera, alienWorld } = await import('../../../../src/ui/search/alien-worlds');
 const { MADE, WORKS, systems, openNamed } = await (async () => {
-  const { livingSphere, systemFrames } = await import('../../../../src/engine/worlds/scene');
+  const { livingSphere, systemFrames } = await import('../../../../src/engine/simulate/worlds/scene');
   const { WORLDS } = await import('../../../../src/makers/worlds/living/record');
   const { PICTURED, madeStage } = await import('../../../../src/session/worlds/made-stage');
   const { workNamed, workStage } = await import('../../../../src/session/worlds/works-stage');

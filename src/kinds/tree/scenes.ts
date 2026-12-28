@@ -1,6 +1,6 @@
-import { onSite, type KindScene } from '../../engine/things/scene';
-import type { Part } from '../../engine/life/tree/parts';
-import { treeAt, type Tree } from '../../engine/life/tree/record';
+import { onSite, type KindScene } from '../../engine/run/things/scene';
+import type { Part } from '../../engine/simulate/life/tree/parts';
+import { treeAt, type Tree } from '../../engine/simulate/life/tree/record';
 
 const oak = (n: number, at: readonly [number, number, number], stand: number, size = 1) => treeAt(n, onSite(0, at, 0).place, { species: 'oak', stand, g: 10 }, size, (0.37 * n + 0.2) % 1);
 export const scenes: readonly KindScene<Tree, Part>[] = [

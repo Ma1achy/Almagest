@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { cellLevel } from '../../../../../../src/engine/things/strewn';
+import { cellLevel } from '../../../../../../src/engine/run/things/strewn';
 import { faceOf } from '../../../../../../src/core/math/cube';
 import { sheet, world } from '../../../../../../src/makers/worlds/land/ground/relief';
 import { REACH } from '../../../../../../src/makers/worlds/living/globe';

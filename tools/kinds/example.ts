@@ -1,8 +1,8 @@
-import type { AnyKind, Cell } from '../../src/engine/things/kind';
-import { placing, settingsOf, type NearGround, type Placed } from '../../src/engine/things/place';
-import type { KindScene } from '../../src/engine/things/scene';
-import { onSite } from '../../src/engine/things/scene';
-import { twoSuns } from '../../src/engine/worlds/scene';
+import type { AnyKind, Cell } from '../../src/engine/run/things/kind';
+import { placing, settingsOf, type NearGround, type Placed } from '../../src/engine/run/things/place';
+import type { KindScene } from '../../src/engine/run/things/scene';
+import { onSite } from '../../src/engine/run/things/scene';
+import { twoSuns } from '../../src/engine/simulate/worlds/scene';
 
 export function benchWorld() {
   const scene = twoSuns(), world = scene.spheres.find(s => s.id === 'world')!;

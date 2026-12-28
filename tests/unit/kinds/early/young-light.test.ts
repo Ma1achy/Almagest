@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import sed from '../../../../src/generated/default_sed_v2.json';
-import { findScenario } from '../../engine/views/measured';
+import { findScenario } from '../../engine/render/views/measured';
 import { generateProceduralSplats } from '../../../../src/makers/galaxy/presets/procedural/index';
-import { PRESETS } from '../../engine/views/measured';
+import { PRESETS } from '../../engine/render/views/measured';
 import { ABSORBED_SHARE, absorbedRate, HA_PER_PHOTON, IONISING_PER_SFR } from '../../../../src/makers/galaxy/physics/gas/light/ionisation';
 import { galaxyInput, lightPerFormed, youngPlace } from '../../../../src/makers/galaxy/physics/galaxy-model';
 import { stellarLight } from '../../../../src/makers/galaxy/scene/stellar/populations';

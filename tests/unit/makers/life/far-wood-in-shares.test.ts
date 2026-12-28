@@ -1,12 +1,12 @@
 import { expect, it, vi } from 'vitest';
-import { workerCrew, type CrewCall, type CrewReply, type CrewStep } from '../../../../src/engine/jobs/crew';
-import { ItemIndex } from '../../../../src/engine/things/items';
-import { Jobs } from '../../../../src/engine/jobs/queue';
-import { cellsRound, fieldSources, Placer, placing, settingsOf, type NearGround, type Placed } from '../../../../src/engine/things/place';
-import { slices } from '../../../../src/engine/memory/slices';
+import { workerCrew, type CrewCall, type CrewReply, type CrewStep } from '../../../../src/engine/run/jobs/crew';
+import { ItemIndex } from '../../../../src/engine/run/things/items';
+import { Jobs } from '../../../../src/engine/run/jobs/queue';
+import { cellsRound, fieldSources, Placer, placing, settingsOf, type NearGround, type Placed } from '../../../../src/engine/run/things/place';
+import { slices } from '../../../../src/engine/run/memory/slices';
 import { farWood } from '../../../../src/kinds/far-wood';
 import { tree } from '../../../../src/kinds/tree';
-import { filmGround } from '../../engine/film-ground';
+import { filmGround } from '../../engine/simulate/life/film-ground';
 
 const later = () => new Promise(r => setImmediate(r));
 

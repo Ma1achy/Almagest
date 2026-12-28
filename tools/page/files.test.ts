@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileList } from './file-list';
 import { workersOnce } from './workers-once';
-import { CUBE_BYTES } from '../../src/engine/gpu/gamut';
+import { CUBE_BYTES } from '../../src/engine/render/gpu/gamut';
 import viteConfig from '../../vite.config';
 
 it('builds index.html from bare.ts without old.html, shares the arm table, and ships only the gamut rows used', async () => {

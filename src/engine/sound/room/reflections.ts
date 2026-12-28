@@ -1,4 +1,4 @@
-import { type Vector3, dot, sub, along, mul, len } from '../../solid/vec';
+import { type Vector3, dot, sub, along, mul, len } from '../../simulate/solid/geometry/vec';
 import type { Surface } from './surface';
 import type { UnitVec3 as Vec3 } from './faces';
 import type { RayHit, SoundWorld } from '../world';

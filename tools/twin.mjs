@@ -21,8 +21,8 @@ export const TWINS = {
     functions: ['hash', 'gaussian', 'barWeight', 'measured_share'],
     buffers: { barWeight: ['data'] },
   },
-  'src/core/matter/base.twin.ts': { from: 'src/engine/matter/matter.wgsl', functions: ['matter_of'], emit: matterRecord },
-  'src/engine/surface/ball.twin.ts': { from: 'src/engine/shaders/kind.wgsl', functions: ['ball_corner', 'unfolded'] },
+  'src/core/matter/base.twin.ts': { from: 'src/engine/render/matter/base.wgsl', functions: ['matter_of'], emit: matterRecord },
+  'src/engine/simulate/surface/ball.twin.ts': { from: 'src/engine/render/shaders/kind.wgsl', functions: ['ball_corner', 'unfolded'] },
   'src/makers/motion/law.twin.ts': {
     from: 'src/makers/motion/law.wgsl',
     functions: [
@@ -31,7 +31,7 @@ export const TWINS = {
       'pose_limb_joints', 'pose_sway_joint',
     ],
   },
-  'src/engine/particles/law.twin.ts': { from: 'src/engine/particles/law.wgsl', functions: ['particle_slot_timing', 'particle_wind_at', 'particle_tint', 'particle_evaluate'] },
+  'src/engine/simulate/particles/law.twin.ts': { from: 'src/engine/simulate/particles/law.wgsl', functions: ['particle_slot_timing', 'particle_wind_at', 'particle_tint', 'particle_evaluate'] },
 };
 
 /** The text of one top-level `fn` or `const`, with no more of the file around it. */

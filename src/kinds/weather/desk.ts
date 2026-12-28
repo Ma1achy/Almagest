@@ -1,5 +1,5 @@
 import { profileMs } from '../../core/profile';
-import type { Shelf } from '../../engine/memory/shelf';
+import type { Shelf } from '../../engine/run/memory/shelf';
 import { breath } from '../../makers/galaxy/slices';
 import { cut, type Box } from './columns/windows';
 import { FINE } from './columns/pages';

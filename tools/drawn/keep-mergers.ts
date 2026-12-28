@@ -1,10 +1,10 @@
 import { writeFileSync } from 'node:fs';
-import { openedAs, pageAsk, presetOf } from '../../src/engine/drawn/lines/page/index';
-import { runName, type KeptIndex } from '../../src/engine/drawn/sheets/kept';
-import { CpuMergerStars } from '../../src/engine/drawn/sheets/merger/kernel';
-import { describeMerger } from '../../src/engine/drawn/sheets/merger/sim';
+import { openedAs, pageAsk, presetOf } from '../../src/engine/render/drawn/lines/page/index';
+import { runName, type KeptIndex } from '../../src/engine/render/drawn/sheets/kept';
+import { CpuMergerStars } from '../../src/engine/render/drawn/sheets/merger/kernel';
+import { describeMerger } from '../../src/engine/render/drawn/sheets/merger/sim';
 import { ALL_SCENARIOS } from '../../src/makers/galaxy/presets';
-import { ensureParamDefaults } from '../../src/engine/camera/defaults';
+import { ensureParamDefaults } from '../../src/engine/render/camera/defaults';
 import type { ObsState } from '../../src/makers/galaxy/obs';
 
 const index: KeptIndex = {}, all: number[] = [];

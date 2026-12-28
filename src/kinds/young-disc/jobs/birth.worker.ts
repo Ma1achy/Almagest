@@ -1,4 +1,4 @@
-import { answer, type CrewCall, type CrewNews } from '../../../engine/jobs/crew';
+import { answer, type CrewCall, type CrewNews } from '../../../engine/run/jobs/crew';
 import { BIRTH_JOBS, tell } from './index';
 
 const run = answer([BIRTH_JOBS]);

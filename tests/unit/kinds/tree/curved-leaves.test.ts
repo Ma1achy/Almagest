@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { formOf, leaves } from '../../../../src/engine/life/tree/form';
+import { formOf, leaves } from '../../../../src/engine/simulate/life/tree/form';
 import { tree } from '../../../../src/kinds/tree/index';
 import { CORNER } from '../../../../src/makers/flora/pack';
 

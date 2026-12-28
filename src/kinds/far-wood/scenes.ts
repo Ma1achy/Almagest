@@ -1,5 +1,5 @@
-import type { KindScene } from '../../engine/things/scene';
-import { SITE } from '../../engine/things/scene';
+import type { KindScene } from '../../engine/run/things/scene';
+import { SITE } from '../../engine/run/things/scene';
 import { gentle } from '../../makers/flora/sites/site';
 import { wood } from '../../makers/flora/sites/wood';
 import { patchesAt, type FarTree, type Wood } from './index';

@@ -1,9 +1,9 @@
 import { MEASURED as PRESETS } from './measured';
 import { galaxyScale } from '../../../../src/makers/galaxy/scene/units';
 import { expect, it, vi } from 'vitest';
-import { scenarioState } from '../../engine/config/scenario-state';
-import { decodeStateFromHash, encodeStateToHash } from '../../../../src/engine/frame/export';
-import { flightLabel } from '../../../../src/engine/views/debug/overlay';
+import { scenarioState } from '../../engine/run/config/scenario-state';
+import { decodeStateFromHash, encodeStateToHash } from '../../../../src/engine/render/frame/export';
+import { flightLabel } from '../../../../src/engine/render/views/debug/overlay';
 import { galaxyInput, lightOfMass, MASS_NORMALIZATION } from '../../../../src/makers/galaxy/physics/galaxy-model';
 import { abundanceMatch, spiralHaloMass } from '../../../../src/makers/galaxy/physics/halo';
 import { swingTanPitch } from '../../../../src/makers/galaxy/physics/potential';

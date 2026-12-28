@@ -2,7 +2,7 @@
 struct View { size: vec2f, focal: f32, omega: f32, remnants: u32 }
 struct Ball { dir: vec3f, dist: f32, radius: f32, at: vec2f, ahead: f32, id: u32 }
 @group(0) @binding(0) var<uniform> view: View;
-// #import ../../../src/engine/study/shaders/star-noise.wgsl
+// #import ../../../src/engine/render/study/shaders/star-noise.wgsl
 // #import ../../../src/kinds/star/cells.wgsl
 // #import ../../../src/kinds/star/gas/star.wgsl
 fn host(b: Ball, x: u32, y: u32) -> GsSeen {

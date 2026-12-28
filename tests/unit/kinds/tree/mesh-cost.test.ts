@@ -1,16 +1,16 @@
 import { expect, it } from 'vitest';
 import { tree } from '../../../../src/kinds/tree/world';
-import { treeAt } from '../../../../src/engine/life/tree/record';
-import { formOf, gathered, leafForms, leaves, timber } from '../../../../src/engine/life/tree/form';
+import { treeAt } from '../../../../src/engine/simulate/life/tree/record';
+import { formOf, gathered, leafForms, leaves, timber } from '../../../../src/engine/simulate/life/tree/form';
 import { leafArea } from '../../../../src/makers/flora/grow';
 import { redDeer, living, someDeer } from '../../../../src/kinds/red-deer/world';
 import { skin, tufts } from '../../../../src/makers/fauna/mesh';
 import { build, laidBuilding, cottage } from '../../../../src/kinds/laid-building/world';
-import { madeBytes } from '../../../../src/engine/jobs/queue';
+import { madeBytes } from '../../../../src/engine/run/jobs/queue';
 import { pictures, switchSize } from '../../../../tools/kinds/mesh-pictures';
-import type { AnyKind } from '../../../../src/engine/things/kind';
+import type { AnyKind } from '../../../../src/engine/run/things/kind';
 import type { Made } from '../../../../src/makers/records/things';
-import { onSite } from '../../../../src/engine/things/scene';
+import { onSite } from '../../../../src/engine/run/things/scene';
 
 const form = { species: 'oak', stand: 1, g: 10 };
 const oak = treeAt(1, onSite(0, [0, 0, 0], 0).place, form, 1, .5);

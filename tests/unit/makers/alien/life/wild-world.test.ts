@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { fieldsWith, groundOfCell } from '../../../../../src/engine/fields/near';
-import { cellLevel, placeContext, type NearGround } from '../../../../../src/engine/things/place';
-import type { Cell } from '../../../../../src/engine/things/kind';
+import { fieldsWith, groundOfCell } from '../../../../../src/engine/run/fields/near';
+import { cellLevel, placeContext, type NearGround } from '../../../../../src/engine/run/things/place';
+import type { Cell } from '../../../../../src/engine/run/things/kind';
 import { withLife } from '../../../../../src/universe/common';
 import { makeSystem } from '../../../../../src/universe/systems/make';
 import { livingPlanet } from '../../../../../src/makers/worlds/living/of-body';

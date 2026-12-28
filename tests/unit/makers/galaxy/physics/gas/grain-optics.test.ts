@@ -4,7 +4,7 @@ import { f99Relative } from '../../../../../../src/makers/galaxy/physics/dust/co
 import { SURVEY_PRESETS, attenuationKLambda, channelGrainOptics, compileBandLut } from '../../../../../../src/makers/galaxy/spectrum/spectra';
 import { caseBEmissivity, lineRestUm } from '../../../../../../src/makers/galaxy/physics/gas/light/lines';
 import { recombination } from '../../../../../../src/makers/galaxy/physics/gas/light/ionisation';
-import { makeDefaultObs } from '../../../../../../src/engine/camera/defaults';
+import { makeDefaultObs } from '../../../../../../src/engine/render/camera/defaults';
 import type { ObsState } from '../../../../../../src/makers/galaxy/obs';
 
 // The grain model (WD01/D03) against the measured Milky Way average curve

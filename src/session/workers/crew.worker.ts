@@ -1,8 +1,8 @@
 import { succeeded } from '../../core/result';
-import { READY, type CrewCall, type CrewNews, type CrewStep } from '../../engine/jobs/crew';
-import { galaxyJobs } from '../../engine/web/galaxy-work';
-import { webTileJobs } from '../../engine/web/work';
-import { slices } from '../../engine/memory/slices';
+import { READY, type CrewCall, type CrewNews, type CrewStep } from '../../engine/run/jobs/crew';
+import { galaxyJobs } from '../../engine/render/web/galaxy-work';
+import { webTileJobs } from '../../engine/simulate/web/work';
+import { slices } from '../../engine/run/memory/slices';
 import { pluggedJobs, pluggedNews, type Run } from '../plug/jobs';
 
 const always = [galaxyJobs, webTileJobs], run = slices(always);

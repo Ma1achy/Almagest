@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { faceOf } from '../../src/core/math/cube';
 import { convertVector, type Vec3 } from '../../src/core/camera/frames';
 import { placed, systemFrame } from '../../src/session/star-systems/scene';
-import { systemFrames } from '../../src/engine/worlds/scene';
+import { systemFrames } from '../../src/engine/simulate/worlds/scene';
 import { livingPlanet } from '../../src/makers/worlds/living/of-body';
 import { globeOf } from '../../src/makers/worlds/living/ground/relief';
 import { taken } from '../../src/makers/alien/wild/claim';

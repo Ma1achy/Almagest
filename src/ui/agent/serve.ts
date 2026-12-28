@@ -1,6 +1,6 @@
 import { asText, parse, usage, verbs, type Request } from '../verbs.mjs';
-import { selectedView, selectView } from '../../engine/views/view-choice';
-import { viewByName } from '../../engine/views/debug/views';
+import { selectedView, selectView } from '../../engine/render/views/view-choice';
+import { viewByName } from '../../engine/render/views/debug/views';
 import { attemptAsync } from '../../core/result';
 import { seconds } from '../../universe/time/clock';
 import { commonIn, NONE } from '../../universe/common';

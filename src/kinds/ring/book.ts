@@ -1,10 +1,10 @@
 import { heard } from '../../core/spawn';
 import type { Ring } from '../../universe/systems/record';
-import type { Sphere } from '../../engine/worlds/scene';
+import type { Sphere } from '../../engine/simulate/worlds/scene';
 import type { Bands } from '../../core/light/bands';
 import { ringsLaid, type RingWork } from './jobs/work';
 import type { Vector3 } from '../../core/light/sunlight';
-import { sumsOf, type Sends, type Sums } from '../../engine/light/visible-bands';
+import { sumsOf, type Sends, type Sums } from '../../engine/simulate/light/visible-bands';
 import { inSlices } from '../../makers/galaxy/slices';
 import { pastIce } from './bands';
 import { dustLaw, planetShine, stoneScale, stones, type Shows } from './shade';

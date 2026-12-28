@@ -6,10 +6,10 @@ import type { GasPlace } from '../../../../../src/engine/sound/medium/index';
 import { standingFrame } from '../../../../../src/engine/sound/room/index';
 import type { Surface } from '../../../../../src/engine/sound/room/surface';
 import { worldFromSpace, type SoundWorld, type SpaceSoundOptions } from '../../../../../src/engine/sound/world';
-import type { Relief } from '../../../../../src/engine/solid/ground';
-import type { Box } from '../../../../../src/engine/solid/shapes';
-import { Space, group, type Contents } from '../../../../../src/engine/solid/space';
-import type { Vector3 } from '../../../../../src/engine/solid/vec';
+import type { Relief } from '../../../../../src/engine/simulate/solid/ground';
+import type { Box } from '../../../../../src/engine/simulate/solid/geometry/shapes';
+import { Space, group, type Contents } from '../../../../../src/engine/simulate/solid/space';
+import type { Vector3 } from '../../../../../src/engine/simulate/solid/geometry/vec';
 
 export const R = 6e6, frame = standingFrame('test'), AIR: Omit<GasPlace, 'up'> = { pressurePa: 101325, temperatureK: 293.15, molarKg: 0.02896 };
 export const box = (what: string, c: Vector3, half: Vector3): Box => ({ form: 'box', what, c: [c[0], c[1], c[2] + R], half, turn: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] });

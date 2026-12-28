@@ -1,5 +1,5 @@
 import { draw } from '../../../core/chain';
-import { along, aside, cross, dot, len, mul, sub, type Vector3 } from '../../solid/vec';
+import { along, aside, cross, dot, len, mul, sub, type Vector3 } from '../../simulate/solid/geometry/vec';
 import { cellRayDirections } from '../room/rays';
 import { BAND_HZ, bandsOf } from '../../../makers/sound/wave/bands';
 import type { Bands, Metres, Seconds, Tail, UnitVec3 as Vec3 } from '../room/faces';

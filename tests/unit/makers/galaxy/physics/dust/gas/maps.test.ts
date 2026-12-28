@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { buildGalaxyStructureContext } from '../../../../../../../src/makers/galaxy/subsystems/galaxy-field';
-import { PRESETS } from '../../../../../engine/views/measured';
+import { PRESETS } from '../../../../../engine/render/views/measured';
 import { gasMaps } from './maps';
 
 it('spreads the light of young stars over the disc without changing the total', () => {

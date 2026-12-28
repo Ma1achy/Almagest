@@ -5,7 +5,7 @@ import { LIVING, livingPlace } from '../../../../../src/makers/flora/sites/all';
 import { TREES } from '../../../../../src/makers/flora/trees/all';
 import { aboutPlace, castOf, groundAt, handLaid, MAKERS, PIECE, isRiver } from '../../../../../src/makers/ground/core';
 import { nicheOf } from '../../../../../src/makers/ground/niches';
-import { matterOf } from '../../../../../src/engine/life/tree/record';
+import { matterOf } from '../../../../../src/engine/simulate/life/tree/record';
 import { PLANT } from '../../../../../src/makers/flora/herbs/records';
 
 const names = new Set(SUBSTANCES.map(s => s.id));

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { findScenario } from '../../../../engine/views/measured';
+import { findScenario } from '../../../../engine/render/views/measured';
 import { MILKY_WAY } from '../../../../../../src/makers/galaxy/catalogue/milky-way';
 import { gasMaps } from '../../physics/dust/gas/maps';
 import { mapColumn, dustSmooth, dustPhases, cloudDensity } from '../../../../../../src/makers/galaxy/physics/dust/density';

@@ -1,5 +1,5 @@
-import { shown } from '../../../engine/camera/observe/dark-matter-look';
-import { NUMBER_RAMPS } from '../../../engine/camera/observe/numbers/read';
+import { shown } from '../../../engine/render/camera/observe/dark-matter-look';
+import { NUMBER_RAMPS } from '../../../engine/render/camera/observe/numbers/read';
 import { cross, unit } from '../../../makers/land/noise';
 import type { Vector3 } from '../../../core/light/sunlight';
 import { eastOf } from '../../../makers/worlds/living/globe';

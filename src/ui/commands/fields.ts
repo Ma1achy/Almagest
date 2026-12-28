@@ -1,7 +1,7 @@
-import { selectView, whenLeft } from '../../engine/views/view-choice';
+import { selectView, whenLeft } from '../../engine/render/views/view-choice';
 import { chooseFields, fieldList, findFields, MOST_FIELDS, sciences, type ListedField } from '../../search/field/list';
 import { scales } from '../../search/field';
-import type { ViewHost } from '../../engine/views/view-choice';
+import type { ViewHost } from '../../engine/render/views/view-choice';
 
 const row = (f: ListedField) => `${f.id}  ${f.name}${f.unit ? ' (' + f.unit + ')' : ''}  ${f.scale}, ${f.science}${f.why ? '  not in yet: ' + f.why : ''}`;
 

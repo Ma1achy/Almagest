@@ -1,18 +1,18 @@
 import { expect, it, vi } from 'vitest';
-import type { FormKey } from '../../../src/engine/life/tree/form';
+import type { FormKey } from '../../../src/engine/simulate/life/tree/form';
 
 const grown: FormKey[] = [];
-vi.mock('../../../src/engine/life/tree/form', async load => {
-  const form = await load<typeof import('../../../src/engine/life/tree/form')>();
+vi.mock('../../../src/engine/simulate/life/tree/form', async load => {
+  const form = await load<typeof import('../../../src/engine/simulate/life/tree/form')>();
   return { ...form, formOf: (k: FormKey) => { grown.push(k); return form.formOf(k); } };
 });
 
-const { cellsRound, placing, settingsOf } = await import('../../../src/engine/things/place');
-const { filmGround } = await import('../engine/film-ground');
+const { cellsRound, placing, settingsOf } = await import('../../../src/engine/run/things/place');
+const { filmGround } = await import('../engine/simulate/life/film-ground');
 const { tree } = await import('../../../src/kinds/tree');
 const { farWood } = await import('../../../src/kinds/far-wood');
 const { herb } = await import('../../../src/kinds/herb');
-const { worldFor } = await import('../../../src/engine/fields/near');
+const { worldFor } = await import('../../../src/engine/run/fields/near');
 const { growthOf } = await import('../../../src/makers/flora/sites/grown');
 const { whyAt } = await import('../../../src/makers/flora/sites/why');
 const { faceOf } = await import('../../../src/core/math/cube');

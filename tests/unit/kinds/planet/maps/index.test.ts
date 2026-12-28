@@ -2,7 +2,7 @@ import { valueOf } from '../../../names/value';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import { beforeAll, expect, it } from 'vitest';
-import { oklabLightness } from '../../../../../src/engine/camera/observe/dark-matter-look';
+import { oklabLightness } from '../../../../../src/engine/render/camera/observe/dark-matter-look';
 import { groundHeight, world, type Land } from '../../../../../src/makers/worlds/land/ground/relief';
 import { CLIMATE_SIDE, lapse, readAt } from '../../../../../src/makers/worlds/living/globe';
 import { globeOf } from '../../../../../src/makers/worlds/living/ground/relief';

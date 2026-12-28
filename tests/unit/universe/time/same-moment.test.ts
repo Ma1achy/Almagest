@@ -4,7 +4,7 @@ import { MOMENTS, sameMoment } from './same-moment';
 import { findScenario } from '../../../../src/makers/galaxy/presets/index';
 import { evaluateMergerCores } from '../../../../src/makers/galaxy/sim/merger/sim';
 import { MergerTimeline, stageAt, STAGE_SECONDS, stageStart } from '../../../../src/makers/galaxy/sim/merger/time';
-import { systemFrames, twoSuns } from '../../../../src/engine/worlds/scene';
+import { systemFrames, twoSuns } from '../../../../src/engine/simulate/worlds/scene';
 
 describe('the same moment is the same, however it was reached', () => {
   it('phases and windows', () => sameMoment(() => { const r = rate(5025.7), l = steps(31.7); return { at: t => [phase(t, r), turns(t, r), window(t, l)] }; }, 1 / 60));

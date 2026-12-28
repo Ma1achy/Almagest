@@ -1,6 +1,6 @@
-import type { Jobs, Plan, Reason } from '../../engine/jobs/queue';
-import { work } from '../../engine/jobs/index';
-import { GROUND_MAP } from '../../engine/fields/near';
+import type { Jobs, Plan, Reason } from '../../engine/run/jobs/queue';
+import { work } from '../../engine/run/jobs/index';
+import { GROUND_MAP } from '../../engine/run/fields/near';
 import type { StandJob } from './stand-job';
 import type { Stand } from '../../makers/worlds/standing';
 import type { PageJob, pageOf } from './land/page/work';

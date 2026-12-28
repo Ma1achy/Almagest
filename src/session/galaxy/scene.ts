@@ -10,7 +10,7 @@ import type { ProceduralGalaxyParams } from '../../makers/galaxy/types';
 import type { ObsState } from '../../makers/galaxy/obs';
 import type { GalaxyAt } from '../../universe/address/index';
 import type { Address } from '../../universe/interface';
-import { ensureParamDefaults } from '../../engine/camera/defaults';
+import { ensureParamDefaults } from '../../engine/render/camera/defaults';
 
 export function tiered(p: ProceduralGalaxyParams, tier: ProceduralGalaxyParams['qualityTier']): ProceduralGalaxyParams {
   const b = tierBudgets(tier), q = ensureParamDefaults(p);

@@ -3,9 +3,9 @@ import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { viewKey } from '../../../../../src/app/views/key';
 import { defaultCamera } from '../../../../../src/core/camera/state';
 import { childFrame, universeFrame } from '../../../../../src/core/camera/frames';
-import { inGalaxy, NEAR_M } from '../../../../../src/engine/debug-picture/view';
-import { lightBits } from '../../../../../src/engine/level/growth';
-import code from '../../../../../src/engine/debug-picture/pass.wgsl?raw';
+import { inGalaxy, NEAR_M } from '../../../../../src/engine/render/debug-picture/view';
+import { lightBits } from '../../../../../src/engine/run/level/growth';
+import code from '../../../../../src/engine/render/debug-picture/pass.wgsl?raw';
 
 const MPC_M = 3.0857e22;
 function shares(inside: number, marks: readonly (readonly [lightSun: number, mpc: number])[]) {

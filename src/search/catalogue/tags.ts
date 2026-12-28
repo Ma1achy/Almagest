@@ -3,7 +3,7 @@ import type { Sight, SightKind } from '../../names/place/sights';
 import { ovalOf } from '../../kinds/aurora/field';
 import type { Round } from '../../makers/craft/round';
 import { starKind, worldKind, type WorldKind } from '../../names/place/where';
-import { groundLaw } from '../../engine/worlds/grown';
+import { groundLaw } from '../../engine/simulate/worlds/grown';
 import { livingPlanet, magnetOf, mayShine } from '../../makers/worlds/living/of-body';
 import { wet } from '../../makers/worlds/living/record';
 import type { StarKind } from '../../search/ask';

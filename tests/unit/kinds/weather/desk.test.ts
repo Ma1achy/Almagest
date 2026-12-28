@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { Shelf, type Note, type Room } from '../../../../src/engine/memory/shelf';
+import { Shelf, type Note, type Room } from '../../../../src/engine/run/memory/shelf';
 import { cloudLand } from '../../../../src/makers/land/cloud-ground/index';
 import { climateName } from '../../../../src/kinds/weather/core';
 import { Desk, type Tell, type World } from '../../../../src/kinds/weather/desk';

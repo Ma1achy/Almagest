@@ -26,7 +26,7 @@ export default {
     example: 'births why system:79', options: ['at'], flags: { ageMyr: 'millions of years after the system began' },
     actions: { at: [0, 1], timeline: [0, 1], disc: [0, 1], rings: [0, 2], double: [0, 8], company: [0, 1], drifter: [0, 5], levels: [0, 2], why: [0, 1] },
     answer: async ({ args, flags, how, moment, system }) => {
-      const { answerBirths } = await import('../../engine/births/verb');
+      const { answerBirths } = await import('../../engine/simulate/births/verb');
       const told = answerBirths({ args, flags, how, moment, address: system?.spec ?? null });
       return told.ok ? told : { ok: false, error: { kind: 'usage', say: told.error.say } };
     },

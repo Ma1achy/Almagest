@@ -1,22 +1,22 @@
 import { broken } from '../../core/result';
 // source: cloud/stars-look-3
 import { Table } from '../../core/memory/table';
-import type { Jobs } from '../../engine/jobs/queue';
-import noiseWgsl from '../../engine/study/shaders/star-noise.wgsl?raw';
+import type { Jobs } from '../../engine/run/jobs/queue';
+import noiseWgsl from '../../engine/render/study/shaders/star-noise.wgsl?raw';
 import hydrogenWgsl from './sun/hydrogen.wgsl?raw';
 import surfaceWgsl from './sun/surface.wgsl?raw';
 import sunWgsl from './sun/index.wgsl?raw';
 import { steps, window, type Moment } from '../../universe/time/clock';
 import type { Bands } from '../../core/light/bands';
-import type { BodyFrame } from '../../engine/worlds/frame';
+import type { BodyFrame } from '../../engine/simulate/worlds/frame';
 import type { Vector3 } from '../../core/light/sunlight';
-import type { PartLayer, TracePart } from '../../engine/worlds/trace-part.gpu';
-import type { BodyScene, Sphere } from '../../engine/worlds/scene';
+import type { PartLayer, TracePart } from '../../engine/render/worlds/trace-part.gpu';
+import type { BodyScene, Sphere } from '../../engine/simulate/worlds/scene';
 import { ANGLES, readLight, starLight, SURFACES, surfacesOf, type SurfaceAsk, type SurfaceLight, overDisc } from './sun/light';
 import { FlareRows, FLARES, leaves } from './flares';
 import { LAID, sunLike, sunStar, SUN_POLES, sunNow } from './sun/sunspots';
 export { sunLike, sunSpots, sunStar } from './sun/sunspots';
-import { LAYER_TEXELS, type TableRoom } from '../../engine/worlds/layers';
+import { LAYER_TEXELS, type TableRoom } from '../../engine/render/worlds/layers';
 import { SOURCE, sunLaws, type SunNow } from '../../makers/field/star/sun-rows';
 import { PROMS, prominences } from './corona/prominences';
 import { sunFlares } from './corona/active-regions';

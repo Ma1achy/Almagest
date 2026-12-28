@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { AnyKind } from '../../src/engine/things/kind';
-import { meshFile, meshKey, packLevel, unpackLevel } from '../../src/engine/surface/prebuilt';
+import type { AnyKind } from '../../src/engine/run/things/kind';
+import { meshFile, meshKey, packLevel, unpackLevel } from '../../src/engine/run/surface/prebuilt';
 
 export interface Link { bytesPerMs: number; latencyMs: number }
 export function preparePool(records: readonly (readonly [AnyKind, object])[], link: Link, out: string) {

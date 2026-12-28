@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { FlatScene } from '../../../../src/engine/debug-picture/scene';
+import { FlatScene } from '../../../../src/engine/render/debug-picture/scene';
 import { picked } from '../../../../src/session/inquiry/pick';
 import { LAWS } from '../../../../src/session/inquiry/laws';
 import { askBare } from '../../../../src/ui/agent/serve';

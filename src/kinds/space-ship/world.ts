@@ -1,12 +1,12 @@
 import { noteFault } from '../../core/spawn';
-import { craftLevels } from '../../engine/surface/level/craft';
-import { worldKind } from '../../engine/things/kind';
+import { craftLevels } from '../../engine/simulate/surface/level/craft';
+import { worldKind } from '../../engine/run/things/kind';
 import type { Item } from '../../makers/records/things';
 import { randF32 } from '../../core/random/rng';
 import { PIECE_ROW, pieceValues, type Piece } from '../../makers/craft/pieces';
 import { MATTER, ROOM_K, STUFF_ROW } from '../../makers/craft/stuff';
 import { phase, rate } from '../../universe/time/clock';
-import { going } from '../../engine/ways/going';
+import { going } from '../../engine/simulate/ways/going';
 import { MESHES, build, parts } from './form';
 import { work, placedDrive, type Ship } from './work';
 

@@ -3,7 +3,7 @@ import { mark } from '../../../src/core/start';
 import { Tape } from '../../../src/core/tape';
 import { nextTurn } from '../../../src/core/turn';
 import { workerFaults } from '../../../src/core/spawn';
-import { Setbacks } from '../../../src/engine/jobs/setbacks';
+import { Setbacks } from '../../../src/engine/run/jobs/setbacks';
 import { frameAction } from '../../../src/core/frame-action';
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });

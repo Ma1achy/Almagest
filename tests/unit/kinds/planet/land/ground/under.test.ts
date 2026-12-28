@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { CELLS, axisOf, direction, faceOf, nodeAt, onFace } from '../../../../../../src/core/math/cube';
 import type { Vec3 } from '../../../../../../src/core/camera/frames';
-import { FlatScene } from '../../../../../../src/engine/debug-picture/scene';
+import { FlatScene } from '../../../../../../src/engine/render/debug-picture/scene';
 import type { GroundView } from '../../../../../../src/kinds/planet/land/ground/ask';
 import type { PageMaker } from '../../../../../../src/kinds/planet/land/page/maker';
 import { samplePatch } from '../../../../../../src/kinds/planet/land/ground/patch';

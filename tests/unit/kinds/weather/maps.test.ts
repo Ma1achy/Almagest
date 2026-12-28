@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { ACROSS, cut, dirOn, INNER, RIM, windowOf } from '../../../../src/kinds/weather/columns/windows';
 import { DOME, domeLevel, DOME_LEVELS, domeWords, elevation, onDome } from '../../../../src/kinds/weather/march/dome/index';
 import { DOME_TILE, domeTiles } from '../../../../src/kinds/weather/march/dome/tiles';
-import { BANDS_UM, bandShares } from '../../../../src/engine/worlds/weather-files';
+import { BANDS_UM, bandShares } from '../../../../src/engine/render/worlds/weather-files';
 import { pictureWords, type SheetAt, type Vector3 } from '../../../../src/kinds/weather/march/sky';
 
 const R = 6371, unit = (v: number[]): Vector3 => { const l = Math.hypot(...v); return [v[0]! / l, v[1]! / l, v[2]! / l]; };

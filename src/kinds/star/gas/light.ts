@@ -5,7 +5,7 @@ import type { Bands } from '../../../core/light/bands';
 import type { Vector3 } from '../../../core/light/sunlight';
 import { leaves } from '../flares';
 import { radiance } from '../../../core/light/planck';
-import type { Sphere } from '../../../engine/worlds/scene';
+import type { Sphere } from '../../../engine/simulate/worlds/scene';
 import type { GasStarLook } from '../../../universe/systems/stars/gas-star-look';
 import { METRES_PER_PC as PC } from '../../../makers/settlements/units';
 

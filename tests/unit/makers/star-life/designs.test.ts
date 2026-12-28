@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MOST } from '../../../../src/universe/common';
-import { FlatScene } from '../../../../src/engine/debug-picture/scene';
+import { FlatScene } from '../../../../src/engine/render/debug-picture/scene';
 import { Solid } from '../../../../src/makers/craft/solid';
 import {
   PHYSICS,
@@ -58,7 +58,7 @@ import {
   explainWhyThisStar,
 } from '../../../../src/makers/star-life/debug';
 import { runStarLifeVerb } from '../../../../src/makers/star-life/verb';
-import { drawStarLifeDebug, starLifeWorldMaps } from '../../../../src/engine/star-life/debug-draw';
+import { drawStarLifeDebug, starLifeWorldMaps } from '../../../../src/engine/render/star-life/debug-draw';
 import { KEPT_ARC_FIELD } from '../../../../src/makers/star-life/growth/surface-noise';
 import { SOL } from '../../../../src/makers/star-life/infection';
 import { arrivalAt, BLOOM, SUN_HOST } from './sun-host';

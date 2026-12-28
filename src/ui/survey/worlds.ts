@@ -1,5 +1,5 @@
 import { quantile } from '../../app/measure/frame/stats';
-import { sunOver } from '../../engine/worlds/grown';
+import { sunOver } from '../../engine/simulate/worlds/grown';
 import { surfaceOf } from '../../session/star-systems/scene';
 import { REACH, globe } from '../../makers/worlds/living/globe';
 import { wet } from '../../makers/worlds/living/record';

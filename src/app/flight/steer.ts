@@ -4,9 +4,9 @@ import {
   orbitDragScreenDelta, panOrbitScreenDelta, stepFlyCamera, zoomOrbitAtScreenPoint,
 } from '../../core/camera/state';
 import { convert, convertVector, PC_PER_KM, type Frame } from '../../core/camera/frames';
-import { drawnOf, type Sphere } from '../../engine/worlds/scene';
-import { Feet } from '../../engine/solid/feet';
-import { NOT_MADE } from '../../engine/solid/ground';
+import { drawnOf, type Sphere } from '../../engine/simulate/worlds/scene';
+import { Feet } from '../../engine/simulate/solid/feet';
+import { NOT_MADE } from '../../engine/simulate/solid/ground';
 import { heldCount } from '../../makers/worlds/land/ground/held';
 import { galaxyScale } from '../../makers/galaxy/scene/units';
 import type { BareSession } from '../../session/index';

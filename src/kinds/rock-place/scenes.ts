@@ -1,6 +1,6 @@
-import { onSite, type KindScene } from '../../engine/things/scene';
+import { onSite, type KindScene } from '../../engine/run/things/scene';
 import { ROCK_PLACES, ROUND_S, rockLamps, rockScene, type RockPlace } from '../../makers/alien/rock-world';
-import { filmBy, item, moving, type Thing } from '../../engine/things/laid-kind';
+import { filmBy, item, moving, type Thing } from '../../engine/simulate/things/laid-kind';
 import type { Copy } from '../../makers/craft/laid/shapes';
 import { rockGoing, rockLaid } from './index';
 

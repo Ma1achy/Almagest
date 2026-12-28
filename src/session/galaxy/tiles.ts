@@ -1,6 +1,6 @@
 import { attemptAsync } from '../../core/result';
 import { noteFault } from '../../core/spawn';
-import type { Shelf } from '../../engine/memory/shelf';
+import type { Shelf } from '../../engine/run/memory/shelf';
 import type { Pool } from '../../universe/web/pool';
 
 const tileKey = (buildKey: string, seed: number, i: number, size: number) =>

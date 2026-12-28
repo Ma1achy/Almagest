@@ -1,4 +1,4 @@
-import code from '../../engine/debug-picture/pass.wgsl?raw';
+import code from '../../engine/render/debug-picture/pass.wgsl?raw';
 import { broken } from '../../core/result';
 
 export function fragmentShader() {

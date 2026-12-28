@@ -1,4 +1,4 @@
-import type { KindScene } from '../engine/things/scene';
+import type { KindScene } from '../engine/run/things/scene';
 import { scenes as alienAnimal } from './alien-animal/scenes';
 import { scenes as beechWood } from './beech-wood/scenes';
 import { scenes as standingMist } from './standing-mist/scenes';

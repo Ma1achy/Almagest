@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { CLIMATE_SIDE, broad, large, readAt } from '../../../../../src/makers/worlds/living/globe';
 import { globeOf } from '../../../../../src/makers/worlds/living/ground/relief';
 import { column, weatherMap, whirls } from '../../../../../src/kinds/planet/living/air/weather';
-import { MAP } from '../../../../../src/engine/worlds/weather-files';
+import { MAP } from '../../../../../src/engine/render/worlds/weather-files';
 import { WORLDS } from '../../../../../src/makers/worlds/living/record';
 import type { Vector3 } from '../../../../../src/core/light/sunlight';
 

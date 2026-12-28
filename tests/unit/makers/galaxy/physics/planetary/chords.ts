@@ -1,4 +1,4 @@
-import traverse from '../../../../../../src/engine/volume/shaders/vt-traverse.wgsl?raw';
+import traverse from '../../../../../../src/engine/render/volume/shaders/vt-traverse.wgsl?raw';
 import shader from '../../../../../../src/kinds/nebula/planetary/march.wgsl?raw';
 import type { PnTexels } from '../../../../../../src/kinds/nebula/planetary/map';
 import { f16BitsToF32 } from '../../../../../../src/makers/galaxy/presets/procedural/half';

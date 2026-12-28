@@ -1,5 +1,5 @@
 import { broken } from '../../../core/result';
-import type { JobSource } from '../../../engine/jobs/queue';
+import type { JobSource } from '../../../engine/run/jobs/queue';
 import { fieldColumns, fieldFly, fieldLight, fieldRow, fieldSoft, fieldWarm, fieldWarmed, finishOf, flyOf, mapOf, rowOf, type Room } from '../core';
 import type { Cells } from '../../../makers/worlds/young-disc';
 

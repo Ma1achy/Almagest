@@ -1,5 +1,5 @@
 import { succeeded } from '../../../core/result';
-import { compiled, renderPipeline, computePipeline } from '../../../engine/gpu/pipelines.gpu';
+import { compiled, renderPipeline, computePipeline } from '../../../engine/render/gpu/pipelines.gpu';
 import { type SeaPlan, type SeaSky, type SeaCamera, type SeaSources } from './plan';
 
 const BYTES = 13 * 16 + 8 * 16 + 8 * 32 + 16, SPACING = 3;

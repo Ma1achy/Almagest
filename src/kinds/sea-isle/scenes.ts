@@ -1,6 +1,6 @@
-import { onSite, type KindScene } from '../../engine/things/scene';
+import { onSite, type KindScene } from '../../engine/run/things/scene';
 import { ISLES, isleLamps, isleScene, isleSky, type IsleView } from '../../makers/alien-seas/isles';
-import { item, type Thing } from '../../engine/things/laid-kind';
+import { item, type Thing } from '../../engine/simulate/things/laid-kind';
 import type { Copy } from '../../makers/craft/laid/shapes';
 import { isleLaid } from './index';
 

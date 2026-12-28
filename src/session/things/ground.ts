@@ -8,11 +8,11 @@ import type { PageMaker } from '../../kinds/planet/land/page/maker';
 import type { Patch } from '../../kinds/planet/land/ground/patch';
 import { ENTRIES, PageTable, type PageName } from '../../kinds/planet/land/page/table';
 import { SIDE, Underlay, cubeEdges, wall } from '../../kinds/planet/land/ground/under';
-import { groundColour } from '../../engine/debug-picture/cells';
-import type { FlatScene } from '../../engine/debug-picture/scene';
-import { grid } from '../../engine/debug-picture/sphere';
-import { Setbacks } from '../../engine/jobs/setbacks';
-import type { Extent } from '../../engine/level/world';
+import { groundColour } from '../../engine/render/debug-picture/cells';
+import type { FlatScene } from '../../engine/render/debug-picture/scene';
+import { grid } from '../../engine/render/debug-picture/sphere';
+import { Setbacks } from '../../engine/run/jobs/setbacks';
+import type { Extent } from '../../engine/render/level/world';
 
 // source: requested 2,000 ground patches, plus space for their parents
 const ROOM = 3072;

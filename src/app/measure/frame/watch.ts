@@ -1,8 +1,8 @@
 import { profileMs } from '../../../core/profile';
 import { attemptAsync, succeeded } from '../../../core/result';
-import { chipTimes } from '../../../engine/debug-picture/time.gpu';
-import { COLUMNS, frameRing } from '../../../engine/profile/frame-ring';
-import { spanLog } from '../../../engine/profile/span-log';
+import { chipTimes } from '../../../engine/render/debug-picture/time.gpu';
+import { COLUMNS, frameRing } from '../../../engine/run/profile/frame-ring';
+import { spanLog } from '../../../engine/run/profile/span-log';
 import { unusable, type Answer } from '../../../session/agent-tools/answer';
 import type { PageAsk } from '../../../ui/page/verbs';
 import { arrivals } from './arrivals';

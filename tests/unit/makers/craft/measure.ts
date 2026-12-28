@@ -1,5 +1,5 @@
 import { expect } from 'vitest';
-import type { AnyKind } from '../../../../src/engine/things/kind';
+import type { AnyKind } from '../../../../src/engine/run/things/kind';
 import type { Item, Made } from '../../../../src/makers/records/things';
 import type { Piece } from '../../../../src/makers/craft/pieces';
 

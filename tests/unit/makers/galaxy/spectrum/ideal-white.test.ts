@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { displayStretch } from '../../../../../src/makers/galaxy/spectrum/spectra';
 import { SURVEY_PRESETS } from '../../../../../src/makers/galaxy/spectrum/survey-presets.gen';
-import { scenarioState } from '../../../engine/config/scenario-state';
+import { scenarioState } from '../../../engine/run/config/scenario-state';
 
 const bands = (k: number) => [[550, 710], [465, 615], [400, 550]].map(([lo, hi]) => {
   let sum = 0;

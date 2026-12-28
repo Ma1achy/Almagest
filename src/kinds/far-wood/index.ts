@@ -1,7 +1,7 @@
 export * from './world';
 import { farWood as world } from './world';
-import { drawnKind } from '../../engine/things/kind';
-import floraWgsl from '../../makers/flora/draw.wgsl?raw';
+import { drawnKind } from '../../engine/run/things/kind';
+import floraWgsl from '../../engine/render/shaders/flora.wgsl?raw';
 
 import wgsl from './draw.wgsl?raw';
 import { HAND, OWN_M, OWN_HEIGHTS, SOME } from './world';

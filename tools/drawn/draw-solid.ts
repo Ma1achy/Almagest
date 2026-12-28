@@ -1,10 +1,10 @@
-import { InkPage, type Bite, type Rgb } from '../../src/engine/drawn/page';
-import { biteOf, type Mode } from '../../src/engine/drawn/marks/paper';
-import { coverOf, MOST } from '../../src/engine/drawn/marks/tone';
-import { hatch, outline, type Point3, type Pen, type Skin } from '../../src/engine/drawn/marks/hatch';
-import { byHand } from '../../src/engine/drawn/hand';
-import { broad, dryFor, settle, side } from '../../src/engine/drawn/marks/dry';
-import { name, noise3, unit } from '../../src/engine/drawn/placement/chance';
+import { InkPage, type Bite, type Rgb } from '../../src/engine/render/drawn/page';
+import { biteOf, type Mode } from '../../src/engine/render/drawn/marks/paper';
+import { coverOf, MOST } from '../../src/engine/render/drawn/marks/tone';
+import { hatch, outline, type Point3, type Pen, type Skin } from '../../src/engine/render/drawn/marks/hatch';
+import { byHand } from '../../src/engine/render/drawn/hand';
+import { broad, dryFor, settle, side } from '../../src/engine/render/drawn/marks/dry';
+import { name, noise3, unit } from '../../src/engine/render/drawn/placement/chance';
 import { add, cross, dot, hitBall, len, mul, norm, smooth, clumpNormal, type Eye3, type Look, type V, type Ball, type Clump } from './solid';
 import { along, ballSkin, slanted, POLE, RING, type LandScene, type PlanetScene } from './scenes';
 import type { Kit } from './draw-galaxy';

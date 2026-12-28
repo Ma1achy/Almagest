@@ -7,10 +7,10 @@ import { steps, window, words, type Moment } from '../../universe/time/clock';
 import type { Bands } from '../../core/light/bands';
 import type { Vector3 } from '../../core/light/sunlight';
 import { boil, boilS, granule, kept, POLES, spotsSeen, spotted, SUN_G, type Spot } from '../../makers/field/star/spots';
-import type { TracePart } from '../../engine/worlds/trace-part.gpu';
+import type { TracePart } from '../../engine/render/worlds/trace-part.gpu';
 import { radiance } from '../../core/light/planck';
 import { spotLight, type StarLook } from '../../makers/field/star/look';
-import { type Sphere } from '../../engine/worlds/scene';
+import { type Sphere } from '../../engine/simulate/worlds/scene';
 
 export { boil, boilS, granule, POLES, slack, spotsAt, spotsSeen, spotted } from '../../makers/field/star/spots';
 export const starLayout = { FLARES: 4, STARS: 2, HEATS: 32 } as const;

@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { projectPoint3DToScreen } from '../../../../src/core/camera/state';
 import { cameraIn } from '../../../../src/core/camera/view-axes';
-import { systemOfFrame, SystemRecords } from '../../../../src/engine/worlds/system/records';
+import { systemOfFrame, SystemRecords } from '../../../../src/engine/run/worlds/records';
 import { systemFrame } from '../../../../src/session/star-systems/scene';
 import { systemMap } from '../../../../src/session/map/system';
 import { SECOND } from '../../../../src/universe/time/clock';

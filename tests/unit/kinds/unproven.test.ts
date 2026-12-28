@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { twoSuns, type BodyScene } from '../../../src/engine/worlds/scene';
+import { twoSuns, type BodyScene } from '../../../src/engine/simulate/worlds/scene';
 import { LAND_VIEWS, landScene } from '../../../src/kinds/planet/land/views';
 import { WORLD_NAMES, livingScene } from '../../../src/kinds/planet/living/example';
 import { WORLD_KINDS } from '../../../src/kinds/world';

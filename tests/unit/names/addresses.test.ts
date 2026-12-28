@@ -4,7 +4,7 @@ import { number, Packer, Unpacker, unpackGalaxy, unpackStar } from '../../../src
 import { worldKind } from '../../../src/names/place/where';
 import { readCode } from '../../../src/ui/universe/code';
 import { sceneFrame } from '../../../src/universe/time/scene-frames';
-import { birthScene, fedHole, twoSuns } from '../../../src/engine/worlds/scene';
+import { birthScene, fedHole, twoSuns } from '../../../src/engine/simulate/worlds/scene';
 import { positionInCore } from '../../../src/names/place/frame';
 import type { PlaceRecord } from '../../../src/names/place';
 

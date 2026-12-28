@@ -3,7 +3,7 @@ import { seaPlan } from '../../../../../../src/kinds/planet/living/sea/index';
 import { madeHere, WINDS } from '../../../../../../src/kinds/planet/living/sea/plan';
 import { cloudAir } from '../../../../../../src/kinds/planet/cloud/atmosphere';
 import { cloudPages, aimed, column, finestKm, weatherMap, whirls, widthKm, CLOUD_PAGES } from '../../../../../../src/kinds/planet/living/air/weather';
-import { MAP } from '../../../../../../src/engine/worlds/weather-files';
+import { MAP } from '../../../../../../src/engine/render/worlds/weather-files';
 import { globeOf } from '../../../../../../src/makers/worlds/living/ground/relief';
 import { WORLDS, airOf, wet } from '../../../../../../src/makers/worlds/living/record';
 import { airTables } from '../../../../../../src/makers/worlds/air';

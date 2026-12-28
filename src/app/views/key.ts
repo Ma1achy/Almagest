@@ -1,6 +1,6 @@
-import type { View } from '../../engine/views/debug/views';
-import { groundColour } from '../../engine/debug-picture/cells';
-import { planetColour } from '../../engine/level/system';
+import type { View } from '../../engine/render/views/debug/views';
+import { groundColour } from '../../engine/render/debug-picture/cells';
+import { planetColour } from '../../engine/render/level/system';
 import { forms } from '../../session/flight/marks';
 import { beltColour, moonColour, orbitColour, shipColour } from '../../session/map/ink';
 import type { LookReading } from '../../session/views/index';
@@ -22,7 +22,7 @@ export function viewKey(view: View, levels: Record<number, number> = {}, reading
   return [
     ...forms.map(f => ({ label: 'Far galaxy, ' + f.label, colour: css(f.colour) })),
     { label: 'This galaxy (diamond)', colour: css(0xff84d6ff) },
-    // source: engine/debug-picture/stars.ts, the colours of its three lists
+    // source: engine/render/debug-picture/stars.ts, the colours of its three lists
     { label: 'Star of the catalogue', colour: css(0xffffffff) },
     { label: 'Star every eye sees', colour: css(0xffffd8ad) },
     { label: 'Near star of one cell', colour: css(0xffa0a0ff) },

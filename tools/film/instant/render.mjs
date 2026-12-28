@@ -32,7 +32,7 @@ try {
   await page.exposeFunction('save', (name, url) =>
     writeFileSync(join(out, name + '.png'), Buffer.from(url.split(',')[1], 'base64')));
   await page.evaluate(async ({scenes, runs}) => {
-    const {FilmPass} = await import('/src/engine/film/pass.gpu.ts');
+    const {FilmPass} = await import('/src/engine/render/film/pass.gpu.ts');
     const {filmDevice, layerBasis} = await import('/src/makers/galaxy/spectrum/film-device.ts');
     const device = await (await navigator.gpu.requestAdapter()).requestDevice();
     const errors = [];

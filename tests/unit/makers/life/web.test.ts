@@ -17,7 +17,7 @@ import { broadGroundM } from '../../../../src/kinds/planet/living/ground/broad';
 import { globe } from '../../../../src/makers/worlds/living/globe';
 import { lifeOnGlobe, lifeWorldOf } from '../../../../src/kinds/planet/living/life-of-body';
 import { WORLDS } from '../../../../src/makers/worlds/living/record';
-import { standsInCell } from '../../../../src/engine/life';
+import { standsInCell } from '../../../../src/engine/simulate/life';
 import { coastPlace, doorOf, EARTH, value } from './kit';
 
 const R = 6.371e6, planet = WORLDS.wet, map = globe(planet, R), spots = Array.from({ length: 30 }, (_, i) => direction(i % 6, 0.9 * Math.sin(i * 2.4), 0.9 * Math.cos(i * 1.7)));

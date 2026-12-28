@@ -8,7 +8,7 @@ import { SUNS, type SunName } from '../../universe/systems/stars/suns';
 import { MILKY_WAY_KPC_PER_UNIT as K, SUN_POSITION } from '../../makers/galaxy/catalogue/milky-way';
 import { steps, written } from '../../universe/time/clock';
 import type { Vector3 } from '../flight/travel';
-import { LENS_PLACES } from '../../engine/light/lens/view/places';
+import { LENS_PLACES } from '../../engine/render/light/lens/view/places';
 import KEPT_WILD from '../flight/wild-landings.json';
 
 // source: scenes.py limb_ha (in radii, behind in deg)

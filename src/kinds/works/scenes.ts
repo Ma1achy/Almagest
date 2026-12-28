@@ -1,5 +1,5 @@
-import { onSite, type KindScene } from '../../engine/things/scene';
-import { type Thing, item } from '../../engine/things/laid-kind';
+import { onSite, type KindScene } from '../../engine/run/things/scene';
+import { type Thing, item } from '../../engine/simulate/things/laid-kind';
 import { type Copy, shapesOf } from '../../makers/craft/laid/shapes';
 import { recordOf, worksMaker } from '../../makers/made/works/index';
 

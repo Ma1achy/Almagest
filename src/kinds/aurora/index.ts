@@ -1,11 +1,11 @@
 // source: cloud/planet-aurora
-import type { JobSource } from '../../engine/jobs/queue';
+import type { JobSource } from '../../engine/run/jobs/queue';
 import { wasmCore, type Exports } from '../../core/wasm';
 import type { Bands } from '../../core/light/bands';
 import type { Vector3 } from '../../core/light/sunlight';
 import type { CurtainName, Curtains, Globe, GlobeName, OwnGlobe } from '../../makers/worlds/aurora';
 import { linesIn } from '../../core/light/lines';
-import type { Sphere } from '../../engine/worlds/scene';
+import type { Sphere } from '../../engine/simulate/worlds/scene';
 import { standing, inFrame } from '../../core/camera/stand';
 import { direction } from '../../core/math/cube';
 

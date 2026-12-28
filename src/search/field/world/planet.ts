@@ -1,6 +1,6 @@
 import { columnAt } from '../../../makers/worlds/living/column';
 import { sub3 } from '../../../session/star-systems/scene';
-import { sunOver, tide } from '../../../engine/worlds/grown';
+import { sunOver, tide } from '../../../engine/simulate/worlds/grown';
 import { coreHeatWm2, fieldOf, windAt } from '../../../kinds/aurora/field';
 import { DEFAULT_DEPTH_BAR, gasAt } from '../../../kinds/planet/giants/profile';
 import { CELLS_ACROSS, plateMotionMmYr, plateNode, plateVelocityMmYr } from '../../../makers/worlds/living/crust';

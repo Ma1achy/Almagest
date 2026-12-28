@@ -1,5 +1,5 @@
 import { radialGrid } from '../../src/makers/galaxy/physics/planetary/shape';
-import { optics } from '../../src/engine/matter/light/front';
+import { optics } from '../../src/engine/simulate/matter/light/front';
 import { measuredClouds } from './gas';
 import { MARGIN, SIDE } from '../../src/kinds/early/view-blocks';
 import { atlasLayout } from '../../src/kinds/nebula/planetary/map';
@@ -15,8 +15,8 @@ import { numbers } from './numbers';
 const { VT_INTERIOR, VT_LEVEL_BIAS, VT_ANCHOR_LEVEL } = latticeLayout;
 export const grid = numbers('VT_GRID', { f32: { VT_INTERIOR }, u32: { VT_STORED, VT_FLAT_STORED_Z }, i32: { VT_LEVEL_BIAS, VT_ANCHOR_LEVEL } });
 export const values = [
-  ['src/engine/matter/light/pass.wgsl', numbers('OPTICS', { float: optics })],
-  ['src/engine/volume/shaders/stellar-field.wgsl', numbers('ARMS', { f32: armProfile })],
+  ['src/engine/render/matter/light/pass.wgsl', numbers('OPTICS', { float: optics })],
+  ['src/engine/render/volume/shaders/stellar-field.wgsl', numbers('ARMS', { f32: armProfile })],
   ['src/kinds/early/web/pass.wgsl', numbers('BLOCK', { integer: { SIDE, MARGIN } })],
   ['src/kinds/nebula/planetary/march.wgsl', numbers('PN_ATLAS', { f32: { PN_UNIT: atlasLayout.PN_UNIT }, float: radialGrid })],
   ['src/kinds/small/ground/sand.wgsl', numbers('GRAIN', { integer: { PLANES: sandLayout.PLANES } })],

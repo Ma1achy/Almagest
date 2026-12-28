@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { LAM, sumsOf, type Sums } from '../../../../src/engine/light/visible-bands';
+import { LAM, sumsOf, type Sums } from '../../../../src/engine/simulate/light/visible-bands';
 import { pastIce } from '../../../../src/kinds/ring/bands';
 import { ringsOf } from '../../../../src/kinds/ring/record';
 import { dustLaw, eclipse, HOURS, planetShine, RADII, stones, stoneScale } from '../../../../src/kinds/ring/shade';

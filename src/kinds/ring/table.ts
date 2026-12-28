@@ -1,6 +1,6 @@
 import { broken } from '../../core/result';
 // source: cloud/ringed-giants scene.py (RingTab)
-import { LAM, type Sums } from '../../engine/light/visible-bands';
+import { LAM, type Sums } from '../../engine/simulate/light/visible-bands';
 import type { Sheet } from './systems';
 import { first, laterOrders, TAUS, ALBEDOS, type Slabs } from './slab';
 

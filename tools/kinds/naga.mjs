@@ -1,5 +1,5 @@
 // Checks the shader text that the engine puts together, without a graphics chip: node tools/kinds/naga.mjs
-// The list of texts is tests/unit/engine/shaders.ts; vite's own loader resolves the imports. Needs the `naga` program (cargo); says so when it is missing.
+// The list of texts is tests/unit/engine/render/shaders.ts; vite's own loader resolves the imports. Needs the `naga` program (cargo); says so when it is missing.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -12,7 +12,7 @@ const root = resolve(import.meta.dirname, '../..'), dir = mkdtempSync(join(tmpdi
 const server = await createServer({ root, configFile: false, envFile: false, logLevel: 'error', cacheDir: join(dir, 'vite'), server: { middlewareMode: true, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true } });
 let bad = 0;
 try {
-  const { shaders } = await server.ssrLoadModule('/tests/unit/engine/shaders.ts');
+  const { shaders } = await server.ssrLoadModule('/tests/unit/engine/render/shaders.ts');
   for (const [name, code] of Object.entries(shaders())) {
     const file = join(dir, `${name}.wgsl`);
     writeFileSync(file, code);

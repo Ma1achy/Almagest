@@ -12,7 +12,7 @@ import { PC_PER_KM, childFrame } from '../../../core/camera/frames';
 import { SUN_POSITION, MILKY_WAY_KPC_PER_UNIT, galacticDirection } from '../../../makers/galaxy/catalogue/milky-way';
 import { sceneFrame } from '../../../universe/time/scene-frames';
 import { thinAir } from '../../../makers/worlds/air';
-import { AU_M, SUN_RADIUS_M, type BodyScene } from '../../../engine/worlds/scene';
+import { AU_M, SUN_RADIUS_M, type BodyScene } from '../../../engine/simulate/worlds/scene';
 import type { Vector3 } from '../../../core/light/sunlight';
 import { WORLDS as LIVING, airOf } from '../../../makers/worlds/living/record';
 import { hasCloud } from '../../../makers/land/cloud';

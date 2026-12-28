@@ -1,4 +1,4 @@
-import { fft2dInPlace } from '../engine/camera/optics';
+import { fft2dInPlace } from '../engine/render/camera/optics';
 import { ARCSEC, DEG, WAVES, type Spectrum } from './light';
 import { seeingAt } from './sky/air';
 import type { Gear, Optics } from './gear';

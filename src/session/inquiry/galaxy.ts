@@ -1,5 +1,5 @@
-import type { BareRequest, GalaxyAxes } from '../../engine/frame/choice';
-import type { FrameReading } from '../../engine/level/world';
+import type { BareRequest, GalaxyAxes } from '../../engine/render/frame/choice';
+import type { FrameReading } from '../../engine/render/level/world';
 import { addressRow, keyOf } from '../../universe/rows';
 import { picturePoint } from './picture-point';
 import type { BareSelection } from '../selection';

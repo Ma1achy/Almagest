@@ -1,13 +1,13 @@
 import { valueOf } from '../../../names/value';
 import { expect, it } from 'vitest';
-import { groundOf } from '../../../../../src/engine/surface/frame';
-import { Things } from '../../../../../src/engine/things/index';
-import { cellsRound } from '../../../../../src/engine/things/place';
+import { groundOf } from '../../../../../src/engine/simulate/surface/frame';
+import { Things } from '../../../../../src/engine/run/things/index';
+import { cellsRound } from '../../../../../src/engine/run/things/place';
 import { turnBy, inFrame } from '../../../../../src/core/camera/stand';
 import { madeThing } from '../../../../../src/kinds/made-thing/world';
 import { PICTURES } from '../../../../../src/makers/made/pictures';
 import { LISTED, VIEWS, madeStage } from '../../../../../src/session/worlds/made-stage';
-import { livingSphere } from '../../../../../src/engine/worlds/scene';
+import { livingSphere } from '../../../../../src/engine/simulate/worlds/scene';
 import { WORLDS } from '../../../../../src/makers/worlds/living/record';
 
 it('lists only pictures of the makers, each once', () => { const names = LISTED.map(([n]) => n); expect(names.filter(n => !PICTURES.some(p => p[0] === n))).toEqual([]); expect(new Set(names).size).toBe(names.length); });

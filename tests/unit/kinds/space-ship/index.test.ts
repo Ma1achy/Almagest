@@ -2,7 +2,7 @@ import { present } from '../../names/present';
 import { valueOf } from '../../names/value';
 import { describe, expect, it } from 'vitest';
 import { STUFF_INDEX } from '../../../../src/makers/craft/stuff';
-import { onSite } from '../../../../src/engine/things/scene';
+import { onSite } from '../../../../src/engine/run/things/scene';
 import { SECOND } from '../../../../src/universe/time/clock';
 import { HOME, MESHES, build, plan } from '../../../../src/kinds/space-ship/form';
 import { marsSpin, shipItem, shipOf, spaceShip } from '../../../../src/kinds/space-ship/world';

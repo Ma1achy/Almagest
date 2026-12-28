@@ -1,4 +1,4 @@
-import type { Sphere } from '../../../../engine/worlds/scene';
+import type { Sphere } from '../../../../engine/simulate/worlds/scene';
 import { type Maker, isRiver, type RiverMaps, type Stream, type Waves, streamOf, levelAt, wavesOf } from '../../../../makers/ground/core';
 import { broadAt } from '../../../../makers/ground/makers';
 

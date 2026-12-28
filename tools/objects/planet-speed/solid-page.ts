@@ -3,7 +3,7 @@ import { Planet } from '../../../src/kinds/planet/layer.gpu';
 import { type Camera, DEFAULT, type Sources } from '../../../src/kinds/planet/settings';
 import { Solid } from '../../../src/kinds/planet/solid/pass.gpu';
 import { type BakedPage, type PageKey, PAGE, type SolidLook, type SolidSources, wanted } from '../../../src/kinds/planet/solid/pages';
-import { resolveWgslModule } from '../../../src/engine/gpu/wgsl-modules';
+import { resolveWgslModule } from '../../../src/engine/render/gpu/wgsl-modules';
 declare const WGSL: Record<string, string>;
 export interface SolidShot { R: number; at: Vector3; alt: number; fwd: Vector3; up: Vector3; fov: number; star: Vector3; w: number; h: number; look: SolidLook; frames: number; mean: number; out: string; perFrame: number; layers: number;   jump?: boolean; fade?: boolean;   relight?: boolean }
 const src = <T extends string>(...n: T[]) => Object.fromEntries(n.map(k => [k, resolveWgslModule(`${k}.wgsl`, WGSL)])) as Record<T, string>;

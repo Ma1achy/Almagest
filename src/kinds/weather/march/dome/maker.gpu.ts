@@ -1,5 +1,5 @@
 import { attemptAsync, succeeded } from '../../../../core/result';
-import { compiled, computePipeline } from '../../../../engine/gpu/pipelines.gpu';
+import { compiled, computePipeline } from '../../../../engine/render/gpu/pipelines.gpu';
 import { blurCode, DOME, DOME_BYTES, DOME_LEVELS, domeCode, domeWords } from './index';
 import { DOME_TILE, domeTiles } from './tiles';
 

@@ -1,8 +1,8 @@
 // source: cloud/photo-real
-import { facesOf } from '../../engine/solid/bodies';
-import { worldKind } from '../../engine/things/kind';
+import { facesOf } from '../../engine/simulate/solid/geometry/bodies';
+import { worldKind } from '../../engine/run/things/kind';
 import type { Item, Made, PieceGroup } from '../../makers/records/things';
-import { madeCell } from '../../engine/things/made-land';
+import { madeCell } from '../../engine/run/things/made-land';
 import type { Vector3 } from '../../core/matter/types';
 import { standing } from '../../core/camera/stand';
 import { ROW, VALLEY_MAKER, woodBunches, woodMesh, woodThings } from '../../makers/ground/core';

@@ -1,8 +1,8 @@
-// The chip's bent path against the old program's numbers (tests/unit/engine/light/lens/path/index.json), on the software adapter: node tools/lens/check-path.mjs
+// The chip's bent path against the old program's numbers (tests/unit/engine/simulate/light/lens/path/index.json), on the software adapter: node tools/lens/check-path.mjs
 import { readFileSync } from 'node:fs';
 import { runWgsl, wgsl } from './run-wgsl.mjs';
-const at = f => new URL(`../../${f}`, import.meta.url).pathname, scenes = JSON.parse(readFileSync(at('tests/unit/engine/light/lens/path/index.json'), 'utf8'));
-const code = `@group(0) @binding(0) var<storage, read> path_mass: array<PathMass>;\n@group(0) @binding(1) var<storage, read> path_ball: array<PathBall>;\n@group(0) @binding(2) var<uniform> path_count: vec4u;\n@group(0) @binding(3) var<storage, read> ways: array<vec4f>;\n@group(0) @binding(4) var<storage, read_write> out: array<vec4f>;\n${wgsl(at('src/engine/light/lens/shaders/path.wgsl'))}
+const at = f => new URL(`../../${f}`, import.meta.url).pathname, scenes = JSON.parse(readFileSync(at('tests/unit/engine/simulate/light/lens/path/index.json'), 'utf8'));
+const code = `@group(0) @binding(0) var<storage, read> path_mass: array<PathMass>;\n@group(0) @binding(1) var<storage, read> path_ball: array<PathBall>;\n@group(0) @binding(2) var<uniform> path_count: vec4u;\n@group(0) @binding(3) var<storage, read> ways: array<vec4f>;\n@group(0) @binding(4) var<storage, read_write> out: array<vec4f>;\n${wgsl(at('src/engine/render/light/lens/shaders/path.wgsl'))}
 @compute @workgroup_size(8) fn main(@builtin(global_invocation_id) i: vec3u) { if (i.x + 1u >= arrayLength(&ways)) { return; } let e = path_end(ways[0].xyz, ways[i.x + 1u].xyz); out[2u * i.x] = vec4f(e.d, f32(e.state)); out[2u * i.x + 1u] = vec4f(e.x, 0.0); }`;
 export function rows(s) {   // struct PathMass
   const all = s.holes.reduce((a, h) => a + h[3], 0), c = [0, 1, 2].map(i => s.holes.reduce((a, h) => a + h[i] * h[3], 0) / all), R = s.group ? Math.max(s.group * all, 20 * Math.max(...s.holes.map(h => Math.hypot(h[0] - c[0], h[1] - c[1], h[2] - c[2])))) : 0;

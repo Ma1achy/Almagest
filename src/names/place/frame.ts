@@ -1,6 +1,6 @@
 import { failed, succeeded, type Result } from '../../core/result';
 import { cameraEye } from '../../core/camera/state';
-import { decodeStateFromHash } from '../../engine/frame/export';
+import { decodeStateFromHash } from '../../engine/render/frame/export';
 import type { PlaceCamera, PlaceRecord } from './index';
 
 export function positionInCore({ camera, state }: PlaceRecord): Result<Pick<PlaceCamera, 'frame' | 'offset'>, { kind: 'camera'; message: string }> {

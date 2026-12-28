@@ -73,7 +73,7 @@ export function runShader(code,input) {
 async function source(files,key) {
   const server = await createServer({...settings,server:{...settings.server,middlewareMode:true}});
   try {
-    const {resolveWgslModule} = await server.ssrLoadModule('/src/engine/gpu/wgsl-modules.ts');
+    const {resolveWgslModule} = await server.ssrLoadModule('/src/engine/render/gpu/wgsl-modules.ts');
     return resolveWgslModule(key,Object.fromEntries(files.map(f=>[f,readFileSync('src/'+f,'utf8')])));
   } finally { await server.close(); }
 }

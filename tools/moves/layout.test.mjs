@@ -241,7 +241,7 @@ const literalNames = new Set([
   join('src/makers/light/adapters/sky', 'first-light.ts'),
 ]);
 const fixedNames = new Set([
-  'src/kinds/template/template.wgsl', 'src/engine/matter/matter.wgsl',
+  'src/kinds/template/template.wgsl', 'src/engine/render/matter/base.wgsl',
   'src/kinds/aurora/aurora.wasm', 'src/kinds/early/early.wasm', 'src/kinds/weather/weather.wasm',
   'src/makers/fauna/small/small.wasm', 'src/makers/ground/ground.wasm', 'src/makers/made/made.wasm',
   ...['crags', 'faults', 'geology'].map(name => `src/makers/land/${name}/${name}.wasm`),

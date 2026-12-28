@@ -1,9 +1,9 @@
 import { failed, succeeded, type Result } from '../../core/result';
-import { AFTER, BEFORE, frameRing, type FrameRow } from '../../engine/profile/frame-ring';
-import { linesOf } from '../../engine/profile/line';
-import { causeOf, costOf } from '../../engine/profile/spike-cause';
-import { spanLog } from '../../engine/profile/span-log';
-import { traceOf } from '../../engine/profile/trace-file';
+import { AFTER, BEFORE, frameRing, type FrameRow } from '../../engine/run/profile/frame-ring';
+import { linesOf } from '../../engine/run/profile/line';
+import { causeOf, costOf } from '../../engine/run/profile/spike-cause';
+import { spanLog } from '../../engine/run/profile/span-log';
+import { traceOf } from '../../engine/run/profile/trace-file';
 import type { VerbFault } from '../plug/contract';
 
 const refused = (say: string): Result<never, VerbFault> => failed({ kind: 'usage', say });

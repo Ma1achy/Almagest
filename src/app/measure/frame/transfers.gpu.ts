@@ -1,6 +1,6 @@
 import { attempt, succeeded } from '../../../core/result';
 import { profileMs } from '../../../core/profile';
-import { textureBytes } from '../../../engine/gpu/memory/size';
+import { textureBytes } from '../../../engine/render/gpu/memory/size';
 
 type Operation = 'made buffer' | 'made texture' | 'sent buffer' | 'sent texture' | 'built pipeline';
 export interface Transfer { operation: Operation; name: string; bytes?: number }

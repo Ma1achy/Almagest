@@ -1,4 +1,4 @@
-import { inspectMotionAt } from '../../engine/motion/inspect';
+import { inspectMotionAt } from '../../engine/simulate/motion/inspect';
 import { MOTION_BASES } from '../../makers/motion/bases';
 import { easyCruiseSpeedMps } from '../../makers/motion/gait';
 import { TAU } from '../../makers/motion/det';

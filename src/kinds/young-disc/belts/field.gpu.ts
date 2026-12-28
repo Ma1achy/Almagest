@@ -1,7 +1,7 @@
 // source: cloud/discs-systems field.py, transfer.py, sheets.py; au
-import { workerCrew } from '../../../engine/jobs/crew';
-import type { Crew } from '../../../engine/jobs/queue';
-import { retire } from '../../../engine/gpu/memory/retired.gpu';
+import { workerCrew } from '../../../engine/run/jobs/crew';
+import type { Crew } from '../../../engine/run/jobs/queue';
+import { retire } from '../../../engine/render/gpu/memory/retired.gpu';
 import type { Room } from '../core';
 import { toHalf } from './jet';
 import { BIRTH_JOBS } from '../jobs/index';

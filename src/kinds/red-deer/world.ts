@@ -1,12 +1,12 @@
-import { omissionM } from '../../engine/surface/measure';
-import { facesOf } from '../../engine/solid/bodies';
-import { meshLevels } from '../../engine/surface/level/mesh';
+import { omissionM } from '../../engine/simulate/surface/measure';
+import { facesOf } from '../../engine/simulate/solid/geometry/bodies';
+import { meshLevels } from '../../engine/simulate/surface/level/mesh';
 import { stream } from '../../core/stream';
-import { worldKind } from '../../engine/things/kind';
+import { worldKind } from '../../engine/run/things/kind';
 import type { Item } from '../../makers/records/things';
 import { substance } from '../../makers/stuffs/substances';
 import { NONE, materialRow, type MaterialRow, type Vector3 } from '../../core/matter/types';
-import { inCell } from '../../engine/things/place';
+import { inCell } from '../../engine/run/things/place';
 import { inFrame, standing } from '../../core/camera/stand';
 import type { Fine, Who } from '../../makers/fauna/core';
 import { BUILDER, CLIP_S } from '../../makers/fauna/core';

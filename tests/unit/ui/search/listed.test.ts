@@ -13,7 +13,7 @@ import waits from '../../../../src/ui/time/waits.json';
 import { LIST, listed } from '../../../../src/ui/search/listed';
 import { NAMED, namedPlace } from '../../../../src/ui/search/by-name';
 import { JETS, PLACES } from '../../../../src/ui/place/index';
-import { NEBULAE, REGIONS } from '../../../../src/engine/study/scenes';
+import { NEBULAE, REGIONS } from '../../../../src/engine/render/study/scenes';
 import { GALAXY_TO_ATOM, SMALL_SCENES } from '../../../../src/kinds/small/view/scene-list';
 
 const MORE = [...NEBULAE, ...REGIONS, ...SMALL_SCENES, { id: GALAXY_TO_ATOM }].map(x => x.id);

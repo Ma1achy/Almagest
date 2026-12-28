@@ -1,4 +1,4 @@
-import { MOST_POINTS, pointRecords, shares } from '../../engine/points/galaxies';
+import { MOST_POINTS, pointRecords, shares } from '../../engine/render/points/galaxies';
 import type { Found } from '../../universe/catalogue/found';
 import { listing, type SkyListing } from '../../universe/catalogue/listing';
 import { skyTable, type Seen, type SkyPicture, type View } from '../../universe/sky/index';

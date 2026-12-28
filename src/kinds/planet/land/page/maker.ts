@@ -1,5 +1,5 @@
-import type { Jobs, Reason } from '../../../../engine/jobs/queue';
-import { work } from '../../../../engine/jobs/index';
+import type { Jobs, Reason } from '../../../../engine/run/jobs/queue';
+import { work } from '../../../../engine/run/jobs/index';
 import { mapNote } from '../../../../makers/worlds/living/ground/relief';
 import { groundPage, tellMap } from '../../requests';
 import type { Page } from './index';

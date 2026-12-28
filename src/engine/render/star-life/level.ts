@@ -1,0 +1,76 @@
+import type { CameraState } from '../../../core/camera/state';
+import { convert, PC_PER_KM, type Vec3 } from '../../../core/camera/frames';
+import { cameraIn } from '../../../core/camera/view-axes';
+import type { TreeCell } from '../../../universe/web/octree';
+import type { BareAnswer, BareRequest } from '../frame/choice';
+import type { FlatScene } from '../debug-picture/scene';
+import { FlatStars, type FlatFirstStars } from '../debug-picture/stars';
+import { marksFor, type OpenGalaxy } from '../level/galaxies';
+import { treePicture } from '../volume/scene/look';
+import { treeBudget } from '../volume/tree/budget';
+import type { Cell, WorldLevel } from '../level/world';
+
+const MARKS_PER_PX2 = 0.1;
+const MOST_MARKS = 60_000;
+
+export interface StarHome extends Cell { galaxy: OpenGalaxy; radiusM: number; distanceM: number; camera: CameraState; heart?(out: FlatScene): void }
+
+interface OneGalaxy { galaxy: OpenGalaxy; stars: FlatStars | FlatFirstStars; home: StarHome; radiusPx: number; eye: Vec3; camera: CameraState; stats?: BareAnswer['stars']; tree?: BareAnswer['tree']; marks: number }
+export class StarSelection {
+  open: OneGalaxy[] = [];
+  marks = 0;
+  private perPx2?: number;
+  get each() {
+    if (this.perPx2 !== undefined) return this.perPx2;
+    let each = MARKS_PER_PX2;
+    const all = () => this.open.reduce((sum, { radiusPx, stars }) => sum + Math.min(stars.catalogue, marksFor(radiusPx, each)), 0);
+    while (all() > MOST_MARKS) each /= 1.25;
+    return this.perPx2 = each;
+  }
+  get visited() { return this.open.reduce((sum, { stars }) => sum + (stars instanceof FlatStars ? stars.visited : 0), 0); }
+  get widest(): OneGalaxy | undefined { return this.open.reduce<OneGalaxy | undefined>((a, b) => !a || b.radiusPx > a.radiusPx ? b : a, undefined); }
+}
+
+type StarCell = Cell & { of: OneGalaxy } & ({ part: 'all' } | { part: 'cell'; cell: TreeCell; start: number; end: number });
+
+export function stars({ debug }: Pick<BareRequest, 'debug'>, selected: StarSelection, cells: boolean): WorldLevel<StarCell, StarHome> {
+  return {
+    steady: true,
+    *here(home, eye) {
+      const { galaxy } = home, field = (galaxy.stars ?? galaxy.first)!, camera = cameraIn(home.camera, eye.frames, galaxy.frame), channel = debug.octreeChannel;
+      const one: OneGalaxy = { galaxy, stars: field, home, camera, radiusPx: home.radiusM * eye.focalPx / Math.max(home.distanceM, 1), eye: convert(eye.at, galaxy.frame).offset, marks: 0 };
+      selected.open.push(one);
+      yield { address: galaxy.address + '/stars', of: one, part: 'all' };
+      const all = marksFor(one.radiusPx, MARKS_PER_PX2) >= field.catalogue;
+      if (!(field instanceof FlatStars) || !all && !debug.showOctree) return;
+      one.stats = field.select(camera, debug.showOctree && (channel === 'whole' || channel === 'stars'));
+      if (cells || debug.showOctree) one.tree = { ...treePicture(channel, field.tree, field.stars, treeBudget(field.room, false, 0)), rootLevel: field.tree.tree.roots[0]?.level ?? 0 };
+      if (!all) return;
+      let start = 0;
+      for (const { end, cell } of field.stars.spans) {
+        if (end > start) yield { address: [galaxy.address, cell.level, ...cell.lo.map(x => x / cell.edge)].join('/'), of: one, part: 'cell', cell, start, end };
+        start = end;
+      }
+    },
+    size(item) {
+      const { of: { galaxy, home, eye } } = item, unitM = galaxy.frame.unitPc * 1000 / PC_PER_KM;
+      if (item.part === 'all') return { distanceM: home.distanceM, radiusM: home.radiusM, errorM: 0 };
+      const { lo, edge } = item.cell;
+      return { distanceM: unitM * Math.hypot(...lo.map((x, i) => x + edge / 2 - eye[i]!)), radiusM: unitM * Math.sqrt(3) * edge / 2, errorM: 0 };
+    },
+    children: () => [],
+    flat(item, _, out) {
+      const { of } = item, { galaxy, stars, home } = of, first = out.marks.count;
+      if (!selected.marks) out.marks.reserve(first + MOST_MARKS);
+      if (item.part === 'cell') galaxy.stars!.drawCell(out, out.space(galaxy.frame), item.start, item.end);
+      else {
+        home.heart?.(out);
+        const most = Math.floor(marksFor(of.radiusPx, selected.each));
+        stars.drawCatalogue(out, out.space(galaxy.frame), most);
+        if (most > stars.catalogue && stars instanceof FlatStars) stars.drawField(out, out.space(galaxy.frame), of.camera, most - stars.catalogue);
+      }
+      of.marks += out.marks.count - first;
+      selected.marks += out.marks.count - first;
+    },
+  };
+}

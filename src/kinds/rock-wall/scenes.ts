@@ -1,4 +1,4 @@
-import { onSite, type KindScene } from '../../engine/things/scene';
+import { onSite, type KindScene } from '../../engine/run/things/scene';
 import { item, tilesOf, type Tile } from './index';
 
 const near = (x: number, y: number, r: number) => tilesOf('valley').filter(t => Math.hypot(t.mid[0] - x, t.mid[1] - y) < r), put = (all: readonly Tile[]) => all.map((t, n) => item(n, onSite(n, t.mid, 0).place as never, t));

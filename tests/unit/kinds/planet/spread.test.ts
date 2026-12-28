@@ -1,11 +1,11 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import pyramid from '../../../../src/engine/camera/look.wgsl?raw';
-import common from '../../../../src/engine/camera/look-common.wgsl?raw';
-import { bandKernel } from '../../../../src/engine/camera/telescope/psf';
-import { PHYSICAL_CAMERA_PRESETS } from '../../../../src/engine/camera/optics';
-import { LOOKS, lookUniform } from '../../../../src/engine/camera/graph/looks';
-import { AREA, H, part } from '../../engine/camera/meter/planet';
+import pyramid from '../../../../src/engine/render/camera/look.wgsl?raw';
+import common from '../../../../src/engine/render/camera/look-common.wgsl?raw';
+import { bandKernel } from '../../../../src/engine/render/camera/telescope/optics/psf';
+import { PHYSICAL_CAMERA_PRESETS } from '../../../../src/engine/render/camera/optics';
+import { LOOKS, lookUniform } from '../../../../src/engine/render/camera/graph/looks';
+import { AREA, H, part } from '../../engine/render/camera/meter/planet';
 
 const glare = new WgslParser().parse(`
 ${common}

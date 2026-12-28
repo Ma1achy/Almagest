@@ -4,7 +4,7 @@ import { livingPlace } from '../../../../../src/makers/flora/sites/all';
 import { TREES } from '../../../../../src/makers/flora/trees/all';
 import { LANDS } from '../../../../../src/makers/ground/niches';
 import { PLANT } from '../../../../../src/makers/flora/herbs/records';
-import { matterOf } from '../../../../../src/engine/life/tree/record';
+import { matterOf } from '../../../../../src/engine/simulate/life/tree/record';
 
 export function asksOfLands(part: number): void {
   const names = new Set(SUBSTANCES.map(s => s.id));

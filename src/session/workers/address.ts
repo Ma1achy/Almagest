@@ -1,7 +1,7 @@
 import { attempt, failed, type Result } from '../../core/result';
 import { profileMs } from '../../core/profile';
 import { universeFrame } from '../../core/camera/frames';
-import type { Opening } from '../../engine/frame/choice';
+import type { Opening } from '../../engine/render/frame/choice';
 import { isUniverse, USUAL_UNIVERSE } from '../../core/random/universe';
 import { keyOf, openCatalogue, placeOf, webTileOf, type Sky } from '../../universe/catalogue';
 import { HOME } from '../../universe/address/home';

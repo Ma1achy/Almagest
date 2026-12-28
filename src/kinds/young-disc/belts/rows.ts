@@ -2,7 +2,7 @@ import { Table } from '../../../core/memory/table';
 import fieldWgsl from './field.wgsl?raw';
 import layerWgsl from '../layer.wgsl?raw';
 import noiseWgsl from '../noise.wgsl?raw';
-import { resolveWgslModule } from '../../../engine/gpu/wgsl-modules';
+import { resolveWgslModule } from '../../../engine/render/gpu/wgsl-modules';
 import type { Vector3 } from '../../../core/light/sunlight';
 import type { Room } from '../core';
 import { sizes, small, starSpec } from '../optics';

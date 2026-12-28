@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { arrows, flat, placeAt, pointAt } from '../../../../../src/kinds/planet/maps/projection';
 import type { WorldMap } from '../../../../../src/kinds/planet/maps/record';
-import { decodeStateFromHash, encodeStateToHash, snapshotViewportState } from '../../../../../src/engine/frame/export';
-import { scenarioState } from '../../../engine/config/scenario-state';
+import { decodeStateFromHash, encodeStateToHash, snapshotViewportState } from '../../../../../src/engine/render/frame/export';
+import { scenarioState } from '../../../engine/run/config/scenario-state';
 
 it('lays both poles as discs of true areas', () => {
   for (const [lat, lon] of [[90, 0], [45, 90], [2, -170], [-1, 20], [-60, 135], [-89, -30]] as const) { const [x, y] = pointAt(lat, lon, 'poles'), p = placeAt(x, y, 'poles')!; expect(p.lat).toBeCloseTo(lat, 6); if (Math.abs(lat) < 90) expect(p.lon).toBeCloseTo(lon, 6); expect(x < .5).toBe(lat >= 0); }

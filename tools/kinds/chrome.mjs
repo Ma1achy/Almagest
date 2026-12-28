@@ -1,5 +1,5 @@
 // Compiles the shader texts that the engine puts together with Chrome's own compiler, which is stricter than naga: node tools/kinds/chrome.mjs [part of a name]
-// The list of texts is tests/unit/engine/shaders.ts: every mix of the body trace's parts, and all kinds. Playwright's headless shell on its software
+// The list of texts is tests/unit/engine/render/shaders.ts: every mix of the body trace's parts, and all kinds. Playwright's headless shell on its software
 // adapter, the graphics chip refused (soft-browser.mjs); modules are made and their messages read, no pipeline is built and nothing is ever submitted.
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -12,7 +12,7 @@ const root = resolve(import.meta.dirname, '../..'), dir = mkdtempSync(join(tmpdi
 const server = await createServer({ root, configFile: false, envFile: false, logLevel: 'error', cacheDir: join(dir, 'vite'), server: { middlewareMode: true, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true } });
 let bad = 0, n = 0, browser;
 try {
-  const { shaders } = await server.ssrLoadModule('/tests/unit/engine/shaders.ts'), texts = Object.entries(shaders()).filter(([name]) => name.includes(only));
+  const { shaders } = await server.ssrLoadModule('/tests/unit/engine/render/shaders.ts'), texts = Object.entries(shaders()).filter(([name]) => name.includes(only));
   if (!texts.length) throw Error(`No shader text has "${only}" in its name`);
   browser = await softBrowser(chromium);
   const page = await browser.newPage(), url = 'http://localhost/wgsl';

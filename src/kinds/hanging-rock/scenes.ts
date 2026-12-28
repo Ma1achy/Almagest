@@ -1,5 +1,5 @@
 import { noteFault } from '../../core/spawn';
-import { onSite, type KindScene } from '../../engine/things/scene';
+import { onSite, type KindScene } from '../../engine/run/things/scene';
 import { columnsIn, item, type Column } from './index';
 
 const put = (site: string, box: readonly [number, number, number, number]) => { const all = columnsIn(site, box);

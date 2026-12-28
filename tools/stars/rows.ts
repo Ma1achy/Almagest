@@ -4,7 +4,7 @@ import { spotsAt } from '../../src/kinds/star/layer.gpu';
 import { leaves, starRows } from '../../src/kinds/star/flares';
 import type { StarLook } from '../../src/makers/field/star/look';
 import { radiance } from '../../src/core/light/planck';
-import { limbDarkening } from '../../src/engine/worlds/scene';
+import { limbDarkening } from '../../src/engine/simulate/worlds/scene';
 import { steps } from '../../src/universe/time/clock';
 
 const bands = { channels: [[[.62, 1]], [[.54, 1]], [[.45, 1]]] as [number, number][][], z: 0 }, SUN = 6.957e8, view = (v: readonly number[]) => [v[0]!, v[1]!, v[2]!] as [number, number, number];

@@ -1,9 +1,9 @@
 import { attemptAsync, succeeded } from '../../core/result';
-import { unit } from '../../engine/solid/vec';
+import { unit } from '../../engine/simulate/solid/geometry/vec';
 import { universeFrame } from '../../core/camera/frames';
 import { USUAL_UNIVERSE } from '../../core/random/universe';
 import { openCatalogue } from '../../universe/catalogue';
-import { selectedView } from '../../engine/views/view-choice';
+import { selectedView } from '../../engine/render/views/view-choice';
 import { resolveStar } from '../../search/far';
 import { specOf } from '../../search/find';
 import { galaxyIn } from '../../session/galaxy/frame';

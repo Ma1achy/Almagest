@@ -1,10 +1,10 @@
-import { worldKind } from '../../engine/things/kind';
+import { worldKind } from '../../engine/run/things/kind';
 import type { Made } from '../../makers/records/things';
 import type { Ball } from './record';
 export type { Ball } from './record';
 export { greyBall } from './maker';
-import { FAMILIES } from '../../engine/matter/families/index';
-import { ballMesh, ballSwell } from '../../engine/surface/ball';
+import { FAMILIES } from '../../engine/simulate/matter/families/index';
+import { ballMesh, ballSwell } from '../../engine/simulate/surface/ball';
 
 const FINE = [1, 4, 16] as const;
 export const SWELL = FINE.map(ballSwell);

@@ -1,9 +1,9 @@
 import { recovery } from '../../../src/app/recovery';
 import { vi } from 'vitest';
 import { defaultCamera } from '../../../src/core/camera/state';
-import { answer, type CrewCall } from '../../../src/engine/jobs/crew';
-import { galaxyJobs } from '../../../src/engine/web/galaxy-work';
-import { webTileJobs } from '../../../src/engine/web/work';
+import { answer, type CrewCall } from '../../../src/engine/run/jobs/crew';
+import { galaxyJobs } from '../../../src/engine/render/web/galaxy-work';
+import { webTileJobs } from '../../../src/engine/simulate/web/work';
 import { thingJobs } from '../../../src/kinds/thing-jobs';
 import { WORLD_KINDS } from '../../../src/kinds/world';
 import { groundJobs } from '../../../src/kinds/planet/land/page/work';
@@ -12,7 +12,7 @@ import type { Destination } from '../../../src/session/workers/address';
 import type { BareSession } from '../../../src/session/index';
 import { GLYPHS } from '../../../src/core/drawing/dots';
 import { simulated } from './device';
-import { markPositions } from '../engine/debug-picture/mark-positions';
+import { markPositions } from '../engine/render/debug-picture/mark-positions';
 
 export interface MarkDraw { views: Float32Array; rows: Uint32Array; first: number; count: number }
 

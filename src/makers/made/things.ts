@@ -133,7 +133,7 @@ export function madeItems(line: Line, place: Place, first = 0, only: (shape: num
   return succeeded(out);
 }
 
-// source: skin.rs, wavelengths in um and pattern dyes ordered as src/makers/made/skin.wgsl
+// source: skin.rs, wavelengths in um and pattern dyes ordered as src/kinds/made-thing/skin.wgsl
 const KNOTS = [0.35, 0.47, 0.55, 0.64, 0.85, 1.65, 2.2, 10.6];
 export const DYES: readonly (readonly number[])[] = [
   [0.3, 0.55, 0.72, 0.85, 0.95, 1, 1, 1], [0.35, 0.60, 0.76, 0.88, 0.96, 1, 1, 1],

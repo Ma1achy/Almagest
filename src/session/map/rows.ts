@@ -1,4 +1,4 @@
-import type { FlatScene } from '../../engine/debug-picture/scene';
+import type { FlatScene } from '../../engine/render/debug-picture/scene';
 
 type Group = 'lines' | 'marks' | 'letters';
 

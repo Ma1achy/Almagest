@@ -1,7 +1,7 @@
 import { profileMs } from '../../core/profile';
 import { attemptAsync, succeeded } from '../../core/result';
 import type { CameraState } from '../../core/camera/state';
-import { frameRing } from '../../engine/profile/frame-ring';
+import { frameRing } from '../../engine/run/profile/frame-ring';
 import { unusable } from '../../session/agent-tools/answer';
 import type { BareSession } from '../../session/index';
 import type { Live } from '../../session/plug/contract';

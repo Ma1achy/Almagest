@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import types from '../../../../src/engine/points/splat-types.wgsl?raw';
+import types from '../../../../src/engine/render/points/splat-types.wgsl?raw';
 import { metaArchetype, metaProvenance } from '../../../../src/generated/abi.gen';
 import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatArchetype, Word } from '../../../../src/makers/galaxy/types';
 import type { Vec3 } from '../../../../src/universe/interface';
-import { asPoint, FAMILY_GALAXY, OF_THE_SKY, pointRecords, shares, type PointFrame } from '../../../../src/engine/points/galaxies';
+import { asPoint, FAMILY_GALAXY, OF_THE_SKY, pointRecords, shares, type PointFrame } from '../../../../src/engine/render/points/galaxies';
 import { dimming, skyTable, spectrumAt, type View } from '../../../../src/universe/sky/index';
 import { fluxOf, galaxyAt } from '../fixtures';
 

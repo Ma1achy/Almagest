@@ -1,6 +1,6 @@
 import type { Mist } from '../../core/matter/mist';
-import { madeCell } from '../../engine/things/made-land';
-import { item, laidKind } from '../../engine/things/laid-kind';
+import { madeCell } from '../../engine/run/things/made-land';
+import { item, laidKind } from '../../engine/simulate/things/laid-kind';
 import type { Copy } from '../../makers/craft/laid/shapes';
 import { alienLaid, alienMaker, decksOf, hazeOf, lampsIn, lifeMist, mistOf } from '../../makers/alien/maker';
 import { placedScene } from '../../makers/alien/places/placement';

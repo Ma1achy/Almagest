@@ -1,5 +1,5 @@
-import { madeCell } from '../../engine/things/made-land';
-import { item, laidKind } from '../../engine/things/laid-kind';
+import { madeCell } from '../../engine/run/things/made-land';
+import { item, laidKind } from '../../engine/simulate/things/laid-kind';
 import { type Copy, shapesOf } from '../../makers/craft/laid/shapes';
 import { isWork, recordOf, worksMaker } from '../../makers/made/works/index';
 

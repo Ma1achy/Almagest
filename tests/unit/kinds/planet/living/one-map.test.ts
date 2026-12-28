@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { workerCrew } from '../../../../../src/engine/jobs/crew';
-import { GROUND_MAP, fieldsWith, groundOfCell } from '../../../../../src/engine/fields/near';
-import { cellMiddle } from '../../../../../src/engine/things/place';
-import type { Cell } from '../../../../../src/engine/things/kind';
+import { workerCrew } from '../../../../../src/engine/run/jobs/crew';
+import { GROUND_MAP, fieldsWith, groundOfCell } from '../../../../../src/engine/run/fields/near';
+import { cellMiddle } from '../../../../../src/engine/run/things/place';
+import type { Cell } from '../../../../../src/engine/run/things/kind';
 import { livingScene } from '../../../../../src/kinds/planet/living/example';
 import { giveUp, globeOf, held, hold, keyOf, mapNote, takeMap, waitsForMap } from '../../../../../src/makers/worlds/living/ground/relief';
-import { systemFrames } from '../../../../../src/engine/worlds/scene';
+import { systemFrames } from '../../../../../src/engine/simulate/worlds/scene';
 
 afterEach(() => { vi.unstubAllGlobals(); });
 const empty = {} as never, forget = () => { hold('a', empty); hold('b', empty); };

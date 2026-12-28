@@ -42,4 +42,4 @@ it('come into the scene of the world one is at, and their kinds set them on thei
     expect([...kind.place!.items({ seed: 1, settings: wants, body: { id: b.id, radiusM: b.radius, gravity: 9 } } as never, { frame: `${frame.id}/${b.id}/ground`, level: 0, at: [3, 0, 0] })]).toHaveLength(0);
   }
 });
-it('leave the colours of the warmth picture in every link and picture', () => { const text = readFileSync('src/engine/frame/export.ts', 'utf8'); for (const k of ['senseCold', 'senseWarm']) expect(text).toContain(`'${k}'`); });
+it('leave the colours of the warmth picture in every link and picture', () => { const text = readFileSync('src/engine/render/frame/export.ts', 'utf8'); for (const k of ['senseCold', 'senseWarm']) expect(text).toContain(`'${k}'`); });

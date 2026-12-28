@@ -10,7 +10,7 @@ import { WORKS, type WorkId } from '../../../../../src/makers/made/works/index';
 import { workNamed, workStage } from '../../../../../src/session/worlds/works-stage';
 import { finestLevel } from '../../../../../src/core/math/cube';
 import { groundHeight, world } from '../../../../../src/makers/worlds/land/ground/relief';
-import { livingSphere, systemFrames, type BodyScene } from '../../../../../src/engine/worlds/scene';
+import { livingSphere, systemFrames, type BodyScene } from '../../../../../src/engine/simulate/worlds/scene';
 import { convertVector } from '../../../../../src/core/camera/frames';
 
 const ALL = !!process.env.OLD_CAMERAS, page = <T>(f: () => T): T => { vi.stubGlobal('Worker', class {}); try { return f(); } finally { vi.unstubAllGlobals(); } };

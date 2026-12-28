@@ -1,5 +1,5 @@
 import { broken } from '../../core/result';
-import type { Job, JobSource } from '../../engine/jobs/queue';
+import type { Job, JobSource } from '../../engine/run/jobs/queue';
 import { EARLY_MAKER, type Slab } from './core';
 const elsewhere = (): never => { broken('This is worked out in a worker'); };
 const asked = (estimateMs: number, keep?: string): Job => keep ? { estimateMs, keep, run: elsewhere } : { estimateMs, run: elsewhere };

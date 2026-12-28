@@ -1,13 +1,13 @@
 import { placedItems } from '../../makers/made/placement';
-import { worldKind } from '../../engine/things/kind';
+import { worldKind } from '../../engine/run/things/kind';
 import type { Item } from '../../makers/records/things';
 import { phase, rate } from '../../universe/time/clock';
 import { MADE_MAKER, TRIANGLE, trianglesOf } from '../../makers/made/core';
-import type { Fields } from '../../engine/fields/index';
+import type { Fields } from '../../engine/run/fields/index';
 import type { Vector3 } from '../../core/matter/types';
 import type { LaidRecord } from '../../makers/records/things';
 import { PIECE_ROW, ROUND, ROW, bandOf, fixedOf, roundWords, spotValues, type MadeThing, type Spot } from '../../makers/made/things';
-import { lineAt, site } from '../../engine/nods/stand';
+import { lineAt, site } from '../../engine/simulate/nods/stand';
 import { standing } from '../../core/camera/stand';
 
 const CELLS = [10, 25, 60, 150, 400, 1000, 0] as const, FINEST = 6000;

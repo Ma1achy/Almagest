@@ -15,6 +15,7 @@ import { trackedFiles } from './tracked.mjs';
 import { writeCounts, writeRules } from './lists.mjs';
 import { searchedTexts } from './comments.mjs';
 import { treeOf } from './parsed.mjs';
+import { ENGINE_SAYS, enginePlaces } from './engine-layers.mjs';
 import { triageRules } from './rules-triage.mjs';
 import { STUFF_SAYS, stuffPlaces } from './stuffs.mjs';
 import { SUFFIX_SAYS, suffixPlaces } from './suffixes.mjs';
@@ -32,8 +33,8 @@ export const PHYSICS = {
   'src/universe/systems/record.ts': new Set(['G', 'AU']),
   'src/kinds/early/background/sky.ts': new Set(['T0']),
   'src/kinds/small/motion.ts': new Set(['KB']),
-  'src/engine/camera/senses/air.ts': new Set(['R', 'KB', 'M']),
-  'src/engine/light/lens/mass/fields.ts': new Set(['C']),
+  'src/engine/sound/medium/air.ts': new Set(['R', 'KB', 'M']),
+  'src/engine/simulate/light/lens/mass/fields.ts': new Set(['C']),
   'src/engine/sound/medium/dense-co2.ts': new Set(['R', 'KB', 'M']),
   'src/guide/atlas/laws.ts': new Set(['G', 'SB', 'ME', 'RE', 'MS', 'RS', 'AU', 'KB', 'MU', 'mu']),
   'src/makers/fauna/aloft/air.ts': new Set(['R', 'KB']),
@@ -44,7 +45,7 @@ export const PHYSICS = {
 export const TIMERS = new Set(['src/ui/picture/download.ts', 'src/ui/drawing/glass.ts']);
 
 /** The new engine, and what keeps one galaxy or one system on show at a time. */
-const NEW = /^src\/(engine\/(bare|flat|level|world|web)[\w.-]*|session\/(bare\/.+|flight-[\w-]+|universe-flight|galaxy-frame)|app\/(bare|flight|live-flight)[\w.-]*)\.ts$|^(?:src\/app\/views\/(?:controls\.ts|handles\.ts|inspect\.ts|key\.ts|page\.ts|picture\.ts|cards\.ts)|src\/app\/flight\/(?:course\.ts|eye\.ts|hands\.ts|pick\.ts|steer\.ts)|src\/app\/(?:settings\.ts|title\.ts|world\.ts|main\.ts)|src\/app\/measure\/frame\/(?:late\.ts)|src\/engine\/(?:choice\.ts|questions\.ts|render\.ts)|src\/engine\/debug-picture\/(?:cells\.ts|passes\.ts|rows\.ts|scene\.ts|sphere\.ts|stars\.ts|targets\.ts|time\.ts|view\.ts|pass\.ts)|src\/engine\/level\/(?:galaxies\.ts|choice\.ts)|src\/engine\/waters\/(?:level\.ts)|src\/engine\/web\/(?:mark-address\.ts|marks\.ts|sea\.ts|tree\.ts)|src\/engine\/frame\/(?:world\.ts)|src\/session\/workers\/(?:address\.worker\.ts|crew\.worker\.ts|star\.worker\.ts|bytes\.ts)|src\/session\/(?:bodies\.ts|frames\.ts|levels\.ts|selection\.ts|index\.ts|skeletons\.ts|world\.ts|until-loaded\.ts)|src\/session\/inquiry\/(?:cause-panel\.ts|causes\.ts|galaxy\.ts|laws\.ts|pick\.ts|index\.ts|picture-point\.ts)|src\/session\/saving\/(?:changes\.ts|kept-changes\.ts)|src\/session\/field\/(?:ask\.ts|crew\.ts|draw\.ts|pointer\.ts|queue\.ts|scale\.ts|view\.ts)|src\/session\/flight\/(?:galaxy-eye\.ts|travel\.ts|load\.ts|marks\.ts|web\.ts)|src\/session\/things\/(?:held-ground\.ts|crew\.ts|index\.ts)|src\/session\/views\/(?:panels\.ts|index\.ts)|src\/session\/galaxy\/(?:numbered-star\.ts|frame\.ts)|src\/session\/map\/(?:ink\.ts|names\.ts|paths\.ts|rows\.ts)|src\/session\/web\/(?:reach\.ts))$|^(?:src\/engine\/frame\/(?:choice\.ts|questions\.ts|render\.gpu\.ts)|src\/engine\/debug-picture\/(?:pass\.gpu\.ts|passes\.gpu\.ts|rows\.gpu\.ts|targets\.gpu\.ts|time\.gpu\.ts)|src\/engine\/star-life\/(?:level\.ts)|src\/engine\/level\/(?:system\.ts|web\.ts|world\.ts)|src\/engine\/web\/(?:work\.ts|marks\.gpu\.ts)|src\/session\/workers\/(?:address\.ts|crew\.ts)|src\/session\/saving\/(?:change-level\.ts)|src\/session\/galaxy\/(?:galaxies\.ts)|src\/session\/things\/(?:ground\.ts)|src\/session\/views\/(?:words\.ts|view-words\.ts)|src\/session\/map\/(?:charts\.ts)|src\/session\/web\/(?:stream\.ts))$/;
+const NEW = /^src\/(engine\/(bare|flat|level|world|web)[\w.-]*|session\/(bare\/.+|flight-[\w-]+|universe-flight|galaxy-frame)|app\/(bare|flight|live-flight)[\w.-]*)\.ts$|^(?:src\/app\/views\/(?:controls\.ts|handles\.ts|inspect\.ts|key\.ts|page\.ts|picture\.ts|cards\.ts)|src\/app\/flight\/(?:course\.ts|eye\.ts|hands\.ts|pick\.ts|steer\.ts)|src\/app\/(?:settings\.ts|title\.ts|world\.ts|main\.ts)|src\/app\/measure\/frame\/(?:late\.ts)|src\/engine\/(?:choice\.ts|questions\.ts|render\.ts)|src\/engine\/debug-picture\/(?:cells\.ts|passes\.ts|rows\.ts|scene\.ts|sphere\.ts|stars\.ts|targets\.ts|time\.ts|view\.ts|pass\.ts)|src\/engine\/level\/(?:galaxies\.ts|choice\.ts)|src\/engine\/waters\/(?:level\.ts)|src\/engine\/web\/(?:mark-address\.ts|marks\.ts|sea\.ts|tree\.ts)|src\/engine\/frame\/(?:world\.ts)|src\/session\/workers\/(?:address\.worker\.ts|crew\.worker\.ts|star\.worker\.ts|bytes\.ts)|src\/session\/(?:bodies\.ts|frames\.ts|levels\.ts|selection\.ts|index\.ts|skeletons\.ts|world\.ts|until-loaded\.ts)|src\/session\/inquiry\/(?:cause-panel\.ts|causes\.ts|galaxy\.ts|laws\.ts|pick\.ts|index\.ts|picture-point\.ts)|src\/session\/saving\/(?:changes\.ts|kept-changes\.ts)|src\/session\/field\/(?:ask\.ts|crew\.ts|draw\.ts|pointer\.ts|queue\.ts|scale\.ts|view\.ts)|src\/session\/flight\/(?:galaxy-eye\.ts|travel\.ts|load\.ts|marks\.ts|web\.ts)|src\/session\/things\/(?:held-ground\.ts|crew\.ts|index\.ts)|src\/session\/views\/(?:panels\.ts|index\.ts)|src\/session\/galaxy\/(?:numbered-star\.ts|frame\.ts)|src\/session\/map\/(?:ink\.ts|names\.ts|paths\.ts|rows\.ts)|src\/session\/web\/(?:reach\.ts))$|^(?:src\/engine\/frame\/(?:choice\.ts|questions\.ts|render\.gpu\.ts)|src\/engine\/debug-picture\/(?:pass\.gpu\.ts|passes\.gpu\.ts|rows\.gpu\.ts|targets\.gpu\.ts|time\.gpu\.ts)|src\/engine\/star-life\/(?:level\.ts)|src\/engine\/level\/(?:system\.ts|web\.ts|world\.ts)|src\/engine\/web\/(?:work\.ts|marks\.gpu\.ts)|src\/session\/workers\/(?:address\.ts|crew\.ts)|src\/session\/saving\/(?:change-level\.ts)|src\/session\/galaxy\/(?:galaxies\.ts)|src\/session\/things\/(?:ground\.ts)|src\/session\/views\/(?:words\.ts|view-words\.ts)|src\/session\/map\/(?:charts\.ts)|src\/session\/web\/(?:stream\.ts))$|^(?:src\/engine\/render\/debug-picture\/(?:cells\.ts|pass\.gpu\.ts|passes\.gpu\.ts|rows\.gpu\.ts|scene\.ts|sphere\.ts|stars\.ts|targets\.gpu\.ts|time\.gpu\.ts|view\.ts)|src\/engine\/render\/frame\/(?:choice\.ts|questions\.ts|render\.gpu\.ts|world\.ts)|src\/engine\/render\/level\/(?:choice\.ts|galaxies\.ts|system\.ts|web\.ts|world\.ts)|src\/engine\/render\/star-life\/(?:level\.ts)|src\/engine\/render\/waters\/(?:level\.ts)|src\/engine\/render\/web\/(?:mark-address\.ts|marks\.gpu\.ts|sea\.ts|tree\.ts))$|^(?:src\/engine\/simulate\/web\/(?:work\.ts))$/;
 const STAGE = { has: file => /^src\/session\/((universe|star-system|renderer-session)\.ts$|old-stage\/)|^(?:src\/session\/star-systems\/(?:system\.ts))$/.test(file) };
 
 const part = (file, n = 1) => file.split('/')[n];
@@ -66,6 +67,7 @@ export const SAYS = {
   short: 'The length of a name follows its reach. Give an exported name a plain or descriptive word; symbols of physics stay inside their formula.',
   unchecked: 'The type check passes over this place, so a name that is not there stops the page and nobody says so before. Take the marker out and mend what the check then says.',
   timer: 'A timer hides a missing event or polls for work. Answer on the completion promise, message or animation frame instead.',
+  ...ENGINE_SAYS,
   ...SUFFIX_SAYS, ...STUFF_SAYS,
   ...FAILURE_SAYS,
   ...PLUG_SAYS,
@@ -203,7 +205,7 @@ export function places(files, bare = barePage(files), tables = files) {
       if (rule === 'chance' || rule === 'frame' || rule === 'timer' || !page) put(rule, node, what);
     }
   }
-  return out.concat(suffixPlaces(files, resolved), failurePlaces(files), stuffPlaces(files), plugPlaces(tables, imports, resolved), bare.violations, worldOfKinds(files).violations);
+  return out.concat(enginePlaces(files), suffixPlaces(files, resolved), failurePlaces(files), stuffPlaces(files), plugPlaces(tables, imports, resolved), bare.violations, worldOfKinds(files).violations);
 }
 
 /** New places, and entries of the list that no place answers to any more. */

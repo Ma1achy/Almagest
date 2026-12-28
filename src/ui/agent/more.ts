@@ -2,7 +2,7 @@ import { enterFlyFromOrbit } from '../../core/camera/state';
 import type { BareSteer } from '../../app/flight/steer';
 import type { BareSession } from '../../session/index';
 import { USUAL_UNIVERSE } from '../../core/random/universe';
-import { selectView, selectedView } from '../../engine/views/view-choice';
+import { selectView, selectedView } from '../../engine/render/views/view-choice';
 import { commonIn } from '../../universe/common';
 import { field, testCondition } from '../universe/conditions';
 import { goToPlace, poseOf, until } from '../flight/moves';

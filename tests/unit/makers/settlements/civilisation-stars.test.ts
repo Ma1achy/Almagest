@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { childOf, draw, inSpace } from '../../../../src/core/chain';
 import { arrivalYears, buildWorldCivilisation, LIGHT_YEARS_PER_PC, MOST_REACH_PC, momentAtElapsedYears, politiesNear, spaceDistance3Pc, starAt, starSeenFrom, sumsByHolder, type Hold, type PolityScene, type SpacePoint3Pc, type StarAnswer, type StarsNear, type StarWorlds } from '../../../../src/makers/settlements';
-import { runSettlementsVerb } from '../../../../src/engine/settlements';
+import { runSettlementsVerb } from '../../../../src/engine/render/settlements';
 import { EARTH, WORLDS } from './civilisation-worlds';
 import { plainGround } from './settlement-ground';
 

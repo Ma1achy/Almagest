@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import type { Sphere } from '../../../../../src/engine/worlds/scene';
+import type { Sphere } from '../../../../../src/engine/simulate/worlds/scene';
 import { spotsSeen } from '../../../../../src/kinds/star/flares';
 import { FlareRows, flaresAt, nextFlare } from '../../../../../src/kinds/star/flares';
 import { LAM, ANGLE_COSINES } from '../../../../../src/kinds/star/atmosphere';

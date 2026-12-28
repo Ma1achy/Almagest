@@ -1,0 +1,51 @@
+import { faceOf, finestLevel } from '../../../../../src/core/math/cube';
+import { fieldsWith, groundOfCell, worldFor } from '../../../../../src/engine/run/fields/near';
+import { cellsRound, placeContext, settingsOf, type NearGround } from '../../../../../src/engine/run/things/place';
+import { groundHeight, type Land } from '../../../../../src/makers/worlds/land/ground/relief';
+import { livingPlanet } from '../../../../../src/makers/worlds/living/of-body';
+import { landOf } from '../../../../../src/makers/worlds/living/record';
+import { CLIMATE_SIDE, lapse, readAt } from '../../../../../src/makers/worlds/living/globe';
+import { mapNote } from '../../../../../src/makers/worlds/living/ground/relief';
+import { tree } from '../../../../../src/kinds/tree/world';
+import { treeTally } from '../../../../../src/engine/simulate/life/tree/sown';
+import { growthOf } from '../../../../../src/makers/flora/sites/grown';
+import { atOnce } from '../../../../../src/makers/galaxy/slices';
+import { readNumber } from '../../../../../src/names/number';
+import { FarStars } from '../../../../../src/search/far';
+import { specOf } from '../../../../../src/search/find';
+import { openCatalogue } from '../../../../../src/universe/catalogue';
+import { makeSystem } from '../../../../../src/universe/systems/make';
+
+// source: the golden angle, which spreads any number of places evenly over a sphere.
+const GOLDEN = Math.PI * (3 - Math.sqrt(5)), PLACES = 4000;
+
+export function forestOf(ground: Omit<NearGround, 'eyeM' | 'highM'> & { land: Land }): NearGround {
+  const { land, radiusM } = ground, world = worldFor(land, radiusM), growth = growthOf(world.living!), { globe, planet } = world.living!, cooler = lapse(planet), height = groundHeight(world, finestLevel(radiusM));
+  for (let k = 0; k < PLACES; k++) {
+    const z = 1 - 2 * (k + 0.5) / PLACES, across = Math.sqrt(1 - z * z), up = [across * Math.cos(k * GOLDEN), across * Math.sin(k * GOLDEN), z] as [number, number, number];
+    const highM = height(up);
+    if (highM < 20 || readAt(globe.warmth, CLIMATE_SIDE, up) - cooler * highM < 277.15) continue;
+    const at = faceOf(up), here = growth.causes.at(at.face, ...growth.causes.onFace(at.face, at.u, at.v));
+    if (here.bank <= 0 || growth.open(here) < 0.9 || here.T < 4 || here.wet < 0.4) continue;
+    const near: NearGround = { ...ground, highM: Math.round(highM), eyeM: up.map(x => x * (radiusM + highM + 1.7)) as NearGround['eyeM'] };
+    const cell = { ...cellsRound(near, 130, 200)[0]!, layer: 0 };
+    const ctx = placeContext(tree, cell, near, fieldsWith([tree], groundOfCell(land, radiusM, cell)), settingsOf(tree));
+    const all = atOnce(treeTally(ctx, cell)), tall = atOnce(treeTally(ctx, cell, 24));
+    if (all && all.count > 300 && tall && tall.count > 20) return near;
+  }
+  throw new Error('This world has no tall wood on any of the places looked at');
+}
+
+export function filmWorld() {
+  const w = readNumber('UnS RJXP S84-MRSC201DGB-A1-A');
+  if ('wrong' in w) throw Error(w.wrong);
+  const star = new FarStars(openCatalogue({ seed: 1 }), 1).star(w.galaxy, w.star!)!;
+  const system = makeSystem(specOf(star)), body = system.bodies.find(b => b.id === w.body)!;
+  const planet = livingPlanet(system, body), land = { ...landOf(planet)!, grown: true, close: true };
+  return { body: body.id, frame: 'f', seed: planet.seed, gravity: planet.gravity, land, radiusM: body.radius };
+}
+
+export function filmGround() {
+  const world = filmWorld();
+  return { ground: forestOf(world), note: mapNote(world.land, world.radiusM)! };
+}

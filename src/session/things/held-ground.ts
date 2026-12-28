@@ -1,4 +1,4 @@
-import type { BareParts } from '../../engine/frame/choice';
+import type { BareParts } from '../../engine/render/frame/choice';
 import { heldGrounds, holdPage } from '../../makers/worlds/land/ground/held';
 import { heldGlobes, takeMap, type MapNote } from '../../makers/worlds/living/ground/relief';
 import type { GroundDelivery } from './ground';

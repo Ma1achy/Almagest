@@ -1,7 +1,7 @@
 import froth from '../../shaders/sea-froth.wgsl?raw';
 import common from '../../shaders/sea-common.wgsl?raw';
 import read from '../../shaders/sea-read.wgsl?raw';
-import { resolveWgslModule } from '../../../../engine/gpu/wgsl-modules';
+import { resolveWgslModule } from '../../../../engine/render/gpu/wgsl-modules';
 
 export const FOAM_CELLS = 512, FOAM_PAGES = 4, WINDOW_S = 11;
 export const frothCode = () => resolveWgslModule('sea-froth.wgsl', { 'sea-froth.wgsl': froth, 'sea-common.wgsl': common, 'sea-read.wgsl': read });

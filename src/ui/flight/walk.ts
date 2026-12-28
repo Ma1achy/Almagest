@@ -1,7 +1,7 @@
 import { convertVector, type Frame } from '../../core/camera/frames';
-import type { Sphere } from '../../engine/worlds/scene';
-import { Feet, type Footing, type Steps } from '../../engine/solid/feet';
-import type { Put } from '../../engine/solid/space';
+import type { Sphere } from '../../engine/simulate/worlds/scene';
+import { Feet, type Footing, type Steps } from '../../engine/simulate/solid/feet';
+import type { Put } from '../../engine/simulate/solid/space';
 import { wet } from '../../makers/worlds/living/record';
 import { unit, upright, type Pose, type Rows, type Vector3 } from './travel';
 

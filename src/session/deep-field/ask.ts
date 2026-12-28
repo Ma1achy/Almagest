@@ -1,4 +1,4 @@
-import { askDeepField } from '../../engine/deep-field';
+import { askDeepField } from '../../engine/render/deep-field';
 import { failed, succeeded, type Result } from '../../core/result';
 import type { Moment } from '../../universe/time/clock';
 import type { StarSystem } from '../../universe/systems/record';

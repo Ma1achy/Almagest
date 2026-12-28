@@ -2,9 +2,9 @@ import { valueOf } from '../../names/value';
 import { recovery } from '../../../../src/app/recovery';
 import { expect, it } from 'vitest';
 import { defaultCamera, type CameraState } from '../../../../src/core/camera/state';
-import { FlatView } from '../../../../src/engine/debug-picture/view';
-import { WebTree } from '../../../../src/engine/web/tree';
-import { webMarkAddress } from '../../../../src/engine/web/mark-address';
+import { FlatView } from '../../../../src/engine/render/debug-picture/view';
+import { WebTree } from '../../../../src/engine/render/web/tree';
+import { webMarkAddress } from '../../../../src/engine/render/web/mark-address';
 import { openAddress } from '../../../../src/session/workers/address';
 import { OpenGalaxies } from '../../../../src/session/galaxy/galaxies';
 import { galaxyAt } from '../../../../src/session/inquiry/galaxy';
@@ -12,7 +12,7 @@ import { BareSelection } from '../../../../src/session/selection';
 import { BareSession } from '../../../../src/session/index';
 import { OpenUniverse } from '../../../../src/session/world';
 import { addressRow, keyOf } from '../../../../src/universe/rows';
-import { markPositions } from '../../engine/debug-picture/mark-positions';
+import { markPositions } from '../../engine/render/debug-picture/mark-positions';
 
 const destination = { at: null, seed: 1 };
 

@@ -1,4 +1,4 @@
-import { onSite, type KindScene } from '../../engine/things/scene';
+import { onSite, type KindScene } from '../../engine/run/things/scene';
 import { DAWN_VIEW, dawnIsles } from '../../makers/ground/isles/dawn';
 import { HOLM } from '../../makers/ground/isles/index';
 import { fallsOf, puffsOf } from '../../makers/ground/isles/growth';

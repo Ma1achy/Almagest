@@ -1,4 +1,4 @@
-import type { KindScene } from '../../engine/things/scene';
+import type { KindScene } from '../../engine/run/things/scene';
 import { madeScenes } from './presets';
 import type { MadeThing, Spot } from '../../makers/made/things';
 

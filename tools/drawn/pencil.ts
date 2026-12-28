@@ -1,4 +1,4 @@
-import { noise1, unit } from '../../src/engine/drawn/placement/chance'; import { byHand } from '../../src/engine/drawn/hand'; import { Cells, grown } from '../../src/engine/drawn/marks/tone'; import { smooth } from './solid';
+import { noise1, unit } from '../../src/engine/render/drawn/placement/chance'; import { byHand } from '../../src/engine/render/drawn/hand'; import { Cells, grown } from '../../src/engine/render/drawn/marks/tone'; import { smooth } from './solid';
 
 /** Pressure along a stroke, 0 to 1: it comes down, leans in, and lifts off. `peak`: where it is heaviest. */
 export const swell = (t: number, peak: number, start = .22, end = .34) => smooth(0, start, t) * smooth(0, end, 1 - t) * (.55 + .45 * Math.exp(-(((t - peak) / .38) ** 2)));

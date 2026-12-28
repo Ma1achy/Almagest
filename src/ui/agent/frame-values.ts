@@ -1,7 +1,7 @@
-import { SCREEN } from '../../engine/debug-picture/scene';
-import code from '../../engine/debug-picture/pass.wgsl?raw';
+import { SCREEN } from '../../engine/render/debug-picture/scene';
+import code from '../../engine/render/debug-picture/pass.wgsl?raw';
 import { decodeRows, layoutOf } from '../drawing/rows/decode.mjs';
-import { NEAR_M } from '../../engine/debug-picture/view';
+import { NEAR_M } from '../../engine/render/debug-picture/view';
 
 type Row = Record<string, unknown>;
 const RANGES: Record<string, (row: Row, spaces: number) => (string | false)[]> = {
@@ -33,7 +33,7 @@ export function depthGrey(values: ArrayLike<number>) {
   }
   const span = Math.log(most / least) || 1;
   const grey = Uint8Array.from(values, v => v > 0 && Number.isFinite(v) ? Math.round(64 + 191 * Math.log(v / least) / span) : 0);
-  // source: engine/debug-picture/view.ts, reversed infinite projection: depth is the near plane's distance over the distance
+  // source: engine/render/debug-picture/view.ts, reversed infinite projection: depth is the near plane's distance over the distance
   const metres = (v: number) => NEAR_M / v;
   return { grey, nonFinite, drawn: most > 0, ...most > 0 && { nearestM: metres(most), farthestM: metres(least) } };
 }

@@ -11,9 +11,9 @@ import { VT_LEVEL_MAX, vtCellSize } from '../../../src/universe/web/lattice';
 import { filmMoment, moment, phase, rate, SECOND, steps, turns, UniverseClock, window, YEAR_S } from '../../../src/universe/time/clock';
 import { makeSystem } from '../../../src/universe/systems/make';
 import { places, turnOf } from '../../../src/universe/systems/orbits/orbit';
-import { SKIN, Space } from '../../../src/engine/solid/space';
+import { SKIN, Space } from '../../../src/engine/simulate/solid/space';
 import { CELLS, direction } from '../../../src/core/math/cube';
-import { advance, STILL, visitor, type Wish, type World } from '../../../src/engine/solid/visitor';
+import { advance, STILL, visitor, type Wish, type World } from '../../../src/engine/simulate/solid/visitor';
 
 import { mulberry32 } from '../../../src/makers/galaxy/presets/from-votes-photometric';
 

@@ -1,10 +1,10 @@
-// Falling in, fast flight and the warp bubble on the software adapter against the old programs' numbers (tests/unit/engine/light/lens/view/motion.json): node tools/lens/check-motion.mjs
+// Falling in, fast flight and the warp bubble on the software adapter against the old programs' numbers (tests/unit/engine/render/light/lens/view/motion.json): node tools/lens/check-motion.mjs
 import { readFileSync } from 'node:fs';
 import { createServer } from 'vite';
 import { runWgsl, wgsl } from './run-wgsl.mjs';
 const root = new URL('../..', import.meta.url).pathname, server = await createServer({ root, configFile: false, envFile: false, logLevel: 'error', server: { middlewareMode: true, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true } });
 const { Fall, fallRows, fallStart, observerRows, warpTable } = await server.ssrLoadModule('/tools/lens/check-motion.ts'); await server.close();
-const old = JSON.parse(readFileSync(root + 'tests/unit/engine/light/lens/view/motion.json', 'utf8')), n = old.ways.length, lens = f => wgsl(root + `src/engine/light/lens/view/${f}.wgsl`), ways = Float32Array.from(old.ways.flatMap(d => [...d, 0]));
+const old = JSON.parse(readFileSync(root + 'tests/unit/engine/render/light/lens/view/motion.json', 'utf8')), n = old.ways.length, lens = f => wgsl(root + `src/engine/render/light/lens/view/${f}.wgsl`), ways = Float32Array.from(old.ways.flatMap(d => [...d, 0]));
 const code = (own, file, call) => `@group(0) @binding(0) var<storage, read> ways: array<vec4f>;\n@group(0) @binding(1) ${own};\n@group(0) @binding(2) var<storage, read_write> out: array<vec4f>;\n${lens(file)}\n@compute @workgroup_size(4) fn main(@builtin(global_invocation_id) i: vec3u) { let d = ways[i.x].xyz; out[i.x] = ${call}; }`;
 const job = (code, data, uniform) => ({ code, entry: 'main', groups: [n / 4, 1, 1], out: { binding: 2, bytes: 16 * n }, buffers: [{ binding: 0, data: ways }, { binding: 1, data, uniform }] });
 const falls = new Map(), cases = [

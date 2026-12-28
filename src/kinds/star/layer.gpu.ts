@@ -1,8 +1,8 @@
 // source: cloud/stars-look-3, docs/ports/port-stars-holes.md
 import type { Bands } from '../../core/light/bands';
-import type { BodyFrame } from '../../engine/worlds/frame';
-import type { PartLayer } from '../../engine/worlds/trace-part.gpu';
-import { type BodyScene } from '../../engine/worlds/scene';
+import type { BodyFrame } from '../../engine/simulate/worlds/frame';
+import type { PartLayer } from '../../engine/render/worlds/trace-part.gpu';
+import { type BodyScene } from '../../engine/simulate/worlds/scene';
 import { STARS, StarRows, STAR_ROWS, starRows, starPart } from './flares';
 
 export class StarLayer implements PartLayer {

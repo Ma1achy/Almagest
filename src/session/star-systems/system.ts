@@ -12,13 +12,13 @@ import { compareStars, isCrowd } from '../../names/place/where';
 import { BORN } from '../../universe/systems/stars/remnant';
 import { galaxyOf } from '../galaxy/scene';
 import { MOST, MOST_EVER, outward, placed, systemFrame } from './scene';
-import type { BodyScene, Sphere } from '../../engine/worlds/scene';
+import type { BodyScene, Sphere } from '../../engine/simulate/worlds/scene';
 import { galaxyScale } from '../../makers/galaxy/scene/units';
 import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../makers/galaxy/types';
 import type { Edits } from '../../universe/systems/edit';
 import { applySystem, editSystem } from '../../names/change/system';
 import type { UniverseChanges } from '../../names/change/updates';
-import { systemOf } from '../../engine/worlds/system/work';
+import { systemOf } from '../../engine/run/worlds/work';
 import type { Moment } from '../../universe/time/clock';
 import { places } from '../../universe/systems/orbits/orbit';
 import { YOUNG_DISCS } from '../../universe/systems/stars/young';
@@ -36,8 +36,8 @@ import type { ProceduralGalaxyParams } from '../../makers/galaxy/types';
 import type { ObsState } from '../../makers/galaxy/obs';
 import { deadBeside, held, lightOf, starOf, type HeldStar } from '../star';
 export { type HeldStar } from '../star';
-import { bentScene, readBent } from '../../engine/light/lens/view/places';
-import type { Bent } from '../../engine/light/lens/view/scene';
+import { bentScene, readBent } from '../../engine/render/light/lens/view/places';
+import type { Bent } from '../../engine/simulate/light/lens/scene';
 
 type Share = number;
 export interface SavedSystem extends Spec {

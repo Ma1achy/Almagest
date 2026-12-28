@@ -1,6 +1,6 @@
 import { RANGES } from '../../makers/galaxy/presets/ranges';
 import { SCENARIO_BY_ID } from '../../makers/galaxy/presets/index';
-import { ensureParamDefaults } from '../../engine/camera/defaults';
+import { ensureParamDefaults } from '../../engine/render/camera/defaults';
 import { fieldRefusal, isAddedBodyId } from '../../universe/systems/edit';
 import { isAddedId } from '../change/address';
 import type { ChangeRecord } from '../change/record';

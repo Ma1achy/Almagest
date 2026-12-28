@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { WebMarks } from '../../../../src/engine/web/marks.gpu';
+import { WebMarks } from '../../../../src/engine/render/web/marks.gpu';
 import { WgslExec, WgslParser, WgslReflect } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { fragmentSum } from '../../../../src/ui/inspect/fragment-sum';
 import { fragmentShader } from '../../../../src/ui/inspect/fragment-shader';

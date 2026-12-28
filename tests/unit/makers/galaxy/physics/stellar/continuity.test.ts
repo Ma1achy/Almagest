@@ -1,6 +1,6 @@
 import { MEASURED as PRESETS } from '../../measured';
 import { BAR_Q, barShape } from '../../../../../../src/makers/galaxy/physics/stellar/bar';
-import { ClusterFrame } from '../../../../../../src/makers/galaxy/subsystems/stars/cluster-frame.gpu';
+import { ClusterFrame } from '../../../../../../src/engine/render/points/stellar/cluster-frame.gpu';
 import { defaultCamera } from '../../../../../../src/core/camera/state';
 import { VolumeKind } from '../../../../../../src/makers/galaxy/types';
 import { expect, it } from 'vitest';

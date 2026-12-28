@@ -1,0 +1,19 @@
+export interface OldFilm { mix: readonly (readonly [number, number, number])[]; card: number;
+  power: number; curve?: { gain: number; a: number; b: number; c: number; d: number; e: number; wide?: true };
+  meter?: { key: number; share: number; all?: true } }
+const PLAIN = [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as const, ACES = { a: 2.51, b: .03, c: 2.43, d: .59, e: .14 } as const;
+export const OLD_FILMS = {
+  // source: tools/objects/planet-clouds/develop.py
+  'planet-clouds': { mix: [[.90, .08, .02], [.04, .92, .04], [.02, .08, .90]], power: 1.38, card: 133289/Math.PI*1.30/28000 },
+  // source: cloud/planet-surfaces (draw.ts)
+  'planet-surfaces': { mix: PLAIN, power: 0, curve: { ...ACES, gain: .72 }, card: 1/Math.PI, meter: { key: .6, share: .95 } },
+  // source: cloud/landforms-dry (camera.ts, draw.ts)
+  'landforms': { mix: PLAIN, power: 0, curve: { ...ACES, gain: .72 }, card: 1/Math.PI, meter: { key: .74, share: .95, all: true } },
+  // source: cloud/landforms-water (draw.ts)
+  'landforms-water': { mix: PLAIN, power: 0, curve: { ...ACES, gain: .52 }, card: 1 },
+  // source: cloud/planet-lava (develop.ts)
+  'planet-lava': { mix: [[.93, .035, .035], [.035, .93, .035], [.014, .035, .951]], power: 0, curve: { ...ACES, gain: .82, wide: true }, card: 1 },
+  // source: cloud/planet-geology (optics.rs, view.rs)
+  'planet-geology': { mix: PLAIN, power: 0, curve: { gain: 1.05, a: 1.506, b: .06, c: 1.458, d: .59, e: .1 }, card: 1 },
+} as const satisfies Record<string, OldFilm>;
+export type OldFilmId = keyof typeof OLD_FILMS;

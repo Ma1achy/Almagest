@@ -1,5 +1,5 @@
 import type { Item } from '../../makers/records/things';
-import { onSite, type KindScene } from '../../engine/things/scene';
+import { onSite, type KindScene } from '../../engine/run/things/scene';
 import { someDeer, type Deer, type Part } from './index';
 
 const at = (x: number, y: number) => onSite(0, [x, y, 0], 0).place;

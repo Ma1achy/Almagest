@@ -7,7 +7,7 @@ import field from '../../../../../../src/kinds/weather/march/field.wgsl?raw';
 import { grains } from '../../../../../../src/makers/land/cloud-ground/index';
 import { sharesOf, seenBy } from '../../../../../../src/kinds/planet/living/air/earth';
 import { CONE_XYZ, EYE_BANDS, EYE_WAVELENGTHS_UM, NATIVE_CURVES } from '../../../../../../src/makers/galaxy/physics/cones';
-import { BANDS_UM } from '../../../../../../src/engine/worlds/weather-files';
+import { BANDS_UM } from '../../../../../../src/engine/render/worlds/weather-files';
 
 const f = (() => { const b = readFileSync(new URL('../../../../../../src/kinds/weather/worlds/earth-air.bin', import.meta.url)); return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); })();
 const [nl, nr, nat, nax, nc, nth] = [...f.slice(0, 6)] as [number, number, number, number, number, number], o = 7 + nr + nat + nax + nth, stride = 2 + 3 * (nr - 1) + nc * (nr - 1) + nr * nat + nr * nax * 3 + nax + nc * nth;

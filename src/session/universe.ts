@@ -16,7 +16,7 @@ import { commonIn, galaxiesOf, sameSky, NONE, type Common } from '../universe/co
 import { nowIn, TODAY, type Now } from '../universe/time/now';
 import type { Address, GalaxyRecord, Place, Vec3 } from '../universe/interface';
 import { Pool, type Post } from '../universe/web/pool';
-import type { Shelf } from '../engine/memory/shelf';
+import type { Shelf } from '../engine/run/memory/shelf';
 import { between, keyOf, type Seen, type SkyPicture, type SkySource, type View } from '../universe/sky';
 import type { FirstSky } from '../universe/sky/opening';
 import { companions, NEAR_MPC } from '../universe/catalogue/companions';

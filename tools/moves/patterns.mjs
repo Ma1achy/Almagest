@@ -84,8 +84,8 @@ export function computedPaths(file, text, moves, named) {
   }
   if (file === 'tools/moves/settings.mjs') {
     text = text.replace(/at\('([\w-]+)'\)/g, (call, name) => {
-      const path = 'src/engine/drawn/' + name + '.ts';
-      return moves.has(path) ? "at('" + relative('src/engine/drawn', next(path)).slice(0, -3) + "')" : call;
+      const path = 'src/engine/render/drawn/' + name + '.ts';
+      return moves.has(path) ? "at('" + relative('src/engine/render/drawn', next(path)).slice(0, -3) + "')" : call;
     });
   }
   if (file === 'tools/fauna/casts.mjs') {
@@ -94,7 +94,7 @@ export function computedPaths(file, text, moves, named) {
     if (item) text = text.replaceAll("'animals-2", "'" + basename(dirname(dirname(next(item)))));
   }
   if (file === 'tools/lens/check-motion.mjs') {
-    const folder = 'src/engine/light/lens/shaders';
+    const folder = 'src/engine/render/light/lens/view';
     const targets = new Set(['observer', 'fall', 'round'].map(n => dirname(next(folder + '/' + n + '.wgsl'))));
     if (targets.size === 1) text = text.replace(folder + '/', [...targets][0] + '/');
   }

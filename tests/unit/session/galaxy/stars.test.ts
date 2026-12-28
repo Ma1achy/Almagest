@@ -1,9 +1,9 @@
 import { valueOf } from '../../names/value';
 import { expect, it } from 'vitest';
 import { defaultCamera } from '../../../../src/core/camera/state';
-import { FlatStars } from '../../../../src/engine/debug-picture/stars';
-import { madeGalaxy } from '../../../../src/engine/web/galaxy-work';
-import { pointRows } from '../../../../src/engine/light/lens/sky/points';
+import { FlatStars } from '../../../../src/engine/render/debug-picture/stars';
+import { madeGalaxy } from '../../../../src/engine/render/web/galaxy-work';
+import { pointRows } from '../../../../src/engine/render/light/lens/sky/points';
 import { generateProceduralSplats } from '../../../../src/makers/galaxy/presets/procedural/index';
 import { resolvedStarFracOf } from '../../../../src/makers/galaxy/scene/stellar/populations';
 import { CameraStarfieldRefiner } from '../../../../src/makers/galaxy/subsystems/stars/camera-starfield';

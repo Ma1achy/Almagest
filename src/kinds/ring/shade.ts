@@ -1,6 +1,6 @@
 // source: cloud/ringed-giants scene.py (shadow_table, planetshine, ringshine)
 import type { Vector3 } from '../../core/light/sunlight';
-import type { Sends } from '../../engine/light/visible-bands';
+import type { Sends } from '../../engine/simulate/light/visible-bands';
 import type { Rings } from './systems';
 
 // source: Baum & Code 1953

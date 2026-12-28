@@ -3,10 +3,10 @@ import { expect, it, vi } from 'vitest';
 import { BareWorld } from '../../../../src/app/world';
 import { enterFlyFromOrbit } from '../../../../src/core/camera/state';
 import { childFrame, universeFrame } from '../../../../src/core/camera/frames';
-import { BareRenderer } from '../../../../src/engine/frame/render.gpu';
-import type { BareAnswer, BareRequest } from '../../../../src/engine/frame/choice';
+import { BareRenderer } from '../../../../src/engine/render/frame/render.gpu';
+import type { BareAnswer, BareRequest } from '../../../../src/engine/render/frame/choice';
 import { PRESETS } from '../../../../src/makers/galaxy/presets/galaxies';
-import type { FlatHost } from '../../../../src/engine/debug-picture/pass.gpu';
+import type { FlatHost } from '../../../../src/engine/render/debug-picture/pass.gpu';
 import { RADIATIVE_SPLAT_3D_FLOATS } from '../../../../src/makers/galaxy/types';
 import { BareSession } from '../../../../src/session/index';
 

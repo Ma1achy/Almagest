@@ -1,6 +1,6 @@
 import { attempt, succeeded } from '../../../core/result';
-import { FlatTime } from '../../../engine/debug-picture/time.gpu';
-import { computePipeline } from '../../../engine/gpu/pipelines.gpu';
+import { FlatTime } from '../../../engine/render/debug-picture/time.gpu';
+import { computePipeline } from '../../../engine/render/gpu/pipelines.gpu';
 import { unusable } from '../../../session/agent-tools/answer';
 
 // source: fixed benchmark workload, 64 groups of 64 lanes, 1024 dependent additions apiece

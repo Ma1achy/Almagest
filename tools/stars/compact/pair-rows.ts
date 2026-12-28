@@ -5,7 +5,7 @@ import { pairOf } from '../../../src/kinds/star/feeding/pair';
 import { makeFlow, packFlow } from '../../../src/kinds/star/feeding/flow';
 import { makeStar } from '../../../src/kinds/star/feeding/star';
 import { glowRows } from '../../../src/kinds/star/neutron';
-import { LAYER_TEXELS, layers } from '../../../src/engine/worlds/layers';
+import { LAYER_TEXELS, layers } from '../../../src/engine/render/worlds/layers';
 import { PAIR_PLACES } from '../../../src/ui/place/index';
 import { feedsOf, pairSystem } from '../../../src/universe/systems/stars/feeding';
 type V3 = [number, number, number];

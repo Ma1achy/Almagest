@@ -1,4 +1,4 @@
-import { onSite, type KindScene } from '../../engine/things/scene';
+import { onSite, type KindScene } from '../../engine/run/things/scene';
 import { JET, meltsOf, type Melt } from './index';
 
 const all = meltsOf(JET);

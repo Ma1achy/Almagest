@@ -3,7 +3,7 @@ import { lavaPlace } from '../../makers/land/lava-places/place';
 import { clots } from '../../makers/land/lava-places/fountain';
 import { cool, glowTable } from '../../makers/land/planet-lava/thermal';
 import { throwing } from '../../makers/land/lava-places/throwing';
-import { worldKind } from '../../engine/things/kind';
+import { worldKind } from '../../engine/run/things/kind';
 import type { Made } from '../../makers/records/things';
 import type { Vector3 } from '../../core/matter/types';
 import { faceOf } from '../../core/math/cube';

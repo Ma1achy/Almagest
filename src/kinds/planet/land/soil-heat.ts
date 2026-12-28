@@ -1,8 +1,8 @@
 import { type Substance, sentBack, SUBSTANCES } from '../../../makers/worlds/land/spectra';
-import type { Day } from '../../../engine/worlds/frame';
-import type { Sphere } from '../../../engine/worlds/scene';
+import type { Day } from '../../../engine/simulate/worlds/frame';
+import type { Sphere } from '../../../engine/simulate/worlds/scene';
 import { type Land, listOf } from '../../../makers/worlds/land/ground/relief';
-import { type Soil, sendsOf, ROCK, LOOSE, groundHeatSteps } from '../../../engine/worlds/light/heat';
+import { type Soil, sendsOf, ROCK, LOOSE, groundHeatSteps } from '../../../engine/simulate/worlds/light/heat';
 import { livingHeat } from '../living/ground/heat';
 
 export const warmAs = (name: Substance, list: readonly Substance[]): Substance => name === 'shade' ? list[0]! : name;

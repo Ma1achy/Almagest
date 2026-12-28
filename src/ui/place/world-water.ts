@@ -1,5 +1,5 @@
 import { faceOf } from '../../core/math/cube';
-import { groundOfCell, type GroundNow } from '../../engine/fields/near';
+import { groundOfCell, type GroundNow } from '../../engine/run/fields/near';
 import type { Land } from '../../makers/worlds/land/ground/relief';
 import type { Vector3 } from '../flight/travel';
 

@@ -3,11 +3,11 @@ import { PC_PER_KM, childFrame } from '../../src/core/camera/frames';
 import type { CameraState } from '../../src/core/camera/state';
 import { SUN_POSITION, MILKY_WAY_KPC_PER_UNIT, galacticDirection } from '../../src/makers/galaxy/catalogue/milky-way';
 import { sceneFrame } from '../../src/universe/time/scene-frames';
-import { AU_M, SUN_RADIUS_M, type BodyScene, type Sphere } from '../../src/engine/worlds/scene';
+import { AU_M, SUN_RADIUS_M, type BodyScene, type Sphere } from '../../src/engine/simulate/worlds/scene';
 import type { Vector3 } from '../../src/core/light/sunlight';
 import { SATURN, TILTED, WARM } from '../../src/kinds/ring/tilted';
 import type { Ring } from '../../src/universe/systems/record';
-import { livingSphere } from '../../src/engine/worlds/scene';
+import { livingSphere } from '../../src/engine/simulate/worlds/scene';
 import { place } from '../body/poses';
 
 type KindName = 'jupiter' | 'saturn' | 'neptune' | 'uranus' | 'hot' | 'veiled' | 'puffy' | 'helium' | 'spinner' | 'dwarf' | 'losing';

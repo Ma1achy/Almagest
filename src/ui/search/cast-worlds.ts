@@ -10,7 +10,7 @@ import { type Fell, warmth } from '../../core/matter/ejecta';
 import { direction } from '../../core/math/cube';
 import type { Vector3 } from '../../core/light/sunlight';
 import { radiance } from '../../core/light/planck';
-import { livingSphere, AU_M, SUN_RADIUS_M, type BodyScene, type Sphere, systemFrames } from '../../engine/worlds/scene';
+import { livingSphere, AU_M, SUN_RADIUS_M, type BodyScene, type Sphere, systemFrames } from '../../engine/simulate/worlds/scene';
 import { MILKY_WAY_KPC_PER_UNIT, SUN_POSITION, galacticDirection } from '../../makers/galaxy/catalogue/milky-way';
 import { flightFrames, sceneFrame } from '../../universe/time/scene-frames';
 import { linesOf } from '../../makers/fauna/cast/index';

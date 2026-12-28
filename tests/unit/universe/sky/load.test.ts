@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { decodeStateFromHash, encodeStateToHash, snapshotViewportState } from '../../../../src/engine/frame/export';
+import { decodeStateFromHash, encodeStateToHash, snapshotViewportState } from '../../../../src/engine/render/frame/export';
 import { openUniverse, prepareOpening } from '../../../../src/session/flight/arrival';
 import type { Host } from '../../../../src/session/universe';
 import { NONE } from '../../../../src/universe/common';
 import type { Call, Post } from '../../../../src/universe/web/pool';
 import { keyOf } from '../../../../src/universe/sky/index';
-import { scenarioState } from '../../engine/config/scenario-state';
+import { scenarioState } from '../../engine/run/config/scenario-state';
 import { fake, KEPT } from '../fake';
 import { succeeded } from '../../../../src/core/result';
 

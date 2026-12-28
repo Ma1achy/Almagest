@@ -1,14 +1,14 @@
-import { bentScene, LENS_PLACES } from '../../src/engine/light/lens/view/places';
-import { BentLayer } from '../../src/engine/light/lens/view/layer.gpu';
-import { type SkyStars } from '../../src/engine/light/lens/view-rows';
-import { slideOf } from '../../src/engine/light/lens/view/slide';
-import { fedHole } from '../../src/engine/worlds/scene';
-import type { BodyFrame } from '../../src/engine/worlds/frame';
-import { makeDefaultObs } from '../../src/engine/camera/defaults';
+import { bentScene, LENS_PLACES } from '../../src/engine/render/light/lens/view/places';
+import { BentLayer } from '../../src/engine/render/light/lens/view/layer.gpu';
+import { type SkyStars } from '../../src/engine/render/light/lens/view-rows';
+import { slideOf } from '../../src/engine/render/light/lens/view/slide';
+import { fedHole } from '../../src/engine/simulate/worlds/scene';
+import type { BodyFrame } from '../../src/engine/simulate/worlds/frame';
+import { makeDefaultObs } from '../../src/engine/render/camera/defaults';
 import { channelBands } from '../../src/makers/galaxy/spectrum/spectra';
-import { skyStandIn } from '../../tests/unit/engine/sky-stand-in';
-import { CELLS } from '../../src/engine/light/lens/sky/points';
-import type { Bent } from '../../src/engine/light/lens/view/scene';
+import { skyStandIn } from '../../tests/unit/engine/render/sky-stand-in';
+import { CELLS } from '../../src/engine/render/light/lens/sky/points';
+import type { Bent } from '../../src/engine/simulate/light/lens/scene';
 
 type V3 = [number, number, number];
 const dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!, unit = (a: number[]) => a.map(x => x / Math.hypot(...a)), cross = (a: number[], b: number[]) => [a[1]! * b[2]! - a[2]! * b[1]!, a[2]! * b[0]! - a[0]! * b[2]!, a[0]! * b[1]! - a[1]! * b[0]!];

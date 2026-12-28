@@ -5,7 +5,7 @@ import { placeAt } from '../../../../../src/makers/ways/way';
 import { madeThing } from '../../../../../src/kinds/made-thing/world';
 import { madeScene } from '../../../../../src/kinds/made-thing/presets';
 import { outward } from '../../../../../src/session/star-systems/scene';
-import { twoSuns } from '../../../../../src/engine/worlds/scene';
+import { twoSuns } from '../../../../../src/engine/simulate/worlds/scene';
 import { steps } from '../../../../../src/universe/time/clock';
 import { makeSystem } from '../../../../../src/universe/systems/make';
 import { onRound } from '../../../../../tools/kinds/site';

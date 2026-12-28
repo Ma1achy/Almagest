@@ -1,6 +1,6 @@
 import { broken } from '../../../core/result';
-import { resolveWgslModule } from '../../../engine/gpu/wgsl-modules';
-import type { TracePart } from '../../../engine/worlds/trace-part.gpu';
+import { resolveWgslModule } from '../../../engine/render/gpu/wgsl-modules';
+import type { TracePart } from '../../../engine/render/worlds/trace-part.gpu';
 import worldWgsl from './world.wgsl?raw';
 import airLightWgsl from './air/light.wgsl?raw';
 import puffsWgsl from './air/puffs.wgsl?raw';

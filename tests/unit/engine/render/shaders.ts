@@ -1,0 +1,58 @@
+import { heatCode } from '../../../../src/engine/render/camera/senses/samples';
+import { matterCode } from '../../../../src/engine/render/matter/compose';
+import curvesWgsl from '../../../../src/kinds/star/corona/curves.wgsl?raw';
+import threadsWgsl from '../../../../src/kinds/star/corona/threads/pass.wgsl?raw';
+import threadsKeepWgsl from '../../../../src/kinds/star/corona/threads/keep.wgsl?raw';
+import holeStarsWgsl from '../../../../src/engine/render/light/lens/sky/stars.wgsl?raw';
+import { STUDY_HOST_WGSL, withStudy } from '../../../../src/engine/render/study/wgsl';
+import { PLANETARY_BUILD_WGSL } from '../../../../src/engine/render/study/planetary/grids';
+import { NET_BUILD_WGSL } from '../../../../src/engine/render/study/net/channels';
+import { skyStandIn } from './sky-stand-in';
+import cellWgsl from '../../../../src/kinds/small/cell.wgsl?raw';
+import sandWgsl from '../../../../src/kinds/small/ground/sand.wgsl?raw';
+import filmWgsl from '../../../../src/kinds/small/view/film.wgsl?raw';
+import swarmWgsl from '../../../../src/kinds/small/cell/swarm.wgsl?raw';
+import hideWgsl from '../../../../src/kinds/small/hide.wgsl?raw';
+import zWgsl from '../../../../src/kinds/small/z.wgsl?raw';
+import { layersCode, pictureCode, pointsCode as skyPoints, raysCode, sweepCode } from '../../../../src/kinds/weather/march/sky';
+import { blurCode, domeCode } from '../../../../src/kinds/weather/march/dome';
+import { frothCode } from '../../../../src/kinds/planet/living/sea/levels';
+import { towardCode } from '../../../../src/kinds/weather/march/fill';
+import { mapCodes } from '../../../../src/kinds/weather/columns/windows';
+import { viewCode } from '../../../../src/engine/render/light/lens/view-rows';
+import { boiledCode } from '../../../../src/kinds/young-disc/belts/boiled';
+import { fieldCode } from '../../../../src/kinds/young-disc/belts/rows';
+import { beltsCode } from '../../../../src/kinds/young-disc/belts';
+import { bakeCode } from '../../../../src/engine/render/matter/surface/tiles';
+import firstLightWgsl from '../../../../src/kinds/early/background/first-light.wgsl?raw';
+import earlyWebWgsl from '../../../../src/kinds/early/web/pass.wgsl?raw';
+import earlyDarkWgsl from '../../../../src/kinds/early/web/dark.wgsl?raw';
+import earlyStampsWgsl from '../../../../src/kinds/early/web/stamps.wgsl?raw';
+
+export const plainMarch = ['prims_begin', 'prim_glow', 'prim_near', 'neb_light'].map(mark => `// #place ${mark}\n\n`).join('');
+export const studies = (): Record<string, string> => ({
+  ...Object.fromEntries((['debris', 'planetary', 'net', 'edge'] as const).map(k => [`study-${k}`, withStudy(plainMarch, STUDY_HOST_WGSL, k)])),
+  'study-planetary-build': PLANETARY_BUILD_WGSL, 'study-net-build': NET_BUILD_WGSL,
+});
+
+export const shaders = (): Record<string, string> => ({
+  'birth-boiled': boiledCode(), 'birth-belts': beltsCode(), 'birth-field': fieldCode(),
+  'star-threads': `${curvesWgsl}\n${threadsWgsl}`, 'star-threads-kept': threadsKeepWgsl,
+  'hole-stars': `@group(0) @binding(0) var<uniform> star_bend: StarBend;\n@group(0) @binding(1) var<storage, read_write> stars: array<vec4f>;\n${holeStarsWgsl}\n@compute @workgroup_size(1) fn place(@builtin(global_invocation_id) g: vec3u) { let s = star_seen(stars[g.x].xyz, false); stars[g.x] = vec4f(s.at, s.gain); }`,
+  matter: `${matterCode()}
+@group(0) @binding(0) var<storage, read> matter_table: array<vec4u>;
+@group(0) @binding(1) var<storage, read_write> seen: array<vec4f>;
+@compute @workgroup_size(1) fn main() {
+  let m = mat_at(0u, vec3f(0.0), vec3f(0.0, 0.0, 1.0), 0.01, Cause(0.0, 0.5, 1.0, 0.0));
+  let s = matter_skin(m);
+  seen[0] = vec4f(matter_sun(s, vec3f(0.0, 0.0, 1.0), 0.005, vec3f(0.0, 0.0, 1.0)) + matter_sky(s, vec3f(1.0), vec3f(0.0, 0.0, 1.0)) + matter_warm(s, 300.0), 1.0);
+}`,
+  ...Object.fromEntries((['path', 'cluster', 'flight', 'warp', 'fall', 'space'] as const).map(k => [`bent-${k}`, viewCode(k, skyStandIn)])),
+  'small-cell': zWgsl + cellWgsl,
+  'small-sand': zWgsl + filmWgsl + sandWgsl,
+  'small-hide': zWgsl + filmWgsl + hideWgsl,
+  'small-swarm': swarmWgsl,
+  'study-planetary-build': PLANETARY_BUILD_WGSL, 'study-net-build': NET_BUILD_WGSL,
+  warmth: heatCode, 'sea-froth': frothCode(),
+  'matter-tiles': bakeCode(), 'early-first-light': firstLightWgsl, 'early-web': earlyWebWgsl, 'early-stamps': earlyStampsWgsl, 'early-dark': earlyDarkWgsl, ...mapCodes(), 'cloud-toward': towardCode(), 'cloud-field': skyPoints(), 'cloud-layers': layersCode(), 'cloud-sweep': sweepCode(), 'cloud-rays': raysCode(), 'cloud-picture': pictureCode(), 'cloud-dome': domeCode(), 'cloud-dome-blur': blurCode(),
+});

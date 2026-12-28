@@ -1,11 +1,11 @@
-import { placedAnimal } from '../../engine/life/fauna/placement';
+import { placedAnimal } from '../../engine/simulate/life/fauna/placement';
 import { animalsOf } from '../../makers/alien/life/animals';
 import { drop } from '../../makers/alien/wild-worlds/land.ts';
 import { placedScene } from '../../makers/alien/places/placement';
 import { bodyWarmth } from '../../makers/alien/life/warm';
-import { madeCell } from '../../engine/things/made-land';
-import { placedCasts } from '../../engine/life/fauna/cast-placed';
-import { after, animalKind, sizeTurn } from '../../engine/life/fauna/kind';
+import { madeCell } from '../../engine/run/things/made-land';
+import { placedCasts } from '../../engine/simulate/life/fauna/cast-placed';
+import { after, animalKind, sizeTurn } from '../../engine/simulate/life/fauna/kind';
 
 const casts = placedCasts(true);
 export const alienAnimal = animalKind('alien-animal', {

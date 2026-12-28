@@ -1,4 +1,4 @@
-import type { BodyScene } from '../../../engine/worlds/scene';
+import type { BodyScene } from '../../../engine/simulate/worlds/scene';
 import type { Soil } from '../../../makers/stuffs/land-light';
 import { bedOf } from './bed';
 import type { SmallThing } from '../../../makers/made/small/thing';

@@ -1,4 +1,4 @@
-import type { Jobs } from '../../engine/jobs/queue';
+import type { Jobs } from '../../engine/run/jobs/queue';
 import { planetPlan } from '../../kinds/planet/requests';
 
 export async function workerBytes(jobs: Jobs | undefined) {

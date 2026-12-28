@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { direction } from '../../../../src/core/math/cube';
 import type { Vector3 } from '../../../../src/core/light/sunlight';
-import { newFields } from '../../../../src/engine/fields/stubs';
-import { watersFieldOwners } from '../../../../src/engine/waters/fields';
+import { newFields } from '../../../../src/engine/run/fields/stubs';
+import { watersFieldOwners } from '../../../../src/engine/simulate/waters/fields';
 import { WORLDS, landOf } from '../../../../src/makers/worlds/living/record';
 import { globeOf } from '../../../../src/makers/worlds/living/ground/relief';
 import { watersWorldOf } from '../../../../src/kinds/planet/living/sea/waters-of';

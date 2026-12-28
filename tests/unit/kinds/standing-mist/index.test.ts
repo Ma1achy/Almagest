@@ -1,12 +1,12 @@
 import { present } from '../../names/present';
 import { expect, it } from 'vitest';
-import { fieldsWith, groundOfCell, worldFor } from '../../../../src/engine/fields/near';
-import { cellsRound, placeContext, settingsOf } from '../../../../src/engine/things/place';
+import { fieldsWith, groundOfCell, worldFor } from '../../../../src/engine/run/fields/near';
+import { cellsRound, placeContext, settingsOf } from '../../../../src/engine/run/things/place';
 import { LIVING_ALONE, livingPlace, livingSky } from '../../../../src/makers/flora/sites/all';
 import { FOG_M, MIST_M, mistOfPlace, standingMist } from '../../../../src/kinds/standing-mist/world';
 import { WORKS } from '../../../../src/makers/made/works/index';
 import { workNamed, workStage } from '../../../../src/session/worlds/works-stage';
-import { livingSphere } from '../../../../src/engine/worlds/scene';
+import { livingSphere } from '../../../../src/engine/simulate/worlds/scene';
 import type { Land } from '../../../../src/makers/worlds/land/ground/relief';
 import { NAMED, namedPlace } from '../../../../src/ui/search/by-name';
 

@@ -1,13 +1,13 @@
-import * as worlds from '../../../../src/engine/worlds/scene';
+import * as worlds from '../../../../src/engine/simulate/worlds/scene';
 import { ageWorld, AGE_CASTS } from '../../../../src/ui/search/cast-worlds';
 import { expect, it, vi } from 'vitest';
 import { checkAnimal } from '../../../../src/makers/fauna/request';
-import { placedAnimal } from '../../../../src/engine/life/fauna/placement';
+import { placedAnimal } from '../../../../src/engine/simulate/life/fauna/placement';
 import { grown } from '../../../../src/makers/fauna/cast';
 import { DESIGNS } from '../../../../src/makers/fauna/plans/bodies';
 import { filmOf } from '../../../../src/makers/fauna/plans/words';
 import { KINDS } from '../../../../src/makers/fauna/aloft/kinds';
-import { speciesOf } from '../../../../src/engine/life/tree/form';
+import { speciesOf } from '../../../../src/engine/simulate/life/tree/form';
 import { workerFaults } from '../../../../src/core/spawn';
 
 it('refuses unknown designs, poses and movement before growing the animal', () => {

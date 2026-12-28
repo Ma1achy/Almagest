@@ -1,5 +1,5 @@
-import { onSite, type KindScene } from '../../engine/things/scene';
-import { KINDS } from '../../engine/matter/kinds';
+import { onSite, type KindScene } from '../../engine/run/things/scene';
+import { KINDS } from '../../engine/simulate/matter/kinds';
 import { greyBall, type Ball } from './index';
 
 export const scenes: readonly KindScene<Ball>[] = [

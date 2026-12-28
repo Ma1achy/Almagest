@@ -1,12 +1,12 @@
 import { expect, it } from 'vitest';
-import { makeDefaultObs } from '../../../../../../src/engine/camera/defaults';
+import { makeDefaultObs } from '../../../../../../src/engine/render/camera/defaults';
 import { compileBandLut, BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, BAND_LUT_N_STAR, observedFluxScale } from '../../../../../../src/makers/galaxy/spectrum/spectra';
 import { sampleStarPowerLawLf, fluctuationLuminosity, stellarGpuTable, unresolvedMoment } from '../../../../../../src/makers/galaxy/scene/stellar/luminosity';
-import { instrumentFor, bindCamera } from '../../../../../../src/engine/camera/state';
-import { detectorUniforms } from '../../../../../../src/engine/camera/observe/detector';
+import { instrumentFor, bindCamera } from '../../../../../../src/engine/render/camera/state';
+import { detectorUniforms } from '../../../../../../src/engine/render/camera/observe/detector';
 import { defaultCamera } from '../../../../../../src/core/camera/state';
 import { PRESETS } from '../../../../../../src/makers/galaxy/presets/galaxies';
-import { PHYSICAL_CAMERA_PRESETS } from '../../../../../../src/engine/config/physical-cameras.gen';
+import { PHYSICAL_CAMERA_PRESETS } from '../../../../../../src/engine/run/config/physical-cameras.gen';
 
 it('removes the bright tail once and leaves the CPU bolometric corrections intact', () => {
   const {lut} = compileBandLut(makeDefaultObs());

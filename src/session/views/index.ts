@@ -1,14 +1,14 @@
 import { heard, noteFault } from '../../core/spawn';
-import type { BareRenderer } from '../../engine/frame/render.gpu';
-import { viewByName, type View } from '../../engine/views/debug/views';
-import { cellLevel, itemTable, keepSince, type ItemTable } from '../../engine/views/items';
-import { BINS_PER_TEN, limiting, type Census } from '../../engine/views/limits';
+import type { BareRenderer } from '../../engine/render/frame/render.gpu';
+import { viewByName, type View } from '../../engine/render/views/debug/views';
+import { cellLevel, itemTable, keepSince, type ItemTable } from '../../engine/render/views/items';
+import { BINS_PER_TEN, limiting, type Census } from '../../engine/render/views/limits';
 import { viewingKey } from './words';
-import type { LookValues } from '../../engine/views/values';
-import type { LookPlan, RowsLook } from '../../engine/views/rows.gpu';
-import type { LookForm } from '../../engine/views/view-forms';
-import { selectedView, whenLeft } from '../../engine/views/view-choice';
-import type { Choice } from '../../engine/level/world';
+import type { LookValues } from '../../engine/render/views/values';
+import type { LookPlan, RowsLook } from '../../engine/render/views/rows.gpu';
+import type { LookForm } from '../../engine/render/views/view-forms';
+import { selectedView, whenLeft } from '../../engine/render/views/view-choice';
+import type { Choice } from '../../engine/render/level/world';
 import { beatOf, panelOf, type Beat, type Panel } from './panels';
 import type { BareSession } from '../index';
 
@@ -133,7 +133,7 @@ export class BareLook {
     if (this.making) return;
     this.making = true;
     const { host } = flat, { session } = this, device = session.gpu.lease!.device;
-    heard(import('../../engine/views/rows.gpu').then(({ RowsLook }) => RowsLook.create(device, navigator.gpu.getPreferredCanvasFormat(), host, () => session.markDirty())).then(result => {
+    heard(import('../../engine/render/views/rows.gpu').then(({ RowsLook }) => RowsLook.create(device, navigator.gpu.getPreferredCanvasFormat(), host, () => session.markDirty())).then(result => {
       if (!result.ok) { noteFault(result.error.message); return; }
       const rows = result.value;
       this.rows?.destroy();

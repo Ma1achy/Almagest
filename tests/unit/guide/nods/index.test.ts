@@ -7,7 +7,7 @@ import { PICTURES } from '../../../../src/makers/made/pictures';
 import { LIST } from '../../../../src/ui/search/listed';
 import { CREDITS, credited } from '../../../../src/guide/nods/credits';
 import { findOf, nodsGuide } from '../../../../src/guide/nods/guide';
-import { all, home, next, nodAt, open, type Host } from '../../../../src/engine/nods/rule';
+import { all, home, next, nodAt, open, type Host } from '../../../../src/engine/simulate/nods/rule';
 
 const drawn = [...new Set(PICTURES.map(p => findOf(p[0])).filter((x): x is string => !!x))];
 it('has a credit for every drawn find, for the little system and for its engineers, and the readme has them all', () => {

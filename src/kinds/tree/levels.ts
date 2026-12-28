@@ -1,10 +1,10 @@
-import { meshLevels } from '../../engine/surface/level/mesh';
-import { compareCrowns, compareShoots } from '../../engine/surface/bunches';
+import { meshLevels } from '../../engine/simulate/surface/level/mesh';
+import { compareCrowns, compareShoots } from '../../engine/simulate/surface/bunches';
 import { CORNER } from '../../makers/flora/pack';
-import { treeErrorM } from '../../engine/life/tree/detail';
-import { crown, formOf, leaves, timber, type FormKey } from '../../engine/life/tree/form';
-import type { Tree } from '../../engine/life/tree/record';
-import { partsOf } from '../../engine/life/tree/parts';
+import { treeErrorM } from '../../engine/simulate/life/tree/detail';
+import { crown, formOf, leaves, timber, type FormKey } from '../../engine/simulate/life/tree/form';
+import type { Tree } from '../../engine/simulate/life/tree/record';
+import { partsOf } from '../../engine/simulate/life/tree/parts';
 
 const names = (name: string, from: number, to: number) =>
   Array.from({ length: 7 }, (_, i) => i + 1 >= from && i + 1 <= to ? name + (i + 1) : null);

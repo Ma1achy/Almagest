@@ -1,8 +1,8 @@
-import type { KindScene } from '../../engine/things/scene';
-import { onSite } from '../../engine/things/scene';
+import type { KindScene } from '../../engine/run/things/scene';
+import { onSite } from '../../engine/run/things/scene';
 import type { AlienId } from '../../makers/alien/places';
 import { alienScene } from '../../makers/alien/places';
-import { type Thing, item } from '../../engine/things/laid-kind';
+import { type Thing, item } from '../../engine/simulate/things/laid-kind';
 import type { Copy } from '../../makers/craft/laid/shapes';
 import { alienLaid } from '../../makers/alien/maker';
 

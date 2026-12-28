@@ -1,7 +1,7 @@
 import { valueOf } from '../../../names/value';
 import { describe, expect, it } from 'vitest';
 import { cameraRotationMatrix, defaultCamera, enterFlyFromOrbit, stepFlyCamera, zoomOrbitAtScreenPoint } from '../../../../../src/core/camera/state';
-import { compileLensAndSkyUniforms } from '../../../../../src/engine/light/lens/lensing';
+import { compileLensAndSkyUniforms } from '../../../../../src/engine/render/light/lens/lensing';
 import { defaultParams, generateProceduralSplats, PRESETS } from '../../../../../src/makers/galaxy/presets/procedural/index';
 import { ciottiSersicBn, evalMgeSurfaceBrightness, solveSersicMge15 } from '../../../../../src/makers/galaxy/subsystems/stars/diffuse/profile';
 import { barTipRadius, buildGalaxyStructureContext, spiralArmAngleAtR } from '../../../../../src/makers/galaxy/subsystems/galaxy-field';

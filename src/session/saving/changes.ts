@@ -1,8 +1,8 @@
 import { CELLS, direction, nodeAt } from '../../core/math/cube';
 import type { Vec3 } from '../../core/camera/frames';
-import type { ChangeMark } from '../../engine/frame/choice';
-import type { BodyScene, Sphere } from '../../engine/worlds/scene';
-import { groundOf } from '../../engine/surface/frame';
+import type { ChangeMark } from '../../engine/render/frame/choice';
+import type { BodyScene, Sphere } from '../../engine/simulate/worlds/scene';
+import { groundOf } from '../../engine/simulate/surface/frame';
 import { galaxyAddrKey, type ChangeAddress, type ChangeScope, type GroundTileId } from '../../names/change/address';
 import { isTile, type ChangeRecord } from '../../names/change/record';
 import type { UniverseChanges } from '../../names/change/updates';

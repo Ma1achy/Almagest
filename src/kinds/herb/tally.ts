@@ -1,4 +1,4 @@
-import type { Tally } from '../../engine/things/kind';
+import type { Tally } from '../../engine/run/things/kind';
 import { PLANT } from '../../makers/flora/herbs/records';
 import { WANTS } from '../../makers/flora/places/place';
 import { canopyOf } from '../../makers/flora/sites/wood/canopy';

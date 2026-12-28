@@ -1,6 +1,6 @@
-import type { ChangeMark } from '../../engine/frame/choice';
-import { Shape } from '../../engine/debug-picture/scene';
-import type { Cell, WorldLevel } from '../../engine/level/world';
+import type { ChangeMark } from '../../engine/render/frame/choice';
+import { Shape } from '../../engine/render/debug-picture/scene';
+import type { Cell, WorldLevel } from '../../engine/render/level/world';
 
 const COLOUR: Record<ChangeMark['scope'], number> = { galaxy: 0xffffd166, star: 0xffffb703, body: 0xffff8c42, ground: 0xff00f5d4, thing: 0xff72efdd };
 const SIZE_PX: Record<ChangeMark['scope'], number> = { galaxy: 9, star: 8, body: 8, ground: 7, thing: 7 };

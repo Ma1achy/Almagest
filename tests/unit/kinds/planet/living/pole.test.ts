@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { convertVector } from '../../../../../src/core/camera/frames';
 import type { Vector3 } from '../../../../../src/core/light/sunlight';
 import { livingScene } from '../../../../../src/kinds/planet/living/example';
-import { systemFrames, twoSuns } from '../../../../../src/engine/worlds/scene';
+import { systemFrames, twoSuns } from '../../../../../src/engine/simulate/worlds/scene';
 import { steps } from '../../../../../src/universe/time/clock';
 
 it('a living planet turns about the pole its climate goes by: over a day the sun keeps its height over the equator', () => {

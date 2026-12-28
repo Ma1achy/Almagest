@@ -1,4 +1,4 @@
-import { onSite, type KindScene } from '../../engine/things/scene';
+import { onSite, type KindScene } from '../../engine/run/things/scene';
 import type { Vector3 } from '../../core/matter/types';
 import { PIECE, aboutPlace, piecesIn, type Maker } from '../../makers/ground/core';
 import { lumpOf, patch, type Lump, type Patch } from './index';

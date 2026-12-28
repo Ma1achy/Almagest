@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { FLOW_SPECTRA, flowSpectrumIndex, RADIO, radioWeights } from '../../../../../../../src/makers/galaxy/physics/gas/flow/spectra';
 import { flowLineRows } from '../../../../../../../src/makers/galaxy/spectrum/lines';
-import { INITIAL_SCENARIO } from '../../../../../../../src/engine/config/initial-scenario';
-import { scenarioState } from '../../../../../engine/config/scenario-state';
+import { INITIAL_SCENARIO } from '../../../../../../../src/engine/run/config/initial-scenario';
+import { scenarioState } from '../../../../../engine/run/config/scenario-state';
 const um = (ghz: number) => 299792.458 / ghz, state = scenarioState(800, 500, INITIAL_SCENARIO), kinds = Object.keys(FLOW_SPECTRA).length;
 const rows = (at: [number, number, number], redshiftZ = 0) => flowLineRows({ ...state.obs, presentMode: 2, surveyPreset: 'custom_lambda', bandWavelengthsUm: at, redshiftZ } as never),
   row = (r: Float32Array, kind: 'shock' | 'radio', k: number, c: number) => r[4 * (3 * flowSpectrumIndex(kind) + k) + c]!;

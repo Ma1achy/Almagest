@@ -1,4 +1,4 @@
-import type { ShellScene as Scene } from '../../engine/volume/scene/shell';
+import type { ShellScene as Scene } from '../../engine/render/volume/scene/shell';
 import type { Shell } from '../../makers/galaxy/physics/remnant/population';
 
 export type ShellScene = Scene<Shell>;

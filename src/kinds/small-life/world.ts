@@ -1,6 +1,6 @@
-import { item, laidKind } from '../../engine/things/laid-kind';
+import { item, laidKind } from '../../engine/simulate/things/laid-kind';
 import { type Laid, shapesOf } from '../../makers/craft/laid/shapes';
-import { madeCell } from '../../engine/things/made-land';
+import { madeCell } from '../../engine/run/things/made-land';
 import { type SmallAsk, smallMaker, smallScene } from '../../makers/fauna/small/index';
 import { isSmall, pictureOf } from '../../makers/fauna/small/pictures';
 

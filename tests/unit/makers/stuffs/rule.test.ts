@@ -13,7 +13,7 @@ it('finds what a stuff weighs or how it leads heat written down outside the tabl
 it('lets the table itself, what is worked out, and the media of sound be', () => {
   expect(found('src/makers/stuffs/tables/base.ts', 'const g = { densityKgM3: 2750 };')).toEqual([]);
   expect(found('src/makers/sound/wave/medium.ts', 'const air = { densityKgM3: 1.204, soundMps: 343.2 };')).toEqual([]);
-  expect(found('src/engine/matter/surface/solid.ts', 'const g = { densityKgM3: 0.6 * grain.densityKgM3 };')).toEqual([]);
+  expect(found('src/engine/simulate/matter/surface/solid.ts', 'const g = { densityKgM3: 0.6 * grain.densityKgM3 };')).toEqual([]);
 });
 it('lets nothing at all weigh nothing', () => {
   expect(found('src/makers/x/a.ts', 'export const empty = { densityKgM3: 0 };')).toEqual([]);

@@ -1,0 +1,23 @@
+import type { Vector3 } from '../../../core/light/open';
+
+const MANY = 24,
+  WAYS: readonly Vector3[] = Array.from({ length: MANY }, (_, i) => { const r = Math.sqrt((i + 0.5) / MANY), a = i * 2.399963;
+  return [r * Math.cos(a), r * Math.sin(a), Math.sqrt(1 - r * r)]; });
+export function around(shut: (x: number, y: number, z: number) => number, cellM: number, farM: number, asksDown = false): (p: Vector3, n: Vector3) => number {
+  const known = new Map<string, number>();
+  return (p, n) => {
+    const key = `${p.map(x => Math.round(x / cellM)).join()},${n.map(x => Math.round(3 * x)).join()}`, had = known.get(key); if (had !== undefined) return had;
+    const a: Vector3 = Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0],
+      u0: Vector3 = [a[1] * n[2] - a[2] * n[1], a[2] * n[0] - a[0] * n[2], a[0] * n[1] - a[1] * n[0]],
+      l = Math.hypot(...u0),
+      u = u0.map(x => x / l),
+      v = [n[1] * u[2]! - n[2] * u[1]!, n[2] * u[0]! - n[0] * u[2]!, n[0] * u[1]! - n[1] * u[0]!];
+    let free = 0;
+    for (const w of WAYS) {
+      const d = [0, 1, 2].map(k => w[0] * u[k]! + w[1] * v[k]! + w[2] * n[k]!); let t = 1.5 * cellM; if (d[2]! < 0 && !asksDown) { free++; continue; }
+      while (t < farM) { const on = shut(p[0] + t * d[0]!, p[1] + t * d[1]!, p[2] + t * d[2]!); if (on <= 0) break; t += Math.max(on, 0.5 * cellM); }
+      if (t >= farM) free++;
+    }
+    known.set(key, free / MANY); return free / MANY;
+  };
+}

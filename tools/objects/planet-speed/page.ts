@@ -3,7 +3,7 @@ import { Planet } from '../../../src/kinds/planet/layer.gpu';
 import { CHEAP, type Camera, DEFAULT, REFERENCE, type Settings, type Sources } from '../../../src/kinds/planet/settings';
 import { Solid } from '../../../src/kinds/planet/solid/pass.gpu';
 import { type BakedPage, type PageKey, PAGE, type SolidSources, wanted } from '../../../src/kinds/planet/solid/pages';
-import { resolveWgslModule } from '../../../src/engine/gpu/wgsl-modules';
+import { resolveWgslModule } from '../../../src/engine/render/gpu/wgsl-modules';
 declare const WGSL: Record<string, string>;
 export interface ViewSpec { w: number; h: number; lon: number; lat: number; alt: number; fov: number; pitch: number; head: number; el: number; az: number; gpu: string }
 const SETS: Record<string, Settings> = { reference: REFERENCE, default: DEFAULT, cheap: CHEAP };

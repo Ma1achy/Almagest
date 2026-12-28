@@ -1,6 +1,6 @@
-import { existingWork } from '../engine/jobs/index';
-import { spanLog } from '../engine/profile/span-log';
-import type { BareRequest } from '../engine/frame/choice';
+import { existingWork } from '../engine/run/jobs/index';
+import { spanLog } from '../engine/run/profile/span-log';
+import type { BareRequest } from '../engine/render/frame/choice';
 import type { BareSelection } from './selection';
 
 let told = 0;

@@ -1,6 +1,6 @@
 import { BAND_HZ, bandsOf } from '../../../makers/sound/wave/bands';
 import { convert, PC_PER_KM, type FramePosition } from '../../../core/camera/frames';
-import { along, dot, len, mul, sub, type Vector3 } from '../../solid/vec';
+import { along, dot, len, mul, sub, type Vector3 } from '../../simulate/solid/geometry/vec';
 import { clearanceBands, edgeBands, findDiffractionDetour } from './diffraction';
 import type { Ears, Metres, Path, Source, UnitVec3 as Vec3 } from './faces';
 import { bendPerM, keeps, type LayeredMedium } from '../medium/index';

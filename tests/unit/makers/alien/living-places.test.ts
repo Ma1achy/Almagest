@@ -1,8 +1,8 @@
 import { afterEach, expect, it } from 'vitest';
-import { fieldsWith, groundOfCell, worldFor } from '../../../../src/engine/fields/near';
-import type { AnyKind } from '../../../../src/engine/things/kind';
+import { fieldsWith, groundOfCell, worldFor } from '../../../../src/engine/run/fields/near';
+import type { AnyKind } from '../../../../src/engine/run/things/kind';
 import type { Item } from '../../../../src/makers/records/things';
-import { cellsRound, placeContext, settingsOf } from '../../../../src/engine/things/place';
+import { cellsRound, placeContext, settingsOf } from '../../../../src/engine/run/things/place';
 import { inFrame, turnBy } from '../../../../src/core/camera/stand';
 import { livingPlace } from '../../../../src/makers/flora/sites/all';
 import { LivingPlace } from '../../../../src/makers/flora/sites/places';
@@ -20,7 +20,7 @@ import old from '../flora/meadow.reference.json';
 import { makePage } from '../../../../src/kinds/planet/land/page/index';
 import { WORLDS, type Planet } from '../../../../src/makers/worlds/living/record';
 import { SUBSTANCES } from '../../../../src/makers/stuffs/substances';
-import { formOf, leaves, timber, type FormKey } from '../../../../src/engine/life/tree/form';
+import { formOf, leaves, timber, type FormKey } from '../../../../src/engine/simulate/life/tree/form';
 import { PLANT, type PlantId } from '../../../../src/makers/flora/herbs/records';
 
 afterEach(() => new Promise(r => setTimeout(r, 0)));

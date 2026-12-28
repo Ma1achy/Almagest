@@ -1,23 +1,23 @@
 import { broken } from '../../../core/result';
 // source: cloud/compact-look-4 compact-look/star3.cpp
 import { Table } from '../../../core/memory/table';
-import noiseWgsl from '../../../engine/study/shaders/star-noise.wgsl?raw';
+import noiseWgsl from '../../../engine/render/study/shaders/star-noise.wgsl?raw';
 import windWgsl from './pulsar-wind.wgsl?raw';
 import neutronWgsl from './index.wgsl?raw';
 import { bellDraw, draw } from '../../../core/chain';
 import { seconds, type Moment } from '../../../universe/time/clock';
 import { phase, rate, turns } from '../../../universe/time/clock';
 import { flareAt, spinPower, plasmaAt, slipAt, slipHeat, type Compact, type CompactLook, type Plasma } from '../../../universe/systems/stars/compact';
-import type { Jobs } from '../../../engine/jobs/queue';
+import type { Jobs } from '../../../engine/run/jobs/queue';
 import { CRUST, crustJobs, type CrustAsk, type CrustMade } from './crust';
 import type { Bands } from '../../../core/light/bands';
-import type { BodyFrame } from '../../../engine/worlds/frame';
+import type { BodyFrame } from '../../../engine/simulate/worlds/frame';
 import type { Vector3 } from '../../../core/light/sunlight';
-import type { PartLayer, TracePart } from '../../../engine/worlds/trace-part.gpu';
+import type { PartLayer, TracePart } from '../../../engine/render/worlds/trace-part.gpu';
 import { radiance } from '../../../core/light/planck';
-import type { BodyScene, Sphere } from '../../../engine/worlds/scene';
+import type { BodyScene, Sphere } from '../../../engine/simulate/worlds/scene';
 import { starNoise } from '../noise';
-import { LAYER_TEXELS, layers, type TableRoom } from '../../../engine/worlds/layers';
+import { LAYER_TEXELS, layers, type TableRoom } from '../../../engine/render/worlds/layers';
 
 export const CAPS = 8, SKIN = 140, LIGHT = LAYER_TEXELS, LIGHT_FROM = 500, LIGHT_SPAN = 2e7;
 export const NeutronRows = new Table('NEUTRON', {

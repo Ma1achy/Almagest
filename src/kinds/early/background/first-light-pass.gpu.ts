@@ -3,12 +3,12 @@ import type { Slab, Triple } from '../core';
 import { AXIS, LAYER, LUT, MOTION, PATCH, PATCH_STEP, QUALITY, SLABS, T0, frameFor, ghzOf, lightTable, mapShare, motionWay, patchWay, polarise, slabFor, stepAt, szShape, unit } from './sky';
 import { opacity, zAt } from './far';
 import type { FirstLightSettings } from './settings';
-import type { Jobs } from '../../../engine/jobs/queue';
+import type { Jobs } from '../../../engine/run/jobs/queue';
 import { f32ToF16Bits } from '../../../makers/galaxy/types';
 import wgsl from './first-light.wgsl?raw';
 import { heard, noteFault } from '../../../core/spawn';
-import { computePipeline } from '../../../engine/gpu/pipelines.gpu';
-import { retire } from '../../../engine/gpu/memory/retired.gpu';
+import { computePipeline } from '../../../engine/render/gpu/pipelines.gpu';
+import { retire } from '../../../engine/render/gpu/memory/retired.gpu';
 import { RINGS, type Eye, piecesInView } from './pieces';
 
 const BEND = 384, FLOATS = 68, PACE = 512, HOME: Triple = [0, 0, 0];
