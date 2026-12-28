@@ -10,7 +10,7 @@ import { universeFrame } from '../../../../../src/core/physics/frames/coordinate
 import { drawSystemBirth, drawBirthTimeline } from '../../../../../src/engine/render/births/draw';
 import { answerBirths } from '../../../../../src/engine/simulate/births/verb';
 import { fieldOf, readField } from '../../../../../src/search/fields';
-import { fieldList } from '../../../../../src/search/field/list';
+import { fieldList } from '../../../../../src/search/field/list.dev';
 import { FieldSource, fieldSite } from '../../../../../src/search/field/site';
 import { HOME } from '../../../../../src/universe/address/home';
 

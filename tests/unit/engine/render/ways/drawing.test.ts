@@ -24,7 +24,7 @@ import {
   drawWayCostKey,
   waysWorldLevel,
   splitWayCell,
-} from '../../../../../src/engine/render/ways';
+} from '../../../../../src/engine/render/ways/index.dev';
 import { way, sure } from '../../../makers/built/ways/kit';
 import { steps } from '../../../../../src/universe/time/clock';
 import type { Eye, World } from '../../../../../src/engine/render/level/world';

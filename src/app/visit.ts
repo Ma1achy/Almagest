@@ -1,0 +1,49 @@
+import { heard } from '../core/workers/spawn';
+import type { BareSession } from '../session/index';
+import type { BareHands } from './flight/hands';
+import type { bareControls } from './views/controls.dev';
+
+export function visitControls(session: BareSession, canvas: HTMLCanvasElement, query: URLSearchParams, outside: () => boolean, menu: () => void) {
+  let controls: ReturnType<typeof bareControls> | undefined, hands: BareHands | undefined;
+  let panel: (() => void) | undefined, legend: (() => void) | undefined;
+  let noteFrame: ((made: boolean) => void) | undefined;
+  let loading: Promise<void> | undefined, fetching: Promise<void> | undefined;
+  async function load() {
+    const name = query.get('view') ?? query.get('cells');
+    heard(import('./measure/frame/late.dev').then(({ watchFrames }) => { noteFrame = watchFrames(session); }), 'Late frames are not being kept');
+    if (query.get('numbers') !== '0') {
+      heard(import('./views/picture.dev').then(({ barePanel }) => {
+        panel = barePanel(session);
+        if (session.flat?.answer) panel();
+      }), 'The numbers could not be shown');
+    }
+    const { bareControls } = await import('./views/controls.dev');
+    const asked = name ? (await import('../session/views/view-words.dev')).viewWords(name) : undefined;
+    controls = bareControls(session, canvas, query, asked);
+    controls.button('Menu', menu);
+    session.markDirty();
+  }
+  const enter = () => loading ??= load();
+  function fetchHands() {
+    if (fetching || !controls || session.flat?.numbers.firstMs == null) return;
+    const bar = controls;
+    fetching = import('./flight/hands').then(({ bareHands }) => { hands = bareHands(session, canvas, bar, outside); });
+    heard(fetching, 'The controls could not be loaded');
+    heard(import('./views/legend.dev').then(({ viewLegend }) => { legend = viewLegend(session, bar); session.markDirty(); }), 'The key could not be shown');
+  }
+  return {
+    enter,
+    show() { if (!loading) heard(enter(), 'The views could not be loaded'); },
+    async steer() { fetchHands(); await fetching; return hands?.steer; },
+    frame(now: number) {
+      hands?.frame(now);
+      legend?.();
+      controls?.steerLook();
+    },
+    drawn(made: boolean) {
+      noteFrame?.(made);
+      if (made) panel?.();
+      fetchHands();
+    },
+  };
+}

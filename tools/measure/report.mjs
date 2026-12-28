@@ -1,4 +1,4 @@
-// A result as plain text and as one page without scripts from elsewhere. `M`: the pure modules (src/app/measure/node.ts).
+// A result as plain text and as one page without scripts from elsewhere. `M`: the pure modules (src/app/measure/node.dev.ts).
 // A number that the run cannot vouch for is shown grey and in brackets, with the reason, and is never judged.
 
 const ms = v => v === null || v === undefined ? '-' : Math.abs(v) >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2);

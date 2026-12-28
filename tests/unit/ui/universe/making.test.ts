@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
 import { record, tape } from '../../../../src/core/tape/record';
 import { stream } from '../../../../src/core/stream/index';
-import { againOf, faultsOf, firstParting } from '../../../../src/ui/universe/making-faults';
-import { make } from '../../../../src/ui/universe/making';
-import { readRows } from '../../../../src/ui/agent/frames/values';
+import { againOf, faultsOf, firstParting } from '../../../../src/ui/universe/making-faults.dev';
+import { make } from '../../../../src/ui/universe/making.dev';
+import { readRows } from '../../../../src/ui/agent/frames/values.dev';
 import { FlatScene } from '../../../../src/engine/render/debug-picture/scene';
 
 it('marks a buffer row that holds no number, one out of range and one past the count', () => {

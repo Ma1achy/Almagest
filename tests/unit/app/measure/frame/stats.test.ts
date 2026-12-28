@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { chance, clockStep, interval, line, misses, quantile, spread, studentT } from '../../../../../src/app/measure/frame/stats';
+import { chance, clockStep, interval, line, misses, quantile, spread, studentT } from '../../../../../src/app/measure/frame/stats.dev';
 
 it('gives median, tails and worst, and nothing of nothing', () => {
   expect(spread([4, 1, 3, 2, 100])).toEqual({ n: 5, p50: 3, p95: 80.8, p99: 96.16, worst: 100 });

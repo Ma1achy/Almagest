@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { compare } from '../../../../../../src/app/measure/bench/compare';
-import * as M from '../../../../../../src/app/measure/node';
-import type { Budgets, Result } from '../../../../../../src/app/measure/schema';
+import { compare } from '../../../../../../src/app/measure/bench/compare.dev';
+import * as M from '../../../../../../src/app/measure/node.dev';
+import type { Budgets, Result } from '../../../../../../src/app/measure/schema.dev';
 import { html, text } from '../../../../../../tools/measure/report.mjs';
 import { readFileSync } from 'node:fs';
 import { madeUpChip } from '../chip';

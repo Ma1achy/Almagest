@@ -5,7 +5,7 @@ import { BareChanges } from '../../../../src/session/saving/kept-changes';
 import type { BareSession } from '../../../../src/session/index';
 import { editSystem } from '../../../../src/names/change/system';
 import { HOME } from '../../../../src/session/universe';
-import { askBare } from '../../../../src/ui/agent/serve';
+import { askBare } from '../../../../src/ui/agent/serve.dev';
 import { savesOf } from '../../../../src/ui/saving/door';
 import { Universes } from '../../../../src/ui/universe/list';
 import { makeSystem } from '../../../../src/universe/systems/make';

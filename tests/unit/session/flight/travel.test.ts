@@ -2,7 +2,7 @@ import { valueOf } from '../../names/value';
 import { openWeb } from '../../engine/render/web/open';
 import { UniverseChanges } from '../../../../src/names/change/updates';
 import { expect, it, vi } from 'vitest';
-import { findPlace } from '../../../../src/app/bench/places';
+import { findPlace } from '../../../../src/app/bench/places.dev';
 import { resolveStar } from '../../../../src/search/distance/far';
 import { cameraPlace, defaultCamera } from '../../../../src/engine/render/camera/flight/state';
 import { faceOf } from '../../../../src/core/math/cube';

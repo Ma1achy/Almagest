@@ -2,7 +2,6 @@ import { profileMs } from '../core/tape/profile';
 import { RADIATIVE_SPLAT_3D_FLOATS } from '../makers/cosmos/galaxy/types';
 import type { BareAnswer, BareRequest, ChangeMark } from '../engine/render/frame/choice';
 import type { BodyScene } from '../engine/simulate/worlds/scene';
-import { debugGeometry } from '../engine/render/views/debug/overlay';
 import { FlatScene } from '../engine/render/debug-picture/scene';
 import { FlatStars } from '../engine/render/debug-picture/stars';
 import { StarSelection } from '../engine/render/star-life/level';
@@ -21,6 +20,7 @@ import type { OpenWorlds } from './plug/worlds';
 const LIMITS = { errorPx: 1, budget: 8192 };
 
 export class BareSelection {
+  overlay?: typeof import('../engine/render/views/debug/overlay.dev').debugGeometry;
   out = new FlatScene();
   private selection = new StarSelection();
   private bodies: BodyScene | null = null;
@@ -65,7 +65,8 @@ export class BareSelection {
       views?.draw(out);
       worlds?.draw(out, data);
       if (data.cause) drawCausePanel(out, camera, data.cause);
-      debugGeometry(out, out.space(frames.scene), debug, tree ? { ...tree, cursor: null } : null, frames.scene.unitPc / 1000, !shot);
+      const space = out.space(frames.scene);
+      this.overlay?.(out, space, debug, tree ? { ...tree, cursor: null } : null, frames.scene.unitPc / 1000, !shot);
       web.finish?.();
       reading.bytes = out.groups.reduce((sum, rows) => sum + rows.bytes, 0);
     };

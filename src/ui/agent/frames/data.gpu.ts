@@ -2,12 +2,12 @@ import { kinds, type Draw } from '../../../engine/render/debug-picture/draws';
 import code from '../../../engine/render/debug-picture/pass.wgsl?raw';
 import type { BareSession } from '../../../session/index';
 import { WgslReflect } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { lateness, settledOrFail, turnOf, type Waits } from '../settled';
+import { lateness, settledOrFail, turnOf, type Waits } from '../settled.dev';
 import { noteFault } from '../../../core/workers/spawn';
-import { until } from '../../flight/moves';
-import { base64Of, pngOf } from '../../picture/png';
+import { until } from '../../flight/moves.dev';
+import { base64Of, pngOf } from '../../picture/png.dev';
 import { usage } from '../../verbs.mjs';
-import { readRows, depthGrey } from './values';
+import { readRows, depthGrey } from './values.dev';
 
 export interface Pass { name: string; reads: string[]; writes: string[]; rows?: Record<string, [before: number, after: number]>; detail?: unknown; ms?: number; bytes?: number }
 interface Held { isApart: boolean; passes: Pass[]; cursor: number; frame: number; words: Map<string, Uint32Array>; counts: Map<string, number>; before?: Held; draws: Draw[] }

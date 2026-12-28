@@ -1,4 +1,4 @@
-import { pageUrl } from '../../../src/ui/agent/verbs.mjs';
+import { pageUrl } from '../../../src/ui/agent/verbs.dev.mjs';
 import { recordDevice, watchPipelines } from '../inspect/record.mjs';
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';

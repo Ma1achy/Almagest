@@ -1,4 +1,4 @@
-import { pageWords, pageUrl } from '../../src/ui/agent/verbs.mjs';
+import { pageWords, pageUrl } from '../../src/ui/agent/verbs.dev.mjs';
 import { parse, usage } from '../../src/ui/verbs.mjs';
 import { bareQuery } from './twin/query.mjs';
 import { writeFileSync } from 'node:fs';

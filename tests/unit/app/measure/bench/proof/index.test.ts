@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { STAND } from '../../../../../../src/engine/simulate/solid/visitor';
-import { acrossSeam } from '../../../../../../src/app/measure/bench/proof/feet';
+import { acrossSeam } from '../../../../../../src/app/measure/bench/proof/feet.dev';
 import { unit, len, along } from '../../../../../../src/engine/simulate/solid/geometry/vec';
 
 describe('engine proof', () => {

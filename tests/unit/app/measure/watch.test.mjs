@@ -1,7 +1,7 @@
 import { it, expect } from 'vitest';
-import { watch } from '../../../../src/app/measure/frame/watch';
-import { frameReports, watchFrames } from '../../../../src/app/measure/frame/late';
-import { spanLog } from '../../../../src/engine/run/profile/span-log';
+import { watch } from '../../../../src/app/measure/frame/watch.dev';
+import { frameReports, watchFrames } from '../../../../src/app/measure/frame/late.dev';
+import { spanLog } from '../../../../src/engine/run/profile/span-log.dev';
 import { chipTimes } from '../../../../src/engine/render/debug-picture/time.gpu';
 import { keepingDevice } from '../../../../tools/cli/twin/device.mjs';
 import { verbs, parse } from '../../../../src/ui/verbs.mjs';
@@ -59,14 +59,14 @@ it('keeps only one watch card and rejects invalid thresholds before installing h
 });
 
 it('prints the short lines on the page while keeping the data for scripts', async () => {
-  const { consoleAnswer } = await import('../../../../src/ui/agent/console-answer');
+  const { consoleAnswer } = await import('../../../../src/ui/agent/console-answer.dev');
   const answer = { value: { lines: ['one', 'two'], rows: [{ costMs: 5.1234 }] } };
   expect(consoleAnswer(answer)).toBe('one\ntwo');
   expect(answer.value.rows[0].costMs).toBe(5.1234);
   expect(consoleAnswer({ value: { lines: 20 } })).toBe('{"value":{"lines":20}}');
 });
 it('says when the limit lies under the pace of the screen', async () => {
-  const { observations } = await import('../../../../src/app/measure/frame/observations');
+  const { observations } = await import('../../../../src/app/measure/frame/observations.dev');
   const sample = frame => ({ row: { frame, pageMs: 1, answerMs: 0, workerMs: 0, chipMs: 0, waitedChip: 0 }, drew: true, transfers: [], arrivals: [], spans: [], intervalMs: 16.7,
     allocatedHeapBytes: null, heapChangeBytes: null, reclaimedHeapBytes: null, missingSpans: 0 });
   const samples = [1, 2, 3].map(sample), stamps = new Map([[1, 1], [2, 1], [3, 1]]);

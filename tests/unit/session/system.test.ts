@@ -1,7 +1,7 @@
 import { valueOf } from '../names/value';
 import { expect, it, vi } from 'vitest';
-import { bareView } from '../../../src/app/views/cards';
-import { viewKey } from '../../../src/app/views/key';
+import { bareView } from '../../../src/app/views/cards.dev';
+import { viewKey } from '../../../src/app/views/key.dev';
 import { cameraFocalPx, defaultCamera, projectPoint3DToScreen, type CameraState } from '../../../src/engine/render/camera/flight/state';
 import { mat3ToQuat } from '../../../src/core/physics/frames/rotation';
 import { positionAt, convert, type Vec3 } from '../../../src/core/physics/frames/coordinates';

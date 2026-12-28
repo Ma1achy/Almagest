@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fpsSummary } from '../../../../src/app/bench/places';
+import { fpsSummary } from '../../../../src/app/bench/places.dev';
 
 describe('benchmark result metrics (fps)', () => {
   it('computes median and worst hundredth pictures a second', () => {

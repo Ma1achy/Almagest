@@ -11,7 +11,7 @@ import type { BareRequest } from '../../../../src/engine/render/frame/choice';
 import type { FlatScene } from '../../../../src/engine/render/debug-picture/scene';
 import type { OpenWorld, WorldAsk } from '../../../../src/engine/render/level/open-world';
 import type { Cell, Eye, WorldLevel } from '../../../../src/engine/render/level/world';
-import { fieldList } from '../../../../src/search/field/list';
+import { fieldList } from '../../../../src/search/field/list.dev';
 import type { Field } from '../../../../src/search/field';
 import { fields } from '../../../../src/search/fields';
 import { plugs } from '../../../../src/session/plug/cards';

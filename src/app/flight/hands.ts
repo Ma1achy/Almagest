@@ -3,16 +3,12 @@ import { listenKeys, listenPointer } from '../../ui/controls/browser';
 import { STEP_SECONDS, Hands } from '../../ui/controls/hands';
 import { Layout } from '../../ui/controls/names';
 import { Profile } from '../../ui/controls/profile';
-import type { bareControls } from '../views/controls';
-import { viewKey } from '../views/key';
-import { PanelBox } from '../views/page';
-import { Handles } from '../views/handles';
-import { limiting } from '../../engine/render/views/limits';
+import type { bareControls } from '../views/controls.dev';
 import { BareSteer } from './steer';
 
 export type BareHands = ReturnType<typeof bareHands>;
 
-export function bareHands(session: BareSession, canvas: HTMLCanvasElement, { bar, message, button, key: list, view }: ReturnType<typeof bareControls>, muted: () => boolean) {
+export function bareHands(session: BareSession, canvas: HTMLCanvasElement, { bar, message, button }: ReturnType<typeof bareControls>, muted: () => boolean) {
   const steer = new BareSteer(session);
   const hands = new Hands(Profile.read(null).profile, () => steer.mode);
   listenPointer(canvas, event => hands.say(event), { place: (x, y) => [x * devicePixelRatio, y * devicePixelRatio], thumb: () => steer.mode === 'fly' });
@@ -27,23 +23,6 @@ export function bareHands(session: BareSession, canvas: HTMLCanvasElement, { bar
   const fly = button('Walk', () => { steer.toggleFly(); });
   const leave = button('Galaxy', () => { steer.leave(); });
   bodies.onchange = () => { steer.go(bodies.value); };
-
-  const box = new PanelBox(), handles = new Handles(bar, session.viewing, () => { session.markDirty(); });
-  let written = '';
-  const legend = () => {
-    const readings = session.look?.readings() ?? [], [main] = readings;
-    box.show(main?.label ?? '', main?.panel);
-    handles.show(!!main?.unit || limiting(session.viewing), session.look?.census);
-    const rows = viewKey(view(), session.flat?.answer?.groundLevels, readings), text = JSON.stringify(rows);
-    if (text === written) return;
-    written = text;
-    list.replaceChildren(...rows.map(({ label, colour }) => {
-      const row = document.createElement('li'), sign = document.createElement('i');
-      sign.style.background = colour ?? 'none';
-      row.append(sign, label);
-      return row;
-    }));
-  };
 
   let listed = '';
   const refresh = () => {
@@ -69,7 +48,6 @@ export function bareHands(session: BareSession, canvas: HTMLCanvasElement, { bar
       hands.frame(now, said => { if (!muted()) steer.take(said, STEP_SECONDS); });
       if (steer.moving) session.markDirty();
       refresh();
-      legend();
     },
   };
 }

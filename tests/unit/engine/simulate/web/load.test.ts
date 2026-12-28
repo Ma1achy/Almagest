@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { cellBounds, loadWeb } from '../../../../../src/session/flight/load';
+import { cellBounds, loadWeb } from '../../../../../src/session/flight/load.dev';
 import { webCentreMpc } from '../../../../../src/session/flight/web';
 import { NOW, openCatalogue, placeOf } from '../../../../../src/universe/catalogue/index';
 import { LEAST } from '../../../../../src/universe/catalogue/hosts';

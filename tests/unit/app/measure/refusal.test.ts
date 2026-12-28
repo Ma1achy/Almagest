@@ -1,9 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { findPlace } from '../../../../src/app/bench/places';
+import { findPlace } from '../../../../src/app/bench/places.dev';
 import { Toy } from '../../../../src/app/measure/bench/toy.gpu';
-import { footsteps } from '../../../../src/app/measure/bench/proof/feet';
-import { read } from '../../../../src/app/measure/schema';
-import { difference, differencePicture, eyeError, flicker, ghosting } from '../../../../src/app/measure/capture/picture';
+import { footsteps } from '../../../../src/app/measure/bench/proof/feet.dev';
+import { read } from '../../../../src/app/measure/schema.dev';
+import { difference, differencePicture, eyeError, flicker, ghosting } from '../../../../src/app/measure/capture/picture.dev';
 
 afterEach(() => vi.unstubAllGlobals());
 

@@ -6,7 +6,7 @@ import { Jobs } from '../../../src/engine/run/jobs/queue';
 import { ownerBytes } from '../../../src/engine/run/memory/owner-bytes';
 import { BareSelection } from '../../../src/session/selection';
 import { openWeb } from '../engine/render/web/open';
-import { workerBytes } from '../../../src/session/workers/bytes';
+import { workerBytes } from '../../../src/session/workers/bytes.dev';
 import { flightFrames } from '../../../src/universe/time/scene-frames';
 
 it('counts reserved buffers once across owners, subarrays, maps and cycles', () => {

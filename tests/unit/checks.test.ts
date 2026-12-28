@@ -110,10 +110,10 @@ describe('a shared file names no system', () => {
     ['src/session/levels.ts', "const roots = ['wind'];", 'names wind'],
     ['src/session/levels.ts', 'const levels = { wind: 1 };', 'names wind'],
     ['src/search/fields.ts', "import { windFields } from './field-wind';", 'imports search/field-wind.ts'],
-    ['src/ui/agent/serve.ts', 'const served = { gusts: () => 1 };', 'has the verb gusts'],
+    ['src/ui/agent/serve.dev.ts', 'const served = { gusts: () => 1 };', 'has the verb gusts'],
     ['src/ui/verbs.mjs', "const entries = [['gusts', '', 'Say the gusts', 'gusts']];", 'has the verb gusts'],
     ['src/universe/common.ts', 'export const LAWS = { gusts: { usual: 1 } } as const;', 'has the setting gusts'],
-    ['src/engine/render/views/debug/views.ts', "export const views = [view('gusts', 'Gusts', 'Show gusts.')];", 'has the view gusts'],
+    ['src/engine/render/views/debug/views.dev.ts', "export const views = [view('gusts', 'Gusts', 'Show gusts.')];", 'has the view gusts'],
     ['src/ui/a.ts', "import plug from '../makers/wind/plug';", 'imports wind/plug.ts'],
   ])('%s: %s', (file, text, what) => { expect(said({ [file]: text }).filter(([rule]) => rule === 'plug')).toEqual([['plug', what]]); });
   it.each<[string, string]>([

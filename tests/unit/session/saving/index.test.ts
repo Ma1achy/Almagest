@@ -7,7 +7,7 @@ import { saysOfSave } from '../../../../src/names/saving/fault';
 import { applySystem, editSystem } from '../../../../src/names/change/system';
 import { HOME } from '../../../../src/session/universe';
 import { copySave, deleteSave, fileOfSave, newSave, renameSave, takeSave, type SaveDoors } from '../../../../src/ui/saving/saves';
-import { universesVerb, type SavesFace } from '../../../../src/ui/universe/verb';
+import { universesVerb, type SavesFace } from '../../../../src/ui/universe/verb.dev';
 import { fromFile, MOST_SAVES, readFile, Universes, type Made } from '../../../../src/ui/universe/list';
 import { makeSystem } from '../../../../src/universe/systems/make';
 import type { StarAt } from '../../../../src/names/place/where';

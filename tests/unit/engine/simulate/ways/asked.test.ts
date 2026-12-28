@@ -7,7 +7,7 @@ import { worldFor } from '../../../../../src/engine/run/fields/near';
 import { groundHeight } from '../../../../../src/makers/land/planet-sites/land/ground/relief';
 import { unitDir } from '../../../../../src/makers/built/ways';
 import { sessionFor } from '../../render/frame/session';
-import { askBare } from '../../../../../src/ui/agent/serve';
+import { askBare } from '../../../../../src/ui/agent/serve.dev';
 import { makeSystem } from '../../../../../src/universe/systems/make';
 
 // source: the world of the test scene in engine/simulate/worlds/scene.ts: Mars's size and pull, thin air.

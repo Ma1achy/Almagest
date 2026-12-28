@@ -1,6 +1,7 @@
 import { posix } from 'node:path';
 import ts from 'typescript';
 import { treeOf } from '../parsed.mjs';
+import { globFiles } from '../../cli/twin/file-patterns.mjs';
 import { suffixesOf } from './suffixes.mjs';
 
 export const NEW_ENTRIES = ['src/app/main.ts'];
@@ -55,12 +56,8 @@ export function runtimeGraph(files, includeTypes = false) {
         const to = resolveRuntime(files, file, n.argument.literal.text);
         add(to, n);
       }
-      if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === 'glob' && n.expression.getText(sf) === 'import.meta.glob' && n.arguments[0]) {
-        const items = ts.isArrayLiteralExpression(n.arguments[0]) ? n.arguments[0].elements : [n.arguments[0]];
-        const specs = items.filter(ts.isStringLiteralLike).map(item => item.text);
-        const fits = (path, spec) => posix.matchesGlob(path, spec.startsWith('/') ? spec.slice(1) : posix.join(posix.dirname(file), spec));
-        for (const path of files.keys()) if (specs.some(spec => !spec.startsWith('!') && fits(path, spec)) && !specs.some(spec => spec.startsWith('!') && fits(path, spec.slice(1)))) add(path, n);
-      }
+      const glob = globFiles(files, file, n);
+      if (glob) for (const path of glob.paths) add(path, n);
       if (!ts.isTypeNode(n)) {
         if ((ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) && n.moduleSpecifier && ts.isStringLiteralLike(n.moduleSpecifier) && (includeTypes || !typeOnlyClause(n))) {
           const to = resolveRuntime(files, file, n.moduleSpecifier.text);
@@ -123,6 +120,7 @@ function mendFor(rule, file, files, graph) {
     case 'gen-tool':
     case 'gpu-idle':
     case 'worker-idle':
+    case 'dev-only':
     case 'place':
     case 'short':
       return 'rename';

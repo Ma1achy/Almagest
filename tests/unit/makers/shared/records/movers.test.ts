@@ -8,7 +8,7 @@ import { lend } from '../../../../../src/makers/shared/records/design/lend';
 import { vary } from '../../../../../src/makers/shared/records/design/vary';
 import type { Result } from '../../../../../src/core/result';
 import { WAY_BASE_LIST, WAY_FIELD_SPECS, wayBase } from '../../../../../src/makers/built/ways/record';
-import { inspectWays } from '../../../../../src/engine/simulate/ways/inspect';
+import { inspectWays } from '../../../../../src/engine/simulate/ways/inspect.dev';
 import { sure } from '../../built/ways/kit';
 
 const bases = designs(), body = (made: Result<DesignRecord, { readonly kind: string }>) => moverOf(sure(made))!;

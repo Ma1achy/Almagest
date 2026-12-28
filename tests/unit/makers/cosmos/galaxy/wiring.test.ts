@@ -3,7 +3,7 @@ import { galaxyScale } from '../../../../../src/makers/cosmos/galaxy/scene/units
 import { expect, it, vi } from 'vitest';
 import { scenarioState } from '../../../engine/run/config/scenario-state';
 import { decodeStateFromHash, encodeStateToHash } from '../../../../../src/engine/render/frame/export';
-import { flightLabel } from '../../../../../src/engine/render/views/debug/overlay';
+import { flightLabel } from '../../../../../src/engine/render/views/debug/overlay.dev';
 import { galaxyInput, lightOfMass, MASS_NORMALIZATION } from '../../../../../src/makers/cosmos/galaxy/physics/galaxy-model';
 import { abundanceMatch, spiralHaloMass } from '../../../../../src/makers/cosmos/galaxy/physics/halo';
 import { swingTanPitch } from '../../../../../src/makers/cosmos/galaxy/physics/potential';

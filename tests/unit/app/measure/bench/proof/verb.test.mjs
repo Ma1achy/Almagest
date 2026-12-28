@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { proof } from '../../../../../../src/app/measure/bench/proof/index';
+import { proof } from '../../../../../../src/app/measure/bench/proof/index.dev';
 import { matchedDigest } from '../../../../../../tools/measure/proof/tour';
 import { deepEqual } from '../../../../../../tools/measure/proof/bits';
 import { compare } from '../../../../../../tools/measure/proof/check';

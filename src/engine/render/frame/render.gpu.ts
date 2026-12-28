@@ -11,7 +11,7 @@ import { BareQuestions } from './questions';
 import type { FlatHost } from '../debug-picture/pass.gpu';
 import type { FlatFrame, Hosts } from './hosts';
 import { ownerBytes } from '../../run/memory/owner-bytes';
-import { spanLog } from '../../run/profile/span-log';
+import { jobTimes } from '../../run/jobs/crew';
 import { showFrame } from './world';
 import type { FrameReading } from '../level/world';
 import type { Moment } from '../../../universe/time/clock';
@@ -156,7 +156,7 @@ export class BareRenderer {
       this.busy = data.coarse;
       numbers.answeredAtMs = start;
       numbers.answerMs = start - this.askedMs;
-      for (const span of data.spans ?? []) spanLog.note({ ...span, startMs: span.startMs - performance.timeOrigin });
+      if (data.spans) for (const span of data.spans) jobTimes.log?.note({ ...span, startMs: span.startMs - performance.timeOrigin });
       if (!data.coarse) numbers.replies++;
       if (!this.answer) startup.firstWorkerMs = data.workerMs;
       numbers.workerMs = data.workerMs;
@@ -221,6 +221,7 @@ export class BareRenderer {
     const request: BareRequest = { address, time, nowS: this.nowS, viewChanged: key !== this.sent,
       camera, room: TURN_ROOM, frames: { scene: frames.scene, known: frames.known }, debug, systemRecords };
     if (debug.fields) request.seed = visit.obs?.universeSeed;
+    if (jobTimes.log) request.profile = true;
     if (this.measure) request.measure = true;
     if (this.wake) request.wake = true;
     if (look) request.look = true;

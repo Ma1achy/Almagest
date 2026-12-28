@@ -10,6 +10,15 @@ export function exportsOf(root) {
   const program = ts.createProgram(fileNames, options), check = program.getTypeChecker(), out = new Map();
   const flags = ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.WriteArrowStyleSignature | ts.TypeFormatFlags.InTypeAlias;
   const print = ts.createPrinter({ removeComments: true });
+  const member = (symbol, declaration) => {
+    const type = check.getTypeOfSymbolAtLocation(symbol, declaration);
+    if (!type.symbol?.declarations?.some(ts.isSourceFile)) return check.typeToString(type, declaration, flags);
+    const fields = check.getPropertiesOfType(type).map(field => {
+      const value = check.getTypeOfSymbolAtLocation(field, declaration);
+      return `${field.name}: ${check.typeToString(value, declaration, flags)}`;
+    });
+    return `typeof { ${fields.sort().join('; ')} }`;
+  };
   for (const file of program.getSourceFiles()) {
     const path = relative(root, file.fileName), symbol = check.getSymbolAtLocation(file);
     if (!path.startsWith('src/') || !symbol) continue;
@@ -19,7 +28,7 @@ export function exportsOf(root) {
       if (!d || d.getSourceFile() !== file) continue;
       // Interfaces, types and classes by their members; the rest by its type. The bodies of functions are the tests' business.
       const type = s.flags & ts.SymbolFlags.Value ? check.getTypeOfSymbolAtLocation(s, d) : check.getDeclaredTypeOfSymbol(s);
-      const members = ts.isClassDeclaration(d) ? check.getPropertiesOfType(check.getDeclaredTypeOfSymbol(s)).map(m => `${m.name}: ${check.typeToString(check.getTypeOfSymbolAtLocation(m, d), d, flags)}`).sort().join('; ')
+      const members = ts.isClassDeclaration(d) ? check.getPropertiesOfType(check.getDeclaredTypeOfSymbol(s)).map(m => `${m.name}: ${member(m, d)}`).sort().join('; ')
         : ts.isInterfaceDeclaration(d) || ts.isTypeAliasDeclaration(d) || ts.isEnumDeclaration(d) ? print.printNode(ts.EmitHint.Unspecified, d, file).replace(/\s+/g, ' ') : '';
       const text = `${members || check.typeToString(type, d, flags)}`.replace(/import\((["'])[^"']*\1\)\./g, '');
       out.set(given.name, [...out.get(given.name) ?? [], { path, text }]);

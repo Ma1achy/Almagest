@@ -61,6 +61,7 @@ A path is isolation and context. It tells what a file does before anyone opens i
 - A dozen loose files at most. Three files with the same first word get a folder. Cut by subject, never by number.
 - A name says what is inside: not where it came from, when it was made or who asked for it.
 - What would be true in an empty universe is physics and stands in `core/physics`. How a thing is made from laws stands in `makers`, how it looks in the engine's renderer or its kind, what somebody chooses in `journey`, `session` or `ui`.
+- A law, a calculation, a constant or a helper is written once, in the lowest folder all its users may import, and shared. Before writing one, search the tree for it under other names, in TypeScript, WGSL, Rust and Python. Of two versions the most exact stays, the callers move and the other goes.
 
 - `core` imports nothing higher (checked). Kinds do not import each other (checked). Only the page imports the interface or keeps things in the browser (checked).
 - Randomness comes from a seeded stream (checked). Time is an input (checked).
@@ -70,7 +71,7 @@ A path is isolation and context. It tells what a file does before anyone opens i
 - Joining things for speed needs a measurement on the chip, named beside it.
 - Put new code in the folder it fits. Ask before adding a folder. No README to explain one.
 - A move is a commit of its own and changes no behaviour. After it run `tools/checks/bindings/check.mjs` and every check below. Keep no old copy beside the new one.
-- A suffix is a promise about the file, one suffix to a file (checked). `.gpu` talks to the graphics device and `.worker` is started as a worker, and no other file does either; `.gen` is written by the tool its first line names; `.dev` is a tool on the published page, loaded only by `import()` when asked for; `.twin` is the processor's side of a shader's law that the running page needs, written by `tools/build/twin.mjs`; `.hot` runs every frame and its functions not named `make...` allocate nothing, added only after profiling.
+- A suffix is a promise about the file, one suffix to a file (checked). `.gpu` talks to the graphics device and `.worker` is started as a worker, and no other file does either; `.gen` is written by the tool its first line names; `.dev` is a tool on the published page, loaded only by `import()` when asked for, or by another tool; `.twin` is the processor's side of a shader's law that the running page needs, written by `tools/build/twin.mjs`; `.hot` runs every frame and its functions not named `make...` allocate nothing, added only after profiling.
 
 ## Joining
 

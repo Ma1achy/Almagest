@@ -1,6 +1,6 @@
 import { valueOf } from '../../../names/value';
 import { expect, it } from 'vitest';
-import { findPlace } from '../../../../../src/app/bench/places';
+import { findPlace } from '../../../../../src/app/bench/places.dev';
 import { resolveStar } from '../../../../../src/search/distance/far';
 import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 import { faceOf } from '../../../../../src/core/math/cube';
@@ -11,7 +11,7 @@ import { makePage } from '../../../../../src/kinds/land/planet/land/page/index';
 import { world } from '../../../../../src/makers/land/planet-sites/land/ground/relief';
 import { sessionFor } from '../../render/frame/session';
 import { BareTravel } from '../../../../../src/session/flight/travel';
-import { askBare } from '../../../../../src/ui/agent/serve';
+import { askBare } from '../../../../../src/ui/agent/serve.dev';
 import { keyOf, openCatalogue } from '../../../../../src/universe/catalogue/index';
 import { NONE } from '../../../../../src/universe/common';
 

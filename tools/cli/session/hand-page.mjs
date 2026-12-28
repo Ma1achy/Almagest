@@ -5,7 +5,7 @@ import { chromium } from '@playwright/test';
 import { freePort } from '../browser/free-port.mjs';
 import { chipBrowser, screenBrowser, softBrowser } from '../browser/soft-browser.mjs';
 import { buildId, guardPage, judge } from '../gpu-safe/guard.mjs';
-import { pageWords } from '../../../src/ui/agent/verbs.mjs';
+import { pageWords } from '../../../src/ui/agent/verbs.dev.mjs';
 import { usage } from '../../../src/ui/verbs.mjs';
 import { newerThan } from './newer.mjs';
 import { picture, readThings } from './see.mjs';

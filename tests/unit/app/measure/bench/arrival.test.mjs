@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 import { universeFrame } from '../../../../../src/core/physics/frames/coordinates';
-import { findPlace } from '../../../../../src/app/bench/places';
-import { arrive } from '../../../../../src/app/bench/arrival';
+import { findPlace } from '../../../../../src/app/bench/places.dev';
+import { arrive } from '../../../../../src/app/bench/arrival.dev';
 
 const place = findPlace('galaxy').value;
 const scene = universeFrame();

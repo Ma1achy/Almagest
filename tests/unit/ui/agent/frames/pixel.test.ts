@@ -1,9 +1,9 @@
 import { expect, it, vi } from 'vitest';
 import { WebMarks } from '../../../../../src/engine/render/web/marks.gpu';
 import { WgslExec, WgslParser, WgslReflect } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { fragmentSum } from '../../../../../src/ui/inspect/fragment-sum';
-import { fragmentShader } from '../../../../../src/ui/inspect/fragment-shader';
-import { inspectPixel } from '../../../../../src/ui/inspect/pixel';
+import { fragmentSum } from '../../../../../src/ui/inspect/fragment-sum.dev';
+import { fragmentShader } from '../../../../../src/ui/inspect/fragment-shader.dev';
+import { inspectPixel } from '../../../../../src/ui/inspect/pixel.dev';
 import type { BareSession } from '../../../../../src/session/index';
 import { parse } from '../../../../../src/ui/verbs.mjs';
 

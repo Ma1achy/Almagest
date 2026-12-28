@@ -6,7 +6,7 @@ import { resourcesAt } from '../../../../../src/makers/land/terrain-processes/mi
 import { stableIceShares } from '../../../../../src/makers/land/terrain-processes/minerals/soil-ores';
 import { rawProvinceWeights } from '../../../../../src/makers/land/terrain-processes/minerals/profile/provinces';
 import { type GroundCauses, buildWorldProfile } from '../../../../../src/makers/land/terrain-processes/minerals/world-profile';
-import { fieldList } from '../../../../../src/search/field/list';
+import { fieldList } from '../../../../../src/search/field/list.dev';
 import { fieldOf, fields, readField } from '../../../../../src/search/fields';
 import { FieldSource, fieldSite } from '../../../../../src/search/field/site';
 import { YEAR_S, moment, steps } from '../../../../../src/universe/time/clock';

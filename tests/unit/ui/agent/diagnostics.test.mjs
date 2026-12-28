@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { parse, verbs, wordsOf } from '../../../../src/ui/verbs.mjs';
-import { sampleGrid } from '../../../../src/ui/field/sample-grid';
-import { surveySystems } from '../../../../src/ui/survey/systems';
-import { bodyFaults } from '../../../../src/ui/inspect/body-faults';
+import { sampleGrid } from '../../../../src/ui/field/sample-grid.dev';
+import { surveySystems } from '../../../../src/ui/survey/systems.dev';
+import { bodyFaults } from '../../../../src/ui/inspect/body-faults.dev';
 import { findingsOf } from '../../../../tools/cli/answer.mjs';
 
 const cli=(...args)=>JSON.parse(execFileSync(process.execPath,['tools/cli/almagest.mjs',...args],{encoding:'utf8'}));
@@ -53,7 +53,7 @@ it('orders findings and identifies impossible masses, orbits and late ground',()
   expect(list[2].text).toContain('3 levels');
 });
 it('names a discontinuity at a shared tile node separately from parent detail',async()=>{
-  const {edgeDifference}=await import('../../../../src/ui/place/ground-edge');
+  const {edgeDifference}=await import('../../../../src/ui/place/ground-edge.dev');
   const child=[0,1,2,3,4];
   const neighbour=edgeDifference(child,[0,1,2,-3,4]);
   const parent=edgeDifference(child,[0,2,5],2);
@@ -64,7 +64,7 @@ it('names a discontinuity at a shared tile node separately from parent detail',a
   expect(data.findings.map(f=>f.text)).toEqual(['Ground heights disagree at 1 shared nodes on +x and +y. Largest gap is 6 m.']);
 });
 it('finds a repeating four-sample ripple with the measured variance and counts skipped rows',async()=>{
-  const {rowSpectrum}=await import('../../../../src/ui/drawing/rows/spectrum');
+  const {rowSpectrum}=await import('../../../../src/ui/drawing/rows/spectrum.dev');
   const wave=[0,1,0,-1,0,1,0,-1];
   const spectrum=rowSpectrum([...wave,...wave.map(()=>NaN)],8,false);
   expect(spectrum.omitted).toBe(1);

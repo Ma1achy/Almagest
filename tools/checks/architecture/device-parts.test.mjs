@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { resolvedIn, suffixPlaces } from './suffixes.mjs';
 
 it.each([
-  ['src/ui/agent/frames/data.gpu.ts', 'src/ui/agent/frames/values.ts'],
+  ['src/ui/agent/frames/data.gpu.ts', 'src/ui/agent/frames/values.dev.ts'],
   ['src/kinds/cosmos/early-universe/background/first-light-pass.gpu.ts', 'src/kinds/cosmos/early-universe/background/pieces.ts'],
   ['src/kinds/cosmos/planet-forming-disc/belts/field.gpu.ts', 'src/kinds/cosmos/planet-forming-disc/belts/rows.ts'],
   ['src/kinds/land/planet/cloud/pass.gpu.ts', 'src/kinds/land/planet/cloud/atmosphere.ts'],

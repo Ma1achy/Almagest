@@ -5,7 +5,7 @@ import { unit3 } from '../../../../../../src/makers/land/terrain-processes/clima
 import { steps } from '../../../../../../src/universe/time/clock';
 import { periodOf } from '../../../../../../src/universe/systems/record';
 import { CLIMATE_FIELD_IDS } from '../../../../../../src/session/world-fields/climate/fields';
-import { fieldList } from '../../../../../../src/search/field/list';
+import { fieldList } from '../../../../../../src/search/field/list.dev';
 import { fieldPage } from '../../../../../../src/search/field/page';
 import { fieldAnswer, fieldOf, readField } from '../../../../../../src/search/fields';
 import { fieldSite } from '../../../../../../src/search/field/site';

@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
 import { cameraViewKey } from '../../../../../src/engine/render/camera/flight/state';
 import { universeFrame } from '../../../../../src/core/physics/frames/coordinates';
-import { findPlace } from '../../../../../src/app/bench/places';
-import { poses } from '../../../../../src/app/bench/pose';
-import { baseline, compareRuns, costs, difference, type Trial } from '../../../../../src/app/measure/bench/repeated';
+import { findPlace } from '../../../../../src/app/bench/places.dev';
+import { poses } from '../../../../../src/app/bench/pose.dev';
+import { baseline, compareRuns, costs, difference, type Trial } from '../../../../../src/app/measure/bench/repeated.dev';
 import { parse, verbs } from '../../../../../src/ui/verbs.mjs';
 
 const frame = (ms: number, speed = 1): Trial => ({

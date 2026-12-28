@@ -5,7 +5,7 @@ import type { BareSession } from '../../session/index';
 import { succeeded } from '../../core/result';
 import { unusable } from '../../session/agent-tools/answer';
 import { replayed } from '../agent/frames/data.gpu';
-import { fragmentShader } from './fragment-shader';
+import { fragmentShader } from './fragment-shader.dev';
 
 // source: one 16-byte header and two vec4u per fragment, with a 1 MiB readback budget.
 const TRACE_BYTES = 16 + 1024 * 1024;

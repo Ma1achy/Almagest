@@ -1,7 +1,7 @@
 import { sessionFor } from '../../render/frame/session';
 import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 import { expect, it } from 'vitest';
-import { askBare } from '../../../../../src/ui/agent/serve';
+import { askBare } from '../../../../../src/ui/agent/serve.dev';
 
 const session = sessionFor(1, defaultCamera(1, 1));
 const ask = async (...words: string[]) => (await askBare(session, ['bodies', ...words])).value;

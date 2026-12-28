@@ -138,7 +138,7 @@ describe('one lensing', () => {
 });
 
 it('explains an unavailable lens view or a missing mass', async () => {
-  const { pathView } = await import('../../../../../../src/engine/render/light/lens/path/view');
+  const { pathView } = await import('../../../../../../src/engine/render/light/lens/path/view.dev');
   expect(pathView({ inspection: { frame: null }, bodies: null }, 'length')).toMatchObject({ ok: false, error: { kind: 'path' } });
   const renderer: Parameters<typeof pathView>[0] = {
     inspection: { frame: { order: [], eyeKm: [], width: 64, height: 40, focal: 40, view: v => [v[0]!, v[1]!, v[2]!] } },
