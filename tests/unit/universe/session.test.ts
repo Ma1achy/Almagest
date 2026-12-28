@@ -190,8 +190,8 @@ describe('the scene among the galaxies of the catalogue', () => {
     const u = new Universe(h, quiet, 1), from = record(HOME).place; h.camera.fovYDeg = 100; let wanted = false, come: (f: FirstSky) => void = () => {};
     const opened = u.open(undefined, undefined, () => { wanted = true; return new Promise(yes => { come = yes; }); }); expect(wanted).toBe(true);
     await opened; expect(h.renderer.universe).toBe(u); u.tick(0.05); const first = asked.find(q => q.method === 'stream')!; expect(asked.some(q => q.method === 'stop')).toBe(false);
-    come({ from, looks: [{ axis: [0, 0, 1], half: Math.PI, magnitude: 14 }], entries: entries() }); await new Promise(r => setTimeout(r, 5));
-    expect(asked.filter(q => q.method === 'stop').map(q => q.args[0])).toEqual([first.id]); expect(u.trouble).toBe('');
+    come({ from, looks: [{ axis: [0, 0, 1], half: Math.PI, magnitude: 14 }], entries: entries() });
+    await vi.waitFor(() => expect(asked.filter(q => q.method === 'stop').map(q => q.args[0])).toEqual([first.id]), 10000); expect(u.trouble).toBe('');
     u.close();
   });
   it('stops a question when the camera has left what it asked for', async () => {

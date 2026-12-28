@@ -14,9 +14,9 @@ export const settings = {
   'film, on the spot': async t => { const { HalationPass } = await t.load('engine/film/halation/pass.gpu.ts'); HalationPass.prepare(t.device()); const { FilmPass } = await t.load('engine/film/pass.gpu.ts'); new FilmPass(t.device(), 64, 64, F, { input: t.thing(), result: t.thing() }); },
   'drawn by hand': async t => {
     const d = t.device(), x = () => t.thing(), at = f => t.load(`engine/drawn/${f}.ts`);
-    const { Softener, KeyPart } = await at('key/pass.gpu'), { OilPart } = await at('paint/oil.gpu'), { PencilPart } = await at('paint/pencil.gpu'), { ThingsPart } = await at('marks/things.gpu'), { WashPart } = await at('paint/wash.gpu'), { DrawnStage } = await at('paint/stage.gpu');
+    const { Softener, KeyPart } = await at('key/pass.gpu'), { OilPart } = await at('paint/oil.gpu'), { PencilPart } = await at('paint/pencil.gpu'), { ThingsPart } = await at('marks/things.gpu'), { WashPart } = await at('paint/wash.gpu'), { makeMarks } = await at('paint/pipelines.gpu');
     const soft = new Softener(d); new KeyPart(d, soft); new ThingsPart(d, x()); new OilPart(d, x(), F); new WashPart(d, x(), x(), x(), soft, F);
     const pencil = new PencilPart(d, x(), x(), x(), soft, F); for (const s of ['pencil', 'both', 'colour']) pencil.sheet(s);
-    DrawnStage.prototype.makeMarks.call({ device: d }, F);
+    makeMarks(d, F);
   },
 };
