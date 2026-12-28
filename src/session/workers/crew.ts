@@ -1,4 +1,4 @@
-import { supplyWorkers, work } from '../../engine/jobs/index';
+import { supplyWorkers, work } from '../../engine/run/jobs/index';
 import { drawnMaker } from '../../kinds/planet/land/page/maker';
 import { FlatBodies } from '../bodies';
 import { SIDE } from '../things/ground';

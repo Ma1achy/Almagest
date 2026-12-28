@@ -1,4 +1,4 @@
-import type { Vector3 } from '../../engine/volume/tree/residency';
+import type { Vector3 } from '../../engine/render/volume/tree/residency';
 
 // source: [O III] 4959 comes with 5007 at 1/2.98; both, with everything else in the high-ion colour row, per H-alpha there.
 export const O3_DOUBLET = 1 + 1 / 2.98;

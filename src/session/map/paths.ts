@@ -1,6 +1,6 @@
 import type { Vec3 } from '../../core/camera/frames';
-import { faded } from '../../engine/debug-picture/cells';
-import type { FlatScene } from '../../engine/debug-picture/scene';
+import { faded } from '../../engine/render/debug-picture/cells';
+import type { FlatScene } from '../../engine/render/debug-picture/scene';
 import type { Moment } from '../../universe/time/clock';
 import type { SystemMap } from './system';
 import { beltColour, orbitColour } from './ink';

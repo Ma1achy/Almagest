@@ -1,6 +1,6 @@
 import { failed, succeeded, type Result } from '../../core/result';
-import type { Inquiry } from '../../engine/frame/choice';
-import type { PictureReply } from '../../engine/frame/questions';
+import type { Inquiry } from '../../engine/render/frame/choice';
+import type { PictureReply } from '../../engine/render/frame/questions';
 import type { Live, VerbAsk, VerbFault } from '../plug/contract';
 
 export type Answer = Promise<Result<unknown, VerbFault>>;

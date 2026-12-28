@@ -25,7 +25,7 @@ it('loads under 130 kB before the first picture, without the photograph, the ste
   console.log('first load, gzip bytes:', gzipBytes);
   expect(gzipBytes).toBeLessThan(130 * 1024);
   const modules = [...first].flatMap(c => c.moduleIds);
-  expect(modules.filter(id => /src\/engine\/(renderer\.ts|photograph|volume\/host|body\/pass)|(?:src\/app\/flight\/hands|src\/app\/flight\/steer)|(?:session\/bare\/web\.ts|session\/flight\/travel\.ts)|session\/plug\/|(?:ui\/engine\.ts|ui\/camera\/digicam\.ts)|src\/engine\/frame\/photograph/.test(id))).toEqual([]);
+  expect(modules.filter(id => /src\/engine\/(renderer\.ts|photograph|volume\/host|body\/pass)|(?:src\/app\/flight\/hands|src\/app\/flight\/steer)|(?:session\/bare\/web\.ts|session\/flight\/travel\.ts)|session\/plug\/|(?:ui\/engine\.ts|ui\/camera\/digicam\.ts)|src\/engine\/render\/frame\/photograph/.test(id))).toEqual([]);
 }, 300000);
 
 it('does not make the first mark wait for the makers of the ground and what stands on it', async () => {
@@ -47,5 +47,5 @@ it('does not make the first mark wait for the makers of the ground and what stan
   const modules = [...first].flatMap(c => Object.entries(c.modules).filter(([, m]) => m.renderedLength).map(([id]) => id));
   expect(modules.length).toBeGreaterThan(50);
   expect(modules.filter(id => /(?:src\/session\/map\/system\.ts|src\/session\/map\/charts\.ts|src\/session\/map\/paths\.ts|src\/session\/map\/names\.ts)$/.test(id))).toEqual([]);
-  expect(modules.filter(id => /src\/(makers\/(made|alien|flora|fauna|land|ground)|kinds\/planet\/requests|session\/things\/index|search\/fields?\b)|src\/session\/world-fields\/climate\/fields|src\/session\/world-fields\/minerals\/fields|src\/session\/world-fields\/weather\/fields|src\/session\/things\/crew|src\/ui\/search\/alien-systems|src\/ui\/search\/alien-worlds|src\/ui\/search\/cast-worlds|src\/session\/worlds\/made-stage|src\/session\/worlds\/works-stage|src\/kinds\/made-thing\/presets|src\/engine\/life\/fauna\/kind|src\/engine\/life\/fauna\/aloft-scenes|src\/engine\/life\/fauna\/cast-scenes|src\/engine\/life\/fauna\/cast-placed|src\/kinds\/small\/numpy|src\/kinds\/small\/noise|src\/kinds\/small\/view\/z|src\/kinds\/small\/sand/.test(id))).toEqual([]);
+  expect(modules.filter(id => /src\/(makers\/(made|alien|flora|fauna|land|ground)|kinds\/planet\/requests|session\/things\/index|search\/fields?\b)|src\/session\/world-fields\/climate\/fields|src\/session\/world-fields\/minerals\/fields|src\/session\/world-fields\/weather\/fields|src\/session\/things\/crew|src\/ui\/search\/alien-systems|src\/ui\/search\/alien-worlds|src\/ui\/search\/cast-worlds|src\/session\/worlds\/made-stage|src\/session\/worlds\/works-stage|src\/kinds\/made-thing\/presets|src\/engine\/simulate\/life\/fauna\/kind|src\/engine\/simulate\/life\/fauna\/aloft-scenes|src\/engine\/simulate\/life\/fauna\/cast-scenes|src\/engine\/simulate\/life\/fauna\/cast-placed|src\/kinds\/small\/numpy|src\/kinds\/small\/noise|src\/kinds\/small\/view\/z|src\/kinds\/small\/sand/.test(id))).toEqual([]);
 }, 300000);

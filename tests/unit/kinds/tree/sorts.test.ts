@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { fieldsWith } from '../../../../src/engine/fields/near';
-import { cellsRound, placeContext, settingsOf } from '../../../../src/engine/things/place';
-import type { AnyKind } from '../../../../src/engine/things/kind';
+import { fieldsWith } from '../../../../src/engine/run/fields/near';
+import { cellsRound, placeContext, settingsOf } from '../../../../src/engine/run/things/place';
+import type { AnyKind } from '../../../../src/engine/run/things/kind';
 import { tree } from '../../../../src/kinds/tree/index';
 
 const R = 6e6, across = (d: readonly number[]) => Math.atan2(d[1]!, d[0]!) * R;

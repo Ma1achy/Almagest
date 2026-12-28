@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
 import { steps } from '../../../../src/universe/time/clock';
 import { writeFileSync } from 'node:fs';
-import homes from '../../../../src/engine/nods/homes.json';
-import { LONE, lonely, numbered, walk, hostOf, laidOn, lineAt, nodOn, site, type Ground } from '../../../../src/engine/nods/stand';
-import { all, fits } from '../../../../src/engine/nods/rule';
+import homes from '../../../../src/engine/simulate/nods/homes.json';
+import { LONE, lonely, numbered, walk, hostOf, laidOn, lineAt, nodOn, site, type Ground } from '../../../../src/engine/simulate/nods/stand';
+import { all, fits } from '../../../../src/engine/simulate/nods/rule';
 import { makeSystem } from '../../../../src/universe/systems/make';
 import { livingPlanet } from '../../../../src/makers/worlds/living/of-body';
 import { outward } from '../../../../src/session/star-systems/scene';
@@ -27,7 +27,7 @@ it('come nearer from day to day, by the clock alone: once a day, the same after 
   expect(n(at(24 * 48 + 30))).toBe(n(at(30))); expect(n(at(-30))).toBeGreaterThan(40); expect(lineAt({ line: 'finds ranks' }, steps(1e7))).toBe('finds ranks');
 });
 const planetOf = (s: Parameters<typeof livingPlanet>[0], b: Parameters<typeof livingPlanet>[1]) => b.make === 'sea' ? livingPlanet(s, b) : null;
-it.runIf(process.env.NOD_HOMES)('writes the homes', () => { const o: Record<string, unknown> = {}; for (const id of LONE) o[id] = walk(id, planetOf); writeFileSync(new URL('../../../../src/engine/nods/homes.json', import.meta.url), `${JSON.stringify(o)}\n`); console.log('LOG', JSON.stringify(o)); }, 600_000);
+it.runIf(process.env.NOD_HOMES)('writes the homes', () => { const o: Record<string, unknown> = {}; for (const id of LONE) o[id] = walk(id, planetOf); writeFileSync(new URL('../../../../src/engine/simulate/nods/homes.json', import.meta.url), `${JSON.stringify(o)}\n`); console.log('LOG', JSON.stringify(o)); }, 600_000);
 it('have one home each, by the walk of the rule, on a world that fits or on a way round its sun', () => {
   for (const id of LONE) {
     const h = (homes as Record<string, { seed: number; body?: string }>)[id]!; expect(h, id).toEqual(walk(id, planetOf)); const s = numbered(h.seed), far = lonely(s, 'near', outward(s));

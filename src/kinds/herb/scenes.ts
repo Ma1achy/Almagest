@@ -1,5 +1,5 @@
 import { randF32 } from '../../core/random/rng';
-import { onSite, type KindScene } from '../../engine/things/scene';
+import { onSite, type KindScene } from '../../engine/run/things/scene';
 import { RIVER } from '../../makers/flora/herbs/wants';
 import { bed, type Bed, type Herb } from './index';
 import { DAWN_VIEW, dawnIsles } from '../../makers/ground/isles/dawn';

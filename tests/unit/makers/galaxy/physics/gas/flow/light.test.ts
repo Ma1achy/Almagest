@@ -3,7 +3,7 @@ import { lineFilterWeight } from '../../../../../../../src/makers/galaxy/physics
 import { FLOW_SPECTRA } from '../../../../../../../src/makers/galaxy/physics/gas/flow/spectra';
 import { bandRedshift } from '../../../../../../../src/makers/galaxy/spectrum/spectra';
 import { flowLineRows } from '../../../../../../../src/makers/galaxy/spectrum/lines';
-import { scenarioState } from '../../../../../engine/config/scenario-state';
+import { scenarioState } from '../../../../../engine/run/config/scenario-state';
 
 describe('the light', () => {
   it('enters each filter as an independent calculation of the line flux says', () => {

@@ -1,8 +1,8 @@
-import { NEAR_BYTES, groundEye, groundWords, type GroundPlace } from '../../../../engine/matter/surface/ground';
+import { NEAR_BYTES, groundEye, groundWords, type GroundPlace } from '../../../../engine/render/matter/surface/ground';
 import type { Bands } from '../../../../core/light/bands';
-import type { BodyFrame } from '../../../../engine/worlds/frame';
-import type { PartLayer } from '../../../../engine/worlds/trace-part.gpu';
-import type { BodyScene, Sphere } from '../../../../engine/worlds/scene';
+import type { BodyFrame } from '../../../../engine/simulate/worlds/frame';
+import type { PartLayer } from '../../../../engine/render/worlds/trace-part.gpu';
+import type { BodyScene, Sphere } from '../../../../engine/simulate/worlds/scene';
 import { listOf } from '../../../../makers/worlds/land/ground/relief';
 import type { Vector3 } from '../../../../core/light/sunlight';
 import { closePart, placeOf } from '../placement';

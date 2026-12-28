@@ -1,12 +1,12 @@
-import { placedAnimal } from '../../engine/life/fauna/placement';
-import type { KindScene } from '../../engine/things/scene';
-import { onSite } from '../../engine/things/scene';
+import { placedAnimal } from '../../engine/simulate/life/fauna/placement';
+import type { KindScene } from '../../engine/run/things/scene';
+import { onSite } from '../../engine/run/things/scene';
 import { PICTURES } from '../../makers/fauna/aloft/pictures.ts';
 import { CLIPS } from '../../makers/fauna/aloft/picture';
-import { airClip, airScene } from '../../engine/life/fauna/aloft-scenes';
+import { airClip, airScene } from '../../engine/simulate/life/fauna/aloft-scenes';
 import { CASTS } from '../../makers/fauna/cast/casts';
 import { GROUPS } from '../../makers/fauna/cast/groups';
-import { castScene, groupScene, sheetScene, spotScene } from '../../engine/life/fauna/cast-scenes';
+import { castScene, groupScene, sheetScene, spotScene } from '../../engine/simulate/life/fauna/cast-scenes';
 import { SPOTS } from '../../makers/fauna/cast/spots';
 import { animalsOf } from '../../makers/alien/life/animals';
 import { ANIMAL_PLACES, alienScene, type AnimalPlace } from '../../makers/alien/places';
@@ -15,7 +15,7 @@ import { DESIGNS } from '../../makers/fauna/plans/bodies';
 import type { Vector3 } from '../../makers/fauna/plans/kit';
 import type { Being } from '../../makers/fauna/plans/words';
 import { STUDIES } from '../../makers/fauna/counts';
-import { after, sizeTurn, type Animal, type Part } from '../../engine/life/fauna/kind';
+import { after, sizeTurn, type Animal, type Part } from '../../engine/simulate/life/fauna/kind';
 
 const HERE = onSite(0, [0, 0, 0], 0).place, rad = Math.PI / 180, SHAPE = 10 / 16;
 const high = (wide: number, shape = SHAPE) => 2 / rad * Math.atan(Math.tan(wide * rad / 2) * shape);

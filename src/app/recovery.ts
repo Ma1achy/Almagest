@@ -1,6 +1,6 @@
 import { attempt } from '../core/result';
 import { noteFault } from '../core/spawn';
-import type { Recovery } from '../engine/gpu/recovery';
+import type { Recovery } from '../engine/render/gpu/recovery/restore';
 
 export function recovery(store: Storage | undefined): Recovery {
   const tab = attempt(() => globalThis.sessionStorage, cause => ({ kind: 'tab', cause } as const));

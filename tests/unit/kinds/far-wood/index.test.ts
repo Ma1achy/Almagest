@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 import { afterEach, expect, it } from 'vitest';
-import { fieldsWith, groundOfCell, worldFor } from '../../../../src/engine/fields/near';
-import type { AnyKind } from '../../../../src/engine/things/kind';
+import { fieldsWith, groundOfCell, worldFor } from '../../../../src/engine/run/fields/near';
+import type { AnyKind } from '../../../../src/engine/run/things/kind';
 import type { Item } from '../../../../src/makers/records/things';
-import { cellsRound, placeContext, settingsOf } from '../../../../src/engine/things/place';
+import { cellsRound, placeContext, settingsOf } from '../../../../src/engine/run/things/place';
 import { inFrame } from '../../../../src/core/camera/stand';
 import { livingPlace } from '../../../../src/makers/flora/sites/all';
 import type { Stem } from '../../../../src/makers/flora/sites/wood/index';
@@ -11,7 +11,7 @@ import { SCENES } from '../../../../src/kinds/scenes';
 import { evenly } from '../../../../src/core/math/evenly';
 import { BLADES, FORMS_VERSION, farWood, gatherM, library, type FarTree, type Wood } from '../../../../src/kinds/far-wood/world';
 import { handOverM, tree } from '../../../../src/kinds/tree/world';
-import type { Tree } from '../../../../src/engine/life/tree/record';
+import type { Tree } from '../../../../src/engine/simulate/life/tree/record';
 import { onPlace } from '../../../../src/makers/worlds/site-place';
 import type { Land } from '../../../../src/makers/worlds/land/ground/relief';
 

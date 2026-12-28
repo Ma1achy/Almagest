@@ -1,4 +1,4 @@
-import type { JobSource } from '../../../engine/jobs/queue';
+import type { JobSource } from '../../../engine/run/jobs/queue';
 import { branch } from '../branch';
 import { inIce } from '../cell/bacterium';
 import { seats } from '../cell';

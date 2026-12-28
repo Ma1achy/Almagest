@@ -1,6 +1,6 @@
-import { work } from '../../../engine/jobs/index';
-import type { Plan } from '../../../engine/jobs/queue';
-import type { Sums } from '../../../engine/light/visible-bands';
+import { work } from '../../../engine/run/jobs/index';
+import type { Plan } from '../../../engine/run/jobs/queue';
+import type { Sums } from '../../../engine/simulate/light/visible-bands';
 import { atOnce } from '../../../makers/galaxy/slices';
 import type { Ring } from '../../../universe/systems/record';
 import { ringsOf } from '../record';

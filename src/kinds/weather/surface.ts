@@ -1,5 +1,5 @@
 import { onOld } from '../../makers/worlds/site-place';
-import { MAP } from '../../engine/worlds/weather-files';
+import { MAP } from '../../engine/render/worlds/weather-files';
 import { grains } from '../../makers/land/cloud-ground/index';
 import { FINE } from './columns/pages';
 import type { Vector3 } from './march/sky';

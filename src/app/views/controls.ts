@@ -1,6 +1,6 @@
 import { heard } from '../../core/spawn';
-import { viewByName } from '../../engine/views/debug/views';
-import { selectedView, selectView } from '../../engine/views/view-choice';
+import { viewByName } from '../../engine/render/views/debug/views';
+import { selectedView, selectView } from '../../engine/render/views/view-choice';
 import { bareView, findViews, notInYet, viewOptions } from './cards';
 import { limiting, setLimits } from '../../session/views/words';
 import type { viewWords } from '../../session/views/view-words';

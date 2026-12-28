@@ -1,8 +1,8 @@
 import { profileMs } from '../../../core/profile';
 import { attempt, attemptAsync, broken, succeeded } from '../../../core/result';
 import { USUAL_UNIVERSE } from '../../../core/random/universe';
-import { STAND } from '../../../engine/solid/visitor';
-import { along, len, unit } from '../../../engine/solid/vec';
+import { STAND } from '../../../engine/simulate/solid/visitor';
+import { along, len, unit } from '../../../engine/simulate/solid/geometry/vec';
 import { unusable, type Answer } from '../../../session/agent-tools/answer';
 import { turnOf } from '../../../ui/agent/settled';
 import type { PageAsk } from '../../../ui/page/verbs';

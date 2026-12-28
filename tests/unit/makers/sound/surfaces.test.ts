@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { KINDS } from '../../../../src/engine/matter/kinds';
-import { AS_IT_LIES } from '../../../../src/engine/matter/surface/solid';
+import { KINDS } from '../../../../src/engine/simulate/matter/kinds';
+import { AS_IT_LIES } from '../../../../src/engine/simulate/matter/surface/solid';
 import { BAND_HZ } from '../../../../src/makers/sound/wave/bands';
 import { faceOf, letThrough, mirrored, overGround, reflection, sharesOf, surfaceOf, swallowedFromAllSides, thrownBack } from '../../../../src/engine/sound/room/surface';
 import { medium, solid } from '../../engine/sound/ask';

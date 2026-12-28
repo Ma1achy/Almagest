@@ -1,6 +1,6 @@
 export * from './world';
 import { laidThings as world } from './world';
-import { drawnKind } from '../../engine/things/kind';
+import { drawnKind } from '../../engine/run/things/kind';
 import { LEAF_M, substance } from '../../makers/stuffs/substances';
 import wgsl from './draw.wgsl?raw';
 

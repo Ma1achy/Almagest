@@ -1,6 +1,6 @@
 import { viewCards } from '../../app/views/cards';
 import type { BareSteer } from '../../app/flight/steer';
-import { selectedView } from '../../engine/views/view-choice';
+import { selectedView } from '../../engine/render/views/view-choice';
 import type { BareSession } from '../../session/index';
 import { plugs } from '../../session/plug/cards';
 import { viewsIn } from '../../session/plug/register';

@@ -1,1 +1,1 @@
-export { clusterRows } from '../../src/engine/light/lens/mass/cluster';
+export { clusterRows } from '../../src/engine/simulate/light/lens/mass/cluster';

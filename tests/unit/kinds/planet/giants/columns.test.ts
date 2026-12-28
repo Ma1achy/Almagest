@@ -5,7 +5,7 @@ import { expect, it } from 'vitest';
 import { columnsSoon, flatOf, kindOf, heatOf } from '../../../../../src/kinds/planet/giants/look';
 import { ACROSS, DOWN, PHASES, seen, soft, tile, type Columns, LIGHT, TILES } from '../../../../../src/kinds/planet/giants/columns';
 import { KINDS } from '../../../../../src/kinds/planet/giants/kinds';
-import { LAM } from '../../../../../src/engine/light/visible-bands';
+import { LAM } from '../../../../../src/engine/simulate/light/visible-bands';
 import { livingPart } from '../../../../../src/kinds/planet/living/compose';
 import { WORLDS } from '../../../../../src/makers/worlds/living/record';
 import XYZ from '../../../../giants/xyz.json';

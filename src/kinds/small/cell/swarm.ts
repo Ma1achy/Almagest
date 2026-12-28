@@ -6,7 +6,7 @@ import { u01 } from '../noise';
 import { POND_VIEW, pondLife, swims, type Dweller } from '../ground/pond';
 import { View } from '../view/scope';
 import { seaLife } from '../ground/sea';
-import { toHalf } from '../../../engine/drawn/sheets/marks/f16';
+import { toHalf } from '../../../engine/render/drawn/sheets/marks/f16';
 
 export type RoomName = 'pond' | 'grazer' | 'pasture' | 'box';
 export const isRoom = (s: string): s is RoomName => s === 'pond' || s === 'grazer' || s === 'pasture' || s === 'box';

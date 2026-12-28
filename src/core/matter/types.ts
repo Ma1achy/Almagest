@@ -55,7 +55,7 @@ export type Stuff = MaterialName | MaterialRow;
 
 export interface Answers { heat: number; water: number; wind: number; life: number; touch: number; time: number; radiation: number }
 
-// source: engine/matter/row.ts packs each MaterialRow in 64 bytes
+// source: engine/render/matter/row.ts packs each MaterialRow in 64 bytes
 export interface MaterialRow {
   family: number;
   form: number;

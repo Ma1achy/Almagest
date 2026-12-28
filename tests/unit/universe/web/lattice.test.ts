@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import traverse from '../../../../src/engine/volume/shaders/vt-traverse.wgsl?raw';
+import traverse from '../../../../src/engine/render/volume/shaders/vt-traverse.wgsl?raw';
 import { CLIPMAP_CELL } from '../../../../src/universe/web/clipmap';
 import { encodeCellKey53, vtCellSize, vtLevel, vtRootLevel, vtVoxel } from '../../../../src/universe/web/lattice';
 

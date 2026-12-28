@@ -28,7 +28,7 @@ export interface ContactOcclusionAnswer {
   readonly hiddenBehind?: string;
 }
 
-// source: core/light/sunlight.ts lightAt (eclipse and horizon) for round bodies; engine/light/contact-shade.ts adds what stands on the ground.
+// source: core/light/sunlight.ts lightAt (eclipse and horizon) for round bodies; engine/simulate/light/contact-shade.ts adds what stands on the ground.
 export interface ContactOcclusionFace {
   visibility(query: ContactOcclusionQuery): ContactOcclusionAnswer;
 }

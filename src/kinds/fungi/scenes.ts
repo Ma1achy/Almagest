@@ -1,4 +1,4 @@
-import { SITE, type KindScene } from '../../engine/things/scene';
+import { SITE, type KindScene } from '../../engine/run/things/scene';
 import { type FungiCopy, type FungiId, fungiGround, fungiView } from '../../makers/flora/fungi';
 import { type Lot, lots } from './index';
 

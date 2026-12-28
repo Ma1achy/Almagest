@@ -5,10 +5,10 @@ import type { Vector3 } from '../../../../../src/core/light/sunlight';
 import { filmMoment, moment, steps } from '../../../../../src/universe/time/clock';
 import { CLIMATE_SIDE, broad, eastOf, finerClimate, globe, large, readAt } from '../../../../../src/makers/worlds/living/globe';
 import { WORLDS, landOf } from '../../../../../src/makers/worlds/living/record';
-import { fieldsWith, groundOfCell, worldFor } from '../../../../../src/engine/fields/near';
-import type { Cell } from '../../../../../src/engine/things/kind';
+import { fieldsWith, groundOfCell, worldFor } from '../../../../../src/engine/run/fields/near';
+import type { Cell } from '../../../../../src/engine/run/things/kind';
 import { add, cross, scale, unit } from '../../../../../src/makers/land/noise';
-import { gridReads } from '../../../engine/volume/grid-reads';
+import { gridReads } from '../../../engine/render/volume/grid-reads';
 import { CLIMATES } from '../../../makers/land/climate/worlds';
 
 const gridIn = (c: WorldClimate) => gridOf(c.solution.cellsAFace);

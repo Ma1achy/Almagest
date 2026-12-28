@@ -1,5 +1,5 @@
 import { randF32 } from '../../core/random/rng';
-import { onSite, type KindScene } from '../../engine/things/scene';
+import { onSite, type KindScene } from '../../engine/run/things/scene';
 import { patch, type Fern, type Patch } from './index';
 
 const u = (i: number, q: number) => randF32(17, 7004, i, q), B = 4;

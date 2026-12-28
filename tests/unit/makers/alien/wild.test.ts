@@ -9,7 +9,7 @@ import { LANDS, NEEDS, within } from '../../../../src/makers/alien/wild/needs';
 import { FORMS, formOf, wildMaker } from '../../../../src/makers/alien/wild/form';
 import { alienWild, wildOn } from '../../../../src/kinds/alien-wild/index';
 import { plants } from '../../../../src/makers/alien/wild/stand';
-import { wordsOf } from '../../../../src/engine/things/laid-kind';
+import { wordsOf } from '../../../../src/engine/simulate/things/laid-kind';
 import kept from '../../../../src/makers/alien/wild/lands.json';
 
 const ALL = { imagined: 1, peoples: 0 };

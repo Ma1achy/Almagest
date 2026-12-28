@@ -1,10 +1,10 @@
 import { noteFault } from '../../core/spawn';
-import { livingSphere, twoSuns, type BodyScene } from '../../engine/worlds/scene';
+import { livingSphere, twoSuns, type BodyScene } from '../../engine/simulate/worlds/scene';
 import { PICTURED, madeStage } from './made-stage';
 import { workNamed, workStage } from './works-stage';
 import { LAND_VIEWS, landScene } from '../../kinds/planet/land/views';
 import { SYSTEM_LIST } from '../../kinds/planet/living/systems';
-import { OLD_SKIES } from '../../engine/worlds/light/skies';
+import { OLD_SKIES } from '../../engine/render/worlds/light/skies';
 import { skyOver } from '../../kinds/planet/land/coast-sky';
 import { WORLDS } from '../../makers/worlds/living/record';
 import { livingScene } from '../../kinds/planet/living/example';

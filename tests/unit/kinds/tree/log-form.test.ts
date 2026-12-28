@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { TREES } from '../../../../src/makers/flora/trees/all';
-import { formOf } from '../../../../src/engine/life/tree/form';
+import { formOf } from '../../../../src/engine/simulate/life/tree/form';
 
 it('a log on the ground has a form without a crown', () => {
   const species = Object.keys(TREES)[0]!;

@@ -1,9 +1,9 @@
 import { direction, faceOf, nodeAt } from '../../src/core/math/cube';
 import { hash4 } from '../../src/makers/land/noise';
-import { Ground, type Matter, type Relief } from '../../src/engine/solid/ground';
-import { upright, type Shape } from '../../src/engine/solid/shapes';
-import { group, type Contents, type Group, type Strewn } from '../../src/engine/solid/space';
-import { add, along, cross, dot, len, mul, sub, unit, type Vector3 } from '../../src/engine/solid/vec';
+import { Ground, type Matter, type Relief } from '../../src/engine/simulate/solid/ground';
+import { upright, type Shape } from '../../src/engine/simulate/solid/geometry/shapes';
+import { group, type Contents, type Group, type Strewn } from '../../src/engine/simulate/solid/space';
+import { add, along, cross, dot, len, mul, sub, unit, type Vector3 } from '../../src/engine/simulate/solid/geometry/vec';
 
 const fade = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
 const at = (h: number) => h / 2147483648 - 1;

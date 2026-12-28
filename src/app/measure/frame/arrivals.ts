@@ -1,4 +1,4 @@
-import type { BareMessage } from '../../../engine/frame/choice';
+import type { BareMessage } from '../../../engine/render/frame/choice';
 import type { News } from '../../../session/things/held-ground';
 
 export function arrivals(data: BareMessage, tiles: string[]) {

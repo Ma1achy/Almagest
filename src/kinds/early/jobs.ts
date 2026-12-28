@@ -1,4 +1,4 @@
-import type { JobSource } from '../../engine/jobs/queue';
+import type { JobSource } from '../../engine/run/jobs/queue';
 import { BEND_RINGS, EARLY_MAKER, RINGS, bakePart, clusterPart, deflection, project, skyPiece, type Triple } from './core';
 import { BAKED, PART, PIECE, TIMES, WEB_TIMES, slabSize, type BakeAsk, type PatchAsk, type PieceAsk } from './ask';
 import { PATCH, patchWay, ringAngle, spinOf } from './background/sky';

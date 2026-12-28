@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cameraEye, cameraFocalPx, cameraRotationMatrix, defaultCamera, mat3ToQuat } from '../../../src/core/camera/state';
-import { ensureParamDefaults, makeDefaultObs } from '../../../src/engine/camera/defaults';
+import { ensureParamDefaults, makeDefaultObs } from '../../../src/engine/render/camera/defaults';
 import { FULL_PX, HOME, Universe, firstDepth, type Host } from '../../../src/session/universe';
 import { PRESETS } from '../../../src/makers/galaxy/presets/galaxies';
 import type { ProceduralGalaxyParams } from '../../../src/makers/galaxy/types';
@@ -9,7 +9,7 @@ import { FADE_IN_MS } from '../../../src/universe/catalogue/found';
 import type { FirstSky } from '../../../src/universe/sky/opening';
 import { between, keyOf, sceneSizes, spots, type Seen, type View } from '../../../src/universe/sky/index';
 import type { Cone, Place } from '../../../src/universe/interface';
-import { Shelf, type Room } from '../../../src/engine/memory/shelf';
+import { Shelf, type Room } from '../../../src/engine/run/memory/shelf';
 import { steps, UniverseClock, YEAR_S } from '../../../src/universe/time/clock';
 import { TODAY } from '../../../src/universe/time/now';
 import { pickRows } from '../../../src/universe/catalogue/index';

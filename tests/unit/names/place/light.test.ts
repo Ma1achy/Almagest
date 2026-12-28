@@ -9,7 +9,7 @@ import { LAND_SUNS } from '../../../../src/makers/ground/niches';
 import { FUNGI_IDS, FUNGI_LIGHT, fungiView } from '../../../../src/makers/flora/fungi';
 import type { Maker } from '../../../../src/makers/ground/makers';
 import { direction } from '../../../../src/core/math/cube';
-import { systemFrames, type BodyScene } from '../../../../src/engine/worlds/scene';
+import { systemFrames, type BodyScene } from '../../../../src/engine/simulate/worlds/scene';
 import { STONY_SUNS, namedPlace, oldLight } from '../../../../src/ui/search/by-name';
 
 beforeEach(() => new Promise<void>(done => { setTimeout(done, 400); }));

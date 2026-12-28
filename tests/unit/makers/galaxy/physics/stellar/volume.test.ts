@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { findScenario } from '../../../../engine/views/measured';
+import { findScenario } from '../../../../engine/render/views/measured';
 import { generateProceduralSplats } from '../../../../../../src/makers/galaxy/presets/procedural/index';
 import { armDepth, spheroidFit, stellarPattern } from '../../../../../../src/makers/galaxy/subsystems/stars/stellar-pattern';
 import { buildGalaxyStructureContext, spiralArmAngleAtR } from '../../../../../../src/makers/galaxy/subsystems/galaxy-field';

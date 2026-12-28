@@ -4,7 +4,7 @@ import { cameraEye, cameraFocalPx, cameraRotationMatrix, defaultCamera } from '.
 import { PRESETS } from '../../../../src/makers/galaxy/presets/galaxies';
 import { galaxyScale } from '../../../../src/makers/galaxy/scene/units';
 import type { ProceduralGalaxyParams } from '../../../../src/makers/galaxy/types';
-import { ensureParamDefaults, makeDefaultObs } from '../../../../src/engine/camera/defaults';
+import { ensureParamDefaults, makeDefaultObs } from '../../../../src/engine/render/camera/defaults';
 import { HOME, moved, Universe, type Host } from '../../../../src/session/universe';
 import { steps, UniverseClock, YEAR_S } from '../../../../src/universe/time/clock';
 import { mpcOf, openCatalogue, placeOf } from '../../../../src/universe/catalogue/index';

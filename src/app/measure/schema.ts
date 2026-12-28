@@ -55,7 +55,7 @@ export interface Profile {
   sizes: { width: number; height: number; medianMs: number }[]; perMegapixelMs: number | null; fixedMs: number | null;
   heat: { file: string; unit: string; p50: number; p99: number; most: number;
     frame?: import('./frame/report').FrameReport | null;
-    rows?: ReturnType<typeof import('../../engine/volume/march-work').marchWork>['rows'];
+    rows?: ReturnType<typeof import('../../engine/render/volume/march-work').marchWork>['rows'];
     time?: { file: string; maxMs: number; hottest: string } | null } | null;
 }
 export interface Overhead { off: Comparison['typical'] | null; stamps: Comparison['typical'] | null }

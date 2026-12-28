@@ -6,7 +6,7 @@ import { wet, type Planet } from '../../makers/worlds/living/record';
 import { groundHeight, type World } from '../../makers/worlds/land/ground/relief';
 import { buildWorldClimate, climateRecordFromPlanet, type WorldClimate } from '../../makers/land/climate';
 import { faceOf } from '../../core/math/cube';
-import { fieldsWith, groundOfCell, worldFor } from '../../engine/fields/near';
+import { fieldsWith, groundOfCell, worldFor } from '../../engine/run/fields/near';
 import { landOf, lives } from '../../session/star-systems/scene';
 import { causeLevel } from '../../makers/worlds/living/ground/causes';
 import { growthOf } from '../../makers/flora/sites/grown';

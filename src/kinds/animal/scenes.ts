@@ -1,9 +1,9 @@
-import { placedAnimal } from '../../engine/life/fauna/placement';
-import { onSite, type KindScene } from '../../engine/things/scene';
+import { placedAnimal } from '../../engine/simulate/life/fauna/placement';
+import { onSite, type KindScene } from '../../engine/run/things/scene';
 import { CASTS } from '../../makers/fauna/cast/casts';
 import { seaPlaces, type OfSea } from '../../makers/fauna/cast/index';
-import { castScene } from '../../engine/life/fauna/cast-scenes';
-import { sizeTurn, type Animal, type Part } from '../../engine/life/fauna/kind';
+import { castScene } from '../../engine/simulate/life/fauna/cast-scenes';
+import { sizeTurn, type Animal, type Part } from '../../engine/simulate/life/fauna/kind';
 import { REEF } from '../../makers/fauna/reef/index';
 
 // source: cloud/dinosaurs

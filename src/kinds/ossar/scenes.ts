@@ -1,6 +1,6 @@
 import '../../makers/alien/ossar/code';
-import { onSite, type KindScene } from '../../engine/things/scene';
-import { type Thing, item } from '../../engine/things/laid-kind';
+import { onSite, type KindScene } from '../../engine/run/things/scene';
+import { type Thing, item } from '../../engine/simulate/things/laid-kind';
 import type { Copy } from '../../makers/craft/laid/shapes';
 import { CAST_PLACES } from '../../makers/flora/forest/elsewhere';
 import { heightAt } from '../../makers/fauna/cast/land';

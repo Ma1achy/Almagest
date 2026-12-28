@@ -1,5 +1,5 @@
 // source: cloud/stars-look-3 stars-close/star.py (Table)
-import type { JobSource } from '../../../engine/jobs/queue';
+import type { JobSource } from '../../../engine/run/jobs/queue';
 import { atmosphere, atmosphereSteps, LAM, ANGLE_COSINES } from '../atmosphere';
 import type { Bands } from '../../../core/light/bands';
 import type { SunLaws } from '../../../makers/field/star/sun-rows';

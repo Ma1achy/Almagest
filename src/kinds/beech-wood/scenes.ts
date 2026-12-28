@@ -1,4 +1,4 @@
-import { SITE, type KindScene } from '../../engine/things/scene';
+import { SITE, type KindScene } from '../../engine/run/things/scene';
 import { type Bunch, item, lots, type Lot } from './index';
 
 const put = (f: (l: Lot) => boolean) => lots().filter(f).map((l, n) => item(n, l, { frame: SITE, offset: [...l.foot], turn: [0, 0, Math.sin(l.turn / 2), Math.cos(l.turn / 2)] })), near = (l: Lot, r: number) => Math.hypot(l.foot[0], l.foot[1] - 4) < r;

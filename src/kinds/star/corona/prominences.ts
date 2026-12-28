@@ -1,5 +1,5 @@
 import type { Vector3 } from '../../../core/light/sunlight';
-import type { Sphere } from '../../../engine/worlds/scene';
+import type { Sphere } from '../../../engine/simulate/worlds/scene';
 import { type Moment, window, steps } from '../../../universe/time/clock';
 import { DAY } from '../../../universe/systems/record';
 import { Chance } from '../../../universe/systems/chance';

@@ -1,4 +1,4 @@
-import type { BareRenderer } from '../../engine/frame/render.gpu';
+import type { BareRenderer } from '../../engine/render/frame/render.gpu';
 import { GLYPHS } from '../../core/drawing/dots';
 
 export function pictureMode(query: URLSearchParams) {

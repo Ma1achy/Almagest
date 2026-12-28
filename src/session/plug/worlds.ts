@@ -1,9 +1,9 @@
 import { attempt } from '../../core/result';
 import { heard } from '../../core/spawn';
-import type { BareRequest } from '../../engine/frame/choice';
-import type { FlatScene, FlatSpace } from '../../engine/debug-picture/scene';
-import type { HostLevel, OpenWorld, WorldAsk, WorldHost } from '../../engine/level/open-world';
-import type { Cell, WorldLevel } from '../../engine/level/world';
+import type { BareRequest } from '../../engine/render/frame/choice';
+import type { FlatScene, FlatSpace } from '../../engine/render/debug-picture/scene';
+import type { HostLevel, OpenWorld, WorldAsk, WorldHost } from '../../engine/render/level/open-world';
+import type { Cell, WorldLevel } from '../../engine/render/level/world';
 import type { Common } from '../../universe/common';
 import { untilLoaded } from '../until-loaded';
 import type { Plug } from './contract';

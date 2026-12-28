@@ -1,7 +1,7 @@
 import { describe, expect, it, test } from 'vitest';
-import { birthScene, isDisc, starOf, starRadius, youngDisc } from '../../../../src/engine/worlds/scene';
+import { birthScene, isDisc, starOf, starRadius, youngDisc } from '../../../../src/engine/simulate/worlds/scene';
 import { placed, systemFrame } from '../../../../src/session/star-systems/scene';
-import { systemOf } from '../../../../src/engine/worlds/system/work';
+import { systemOf } from '../../../../src/engine/run/worlds/work';
 import { birthAt, cellsOf, birthOf } from '../../../../src/makers/worlds/young-disc';
 import { waves, white } from '../../../../src/kinds/young-disc/bands';
 import { keptOf } from '../../../../src/kinds/young-disc/belts/packets';

@@ -1,8 +1,8 @@
 import { convert, convertVector, positionAt, UNIVERSE_CELL_PC, type Frame, type Vec3 } from '../../core/camera/frames';
 import { defaultCamera, mat3ToQuat, type CameraState, type FlightFrames } from '../../core/camera/state';
 import { succeeded } from '../../core/result';
-import { along, cross, mul, unit } from '../../engine/solid/vec';
-import { AU_M } from '../../engine/worlds/scene';
+import { along, cross, mul, unit } from '../../engine/simulate/solid/geometry/vec';
+import { AU_M } from '../../engine/simulate/worlds/scene';
 import { directionFromLatLon } from '../../makers/ways/ground-sample';
 import { unusable } from '../../session/agent-tools/answer';
 import { cameraAt, MOVES } from '../measure/bench/scenes';

@@ -3,11 +3,11 @@ import type { DarkMade } from './dark';
 import { neighbourRows } from './flight';
 import { BLOCK, POINTS, SIDE, blocksInView } from '../view-blocks';
 import type { WebView } from './view';
-import type { Jobs } from '../../../engine/jobs/queue';
+import type { Jobs } from '../../../engine/run/jobs/queue';
 import wgsl from './pass.wgsl?raw';
 import darkWgsl from './dark.wgsl?raw';
 import stampWgsl from './stamps.wgsl?raw';
-import { retire } from '../../../engine/gpu/memory/retired.gpu';
+import { retire } from '../../../engine/render/gpu/memory/retired.gpu';
 
 type Mark = 'stamp' | 'streak' | 'dark' | 'grain';
 interface People { buffer: GPUBuffer; count: number }

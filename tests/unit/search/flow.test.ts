@@ -4,7 +4,7 @@ import { assert, expect, it } from 'vitest';
 import { cameraFocalPx, defaultCamera } from '../../../src/core/camera/state';
 import { PRESETS } from '../../../src/makers/galaxy/presets/galaxies';
 import type { ProceduralGalaxyParams } from '../../../src/makers/galaxy/types';
-import { ensureParamDefaults, makeDefaultObs } from '../../../src/engine/camera/defaults';
+import { ensureParamDefaults, makeDefaultObs } from '../../../src/engine/render/camera/defaults';
 import { HOME, Universe, type Host } from '../../../src/session/universe';
 import { FAR_MPC, type SkySearch } from '../../../src/session/sky/search';
 import { openCatalogue } from '../../../src/universe/catalogue/index';

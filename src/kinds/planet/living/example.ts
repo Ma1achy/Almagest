@@ -1,5 +1,5 @@
 import { type WorldName, WORLDS, type Planet } from '../../../makers/worlds/living/record';
-import { type BodyScene, AU_M, livingSphere, SUN_RADIUS_M } from '../../../engine/worlds/scene';
+import { type BodyScene, AU_M, livingSphere, SUN_RADIUS_M } from '../../../engine/simulate/worlds/scene';
 import { galacticDirection, MILKY_WAY_KPC_PER_UNIT, SUN_POSITION } from '../../../makers/galaxy/catalogue/milky-way';
 import type { Vector3 } from '../../../core/light/sunlight';
 import { childFrame, PC_PER_KM } from '../../../core/camera/frames';

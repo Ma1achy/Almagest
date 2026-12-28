@@ -6,7 +6,7 @@
  * Gadotti 2011 (arXiv:1003.1719), image fits of 291 barred galaxies at z = .02 to .07, fig. 1: medians n = .72,
  * c = 2.7, ellipticity .63 (q = .37). k puts half of the light inside .41 of the half length: his half-light radii
  * peak near .6 disc scale lengths and the bar lengths have median 1.5 (figs. 1 and 2). The subtracted constant is
- * 5 % of the centre and takes the light to nothing at the end. The bar of engine/volume/shaders/stellar-field.wgsl
+ * 5 % of the centre and takes the light to nothing at the end. The bar of engine/render/volume/shaders/stellar-field.wgsl
  * holds the same numbers.
  */
 export const BAR_N = .72, BAR_C = 2.7, BAR_K = 2.904;

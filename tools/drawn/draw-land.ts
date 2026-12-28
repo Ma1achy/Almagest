@@ -1,6 +1,6 @@
-import { hatch, outline, type Point3, type Pen, type Skin } from '../../src/engine/drawn/marks/hatch';
-import { byHand } from '../../src/engine/drawn/hand';
-import { name, noise3, unit } from '../../src/engine/drawn/placement/chance';
+import { hatch, outline, type Point3, type Pen, type Skin } from '../../src/engine/render/drawn/marks/hatch';
+import { byHand } from '../../src/engine/render/drawn/hand';
+import { name, noise3, unit } from '../../src/engine/render/drawn/placement/chance';
 import { add, cross, dot, norm, smooth, clumpNormal, type Clump, type Tree, type V } from './solid';
 import { calm, clumpSkin, dryOf, finish, ridges, stick, type Setup } from './draw-solid';
 import type { LandScene } from './scenes';

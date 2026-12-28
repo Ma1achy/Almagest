@@ -13,7 +13,7 @@ import { decibels, loudestHz, middleHz, spectrumOf } from '../../makers/sound/wa
 import { SAMPLE_RATE_HZ } from '../../makers/sound/time';
 import { wavOf } from '../../makers/sound/wav';
 import type { Moment } from '../../universe/time/clock';
-import { AS_IT_LIES } from '../matter/surface/solid';
+import { AS_IT_LIES } from '../simulate/matter/surface/solid';
 import { emit, powerOf } from './emit';
 import type { SoundScene } from './room/faces';
 import { hear, solidsFor, soundNamed, type SoundFault } from './hear';

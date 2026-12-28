@@ -4,7 +4,7 @@ import {chromium,webkit,devices} from 'playwright';
 import { chipBrowser, openBrowser } from '../tools/soft-browser.mjs';
 
 async function probe() {
-  const {FilmPass,source:code}=await import('/src/engine/film/pass.gpu.ts');
+  const {FilmPass,source:code}=await import('/src/engine/render/film/pass.gpu.ts');
   const adapter=await navigator.gpu?.requestAdapter();
   if(!adapter || adapter.info?.isFallbackAdapter)throw Error('Hardware WebGPU required');
   const device=await adapter.requestDevice();

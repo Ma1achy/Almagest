@@ -1,9 +1,9 @@
 import { hash4 } from '../../src/makers/land/noise';
 import { world } from '../../src/makers/worlds/land/ground/relief';
 import { landRelief } from './land';
-import { gap } from '../../src/engine/solid/shapes';
-import { Space, TOO_LONG, type Body } from '../../src/engine/solid/space';
-import { add, along, len, mul, sub, unit, type Vector3 } from '../../src/engine/solid/vec';
+import { gap } from '../../src/engine/simulate/solid/geometry/shapes';
+import { Space, TOO_LONG, type Body } from '../../src/engine/simulate/solid/space';
+import { add, along, len, mul, sub, unit, type Vector3 } from '../../src/engine/simulate/solid/geometry/vec';
 import { compass, forest, moon, planet, village } from './worlds';
 
 export function chances(seed: number) { let n = 0; return () => hash4(n++, seed, 17, 91) / 4294967296; }

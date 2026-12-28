@@ -1,10 +1,10 @@
 import { valueOf } from '../../names/value';
 import { afterEach, expect, it, vi } from 'vitest';
 import { defaultCamera } from '../../../../src/core/camera/state';
-import type { BareAnswer, BareRequest } from '../../../../src/engine/frame/choice';
-import { DEBUG } from '../../../../src/engine/config/debug-overlay';
-import { FlatHost } from '../../../../src/engine/debug-picture/pass.gpu';
-import { FlatScene } from '../../../../src/engine/debug-picture/scene';
+import type { BareAnswer, BareRequest } from '../../../../src/engine/render/frame/choice';
+import { DEBUG } from '../../../../src/engine/run/config/debug-overlay';
+import { FlatHost } from '../../../../src/engine/render/debug-picture/pass.gpu';
+import { FlatScene } from '../../../../src/engine/render/debug-picture/scene';
 import { GLYPHS } from '../../../../src/core/drawing/dots';
 import { simulated } from '../../session/device';
 import { pageWorker } from '../../session/workers/worker';

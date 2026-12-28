@@ -1,4 +1,4 @@
-import { simulateFrames } from '../engine/gpu/frames';
+import { simulateFrames } from '../engine/render/gpu/frames';
 import { expect, it, vi } from 'vitest';
 import { workerFaults } from '../../../src/core/spawn';
 import { untilLoaded } from '../../../src/session/until-loaded';

@@ -17,11 +17,11 @@ import { alienWorld, planetOf } from '../../../../src/ui/search/alien-worlds';
 import { WILD, wild } from '../../../../src/makers/alien/wild-worlds/record.ts';
 import { planet } from '../../../../src/makers/alien/living-ground/sites.ts';
 import { PLACES } from '../../../../src/makers/alien/wild-worlds/places.ts';
-import { LEVELS, item, wordsOf } from '../../../../src/engine/things/laid-kind';
+import { LEVELS, item, wordsOf } from '../../../../src/engine/simulate/things/laid-kind';
 import { WORDS } from '../../../../src/makers/craft/laid/mesh';
 import { inFrame, standing } from '../../../../src/core/camera/stand';
 import { direction } from '../../../../src/core/math/cube';
-import { systemFrames } from '../../../../src/engine/worlds/scene';
+import { systemFrames } from '../../../../src/engine/simulate/worlds/scene';
 
 interface OldPlace { land: number[][]; n: number; at: number[]; eye: number[]; lamps?: number; fog?: number; lays?: number }
 interface OldTable { counts: number[]; faces: number[]; falls: number[][] }

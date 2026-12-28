@@ -1,12 +1,12 @@
 import { type FieldReply } from '../../search/field/reply';
-import type { Jobs, Plan } from '../../engine/jobs/queue';
+import type { Jobs, Plan } from '../../engine/run/jobs/queue';
 import type { FieldPage } from '../../search/field/page';
 import type { FieldRequest } from '../../search/field/service';
 import type { AskField } from './ask';
 
 export interface Want { slot: string; side: number; errorPx: number; request: FieldRequest }
 export interface Held { side: number; ticks: string; page: FieldPage }
-// source: one page under way and the next behind it, as each hand of the crew has (engine/jobs/crew.ts)
+// source: one page under way and the next behind it, as each hand of the crew has (engine/run/jobs/crew.ts)
 const AT_ONCE = 2;
 
 export class FieldQueue {

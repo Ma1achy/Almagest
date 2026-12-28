@@ -3,7 +3,7 @@ import { discMean } from '../../src/makers/galaxy/physics/gas/scene';
 import { PN_FLOATS } from '../../src/makers/galaxy/physics/planetary/population';
 import { findScenario } from '../../src/makers/galaxy/presets';
 import { generateProceduralSplats } from '../../src/makers/galaxy/presets/procedural/index';
-import { pnGalaxy } from '../../src/engine/volume/scene/pn-galaxy';
+import { pnGalaxy } from '../../src/engine/render/volume/scene/pn-galaxy';
 import { ShellKind } from '../../src/makers/galaxy/physics/remnant/population';
 import { mat3ToQuat } from '../../src/core/camera/state';
 

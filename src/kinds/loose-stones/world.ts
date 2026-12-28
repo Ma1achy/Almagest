@@ -1,15 +1,15 @@
-import { meshLevels } from '../../engine/surface/level/mesh';
-import { measure, worst } from '../../engine/surface/measure';
-import { worldKind } from '../../engine/things/kind';
+import { meshLevels } from '../../engine/simulate/surface/level/mesh';
+import { measure, worst } from '../../engine/simulate/surface/measure';
+import { worldKind } from '../../engine/run/things/kind';
 import type { Item, PieceGroup } from '../../makers/records/things';
 import type { Quat } from '../../core/matter/types';
 import type { MaterialRow, Vector3 } from '../../core/matter/types';
-import { worldFor } from '../../engine/fields/near';
-import { cellMiddle, inCell } from '../../engine/things/place';
+import { worldFor } from '../../engine/run/fields/near';
+import { cellMiddle, inCell } from '../../engine/run/things/place';
 import { onPlace } from '../../makers/worlds/site-place';
-import { facesOf, turnedRows } from '../../engine/solid/bodies';
+import { facesOf, turnedRows } from '../../engine/simulate/solid/geometry/bodies';
 import { inFrame, standing, turnTo } from '../../core/camera/stand';
-import { BLOCKS, BODIES, CELL, STONES, WIDTHS as ALL, chanceOf, covered, lattice, lying } from '../../engine/things/strewn';
+import { BLOCKS, BODIES, CELL, STONES, WIDTHS as ALL, chanceOf, covered, lattice, lying } from '../../engine/run/things/strewn';
 import { POINT_WORDS, REACH, SHAPES, cut, pointsOf } from './shape';
 
 export interface Patch { widthM: number; reachM: number; seenM: number; material: MaterialRow }

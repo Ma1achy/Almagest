@@ -1,4 +1,4 @@
-import { causesOfBody } from '../../../../src/engine/settlements';
+import { causesOfBody } from '../../../../src/engine/render/settlements';
 import { ALL_PEOPLE_BASES, deriveWorldPeople, type DevelopmentOptions, type PeopleBaseRecord, type WorldPeopleRecord } from '../../../../src/makers/settlements';
 import { ASTRONOMICAL_UNIT_M } from '../../../../src/makers/space-works';
 import { formSystem } from '../../../../src/universe/systems/make';

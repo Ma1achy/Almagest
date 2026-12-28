@@ -1,5 +1,5 @@
 import { succeeded } from '../../core/result';
-import { livingSphere, type BodyScene, systemFrames, AU_M, SUN_RADIUS_M } from '../../engine/worlds/scene';
+import { livingSphere, type BodyScene, systemFrames, AU_M, SUN_RADIUS_M } from '../../engine/simulate/worlds/scene';
 import type { Globe, GlobeName } from '../../makers/worlds/aurora';
 import { GLOBES } from './index';
 import type { Moment } from '../../universe/time/clock';
@@ -8,7 +8,7 @@ import type { Vector3 } from '../../core/light/sunlight';
 import { childFrame, PC_PER_KM, convertVector, convert } from '../../core/camera/frames';
 import { sceneFrame, flightFrames } from '../../universe/time/scene-frames';
 import { each } from '../../core/math/components';
-import { unit, cross } from '../../engine/worlds/light/eclipse';
+import { unit, cross } from '../../engine/simulate/worlds/light/eclipse';
 import { type CameraState, mat3ToQuat } from '../../core/camera/state';
 
 type Planet = Parameters<typeof livingSphere>[0];

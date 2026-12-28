@@ -1,4 +1,4 @@
-import type { EngineNews } from '../src/engine/gpu/state';
+import type { EngineNews } from '../src/engine/render/gpu/recovery/state';
 
 export async function loseDevice(canvas: HTMLCanvasElement) {
   const context = canvas.getContext('webgpu')!;

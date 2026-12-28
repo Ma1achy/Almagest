@@ -29,7 +29,7 @@
  {"rule":"twice","key":"small/sand.ts: skin also in small/cell.wgsl"},
  {"rule":"twice","key":"small/sand.ts: solid also in ground/sand.wgsl"},
  {"rule":"twice","key":"star/noise.ts: says: /** The level field of the low canopy, G: that of the region"},
- {"rule":"twice","key":"star/noise.ts: says: /** Twin of engine/study/shaders/star-noise.wgsl and of `sn_"},
+ {"rule":"twice","key":"star/noise.ts: says: /** Twin of engine/render/study/shaders/star-noise.wgsl and "},
  {"rule":"twice","key":"sun/light.ts: says: /** Twin of the shader's reading: ln of the light at a tempe"},
  {"rule":"twice","key":"view/z.ts: noise also in small/z.wgsl"},
  {"rule":"twice","key":"view/z.ts: smax also in small/z.wgsl"},

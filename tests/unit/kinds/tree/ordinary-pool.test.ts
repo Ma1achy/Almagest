@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { preparePool } from '../../../../tools/kinds/mesh-pool';
-import type { AnyKind } from '../../../../src/engine/things/kind';
+import type { AnyKind } from '../../../../src/engine/run/things/kind';
 import { tree } from '../../../../src/kinds/tree';
-import { STANDS } from '../../../../src/engine/life/tree/form';
+import { STANDS } from '../../../../src/engine/simulate/life/tree/form';
 import { redDeer, living, FORMS, type FormId } from '../../../../src/kinds/red-deer';
 import { laidBuilding, cottage } from '../../../../src/kinds/laid-building';
 import { spaceShip, marsSpin } from '../../../../src/kinds/space-ship';
@@ -11,7 +11,7 @@ import { looseStones } from '../../../../src/kinds/loose-stones';
 import { herb } from '../../../../src/kinds/herb';
 import { PLANT } from '../../../../src/makers/flora/herbs/records';
 import { SPECIES } from '../../../../src/makers/flora/species';
-import { meshKey } from '../../../../src/engine/surface/prebuilt';
+import { meshKey } from '../../../../src/engine/run/surface/prebuilt';
 
 const records: [AnyKind, object][] = [[laidBuilding, cottage(7)], [spaceShip, marsSpin()], [spaceStation, stationNow()], [looseStones, {}]];
 for (const species of Object.keys(SPECIES)) STANDS.forEach((_, stand) => records.push([tree, { form: { species, stand, g: 10 } }]));

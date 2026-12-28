@@ -1,7 +1,7 @@
-import { SUN_RADIUS_M, AU_M, type BodyScene, type Sphere } from '../../../engine/worlds/scene';
-import { SUN_K, type OldSkyOver } from '../../../engine/worlds/light/skies';
+import { SUN_RADIUS_M, AU_M, type BodyScene, type Sphere } from '../../../engine/simulate/worlds/scene';
+import { SUN_K, type OldSkyOver } from '../../../engine/render/worlds/light/skies';
 import { landScene, LAND_VIEWS } from './views';
-import { unit, dot, cross } from '../../../engine/worlds/light/eclipse';
+import { unit, dot, cross } from '../../../engine/simulate/worlds/light/eclipse';
 import type { Vector3 } from '../../../core/light/sunlight';
 
 // source: cloud/many-suns, tools/objects/one-world/world/shots

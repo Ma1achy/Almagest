@@ -5,11 +5,11 @@ import { keptOf } from '../../../../../src/makers/ground/kept';
 import { texelM } from '../../../../../src/core/math/cube';
 import { makePage } from '../../../../../src/kinds/planet/land/page/index';
 import { world } from '../../../../../src/makers/worlds/land/ground/relief';
-import { livingSphere } from '../../../../../src/engine/worlds/scene';
+import { livingSphere } from '../../../../../src/engine/simulate/worlds/scene';
 import { WORLDS } from '../../../../../src/makers/worlds/living/record';
 import { herb } from '../../../../../src/kinds/herb/world';
 import { tree } from '../../../../../src/kinds/tree/world';
-import { treeAt } from '../../../../../src/engine/life/tree/record';
+import { treeAt } from '../../../../../src/engine/simulate/life/tree/record';
 
 it('is small in a dense wood and whole on open land', () => {
   const of = (id: 'l-taiga' | 'p-rainforest' | 'l-meadow') => { const p = livingPlace(id), all: number[] = []; for (let x = -20; x <= 20; x += 2) for (let y = -20; y <= 20; y += 2) all.push(p.open!(x, y)); return all; };

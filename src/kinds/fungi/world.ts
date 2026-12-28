@@ -1,6 +1,6 @@
-import { worldKind } from '../../engine/things/kind';
+import { worldKind } from '../../engine/run/things/kind';
 import type { Item, PieceGroup } from '../../makers/records/things';
-import { madeCell } from '../../engine/things/made-land';
+import { madeCell } from '../../engine/run/things/made-land';
 import type { Vector3 } from '../../core/matter/types';
 import { FUNGI_IDS, FUNGI_MAKER, type FungiCopy, type FungiId, type FungiPart, fungiMesh, fungiThings } from '../../makers/flora/fungi';
 

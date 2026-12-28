@@ -3,7 +3,7 @@ import views from '../../makers/made/views.json';
 import { PC_PER_KM, childFrame } from '../../core/camera/frames';
 import { inFrame, standing } from '../../core/camera/stand';
 import type { Quat } from '../../core/matter/types';
-import { AU_M, SUN_RADIUS_M, type BodyScene, type Sphere } from '../../engine/worlds/scene';
+import { AU_M, SUN_RADIUS_M, type BodyScene, type Sphere } from '../../engine/simulate/worlds/scene';
 import type { LaidRecord } from '../../makers/records/things';
 import type { Vector3 } from '../../core/light/sunlight';
 import { WORLDS, airOf } from '../../makers/worlds/living/record';

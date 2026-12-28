@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { findScenario } from '../../../../engine/views/measured';
+import { findScenario } from '../../../../engine/render/views/measured';
 import { generateProceduralSplats } from '../../../../../../src/makers/galaxy/presets/procedural/index';
-import { PRESETS } from '../../../../engine/views/measured';
+import { PRESETS } from '../../../../engine/render/views/measured';
 import { evalYoungMidplaneZ } from '../../../../../../src/makers/galaxy/subsystems/disc/warp';
 import { verticalAt } from '../../../../../../src/makers/galaxy/physics/gas/flow/vertical';
 import { gasMaps } from '../dust/gas/maps';

@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { SCENES } from '../../../src/kinds/scenes';
-import { newFields } from '../../../src/engine/fields/stubs';
-import { cellKey, type AnyKind, type Cell, type PlaceContext, type SettingsSpec } from '../../../src/engine/things/kind';
-import { cellLevel } from '../../../src/engine/things/place';
+import { newFields } from '../../../src/engine/run/fields/stubs';
+import { cellKey, type AnyKind, type Cell, type PlaceContext, type SettingsSpec } from '../../../src/engine/run/things/kind';
+import { cellLevel } from '../../../src/engine/run/things/place';
 import { randF32 } from '../../../src/core/random/rng';
 
 const plain = (x: unknown) => JSON.stringify(x, (_, v) => typeof v === 'bigint' ? String(v) : v);

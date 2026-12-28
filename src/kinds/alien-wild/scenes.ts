@@ -1,5 +1,5 @@
-import { onSite, type KindScene } from '../../engine/things/scene';
-import { type Thing, item } from '../../engine/things/laid-kind';
+import { onSite, type KindScene } from '../../engine/run/things/scene';
+import { type Thing, item } from '../../engine/simulate/things/laid-kind';
 import type { Copy } from '../../makers/craft/laid/shapes';
 import type { Home } from '../../makers/alien/life-core/genome.ts';
 import { landFrom } from '../../makers/alien/wild/claim';

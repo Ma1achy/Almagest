@@ -1,8 +1,8 @@
 import { faceOf } from '../../core/math/cube';
 import type { Vector3 } from '../../core/light/sunlight';
-import type { CauseChain, CauseStep } from '../../engine/frame/choice';
-import { worldFor } from '../../engine/fields/near';
-import { sunOver, tide } from '../../engine/worlds/grown';
+import type { CauseChain, CauseStep } from '../../engine/render/frame/choice';
+import { worldFor } from '../../engine/run/fields/near';
+import { sunOver, tide } from '../../engine/simulate/worlds/grown';
 import { surfaceOf } from '../star-systems/scene';
 import { DEFAULT_DEPTH_BAR, gasAt } from '../../kinds/planet/giants/profile';
 import { plateMotionMmYr, plateNode } from '../../makers/worlds/living/crust';

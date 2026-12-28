@@ -1,7 +1,7 @@
-import { LIGHT_ERROR } from '../../src/engine/level/choose';
-import type { AnyKind } from '../../src/engine/things/kind';
+import { LIGHT_ERROR } from '../../src/engine/run/level/choose';
+import type { AnyKind } from '../../src/engine/run/things/kind';
 import type { Item } from '../../src/makers/records/things';
-import type { KindScene } from '../../src/engine/things/scene';
+import type { KindScene } from '../../src/engine/run/things/scene';
 import { turnTo } from '../../src/core/camera/stand';
 import { mul } from './site';
 

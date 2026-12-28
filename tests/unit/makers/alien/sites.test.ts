@@ -12,7 +12,7 @@ import { gasScaleM } from '../../../../src/core/matter/gas-scale';
 import { direction, faceOf, texelM } from '../../../../src/core/math/cube';
 import { groundHeight, world, type Land } from '../../../../src/makers/worlds/land/ground/relief';
 import type { Vector3 } from '../../../../src/core/light/sunlight';
-import type { Sphere } from '../../../../src/engine/worlds/scene';
+import type { Sphere } from '../../../../src/engine/simulate/worlds/scene';
 
 type Site = [face: number, u: number, v: number, level: number];
 const FILE = new URL('../../../../src/makers/ground/kept.json', import.meta.url), ask = process.env.ALIEN_SITES, all = (): Record<string, { at: [number, number, number]; level: number }> => JSON.parse(readFileSync(FILE, 'utf8')), kept = (): Record<string, Site> => { const o = all(); return Object.fromEntries(IDS.filter(id => o[id]).map(id => [id, [...o[id]!.at, o[id]!.level]])); }, short = (x: number, n: number) => Math.round(x * n) / n;

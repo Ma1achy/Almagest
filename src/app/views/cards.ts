@@ -1,6 +1,6 @@
 import { succeeded, type Result } from '../../core/result';
-import { requestedView, type UnknownView } from '../../engine/views/view-choice';
-import { views, type View } from '../../engine/views/debug/views';
+import { requestedView, type UnknownView } from '../../engine/render/views/view-choice';
+import { views, type View } from '../../engine/render/views/debug/views';
 import type { ViewCard } from '../../session/plug/contract';
 
 export const drawsOnBare = (v: View) => !v.onBare?.waits;

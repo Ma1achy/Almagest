@@ -1,5 +1,5 @@
 import { broken, succeeded } from '../../core/result';
-import { compiled, computePipeline } from '../../engine/gpu/pipelines.gpu';
+import { compiled, computePipeline } from '../../engine/render/gpu/pipelines.gpu';
 import { BLOCK, MEAN, PHASE, SUN, type AirData, type PageData, type Vector3, cross, dot, eastNorth, lin } from './data';
 import { type Camera, type Settings, type Sources } from './settings';
 

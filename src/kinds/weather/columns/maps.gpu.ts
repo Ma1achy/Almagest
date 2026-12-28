@@ -1,5 +1,5 @@
 import { succeeded } from '../../../core/result';
-import { compiled, computePipeline } from '../../../engine/gpu/pipelines.gpu';
+import { compiled, computePipeline } from '../../../engine/render/gpu/pipelines.gpu';
 import { spanCount, type SheetAt } from '../march/sky';
 import { COLUMN, FINE, pageWords, TILE } from './pages';
 import { INNER, RIM, ACROSS, type Source, windowOf, reaches, mapCodes } from './windows';

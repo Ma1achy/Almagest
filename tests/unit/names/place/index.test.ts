@@ -1,10 +1,10 @@
 import { valueOf } from '../value';
 import { describe, expect, it } from 'vitest';
 import { cameraEye, cameraFocalPx, cameraRotationMatrix, type CameraState } from '../../../../src/core/camera/state';
-import { decodeStateFromHash, encodeStateToHash } from '../../../../src/engine/frame/export';
+import { decodeStateFromHash, encodeStateToHash } from '../../../../src/engine/render/frame/export';
 import { ALL_SCENARIOS } from '../../../../src/makers/galaxy/presets/index';
 import type { PersistentGalaxyState } from '../../../../src/makers/galaxy/obs';
-import { scenarioState } from '../../engine/config/scenario-state';
+import { scenarioState } from '../../engine/run/config/scenario-state';
 import type { SavedSystem } from '../../../../src/session/star-systems/system';
 import { BORN } from '../../../../src/universe/systems/stars/remnant';
 import { starPlace, starSeed } from '../../../../src/universe/address/index';

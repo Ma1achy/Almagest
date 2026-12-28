@@ -1,5 +1,5 @@
-import { kinds, type Draw } from '../../engine/debug-picture/draws';
-import code from '../../engine/debug-picture/pass.wgsl?raw';
+import { kinds, type Draw } from '../../engine/render/debug-picture/draws';
+import code from '../../engine/render/debug-picture/pass.wgsl?raw';
 import type { BareSession } from '../../session/index';
 import { WgslReflect } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { lateness, settledOrFail, turnOf, type Waits } from './settled';

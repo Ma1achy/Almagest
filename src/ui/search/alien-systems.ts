@@ -1,6 +1,6 @@
 import { type Loading } from '../../core/held-file';
 import type { CameraState } from '../../core/camera/state';
-import type { BodyScene } from '../../engine/worlds/scene';
+import type { BodyScene } from '../../engine/simulate/worlds/scene';
 import { readPlace } from '../../makers/alien/studio-life/place.ts';
 import { ANIMAL_PLACES, FOLK_PLACES, PEOPLE_PLACES, TOOL_PLACES, folkOf, type PeoplePlace, type AlienId, type AlienView, LIFE, OF_HOLM, STUDIO, alienSoon } from '../../makers/alien/places';
 import studio from '../../makers/alien/places/studio.json';

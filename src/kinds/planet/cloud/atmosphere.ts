@@ -5,7 +5,7 @@ import common from '../shaders/common.wgsl?raw';
 import airCommon from '../shaders/air-common.wgsl?raw';
 import cloudBlend from '../shaders/cloud-blend.wgsl?raw';
 import cloudCommon from '../shaders/cloud-common.wgsl?raw';
-import { resolveWgslModule } from '../../../engine/gpu/wgsl-modules';
+import { resolveWgslModule } from '../../../engine/render/gpu/wgsl-modules';
 import { CHEAP, DEFAULT, type Settings, type Sources } from '../settings';
 import { MEAN, PHASE, SUN, airless, half, type AirData } from '../data';
 import { DEPTH, DEPTHS, LATER, LATERS, SKIES, SKY, grains, ANGLES } from '../../../makers/worlds/air';

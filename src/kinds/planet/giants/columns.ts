@@ -1,5 +1,5 @@
 // source: cloud/ringed-giants columns.py, globe.py (light)
-import { LAM } from '../../../engine/light/visible-bands';
+import { LAM } from '../../../engine/simulate/light/visible-bands';
 
 export const PHASES = [0, 6, 16, 30, 48, 66, 84, 102, 120, 135, 150, 162, 171, 177, 180] as const, ACROSS = 80, DOWN = 32, PLACES = ACROSS * DOWN;
 interface Part { rank: number; depths: number; dyes: number; at: number; left: number[]; right: number[] }

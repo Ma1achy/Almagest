@@ -4,7 +4,7 @@ import { mat3ToQuat } from '../../core/camera/state';
 import { PC_PER_KM, childFrame, convert, convertVector } from '../../core/camera/frames';
 import type { Vector3 } from '../../core/light/sunlight';
 import type { Gases, Planet } from '../../makers/worlds/living/record';
-import { livingSphere, AU_M, SUN_RADIUS_M, systemFrames, type BodyScene, type Sphere } from '../../engine/worlds/scene';
+import { livingSphere, AU_M, SUN_RADIUS_M, systemFrames, type BodyScene, type Sphere } from '../../engine/simulate/worlds/scene';
 import { MILKY_WAY_KPC_PER_UNIT, SUN_POSITION, galacticDirection } from '../../makers/galaxy/catalogue/milky-way';
 import { flightFrames, sceneFrame } from '../../universe/time/scene-frames';
 import type { Moment } from '../../universe/time/clock';

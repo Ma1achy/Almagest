@@ -10,7 +10,7 @@ import {
   evaluateDetectorElectronsAndSnr,
   makeDefaultAutoExposureConfig,
   resolveCameraPresetForState,
-} from '../../../../../src/engine/camera/optics';
+} from '../../../../../src/engine/render/camera/optics';
 import { SURVEY_PRESETS } from '../../../../../src/makers/galaxy/spectrum/spectra';
 
 export function checkOptics() {

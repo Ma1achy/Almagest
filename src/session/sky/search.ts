@@ -1,5 +1,5 @@
 import { mark } from '../../core/start';
-import type { Shelf } from '../../engine/memory/shelf';
+import type { Shelf } from '../../engine/run/memory/shelf';
 import { covers, Found, goalDepth, LEAST_DEPTH, stillDeep, type Look } from '../../universe/catalogue/found';
 import type { FirstSky } from '../../universe/sky/opening';
 import type { Cone, FarEntries, Place, Vec3 } from '../../universe/interface';

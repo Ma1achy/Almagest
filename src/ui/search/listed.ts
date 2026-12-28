@@ -8,7 +8,7 @@ import { LISTED, stageId } from '../../session/worlds/made-stage';
 import { WORK_LIST, workId } from '../../session/worlds/works-stage';
 import { PICTURES } from '../../makers/made/pictures';
 import { ALL_SCENARIOS } from '../../makers/galaxy/presets/index';
-import { NEBULAE, REGIONS } from '../../engine/study/scenes';
+import { NEBULAE, REGIONS } from '../../engine/render/study/scenes';
 import { GALAXY_TO_ATOM, SMALL_SCENES } from '../../kinds/small/view/scene-list';
 import { NAMED } from './by-name';
 import { JETS, PLACES } from '../place/index';

@@ -1,17 +1,17 @@
 import { heard, noteFault } from '../../../core/spawn';
 // source: cloud/compact-look-4 compact-look/web.py (nova_shell)
-import type { Jobs } from '../../../engine/jobs/queue';
+import type { Jobs } from '../../../engine/run/jobs/queue';
 import curvesWgsl from './curves.wgsl?raw';
 import keepWgsl from './threads/keep.wgsl?raw';
 import threadsWgsl from './threads/pass.wgsl?raw';
-import { compiled, computePipeline, renderPipeline } from '../../../engine/gpu/pipelines.gpu';
-import { retire } from '../../../engine/gpu/memory/retired.gpu';
+import { compiled, computePipeline, renderPipeline } from '../../../engine/render/gpu/pipelines.gpu';
+import { retire } from '../../../engine/render/gpu/memory/retired.gpu';
 import type { Bands } from '../../../core/light/bands';
-import type { BodyFrame } from '../../../engine/worlds/frame';
+import type { BodyFrame } from '../../../engine/simulate/worlds/frame';
 import type { Vector3 } from '../../../core/light/sunlight';
 import { lineShare, NEBULA_RED, OXYGEN } from '../../../core/light/lines';
-import type { PartLayer } from '../../../engine/worlds/trace-part.gpu';
-import type { BodyScene } from '../../../engine/worlds/scene';
+import type { PartLayer } from '../../../engine/render/worlds/trace-part.gpu';
+import type { BodyScene } from '../../../engine/simulate/worlds/scene';
 import { ALONG, shellJobs, SIX, type ShellMade } from './shell-points';
 import { PIECES_A_PASS, ThreadRows } from './threads/rows';
 import { shellRadius } from '../../../universe/systems/stars/nova';

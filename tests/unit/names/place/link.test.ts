@@ -1,11 +1,11 @@
 import { valueOf } from '../value';
 import { expect, it } from 'vitest';
-import { encodeStateToHash } from '../../../../src/engine/frame/export';
+import { encodeStateToHash } from '../../../../src/engine/render/frame/export';
 import { fromSaved, placeHash, readHash, toText } from '../../../../src/names/place/index';
 import { linkBytes } from '../../../../src/names/place/link';
 import { readSystem } from '../../../../src/session/star-systems/system';
 import { PLACES } from '../../../../src/ui/place/index';
-import { scenarioState } from '../../engine/config/scenario-state';
+import { scenarioState } from '../../engine/run/config/scenario-state';
 
 it('refuses references outside a link, truncated runs and excessive expansion', () => {
   for (const data of [[128, 0, 0], [128, 255, 255], [127], [255, 0, 1], [254, 1], Array(20).fill([255, 0, 1, 255, 255]).flat()]) {

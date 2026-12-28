@@ -6,7 +6,7 @@ import { direction, faceOf } from '../../core/math/cube';
 import type { Vector3 } from '../../core/light/sunlight';
 import { airOf, rayleigh, type Planet } from '../../makers/worlds/living/record';
 import { gasScaleM } from '../../core/matter/gas-scale';
-import { livingSphere, AU_M, SUN_RADIUS_M, systemFrames, type BodyScene, type Sphere } from '../../engine/worlds/scene';
+import { livingSphere, AU_M, SUN_RADIUS_M, systemFrames, type BodyScene, type Sphere } from '../../engine/simulate/worlds/scene';
 import { flightFrames, sceneFrame } from '../../universe/time/scene-frames';
 import { spotOf } from '../../makers/ground/kept';
 import { inFrame, standing } from '../../core/camera/stand';

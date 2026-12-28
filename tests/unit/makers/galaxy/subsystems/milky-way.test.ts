@@ -11,7 +11,7 @@ import { evalSpiralResponse } from '../../../../../src/makers/galaxy/subsystems/
 import { f16BitsToF32, generateProceduralSplats } from '../../../../../src/makers/galaxy/presets/procedural/index';
 import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, VolumeKind, Word, metaArchetype } from '../../../../../src/makers/galaxy/types';
 import sed from '../../../../../src/generated/default_sed_v2.json';
-import { scenarioState } from '../../../engine/config/scenario-state';
+import { scenarioState } from '../../../engine/run/config/scenario-state';
 
 const mw = findScenario('milky_way');
 const p = withGenerator(mw.params, 'measured');

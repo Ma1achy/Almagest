@@ -2,9 +2,9 @@ import { defaultParams, generateProceduralSplats, PRESETS } from '../../src/make
 import { barTipRadius, evalSpiralKinematics, evalSpiralPotentialResponse, evalYoungMidplaneZ, spiralArmAngleAtR } from '../../src/makers/galaxy/subsystems/galaxy-field';
 import { youngGroups } from '../../src/makers/galaxy/physics/stars/young';
 import { Word, metaArchetype, metaComponent } from '../../src/makers/galaxy/types';
-import { name, unit } from '../../src/engine/drawn/placement/chance';
-import { points, type Anchors, type Points } from '../../src/engine/drawn/placement/anchors';
-import { evenOrder, reachOf, wovenOrder } from '../../src/engine/drawn/placement/order';
+import { name, unit } from '../../src/engine/render/drawn/placement/chance';
+import { points, type Anchors, type Points } from '../../src/engine/render/drawn/placement/anchors';
+import { evenOrder, reachOf, wovenOrder } from '../../src/engine/render/drawn/placement/order';
 
 export interface Eye { incl: number; az: number; dist: number; focal: number; w: number; h: number; look?: [number, number, number]; roll?: number }
 export const project = (e: Eye, x: number, y: number, z: number): [number, number, number, number] => {

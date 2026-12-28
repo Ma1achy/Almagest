@@ -2,22 +2,22 @@ import { broken } from '../../../core/result';
 import type { FeedingLook } from '../../../universe/systems/stars/feeding-look';
 // source: cloud/compact-look-4 compact-look/feed2.py, scenes3.py
 import { Table } from '../../../core/memory/table';
-import type { Jobs, JobSource } from '../../../engine/jobs/queue';
-import noiseWgsl from '../../../engine/study/shaders/star-noise.wgsl?raw';
+import type { Jobs, JobSource } from '../../../engine/run/jobs/queue';
+import noiseWgsl from '../../../engine/render/study/shaders/star-noise.wgsl?raw';
 import feedingWgsl from './index.wgsl?raw';
 import fedStarWgsl from './fed-star.wgsl?raw';
 import { draw } from '../../../core/chain';
 import { phase, rate, seconds, type Moment } from '../../../universe/time/clock';
 import type { Vector3 } from '../../../universe/systems/orbits/roche';
 import type { Bands } from '../../../core/light/bands';
-import type { BodyFrame } from '../../../engine/worlds/frame';
+import type { BodyFrame } from '../../../engine/simulate/worlds/frame';
 import { FLOW_TEXELS, makeFlow, SPAN, FLOW, type FlowAsk, type FlowMade } from './flow';
 import { makeStar, type StarAsk, type StarMaps } from './star';
 import { HYDROGEN, lineShare } from '../../../core/light/lines';
 import { glowRows } from '../neutron/index';
-import type { PartLayer, TracePart } from '../../../engine/worlds/trace-part.gpu';
-import type { BodyScene } from '../../../engine/worlds/scene';
-import { LAYER_TEXELS, layers, type TableRoom } from '../../../engine/worlds/layers';
+import type { PartLayer, TracePart } from '../../../engine/render/worlds/trace-part.gpu';
+import type { BodyScene } from '../../../engine/simulate/worlds/scene';
+import { LAYER_TEXELS, layers, type TableRoom } from '../../../engine/render/worlds/layers';
 import { HEATS, WAY, type Pair, innerLight, TAU, pairOf } from './pair';
 export const FEED_OFFSETS = { rows: 0, light: 1, near: 2, warm: 5, skin: 9, flow: 58, all: 58 + Math.ceil(FLOW_TEXELS / LAYER_TEXELS) } as const;
 export const FeedingRows = new Table('FEEDING', {

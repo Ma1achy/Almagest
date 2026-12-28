@@ -151,11 +151,11 @@ it('requires a worker constructor to be used and follows URLs held in a variable
 });
 
 it('finds both stages of the bare pipelines and the field survey used by the sky tools', () => {
-  const shader = 'src/engine/debug-picture/pass.wgsl', survey = 'src/universe/address/field-survey.ts';
+  const shader = 'src/engine/render/debug-picture/pass.wgsl', survey = 'src/universe/address/field-survey.ts';
   const tools = ['tools/universe/first-sky.ts'];
-  const files = [shader, 'src/engine/debug-picture/pass.gpu.ts', 'src/engine/debug-picture/draws.ts', survey, ...tools];
+  const files = [shader, 'src/engine/render/debug-picture/pass.gpu.ts', 'src/engine/render/debug-picture/draws.ts', survey, ...tools];
   const rows = run({
-    'src/main.ts': "import './engine/debug-picture/pass.gpu';",
+    'src/main.ts': "import './engine/render/debug-picture/pass.gpu';",
     ...Object.fromEntries(files.map(file => [file, readFileSync(file, 'utf8')])),
   });
   const stages = rows.filter(row => row.file === shader && row.kind === 'function' && /Vertex$|Pixel$/.test(row.name!));

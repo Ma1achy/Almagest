@@ -1,7 +1,7 @@
-import { drawnKind, wgslName, type AnyKind } from '../engine/things/kind';
+import { drawnKind, wgslName, type AnyKind } from '../engine/run/things/kind';
 import { OLD_MAT } from '../makers/craft/laid/dress/pass';
-import { oldWgsl } from '../makers/craft/laid/dress/text';
-import wgsl from '../makers/craft/laid/draw.wgsl?raw';
+import { oldWgsl } from '../engine/render/matter/dress/text';
+import wgsl from '../engine/render/matter/dress/draw.wgsl?raw';
 
 const STANDS = 'fn KIND_gone(it: Head, p: vec3f) -> vec3f { return p; }\nfn KIND_faced(it: Head, n: vec3f) -> vec3f { return n; }', MOVES = 'fn KIND_gone(it: Head, p: vec3f) -> vec3f { return jointed(joint(it, 0u), p); }\nfn KIND_faced(it: Head, n: vec3f) -> vec3f { return turned(n, joint(it, 0u).turn); }';
 export function drawnLaid<K extends AnyKind & { laid: { skied: boolean; moving: boolean; heat: boolean } }>(world: K) {

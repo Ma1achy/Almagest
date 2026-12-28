@@ -1,5 +1,5 @@
 import { draw } from '../../../core/chain';
-import type { Vector3 } from '../../solid/vec';
+import type { Vector3 } from '../../simulate/solid/geometry/vec';
 
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 // source: Hannay & Nye 2004 Fibonacci lattice on S^2 with seeded SO(3) rotation from core/chain.ts.

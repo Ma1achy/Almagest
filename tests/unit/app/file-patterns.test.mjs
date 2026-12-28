@@ -15,8 +15,8 @@ it('reads patterns as Vite does', () => {
   expect(people.every(file => existsSync(join(src, 'makers/space-works', file)))).toBe(true);
 });
 it('writes each pattern as its files, at once or late', () => {
-  const at = join(src, 'engine/film/halation.ts');
-  expect(withFiles("const a = import.meta.glob<X>('../../../data/halation/*.json', { import: 'default' });", at)).toMatch(/^const a = \(\{ "\.\.\/\.\.\/\.\.\/data\/halation\/.+\.json": async \(\) => JSON\.parse\(readTable\(/);
+  const at = join(src, 'engine/render/film/halation.ts');
+  expect(withFiles("const a = import.meta.glob<X>('../../../../data/halation/*.json', { import: 'default' });", at)).toMatch(/^const a = \(\{ "\.\.\/\.\.\/\.\.\/\.\.\/data\/halation\/.+\.json": async \(\) => JSON\.parse\(readTable\(/);
   expect(withFiles("const a = import.meta.glob('./halation.t*', { eager: true, import: 'x' });", at)).toBe('import * as file0 from "./halation.ts";const a = ({ "./halation.ts": file0["x"] });');
 });
 it('gives the twin the designs themselves, not the film\'s tables', async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { STUFF_INDEX } from '../../../../src/makers/craft/stuff';
-import { onSite } from '../../../../src/engine/things/scene';
+import { onSite } from '../../../../src/engine/run/things/scene';
 import { MESHES, areas, build } from '../../../../src/kinds/space-station/form';
 import { spaceStation, stationItem, stationNow, stationOf } from '../../../../src/kinds/space-station/index';
 import { area, held, sizes } from '../../makers/craft/measure';

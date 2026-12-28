@@ -1,8 +1,8 @@
-import { Cells, coverOf, grown } from '../../src/engine/drawn/marks/tone';
-import { fbm3, name, noise3, unit } from '../../src/engine/drawn/placement/chance';
-import { wovenOrder } from '../../src/engine/drawn/placement/order';
-import { outline } from '../../src/engine/drawn/marks/hatch';
-import { levels } from '../../src/engine/drawn/placement/levels';
+import { Cells, coverOf, grown } from '../../src/engine/render/drawn/marks/tone';
+import { fbm3, name, noise3, unit } from '../../src/engine/render/drawn/placement/chance';
+import { wovenOrder } from '../../src/engine/render/drawn/placement/order';
+import { outline } from '../../src/engine/render/drawn/marks/hatch';
+import { levels } from '../../src/engine/render/drawn/placement/levels';
 import { add, dot, len, mul, smooth, type Eye3, type Look, type V } from './solid';
 import { calm, type Setup } from './draw-solid';
 

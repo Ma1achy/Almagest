@@ -1,4 +1,4 @@
-export type Rule = 'layer' | 'place' | 'kinds' | 'chance' | 'exact' | 'clock' | 'storage' | 'bare' | 'world' | 'stage' | 'frame' | 'short' | 'timer' | 'unchecked'
+export type Rule = 'layer' | 'engine-layer' | 'place' | 'kinds' | 'chance' | 'exact' | 'clock' | 'storage' | 'bare' | 'world' | 'stage' | 'frame' | 'short' | 'timer' | 'unchecked'
   | 'suffix' | 'gpu' | 'gpu-idle' | 'worker' | 'worker-idle' | 'worker-import' | 'worker-window' | 'gen' | 'gen-tool' | 'dev' | 'twin' | 'twin-idle' | 'twice' | 'hot' | 'hot-import'
   | 'plug' | 'plug-form' | 'swallow' | 'log-only' | 'throws' | 'result-type' | 'result-unread' | 'unwrap' | 'rust-swallow'
   | 'switch' | 'private-path' | 'private-address' | 'credential' | 'launch' | 'by-name' | 'stopwatch';

@@ -1,9 +1,9 @@
 import { noteFault } from '../../core/spawn';
 import { fetchBytes } from '../../core/held-file';
 // source: cloud/planet-discs-3
-import { workerCrew } from '../../engine/jobs/crew';
-import type { Crew } from '../../engine/jobs/queue';
-import { retire } from '../../engine/gpu/memory/retired.gpu';
+import { workerCrew } from '../../engine/run/jobs/crew';
+import type { Crew } from '../../engine/run/jobs/queue';
+import { retire } from '../../engine/render/gpu/memory/retired.gpu';
 import { coarseNumbers, readFlow, sceneNumbers, SEED, THREADS } from './core';
 import { toHalf } from './belts/jet';
 import { BIRTH_JOBS, type RowAsk } from './jobs';

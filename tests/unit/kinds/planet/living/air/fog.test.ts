@@ -6,8 +6,8 @@ import { LandUnder } from '../../../../../../src/kinds/planet/living/ground/unde
 import { WORLDS } from '../../../../../../src/makers/worlds/living/record';
 import { faceOf } from '../../../../../../src/core/math/cube';
 import { livingScene } from '../../../../../../src/kinds/planet/living/example';
-import { systemFrames } from '../../../../../../src/engine/worlds/scene';
-import { dayOf } from '../../../../../../src/engine/worlds/frame';
+import { systemFrames } from '../../../../../../src/engine/simulate/worlds/scene';
+import { dayOf } from '../../../../../../src/engine/simulate/worlds/frame';
 import { convertVector } from '../../../../../../src/core/camera/frames';
 import { add, cross, scale, unit } from '../../../../../../src/makers/land/noise';
 import { steps } from '../../../../../../src/universe/time/clock';

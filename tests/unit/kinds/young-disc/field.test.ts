@@ -5,7 +5,7 @@ import { FieldTables } from '../../../../src/kinds/young-disc/belts/field.gpu';
 import { fieldNumbers, fieldRows, heatNumbers, planOf, type Plan } from '../../../../src/kinds/young-disc/belts/rows';
 import { FIELDS, type FieldKind } from '../../../../src/universe/systems/discs/field';
 import { BIRTH_JOBS, tell } from '../../../../src/kinds/young-disc/jobs/index';
-import type { Crew } from '../../../../src/engine/jobs/queue';
+import type { Crew } from '../../../../src/engine/run/jobs/queue';
 import wgsl from '../../../../src/kinds/young-disc/belts/field.wgsl?raw';
 import OLD from '../../../fixtures/birth-field.json';
 import { able, runNative } from '../../makers/made/core/native';

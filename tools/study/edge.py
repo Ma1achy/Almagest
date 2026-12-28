@@ -1,5 +1,5 @@
 """The lit edge of a cloud as the engine reads it: python3 tools/study/edge.py WORKDIR
-Writes the tables of tools/objects/molecules/scene.py (gas light by the exact solvers) to src/engine/study/edge/map.json, with the levels of the old
+Writes the tables of tools/objects/molecules/scene.py (gas light by the exact solvers) to src/engine/render/study/edge/map.json, with the levels of the old
 pictures and a small case for the test (64 pixels, 2 planes: every light in twelve places). Needs numba; about a minute."""
 import base64, json, os, sys
 import numpy as np
@@ -16,4 +16,4 @@ level = [np.percentile(I[..., b], 98 if n == "jwst.miri.f770w" else 97.5) for b,
 q = S.run(64, 2); at = [(j, i) for j in (4, 14, 24, 33) for i in (9, 30, 52)]
 json.dump(dict(bands=S.LINE_BANDS, um=G(um), kext=G(S.KEXT), star=G(star), albedo=G(alb), left=G(S.SRC.left), rows=grid(S.AX.rows), u=grid(S.AX.u), v=grid(S.AX.v), gt=[grid(g) for g in S.GT], ht=[grid(g) for g in S.HT],
   neb=pack(t["neb"], "sqrt"), co=pack(t["co"], "sqrt"), hco=pack(t["hco"], "sqrt"), hot=pack(t["hot"], "log"), casc=pack(t["casc"], "sqrt"), du=G(S.DU), db=G(np.log(S.DB + 1e-60)), dust=[bool(S.DB[0, :, b].any()) for b in range(len(S.LINE_BANDS))], level=G(level),
-  test=dict(at=at, lines=G([q["I"][False][p] for p in at]), radio=G([q["R"][False][p] for p in at]), av=G([q["Av"][p] for p in at]))), open(os.path.join(here, "../../src/engine/study/edge/map.json"), "w"), separators=(",", ":"))
+  test=dict(at=at, lines=G([q["I"][False][p] for p in at]), radio=G([q["R"][False][p] for p in at]), av=G([q["Av"][p] for p in at]))), open(os.path.join(here, "../../src/engine/render/study/edge/map.json"), "w"), separators=(",", ":"))

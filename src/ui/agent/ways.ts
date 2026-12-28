@@ -1,6 +1,6 @@
 import { failed, succeeded, type Result } from '../../core/result';
-import { inspectWays, type WayPlace } from '../../engine/ways/inspect';
-import { sourceOfWorld } from '../../engine/ways/world-source';
+import { inspectWays, type WayPlace } from '../../engine/simulate/ways/inspect';
+import { sourceOfWorld } from '../../engine/simulate/ways/world-source';
 import { designs } from '../../makers/records/design/designs';
 import { moverOf } from '../../makers/records/families/mover';
 import { sayFault } from '../../makers/records/faults';

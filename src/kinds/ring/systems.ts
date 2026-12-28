@@ -1,7 +1,7 @@
 // source: cloud/ringed-giants ringmodel.py (PDS/Cassini tables)
 import { Dice } from '../../core/random/dice';
 import { interp } from '../../core/math/table';
-import { LAM } from '../../engine/light/visible-bands';
+import { LAM } from '../../engine/simulate/light/visible-bands';
 
 export const WAVELENGTH_COUNT = LAM.length;
 export interface Sheet { r0: number; dr: number; tau: Float64Array; w: Float64Array; dust: Float64Array;   thick: number;   wake?: Float64Array; wDust: number[] }

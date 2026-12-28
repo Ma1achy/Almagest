@@ -1,5 +1,5 @@
 import {filmDevice} from '../../src/makers/galaxy/spectrum/film-device';
-import {cameraGate, gate, support, transport, type Plate} from '../../src/engine/film/halation/mc';
+import {cameraGate, gate, support, transport, type Plate} from '../../src/engine/render/film/halation/mc';
 
 const stock=filmDevice('cinestill').stock;
 const sum=(a:Float64Array)=>a.reduce((s,v)=>s+v,0);

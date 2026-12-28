@@ -1,8 +1,8 @@
 import { workStore } from '../../../src/app/work-store';
 import { afterEach, expect, it, vi } from 'vitest';
 import { workerFaults } from '../../../src/core/spawn';
-import { browserShelf, Shelf } from '../../../src/engine/memory/shelf';
-import { keepWork, workShelf } from '../../../src/engine/jobs';
+import { browserShelf, Shelf } from '../../../src/engine/run/memory/shelf';
+import { keepWork, workShelf } from '../../../src/engine/run/jobs';
 
 afterEach(() => { keepWork(undefined); vi.unstubAllGlobals(); });
 

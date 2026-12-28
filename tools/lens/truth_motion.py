@@ -1,4 +1,4 @@
-"""What the old studies' own programs give for falling, fast flight and the warp bubble, for tests/unit/engine/light/lens/view/motion.test.ts. python3 tools/lens/truth_motion.py OLD OUT, where OLD is photoreal/tools/objects of the
+"""What the old studies' own programs give for falling, fast flight and the warp bubble, for tests/unit/engine/render/light/lens/view/motion.test.ts. python3 tools/lens/truth_motion.py OLD OUT, where OLD is photoreal/tools/objects of the
 branch cloud/relativity-2. Writes motion.json."""
 import json, math, os, sys
 import numpy as np

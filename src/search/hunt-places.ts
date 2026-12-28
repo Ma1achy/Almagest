@@ -6,7 +6,7 @@ import { placeOf, mpcOf } from '../universe/catalogue/index';
 import { nowIn } from '../universe/time/now';
 import type { Vec3 } from '../universe/interface';
 import { stoodFor, tileMpc } from '../universe/web/stands';
-import { WebTree } from '../engine/web/tree';
+import { WebTree } from '../engine/render/web/tree';
 import { FieldSource } from './field/site';
 import { webEdge } from './field/web-edge';
 import { Finder } from './find';

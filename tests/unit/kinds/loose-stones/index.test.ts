@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { OFF } from '../../../../src/kinds/loose-stones/index';
-import { share } from '../../../../src/engine/things/strewn';
+import { share } from '../../../../src/engine/run/things/strewn';
 import { LIBRARY, POINT_WORDS, SHAPES, SWELL, cut, plainWay, pointsOf, way } from '../../../../src/kinds/loose-stones/shape';
-import { ballCorner } from '../../../../src/engine/surface/ball';
+import { ballCorner } from '../../../../src/engine/simulate/surface/ball';
 import type { Vector3 } from '../../../../src/core/matter/types';
 
 const unit = (v: number[]): Vector3 => { const l = Math.hypot(...v); return v.map(x => x / l) as unknown as Vector3; };

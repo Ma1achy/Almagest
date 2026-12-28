@@ -1,7 +1,7 @@
 import { valueOf } from '../../names/value';
 import { expect, it, vi } from 'vitest';
 import { drawsOnBare, bareView, viewOptions } from '../../../../src/app/views/cards';
-import { views } from '../../../../src/engine/views/debug/views';
+import { views } from '../../../../src/engine/render/views/debug/views';
 import { chooseFields, fieldList } from '../../../../src/search/field/list';
 import type { BareSession } from '../../../../src/session/index';
 import { plugs } from '../../../../src/session/plug/cards';

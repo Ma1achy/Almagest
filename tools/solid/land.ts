@@ -1,8 +1,8 @@
 /** The live renderer's own land (makers/worlds/land/ground/relief.ts) as something solid: heights by its full rules at cells of about 1 m. */
 import { CELLS, faceOf, texelM } from '../../src/core/math/cube';
 import { BOTTOM_M, TOP_M, sheet, type World } from '../../src/makers/worlds/land/ground/relief';
-import type { Relief } from '../../src/engine/solid/ground';
-import type { Vector3 } from '../../src/engine/solid/vec';
+import type { Relief } from '../../src/engine/simulate/solid/ground';
+import type { Vector3 } from '../../src/engine/simulate/solid/geometry/vec';
 
 /**
  * How much higher than a reading at texels as wide as the reach any ground within that reach may be: RISE x reach + BUMP. Measured, not proven

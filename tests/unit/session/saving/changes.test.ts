@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { defaultCamera, mat3ToQuat } from '../../../../src/core/camera/state';
 import { PRESETS } from '../../../../src/makers/galaxy/presets/galaxies';
-import { FlatScene } from '../../../../src/engine/debug-picture/scene';
+import { FlatScene } from '../../../../src/engine/render/debug-picture/scene';
 import { changeLevel } from '../../../../src/session/saving/change-level';
 import type { ProceduralGalaxyParams } from '../../../../src/makers/galaxy/types';
 import { UniverseChanges } from '../../../../src/names/change/updates';
@@ -11,7 +11,7 @@ import type { StarAt } from '../../../../src/names/place/where';
 import { bareChangeList, ChangeMarks } from '../../../../src/session/saving/changes';
 import type { BareSession } from '../../../../src/session/index';
 import { BareTravel } from '../../../../src/session/flight/travel';
-import { ensureParamDefaults, makeDefaultObs } from '../../../../src/engine/camera/defaults';
+import { ensureParamDefaults, makeDefaultObs } from '../../../../src/engine/render/camera/defaults';
 import { GalaxyChanges } from '../../../../src/session/galaxy/changes';
 import { galaxyOf } from '../../../../src/session/galaxy/scene';
 import { HOME, Universe, type Host } from '../../../../src/session/universe';

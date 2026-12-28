@@ -1,4 +1,4 @@
-import { STELLAR_RADIUS } from '../../engine/debug-picture/view';
+import { STELLAR_RADIUS } from '../../engine/render/debug-picture/view';
 import { cameraFocalPx, cameraScalePx, defaultCamera, type CameraState } from '../../core/camera/state';
 
 

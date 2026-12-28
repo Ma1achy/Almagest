@@ -1,4 +1,4 @@
-import { STILL, type Wish } from '../../src/engine/solid/visitor';
+import { STILL, type Wish } from '../../src/engine/simulate/solid/visitor';
 
 const one = (x: number) => (x < -1 ? -1 : x > 1 ? 1 : x);
 export const KEYS: Record<string, readonly string[]> = {

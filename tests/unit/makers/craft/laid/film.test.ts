@@ -1,7 +1,7 @@
-import { jointPositionM } from '../../../engine/motion/joint-position';
+import { jointPositionM } from '../../../engine/render/motion/joint-position';
 import { expect, it } from 'vitest';
-import { filmBy } from '../../../../../src/engine/things/laid-kind';
-import { turned } from '../../../../../src/engine/things/joints';
+import { filmBy } from '../../../../../src/engine/simulate/things/laid-kind';
+import { turned } from '../../../../../src/engine/run/things/joints';
 
 type V3 = [number, number, number];
 const turn = (a: number, z: V3): [number, number, number, number] => { const l = Math.hypot(...z), s = Math.sin(a / 2) / l; return [z[0] * s, z[1] * s, z[2] * s, Math.cos(a / 2)]; };

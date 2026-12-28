@@ -1,5 +1,5 @@
-import type { BareAnswer, BareRequest, Inquiry } from '../../engine/frame/choice';
-import { existingWork } from '../../engine/jobs/index';
+import type { BareAnswer, BareRequest, Inquiry } from '../../engine/render/frame/choice';
+import { existingWork } from '../../engine/run/jobs/index';
 import { picked, pixelCandidates } from './pick';
 import { galaxyAt, widestGalaxy } from './galaxy';
 import type { BareSelection } from '../selection';

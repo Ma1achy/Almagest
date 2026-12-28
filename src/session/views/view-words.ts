@@ -1,6 +1,6 @@
 import { PC_PER_KM } from '../../core/camera/frames';
 import { failed, succeeded, type Result } from '../../core/result';
-import type { LimitsAsked } from '../../engine/views/limits';
+import type { LimitsAsked } from '../../engine/render/views/limits';
 import type { Ends } from './words';
 
 export interface WordsFault { readonly kind: 'words'; readonly say: string }

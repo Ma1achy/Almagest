@@ -1,10 +1,10 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { CameraState } from '../../../../src/core/camera/state';
 import { positionAt, childFrame, PC_PER_AU, universeFrame } from '../../../../src/core/camera/frames';
-import { FlatScene } from '../../../../src/engine/debug-picture/scene';
-import { buildSpaceWorksPeopleMaps, dissectSpaceWork, inspectWorkTimeline, makeSpaceWorksLevels, runSpaceWorksVerb, spaceWorksRegisterFields } from '../../../../src/engine/space-works';
-import { ask, choose, make } from '../../../../src/engine/level/choice';
-import type { Cell, Eye, FrameReading, World, WorldLevel } from '../../../../src/engine/level/world';
+import { FlatScene } from '../../../../src/engine/render/debug-picture/scene';
+import { buildSpaceWorksPeopleMaps, dissectSpaceWork, inspectWorkTimeline, makeSpaceWorksLevels, runSpaceWorksVerb, spaceWorksRegisterFields } from '../../../../src/engine/render/space-works';
+import { ask, choose, make } from '../../../../src/engine/render/level/choice';
+import type { Cell, Eye, FrameReading, World, WorldLevel } from '../../../../src/engine/render/level/world';
 import { madeSoon } from '../../../../src/makers/made/core';
 import { designs } from '../../../../src/makers/records/design/designs';
 import { vary } from '../../../../src/makers/records/design/vary';

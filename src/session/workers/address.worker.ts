@@ -1,7 +1,7 @@
 import { cameraPlace } from '../../core/camera/state';
 import { answering } from '../../core/spawn';
-import type { BareMessage, BareRequest } from '../../engine/frame/choice';
-import type { Jobs } from '../../engine/jobs/queue';
+import type { BareMessage, BareRequest } from '../../engine/render/frame/choice';
+import type { Jobs } from '../../engine/run/jobs/queue';
 import { NONE } from '../../universe/common';
 import { plugs } from '../plug/cards';
 import { openPlugs } from '../plug/worlds';

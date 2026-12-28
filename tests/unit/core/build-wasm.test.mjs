@@ -4,15 +4,15 @@ import { expect, test } from 'vitest';
 import { destination } from '../../../tools/build-wasm.mjs';
 
 test('each cdylib builds into the one file its caller loads', () => {
-  const files = readdirSync('src', { recursive: true });
+  const files = readdirSync('src', { recursive: true, withFileTypes: true }).map(f => resolve(f.parentPath, f.name));
   const outputs = [];
   for (const file of files.filter(f => f.endsWith('/Cargo.toml'))) {
-    const manifest = readFileSync(join('src', file), 'utf8');
+    const manifest = readFileSync(file, 'utf8');
     if (!manifest.includes('"cdylib"')) continue;
     const name = /^name\s*=\s*"([^"]+)"/m.exec(manifest)[1];
-    outputs.push(destination(resolve('src', dirname(file)), name).wasm);
+    outputs.push(destination(dirname(file), name).wasm);
   }
-  expect(outputs.sort()).toEqual(files.filter(f => f.endsWith('.wasm')).map(f => resolve('src', f)).sort());
+  expect(outputs.sort()).toEqual(files.filter(f => f.endsWith('.wasm')).sort());
 });
 
 test('a crate with no matching loader cannot overwrite another maker', () => {

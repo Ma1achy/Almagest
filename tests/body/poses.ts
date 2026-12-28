@@ -2,7 +2,7 @@ import { filmMoment } from '../../src/universe/time/clock';
 import { aimCamera, cameraPlace, flyBy, mat3ToQuat, ride, type CameraState, type FlightFrames } from '../../src/core/camera/state';
 import { convert, convertVector, settle, type Frame, type FramePosition } from '../../src/core/camera/frames';
 import { flightFrames } from '../../src/universe/time/scene-frames';
-import { AU_M, systemFrames, type BodyScene } from '../../src/engine/worlds/scene';
+import { AU_M, systemFrames, type BodyScene } from '../../src/engine/simulate/worlds/scene';
 import { finestLevel } from '../../src/core/math/cube';
 import { groundHeight, world as landOf } from '../../src/makers/worlds/land/ground/relief';
 import type { Vector3 } from '../../src/core/light/sunlight';

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import traverseSource from '../../../../src/engine/volume/shaders/vt-traverse.wgsl?raw';
+import traverseSource from '../../../../src/engine/render/volume/shaders/vt-traverse.wgsl?raw';
 import {
   positionAt, childFrame, convert, convertVector, PC_PER_AU, PC_PER_KM, move, separationPc, settle, universeFrame,
   type Frame, type FramePosition, type Vec3,
@@ -10,14 +10,14 @@ import {
   type CameraState,
 } from '../../../../src/core/camera/state';
 import { MILKY_WAY_KPC_PER_UNIT as K } from '../../../../src/makers/galaxy/catalogue/milky-way';
-import { systemFrames, twoSuns } from '../../../../src/engine/worlds/scene';
+import { systemFrames, twoSuns } from '../../../../src/engine/simulate/worlds/scene';
 import { flightFrames } from '../../../../src/universe/time/scene-frames';
 import { VT_LEVEL_BIAS, VT_LEVEL_MAX, vtCellSize } from '../../../../src/universe/web/lattice';
-import { VT_SYSTEM_ROWS, VtSysRow } from '../../../../src/engine/volume/layout';
-import { systemAnchor } from '../../../../src/engine/volume/scene/origin';
-import { VtTree } from '../../../../src/engine/volume/tree/index';
+import { VT_SYSTEM_ROWS, VtSysRow } from '../../../../src/engine/render/volume/layout';
+import { systemAnchor } from '../../../../src/engine/render/volume/scene/origin';
+import { VtTree } from '../../../../src/engine/render/volume/tree/index';
 import { rayMissPx } from './aim';
-import { SKIN, sweepBall } from '../../../../src/engine/solid/space';
+import { SKIN, sweepBall } from '../../../../src/engine/simulate/solid/space';
 import { mulberry32 } from '../../../../src/makers/galaxy/presets/from-votes-photometric';
 
 const PC_PER_M = PC_PER_KM / 1000;

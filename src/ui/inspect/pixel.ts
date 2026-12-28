@@ -1,7 +1,7 @@
 import { cameraFocalPx } from '../../core/camera/state';
 import { attemptAsync, succeeded } from '../../core/result';
-import { SCREEN } from '../../engine/debug-picture/scene';
-import { kinds } from '../../engine/debug-picture/draws';
+import { SCREEN } from '../../engine/render/debug-picture/scene';
+import { kinds } from '../../engine/render/debug-picture/draws';
 import { inquired, unusable, type Answer } from '../../session/agent-tools/answer';
 import { lawsOf } from '../../session/inquiry/laws';
 import type { pixelCandidates } from '../../session/inquiry/pick';

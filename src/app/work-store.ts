@@ -1,5 +1,5 @@
 import { attempt, succeeded, type Result } from '../core/result';
-import { Shelf, type Note, type Room } from '../engine/memory/shelf';
+import { Shelf, type Note, type Room } from '../engine/run/memory/shelf';
 
 const BASE = 'almagest-made', MADE = 'made', NOTES = 'notes';
 export function workStore(browser: Pick<typeof globalThis, 'indexedDB'>): Result<Shelf | undefined, { kind: 'denied'; cause: unknown }> {

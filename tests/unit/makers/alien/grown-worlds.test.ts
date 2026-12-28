@@ -1,8 +1,8 @@
 import { PLANT, type PlantId } from '../../../../src/makers/flora/herbs/records';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { fieldsWith, groundOfCell } from '../../../../src/engine/fields/near';
-import { cellLevel, placeContext, type NearGround } from '../../../../src/engine/things/place';
-import type { Cell } from '../../../../src/engine/things/kind';
+import { fieldsWith, groundOfCell } from '../../../../src/engine/run/fields/near';
+import { cellLevel, placeContext, type NearGround } from '../../../../src/engine/run/things/place';
+import type { Cell } from '../../../../src/engine/run/things/kind';
 import { WANTS } from '../../../../src/makers/flora/places/place';
 import { AGES_OF_WOOD, Ground, Growth, HERBS, companyOf } from '../../../../src/makers/flora/sites/grown';
 import { SPECIES } from '../../../../src/makers/flora/growth/species';
@@ -15,7 +15,7 @@ import { WORLDS, landOf, type Planet } from '../../../../src/makers/worlds/livin
 import { globeOf } from '../../../../src/makers/worlds/living/ground/relief';
 import { tree } from '../../../../src/kinds/tree/index';
 import { herb } from '../../../../src/kinds/herb/index';
-import { CELL, treesIn } from '../../../../src/engine/life/tree/sown';
+import { CELL, treesIn } from '../../../../src/engine/simulate/life/tree/sown';
 
 afterEach(() => new Promise<void>(r => { setTimeout(r); }));
 const R = 6.2e6, planet: Planet = { ...WORLDS.wet, seed: 20261 };

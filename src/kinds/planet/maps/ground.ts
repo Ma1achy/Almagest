@@ -1,5 +1,5 @@
 import { atOnce } from '../../../makers/galaxy/slices';
-import { worldFor } from '../../../engine/fields/near';
+import { worldFor } from '../../../engine/run/fields/near';
 import { CELLS, STORE, direction, nodeAt, texelM } from '../../../core/math/cube';
 import { inWorker, painted } from '../../../makers/worlds/made';
 import { makePage, shareOf, steep } from '../land/page';

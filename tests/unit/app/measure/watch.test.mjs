@@ -1,8 +1,8 @@
 import { it, expect } from 'vitest';
 import { watch } from '../../../../src/app/measure/frame/watch';
 import { frameReports, watchFrames } from '../../../../src/app/measure/frame/late';
-import { spanLog } from '../../../../src/engine/profile/span-log';
-import { chipTimes } from '../../../../src/engine/debug-picture/time.gpu';
+import { spanLog } from '../../../../src/engine/run/profile/span-log';
+import { chipTimes } from '../../../../src/engine/render/debug-picture/time.gpu';
 import { keepingDevice } from '../../../../tools/look/bare-device.mjs';
 import { verbs, parse } from '../../../../src/ui/verbs.mjs';
 

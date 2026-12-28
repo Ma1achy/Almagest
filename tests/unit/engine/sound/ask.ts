@@ -1,7 +1,7 @@
 import type { Result } from '../../../../src/core/result';
 import { hear, soundNamed, type AskedOf } from '../../../../src/engine/sound/hear';
 import { mediumNamed } from '../../../../src/engine/sound/medium/media';
-import { solidNamed, type GroundState } from '../../../../src/engine/matter/surface/solid';
+import { solidNamed, type GroundState } from '../../../../src/engine/simulate/matter/surface/solid';
 import type { SoundRecord } from '../../../../src/makers/sound/records/form';
 import { decibels, spectrumOf } from '../../../../src/makers/sound/wave/spectrum';
 

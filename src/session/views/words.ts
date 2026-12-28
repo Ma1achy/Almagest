@@ -1,4 +1,4 @@
-import { limiting, type LimitsAsked } from '../../engine/views/limits';
+import { limiting, type LimitsAsked } from '../../engine/render/views/limits';
 
 export type Ends = 'linear' | 'log';
 export interface Viewing extends LimitsAsked { beside: string; split: number; strength: number; ends?: Ends }

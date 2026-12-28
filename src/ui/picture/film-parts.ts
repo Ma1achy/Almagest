@@ -1,15 +1,15 @@
-import { prepareFilmStock } from '../../engine/film/parameters';
-import { compile, currentGraph, graph, library, type Device } from '../../engine/camera/graph/observe';
-import { hardware } from '../../engine/camera/graph/hardware';
-import { DEFAULT_LOOK, LOOKS } from '../../engine/camera/graph/looks';
+import { prepareFilmStock } from '../../engine/render/film/parameters';
+import { compile, currentGraph, graph, library, type Device } from '../../engine/render/camera/graph/observe';
+import { hardware } from '../../engine/render/camera/graph/hardware';
+import { DEFAULT_LOOK, LOOKS } from '../../engine/render/camera/graph/looks';
 import { imaxFilms } from '../../../data/devices/imax';
-import { neededLens } from '../../engine/film/camera';
+import { neededLens } from '../../engine/render/film/camera';
 import { filmDevice, trackedSeconds, type FilmId } from '../../makers/galaxy/spectrum/film-device';
-import { catalogue, check, filmName, item, rigId, rigOf, swap, type Slot } from '../../engine/film/rig';
+import { catalogue, check, filmName, item, rigId, rigOf, swap, type Slot } from '../../engine/render/film/rig';
 import { SURVEY_PRESETS } from '../../makers/galaxy/spectrum/spectra';
-import { shutter } from '../../engine/camera/meter/exposure';
-import { instrumentFor } from '../../engine/camera/state';
-import type { CameraSettings } from '../../engine/camera/settings';
+import { shutter } from '../../engine/render/camera/meter/exposure';
+import { instrumentFor } from '../../engine/render/camera/state';
+import type { CameraSettings } from '../../engine/render/camera/settings';
 import { choices, films } from '../device-picker';
 
 const names = new Map<string, string>(Object.entries(films).map(([name, id]) => [id, name]));

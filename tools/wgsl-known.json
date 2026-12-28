@@ -1,6 +1,6 @@
 {
- "engine/shaders/kind.wgsl": "Reserved WGSL identifier 'out'",
- "engine/matter/light/pass.wgsl": "Reserved WGSL identifier 'out'",
+ "engine/render/shaders/kind.wgsl": "Reserved WGSL identifier 'out'",
+ "engine/render/matter/light/pass.wgsl": "Reserved WGSL identifier 'out'",
  "kinds/beech-wood/draw.wgsl": "Reserved WGSL identifier 'out'",
  "kinds/fern/draw.wgsl": "Reserved WGSL identifier 'out'",
  "kinds/herb/draw.wgsl": "Reserved WGSL identifier 'out'",
@@ -8,9 +8,9 @@
  "kinds/weather/march/field.wgsl": "Reserved WGSL identifier 'out'",
  "kinds/weather/march/integrate.wgsl": "Reserved WGSL identifier 'out'",
  "kinds/weather/march/sweep.wgsl": "Reserved WGSL identifier 'out'",
- "makers/craft/laid/built.wgsl": "Reserved WGSL identifier 'out'",
- "makers/craft/laid/draw.wgsl": "The parser stopped before KIND_matter, KIND_dressed",
- "makers/craft/laid/sea.wgsl": "Reserved WGSL identifier 'out'",
- "makers/craft/laid/stuff.wgsl": "Reserved WGSL identifier 'out'",
- "makers/fauna/small/draw.wgsl": "Reserved WGSL identifier 'out'"
+ "engine/render/matter/dress/built.wgsl": "Reserved WGSL identifier 'out'",
+ "engine/render/matter/dress/draw.wgsl": "The parser stopped before KIND_matter, KIND_dressed",
+ "engine/render/matter/dress/sea.wgsl": "Reserved WGSL identifier 'out'",
+ "engine/render/matter/dress/stuff.wgsl": "Reserved WGSL identifier 'out'",
+ "engine/render/matter/dress/small.wgsl": "Reserved WGSL identifier 'out'"
 }

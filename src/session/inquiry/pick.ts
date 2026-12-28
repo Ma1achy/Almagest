@@ -1,9 +1,9 @@
 import { addressRow, keyOf } from '../../universe/rows';
-import type { BareRequest, Inquiry } from '../../engine/frame/choice';
-import type { FlatScene } from '../../engine/debug-picture/scene';
+import type { BareRequest, Inquiry } from '../../engine/render/frame/choice';
+import type { FlatScene } from '../../engine/render/debug-picture/scene';
 import { picturePoint, pixelOf, type Point } from './picture-point';
-import type { FlatRows } from '../../engine/debug-picture/rows.gpu';
-import type { Choice, FrameReading } from '../../engine/level/world';
+import type { FlatRows } from '../../engine/render/debug-picture/rows.gpu';
+import type { Choice, FrameReading } from '../../engine/render/level/world';
 import { lawsOf } from './laws';
 import type { BareSelection } from '../selection';
 

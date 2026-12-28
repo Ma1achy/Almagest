@@ -1,4 +1,4 @@
-import { onSite, type KindScene } from '../../engine/things/scene';
+import { onSite, type KindScene } from '../../engine/run/things/scene';
 import { cottage, type House } from './index';
 
 const house = onSite(0, [0, 0, 0], cottage(5));

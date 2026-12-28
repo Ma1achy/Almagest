@@ -9,7 +9,7 @@ import { livingPlace, type LivingId } from '../../../../src/makers/flora/sites/a
 import { alienAnimal } from '../../../../src/kinds/alien-animal/index';
 import { animal } from '../../../../src/kinds/animal/index';
 import { direction } from '../../../../src/core/math/cube';
-import { systemFrames } from '../../../../src/engine/worlds/scene';
+import { systemFrames } from '../../../../src/engine/simulate/worlds/scene';
 import { MILKY_WAY_KPC_PER_UNIT } from '../../../../src/makers/galaxy/catalogue/milky-way';
 import { flightFrames } from '../../../../src/universe/time/scene-frames';
 

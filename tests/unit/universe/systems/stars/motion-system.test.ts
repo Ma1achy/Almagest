@@ -1,19 +1,19 @@
-import { jointPositionM } from '../../../engine/motion/joint-position';
+import { jointPositionM } from '../../../engine/render/motion/joint-position';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import type { Fault, Result } from '../../../../../src/core/result';
 import { universeFrame } from '../../../../../src/core/camera/frames';
-import { viewByName } from '../../../../../src/engine/views/debug/views';
-import { FlatScene } from '../../../../../src/engine/debug-picture/scene';
-import { JOINT_WORDS } from '../../../../../src/engine/things/joints';
-import { packBatchTasks, poseBatchOnProcessor, type BatchPoseTask } from '../../../../../src/engine/motion/batch';
-import { drawMotionPose } from '../../../../../src/engine/motion/draw';
-import { inspectMotionAt } from '../../../../../src/engine/motion/inspect';
-import { motionJoints } from '../../../../../src/engine/motion/joints';
-import { chooseMotionLevel, poseBodyAt, type MotionPose } from '../../../../../src/engine/motion/pose';
-import { rootAccelerations, trailingBehind } from '../../../../../src/engine/motion/swing';
+import { viewByName } from '../../../../../src/engine/render/views/debug/views';
+import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
+import { JOINT_WORDS } from '../../../../../src/engine/run/things/joints';
+import { packBatchTasks, poseBatchOnProcessor, type BatchPoseTask } from '../../../../../src/engine/simulate/motion/poses/batch';
+import { drawMotionPose } from '../../../../../src/engine/render/motion/draw';
+import { inspectMotionAt } from '../../../../../src/engine/simulate/motion/inspect';
+import { motionJoints } from '../../../../../src/engine/simulate/motion/joints';
+import { chooseMotionLevel, poseBodyAt, type MotionPose } from '../../../../../src/engine/simulate/motion/pose';
+import { rootAccelerations, trailingBehind } from '../../../../../src/engine/simulate/motion/swing';
 import { BIPED_BASE, BOUGH_TREE_BASE, CRANE_BASE, HEXAPOD_BASE, LANDER_BASE, MOTION_BASES, QUADRUPED_BASE, ROPE_BASE, ROVER_BASE, SWIMMER_BASE, WINGED_FLYER_BASE } from '../../../../../src/makers/motion/bases';
 import { MATERIALS } from '../../../../../src/makers/motion/parts';
 import { blendBodyRecords, boughBodyFromSkeleton, varyBodyRecord } from '../../../../../src/makers/motion/vary';
@@ -362,8 +362,8 @@ describe('motion as a function of the clock', () => {
     const cpuOut = poseBatchOnProcessor(tasks);
 
     const lawCode = readFileSync(join(rootDir, 'src/makers/motion/law.wgsl'), 'utf8');
-    const batchCode = readFileSync(join(rootDir, 'src/engine/motion/batch.wgsl'), 'utf8')
-      .replace('// #import ../../makers/motion/law.wgsl', () => lawCode);
+    const batchCode = readFileSync(join(rootDir, 'src/engine/simulate/motion/poses/batch.wgsl'), 'utf8')
+      .replace('// #import ../../../../makers/motion/law.wgsl', () => lawCode);
     const { buffer, outputJointCount } = packBatchTasks(tasks);
     const gpuOut = new Float32Array(outputJointCount * JOINT_WORDS);
     const exec = new WgslExec(new WgslParser().parse(batchCode));

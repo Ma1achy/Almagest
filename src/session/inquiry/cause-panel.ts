@@ -1,6 +1,6 @@
-import type { CauseChain } from '../../engine/frame/choice';
-import { flatGround } from '../../engine/debug-picture/cells';
-import { SCREEN, type FlatScene } from '../../engine/debug-picture/scene';
+import type { CauseChain } from '../../engine/render/frame/choice';
+import { flatGround } from '../../engine/render/debug-picture/cells';
+import { SCREEN, type FlatScene } from '../../engine/render/debug-picture/scene';
 
 const fmt = (x: number, digits = 3) => Number(x.toPrecision(digits)).toString();
 

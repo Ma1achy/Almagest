@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { cameraEye, cameraFocalPx, cameraRotationMatrix } from '../../../../src/core/camera/state';
 import { convertVector, type Vec3 } from '../../../../src/core/camera/frames';
 import { faceOf } from '../../../../src/core/math/cube';
-import type { Cell, PlaceContext } from '../../../../src/engine/things/kind';
+import type { Cell, PlaceContext } from '../../../../src/engine/run/things/kind';
 import { makePage } from '../../../../src/kinds/planet/land/page/index';
 import { world as landWorld } from '../../../../src/makers/worlds/land/ground/relief';
 import { RADIATIVE_SPLAT_3D_FLOATS } from '../../../../src/makers/galaxy/types';
@@ -14,7 +14,7 @@ import { visit } from '../../session/visit';
 
 vi.mock('../../../../src/session/web/reach', async original => ({ ...await original<typeof import('../../../../src/session/web/reach')>(), REACH: [0, 0, 0, 0, 0, 1, 1] }));
 vi.mock('../../../../src/kinds/world', async () => {
-  const { cellMiddle } = await import('../../../../src/engine/things/place');
+  const { cellMiddle } = await import('../../../../src/engine/run/things/place');
   const post = { id: 'post', wanted: () => ({}), reachM: () => 3, heightM: () => 3, fields: { reads: ['land.height'] }, place: { layers: [{ cellM: 100, reachM: 250 }],
     *items(ctx: PlaceContext, cell: Cell) {
       const { id, radiusM } = ctx.body!, dir = cellMiddle(cell, radiusM).dir, r = radiusM + ctx.fields.at('land.height', { body: id, dir, radiusM });

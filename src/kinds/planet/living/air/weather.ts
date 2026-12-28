@@ -5,7 +5,7 @@ import { CLIMATE_SIDE, GLOBE_SIDE, broad, eastOf, large, lapse, readAt, cellEdge
 import { wet, type Planet } from '../../../../makers/worlds/living/record';
 import { fogAt, type Fog, type SunWay } from './fog';
 import { LandUnder } from '../ground/under';
-import { MAP } from '../../../../engine/worlds/weather-files';
+import { MAP } from '../../../../engine/render/worlds/weather-files';
 void GLOBE_SIDE;
 
 export function weatherMap(p: Planet, g: Globe): Uint8Array<ArrayBuffer> {

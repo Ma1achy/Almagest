@@ -2,7 +2,7 @@ import { DAY, SUN_K, SUN_M } from '../../../universe/systems/record';
 import { groupsClock, LAID, starNow } from '../../../makers/field/star/poles';
 import { seconds, window, type Moment } from '../../../universe/time/clock';
 import type { Vector3 } from '../../../core/light/sunlight';
-import type { Sphere } from '../../../engine/worlds/scene';
+import type { Sphere } from '../../../engine/simulate/worlds/scene';
 import { spotsSeen, type Spot } from '../../../makers/field/star/spots';
 import { starPairs } from '../../../makers/field/star/sun-groups';
 import { sunLaws, type SunStar, type SunNow } from '../../../makers/field/star/sun-rows';

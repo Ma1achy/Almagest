@@ -1,6 +1,6 @@
 import { succeeded } from '../../../core/result';
 // source: cloud/planet-clouds-4 (column.wgsl)
-import { computePipeline } from '../../../engine/gpu/pipelines.gpu';
+import { computePipeline } from '../../../engine/render/gpu/pipelines.gpu';
 import { COLUMN, TILE, columnCode, type PageAt, pageWords, parted } from './pages';
 
 export class ColumnPass {

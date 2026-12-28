@@ -1,7 +1,7 @@
 import { faceOf } from '../../../core/math/cube';
-import { groundOfCell } from '../../../engine/fields/near';
-import { causesOfBody } from '../../../engine/settlements/system-causes';
-import { surfaceOfWorld } from '../../../engine/settlements/world-ground';
+import { groundOfCell } from '../../../engine/run/fields/near';
+import { causesOfBody } from '../../../engine/simulate/settlements/system-causes';
+import { surfaceOfWorld } from '../../../engine/simulate/settlements/world-ground';
 import { causeLevel } from '../../../makers/worlds/living/ground/causes';
 import {
   buildWorldInfrastructure,

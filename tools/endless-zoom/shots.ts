@@ -12,8 +12,8 @@ import { bandColour } from '../objects/one-world/colour';
 import { brightT, writeShot, lookAt, type Region } from '../objects/one-world/shots';
 import { galaxyFrame } from '../objects/one-world/address';
 import { positionAt } from '../../src/core/camera/frames';
-import { systemAnchor } from '../../src/engine/volume/scene/origin';
-import { VT_FRAME_ROWS, VT_SYSTEM_ROWS } from '../../src/engine/volume/layout';
+import { systemAnchor } from '../../src/engine/render/volume/scene/origin';
+import { VT_FRAME_ROWS, VT_SYSTEM_ROWS } from '../../src/engine/render/volume/layout';
 
 export const HERE: V3 = [1.4622566805003276, -0.706309622416897, -0.02692161409492662];
 // from: x,y,z in kpc, or `out:<Mpc>:<degrees above the disc>:<azimuth>` about the target

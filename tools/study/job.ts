@@ -1,14 +1,14 @@
-import hostSrc from '../../src/engine/study/host.wgsl?raw';
-import { studyBuild, studySource, type StudyId } from '../../src/engine/study/index';
-import { studyUniform } from '../../src/engine/study/uniform';
-import { knotList, LIST_ROWS } from '../../src/engine/study/planetary/map';
-import { makeNet } from '../../src/engine/study/net/map.gpu';
-import { DEPTH_PC, edgePlane, edgeShape } from '../../src/engine/study/edge-gas';
-import { putPlane } from '../../src/engine/study/edge/map.gpu';
-import { edgeTexels } from '../../src/engine/study/edge/planes';
-import { makePlanetary } from '../../src/engine/study/planetary/make.gpu';
-import edgeData from '../../src/engine/study/edge/map.json';
-import data from '../../src/engine/study/debris/map.json';
+import hostSrc from '../../src/engine/render/study/host.wgsl?raw';
+import { studyBuild, studySource, type StudyId } from '../../src/engine/render/study/index';
+import { studyUniform } from '../../src/engine/render/study/uniform';
+import { knotList, LIST_ROWS } from '../../src/engine/render/study/planetary/map';
+import { makeNet } from '../../src/engine/render/study/net/map.gpu';
+import { DEPTH_PC, edgePlane, edgeShape } from '../../src/engine/render/study/edge-gas';
+import { putPlane } from '../../src/engine/render/study/edge/map.gpu';
+import { edgeTexels } from '../../src/engine/render/study/edge/planes';
+import { makePlanetary } from '../../src/engine/render/study/planetary/make.gpu';
+import edgeData from '../../src/engine/render/study/edge/map.json';
+import data from '../../src/engine/render/study/debris/map.json';
 
 function edgeMap(d: GPUDevice, W: number, planes: number): GPUTexture {
   const { H } = edgeShape(W), texture = d.createTexture({ size: [W, H, 6 * (planes + 2)], dimension: '3d', format: 'rgb9e5ufloat', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });

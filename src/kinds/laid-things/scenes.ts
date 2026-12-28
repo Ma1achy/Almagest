@@ -1,4 +1,4 @@
-import { onSite, type KindScene } from '../../engine/things/scene';
+import { onSite, type KindScene } from '../../engine/run/things/scene';
 import type { Copy, Lot } from './index';
 
 const tall = 22, wide = 14, turns = [0, 1.9, 3.7], at = [[-9, 0], [0, 6], [10, 2]] as const;

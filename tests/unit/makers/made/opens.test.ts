@@ -1,6 +1,6 @@
 import { valueOf } from '../../names/value';
 import { expect, it } from 'vitest';
-import { livingSphere } from '../../../../src/engine/worlds/scene';
+import { livingSphere } from '../../../../src/engine/simulate/worlds/scene';
 import { WORLDS } from '../../../../src/makers/worlds/living/record';
 import { PICTURES, TOO_LARGE } from '../../../../src/makers/made/pictures';
 import { LISTED, PICTURED, madeStage } from '../../../../src/session/worlds/made-stage';

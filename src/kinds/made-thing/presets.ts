@@ -1,7 +1,7 @@
 import { noteFault } from '../../core/spawn';
 import { placedItems } from '../../makers/made/placement';
 import { failed, succeeded, type Result } from '../../core/result';
-import { onSite, type KindScene } from '../../engine/things/scene';
+import { onSite, type KindScene } from '../../engine/run/things/scene';
 import { aboutScene, sunsOf } from '../../makers/made/core';
 import { PICTURES } from '../../makers/made/pictures';
 import { type MadeThing, type Spot } from '../../makers/made/things';

@@ -1,4 +1,4 @@
-import { frameRing } from '../../engine/profile/frame-ring';
+import { frameRing } from '../../engine/run/profile/frame-ring';
 import { succeeded, failed, type Result } from '../../core/result';
 import type { VerbFault } from '../plug/contract';
 

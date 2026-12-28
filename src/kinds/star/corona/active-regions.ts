@@ -1,4 +1,4 @@
-import type { Sphere } from '../../../engine/worlds/scene';
+import type { Sphere } from '../../../engine/simulate/worlds/scene';
 import { type Moment, seconds } from '../../../universe/time/clock';
 import { type Flare, flaresAt } from '../flares';
 import { sunSpots, SUN_POLES } from '../sun/sunspots';

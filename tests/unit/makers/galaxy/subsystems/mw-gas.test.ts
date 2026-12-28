@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { localCavity } from '../../../../../src/makers/galaxy/subsystems/local-ism';
-import { findScenario } from '../../../engine/views/measured';
+import { findScenario } from '../../../engine/render/views/measured';
 import { buildGalaxyStructureContext } from '../../../../../src/makers/galaxy/subsystems/galaxy-field';
 import { discDustRatio } from '../../../../../src/makers/galaxy/physics/gas/field';
 import { dispersionHI, dispersionH2 } from '../../../../../src/makers/galaxy/physics/gas/flow/vertical';

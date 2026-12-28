@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { gamutTable } from '../../src/engine/gpu/gamut';
+import { gamutTable } from '../../src/engine/render/gpu/gamut';
 import type { Plugin } from 'vite';
 import { skyMeans } from './means';
 

@@ -4,7 +4,7 @@ import { MILKY_WAY_KPC_PER_UNIT, SUN_POSITION, galacticDirection } from '../../m
 import { direction } from '../../core/math/cube';
 import type { Vector3 } from '../../core/light/sunlight';
 import { WORLDS, type Planet } from '../../makers/worlds/living/record';
-import { AU_M, SUN_RADIUS_M, systemFrames, type BodyScene, type Sphere } from '../../engine/worlds/scene';
+import { AU_M, SUN_RADIUS_M, systemFrames, type BodyScene, type Sphere } from '../../engine/simulate/worlds/scene';
 import { sceneFrame } from '../../universe/time/scene-frames';
 import { WORKS, type WorkId } from '../../makers/made/works/index';
 import kept from '../../makers/made/works/views.json';

@@ -1,5 +1,5 @@
 import { cameraEye, clearance, computeDistanceScaledSpeedMult, estimateNearestStructureDistanceHr, HEIGHTS_PER_SEC, type CameraState, type FlightFrames } from '../../core/camera/state';
-import { gait } from '../../engine/solid/visitor';
+import { gait } from '../../engine/simulate/solid/visitor';
 
 export const MIN_SPEED_MS = 0.2, WALK_MAX_SPEED_MS = 12, FLY_MAX_UNIT_S = 50;
 const FLY_USUAL_UNIT_S = 1.8;

@@ -1,9 +1,9 @@
 import type { ViewCard } from '../../core/drawing/views';
 import type { Result } from '../../core/result';
-import type { Inquiry } from '../../engine/frame/choice';
-import type { PictureReply } from '../../engine/frame/questions';
-import type { JobSource } from '../../engine/jobs/queue';
-import type { HostLevel, OpenWorld, WorldHost } from '../../engine/level/open-world';
+import type { Inquiry } from '../../engine/render/frame/choice';
+import type { PictureReply } from '../../engine/render/frame/questions';
+import type { JobSource } from '../../engine/run/jobs/queue';
+import type { HostLevel, OpenWorld, WorldHost } from '../../engine/render/level/open-world';
 import type { Field, Science } from '../../search/field';
 import type { Moment } from '../../universe/time/clock';
 import type { Common, Law, OrderedLaw } from '../../universe/common';

@@ -1,6 +1,6 @@
-import { BLOCKS, BODIES, CELL, WIDTHS, cellLevel, chanceOf, covered } from '../../../engine/things/strewn';
+import { BLOCKS, BODIES, CELL, WIDTHS, cellLevel, chanceOf, covered } from '../../../engine/run/things/strewn';
 import { faceOf } from '../../../core/math/cube';
-import { inCell } from '../../../engine/things/place';
+import { inCell } from '../../../engine/run/things/place';
 import { causeOf } from '../../../makers/worlds/living/ground/causes';
 import { closure } from '../../../makers/flora/sites/causes/cause';
 import { LIFE_KEYS, LIFE_WORDS, lifeOn } from '../../catalogue/lives';

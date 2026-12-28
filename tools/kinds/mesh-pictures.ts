@@ -1,10 +1,10 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Made } from '../../src/makers/records/things';
-import { drawBunches } from '../../src/engine/surface/bunches';
-import { measuredM, projection, type Surface } from '../../src/engine/surface/measure';
-import { facesOf } from '../../src/engine/solid/bodies';
-import type { Vector3 } from '../../src/engine/solid/vec';
+import { drawBunches } from '../../src/engine/simulate/surface/bunches';
+import { measuredM, projection, type Surface } from '../../src/engine/simulate/surface/measure';
+import { facesOf } from '../../src/engine/simulate/solid/geometry/bodies';
+import type { Vector3 } from '../../src/engine/simulate/solid/geometry/vec';
 import { png } from '../observe/png';
 
 interface Column { errorM: number; draw: (draw: (m: Surface) => void) => void }

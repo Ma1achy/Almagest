@@ -1,4 +1,4 @@
-"""Rays of the old metrics study's own tracer, for tests/unit/engine/light/lens/metric/index.test.ts: python3 tools/lens/truth_metrics.py OLD OUT, where OLD is photoreal/tools/objects/metrics of the branch cloud/metrics. Writes metric.json."""
+"""Rays of the old metrics study's own tracer, for tests/unit/engine/simulate/light/lens/metric/index.test.ts: python3 tools/lens/truth_metrics.py OLD OUT, where OLD is photoreal/tools/objects/metrics of the branch cloud/metrics. Writes metric.json."""
 import json, math, sys
 import numpy as np
 OLD, OUT = sys.argv[1], sys.argv[2]; sys.path.insert(0, OLD)

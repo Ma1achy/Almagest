@@ -1,11 +1,11 @@
 import { positionAt, type Frame } from '../../../core/camera/frames';
 import { failed, succeeded, type Result } from '../../../core/result';
 import { BAND_HZ, bandsOf } from '../../../makers/sound/wave/bands';
-import type { Relief } from '../../solid/ground';
-import { group, Space } from '../../solid/space';
-import type { Box } from '../../solid/shapes';
-import type { Turn, Vector3 } from '../../solid/vec';
-import { solidNamed, type GroundState, type NoSuchMaterial } from '../../matter/surface/solid';
+import type { Relief } from '../../simulate/solid/ground';
+import { group, Space } from '../../simulate/solid/space';
+import type { Box } from '../../simulate/solid/geometry/shapes';
+import type { Turn, Vector3 } from '../../simulate/solid/geometry/vec';
+import { solidNamed, type GroundState, type NoSuchMaterial } from '../../simulate/matter/surface/solid';
 import { TailCells } from './cells';
 import type { Ears, Metres, Source } from './faces';
 import type { GasPlace } from '../medium/index';

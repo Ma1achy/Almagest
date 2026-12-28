@@ -1,6 +1,6 @@
 // source: cloud/compact-look-2 star2.py, star2.cpp (crust)
 import { bellDraw, draw } from '../../../core/chain';
-import type { JobSource } from '../../../engine/jobs/queue';
+import type { JobSource } from '../../../engine/run/jobs/queue';
 import type { Buried } from '../../../universe/systems/stars/compact';
 
 type V = [number, number, number];

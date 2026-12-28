@@ -1,16 +1,16 @@
 import { FIRST_LIGHT_KEYS } from '../../../src/kinds/early/background/settings';
 import { WEB_KEYS } from '../../../src/kinds/early/web/view';
-import {filmCamera} from '../../../src/engine/film/camera';
+import {filmCamera} from '../../../src/engine/render/film/camera';
 import {filmDevice} from '../../../src/makers/galaxy/spectrum/film-device';
 import {choices} from '../../../src/ui/device-picker';
 import {cameraEye,cameraFocalPx} from '../../../src/core/camera/state';
-import {bindCamera,migrateCameraV1,restoreCamera} from '../../../src/engine/camera/state';
-import {hardware} from '../../../src/engine/camera/graph/hardware';
+import {bindCamera,migrateCameraV1,restoreCamera} from '../../../src/engine/render/camera/state';
+import {hardware} from '../../../src/engine/render/camera/graph/hardware';
 import {expect,it} from 'vitest';
-import {compile,currentGraph,graph,library,stageFor} from '../../../src/engine/camera/graph/observe';
-import {cameraSettings} from '../engine/camera/settings';
-import {parseGalaxyState,decodeStateFromHash, encodeStateToHash,snapshotViewportState} from '../../../src/engine/frame/export';
-import {scenarioState} from '../engine/config/scenario-state';
+import {compile,currentGraph,graph,library,stageFor} from '../../../src/engine/render/camera/graph/observe';
+import {cameraSettings} from '../engine/render/camera/settings';
+import {parseGalaxyState,decodeStateFromHash, encodeStateToHash,snapshotViewportState} from '../../../src/engine/render/frame/export';
+import {scenarioState} from '../engine/run/config/scenario-state';
 
 function session() {
   return cameraSettings(scenarioState(640,480,'spiral'));

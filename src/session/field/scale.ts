@@ -1,4 +1,4 @@
-import { levelColour } from '../../engine/debug-picture/cells';
+import { levelColour } from '../../engine/render/debug-picture/cells';
 import type { FieldPage } from '../../search/field/page';
 
 export type FieldReading = number | string;

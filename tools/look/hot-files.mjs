@@ -150,7 +150,7 @@ export async function hotFiles(host, frames = HOT_FRAMES) {
         for (const [key, at] of await counted()) {
           const held = ran.get(key);
           if (held) held.calls += at.calls; else ran.set(key, at);
-          if (at.file === 'src/engine/frame/render.gpu.ts') {
+          if (at.file === 'src/engine/render/frame/render.gpu.ts') {
             drew ||= at.name === 'render';
             answered ||= at.name === 'receive';
           }

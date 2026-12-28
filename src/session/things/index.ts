@@ -1,21 +1,21 @@
 import { cameraFocalPx, type CameraState, type FlightFrames } from '../../core/camera/state';
 import { WORLD_KINDS } from '../../kinds/world';
-import type { BodyScene } from '../../engine/worlds/scene';
-import { pick } from '../../engine/level/choose';
-import type { Jobs } from '../../engine/jobs/queue';
-import { levelColour } from '../../engine/debug-picture/cells';
-import { FlatScene, Shape } from '../../engine/debug-picture/scene';
-import { FramesNow, seen, type Seen } from '../../engine/things/items';
-import type { Cell, WorldLevel } from '../../engine/level/world';
-import type { AnyKind, Cell as GroundCell } from '../../engine/things/kind';
-import { placing, settingsOf } from '../../engine/things/place';
-import { nearGrounds } from '../../engine/surface/level/near-grounds';
+import type { BodyScene } from '../../engine/simulate/worlds/scene';
+import { pick } from '../../engine/run/level/choose';
+import type { Jobs } from '../../engine/run/jobs/queue';
+import { levelColour } from '../../engine/render/debug-picture/cells';
+import { FlatScene, Shape } from '../../engine/render/debug-picture/scene';
+import { FramesNow, seen, type Seen } from '../../engine/run/things/items';
+import type { Cell, WorldLevel } from '../../engine/render/level/world';
+import type { AnyKind, Cell as GroundCell } from '../../engine/run/things/kind';
+import { placing, settingsOf } from '../../engine/run/things/place';
+import { nearGrounds } from '../../engine/simulate/surface/level/near-grounds';
 import type { Vec3 } from '../../core/camera/frames';
 import { MARK_PX, Skeletons, type Plant } from '../skeletons';
-import { Things } from '../../engine/things';
-import type { BareRequest, EyeThen, FlatItems } from '../../engine/frame/choice';
-import type { ByKind, OpenWorld, WorldAsk } from '../../engine/level/open-world';
-import type { NearGround } from '../../engine/things/place';
+import { Things } from '../../engine/run/things';
+import type { BareRequest, EyeThen, FlatItems } from '../../engine/render/frame/choice';
+import type { ByKind, OpenWorld, WorldAsk } from '../../engine/render/level/open-world';
+import type { NearGround } from '../../engine/run/things/place';
 
 const PIN_PX = 5, STAND_IN = 0xff8a8a8a;
 

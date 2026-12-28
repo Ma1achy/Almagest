@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import type { BareAnswer, BareMessage, BareRequest, Opening } from '../../../../src/engine/frame/choice';
+import type { BareAnswer, BareMessage, BareRequest, Opening } from '../../../../src/engine/render/frame/choice';
 import type { Destination } from '../../../../src/session/workers/address';
 import { localWorkers } from './flight';
 

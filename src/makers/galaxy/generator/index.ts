@@ -7,7 +7,7 @@ type Grouped = { generator?: Generator; starGroups?: StarGroups; mergerActive?: 
 export const groupsPlaced = (p: Grouped) => !isAccepted(p) || (p.starGroups ? p.starGroups === 'placed' : !(p.mergerActive || p.tidalProgenitor));
 export type RegionMaker = 'today' | 'showcase';
 export const showcaseRegions = (p: Grouped & { regionMaker?: RegionMaker }) => isAccepted(p) && (p.regionMaker ? p.regionMaker === 'showcase' : !groupsPlaced(p) || (p.localBubble ?? 0) > 0);
-// source: Milky Way showcase, cloud distances weighted by height as in cloudsAt in engine/volume/scene/origin.ts.
+// source: Milky Way showcase, cloud distances weighted by height as in cloudsAt in engine/render/volume/scene/origin.ts.
 export const CLOUDS_BACK_KPC = [12, 20] as const, CLOUDS_HEIGHT = 3;
 export const cloudsGoBack = (p: Grouped & { regionMaker?: RegionMaker }) => showcaseRegions(p) && groupsPlaced(p);
 export const acceptedMark = (p: Grouped) => !groupsPlaced(p) ? 1 : (p.localBubble ?? 0) > 0 ? 16 : 8;

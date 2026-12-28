@@ -1,8 +1,8 @@
-import { legacyCatalogueBytes } from '../../engine/volume/catalogue';
+import { legacyCatalogueBytes } from '../../engine/render/volume/catalogue';
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { generateProceduralSplats } from '../../../../src/makers/galaxy/presets/procedural/index';
-import { PRESETS } from '../../engine/views/measured';
+import { PRESETS } from '../../engine/render/views/measured';
 import { deformSplatRange } from '../../../../src/makers/galaxy/scene/deformation';
 import { SplatBufferWriter } from '../../../../src/makers/galaxy/subsystems/writer';
 import {

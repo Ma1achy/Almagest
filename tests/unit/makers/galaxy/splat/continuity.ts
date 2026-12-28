@@ -12,7 +12,7 @@ import {
   stepFlyCamera,
   toUnifiedPinholeCamera,
 } from '../../../../../src/core/camera/state';
-import { compileLensAndSkyUniforms } from '../../../../../src/engine/light/lens/lensing';
+import { compileLensAndSkyUniforms } from '../../../../../src/engine/render/light/lens/lensing';
 import { defaultParams, generateProceduralSplats, PRESETS } from '../../../../../src/makers/galaxy/presets/procedural/index';
 import { CameraStarfieldRefiner } from '../../../../../src/makers/galaxy/subsystems/stars/camera-starfield';
 import { ALL_SCENARIOS } from '../../../../../src/makers/galaxy/presets/index';

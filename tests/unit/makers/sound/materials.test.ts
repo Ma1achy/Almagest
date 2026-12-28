@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { SUBSTANCES, substance } from '../../../../src/makers/stuffs/substances';
-import { material } from '../../../../src/engine/matter/endless';
-import { KINDS } from '../../../../src/engine/matter/kinds';
-import { AS_IT_LIES, solidOf } from '../../../../src/engine/matter/surface/solid';
+import { material } from '../../../../src/engine/simulate/matter/endless';
+import { KINDS } from '../../../../src/engine/simulate/matter/kinds';
+import { AS_IT_LIES, solidOf } from '../../../../src/engine/simulate/matter/surface/solid';
 import { contactS } from '../../../../src/makers/sound/contact';
 import { loudestHz, middleHz } from '../../../../src/makers/sound/wave/spectrum';
 import { listed } from '../../../../src/makers/sound/events';

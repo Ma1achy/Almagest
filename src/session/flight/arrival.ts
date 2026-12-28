@@ -1,7 +1,7 @@
 import { spawn, noteFault } from '../../core/spawn';
 import type { Post, Reply } from '../../universe/web/pool';
 import { recordBuild } from '../../core/build';
-import { workShelf } from '../../engine/jobs/index';
+import { workShelf } from '../../engine/run/jobs/index';
 import { nowIn } from '../../universe/time/now';
 import { firstSky } from '../../universe/sky/opening';
 import { seedOf } from '../../core/random/universe';

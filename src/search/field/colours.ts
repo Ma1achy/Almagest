@@ -1,5 +1,5 @@
 import { failed, succeeded, type Result } from '../../core/result';
-import { levelColour } from '../../engine/debug-picture/cells';
+import { levelColour } from '../../engine/render/debug-picture/cells';
 import type { Field, FieldValue, Limits } from '../field';
 
 const steps = 9;

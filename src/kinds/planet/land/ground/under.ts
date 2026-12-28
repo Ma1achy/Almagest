@@ -1,6 +1,6 @@
 import { axisOf } from '../../../../core/math/cube';
 import type { Vec3 } from '../../../../core/camera/frames';
-import type { FlatScene } from '../../../../engine/debug-picture/scene';
+import type { FlatScene } from '../../../../engine/render/debug-picture/scene';
 
 export const SIDE = 4;
 // source: a sixteenth of a texel keeps the two apart in the depth buffer where the ground is level and the patch so small that its chords do not hang under the finer ones

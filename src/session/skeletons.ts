@@ -1,9 +1,9 @@
 import { turnBy } from '../core/camera/stand';
-import type { FlatScene } from '../engine/debug-picture/scene';
-import type { Jobs } from '../engine/jobs/queue';
-import type { AnyKind } from '../engine/things/kind';
+import type { FlatScene } from '../engine/render/debug-picture/scene';
+import type { Jobs } from '../engine/run/jobs/queue';
+import type { AnyKind } from '../engine/run/things/kind';
 import type { Quat } from '../core/matter/types';
-import { growAsk, growing, growKey, type GrowAsk } from '../engine/things/skeleton';
+import { growAsk, growing, growKey, type GrowAsk } from '../engine/run/things/skeleton';
 import type { Lines, Skeleton } from '../makers/skeleton';
 import type { Vec3 } from '../core/camera/frames';
 

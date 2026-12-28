@@ -1,6 +1,6 @@
-import type { FrameRow } from '../../../engine/profile/frame-ring';
-import { causeOf, costOf } from '../../../engine/profile/spike-cause';
-import type { Span } from '../../../engine/profile/span-log';
+import type { FrameRow } from '../../../engine/run/profile/frame-ring';
+import { causeOf, costOf } from '../../../engine/run/profile/spike-cause';
+import type { Span } from '../../../engine/run/profile/span-log';
 import type { Transfer } from './transfers.gpu';
 import { round } from './stats';
 

@@ -1,10 +1,10 @@
-import { NO_WIDTH, SKIN, TOO_LONG, UNMADE, type Space } from '../solid/space';
-import { waterMet } from '../solid/water';
-import { gap, out, type Shape } from '../solid/shapes';
-import { along, dot, into, len, mul, outOf, sub, type Vector3 } from '../solid/vec';
+import { NO_WIDTH, SKIN, TOO_LONG, UNMADE, type Space } from '../simulate/solid/space';
+import { waterMet } from '../simulate/solid/water';
+import { gap, out, type Shape } from '../simulate/solid/geometry/shapes';
+import { along, dot, into, len, mul, outOf, sub, type Vector3 } from '../simulate/solid/geometry/vec';
 import type { Frame } from '../../core/camera/frames';
 import type { MaterialRow, Stuff } from '../../core/matter/types';
-import { AS_IT_LIES, solidFrom, type GroundState } from '../matter/surface/solid';
+import { AS_IT_LIES, solidFrom, type GroundState } from '../simulate/matter/surface/solid';
 import { R } from './medium/dense-co2';
 import type { Metres, UnitVec3 as Vec3 } from './room/faces';
 import { gasMedium, waterMedium, type GasPlace, type LayeredMedium, type WaterPlace } from './medium';

@@ -1,5 +1,5 @@
 import { succeeded } from '../../../core/result';
-import { computePipeline } from '../../../engine/gpu/pipelines.gpu';
+import { computePipeline } from '../../../engine/render/gpu/pipelines.gpu';
 import { type Vector3, type VolAt } from './sky';
 import { towardCode, FILL_BYTES, FILL_TILE, fillWords } from './fill';
 

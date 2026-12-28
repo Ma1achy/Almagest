@@ -1,6 +1,6 @@
-import { compiled, renderPipeline } from '../../engine/gpu/pipelines.gpu';
-import { kinds } from '../../engine/debug-picture/draws';
-import { NEAR_M } from '../../engine/debug-picture/view';
+import { compiled, renderPipeline } from '../../engine/render/gpu/pipelines.gpu';
+import { kinds } from '../../engine/render/debug-picture/draws';
+import { NEAR_M } from '../../engine/render/debug-picture/view';
 import type { BareSession } from '../../session/index';
 import { succeeded } from '../../core/result';
 import { unusable } from '../../session/agent-tools/answer';

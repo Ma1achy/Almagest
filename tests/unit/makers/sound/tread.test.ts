@@ -5,7 +5,7 @@ import { rattleOf, sunkIn } from '../../../../src/makers/sound/laws/tread';
 import type { Numbers, SoundSolid } from '../../../../src/makers/sound/making';
 import { joulesPerPa2S } from '../../../../src/makers/sound/wave/power';
 import { middleHz } from '../../../../src/makers/sound/wave/spectrum';
-import { AS_IT_LIES } from '../../../../src/engine/matter/surface/solid';
+import { AS_IT_LIES } from '../../../../src/engine/simulate/matter/surface/solid';
 import { soundFor } from '../../../../src/ui/sound/agent';
 import { db, heard, medium, RATE, solid, spectrum } from '../../engine/sound/ask';
 
@@ -42,7 +42,7 @@ describe('a step on ground that yields', () => {
     const cold = step('snow', { bodyK: 253 }), mild = step('snow', { bodyK: 273 });
     expect(middleHz(spectrum(cold))).toBeGreaterThan(1.1 * middleHz(spectrum(mild)));
     expect(db(step('snow', {}, { wet: 1 }))).toBeLessThan(db(step('snow')) - 2);
-    // source: three times the dry loss when the pores are full, the PRIOR of engine/matter/surface/solid.ts.
+    // source: three times the dry loss when the pores are full, the PRIOR of engine/simulate/matter/surface/solid.ts.
     expect(solid('gravel', { ...AS_IT_LIES, wet: 1 }).lossFactor / solid('gravel').lossFactor).toBeCloseTo(3, 6);
   });
   it('stands in the gravity of the place', () => {

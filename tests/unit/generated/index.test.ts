@@ -20,7 +20,7 @@ const CANNOT: Record<string, string> = {
 const RUNS: Record<string, { tool: string; with: string }> = { 'src/generated/blue-noise.gen.ts': { tool: 'tools/bake-blue-noise.py', with: 'numpy' } };
 
 /** Held to their data by instrument-tables.test.ts. */
-const INSTRUMENTS = ['src/engine/config/physical-cameras.gen.ts', ...['bands', 'instrument-ids', 'survey-presets'].map(name => `src/makers/galaxy/spectrum/${name}.gen.ts`)];
+const INSTRUMENTS = ['src/engine/run/config/physical-cameras.gen.ts', ...['bands', 'instrument-ids', 'survey-presets'].map(name => `src/makers/galaxy/spectrum/${name}.gen.ts`)];
 
 it('knows every file that a tool writes', () => {
   const written = (f: string) => !f.includes('.twin.') && /\.(ts|wgsl)$/.test(f) && (f.startsWith('src/generated/') || /^\/[/*]+\s*(Generated|Made) by /.test(read(f)));

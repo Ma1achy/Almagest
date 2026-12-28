@@ -1,4 +1,4 @@
-import { BINS_PER_TEN, spanOf, type Census } from '../../engine/views/limits';
+import { BINS_PER_TEN, spanOf, type Census } from '../../engine/render/views/limits';
 import { setLimits, type Viewing } from '../../session/views/words';
 import { said } from './page';
 

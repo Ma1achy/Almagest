@@ -1,5 +1,5 @@
-import { madeCell } from '../../engine/things/made-land';
-import { item, laidKind } from '../../engine/things/laid-kind';
+import { madeCell } from '../../engine/run/things/made-land';
+import { item, laidKind } from '../../engine/simulate/things/laid-kind';
 import { type Copy, shapesOf } from '../../makers/craft/laid/shapes';
 import type { Vector3 } from '../../makers/craft/laid/scene';
 import { middleOf } from '../../makers/fauna/cast/land';

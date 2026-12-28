@@ -1,7 +1,7 @@
 import { type FileFault } from '../../../../core/held-file';
 import { succeeded, type Result } from '../../../../core/result';
-import { work } from '../../../../engine/jobs/index';
-import type { Plan, Reason, Jobs } from '../../../../engine/jobs/queue';
+import { work } from '../../../../engine/run/jobs/index';
+import type { Plan, Reason, Jobs } from '../../../../engine/run/jobs/queue';
 import { levels, pieceLevels, unpack, unpackPiece, type PieceHead } from '../pack';
 
 export interface MapJob { file: ArrayBuffer; radiusKm: number; steep: number }

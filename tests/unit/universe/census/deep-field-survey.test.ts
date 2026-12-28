@@ -5,7 +5,7 @@ import { defaultCamera } from '../../../../src/core/camera/state';
 import { PRESETS } from '../../../../src/makers/galaxy/presets/galaxies';
 import { detectionLimit } from '../../../../src/makers/galaxy/subsystems/stars/members';
 import type { ProceduralGalaxyParams } from '../../../../src/makers/galaxy/types';
-import { ensureParamDefaults, makeDefaultObs } from '../../../../src/engine/camera/defaults';
+import { ensureParamDefaults, makeDefaultObs } from '../../../../src/engine/render/camera/defaults';
 import { Universe, type Host } from '../../../../src/session/universe';
 import { divideSky, Picture } from '../../../../src/session/sky/picture';
 import { SkySearch } from '../../../../src/session/sky/search';

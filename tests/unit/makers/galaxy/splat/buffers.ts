@@ -12,8 +12,8 @@ import { computeSharedViewDepthSlabs } from '../../../../../src/core/math/depth-
 import { fbm3d, vnoise2d } from '../../../../../src/universe/stream/noise';
 import { pcg4d, randF32 } from '../../../../../src/core/random/rng';
 import { PhotoStream, RESERVED_STREAM_LIMIT } from '../../../../../src/universe/stream/names';
-import { decodeStateFromHash, encodeStateToHash } from '../../../../../src/engine/frame/export';
-import { compileLensAndSkyUniforms } from '../../../../../src/engine/light/lens/lensing';
+import { decodeStateFromHash, encodeStateToHash } from '../../../../../src/engine/render/frame/export';
+import { compileLensAndSkyUniforms } from '../../../../../src/engine/render/light/lens/lensing';
 import { defaultParams, fromVotesPhotometric, generateProceduralSplats, PRESETS } from '../../../../../src/makers/galaxy/presets/procedural/index';
 import { CameraStarfieldRefiner } from '../../../../../src/makers/galaxy/subsystems/stars/camera-starfield';
 import {

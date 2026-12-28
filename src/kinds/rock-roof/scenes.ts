@@ -1,4 +1,4 @@
-import { SITE, type KindScene } from '../../engine/things/scene';
+import { SITE, type KindScene } from '../../engine/run/things/scene';
 import { livingPlace } from '../../makers/flora/sites/all';
 import { type Tile, tilesOf } from './index';
 

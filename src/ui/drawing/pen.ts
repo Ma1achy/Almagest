@@ -1,4 +1,4 @@
-import { SCREEN, Shape, type FlatPoint, type FlatScene } from '../../engine/debug-picture/scene';
+import { SCREEN, Shape, type FlatPoint, type FlatScene } from '../../engine/render/debug-picture/scene';
 import { measure, plain } from '../../core/drawing/screen';
 
 const MIDDLE = .5, BACK = 1;

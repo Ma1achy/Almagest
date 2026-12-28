@@ -8,7 +8,7 @@ import { fastField } from '../../../../../../src/makers/galaxy/physics/dust/fast
 import { sceneDust, sceneField } from '../../../../../../src/makers/galaxy/physics/gas/birthplace';
 import { generateProceduralSplats } from '../../../../../../src/makers/galaxy/presets/procedural/index';
 import { withGenerator } from '../../../../../../src/makers/galaxy/presets/index';
-import { scenarioState } from '../../../../engine/config/scenario-state';
+import { scenarioState } from '../../../../engine/run/config/scenario-state';
 import { boundEddy, EDDY_MOST, eddyStrain, stirFlow, stirTile, STIR_N } from '../../../../../../src/makers/galaxy/physics/nebular/stir';
 
 const even = () => 5;

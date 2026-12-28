@@ -1,11 +1,11 @@
-import { keepWork } from '../engine/jobs/index';
+import { keepWork } from '../engine/run/jobs/index';
 import { workStore } from './work-store';
 import { recovery } from './recovery';
 import { bareControls } from './views/controls';
 import { heard, noteFault } from '../core/spawn';
-import { viewByName } from '../engine/views/debug/views';
-import { selectedView } from '../engine/views/view-choice';
-import { limiting } from '../engine/views/limits';
+import { viewByName } from '../engine/render/views/debug/views';
+import { selectedView } from '../engine/render/views/view-choice';
+import { limiting } from '../engine/render/views/limits';
 import { USUAL_UNIVERSE } from '../core/random/universe';
 import { BareSession } from '../session/index';
 import { runFrameLoop } from '../session/flight/frame-loop';

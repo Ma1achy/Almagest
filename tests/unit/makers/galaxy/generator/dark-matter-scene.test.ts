@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { bodyColumn, densityOf, massOf, type Vec3 } from '../../../../../src/makers/galaxy/physics/dark-matter';
 import { findScenario } from '../../../../../src/makers/galaxy/presets/index';
-import { buildDarkScene, LMC, mainHalo, pastOrbit, shareOut } from '../../../../../src/engine/volume/dark/matter-scene';
-import { countAbove, clumpTerms, partMass, survival } from '../../../../../src/engine/volume/dark/clumps';
-import { collision, cosmicWeb, WEB_FLOATS } from '../../../../../src/engine/volume/dark/surroundings';
-import { darkRamp, darkShutter, darkSettings, darkOnly, gasRamp, oklabLightness } from '../../../../../src/engine/camera/observe/dark-matter-look';
+import { buildDarkScene, LMC, mainHalo, pastOrbit, shareOut } from '../../../../../src/engine/render/volume/dark/matter-scene';
+import { countAbove, clumpTerms, partMass, survival } from '../../../../../src/engine/render/volume/dark/clumps';
+import { collision, cosmicWeb, WEB_FLOATS } from '../../../../../src/engine/render/volume/dark/surroundings';
+import { darkRamp, darkShutter, darkSettings, darkOnly, gasRamp, oklabLightness } from '../../../../../src/engine/render/camera/observe/dark-matter-look';
 import { companions } from '../../../../../src/universe/catalogue/companions';
 import { entries, record, HOME_AT } from '../../../universe/fake';
 import { keyOf, readEntries } from '../../../../../src/universe/sky/index';
-import { VtTree } from '../../../../../src/engine/volume/tree/index';
+import { VtTree } from '../../../../../src/engine/render/volume/tree/index';
 
 const params = findScenario('milky_way').params, tree = new VtTree(), scene = buildDarkScene(params, { tree }), host = scene.groups[0]!;
 const massOfBody = (b: typeof scene.bodies[number]) => b.scale*massOf(b.terms)/Math.abs(

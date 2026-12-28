@@ -8,7 +8,7 @@ import { designs } from '../../../../src/makers/records/design/designs';
 import { movers } from '../../../../src/makers/records/families/mover';
 import { vary } from '../../../../src/makers/records/design/vary';
 import { compileBody } from '../../../../src/makers/motion/record';
-import { poseBodyAt } from '../../../../src/engine/motion/pose';
+import { poseBodyAt } from '../../../../src/engine/simulate/motion/pose';
 import { WAY_FIELD_SPECS } from '../../../../src/makers/ways/record';
 import { steps } from '../../../../src/universe/time/clock';
 

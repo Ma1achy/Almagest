@@ -1,6 +1,6 @@
 import { MILKY_WAY_KPC_PER_UNIT as K } from '../../src/makers/galaxy/catalogue/milky-way';
-import { studyBuild, type StudyId } from '../../src/engine/study/index';
-import { studyPlace, STUDY_FOV_DEG } from '../../src/engine/study/place';
+import { studyBuild, type StudyId } from '../../src/engine/render/study/index';
+import { studyPlace, STUDY_FOV_DEG } from '../../src/engine/render/study/place';
 import { mat3ToQuat } from '../../src/core/camera/state';
 const o = { names: [] as StudyId[], width: 256, height: 256, obs: {}, params: {}, stage: undefined, ...JSON.parse(process.argv[2] ?? '{}') } as { names: StudyId[]; width: number; height: number; obs: object; params: object; stage?: string };
 process.stdout.write(JSON.stringify(o.names.map(name => {

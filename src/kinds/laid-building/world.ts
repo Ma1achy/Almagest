@@ -1,6 +1,6 @@
-import { meshLevels } from '../../engine/surface/level/mesh';
-import { facesOf } from '../../engine/solid/bodies';
-import { worldKind } from '../../engine/things/kind';
+import { meshLevels } from '../../engine/simulate/surface/level/mesh';
+import { facesOf } from '../../engine/simulate/solid/geometry/bodies';
+import { worldKind } from '../../engine/run/things/kind';
 import type { Made } from '../../makers/records/things';
 import { NONE, materialRow, type MaterialRow, type Vector3 } from '../../core/matter/types';
 import { substance } from '../../makers/stuffs/substances';

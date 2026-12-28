@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cameraFocalPx, cameraPlace, cameraRotationMatrix, defaultCamera, flyBy, ride, stepFlyCamera, type CameraState } from '../../../../src/core/camera/state';
 import { convert, convertVector } from '../../../../src/core/camera/frames';
-import { systemFrames } from '../../../../src/engine/worlds/scene';
+import { systemFrames } from '../../../../src/engine/simulate/worlds/scene';
 import { MILKY_WAY_KPC_PER_UNIT } from '../../../../src/makers/galaxy/catalogue/milky-way';
 import { flightFrames } from '../../../../src/universe/time/scene-frames';
 import { livingScene } from '../../../../src/kinds/planet/living/example';

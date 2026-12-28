@@ -2,7 +2,7 @@ import { EYE_BANDS, EYE_HA_BANDS, CONE_XYZ } from '../../../src/makers/galaxy/ph
 import fs from 'node:fs';
 import path from 'node:path';
 import { generateProceduralSplats } from '../../../src/makers/galaxy/presets/procedural/index';
-import { scenarioState } from '../../../tests/unit/engine/config/scenario-state';
+import { scenarioState } from '../../../tests/unit/engine/run/config/scenario-state';
 import { sceneDust } from '../../../src/makers/galaxy/physics/gas/birthplace';
 import { GAS_MAP_PHI, GAS_MAP_R, prepareGasMaps, TAU_PER_H } from '../../../src/makers/galaxy/physics/dust/gas/maps';
 import { HA_PER_PHOTON } from '../../../src/makers/galaxy/physics/gas/light/ionisation';

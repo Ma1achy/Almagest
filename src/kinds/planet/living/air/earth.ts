@@ -1,7 +1,7 @@
 import { fetchBytes } from '../../../../core/held-file';
 import type { Bands } from '../../../../core/light/bands';
 import type { Vector3 } from '../../../../core/light/sunlight';
-import { BANDS_UM, bandShares, type Files } from '../../../../engine/worlds/weather-files';
+import { BANDS_UM, bandShares, type Files } from '../../../../engine/render/worlds/weather-files';
 import { EYE_BANDS, EYE_WAVELENGTHS_UM, NATIVE_CURVES } from '../../../../makers/galaxy/physics/cones';
 
 export type OldWorld = 'first-earth';

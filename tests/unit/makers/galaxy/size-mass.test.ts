@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { PRESETS } from '../../../../src/makers/galaxy/presets/galaxies';
 import { galaxyInput } from '../../../../src/makers/galaxy/physics/galaxy-model';
 import { GalaxyPotential } from '../../../../src/makers/galaxy/physics/potential';
-import { btfr } from '../../engine/volume/g1-sample';
+import { btfr } from '../../engine/render/volume/g1-sample';
 
 function population(physical: boolean) {
   const p = PRESETS.spiral;

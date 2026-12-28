@@ -7,7 +7,7 @@ import type { bareControls } from '../views/controls';
 import { viewKey } from '../views/key';
 import { PanelBox } from '../views/page';
 import { Handles } from '../views/handles';
-import { limiting } from '../../engine/views/limits';
+import { limiting } from '../../engine/render/views/limits';
 import { BareSteer } from './steer';
 
 export type BareHands = ReturnType<typeof bareHands>;

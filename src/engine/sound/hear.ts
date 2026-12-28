@@ -5,7 +5,7 @@ import type { SoundMedium } from '../../makers/sound/wave/medium';
 import { SOUND_RECORDS } from '../../makers/sound/records/catalogue';
 import type { SoundRecord } from '../../makers/sound/records/form';
 import { renderRecord, type Asked, type Heard } from '../../makers/sound/render';
-import { AS_IT_LIES, solidNamed, solidOf, type GroundState, type NoSuchMaterial } from '../matter/surface/solid';
+import { AS_IT_LIES, solidNamed, solidOf, type GroundState, type NoSuchMaterial } from '../simulate/matter/surface/solid';
 
 export interface NoSuchSlot { readonly kind: 'no-such-slot'; readonly record: string; readonly slot: string; readonly has: readonly string[] }
 export type Stuffs = Readonly<Record<string, string | MaterialRow>>;

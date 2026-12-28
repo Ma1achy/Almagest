@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import type { CrewCall, CrewReply } from '../../../../src/engine/jobs/crew';
+import type { CrewCall, CrewReply } from '../../../../src/engine/run/jobs/crew';
 import { planetPlan } from '../../../../src/kinds/planet/requests';
 import { WORLDS } from '../../../../src/makers/worlds/living/record';
 

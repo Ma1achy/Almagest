@@ -1,8 +1,8 @@
 import { vi } from 'vitest';
-import { answer, type CrewCall, type CrewNews } from '../../../../src/engine/jobs/crew';
-import { GROUND_MAP } from '../../../../src/engine/fields/near';
-import { galaxyJobs } from '../../../../src/engine/web/galaxy-work';
-import { webTileJobs } from '../../../../src/engine/web/work';
+import { answer, type CrewCall, type CrewNews } from '../../../../src/engine/run/jobs/crew';
+import { GROUND_MAP } from '../../../../src/engine/run/fields/near';
+import { galaxyJobs } from '../../../../src/engine/render/web/galaxy-work';
+import { webTileJobs } from '../../../../src/engine/simulate/web/work';
 import { takeMap, type MapNote } from '../../../../src/makers/worlds/living/ground/relief';
 import { groundJobs } from '../../../../src/kinds/planet/land/page/work';
 import { planetPlan } from '../../../../src/kinds/planet/requests';

@@ -113,8 +113,8 @@ table('src/makers/galaxy/spectrum/instrument-ids.gen.ts', `export type PhysicalC
 export type SurveyPresetId = ${union([...Object.keys(result), 'custom_bands', 'custom_lambda'])};
 `);
 
-table('src/engine/config/physical-cameras.gen.ts', `import type { PhysicalCameraConfig } from '../camera/optics';
-import type { PhysicalCameraPresetId } from '../../makers/galaxy/spectrum/instrument-ids.gen';
+table('src/engine/run/config/physical-cameras.gen.ts', `import type { PhysicalCameraConfig } from './camera';
+import type { PhysicalCameraPresetId } from '../../../makers/galaxy/spectrum/instrument-ids.gen';
 
 export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCameraConfig> = ${json(cameras)};
 `);

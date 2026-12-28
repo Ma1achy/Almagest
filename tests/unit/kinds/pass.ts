@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Bands } from '../../../src/core/light/bands';
-import { matterAt } from '../../../src/engine/matter/compose';
-import { KINDS, type KindOfMatter } from '../../../src/engine/matter/kinds';
-import * as L from '../../../src/engine/matter/laws';
-import { matterSkin } from '../../../src/engine/matter/light';
-import { readMaterial } from '../engine/matter/read';
-import { packMaterial } from '../../../src/engine/matter/row';
+import { matterAt } from '../../../src/engine/render/matter/compose';
+import { KINDS, type KindOfMatter } from '../../../src/engine/simulate/matter/kinds';
+import * as L from '../../../src/engine/simulate/matter/laws';
+import { matterSkin } from '../../../src/engine/render/matter/light';
+import { readMaterial } from '../engine/render/matter/read';
+import { packMaterial } from '../../../src/engine/render/matter/row';
 import { SUBSTANCES } from '../../../src/makers/stuffs/substances';
 import { NONE, type Cause, type MaterialRow, type Vector3 } from '../../../src/core/matter/types';
 

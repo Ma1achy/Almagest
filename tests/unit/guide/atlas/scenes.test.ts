@@ -4,7 +4,7 @@ import bodies from '../../../../src/guide/atlas/data/bodies.json';
 import { gravity, light } from '../../../../src/guide/atlas/laws';
 import { all } from '../../../../src/guide/atlas/record';
 import { bodiesOf, missing, planetOf } from '../../../../src/guide/atlas/world';
-import { AU_M } from '../../../../src/engine/worlds/scene';
+import { AU_M } from '../../../../src/engine/simulate/worlds/scene';
 import { fromUnixMs } from '../../../../src/universe/time/clock';
 import { GROUND } from '../../../../src/guide/atlas/colours';
 

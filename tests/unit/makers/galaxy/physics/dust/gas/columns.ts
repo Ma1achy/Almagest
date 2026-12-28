@@ -1,4 +1,4 @@
-import { legacyCatalogueBytes } from '../../../../../engine/volume/catalogue';
+import { legacyCatalogueBytes } from '../../../../../engine/render/volume/catalogue';
 import { createHash } from 'node:crypto';
 import { generateProceduralSplats } from '../../../../../../../src/makers/galaxy/presets/procedural/index';
 import { expect, it } from 'vitest';

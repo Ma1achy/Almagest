@@ -1,13 +1,13 @@
 import { heldFile, fetchBytes, unreadable, type FileFault } from '../../../core/held-file';
 import { attempt, attemptAsync, failed, succeeded, type Result } from '../../../core/result';
-import type { Reason } from '../../../engine/jobs/queue';
-import { work } from '../../../engine/jobs/index';
+import type { Reason } from '../../../engine/run/jobs/queue';
+import { work } from '../../../engine/run/jobs/index';
 import type { Bands } from '../../../core/light/bands';
 import type { Vector3 } from '../../../core/light/sunlight';
 import { reflectAt, tops } from '../living/giants/model';
 import type { Planet } from '../../../makers/worlds/living/record';
-import { LAM, sumsOf, type Sends } from '../../../engine/light/visible-bands';
-import type { Sphere } from '../../../engine/worlds/scene';
+import { LAM, sumsOf, type Sends } from '../../../engine/simulate/light/visible-bands';
+import type { Sphere } from '../../../engine/simulate/worlds/scene';
 import { readColumns, seen, tile, type Columns } from './columns';
 import { KINDS, type KindName } from './kinds';
 import { MEANS, mapLaid, pieceLaid, type MapWork, type PieceWork } from './jobs/work';

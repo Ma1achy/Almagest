@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { causesOfBody, runSettlementsVerb } from '../../../../src/engine/settlements';
+import { causesOfBody, runSettlementsVerb } from '../../../../src/engine/render/settlements';
 import { ALL_PEOPLE_BASES, developmentAt, developmentOf, DEVELOPMENT_STEPS, fallOf, leaveDeltaVMs, payloadShare, USUAL_DANGERS, type DevelopmentPlan, type WorldCauses } from '../../../../src/makers/settlements';
 import { luminosity, SUN_K, SUN_M, type Body } from '../../../../src/universe/systems/record';
 import { makeSystem } from '../../../../src/universe/systems/make';

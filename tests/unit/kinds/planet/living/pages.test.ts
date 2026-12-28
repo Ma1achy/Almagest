@@ -5,7 +5,7 @@ import { groundHeight, sheet, world } from '../../../../../src/makers/worlds/lan
 import { DROWNED_KM, WORLDS, landOf, wetGround } from '../../../../../src/makers/worlds/living/record';
 import { livingScene } from '../../../../../src/kinds/planet/living/example';
 import { viewAxes } from '../../../../../src/core/camera/view-axes';
-import { systemFrames } from '../../../../../src/engine/worlds/scene';
+import { systemFrames } from '../../../../../src/engine/simulate/worlds/scene';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';
 import { cameraFocalPx, cameraPlace, defaultCamera, type CameraState } from '../../../../../src/core/camera/state';
 import { convert, convertVector } from '../../../../../src/core/camera/frames';

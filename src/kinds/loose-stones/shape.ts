@@ -2,7 +2,7 @@
 import { vnoise3d } from '../../universe/stream/noise';
 import { randF32 } from '../../core/random/rng';
 import type { Vector3 } from '../../core/matter/types';
-import { ballMesh } from '../../engine/surface/ball';
+import { ballMesh } from '../../engine/simulate/surface/ball';
 import { packNormal } from '../../core/math/normal';
 
 export const SHAPES = 8, PLANES = 12, BITES = 6;

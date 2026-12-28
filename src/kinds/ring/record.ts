@@ -1,7 +1,7 @@
 // source: cloud/rings-ice-2 ringrecord.py (bands)
 import type { Ring } from '../../universe/systems/record';
 import { interp } from '../../core/math/table';
-import { LAM } from '../../engine/light/visible-bands';
+import { LAM } from '../../engine/simulate/light/visible-bands';
 import { neptune, noise, rock, saturn, step, uranus, wide, young, type Rings } from './systems';
 
 const KNOWN = { saturn, uranus, neptune, rock, young, wide } as const;

@@ -47,7 +47,7 @@ function symbols(nodes) {
       for (const name of edge.names) take(edge.to, name, file, who, new Set());
     }
     for (const key of node.reads ?? []) for (const item of settings.get(key) ?? []) {
-      if (file === 'src/engine/camera/defaults.ts' || file === 'src/engine/frame/export.ts') continue;
+      if (file === 'src/engine/render/camera/defaults.ts' || file === 'src/engine/render/frame/export.ts') continue;
       use(item, file, node.who);
     }
   }

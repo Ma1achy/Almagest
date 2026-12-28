@@ -6,9 +6,9 @@ import { reaches, ROOM, wordRooms } from '../../../../src/kinds/weather/columns/
 import { towardCode, volBytes } from '../../../../src/kinds/weather/march/fill';
 import { marchWords, pictureCode, skyWords } from '../../../../src/kinds/weather/march/sky';
 import oldWeather from '../../../../src/kinds/planet/living/air/earth.wgsl?raw';
-import { carried, type Eye } from '../../../../src/engine/worlds/weather-view';
+import { carried, type Eye } from '../../../../src/engine/render/worlds/weather-view';
 import { fineAt, surfaceMap, SURFACE_TEMPERATURE, WIND_COMPONENT } from '../../../../src/kinds/weather/surface';
-import { MAP } from '../../../../src/engine/worlds/weather-files';
+import { MAP } from '../../../../src/engine/render/worlds/weather-files';
 import type { Vector3 } from '../../../../src/kinds/weather/march/sky';
 
 it('has the pages of the old pictures at their heights', () => { expect([0.03, 9, 380, 25000].map(h => setFor(h).name)).toEqual(['ground-noon', 'plane', 'low-orbit', 'globe-full']); });

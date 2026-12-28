@@ -1,4 +1,4 @@
-import { sunFluxWm2 } from '../../../engine/worlds/grown';
+import { sunFluxWm2 } from '../../../engine/simulate/worlds/grown';
 import { birthDiscGrainMix, systemAt } from '../../../universe/births/face';
 import { AU, periodOf, massOf } from '../../../universe/systems/record';
 import { room } from '../../../universe/systems/orbits/stable';

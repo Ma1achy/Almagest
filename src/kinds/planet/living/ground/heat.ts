@@ -1,4 +1,4 @@
-import { COLUMNS, ROWS, type Soil } from '../../../../engine/worlds/light/heat';
+import { COLUMNS, ROWS, type Soil } from '../../../../engine/simulate/worlds/light/heat';
 import { listOf } from '../../../../makers/worlds/land/ground/relief';
 import { level, levelAt } from '../../../../makers/worlds/living/globe';
 import { wet, type Planet } from '../../../../makers/worlds/living/record';

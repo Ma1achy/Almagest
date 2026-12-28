@@ -1,8 +1,8 @@
 import { convertVector } from '../../core/camera/frames';
 import type { FlightFrames } from '../../core/camera/state';
-import { lightAtPoint } from '../../engine/worlds/light/at-point';
-import type { BodyFrame } from '../../engine/worlds/frame';
-import { drawnOf, type Sphere } from '../../engine/worlds/scene';
+import { lightAtPoint } from '../../engine/simulate/worlds/light/at-point';
+import type { BodyFrame } from '../../engine/simulate/worlds/frame';
+import { drawnOf, type Sphere } from '../../engine/simulate/worlds/scene';
 import { heldSoil } from '../../makers/worlds/land/ground/held';
 import { faceOf } from '../../core/math/cube';
 import type { PageTable } from '../../kinds/planet/land/page/table';
