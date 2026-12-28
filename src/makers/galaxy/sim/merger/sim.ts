@@ -1,3 +1,4 @@
+import { profileMs } from '../../../../core/profile';
 import {
   MERGER_GAS_JITTER_KEY,
   MERGER_DT,
@@ -98,10 +99,6 @@ export interface EvaluatedMergerState {
   // source: Ellison 2008/2013 (cap [1, 3.5])
   sfrEnhancement: number;
   shockDissipation: number;
-  /**
-   * Gas left relative to an isolated twin of the same progenitors: exp(-integral (E - 1) dt / t_dep).
-   * The burst converts this gas into stars; it never returns, so the burst decays with it.
-   */
   gasFraction: number;
   starburstGain: number;
   timeSincePericentre: number;
@@ -1209,9 +1206,9 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
   kickTracers(0, MERGER_DT * 0.5);
   kickRef(MERGER_DT * 0.5);
   const advanceTo = (snap: number, budgetMs = Infinity): void => {
-    const deadline = budgetMs < Infinity ? performance.now() + budgetMs : Infinity;
+    const deadline = budgetMs < Infinity ? profileMs() + budgetMs : Infinity;
     while (snapPtr <= Math.min(snap, nSnapsTotal - 1) && st < totalSteps) {
-      if (deadline < Infinity && performance.now() > deadline) break;
+      if (deadline < Infinity && profileMs() > deadline) break;
       for (let j = 0; j < nTracers * 3; j++) {
         xs[j] = xs[j]! + vs[j]! * MERGER_DT;
       }

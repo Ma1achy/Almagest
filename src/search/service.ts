@@ -1,3 +1,5 @@
+import type { HuntRequest, Progress } from './hunt-request';
+import type { scan } from './hunt-scan';
 import { noteFault } from '../core/spawn';
 import { nextTurn } from '../core/turn';
 import { openCatalogue } from '../universe/catalogue';
@@ -10,8 +12,8 @@ import { galaxiesOf, sameSky, NONE } from '../universe/common';
 import { Tagged, type Asked, type Found, type Open, type Reach, type Rings } from './tagged';
 import { Finder, SEARCH_BATCH, type AskOptions, type Far, type Count, type Hit, type Look, type SceneEntry, type Told } from './find';
 
-export type ToSearch = { do: 'field'; id: number; request: FieldRequest } | { do: 'open'; seed?: number } | { do: 'scenes'; list: SceneEntry[] } | { do: 'move'; to: Look } | { do: 'ask'; id: number; text: string; options?: Omit<AskOptions, 'signal'> } | { do: 'count'; id: number; texts: string[] } | { do: 'stop' } | { do: 'find'; id: number; question: Asked; max?: number } | { do: 'tags'; id: number; question: Asked } | { do: 'about'; id: number; where: Where };
-export type FromSearch = { page?: FieldPage; id: number; hits: (Hit | Told)[]; count?: Count | null; found?: Found[]; reach?: Reach; open?: Open; done: boolean; error?: string };
+export type ToSearch = { do: 'hunt'; id: number; request?: HuntRequest } | { do: 'field'; id: number; request: FieldRequest } | { do: 'open'; seed?: number } | { do: 'scenes'; list: SceneEntry[] } | { do: 'move'; to: Look } | { do: 'ask'; id: number; text: string; options?: Omit<AskOptions, 'signal'> } | { do: 'count'; id: number; texts: string[] } | { do: 'stop' } | { do: 'find'; id: number; question: Asked; max?: number } | { do: 'tags'; id: number; question: Asked } | { do: 'about'; id: number; where: Where };
+export type FromSearch = { hunt?: Progress; page?: FieldPage; id: number; hits: (Hit | Told)[]; count?: Count | null; found?: Found[]; reach?: Reach; open?: Open; done: boolean; error?: string };
 
 let helper: Worker | undefined, before: Promise<unknown> = Promise.resolve();
 const askFar = <T>(q: AskFar): Promise<T | null> => {
@@ -26,6 +28,7 @@ const askFar = <T>(q: AskFar): Promise<T | null> => {
 const far = (universe: number): Far | undefined => typeof Worker === 'undefined' ? undefined : (galaxy, star, how, now) => askFar<StarAt>({ universe, how, now, galaxy, star });
 const rings = (universe: number): Rings | undefined => typeof Worker === 'undefined' ? undefined : (l, k) => askFar<StarAt[]>({ universe, how: l.how ?? NONE, now: l.now, galaxy: l.galaxy, ring: { at: l.at, k, ...l.params && { params: l.params } } });
 export function serveSearch(post: (m: FromSearch) => void, outside?: Rings) {
+  let hunt: ReturnType<typeof scan> | undefined;
   let pages: Promise<ReturnType<typeof fieldService>> | undefined;
   let finder = new Finder(null), more = outside, stop: AbortController | undefined, counting: AbortController | undefined;
   let scenes: SceneEntry[] = [];
@@ -33,6 +36,14 @@ export function serveSearch(post: (m: FromSearch) => void, outside?: Rings) {
     const id = 'id' in m ? m.id : 0;
     try {
       switch (m.do) {
+        case 'hunt': {
+          if (m.request) hunt = (await import('./hunt-scan')).scan(m.request);
+          if (!hunt) return post({ id, hits: [], error: 'Start a hunt first', done: true });
+          const step = hunt.next();
+          if (!step.done) return post({ id, hits: [], hunt: step.value, done: false });
+          hunt = undefined;
+          return post({ id, hits: [], ...step.value.ok ? { hunt: step.value.value } : { error: step.value.error.say }, done: true });
+        }
         case 'field': {
           pages ??= import('./field/service').then(m => m.fieldService());
           const page = (await pages)(m.request);

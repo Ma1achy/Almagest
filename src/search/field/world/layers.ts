@@ -1,10 +1,10 @@
 import { elements, totalMass } from '../../../universe/elements';
 import { layers } from '../../../universe/systems/air/layers';
-import { entries, log, share } from '../../field.ts';
+import { entries, log, share, withScience } from '../../field.ts';
 
 const planet = entries('planet', 'body', 'one body', 'one formation record', 'gather → retain → differentiate');
 const partitions = entries('planet', 'body', 'one layer', 'one inventory', 'differentiate → layer inventory');
-export const layerFields = [
+export const layerFields = withScience([
   planet('generation', 'formed', 'Formation distance', 'AU', s => s.mix()?.formedAu,
     ['system.axis', 'planet.family', 'system.waterLine', 'system.rockLine'], log),
   planet('generation', 'delivery', 'Parent mass from beyond the water line', 'share', s => s.mix()?.delivered,
@@ -27,4 +27,4 @@ export const layerFields = [
     const mix = s.mix();
     return mix && totalMass(mix.layers[layer]);
   }, elements.map(e => 'planet.' + layer + e), log, layer !== 'crust')),
-];
+], { geology: 'formed' });

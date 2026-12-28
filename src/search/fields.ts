@@ -1,20 +1,10 @@
-import { layerFields } from './field/world/layers';
 import { finestLevel } from '../core/math/cube';
 import { type Field, type FieldValue } from './field';
 import { type FieldPoint, type FieldSite, type FieldHost, fieldSite } from './field/site';
 import { broken, failed, succeeded, type Result } from '../core/result';
 import { withPlugged } from '../session/plug/fields';
-import { universeFields } from './field/space/universe';
-import { galaxyFields } from './field/space/galaxy';
-import { nebulaFields } from './field/space/nebula';
-import { starFields } from './field/space/star';
-import { planetFields } from './field/world/planet';
-import { groundFields } from './field/world/ground';
-import { thingFields } from './field/world/things';
 
-const registered = await withPlugged([
-  ...universeFields, ...galaxyFields, ...nebulaFields, ...starFields, ...planetFields, ...layerFields, ...groundFields, ...thingFields,
-]);
+const registered = await withPlugged([]);
 export const fields: readonly Field[] = registered.fields;
 export const fieldTable = fields.map(({ sample: _sample, mix: _mix, flow: _flow, here: _here, ...row }) => row);
 const byId = new Map(fields.map(f => [f.id, f]));

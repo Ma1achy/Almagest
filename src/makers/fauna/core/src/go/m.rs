@@ -16,7 +16,6 @@ impl V {
     pub fn len(self) -> f64 { self.dot(self).sqrt() }
     pub fn unit(self) -> V { self * (1.0 / self.len().max(1e-12)) }
     pub fn flat(self) -> V { V(self.0, self.1, 0.0) }
-    pub fn off(self, n: V) -> V { self - n * self.dot(n) }
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct R(pub V, pub V, pub V);
@@ -40,15 +39,8 @@ pub fn smooth(a: f64, b: f64, x: f64) -> f64 { let t = sat((x - a) / (b - a)); t
 pub fn ease(t: f64) -> f64 { let t = sat(t); t * t * t * (t * (6.0 * t - 15.0) + 10.0) }
 pub fn frac(x: f64) -> f64 { x - x.floor() }
 pub fn wrap(a: f64) -> f64 { a - TAU * ((a + PI) / TAU).floor() }
-pub fn hermite(a: V, va: V, b: V, vb: V, h: f64, s: f64) -> V { let (s2, s3) = (s * s, s * s * s); a * (2.0 * s3 - 3.0 * s2 + 1.0) + va * (h * (s3 - 2.0 * s2 + s)) + b * (3.0 * s2 - 2.0 * s3) + vb * (h * (s3 - s2)) }
-pub fn hermite1(a: f64, va: f64, b: f64, vb: f64, h: f64, s: f64) -> f64 { hermite(V(a, 0.0, 0.0), V(va, 0.0, 0.0), V(b, 0.0, 0.0), V(vb, 0.0, 0.0), h, s).0 }
 pub fn hash(a: u64, b: u64) -> u64 { let mut z = a.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ b.wrapping_add(0xD1B5_4A32_D192_ED03).wrapping_mul(0xBF58_476D_1CE4_E5B9); z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9); z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB); z ^ (z >> 31) }
 /// Even chance 0..1 for a seed and a number.
 pub fn chance(a: u64, b: u64) -> f64 { (hash(a, b) >> 11) as f64 / (1u64 << 53) as f64 }
 /// Smooth wandering, -1..1, about one turn for each unit of x.
 pub fn wander(x: f64, seed: u64) -> f64 { let i = x.floor(); let f = x - i; let g = |k: f64| 2.0 * chance(seed, k as i64 as u64) - 1.0; let (a, b) = (g(i), g(i + 1.0)); let e = ease(f); (a * f * (1.0 - e) + b * (f - 1.0) * e) * 2.2 }
-/// Damped spring moved over dt without error for a goal that stands still in that time: x, its speed, goal, rate w (rad/s), damping z below one.
-pub fn spring(x: &mut f64, v: &mut f64, goal: f64, w: f64, z: f64, dt: f64) { let z = z.min(0.999); let d = *x - goal; let a = z * w; let wd = w * (1.0 - z * z).sqrt(); let e = (-a * dt).exp(); let (s, c) = (wd * dt).sin_cos(); let k = (*v + a * d) / wd; *x = goal + e * (d * c + k * s); *v = e * (*v * c - (a * k + wd * d) * s); }
-pub fn springv(x: &mut V, v: &mut V, goal: V, w: f64, z: f64, dt: f64) { spring(&mut x.0, &mut v.0, goal.0, w, z, dt); spring(&mut x.1, &mut v.1, goal.1, w, z, dt); spring(&mut x.2, &mut v.2, goal.2, w, z, dt); }
-pub const HZ: f64 = 120.0;
-pub const DT: f64 = 1.0 / HZ;

@@ -34,7 +34,9 @@ export async function measure() {
   const device = await adapter.requestDevice();
   const initial = buildGalaxyStructureContext(PRESETS.spiral);
   const start = performance.now();
-  const build = await createGasMapBuilder(device);
+  const ready = await createGasMapBuilder(device);
+  if (!ready.ok) return ready.error;
+  const build = ready.value;
   const compileMs = performance.now() - start;
   const preview = build(initial.gas!, initial, 64);
   await device.queue.onSubmittedWorkDone();

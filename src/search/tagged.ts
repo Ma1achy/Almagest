@@ -1,3 +1,4 @@
+import { noteFault } from '../core/spawn';
 import type { Galaxy } from '../universe/census/galaxy';
 import { whiteOf } from '../engine/worlds/light/reflect';
 import type { LandName } from '../makers/alien/wild/needs';
@@ -59,7 +60,10 @@ export class Tagged {
   }
   private *galaxies(): Generator<{ s: Seen; mpc: number; at: Address }> {
     const from = this.f.look?.place, done = new Set<string>(); if (!from || !this.f.sky) return;
-    for (let r = 2; r <= FARTHEST; r *= 2) for (const { address, d } of this.f.haloes(from, r, r <= 4 ? 1e10 : r <= 16 ? 1e11 : 1e12)) { const k = JSON.stringify(address); if (done.has(k)) continue; done.add(k); yield { s: seen({ of: 'galaxy', galaxy: this.f.sky.recordNow(address, this.f.now.eta).galaxy as Galaxy }), mpc: d, at: address }; }
+    for (let r = 2; r <= FARTHEST; r *= 2) for (const { address, d } of this.f.haloes(from, r, r <= 4 ? 1e10 : r <= 16 ? 1e11 : 1e12)) { const k = JSON.stringify(address); if (done.has(k)) continue; done.add(k);
+      const record = this.f.sky.recordNow(address, this.f.now.eta);
+      if (!record.ok) { noteFault(record.error.message, k); continue; }
+      yield { s: seen({ of: 'galaxy', galaxy: record.value.galaxy as Galaxy }), mpc: d, at: address }; }
   }
   private reach: Reach = { stars: 0, pc: 0, whole: 0, galaxies: 0, mpc: 0, done: false }; private readonly asked = new Set<string>();
   inside(q: Asked): boolean { const w = sortsFor(q), { on, off } = sorted(q); return (on.size > 0 || off.length > 0 || Object.keys(q.ranges ?? {}).some(measureOf)) && SYSTEM.some(o => w.has(o)); }

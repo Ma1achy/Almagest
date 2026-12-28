@@ -1,3 +1,4 @@
+import { failed, succeeded, type Result } from '../../core/result';
 import type { Cell } from '../../engine/things/kind';
 import type { Item } from '../../makers/records/things';
 import { inFrame, standing } from '../../core/camera/stand';
@@ -9,7 +10,7 @@ type V3 = [number, number, number];
 const FORM = { species: 'oak', stand: 0, g: 10 };
 /** `tip`: the place on the tree's axes, m, where the leaf hangs; `way`: level, from there to the eye. */
 export interface Branch { tip: V3; way: V3; clearM: number; item: Item<Tree, Part> }
-export function branch({ highM }: { highM: number }): Branch {
+export function branch({ highM }: { highM: number }): Result<Branch, { kind: 'shoot'; highM: number }> {
   const { bunches } = formOf(FORM); let best: { tip: V3; way: V3; clearM: number; far: number } | null = null;
   for (const b of bunches) {
     if (Math.abs(b.at[2] - highM) > 0.5) continue;
@@ -20,9 +21,9 @@ export function branch({ highM }: { highM: number }): Branch {
       if (!best || clearM > best.clearM) best = { tip, way, clearM, far };
     }
   }
-  if (!best) throw new Error(`The oak has no shoots ${highM} m up`);
+  if (!best) return failed({ kind: 'shoot', highM });
   const { tip, way, clearM } = best;
-  return { tip, way, clearM, item: treeAt(0, { frame: '', offset: [0, 0, 0], turn: [0, 0, 0, 1] }, FORM, 1, 0.4) };
+  return succeeded({ tip, way, clearM, item: treeAt(0, { frame: '', offset: [0, 0, 0], turn: [0, 0, 0, 1] }, FORM, 1, 0.4) });
 }
 export const branchCell = (ground: string): Cell => ({ frame: ground, level: 0, at: [0, 0, 0], layer: 7 });
 /** The tree in its ground's frame, m: the leaf at `leaf`, looked at from `front`, `up` away from the ground. */

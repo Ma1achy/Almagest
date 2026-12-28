@@ -12,6 +12,7 @@ export function readPart({file,offset=0,count=16384},files) {
   if (files) {
     const raw=files.get(file);
     if (!raw) usage('Use a file returned by this server');
+    if (raw.onDisk) return readPart({ file, offset, count });
     bytes=raw.length;
     part=raw.subarray(offset,offset+count);
   } else {

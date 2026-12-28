@@ -1,3 +1,4 @@
+import { broken } from '../../../core/result';
 import finish from './finish.wgsl?raw';
 import wide from './wide.wgsl?raw';
 import windowed from './window.wgsl?raw';
@@ -34,5 +35,5 @@ export function reaches(q: Storm, s: SheetAt, radiusKm: number, x: number, y: nu
 export const mapCodes = () => ({ 'cloud-window': windowed, 'cloud-columns': columnCode(), 'cloud-finish': finish, 'cloud-wide': wide });
 /** Bytes in each of the three buffers of maps, for so many in all: 128 MB is the most that every device binds. An empty one keeps a texel, for the binding. */
 export const ROOM = 2 ** 27, ROOMS = 3;
-export const wordRooms = (bytes: number) => { if (bytes > ROOM * ROOMS) throw new Error('more maps than three buffers hold'); return Array.from({ length: ROOMS }, (_, i) => Math.max(Math.min(bytes - i * ROOM, ROOM), 32)); };
+export const wordRooms = (bytes: number) => { if (bytes > ROOM * ROOMS) broken('more maps than three buffers hold'); return Array.from({ length: ROOMS }, (_, i) => Math.max(Math.min(bytes - i * ROOM, ROOM), 32)); };
 export const pageBytes = (size: number) => size * size * WORDS * 4;

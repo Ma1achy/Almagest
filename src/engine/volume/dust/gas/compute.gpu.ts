@@ -1,6 +1,7 @@
+import { succeeded, broken } from '../../../../core/result';
 import { isAccepted } from '../../../../makers/galaxy/generator';
 import { acceptedGasPasses } from '../../accepted/gas/compute.gpu';
-import { computePipeline, perDevice } from '../../../gpu/pipelines.gpu';
+import { compiled, computePipeline, perDevice } from '../../../gpu/pipelines.gpu';
 import source from '../../../../makers/galaxy/physics/dust/gas/maps.wgsl?raw';
 import { type AnalyticDiscGas } from '../../../../makers/galaxy/physics/gas/field';
 import { DIG_GRID, GAS_MAP_R } from '../../../../makers/galaxy/physics/dust/gas/maps';
@@ -36,12 +37,15 @@ export const createGasMapBuilder = perDevice(async (device: GPUDevice) => {
   const pipeline = (entryPoint: string) => computePipeline(device, `gas ${entryPoint}`, {
     layout: 'auto', compute: { module, entryPoint }, label: entryPoint,
   });
-  const [rings, digGather, digSpread, finish] = await Promise.all([pipeline('rings'), pipeline('digGather'), pipeline('digSpread'), pipeline('finish')]);
+  const made = await compiled([pipeline('rings'), pipeline('digGather'), pipeline('digSpread'), pipeline('finish')]);
+  if (!made.ok) return made;
+  const [rings, digGather, digSpread, finish] = made.value;
   const old = await acceptedGasPasses(device, (n, params, clouds) => outputs(device, n, params, clouds), values => upload(device, values));
-  return (gas: AnalyticDiscGas, ctx = gas.frame, n = GAS_MAP_R, ready?: ReturnType<typeof gasInputs>): GasTextures => {
-    if (!Number.isInteger(n) || n < 2 || n > 512 || (n & (n - 1))) throw new RangeError('Expected power of two, 2..512');
+  if (!old.ok) return old;
+  return succeeded((gas: AnalyticDiscGas, ctx = gas.frame, n = GAS_MAP_R, ready?: ReturnType<typeof gasInputs>): GasTextures => {
+    if (!Number.isInteger(n) || n < 2 || n > 512 || (n & (n - 1))) broken('Expected power of two, 2..512', RangeError);
     const inputs = ready ?? gasInputs(gas, ctx, n);
-    if (isAccepted(ctx.params)) return old(inputs, n);
+    if (isAccepted(ctx.params)) return old.value(inputs, n);
     const { data, list, params, clouds, count, leaks } = inputs;
     const rows = upload(device, data), sparse = upload(device, list);
     const weights = device.createBuffer({ label: 'gas map weights', size: 16 * n * n * count, usage: GPUBufferUsage.STORAGE });
@@ -66,5 +70,5 @@ export const createGasMapBuilder = perDevice(async (device: GPUDevice) => {
     device.queue.submit([encoder.finish()]);
     rows.destroy(); sparse.destroy(); weights.destroy(); dig.destroy();
     return result;
-  };
+  });
 });

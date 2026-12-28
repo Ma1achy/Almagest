@@ -1,5 +1,5 @@
 #![allow(clippy::all, non_snake_case)]
-#[path = "../../living-ground/draw/src/m.rs"] #[allow(dead_code)] pub mod m;
+#[path = "../../living-ground/draw/src/m.rs"] pub mod m;
 pub mod loft;
 pub mod deer;
 pub mod head;

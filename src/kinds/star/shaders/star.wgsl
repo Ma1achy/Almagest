@@ -1,10 +1,10 @@
-// The surface of a star in the body trace (src/kinds/star/layer.gpu.ts puts this in, and explains it). Directions on the star's own axes; lengths in
-// its radii. All patterns are shares of light over the mean surface's; the light of a share comes from the temperature it has.
+// rows of FLARES: written by tools/rows/write.mjs, do not edit
 const STARS = 2u;
 const STAR_SPOTS = 1536u;
 const STAR_FLARES = 4u;
-const STAR_ALL = false;
 const STAR_HEATS = 32u;
+// end of the rows of FLARES
+const STAR_ALL = false;
 const STAR_PX = 6.0;
 struct StarFlare { at: vec4f, along: vec4f }
 struct Star {
@@ -19,7 +19,7 @@ struct Star {
 }
 @group(0) @binding(19) var<uniform> stars: array<Star, STARS>;
 
-fn star_of(ball: u32) -> u32 {
+fn star_slot(ball: u32) -> u32 {
   for (var k = 0u; k < STARS; k++) { if (stars[k].x.w == f32(ball)) { return k; } }
   return STARS;
 }

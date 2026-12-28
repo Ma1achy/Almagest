@@ -1,3 +1,4 @@
+import { failed, succeeded, type Result } from '../../core/result';
 import views from '../../makers/made/views.json';
 import { PC_PER_KM, childFrame } from '../../core/camera/frames';
 import { inFrame, standing } from '../../core/camera/stand';
@@ -24,9 +25,9 @@ function relatedOf(name: string): { of: string; ask: string } | null {
   const [, of = '', n = ''] = /^(.+)~(\d{1,9})$/.exec(name) ?? [], is = RELATED[of]; if (!is) return null;
   return { of, ask: is === 'station' ? stationAsk(stationOf(+n)) : shipAsk({ ...shipOf(+n), pushing: of.endsWith('push') }) };
 }
-export function madeStage(name: string, livingSphere: (id: string, at: Vector3, radiusM: number) => Sphere): BodyScene {
+export function madeStage(name: string, livingSphere: (id: string, at: Vector3, radiusM: number) => Sphere): Result<BodyScene, { kind: 'view'; name: string }> {
   const kin = relatedOf(name), of = kin?.of ?? name, v = VIEWS[of], own = PICTURES.find(p => p[0] === of)?.[1], line = kin && own ? `${own.replace(/ set\.state\.cold=1/, '')} ${kin.ask}` : own;
-  if (!v || !line) throw new Error(`No view of '${name}'`);
+  if (!v || !line) return failed({ kind: 'view', name });
   const turn: Quat = standing([0.48, 0.36, 0.8], 0), way = (p: readonly number[]): Vector3 => [...inFrame(turn, p as Vector3)], origin: Vector3 = [0, 0, 0];
   const id = stageId(name), dir = galacticDirection(75, 18), k = 4.1 / (1e3 * MILKY_WAY_KPC_PER_UNIT);
   const frame = childFrame(sceneFrame(MILKY_WAY_KPC_PER_UNIT), { id, kind: 'system', unitPc: PC_PER_KM / 1e3, offset: SUN_POSITION.map((x, i) => x + dir[i]! * k) as Vector3, radius: 40 * AU_M });
@@ -42,7 +43,7 @@ export function madeStage(name: string, livingSphere: (id: string, at: Vector3, 
   near.filter(w => w !== ground).forEach((w, i) => spheres.push({ ...w.kind === 'living' ? livingSphere(`far ${i + 1}`, way(w.middle), w.radiusM) : { id: `far ${i + 1}`, position: way(w.middle), radiusM: w.radiusM, temperatureK: 0, albedo: 0.12, gravity: 1.6 }, spin: still }));
   const world = spheres[1]!, offset = scale(world.position, -1), fwd = add(v.look as unknown as Vector3, v.eye.map(x => -x)), l = long(fwd);
   const laid: LaidRecord = { kind: 'made-thing', line, body: 'world', offset, turn, ...ROOM_MB[name] ? { poolWords: ROOM_MB[name] * 2 ** 18 } : {} };
-  return { frame, detailed: 1, time: 0n, laid: [laid], look: { eye: add(origin, way(v.eye)), fwd: scale(way(fwd), 1 / l), up: way(v.up), fov: 2 * Math.atan(18 / v.lensMm * 9 / 16) * 180 / Math.PI }, spheres };
+  return succeeded<BodyScene>({ frame, detailed: 1, time: 0n, laid: [laid], look: { eye: add(origin, way(v.eye)), fwd: scale(way(fwd), 1 / l), up: way(v.up), fov: 2 * Math.atan(18 / v.lensMm * 9 / 16) * 180 / Math.PI }, spheres });
 }
 const GROUNDED: ReadonlySet<string> = new Set(['moon', 'others-2', 'pole', 'vault-1-whole', 'vault-2-dock', 'vault-3-day', 'vault-4-night', 'arches', 'far-ice']);
 export const LISTED: readonly (readonly [name: string, title: string])[] = [

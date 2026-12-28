@@ -12,7 +12,6 @@ fn unchron(n: f32) -> f32 { let (mut a, mut b) = (0.0f32, 4.6f32); for _ in 0..2
 /// Old ground stops filling: new craters wipe out as many as they make. Count held at 5 % of close packing, 1.54 d^-2 (Gault 1970, PRIOR).
 pub fn full(d: f32) -> f32 { 0.05 * 1.54 / (d * d) }
 /// Expected count of craters at least d km across on ground of age t.
-pub fn count(rc: &Rec, d: f32, t: f32) -> f32 { let k = chron(1.0); (npf(d) * chron(t) / k * rc.impacts * smooth(0.02, 0.06, d * (1.0 - 0.9 * rc.air.min(1.0)) + 0.06 * (1.0 - rc.air.min(1.0)))).min(full(d)) }
 
 #[derive(Clone, Copy, Debug)] pub struct Crater { pub d: D3,   /** rim to rim, m */ pub wide: f32,   /** Gyr */ pub age: f32, pub id: u32 }
 /// source: Moon 15 km / g scaling (search: 10.6-18 km Moon, 3-8 Mars)
@@ -33,7 +32,7 @@ pub fn list(rc: &Rec, c: D3, cap: f64, w0: f32, w1: f32, ground: &dyn Fn(V) -> f
         for f in 0..6 { if cap > 1.0 || nf <= 16 { for j in 0..nf { for i in 0..nf { cell(f, i, j) } } } else { let q = place_on(f, c); if let Some((u, v)) = q { let s = (reach / ang * 1.45) as i64 + 2; let (ci, cj) = ((u * nf as f64) as i64, (v * nf as f64) as i64); for j in (cj - s).max(0)..(cj + s).min(nf as i64) { for i in (ci - s).max(0)..(ci + s).min(nf as i64) { cell(f, i as usize, j as usize) } } } } }
         w *= 0.5; if w < 1e-3 { break }
     }
-    out.sort_by(|a, b| b.age.partial_cmp(&a.age).unwrap().then(a.id.cmp(&b.id))); out
+    out.sort_by(|a, b| b.age.total_cmp(&a.age).then(a.id.cmp(&b.id))); out
 }
 /// Chart coordinates (0..1, may lie past the edge) of a direction on sector f, if it faces that way.
 fn place_on(f: usize, d: D3) -> Option<(f64, f64)> { let k = f / 2; let w = if f & 1 == 1 { -d[k] } else { d[k] }; if w < 0.2 { return None } let t = |x: f64| x.atan() * (2.0 / std::f64::consts::PI) + 0.5; Some((t(d[(k + 1) % 3] / w), t(d[(k + 2) % 3] / w))) }

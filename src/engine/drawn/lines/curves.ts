@@ -1,15 +1,4 @@
-/**
- * Curves: the control polylines of the stroke ribbons, in the galaxy frame (the reference's
- * `curves()`, app23.js:L768–800). Part of the scene description (ADR 0003): a few hundred points
- * built on the CPU in the model tier, rounded to f32 once (src/model/ribbons.ts), then projected,
- * measured and expanded into ribbons or re-spaced pieces on the GPU (compute/ribbons.wgsl) or by
- * its CPU twin (src/fallback/kernels/ribbons.ts).
- *
- * The rules are v21's. The random numbers are the counter-based ones (ADR 0004): v21 draws every
- * stroke choice from one sequential stream (`mulberry32(VAR.strokeSeed)`), so turning a spur off
- * changes the strokes of the ring, the bar and the tail. Here each curve has its own index on the
- * `curves` stream (CurveIndex), so a curve's choices depend on that curve only.
- */
+// source: app23.js L768–800, curves (ADR 0003).
 import {
   BAR_TIP_PHASE,
   BAR_TIP_R,

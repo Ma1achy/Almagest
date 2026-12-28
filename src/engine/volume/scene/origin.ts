@@ -1,12 +1,12 @@
 import { CLOUDS_BACK_KPC, CLOUDS_HEIGHT } from '../../../makers/galaxy/generator';
 import { smoothstep01 } from '../../../makers/galaxy/subsystems/galaxy-field';
 import { dustAnchor } from '../../../makers/galaxy/physics/dust/anchor';
-import { vtCellSize } from '../../../universe/web/lattice';
+import { latticeLayout, vtCellSize } from '../../../universe/web/lattice';
 import { VT_ANCHOR_ROWS, VT_SYSTEM_FLOATS, VtSysRow, VtSystemFloat } from '../layout';
 import { positionAt, childFrame, convert, type Frame, type Vec3 } from '../../../core/camera/frames';
 import type { VtPlace } from '../../../makers/galaxy/scene/placement';
 
-export const VT_ANCHOR_LEVEL = 20;
+export const { VT_ANCHOR_LEVEL } = latticeLayout;
 
 export const CELL_BIAS = 0x40000000;
 const CELL_MAX = 0x1fffffff;

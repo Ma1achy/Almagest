@@ -32,3 +32,9 @@ it('opens the studies of several holes, of changing mass and of stars as the old
   const near = old.near, a = spaceRays({ space: s.space, r: s.r, above: s.above, ...s.view }, near.flat())!.rays, b = spaceRays(viewOf(c), near.flat())!.rays; a.forEach((v, i) => expect(Math.abs(v - b[i]!)).toBeLessThan(1e-5));
   for (const q of STUDIES) { const r = spaceRays({ space: q.space, r: q.r, above: q.above, ...q.view }, [[-1, 0, 0], [-1, .08, .05], [-1, -.1, 0], [-1, 0, .28]].map(v => v.map(x => x / Math.hypot(...v))).flat())!.rays, ends = [0, 1, 2, 3].map(i => r[i * ROW]!); expect(r.every(Number.isFinite), q.id).toBe(true); expect(ends[3], q.id).toBe(0); expect(ends.includes(3), q.id).toBe(!!q.view.ball); }
 });
+
+it('rejects a partial direction and still traces the next complete one', () => {
+  const view = { space: SPACES[0]!.space, r: 60, above: 75 };
+  expect(() => spaceRays(view, [1, 0])).toThrow(/three coordinates/);
+  expect(spaceRays(view, [1, 0, 0])?.rays).toHaveLength(ROW);
+});

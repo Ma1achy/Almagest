@@ -1,4 +1,5 @@
-import { computePipeline } from '../../engine/gpu/pipelines.gpu';
+import { broken, succeeded } from '../../core/result';
+import { compiled, computePipeline } from '../../engine/gpu/pipelines.gpu';
 import { BLOCK, MEAN, PHASE, SUN, type AirData, type PageData, type Vector3, cross, dot, eastNorth, lin } from './data';
 import { type Camera, type Settings, type Sources } from './settings';
 
@@ -9,9 +10,11 @@ const halton = (i: number, b: number) => { let f = 1, r = 0; for (; i > 0; i = M
 export class Planet {
   layout0!: GPUBindGroupLayout; group0!: GPUBindGroup; readonly out: GPUTexture; readonly distance: GPUTexture;   readonly ground: GPUTexture; readonly colour: GPUTexture; private u: GPUBuffer; private uni = new ArrayBuffer(BYTES); private tex: GPUTexture[] = []; private pipes: Record<string, GPUComputePipeline> = {}; private hist: GPUTexture[]; private age: GPUTexture[]; readonly tally: GPUBuffer;
   private bind: Record<string, GPUBindGroup[]> = {}; private last: Camera | null = null; private slice = 0; private lit = false; bytes = 0; private cw: number; private ch: number;
-  static async create(dev: GPUDevice, src: Sources, air: AirData, pages: PageData[], block: Int8Array, w: number, h: number, s: Settings) { const p = new Planet(dev, air, pages, block, w, h, s); await p.build(src); return p; }
+  static async create(dev: GPUDevice, src: Sources, air: AirData, pages: PageData[], block: Int8Array, w: number, h: number, s: Settings) { const p = new Planet(dev, air, pages, block, w, h, s); const built = await p.build(src);
+    if (!built.ok) { p.destroy(); return built; }
+    return succeeded(p); }
   private constructor(private dev: GPUDevice, private air: AirData, private pages: PageData[], block: Int8Array, private w: number, private h: number, private s: Settings) {
-    if (pages.length > 4 || pages.some(p => p.size !== pages[0]!.size)) throw new Error('up to four pages of one size, finest first');
+    if (pages.length > 4 || pages.some(p => p.size !== pages[0]!.size)) broken('up to four pages of one size, finest first');
     const B = { rgba16float: 8, rgba8unorm: 4, rgba8snorm: 4, r32uint: 4, r32float: 4 } as Record<string, number>, S = GPUTextureUsage.TEXTURE_BINDING, W = GPUTextureUsage.STORAGE_BINDING, D = GPUTextureUsage.COPY_DST;
     const make = (label: string, format: GPUTextureFormat, size: readonly [number, number, number?], usage: number, dimension: GPUTextureDimension = '2d', mipLevelCount = 1) => { const t = dev.createTexture({ label, format, size: size as [number, number, number], usage, dimension, mipLevelCount }); this.bytes += size[0] * size[1] * (size[2] ?? 1) * B[format]!; this.tex.push(t); return t; };
     const fill = (t: GPUTexture, data: ArrayBufferView, layer = 0, depth = 1, mipLevel = 0) => dev.queue.writeTexture({ texture: t, origin: [0, 0, layer], mipLevel }, data as GPUAllowSharedBufferSource, { bytesPerRow: (t.width >> mipLevel) * B[t.format]!, rowsPerImage: t.height >> mipLevel }, [t.width >> mipLevel, t.height >> mipLevel, depth]);
@@ -41,12 +44,18 @@ export class Planet {
     const lField = L([...field]), lShade = L([...field, T(5, '3d')]), lLook = L([T(5, '3d'), T(6, A), U(7)]);
     const lBlend = L([U(0), T(1, A), T(2, A), T(3, A), O(4, 'rgba16float', A), O(5, 'rgba16float', A), O(6, 'rgba8unorm', A)]);
     const lAir = L([U(0, 'read-only-storage'), O(1, 'rgba16float', '3d'), O(2, 'rgba16float', '3d'), O(3, 'rgba16float', '3d'), U(4)]), lLight = L([O(0, 'rgba8unorm', '3d')]), lMarch = L([O(0, 'rgba16float'), O(1, 'r32float'), T(2, '2d', 'unfilterable-float'), U(3, 'storage')]), lRes = L([T(0), T(1, '2d', 'unfilterable-float'), T(2), T(3, '2d', 'uint'), O(4, 'rgba16float'), O(5, 'r32uint')]), lOut = L([T(0), T(1, '2d', 'uint'), O(2, 'rgba16float'), T(3, '2d', 'unfilterable-float'), T(4), T(5)]);
-    const pipe = async (name: Exclude<keyof Sources, 'cloud-blend'> | 'cloud-blend', entryPoint: string, bgl: GPUBindGroupLayout[], constants?: Record<string, number>) => { const module = d.createShaderModule({ label: name, code: src[name]! }); this.pipes[name] = await computePipeline(d, name, { label: name, layout: d.createPipelineLayout({ bindGroupLayouts: bgl }), compute: { module, entryPoint, ...(constants ? { constants } : {}) } }); };
-    await Promise.all([...this.s.part ? [] : [pipe('air-view', 'fill', [l0, lAir]), pipe('planet-frame', 'compose', [l0r, lLook, lOut], { SOLID: +this.s.solid })], pipe('cloud-light', 'light', [l0, lField, lLight]), pipe('cloud-march', 'march', [l0, lShade, lMarch], { COUNT: +this.s.count }), pipe('cloud-resolve', 'resolve', [l0, lRes]), ...this.s.part ? [pipe('cloud-blend', 'blend', [lBlend])] : []]);
+    const pipe = async (name: Exclude<keyof Sources, 'cloud-blend'> | 'cloud-blend', entryPoint: string, bgl: GPUBindGroupLayout[], constants?: Record<string, number>) => { const module = d.createShaderModule({ label: name, code: src[name]! }); const result = await computePipeline(d, name, { label: name, layout: d.createPipelineLayout({ bindGroupLayouts: bgl }), compute: { module, entryPoint, ...(constants ? { constants } : {}) } });
+      if (!result.ok) return result;
+      this.pipes[name] = result.value;
+      return succeeded(undefined);
+    };
+    const made = await compiled([...this.s.part ? [] : [pipe('air-view', 'fill', [l0, lAir]), pipe('planet-frame', 'compose', [l0r, lLook, lOut], { SOLID: +this.s.solid })], pipe('cloud-light', 'light', [l0, lField, lLight]), pipe('cloud-march', 'march', [l0, lShade, lMarch], { COUNT: +this.s.count }), pipe('cloud-resolve', 'resolve', [l0, lRes]), ...this.s.part ? [pipe('cloud-blend', 'blend', [lBlend])] : []]);
+    if (!made.ok) return made;
     const [h0, h1] = this.hist as [GPUTexture, GPUTexture], [a0, a1] = this.age as [GPUTexture, GPUTexture];
     this.bind = { 'air-view': [g0, G(lAir, [b(this.raw), v(t.as!), v(t.ap!), v(t.at!), b(this.off)])], 'cloud-light': [g0, G(lField, fr), G(lLight, [v(t.shade!)])], 'cloud-march': [g0, G(lShade, [...fr, v(t.shade!)]), G(lMarch, [v(t.cloud!), v(t.where!), v(this.distance), b(this.tally)])],
       'cloud-resolve0': [g0, G(lRes, [v(t.cloud!), v(t.where!), v(h1), v(a1), v(h0), v(a0)])], 'cloud-resolve1': [g0, G(lRes, [v(t.cloud!), v(t.where!), v(h0), v(a0), v(h1), v(a1)])], 'planet-frame0': [g0r, G(lLook, [v(t.shade!), v(t.land!, A), b(this.look)], [5, 6, 7]), G(lOut, [v(h0), v(a0), v(this.out), v(this.distance), v(this.ground), v(this.colour)])], 'planet-frame1': [g0r, G(lLook, [v(t.shade!), v(t.land!, A), b(this.look)], [5, 6, 7]), G(lOut, [v(h1), v(a1), v(this.out), v(this.distance), v(this.ground), v(this.colour)])] };
     if (this.s.part) this.bind['cloud-blend'] = [G(lBlend, [b(this.mix), v(t.heights2!, A), v(t.ext2!, A), v(t.kind2!, A), v(t.heights!, A), v(t.ext!, A), v(t.kind!, A)])];
+    return succeeded(undefined);
   }
   frame(enc: GPUCommandEncoder, cam: Camera, star: Vector3, n: number, still: boolean, show = true, stamps?: (pass: string) => GPUComputePassTimestampWrites | undefined, run = true) {
     const s = this.s, R = this.air.radius, [E, N] = eastNorth(cam.at), Z = cam.at, f = new Float32Array(this.uni), u = new Uint32Array(this.uni), I = new Int32Array(this.uni), loc = (v: Vector3): Vector3 => [dot(v, E), dot(v, N), dot(v, Z)], k = 2 * Math.tan(cam.fov / 2) / this.w;

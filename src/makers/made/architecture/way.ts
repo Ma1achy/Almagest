@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { broken } from '../../../core/result';
 // source: cloud/architecture 3d05d7467 architecture/way.ts
 // Metres, degrees, shares 0..1, colours as linear reflectance. A record file holds only what differs from PLAIN below. What a record decides uses + - * / and seeds only.
 import RECORDS from './records.json';
@@ -76,4 +77,4 @@ export function drift(w0: Way, years: number, seed: number, near: Way[]): { way:
 export function forWealth(w: Way, wealth: number): Way { const k = Math.abs(wealth - 0.5) * 2, o = wealth < 0.5 ? w.poor : w.rich; if (k < 0.05 || !Object.keys(o).length) return copy(w); const full = over(w, o), r = { u: () => (k > 0.35 ? 0 : 1) } as unknown as Rand; return slide(w, full, k, r); }
 let ALL: Record<string, Way> | null = null;
 export function ways(): Record<string, Way> { if (!ALL) { ALL = {}; for (const f of Object.keys(RECORDS).sort()) { const j = structuredClone(RECORDS[f]) as Way; ALL[j.id] = over(PLAIN, j); } } return ALL; }
-export const way = (id: string): Way => { const w = ways()[id]; if (!w) throw new Error('no way ' + id); return copy(w); };
+export const way = (id: string): Way => { const w = ways()[id]; if (!w) broken('no way ' + id); return copy(w); };

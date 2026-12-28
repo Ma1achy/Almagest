@@ -9,7 +9,12 @@ export async function answerFrame(selection: BareSelection, request: BareRequest
   if (request.debug.fields && !selection.views) selection.views = (await import('./field/crew')).fieldViews(() => { wake(); });
   if (request.nowS !== undefined) existingWork()?.stamp(request.nowS * 1000);
   const inquiry = request.inquire && (await import('./inquiry')).inquiry(selection, request, request.inquire);
+  if (request.look && !inquiry) selection.out.beside = [];
   const { result, transfer } = selection.answer(request);
+  if (request.look && selection.out.beside) {
+    result.catalogue = new Map(selection.out.beside.map(({ slot, level, address }) => [slot, { level, address }]));
+    if (!inquiry) selection.out.beside = undefined;
+  }
   if (inquiry) result.told = await inquiry(result);
   result.groundLevels = selection.ground?.levels;
   if (request.look) result.queue = existingWork()?.status();

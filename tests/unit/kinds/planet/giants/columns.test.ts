@@ -1,3 +1,4 @@
+import { valueOf } from '../../../names/value';
 /** The light of giants is that of the old solved columns: points of any place, star and eye, as scene.py `globe_light` of cloud/ringed-giants gives them (tests/giants/old.json, `seen`). */
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
@@ -14,12 +15,12 @@ const old = JSON.parse(readFileSync(new URL('../../../../giants/old.json', impor
 const tilesOf = (c: Columns[string], channels: readonly (readonly number[])[]) => { const kept = new Map<number, Float32Array>(); return (a: number, i: number) => { let t = kept.get(100 * a + i); if (!t) kept.set(100 * a + i, t = tile(c, channels, a, i)); return t; }; };
 
 it.each(Object.keys(old.seen))('of %s stands within .003 of a white face turned to the star, and within .03 at the thin edge of a crescent', async k => {
-  const c = (await columnsSoon())[k]!, tiles = tilesOf(c, XYZ); let far = 0, edge = 0, sum = 0, all = 0; expect([c.depths, c.dyes]).toEqual([KINDS[k as 'saturn'].depths.length, KINDS[k as 'saturn'].dyes.length]);
+  const c = (valueOf(await columnsSoon()))[k]!, tiles = tilesOf(c, XYZ); let far = 0, edge = 0, sum = 0, all = 0; expect([c.depths, c.dyes]).toEqual([KINDS[k as 'saturn'].depths.length, KINDS[k as 'saturn'].dyes.length]);
   for (const [cloud, dye, star, eye, between, ...xyz] of old.seen[k]!) seen(tiles, c, cloud, dye, star, eye, between).forEach((v, i) => { const d = Math.abs(v - xyz[i]!); if (between < Math.cos(135 * Math.PI / 180) && eye < .25) edge = Math.max(edge, d); else far = Math.max(far, d); sum += Math.abs(v - xyz[i]!); all += xyz[i]!; });
   expect(far).toBeLessThan(.003); expect(edge).toBeLessThan(.03); expect(sum / all).toBeLessThan(.01);
 });
 it('with its last steps of colour has X, Y and Z just as views.py gives them, at every place of every column', async () => {
-  const GAIN = { saturn: [1.17, 1.17, .89], neptune: [.96, 1, 1.06], uranus: [1, 1.04, 1.02] } as const, all = await columnsSoon(); let far = 0;
+  const GAIN = { saturn: [1.17, 1.17, .89], neptune: [.96, 1, 1.06], uranus: [1, 1.04, 1.02] } as const, all = valueOf(await columnsSoon()); let far = 0;
   for (const [k, g] of Object.entries(GAIN)) { const c = all[k]!; expect(KINDS[k as 'saturn'].gain).toEqual(g); for (const a of [0, 3, 8] as const) for (let i = 0; i < c.depths * c.dyes; i++) { const bare = tile(c, XYZ, a, i), own = tile(c, XYZ, a, i, g); bare.forEach((x, n) => { const p = Math.floor(n / 3), u = Math.sin(Math.PI * (p % ACROSS / (ACROSS - 1) - .5)), v = Math.sin(Math.PI / 2 * Math.floor(p / ACROSS) / (DOWN - 1)), in_ = Math.min(1, .988 / Math.max(Math.hypot(u, v), 1e-9)), t = PHASES[a] * Math.PI / 180, star = u * in_ * Math.sin(t) + Math.sqrt(1 - in_ * in_ * (u * u + v * v)) * Math.cos(t); far = Math.max(far, soft(star) * Math.abs(own[n]! - x * g[n % 3]!)); }); } }
   expect(far).toBeLessThan(1e-4);
 });

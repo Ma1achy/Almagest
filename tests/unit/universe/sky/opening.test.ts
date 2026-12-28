@@ -27,7 +27,7 @@ it('has room for the extreme galaxies: the most and the least light in each band
 }, 120000);
 it.runIf(existsSync(FILE))('ships what the catalogue finds today: any change of its laws asks for a new file', () => {
   const sky = openCatalogue(), { from, looks, entries: e } = valueOf(unpackSky(new Uint8Array(readFileSync(FILE)))); expect(e.count).toBeGreaterThan(3000); expect(looks[0]!.half).toBe(Math.PI);
-  expect(sky.recordNow(HOME, ETA_NOW).place).toEqual(from);
+  expect(valueOf(sky.recordNow(HOME, ETA_NOW)).place).toEqual(from);
   const near = [...sky.stream({ etaNow: ETA_NOW, s: 1, origin: from, apex: from, axis: [1, .2, .1], cosHalf: Math.cos(.3), chi: [0, 9600], cut: { magnitude: 11.5 } })], have = new Map(readEntries(e, from, Infinity).map(s => [s.key, s])); let n = 0;
   for (const part of near) for (const s of readEntries(part, from, Infinity)) { const q = have.get(s.key); expect(q, s.key).toBeDefined(); expect(q!.name).toEqual(s.name); expect(q!.light[4]! / s.light[4]!).toBeCloseTo(1, 3); n++; }
   expect(n).toBeGreaterThan(0);

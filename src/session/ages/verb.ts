@@ -28,7 +28,7 @@ function saysOf(error: AgeFault): string {
     case 'before-beginning': return 'That is before the universe began';
     case 'beyond-law': return `The laws here hold from ${error.validFromGyr.toPrecision(3)} to ${error.validToGyr.toPrecision(3)} billion years`;
     case 'not-in-yet': return `Not in yet: ${error.what}`;
-    case 'address-not-found': return 'There is no galaxy at that address';
+    case 'address-not-found': return error.why;
     case 'body-not-found': return `There is no body ${error.body} here`;
   }
 }

@@ -1,3 +1,4 @@
+import { valueOf } from '../../../names/value';
 import { describe, expect, it } from 'vitest';
 import { carriedReach, discReach, partRegions, pointReach, reachOf, together } from '../../../../../src/engine/volume/tree/box';
 import { VT_EMPTY, VtNodeWord } from '../../../../../src/engine/volume/layout';
@@ -11,7 +12,7 @@ describe('the box of a galaxy that the march follows a ray through', () => {
     expect(pointReach([1, -6, 2, 0, 0, 0, -4, 0], 2, 4, .5)).toEqual({ across: 6.5, up: 4.5 });
   });
   it('parts the cells that hold many regions, and marks the new ones without dust', () => {
-    const tree = new VtTree(), size = 100, sys = tree.addSystem({ rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], scale: 1, translation: [0, 0, 0], aabbLo: [-size, -size, -size], aabbHi: [size, size, size], rootLevel: -3, maxLevel: 10, kpcPerUnit: 5, tableRow: 0, eyeRow: 0 });
+    const tree = new VtTree(), size = 100, sys = valueOf(tree.addSystem({ rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], scale: 1, translation: [0, 0, 0], aabbLo: [-size, -size, -size], aabbHi: [size, size, size], rootLevel: -3, maxLevel: 10, kpcPerUnit: 5, tableRow: 0, eyeRow: 0 }));
     const before = tree.count, e = tree.box(0).edge, dusty = (lo: readonly number[], edge: number) => [0, 1, 2].every(a => lo[a]! < 5 && lo[a]! + edge > -5);
     const at = (x: number, y: number, z: number) => ({ lo: [x - .1, y - .1, z - .1] as [number, number, number], hi: [x + .1, y + .1, z + .1] as [number, number, number] });
     const few = Array.from({ length: 4 }, (_, i) => at(.6 * e + i, .6 * e, .6 * e)); partRegions(tree, sys, { holds: dusty }, few); expect(tree.count).toBe(before);

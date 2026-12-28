@@ -1,3 +1,6 @@
+import type { Matter } from './base.twin';
+export type { Matter } from './base.twin';
+
 export type Vector3 = readonly [number, number, number];
 export type Quat = readonly [x: number, y: number, z: number, w: number];
 
@@ -73,23 +76,6 @@ export interface Cause {
   own: number;
   up: number;
   age: number;
-}
-
-/** The surface at a point, as a mean over the pixel. Twin of `Matter` in matter.wgsl. */
-export interface Matter {
-  sub: [number, number, number, number];
-  share: [number, number, number, number];
-  n: Vector3;
-  rough: number;
-  kelvin: number;
-  shade: number;
-  open: number;
-  wet: number;
-  film: number;
-  filmUm: number;
-  thickM: number;
-  below: number;
-  lamp: [kelvin: number, share: number];
 }
 
 export interface Family {

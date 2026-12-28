@@ -1,3 +1,4 @@
+import { valueOf } from './value';
 import { describe, expect, it } from 'vitest';
 import { openCatalogue } from '../../../src/universe/catalogue';
 import { ETA_NOW } from '../../../src/universe/time/cosmology';
@@ -14,7 +15,7 @@ import { SCENARIO_BY_ID } from '../../../src/makers/galaxy/presets';
 import { HOME } from '../../../src/session/universe';
 import type { Address, Vec3 } from '../../../src/universe/interface';
 
-const sky = openCatalogue({ seed: 1 }), home = sky.recordNow(HOME, ETA_NOW), clock = { etaNow: ETA_NOW, s: 0, origin: { cell: [0, 0, 0] as Vec3, offset: [0, 0, 0] as Vec3 } };
+const sky = openCatalogue({ seed: 1 }), home = valueOf(sky.recordNow(HOME, ETA_NOW)), clock = { etaNow: ETA_NOW, s: 0, origin: { cell: [0, 0, 0] as Vec3, offset: [0, 0, 0] as Vec3 } };
 const near = sky.around(home.place, 6, clock, 3e10), galaxies = Array.from({ length: near.count }, (_, i) => addressRow(near, i));
 let q = 11; const rnd = () => (q = q * 48271 % 2147483647) / 2147483647;
 const star = (seed: number, more: Partial<StarAt> = {}): StarAt => ({ seed, at: [1, 0, 0], light: 1, age: 4.5, metals: 0, ...more });

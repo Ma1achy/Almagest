@@ -133,7 +133,9 @@ export class BareLook {
     if (this.making) return;
     this.making = true;
     const { host } = flat, { session } = this, device = session.gpu.lease!.device;
-    heard(import('../../engine/views/rows.gpu').then(({ RowsLook }) => RowsLook.create(device, navigator.gpu.getPreferredCanvasFormat(), host, () => session.markDirty())).then(rows => {
+    heard(import('../../engine/views/rows.gpu').then(({ RowsLook }) => RowsLook.create(device, navigator.gpu.getPreferredCanvasFormat(), host, () => session.markDirty())).then(result => {
+      if (!result.ok) { noteFault(result.error.message); return; }
+      const rows = result.value;
       this.rows?.destroy();
       this.rows = rows;
       this.host = host;

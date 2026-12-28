@@ -7,7 +7,7 @@ import { runReference } from '../../makers/made/core/native';
 
 const shader = `${matter.slice(matter.indexOf('struct TissueLight'))}
 ${airless}
-${light.slice(0, light.indexOf('fn mirror_front'))}
+${light.slice(0, light.indexOf('struct Layer'))}
 ${light.slice(light.indexOf('fn told_grow'), light.indexOf('fn matter_skin'))}
 ${light.slice(light.indexOf('fn mirror_grow'), light.indexOf('fn matter_sky'))}
 @group(0) @binding(0) var<storage, read> surface: array<vec4f>;

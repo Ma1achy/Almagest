@@ -1,3 +1,4 @@
+import { valueOf } from '../../../names/value';
 /**
  * The thick disc from 5 degrees above against the study's picture (cloud/disc-volume-4, thick-v5: 110 GM/c^2, 48 degrees across), one pixel in 36, through the core the page has.
  * A named fault: the half of the picture below the middle of the disc is 7 to 8 % too bright, single bands up to 19 %. From 30 degrees the thick disc agrees (.999), as thin and opaque do from 5 (.99, 1.00). Cause unknown.
@@ -10,7 +11,7 @@ const known = JSON.parse(readFileSync(new URL('../physics/stellar/thick-disc.jso
 let upper: number[], lower: number[]; const sum = (v: readonly number[]) => v.reduce((a, x) => a + x, 0);
 beforeAll(async () => {
   const b = readFileSync(new URL('../../../../../src/kinds/black-hole/hole-disc.wasm', import.meta.url)); useCore(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer);
-  const d = DISCS.thick, disc = await makeTables(discOf('thick', d.massSun, d.eddington, 1)); disc.bands(null);
+  const d = DISCS.thick, disc = valueOf(await makeTables(discOf('thick', d.massSun, d.eddington, 1))); disc.bands(null);
   const { width: w, height: h, step, first } = known, far = 110, i = 5 * Math.PI / 180, r = far + 1 + .25 / far, p = 2 * Math.tan(24 * Math.PI / 180) / w, time = 1e5 - 1 - .25 / far;
   const half = ([lo, hi]: [number, number]) => {
     const rays: number[] = []; let n = 0;

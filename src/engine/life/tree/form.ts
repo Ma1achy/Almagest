@@ -1,3 +1,5 @@
+import { broken, failed, succeeded, type Result } from '../../../core/result';
+import { isWild } from '../../../makers/flora/trees/wild';
 import { type Place, Skel, type Species, grow, leafArea, wood } from '../../../makers/flora/grow';
 import { GOLD, Mesh, Rand, type Vector3, dot, mad, noise, sat, unit } from '../../../makers/flora/kit';
 import { type Shoot, shoot } from '../../../makers/flora/leaf';
@@ -15,13 +17,20 @@ export interface FormKey { species: string; stand: number; g: number;   as?: Pla
 export const nameOf = (k: FormKey): string => JSON.stringify([k.species, k.stand, k.g, ...k.as || k.bare || k.log ? [k.as ?? 0, k.bare ?? 0, k.log ?? 0] : []]);
 export const EACH = 64;
 const { wood: WOOD, leaf: LEAF } = shootMaterial, VARIANTS = 4;
-export const speciesOf = (id: string): Species => { const S = TREES[id]; if (!S) throw new Error(`No tree '${id}'`); return S; };
+export function speciesOf(id: string): Result<Species, { kind: 'tree'; id: string }> {
+  const species = (isWild(id) || Object.hasOwn(TREES, id)) && TREES[id];
+  return species ? succeeded(species) : failed({ kind: 'tree', id });
+}
+export function placedSpecies(id: string): Species {
+  const species = speciesOf(id);
+  return species.ok ? species.value : broken(`No tree '${id}'`);
+}
 const barkOf = (id: string, seed: number) => id === 'oak' ? undefined : skinOf(TREES[id]!.bark, seed);
 const tipOf = (S: Species) => S.shoot.extra;
 
 export interface Bunch { at: Vector3; reachM: number }
 export interface Form { S: Species; K: Skel; puts: (Put | null)[]; bunches: Bunch[];   reachM: number; shoots: Shoot[];   sky: Float64Array }
-export const grownOf = (k: FormKey): Skel => grow(speciesOf(k.species), placeOf(k));
+export const grownOf = (k: FormKey): Skel => grow(placedSpecies(k.species), placeOf(k));
 export const placeOf = (k: FormKey): Place => ({ ...(k.as ?? { ...STANDS[k.stand]!, seed: 17 + 31 * k.stand }), g: k.g / 10 });
 const variants = new WeakMap<Species, Shoot[]>();
 const held = new Map<string, Form>();
@@ -31,7 +40,7 @@ const weightOf = (f: Form) => EACH * f.bunches.length + f.K.n;
 export function formOf(k: FormKey): Form {
   const name = nameOf(k), had = held.get(name);
   if (had) { held.delete(name); held.set(name, had); return had; }
-  const own = speciesOf(k.species), S = k.bare && !own.evergreen && tipOf(own) ? { ...own, shoot: { ...own.shoot, extra: undefined } as Species['shoot'] } : own;
+  const own = placedSpecies(k.species), S = k.bare && !own.evergreen && tipOf(own) ? { ...own, shoot: { ...own.shoot, extra: undefined } as Species['shoot'] } : own;
   const K = k.log ? lying(k.log) : grow(S, placeOf(k));
   let shoots = variants.get(S);
   if (!shoots) {

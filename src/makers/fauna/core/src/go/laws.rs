@@ -19,10 +19,8 @@ pub mod fly {
 impl Flier {
     pub fn beat(&self, a: Air) -> f64 { self.mass.powf(0.375) * a.g.sqrt() * self.span.powf(-23.0 / 24.0) * self.area.powf(-1.0 / 3.0) * a.rho.powf(-0.375) }
     pub fn cruise(&self, a: Air) -> f64 { (2.0 * self.mass * a.g / (a.rho * self.area * 0.7)).sqrt() }
-    pub fn stall(&self, a: Air) -> f64 { (2.0 * self.mass * a.g / (a.rho * self.area * 1.5)).sqrt() }
     /// source: ESTIMATE, birds.md 67 * span^-0.24 deg (rad)
     pub fn stroke(&self) -> f64 { (67.0 * self.span.powf(-0.24)).min(130.0).to_radians() }
-    pub fn sink(&self) -> f64 { let ar = self.span * self.span / self.area; 1.0 / (1.15 * ar + 3.0) }
 }
 }
 pub mod swim { use crate::go::m::*;

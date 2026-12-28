@@ -1,3 +1,4 @@
+import { broken } from '../../../../core/result';
 import { C, H, KB, ME, QE, RYDBERG, assertInDomain, planck } from '../../../../core/light/spectrum-domain';
 
 
@@ -43,8 +44,8 @@ function row(r: number[], x: number) {
 /** Thermal Gaunt factor at temperature T (K) for ion charge Z. */
 export function gauntFF(nu: number, T: number, Z = 1) {
   const lg = Math.log10(Z * Z * RYDBERG / (KB * T)), lu = Math.log10(H * nu / (KB * T));
-  if (lg < -4 || lg > 4) throw new RangeError(`gauntFF: ${T} K with Z = ${Z} is outside the tabulated 16 K to 1.6e9 K (Z = 1)`);
-  if (lu > 8) throw new RangeError('gauntFF: h nu / kT above 1e8');
+  if (lg < -4 || lg > 4) broken(`gauntFF: ${T} K with Z = ${Z} is outside the tabulated 16 K to 1.6e9 K (Z = 1)`, RangeError);
+  if (lu > 8) broken('gauntFF: h nu / kT above 1e8', RangeError);
   const at = (u: number) => {
     const y = u + 8, i = Math.min(Math.max(Math.floor(y), 0), GFF.length - 2);
     const v = [i - 1, i, i + 1, i + 2].map((k) => row(LOG_G[Math.min(Math.max(k, 0), GFF.length - 1)]!, lg + 4));

@@ -1,3 +1,4 @@
+import { checked } from './checked';
 // Bundle with esbuild and run as: node scenes.mjs NAME OUT.json   (one scene a process; join.py puts them together)
 import { writeFileSync } from 'node:fs';
 import { addressRow, mpcOf, NOW, openCatalogue, placeOf, type Sky } from '../../../src/universe/catalogue';
@@ -10,7 +11,7 @@ const s: Sky = openCatalogue({ hostRoom: 300e6, fieldRoom: 250e6 }), len = (v: V
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const across = (v: Vec3) => unit(cross(v, Math.abs(v[2]) < 0.8 ? [0, 0, 1] : [1, 0, 0]));
 const scene = (name: string, what: string, at: Address | null, from: Vec3, target: Vec3, fov: number, numbers: Scene['numbers'], clock = NOW): Scene => { const look = unit(sub(target, from)); return { name, what, at, camera: { place: placeOf(from), look, up: across(look) }, fov, clock, numbers }; };
-const big = (at: Address, eta = ETA_NOW) => { const r = s.recordNow(at, eta); return { r, x: mpcOf(r.place) }; };
+const big = (at: Address, eta = ETA_NOW) => { const r = checked(s.recordNow(at, eta)); return { r, x: mpcOf(r.place) }; };
 const around = (x: Vec3, radius: number, stars: number, leastHalo = 1e11, clock = NOW) => { const e = s.around(placeOf(x), radius, clock, leastHalo); return Array.from({ length: e.count }, (_, i) => big(addressRow(e, i), e.eta[i])).filter(g => g.r.galaxy.stars > stars).sort((a, b) => b.r.galaxy.stars - a.r.galaxy.stars); };
 const facts = (g: ReturnType<typeof big>) => ({ kind: g.r.galaxy.kind, logStars: +Math.log10(g.r.galaxy.stars).toFixed(2), logHalo: +Math.log10(g.r.galaxy.halo).toFixed(2), radiusKpc: +g.r.galaxy.radius.toFixed(1), z: +g.r.galaxy.z.toFixed(3) });
 
@@ -64,7 +65,7 @@ const makers: Record<string, () => Scene | null> = {
     let best: Vec3 = [0, 0, 0], low = Infinity;
     for (let i = 0; i < 2500; i++) { const x = mpcOf(START).map((v, a) => v + 110 * Math.sin(12.9898 * (i + 1) * (a + 1.37) + a)) as Vec3, d = s.densityAt(x); if (d < low) { low = d; best = x; } }
     const near = around(best, 25, 1e10).sort((p, q) => len(sub(p.x, best)) - len(sub(q.x, best)))[0];
-    return scene('void', 'In the emptiest place of the neighbourhood', near ? s.recordNow(near.r.address, ETA_NOW).address : null, best, near ? near.x : add(best, [1, 0, 0]), 75, { density: +low.toFixed(3), nearestLargeMpc: near ? +len(sub(near.x, best)).toFixed(1) : '>25' });
+    return scene('void', 'In the emptiest place of the neighbourhood', near ? checked(s.recordNow(near.r.address, ETA_NOW)).address : null, best, near ? near.x : add(best, [1, 0, 0]), 75, { density: +low.toFixed(3), nearestLargeMpc: near ? +len(sub(near.x, best)).toFixed(1) : '>25' });
   },
   'z2': () => early('z2', 2, [10.3, 11.3]),
   'z8': () => early('z8', 8, [8.8, 10.5]),
@@ -75,14 +76,14 @@ const OUT = unit([0.48, 0.62, 0.62]), home = mpcOf(START), stopped: Clock = { et
 function early(name: string, z: number, logStars: [number, number]): Scene | null {
   const x = add(home, OUT, chiAt(z)), at = s.search({ eta: etaOf(z), logStars, satellite: false, logHost: [Math.max(10.6, logStars[0] + 1.4), 14], reach: 160 }, placeOf(x), 1)[0];
   if (!at) return null;
-  let r = s.recordNow(at, etaOf(z));
-  for (let i = 0; i < 3; i++) r = s.recordNow(at, ETA_NOW - len(sub(mpcOf(r.place), home)));
+  let r = checked(s.recordNow(at, etaOf(z)));
+  for (let i = 0; i < 3; i++) r = checked(s.recordNow(at, ETA_NOW - len(sub(mpcOf(r.place), home))));
   const g = mpcOf(r.place);
   return scene(name, `A galaxy as it was at redshift ${z}, from beside it, the clock stopped at home`, at, add(g, unit([1, -0.3, 0.6]), 0.06 * (1 + z)), g, 60, { ...facts({ r, x: g }), sfr: +r.galaxy.sfr.toFixed(1) }, stopped);
 }
 function empty(name: string, z: number, what: string): Scene { const x = add(home, OUT, chiAt(z)); return scene(name, what, null, x, add(x, OUT), 60, { z }, stopped); }
 
 const name = process.argv[2]!, t = performance.now(), made = makers[name]!();
-if (made?.at) made.homePlace = s.recordNow(made.at, made.clock.s ? ETA_NOW - len(sub(mpcOf(made.camera.place), home)) : ETA_NOW).place;
+if (made?.at) made.homePlace = checked(s.recordNow(made.at, made.clock.s ? ETA_NOW - len(sub(mpcOf(made.camera.place), home)) : ETA_NOW)).place;
 if (made) writeFileSync(process.argv[3]!, JSON.stringify(made));
 console.log(name, made ? JSON.stringify(made.numbers) : 'NONE', ((performance.now() - t) / 1000).toFixed(0) + 's', 'tiles', s.web.made);

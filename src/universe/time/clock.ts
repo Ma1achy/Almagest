@@ -1,4 +1,4 @@
-import { broken } from '../../core/result';
+import { broken, failed, succeeded, type Result } from '../../core/result';
 export type Moment = bigint;
 
 const PART = 32;
@@ -55,9 +55,9 @@ export function filmMoment(start: Moment, n: number, secondsAFrame: number, pace
 }
 
 export const written = (t: Moment) => String(t);
-export function read(text: string): Moment {
-  if (!/^-?\d+$/.test(text)) throw new RangeError('Not a moment');
-  return moment(BigInt(text));
+export function read(text: string): Result<Moment, { kind: 'time'; ticks: string; message: string }> {
+  if (!validMoment(text)) return failed({ kind: 'time', ticks: text, message: 'Choose a time on the universe clock' });
+  return succeeded(BigInt(text));
 }
 
 export function validMoment(text: unknown): text is string {

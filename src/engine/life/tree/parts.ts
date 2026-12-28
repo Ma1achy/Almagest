@@ -1,7 +1,7 @@
 import type { Vector3 } from '../../../core/matter/types';
 import type { PieceGroup } from '../../../makers/records/things';
 import { dimensions, stubM } from '../../../makers/flora/growth/grow';
-import { formOf, nameOf, speciesOf, placeOf, type FormKey } from './form';
+import { formOf, nameOf, placedSpecies, placeOf, type FormKey } from './form';
 export interface Part { number: number }
 
 const WOOD = 0, LEAVES = 1, CROWN = 2;
@@ -19,9 +19,9 @@ export function partsOf(key: FormKey): Common {
   return made;
 }
 
-const whole = new WeakMap<ReturnType<typeof speciesOf>, Map<string, Common>>();
+const whole = new WeakMap<ReturnType<typeof placedSpecies>, Map<string, Common>>();
 export function wholeOf(form: FormKey): Common {
-  const species = speciesOf(form.species);
+  const species = placedSpecies(form.species);
   let forms = whole.get(species);
   if (!forms) whole.set(species, forms = new Map());
   const name = nameOf(form), had = forms.get(name);

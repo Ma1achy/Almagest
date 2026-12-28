@@ -1,23 +1,23 @@
 // source: cloud/cmb, cloud/early-universe, tools/objects/cmb/make-tables.py
-import { heldFile, wasmCore } from '../../core/wasm';
+import { heldFile, loadMakerFile, wasmCore } from '../../core/wasm';
 
 export type Triple = readonly [number, number, number];
 interface Core {
-  memory: WebAssembly.Memory; at(): number; size(): number; room(n: number): number; file(n: number): number; load(): void; clear(): void;
+  memory: WebAssembly.Memory; at(): number; size(): number; room(n: number): number; file(n: number): number; load(): number; clear(): void;
   project(what: number, bottom: number, top: number, seed: number, x: number, y: number, z: number): void;
   sky(nlat: number, row: number, rows: number, col: number, cols: number, top: number, random: number, rings: number, seed: number, x: number, y: number, z: number): void;
   bake(seed: number, i0: number, i1: number, j0: number, j1: number): void; depth(dr: number): number;
   deflection(rings: number): void; rings(n: number): void; merger(w: number, h: number, step: number, row: number, rows: number, n: number): void;
   blurred(n: number): void; fronts(n: number, na: number, nb: number, row: number, rows: number): void; cleared(nx: number, ny: number, nz: number, step: number): void;
 }
-const CORE = wasmCore<Core>('early', () => new URL('./early.wasm', import.meta.url), 'af53e5b7ace4');
+const CORE = wasmCore<Core>('early', () => new URL('./early.wasm', import.meta.url), '0b05b72263aa');
 export const TABLES = heldFile('first light', () => new URL('./tables.bin', import.meta.url));
 export const EARLY_MAKER = CORE.version;
 
 const loaded = new WeakSet<Core>();
 function ask(given: ArrayLike<number> | null, f: (c: Core) => void): Float32Array<ArrayBuffer> {
   return CORE.ask(c => {
-    if (!loaded.has(c)) { const b = new Uint8Array(TABLES.bytes()); const at = c.file(b.length); new Uint8Array(c.memory.buffer, at, b.length).set(b); c.load(); loaded.add(c); }
+    if (!loaded.has(c)) { const b = new Uint8Array(TABLES.loaded()); const at = c.file(b.length); new Uint8Array(c.memory.buffer, at, b.length).set(b); loadMakerFile('first light', b.length, c.load()); loaded.add(c); }
     if (given) { const at = c.room(given.length); new Float64Array(c.memory.buffer, at, given.length).set(given); }
     f(c);
     const at = c.at(); return new Float32Array(c.memory.buffer.slice(at, at + 4 * c.size()));

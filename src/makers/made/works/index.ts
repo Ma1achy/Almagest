@@ -1,3 +1,4 @@
+import { broken } from '../../../core/result';
 import type { LaidCopy, LaidMaker, LaidMaterial, LaidMesh, LaidScene, Vector3 } from '../../craft/laid/scene';
 import { laidMesh, times } from '../../craft/laid/kit';
 import type { Scene } from '../living-ground/kit.ts';
@@ -14,7 +15,7 @@ const NAMES: ReadonlySet<string> = new Set(WORKS);
 export const isWork = (id: string): id is WorkId => NAMES.has(id);
 /** How far its own land goes, m; undefined: as other living places. */
 export const farOf = (id: string): number | undefined => isWork(id) && id.startsWith('t-') ? TOWN_REACH : undefined;
-const at = (id: string): [Family, string] => { const f = FAMILIES[id[0]!], view = id.slice(2); if (!f?.views.includes(view)) throw new Error(`No picture '${id}'`); return [f, view]; };
+const at = (id: string): [Family, string] => { const f = FAMILIES[id[0]!], view = id.slice(2); if (!f?.views.includes(view)) broken(`No picture '${id}'`); return [f, view]; };
 export const recordOf = (id: string): ReturnType<Family['record']> => { const [f, v] = at(id); return f.record(v); };
 export const seaOf = (id: string): number | undefined => { const [f, v] = at(id); return f.sea?.(v); };
 export interface WorksAsk { view: string }

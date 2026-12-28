@@ -153,8 +153,13 @@ export function mcp({flags={},pair,launch=start,spawnJob}={}) {
           return content(await answerFor(ask,words,engine,register,await analyse(inputs)));
         }
       }
+      if (ask.name==='bench' && ask.flags.against) {
+        const earlier = files.get(ask.flags.against);
+        if (!earlier) usage('Choose a bench file returned by this server');
+        ask.baseline = earlier.toString();
+      }
       if (ask.name==='profile' && ask.args[0]==='diff' && ask.args.slice(1).some(file=>!files.has(file))) usage('Choose profiles returned by this server');
-      const toFile=ask.name==='see' || ask.name==='look' && ask.flags.describe;
+      const toFile=ask.name==='see' || ask.name==='look' && (ask.flags.describe || engine.info?.page==='bare');
       if (toFile) ask.flags.out=temp='.almagest-'+randomBytes(16).toString('hex')+'.png';
       const value=await engine.run(ask);
       if (toFile && value?.out!==temp) usage('The engine did not return the requested file');

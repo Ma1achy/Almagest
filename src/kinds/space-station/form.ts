@@ -1,3 +1,4 @@
+import { broken } from '../../core/result';
 // source: cloud/space-stations 1352827d9 (scenes.rs bolted)
 import type { Made } from '../../makers/records/things';
 import type { Vector3 } from '../../core/matter/types';
@@ -85,6 +86,6 @@ export function draw(m: Solid, s: Station, name: string): void {
     case 'cooler': cooler(m, HERE, a.plateM2 / 4, COOLER_M); break;
     case 'hulls': hulls(m, s); break;
     case 'visitors': visitor(m, face([0, 12.15 + 2.2 * 1.9 + 0.2, z], [0, -1, 0], X), 1.9, false, 5); visitor(m, face([0, -15.1 - 2.15 * 1.5, z], Y, X), 1.5, true, 6); break;
-    default: throw new Error(`No part '${name}' of a station`);
+    default: broken(`No part '${name}' of a station`);
   }
 }

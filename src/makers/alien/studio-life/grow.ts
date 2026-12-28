@@ -1,3 +1,4 @@
+import { broken } from '../../../core/result';
 // source: cloud/studio-life d31d98f8d studio-life/grow.ts
 import { Mesh, type Vector3, add, basis, cross, dot, fbm, len, mad, mix, noise, scale, smooth, sub, unit } from '../other-life/bodies.ts';
 import { net } from '../lands/net.ts';
@@ -99,7 +100,7 @@ function places(c: Ctx, at: Attachment, f: Frame, key: string, rail0: { p: Vecto
     } } return L;
 }
 function part(c: Ctx, r: PartRec, f: Frame, key: string): void {
-  if (r.fine && c.level < 0.3) return; const k = key + '/' + r.name, mat = r.stuff ? c.w.stuff(`${c.th.id}:${r.stuff}`, () => { const s = c.th.stuffs[r.stuff!]; if (!s) throw new Error(`${c.th.id}: no stuff ${r.stuff}`); return stuffOf(s); }) : 0; c.spots.set(r.name, [...(c.spots.get(r.name) ?? []), f]);
+  if (r.fine && c.level < 0.3) return; const k = key + '/' + r.name, mat = r.stuff ? c.w.stuff(`${c.th.id}:${r.stuff}`, () => { const s = c.th.stuffs[r.stuff!]; if (!s) broken(`${c.th.id}: no stuff ${r.stuff}`); return stuffOf(s); }) : 0; c.spots.set(r.name, [...(c.spots.get(r.name) ?? []), f]);
   let rl: ReturnType<typeof rail> | null = null, sk: ((u: number, h: number) => Frame) | null = null, out: ((p: Vector3, d: Vector3) => Vector3) | null = null, end = f; const a = { ...c.a, i: f.i };
   if (r.path && r.make !== 'limb') { const pts = line(r.path, f, a, k, c.level); rl = rail(pts, f.x); const e = rl[rl.length - 1]!; end = { o: e.p, x: e.x, y: e.y, z: e.t, s: f.s, i: f.i, u: 1 }; if (r.make === 'tube') tube(c, r, pts, f, k, mat); if (r.make === 'sheet') sheet(c, r, pts, f, k, mat); }
   if (r.make === 'turn') sk = turned(c, r, f, k, mat).at;

@@ -1,3 +1,4 @@
+import { failed, succeeded, type Result } from '../../../core/result';
 // source: JPEG 2000 CDF 9/7 lifting
 const LIFT = [-1.586134342, -.05298011854, .8829110762, .4435068522] as const, LONG = 1.149604398, LEVELS = 5;
 function lift(a: Float32Array, n: number, step: number, lines: number, next: number, first: number, c: number): void {
@@ -20,11 +21,23 @@ function each(w: number, h: number, f: (i: number) => void): void {
   box(0, s[LEVELS]![0], 0, s[LEVELS]![1]);
   for (let l = LEVELS; l > 0; l--) { const [a, b] = s[l]!, [c, d] = s[l - 1]!; box(a, c, 0, b); box(0, a, b, d); box(a, c, b, d); }
 }
-export function waves(x: Float32Array, w: number, h: number, step: number): Uint8Array {
+export interface WaveFault { kind: 'wave'; index: number; value: number; step: number; message: string }
+export function waves(x: Float32Array, w: number, h: number, step: number): Result<Uint8Array, WaveFault> {
+  let fault: WaveFault | undefined;
   const a = x.slice(), t = new Float32Array(Math.max(w, h)), s = sizes(w, h), out = new Uint8Array(w * h), more: number[] = []; let o = 0;
   for (let l = 0; l < LEVELS; l++) { const [m, n] = s[l]!; turn(a, n, w, m, 1, false, t); turn(a, m, 1, n, w, false, t); }
-  each(w, h, i => { const v = a[i]!, q = Math.floor(Math.abs(v) / step + .42), z = v < 0 && q ? 2 * q - 1 : 2 * q; if (z > 65535) throw new RangeError('A wave too high to write'); out[o++] = Math.min(z, 255); if (z >= 255) more.push(z & 255, z >> 8); });
-  const all = new Uint8Array(out.length + more.length); all.set(out); all.set(more, out.length); return all;
+  each(w, h, i => {
+    if (fault) return;
+    const v = a[i]!, q = Math.floor(Math.abs(v) / step + .42), z = v < 0 && q ? 2 * q - 1 : 2 * q;
+    if (!(z >= 0 && z <= 65535)) {
+      fault = { kind: 'wave', index: i, value: v, step, message: `A wave at ${i} is too high to write` };
+      return;
+    }
+    out[o++] = Math.min(z, 255);
+    if (z >= 255) more.push(z & 255, z >> 8);
+  });
+  if (fault) return failed(fault);
+  const all = new Uint8Array(out.length + more.length); all.set(out); all.set(more, out.length); return succeeded(all);
 }
 export function unwaved(d: Uint8Array, from: number, w: number, h: number, step: number): { plane: Float32Array; used: number } {
   const a = new Float32Array(w * h), t = new Float32Array(Math.max(w, h)), s = sizes(w, h); let o = from, e = from + w * h;

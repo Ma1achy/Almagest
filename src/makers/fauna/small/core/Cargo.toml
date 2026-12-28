@@ -7,7 +7,7 @@ description = "Bodies with the skeleton outside: one record in, a jointed body o
 path = "src/lib.rs"
 crate-type = ["rlib", "cdylib"]
 [dependencies]
-rosse-motion = { path = "../../motion/core" }
+rosse-motion = { path = "../../motion/core", default-features = false }
 [profile.release]
 opt-level = 3
 lto = true

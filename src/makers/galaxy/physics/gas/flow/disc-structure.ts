@@ -3,6 +3,7 @@
 // 0.35 kpc top period of the turbulent field (makers/galaxy/physics/dust/gamer.ts). Read by the
 // gas maps, the 64-bin mesh, the clouds and the young stars, so dust and
 // star formation share one pattern. GPU twin: gas-maps.wgsl `structure`.
+import { hash } from './profile.twin';
 import { unevenScale } from './uneven';
 import { MILKY_WAY } from '../../../catalogue/milky-way';
 import { randF32 } from '../../../../../core/random/rng';
@@ -37,8 +38,13 @@ export function logSigma(ctx: GalaxyStructureContext): { readonly HI: number; re
   const s = Math.min(1, unevenScale(ctx.params));
   return s ? { HI: LOG_SIGMA.HI + s * (LOG_SIGMA_UNEVEN.HI - LOG_SIGMA.HI), H2: LOG_SIGMA.H2 + s * (LOG_SIGMA_UNEVEN.H2 - LOG_SIGMA.H2) } : LOG_SIGMA;
 }
-// source: ESTIMATE, lane clumping
-export const LANE_SIGMA = .65;
+export const gasStructure = {
+  // source: ESTIMATE, lane clumping
+  LANE_SIGMA: .65,
+  // source: disc-structure.ts, assumed hole spacing and peak cloud contrast.
+  HOLE_CELL: 1.5, COMPLEX_PEAK: 3,
+} as const;
+export const { LANE_SIGMA, HOLE_CELL, COMPLEX_PEAK } = gasStructure;
 
 /**
  * Scatter of a Milky Way arm about its log spiral, 1 sigma normal to the
@@ -102,7 +108,6 @@ export const patchGain = (sigma: number, log: number, gate: number) => Math.exp(
  * the star formation rate: more bubbles, in gas of higher pressure (assumed).
  */
 export const HOLE_SIZES = [1, .5, .25] as const;       // kpc, middle of an octave of diameters
-export const HOLE_CELL = 1.5;
 export const HOLE_FULL = Math.PI / 4 * (2 - .5) / (2 * Math.LN2) / HOLE_CELL ** 2;
 const HOLE_COVER = .4;
 export const HOLE_SUN = (1 - (1 - HOLE_COVER) ** (1 / HOLE_SIZES.length)) / HOLE_FULL;
@@ -116,12 +121,6 @@ const HOLE_THROUGH = 4 / HOLE_REACH;
 export interface HoleSetting { share: number; reach: number }
 export const holeSetting = (sfr: number, height: number): HoleSetting => ({ share: Math.min(.9, HOLE_SUN * Math.sqrt(sfr / SFR_SUN)), reach: HOLE_REACH * height });
 
-const hash = (x: number, y: number, k: number) => {
-  let h = (Math.imul(x, 0x8da6b343) + Math.imul(y, 0xd8163841) + Math.imul(k, 0xcb1ab31f)) >>> 0;
-  h = Math.imul(h ^ (h >>> 16), 0x7feb352d) >>> 0;
-  h = Math.imul(h ^ (h >>> 15), 0x846ca68b) >>> 0;
-  return (h ^ (h >>> 16)) >>> 0;
-};
 const step = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 /**
@@ -134,7 +133,6 @@ const step = (a: number, b: number, x: number) => { const t = Math.min(1, Math.m
  */
 export const COMPLEX_SIZES = [1.6, .8, .4] as const;    // kpc, middle of an octave of diameters
 const COMPLEX_MASS = .2;
-export const COMPLEX_PEAK = 3;
 const COMPLEX_FALL = 2 ** -.8;
 export const COMPLEX_TWIST = [1, .8, .6] as const;
 const COMPLEX_FILL = .3;

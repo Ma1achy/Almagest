@@ -1,8 +1,9 @@
 // source: cloud/planet-clouds-4
 // source: cloud/whole-weather c5066c406
-#![allow(dead_code, clippy::all)]
-pub mod m; pub mod gcm; pub mod noise; pub mod weather; pub mod clouds; pub mod cyclone; pub mod sunvol; pub mod relief; pub mod fog; pub mod grow; pub mod anvil; pub mod state; pub mod kinds; pub mod shapes; pub mod ground; pub mod tell; pub mod door;
+#![allow(clippy::all)]
+mod m; mod gcm; mod noise; mod weather; mod clouds; mod cyclone; mod sunvol; mod relief; mod fog; mod grow; mod anvil; mod state; mod kinds; mod shapes; mod ground; mod tell; mod door;
 // source: cloud/sky-light via cloud/whole-weather c5066c406
-#[allow(warnings)] #[path = "kinds/weather/core/src/light/base.rs"] pub mod base; #[allow(warnings)] #[path = "kinds/weather/core/src/light/air.rs"] pub mod air; #[allow(warnings)] #[path = "kinds/weather/core/src/light/glow.rs"] pub mod glow; #[allow(warnings)] #[path = "kinds/weather/core/src/light/phase.rs"] pub mod phase; #[allow(warnings)] #[path = "kinds/weather/core/src/light/field.rs"] pub mod field;
-#[allow(warnings)] #[path = "kinds/weather/core/src/light/truth.rs"] pub mod truth; #[allow(warnings)] #[path = "kinds/weather/core/src/light/grid.rs"] pub mod grid; #[allow(warnings)] #[path = "kinds/weather/core/src/light/look.rs"] pub mod look; pub mod lamp;
+#[path = "light/base.rs"] mod base; #[path = "light/air.rs"] mod air; #[path = "light/glow.rs"] mod glow; #[path = "light/phase.rs"] mod phase; #[path = "light/field.rs"] mod field;
+#[path = "light/truth.rs"] mod truth; #[path = "light/grid.rs"] mod grid; #[path = "light/look.rs"] mod look; mod lamp;
+#[path = "light/tables.rs"] mod tables;
 pub fn writef(p: &str, d: &[f32]) { let b: Vec<u8> = d.iter().flat_map(|x| x.to_le_bytes()).collect(); std::fs::write(p, b).unwrap() }

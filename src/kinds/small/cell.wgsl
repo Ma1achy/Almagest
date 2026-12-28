@@ -1,4 +1,4 @@
-// The light inside a bacterium (draw/crowd.cpp of cloud/inner-zoom, line by line; twin of who stands where and of the rays: cell.ts). nm.
+// source: cloud/inner-zoom draw/crowd.cpp, distances in nm.
 
 struct Crowd {
   eye: vec3f, px: f32,
@@ -18,14 +18,19 @@ struct Crowd {
 @group(0) @binding(5) var shown: texture_storage_2d<rgba8unorm, write>;
 
 fn own(o: u32, p: vec3f) -> vec3f { let e = p - people[o].xyz; let a = people[o + 1u].xyz; let b = people[o + 2u].xyz; return vec3f(dot(a, e), dot(b, e), dot(cross(a, b), e)); }
+fn on_surface(d: f32) -> bool { return d < 2.0; }
 fn body(o: u32, kind: i32, id: i32, p: vec3f) -> f32 {
   let q = own(o, p);
   let first = u32(people[o + 1u].w);
   let count = u32(people[o + 2u].w);
   var d = 1e9;
   for (var i = 0u; i < count; i++) { let b = balls[first + i]; d = smin(d, length(q - b.xyz) - b.w, select(0.9, 1.6, kind == 0)); }
-  if (d >= 2.0) { return d * 0.62; }
-  return (d - people[o + 3u].w * (noise(q / select(1.05, 1.7, kind == 0), id) + 0.55 * noise(q / 0.55, id + 1))) * 0.42;
+  var surface = d;
+  if (on_surface(d)) {
+    surface = d - people[o + 3u].w * (noise(q / select(1.05, 1.7, kind == 0), id) + 0.55 * noise(q / 0.55, id + 1));
+  }
+  let near = on_surface(d);
+  return surface * select(0.62, 0.42, near);
 }
 fn strand(o: u32, kind: i32, p: vec3f) -> f32 {
   let from_ = people[o + 1u];

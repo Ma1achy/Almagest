@@ -1,3 +1,4 @@
+import { noteFault } from '../../core/spawn';
 import { craftLevels } from '../../engine/surface/level/craft';
 import { worldKind } from '../../engine/things/kind';
 import type { Item } from '../../makers/records/things';
@@ -7,7 +8,7 @@ import { MATTER, ROOM_K, STUFF_ROW } from '../../makers/craft/stuff';
 import { phase, rate } from '../../universe/time/clock';
 import { going } from '../../engine/ways/going';
 import { MESHES, build, parts } from './form';
-import { work, type Ship } from './work';
+import { work, placedDrive, type Ship } from './work';
 
 const cutsM = [1, 0.2, 0.05, 0.015, 0.003] as const;
 export const spaceShip = worldKind({
@@ -18,7 +19,7 @@ export const spaceShip = worldKind({
   reachM: (item: Item<Ship, Piece>) => parts(item.data).reachM * 1.001,
   ...craftLevels('ship', MESHES, cutsM, build),
   row: { fixed: { ...STUFF_ROW, warm_k: 'f32', lit: 'f32' }, time: { way: 'f32' } },
-  fixed: (s: Ship) => ({ ...MATTER, warm_k: s.pushing ? work(s).coolerK : 0, lit: s.crew ? ROOM_K : 0 }),
+  fixed: (s: Ship) => ({ ...MATTER, warm_k: s.pushing ? placedDrive(s).coolerK : 0, lit: s.crew ? ROOM_K : 0 }),
   time: (s, t) => ({ way: 2 * Math.PI * phase(t, rate(60 / s.spinRpm)) }),
   piece: { row: PIECE_ROW, values: pieceValues },
 });
@@ -30,4 +31,13 @@ export function shipOf(seed: number, place: { sunWm2: number } = { sunWm2: 600 }
   const s = marsSpin(), by = (n: number, least: number, most: number) => least * (most / least) ** randF32(seed, 7300, n, 0);
   return { ...s, seed, year: Math.round(s.year + 40 * (randF32(seed, 7300, 9, 0) - 0.25)), loadKg: s.loadKg * by(0, 0.45, 2.4), crew: Math.max(1, Math.round(s.crew * by(1, 0.6, 1.9))), days: s.days * by(2, 0.5, 2), speed: s.speed * by(3, 0.75, 1.1), gravity: s.gravity * by(4, 0.6, 1.3), spinRpm: s.spinRpm * by(5, 0.8, 1.25), sinkK: place.sunWm2 > 1200 ? 215 : 120 };
 }
-export const shipItem = (n: number, place: Item<Ship>['place'], s: Ship): Item<Ship, Piece> => { const { pieces, groups } = parts(s); return { n, place, data: s, pieces, groups }; };
+export const shipItem = (n: number, place: Item<Ship>['place'], s: Ship): Item<Ship, Piece> | null => {
+  const drive = work(s);
+  if (!drive.ok) {
+    const { speedMs, burnDays } = drive.error;
+    noteFault(`No ship does ${speedMs} m/s in ${burnDays} days with this drive. Leaving it out.`);
+    return null;
+  }
+  const { pieces, groups } = parts(s, drive.value);
+  return { n, place, data: s, pieces, groups };
+};

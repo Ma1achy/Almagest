@@ -1,3 +1,4 @@
+import { broken } from '../../../core/result';
 // source: cloud/studio-worlds 4547f3268 studio-worlds/fields.ts
 import { hash4, mix, noise, sat, smooth } from '../living-ground/kit.ts';
 import { ridges, rolls } from '../wild-worlds/land.ts';
@@ -26,6 +27,6 @@ const RAW: Record<string, (q: Field, u: number, v: number, fp: number, s: number
     rings: (q, u, v, _f, s) => { const r = Math.hypot(u, v) / q.w! + (q.wob ?? 0) * noise(u / q.w! / 4, v / q.w! / 4, 1, s); return 0.5 + 0.5 * Math.cos(6.2832 * r); },
   /** turning waves of a mixture that swings between two states: one centre to a cell, some wound left, some right, meeting in cusps; 0..1 */ swirl: (q, u, v, _f, s) => { const S = q.long ?? 6 * q.w!, c = cells(u / S, v / S, s, q.keep ?? 0.9), a = Math.atan2(c.dy, c.dx), k = (c.id & 3) === 0 ? 0 : c.id & 4 ? 1 : -1; return 0.5 + 0.5 * Math.cos(k * a - 6.2832 * (c.d * S / q.w! + (q.wob ?? 0.1) * noise(u / q.w! / 2, v / q.w! / 2, 1, s))); },
     spiral: (q, u, v) => { const r = Math.hypot(u, v), a = Math.atan2(v, u); return 0.5 + 0.5 * Math.cos((q.n ?? 1) * a - 6.2832 * r / q.w!); } };
-export function field(q: Field, x: number, y: number, fp: number, seed: number): number { const g = RAW[q.f]; if (!g) throw new Error('no field ' + q.f); const X = x - (q.at?.[0] ?? 0), Y = y - (q.at?.[1] ?? 0), c = Math.cos((q.az ?? 0) * D), s = Math.sin((q.az ?? 0) * D); let r = g(q, X * c + Y * s, Y * c - X * s, fp, seed + (q.seed ?? 0), x, y); if (q.lo !== undefined) { const t = Math.min(1, Math.max(0, (r - q.lo) / (q.hi! - q.lo))); r = t * t * (3 - 2 * t); } return q.pow ? Math.max(0, r) ** q.pow : r; }
+export function field(q: Field, x: number, y: number, fp: number, seed: number): number { const g = RAW[q.f]; if (!g) broken('no field ' + q.f); const X = x - (q.at?.[0] ?? 0), Y = y - (q.at?.[1] ?? 0), c = Math.cos((q.az ?? 0) * D), s = Math.sin((q.az ?? 0) * D); let r = g(q, X * c + Y * s, Y * c - X * s, fp, seed + (q.seed ?? 0), x, y); if (q.lo !== undefined) { const t = Math.min(1, Math.max(0, (r - q.lo) / (q.hi! - q.lo))); r = t * t * (3 - 2 * t); } return q.pow ? Math.max(0, r) ** q.pow : r; }
 export const FIELDS = Object.keys(RAW);
 export { mix, sat, smooth };

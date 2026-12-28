@@ -1,3 +1,4 @@
+import { profileMs } from '../../../../core/profile';
 import '../../../../makers/alien/ossar/code';
 import { sampleGasPatch, samplePatch } from '../ground/patch';
 import { makePage } from './index';
@@ -10,13 +11,13 @@ import { planetPlan } from '../../requests';
 export interface PageJob { land: Land; radiusM: number; face: number; level: number; i: number; j: number; side?: number; depthBar?: number }
 export function pageOf(job: PageJob) {
   if (job.side && job.land.planet?.giant) {
-    const t = performance.now();
-    return { page: sampleGasPatch(job.land.planet, job.radiusM, job, job.side, job.depthBar), ms: performance.now() - t };
+    const t = profileMs();
+    return { page: sampleGasPatch(job.land.planet, job.radiusM, job, job.side, job.depthBar), ms: profileMs() - t };
   }
   const w = worldFor(job.land, job.radiusM);
-  const t = performance.now();
+  const t = profileMs();
   const page = job.side ? samplePatch(w, job, job.side) : makePage(w, job.face, job.level, job.i, job.j);
-  return { page, ms: performance.now() - t };
+  return { page, ms: profileMs() - t };
 }
 
 const { page, patch, deep, held } = planetPlan.jobs;

@@ -1,5 +1,6 @@
+import { noteFault } from '../../../core/spawn';
 import { retire } from '../../gpu/memory/retired.gpu';
-import { computePipeline } from '../../gpu/pipelines.gpu';
+import { compiled, computePipeline } from '../../gpu/pipelines.gpu';
 import type { BodyFrame } from '../../worlds/frame';
 import { type Moment } from '../../../universe/time/clock';
 import answerWgsl from '../shaders/senses.wgsl?raw';
@@ -36,8 +37,12 @@ export class SensePass {
     if (!this.asked) {
       this.asked = true;
       const module = this.device.createShaderModule({ code: answerWgsl, label: 'senses' });
-      void Promise.all(ENTRIES.map(async entryPoint => { this.pipes.set(entryPoint, await computePipeline(this.device, `senses, ${entryPoint}`, { label: entryPoint, layout: 'auto', compute: { module, entryPoint } })); }))
-        .then(() => this.onReady(), (e: unknown) => { this.failed = true; this.onReady(); console.error('The views by echo and laser did not compile.', e); });
+      void compiled(ENTRIES.map(entryPoint => computePipeline(this.device, `senses, ${entryPoint}`, { label: entryPoint, layout: 'auto', compute: { module, entryPoint } })))
+        .then(result => {
+          if (result.ok) ENTRIES.forEach((name, i) => this.pipes.set(name, result.value[i]!));
+          else { this.failed = true; noteFault(result.error.message); }
+          this.onReady();
+        });
     }
     return this.pipes.size === ENTRIES.length;
   }

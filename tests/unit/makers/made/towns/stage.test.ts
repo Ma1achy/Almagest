@@ -1,3 +1,4 @@
+import { valueOf } from '../../../names/value';
 import { expect, it } from 'vitest';
 import { groundOf } from '../../../../../src/engine/surface/frame';
 import { Things } from '../../../../../src/engine/things/index';
@@ -11,7 +12,7 @@ import { WORLDS } from '../../../../../src/makers/worlds/living/record';
 
 it('lists only pictures of the makers, each once', () => { const names = LISTED.map(([n]) => n); expect(names.filter(n => !PICTURES.some(p => p[0] === n))).toEqual([]); expect(new Set(names).size).toBe(names.length); });
 it.each(['coast', 'station', 'dock'])('%s stands before the eye', name => {
-  const s = madeStage(name, (id, at, radiusM) => livingSphere(WORLDS.wet, id, at, radiusM)), l = s.laid![0]!, world = s.spheres.find(b => b.id === l.body)!, things = new Things();
+  const s = valueOf(madeStage(name, (id, at, radiusM) => livingSphere(WORLDS.wet, id, at, radiusM))), l = s.laid![0]!, world = s.spheres.find(b => b.id === l.body)!, things = new Things();
   things.follow([madeThing], s); const settings = things.chosen['made-thing'] as { laid: string }; expect(JSON.parse(settings.laid)).toHaveLength(1);
   const eyeM = s.look!.eye.map((x, i) => x - world.position[i]!) as [number, number, number], { cellM, reachM } = madeThing.place!.layers[0]!, cells = cellsRound({ body: 'world', frame: groundOf(s, 'world'), radiusM: world.radiusM, gravity: 9, seed: 1, eyeM }, cellM, reachM);
   const ctx = { seed: 1, settings, body: { id: 'world', radiusM: world.radiusM, gravity: 9 }, fields: null as never, chance: () => 0, chanceIn: () => () => 0 }, items = cells.flatMap(c => [...madeThing.place!.items(ctx, c)]);

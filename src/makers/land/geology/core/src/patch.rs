@@ -1,4 +1,4 @@
-use crate::{globe::*, grid::*, m::*, noise::*, plates::*, rock::*, solve::*};
+use crate::{globe::*, m::*, plates::*, rock::*, solve::*};
 #[derive(Clone)] pub struct Frame { pub d: D3, pub e: D3, pub n: D3, pub r: f64 }
 impl Frame {
     pub fn new(d: D3, r: f64) -> Frame { let e = dunit(dcross(if d[2].abs() > 0.9999 { [1.0, 0.0, 0.0] } else { [0.0, 0.0, 1.0] }, d)); Frame { d, e, n: dcross(d, e), r } }

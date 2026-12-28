@@ -1,17 +1,4 @@
-/**
- * The hand wobble (`distort`): the reference's screen map `SM` (app23.js:L162–168), the twin of
- * `sm_warp` in src/shaders/common/warp.wgsl. Every mark goes through it: a bitmap mark's centre
- * (inst, app23.js:L171), a ribbon's vertices (buildCurves, L831) and a vector drawing's points
- * (expandVector, L1194). It moves a point by up to ±13 plate px per unit of `distort`, along a
- * smooth noise field in plate coordinates (so a galaxy slides through it when orbited or zoomed,
- * as in v21, reference notes 20.15).
- *
- * The field is the lattice noise of src/universe/stream/noise.ts (deliberate divergence 5) at v21's scale and
- * offsets, with a fixed lattice key: like v21's, it is the same field for every seed. f32 through
- * `Math.fround`, so both engines move a point by the same amount.
- *
- * v21's log-polar `unwrap` branch is dead code (reference notes 20.5) and is not reproduced.
- */
+// source: app23.js L162–171, L831 and L1194, screen map SM.
 import { NoiseSalt, vnoise, type NoiseField } from '../noise';
 
 const f = Math.fround;

@@ -1,5 +1,7 @@
+import { noteFault } from '../../core/spawn';
+import { failed, succeeded, type Result } from '../../core/result';
 import { hasHanging, type HangingRock } from '../../makers/land/hanging';
-import { siteMaker, type Painting, type SiteMaker } from '../../makers/land/site';
+import { recordedSite, siteMaker, type SiteFault, type Painting, type SiteMaker } from '../../makers/land/site';
 import { EAST, NORTH, PLACE } from '../../makers/land/landforms/scene';
 import { facesOf } from '../../engine/solid/bodies';
 import { worldKind } from '../../engine/things/kind';
@@ -18,10 +20,22 @@ export const SIDE = 16, WORDS = 5;
 const FINE = [8, 20, 48, 128] as const, BLOCK = 4;
 const LAYERS = [{ cellM: 160, reachM: 700 }, { cellM: 12, reachM: 45 }, { cellM: 1000, reachM: 9500 }] as const, layerOf = (r: HangingRock) => { const side = r.side ?? SIDE; return side < 8 ? 1 : side > 32 ? 2 : 0; };
 const loose = (side: number) => Math.min(0.5, side / 8);
-const makers = (site: string): SiteMaker & { hangs: HangingRock } => { const m = siteMaker(site, PAINT_UM); if (!m.hangs) throw new Error(`Nothing hangs over at ${site}`); return m as SiteMaker & { hangs: HangingRock }; };
+type RockFault = SiteFault | { kind: 'overhang'; id: string };
+type RockMaker = SiteMaker & { hangs: HangingRock };
+function makers(site: string): Result<RockMaker, RockFault> {
+  const made = siteMaker(site, PAINT_UM);
+  if (!made.ok) return made;
+  const { hangs } = made.value;
+  if (!hangs) return failed({ kind: 'overhang', id: site });
+  return succeeded({ ...made.value, hangs });
+}
 
-export function columnAt(site: string, i: number, j: number): Column | null {
-  const { hangs: r } = makers(site), side = r.side ?? SIDE, b = side / 4, reach = b * 0.87 + loose(side); const m = makers(site), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; let full = 0;
+export function columnAt(site: string, i: number, j: number): Result<Column | null, RockFault> {
+  const made = makers(site);
+  return made.ok ? succeeded(column(made.value, site, i, j)) : made;
+}
+function column(m: RockMaker, site: string, i: number, j: number): Column | null {
+  const { hangs: r } = m, side = r.side ?? SIDE, b = side / 4, reach = b * 0.87 + loose(side); const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; let full = 0;
   const [from, to] = r.range((i + 0.5) * side, (j + 0.5) * side); if (to <= from) return null;
   for (let v = 0; v < 4; v++) for (let u = 0; u < 4; u++) for (let z = from + b / 2; z < to + b / 2; z += b) if (Math.abs(r.gap(i * side + (u + 0.5) * b, j * side + (v + 0.5) * b, z, b / 2)) / r.scale < reach) { full++; [u * b, v * b, z - b / 2].forEach((x, a) => { lo[a] = Math.min(lo[a]!, x); hi[a] = Math.max(hi[a]!, x + b); }); }
   if (!full) return null;
@@ -31,7 +45,7 @@ export function columnAt(site: string, i: number, j: number): Column | null {
 const middle = (c: Column): Vector3 => [(c.i + 0.5) * c.side, (c.j + 0.5) * c.side, (c.low + c.high) / 2];
 
 export function mesh(c: Column, n: number): Made {
-  const m = makers(c.site), r = m.hangs, d = c.side / n, mid = middle(c), X0 = c.i * c.side, Y0 = c.j * c.side, z0 = Math.floor(c.low / d) - 1, nz = Math.ceil(c.high / d) + 2 - z0, W = n + 3, at = (x: number, y: number, z: number) => ((z * W + y + 1) * W) + x + 1;
+  const m = recordedSite(c.site, PAINT_UM), r = m.hangs!, d = c.side / n, mid = middle(c), X0 = c.i * c.side, Y0 = c.j * c.side, z0 = Math.floor(c.low / d) - 1, nz = Math.ceil(c.high / d) + 2 - z0, W = n + 3, at = (x: number, y: number, z: number) => ((z * W + y + 1) * W) + x + 1;
   const value = new Float32Array(W * W * nz).fill(NaN), read = (x: number, y: number, z: number): number => { const o = at(x, y, z); let v = value[o]!; if (v !== v) v = value[o] = r.gap(X0 + x * d, Y0 + y * d, (z0 + z) * d, d); return v; };
   const id = new Int32Array(W * W * nz).fill(-1), pos: number[] = [], reach = (BLOCK * d * 0.87 + loose(c.side)) * r.scale;
   for (let bz = 0; bz < nz - 1; bz += BLOCK) for (let by = -1; by <= n; by += BLOCK) for (let bx = -1; bx <= n; bx += BLOCK) {
@@ -63,11 +77,15 @@ export function mesh(c: Column, n: number): Made {
 }
 
 const dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
-export function columnsIn(site: string, box: readonly [number, number, number, number]): Column[] {
-  const S = makers(site).hangs.side ?? SIDE, out: Column[] = []; for (let j = Math.floor(box[1] / S); j * S < box[3]; j++) for (let i = Math.floor(box[0] / S); i * S < box[2]; i++) { const c = columnAt(site, i, j); if (c) out.push(c); }
+export function columnsIn(site: string, box: readonly [number, number, number, number]): Result<Column[], RockFault> {
+  const made = makers(site);
+  return made.ok ? succeeded(columns(made.value, site, box)) : made;
+}
+function columns(m: RockMaker, site: string, box: readonly [number, number, number, number]): Column[] {
+  const S = m.hangs.side ?? SIDE, out: Column[] = []; for (let j = Math.floor(box[1] / S); j * S < box[3]; j++) for (let i = Math.floor(box[0] / S); i * S < box[2]; i++) { const c = column(m, site, i, j); if (c) out.push(c); }
   return out;
 }
-export const item = (n: number, frame: string, c: Column) => ({ n, place: { frame, offset: [...there(makers(c.site).hangs, ...middle(c))] as [number, number, number], turn: TURN }, data: c });
+export const item = (n: number, frame: string, c: Column) => ({ n, place: { frame, offset: [...there(recordedSite(c.site, PAINT_UM).hangs!, ...middle(c))] as [number, number, number], turn: TURN }, data: c });
 
 export const hangingRock = worldKind({
   id: 'hanging-rock',
@@ -77,9 +95,11 @@ export const hangingRock = worldKind({
     layers: LAYERS,
     *items(ctx, cell) {
       const made = ctx.body?.land?.made, site = made && siteOf(made); if (!site || !hasHanging(site.site)) return;
-      const r = makers(site.site).hangs, S = r.side ?? SIDE; if (layerOf(r) !== (cell.layer ?? 0)) return; const mid = cellMiddle(cell, r.R), P = onOld(PLACE), E = onOld(EAST), N = onOld(NORTH); if (dot(mid.dir, P) < 0.5) return;
+      const rock = makers(site.site);
+      if (!rock.ok) { noteFault(`No overhang at '${rock.error.id}'. Leaving it out.`, rock.error.kind); return; }
+      const r = rock.value.hangs, S = r.side ?? SIDE; if (layerOf(r) !== (cell.layer ?? 0)) return; const mid = cellMiddle(cell, r.R), P = onOld(PLACE), E = onOld(EAST), N = onOld(NORTH); if (dot(mid.dir, P) < 0.5) return;
       const corners = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([u, v]) => { const d = inCell(cell, u!, v!); return [dot(d, E) * r.R + r.from[0], dot(d, N) * r.R + r.from[1]] as const; }), xs = corners.map(c => c[0]), ys = corners.map(c => c[1]), n = 2 ** cell.level;
-      for (const [k, c] of columnsIn(site.site, [Math.min(...xs) - S, Math.min(...ys) - S, Math.max(...xs) + S, Math.max(...ys) + S]).entries()) {
+      for (const [k, c] of columns(rock.value, site.site, [Math.min(...xs) - S, Math.min(...ys) - S, Math.max(...xs) + S, Math.max(...ys) + S]).entries()) {
         const it = item(k, cell.frame, c), a = faceOf(it.place.offset); if (a.face === cell.at[0] && Math.floor((a.u + 1) / 2 * n) === cell.at[1] && Math.floor((a.v + 1) / 2 * n) === cell.at[2]) yield it;
       }
     },

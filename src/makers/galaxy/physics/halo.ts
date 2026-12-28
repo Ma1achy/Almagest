@@ -1,3 +1,4 @@
+import { broken } from '../../../core/result';
 import { params } from './data/params';
 import { G, H0 } from '../../../core/math/dynamics-units';
 
@@ -21,7 +22,7 @@ export function stellarMass(m200: number): number {
 }
 
 export function abundanceMatch(stars: number, seed?: number): number {
-  if (!(stars > 0 && Number.isFinite(stars))) throw new RangeError('Invalid stellar mass');
+  if (!(stars > 0 && Number.isFinite(stars))) broken('Invalid stellar mass', RangeError);
   let lo = 0, hi = stars;
   while (stellarMass(hi) < stars) hi *= 2;
   for (let i = 0; i < 52; i++) {

@@ -1,4 +1,4 @@
-import { attempt, failed, succeeded, type Result } from '../../core/result';
+import { failed, succeeded, type Result } from '../../core/result';
 import { openCatalogue } from '../../universe/catalogue';
 import type { Moment } from '../../universe/time/clock';
 import { NONE, specIn, withLife, type Common } from '../../universe/common';
@@ -168,8 +168,8 @@ export function resolveLightAddress(
   }
   const halo = parseHaloAddress(trimmed.slice('galaxy:'.length));
   if (!halo) return failed({ kind: 'invalid-address', address, why: 'a galaxy is galaxy:LEVEL/X/Y/Z/SLOT with LEVEL 6 to 12' });
-  const found = attempt(() => catalogueFor(seed).recordNow(halo, nowIn(how, moment).eta), thrown => ({ kind: 'no-galaxy' as const, thrown }));
-  if (!found.ok) return failed({ kind: 'unknown-target', address: trimmed, missing: `galaxy (${String(found.error.thrown)})` });
+  const found = catalogueFor(seed).recordNow(halo, nowIn(how, moment).eta);
+  if (!found.ok) return failed({ kind: 'unknown-target', address: trimmed, missing: `galaxy (${found.error.message})` });
   return succeeded(galaxyRecordOf(trimmed, found.value));
 }
 

@@ -17,7 +17,7 @@ impl Site {
         let p = self.p; let base = &*p.base; let mut st = Strewn::default(); let mut class_of: Vec<u32> = vec![]; for s in self.hand() { st.add(s); class_of.push(HAND); } let mid = (0.5 * (b[0] + b[2]), 0.5 * (b[1] + b[3])); let round = 0.5 * (b[2] - b[0]).hypot(b[3] - b[1]);
         for (li, L) in p.loads.iter().enumerate() { let t: f32 = L.of.iter().map(|q| q.1).sum(); for l in 0..22u32 { let D = class(l); if D < L.least || D < least { break; } if D * 0.5 > L.top { continue; }
             let grow = 2.5 * D; let mut got: Vec<Lot> = vec![]; around(l, mid.0, mid.1, round + grow, L.seed, |q| { if q.x < b[0] - grow || q.x > b[2] + grow || q.y < b[1] - grow || q.y > b[3] + grow || q.d > L.top || q.d < L.least || q.d < least { return; } if there(q.h, (L.law.share(D) * (L.where_)(q.x, q.y, D)).min(0.42)) { got.push(q); } });
-            got.sort_by(|a, b| b.d.partial_cmp(&a.d).unwrap()); for lot in got { let mut r = bit(lot.h, 5) * t; let mut k = 0; for (i, q) in L.of.iter().enumerate() { if r <= q.1 { k = i; break; } r -= q.1; k = i; }
+            got.sort_by(|a, b| b.d.total_cmp(&a.d)); for lot in got { let mut r = bit(lot.h, 5) * t; let mut k = 0; for (i, q) in L.of.iter().enumerate() { if r <= q.1 { k = i; break; } r -= q.1; k = i; }
                 let bn = bin(lot.d); let v = (bit(lot.h, 6) * MANY[bn] as f32) as u32; let (kd, past) = (kind(L.of[k].0), L.of[k].2); let mut s = drop(&st, base, lot, Solid::new(kd, Self::seed(kd, bn, v), 1.0, past).half(), L.rest); s.shape = (self.first[li] + k as u32) * EACH + 12 * bn as u32 + v; st.add(s); class_of.push(l); } } }
         (st, class_of)
     }

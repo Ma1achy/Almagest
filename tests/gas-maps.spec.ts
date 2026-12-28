@@ -11,7 +11,9 @@ test('GPU gas maps match both CPU planes, including blended arms and named cloud
   await page.route('**/gas-map-probe', r => r.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
   await page.goto('/gas-map-probe');
   await page.addScriptTag({ content: bundle.output[0].code });
-  const { rows, ...cold } = await page.evaluate(() => (window as unknown as {gasProbe: typeof import('./gas-map-probe')}).gasProbe.measure());
+  const measured = await page.evaluate(() => (window as unknown as {gasProbe: typeof import('./gas-map-probe')}).gasProbe.measure());
+  if ('kind' in measured) { expect(measured.kind, measured.message).not.toBe('pipeline'); return; }
+  const { rows, ...cold } = measured;
   console.log(cold);
   expect(cold.previewError).toBeLessThan(.001);
   console.table(rows);

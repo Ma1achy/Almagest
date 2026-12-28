@@ -1,3 +1,4 @@
+import { checked } from './checked';
 /** How many satellites the universe gives galaxies, beside the SAGA survey (Mao and others 2024, arXiv 2404.14498): hosts of 10^10 to 10^11 suns in stars that stand alone, satellites from 10^7.5 suns within 300 kpc on the sky. */
 import type { Galaxy } from '../../../src/universe/census/galaxy';
 import { openCatalogue } from '../../../src/universe/catalogue';
@@ -8,7 +9,7 @@ import { family, momentAt } from '../../../src/universe/catalogue/members';
 
 const sky = openCatalogue({ seed: 1 }), now = momentAt(0), counts: number[] = [], largest: number[] = [], byMass = new Map<number, number[]>(), want = Number(process.argv[2] ?? 300);
 for (let q = 0; counts.length < want && q < 200; q++) for (const level of [9, 10]) {
-  const t = sky.hosts(level, [30 + q % 7, 50 + Math.floor(q / 7), 28] as Vec3);
+  const t = checked(sky.hosts(level, [30 + q % 7, 50 + Math.floor(q / 7), 28] as Vec3));
   for (let i = 0; i < t.count && counts.length < want; i++) {
     if (t.logM[i]! < 11.6 || t.logM[i]! > 13) continue;
     const all = family({ hi: t.name[2 * i]!, lo: t.name[2 * i + 1]! }, pathFor(t.logM[i]!, t.speed[i]!), now, LEAST[2]!), host = recordOf(all[0]!, now) as Galaxy; if (host.stars < 1e10 || host.stars > 1e11) continue;

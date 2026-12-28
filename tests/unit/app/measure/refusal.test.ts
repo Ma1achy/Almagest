@@ -42,5 +42,7 @@ it('reports missing ground or a missing wall and removes the test building', asy
   expect(await footsteps(visit)).toMatchObject({ ok: false, error: { kind: 'ground' } });
   Object.assign(renderer.inspection.land, { under: { n: [1, 0, 0], sphere: { id: 'a', gravity: 1 } } });
   expect(await footsteps(visit)).toMatchObject({ ok: false, error: { kind: 'wall' } });
+  expect(things.put.mock.calls[0]?.[1]).toMatchObject({ id: 'laid-building' });
+  expect(things.put.mock.calls[0]?.[1]).not.toHaveProperty('gpu');
   expect(drop).toHaveBeenCalledOnce();
 });

@@ -146,16 +146,6 @@ function traceRidge(density: number[], radii: number[], nt: number, L: number, d
   return ridge.reverse();
 }
 
-/** Density modulation at radius r (kpc), canonical bar-frame angle theta. */
-export function barDensity(f: BarFlow, r: number, theta: number) {
-  const nt = f.thetaBins, dr = f.radii[1]! - f.radii[0]!;
-  const u = Math.max(0, Math.min(f.radii.length - 1.001, r / dr - .5));
-  const v = ((theta / Math.PI) % 1 + 1) % 1 * nt - .5;
-  const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
-  const at = (a: number, b: number) => f.density[a * nt + ((b % nt) + nt) % nt]!;
-  return (1 - fu) * ((1 - fv) * at(i, j) + fv * at(i, j + 1)) + fu * ((1 - fv) * at(i + 1, j) + fv * at(i + 1, j + 1));
-}
-
 export function orbitPoint(o: BarFlow['orbits'][number], t: number) {
   const c2 = Math.cos(2 * t), s2 = Math.sin(2 * t);
   return { r: o.r0 + o.a * c2 + o.b * s2, theta: t + o.c * s2 + o.d * c2 };

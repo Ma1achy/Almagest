@@ -16,11 +16,11 @@ export function toggleInspect() {
   const ask = (words: string) => { heard(answer(words), 'The panel got no answer'); };
   const answer = async (words: string) => {
     try {
-      const { value } = await window.almagest!.ask(words.trim().split(/\s+/)) as { value: { png?: string } };
+      const { value } = await window.almagest!.ask(words.trim().split(/\s+/)) as { value: { png?: string; lines?: string[] } };
       const { png, ...rest } = value ?? {};
       picture.hidden = !png;
       if (png) picture.src = 'data:image/png;base64,' + png;
-      text.textContent = JSON.stringify(rest, null, 1);
+      text.textContent = Array.isArray(rest.lines) ? rest.lines.join('\n') : JSON.stringify(rest, null, 1);
     } catch (error) {
       picture.hidden = true;
       text.textContent = String((error as Error).message ?? error);

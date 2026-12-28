@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { broken } from '../../../core/result';
 // source: cloud/buildings 18d744f11 living-places/carpet.ts
 import { type Affine, type Part, Rand, Scene, TAU, type Vector3, along, hash4, mix, noise, sat, smooth, unit } from '../living-ground/kit.ts';
 import { WANTS, type Spot } from '../living-ground/place.ts';
@@ -26,7 +27,7 @@ export function carpet(sc: Scene, L: Country, o: Carpet): { plants: number; patc
   const box = (r: number): [number, number, number, number] => { let x0 = e[0], y0 = e[1], x1 = e[0], y1 = e[1]; for (let i = 0; i <= 16; i++) { const w = o.dir + (i / 8 - 1) * Math.min(3.14, o.half + 0.12), x = e[0] + r * Math.cos(w), y = e[1] + r * Math.sin(w); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } return [x0 - 3, y0 - 3, x1 + 3, y1 + 3]; };
   const at = (p: Spot, x: number, y: number, a: number, s: number, name: string): Affine => { const m = along(unit([-p.gx * 0.45, -p.gy * 0.45, 1]), [Math.cos(a), Math.sin(a), 0], [x, y, (name === 'water-lily' ? L.water! : p.z) - 0.004], s); if (crop < 1) { m[2]! *= crop; m[6]! *= crop; m[10]! *= crop; } if (o.sway) { const w = o.sway(x, y, 0.5 * s); m[2]! += w[0] * s; m[6]! += w[1] * s; } return m; };
   const sets = new Map<string, { v: { id: number; n: number; parts: Part[] }[]; f: number; small: null | (() => never) }>() as Map<string, any>, eachCover = o.kinds.map(k => WANTS[k]!.n * (o.more ?? 1) * (o.much?.[k] ?? 1) * ((WANTS[k]!.s ?? 1) * (o.size?.[k] ?? 1)) ** 2 * (TALLER[k] ?? 1)).sort((a, b) => b - a), weight = eachCover[Math.min(6, eachCover.length - 1)] ?? 0;
-  o.kinds.forEach((name, q) => { const W = WANTS[name]; if (!W) throw new Error('no such plant: ' + name); const dens = W.n * (o.more ?? 1) * (o.much?.[name] ?? 1), size = (W.s ?? 1) * (o.size?.[name] ?? 1), few = dens < 1.5, reach = few ? N * 2.6 : N;
+  o.kinds.forEach((name, q) => { const W = WANTS[name]; if (!W) broken('no such plant: ' + name); const dens = W.n * (o.more ?? 1) * (o.much?.[name] ?? 1), size = (W.s ?? 1) * (o.size?.[name] ?? 1), few = dens < 1.5, reach = few ? N * 2.6 : N;
     const rings: [number, number, number][] = few ? [[0, reach, 1]] : [[0, Math.min(8, N), 1], [Math.min(8, N), N, 2]];
     for (const [r0, r1, f] of rings) { const fat = f === 1 || !MAT.has(name) ? 1 : 1.42, per = dens / (fat * fat), b = box(r1), it = few ? clumps(L.seed + 40, 600 + q * 3, per * 1.5, 4.5, Math.max(0.25, W.patch * 0.14), ...b) : even(L.seed + 41, 600 + q * 3 + f, per * 1.25, ...b);
       for (const t of it) { const r = Math.hypot(t.x - e[0], t.y - e[1]); if (r < r0 || r >= r1 || r < (o.clear ?? 0.5) * (W.n > 15 ? 0.7 : 1) + (TALL[name] ?? 0) || !seen(t.x, t.y, 2.5)) continue; const p = L.at(t.x, t.y), k = thrive(name, q, L, p, t.x, t.y, o.light(t.x, t.y)) * (o.keep?.(t.x, t.y) ?? 1); if (U(t.id, 1) > k) continue;

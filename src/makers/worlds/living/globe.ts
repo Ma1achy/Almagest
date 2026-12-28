@@ -1,3 +1,4 @@
+import { profileMs } from '../../../core/profile';
 import { tape } from '../../../core/tape';
 import { atOnce } from '../../../makers/galaxy/slices';
 import { direction } from '../../../core/math/cube';
@@ -103,7 +104,7 @@ export function globe(p: Planet, radiusM: number): Globe { return atOnce(globeSt
 
 export function* globeSteps(p: Planet, radiusM: number): Generator<void, Globe> {
   if (p.tectonics) return yield* crustedSteps(p, radiusM);
-  const t0 = performance.now(), n1 = NODES(GLOBE_SIDE), h = new Float32Array(n1), dirs = new Float32Array(3 * n1), all = new Float32Array(n1), parts: Large[] = new Array(n1);
+  const t0 = profileMs(), n1 = NODES(GLOBE_SIDE), h = new Float32Array(n1), dirs = new Float32Array(3 * n1), all = new Float32Array(n1), parts: Large[] = new Array(n1);
   for (let i = 0; i < n1; i++) {
     const d = place(GLOBE_SIDE, i), l = large(p, d);
     parts[i] = l; all[i] = l.land;
@@ -122,11 +123,11 @@ export function* globeSteps(p: Planet, radiusM: number): Generator<void, Globe> 
   yield;
   const water = wet(p) && p.rivers !== false ? rivers(p, radiusM, h, dirs, air.rain, air.warmth) : { rivers: new Float32Array(0), lakes: new Float32Array(0) };
   tape?.step('globe: rivers and lakes', { rivers: p.rivers !== false }, water);
-  return { shore, ...air, ...water, ...sorted(water.rivers, water.lakes, radiusM), ms: performance.now() - t0 };
+  return { shore, ...air, ...water, ...sorted(water.rivers, water.lakes, radiusM), ms: profileMs() - t0 };
 }
 
 function* crustedSteps(p: Planet, radiusM: number): Generator<void, Globe> {
-  const t0 = performance.now();
+  const t0 = profileMs();
   yield;
   const crust = crustOf(p, radiusM);
   yield;
@@ -144,7 +145,7 @@ function* crustedSteps(p: Planet, radiusM: number): Generator<void, Globe> {
   const air = yield* climate(p, radiusM, h.map((x, i) => basins.shut[i] ? Math.max(x, 2) : x));
   yield;
   const water = wet(p) && p.rivers !== false ? rivers(p, radiusM, h, dirs, air.rain, air.warmth, basins, around) : { rivers: new Float32Array(0), lakes: new Float32Array(0) };
-  return { shore: 0, ...air, ...water, ...sorted(water.rivers, water.lakes, radiusM), crust, basins, ms: performance.now() - t0 };
+  return { shore: 0, ...air, ...water, ...sorted(water.rivers, water.lakes, radiusM), crust, basins, ms: profileMs() - t0 };
 }
 
 function* climate(p: Planet, radiusM: number, h: Float32Array) {

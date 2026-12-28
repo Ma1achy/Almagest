@@ -14,7 +14,7 @@ import { growing, LIVE, type LivingSheet } from '../../../makers/worlds/living/g
 import { wet } from '../../../makers/worlds/living/record';
 import { causeLevel } from '../../../makers/worlds/living/ground/causes';
 import { slopeAt } from '../../../makers/flora/sites/grown';
-import { entries, log, missing, share } from '../../field.ts';
+import { entries, log, missing, share, withScience } from '../../field.ts';
 import type { FieldSite } from '../site';
 
 const finest = 'terrain level down to ' + FINEST_TEXEL_M + ' m';
@@ -77,7 +77,7 @@ function material(s: FieldSite) {
   made.set(s, result);
   return result;
 }
-export const groundFields = [
+export const groundFields = withScience([
   surface('physics', 'height', 'Ground height', 'm', s => {
     const { fields, point } = at(s);
     return fields.at('land.height', point);
@@ -128,4 +128,8 @@ export const groundFields = [
   roots('generation', 'whole', 'Unbroken wood and daylight', 'weight', s => s.forest()?.here.whole, [], share),
   ...crustFields,
   ...missing('ground', 'ground', 'physics', 'No local catalogue reading', { stress: 'Rock stress', pressure: 'Pore pressure' }),
-];
+], {
+  geology: 'height broken exposure craters fresh held grain0 grain1 grain2 grain3 loose slope bank soil stress pressure',
+  climate: 'level water warmth swing soaked wet snow rain',
+  life: 'whole',
+});

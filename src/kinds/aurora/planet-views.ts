@@ -1,3 +1,4 @@
+import { succeeded } from '../../core/result';
 import { livingSphere, type BodyScene, systemFrames, AU_M, SUN_RADIUS_M } from '../../engine/worlds/scene';
 import type { Globe, GlobeName } from '../../makers/worlds/aurora';
 import { GLOBES } from './index';
@@ -34,5 +35,5 @@ export function auroraWorlds(WORLDS: Record<'wet' | 'dry' | 'giant', Planet>) {
     // source: worlds.py, horizontal angle at 16 by 10.
     return { mode: 'fly', flyPos, place: { at, flyPos: [...flyPos] }, flyQuat: mat3ToQuat([...right, ...cross(back, right), ...back]), fovYDeg: 2 / R * Math.atan(Math.tan(g.fov * R / 2) * 0.625), flyBankRad: 0, flyVel: [0, 0, 0], aim: undefined };
   }
-  return (Object.keys(WORLD) as GlobeName[]).map(n => ({ id: `aurora-${n}`, name: WORLD[n].name, soon: async () => {}, make: (t: Moment) => sceneOf(n, t), up: (s: BodyScene): Vector3 => unit(convertVector([0, 0, 1], groundOf(s), s.frame)), camera: (s: BodyScene, k: number) => cameraOf(s, n, k) }));
+  return (Object.keys(WORLD) as GlobeName[]).map(n => ({ id: `aurora-${n}`, name: WORLD[n].name, soon: async () => succeeded(undefined), make: (t: Moment) => sceneOf(n, t), up: (s: BodyScene): Vector3 => unit(convertVector([0, 0, 1], groundOf(s), s.frame)), camera: (s: BodyScene, k: number) => cameraOf(s, n, k) }));
 }

@@ -1,7 +1,8 @@
+import { broken } from '../../../core/result';
 export class Fft2 {
   n: number; c: Float64Array; s: Float64Array; rev: Uint32Array;
   constructor(n: number) {
-    this.n = n; const h = n / 2, b = Math.log2(n); if (b % 1) throw new Error('side must be a power of two');
+    this.n = n; const h = n / 2, b = Math.log2(n); if (b % 1) broken('side must be a power of two');
     this.c = Float64Array.from({ length: h }, (_, i) => Math.cos(2 * Math.PI * i / n)); this.s = Float64Array.from({ length: h }, (_, i) => Math.sin(2 * Math.PI * i / n));
     this.rev = new Uint32Array(n); for (let i = 0; i < n; i++) { let r = 0; for (let k = 0; k < b; k++) if (i & (1 << k)) r |= 1 << (b - 1 - k); this.rev[i] = r; }
   }

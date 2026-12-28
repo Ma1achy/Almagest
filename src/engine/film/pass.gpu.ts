@@ -1,7 +1,8 @@
+import { succeeded } from '../../core/result';
 import { heard, noteFault } from '../../core/spawn';
 import { profileMs } from '../../core/profile';
 import { attemptAsync, broken } from '../../core/result';
-import { computePipeline, renderPipeline } from '../gpu/pipelines.gpu';
+import { compiled, computePipeline, renderPipeline } from '../gpu/pipelines.gpu';
 import {deviceMemoryBudget} from '../gpu/memory/budget';
 import {HalationPass} from './halation/pass.gpu';
 import {controlOptics,hasTable,loadTable} from './halation';
@@ -140,17 +141,22 @@ export class FilmPass {
 
   static async warmup(device: GPUDevice, format: GPUTextureFormat, urgent = false) {
     const cache = filmPipelines(device);
-    await Promise.all([
+    const ready = await compiled([
       HalationPass.warmup(device, urgent),
-      ...Array.from(cache.descriptors, async ([name,desc])=>{
-        if (cache.compute.has(name)) return;
+      ...Array.from(cache.descriptors, async ([name, desc]) => {
+        if (cache.compute.has(name)) return succeeded(undefined);
         const pipe = await computePipeline(device, `film ${name}`, desc, urgent);
-        if (!cache.compute.has(name)) cache.compute.set(name,pipe);
+        if (!pipe.ok) return pipe;
+        if (!cache.compute.has(name)) cache.compute.set(name, pipe.value);
+        return succeeded(undefined);
       }),
-      renderPipeline(device, 'film scan', cache.scan(format), urgent).then(pipe=>{
-        if (!cache.displays.has(format)) cache.displays.set(format,pipe);
+      renderPipeline(device, 'film scan', cache.scan(format), urgent).then(pipe => {
+        if (!pipe.ok) return pipe;
+        if (!cache.displays.has(format)) cache.displays.set(format, pipe.value);
+        return succeeded(undefined);
       }),
     ]);
+    return ready.ok ? succeeded(undefined) : ready;
   }
 
   private lastMeterTime = 0;

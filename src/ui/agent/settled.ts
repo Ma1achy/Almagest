@@ -2,7 +2,7 @@ import { failed, succeeded, type Result } from '../../core/result';
 import type { BareSession } from '../../session/index';
 import { usage } from '../verbs.mjs';
 
-export interface Waits { turn?(): Promise<void> }
+export interface Waits { measureHeap?: import('../../session/plug/contract').Live['measureHeap']; turn?(): Promise<void> }
 export interface Late { kind: 'late'; late: string[]; seconds: number }
 
 const nextFrame = () => new Promise<void>(done => { requestAnimationFrame(() => done()); });

@@ -9,10 +9,10 @@ describe('the clock', () => {
     for (const d of ['2026-12-24T03:34:05.678Z', '1969-07-20T20:17:40.001Z', '2999-01-01T00:00:00.999Z']) expect(new Date(toUnixMs(fromUnixMs(Date.parse(d)))).toISOString()).toBe(d);
   });
   it('keeps a step of a quarter nanosecond at the start of the universe and 292 billion years off, and refuses more', () => {
-    for (const t of [-FAR, FAR, moment((1n << 95n) - 1n), moment(-(1n << 95n))]) expect(read(written(t))).toBe(t);
+    for (const t of [-FAR, FAR, moment((1n << 95n) - 1n), moment(-(1n << 95n))]) expect(read(written(t))).toEqual({ ok: true, value: t });
     expect(-FAR + 1n - -FAR).toBe(1n);
     expect(() => moment(1n << 95n)).toThrow(RangeError);
-    expect(() => steps(NaN)).toThrow(RangeError); expect(() => read('1e3')).toThrow(RangeError);
+    expect(() => steps(NaN)).toThrow(RangeError); for (const ticks of ['1e3', String(1n << 95n), String(-(1n << 95n) - 1n)]) expect(read(ticks)).toMatchObject({ ok: false, error: { kind: 'time', ticks } });
   });
   it('splits into the ticks of orbits', () => {
     for (const t of [...MOMENTS, -1n, 0n, FAR]) { expect((tick(t) << 28n) + BigInt(tickPart(t) * 2 ** 28)).toBe(t); expect(tickPart(t)).toBeLessThan(1); }

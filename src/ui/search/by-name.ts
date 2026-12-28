@@ -1,3 +1,6 @@
+import { noteFault } from '../../core/spawn';
+import { succeeded } from '../../core/result';
+import { type Loading } from '../../core/held-file';
 import { broken } from '../../core/result';
 import { ALIEN_SYSTEMS, type AlienSystem, UNLISTED_SYSTEMS } from './alien-systems';
 import { alienCamera, alienWorld } from './alien-worlds';
@@ -15,7 +18,7 @@ import type { OldSky } from '../../makers/flora/sites/places';
 import { MAKERS as STONY, groundSoon, type Maker as StonyId } from '../../makers/ground/core';
 import { STREAMS } from '../../makers/ground/streams';
 import { EFFECTS, type Effect } from '../../makers/ground/effects/index';
-import { keptOf, type Kept } from '../../makers/ground/kept';
+import { recordedPlace, type Kept } from '../../makers/ground/kept';
 import { isFungi, isLiving, type Maker } from '../../makers/ground/makers';
 import { direction } from '../../core/math/cube';
 import type { Vector3 } from '../../core/light/sunlight';
@@ -26,7 +29,7 @@ import { galacticDirection, MILKY_WAY_KPC_PER_UNIT, SUN_POSITION } from '../../m
 import { flightFrames, sceneFrame } from '../../universe/time/scene-frames';
 import type { Moment } from '../../universe/time/clock';
 
-export interface Named { id: string; name: string;   soon(): Promise<void>; make(time: Moment): BodyScene;   up(scene: BodyScene): Vector3; camera(scene: BodyScene, kpcPerUnit: number): Partial<CameraState> }
+export interface Named<T = BodyScene> { id: string; name: string;   soon(): Loading; make(time: Moment): T;   up(scene: BodyScene): Vector3; camera(scene: BodyScene, kpcPerUnit: number): Partial<CameraState> }
 const big = (s: string) => s[0]!.toUpperCase() + s.slice(1).replaceAll('-', ' '), called = (s: string) => s.replaceAll(' ', '-');
 const RAD = Math.PI / 180, AIR = 101325;
 // source: cloud/photo-real compass azimuth convention
@@ -53,14 +56,14 @@ export function oldLight(m: Maker, sky?: OldSky): { sun: Vector3; radiusM: numbe
     const w = ELSEWHERE[likeOf(m)] ?? { radiusM: 6.2e6, planet: { ...WORLDS.wet, haze: HAZE[m] ?? WORLDS.wet.haze } }, s = STREAMS[m];
     return { sun: STONY_SUNS[m]!, ...w, planet: s ? { ...w.planet, liquid: { index: s.index,   freezes: m === 'river titan' ? 60 : m === 'river mars' ? 150 : 271.3, takes: s.takes, deep: s.deep } } : w.planet };
   }
-  const light = sky ?? keptOf(m).sky;
+  const light = sky ?? recordedPlace(m).sky;
   if (!light?.sun) broken(m + ' has no sun');
   const { sun, haze, thick, star } = light;
   return { sun: way(...sun), radiusM: 6.2e6, planet: { ...WORLDS.wet, haze: haze ?? USUAL, pressure: AIR * (thick ?? 1) }, ...star && { star } };
 }
 
 const cross = (a: readonly number[], b: readonly number[]): Vector3 => [a[1]! * b[2]! - a[2]! * b[1]!, a[2]! * b[0]! - a[0]! * b[2]!, a[0]! * b[1]! - a[1]! * b[0]!], unit = (v: readonly number[]): Vector3 => { const l = Math.hypot(...v); return v.map(x => x / l) as Vector3; };
-export function placeBall(maker: Maker, kept: Pick<Kept, 'at' | 'sky'> = keptOf(maker), at: Vector3 = [0, 0, 0]): Sphere {
+export function placeBall(maker: Maker, kept: Pick<Kept, 'at' | 'sky'> = recordedPlace(maker), at: Vector3 = [0, 0, 0]): Sphere {
   const { radiusM, planet } = oldLight(maker, kept.sky), world = livingSphere({ ...planet, tilt: 0, clouds: 'off' }, 'world', at, radiusM);
   if (world.land) world.land = { ...world.land, close: true, place: { maker, at: kept.at, heading: 0 } };
   if (maker === 'titan') delete world.land!.planet;
@@ -68,16 +71,16 @@ export function placeBall(maker: Maker, kept: Pick<Kept, 'at' | 'sky'> = keptOf(
   return world;
 }
 function placeWorld(id: string, maker: Maker, time: Moment, effect?: string): BodyScene {
-  const { sun: own, radiusM, star: [K, flux] = [5772, 1] } = oldLight(maker), sun = effect ? sunOf(EFFECTS[effect]!, own) : own, pc = 4.6, dir = galacticDirection(96, 21), k = pc / (1e3 * MILKY_WAY_KPC_PER_UNIT), at: Vector3 = [AU_M, 0, 0], world = placeBall(maker, undefined, at); if (effect) { const p = world.land!.place!, wet = EFFECTS[effect]!.wetRock; p.effect = effect; if (wet) p.wetRock = wet; if (EFFECTS[effect]!.hillsM) p.hillsM = EFFECTS[effect]!.hillsM; const c = EFFECTS[effect]!.curtains; if (c) { const { eye, look } = keptOf(maker); world.aurora = { show: c.show, place: keptOf(maker).at, east: c.az === undefined ? Math.PI / 3 : Math.atan2(look[1] - eye[1], look[0] - eye[0]) + (c.az - 90) * RAD }; } }
+  const { sun: own, radiusM, star: [K, flux] = [5772, 1] } = oldLight(maker), sun = effect ? sunOf(EFFECTS[effect]!, own) : own, pc = 4.6, dir = galacticDirection(96, 21), k = pc / (1e3 * MILKY_WAY_KPC_PER_UNIT), at: Vector3 = [AU_M, 0, 0], world = placeBall(maker, undefined, at); if (effect) { const p = world.land!.place!, wet = EFFECTS[effect]!.wetRock; p.effect = effect; if (wet) p.wetRock = wet; if (EFFECTS[effect]!.hillsM) p.hillsM = EFFECTS[effect]!.hillsM; const c = EFFECTS[effect]!.curtains; if (c) { const { eye, look } = recordedPlace(maker); world.aurora = { show: c.show, place: recordedPlace(maker).at, east: c.az === undefined ? Math.PI / 3 : Math.atan2(look[1] - eye[1], look[0] - eye[0]) + (c.az - 90) * RAD }; } }
   const frame = childFrame(sceneFrame(MILKY_WAY_KPC_PER_UNIT), { id, kind: 'system', unitPc: PC_PER_KM / 1e3, offset: SUN_POSITION.map((x, i) => x + dir[i]! * k) as Vector3, radius: 40 * AU_M });
-  const scene: BodyScene = { frame, detailed: 1, time, spheres: [world] }, ground = systemFrames(scene).solid[0]!.ground, up = direction(...keptOf(maker).at), axes = (v: Vector3) => unit(convertVector(v, ground, frame)), to = axes(inFrame(standing(up, 0), sun) as Vector3), foot = axes([...up] as Vector3);
+  const scene: BodyScene = { frame, detailed: 1, time, spheres: [world] }, ground = systemFrames(scene).solid[0]!.ground, up = direction(...recordedPlace(maker).at), axes = (v: Vector3) => unit(convertVector(v, ground, frame)), to = axes(inFrame(standing(up, 0), sun) as Vector3), foot = axes([...up] as Vector3);
   scene.spheres = [{ id: 'sun a', position: at.map((x, i) => x + foot[i]! * radiusM + to[i]! * AU_M) as Vector3, radiusM: SUN_RADIUS_M * Math.sqrt(flux) * (5772 / K) ** 2, temperatureK: K }, world];
   const moon = effect ? EFFECTS[effect]!.moon : undefined, sky = effect ? EFFECTS[effect]!.curtains : undefined; if (sky) { scene.seenIn = 'world'; scene.greyAt = 0.18 / sky.shown; }
   if (moon) { const m = axes(inFrame(standing(up, 0), way(moon[1], moon[0])) as Vector3); scene.spheres.push({ id: 'moon', position: at.map((x, i) => x + foot[i]! * radiusM + m[i]! * 3.844e8) as Vector3, radiusM: 1.7374e6, temperatureK: 0, albedo: 0.12 }); }
   return scene;
 }
 function placeCamera(scene: BodyScene, maker: Maker, kpcPerUnit: number, effect?: string, seen?: Kept): Partial<CameraState> {
-  const known = systemFrames(scene), frames = flightFrames(kpcPerUnit, known), g = known.solid[0]!, radiusM = scene.spheres.find(s => s.id === 'world')!.radiusM, v = seen ?? (effect ? lookOf(EFFECTS[effect]!, keptOf(maker)) : keptOf(maker)), up = direction(...v.at), turn = standing(up, 0);
+  const known = systemFrames(scene), frames = flightFrames(kpcPerUnit, known), g = known.solid[0]!, radiusM = scene.spheres.find(s => s.id === 'world')!.radiusM, v = seen ?? (effect ? lookOf(EFFECTS[effect]!, recordedPlace(maker)) : recordedPlace(maker)), up = direction(...v.at), turn = standing(up, 0);
   const foot = radiusM + v.level, put = (p: readonly number[]): Vector3 => inFrame(turn, p as Vector3).map((x, i) => x + up[i]! * foot) as Vector3;
   const eye = put(v.eye), to = put(v.look), back = unit(convertVector(eye.map((x, i) => x - to[i]!) as Vector3, g.ground, frames.scene)), top = unit(convertVector([...up] as Vector3, g.ground, frames.scene)), right = unit(cross(back, top));
   const at = { frame: g.ground, cell: [0, 0, 0] as Vector3, offset: eye }, flyPos = [...convert(at, frames.scene).offset] as Vector3;
@@ -93,27 +96,35 @@ function crescentWood(time: Moment): BodyScene {
   return { ...scene, seenIn: 'eye', spheres: [...scene.spheres, moonBefore(eye, scene.spheres[0]!, upOver(scene), UNDER_CRESCENT.moon)] };
 }
 const floorOf = (k: Kept): Kept => { const d = [k.look[0] - k.eye[0], k.look[1] - k.eye[1]], l = Math.hypot(d[0]!, d[1]!), { ahead, down } = UNDER_CRESCENT; return { ...k, look: [k.eye[0] + d[0]! / l * ahead, k.eye[1] + d[1]! / l * ahead, k.eye[2] - down] }; };
-const eyeOfM = (scene: BodyScene, maker: Maker): Vector3 => { const { ground } = systemFrames(scene).solid.find(s => s.ground.id.endsWith('/world/ground'))!, k = keptOf(maker), up = direction(...k.at), at = inFrame(standing(up, 0), k.eye as Vector3).map((x, i) => x + up[i]! * (scene.spheres.find(s => s.id === 'world')!.radiusM + k.level)) as Vector3; return [...convert({ frame: ground, cell: [0, 0, 0], offset: at }, scene.frame).offset] as Vector3; };
-const effect = (n: string, e: Effect): Named => { const id = `effect-${n}`; return { id, name: e.name, soon: () => isLiving(e.on) ? Promise.resolve() : groundSoon(e.on as StonyId), make: t => placeWorld(id, e.on, t, n), up: upOver, camera: (s, k) => placeCamera(s, e.on, k, n) }; };
-const place = (kind: 'place' | 'ground' | 'fungi' | 'green' | 'small', m: Maker, soon: () => Promise<void>, plain: string = m): Named => { const id = `${kind}-${called(plain)}`; return { id, name: big(plain), soon, make: t => placeWorld(id, m, t), up: upOver, camera: (s, k) => placeCamera(s, m, k) }; };
+const eyeOfM = (scene: BodyScene, maker: Maker): Vector3 => { const { ground } = systemFrames(scene).solid.find(s => s.ground.id.endsWith('/world/ground'))!, k = recordedPlace(maker), up = direction(...k.at), at = inFrame(standing(up, 0), k.eye as Vector3).map((x, i) => x + up[i]! * (scene.spheres.find(s => s.id === 'world')!.radiusM + k.level)) as Vector3; return [...convert({ frame: ground, cell: [0, 0, 0], offset: at }, scene.frame).offset] as Vector3; };
+const effect = (n: string, e: Effect): Named => { const id = `effect-${n}`; return { id, name: e.name, soon: () => isLiving(e.on) ? Promise.resolve(succeeded(undefined)) : groundSoon(e.on as StonyId), make: t => placeWorld(id, e.on, t, n), up: upOver, camera: (s, k) => placeCamera(s, e.on, k, n) }; };
+const place = (kind: 'place' | 'ground' | 'fungi' | 'green' | 'small', m: Maker, soon: () => Loading, plain: string = m): Named => { const id = `${kind}-${called(plain)}`; return { id, name: big(plain), soon, make: t => placeWorld(id, m, t), up: upOver, camera: (s, k) => placeCamera(s, m, k) }; };
 
 const upOver = (scene: BodyScene): Vector3 => { const { ground } = systemFrames(scene).solid.find(s => s.ground.id.endsWith('/world/ground'))!, p = scene.spheres.find(s => s.id === 'world')!.land?.place; return unit(convertVector([...direction(...p?.at ?? [0, 0.31, 0.27] as const)] as Vector3, ground, scene.frame)); };
 const imagined = (a: AlienSystem): Named => ({ id: a.id, name: a.name, soon: a.soon, make: t => { const s = alienWorld(a.view, t); return { ...s, ...a.sensed && { sensed: a.sensed }, frame: { ...s.frame, id: a.id } }; }, up: upOver, camera: (s, k) => alienCamera(s, a.view, k) });
-export const NAMED: readonly Named[] = [
+export const NAMED: readonly Named<BodyScene | null>[] = [
   ...([
     ...ALIEN_SYSTEMS.map(imagined),
-    ...[...AGE_CASTS, ...ELSE_CASTS].map((c): Named => ({ id: `age-${c}`, name: AGE_NAMES[c], soon: c.startsWith('ossar') ? townSoon : async () => {}, make: () => ageWorld(c), up: upOver, camera: (s, k) => ageCamera(s, c, k) })),
-    ...LIVING_ALONE.map(m => place('place', m, async () => {})),
+    ...[...AGE_CASTS, ...ELSE_CASTS].map((c): Named<BodyScene | null> => ({ id: `age-${c}`, name: AGE_NAMES[c], soon: c.startsWith('ossar') ? townSoon : async () => succeeded(undefined), make: () => {
+      const scene = ageWorld(c);
+      if (scene.ok) return scene.value;
+      noteFault(`No land for '${scene.error.cast}'. Leaving it out.`);
+      return null;
+    }, up: upOver, camera: (s, k) => ageCamera(s, c, k) })),
+    ...LIVING_ALONE.map(m => place('place', m, async () => succeeded(undefined))),
     ...STONY.map(m => place('ground', m, () => groundSoon(m as StonyId))),
-    ...FUNGI_IDS.map(m => place(m.startsWith('m-') ? 'green' : 'fungi', m, async () => {}, m.slice(2))),
-    ...SMALL_IDS.map((m): Named => { const p = place('small', m, async () => {}, m.slice(2)); return { ...p, name: `Small animals: ${m.slice(2).replaceAll('-', ' ')}`, make: t => ({ ...p.make(t), seenIn: 'eye' }) }; }),
+    ...FUNGI_IDS.map(m => place(m.startsWith('m-') ? 'green' : 'fungi', m, async () => succeeded(undefined), m.slice(2))),
+    ...SMALL_IDS.map((m): Named => { const p = place('small', m, async () => succeeded(undefined), m.slice(2)); return { ...p, name: `Small animals: ${m.slice(2).replaceAll('-', ' ')}`, make: t => ({ ...p.make(t), seenIn: 'eye' }) }; }),
     ...Object.entries(EFFECTS).map(([n, e]) => effect(n, e)),
     ...auroraWorlds(WORLDS),
-    { id: UNDER_CRESCENT.id, name: UNDER_CRESCENT.name, soon: async () => {}, make: crescentWood, up: upOver, camera: (s, k) => placeCamera(s, UNDER_CRESCENT.on, k, undefined, floorOf(keptOf(UNDER_CRESCENT.on))) },
-  ] satisfies Named[]).map((n): Named => ({ ...n, make: t => ({ seenIn: 'eye', ...n.make(t) }) })),
-  ...ATLAS.map((a): Named => ({ ...a, soon: async () => {}, up: () => [0, 0, 1] })),
+    { id: UNDER_CRESCENT.id, name: UNDER_CRESCENT.name, soon: async () => succeeded(undefined), make: crescentWood, up: upOver, camera: (s, k) => placeCamera(s, UNDER_CRESCENT.on, k, undefined, floorOf(recordedPlace(UNDER_CRESCENT.on))) },
+  ] satisfies Named<BodyScene | null>[]).map((n): Named<BodyScene | null> => ({ ...n, make: t => {
+    const scene = n.make(t);
+    return scene && { seenIn: 'eye', ...scene };
+  } })),
+  ...ATLAS.map((a): Named => ({ ...a, soon: async () => succeeded(undefined), up: () => [0, 0, 1] })),
 ];
 export const UNLISTED: readonly Named[] = UNLISTED_SYSTEMS.map(imagined).map((n): Named => ({ ...n, make: t => ({ seenIn: 'eye', ...n.make(t) }) }));
 const byId = new Map([...NAMED, ...UNLISTED].map(n => [n.id, n]));
-export const namedPlace = (id: unknown): Named | undefined => typeof id === 'string' ? byId.get(id) : undefined;
+export const namedPlace = (id: unknown): Named<BodyScene | null> | undefined => typeof id === 'string' ? byId.get(id) : undefined;
 export const stands = (s: BodyScene): boolean => systemFrames(s).solid.every(x => !x.waits);

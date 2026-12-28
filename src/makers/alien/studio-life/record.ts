@@ -1,3 +1,4 @@
+import { failed, succeeded, type Result } from '../../../core/result';
 // source: cloud/studio-life d31d98f8d studio-life/record.ts
 import things from './things.json';
 import { cos, draw, hash, sin, PI } from './num.ts';
@@ -68,10 +69,10 @@ export function cross(a: Thing, b: Thing, k: number): Thing {
       if (p.turn && q.turn) { const R = (L: [Num, Num][]) => Math.max(...L.map(l => mean(l[0]))), s = R(p.turn.line) / R(q.turn.line), n = p.turn.line.length - 1, qr = q.turn.line.map(l => mean(l[0])); p.turn.line = p.turn.line.map(([r, z], i) => [typeof r === 'number' && r > 0.02 * R(p.turn!.line) ? r * (1 - 0.7 * k) + 0.7 * k * s * curve(qr, i / n, { seed: 0, t: 0, stray: 0 }, '') : r, z]); }
       const sa = p.stuff ? t.stuffs[p.stuff] : undefined, sb = q.stuff ? b.stuffs[q.stuff] : undefined; if (p.stuff && sa && sb && sa.skin === sb.skin) t.stuffs[p.stuff] = { ...sa, ...Object.fromEntries(['refl', 'refl2', 'tran'].filter(c => sa[c] !== undefined && sb[c] !== undefined).map(c => [c, blend(sa[c], sb[c], k)])) }; } for (const x of p.kids ?? []) go(x); }; for (const p of t.parts) go(p); t.id = `${a.id}~${b.id}`; return t;
 }
-export function lend(to: Thing, from: Thing, part: string, inPlaceOf: string, scale = 1): Thing {
-  const find = (L: PartRec[]): PartRec | undefined => { for (const p of L) { if (p.name === part) return p; const q = find(p.kids ?? []); if (q) return q; } return undefined; }, got = find(from.parts); if (!got) throw new Error(`${from.id} has no part ${part}`); const r = structuredClone(to), pre = from.id + '.', used = new Set<string>();
+export function lend(to: Thing, from: Thing, part: string, inPlaceOf: string, scale = 1): Result<Thing, { kind: 'part'; design: string; part: string }> {
+  const find = (L: PartRec[]): PartRec | undefined => { for (const p of L) { if (p.name === part) return p; const q = find(p.kids ?? []); if (q) return q; } return undefined; }, got = find(from.parts); if (!got) return failed({ kind: 'part', design: from.id, part }); const r = structuredClone(to), pre = from.id + '.', used = new Set<string>();
   const re = (p: PartRec): PartRec => { if (p.stuff) { used.add(p.stuff); p.stuff = pre + p.stuff; } p.kids = p.kids?.map(re); return p; }, piece = re(structuredClone(got)); let done = false;
-  const swap = (L: PartRec[]): PartRec[] => L.map(p => { if (p.name !== inPlaceOf) return { ...p, ...(p.kids ? { kids: swap(p.kids) } : {}) }; done = true; const at = p.at ?? { how: 'one' as How }, s = at.size ?? [1, 1]; return { ...piece, at: { ...at, size: [s[0] * scale, s[1] * scale] } }; }); r.parts = swap(r.parts); if (!done) throw new Error(`${to.id} has no part ${inPlaceOf}`);
-  for (const s of used) r.stuffs[pre + s] = from.stuffs[s]!; r.id = `${to.id}+${from.id}.${part}`; return r;
+  const swap = (L: PartRec[]): PartRec[] => L.map(p => { if (p.name !== inPlaceOf) return { ...p, ...(p.kids ? { kids: swap(p.kids) } : {}) }; done = true; const at = p.at ?? { how: 'one' as How }, s = at.size ?? [1, 1]; return { ...piece, at: { ...at, size: [s[0] * scale, s[1] * scale] } }; }); r.parts = swap(r.parts); if (!done) return failed({ kind: 'part', design: to.id, part: inPlaceOf });
+  for (const s of used) r.stuffs[pre + s] = from.stuffs[s]!; r.id = `${to.id}+${from.id}.${part}`; return succeeded(r);
 }
 export { cos, sin, draw, hash, PI, TAU };

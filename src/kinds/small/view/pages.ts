@@ -1,9 +1,9 @@
 import type { JobSource } from '../../../engine/jobs/queue';
-import { branch, type Branch } from '../branch';
+import { branch } from '../branch';
 import { inIce } from '../cell/bacterium';
 import { seats } from '../cell';
 import { LADDERS, STEP, type Bed, type Page } from '../../../makers/made/small/ladder';
-import { againstLight, frozen, membrane, metal, plastid, skin } from '../leaf';
+import { againstLight, frozen, membrane, metal, plastid, leafEpidermis } from '../leaf';
 import { charge, felt } from '../cell/crystal';
 import { pond } from '../ground/pond';
 import { salt, water } from '../ground/brine';
@@ -15,7 +15,7 @@ import type { Picture, Window } from './scope';
 import { poolOf, type Pool, type RoomName } from '../cell/swarm';
 
 const MAKERS: Readonly<Record<string, (w: Window, bed: Bed) => Picture>> = {
-  against: w => againstLight(w), dic: w => skin(w, 'dic'), glow: w => skin(w, 'glow'), plastid: w => plastid(w), frozen: w => frozen(w), membrane: w => membrane(w), metal: w => metal(w), pond: w => pond(w, 'dark', true), ice: w => inIce(w), felt, charge,
+  against: w => againstLight(w), dic: w => leafEpidermis(w, 'dic'), glow: w => leafEpidermis(w, 'glow'), plastid: w => plastid(w), frozen: w => frozen(w), membrane: w => membrane(w), metal: w => metal(w), pond: w => pond(w, 'dark', true), ice: w => inIce(w), felt, charge,
   sunlit: w => openWater(w), grazer: w => plankton(w, 'grazer', true), pasture: w => plankton(w, 'pasture', true), box: w => plankton(w, 'box', true), glass: w => onGlass(w), stain: w => phage(w), salt: w => salt(w), water: w => water(w),
   smoke: w => glassSkin(w), slice: w => sliceLight(w), section: w => section(w), leaves: w => leaves(w), chains: w => chains(w), silicon: w => silicon(w),
 };
@@ -41,6 +41,6 @@ export function laid({ bed, field }: { bed: Bed; field: number }): Laid {
 }
 /** The bed is laid for views up to these widths, um: each reaches twice as far as the one before. */
 export const bedFor = (um: number): number => Math.min(124800, 1950 * 2 ** Math.max(0, Math.ceil(Math.log2(um / 1950))));
-export const smallWork: JobSource & { jobs: { page: { estimateMs: number; keep: string; run(p: Page): MadePage }; seats: { estimateMs: number; keep: string; run(p: { seed: number }): ReturnType<typeof seats> }; tree: { estimateMs: number; run(p: { highM: number }): Branch }; bed: { estimateMs: number; run(p: { bed: Bed; field: number }): Laid }; hide: { estimateMs: number; run(): ReturnType<typeof laidHide> }; swarm: { estimateMs: number; keep: string; run(p: { room: RoomName; px: number }): Pool } } } = {
+export const smallWork: JobSource & { jobs: { page: { estimateMs: number; keep: string; run(p: Page): MadePage }; seats: { estimateMs: number; keep: string; run(p: { seed: number }): ReturnType<typeof seats> }; tree: { estimateMs: number; run(p: { highM: number }): ReturnType<typeof branch> }; bed: { estimateMs: number; run(p: { bed: Bed; field: number }): Laid }; hide: { estimateMs: number; run(): ReturnType<typeof laidHide> }; swarm: { estimateMs: number; keep: string; run(p: { room: RoomName; px: number }): Pool } } } = {
   id: 'small', jobs: { page: { estimateMs: 4000, keep: 'small pages 2', run: makePage }, seats: { estimateMs: 2000, keep: 'small seats 1', run: p => seats(130, p.seed) }, tree: { estimateMs: 600, run: branch }, bed: { estimateMs: 4000, run: laid }, hide: { estimateMs: 200, run: () => laidHide() }, swarm: { estimateMs: 2000, keep: 'small swarm 1', run: poolOf } },
 };

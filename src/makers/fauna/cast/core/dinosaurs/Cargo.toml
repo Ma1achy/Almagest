@@ -8,5 +8,5 @@ body = { path = "../body" }
 reptiles = { path = "../reptiles" }
 animals-2 = { path = "../posed-animals" }
 creature-generator = { path = "../creature-generator" }
-motion = { package = "rosse-motion", path = "../../../motion/core" }
+motion = { package = "rosse-motion", path = "../../../motion/core", default-features = false }
 feathers = { package = "rosse-feathers", path = "../feathers" }

@@ -1,6 +1,7 @@
 import { broken } from '../../core/result';
 import { interpolateAt, mean3, type Bands } from '../../core/light/bands';
 import { radiance } from '../../core/light/planck';
+import { mirrorFront } from './light/front';
 import { MATERIAL_WORDS, packMaterial } from './row';
 import { SUBSTANCES } from '../../makers/stuffs/substances';
 import type { MaterialRow, Substance } from '../../core/matter/types';
@@ -15,7 +16,7 @@ export function substanceFloats(s: Substance, bands: Bands): number[] {
   const metal = s.metal, sent = metal ? [0, 0, 0] : mean3(bands, x => interpolateAt(s.um, s.sent, x));
   const mirror = metal ? mean3(bands, x => mirrored(interpolateAt(s.um, metal.n, x), interpolateAt(s.um, metal.k, x))) : [0, 0, 0];
   const loss = s.lossPerM ? mean3(bands, x => interpolateAt(s.um, s.lossPerM!, x)) : [0, 0, 0];
-  return [...sent, s.index, ...mirror, Number(!!metal), ...loss, s.scatterPerM ?? 0, ...(metal ? mirror : sent).map(x => 1 - x), s.inertia];
+  return [...sent, mirrorFront(s.index), ...mirror, Number(!!metal), ...loss, s.scatterPerM ?? 0, ...(metal ? mirror : sent).map(x => 1 - x), s.inertia];
 }
 
 export function planckFloats(bands: Bands): Float32Array {

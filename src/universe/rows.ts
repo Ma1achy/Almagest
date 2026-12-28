@@ -1,16 +1,21 @@
+import { failed, succeeded, type Result } from '../core/result';
 import { TILE, type Address, type FarEntries, type Vec3 } from './interface';
 
 export const isCellIndex = (index: number) => index === (index | 0);
-export function cellIndex(index: number) {
-  if (!isCellIndex(index)) throw new RangeError('Outside the catalogue. Cell numbers must fit in 32 signed bits.');
-  return index;
+export type CellFault = { kind: 'cell'; index: number; message: string };
+export function cellIndex(index: number): Result<number, CellFault> {
+  if (!isCellIndex(index)) return failed({ kind: 'cell', index, message: 'Outside the catalogue. Cell numbers must fit in 32 signed bits.' });
+  return succeeded(index);
 }
 
-export function checkTile(cell: Vec3, spacingMpc: number) {
+export function checkTile(cell: Vec3, spacingMpc: number): Result<void, CellFault> {
   for (const index of cell) {
-    cellIndex(index * TILE);
-    cellIndex(Math.floor(index * TILE * spacingMpc));
+    const first = cellIndex(index * TILE);
+    if (!first.ok) return first;
+    const corner = cellIndex(Math.floor(index * TILE * spacingMpc));
+    if (!corner.ok) return corner;
   }
+  return succeeded(undefined);
 }
 
 export function compareAddress(a: Address, b: Address) {

@@ -145,6 +145,17 @@ export class WebMarks {
     }
   }
 
+  sourceOf(buffer: GPUBuffer, instance: number) {
+    for (const [slot, slices] of this.cells) {
+      let preceding = 0;
+      for (const { batch, first, count } of slices) {
+        if (batch.buffer === buffer && instance >= first && instance < first + count)
+          return { slot, row: preceding + instance - first };
+        preceding += count;
+      }
+    }
+  }
+
   *drawn() { for (const pass of this.selectedPasses ?? this.passes.map(batches => batches.map(batch => ({ batch, first: 0, count: batch.count })))) for (const { batch: { buffer }, first, count } of pass) yield { buffer, first, count }; }
 
   destroy() {

@@ -1,3 +1,4 @@
+import { valueOf } from '../../../../names/value';
 import { expect, it } from 'vitest';
 import { bodiesOf, grown } from '../../../../../../src/makers/fauna/cast/index';
 import { CASTS } from '../../../../../../src/makers/fauna/cast/casts';
@@ -22,7 +23,7 @@ export function castsHold(names: readonly string[]): void {
   });
   it.each(keys.flatMap(key => Object.keys(OLD[key]!).map(name => [key, name] as const)))('%s s: %s as the old program grew it', (key, name) => {
     const was = OLD[key]![name]!, { file, t, text } = asked(key);
-    const g = grown({ file, name, text, t, pull: 9.81 }, { px: 1 }), tag = `${key} ${name}`; close(g.points, was.points, 4, tag); expect(Math.abs(g.mass / was.kg - 1), tag).toBeLessThan(2e-3);
+    const g = valueOf(grown({ file, name, text, t, pull: 9.81 }, { px: 1 })), tag = `${key} ${name}`; close(g.points, was.points, 4, tag); expect(Math.abs(g.mass / was.kg - 1), tag).toBeLessThan(2e-3);
     expect(g.scene.mesh.length, tag).toBe(was.more);
     const kind = bodiesOf(text).find(l => l.name === name)!.opt.kind![0]!.split(':')[0]!; if (!FEATHERED.includes(kind)) close(g.scene.mesh.reduce((s, m) => s + m.nt, 0), was.tri, 8, tag);
     was.mesh.forEach((w, k) => {

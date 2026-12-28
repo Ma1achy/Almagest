@@ -1,3 +1,4 @@
+import { broken } from '../../../core/result';
 // source: cloud/stars-look-3
 import { Table } from '../../../core/memory/table';
 import giantWgsl from './index.wgsl?raw';
@@ -34,7 +35,7 @@ export class GiantLayer implements PartLayer {
   wanted(scene: BodyScene) { return GiantLayer.wanted(scene); }
   entries(): GPUBindGroupEntry[] { return []; }
   write(f: BodyFrame, bands: Bands, scene: BodyScene, _from?: unknown, _air?: unknown, room?: TableRoom): void {
-    if (!room) throw new Error('A supergiant needs its place among the tables');
+    if (!room) broken('A supergiant needs its place among the tables');
     const wide = f.order.map((s, row) => ({ s, row, a: s.radiusM / Math.hypot(...f.eyeKm[row]!) })).filter(x => isGiant(x.s) && (GIANT.on || !!x.s.star!.deep)).sort((x, y) => y.a - x.a || (x.s.id < y.s.id ? -1 : 1))[0];
     room.put(0, (wide ? giantRows(wide.s, wide.row, f.view, bands, scene) : new Float32Array(LAYER_TEXELS * 4).fill(-1, 3, 4)) as Float32Array<ArrayBuffer>);
   }

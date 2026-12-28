@@ -1,30 +1,4 @@
-/**
- * A star or an artefact drawn as fully as a galaxy (the reference's `starSprites`, app23.js:L398–439),
- * and the overlays that lay a bright foreground star and an artefact over any subject
- * (`overlaySprites`, L453–465). Two halves, by tier (ADR 0010):
- *
- * - **Model tier, `describeStars`**: every discrete choice of `starSprites`, as data (`StarPicks`):
- *   which stars (a bright one at the centre, a few fainter ones nearby, or one placed by the
- *   artefact), where, their brightness and spike angle, which of the star drawings sits at each
- *   core, a trail's angle, offset and second line, a ghost's angle and radii, a cosmic ray's hits.
- *   v21 draws them from one sequential stream (`mulberry32(P.seed · 911 + 17)`) interleaved with
- *   every mark; here each choice has its own index on the `stars` stream (ADR 0004). The golden
- *   runner passes v21's own (`SceneOptions.starPicks`, replayed from v21's `starSprites` by
- *   tests/golden/compare/v21-stars.ts, ADR 0031).
- * - **View tier, `starJobs`**: the jobs of one view, a few dozen records: a job is a run of
- *   consecutive mark slots of one kind (the heart's knots, the glare, one spike, one ring, the
- *   bleed column, a trail's line, the ghost, one cosmic ray, a drawn star) with the numbers it
- *   needs at this zoom (the star's centre, `U` = pixels per galaxy unit). The marks themselves,
- *   thousands of them, are made one per slot on the GPU by compute/star-marks.wgsl (CPU twin
- *   src/fallback/kernels/star-marks.ts): each on its own counter of the `stars` stream, so a zoom
- *   that adds marks keeps the ones it had (ADR 0004).
- *
- * Overlays are placed in the scene with an **explicit home orientation** (open question Q3,
- * option b): v21 remembers the camera at which an overlay was first placed (`homeFor`), so the same
- * parameters render differently depending on navigation history; here the home is a parameter
- * (`SceneOptions.home`, by default the camera itself, which pins the overlay to the plate) and the
- * camera moves round the overlay. Deliberate divergence 2 (docs/architecture.md, ADR 0008, 0030).
- */
+// source: app23.js L398–439 and L453–465, starSprites and overlaySprites (ADR 0004, 0010).
 import type { Params } from '../params';
 import { Draws } from '../rng';
 import { Stream } from '../galaxy/streams';

@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import veil from '../../../../src/kinds/made-thing/veil.wgsl?raw';
@@ -38,11 +39,11 @@ it('is as thick, and as bright, as the makers had it: the sea round the base and
 });
 it('leaves the light alone where there is none', () => { const none = { ...aboutScene(lineOf('sea')).murk!, scatter: [0, 0, 0] as [number, number, number] }; expect(seen(none, 0, [[0, 50]], 3)[0]).toEqual([3, 3, 3]); });
 it('stands before a black box where the sea goes on, and nowhere else', () => {
-  const items = madeItems(lineOf('sea'), { frame: 'f', offset: [0, 0, 0], turn: [1, 0, 0, 0] as never }), box = items.filter(i => i.data.run.shape === ROUND); expect(box).toHaveLength(1);
+  const items = valueOf(madeItems(lineOf('sea'), { frame: 'f', offset: [0, 0, 0], turn: [1, 0, 0, 0] as never })), box = items.filter(i => i.data.run.shape === ROUND); expect(box).toHaveLength(1);
   const { run, murk } = box[0]!.data, w = roundWords(run.low, run.high), f = new Float32Array(w.buffer), eye = aboutScene(lineOf('sea')).eye; expect(w.length).toBe(12 * TRIANGLE);
   let sides = 0; for (let t = 0; t < 12; t++) { const p = [0, 1, 2].map(c => [...f.subarray(t * TRIANGLE + 3 * c, t * TRIANGLE + 3 * c + 3)]), u = p[1]!.map((x, i) => x - p[0]![i]!), v = p[2]!.map((x, i) => x - p[0]![i]!); sides += Math.hypot(u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!) / 2; }
   const wide = run.high[0] - run.low[0]; expect(sides / (6 * wide * wide)).toBeCloseTo(1, 4); expect(wide / 2).toBeGreaterThan(murk!.reachM); eye.forEach((x, i) => expect((run.low[i]! + run.high[i]!) / 2).toBeCloseTo(x, 6));
-  expect(madeItems(lineOf('wheel-3-day'), { frame: 'f', offset: [0, 0, 0], turn: [1, 0, 0, 0] as never }).some(i => i.data.run.shape === ROUND)).toBe(false);
+  expect(valueOf(madeItems(lineOf('wheel-3-day'), { frame: 'f', offset: [0, 0, 0], turn: [1, 0, 0, 0] as never })).some(i => i.data.run.shape === ROUND)).toBe(false);
   const bands = { channels: [[[0.61, 1]], [[0.55, 1]], [[0.465, 1]]] as [number, number][][], z: 0 }, b = bandOf(box[0]!.data, bands as never) as Record<string, number[]>; murk!.scatter.forEach((x, c) => expect(b.veil_scatter![c]).toBeCloseTo(x, 6)); expect(fixedOf(box[0]!.data).veil_sea).toBe(1);
   expect((bandOf(box[0]!.data, { channels: [[[10, 1]], [[11, 1]], [[12, 1]]], z: 0 } as never) as Record<string, number[]>).veil_scatter).toEqual([0, 0, 0, 0]);
 }, 120_000);

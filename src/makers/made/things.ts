@@ -1,3 +1,4 @@
+import { succeeded, type Result } from '../../core/result';
 import { interpolateAt as along, mean3 } from '../../core/light/bands';
 import type { Item, PieceGroup, Place } from '../records/things';
 import type { Fume } from '../../core/matter/fume';
@@ -7,7 +8,7 @@ import type { Bands } from '../../core/light/bands';
 import { sunIn } from './sunlight';
 import { firesIn, lampsIn } from './fire';
 import { packNormal } from '../../core/math/normal';
-import { TRIANGLE, type Murk, aboutScene, placesOf, runsOf, stuffOf, turnsOf, type Turning, type Line, type Placed, type Run, type Stuff } from './core';
+import { readScene, type SceneFault, TRIANGLE, type Murk, aboutScene, placesOf, runsOf, stuffOf, turnsOf, type Turning, type Line, type Placed, type Run, type Stuff } from './core';
 
 export const STUFFS = 24, EACH = 12000;
 export interface MadeThing { line: Line; run: Run; stuffs: readonly Stuff[]; dirtM: number; spanM: number; sizeM: number; reachM: number;   turns?: Turning;   fires?: readonly Fume[]; lamps?: readonly Lamp[];   murk?: Murk }
@@ -35,10 +36,15 @@ export function roundWords(low: Vector3, high: Vector3): Uint32Array<ArrayBuffer
   }
   return w;
 }
-export function madeItems(line: Line, place: Place, first = 0, only: (shape: number) => boolean = () => true): Item<MadeThing, Spot>[] {
-  const { dirtM, murk, eye } = aboutScene(line), stuffs = stuffOf(line), places = placesOf(line), turning = new Map(turnsOf(line).map(t => [places[t.place]!.shape, t])), by = new Map<number, Spot[]>(), out: Item<MadeThing, Spot>[] = [];
+export function madeItems(line: Line, place: Place, first = 0, only: (shape: number) => boolean = () => true): Result<Item<MadeThing, Spot>[], SceneFault> {
+  const read = readScene(line, () => ({
+    about: aboutScene(line), stuffs: stuffOf(line), places: placesOf(line), turns: turnsOf(line), runs: runsOf(line, EACH),
+  }));
+  if (!read.ok) return read;
+  const { about: { dirtM, murk, eye }, stuffs, places, turns, runs } = read.value;
+  const turning = new Map(turns.map(t => [places[t.place]!.shape, t])), by = new Map<number, Spot[]>(), out: Item<MadeThing, Spot>[] = [];
   for (const p of places) { const l = by.get(p.shape); if (l) l.push(p); else by.set(p.shape, [p]); }
-  for (const run of runsOf(line, EACH)) {
+  for (const run of runs) {
     const spots = by.get(run.shape); if (!spots || !only(run.shape)) continue;
     const turns = turning.get(run.shape), m = mid(run), spanM = 2 * long([run.high[0] - m[0], run.high[1] - m[1], run.high[2] - m[2]]), stretch = (s: Spot) => Math.max(...s.axes.map(long)), all = spots.map(s => ({ s, at: put(s, m) }));
     for (const some of together(all, MOST_PIECES)) {
@@ -55,8 +61,11 @@ export function madeItems(line: Line, place: Place, first = 0, only: (shape: num
     const r = 1.2 * murk.reachM, run: Run = { shape: ROUND, from: 0, to: 12, low: eye.map(x => x - r) as unknown as Vector3, high: eye.map(x => x + r) as unknown as Vector3, most: 0, stuffs: [0] }, spot: Spot = { axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], at: [0, 0, 0], seed: 0n };
     out.push({ n: out.length, place, data: { line, run, stuffs: [BLACK], dirtM: 0, spanM: 2 * r * Math.sqrt(3), sizeM: 1, reachM: long(eye) + 2 * r, murk }, pieces: [spot], groups: [{ count: 1, at: eye, reachM: r * Math.sqrt(3) }] });
   }
-  if (out[0] && !first) { const fires = firesIn(line), lamps = lampsIn(line); Object.assign(out[0].data, fires.length && { fires }, lamps.length && { lamps }); }
-  return out;
+  if (out[0] && !first) { const lights = readScene(line, () => ({ fires: firesIn(line), lamps: lampsIn(line) }));
+    if (!lights.ok) return lights;
+    const { fires, lamps } = lights.value;
+    Object.assign(out[0].data, fires.length && { fires }, lamps.length && { lamps }); }
+  return succeeded(out);
 }
 
 /** The makers' wavelengths, um, and further colours their patterns mix in (skin.rs, both), in the order of src/makers/made/skin.wgsl. */

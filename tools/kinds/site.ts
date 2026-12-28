@@ -1,3 +1,4 @@
+import { broken } from '../../src/core/result';
 import type { AnyKind } from '../../src/engine/things/kind';
 import type { Item } from '../../src/makers/records/things';
 import type { KindScene } from '../../src/engine/things/scene';
@@ -58,7 +59,11 @@ export function panned(s: KindScene, secs: number): KindScene {
 export function onRound(scene: BodyScene, kpcPerUnit: number, k: AnyKind, s: KindScene, things: Pick<Things, 'put'>, o: { heightM: number; incRad?: number; craft: 'station' | 'ship' }, world = 'world'): Partial<CameraState> {
   const known = systemFrames(scene), frames = flightFrames(kpcPerUnit, known), ball = scene.spheres.find(x => x.id === world)!, frame = known.solid.find(x => x.frame.id === `${scene.frame.id}/${world}`)!.frame, sun = unit(scene.spheres[0]!.position.map((x, i) => x - ball.position[i]!));
   const alone = { spec: { seed: 0, mass: 1, age: 1, metals: 0 }, pairs: [], belts: [], bodies: [{ id: world, kind: 'rock', about: null, orbit: null, mass: ball.gravity! * ball.radiusM ** 2 / G, radius: ball.radiusM, tilt: 0, lean: 0 }] } as unknown as StarSystem;
-  const at = (phase: number) => onOrbit(alone, world, frame.id, { heightM: o.heightM, incRad: o.incRad ?? .9, phase }, v => [v[0]!, -v[1]!, v[2]!], o.craft), metres = frame.unitPc * 1e3 / PC_PER_KM, h = s.sun.heightDeg * Math.PI / 180, a = s.sun.azimuthDeg * Math.PI / 180, ask: V3 = [Math.sin(a) * Math.cos(h), Math.cos(a) * Math.cos(h), Math.sin(h)];
+  const at = (phase: number) => {
+    const placed = onOrbit(alone, world, frame.id, { heightM: o.heightM, incRad: o.incRad ?? .9, phase }, v => [v[0]!, -v[1]!, v[2]!], o.craft);
+    return placed.ok ? placed.value : broken(`No body '${placed.error.about}' to go round`);
+  };
+  const metres = frame.unitPc * 1e3 / PC_PER_KM, h = s.sun.heightDeg * Math.PI / 180, a = s.sun.azimuthDeg * Math.PI / 180, ask: V3 = [Math.sin(a) * Math.cos(h), Math.cos(a) * Math.cos(h), Math.sin(h)];
   const near = Array.from({ length: 360 }, (_, i) => i / 360).map(p => { const own = placeAt(at(p), scene.time, metres).own; return { p, fit: own.reduce((q, v, i) => q + ask[i]! * (v[0] * sun[0] + v[1] * sun[1] + v[2] * sun[2]), 0) }; }).reduce((x, y) => y.fit > x.fit ? y : x), place = at(near.p), now = placeAt(place, scene.time, metres);
   things.put({ frame: frame.id, level: 0, at: [0, 0, 0] }, k, [{ ...s.items[0]!, place }]);
   const put = (v: readonly number[]): V3 => now.offset.map((x, i) => x + now.own[0][i]! * v[0]! + now.own[1][i]! * v[1]! + now.own[2][i]! * v[2]!) as V3, eye = put(s.eye), way = (v: readonly number[]) => unit(convertVector(v as V3, frame, frames.scene));

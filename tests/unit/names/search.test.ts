@@ -1,3 +1,4 @@
+import { valueOf } from './value';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { openCatalogue, addressRow } from '../../../src/universe/catalogue';
 import { steps, YEAR_S } from '../../../src/universe/time/clock';
@@ -16,7 +17,7 @@ import type { Vec3 } from '../../../src/universe/interface';
 
 let q = 5; const rnd = () => (q = q * 48271 % 2147483647) / 2147483647;
 const stars: StarAt[] = Array.from({ length: 400 }, (_, i) => ({ in: [9, i, 3, 0, 5] as const, seed: Math.floor(rnd() * 2 ** 53), at: [0, 1, 2].map(() => (rnd() - .5) * .02) as Vector3, light: 10 ** (-3 + 4 * rnd()), age: .1 + 12 * rnd(), metals: rnd() - .6 }));
-const sky = openCatalogue({ seed: 1 }), place = sky.recordNow(HOME, ETA_NOW).place, look: Look = { galaxy: HOME, place, at: [0, 0, 0], unitPc: 4700, stars };
+const sky = openCatalogue({ seed: 1 }), place = valueOf(sky.recordNow(HOME, ETA_NOW)).place, look: Look = { galaxy: HOME, place, at: [0, 0, 0], unitPc: 4700, stars };
 const isHit = (x: Hit | Told): x is Hit => 'where' in x;
 const all = async (f: Finder, text: string, o = {}) => { const out: (Hit | Told)[] = []; for await (const h of f.ask(text, o)) out.push(h); return { hits: out.filter(isHit), notes: out.filter(x => !isHit(x)).map(x => (x as Told).note) }; };
 

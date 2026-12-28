@@ -7,13 +7,15 @@ const columns = {
   frame:'telemetry, ground, bricks, memory, performance, counts and errors', lod:'channel, available, cells, pages, added and dropped',
   doctor:'frame and checks of camera, bodies, orbits and ground', survey:'law, spread, outliers and rows of address, bodies, planets and stars',
   dump:'kind, shape, fields, rows (records or interleaved numbers), measures by field and geometry for grids',
-  record:'frame indices with named numeric values',watch:'frame indices with named numeric values',
+  proof:'which checks hold, fail or need a picture, with evidence for each',
+  bench:'fixed route, per-run costs, raw frames, comparison and JSON file',
+  record:'Real window, screen presentation times, page clock and film check',watch:'frame costs, late frame details, causes, repeated transfers and observation time',
   stats:'median, deviation, worst, frame and simultaneous values by metric, or current engine statistics',
   diff:'metrics, median change, noise and changed flag',look:'view, colours, numbers, frame, image dimensions, description and marks when requested',
   sheet:'printable page and number of panels',near:'targets with distanceM',views:'name, label, colours, numbers and availability',
   check:'condition, actual and pass',buffer:'buffer descriptions or first, rows, as and nonFinite',texture:'textures or channels, format, dimensions and nonFinite',
   gen:'generation inputs, trace, differences or map numbers',physics:'frame, body, orbit, sweep or ray measurements',
-  pixel:'thing, distanceM, pointM, level, material and optional ray',compare:'changes by path or image differences',
+  hunt:'Ranked addresses with measurements and search progress',pixel:'Eye-ordered fragments, RGB contributions, screen values and residual, or projected candidates on the twin',compare:'changes by path or image differences',
 };
 const number = {type:'number'}, string={type:'string'}, object={type:'object'};
 const list = items => ({type:'array',items});
@@ -35,7 +37,9 @@ const metrics={kind:{const:'metrics'},source:string,rows:list(structure({index:c
 const dataFields={
   open:{session:string,idleSeconds:number,pid:count,opened:{type:'boolean'}},close:{closed:{type:['boolean','string']}},
   help:{verbs:list(object),common:object,exitCodes:object,devices:object,defaults:string},
-  frame,doctor:{frame:{...object,properties:frame},field:object},record:metrics,watch:metrics,
+  proof:{rows:list(object),lines:list(string),names:list(string),catalogueSeed:count},
+  bench:{route:string,version:string,runs:count,widthPx:count,heightPx:count,device:string,build:string,lines:list(string),rows:list(object),real:list(object)},
+  frame,doctor:{frame:{...object,properties:frame},field:object},record:{files:object,agrees:{type:'boolean'},frames:count,seconds:number},watch:{...metrics,lines:list(string),overhead:object,causes:list(object),overMs:number},
   dump:{kind:string,fields:list(string),rows:list({anyOf:[list(numeric),object]}),shape,measures,source:string,
     region:{enum:['line','plane','sphere','box']},radius:number,centre:list(number),coordinateUnit:string,order:string,
     edge:object,image:artifact,numbers:artifact},
@@ -46,7 +50,7 @@ const dataFields={
     description:{...object,properties:{columns:count,rows:count,cells:list(object),coverage:list(object),marks:list(object),method:string}}},
   sheet:{out:string},read:{file:string,offset:count,bytes:count,base64:string,next:{type:['integer','null']}},
   check:{condition:string,actual:{},pass:{type:'boolean'}},lod:{channel:string,available:{type:'boolean'},count,cells:list(object),pages:object},
-  pixel:{distanceM:numeric,pointM:{type:['array','null']},level:numeric,thing:{type:['string','null']}},
+  hunt:{checked:count,seedsDone:count,found:count,matches:list(object)},pixel:{x:count,y:count,parts:list(object),screenRgb8:list(count),differenceRgb8:list(number),candidates:list(object)},
 };
 export function schema(name) {
   const verb=verbs.find(v=>v.name===name);
@@ -70,6 +74,6 @@ export function help(command) {
     devices:{twin:'No graphics. Scene data, geometry and WGSL interpreter.',soft:'SwiftShader. Local instrumented views use reduced gas maps and one ground layer. Use --settled for convergence. The first preview can lack diffuse light and dust (volumePending). Default split tiles, --march whole for the undivided ray.',
       chip:'Guarded device. Requires GPU_STOP_FILE, GALAXY_GPU_LOCK and GPU_LANE.'},
     defaults:'Start with doctor. Use VERB --schema for the answer form. Twin for numbers, soft for pictures. Use --session NAME after open. --soft means --on soft.',
-    dump:'galaxy in kpc (dust, gas, HI, H2, stars, dispersionHI in km/s, turbulence as dust contrast), web in Mpc (density), world in unit directions (map IDs such as height, wind, sunlight, temperature, also water in m on wet worlds. Use --level for height and water). Use --region plane:x,y,z,radius or line, sphere, box. Use dump items here on a rendered page. Maker scene names or zero-based scene indices on twin.',
+    dump:verbs.find(v=>v.name==='dump').help,
     agent:'mcp --attach listens on 127.0.0.1 for the code shown by Let an agent in. For a local visitor give --page the exact loopback URL. Chrome may ask for local network access. Safari may block the connection. If blocked, use --page live or local in a new visit.'};
 }

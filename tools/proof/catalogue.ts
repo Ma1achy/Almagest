@@ -1,4 +1,6 @@
-import assert from 'node:assert/strict';
+import { checked } from '../objects/universe/checked';
+import * as assert from './bits';
+import { broken } from '../../src/core/result';
 import { draw } from '../../src/core/chain';
 import { PC_PER_KM, UNIVERSE_CELL_PC } from '../../src/core/camera/frames';
 import { stream } from '../../src/core/stream';
@@ -6,7 +8,7 @@ import { USUAL_UNIVERSE } from '../../src/core/random/universe';
 import { BAND_NAMES } from '../../src/universe/census/starlight';
 import { add, scale } from '../../src/makers/land/noise';
 import { addressOf, galaxyScene } from '../../src/session/galaxy/scene';
-import { HOME } from '../../src/session/universe';
+import { HOME } from '../../src/universe/address/home';
 import { drawnSeed } from '../../src/universe/address';
 import { addressRow, keyOf, mpcOf, NOW, pickRows, placeOf, Sky } from '../../src/universe/catalogue';
 import { YEAR_S } from '../../src/universe/time/clock';
@@ -18,7 +20,7 @@ import { isComposed } from '../../src/makers/galaxy/scene/galaxy-spec';
 export const lightYears = (distanceMpc: number) => distanceMpc * UNIVERSE_CELL_PC / PC_PER_KM / (C * YEAR_S);
 export const distanceMpc = (a: Place, b: Place) => Math.hypot(...between(a, b));
 export const newSky = (reverse: boolean) => new Sky({ seed: USUAL_UNIVERSE, hostRoom: reverse ? 12e6 : 32e6, fieldRoom: 96e6 });
-export const homeOf = (sky: Sky) => sky.recordNow(HOME, ETA_NOW).place;
+export const homeOf = (sky: Sky) => checked(sky.recordNow(HOME, ETA_NOW)).place;
 
 export interface Stop { id: string; center: Place; fixed?: Address }
 export const stepsMpc = [8, 20, 50, 120, 300, 700, 1600, 3600, 8000, 18000];
@@ -49,7 +51,7 @@ function reopen(sky: Sky, rows: FarEntries, reverse: boolean) {
   const view = new DataView(rows.gpu);
   const indices = Array.from({ length: rows.count }, (_, i) => i);
   return inOrder(indices, reverse, i => {
-    const record = sky.recordNow(addressRow(rows, i), rows.eta[i]!);
+    const record = checked(sky.recordNow(addressRow(rows, i), rows.eta[i]!));
     const { galaxy, place, velocity } = record;
     assert.deepEqual([galaxy.name.hi, galaxy.name.lo], Array.from(rows.name.subarray(2 * i, 2 * i + 2)));
     assert.equal(record.eta, rows.eta[i]);
@@ -70,7 +72,7 @@ const shiftsMpc: [Vec3, Vec3] = [[0.35, -0.25, 0.20], [-0.30, 0.40, -0.15]];
 
 export function neighbourhood(sky: Sky, stop: Stop, reverse: boolean) {
   const eye = placeOf(add(mpcOf(stop.center), shiftsMpc[Number(reverse)]!));
-  if (reverse && stop.fixed) sky.recordNow(stop.fixed, ETA_NOW);
+  if (reverse && stop.fixed) checked(sky.recordNow(stop.fixed, ETA_NOW));
   const nearby = sky.around(eye, radiusMpc + distanceMpc(eye, stop.center), NOW, leastHaloMsun);
   const inside = readEntries(nearby, stop.center, nearby.count).filter(s => Math.hypot(...s.at) <= radiusMpc);
   const rows = pickRows(nearby, inside.map(s => s.row));
@@ -81,7 +83,7 @@ export function neighbourhood(sky: Sky, stop: Stop, reverse: boolean) {
     const params = galaxyScene(record.galaxy, drawnSeed(USUAL_UNIVERSE, record.address));
     if (!isComposed(params)) return { rows, galaxies, record, params };
   }
-  throw new Error('No eligible galaxy in the listing at ' + stop.id);
+  broken('No eligible galaxy in the listing at ' + stop.id);
 }
 
 export function sighting(sky: Sky, home: Place, reverse: boolean) {
@@ -113,7 +115,7 @@ export function sighting(sky: Sky, home: Place, reverse: boolean) {
   const fromHome = pickRows(rows, [target.seen.row]), fromNext = pickRows(nearby, [other.row]);
   assert.deepEqual(fromNext.gpu, fromHome.gpu);
   assert.deepEqual(reopen(sky, fromNext, reverse), [seen]);
-  const today = sky.recordNow(address, ETA_NOW);
+  const today = checked(sky.recordNow(address, ETA_NOW));
   assert.deepEqual(today.galaxy.name, seen.galaxy.name);
   assert.ok(seen.eta < today.eta && seen.galaxy.z > 0);
   const stop: Stop = { id: 'CONE', center: today.place, fixed: address };

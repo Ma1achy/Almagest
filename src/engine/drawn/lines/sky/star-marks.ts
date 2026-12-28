@@ -1,18 +1,4 @@
-/**
- * The marks of a star or an artefact (`starSprites`, app23.js:L398–439), one per slot: the CPU twin
- * of src/shaders/compute/star-marks.wgsl (ADR 0011, 0014), function for function, in f32 through
- * `Math.fround`. The jobs (src/model/stars.ts `starJobs`) say what each run of slots is; here
- * each slot finds its job by binary search on the jobs' first slots, and makes its mark from its own
- * counter of the `stars` stream (index = the job's stream index + the slot's place in the job).
- * A mark the reference would have rejected (a glare dot past its limit, a ring's dot where the noise
- * is low, a trail's dot beyond its flicker, a ghost's dot where the noise is low) is class NONE.
- *
- * Every mark is a bitmap sprite (a dot or a knot) of alpha 1 through the hand wobble (`inst`,
- * app23.js:L171), except the drawn star at the core, a vector drawing (class `rstar`) whose
- * wobble acts on each of its points. Classes are the stipple's (old, disc, young, knot, rstar), so
- * the marks are compacted with the stipple's and drawn in the same layers, as v21 concatenates
- * them (`merge`, L456).
- */
+// source: app23.js L398–439, starSprites (ADR 0011, 0014).
 import { cosF, sinF } from '../f32math';
 import { randF32 } from '../../../../core/random/rng';
 import { NoiseSalt, vnoise, type NoiseField } from '../noise';

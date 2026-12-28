@@ -82,8 +82,7 @@ impl Mass {
             let sum = v + rest * m0; v += k * 0.75 * e.min(0.4 * g.l) * if sum > 0.0 { 1.0 } else { -1.0 }; let all = v + rest * m0; if all.abs() > g.bound * 1.05 { let m = all.abs(); let mut safe = (m - g.bound) * 0.55; for (e, c) in &face[..nf] { safe = safe.min((0.72 * e).max(0.4 * (m - 2.0 * c))); } return Ask { v: all, safe: safe.max(0.0) }; } }
         let all = v + rest * m0; let m = all.abs(); let mut safe = m * 0.5; for (e, c) in &face[..nf] { safe = safe.min((0.7 * e).max(0.4 * (m - 2.0 * c))); } Ask { v: all, safe }
     }
-    pub fn name(&self, p: V, l: f32, fp: f32) -> (u32, f32) { let g = self.lv.iter().min_by(|a, b| (a.l / l).ln().abs().total_cmp(&(b.l / l).ln().abs())).unwrap(); let q = self.bent(p, fp); let q = if self.rock.column > 0.0 && l > self.rock.column { self.column(q).0 } else { q }; let (_, e, h, _) = self.block(g, q, self.rel.lie.up(q), self.broken(p)); (h, e) }
-    pub fn work(&self, fp: f32) -> (usize, usize) { (self.lv.iter().filter(|g| g.l > 2.0 * fp).count(), self.warp.iter().filter(|g| g.0 > 1.6 * fp).count()) }
+    pub fn name(&self, p: V, l: f32, fp: f32) -> (u32, f32) { let g = self.lv.iter().min_by(|a, b| (a.l / l).ln().abs().total_cmp(&(b.l / l).ln().abs())).expect("every rock starts with a scale above the 0.002 m cutoff"); let q = self.bent(p, fp); let q = if self.rock.column > 0.0 && l > self.rock.column { self.column(q).0 } else { q }; let (_, e, h, _) = self.block(g, q, self.rel.lie.up(q), self.broken(p)); (h, e) }
 }
 /// source: cloud/crags rock table
 pub const LIMESTONE: Rock = Rock { name: "limestone", shape: [1.1, 0.9, 0.8], order: 0.42, keep: 0.36, luck: 0.19, calm: -0.12, wear: 0.035, wide: 0.055, open: 0.25, wavy: 0.060, eaten: 0.18, column: 0.0, strike: [0.45, 1.95], chip: 0.13, big: 34.0 };

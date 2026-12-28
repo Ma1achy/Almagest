@@ -32,11 +32,13 @@ export class LivingClouds {
         this.building = true; this.asked = key; this.failed = false;
         const top = 13.5 * Math.min(Math.max(9.81 / p.gravity, 0.5), 2);
         const light = cloudAir(air(), R, ground), pages = [...this.pages];
-        (block ? Promise.resolve({ lumps: block }) : this.store.ask<{ lumps: Int8Array }>({ planet: p, radiusM, lumps: true })).then(({ lumps }) => CloudPasses.create(this.device, cloudSources(), light, pages, block = lumps, w, h, { ...cost.set, top })).then(x => {
+        (block ? Promise.resolve({ lumps: block }) : this.store.ask<{ lumps: Int8Array }>({ planet: p, radiusM, lumps: true })).then(({ lumps }) => CloudPasses.create(this.device, cloudSources(), light, pages, block = lumps, w, h, { ...cost.set, top })).then(result => {
           this.building = false;
+          if (!result.ok) { this.failed = true; noteFault(result.error.message); this.again(); return; }
+          const x = result.value;
           if (this.gone || this.globeOf !== globe || x.pageSide !== this.pages[0]?.size) { x.destroy(); this.again(); return; }
           this.passes?.destroy(); this.passes = x; x.setStates(this.pages, this.states!); this.key = key; this.airKey = airKey; this.n = 0; this.last = ''; this.fresh = true; this.darken(); this.again();
-        }, e => { this.building = false; this.failed = true; console.error('The clouds cannot be drawn.', e); this.again(); });
+        }, e => { this.building = false; this.failed = true; noteFault('The clouds cannot be drawn.', String(e)); this.again(); });
       }
       if (!this.passes || key !== this.key) return false;
     }

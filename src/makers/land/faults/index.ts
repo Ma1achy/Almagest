@@ -1,13 +1,14 @@
-// source: cloud/faults-and-fire (wasm: zsh tools/land-makers/build-core.sh faults)
+// source: cloud/faults-and-fire
+import { madeRecord } from '../../../core/maker-request.ts';
 import { wasmCore, type Exports } from '../../../core/wasm.ts';
 
 export const FAULTS = ['ridge-air', 'ridge-stand', 'ridge-down', 'columns', 'rope', 'rope-close', 'lake', 'rift-air', 'scarp', 'slip', 'slip-stand', 'cone', 'ash', 'neck', 'folds', 'shield-rim', 'shield-space', 'ice', 'io', 'mud', 'maar', 'skylight', 'wrinkle', 'ladder-0', 'ladder-1', 'ladder-2', 'ladder-3', 'ladder-4', 'ridge-high', 'ice-air'] as const;
 export type Fault = (typeof FAULTS)[number];
 export interface FaultCore extends Exports {
-  at(): number; size(): number; make(which: number): void; ground(x: number, y: number, fp: number): number; water(x: number, y: number, fp: number): number; top(x: number, y: number, fp: number): number;
+  at(): number; size(): number; make(which: number): number; ground(x: number, y: number, fp: number): number; water(x: number, y: number, fp: number): number; top(x: number, y: number, fp: number): number;
   gap(x: number, y: number, z: number, fp: number): number; low(x: number, y: number): number; high(x: number, y: number): number; paint(x: number, y: number, z: number, nx: number, ny: number, nz: number, fp: number): void; ray(u: number, v: number): void; gas(): void; grid(k: number): number; about(x: number, y: number, z: number, fp: number): void;
 }
-const core = wasmCore<FaultCore>('faults', () => new URL('./faults.wasm', import.meta.url), '9df5b4c1fef8');
+const core = wasmCore<FaultCore>('faults', () => new URL('./faults.wasm', import.meta.url), 'd2b41e97bab4');
 export const told = (c: FaultCore): Float64Array => new Float64Array(c.memory.buffer.slice(c.at(), c.at() + 8 * c.size()));
 type V = [number, number, number];
 export interface FaultScene { R: number; eye: V; fwd: V; right: V; up: V; half: number; sun: V; water: boolean; hot: boolean; lowest: number }
@@ -15,7 +16,7 @@ const LADDER = [0, 1e4, 1e3, 10, .35];
 let of = '', at = 0, is: FaultScene | null = null;
 export function askFault<T>(id: Fault, f: (c: FaultCore) => T): T {
   const step = /^ladder-(\d)$/.exec(id)?.[1], ground = id.replace(/-\d$/, ''), had = of === ground && (step === undefined || (+step > 0) === (at > 0)); if (of && !had) core.drop(); of = '';
-  const made = core.ask(c => { if (!had) { c.make(FAULTS.indexOf(id)); is = read(told(c)); } return f(c); }); of = ground;
+  const made = core.ask(c => { if (!had) { madeRecord(c.make(FAULTS.indexOf(id)), id); is = read(told(c)); } return f(c); }); of = ground;
   if (step !== undefined) { const nearer = had ? LADDER[at]! - LADDER[+step]! : 0; is = { ...is!, eye: is!.eye.map((x, i) => x + is!.fwd[i]! * nearer) as V }; at = +step; }
   return made;
 }

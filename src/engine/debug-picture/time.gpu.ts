@@ -14,7 +14,7 @@ export class FlatTime {
   frame = 0;
   pending?: Promise<void>;
 
-  constructor(private readonly device: GPUDevice) {}
+  constructor(private readonly device: GPUDevice, private readonly report = chipTimes) {}
 
   get available() { return !this.busy; }
 
@@ -62,7 +62,7 @@ export class FlatTime {
       this.ms = Number(elapsedNs) / 1e6;
       this.read.unmap();
       this.frame = frame;
-      chipTimes.onChipTime?.(frame, this.ms);
+      this.report.onChipTime?.(frame, this.ms);
       this.busy = false;
       ready?.();
     }, refused);

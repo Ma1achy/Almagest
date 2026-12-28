@@ -132,8 +132,10 @@ export interface FieldCell { records: Float32Array; raw: Float32Array; seen: num
 
 const BINS = LAST - FIRST;
 const KEPT = 40000, FULL = 20000;
-// stellar-field.wgsl.
-const ARM_K = 1.5, ARM_MEAN = .367425, OLD_HEIGHT = .68;
+// source: stellar-field.wgsl, von Mises arm profile (Rix & Rieke 1993).
+export const armProfile = { ARM_K: 1.5, ARM_MEAN: .367425 } as const;
+const { ARM_K, ARM_MEAN } = armProfile;
+const OLD_HEIGHT = .68;
 
 export class NearField {
   private readonly cells = new Map<string, FieldCell>();

@@ -2,8 +2,8 @@ import { broken } from '../../../../core/result';
 import { wasmCore } from '../../../../core/wasm';
 import type { Vector3 } from '../path';
 
-interface Core { memory: WebAssembly.Memory; room(n: number): number; at(): number; size(): number; view_make(): number; view_rays(): void }
-const core = wasmCore<Core>('space-times', () => new URL('./space-times.wasm', import.meta.url), '8591e3028900');
+interface Core { memory: WebAssembly.Memory; room(n: number): number; at(): number; size(): number; view_make(): number; view_rays(): number }
+const core = wasmCore<Core>('space-times', () => new URL('./space-times.wasm', import.meta.url), 'b26dc9374fcb');
 export const KIND = { pd: 0, regular: 1, sen: 2, johannsen: 3, jp: 4, krz: 5, quasiKerr: 6, static: 7, melvin: 8, wormhole: 9, weak: 20, kerrSchild: 21, vaidya: 22, binary: 23, mp: 24 } as const;
 export interface Space { kind: number; p: number[];   flat: boolean;   field?: number }
 const round = (kind: number, p: number[], slice = 1, sheet = 0, flat = true): Space => { const o = new Array<number>(28).fill(0); if (kind < 20) { o[0] = sheet; o[1] = slice; } p.forEach((v, i) => { o[2 + i] = v; }); return { kind, p: o, flat }; };
@@ -35,7 +35,13 @@ const numbers = (v: SpaceView): number[] => [v.space.kind, ...v.space.p, +v.spac
 export function spaceRays(v: SpaceView, ways: ArrayLike<number>): { rays: Float32Array<ArrayBuffer>; disc: Float32Array<ArrayBuffer> } | null {
   return core.ask(c => {
     const put = (a: ArrayLike<number>) => { const at = c.room(a.length); new Float64Array(c.memory.buffer, at, a.length).set(a); }, take = () => { const at = c.at(); return new Float32Array(c.memory.buffer.slice(at, at + 4 * c.size()) as ArrayBuffer); };
-    put(numbers(v)); if (!c.view_make()) return null; const disc = take(); put(ways); c.view_rays(); return { rays: take(), disc };
+    put(numbers(v)); if (!c.view_make()) return null; const disc = take(); put(ways);
+    switch (c.view_rays()) {
+      case 0: return { rays: take(), disc };
+      case -1: return broken('The metric lost the view just made for these rays');
+      case -2: return broken('Give three coordinates for each ray direction', RangeError);
+      default: return broken('Unknown metric ray status');
+    }
   });
 }
 export interface Named { id: string; name: string; note: string; hypothetical?: true; space: Space; disc: NonNullable<SpaceView['disc']> }

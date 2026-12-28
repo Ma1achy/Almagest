@@ -1,22 +1,4 @@
-/**
- * Ring knots and clumps (generate, app23.js:L282–297): small groups of marks placed after the
- * stipple. The scene description holds one entry per group (its centre, spread and how many
- * marks it has); the marks themselves are sampled on the GPU, one invocation each, by the
- * `extra` entry point of compute/stipple.wgsl (CPU twin `sampleExtra` in
- * src/fallback/kernels/stipple.ts), into the same sample buffer after the stipple, so they are
- * projected and compacted with it.
- *
- * - Ring knots (`ring` > 0.1, not a merger): round(6 + 10·ring) clusters on the ring, 5–12 marks
- *   each (half knots, half young dots), with a drawn star at the centre. v21 draws the bound of
- *   its marks loop afresh at every turn (`jk < 5 + floor(rr0() · 8)`), so a cluster holds 5 marks
- *   with probability 1/8 and 12 rarely; the engine draws its counts the same way.
- * - Clumps (arms or `irr`, bulge < 0.9): one per `VAR.clumps` entry, on its arm (or scattered
- *   round the lopsided centre when irregular), `n` marks of which a quarter are knots, plus 1–4
- *   drawn stars with probability 0.85 when `starMix` > 0.01.
- *
- * Drawn stars are vector marks (`sstars`): classified and counted here, drawn in M5/M7. They are
- * not subject to the stipple's view culls, as in v21, where they are added after the loop.
- */
+// source: app23.js L282–297, ring knots and clumps.
 import { OUTER_RING_Q, outerRingOf, ringROf, type Params } from '../../lines/params';
 import { Draws } from '../../lines/rng';
 import { Stream } from '../../lines/galaxy/streams';

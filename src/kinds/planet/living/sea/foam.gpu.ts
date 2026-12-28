@@ -1,3 +1,4 @@
+import { noteFault } from '../../../../core/spawn';
 /** The old sea's foam (makers/sea/core/src/foam.rs) on the chip: pages of the last eleven seconds of breaking round the eye, made anew after a jump and carried on while the clock runs. Metres on the plane of the waves. */
 import { computePipeline } from '../../../../engine/gpu/pipelines.gpu';
 import type { SeaRender } from '../../sea/pass.gpu';
@@ -13,8 +14,13 @@ export class LivingFoam {
     for (let i = 0; i < 2; i++) this.kept.push(buf('sea foam kept', FOAM_PAGES * n * n * 8, B.STORAGE)); this.given = buf('sea foam given', FOAM_PAGES * n * n * 8, B.STORAGE | B.COPY_SRC); this.rows = buf('sea foam steps', MOST * ROW, B.UNIFORM | B.COPY_DST | B.COPY_SRC);
     const C = GPUShaderStage.COMPUTE, own = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: C, buffer: { type: 'storage' } }, { binding: 1, visibility: C, buffer: { type: 'storage' } }, { binding: 2, visibility: C, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: 32 } }] });
     this.groups = this.kept.map(b => device.createBindGroup({ layout: own, entries: [{ binding: 0, resource: { buffer: b } }, { binding: 1, resource: { buffer: this.given } }, { binding: 2, resource: { buffer: this.rows, size: 32 } }] }));
-    computePipeline(device, 'sea froth', { label: 'sea froth', layout: device.createPipelineLayout({ bindGroupLayouts: [...sea.reading.layouts, own] }), compute: { module: device.createShaderModule({ label: 'sea froth', code: frothCode() }), entryPoint: 'grow' } })
-      .then(p => { if (!this.gone) { this.pipe = p; ready(); } }, (e: unknown) => { console.error('The foam cannot be drawn.', e); });
+    void computePipeline(device, 'sea froth', { label: 'sea froth', layout: device.createPipelineLayout({ bindGroupLayouts: [...sea.reading.layouts, own] }), compute: { module: device.createShaderModule({ label: 'sea froth', code: frothCode() }), entryPoint: 'grow' } })
+      .then(result => {
+        if (this.gone) return;
+        if (result.ok) this.pipe = result.value;
+        else noteFault(result.error.message);
+        ready();
+      });
   }
   get here() { return !!this.pipe; }
   encode(enc: GPUCommandEncoder, now: number, between?: () => void): void {

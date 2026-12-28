@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cameraEye, cameraFocalPx, cameraRotationMatrix, defaultCamera } from '../../../../src/core/camera/state';
 import { PRESETS } from '../../../../src/makers/galaxy/presets/galaxies';
@@ -317,7 +318,7 @@ it('includes a real galaxy grazing a narrow view from the edge of a place cell',
   // source: the former padded cell was 20 kpc on each side.
   const radiusMpc = Math.sqrt(3) * .02 / 2;
   expect(radiusMpc).toBeGreaterThan(0);
-  const sky = openCatalogue(), home = sky.recordNow(HOME, TODAY.eta);
+  const sky = openCatalogue(), home = valueOf(sky.recordNow(HOME, TODAY.eta));
   const [a, b, c] = mpcOf(home.place);
   // source: universe/catalogue/index.ts REACH_OF_LIGHT, six half-light radii in Mpc.
   const reachMpc = 6 * home.galaxy.radius / 1000;

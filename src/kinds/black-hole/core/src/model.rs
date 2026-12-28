@@ -265,6 +265,6 @@ fn fit(v: &[f64]) -> [f64; 2] {
 }
 fn parabola(x: &[f64], y: &[f64]) -> [f64; 3] {
     let mut m = [[0.0; 4]; 3]; for (&x, &y) in x.iter().zip(y) { let v = [1.0, x, x * x]; for i in 0..3 { for j in 0..3 { m[i][j] += v[i] * v[j]; } m[i][3] += v[i] * y; } }
-    for i in 0..3 { let p = (i..3).max_by(|&a, &b| m[a][i].abs().total_cmp(&m[b][i].abs())).unwrap(); m.swap(i, p); for k in 0..3 { if k != i { let f = m[k][i] / m[i][i]; for j in i..4 { m[k][j] -= f * m[i][j]; } } } }
+    for i in 0..3 { let p = (i..3).max_by(|&a, &b| m[a][i].abs().total_cmp(&m[b][i].abs())).expect("i is in 0..3 so the pivot range contains i"); m.swap(i, p); for k in 0..3 { if k != i { let f = m[k][i] / m[i][i]; for j in i..4 { m[k][j] -= f * m[i][j]; } } } }
     [m[0][3] / m[0][0], m[1][3] / m[1][1], m[2][3] / m[2][2]]
 }

@@ -1,9 +1,4 @@
-/**
- * Shell galaxies on the CPU engine (ADR 0011): the twin of src/shaders/compute/shells.wgsl, function
- * for function. Reference: `shellSprites` (app23.js:L711–748). A cold satellite released far out
- * falls almost straight into a logarithmic potential; its stars' semi-implicit Euler steps are f32
- * here, as on the GPU. The detection of the shells is `detectArcsCpu` (src/sim/shells.ts).
- */
+// source: app23.js L711–748, shellSprites (ADR 0011).
 import { cosF, randGaussF, sinF } from '../../lines/f32math';
 import { randF32 } from '../../../../core/random/rng';
 import { Stream } from '../../lines/galaxy/streams';

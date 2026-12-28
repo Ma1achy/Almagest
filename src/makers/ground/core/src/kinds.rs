@@ -12,7 +12,7 @@ pub const MINERAL: &[(&str, [f32; 7])] = &[
     ("highlandSoil", [0.105, 0.120, 0.134, 0.147, 0.160, 0.173, 0.185]), ("cleanIce", [0.80, 0.83, 0.84, 0.83, 0.80, 0.76, 0.71]), ("drySand", [0.12, 0.16, 0.22, 0.29, 0.35, 0.38, 0.40]), ("litter", [0.045, 0.06, 0.085, 0.13, 0.185, 0.22, 0.26]),
 ];
 /// Reflectance in the three bands the sky is made for: 610, 550 and 465 nm.
-pub fn mineral(n: &str) -> V { let t = &MINERAL.iter().find(|m| m.0 == n).unwrap_or_else(|| panic!("no mineral {n}")).1; let at = |nm: f32| { let x = (nm - 400.0) / 50.0; let i = x as usize; t[i] + (t[i + 1] - t[i]) * (x - i as f32) }; V(at(610.0), at(550.0), at(465.0)) }
+pub fn mineral(n: &str) -> V { let t = &MINERAL.iter().find(|m| m.0 == n).expect("the rock recipes reference minerals in MINERAL").1; let at = |nm: f32| { let x = (nm - 400.0) / 50.0; let i = x as usize; t[i] + (t[i + 1] - t[i]) * (x - i as f32) }; V(at(610.0), at(550.0), at(465.0)) }
 /// source: Kubelka-Munk mixing
 pub fn blend(m: &[(&str, f32)]) -> V { let sum: f32 = m.iter().map(|x| x.1).sum(); let mut k = V::default(); for (n, w) in m { let r = mineral(n); let f = |r: f32| (1.0 - r) * (1.0 - r) / (2.0 * r); k += V(f(r.0), f(r.1), f(r.2)) * (w / sum); } let u = |k: f32| 1.0 + k - (k * k + 2.0 * k).sqrt(); V(u(k.0), u(k.1), u(k.2)) }
 #[derive(Clone, Copy, PartialEq, Debug)] pub enum Parts {   Block,   Slab,   Column,   Shell,   Drop,   Clinker,   Prisms,   Cubes }
@@ -64,4 +64,4 @@ pub static KINDS: &[Kind] = &[
     Kind { name: "rock salt", of: &[("halite", 0.97), ("clay", 0.03)], parts: Cubes, axes: (0.8, 0.6), rough: 0.002, edge: 0.01, a: 0.20, f0: 0.045, deep: 0.012, dark: 0.0, rust: 0.03, lichen: 0.0, mottle: 0.05, rho: 2.2, ..PLAIN },
     Kind { name: "quartz crystals", of: &[("quartz", 0.3), ("opal", 0.7)], parts: Prisms, axes: (0.85, 0.7), rough: 0.0006, edge: 0.004, a: 0.07, f0: 0.046, deep: 0.02, dark: 0.0, rust: 0.12, lichen: 0.0, mottle: 0.05, rho: 2.65, ..PLAIN },
 ];
-pub fn kind(n: &str) -> usize { KINDS.iter().position(|k| k.name == n).unwrap_or_else(|| panic!("no rock {n}")) }
+pub fn kind(n: &str) -> usize { KINDS.iter().position(|k| k.name == n).expect("the bundled ground designs use rocks in KINDS") }

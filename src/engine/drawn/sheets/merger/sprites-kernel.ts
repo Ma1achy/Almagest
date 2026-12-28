@@ -1,9 +1,4 @@
-/**
- * The merger's test stars as marks on the CPU engine (ADR 0009, 0011): the twin of
- * src/shaders/compute/merger-sprites.wgsl, function for function. Reference: mergerSprites
- * (app23.js:L481–536) and the debris of render() (L1234–1238). The class of each mark is the
- * stipple's (`Cls`), so the compaction and the layers are the stipple's too.
- */
+// source: app23.js L481–536 and L1234–1238, mergerSprites and debris (ADR 0009, 0011).
 import { cosF, randGaussF, sinF } from '../../lines/f32math';
 import { randF32 } from '../../../../core/random/rng';
 import { Stream } from '../../lines/galaxy/streams';

@@ -11,7 +11,7 @@ import type { Stem } from '../living-ground/place.ts';
 interface Core { memory: WebAssembly.Memory; room(n: number): number; at(): number; plant_names(n: number): void; stand(n: number): number; camera(n: number): void; high(x: number, y: number): number; tone(x: number, y: number, z: number, gx: number, gy: number, fine: number): void }
 const core = wasmCore<Core>('sky isles', () => new URL('./isles.wasm', import.meta.url), 'a795eedeb9c8');
 export const tableHere = (onHere?: () => void): boolean => core.here(onHere);
-export const tableSoon = (): Promise<void> => core.soon();
+export const tableSoon = () => core.soon();
 export const TABLE = ['wide', 'bridge', 'ledge', 'close', 'below', 'evening', 'life'] as const;
 export type TableView = typeof TABLE[number];
 

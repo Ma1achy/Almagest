@@ -1,12 +1,4 @@
-/**
- * Merger test stars on the CPU engine (ADR 0009, 0011): the twin of
- * src/shaders/compute/merger.wgsl, function for function. Initial conditions from the counter RNG
- * (stream `mergerInit`, one index per star), then v21's kick-drift-kick leapfrog (app23.js:L340–376)
- * in f32 (`Math.fround` at every operation, in the order the WGSL writes them), snapshots as f16
- * positions relative to the nearer core, and `snapAt`'s blend (app23.js:L390–397).
- *
- * The cores are the f64 track of src/sim/merger.ts rounded to f32, the same entries the GPU reads.
- */
+// source: app23.js L340–376 and L390–397, leapfrog and snapAt (ADR 0009, 0011).
 import { cosF, randGaussF, sinF } from '../../lines/f32math';
 import { packHalf2, unpackHalf2 } from '../marks/f16';
 import { randF32 } from '../../../../core/random/rng';
@@ -30,11 +22,7 @@ export const SnapKind = { snap1: 0, chosen: 1, snap2: 2, horizon: 3 } as const;
 
 export const CHUNK_STEPS = 200;
 
-/**
- * The circular speed at radius `r` of a galaxy (point mass and halo, as v21; ADR 0096), with live
- * stars (ADR 0100) the core's mass plus the stars' enclosed mass, which the spheroid or the
- * exponential disc gives. Twin of `circular` in merger.wgsl.
- */
+// source: ADR 0096, 0100, circular speed from enclosed mass.
 export function circularSpeed(G: GalaxyIC, r: number, hw = 1): number {
   const mass = f(G.mass);
   const soft = f(G.soft);

@@ -745,7 +745,7 @@ fn life(b: Ball, id: vec2u, d: vec3f, cos_t: f32, half2: f32, inside: f32, r_px:
         water = water_light(b, at, wet, d, fall[0], high, way, stands, airs[0], airs[1], cloud);
       }
       if (turn == TURN_LAND) { parts[0] = vec4f(life_land(b, hit, d, earth, fall[0], fall[1], about, wet, water), land.cover); fars[0] = land.far; wets[0] = mirrored; mirrored = StillWater(); continue; }
-      if (from_old) { water = old_sea(b, at, d, far, pixel); } else { water = life_sea(b, at, fall[0], wet, water); }
+      if (from_old) { water = old_sea_light(b, at, d, far, pixel); } else { water = life_sea(b, at, fall[0], wet, water); }
       let i = select(0u, 1u, turns[TURN_LAND]);
       parts[i] = vec4f(water, c); fars[i] = sea_far; wets[i] = mirrored;
       if (land.cover > 0.0) { wets[i].bed = max(land.far - sea_far, 0.0) * 1e3; }

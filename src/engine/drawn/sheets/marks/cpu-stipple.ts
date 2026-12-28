@@ -1,17 +1,4 @@
-/**
- * The galaxy on the CPU engine (ADR 0011): the model tier (./kernels/stipple.ts, cached until a
- * model parameter changes) and the view tier (./kernels/ribbons.ts for the line-work, whose
- * projected points the dust culls of ./kernels/project.ts read, then ./kernels/scan.ts), the twins
- * of what src/render/stipple.ts dispatches on the GPU, giving the same per-class instance lists and
- * the same ribbon, capsule and piece buffers, in the same order.
- *
- * The placed vector drawings (M5) are ./kernels/vector.ts, the twin of src/render/vectors.ts.
- *
- * Layer order follows the reference's `scene()` (app23.js:L1289–1301): stroke ribbons (line ink),
- * the hatching's and the placed parts' lines, dots and blobs (line ink), pieces (young ink), the
- * stipple by population, the streams' dots and knots (old), knots, sparkle stars, and the core
- * with the nuclear spiral.
- */
+// source: app23.js L1289–1301, scene layer order (ADR 0011).
 import type { Instance } from '../../lines/galaxy/instance';
 import type { InkLayer } from '../layers';
 import { instanceList, vectorLayers } from '../lists';

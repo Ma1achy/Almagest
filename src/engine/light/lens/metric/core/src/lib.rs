@@ -1,9 +1,10 @@
-pub mod dual; pub mod space; pub mod trace; pub mod eye; pub mod disc;
+mod dual; mod space; mod trace; mod eye; mod disc;
 use {disc::Plain, eye::{options, place, Eye, Frame}, space::Metric, trace::*};
 pub const HITS: usize = 3; pub const ROW: usize = 5 + 3 * HITS;
 pub struct View { pub m: Metric, pub eye: Eye, pub opt: Opt, pub disc: Vec<[f64; 4]>, pub spin: f64 }
 impl View {
     pub fn new(n: &[f64]) -> Option<View> {
+        if n.len() != 50 || !matches!(n[34], 0. | 1. | 2. | 3.) { return None; }
         let mut p = [0.; 28]; p.copy_from_slice(&n[1..29]); let m = if n[49] > 0. { disc::boson_star(n[49]) } else { Metric { kind: n[0] as usize, p, tab: vec![], flat: n[29] > 0. } }; let x = if n[48] > 0. { [n[30], n[31], n[32]] } else { place(&m, n[30], n[31], n[32]) }; let frame = [Frame::Static, Frame::Carried, Frame::Circular, Frame::Fall][n[34] as usize];
         let eye = Eye::new(&m, x, n[33], frame, n[35], 1., [n[36], n[37], n[38]])?; let q = Plain::new(&m);
         let disc = if n[42] == 0. { vec![] } else { let rin = if n[43] > 0. { n[43] } else { q.inner_edge(60.) }; if n[42] == 1. { q.table(rin, q.outer_edge(rin, n[44]), 600) } else { q.still(rin, n[44], 600) } };
@@ -28,5 +29,21 @@ static mut IN: Vec<f64> = vec![]; static mut OUT: Vec<f32> = vec![]; static mut 
     #[no_mangle] pub unsafe extern "C" fn size() -> usize { OUT.len() }
     /// 50 numbers at `room`, as View::new says. 0: nobody can stand so there. The disc's rows come back: radius and flux.
     #[no_mangle] pub unsafe extern "C" fn view_make() -> usize { NOW = View::new(&IN); OUT = NOW.as_ref().map_or(vec![], |v| v.disc.iter().flat_map(|r| [r[0] as f32, r[3] as f32]).collect()); NOW.is_some() as usize }
-    #[no_mangle] pub unsafe extern "C" fn view_rays() { let v = NOW.as_ref().unwrap(); OUT = IN.chunks(3).flat_map(|d| v.ray([d[0], d[1], d[2]])).collect(); }
+    #[repr(i32)]
+    enum RayFault { MissingView = -1, IncompleteDirection = -2 }
+
+    fn rays(view: Option<&View>, directions: &[f64]) -> Result<Vec<f32>, RayFault> {
+        let view = view.ok_or(RayFault::MissingView)?;
+        let (vectors, tail) = directions.as_chunks::<3>();
+        if !tail.is_empty() { return Err(RayFault::IncompleteDirection); }
+        Ok(vectors.iter().flat_map(|&d| view.ray(d)).collect())
+    }
+
+    #[no_mangle] pub unsafe extern "C" fn view_rays() -> i32 {
+        OUT.clear();
+        match rays(NOW.as_ref(), &IN) {
+            Ok(values) => { OUT = values; 0 }
+            Err(fault) => fault as i32,
+        }
+    }
 }

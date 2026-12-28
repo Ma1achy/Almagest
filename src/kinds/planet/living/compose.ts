@@ -1,3 +1,4 @@
+import { broken } from '../../../core/result';
 import { resolveWgslModule } from '../../../engine/gpu/wgsl-modules';
 import type { TracePart } from '../../../engine/worlds/trace-part.gpu';
 import worldWgsl from './world.wgsl?raw';
@@ -33,7 +34,7 @@ fn lace_cell(z: u32, c: vec2i) -> vec3f {
   let u = v.x + v.w; return vec3f(u, v.y + u * u, v.z);
 }`;
 function seaText(): string {
-  const put = (s: string, a: string, b: string) => { if (!s.includes(a)) throw new Error(`The sea's text has no "${a}"`); return s.replaceAll(a, b); };
+  const put = (s: string, a: string, b: string) => { if (!s.includes(a)) broken(`The sea's text has no "${a}"`); return s.replaceAll(a, b); };
   let c = put(seaCommonWgsl, '@group(0)', '@group(3)'), r = seaReadWgsl;
   c = put(c, 'var<storage, read> tab: array<f32>', `var<uniform> tab: array<vec4f, ${WIND_ROWS}>`);
   c = put(c, 'mix(tab[o], tab[o + 1u], x - f32(i))', 'mix(tab[o >> 2u][o & 3u], tab[(o + 1u) >> 2u][(o + 1u) & 3u], x - f32(i))');

@@ -1,8 +1,9 @@
+import { noteFault } from '../../core/spawn';
 // source: living-ground/draw main.rs (beam)
 import { worldKind } from '../../engine/things/kind';
 import type { Item } from '../../makers/records/things';
 import { madeCell } from '../../engine/things/made-land';
-import { isLiving, type Maker } from '../../makers/ground/makers';
+import { isLiving } from '../../makers/ground/makers';
 import type { OldSky } from '../../makers/flora/sites/places';
 import { keptOf } from '../../makers/ground/kept';
 import works from '../../makers/made/works/views.json';
@@ -14,9 +15,20 @@ import type { Mist } from '../../core/matter/mist';
 export const MIST_M = 160, FOG_M = 4000;
 /** `loss`: of light, for each metre; `ahead`: how much of what it throws goes on ahead, 0 to 1. */
 export interface Standing { loss: number; ahead: number;   low?: { loss: number; upTo: number; falls: number } }
-const seenAt = (maker: string): { eye: readonly number[]; sky?: Pick<OldSky, 'mist' | 'mistg' | 'fog'> } => { const w = (works as unknown as Readonly<Record<string, { eye: number; fog?: [number, number, number] }>>)[maker]; return w ? { eye: [0, 0, w.eye], sky: { ...w.fog && { fog: w.fog } } } : keptOf(maker as Maker); };
+type Seen = { eye: readonly number[]; sky?: Pick<OldSky, 'mist' | 'mistg' | 'fog'> };
+const seenAt = (maker: string): Seen | null => { const w = (works as unknown as Readonly<Record<string, { eye: number; fog?: [number, number, number] }>>)[maker]; return w ? { eye: [0, 0, w.eye], sky: { ...w.fog && { fog: w.fog } } } : groundRecord(maker); };
+function groundRecord(maker: string) {
+  const record = keptOf(maker);
+  if (record.ok) return record.value;
+  noteFault(`No ground record for '${record.error.id}'. Leaving out its mist.`);
+  return null;
+}
 export function mistOfPlace(maker: string): Standing | null {
-  const { eye, sky: { mist, mistg, fog } = {} } = seenAt(maker), each = typeof mist === 'number' ? [mist] : mist ?? [0], loss = each.reduce((a, b) => a + b, 0) / each.length;
+  const view = seenAt(maker);
+  return view && mistOf(view);
+}
+function mistOf(view: Seen): Standing | null {
+  const { eye, sky: { mist, mistg, fog } = {} } = view, each = typeof mist === 'number' ? [mist] : mist ?? [0], loss = each.reduce((a, b) => a + b, 0) / each.length;
   return loss > 0 || fog ? { loss, ahead: mistg ?? 0.72, ...fog && { low: { loss: fog[0]!, upTo: fog[1]! - eye[2]!, falls: Math.max(0.1, fog[2]!) } } } : null;
 }
 
@@ -30,7 +42,9 @@ export const standingMist = worldKind({
     *items(ctx, cell): Iterable<Item<Standing, never>> {
       const made = ctx.body && madeCell(ctx.body, cell);
       if (!made || !isLiving(made.maker)) return;
-      const mist = mistOfPlace(made.maker), [x, y, z] = seenAt(made.maker).eye, eye = made.there(x!, y!, z!);
+      const view = seenAt(made.maker);
+      if (!view) return;
+      const mist = mistOf(view), [x, y, z] = view.eye, eye = made.there(x!, y!, z!);
       if (mist && made.uv(eye)) yield { n: 0, place: { frame: cell.frame, offset: [eye[0], eye[1], eye[2]], turn: made.turn }, data: mist };
     },
   },

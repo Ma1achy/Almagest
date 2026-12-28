@@ -1,19 +1,47 @@
 //! source: cloud/small-animals 534c5b86a (docs/objects/small-animals.md)
-#![allow(clippy::all, dead_code)]
+#![allow(clippy::all)]
 pub mod m; pub mod bvh; pub mod json; pub mod geo; pub mod look; pub mod wing; pub mod trace; pub mod build; pub mod life; pub mod motion; pub mod records; pub mod host; pub mod cast; pub mod give;
 use std::{cell::RefCell, collections::HashMap};
-pub struct Args(pub HashMap<String, String>);
+#[derive(Debug)]
+pub enum RequestFault { UnknownDesign = -1, InvalidRecord = -4 }
+pub struct Args(HashMap<String, Vec<f32>>);
 impl Args {
-    pub fn read(s: &str) -> Args { Args(s.split_whitespace().filter_map(|x| x.split_once('=')).map(|(a, b)| (a.into(), b.into())).collect()) }
-    pub fn n(&self, k: &str, d: f32) -> f32 { self.0.get(k).and_then(|x| x.parse().ok()).unwrap_or(d) }
-    pub fn v(&self, k: &str) -> Option<Vec<f32>> { self.0.get(k).map(|x| x.split(',').filter_map(|y| y.parse().ok()).collect()) }
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn read(s: &str) -> Args {
+        Self::parse(s).expect("the native stage test supplies an empty option string")
+    }
+
+    fn parse(s: &str) -> Result<Args, RequestFault> {
+        use RequestFault::InvalidRecord;
+        let mut args = HashMap::new();
+        for word in s.split_whitespace() {
+            let (name, value) = word.split_once('=').ok_or(InvalidRecord)?;
+            let values = value.split(',').map(|v| v.parse::<f32>().map_err(|_| InvalidRecord))
+                .collect::<Result<Vec<_>, _>>()?;
+            if name.is_empty() || values.len() != if name == "sun" { 2 } else { 1 } ||
+                values.iter().any(|v| !v.is_finite()) {
+                return Err(InvalidRecord);
+            }
+            args.insert(name.to_owned(), values);
+        }
+        Ok(Args(args))
+    }
+
+    pub fn n(&self, key: &str, default: f32) -> f32 { self.0.get(key).map_or(default, |v| v[0]) }
+    pub fn v(&self, key: &str) -> Option<&[f32]> { self.0.get(key).map(Vec::as_slice) }
 }
 thread_local! { static IN: RefCell<Vec<u8>> = const { RefCell::new(vec![]) }; static OUT: RefCell<Vec<u32>> = const { RefCell::new(vec![]) }; }
-fn told(n: usize) -> String { IN.with(|b| String::from_utf8_lossy(&b.borrow()[..n]).into_owned()) }
 fn answer(v: Vec<u32>) -> usize { OUT.with(|b| { *b.borrow_mut() = v; b.borrow().len() }) }
-#[no_mangle] pub extern "C" fn room(n: usize) -> *mut u8 { IN.with(|b| { let mut b = b.borrow_mut(); b.clear(); b.resize(n + 4, 0); b.as_mut_ptr() }) }
+#[no_mangle] pub extern "C" fn room(n: usize) -> *mut u8 { IN.with(|b| { let mut b = b.borrow_mut(); b.clear(); b.resize(n, 0); b.as_mut_ptr() }) }
 #[no_mangle] pub extern "C" fn at() -> *const u32 { OUT.with(|b| b.borrow().as_ptr()) }
-#[no_mangle] pub extern "C" fn made(n: usize) -> usize { answer(give::asked(&told(n))) }
-/// Fourteen numbers in, by `room`: warmth C, share of sun, wind m/s, sun's height deg, way to water and to the shore m, litter kg/m2, damp, grass m, wood, lime, oxygen kPa, air and pull over Earth's; then flowers a square metre
-/// by `life::plants`. Out: animals to a square metre of each of `life::KINDS`.
-#[no_mangle] pub extern "C" fn crowd(n: usize) -> usize { let t = told(n); let v: Vec<f32> = t.split_whitespace().filter_map(|x| x.parse().ok()).collect(); answer(give::crowd(&v).into_iter().map(f32::to_bits).collect()) }
+#[no_mangle] pub extern "C" fn made(n: usize) -> i32 {
+    match IN.with(|b| request(&b.borrow(), n)) {
+        Ok(words) => answer(words) as i32,
+        Err(fault) => fault as i32,
+    }
+}
+fn request(input: &[u8], n: usize) -> Result<Vec<u32>, RequestFault> {
+    let bytes = input.get(..n).ok_or(RequestFault::InvalidRecord)?;
+    let text = std::str::from_utf8(bytes).map_err(|_| RequestFault::InvalidRecord)?;
+    give::asked(text)
+}

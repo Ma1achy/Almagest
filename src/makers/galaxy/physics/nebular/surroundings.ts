@@ -1,9 +1,4 @@
-/**
- * What a blast or a wind runs into, how it went off, and the front that follows: the causes of a remnant's shape
- * (docs/objects/variety.md). Twin of rb_around, rb_blast and rb_push in kinds/remnant/build.wgsl, on a few directions and
- * without the gas field's own clumps, which enter the light as a spread of densities.
- * pc, kyr, km/s, H per cm^3; positions from the explosion.
- */
+import { rbAround, rbBlast, rbBlend, rbColumn, rbDensity, rbLayer, rbStepsR, rbTarget, rbWeight } from '../remnant/front.twin';
 import { balmerHalpha, blastSpeed, blastRadius } from '../remnant/laws';
 import { shockLines } from '../remnant/shock';
 
@@ -18,47 +13,38 @@ export interface Surroundings {
   layer: { z: number; height: number };
   grain: number;
 }
-const { exp, log, log10, sqrt, abs, min, max, cos, sin, PI } = Math;
+const { exp, log10, sqrt, min, max, cos, sin, PI } = Math;
 const dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const clamp = (x: number, a: number, b: number) => min(b, max(a, x));
 const step = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-export const FRONT_DEPTH = 0.06;
-export const FORGET = 4;
+function vectors(e: Surroundings, density: number, pacePc: number) {
+  const origin = [0, 0, 0], cavity = e.cavity;
+  const row = (a: Vector3 | undefined, w: number) => [...(a ?? origin), w];
+  return [
+    row(e.slope?.dir, e.slope?.perPc ?? 0), row(e.cloud?.at, e.cloud?.radius ?? 0),
+    [e.cloud?.ln ?? 0, cavity?.depth ?? 0, cavity?.wall ?? 0, cavity?.thick ?? 0.1],
+    row(cavity?.at, cavity?.radius ?? 0), row(cavity?.axis, cavity?.long ?? 1),
+    row(e.neighbour?.at, e.neighbour?.radius ?? 0), row(e.lopsided, e.jets?.ln ?? 0),
+    row(e.jets?.axis, e.grain), [e.layer.z, e.layer.height, density, pacePc],
+  ];
+}
+export function aroundRows(e: Surroundings, density: number, pacePc: number) {
+  return vectors(e, density, pacePc).flat();
+}
+export const lnAround = (e: Surroundings, positionPc: Vector3) => rbAround(positionPc, vectors(e, 0, 0));
+export const lnBlast = (e: Surroundings, direction: Vector3) => rbBlast(direction, vectors(e, 0, 0));
 
-/** The nine vec4 of RbJob.around; n: density of the plain gas, pace: pc of this step. */
-export function aroundRows(e: Surroundings, n: number, pace: number): number[] {
-  const o = [0, 0, 0], v = (a: Vector3 | undefined, w: number) => [...(a ?? o), w], c = e.cavity;
-  return [...v(e.slope?.dir, e.slope?.perPc ?? 0), ...v(e.cloud?.at, e.cloud?.radius ?? 0), e.cloud?.ln ?? 0, c?.depth ?? 0, c?.wall ?? 0, c?.thick ?? 0.1,
-    ...v(c?.at, c?.radius ?? 0), ...v(c?.axis, c?.long ?? 1), ...v(e.neighbour?.at, e.neighbour?.radius ?? 0), ...v(e.lopsided, e.jets?.ln ?? 0), ...v(e.jets?.axis, e.grain),
-    e.layer.z, e.layer.height, n, pace];
-}
-export function lnAround(e: Surroundings, p: Vector3): number {
-  const far = (a: Vector3) => Math.hypot(p[0] - a[0], p[1] - a[1], p[2] - a[2]);
-  let l = e.slope ? clamp(dot(e.slope.dir, p) * e.slope.perPc, -3, 3) : 0;
-  if (e.cloud) l += e.cloud.ln * (1 - step(0.75, 1.2, far(e.cloud.at) / e.cloud.radius));
-  const c = e.cavity;
-  if (c) {
-    const r = max(far(c.at), 1e-6), m = ((p[0] - c.at[0]) * c.axis[0] + (p[1] - c.at[1]) * c.axis[1] + (p[2] - c.at[2]) * c.axis[2]) / r;
-    const x = r / (c.radius * (1 + (c.long - 1) * m * m)), y = (x - 1 - 0.5 * c.thick) / c.thick;
-    l = l * step(0.7, 1, x) + c.depth * (1 - step(0.88, 1, x)) + c.wall * exp(-y * y);
-  }
-  if (e.neighbour) { const x = far(e.neighbour.at) / e.neighbour.radius, y = (x - 1.06) / 0.08; l += -3 * (1 - step(0.88, 1, x)) + 1.6 * exp(-y * y); }
-  return l;
-}
-export const lnBlast = (e: Surroundings, d: Vector3) => (e.lopsided ? dot(e.lopsided, d) : 0) + (e.jets ? e.jets.ln * exp((abs(dot(e.jets.axis, d)) - 1) / 0.05) : 0);
 function layerContrast({ layer }: Surroundings) {
-  const height = max(layer.height, 1);
-  const at = (z: number) => -2 * log(Math.cosh(clamp(z / height, -20, 20)));
-  const origin = at(layer.z);
-  return (z: number) => at(layer.z + z) - origin;
+  const origin = rbLayer(layer.z, layer.height);
+  return (z: number) => rbLayer(layer.z + z, layer.height) - origin;
 }
-
 const sphere = (n: number): Vector3[] => Array.from({ length: n }, (_, i) => { const z = 1 - (2 * i + 1) / n, a = 2.39996323 * i, r = sqrt(1 - z * z); return [r * cos(a), r * sin(a), z]; });
 export const SECTORS = sphere(128), FEW = sphere(40);
 
 export interface Front { radius: number; speed: number; r: Float64Array; ln: Float64Array; v: Float64Array; column: Float64Array }
 export function carryFront(e: Surroundings, t: number, n: number, E: number, M: number, dirs = SECTORS): Front {
-  const k = dirs.length, r = new Float64Array(k), v = new Float64Array(k), ln = new Float64Array(k), col = new Float64Array(k), cool = new Float64Array(k), f = dirs.map(d => exp(lnBlast(e, d)));
+  const rows = vectors(e, n, 0);
+  const k = dirs.length, r = new Float64Array(k), v = new Float64Array(k), ln = new Float64Array(k), col = new Float64Array(k), cool = new Float64Array(k), f = dirs.map(d => exp(rbBlast(d, rows)));
   const mean = f.reduce((s, x) => s + x, 0) / k, free = 1.0227e-3 * sqrt(10 * E * 1e51 / (3 * M * 1.989e33)) / 1e5;   // pc per kyr
   const weights = f.map(x => sqrt(x / mean)), contrast = layerContrast(e);
   const p: Vector3 = [0, 0, 0];
@@ -73,7 +59,7 @@ export function carryFront(e: Surroundings, t: number, n: number, E: number, M: 
     for (let i = 0; i < k; i++) {
       const d = dirs[i]!, distance = r[i]!;
       p[0] = d[0] * distance; p[1] = d[1] * distance; p[2] = d[2] * distance;
-      ln[i] = clamp(lnAround(e, p) + contrast(p[2]), -6, 7);
+      ln[i] = clamp(rbAround(p, rows) + contrast(p[2]), -6, 7);
       const q = weights[i]!, a = push * q * exp(-0.5 * ln[i]!), b = free * q;
       v[i] = a * b / sqrt(a * a + b * b) * (cool[i] ? cool[i]! / r[i]! : 1);
       top = max(top, v[i]! / r[i]!);
@@ -99,18 +85,19 @@ export const cooled = (column: number, v: number) => log10(max(column, 1e-6)) + 
 export function paces(e: Surroundings, R: number, steps: number, stretch = 0, axis: Vector3 = [0, 0, 1], dirs = SECTORS) {
   const k = dirs.length, r = new Float64Array(k).fill(R / 4), v = new Float64Array(k).fill(1), ln = new Float64Array(k), col = new Float64Array(k).fill(R / 12), out: number[] = [];
   const contrast = layerContrast(e);
-  const gain = dirs.map(d => 1 + stretch * (1.5 * dot(d, axis) * dot(d, axis) - 0.5));
-  const blast = dirs.map(d => lnBlast(e, d));
+  const rows = vectors(e, 0, 0);
+  const alignment = dirs.map(d => dot(d, axis));
+  const blast = dirs.map(d => rbBlast(d, rows));
   const density = new Float64Array(k), eq = new Float64Array(k), next = new Float64Array(k), p: Vector3 = [0, 0, 0];
   for (let s = 0; s < steps; s++) {
-    const want = R * 4 ** ((s + 1) / steps - 1);
+    const want = rbStepsR(R, steps, s + 1);
     let radii = 0, speeds = 0;
     for (let i = 0; i < k; i++) {
       const d = dirs[i]!, distance = r[i]!;
       radii += distance; speeds += v[i]!;
       p[0] = d[0] * distance; p[1] = d[1] * distance; p[2] = d[2] * distance;
-      density[i] = clamp(lnAround(e, p) + contrast(p[2]), -5, 7);
-      eq[i] = clamp(exp(0.5 * (blast[i]! - density[i]!)) * gain[i]!, 0.04, 6);
+      density[i] = rbDensity(contrast(p[2]), rbAround(p, rows));
+      eq[i] = rbTarget(blast[i]!, density[i]!, stretch, alignment[i]!);
     }
     const advance = want - radii / k;
     let pace = advance / (speeds / k);
@@ -118,15 +105,17 @@ export function paces(e: Surroundings, R: number, steps: number, stretch = 0, ax
       speeds = 0;
       for (let i = 0; i < k; i++) {
         const x = v[i]!;
-        next[i] = s ? x + (1 - exp(-pace * x / (FRONT_DEPTH * r[i]!))) * (eq[i]! - x) : eq[i]!;
+        next[i] = rbBlend(x, eq[i]!, rbWeight(s, pace, x, r[i]!));
         speeds += next[i]!;
       }
       pace = max(1e-6, advance / (speeds / k));
     }
     for (let i = 0; i < k; i++) {
-      const w = s ? 1 - exp(-pace * v[i]! / (FRONT_DEPTH * r[i]!)) : 1, g = density[i]!, dr = next[i]! * pace, a = r[i]! / (r[i]! + dr);
-      ln[i] = ln[i]! + w * (g - ln[i]!);
-      col[i] = (s ? col[i]! * a * a * min(1, next[i]! / v[i]!) ** FORGET : r[i]! / 3 * exp(g)) + dr * exp(g); r[i]! += dr;
+      const w = rbWeight(s, pace, v[i]!, r[i]!);
+      const g = density[i]!, dr = next[i]! * pace;
+      ln[i] = rbBlend(ln[i]!, g, w);
+      col[i] = rbColumn(s, col[i]!, v[i]!, next[i]!, r[i]!, dr, g);
+      r[i]! += dr;
     }
     v.set(next); out.push(pace);
   }

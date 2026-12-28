@@ -1,16 +1,4 @@
-/**
- * Deterministic compaction by class, CPU twin of src/shaders/compute/scan.wgsl (ADR 0004): the
- * projected samples are split into one instance list per class (old, disc, young, knot, star,
- * rstar), each in sample order, so the output never depends on thread scheduling.
- *
- * Three passes, as on the GPU:
- * 1. `scanLocal`: per block of SCAN_BLOCK samples, the exclusive prefix count of each sample's
- *    class within its block, and the block's per-class totals. On the GPU this is a work-group
- *    scan (Hillis–Steele) over the counts packed three classes to a word, 10 bits each.
- * 2. `scanBlocks`: the exclusive prefix of the block totals (each block's offset per class), the
- *    per-class totals, and the indirect draw arguments `[4, count, 0, 0]` per class.
- * 3. `scatter`: each kept sample's instance to `out[class · cap + blockOffset + local]`.
- */
+// source: ADR 0004, deterministic compaction by class.
 import { CLASS_COUNT } from './stipple-kernel';
 import { INSTANCE_WORDS } from './project-kernel';
 

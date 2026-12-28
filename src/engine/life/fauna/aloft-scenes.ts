@@ -1,7 +1,8 @@
+import { placedAnimal } from './placement';
 /** The pictures of the air as things on a site: x east, y north, z up, metres, the eye of the picture over its middle. The sky itself is the giants'. */
 import { onSite, type KindScene } from '../../../engine/things/scene';
 import type { Vector3 } from '../../../makers/fauna/plans/kit';
-import { after, animalAt, sizeTurn, type Animal, type Part } from './kind';
+import { after, sizeTurn, type Animal, type Part } from './kind';
 import { CLIPS, type InAir, inClip, inPicture } from '../../../makers/fauna/aloft/picture';
 import { PICTURES, SKY_SUN } from '../../../makers/fauna/aloft/pictures.ts';
 
@@ -13,6 +14,6 @@ function seen(called: string, name: string, like: string, who: () => (InAir & { 
   const p = PICTURES[name]!, [, , , az, el, fov] = p.cam, [sunEl, sunAz] = SKY_SUN[p.sky]!, a = az * rad, e = el * rad; let made: KindScene<Animal, Part>['items'] | undefined;
   return {
     name: called, heavy: true, like: [like], eye: [0, 0, 0], to: [100 * Math.sin(a) * Math.cos(e), 100 * Math.cos(a) * Math.cos(e), 100 * Math.sin(e)], fovDeg: 2 / rad * Math.atan(Math.tan(fov * rad / 2) * 9 / 16), sun: { heightDeg: sunEl, azimuthDeg: sunAz }, ...pan && { pan: { rightDeg: pan[0], upM: pan[1], upDeg: pan[2] } },
-    get items() { return made ??= who().map((x, n) => { const [f, l, u] = x.axes, { turn } = sizeTurn([f[0], l[0], u[0], 0, f[1], l[1], u[1], 0, f[2], l[2], u[2], 0]); return animalAt(n, { frame: HERE.frame, offset: [...x.at], turn: after(HERE.turn, turn) }, { design: x.body.kind, pose: '', aloft: x.body }, { size: x.size, seenM: 4e5, go: x.go }); }); },
+    get items() { return made ??= who().flatMap((x, n) => { const [f, l, u] = x.axes, { turn } = sizeTurn([f[0], l[0], u[0], 0, f[1], l[1], u[1], 0, f[2], l[2], u[2], 0]); return placedAnimal(n, { frame: HERE.frame, offset: [...x.at], turn: after(HERE.turn, turn) }, { design: x.body.kind, pose: '', aloft: x.body }, { size: x.size, seenM: 4e5, go: x.go }); }); },
   };
 }

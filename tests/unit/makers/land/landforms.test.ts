@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 /** The dry landforms (cloud/landforms-dry) and those of fire (cloud/landforms-fire) as made ground, against what the old picture makers had at the same places. */
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
@@ -13,7 +14,7 @@ const old = JSON.parse(readFileSync(new URL('../../../fixtures/land-makers/landf
 const one = (n: number): Painting => ({ sent: new Float64Array(n), rough: 0, soil: false });
 
 it.each(old.dry)('$id: the same heights and colours', ({ id, um, at }) => {
-  const q = siteMaker(id, um), n = um.length, o = one(n); let flat = 0, sent = 0;
+  const q = valueOf(siteMaker(id, um)), n = um.length, o = one(n); let flat = 0, sent = 0;
   for (const [x, y, fp, steep, h, ...c] of at as [number, number, number, number, number, ...number[]][]) {
     if (Math.abs(q.height(x, y, fp) - h) < 1e-6) flat++;
     q.paint(x, y, h, steep, fp, o); [0, n >> 1, n - 1].forEach((k, i) => { sent = Math.max(sent, Math.abs(o.sent[k]! - c[i]!)); });

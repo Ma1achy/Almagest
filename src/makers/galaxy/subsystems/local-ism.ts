@@ -80,16 +80,6 @@ export function nearClouds(kpcPerUnit: number): Complex[] {
       sigma: q.slice(4, 7).map(x => x * unit) as Vec, mass: q[0]! * unit ** 2 };
   });
 }
-const smooth = (t: number) => { const x = Math.min(1, Math.max(0, t)); return x * x * (3 - 2 * x); };
-/**
- * Weight of the measured clouds at a place of the plane (kpc, the galaxy's frame): the model's own gas is left out by as
- * much. Toward l = 0 to 240 they go on to 1 kpc and fade out by 1.25; elsewhere from .32 to .43. Twin: gas-maps.wgsl measured_share.
- */
-export function measuredShare(xKpc: number, yKpc: number) {
-  const dx = MILKY_WAY.r0Kpc - xKpc, d = 1000 * Math.hypot(dx, yKpc), l = (Math.atan2(yKpc, dx) * 180 / Math.PI + 360) % 360;
-  const out = ([a, b]: readonly number[]) => smooth((b! - d) / (b! - a!)), [first, last] = beyond.sectorDeg as [number, number];
-  return Math.max(out(nearby.fadePc), out(beyond.fadePc) * smooth((l - first) / 10) * smooth((last - l) / 10));
-}
 export const NEAR_WARM = nearby.warmKept;
 
 // source: Edenhofer 2024 via tools/milky-way/complexes.py

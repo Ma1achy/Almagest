@@ -1,3 +1,4 @@
+import { type Loading } from '../../core/held-file';
 import type { CameraState } from '../../core/camera/state';
 import type { BodyScene } from '../../engine/worlds/scene';
 import { readPlace } from '../../makers/alien/studio-life/place.ts';
@@ -11,7 +12,7 @@ import { ALL_SEA_PLACES, SEA_PLACES } from '../../makers/alien-seas/places';
 import { DARK } from '../../makers/alien/rock-world';
 import { alienCamera, alienWorld } from './alien-worlds';
 
-export interface AlienSystem { id: string; name: string;   view: AlienView;   soon(): Promise<void>; make(): BodyScene;   sensed?: BodyScene['sensed']; camera(scene: BodyScene, kpcPerUnit?: number): Partial<CameraState> }
+export interface AlienSystem { id: string; name: string;   view: AlienView;   soon(): Loading; make(): BodyScene;   sensed?: BodyScene['sensed']; camera(scene: BodyScene, kpcPerUnit?: number): Partial<CameraState> }
 const big = (s: string) => s[0]!.toUpperCase() + s.slice(1).replaceAll('-', ' ');
 const one = (id: AlienId, name: string, cam?: string): AlienSystem => { const view: AlienView = { id, ...cam && { cam } }; return { id: `alien-${id}${cam ? `-${cam}` : ''}`, name, view, soon: () => alienSoon(id), make: () => alienWorld(view), camera: (scene, k) => alienCamera(scene, view, k) }; };
 function told(id: PeoplePlace, as: string, name: string, { words, sensed }: { words?: AlienView['words']; sensed?: BodyScene['sensed'] }): AlienSystem {

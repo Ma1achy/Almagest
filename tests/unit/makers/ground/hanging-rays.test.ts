@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { EAST, NORTH, PLACE } from '../../../../src/makers/land/landforms/scene';
@@ -8,10 +9,10 @@ import { SIDE, WORDS, columnAt, mesh } from '../../../../src/kinds/hanging-rock/
 type V = [number, number, number];
 const old = JSON.parse(readFileSync(new URL('../../../fixtures/land-makers/hanging.json', import.meta.url), 'utf8')) as { id: string; eye: V; rate: number; rays: [number, number, number, number][] }[], dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
 it.each(old)('$id: each ray meets the rock where it did', async ({ id, eye, rays }) => {
-  const q = siteMaker(id, PAINT_UM), R = q.hangs!.R, flat = (v: readonly number[]): V => [dot(v, EAST), dot(v, NORTH), dot(v, PLACE)], o = flat(eye); o[2] -= R;
+  const q = valueOf(siteMaker(id, PAINT_UM)), R = q.hangs!.R, flat = (v: readonly number[]): V => [dot(v, EAST), dot(v, NORTH), dot(v, PLACE)], o = flat(eye); o[2] -= R;
   const cut = new Map<string, { p: Float32Array; index: Uint32Array } | null>(), column = (i: number, j: number) => {
     const k = `${i} ${j}`; let m = cut.get(k); if (m !== undefined) return m;
-    const c = columnAt(id, i, j); if (!c) { cut.set(k, null); return null; }
+    const c = valueOf(columnAt(id, i, j)); if (!c) { cut.set(k, null); return null; }
     const made = mesh(c, 48), f = new Float32Array(made.words.buffer), n = f.length / WORDS, p = new Float32Array(3 * n), mid = [(c.i + 0.5) * c.side, (c.j + 0.5) * c.side, (c.low + c.high) / 2]; for (let v = 0; v < n; v++) for (let a = 0; a < 3; a++) p[3 * v + a] = f[v * WORDS + a]! + mid[a]!;
     cut.set(k, m = { p, index: made.index }); return m;
   };

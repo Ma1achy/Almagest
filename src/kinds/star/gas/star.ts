@@ -1,3 +1,4 @@
+import { broken } from '../../../core/result';
 // source: cloud/stars-look-3
 import { Table } from '../../../core/memory/table';
 import gasWgsl from './star.wgsl?raw';
@@ -43,7 +44,7 @@ export class GasStarLayer implements PartLayer {
   wanted(scene: BodyScene) { return GasStarLayer.wanted(scene); }
   entries(): GPUBindGroupEntry[] { return []; }
   write(f: BodyFrame, bands: Bands, scene: BodyScene, _from?: unknown, _air?: unknown, room?: TableRoom): void {
-    if (!room) throw new Error('A star of gas needs its place among the tables');
+    if (!room) broken('A star of gas needs its place among the tables');
     const wide = f.order.map((s, row) => ({ s, row, a: s.gassy ? s.radiusM * gasReach(s, s.gassy.gas) / Math.hypot(...f.eyeKm[row]!) : -1 })).filter(x => x.a > 0).sort((x, y) => y.a - x.a || (x.s.id < y.s.id ? -1 : 1))[0], key = JSON.stringify(bands);
     if (!wide) { room.put(0, this.none); return; }
     if (room.fresh || key !== this.bandsOf) { this.bandsOf = key; room.put(1, glowRows(bands)); }

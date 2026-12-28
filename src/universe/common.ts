@@ -1,31 +1,22 @@
 import { enrich } from './elements';
 import { byName, draw } from '../core/chain';
-import { FIRST_OXYGEN_GYR, PEOPLE_AGE_GYR } from './systems/air/oxygen';
 import { worldSeed, type Body, type Spec, type StarSystem } from './systems/record';
 
 export const KINDS = ['imagined', 'peoples'] as const;
 export type Kind = (typeof KINDS)[number];
 // source: oldestStar, the first stars shone some 200 million years after the beginning.
 const FIRST_STARS_GYR = .2;
-function tooYoung(ageGyr: number) {
-  const oldest = ageGyr - FIRST_STARS_GYR;
-  if (oldest <= FIRST_OXYGEN_GYR) return 'Too young for land plants or peoples';
-  return oldest <= PEOPLE_AGE_GYR ? 'Too young for peoples' : null;
-}
-export const LAWS = {
-  planets: { name: 'Planets', unit: 'times ours', usual: 1, least: 0, most: 2, step: .05, none: v => v === 0 ? 'No planets, so no life' : null },
-  wet: { name: 'Wet worlds', unit: 'times ours', usual: 1, least: 0, most: 1, step: .05, none: v => v === 0 ? 'No water near the stars, so no life there' : null },
-  metals: { name: 'Heavy elements', unit: 'powers of ten over ours', usual: 0, least: -1, most: .5, step: .05, none: () => null },
-  began: { name: 'Age', unit: 'billion years', usual: 13.8, least: 1, most: 13.8, step: .2, none: tooYoung },
-  // source: ratios of the census and system laws. The ranges are choices for the controls.
-  mergers: { name: 'Mergers', unit: 'times ours', usual: 1, least: 0, most: 2, step: .05, none: () => null },
-  gas: { name: 'Cold gas', unit: 'times ours', usual: 1, least: .25, most: 2, step: .05, none: () => null },
-  cooling: { name: 'Cooling limit', unit: 'times ours', usual: 1, least: .25, most: 2, step: .05, none: () => null },
-  giants: { name: 'Gas giants', unit: 'times ours', usual: 1, least: 0, most: 2, step: .05, none: () => null },
-  multiples: { name: 'Star pairs', unit: 'times ours', usual: 1, least: 0, most: 2, step: .05, none: () => null },
-} as const satisfies Record<string, Law>;
 export interface Law { name: string; unit: string; usual: number; least: number; most: number; step: number; none(v: number): string | null }
-export type LawKey = keyof typeof LAWS;
+export type LawKey = 'planets' | 'wet' | 'metals' | 'began' | 'mergers' | 'gas' | 'cooling' | 'giants' | 'multiples';
+export interface OrderedLaw extends Law { readonly order: number }
+export interface UniverseSettings { readonly system: string; readonly laws: Readonly<Partial<Record<LawKey, OrderedLaw>>> }
+export const universeSettings: readonly UniverseSettings[] = Object.values(
+  import.meta.glob<UniverseSettings>('../**/universe-settings.ts', { eager: true, import: 'default' }));
+function lawsInOrder(): Readonly<Record<LawKey, Law>> {
+  const rows = universeSettings.flatMap(card => Object.entries(card.laws)).sort(([, a], [, b]) => a.order - b.order);
+  return Object.fromEntries(rows.map(([key, { order: _order, ...law }]) => [key, law])) as Readonly<Record<LawKey, Law>>;
+}
+export const LAWS: Readonly<Record<LawKey, Law>> = lawsInOrder();
 export const LAW_KEYS = Object.keys(LAWS) as LawKey[];
 export type Common = Readonly<Record<Kind, number>> & { readonly [K in LawKey]?: number } & { readonly systems?: Readonly<Record<string, number>> };
 export type Settings = { -readonly [K in Kind | LawKey]?: number } & { systems?: Readonly<Record<string, number>> };

@@ -1,4 +1,4 @@
-import { broken } from '../../../core/result';
+import { broken, failed, succeeded, type Result } from '../../../core/result';
 import type { RootRun } from '../../../universe/web/octree';
 import { TREE_ROOM } from './budget';
 import { Ranges } from './ranges';
@@ -27,6 +27,10 @@ const f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
 export const floatBits = (x: number) => { f32[0] = x; return u32[0]!; };
 
 export const MAX_NODES = TREE_ROOM.nodes;
+
+export type RootFault =
+  | { kind: 'bounds'; number: number; message: string }
+  | { kind: 'room'; number: number; requested: number; room: number; message: string };
 
 export class VtTree {
   constructor(readonly room = MAX_NODES) {}
@@ -67,11 +71,12 @@ export class VtTree {
     if (n < this.uploaded) this.renewed.add(n);
   }
 
-  addSystem(d: VtSystemDesc): number {
+  addSystem(d: VtSystemDesc): Result<number, RootFault> {
     const bad = unsound({ rotation: d.rotation, 'scale and its inverse': [d.scale, 1 / d.scale], translation: d.translation,
       'low corner': d.aabbLo, 'high corner': d.aabbHi, 'kpc per unit': [d.kpcPerUnit] });
     const hole = this.systems.indexOf(null), number = hole < 0 ? this.systems.length : hole;
-    if (bad) broken(`vt: galaxy ${number} refused, its ${bad}`, RangeError);
+    const refusal = (why: string) => `vt: galaxy ${number} refused, its ${why}`;
+    if (bad) return failed({ kind: 'bounds', number, message: refusal(bad) });
     const e = vtCellSize(d.rootLevel);
     const lo = d.aabbLo.map(x => Math.floor(x / e)) as [number, number, number];
     const hi = d.aabbHi.map(x => Math.ceil(x / e)) as [number, number, number];
@@ -80,16 +85,21 @@ export class VtTree {
     const wrong = !whole(d.rootLevel, 1 - VT_LEVEL_BIAS, VT_LEVEL_MAX) ? `root level is ${d.rootLevel}`
       : !whole(d.maxLevel, 1 - VT_LEVEL_BIAS, VT_LEVEL_MAX) ? `finest level is ${d.maxLevel}`
       : ![0, 1, 2].every(i => d.aabbLo[i]! < d.aabbHi[i]! && whole(lo[i]!, -I, I) && whole(hi[i]!, -I, I)) ? `box is ${d.aabbLo.join(', ')} to ${d.aabbHi.join(', ')}`
-      : this.count + dims[0] * dims[1] * dims[2] > this.room ? `root grid is ${dims.join(' by ')} from node ${this.count}` : '';
-    if (wrong) throw new RangeError(`vt: galaxy ${number} refused, its ${wrong}`);
-    const first = this.take(dims[0] * dims[1] * dims[2]);
+      : '';
+    if (wrong) return failed({ kind: 'bounds', number, message: refusal(wrong) });
+    const requested = dims[0] * dims[1] * dims[2];
+    if (!this.runs.fits(requested, this.room)) {
+      this.refused++;
+      return failed({ kind: 'room', number, requested, room: this.room, message: refusal(`root grid is ${dims.join(' by ')} from node ${this.count}`) });
+    }
+    const first = this.take(requested);
     let at = first;
     for (let z = 0; z < dims[2]; z++) for (let y = 0; y < dims[1]; y++) for (let x = 0; x < dims[0]; x++) {
       this.init(at++, d.rootLevel, lo[0] + x, lo[1] + y, lo[2] + z, VT_NO_PARENT);
     }
     this.roots[number] = { first, dims, lo, level: d.rootLevel };
     this.place(number, d);
-    return number;
+    return succeeded(number);
   }
 
   place(number: number, d: VtSystemDesc): void {

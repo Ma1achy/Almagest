@@ -1,3 +1,4 @@
+import { noteFault } from '../../core/spawn';
 import { broken } from '../../core/result';
 import { roundsOf, type Round } from '../../makers/craft/round';
 import type { Place } from '../../makers/records/things';
@@ -46,13 +47,14 @@ export function systemMap(s: StarSystem, moment: Moment): SystemMap {
     const list = roundsOf(s, b);
     for (const [i, r] of list.entries()) {
       const place = onOrbit(s, b.id, b.id, r, flip, r.kind === 'space-station' ? 'station' : 'ship');
-      const { way } = place;
+      if (!place.ok) { noteFault(`No body '${place.error.about}' to go round.`); continue; }
+      const { way } = place.value;
       if (way?.way !== 'orbit') broken('Expected an orbit');
       const same = list.filter(q => q.kind === r.kind);
       const label = (r.kind === 'space-station' ? 'station' : 'ship') + (same.length > 1 ? ' ' + (same.indexOf(r) + 1) : '');
       const id = shipId(b.id, i);
       const pos = orbit(id, b.name + ' ' + label, 'ship', b.id, b.id, { a: way.a, e: way.e, inc: r.incRad, node: r.node, peri: 0, phase: r.phase }, roundOf(way, moment), way.periodS);
-      ships.push({ id, craft: r.kind, about: b.id, heightM: r.heightM, at: pos, seed: r.seed, label, round: r, place });
+      ships.push({ id, craft: r.kind, about: b.id, heightM: r.heightM, at: pos, seed: r.seed, label, round: r, place: place.value });
     }
   }
   for (const p of s.pairs) for (const [k, m] of p.members.entries()) {

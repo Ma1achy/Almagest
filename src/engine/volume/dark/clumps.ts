@@ -1,7 +1,8 @@
+import { succeeded, type Result } from '../../../core/result';
 import { body, bodyReach, CLUMP_COLUMN, coreAndSkirt, drawnShare, fitTerms, massOf, enclosedOf, type DarkBody, type GalaxyHalo, type Term, type Vec3 } from '../../../makers/galaxy/physics/dark-matter';
 import { G, H0 } from '../../../core/math/dynamics-units';
 import { hashCellKey, vtRootLevel } from '../../../universe/web/lattice';
-import type { VtTree } from '../tree/index';
+import type { RootFault, VtTree } from '../tree/index';
 import { random } from '../../../core/random/scene';
 
 export interface Clump { at: Vec3; mass: number; rs: number; cut: number; band: number; node: number }
@@ -66,21 +67,26 @@ export interface Swarm {
 }
 
 const drawnIn = new WeakMap<VtTree, Map<string, Swarm>>();
-export function drawClumps(tree: VtTree, host: GalaxyHalo, outer: DarkBody, kpcPerUnit: number, seed: number): Swarm {
+export function drawClumps(tree: VtTree, host: GalaxyHalo, outer: DarkBody, kpcPerUnit: number, seed: number): Result<Swarm, RootFault> {
   let all = drawnIn.get(tree);
   if (!all) drawnIn.set(tree, all = new Map());
   const key = [seed, host.shape.m200, host.shape.c200, kpcPerUnit, ...outer.centre].join();
   let swarm = all.get(key);
-  if (!swarm) all.set(key, swarm = draw(tree, host, outer, kpcPerUnit, seed));
-  return { ...swarm, bandMass: swarm.bandMass.slice() };
+  if (!swarm) {
+    const made = draw(tree, host, outer, kpcPerUnit, seed);
+    if (!made.ok) return made;
+    all.set(key, swarm = made.value);
+  }
+  return succeeded({ ...swarm, bandMass: swarm.bandMass.slice() });
 }
 
-function draw(tree: VtTree, host: GalaxyHalo, outer: DarkBody, kpcPerUnit: number, seed: number): Swarm {
+function draw(tree: VtTree, host: GalaxyHalo, outer: DarkBody, kpcPerUnit: number, seed: number): Result<Swarm, RootFault> {
   const { m200, r200 } = host.shape, reach = REACH_R200*r200, half = reach/kpcPerUnit;
   const rootLevel = vtRootLevel(half), c = outer.centre.map(x => x/kpcPerUnit) as Vec3;
   const system = tree.addSystem({ rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], scale: 1, translation: [0, 0, 0],
     aabbLo: c.map(x => x-half) as Vec3, aabbHi: c.map(x => x+half) as Vec3, rootLevel, maxLevel: rootLevel+BANDS.length-1,
     kpcPerUnit, tableRow: 0, eyeRow: 0, key: [seed>>>0, 0, 0, 1] });
+  if (!system.ok) return system;
   const radius = (p: Vec3) => {
     const q = p.map((x, i) => x-outer.centre[i]!), A = outer.map;
     return Math.hypot(A[0]!*q[0]!+A[1]!*q[1]!+A[2]!*q[2]!, A[3]!*q[0]!+A[4]!*q[1]!+A[5]!*q[2]!, A[6]!*q[0]!+A[7]!*q[1]!+A[8]!*q[2]!);
@@ -93,7 +99,7 @@ function draw(tree: VtTree, host: GalaxyHalo, outer: DarkBody, kpcPerUnit: numbe
     kept += v*survival(r, r200);
   }
   const clumps: Clump[] = [], bandMass = BANDS.map(() => 0);
-  const { first, dims } = tree.roots[system]!;
+  const { first, dims } = tree.roots[system.value]!;
   let nodes = Array.from({ length: dims[0]*dims[1]*dims[2] }, (_, i) => first+i);
   BANDS.forEach((low, band) => {
     const high = band ? BANDS[band-1]! : .1*M50*m200;
@@ -130,7 +136,7 @@ function draw(tree: VtTree, host: GalaxyHalo, outer: DarkBody, kpcPerUnit: numbe
   for (const q of clumps) bandMass[q.band]! += shownMass(q);
   const scales = outer.terms.map(t => t.s), raw = fitTerms(r => Math.max(1e-6, density(r)), scales.length > 3 ? scales : [.1, .3, 1, 2].map(x => x*r200), .15*r200, reach*.98, 60, 1e-4);
   const m = massOf(raw);
-  return { clumps, bandMass, mean: raw.map(t => ({ s: t.s, w: t.w/m })) };
+  return succeeded({ clumps, bandMass, mean: raw.map(t => ({ s: t.s, w: t.w/m })) });
 }
 
 export const clumpBody = (q: Pick<Clump, 'at' | 'mass' | 'rs' | 'cut'>, few = false): DarkBody =>

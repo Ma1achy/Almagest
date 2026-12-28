@@ -3,7 +3,7 @@ import { madeCell } from '../../engine/things/made-land';
 import { item, laidKind } from '../../engine/things/laid-kind';
 import type { Copy } from '../../makers/craft/laid/shapes';
 import { alienLaid, alienMaker, decksOf, hazeOf, lampsIn, lifeMist, mistOf } from '../../makers/alien/maker';
-import { alienScene } from '../../makers/alien/places';
+import { placedScene } from '../../makers/alien/places/placement';
 import { isFlat } from '../../makers/alien/life/stems';
 import type { Vector3 } from '../../makers/craft/laid/scene';
 import { drop } from '../../makers/alien/wild-worlds/land.ts';
@@ -15,7 +15,9 @@ export const alienThings = laidKind('alien-things', alienMaker, {
   *items(ctx, cell) {
     const made = ctx.body && madeCell(ctx.body, cell), view = ctx.body?.land?.place?.alien;
     if (!made || !view || !made.uv(made.there(0, 0, 0))) return;
-    const there = alienScene(view), { scene, view: old } = there, { eye } = old, R = ctx.body!.radiusM;
+    const there = placedScene(view);
+    if (!there) return;
+    const { scene, view: old } = there, { eye } = old, R = ctx.body!.radiusM;
     const lower = (x: number, y: number) => isFlat(view.id) ? 0 : drop(x - eye[0], y - eye[1], R);
     const own = (x: number, y: number, z: number) => made.own(made.there(x, y, z + lower(x, y))) as unknown as Vector3;
     let n = 0, lamps = lampsIn(there).map(l => ({ ...l, p: own(...l.p) })), mists = [...scene.fog.map(mistOf), ...hazeOf(old), ...decksOf(old, there.radiusM), ...lifeMist(view)].map((m): Mist => ({ ...m, at: own(...m.at) }));

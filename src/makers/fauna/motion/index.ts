@@ -1,4 +1,5 @@
 // source: cloud/motion (core/)
+import { madeRecord } from '../../../core/maker-request';
 import { wasmCore } from '../../../core/wasm';
 export type Vector3 = [number, number, number];
 /** Metres and kilograms; x forward, y left, z up. `hip` from the middle of the trunk, `joints` from the hip, last one the sole. */
@@ -10,7 +11,7 @@ export interface Frame { trunk: Vector3; axes: [Vector3, Vector3, Vector3]; arch
 export interface Member { p: Vector3; v: Vector3; phase: number; kick: number; alarm: number }
 type Raw = Record<string, (...a: number[]) => number> & { memory: WebAssembly.Memory };
 let under: (x: number, y: number) => number = () => 0;
-const core = wasmCore<Raw>('motion', () => new URL('./core.wasm', import.meta.url), '68dd031aec4f', { env: { land: (x: number, y: number) => under(x, y) } });
+const core = wasmCore<Raw>('motion', () => new URL('./core.wasm', import.meta.url), '7537ef3bae68', { env: { land: (x: number, y: number) => under(x, y) } });
 export const MOTION = core.version;
 export function motion(land: (x: number, y: number) => number) {
   const x = new Proxy({} as Raw, { get: (_, name: string) => core.ask(c => name === 'memory' ? c.memory : (...a: number[]) => { under = land; return core.ask(k => k[name]!(...a)); }) });
@@ -19,12 +20,13 @@ export function motion(land: (x: number, y: number) => number) {
   const v3 = (): Vector3 => { const a = io(); return [a[0]!, a[1]!, a[2]!]; };
   return {
     walker(b: Build, o: { seed?: number; g?: number; x?: number; y?: number; yaw?: number } = {}) {
-      const list = (a: Vector3[]): number[] => [a.length, ...a.flat()]; put([b.mass, b.half, b.belly, b.wide, b.com ?? 0, b.flex ?? 0.25, b.sideBend ?? 0.12, b.slide ?? 0.05, b.gallops ? 1 : 0, ...b.neckRoot, ...list(b.neck), b.head, b.face, ...b.tailRoot, ...list(b.tail), ...(b.tailStiff ?? [3, 1]), b.fleshHz ?? 3, b.legs.length, ...b.legs.flatMap(l => [l.side, l.pair, ...l.hip, ...list(l.joints)]), b.order?.length ?? 0, ...(b.order ?? [])]);
-      const k = x.walker_new!(o.seed ?? 1, o.g ?? 9.81, o.x ?? 0, o.y ?? 0, o.yaw ?? 0);
+      const list = (a: Vector3[]): number[] => [a.length, ...a.flat()]; const record = [b.mass, b.half, b.belly, b.wide, b.com ?? 0, b.flex ?? 0.25, b.sideBend ?? 0.12, b.slide ?? 0.05, b.gallops ? 1 : 0, ...b.neckRoot, ...list(b.neck), b.head, b.face, ...b.tailRoot, ...list(b.tail), ...(b.tailStiff ?? [3, 1]), b.fleshHz ?? 3, b.legs.length, ...b.legs.flatMap(l => [l.side, l.pair, ...l.hip, ...list(l.joints)]), b.order?.length ?? 0, ...(b.order ?? [])];
+      put(record);
+      const k = madeRecord(x.walker_new!(o.seed ?? 1, o.g ?? 9.81, o.x ?? 0, o.y ?? 0, o.yaw ?? 0, record.length), 'walker new');
       return {
-        run(t: number, q: Order = {}): void { x.walker_run!(k, t, q.speed ?? 0, q.yaw ?? o.yaw ?? 0, q.hurry ?? 0, q.graze ?? 0, q.lie ? 1 : 0, q.alert ?? 0); },
-        frame(t: number): Frame { x.walker_frame!(k, t); const { f, v, m, vs } = reader(); const trunk = v(), axes = m(), arch = f(), bend = f(), half = f(), breath = f(), lid = f(), ears: [number, number] = [f(), f()], short = f(), soft = v(), head = v(), face = m(), neck = vs(), tail = vs(), n = f(); return { trunk, axes, arch, bend, half, breath, lid, ears, short, soft, head, face, neck, tail, legs: Array.from({ length: n }, () => ({ down: f() > 0.5, load: f(), heel: f(), air: f(), foot: v(), joints: vs() })) }; },
-        free(): void { x.walker_free!(k); } };
+        run(t: number, q: Order = {}): void { madeRecord(x.walker_run!(k, t, q.speed ?? 0, q.yaw ?? o.yaw ?? 0, q.hurry ?? 0, q.graze ?? 0, q.lie ? 1 : 0, q.alert ?? 0), 'walker run'); },
+        frame(t: number): Frame { madeRecord(x.walker_frame!(k, t), 'walker frame'); const { f, v, m, vs } = reader(); const trunk = v(), axes = m(), arch = f(), bend = f(), half = f(), breath = f(), lid = f(), ears: [number, number] = [f(), f()], short = f(), soft = v(), head = v(), face = m(), neck = vs(), tail = vs(), n = f(); return { trunk, axes, arch, bend, half, breath, lid, ears, short, soft, head, face, neck, tail, legs: Array.from({ length: n }, () => ({ down: f() > 0.5, load: f(), heel: f(), air: f(), foot: v(), joints: vs() })) }; },
+        free(): void { madeRecord(x.walker_free!(k), 'walker free'); } };
     },
     /** speed at 10 m, m/s; rough: 0.12 sea, 0.2 grass, 0.35 among trees; tall: height of what stands there, m. */
     wind(o: { speed: number; yaw?: number; rough?: number; tall?: number; seed?: number }) { const k = x.wind_new!(o.speed, o.yaw ?? 0, o.rough ?? 0.25, o.tall ?? 1, o.seed ?? 1); return {

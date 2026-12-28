@@ -5,7 +5,7 @@ import { longOver, reach } from '../../../makers/small-bodies/form';
 import { beltSummary, isSmallBody, ringPiecesSummary, smallBodyOf } from '../../../makers/small-bodies/population';
 import { pullForSmall, slopeAgainstPull } from '../../../makers/small-bodies/pull';
 import { gravity, shortestDay } from '../../../universe/systems/record';
-import { entries, log, share } from '../../field.ts';
+import { entries, log, share, withScience } from '../../field.ts';
 import type { FieldSite } from '../site';
 
 const body = entries('planet', 'body', 'one small body', 'one form record', 'smallBodyOf → form and stuff');
@@ -32,7 +32,7 @@ const slopeOfSite = (s: FieldSite) => {
 
 const band = (s: FieldSite) => s.system()!.belts.find(b => b.id === s.address.belt);
 
-export const smallBodyFields = [
+export const smallBodyFields = withScience([
   body('generation', 'smallSort', 'Small-body shape class', 'kind', s => smallOf(s)?.form.sort, ['planet.radius', 'planet.day']),
   body('chemistry', 'smallStuff', 'Small-body mineral class', 'class', s => smallOf(s)?.stuff, ['planet.mean']),
   body('physics', 'elongation', 'Length over least width', 'ratio', s => {
@@ -91,4 +91,4 @@ export const smallBodyFields = [
     const found = s.body()?.ring && ringPiecesSummary(s.body()!);
     return found && found.ok ? found.value.count : null;
   }, ['planet.depth'], log),
-];
+], { geology: 'smallSort blocks reach pullTilt pullSlope' });

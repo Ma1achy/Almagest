@@ -1,10 +1,11 @@
+import { failed, succeeded, type Result } from '../../core/result';
 import { type CameraState, mat3ToQuat } from '../../core/camera/state';
 import { PC_PER_KM, childFrame, convert, convertVector } from '../../core/camera/frames';
 import { inFrame, standing } from '../../core/camera/stand';
 import { CAST_PLACES as AGES } from '../../makers/flora/forest/elsewhere';
 import { PLACES_THEN, sky } from '../../makers/flora/growth/clock';
 import type { LivingId } from '../../makers/flora/sites/all';
-import { keptOf, spotOf } from '../../makers/ground/kept';
+import { recordedPlace, spotOf } from '../../makers/ground/kept';
 import { type Fell, warmth } from '../../core/matter/ejecta';
 import { direction } from '../../core/math/cube';
 import type { Vector3 } from '../../core/light/sunlight';
@@ -43,8 +44,8 @@ function earth(ma: number, haze: number, name: string, o?: { gravity?: number; w
 }
 const sunAt = (from: Vector3, d: Vector3, ma: number): Sphere => ({ id: 'sun', position: from.map((x, i) => x + d[i]! * AU_M) as Vector3, radiusM: SUN_RADIUS_M, temperatureK: 5772 * sky(ma).sun ** 0.25 });
 const starAt = (from: Vector3, d: Vector3, K: number): Sphere => { const far = AU_M * (K / 5772) ** 2; return { id: 'sun', position: from.map((x, i) => x + d[i]! * far) as Vector3, radiusM: SUN_RADIUS_M, temperatureK: K }; };
-export function ageWorld(c: AgeCast): BodyScene {
-  const SITE = siteOf(c), ma = whenOf(c), haze = Number(AGES[c]!().view?.haze ?? 0.3), other = elseOf(c), { scene, world, at } = earth(ma, haze, c, other); if (!world.land) throw new Error('This world has no land'); const RADIUS_M = world.radiusM;
+export function ageWorld(c: AgeCast): Result<BodyScene, { kind: 'land'; cast: AgeCast }> {
+  const SITE = siteOf(c), ma = whenOf(c), haze = Number(AGES[c]!().view?.haze ?? 0.3), other = elseOf(c), { scene, world, at } = earth(ma, haze, c, other); if (!world.land) return failed({ kind: 'land', cast: c }); const RADIUS_M = world.radiusM;
   world.land = { ...world.land, close: true, place: { maker: `l-${c}` as LivingId, ...SITE } }; if (FELL[c]) world.thrown = FELL[c];
   const ground = systemFrames(scene).solid[0]!.ground, up = direction(...SITE.at), turn = standing(up, SITE.heading), [az, el] = sunOf(c).map(v => v * Math.PI / 180) as [number, number];
   const foot = unit(convertVector([...up] as Vector3, ground, scene.frame)), way = unit(convertVector(inFrame(turn, [Math.cos(az) * Math.cos(el), Math.sin(az) * Math.cos(el), Math.sin(el)]) as Vector3, ground, scene.frame));
@@ -53,10 +54,10 @@ export function ageWorld(c: AgeCast): BodyScene {
     const T = warmth(f.seconds)[0], a = f.at.azimuthDeg * Math.PI / 180, e = 8 * Math.PI / 180, d = unit(convertVector(inFrame(turn, [Math.cos(a) * Math.cos(e), Math.sin(a) * Math.cos(e), Math.sin(e)]) as Vector3, ground, scene.frame)), sin = SUN_RADIUS_M / AU_M * Math.sqrt(0.095 * radiance(5772, 0.61) / radiance(T, 0.61));
     scene.spheres.splice(1, 0, { id: 'plume light', position: eye.map((x, i) => x + d[i]! * 1e9) as Vector3, radiusM: 1e9 * sin, temperatureK: T });
   }
-  return scene;
+  return succeeded(scene);
 }
 export function ageCamera(scene: BodyScene, c: AgeCast, kpcPerUnit = MILKY_WAY_KPC_PER_UNIT): Partial<CameraState> {
-  const SITE = siteOf(c), seen = keptOf(`l-${c}` as LivingId), known = systemFrames(scene), frames = flightFrames(kpcPerUnit, known), g = known.solid.find(s => s.ground.id.endsWith('/world/ground'))!, ball = scene.spheres.find(s => s.id === 'world')!, up = direction(...SITE.at), turn = standing(up, SITE.heading);
+  const SITE = siteOf(c), seen = recordedPlace(`l-${c}` as LivingId), known = systemFrames(scene), frames = flightFrames(kpcPerUnit, known), g = known.solid.find(s => s.ground.id.endsWith('/world/ground'))!, ball = scene.spheres.find(s => s.id === 'world')!, up = direction(...SITE.at), turn = standing(up, SITE.heading);
   const foot = ball.radiusM + (SITE.level ?? 0), put = (v: readonly number[]): Vector3 => inFrame(turn, v as Vector3).map((x, i) => x + up[i]! * foot) as Vector3, eye = put(seen.eye);
   return { ...facing(eye, put(seen.look), [...up] as Vector3, g.ground, frames), fovYDeg: 360 / Math.PI * Math.atan(Math.tan(seen.fov * Math.PI / 360) * 9 / 16) };
 }

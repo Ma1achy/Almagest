@@ -1,8 +1,9 @@
+import { succeeded, type Result } from '../../core/result';
 import { lightFor, absolutePitchOffset, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
 import { ALL_SCENARIOS, ORIGIN_SCENARIOS, type GalaxyScenarioSpec } from './presets';
 import { drawnParams } from './catalogue/census-drawn';
 import type { Galaxy } from '../../universe/census/galaxy';
-import { showcase, trueDraw, type Wish } from '../../universe/census/population';
+import { showcase, trueDraw, type Wish, type DrawFault } from '../../universe/census/population';
 import { MERGER_DEFAULT_MTIME } from './sim/merger/sim';
 import type { MergerGalaxyType, ProceduralGalaxyParams } from './types';
 import type { ObsState } from './obs';
@@ -57,20 +58,22 @@ export const USE_CENSUS = new URLSearchParams(globalThis.location?.search).get('
 const NEAREST: Record<Galaxy['kind'], string> = {
   spiral: 'spiral', 'barred spiral': 'barred', lenticular: 'quenched_s0', elliptical: 'elliptical', irregular: 'dwarf_irr', clumpy: 'clumpy_vdi', compact: 'clumpy_vdi', merger: 'antennae_merger', disc: 'spiral',
 };
-export function censusGalaxy(r: () => number, mode: 'showcase' | 'true' = 'showcase', wish: Wish = {}): SurpriseGalaxyResult & { galaxy: Galaxy } {
-  const g = (mode === 'true' ? trueDraw : showcase)(Math.floor(r() * 4294967296), wish);
+export function censusGalaxy(r: () => number, mode: 'showcase' | 'true' = 'showcase', wish: Wish = {}): Result<SurpriseGalaxyResult & { galaxy: Galaxy }, DrawFault> {
+  const draw = (mode === 'true' ? trueDraw : showcase)(Math.floor(r() * 4294967296), wish);
+  if (!draw.ok) return draw;
+  const g = draw.value;
   const baseScenario = ALL_SCENARIOS.find(s => s.id === NEAREST[g.kind]) ?? ALL_SCENARIOS[0]!;
-  return {
+  return succeeded({
     galaxy: g, baseScenario, params: drawnParams(g), obsPatch: { artefactMode: 'none' },
     camera: { inclDeg: Math.acos(r()) * 180 / Math.PI, azDeg: Math.round((r() - 0.5) * 180), paDeg: Math.round((r() - 0.5) * 180), zoom: 0.9 },
-  };
+  });
 }
 
 // source: Ma1achy/Rosse src/ui/surprise.ts
 export function generateSurpriseGalaxy(
-  r: () => number = Math.random,
+  r: () => number,
   census = USE_CENSUS,
-): SurpriseGalaxyResult {
+): Result<SurpriseGalaxyResult, DrawFault> {
   if (census) return censusGalaxy(r);
   const pool = (ORIGIN_SCENARIOS.length > 0 ? ALL_SCENARIOS : ALL_SCENARIOS).filter(
     (s) => s.params.subjectMode !== 'artefact' && !s.camera.pose && s.obsPatch?.distanceMpc === undefined,
@@ -165,10 +168,10 @@ export function generateSurpriseGalaxy(
   }
 
   if (USE_GALAXY_POTENTIAL && p.arms > 0) p.pitchOffsetDeg = absolutePitchOffset(p);
-  return {
+  return succeeded({
     baseScenario: base,
     params: p,
     camera: cam,
     obsPatch,
-  };
+  });
 }

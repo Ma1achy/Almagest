@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 import { describe, expect, it } from 'vitest';
 import { ageAt, AGE_NOW, haloDensity, redshiftAt, RHO } from '../../../../src/universe/census/cosmos';
 import { probit, uniform } from '../../../../src/universe/census/chance';
@@ -120,10 +121,10 @@ describe('ages differ the right way', () => {
 
 describe('two ways to ask', () => {
   it('nature is mostly dwarfs, the showcase is not, and both keep a wish', () => {
-    const t = Array.from({ length: 24 }, (_, i) => trueDraw(i)), s = Array.from({ length: 24 }, (_, i) => showcase(i));
+    const t = Array.from({ length: 24 }, (_, i) => valueOf(trueDraw(i))), s = Array.from({ length: 24 }, (_, i) => valueOf(showcase(i)));
     expect(t.filter(g => g.stars < 1e9).length).toBeGreaterThan(12);
     expect(median(s.map(g => g.stars))).toBeGreaterThan(5 * median(t.map(g => g.stars)));
-    const g = showcase(5, { back: 10, logStars: [10, 11] });
+    const g = valueOf(showcase(5, { back: 10, logStars: [10, 11] }));
     expect(g.t).toBeCloseTo(AGE_NOW - 10, 6); expect(g.stars).toBeGreaterThan(1e10);
   }, 60000);
   it('satellites come with their hosts', () => {
@@ -144,7 +145,12 @@ describe('what the renderer draws', () => {
   });
   it('is off until asked for', () => {
     const rng = () => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; };
-    expect(generateSurpriseGalaxy(rng())).toEqual(generateSurpriseGalaxy(rng(), false));
-    expect(generateSurpriseGalaxy(rng(), true)).toHaveProperty('galaxy');
+    expect(valueOf(generateSurpriseGalaxy(rng()))).toEqual(valueOf(generateSurpriseGalaxy(rng(), false)));
+    expect(valueOf(generateSurpriseGalaxy(rng(), true))).toHaveProperty('galaxy');
   }, 30000);
+});
+
+it('gives the seed and the wish that the census could not meet', () => {
+  const wish = { kinds: [] };
+  expect(showcase(17, wish)).toMatchObject({ ok: false, error: { kind: 'no-galaxy', seed: 17, wish } });
 });

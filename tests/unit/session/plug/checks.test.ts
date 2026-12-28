@@ -18,10 +18,10 @@ import { plugs } from '../../../../src/session/plug/cards';
 import type { Plug } from '../../../../src/session/plug/contract';
 import { facesFor } from '../../../../src/session/plug/faces';
 import { withPlugged } from '../../../../src/session/plug/fields';
-import { pluggedJobs } from '../../../../src/session/plug/jobs';
+import { pluggedJobs, pluggedNews } from '../../../../src/session/plug/jobs';
 import { causesIn, isOn, listPlugs, plugFaults, valueOf } from '../../../../src/session/plug/register';
 import { openPlugs } from '../../../../src/session/plug/worlds';
-import { verbs } from '../../../../src/ui/verbs.mjs';
+import { notOnBare, verbs } from '../../../../src/ui/verbs.mjs';
 import { commonIn, NONE, sameLaws, setCommon, type Settings } from '../../../../src/universe/common';
 
 declare module '../../../../src/universe/address/faces' {
@@ -42,7 +42,10 @@ it('holds sound plugs, each verb and field once', () => {
   expect(names.length).toBe(new Set(names).size);
   for (const card of plugs.flatMap(p => p.verbs ?? [])) {
     const verb = verbs.find(v => v.name === card.name)!;
-    expect(verb.bareExample).toBe(card.example);
+    if (card.notOnBare) {
+      expect(verb.bare).toBe(false);
+      expect(notOnBare[card.name]).toBe(card.notOnBare);
+    } else expect(verb.bareExample).toBe(card.example);
     expect(verb.actions).toEqual(card.actions && Object.keys(card.actions));
     for (const option of [...card.options ?? [], ...Object.keys(card.flags ?? {})]) expect(verb.options[option], option).toBeTruthy();
   }
@@ -79,6 +82,15 @@ it('names each unsound plug', () => {
   expect(say(base('Bad id'))).toContain('small letters');
   expect(say(base('a', { onlyWith: 'rarity' }))).toContain('no setting');
   expect(say(base('a', { causes: { heat: { name: 'Heat', unit: 'K', usual: 9, least: 0, most: 1, step: .1 } } }))).toContain('range of heat');
+  expect(say(base('a', { laws: { heat: { order: 0, name: 'Heat', unit: 'K', usual: 9, least: 0, most: 1, step: .1, none: () => null } } }))).toContain('range of heat');
+  expect(plugFaults([
+    base('a', { laws: { heat: { order: 0, name: 'Heat', unit: 'K', usual: 1, least: 0, most: 2, step: .1, none: () => null } } }),
+    base('b', { laws: { heat: { order: 1, name: 'Heat', unit: 'K', usual: 1, least: 0, most: 2, step: .1, none: () => null } } }),
+  ])).toEqual(['Two systems have the law heat']);
+  expect(plugFaults([
+    base('a', { views: [{ order: 0, id: 'dup', label: 'A', sentence: 'A' }] }),
+    base('b', { views: [{ order: 1, id: 'dup', label: 'B', sentence: 'B' }] }),
+  ])).toEqual(['Two systems have the view dup']);
   expect(plugFaults([base('a'), base('a')])).toEqual(['Two systems have the id a']);
 });
 
@@ -164,6 +176,24 @@ it('loads the jobs of a system with its first call', async () => {
   const shaky = pluggedJobs([base('wind', { jobs: async () => { if (loads++ < 2) throw Error('line cut'); return []; } })]);
   expect(await shaky('wind')).toEqual({ ok: false, error: { kind: 'not-loaded', system: 'wind', why: 'Error: line cut' } });
   expect(await shaky('wind')).toMatchObject({ ok: true });
+  const groups: string[] = [], seen: unknown[] = [];
+  const split = base('planet', { jobs: {
+    eager: ['fast'], topics: ['map'],
+    open: async group => { groups.push(group ?? 'none'); return [{ id: 'planet', jobs: { [group === 'eager' ? 'fast' : 'slow']: { estimateMs: 1, run: () => ({ g: group }) } } }]; },
+    news: (_topic, value) => { seen.push(value); },
+  } });
+  const fallback = base('other', { jobs: { fallback: true, open: async () => [{ id: 'tree', jobs: { make: { estimateMs: 1, run: () => ({ ok: 1 }) } } }] } });
+  const jobsSplit = pluggedJobs([split, fallback]);
+  const fast = await jobsSplit('planet', 'fast')!;
+  expect(fast.ok && (await fast.value({ id: 1, source: 'planet', job: 'fast', data: null }))!.reply).toMatchObject({ made: { g: 'eager' } });
+  expect(groups).toEqual(['eager']);
+  const slow = await jobsSplit('planet', 'slow')!;
+  expect(slow.ok && (await slow.value({ id: 2, source: 'planet', job: 'slow', data: null }))!.reply).toMatchObject({ made: { g: 'rest' } });
+  expect(groups).toEqual(['eager', 'rest']);
+  const tree = await jobsSplit('tree', 'make')!;
+  expect(tree.ok && (await tree.value({ id: 3, source: 'tree', job: 'make', data: null }))!.reply).toMatchObject({ made: { ok: 1 } });
+  await pluggedNews([split, fallback])('map', { n: 3 });
+  expect(seen).toEqual([{ n: 3 }]);
 });
 
 it('puts the fields of systems in at their scale, and tells of those that clash or did not load', async () => {
@@ -172,9 +202,10 @@ it('puts the fields of systems in at their scale, and tells of those that clash 
   const { fields: all, faults } = await withPlugged(own, [
     base('one', { fields: { science: 'climate', open: async () => [field('planet.b', 'planet'), field('ground.a', 'ground')] } }),
     base('two', { fields: { open: async () => { throw Error('gone'); } } }),
+    base('first', { fields: { order: -1, open: async () => [field('planet.a', 'planet')] } }),
   ]);
-  expect(all.map(f => f.id)).toEqual(['system.a', 'planet.b', 'ground.a']);
-  expect(all[1]!.science).toBe('climate');
+  expect(all.map(f => f.id)).toEqual(['system.a', 'planet.a', 'planet.b', 'ground.a']);
+  expect(all[2]!.science).toBe('climate');
   expect(faults).toEqual(['one: there is a field ground.a already', 'The fields of two did not load: Error: gone']);
   expect(fieldList.map(f => f.id)).toEqual(fields.map(f => f.id));
 });

@@ -1,3 +1,4 @@
+import { valueOf } from '../../../names/value';
 import { beforeAll, expect, it } from 'vitest';
 import { LivingClouds } from '../../../../../src/kinds/planet/cloud/pass.gpu';
 import { cloudAir, cloudSources, COSTS } from '../../../../../src/kinds/planet/cloud/atmosphere';
@@ -14,7 +15,7 @@ const page = (n: number): PageData => ({ c: [1, 0, 0], e: [0, 1, 0], n: [0, 0, 1
 
 it('every cloud pass of a living planet has its bindings, the mixing of two states of the weather too', async () => {
   const t = new Float32Array(AIR_FLOATS); t[1] = 60; t[2] = 8; t[3] = -9;
-  const pages = [page(32), page(32)], x = await Planet.create(device(), cloudSources(), cloudAir(t, 6200, [.1, .1, .1]), pages, new Int8Array(4), 64, 40, { ...COSTS.cheap.set });
+  const pages = [page(32), page(32)], x = valueOf(await Planet.create(device(), cloudSources(), cloudAir(t, 6200, [.1, .1, .1]), pages, new Int8Array(4), 64, 40, { ...COSTS.cheap.set }));
   x.setStates(pages, [pages, pages]); x.setShare(.4);
   const ran: string[] = [], enc = { beginComputePass: ({ label }: { label: string }) => { let groups = 0; return { setPipeline: (p: unknown) => expect(p, label).toBeTruthy(), setBindGroup: () => { groups++; }, dispatchWorkgroups() {}, end: () => { expect(groups, label).toBeGreaterThan(0); ran.push(label); } }; } };
   for (const n of [1, 2]) x.frame(enc as unknown as GPUCommandEncoder, { at: [1, 0, 0], alt: 1, fwd: [0, 1, 0], up: [1, 0, 0], fov: 1 }, [1, 0, 0], n, false, false);
@@ -36,4 +37,22 @@ it('calls for another picture when its pages come after the map has changed: the
   draw({}); draw({}); expect(asked).toBe(1);
   calls = 0; done[0]!(); await new Promise(r => setTimeout(r));
   expect(calls).toBeGreaterThan(0); expect(clouds.settling).toBe(true);
+});
+
+it('names the failed cloud pass and releases the unfinished layer', async () => {
+  const t = new Float32Array(AIR_FLOATS); t[1] = 60; t[2] = 8; t[3] = -9;
+  const dev = device(), textures = dev.createTexture.bind(dev);
+  let made = 0, freed = 0;
+  dev.createTexture = d => {
+    const texture = textures(d);
+    made++;
+    texture.destroy = () => { freed++; };
+    return texture;
+  };
+  const cause = Error('invalid shader');
+  dev.createComputePipelineAsync = async () => { throw cause; };
+  const result = await Planet.create(dev, cloudSources(), cloudAir(t, 6200, [.1, .1, .1]), [page(32)], new Int8Array(4), 64, 40, { ...COSTS.cheap.set });
+  expect(result).toMatchObject({ ok: false, error: { kind: 'pipeline', label: 'cloud-light', cause } });
+  expect(made).toBeGreaterThan(0);
+  expect(freed).toBe(made);
 });

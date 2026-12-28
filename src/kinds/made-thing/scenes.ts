@@ -1,5 +1,5 @@
 import type { KindScene } from '../../engine/things/scene';
-import { madeScene } from './presets';
+import { madeScenes } from './presets';
 import type { MadeThing, Spot } from '../../makers/made/things';
 
-export const scenes: readonly KindScene<MadeThing, Spot>[] = [madeScene('coast'), madeScene('entry')];
+export const scenes: readonly KindScene<MadeThing, Spot>[] = madeScenes(['coast', 'entry']);

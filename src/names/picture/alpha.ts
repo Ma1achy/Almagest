@@ -2,10 +2,10 @@ import { chance, crc } from './bits';
 import type { Pattern } from './read/mark';
 import { ROOM } from './tile';
 
-const SIDE = 64, CELLS = 32, BLOCK = CELLS * CELLS / 8, BODY = BLOCK - 10;
+const BLOCK_SIDE_PX = 64, CELLS = 32, BLOCK = CELLS * CELLS / 8, BODY = BLOCK - 10;
 // source: the block count in byte 5 of the header.
 export const fitsAlpha = (w: number, h: number, bytes: number) =>
-  bytes <= BODY * Math.min(255, Math.floor(w / SIDE) * Math.floor(h / SIDE));
+  bytes <= BODY * Math.min(255, Math.floor(w / BLOCK_SIDE_PX) * Math.floor(h / BLOCK_SIDE_PX));
 const HEAD = [0xd3, 0x5a, 0x96, 0x2b], START = 0x416c7068n;
 const mixer = (() => { const c = chance(0xa1fa); return Uint8Array.from({ length: BLOCK }, (_, i) => i < 4 ? 0 : c() >>> 24); })();
 
@@ -13,17 +13,17 @@ export function markAlpha(px: Uint8ClampedArray, w: number, h: number, t: Patter
   for (let i = 3; i < px.length; i += 4) if (px[i] !== 255) return false;
   const total = whole ? Math.ceil(whole.length / BODY) : 0;
   if (whole && !fitsAlpha(w, h, whole.length)) return false;
-  const step = Math.min(Math.floor(w / SIDE), Math.max(Math.ceil(total / Math.floor(h / SIDE)), Math.ceil(Math.sqrt(total))));
+  const step = Math.min(Math.floor(w / BLOCK_SIDE_PX), Math.max(Math.ceil(total / Math.floor(h / BLOCK_SIDE_PX)), Math.ceil(Math.sqrt(total))));
   const blocks = Array.from({ length: total }, (_, n) => {
     const b = new Uint8Array(BLOCK); b.set(HEAD); b[4] = n; b[5] = total; b.set(whole!.subarray(n * BODY, n * BODY + BODY), 6);
     const c = crc(b.subarray(0, BLOCK - 4), 32, START); for (let i = 0; i < 4; i++) b[BLOCK - 4 + i] = Number(c >> BigInt(8 * (3 - i)) & 255n);
     return b.map((v, i) => v ^ mixer[i]!);
   });
   for (let y = 0; y < h; y++) {
-    const o = t.at[y]! * t.side, by = y / SIDE | 0, cy = (y % SIDE) >> 1;
+    const o = t.at[y]! * t.side, by = y / BLOCK_SIDE_PX | 0, cy = (y % BLOCK_SIDE_PX) >> 1;
     for (let x = 0, i = y * w * 4 + 3; x < w; x++, i += 4) {
       let on = t.data[o + t.at[x]!]! > 0;
-      if (total && x & y & 1) { const n = ((x / SIDE | 0) + by * step) % total, c = cy * CELLS + ((x % SIDE) >> 1); on = (blocks[n]![c >> 3]! >> (7 - (c & 7)) & 1) === 1; }
+      if (total && x & y & 1) { const n = ((x / BLOCK_SIDE_PX | 0) + by * step) % total, c = cy * CELLS + ((x % BLOCK_SIDE_PX) >> 1); on = (blocks[n]![c >> 3]! >> (7 - (c & 7)) & 1) === 1; }
       if (!on) px[i] = 254;
     }
   }
@@ -40,10 +40,10 @@ export function readAlpha(px: Uint8ClampedArray | Uint8Array, w: number, h: numb
       return px[(y * w + x) * 4 + 3] === 255 ? 1 : 0;
     };
     const head = (a: number, b: number) => { for (let i = 0; i < 32; i++) if (bit(a + 1 + 2 * i, b + 1) !== (HEAD[i >> 3]! >> (7 - (i & 7)) & 1)) return false; return true; };
-    for (let oy = 0; oy < SIDE; oy++) for (let ox = 0; ox < SIDE; ox++) {
-      if (ox + SIDE > W || oy + SIDE > H || !head(ox, oy)) continue;
+    for (let oy = 0; oy < BLOCK_SIDE_PX; oy++) for (let ox = 0; ox < BLOCK_SIDE_PX; ox++) {
+      if (ox + BLOCK_SIDE_PX > W || oy + BLOCK_SIDE_PX > H || !head(ox, oy)) continue;
       const parts: (Uint8Array | undefined)[] = []; let total = 0, have = 0;
-      for (let b = oy; b + SIDE <= H; b += SIDE) for (let a = ox; a + SIDE <= W; a += SIDE) {
+      for (let b = oy; b + BLOCK_SIDE_PX <= H; b += BLOCK_SIDE_PX) for (let a = ox; a + BLOCK_SIDE_PX <= W; a += BLOCK_SIDE_PX) {
         if (!head(a, b)) continue;
         const d = new Uint8Array(BLOCK);
         for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) if (bit(a + 1 + 2 * i, b + 1 + 2 * j)) { const c = j * CELLS + i; d[c >> 3]! |= 128 >> (c & 7); }

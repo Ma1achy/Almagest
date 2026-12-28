@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 import { describe, expect, it } from 'vitest';
 import { NU_MAX, NU_MIN, nuOfEv, nuOfUm, planck, umOfNu } from '../../../../src/core/light/spectrum-domain';
 import {
@@ -843,7 +844,7 @@ describe('level consistency, BASE.md clock/order determinism, feeds, bridge and 
     const fakeSite = {
       time: 0n,
       point: { altitudeM: 0 },
-      record: () => sky.recordNow(at, eta),
+      record: () => valueOf(sky.recordNow(at, eta)),
       sun: () => ({ id: 'a', seed: 1, mass: SUN_KG, radius: SUN_M, temperature: SUN_K, day: 25 * 86400 }),
       system: () => ({ spec: { seed: 1, age: 4.6, metals: 0 } }),
       body: () => ({ id: 'p1', seed: 2, make: 'sea', mass: EARTH_KG, radius: EARTH_M, warmth: 288, air: 101325, day: 86400, tide: 0, orbit: { a: AU } }),

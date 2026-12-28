@@ -13,7 +13,8 @@ import { spotLight, type StarLook } from '../../makers/field/star/look';
 import { type Sphere } from '../../engine/worlds/scene';
 
 export { boil, boilS, granule, POLES, slack, spotsAt, spotsSeen, spotted } from '../../makers/field/star/spots';
-export const FLARES = 4, STARS = 2, HEATS = 32;
+export const starLayout = { FLARES: 4, STARS: 2, HEATS: 32 } as const;
+export const { FLARES, STARS, HEATS } = starLayout;
 const TAU = 2 * Math.PI;
 
 export interface Flare { at: Vector3; along: Vector3; size: number; share: number }
@@ -92,6 +93,6 @@ export function starRows(s: Sphere, look: StarLook, row: number, view: (v: reado
 
 export const starPart: TracePart = { id: 'star', module: starWgsl, at: {
   begin: 'star_lane = (id.y % 8u) * 8u + id.x % 8u;',
-  leaving: 'if (b.star > 0.5) { let k = star_of(b.id); if (k < STARS) { return star_light(b, k, normal, mu); } }',
-  over: 'if (b.star > 0.5 && r_px > STAR_PX) { let k = star_of(b.id); if (k < STARS) { light += through * star_corona(b, k, d, sin_t, cos_t); } }',
+  leaving: 'if (b.star > 0.5) { let k = star_slot(b.id); if (k < STARS) { return star_light(b, k, normal, mu); } }',
+  over: 'if (b.star > 0.5 && r_px > STAR_PX) { let k = star_slot(b.id); if (k < STARS) { light += through * star_corona(b, k, d, sin_t, cos_t); } }',
 } };

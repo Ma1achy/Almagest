@@ -10,7 +10,7 @@ import { standing, inFrame } from '../../core/camera/stand';
 import { direction } from '../../core/math/cube';
 
 interface Core extends Exports { room(n: number): number; at(): number; size(): number; level(k: number): void; veil(): void; lines(): void; globe(which: number): void }
-const core = wasmCore<Core>('aurora', () => new URL('./aurora.wasm', import.meta.url), 'f94319640675');
+const core = wasmCore<Core>('aurora', () => new URL('./aurora.wasm', import.meta.url), '3a4bf8f33055');
 
 // source: cloud/planet-aurora scenes.py (VIEWS), planet-effects shots.rs
 export const CURTAINS = {

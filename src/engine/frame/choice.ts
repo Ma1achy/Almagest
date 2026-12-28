@@ -33,7 +33,7 @@ export interface FlatItems {
 export const TURN_ROOM = 1 / 8;
 export interface EyeThen {   inS: number; camera: CameraState; frames: FlightFrames; bodies?: BodyScene | null }
 export interface GalaxyAxes { frame: Frame; params: ProceduralGalaxyParams }
-export type Inquiry = { readonly of: 'late' } | { readonly of: 'what'; readonly at?: readonly [number, number]; readonly name?: string }
+export type Inquiry = { readonly of: 'pixel'; readonly at: readonly [number, number] } | { readonly of: 'late' } | { readonly of: 'what'; readonly at?: readonly [number, number]; readonly name?: string }
   | { readonly of: 'galaxy'; readonly at?: readonly [number, number] };
 
 export interface BareRequest {
@@ -78,6 +78,7 @@ export interface BareAnswer {
   galaxies: number;
   standsFor?: number;
   web?: WebDraw;
+  catalogue?: Map<number, { level: string; address: string }>;
   patches: number;
     groundLevels?: Record<number, number>;
   things: number;

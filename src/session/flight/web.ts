@@ -1,3 +1,4 @@
+import { noteFault } from '../../core/spawn';
 import { failed, succeeded, type Result } from '../../core/result';
 import { add, dot, len, scale, sub, unit, type Vector3 } from '../../journey/orbits/vec';
 import { addressRow, keyOf, mpcOf, NOW, placeOf, type Sky } from '../../universe/catalogue/index';
@@ -46,7 +47,9 @@ function crossing(sky: Sky, clusterMpc: Vector3, shape: 'filament' | 'void') {
 function smallGroup(sky: Sky, nearMpc: Vector3) {
   const hosts = sky.search({ logHost: [12, 13], satellite: false, reach: 24 }, placeOf(nearMpc), 24);
   for (const host of hosts) {
-    const galaxy = sky.recordNow(host, NOW.etaNow);
+    const result = sky.recordNow(host, NOW.etaNow);
+    if (!result.ok) { noteFault(result.error.message, keyOf(host)); continue; }
+    const galaxy = result.value;
     if (!insideWeb(galaxy)) continue;
     const rows = sky.around(galaxy.place, virialMpc(galaxy), NOW);
     const members = Array.from({ length: rows.count }, (_, i) => addressRow(rows, i))
@@ -65,7 +68,9 @@ export function webRoute(sky: Sky): Result<Route, RouteFault> {
   // source: owner’s cluster threshold of 1e14 solar masses
   const [host] = sky.search({ logHost: [14, Infinity], satellite: false, reach: webRadiusMpc / 3 }, placeOf(webCentreMpc), 1);
   if (!host) return failed({ kind: 'cluster', message: 'A cluster is not in yet' });
-  const cluster = sky.recordNow(host, NOW.etaNow), centre = mpcOf(cluster.place);
+  const result = sky.recordNow(host, NOW.etaNow);
+  if (!result.ok) return failed({ kind: 'cluster', message: result.error.message });
+  const cluster = result.value, centre = mpcOf(cluster.place);
   const filament = crossing(sky, centre, 'filament'), voidPath = crossing(sky, centre, 'void');
   if (!filament) return failed({ kind: 'filament', message: 'filament crossing not in yet' });
   if (!voidPath) return failed({ kind: 'void', message: 'void crossing not in yet' });

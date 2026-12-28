@@ -3,7 +3,7 @@ import { attemptAsync, attempt, failed, type Result } from '../../core/result';
 import { profileMs } from '../../core/profile';
 import type { CameraState, FlightFrames } from '../../core/camera/state';
 import type { FlatFrame, Host } from '../frame/hosts';
-import { renderPipeline } from '../gpu/pipelines.gpu';
+import { compiled, type Compiled, renderPipeline } from '../gpu/pipelines.gpu';
 import { WebMarks } from '../web/marks.gpu';
 import { FlatPasses } from './passes.gpu';
 import { FlatTargets } from './targets.gpu';
@@ -20,7 +20,7 @@ export interface FlatLook {
   submitted(): void;
 }
 
-const pipelines = new WeakMap<GPUDevice, Map<GPUTextureFormat, Promise<GPURenderPipeline[]>>>();
+const pipelines = new WeakMap<GPUDevice, Map<GPUTextureFormat, Promise<Compiled<GPURenderPipeline[]>>>>();
 export function flatPipelines(device: GPUDevice, format: GPUTextureFormat) {
   let formats = pipelines.get(device);
   if (!formats) pipelines.set(device, formats = new Map());
@@ -31,13 +31,14 @@ export function flatPipelines(device: GPUDevice, format: GPUTextureFormat) {
     color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
     alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' },
   };
-  const made = Promise.all(kinds.map(([name, topology, [vertex, fragment]]) => renderPipeline(device, name, {
+  const made = compiled(kinds.map(([name, topology, [vertex, fragment]]) => renderPipeline(device, name, {
     label: name, layout: 'auto', primitive: { topology },
     vertex: { module, entryPoint: vertex, constants: { nearM: NEAR_M } },
     fragment: { module, entryPoint: fragment, targets: [{ format, blend }] },
     depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'greater-equal' },
   })));
   formats.set(format, made);
+  void made.then(result => { if (!result.ok) formats.delete(format); });
   return made;
 }
 
@@ -102,10 +103,14 @@ export class FlatHost implements Host<FlatFrame> {
     if (!opened.ok) return opened;
     const context = opened.value;
     if (!context) return failed({ kind: 'canvas', message: 'WebGPU canvas unavailable' });
-    return attemptAsync(async () => {
-      const format = navigator.gpu.getPreferredCanvasFormat();
-      return new FlatHost(device, canvas, context, format, await flatPipelines(device, format), overlay, timing);
-    }, cause => ({ kind: 'setup', message: 'Could not prepare the picture. ' + String(cause), cause } as const));
+    const setup = (cause: unknown) => ({ kind: 'setup', message: 'Could not prepare the picture. ' + String(cause), cause } as const);
+    const format = attempt(() => navigator.gpu.getPreferredCanvasFormat(), setup);
+    if (!format.ok) return format;
+    const ready = await attemptAsync(() => flatPipelines(device, format.value), setup);
+    if (!ready.ok) return ready;
+    const pipes = ready.value;
+    if (!pipes.ok) return failed({ kind: 'setup', message: pipes.error.message, cause: pipes.error.cause });
+    return attempt(() => new FlatHost(device, canvas, context, format.value, pipes.value, overlay, timing), setup);
   }
 
   private targets?: FlatTargets;

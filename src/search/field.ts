@@ -51,3 +51,14 @@ export function missing(scale: Scale, shape: Shape, family: Family, reason: stri
     state: 'not in yet', range: null, colour: 'linear', finest: '', cost: '',
   }));
 }
+
+export function withScience(list: readonly Field[], named: Partial<Record<Science, string>>, otherwise?: Science): Field[] {
+  const byKey = new Map<string, Science>();
+  for (const [science, words] of Object.entries(named)) {
+    for (const key of words.split(' ').filter(Boolean)) byKey.set(key, science as Science);
+  }
+  return list.map(field => {
+    const science = field.science ?? byKey.get(field.id.slice(field.scale.length + 1)) ?? otherwise;
+    return science ? { ...field, science } : field;
+  });
+}

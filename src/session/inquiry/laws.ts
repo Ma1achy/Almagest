@@ -9,6 +9,7 @@ export const LAWS: Readonly<Record<string, readonly Law[]>> = {
   systems: [['colour', 'src/engine/level/system.ts', system, 'const sun = sphere.albedo === undefined'], ['place and size', 'src/engine/level/system.ts', system, 'flat({ sphere']],
   ground: [['colour, place and size', 'src/session/things/ground.ts', read(() => import('../things/ground.ts?raw')), 'flat(out: FlatScene']],
   stars: [['colour, place and size', 'src/engine/star-life/level.ts', read(() => import('../../engine/star-life/level.ts?raw')), 'flat(item, _, out) {']],
+  sea: [['light, place and size', 'src/engine/web/sea.ts', read(() => import('../../engine/web/sea.ts?raw')), 'block(tile: SeaTile, octant: number, space: number)']],
   web: [['colour, place and size', 'src/engine/level/web.ts', read(() => import('../../engine/level/web.ts?raw')), 'flat(item: WebCell']],
   things: [['pin colour', 'src/session/things/index.ts', things, 'colour: levelColour('], ['place and size', 'src/session/things/index.ts', things, 'const mark = ('],
     ['grown lines', 'src/session/skeletons.ts', read(() => import('../skeletons.ts?raw')), 'private one(out']],

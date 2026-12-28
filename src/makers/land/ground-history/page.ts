@@ -1,3 +1,4 @@
+import { profileMs } from '../../../core/profile';
 import { bed, bit, BED_SAMPLE, hash, noise2D, smooth } from '../patterns/lib.ts'; import { type World } from '../history/world.ts'; import { type Cond, type Spot, conditions } from '../history/conditions.ts'; import type { Stone } from '../history/stone.ts'; import * as L from '../history/laws.ts';
 import { type Episode, bareYears, historyOf, live, wearRate } from '../history/index.ts'; import { type Pal, palette } from '../history/operators.ts'; import { GROUND_INDEX, GROUND_FIELDS, get, log2Clamped, set } from '../history/state.ts'; import { splits, SPLIT_SAMPLE } from './cells.ts';
 export const DOWN = 4;
@@ -6,7 +7,7 @@ export interface Body {   /** ground before it was worn, m */ h(x: number, y: nu
 const f32 = (n: number) => new Float32Array(n);
 export function bedAt(r: Stone, x: number, y: number, z: number, seed: number): number { const b = r.beds; if (!b) return 1; bed(z + b.dip[0] * (x * Math.cos(b.dip[1]) + y * Math.sin(b.dip[1])) + 0.12 * b.L * noise2D(x / (22 * b.L), y / (22 * b.L), seed + 20), b.L, seed + 23); return 1 - b.vary * (bit(BED_SAMPLE.id, 10) - 0.5) * 1.7; }
 export function makePage(B: Body, n: number, c: number, cx: number, cy: number): Page {
-  const N = n * n, sec: Record<string, number> = {}; let t0 = performance.now(); const tick = (k: string) => { const t = performance.now(); sec[k] = +((sec[k] ?? 0) + (t - t0) / 1000).toFixed(2); t0 = t; };
+  const N = n * n, sec: Record<string, number> = {}; let t0 = profileMs(); const tick = (k: string) => { const t = profileMs(); sec[k] = +((sec[k] ?? 0) + (t - t0) / 1000).toFixed(2); t0 = t; };
   const { world: w, stone: r, seed } = B, [wx, wy] = B.wind ?? [0.94, 0.34], x0 = cx - n / 2 * c, y0 = cy - n / 2 * c, R = new Float32Array(N), C = f32(N), J = new Float32Array(N), pal: Pal = palette(w, r, B.sandOf ?? { ...r.of });
   const Jl = r.beds ? 6.5 * r.beds.L : 5.5; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = x0 + i * c, y = y0 + j * c; const L0 = B.loose?.(x, y) ?? 0; R[j * n + i] = B.h(x, y) - L0; C[j * n + i] = L0; splits(x / Jl + 0.12 * noise2D(x / Jl / 2, y / Jl / 2, seed + 61), y / Jl + 0.12 * noise2D(x / Jl / 2 + 7, y / Jl / 2, seed + 61), 3, seed + 60); J[j * n + i] = SPLIT_SAMPLE.e * Jl; } tick('body');
   const spot = (x: number, y: number, z: number, s = 0.3): Spot => ({ z, slope: s, gx: s, gy: 0, hollow: 0, rise: 0.3, area: 60, km: 0.2, sink: 0, sand: 0, surf: 0, vent: 0, off: 0, wx, wy, ...B.local?.(x, y, z) }), mid = B.h(cx, cy), c0: Cond = conditions(w, spot(cx, cy, mid), r.rho), sand0 = B.sand?.(cx, cy) ?? 0.15, Q = wearRate(w, c0, r, 0.6, sand0), age = Math.min(B.age ?? w.age, w.age), years = bareYears(w, Q.sum, age), eps = historyOf(w, r, years, age);

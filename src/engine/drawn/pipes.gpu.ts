@@ -1,11 +1,22 @@
+import { noteFault } from '../../core/spawn';
 import { broken } from '../../core/result';
-import { computePipeline, renderPipeline } from '../gpu/pipelines.gpu';
+import { compiled, type Compiled, computePipeline, renderPipeline } from '../gpu/pipelines.gpu';
 
 type Any = GPUComputePipeline | GPURenderPipeline;
 export class Pipes<T extends Record<string, Any>> {
   private made?: T;   failed?: unknown;
-  constructor(all: { [K in keyof T]: Promise<T[K]> }) {
-    const names = Object.keys(all) as (keyof T)[]; void Promise.all(names.map(k => all[k])).then(p => { this.made = Object.fromEntries(names.map((k, i) => [k, p[i]])) as unknown as T; }, e => { this.failed = e; console.warn('Drawn modes: a shader failed.', e instanceof Error ? e.message : e); });
+  constructor(all: { [K in keyof T]: Promise<Compiled<T[K]>> }) {
+    const names = Object.keys(all) as (keyof T)[];
+    void compiled(names.map(k => all[k])).then(result => {
+      if (!result.ok) {
+        this.failed = result.error;
+        noteFault(result.error.message);
+        return;
+      }
+      const made = {} as T;
+      names.forEach((key, i) => { made[key] = result.value[i]!; });
+      this.made = made;
+    });
   }
   get ready() { return !!this.made; }
   get all(): T { if (!this.made) broken('Drawn pipelines are not made yet'); return this.made; }

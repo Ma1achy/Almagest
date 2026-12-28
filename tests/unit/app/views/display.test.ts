@@ -147,7 +147,7 @@ it('draws nothing more while no view is on, and its own passes while one is', as
   scene.mark(scene.space(frames.scene), 1, 1, 0, 0xffffffff, 2);
   host.draw(scene, camera, frames);
   expect(labels).toEqual(['Flat']);
-  const look = await RowsLook.create(device, 'bgra8unorm', host, () => {});
+  const look = valueOf(await RowsLook.create(device, 'bgra8unorm', host, () => {}));
   const plan = (what: LookPlan['what'], from: number, to: number): LookPlan => ({ what, colours: ['#000000', '#ffffff'], from, to, strength: 1, heard() {} });
   host.look = look;
   look.show([plan('tiles', 0, .5), plan('count', .5, 1)]);

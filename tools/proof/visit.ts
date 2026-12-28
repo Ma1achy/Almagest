@@ -1,4 +1,5 @@
-import assert from 'node:assert/strict';
+import * as assert from './bits';
+import { broken } from '../../src/core/result';
 import { PC_PER_KPC } from '../../src/core/camera/frames';
 import { numberOf, readNumber } from '../../src/names/number';
 import { USUAL_UNIVERSE } from '../../src/core/random/universe';
@@ -63,7 +64,7 @@ function landOnPlanet(stars: Star[], kpcPerUnit: number, reverse: boolean, page:
       };
     }
   }
-  throw new Error('No planet with ground among the listed stars');
+  broken('No planet with ground among the listed stars');
 }
 
 export function visit(sky: Sky, stop: Stop, reverse: boolean) {

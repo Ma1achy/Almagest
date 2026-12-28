@@ -1,11 +1,24 @@
+import { attemptAsync, broken, succeeded } from '../../../core/result';
+import { unreadable, type Loading } from '../../../core/held-file';
+import { noteFault } from '../../../core/spawn';
+
 type Code = typeof import('../../alien/ossar/code');
-let code: Code | undefined, coming: Promise<void> | undefined;
+let code: Code | undefined, coming: Loading | undefined;
 export const bring = (c: Code): void => { code = c; };
-export const townCode = (): Code => { if (!code) throw new Error('The makers of settlements are not here yet'); return code; };
-export function townHere(onHere: () => void = () => {}): boolean {
-  if (code) return true;
-  coming ??= import('../../alien/ossar/code').then(bring).catch((e: unknown) => { coming = undefined; throw e; });
-  coming.then(onHere, (e: unknown) => console.error(e)); return false;
+export const townCode = (): Code => code ?? broken('The makers of settlements are not here yet');
+async function load() {
+  const made = await attemptAsync(() => import('../../alien/ossar/code'), unreadable('settlements', 'program'));
+  if (!made.ok) return made;
+  bring(made.value);
+  return succeeded(undefined);
 }
-export const townSoon = async (): Promise<void> => { if (!townHere()) await coming; };
+export const townSoon = (): Loading => code ? Promise.resolve(succeeded(undefined)) : coming ??= load().finally(() => { coming = undefined; });
+export function townHere(onHere?: () => void): boolean {
+  if (code) return true;
+  void townSoon().then(result => {
+    if (result.ok) onHere?.();
+    else noteFault('Could not load the makers of settlements', result.error.message);
+  });
+  return false;
+}
 export const ofTown = (maker: string): boolean => maker.startsWith('l-ossar-');

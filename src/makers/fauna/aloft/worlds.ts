@@ -1,3 +1,4 @@
+import { broken } from '../../../core/result';
 /** The skies as records: air from air.ts, and what a camera needs to see. A new world is a new record; nothing below names a creature. Run it to print them for sky.py.
  *  Deck: substance (sky.py STUFF), base in bar, optical depth, thickness as a share of the scale height, warming on condensing (K, sets how lumpy it is), drop radius um, dye amounts. */
 export interface DeckRec { stuff: string; p: number; tau: number; h: number; warm: number; r: number; /** absorption by pigment, imaginary index at .40 .52 .69 um */ ink: [number, number, number] }
@@ -20,4 +21,4 @@ export const PIGMENTS: Record<string, number[]> = {
   chlorin: [.7, 1, .3, .07, .08, .15, .35, .95], rust: [1, .72, .46, .5, .55, .28, .1, .06], sulphur: [1, .5, .12, .03, .01, 0, 0, 0], soot: [1, .95, .92, .9, .88, .86, .85, .84], none: [0, 0, 0, 0, 0, 0, 0, 0],
 };
 export const LAMPS: Record<string, number[]> = { cyan: [.15, .55, 1, .75, .35, .12, .04, .01], green: [.02, .12, .5, 1, .8, .35, .12, .03], amber: [0, .01, .05, .2, .7, 1, .75, .35], rose: [.25, .2, .08, .05, .15, .6, 1, .8], violet: [1, .8, .35, .08, .03, .02, .05, .1] };
-export const mixInk = (o: Record<string, number>): number[] => Array.from({ length: 8 }, (_, b) => Object.entries(o).reduce((s, [k, v]) => { const p = PIGMENTS[k]; if (!p) throw Error('no pigment ' + k); return s + v * p[b]!; }, 0));
+export const mixInk = (o: Record<string, number>): number[] => Array.from({ length: 8 }, (_, b) => Object.entries(o).reduce((s, [k, v]) => { const p = PIGMENTS[k]; if (!p) broken('no pigment ' + k); return s + v * p[b]!; }, 0));

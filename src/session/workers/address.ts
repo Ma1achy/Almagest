@@ -15,8 +15,8 @@ import { catalogueAddress } from '../galaxy/scene';
 
 export interface Destination { at: string | null; seed: number; how?: Common }
 
-function atGalaxy(sky: Sky, address: Address, start: number) {
-  const root = universeFrame(), { record, params, frame } = galaxyIn(sky, root, address);
+function atGalaxy(sky: Sky, address: Address, start: number, root: ReturnType<typeof universeFrame>, galaxy: Extract<ReturnType<typeof galaxyIn>, { ok: true }>['value']) {
+  const { record, params, frame } = galaxy;
   const key = webTileOf(address, record.galaxy.halo), near = { key, rows: sky.tileRows(key) };
   const opened: Opening = { address: keyOf(address), params, frames: { scene: frame, known: [frame] }, catalogueMs: { record: profileMs() - start } };
   return { opened, sky, root, near };
@@ -38,6 +38,8 @@ export async function openAddress({ at, seed }: Destination): Promise<Result<Ret
     if (!found.ok) return found;
     address = found.value;
   }
-  return attempt(() => atGalaxy(sky, address, start),
+  const root = universeFrame(), found = galaxyIn(sky, root, address);
+  if (!found.ok) return failed({ kind: 'galaxy', address, cause: found.error, message: 'Could not open this galaxy. ' + found.error.message });
+  return attempt(() => atGalaxy(sky, address, start, root, found.value),
     cause => ({ kind: 'galaxy', address, cause, message: 'Could not open this galaxy. ' + String(cause) } as const));
 }

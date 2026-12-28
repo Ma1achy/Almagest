@@ -1,3 +1,4 @@
+import { broken } from '../../core/result';
 import type { LaidCopy, LaidMaker, LaidScene, Vector3 } from '../craft/laid/scene';
 import { laidMesh, times } from '../craft/laid/kit';
 import { type Copy, type Laid, cutShape, shapesOf } from '../craft/laid/shapes';
@@ -47,7 +48,7 @@ interface Cut { view: AlienView; name: string; lo: Vector3; side: number; whole?
 const solids = new WeakMap<Scene, Map<string, { S: Solid; rock: Rock }>>();
 function solid(view: AlienView, name: string): { S: Solid; rock: Rock } {
   const { scene } = alienScene(view); let m = solids.get(scene); if (!m) solids.set(scene, m = new Map());
-  let s = m.get(name); if (!s) { const rock = scene.rocks.find(r => r.name === name); if (!rock) throw new Error(`No solid named ${name}`); m.set(name, s = { S: rock.shape(rock.stand.k), rock }); }
+  let s = m.get(name); if (!s) { const rock = scene.rocks.find(r => r.name === name); if (!rock) broken(`No solid named ${name}`); m.set(name, s = { S: rock.shape(rock.stand.k), rock }); }
   return s;
 }
 const BOXES = 4, FINE = [8, 24, 64, 150] as const, WHOLE = [14, 45, 130, 260] as const;

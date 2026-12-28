@@ -14,7 +14,7 @@ pub fn stone(seed: u32, axes: (f32, f32), round: f32, n: usize, edge: f32, ways:
             let c = 1.0 + 0.26 * fbm(p * 3.0, 0.72, fp, sd + 20) + 3.0 * e.min(0.0) - 0.35 * smooth(0.25, 0.6, fbm(p * 7.0, 0.7, fp, sd + 21)) - 0.25 * seam * smooth(0.02, 0.008, fp); out.push((at, 0.5 * c)); }
     out
 }
-#[allow(dead_code)]
+
 /// Lowest point of a body turned by the given matrix, m.
 pub fn foot(pos: &[V], m: &M) -> f32 { pos.iter().map(|p| m.pt(*p).2).fold(1e9, f32::min) }
 pub fn stand(at: V, n: V, a: f32, size: V) -> M { let (t, _) = basis(n); let b = n.cross(t); let (c, s) = (a.cos(), a.sin()); let x = t * c + b * s; let y = n.cross(x); let (x, y, z) = (x * size.0, y * size.1, n * size.2); M([x.0, y.0, z.0, at.0, x.1, y.1, z.1, at.1, x.2, y.2, z.2, at.2]) }

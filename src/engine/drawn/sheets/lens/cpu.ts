@@ -1,17 +1,5 @@
 import { broken } from '../../../../core/result';
-/**
- * The lens on the CPU engine (ADR 0008, 0011): the twin of src/render/lens.ts, running the
- * kernels of ./kernels/lens.ts in the order the GPU dispatches them.
- *
- * Model tier (`new CpuLens`): the solvers' grids and bins (rebuilt when the lens changes), each
- * source galaxy sampled and projected by the engine's own stipple (its own scene, its own
- * camera), and the table of marks laid out (src/sim/lens-pack.ts).
- *
- * View tier (`view`): where each source is now (the explicit home and the camera), every mark's
- * images, κ from the fixed-point sum, the slots' counts, the deterministic scan per class, the
- * marks themselves, the quasar, v21's curve matcher and the ribbons of its branches, and the
- * warped drawings' instances through the vector expansion's `post` hook.
- */
+// source: ADR 0008, 0011, lens projection.
 import { penWeights, type DrawingsMeta } from '../../lines/variation';
 import type { InkLayer } from '../layers';
 import type { Instance } from '../../lines/galaxy/instance';

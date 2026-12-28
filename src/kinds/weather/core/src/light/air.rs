@@ -5,8 +5,6 @@ pub const ZERO: V = [0.; NL];
 pub type P3 = [f64; 3];
 pub fn dot(a: P3, b: P3) -> f64 { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
 pub fn add(a: P3, b: P3, k: f64) -> P3 { [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k] }
-pub fn norm(a: P3) -> P3 { let l = dot(a, a).sqrt(); [a[0] / l, a[1] / l, a[2] / l] }
-pub fn cross(a: P3, b: P3) -> P3 { [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]] }
 #[inline(always)]
 pub fn expm(x: &V) -> V {
     let mut o = ZERO;
@@ -30,10 +28,10 @@ pub struct Local { pub peak: V, pub ext: V, pub sca: [f32; 8] }
 
 impl Air {
     pub fn load(path: &str) -> Air {
-        let b = crate::base::file(path); let u = |i: usize| u32::from_le_bytes(b[4 * i..4 * i + 4].try_into().unwrap()) as usize; let (nl, nz, nt, ns, na, nn) = (u(0), u(1), u(2), u(3), u(4), u(5)); assert_eq!(nl, NL);
-        let f: Vec<f32> = b[24..].chunks(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect(); let mut p = 0; let mut take = |n: usize| { p += n; f[p - n..p].to_vec() }; let v = |x: Vec<f32>| -> V { x.try_into().unwrap() };
+        let words = crate::tables::floats(path); let u = |i: usize| words[i].to_bits() as usize; let (nl, nz, nt, ns, na, nn) = (u(0), u(1), u(2), u(3), u(4), u(5)); assert_eq!(nl, NL);
+        let f = &words[6..]; let mut p = 0; let mut take = |n: usize| { p += n; f[p - n..p].to_vec() }; let v = |x: Vec<f32>| -> V { x.try_into().expect("each band vector takes NL words") };
         let h = take(4); let lam = v(take(NL)); let e = v(take(NL)); let albedo = v(take(NL)); let refr = v(take(NL)); let dens = take(nz); let zn = take(nn); let m = take(3 * NL); let mut rgb = [ZERO; 3]; for i in 0..NL { for c in 0..3 { rgb[c][i] = m[i * 3 + c] } }
-        let absorb = (0..na).map(|_| (take(nz), v(take(NL)))).collect(); let scat = (0..ns).map(|_| { let prof = take(nz); let sca = v(take(NL)); let abs = v(take(NL)); let ph = take(nt * NL); Scat { prof, sca, abs, phase: ph.chunks(NL).map(|c| c.try_into().unwrap()).collect(), chi: vec![], peak: ZERO } }).collect();
+        let absorb = (0..na).map(|_| (take(nz), v(take(NL)))).collect(); let scat = (0..ns).map(|_| { let prof = take(nz); let sca = v(take(NL)); let abs = v(take(NL)); let ph = take(nt * NL); Scat { prof, sca, abs, phase: ph.as_chunks::<NL>().0.iter().copied().collect(), chi: vec![], peak: ZERO } }).collect();
         let mut a = Air { r: h[0] as f64, top: h[1] as f64, sun: h[2] as f64, lam, e, albedo, refr, dens, zn, rgb, absorb, scat, nz, hs: vec![], n: 0, nc: 0, quality: 1., tz: 96, tm: 256, emin: vec![], tsun: vec![], tglow: vec![], beta: 0., halo: (5., 2.), ax: vec![], lut: vec![], a: vec![], gd: vec![], sweeps: 0 };
         let ext: Vec<f32> = (0..nz).map(|i| { let l = a.local_i(i); l[3].max(l[12]) }).collect(); let z = |i: usize| (a.top as f32) * (i as f32 / (nz - 1) as f32).powi(2);
         let mut hs = vec![0f32; nz]; for i in 0..nz { let (p, q) = (i.saturating_sub(1), (i + 1).min(nz - 1)); let g = (ext[q] - ext[p]).abs() / (z(q) - z(p)); hs[i] = (0.22 * ext[i] / g.max(1e-30)).min(0.35 / ext[i].max(1e-30)).clamp(a.top as f32 / 2500., a.top as f32 / 25.) }
@@ -63,15 +61,15 @@ impl Air {
         }
     }
     fn sunlight(&mut self, bend: bool) {
-        let (tz, tm) = (self.tz, self.tm); self.emin = vec![0.; tz]; self.tsun = vec![ZERO; tz * tm]; let hp = std::f64::consts::FRAC_PI_2; let rows = std::sync::Mutex::new(vec![]); let me: &Air = self;
-        par(tz, |i| {
+        let (tz, tm) = (self.tz, self.tm); self.emin = vec![0.; tz]; self.tsun = vec![ZERO; tz * tm]; let hp = std::f64::consts::FRAC_PI_2; let mut rows = Vec::with_capacity(tz); let me: &Air = self;
+        for i in 0..tz {
             let z = me.top * (i as f64 / (tz - 1) as f64).powi(2); let z = z.min(me.top * 0.99999); let mut lo = -(me.r / (me.r + z)).acos() - 0.02; let mut hi = 0.02; if i == 0 { lo = -1e-9; hi = 1e-7 }
             for _ in 0..40 { let m = 0.5 * (lo + hi); if me.bent(z, m, 7, bend).is_some() { hi = m } else { lo = m } }
             let n = 260; let mut s: Vec<(f64, f64, V, V)> = (0..n).map(|k| { let a = hi + (hp - hi) * (k as f64 / (n - 1) as f64).powf(3.); let (b, t, t2) = me.bent(z, a, 7, bend).unwrap_or((0., [60.; NL], ZERO)); (a - b, a, t, t2) }).collect(); s.sort_by(|a, b| a.0.total_cmp(&b.0));
             let q = me.sun.max(1e-5); let e0 = s[0].0 - q; let val = |e: f64| -> (V, V) { if e < s[0].0 { return (ZERO, ZERO) } let k = s.partition_point(|p| p.0 <= e).clamp(1, n - 1); let (a, b) = (&s[k - 1], &s[k]); let w = (b.0 - a.0).max(1e-12); let f = ((e - a.0) / w).min(1.) as f32; let thin = ((b.1 - a.1) / w).clamp(0., 1.) as f32; let (mut t, mut u) = (ZERO, ZERO); for l in 0..NL { t[l] = a.2[l] + f * (b.2[l] - a.2[l]); u[l] = t[l] + me.beta * (a.3[l] + f * (b.3[l] - a.3[l])) } let (mut o, mut g) = (expm(&t), expm(&u)); for l in 0..NL { o[l] *= thin; g[l] *= thin } (o, g) };
-            let row: Vec<(V, V)> = (0..tm).map(|k| { let e = e0 + (hp - e0) * (k as f64 / (tm - 1) as f64).powi(2); let (mut o, mut g) = (ZERO, ZERO); let mut ws = 0f32; for j in 0..15 { let x = (j as f64 + 0.5) / 7.5 - 1.; let w = (1. - x * x).sqrt() as f32; let v = val((e + q * x).min(hp)); ws += w; for l in 0..NL { o[l] += w * v.0[l]; g[l] += w * v.1[l] } } for l in 0..NL { o[l] /= ws; g[l] /= ws } (o, g) }).collect(); rows.lock().unwrap().push((i, e0, row));
-        });
-        self.tglow = vec![ZERO; tz * tm]; for (i, e0, row) in rows.into_inner().unwrap() { self.emin[i] = e0 as f32; for (k, r) in row.iter().enumerate() { self.tsun[i * tm + k] = r.0; self.tglow[i * tm + k] = r.1 } }
+            let row: Vec<(V, V)> = (0..tm).map(|k| { let e = e0 + (hp - e0) * (k as f64 / (tm - 1) as f64).powi(2); let (mut o, mut g) = (ZERO, ZERO); let mut ws = 0f32; for j in 0..15 { let x = (j as f64 + 0.5) / 7.5 - 1.; let w = (1. - x * x).sqrt() as f32; let v = val((e + q * x).min(hp)); ws += w; for l in 0..NL { o[l] += w * v.0[l]; g[l] += w * v.1[l] } } for l in 0..NL { o[l] /= ws; g[l] /= ws } (o, g) }).collect(); rows.push((i, e0, row));
+        }
+        self.tglow = vec![ZERO; tz * tm]; for (i, e0, row) in rows { self.emin[i] = e0 as f32; for (k, r) in row.iter().enumerate() { self.tsun[i * tm + k] = r.0; self.tglow[i * tm + k] = r.1 } }
     }
     #[inline(always)] pub fn lit(&self, z: f64, ms: f64) -> V { self.seen(&self.tsun, z, ms) }
     #[inline(always)] pub fn glow(&self, z: f64, ms: f64) -> V { self.seen(&self.tglow, z, ms) }
@@ -107,17 +105,12 @@ impl Air {
         let mut per = [ZERO; 14]; let mut k = 0; for q0 in 0..=self.n { for l in q0..=self.n { let w = b[k]; for x in 0..NL { per[l][x] += w * (p * a0[k][x] + q * a1[k][x] + r * a2[k][x] + s * a3[k][x]) } k += 1 } }
         let mut o = ZERO; for (c, sc) in self.scat.iter().enumerate() { let d = loc.sca[c]; if d < 1e-20 { continue } for l in 0..=self.n { let w = d * (2 * l + 1) as f32; let ch = &sc.chi[l]; for x in 0..NL { o[x] += w * ch[x] * sc.sca[x] * per[l][x] } } } for x in 0..NL { o[x] = o[x].max(0.) } o
     }
-    pub fn harm(&self, z: f32, up: f32, ms: f32, cosp: f32) -> [V; 5] {
-        let (i, f) = self.z_at(z); let (j, g) = self.mu_at(ms); let m = self.ax.len(); let nc = self.nc; let mut b = [0f32; 91]; self.basis(up, cosp, &mut b); let base = |i: usize, j: usize| (i * m + j) * nc; let (p, q, r, s) = ((1. - f) * (1. - g), (1. - f) * g, f * (1. - g), f * g); let a = &self.a; let (a0, a1, a2, a3) = (&a[base(i, j)..][..nc], &a[base(i, j + 1)..][..nc], &a[base(i + 1, j)..][..nc], &a[base(i + 1, j + 1)..][..nc]);
-        let mut per = [ZERO; 5]; let mut k = 0; for q0 in 0..=self.n { for l in q0..=self.n { let w = b[k]; for x in 0..NL { per[l][x] += w * (p * a0[k][x] + q * a1[k][x] + r * a2[k][x] + s * a3[k][x]) } k += 1 } } per
-    }
     pub fn ground_sky(&self, ms: f32) -> V { let (j, g) = self.mu_at(ms); let mut o = ZERO; for l in 0..NL { o[l] = self.gd[j][l] * (1. - g) + self.gd[j + 1][l] * g } o }
 
     pub fn solve_kept(&mut self, o: &Opt, path: &str) {
-        let key = format!("{path}.{}-{}-{}-{}-{}-{}-{}-{}.tab2", o.nodes_mu, o.ups, o.around, o.order, o.bend, o.delta, o.beta, o.quality); let new = |p: &str| std::fs::metadata(p).and_then(|m| m.modified()).ok();
-        if new(&key).is_some() && new(&key) > new(path) { let b = std::fs::read(&key).unwrap(); let f: Vec<f32> = b.chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect(); self.setup(o); let v = |f: &[f32]| -> Vec<V> { f.chunks_exact(NL).map(|c| c.try_into().unwrap()).collect() }; let (p, q0) = (self.tz, self.tz + self.tz * self.tm * NL); let q = q0 + self.tz * self.tm * NL; let r = q + self.ax.len() * NL; self.tglow = v(&f[q0..q]); self.emin = f[..p].to_vec(); self.tsun = v(&f[p..q0]); self.gd = v(&f[q..r]); self.a = v(&f[r..]); return }
-        if let Some(b) = crate::base::given(&key) { let f: Vec<f32> = b.chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect(); self.setup(o); let v = |f: &[f32]| -> Vec<V> { f.chunks_exact(4).map(|c| std::array::from_fn(|i| c[i % 4])).collect() }; let p = self.tz; let n = 4 * self.tz * self.tm; let m = 4 * self.ax.len(); self.emin = f[..p].to_vec(); self.tsun = v(&f[p..p + n]); self.tglow = v(&f[p + n..p + 2 * n]); self.gd = v(&f[p + 2 * n..p + 2 * n + m]); self.a = v(&f[p + 2 * n + m..]); return }
-        self.solve(o); let mut b: Vec<u8> = vec![]; for x in self.emin.iter().chain(self.tsun.iter().flatten()).chain(self.tglow.iter().flatten()).chain(self.gd.iter().flatten()).chain(self.a.iter().flatten()) { b.extend(x.to_le_bytes()) } let _ = std::fs::write(&key, b);
+        let key = format!("{path}.{}-{}-{}-{}-{}-{}-{}-{}.tab2", o.nodes_mu, o.ups, o.around, o.order, o.bend, o.delta, o.beta, o.quality); 
+        if let Some(f) = crate::tables::given(&key) { self.setup(o); let v = |f: &[f32]| -> Vec<V> { f.chunks_exact(4).map(|c| std::array::from_fn(|i| c[i % 4])).collect() }; let p = self.tz; let n = 4 * self.tz * self.tm; let m = 4 * self.ax.len(); self.emin = f[..p].to_vec(); self.tsun = v(&f[p..p + n]); self.tglow = v(&f[p + n..p + 2 * n]); self.gd = v(&f[p + 2 * n..p + 2 * n + m]); self.a = v(&f[p + 2 * n + m..]); return }
+        self.solve(o);
     }
     pub fn solve(&mut self, o: &Opt) {
         self.setup(o); self.sunlight(o.bend); let (ni, nj, nc) = (self.zn.len(), self.ax.len(), self.nc); let (x, w) = gauss(o.ups); let mut dirs: Vec<(f64, f64)> = x.iter().zip(&w).map(|(x, w)| (-(x + 1.) * 0.5, w * 0.25)).collect(); let d2: Vec<_> = dirs.iter().map(|d| (-d.0, d.1)).collect(); dirs.extend(d2);

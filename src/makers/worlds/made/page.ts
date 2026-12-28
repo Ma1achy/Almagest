@@ -6,7 +6,7 @@
 import { HEIGHT_CHANNELS } from '../../land/planet-surfaces/height.ts';
 import { crustT } from '../../land/planet-surfaces/heat.ts';
 import { grownGlobe, lavaGlobe, lavaPlace, nearBy, type WorldKind } from '../../land/planet-lava/globe.ts';
-import { siteMaker, type Painting as Painting1 } from '../../land/site.ts';
+import { recordedSite, type Painting as Painting1 } from '../../land/site.ts';
 import { GEO, geoHeights, geoSheet } from '../../land/geology';
 import { CELLS, STORE, direction, nodeAt, texelM } from '../../../core/math/cube';
 import { coastal, grains, groundSent } from '../../land/cloud-ground/index.ts';
@@ -89,7 +89,7 @@ const lava: Painter = (m, face, level, x0, y0, nx, ny) => {
 };
 const CLOUD_DEEP = 2.5;
 const site: Painter = (m, face, level, x0, y0, nx, ny) => {
-  const s = siteHeights(m, face, level, x0, y0, nx, ny), n = nx * ny, R = m.old.R, fp = texelM(R, level), q = siteMaker(siteOf(m)!.site, PAINT_UM), sent = new Float32Array(3 * n), second = new Float32Array(n), crack = new Float32Array(n), warm = new Float32Array(n), lamp = new Float32Array(3 * n), at = (x: number, y: number) => direction(face, nodeAt(level, x0 + x), nodeAt(level, y0 + y)), one: Painting1 = { sent: new Float64Array(3), rough: 0, soil: false };
+  const s = siteHeights(m, face, level, x0, y0, nx, ny), n = nx * ny, R = m.old.R, fp = texelM(R, level), q = recordedSite(siteOf(m)!.site, PAINT_UM), sent = new Float32Array(3 * n), second = new Float32Array(n), crack = new Float32Array(n), warm = new Float32Array(n), lamp = new Float32Array(3 * n), at = (x: number, y: number) => direction(face, nodeAt(level, x0 + x), nodeAt(level, y0 + y)), one: Painting1 = { sent: new Float64Array(3), rough: 0, soil: false };
   for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
     const o = y * nx + x, [X, Y, here] = q.flat(onOld(at(x, y)));
     if (!here) { sent.fill(0.2, 3 * o, 3 * o + 3); continue; }
@@ -98,7 +98,7 @@ const site: Painter = (m, face, level, x0, y0, nx, ny) => {
   return { ...s, sent, second, crack, warm, lamp };
 };
 function siteHeights(m: MadeWorld, face: number, level: number, x0: number, y0: number, nx: number, ny: number): Sheet {
-  const s = plain(x0, y0, nx, ny), q = siteMaker(siteOf(m)!.site, PAINT_UM), fp = texelM(m.old.R, level);
+  const s = plain(x0, y0, nx, ny), q = recordedSite(siteOf(m)!.site, PAINT_UM), fp = texelM(m.old.R, level);
   for (let o = 0; o < nx * ny; o++) { const [x, y, here] = q.flat(each(face, level, x0, y0, nx, o)); s.h[o] = here ? q.height(x, y, fp) : 0; }
   return s;
 }

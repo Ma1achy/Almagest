@@ -1,6 +1,6 @@
 import { GLOBES, type Globe } from '../wild-worlds/globe.ts';
 import { PLACES } from '../wild-worlds/places.ts';
-import { wild } from '../wild-worlds/record.ts';
+import { recordedWild as wild } from '../wild-worlds/record.ts';
 import { ABOVE_ON, HOMES } from './homes';
 import type { AlienId } from './index';
 import { aboveGlobe, isAbove } from '../sky/above';

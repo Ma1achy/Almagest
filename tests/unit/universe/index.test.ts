@@ -72,7 +72,7 @@ describe('one galaxy, whoever asks', () => {
     expect(e.count).toBeGreaterThan(10);
     let met = 0;
     for (let i = 0; i < Math.min(e.count, 12); i++) {
-      const at = addressRow(e, i), r = sky.recordNow(at, e.eta[i]!);
+      const at = addressRow(e, i), r = valueOf(sky.recordNow(at, e.eta[i]!));
       expect(Math.fround(r.galaxy.seen.r)).toBe(e.light[8 * i + 4]); expect(Math.fround(r.galaxy.seen.fuv)).toBe(e.light[8 * i]);
       expect(r.galaxy.name).toEqual({ hi: e.name[2 * i], lo: e.name[2 * i + 1] });
       const near = sky.around(r.place, 0.05, clock, 4e9), j = rows(near).get(`${e.name[2 * i]},${e.name[2 * i + 1]}`);
@@ -150,7 +150,7 @@ describe('nothing is missed, lost or suddenly there', () => {
     KNOTS.forEach((z, k) => { if (z > 20) expect(m[8 * k + 4]).toBe(0); else if (z > 0.5 && z < 12) expect(m[8 * k + 4]).toBeGreaterThan(0); });
   });
   it('keeps a galaxy in view while its disc is, though its middle has left', () => {
-    const e = sky.around(HOME, 14, cone(0), 5e11), i = Array.from({ length: e.count }, (_, q) => q).find(q => e.address[7 * q + 5] === -1)!, r = sky.recordNow(addressRow(e, i), e.eta[i]!), x = mpcOf(r.place);
+    const e = sky.around(HOME, 14, cone(0), 5e11), i = Array.from({ length: e.count }, (_, q) => q).find(q => e.address[7 * q + 5] === -1)!, r = valueOf(sky.recordNow(addressRow(e, i), e.eta[i]!)), x = mpcOf(r.place);
     // the camera 50 kpc from it, looking away by a little more than the view is wide
     const half = 0.5, size = 6 * r.galaxy.radius / 1000 * (1 + r.galaxy.z), dist = 0.05, seen = (off: number) => rows(sky.look(cone(12, { apex: placeOf([x[0] - dist * Math.cos(off), x[1] - dist * Math.sin(off), x[2]]), axis: [1, 0, 0], cosHalf: Math.cos(half), chi: [0, 1] }))).has(`${r.galaxy.name.hi},${r.galaxy.name.lo}`);
     const edge = size >= dist ? Math.PI : half + Math.asin(size / dist);
@@ -194,7 +194,7 @@ describe('light on its way', () => {
   });
   it('keeps its named scenes: each galaxy is still there', () => {
     expect(HOME_GALAXY).toEqual(scenes.find(s => s.name === 'group')!.at);
-    const group = scenes.find(s => s.name === 'group')!, r = new Sky().recordNow(group.at as Address, co.ETA_NOW);
+    const group = scenes.find(s => s.name === 'group')!, r = valueOf(new Sky().recordNow(group.at as Address, co.ETA_NOW));
     expect(r.galaxy.kind).toBe(group.numbers.kind); expect(Math.log10(r.galaxy.stars)).toBeCloseTo(group.numbers.logStars as number, 1);
     expect(scenes.map(s => s.name)).toEqual(expect.arrayContaining(['cluster', 'compact-group', 'merger', 'wall', 'void', 'z2', 'z8', 'dark-ages', 'first-light', 'path']));
   });
@@ -209,7 +209,7 @@ describe('groups, search and edits', () => {
       if (at.path.length > 1) continue;
       const p = await sky.pair(at);
       if (!p) continue;
-      const r = sky.recordNow(p.other, co.ETA_NOW), me = sky.recordNow(at, co.ETA_NOW);
+      const r = valueOf(sky.recordNow(p.other, co.ETA_NOW)), me = valueOf(sky.recordNow(at, co.ETA_NOW));
       const d = mpcOf(r.place).map((v, a) => v - mpcOf(me.place)[a]!);
       for (let a = 0; a < 3; a++) expect(d[a]).toBeCloseTo(p.orbit[a]!, 2);
       pairs++;
@@ -217,15 +217,15 @@ describe('groups, search and edits', () => {
     expect(pairs).toBeGreaterThan(0);
   });
   it('finds by wish, by name, and hides or changes by edit', async () => {
-    const at: Address = valueOf(await sky.pick({ logStars: [10, 11.5], reach: 60 }, HOME)), r = sky.recordNow(at, co.ETA_NOW);
+    const at: Address = valueOf(await sky.pick({ logStars: [10, 11.5], reach: 60 }, HOME)), r = valueOf(sky.recordNow(at, co.ETA_NOW));
     expect(Math.log10(r.galaxy.stars)).toBeGreaterThan(10);
     expect(await sky.locate(r.galaxy.name)).toEqual(at);
     sky.edits([{ id: 'a', at, hide: true }]);
-    expect(() => sky.recordNow(at, co.ETA_NOW)).toThrow();
+    expect(sky.recordNow(at, co.ETA_NOW)).toMatchObject({ ok: false, error: { kind: 'hidden', address: at } });
     sky.edits([{ id: 'a', at, set: { bar: 0.9 } }]);
-    expect(sky.recordNow(at, co.ETA_NOW).galaxy.bar).toBe(0.9);
+    expect(valueOf(sky.recordNow(at, co.ETA_NOW)).galaxy.bar).toBe(0.9);
     sky.edits([]);
-    expect(sky.recordNow(at, co.ETA_NOW).galaxy).toEqual(r.galaxy);
+    expect(valueOf(sky.recordNow(at, co.ETA_NOW)).galaxy).toEqual(r.galaxy);
   });
   it('knows the time of every place on the three clocks', () => {
     const near = sky.around(HOME, 4, NOW, 1e11), late = sky.around(HOME, 4, { etaNow: co.ETA_NOW, s: 1, origin: HOME }, 1e11);

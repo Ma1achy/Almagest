@@ -4,7 +4,7 @@ import { inCell } from '../../../engine/things/place';
 import { causeOf } from '../../../makers/worlds/living/ground/causes';
 import { closure } from '../../../makers/flora/sites/causes/cause';
 import { LIFE_KEYS, LIFE_WORDS, lifeOn } from '../../catalogue/lives';
-import { entries, missing, share } from '../../field.ts';
+import { entries, missing, share, withScience } from '../../field.ts';
 import type { FieldSite } from '../site';
 
 const wood = entries('things', 'ground', 'root lattice, about 8 m', 'one cause', 'Growth → tree and herb sites');
@@ -21,7 +21,7 @@ function stoneChance(s: FieldSite, widthM: number) {
   const { fields, point } = s.ground([...centre], level);
   return chanceOf(widthM, covered(fields.at('land.matter', point).broken));
 }
-export const thingFields = [
+export const thingFields = withScience([
   wood('physics', 'light', 'Sky left open by trees', 'share', s => {
     const f = s.forest();
     return f && f.plants.light(f.face, f.x, f.y);
@@ -52,4 +52,4 @@ export const thingFields = [
   ...missing('things', 'ground', 'generation', 'No placement on catalogue ground', {
     buildings: 'Building sites', animalSites: 'Animal sites',
   }),
-];
+], { geology: 'stone0 stone1 stone2 stone3 stone4 stone5' }, 'life');

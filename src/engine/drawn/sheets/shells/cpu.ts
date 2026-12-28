@@ -1,9 +1,4 @@
-/**
- * A shell galaxy's simulated shells on the CPU engine (ADR 0011): the twin of
- * src/render/shells.ts. The satellite's stars and their shells (./kernels/shells.ts, the model
- * tier), then, for a view, the stars as dots and the arcs as stroke ribbons through a face-on camera
- * (`shellArcs` ignore the camera, v21 parity).
- */
+// source: ADR 0011, shell galaxies.
 import { ribUniform } from '../marks/ribbons';
 import { limbWrites, shellRibbonsLimb, type ShellLimb, type ShellScene } from './scene';
 import { CURVE_WORDS } from '../marks/ribbons';

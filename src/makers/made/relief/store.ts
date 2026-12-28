@@ -1,33 +1,92 @@
-// @ts-nocheck
 // source: cloud/buildings 18d744f11 planet-land/store.ts
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from '../node.ts';
+import { attempt, type Result } from '../../../core/result';
+import { noteFault } from '../../../core/spawn';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from '../node.ts';
 import { SIDE, type Map2 } from './surface.ts';
 
-const NAP = new Int32Array(new ArrayBuffer(4)), PLANES = ['h', 'A', 'U', 'water', 'arm', 'ice', 'fresh', 'past', 'now'] as const;
-  export const VERSION = 'v21';
+const PLANES = ['h', 'A', 'U', 'water', 'arm', 'ice', 'fresh', 'past', 'now'] as const;
+export const VERSION = 'v21';
+type StoreFault = { kind: 'relief-cache'; path: string; operation: string; cause: unknown };
+function access<T>(path: string, operation: string, call: () => T): Result<T, StoreFault> {
+  return attempt(call, cause => ({ kind: 'relief-cache', path, operation, cause }));
+}
+function tell(fault: StoreFault) {
+  noteFault(`Could not ${fault.operation} the relief cache. Using computed terrain.`, `${fault.path} — ${String(fault.cause)}`);
+}
 export class Store {
-  dir: string;
-  constructor(root: string, name: string) { this.dir = `${root}/${name}-${VERSION}`; mkdirSync(this.dir, { recursive: true }); }
-  once(k: string, make: () => Float32Array[]): Float32Array[] {
-    const p = `${this.dir}/${k}`;
-    for (;;) {
-      if (existsSync(p + '.arr')) { const r = readFileSync(p + '.arr'), a = r.buffer.slice(r.byteOffset, r.byteOffset + r.byteLength), H = new Int32Array(a, 0, 16), out: Float32Array[] = []; let o = 64; for (let i = 0; i < H[0]!; i++) { out.push(new Float32Array(a, o, H[i + 1]!)); o += 4 * H[i + 1]!; } return out; }
-      try { closeSync(openSync(p + '.lock', 'wx')); } catch { Atomics.wait(NAP, 0, 0, 40); continue; }
-      const v = make(), H = new Int32Array(16); H[0] = v.length; v.forEach((x, i) => { H[i + 1] = x.length; }); writeFileSync(p + '.tmp', Buffer.concat([Buffer.from(H.buffer), ...v.map(x => Buffer.from(x.buffer, x.byteOffset, x.byteLength))])); renameSync(p + '.tmp', p + '.arr'); try { unlinkSync(p + '.lock'); } catch {   } return v;
+  private readonly dir: string;
+  private writable: boolean;
+  constructor(root: string, name: string) {
+    this.dir = `${root}/${name}-${VERSION}`;
+    const opened = access(this.dir, 'open', () => mkdirSync(this.dir, { recursive: true }));
+    this.writable = opened.ok;
+    if (!opened.ok) tell(opened.error);
+  }
+  private save(path: string, data: Uint8Array) {
+    if (!this.writable) return;
+    const lock = path + '.lock';
+    const held = access(lock, 'lock', () => openSync(lock, 'wx'));
+    if (!held.ok) {
+      tell(held.error);
+      if (!(held.error.cause instanceof Error && 'code' in held.error.cause && held.error.cause.code === 'EEXIST')) this.writable = false;
+      return;
     }
+    const saved = access(path, 'write', () => {
+      closeSync(held.value);
+      writeFileSync(path + '.tmp', data);
+      renameSync(path + '.tmp', path);
+    });
+    const unlocked = access(lock, 'unlock', () => unlinkSync(lock));
+    if (!saved.ok) tell(saved.error);
+    if (!unlocked.ok) tell(unlocked.error);
+  }
+  once(k: string, make: () => Float32Array[]): Float32Array[] {
+    const path = `${this.dir}/${k}.arr`;
+    if (existsSync(path)) {
+      const read = access(path, 'read', () => {
+        const r = readFileSync(path), a = r.buffer.slice(r.byteOffset, r.byteOffset + r.byteLength);
+        const header = new Int32Array(a, 0, 16), out: Float32Array[] = [];
+        let offset = header.byteLength;
+        for (let i = 0; i < header[0]!; i++) {
+          const field = new Float32Array(a, offset, header[i + 1]!);
+          offset += field.byteLength;
+          out.push(field);
+        }
+        return out;
+      });
+      if (read.ok) return read.value;
+      tell(read.error);
+    }
+    const fields = make();
+    if (this.writable) {
+      const header = new Int32Array(16);
+      header[0] = fields.length;
+      fields.forEach((x, i) => { header[i + 1] = x.length; });
+      const data = new Uint8Array(fields.reduce((n, x) => n + x.byteLength, header.byteLength));
+      data.set(new Uint8Array(header.buffer));
+      let offset = header.byteLength;
+      for (const x of fields) {
+        data.set(new Uint8Array(x.buffer, x.byteOffset, x.byteLength), offset);
+        offset += x.byteLength;
+      }
+      this.save(path, data);
+    }
+    return fields;
   }
   has(k: string): boolean { return existsSync(`${this.dir}/${k}.bin`); }
   get(k: string): Map2 | null {
-    const p = `${this.dir}/${k}`;
-    for (;;) {
-      if (existsSync(p + '.bin')) return this.read(p + '.bin');
-      try { closeSync(openSync(p + '.lock', 'wx')); if (existsSync(p + '.bin')) { unlinkSync(p + '.lock'); continue; } return null; } catch { try { if (Date.now() - statSync(p + '.lock').mtimeMs > 120e3) unlinkSync(p + '.lock'); } catch {   } Atomics.wait(NAP, 0, 0, 40); }
-    }
+    const path = `${this.dir}/${k}.bin`;
+    if (!this.has(k)) return null;
+    const map = access(path, 'read', () => this.read(path));
+    if (map.ok) return map.value;
+    tell(map.error);
+    return null;
   }
   put(k: string, m: Map2): void {
+    if (!this.writable) return;
     const p = `${this.dir}/${k}`, N = SIDE * SIDE, b = new Float32Array(16 + N * (PLANES.length + 1)); const head = new Float64Array(b.buffer, 0, 8); head.set([m.level, m.f, m.i, m.j, m.dx, m.step, m.u0, m.v0]);
     PLANES.forEach((q, n) => b.set(m[q], 16 + n * N)); new Int32Array(b.buffer, (16 + PLANES.length * N) * 4, N).set(m.rec);
-    writeFileSync(p + '.tmp', new Uint8Array(b.buffer)); renameSync(p + '.tmp', p + '.bin'); try { unlinkSync(p + '.lock'); } catch {   }
+    this.save(p + '.bin', new Uint8Array(b.buffer));
   }
   private read(p: string): Map2 {
     const r = readFileSync(p), a = r.buffer.slice(r.byteOffset, r.byteOffset + r.byteLength), h = new Float64Array(a, 0, 8), N = SIDE * SIDE, pl = (n: number) => new Float32Array(a, (16 + n * N) * 4, N);

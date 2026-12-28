@@ -1,3 +1,4 @@
+import { reportRecord } from './records';
 import { profileMs } from '../../core/profile';
 import { PC_PER_KM, type Frame } from '../../core/camera/frames';
 import type { Galaxies, OpenGalaxy } from '../../engine/level/galaxies';
@@ -31,7 +32,11 @@ export class OpenGalaxies implements Galaxies {
   begin(own?: string) { this.picture++; this.wanted.clear(); this.own = own; }
 
   axes(key: string) {
-    const { frame, params } = this.held.get(key) ?? galaxyIn(this.sky, this.root, addressOf(key));
+    const held = this.held.get(key);
+    if (held) return { frame: held.frame, params: held.params };
+    const found = galaxyIn(this.sky, this.root, addressOf(key));
+    if (!found.ok) { reportRecord(found.error); return null; }
+    const { frame, params } = found.value;
     return { frame, params };
   }
 
@@ -54,7 +59,9 @@ export class OpenGalaxies implements Galaxies {
     let made = false;
     for (const [key, { address, radiusPx }] of asked) {
       if (made && this.nowMs() > until) return true;
-      const { params, frame } = galaxyIn(this.sky, this.root, address);
+      const found = galaxyIn(this.sky, this.root, address);
+      if (!found.ok) { reportRecord(found.error); this.wanted.delete(key); continue; }
+      const { params, frame } = found.value;
       this.held.set(key, { address: key, frame, params, radiusM: STELLAR_RADIUS * frame.unitPc * 1000 / PC_PER_KM, seen: this.picture, radiusPx });
       this.wanted.delete(key);
       made = true;

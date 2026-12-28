@@ -1,3 +1,4 @@
+import { fetchBytes } from '../../../../core/held-file';
 import type { Bands } from '../../../../core/light/bands';
 import type { Vector3 } from '../../../../core/light/sunlight';
 import { BANDS_UM, bandShares, type Files } from '../../../../engine/worlds/weather-files';
@@ -5,7 +6,7 @@ import { EYE_BANDS, EYE_WAVELENGTHS_UM, NATIVE_CURVES } from '../../../../makers
 
 export type OldWorld = 'first-earth';
 // source: export_air.py, core.ts (packState)
-const get = (u: URL) => async () => { const r = await fetch(u); if (!r.ok) throw new Error(`A file of the old weather did not come: ${r.status}`); return r.arrayBuffer(); };
+const get = (url: URL) => () => fetchBytes('old weather ' + url.pathname.split('/').pop(), url);
 export const FILES: Record<OldWorld, Files> = { 'first-earth': { air: get(new URL('../../../weather/worlds/earth-air.bin', import.meta.url)), state: get(new URL('../../../weather/worlds/earth-state.bin', import.meta.url)) } };
 export const TOP_KM = 19;
 export const seenBy = (b: Bands) => b.channels.every(c => c.length > 0 && c.every(([um]) => { const x = um / (1 + b.z); return x > 0.37 && x < 0.73; }));

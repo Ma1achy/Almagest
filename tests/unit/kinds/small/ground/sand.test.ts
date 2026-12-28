@@ -1,3 +1,4 @@
+import { valueOf } from '../../../names/value';
 import { describe, expect, it } from 'vitest';
 import { sandRays } from './rays';
 import OLD from './sand.json';
@@ -22,6 +23,6 @@ describe('a bed of sand is the old one', () => {
     expect(off[Math.floor(off.length * 0.9)]).toBeLessThan(1e-3);
   });
   it('holds other beaches too: the address of each is a clear quartz grain at the top', () => {
-    for (const seed of [1, 2, 77]) { const bed = { seed, share: [0.3, 0.1, 0.35, 0.1, 0.12, 0.03] as const }, a = address(bed), s = lay(bed, 1000); expect(s.target).toBeGreaterThanOrEqual(0); expect(grain(s, s.target).kind).toBe(0); expect(a.axis[2]).toBeGreaterThan(0.4); }
+    for (const seed of [1, 2, 77]) { const bed = { seed, share: [0.3, 0.1, 0.35, 0.1, 0.12, 0.03] as const }, a = valueOf(address(bed)), s = lay(bed, 1000); expect(s.target).toBeGreaterThanOrEqual(0); expect(grain(s, s.target).kind).toBe(0); expect(a.axis[2]).toBeGreaterThan(0.4); }
   });
 });

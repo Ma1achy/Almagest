@@ -1,3 +1,4 @@
+import { succeeded } from '../../core/result';
 import { cellIndex } from '../rows';
 import { type Name, uniform } from '../census/chance';
 import { galaxy, type Galaxy } from '../census/galaxy';
@@ -79,10 +80,15 @@ export function packEntry(g: Galaxy, out: DataView, o: number, merging: boolean)
   out.setUint16(o + 56, put(b.dustPower), true); out.setUint16(o + 58, put(b.radio), true); out.setUint16(o + 60, put(b.xray / 1e30) , true); out.setUint16(o + 62, put(b.nucleus / 1e30), true);
 }
 export function placeEntry(out: DataView, o: number, cell: Vec3, offset: Vec3, z: number, fade: number) {
-  for (let a = 0; a < 3; a++) out.setInt32(o + 4 * a, cellIndex(cell[a]!), true);
+  for (const index of cell) {
+    const checked = cellIndex(index);
+    if (!checked.ok) return checked;
+  }
+  for (let a = 0; a < 3; a++) out.setInt32(o + 4 * a, cell[a]!, true);
   for (let a = 0; a < 3; a++) out.setUint16(o + 12 + 2 * a, Math.max(0, Math.min(65535, Math.floor((offset[a]! + 0.5) * 65536))), true);
   out.setUint16(o + 30, Math.max(0, Math.min(65535, Math.round(log(Math.max(1e-6, 1 + z)) / Math.LN2 * 5000))), true);
   out.setUint8(o + 19, byte(fade * 255));
+  return succeeded(undefined);
 }
 export const readFlux = (out: DataView, o: number, word: number) => { const v = out.getUint16(o + word, true); return v ? 10 ** (v / LOG_STEP - LOG_ZERO) : 0; };
 export { ENTRY_BYTES, exp, log };

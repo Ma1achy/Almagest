@@ -1,5 +1,5 @@
 //! A staged picture, or one animal, as numbers for the engine: metres, materials by law 75 (src/makers/fauna/small/draw.wgsl), meshes of six materials at most. Strands become three-sided prisms.
-use crate::{build::{self, Pose}, cast, geo::*, life, look::*, m::*, trace::Scene, Args};
+use crate::{build::{self, Pose}, cast, geo::*, look::*, m::*, trace::Scene, Args};
 use std::collections::BTreeMap;
 
 const MM: f32 = 1e-3;
@@ -90,24 +90,27 @@ pub fn words(head: &[f32; 19], z: &Out) -> Vec<u32> {
     o.push(z.copies.len() as u32); for (i, m, t) in &z.copies { o.push(*i); fs(&mut o, &m.0); fs(&mut o, &[t.0, t.1, t.2]); }
     o
 }
-pub fn asked(t: &str) -> Vec<u32> {
-    let mut p = t.splitn(3, ' '); let (what, name, k) = (p.next().unwrap(), p.next().unwrap_or(""), Args::read(p.next().unwrap_or(""))); let mut z = Out::default(); let mut head = [0.0; 19];
+pub fn asked(t: &str) -> Result<Vec<u32>, crate::RequestFault> {
+    use crate::RequestFault::*;
+    let mut p = t.split_whitespace();
+    let what = p.next().ok_or(InvalidRecord)?;
+    let name = p.next().ok_or(InvalidRecord)?;
+    let k = Args::parse(&p.collect::<Vec<_>>().join(" "))?;
+    let mut z = Out::default(); let mut head = [0.0; 19];
     if what == "picture" {
-        let q = cast::stage(name, &k); let (v, l) = (&q.view, &q.light);
+        let q = cast::try_stage(name, &k)?; let (v, l) = (&q.view, &q.light);
         head = [v.eye.0 * MM, v.eye.1 * MM, v.eye.2 * MM, v.look.0 * MM, v.look.1 * MM, v.look.2 * MM, v.fov, v.lens * MM, v.focus * MM, l.az, l.el, l.haze, l.cloud, l.star.0, l.star.1, l.star.2, l.gas, v.mist / MM, v.lean];
         scene(&q.near, &mut z); scene(&q.far, &mut z);
-    } else { let mut s = Scene::default(); alone(&mut s, name, &k); scene(&s, &mut z); }
-    words(&head, &z)
+     } else {
+        if what != "alone" { return Err(InvalidRecord); }
+        if !crate::records::ALL.iter().any(|r| r.0 == name) { return Err(UnknownDesign); }
+        let mut s = Scene::default(); alone(&mut s, name, &k); scene(&s, &mut z); }
+    Ok(words(&head, &z))
 }
 /// One animal at rest: on its feet, or in the air if it is kept there. `e`: size of what may be left out, mm; `size`; `seed`; `worn`; `hair`; `up`, `sweep`: its wings, degrees.
 pub fn alone(s: &mut Scene, name: &str, k: &Args) -> build::Body {
     let rec = build::read(name); let len = rec.n("length", 15.0); let stand = rec.n("stand", 0.22 * len); let floor = |p: V, d: V| if d.2 < -1e-3 { let t = -p.2 / d.2; if t > 0.0 { Some((p + d * t, Z)) } else { None } } else { None };
     let mut p = Pose::new(M::at(Z * stand).by(&M::size(k.n("size", 1.0))), k.n("seed", 1.0) as u64); if !rec.is("flies") { p.ground = Some(&floor); } p.e = k.n("e", len / 600.0); p.worn = k.n("worn", 0.1); p.dust = k.n("dust", 0.1); p.hair = k.n("hair", 1.0);
-    if let Some(u) = k.0.get("up").and_then(|x| x.parse::<f32>().ok()) { for w in rec.l("wings") { p = p.wing(w.s("id"), u, k.n("sweep", 0.0), 0.0); } }
+    if let Some(u) = k.v("up").map(|v| v[0]) { for w in rec.l("wings") { p = p.wing(w.s("id"), u, k.n("sweep", 0.0), 0.0); } }
     build::grow(s, &rec, &p)
-}
-pub fn crowd(v: &[f32]) -> Vec<f32> {
-    let g = |i: usize| v.get(i).copied().unwrap_or(0.0); let flowers: Vec<(&str, f32)> = life::plants().into_iter().enumerate().map(|(i, n)| (n, g(14 + i))).collect();
-    let s = life::Spot { t: g(0), sun: g(1), wind: g(2), hour: 12.0, high: g(3), flowers: &flowers, water: g(4), shore: g(5), litter: g(6), damp: g(7), grass: g(8), wood: g(9), lime: g(10), oxygen: g(11), air: g(12), g: g(13) };
-    life::KINDS.iter().map(|k| k.density(&s)).collect()
 }

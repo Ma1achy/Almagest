@@ -1,10 +1,11 @@
+import { valueOf } from '../../names/value';
 import { expect, it } from 'vitest';
 import { livingSphere } from '../../../../src/engine/worlds/scene';
 import { WORLDS } from '../../../../src/makers/worlds/living/record';
 import { PICTURES, TOO_LARGE } from '../../../../src/makers/made/pictures';
 import { LISTED, PICTURED, madeStage } from '../../../../src/session/worlds/made-stage';
 
-const openMade = (n: string) => PICTURED(n) ? madeStage(n, (id, at, radiusM) => livingSphere(WORLDS.wet, id, at, radiusM)) : null;
+const openMade = (n: string) => PICTURED(n) ? valueOf(madeStage(n, (id, at, radiusM) => livingSphere(WORLDS.wet, id, at, radiusM))) : null;
 
 it('opens by its name, and all that the list names', () => {
   expect(PICTURES.map(p => p[0]).filter(n => !PICTURED(n) && !TOO_LARGE.includes(n))).toEqual([]);

@@ -1,25 +1,39 @@
+import { attemptAsync, succeeded, type Result } from '../../core/result';
 import { mark } from '../../core/start';
 import { lastWords, noteRefused } from './last-words';
 
 const AT_ONCE = 2;
 export const shaders: { asked: number; made: number; onShaderProgress?: (label: string, made: boolean) => void } = { asked: 0, made: 0 };
 
+export type PipelineFault = { kind: 'pipeline'; label: string; cause: unknown; message: string };
+export type Compiled<T> = Result<T, PipelineFault>;
+
+export async function compiled<T extends unknown[]>(tasks: [...{ [K in keyof T]: Promise<Compiled<T[K]>> }]): Promise<Compiled<T>> {
+  const all = await Promise.all(tasks);
+  const values: unknown[] = [];
+  for (const entry of all) {
+    if (!entry.ok) return entry;
+    values.push(entry.value);
+  }
+  return succeeded(values as T);
+}
+
 class Maker {
   private waiting: (() => void)[] = [];
   private busy = 0;
   constructor(private readonly device: GPUDevice) {}
-  async run<T>(label: string, make: (device: GPUDevice) => Promise<T>, urgent = false): Promise<T> {
+  async run<T>(label: string, make: (device: GPUDevice) => Promise<T>, urgent = false): Promise<Compiled<T>> {
     if (!shaders.asked) mark('first shader requested');
     shaders.asked++; shaders.onShaderProgress?.(label, false);
     if (urgent) this.busy++; else if (this.busy >= AT_ONCE) await new Promise<void>(go => this.waiting.push(go)); else this.busy++;
     try {
-      const pipeline = await make(this.device);
-      mark('first shader ready');
-      return pipeline;
-    } catch (error) {
-      const text = `Pipeline ${label} failed: ${lastWords(error instanceof Error ? error.message : String(error))}`;
-      noteRefused(text);
-      throw new Error(text, { cause: error });
+      const result = await attemptAsync(() => make(this.device), (cause): PipelineFault => {
+        const detail = lastWords(cause instanceof Error ? cause.message : String(cause));
+        return { kind: 'pipeline', label, cause, message: `Pipeline ${label} failed: ${detail}` };
+      });
+      if (result.ok) mark('first shader ready');
+      else noteRefused(result.error.message);
+      return result;
     } finally { shaders.made++; shaders.onShaderProgress?.(label, true); const next = this.busy <= AT_ONCE ? this.waiting.shift() : undefined; if (next) next(); else this.busy--; }
   }
 }

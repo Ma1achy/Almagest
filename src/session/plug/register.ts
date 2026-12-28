@@ -50,12 +50,12 @@ function twice(what: string, all: readonly string[]) {
 }
 export function plugFaults(list: readonly Plug[]): string[] {
   const each = list.flatMap(plug => {
-    const { id, ticket, causes, onlyWith, reads = [] } = plug, says: string[] = [];
+    const { id, ticket, laws, causes, onlyWith, reads = [] } = plug, says: string[] = [];
     if (!/^[a-z][a-z-]*$/.test(id)) says.push('its id is not small letters and hyphens');
     if (!ticket) says.push('it has no ticket');
     if (onlyWith && !isKind(onlyWith) && !causes?.[onlyWith]) says.push(`it hangs on ${onlyWith}, which is no setting`);
     if (onlyWith && causes?.[onlyWith]?.usual) says.push(`${onlyWith} is not 0 at first`);
-    for (const [key, { usual, least, most, step }] of Object.entries(causes ?? {}))
+    for (const [key, { usual, least, most, step }] of [...Object.entries(laws ?? {}), ...Object.entries(causes ?? {})])
       if (!(least < most && step > 0 && usual >= least && usual <= most)) says.push(`the range of ${key} does not hold its usual value`);
     for (const giving of Object.values(givings(plug)))
       for (const face of giving.from ?? []) if (!reads.includes(face)) says.push(`it gives from ${String(face)} and does not say that it reads it`);
@@ -65,11 +65,14 @@ export function plugFaults(list: readonly Plug[]): string[] {
     const path = circleFrom(list, face);
     return path ? [sayFault({ kind: 'circle', path })] : [];
   });
-  return [...each, ...circles, ...twice('id', list.map(p => p.id)), ...twice('face', list.flatMap(p => names(p.gives))),
+  return [...each, ...circles, ...twice('id', list.map(p => p.id)), ...twice('law', list.flatMap(p => names(p.laws))), ...twice('face', list.flatMap(p => names(p.gives))),
+    ...twice('view', list.flatMap(p => (p.views ?? []).filter(v => v.order !== undefined).map(v => v.id))),
     ...twice('verb', list.flatMap(p => (p.verbs ?? []).map(v => v.name)))];
 }
 
-export const viewsIn = (list: readonly Plug[]) => list.flatMap(plug => (plug.views ?? []).map(view => ({ ...view, id: plug.id + '/' + view.id, system: plug })));
+export const viewsIn = (list: readonly Plug[]) => list.flatMap(plug => (plug.views ?? []).filter(v => v.order === undefined).map(view => ({
+  ...view, id: plug.id + '/' + view.id, scale: Array.isArray(view.scale) ? view.scale.join(', ') : (view.scale ?? ''), system: plug,
+})));
 export const viewsOn = (settings: Parameters<typeof commonIn>[0]) => viewsIn(plugs.filter(plug => isOn(plug, commonIn(settings))));
 export function viewNamed(name: string, list: readonly Plug[] = plugs) {
   const low = name.toLowerCase();

@@ -1,3 +1,4 @@
+import { valueOf } from '../../../names/value';
 /** The lands of cloud/niches: the same numbers as its own program gave, and a living place of them. */
 import { beforeEach, expect, it } from 'vitest';
 import { solved, type LandName, PLANT_WORDS } from '../../../../../src/makers/ground/niches';
@@ -17,7 +18,7 @@ it.each(['pan', 'cave'] as const)('solves %s as the old program did', name => {
   for (const [k, ...p] of o.some) p.forEach((x, i) => expect(l.plants[PLANT_WORDS * k! + i]).toBeCloseTo(x, 2));
   const many: Record<string, number> = {}; for (let i = 0; i < l.plants.length; i += PLANT_WORDS) { const k = l.kinds[l.plants[i]!]!.name; many[k] = (many[k] ?? 0) + 1; } expect(many).toEqual(o.many);
 }, 600000);
-it.each(['pan', 'cave'] as const)('keeps for the page what the maker says of %s', n => { const v = livingPlace(`n-${n}`).view, k = keptOf(`n-${n}`); v.eye.forEach((x, i) => expect(k.eye[i]).toBeCloseTo(x, 4)); v.look.forEach((x, i) => expect(k.look[i]).toBeCloseTo(x, 4)); expect(k.fov).toBeCloseTo(v.fov, 4); }, 600000);
+it.each(['pan', 'cave'] as const)('keeps for the page what the maker says of %s', n => { const v = livingPlace(`n-${n}`).view, k = valueOf(keptOf(`n-${n}`)); v.eye.forEach((x, i) => expect(k.eye[i]).toBeCloseTo(x, 4)); v.look.forEach((x, i) => expect(k.look[i]).toBeCloseTo(x, 4)); expect(k.fov).toBeCloseTo(v.fov, 4); }, 600000);
 it('puts them into the engine as a living place, each plant by a shape that is there', () => {
   const p = livingPlace('n-cave'); for (const h of p.herbs) expect(h in PLANT, h).toBe(true);
   const box = [-20, -20, 20, 20] as const, trees = [...p.trees(...box)], herbs = p.herbs.map((h, q) => [h, [...p.plants(q, 0, ...box)].length] as const); for (const t of trees) expect(t.stem.S.name in TREES).toBe(true);

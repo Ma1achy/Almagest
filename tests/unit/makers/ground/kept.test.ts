@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { FUNGI_IDS, fungiSky } from '../../../../src/makers/flora/fungi';
@@ -20,9 +21,9 @@ async function said(m: Maker): Promise<Kept> {
   if (!isLiving(m) && !isFungi(m) && !isSmall(m)) await groundSoon(m as (typeof STONY)[number]);
   const sky = isLiving(m) ? livingSky(m) : isFungi(m) ? fungiSky(m) : isSmall(m) ? smallSky(m) : undefined, of = (at: At) => placeBall(m, { at, sky }), { land, radiusM } = of([0, 0, 0]), sea = !!land!.planet && wet(land!.planet), key = JSON.stringify([land!.planet ? keyOf(land!.planet, radiusM) : [land!.seed, land!.gravity, land!.oldestGyr, radiusM]]);
   let spot = spots.get(key);
-  if (!spot) { const { at, rise } = process.env.GROUND_KEPT ? spotOn(land!, radiusM, sea) : { at: keptOf(m).at, rise: 0 }; spots.set(key, spot = { at, rise, level: Math.round(world(of(at).land!, radiusM).placed!.level * 1000) / 1000 }); console.log('globe', m, at.join(' '), 'level', spot.level, 'steepest', spot.rise.toFixed(4)); }
+  if (!spot) { const { at, rise } = process.env.GROUND_KEPT ? spotOn(land!, radiusM, sea) : { at: valueOf(keptOf(m)).at, rise: 0 }; spots.set(key, spot = { at, rise, level: Math.round(world(of(at).land!, radiusM).placed!.level * 1000) / 1000 }); console.log('globe', m, at.join(' '), 'level', spot.level, 'steepest', spot.rise.toFixed(4)); }
   const { at, level } = spot; if (sea) expect(level, m).toBeGreaterThan(50); expect(Math.abs(level), m).toBeLessThan(800);
-  const v = SLOW(m) ? keptOf(m) : viewOf(m); return { at, level, eye: fine(v.eye), look: fine(v.look), fov: v.fov, ...sky && { sky: Object.fromEntries((['sun', 'haze', 'thick', 'mist', 'mistg', 'fog', 'star'] as const).filter(k => sky[k] !== undefined && (k !== 'star' || sky[k]!.length === 2)).map(k => [k, sky[k]])) } };
+  const v = SLOW(m) ? valueOf(keptOf(m)) : viewOf(m); return { at, level, eye: fine(v.eye), look: fine(v.look), fov: v.fov, ...sky && { sky: Object.fromEntries((['sun', 'haze', 'thick', 'mist', 'mistg', 'fog', 'star'] as const).filter(k => sky[k] !== undefined && (k !== 'star' || sky[k]!.length === 2)).map(k => [k, sky[k]])) } };
 }
 it('is what the makers say, for every place', async () => {
   const out: Record<string, Kept> = {}; for (const m of ALL) {   await new Promise(r => setTimeout(r, m === ALL[0] ? 400 : 20)); out[m] = await said(m); }

@@ -1,3 +1,4 @@
+import { broken, failed, succeeded, type Result } from '../../core/result';
 // source: cloud/spacecraft b4b2229cd (ship.rs, size.rs); SI
 import { sentOut } from '../../makers/craft/budget';
 
@@ -24,14 +25,19 @@ function skill(year: number) {
 }
 
 export interface Worked { startKg: number; emptyKg: number; fuelKg: number; fuelM3: number; pushN: number; jetW: number; coolerM2: number; coolerK: number; ratio: number; armM: number; turnS: number }
-export function work(s: Ship): Worked {
+export type DriveFault = { kind: 'drive'; speedMs: number; burnDays: number };
+export function work(s: Ship): Result<Worked, DriveFault> {
   const t = skill(s.year), home = s.crew * (Math.max(t.cabinKg * 2.2, 4000) + s.days * 5 * (s.days > 3000 ? 0.02 : 1)), ratio = Math.exp(s.speed / JET), burnS = s.burnDays * 86400, flux = sentOut(t.coolerK, s.sinkK), given = home + s.loadKg;
   let dry = given, w: Omit<Worked, 'armM' | 'turnS'> | undefined;
   for (let i = 0; i < 200; i++) {
     const fuelKg = dry * (ratio - 1), startKg = dry + fuelKg, pushN = fuelKg / burnS * JET, jetW = 0.5 * pushN * JET, engine = Math.max(jetW / ALPHA, pushN / G0 / 4), coolerM2 = jetW * LOST / (2 * flux);
     const want = given + fuelKg * 0.12 * t.hull + engine * 1.5 + coolerM2 * 2 * t.coolerKgM2 + 0.02 * startKg;
-    if (!(want < 1e12)) throw new RangeError(`No ship does ${s.speed} m/s in ${s.burnDays} days with this drive`);
+    if (!(want < 1e12)) return failed({ kind: 'drive', speedMs: s.speed, burnDays: s.burnDays });
     dry = 0.5 * (dry + want); w = { startKg, emptyKg: dry, fuelKg, fuelM3: fuelKg / FUEL / 0.96, pushN, jetW, coolerM2, coolerK: t.coolerK, ratio };
   }
-  const turn = s.spinRpm * 2 * Math.PI / 60; return { ...w!, armM: s.gravity / turn ** 2, turnS: 60 / s.spinRpm };
+  const turn = s.spinRpm * 2 * Math.PI / 60; return succeeded({ ...w!, armM: s.gravity / turn ** 2, turnS: 60 / s.spinRpm });
+}
+export function placedDrive(s: Ship): Worked {
+  const drive = work(s);
+  return drive.ok ? drive.value : broken('An unworkable ship reached the builder', RangeError);
 }

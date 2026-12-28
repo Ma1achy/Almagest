@@ -197,7 +197,8 @@ export function octUv(d: V3): [number, number] {
   if (d[2] < 0) { const a = x; x = (1 - abs(y)) * (a >= 0 ? 1 : -1); y = (1 - abs(a)) * (y >= 0 ? 1 : -1); }
   return [0.5 * x + 0.5, 0.5 * y + 0.5];
 }
-export const PN_POWER = 1.3;
+export const radialGrid = { PN_POWER: 1.3 } as const;
+export const { PN_POWER } = radialGrid;
 export function texelShare(i: number, j: number, n: number) {
   let x = abs(2 * (i + 0.5) / n - 1), y = abs(2 * (j + 0.5) / n - 1); const z = 1 - x - y;
   if (z < 0) { const a = x; x = 1 - y; y = 1 - a; }

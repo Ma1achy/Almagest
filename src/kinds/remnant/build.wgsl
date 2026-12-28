@@ -90,6 +90,9 @@ fn rb_front(d: vec3f) -> vec4f {
   return o;
 }
 
+fn rb_layer(z_pc: f32, height_pc: f32) -> f32 {
+  return -2.0 * log(cosh(clamp(z_pc / max(height_pc, 1.0), -20.0, 20.0)));
+}
 fn rb_ln_gas(d: vec3f, r: f32, width: f32) -> f32 {
   let pl = job.centre + d * (r / job.pc);
   let fpl = width / job.pc;
@@ -98,15 +101,13 @@ fn rb_ln_gas(d: vec3f, r: f32, width: f32) -> f32 {
   let h = gh.hs.h;
   let disc = g.a.y * vt_sech2(g.d, h.y) + g.a.z * vt_sech2(g.d, h.z) + g.a.w * vt_expp(g.d, h.w);
   let z = job.around[8].x + d.z * r;
-  let ln_disc = select(log(max(disc, 1e-20)), -2.0 * log(cosh(clamp(z / max(job.around[8].y, 1.0), -20.0, 20.0))), disc <= 0.0);
+  let ln_disc = select(log(max(disc, 1e-20)), rb_layer(z, job.around[8].y), disc <= 0.0);
   let phi = vt_dust_field(vt_sys_row, dust_point(pl - vt_origin(job.sys), pl.z - g.d), fpl).x;
   return job.soft * log(phi + 0.02) + max(ln_disc, -20.0);
 }
-// ln density of the surroundings over the plain gas at p (pc from the explosion). CPU twin: surroundings.ts lnAround.
-fn rb_around(p: vec3f) -> f32 {
-  let e = job.around;
+fn rb_around(p: vec3f, e: array<vec4f, 9>) -> f32 {
   var l = clamp(dot(e[0].xyz, p) * e[0].w, -3.0, 3.0);
-  if (e[1].w > 0.0) { l += e[2].x * (1.0 - smoothstep(0.75, 1.2, distance(p, e[1].xyz) / e[1].w)); }
+  if (e[1].w > 0.0) { l += e[2].x * (1.0 - smoothstep(0.75, 1.2, length(p - e[1].xyz) / e[1].w)); }
   if (e[3].w > 0.0) {
     let q = p - e[3].xyz;
     let r = max(length(q), 1e-6);
@@ -116,16 +117,36 @@ fn rb_around(p: vec3f) -> f32 {
     l = l * smoothstep(0.7, 1.0, x) + e[2].y * (1.0 - smoothstep(0.88, 1.0, x)) + e[2].z * exp(-y * y);
   }
   if (e[5].w > 0.0) {
-    let x = distance(p, e[5].xyz) / e[5].w;
+    let x = length(p - e[5].xyz) / e[5].w;
     let y = (x - 1.06) / 0.08;
     l += -3.0 * (1.0 - smoothstep(0.88, 1.0, x)) + 1.6 * exp(-y * y);
   }
   return l;
 }
-fn rb_blast(d: vec3f) -> f32 {
-  return dot(job.around[6].xyz, d) + job.around[6].w * exp((abs(dot(job.around[7].xyz, d)) - 1.0) / 0.05);
+fn rb_blast(d: vec3f, e: array<vec4f, 9>) -> f32 {
+  return dot(e[6].xyz, d) + e[6].w * exp((abs(dot(e[7].xyz, d)) - 1.0) / 0.05);
 }
-fn rb_steps_r(s: f32) -> f32 { return job.radius * pow(4.0, s / f32(job.steps) - 1.0); }
+fn rb_steps_r(radius_pc: f32, steps: u32, s: f32) -> f32 {
+  return radius_pc * pow(4.0, s / f32(steps) - 1.0);
+}
+fn rb_density(gas: f32, around: f32) -> f32 {
+  return clamp(gas + around, -5.0, 7.0);
+}
+fn rb_target(blast: f32, g: f32, stretch: f32, al: f32) -> f32 {
+  return clamp(exp(0.5 * (blast - g)) * (1.0 + stretch * (1.5 * al * al - 0.5)), 0.04, 6.0);
+}
+fn rb_weight(step: u32, pace_pc: f32, speed: f32, radius_pc: f32) -> f32 {
+  return select(1.0, 1.0 - exp(-pace_pc * speed / (RB_DEPTH * radius_pc)), step > 0u);
+}
+fn rb_blend(before: f32, after: f32, weight: f32) -> f32 {
+  return mix(before, after, weight);
+}
+fn rb_column(step: u32, column_pc: f32, before: f32, speed: f32, radius_pc: f32, advance_pc: f32, g: f32) -> f32 {
+  let r = radius_pc;
+  let dr = advance_pc;
+  let kept = column_pc * pow(min(1.0, speed / before), RB_FORGET);
+  return select(kept * r * r / ((r + dr) * (r + dr)), r / 3.0 * exp(g), step == 0u) + dr * exp(g);
+}
 
 var<workgroup> rb_acc: array<f32, 256>;
 @compute @workgroup_size(256)
@@ -145,7 +166,7 @@ fn rb_mean(@builtin(local_invocation_index) li: u32) {
 @compute @workgroup_size(8, 8)
 fn rb_init(@builtin(global_invocation_id) id: vec3u) {
   let t = id.x + job.m * id.y;
-  let r = rb_steps_r(0.0);
+  let r = rb_steps_r(job.radius, job.steps, 0.0);
   work[t] = r;
   work[rb_plane(3u) + t] = 0.0;
   work[rb_plane(4u) + t] = 1.0;
@@ -160,19 +181,18 @@ fn rb_push(@builtin(global_invocation_id) id: vec3u) {
   let al = dot(d, job.axis);
   let pace = job.around[8].w;
   let gas = clamp(rb_ln_gas(d, r, 3.5449077 / f32(job.m) * r) - state[1].x, -4.0, 4.0);
-  let g = clamp(gas + rb_around(d * r), -5.0, 7.0);
-  let eq = clamp(exp(0.5 * (rb_blast(d) - g)) * (1.0 + job.stretch * (1.5 * al * al - 0.5)), 0.04, 6.0);
-  let k = select(1.0, 1.0 - exp(-pace * work[rb_plane(4u) + t] / (RB_DEPTH * r)), job.step > 0u);
+  let g = rb_density(gas, rb_around(d * r, job.around));
+  let eq = rb_target(rb_blast(d, job.around), g, job.stretch, al);
+  let k = rb_weight(job.step, pace, work[rb_plane(4u) + t], r);
   let n = rb_plane(3u) + t;
   let v = rb_plane(4u) + t;
   let c = rb_plane(5u) + t;
-  work[n] = mix(work[n], g, k);
+  work[n] = rb_blend(work[n], g, k);
   let before = work[v];
-  work[v] = mix(before, eq, k);
-  work[c] *= pow(min(1.0, work[v] / before), RB_FORGET);
+  work[v] = rb_blend(before, eq, k);
   let dr = work[v] * pace;
   work[rb_plane(2u) + t] = dr;
-  work[c] = select(work[c] * r * r / ((r + dr) * (r + dr)), r / 3.0 * exp(g), job.step == 0u) + dr * exp(g);
+  work[c] = rb_column(job.step, work[c], before, work[v], r, dr, g);
 }
 @compute @workgroup_size(8, 8)
 fn rb_grow(@builtin(global_invocation_id) id: vec3u) {
@@ -312,11 +332,11 @@ fn rb_shine(d: vec3f, full: bool) -> RbShine {
   if (job.kind == RB_EJECTA) {
     let q = 1.9 * d + ph;
     let c = rb_cells(q + 0.11 * rb_warp(1.3 * q, 0.6));
-    o.r = job.radius * (1.0 + 0.09 * rb_fbm(1.2 * d + ph, 2u, 0.5) + 0.035 * rb_fbm(3.0 * d + ph.yxz, 2u, 0.5) - 0.10 * min(c.x, 0.5)) * exp(0.4 * rb_blast(d));
+    o.r = job.radius * (1.0 + 0.09 * rb_fbm(1.2 * d + ph, 2u, 0.5) + 0.035 * rb_fbm(3.0 * d + ph.yxz, 2u, 0.5) - 0.10 * min(c.x, 0.5)) * exp(0.4 * rb_blast(d, job.around));
     if (!full) { return o; }
     let wd = 0.05 + 0.07 * c.y;
     let body = rb_fbm(6.0 * d + ph.yzx, 4u, 0.7);
-    let big = rb_fbm(1.1 * d + ph.zxy, 4u, 0.5) + 0.8 * rb_blast(d);
+    let big = rb_fbm(1.1 * d + ph.zxy, 4u, 0.5) + 0.8 * rb_blast(d, job.around);
     let l = (exp(-0.5 * c.x * c.x / (wd * wd)) * (0.15 + 1.2 * c.y) + 0.03) * smoothstep(-0.2, 0.7, big + 0.5 * body) * exp(body);
     let grit = 0.10 + 0.8 * smoothstep(0.7, 2.4, rb_fbm(38.0 * d + ph, 3u, 0.8));
     let s = smoothstep(-0.7, 0.7, rb_fbm(2.6 * d + ph.zyx, 5u, 0.65));
@@ -339,7 +359,7 @@ fn rb_shine(d: vec3f, full: bool) -> RbShine {
     let heavy = rb_both(a, b);
     let bright = exp(1.3 * rb_fbm(2.2 * d + ph.zyx, 4u, 0.6) - 0.6);
     let hang = exp(-abs(heavy) / 0.07) * min(bright, 1.4);
-    o.r = job.radius * oval * (1.0 + 0.05 * rb_fbm(1.4 * d + ph, 3u, 0.5) + 0.05 * rb_fbm(2.3 * d + ph.yxz, 3u, 0.6) - 0.10 * hang) * exp(0.5 * rb_blast(d));
+    o.r = job.radius * oval * (1.0 + 0.05 * rb_fbm(1.4 * d + ph, 3u, 0.5) + 0.05 * rb_fbm(2.3 * d + ph.yxz, 3u, 0.6) - 0.10 * hang) * exp(0.5 * rb_blast(d, job.around));
     if (!full) { return o; }
     let fine = rb_both(rb_line(w, sh[0], sh[1], vec3f(0.0), 0.27 / grain, 0.0, ph + 41.0), rb_line(w, sh[0], sh[1], vec3f(0.0), 0.20 / grain, 0.0, ph + 57.0));
     let part = exp(1.5 * rb_fbm(3.7 * d + ph.yxz, 4u, 0.6) - 1.0);

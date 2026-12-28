@@ -1,3 +1,4 @@
+import { checked } from './checked';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { addressRow, mpcOf, openCatalogue, placeOf } from '../../../src/universe/catalogue';
 import { ENTRY_BYTES, type Cone, type Vec3 } from '../../../src/universe/interface';
@@ -11,7 +12,7 @@ const corner = Math.atan(Math.hypot(w, h) / 2 / cam.scale), clock = sc.clock.s ?
 const cone: Cone = { ...clock, apex: sc.camera.place, axis: sc.camera.look, cosHalf: Math.cos(corner), chi: [0, far], cut: { magnitude: mag } };
 const e = s.look(cone), img = new Float32Array(3 * w * h), v = new DataView(e.gpu), d0 = Math.hypot(...from.map((x, i) => x - mpcOf(clock.origin)[i]!)), aCam = clock.s ? s.cosmology.a(clock.etaNow - d0) : 1;
 for (let i = 0; i < e.count; i++) {
-  const r = s.recordNow(addressRow(e, i), e.eta[i]!), d = from.map((x, a) => v.getInt32(i * ENTRY_BYTES + 4 * a, true) - x + e.offset[3 * i + a]!) as Vec3;
+  const r = checked(s.recordNow(addressRow(e, i), e.eta[i]!)), d = from.map((x, a) => v.getInt32(i * ENTRY_BYTES + 4 * a, true) - x + e.offset[3 * i + a]!) as Vec3;
   draw(img, cam, r, d, Math.min(1, 1 / (1 + r.galaxy.z) / aCam), aCam, 0.75);
 }
 writeFileSync(process.argv[4]!, new Uint8Array(img.buffer));

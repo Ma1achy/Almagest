@@ -1,3 +1,4 @@
+import { present } from '../../names/present';
 import { expect, it } from 'vitest';
 import { fieldsWith, groundOfCell, worldFor } from '../../../../src/engine/fields/near';
 import { cellsRound, placeContext, settingsOf } from '../../../../src/engine/things/place';
@@ -9,7 +10,7 @@ import { livingSphere } from '../../../../src/engine/worlds/scene';
 import type { Land } from '../../../../src/makers/worlds/land/ground/relief';
 import { NAMED, namedPlace } from '../../../../src/ui/search/by-name';
 
-const scene = (id: string) => namedPlace(id)!.make(0n as Named['time']);
+const scene = (id: string) => present(namedPlace(id)!.make(0n as Named['time']));
 type Named = { time: Parameters<NonNullable<ReturnType<typeof namedPlace>>['make']>[0] };
 it('takes loss and the share thrown ahead from the record, and none where it has none', () => {
   let some = 0;

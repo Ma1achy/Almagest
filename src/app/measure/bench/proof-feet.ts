@@ -5,7 +5,7 @@ import { Feet, type Footing } from '../../../engine/solid/feet';
 import { STAND, STEPS } from '../../../engine/solid/visitor';
 import { along, cross, dot, flat, len, mul, sub, unit, type Vector3 } from '../../../engine/solid/vec';
 import { standing, inFrame } from '../../../core/camera/stand';
-import { cottage, laidBuilding } from '../../../kinds/laid-building';
+import { cottage, laidBuilding } from '../../../kinds/laid-building/world';
 import { heldCount } from '../../../makers/worlds/land/ground/held';
 import { failed, succeeded, type Result } from '../../../core/result';
 import type { Frame, Vec3 } from '../../../core/camera/frames';

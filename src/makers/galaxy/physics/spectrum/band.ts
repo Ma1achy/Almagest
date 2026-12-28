@@ -1,3 +1,4 @@
+import { broken } from '../../../../core/result';
 import { nuOfUm, NU_MAX, NU_MIN, type Basis } from '../../../../core/light/spectrum-domain';
 import { freeFreeOpacity } from './freefree';
 import { CMB, dustOptics, gasCrossSection, photonPairOpacity, type GasState } from './opacity';
@@ -8,7 +9,7 @@ export interface Passband { nu: number[]; weight: number[] }
 export function topHat(centreUm: number, dLn = 0, n = 48): Passband {
   const c = nuOfUm(centreUm);
   const lo = c * Math.exp(-dLn / 2), hi = c * Math.exp(dLn / 2);
-  if (!(lo >= NU_MIN && hi <= NU_MAX)) throw new RangeError(`passband ${centreUm} um leaves the domain (${NU_MIN} Hz to 1e20 eV)`);
+  if (!(lo >= NU_MIN && hi <= NU_MAX)) broken(`passband ${centreUm} um leaves the domain (${NU_MIN} Hz to 1e20 eV)`, RangeError);
   if (dLn === 0) return { nu: [c], weight: [1] };
   return { nu: Array.from({ length: n }, (_, i) => lo * Math.exp((i + 0.5) / n * dLn)), weight: Array(n).fill(1 / n) };
 }

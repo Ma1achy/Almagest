@@ -211,7 +211,7 @@ it('can leave a pending seek, ignore its reply and renew a guest even with the s
 it('asks the catalogue to recover the emission time left out of the shipped rows', async () => {
   const x = session(), { u, stage } = x;
   const sky = openCatalogue();
-  const home = sky.recordNow(HOME, TODAY.eta);
+  const home = valueOf(sky.recordNow(HOME, TODAY.eta));
   const origin = placeOf([home.place.cell[0] + 25, home.place.cell[1], home.place.cell[2]]);
   const shipped = x.rows(0, 0);
   // The clock stands, so that the rows are published within the first frame's share on any machine.
@@ -227,7 +227,7 @@ it('asks the catalogue to recover the emission time left out of the shipped rows
   expect(answer.ok).toBe(true);
   if (answer.ok) {
     expect(answer.value.eta).toBeLessThan(TODAY.eta);
-    expect(answer.value).toEqual(sky.recordNow(HOME, answer.value.eta));
+    expect(answer.value).toEqual(valueOf(sky.recordNow(HOME, answer.value.eta)));
   }
   u.close(); timer.mockRestore();
 });

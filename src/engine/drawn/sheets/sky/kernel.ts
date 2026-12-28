@@ -1,27 +1,4 @@
-/**
- * The deep field and the foreground stars (`skyParts`, app23.js:L878–912), the CPU twin of
- * src/shaders/compute/sky.wgsl (ADR 0011, 0014), function for function, in f32 through `Math.fround`.
- *
- * Per view, from the catalogue (src/model/sky.ts):
- * 1. `cullGalaxy`: a background galaxy through the perspective camera (CAM 30): dropped when it is
- *    nearer than 2 units to the camera or within the camera's 0.8 magnification, off the plate by
- *    more than 120 · zoom/84 px, or bigger than 140 px; otherwise its plate position `q`, its
- *    magnification `k`, its apparent radius `appR` and its dot count `np` = clamp(2.2 · appR, 10,
- *    150) (L884–885, L890).
- * 2. `skyDot`: dot `j` of a visible galaxy: a point of a small 3D galaxy (a bulge fraction of
- *    `bulge`, else a disc with a half of its points on two logarithmic arms and a thin z), placed
- *    in the galaxy's own plane and projected with the perspective camera, a dots sprite of size
- *    `dotSprite(t, 0.62 · clamp(zoom, 0.6, 1.3))` (L891–899). Its numbers are on the `skyDots`
- *    stream, index `catalogue index · 256 + j`.
- * 3. `galaxyRows`: its drawing laid on the same plane at pen scale 0.42: `orient` (foreshortened by
- *    the plane's tilt, at least 0.12), sheared round the mass when `massive` (L902), an `arms`
- *    drawing copied `na` times (L903–904). The rows go to the dynamic vector set of
- *    src/model/dynvec.ts.
- * 4. `fgStar`: a foreground star's sprite, `size · min(2.2, k / 0.42)` (L908–912).
- *
- * v21 sorts the galaxies far to near and draws their dots first, then their drawings; every mark has
- * alpha 1 and the one ink, so the order does not show and is not kept.
- */
+// source: app23.js L878–912, skyParts (ADR 0011, 0014).
 import { cosF, randGaussF, sinF } from '../../lines/f32math';
 import { randF32 } from '../../../../core/random/rng';
 import { Stream } from '../../lines/galaxy/streams';

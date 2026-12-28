@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { broken } from '../../../core/result';
 // source: cloud/studio-peoples 5d73eeda0 studio-peoples/say.ts
 // Numbers in a record: a plain number, a range [low, high] drawn from the seed, or a short sum in words such as "2 * h + sin(360 * t)". Angles in degrees. Only + - * / and square root are used, so every machine gets the same bits.
 export type Num = number | string | [Num, Num];
@@ -14,7 +15,7 @@ export class Lot { k = 0; s: number; constructor(s: number) { this.s = s; } u():
 const FN: Record<string, (...a: number[]) => number> = { sin: sind, cos: cosd, sqrt: Math.sqrt, abs: Math.abs, min: Math.min, max: Math.max, floor: Math.floor, mix: (a, b, t) => a + (b - a) * t, step: (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, mod: (a, b) => a - b * Math.floor(a / b), pow4: a => a * a * a * a, if: (c, a, b) => c > 0 ? a : b };
 export function sum(text: string, v: Vars, seed: number): number {
   const T = text.match(/[\d.]+(?:e-?\d+)?|[A-Za-z_]\w*|[-+*/(),]/g) ?? []; let i = 0;
-  const atom = (): number => { const t = T[i++]; if (t === undefined) throw new Error('sum ends early: ' + text); if (t === '-') return -atom(); if (t === '(') { const x = add(); if (T[i++] !== ')') throw new Error('no ) in ' + text); return x; } if (/^[\d.]/.test(t)) return +t; if (T[i] === '(') { i++; const a = [add()]; while (T[i] === ',') { i++; a.push(add()); } if (T[i++] !== ')') throw new Error('no ) in ' + text); if (t === 'r') return chance(seed, Math.round(a[0]! * 16), 7); const f = FN[t]; if (!f) throw new Error(`no ${t}() in ${text}`); return f(...a); } if (!(t in v)) throw new Error(`no ${t} in ${text}`); return v[t]!; };
+  const atom = (): number => { const t = T[i++]; if (t === undefined) broken('sum ends early: ' + text); if (t === '-') return -atom(); if (t === '(') { const x = add(); if (T[i++] !== ')') broken('no ) in ' + text); return x; } if (/^[\d.]/.test(t)) return +t; if (T[i] === '(') { i++; const a = [add()]; while (T[i] === ',') { i++; a.push(add()); } if (T[i++] !== ')') broken('no ) in ' + text); if (t === 'r') return chance(seed, Math.round(a[0]! * 16), 7); const f = FN[t]; if (!f) broken(`no ${t}() in ${text}`); return f(...a); } if (!(t in v)) broken(`no ${t} in ${text}`); return v[t]!; };
   const mul = (): number => { let x = atom(); while (T[i] === '*' || T[i] === '/') x = T[i++] === '*' ? x * atom() : x / atom(); return x; }, add = (): number => { let x = mul(); while (T[i] === '+' || T[i] === '-') x = T[i++] === '+' ? x + mul() : x - mul(); return x; };
-  const x = add(); if (i < T.length) throw new Error('left over in ' + text); return x; }
+  const x = add(); if (i < T.length) broken('left over in ' + text); return x; }
 export const val = (n: Num | undefined, or: number, v: Vars, L: Lot): number => n === undefined ? or : typeof n === 'number' ? n : typeof n === 'string' ? sum(n, v, L.s) : (() => { const a = val(n[0], 0, v, L), b = val(n[1], 0, v, L); return a + (b - a) * L.u(); })();

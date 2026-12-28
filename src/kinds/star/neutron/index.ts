@@ -1,3 +1,4 @@
+import { broken } from '../../../core/result';
 // source: cloud/compact-look-4 compact-look/star3.cpp
 import { Table } from '../../../core/memory/table';
 import noiseWgsl from '../../../engine/study/shaders/star-noise.wgsl?raw';
@@ -87,7 +88,7 @@ export class NeutronLayer implements PartLayer {
   wanted(scene: BodyScene) { return NeutronLayer.wanted(scene); }
   entries(): GPUBindGroupEntry[] { return []; }
   write(f: BodyFrame, bands: Bands, scene: BodyScene, from: { seconds?: number }, _air?: unknown, room?: TableRoom): void {
-    if (!room) throw new Error('A neutron star needs its place among the tables');
+    if (!room) broken('A neutron star needs its place among the tables');
     const wide = f.order.map((s, row) => ({ s, row, a: s.radiusM / Math.hypot(...f.eyeKm[row]!) })).filter(x => x.s.compact?.star.kind === 'neutron star').sort((x, y) => y.a - x.a || (x.s.id < y.s.id ? -1 : 1))[0];
     const key = JSON.stringify(bands), gone = this.last === null || (from.seconds ?? Infinity) > 1 ? 0 : Math.abs(seconds(scene.time - this.last)); this.last = scene.time;
     if (!wide) { room.put(0, this.none); this.bandsOf = ''; return; }

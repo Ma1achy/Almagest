@@ -7,9 +7,10 @@ import { facesFor } from './faces';
 
 export async function withPlugged(own: readonly Field[], list: readonly Plug[] = plugs) {
   const take = facesFor(list), faults: string[] = [], fields = [...own], ids = new Set(own.map(f => f.id));
-  const opened = await Promise.all(list.flatMap(plug => plug.fields ? [
+  const fieldPlugs = list.filter(plug => plug.fields).sort((a, b) => (a.fields!.order ?? 0) - (b.fields!.order ?? 0));
+  const opened = await Promise.all(fieldPlugs.map(plug =>
     attemptAsync(() => plug.fields!.open(take(plug)), why => ({ kind: 'not-loaded', why: String(why) })).then(made => ({ plug, made })),
-  ] : []));
+  ));
   const tell = (text: string) => { faults.push(text); noteFault(text); };
   for (const { plug, made } of opened) {
     if (!made.ok) { tell(`The fields of ${plug.name} did not load: ${made.error.why}`); continue; }

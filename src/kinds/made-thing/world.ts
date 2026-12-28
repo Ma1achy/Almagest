@@ -1,11 +1,12 @@
+import { placedItems } from '../../makers/made/placement';
 import { worldKind } from '../../engine/things/kind';
 import type { Item } from '../../makers/records/things';
 import { phase, rate } from '../../universe/time/clock';
-import { MADE_MAKER, NoScene, TRIANGLE, trianglesOf } from '../../makers/made/core';
+import { MADE_MAKER, TRIANGLE, trianglesOf } from '../../makers/made/core';
 import type { Fields } from '../../engine/fields/index';
 import type { Vector3 } from '../../core/matter/types';
 import type { LaidRecord } from '../../makers/records/things';
-import { PIECE_ROW, ROUND, ROW, bandOf, fixedOf, madeItems, roundWords, spotValues, type MadeThing, type Spot } from '../../makers/made/things';
+import { PIECE_ROW, ROUND, ROW, bandOf, fixedOf, roundWords, spotValues, type MadeThing, type Spot } from '../../makers/made/things';
 import { lineAt, site } from '../../engine/nods/stand';
 import { standing } from '../../core/camera/stand';
 
@@ -15,11 +16,6 @@ const keys = new Map<string, object>(), ofRun = (t: MadeThing) => { const k = `$
 interface Asked { line: string; shape: number; from: number; to: number; spanM: number; low?: Vector3; high?: Vector3 }
 const run = (l: number) => (q: Asked) => { const words = q.shape === ROUND ? roundWords(q.low!, q.high!) : trianglesOf(q.line, q, CELLS[l] ? q.spanM / CELLS[l]! : 0), n = words.length / TRIANGLE; return { index: Uint32Array.from({ length: 3 * n }, (_, i) => i), words }; };
 
-const lost = new Set<string>();
-function itemsOf(...q: Parameters<typeof madeItems>): Item<MadeThing, Spot>[] {
-  if (lost.has(q[0])) return [];
-  try { return madeItems(...q); } catch (e) { if (!(e instanceof NoScene)) throw e; lost.add(q[0]); console.error(e.message); return []; }
-}
 const sites = new Map<string, ReturnType<typeof site>>();
 function setDown(l: LaidRecord, radiusM: number, fields: Fields): LaidRecord | null {
   const { address } = l.find!; let s = sites.get(address);
@@ -38,11 +34,11 @@ export const madeThing = worldKind({
     let first = 0;
     for (const said of JSON.parse(String(ctx.settings.laid)) as LaidRecord[]) {
       if (said.body !== ctx.body?.id) continue;
-      if (said.alone) { if (cell.layer === 1 && cell.at[0] === 0) { const items = itemsOf(said.line, { frame: cell.frame.split('/')[0]!, offset: [0, 0, 0], turn: said.turn, way: said.way! }, first); first += items.length; yield* items; } continue; }
+      if (said.alone) { if (cell.layer === 1 && cell.at[0] === 0) { const items = placedItems(said.line, { frame: cell.frame.split('/')[0]!, offset: [0, 0, 0], turn: said.turn, way: said.way! }, first); first += items.length; yield* items; } continue; }
       if (cell.layer === 1) continue;
       const l = said.find ? setDown(said, ctx.body.radiusM, ctx.fields) : said;
       if (!l || cell.at[0] !== 0) continue;
-      const items = itemsOf(l.line, { frame: cell.frame, offset: [...l.offset], turn: l.turn }, first); first += items.length; yield* items;
+      const items = placedItems(l.line, { frame: cell.frame, offset: [...l.offset], turn: l.turn }, first); first += items.length; yield* items;
     }
   } },
   fume: t => t.fires ?? [], lamps: t => t.lamps ?? [],

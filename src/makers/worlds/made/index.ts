@@ -1,3 +1,4 @@
+import { broken } from '../../../core/result';
 // source: cloud/planet-land-2 (src/makers/land)
 import { CHANNELS, Patch } from '../../land/planet-surfaces/height.ts';
 import { Colour } from '../../land/planet-surfaces/colour.ts';
@@ -70,7 +71,7 @@ export const oldWorld = (kind: MadeKind) => isGrown(kind) ? grownOf(kind) : kind
 export function madeWorld(kind: MadeKind, radiusM: number, seed = oldWorld(kind).seed): MadeWorld {
   const key = `${typeof kind === 'object' ? JSON.stringify(kind) : kind} ${radiusM} ${seed}`, had = worlds.get(key);
   if (had) return had;
-  if (typeof kind === 'object' && !isGrown(kind) || isLava(lawName(kind))) return { kind, seed, old: { R: radiusM, kind: 'rock' }, channels: 0, broad: () => {}, piece: () => { throw new Error('This world has a maker of its own'); } };
+  if (typeof kind === 'object' && !isGrown(kind) || isLava(lawName(kind))) return { kind, seed, old: { R: radiusM, kind: 'rock' }, channels: 0, broad: () => {}, piece: () => { broken('This world has a maker of its own'); } };
   if (kind === 'first-earth') {
     const old = firstPrepare({ ...FIRST.earth, R: radiusM, seed }), w: MadeWorld = { kind, old, channels: FIRST_CHANNELS, broad: (d, o, i) => firstMacro(old, d, o, i), piece: (mid, rad, texel) => new FirstPatch(old, mid, rad, texel) };
     worlds.set(key, w);

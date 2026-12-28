@@ -14,7 +14,7 @@ impl Bones {
     pub fn read(lines: &[Line]) -> Bones {
         let mut s = Bones::default();
         for l in lines.iter().filter(|l| l.kind == "bone" || l.kind == "chain") { let sides: &[f32] = if l.pair() { &[1.0, -1.0] } else { &[0.0] };
-            for &sd in sides { let tag = if sd > 0.0 { ".l" } else if sd < 0.0 { ".r" } else { "" }; let n = if l.kind == "chain" { l.or("n", 1.0) as usize } else { 1 }; let len = l.num("len").unwrap_or_else(|| panic!("line {}: bone without len", l.no)) / n as f32; let d = l.list("dir").unwrap_or(vec![0.0]); let splay = l.list("splay").unwrap_or(vec![0.0]); let from = l.list("from"); let rg = l.list("range").unwrap_or(vec![-20.0, 20.0, -8.0, 8.0, -8.0, 8.0]); let r = l.list("r").unwrap_or(vec![len * 0.1, len * 0.1]);
+            for &sd in sides { let tag = if sd > 0.0 { ".l" } else if sd < 0.0 { ".r" } else { "" }; let n = if l.kind == "chain" { l.or("n", 1.0) as usize } else { 1 }; let len = l.num("len").expect("the embedded skeleton gives every bone a length") / n as f32; let d = l.list("dir").unwrap_or(vec![0.0]); let splay = l.list("splay").unwrap_or(vec![0.0]); let from = l.list("from"); let rg = l.list("range").unwrap_or(vec![-20.0, 20.0, -8.0, 8.0, -8.0, 8.0]); let r = l.list("r").unwrap_or(vec![len * 0.1, len * 0.1]);
                 let pname = l.words.first().map(|x| x.as_str()).unwrap_or("-"); let mut up = if pname == "-" { None } else { Some(s.find(pname, sd, l.no)) };
                 for i in 0..n { let name = format!("{}{}{}", l.base(), if n > 1 { (i + 1).to_string() } else { String::new() }, tag); let u = if n > 1 { i as f32 / (n - 1) as f32 } else { 0.0 }; let g = |v: &[f32]| { let x = u * (v.len() - 1) as f32; let k = (x as usize).min(v.len().max(2) - 2); if v.len() == 1 { v[0] } else { v[k] + (v[k + 1] - v[k]) * (x - k as f32) } };
                     let (pi, sp) = (g(&d) * 0.017453292, g(&splay) * 0.017453292); let a = V(pi.cos() * sp.cos(), sp.sin() * if sd < 0.0 { -1.0 } else { 1.0 }, pi.sin() * sp.cos()).unit();
@@ -22,11 +22,11 @@ impl Bones {
                     let p = match up { None => place, Some(k) => s.b[k].rest.at(place.0, place.1, place.2) };
                     let f = if let Some(v) = l.list("front") { V(v[0], v[1] * if sd < 0.0 { -1.0 } else { 1.0 }, v[2]) } else if sd != 0.0 { V(1.0, 0.0, 0.0) } else { let left = V(-a.2, 0.0, a.0); let same = match up { Some(k) if s.b[k].up.is_some() && s.b[k].side == 0.0 => { let q = &s.b[k].rest; q.f.dot(V(-q.a.2, 0.0, q.a.0)) > 0.0 } _ => left.2 >= 0.0 }; if same { left } else { -left } };
                     let f = (f - a * f.dot(a)).unit(); let mut o = a.cross(f); let want = if sd != 0.0 { sd } else { 1.0 }; if o.1 * want < 0.0 || (o.1 == 0.0 && o.2 < 0.0) { o = -o; }
-                    let k = s.b.len(); s.by.insert(name.clone(), k); s.b.push(Bone { name, up, len, from: place, rest: Fr { p, a, f, o }, range: [[rg[0], rg[1]], [rg.get(2).copied().unwrap_or(-8.0), rg.get(3).copied().unwrap_or(8.0)], [rg.get(4).copied().unwrap_or(-8.0), rg.get(5).copied().unwrap_or(8.0)]], side: sd, r: [r[0], *r.last().unwrap()] }); up = Some(k); } } }
+                    let k = s.b.len(); s.by.insert(name.clone(), k); s.b.push(Bone { name, up, len, from: place, rest: Fr { p, a, f, o }, range: [[rg[0], rg[1]], [rg.get(2).copied().unwrap_or(-8.0), rg.get(3).copied().unwrap_or(8.0)], [rg.get(4).copied().unwrap_or(-8.0), rg.get(5).copied().unwrap_or(8.0)]], side: sd, r: [r[0], *r.last().expect("every supplied bone radius has at least one value")] }); up = Some(k); } } }
         s
     }
-    pub fn find(&self, name: &str, side: f32, no: usize) -> usize { let n = name.trim_end_matches('~'); let tag = if side < 0.0 { ".r" } else { ".l" }; *self.by.get(&format!("{n}{tag}")).or_else(|| self.by.get(n)).unwrap_or_else(|| panic!("line {no}: no bone '{name}'")) }
-    pub fn get(&self, name: &str) -> usize { *self.by.get(name).unwrap_or_else(|| panic!("no bone '{name}'")) }
+    pub fn find(&self, name: &str, side: f32, no: usize) -> usize { let n = name.trim_end_matches('~'); let tag = if side < 0.0 { ".r" } else { ".l" }; *self.by.get(&format!("{n}{tag}")).or_else(|| self.by.get(n)).expect("the embedded skeleton declares its parent bones first") }
+    pub fn get(&self, name: &str) -> usize { *self.by.get(name).expect("the deer skeleton contains each named attachment") }
     pub fn rest(&self) -> Vec<Fr> { self.b.iter().map(|b| b.rest).collect() }
     pub fn still(&self) -> Pose { Pose { turn: vec![V::default(); self.b.len()], root: V::default(), tilt: V::default(), tone: vec![0.0; self.b.len()] } }
     pub fn pose(&self, p: &Pose) -> Vec<Fr> {

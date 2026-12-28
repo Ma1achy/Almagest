@@ -66,10 +66,6 @@ export function tanF(x: number): number {
   return f(sinF(x) / cosF(x));
 }
 
-/**
- * A standard normal from draws `draw` and `draw + 1`, as `randGauss` in ./rng.ts but with `cosF`:
- * the twin of `rand_gauss_f` in src/shaders/common/math.wgsl.
- */
 export function randGaussF(seed: number, stream: number, index: number, draw: number): number {
   const u1 = randF32(seed, stream, index, draw);
   const u2 = randF32(seed, stream, index, (draw + 1) >>> 0);

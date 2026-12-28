@@ -1,9 +1,10 @@
+import { noteFault } from '../../../core/spawn';
 // source: cloud/compact-look-4 compact-look/web.py (nova_shell)
 import type { Jobs } from '../../../engine/jobs/queue';
 import curvesWgsl from './curves.wgsl?raw';
 import keepWgsl from './threads/keep.wgsl?raw';
 import threadsWgsl from './threads/pass.wgsl?raw';
-import { computePipeline, renderPipeline } from '../../../engine/gpu/pipelines.gpu';
+import { compiled, computePipeline, renderPipeline } from '../../../engine/gpu/pipelines.gpu';
 import { retire } from '../../../engine/gpu/memory/retired.gpu';
 import type { Bands } from '../../../core/light/bands';
 import type { BodyFrame } from '../../../engine/worlds/frame';
@@ -31,10 +32,10 @@ export class NovaShellLayer implements PartLayer {
     this.pending = true;
     this.failed = undefined;
     const d = this.device, module = d.createShaderModule({ label: 'shell threads', code: `${curvesWgsl}\n${threadsWgsl}` }), add: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one' };
-    void Promise.all([renderPipeline(d, 'shell threads', { label: 'shell threads', layout: 'auto', vertex: { module, entryPoint: 'thread_corner' }, fragment: { module, entryPoint: 'thread_pixel', targets: [{ format: 'rgba16float', blend: { color: add, alpha: add } }] }, primitive: { topology: 'triangle-strip' } }),
-      computePipeline(d, 'shell kept', { label: 'shell kept', layout: 'auto', compute: { module: d.createShaderModule({ label: 'shell kept', code: keepWgsl }), entryPoint: 'keep' } })]).then(([a, b]) => { this.draw = a; this.keep = b; }, (e: unknown) => {
-        this.failed = system;
-        console.error('The shell of a nova cannot be drawn.', e);
+    void compiled([renderPipeline(d, 'shell threads', { label: 'shell threads', layout: 'auto', vertex: { module, entryPoint: 'thread_corner' }, fragment: { module, entryPoint: 'thread_pixel', targets: [{ format: 'rgba16float', blend: { color: add, alpha: add } }] }, primitive: { topology: 'triangle-strip' } }),
+      computePipeline(d, 'shell kept', { label: 'shell kept', layout: 'auto', compute: { module: d.createShaderModule({ label: 'shell kept', code: keepWgsl }), entryPoint: 'keep' } })]).then(result => {
+        if (result.ok) [this.draw, this.keep] = result.value;
+        else { this.failed = system; noteFault(result.error.message); }
       }).finally(() => { this.pending = false; this.ready(); });
   }
   static wanted(scene: BodyScene) { return scene.spheres.some(s => s.shell); }

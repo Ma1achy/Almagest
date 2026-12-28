@@ -1,3 +1,4 @@
+import { broken } from '../../../core/result';
 import { kpcPerUnit } from '../../../core/math/dynamics-units';
 import { galaxyInput, USE_GAS_FIELD } from '../physics/galaxy-model';
 import { params } from '../physics/data/params';
@@ -17,7 +18,7 @@ export const ARCSEC_PER_RAD = 648000 / Math.PI;
 // equivalent size prior, including for spheroids without a measured radius.
 export function galaxyScale(p: ProceduralGalaxyParams): number {
   if (p.kpcPerUnit !== undefined) {
-    if (!(p.kpcPerUnit > 0 && Number.isFinite(p.kpcPerUnit))) throw new RangeError('Invalid kpcPerUnit');
+    if (!(p.kpcPerUnit > 0 && Number.isFinite(p.kpcPerUnit))) broken('Invalid kpcPerUnit', RangeError);
     return p.kpcPerUnit;
   }
   if (!p.intrinsicLum1e6LsunR) return 1;

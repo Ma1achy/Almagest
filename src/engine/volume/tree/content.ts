@@ -1,3 +1,4 @@
+import { noteFault } from '../../../core/spawn';
 import { cameraEye, type CameraState } from '../../../core/camera/state';
 import type { Frame } from '../../../core/camera/frames';
 import { GAS_MAP_R, GAS_MAP_PHI, prepareGasMaps } from '../../../makers/galaxy/physics/dust/gas/maps';
@@ -36,9 +37,10 @@ export class FlatTree implements TreeSource {
       const { across, up } = together([{ across: Math.max(HALO_R, rMax), up: haloZ },
         carried ? carriedReach(carried) : discReach(rMax, range(0, rMax), discThick(params[GAS_OFFSETS.lifted]!))]);
       const frame = placedFrame(scene, place, `${scene.id}/part ${this.frames.length}`);
-      this.tree.addSystem({ rotation: place.rotation, scale: place.scale, translation: originIn(scene, frame, [0, 0, 0]),
+      const root = this.tree.addSystem({ rotation: place.rotation, scale: place.scale, translation: originIn(scene, frame, [0, 0, 0]),
         aabbLo: [-across, -across, -up], aabbHi: [across, across, up], rootLevel: vtRootLevel(across, up),
         maxLevel: this.res.maxLevel, kpcPerUnit: scene.unitPc / 1000, tableRow: 0, eyeRow: 0 });
+      if (!root.ok) { noteFault(root.error.message, frame.id); continue; }
       this.frames.push(frame);
       this.places.push(place);
       const halo = { c: VT_IDENTITY.centre, r: HALO_R, z: haloZ };

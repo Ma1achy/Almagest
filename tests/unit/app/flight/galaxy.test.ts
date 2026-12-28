@@ -92,7 +92,7 @@ async function skyPage() {
   const home = entries.indexOf(opened.address), other = entries.findIndex(key => key !== opened.address);
   expect(home).toBeGreaterThanOrEqual(0);
   expect(other).toBeGreaterThanOrEqual(0);
-  const address = addressRow(near.rows, other), target = galaxyIn(sky, root, address);
+  const address = addressRow(near.rows, other), target = valueOf(galaxyIn(sky, root, address));
   web.tree.addTile(near.key, pickRows(near.rows, [home, other]));
   const draw = () => {
     const picture = selection.select(request());

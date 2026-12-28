@@ -72,8 +72,9 @@ export class Finder {
       const record = attempt(() => this.sky?.recordNow(galaxy, this.now.eta, true),
         cause => ({ kind: 'catalogue', galaxy, cause }));
       if (!record.ok) { noteFault('Could not look up this galaxy. ' + String(record.error.cause)); return null; }
-      const r = record.value;
-      if (!r) return null;
+      if (!record.value) return null;
+      if (!record.value.ok) { noteFault(record.value.error.message, JSON.stringify(galaxy)); return null; }
+      const r = record.value.value;
       w = { ...w, galaxy: r.address };
       const number = numberOf(w)!, n = this.namer.name(w) ?? { name: number, full: number }, p = here?.place;
       return { ...n, number, kind: /merger|disc|compact/.test(r.galaxy.kind) ? r.galaxy.kind : `${r.galaxy.kind} galaxy`, distance: p ? len(r.place.cell.map((c, i) => (c - p.cell[i]!) * 1e6 + r.place.offset[i]! - p.offset[i]!)) * this.now.a : null, where: w };
@@ -127,7 +128,9 @@ export class Finder {
       const from = this.look?.place; if (!this.sky || !from) return null;
       for (const { address } of this.haloes(from, 4, 1e10)) {
         if (n >= LIMITS.galaxies || !await rest()) break;
-        const kind = this.sky.recordNow(address, this.now.eta).galaxy.kind; n++;
+        const result = this.sky.recordNow(address, this.now.eta);
+        if (!result.ok) { noteFault(result.error.message, JSON.stringify(address)); continue; }
+        const kind = result.value.galaxy.kind; n++;
         asked.forEach((q, i) => { const k = q!.aim.of === 'galaxy' ? q!.aim.kinds : undefined; if (!k || k.includes(kind)) counts[i]!++; });
       }
     } else for (const s of this.atHand()) {
@@ -206,7 +209,9 @@ export class Finder {
         done.add(k);
         if (++looked > LIMITS.galaxies) { yield* this.ordered(all); yield { note: `Looked at the nearest ${LIMITS.galaxies} galaxies` }; return; }
         yield null;
-        const g = this.sky.recordNow(a, this.now.eta).galaxy;
+        const result = this.sky.recordNow(a, this.now.eta);
+        if (!result.ok) { noteFault(result.error.message, JSON.stringify(a)); continue; }
+        const g = result.value.galaxy;
         if (kinds && !kinds.includes(g.kind)) continue;
         const hit = this.about({ galaxy: a });
         if (!hit) continue;
@@ -242,7 +247,7 @@ export class Finder {
     yield* this.ordered(all);
     yield { note: `Among the ${Math.min(n, LIMITS.systems, stars.length)} nearest stars at hand` };
   }
-  private fits(q: Question, b: Body, s: StarSystem): number | null {
+  fits(q: Question, b: Body, s: StarSystem): number | null {
     const a = q.aim, star = a.of === 'star', mass = b.mass / (star ? SUN_KG : EARTH_KG), radius = b.radius / (star ? SUN_M : EARTH_M), kelvin = star ? b.temperature : b.warmth;
     if (a.of === 'galaxy') return null;
     if (star ? b.kind !== 'star' : a.of === 'comet' ? b.kind !== 'comet' : a.moon ? b.kind !== 'moon' : b.kind !== 'planet' && b.kind !== 'dwarf') return null;

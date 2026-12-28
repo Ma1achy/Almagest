@@ -1,3 +1,4 @@
+import { broken, failed, succeeded, type Result } from '../../../core/result';
 // source: cloud/aliens-2, cloud/aliens-vesper
 import type { Plan } from './anatomy';
 import { type Coat, type Rest, rest } from './cover';
@@ -26,10 +27,17 @@ export const DESIGNS: Readonly<Record<string, Design>> = {
   ...Object.fromEntries(Object.entries(TEN).map(([n, plan]) => [n, { plan, coat: VESPER_COATS[n]!, poses: VESPER_POSES[n]!, world: 'vesper', soil: [0.115, 0.082, 0.062], ...n === 'lanternbell' && { glow: GLOW } } satisfies Design])),
   ...Object.fromEntries(Object.entries(HOME).map(([n, world]) => [n, { plan: MAKERS[n]!, coat: PEOPLE_COATS[n]!, poses: PEOPLE_POSES[n]!, world, soil: [0.24, 0.17, 0.11] } satisfies Design])),
 };
-export const design = (id: string): Design => { const d = DESIGNS[id]; if (!d) throw new Error(`No design '${id}'`); return d; };
+export function design(id: string): Result<Design, { kind: 'design'; id: string }> {
+  const d = Object.hasOwn(DESIGNS, id) && DESIGNS[id];
+  return d ? succeeded(d) : failed({ kind: 'design', id });
+}
+export function recordedDesign(id: string): Design {
+  const d = design(id);
+  return d.ok ? d.value : broken(`No design '${id}'`);
+}
 const kept = new Map<string, Rest>();
 export function body(id: string, cell?: number, plan?: Plan): Rest {
-  const key = `${id}/${cell ?? ''}`, made = kept.get(key) ?? rest(plan ?? design(id).plan, cell);
+  const key = `${id}/${cell ?? ''}`, made = kept.get(key) ?? rest(plan ?? recordedDesign(id).plan, cell);
   kept.delete(key); kept.set(key, made); if (kept.size > 3) kept.delete(kept.keys().next().value!);
   return made;
 }

@@ -1,3 +1,4 @@
+import { profileMs } from '../../../core/profile';
 import { type Vector3, cross, dot, fromSector, len, noise, sector, faceU, faceV, unit, mix, smooth, sat, clamp, hash4 } from '../planet-surfaces/core.ts';
 import { type World, prepare } from '../planet-surfaces/worlds.ts';
 import { AREA_EXPONENT, Solver, regular, type Net } from './solve.ts';
@@ -44,7 +45,13 @@ export function blur(a: Float64Array, w: number, r: number): Float64Array {
   return s;
 }
 export const stage: Record<string, number> = {};
-let clock = 0; const tick = (k: string) => { const t = performance.now(); if (k) stage[k] = (stage[k] ?? 0) + t - clock; clock = t; };
+const elapsedSeconds = (startMs: number) => (profileMs() - startMs) / 1000;
+let lastMs = 0;
+function tick(k: string) {
+  const nowMs = profileMs();
+  if (k) stage[k] = (stage[k] ?? 0) + nowMs - lastMs;
+  lastMs = nowMs;
+}
 export class Land {
   keep = 80; s: Source; maps = new Map<string, Map2>(); globe: Globe; log: (t: string) => void;
   store: Keep | null;
@@ -77,7 +84,7 @@ export class Land {
     const o = this.hold(L, f, u, v), e = o.edge; let h = 0; if (e > 0) for (let k = 0; k < o.n; k++) h += o.w[k]! * spline(o.m[k]!.h, SIDE, o.x[k]!, o.y[k]!); return e >= 1 ? h : e * h + (1 - e) * this.field(L - 3, f, u, v);
   }
   private make(L: number, f: number, i: number, j: number): Map2 {
-    const t0 = performance.now(), { s } = this, n = SIDE, step = 2 / (2 ** L * CORE), u0 = -1 + (i * CORE - APRON + 0.5) * step, v0 = -1 + (j * CORE - APRON + 0.5) * step, R = s.R, dx0 = step * R, sd = s.seed;
+    const startMs = profileMs(), { s } = this, n = SIDE, step = 2 / (2 ** L * CORE), u0 = -1 + (i * CORE - APRON + 0.5) * step, v0 = -1 + (j * CORE - APRON + 0.5) * step, R = s.R, dx0 = step * R, sd = s.seed;
     const dir = (x: number, y: number): Vector3 => { let u = u0 + x * step, v = v0 + y * step; const q = u * u + v * v; if (q > 0.97) { const k = Math.sqrt(0.97 / q); u *= k; v *= k; } return fromSector(f, u, v); };
     const mid = dir(n / 2, n / 2), ex = dir(n / 2 + 1, n / 2), ey = dir(n / 2, n / 2 + 1), E: Vector3 = [(ex[0] - mid[0]) * R, (ex[1] - mid[1]) * R, (ex[2] - mid[2]) * R], Y: Vector3 = [(ey[0] - mid[0]) * R, (ey[1] - mid[1]) * R, (ey[2] - mid[2]) * R];
     const metric = (a: number, b: number) => len([E[0] * a + Y[0] * b, E[1] * a + Y[1] * b, E[2] * a + Y[2] * b]), cr = cross(E, Y), cell = len(cr), dx = Math.sqrt(cell);
@@ -188,7 +195,7 @@ return parent ? this.field(L - 3, f, u0 + (x + a) * step, v0 + (y + b) * step) :
     tick('rivers and mouths'); if (s.sea) shelf(site); tick('shelf');
     const out: Map2 = { level: L, f, i, j, dx, n, step, u0, v0, h: Float32Array.from(h), A: Float32Array.from(S.A), rec: S.rec, U: Float32Array.from(S.Q, (x, c) => x / S.A[c]!), water, arm, ice, fresh, past: Float32Array.from(site.past), now: Float32Array.from(site.now), seconds: 0 };
     if (beside.length) for (let c = 0; c < N; c++) if (own[c]! >= 0) { const t = theirs(c), P = beside[own[c]!]!.m, r = c + P.rec[t]! - t, x = c % n + P.rec[t]! % n - t % n; for (const k of ['h', 'A', 'U', 'water', 'arm', 'ice', 'fresh', 'past', 'now'] as const) out[k][c] = P[k][t]!; out.rec[c] = r >= 0 && r < N && x >= 0 && x < n ? r : c; }
-    out.seconds = (performance.now() - t0) / 1000; this.log(`map ${L} ${f} ${i} ${j}: ${dx.toFixed(1)} m, ${out.seconds.toFixed(1)} s`); return out;
+    out.seconds = elapsedSeconds(startMs); this.log(`map ${L} ${f} ${i} ${j}: ${dx.toFixed(1)} m, ${out.seconds.toFixed(1)} s`); return out;
   }
 }
 export function spline(a: Float32Array | Float64Array, n: number, x: number, y: number): number {
@@ -204,7 +211,7 @@ export class Globe {
     this.h = a[0]!; this.A = a[1]!; this.rec = Int32Array.from(a[2]!); this.U = a[3]!; this.ksn = a[4]!; this.dirs = a[5]!;
   }
   private build(log: (t: string) => void): void {
-    const { s, N } = this, t0 = performance.now(), n = 6 * N * N, R = s.R;
+    const { s, N } = this, startMs = profileMs(), n = 6 * N * N, R = s.R;
     this.dirs = new Float32Array(n * 3); for (let c = 0; c < n; c++) { const d = this.dir(c); this.dirs.set(d, c * 3); }
     const D = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]], table = new Int32Array(n * 8), dist = new Float32Array(n * 8);
     for (let c = 0; c < n; c++) { const x = c % N, y = ((c / N) | 0) % N, f = (c / (N * N)) | 0; for (let k = 0; k < 8; k++) { const X = x + D[k]![0]!, Y = y + D[k]![1]!; let q: number; if (X >= 0 && Y >= 0 && X < N && Y < N) q = f * N * N + Y * N + X; else { q = this.cell(this.chart(f, X, Y)); if (q === c) q = -1; } table[c * 8 + k] = q; dist[c * 8 + k] = q < 0 ? 1 : Math.max(1, R * Math.hypot(this.dirs[c * 3]! - this.dirs[q * 3]!, this.dirs[c * 3 + 1]! - this.dirs[q * 3 + 1]!, this.dirs[c * 3 + 2]! - this.dirs[q * 3 + 2]!)); } }
@@ -217,7 +224,7 @@ export class Globe {
     if (!sea) { let b = 0; for (let c = 1; c < n; c++) if (h[c]! < h[b]!) b = c; fix[b] = 1; }
     const S = new Solver(net, { h, U, K, run, kappa: null, limit, fix }, s.seed, 0.4); S.roof = 8200 * s.gscale; if (s.sea) S.base = LOW + 0.1;
     for (let k = 0; k < 22; k++) { S.route(); S.gather(null, null); S.erode(k < 12 ? 5 : 2, k < 6 ? 1 : 0.5); }
-    this.h = Float32Array.from(h); this.A = Float32Array.from(S.A); this.rec = S.rec; this.U = Float32Array.from(S.Q, (x, c) => x / S.A[c]!); this.ksn = U; this.seconds = (performance.now() - t0) / 1000; log(`globe 6 x ${N}^2: ${this.seconds.toFixed(1)} s`);
+    this.h = Float32Array.from(h); this.A = Float32Array.from(S.A); this.rec = S.rec; this.U = Float32Array.from(S.Q, (x, c) => x / S.A[c]!); this.ksn = U; this.seconds = elapsedSeconds(startMs); log(`globe 6 x ${N}^2: ${this.seconds.toFixed(1)} s`);
   }
   chart(f: number, x: number, y: number): Vector3 { const u = Math.tan(((x + 0.5) / this.N * 2 - 1) * Math.PI / 4), v = Math.tan(((y + 0.5) / this.N * 2 - 1) * Math.PI / 4), w = f & 1 ? -1 : 1; return unit(f < 2 ? [w, u, v] : f < 4 ? [v, w, u] : [u, v, w]); }
   dir(c: number): Vector3 { const N = this.N; return this.chart((c / (N * N)) | 0, c % N, ((c / N) | 0) % N); }

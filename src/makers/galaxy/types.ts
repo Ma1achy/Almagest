@@ -1,3 +1,4 @@
+import { broken } from '../../core/result';
 import {
   RADIATIVE_SPLAT_3D_FLOATS, SHIFT_FLAGS, SplatFlags, SplatEmitterFamily, withClassId, withComponent, withProvenance,
   withLevel, withArchetype, withFamily, withFrame,
@@ -57,25 +58,8 @@ export type ModeATelescopeOpticsId = 'off' | 'hst' | 'jwst' | 'roman';
 
 export type CameraPresetSelectionId = import('./spectrum/instrument-ids.gen').PhysicalCameraPresetId;
 
-/**
- * GPU shader inspection modes:
- * 0 = Photometric Radiative Composite (+ Lensing & Deep Field)
- * 1 = 3D Dust Optical Depth tau_V Heatmap (Inferno)
- * 2 = 3D Foreground Transmittance T_fg RGB Map
- * 3 = Multi-Scale Hierarchy / Octree Cell Level False-Colour
- * 4 = Compositional Archetype & Component ID False-Colour
- * 5 = Tile Primitive Overdraw Heatmap (Turbo)
- * 6 = Pure 3D Volumetric Dust/Gas In-Scattering & Crepuscular God-Ray Field
- */
-export type ShaderDebugMode = 0 | 1 | 2 | 3 | 4 | 5 | 6;
-
-export type OctreeChannel = 'dust' | 'gas' | 'ionised' | 'stars' | 'whole';
-
-export interface FieldChoice {
-  layout: 'side' | 'height';
-  list: readonly { id: string; name: string; unit: string; shape: string; why?: string }[];
-  pointer?: [number, number];
-}
+import type { FieldChoice, OctreeChannel, ShaderDebugMode } from '../../core/drawing/views';
+export type { FieldChoice, OctreeChannel, ShaderDebugMode };
 export interface DebugOverlayConfig {
   fields?: FieldChoice;
   system?: string;
@@ -315,14 +299,14 @@ export function packPopulationBits(
   flags = 0,
 ): number {
   if (!Number.isInteger(flags) || flags < 0 || flags > (0xffffffff >>> SHIFT_FLAGS)) {
-    throw new RangeError('Invalid extended splat flags');
+    broken('Invalid extended splat flags', RangeError);
   }
   return withProvenance(withComponent(withClassId(flags << SHIFT_FLAGS, clsId), component), provenance);
 }
 
 export function copySplatRecords(dst: Float32Array, start: number, src: Float32Array, count: number): void {
   const n = count * RADIATIVE_SPLAT_3D_FLOATS;
-  if (!Number.isInteger(count) || count < 0 || n > src.length) throw new RangeError('Invalid splat count');
+  if (!Number.isInteger(count) || count < 0 || n > src.length) broken('Invalid splat count', RangeError);
   new Uint32Array(dst.buffer, dst.byteOffset, dst.length).set(
     new Uint32Array(src.buffer, src.byteOffset, n), start * RADIATIVE_SPLAT_3D_FLOATS,
   );

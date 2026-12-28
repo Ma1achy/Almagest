@@ -1,3 +1,4 @@
+import { valueOf } from '../../../names/value';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Vector3 } from '../../../../../src/core/light/sunlight';
 import { ALIENS, alienSoon, oldView, type AlienId } from '../../../../../src/makers/alien/places/index';
@@ -38,5 +39,5 @@ it('imagined places', async () => {
   }
 }, 7_200_000);
 it('places of the old ages', () => {
-  for (const c of ALL ? [...AGE_CASTS, ...ELSE_CASTS] : ['hell-creek', 'jehol-lake'] as const) { const [scene, seen] = page(() => { const s = ageWorld(c); return [s, ageCamera(s, c)] as const; }); expect(over(scene, [...seen.place!.at.offset] as Vector3), c).toBeGreaterThan(0); }
+  for (const c of ALL ? [...AGE_CASTS, ...ELSE_CASTS] : ['hell-creek', 'jehol-lake'] as const) { const [scene, seen] = page(() => { const s = valueOf(ageWorld(c)); return [s, ageCamera(s, c)] as const; }); expect(over(scene, [...seen.place!.at.offset] as Vector3), c).toBeGreaterThan(0); }
 }, 1_800_000);

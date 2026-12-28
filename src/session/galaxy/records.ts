@@ -10,6 +10,10 @@ type Answer = Result<GalaxyRecord, VisitFault>;
 
 export function reportRecord(fault: VisitFault) {
   switch (fault.kind) {
+    case 'cell':
+    case 'member':
+    case 'merged':
+    case 'hidden':
     case 'halo':
     case 'light-cone': noteFault(fault.message, keyOf(fault.address)); return fault.message;
     case 'record': noteFault(fault.message, fault.why); return fault.message;

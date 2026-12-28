@@ -1,3 +1,4 @@
+import { broken } from '../../../core/result';
 import { attenuationKLambda, bandGridWeights, dLog, haPerMillionLsunR, integratedBlend, LYMAN_LIMIT_UM, raw, scrubberWeights,
   SED_TABLE, solarLnu, stellarGrid, wavelengths, weightedGrid, type BakedBandEntry } from './stellar-spectra';
 export { attenuationKLambda, haPerMillionLsunR, visualContinuum } from './stellar-spectra';
@@ -304,7 +305,7 @@ function interpBandZ(
   fspsOnly = false,
 ): { sc: number[][]; sn: number[][]; dd: number[][]; dp: number[][]; glow: number; kExt: number } {
   const band = bands.get(bandId);
-  if (!band) throw new Error('Unknown filter ' + bandId);
+  if (!band) broken('Unknown filter ' + bandId);
   if (fspsOnly && raw.bands[bandId]) return bakedBandZ(raw.bands[bandId]!, redshiftZ);
   const w = bandGridWeights(band, redshiftZ), out = integrateSed(w, bandGrainOptics(bandId, redshiftZ)?.k ??
     band.weights.reduce((k, [i, weight]) => k + weight * attenuationKLambda(SED_TABLE.scrubber.wavelength_um[i]! / (1 + redshiftZ)), 0));

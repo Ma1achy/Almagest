@@ -1,3 +1,4 @@
+import { noteFault } from '../../../core/spawn';
 // Where the dark matter of a scene is: every galaxy the renderer places
 // (the subject, a merger's two progenitors, satellites and neighbours) sits
 // in its own halo, and the haloes on threads. World frame of the scene, kpc.
@@ -113,8 +114,10 @@ export function buildDarkScene(params: ProceduralGalaxyParams, options: DarkOpti
     const group: Group = { centre, outer: 0, terms: outer.terms, own: outer.terms.map(t => ({ ...t })), mean: [], bandMass: [], first: bodies.length, band: [] };
     const heavy = satellites.length ? satellites.reduce((a, b) => b.infall > a.infall ? b : a) : undefined;
     let borrowed = 0;
-    if (swarm) {
-      const drawn = drawClumps(tree, h, outer, kpcPerUnit, s), taken = new Set<number>();
+    const finer = swarm && drawClumps(tree, h, outer, kpcPerUnit, s);
+    if (finer && !finer.ok) noteFault(finer.error.message, String(s));
+    if (finer && finer.ok) {
+      const drawn = finer.value, taken = new Set<number>();
       group.mean = drawn.mean;
       for (const c of satellites) {
         const own = trim(h, Math.hypot(...c.at), c.infall, true);
@@ -139,7 +142,7 @@ export function buildDarkScene(params: ProceduralGalaxyParams, options: DarkOpti
         group.band.push(q.band, q.band);
       });
     }
-    if (swarm && heavy && heavy.infall > .1*h.shape.m200) {
+    if (finer && finer.ok && heavy && heavy.infall > .1*h.shape.m200) {
       const r = Math.hypot(...heavy.at), shift = Math.min(12, .25*r*heavy.infall/enclosedOf(h.terms, r)/3);
       outer.centre = outer.centre.map((x, i) => x-shift*heavy.at[i]!/r) as Vec3;
     }

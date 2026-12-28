@@ -1,3 +1,4 @@
+import { valueOf } from '../../../names/value';
 import { afterEach, expect, it, vi } from 'vitest';
 import { VtNodeWord } from '../../../../../src/engine/volume/layout';
 import { VtPool } from '../../../../../src/engine/volume/tree/pool.gpu';
@@ -30,7 +31,7 @@ it('hands runs out again, joined with their neighbours', () => {
 it('never gives a dividing node the first node for a child: 0 means none', () => {
   const tree = new VtTree(), { pool, held } = bricks(), res = new VtResidency(tree, pool, 6);
   const see = (i: number, pix: number, frame: number) => res.select(i, all, [{ eye: [.3, .2, .1], pix }], { frame });
-  const a = tree.addSystem(box(2)), b = tree.addSystem(box(3));
+  const a = valueOf(tree.addSystem(box(2))), b = valueOf(tree.addSystem(box(3)));
   see(a, .1, 1); see(b, .1, 1);
   const first = [...tree.nodesOf(b)].length, freed = [...tree.nodesOf(a)].length;
   res.drop(a); tree.removeSystem(a);
@@ -47,4 +48,18 @@ it('hands bricks out as a new pool does once all are free', () => {
   const { device } = simulated(), pool = new VtPool(device, { dustSlots: 6 }), take = () => Array.from({ length: 5 }, (_, i) => { const s = pool.alloc('dust', i % 2 === 0)!; return [s.slot, s.sub]; });
   const first = take(); pool.clear();
   expect(pool.bytes().dustUsed).toBe(0); expect(take()).toEqual(first);
+});
+
+it('fits roots in a released run at capacity without replacing a neighbour', () => {
+  const desc = box(2), measure = new VtTree();
+  valueOf(measure.addSystem(desc));
+  const tree = new VtTree(2 * measure.count);
+  const first = valueOf(tree.addSystem(desc)), next = valueOf(tree.addSystem(desc));
+  const held = tree.roots[next], count = tree.count;
+  expect(tree.addSystem(desc)).toMatchObject({ ok: false, error: { kind: 'room', room: count, requested: measure.count } });
+  expect(tree.count).toBe(count);
+  tree.removeSystem(first);
+  expect(valueOf(tree.addSystem(desc))).toBe(first);
+  expect(tree.roots[next]).toBe(held);
+  expect(tree.count).toBe(count);
 });

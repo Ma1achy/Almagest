@@ -69,7 +69,7 @@ function world(asked: FieldRequest[], failures: string[] = []) {
   record.set(star.at);
   new Uint32Array(record.buffer)[Word.seed_id] = wordOf(star.in!);
   Object.assign(camera, { mode: 'fly', flyQuat: [0, 0, 0, 1], flyPos: [star.at[0], star.at[1], star.at[2] + 1] });
-  const { frame: scene, params, record: { place: stands } } = galaxyIn(sky, universeFrame(), place.where.galaxy), tree = new WebTree([...stands.cell]);
+  const { frame: scene, params, record: { place: stands } } = valueOf(galaxyIn(sky, universeFrame(), place.where.galaxy)), tree = new WebTree([...stands.cell]);
   sky.around(stands, .1, NOW, LEAST[2], (key, rows) => { tree.addTile(key, rows); });
   const galaxies = new OpenGalaxies(sky, universeFrame());
   const session = { camera, clock: new UniverseClock(), params, address, changes: new UniverseChanges({ seed: place.seed }),

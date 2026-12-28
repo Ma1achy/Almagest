@@ -7,6 +7,7 @@ const med = (a: number[]) => [...a].sort((x, y) => x - y)[a.length >> 1] ?? NaN,
   const info = (await navigator.gpu?.requestAdapter())?.info; if (!info) { say('This browser has no WebGPU.'); return; }
   for (const [name, v0] of Object.entries(views)) {
     if (only && !only.includes(name)) continue; say(`${name}: loading maps`); const v = { ...v0, h: Math.round(v0.w * 0.625) }; let s; try { s = await open(name, v, set, {}, W / v.w); } catch (e) { say(`${name}: ${e}`); continue; }
+    if (!s.planet) { say(s.errors.join("\n")); continue; }
     const { dev, planet, ts } = s, names: string[] = [], qs = ts ? dev.createQuerySet({ type: 'timestamp', count: 32 }) : null, rb = dev.createBuffer({ size: 256, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }), all: Record<string, number[]> = {}, wall: number[] = []; let t0 = 0;
     for (let n = 0; n < N; n++) {
       const { cam, star } = camera({ ...v, head: v.head + n * 0.05 }), e = dev.createCommandEncoder(); names.length = 0; planet.frame(e, cam, star, n, false, true, qs ? p => { const i = names.push(p) - 1; return { querySet: qs, beginningOfPassWriteIndex: 2 * i, endOfPassWriteIndex: 2 * i + 1 }; } : undefined);

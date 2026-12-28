@@ -74,6 +74,7 @@ it('says what a saved list of changes lacks, and gives back a whole one', () => 
   for (const change of list) region.recordChange(change);
   same(deserializeMindChanges(region.store.toJSON()), { ok: true, value: list });
   expect(deserializeMindChanges('[{"id":"a","kind":"scare","at":"5"}]')).toMatchObject({ ok: false, error: { kind: 'unreadable', why: expect.stringContaining('place') as string } });
+  expect(deserializeMindChanges('[{"id":"late","at":"1e3"}]')).toMatchObject({ ok: false, error: { kind: 'unreadable', why: 'late: Choose a time on the universe clock' } });
   expect(deserializeMindChanges('{')).toMatchObject({ ok: false });
 });
 

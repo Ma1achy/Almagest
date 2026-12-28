@@ -4,7 +4,7 @@ import { MATERIAL_WORDS } from '../../../../src/engine/matter/row';
 import { materialProbe } from './probe';
 
 const read = materialProbe(39, `
-  let r = material_row(0u);
+  let r = unpack_material(0u);
   out[0] = f32(r.family);
   out[1] = f32(r.form);
   out[2] = f32(r.flags);
@@ -26,7 +26,7 @@ const read = materialProbe(39, `
 
 function exactShare(value: number) {
   const fraction = Math.round(value * 255) / 255;
-  if (Math.fround(fraction) !== value) broken('Return the unorm8 share from material_row');
+  if (Math.fround(fraction) !== value) broken('Return the unorm8 share from unpack_material');
   return fraction;
 }
 

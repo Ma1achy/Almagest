@@ -37,7 +37,7 @@ fn ground_soil(i: u32, r: MaterialRow, p: vec3f, n: vec3f, fp: f32) -> Look {
 }
 
 fn ground_of(i: u32, p: vec3f, n: vec3f, fp: f32, seed: u32) -> Look {
-  var r = material_row(i);
+  var r = unpack_material(i);
   r.seed += seed;
   return ground_soil(i, r, p, n, fp);
 }
@@ -106,7 +106,7 @@ fn ground_pattern(soils: array<f32, 8>, pebbles: f32, p: vec3f, n: vec3f, fp: f3
     o.rough2 += part * one.rough2;
   }
   if (pebbles > 0.002 && fp < 0.1) {
-    var r = material_row(PEBBLES);
+    var r = unpack_material(PEBBLES);
     r.seed += seed;
     r.own[2] = clamp((1.0 - pow(1.0 - min(pebbles, 0.75), 0.3333333)) / 0.456, 0.0, 1.0);
     let one = ground_soil(PEBBLES, r, p, n, fp);

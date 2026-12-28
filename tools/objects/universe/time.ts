@@ -1,3 +1,4 @@
+import { checked } from './checked';
 import { addressRow, openCatalogue, NOW, Sky } from '../../../src/universe/catalogue';
 import { ETA_NOW } from '../../../src/universe/time/cosmology';
 import type { Cone, Place, Vec3 } from '../../../src/universe/interface';
@@ -16,7 +17,7 @@ const s = openCatalogue(); let t = now(); const r = s.around(HOME, 10, NOW, 1e11
 say('  again', few(() => s.around(HOME, 10, NOW, 1e11), 20));
 t = now(); const d = s.around(HOME, 3, NOW, 4e9); say('radius 3 Mpc, all dwarfs (4e9): web held', now() - t, `${d.count}`);
 const at = addressRow(r, 0), sat = addressRow(r, Array.from({ length: r.count }, (_, i) => i).find(i => r.address[7 * i + 5]! >= 0) ?? 0);
-say('record of a central galaxy', few(() => s.recordNow(at, ETA_NOW), 400)); say('record of a satellite', few(() => s.recordNow(sat, ETA_NOW), 400));
+say('record of a central galaxy', few(() => checked(s.recordNow(at, ETA_NOW)), 400)); say('record of a satellite', few(() => checked(s.recordNow(sat, ETA_NOW)), 400));
 t = now(); await s.pair(at); say('pair', now() - t); t = now(); await s.locate({ hi: r.name[0]!, lo: r.name[1]! }); say('locate a held name', now() - t);
 t = now(); await s.pick({ logStars: [10.5, 11], bar: true, reach: 100 }, HOME); say('pick a big barred galaxy', now() - t);
 t = now(); await s.mean({ magnitude: 20 }); say('mean light, first time (40 epochs)', now() - t); t = now(); await s.mean({ magnitude: 21 }); say('mean light, another cut', now() - t);

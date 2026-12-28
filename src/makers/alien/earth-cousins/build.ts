@@ -1,3 +1,4 @@
+import { broken } from '../../../core/result';
 // source: cloud/earth-cousins 45187b322 earth-cousins/build.ts
 import { type Scene, Rand, type Vector3, hash4, mix, noise, smooth } from '../living-ground/kit.ts';
 import type { Site, Spot, Stem } from '../living-ground/place.ts';
@@ -48,7 +49,7 @@ export function build(wn: string, vn: string, over: Record<string, string> = {})
   const r = scene(set), V = r.view as Record<string, number | number[]>, e = V.eye as Vector3, az = v.to[0] * Math.PI / 180, half = v.fov * Math.PI / 360, cast: Spotted[] = [], tilt = v.to[1] * Math.PI / 180, up = Math.atan(Math.tan(half) * 0.625), seen: [number, number] = v.pose ? [-1.5, 1.5] : [tilt - up * 0.93, tilt + up * 0.96];
   for (let h = 0; h < v.herds; h++) { const c = P.herd[(h + +(over.who ?? v.who ?? 0)) % P.herd.length]; if (!c) continue; const far = 0.60 * crown(c) / (Math.tan(half) * 0.625) + 0.4 * back(c).long, got = party(w, site, r.stems, c, e, az, half * (v.pose ? 0.6 : 1), v.pose ? [far, far * 1.7] : v.band, v.most, h + 1, cast, undefined, seen, v.pose ? 0.85 * back(c).long : 0); if (v.pose && got[0]) { got[0].doing = c.sort === 'beast' ? 'alert' : 'stand'; got[0].head = az + Math.PI / 2 * (w.seed % 2 ? 1 : -1) + (w.seed % 2 ? 0.45 : -0.45); got.slice(1).forEach((a, i) => { a.doing = i % 2 ? 'look' : 'graze'; a.head += 0.9; }); } cast.push(...got); } if (v.walkers) P.walkers.forEach((c, h) => cast.push(...party(w, site, r.stems, c, e, az, half, [v.band[0] * 0.8, v.band[1] * 0.8], v.walkers!, h + 11, cast, undefined, seen))); if (v.flyers && P.flyers[0]) cast.push(...aloft(w, site, P.flyers[0], e, az, half, v.flyers, 21));
   if (over.go) cast.forEach((a, i) => { if (a.up) return; a.doing = a.c.sort === 'beast' ? 'go:' + (0.36 * Math.sqrt(9.81 * w.g * a.c.body.h!) * +over.go!).toFixed(2) : 'walk'; a.head = az + Math.PI / 2 * (w.seed % 2 ? 1 : -1) + 0.25 * Math.sin(i * 2.4); });
-  if (drowned(site, r.stems)) throw new Error('trees stand in the water');
+  if (drowned(site, r.stems)) broken('trees stand in the water');
   if (v.lens && cast[0]) { const a = cast[0], L = back(a.c).up, z = site.at(a.x, a.y).z + crown(a.c) * 0.54; V.look = [a.x + 0.25 * L * Math.cos(a.head), a.y + 0.25 * L * Math.sin(a.head), z]; V.lens = v.lens; V.focus = Math.hypot(a.x - e[0], a.y - e[1], z - e[2]); }
   const bump = relief(rel); return { scene: r.scene, view: V, cast, height: (x, y) => site.at(x, y).z + bump(x, y) };
 }

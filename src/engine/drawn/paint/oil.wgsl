@@ -43,12 +43,12 @@ fn place(s: Stroke) -> Placed {
   if ((s.bits & 4u) != 0u) { let q = s.at * turn; let e = (s.at + 0.01 * s.along) * turn; if (q.z > -1e-3 || e.z > -1e-3) { return p; } p.xy = vec2f(d.r0.w, d.r1.w) + q.xy / -q.z * d.orig.w; p.along = e.xy / -e.z - q.xy / -q.z; p.ok = true; return p; }
   let a = see(d, s.at); let b = see(d, s.at + s.along * 0.01 * a.depth); p.ok = a.ok && b.ok; p.xy = a.xy; p.along = b.xy - a.xy; return p;
 }
-fn coat_of(s: Stroke) -> u32 { return s.bits & 3u; }
+fn unpack_coat(s: Stroke) -> u32 { return s.bits & 3u; }
 @compute @workgroup_size(64)
 fn offered(@builtin(global_invocation_id) id: vec3u) {
   var at = id.x; var n = 0u; for (; n < 4u; n++) { if (at < counted.first[n]) { break; } at -= counted.first[n]; } if (n == 4u) { return; } let s = strokes[counted.start[n] + at]; let p = place(s); if (!p.ok) { return; }
   let g = p.xy / d.page.z; let c = vec2i(floor(g)); if (any(c < vec2i(0)) || any(c + 1 >= vec2i(d.grid.xy))) { return; }
-  let f = g - vec2f(c); let k = coat_of(s); let u = d.touch.y * s.size; let area = LONG[k] * WIDE[k] * u * u * 0.8 * f32(counted.count[k]) / f32(max(1u, counted.first[k])); let o = 4u * (u32(c.y) * d.grid.x + u32(c.x)) + k; let w = 4u * d.grid.x;
+  let f = g - vec2f(c); let k = unpack_coat(s); let u = d.touch.y * s.size; let area = LONG[k] * WIDE[k] * u * u * 0.8 * f32(counted.count[k]) / f32(max(1u, counted.first[k])); let o = 4u * (u32(c.y) * d.grid.x + u32(c.x)) + k; let w = 4u * d.grid.x;
   atomicAdd(&have[o], u32(area * (1.0 - f.x) * (1.0 - f.y) * 16.0)); atomicAdd(&have[o + 4u], u32(area * f.x * (1.0 - f.y) * 16.0)); atomicAdd(&have[o + w], u32(area * (1.0 - f.x) * f.y * 16.0)); atomicAdd(&have[o + w + 4u], u32(area * f.x * f.y * 16.0));
 }
 fn shrunk(form: f32) -> vec4f { return mix(vec4f(1.0), vec4f(0.42, 0.55, 0.8, 0.8), form); }
@@ -63,7 +63,7 @@ fn cell_at(p: vec2f) -> Near { let g = clamp(p / d.page.z, vec2f(0.0), vec2f(d.g
 
 struct Size { g: f32, unit: f32, long: f32, wide: f32, way: vec3f }
 fn size_of(s: Stroke, xy: vec2f) -> Size {
-  let k = coat_of(s); let n = cell_at(xy); let w = d.grid.x; let cuts = mix(mix(cut_in[n.o], cut_in[n.o + 1u], n.f.x), mix(cut_in[n.o + w], cut_in[n.o + w + 1u], n.f.x), n.f.y); var z = Size(0.0, 0.0, 0.0, 0.0, vec3f(0.0));
+  let k = unpack_coat(s); let n = cell_at(xy); let w = d.grid.x; let cuts = mix(mix(cut_in[n.o], cut_in[n.o + 1u], n.f.x), mix(cut_in[n.o + w], cut_in[n.o + w + 1u], n.f.x), n.f.y); var z = Size(0.0, 0.0, 0.0, 0.0, vec3f(0.0));
   let light = mix(mix(tones_in[n.o].light, tones_in[n.o + 1u].light, n.f.x), mix(tones_in[n.o + w].light, tones_in[n.o + w + 1u].light, n.f.x), n.f.y); if ((s.bits & 4u) != 0u && k > 0u && light > 0.13 + 0.06 * unit(s.id, 42u)) { return z; }
   z.g = select(grown(s.rank, cuts[k], 0.25), -s.rank, s.rank < 0.0); if (z.g < 0.02) { return z; } z.way = mix(mix(tones_in[n.o].way, tones_in[n.o + 1u].way, n.f.x), mix(tones_in[n.o + w].way, tones_in[n.o + w + 1u].way, n.f.x), n.f.y).xyz; let u = sqrt(z.g) * s.size * d.touch.y * shrunk(z.way.z)[k];
   z.long = LONG[k] * u * pow(select(2.2, 5.0, k == 3u), unit(s.id, 33u) - 0.5) * 0.5; z.wide = WIDE[k] * u * pow(2.0, unit(s.id, 34u) - 0.5) * 0.5; return z;
@@ -89,7 +89,7 @@ fn write_list(@builtin(workgroup_id) g: vec3u, @builtin(local_invocation_index) 
 struct Dab { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) @interpolate(flat) c: vec3f, @location(2) @interpolate(flat) half: vec2f, @location(3) @interpolate(flat) id: u32, @location(4) @interpolate(flat) hold: vec3f }
 @vertex fn vs_dab(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> Dab {
   var o: Dab; o.pos = vec4f(-2.0, -2.0, 0.0, 1.0); var which_one = part.start + i; if (part.listed == 1u) { which_one = list_in[which_one]; } let s = strokes[which_one]; let p = place(s); if (!p.ok || off_page(p.xy)) { return o; }
-  let k = coat_of(s); let z0 = size_of(s, p.xy); let long = z0.long; let wide = z0.wide; let way = z0.way; if (wide < 0.4) { return o; }
+  let k = unpack_coat(s); let z0 = size_of(s, p.xy); let long = z0.long; let wide = z0.wide; let way = z0.way; if (wide < 0.4) { return o; }
   let own = normalize(p.along + vec2f(1e-9, 0.0)); let sure = smoothstep(0.2, 0.6, length(way.xy)); let two = mix(vec2f(own.x * own.x - own.y * own.y, 2.0 * own.x * own.y), normalize(way.xy + vec2f(1e-6, 0.0)), sure); let half_ = 0.5 * atan2(two.y, two.x); var run = vec2f(cos(half_), sin(half_)); if (dot(run, own) < 0.0) { run = -run; }
   let a = atan2(run.y, run.x) + 0.35 * (1.0 - 0.6 * sure) * (unit(s.id, 32u) - 0.5); let e = vec2f(cos(a), sin(a));
   let last = vec2i(d.page.xy) - 1; var c = vec3f(0.0); for (var q = 0; q < 9; q++) { let t = f32(q - 4) / 4.0; c += textureLoad(picture, clamp(vec2i(p.xy + e * t * 0.55 * long + vec2f(-e.y, e.x) * (f32(q % 3) - 1.0) * 0.5 * wide), vec2i(0), last), 0).rgb; } c = raised(c / 9.0) * (1.0 + 0.16 * (unit(s.id, 37u) - 0.5));

@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 import { simulateFrames } from '../gpu/frames';
 import { systemJobs, systemOf } from '../../../../src/engine/worlds/system/work';
 import { READY, handCount, workerCrew, type CrewCall } from '../../../../src/engine/jobs/crew';
@@ -113,7 +114,7 @@ it('counts aliased buffers once, drops by use and age, and transfers every neste
 
 it('keeps the original globe and Saturn weather bytes', async () => {
   const file = Uint8Array.from(readFileSync(new URL('../../../../src/kinds/planet/giants/maps/saturn.map', import.meta.url))).buffer;
-  const saturn = await layMap({ file, radiusKm: 60268, steep: STEEP });
+  const saturn = valueOf(await layMap({ file, radiusKm: 60268, steep: STEEP }));
   const values = [digest(globe(WORLDS.wet, 6.2e6)), digest(saturn)];
   // source: Saturn's levels before optimisation; the globe under the solved climate (9470169b3), which changed every map but `inland`; in array order
   expect(values).toEqual([

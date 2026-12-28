@@ -1,10 +1,14 @@
+import { succeeded } from '../../../core/result';
 import { computePipeline } from '../../../engine/gpu/pipelines.gpu';
 import { type Vector3, type VolAt } from './sky';
 import { towardCode, FILL_BYTES, FILL_TILE, fillWords } from './fill';
 
 export class TowardMaker {
   private constructor(private readonly d: GPUDevice, private readonly pipe: GPUComputePipeline) {}
-  static async make(d: GPUDevice): Promise<TowardMaker> { return new TowardMaker(d, await computePipeline(d, 'cloud toward the star', { label: 'cloud toward the star', layout: 'auto', compute: { module: d.createShaderModule({ label: 'cloud toward the star', code: towardCode() }), entryPoint: 'stars' } })); }
+  static async make(d: GPUDevice) {
+    const result = await computePipeline(d, 'cloud toward the star', { label: 'cloud toward the star', layout: 'auto', compute: { module: d.createShaderModule({ label: 'cloud toward the star', code: towardCode() }), entryPoint: 'stars' } });
+    return result.ok ? succeeded(new TowardMaker(d, result.value)) : result;
+  }
   async fill(o: { eye: Vector3; star: Vector3; vols: readonly VolAt[] }, field: readonly GPUBuffer[], more: readonly GPUBuffer[], into: GPUBuffer, rest: () => Promise<void> = async () => {}): Promise<void> {
     const d = this.d; let first = 0;
     for (const vol of o.vols) {

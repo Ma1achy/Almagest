@@ -8,7 +8,9 @@ import { STREAM_PHOTO_DUST } from '../../../../universe/stream/names';
 import { isAccepted } from '../../generator';
 import * as accepted from '../../generator/gas/field';
 import { armResponse } from './flow/arm-response';
-import { barDensity, barFlow, orbitPoint, type BarFlow } from './flow/bar';
+import { barRow, barSense } from './flow/bar-row';
+import { gaussian, barWeight } from './flow/profile.twin';
+import { barFlow, orbitPoint, type BarFlow } from './flow/bar';
 import { dustToGas, KAPPA_D, oh12 } from './light/metallicity';
 import { leroyPressure } from './pressure';
 import { atomicColumn, molecularColumn, type GasProfiles } from './profiles';
@@ -35,19 +37,10 @@ export interface GasField {
 
 export const bins = 64;
 const turn = 2 * Math.PI;
-const gaussian = (x: number) => Math.exp(-.5 * x * x);
 function normalise(a: Float64Array) {
   const mean = a.reduce((s, v) => s + v) / a.length;
   if (!mean) return a.fill(1);
   for (let i = 0; i < a.length; i++) a[i]! /= mean;
-}
-
-export const barSense = (ctx: GalaxyStructureContext) => ctx.winding < 0 ? 1 : -1;
-function barWeight(ctx: GalaxyStructureContext, flow: BarFlow | null, r: number, phi: number) {
-  const length = Math.max(ctx.params.barLen, p.barMinimum);
-  if (!flow || ctx.wBar === 0 || r >= length) return 1;
-  const d = barDensity(flow, r * flow.length / length, barSense(ctx) * (phi - ctx.barAngleRad));
-  return 1 + ctx.wBar * (d - 1) * (1 - smoothstep01(.88, 1, r / length));
 }
 
 function fft(re: Float64Array, im: Float64Array, inverse: boolean) {
@@ -249,6 +242,7 @@ export const barCalm = (ctx: GalaxyStructureContext, sceneR: number) =>
 export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProfiles, r: number, flow: BarFlow | null, n = bins, offset = 0) {
   const { sceneR, arms, sin, response, drift, activity, ring, oval, barGate, local, centres, compression, capture, direction, structure, lane: width, wander, cell, holes, feathers } =
     ringParameters(ctx, m, g, r, n, flow);
+  const barProfile = barRow(ctx, flow, sceneR, p.barMinimum);
   const W = new Float64Array(n), HI = new Float64Array(n), H2 = new Float64Array(n), lanes = new Float64Array(n), fragments = new Float64Array(n);
   const patch = new Float64Array(n), gates = new Float64Array(n), near = new Float64Array(n), hole = new Float64Array(n), patchy = new Float64Array(n);
   const calm = barCalm(ctx, sceneR);
@@ -286,7 +280,7 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
     const crowding = 1 + 2 * Math.max(0, ctx.params.ring) *
       gaussian((ringRadius - ring) / (.08 * ring));
     const excess = shock - 1;
-    W[i] = (1 + activity * barGate * excess) * fragmentsGain * nuclear * crowding * barWeight(ctx, flow, sceneR, phi);
+    W[i] = (1 + activity * barGate * excess) * fragmentsGain * nuclear * crowding * (flow ? barWeight(barProfile, phi - ctx.barAngleRad, flow.density) : 1);
   }
   normalise(W);
   const hi = g.sigmaHI(r), h2 = g.sigmaH2(r), stars = m.stars.surfaceDensity(r) / 1e6;
@@ -373,8 +367,9 @@ const molecular = (x: number) => { const q = x > 0 ? x ** SHIELD_INDEX : 0; retu
  * Sun's ultraviolet field and 1.35 at ten times it). Fitted at 0.5 kpc
  * and coarser; its use on 0.1 kpc cells is an assumption.
  */
-export const SHIELD_INDEX = 1.3;
-const SHIELD_STEPS = 8;
+export const shielding = { SHIELD_INDEX: 1.3, SHIELD_STEPS: 8 } as const;
+export const { SHIELD_INDEX } = shielding;
+const { SHIELD_STEPS } = shielding;
 function equalColumn(total: Float64Array, ratio: number) {
   let log = Math.log(total.reduce((a, x) => a + x, 0) / total.length) - Math.log(ratio) / SHIELD_INDEX;
   for (let k = 0; k < SHIELD_STEPS; k++) {

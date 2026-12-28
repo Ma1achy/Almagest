@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MOLECULE, againstLight, frozen, membrane, metal, molecule, plastid, skin } from '../../../../../src/kinds/small/leaf';
+import { MOLECULE, againstLight, frozen, membrane, metal, molecule, plastid, leafEpidermis } from '../../../../../src/kinds/small/leaf';
 import { nucleus, ink } from '../../../../../src/kinds/small/cell/dense';
 import { chlorophyll } from '../../../../../src/kinds/small/matter';
 import type { Picture, Window } from '../../../../../src/kinds/small/view/scope';
@@ -7,7 +7,7 @@ import gold from './leaf.json';
 
 /** leaf.json: the twelve pictures of the old ladder (cloud/inner-zoom, leaf.py, stages) at 160 x 120, run on 25 December 2026: 40 pixels of each, mean and spread. */
 const { w, h } = gold, win = (field: number, cx = 0, cy = 0): Window => ({ field, w, h, cx, cy });
-const MADE: (() => Picture)[] = [() => againstLight(win(115000)), () => againstLight(win(11500)), () => skin(win(900), 'dic'), () => skin(win(150), 'dic'), () => skin(win(34), 'glow'), () => plastid(win(6.4)), () => plastid(win(1)), () => frozen(win(150)), () => membrane(win(85)),
+const MADE: (() => Picture)[] = [() => againstLight(win(115000)), () => againstLight(win(11500)), () => leafEpidermis(win(900), 'dic'), () => leafEpidermis(win(150), 'dic'), () => leafEpidermis(win(34), 'glow'), () => plastid(win(6.4)), () => plastid(win(1)), () => frozen(win(150)), () => membrane(win(85)),
   () => { const m = MOLECULE(); return molecule(win(m.field, m.x, m.y)); }, () => metal(win(6.6)), () => ({ w, h, a: ink(nucleus('Mg', 17, w, h)) })];
 
 describe('the leaf by the old maker', () => {

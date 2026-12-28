@@ -8,7 +8,7 @@ import { between } from '../../src/universe/sky';
 import { path } from '../../src/universe/systems/orbits/orbit';
 import { AU } from '../../src/universe/systems/record';
 import { distanceMpc, lightYears, radiusMpc } from './catalogue';
-import { floatBits } from './check';
+import { floatBits } from './bits';
 import type { Measurements } from './tables';
 import { groundDirection, groundLevel, pageLevel, type Visit } from './visit';
 

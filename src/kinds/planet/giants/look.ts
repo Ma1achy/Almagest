@@ -1,3 +1,5 @@
+import { heldFile, fetchBytes, unreadable, type FileFault } from '../../../core/held-file';
+import { attempt, attemptAsync, failed, succeeded, type Result } from '../../../core/result';
 import type { Reason } from '../../../engine/jobs/queue';
 import { work } from '../../../engine/jobs/index';
 import type { Bands } from '../../../core/light/bands';
@@ -13,33 +15,47 @@ import { MEANS, mapLaid, pieceLaid, type MapWork, type PieceWork } from './jobs/
 export function kindOf(p: Planet): KindName { return p.like ?? (p.warmth < 95 ? p.seed % 2 ? 'neptune' : 'uranus' : p.warmth < 115 ? 'saturn' : p.warmth < 200 ? 'jupiter' : p.warmth < 380 ? 'veiled' : 'hot'); }
 export const flatOf = (p: Planet, radiusM: number) => p.like ? KINDS[p.like].flat : Math.min(.68 * (2 * Math.PI / p.day) ** 2 * radiusM / p.gravity, .3);
 
-const file = async (url: URL): Promise<ArrayBuffer> => {
-  if (url.protocol === 'file:') { const fs = (globalThis as unknown as { process: { getBuiltinModule(n: string): { readFileSync(u: URL): Uint8Array } } }).process.getBuiltinModule('fs'), b = fs.readFileSync(url); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; }
-  const r = await fetch(url); if (!r.ok) throw new Error(`${url.pathname.split('/').pop()} did not come: ${r.status}`); return r.arrayBuffer();
+const file = async (url: URL) => {
+  const name = url.pathname.split('/').pop()!;
+  return url.protocol === 'file:' ? heldFile(name, () => url).bytes() : fetchBytes(name, url);
 };
 const MAPS: Record<KindName, () => URL> = { jupiter: () => new URL('./maps/jupiter.map', import.meta.url), saturn: () => new URL('./maps/saturn.map', import.meta.url), neptune: () => new URL('./maps/neptune.map', import.meta.url), hot: () => new URL('./maps/hot.map', import.meta.url), veiled: () => new URL('./maps/veiled.map', import.meta.url), uranus: () => new URL('./maps/uranus.map', import.meta.url),
   puffy: () => new URL('./maps/puffy.map', import.meta.url), helium: () => new URL('./maps/helium.map', import.meta.url), spinner: () => new URL('./maps/spinner.map', import.meta.url), dwarf: () => new URL('./maps/dwarf.map', import.meta.url), losing: () => new URL('./maps/puffy.map', import.meta.url) };
-let columns: Columns | null = null, coming: Promise<Columns> | undefined;
-export const columnsSoon = () => coming ??= file(new URL('./maps/columns.bin', import.meta.url)).then(b => columns = readColumns(b)).catch((e: unknown) => { coming = undefined; throw e; });
+let columns: Columns | null = null, coming: Promise<Result<Columns, FileFault>> | undefined;
+async function readWeather() {
+  const data = await file(new URL('./maps/columns.bin', import.meta.url));
+  if (!data.ok) return data;
+  const read = attempt(() => readColumns(data.value), unreadable('weather columns'));
+  if (read.ok) columns = read.value;
+  return read;
+}
+export const columnsSoon = () => coming ??= readWeather().then(result => {
+  if (!result.ok) coming = undefined;
+  return result;
+});
 export const columnsHere = () => columns;
 export const STEEP = .35;
 const maps = new Map<string, MapWork>();
-const asked = new Map<string, { file: Promise<ArrayBuffer>; here?: Promise<MapWork>; users: number }>();
+const asked = new Map<string, { file: ReturnType<typeof file>; here?: Promise<Result<MapWork, FileFault>>; users: number }>();
 const mapKey = (k: KindName, radiusM: number) => `${k} ${radiusM}`;
 export const mapHere = (k: KindName, radiusM: number) => maps.get(mapKey(k, radiusM));
 export async function mapSoon(k: KindName, radiusM: number, reason: Reason = 'screen', signal?: AbortSignal,
-  jobs = typeof Worker === 'undefined' ? undefined : work()): Promise<MapWork> {
+  jobs = typeof Worker === 'undefined' ? undefined : work()): Promise<Result<MapWork, FileFault>> {
   const key = mapKey(k, radiusM), known = maps.get(key);
-  if (known) return known;
+  if (known) return succeeded(known);
   let pending = asked.get(key);
   if (!pending) asked.set(key, pending = { file: file(MAPS[k]()), users: 0 });
   pending.users++;
   try {
     const data = await pending.file;
-    signal?.throwIfAborted();
-    const request = { name: k, file: data, radiusKm: radiusM / 1e3, steep: STEEP };
-    const made = await (jobs ? mapLaid(request, reason, jobs, signal) : pending.here ??= mapLaid(request, reason));
-    maps.set(key, made);
+    if (!data.ok) return data;
+    if (signal?.aborted) return failed(unreadable(k)(signal.reason));
+    const request = { name: k, file: data.value, radiusKm: radiusM / 1e3, steep: STEEP };
+    const result = await attemptAsync(() => jobs ? mapLaid(request, reason, jobs, signal) : pending.here ??= mapLaid(request, reason), unreadable(k));
+    if (!result.ok) return result;
+    const made = result.value;
+    if (!made.ok) return made;
+    maps.set(key, made.value);
     if (maps.size > 3) maps.delete(maps.keys().next().value!);
     return made;
   } finally {
@@ -49,7 +65,14 @@ export async function mapSoon(k: KindName, radiusM: number, reason: Reason = 'sc
 export const NEAR: readonly { name: string; kind: KindName; at: Vector3; url: () => URL }[] = [
   { name: 'spot', kind: 'jupiter', at: [.30952, -.8712, -.38107], url: () => new URL('./maps/storms/spot.piece', import.meta.url) }, { name: 'festoon', kind: 'jupiter', at: [.49627, -.85957, .12187], url: () => new URL('./maps/storms/festoon.piece', import.meta.url) },
   { name: 'southpole', kind: 'jupiter', at: [0, 0, -1], url: () => new URL('./maps/storms/southpole.piece', import.meta.url) }, { name: 'northpole', kind: 'jupiter', at: [0, 0, 1], url: () => new URL('./maps/storms/northpole.piece', import.meta.url) }, { name: 'hexagon', kind: 'saturn', at: [0, 0, 1], url: () => new URL('./maps/storms/hexagon.piece', import.meta.url) }];
-export const pieceSoon = (name: string): Promise<PieceWork> => file(NEAR.find(n => n.name === name)!.url()).then(file => pieceLaid({ name, file }));
+export async function pieceSoon(name: string): Promise<Result<PieceWork, FileFault>> {
+  const piece = NEAR.find(n => n.name === name);
+  if (!piece) return failed(unreadable(name)('unknown piece of weather'));
+  const data = await file(piece.url());
+  if (!data.ok) return data;
+  const made = await attemptAsync(() => pieceLaid({ name, file: data.value }), unreadable(name));
+  return made.ok ? made.value : made;
+}
 export function channelsOf(p: Planet, bands: Bands, kelvin: number): number[][] {
   const pale = tops(p).pale, at = (um: number) => reflectAt(pale, um);
   return sumsOf(bands, kelvin, um => at(um) / Math.max(at(um <= LAM[0] ? LAM[0] : LAM[LAM.length - 1]!), .01)).channels as number[][];

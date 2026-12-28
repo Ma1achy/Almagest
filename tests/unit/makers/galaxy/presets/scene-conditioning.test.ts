@@ -1,3 +1,4 @@
+import { valueOf } from '../../../names/value';
 import { describe, expect, it } from 'vitest';
 import { generateProceduralSplats, PRESETS } from '../../../../../src/makers/galaxy/presets/procedural/index';
 import { parseSceneConditioning } from '../../../../../src/makers/galaxy/presets/scene-conditioning';
@@ -6,10 +7,10 @@ describe('versioned scene conditioning', () => {
   it('preserves a seeded scene for a no-op and replays a mock model edit deterministically', () => {
     const base = { ...PRESETS.spiral, nStellar: 800, nDustEmit: 200 };
     const original = generateProceduralSplats(base).splats;
-    const unchanged = parseSceneConditioning({ version: 1, intrinsic: {} });
+    const unchanged = valueOf(parseSceneConditioning({ version: 1, intrinsic: {} }));
     expect(generateProceduralSplats({ ...base, ...unchanged }).splats).toEqual(original);
 
-    const patch = parseSceneConditioning(JSON.parse('{"version":1,"intrinsic":{"arms":4,"dust":0.6}}'));
+    const patch = valueOf(parseSceneConditioning(JSON.parse('{"version":1,"intrinsic":{"arms":4,"dust":0.6}}')));
     const params = { ...base, ...patch };
     expect(params.seed).toBe(base.seed);
     expect(params.arms).toBe(4);
@@ -32,6 +33,6 @@ describe('versioned scene conditioning', () => {
     Object.create({ version: 1, intrinsic: {} }),
     { version: 1, intrinsic: Object.create({ arms: 4 }) },
   ])('rejects invalid or nonintrinsic controls %j', (input) => {
-    expect(() => parseSceneConditioning(input)).toThrow();
+    expect(parseSceneConditioning(input)).toMatchObject({ ok: false, error: { message: expect.any(String) } });
   });
 });

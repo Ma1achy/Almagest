@@ -1,3 +1,4 @@
+import { noteFault } from '../../core/spawn';
 import { unrested, worldKind, type Cell, type PlaceContext } from '../../engine/things/kind';
 import type { Item } from '../../makers/records/things';
 import { grownCell, madeCell } from '../../engine/things/made-land';
@@ -8,7 +9,7 @@ import { grownFor, type Stem, type Turn } from '../../makers/flora/sites/wood';
 import { isLiving } from '../../makers/ground/makers';
 import { grows } from '../../makers/worlds/site-place';
 import { treeLevels } from './levels';
-import { formOf, grownOf, type FormKey } from '../../engine/life/tree/form';
+import { formOf, grownOf, type FormKey, speciesOf } from '../../engine/life/tree/form';
 import { partsOf, type Part } from '../../engine/life/tree/parts';
 import { matterOf, treeAt, type Tree } from '../../engine/life/tree/record';
 import { skeletonOf } from '../../makers/flora/axes';
@@ -35,16 +36,21 @@ const UPRIGHT = [0, 0, 0, 1] as const;
 function* sow(ctx: PlaceContext<{ amount: number; sorts: string }>, cell: Cell): Iterable<Item<Tree, Part> | undefined> {
   const body = ctx.body, band = BANDS[cell.layer ?? 0]!;
   if (!body) return;
+  const known = (id: string) => {
+    const tree = speciesOf(id);
+    if (!tree.ok) noteFault(`No tree '${tree.error.id}'. Leaving it out.`);
+    return tree.ok;
+  };
   let k = 0;
   yield* readyTrees(ctx, cell, band.from >= 20, band.from);
-  for (const t of treesIn(ctx, cell, band.from >= 20, band.from, band.to)) if (t.tallM >= band.from && t.tallM < band.to) { yield treeAt(k++, { frame: cell.frame, offset: [t.at[0], t.at[1], t.at[2]], turn: standing(t.up, t.turn) }, t.form, t.size, t.own, t.turned, t.open, ctx.whole && grows(body.land)); yield undefined; }
+  for (const t of treesIn(ctx, cell, band.from >= 20, band.from, band.to)) if (t.tallM >= band.from && t.tallM < band.to && known(t.form.species)) { yield treeAt(k++, { frame: cell.frame, offset: [t.at[0], t.at[1], t.at[2]], turn: standing(t.up, t.turn) }, t.form, t.size, t.own, t.turned, t.open, ctx.whole && grows(body.land)); yield undefined; }
   const place = body.land?.place;
   if (cell.layer !== LOGS || !place && !grows(body.land)) return;
   const made = madeCell(body, cell) ?? grownCell(body, cell, ctx.fields), grown = made?.grown ?? (place && grownAt(place.maker)); if (!grown) return;
   if (made?.grown) yield* made.grown.ready(made.box);
   if (made) for (const g of grown.logs(...made.box)) {
     const p = made.there(g.x, g.y, g.z), l = Math.hypot(...p);
-    if (made.uv(p) && (made.grown || Math.hypot(g.x, g.y) < made.wholeM)) yield treeAt(k++, { frame: cell.frame, offset: [p[0], p[1], p[2]], turn: standing([p[0] / l, p[1] / l, p[2] / l], made.heading + g.turn) }, { species: g.species, stand: 0, g: 10, log: g.log }, 1, 0.5, 0, grown.open?.(g.x, g.y));
+    if (made.uv(p) && known(g.species) && (made.grown || Math.hypot(g.x, g.y) < made.wholeM)) yield treeAt(k++, { frame: cell.frame, offset: [p[0], p[1], p[2]], turn: standing([p[0] / l, p[1] / l, p[2] / l], made.heading + g.turn) }, { species: g.species, stand: 0, g: 10, log: g.log }, 1, 0.5, 0, grown.open?.(g.x, g.y));
   }
 }
 export const tree = worldKind({

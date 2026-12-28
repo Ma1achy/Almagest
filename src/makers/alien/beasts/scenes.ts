@@ -1,3 +1,4 @@
+import { broken } from '../../../core/result';
 import { Mesh, Rand, Scene, TAU, UNIT, type Vector3, add, cross, hash4, len, mad, mix, noise, sat, scale, smooth, sub, tube, unit } from '../living-ground/kit.ts';
 import type { Site } from '../living-ground/place.ts';
 import { gentle } from '../living-ground/sites.ts';
@@ -17,7 +18,7 @@ import { show } from '../life/animals';
 import type { Opt, View } from '../places/inhabitants.ts';
 export const num = (o: Opt, k: string, d: number) => o[k] === undefined ? d : +o[k]!, live = (n: string, o: Partial<World> = {}): World => world(n, { imaginedLife: true, ...o });
 export type Kind = Genome & { form: Form; mass: number };
-export function find(w: World, want: (f: Form) => boolean, size: number, nth = 0, from = 1): Kind { const h = homeOf(w); for (let s = from, k = 0; s < 4000; s++) { const g = formed(h, w.seed * 100 + s, size); if (want(g.form) && k++ === nth) return g; } throw new Error('no such body'); }
+export function find(w: World, want: (f: Form) => boolean, size: number, nth = 0, from = 1): Kind { const h = homeOf(w); for (let s = from, k = 0; s < 4000; s++) { const g = formed(h, w.seed * 100 + s, size); if (want(g.form) && k++ === nth) return g; } broken('no such body'); }
 export const legsOf = (f: Form) => f.reach.filter(l => l.load > 0.5), headsOf = (f: Form) => f.reach.filter(l => l.head > 0).reduce((a, l) => a + l.n, 0), walks = (f: Form) => legsOf(f).length > 0 && !f.ways.wing && !f.ways.bag;
 export interface Actor { b: Beast; mass: number; gait?: Gait; still?: (t: number) => ReturnType<typeof moment> & { fwd?: Vector3; up?: Vector3 };   many?: { shapes: { b: Beast; ask: (q: number) => Ask & { breath?: number } }[]; poses: number; at: (t: number) => { p: Vector3; fwd: Vector3; up: Vector3; s: number; k: number; q: number }[] } }
 export const poseOf = (a: Actor, t: number) => a.still ? a.still(t) : moment(a.gait!, a.mass, t);

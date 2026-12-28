@@ -103,7 +103,7 @@
   "comment-unsure": 19
  },
  "all of src": {
-  "repeated": 971
+  "repeated": 967
  },
  "aloft/air.ts": {
   "comment-unsure": 23
@@ -456,7 +456,7 @@
   "comment-unsure": 1
  },
  "cast/lib.rs": {
-  "comment-unsure": 5
+  "comment-unsure": 2
  },
  "catalogue/census-history-pool.ts": {
   "comment-unsure": 2
@@ -657,7 +657,7 @@
   "shared-variable": 1
  },
  "core/wasm.ts": {
-  "unsafe-type": 2
+  "unsafe-type": 1
  },
  "corona/curves.ts": {
   "comment-unsure": 2
@@ -741,12 +741,6 @@
  "crafted/march.wgsl": {
   "comment-unsure": 7
  },
- "crags/air.rs": {
-  "comment-unsure": 1
- },
- "crags/cache.rs": {
-  "comment-unsure": 1
- },
  "crags/contact.rs": {
   "comment-unsure": 3
  },
@@ -755,9 +749,6 @@
  },
  "crags/door.rs": {
   "comment-unsure": 3
- },
- "crags/draw.rs": {
-  "comment-unsure": 4
  },
  "crags/index.ts": {
   "comment-unsure": 3
@@ -768,28 +759,19 @@
  "crags/mass.rs": {
   "comment-unsure": 10
  },
- "crags/net.rs": {
-  "comment-unsure": 2
- },
  "crags/noise.rs": {
   "comment-unsure": 6
  },
  "crags/places.rs": {
   "comment-unsure": 1
  },
- "crags/plant.rs": {
-  "comment-unsure": 4
- },
  "crags/relief.rs": {
   "comment-unsure": 6
  },
  "crags/rock.rs": {
-  "comment-unsure": 4
- },
- "crags/stone.rs": {
   "comment-unsure": 1
  },
- "crags/tint.rs": {
+ "crags/stone.rs": {
   "comment-unsure": 1
  },
  "crags/valley.rs": {
@@ -811,7 +793,7 @@
   "comment-unsure": 3
  },
  "creature-generator/pic.rs": {
-  "comment-unsure": 3
+  "comment-unsure": 1
  },
  "creature-generator/rig.rs": {
   "comment-unsure": 2
@@ -888,9 +870,6 @@
  "draw/m.rs": {
   "comment-unsure": 1
  },
- "draw/sky.rs": {
-  "comment-unsure": 2
- },
  "drawing/paint.ts": {
   "comment-unsure": 1
  },
@@ -899,9 +878,6 @@
  },
  "drawn/draw.ts": {
   "unsafe-type": 2
- },
- "drawn/pipes.gpu.ts": {
-  "unsafe-type": 1
  },
  "drawn/records.ts": {
   "comment-unsure": 1
@@ -987,9 +963,6 @@
  "examples/levels.rs": {
   "comment-unsure": 1
  },
- "examples/picture.rs": {
-  "comment-unsure": 1
- },
  "families/rock.ts": {
   "unsafe-type": 2
  },
@@ -1016,7 +989,7 @@
   "comment-unsure": 2
  },
  "faults/fire.rs": {
-  "comment-unsure": 3
+  "comment-unsure": 2
  },
  "faults/laws.rs": {
   "comment-unsure": 1
@@ -1168,7 +1141,7 @@
   "comment-unsure": 3
  },
  "flow/bar.ts": {
-  "comment-unsure": 3
+  "comment-unsure": 2
  },
  "flow/disc-structure.ts": {
   "comment-unsure": 7
@@ -1247,7 +1220,7 @@
   "unsafe-type": 1
  },
  "galaxy/types.ts": {
-  "comment-unsure": 38
+  "comment-unsure": 37
  },
  "gas/birthplace.ts": {
   "comment-unsure": 1
@@ -1280,7 +1253,7 @@
   "comment-unsure": 6
  },
  "gas/maps.wgsl": {
-  "comment-unsure": 10
+  "comment-unsure": 8
  },
  "gas/profiles.ts": {
   "comment-unsure": 4
@@ -1326,7 +1299,7 @@
   "comment-unsure": 20
  },
  "geology/grid.rs": {
-  "comment-unsure": 3
+  "comment-unsure": 2
  },
  "geology/ice.rs": {
   "comment-unsure": 5
@@ -1338,19 +1311,16 @@
   "comment-unsure": 1
  },
  "geology/optics.rs": {
-  "comment-unsure": 4
+  "comment-unsure": 3
  },
  "geology/patch.rs": {
-  "comment-unsure": 2
- },
- "geology/place.rs": {
   "comment-unsure": 2
  },
  "geology/plates.rs": {
   "comment-unsure": 8
  },
  "geology/record.rs": {
-  "comment-unsure": 14
+  "comment-unsure": 13
  },
  "geology/rock.rs": {
   "comment-unsure": 8
@@ -1359,7 +1329,7 @@
   "comment-unsure": 6
  },
  "geology/view.rs": {
-  "comment-unsure": 7
+  "comment-unsure": 5
  },
  "giant/index.wgsl": {
   "comment-unsure": 1
@@ -1372,9 +1342,6 @@
  },
  "giants/kinds.ts": {
   "comment-unsure": 8
- },
- "giants/look.ts": {
-  "unsafe-type": 1
  },
  "giants/model.wgsl": {
   "comment-unsure": 7
@@ -1404,7 +1371,7 @@
   "comment-unsure": 2
  },
  "go/m.rs": {
-  "comment-unsure": 3
+  "comment-unsure": 2
  },
  "go/rig.rs": {
   "comment-unsure": 2
@@ -2077,7 +2044,7 @@
   "comment-unsure": 1
  },
  "light/phase.rs": {
-  "comment-unsure": 2
+  "comment-unsure": 1
  },
  "light/pigment.ts": {
   "comment-unsure": 3
@@ -2232,7 +2199,7 @@
   "comment-unsure": 1
  },
  "made/node.ts": {
-  "unsafe-type": 6
+  "unsafe-type": 5
  },
  "made/orbit.ts": {
   "comment-unsure": 1
@@ -2467,7 +2434,7 @@
   "comment-unsure": 1
  },
  "near/field.ts": {
-  "comment-unsure": 9,
+  "comment-unsure": 8,
   "unsafe-type": 1
  },
  "near/groups.gpu.ts": {
@@ -2502,7 +2469,7 @@
   "comment-unsure": 3
  },
  "nebular/surroundings.ts": {
-  "comment-unsure": 5
+  "comment-unsure": 4
  },
  "nebular/young.ts": {
   "comment-unsure": 5
@@ -2960,9 +2927,6 @@
  "planetary/gas.wgsl": {
   "comment-unsure": 1
  },
- "planetary/map.ts": {
-  "comment-unsure": 2
- },
  "planetary/march.wgsl": {
   "comment-unsure": 1
  },
@@ -3045,9 +3009,6 @@
  "posed-animals/stage.rs": {
   "comment-unsure": 1
  },
- "posed-animals/write.rs": {
-  "comment-unsure": 1
- },
  "print/font.ts": {
   "comment-unsure": 1
  },
@@ -3126,7 +3087,7 @@
   "comment-unsure": 6
  },
  "remnant/build.wgsl": {
-  "comment-unsure": 5
+  "comment-unsure": 4
  },
  "remnant/laws.ts": {
   "comment-unsure": 3
@@ -3138,16 +3099,13 @@
   "comment-unsure": 4
  },
  "reptiles/clip.rs": {
-  "comment-unsure": 2
+  "comment-unsure": 1
  },
  "reptiles/cover.rs": {
   "comment-unsure": 3
  },
  "reptiles/geo.rs": {
   "comment-unsure": 5
- },
- "reptiles/ground.rs": {
-  "comment-unsure": 2
  },
  "reptiles/habits.rs": {
   "comment-unsure": 14
@@ -3157,9 +3115,6 @@
  },
  "reptiles/shade.rs": {
   "comment-unsure": 2
- },
- "reptiles/trace.rs": {
-  "comment-unsure": 4
  },
  "ring/pass.wgsl": {
   "comment-unsure": 5
@@ -3608,9 +3563,6 @@
   "comment-unsure": 2
  },
  "small/cell.ts": {
-  "comment-unsure": 2
- },
- "small/cell.wgsl": {
   "comment-unsure": 1
  },
  "small/eyes.ts": {
@@ -3630,9 +3582,6 @@
  },
  "small/leaf.ts": {
   "comment-unsure": 7
- },
- "small/lib.rs": {
-  "comment-unsure": 1
  },
  "small/life.rs": {
   "comment-unsure": 12
@@ -3785,9 +3734,6 @@
  "star/noise.ts": {
   "comment-unsure": 1
  },
- "star/star.wgsl": {
-  "comment-unsure": 1
- },
  "star/sun-groups.ts": {
   "comment-unsure": 9
  },
@@ -3922,7 +3868,7 @@
   "comment-unsure": 1
  },
  "subsystems/local-ism.ts": {
-  "comment-unsure": 2
+  "comment-unsure": 1
  },
  "subsystems/writer.ts": {
   "comment-unsure": 2
@@ -4257,7 +4203,7 @@
   "comment-unsure": 5
  },
  "weather/door.rs": {
-  "comment-unsure": 11
+  "comment-unsure": 10
  },
  "weather/fog.rs": {
   "comment-unsure": 13

@@ -1,3 +1,4 @@
+import { broken } from '../../../core/result';
 // source: kinds/weather/core/src/clouds.rs; km
 import field from './field.wgsl?raw';
 import march from './integrate.wgsl?raw';
@@ -9,7 +10,8 @@ import rays from './rays.wgsl?raw';
 import sweep from './sweep.wgsl?raw';
 
 export type Vector3 = readonly [number, number, number];
-export const SKY_BYTES = 416, SHEETS = 2, WORDS = 8;
+export const skyLayout = { SKY_BYTES: 416, SHEETS: 2, WORDS: 8 } as const;
+export const { SKY_BYTES, SHEETS, WORDS } = skyLayout;
 export const fieldCode = () => field, marchCode = () => `${field}\n${march}`, pointsCode = () => `${field}\n${points}`, layersCode = () => `${field}\n${layers}\n${layerPoints}`, raysCode = () => `${field}\n${march}\n${rays}`, pictureCode = () => `${field}\n${march}\n${picture}`, sweepCode = () => sweep;
 const dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a: Vector3, b: Vector3): Vector3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 export const frameAt = (d: Vector3): [Vector3, Vector3] => { const r = Math.max(Math.hypot(d[0], d[1]), 1e-9), e: Vector3 = [-d[1] / r, d[0] / r, 0]; return [e, cross(d, e)]; };
@@ -19,7 +21,7 @@ const whole = (x: number) => x - 16 * Math.floor(x / 16);
 export const WIDE_WORD = 3 * 2 ** 25;
 /** `eye`: direction of the point under it. `sheets`: finest first. `flow`: wind that carries the billows, km an hour; `hours` of the weather's clock, which stands at 48 for the block as it is. */
 export function skyWords(o: { radiusKm: number; topKm: number; hours: number; eye: Vector3; flow: Vector3; sheets: readonly SheetAt[] }): ArrayBuffer {
-  if (o.sheets.length > SHEETS) throw new Error(`the march holds ${SHEETS} pages`);
+  if (o.sheets.length > SHEETS) broken(`the march holds ${SHEETS} pages`);
   const b = new ArrayBuffer(SKY_BYTES), f = new Float32Array(b), u = new Uint32Array(b), Z = o.eye, [E, N] = frameAt(Z), R = o.radiusKm, gone = o.hours - 48, on = (v: Vector3): Vector3 => [dot(v, E), dot(v, N), dot(v, Z)];
   f.set([R, o.topKm, gone]); u[3] = o.sheets.length; f.set([...E, 0, ...N, 0, ...Z, 0], 4);
   let span = 0;
@@ -34,7 +36,7 @@ export function inFrame(eye: Vector3, radiusKm: number, d: Vector3, height: numb
 export interface VolAt { c: Vector3; half: number; cells: number; levels: number; top: number }
 export const MARCH_BYTES = 192;
 export function marchWords(o: { radiusKm: number; eye: Vector3; star: Vector3; quality: number; vols: readonly VolAt[] }): ArrayBuffer {
-  if (o.vols.length > 2) throw new Error('the march holds two blocks of depth');
+  if (o.vols.length > 2) broken('the march holds two blocks of depth');
   const b = new ArrayBuffer(MARCH_BYTES), f = new Float32Array(b), u = new Uint32Array(b), Z = o.eye, [E, N] = frameAt(Z), on = (v: Vector3): Vector3 => [dot(v, E), dot(v, N), dot(v, Z)];
   f.set([...on(o.star), 0, o.quality]); u[5] = o.vols.length;
   let first = 0;

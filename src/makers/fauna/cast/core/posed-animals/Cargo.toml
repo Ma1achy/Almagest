@@ -4,4 +4,4 @@ version = "0.1.0"
 edition = "2021"
 [dependencies]
 body = { path = "../body" }
-motion = { package = "rosse-motion", path = "../../../motion/core" }
+motion = { package = "rosse-motion", path = "../../../motion/core", default-features = false }

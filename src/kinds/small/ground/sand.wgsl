@@ -22,17 +22,19 @@ struct Sand {
 @group(0) @binding(5) var shown: texture_storage_2d<rgba8unorm, write>;
 @group(0) @binding(6) var<storage, read_write> levels: vec4f;
 
-const PLANES = 13u;
+// rows of GRAIN: written by tools/rows/write.mjs, do not edit
+const PLANES = 13;
+// end of the rows of GRAIN
 var<private> held: i32 = -1;
 var<private> gc: vec3f; var<private> gr: f32; var<private> gid: i32; var<private> ga: vec3f; var<private> gb: vec3f; var<private> gn: vec3f; var<private> gax: vec3f; var<private> ground: f32;
-var<private> gp: array<vec4f, 13>; var<private> gd: array<vec4f, 5>; var<private> ge: array<vec3f, 5>; var<private> dents: u32;
+var<private> gp: array<vec4f, PLANES>; var<private> gd: array<vec4f, 5>; var<private> ge: array<vec3f, 5>; var<private> dents: u32;
 fn take(i: i32) {
   if (i == held) { return; }
   held = i; let g = grains[i]; let h = ids[i]; gc = g.xyz; gr = g.w; gid = h;
   gn = on_ball(u01(hash1(h, 1)), u01(hash1(h, 2))); let x = beside(gn); let a = 6.2831853 * u01(hash1(h, 3)); ga = x.t * cos(a) + x.b * sin(a); gb = x.b * cos(a) - x.t * sin(a);
   gax = select(vec3f(1.08, 1.0 - 0.16 * u01(hash1(h, 11)), 0.94 - 0.24 * u01(hash1(h, 12))), vec3f(1.15, 1.0, 0.32), kind_of(h) == 3); ground = 0.10 + 0.26 * u01(hash1(h, 17));
-  for (var k = 0; k < 13; k++) {
-    let z = 1.0 - 2.0 * (f32(k) + 0.5) / 13.0; let ph = f32(k) * 2.399963 + hash2(h, 20, k); let s = sqrt(1.0 - z * z);
+  for (var k = 0; k < PLANES; k++) {
+    let z = 1.0 - 2.0 * (f32(k) + 0.5) / f32(PLANES); let ph = f32(k) * 2.399963 + hash2(h, 20, k); let s = sqrt(1.0 - z * z);
     gp[k] = vec4f(normalize(vec3f(s * cos(ph), s * sin(ph), z) + 0.55 * on_ball(hash2(h, 21, k), hash2(h, 22, k))), 0.70 + 0.24 * hash2(h, 23, k));
   }
   dents = u32(u01(hash1(h, 30)) * 5.0);
@@ -91,7 +93,7 @@ fn skin(l: vec3f, p: vec3f, fp: f32) -> f32 {
 }
 fn solid(p: vec3f, fp: f32) -> f32 {
   let l = own(p) / gax / gr; var d = dot(gp[0].xyz, l) - gp[0].w;
-  for (var cut_i = 1; cut_i < 13; cut_i++) { d = smax(d, dot(gp[cut_i].xyz, l) - gp[cut_i].w, ground); }
+  for (var cut_i = 1; cut_i < PLANES; cut_i++) { d = smax(d, dot(gp[cut_i].xyz, l) - gp[cut_i].w, ground); }
   let wide = gr * gax.z; if (d > 0.35) { return d * wide; }
   for (var dent = 0; dent < i32(dents); dent++) {
     var q = gd[dent].w - length(l - gd[dent].xyz);
@@ -107,13 +109,13 @@ fn side(p: vec3f, fp: f32) -> vec3f {
   return normalize(vec3f(solid(p + vec3f(e, 0.0, 0.0), fp) - solid(p - vec3f(e, 0.0, 0.0), fp), solid(p + vec3f(0.0, e, 0.0), fp) - solid(p - vec3f(0.0, e, 0.0), fp), solid(p + vec3f(0.0, 0.0, e), fp) - solid(p - vec3f(0.0, 0.0, e), fp)));
 }
 fn plain(p: vec3f) -> vec3f {
-  let l = own(p) / gax / gr; var best = -1e9; for (var a = 0; a < 13; a++) { best = max(best, dot(gp[a].xyz, l) - gp[a].w); }
-  let k = 5.0 / (ground + 0.05); var n = vec3f(0.0); for (var a = 0; a < 13; a++) { n += gp[a].xyz * exp((dot(gp[a].xyz, l) - gp[a].w - best) * k); }
+  let l = own(p) / gax / gr; var best = -1e9; for (var a = 0; a < PLANES; a++) { best = max(best, dot(gp[a].xyz, l) - gp[a].w); }
+  let k = 5.0 / (ground + 0.05); var n = vec3f(0.0); for (var a = 0; a < PLANES; a++) { n += gp[a].xyz * exp((dot(gp[a].xyz, l) - gp[a].w - best) * k); }
   return normalize(out_of(n / gax));
 }
 fn cut(o: vec3f, d: vec3f) -> vec2f {
   let l = own(o) / gax / gr; let q = vec3f(dot(ga, d), dot(gb, d), dot(gn, d)) / gax / gr; let inn = ground * 0.16; var a = -1e18; var b = 1e18;
-  for (var i = 0; i < 13; i++) { let k = dot(gp[i].xyz, q); let e = gp[i].w - inn - dot(gp[i].xyz, l); if (k > 0.0) { b = min(b, e / k); } else if (k < 0.0) { a = max(a, e / k); } else if (e < 0.0) { return vec2f(1.0, 0.0); } }
+  for (var i = 0; i < PLANES; i++) { let k = dot(gp[i].xyz, q); let e = gp[i].w - inn - dot(gp[i].xyz, l); if (k > 0.0) { b = min(b, e / k); } else if (k < 0.0) { a = max(a, e / k); } else if (e < 0.0) { return vec2f(1.0, 0.0); } }
   return select(vec2f(1.0, 0.0), vec2f(a, b), a <= b && b > 0.0);
 }
 struct Met { t: f32, g: i32 }

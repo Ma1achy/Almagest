@@ -3,6 +3,10 @@ name = "rosse-motion"
 version = "0.1.0"
 edition = "2021"
 description = "One motion system: walkers, fliers, swimmers, plants, late parts and loose things. No packages."
+[features]
+default = ["bindings"]
+bindings = []
+
 [lib]
 path = "src/lib.rs"
 crate-type = ["rlib", "cdylib"]

@@ -13,7 +13,12 @@ export const settings = {
 
 export async function start(ask, connected) {
   const { flags, name } = ask;
-  const on = flags.on ?? (!handPage(flags.page) && devices(ask).includes('twin') ? 'twin' : 'soft');
+  if (name === 'record') {
+    const { readyToRecord, routeOf } = await import('./screen-record.mjs');
+    readyToRecord(flags);
+    routeOf(flags.route);
+  }
+  const on = name === 'record' ? 'screen' : flags.on ?? (!handPage(flags.page) && devices(ask).includes('twin') ? 'twin' : 'soft');
   function validate(request) {
     const supported = devices(request);
     if (!supported.includes(on)) usage(`${request.name} needs --on ${supported.join(' or --on ')}`);
@@ -24,7 +29,9 @@ export async function start(ask, connected) {
     ? await (await import('./profile-bare.mjs')).twinSampler() : undefined;
   const leave = name === 'open' && on === 'soft' && !connected ? onlySession('software browser') : () => {};
   const host = await opened().catch(async e => { leave(); await early?.stop(); throw e; });
-  async function opened() { return connected ?? (flags.file || ['compare','sheet','diff'].includes(name) || name === 'profile' && ask.args[0] === 'diff' || name==='stats' && ask.args.length || name === 'shader' && on === 'twin' ? { close() {} }
+  async function opened() {
+    if (name === 'record') return startHand({ page: 'bare?stamp=1', size: '1512x945' }, settings, 'screen');
+    return connected ?? (flags.file || ['compare','sheet','diff'].includes(name) || name === 'profile' && ask.args[0] === 'diff' || name==='stats' && ask.args.length || name === 'shader' && on === 'twin' ? { close() {} }
     : handPage(flags.page) || ['see','hand','faults'].includes(name) ? await startHand(flags,settings,on)
     : on === 'screen' ? await startHand({...flags,page:'bare?menu=0'},settings,on)
     : on === 'twin' ? await (await import('./bare-twin.mjs')).bareTwin(flags,settings.define)
@@ -35,6 +42,8 @@ export async function start(ask, connected) {
     validate(request);
     host.guardRequest?.();
     const { flags, name, args } = request;
+    if (name === 'bench') return (await import('./bench.mjs')).routeCosts(host, request);
+    if (name === 'record') return (await import('./screen-record.mjs')).recordVisit(host, flags);
     if (name === 'profile') return (await import('./profile-bare.mjs')).profileBare(host, request, early);
     if (name==='look' && flags.previous && resolve(flags.previous)===resolve(flags.out ?? 'look.png'))
       usage('Save the new picture separately from --previous with --out');
@@ -65,10 +74,14 @@ export async function start(ask, connected) {
       }
       if (!result.pass) throw Object.assign(Error(`Check failed: ${result.condition}, got ${JSON.stringify(result.actual)}`),{status:4});
     }
-    if (flags.out && !['see','look','film','buffer','texture','profile','export','gen','dump','doctor','survey'].includes(name)) writeFileSync(flags.out, JSON.stringify(result, (_,v) => typeof v === 'bigint' ? String(v) : v));
+    if (flags.out && !['see','look','film','buffer','texture','profile','export','gen','dump','doctor','survey','watch','proof'].includes(name)) writeFileSync(flags.out, JSON.stringify(result, (_,v) => typeof v === 'bigint' ? String(v) : v));
     return result;
   };
   try {
+    if (on === 'screen' && host.page && (name === 'record' || /[?&]stamp=1(?:&|$)/.test(flags.page))) {
+      const { connectRecorder } = await import('./screen-record.mjs');
+      await connectRecorder(host);
+    }
     if (name === 'open' && flags.scene) await run(parse(['go', flags.scene]));
     if (name === 'open' && flags.view) await run(parse(['view',flags.view]));
     return { ...host, on, close: async () => { rest?.end(); try { await host.close(); } finally { leave(); } }, resting: () => rest?.resting ?? false,

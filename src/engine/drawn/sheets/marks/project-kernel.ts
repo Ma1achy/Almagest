@@ -1,22 +1,4 @@
-/**
- * Projection and view culls, CPU twin of src/shaders/compute/project.wgsl (the view tier,
- * ADR 0010): one call per sample. It reads the model tier's sample, applies the dust optical-depth
- * cull as a pure filter on the stored uniform `u_tau` (ADR 0004), projects the position with the
- * reference's `project` (app23.js:L153; Sérsic samples are turned by `pa` only, v21 parity,
- * app23.js:L228), applies the dust culls of M4 and the hand wobble, and writes the instance
- * `[x, y, tile, 1, simple(size, rot)]` (app23.js:L171–173) and its class, or class NONE when culled.
- *
- * The dust culls (app23.js:L264–265), on the projected position before the wobble, as v21:
- * - carving lines (`nearDust`): a disc, bar or ring sample within `4 + 5·dustLines` plate px of a
- *   carving line is culled when its uniform is below 0.9·dustLines;
- * - lanes (`inLane`): a disc sample within `(3.5 + 3·dustScribble)·zoom` plate px of a lane point
- *   is culled when its uniform is below 0.7.
- * Both uniforms are pure functions of the sample (the `stippleCull` stream, draws 0 and 1, keyed
- * by the placement key), so orbiting never shifts anyone's random numbers (ADR 0004). Distances are
- * compared squared, so the test is exact in f32 on both engines. v21 looks lane points up in a
- * 16-px grid and its 3 × 3 neighbourhood; every point is tested here, which gives the same answer
- * while the radius is under 16 px (zoom ≤ 2.4 at the default `dustScribble`).
- */
+// source: app23.js L153, project (ADR 0004, 0010).
 import { cosF, sinF } from '../../lines/f32math';
 import { randF32 } from '../../../../core/random/rng';
 import { Stream } from '../../lines/galaxy/streams';

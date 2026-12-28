@@ -9,7 +9,7 @@ import { limiting } from '../engine/views/limits';
 import { USUAL_UNIVERSE } from '../core/random/universe';
 import { BareSession } from '../session/index';
 import { runFrameLoop } from '../session/flight/frame-loop';
-import { read, validMoment } from '../universe/time/clock';
+import { read } from '../universe/time/clock';
 import { attempt } from '../core/result';
 import { readLeft } from '../ui/saving/left';
 import { barePanel, pictureMode } from './views/picture';
@@ -65,8 +65,9 @@ async function open() {
   if (query.get('stamp') === '1') Object.assign(window, { screenStamp: (await import('./measure/screen-stamp.dev')).stampScreen(canvas.getContext('webgpu')!) });
   const ticks = query.get('time');
   if (ticks !== null) {
-    if (!validMoment(ticks)) { status.value = 'Choose a time on the universe clock'; return; }
-    session.clock.now = read(ticks);
+    const time = read(ticks);
+    if (!time.ok) { status.value = time.error.message; return; }
+    session.clock.now = time.value;
   }
   runFrameLoop(session, canvas, now => {
     hands?.frame(now);
@@ -97,7 +98,7 @@ heard(titled, 'The title screen could not be loaded');
 window.almagest = {
   get ready() { return !!session.flat?.answer; },
   console: { entries: [] },
-  run: async line => JSON.stringify(await window.almagest!.ask(line.split(' '))),
+  run: async line => (await import('../ui/agent/console-answer')).consoleAnswer(await window.almagest!.ask(line.trim().split(/\s+/))),
   ask: async (words, signal, waits?: { turn?(): Promise<void> }) => {
     signal?.throwIfAborted();
     await saved;

@@ -1,3 +1,4 @@
+import { type CellFault } from './rows';
 import { type SavedTileFault } from './catalogue/restore';
 import { type Result } from '../core/result';
 // CPU workers only. Lengths: comoving Mpc. Times: conformal time in Mpc (light goes
@@ -101,7 +102,9 @@ export interface Haloes {
 }
 
 export type RecordFault =
-  | { kind: 'halo'; address: Address; message: string }
+  | { kind: 'halo' | 'hidden'; address: Address; message: string }
+  | { kind: 'member' | 'merged'; address: Address; slot: number; message: string }
+  | (CellFault & { address: Address })
   | { kind: 'light-cone'; address: Address; origin: Place; etaMpc: number; message: string }
   | { kind: 'record'; address: Address; why: string; message: string };
 
@@ -129,7 +132,7 @@ export interface Edit { id: string; at: Address; set?: Partial<Galaxy>; hide?: b
 
 export interface Catalogue {
   readonly cosmology: Cosmology;
-  tile(key: LatticeCell): Promise<HaloTile>;
+  tile(key: LatticeCell): Promise<Result<HaloTile, CellFault>>;
   find(cone: Cone, max?: number): AsyncIterable<FarEntries>;
   stream(cone: Cone): Iterable<FarEntries>;
   haloes(at: Place, radiusMpc: number, clock: Clock, leastMsun: number, share?: [number, number]): Iterable<Haloes>;

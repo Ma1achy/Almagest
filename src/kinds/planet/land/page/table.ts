@@ -1,3 +1,4 @@
+import { broken } from '../../../../core/result';
 import { DEEPEST } from '../../../../core/math/cube';
 
 export interface PageName { ball: number; face: number; level: number; i: number; j: number }
@@ -32,7 +33,7 @@ export class PageTable {
 
   limit = 0;
   constructor(readonly capacity: number, limit = capacity) {
-    if (capacity > ENTRIES / 4) throw new RangeError(`The table has room for ${ENTRIES / 4} pages`);
+    if (capacity > ENTRIES / 4) broken(`The table has room for ${ENTRIES / 4} pages`, RangeError);
     this.entries = new Uint32Array(ENTRIES);
     this.names = new Uint32Array(3 * capacity); this.up = new Int32Array(capacity).fill(NONE); this.kids = new Uint8Array(capacity);
     this.wanted = new Float64Array(capacity); this.since = new Float32Array(capacity);

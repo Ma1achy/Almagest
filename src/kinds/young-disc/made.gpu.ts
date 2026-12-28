@@ -1,3 +1,5 @@
+import { noteFault } from '../../core/spawn';
+import { fetchBytes } from '../../core/held-file';
 // source: cloud/planet-discs-3
 import { workerCrew } from '../../engine/jobs/crew';
 import type { Crew } from '../../engine/jobs/queue';
@@ -15,15 +17,25 @@ export class BirthTables {
   flow: Flow | null = null; dust: Dust | null = null; light: Light | null = null; sand: GPUTexture | null = null;
   done = false; failed = false;
   private crew: Crew | null = null; private gone = false; private wants = ''; private um: readonly number[] = []; private coming: Promise<void> | null = null;
-  constructor(private readonly device: GPUDevice, readonly birth: Birth, private readonly ready: () => void, private readonly make: () => Crew = () => workerCrew(() => new Worker(new URL('./jobs/birth.worker.ts', import.meta.url), { type: 'module' })), private readonly read: (name: string) => Promise<ArrayBuffer> = name => fetch(new URL(`./flow/${name}.flow`, import.meta.url)).then(r => { if (!r.ok) throw new Error(`The flow "${name}" did not come: ${r.status}`); return r.arrayBuffer(); })) {}
+  constructor(private readonly device: GPUDevice, readonly birth: Birth, private readonly ready: () => void, private readonly make: () => Crew = () => workerCrew(() => new Worker(new URL('./jobs/birth.worker.ts', import.meta.url), { type: 'module' })), private readonly read = (name: string) => fetchBytes(name, new URL(`./flow/${name}.flow`, import.meta.url))) {}
+  private refuse(why: unknown) {
+    if (this.gone) return;
+    this.failed = true;
+    noteFault('A disc in which planets form cannot be made.', String(why));
+    this.ready();
+  }
   ask(um: readonly number[], sandOnly: boolean): void {
     const key = `${sandOnly} ${um.join()}`;
     if (key === this.wants || this.failed) return;
     this.wants = key; this.um = um; this.done = false;
-    this.coming = (this.coming ?? Promise.resolve()).then(() => this.wants === key && !this.gone ? this.run(key, sandOnly) : undefined).catch((e: unknown) => { if (!this.gone) { this.failed = true; console.error('A disc in which planets form cannot be made.', e); this.ready(); } });
+    this.coming = (this.coming ?? Promise.resolve()).then(() => this.wants === key && !this.gone ? this.run(key, sandOnly) : undefined).catch((e: unknown) => this.refuse(e));
   }
   private async run(key: string, sandOnly: boolean): Promise<void> {
-    if (this.birth.flow && !this.flow) this.flow = readFlow(await this.read(this.birth.flow));
+    if (this.birth.flow && !this.flow) {
+      const data = await this.read(this.birth.flow);
+      if (!data.ok) return this.refuse(data.error.message);
+      this.flow = readFlow(data.value);
+    }
     if (this.gone) return;
     this.crew ??= this.make();
     if (!this.sand) await this.maps();

@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 /** The fungi of cloud/fungi in the engine: the scene as its own program counts it, and what the soil alone says of it. */
 import { beforeEach, expect, it } from 'vitest';
 import { fungiGround, fungiMesh, fungiTable, fungiThings, fungiView } from '../../../../src/makers/flora/fungi';
@@ -21,6 +22,6 @@ it('tells the page the height of the soil without the scene', () => {
 it('builds the small green on its boulder', () => {
   const { parts, copies } = fungiThings('m-boulder'), v = fungiView('m-boulder'); expect(v.eye[2]).toBeCloseTo(0.503, 2); expect(v.sun.heightDeg).toBeCloseTo(24, 3);
   expect(Math.abs(copies.length / 1227 - 1)).toBeLessThan(0.02); expect(parts.reduce((a, p) => a + p.triangles, 0) / 3.391e6).toBeCloseTo(1, 1);
-  const k = keptOf('m-boulder'); v.eye.forEach((x, i) => expect(k.eye[i]).toBeCloseTo(x, 4)); expect(k.fov).toBeCloseTo(v.fov, 3);
+  const k = valueOf(keptOf('m-boulder')); v.eye.forEach((x, i) => expect(k.eye[i]).toBeCloseTo(x, 4)); expect(k.fov).toBeCloseTo(v.fov, 3);
   expect(fungiGround('m-boulder', [0, 0])[0]).toBeLessThan(-0.15);
 }, 590000);

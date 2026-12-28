@@ -13,13 +13,17 @@ import { cosmicGyrAt } from './cosmic-time';
 
 // source: gas cools into a halo from 10^8 Suns on, as in census/galaxy.ts; every halo that falls in did so before today, after this redshift.
 const COOLS_SUNS = 1e8, BEFORE_ALL = momentAt(60);
-export type GalaxyAgeFault = TimeLimitFault | { readonly kind: 'address-not-found'; readonly address: Address };
+export type GalaxyAgeFault = TimeLimitFault | { readonly kind: 'address-not-found'; readonly address: Address; readonly why: string };
 export interface Kin { readonly address: Address; readonly name: Name; readonly path: Path; readonly from?: Arrival }
 export interface GalaxyAgeState { readonly cosmicGyr: number; readonly bornGyr: number; readonly joinsGyr: number | null; readonly joined: Address | null; readonly record: GalaxyRecord | null }
 
 export function kinOf(sky: Sky, address: Address): Result<Kin, GalaxyAgeFault> {
-  const root = sky.kinAt(address), own = root && memberAt(root.name, root.path, address.path.slice(1), BEFORE_ALL);
-  return own ? succeeded({ address, name: own.name, path: own.path, ...own.from && { from: own.from } }) : failed({ kind: 'address-not-found', address });
+  const root = sky.kinAt(address);
+  if (!root.ok) return failed({ kind: 'address-not-found', address, why: root.error.message });
+  const member = memberAt(root.value.name, root.value.path, address.path.slice(1), BEFORE_ALL);
+  if (!member.ok) return failed({ kind: 'address-not-found', address, why: member.error.message });
+  const own = member.value;
+  return succeeded({ address, name: own.name, path: own.path, ...own.from && { from: own.from } });
 }
 // source: census/cosmos.ts leaves out radiation, so its years run ahead of those of cosmology.ts; a redshift is the same in both.
 export const clockGyrOf = (censusGyr: number) => ageAt(redshiftAt(censusGyr));
@@ -42,5 +46,6 @@ export function galaxyAtMoment(sky: Sky, address: Address, moment: Moment, how: 
   }
   const cosmicGyr = cosmicGyrAt(moment, how), shownGyr = momentAt(zOfEta(now.value.eta)).t, own = hosts.at(-1)!, bornGyr = bornGyrOf(own.path), ended = hosts.findIndex(k => k.from && k.from.merges <= shownGyr);
   const record = cosmicGyr < bornGyr || ended >= 0 ? null : sky.recordNow(address, now.value.eta);
-  return succeeded({ cosmicGyr, bornGyr, joinsGyr: hosts.reduce<number | null>((least, { from }) => from && from.merges < (least ?? FURTHEST_GYR) ? from.merges : least, null), joined: ended >= 0 ? hosts[ended - 1]!.address : null, record });
+  if (record && !record.ok) return failed({ kind: 'address-not-found', address, why: record.error.message });
+  return succeeded({ cosmicGyr, bornGyr, joinsGyr: hosts.reduce<number | null>((least, { from }) => from && from.merges < (least ?? FURTHEST_GYR) ? from.merges : least, null), joined: ended >= 0 ? hosts[ended - 1]!.address : null, record: record?.value ?? null });
 }

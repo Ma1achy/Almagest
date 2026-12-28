@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 /** The old alien places in the engine: the same ground, the same things and the same sky as their makers had (wild-worlds of cloud/wild-worlds a1f5b459d, run by itself). */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -27,7 +28,7 @@ interface OldTable { counts: number[]; faces: number[]; falls: number[][] }
 const old = JSON.parse(readFileSync(new URL('./places.reference.json', import.meta.url), 'utf8')) as { belt: number[][]; studio?: Record<string, OldPlace>; life?: Record<string, OldPlace>; lands?: Record<string, OldLand>; isles?: unknown; dark?: Record<string, { items: number; tris: number; lamps: number; light: number; eye: number[]; land: number[][] }>; table?: OldTable; tables?: Record<string, OldTable>; land: Record<string, number[][]>; scenes: Record<string, { count: number; at: number[]; eye: number[] }> };
 describe('ground', () => {
   for (const [id, points] of Object.entries(old.land)) it(`${id} has its old heights and colours`, () => {
-    const L = PLACES[id]!.ground(wild(id, { imaginedLife: true, imaginedLand: true }), {}), g = alienGround(id as AlienId); let high = 0, hue = 0;
+    const L = PLACES[id]!.ground(valueOf(wild(id, { imaginedLife: true, imaginedLand: true })), {}), g = alienGround(id as AlienId); let high = 0, hue = 0;
     for (const [x, y, z, ...c] of points as [number, number, number, number, number, number][]) { if (Math.hypot(x, y) > 3000) continue; high = Math.max(high, Math.abs(g.bed(x, y, 0.4) - z)); L.tone(x, y, z, 0.3, 0.4).forEach((v, i) => { hue = Math.max(hue, Math.abs(v - c[i]!)); }); }
     expect(high).toBeLessThan(0.01); expect(hue).toBeLessThan(0.01);
   });

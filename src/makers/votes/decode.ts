@@ -1,3 +1,4 @@
+import { attemptAsync, failed, succeeded, type Result } from '../../core/result';
 /**
  * The Galaxy Zoo 2 catalogue (`public/votes/gz2.bin`): 239,695 galaxies, packed column by column:
  *
@@ -28,23 +29,27 @@ export interface Catalogue {
   objid: BigUint64Array;
 }
 
-export async function gunzip(bytes: Uint8Array): Promise<Uint8Array> {
-  if (typeof DecompressionStream === 'undefined')
-    throw new Error('this browser cannot unpack the catalogue');
-  const stream = new Blob([bytes as BlobPart])
-    .stream()
-    .pipeThrough(new DecompressionStream('gzip'));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+export type CatalogueFault =
+  | { kind: 'unsupported'; message: string }
+  | { kind: 'decompression' | 'download'; cause: unknown; message: string }
+  | { kind: 'http'; status: number; message: string }
+  | { kind: 'length'; expected: number; actual: number; message: string }
+  | { kind: 'identifier'; row: number; offset: number; message: string };
+
+export async function gunzip(bytes: Uint8Array): Promise<Result<Uint8Array, CatalogueFault>> {
+  if (typeof DecompressionStream === 'undefined') return failed({ kind: 'unsupported', message: 'This browser cannot unpack the catalogue' });
+  return attemptAsync(async () => {
+    const stream = new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }, cause => ({ kind: 'decompression', cause, message: 'The catalogue could not be unpacked. ' + String(cause) } as const));
 }
 
-export function decodeCatalogueBytes(buf: Uint8Array, hdr: CatalogueHeader): Catalogue {
+export function decodeCatalogueBytes(buf: Uint8Array, hdr: CatalogueHeader): Result<Catalogue, CatalogueFault> {
   const N = hdr.n;
   const F = hdr.fields;
   const want = (F.length + 6) * N + hdr.idbytes;
-  if (buf.length !== want)
-    throw new Error(
-      `catalogue: ${String(buf.length)} bytes unpacked, the header says ${String(want)}`,
-    );
+  if (buf.length !== want) return failed({ kind: 'length', expected: want, actual: buf.length,
+    message: `Catalogue has ${buf.length} bytes, the header says ${want}` });
   let off = 0;
   const cols: Record<string, Uint8Array> = {};
   for (const f of F) {
@@ -76,16 +81,17 @@ export function decodeCatalogueBytes(buf: Uint8Array, hdr: CatalogueHeader): Cat
     let shift = 0;
     let big = 0n;
     for (;;) {
-      const byte = buf[j++] as number;
+      if (j >= buf.length || shift >= 64) return failed({ kind: 'identifier', row: k, offset: j, message: `Invalid galaxy number in row ${k}` });
+      const byte = buf[j++]!;
       if (shift < 28) lo += (byte & 127) * 2 ** shift;
       else big |= BigInt(byte & 127) << BigInt(shift);
       shift += 7;
       if (!(byte & 128)) break;
     }
     cur += BigInt(lo) + big;
+    if (cur > 0xffffffffffffffffn) return failed({ kind: 'identifier', row: k, offset: j, message: `Galaxy number in row ${k} exceeds 64 bits` });
     objid[k] = cur;
   }
-  if (j !== buf.length)
-    throw new Error(`catalogue: ${String(buf.length - j)} bytes left after the ids`);
-  return { n: N, fields: F, cols, ra, dec, objid };
+  if (j !== buf.length) return failed({ kind: 'length', expected: j, actual: buf.length, message: `Catalogue has ${buf.length - j} bytes left after the ids` });
+  return succeeded({ n: N, fields: F, cols, ra, dec, objid });
 }

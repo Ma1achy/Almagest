@@ -12,21 +12,22 @@ struct Row {
 @group(0) @binding(3) var gas: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(4) var aux: texture_storage_2d<rgba32float, write>;
 
+// rows of GAS_PROFILE: written by tools/rows/write.mjs, do not edit
 const TURN = 6.28318530718;
 fn wrap(x: f32) -> f32 { return x - TURN * round(x / TURN); }
 fn gaussian(x: f32) -> f32 { return exp(-.5 * x * x); }
 fn phiAt(q: Row, j: u32) -> f32 { return TURN * (f32(j) + .5) / q.geom.w + q.geom.z; }
-
-fn barWeight(q: Row, theta: f32) -> f32 {
-  if (q.bar.x == 0.) { return 1.; }
-  let nt = i32(q.bar.z);
-  let v = fract(theta * q.bar.w / (TURN * .5)) * q.bar.z - .5;
-  let a = i32(q.bar.y) * nt;
+fn barWeight(bar: vec4f, theta_rad: f32) -> f32 {
+  if (bar.x == 0.) { return 1.; }
+  let nt = i32(bar.z);
+  let v = fract(theta_rad * bar.w / (TURN * .5)) * bar.z - .5;
+  let a = i32(bar.y) * nt;
   let i = a + (i32(floor(v)) + nt) % nt;
   let j = a + (i32(floor(v)) + 1) % nt;
-  let d = mix(mix(data[i], data[j], fract(v)), mix(data[i + nt], data[j + nt], fract(v)), fract(q.bar.y));
-  return mix(1., d, q.bar.x);
+  let d = mix(mix(data[i], data[j], fract(v)), mix(data[i + nt], data[j + nt], fract(v)), fract(bar.y));
+  return mix(1., d, bar.x);
 }
+// end of the rows of GAS_PROFILE
 
 // W, molecular lane, fragments and thin cooling sheet.
 fn response(q: Row, phi: f32) -> vec4f {
@@ -65,7 +66,7 @@ fn response(q: Row, phi: f32) -> vec4f {
   let theta = phi - q.oval.w;
   let radius = q.geom.y * (1. - q.oval.y * cos(2. * theta));
   let crowd = 1. + q.oval.z * gaussian((radius - q.oval.x) / (.08 * q.oval.x));
-  let w = (1. + q.spiral.z * excess) * (1. + q.fleece.z * fl) * nuclear * crowd * barWeight(q, theta);
+  let w = (1. + q.spiral.z * excess) * (1. + q.fleece.z * fl) * nuclear * crowd * barWeight(q.bar, theta);
   return vec4f(w, lane * q.spiral.y, 1. + q.fleece.w * fl * fl, sheet);
 }
 

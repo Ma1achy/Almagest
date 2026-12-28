@@ -7,7 +7,7 @@ import { smooth } from '../flora/kit';
 import { LIVING, LIVING_REACH, farOf, grownAt, isWork, livingPlace, type LivingId } from '../flora/sites/all';
 import { CROWNS_M } from '../flora/sites/places';
 import { BED, GROUND, MAKERS as STONY, REACH, WIDE, aboutPlace, baseAt, bedAt, groundAt, groundHere, isRiver, levelAt, LOADS, type Maker as StonyId } from './core';
-import { keptOf } from './kept';
+import { recordedPlace } from './kept';
 import { type LandName, nicheHere } from './niches';
 
 export type Maker = StonyId | LivingId | AlienId | FungiId | SmallId;
@@ -19,7 +19,7 @@ export const isStony = (m: Maker): m is StonyId => (STONY as readonly string[]).
 export const reachOf = (m: Maker): number => isSmall(m) ? SMALL_REACH : isLiving(m) ? farOf(m) ?? LIVING_REACH : isFungi(m) ? FUNGI_REACH : isAlien(m) ? alienReach(m) : REACH[m]!;
 export const makerHere = (m: Maker, onHere?: () => void): boolean => isSmall(m) || (isFungi(m) ? fungiHere(m, onHere) : isLiving(m) ? m.startsWith('n-') ? nicheHere(m.slice(2) as LandName, onHere) : !ofTown(m) || townHere(onHere) : isAlien(m) ? alienHere(m, onHere) : groundHere(onHere, m));
 export const makerSoon = (m: Maker): Promise<void> => new Promise(done => { if (makerHere(m, done)) done(); });
-export const viewOf = (m: Maker): { eye: readonly number[]; look: readonly number[]; fov: number } => isSmall(m) ? keptOf(m) : isLiving(m) ? livingPlace(m).view : isFungi(m) ? fungiView(m) : isAlien(m) ? alienGround(m).view : aboutPlace(m);
+export const viewOf = (m: Maker): { eye: readonly number[]; look: readonly number[]; fov: number } => isSmall(m) ? recordedPlace(m) : isLiving(m) ? livingPlace(m).view : isFungi(m) ? fungiView(m) : isAlien(m) ? alienGround(m).view : aboutPlace(m);
 /** Of the water over points x, y, m; null: the place has none anywhere. */
 export function deepAt(m: Maker, points: ArrayLike<number>): Float32Array | null {
   if (isFungi(m) || isSmall(m)) return null;

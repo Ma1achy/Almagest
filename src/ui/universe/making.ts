@@ -100,7 +100,9 @@ function galaxy(words: string[], inputs: Changes) {
   const destination = words.length ? catalogueAddress(words.join('/')) : undefined;
   if (destination && !destination.ok) usage('Choose a galaxy in the catalogue');
   const address = destination?.value ?? HOME;
-  const entry = openCatalogue({ seed: universe }).recordNow(address, NOW.etaNow);
+  const found = openCatalogue({ seed: universe }).recordNow(address, NOW.etaNow);
+  if (!found.ok) usage(found.error.message);
+  const entry = found.value;
   tape?.step('web: the record at this address', { universe, address }, entry);
   const params = galaxyScene(entry.galaxy, drawnSeed(universe, address));
   const changed = { ...params, ...Object.fromEntries(Object.entries(inputs).filter(([k]) => k !== 'seed' && k in params)) };

@@ -1,6 +1,6 @@
 import type { Vector3 } from '../living-ground/kit.ts';
 import { PLACES, salinaPools } from '../wild-worlds/places.ts';
-import { wild } from '../wild-worlds/record.ts';
+import { recordedWild as wild } from '../wild-worlds/record.ts';
 import type { Land } from '../wild-worlds/land.ts';
 import type { Bare } from '../living-ground/place.ts';
 import { FLOOD_M, type AlienId, type LifeId, type StudioId, bareOf, isFolk, isLife, isStudio, lifeLand, isWild, oldView, sameWorld, stageOf, studioLand, homeWorld } from './index';
