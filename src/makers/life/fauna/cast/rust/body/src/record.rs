@@ -1,6 +1,6 @@
 use crate::{body::Who, m::Rng};
 use std::collections::BTreeMap;
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Line {
     pub kind: String,
     pub name: String,

@@ -1,11 +1,18 @@
 pub fn young(p: &Place, floor: f32, k: &Kind) -> f32 {
     weight(k, p, floor.max(0.01))
 }
+fn visible_patch(length: f64, footprint: f32, sample: impl FnOnce() -> f32) -> (f32, f32) {
+    let seen = smooth(1.2, 3.6, (length / footprint.max(1e-3) as f64) as f32);
+    if seen == 0.0 {
+        return (0.0, seen);
+    }
+    (sample() * seen, seen)
+}
+
 pub fn clump(k: usize, x: f64, y: f64, seed: u32, fp: f32) -> f32 {
     let c = all()[k].clump.max(0.3) as f64;
     let f = |l: f64, s: u32| {
-        let seen = smooth(1.2, 3.6, (l / fp.max(1e-3) as f64) as f32);
-        (crate::noise::noise([x / l, y / l, k as f64 * 7.31], seed + 131 * k as u32 + s) * seen, seen)
+        visible_patch(l, fp, || crate::noise::noise([x / l, y / l, k as f64 * 7.31], seed + 131 * k as u32 + s))
     };
     let (a, sa) = f(c, 0);
     let (b, sb) = f(c * 0.37, 7);

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { SCENES } from '../../../../../src/kinds/shared/registry/scenes';
 import { newFields } from '../../../../../src/engine/run/fields/stubs';
 import { cellKey, type AnyKind, type Cell, type PlaceContext, type SettingsSpec } from '../../../../../src/engine/run/things/kind';
@@ -10,7 +10,6 @@ const LONG = 3000;
 export const isSlow = (k: AnyKind) => Object.values(k.jobs ?? {}).some(j => j.estimateMs > LONG);
 const ONLY_HEAVY: readonly string[] = ['rock-place', 'sea-isle', 'fungi', 'rock-roof'];
 export function freeTests(kinds: readonly AnyKind[], slow: boolean): void {
-afterEach(() => new Promise<void>(r => { setTimeout(r); }));
 describe.each(kinds.map(k => [k.id, k] as const))('%s', (id, k) => {
   const mine = (job: string) => k.jobs![job]!.estimateMs > LONG === slow;
   const scenes = (SCENES[id] ?? []).filter(s => !s.heavy), items = scenes.flatMap(s => s.items);

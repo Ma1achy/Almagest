@@ -27,7 +27,7 @@ impl Part {
                     bend: 0.0,
                     b: (b, b, 0.0),
                 }],
-                step: 0.01,
+                axis: Default::default(),
                 k: self.k,
                 lo: c[0] - V::all(m),
                 hi: c[0] + V::all(m),
@@ -229,7 +229,7 @@ impl Part {
                 let t = Tube {
                     part: id,
                     kind: self.kind,
-                    step: 1.0,
+                    axis: Default::default(),
                     sec: std::mem::take(&mut sec),
                     k: 0.0,
                     lo: V::default(),
@@ -252,6 +252,6 @@ impl Part {
             lo = lo.min(x.c - m);
             hi = hi.max(x.c + m);
         }
-        Tube { part: id, kind: self.kind, step: step_of(&sec), sec, k: self.k, lo, hi, ball: None }
+        Tube { part: id, kind: self.kind, axis: crate::axis::Axis::new(&sec), sec, k: self.k, lo, hi, ball: None }
     }
 }

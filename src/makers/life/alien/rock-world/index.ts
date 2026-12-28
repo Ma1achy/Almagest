@@ -1,3 +1,4 @@
+import { rockMeshes, ROUGH, TONES } from './triangles';
 // source: cloud/rock-world (old/rock-world/core)
 import type { LaidCopy, LaidMaker, LaidMaterial, LaidMesh, LaidScene, Vector3 } from '../../../built/craft/laid/scene';
 import type { Lamp } from '../../../../core/physics/light/lamp';
@@ -16,13 +17,12 @@ export const rockHere = (onHere?: () => void): boolean => core.here(onHere);
 export const rockSoon = () => core.soon();
 type Metres = number;
 type Degrees = number;
-type Kelvin = number;
+
 export interface Glow { at: Vector3; way: Vector3; halfM: Metres; light: Vector3 }
 export interface RockScene extends LaidScene { eye: Vector3; to: Vector3; fov: Degrees; glows: readonly Glow[]; goes: readonly { copies: readonly LaidCopy[]; m: readonly (readonly number[])[] }[] }
 export const ROUND_S = 11.5; const FPS = 24;
 
-const ROUGH = [0.22, 0.55, 0.86] as const, TONES = [0.12, 0.35] as const;
-const HOT: Kelvin = 700, WATTS = 95;
+const WATTS = 95;
 const planck = (um: number, t: number) => 1.19104e8 / um ** 5 / (Math.exp(14387.8 / (um * t)) - 1);
 const materials: LaidMaterial[] = [0, 1, 2, 3, 4].flatMap(tex => TONES.flatMap(c => ROUGH.map((rough): LaidMaterial => ({ kind: tex === 4 ? 4 : 70, tex, refl: [c, c, c], rough: tex === 2 ? 0.25 * rough : rough, f0: tex === 2 ? 0.055 : 0.045 }))));
 const MELT = materials.length;
@@ -38,18 +38,10 @@ export function rockScene(name: RockPlace, fine = 0.008): RockScene {
   const glows = Array.from({ length: w[i++]! }, (): Glow => { const g = { at: v3(i), way: v3(i + 3), halfM: f[i + 6]!, light: v3(i + 7) }; i += 10; return g; }), meshes: LaidMesh[] = [], copies: LaidCopy[] = [];
   for (let k = 0; k < shapes; k++) {
     const nv = w[i++]!, nt = w[i++]!, at = i, family = w[at + 13 * nv]!, tri = at + 13 * nv + 1; i = tri + 3 * nt;
-    const parts = [{ p: [] as number[], n: [] as number[], t: [] as number[], c: [] as number[], f: [] as number[], m: [] as number[] }, { p: [] as number[], n: [] as number[], t: [] as number[], c: [] as number[], f: [] as number[], m: [] as number[] }], seen = new Map<number, number>();
-    for (let q = 0; q < nt; q++) {
-      const v = [w[tri + 3 * q]!, w[tri + 3 * q + 1]!, w[tri + 3 * q + 2]!], of = (o: number) => (f[at + 13 * v[0]! + o]! + f[at + 13 * v[1]! + o]! + f[at + 13 * v[2]! + o]!) / 3, t = of(12), hot = t > HOT, top = Math.max(...v.flatMap(x => [6, 7, 8].map(o => f[at + 13 * x + o]!))), tone = top > 1.95 * TONES[0] ? 1 : 0, rough = of(9), r = ROUGH.reduce((a, x, j) => Math.abs(x - rough) < Math.abs(ROUGH[a]! - rough) ? j : a, 0), M = parts[hot ? 1 : 0]!;
-      M.m.push(hot ? MELT : 6 * family + 3 * tone + r);
-      const [s0, s1, s2] = v.map(x => f[at + 13 * x + 10]!), met = s1 === s2 ? s1! : s0!;
-      for (const x of v) {
-        const id = (x * 3 + (hot ? 2 : tone)) * 6 + met; let to = seen.get(id);
-        if (to === undefined) { const o = at + 13 * x, c = hot ? 1 : TONES[tone]!; to = M.p.length / 3; seen.set(id, to); M.p.push(f[o]!, f[o + 1]!, f[o + 2]!); M.n.push(f[o + 3]!, f[o + 4]!, f[o + 5]!); M.t.push(f[o + 12]! / 1000, (met + 1) / 8, 1); M.c.push(...hot ? [1, 1, 1] : [f[o + 6]! / c, f[o + 7]! / c, f[o + 8]! / c]); }
-        M.f.push(to);
-      }
+    for (const part of rockMeshes(w, f, at, tri, nt, MELT)) {
+      const mesh = meshes.push(part) - 1;
+      for (const [n, x] of put.entries()) if (x.shape === k) { const g = family === 1 ? 1 + 0.35 * (x.luck - 0.5) : 1; (moved[n - first] ?? copies).push({ mesh, m: x.m, tint: [g, g, g] }); }
     }
-    for (const M of parts) { if (!M.m.length) continue; const mesh = meshes.push({ corners: M.p.length / 3, triangles: M.m.length, p: M.p, n: M.n, t: M.t, c: M.c, f: M.f, m: M.m }) - 1; for (const [n, x] of put.entries()) if (x.shape === k) { const g = family === 1 ? 1 + 0.35 * (x.luck - 0.5) : 1; (moved[n - first] ?? copies).push({ mesh, m: x.m, tint: [g, g, g] }); } }
   }
   const goes = moved.map((copies, k) => ({ copies, m: Array.from({ length: moments }, (_, i) => Array.from(gone.subarray(2 + 12 * (i * moved.length + k), 14 + 12 * (i * moved.length + k)))) }));
   const s: RockScene = { eye: v3(0), to: v3(3), fov: f[6]!, glows, meshes, materials, copies, goes }; made.clear(); made.set(key, s); return s;

@@ -24,7 +24,7 @@ interface Core {
   sea_rock(n: number): number;
   all_sea_facts(n: number): number;
 }
-export const seasCore = wasmCore<Core>('alien seas', () => new URL('./core.wasm', import.meta.url), '36ade503e67d');
+export const seasCore = wasmCore<Core>('alien seas', () => new URL('./core.wasm', import.meta.url), '2e8f1a205b97');
 export const SEAS = SEA_PLACES;
 export type { SeaPlace };
 // source: makers/life/alien-seas/rust/planet-ocean/src/alien/life.rs

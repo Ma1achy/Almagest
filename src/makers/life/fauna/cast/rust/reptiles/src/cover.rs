@@ -363,7 +363,7 @@ mod tests {
         let text = "body worm cell=.5\nbone root - from=0,0,5 len=1 dir=0\nchain spine root n=60 len=240 dir=180 from=0,0,0 range=-90,90,-90,90,-90,90\nbone head root len=6 dir=0 from=0,0,0\nloft a k=.05\n  head .8 1 1 1\n  spine1 .5 5 5 5\n  spine15 .5 5 5 5\n  spine30 .5 5 5 5\n  spine45 .5 5 5 5\n  spine60 .5 5 5 5\nskin * thick=.1 gap=.1 edge=1.6\n";
         let body = body::Body::grow(text, &|_| String::new(), Default::default());
         let skin = body.skin(1.0);
-        let b = Beast { body, skin };
+        let b = Beast { body, skin: skin.into() };
         let ids = b.chain("spine", "");
         let line: Vec<V> = (0..=80)
             .map(|i| {

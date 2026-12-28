@@ -1,3 +1,4 @@
+import { FinGrid, finSpacingM, rowOffsetM } from './fins';
 import { Rand, hash4, noise, sat, shown, smooth } from '../../planet-surfaces/core.ts';
 import { type Rock, faceOut } from '../../terrain/face.ts';
 import { floorAt, top as open } from '../../terrain/floor.ts';
@@ -33,16 +34,21 @@ export class Hoodoos implements Ground {
   look(x: number, y: number, z: number, steep: number, fp: number, o: Look): void { colours(z, x, y, this.s, o); const loose = smooth(0.9, 0.45, steep), m = mottle(x, y, 30, fp, this.s + 40), e = this.edge(x, y) / 210; o.put('sand', loose * 0.35); o.put('forest', loose * 0.8 * smooth(0.5, 1.1, m + 0.5 * shown(2.5, fp) * noise(x / 2.5, y / 2.5, 0.5, this.s + 41)) * Math.max(smooth(0.0, -0.35, e), smooth(0.95, 1.1, e))); o.rough = 0.06; }
 }
 export class Fins implements Ground {
+  private readonly grid = new FinGrid();
   air = DUSTY; top = 46; s: number; steep = true; stride = 0.3; constructor(seed: number) { this.s = seed; }
   height(x: number, y: number, fp: number): number { const s = this.s; let h = 9 + 4 * noise(x / 130, y / 90, 0.5, s) + 1.6 * noise(x / 38, y / 26, 0.5, s + 1); const u = h * 0.9 + 0.3 * noise(x / 20, y / 20, 0.5, s + 2), f = u - Math.floor(u); h += 0.55 * (smooth(0.25, 0.75, f) - f); for (const [l, a] of [[7, 0.3], [2.4, 0.1], [0.8, 0.035], [0.25, 0.012], [0.08, 0.004]] as const) { const w = shown(l, fp); if (w > 0) h += w * a * noise(x / l, y / l, 0.5, s + 10 + l * 10); } return h; }
   solid(x: number, y: number, z: number, fine: number): number {
     if (z > this.top + 4) return z - this.top; const s = this.s, P = 34, j0 = Math.round(y / P); let d = 12;
     for (let j = j0 - 1; j <= j0 + 1; j++) {
-      if (((j % 5) + 5) % 5 === 3) continue; const L = 150, i0 = Math.round((x + 60 * ((j * 7) % 5)) / L);
+      if (((j % 5) + 5) % 5 === 3) continue; const i0 = Math.round((x + rowOffsetM(j)) / finSpacingM);
       for (let i = i0 - 1; i <= i0 + 1; i++) {
-        const r = new Rand(hash4(i, j, 5, s)), main = i === 0 && j === 0, cx = main ? 0 : i * L - 60 * ((j * 7) % 5) + 40 * (r.u() - 0.5), len = main ? 31 : 24 + 42 * r.u(), tall = main ? 25 : 12 + 17 * r.u(), th = main ? 3.4 : 3 + 3 * r.u(), X = x - cx, Y = y - j * P - 1.6 * noise(x / 26, j, 0.5, s + 20), z0 = this.height(cx, j * P, 8) - 3, u = z - z0; if (j === -1 && Math.abs(cx) < 100) continue; if (Math.abs(X) > len + 14) continue;
+        const fin = this.grid.at(i, j, s), X = x - fin.centreM;
+        if (j === -1 && Math.abs(fin.centreM) < 100 || Math.abs(X) > fin.lengthM + 14) continue;
+        const { lengthM: len, heightM: tall, thicknessM: th, hole } = fin;
+        const Y = y - j * P - 1.6 * noise(x / 26, j, 0.5, s + 20);
+        const u = z - (fin.baseM ??= this.height(fin.centreM, j * P, 8) - 3);
         const crest = tall * (1 - 0.32 * (X / len) ** 2 + 0.10 * noise(X / 13, i, j, s + 21)), wide = th * (1.15 - 0.35 * sat(u / tall) + 0.13 * bed(z, s)), a = Math.abs(X) - len + 0.25 * u, b = Math.abs(Y) - wide, c = u - crest, R = 1.8, qx = Math.max(a + R, 0), qy = Math.max(b + R, 0), qz = Math.max(c + R, 0); let v = Math.hypot(qx, qy, qz) + Math.min(Math.max(a, b, c) + R, 0) - R;
-        const hole = main ? 1 : r.u() < 0.22 ? 0.6 : 0; if (hole) { const hx = main ? 2 : len * 0.2, w = 13.5 * hole, hh = (main ? 17.5 : 11) * (tall / 25), arch = hh * (1 - (Math.cosh(1.6 * (X - hx) / w) - 1) / (Math.cosh(1.6) - 1)), o = Math.min((arch - (u - 3)) * 0.42, w * 1.05 - Math.abs(X - hx)) + 0.5 * noise(X / 5, Y / 5, u / 5, s + 22) - 0.05 * Y * Y * 0.2; const m = 1.4, k = Math.max(0, 1 - Math.abs(v - o) / m); v = Math.max(v, o) + k * k * m * 0.25; }
+        if (hole) { const main = i === 0 && j === 0, hx = main ? 2 : len * 0.2, w = 13.5 * hole, hh = (main ? 17.5 : 11) * (tall / 25), arch = hh * (1 - (Math.cosh(1.6 * (X - hx) / w) - 1) / (Math.cosh(1.6) - 1)), o = Math.min((arch - (u - 3)) * 0.42, w * 1.05 - Math.abs(X - hx)) + 0.5 * noise(X / 5, Y / 5, u / 5, s + 22) - 0.05 * Y * Y * 0.2; const m = 1.4, k = Math.max(0, 1 - Math.abs(v - o) / m); v = Math.max(v, o) + k * k * m * 0.25; }
         d = Math.min(d, v);
       }
     }

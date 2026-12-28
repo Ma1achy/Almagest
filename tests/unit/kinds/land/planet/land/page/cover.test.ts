@@ -1,0 +1,50 @@
+import { expect, it } from 'vitest';
+import type { PageMaker } from '../../../../../../../src/kinds/land/planet/land/page/maker';
+import { samplePatch } from '../../../../../../../src/kinds/land/planet/land/ground/patch';
+import { world } from '../../../../../../../src/makers/land/planet-sites/land/ground/relief';
+import type { PageName } from '../../../../../../../src/kinds/land/planet/land/page/table';
+import { FlatGround, SIDE, type Patch } from '../../../../../../../src/session/things/ground';
+import { rough, key, picture, parentOf, through, over, settled, some, breathe, PLACES } from '../ground/under';
+
+it('keeps every coarser patch under the finer ones, on rough land, all six faces, with patches missing', async () => {
+  const R = 1e5;
+  const faces = new Set<number>();
+  let apart = 0, joints = 0;
+  for (const [n, place] of PLACES.entries()) for (const share of [0, .15, .5]) {
+    const { ground, drawn } = settled(rough(R), R, over(place, 300, R), some(share));
+    const seen = through(drawn);
+    expect(seen.most, `place ${n}, ${share} missing`).toBeLessThan(1e-6);
+    apart = Math.max(apart, seen.apart);
+    for (const { name } of drawn.values()) {
+      faces.add(name.face);
+      if (name.level) expect(drawn.has(key(parentOf(name)))).toBe(true);
+    }
+    for (const { name } of drawn.values()) if (name.level > 2) {
+      const beside = { ...name, i: name.i + 1 };
+      if (beside.i < 2 ** name.level && !drawn.has(key(beside)) && !drawn.has(key(parentOf(beside))) && drawn.has(key(parentOf(parentOf(beside))))) joints++;
+    }
+    ground.close();
+    await breathe();
+  }
+  expect(faces.size).toBe(6);
+  expect(apart).toBeGreaterThan(4);
+  expect(joints).toBeGreaterThan(0);
+}, 600000);
+
+it('keeps the coarser under the finer on the land of a world', async () => {
+  const R = 1.7e6;
+  for (const [seed, place] of [[3, PLACES[0]!], [11, PLACES[3]!]] as const) {
+    const w = world({ seed, gravity: 1.6, oldestGyr: 4 }, R), made = new Map<string, Patch>();
+    const ground = new FlatGround({ seed, gravity: 1.6, oldestGyr: 4 }, R, () => {}, { stop() {}, ask: (job, done) => {
+      const patch = made.get(key(job as unknown as PageName)) ?? samplePatch(w, job, SIDE);
+      made.set(key(job as unknown as PageName), patch); done(patch, 0);
+    } } as PageMaker<Patch>);
+    const view = over(place, 2000, R);
+    let drawn = picture(ground, view);
+    for (let i = 0, before = -1; i < 40 && drawn.size !== before; i++) { before = drawn.size; picture(ground, view); drawn = picture(ground, view); await breathe(); }
+    const seen = through(drawn);
+    expect(seen.apart).toBeGreaterThan(4);
+    expect(seen.most).toBeLessThan(1e-6);
+    ground.close();
+  }
+}, 600000);

@@ -57,16 +57,16 @@ export function gradientNoise3D(
   z: number,
   seed: number,
   hashFn: (ix: number, iy: number, iz: number, seed: number) => number,
-  gradOut: Vector3,
+  gradOut?: Vector3,
 ): number {
   const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
   const fx = x - ix, fy = y - iy, fz = z - iz;
   const u = fx * fx * fx * (fx * (fx * 6 - 15) + 10);
   const v = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
   const w = fz * fz * fz * (fz * (fz * 6 - 15) + 10);
-  const du = 30 * fx * fx * (fx - 1) * (fx - 1);
-  const dv = 30 * fy * fy * (fy - 1) * (fy - 1);
-  const dw = 30 * fz * fz * (fz - 1) * (fz - 1);
+  const du = gradOut ? 30 * fx * fx * (fx - 1) * (fx - 1) : 0;
+  const dv = gradOut ? 30 * fy * fy * (fy - 1) * (fy - 1) : 0;
+  const dw = gradOut ? 30 * fz * fz * (fz - 1) * (fz - 1) : 0;
   let s = 0, gx = 0, gy = 0, gz = 0;
   for (let c = 0; c < 8; c++) {
     const a = c & 1, b = (c >> 1) & 1, d = c >> 2, h = hashFn(ix + a, iy + b, iz + d, seed) & 255;
@@ -74,15 +74,17 @@ export function gradientNoise3D(
     const wx = a ? u : 1 - u, wy = b ? v : 1 - v, wz = d ? w : 1 - w;
     const val = X * (fx - a) + Y * (fy - b) + Z * (fz - d), k = wx * wy * wz;
     s += k * val;
-    gx += k * X + (a ? du : -du) * wy * wz * val;
-    gy += k * Y + (b ? dv : -dv) * wx * wz * val;
-    gz += k * Z + (d ? dw : -dw) * wx * wy * val;
+    if (gradOut) {
+      gx += k * X + (a ? du : -du) * wy * wz * val;
+      gy += k * Y + (b ? dv : -dv) * wx * wz * val;
+      gz += k * Z + (d ? dw : -dw) * wx * wy * val;
+    }
   }
-  gradOut[0] = gx * UNIT_VARIANCE; gradOut[1] = gy * UNIT_VARIANCE; gradOut[2] = gz * UNIT_VARIANCE;
+  if (gradOut) { gradOut[0] = gx * UNIT_VARIANCE; gradOut[1] = gy * UNIT_VARIANCE; gradOut[2] = gz * UNIT_VARIANCE; }
   return s * UNIT_VARIANCE;
 }
-export function noise(x: number, y: number, z: number, seed: number): number {
-  return gradientNoise3D(x, y, z, seed, hash4, slope);
+export function noise(x: number, y: number, z: number, seed: number, gradOut?: Vector3): number {
+  return gradientNoise3D(x, y, z, seed, hash4, gradOut);
 }
 
 export const shown = (wave: number, texel: number) => smooth(2, 4, wave / texel);
@@ -104,7 +106,7 @@ export function ridges(p: Vector3, l0: number, a0: number, H: number, texel: num
   for (let o = 0, l = l0, a = a0; l >= lmin; o++, l *= 0.49, a *= q) {
     const w = shown(l, texel), damp = 1 / (1 + 1.6 * (gx * gx + gy * gy + gz * gz));
     if (w > 0) {
-      const n = noise(p[0] / l + o * 0.7, p[1] / l + o * 0.3, p[2] / l, seed + o * 57), r = Math.sqrt(n * n + 0.01), g = -n / r * a / l;
+      const n = noise(p[0] / l + o * 0.7, p[1] / l + o * 0.3, p[2] / l, seed + o * 57, slope), r = Math.sqrt(n * n + 0.01), g = -n / r * a / l;
       s += w * damp * a * (0.8 - r);
       gx += g * slope[0]; gy += g * slope[1]; gz += g * slope[2];
     }

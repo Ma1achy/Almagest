@@ -52,7 +52,7 @@ function modulePath(files, from, spec) {
 }
 
 const sourceWord = /(?<![\w./@-])(?:\.\/|\/)?(?:src|tools|tests|core|generated|universe|makers|engine|kinds|session|journey|names|search|guide|observe|ui|app)\/[\w./-]*[\w-]/g;
-const tableReaders = new Set(['tools/checks/moves/layout.test.mjs', 'tools/checks/moves/paths/patterns.mjs', 'tools/checks/moves/allowances.mjs']);
+const tableReaders = new Set(['tools/checks/moves/folders.mjs', 'tools/checks/moves/paths/patterns.mjs', 'tools/checks/moves/allowances.mjs']);
 
 export function references({ files, folders }, moves, texts) {
   const moved = path => moves.get(path) ?? path;
