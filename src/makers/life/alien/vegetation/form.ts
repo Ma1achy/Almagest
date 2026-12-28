@@ -1,9 +1,9 @@
 import { broken } from '../../../../core/result';
-import type { LaidMaterial, LaidMesh, LaidMaker, Vector3 } from '../../../built/craft/laid/scene';
-import { laidMesh } from '../../../built/craft/laid/kit';
-import type { Shape } from '../../../built/craft/laid/shapes';
-import { matsOf } from '../../../built/craft/laid/mesh';
-import { packOld } from '../../../built/craft/laid/dress/pass';
+import type { LaidMaterial, LaidMesh, LaidMaker, Vector3 } from '../../../shared/laid/scene';
+import { laidMesh } from '../../../shared/laid/kit';
+import type { Shape } from '../../../shared/laid/shapes';
+import { matsOf } from '../../../shared/laid/mesh';
+import { packOld } from '../../../shared/laid/dress/pass';
 import { Mesh, Rand, Scene, TAU, mix, scale, unit } from '../living-ground/kit.ts';
 import { shine } from '../island-ecology/world.ts';
 import { draw } from '../../../../core/random/chain';

@@ -1,15 +1,15 @@
 // source: cloud/planet-clouds-4
 // source: cloud/whole-weather c5066c406
 #![allow(clippy::all)]
-mod anvil;
+#[path = "clouds/anvil.rs"] mod anvil;
 mod clouds;
-mod cyclone;
+#[path = "clouds/cyclone.rs"] mod cyclone;
 mod door;
 mod gcm;
 mod ground;
 mod grow;
 mod kinds;
-#[path = "math.rs"] mod m;
+mod math;
 mod noise;
 mod shapes;
 mod state;

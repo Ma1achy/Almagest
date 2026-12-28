@@ -2,7 +2,7 @@ import { template } from '../../../../../src/kinds/shared/template/world';
 import { expect, it } from 'vitest';
 import { answer, type CrewCall } from '../../../../../src/engine/run/jobs/crew';
 import { identical } from '../../../../../src/engine/simulate/surface/measure';
-import { atlasDirection, atlasPlan } from '../../../../../src/engine/render/surface/impostor';
+import { atlasDirection, atlasPlan } from '../../../../../src/engine/render/matter/surface/impostor';
 import { meshFile, meshKey, packLevel, prebuilt, unpackLevel } from '../../../../../src/engine/run/surface/prebuilt';
 import { preparePool } from '../../../../../tools/measure/kinds/mesh-pool';
 import type { AnyKind } from '../../../../../src/engine/run/things/kind';

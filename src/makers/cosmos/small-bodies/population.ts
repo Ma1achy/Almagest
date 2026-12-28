@@ -1,3 +1,4 @@
+import { solarLuminosityW } from '../../../core/physics/constants';
 import { byName, childOf, draw, bellDraw } from '../../../core/random/chain';
 import { failed, succeeded, type Result } from '../../../core/result';
 import type { Moment } from '../../../universe/time/clock';
@@ -11,7 +12,7 @@ import { reflectsOf, STUFF, stuffOf, type Stuff } from './stuff';
 // source: Lineweaver & Norman 2010, ice pulls itself round from about 200 km of radius, rock from 250 to 300 km
 const ROCK_LIMIT_M = 2.5e5;
 const ICE_LIMIT_M = 2e5;
-const SUN_W = 3.828e26;
+const SUN_W = solarLuminosityW;
 const TAU = 2 * Math.PI;
 
 export const isSmallBody = (b: Body): boolean =>

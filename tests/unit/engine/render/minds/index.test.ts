@@ -6,7 +6,7 @@ import { makeFrame } from '../../../../../src/engine/render/frame/world';
 import { defaultCamera, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
 import { childFrame, PC_PER_KM, universeFrame } from '../../../../../src/core/physics/frames/coordinates';
 import { DayGrid, deserializeMindChanges, MindRegion, selectMindRecords, type MindChange, type MindRecord } from '../../../../../src/makers/life/minds';
-import { GLYPHS } from '../../../../../src/engine/render/drawing/dots';
+import { GLYPHS } from '../../../../../src/engine/render/glyphs/dots';
 import { openPlace, plainPlace } from '../../../makers/life/minds/plain-place';
 
 const EARTHS_YEAR = BigInt(Math.round(86400 * 365.2422)) * SECOND;
@@ -88,7 +88,7 @@ it('keeps numbers steady for a thousand years, more on richer land, none on bare
   expect(Math.min(...counts)).toBeGreaterThan(0.45 * full);
   expect(Math.max(...counts)).toBeLessThanOrEqual(full);
   expect(Math.abs(mean(0) - mean(160)) / full).toBeLessThan(0.08);
-}, 60_000);
+});
 
 it('follows one from beside its mother to its death, and tells who never was', () => {
   const region = openPlace(), birth = region.yearBook(5n).births.find(b => b.mother)!, found = region.followBeingLife(birth.id.key);

@@ -1,7 +1,7 @@
 import { valueOf } from '../../../names/value';
 import { UniverseChanges } from '../../../../../src/names/change/updates';
 import { expect, it, vi } from 'vitest';
-import { findPlace } from '../../../../../src/app/bench/places.dev';
+import { findPlace } from '../../../../../src/app/measure/routes/places.dev';
 import { resolveStar } from '../../../../../src/search/distance/far';
 import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 import { PRESETS } from '../../../../../src/makers/cosmos/galaxy/presets/galaxies';
@@ -37,4 +37,4 @@ it('tells an agent what happens where one is, asks the clock alone, and says wha
   await expect(ask('next', 'storm')).rejects.toThrow('Nobody makes storm here yet');
   await expect(ask('span', 'soon')).rejects.toThrow('Give hour, day, year');
   expect(kinds.missing.join()).toContain('no crust is made');
-}, 120_000);
+});

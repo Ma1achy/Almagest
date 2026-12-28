@@ -305,7 +305,7 @@ pub fn plan(r: &Rec) -> Plan {
             p.cells = p.power / (r.sun * k.cell * 0.75)
         }
         let warm: f64 = 290.0;
-        p.radiator = p.power / (0.85 * 5.670374e-8 * (warm.powi(4) - 4e8));
+        p.radiator = p.power / (0.85 * crate::constants::STEFAN_WM2_K4 * (warm.powi(4) - 4e8));
         if r.aim != "world" && p.cool > 0.0 {
             p.shades = shades(r.sun, p.cool)
         }

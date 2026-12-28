@@ -1,29 +1,13 @@
 // A trace's lanes under one another, a bar for each span, time to the right, as a PNG written here.
-import { crc32, deflateSync } from 'node:zlib';
+import { pngBytes } from '../png.mjs';
 import { bundle } from '../twin/bundle.mjs';
 
 const WIDE = 960, NAMES = 150, ROW = 14, HEAD = 16;
 const INK = [[120, 170, 255], [255, 190, 90], [130, 220, 140], [230, 130, 170], [190, 160, 250], [240, 230, 120]];
 let letters;
 
-// source: PNG specification, chunk layout and annex D (the CRC that zlib.crc32 computes)
-function chunk(type, data) {
-  const named = Buffer.concat([Buffer.from(type), data]), length = Buffer.alloc(4), check = Buffer.alloc(4);
-  length.writeUInt32BE(data.length);
-  check.writeUInt32BE(crc32(named));
-  return Buffer.concat([length, named, check]);
-}
-function pngOf(rgba, width, height) {
-  const raw = Buffer.alloc((width * 4 + 1) * height), head = Buffer.alloc(13);
-  for (let y = 0; y < height; y++) raw.set(rgba.subarray(y * width * 4, (y + 1) * width * 4), y * (width * 4 + 1) + 1);
-  head.writeUInt32BE(width, 0);
-  head.writeUInt32BE(height, 4);
-  head.set([8, 6], 8);
-  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
-}
-
 export async function linePicture({ traceEvents }) {
-  letters ??= (await bundle("export { GLYPHS } from './src/engine/render/drawing/dots';", {})).GLYPHS;
+  letters ??= (await bundle("export { GLYPHS } from './src/engine/render/glyphs/dots';", {})).GLYPHS;
   const lanes = traceEvents.filter(e => e.ph === 'M').map(e => ({ name: e.args.name, spans: traceEvents.filter(s => s.ph === 'X' && s.tid === e.tid) }));
   const height = HEAD + ROW * lanes.length, rgba = new Uint8Array(WIDE * height * 4);
   const fill = (x, y, w, h, ink) => {
@@ -44,5 +28,5 @@ export async function linePicture({ traceEvents }) {
     write(lane.name, 4, HEAD + ROW * row + 3);
     lane.spans.forEach((s, i) => { fill(NAMES + Math.round((s.ts - first) * each), HEAD + ROW * row + 2, Math.max(1, Math.round(s.dur * each)), ROW - 4, INK[(row + i % 2) % INK.length]); });
   });
-  return { png: pngOf(rgba, WIDE, height), width: WIDE, height };
+  return { png: pngBytes(WIDE, height, rgba, { channels: 4 }), width: WIDE, height };
 }

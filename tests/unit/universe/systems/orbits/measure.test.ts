@@ -58,4 +58,4 @@ it.runIf(process.env.ELEMENT_TIMING === '1')('measures the element chain inside 
     const sorted = batches.map(row => row[key]).sort((a, b) => a - b);
     console.log(key, sorted[Math.floor(sorted.length / 2)]);
   }
-}, 120000);
+});

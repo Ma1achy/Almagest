@@ -1,4 +1,4 @@
-// Runs the web's own shader and store (kinds/cosmos/early-universe/web/pass.gpu.ts) in the software browser on blocks from files: node tools/studies/early/web.mjs <folder with web.json> <out file>
+// Runs the web's own shader and store (kinds/cosmos/primordial/web/pass.gpu.ts) in the software browser on blocks from files: node tools/studies/early/web.mjs <folder with web.json> <out file>
 // web.json: { width, height, view, blocks: [name] }; <name>.json holds span, halos and cell, <name>.bin the 16-bit displacements. Answer: matter and matter times heat, 32-bit floats, half size.
 import { createServer } from 'node:http';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -8,7 +8,7 @@ import { chromium } from 'playwright';
 import { softBrowser } from '../../cli/browser/soft-browser.mjs';
 const [, , from, to] = process.argv;
 const raw = { name: 'raw', setup(b) { b.onResolve({ filter: /\?raw$/ }, a => ({ path: join(a.resolveDir, a.path.slice(0, -4)), namespace: 'raw' })); b.onLoad({ filter: /.*/, namespace: 'raw' }, a => ({ contents: readFileSync(a.path, 'utf8'), loader: 'text' })); } };
-const code = (await build({ stdin: { contents: `export { EarlyWeb } from './src/kinds/cosmos/early-universe/web/pass.gpu';`, resolveDir: process.cwd() }, bundle: true, write: false, format: 'esm', plugins: [raw], loader: { '.json': 'json' }, define: { 'import.meta.url': '"http://localhost/"' }, logLevel: 'error' })).outputFiles[0].text;
+const code = (await build({ stdin: { contents: `export { EarlyWeb } from './src/kinds/cosmos/primordial/web/pass.gpu';`, resolveDir: process.cwd() }, bundle: true, write: false, format: 'esm', plugins: [raw], loader: { '.json': 'json' }, define: { 'import.meta.url': '"http://localhost/"' }, logLevel: 'error' })).outputFiles[0].text;
 const server = createServer((q, r) => { const p = new URL(q.url, 'http://x').pathname; if (p === '/') { r.setHeader('content-type', 'text/html'); r.end('<!doctype html>'); } else if (p === '/code.js') { r.setHeader('content-type', 'text/javascript'); r.end(code); } else { const f = join(from, p.slice(1)); if (existsSync(f)) r.end(readFileSync(f)); else { r.statusCode = 404; r.end(); } } }).listen(0);
 await new Promise(y => server.once('listening', y));
 const browser = await softBrowser(chromium), page = await browser.newPage(); page.on('console', m => console.log('page:', m.text()));

@@ -1,13 +1,16 @@
 // Runs one compute shader on the software adapter and hands back what it wrote: numbers of the chip's own arithmetic, for checks against the page's twins. Nothing is ever sent to a real chip.
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { resolve } from 'node:path';
 import { chromium } from '@playwright/test';
 import { softBrowser } from '../../cli/browser/soft-browser.mjs';
+import { resolveWgslImports } from '../../../src/engine/render/gpu/wgsl-imports.mjs';
 
 /** A shader file with its `// #import ./x.wgsl` lines put in, each once. */
-export function wgsl(file, seen = new Set()) {
-  if (seen.has(file)) return ''; seen.add(file); if (!existsSync(file)) throw Error(`No shader ${file}`);
-  return readFileSync(file, 'utf8').replace(/^\/\/ #import (\S+)$/gm, (_, f) => wgsl(join(dirname(file), f), seen));
+export function wgsl(file) {
+  return resolveWgslImports(resolve(file), (abs) => {
+    if (!existsSync(abs)) throw Error(`No shader ${abs}`);
+    return readFileSync(abs, 'utf8');
+  });
 }
 /** Each job: { code, entry, buffers: [{ binding, data: typed array, uniform? }], out: { binding, bytes }, groups: [x, y, z] }. Returns the bytes of each. */
 export async function runWgsl(jobs) {

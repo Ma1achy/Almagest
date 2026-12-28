@@ -1,5 +1,11 @@
+import { astronomicalUnitM, lightSpeedMS } from '../../core/physics/constants';
+import { PC_PER_KM } from '../../core/physics/frames/coordinates';
 import { browserOf } from '../../core/runtime/browser';
-const LY_M = 9.4607304725808e15, AU_M = 149597870700;
+const LY_M = 9.4607304725808e15, AU_M = astronomicalUnitM, PC_M = 1000 / PC_PER_KM;
+const METRIC_LENGTHS = [[1e9 * PC_M, 'Gpc'], [1e6 * PC_M, 'Mpc'], [1e3 * PC_M, 'kpc'], [.1 * PC_M, 'pc'], [1e10, 'AU'], [1e3, 'km'], [1, 'm'], [1e-3, 'mm']] as const;
+const UNIT_M: Readonly<Record<string, number>> = { pc: PC_M, AU: AU_M };
+const BYTES = [[1e9, 'GB'], [1e6, 'MB'], [1e3, 'kB'], [0, 'B']] as const;
+const rounded = (v: number) => Number(v.toPrecision(3)).toLocaleString('en', { maximumSignificantDigits: 3 });
 export const LENGTHS = ['km', 'miles'], HEATS = ['°C', '°F', 'K'], NUMBERS = ['1,000.5', '1.000,5'];
 export type Units = [length: number, heat: number, numbers: number];
 let units: Units = [0, 0, 0];
@@ -10,6 +16,12 @@ export const altitude = (m: number) => units[0] ? grouped(Math.round(m / .3048))
 export const heat = (k: number) => { const v = [k - 273.15, k * 1.8 - 459.67, k][units[1]]!; return grouped(Math.round(v)) + ' ' + HEATS[units[1]]; };
 const three = (n: number) => { const a = Math.abs(n); return grouped(Number(n.toPrecision(3)), a >= 100 ? 0 : a >= 10 ? 1 : 2); };
 const large = (n: number) => n >= 1e12 ? three(n / 1e12) + ' trillion' : n >= 1e9 ? three(n / 1e9) + ' billion' : n >= 1e6 ? three(n / 1e6) + ' million' : three(n);
+export function said(v: number, unit = ''): string {
+  const scale = unit === 'm' ? METRIC_LENGTHS : unit === 'bytes' ? BYTES : undefined;
+  if (!scale) return `${rounded(v)} ${unit}`.trim();
+  const [from, name] = scale.find(([from]) => Math.abs(v) >= from) ?? scale.at(-1)!;
+  return `${rounded(v / (UNIT_M[name] ?? (from || 1)))} ${name}`;
+}
 export function length(m: number): string {
   if (!Number.isFinite(m)) return '';
   const a = Math.abs(m);
@@ -22,7 +34,7 @@ export function length(m: number): string {
   return large(m / LY_M) + ' light years';
 }
 export const speed = (ms: number) => {
-  const c = Math.abs(ms) / 299792458;
+  const c = Math.abs(ms) / lightSpeedMS;
   return c > 2 ? large(c) + ' c' : c > .01 ? three(c) + ' c' : units[0] ? Math.abs(ms) >= 1609.344 ? three(ms / 1609.344) + ' miles/s' : three(ms * 2.236936) + ' mph' : Math.abs(ms) >= 1000 ? three(ms / 1000) + ' km/s' : three(ms) + ' m/s';
 };
 export function wait(s: number): string {

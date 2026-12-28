@@ -102,7 +102,7 @@ fn ships_shed_their_heat_and_close() {
 #[test]
 fn sail_push_is_light_over_c() {
     let c = make("sun-sail", &[]);
-    near(1.88 * 1361.0 / 2.998e8 * c.get("area") / c.get("mass"), c.get("push"), 1e-6);
+    near(1.88 * 1361.0 / crate::constants::LIGHT_SPEED_M_S * c.get("area") / c.get("mass"), c.get("push"), 1e-6);
     assert!(make("beam-disc", &[]).get("hot") < 700.0)
 }
 #[test]

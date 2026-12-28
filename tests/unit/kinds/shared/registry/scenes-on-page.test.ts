@@ -6,4 +6,4 @@ it('the list of scenes is read before any maker is there', async () => {
   const { SCENES } = await import('../../../../../src/kinds/shared/registry/scenes');
   for (const [kind, all] of Object.entries(SCENES)) { expect(all.length, kind).toBeGreaterThan(0); for (const s of all) expect(s.name, kind).toBeTruthy(); }
   expect(sent).toEqual([]);
-}, 120_000);
+});

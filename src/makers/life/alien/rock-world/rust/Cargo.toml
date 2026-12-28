@@ -5,6 +5,9 @@ edition = "2021"
 description = "Places of the rock world (cloud/rock-world, rock-draw) as shapes and what they are made of. No packages."
 [lib]
 crate-type = ["cdylib", "rlib"]
+[dependencies]
+almagest-math = { path = "../../../../../core" }
+
 [profile.release]
 opt-level = 3
 lto = true

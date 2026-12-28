@@ -1,3 +1,4 @@
+import { sub as sub3 } from '../../../core/math/vec';
 import { failed, succeeded, type Result } from '../../../core/result';
 import { stream } from '../../../core/stream';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
@@ -76,9 +77,6 @@ export interface CrowdPlan {
   readonly walkerCount: number;
 }
 
-function sub3(a: Vec3, b: Vec3): Vec3 {
-  return [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-}
 
 export function sampleCorridorGeometry(corridor: PreparedCorridor, sClampedM: number): {
   posM: Vec3;

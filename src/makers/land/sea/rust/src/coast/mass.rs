@@ -1,4 +1,4 @@
-use super::{det::Same, m::*, noise::*, relief::*};
+use super::{det::Same, vector::*, noise::*, relief::*};
 #[derive(Clone, Copy, Debug)]
 pub struct Rock {
     pub name: &'static str,

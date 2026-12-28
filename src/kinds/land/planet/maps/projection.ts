@@ -1,6 +1,6 @@
 import { shown } from '../../../../engine/render/camera/observe/dark-matter-look';
 import { NUMBER_RAMPS } from '../../../../engine/render/camera/observe/numbers/read';
-import { cross, unit } from '../../../../makers/land/terrain-processes/noise';
+import { cross, unit } from '../../../../makers/land/terrain/noise';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { eastOf } from '../../../../makers/land/planet-sites/living/globe';
 import { atOnce } from '../../../../makers/cosmos/galaxy/slices';

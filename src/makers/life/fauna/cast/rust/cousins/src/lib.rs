@@ -1,9 +1,11 @@
 //! source: cloud/earth-cousins beast.rs
 #![allow(clippy::all, non_snake_case)]
-pub use rosse_animals::m;
+pub use animals::vector;
 pub mod beast;
+pub mod cast;
 pub mod nums;
-use rosse_animals::{cast::*, m::*, out::*};
+use crate::cast::*;
+use animals::{vector::*, out::*};
 #[derive(Debug)]
 pub struct InvalidGrazer;
 

@@ -1,19 +1,19 @@
 //! source: cloud/small-animals 534c5b86a (docs/objects/small-animals.md)
 #![allow(clippy::all)]
-pub mod build;
-pub mod bvh;
+#[path = "growth/build.rs"] pub mod build;
+pub use almagest_math::bvh;
 pub mod cast;
 pub mod geo;
 pub mod give;
 pub mod host;
 pub mod json;
 pub mod life;
-pub mod look;
-#[path = "math.rs"] pub mod m;
-pub mod motion;
+#[path = "surface/look.rs"] pub mod look;
+pub mod math;
+#[path = "movement/motion.rs"] pub mod motion;
 pub mod records;
-pub mod trace;
-pub mod wing;
+#[path = "surface/trace.rs"] pub mod trace;
+#[path = "wings/wing.rs"] pub mod wing;
 use std::{cell::RefCell, collections::HashMap};
 #[derive(Debug)]
 pub enum RequestFault {

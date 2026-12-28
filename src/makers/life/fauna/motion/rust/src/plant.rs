@@ -1,5 +1,5 @@
-use crate::{m::*, wind::*};
-/// First beat of a tree, Hz, from trunk width and height, m (line of Moore and Maguire 2004 as in `makers/built/made/living-ground/plants/sway.ts`, PRIOR).
+use crate::{math::*, wind::*};
+/// First beat of a tree, Hz, from trunk width and height, m (line of Moore and Maguire 2004 as in `makers/built/towns/ground/plants/sway.ts`, PRIOR).
 pub fn sway_hz(d: f64, h: f64) -> f64 {
     0.095 + 3.44 * (100.0 * d) / (h * h)
 }

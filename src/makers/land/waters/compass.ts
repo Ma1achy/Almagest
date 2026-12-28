@@ -1,5 +1,5 @@
 import type { Vector3 } from '../../../core/physics/light/sunlight';
-import { cross } from '../terrain-processes/noise';
+import { cross } from '../terrain/noise';
 
 export function eastNorthAt(dir: Vector3): [east: Vector3, north: Vector3] {
   const flat = Math.hypot(dir[0], dir[1]);

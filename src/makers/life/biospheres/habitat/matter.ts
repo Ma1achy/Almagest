@@ -1,4 +1,4 @@
-import { sat, smooth } from '../../../land/terrain-processes/noise';
+import { sat, smooth } from '../../../land/terrain/noise';
 import type { PlaceConditions } from './conditions';
 import type { SpeciesRecord } from '../record';
 

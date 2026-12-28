@@ -9,7 +9,7 @@ import { triageRules } from '../../tools/checks/architecture/triage.mjs';
 type Files = Record<string, string>;
 const found = (files: Files) => places(new Map(Object.entries(files)));
 const rules = (files: Files) => found(files).map(p => p.rule);
-const there: Files = { 'src/session/universe.ts': 'export type Stage = 1;', 'src/core/sum.ts': 'export const sum = (a: number, b: number) => a + b; export const all = (a: number[]) => a[0];', 'src/engine/pack.ts': 'export const pack = (a: number) => a;', 'src/engine/w.worker.ts': 'export interface Reply { a: number }', 'src/engine/s.ts': "new Worker(new URL('./w.worker.ts', import.meta.url));", 'src/ui/drawing/screen.ts': 'export const screen = 1;', 'src/engine/run/things/kind.ts': 'export type Kind = 1;', 'src/core/random/rng.ts': 'export const rng = 1;', 'src/kinds/life/tree/index.ts': 'export const tree = 1;', 'src/kinds/life/tree/bark.wgsl': 'const b = 1;' };
+const there: Files = { 'src/session/universe.ts': 'export type Stage = 1;', 'src/core/sum.ts': 'export const sum = (a: number, b: number) => a + b; export const all = (a: number[]) => a[0];', 'src/engine/pack.ts': 'export const pack = (a: number) => a;', 'src/engine/w.worker.ts': 'export interface Reply { a: number }', 'src/engine/s.ts': "spawn('w', () => new Worker(new URL('./w.worker.ts', import.meta.url)), stop);", 'src/ui/drawing/screen.ts': 'export const screen = 1;', 'src/engine/run/things/kind.ts': 'export type Kind = 1;', 'src/core/random/rng.ts': 'export const rng = 1;', 'src/kinds/life/tree/index.ts': 'export const tree = 1;', 'src/kinds/life/tree/bark.wgsl': 'const b = 1;' };
 
 describe('each rule catches what is planted against it', () => {
   it.each<[Rule, string, string]>([
@@ -62,12 +62,12 @@ describe('each rule catches what is planted against it', () => {
 
   it('a sound worker whose source goes to the page as it is written, and one by its address', () => {
     const own = { 'src/engine/t.worker.ts': 'const x = 1;' };
-    expect(rules({ ...own, 'src/engine/s.ts': "new Worker(new URL('./t.worker.ts', import.meta.url)); ctx.audioWorklet.addModule(new URL('./t.worker.ts', import.meta.url));" })).toEqual(['worklet']);
+    expect(rules({ ...own, 'src/engine/s.ts': "spawn('w', () => new Worker(new URL('./t.worker.ts', import.meta.url)), stop); ctx.audioWorklet.addModule(new URL('./t.worker.ts', import.meta.url));" })).toEqual(['worklet']);
     expect(rules({ ...own, 'src/engine/s.ts': "import url from './t.worker?worker&url';" })).toEqual([]);
     expect(rules({ 'src/engine/t.ts': 'const x = 1;', 'src/engine/s.ts': "import url from './t?worker&url';" })).toEqual(['worker']);
   });
   it('a worker by another name, and a worker that looks for a window', () => {
-    expect(rules({ 'src/engine/s.ts': "new Worker(new URL('./t.ts', import.meta.url));", 'src/engine/t.ts': 'onmessage = null;' })).toEqual(['worker']);
+    expect(rules({ 'src/engine/s.ts': "spawn('w', () => new Worker(new URL('./t.ts', import.meta.url)), stop);", 'src/engine/t.ts': 'onmessage = null;' })).toEqual(['worker']);
     expect(rules({ ...there, 'src/engine/w.worker.ts': 'const w = window.innerWidth;' })).toEqual(['worker-window']);
   });
   it.each<[string, string]>([

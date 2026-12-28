@@ -1,3 +1,4 @@
+import { irradianceWm2 } from '../../../../core/physics/light/stellar';
 import {
   ASTROPHAGE_CELL,
   PHYSICS,
@@ -79,7 +80,7 @@ export function evaluateStarLifeLevels(options: {
   const patchCount = Math.max(64, options.sphericalSamples ?? 512);
   const directions = evenly(patchCount);
   const patchAreaM2 = 4 * Math.PI * options.starRadiusM * options.starRadiusM / patchCount;
-  const surfaceFluxWm2 = options.starLuminosityW / (4 * Math.PI * options.starRadiusM * options.starRadiusM);
+  const surfaceFluxWm2 = irradianceWm2(options.starLuminosityW, options.starRadiusM);
   const shadowM2 = cellShadowM2(ASTROPHAGE_CELL);
 
   let placeCells = 0;

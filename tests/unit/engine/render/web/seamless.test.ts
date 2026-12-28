@@ -76,4 +76,4 @@ it('goes from the web into a galaxy with the web about it in every picture and n
   }
   expect(seen.has(goal.frame.id)).toBe(true);
   for (const i of [way.length - 1, way.length >> 1, 40, 3]) expect(look(way[i]!).digest).toBe(rows[i]!.digest);
-}, 600000);
+});

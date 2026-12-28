@@ -1,4 +1,4 @@
-// source: makers/land/local-ground/rivers/src/ripple.rs; m
+// source: makers/land/local-ground/rivers/src/waves/ripple.rs; m
 struct Ask { band: u32, a: u32, b: u32, c: u32 }
 @group(0) @binding(0) var<uniform> ask: Ask;
 @group(0) @binding(1) var<storage, read> waves: array<vec2f>;

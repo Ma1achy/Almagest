@@ -222,10 +222,10 @@ fn meadow(s: &mut Scene, eye: V, look: V, h: &dyn Fn(f64, f64) -> f64, far: f64,
     }
 }
 include!("site.rs");
-include!("trail.rs");
-include!("launch.rs");
+include!("flight/trail.rs");
+include!("flight/launch.rs");
 include!("yard.rs");
-include!("moon.rs");
+include!("flight/moon.rs");
 include!("arches.rs");
 pub fn face(o: &O, kind: BandKind) -> (Scene, Cam) {
     let b = Band::new(kind);

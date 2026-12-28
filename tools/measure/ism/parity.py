@@ -1,4 +1,4 @@
-"""Write tests/unit/makers/cosmos/galaxy/physics/dust/gas/parity.json: Python S1, S2, S3, S5, S6, S8 on the shared fixtures."""
+"""Write tests/unit/makers/cosmos/galaxy/physics/dust/gas/grid/parity.json: Python S1, S2, S3, S5, S6, S8 on the shared fixtures."""
 import json
 import os
 import fixtures as F

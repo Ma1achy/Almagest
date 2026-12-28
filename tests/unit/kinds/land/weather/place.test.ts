@@ -30,7 +30,7 @@ it('has no step in the light over far hills on a way down', () => {
     if (process.env.SHOW) console.log(seen.map(s => ['ROW', away, by, ...s.map(v => v.toFixed(4))].join(' ')).join('\n'));
     for (const c of [1, 2, 3]) { const step = seen.slice(1).map((s, i) => s[c]! - seen[i]![c]!); expect(Math.max(...step.map(Math.abs)), `${away} ${c}`).toBeLessThan(0.05); if (to < 60) expect(seen.at(-1)![c]).toBeCloseTo(1, 6); }
   }
-}, 120000);
+});
 it('lays pages ahead of the eye, as far as they were', () => {
   const R = 6371, at: Vector3 = [1, 0, 0], p = placed(at, [-0.5, 0.6, 0.6], 380, R), away = (a: Vector3) => Math.acos(a[0] * at[0] + a[1] * at[1] + a[2] * at[2]) * R;
   expect(p.sheets.map(s => [s.half, s.size])).toEqual([[540, 3600], [1900, 2400]]); expect(away(p.sheets[0]!.c)).toBeCloseTo(440, 6); expect(away(p.vols[1]!.c)).toBeCloseTo(900, 6); expect(p.sheets[0]!.c[1]).toBeCloseTo(p.sheets[0]!.c[2], 12);

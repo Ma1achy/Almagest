@@ -1,7 +1,7 @@
 // source: ESTIMATE, field guides from memory (reflectance < 0.7)
 import { GOLD, Mesh, Rand, TAU, type Vector3, add, along, basis, cross, mad, mix, noise as noise4, resmooth, sat, scale, smooth, sub, tube, unit } from '../kit';
 import { type LeafSpec, blade, leaf } from '../leaf';
-import type { Pigment } from '../../../../core/physics/light/pigment';
+import type { Pigment } from '../../../../core/physics/light/colour/pigment';
 import { type Bloom, bell, bloom, dome, globe, petal } from './bloom';
 import { type Make, type Mats, PLANTS, UP_DIRECTION, basal, ring, spike, stalk, tuft } from './plants';
 const noise = (x: number, y: number, z = 0, s = 1): number => noise4(x, y, z, s);

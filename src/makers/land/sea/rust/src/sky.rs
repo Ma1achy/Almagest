@@ -1,5 +1,7 @@
 use crate::{air::*, core::*};
+type SkyLight = Box<dyn Fn(V3, V3, &mut [f32; 4]) + Send + Sync>;
 pub struct Sky {
+    light: Option<SkyLight>,
     pub air: Air,
     pub sun: V3,
     pub disc: f32,
@@ -30,11 +32,15 @@ pub struct SkySpec {
 }
 impl Sky {
     pub fn new(s: &SkySpec) -> Sky {
+        Self::lit(s, None)
+    }
+    pub fn lit(s: &SkySpec, light: Option<SkyLight>) -> Sky {
         let (e, a) = (s.el.to_radians(), s.az.to_radians());
         let sun = [e.cos() * a.cos(), e.cos() * a.sin(), e.sin()];
         let air = Air::new(s.air.clone(), sun);
         let k = 3.912 / (s.range * 1000.0);
         let mut t = Sky {
+            light,
             sun,
             disc: 0.00465,
             lv: vec![],
@@ -117,12 +123,15 @@ impl Sky {
     fn el(v: f32) -> f32 {
         v * v * std::f32::consts::FRAC_PI_2
     }
-    fn ray(&self, d: V3) -> [f32; 4] {
+    pub fn ray(&self, d: V3) -> [f32; 4] {
         let d = if d[2] < 0.0045 { unit([d[0], d[1], 0.0045]) } else { d };
         let mut r = {
             let (l, _) = self.air.segment(2.0, d, 1e9, 32);
             [l[0], l[1], l[2], 1.0]
         };
+        if let Some(light) = &self.light {
+            light(d, self.sun, &mut r);
+        }
         if self.lid > 0.0 {
             let t = (-self.lid / d[2].max(0.05)).exp();
             let down = 1.0 / (1.0 + 0.11 * self.lid);

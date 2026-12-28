@@ -120,9 +120,9 @@ fn life_land(b: Ball, hit: LandHit, d: vec3f, e: Earth, f: Fall, level: Fall, ro
       let half_ = normalize(f.ways[k] - d);
       let nh = max(dot(n_view, half_), 0.0);
       let z = nh * nh * (a * a - 1.0) + 1.0;
-      o += f.beams[k] * skin.x * fresnel_(dot(half_, f.ways[k]), 1.333) * a * a / (PI_L * z * z) * 0.25 / ((max(nl, 0.05) * 0.9 + 0.1) * (v * 0.9 + 0.1)) * nl;
+      o += f.beams[k] * skin.x * fresnel(dot(half_, f.ways[k]), 1.333) * a * a / (PI_L * z * z) * 0.25 / ((max(nl, 0.05) * 0.9 + 0.1) * (v * 0.9 + 0.1)) * nl;
     }
-    let mirror = skin.x * fresnel_(v, 1.333);
+    let mirror = skin.x * fresnel(v, 1.333);
     o = o * (1.0 - mirror) + mirror * f.sky / PI_L;
   }
   if (wet.share > 0.0) {

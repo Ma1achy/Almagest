@@ -1,12 +1,12 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { expect, test } from 'vitest';
+import { loadWasm } from '../../helpers/wasm';
 import { failurePlaces } from '../../../../tools/checks/code/failures.mjs';
 import { slopPlaces } from '../../../../tools/checks/slop/index.mjs';
 
 const source = path => readFileSync('src/makers/' + path, 'utf8');
 function maker(path) {
-  const file = readFileSync('src/makers/' + path + '.wasm');
-  return new WebAssembly.Instance(new WebAssembly.Module(file), { env: { land: () => 0 } }).exports;
+  return loadWasm('src/makers/' + path + '.wasm', { env: { land: () => 0 } });
 }
 
 function checked(path) {
@@ -24,12 +24,14 @@ test('cast grows bodies from bundled records without native caches, worker threa
   const dir = 'life/fauna/cast/rust/';
   expect(source(dir + 'body/src/lib.rs')).not.toContain('mod out;');
   expect(source(dir + 'body/src/body.rs')).not.toMatch(/BODY_KEEP|BODY_NEAR|std::fs/);
-  for (const sub of ['animals', 'cousins/legs']) {
-    expect(source(dir + sub + '/src/out.rs')).not.toContain('fn write(');
+  expect(source(dir + 'cousins/Cargo.toml')).toContain('animals = { path = "../animals" }');
+  expect(readdirSync('src/makers/' + dir + 'cousins')).not.toContain('legs');
+  expect(source(dir + 'animals/src/out.rs')).not.toContain('fn write(');
+  expect(source(dir + 'animals/src/features/skin.rs')).not.toContain('std::thread');
+  for (const sub of ['animals', 'cousins']) {
     expect(source(dir + sub + '/src/cast.rs')).not.toContain('fn read(');
-    expect(source(dir + sub + '/src/skin.rs')).not.toContain('std::thread');
   }
-  for (const file of ['feathers/src/plume', 'creature-generator/src/place', 'reptiles/src/geo']) {
+  for (const file of ['feathers/src/plume', 'creatures/src/place', 'reptiles/src/geo']) {
     expect(source(dir + file + '.rs')).not.toContain('std::thread');
   }
 });
@@ -39,9 +41,9 @@ test('cast leaves out the offline reports, option tracking and unused shading ca
   expect(source('life/fauna/cast/rust/body/src/body.rs')).not.toMatch(/\bfn weigh\(/);
   expect(source('life/fauna/cast/rust/reptiles/src/geo.rs')).not.toMatch(/\bfn (?:box3|knots)\(/);
   expect(source('life/fauna/cast/rust/reptiles/src/shade.rs')).not.toMatch(/\bfn (?:is_near|ggx|vis)\(/);
-  expect(source('life/fauna/cast/rust/creature-generator/src/world.rs')).not.toMatch(/\bfn (?:unfit|line)\(/);
-  expect(source('life/fauna/cast/rust/creature-generator/src/kin.rs')).not.toMatch(/\bfn top_speed\(/);
-  expect(source('life/fauna/cast/rust/creature-generator/src/form.rs')).not.toMatch(/\bfn smooth01\(/);
+  expect(source('life/fauna/cast/rust/creatures/src/world.rs')).not.toMatch(/\bfn (?:unfit|line)\(/);
+  expect(source('life/fauna/cast/rust/creatures/src/kin/kin.rs')).not.toMatch(/\bfn top_speed\(/);
+  expect(source('life/fauna/cast/rust/creatures/src/form.rs')).not.toMatch(/\bfn smooth01\(/);
   expect(source('life/fauna/cast/rust/cousins/src/nums.rs')).not.toMatch(/\bfn unread\(|self\.asked/);
 });
 
@@ -106,7 +108,7 @@ test('niches has no dependency on offline climate files and rejects missing or i
 
 test('niches encodes the land without the native cover summary or sample mix', () => {
   const folder = 'land/local-ground/niches/src/';
-  const rust = readdirSync('src/makers/' + folder).filter(f => f.endsWith('.rs')).map(f => source(folder + f)).join('\n');
+  const rust = readdirSync('src/makers/' + folder, { recursive: true }).filter(f => f.endsWith('.rs')).map(f => source(folder + f)).join('\n');
   expect(rust).toContain('pub fn told(l: &dyn Land');
   expect(rust).not.toContain('let clock = |_: &str| {}');
   expect(rust).not.toMatch(/pub fn (?:tell|total)\(f: &Field|pub fn told\(p: &Place/);
@@ -162,7 +164,7 @@ for (const folder of ['fungi', 'small-green']) {
 checked('life/fauna/rust');
 
 test('small animals leave out the old light and mesh probes and the flower index', () => {
-  expect(source('life/fauna/small/rust/src/reflection.rs')).not.toMatch(/\bfn (?:fres|front)\(/);
+  expect(source('life/fauna/small/rust/src/surface/reflection.rs')).not.toMatch(/\bfn (?:fres|front)\(/);
   expect(source('life/fauna/small/rust/src/geo.rs')).not.toMatch(/\bfn bounds\(/);
   expect(source('life/fauna/small/rust/src/life.rs')).not.toMatch(/\bfn plants\(/);
   expect(source('life/fauna/small/rust/src/math.rs')).not.toMatch(/\bfn (?:fbm|pow)\(/);
@@ -171,7 +173,7 @@ test('small animals leave out the old light and mesh probes and the flower index
 checked('life/fauna/small/rust');
 
 test('the swimming hull does not compute and discard paddle thrust', () => {
-  expect(source('life/fauna/motion/rust/src/swim.rs')).not.toContain('let _ = self.drive(');
+  expect(source('life/fauna/motion/rust/src/movement/swim.rs')).not.toContain('let _ = self.drive(');
 });
 
 checked('life/fauna/motion/rust');
@@ -212,7 +214,14 @@ test('made reports incomplete and unknown records, invalid runs and malformed wa
 });
 
 test('Made waves use the spectrum without image pages or native threads', () => {
-  const tools = source('built/made/rust/src/sea/core.rs');
+  expect(source('built/made/rust/Cargo.toml')).toContain('sea = { path = "../../../land/sea/rust", default-features = false }');
+  const sea = source('land/sea/rust/src/lib.rs');
+  for (const declaration of ['pub mod core;', 'pub mod tiles;', '#[path = "waves/wind.rs"] pub mod wind;']) {
+    expect(sea).toContain('#[cfg(feature = "surface")]\n' + declaration);
+  }
+  const spectrum = source('land/sea/rust/src/waves/spectrum.rs');
+  expect(spectrum).toContain('use almagest_math::smooth;');
+  const tools = readFileSync('src/core/math.rs', 'utf8') + spectrum + source('built/made/rust/src/sea/mod.rs');
   expect(tools).toContain('fn smooth(');
   expect(tools).not.toMatch(/fn threads|struct Page|std::thread/);
   expect(source('built/made/rust/src/green/figure.rs')).not.toContain('pub fn cost(');
@@ -220,7 +229,7 @@ test('Made waves use the spectrum without image pages or native threads', () => 
 
 test('Made traverses its geometry once without dummy jobs or unconditional light branches', () => {
   expect(source('built/made/rust/src/lib.rs')).not.toContain('mod par;');
-  for (const file of ['craft/smoke', 'instruments/giant', 'instruments/sky']) {
+  for (const file of ['craft/engines/smoke', 'instruments/observatories/giant', 'instruments/flight/sky']) {
     expect(source('built/made/rust/src/' + file + '.rs')).not.toMatch(/par::scope|\|\| true\b/);
   }
 });

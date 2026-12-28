@@ -8,4 +8,4 @@ it('has the light of all galaxies together of the order that is measured: 3 to 2
   // nMgy a square arcsecond to nu I_nu
   const nW = red! * 3.6307805e-32 * (648000 / Math.PI) ** 2 * 2.99792458e14 / 0.62 * 1e9;
   expect(nW).toBeGreaterThan(3); expect(nW).toBeLessThan(20);
-}, 60000);
+});

@@ -1,3 +1,4 @@
+import { avogadroPerMol } from '../../../../core/physics/constants';
 import { ASTROPHAGE_CELL, PHYSICS, cellShadowM2, type CellKind } from '../constants';
 import { rapidityOf } from './index';
 import { expExact, lnExact, sqrtExact } from '../random';
@@ -8,7 +9,7 @@ export const GAS_AT_SUN_PER_CM3 = 0.1;
 const GRAINS = [{ amount: 7.762e-26, gCm3: 3.3, pull: 1272 / 172 }, { amount: 7.413e-26, gCm3: 2.26, pull: 3 }] as const, LEAST_CM = 5e-7, MOST_CM = 2.5e-5;
 // source: Kittel, Introduction to Solid State Physics, table 1 of chapter 3: 711 kJ take a mole of carbon apart
 const APART_J_G = 711e3 / 12.011;
-const AVOGADRO = 6.02214076e23, MEV_J = 1.602176634e-13, ELECTRON_EV = 0.51099895e6, PROTON_EV = 938.272e6, CARBON_HOLDS_EV = 78;
+const AVOGADRO = avogadroPerMol, MEV_J = 1.602176634e-13, ELECTRON_EV = 0.51099895e6, PROTON_EV = 938.272e6, CARBON_HOLDS_EV = 78;
 // source: Kanaya and Okayama 1972, J. Phys. D 5:43: electrons over some 1.5 keV leave 100 nm of carbon and take their heat along
 const STAYS_EV = 1500;
 

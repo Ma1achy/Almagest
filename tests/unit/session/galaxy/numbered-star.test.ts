@@ -23,4 +23,4 @@ it('looks a star up in a worker of its own, which ends with the answer, and says
   expect(found.ok && found.value).toMatchObject({ seed: near!.seed, at: near!.at });
   expect(await numberedStar({ params, galaxySeed, star: [9, 1e6, 1e6, 1e6, 0] }, make)).toEqual({ ok: false, error: { kind: 'no-star' } });
   expect(ended).toBe(2);
-}, 120000);
+});

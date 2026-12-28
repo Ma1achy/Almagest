@@ -1,3 +1,4 @@
+import { gasConstantJMolK, gravityM3KgS2 } from '../../../../core/physics/constants';
 import { ATM, type Air, air, column, density, sinks } from './air.ts';
 type Kilograms = number;
 type Metres = number;
@@ -15,7 +16,7 @@ export interface Rec {
   dust: KgPerM2; grain: Metres; basin: Metres;
   imaginedLife?: boolean;
 }
-const G = 6.674e-11;
+const G = gravityM3KgS2;
 export const pull = (w: Rec): number => G * w.mass / w.radius ** 2;
 export const HOME: Rec = { seed: 7, mass: 5.8 * 5.972e24, radius: 1.7 * 6.371e6, day: 6 * 3600, flux: 260, teff: 4300, T: 483, p: 103 * ATM, gas: { CO2: 0.985, SO2: 0.0004, CO: 0.003, H2: 0.0006, Ar: 0.011 }, water: 0.02, inner: 0.9, melt: 6, field: 1.9e-4, dust: 0.05, grain: 1.0e-6, basin: 9000 };
 export function unfit(w: Rec): string | null {
@@ -32,7 +33,7 @@ export const lineage = 'independent';
 export const quarry = (w: Rec): KgPerM2 => (w.gas.CO2 ?? 0) * w.p / pull(w);
 export const nitrogen = (w: Rec): Pascals => (w.gas.N2 ?? 0) * w.p;
 export function daylight(w: Rec): { depth: number; share: number; watts: number } { const tau = 3 * w.dust / (2 * 2900 * w.grain), om = 0.7, k = Math.sqrt(3 * (1 - om) * (1 - 0.7 * om)), share = 0.1 * Math.exp(-k * tau); return { depth: tau, share, watts: share * w.flux }; }
-export function dusk(w: Rec): { stays: Seconds; feed: KgPerM2Year } { const g = pull(w), q = air(w.T, w.p), H = 8.314 * w.T / (0.044 * g), stays = H / sinks(q, w.grain, 2900, g); return { stays, feed: w.dust / stays * 3.156e7 }; }
+export function dusk(w: Rec): { stays: Seconds; feed: KgPerM2Year } { const g = pull(w), q = air(w.T, w.p), H = gasConstantJMolK * w.T / (0.044 * g), stays = H / sinks(q, w.grain, 2900, g); return { stays, feed: w.dust / stays * 3.156e7 }; }
 export const airAt = (w: Rec, depth: Metres): Air => column(w.T, w.p, pull(w), depth);
 // source: Chrastil's law, ESTIMATE (exponent 4, ref 600 kg/m3)
 export const dissolves = (rho: number): number => (rho / 600) ** 4;

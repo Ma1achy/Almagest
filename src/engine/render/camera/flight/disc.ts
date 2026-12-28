@@ -1,5 +1,5 @@
 import { cameraFocalPx, cameraFrame, cameraRotationMatrix, type CameraState } from './state';
-import { pixelFootprint } from '../../../../core/math/projection';
+import { pixelFootprint } from '../../../../core/math/geometry/projection';
 
 export function discOctaves(camera: CameraState, out: Float32Array, cells?: Int32Array) {
   const r = cameraRotationMatrix(camera);

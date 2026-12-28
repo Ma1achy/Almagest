@@ -1,5 +1,5 @@
 import { drawnKind, wgslName, type AnyKind } from '../../../engine/run/things/kind';
-import { OLD_MAT } from '../../../makers/built/craft/laid/dress/pass';
+import { OLD_MAT } from '../../../makers/shared/laid/dress/pass';
 import { oldWgsl } from '../../../engine/render/matter/dress/text';
 import wgsl from '../../../engine/render/matter/dress/draw.wgsl?raw';
 

@@ -20,6 +20,7 @@
  *
  * Test stars: src/shaders/compute/merger.wgsl and its twin src/fallback/kernels/merger.ts.
  */
+import { BoundedMap } from '../../../../../core/memory/cache';
 import type { Params } from '../../lines/params';
 import { Stream } from '../../lines/galaxy/streams';
 import { LIVE_DISC, LiveSystem, liveCount, liveSplit, type LiveGalaxy } from '../live';
@@ -212,7 +213,7 @@ export interface CoreTrack {
   union?: MergerFrame;
 }
 
-const liveTracks = new Map<string, CoreTrack>();
+const liveTracks = new BoundedMap<string, CoreTrack>(4);
 
 export function coreTrack(
   p: MergerParams,
@@ -221,13 +222,7 @@ export function coreTrack(
 ): CoreTrack {
   if ((p.nbody ?? 0) <= 0) return coreTrackOf(p, stride, picks);
   const key = JSON.stringify([mergerKey(p), stride, picks]);
-  let t = liveTracks.get(key);
-  if (!t) {
-    t = coreTrackOf(p, stride, picks);
-    if (liveTracks.size >= 4) liveTracks.delete(liveTracks.keys().next().value as string);
-    liveTracks.set(key, t);
-  }
-  return t;
+  return liveTracks.getOrMake(key, () => coreTrackOf(p, stride, picks));
 }
 
 export const ORBIT_BOUND = 0.85;

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { wildOn } from '../../../../../src/kinds/life/alien-vegetation/index';
+import { wildOn } from '../../../../../src/kinds/life/alien-plants/index';
 import { herb } from '../../../../../src/kinds/life/herb/index';
 import { livingPlanet, plantsOn } from '../../../../../src/makers/land/planet-sites/living/of-body';
 import { placed, systemFrame } from '../../../../../src/session/star-systems/scene';
@@ -29,7 +29,7 @@ describe('what lives where', () => {
       }
       expect(yes).toBeGreaterThan(10);
     }
-  }, 240000);
+  });
   it('is the same however often and in whatever order it is asked, and leaves the record alone', () => {
     const s = systems.find(q => q.bodies.some(b => lifeOn(q, b, ALL)?.imagined))!, before = JSON.stringify(s), a = s.bodies.map(b => JSON.stringify(lifeOn(s, b, ALL))); s.bodies.forEach(b => lifeOn(s, b, NONE)); expect([...s.bodies].reverse().map(b => JSON.stringify(lifeOn(s, b, ALL))).reverse()).toEqual(a); expect(JSON.stringify(s)).toBe(before);
     for (const b of s.bodies) { expect(lifeOn(s, b, NONE)?.imagined).toBeUndefined(); expect(lifeOn(s, b, NONE)?.peoples).toBeUndefined(); expect(lifeOn(s, b, NONE)?.ordinary).toEqual(lifeOn(s, b, ALL)?.ordinary); }

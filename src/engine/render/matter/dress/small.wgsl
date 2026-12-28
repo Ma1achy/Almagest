@@ -4,10 +4,7 @@
 struct Tiny { n: vec3f, kd: vec3f, kt: vec3f, r1: f32, f0: f32, film: vec3f, r2: f32, two: f32 }
 
 fn tiny_hash(x: f32, y: f32, z: f32) -> f32 {
-  var h = (bitcast<u32>(i32(x)) * 0x8da6b343u) ^ (bitcast<u32>(i32(y)) * 0xd8163841u) ^ (bitcast<u32>(i32(z * 16.0)) * 0xcb1ab31fu);
-  h = (h ^ (h >> 15u)) * 0x2c1b3c6du;
-  h = (h ^ (h >> 12u)) * 0x297a2d39u;
-  return f32((h ^ (h >> 15u)) & 0xffffffu) / 16777216.0;
+  return f32(lattice_star(u32(i32(x)), u32(i32(y)), u32(i32(z * 16.0)), 0u) & 0xffffffu) / 16777216.0;
 }
 fn tiny_waves(q: vec3f) -> vec3f { return vec3f(old_noise(q), old_noise(q + vec3f(9.0, 3.0, 1.0)), old_noise(q + vec3f(2.0, 8.0, 5.0))); }
 struct TinyCell { a: f32, b: f32, id: vec2f, to: vec2f }
@@ -38,8 +35,8 @@ fn tiny_film(f: vec3f, c0: f32) -> vec3f {
   if (f.x < 0.0) {
     let n = f.y;
     let ct = sqrt(1.0 - (1.0 - c * c) / (n * n));
-    let q = (n - 1.0) / (n + 1.0);
-    let r = q * q + (1.0 - q * q) * pow(1.0 - c, 5.0);
+    let front = normalShare(n);
+    let r = front + (1.0 - front) * pow(1.0 - c, 5.0);
     let ph = 12.566371 * n * -f.x * ct / TINY_NM;
     let e = ph * TINY_WIDE / TINY_NM;
     let s = 0.5 - 0.5 * cos(ph) * exp(-0.5 * e * e);

@@ -1,4 +1,4 @@
-use crate::{m::*, walk::*};
+use crate::{math::*, walk::*};
 /// source: makers/life/fauna/cast/rust/animals/src/deer.rs (h in m)
 pub fn deer(h: f64, mass: f64) -> Build {
     let c = V(-0.375, 0.0, 0.80);

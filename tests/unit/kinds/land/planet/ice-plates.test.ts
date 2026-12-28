@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { CELLS, faceOf, nodeAt, direction } from '../../../../../src/core/math/cube';
+import { CELLS, faceOf, nodeAt, direction } from '../../../../../src/core/math/geometry/cube';
 import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 import type { Land } from '../../../../../src/makers/land/planet-sites/land/ground/relief';
 import { sheet, world } from '../../../../../src/makers/land/planet-sites/land/ground/relief';

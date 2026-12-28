@@ -1,5 +1,5 @@
 //! source: Yan et al. 2015/2017, Marschner 2003, d'Eon 2011, Chiang 2016; ESTIMATE
-use crate::m::*;
+use crate::vector::*;
 pub const ETA: f32 = 1.55;
 /// source: d'Eon 2011 melanin absorption per hair radius, ESTIMATE
 pub fn absorb(eu: f32, ph: f32) -> V {

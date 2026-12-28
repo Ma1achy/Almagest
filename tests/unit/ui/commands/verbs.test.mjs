@@ -4,7 +4,7 @@ import { answerFor } from '../../../../tools/cli/answer.mjs';
 import { notOnBare, onBare, parse, verbs, wordsOf } from '../../../../src/ui/verbs.mjs';
 
 let engine;
-beforeAll(async () => { engine = await start(parse(['open', '--on', 'twin', '--size', '64x48', '--change', 'imagined=1,peoples=1'])); }, 90_000);
+beforeAll(async () => { engine = await start(parse(['open', '--on', 'twin', '--size', '64x48', '--change', 'imagined=1,peoples=1'])); });
 afterAll(() => engine?.close());
 const ask = async words => { const list = wordsOf(words); return (await answerFor(parse(list), list, engine)).data; };
 /** What was asked is done though something far off is still late: the page says so in its refusal. */

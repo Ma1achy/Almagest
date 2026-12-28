@@ -1,5 +1,5 @@
 //! source: cloud/photo-real tools/objects/photo-real/src/wood.rs (m)
-use crate::{m::*, noise::*, plant::*, scene::*, stone::*};
+use crate::{vector::*, noise::*, plant::*, scene::*, stone::*};
 use std::{cell::OnceCell, collections::HashMap};
 const S: u32 = 301;
 const PX: f32 = 36.0 / 35.0 / 3024.0;

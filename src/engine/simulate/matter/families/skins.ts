@@ -1,4 +1,4 @@
-import { each } from '../../../../core/math/components';
+import { each } from '../../../../core/math/geometry/components';
 import { add, bend, bumps, cells2, cells3, flatOf, lineOf, lose, matterOf, materialHash, mix, mix4, mixRough, materialRandom, mul, own, patches, patchesOf, seen, slot, sum4, wave3 } from '../laws';
 import type { Family, Vector3 } from '../../../../core/physics/matter/types';
 

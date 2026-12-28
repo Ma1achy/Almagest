@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { generateProceduralSplats } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { findScenario } from '../../../../../src/makers/cosmos/galaxy/presets/index';
+import { parsecCm } from '../../../../../src/core/physics/constants';
 import { balmerHalpha, blastRadius, blastSpeed, HA_PER_HB, opticalUntil, OPTICAL_KMS, shellLight, shellRadius, shellTime, shockHbeta } from '../../../../../src/core/physics/dynamics/remnant';
 import { ShellKind } from '../../../../../src/makers/cosmos/galaxy/physics/remnant/population';
 
@@ -19,7 +20,7 @@ describe('laws of remnants', () => {
     expect(blastRadius(1, 0.05)).toBeGreaterThan(8.5); expect(blastRadius(1, 0.05)).toBeLessThan(10);
   });
   it('follows the shock laws: a whole cooled shell in n = 1 gives a few 1e36 erg/s of H-alpha', () => {
-    const l = shellLight(23, 150, 1, 1), area = 4 * Math.PI * (23 * 3.0857e18) ** 2;
+    const l = shellLight(23, 150, 1, 1), area = 4 * Math.PI * (23 * parsecCm) ** 2;
     expect(l.ha).toBeCloseTo(HA_PER_HB * shockHbeta(150, 1) * area, -30);
     expect(l.ha).toBeGreaterThan(1e36); expect(l.ha).toBeLessThan(6e36);
     expect(shellLight(23, 150, 1, 0.3).ha / l.ha).toBeCloseTo(0.3, 9);

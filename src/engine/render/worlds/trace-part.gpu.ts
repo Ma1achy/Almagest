@@ -1,5 +1,5 @@
 import type { Vector3 } from '../../../core/physics/light/sunlight';
-import type { Bands } from '../../../core/physics/light/bands';
+import type { Bands } from '../../../core/physics/light/emission/bands';
 import type { BodyFrame } from '../../simulate/worlds/frame';
 import type { CameraState } from '../camera/flight/state';
 import type { FlightFrames } from '../../../core/physics/frames/flight';

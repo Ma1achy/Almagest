@@ -8,7 +8,7 @@ import type { GpuContext } from '../../../../src/engine/render/gpu/context.gpu';
 import { Hosts, type FlatFrame } from '../../../../src/engine/render/frame/hosts';
 import { BareRenderer } from '../../../../src/engine/render/frame/render.gpu';
 import { openWeb } from '../../engine/render/web/open';
-import { GLYPHS } from '../../../../src/engine/render/drawing/dots';
+import { GLYPHS } from '../../../../src/engine/render/glyphs/dots';
 import { flightFrames } from '../../../../src/universe/time/scene-frames';
 import { simulated } from '../device';
 

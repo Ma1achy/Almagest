@@ -1,5 +1,6 @@
-import { slab, type Pigment } from '../../../../core/physics/light/pigment';
-import { LAND_LIGHT as SUBSTANCES, LAND_UM as UM } from '../../../shared/stuffs/land-light';
+import { planckWeight } from '../../../../core/physics/light/planck';
+import { slab, type Pigment } from '../../../../core/physics/light/colour/pigment';
+import { LAND_LIGHT as SUBSTANCES, LAND_UM as UM } from '../../../../core/physics/matter/substances/land-light';
 
 export { SUBSTANCES };
 export type Substance = keyof typeof SUBSTANCES;
@@ -29,7 +30,7 @@ export function groundSent(name: Substance, um: number, ground?: readonly [numbe
 export function sentBack(name: Substance, temperatureK: number): number {
   let sum = 0, all = 0;
   for (let x = Math.log(0.1); x < Math.log(100); x += 0.05) {
-    const um = Math.exp(x), b = um ** -4 / Math.expm1(14387.77 / (um * temperatureK));
+    const um = Math.exp(x), b = um * planckWeight(um, temperatureK);
     sum += b * reflectance(name, um); all += b;
   }
   return sum / all;

@@ -1,7 +1,7 @@
 import { madeCell } from '../../../engine/run/things/made-land';
 import { item, laidKind } from '../../../engine/simulate/things/laid-kind';
-import { type Copy, type Laid, shapesOf } from '../../../makers/built/craft/laid/shapes';
-import type { LaidMaker, LaidScene } from '../../../makers/built/craft/laid/scene';
+import { type Copy, type Laid, shapesOf } from '../../../makers/shared/laid/shapes';
+import type { LaidMaker, LaidScene } from '../../../makers/shared/laid/scene';
 import { laidScene } from '../../../makers/life/alien/maker';
 import { type LivingId, livingPlace } from '../../../makers/life/flora/sites/all';
 import { isLiving } from '../../../makers/land/local-ground/makers';

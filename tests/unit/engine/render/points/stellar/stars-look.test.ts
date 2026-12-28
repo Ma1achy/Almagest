@@ -77,7 +77,7 @@ describe('single stars near the eye in the accepted look', () => {
     expect(atSun.inverseReach).toBeCloseTo(1 / input.reach, 9);
     const rows = groups.drawn([new Float32Array(1), new Float32Array(1)], [1, 1, 1], 'any');
     expect(rows.map(r => [r.length, r.every(v => v === 0)])).toEqual([[8 * NEAR_ROWS, true], [8 * NEAR_ROWS, true]]);
-  }, 120000);
+  });
 
   it('leave it calm in the barred spiral, and are all there by the later laws', () => {
     const p = SCENARIO_BY_ID.get('barred')!.params, now = framed(made(p)), later = framed(made(withGenerator(p, 'measured')));
@@ -85,5 +85,5 @@ describe('single stars near the eye in the accepted look', () => {
     expect(now.older).toBe(0);
     expect(now.above + now.below).toBeLessThanOrEqual(400);
     expect(later.older).toBeGreaterThan(1000);
-  }, 120000);
+  });
 });

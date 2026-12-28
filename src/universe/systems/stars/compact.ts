@@ -1,3 +1,4 @@
+import { lightSpeedMS, stefanWm2K4 } from '../../../core/physics/constants';
 // source: cloud/compact-look-4 (neutron.py, pulsar.py, population.py)
 import { bellDraw, draw } from '../../../core/random/chain';
 import * as det from '../../../core/math/det';
@@ -27,7 +28,7 @@ export interface CompactLook {
   still: number[];
   since: Moment;
 }
-const YR = 31557600, KEV = 1.160451812e7, C = 299792458;
+const YR = 31557600, KEV = 1.160451812e7, C = lightSpeedMS;
 // source: pulsar.py (`spin`); returns s, gauss
 export function spinOf(seed: number, sinceGyr: number): { day: number; field: number } {
   const born = Math.abs(.3 + .15 * bellDraw(seed, 'compact.turn')) + .01, field = Number(ten(clamp(12.65 + .55 * bellDraw(seed, 'compact.field'), 11, 15.2)).toPrecision(4)), k = det.whole(field / 3.2e19, 2);
@@ -51,7 +52,7 @@ export function compactOf(b: { kind: 'neutron star' | 'white dwarf'; mass: numbe
   const cold = clamp(.65 - .16 * (det.log10(field) - 12.5), .3, .85), mean = det.pow((1 + det.whole(cold, 4) * 2) / 3, .25), caps: Cap[] = [];
   // source: pulsar.py (`alive`)
   if (field / det.whole(b.day, 2) > 1.7e11) for (let i = 0; i < 2; i++) {
-    const r = clamp(patch * ten(.18 * bellDraw(seed, 'compact.cap', i)), .012, .4), hot = clamp(det.pow(5e-4 * power / (Math.PI * det.whole(r * b.radius, 2) * 5.670374e-8), .25), 1.15 * T / mean, 4e6), off = .35 * bellDraw(seed, 'compact.cap-off', i);
+    const r = clamp(patch * ten(.18 * bellDraw(seed, 'compact.cap', i)), .012, .4), hot = clamp(det.pow(5e-4 * power / (Math.PI * det.whole(r * b.radius, 2) * stefanWm2K4), .25), 1.15 * T / mean, 4e6), off = .35 * bellDraw(seed, 'compact.cap-off', i);
     const at: [number, number] = i ? [Math.PI - tilt + off, leanAt + Math.PI + .5 * bellDraw(seed, 'compact.cap-at', i)] : [Math.max(.02, tilt), leanAt], edge = Math.max(.006, .2 * r);
     // source: ESTIMATE, 1/3 crescent rate on fast pulsars
     if (r > .1 && draw(seed, 'compact.crescent', i) < .33) { const wide = 2.2 * r, by = .56 * wide; caps.push({ at, radius: wide, kelvin: hot, edge: .04 * wide, cut: { at: [at[0] - by, at[1]], radius: 1.09 * wide } }); }

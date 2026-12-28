@@ -1,4 +1,4 @@
-use crate::{m::*, noise::*};
+use crate::{vector::*, noise::*};
 #[inline] fn smin(a: f32, b: f32, k: f32) -> f32 { let h = (k - (a - b).abs()).max(0.0) / k; a.min(b) - h * h * k * 0.25 }
 pub fn stone(seed: u32, axes: (f32, f32), round: f32, n: usize, edge: f32, ways: &[V]) -> Vec<(V, f32)> {
     let rough = 1.0;

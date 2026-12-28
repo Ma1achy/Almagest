@@ -3,8 +3,8 @@ import { GROUP_MYR, isGroup } from '../../makers/cosmos/galaxy/scene/galaxy-spec
 import { GROUP_LAST_MYR } from '../../makers/cosmos/galaxy/sim/group';
 import { isDynamicalMergerEnabled, MERGER_DEFAULT_MTIME } from '../../makers/cosmos/galaxy/sim/merger/sim';
 import { myrAt, stageAt, stageStart, STAGE_SECONDS } from '../../makers/cosmos/galaxy/sim/merger/time';
-import { SPAN } from '../../kinds/cosmos/early-universe/web/flight';
-import { AGES } from '../../kinds/cosmos/early-universe/gas/young/view';
+import { SPAN } from '../../kinds/cosmos/primordial/web/flight';
+import { AGES } from '../../kinds/cosmos/primordial/gas/young/view';
 import { moment, seconds, steps, YEAR_S, type Moment } from '../../universe/time/clock';
 import { defaultCosmology } from '../../core/physics/cosmology';
 import type { UniverseClock } from '../../universe/time/clock';

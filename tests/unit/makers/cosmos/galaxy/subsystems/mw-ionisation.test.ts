@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { MILKY_WAY } from '../../../../../../src/makers/cosmos/galaxy/catalogue/milky-way';
-import { DIG_FRACTION } from '../../../../../../src/makers/cosmos/galaxy/physics/dust/gas/maps';
+import { DIG_FRACTION } from '../../../../../../src/makers/cosmos/galaxy/physics/dust/gas/grid/maps';
 import { absorbedRate } from '../../../../../../src/makers/cosmos/galaxy/physics/gas/light/ionisation';
 import { reynoldsLayer } from '../../../../../../src/makers/cosmos/galaxy/physics/gas/flow/reynolds';
 import { findScenario } from '../../../../../../src/makers/cosmos/galaxy/presets/index';

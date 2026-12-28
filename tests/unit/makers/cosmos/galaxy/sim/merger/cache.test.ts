@@ -25,5 +25,5 @@ describe('Merger simulation cache identity', () => {
     expect(aCold).not.toBe(bCold);
     expect(aWarm).toBe(aCold);
     expect(bWarm).toBe(bCold);
-  }, 30_000);
+  });
 });

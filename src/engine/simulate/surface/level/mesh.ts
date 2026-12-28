@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../../../core/memory/cache';
 import { broken } from '../../../../core/result';
 import { clusterLevel } from './cluster';
 import { meshId } from '../../../run/surface/prebuilt';
@@ -33,23 +34,19 @@ interface Recipe<R, Q> {
   whole?: number;
   meshes: readonly MeshRecipe<Q>[];
 }
-const kept = new Map<string, { owner: object; mesh: Made }>();
 const copyMesh = (m: Made): Made => ({ ...m, index: m.index.slice(), words: m.words.slice() });
-let bytes = 0;
 // source: at most a quarter of the surface pool (pool.ts) per worker.
 const MAX_BYTES = 32 * 2 ** 20;
+const kept = new BoundedMap<string, { owner: object; mesh: Made }>(Infinity, {
+  maxBytes: MAX_BYTES,
+  sizeOf: entry => madeBytes(entry.mesh),
+});
 export function sharedMesh(owner: object, key: string, make: () => Made): Made {
   const old = kept.get(key);
-  const m = old?.owner === owner ? old.mesh : make();
-  if (old) { kept.delete(key); bytes -= madeBytes(old.mesh); }
-  bytes += madeBytes(m);
-  kept.set(key, { owner, mesh: m });
-  while (bytes > MAX_BYTES) {
-    const first = kept.keys().next().value!;
-    bytes -= madeBytes(kept.get(first)!.mesh);
-    kept.delete(first);
-  }
-  return m;
+  if (old?.owner === owner) return old.mesh;
+  const mesh = make();
+  kept.set(key, { owner, mesh });
+  return mesh;
 }
 
 function hand(key: string): string {

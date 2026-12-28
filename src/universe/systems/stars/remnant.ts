@@ -1,3 +1,5 @@
+import { temperatureKFromLR } from '../../../core/physics/light/stellar';
+import { lightSpeedMS } from '../../../core/physics/constants';
 // source: Cummings et al. 2018 (WD); Mestel cooling; Renzo et al. 2019 (86% unbound); 8/20 Msun ESTIMATE
 import * as det from '../../../core/math/det';
 import { clamp } from '../chance';
@@ -5,7 +7,7 @@ import { life } from '../bodies';
 import { compactOf, crustHeat, spinOf } from './compact';
 import { lobe } from '../../../core/physics/orbits/roche';
 import { kepler3, gravityM3KgS2 as G } from '../../../core/physics/orbits/period';
-import { SUN_K, SUN_KG, SUN_M, type Body } from '../record';
+import { SUN_KG, SUN_M, type Body } from '../record';
 
 const pow = det.pow, NEUTRON = 8, HOLE = 20, MOST = 150;
 export interface Gone { kind: 'white dwarf' | 'neutron star' | 'black hole';   born: number; /** Gyr since its end. */ since: number }
@@ -41,11 +43,11 @@ export function left(m: number, metals: number, u = .5): number {
 export const kindLeft = (m: number): Gone['kind'] => m < NEUTRON ? 'white dwarf' : m < HOLE ? 'neutron star' : 'black hole';
 export function remnant(m: number, gyr: number, metals: number, u: number): Pick<Body, 'make' | 'mass' | 'radius' | 'temperature' | 'day' | 'warmth' | 'gone'> {
   const since = Math.max(1e-6, gyr - life(m)), kind = kindLeft(m), mass = left(m, metals, u), gone: Gone = { kind, born: Number(m.toPrecision(4)), since: Number(since.toPrecision(4)) }, kg = mass * SUN_KG;
-  if (kind === 'black hole') return { make: 'hole', mass: kg, radius: 2 * G * kg / det.whole(299792458, 2), temperature: 0, warmth: 0, day: 1, gone };
+  if (kind === 'black hole') return { make: 'hole', mass: kg, radius: 2 * G * kg / det.whole(lightSpeedMS, 2), temperature: 0, warmth: 0, day: 1, gone };
   if (kind === 'neutron star') {
     const t = Number(crustHeat(since * 1e9).toPrecision(6)); return { make: 'star', mass: kg, radius: 12000, temperature: t, warmth: t, day: 1, gone };
   }
-  const x = pow(mass / 1.454, 2 / 3), radius = .01125 * Math.sqrt(1 / x - x), light = pow(.0088 * pow(mass, 5 / 7) / since, 1.4), t = Math.min(1e5, SUN_K * pow(light / (radius * radius), .25));
+  const x = pow(mass / 1.454, 2 / 3), radius = .01125 * Math.sqrt(1 / x - x), light = pow(.0088 * pow(mass, 5 / 7) / since, 1.4), t = Math.min(1e5, temperatureKFromLR(light, radius));
   return { make: 'star', mass: kg, radius: radius * SUN_M, temperature: t, warmth: t, day: 86400 * (.5 + 2 * u), gone };
 }
 export function leavings(m: number, gyr: number, metals: number, u: number, seed: number): ReturnType<typeof remnant> & Pick<Body, 'compact'> {

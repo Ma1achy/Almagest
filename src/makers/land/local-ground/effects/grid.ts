@@ -1,8 +1,8 @@
 import { heldFile } from '../../../../core/loading/wasm';
-import { GLOW_STEPS } from '../../terrain-processes/cloud';
-import { lampOf } from '../../terrain-processes/lava-places/heat';
-import { isLavaPlace, lavaPlace } from '../../terrain-processes/lava-places/place';
-import { bit, skinAt } from '../../terrain-processes/lava-places/skin';
+import { GLOW_STEPS } from '../../terrain/cloud';
+import { lampOf } from '../../terrain/lava-places/heat';
+import { isLavaPlace, lavaPlace } from '../../terrain/lava-places/place';
+import { bit, skinAt } from '../../terrain/lava-places/skin';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { recordedPlace } from '../kept';
 import { fullAt, type Maker } from '../makers';

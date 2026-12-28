@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { direction } from '../../../../../src/core/math/cube';
+import { direction } from '../../../../../src/core/math/geometry/cube';
 import { filmMoment, steps, YEAR_S } from '../../../../../src/universe/time/clock';
 import { worldLife, type Dir3, type WorldLife } from '../../../../../src/makers/life/biospheres';
 import { lightUnder, UPPER_M } from '../../../../../src/makers/life/biospheres/habitat/conditions';

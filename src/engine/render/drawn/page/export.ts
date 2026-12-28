@@ -1,4 +1,4 @@
-import { each } from '../../../../core/math/components';
+import { each } from '../../../../core/math/geometry/components';
 import { succeeded, type Result } from '../../../../core/result';
 import { projectPoint3DToScreen, cameraEye, type CameraState } from '../../camera/flight/state';
 import { spawn } from '../../../../core/workers/spawn';

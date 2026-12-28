@@ -1,8 +1,9 @@
+import { luminositySunsFromRT } from '../../../core/physics/light/stellar';
 // source: cloud/stars-look-3 (scenes.py)
 import { draw } from '../../../core/random/chain';
 import * as det from '../../../core/math/det';
 import { clamp, ten } from '../chance';
-import { DAY, luminosity, SUN_K, SUN_KG, SUN_M, type Body, type Spec, type StarSystem } from '../record';
+import { DAY, SUN_KG, SUN_M, type Body, type Spec, type StarSystem } from '../record';
 import { gravityM3KgS2 as G } from '../../../core/physics/orbits/period';
 
 export type Gassy =
@@ -28,7 +29,7 @@ export const spinShare = (b: Pick<Body, 'mass' | 'radius' | 'day'>) => own(b) < 
 /** Depth of a hot star's wind in electrons, from its light: .035 at the 300 000 suns of the study's star; the wind goes as light^1.7 (Kudritzki and Puls 2000), the depth as wind over radius [A]. */
 export const windDepth = (suns: number, radius: number) => clamp(.035 * det.pow(suns / 3e5, 1.7) * (12 / radius), .0005, .2);
 export function gassyOf(b: Body, seed: number): Gassy | null {
-  const u = (use: string) => draw(seed, `gassy.${use}`), T = b.temperature, suns = luminosity(b) / (4 * Math.PI * (SUN_M * SUN_M) * 5.670374419e-8 * det.whole(SUN_K, 4)), m = b.mass / SUN_KG, R = b.radius / SUN_M;
+  const u = (use: string) => draw(seed, `gassy.${use}`), T = b.temperature, suns = luminositySunsFromRT(b.radius / SUN_M, b.temperature), m = b.mass / SUN_KG, R = b.radius / SUN_M;
   if (b.compact?.kind === 'white dwarf') return !b.feeds && u('rubble') < .04 && T < 25000 ? { kind: 'rubble', inner: 14 + 8 * u('inner'), outer: 45 + 30 * u('outer'), depth: ten(-1 + 1.5 * u('depth')) } : null;      // one in some thirty has dust that is seen (Farihi 2016)
   if (b.make !== 'star' || b.compact || b.birth) return null;
   if (m < .075) return { kind: 'brown', deep: 1.19 * T, top: .985 * T, bands: 5 + 6 * u('bands'), lean: .1 + .35 * u('lean'), leanAt: 2 * Math.PI * u('lean-at'), oval: .22 + .2 * u('oval'), aurora: u('aurora') < .1 ? .4 + 1.2 * u('strong') : .03 };

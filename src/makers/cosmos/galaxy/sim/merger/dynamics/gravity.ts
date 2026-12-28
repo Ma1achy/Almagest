@@ -74,15 +74,3 @@ export function localHaloBaryonDensity(g: MergerGalFrame, r: number, haloShare: 
   const rhoBar = (g.mass * ab) / (2.0 * Math.PI * rs * Math.pow(rs + ab, 3));
   return rhoHalo + rhoBar;
 }
-
-export function erfApprox(x: number): number {
-  const s = x < 0 ? -1 : 1;
-  const ax = Math.abs(x);
-  const t = 1.0 / (1.0 + 0.3275911 * ax);
-  const y =
-    1.0 -
-    (((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) *
-      t) *
-      Math.exp(-ax * ax);
-  return s * y;
-}

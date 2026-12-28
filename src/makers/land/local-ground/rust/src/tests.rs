@@ -1,4 +1,4 @@
-use crate::{kinds::*, m::*, paint::*, pat::*, place::*, scenes::*, stone::*, *};
+use crate::{kinds::*, vector::*, paint::*, pat::*, place::*, scenes::*, stone::*, *};
 fn covered(law: &Law, l: u32, seed: u32) -> f32 { let d = class(l); let share = law.share(d); let (mut a, n) = (0.0f32, 90); for j in 0..n { for i in 0..n { let q = lot(l, i, j, seed); if there(q.h, share) { a += 0.62 * q.d * q.d; } } } a / ((n * n) as f32 * (0.95 * d) * (0.95 * d)) }
 #[test] fn size_law_is_kept() {
     for (name, law, ls) in [("broken", Law::Broken { big: 1.0, cover: 0.12, f: 2.1 }, 3..11u32), ("mars", Law::Mars { k: 0.16 }, 4..9), ("sorted", Law::Sorted { mid: 0.05, wide: 1.0, cover: 0.3 }, 6..9)] { for l in ls { let (want, got) = (law.share(class(l)), covered(&law, l, 5)); println!("{name} {:7.4} m: wanted {want:.4}, found {got:.4}", class(l)); if want > 0.004 { assert!((got / want - 1.0).abs() < 0.22, "{name} class {l}"); } } }

@@ -13,7 +13,7 @@ it.each(Object.entries(old))('%s: who is there, where and how it stands', (name,
   expect(c.t).toBe(was.t); expect(c.cast.length).toBe(was.cast.length);
   c.cast.forEach((a, i) => { const p = poseOf(a, c.t); same([a.b.seed, a.b.size, sum(a.b.f), a.mass, ...p.p, p.yaw, sum(p.ask)], was.cast[i]!, `animal ${i}`); });
   [c.place(c), shot('body'), shot('face')].forEach((v, i) => same([...v.eye, ...v.look, v.fov], was.where[i]!, `camera ${i}`));
-}, 300_000);
+});
 it('the nest has its bowl and eggs: triangles and corners', () => {
   const c = CASES.nest!({}), sc = new Scene(); c.more!(sc, c, c.place(c).eye); expect(sc.mesh.length).toBe(1); const m = sc.mesh[0]!; expect(m.nt).toBe(20992);
   let p = 0; for (let i = 0; i < 3 * m.nv; i++) p += Math.abs(m.p.a[i]!); expect(Math.abs(p / 97830.04336728499 - 1)).toBeLessThan(1e-6);

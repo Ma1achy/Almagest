@@ -1,8 +1,8 @@
 import { valueOf } from '../../../names/value';
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { EAST, NORTH, PLACE } from '../../../../../src/makers/land/terrain-processes/landforms/scene';
-import { siteMaker } from '../../../../../src/makers/land/terrain-processes/site';
+import { EAST, NORTH, PLACE } from '../../../../../src/makers/land/terrain/landforms/scene';
+import { siteMaker } from '../../../../../src/makers/land/terrain/site';
 import { PAINT_UM } from '../../../../../src/makers/land/planet-sites/land/paint';
 import { SIDE, WORDS, columnAt, mesh } from '../../../../../src/kinds/land/hanging-rock/index';
 

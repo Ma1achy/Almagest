@@ -1,4 +1,4 @@
-import { checked } from './checked';
+import { checked } from '../../../../src/app/measure/bench/proof/checked.dev';
 import { addressRow, openCatalogue, NOW, Sky } from '../../../../src/universe/catalogue';
 import { defaultCosmology } from '../../../../src/core/physics/cosmology';
 import type { Cone, Place, Vec3 } from '../../../../src/universe/interface';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import '../../../../../src/makers/built/made/settlements/stage';
+import '../../../../../src/makers/built/towns/settlements/stage';
 import { TREES } from '../../../../../src/makers/life/flora/trees/all';
 import { matterOf } from '../../../../../src/engine/simulate/life/tree/record';
 

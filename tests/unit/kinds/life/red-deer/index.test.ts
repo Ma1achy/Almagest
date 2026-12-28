@@ -9,7 +9,7 @@ import { Jobs } from '../../../../../src/engine/run/jobs/queue';
 import { cellLevel, Placer, placing, settingsOf, type NearGround } from '../../../../../src/engine/run/things/place';
 import { onSite } from '../../../../../src/engine/run/things/scene';
 import { BUILDER, clip } from '../../../../../src/makers/life/fauna/core';
-import { sentByHair } from '../../../../../src/makers/shared/stuffs/hair';
+import { sentByHair } from '../../../../../src/core/physics/matter/substances/hair';
 import { coatWord } from '../../../../../src/makers/life/fauna/fur';
 import { roundFor, wayOf } from '../../../../../src/makers/life/fauna/round';
 import { onLand } from '../../../../../src/makers/built/ways/way';
@@ -20,7 +20,7 @@ const place = onSite(0, [0, 0, 0], 0).place, wasm = readFileSync(new URL('../../
 describe('a red deer', () => {
   it('is grown by the builder that its kept forms are named after, which tells nobody\'s home', () => {
     const own = (n: string) => readFileSync(new URL(`../../../../../src/makers/life/fauna/${n}`, import.meta.url), 'utf8').replace(/^(?:import |\s*\/[/*]| \*).*\n/gm, ''), hash = (...b: (Uint8Array | string)[]) => { const h = createHash('sha256'); for (const x of b) h.update(x); return h.digest('hex').slice(0, 8); };
-    expect(BUILDER, 'What grows a form has changed: write this into BUILDER (src/makers/life/fauna/core.ts)').toBe(`${hash(wasm)}-${hash(own('mesh.ts'), own('fur.ts'), own('round.ts'), own('../../shared/stuffs/hair.ts'))}`);
+    expect(BUILDER, 'What grows a form has changed: write this into BUILDER (src/makers/life/fauna/core.ts)').toBe(`${hash(wasm)}-${hash(own('mesh.ts'), own('fur.ts'), own('round.ts'), own('../../../core/physics/matter/substances/hair.ts'))}`);
     expect(wasm.toString('latin1')).not.toMatch(/\/(Users|home)\/|[A-Z]:\\Users/);
   });
   it('goes its round as the builder made it: its way over the ground and its clip together', () => {

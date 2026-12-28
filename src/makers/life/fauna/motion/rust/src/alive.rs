@@ -1,4 +1,4 @@
-use crate::m::*;
+use crate::math::*;
 /// Breaths a second at rest: 53.5 / min x M^-0.26 (Stahl 1967; exponent SEARCH, factor PRIOR). `work` 0 rest .. 1 flat out raises it fivefold.
 pub fn breath_hz(mass: f64, work: f64) -> f64 {
     53.5 / 60.0 * mass.powf(-0.26) * (1.0 + 4.0 * work)

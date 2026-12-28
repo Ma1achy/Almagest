@@ -1,19 +1,19 @@
 import { broken } from '../../../core/result';
-import type { LaidCopy, LaidMaker, LaidScene, Vector3 } from '../../built/craft/laid/scene';
-import { laidMesh, times } from '../../built/craft/laid/kit';
-import { type Copy, type Laid, cutShape, shapesOf } from '../../built/craft/laid/shapes';
+import type { LaidCopy, LaidMaker, LaidScene, Vector3 } from '../../shared/laid/scene';
+import { laidMesh, times } from '../../shared/laid/kit';
+import { type Copy, type Laid, cutShape, shapesOf } from '../../shared/laid/shapes';
 import { net } from './island-ecology/net.ts';
 import type { Affine, Mesh, Scene } from './living-ground/kit.ts';
-import { onePiece } from './scene-composition/stage.ts';
-import type { Rock, Shape as Solid } from './planetary-habitats/solids.ts';
+import { onePiece } from './stage/index.ts';
+import type { Rock, Shape as Solid } from './habitats/solids.ts';
 import { stuffOf } from './body-plans/grow.ts';
 import { readPlace } from './body-plans/place.ts';
 import { spectrumAt as lawAt } from './stuff';
 import { isWarm, warmed } from './species/warm';
-import { type AlienScene, type AlienView, type OldView, alienScene, isLife } from './site-catalogue';
+import { type AlienScene, type AlienView, type OldView, alienScene, isLife } from './sites';
 import { isOther } from './species/others';
-import type { Lamp } from '../../../core/physics/light/lamp';
-import type { Mist } from '../../../core/physics/matter/mist';
+import type { Lamp } from '../../../core/physics/light/emission/lamp';
+import type { Mist } from '../../shared/records/air/mist';
 import type { Fog } from './living-ground/kit.ts';
 
 const laid = new WeakMap<Scene, LaidScene>();

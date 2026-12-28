@@ -1,4 +1,4 @@
-import { smoothstep01 } from '../../../../../core/math/smooth';
+import { risingRamp as smoothstep01 } from '../../../../../core/math/smooth';
 import { randF32 } from '../../../../../core/random/rng';
 import { STREAM_PHOTO_DUST } from '../../../../../universe/stream/names';
 import localPlane from '../../physics/data/gas/local-plane.json';

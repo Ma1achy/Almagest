@@ -1,3 +1,4 @@
+import { erfc } from '../../../../core/math/integration/erf';
 // source: cloud/inner-zoom water.cpp (SPC/E); Angstrom
 import { deep, ink, project, type Atoms, type Element } from '../cell/dense';
 import { hash } from '../noise';
@@ -6,7 +7,6 @@ import type { Picture, Window } from '../view/scope';
 import { Rng, add, ball, basis, cross, dot, len, scale, unit, type Vector3 } from '../view/geometry';
 
 const { sqrt, exp, cos, sin, floor, round, PI, max, min } = Math;
-function erfc(x: number): number { let t = x, s = x; for (let n = 1; n < 80 && t > 1e-18 * s; n++) { t *= 2 * x * x / (2 * n + 1); s += t; } return 1 - 2 / sqrt(PI) * exp(-x * x) * s; }
 interface Molecule { p: [Vector3, Vector3, Vector3];   k: number }
 const OXYGEN = -0.8476, HYDROGEN = 0.4238, DEEP = [0.1553, 0.1, 0.1] as const, WIDE = [3.166, 2.35, 4.40] as const;
 export interface Brine extends Atoms {   box: number }

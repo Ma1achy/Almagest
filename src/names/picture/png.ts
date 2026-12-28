@@ -1,7 +1,7 @@
+import { crc32 } from '../../core/math/crc32';
 import { noteFault } from '../../core/workers/spawn';
 import { attempt, attemptAsync, failed, succeeded, type Result } from '../../core/result';
-const TABLE = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ n >>> 1 : n >>> 1; return n >>> 0; });
-export function crcPng(b: Uint8Array): number { let c = 0xffffffff; for (const v of b) c = TABLE[(c ^ v) & 255]! ^ c >>> 8; return (c ^ 0xffffffff) >>> 0; }
+export const crcPng = crc32;
 export const SIGN = [137, 80, 78, 71, 13, 10, 26, 10];
 export function chunk(type: string, data: Uint8Array): Uint8Array {
   const o = new Uint8Array(data.length + 12), v = new DataView(o.buffer);

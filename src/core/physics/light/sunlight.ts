@@ -1,6 +1,7 @@
+import { astronomicalUnitKm } from '../constants';
 import type { Vector3 as Triple } from '../../math/vec';
 import { cross, dot, unit } from '../../math/vec';
-import { each } from '../../math/components';
+import { each } from '../../math/geometry/components';
 export type Vector3 = Triple;
 export interface SkyDisc { x: number; y: number; r: number }
 export interface SkyCut { x: number; y: number; at: number }
@@ -66,7 +67,7 @@ type FluxAtOneAu = Vector3;
 export interface SourceSeen { at: FromCentreKm; radiusKm: number; flux: FluxAtOneAu; limb: Vector3; strips: number }
 export interface CoverSeen { at: Vector3; radiusKm: number }
 export interface Lit { dir: Vector3; width: number; light: Vector3; share: Vector3 }
-export const KM_PER_AU = 149597870.7;
+export const KM_PER_AU = astronomicalUnitKm;
 
 export function lightAt(n: Vector3, radiusKm: number, src: SourceSeen, covers: readonly CoverSeen[], sinHorizon = 0): Lit {
   const to = each(i => src.at[i]! - n[i]! * radiusKm), d = Math.hypot(...to), s = each(i => to[i]! / d);

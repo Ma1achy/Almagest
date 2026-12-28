@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { globeOf, livingSheet } from '../../../../../../../src/makers/land/planet-sites/living/ground/relief';
-import { faceOf, texelM } from '../../../../../../../src/core/math/cube';
+import { faceOf, texelM } from '../../../../../../../src/core/math/geometry/cube';
 import { REACH, LAKE } from '../../../../../../../src/makers/land/planet-sites/living/globe';
 import { WORLDS } from '../../../../../../../src/makers/land/planet-sites/living/record';
 import type { Vector3 } from '../../../../../../../src/core/physics/light/sunlight';

@@ -1,4 +1,4 @@
-import { bitReversal } from '../../fourier';
+import { fft3 } from '../../../../../../core/math/fft';
 import { f32ToF16Bits } from '../../../types';
 import { params as p } from '../../data/params';
 import { randF32 } from '../../../../../../core/random/rng';
@@ -44,33 +44,7 @@ export function turbulentCube(slope = 11 / 3) {
     a[i] = r * Math.cos(theta);
     b[i] = r * Math.sin(theta);
   }
-  const swaps = bitReversal(n);
-  const cos = new Float64Array(n), sin = new Float64Array(n);
-  for (let half = 1; half < n; half *= 2) for (let j = 0; j < half; j++) {
-    cos[half + j] = Math.cos(Math.PI * j / half);
-    sin[half + j] = Math.sin(Math.PI * j / half);
-  }
-  for (const stride of [1, n, n * n]) {
-    for (let line = 0; line < n * n; line++) {
-      const start = line % stride + Math.floor(line / stride) * n * stride;
-      for (let k = 0; k < swaps.length; k += 2) {
-        const x = start + swaps[k]! * stride, y = start + swaps[k + 1]! * stride;
-        const re = a[x]!, im = b[x]!;
-        a[x] = a[y]!; b[x] = b[y]!; a[y] = re; b[y] = im;
-      }
-      for (let half = 1; half < n; half *= 2) {
-        for (let j = 0; j < half; j++) {
-          const c = cos[half + j]!, s = sin[half + j]!;
-          for (let k = j; k < n; k += 2 * half) {
-            const x = start + k * stride, y = x + half * stride;
-            const re = a[y]! * c - b[y]! * s, im = b[y]! * c + a[y]! * s;
-            a[y] = a[x]! - re; b[y] = b[x]! - im;
-            a[x]! += re; b[x]! += im;
-          }
-        }
-      }
-    }
-  }
+  fft3(a, b, n, true);
   const rms = Math.sqrt(a.reduce((s, x) => s + x*x, 0) / count);
   return Uint8Array.from(a, x => Math.round(255 * Math.max(0, Math.min(1, .5 + x / (10 * rms)))));
 }

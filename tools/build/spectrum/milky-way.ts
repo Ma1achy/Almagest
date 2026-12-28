@@ -8,14 +8,14 @@ import { buildGalaxyStructureContext } from '../../../src/makers/cosmos/galaxy/s
 import { composition } from '../../../src/makers/cosmos/galaxy/physics/abundances';
 import { params as calibration } from '../../../src/makers/cosmos/galaxy/physics/data/params';
 import { topHat } from '../../../src/makers/cosmos/galaxy/physics/spectrum/band';
-import { bremsEmissivity, electronLIS, pionEmissivity, synchrotronEmissivity } from '../../../src/makers/cosmos/galaxy/physics/spectrum/cosmic-rays';
-import { KPC, MSUN, MP, PC, brightnessK, evOfNu, integrateLog, nuOfEv, nuOfUm, umOfNu } from '../../../src/core/physics/light/spectrum-domain';
+import { bremsEmissivity, electronLIS, pionEmissivity, synchrotronEmissivity } from '../../../src/core/physics/light/spectrum/cosmic-rays';
+import { KPC, MSUN, MP, PC, brightnessK, evOfNu, integrateLog, nuOfEv, nuOfUm, umOfNu } from '../../../src/core/physics/light/spectrum/domain';
 import { ElementEmissivity, elementWeights } from '../../../src/makers/cosmos/galaxy/physics/spectrum/element-emissivity';
 import { HALO_GAS, haloSoftEmissivity, hotGasContinuum } from '../../../src/makers/cosmos/galaxy/physics/spectrum/sources';
 import { freeFreeOpacity } from '../../../src/core/physics/light/gas/freefree';
 import { MW_COSMIC_RAYS, bandPower, galaxySpectrum, type Component } from '../../../src/makers/cosmos/galaxy/physics/spectrum/galaxy';
 import { gaussianProfile, h21OpacityPerColumn } from '../../../src/core/physics/light/gas/lines';
-import { CMB, dustOptics, gasCrossSection, photonPairOpacity } from '../../../src/makers/cosmos/galaxy/physics/spectrum/opacity';
+import { CMB, dustOptics, gasCrossSection, photonPairOpacity } from '../../../src/core/physics/light/spectrum/opacity';
 
 type Which = 'power' | 'intrinsic';
 interface Check { name: string; comps: Component[]; lo: number; hi: number; which: Which; pub: number; range: [number, number]; source: string; input?: boolean }

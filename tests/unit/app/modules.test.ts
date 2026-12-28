@@ -54,5 +54,5 @@ describe('the app\'s modules', () => {
       vi.resetModules();
       await expect(import(f), relative(src, f)).resolves.toBeDefined();
     }
-  }, 120000);
+  });
 });

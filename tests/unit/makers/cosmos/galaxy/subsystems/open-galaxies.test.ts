@@ -28,7 +28,7 @@ it('opens the galaxy that has a number now, not the one that had it before its t
   tree.dropTile(before.key);
   tree.addTile(after.key, sky.tileRows(after.key));
   expect(opens(after.first)).toBe(number);
-}, 120000);
+});
 
 it('gives the galaxy one is at its stars in a small window too, and only that one', () => {
   const sky = openCatalogue({ seed: 1 }), tree = new WebTree([...HOME.cell]), galaxies = new OpenGalaxies(sky, universeFrame());
@@ -50,4 +50,4 @@ it('gives the galaxy one is at its stars in a small window too, and only that on
   expect(galaxies.open(tree, own, 20)?.stars).toBeTruthy();
   expect(galaxies.open(tree, other, 20)?.first).toBeTruthy();
   expect(galaxies.open(tree, other, 20)?.stars).toBeUndefined();
-}, 240000);
+});

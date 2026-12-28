@@ -1,5 +1,6 @@
+import { gasConstantJMolK } from '../../../../core/physics/constants';
 import { failed, succeeded, type Result } from '../../../../core/result';
-import { clamp, sat } from '../../terrain-processes/noise';
+import { clamp, sat } from '../../terrain/noise';
 
 export interface FloatingPartRecord {
   readonly name: string;
@@ -65,7 +66,7 @@ export interface BuoyancyReading {
 }
 
 // source: real-gas hydrogen molar excluded volume 1.58e-5 m3/mol (Z = 1.19 at 300 bar, 1.45 at 700 bar), src/makers/life/alien-seas/rust/planet-ocean/src/porter/law.rs
-const GAS_R = 8.314462618;
+const GAS_R = gasConstantJMolK;
 const H2_EXCLUDED_VOLUME_M3_PER_MOL = 1.58e-5;
 const H2_MOLAR_MASS_KG = 2.016e-3;
 

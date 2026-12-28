@@ -1,5 +1,5 @@
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
-import { clamp, smooth } from '../../terrain-processes/noise';
+import { clamp, smooth } from '../../terrain/noise';
 import type { InlandWaterHit } from './level';
 
 export interface Reach {

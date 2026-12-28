@@ -1,3 +1,4 @@
+import { astronomicalUnitM } from '../../../core/physics/constants';
 import { positionAt, type Frame } from '../../../core/physics/frames/coordinates';
 import { failed, succeeded, type Result } from '../../../core/result';
 import { BAND_HZ, bandsOf } from '../../../makers/shared/sound/wave/bands';
@@ -17,7 +18,7 @@ import { worldFromSpace, type SoundWorld } from '../world';
 export interface Room { readonly longM: Metres; readonly wideM: Metres; readonly highM: Metres; readonly walls: string; readonly floor: string; readonly ceiling: string }
 const THICK_M = 0.5, FAR_BELOW_M = 1000, LEVEL: Turn = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], BALL_M = 6e6;
 // source: a metre in parsecs, IAU 2012.
-const METRE_PC = Math.PI / 648000 / 149597870700;
+const METRE_PC = Math.PI / 648000 / astronomicalUnitM;
 // source: PRIOR: 48 rays a cell and 2 s of late sound: some 100 000 rays for a room of bare iron, a tenth of that for soft walls.
 const LATE = { rays: 48, horizonS: 2, stepS: 0.02, maxBounces: 300 };
 export const standingFrame = (id: string): Frame => ({ id, kind: 'body', parent: null, unitPc: METRE_PC, cellSize: 0, cell: [0, 0, 0], offset: [0, 0, 0], rotation: LEVEL.flat(), radius: 0 });

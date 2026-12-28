@@ -1,4 +1,4 @@
-import { skyOf } from '../../terrain-processes/climate';
+import { skyOf } from '../../climate';
 import { LEAF_OXYGEN } from '../../../../universe/systems/air/oxygen';
 import { draw } from '../../../../core/random/chain';
 import type { Magnet } from '../../../cosmos/magnetism/records';

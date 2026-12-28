@@ -1,3 +1,4 @@
+import { lightSpeedUmS } from '../../../../core/physics/constants';
 import { broken } from '../../../../core/result';
 import {
   attenuationKLambda,
@@ -13,7 +14,7 @@ import {
 import { bandGrainOptics, type BandOptics } from '../../../../core/physics/light/dust/grain';
 import { lineFilterWeight } from '../../../../core/physics/light/gas/recombination';
 import { channelTransport, type Passband } from '../physics/spectrum/band';
-import { TAU_V_PER_H, umOfNu } from '../../../../core/physics/light/spectrum-domain';
+import { TAU_V_PER_H, umOfNu } from '../../../../core/physics/light/spectrum/domain';
 import { channelNote, type ChannelNote, channelBand, inTable, longWave } from '../physics/spectrum/passband';
 import { type BandObservation, bands } from './observation';
 import { RED_GLOW_SED } from './emission/red-glow';
@@ -132,11 +133,11 @@ function anyBandTables(b: Passband): { sc: number[][]; sn: number[][]; dd: numbe
   const dot = (v: number[]) => { let s = 0; for (let l = 0; l <= last; l++) s += w[l]! * v[l]!; return s; };
   const s = SED_TABLE.scrubber, edge = b.nu.length > 1 ? Math.log(b.nu[b.nu.length - 1]! / b.nu[0]!) / (b.nu.length - 1) / 2 : 0;
   const lo = b.nu[0]! * Math.exp(-Math.abs(edge)), hi = b.nu[b.nu.length - 1]! * Math.exp(Math.abs(edge)), dln = Math.abs(Math.log(hi / lo));
-  const inside = (um: number) => { const nu = 2.99792458e14 / um; return dln > 0 && nu >= Math.min(lo, hi) && nu < Math.max(lo, hi); };
+  const inside = (um: number) => { const nu = lightSpeedUmS / um; return dln > 0 && nu >= Math.min(lo, hi) && nu < Math.max(lo, hi); };
   const neb = nebularTable((um) => {
     if (!inside(um)) return 0;
     let k = 0;
-    while (k < b.nu.length - 1 && Math.abs(Math.log(b.nu[k + 1]! * um / 2.99792458e14)) <= Math.abs(Math.log(b.nu[k]! * um / 2.99792458e14))) k++;
+    while (k < b.nu.length - 1 && Math.abs(Math.log(b.nu[k + 1]! * um / lightSpeedUmS)) <= Math.abs(Math.log(b.nu[k]! * um / lightSpeedUmS))) k++;
     return b.weight[k]! / total / (dln / b.nu.length);
   }, w);
   const dust = (t: number[][][]) => t.map((row) => row.map((v, u) => dot(v) + v[last]! * tail.dust[u]! + tail.spin[u]!));

@@ -1,8 +1,8 @@
-use ::body::{body::*, bones::*, m::*};
+use ::body::{body::*, bones::*, vector::*};
 use motion::walk::{Build, Frame, Leg, Walker};
-type W = motion::m::V;
+type W = motion::math::V;
 fn w(p: V) -> W {
-    motion::m::V(p.0 as f64, p.1 as f64, p.2 as f64)
+    motion::math::V(p.0 as f64, p.1 as f64, p.2 as f64)
 }
 fn v(p: W) -> V {
     V(p.0 as f32, p.1 as f32, p.2 as f32)

@@ -34,10 +34,10 @@ it('forms are trees of a sensible size, in bunches that lie close together, and 
     const f = formOf(key); expect(f.K.H).toBeGreaterThan(10); expect(f.K.H).toBeLessThan(30); const r = f.bunches.map(b => b.reachM).sort((a, b) => a - b); expect(r[r.length >> 1]).toBeLessThan(3); expect(r[r.length - 1]).toBeLessThan(6); expect(f.puts.filter(Boolean).length).toBe(grow(valueOf(speciesOf(key.species)), placeOf(key)).at.length);
     let bytes = 0; for (let l = 1; l <= 7; l++) for (const m of [timber(key, l), l < 4 ? crown(key, l) : leaves(key, l)]) { bytes += m.index.byteLength + m.words.byteLength; expect(m.index.length).toBeLessThan(2e6); } expect(bytes).toBeLessThan(16 * 2 ** 20);
   }
-}, 60000);
+});
 it('near leaves keep their area from level to level', () => {
   const sums = [4, 5, 6, 7].map(l => { let sum = 0; blades(leaves(keys[1]!, l), (a, b, c) => { sum += area(a, b, c); }, 40 * 64); return sum; }); for (const x of sums) { expect(x / sums[3]!).toBeGreaterThan(.7); expect(x / sums[3]!).toBeLessThan(1.3); }
-}, 60000);
+});
 it('the far crown covers as much of the sky as the near one, and shows leaves that lie as open', () => {
   const said: string[] = [];
   for (const key of [keys[0]!, keys[2]!]) for (const to of [[1, 0, .1], [0, 1, .1], [.5, .5, 1.5]] as P[]) {
@@ -45,7 +45,7 @@ it('the far crown covers as much of the sky as the near one, and shows leaves th
     for (const x of far) expect(Math.abs(x.share / near.share - 1), said.join('; ')).toBeLessThan(.12);
   }
   console.log(said.join('\n'));
-}, 120000);
+});
 it('an oak likes a mild wet year, and neither desert nor frost', () => {
   const year = (C: number, mm: number) => Array.from({ length: 12 }, () => ({ kelvin: C + 273.15, rainMm: mm })), n = SPECIES.oak.niche; expect(suits(n, year(10, 2))).toBeGreaterThan(.8); expect(suits(n, year(25, .3))).toBeLessThan(.01); expect(suits(n, year(-10, 2))).toBe(0); expect(suits(n, year(-60, 0))).toBe(0);
 });
@@ -65,4 +65,4 @@ it('keeps a bounded weight of grown trees, not a number of them', () => {
   for (let seed = 2; seed < 12; seed++) grown(seed);
   expect(grown(11)).toBe(grown(11));
   expect(grown(1)).not.toBe(first);
-}, 60_000);
+});

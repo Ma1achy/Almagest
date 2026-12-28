@@ -30,4 +30,4 @@ it('surveys 500 generated worlds as both table and JSON and checks physical impo
   }
   expect(result.summary.riversUphill).toBe(0);
   expect(result.summary.invalidRecord).toBe(0);
-}, 60000);
+});

@@ -1,8 +1,8 @@
 import type { Body } from '../../../../universe/systems/record';
 import type { Sphere } from '../scene';
-import type { Bands } from '../../../../core/physics/light/bands';
+import type { Bands } from '../../../../core/physics/light/emission/bands';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
-import { each } from '../../../../core/math/components';
+import { each } from '../../../../core/math/geometry/components';
 
 export function sentAt(table: Table, um: number): number {
   const i = table.findIndex(p => p[0] >= um);

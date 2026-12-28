@@ -1,6 +1,6 @@
 import { madeRecord } from '../../../core/loading/maker-request';
 // source: cloud/ocean-world planet-ocean/src/porter
-import type { LaidMaker } from '../../built/craft/laid/scene';
+import type { LaidMaker } from '../../shared/laid/scene';
 import { type IsleScene, afloat } from './isles';
 import { ALL_SEA_PLACES } from './places';
 import { put, reader, seasCore } from './core';

@@ -1,4 +1,5 @@
 import common from '../paint/shaders/common.wgsl?raw';
+import srgbWgsl from '../../shaders/srgb.wgsl?raw';
 import oilWgsl from '../paint/shaders/oil.wgsl?raw';
 import { resolveWgslModule } from '../../gpu/wgsl-modules';
 import type { Anchors } from '../placement/anchors';
@@ -6,7 +7,7 @@ import { noise3, unit } from '../placement/chance';
 import { seated, type SeatSkin } from '../placement/seated';
 
 export const COATS = [{ long: 58, wide: 18, times: 2.6 }, { long: 27, wide: 8, times: 1.35 }, { long: 14, wide: 4.4, times: .7 }, { long: 18, wide: 5.6, times: .3 }] as const;
-export const oilShader = () => resolveWgslModule('oil.wgsl', { 'common.wgsl': common, 'oil.wgsl': oilWgsl });
+export const oilShader = () => resolveWgslModule('engine/render/drawn/paint/shaders/oil.wgsl', { 'engine/render/shaders/srgb.wgsl': srgbWgsl, 'engine/render/drawn/paint/shaders/common.wgsl': common, 'engine/render/drawn/paint/shaders/oil.wgsl': oilWgsl });
 export const WORDS = 12;
 export const COUNTED = .35;
 export interface OilRecords { data: Float32Array<ArrayBuffer>;   start: number[]; count: number[] }

@@ -1,5 +1,5 @@
 use super::{
-    m::V,
+    vector::V,
     mass::Mass,
     site::{true_rock, Site},
 };

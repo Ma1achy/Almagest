@@ -14,4 +14,4 @@ it.each(Object.keys(KINDS))('writes the %s as the old maker did, and a body grow
     expect([r.size, print(record(r)), print(p.pose), print(p.puff), print(JSON.stringify(Object.values(r.skins).map(s => skinNumbers(s, seed))))], key).toEqual(was.slice(0, 5));
   }
   expect(aloft({ kind }, 3).mesh[0]!.nt).toBeGreaterThan(500);
-}, 300_000);
+});

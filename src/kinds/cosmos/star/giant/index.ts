@@ -1,12 +1,13 @@
+import latticeWgsl from '../../../../core/random/lattice.wgsl?raw';
 import { broken } from '../../../../core/result';
 // source: cloud/stars-look-3
 import { Table } from '../../../../core/memory/table';
 import giantWgsl from './index.wgsl?raw';
 import rayWgsl from './ray.wgsl?raw';
 import cellsWgsl from '../cells.wgsl?raw';
-import noiseWgsl from '../../../../engine/render/study/shaders/star-noise.wgsl?raw';
+import noiseWgsl from '../../../../engine/render/shaders/star-noise.wgsl?raw';
 import { steps, window } from '../../../../universe/time/clock';
-import type { Bands } from '../../../../core/physics/light/bands';
+import type { Bands } from '../../../../core/physics/light/emission/bands';
 import type { BodyFrame } from '../../../../engine/simulate/worlds/frame';
 import type { PartLayer, TracePart } from '../../../../engine/render/worlds/trace-part.gpu';
 import type { BodyScene, Sphere } from '../../../../engine/simulate/worlds/scene';
@@ -26,7 +27,7 @@ export function giantRows(s: Sphere, row: number, view: BodyFrame['view'], bands
     time: { life: 1, t: window(scene.time, steps(LIVES * boilS(s.temperatureK, s.star!.gravity))).share * LIVES, mol: STUDY.mol, seed: (s.star!.seed >>> 0) % 4096 }, own: { share: 1 / GIVES, pad2: 0, pad3: 0, pad4: 0 }, heat: heatsOf(s.temperatureK, bands) }, out);
   return out;
 }
-export const giantPart: TracePart = { id: 'giant', shares: [noiseWgsl, cellsWgsl], module: `${rayWgsl}\n${giantWgsl}`, tables: 1, at: {
+export const giantPart: TracePart = { id: 'giant', shares: [latticeWgsl, noiseWgsl, cellsWgsl], module: `${rayWgsl}\n${giantWgsl}`, tables: 1, at: {
   surface: 'if (b.star > 0.5 && r_px > GIANT_PX && giant_row(0u).w == f32(b.id)) { let g = giant_seen(b, d, m, sin_t, cos_t, pixel); light += through * g.light; if (dist == 0.0 && g.hit > 0.5) { dist = b.dist - b.radius; } through *= g.through; continue; }',
 } };
 export class GiantLayer implements PartLayer {

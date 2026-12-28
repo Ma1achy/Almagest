@@ -7,7 +7,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { parse, usage } from '../../../src/ui/verbs.mjs';
 import { byFunction, byPlace, differences, threadsOfTrace } from './by-function.mjs';
 import { encode, save } from '../artifacts.mjs';
-import { plugFiles } from '../../build/plug-cards.mjs';
+import { plugFiles } from '../../../src/session/plug/read.mjs';
 import { maps, URL_KEPT } from '../twin/bundle.mjs';
 import { linePicture } from './line-picture.mjs';
 import { HOT_FRAMES, hotFiles } from './hot-files.mjs';

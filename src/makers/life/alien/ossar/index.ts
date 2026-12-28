@@ -1,4 +1,4 @@
-import type { LaidMaker, LaidScene } from '../../../built/craft/laid/scene';
+import type { LaidMaker, LaidScene } from '../../../shared/laid/scene';
 import { CAST_PLACES, grown } from '../../flora/forest/elsewhere';
 import { townCode } from '../../flora/forest/town';
 import { laidScene } from '../maker';

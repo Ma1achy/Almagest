@@ -1,6 +1,6 @@
 import { broken } from '../../../core/result';
 import { draw } from '../../../core/random/chain';
-import archRaw from '../made/architecture/records.json';
+import archRaw from '../towns/architecture/records.json';
 import { kelvinToCelsius, type Kelvin, type Metres } from './units';
 
 export interface ArchitectureWaySummary {

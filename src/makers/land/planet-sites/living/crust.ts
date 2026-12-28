@@ -1,8 +1,9 @@
 import { bellDraw, childOf, draw } from '../../../../core/random/chain';
-import { direction } from '../../../../core/math/cube';
+import { direction } from '../../../../core/math/geometry/cube';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
-import { CRUST, EDGE_ROW, PLATE_ROW, VENT_ROW, crustMaps } from '../../terrain-processes/geology/index';
-import { clamp, cross, dot, noise, sat, smooth } from '../../terrain-processes/noise';
+import { EDGE_ROW, PLATE_ROW, VENT_ROW, crustMaps } from '../../terrain/geology/index';
+import { clamp, cross, dot, noise, smooth } from '../../terrain/noise';
+import { crustFields } from './crust-fields';
 import type { Planet } from './record';
 
 const COARSE = 64, EVERY = 10;
@@ -29,16 +30,11 @@ export function crustCause(p: Planet): CrustCause {
   return { seed: seed % 1048576, heat: Number((heatOf(p) * Math.exp(.12 * bellDraw(seed, 'crust.heat'))).toPrecision(4)), grain: Number((.45 * (3 / .45) ** draw(seed, 'crust.grain')).toPrecision(4)) };
 }
 
-// source: Earth-scale plate pull speed in mm/yr (makers/land/terrain-processes/geology/rust/src/plates.rs)
+// source: Earth-scale plate pull speed in mm/yr (makers/land/terrain/geology/rust/src/landforms/plates.rs)
 const PULL = 90;
 export function crustOf(p: Planet, radiusM: number): Crust {
   const c = p.tectonics!, m = crustMaps({ seed: c.seed, radiusM, gravity: p.gravity, age: p.age, heat: c.heat, warmth: p.warmth, swing: 45, sea: p.water, land: clamp(1.95 * (1 - p.water), .12, .85), grain: c.grain, rain: 1, air: p.pressure / 1e5, pull: PULL }, COARSE, CELLS_ACROSS, EVERY);
-  const all = m.nodes.length / CRUST.all, take = (k: number) => Float32Array.from({ length: all }, (_, i) => m.nodes[i * CRUST.all + k]!), whole = (k: number) => Uint8Array.from({ length: all }, (_, i) => m.nodes[i * CRUST.all + k]!), up = take(CRUST.uplift);
-  const w = COARSE + 1, cells = 6 * w * w, np = m.plates.length / PLATE_ROW, one = 1 + 9 * np + 2 * cells, list = Array.from({ length: m.ages.length / one }, (_, k): Age => {
-    const a = m.ages.subarray(k * one, (k + 1) * one), b = a.subarray(1 + 9 * np), h = Float32Array.from({ length: cells }, (_, i) => b[2 * i + 1]!), by = h.slice().sort();
-    return { ago: a[0]!, turn: a.slice(1, 1 + 9 * np), plate: Uint8Array.from({ length: cells }, (_, i) => b[2 * i]!), h, sea: by[Math.min(cells - 1, Math.floor(p.water * cells))]! };
-  });
-  return { n: CELLS_ACROSS, h: take(CRUST.h), thickKm: take(CRUST.thickKm), floorAge: take(CRUST.floorAge), built: take(CRUST.built), heat: take(CRUST.heat), quakes: take(CRUST.quakes), range: up.map(u => sat((u - 6) / 75) ** .8), edge: whole(CRUST.edge), speed: take(CRUST.speed), edgeKm: take(CRUST.edgeKm), plate: whole(CRUST.plate), plates: m.plates, vents: m.vents, edges: m.edges, ages: { n: COARSE, list }, ...byCell(m.vents, radiusM) };
+  return { ...crustFields(m, p.water), ...byCell(m.vents, radiusM) };
 }
 export { EDGE_ROW, PLATE_ROW, VENT_ROW };
 

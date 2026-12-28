@@ -33,12 +33,12 @@ it('has every tree of the place once, where the near trees are, as tall and turn
     expect(Math.abs(f.p.tallM / n.t.tallM - 1)).toBeLessThan(0.4); if (Math.hypot(n.x, n.y) > 25) { expect(f.p.tallM).toBeCloseTo(n.t.tallM, 6); expect(f.x1.reduce((a, x, k) => a + x * n.x1[k]!, 0)).toBeGreaterThan(0.999); expect(n.t.seenM).toBeCloseTo(handOverM(f.p.tallM), 6); }
   }
   expect(looked).toBeGreaterThan(100);
-}, 200000);
+});
 it('gathers squares of ground into their tallest trees without losing leaf', () => {
   const all = placed(farWood, 0, 130).concat(placed(farWood, 1, 130)).reduce((a, i) => a + i.pieces!.length, 0), few = placed(farWood, 2, 130); void all;
   for (const i of few) { expect(i.data.fromM).toBeGreaterThanOrEqual(0.75 * 300 - 1); for (const p of i.pieces as FarTree[]) { expect(p.more).toBeGreaterThanOrEqual(1); expect(p.more).toBeLessThanOrEqual(4); } }
   expect(few.reduce((a, i) => a + i.pieces!.length, 0)).toBeGreaterThan(100); expect(few.flatMap(i => i.pieces as FarTree[]).some(p => p.more > 1.2)).toBe(true);
-}, 200000);
+});
 it('gathers at the expected distance for a tree height', () => {
   expect(gatherM(20)).toBe(300);
 });
@@ -48,4 +48,4 @@ it('orders its blades evenly across the crown', () => {
 it('says which makers its kept work is from', () => {
   const made = createHash('sha256').update(library({ species: 'birch', style: 'bush', g: 10 }).words).digest('hex').slice(0, 12); expect(FORMS_VERSION, 'trees grow or gather otherwise: write this into FORMS_VERSION (src/kinds/life/forest-canopy/world.ts)').toBe(made);
   expect(SCENES['far-wood']!.length).toBeGreaterThan(0); void (null as unknown as Stem);
-}, 60000);
+});

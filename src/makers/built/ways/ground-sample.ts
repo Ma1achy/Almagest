@@ -1,4 +1,5 @@
-import { faceOf } from '../../../core/math/cube';
+import { dot as dot3, cross as cross3 } from '../../../core/math/vec';
+import { faceOf } from '../../../core/math/geometry/cube';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import type { Moment } from '../../../universe/time/clock';
 
@@ -78,13 +79,9 @@ export function unitDir(v: readonly [number, number, number]): Vec3 {
   return [v[0] / l, v[1] / l, v[2] / l];
 }
 
-export function cross3(a: Vec3, b: Vec3): Vec3 {
-  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-}
+export { cross3 };
 
-export function dot3(a: Vec3, b: Vec3): number {
-  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-}
+export { dot3 };
 
 export function greatCircleDistanceM(a: Vec3, b: Vec3, radiusM: number): number {
   const ua = unitDir(a), ub = unitDir(b), c = cross3(ua, ub);

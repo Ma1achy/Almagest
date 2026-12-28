@@ -65,4 +65,4 @@ it('shows the far wood of a cell part by part, what has come and what is still t
     expect(JSON.stringify(stood)).toBe(JSON.stringify([...whole].sort((a, b) => a.n - b.n)));
     jobs.stop();
   }
-}, 180000);
+});

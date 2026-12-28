@@ -1,32 +1,32 @@
 //! source: cloud/rivers-lakes (tools/objects/planet-rivers)
 #![allow(non_snake_case, clippy::all)]
-mod course;
+#[path = "water/course.rs"] mod course;
 mod door;
-mod draw;
+#[path = "surface/draw.rs"] mod draw;
 mod fft;
-mod flow;
+#[path = "water/flow.rs"] mod flow;
 #[path = "../../rust/src/heaven.rs"]
 mod heaven;
-mod hydro;
+#[path = "waves/hydro.rs"] mod hydro;
 mod kinds;
 mod land;
-mod lay;
-#[path = "../../rust/src/math.rs"]
-mod m;
+#[path = "surface/lay.rs"] mod lay;
+use almagest_math::vector;
 mod packed;
-mod paint;
+#[path = "surface/paint.rs"] mod paint;
 mod pat;
 mod place;
 mod planet;
-#[path = "water/mod.rs"]
-mod planet_water;
-mod ripple;
-mod rows;
-mod scenes;
-mod scenes2;
+use planet_water;
+#[path = "water/foam.rs"]
+mod foam;
+#[path = "waves/ripple.rs"] mod ripple;
+#[path = "surface/rows.rs"] mod rows;
+#[path = "surface/scenes.rs"] mod scenes;
+#[path = "surface/scenes2.rs"] mod scenes2;
 #[path = "../../rust/src/sky.rs"]
 mod sky;
 mod soil;
 mod stone;
-mod stretch;
-mod waters;
+#[path = "water/stretch.rs"] mod stretch;
+#[path = "water/waters.rs"] mod waters;

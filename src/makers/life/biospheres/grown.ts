@@ -1,8 +1,8 @@
 import { draw } from '../../../core/random/chain';
 import { LAWS } from '../alien/genomes/genome';
 import { DRIVES } from '../alien/genomes/sea';
-import { leafFor } from '../../land/terrain-processes/patterns/biomes';
-import { clamp } from '../../land/terrain-processes/noise';
+import { leafFor } from '../../land/terrain/patterns/biomes';
+import { clamp } from '../../land/terrain/noise';
 import { inRealm, livesIn, shares, skillOf, usedMedia, type MediaUse, type Medium, type Shares } from './habitat/media';
 import type { PlaceConditions } from './habitat/conditions';
 import { GUTS, quantity, tolerance, type LifeStage, type PartRecord, type Role, type SpeciesOrigin, type SpeciesRecord } from './record';

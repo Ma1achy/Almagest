@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LADDERS, aimAt, fieldOf, keyPage, restPage, stepOf, weights, sheetView, KILN_AT, ROD, SODIUM, WATER, type ThingId } from '../../../../../src/makers/built/made/small/ladder';
+import { LADDERS, aimAt, fieldOf, keyPage, restPage, stepOf, weights, sheetView, KILN_AT, ROD, SODIUM, WATER, type ThingId } from '../../../../../src/makers/shared/small/ladder';
 import { MOLECULE, PLASTID } from '../../../../../src/kinds/life/microscopic/tissues/leaf';
 import { windowOf } from '../../../../../src/kinds/life/microscopic/view/pages';
 import { poseAt, wayIn, wayOff } from '../../../../../src/kinds/life/microscopic/way';
@@ -65,7 +65,7 @@ it('lays the ten pictures of the sea over one another by what they share', () =>
   const old: [string, number, number][] = [['sunlit', 0.11, 110000], ['grazer', 3.1e-3, 3100], ['pasture', 640e-6, 640], ['box', 150e-6, 150], ['glass', 26e-6, 26], ['glass', 3.6e-6, 3.6], ['ice', 1.25e-6, 1250], ['stain', 150e-9, 150]];
   for (const [id, field, own] of old) { const v = view('sea', field), i = l.stages.findIndex(s => s.id === id), w = windowOf(restPage(l, l.stages[i]!, v.look, 640, 3e6)); expect(weights(l, field)[i], id).toBeGreaterThan(0.99); expect(Math.abs(w.field / own - 1), id).toBeLessThan(1e-4); expect(Math.hypot(w.cx, w.cy) / own, id).toBeLessThan(1e-4); }
 });
-it('ends where the water puts its hydrogen', () => { const c = cut(); [0, 1].forEach(i => { expect(c.salt[i]).toBeCloseTo(SODIUM[i]!, 4); expect(c.mid[i]).toBeCloseTo(WATER[i]!, 4); }); const l = LADDERS.sea; for (const [f, m] of [[1.4e-9, SODIUM], [4.2e-10, WATER]] as const) { const a = aimAt(l, f), w = windowOf({ thing: 'sea', stage: 'water', ...a, field: f, w: 4, h: 3 }); expect(w.cx).toBeCloseTo(m[0], 4); expect(w.cy).toBeCloseTo(m[1], 4); } }, 120000);
+it('ends where the water puts its hydrogen', () => { const c = cut(); [0, 1].forEach(i => { expect(c.salt[i]).toBeCloseTo(SODIUM[i]!, 4); expect(c.mid[i]).toBeCloseTo(WATER[i]!, 4); }); const l = LADDERS.sea; for (const [f, m] of [[1.4e-9, SODIUM], [4.2e-10, WATER]] as const) { const a = aimAt(l, f), w = windowOf({ thing: 'sea', stage: 'water', ...a, field: f, w: 4, h: 3 }); expect(w.cx).toBeCloseTo(m[0], 4); expect(w.cy).toBeCloseTo(m[1], 4); } });
 it('stands before the Kiln where the old eye stood, and goes on where the makers have it', () => {
   const s = stand(), near = (a: number, b: number) => expect(a).toBeCloseTo(b, 6); near(KILN_AT.near, s.near.field); near(KILN_AT.far.field, s.far.field); near(KILN_AT.far.y, s.far.y); near(KILN_AT.far.lean, s.far.lean); expect(s.far.x).toBeCloseTo(0, 5); near(KILN_AT.leaves, leafTurn()); [0, 1].forEach(i => { near(KILN_AT.slice[i]!, sliceAt()[i]!); near(KILN_AT.oil[i]!, oil().mid[i]!); });
   // The eye of the widest picture, on the hide's own axes: 286 mm off the place 5 mm up the middle pore, tilted 57 degrees.

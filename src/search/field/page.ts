@@ -1,6 +1,6 @@
 import { unhandled, failed, succeeded, type Result } from '../../core/result';
 import { mpcOf } from '../../universe/catalogue/index';
-import { direction } from '../../core/math/cube';
+import { direction } from '../../core/math/geometry/cube';
 import type { Vec3 } from '../../universe/interface';
 import { path } from '../../universe/systems/orbits/orbit';
 import { colourSamples, type Mixed, type Colours, type ColourFault } from './colours';

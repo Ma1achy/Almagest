@@ -5,7 +5,8 @@ import { drawPoints, toneError, type Ask, type Drawings, type Placed, type See }
 import { Hand, edgeOf, type HandData } from '../../../../../src/engine/render/drawn/placement/grow';
 import { seats } from '../../../../../src/engine/render/drawn/placement/ground';
 import { COATS, COUNTED, WORDS, oilRecords, oilShader, skyRecords } from '../../../../../src/engine/render/drawn/marks/coats';
-import { LEAN, clean, keyed, type Picture } from '../../../../../src/engine/render/drawn/marks/paint';
+import { LEAN, clean, type Picture } from '../../../../../src/engine/render/drawn/marks/paint';
+import { keyedGpu } from './key';
 import { AROUND, NEAR, keyShader } from '../../../../../src/engine/render/drawn/key/shader';
 import { seated, type SeatView } from '../../../../../src/engine/render/drawn/placement/seated';
 import { evenness, evenOrder, faces } from '../../../../../src/engine/render/drawn/placement/order';
@@ -23,7 +24,7 @@ const from = at.pathname.replaceAll('%20', ' '), dots = sheet('dots', from), sta
 const D: Drawings = { dots: { ...dots, fill: (dots.meta.extent as number[]).map((e, i) => Math.min(1, e * 4 * (dots.meta.scale[i] ?? 1) / dots.meta.w)) }, stars, hand },
   ask: Ask = { mode: MODES.ink, pen: 1, colour: false, own: .35, wobble: 1 };
 const params = defaultParams({ seed: 11 }); let scene: DrawnScene;
-beforeAll(() => { scene = drawnScene(generateProceduralSplats(params), 60000, dots.count, stars.count); }, 60000);
+beforeAll(() => { scene = drawnScene(generateProceduralSplats(params), 60000, dots.count, stars.count); });
 const eye = (turn: number, dist = 14): See => {
   const c = Math.cos(turn), s = Math.sin(turn), i = .7, ci = Math.cos(i), si = Math.sin(i);
   return (x, y, z) => { const u = c * x + s * y, v = -s * x + c * y, d = dist + v * si - z * ci, k = 1000 / d;
@@ -92,7 +93,7 @@ describe('marks hang from the scene', () => {
       }
     } finally { scene = own; }
     expect(Math.max(...all)).toBeLessThan(.073); expect(all.reduce((a, b) => a + b) / all.length).toBeLessThan(.06);
-  }, 120000);
+  });
   it('keeps dots apart however hard the light, and leaves faint light as it was', () => {
     for (const k of [DOTS.ink, DOTS.dry]) {
       expect(dotted(.2, k)).toBe(.2);
@@ -334,7 +335,7 @@ describe('the key before the first layer', () => {
     h = 280,
     light = (x: number, y: number) => { const r = Math.hypot(x - 140, y - 140); return r > 110 ? 0 : .5 * (1 + .1 * Math.exp(-(((r - 60) / 4) ** 2))); },
     plain: Picture = { w, h, rgb: Float32Array.from({ length: 3 * w * h }, (_, k) => { const i = Math.floor(k / 3); return light(i % w, Math.floor(i / w)); }) },
-    out = keyed(plain),
+    out = keyedGpu(plain),
     at = (x: number) => out.rgb[3 * (140 * w + x)]!;
   it(
     'turns black into indigo and sets an arm off against its surroundings',
@@ -345,7 +346,7 @@ describe('the key before the first layer', () => {
     () => {
       const rgb = plain.rgb.slice();
       for (let c = 0; c < 3; c++) rgb[3 * (12 * w + 12) + c] = 1;
-      const q = keyed({ w, h, rgb }), i = 12 * w + 12;
+      const q = keyedGpu({ w, h, rgb }), i = 12 * w + 12;
       expect(q.points[i]!).toBeGreaterThan(5);
       expect(q.rgb[3 * i + 1]!).toBeLessThan(.1);
       expect(q.points[140 * w + 200]!).toBeCloseTo(1, 5);

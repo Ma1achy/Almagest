@@ -7,6 +7,10 @@ description = "What grows where, from the conditions of a place, and the made-up
 [lib]
 crate-type = ["rlib", "cdylib"]
 
+[dependencies]
+almagest-math = { path = "../../../../core" }
+terrain-noise = { path = "../climate" }
+
 [profile.release]
 opt-level = 3
 lto = true

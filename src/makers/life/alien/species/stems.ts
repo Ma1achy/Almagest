@@ -2,8 +2,8 @@ import type { Grown } from '../../flora/sites/places';
 import { ownSpot } from '../../flora/sites/places';
 import type { Vector3 } from '../../flora/kit';
 import { grownFor } from '../../flora/sites/wood/index';
-import { drop } from '../planetary-habitats/land.ts';
-import { type AlienView, alienScene, isStudio, isWild } from '../site-catalogue/index';
+import { drop } from '../habitats/land.ts';
+import { type AlienView, alienScene, isStudio, isWild } from '../sites/index';
 
 export function* alienTrees(view: AlienView, radiusM: number, x0: number, y0: number, x1: number, y1: number): Iterable<Grown & { up?: Vector3 }> {
   const { scene, view: { eye } } = alienScene(view), flat = isFlat(view.id);

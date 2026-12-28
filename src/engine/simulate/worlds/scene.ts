@@ -1,3 +1,5 @@
+import { temperatureKFromPower } from '../../../core/physics/light/stellar';
+import { astronomicalUnitM, solarRadiusM } from '../../../core/physics/constants';
 import type { CandelaPerM2, Degrees, Kelvin, Metres, MetresPerSecond2, ThermalInertiaJPerM2KRootS } from '../../../core/units';
 import type { AuroraOver } from '../../../makers/cosmos/aurora/curtains';
 import type { LaidRecord } from '../../../makers/shared/records/things';
@@ -7,8 +9,8 @@ import type { OldFilmId } from '../../run/config/films';
 import { phase, rate, type Moment } from '../../../universe/time/clock';
 import type { StarPlace } from '../../../universe/address';
 import { PC_PER_KM, childFrame, type Frame } from '../../../core/physics/frames/coordinates';
-import { LADDERS } from '../../../makers/built/made/small/ladder';
-import { onSheet, smallFrame, wayTo, type SmallThing } from '../../../makers/built/made/small/thing';
+import { LADDERS } from '../../../makers/shared/small/ladder';
+import { onSheet, smallFrame, wayTo, type SmallThing } from '../../../makers/shared/small/thing';
 import type { FlightFrames } from '../../../core/physics/frames/flight';
 import { galacticDirection, SUN_POSITION, MILKY_WAY_KPC_PER_UNIT } from '../../../makers/cosmos/galaxy/catalogue/milky-way';
 import { sceneFrame } from '../../../universe/time/scene-frames';
@@ -29,7 +31,7 @@ import { BIRTH_KINDS, birthOf, type Birth, type BirthKind } from '../../../maker
 import type { SystemDust } from './system/dust';
 import type { Bent } from '../light/lens/scene';
 import type { Ring, Tilted } from '../../../universe/systems/record';
-import { finestLevel } from '../../../core/math/cube';
+import { finestLevel } from '../../../core/math/geometry/cube';
 import { waitsForPlace } from '../../../makers/land/planet-sites/made/placed';
 import { drawnHeight, heldHeight, heldWhole, type Drawn } from '../../../makers/land/planet-sites/land/ground/held';
 import { inWorker } from '../../../makers/land/planet-sites/made';
@@ -91,8 +93,8 @@ export interface BodyScene {
   calm?: number;
 }
 
-export const AU_M = 149597870700;
-export const SUN_RADIUS_M = 6.957e8;
+export const AU_M = astronomicalUnitM;
+export const SUN_RADIUS_M = solarRadiusM;
 export const limbDarkening = (teffK: number, um: number, z = 0): number =>
   1 - radiance(teffK * 0.5 ** 0.25, um, z) / radiance(teffK * 1.25 ** 0.25, um, z);
 
@@ -113,7 +115,7 @@ export function livingSphere(p: Planet, id: string, position: Vector3, radiusM: 
 }
 export function holeSphere(id: string, position: Vector3, disc: HoleDisc, axes: number[]): Sphere {
   const radiusM = SHADOW_RG * gravityM(disc.massSun), watts = disc.eddington * 1.257e31 * disc.massSun;
-  return { id, position, radiusM, temperatureK: (watts / (4 * Math.PI * radiusM ** 2 * 5.670374e-8)) ** .25, hole: { disc, axes } };
+  return { id, position, radiusM, temperatureK: temperatureKFromPower(watts, radiusM), hole: { disc, axes } };
 }
 export function fedHole(massSun = 4.5e10, eddington = FEEDING, seed = 1): BodyScene {
   const disc = thinDisc(massSun, eddington, DISC_RG, seed),

@@ -1,4 +1,4 @@
-use crate::{course::*, hydro::*, land::G, m::*, pat::*, stretch::*};
+use crate::{course::*, hydro::*, land::G, vector::*, pat::*, stretch::*};
 pub struct Grid {
     pub n: usize,
     pub d: f32,

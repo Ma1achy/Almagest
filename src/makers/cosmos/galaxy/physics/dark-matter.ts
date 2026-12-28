@@ -1,3 +1,4 @@
+import { nfwIntegral } from '../../../../core/physics/dynamics/nfw';
 // source: docs/objects/lensing-system.md §3.1, ellipsoidal density (w/π)(s² + m²)⁻² and mass πw/s.
 import { G, H0 } from '../../../../core/physics/dynamics/units';
 import { params } from './data/params';
@@ -77,7 +78,6 @@ export function drawnShare(b: DarkBody, reach: number): number {
   return shown/all;
 }
 
-const nfw = (x: number) => x < 1e-4 ? x*x*(.5-x*(2/3-.75*x)) : Math.log1p(x)-x/(1+x);
 export const BARYON_FRACTION = .157; // Planck 2018
 
 export interface HaloShape { m200: number; c200: number; r200: number; rs: number; edge: number }
@@ -88,7 +88,7 @@ export function haloShape(m200: number, c200: number): HaloShape {
   let lo = r200, hi = 4*r200;
   for (let i = 0; i < 40; i++) {
     const r = (lo+hi)/2;
-    if (nfw(r/rs)/nfw(c200)*(r200/r)**3 > params.omegaM) lo = r; else hi = r;
+    if (nfwIntegral(r/rs)/nfwIntegral(c200)*(r200/r)**3 > params.omegaM) lo = r; else hi = r;
   }
   // source: ESTIMATE, Planck cosmology peak height from memory (~5%)
   const nu = .87*10**(.155*Math.log10(m200/1e12)+.022*Math.log10(m200/1e12)**2);
@@ -98,7 +98,7 @@ export function haloShape(m200: number, c200: number): HaloShape {
 const RADII = 260, R0 = 1e-4, SPAN = Math.log(12/R0);
 export function haloProfile(h: HaloShape, baryons?: (r: number) => number) {
   const r = new Float64Array(RADII), dark = new Float64Array(RADII);
-  const amp = (1-BARYON_FRACTION)*h.m200/nfw(h.c200);
+  const amp = (1-BARYON_FRACTION)*h.m200/nfwIntegral(h.c200);
   // Truncated NFW (Baltz et al. 2009) whose edge at 0.8 of that radius follows
   // the steepening of simulated haloes. Mass by Simpson over each log step.
   const cut = .8*h.edge;
@@ -106,7 +106,7 @@ export function haloProfile(h: HaloShape, baryons?: (r: number) => number) {
   const step = SPAN/(RADII-1);
   for (let i = 0; i < RADII; i++) {
     r[i] = R0*h.edge*Math.exp(i*step);
-    if (!i) { dark[0] = amp*nfw(r[0]!/h.rs); continue; }
+    if (!i) { dark[0] = amp*nfwIntegral(r[0]!/h.rs); continue; }
     const mid = r[i]!*Math.exp(-step/2);
     dark[i] = dark[i-1]!+step/6*(shell(r[i-1]!)+4*shell(mid)+shell(r[i]!));
   }

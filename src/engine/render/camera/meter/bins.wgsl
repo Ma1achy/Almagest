@@ -1,4 +1,5 @@
 // #import ../../points/splat-types.wgsl
+// #import ../../shaders/srgb.wgsl
 
 struct AutoExposureUniform {
   cfg0: vec4<f32>,
@@ -47,11 +48,11 @@ fn meter_block(light: vec3f, cell: vec2u) {
   if (any(first >= size) || !(u_ae.cfg0.x > 0.5)) { return; }
   let em = select(light, light * u_ae.channel_exposure.xyz, u_ae.channel_exposure.w > 0.5);
   let c_w = em * obs.display_weights.xyz;
-  var lum = dot(c_w, vec3f(0.212639006, 0.715168679, 0.072192315));
+  var lum = rec709_luma(c_w);
 
   let physical = u_ae.cfg0.x > 1.5;
   if (physical) {
-    lum = dot(em,vec3f(.2126,.7152,.0722))/obs.flux_cfg.x + u_ae.cfg2.z;
+    lum = rec709_luma(em)/obs.flux_cfg.x + u_ae.cfg2.z;
   }
   if (u_ae.cfg0.x >= 7.) {
     let rates = em*u_ae.response.xyz + u_ae.sky.xyz;

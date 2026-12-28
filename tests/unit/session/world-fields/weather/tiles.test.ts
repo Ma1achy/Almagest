@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { direction } from '../../../../../src/core/math/cube';
+import { direction } from '../../../../../src/core/math/geometry/cube';
 import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 import {
   buildWeatherTile,
@@ -103,5 +103,5 @@ describe('world weather: field register by height and moment', () => {
     expect(typeof turbNow).toBe('number');
     expect(turbNow as number).toBeGreaterThanOrEqual(0);
     expect(typeof cloudKindNow).toBe('string');
-  }, 240000);
+  });
 });

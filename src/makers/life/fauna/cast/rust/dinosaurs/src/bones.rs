@@ -3,7 +3,7 @@ use ::body::{
     body::Body,
     bones::Fr,
     flesh::{Kind, Tube},
-    m::*,
+    vector::*,
     mesh::{net, normals, Mesh},
     par,
     parts::Stuff,
@@ -298,7 +298,7 @@ mod tests {
         for k in ["tyrannosaurus", "ossar"] {
             let o = One::new(k, Default::default(), 6.0, 9.81).expect("the test kinds are bundled");
             let fr = o.body().bones.rest();
-            let s = super::sheets(o.body(), &fr, 1.0, 0, ::body::m::V::all(0.4));
+            let s = super::sheets(o.body(), &fr, 1.0, 0, ::body::vector::V::all(0.4));
             let f = o.body().field(&fr, &[]);
             let p = &s[0].m.p;
             let out = p.iter().filter(|p| f.at(**p) > 0.03 * o.body().unit).count();

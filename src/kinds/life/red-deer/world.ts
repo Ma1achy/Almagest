@@ -4,7 +4,7 @@ import { meshLevels } from '../../../engine/simulate/surface/level/mesh';
 import { stream } from '../../../core/stream';
 import { worldKind } from '../../../engine/run/things/kind';
 import type { Item } from '../../../makers/shared/records/things';
-import { substance } from '../../../makers/shared/stuffs/substances';
+import { substance } from '../../../core/physics/matter/substances/index';
 import { NONE, materialRow, type MaterialRow, type Vector3 } from '../../../core/physics/matter/types';
 import { inCell } from '../../../engine/run/things/place';
 import { inFrame, standing } from '../../../core/physics/frames/stand';

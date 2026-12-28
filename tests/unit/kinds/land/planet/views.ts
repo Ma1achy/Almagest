@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { finestLevel } from '../../../../../src/core/math/cube';
+import { finestLevel } from '../../../../../src/core/math/geometry/cube';
 import { geologyOf, inWorker, oldWorld } from '../../../../../src/makers/land/planet-sites/made/index';
 import { groundHeight, world } from '../../../../../src/makers/land/planet-sites/land/ground/relief';
 import { LAND_VIEWS, landScene } from '../../../../../src/kinds/land/planet/land/views';
@@ -19,7 +19,7 @@ export function checkViews(planet: string, first?: string): void {
   if (planet === 'terra' && !first) {
     it('stands each old view over its ground, where the page itself asks for it', () => {
       for (const v of LAND_VIEWS) if (!inWorker(v)) expect(stands(landScene(v)), v.id).toBeGreaterThan(1);
-    }, 120000);
+    });
     it('has a file for every geology with old views', () => {
       const files = Object.keys(import.meta.glob('./parts/views/*.test.ts')).map(path => path.slice('./parts/views/'.length, -'.test.ts'.length));
       expect(files.sort()).toEqual([...new Set(places.map(v => geologyOf(v.made)!.geology))].sort());

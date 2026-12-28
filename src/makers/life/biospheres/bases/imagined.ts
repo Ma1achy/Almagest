@@ -2,7 +2,7 @@ import { byName, draw } from '../../../../core/random/chain';
 import { LAWS } from '../../alien/genomes/genome';
 import { NEEDS, type LandName, type Needs as AlienNeeds } from '../../alien/vegetation/needs';
 import { IDEAS } from '../../fauna/plans/records/ideas';
-import { leafFor } from '../../../land/terrain-processes/patterns/biomes';
+import { leafFor } from '../../../land/terrain/patterns/biomes';
 import { GUTS, quantity, tolerance, type SpeciesRecord } from '../record';
 import {
   AT_HOME,

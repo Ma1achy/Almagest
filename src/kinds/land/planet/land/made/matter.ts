@@ -1,6 +1,6 @@
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
-import { sat, scale } from '../../../../../makers/land/terrain-processes/noise';
-import { HEIGHT_CHANNELS } from '../../../../../makers/land/terrain-processes/planet-surfaces/relief/height.ts';
+import { sat, scale } from '../../../../../makers/land/terrain/noise';
+import { HEIGHT_CHANNELS } from '../../../../../makers/land/surfaces/relief/height.ts';
 import { BRIGHT, painted, sortOf, type MadeSheet } from '../../../../../makers/land/planet-sites/made/index';
 import { onOld } from '../../../../../makers/land/planet-sites/site-place';
 import type { Matter, World } from '../../../../../makers/land/planet-sites/land/ground/relief';

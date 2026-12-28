@@ -1,4 +1,4 @@
-import { DEEPEST } from '../../core/math/cube';
+import { DEEPEST } from '../../core/math/geometry/cube';
 import { isPlace } from '../../universe/address/index';
 import { BORN } from '../../universe/systems/stars/remnant';
 import type { GalaxyAt } from '../../universe/address/index';

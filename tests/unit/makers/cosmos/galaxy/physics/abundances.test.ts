@@ -1,8 +1,13 @@
+import { ISM_OFFSET, SOLAR_OH } from '../../../../../../src/core/physics/light/spectrum/abundances';
 import { describe, expect, it } from 'vitest';
-import { alphaFePrior, composition, gasPhase, relativeDustToGas, totalAbundances, depletionStrength, CONCORDANCE, ISM_OFFSET } from '../../../../../../src/makers/cosmos/galaxy/physics/abundances';
+import { alphaFePrior, composition, gasPhase, relativeDustToGas, totalAbundances, depletionStrength, CONCORDANCE } from '../../../../../../src/makers/cosmos/galaxy/physics/abundances';
 import { params as p } from '../../../../../../src/makers/cosmos/galaxy/physics/data/params';
 
 describe('one elemental composition for gas and dust', () => {
+  it('uses the same solar oxygen reference for gas and opacity', () => {
+    expect(p.solarOH).toBe(SOLAR_OH);
+  });
+
   it('reproduces the Concordance N, C, He, Ne, Ar and the Hensley & Draine refractories', () => {
     const t = totalAbundances(CONCORDANCE.O - ISM_OFFSET, alphaFePrior(CONCORDANCE.O - ISM_OFFSET));
     for (const el of ['He', 'C', 'N', 'O', 'Ne', 'Ar'] as const) expect(t[el], el).toBeCloseTo(CONCORDANCE[el], 2);

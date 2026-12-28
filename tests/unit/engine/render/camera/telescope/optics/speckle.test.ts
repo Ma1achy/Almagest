@@ -1,3 +1,4 @@
+import { mulberry32 as rng } from '../../../../../../../src/core/random/mulberry';
 import { describe, expect, it } from 'vitest';
 import {
   pixelGaussian, spatialSpeckle, SPECKLE_FRACTION, SPECKLE_RMS,
@@ -8,15 +9,6 @@ import {
 const W = 480, H = 300, FOCAL = 300 / (2 * Math.tan(27.5 * Math.PI / 180));
 const NYQUIST = 2 / 2.354820045;
 
-function rng(seed: number) {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6D2B79F5) >>> 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 function gauss(r: () => number) { return Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r()); }
 
 interface Star { dir: [number, number, number]; flux: number; rank: number }

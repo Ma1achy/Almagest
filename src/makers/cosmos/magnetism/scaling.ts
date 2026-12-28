@@ -1,7 +1,8 @@
+import { protonKg, solarLuminosityW, solarMassKg, solarRadiusM } from '../../../core/physics/constants';
 // source: cloud/planet-aurora field.py and wind.py, scaling laws
 import { bellDraw } from '../../../core/random/chain';
 
-const MU0 = 4e-7 * Math.PI, PROTON_KG = 1.6726e-27, SUN_W = 3.828e26, SUN_KG = 1.989e30, SUN_M = 6.957e8;
+const MU0 = 4e-7 * Math.PI, PROTON_KG = protonKg, SUN_W = solarLuminosityW, SUN_KG = solarMassKg, SUN_M = solarRadiusM;
 
 // source: Christensen, Holzwarth & Reiners 2009 Nature 457, 167, the field a convective core holds, with field.py's share of 3.5 between core and dipole
 export const coreFieldT = (densityKgM3: number, fluxWm2: number): number => Math.sqrt(2 * MU0 * 0.63 * Math.cbrt(densityKgM3) * fluxWm2 ** (2 / 3)) / 3.5;

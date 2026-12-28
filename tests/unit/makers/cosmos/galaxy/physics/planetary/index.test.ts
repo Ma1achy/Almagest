@@ -116,7 +116,7 @@ describe('a galaxy of them', () => {
   beforeAll(() => {
     ctx = generateProceduralSplats(findScenario('milky_way')!.params).structureCtx;
     p = planetaryNebulae(ctx);
-  }, 120000);
+  });
 
   it('has the Milky Way\'s 24,000 +- 4000', () => {
     expect(p.count / stellarBudget(ctx.params).stellarMass / 4.1e-7).toBeCloseTo(1, 2);

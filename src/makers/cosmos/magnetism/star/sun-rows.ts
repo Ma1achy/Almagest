@@ -1,3 +1,4 @@
+import { smoothstep01 as smooth } from '../../../../core/math/smooth';
 // source: cloud/stars-look-3 star.py, look.py
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { groupOf, mirrored, rand, starPairs, type Draw, type Pair, type StarBelts } from './sun-groups';
@@ -28,10 +29,6 @@ const T_SUN = 5772;
 const R_SUN = 6.957e10;
 const G_SUN = 27420.840343944048;
 const clamp = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b);
-const smooth = (a: number, b: number, x: number) => {
-  const t = clamp((x - a) / (b - a), 0, 1);
-  return t * t * (3 - 2 * t);
-};
 
 /** Days a layer of gas takes to turn over (Reiners et al. 2022, as the study has it). */
 export const turnover = (lum: number, logg: number) => logg < 3.5 ? 60 : 12.3 / Math.sqrt(lum);

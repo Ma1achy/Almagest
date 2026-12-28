@@ -1,4 +1,4 @@
-use crate::{kit::Beast, m::*};
+use crate::{kit::Beast, vector::*};
 #[derive(Clone, Copy)]
 pub struct Hold {
     pub at: V,

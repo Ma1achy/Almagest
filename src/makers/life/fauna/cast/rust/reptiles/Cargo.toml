@@ -3,5 +3,6 @@ name = "reptiles"
 version = "0.1.0"
 edition = "2021"
 [dependencies]
+almagest-math = { path = "../../../../../../core" }
 body = { path = "../body" }
 rosse-motion = { path = "../../../motion/rust", default-features = false }

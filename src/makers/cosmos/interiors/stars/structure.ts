@@ -1,9 +1,10 @@
+import { luminosityW } from '../../../../core/physics/light/stellar';
 import { enrich, inventory, totalMass, type Inventory } from '../../../../universe/elements';
 import { solar } from '../../../../universe/time/solar';
 import { dwarf, life } from '../../../../universe/systems/bodies';
 import { gravityM3KgS2 as G } from '../../../../core/physics/orbits/period';
-import { STEFAN, SUN_K, SUN_KG, SUN_M } from '../../../../universe/systems/record';
-import { integrateHydrostaticGrid, shellMetricsOf } from '../hydrostatic';
+import { SUN_K, SUN_KG, SUN_M } from '../../../../universe/systems/record';
+import { integrateHydrostaticGrid, shellMetricsOf } from '../../../../core/physics/dynamics/hydrostatic';
 import type { BodyClass, InsideBodyInput } from '../records';
 
 function birthStarInventory(input: InsideBodyInput): Inventory {
@@ -27,7 +28,7 @@ export function stellarStructure(input: InsideBodyInput) {
     : input.surfaceWarmthK > 800
       ? input.surfaceWarmthK
       : msFit.temperature;
-  const lumW = 4 * Math.PI * meanRadiusM * meanRadiusM * STEFAN * (teffK ** 4);
+  const lumW = luminosityW(meanRadiusM, teffK);
   const surfaceG = (G * input.massKg) / (meanRadiusM * meanRadiusM);
   // source: Gray 2005 Observation and Analysis of Stellar Photospheres ch. 9 photospheric pressure P ~ (2/3) g / kappa_R (~1e4 Pa on Sun)
   const photospherePa = Math.max(1, 1.05e4 * (surfaceG / 274) * ((SUN_K / Math.max(1500, teffK)) ** 0.65));

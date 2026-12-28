@@ -1,3 +1,4 @@
+import { parsecM, solarRadiusM } from '../../core/physics/constants';
 import { DISCS, type DiscState } from '../../universe/systems/stars/hole';
 import { YOUNG_DISCS } from '../../universe/systems/stars/young';
 import type { SavedSystem } from '../../session/star-systems/system';
@@ -123,7 +124,7 @@ export const SUN_PLACES: Place[] = [
 ];
 export const GASSY_PLACES: Place[] = [
   gassy('o-star', 'Star', [-4, -17, 13], 32), gassy('wolf-rayet', 'Star', [-3, -46, 6], 36), gassy('fast-star', 'Star', [-1.6, -9, 3.1], 38), gassy('be-star', 'Star', [-2, -20, 5.5], 34), gassy('carbon-star', 'Star', [-20, -230, 40], 36), gassy('brown-dwarf', 'Star', [0, -7, 1.9], 22), gassy('white-dwarf-rubble', 'Star', [-14, -118, 21], 42),
-  gassy('wolf-rayet-nebula', 'Star', [-.5, -5.4, .9], 30, .5 * 3.0856775814913673e16 / (2 * 6.957e8)),
+  gassy('wolf-rayet-nebula', 'Star', [-.5, -5.4, .9], 30, .5 * parsecM / (2 * solarRadiusM)),
 ];
 export const PLACES: readonly Place[] = [
   ...LANDINGS, ...WILD_LANDINGS,

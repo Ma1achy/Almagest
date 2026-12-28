@@ -1,5 +1,5 @@
 use crate::{
-    body::{body::*, bones::*, m::*, parts::Stuff},
+    body::{body::*, bones::*, vector::*, parts::Stuff},
     coat::{key, Coat},
 };
 
@@ -79,7 +79,7 @@ pub fn covered(b: &Body, s: Skin, coat: &str, fine: f32, splits: usize, tufts: u
     };
     let (out, inn) = (ear("out"), ear("in"));
     let edge = fine / (1 << splits) as f32;
-    for mut t in b.hard(&rest, edge) {
+    for mut t in b.hard_with_eyes(&rest, edge, edge) {
         if edge > 2.0 {
             simpler(&mut t, 0.0022 * edge * b.unit);
         }
@@ -161,7 +161,7 @@ fn hair(s: &Skin, paint: &[crate::coat::Paint], seed: u64, count: usize, size: f
             .collect();
     let each = want.iter().map(|x| *x as f64).sum::<f64>() / count as f64;
     let mut o = Vec::with_capacity(count * 3 * WORDS);
-    let mut r = Rng::new(crate::stream::stream(seed, "animal.tufts", 0) as u64, 0);
+    let mut r = Rng::new(crate::seed::stream(seed, "animal.tufts", 0) as u64, 0);
     let mut owed = 0.0f64;
     let broad = (40000.0 / count as f32).sqrt().min(1.6);
     for (t, w) in s.m.t.iter().zip(&want) {

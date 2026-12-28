@@ -1,3 +1,4 @@
+import { relativeFrequencyWeight } from '../../../../core/physics/light/planck';
 import { broken } from '../../../../core/result';
 import { cineSeconds, imaxDocuments, imaxHardware, type ImaxId } from '../../../../../data/devices/imax';
 import imax from '../../../../../data/parts/imax.json';
@@ -198,7 +199,6 @@ export function sample(rows: number[][], x: number, column = 1) {
 export function layerBasis(stock: Medium, channel: number, gridUm: number[], z: number) {
   const curve = stock.logSensitivity[channel] ?? stock.logSensitivity[0]!;
   const weights = new Float64Array(gridUm.length);
-  const a = 14387769 / stock.params.kelvin;
   const cl = channel === 0 && stock.logSensitivity.length === 3 ? stock.fourthLayer : undefined;
   const inside = (c: number[][], nm: number) => nm >= c[0]![0]! && nm <= c.at(-1)![0]!;
   const from = Math.min(curve[0]![0]!, cl?.logSensitivity[0]![0]! ?? Infinity);
@@ -214,7 +214,7 @@ export function layerBasis(stock: Medium, channel: number, gridUm: number[], z: 
     const w = response * (stock.transmission?.length ? sample(stock.transmission,nm) : 1);
     weights[j-1]! += (1-t)*w;
     weights[j]! += t*w;
-    const reference = (555/nm)**3 * Math.expm1(a/555)/Math.expm1(a/nm);
+    const reference = relativeFrequencyWeight(nm / 1000, stock.params.kelvin);
     norm += response * reference;
     sky += w * reference;
     moment += rest*w;

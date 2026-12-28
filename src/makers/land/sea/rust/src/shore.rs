@@ -147,9 +147,9 @@ mod tests {
     }
 }
 
-#[path = "seabed.rs"]
+#[path = "waves/seabed.rs"]
 mod seabed;
-#[path = "surf.rs"]
+#[path = "waves/surf.rs"]
 mod surf;
-#[path = "swell.rs"]
+#[path = "waves/swell.rs"]
 mod swell;

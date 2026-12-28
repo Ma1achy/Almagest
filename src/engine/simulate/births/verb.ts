@@ -1,3 +1,4 @@
+import { solarLuminosityW } from '../../../core/physics/constants';
 import { failed, succeeded, unhandled, type Result } from '../../../core/result';
 import {
   bareHistoryEpochs,
@@ -16,7 +17,7 @@ import type { Common } from '../../../universe/common';
 import { HOME } from '../../../universe/address/home';
 import { AU, EARTH_KG, EARTH_M, SUN_KG } from '../../../universe/systems/record';
 
-const SUN_W = 3.828e26;
+const SUN_W = solarLuminosityW;
 
 export type BirthVerbFault =
   | SystemBirthFault

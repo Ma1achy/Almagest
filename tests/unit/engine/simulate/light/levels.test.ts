@@ -29,7 +29,7 @@ import {
   askLightVerb,
   buildGivesReading,
   buildTakesReading,
-} from '../../../../../src/makers/shared/emission-reflection/index';
+} from '../../../../../src/makers/shared/light/index';
 import { type Moment, steps } from '../../../../../src/universe/time/clock';
 import { openCatalogue } from '../../../../../src/universe/catalogue/index';
 import { nowIn } from '../../../../../src/universe/time/now';

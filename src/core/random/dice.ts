@@ -79,3 +79,13 @@ export class Dice {
   }
 }
 
+
+export class PcgGenerator extends Dice {
+  constructor(seed: number | readonly number[]) {
+    super(...typeof seed === 'number' ? [seed] : seed);
+  }
+  random() { return this.one(); }
+  gauss() { return this.normal(); }
+  poisson(mean: number) { return this.count(mean); }
+  integer(upperExclusive: number) { return this.below(upperExclusive); }
+}

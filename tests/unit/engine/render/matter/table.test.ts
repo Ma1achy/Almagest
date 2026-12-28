@@ -3,17 +3,17 @@ import sky from '../../simulate/light/sky.json';
 import { describe, expect, it } from 'vitest';
 import { LOOK, flat } from './twin';
 import { run } from './probe';
-import type { Bands } from '../../../../../src/core/physics/light/bands';
+import type { Bands } from '../../../../../src/core/physics/light/emission/bands';
 import { radiance } from '../../../../../src/core/physics/light/planck';
 import { matterAt } from '../../../../../src/engine/render/matter/compose';
 // source: matterSun and matterOver at 1fd772e27 with the seeded inputs in these tests.
 import mixes from './over.json';
 import { mixMatter } from './over';
 import { integrateSun, sunlight } from '../light/sun';
-import { matterSkin, thinLayer } from '../../../../../src/engine/render/matter/light/index';
+import { matterSkin, matterSkins, thinLayers } from './skin';
 import { readMaterial } from './read';
 import { packMaterial } from '../../../../../src/engine/render/matter/row';
-import { SUBSTANCES } from '../../../../../src/makers/shared/stuffs/substances';
+import { SUBSTANCES } from '../../../../../src/core/physics/matter/substances/index';
 import { MatterTable, PLANCK, substanceFloats } from '../../../../../src/engine/render/matter/table';
 import { NONE, NO_CAUSE, materialRow, type Matter, type MaterialRow, type Substance, type Vector3 } from '../../../../../src/core/physics/matter/types';
 
@@ -125,11 +125,14 @@ describe('the shader', () => {
       let b = matter_sky(s, vec3f(1.0, 2.0, 3.0), h.xyz) + matter_sky_behind(s, vec3f(3.0, 1.0, 2.0), h.xyz);
       for (var k = 0u; k < 3u; k++) { out[o + k] = a[k]; out[o + 3u + k] = b[k]; out[o + 6u + k] = s.warm[k]; }`);
     let worst = 0;
-    rows.forEach((row, i) => {
+    const matters = rows.map((row, i) => {
       const g = given.subarray(8 * i, 8 * i + 8), m = matterAt(readMaterial(packMaterial(table.materials[row]!)), [0, 0, 0], n, .01, NO_CAUSE);
       m.wet = g[7]!;
       m.shade = .9;
-      const s = matterSkin(m, VISIBLE, LIST);
+      return m;
+    });
+    const skins = matterSkins(matters, VISIBLE, LIST);
+    skins.forEach((s, i) => {
       [...sky.sun[i]!, ...sky.light[i]!, ...s.warm].forEach((x, k) => { worst = Math.max(worst, Math.abs(out[9 * i + k]! - x) / (Math.abs(x) + 1e-2)); });
     });
     expect(worst).toBeLessThan(4e-4);
@@ -198,39 +201,53 @@ describe('a family', () => {
 
 describe('light', () => {
   it('is never more than came, from any side', () => {
-    for (let i = 0; i < 40; i++) {
+    const items = Array.from({ length: 40 }, () => {
       const m = matterAt(readMaterial(packMaterial(someRow())), [0, 0, 0], [0, 0, 1], .01, NO_CAUSE), eye = way(true); m.wet = random();
-      const s = { ...matterSkin(m, VISIBLE, LIST) }; s.rough = Math.max(s.rough, .15);
+      return { m, eye };
+    });
+    const skins = matterSkins(items.map(x => x.m), VISIBLE, LIST);
+    items.forEach(({ eye }, i) => {
+      const s = { ...skins[i]! }; s.rough = Math.max(s.rough, .15);
       const sum = integrateSun(s, eye, 160, false);
       for (const x of sum) expect(x).toBeLessThan(1.01);
-    }
+    });
   });
   it('a thin thing: what comes back, goes through and stays is what came', () => {
     const s = (loss: number, scatter: number) => ({ sent: [.5, .5, .5] as [number, number, number], metal: 0, loss: [loss, loss, loss] as [number, number, number], scatter });
     // source: Bouguer attenuation and Stokes layer composition
-    for (const S of [100, 3000, 1e5]) { const l = thinLayer(s(0, S), 2e-4);
+    const pairs = [
+      ...[100, 3000, 1e5].map(S => [s(0, S), 2e-4] as const),
+      ...[10, 1000, 2e4].map(K => [s(K, 0), 2e-4] as const),
+      ...Array.from({ length: 200 }, () => { const q = s(10 ** between(1, 5), 10 ** between(2, 5)), t = 10 ** between(-5, -3); return [[q, t], [q, 2 * t]] as const; }).flat(),
+      [s(0, 0), 1e-6] as const,
+    ];
+    const results = thinLayers(pairs);
+    [100, 3000, 1e5].forEach((S, i) => { const l = results[i]!;
     expect(l.back[0] + l.through[0]).toBeCloseTo(1, 2);
-    expect(l.through[0]).toBeCloseTo(1 / (1 + S * 2e-4), 2); }
-    for (const K of [10, 1000, 2e4]) { const l = thinLayer(s(K, 0), 2e-4);
+    expect(l.through[0]).toBeCloseTo(1 / (1 + S * 2e-4), 2); });
+    [10, 1000, 2e4].forEach((K, i) => { const l = results[3 + i]!;
     expect(l.through[0]).toBeCloseTo(Math.exp(-K * 2e-4), 2);
-    expect(l.back[0]).toBeLessThan(.001); }
+    expect(l.back[0]).toBeLessThan(.001); });
     for (let i = 0; i < 200; i++) {
-      const q = s(10 ** between(1, 5), 10 ** between(2, 5)), t = 10 ** between(-5, -3), one = thinLayer(q, t), two = thinLayer(q, 2 * t), [r, h] = [one.back[0], one.through[0]];
+      const one = results[6 + 2 * i]!, two = results[7 + 2 * i]!, [r, h] = [one.back[0], one.through[0]];
       expect(r + h).toBeLessThanOrEqual(1);
       expect(two.through[0]).toBeCloseTo(h * h / (1 - r * r), 3);
       expect(two.back[0]).toBeCloseTo(r + h * h * r / (1 - r * r), 3);
     }
-    expect(thinLayer(s(0, 0), 1e-6)).toEqual({ back: [.5, .5, .5], through: [0, 0, 0] });
+    expect(results.at(-1)!).toEqual({ back: [.5, .5, .5], through: [0, 0, 0] });
   });
   it('through a thin thing is never more than came, both sides together', () => {
-    for (let i = 0; i < 25; i++) {
-      const m = matterAt(readMaterial(packMaterial({ ...someRow(), thickM: 10 ** between(-6, -3) })), [0, 0, 0], [0, 0, 1], .01, NO_CAUSE),
-        eye = way(true),
-        s = { ...matterSkin(m, VISIBLE, LIST) };
+    const items = Array.from({ length: 25 }, () => ({
+      m: matterAt(readMaterial(packMaterial({ ...someRow(), thickM: 10 ** between(-6, -3) })), [0, 0, 0], [0, 0, 1], .01, NO_CAUSE),
+      eye: way(true),
+    }));
+    const skins = matterSkins(items.map(x => x.m), VISIBLE, LIST);
+    items.forEach(({ eye }, i) => {
+      const s = { ...skins[i]! };
       s.rough = Math.max(s.rough, .15);
       const sum = integrateSun(s, eye, 100, true);
       for (const x of sum) expect(x).toBeLessThan(1.01);
-    }
+    });
   });
   it('a green leaf against the sun is bright green, and the same matter thick lets none through', () => {
     const leaf = SUBSTANCES.findIndex(x => x.id === 'oak leaf'),

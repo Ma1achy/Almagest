@@ -12,4 +12,4 @@ it.each(Object.entries(old))('has the bodies of the old %s in their places', (na
     const mean = (a: ArrayLike<number>, by = 1) => [0, 1, 2].map(k => { let v = 0; for (let i = 0; i < M.nv; i++) v += a[3 * i + k]!; return by * v / M.nv; }), end = (f: (a: number, b: number) => number) => [0, 1, 2].map(k => { let v = M.p.a[k]!; for (let i = 1; i < M.nv; i++) v = f(v, M.p.a[3 * i + k]!); return v; });
     [...mean(M.p.a), ...mean(M.q.a), ...mean(M.c.a, 128), ...end(Math.min), ...end(Math.max)].forEach((v, k) => expect(Math.abs(v - w[k + 2]!), `shape ${part}, number ${k}`).toBeLessThan(k >= 6 && k < 9 ? 2e-3 : 3e-5));
   }
-}, 300_000);
+});

@@ -1,4 +1,4 @@
-import { MEASURED as PRESETS } from '../../measured';
+import { MEASURED as PRESETS } from '../../../../../helpers/presets';
 import { BAR_Q, barShape } from '../../../../../../../src/makers/cosmos/galaxy/physics/stellar/bar';
 import { ClusterFrame } from '../../../../../../../src/engine/render/points/stellar/cluster-frame.gpu';
 import { defaultCamera } from '../../../../../../../src/engine/render/camera/flight/state';

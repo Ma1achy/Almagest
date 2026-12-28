@@ -1,4 +1,4 @@
-use crate::{body::*, bones::*, flesh::*, m::*, mesh::*, record::*};
+use crate::{body::*, bones::*, flesh::*, vector::*, mesh::*, record::*};
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Stuff {
     Eye,
@@ -43,8 +43,9 @@ fn grid(nu: usize, nv: usize, wrap: bool, base: u32, t: &mut Vec<[u32; 3]>, flip
         }
     }
 }
-pub fn eyeball(e: &Eye, a: &EyeAt) -> Thing {
-    let (nu, nv) = (72, 48);
+pub fn eyeball(e: &Eye, a: &EyeAt, fine: f32) -> Thing {
+    let k = |n: f32, least: f32| (n / fine.max(1.0)).max(least) as usize;
+    let (nu, nv) = (k(72.0, 10.0), k(48.0, 6.0));
     let rc = 0.70 * e.r.max(1e-6);
     let mut m = Mesh::default();
     let mut uv = vec![];
@@ -136,10 +137,10 @@ impl Extra {
         }
     }
 }
-include!("ear.rs");
-include!("hoof.rs");
-include!("horn.rs");
-include!("antler.rs");
+include!("features/ear.rs");
+include!("features/hoof.rs");
+include!("features/horn.rs");
+include!("features/antler.rs");
 #[cfg(test)]
 mod plate_tests {
     use crate::{body::Who, *};
@@ -148,7 +149,7 @@ mod plate_tests {
         let text = "body x cell=.02\nbone root - from=0,0,1 len=1 dir=0\nbone tail root len=1 dir=0\nloft a k=.02\n  root .1 .1 .1 .1\n  tail .9 .1 .1 .1\nplate p tail .5 .1 0 len=.4 wide=.2 t=.02 wave=0\nskin * thick=.01\n";
         let b = Body::grow(text, &|_| String::new(), Who::default());
         let t = &b.hard(&b.bones.rest(), 1.0)[0];
-        let (mut lo, mut hi) = (m::V::all(9.0), m::V::all(-9.0));
+        let (mut lo, mut hi) = (vector::V::all(9.0), vector::V::all(-9.0));
         for p in &t.m.p {
             lo = lo.min(*p);
             hi = hi.max(*p);

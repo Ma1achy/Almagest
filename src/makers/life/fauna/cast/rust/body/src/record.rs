@@ -1,4 +1,4 @@
-use crate::{body::Who, m::Rng};
+use crate::{body::Who, vector::Rng};
 use std::collections::BTreeMap;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Line {
@@ -150,6 +150,9 @@ fn grow(l: &mut Line, k: f32) {
         }
     }
 }
+#[path = "proportions.rs"]
+mod proportions;
+
 pub fn fit(lines: &[Line], who: &Who) -> Vec<Line> {
     let mut out: Vec<Line> = lines.iter().filter(|l| l.kind != "mod" && l.kind != "vary").cloned().collect();
     let vars = who.vars();
@@ -198,6 +201,10 @@ pub fn fit(lines: &[Line], who: &Who) -> Vec<Line> {
             }
             let add = val.starts_with('+') || val.starts_with('-');
             let v: f32 = val.trim_start_matches("+").parse().expect("modifiers give numeric factors or offsets");
+            if field == "part" {
+                proportions::swell(&mut out, &m.words[0], 1.0 + x * (v - 1.0));
+                continue;
+            }
             hit(&mut out, &m.words[0], field, &|_| if add { v * x } else { (1.0 + x * (v - 1.0)).max(0.05) }, add);
         } else {
             let (glob, field, sd): (&str, &str, f32) =

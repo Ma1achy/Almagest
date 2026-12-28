@@ -1,3 +1,4 @@
+import { fresnel as mirror } from '../../../../core/physics/light/fresnel.twin';
 /**
  * Light in the water of a living planet: what the water is made of, how it takes and turns light by wavelength, and the light that has been turned more than once, solved as
  * level layers. From planet-ocean/src/dive (light.rs, field.rs; cloud/alien-seas-2 289eefed4), its numbers untouched. Metres and um.
@@ -50,12 +51,7 @@ export const KEPT = between(CUT, 2) - between(CUT, 1) * 2 * Math.PI * (1 - Math.
 /** Per steradian by the cosine of the turn: grains without that peak (their whole is 1 - KEPT), and molecules (Morel 1974). */
 export const byGrains = (c: number): number => between(Math.max(CUT, Math.acos(Math.min(1, Math.max(-1, c))) * 180 / Math.PI), 1), byMolecules = (c: number): number => 0.06225 * (1 + 0.835 * c * c);
 
-export function mirror(cos: number, n: number): number {
-  const c = Math.min(1, Math.max(0, cos)), g2 = n * n - 1 + c * c;
-  if (g2 <= 0) return 1;
-  const g = Math.sqrt(g2), a = (g - c) / (g + c), b = (c * (g + c) - 1) / (c * (g - c) + 1);
-  return 0.5 * a * a * (1 + b * b);
-}
+export { mirror };
 
 // source: ESTIMATE, within Jerlov water types
 export function waterOf(p: Planet): Water {

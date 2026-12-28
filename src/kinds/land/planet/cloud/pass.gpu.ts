@@ -3,7 +3,7 @@ import { Planet as CloudPasses } from '../layer.gpu';
 import { type Camera } from '../settings';
 import { skipMaps, type PageData } from '../data';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
-import { unit } from '../../../../makers/land/terrain-processes/noise';
+import { unit } from '../../../../makers/land/terrain/noise';
 import type { SunWay } from '../living/air/fog';
 import type { Globe } from '../../../../makers/land/planet-sites/living/globe';
 import type { LifeAsk } from '../requests';

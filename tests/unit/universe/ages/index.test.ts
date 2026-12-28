@@ -152,7 +152,7 @@ describe('systems', () => {
       }
     }
     expect(out).toBe(5); expect(ends.has('moon torn apart')).toBe(true);
-  }, 60000);
+  });
   it('say what is not known instead of guessing', () => {
     const dead = lifeOfSystem({ seed: 23, mass: .6, age: 5, metals: 0, dead: 2 });
     expect(dead.at(momentFromDeltaGyr(-4.9))).toMatchObject({ ok: false, error: { kind: 'not-in-yet' } });

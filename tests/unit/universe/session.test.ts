@@ -177,7 +177,7 @@ describe('the scene among the galaxies of the catalogue', () => {
     c.fovYDeg = 30; await until(u, () => cones().length > n, 50); expect(cones().at(-1)!.cut.magnitude).toBeGreaterThanOrEqual(goal);
     c.fovYDeg = 100; u.tick(0.05); await until(u, () => u.shownTo === u.goal); expect(on()).toEqual(before); expect(u.trouble).toBe('');
     u.close();
-  }, 20000);
+  });
   it('takes in the shipped sky, and asks only for what goes deeper', async () => {
     const h = host(), asked: Call[] = [], quiet = () => { const p = fake(asked), post = p.postMessage.bind(p); return Object.assign(p, { postMessage(m: unknown) { if ((m as Call).method === 'stream') asked.push(m as Call); else post(m); } }); };
     const u = new Universe(h, quiet, 1), from = record(HOME).place; h.camera.fovYDeg = 100;
@@ -216,7 +216,7 @@ describe('the scene among the galaxies of the catalogue', () => {
     expect(asked.some(call => call.method === 'record')).toBe(false);
     invalid.close();
     u.close();
-  }, 60000);
+  });
   it('finds its tiles again at the next visit, on the one shelf and under the name of the build', async () => {
     const all = new Map<string, object>(), room: Room = { get: async n => all.get(n), put: async (n, made) => { all.set(n.name, made); }, touch: async () => {}, drop: async () => {}, notes: async () => [] };
     const visit = async (build: string) => {

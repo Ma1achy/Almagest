@@ -1,4 +1,4 @@
-import { clamp, smooth } from '../../terrain-processes/noise';
+import { clamp, smooth } from '../../terrain/noise';
 import type { LiquidRecord } from '../liquids';
 
 export interface GasOverLiquid {
@@ -39,7 +39,7 @@ export interface WaveShape {
   readonly onsetGrowth: number;
 }
 
-// source: Charnock 1955 roughness + smooth-flow viscous sublayer with hurricane drag saturation, src/makers/land/sea/rust/src/spectrum.rs friction
+// source: Charnock 1955 roughness + smooth-flow viscous sublayer with hurricane drag saturation, src/makers/land/sea/rust/src/waves/spectrum.rs friction
 export function frictionVelocityMS(wind10mMS: number, gravityMS2: number, gasKinematicViscosityM2S: number): number {
   const u = clamp(wind10mMS, 0.05, 200);
   const g = Math.max(gravityMS2, 0.05);
@@ -52,7 +52,7 @@ export function frictionVelocityMS(wind10mMS: number, gravityMS2: number, gasKin
   return Math.min(uStar, hurricaneCap);
 }
 
-// source: capillary-gravity finite-depth linear dispersion omega^2 = (g k + sigma/rho k^3) tanh(k d), src/makers/land/sea/rust/src/spectrum.rs omega
+// source: capillary-gravity finite-depth linear dispersion omega^2 = (g k + sigma/rho k^3) tanh(k d), src/makers/land/sea/rust/src/waves/spectrum.rs omega
 export function dispersionOmegaRadS(state: Pick<WaveState, 'gravityMS2' | 'liquid' | 'depthM'>, wavenumberPerM: number): number {
   const k = Math.max(wavenumberPerM, 1e-9);
   const kd = Math.min(k * Math.max(state.depthM, 0.02), 20);
@@ -60,7 +60,7 @@ export function dispersionOmegaRadS(state: Pick<WaveState, 'gravityMS2' | 'liqui
   return Math.sqrt(Math.max(0, restoring * Math.tanh(kd)));
 }
 
-// source: Elfouhaily, Chapron, Katsaros and Vandemark 1997 unified directional wave spectrum + Hayes et al. 2013 planetary threshold, src/makers/land/sea/rust/src/spectrum.rs Shape::new
+// source: Elfouhaily, Chapron, Katsaros and Vandemark 1997 unified directional wave spectrum + Hayes et al. 2013 planetary threshold, src/makers/land/sea/rust/src/waves/spectrum.rs Shape::new
 export function waveShape(state: WaveState): WaveShape {
   const rhoGas = Math.max(state.gas.densityKgM3, 0);
   if (rhoGas < 1e-5 || state.depthM <= 1e-4) {
@@ -107,7 +107,7 @@ export function waveShape(state: WaveState): WaveShape {
   };
 }
 
-// source: Elfouhaily et al. 1997 curvature spectrum B(k) with Bouws et al. 1985 TMA finite-depth factor, src/makers/land/sea/rust/src/spectrum.rs Shape::b
+// source: Elfouhaily et al. 1997 curvature spectrum B(k) with Bouws et al. 1985 TMA finite-depth factor, src/makers/land/sea/rust/src/waves/spectrum.rs Shape::b
 export function curvatureSpectrumB(shape: WaveShape, wavenumberPerM: number): number {
   if (shape.onsetGrowth <= 0) return 0;
   const k = Math.max(wavenumberPerM, 1e-7);
@@ -137,7 +137,7 @@ export function curvatureSpectrumB(shape: WaveShape, wavenumberPerM: number): nu
   return (longPart + shortPart) * tmaDepthFactor * shape.onsetGrowth;
 }
 
-// source: Donelan, Hamilton and Hui 1985 sech^2(beta * theta) directional spread with Banner 1990 high-frequency tail, src/makers/land/sea/rust/src/spectrum.rs
+// source: Donelan, Hamilton and Hui 1985 sech^2(beta * theta) directional spread with Banner 1990 high-frequency tail, src/makers/land/sea/rust/src/waves/spectrum.rs
 export function spreadingBeta(shape: WaveShape, wavenumberPerM: number): number {
   const r = Math.sqrt(Math.max(wavenumberPerM, 1e-8) / shape.peakWavenumberPerM);
   if (r < 0.95) return 2.61 * Math.pow(Math.max(r, 0.56), 1.3);
@@ -185,7 +185,7 @@ export function meanSquareSlope(shape: WaveShape): number {
   return integrateSpectrumBand(shape, shape.peakWavenumberPerM / 8, shape.capillaryWavenumberPerM * 8).slopeVariance;
 }
 
-// source: Gaussian log-wavenumber and angular swell packet spectrum, src/makers/land/sea/rust/src/spectrum.rs swell_b
+// source: Gaussian log-wavenumber and angular swell packet spectrum, src/makers/land/sea/rust/src/waves/spectrum.rs swell_b
 export function swellCurvatureB(swell: SwellTrain, wavenumberPerM: number, angleFromSwellRad: number): number {
   const d = angleFromSwellRad - 2 * Math.PI * Math.round(angleFromSwellRad / (2 * Math.PI));
   const x = Math.log(Math.max(wavenumberPerM, 1e-7) * swell.wavelengthM / (2 * Math.PI)) / Math.max(swell.spectralWidth, 0.02);
@@ -195,14 +195,14 @@ export function swellCurvatureB(swell: SwellTrain, wavenumberPerM: number, angle
     * (Math.exp(-0.5 * Math.pow(d / Math.max(swell.directionalSpreadRad, 0.03), 2)) / (rootTau * swell.directionalSpreadRad));
 }
 
-// source: Monahan and O'Muircheartaigh 1980 oceanic whitecap fraction with hurricane saturation, src/makers/land/sea/rust/src/spectrum.rs whitecaps
+// source: Monahan and O'Muircheartaigh 1980 oceanic whitecap fraction with hurricane saturation, src/makers/land/sea/rust/src/waves/spectrum.rs whitecaps
 export function whitecapShare(wind10mMS: number, foamLifeRatio = 1): number {
   if (wind10mMS < 3.5 || foamLifeRatio <= 0) return 0;
   const w = 3.84e-6 * Math.pow(wind10mMS, 3.41) * smooth(3.5, 5.5, wind10mMS) * foamLifeRatio;
   return 0.16 * (1 - Math.exp(-w / 0.16));
 }
 
-// source: Holthuijsen, Powell and Pietrzak 2012 hurricane foam streaks above 18 m/s, src/makers/land/sea/rust/src/spectrum.rs streaks
+// source: Holthuijsen, Powell and Pietrzak 2012 hurricane foam streaks above 18 m/s, src/makers/land/sea/rust/src/waves/spectrum.rs streaks
 export function streakShare(wind10mMS: number, foamLifeRatio = 1): number {
   if (foamLifeRatio <= 0) return 0;
   return 0.80 * smooth(18, 58, wind10mMS) * Math.min(1.2, foamLifeRatio);

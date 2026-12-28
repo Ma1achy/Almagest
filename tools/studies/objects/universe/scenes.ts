@@ -1,4 +1,4 @@
-import { checked } from './checked';
+import { checked } from '../../../../src/app/measure/bench/proof/checked.dev';
 // Bundle with esbuild and run as: node scenes.mjs NAME OUT.json   (one scene a process; join.py puts them together)
 import { writeFileSync } from 'node:fs';
 import { addressRow, mpcOf, NOW, openCatalogue, placeOf, type Sky } from '../../../../src/universe/catalogue';

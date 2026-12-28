@@ -3,7 +3,7 @@ import { listOf } from '../../../../../makers/land/planet-sites/land/ground/reli
 import { level, levelAt } from '../../../../../makers/land/planet-sites/living/globe';
 import { wet, type Planet } from '../../../../../makers/land/planet-sites/living/record';
 
-// source: makers/land/terrain-processes/history/world.ts (derive); K
+// source: makers/land/terrain/history/world.ts (derive); K
 export const swing = (p: Planet) => 140 / (1 + (p.pressure / p.gravity / 80) ** 0.55) * Math.min(3, (p.day / 86400) ** 0.25) * (wet(p) ? 1 : 1.3);
 export function livingHeat(p: Planet, spin: number, soils: readonly Soil[]): Float32Array {
   const S = soils.length, names = listOf({ planet: p }), leaves = names.indexOf('leaves'), snow = names.indexOf('snow'), out = new Float32Array(ROWS * COLUMNS * S), dT = swing(p), later = 0.6 * Math.sign(spin || 1);

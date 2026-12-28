@@ -1,5 +1,5 @@
 use crate::{
-    g::*,
+    geometry::*,
     law::{chance, facing, land, unit, Solid},
     mesh::*,
     trace::Cam,

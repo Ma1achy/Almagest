@@ -1,13 +1,24 @@
 //! source: cloud/ocean-2 planet-ocean/src
 #![allow(clippy::all)]
-mod air;
+pub use planet_water;
+#[cfg(feature = "surface")]
+pub mod air;
+#[cfg(feature = "bindings")]
 mod coast;
-mod core;
+#[cfg(feature = "surface")]
+pub mod core;
+#[cfg(feature = "bindings")]
 pub mod door;
-mod foam;
+#[cfg(feature = "bindings")]
+#[path = "waves/foam.rs"] mod foam;
+#[cfg(feature = "bindings")]
 mod render;
+#[cfg(feature = "bindings")]
 mod shore;
-mod sky;
-mod spectrum;
-mod tiles;
-mod wind;
+#[cfg(feature = "surface")]
+pub mod sky;
+#[path = "waves/spectrum.rs"] pub mod spectrum;
+#[cfg(feature = "surface")]
+pub mod tiles;
+#[cfg(feature = "surface")]
+#[path = "waves/wind.rs"] pub mod wind;

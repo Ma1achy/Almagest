@@ -1,3 +1,4 @@
+// #import ../../shaders/srgb.wgsl
 struct Tone { size: vec2f, each_px: f32, laser: f32, legend: vec4f, low: vec4f, middle: vec4f, high: vec4f, weigh: vec3f, span: f32, ramp: array<vec4f, 6> }
 @group(0) @binding(0) var<uniform> tone: Tone;
 @group(0) @binding(1) var fine: texture_2d<f32>;
@@ -20,7 +21,7 @@ fn smooth_read(t: texture_2d<f32>, u: vec2f) -> vec3f {
   }
   return s;
 }
-fn srgb_of(x: vec3f) -> vec3f { let v = saturate(x); return select(1.055 * pow(v, vec3f(1.0 / 2.4)) - 0.055, 12.92 * v, v < vec3f(0.0031308)); }
+fn srgb_of(x: vec3f) -> vec3f { return linear_to_srgb(x); }
 fn grain(p: vec2f) -> f32 {
   var h = vec2u(p) * vec2u(1597334677u, 3812015801u);
   h = vec2u(h.x ^ h.y) * vec2u(1597334677u, 2798796415u);

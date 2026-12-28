@@ -156,7 +156,7 @@ pub fn lattice(m: &mut Mesh, g: &G, a: V, b: V, w0: f64, w1: f64, bay: f64, r: f
     }
 }
 
-include!("dish.rs");
-include!("dome.rs");
-include!("stone.rs");
-include!("horn.rs");
+include!("dishes/dish.rs");
+include!("observatories/dome.rs");
+include!("observatories/stone.rs");
+include!("dishes/horn.rs");

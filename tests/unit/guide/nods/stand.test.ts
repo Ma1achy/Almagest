@@ -27,11 +27,11 @@ it('come nearer from day to day, by the clock alone: once a day, the same after 
   expect(n(at(24 * 48 + 30))).toBe(n(at(30))); expect(n(at(-30))).toBeGreaterThan(40); expect(lineAt({ line: 'finds ranks' }, steps(1e7))).toBe('finds ranks');
 });
 const planetOf = (s: Parameters<typeof livingPlanet>[0], b: Parameters<typeof livingPlanet>[1]) => b.make === 'sea' ? livingPlanet(s, b) : null;
-it.runIf(process.env.NOD_HOMES)('writes the homes', () => { const o: Record<string, unknown> = {}; for (const id of LONE) o[id] = walk(id, planetOf); writeFileSync(new URL('../../../../src/engine/simulate/nods/homes.json', import.meta.url), `${JSON.stringify(o)}\n`); console.log('LOG', JSON.stringify(o)); }, 600_000);
+it.runIf(process.env.NOD_HOMES)('writes the homes', () => { const o: Record<string, unknown> = {}; for (const id of LONE) o[id] = walk(id, planetOf); writeFileSync(new URL('../../../../src/engine/simulate/nods/homes.json', import.meta.url), `${JSON.stringify(o)}\n`); console.log('LOG', JSON.stringify(o)); });
 it('have one home each, by the walk of the rule, on a world that fits or on a way round its sun', () => {
   for (const id of LONE) {
     const h = (homes as Record<string, { seed: number; body?: string }>)[id]!; expect(h, id).toEqual(walk(id, planetOf)); const s = numbered(h.seed), far = lonely(s, 'near', outward(s));
     if (h.body) { const b = s.bodies.find(x => x.id === h.body)!; expect(nodOn(s, b, planetOf(s, b))?.id).toBe(id); expect(far).toEqual([]); } else { expect(far).toHaveLength(1); expect(far[0]!.way!.a).toBeGreaterThan(1e10); expect(far[0]!.line).toContain(id); }
   }
   expect(lonely(numbered(1), 'near', outward(numbered(1)))).toEqual([]);
-}, 600_000);
+});

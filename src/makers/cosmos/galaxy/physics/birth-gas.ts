@@ -1,9 +1,8 @@
+import { ISM_OFFSET, SOLAR_OH } from '../../../../core/physics/light/spectrum/abundances';
 import { returnsAt } from '../../../../universe/census/returns';
-import { SOLAR_OH } from '../../../../universe/census/galaxy';
 import { atoms, atomicMassU, atomsPerH, fromMetalsPerH, inventory } from '../../../../universe/elements';
 import { solarPerH } from '../../../../universe/time/solar';
 import { ALL_ELEMENTS, elementIndex, mixture } from './elements';
-import { ISM_OFFSET } from './abundances';
 import { oh12 } from './gas/light/metallicity';
 import type { GasProfiles } from './gas/profiles';
 

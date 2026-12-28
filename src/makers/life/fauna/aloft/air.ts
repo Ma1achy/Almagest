@@ -1,3 +1,6 @@
+import { buoyantRadiusM } from '../../../../core/physics/dynamics/buoyancy';
+import { gasScaleM } from '../../../../core/physics/matter/gas-scale';
+import { boltzmannJK, gasConstantJMolK, stefanWm2K4 } from '../../../../core/physics/constants';
 type MetresPerS2 = number;
 type WattsPerM2 = number;
 type Kelvin = number;
@@ -15,7 +18,7 @@ type KilogramsPerM3 = number;
 type GramsPerM2 = number;
 type Bar = number;
 type Days = number;
-export const R = 8.314462, SIGMA = 5.670374e-8, KB = 1.380649e-23;
+export const R = gasConstantJMolK, SIGMA = stefanWm2K4, KB = boltzmannJK;
 export interface Air {
   name: string;
   g: MetresPerS2;
@@ -44,7 +47,7 @@ export const bar = 1e5;
 export const heat = (a: Air, p: number): number => Math.max(a.T0 * (p / a.p0) ** a.nabla, 60);
 export const rho = (a: Air, p: number, mu = a.mu, T = heat(a, p)): number => (p * bar * mu * 1e-3) / (R * T);
 export const eta = (a: Air, T: number): number => a.eta * (T / 300) ** 0.7;
-export const scaleHeight = (a: Air, p: number): number => (R * heat(a, p)) / (a.mu * 1e-3 * a.g);
+export const scaleHeight = (a: Air, p: number): number => gasScaleM({ temperatureK: heat(a, p), molarKg: a.mu * 1e-3 }, a.g);
 export const light = (a: Air, pBar: Bar): WattsPerM2 => {
   const t = Math.max(0, a.depth + a.more * Math.log(pBar));
   return a.flux / (1 + 0.75 * 0.18 * t) * Math.exp(-0.02 * t);
@@ -53,7 +56,7 @@ export const light = (a: Air, pBar: Bar): WattsPerM2 => {
 export const lift = (a: Air, pBar: Bar, molarMass = a.mu, dTK: Kelvin = 0): KilogramsPerM3 =>
   rho(a, pBar) - rho(a, pBar, molarMass, heat(a, pBar) + dTK);
 export const floatRadius = (skinKgM2: KilogramsPerM2, upKgM3: KilogramsPerM3, loadRatio = 1): Metres =>
-  upKgM3 > 0 ? (3 * skinKgM2 * (1 + loadRatio)) / upKgM3 : Infinity;
+  buoyantRadiusM(skinKgM2, upKgM3, loadRatio);
 export function warming(a: Air, pBar: Bar, absorb = 0.9): Kelvin {
   const T = heat(a, pBar), q = light(a, pBar) * absorb / 4, r = rho(a, pBar);
   const nu = eta(a, T) / r, k = a.k * (T / 300) ** 0.7, al = k / (r * a.cp * R / (a.mu * 1e-3));

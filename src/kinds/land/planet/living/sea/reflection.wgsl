@@ -1,3 +1,4 @@
+// #import ../../../../../core/math/integration/erf.wgsl
 // source: cloud/ocean-2 render.rs (water)
 const DOME_SIDE = 256.0;
 fn dome_texel(x: i32, y: i32, level: i32) -> vec4f {
@@ -14,7 +15,7 @@ fn dome_at(d: vec3f, wide: f32) -> vec4f {
 }
 fn slope_shade(c: f32, s2: f32) -> f32 {
   let v = c / sqrt(2.0 * s2 * max(1.0 - c * c, 1e-9)); if (v > 2.5) { return 0.0; } if (v < 0.02) { return 14.1; }
-  let t = 1.0 / (1.0 + 0.3275911 * v); let x = exp(-v * v); let er = ((((1.0614054 * t - 1.453152) * t + 1.4214138) * t - 0.28449674) * t + 0.2548296) * t * x; return 0.5 * (x / (v * 1.7724539) - er);
+  let x = exp(-v * v); let er = erfc(v); return 0.5 * (x / (v * 1.7724539) - er);
 }
 fn old_mirror(up: vec3f, n: vec3f, d: vec3f, spread: vec3f, ior: f32, star: vec3f, sun: vec3f, whole: vec3f, disc: f32) -> vec4f {
   let v = -d; let vz = max(dot(v, up), 1e-4); let e = normalize(d - up * dot(d, up) + 1e-6 * living.east.xyz); let l = cross(up, e); let nz = max(dot(n, up), 0.05); let s1 = -dot(n, e) / nz; let s2 = -dot(n, l) / nz;
@@ -22,7 +23,7 @@ fn old_mirror(up: vec3f, n: vec3f, d: vec3f, spread: vec3f, ior: f32, star: vec3
   let sd = sqrt(v1); let hv = -sqrt(max(1.0 - vz * vz, 0.0)); let wide = 2.0 * sqrt(v2) * (vz + 0.12); let one = sd < 0.004; var r = vec3f(0.0); var fr = 0.0; var sw = 0.0;
   for (var q = 0; q < 3; q++) {
     if (one && q != 1) { continue; } let m1 = s1 + 1.732 * f32(q - 1) * sd; let wq = select(select(1.0 / 6.0, 2.0 / 3.0, q == 1), 1.0, one); let il = 1.0 / sqrt(1.0 + m1 * m1 + s2 * s2); let ch = (vz - hv * m1) * il; if (ch <= 0.001) { continue; }
-    let f = fresnel_(ch, ior); var b = 2.0 * ch * il * (up - m1 * e - s2 * l) - v; let bz = dot(b, up); let wt = wq * ch / il;
+    let f = fresnel(ch, ior); var b = 2.0 * ch * il * (up - m1 * e - s2 * l) - v; let bz = dot(b, up); let wt = wq * ch / il;
     var dim = 1.0; if (bz < 0.03) { dim = 1.0 - 0.62 * (1.0 - smoothstep(-0.30, 0.03, bz)); b += up * (abs(bz - 0.03) * 1.3 + 0.03 - bz); }
     r += dome_at(normalize(b), wide + select(0.9 * sd, 0.0, one)).rgb * whole * wt * f * dim; fr += wt * f; sw += wt;
   }
@@ -34,7 +35,7 @@ fn old_mirror(up: vec3f, n: vec3f, d: vec3f, spread: vec3f, ior: f32, star: vec3
       let cross_ = v2 + w; let both = along + cross_; let dt = max(along * cross_ - v12 * v12, 1e-12); let q = (cross_ * z1 * z1 - 2.0 * v12 * z1 * z2 + along * z2 * z2) / (2.0 * dt);
       if (q < 14.0) {
         let hl = length(hh); let c2 = max((hz / hl) * (hz / hl), 0.12); let mv = max(vz - hv * s1, 0.03);
-        r += sun * fresnel_(dot(hh, v) / hl, ior) * exp(-q) / (2.0 * PI_L * sqrt(dt)) / (4.0 * mv * c2 * c2) / (1.0 + slope_shade(clamp(sz, 0.0, 1.0), both) + slope_shade(clamp(vz, 0.0, 1.0), both));
+        r += sun * fresnel(dot(hh, v) / hl, ior) * exp(-q) / (2.0 * PI_L * sqrt(dt)) / (4.0 * mv * c2 * c2) / (1.0 + slope_shade(clamp(sz, 0.0, 1.0), both) + slope_shade(clamp(vz, 0.0, 1.0), both));
       }
     }
   }

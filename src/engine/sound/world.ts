@@ -1,3 +1,4 @@
+import { gasScaleM } from '../../core/physics/matter/gas-scale';
 import { NO_WIDTH, SKIN, TOO_LONG, UNMADE, type Space } from '../simulate/solid/space';
 import { waterMet } from '../simulate/solid/water';
 import { gap, out, type Shape } from '../simulate/solid/geometry/shapes';
@@ -5,7 +6,6 @@ import { along, dot, into, len, mul, outOf, sub, type Vector3 } from '../simulat
 import type { Frame } from '../../core/physics/frames/coordinates';
 import type { MaterialRow, Stuff } from '../../core/physics/matter/types';
 import { AS_IT_LIES, solidFrom, type GroundState } from '../simulate/matter/surface/solid';
-import { R } from './medium/dense-co2';
 import type { Metres, UnitVec3 as Vec3 } from './room/faces';
 import { gasMedium, waterMedium, type GasPlace, type LayeredMedium, type WaterPlace } from './medium';
 import { faceOf, surfaceOf, type Surface } from './room/surface';
@@ -243,7 +243,7 @@ export function worldFromSpace(space: Space, frame: Frame, options: SpaceSoundOp
       let pressurePa = air.pressurePa;
       if (options.gravityMps2 && options.gravityMps2 > 0 && Math.abs(alt) > 1) {
         // source: Hydrostatic isothermal barometric scale height H = R T / (M g).
-        const scaleHeightM = (R * air.temperatureK) / (air.molarKg * options.gravityMps2);
+        const scaleHeightM = gasScaleM(air, options.gravityMps2);
         pressurePa = air.pressurePa * Math.exp(-alt / scaleHeightM);
       }
       return gasMedium({ ...air, pressurePa, up });

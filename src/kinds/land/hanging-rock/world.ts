@@ -1,18 +1,18 @@
 import { noteFault } from '../../../core/workers/spawn';
 import { failed, succeeded, type Result } from '../../../core/result';
-import { hasHanging, type HangingRock } from '../../../makers/land/terrain-processes/hanging';
-import { recordedSite, siteMaker, type SiteFault, type Painting, type SiteMaker } from '../../../makers/land/terrain-processes/site';
-import { EAST, NORTH, PLACE } from '../../../makers/land/terrain-processes/landforms/scene';
+import { hasHanging, type HangingRock } from '../../../makers/land/terrain/hanging';
+import { recordedSite, siteMaker, type SiteFault, type Painting, type SiteMaker } from '../../../makers/land/terrain/site';
+import { EAST, NORTH, PLACE } from '../../../makers/land/terrain/landforms/scene';
 import { facesOf } from '../../../engine/simulate/solid/geometry/bodies';
 import { worldKind } from '../../../engine/run/things/kind';
 import type { Made } from '../../../makers/shared/records/things';
 import type { Vector3 } from '../../../core/physics/matter/types';
 import { cellMiddle, inCell } from '../../../engine/run/things/place';
 import { around } from '../../../engine/simulate/light/around';
-import { packNormal } from '../../../core/math/normal';
-import { faceOf } from '../../../core/math/cube';
+import { packNormal } from '../../../core/math/geometry/normal';
+import { faceOf } from '../../../core/math/geometry/cube';
 import { onOld, siteOf, TURN, there } from '../../../makers/land/planet-sites/site-place';
-import { PAINT_UM } from '../../../makers/shared/stuffs/paint';
+import { PAINT_UM } from '../../../core/physics/matter/substances/paint';
 
 type Metres = number;
 

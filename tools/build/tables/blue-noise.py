@@ -15,6 +15,7 @@ Every threshold of the mask is a blue-noise point set, so any 3 x 3 window
 holds well-spread values and no lattice shows.
 """
 import base64
+from decimal import Decimal
 from pathlib import Path
 
 import numpy as np
@@ -26,8 +27,12 @@ SEED = 7
 
 def kernel():
     d = np.minimum(np.arange(N), N - np.arange(N))
-    g = np.exp(-(d[:, None] ** 2 + d[None, :] ** 2) / (2 * SIGMA ** 2))
-    return g
+    divisor = 2 * Decimal(str(SIGMA)) ** 2
+    squared = d[:, None] ** 2 + d[None, :] ** 2
+    weights = [(-Decimal(i) / divisor).exp() for i in range(int(squared.max()) + 1)]
+    # source: Reserve one rounding unit per weight below the maximum signed 64-bit sum.
+    scale = (np.iinfo(np.int64).max - N * N) // sum(weights[i] for i in squared.flat)
+    return np.array([round(scale * w) for w in weights], dtype=np.int64)[squared]
 
 
 K = kernel()
@@ -38,16 +43,19 @@ def splat(e, y, x, s):
 
 
 def energy(p):
-    return np.real(np.fft.ifft2(np.fft.fft2(p) * np.fft.fft2(K)))
+    e = np.zeros_like(K)
+    for y, x in zip(*np.nonzero(p)):
+        splat(e, y, x, 1)
+    return e
 
 
 def tightest(p, e):
-    m = np.where(p, e, -np.inf)
+    m = np.where(p, e, -1)
     return np.unravel_index(np.argmax(m), p.shape)
 
 
 def largest_void(p, e):
-    m = np.where(p, np.inf, e)
+    m = np.where(p, np.iinfo(e.dtype).max, e)
     return np.unravel_index(np.argmin(m), p.shape)
 
 
@@ -58,7 +66,7 @@ def main():
     p = np.zeros((N, N), bool)
     p.flat[rng.choice(total, ones, replace=False)] = True
     # Initial binary pattern: swap the tightest cluster into the largest void.
-    e = energy(p.astype(float))
+    e = energy(p)
     while True:
         cy, cx = tightest(p, e)
         p[cy, cx] = False

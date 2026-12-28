@@ -4,8 +4,8 @@ import { soilAt } from '../../../../../../src/kinds/land/planet/land/ground/soil
 import { bedOf } from '../../../../../../src/kinds/life/microscopic/ground/bed';
 import { sandUnder } from '../../../../../../src/kinds/life/microscopic/ground/index';
 import { address, lay, OLD_BED, sandIn, sandNamed } from '../../../../../../src/kinds/life/microscopic/sand';
-import { smallFrameId } from '../../../../../../src/makers/built/made/small/thing';
-import { ladderOf, keyPage } from '../../../../../../src/makers/built/made/small/ladder';
+import { smallFrameId } from '../../../../../../src/makers/shared/small/thing';
+import { ladderOf, keyPage } from '../../../../../../src/makers/shared/small/ladder';
 import { laid } from '../../../../../../src/kinds/life/microscopic/view/pages';
 
 const MARS = { seed: 7, gravity: 3.71, oldestGyr: 3.9 }, R = 3.39e6;

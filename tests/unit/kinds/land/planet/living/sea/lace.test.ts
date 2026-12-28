@@ -1,3 +1,4 @@
+import latticeWgsl from '../../../../../../../src/core/random/lattice.wgsl?raw';
 // The interpreter loses the top bit of whole numbers: the hash is worked out here in halves of 16 bits, and held to the shader's own text by its numbers.
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
@@ -19,7 +20,8 @@ const body = text.replace(own, halves).replace(/foam_hash\((.*?)\) >> 28u/g, 'fo
 const NO_WATER = 'fn sea_row(rk: u32) -> vec3f { return vec3f(0.0); }', at = (main: string, foam: string, water = NO_WATER) => `@group(0) @binding(0) var<storage, read> page_: array<f32>; @group(0) @binding(1) var<storage, read> level_: array<f32>; @group(0) @binding(2) var<storage, read_write> out: array<f32>;\n${water}\n${body.replace('const FOAM_RATE', `${foam}\nconst FOAM_RATE`)}\n${main}`;
 
 it('has the hash of the core', () => {
-  for (const c of ['0x9E3779B1u', '0x85EBCA77u', '0xC2B2AE3Du', '0x27D4EB2Fu', '0x2C1B3C6Du', '0x297A2D39u', '(b << 13u) | (b >> 19u)', '(c << 7u) | (c >> 25u)']) expect(own).toContain(c);
+  for (const c of ['0x9E3779B1u', '0x85EBCA77u', '0xC2B2AE3Du', '0x27D4EB2Fu', '0x2C1B3C6Du', '0x297A2D39u', '(b << 13u) | (b >> 19u)', '(c << 7u) | (c >> 25u)']) expect(latticeWgsl).toContain(c);
+  expect(own).toContain('lattice_water(u32(x), u32(y), u32(z), s)');
   expect(body).not.toContain('foam_hash');
 });
 it('reads the same foam from the same pages', () => {
@@ -36,7 +38,7 @@ fn foam_level(fk: u32) -> f32 { return level_[fk]; } fn lace_cell(fz: u32, fc: v
     const off = out.reduce((m, v, i) => Math.max(m, Math.abs(v - old[i]!)), 0); seen = Math.max(seen, ...old.filter((_, i) => i % 4 === 0)); if (process.env.SHOW) console.log('FOAM', x, fp, off, Math.max(...old.filter((_, i) => i % 4 === 0))); expect(off, `${x}`).toBeLessThan(1e-3);
   }
   expect(seen).toBeGreaterThan(0.3);
-}, 300000);
+});
 function laceOf(c: ReturnType<typeof seaCore.own>) {
   c.lace(); const all = answer(c), level = all.slice(0, 891), one = all.slice(891); expect(one.length).toBe(3 * 1024 * 1024);
   const parts = [one]; for (let n = 1024; n > 4; n /= 2) { const a = parts.at(-1)!, m = n / 2, b = new Float32Array(3 * m * m); for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) for (let k = 0; k < 3; k++) b[3 * (j * m + i) + k] = 0.25 * (a[3 * (2 * j * n + 2 * i) + k]! + a[3 * (2 * j * n + 2 * i + 1) + k]! + a[3 * ((2 * j + 1) * n + 2 * i) + k]! + a[3 * ((2 * j + 1) * n + 2 * i + 1) + k]!); parts.push(b); }
@@ -53,7 +55,7 @@ it('opens it into the same lace', () => {
     new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', [M, 1, 1], { 0: { 0: map, 1: level, 2: out } });
     const off = out.reduce((m, v, i) => Math.max(m, Math.abs(v - old[i]!)), 0); if (process.env.SHOW) console.log('LACE', life, fp, off); expect(off, `${life} ${fp}`).toBeLessThan(1e-3);
   }
-}, 300000);
+});
 it('sends the same light out of the water, through the crests and off the foam', () => {
   const c = seaCore.own(), { level, map, readers } = laceOf(c), N = 120, el = 0.35, az = 0.7, given = new Float32Array(14 * N); let state = 41; const rnd = () => (state = (state * 48271) % 2147483647) / 2147483647;
   for (const wind of [8, 21]) {
@@ -70,4 +72,4 @@ fn cs(ci: u32) -> f32 { return level_[ci]; }
     let worst = 0, beyond = 0; for (let i = 0; i < N; i++) { const o = 7 + 7 * i, want = old.subarray(o + 4, o + 7), green = Math.max(want[1]!, 1e-6); for (let k = 0; k < 3; k++) worst = Math.max(worst, Math.abs(out[3 * i + k]! - want[k]!) / green); beyond = Math.max(beyond, Math.abs(want[1]! - old[o + 1]!) / green); }
     if (process.env.SHOW) console.log('LIT', wind, 'hs', hs, 'off', worst, 'share not mirrored', beyond); expect(beyond).toBeGreaterThan(0.5); expect(worst, `${wind}`).toBeLessThan(0.01);
   }
-}, 300000);
+});

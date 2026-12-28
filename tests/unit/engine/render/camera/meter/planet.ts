@@ -1,5 +1,6 @@
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import bins from '../../../../../../src/engine/render/camera/meter/bins.wgsl?raw';
+import srgbWgsl from '../../../../../../src/engine/render/shaders/srgb.wgsl?raw';
 import hist from '../../../../../../src/engine/render/camera/meter/auto-exposure-hist.wgsl?raw';
 import reading from '../../../../../../src/engine/render/camera/meter/light-reading.wgsl?raw';
 import constants from '../../../../../../src/generated/shaders/constants.gen.wgsl?raw';
@@ -52,6 +53,7 @@ export function part(s: string, from: string, to: string) {
   return s.slice(i, end);
 }
 const meter = `
+${srgbWgsl}
 ${constants.match(/^const AUTO_EXPOSURE_.*$/gm)!.join('\n')}
 ${part(bins, 'struct AutoExposureUniform', '// Bins 0-63 hold')}
 @group(0) @binding(0) var<storage, read> u_ae: AutoExposureUniform;

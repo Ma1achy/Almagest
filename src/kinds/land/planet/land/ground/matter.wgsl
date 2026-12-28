@@ -8,7 +8,6 @@ struct NearGround {
 }
 @group(0) @binding(23) var<uniform> near_ground: NearGround;
 
-const GROUND_CELL = 512.0;
 const GROUND_PATCH = 1.4;
 const GROUND_GLADE = 8.0;
 const GROUND_FIELD = 32.0;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CELLS, direction, faceOf, nodeAt } from '../../../../../src/core/math/cube';
+import { CELLS, direction, faceOf, nodeAt } from '../../../../../src/core/math/geometry/cube';
 import { PC_PER_KM, positionAt, childFrame, universeFrame } from '../../../../../src/core/physics/frames/coordinates';
 import { grid } from '../../../../../src/engine/render/debug-picture/sphere';
 import { solidFrom } from '../../../../../src/engine/simulate/matter/surface/solid';

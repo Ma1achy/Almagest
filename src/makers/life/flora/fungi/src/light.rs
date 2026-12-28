@@ -1,4 +1,4 @@
-use crate::{g::*, mesh::B5};
+use crate::{geometry::*, mesh::B5};
 #[derive(Clone)]
 pub struct Sky {
     pub sun: V,
@@ -102,9 +102,9 @@ impl Sky {
         let c = d.dot(self.sun);
         let mv = mass(d.2.max(0.01));
         let t = self.tr[b] + self.ta[b];
-        let pr = 0.0596831 * (1.0 + c * c);
+        let pr = 3.0 / (16.0 * core::f32::consts::PI) * (1.0 + c * c);
         let g = 0.76f32;
-        let pm = 0.0795775 * (1.0 - g * g) / (1.0 + g * g - 2.0 * g * c).powf(1.5);
+        let pm = (1.0 - g * g) / (4.0 * core::f32::consts::PI * (1.0 + g * g - 2.0 * g * c).max(1e-4).powf(1.5));
         let x = mv - self.ms;
         let tt = t + self.to[b];
         let f =

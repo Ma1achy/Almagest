@@ -3,7 +3,7 @@ use crate::{
     geo::*,
     host, life,
     look::*,
-    m::*,
+    math::*,
     motion,
     trace::*,
     Args,
@@ -139,8 +139,8 @@ fn ribbon(g: &mut Geo, k: &host::Skins, line: &[V], wide: f32, keel: f32) {
         }
     }
 }
-include!("substrate.rs");
-include!("web.rs");
-include!("garden.rs");
+include!("surface/substrate.rs");
+include!("growth/web.rs");
+include!("garden/garden.rs");
 include!("people.rs");
-include!("moving.rs");
+include!("movement/moving.rs");

@@ -89,9 +89,9 @@ export function computedPaths(file, text, moves, named) {
     });
   }
   if (file === 'tools/build/fauna/casts.mjs') {
-    const from = 'src/makers/life/fauna/cast/rust/posed-animals';
-    const item = [...moves.keys()].find(k => k.startsWith(from + '/casts/'));
-    if (item) text = text.replaceAll("'posed-animals", "'" + basename(dirname(dirname(next(item)))));
+    const from = 'src/makers/life/fauna/cast/records/posed-animals';
+    const to = named(from);
+    if (to !== from) text = text.replaceAll("'posed-animals", "'" + basename(to));
   }
   if (file === 'tools/measure/lens/check-motion.mjs') {
     const folder = 'src/engine/render/light/lens/view';

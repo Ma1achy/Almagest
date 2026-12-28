@@ -1,3 +1,4 @@
+import { astronomicalUnitM } from '../../../core/physics/constants';
 import {
   auditSpaceBase,
   describeSpaceWorkFault,
@@ -241,7 +242,7 @@ export function runSpaceWorksVerb(
         },
         why: systemWorks.swarmShells.map(
           sh =>
-            `shell ${sh.shellIndex} at ${(sh.radiusM / 1.495978707e11).toFixed(2)} AU: ${sh.builtCollectors}/${sh.capacityCollectors} collectors (${Math.round(sh.temperatureK)} K)`,
+            `shell ${sh.shellIndex} at ${(sh.radiusM / astronomicalUnitM).toFixed(2)} AU: ${sh.builtCollectors}/${sh.capacityCollectors} collectors (${Math.round(sh.temperatureK)} K)`,
         ),
       };
     }

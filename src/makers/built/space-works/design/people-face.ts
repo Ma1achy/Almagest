@@ -2,7 +2,7 @@ import { failed, succeeded, type Result } from '../../../../core/result';
 import { moment, type Moment } from '../../../../universe/time/clock';
 import type { Inventory } from '../../../../universe/elements';
 import otherPeoplesRaw from '../../../life/alien/town-plans/records.json';
-import settlementPeoplesRaw from '../../made/settlements/records.json';
+import settlementPeoplesRaw from '../../towns/settlements/records.json';
 import type { DevelopmentPlan, DevelopmentStepId } from '../../settlements/development';
 import type { WorldPeopleRecord } from '../../settlements/people/index';
 import { evaluateCivilisationAt } from '../../settlements/people/evaluate';
@@ -114,7 +114,7 @@ interface RawPersonJson {
 }
 
 const basePeopleModules = import.meta.glob<RawPersonJson>(
-  '../../made/rust/records/{base,craft,instruments}/peoples/*.json',
+  '../../made/records/{base,craft,instruments}/peoples/*.json',
   { eager: true, import: 'default' },
 );
 

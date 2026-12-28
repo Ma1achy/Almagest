@@ -1,4 +1,4 @@
-import { CELLS } from '../../core/math/cube';
+import { CELLS } from '../../core/math/geometry/cube';
 import { sheet, type World } from '../../makers/land/planet-sites/land/ground/relief';
 
 export function edgeDifference(first:ArrayLike<number>,second:ArrayLike<number>,stride=1) {

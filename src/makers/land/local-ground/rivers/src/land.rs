@@ -1,4 +1,4 @@
-use crate::m::V;
+use crate::vector::V;
 #[derive(Clone, Copy, Debug)]
 pub struct G {
     pub z: f32,

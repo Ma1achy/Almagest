@@ -1,4 +1,4 @@
-import { faceOf } from '../../../core/math/cube';
+import { faceOf } from '../../../core/math/geometry/cube';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import type { Cell } from '../things/kind';
 

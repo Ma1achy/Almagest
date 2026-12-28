@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { childOf, draw } from '../../../../../src/core/random/chain';
-import { direction } from '../../../../../src/core/math/cube';
+import { direction } from '../../../../../src/core/math/geometry/cube';
 import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 import {
   boundsOf, explainForm, formOf, longOver, reach, waysRound,
@@ -9,7 +9,7 @@ import {
 import { pullForSmall, pullOf, slopeAgainstPull, surfaceNormal } from '../../../../../src/makers/cosmos/small-bodies/pull';
 import { shortestDay } from '../../../../../src/universe/systems/record';
 import { STUFF, stuffOf } from '../../../../../src/makers/cosmos/small-bodies/stuff';
-import { stuffById } from '../../../../../src/makers/shared/stuffs/face';
+import { stuffById } from '../../../../../src/core/physics/matter/substances/face';
 
 const G = 6.6743e-11;
 const dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];

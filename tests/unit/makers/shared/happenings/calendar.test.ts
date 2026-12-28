@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { direction, faceOf } from '../../../../../src/core/math/cube';
+import { direction, faceOf } from '../../../../../src/core/math/geometry/cube';
 import { convertVector, universeFrame, type Vec3 } from '../../../../../src/core/physics/frames/coordinates';
 import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 import { systemFrames } from '../../../../../src/engine/simulate/worlds/scene';
@@ -38,7 +38,7 @@ describe('one date however it is asked', () => {
       const met = new Set(order.flatMap(n => ids(told({ from: from + n * DAY, to: from + (n + 1n) * DAY }))));
       expect([...met].sort()).toEqual(whole);
     }
-  }, 60_000);
+  });
   it('a part of the ground asked alone has what the whole world has there', () => {
     const area = { middle: direction(4, 0.17, -0.04), radiusM: 1.8e6 }, chord = (p: Vector3) => Math.hypot(...p.map((x, k) => x - area.middle[k]!)) * plain.radiusM;
     for (const [law, years] of [[quakes(plain, everywhere(0.0003)), 1n], [LAWS.fall, 200n], [LAWS.eruption, 20n]] as const) {
@@ -55,7 +55,7 @@ describe('one date however it is asked', () => {
       expect(next.ok && next.value.id).toBe(list.find(h => h.start > t)!.id);
       expect(last.ok && last.value.id).toBe(list.filter(h => h.start < t).at(-1)!.id);
     }
-  }, 60_000);
+  });
 });
 
 describe('counts follow their laws', () => {
@@ -120,7 +120,7 @@ describe('the sky by its motion', () => {
     const gap = (t: Moment) => { const p = places(system, t), e = p.get('earth')!, v = (id: string) => p.get(id)!.map((x, k) => x - e[k]!), s = v('sun'), m = v('moon'), S = Math.hypot(...s), M = Math.hypot(...m); return Math.acos(s.reduce((q, x, k) => q + x * m[k]!, 0) / S / M) - Math.asin(SOL.radius / S) - Math.asin(1.7374e6 / M) - Math.asin(world.radius / M); };
     for (let t = 0n, was = gap(0n) < 0; t < 4n * YEAR; t += 1800n * SECOND) { const is = gap(t) < 0; if (is && !was) slow++; was = is; }
     expect(all(LAWS.eclipse, { from: 0n, to: 4n * YEAR }).length).toBe(slow);
-  }, 60_000);
+  });
   it('from one place fewer are seen, by the same names and dates', () => {
     const whole = all(LAWS.eclipse, { from: 0n, to: 20n * YEAR }), here = all(LAWS.eclipse, { from: 0n, to: 20n * YEAR, area: { middle: [0.8, 0, 0.6], radiusM: 1e5 } });
     expect(here.length).toBeGreaterThan(3); expect(here.length).toBeLessThan(whole.length);

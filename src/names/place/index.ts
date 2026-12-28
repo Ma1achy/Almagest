@@ -1,5 +1,5 @@
 import { linkBytes } from './link';
-import { finite3 } from '../../core/math/finite3';
+import { finite3 } from '../../core/math/geometry/finite3';
 import { validMoment } from '../../universe/time/clock';
 import { MOST_WHOLE, MOST_STATE, WORLD } from './description/text';
 import { cloneChange, soundChange, type ChangeRecord } from '../change/updates';

@@ -1,5 +1,5 @@
 use crate::coat::Strand;
-use ::body::{m::*, mesh::Mesh};
+use ::body::{vector::*, mesh::Mesh};
 #[derive(Clone, Copy)]
 pub struct Mat {
     pub kind: f32,

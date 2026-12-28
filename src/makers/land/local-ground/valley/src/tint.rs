@@ -1,4 +1,4 @@
-use crate::{m::*, noise::*};
+use crate::{vector::*, noise::*};
 /// What a spot of carbonate rock has been through, each 0..1.
 #[derive(Clone, Copy, Default)] pub struct Lived { pub fresh: f32, pub crack: f32,   pub run: f32,   pub rust: f32,   pub crust: f32, pub dust: f32, pub kind: u8, pub bed: u32 }
 pub fn carbonate(p: V, l: &Lived, fp: f32, s: u32) -> V {

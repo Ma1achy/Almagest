@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { grainAlbedo, grainG, grainK } from '../../../../../../src/core/physics/light/dust/grain';
 import {
   H, KB, KPC, MEC2_EV, NU_MAX, NU_MIN, PC, RYDBERG, SIGMA_T, SpectralDomainError, integrateLog, nuOfEv, nuOfUm, planck,
-} from '../../../../../../src/core/physics/light/spectrum-domain';
+} from '../../../../../../src/core/physics/light/spectrum/domain';
 import {
   ATOMIC, CMB, bethellBergin, breitWheeler, dustOptics, gasCrossSection, kleinNishina, pairOnAtom, photoionisation, photonPairOpacity,
-} from '../../../../../../src/makers/cosmos/galaxy/physics/spectrum/opacity';
+} from '../../../../../../src/core/physics/light/spectrum/opacity';
 import {
   freeFreeEmissivity, freeFreeOpacity, freeFreeSlab, gauntFF, plasmaFrequency, plasmaPropagation,
 } from '../../../../../../src/core/physics/light/gas/freefree';

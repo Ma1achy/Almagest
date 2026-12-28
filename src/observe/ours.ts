@@ -1,3 +1,4 @@
+import { solarLuminosityW } from '../core/physics/constants';
 import { rootOf, systemOf } from '../journey/worlds/bodies';
 import type { System } from '../journey/worlds/system';
 import { add, angle, dot, len, scale, sub, unit, type Vector3 } from '../core/math/vec';
@@ -11,7 +12,7 @@ import { starSignal, type Exposure } from './measure';
 import { night, type Night } from './sky/night';
 import type { Horizontal } from './sky/ephemeris';
 
-const DEG = Math.PI / 180, SUN_W = 3.828e26, SUN_V = -26.74, MOON_V = -12.74;
+const DEG = Math.PI / 180, SUN_W = solarLuminosityW, SUN_V = -26.74, MOON_V = -12.74;
 const BEHIND = [60, 45] as const;
 export const lambert = (a: number) => (Math.sin(a) + (Math.PI - a) * Math.cos(a)) / Math.PI;
 type Degrees = number;

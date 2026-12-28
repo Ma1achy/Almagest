@@ -1,6 +1,6 @@
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import type { Moment } from '../../../universe/time/clock';
-import { seasonStateAt } from '../terrain-processes/climate';
+import { seasonStateAt } from '../climate';
 import type { WeatherWorld } from './records';
 
 // source: sine of the Earth's tilt, 23.44 degrees

@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
 import { SPECIES } from '../../../../../src/makers/life/flora/growth/species';
 import { gentle } from '../../../../../src/makers/life/flora/places/sites';
-import { Scene } from '../../../../../src/makers/built/made/living-ground/kit';
-import { draw } from '../../../../../src/makers/built/made/living-ground/trees';
-import { landscape } from '../../../../../src/makers/built/made/living-ground/landscape';
+import { Scene } from '../../../../../src/makers/built/towns/ground/kit';
+import { draw } from '../../../../../src/makers/built/towns/ground/trees';
+import { landscape } from '../../../../../src/makers/built/towns/ground/landscape';
 import { stones } from '../../../../../src/makers/life/flora/places/between';
 import { country } from '../../../../../src/makers/life/flora/sites/causes/land';
 import { hash4 } from '../../../../../src/makers/life/flora/growth/kit';

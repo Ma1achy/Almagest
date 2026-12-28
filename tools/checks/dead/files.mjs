@@ -44,14 +44,20 @@ function other(file, text, files) {
   } else if (file.endsWith('.css')) {
     for (const m of code.matchAll(/url\(['"]?([^'")]+)/g)) link(m[1].startsWith('/') ? 'public' + m[1] : join(at, m[1]));
   } else if (file.endsWith('.rs')) {
-    for (const m of code.matchAll(/(?:include(?:_bytes|_str)?!\(\s*|#\[path\s*=\s*)"([^"]+)"/g)) { link(join(at, m[1]), 'rust'); link(join('src', m[1]), 'rust'); }
-    for (const m of code.matchAll(/\bmod\s+(\w+)\s*\{([^]*?)\}(?=\s*(?:$|#|pub mod))/gm)) {
-      for (const sub of m[2].matchAll(/\bmod\s+(\w+)\s*;/g)) link(join(at, m[1], sub[1] + '.rs'), 'rust');
+    for (const m of code.matchAll(/include(?:_bytes|_str)?!\(\s*"([^"]+)"/g)) { link(join(at, m[1]), 'rust'); link(join('src', m[1]), 'rust'); }
+    const base = /\/(?:lib|main|mod)\.rs$/.test(file) ? at : file.slice(0,-3);
+    function modules(text, folder, paths) {
+      const outer = text.replace(/\bmod\s+(\w+)\s*\{([^]*?)\}(?=\s*(?:$|#|pub mod))/gm, (_, name, body) => {
+        const child = join(folder, name);
+        modules(body, child, child);
+        return '';
+      });
+      for (const m of outer.matchAll(/(?:#\[path\s*=\s*"([^"]+)"\]\s*(?:pub(?:\([^)]*\))?\s+)?)?\bmod\s+(\w+)\s*;/g)) {
+        if (m[1]) link(join(paths, m[1]), 'rust');
+        else for (const end of ['.rs','/mod.rs']) link(join(folder, m[2] + end), 'rust');
+      }
     }
-    for (const m of code.matchAll(/\bmod\s+(\w+)\s*;/g)) {
-      const base = /\/(?:lib|main|mod)\.rs$/.test(file) ? at : file.slice(0,-3);
-      for (const end of ['.rs','/mod.rs']) link(join(base, m[1] + end), 'rust');
-    }
+    modules(code, base, at);
   } else if (file.endsWith('Cargo.toml')) {
     for (const name of ['src/lib.rs', 'src/main.rs', 'build.rs']) link(join(at, name), 'rust');
     for (const m of code.matchAll(/\bpath\s*=\s*"([^"]+)"/g)) link(join(at, m[1], m[1].endsWith('.rs') ? '' : 'Cargo.toml'), 'rust');
@@ -87,7 +93,7 @@ export function graph(files) {
     for (const { to, mode } of node.edges) if (mode === 'worker' || mode === 'worker-import') nodes.get(to).worker = true;
     for (const name of node.strings ?? []) {
       if (file.startsWith('tools/studies/objects/planet-speed/')) add(file, 'src/kinds/land/planet/shaders/' + planetShaderPath(name));
-      if (file === 'tools/build/fauna/casts.mjs') add(file, 'src/makers/life/fauna/cast/rust/' + name);
+      if (file === 'tools/build/fauna/casts.mjs') add(file, 'src/makers/life/fauna/cast/records/' + name);
     }
   }
   const queue = [];

@@ -15,7 +15,7 @@ pub fn way(az: f64, up: f64) -> V {
     v(a.sin() * u.cos(), a.cos() * u.cos(), u.sin())
 }
 pub fn star(d: V, half: f64, t: f64, light: f64) -> Sun {
-    let far = 1.496e11;
+    let far = crate::constants::ASTRONOMICAL_UNIT_M;
     let rad = far * deg(half).sin();
     let b = Band::new(BandKind::Visible);
     let raw = b.body(t).lum() * PI * (rad / far).powi(2);

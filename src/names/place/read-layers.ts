@@ -1,6 +1,6 @@
 import { bad, need, getBig, getText, getF32 } from './fields';
 import { getSystem } from './system';
-import { finite3 } from '../../core/math/finite3';
+import { finite3 } from '../../core/math/geometry/finite3';
 import { WORLD } from './description/text';
 import { USUAL_UNIVERSE, isUniverse } from '../../core/random/universe';
 import { fromStep, lawValues } from '../law-steps';

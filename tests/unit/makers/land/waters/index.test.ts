@@ -1,6 +1,6 @@
 import { woodland } from '../../../search/field/woodland';
 import { describe, expect, it } from 'vitest';
-import { direction } from '../../../../../src/core/math/cube';
+import { direction } from '../../../../../src/core/math/geometry/cube';
 import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 import { newFields } from '../../../../../src/engine/run/fields/stubs';
 import { watersFieldOwners } from '../../../../../src/engine/simulate/waters/fields';
@@ -11,7 +11,7 @@ import { coloursOf, toward } from '../../../../../src/kinds/land/planet/maps/pro
 import { groundOf } from '../../../../../src/kinds/land/planet/maps/ground';
 import { cutKnownSea, waterMaps } from '../../../../../src/kinds/land/planet/maps/waters';
 import { bentPlaceM } from '../../../../../src/makers/land/waters/sea/inland';
-import { add, scale, unit } from '../../../../../src/makers/land/terrain-processes/noise';
+import { add, scale, unit } from '../../../../../src/makers/land/terrain/noise';
 import { cutThroughSea } from '../../../../../src/makers/land/waters/debug';
 import { debugFlowArrows, debugWaterPicture } from '../../../../../src/makers/land/waters/debug-map';
 import {

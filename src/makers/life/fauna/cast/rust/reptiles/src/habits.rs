@@ -1,5 +1,7 @@
 //! source: ESTIMATE, biophysical constants from memory
-use crate::m::*;
+#[path = "../../../../../../../core/physics/matter/vapour.gen.rs"]
+mod vapour;
+use crate::vector::*;
 #[derive(Clone, Copy, Debug)]
 pub struct Place {
     pub air: f32,
@@ -28,9 +30,9 @@ pub const LIZARD: Hide = Hide { size: 0.020, takes: 0.82, shown: 0.30, pressed: 
 pub const FLAT_LIZARD: Hide = Hide { shown: 0.42, pressed: 0.30, ..LIZARD };
 pub const SNAKE: Hide = Hide { size: 0.022, takes: 0.80, shown: 0.32, pressed: 0.22, wet: 0.0 };
 pub const FROG: Hide = Hide { size: 0.030, takes: 0.75, shown: 0.30, pressed: 0.25, wet: 0.95 };
-const SB: f32 = 5.670e-8;
+const SB: f32 = crate::constants::STEFAN_WM2_K4 as f32;
 pub fn vapour(t: f32) -> f32 {
-    611.0 * (17.27 * t / (t + 237.3)).exp()
+    vapour::water_pa(t as f64 + 273.15, false) as f32
 }
 
 pub fn balance(p: &Place, h: &Hide, t: f32) -> f32 {

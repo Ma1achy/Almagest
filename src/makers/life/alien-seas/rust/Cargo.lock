@@ -11,8 +11,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "almagest-math"
+version = "0.1.0"
+
+[[package]]
 name = "animals"
 version = "0.1.0"
+dependencies = [
+ "almagest-math",
+]
 
 [[package]]
 name = "planet-ocean"
@@ -20,8 +27,17 @@ version = "0.2.0"
 dependencies = [
  "animals",
  "planet-water",
+ "sea",
 ]
 
 [[package]]
 name = "planet-water"
 version = "0.1.0"
+
+[[package]]
+name = "sea"
+version = "0.2.0"
+dependencies = [
+ "almagest-math",
+ "planet-water",
+]

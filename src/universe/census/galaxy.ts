@@ -1,3 +1,5 @@
+import { smoothstep01 as smooth } from '../../core/math/smooth';
+import { SOLAR_OH } from '../../core/physics/light/spectrum/abundances';
 import * as det from '../../core/math/det';
 import { discTransmission, GAS_TO_DISC } from './attenuation';
 import { FURTHEST_GYR } from '../time/limit';
@@ -124,7 +126,6 @@ export function oxygen(logM: number, logSfr: number, z: number) {
   const x = logM - (10.11 + 0.56 * Math.max(-2.5, logSfr));
   return Math.max(6.6, 8.779 - 0.31 / 2.1 / LN10 * softplus(-2.1 * LN10 * x) - 0.04 * Math.min(held(z), 3) - 0.10 * Math.max(0, Math.min(z, 10) - 3));
 }
-export const SOLAR_OH = 8.69;
 
 let mean: Float64Array | undefined;
 const HM = 60, HM0 = 8.5, HMD = 0.1;
@@ -238,7 +239,6 @@ export type Kind = typeof KINDS[number];
 
 export interface Ask { name: Name; path: Path; /** Gyr after the start. */ t: number; /** Gyr; when it fell into `host`. */ infall?: number; host?: number; past?: Past }
 
-const smooth = (a: number, b: number, x: number) => { const f = Math.max(0, Math.min(1, (x - a) / (b - a))); return f * f * (3 - 2 * f); };
 const logistic = (x: number) => 1 / (1 + det.exp(-x));
 /** Ordered turning against random motion of the gas. Random motion with age: Uebler et al. (2019), molecular. */
 function gasSpread(z: number) { return 10.9 + 11 * Math.min(held(z), 5); }

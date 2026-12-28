@@ -5,7 +5,8 @@ import {
   shellVolume, solveMean, windRadius, type FrontMap, type GasDensity,
 } from '../../../../../../../src/makers/cosmos/galaxy/physics/nebular/front';
 import { octDecode, octEncode, octWrap } from '../../../../../../../src/makers/cosmos/galaxy/physics/nebular/octa';
-import { packFrontMap, walkHii, type HiiRegion } from '../../../../../../../src/kinds/cosmos/nebula/hii/map';
+import { packFrontMap, type HiiMap } from '../../../../../../../src/kinds/cosmos/nebula/hii/map';
+import { walkHiiGpu } from '../../../../../kinds/cosmos/nebula/hii/walk';
 
 export const lumpy = (n0: number, sigma: number, scale = 1): GasDensity => {
   const w = Array.from({ length: 40 }, (_, i) => {
@@ -16,17 +17,21 @@ export const lumpy = (n0: number, sigma: number, scale = 1): GasDensity => {
   return (d, r) => n0 * Math.exp(sigma * w.reduce((s, x) =>
     s + x.a * Math.sin(r * (d[0] * x.k[0]! + d[1] * x.k[1]! + d[2] * x.k[2]!) + x.p), 0) / norm - sigma * sigma / 2);
 };
-function emitted(g: HiiRegion, px: number, rays = 90, accuracy = 1, bunch = 3) {
-  const axis = [0.36, 0.48, 0.8];
+function emitted(g: { map: HiiMap }, px: number, rays = 90, accuracy = 1, bunch = 3) {
+  const axis: [number, number, number] = [0.36, 0.48, 0.8];
   const H = 1.4 * g.map.maxR, u = [0.8, -0.6, 0], v = [0.48, 0.64, -0.6];
-  let sum = 0, knots = 0, hit = 0;
-  const warp = (i: number) => { const a = bunch * (2 * (i + 0.5) / rays - 1); return [Math.sinh(a) / Math.sinh(bunch) * H, Math.cosh(a) * bunch / Math.sinh(bunch) * 2 * H / rays]; };
+  const warp = (i: number) => { const a = bunch * (2 * (i + 0.5) / rays - 1); return [Math.sinh(a) / Math.sinh(bunch) * H, Math.cosh(a) * bunch / Math.sinh(bunch) * 2 * H / rays] as const; };
+  const origins: [number, number, number][] = [], weights: number[] = [];
   for (let j = 0; j < rays; j++) for (let i = 0; i < rays; i++) {
-    const [x, wx] = warp(i) as [number, number], [y, wy] = warp(j) as [number, number];
-    const o = [0, 1, 2].map(c => u[c]! * x + v[c]! * y - axis[c]! * 3 * H);
-    const w = walkHii(g, o, axis, 0, 1e9, () => px, accuracy);
-    for (const p of w.pieces) sum += p.glow * wx * wy;
-    if (w.knots) { knots += w.knots; hit++; }
+    const [x, wx] = warp(i), [y, wy] = warp(j);
+    origins.push([u[0]! * x + v[0]! * y - axis[0] * 3 * H, u[1]! * x + v[1]! * y - axis[1] * 3 * H, u[2]! * x + v[2]! * y - axis[2] * 3 * H]);
+    weights.push(wx * wy);
+  }
+  const out = walkHiiGpu(g.map, origins, axis, px, accuracy);
+  let sum = 0, knots = 0, hit = 0;
+  for (let i = 0; i < origins.length; i++) {
+    sum += out[2 * i]! * weights[i]!;
+    if (out[2 * i + 1]!) { knots += out[2 * i + 1]!; hit++; }
   }
   return { light: sum, knots: knots / hit };
 }

@@ -39,7 +39,7 @@ describe.each(kinds.map(k => [k.id, k] as const))('%s', (id, k) => {
         const drawn = a.index.length || a.corners || 0; expect(drawn % 3).toBe(0); expect(drawn).toBeGreaterThan(0);
       }
     }
-  }, 300_000);
+  });
 
   if (k.place && !slow) it('places the same things in any order of cells', () => {
     const settings = Object.fromEntries(Object.entries((k.settings ?? {}) as SettingsSpec).map(([n, s]) => [n, s.default])), cells: Cell[] = k.place!.layers.flatMap((l: { cellM: number }, layer: number) => Array.from({ length: 6 }, (_, i): Cell => { const level = cellLevel(6e6, l.cellM), n = 2 ** level; return { frame: 'a/ground', level, at: [i, Math.floor(.3 * n) + i, Math.floor(.7 * n) - i], layer }; }));

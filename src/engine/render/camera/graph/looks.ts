@@ -1,6 +1,8 @@
+import { frequencyWeight } from '../../../../core/physics/light/planck';
 import type { Kelvin } from '../../../../core/units';
 import type { ObsState } from '../../../../makers/cosmos/galaxy/obs';
 import { CONE_XYZ, type Hydrogen } from '../../../../core/physics/light/filters/cones';
+import { REC709_LUMA } from '../../../../core/physics/light/srgb.twin';
 import { FILM, GREY, filmK, type FilmUse } from './film-curve';
 import { hardware } from './hardware';
 import { OLD_FILMS, type OldFilm, type OldFilmId } from '../../../run/config/films';
@@ -66,8 +68,8 @@ function inverse(m: Square): Mat3 {
   return [[A, c*h-b*i, b*f-c*e], [B, a*i-c*g, c*d-a*f], [C, b*g-a*h, a*e-b*d]].map(r => r.map(x => x/det));
 }
 const BRADFORD: Square = [[.8951, .2664, -.1614], [-.7502, 1.7135, .0367], [.0389, -.0685, 1.0296]];
-const RGB_XYZ: Square = [[.4123908, .3575843, .1804808], [.212639, .7151687, .0721923], [.0193308, .1191948, .9505322]];
-export const LUMA = [.212639, .715169, .072192] as const;
+export const LUMA: readonly [number, number, number] = [REC709_LUMA[0]!, REC709_LUMA[1]!, REC709_LUMA[2]!];
+const RGB_XYZ: Square = [[.4123908, .3575843, .1804808], LUMA, [.0193308, .1191948, .9505322]];
 
 /** Planckian locus, Kim et al. (2002) cubic fit, 1667-25000 K. */
 export function planckXyz(kelvin: number) {
@@ -115,7 +117,7 @@ export function whiteFor(o: ObsState): { to: number; auto: boolean; matrix: numb
 }
 
 function filterBalance(um: readonly number[], from: number, to: number): number[][] {
-  const planck = (k: number) => um.map(w => 1/(w**3*Math.expm1(14387.769/(w*k)))), a = planck(from), b = planck(to), g = a.map((v, i) => v/b[i]!);
+  const planck = (k: number) => um.map(w => frequencyWeight(w, k)), a = planck(from), b = planck(to), g = a.map((v, i) => v/b[i]!);
   const y = g.reduce((s, v, i) => s + v*LUMA[i]!, 0);
   return g.map((v, i) => [0, 1, 2].map(j => i === j ? v/y : 0));
 }

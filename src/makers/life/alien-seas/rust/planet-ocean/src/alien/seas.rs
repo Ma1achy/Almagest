@@ -30,20 +30,20 @@ use std::{
     sync::Arc,
 };
 
-#[path = "sea_places.rs"]
+#[path = "seas/sea_places.rs"]
 mod sea_places;
 pub use sea_places::{at_hour, scene, try_scene, Scene, Zone, NAMES};
-#[path = "pigment.rs"]
+#[path = "seas/pigment.rs"]
 mod pigment;
 pub use pigment::{best_light, catchers};
-#[path = "covering.rs"]
+#[path = "seas/covering.rs"]
 mod covering;
-#[path = "populate.rs"]
+#[path = "seas/populate.rs"]
 mod populate;
-#[path = "sea_shapes.rs"]
+#[path = "seas/sea_shapes.rs"]
 mod sea_shapes;
 pub use sea_shapes::{lampstalk, shell};
-#[path = "dive.rs"]
+#[path = "seas/dive.rs"]
 mod dive;
 pub use dive::{asks, bed, lives, make, moment, Kept};
 

@@ -5,12 +5,7 @@ fn fungi_smooth(a: f32, b: f32, x: f32) -> f32 { let t = clamp((x - a) / (b - a)
 
 // source: g.rs (hash, noise); -1..1
 fn fungi_hash(q: vec3i) -> u32 {
-  var h = (bitcast<u32>(q.x) * 0x8da6b343u) ^ (bitcast<u32>(q.y) * 0xd8163841u) ^ (bitcast<u32>(q.z) * 0xcb1ab31fu) ^ (7u * 0x9e3779b1u);
-  h ^= h >> 15u;
-  h *= 0x2c1b3c6du;
-  h ^= h >> 12u;
-  h *= 0x297a2d39u;
-  return h ^ (h >> 15u);
+  return lattice_star(u32(q.x), u32(q.y), u32(q.z), 7u);
 }
 fn fungi_slope(i: vec3i, f: vec3f, c: vec3i) -> f32 {
   let h = fungi_hash(i + c) & 15u;

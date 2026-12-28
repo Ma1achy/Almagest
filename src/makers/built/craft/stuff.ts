@@ -1,4 +1,4 @@
-import { substance } from '../../shared/stuffs/substances';
+import { substance } from '../../../core/physics/matter/substances/index';
 import { NONE, materialRow, type MaterialRow } from '../../../core/physics/matter/types';
 
 export const STUFF = [

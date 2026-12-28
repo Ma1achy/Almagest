@@ -1,4 +1,4 @@
-use crate::{m::*, noise::*};
+use crate::{vector::*, noise::*};
 #[derive(Clone, Copy)] pub struct Lie { pub x: f32, pub y: f32, /** half the width, m */ pub r: f32, /** how far it stands out of the ground, m */ pub tall: f32, pub h: u32 }
 pub struct Bank { g: f32, cell: std::collections::HashMap<(i32, i32), Vec<Lie>>,   pub lee: (f32, f32) }
 impl Bank {

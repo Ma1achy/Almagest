@@ -1,8 +1,9 @@
-import { homeOf, newSky, route, sighting } from './catalogue';
-import { visit, type Visit } from './visit';
+import { homeOf, newSky, route, sighting } from '../../../src/app/measure/bench/proof/catalogue.dev';
+import { visit, type Visit } from '../../../src/app/measure/bench/proof/visit.dev';
 import { compare } from './check';
+import type { Measurements } from '../../../src/app/measure/bench/proof/tables.dev';
 
-export function survey() {
+export function survey(): Measurements {
   const first = newSky(false), second = newSky(true);
   const home = homeOf(first), stops = route(home);
   const cone = sighting(first, home, false);

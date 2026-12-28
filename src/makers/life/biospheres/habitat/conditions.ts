@@ -1,7 +1,8 @@
+import { BoundedMap } from '../../../../core/memory/cache';
 import { failed, succeeded, type Result } from '../../../../core/result';
 import type { Moment } from '../../../../universe/time/clock';
-import { sampleClimateMonth, type FinerMaps, type WorldClimate } from '../../../land/terrain-processes/climate';
-import { clamp, sat, smooth } from '../../../land/terrain-processes/noise';
+import { sampleClimateMonth, type FinerMaps, type WorldClimate } from '../../../land/climate';
+import { clamp, sat, smooth } from '../../../land/terrain/noise';
 import type { Dir3 } from './barriers';
 import { oxygenAtAge, spanStart, worldAgeAt, type LifeWorld } from './world';
 
@@ -125,7 +126,7 @@ function faceAt(from: ConditionsFrom, dir: Dir3, elevationM: number, slope: numb
 }
 
 export function conditionsDoor(from: ConditionsFrom): ConditionsDoor {
-  const { world } = from, kept = new Map<string, Result<Place, ConditionsFault>>();
+  const { world } = from, kept = new BoundedMap<string, Result<Place, ConditionsFault>>(512);
   const make = (dir: Dir3, date: Moment): Result<Place, ConditionsFault> => {
     const ageGyr = worldAgeAt(world.ageGyr, date);
     if (ageGyr <= 0) return failed({ kind: 'before-the-world', ageGyr });
@@ -150,9 +151,7 @@ export function conditionsDoor(from: ConditionsFrom): ConditionsDoor {
   return {
     heightM: dir => from.heightM(dir),
     at(dir, date) {
-      const since = spanStart(date), key = `${dir.join()}@${since}`, made = kept.get(key) ?? make(dir, since);
-      kept.set(key, made);
-      if (kept.size > 512) kept.delete(kept.keys().next().value!);
+      const since = spanStart(date), made = kept.getOrMake(`${dir.join()}@${since}`, () => make(dir, since));
       return made.ok ? succeeded({ ...made.value, date }) : made;
     },
   };

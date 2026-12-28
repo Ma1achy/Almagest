@@ -381,7 +381,7 @@ export function particleEvaluate(cfg: readonly (number)[], words: readonly (numb
     const heatCap: number = Math.max(Math.fround(Math.fround(rhoP * 950) * Math.fround(singleDiamM / 6)), 0.05000000074505806);
     for (let c: number = 0; (c < 8); c = ((c + 1) >>> 0)) {
       const tk: number = Math.fround(kelvinK * 0.0010000000474974513);
-      const radLoss: number = Math.fround(Math.fround(56704 * 0.8799999952316284) * Math.fround(Math.fround(Math.fround(Math.fround(tk * tk) * tk) * tk) - 0.007069999817758799));
+      const radLoss: number = Math.fround(Math.fround(56703.74609375 * 0.8799999952316284) * Math.fround(Math.fround(Math.fround(Math.fround(tk * tk) * tk) * tk) - 0.007069999817758799));
       const convLoss: number = Math.fround(60 * Math.max(Math.fround(kelvinK - 290), 0));
       kelvinK = Math.max(Math.fround(kelvinK - Math.fround(Math.fround(Math.fround(radLoss + convLoss) * coolDt) / heatCap)), 290);
     }

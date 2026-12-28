@@ -8,7 +8,7 @@ import { SPECIES } from '../living-ground/plants/species.ts';
 import { type Genome, founders, limits, pigments } from '../genomes/genome.ts';
 import { forest, night } from './forest.ts';
 import { flora, rockOf, hangers } from './isle.ts';
-import { sling } from './hang.ts';
+import { sling } from '../living-ground/plants/hang.ts';
 import { jointed } from './islands.ts';
 import { net } from './net.ts';
 import { homeOf, kinds, planted, sow } from './sow.ts';

@@ -3,9 +3,9 @@ import { type Frame, type Vec3, convert, convertVector } from '../../../../core/
 import { type FlightFrames } from '../../../../core/physics/frames/flight';
 import { type CameraState } from '../../../../engine/render/camera/flight/state';
 import { mat3ToQuat } from '../../../../core/physics/frames/rotation';
-import { onSheet } from '../../../../makers/built/made/small/thing';
+import { onSheet } from '../../../../makers/shared/small/thing';
 import type { SmallScene } from './scene-list';
-import { LADDERS } from '../../../../makers/built/made/small/ladder';
+import { LADDERS } from '../../../../makers/shared/small/ladder';
 
 export function cameraAt(p: SheetPose, frame: Frame, frames: FlightFrames): Pick<CameraState, 'mode' | 'flyPos' | 'place' | 'flyQuat'> {
   const at = { frame, cell: [0, 0, 0] as Vec3, offset: onSheet(p.at) }, flyPos = [...convert(at, frames.scene).offset] as Vec3, rows = p.rows.flatMap(r => { const v = convertVector(onSheet(r), frame, frames.scene), l = Math.hypot(...v); return v.map(x => x / l); });

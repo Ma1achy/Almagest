@@ -1,4 +1,4 @@
-use crate::{field::*, kinds::*, m::*};
+use crate::{field::*, kinds::*, almagest_math::*};
 pub type C = [f32; 4];
 pub fn table() -> &'static std::collections::HashMap<String, C> {
     static T: std::sync::OnceLock<std::collections::HashMap<String, C>> = std::sync::OnceLock::new();

@@ -1,9 +1,10 @@
+import { starIrradianceWm2 } from '../../../../core/physics/light/stellar';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { phase, rate, type Moment } from '../../../../universe/time/clock';
 import { places } from '../../../../universe/systems/orbits/orbit';
-import { STEFAN, bodyOf, stars, type StarSystem } from '../../../../universe/systems/record';
+import { bodyOf, stars, type StarSystem } from '../../../../universe/systems/record';
 import { upAt } from '../../../shared/happenings/sky';
-import { dot } from '../../terrain-processes/noise';
+import { dot } from '../../terrain/noise';
 
 export interface Daylit {
   readonly system?: StarSystem;
@@ -28,7 +29,7 @@ export function illuminationAt(world: Daylit, dir: Vector3, at: Moment): Illumin
       if (!there) continue;
       const to: Vector3 = [there[0] - here[0], there[1] - here[1], there[2] - here[2]], awayM = Math.hypot(...to);
       if (!(awayM > 0)) continue;
-      const flux = STEFAN * sun.temperature ** 4 * (sun.radius / awayM) ** 2;
+      const flux = starIrradianceWm2(sun.radius, sun.temperature, awayM);
       total += flux;
       if (flux > lead.flux) lead = { flux, warmthK: sun.temperature, cosine: dot(up, to) / awayM };
     }

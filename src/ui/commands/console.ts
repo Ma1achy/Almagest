@@ -1,6 +1,6 @@
 import { buildVersion } from '../../core/runtime/build';
 import type { LogOptions, MessageKind } from '../../core/messages/log';
-import { AMBER, GREEN, GREY, RED, WHITE, fit, measure, withAlpha, type Dots } from '../../engine/render/drawing/screen';
+import { AMBER, GREEN, GREY, RED, WHITE, fit, measure, withAlpha, type Dots } from '../../engine/render/glyphs/screen';
 import type { Frame, Laid } from '../drawing/paint';
 
 export interface Entry {

@@ -1,8 +1,9 @@
+import { megaparsecCm, solarLuminosityErgS } from '../../../../../core/physics/constants';
 import { broken } from '../../../../../core/result';
-import { C, EV, H, NU_MAX, NU_MIN, nuOfUm, umOfNu } from '../../../../../core/physics/light/spectrum-domain';
+import { C, EV, H, NU_MAX, NU_MIN, nuOfUm, umOfNu } from '../../../../../core/physics/light/spectrum/domain';
 import { freeFreeEmissivity } from '../../../../../core/physics/light/gas/freefree';
 import { H21, coFrequency } from '../../../../../core/physics/light/gas/lines';
-import { DUST_BETA } from './opacity';
+import { DUST_BETA } from '../../../../../core/physics/light/spectrum/opacity';
 import { dustTail, spinningDust } from './sources';
 import { channelTransport, topHat, type Passband } from './band';
 
@@ -44,7 +45,7 @@ export const inTable = (b: Passband) => b.nu.every((nu) => umOfNu(nu) >= TABLE_U
 const dustT = (log10U: number) => 18 * 10 ** (log10U / 5.7);
 // source: Absorbed power per hydrogen at U = 1 divided by visual optical depth per hydrogen.
 const P1_PER_TAU = 4.47e-24 / 4.88e-22;
-const LSUN = 3.828e33, MPC = 3.0856775814913673e24, NMGY = 3.631e-29;
+const LSUN = solarLuminosityErgS, MPC = megaparsecCm, NMGY = 3.631e-29;
 export const DUST_TABLE_UNIT = 1e6 * LSUN / (4 * Math.PI * MPC * MPC) / NMGY;
 
 export function longWave(nu: number, log10U: readonly number[]) {

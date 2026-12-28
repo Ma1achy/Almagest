@@ -1,5 +1,5 @@
-import { CELLS, direction, nodeAt } from '../../../../../core/math/cube';
-import { dot, unit } from '../../../../../makers/land/terrain-processes/noise';
+import { CELLS, direction, nodeAt } from '../../../../../core/math/geometry/cube';
+import { dot, unit } from '../../../../../makers/land/terrain/noise';
 import { sheet, world, type Land } from '../../../../../makers/land/planet-sites/land/ground/relief';
 import { LAKE, REACH } from '../../../../../makers/land/planet-sites/living/globe';
 import { wet } from '../../../../../makers/land/planet-sites/living/record';

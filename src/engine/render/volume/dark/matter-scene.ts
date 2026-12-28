@@ -1,3 +1,4 @@
+import { slowerFraction } from '../../../../core/physics/dynamics/friction';
 import { noteFault } from '../../../../core/workers/spawn';
 import { body, coreAndSkirt, densityOf, enclosedOf, galaxyHalo, massOf, type DarkBody, type GalaxyHalo, type Term, type Vec3 } from '../../../../makers/cosmos/galaxy/physics/dark-matter';
 import { concentration } from '../../../../makers/cosmos/galaxy/physics/halo';
@@ -65,7 +66,7 @@ export function pastOrbit(host: GalaxyHalo, c: Companion, length = 420, step = 4
   const pull = () => {
     const r = Math.hypot(...x), g = -G*enclosedOf(host.terms, r)/r**3, speed = Math.hypot(...v);
     const sigma = Math.sqrt(G*enclosedOf(host.terms, r)/r/2), X = speed/(Math.SQRT2*sigma);
-    const erf = Math.tanh(1.2025*X), drag = 4*Math.PI*G*G*c.infall*densityOf(host.terms, r)*1.5*Math.max(0, erf-1.1284*X*Math.exp(-X*X))/speed**3;
+    const drag = 4*Math.PI*G*G*c.infall*densityOf(host.terms, r)*1.5*Math.max(0, slowerFraction(X))/speed**3;
     return x.map((q, i) => g*q-drag*v[i]!) as Vec3;
   };
   for (let t = 0; t < 4000 && path.length*step < length; t++) {

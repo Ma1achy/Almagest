@@ -1,7 +1,7 @@
-import { CELLS, direction, nodeAt, texelM } from '../../../../../core/math/cube';
+import { CELLS, direction, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
-import { len } from '../../../../../makers/land/terrain-processes/noise';
-import { STEFAN } from '../../../../../universe/systems/record';
+import { len } from '../../../../../makers/land/terrain/noise';
+import { exitanceWm2 } from '../../../../../core/physics/light/stellar';
 import { DEFAULT_DEPTH_BAR, gasAt } from '../../giants/profile';
 import { plateNode, plateVelocityMmYr } from '../../../../../makers/land/planet-sites/living/crust';
 import { readAt } from '../../../../../makers/land/planet-sites/living/globe';
@@ -156,7 +156,7 @@ export function samplePatch(w: World, { face, level, i, j }: Pick<PageJob, 'face
       floorAgeMyr[n] = crust.floorAge[idx]! >= 0 ? readAt(crust.floorAge, crust.n, up) : NaN;
     }
     if (volcanicHeatWm2) {
-      volcanicHeatWm2[n] = volcanicHeatAt(w, up, ch, chOff) ?? (isMadeLava ? STEFAN * T ** 4 : 0);
+      volcanicHeatWm2[n] = volcanicHeatAt(w, up, ch, chOff) ?? (isMadeLava ? exitanceWm2(T) : 0);
     }
     const iceHere = iceShareAt(w, soil, ch, chOff) ?? 0;
     if (ice) ice[n] = iceHere;

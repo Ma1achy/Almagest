@@ -1,26 +1,24 @@
 //! source: cloud/niches (tools/objects/niches) on cloud/planet-climate
 #![allow(dead_code, non_snake_case, unused, clippy::all)]
-#[path = "../../climate/src/climate.rs"]
-pub mod climate;
+#[path = "../../climate/temperature.rs"]
+pub mod temperature;
 #[cfg(feature = "door")]
 pub mod door;
 pub mod field;
 pub mod kinds;
 pub mod lands;
-#[path = "../../climate/src/life.rs"]
+#[path = "../../climate/life.rs"]
 pub mod life;
-#[path = "../../climate/src/math.rs"]
-pub mod m;
-#[path = "../../climate/src/noise.rs"]
-pub mod noise;
+pub use almagest_math;
+pub use terrain_noise;
 pub mod pattern;
 pub mod place;
-#[path = "../../climate/src/record.rs"]
+#[path = "../../climate/record.rs"]
 pub mod record;
-pub mod rock;
-pub mod rule;
+#[path = "terrain/rock.rs"] pub mod rock;
+#[path = "growth/rule.rs"] pub mod rule;
 pub mod scene;
-pub mod shape;
+#[path = "terrain/shape.rs"] pub mod shape;
 #[cfg(test)]
 mod tests;
 pub mod tint;

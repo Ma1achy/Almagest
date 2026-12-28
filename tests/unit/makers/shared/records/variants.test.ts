@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { limbs } from '../../../../../src/makers/life/fauna/plans/anatomy';
-import { fit, type Way } from '../../../../../src/makers/built/made/architecture/way';
+import { fit, type Way } from '../../../../../src/makers/built/towns/architecture/way';
 import { blend } from '../../../../../src/makers/shared/records/design/blend';
 import { descentOf } from '../../../../../src/makers/shared/records/design/descent';
 import { designs } from '../../../../../src/makers/shared/records/design/designs';

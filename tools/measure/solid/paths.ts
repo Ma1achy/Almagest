@@ -1,4 +1,4 @@
-import { hash4 } from '../../../src/makers/land/terrain-processes/noise';
+import { hash4 } from '../../../src/makers/land/terrain/noise';
 import { world } from '../../../src/makers/land/planet-sites/land/ground/relief';
 import { landRelief } from './land';
 import { gap } from '../../../src/engine/simulate/solid/geometry/shapes';

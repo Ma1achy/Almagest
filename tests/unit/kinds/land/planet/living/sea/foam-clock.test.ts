@@ -51,7 +51,7 @@ it('cuts the lace into squares and finds every cell again', () => {
   }
   const mean = (d: Uint16Array, from: number, side: number, wide: number) => { let t = 0; for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) { const at = 4 * (y * wide + x + from); t += whole(d[at]!) + whole(d[at + 3]!); } return t / side ** 2; };
   for (const [from, side] of [[0, 16], [16, 8], [24, 4]] as const) expect(mean(s.squares[6]!, from, side, 256)).toBeCloseTo(0.5, 4);
-}, 60000);
+});
 it('gives each channel its whole share of the bands of the water', () => {
   for (const s of waterShares({ channels: EYE_WAVELENGTHS_UM.map((um): [number, number][] => [[um, 1]]), z: 0 })) { expect(s).toHaveLength(31); expect(s.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 9); expect(s.filter(x => x > 1e-3).length).toBeGreaterThan(8); }
   for (const x of [1, 0.333, -2.5, 6e-6, 0]) expect(whole(half(x))).toBeCloseTo(x, 3);

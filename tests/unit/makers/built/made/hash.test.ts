@@ -1,11 +1,12 @@
+import latticeWgsl from '../../../../../src/core/random/lattice.wgsl?raw';
 import { expect, it } from 'vitest';
-import skin from '../../../../../src/kinds/built/constructed-models/skin.wgsl?raw';
-import { able, runNative } from './rust/native';
+import skin from '../../../../../src/kinds/built/models/skin.wgsl?raw';
+import { able, runNative } from '../../../helpers/native';
 
 const M = (1n << 64n) - 1n, hash = (a: bigint) => { let z = a + 0x9e3779b97f4a7c15n & M; z = (z ^ z >> 30n) * 0xbf58476d1ce4e5b9n & M; z = (z ^ z >> 27n) * 0x94d049bb133111ebn & M; return z ^ z >> 31n; };
 const hash2 = (a: bigint, b: bigint) => hash(hash(a) ^ b * 0xd6e8feb86659fd93n & M), grad = (i: number, j: number, k: number, s: number) => { let h = Math.imul(i, 0x8da6b343) ^ Math.imul(j, 0xd8163841) ^ Math.imul(k, 0xcb1ab31f) ^ Math.imul(s, 0x9e3779b1); h ^= h >>> 15; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); return (h ^ h >>> 16) >>> 0; };
 it.skipIf(!able)('makes the same numbers', () => {
-  const code = skin.slice(0, skin.indexOf('// A line of half width')).replace(/^struct Own[\s\S]*?^}$/m, '').replace(/^struct MadeSkin.*$/m, '');
+  const code = latticeWgsl + skin.slice(0, skin.indexOf('// A line of half width')).replace(/^struct Own[\s\S]*?^}$/m, '').replace(/^struct MadeSkin.*$/m, '');
   const text = `${code}
 @group(0) @binding(0) var<storage, read> asked: array<u32>;
 @group(0) @binding(1) var<storage, read_write> out: array<u32>;

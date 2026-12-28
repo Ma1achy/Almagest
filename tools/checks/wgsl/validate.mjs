@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WgslReflect, WgslScanner } from 'wgsl_reflect/wgsl_reflect.module.js';
+import { resolveWgslImports } from '../../../src/engine/render/gpu/wgsl-imports.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const shadersRoot = path.resolve(__dirname, '../../../src');
@@ -37,15 +38,11 @@ function validateIdentifiers(source, filename) {
   }
 }
 
-function resolveImports(filePath, seen = new Set()) {
-  const abs = path.resolve(filePath);
-  if (seen.has(abs)) return '';
-  seen.add(abs);
-  const src = fs.readFileSync(abs, 'utf8');
-  validateIdentifiers(src, path.relative(shadersRoot, abs));
-  return src.replace(/^\/\/\s*#import\s+(.+)$/gm, (_m, rel) => {
-    const target = path.resolve(path.dirname(abs), rel.trim());
-    return resolveImports(target, seen);
+function resolveImports(filePath) {
+  return resolveWgslImports(path.resolve(filePath), (abs) => {
+    const src = fs.readFileSync(abs, 'utf8');
+    validateIdentifiers(src, path.relative(shadersRoot, abs));
+    return src;
   });
 }
 

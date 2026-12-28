@@ -1,10 +1,11 @@
+import { BoundedMap } from '../../../../../core/memory/cache';
 import { tape } from '../../../../../core/tape/record';
 import { BANK_M, neighbourhood } from './neighbourhood';
 import type { Cause } from '../../../../life/flora/sites/causes/cause';
 import { stream } from '../../../../../core/stream/index';
 import { inFrame, standing } from '../../../../../core/physics/frames/stand';
-import { CELLS, direction, nodeAt, texelM } from '../../../../../core/math/cube';
-import { add, clamp, dot, noise, sat, scale, smooth, unit } from '../../../terrain-processes/noise';
+import { CELLS, direction, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
+import { add, clamp, dot, noise, sat, scale, smooth, unit } from '../../../terrain/noise';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import { CLIMATE_SIDE, daylight, readAt } from '../globe';
 import { DEEP_M, growing, livingPlaces, type Living, type LivingSheet } from './relief';
@@ -33,7 +34,7 @@ export type Steps = (h: Readonly<Record<'T' | 'wet' | 'swing' | 'age', number>>,
 
 export class Causes {
   readonly level: number; readonly seed: number;
-  private readonly tiles = new Map<string, Tile>(); private readonly sides: readonly number[]; private last?: [number, number, number, Tile]; private here?: Here; private on = 0;
+  private readonly tiles = new BoundedMap<string, Tile>(24); private readonly sides: readonly number[]; private last?: [number, number, number, Tile]; private here?: Here; private on = 0;
   constructor(readonly living: Living, private readonly steps: Steps) {
     this.level = causeLevel(living.radiusM); this.seed = living.planet.seed;
     this.sides = [0, 1, 2, 3, 4, 5].map(f => Math.sign(dot(axesAt(direction(f, 0.1, 0.2), f).y, sideways(direction(f, 0.1, 0.2), f))) || 1);
@@ -83,7 +84,7 @@ export class Causes {
   }
   private keep(face: number, i: number, j: number, t: Tile): Tile {
     const k = `${face},${i},${j}`;
-    this.tiles.delete(k); this.tiles.set(k, t); this.last = [face, i, j, t]; if (this.tiles.size > 24) this.tiles.delete(this.tiles.keys().next().value!);
+    this.tiles.set(k, t); this.last = [face, i, j, t];
     return t;
   }
   *ready(face: number, x0: number, y0: number, x1: number, y1: number): Generator<undefined, void> {

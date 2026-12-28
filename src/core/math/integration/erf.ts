@@ -1,5 +1,5 @@
-export function erf(x: number) {
-  const t = 1 / (1 + .3275911 * Math.abs(x));
-  const y = 1 - t * (.254829592 + t * (-.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429)))) * Math.exp(-x * x);
-  return Math.sign(x) * y;
-}
+import { erfc } from './erf.twin';
+export { erf, erfc } from './erf.twin';
+
+// source: NIST DLMF 7.1, normal distribution.
+export const normalCdf = (x: number) => 0.5 * erfc(-x / Math.SQRT2);

@@ -1,10 +1,12 @@
-import type { Heater } from '../../../../core/physics/light/heater';
+import { exitanceWm2, temperatureKFromFlux } from '../../../../core/physics/light/stellar';
+import { stefanWm2K4 } from '../../../../core/physics/constants';
+import type { Heater } from './heater';
 import { atOnce } from '../../../../makers/cosmos/galaxy/slices';
-import type { Bands } from '../../../../core/physics/light/bands';
+import type { Bands } from '../../../../core/physics/light/emission/bands';
 import { radiance } from '../../../../core/physics/light/planck';
 import type { Sphere } from '../scene';
 
-export const STEFAN = 5.670374e-8;
+export const STEFAN = stefanWm2K4;
 export const ROWS = 37, COLUMNS = 73;
 // source: ESTIMATE, textbook thermal inertia (J m-2 K-1 s-1/2)
 export const LOOSE = 80, ROCK = 2000;
@@ -12,7 +14,7 @@ export const LOOSE = 80, ROCK = 2000;
 export const REGOLITH = 55;
 export interface Soil { inertia: number; takes: readonly number[]; emits: (kelvin: number) => number; sends?: Float64Array }
 const HOT = 3000;
-export const sendsOf = (emits: Soil['emits']) => Float64Array.from({ length: HOT + 2 }, (_, k) => emits(Math.max(k, 5)) * STEFAN * k ** 4);
+export const sendsOf = (emits: Soil['emits']) => Float64Array.from({ length: HOT + 2 }, (_, k) => exitanceWm2(k, emits(Math.max(k, 5))));
 
 const LAYERS = 20, STEP = 0.2, TIMES = 360, DAYS = 24;
 export const groundHeat = (suns: readonly Heater[], spin: number, soils: readonly Soil[]): Float32Array => atOnce(groundHeatSteps(suns, spin, soils));
@@ -64,12 +66,12 @@ export function briskHeat(suns: readonly Heater[], spin: number, soil: Soil): Fl
       );
       if (c < n) mean += taken[c]! / n;
     }
-    const warm = Math.max(Math.sqrt(Math.sqrt(mean / (soil.emits(150) * STEFAN))), 5),
-      e = soil.emits(warm) * STEFAN,
-      back = 4 * e * warm ** 3,
+    const warm = Math.max(temperatureKFromFlux(mean, soil.emits(150)), 5),
+      emissivity = soil.emits(warm),
+      back = 4 * emissivity * STEFAN * warm ** 3,
       store = soil.inertia * Math.sqrt(Math.abs(spin) / 2),
       k = back / Math.hypot(back + store, store);
-    for (let c = 0; c < COLUMNS; c++) out[r * COLUMNS + c] = Math.min(3000, Math.max(5, Math.sqrt(Math.sqrt(Math.max(mean + (taken[c]! - mean) * k, 0) / e))));
+    for (let c = 0; c < COLUMNS; c++) out[r * COLUMNS + c] = Math.min(3000, Math.max(5, temperatureKFromFlux(Math.max(mean + (taken[c]! - mean) * k, 0), emissivity)));
   }
   return out;
 }

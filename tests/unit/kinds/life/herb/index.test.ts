@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import paints from '../../../../../src/core/physics/light/paints.json';
-import { back, slabOf } from '../../../../../src/makers/shared/stuffs/leaves';
+import paints from '../../../../../src/core/physics/light/colour/paints.json';
+import { back, slabOf } from '../../../../../src/core/physics/matter/substances/leaves';
 import { fieldsWith } from '../../../../../src/engine/run/fields/near';
 import { cellsRound, placeContext, settingsOf } from '../../../../../src/engine/run/things/place';
 import { PLANTS } from '../../../../../src/makers/life/flora/herbs/plants';
@@ -23,7 +23,7 @@ function grown(settings: Record<string, unknown>): Item<Bed, Herb>[] {
 it('the written list says what the makers make', () => {
   expect(Object.keys(paints.plants).sort()).toEqual(Object.keys(PLANTS).sort());
   for (const id of Object.keys(RIVER)) expect(slotsOf(id).map(s => s.name)).toEqual(PLANT[id as PlantId].slots.map(s => s.name));
-}, 60000);
+});
 it('no leaf gives more light than it gets, and sends back what its maker said', () => {
   for (const s of paints.substances as { refl: number[]; tran?: number[] }[]) if (s.tran) { const { S, K } = slabOf(s.refl, s.tran); s.refl.forEach((r, i) => { expect(K[i]).toBeGreaterThanOrEqual(0); expect(back(S, K[i]!)).toBeCloseTo(r, 3); }); }
 });

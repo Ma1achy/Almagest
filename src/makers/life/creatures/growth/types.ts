@@ -30,6 +30,7 @@ export interface WorldLimitsInput {
   readonly gravityMS2: number;
   readonly airDensityKgM3: number;
   readonly pressurePa: number;
+  readonly heatRatio?: number;
   readonly oxygenShare: number;
   readonly waterShare?: number;
   readonly co2Pa?: number;

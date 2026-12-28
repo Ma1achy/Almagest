@@ -1,6 +1,6 @@
 import { valueOf } from './value';
 import { describe, expect, it, vi } from 'vitest';
-import { STORE } from '../../../src/core/math/cube';
+import { STORE } from '../../../src/core/math/geometry/cube';
 import { addedId, isAddedId } from '../../../src/names/change/address';
 import { changeWork } from './change/work';
 import { ChangeIndex } from '../../../src/names/change/index';
@@ -30,6 +30,7 @@ describe('causes-only system edits, added ids, and setting back', () => {
   it('setting a star mass recomputes unpinned radius, temperature, orbital periods, and planet warmth; pinned values stay pinned', () => {
     const base = makeSystem({ seed: 7, mass: 1, age: 4.6, metals: 0, stars: 1 });
     const star = bodyOf(base, 'A')!;
+    expect(star.mass, 'Keep the original stellar mass in solar units when constants change').toBe(base.spec.mass * SUN_KG);
     const planet = base.bodies.find(b => b.kind === 'planet')!;
     const newMass = 2.0 * SUN_KG;
 

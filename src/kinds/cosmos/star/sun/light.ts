@@ -1,7 +1,7 @@
 // source: cloud/stars-look-3 stars-close/star.py (Table)
 import type { JobSource } from '../../../../engine/run/jobs/queue';
 import { atmosphere, atmosphereSteps, LAM, ANGLE_COSINES } from '../atmosphere';
-import type { Bands } from '../../../../core/physics/light/bands';
+import type { Bands } from '../../../../core/physics/light/emission/bands';
 import type { SunLaws } from '../../../../makers/cosmos/magnetism/star/sun-rows';
 
 export interface SurfaceAsk { teff: number; logg: number; feh: number; elements?: import('../../../../universe/elements').Inventory }
@@ -48,16 +48,25 @@ export function lightTable(all: readonly SurfaceLight[], bands: Bands): Float32A
   }
   return out;
 }
-/** Twin of the shader's reading: ln of the light at a temperature and an angle, straight in 1/T and between the angles. */
-export function readLight(table: ArrayLike<number>, asks: readonly SurfaceAsk[], kelvin: number, mu: number, channel: number): number {
-  const x0 = 1 / asks[0]!.teff, dx = (1 / asks[asks.length - 1]!.teff - x0) / (asks.length - 1), u = Math.min(Math.max((1 / kelvin - x0) / dx, 0), asks.length - 1.000001), i = Math.floor(u), fu = u - i;
-  let j = 0; while (j < ANGLES - 2 && ANGLE_COSINES[j + 1]! <= mu) j++;
-  const fm = Math.min(Math.max((mu - ANGLE_COSINES[j]!) / (ANGLE_COSINES[j + 1]! - ANGLE_COSINES[j]!), 0), 1), v = (a: number, b: number) => table[4 * (a * ANGLES + b) + channel]!;
-  return (v(i, j) * (1 - fu) + v(i + 1, j) * fu) * (1 - fm) + (v(i, j + 1) * (1 - fu) + v(i + 1, j + 1) * fu) * fm;
+export function atAngle(table: ArrayLike<number>, asks: readonly SurfaceAsk[], kelvin: number, angleIndex: number, channel: number): number {
+  const x0 = 1 / asks[0]!.teff, dx = (1 / asks[asks.length - 1]!.teff - x0) / (asks.length - 1);
+  const u = Math.min(Math.max((1 / kelvin - x0) / dx, 0), asks.length - 1.000001), i = Math.floor(u), fu = u - i;
+  return table[4 * (i * ANGLES + angleIndex) + channel]! * (1 - fu) + table[4 * ((i + 1) * ANGLES + angleIndex) + channel]! * fu;
 }
 
 export function overDisc(all: readonly SurfaceLight[], asks: readonly SurfaceAsk[], kelvin: number, bands: Bands): Float32Array {
   const t = lightTable(all, bands), n = 400;
-  for (let c = 0; c < 3; c++) { let mean = 0; for (let i = 0; i < n; i++) { const mu = (i + .5) / n; mean += 2 * mu / n * Math.exp(readLight(t, asks, kelvin, mu, c)); } const l = Math.log(mean); for (let i = c; i < t.length; i += 4) t[i]! -= l; }
+  for (let c = 0; c < 3; c++) {
+    const col = ANGLE_COSINES.map((_, j) => atAngle(t, asks, kelvin, j, c));
+    let mean = 0;
+    for (let i = 0; i < n; i++) {
+      const mu = (i + .5) / n;
+      let j = 0; while (j < ANGLES - 2 && ANGLE_COSINES[j + 1]! <= mu) j++;
+      const fm = Math.min(Math.max((mu - ANGLE_COSINES[j]!) / (ANGLE_COSINES[j + 1]! - ANGLE_COSINES[j]!), 0), 1);
+      mean += 2 * mu / n * Math.exp(col[j]! * (1 - fm) + col[j + 1]! * fm);
+    }
+    const l = Math.log(mean);
+    for (let i = c; i < t.length; i += 4) t[i]! -= l;
+  }
   return t;
 }

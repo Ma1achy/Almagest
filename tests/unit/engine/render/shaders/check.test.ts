@@ -58,3 +58,42 @@ it('compares a module held by a class by its members across a move and catches a
     expect(exportsMoved(before, after)).toEqual([]);
   } finally { rmSync(root, { recursive: true }); }
 });
+
+it('compares iterator declarations by symbol and return type across independent programs', () => {
+  const root = mkdtempSync(join(process.cwd(), '.bindings-'));
+  try {
+    mkdirSync(join(root, 'src'));
+    writeFileSync(join(root, 'tsconfig.json'), '{"compilerOptions":{"lib":["es2015"],"types":[]}}');
+    const page = join(root, 'src/page.ts');
+    const declare = (name: string, value: string) => writeFileSync(page, `export class Page { [Symbol.${name}](): ${value} { return ${value === 'number' ? 1 : "''"}; } }`);
+    declare('iterator', 'number');
+    const before = exportsOf(root);
+    expect(exportsMoved(before, exportsOf(root))).toEqual([]);
+    declare('iterator', 'string');
+    expect(exportsMoved(before, exportsOf(root))).toEqual(['Page of src/page.ts has another type']);
+    declare('toPrimitive', 'number');
+    expect(exportsMoved(before, exportsOf(root))).toEqual(['Page of src/page.ts has another type']);
+  } finally { rmSync(root, { recursive: true }); }
+});
+
+it('compares a union of literal keys by its members across a file move', () => {
+  const root = mkdtempSync(join(process.cwd(), '.bindings-'));
+  try {
+    mkdirSync(join(root, 'src'));
+    writeFileSync(join(root, 'tsconfig.json'), '{"compilerOptions":{"types":[]}}');
+    const file = join(root, 'src/paint.ts');
+    const declare = (keys: string) => writeFileSync(file, `
+      class Pipes<T> { items!: T }
+      export class Paint {
+        passes!: Record<${keys}, number>;
+        pipes!: Pipes<Record<${keys}, number>>;
+      }
+    `);
+    declare("'tones' | 'cutoff' | 'keep'");
+    const before = exportsOf(root);
+    declare("'keep' | 'cutoff' | 'tones'");
+    expect(exportsMoved(before, exportsOf(root))).toEqual([]);
+    declare("'keep' | 'cutoff' | 'sum'");
+    expect(exportsMoved(before, exportsOf(root))).toEqual(['Paint of src/paint.ts has another type']);
+  } finally { rmSync(root, { recursive: true }); }
+});

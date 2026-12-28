@@ -1,7 +1,7 @@
+import { luminosityW } from '../../../../core/physics/light/stellar';
 import { emptyInventory, type Inventory } from '../../../../universe/elements';
 import { crustHeat } from '../../../../universe/systems/stars/compact';
-import { STEFAN } from '../../../../universe/systems/record';
-import { integrateHydrostaticGrid, shellMetricsOf } from '../hydrostatic';
+import { integrateHydrostaticGrid, shellMetricsOf } from '../../../../core/physics/dynamics/hydrostatic';
 import type { InsideBodyInput, InsideProfile, ShellZone } from '../records';
 import { coolingHeatBudget } from './cooling';
 
@@ -38,7 +38,7 @@ export function neutronStarInside(input: InsideBodyInput, coolingGyr: number): I
   const rCore = 0.88 * meanRadiusM;
   const rPasta = 0.93 * meanRadiusM;
   const nsElements = neutronCrustInventory();
-  const lumW = 4 * Math.PI * meanRadiusM * meanRadiusM * STEFAN * (surfK ** 4);
+  const lumW = luminosityW(meanRadiusM, surfK);
   const coreTempK = Math.max(surfK * 12, 1.2e8 * ((1e-3 / coolingGyr) ** 0.18));
   const { massBetween, rhoBetween } = shellMetricsOf(grid, meanRadiusM, input.massKg);
 

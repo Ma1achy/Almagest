@@ -83,7 +83,7 @@ describe('the land about a place', () => {
     console.log(`${name}: mean error of all soft light ${(100 * now / whole).toFixed(1)} %, before ${(100 * before / whole).toFixed(1)} %; mean ${(100 * (mean(r => all(r.sky, r.light)) / whole - 1)).toFixed(1)} %`);
     const scatter = halves.reduce((a, [p, q]) => a + Math.abs(all(p.sky, lum(p.light)) - all(q.sky, lum(q.light))) / 2, 0) / halves.length; console.log(`the rays scatter by ${(100 * scatter / whole).toFixed(2)} %`);
     expect(now).toBeLessThan(before + scatter); expect(now / whole).toBeLessThan(.2);
-  }, 240000);
+  });
   it('is the tilt alone where the picture is too coarse to see any of it', () => {
     ours(LANDS['hills']!, 2000).forEach((g, i) => { const [x, y] = LANDS['hills']!.at[i]!; expect(g.sky).toBeCloseTo(.5 * (1 + normal(LANDS['hills']!, x, y)[2]), 5); expect(Math.max(...g.light)).toBe(0); });
   });

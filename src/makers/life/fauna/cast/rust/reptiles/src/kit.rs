@@ -1,10 +1,10 @@
-use crate::{geo::*, m::*};
+use crate::{geo::*, vector::*};
 use body::{bones::Fr, Body, Who};
-fn u(v: body::m::V) -> V {
+fn u(v: body::vector::V) -> V {
     V(v.0, v.1, v.2)
 }
-fn w(v: V) -> body::m::V {
-    body::m::V(v.0, v.1, v.2)
+fn w(v: V) -> body::vector::V {
+    body::vector::V(v.0, v.1, v.2)
 }
 fn text(n: &str) -> String {
     body::file(&format!("{n}.body")).expect("bundled reptiles inherit from bundled bases")
@@ -76,7 +76,7 @@ impl Beast {
         for i in 0..r.len() {
             if let Some(k) = self.body.bones.b[i].up {
                 let (q, h, c) = (r[k], o[k], r[i]);
-                let m = |v: body::m::V| h.dir(q.local(v));
+                let m = |v: body::vector::V| h.dir(q.local(v));
                 o[i] = Fr { p: h.p + m(c.p - q.p), a: m(c.a), f: m(c.f), o: m(c.o) };
             }
             if let Some(&(p, q, f)) = want.get(&i) {

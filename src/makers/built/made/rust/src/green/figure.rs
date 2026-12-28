@@ -2,7 +2,7 @@ use super::{face::*, math as w, mesh::Tri, paint::P};
 use crate::body::{
     bones::Fr,
     flesh::{smin, Field, Kind},
-    m::{noise, smooth, V},
+    vector::{noise, smooth, V},
     mesh as net, Body, Who,
 };
 fn smax(a: f32, b: f32, k: f32) -> f32 {
@@ -185,7 +185,7 @@ pub struct Skin {
     p: Vec<V>,
     t: Vec<([u32; 3], P)>,
 }
-include!("figure_skin.rs");
+include!("figure/figure_skin.rs");
 fn up(p: V) -> w::V {
     w::v(p.0 as f64, p.1 as f64, p.2 as f64)
 }
@@ -233,8 +233,8 @@ fn lowest(b: &Body, fr: &[Fr]) -> f32 {
     z
 }
 pub fn reach(who: &Person, pose: &str, left: bool, goal: w::V) -> String {
-    let b = Body::grow(include_str!("../../records/green/engineer.body"), &|_| String::new(), who.who());
-    let base = b.pose_text(pose);
+    let b = Body::grow(include_str!("../../../records/green/engineer.body"), &|_| String::new(), who.who());
+    let base = b.pose_text(pose).expect("the engineer poses use the joints of the embedded engineer skeleton");
     let g = V(goal.0 as f32, goal.1 as f32, goal.2 as f32);
     let tag = if left { "l" } else { "r" };
     let (iu, il) = (b.bones.get(&format!("upper.{tag}")), b.bones.get(&format!("lower.{tag}")));
@@ -285,10 +285,10 @@ pub fn reach(who: &Person, pose: &str, left: bool, goal: w::V) -> String {
     format!("{pose}; upper.{tag} {} {} {}; lower.{tag} {}", x[0], x[1], x[2], x[3])
 }
 pub fn figure(who: &Person, look: &Look) -> Figure {
-    let text = include_str!("../../records/green/engineer.body");
+    let text = include_str!("../../../records/green/engineer.body");
     let b = Body::grow(text, &|_| String::new(), who.who());
     let rest = b.bones.rest();
-    let pose = b.pose_text(&look.pose);
+    let pose = b.pose_text(&look.pose).expect("the engineer poses use the joints of the embedded engineer skeleton");
     let mut fr = b.bones.pose(&pose);
     let field = |fr: &[Fr], want: &dyn Fn(&str) -> bool| {
         let t = b
@@ -344,9 +344,9 @@ pub fn figure(who: &Person, look: &Look) -> Figure {
     let low = m.t.iter().flat_map(|t| t.p.iter().map(|p| p[2])).fold(9.0f32, f32::min) as f64;
     Figure { mesh: m, head: headt, grip, hips: up(fr[b.bones.get("hips")].p), low }
 }
-include!("head.rs");
-include!("hair.rs");
-include!("clothing.rs");
+include!("figure/head.rs");
+include!("figure/hair.rs");
+include!("figure/clothing.rs");
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -395,7 +395,7 @@ mod tests {
     fn head_and_body() {
         for s in [1u64, 6, 24, 26, 37, 40, 55] {
             let who = Person::of(s);
-            let b = Body::grow(include_str!("../../records/green/engineer.body"), &|_| String::new(), who.who());
+            let b = Body::grow(include_str!("../../../records/green/engineer.body"), &|_| String::new(), who.who());
             let skin = b.skin(3.6);
             let mut e: std::collections::HashMap<(u32, u32), i32> = Default::default();
             for t in &skin.m.t {
@@ -422,8 +422,8 @@ mod tests {
     fn mitten_finds_its_place() {
         let who = Person::of(20);
         let p = reach(&who, "upper.l 0", true, w::v(0.22, 0.10, 0.45));
-        let f = Body::grow(include_str!("../../records/green/engineer.body"), &|_| String::new(), who.who());
-        let mut fr = f.bones.pose(&f.pose_text(&p));
+        let f = Body::grow(include_str!("../../../records/green/engineer.body"), &|_| String::new(), who.who());
+        let mut fr = f.bones.pose(&f.pose_text(&p).expect("the engineer poses use the joints of the embedded engineer skeleton"));
         let z = lowest(&f, &fr);
         for q in &mut fr {
             q.p.2 -= z;

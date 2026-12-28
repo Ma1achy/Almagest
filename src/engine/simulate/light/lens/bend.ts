@@ -1,3 +1,4 @@
+import { gravityM3KgS2, kiloparsecM } from '../../../../core/physics/constants';
 import type { GravitationalRadii, Metres, Radians, Seconds } from '../../../../core/units';
 import { failed, succeeded, type Result } from '../../../../core/result';
 // source: second-order Schwarzschild deflection term (15π/4) × (GM/(bc²))²
@@ -7,7 +8,7 @@ import type { RayTable } from './mass/table';
 
 export type Vector3 = [number, number, number];
 export const SHARE = .25;
-const C = C_KMS * 1e3, G = 6.6743e-11, KPC_M = 3.0856775814913673e19, LEFT_OUT = 15 * Math.PI / 4;
+const C = C_KMS * 1e3, G = gravityM3KgS2, KPC_M = kiloparsecM, LEFT_OUT = 15 * Math.PI / 4;
 export interface Mass {
   id: string; at: Vector3;
   kg?: number;

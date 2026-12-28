@@ -1,3 +1,4 @@
+import { scheduler } from 'node:timers/promises';
 import { KAPPA_D } from '../../../../../../../src/makers/cosmos/galaxy/physics/gas/light/metallicity';
 import { emitFractalDustSubsystem } from '../../../../../../../src/makers/cosmos/galaxy/subsystems/dust/fractal';
 import { buildGalaxyStructureContext } from '../../../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
@@ -69,7 +70,7 @@ it.each([PRESETS.spiral, PRESETS.edge_on, PRESETS.barred])('checks M26 and casca
   expect(Math.abs(recovered - 1)).toBeLessThan(.02);
 });
 
-afterEach(() => new Promise<void>(done => { setTimeout(done, 20); }));
+afterEach(() => scheduler.yield());
 
 it('replays every packed dust and stellar byte', () => {
   const draw = () => Buffer.from(generateProceduralSplats(PRESETS.spiral).splats.buffer);

@@ -1,3 +1,4 @@
+// #import ../../../engine/render/shaders/srgb.wgsl
 // source: cloud/inner-zoom draw/crowd.cpp, distances in nm.
 
 struct Crowd {
@@ -170,5 +171,5 @@ const EXPOSURE = 0.6566;
     let at = abs((crowd.eye - d * ((crowd.eye.z + 8.0) / min(d.z, -1e-3))).xy);
     rim = smoothstep(0.0, 12.0, min(0.75 * crowd.field - at.x, 0.6 * crowd.field - at.y));
   }
-  textureStore(shown, id.xy, vec4f(select(1.055 * pow(y, vec3f(1.0 / 2.4)) - 0.055, 12.92 * y, y < vec3f(0.0031308)), rim));
+  textureStore(shown, id.xy, vec4f(linear_to_srgb(y), rim));
 }

@@ -1,6 +1,8 @@
 #![allow(clippy::all)]
-#[path = "../../living-ground/draw/src/bvh.rs"]
-pub mod bvh;
+#[cfg(test)]
+#[path = "../../../../../../../core/physics/constants.gen.rs"]
+mod constants;
+pub use almagest_math::bvh;
 #[cfg(test)]
 mod clip;
 #[cfg(test)]
@@ -13,8 +15,7 @@ pub mod geo;
 #[cfg(test)]
 mod habits;
 pub mod kit;
-#[path = "../../living-ground/draw/src/math.rs"]
-pub mod m;
+pub use almagest_math::vector;
 pub mod scales;
 pub mod shade;
 mod skins;

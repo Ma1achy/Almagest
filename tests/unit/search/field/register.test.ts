@@ -7,7 +7,7 @@ import { scales } from '../../../../src/search/field';
 import { catalogueSample } from './catalogue';
 import { elements } from '../../../../src/universe/elements';
 import { layers } from '../../../../src/universe/systems/air/layers';
-import { direction } from '../../../../src/core/math/cube';
+import { direction } from '../../../../src/core/math/geometry/cube';
 import { AU } from '../../../../src/universe/systems/record';
 import { mpcOf } from '../../../../src/universe/catalogue/index';
 
@@ -92,4 +92,4 @@ it('reads the actual seed one catalogue from the web to root level in any order'
   const answer = valueOf(fieldAnswer(host, 'planet.gravity', {}));
   expect(JSON.parse(JSON.stringify(answer))).toEqual(answer);
   expect(answer.causes.map(c => c.value)).toEqual([host.body()!.mass, host.body()!.radius]);
-}, 120000);
+});

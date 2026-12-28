@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 import { scenarioState } from '../../run/config/scenario-state';
 import { bindCamera } from '../../../../../src/engine/render/camera/state';
 import { cameraFocalPx, projectPoint3DToScreen } from '../../../../../src/engine/render/camera/flight/state';
-import { pixelFootprint } from '../../../../../src/core/math/projection';
+import { pixelFootprint } from '../../../../../src/core/math/geometry/projection';
 import { setFocalLength, optics } from '../../../../../src/engine/render/camera/optical-zoom';
 import { renderGrid } from '../../../../../src/engine/render/camera/grid';
 import { ARCSEC_PER_RAD } from '../../../../../src/makers/cosmos/galaxy/scene/units';

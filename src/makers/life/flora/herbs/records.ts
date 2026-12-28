@@ -1,5 +1,5 @@
 import { broken } from '../../../../core/result';
-import paints from '../../../../core/physics/light/paints.json';
+import paints from '../../../../core/physics/light/colour/paints.json';
 
 export type PlantId = keyof typeof paints.plants;
 export interface PlantSlot {

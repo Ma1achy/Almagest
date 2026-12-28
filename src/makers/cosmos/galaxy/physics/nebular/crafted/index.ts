@@ -1,3 +1,4 @@
+import { smoothstep01 as smooth } from '../../../../../../core/math/smooth';
 import type { Parsecs, HydrogenPc3PerCm3 } from '../../../laws/types';
 // source: Crafted gas folds from stir.ts. [R] read, [M] recalled, [A] assumed.
 import { random } from '../../gas/clouds';
@@ -61,7 +62,6 @@ export function craftDensity(g: CraftedGas, tile: TileRead, p: readonly number[]
   }
   return out;
 }
-const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 export function sweptGas(m: FrontMap) {
   let sum = 0;

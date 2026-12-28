@@ -201,8 +201,8 @@ impl Far for Orb {
                     }
                     let c = d.dot(sd);
                     let g = air.g;
-                    let pr = 0.0597 * (1.0 + c * c);
-                    let pm = 0.1194 * (1.0 - g * g) / (2.0 + g * g) * (1.0 + c * c) / (1.0 + g * g - 2.0 * g * c).powf(1.5);
+                    let pr = phase_cs(c, 0.0);
+                    let pm = phase_cs(c, g);
                     light +=
                         sun * self.dim(air, [half[0] + sp[0], half[1] + sp[1]]) * (air.ray * (k[0] * pr) + air.mie * (k[1] * pm));
                     if air.twice > 0.0 {

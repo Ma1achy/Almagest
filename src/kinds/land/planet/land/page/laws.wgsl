@@ -8,31 +8,12 @@ fn land_law(n: vec3f, l: vec3f, v: vec3f, spread: f32) -> f32 {
   return nl * (1.0 - 0.5 * spread / (spread + 0.33)) + 0.45 * spread / (spread + 0.09) * select(s * nl, s * nl / max(nl, nv), s > 0.0);
 }
 
-// source: cloud/planet-land-2 planet-surfaces/materials.ts (Hapke)
+// #import ../../../../../core/physics/matter/hapke.wgsl
 fn hapke_part(w: vec3f, mu0: f32, mu: f32, P: f32) -> vec3f {
-  let g = sqrt(vec3f(1.0) - w);
-  let h0 = (1.0 + 2.0 * mu0) / (vec3f(1.0) + 2.0 * mu0 * g);
-  let h1 = (1.0 + 2.0 * mu) / (vec3f(1.0) + 2.0 * mu * g);
-  return w / 4.0 * (mu0 / (mu0 + mu + 1e-6)) * (vec3f(P) + h0 * h1 - vec3f(1.0));
-}
-fn hapke_phase(g: f32, surge: f32, width: f32) -> f32 {
-  let b = 0.24;
-  let c = 0.45;
-  let cg = cos(g);
-  let P = (1.0 + c) / 2.0 * (1.0 - b * b) / pow(1.0 - 2.0 * b * cg + b * b, 1.5) + (1.0 - c) / 2.0 * (1.0 - b * b) / pow(1.0 + 2.0 * b * cg + b * b, 1.5);
-  return (1.0 + surge / (1.0 + tan(min(g, 3.1) / 2.0) / width)) * P;
+  return vec3f(hapkePart(w.x, mu0, mu, P), hapkePart(w.y, mu0, mu, P), hapkePart(w.z, mu0, mu, P));
 }
 fn hapke_w(r: vec3f) -> vec3f {
-  let P = hapke_phase(0.5236, 1.6, 0.06);
-  var a = vec3f(0.0);
-  var b = vec3f(0.9999);
-  for (var i = 0u; i < 16u; i++) {
-    let m = (a + b) / 2.0;
-    let less = hapke_part(m, 0.866, 1.0, P) / 0.866 < r;
-    a = select(a, m, less);
-    b = select(m, b, less);
-  }
-  return (a + b) / 2.0;
+  return vec3f(hapkeW(r.x), hapkeW(r.y), hapkeW(r.z));
 }
 // source: cloud/ground-real draw.rs (way 1)
 fn land_airless(n: vec3f, l: vec3f, v: vec3f, sent: vec3f) -> vec3f {
@@ -49,18 +30,13 @@ fn land_airless(n: vec3f, l: vec3f, v: vec3f, sent: vec3f) -> vec3f {
   let hv = (1.0 + 2.0 * nv) / (vec3f(1.0) + 2.0 * nv * y);
   return w / 4.0 / (nl + nv) * (vec3f(b * ph) + hl * hv - vec3f(1.0)) * nl * 1.15;
 }
-fn slopes_hide(mu: f32, sigma: f32) -> f32 {
-  if (mu >= 0.9999 || sigma < 1e-4) { return 0.0; }
-  let a = max(mu, 1e-4) / (sigma * 1.41421356 * sqrt(1.0 - min(mu * mu, 0.99999)));
-  return select((1.0 - 1.259 * a + 0.396 * a * a) / (3.535 * a + 2.181 * a * a), 0.0, a > 1.6);
-}
 fn made_law(n: vec3f, l: vec3f, v: vec3f, sigma2: f32, w: vec3f, surge: f32, width: f32) -> vec3f {
   if (width < -1.5) { return w * land_law(n, l, v, surge); }
   let ml = dot(n, l);
   let mv = max(dot(n, v), 0.02);
   let soil = width > 0.0;
   var P = 0.0;
-  if (soil) { P = hapke_phase(acos(clamp(dot(l, v), -1.0, 1.0)), surge, width); }
+  if (soil) { P = hapkePhase(acos(clamp(dot(l, v), -1.0, 1.0)), surge, width, 0.24, 0.45); }
   if (sigma2 < 4e-4) {
     if (ml <= 0.0) { return vec3f(0.0); }
     if (soil) { return hapke_part(w, ml, mv, P); }
@@ -91,7 +67,7 @@ fn made_law(n: vec3f, l: vec3f, v: vec3f, sigma2: f32, w: vec3f, surge: f32, wid
     if (soil) { sum += area * hapke_part(w, fl, fv, P); } else { sum += area * w * fl; }
   } }
   if (seen <= 0.0) { return vec3f(0.0); }
-  return sum / seen / (1.0 + slopes_hide(max(ml, 0.01), s));
+  return sum / seen / (1.0 + slopesHide(max(ml, 0.01), s));
 }
 
 fn glow_at(soil: u32, kelvin: f32) -> vec4f {

@@ -3,10 +3,7 @@ struct OldMat { kind: u32, vein: u32, tex: u32, refl: vec3f, tran: vec3f, rough:
 struct Dressed { refl: vec3f, tran: vec3f, n: vec3f, rough: f32 }
 
 fn old_hash(x: i32, y: i32, z: i32) -> f32 {
-  var h = (bitcast<u32>(x) * 0x8da6b343u) ^ (bitcast<u32>(y) * 0xd8163841u) ^ (bitcast<u32>(z) * 0xcb1ab31fu);
-  h = (h ^ (h >> 15u)) * 0x2c1b3c6du;
-  h = (h ^ (h >> 12u)) * 0x297a2d39u;
-  return f32((h ^ (h >> 15u)) & 0xffffffu) / 8388608.0 - 1.0;
+  return f32(lattice_star(u32(x), u32(y), u32(z), 0u) & 0xffffffu) / 8388608.0 - 1.0;
 }
 fn old_noise(p: vec3f) -> f32 {
   let c = floor(p);
@@ -25,10 +22,7 @@ fn old_fbm(p0: vec3f, n: i32) -> f32 {
   return s;
 }
 fn old_h1(i: i32, s: i32) -> f32 {
-  var h = (bitcast<u32>(i) * 0x8da6b343u) ^ (bitcast<u32>(s) * 0xd8163841u);
-  h = (h ^ (h >> 15u)) * 0x2c1b3c6du;
-  h = (h ^ (h >> 12u)) * 0x297a2d39u;
-  return f32((h ^ (h >> 15u)) & 0xffffffu) / 16777216.0;
+  return f32(lattice_star(u32(i), u32(s), 0u, 0u) & 0xffffffu) / 16777216.0;
 }
 fn old_sat(x: f32) -> f32 { return clamp(x, 0.0, 1.0); }
 fn old_smooth(a: f32, b: f32, x: f32) -> f32 { let t = old_sat((x - a) / (b - a)); return t * t * (3.0 - 2.0 * t); }

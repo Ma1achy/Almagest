@@ -1,7 +1,7 @@
 import { type Answers, type MaterialRow, materialRow, NONE, NO_ANSWERS } from '../../../core/physics/matter/types';
 import { family } from './families/index';
 import { GROWS } from './age';
-import { substance } from '../../../makers/shared/stuffs/substances';
+import { substance } from '../../../core/physics/matter/substances/index';
 
 type Mix = readonly [string, number][];
 interface Made {

@@ -1,19 +1,9 @@
-import { PC_PER_KM } from '../../core/physics/frames/coordinates';
 import type { LookReading } from '../../session/views/index.dev';
 import type { Panel } from '../../session/views/panels.dev';
+import { said } from '../../ui/signs/say';
 import type { Key } from './key.dev';
 
-const PC_M = 1000 / PC_PER_KM;
-const LENGTHS = [[1e9 * PC_M, 'Gpc'], [1e6 * PC_M, 'Mpc'], [1e3 * PC_M, 'kpc'], [.1 * PC_M, 'pc'], [1e10, 'AU'], [1e3, 'km'], [1, 'm'], [1e-3, 'mm']] as const;
-const UNIT_M: Readonly<Record<string, number>> = { pc: PC_M, AU: 149597870700 };
-const BYTES = [[1e9, 'GB'], [1e6, 'MB'], [1e3, 'kB'], [0, 'B']] as const;
-const rounded = (value: number) => Number(value.toPrecision(3)).toLocaleString('en', { maximumSignificantDigits: 3 });
-export function said(value: number, unit = '') {
-  const scale = unit === 'm' ? LENGTHS : unit === 'bytes' ? BYTES : undefined;
-  if (!scale) return `${rounded(value)} ${unit}`.trim();
-  const [from, name] = scale.find(([from]) => Math.abs(value) >= from) ?? scale.at(-1)!;
-  return `${rounded(value / (UNIT_M[name] ?? (from || 1)))} ${name}`;
-}
+export { said };
 
 const mixed = (a: string, b: string, t: number) => {
   const part = (hex: string, i: number) => parseInt(hex.slice(i, i + 2), 16);

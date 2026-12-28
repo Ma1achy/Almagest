@@ -1,5 +1,7 @@
+import { BoundedMap } from '../../../core/memory/cache';
+import { projectOnTriangleM2 } from './geometry/projection';
 import type { Metres } from '../../../core/units';
-import { CELLS, direction, faceOf, onFace, texelM } from '../../../core/math/cube';
+import { CELLS, direction, faceOf, onFace, texelM } from '../../../core/math/geometry/cube';
 import { cross, dot, flat, len, mul, sub, unit, type Vector3 } from './geometry/vec';
 
 export interface Matter {
@@ -26,7 +28,7 @@ const KEEP = 8192;
 export class Ground {
   readonly level: number; readonly cellM: number; readonly n: number;
   readonly side: number;
-  private blocks = new Map<number, Float64Array>();
+  private blocks = new BoundedMap<number, Float64Array>(KEEP);
   made = 0;
   constructor(readonly relief: Relief) {
     let level = 0; const want = (relief.cellM ?? 1) * 1.4142135623730951;
@@ -36,12 +38,11 @@ export class Ground {
   }
   private key(face: number, a: number, b: number) { const m = this.n / this.side + 1; return (face * m + b) * m + a; }
   private block(face: number, a: number, b: number): Float64Array {
-    const key = this.key(face, a, b), old = this.blocks.get(key);
+    const key = this.key(face, a, b), old = this.blocks.peek(key);
     if (old) return old;
     return this.accept(face, a, b, this.relief.heights(face, this.level, a * this.side, b * this.side, this.side === 1 ? 0 : this.side));
   }
   accept(face: number, a: number, b: number, h: Float64Array): Float64Array {
-    if (this.blocks.size >= KEEP) this.blocks.delete(this.blocks.keys().next().value!);
     this.blocks.set(this.key(face, a, b), h); this.made++;
     return h;
   }
@@ -63,11 +64,11 @@ export class Ground {
     const d = direction(face, 2 * i / this.n - 1, 2 * j / this.n - 1), r = this.relief.radiusM + this.node(face, i, j);
     return [d[0] * r, d[1] * r, d[2] * r];
   }
-  private pairs = new Map<number, Float64Array>();
+  private pairs = new BoundedMap<number, Float64Array>(KEEP);
   forget(): void { this.blocks.clear(); this.pairs.clear(); }
   // source: cut from (1, 0) to (0, 1), as the drawn ground is (engine/render/debug-picture/sphere.ts `grid`, kinds/land/planet/land/ground/under.ts `overM`)
   private pair(face: number, i: number, j: number): Float64Array {
-    const key = (face * this.n + j) * this.n + i, old = this.pairs.get(key);
+    const key = (face * this.n + j) * this.n + i, old = this.pairs.peek(key);
     if (old) return old;
     const a = this.corner(face, i, j),
       b = this.corner(face, i + 1, j),
@@ -77,7 +78,6 @@ export class Ground {
       sag = this.cellM * this.cellM / this.relief.radiusM;
     t.set(a, 0); t.set(b, 3); t.set(e, 6); t.set(e, 9); t.set(b, 12); t.set(c, 15);
     const A = len(a), B = len(b), C = len(c), E = len(e); t[18] = Math.min(A, B, C, E) - sag; t[19] = Math.max(A, B, C, E);
-    if (this.pairs.size >= KEEP) this.pairs.delete(this.pairs.keys().next().value!);
     this.pairs.set(key, t);
     return t;
   }
@@ -131,33 +131,10 @@ function keep(x: number, y: number, z: number, tx: number, ty: number, tz: numbe
   const a = x - tx, b = y - ty, c = z - tz, d = a * a + b * b + c * c;
   if (d < best) { best = d; bx = a; by = b; bz = c; sx = x; sy = y; sz = z; inner = inside; }
 }
-// source: Ericson, Real-Time Collision Detection, 5.1.5
-function point(t: ArrayLike<number>, o: number, x: number, y: number, z: number) {
-  const ax = t[o]!, ay = t[o + 1]!, az = t[o + 2]!, ux = t[o + 3]! - ax, uy = t[o + 4]! - ay, uz = t[o + 5]! - az, vx = t[o + 6]! - ax, vy = t[o + 7]! - ay, vz = t[o + 8]! - az;
-  const px = x - ax, py = y - ay, pz = z - az, d1 = ux * px + uy * py + uz * pz, d2 = vx * px + vy * py + vz * pz;
-  const at = (s: number, w: number, inside: boolean) => keep(x, y, z, ax + ux * s + vx * w, ay + uy * s + vy * w, az + uz * s + vz * w, inside);
-  if (d1 <= 0 && d2 <= 0) return at(0, 0, false);
-  const uu = ux * ux + uy * uy + uz * uz, uv = ux * vx + uy * vy + uz * vz, vv = vx * vx + vy * vy + vz * vz, d3 = d1 - uu, d4 = d2 - uv;
-  if (d3 >= 0 && d4 <= d3) return at(1, 0, false);
-  const c = d1 * d4 - d3 * d2;
-  if (c <= 0 && d1 >= 0 && d3 <= 0) return at(d1 / (d1 - d3), 0, false);
-  const d5 = d1 - uv, d6 = d2 - vv;
-  if (d6 >= 0 && d5 <= d6) return at(0, 1, false);
-  const b = d5 * d2 - d1 * d6;
-  if (b <= 0 && d2 >= 0 && d6 <= 0) return at(0, d2 / (d2 - d6), false);
-  const a = d3 * d6 - d5 * d4;
-  if (a <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) { const w = (d4 - d3) / (d4 - d3 + (d5 - d6)); return at(1 - w, w, false); }
-  const k = 1 / (a + b + c);
-  at(b * k, c * k, true);
-}
 export function pointGapSquaredM2(t: ArrayLike<number>, o: number, p: Vector3): number {
   best = Infinity;
-  point(t, o, p[0], p[1], p[2]);
-  if (!inner || !Number.isFinite(best)) return best;
-  const side = (i: number): Vector3 => [t[o + i]! - t[o]!, t[o + i + 1]! - t[o + 1]!, t[o + i + 2]! - t[o + 2]!];
-  const normal = cross(side(3), side(6));
-  const delta: Vector3 = [p[0] - t[o]!, p[1] - t[o + 1]!, p[2] - t[o + 2]!];
-  return dot(delta, normal) ** 2 / dot(normal, normal);
+  const planeM2 = projectOnTriangleM2(t, o, p[0], p[1], p[2], keep);
+  return planeM2 !== undefined && Number.isFinite(best) ? planeM2 : best;
 }
 function edge(px: number, py: number, pz: number, ux: number, uy: number, uz: number, ax: number, ay: number, az: number, cx: number, cy: number, cz: number) {
   const vx = cx - ax,
@@ -180,10 +157,10 @@ function edge(px: number, py: number, pz: number, ux: number, uy: number, uz: nu
 }
 export function gapTriangle(t: ArrayLike<number>, o: number, p: Vector3, up: Vector3, tall: number, sheet = false): number {
   best = Infinity;
-  point(t, o, p[0], p[1], p[2]);
+  projectOnTriangleM2(t, o, p[0], p[1], p[2], keep);
   if (tall > 0) {
     const ux = up[0] * tall, uy = up[1] * tall, uz = up[2] * tall;
-    point(t, o, p[0] + ux, p[1] + uy, p[2] + uz);
+    projectOnTriangleM2(t, o, p[0] + ux, p[1] + uy, p[2] + uz, keep);
     for (let k = 0; k < 3; k++) { const a = o + 3 * k, b = o + 3 * ((k + 1) % 3);
     edge(p[0], p[1], p[2], ux, uy, uz, t[a]!, t[a + 1]!, t[a + 2]!, t[b]!, t[b + 1]!, t[b + 2]!); }
   }

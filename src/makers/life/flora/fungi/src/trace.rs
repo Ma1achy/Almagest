@@ -1,4 +1,4 @@
-use crate::{g::*, mesh::B5};
+use crate::{geometry::*, mesh::B5};
 pub struct Cam {
     pub eye: V,
     pub to: V,

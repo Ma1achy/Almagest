@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { VIEWS } from '../../../../../src/makers/built/made/living-ground/views';
+import { VIEWS } from '../../../../../src/makers/built/towns/ground/views';
 import { hillViews } from '../../../../../src/makers/life/flora/places/scenes';
 import { reliefSite } from '../../../../../src/makers/life/alien/living-ground/sites';
 

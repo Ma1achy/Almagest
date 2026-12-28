@@ -1,12 +1,13 @@
+import latticeWgsl from '../../../../../../../../src/core/random/lattice.wgsl?raw';
 import { expect, it } from 'vitest';
-import source from '../../../../../../../../src/makers/cosmos/galaxy/physics/dust/gas/maps.wgsl?raw';
+import source from '../../../../../../../../src/makers/cosmos/galaxy/physics/dust/gas/grid/maps.wgsl?raw';
 import { barWeight, gaussian, hash, measuredShare } from '../../../../../../../../src/makers/cosmos/galaxy/physics/gas/flow/profile.twin';
 import { declaration } from '../../../../../../../../tools/build/twin.mjs';
-import { able, runNative } from '../../../../../built/made/rust/native';
+import { able, runNative } from '../../../../../../helpers/native';
 
 const names = ['TURN', 'gaussian', 'hash', 'barWeight', 'measured_share'];
 const clouds = source.slice(source.indexOf('const SUN_RADIUS_KPC'), source.indexOf('const SHIELD_INDEX'));
-const probe = `
+const probe = `${latticeWgsl}
 ${clouds}
 @group(0) @binding(0) var<storage, read> data: array<f32, 8>;
 @group(0) @binding(1) var<storage, read> samples: array<vec4f, 6>;

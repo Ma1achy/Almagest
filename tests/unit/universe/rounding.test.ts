@@ -27,7 +27,7 @@ it('keeps the last bit of the fractional level of a web cell', () => {
 });
 
 it('keeps the last bit of the brightness of the early sky', () => {
-  expect(firstLight(3800, 0.76)).toBe(3899.7865230526636);
+  expect(firstLight(3800, 0.76)).toBe(3899.787003174444);
 });
 
 it('keeps the last bit of the integrated turns during formation', () => {

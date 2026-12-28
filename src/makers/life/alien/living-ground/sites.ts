@@ -3,7 +3,7 @@ import { heldFile } from '../../../../core/loading/wasm';
 import { noise, sat, smooth } from './kit.ts';
 import type { Site, Spot } from './place.ts';
 export { gentle } from '../../flora/places/sites';
-const file = heldFile('land of the floating islands', () => new URL('../site-catalogue/holm-site.bin', import.meta.url)), SIZES = [560, 420] as const;
+const file = heldFile('land of the floating islands', () => new URL('../sites/holm-site.bin', import.meta.url)), SIZES = [560, 420] as const;
 export const siteHere = file.here, siteSoon = file.soon;
 function grid(k: 0 | 1): Float32Array[] {
   const b = file.loaded(), head = new Float64Array(b, 0, 8), N = SIZES[k] ** 2, at = 64 + (k ? 4 * SIZES[0] ** 2 : 0), [lo, hi, al, ah] = [0, 1, 2, 3].map(i => head[4 * k + i]!) as [number, number, number, number];

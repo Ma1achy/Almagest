@@ -1,4 +1,4 @@
-import { faceOf } from '../../../../../../../src/core/math/cube';
+import { faceOf } from '../../../../../../../src/core/math/geometry/cube';
 import type { Vec3 } from '../../../../../../../src/core/physics/frames/coordinates';
 import type { GroundView } from '../../../../../../../src/kinds/land/planet/land/ground/ask';
 import type { Drawn } from './under';

@@ -1,4 +1,4 @@
-use crate::g::*;
+use crate::geometry::*;
 fn smax(a: f32, b: f32, k: f32) -> f32 {
     let h = sat(0.5 + 0.5 * (a - b) / k);
     mix(b, a, h) + k * h * (1.0 - h)

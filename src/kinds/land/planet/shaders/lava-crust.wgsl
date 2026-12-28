@@ -13,7 +13,7 @@ fn n3(p: vec3f) -> f32 {
   return 1.6 * mix(mix(mix(g.x, g.y, w.x), mix(g.z, g.w, w.x), w.y), mix(mix(q.x, q.y, w.x), mix(q.z, q.w, w.x), w.y), w.z);
 }
 fn octs(p: vec3f, l0: f32, n: u32, gain: f32, fp: f32) -> f32 { var s = 0.0; var a = 1.0; var l = l0; for (var i = 0u; i < n; i++) { let w = l / fp; if (w < 2.0) { break; } s += a * min((w - 2.0) * 0.5, 1.0) * n3(p / l + f32(i) * vec3f(17.3, -9.1, 5.7)); a *= gain; l *= 0.5; } return s; }
-fn hash_(x: i32, y: i32, z: i32) -> u32 { var h = (bitcast<u32>(x) * 0x8da6b343u) ^ (bitcast<u32>(y) * 0xd8163841u) ^ (bitcast<u32>(z) * 0xcb1ab31fu); h = (h ^ (h >> 15u)) * 0x2c1b3c6du; h = (h ^ (h >> 12u)) * 0x297a2d39u; return h ^ (h >> 15u); }
+fn hash_(x: i32, y: i32, z: i32) -> u32 { return lattice_star(u32(x), u32(y), u32(z), 0u); }
 fn rnd(x: i32, y: i32, z: i32) -> f32 { return f32(hash_(x, y, z)) / 4294967296.0; }
 struct Plate { age: f32, id: f32, at: vec2f, edge: f32 }
 fn plate_at(x: vec2f) -> Plate {

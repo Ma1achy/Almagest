@@ -1,11 +1,11 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { type Vector3, cross, dot, unit } from '../../../src/makers/land/terrain-processes/planet-surfaces/core.ts';
-import { EAST, NORTH, PLACE } from '../../../src/makers/land/terrain-processes/landforms/scene.ts';
-import { LAND_KINDS, landKind } from '../../../src/makers/land/terrain-processes/patterns/place.ts';
+import { type Vector3, cross, dot, unit } from '../../../src/makers/land/surfaces/core.ts';
+import { EAST, NORTH, PLACE } from '../../../src/makers/land/terrain/landforms/scene.ts';
+import { LAND_KINDS, landKind } from '../../../src/makers/land/terrain/patterns/place.ts';
 
-const file = new URL('../../../src/makers/land/terrain-processes/views/kinds.json', import.meta.url), only = process.argv.slice(2), round = (v: Vector3, n: number) => v.map(x => +x.toFixed(n)), D = Math.PI / 180;
+const file = new URL('../../../src/makers/land/terrain/views/kinds.json', import.meta.url), only = process.argv.slice(2), round = (v: Vector3, n: number) => v.map(x => +x.toFixed(n)), D = Math.PI / 180;
 const LEFT = /-over$|^rock-(clip-|balls)|^rock-(slot-canyon|sea-cliff|causeway)$/, plain = (id: string) => { const s = id.replace(/^(kind|rock)-(m-|w-)?/, '').replace(/-/g, ' '); return s[0]!.toUpperCase() + s.slice(1); };
-/** Worlds in the sky (makers/land/terrain-processes/patterns/lands/worlds.ts, ball): azimuth and height, and half their width, degrees. */
+/** Worlds in the sky (makers/land/terrain/patterns/lands/worlds.ts, ball): azimuth and height, and half their width, degrees. */
 const BEHIND: Record<string, readonly [number, number, number]> = { 'kind-w-europa-ridges': [70, 6.5, 5.9], 'kind-w-enceladus-stripes': [112, 9, 14], 'kind-w-io-sulphur': [66, 9, 9.6], 'kind-w-triton-cantaloupe': [70, 14, 3.9] };
 /** Sunlight there, W m-2: the old pictures were metered by their own light. */
 const FLUX: Record<string, number> = { mars: 589, europa: 50.3, io: 50.3, enceladus: 14.8, titan: 14.8, triton: 1.5, pluto: 0.9 };

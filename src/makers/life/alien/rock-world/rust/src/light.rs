@@ -1,11 +1,12 @@
-use crate::m::*;
+#[path = "../../../../../../core/physics/light/planck.rs"]
+mod planck;
+use crate::vector::*;
 
 pub const EYE: [f32; 3] = [0.620, 0.550, 0.465];
 pub const HEAT: [f32; 3] = [2.30, 2.30, 2.30];
 
 pub fn planck(um: f32, t: f32) -> f32 {
-    let x = 14387.8 / (um as f64 * t.max(1.0) as f64);
-    (1.19104e8 / (um as f64).powi(5) / (x.exp() - 1.0).max(1e-300)) as f32
+    planck::per_um(um as f64, t as f64) as f32
 }
 
 pub fn glow(t: f32) -> V {

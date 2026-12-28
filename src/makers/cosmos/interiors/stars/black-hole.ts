@@ -1,10 +1,11 @@
+import { luminosityW } from '../../../../core/physics/light/stellar';
+import { lightSpeedMS } from '../../../../core/physics/constants';
 import { emptyInventory } from '../../../../universe/elements';
 import { gravityM3KgS2 as G } from '../../../../core/physics/orbits/period';
-import { STEFAN } from '../../../../universe/systems/record';
 import type { InsideBodyInput, InsideProfile } from '../records';
 import { BOLTZMANN } from './cooling';
 
-const LIGHT_C = 299792458;
+const LIGHT_C = lightSpeedMS;
 const HBAR = 1.054571817e-34;
 
 export function blackHoleInside(input: InsideBodyInput): InsideProfile {
@@ -25,7 +26,7 @@ export function blackHoleInside(input: InsideBodyInput): InsideProfile {
   const zoneIndex = new Uint8Array(count).fill(0);
   const empty = emptyInventory();
   empty.rest = 1;
-  const hawkingW = 4 * Math.PI * horizonM * horizonM * STEFAN * (hawkingK ** 4);
+  const hawkingW = luminosityW(horizonM, hawkingK);
 
   return {
     id: input.id,

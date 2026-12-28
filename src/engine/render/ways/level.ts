@@ -1,10 +1,11 @@
+import { parsecM } from '../../../core/physics/constants';
 import { positionAt, separationPc, type Frame, type Vec3 } from '../../../core/physics/frames/coordinates';
 import type { FoundWay, WayKnot } from '../../../makers/built/ways/routes/search';
 import { Shape, type FlatScene } from '../debug-picture/scene';
 import type { Cell, Extent, Eye, WorldLevel } from '../level/world';
 import { drawWayKnots, wayModeColour } from './draw';
 
-const METRES_PER_PC = 3.0856775814913673e16;
+const METRES_PER_PC = parsecM;
 
 export interface WayTreeEntry {
   id: string;

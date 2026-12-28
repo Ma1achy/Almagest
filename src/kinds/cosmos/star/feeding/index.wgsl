@@ -1,3 +1,4 @@
+// #import ../../../../engine/render/shaders/srgb.wgsl
 // source: cloud/compact-look-4 gas.h, feed2.cpp, donor.h
 const FD_RINGS = 16u;
 const FD_HEAT = 512u;
@@ -101,7 +102,7 @@ fn fd_curtain(p: vec3f, r: f32) -> vec2f {
   let thread = sn_fbm(vec3f(at * 11.0, L / fd.mag * 9.0, 2.2), 661u, 5u, 0.66); let knot = sn_fbm(vec3f(at * 14.0, lr * 3.0 + fd.t * 5.0, ph * 4.0), 662u, 4u, 0.6); let pole = mix(fd.mag_s, 1.0, sn_smooth(-0.55, 0.45, mu));
   return vec2f(pole * exp(-sn_sq(near * (1.0 + 0.3 * sn_noise(vec3f(at * 5.0, ph * 3.0, 0.5), 663u)))) * exp(thread + (0.35 + 0.5 * sn_smooth(-2.5, 0.0, lr)) * knot - 0.6) * (0.35 + 1.1 * sin(3.14159265 * clamp(at * 0.9 + 0.08, 0.0, 1.0))), near);
 }
-fn fd_lines(c: vec3f, f: f32) -> vec3f { return c + fd.hydrogen * (dot(c, vec3f(0.2126, 0.7152, 0.0722)) * f); }
+fn fd_lines(c: vec3f, f: f32) -> vec3f { return c + fd.hydrogen * (rec709_luma(c) * f); }
 fn fd_shift(p: vec3f, r: f32, k: vec3f) -> f32 {
   let R = length(p); let F = max(1.0 - 2.0 * fd.m / R, 0.02); let be = sqrt(fd.m / max(r - 2.0 * fd.m, fd.m)); let er = p / R; let kr = dot(k, er); let kt = (k - er * kr) * sqrt(F); let kl = (kt + er * kr) / sqrt(kr * kr + dot(kt, kt));
   return sqrt(F) * sqrt(max(1.0 - be * be, 0.05)) / (1.0 - be * (-p.y * kl.x + p.x * kl.y) / r);

@@ -1,6 +1,6 @@
 // Those that swim in the drop: the old formulas of motion (motion.json, by motion.ts of cloud/inner-zoom), and their pictures over the pages against the old drop at the clock's zero.
 import { describe, expect, it } from 'vitest';
-import { ROD } from '../../../../../../src/makers/built/made/small/ladder';
+import { ROD } from '../../../../../../src/makers/shared/small/ladder';
 import { Swimmer, coast, diffusion, jostle, nowOf, swim } from '../../../../../../src/kinds/life/microscopic/motion';
 import { POND_VIEW, pond } from '../../../../../../src/kinds/life/microscopic/ground/pond';
 import { ONE, Swarm, poolFor, poolOf } from '../../../../../../src/kinds/life/microscopic/cell/swarm';
@@ -38,5 +38,5 @@ describe('those that swim', () => {
     const now = Float64Array.from(page, (v, i) => { const q = Math.max(v, 0) ** 1.25; return (q + Math.max(white[i % 3]! - q, 0) * (1 - Math.exp(-sum[i]!))) ** 0.8; }), A = blocks(old), B = blocks(now), C = blocks(page), rms = (a: number[]) => Math.sqrt(a.reduce((s, v, i) => s + (v - A[i]!) ** 2, 0) / a.length);
     console.log('blocks of 10 x 10: with', rms(B), 'without', rms(C), 'mean', A.reduce((a, b) => a + b, 0) / A.length, 'pool', pool.w, pool.h, 'drawn', n);
     expect(rms(B)).toBeLessThan(0.25 * rms(C));
-  }, 120000);
+  });
 });

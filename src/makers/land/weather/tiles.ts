@@ -1,4 +1,4 @@
-import { direction } from '../../../core/math/cube';
+import { direction } from '../../../core/math/geometry/cube';
 import type { Moment } from '../../../universe/time/clock';
 import { failed, succeeded, type Result } from '../../../core/result';
 import type { WeatherError } from './faults';

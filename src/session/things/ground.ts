@@ -1,4 +1,4 @@
-import { CELLS, STORE, direction, nodeAt } from '../../core/math/cube';
+import { CELLS, STORE, direction, nodeAt } from '../../core/math/geometry/cube';
 import type { Vec3 } from '../../core/physics/frames/coordinates';
 import { TEXEL_PX, fitted, patchOf, texelKm, type GroundView } from '../../kinds/land/planet/land/ground/ask';
 import { UNMADE_KM, boundsKm, choose, type Read } from '../../kinds/land/planet/land/ground/choose';

@@ -1,5 +1,5 @@
 import { draw } from '../../../core/random/chain';
-import { densityOf } from '../../shared/stuffs/face';
+import { densityOf } from '../../../core/physics/matter/substances/face';
 import type { SmallBody } from './form';
 
 export type Stuff = 'S' | 'C' | 'X' | 'V' | 'E' | 'D' | 'A' | 'I';

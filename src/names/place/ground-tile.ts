@@ -1,4 +1,4 @@
-import { STORE } from '../../core/math/cube';
+import { STORE } from '../../core/math/geometry/cube';
 import { cloneAddress, soundAddress, type ChangeAddress, type GroundTileId } from '../change/address';
 import { fromText, toText } from './description/text';
 import { soundStamp } from '../change/record';

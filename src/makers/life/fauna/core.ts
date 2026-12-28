@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../../core/memory/cache';
 import { madeRecord } from '../../../core/loading/maker-request';
 import { wasmCore } from '../../../core/loading/wasm';
 
@@ -18,14 +19,12 @@ export interface Form {   words: Uint32Array; index: Uint32Array;   hair: Uint32
 export interface Clip {   words: Uint32Array; frames: number; bones: number;   reachM: number }
 interface Core { memory: WebAssembly.Memory; at(i: number): number; size(i: number): number; form(...a: number[]): number; clip(...a: number[]): number }
 
-const core = wasmCore<Core>('fauna', () => new URL('./core.wasm', import.meta.url), 'd6f3175a8529');
+const core = wasmCore<Core>('fauna', () => new URL('./core.wasm', import.meta.url), '3bf3530cd6ba');
 const asked = <T>(f: (c: Core, list: (i: number) => Uint32Array) => T): T => core.ask(c => f(c, i => new Uint32Array(c.memory.buffer, c.at(i), c.size(i)).slice()));
 const who = (w: Who) => [w.kind, w.seed, w.male, w.age, w.cond, w.winter, w.rut] as const;
-const kept = new Map<string, unknown>(), KEEP = 3;
+const KEEP = 3, kept = new BoundedMap<string, unknown>(KEEP);
 function once<T>(key: string, make: () => T): T {
-  const had = kept.get(key) as T | undefined, made = had ?? make();
-  kept.delete(key); kept.set(key, made); if (kept.size > KEEP) kept.delete(kept.keys().next().value!);
-  return made;
+  return kept.getOrMake(key, make) as T;
 }
 export const form = (w: Who, f: Fine): Form => once(JSON.stringify(['form', w, f]), () => asked((c, list) => { madeRecord(c.form(...who(w), f.fine, f.splits, f.tufts), `animal kind ${w.kind}`); return { words: list(0), index: list(1), hair: list(2) }; }));
 export const clip = (w: Who, gravityMS2: MetresPerS2, day: number, hz: number): Clip =>
@@ -34,6 +33,6 @@ export const clip = (w: Who, gravityMS2: MetresPerS2, day: number, hz: number): 
     const n = list(1);
     return { words: list(0), frames: n[0]!, bones: n[1]!, reachM: new Float32Array(n.buffer)[2]! };
   }));
-export const BUILDER = core.version.slice(0, 8) + '-5f8e35e2';
+export const BUILDER = core.version.slice(0, 8) + '-b098d9cb';
 // source: SECONDS in makers/life/fauna/rust/src/clip.rs
 export const CLIP_S: Seconds = 52;

@@ -118,7 +118,7 @@ it('keeps the original globe and Saturn weather bytes', async () => {
   const values = [digest(globe(WORLDS.wet, 6.2e6)), digest(saturn)];
   // source: Saturn's levels before optimisation; the globe under the solved climate (9470169b3), which changed every map but `inland`; in array order
   expect(values).toEqual([
-    '517604298141fbc8dc1a596fcd7bbc4c6abf6f20515641d073c4bdb0be1e9f8e',
+    '442ae0e2dbcb92f2038a9738a3aaea5c23fc2cc96b2eca09dcceaaa163b647a7',
     'c971e978d087fef84ffb5d41a3908da18dcb353bd82a04322ece84b5b1680407',
   ]);
 });
@@ -158,15 +158,15 @@ it('pauses for a landing, resumes in the same hand, and frees abandoned slices',
   jobs.stop();
 });
 
-it('keeps the original atmosphere bytes and only locates each band sample once', () => {
+it('keeps the calibrated atmosphere bytes and only locates each band sample once', () => {
   const all = [2100, 4100, 5777, 34000].map(teff => starLight.jobs.surface.run({ teff, logg: 4.44, feh: -.2 }));
   let reads = 0;
   const bands = { channels: [[[.01, .1], [.44, .9]], [[.55, 1]], [[.8, .3], [100, .7]]] as [number, number][][], get z() { reads++; return .2; } };
   const table = lightTable(all, bands);
-  // source: star-light.ts with the original pressure iteration, four temperatures and five band samples
-  expect(digest({ all, table })).toBe('574c294bea451842da479473a64213323443c46e86b5e3e17683af75b44996b0');
+  // source: atmosphere.ts with the shared proton mass and Stefan–Boltzmann constant, four temperatures and five band samples
+  expect(digest({ all, table })).toBe('ac9128846b30aa579a74a5c5ac263db614035e11deeeb2946cca956ea769954a');
   expect(reads).toBeLessThanOrEqual(5);
-}, 60000);
+});
 
 it('reuses weather after a globe crosses a worker boundary and keys each column by its own position', async () => {
   const planet = { ...WORLDS.wet, seed: 722 }, globe = {} as never, weather = new Uint8Array(4);

@@ -1,4 +1,4 @@
-import { checked } from '../../studies/objects/universe/checked';
+import { checked } from '../../../src/app/measure/bench/proof/checked.dev';
 import { writeFileSync } from 'node:fs';
 import { bodiesOf, grown, textOf } from '../../../src/makers/life/fauna/cast/index';
 import { CASTS } from '../../../src/makers/life/fauna/cast/casts';

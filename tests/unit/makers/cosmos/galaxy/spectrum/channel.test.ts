@@ -12,7 +12,7 @@ import { bandScattering } from '../../../../../../src/makers/cosmos/galaxy/spect
 import { channelExposure, hydrogenLineFlux, compileLineTapLut, drawsClearGas, idealSpectralView, lineTapWavelengthsUm } from '../../../../../../src/makers/cosmos/galaxy/spectrum/emission/lines';
 import type { ObsState } from '../../../../../../src/makers/cosmos/galaxy/obs';
 import { grainK } from '../../../../../../src/core/physics/light/dust/grain';
-import { nuOfUm, umOfNu } from '../../../../../../src/core/physics/light/spectrum-domain';
+import { nuOfUm, umOfNu } from '../../../../../../src/core/physics/light/spectrum/domain';
 import { freeFreeEmissivity } from '../../../../../../src/core/physics/light/gas/freefree';
 import { CENTRE_UM, channelBand, wavelengthLabel } from '../../../../../../src/makers/cosmos/galaxy/physics/spectrum/passband';
 

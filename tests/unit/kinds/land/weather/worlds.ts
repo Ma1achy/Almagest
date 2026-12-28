@@ -1,10 +1,10 @@
 import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
-import { buildWorldClimate, type ClimateRecord } from '../../../../../src/makers/land/terrain-processes/climate';
+import { buildWorldClimate, type ClimateRecord } from '../../../../../src/makers/land/climate';
 import { climateOverDryGround } from '../../../../../src/kinds/land/planet/living/air/weather-climate';
 import { AMMONIA_VAPOUR, METHANE_VAPOUR, WATER_VAPOUR, type ClimateMean, type WeatherWorld } from '../../../../../src/makers/land/weather';
 import { WORLDS } from '../../../../../src/makers/land/planet-sites/living/record';
 import { giantRecordOf } from '../../../../../src/kinds/land/planet/giants/profile';
-import { CLIMATES } from '../../../makers/land/terrain-processes/climate/worlds';
+import { CLIMATES } from '../../../makers/land/climate/worlds';
 
 const under = (r: ClimateRecord) => ({ radiusM: r.radiusM, gravityMS2: r.gravityMS2, sky: r.sky, lapseKM: r.lapseKM, surfacePressurePa: r.pressurePa, heatCapacityJKgK: r.heatCapacityJKgK });
 const DAY = 86400, still = { landRoughnessM: 0.02, vapour: WATER_VAPOUR };

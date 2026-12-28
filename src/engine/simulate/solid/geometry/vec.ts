@@ -1,13 +1,7 @@
-export type Vector3 = [number, number, number];
-export const dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-export const len = (a: Vector3) => Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
-export const add = (a: Vector3, b: Vector3): Vector3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-export const sub = (a: Vector3, b: Vector3): Vector3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-export const mul = (a: Vector3, s: number): Vector3 => [a[0] * s, a[1] * s, a[2] * s];
-export const along = (a: Vector3, b: Vector3, s: number): Vector3 => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
-export const cross = (a: Vector3, b: Vector3): Vector3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-export const unit = (a: Vector3): Vector3 => { const l = len(a); return l > 0 ? [a[0] / l, a[1] / l, a[2] / l] : [0, 0, 1]; };
-export const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
+import { unitOr, type Vector3, dot, scale as mul, add as along, cross } from '../../../../core/math/vec';
+export { type Vector3, dot, mul, along, cross };
+export { len, add, sub, clamp } from '../../../../core/math/vec';
+export const unit = (a: Vector3): Vector3 => unitOr(a, [0, 0, 1]);
 export const flat = (a: Vector3, n: Vector3): Vector3 => along(a, n, -dot(a, n));
 export const aside = (n: Vector3): Vector3 => { const a = Math.abs(n[0]) < 0.6 ? [1, 0, 0] as Vector3 : [0, 1, 0] as Vector3; return unit(cross(n, a)); };
 export function carry(v: Vector3, a: Vector3, b: Vector3): Vector3 {

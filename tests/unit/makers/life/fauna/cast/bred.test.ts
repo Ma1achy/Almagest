@@ -13,5 +13,5 @@ describe('what the generator breeds', () => {
       const M = g.scene.mesh[i]!, tint = g.scene.mat[i]!.refl, mean = (a: ArrayLike<number>, by: readonly number[] = [1, 1, 1]) => [0, 1, 2].map(k => { let v = 0; for (let j = 0; j < M.nv; j++) v += a[3 * j + k]!; return v / M.nv * by[k]!; }), big = 1 + Math.hypot(...s.slice(2, 5)); close(M.nv, s[0]!, 4, `sheet ${i}, points`); close(M.nt, s[1]!, 8, `sheet ${i}, triangles`);
       mean(M.p.a).forEach((v, k) => close(v, s[2 + k]!, 2e-4 * big, `sheet ${i}, place ${k}`)); mean(M.q.a).forEach((v, k) => close(v, s[5 + k]!, 3e-3, `sheet ${i}, slope ${k}`)); mean(M.c.a, tint).forEach((v, k) => close(v, s[8 + k]!, 2e-3, `sheet ${i}, colour ${k}`));
     });
-  }, 300_000);
+  });
 });

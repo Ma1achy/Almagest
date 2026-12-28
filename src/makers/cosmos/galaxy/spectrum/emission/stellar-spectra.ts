@@ -1,3 +1,4 @@
+import { kiloparsecM, lightSpeedUmS, solarLuminosityErgS } from '../../../../../core/physics/constants';
 import mastar from '../../../../../generated/mastar.json';
 import sedTableRaw from '../../../../../generated/default_sed_v2.json';
 import { grainK } from '../../../../../core/physics/light/dust/grain';
@@ -45,7 +46,7 @@ export const raw: SedTableV2 = sedTableRaw;
 export const wavelengths = raw.scrubber.wavelength_um;
 
 const bol = raw.grids.bol_uv_nir_per_lr_cont.map(row => row.slice());
-export const solarLnu = 4 * Math.PI * (3.085678e19 ** 2) * 3.631e-20 * 10 ** (-.4 * 4.65);
+export const solarLnu = 4 * Math.PI * (kiloparsecM ** 2) * 3.631e-20 * 10 ** (-.4 * 4.65);
 export const dLog = Math.log(wavelengths[1]! / wavelengths[0]!);
 const star_cont = raw.scrubber.star_cont.map((row, z) => row.map((spec, a) =>
   spec.map((flux, i) => {
@@ -55,7 +56,7 @@ const star_cont = raw.scrubber.star_cont.map((row, z) => row.map((spec, a) =>
     if (!red || k < 0 || k >= red.length) return flux;
     const mix = Math.min(1, (k + 1) / 2, (red.length - k) / 2);
     const removed = mix * (flux - red[k]!);
-    bol[z]![a]! -= removed * solarLnu * 2.997925e14 * dLog / (um * 3.828e33);
+    bol[z]![a]! -= removed * solarLnu * lightSpeedUmS * dLog / (um * solarLuminosityErgS);
     return flux - removed;
   })));
 export const SED_TABLE = {
@@ -131,7 +132,7 @@ export function integratedBlend(scale: number) {
     factor * Math.max(0, v[i]! - .5 * (v[i - 1]! + v[i + 1]!))));
 }
 
-const haBlend = integratedBlend((2.99792458e14 / .6563) * solarLnu * 1e6);
+const haBlend = integratedBlend((lightSpeedUmS / .6563) * solarLnu * 1e6);
 
 export function haPerMillionLsunR(age: number, logZ: number) {
   return stellarGrid(age, logZ, 0, haBlend);

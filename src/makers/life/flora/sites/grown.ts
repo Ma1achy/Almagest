@@ -1,9 +1,10 @@
+import { BoundedMap } from '../../../../core/memory/cache';
 import { byName, childOf, draw } from '../../../../core/random/chain';
 import { stream } from '../../../../core/stream';
 import { claim, groundOf, landOf, type Land as AlienLand } from '../../alien/vegetation/claim';
 import { inTheWay } from '../../alien/vegetation/stand';
-import { faceOf } from '../../../../core/math/cube';
-import { hash4 } from '../../../land/terrain-processes/noise';
+import { faceOf } from '../../../../core/math/geometry/cube';
+import { hash4 } from '../../../land/terrain/noise';
 import { Causes, causeOf, fireOf, type Here } from '../../../land/planet-sites/living/ground/causes';
 import { keyOf, type Living as Planet } from '../../../land/planet-sites/living/ground/relief';
 import { PLANT } from '../herbs/records';
@@ -359,9 +360,9 @@ export function clearing(g: Growth, d: Vector3, high?: (d: Vector3, cellM: numbe
   }
   return best;
 }
-const grown = new Map<string, Growth>();
+const grown = new BoundedMap<string, Growth>(2);
 export function growthOf(p: Planet): Growth {
   const k = `${p.planet.imagined ?? ''}|${keyOf(p.planet, p.radiusM)}`; let g = grown.get(k);
-  if (!g || g.planet.globe !== p.globe) { grown.set(k, g = new Growth(p)); if (grown.size > 2) grown.delete(grown.keys().next().value!); }
+  if (!g || g.planet.globe !== p.globe) grown.set(k, g = new Growth(p));
   return g;
 }

@@ -1,4 +1,4 @@
-import type { LaidMesh } from '../../../built/craft/laid/scene';
+import type { LaidMesh } from '../../../shared/laid/scene';
 
 // source: cloud/rock-world (old/rock-world/core), vertex layout in rust/src/lib.rs
 export const ROUGH = [0.22, 0.55, 0.86] as const, TONES = [0.12, 0.35] as const;

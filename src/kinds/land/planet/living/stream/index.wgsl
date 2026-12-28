@@ -1,10 +1,10 @@
-// source: cloud/rivers-lakes (makers/land/local-ground/rivers/src/stretch.rs Skin::at, ripple.rs, water/foam.rs)
+// source: cloud/rivers-lakes (makers/land/local-ground/rivers/src/water/stretch.rs Skin::at, ripple.rs, water/foam.rs)
 const STREAM_DROPS = 24u;
 struct Skim { slope: vec2f, foam: f32, air: f32, spread: f32, lump: f32, rise: f32, high: f32 }
 struct Current { deep: f32, way: vec2f, rise: f32, foam: f32, air: f32, slack: f32, inside: f32, open: f32 }
 struct Piece { w: f32, at: vec2f, turn: f32, own: u32 }
 fn stream_bit(h: u32, k: u32) -> f32 { var q = stream_mul(h ^ stream_mul(k, 0x9e3779b9u), 0x85ebca6bu); q = stream_mul(q ^ (q >> 13u), 0xc2b2ae35u); return f32((q ^ (q >> 16u)) >> 8u) / 16777216.0; }
-fn lace_hash(x: i32, y: i32, s: u32) -> u32 { let a = stream_mul(bitcast<u32>(y), 0x85EBCA77u); var h = stream_mul(bitcast<u32>(x), 0x9E3779B1u) ^ ((a << 13u) | (a >> 19u)) ^ stream_mul(s, 0x27D4EB2Fu); h = stream_mul(h ^ (h >> 15u), 0x2C1B3C6Du); h = stream_mul(h ^ (h >> 12u), 0x297A2D39u); return h ^ (h >> 15u); }
+fn lace_hash(x: i32, y: i32, s: u32) -> u32 { return lattice_water(u32(x), u32(y), 0u, s); }
 fn lace_lean(h: u32, p: vec2f) -> f32 { let a = f32(h >> 28u) * 0.39269908; return dot(vec2f(cos(a), sin(a)), p); }
 fn lace_noise(p: vec2f, s: u32) -> f32 {
   let f = floor(p); let a = p - f; let c = vec2i(f); let u = stream_ease(a);

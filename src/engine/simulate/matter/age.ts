@@ -1,4 +1,4 @@
-import { each } from '../../../core/math/components';
+import { each } from '../../../core/math/geometry/components';
 import { bend, ease, mixRough, mul, patchesOf, sat, seen, wave3 } from './laws';
 import { NONE, type Cause, type Matter, type MaterialRow, type Vector3 } from '../../../core/physics/matter/types';
 

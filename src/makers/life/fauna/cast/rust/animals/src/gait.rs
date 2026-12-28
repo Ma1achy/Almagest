@@ -1,4 +1,4 @@
-use crate::{body::*, deer::*, m::*};
+use crate::{body::*, deer::*, vector::*};
 fn r2(a: f32, x: f32, z: f32) -> (f32, f32) {
     let (s, c) = a.sin_cos();
     (x * c - z * s, x * s + z * c)
@@ -96,7 +96,7 @@ impl Pose {
     }
 }
 pub fn bones(p: &Plan, q: &Pose) -> (Vec<M>, [f32; 4]) {
-    let mut b = vec![ID; BONES];
+    let mut b = vec![ID; p.bone_count()];
     let mut short = [0.0; 4];
     let j1 = V(-0.55, 0.0, p.back[0].2);
     let j2 = V(-0.28, 0.0, p.back[1].2);

@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../../../core/memory/cache';
 import { broken, failed, succeeded, type Result } from '../../../../core/result';
 // source: cloud/aliens-2, cloud/aliens-vesper
 import type { Plan } from './anatomy';
@@ -42,9 +43,7 @@ export function recordedDesign(id: string): Design {
   const d = design(id);
   return d.ok ? d.value : broken(`No design '${id}'`);
 }
-const kept = new Map<string, Rest>();
+const kept = new BoundedMap<string, Rest>(3);
 export function body(id: string, cell?: number, plan?: Plan): Rest {
-  const key = `${id}/${cell ?? ''}`, made = kept.get(key) ?? rest(plan ?? recordedDesign(id).plan, cell);
-  kept.delete(key); kept.set(key, made); if (kept.size > 3) kept.delete(kept.keys().next().value!);
-  return made;
+  return kept.getOrMake(`${id}/${cell ?? ''}`, () => rest(plan ?? recordedDesign(id).plan, cell));
 }

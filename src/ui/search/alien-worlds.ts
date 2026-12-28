@@ -1,9 +1,10 @@
+import { boltzmannJK, stefanWm2K4 } from '../../core/physics/constants';
 // source: wild-worlds/airs.py, alien-lands
 import { mat3ToQuat } from '../../core/physics/frames/rotation';
 import { type CameraState } from '../../engine/render/camera/flight/state';
 import { PC_PER_KM, childFrame, convert, convertVector } from '../../core/physics/frames/coordinates';
 import { galacticDirection, MILKY_WAY_KPC_PER_UNIT, SUN_POSITION } from '../../makers/cosmos/galaxy/catalogue/milky-way';
-import { direction, faceOf } from '../../core/math/cube';
+import { direction, faceOf } from '../../core/math/geometry/cube';
 import type { Vector3 } from '../../core/physics/light/sunlight';
 import { airOf, rayleigh, type Planet } from '../../makers/land/planet-sites/living/record';
 import { gasScaleM } from '../../core/physics/matter/gas-scale';
@@ -11,19 +12,19 @@ import { livingSphere, AU_M, SUN_RADIUS_M, systemFrames, type BodyScene, type Sp
 import { flightFrames, sceneFrame } from '../../universe/time/scene-frames';
 import { spotOf } from '../../makers/land/local-ground/kept';
 import { inFrame, standing } from '../../core/physics/frames/stand';
-import { type AlienId, type AlienView, type LifeId, type StudioId, LIFE_RADIUS_M, isLife, isStudio, oldView, stageOf, isWild, homeWorld, sameWorld, folkOf, folkRadius, isFolk, type FolkPlace, cousinRadius, DARK_RADIUS_M } from '../../makers/life/alien/site-catalogue/index';
-import { HOMES } from '../../makers/life/alien/site-catalogue/homes';
+import { type AlienId, type AlienView, type LifeId, type StudioId, LIFE_RADIUS_M, isLife, isStudio, oldView, stageOf, isWild, homeWorld, sameWorld, folkOf, folkRadius, isFolk, type FolkPlace, cousinRadius, DARK_RADIUS_M } from '../../makers/life/alien/sites/index';
+import { HOMES } from '../../makers/life/alien/sites/homes';
 import { readPlace } from '../../makers/life/alien/body-plans/place.ts';
-import studio from '../../makers/life/alien/site-catalogue/studio.json';
-import { isCousin } from '../../makers/life/alien/site-catalogue/cousins';
+import studio from '../../makers/life/alien/sites/studio.json';
+import { isCousin } from '../../makers/life/alien/sites/cousins';
 import { type OtherId, isOther, otherSky } from '../../makers/life/alien/species/others';
 import { ISLE_WORLD, isIsle, isleOf, isleSky } from '../../makers/life/alien-seas/isles';
 import { isSea, seaOf, seaSeen } from '../../makers/life/alien-seas/places';
 import { isDark, rockPlaceOf } from '../../makers/life/alien/rock-world/index';
 import { HOME, airAt, pull } from '../../makers/life/alien/rock-world/globe.ts';
-import { WORLDS as NEAR } from '../../makers/life/alien/earth-analogues/worlds.ts';
-import { PLACES } from '../../makers/life/alien/planetary-habitats/places.ts';
-import { WILD } from '../../makers/life/alien/planetary-habitats/record.ts';
+import { WORLDS as NEAR } from '../../makers/life/alien/earth/worlds.ts';
+import { PLACES } from '../../makers/life/alien/habitats/places.ts';
+import { WILD } from '../../makers/life/alien/habitats/record.ts';
 
 type Air = Pick<Planet, 'pressure' | 'gases' | 'warmth' | 'haze' | 'hazeKind'>;
 const SEA = { o2: 0.21, co2: 0.0004 };
@@ -55,7 +56,7 @@ function siteOf(id: AlienId): { at: [face: number, u: number, v: number]; headin
   return kept ? { ...first, ...kept } : isSea(id) ? { ...first, level: 0 } : first;
 }
 const RAD = Math.PI / 180;
-const SIGMA = 5.670e-8, SOLAR = 1361;
+const SIGMA = stefanWm2K4, SOLAR = 1361;
 
 export interface SkyLight { az: Degrees; el: Degrees; teff: Kelvin; flux: number }
 function lightsOf(v: AlienView): SkyLight[] {
@@ -102,7 +103,7 @@ export function planetOf(id: AlienId): Planet {
   if (isOther(id)) return otherPlanet(id);
   if (isDark(id)) {
     const a = airAt(HOME, rockPlaceOf(id) === 'plain' ? 0 : 4500), gases = { co2: HOME.gas.CO2!, so2: HOME.gas.SO2! };
-    return { seed: HOME.seed, gravity: pull(HOME), age: 4.2, water: 0, warmth: HOME.T, pressure: a.scatter[1] * 1.380649e-23 * 0.88 * HOME.T / rayleigh(gases), gases, haze: 0.0015 * a.p / (a.rho * pull(HOME)), hazeKind: 'dust', day: HOME.day, tilt: 0, clouds: 'off' };
+    return { seed: HOME.seed, gravity: pull(HOME), age: 4.2, water: 0, warmth: HOME.T, pressure: a.scatter[1] * boltzmannJK * 0.88 * HOME.T / rayleigh(gases), gases, haze: 0.0015 * a.p / (a.rho * pull(HOME)), hazeKind: 'dust', day: HOME.day, tilt: 0, clouds: 'off' };
   }
   if (isIsle(id)) return { seed: ISLE_WORLD.seed, gravity: ISLE_WORLD.gravity, age: 4.2, water: 0.92, warmth: ISLE_WORLD.warmth, pressure: ISLE_WORLD.pressure, gases: SEA, haze: 0.1, hazeKind: 'salt', day: ISLE_WORLD.dayS, tilt: 0 };
   if (isSea(id)) { const { world: q, sea: { chl, cdom, silt, chalk }, dyes, milk } = seaSeen(seaOf(id)); return { seed: q.seed, gravity: q.gravity, age: 4.2, water: 0.92, warmth: q.warmth,   pressure: Math.max(q.pressure, 51), gases: q.oxygen ? SEA : { co2: 0.02 }, haze: 0.1, hazeKind: 'salt', day: q.dayS, tilt: 0, ...q.locked && { still: true }, sea: { chl, cdom, silt, chalk: chalk + milk, ...dyes.length && { dyes } } }; }

@@ -15,7 +15,7 @@ it('is the old wood: as many of everything as its maker counted at the old camer
   expect(of('stem').length + of('shared stem').length).toBe(455); expect(of('young stem')).toHaveLength(434); expect(aboutPlace('beech wood').eye[2]).toBeCloseTo(1.675, 5);
   const sum = (w: string) => of(w).reduce((n, l) => n + copies(w, l.mesh, 2).length, 0);
   expect(sum('sprays') + sum('young sprays')).toBe(297797); expect(sum('moss')).toBe(13502); expect(sum('fern')).toBe(3143); expect(sum('litter') + sum('broad litter')).toBe(485870);
-}, 200000);
+});
 function leaf(w: string, n: number, level: number): number {
   const { index, words } = woodMesh(WHAT.indexOf(w as never), n, level), f = new Float32Array(words.buffer, words.byteOffset), [all, most, at, corners, every] = words as unknown as number[], area = new Map<number, number>();
   const of = (k: number, from: number, to: number) => { let a = area.get(k); if (a === undefined) { a = 0; for (let i = from; i < to; i += 3) { const [p, q, r] = [0, 1, 2].map(c => { const o = corners! + (k * most! + index[i + c]! % most!) * 5; return [f[o]!, f[o + 1]!]; }) as [number[], number[], number[]]; a += Math.abs((q[0]! - p[0]!) * (r[1]! - p[1]!) - (q[1]! - p[1]!) * (r[0]! - p[0]!)) / 2; } area.set(k, a); } return a; };
@@ -32,7 +32,7 @@ it('has as much leaf from afar as near by', () => {
     const l = of(w)[Math.min(3, of(w).length - 1)]!, full = leaf(w, l.mesh, 3);
     for (const level of [1, 2]) { expect(leaf(w, l.mesh, level) / full, `${w}, level ${level}`).toBeGreaterThan(0.75); expect(leaf(w, l.mesh, level) / full, `${w}, level ${level}`).toBeLessThan(1.3); }
   }
-}, 200000);
+});
 it('holds every spray of every bunch in the bound of its group, at every level', () => {
   for (const w of ['sprays', 'young sprays'] as const) for (const l of [0, 0.5, 0.99].map(t => of(w)[Math.floor(t * of(w).length)]!)) {
     const groups = item(0, l, place(l)).groups!;
@@ -45,4 +45,4 @@ it('holds every spray of every bunch in the bound of its group, at every level',
       expect(over, `${w} ${l.n}, level ${level}`).toBeLessThan(0.002);
     }
   }
-}, 400000);
+});

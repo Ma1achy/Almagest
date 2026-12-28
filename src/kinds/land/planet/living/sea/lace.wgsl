@@ -1,3 +1,4 @@
+// #import ../../../../../engine/render/shaders/phase.wgsl
 // source: sea-maker/core foam.rs (Foam::read, Lace::cover); m
 struct Froth { life: f32, fresh: f32, plume: f32, drawn: f32 }
 struct FoamState { sg: f32, rows: f32, wind: f32, on: f32, way: vec2f, time: f32, cells: f32, page0: vec4f, page1: vec4f, page2: vec4f, page3: vec4f }
@@ -5,8 +6,7 @@ const FOAM_RATE = 0.080;
 const FOAM_SHARES = 32.0;
 fn foam_ring(rq: u32) -> vec4f { if (rq == 0u) { return foam.page0; } if (rq == 1u) { return foam.page1; } if (rq == 2u) { return foam.page2; } return foam.page3; }
 fn foam_hash(x: i32, y: i32, z: i32, s: u32) -> u32 {
-  let a = bitcast<u32>(x) * 0x9E3779B1u; let b = bitcast<u32>(y) * 0x85EBCA77u; let c = bitcast<u32>(z) * 0xC2B2AE3Du; var h = a ^ ((b << 13u) | (b >> 19u)) ^ ((c << 7u) | (c >> 25u)) ^ (s * 0x27D4EB2Fu);
-  h ^= h >> 15u; h *= 0x2C1B3C6Du; h ^= h >> 12u; h *= 0x297A2D39u; return h ^ (h >> 15u);
+  return lattice_water(u32(x), u32(y), u32(z), s);
 }
 fn foam_fade(t: vec3f) -> vec3f { return t * t * t * (t * (t * 6.0 - 15.0) + 10.0); }
 fn foam_way(wi: i32, wj: i32, ws: u32, wp: vec2f) -> f32 { let wa = f32(foam_hash(wi, wj, 0, ws) >> 28u) * 0.39269908; return cos(wa) * wp.x + sin(wa) * wp.y; }
@@ -93,8 +93,8 @@ fn lace_cover(x: vec2f, life0: f32, fp: f32) -> vec2f {
 // source: sea-maker/core render.rs (wet, froth)
 fn sea_bubbles(bd: f32) -> vec3f { let bu = clamp(bd, 0.0, 0.9999) * 15.0; let bi = u32(floor(bu)); return mix(sea_row(2u + bi), sea_row(3u + bi), bu - floor(bu)); }
 fn sea_through(tl: f32) -> vec3f { let tu = clamp(tl / (tl + 4.0), 0.0, 0.9999) * 32.0; let ti = min(u32(floor(tu)), 30u); return mix(sea_row(18u + ti), sea_row(19u + ti), min(tu - f32(ti), 1.0)); }
-fn sea_lobe(lc: f32, lg: f32) -> f32 { return (1.0 - lg * lg) / (12.566371 * pow(max(1.0 + lg * lg - 2.0 * lg * lc, 1e-4), 1.5)); }
-fn sea_phase(pc: f32) -> f32 { return 0.62 * sea_lobe(pc, 0.90) + 0.34 * sea_lobe(pc, 0.55) + 0.04 / 12.566371; }
+fn sea_lobe(lc: f32, lg: f32) -> f32 { return phase_hg(lc, lg); }
+fn sea_phase(pc: f32) -> f32 { return 0.62 * sea_lobe(pc, 0.90) + 0.34 * sea_lobe(pc, 0.55) + 0.04 * INV_FOUR_PI; }
 fn froth_light(fr: Froth, lump: f32, facing: f32, star_up: f32, sun: vec3f, sky: vec3f) -> vec3f {
   let mu = max(facing, 0.0) * 0.7 + 0.3 * max(star_up, 0.0); let al = (0.32 + 0.26 * fr.fresh + 0.10 * fr.life) * (1.0 + 0.55 * lump);
   return (sun * mu * max(1.0 + 0.8 * lump, 0.15) + sky * (1.0 + 0.40 * lump)) * clamp(al, 0.08, 0.85) / 3.14159265;

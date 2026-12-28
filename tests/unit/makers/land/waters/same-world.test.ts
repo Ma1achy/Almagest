@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { direction, nodeAt } from '../../../../../src/core/math/cube';
+import { direction, nodeAt } from '../../../../../src/core/math/geometry/cube';
 import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 import { broadGroundM } from '../../../../../src/kinds/land/planet/living/ground/broad';
 import { CLIMATE_SIDE, broad, large, lapse, readAt } from '../../../../../src/makers/land/planet-sites/living/globe';
 import { WORLDS } from '../../../../../src/makers/land/planet-sites/living/record';
 import { globeOf, livingSheet } from '../../../../../src/makers/land/planet-sites/living/ground/relief';
 import { watersWorldOf } from '../../../../../src/kinds/land/planet/living/sea/waters-of';
-import { add, scale, unit } from '../../../../../src/makers/land/terrain-processes/noise';
+import { add, scale, unit } from '../../../../../src/makers/land/terrain/noise';
 import { waterBalance } from '../../../../../src/makers/land/waters/balance';
 import { openWaters, type WatersWorld } from '../../../../../src/makers/land/waters/face';
 import { bentPlaceM } from '../../../../../src/makers/land/waters/sea/inland';

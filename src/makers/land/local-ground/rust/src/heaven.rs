@@ -1,4 +1,4 @@
-use crate::{m::*, sky::Sky};
+use crate::{vector::*, sky::Sky};
 pub enum Dome { Earth(Sky),   Dusty { top: V, low: V, glow: V, haze: f32, hue: V }, Black { fill: V } }
 pub struct Heaven { pub dome: Dome, pub sun: V,   pub e: V, pub mean: V, pub sunr: f32 }
 impl Heaven {

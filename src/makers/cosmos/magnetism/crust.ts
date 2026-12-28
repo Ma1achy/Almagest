@@ -1,18 +1,17 @@
+import { cross as cross3 } from '../../../core/math/vec';
+import type { SubsurfaceDipole } from '../../../core/physics/dynamics/harmonics';
 import { childOf, draw } from '../../../core/random/chain';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { steps, window, words, YEAR_S, type Moment } from '../../../universe/time/clock';
 import type { InsideProfile } from '../interiors/records';
-import { evaluatePointDipoleT } from './harmonics';
-import type { FieldModel, ReversalState, SubsurfaceDipole } from './records';
+import { evaluatePointDipoleT } from '../../../core/physics/dynamics/harmonics';
+import type { FieldModel, ReversalState } from './records';
 
 function unit3(v: Vector3): Vector3 {
   const len = Math.hypot(v[0], v[1], v[2]);
   return len > 1e-12 ? [v[0] / len, v[1] / len, v[2] / len] : [0, 0, 1];
 }
 
-function cross3(a: Vector3, b: Vector3): Vector3 {
-  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-}
 
 // source: Cande & Kent 1995 JGR 100, 6093 geomagnetic polarity chrons (~300-600 kyr, transition ~6 kyr)
 export function planetaryReversalAt(seed: number, moment: Moment): ReversalState {

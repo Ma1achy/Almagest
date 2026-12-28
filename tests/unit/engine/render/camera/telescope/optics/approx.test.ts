@@ -35,4 +35,4 @@ it('sends as much light past every distance when only the middle of a wide kerne
     return m.map(m => k.flux.reduce((a, v, i) => a + (Math.max(Math.abs(i % n - k.radius), Math.abs(Math.floor(i / n) - k.radius)) > m ? v : 0), 0)); };
   const at = [1, 3, 5, 7, 8, 10, 14], fine = past(10, at.map(m => 3 * m + 1));
   past(30, at).forEach((x, i) => expect(Math.abs(fine[i]! / x - 1), `past ${at[i]} pixels of 30"`).toBeLessThan(0.02));
-}, 60000);
+});

@@ -1,5 +1,5 @@
 // source: planet-clouds fog.rs
-import { add, clamp, cross, sat, scale, smooth, unit } from '../../../../../makers/land/terrain-processes/noise';
+import { add, clamp, cross, sat, scale, smooth, unit } from '../../../../../makers/land/terrain/noise';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import { CLIMATE_SIDE, eastOf, readAt, type Globe } from '../../../../../makers/land/planet-sites/living/globe';
 import type { LandUnder } from '../ground/under';

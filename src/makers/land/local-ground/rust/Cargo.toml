@@ -7,6 +7,9 @@ description = "Ground close by: rocks, loose pieces, soil and the places they ma
 [lib]
 crate-type = ["rlib", "cdylib"]
 
+[dependencies]
+almagest-math = { path = "../../../../core" }
+
 [profile.release]
 opt-level = 3
 lto = true

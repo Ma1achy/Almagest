@@ -182,7 +182,7 @@ export const DRIVE_SPECS: readonly DriveSpec[] = [
     propellantless: false,
     imagined: false,
   },
-  // source: src/makers/built/made/rust/src/craft/ship.rs solar sail film 0.004 kg/m2 under 1 AU sunlight (~2.2e-3 m/s2 unloaded)
+  // source: src/makers/built/made/rust/src/craft/ships/ship.rs solar sail film 0.004 kg/m2 under 1 AU sunlight (~2.2e-3 m/s2 unloaded)
   {
     id: 'solar-sail',
     name: 'reflective photon solar sail',
@@ -234,7 +234,7 @@ export const DRIVE_SPECS: readonly DriveSpec[] = [
     propellantless: false,
     imagined: false,
   },
-  // source: src/makers/built/made/rust/src/craft/ship.rs late-era inertial-confinement fusion torch (y > 2180: ve=1e7, alpha=6e7, hot=0.0006, rho=190)
+  // source: src/makers/built/made/rust/src/craft/ships/ship.rs late-era inertial-confinement fusion torch (y > 2180: ve=1e7, alpha=6e7, hot=0.0006, rho=190)
   {
     id: 'interstellar-fusion',
     name: 'inertial-confinement deuterium-helium-3 star drive',
@@ -252,7 +252,7 @@ export const DRIVE_SPECS: readonly DriveSpec[] = [
     propellantless: false,
     imagined: false,
   },
-  // source: src/makers/built/made/rust/src/craft/ship.rs home-beamed dielectric light sail (take=1e-5, push up to 20 m/s2)
+  // source: src/makers/built/made/rust/src/craft/ships/ship.rs home-beamed dielectric light sail (take=1e-5, push up to 20 m/s2)
   {
     id: 'laser-beam-sail',
     name: 'home-beamed light sail with magnetic brake',
@@ -270,7 +270,7 @@ export const DRIVE_SPECS: readonly DriveSpec[] = [
     propellantless: true,
     imagined: false,
   },
-  // source: src/makers/built/made/rust/src/craft/ship.rs antimatter drive (ve=1e8, alpha=2e8, hot=0.0016, rho=71)
+  // source: src/makers/built/made/rust/src/craft/ships/ship.rs antimatter drive (ve=1e8, alpha=2e8, hot=0.0016, rho=71)
   {
     id: 'antimatter-pion',
     name: 'magnetic-nozzle matter-antimatter torch',

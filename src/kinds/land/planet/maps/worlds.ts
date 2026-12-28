@@ -1,5 +1,5 @@
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
-import { add, dot, scale, unit } from '../../../../makers/land/terrain-processes/noise';
+import { add, dot, scale, unit } from '../../../../makers/land/terrain/noise';
 import { CLIMATE_SIDE, LAKE, REACH, cellOf, lapse, readAt } from '../../../../makers/land/planet-sites/living/globe';
 import { wet } from '../../../../makers/land/planet-sites/living/record';
 import { derived } from './derived';

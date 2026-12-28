@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs';
-import { faceOf } from '../../../src/core/math/cube';
+import { faceOf } from '../../../src/core/math/geometry/cube';
 import { convertVector, type Vec3 } from '../../../src/core/physics/frames/coordinates';
 import { placed, systemFrame } from '../../../src/session/star-systems/scene';
 import { systemFrames } from '../../../src/engine/simulate/worlds/scene';

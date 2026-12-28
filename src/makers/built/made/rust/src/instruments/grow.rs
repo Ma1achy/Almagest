@@ -194,7 +194,7 @@ pub fn drawn(seed: u64) -> Result<(Rec, u32), crate::request::Fault> {
                     match r.i(5) {
                         0 => {
                             let sun = lg(&mut r, 1.0, 40.0);
-                            place = format!("\"where\":\"deep\",\"sun\":{sun},\"home\":{}", 1.496e11 * (1361.0 / sun).sqrt());
+                            place = format!("\"where\":\"deep\",\"sun\":{sun},\"home\":{}", crate::constants::ASTRONOMICAL_UNIT_M * (1361.0 / sun).sqrt());
                             format!("\"signal\":\"light\",\"wave\":6e-7,\"sharp\":{},\"aim\":\"near\",\"field\":0.4,\"rate\":{},\"work\":{},\"magnet\":{}", r.r(0.4, 1.5), lg(&mut r, 5e3, 1e5) * sun / 15.0, r.r(150., 500.), lg(&mut r, 5e-11, 1e-9))
                         }
                         1 => {

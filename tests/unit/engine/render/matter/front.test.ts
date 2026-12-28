@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { SUBSTANCES } from '../../../../../src/makers/shared/stuffs/substances';
+import { SUBSTANCES } from '../../../../../src/core/physics/matter/substances/index';
 import { MatterTable, substanceFloats } from '../../../../../src/engine/render/matter/table';
-import type { Bands } from '../../../../../src/core/physics/light/bands';
+import type { Bands } from '../../../../../src/core/physics/light/emission/bands';
 import { run } from './probe';
 
 const bands: Bands = { channels: [[[.65, 1]], [[.55, 1]], [[.45, 1]]], z: 0 };

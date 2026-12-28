@@ -1,4 +1,4 @@
-use crate::{m::*, shape::*};
+use crate::{almagest_math::*, shape::*};
 
 pub fn gather(m: &Map, a: &[f32], near: f32, far: f32, drift: Option<(&[f32], &[f32], f32)>, seed: u32) -> Map {
     if near < m.dx * 0.9 || a.iter().all(|x| *x < 0.02) {
@@ -12,8 +12,8 @@ pub fn gather(m: &Map, a: &[f32], near: f32, far: f32, drift: Option<(&[f32], &[
     let mut u: Vec<f32> = (0..nn)
         .map(|k| {
             let (x, y) = m.xy(k);
-            let z = crate::noise::noise([x / far as f64 * 1.7, y / far as f64 * 1.7, 3.7], seed)
-                + 0.7 * crate::noise::noise([x / near as f64 * 0.7, y / near as f64 * 0.7, 8.1], seed + 1);
+            let z = crate::terrain_noise::noise([x / far as f64 * 1.7, y / far as f64 * 1.7, 3.7], seed)
+                + 0.7 * crate::terrain_noise::noise([x / near as f64 * 0.7, y / near as f64 * 0.7, 8.1], seed + 1);
             1.0 / (1.0 + exp(-(logit(m.v[k]) + 2.4 * z * a[k])))
         })
         .collect();

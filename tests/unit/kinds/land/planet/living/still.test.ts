@@ -19,7 +19,7 @@ it('the star of a world that keeps one face to it stands over the first axis all
       expect(least, `${seed} ${b.id}`).toBeGreaterThan(0.95);
       expect(mean[0]! / Math.hypot(...mean), `${seed} ${b.id}`).toBeGreaterThan(0.97); } }
   expect(seen).toBeGreaterThan(0);
-}, 60000);
+});
 it('its warmth goes by the height of the star, with the same mean, and every other world keeps its own', () => {
   let all = 0, n = 0; for (let i = 0; i < 4000; i++) { const z = 1 - 2 * (i + 0.5) / 4000, q = Math.sqrt(1 - z * z), a = 2.399963 * i; all += levelAt(still, [q * Math.cos(a), q * Math.sin(a), z]); n++; } expect(all / n).toBeCloseTo(still.warmth, 0);
   expect(levelAt(still, [1, 0, 0]) - levelAt(still, [-1, 0, 0])).toBeGreaterThan(30); expect(levelAt(WORLDS.wet, [0.6, 0, 0.8])).toBe(level(WORLDS.wet, 0.8)); expect(keyOf(still, R)).not.toBe(keyOf({ ...still, still: undefined }, R));
@@ -27,4 +27,4 @@ it('its warmth goes by the height of the star, with the same mean, and every oth
 it('nothing green stands where the star never rises, and there is some where it does', () => {
   const count = (warmth: number, day: boolean) => { const planet = { ...still, warmth, pressure: 5e5 }, g = new Growth({ planet, radiusM: R, globe: globeOf(planet, R) }); let n = 0, places = 0; for (let k = 0; k < 4000 && places < 5; k++) { const face = k % 6, x = ((k * 0.61803) % 1 - 0.5) * 1.5 * R, y = ((k * 0.41421) % 1 - 0.5) * 1.5 * R, d = g.causes.dir(face, x, y); if (day ? d[0] < 0.4 : d[0] > -0.2) continue; const h = g.causes.at(face, x, y); if (h.h < 10 || h.bank < 30) continue; places++; const G = new Ground(g, face, { high: () => 0, deep: () => 0 }); for (const _ of G.trees(x, y, x + 40, y + 40)) n++; HERBS.forEach((_, q) => { for (const p of G.plants(q, 0, x, y, x + 4, y + 4)) { void p; n++; } }); } expect(places).toBe(5); return n; };
   expect(count(300, false)).toBe(0); expect(count(288, true)).toBeGreaterThan(20);
-}, 240000);
+});

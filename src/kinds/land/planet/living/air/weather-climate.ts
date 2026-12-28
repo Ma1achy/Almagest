@@ -1,7 +1,7 @@
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
-import { sampleClimateAt, type ClimateSky, type WorldClimate } from '../../../../../makers/land/terrain-processes/climate';
-import { airProperties } from '../../../../../makers/land/terrain-processes/climate/record';
-import { add, cross, scale, smooth, unit } from '../../../../../makers/land/terrain-processes/noise';
+import { sampleClimateAt, type ClimateSky, type WorldClimate } from '../../../../../makers/land/climate';
+import { airProperties } from '../../../../../makers/land/climate/record';
+import { add, cross, scale, smooth, unit } from '../../../../../makers/land/terrain/noise';
 import { AMMONIA_VAPOUR, METHANE_VAPOUR, SILICATE_VAPOUR, WATER_VAPOUR, type ClimateMean, type VapourRecord, type WeatherWorld } from '../../../../../makers/land/weather';
 import type { Moment } from '../../../../../universe/time/clock';
 import { broadGroundM, mountainsAt } from '../ground/broad';

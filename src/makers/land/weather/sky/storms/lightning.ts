@@ -1,3 +1,4 @@
+import { gasSoundMS } from '../../../../../core/physics/matter/gas-scale';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import { SECOND, seconds, steps, window, type Moment } from '../../../../../universe/time/clock';
 import {
@@ -50,7 +51,7 @@ export interface ThunderTiming {
 export function speedOfSoundMS(world: WeatherWorld, temperatureK: number): number {
   const rDry = specificGasConstant(world);
   const gamma = world.heatCapacityJKgK / Math.max(world.heatCapacityJKgK - rDry, 1);
-  return Math.sqrt(gamma * rDry * Math.max(temperatureK, 20));
+  return gasSoundMS(gamma, rDry * Math.max(temperatureK, 20));
 }
 
 export function convectiveCellsAt(

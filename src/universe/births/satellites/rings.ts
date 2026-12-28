@@ -1,3 +1,4 @@
+import { hillFraction } from '../../../core/physics/orbits/roche';
 import { byName, draw } from '../../../core/random/chain';
 import type { Moment } from '../../time/clock';
 import * as det from '../../../core/math/det';
@@ -71,7 +72,7 @@ export function causalRingsOf(system: StarSystem, moment: Moment, currentAgeMyr:
           const label = `${p + order}:${p}`;
           const eccFactor = order === 1 ? 1 : det.pow(Math.max(moon.orbit!.e, 0.003), order - 1);
           const effectiveQ = qMoon * eccFactor;
-          const hillM = resRadiusM * det.pow(Math.max(effectiveQ, 1e-15) / 3, 1 / 3);
+          const hillM = resRadiusM * hillFraction(Math.max(effectiveQ, 1e-15));
           if (p <= 3 && effectiveQ >= 1.5e-8) {
             const widthM = clamp(2.4 * hillM * Math.sqrt(p), 4e3, 0.08 * (ring.outer - ring.inner));
             features.push({

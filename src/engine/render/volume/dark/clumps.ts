@@ -1,3 +1,5 @@
+import { hillFraction } from '../../../../core/physics/orbits/roche';
+import { nfwIntegral } from '../../../../core/physics/dynamics/nfw';
 import { succeeded, type Result } from '../../../../core/result';
 import { body, bodyReach, CLUMP_COLUMN, coreAndSkirt, drawnShare, fitTerms, massOf, enclosedOf, type DarkBody, type GalaxyHalo, type Term, type Vec3 } from '../../../../makers/cosmos/galaxy/physics/dark-matter';
 import { defaultCosmology, today } from '../../../../core/physics/cosmology';
@@ -49,15 +51,14 @@ export function clumpTerms(tau: number, few = false): Term[] {
   return terms;
 }
 
-const nfw = (x: number) => Math.log1p(x)-x/(1+x);
 export function trim(host: GalaxyHalo, R: number, mass: number, infall = false, ease = 1) {
   const { r200 } = host.shape, own = defaultCosmology().r200Kpc(mass, 0), rs = own/clumpConcentration(mass, R/r200);
   const inside = enclosedOf(host.terms, R);
-  const tidal = (m: number) => ease*R*Math.cbrt(m/(3*inside));
+  const tidal = (m: number) => ease*R*hillFraction(m / inside);
   if (!infall) return { rs, cut: Math.max(.4*rs, tidal(mass)), mass };
   let r = own;
-  for (let i = 0; i < 40; i++) r = .5*(r+Math.min(own, tidal(mass*nfw(r/rs)/nfw(own/rs))));
-  return { rs, cut: Math.max(.4*rs, r), mass: mass*nfw(r/rs)/nfw(own/rs) };
+  for (let i = 0; i < 40; i++) r = .5*(r+Math.min(own, tidal(mass*nfwIntegral(r/rs)/nfwIntegral(own/rs))));
+  return { rs, cut: Math.max(.4*rs, r), mass: mass*nfwIntegral(r/rs)/nfwIntegral(own/rs) };
 }
 
 export interface Swarm {

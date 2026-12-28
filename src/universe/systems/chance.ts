@@ -1,3 +1,4 @@
+export { smoothstep01 as smooth } from '../../core/math/smooth';
 import { pcg4d } from '../../core/random/rng';
 import * as det from '../../core/math/det';
 import { tape } from '../../core/tape/record';
@@ -37,4 +38,4 @@ export const power = (u: number, lo: number, hi: number, slope: number) => {
 };
 export { pow10 as ten, log10 as log10Deterministic, acos } from '../../core/math/det';
 export const clamp = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b);
-export const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+

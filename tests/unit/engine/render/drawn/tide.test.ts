@@ -35,14 +35,14 @@ describe('under a tide', () => {
         (_, i) => Math.hypot(r.at[3 * i + 3]! - r.at[3 * i]!, r.at[3 * i + 4]! - r.at[3 * i + 1]!, r.at[3 * i + 5]! - r.at[3 * i + 2]!)
       ).sort((a, b) => a - b));
     expect(tails.length).toBeGreaterThan(0); expect(Math.max(...steps.map(d => d.at(-1)! / d[d.length >> 1]!))).toBeLessThan(6);
-  }, 60000);
+  });
   it('gives both galaxies of a merger their lines, in their own places', () => { const p = structuredClone(findScenario('antennae_merger').params),
     g = generateProceduralSplats(p);
   expect(g.galaxies!.length).toBe(2);
   const f = sceneLines(g.structureCtx.params, g.galaxies!.map(x => x.ctx), sheets, true), arms = f.ribbons.filter(r => r.role === 'arm' || r.role === 'arm-fibre');
   expect(arms.length).toBeGreaterThan(4);
   expect(f.ribbons.every(r => r.at.every(Number.isFinite))).toBe(true);
-    for (const q of g.galaxies!) expect(arms.some(r => Math.hypot(...[0, 1, 2].map(c => r.at[c]! - q.place.centre[c]!)) < 1.2 * q.place.scale)).toBe(true); }, 120000);
+    for (const q of g.galaxies!) expect(arms.some(r => Math.hypot(...[0, 1, 2].map(c => r.at[c]! - q.place.centre[c]!)) < 1.2 * q.place.scale)).toBe(true); });
 });
 
 describe('the first engine\'s dots', () => {

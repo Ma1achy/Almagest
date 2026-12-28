@@ -1,4 +1,4 @@
-use rosse_motion::{m::*, sample::*, walk::*};
+use rosse_motion::{math::*, sample::*, walk::*};
 fn rough(x: f64, y: f64) -> f64 {
     0.55 * (x * 0.30 + 0.4).sin() * (y * 0.26).cos() + 0.16 * (x * 0.9 + y * 0.6).sin() + 0.05 * (x * 2.3 - y * 1.9).sin()
 }

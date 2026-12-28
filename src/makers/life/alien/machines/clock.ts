@@ -1,15 +1,12 @@
+import { unitOr } from '../../../../core/math/vec';
+export { len } from '../../../../core/math/vec';
 // source: cloud/alien-technology 94dbad229 alien-technology/clock.ts
 export const TAU = 6.283185307179586, RAD = TAU / 360;
-export function sin(x: number): number { let q = x / TAU; q -= Math.floor(q); let s = 1; if (q >= 0.5) { q -= 0.5; s = -1; } if (q > 0.25) q = 0.5 - q; const y = q * TAU, z = y * y; return s * y * (1 - z / 6 * (1 - z / 20 * (1 - z / 42 * (1 - z / 72 * (1 - z / 110 * (1 - z / 156 * (1 - z / 210 * (1 - z / 272)))))))); }
+import { atan2, cos, positivePower as pow, sin } from '../../../../core/math/det';
+export { atan2, cos, pow, sin };
+export { exp, log as naturalLog } from '../../../../core/math/det';
 export const square = (x: number): number => x * x;
-export const cos = (x: number): number => sin(x + TAU / 4);
-export const len = (a: [number, number, number]): number => Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
-export const unit = (a: [number, number, number]): [number, number, number] => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
-const LN2 = 0.6931471805599453;
-export function exp(x: number): number { if (x < -700) return 0; const k = Math.floor(x / LN2 + 0.5), r = x - k * LN2; let t = 1, s = 1; for (let i = 1; i < 16; i++) { t *= r / i; s += t; } const m = k < 0 ? 0.5 : 2; for (let i = k < 0 ? -k : k; i > 0; i--) s *= m; return s; }
-export function naturalLog(x: number): number { let k = 0; while (x > 1.5) { x *= 0.5; k++; } while (x < 0.75) { x *= 2; k--; } const y = (x - 1) / (x + 1), z = y * y; let s = 0; for (let i = 25; i > 0; i -= 2) s = s * z + 1 / i; return 2 * y * s + k * LN2; }
-export const pow = (x: number, y: number): number => x <= 0 ? 0 : exp(y * naturalLog(x));
-export function atan2(y: number, x: number): number { const a = Math.abs(x), b = Math.abs(y); if (a + b === 0) return 0; let q = a > b ? b / a : a / b; let half = 1; for (let i = 0; i < 3; i++) { q = q / (1 + Math.sqrt(1 + q * q)); half *= 2; } const z = q * q; let s = 0; for (let i = 13; i > 0; i -= 2) s = 1 / i - z * s; let r = half * q * s; if (b >= a) r = TAU / 4 - r; if (x < 0) r = TAU / 2 - r; return y < 0 ? -r : r; }
+export const unit = (a: [number, number, number]) => unitOr(a, [0, 0, 0]);
 export function hash(seed: number, k: number): number { let h = Math.imul(seed ^ Math.imul(k, 0x9e3779b1), 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
 export interface Move { wave: 'spin' | 'sway' | 'tip' | 'beat' | 'step' | 'stream' | 'crank' | 'fall'; per: number; phase?: number; turn?: [number, number, number]; deg?: number; slide?: [number, number, number]; quick?: number; steps?: number; crank?: { r: number; l: number; arm: number; dx: number; dz: number; from?: number }; slow?: number; lag?: number }
 const wrapDeg = (d: number): number => d - 360 * Math.floor((d + 180) / 360);

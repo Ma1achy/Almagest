@@ -1,5 +1,5 @@
 // source: living-ground/plants.ts litter, place.ts lying
-import { leafColour, season } from '../../../../core/physics/light/pigment';
+import { leafColour, season } from '../../../../core/physics/light/colour/pigment';
 import { Rand, Scene, TAU, UNIT, type Vector3, along, cross, noise, tube, unit } from '../kit';
 import { leaf } from '../leaf';
 import { SPECIES } from '../growth/species';

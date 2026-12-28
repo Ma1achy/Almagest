@@ -6,5 +6,4 @@ pub fn say(w: &World, s: &Site, t: Tick) -> (Air, Sky) {
 }
 
 #[cfg(test)]
-#[path = "ground_samples.rs"]
 mod samples;

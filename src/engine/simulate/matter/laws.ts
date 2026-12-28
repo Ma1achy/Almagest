@@ -1,15 +1,12 @@
-import { each } from '../../../core/math/components';
+import { latticeMaterial } from '../../../core/random/lattice.twin';
+import { dot, add } from '../../../core/math/vec';
+export { dot, add };
+import { each } from '../../../core/math/geometry/components';
 import { NONE, type MaterialRow, type Vector3 } from '../../../core/physics/matter/types';
 
 export const lawsWgsl = /* wgsl */`
-// The offline interpreter keeps a product as a double and loses its low bits: tests put an exact one in this place.
-fn mm(a: u32, b: u32) -> u32 { return a * b; }
-// 24 bits from a place in a grid: whole numbers up to there survive in a 32-bit float too.
 fn mh(x: i32, y: i32, z: i32, s: u32) -> u32 {
-  var h = mm(bitcast<u32>(x), 0x8da6b343u) + mm(bitcast<u32>(y), 0xd8163841u) + mm(bitcast<u32>(z), 0xcb1ab31fu) + mm(s & 0xffffffu, 0x165667b1u);
-  h = mm(h ^ ((h >> 15u) & 0x1ffffu), 0x2c1b3c6du);
-  h = mm(h ^ ((h >> 12u) & 0xfffffu), 0x297a2d39u);
-  return (h >> 8u) & 0xffffffu;
+  return lattice_material(u32(x), u32(y), u32(z), s);
 }
 // Number nth of a thing with this hash, 0 to 1.
 fn mr(what: u32, nth: i32) -> f32 { return f32(mh(i32(what), nth, 0, 77u)) / 16777216.0; }
@@ -152,21 +149,15 @@ fn line_of(d: f32, wide: f32, fp: f32) -> f32 {
 `;
 
 export type Vector4 = [number, number, number, number];
-const F = Math.floor, I = Math.imul;
+const F = Math.floor;
 export const sat = (x: number) => x < 0 ? 0 : x > 1 ? 1 : x;
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 export const ease = (a: number, b: number, x: number) => { const t = sat((x - a) / (b - a)); return t * t * (3 - 2 * t); };
-export const dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-export const add = (a: Vector3, b: Vector3, k = 1): Vector3 => [a[0] + k * b[0], a[1] + k * b[1], a[2] + k * b[2]];
 export const mul = (a: Vector3, k: number): Vector3 => [a[0] * k, a[1] * k, a[2] * k];
 export const unit = (a: Vector3): Vector3 => mul(a, 1 / Math.hypot(...a));
 export const mix4 = (a: Vector4, b: Vector4, t: number) => a.map((x, i) => mix(x, b[i]!, t)) as Vector4;
 
-export function materialHash(x: number, y: number, z: number, s: number): number {
-  let h = I(x, 0x8da6b343) + I(y, 0xd8163841) + I(z, 0xcb1ab31f) + I(s & 0xffffff, 0x165667b1) | 0;
-  h = I(h ^ h >>> 15, 0x2c1b3c6d); h = I(h ^ h >>> 12, 0x297a2d39);
-  return h >>> 8;
-}
+export function materialHash(x: number, y: number, z: number, s: number): number { return latticeMaterial(x, y, z, s); }
 export const materialRandom = (h: number, k: number) => materialHash(h, k, 0, 77) / 16777216;
 export const seen = (size: number, fp: number) => ease(1, 3, size / Math.max(fp, 1e-9));
 export const pastLine = (d: number, fp: number) => sat(d / Math.max(fp, 1e-6) + 0.5);

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { expect, test } from 'vitest';
-import { destination } from '../../../../tools/build/wasm.mjs';
+import { destination, targetFlags } from '../../../../tools/build/wasm.mjs';
 
 test('each cdylib builds into the one file its caller loads', () => {
   const files = readdirSync('src', { recursive: true, withFileTypes: true }).map(f => resolve(f.parentPath, f.name));
@@ -20,7 +20,7 @@ test('a crate with no matching loader cannot overwrite another maker', () => {
 });
 
 test('the engineer maker can use every shared deer body method in a release build', () => {
-  const body = readFileSync('src/makers/life/fauna/rust/src/body/body.rs', 'utf8');
+  const body = readFileSync('src/makers/life/fauna/cast/rust/body/src/body.rs', 'utf8');
   const engineer = readFileSync('src/makers/built/made/rust/src/green/figure.rs', 'utf8');
   for (const method of ['pose_text', 'skin']) {
     expect(engineer).toContain('.' + method + '(');
@@ -36,4 +36,9 @@ test('a maker linking an rlib without bindings has a separate build directory fr
   const cast = destination(join(folder, 'cast/rust'), 'cast');
   const small = destination(join(folder, 'small/rust'), 'small-animals');
   expect(new Set([motion.directory, cast.directory, small.directory]).size).toBe(3);
+});
+
+test('builds four-lane segment projections with Wasm SIMD', () => {
+  expect(targetFlags('cast')).toContain('-Ctarget-feature=+simd128');
+  expect(targetFlags('fauna')).toContain('-Ctarget-feature=+simd128');
 });

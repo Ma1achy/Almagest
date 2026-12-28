@@ -1,4 +1,4 @@
-import { HOMES } from '../../../life/alien/site-catalogue/homes';
+import { HOMES } from '../../../life/alien/sites/homes';
 import type { World } from '../../../life/alien/island-ecology/world';
 import { type Home, KELVIN, nearHome } from './near';
 

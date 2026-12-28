@@ -46,5 +46,5 @@ ${code}
     });
     console.log(`${both} rays meet land in both, ${none} neither; missed ${missed}, too many ${extra}, soft ${soft}; distance off by ${(100 * off / both).toFixed(1)} %; edge off by at most ${Math.max(0, ...edge).toFixed(2)} degrees`);
     expect(both).toBeGreaterThan(60); expect(none).toBeGreaterThan(60); expect((missed + extra) / rays.length).toBeLessThan(.05); expect(off / both).toBeLessThan(.08); expect(Math.max(0, ...edge)).toBeLessThan(1);
-  }, 120000);
+  });
 });

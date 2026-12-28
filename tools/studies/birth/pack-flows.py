@@ -5,7 +5,7 @@ Edge and cavity are those of the entry in flow.LIBRARY (planet-discs-2/flow.py, 
 import pathlib, sys
 import numpy as np
 OF = dict(trio={}, cavity=dict(cavity=.75), heavy=dict(edge=1.9), fed=dict(edge=1.8), giants=dict(cavity=.85), companion=dict(edge=1.25), vortex=dict(cavity=.8))
-out = pathlib.Path(__file__).resolve().parents[3] / 'src/kinds/cosmos/planet-forming-disc/flow'; out.mkdir(exist_ok=True)
+out = pathlib.Path(__file__).resolve().parents[3] / 'src/kinds/cosmos/birth-disc/flow'; out.mkdir(exist_ok=True)
 for n, e in OF.items():
     z = np.load(pathlib.Path(sys.argv[1]) / f'flow-{n}.npz'); s, t, p = z['S'], z['T'], z['planets']
     head = np.concatenate([[*s.shape, *t.shape, e.get('edge', 2.2), float('cavity' in e), len(p)], p.ravel(), z['rc']]).astype('<f8')

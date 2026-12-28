@@ -43,5 +43,5 @@ describe('pages under a deep sea', () => {
     expect(wetGround(landOf(WORLDS.wet)!)).toBe(true);
     const all = count(), few = count(DROWNED_KM);
     expect(few).toBeLessThan(all / 4);
-  }, 60000);
+  });
 });

@@ -1,5 +1,5 @@
 use crate::gcm::{Rec, L};
-use crate::m::*;
+use crate::math::*;
 use crate::noise::*;
 pub type V = [f64; 3];
 #[inline]
@@ -169,9 +169,7 @@ impl Model {
         o
     }
     pub fn qsat(&self, t: f32, p: f32) -> f32 {
-        let r = &self.r;
-        let e = r.e0 * exp(r.lat / r.rv * (1.0 / r.t0 - 1.0 / t.max(40.0)));
-        r.rgas / r.rv * e / (p - 0.38 * e).max(0.3 * p)
+        self.r.qsat(t, p)
     }
     fn find_storms(&mut self) {
         let mut c: Vec<(f32, V)> = vec![];

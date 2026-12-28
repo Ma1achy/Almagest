@@ -1,3 +1,4 @@
+import { BoundedMap, putBounded } from '../../../../../core/memory/cache';
 import { erf } from '../../../../../core/math/integration/erf';
 import { computeCameraPixelScaleArcsec } from '../../optics';
 import type { PhysicalCameraConfig } from '../../../../run/config/camera';
@@ -26,7 +27,7 @@ import { bandCamera, type TelescopePreset } from '../pass';
 
 export { erf };
 
-const solved = new Map<string, number>();
+const solved = new BoundedMap<string, number>(64);
 
 const WING_CELLS = 2;
 export const NEAR_PX = 24;
@@ -80,10 +81,7 @@ export function bandKernel(
     fine = computePolychromaticBandPsf(
       { ...camera, seeingFwhmArcsec: 0 }, wavelengthUm, 1024, step, narrow ? 1 : 17, [], 2, quantiles,
     );
-    if (pupils) {
-      if (pupils.size >= 8) pupils.delete(pupils.keys().next().value!);
-      pupils.set(key, fine);
-    }
+    if (pupils) putBounded(pupils, key, fine, 8);
   }
   const disc = diffractionRadius(camera, wavelengthUm, pixelScale);
   const outer = diffractionRadius(camera, longest, pixelScale);
@@ -128,7 +126,6 @@ export function bandKernel(
     extra = Math.sqrt(Math.max(0, registered ** 2 - delivered(0) ** 2));
     for (let i = 0; i < 2 && extra > 0 && !ground; i++)
       extra = Math.sqrt(Math.max(0, extra ** 2 + registered ** 2 - delivered(extra) ** 2));
-    if (solved.size >= 64) solved.delete(solved.keys().next().value!);
     solved.set(solution, extra);
   }
   const width = extra / pixelScale;
@@ -152,10 +149,7 @@ export function bandKernel(
   if (width && !atmosphere) {
     const blurKey = key + '|' + extra;
     source = pupils?.get(blurKey) ?? blurPupil(fine, extra / 2.354820045 / step);
-    if (pupils && !pupils.has(blurKey)) {
-      if (pupils.size >= 8) pupils.delete(pupils.keys().next().value!);
-      pupils.set(blurKey, source);
-    }
+    if (pupils && !pupils.has(blurKey)) putBounded(pupils, blurKey, source, 8);
   }
   const light = (factor: number, extent: number, radius: number) => {
     const reach = Math.ceil(Math.min(disc, extent + (atmosphere ? 32 * width : 0)) * factor);

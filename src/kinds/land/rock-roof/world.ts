@@ -5,7 +5,7 @@ import type { Item, Made } from '../../../makers/shared/records/things';
 import { madeCell } from '../../../engine/run/things/made-land';
 import type { Vector3 } from '../../../core/physics/matter/types';
 import { around } from '../../../engine/simulate/light/around';
-import { packNormal } from '../../../core/math/normal';
+import { packNormal } from '../../../core/math/geometry/normal';
 import { livingPlace } from '../../../makers/life/flora/sites/all';
 import { NICHE_MAKER, nicheOf, solved, type LandName } from '../../../makers/land/local-ground/niches';
 import { noise } from '../../../makers/life/flora/kit';

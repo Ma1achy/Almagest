@@ -1,3 +1,5 @@
+import { irradianceWm2, luminosityW } from '../../../core/physics/light/stellar';
+import { astronomicalUnitM, boltzmannJK, gravityM3KgS2, lightSpeedMS, parsecM, planckJs, protonKg, solarLuminosityW, solarMassKg, solarRadiusM, stefanWm2K4 } from '../../../core/physics/constants';
 import { expExact, lnExact, sqrtExact } from './random';
 
 // credit: Andy Weir, Project Hail Mary (Astrophage, Taumoeba, Petrova line); plasma-origin variant by the owner.
@@ -9,13 +11,13 @@ export const INVENTED = [
 
 // source: CODATA 2018 / IAU 2015 nominal solar and SI constants.
 export const PHYSICS = {
-  speedOfLightMps: 299792458,
-  planckConstantJs: 6.62607015e-34,
-  boltzmannConstantJK: 1.380649e-23,
-  stefanBoltzmannWm2K4: 5.670374419e-8,
-  gravitationM3KgS2: 6.6743e-11,
-  astronomicalUnitM: 1.495978707e11,
-  parsecM: 3.0856775814913673e16,
+  speedOfLightMps: lightSpeedMS,
+  planckConstantJs: planckJs,
+  boltzmannConstantJK: boltzmannJK,
+  stefanBoltzmannWm2K4: stefanWm2K4,
+  gravitationM3KgS2: gravityM3KgS2,
+  astronomicalUnitM,
+  parsecM,
   lightYearM: 9.4607304725808e15,
   julianYearS: 31557600,
   dayS: 86400,
@@ -29,9 +31,9 @@ export const PHYSICS = {
 
 // source: IAU 2015 Resolution B3 nominal solar conversion constants.
 export const SOLAR = {
-  luminosityW: 3.828e26,
-  massKg: 1.98841e30,
-  radiusM: 6.957e8,
+  luminosityW: solarLuminosityW,
+  massKg: solarMassKg,
+  radiusM: solarRadiusM,
   temperatureK: 5772,
 } as const;
 
@@ -93,22 +95,16 @@ export const cellMassKg = (fullness01: number, cell: CellKind = ASTROPHAGE_CELL)
   return coatMassKg(cell) * (1 + clamped * storeMassOverShell(cell));
 };
 
-// source: Planck spectral radiance B_lambda(T) = 2 h c^2 / (lambda^5 (exp(h c / (lambda k_B T)) - 1)), W m-2 sr-1 m-1.
-export function planckRadiance(wavelengthM: number, temperatureK: number): number {
-  if (!(wavelengthM > 0) || !(temperatureK > 0)) return 0;
-  const exponent = PHYSICS.planckConstantJs * PHYSICS.speedOfLightMps / (wavelengthM * PHYSICS.boltzmannConstantJK * temperatureK);
-  if (exponent > 600) return 0;
-  return 2 * PHYSICS.planckConstantJs * PHYSICS.speedOfLightMps ** 2 / (wavelengthM ** 5 * (expExact(exponent) - 1));
-}
+export { planckPerM as planckRadiance } from '../../../core/physics/light/planck';
 
 // source: Stefan-Boltzmann law over spherical shell 4 pi r^2 sigma T^4.
 export const shellHeatW = (cell: CellKind = ASTROPHAGE_CELL): number =>
-  4 * Math.PI * cell.radiusM * cell.radiusM * PHYSICS.stefanBoltzmannWm2K4 * cell.shellTemperatureK ** 4;
+  luminosityW(cell.radiusM, cell.shellTemperatureK);
 
 // source: solid-angle dilution factor 2 (1 - cos alpha) / sin^2 alpha for a spherical absorber at distance dM from star of radius starRadiusM.
 export function starIntakeW(starLuminosityW: number, starRadiusM: number, distanceM: number, cell: CellKind = ASTROPHAGE_CELL): number {
   const ratio = Math.min(1, starRadiusM / Math.max(distanceM, starRadiusM));
-  const surfaceFluxWm2 = starLuminosityW / (4 * Math.PI * starRadiusM * starRadiusM);
+  const surfaceFluxWm2 = irradianceWm2(starLuminosityW, starRadiusM);
   return cellShadowM2(cell) * surfaceFluxWm2 * 2 * (1 - sqrtExact(1 - ratio * ratio));
 }
 
@@ -119,7 +115,7 @@ export function radiationPushMps2(
   fullness01 = 0,
   cell: CellKind = ASTROPHAGE_CELL,
 ): number {
-  const fluxWm2 = starLuminosityW / (4 * Math.PI * distanceM * distanceM);
+  const fluxWm2 = irradianceWm2(starLuminosityW, distanceM);
   const forceN = fluxWm2 * cellShadowM2(cell) / PHYSICS.speedOfLightMps;
   return forceN / cellMassKg(fullness01, cell);
 }
@@ -194,7 +190,7 @@ export const bareCoolingReferenceK = (equilibriumK: number, coverShare: number):
   equilibriumK * (1 - sqrtExact(sqrtExact(1 - Math.min(1, Math.max(0, coverShare)))));
 
 // source: Vernazza, Avrett and Loeser 1981, ApJS 45:635: gas of the Sun's photosphere; Nordlund, Stein and Asplund 2009, Living Rev. Sol. Phys. 6:2: it is stirred at some 1.5 km/s
-const PHOTOSPHERE = { gasKgM3: 2e-4, stirredMps: 1500, molarMass: 1.3 }, PROTON_KG = 1.67262192e-27, UPPER_DECK_RADII = 1.01;
+const PHOTOSPHERE = { gasKgM3: 2e-4, stirredMps: 1500, molarMass: 1.3 }, PROTON_KG = protonKg, UPPER_DECK_RADII = 1.01;
 export function hungerFloatHeightRadii(star: { readonly luminosityW: number; readonly massKg: number; readonly radiusM: number; readonly temperatureK: number }, fullness01: number, cell: CellKind = ASTROPHAGE_CELL): number {
   // source: light from half the sky feeds 2 F and pushes F; pushed out by one face with a grip of a half, what is eaten lifts as much again
   if (2 * liftRatio(star.luminosityW, star.massKg, fullness01, cell) >= 1) return UPPER_DECK_RADII;

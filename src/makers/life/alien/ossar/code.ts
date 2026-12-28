@@ -1,6 +1,6 @@
 // source: cloud/dinosaurs elsewhere/worlds.ts extra
 import * as own from './code';
-import type { Vector3 } from '../../../built/craft/laid/scene';
+import type { Vector3 } from '../../../shared/laid/scene';
 import { bring } from '../../flora/forest/town';
 import { Scene } from '../living-ground/kit.ts';
 import { palette } from '../town-plans/dress';

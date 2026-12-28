@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { type Crater, basins, exposure, gather, stamp } from '../../../../../src/makers/land/terrain-processes/planet-surfaces/relief/craters';
-import { WORLDS } from '../../../../../src/makers/land/terrain-processes/planet-surfaces/worlds';
-import { stampDetailed } from '../../../../../src/makers/land/terrain-processes/craters-stamp';
+import { type Crater, basins, exposure, gather, stamp } from '../../../../../src/makers/land/surfaces/relief/craters';
+import { WORLDS } from '../../../../../src/makers/land/surfaces/worlds';
+import { stampDetailed } from '../../../../../src/makers/land/terrain/craters-stamp';
 
 // source: cloud/buildings 18d744f11 planet-surfaces/craters.ts, Mars seed 1
 const { R, age, craters } = WORLDS.mars;

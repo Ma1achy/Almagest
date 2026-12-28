@@ -1,4 +1,5 @@
-import { C, EV, H, KB, planck } from '../spectrum-domain';
+import { atomicMassG } from '../../constants';
+import { C, EV, H, KB, planck } from '../spectrum/domain';
 
 export const gaussianProfile = (v: number, sigma: number) =>
   Math.exp(-0.5 * (v / sigma) ** 2) / (Math.sqrt(2 * Math.PI) * sigma);
@@ -37,4 +38,4 @@ export const lineExcess = (nu: number, Tex: number, bg: number, tau: number) => 
 // source: Two photons from direct annihilation or para-positronium, 2 (1 − 3 f_Ps/4), positronium share 0.93–1.
 export const annihilationPhotons = (fPs = 0.97) => 2 * (1 - 0.75 * fPs);
 export const E511 = 510998.95 * EV;
-export const AL26 = { erg: 1.80863e6 * EV, perDecay: 0.997, meanLifeS: 1.034e6 * 3.15576e7, massG: 26 * 1.66054e-24 } as const;
+export const AL26 = { erg: 1.80863e6 * EV, perDecay: 0.997, meanLifeS: 1.034e6 * 3.15576e7, massG: 26 * atomicMassG } as const;

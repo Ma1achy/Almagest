@@ -1,3 +1,4 @@
+import { latticeStar } from '../../../../core/random/lattice.twin';
 import { DEFAULT_HUNTER_LETHAL_N2_BAR } from '../spread/host';
 import { ASTROPHAGE_CELL, PHYSICS, cellShadowM2, coatMassKg, storeCapacityJ } from '../constants';
 import type { ArcFlow } from '../spread/infection';
@@ -41,15 +42,7 @@ const tileStore: { cached: readonly [Float32Array, Float32Array] | null } = { ca
 
 export function noiseTiles(): readonly [Float32Array, Float32Array] {
   if (tileStore.cached) return tileStore.cached;
-  const imul = Math.imul;
-  const hashGrid = (gx: number, gy: number, gz: number, seed: number): number => {
-    let h = imul(gx, 0x8da6b343) ^ imul(gy, 0xd8163841) ^ imul(gz, 0xcb1ab31f) ^ imul(seed, 0x9e3779b1);
-    h ^= h >>> 15;
-    h = imul(h, 0x2c1b3c6d);
-    h ^= h >>> 12;
-    h = imul(h, 0x297a2d39);
-    return (h ^ (h >>> 15)) >>> 0;
-  };
+  const hashGrid = (gx: number, gy: number, gz: number, seed: number): number => { return latticeStar(gx, gy, gz, seed); };
   const quintic = (t: number): number => t * t * t * (t * (t * 6 - 15) + 10);
   const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
   const periodicNoise = (seed: number, period: number) => {

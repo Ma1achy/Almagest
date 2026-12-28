@@ -1,4 +1,4 @@
-import { packNormal } from '../../../core/math/normal';
+import { packNormal } from '../../../core/math/geometry/normal';
 import type { Made } from '../../shared/records/things';
 import type { Mesh, Vector3 } from './kit';
 

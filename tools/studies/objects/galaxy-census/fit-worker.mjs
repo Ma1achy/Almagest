@@ -4,7 +4,7 @@ import { createInterface } from 'node:readline';
 const src = new URL('../../../../src/', import.meta.url).href;
 const { LAW, forgetMeans } = await import(src + 'universe/census/galaxy.ts'), { sampleSpace } = await import(src + 'universe/census/population.ts');
 const start = structuredClone(LAW), hosts = Number(process.argv[2] ?? 420);
-const erf = x => { const t = 1 / (1 + 0.3275911 * Math.abs(x)), y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x); return x < 0 ? -y : y; };
+const { erf } = await import(src + 'core/math/integration/erf.ts');
 for await (const line of createInterface({ input: process.stdin })) {
   const { law, zs, mass } = JSON.parse(line);
   Object.assign(LAW, start, law); forgetMeans();

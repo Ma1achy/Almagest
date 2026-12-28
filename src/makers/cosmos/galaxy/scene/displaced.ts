@@ -1,3 +1,5 @@
+import { latticeRing } from '../../../../core/random/lattice.twin';
+import { smoothstep01 as smooth } from '../../../../core/math/smooth';
 // source: Cartwheel collisional ring, polar disc and ram-pressure stripping models. Canonical disc scale length 0.55.
 import type { ProceduralGalaxyParams } from '../types';
 import type { VtPlace } from './placement';
@@ -9,13 +11,11 @@ import type { RelaxRole } from './tides/map';
 
 const KPC_PER_KMS_MYR = 1.0227e-3;
 const TURN = 2 * Math.PI;
-const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 function ripple(x: number, y: number, seed: number): number {
   const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, s = u * u * u * (u * (6 * u - 15) + 10), t = v * v * v * (v * (6 * v - 15) + 10);
   const at = (a: number, b: number) => {
-    let h = Math.imul(a, 0x8da6b343) ^ Math.imul(b, 0xd8163841) ^ Math.imul(seed, 0xcb1ab31f);
-    h = Math.imul(h ^ (h >>> 16), 0x7feb352d); h = Math.imul(h ^ (h >>> 15), 0x846ca68b); h ^= h >>> 16;
+    const h = latticeRing(a, b, seed, 0);
     const f = TURN * (h >>> 0) / 4294967296;
     return Math.cos(f) * (x - a) + Math.sin(f) * (y - b);
   };

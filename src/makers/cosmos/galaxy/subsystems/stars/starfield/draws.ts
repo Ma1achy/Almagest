@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../../../../../core/memory/cache';
 import { relativeStarLuminosity } from '../../../scene/stellar/luminosity';
 import { STREAM_OCTREE_BASE } from '../../volume-grid';
 import { pcg4d } from '../../../../../../core/random/rng';
@@ -13,7 +14,7 @@ export const hangsOnBirths = (i: number) => i % 100 < 44;
 export const BASE_STAR_STRIDE = 7;
 
 export const DRAW_STRIDE = 9;
-const drawCache = new Map<number, Float64Array>();
+const drawCache = new BoundedMap<number, Float64Array>(2);
 export function baseDraws(seed: number, count: number) {
   const prior = drawCache.get(seed);
   const size = count * DRAW_STRIDE;
@@ -41,7 +42,6 @@ export function baseDraws(seed: number, count: number) {
     data[j+7] = u32ToF01(h0 ^ h5);
     data[j+8] = -(Math.log(u1) + Math.log(u2));
   }
-  if (!prior && drawCache.size === 2) drawCache.delete(drawCache.keys().next().value!);
   drawCache.set(seed, data);
   return data;
 }

@@ -9,11 +9,11 @@
  */
 import { type GalaxyStructureContext } from '../../subsystems/galaxy-field';
 import { evalYoungMidplaneZ } from '../../subsystems/disc/warp';
-import { vtDustField } from '../dust/gas/sampling/eddy';
+import { vtDustField } from '../dust/gas/eddy';
 import { sceneShear } from '../dust/scene-shear';
 import { dustField, dustPoint, type DustFieldParams, type ShearFn } from '../dust/field';
 import type { Drawn } from '../dust/gamer';
-import { GAS_TABLE } from '../dust/gas/maps';
+import { GAS_TABLE } from '../dust/gas/grid/maps';
 import type { AnalyticDiscGas } from './field';
 import { random } from './clouds';
 import { verticalAt } from './flow/vertical';

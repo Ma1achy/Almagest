@@ -1,5 +1,5 @@
-import * as det from '../../../core/math/det';
-import { SUN_K, SUN_KG, SUN_M, type Body, type Spec, type StarSystem } from '../record';
+import { radiusSunsFromLT } from '../../../core/physics/light/stellar';
+import { SUN_KG, SUN_M, type Body, type Spec, type StarSystem } from '../record';
 
 /** What it is called, then of its star: light (suns), heat (K), mass (suns, a round number). */
 export const YOUNG_DISCS: Readonly<Record<string, readonly [name: string, light: number, kelvin: number, mass: number]>> = {
@@ -10,7 +10,7 @@ export const YOUNG_DISCS: Readonly<Record<string, readonly [name: string, light:
   'age-10': ['Belts at 10 million years', .6760539161785866, 4196.9174669372915, 1], 'age-100': ['Belts at 100 million years', .6807493257218951, 5533.436667700958, 1], 'age-5000': ['Belts at 5 billion years', .9747857989842639, 5707.281097025456, 1],
 };
 export function youngSystem(spec: Spec): StarSystem {
-  const [name, light, kelvin, mass] = YOUNG_DISCS[spec.birth!]!, star: Body = { id: 'A', name, kind: 'star', make: 'star', about: null, orbit: null, mass: mass * SUN_KG, radius: Math.sqrt(light) * det.whole(SUN_K / kelvin, 2) * SUN_M, temperature: kelvin,
+  const [name, light, kelvin, mass] = YOUNG_DISCS[spec.birth!]!, star: Body = { id: 'A', name, kind: 'star', make: 'star', about: null, orbit: null, mass: mass * SUN_KG, radius: radiusSunsFromLT(light, kelvin) * SUN_M, temperature: kelvin,
     day: 1e6, tilt: 0, lean: 0, turn: 0, locked: false, warmth: kelvin, air: 0, birth: spec.birth! };
   return { spec, pairs: [], belts: [], bodies: [star] };
 }

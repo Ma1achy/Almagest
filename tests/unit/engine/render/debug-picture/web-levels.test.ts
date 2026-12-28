@@ -117,7 +117,7 @@ it('builds summary marks strictly from their members, preserves sums, culls off-
   expect(awaySent.size).toBe(0);
   expect(awayUpdate.words).toBeUndefined();
   expect(awayUpdate.drawn).toHaveLength(0);
-}, 120_000);
+});
 
 it('opens a cell at 1 pixel of error, emerges marks out of the parent place in flat.wgsl with zero jump, and keeps filament and void picture counts within a tenth', () => {
   const { root, space, tree, origin } = sampleWeb(32);
@@ -228,4 +228,4 @@ it('opens a cell at 1 pixel of error, emerges marks out of the parent place in f
       expect(relDiff, `dist=${dist} cell=${b}`).toBeLessThan(0.1);
     }
   }
-}, 120_000);
+});

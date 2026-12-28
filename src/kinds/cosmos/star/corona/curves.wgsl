@@ -1,7 +1,6 @@
 // source: cloud/stars-look-3 stars-look/threads.h (lay_threads); radii
 struct CurveView { right: vec3f, focal: f32, up: vec3f, blur: f32, ahead: vec3f, ball: f32, size: vec2f, pad: vec2f }
 struct CurvePiece { a: vec2f, b: vec2f, wide: vec2f, gain: vec2f }
-fn curve_erf(x: f32) -> f32 { let t = 1.0 / (1.0 + 0.3275911 * abs(x)); return sign(x) * (1.0 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * exp(-x * x)); }
 fn curve_piece(v: CurveView, p: vec4f, q: vec4f) -> CurvePiece {
   let za = dot(p.xyz, v.ahead); let zb = dot(q.xyz, v.ahead); if (za < 1e-4 || zb < 1e-4) { return CurvePiece(vec2f(0.0), vec2f(0.0), vec2f(1.0), vec2f(-1.0)); }
   let a = 0.5 * v.size + v.focal / za * vec2f(dot(p.xyz, v.right), -dot(p.xyz, v.up)); let b = 0.5 * v.size + v.focal / zb * vec2f(dot(q.xyz, v.right), -dot(q.xyz, v.up));
@@ -11,6 +10,6 @@ fn curve_column(c: CurvePiece, at: vec2f) -> vec2f {
   let along = c.b - c.a; let span = length(along); let w = 0.5 * (c.wide.x + c.wide.y);
   if (span < 0.05 * w) { let r = at - 0.5 * (c.a + c.b); return c.gain * (0.5 * 1.008 * exp(-dot(r, r) / (w * w))); }
   let dir = along / span; let r = at - c.a; let s = dot(r, dir); let side = r.x * dir.y - r.y * dir.x; let here = mix(c.wide.x, c.wide.y, clamp(s / span, 0.0, 1.0)); let x0 = s / here; let x1 = (s - span) / here;
-  let whole = 0.8862269 * (curve_erf(x0) - curve_erf(x1)); let far = (s * whole + 0.5 * here * (exp(-x0 * x0) - exp(-x1 * x1))) / span;
+  let whole = 0.8862269 * (erf(x0) - erf(x1)); let far = (s * whole + 0.5 * here * (exp(-x0 * x0) - exp(-x1 * x1))) / span;
   return 1.008 * here / span * exp(-side * side / (here * here)) * c.gain * vec2f(max(whole - far, 0.0), max(far, 0.0));
 }

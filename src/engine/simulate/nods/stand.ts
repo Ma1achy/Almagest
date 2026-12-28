@@ -1,3 +1,4 @@
+import { astronomicalUnitM, solarRadiusM } from '../../../core/physics/constants';
 import type { LaidRecord } from '../../../makers/shared/records/things';
 import homes from './homes.json';
 import { orbitWay } from '../../../makers/built/ways/way';
@@ -29,7 +30,7 @@ export function walk(id: (typeof LONE)[number], planetOf: (s: StarSystem, b: Bod
   });
   return found;
 }
-const AU_M = 1.495978707e11;
+const AU_M = astronomicalUnitM;
 export function lonely(s: StarSystem, near: string, flip: (v: readonly number[]) => readonly [number, number, number]): LaidRecord[] {
   return LONE.flatMap((id): LaidRecord[] => {
     const h = HOMES[id]; if (!h || h.body || h.seed !== s.spec.seed) return [];
@@ -58,7 +59,7 @@ export function hostOf(s: StarSystem, b: Body, planet: Planet | null): Host {
   return { address: `${s.spec.seed}/${b.id}`, kind: 'world', facts: { T, air: bar, g: gravity(b), sea, airless: bar < 1e-3,
     ice: b.make === 'ice' || !!planet && T < -8 && sea > 0, sand: !!planet && T > 10 && sea < 0.1, life: alive
       ? 'plants' : 'none', suns: suns.length, moons: s.bodies.filter(x => x.kind === 'moon' && x.about === b.id).length,
-    ...main && main.radius > 5 * 6.957e8 && main.temperature < 5300 ? { star_type: 'red giant' } : {} } };
+    ...main && main.radius > 5 * solarRadiusM && main.temperature < 5300 ? { star_type: 'red giant' } : {} } };
 }
 const kept = new WeakMap<Body, Nod | null>();
 export function nodOn(s: StarSystem, b: Body, planet: Planet | null): Nod | null {

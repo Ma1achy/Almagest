@@ -1,3 +1,4 @@
+import { solarRadiusM } from '../../../../core/physics/constants';
 import { ASTROPHAGE_CELL, PHYSICS, cellMassKg, type CellKind } from '../constants';
 import { Lines } from '../flight/field-lines';
 import { clampRange, smoothStep } from '../random';
@@ -164,7 +165,7 @@ export function traceWindSpiralStrand(ask: WindSpiralAsk): WindSpiralStrand {
 export const solarParkerAngleAtAuRad = (au: number, windSpeedMps = 4e5, rotationDays = 25.4): number =>
   parkerSpiralAngleRad(
     au * PHYSICS.astronomicalUnitM,
-    2.5 * 6.957e8,
+    2.5 * solarRadiusM,
     rotationDays * PHYSICS.dayS,
     windSpeedMps,
   );

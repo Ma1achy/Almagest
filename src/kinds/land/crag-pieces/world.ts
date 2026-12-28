@@ -1,12 +1,12 @@
 // source: cloud/crags
-import { cragPlace } from '../../../makers/land/terrain-processes/crags/place';
-import { CRAG_MAKER, meshOf, THING, things, type CragPlace } from '../../../makers/land/terrain-processes/crags/index';
+import { cragPlace } from '../../../makers/land/terrain/crags/place';
+import { CRAG_MAKER, meshOf, THING, things, type CragPlace } from '../../../makers/land/terrain/crags/index';
 import { facesOf } from '../../../engine/simulate/solid/geometry/bodies';
 import { worldKind } from '../../../engine/run/things/kind';
 import type { Item, Made, PieceGroup } from '../../../makers/shared/records/things';
 import type { Vector3 } from '../../../core/physics/matter/types';
-import { packNormal } from '../../../core/math/normal';
-import { faceOf } from '../../../core/math/cube';
+import { packNormal } from '../../../core/math/geometry/normal';
+import { faceOf } from '../../../core/math/geometry/cube';
 import { siteOf, TURN, there } from '../../../makers/land/planet-sites/site-place';
 
 export interface Lot { place: CragPlace; mesh: number; leaf: boolean; low: Vector3; high: Vector3; sent: Vector3; longM: number; seenM: number; reachM: number }

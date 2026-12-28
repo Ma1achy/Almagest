@@ -1,4 +1,5 @@
-import { runNative, runReference } from '../../../../makers/built/made/rust/native';
+import fresnel from '../../../../../../src/core/physics/light/fresnel.wgsl?raw';
+import { runNative, runReference } from '../../../../helpers/native';
 import { hash } from '../../../../../../src/kinds/life/microscopic/noise';
 import { Rng, add, scale, unit } from '../../../../../../src/kinds/life/microscopic/view/geometry';
 import { type Sand, type Sight } from '../../../../../../src/kinds/life/microscopic/sand';
@@ -6,6 +7,7 @@ import z from '../../../../../../src/kinds/life/microscopic/tissues/geometry.wgs
 import source from '../../../../../../src/kinds/life/microscopic/ground/sand.wgsl?raw';
 
 const shader = `${z}
+${fresnel}
 ${source.slice(0, source.indexOf('@compute'))
   .replace('@group(0) @binding(0) var<uniform> sand: Sand;', 'var<private> sand: Sand;')
   .replace(/^@group\(0\) @binding\([456]\).*$/gm, '')}

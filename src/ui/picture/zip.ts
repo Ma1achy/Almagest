@@ -1,6 +1,6 @@
+import { crc32 } from '../../core/math/crc32';
 import { attempt, attemptAsync, failed, type Result } from '../../core/result';
-const TABLE = Uint32Array.from({ length: 256 }, (_, n) => { for (let i = 0; i < 8; i++) n = (n >>> 1) ^ (n & 1 ? 0xedb88320 : 0); return n; });
-export function sum(b: Uint8Array): number { let c = ~0; for (const v of b) c = (c >>> 8) ^ TABLE[(c ^ v) & 255]!; return ~c >>> 0; }
+export const sum = crc32;
 
 export interface Packed { name: string; file: Blob }
 type ArchiveFault = { kind: 'size'; files: number } | { kind: 'read'; name: string; cause: unknown }

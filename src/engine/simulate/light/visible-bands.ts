@@ -1,4 +1,4 @@
-import type { Bands } from '../../../core/physics/light/bands';
+import type { Bands } from '../../../core/physics/light/emission/bands';
 import { radiance } from '../../../core/physics/light/planck';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 

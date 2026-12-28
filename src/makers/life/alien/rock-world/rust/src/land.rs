@@ -1,5 +1,5 @@
 use crate::light::*;
-use crate::m::*;
+use crate::vector::*;
 use crate::net::*;
 #[derive(Clone, Debug)]
 pub struct Land {
@@ -40,14 +40,11 @@ impl Default for Land {
         }
     }
 }
+#[path = "../../../../../../core/random/lattice.twin.rs"]
+mod lattice;
 #[inline]
 fn h2(i: i32, j: i32, k: i32) -> f32 {
-    let mut h = (i as u32).wrapping_mul(0x8da6b343)
-        ^ (j as u32).wrapping_mul(0xd8163841)
-        ^ (k as u32).wrapping_mul(0xcb1ab31f);
-    h = (h ^ (h >> 15)).wrapping_mul(0x2c1b3c6d);
-    h = (h ^ (h >> 12)).wrapping_mul(0x297a2d39);
-    ((h ^ (h >> 15)) & 0xffffff) as f32 / 16777216.0
+    (lattice::lattice_star(i as u32, j as u32, k as u32, 0) & 0xffffff) as f32 / 16777216.0
 }
 pub fn cells(x: f32, y: f32, k: i32, jit: f32) -> (f32, f32, (f32, f32)) {
     let (i, j) = (x.floor() as i32, y.floor() as i32);

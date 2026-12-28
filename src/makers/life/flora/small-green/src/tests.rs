@@ -1,4 +1,4 @@
-use crate::{g::*, law::*};
+use crate::{geometry::*, law::*};
 fn flat(p: V) -> f32 {
     p.2
 }

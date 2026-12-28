@@ -1,6 +1,6 @@
 import { draw, inCell } from '../../../../core/random/chain';
 import type { Causes, Here } from '../../../land/planet-sites/living/ground/causes';
-import { mix } from '../../../land/terrain-processes/noise';
+import { mix } from '../../../land/terrain/noise';
 import { type Land, type Sort, clump, holdsAt, taken } from './claim';
 
 export function* plants(land: Land, q: number, face: number, box: readonly [number, number, number, number], at: (x: number, y: number) => Here, dir: (x: number, y: number) => readonly number[], crowds: (x: number, y: number) => number): Iterable<{ x: number; y: number; seed: number; suits: number }> {

@@ -1,3 +1,4 @@
+import { parsecCm, solarMassG } from '../../../../../../core/physics/constants';
 import { attenuationKLambda, haPerMillionLsunR } from '../../../spectrum/emission/stellar-spectra';
 import { alphaB, caseBPerPhoton, lineRestUm } from '../../../../../../core/physics/light/gas/recombination';
 import type { ObRootDonor } from '../../../subsystems/stars/star-clusters';
@@ -8,7 +9,7 @@ import type { AnalyticDiscGas } from '../field';
 // source: Case B, low-density hydrogen at 10⁴ K.
 // Storey & Hummer (1995) at 10^4 K and 100 cm^-3.
 export const ALPHA_B = alphaB(1e4, 100);
-export const PC_CM = 3.085677581e18;
+export const PC_CM = parsecCm;
 /** Ionising photons per second and M_sun/yr (Kennicutt & Evans 2012, Table 1). */
 export const IONISING_PER_SFR = 1.36e53;
 // source: ESTIMATE, matches leaks.ts mean (.67)
@@ -46,7 +47,7 @@ export function ionisingSite(field: AnalyticDiscGas, donor: ObRootDonor, locate 
 export function recombination(q: number, ne: number, tauV = 0, teK = 1e4) {
   const at = (line: 'Ha' | 'Hb') =>
     caseBPerPhoton(line, teK, ne) * q * Math.exp(-attenuationKLambda(lineRestUm(line)) * tauV);
-  return { ha: at('Ha'), hb: at('Hb'), hydrogen: q / (ALPHA_B * ne) * (1.67356e-24 / 1.98847e33) };
+  return { ha: at('Ha'), hb: at('Hb'), hydrogen: q / (ALPHA_B * ne) * (1.67356e-24 / solarMassG) };
 }
 
 // source: Case B Hα energy per photon at 10⁴ K and 100 cm⁻³.

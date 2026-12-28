@@ -1,3 +1,7 @@
+import { luminositySunsFromRT, radiusSunsFromLT } from '../../core/physics/light/stellar';
+import { gasSoundMS, pressurePerDensityM2S2 } from '../../core/physics/matter/gas-scale';
+import { stellarDates } from '../ages/stellar-track';
+import { parsecM, solarLuminosityW } from '../../core/physics/constants';
 import { byName, draw } from '../../core/random/chain';
 import type { Moment } from '../time/clock';
 import * as det from '../../core/math/det';
@@ -6,7 +10,7 @@ import { birthDisc } from '../systems/orbits/birth-disc';
 import { dwarf } from '../systems/bodies';
 import { clamp, smooth, ten } from '../systems/chance';
 import type { FieldDisc } from '../systems/discs/field';
-import { AU, SUN_K, SUN_KG, SUN_M, type Spec, type Vector3 } from '../systems/record';
+import { AU, SUN_KG, SUN_M, type Spec, type Vector3 } from '../systems/record';
 import { gravityM3KgS2 as G } from '../../core/physics/orbits/period';
 import { grainProfileAt, iceLinesAt, midplaneTemperatureK } from './grains';
 import { infallStateAt, jetStateAt, ysoClassAt } from './infall';
@@ -20,9 +24,9 @@ import type {
   NoDiscReason,
 } from './types';
 
-const SUN_W = 3.828e26;
+const SUN_W = solarLuminosityW;
 const ALPHA_GAP = 1e-3;
-// source: kinds/cosmos/planet-forming-disc/belts/boiled.ts, H-alpha recombination brightness calibration 1.66e15 nMgy/sr
+// source: kinds/cosmos/birth-disc/belts/boiled.ts, H-alpha recombination brightness calibration 1.66e15 nMgy/sr
 const RIM_NMGY = 1.66e15;
 
 export function clusterFuvFluxG0(spec: Spec, env?: BirthEnvironment): {
@@ -32,7 +36,7 @@ export function clusterFuvFluxG0(spec: Spec, env?: BirthEnvironment): {
   if (env?.hotStar) {
     const dPc = Math.max(env.hotStar.distancePc, 0.01);
     // source: Habing 1968 / Fatuzzo & Adams 2008 (arXiv:0712.3487), FUV flux in Habing G0 units (1.6e-6 W/m2) from OB star at d_pc
-    const fuvFromStar = (0.35 * env.hotStar.luminositySuns * SUN_W) / (4 * Math.PI * det.whole(dPc * 3.08567758e16, 2) * 1.6e-6);
+    const fuvFromStar = (0.35 * env.hotStar.luminositySuns * SUN_W) / (4 * Math.PI * det.whole(dPc * parsecM, 2) * 1.6e-6);
     return { fuvFluxG0: Math.max(env.fuvFluxG0 ?? 1, fuvFromStar), hotStar: env.hotStar };
   }
   const seed = byName(spec.seed, 'system', 'birth.env');
@@ -45,13 +49,13 @@ export function clusterFuvFluxG0(spec: Spec, env?: BirthEnvironment): {
   const distancePc = clamp(0.06 + 0.34 * draw(seed, 'env.hot.d'), 0.04, 0.5);
   const massSuns = 18 + 28 * draw(seed, 'env.hot.m');
   const d = dwarf(massSuns);
-  const lumSuns = (d.radius * d.radius) * det.whole(d.temperature / SUN_K, 4);
+  const lumSuns = luminositySunsFromRT(d.radius, d.temperature);
   // source: Sternberg, Hoffmann & Pauldrach 2003, O-star Lyman continuum Q0 ~ 1e48.5 to 1e49.5 s^-1
   const ionizingPhotonsPerS = 2.5e48 * det.pow(massSuns / 20, 2.4);
   const polar = det.turn(det.acos(1 - 2 * draw(seed, 'env.hot.z')) / (2 * Math.PI));
   const azimuth = det.turn(draw(seed, 'env.hot.phi'));
   const direction: Vector3 = [polar.s * azimuth.c, polar.s * azimuth.s, polar.c];
-  const fuvFromStar = (0.35 * lumSuns * SUN_W) / (4 * Math.PI * det.whole(distancePc * 3.08567758e16, 2) * 1.6e-6);
+  const fuvFromStar = (0.35 * lumSuns * SUN_W) / (4 * Math.PI * det.whole(distancePc * parsecM, 2) * 1.6e-6);
   return {
     fuvFluxG0: Math.max(baseG0, fuvFromStar),
     hotStar: { massSuns, luminositySuns: lumSuns, ionizingPhotonsPerS, distancePc, direction },
@@ -97,21 +101,21 @@ export function hostDiscLifetimesMyr(
   return { unboiledLifetimeMyr, lifetimeMyr, companionPrevented: false, companionCutAu };
 }
 
-export function starTrackAtAge(targetMassSuns: number, ageMyr: number): {
+export function starTrackAtAge(targetMassSuns: number, ageMyr: number, metalsDex = 0): {
   readonly currentMassSuns: number;
   readonly radiusSuns: number;
   readonly temperatureK: number;
   readonly intrinsicLuminositySuns: number;
 } {
   const ms = dwarf(Math.max(0.08, targetMassSuns));
-  const msLum = ms.radius * ms.radius * det.whole(ms.temperature / SUN_K, 4);
+  const msLum = luminositySunsFromRT(ms.radius, ms.temperature);
   if (ageMyr < 0) {
     return { currentMassSuns: 0, radiusSuns: 0, temperatureK: 20, intrinsicLuminositySuns: 0 };
   }
   // source: Fischer et al. 2017, protostellar mass growth M_*(t) = M_f * (1 - 0.95 * 2^(-t / 0.11 Myr))
   const currentMassSuns = targetMassSuns * (1 - 0.95 * det.pow(0.5, ageMyr / 0.11));
   // source: Hayashi pre-main-sequence contraction track L_pms ~ L_1Myr * (t / 1 Myr)^(-2/3) before settling onto ZAMS
-  const zamsMyr = 35 * det.pow(Math.max(targetMassSuns, 0.15), -1.6);
+  const zamsMyr = stellarDates(targetMassSuns, metalsDex).mainSequenceGyr * 1000;
   if (ageMyr >= zamsMyr) {
     return { currentMassSuns: targetMassSuns, radiusSuns: ms.radius, temperatureK: ms.temperature, intrinsicLuminositySuns: msLum };
   }
@@ -121,7 +125,7 @@ export function starTrackAtAge(targetMassSuns: number, ageMyr: number): {
   const intrinsicLuminositySuns = hayashiLum * (1 - blend) + msLum * blend;
   const hayashiTemp = clamp(3950 * det.pow(Math.max(targetMassSuns, 0.1), 0.14), 2900, ms.temperature);
   const temperatureK = hayashiTemp * (1 - blend) + ms.temperature * blend;
-  const radiusSuns = Math.sqrt(intrinsicLuminositySuns) * det.whole(SUN_K / temperatureK, 2);
+  const radiusSuns = radiusSunsFromLT(intrinsicLuminositySuns, temperatureK);
   return { currentMassSuns, radiusSuns, temperatureK, intrinsicLuminositySuns };
 }
 
@@ -135,7 +139,7 @@ export function planetGapsAt(
     const q = w.currentMassKg / Math.max(hostMassKg, 0.08 * SUN_KG);
     if (q < 3e-6) continue;
     const tempK = midplaneTemperatureK(waterLineAu, Math.max(w.currentAu, 0.02));
-    const cs = Math.sqrt(8.314462618 * tempK / 0.00234);
+    const cs = gasSoundMS(1, pressurePerDensityM2S2(tempK, 0.00234));
     const omega = Math.sqrt(G * hostMassKg / det.whole(w.currentAu * AU, 3));
     const aspectHOverR = clamp((cs / omega) / (w.currentAu * AU), 0.02, 0.18);
     // source: Kanagawa et al. 2015, MNRAS 448, 994 & 2016, PASJ 68, 43: K = q^2 (H/r)^-5 alpha^-1, Sigma_min/Sigma_0 = 1 / (1 + 0.04 K)
@@ -182,7 +186,7 @@ function boiledStateAt(
   const awayFromHotStar: Vector3 = [-hotStar.direction[0], -hotStar.direction[1], -hotStar.direction[2]];
   const rimScale = clamp((hotStar.ionizingPhotonsPerS / 1e49) * det.whole(0.047 / Math.max(hotStar.distancePc, 0.02), 2), 0.15, 6);
   const rimBrightnessNmgySr = rimScale * RIM_NMGY;
-  // source: kinds/cosmos/planet-forming-disc/belts/boiled.ts 16-element BOILED row layout
+  // source: kinds/cosmos/birth-disc/belts/boiled.ts 16-element BOILED row layout
   const boiledRow: readonly number[] = [
     0, 0, 0,
     frontRadiusAu, tailLengthAu, discCutRadiusAu,
@@ -227,7 +231,7 @@ function buildFieldAndYoungParams(
     ? infall.envelopeMassKg * 1000 / ((4 / 3) * Math.PI * det.whole(Math.max(infall.envelopeRadiusAu, 100) * 1.495978707e13, 3))
     : 0;
   const reachAu = infall.active ? Math.max(infall.envelopeRadiusAu * 2.2, 2500) : Math.max(gasOuterAu * 3, 600);
-  // source: src/kinds/cosmos/planet-forming-disc/belts/field.gpu.ts 24-slot FieldDisc.p order
+  // source: src/kinds/cosmos/birth-disc/belts/field.gpu.ts 24-slot FieldDisc.p order
   const p: readonly number[] = [
     sigS, sigL, scaleAu, 1.0, Math.max(0.05, Math.min(innerEdgeAu, 0.5)),
     cavRadius, 0.002, h100, 1.18, 0.08,
@@ -290,7 +294,7 @@ export function evaluateHostDiscAt(input: EvaluateHostDiscInput): HostDiscState 
     input.isSecondaryHost,
     input.fuvFluxG0,
   );
-  const track = starTrackAtAge(targetMassSuns, input.ageMyr);
+  const track = starTrackAtAge(targetMassSuns, input.ageMyr, input.metalsDex);
   const currentHostKg = Math.max(track.currentMassSuns * SUN_KG, 0.02 * SUN_KG);
   const starRadiusM = Math.max(track.radiusSuns * SUN_M, 0.15 * SUN_M);
 

@@ -1,8 +1,8 @@
 import { madeRecord } from '../../../core/loading/maker-request';
 // source: cloud/sea-islands planet-ocean/src/isle
 import { asked, type Sea } from '../alien/genomes/sea.ts';
-import type { LaidMaker, LaidMaterial, LaidScene, Vector3 } from '../../built/craft/laid/scene';
-import type { Lamp } from '../../../core/physics/light/lamp';
+import type { LaidMaker, LaidMaterial, LaidScene, Vector3 } from '../../shared/laid/scene';
+import type { Lamp } from '../../../core/physics/light/emission/lamp';
 import { type Reader, SUN, dressed, livesOf, put, reader, seasCore, type SeaLife } from './core';
 
 export const ISLES = [

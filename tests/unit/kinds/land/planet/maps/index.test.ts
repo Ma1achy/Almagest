@@ -20,7 +20,7 @@ import { REACH } from '../../../../../../src/makers/land/planet-sites/living/glo
 
 const known = (land: Land, radiusM: number, more: Partial<Known> = {}): Known => ({ land, planet: land.planet, radiusM, ...groundOf(land, radiusM), ...more });
 let wet: Known, dry: Known, icy: Known;
-beforeAll(() => { wet = known(landOf(WORLDS.wet)!, 6.2e6); dry = known({ seed: 4, gravity: 3.71, oldestGyr: 3.85 }, 3.39e6); icy = known({ seed: 9, gravity: 1.31, oldestGyr: 3, made: 'ice' }, 1.56e6); }, 300000);
+beforeAll(() => { wet = known(landOf(WORLDS.wet)!, 6.2e6); dry = known({ seed: 4, gravity: 3.71, oldestGyr: 3.85 }, 3.39e6); icy = known({ seed: 9, gravity: 1.31, oldestGyr: 3, made: 'ice' }, 1.56e6); });
 const ids = (w: Known) => mapsOf(w).map(m => m.id), made = new Map<Known, WorldMap[]>(), once = (w: Known) => made.get(w) ?? made.set(w, mapsOf(w)).get(w)!, of = (w: Known, id: string) => once(w).find(m => m.id === id)!;
 const places = Array.from({ length: 200 }, (_, i) => toward(Math.asin(1 - (2 * i + 1) / 200) * 180 / Math.PI, i * 137.5 % 360 - 180));
 function picture(name: string, map: WorldMap, w: Known) {
@@ -70,11 +70,11 @@ it('takes the maps of other parts, each under a name of its own', () => {
 it('derives slope, depth, sea warmth and zones from the same ground and climate', () => {
   const h = of(wet, 'height'), T = of(wet, 'temperature'), rain = of(wet, 'rain'), deep = of(wet, 'depth'), zone = of(wet, 'zones'), dryness = of(wet, 'dryness'), sea = of(wet, 'sea-warmth');
   for (const d of places) {
-    const z = h.read(d); if (z < 0) { expect(deep.read(d)).toBeCloseTo(-z, 6); expect(sea.read(d)).toBeGreaterThanOrEqual(271.35); } else { expect(Number.isNaN(deep.read(d))).toBe(true); expect(zone.read(d)).toBe(zoneOf(T.read(d), rain.read(d))); expect(dryness.read(d)).toBeCloseTo(58.93 * Math.max(0, Math.min(30, T.read(d) - 273.15)) / Math.max(rain.read(d), 1), 6); }
+    const z = h.read(d); if (z < 0) { expect(deep.read(d)).toBeCloseTo(-z, 6); expect(sea.read(d)).toBeGreaterThanOrEqual(271.35); } else { expect(Number.isNaN(deep.read(d))).toBe(true); expect(zone.read(d)).toBe(zoneOf(T.read(d), rain.read(d))); expect(dryness.read(d)).toBeCloseTo(Math.min(100, Math.max(.05, Math.max(50, 58.93 * Math.min(30, T.read(d) - 273.15)) / Math.max(rain.read(d), 5))), 6); }
     expect(Number.isNaN(of(wet, 'slope').read(d))).toBe(z < 0);
   }
   // Places on Earth in Holdridge's own chart: Cairo, London, Manaus, Yakutsk.
-  expect([[295, 25], [284, 620], [300, 2300], [277, 240]].map(([k, mm]) => ZONES[zoneOf(k!, mm!)])).toEqual(['Desert', 'Steppe', 'Tropical rainforest', 'Boreal forest']);
+  expect([[295, 25], [284, 620], [300, 2300], [277, 240]].map(([k, mm]) => ZONES[zoneOf(k!, mm!)])).toEqual(['Hot desert', 'Temperate forest', 'Tropical rainforest', 'Tundra']);
 });
 it('gives a whole river one basin, and each place the basin of a river near it', () => {
   const m = of(wet, 'basins'), r = wet.globe!.rivers, n = r.length / REACH; if (m.scale.of !== 'regions') throw new Error('no regions'); expect(m.scale.count).toBeGreaterThan(5);

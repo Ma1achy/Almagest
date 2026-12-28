@@ -10,5 +10,5 @@ function subject(view: string) {
 
 export function oceanViews(group: 'animals-a-to-m' | 'animals-n-to-z' | 'hand' | AllSeaView): void {
   const views = Object.entries(old).filter(([view]) => subject(view) === group);
-  it.each(views)('%s is as the old program set it out', (view, was) => sameLife(allSeaScene(view as AllSeaView).life, readTold(was)), 600_000);
+  it.each(views)('%s is as the old program set it out', (view, was) => sameLife(allSeaScene(view as AllSeaView).life, readTold(was)));
 }

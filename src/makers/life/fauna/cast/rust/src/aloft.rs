@@ -178,7 +178,7 @@ fn least(off: &[Vec<V>]) -> Vec<f32> {
 thread_local! { static LAST: RefCell<Option<cloud_life::Shape>> = const { RefCell::new(None) }; }
 #[no_mangle]
 pub extern "C" fn seats(of: u32, n: usize, seed: u32, lo: f32, hi: f32) -> i32 {
-    use body::m::*;
+    use body::vector::*;
     send(LAST.with(|l| {
         let l = l.borrow();
         let s = l.as_ref().ok_or(Fault::MissingInput)?;

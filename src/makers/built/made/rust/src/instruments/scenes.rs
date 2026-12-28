@@ -10,9 +10,9 @@ pub fn g(o: &O, k: &str, d: f64) -> f64 {
 pub fn cam(eye: V, look: V, lens: f64) -> Cam {
     Cam { eye, look, up: Z, lens, open: 0.0, sharp: 10.0 }
 }
-const AU: f64 = 1.495978707e11;
+const AU: f64 = crate::constants::ASTRONOMICAL_UNIT_M;
 pub fn sun(d: V, au: f64) -> Sun {
-    Sun { at: d.norm() * (AU * au), rad: 6.957e8, temp: 5772.0, share: 1.0, via: None }
+    Sun { at: d.norm() * (AU * au), rad: crate::constants::SOLAR_RADIUS_M, temp: 5772.0, share: 1.0, via: None }
 }
 pub fn moon(d: V, full: f64) -> Sun {
     Sun { at: d.norm() * AU, rad: 6.78e8, temp: 5100.0, share: 2.5e-6 * full * 1.6, via: None }
@@ -183,14 +183,14 @@ fn one(name: &str, o: &O, band: BandKind) -> Result<(Scene, Cam), crate::request
     Ok((s, cam(eye, look, lens)))
 }
 
-include!("meadow.rs");
-include!("peak.rs");
-include!("valley.rs");
-include!("mirror.rs");
-include!("giant.rs");
-include!("probe.rs");
+include!("observatories/meadow.rs");
+include!("observatories/peak.rs");
+include!("observatories/valley.rs");
+include!("optics/mirror.rs");
+include!("observatories/giant.rs");
+include!("flight/probe.rs");
 include!("conch.rs");
-include!("crown.rs");
+include!("dishes/crown.rs");
 include!("storm.rs");
 fn well(o: &O, band: BandKind) -> (Scene, Cam) {
     let mut s = Scene::new();
@@ -203,7 +203,7 @@ fn well(o: &O, band: BandKind) -> (Scene, Cam) {
     under(
         &mut s,
         band,
-        &[sun(sd, 1.6), Sun { at: sis * AU, rad: 6.957e8, temp: 5600.0, share: 1.4e-4, via: None }],
+        &[sun(sd, 1.6), Sun { at: sis * AU, rad: crate::constants::SOLAR_RADIUS_M, temp: 5600.0, share: 1.4e-4, via: None }],
         6000.0,
         0.1,
         &[0.5; 8],

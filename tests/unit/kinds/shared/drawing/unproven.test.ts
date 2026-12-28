@@ -3,7 +3,7 @@ import { twoSuns, type BodyScene } from '../../../../../src/engine/simulate/worl
 import { LAND_VIEWS, landScene } from '../../../../../src/kinds/land/planet/land/views';
 import { WORLD_NAMES, livingScene } from '../../../../../src/kinds/land/planet/living/example';
 import { WORLD_KINDS } from '../../../../../src/kinds/shared/registry/world';
-import { ANIMAL_PLACES, hasAnimals } from '../../../../../src/makers/life/alien/site-catalogue';
+import { ANIMAL_PLACES, hasAnimals } from '../../../../../src/makers/life/alien/sites';
 import accepted from '../../../../../src/ui/universe/accepted.json';
 import { namedPlace } from '../../../../../src/ui/search/by-name';
 import { LIST, listed } from '../../../../../src/ui/search/listed';
@@ -31,4 +31,4 @@ it('lets nobody meet them who does not have the full link of their place', async
   expect(ANIMAL_PLACES.length).toBeGreaterThan(0);
   for (const { id } of LIST) if (/^(age-|alien-dark-|alien-sea-)/.test(id) || ANIMAL_PLACES.some(a => id === `alien-${a}` || id.startsWith(`alien-${a}-`))) expect(held.has(id), id).toBe(true);
   for (const [id, kinds] of held) expect({ id, kinds, accepted: listed(id)!.accepted || id in accepted }).toEqual({ id, kinds, accepted: false });
-}, 300_000);
+});

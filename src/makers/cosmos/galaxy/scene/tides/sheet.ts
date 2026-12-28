@@ -1,3 +1,5 @@
+import { smoothstep01 as smooth01 } from '../../../../../core/math/smooth';
+export { smooth01 };
 import { tidalPlace } from '../placement';
 import { hermiteWeights } from '../../sim/merger/interpolation';
 import { type MergerFlowLattice } from '../../sim/merger/records';
@@ -43,10 +45,6 @@ function seedUniforms(seed: number, out: number[]): void {
   }
 }
 
-export function smooth01(e0: number, e1: number, x: number): number {
-  const t = Math.min(Math.max((x - e0) / (e1 - e0), 0), 1);
-  return t * t * (3 - 2 * t);
-}
 
 export class TidalSheet {
   readonly kind = 'tidal' as const;

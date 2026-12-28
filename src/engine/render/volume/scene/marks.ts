@@ -1,1 +1,1 @@
-export { MARKS, withPart } from '../../things/shader-part';
+export { MARKS, withPart } from '../shader-part';

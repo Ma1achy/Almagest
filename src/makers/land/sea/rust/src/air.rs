@@ -144,6 +144,10 @@ impl Air {
         }
         t
     }
+    pub fn beam(&self, z: f32) -> V3 {
+        let t = self.shade(z, self.sun[2]);
+        self.rgb(&t)
+    }
     pub fn segment(&self, z: f32, d: V3, tmax: f32, n: usize) -> (V3, V3) {
         let r = self.s.radius;
         let b = (r + z) * d[2];

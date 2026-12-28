@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { direction } from '../../../../../src/core/math/cube';
+import { direction } from '../../../../../src/core/math/geometry/cube';
 import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 import { globe } from '../../../../../src/makers/land/planet-sites/living/globe';
 import { WORLDS } from '../../../../../src/makers/land/planet-sites/living/record';
@@ -144,7 +144,7 @@ describe('world weather: climate mean agreement', () => {
     }
     const [fell, due] = rains.reduce(([a, b], [x, y]) => [a + x, b + y], [0, 0]);
     expect(Math.abs(fell / due - 1)).toBeLessThan(0.2);
-  }, 240000);
+  });
 });
 
 describe('world weather: seam-free cube faces and poles', () => {

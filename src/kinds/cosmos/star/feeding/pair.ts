@@ -1,12 +1,13 @@
+import { gravityCm3GS2, lightSpeedCmS, solarMassG, stefanErgCm2SK4 } from '../../../../core/physics/constants';
 import { type Vector3, innerPoint, tideRadius, fall } from '../../../../core/physics/orbits/roche';
 import { type StarAsk, skinPotential, type DiscShape, meanPull } from './star';
 import { type Feeds, feedingState, fieldReach } from '../../../../universe/systems/stars/feeding';
-import type { Bands } from '../../../../core/physics/light/bands';
+import type { Bands } from '../../../../core/physics/light/emission/bands';
 import { radiance } from '../../../../core/physics/light/planck';
 
 // source: cloud/compact-look-4, compact-look/feed2.py System and scenes3.py
 export const HEATS = 512, WAY = 434, NETS = 160, LEVELS = 3;
-const G = 6.6743e-8, SUN = 1.98841e33, SIGMA = 5.670374e-5, C = 2.99792458e10;
+const G = gravityCm3GS2, SUN = solarMassG, SIGMA = stefanErgCm2SK4, C = lightSpeedCmS;
 export const TAU = 2 * Math.PI;
 export interface Pair { a: number; q: number; set: Record<string, number>; mag: Vector3; axis: Vector3; heats: Float32Array; way: Float32Array; near: Float32Array; ask: StarAsk; light: { r: Float64Array; T: Float64Array }; watts: number }
 const interp = (x: number, xs: ArrayLike<number>, ys: ArrayLike<number>) => { const n = xs.length; if (x <= xs[0]!) return ys[0]!; if (x >= xs[n - 1]!) return ys[n - 1]!; let lo = 0, hi = n - 1; while (hi - lo > 1) { const m = lo + hi >> 1; if (xs[m]! <= x) lo = m; else hi = m; } const f = (x - xs[lo]!) / Math.max(xs[hi]! - xs[lo]!, 1e-300); return ys[lo]! * (1 - f) + ys[hi]! * f; };

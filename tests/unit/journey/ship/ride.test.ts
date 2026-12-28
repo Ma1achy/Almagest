@@ -36,7 +36,7 @@ describe('ways to travel', () => {
     attempts.mockRestore();
     console.log({ asked, had, worst }, [...names]);
     expect(had / asked).toBeGreaterThan(.7); expect(worst).toBeLessThan(.03);
-  }, 120000);
+  });
   it('says what happens on the way, and ends at the world', () => {
     const s = all.find(x => ways(x, now, pairs(x)[0]![0], 2e7, pairs(x)[0]![1]).length)!, [a, b] = pairs(s)[0]!, w = ways(s, now, a, 2e7, b)[0]!, e = told(w); expect(e.some(x => x.kind === 'burn' || x.kind === 'leave')).toBe(true); expect(e.every(x => x.says.length > 3)).toBe(true);
     const own = line(w, b), B = s.bodies.find(x => x.id === b)!; expect(len(own.at(-1)!) / B.radius).toBeLessThan(300);
@@ -49,5 +49,5 @@ describe('ways to travel', () => {
       const g = w.sys.spot(b.id, w.lat, w.lon, 1201.7, w.lasts); expect(len(sub(g.r, last))).toBeLessThan(5); good(w);
     }
     expect(n).toBeGreaterThan(15);
-  }, 120000);
+  });
 });

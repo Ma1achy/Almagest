@@ -1,3 +1,4 @@
+import { smoothstep01 as smooth } from '../../../../core/math/smooth';
 import type { Degrees } from '../../../../core/units';
 // source: tools/light/film.py (cloud/light-everywhere)
 export const GREY = .18;
@@ -15,7 +16,6 @@ export function filmTone(y: number, f: FilmCurve = FILM): number {
   return Math.min(1, Math.max(0, q / (q + k) * (W + k) / W));
 }
 
-const smooth = (a: number, b: number, x: number) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
 export interface LitBall { radiusPx: number; offPx: number; halfPx: number; inside: boolean; sunUp: Degrees }
 export function filmUse(balls: readonly LitBall[]): FilmUse {
   let share = 0, zone = .8;

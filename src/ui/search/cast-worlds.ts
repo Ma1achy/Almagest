@@ -8,7 +8,7 @@ import { PLACES_THEN, sky } from '../../makers/life/flora/growth/clock';
 import type { LivingId } from '../../makers/life/flora/sites/all';
 import { recordedPlace, spotOf } from '../../makers/land/local-ground/kept';
 import { type Fell, warmth } from '../../makers/land/planet-sites/ejecta';
-import { direction } from '../../core/math/cube';
+import { direction } from '../../core/math/geometry/cube';
 import type { Vector3 } from '../../core/physics/light/sunlight';
 import { radiance } from '../../core/physics/light/planck';
 import { livingSphere, AU_M, SUN_RADIUS_M, type BodyScene, type Sphere, systemFrames } from '../../engine/simulate/worlds/scene';

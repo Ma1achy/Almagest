@@ -249,10 +249,7 @@ fn rb_wrinkle(e: vec3f, top: f32) -> f32 {
   return s / far;
 }
 fn rb_hash(p: vec3i) -> u32 {
-  var h = bitcast<u32>(p.x) * 0x8da6b343u + bitcast<u32>(p.y) * 0xd8163841u + bitcast<u32>(p.z) * 0xcb1ab31fu;
-  h = (h ^ (h >> 16u)) * 0x7feb352du;
-  h = (h ^ (h >> 15u)) * 0x846ca68bu;
-  return h ^ (h >> 16u);
+  return lattice_debris(u32(p.x), u32(p.y), u32(p.z), 0u);
 }
 fn rb_cells(p: vec3f) -> vec2f {
   let c = floor(p);

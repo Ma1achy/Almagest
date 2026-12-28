@@ -1,3 +1,4 @@
+import { astronomicalUnitM, solarRadiusM } from '../../core/physics/constants';
 import { orbitalPeriodS } from '../../core/physics/orbits/period';
 import { child, uniform, type Name } from '../../universe/census/chance';
 import { log, pow } from '../../core/math/det';
@@ -17,7 +18,7 @@ export interface SystemInput {
   names: readonly { name: string; moons: readonly string[] }[];
 }
 export const off = (x: number, usual: number, far: number) => x > 0 ? Math.min(1, Math.abs(log(x / usual)) / log(far)) : 0;
-const DEG = 57.29577951308232, AU = 1.495978707e11, SUN_R = 6.957e8, EARTH_R = 6.371e6;
+const DEG = 57.29577951308232, AU = astronomicalUnitM, SUN_R = solarRadiusM, EARTH_R = 6.371e6;
 export const colourOf = (k: number) => k < 3700 ? 'orange-red' : k < 5000 ? 'orange' : k < 6000 ? 'yellow-white' : k < 7500 ? 'white' : 'blue-white';
 const radiusOf = (s: { light: number; kelvin: number }) => Math.sqrt(s.light) * (5772 / s.kelvin) ** 2;
 const KIND: Record<World['kind'], string> = { 'lava world': 'lava world', 'rock world': 'rock world', 'desert world': 'desert world', 'ocean world': 'ocean world', 'steam world': 'steam world', 'ice world': 'ice world', 'gas dwarf': 'small gas world', 'ice giant': 'ice giant', 'gas giant': 'gas giant', 'hot giant': 'hot giant' };

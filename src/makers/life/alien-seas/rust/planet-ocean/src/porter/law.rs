@@ -1,6 +1,6 @@
 use crate::alien::world::World;
 use std::f32::consts::PI;
-pub const R: f32 = 8.314;
+pub const R: f32 = crate::constants::GAS_CONSTANT_J_MOL_K as f32;
 
 pub const SELF: f32 = 1.58e-5;
 pub fn pressure(w: &World, z: f32) -> f32 {

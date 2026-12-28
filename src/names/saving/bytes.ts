@@ -1,3 +1,4 @@
+import { crc32Msb } from '../../core/math/crc32';
 import { BORN } from '../../universe/systems/stars/remnant';
 import type { GalaxyAt } from '../../universe/address/index';
 import { soundGalaxy } from '../change/address';
@@ -5,21 +6,9 @@ import { isAddress, type StarAt } from '../place/where';
 
 export const MAGIC = [0x41, 0x4c, 0x4d, 0x53] as const;
 const SAVE_CRC_SEED = 0x53617665;
-// source: IEEE 802.3 CRC-32 polynomial 0x04c11db7 (MSB-first, same polynomial as picture/bits.ts)
-const CRC_TABLE = (() => {
-  const t = new Uint32Array(256);
-  for (let i = 0; i < 256; i++) {
-    let c = (i << 24) >>> 0;
-    for (let b = 0; b < 8; b++) c = (c & 0x80000000 ? ((c << 1) ^ 0x04c11db7) : (c << 1)) >>> 0;
-    t[i] = c;
-  }
-  return t;
-})();
 
 export function crc32(data: Uint8Array, seed = SAVE_CRC_SEED): number {
-  let c = seed >>> 0;
-  for (let i = 0; i < data.length; i++) c = ((c << 8) ^ CRC_TABLE[((c >>> 24) ^ data[i]!) & 0xff]!) >>> 0;
-  return (~c) >>> 0;
+  return crc32Msb(data, seed);
 }
 
 const enc = new TextEncoder(), dec = new TextDecoder('utf-8', { fatal: true });

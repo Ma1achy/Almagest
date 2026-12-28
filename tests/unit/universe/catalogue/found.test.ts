@@ -63,4 +63,4 @@ it('holds the same galaxies, bit for bit, from two views of the catalogue that o
   const sky = openCatalogue(), at: Place = { cell: [96, 224, 96], offset: [0, 0, 0] }, ask = (axis: Vec3) => [...sky.stream({ ...NOW, s: 1, origin: at, apex: at, axis, cosHalf: Math.cos(.12), chi: [0, 60], cut: { magnitude: 14.5 } })];
   const a = new Found(at, () => 0), b = new Found(at, () => 0); ask([1, .2, .1]).forEach(e => a.add(e, O)); ask([1, .26, .1]).forEach(e => b.add(e, O));
   const both = [...a.values()].filter(s => b.get(s.key)); expect(both.length).toBeGreaterThan(0); for (const s of both) expect(b.get(s.key)).toEqual({ ...s, row: b.get(s.key)!.row });
-}, 120000);
+});

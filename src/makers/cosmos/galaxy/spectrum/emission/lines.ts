@@ -1,3 +1,4 @@
+import { lightSpeedKmS, lightSpeedUmS, solarLuminosityErgS } from '../../../../../core/physics/constants';
 import { attenuationKLambda, integratedBlend, scrubberWeights, SED_TABLE, solarLnu } from './stellar-spectra';
 import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_Z, BAND_LUT_N_AGE, BAND_LUT_N_STAR, BAND_LUT_N_UMIN, BAND_LUT_N_DUST } from '../band-table';
 import { SURVEY_PRESETS } from '../survey-presets.gen';
@@ -8,7 +9,7 @@ import { caseBPerPhoton, lineRestUm } from '../../../../../core/physics/light/ga
 import { FLOW_SPECTRA, flowSpectrumIndex, radioWeights } from '../../physics/gas/flow/spectra';
 import { lineFilterWeight } from '../../../../../core/physics/light/gas/recombination';
 import { type Passband } from '../../physics/spectrum/band';
-import { H, M_H, MSUN, PC } from '../../../../../core/physics/light/spectrum-domain';
+import { H, M_H, MSUN, PC } from '../../../../../core/physics/light/spectrum/domain';
 import { H21 } from '../../../../../core/physics/light/gas/lines';
 import {
   type BandObservation,
@@ -102,7 +103,7 @@ const FLOW_KINDS = Object.values(FLOW_SPECTRA);
 export const FLOW_LINE_VEC4S = 4 * 3 * FLOW_KINDS.length;
 export function flowLineRows(obs: BandObservation, tap = false): Float32Array<ArrayBuffer> {
   const out = new Float32Array(new ArrayBuffer(FLOW_LINE_VEC4S * 16));
-  const unit = observedFluxScale(obs.distanceMpc, obs.redshiftZ) * 3.828e33 / (solarLnu * 2.99792458e14);
+  const unit = observedFluxScale(obs.distanceMpc, obs.redshiftZ) * solarLuminosityErgS / (solarLnu * lightSpeedUmS);
   const z = bandRedshift(obs);
   type Weight = (restUm: number) => number;
   const radio = flowSpectrumIndex('radio'), put = (table: number, c: number, weight: Weight) => FLOW_KINDS.forEach((groups, n) => groups.forEach((lines, k) => {
@@ -110,7 +111,7 @@ export function flowLineRows(obs: BandObservation, tap = false): Float32Array<Ar
   }));
   const putRadio = (table: number, c: number, um: readonly (readonly [um: number, weight: number])[]) => {
     for (const [at, w] of um) radioWeights(at / (1 + z)).forEach((x, k) => {
-      out[4 * (3 * (FLOW_KINDS.length * table + radio) + k) + c]! += unit * 299792.458 / 1.4 * w * x;
+      out[4 * (3 * (FLOW_KINDS.length * table + radio) + k) + c]! += unit * lightSpeedKmS / 1.4 * w * x;
     });
   };
   const synthetic = (um: number): Weight => gridLineWeight(scrubberWeights(um, z));

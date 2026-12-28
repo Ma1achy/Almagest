@@ -40,4 +40,4 @@ it('makes the same stars for the bare picture without making the dust and nebula
   expect(expected.length).toBeGreaterThan(0);
   expect(near(bare.stars)).toEqual(expected);
   expect(resolvedStarFracOf(params, bare.data.structureCtx)).toBe(resolvedStarFracOf(params, full.structureCtx));
-}, 300000);
+});

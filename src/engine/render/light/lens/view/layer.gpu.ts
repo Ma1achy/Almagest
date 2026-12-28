@@ -1,12 +1,13 @@
+import { radiationUmK } from '../../../../../core/physics/light/planck';
 import { heard, noteFault } from '../../../../../core/workers/spawn';
 import { computePipeline } from '../../../gpu/pipelines.gpu';
 import { retire } from '../../../gpu/memory/retired.gpu';
 import { seconds } from '../../../../../universe/time/clock';
-import type { Bands } from '../../../../../core/physics/light/bands';
+import type { Bands } from '../../../../../core/physics/light/emission/bands';
 import type { LensFrame } from '../../../../simulate/worlds/frame';
 import type { PartLayer } from '../../../worlds/trace-part.gpu';
 import type { BodyScene } from '../../../../simulate/worlds/scene';
-import { planckRows } from '../sky/planck-rows';
+import { HEATS, HEAT_FROM, HEAT_SPAN, planckRows } from '../sky/planck-rows';
 import type { SkyReader } from '../sky/reader';
 import { SR_PER_ARCSEC2 } from '../../../../simulate/light/lens/units';
 import { ARCSEC, clusterRows } from '../../../../simulate/light/lens/mass/cluster';
@@ -94,7 +95,7 @@ export class BentLayer implements PartLayer {
       pipe = this.pipe(b.kind),
       have = pipe && (b.kind === 'cluster' || this.stars) ? this.rays(b, f, scene, bandKey, um) : null;
     const look = new Float32Array(4 * BentLookRows.rows);
-    BentLookRows.writeSome({ head: { on: Number(!!have), hide: hide >>> 0, moves: Number(b.kind === 'flight'), kelvin: sun }, um: rgb(um) }, look);
+    BentLookRows.writeSome({ head: { on: Number(!!have), hide: hide >>> 0, moves: Number(b.kind === 'flight'), kelvin: sun }, exponent: rgb(um.map(u => radiationUmK / (u * sun))) }, look);
     if (moving) look.set(moving, BentLookRows.float('axis'));
     q.writeBuffer(this.head, 0, look);
     if (!pipe || !have) { if (this.asking && b.kind === 'cluster') { this.asking = false; this.sky?.ask('bent', [], 0); } return grown; }
@@ -268,6 +269,6 @@ function systemToScene(scene: BodyScene, v: Vector3): Vector3 {
 }
 function viewToScene(f: LensFrame, scene: BodyScene): Vector3[] { return ([[1, 0, 0], [0, 1, 0], [0, 0, 1]] as Vector3[]).map(v => systemToScene(scene, fromView(f, v))); }
 function planckRowAt(bands: Bands, T: number): number[] {
-  const rows = planckRows(bands), x = Math.log(T / 300) / Math.log(1e6) * 2047, i = Math.floor(x);
+  const rows = planckRows(bands), x = Math.log(T / HEAT_FROM) / Math.log(HEAT_SPAN) * (HEATS - 1), i = Math.floor(x);
   return [0, 1, 2].map(c => Math.exp(rows[4 * i + c]! * (1 - x + i) + rows[4 * i + 4 + c]! * (x - i)));
 }

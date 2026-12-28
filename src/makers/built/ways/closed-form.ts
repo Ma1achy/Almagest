@@ -1,3 +1,4 @@
+import { sub as sub3 } from '../../../core/math/vec';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import { SECOND, moment, seconds, steps, window as clockWindow, type Moment } from '../../../universe/time/clock';
 import { cellTraversalSummary, type WayMode } from './routes/cost';
@@ -30,9 +31,6 @@ function addScaled(a: Vec3, b: Vec3, k: number): Vec3 {
   return [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 }
 
-function sub3(a: Vec3, b: Vec3): Vec3 {
-  return [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-}
 
 function hermitePoint(p0: Vec3, m0: Vec3, p1: Vec3, m1: Vec3, s: number): Vec3 {
   const s2 = s * s, s3 = s2 * s;

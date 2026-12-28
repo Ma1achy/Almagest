@@ -1,5 +1,5 @@
 import { type Page, shareOf } from './page';
-import { STORE } from '../../../../core/math/cube';
+import { STORE } from '../../../../core/math/geometry/cube';
 import { PAINTED } from '../../../../makers/land/planet-sites/made/placed';
 
 export const SOILS = 8;

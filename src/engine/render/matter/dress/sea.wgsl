@@ -1,11 +1,6 @@
-// source: makers/life/alien-seas/rust/planet-ocean/src/alien/life.rs, reef.rs (cloud/alien-seas-2 289eefed4)
+// source: makers/life/alien-seas/rust/planet-ocean/src/alien/growth/life.rs, reef.rs (cloud/alien-seas-2 289eefed4)
 fn sea_hash(x: i32, y: i32, z: i32, s: u32) -> u32 {
-  let b = bitcast<u32>(y) * 0x85EBCA77u;
-  let c = bitcast<u32>(z) * 0xC2B2AE3Du;
-  var h = (bitcast<u32>(x) * 0x9E3779B1u) ^ ((b << 13u) | (b >> 19u)) ^ ((c << 7u) | (c >> 25u)) ^ (s * 0x27D4EB2Fu);
-  h = (h ^ (h >> 15u)) * 0x2C1B3C6Du;
-  h = (h ^ (h >> 12u)) * 0x297A2D39u;
-  return h ^ (h >> 15u);
+  return lattice_water(u32(x), u32(y), u32(z), s);
 }
 fn sea_grad(p: vec3f, s: u32) -> f32 {
   let c = floor(p);

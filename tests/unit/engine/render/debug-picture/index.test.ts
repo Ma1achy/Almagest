@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser, WgslReflect } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { defaultCamera, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
-import { STORE } from '../../../../../src/core/math/cube';
+import { STORE } from '../../../../../src/core/math/geometry/cube';
 import { positionAt, childFrame, PC_PER_KM, universeFrame } from '../../../../../src/core/physics/frames/coordinates';
 import { ball, grid, ring } from '../../../../../src/engine/render/debug-picture/sphere';
 import { cellColour, flatCells, flatGround, levelColour } from '../../../../../src/engine/render/debug-picture/cells';
@@ -15,7 +15,7 @@ import { pageMaker } from '../../../../../src/kinds/land/planet/land/page/maker'
 import { FlatScene, SCREEN, Shape } from '../../../../../src/engine/render/debug-picture/scene';
 import { FlatView, NEAR_M } from '../../../../../src/engine/render/debug-picture/view';
 import code from '../../../../../src/engine/render/debug-picture/pass.wgsl?raw';
-import { GLYPHS } from '../../../../../src/engine/render/drawing/dots';
+import { GLYPHS } from '../../../../../src/engine/render/glyphs/dots';
 import { FlatPen } from '../../../../../src/ui/drawing/pen';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';
 

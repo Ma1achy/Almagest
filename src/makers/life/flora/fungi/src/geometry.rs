@@ -196,17 +196,11 @@ impl Rng {
         (-2.0 * a.ln()).sqrt() * (TAU * self.u()).cos()
     }
 }
+#[path = "../../../../../core/random/lattice.twin.rs"]
+mod lattice;
 #[inline]
 pub fn hash(x: i32, y: i32, z: i32, s: u32) -> u32 {
-    let mut h = (x as u32).wrapping_mul(0x8da6b343)
-        ^ (y as u32).wrapping_mul(0xd8163841)
-        ^ (z as u32).wrapping_mul(0xcb1ab31f)
-        ^ s.wrapping_mul(0x9e3779b1);
-    h ^= h >> 15;
-    h = h.wrapping_mul(0x2c1b3c6d);
-    h ^= h >> 12;
-    h = h.wrapping_mul(0x297a2d39);
-    h ^ (h >> 15)
+    lattice::lattice_star(x as u32, y as u32, z as u32, s)
 }
 #[inline]
 pub fn hu(x: i32, y: i32, z: i32, s: u32) -> f32 {

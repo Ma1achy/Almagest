@@ -353,7 +353,7 @@ pub fn tank(m: &mut Mesh, r: f64, len: f64, tone: P, q: &mut R) {
         }
     });
 }
-include!("rocket.rs");
+include!("flight/rocket.rs");
 pub fn chute(r: f64, h: f64) -> Mesh {
     let mut m = Mesh::new();
     let n = 14;

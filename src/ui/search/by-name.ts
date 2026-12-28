@@ -21,7 +21,7 @@ import { STREAMS } from '../../makers/land/local-ground/streams';
 import { EFFECTS, type Effect } from '../../makers/land/local-ground/effects/index';
 import { recordedPlace, type Kept } from '../../makers/land/local-ground/kept';
 import { isFungi, isLiving, type Maker } from '../../makers/land/local-ground/makers';
-import { direction } from '../../core/math/cube';
+import { direction } from '../../core/math/geometry/cube';
 import type { Vector3 } from '../../core/physics/light/sunlight';
 import { type Planet, WORLDS } from '../../makers/land/planet-sites/living/record';
 import { livingSphere, AU_M, SUN_RADIUS_M, systemFrames, type BodyScene, type Sphere } from '../../engine/simulate/worlds/scene';

@@ -2,7 +2,7 @@ import { valueOf } from '../../../names/value';
 import { openWeb } from '../web/open';
 import { afterEach, expect, it, vi } from 'vitest';
 import { cameraFocalPx, cameraFrame, cameraRotationMatrix, defaultCamera, widened, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
-import { STORE } from '../../../../../src/core/math/cube';
+import { STORE } from '../../../../../src/core/math/geometry/cube';
 import { positionAt, childFrame, PC_PER_KM } from '../../../../../src/core/physics/frames/coordinates';
 import { TURN_ROOM, type BareAnswer, type BareRequest } from '../../../../../src/engine/render/frame/choice';
 import { DEBUG } from '../../../../../src/engine/run/config/debug-overlay';
@@ -18,7 +18,7 @@ import { keyOf } from '../../../../../src/universe/catalogue/index';
 import { SECOND } from '../../../../../src/universe/time/clock';
 import { HOME } from '../../../../../src/universe/address/home';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';
-import { GLYPHS } from '../../../../../src/engine/render/drawing/dots';
+import { GLYPHS } from '../../../../../src/engine/render/glyphs/dots';
 import { WebTree } from '../../../../../src/engine/render/web/tree';
 import { pageWorker } from '../../../session/workers/worker';
 
@@ -61,7 +61,7 @@ it('shows the galaxies about the first place at once, then their stars, and the 
   while (back.reading.late.length) back = await ask({ ...request, wake: true });
   const stars = (a: BareAnswer) => a.reading.choices.filter(c => c.level !== 'web' && c.level !== 'sea');
   expect(stars(back)).toEqual(stars(there));
-}, 300000);
+});
 
 it('has the stars of an eye that turned on while the answer was made', async () => {
   const { opened, sky, root, near } = valueOf(await openAddress({ at: keyOf(HOME), seed: 1 }));
@@ -107,7 +107,7 @@ it('has the stars of an eye that turned on while the answer was made', async () 
   const cut = lacking(outside, 2, 0);
   expect(cut.whole).toBeGreaterThan(1000);
   expect(cut.lost).toBeGreaterThan(0);
-}, 300000);
+});
 
 it('asks the crew for named ground patches once, nearest first, and takes their rows on the next frame', async () => {
   const frames = flightFrames(1), unitPc = PC_PER_KM / 1000;

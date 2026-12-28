@@ -3,7 +3,7 @@ import shader from '../../../../../../../src/kinds/cosmos/nebula/planetary/march
 import type { PnTexels } from '../../../../../../../src/kinds/cosmos/nebula/planetary/map';
 import { f16BitsToF32 } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/half';
 import { declaration } from '../../../../../../../tools/build/twin.mjs';
-import { runNative } from '../../../../built/made/rust/native';
+import { runNative } from '../../../../../helpers/native';
 
 const steps = ['PN_STEP', 'PN_STEPS', 'pn_steps'].map(name => declaration(shader, name)).join('\n');
 

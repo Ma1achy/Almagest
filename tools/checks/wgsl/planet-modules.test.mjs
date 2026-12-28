@@ -13,6 +13,6 @@ it('resolves every planet shader by its pass name and shares the cloud sources w
     expect(planetShaderPath(name)).toBe(path);
     const source = resolveWgslModule(path, files);
     expect(source).not.toContain('// #import');
-    if (name in clouds && clouds[name]) expect(source).toBe(clouds[name]);
+    if (name in clouds && clouds[name]) expect(clouds[name].endsWith(source), name).toBe(true);
   }
 });

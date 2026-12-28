@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { defaultDustFieldParams, type TileSampler } from '../../../../../../../src/makers/cosmos/galaxy/physics/dust/field';
 import { cloudColumn, cloudDensity, dustFieldBand, dustPhases, mapColumn, dustGain, dustS2Band, dustSmooth, FIELD_VARIANCE } from '../../../../../../../src/makers/cosmos/galaxy/physics/dust/density';
-import { gasMaps } from './gas/maps';
-import { GAS_MAP_PHI, GAS_MAP_R, GAS_PARAM_VEC4, packClouds, type GasMaps } from '../../../../../../../src/makers/cosmos/galaxy/physics/dust/gas/maps';
+import { gasMaps } from './gas/grid/maps';
+import { GAS_MAP_PHI, GAS_MAP_R, GAS_PARAM_VEC4, packClouds, type GasMaps } from '../../../../../../../src/makers/cosmos/galaxy/physics/dust/gas/grid/maps';
 import { namedClouds } from '../../../../../../../src/makers/cosmos/galaxy/physics/dust/named-clouds';
 import { buildGalaxyStructureContext } from '../../../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
 import { findScenario } from '../../../../../../../src/makers/cosmos/galaxy/presets/index';
@@ -93,7 +93,7 @@ describe('gas maps', () => {
       const face = mapColumn(maps, x * Math.cos(phi), x * Math.sin(phi));
       expect(column / face).toBeCloseTo(1, 2);
     }
-  }, 60000);
+  });
 
   it('moves clumped dust into named clouds without changing its mass', () => {
     const prm = findScenario('milky_way')!.params;
@@ -114,5 +114,5 @@ describe('gas maps', () => {
     expect(clouds.length).toBe(17);
     const other = buildGalaxyStructureContext(findScenario('spiral')!.params);
     expect(namedClouds(other.gas!, other)).toEqual([]);
-  }, 60000);
+  });
 });

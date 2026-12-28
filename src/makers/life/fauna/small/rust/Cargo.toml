@@ -7,6 +7,7 @@ description = "Bodies with the skeleton outside: one record in, a jointed body o
 path = "src/lib.rs"
 crate-type = ["rlib", "cdylib"]
 [dependencies]
+almagest-math = { path = "../../../../../core" }
 rosse-motion = { path = "../../motion/rust", default-features = false }
 [profile.release]
 opt-level = 3

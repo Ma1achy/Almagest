@@ -15,7 +15,7 @@ it('throws as the old program threw', () => {
       expect(warmth(+t)[s]).toBeCloseTo(was.T[s], 0);
     }
   }
-}, 60_000);
+});
 it('stands over the horizon of Hell Creek as thick as in the old picture', () => {
   const h = hanging(150), th = 3100e3 / 6371e3, S = [0, 0, 1], up = [Math.sin(-th), 0, Math.cos(th)], look = [Math.cos(th), 0, Math.sin(th)], left = [0, 1, 0];
   const at = (p: number[]) => {
@@ -58,4 +58,4 @@ it('stands over the horizon of Hell Creek as thick as in the old picture', () =>
     const now = patch(y);
     expect(Math.abs(now / was - 1), `row ${y}: ${now}, then ${was}`).toBeLessThan(0.15);
   }
-}, 60_000);
+});

@@ -1,7 +1,7 @@
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { type FieldLevel, type MoonCouplingInput, type FieldModel, traceFieldLine } from '../../../makers/cosmos/magnetism/face';
 import { FlatScene } from '../debug-picture/scene';
-import { rotateZ } from '../../../makers/cosmos/magnetism/harmonics';
+import { rotateZ } from '../../../core/physics/dynamics/harmonics';
 import { unit3, basisAround, addOffset } from './basis';
 
 export interface FieldLinesDrawOptions {

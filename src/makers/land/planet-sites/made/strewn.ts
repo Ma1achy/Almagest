@@ -3,8 +3,8 @@ import { inFrame, standing } from '../../../../core/physics/frames/stand';
 import { GROUND, type Wide } from '../../local-ground/core';
 import { broadAt, fullAt } from '../../local-ground/makers';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
-import { direction, faceOf, texelM } from '../../../../core/math/cube';
-import { hash4, smooth } from '../../terrain-processes/noise';
+import { direction, faceOf, texelM } from '../../../../core/math/geometry/cube';
+import { hash4, smooth } from '../../terrain/noise';
 
 export type Strewn = 'mars' | 'moon';
 export const wideOf = (s: Strewn): Wide => `wide ${s}`;

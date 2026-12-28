@@ -1,4 +1,4 @@
-import { checked } from './checked';
+import { checked } from '../../../../src/app/measure/bench/proof/checked.dev';
 // Bundle with esbuild and run as: node slice.mjs X Y Z NX NY NZ (tiles of level 9, 64 Mpc) REDSHIFT LEAST_HALO OUT.f64
 import { writeFileSync } from 'node:fs';
 import { BAND_NAMES } from '../../../../src/universe/census/starlight';

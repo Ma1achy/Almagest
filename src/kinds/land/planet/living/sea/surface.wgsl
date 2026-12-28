@@ -7,15 +7,6 @@ const W_TABLE = 20u;
 const W_LEVEL = 3604u;
 const W_STEEP = 0.66564;
 
-fn deep_mirror(c0: f32, n: f32) -> f32 {
-  let c = clamp(c0, 0.0, 1.0);
-  let g2 = n * n - 1.0 + c * c;
-  if (g2 <= 0.0) { return 1.0; }
-  let g = sqrt(g2);
-  let a = (g - c) / (g + c);
-  let e = (c * (g + c) - 1.0) / (c * (g - c) + 1.0);
-  return 0.5 * a * a * (1.0 + e * e);
-}
 fn deep_layer(z: f32) -> f32 { return clamp(sqrt(max(z, 0.0) / air.water[1].w), 0.0, 0.99999) * f32(W_DEPTHS - 1u); }
 fn deep_read(s: u32, which: u32, layer: f32, slope: f32) -> vec3f {
   let k = u32(layer);

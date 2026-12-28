@@ -24,7 +24,7 @@ it.each(Object.keys(CLIPS))('%s moves as its makers move it', clip => {
       expect(sum / count / long, `${a.body.kind} in the mean`).toBeLessThan(0.004); expect(far / long, `${a.body.kind} at most`).toBeLessThan(FAR[a.body.kind] ?? 0.04);
     }
   });
-}, 300_000);
+});
 it.each([['swim', 500, 4], ['sail', 260, 54]] as const)('the crowd of %s moves too, by few bodies, each straight ahead', (clip, many, bodies) => {
   const S = CLIPS[clip]!.secs, a = inClip(clip), last = inClip(clip, S), items = airClip(clip).items, crowd = a.flatMap((x, i) => x.moves ? [] : [i]);
   expect(crowd.length).toBe(many); expect(new Set(crowd.map(i => JSON.stringify(items[i]!.data.form.being))).size).toBe(bodies);

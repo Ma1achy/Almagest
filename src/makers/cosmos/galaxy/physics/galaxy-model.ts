@@ -1,3 +1,4 @@
+import { smoothstep01 as smooth } from '../../../../core/math/smooth';
 import { isAccepted } from '../generator';
 import { MOLECULAR_KMS } from '../generator/params';
 import { acceptedBudget, acceptedLightPerMass } from '../generator/budget';
@@ -19,7 +20,6 @@ const query = new URLSearchParams(globalThis.location?.search);
 export const USE_GAS_FIELD = query.get('g2') !== '0';
 export const USE_GALAXY_POTENTIAL = query.get('g1b') === '1';
 
-const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 /** r light (L_sun) per M_sun formed at an age in Myr, solar metallicity. The
  * table's young stars are per mass formed on the Kroupa scale of measured

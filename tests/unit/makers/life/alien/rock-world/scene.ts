@@ -20,5 +20,5 @@ export function rockPlace(p: RockPlace): void {
     if (p === 'wake') for (const [t, ...was] of MOVES) [0, 1, 2].forEach(k => near(s.goes.reduce((q, g) => q + g.copies.reduce((a, c) => a + s.meshes[c.mesh]!.triangles, 0) * (g.m[t! * 24]![4 * k + 3]! - g.m[0]![4 * k + 3]!), 0), was[k]!, 3, `moves at ${t} s, ${k}`));
     else expect(s.goes.length).toBe(0);
     [...s.eye, s.fov].forEach((v, k) => near(v, view[k]!, 1e-3, `view ${k}`));
-  }, 600_000);
+  });
 }

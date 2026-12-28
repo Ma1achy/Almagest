@@ -10,8 +10,9 @@ import { groundJobs } from '../../../src/kinds/land/planet/land/page/work';
 import { planetPlan } from '../../../src/kinds/land/planet/requests';
 import type { Destination } from '../../../src/session/workers/address';
 import type { BareSession } from '../../../src/session/index';
-import { GLYPHS } from '../../../src/engine/render/drawing/dots';
+import { GLYPHS } from '../../../src/engine/render/glyphs/dots';
 import { simulated } from './device';
+import { fakeWorkerClass } from '../helpers/worker';
 import { markPositions } from '../engine/render/debug-picture/mark-positions';
 
 export interface MarkDraw { views: Float32Array; rows: Uint32Array; first: number; count: number }
@@ -51,34 +52,35 @@ export async function visit(destination: Destination = { at: null, seed: 1 }, wi
   let tiles = 0;
   vi.stubGlobal('navigator', { ...globalThis.navigator, gpu: globalThis.navigator.gpu, hardwareConcurrency: 1 });
   const make = answer([galaxyJobs, webTileJobs, { id: planetPlan.id, jobs: groundJobs }, ...thingJobs(WORLD_KINDS)]);
-  class TestWorker {
-    onmessage?: Handler;
-    onerror?: (event: unknown) => void;
-    private readonly name: string;
-    private readonly scope = {
-      onmessage: undefined as Handler | undefined,
-      postMessage: (data: unknown) => { const sent = structuredClone(data); jobs.push(() => this.onmessage?.({ data: sent })); },
-    };
-    constructor(url: URL) { this.name = url.pathname.split('/').pop()!; }
-    postMessage(message: unknown) {
+  const scopes = new WeakMap<object, { onmessage?: Handler; postMessage(data: unknown): void }>();
+  const TestWorker = fakeWorkerClass<unknown, unknown>(
+    (message, worker, url) => {
+      const name = url?.pathname.split('/').pop() ?? '';
       const data = structuredClone(message);
-      if (this.name === 'crew.worker.ts') {
+      if (name === 'crew.worker.ts') {
         if ('topic' in (data as object) || crew === 'never ends') return;
         if ((data as CrewCall).source === webTileJobs.id) tiles++;
-        jobs.push(() => this.onmessage?.({ data: make(data as CrewCall).reply }));
-      } else jobs.push(() => this.take(data));
-    }
-    private async take(data: unknown) {
-      if (this.name === 'address.worker.ts') {
-        if (!this.scope.onmessage) {
-          vi.stubGlobal('self', this.scope);
-          await import('../../../src/session/workers/address.worker');
-        }
-        this.scope.onmessage!({ data });
+        jobs.push(() => worker.onmessage?.({ data: make(data as CrewCall).reply }));
+      } else {
+        jobs.push(async () => {
+          if (name === 'address.worker.ts') {
+            const scope = scopes.get(worker)!;
+            if (!scope.onmessage) {
+              vi.stubGlobal('self', scope);
+              await import('../../../src/session/workers/address.worker');
+            }
+            scope.onmessage!({ data });
+          }
+        });
       }
-    }
-    terminate() {}
-  }
+    },
+    (worker) => {
+      scopes.set(worker, {
+        onmessage: undefined,
+        postMessage: (data: unknown) => { const sent = structuredClone(data); jobs.push(() => worker.onmessage?.({ data: sent })); },
+      });
+    },
+  );
   vi.stubGlobal('Worker', TestWorker);
 
   const { BareSession } = await import('../../../src/session/index');

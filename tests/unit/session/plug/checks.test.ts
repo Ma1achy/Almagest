@@ -6,7 +6,7 @@ import { StarSelection } from '../../../../src/engine/render/star-life/level';
 import { emptyWebSelection } from '../../../../src/engine/render/level/web';
 import { worldLevels } from '../../../../src/session/levels';
 import { flightFrames } from '../../../../src/universe/time/scene-frames';
-import { readPlugs } from '../../../../tools/build/plug-cards.mjs';
+import { readPlugs } from '../../../../src/session/plug/read.mjs';
 import type { BareRequest } from '../../../../src/engine/render/frame/choice';
 import type { FlatScene } from '../../../../src/engine/render/debug-picture/scene';
 import type { OpenWorld, WorldAsk } from '../../../../src/engine/render/level/open-world';
@@ -70,7 +70,7 @@ it('stands plants and stones in the one tree where they stood, from their own ca
   await vi.waitFor(() => { expect(worlds.late).toEqual([]); }, 60_000);
   expect(picture()).toEqual({ roots: ['web', 'systems', 'things'], levels: ['web', 'galaxies', 'stars', 'systems', 'things'].sort() });
   expect(worlds.faults).toEqual([]);
-}, 90_000);
+});
 
 it('names each unsound plug', () => {
   const circle: Plug[] = [

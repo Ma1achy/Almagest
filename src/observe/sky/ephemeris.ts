@@ -1,3 +1,4 @@
+import { astronomicalUnitKm } from '../../core/physics/constants';
 import { along, eccentricAnomaly } from '../../core/physics/orbits/ellipse';
 import { DEG } from '../light';
 import { toUnixMs, type Moment } from '../../universe/time/clock';
@@ -91,7 +92,7 @@ export function moon(T: number): Ecliptic {
   l += 3958 * sin((119.75 + 131.849 * T) * DEG) + 1962 * sin((L - F) * DEG); b += -2235 * sin(L * DEG) + 382 * sin((313.45 + 481266.484 * T) * DEG);
   return { lonDeg: wrap(L + l * 1e-6 - .00478 * sin((125.04 - 1934.136 * T) * DEG)), latDeg: b * 1e-6, distance: 385000.56 + r * 1e-3 };
 }
-export const EARTH_KM = 6378.14, MOON_KM = 1737.4, SUN_KM = 695700, AU_KM = 149597870.7;
+export const EARTH_KM = 6378.14, MOON_KM = 1737.4, SUN_KM = 695700, AU_KM = astronomicalUnitKm;
 export function fromGround(q: Equatorial, km: number, place: Place, jd: number): Equatorial & { km: number } {
   const lst = (sidereal(jd) + place.lonDeg) * DEG, f = place.latDeg * DEG, u = Math.atan(.99664719 * Math.tan(f));
   const rs = .99664719 * sin(u) + place.heightM / 6378140 * sin(f), rc = cos(u) + place.heightM / 6378140 * cos(f), a = q.raDeg * DEG, d = q.decDeg * DEG;

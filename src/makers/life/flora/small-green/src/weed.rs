@@ -1,6 +1,6 @@
 use crate::{
     coat::Pal,
-    g::*,
+    geometry::*,
     law::{facing, Solid},
     mesh::*,
 };

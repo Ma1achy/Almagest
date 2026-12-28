@@ -1,6 +1,6 @@
 import { fallRows, type Carried } from '../../../../../../../src/engine/simulate/light/lens/observer/fall';
 import source from '../../../../../../../src/engine/render/light/lens/view/fall.wgsl?raw';
-import { runReference } from '../../../../../makers/built/made/rust/native';
+import { runReference } from '../../../../../helpers/native';
 
 // source: lookFall in fall.ts at deb32e623 allowed 4000 steps per ray.
 const shader = `${source}

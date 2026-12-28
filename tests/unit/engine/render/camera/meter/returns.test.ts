@@ -55,7 +55,7 @@ it('comes back from the darkest reading there is to the bright picture after it'
   for (let i = 0; i < 30 * 12; i++) run(s, lit(27), SHARE);
   [0, 2, 6, 7].forEach(k => expect(s[k]! / day[k]!, String(k)).toBeCloseTo(1, 1));
   expect(s[144]).toBeCloseTo(day[144]!, 2);
-}, 120000);
+});
 it('passes from day to dusk and back, and rests where it was', () => {
   const day = settled(27),
     s = Float32Array.from(day);
@@ -64,7 +64,7 @@ it('passes from day to dusk and back, and rests where it was', () => {
   for (let i = 0; i < 6; i++) run(s, DARK, SHARE);
   for (let i = 0; i < 30 * 12; i++) run(s, lit(27), SHARE);
   [0, 2, 6].forEach(k => expect(s[k]! / day[k]!, String(k)).toBeCloseTo(1, 1));
-}, 120000);
+});
 it('drops what is no number', () => {
   const day = settled(27);
   for (const bad of [NaN, Infinity, -Infinity]) {

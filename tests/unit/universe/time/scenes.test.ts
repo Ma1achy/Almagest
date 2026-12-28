@@ -22,4 +22,4 @@ it('keeps each saved view at the clock and place of its original target', () => 
       expect(view.homePlace, view.name).toEqual(record.place);
     }
   }
-}, 60000);
+});

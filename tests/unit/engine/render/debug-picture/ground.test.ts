@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { CELLS, direction, nodeAt } from '../../../../../src/core/math/cube';
+import { CELLS, direction, nodeAt } from '../../../../../src/core/math/geometry/cube';
 import { groundColour } from '../../../../../src/engine/render/debug-picture/cells';
 import { seenRange } from '../../../../../src/session/field/scale';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';

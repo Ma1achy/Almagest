@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { Scene as Flora } from '../../../../../src/makers/life/flora/growth/kit';
 import '../../../../../src/makers/life/flora/herbs';
 import { plant } from '../../../../../src/makers/life/flora/herbs/plants';
-import { Scene } from '../../../../../src/makers/built/made/living-ground/kit';
+import { Scene } from '../../../../../src/makers/built/towns/ground/kit';
 
 function spray(scene: Flora) {
   for (const distance of [1, 2, 4]) plant(scene, 'meadowsweet', 1, distance);

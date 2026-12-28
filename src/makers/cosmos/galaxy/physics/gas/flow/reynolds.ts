@@ -1,7 +1,7 @@
 import { galacticDirection, MILKY_WAY } from '../../../catalogue/milky-way';
 import { evalYoungMidplaneZ } from '../../../subsystems/disc/warp';
 import { sunScene } from '../../../subsystems/local-ism';
-import { DIG_FRACTION, DIG_HEIGHT_KPC } from '../../dust/gas/maps';
+import { DIG_FRACTION, DIG_HEIGHT_KPC } from '../../dust/gas/grid/maps';
 import { ALPHA_B, PC_CM, ABSORBED_PER_SFR } from '../light/ionisation';
 import type { AnalyticDiscGas } from '../field';
 

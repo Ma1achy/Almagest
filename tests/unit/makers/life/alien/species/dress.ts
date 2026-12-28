@@ -44,6 +44,6 @@ export function checkCoats(first: number, last: number): void {
         const rods = hairSums(sc, d.soil ? 0.05 ** -0.6 : 1), n = rods[1]!;
         rods.forEach((v, k) => expect(Math.abs(v - was.rods[k]!), `${key}, hairs, sum ${k}`).toBeLessThanOrEqual(k < 2 ? 0 : (k < 6 ? 4e-5 : 1e-2) * (1 + n)));
       }
-    }, 300_000);
+    });
   });
 }

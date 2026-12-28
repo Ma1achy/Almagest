@@ -6,7 +6,7 @@ import { KELVIN, nearHome, type Home } from '../near';
 
 const GAS_J_KGK = 287, airOf = (kgM3: number, warmC: number): number => kgM3 * GAS_J_KGK * (warmC + KELVIN);
 const home = (coldC: number, warmC: number, pullMs2 = 9.81, airPa = 101325): Home => ({ coldK: coldC + KELVIN, warmK: warmC + KELVIN, pullMs2, airPa });
-// source: src/makers/life/fauna/cast/rust/dinosaurs/elsewhere/*.body, first lines
+// source: src/makers/life/fauna/cast/records/dinosaurs/elsewhere/*.body, first lines
 const SPANNECKS = home(9, 25, 5.6, airOf(1.37, 17)), KILNBACKS = home(26, 42, 7, airOf(2.5, 34));
 const INVENTED: Readonly<Record<string, Home>> = { spanneck: SPANNECKS, ossar: SPANNECKS, reedhorn: SPANNECKS, tallwalker: SPANNECKS, twintail: SPANNECKS, kilnback: KILNBACKS };
 const EARTH = home(-10, 32), REEF = home(18, 30), KELP = home(8, 20), VENT = home(2, 18), WINDY = home(-10, 30);

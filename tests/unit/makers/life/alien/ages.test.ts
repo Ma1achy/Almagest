@@ -18,7 +18,7 @@ it.each(Object.entries(old))('%s has its wood and its ground as in the old progr
   for (const s of W.stems) { const b = now[s.S.name + (s.bush ? ' bush' : '')] ??= [0, 0, 0, 0]; b[0]!++; b[1]! += s.x; b[2]! += s.y; b[3]! += s.age; }
   expect(Object.keys(now).sort()).toEqual(Object.keys(was.stems).sort()); for (const [k, v] of Object.entries(was.stems)) v.forEach((q, i) => expect(now[k]![i], k).toBeCloseTo(q, 2)); expect(W.fallen.length).toBe(was.fallen);
   POINTS.forEach(([a, b], i) => expect(L.high(a, b, 0.1)).toBeCloseTo(was.high[i]!, 4));
-}, 300_000);
+});
 it('keeps the plants of those ages out of the woods of today, and the wants of its ferns to itself', () => {
   expect(AGE_PLANTS.length).toBe(18); for (const n of AGE_PLANTS) { expect(TREES[n], n).toBeDefined(); expect(INVENTED.has(n), n).toBe(true); }
   const own = AGES['hell-creek']!().wants!; expect(own.fern!.light).toEqual([0.7, 0.7]); expect(WANTS.fern!.light).not.toEqual([0.7, 0.7]);
@@ -30,4 +30,4 @@ it('stands the casts on the heights of their place, and sees them from where the
     const v = livingPlace(`l-${c}` as LivingId).view; expect([...v.eye, ...v.look, v.fov].every(Number.isFinite), c).toBe(true);
   }
   expect(Math.hypot(middleOf('hell-creek')[0] + 3.2, middleOf('hell-creek')[1] - 37.7)).toBeLessThan(0.05);
-}, 300_000);
+});

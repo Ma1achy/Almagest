@@ -1,5 +1,5 @@
 import { byName } from '../../../../core/random/chain';
-import { leafFor } from '../../../land/terrain-processes/patterns/biomes';
+import { leafFor } from '../../../land/terrain/patterns/biomes';
 import { GUTS, quantity, tolerance, type SpeciesRecord } from '../record';
 import { AT_HOME, LOW_OXYGEN, MARINE_SALT, SALT_TOLERANT, makeBodyFromParams, makeCoat } from './common';
 

@@ -1,4 +1,4 @@
-import { smoothstep01 } from '../../../../../core/math/smooth';
+import { risingRamp as smoothstep01 } from '../../../../../core/math/smooth';
 import type { GalaxyStructureContext } from '../disc-pattern';
 import { barTipRadius, barTipAngle, barWindingCpu } from './bar';
 

@@ -94,7 +94,7 @@ describe('first-pass numerical parity: mat, quarry and cells (exp/star-life b8a1
     expect(growthAt(MAT.seed, 2).days).toBeCloseTo(2 * KEY, 9);
     expect(keyWindowAt(steps(2.5 * KEY * PHYSICS.dayS), 0n).key).toBe(2);
     expect(softAt(1)).toBeCloseTo(MAT.foundering, 9);
-  }, 60000);
+  });
 
   it('matches the quarry world super-rotating cloud crowd and Hapke scattering (quarry-old.json)', () => {
     const crowdDiffs = quarryOld.crowd.map(([x, y, z, expected]) => Math.abs(crowdAt([x!, y!, z!], LAND, 0) - expected!));
@@ -232,5 +232,5 @@ describe('first-pass numerical parity: mat, quarry and cells (exp/star-life b8a1
       if (traceBvh(laidPortrait, roomEye, rayDir).copy >= 0) hits++;
     }
     expect(hits).toBeGreaterThan(4);
-  }, 60000);
+  });
 });

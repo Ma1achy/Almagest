@@ -2,7 +2,7 @@ use crate::hide::Hide;
 use ::body::{
     body::{Body, Who},
     bones::Fr,
-    m::*,
+    vector::*,
     mesh::Mesh,
     parts::Stuff as Part,
     record::{matches, parse, Line},
@@ -12,7 +12,7 @@ use creature_generator::rig::{middle, Act, Pose, Rig, Way};
 use reptiles::{
     geo::Stuff,
     kit::{Beast, Posed},
-    m::V as T,
+    vector::V as T,
     scales, shade,
 };
 
@@ -70,7 +70,7 @@ impl One {
     pub fn walk(&self, speed: f64, t: f64, land: &(dyn Fn(f64, f64) -> f64 + Sync)) -> Vec<Fr> {
         let gone = speed * t;
         let l2 = |x: f64, y: f64| land(x - gone, y);
-        let way = self.rig.way(vec![Act { t: -5.0, speed, yaw: 0.0, over: self.over }], 0.0, 0.0, t + 1.0, &l2);
+        let way = self.rig.way(vec![Act { t: -5.0, speed, yaw: 0.0, over: self.over, bow: 0.0 }], 0.0, 0.0, t + 1.0, &l2);
         let x = way.place(t).0 .0 as f32;
         self.stride(&way, t, &l2).fr.into_iter().map(|f| Fr { p: f.p - V(x, 0.0, 0.0), ..f }).collect()
     }

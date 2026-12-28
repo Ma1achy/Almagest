@@ -2,7 +2,7 @@ import { linkText } from '../link';
 import { positionInCore } from '../frame';
 import { type NameFault, putBig, putText, putF32 } from '../fields';
 import { putSystem } from '../system';
-import { finite3 } from '../../../core/math/finite3';
+import { finite3 } from '../../../core/math/geometry/finite3';
 import { MOST_STATE } from './text';
 import { serializeGroundTile } from '../ground-tile';
 import { USUAL_UNIVERSE, isUniverse } from '../../../core/random/universe';

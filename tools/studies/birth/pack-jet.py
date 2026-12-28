@@ -8,4 +8,4 @@ v, q = jet(unit=1.0); v = v.astype(float) / v.max(); lit = v.max((0, 3)) > 1e-7;
 B = np.rint(255 * w**.25).clip(0, 255).astype('u1'); back = (B / 255.)**4; nx, ny, nz = B.shape[:3]; print('cells', B.shape, 'of', v.shape, 'dx', q[0]); s = back.sum((1, 2, 3))
 print('light kept', back.sum() / v.sum(), 'of each group', back.sum((0, 1, 2)) / v.sum((0, 1, 2)), 'worst slice of those over 1 % of the brightest', np.abs(s / v.sum((1, 2, 3)) - 1)[v.sum((1, 2, 3)) > .01 * v.sum((1, 2, 3)).max()].max())
 # x fastest, then y, then z.
-raw = np.array([nx, ny, nz, q[0]], '<f8').tobytes() + s.astype('<f8').tobytes() + B.transpose(2, 1, 0, 3).tobytes(); out = pathlib.Path(__file__).resolve().parents[3] / 'src/kinds/cosmos/planet-forming-disc/flow/jet.gz'; out.write_bytes(gzip.compress(raw, 9, mtime=0)); print(len(raw), out.stat().st_size)
+raw = np.array([nx, ny, nz, q[0]], '<f8').tobytes() + s.astype('<f8').tobytes() + B.transpose(2, 1, 0, 3).tobytes(); out = pathlib.Path(__file__).resolve().parents[3] / 'src/kinds/cosmos/birth-disc/flow/jet.gz'; out.write_bytes(gzip.compress(raw, 9, mtime=0)); print(len(raw), out.stat().st_size)

@@ -1,3 +1,4 @@
+import { lightSpeedCmS, solarLuminosityErgS } from '../../../../../../core/physics/constants';
 import type { lineAbundance } from './line-abundance';
 import grid from '../../data/gas/nebular-lines.json';
 import continuum from '../../data/gas/nebular-continuum.json';
@@ -17,8 +18,8 @@ import { caseBPerPhoton, lineFilterWeight } from '../../../../../../core/physics
 // spectrum that ionises the gas and the gas it ionises. Depletion into
 // grains reaches the lines only through the electron temperature here.
 
-export const LSUN_ERG_S = 3.828e33;
-const C_CM_S = 2.99792458e10;
+export const LSUN_ERG_S = solarLuminosityErgS;
+const C_CM_S = lightSpeedCmS;
 
 type GridLine = keyof typeof grid.log10LperQ;
 export const NEBULAR_LINES = Object.keys(grid.log10LperQ) as GridLine[];

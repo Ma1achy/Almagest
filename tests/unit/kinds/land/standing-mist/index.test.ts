@@ -4,7 +4,7 @@ import { fieldsWith, groundOfCell, worldFor } from '../../../../../src/engine/ru
 import { cellsRound, placeContext, settingsOf } from '../../../../../src/engine/run/things/place';
 import { LIVING_ALONE, livingPlace, livingSky } from '../../../../../src/makers/life/flora/sites/all';
 import { FOG_M, MIST_M, mistOfPlace, standingMist } from '../../../../../src/kinds/land/standing-mist/world';
-import { WORKS } from '../../../../../src/makers/built/made/townscapes/index';
+import { WORKS } from '../../../../../src/makers/built/towns/scenes/index';
 import { workNamed, workStage } from '../../../../../src/session/worlds/works-stage';
 import { livingSphere } from '../../../../../src/engine/simulate/worlds/scene';
 import type { Land } from '../../../../../src/makers/land/planet-sites/land/ground/relief';

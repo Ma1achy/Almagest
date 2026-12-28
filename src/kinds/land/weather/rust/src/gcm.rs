@@ -2,7 +2,7 @@
 //! C grid, sigma levels, three-stage Runge-Kutta, polar Fourier filter. Heating is a relaxation (Held & Suarez 1994
 //! form) toward a temperature that follows from the record; rain comes from convection (simplified Betts-Miller, after
 //! Frierson 2007) and from saturation. EXACT: none. APPROXIMATE: coarse grid, no radiation code, no ocean flow.
-use crate::m::*;
+use crate::math::*;
 pub const L: usize = 9;
 
 #[derive(Clone)]
@@ -21,14 +21,20 @@ pub struct Rec {
     pub dtheta: f32,
     pub ka: f32,
     pub ks: f32,
-    pub e0: f32,
-    pub t0: f32,
+    pub ice: bool,
     pub lat: f32,
     pub rv: f32,
     pub wet: f32,
     pub declination: f32,
     pub locked: f32,
     pub kf: f32,
+}
+impl Rec {
+    pub fn qsat(&self, t: f32, p: f32) -> f32 {
+        let e = crate::state::vapour::water_pa(t as f64, self.ice) as f32;
+        let eps = self.rgas / self.rv;
+        (eps * e / (p - (1.0 - eps) * e).max(0.3 * p)).min(0.5)
+    }
 }
 pub fn earth() -> Rec {
     Rec {
@@ -45,10 +51,9 @@ pub fn earth() -> Rec {
         dtheta: 10.0,
         ka: 1.0 / 40.0 / 86400.0,
         ks: 1.0 / 4.0 / 86400.0,
-        e0: 611.0,
-        t0: 273.16,
-        lat: 2.5e6,
-        rv: 461.5,
+        ice: false,
+        lat: crate::state::WATER.l,
+        rv: crate::state::WATER.rv,
         wet: 1.0,
         declination: 0.12,
         locked: 0.0,
@@ -74,6 +79,7 @@ pub fn record(name: &str) -> Rec {
             dtheta: 12.0,
             ka: 1.0 / 3.0 / 86400.0,
             ks: 1.0 / 86400.0,
+            ice: true,
             lat: 2.83e6,
             wet: 0.5,
             declination: 0.2,
@@ -292,10 +298,7 @@ impl Gcm {
     }
     #[inline(always)]
     pub fn qsat(&self, t: f32, p: f32) -> f32 {
-        let r = &self.r;
-        let e = r.e0 * exp(r.lat / r.rv * (1.0 / r.t0 - 1.0 / t.max(40.0)));
-        let eps = r.rgas / r.rv;
-        (eps * e / (p - (1.0 - eps) * e).max(0.3 * p)).min(0.5)
+        self.r.qsat(t, p)
     }
     fn sinlat(&self, j: usize) -> f32 {
         0.5 * (self.fv[j] + if j == 0 { -2.0 * self.r.omega } else { self.fv[j - 1] }) / (2.0 * self.r.omega)

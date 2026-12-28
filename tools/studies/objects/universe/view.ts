@@ -1,4 +1,4 @@
-import { checked } from './checked';
+import { checked } from '../../../../src/app/measure/bench/proof/checked.dev';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { addressRow, mpcOf, openCatalogue, placeOf } from '../../../../src/universe/catalogue';
 import { ENTRY_BYTES, type Cone, type Vec3 } from '../../../../src/universe/interface';

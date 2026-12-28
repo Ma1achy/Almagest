@@ -7,7 +7,7 @@ import { galacticDirection, MILKY_WAY_KPC_PER_UNIT, SUN_POSITION } from '../../.
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { childFrame, PC_PER_KM, convertVector, convert } from '../../../core/physics/frames/coordinates';
 import { sceneFrame, flightFrames } from '../../../universe/time/scene-frames';
-import { each } from '../../../core/math/components';
+import { each } from '../../../core/math/geometry/components';
 import { unit, cross } from '../../../engine/simulate/worlds/light/eclipse';
 import { type CameraState } from '../../../engine/render/camera/flight/state';
 import { mat3ToQuat } from '../../../core/physics/frames/rotation';

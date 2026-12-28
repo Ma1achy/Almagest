@@ -3,7 +3,7 @@ import { wasmCore } from '../../../../../core/loading/wasm';
 import type { Vector3 } from '../path';
 
 interface Core { memory: WebAssembly.Memory; room(n: number): number; at(): number; size(): number; view_make(): number; view_rays(): number }
-const core = wasmCore<Core>('space-times', () => new URL('./space-times.wasm', import.meta.url), 'b26dc9374fcb');
+const core = wasmCore<Core>('space-times', () => new URL('./space-times.wasm', import.meta.url), '331c73ef381b');
 export const KIND = { pd: 0, regular: 1, sen: 2, johannsen: 3, jp: 4, krz: 5, quasiKerr: 6, static: 7, melvin: 8, wormhole: 9, weak: 20, kerrSchild: 21, vaidya: 22, binary: 23, mp: 24 } as const;
 export interface Space { kind: number; p: number[];   flat: boolean; field?: number }
 const round = (kind: number, p: number[], slice = 1, sheet = 0, flat = true): Space => {

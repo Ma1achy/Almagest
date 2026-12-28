@@ -7,13 +7,13 @@ description = "What lives in the seas of other worlds: planet-ocean and planet-w
 crate-type = ["cdylib", "rlib"]
 [dependencies]
 planet-ocean = { path = "planet-ocean" }
-planet-water = { path = "planet-water" }
+planet-water = { path = "../../../land/sea/rust/water" }
 [profile.release]
 opt-level = 3
 lto = true
 strip = true
 panic = "abort"
 [workspace]
-exclude = ["planet-ocean", "planet-water"]
+exclude = ["planet-ocean"]
 
 # Build as src/makers/life/fauna/cast/rust/Cargo.toml says, then copy alien_seas.wasm to ../core.wasm.

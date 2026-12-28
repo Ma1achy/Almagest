@@ -1,6 +1,7 @@
+import { diatomicHeatRatio, gasSoundMS, pressurePerDensityM2S2 } from '../../../core/physics/matter/gas-scale';
 import { bandsOf, BAND_HZ } from '../../../makers/shared/sound/wave/bands';
 import type { SoundMedium } from '../../../makers/shared/sound/wave/medium';
-import { ATM, R, denseCo2, denseCo2Loss } from './dense-co2';
+import { ATM, denseCo2, denseCo2Loss } from './dense-co2';
 import type { Metres, Vec3Mps } from '../room/faces';
 
 export interface LayeredMedium extends SoundMedium { readonly up: Vec3Mps; readonly windMps: Vec3Mps; readonly shearPerS: Vec3Mps; readonly warmerPerM: number }
@@ -26,8 +27,9 @@ export function gasLaw(place: GasPlace): GasLaw | null {
   if (pressurePa < LEAST_PA) return null;
   if (molarKg > HEAVY_KG) { const q = denseCo2(temperatureK, pressurePa); return { densityKgM3: q.rho, soundMps: q.sound, heatRatio: q.gamma, viscosityPaS: q.visc, lossPerM: f => denseCo2Loss(q, f) }; }
   // source: kinetic theory, 5/3 for single atoms and 7/5 for pairs; viscosity of air at 20 C (ISO 2533), of helium 1.96e-5 Pa s (CRC Handbook), growing as T^0.7. The loss of helium is taken as that of air: PRIOR, too large.
-  const one = isMonatomic(molarKg), heatRatio = one ? 5 / 3 : 7 / 5, viscosityPaS = (one ? 1.96e-5 : 1.81e-5) * (temperatureK / 293.15) ** 0.7;
-  return { densityKgM3: pressurePa * molarKg / (R * temperatureK), soundMps: Math.sqrt(heatRatio * R * temperatureK / molarKg), heatRatio, viscosityPaS, lossPerM: f => airLoss(f, place) };
+  const one = isMonatomic(molarKg), heatRatio = one ? 5 / 3 : diatomicHeatRatio, viscosityPaS = (one ? 1.96e-5 : 1.81e-5) * (temperatureK / 293.15) ** 0.7;
+  const gas = pressurePerDensityM2S2(temperatureK, molarKg);
+  return { densityKgM3: pressurePa / gas, soundMps: gasSoundMS(heatRatio, gas), heatRatio, viscosityPaS, lossPerM: f => airLoss(f, place) };
 }
 export function gasMedium(place: GasPlace): LayeredMedium | null {
   const law = gasLaw(place);

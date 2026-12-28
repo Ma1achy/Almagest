@@ -10,7 +10,7 @@ use super::{
     stuff,
     trace::*,
 };
-use crate::body::m::V as V32;
+use crate::body::vector::V as V32;
 fn person(seed: u64) -> Person {
     Person::of(seed)
 }

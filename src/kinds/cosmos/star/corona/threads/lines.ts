@@ -1,3 +1,5 @@
+import { mulberry32 } from '../../../../../core/random/mulberry';
+import { gaussian } from '../../../../../core/random/scene';
 // source: cloud/stars-look-3 stars-look/threads.py, threads.h, solar.h
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import { starFieldPacked } from '../../../../../makers/cosmos/magnetism/star/law';
@@ -13,7 +15,11 @@ export const POINTS = 96, NUMBERS = 8;
 const dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a: Vector3, b: Vector3): Vector3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], len = (a: Vector3) => Math.sqrt(dot(a, a)), unit = (a: Vector3): Vector3 => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const go = (a: Vector3, k: number, b: Vector3): Vector3 => [a[0] + k * b[0], a[1] + k * b[1], a[2] + k * b[2]], clamp = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b);
 const level = (m: Vector3): [Vector3, Vector3] => { const e = unit(cross(Math.abs(m[2]) < .9 ? [0, 0, 1] : [1, 0, 0], m)); return [e, cross(m, e)]; };
-export function dice(seed: number) { let s = (Math.imul(seed, 0x9e3779b1) ^ 0x5bd1e995) >>> 0; const u = () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; const n = () => Math.sqrt(-2 * Math.log(1 - u())) * Math.cos(2 * Math.PI * u()); return { u, n, even: (a: number, b: number) => a + (b - a) * u(), log: (m: number, w: number) => m * Math.exp(w * n()) }; }
+export function dice(seed: number) {
+  const u = mulberry32(Math.imul(seed, 0x9e3779b1) ^ 0x5bd1e995);
+  const n = () => gaussian(u);
+  return { u, n, even: (a: number, b: number) => a + (b - a) * u(), log: (m: number, w: number) => m * Math.exp(w * n()) };
+}
 type Dice = ReturnType<typeof dice>;
 export function wave(d: Dice, k: number) { const a: number[] = [], b: number[] = []; let all = 0; for (let j = 1; j <= k; j++) { a.push(d.n() / j ** .7); b.push(d.n() / j ** .7); all += j ** -1.4; } const s = 1 / Math.sqrt(all); return (x: number) => { let v = 0; for (let j = 1; j <= k; j++) v += a[j - 1]! * Math.cos(Math.PI * j * x) + b[j - 1]! * Math.sin(Math.PI * j * x); return v * s; }; }
 

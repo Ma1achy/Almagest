@@ -1,4 +1,4 @@
-use crate::m::*;
+use crate::vector::*;
 #[derive(Clone, Copy)]
 pub struct Mat {
     pub kind: f32,

@@ -81,7 +81,7 @@ it('measures cold and repeated cells and keeps individual trees and herbs bit fo
       }
     } finally { await worker.terminate(); }
   }
-}, 120000);
+});
 
 it('shares the ground across layers and filters by height before reading tree feet', () => {
   const { ground: g } = filmGround(LANDING_WOOD), land = g.land!, radiusM = g.radiusM;
@@ -106,4 +106,4 @@ it('shares the ground across layers and filters by height before reading tree fe
   expect([...farWood.place!.items(ask, group)].length).toBeGreaterThan(0);
   expect(stand).not.toHaveBeenCalled();
   stand.mockRestore();
-}, 60000);
+});

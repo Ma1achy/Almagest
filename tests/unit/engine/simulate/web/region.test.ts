@@ -13,7 +13,7 @@ it('makes the fields of the tiles about two places once, however the tiles alter
   expect(wanted.length).toBeGreaterThan(80);
   for (const { level, cell } of wanted) webTile({ seed: 1, level, cell });
   expect(vi.mocked(field.region).mock.calls.length).toBeLessThan(30);
-}, 300000);
+});
 
 it('gives every tile of one field the same region, and others another', () => {
   const inside = [[9, 2, 3, 2], [10, 5, 6, 4], [11, 11, 15, 8], [12, 16, 31, 23]].map(([level, x, y, z]) => webRegion({ level: level!, cell: [x!, y!, z!] }));

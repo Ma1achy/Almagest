@@ -1,6 +1,8 @@
+import { frequencyWeight } from '../../../../core/physics/light/planck';
 import {lookFor} from '../graph/looks';
 import type { ObsState } from '../../../../makers/cosmos/galaxy/obs';
 import {EYE_BANDS, type Hydrogen} from '../../../../core/physics/light/filters/cones';
+import { REC709_LUMA } from '../../../../core/physics/light/srgb.twin';
 import {bandMean, lineFilterWeight} from '../../../../core/physics/light/gas/recombination';
 
 export type ToneFamily = 'survey' | 'press' | 'photo';
@@ -33,14 +35,14 @@ export function lookLevel(obs: ObsState): [number, number, number, number] {
   return look ? [look.black, Math.min(.6, look.key*(obs.displayGainMult ?? 1))**(1/look.contrast), ...look.stretch] : [0, 0, 0, 0];
 }
 
-const LUMA = [.2126, .7152, .0722] as const;
+const LUMA: readonly [number, number, number] = [REC709_LUMA[0]!, REC709_LUMA[1]!, REC709_LUMA[2]!];
 const unboosted = new Map<Hydrogen, [number, number, number]>();
 
 export function meterWeights(obs: ObsState): readonly [number, number, number] {
   const gain = lookFor(obs)?.hydrogen ?? 1, known = unboosted.get(gain);
   if (gain === 1) return LUMA;
   if (known) return known;
-  const star = (k: number) => EYE_BANDS.map(id => bandMean(id, um => 1/(um**3*Math.expm1(14387.769/(um*k))))),
+  const star = (k: number) => EYE_BANDS.map(id => bandMean(id, um => frequencyWeight(um, k))),
     ha = EYE_BANDS.map(id => lineFilterWeight(id, .6563));
   const rows = [star(3500), star(10000), ha].map((v, i) => {
     const y = v.reduce((s, x, j) => s + x*LUMA[j]!, 0);

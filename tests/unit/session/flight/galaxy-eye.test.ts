@@ -59,7 +59,7 @@ it('a miss only says what happened, without opening a visit or clearing an exact
   expect(visit).not.toHaveBeenCalled();
   expect(leave).not.toHaveBeenCalled();
   expect(session.kept).toBeUndefined();
-}, 60000);
+});
 
 it('releasing system controls never writes the camera, even after a change of lens', async () => {
   const session = page(), { opened } = valueOf(await openAddress(destination));
@@ -71,7 +71,7 @@ it('releasing system controls never writes the camera, even after a change of le
   const before = structuredClone(session.camera);
   session.leave();
   expect(session.camera).toEqual(before);
-}, 60000);
+});
 
 it('the Galaxy button flies out even if the visit began inside the saved system', async () => {
   const session = page(), { opened } = valueOf(await openAddress(destination));
@@ -89,4 +89,4 @@ it('the Galaxy button flies out even if the visit began inside the saved system'
   expect(steer.mode).toBe('orbit');
   expect(cameraFocalPx(camera)).toBeCloseTo(focal);
   expect(2 * 4.4 * focal / Math.hypot(...cameraEye(camera))).toBeCloseTo(camera.height / 2);
-}, 60000);
+});

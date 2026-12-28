@@ -17,4 +17,4 @@ it('says the land that the ground will grow, nothing without the setting, and ha
 it.each(WILD_LANDINGS.map(p => [p.id, p] as const))('%s: finds a place where it stands thick, the same twice', (id, p) => {
   const s = make(p.system.seed, p.system.mass), b = s.bodies.find(x => x.id === p.ground!.world)!, t = performance.now(), a = spotOn(s, b, ALL)!; console.log(`TELL ${id} ${landOn(s, b, ALL)!.name} ${JSON.stringify(a)} ${(performance.now() - t).toFixed(0)} ms`);
   expect(a.held).toBeGreaterThan(0.6); expect(spotOn(s, b, ALL)).toEqual(a); expect(spotOn(s, b, { imagined: 0, peoples: 0 })).toBeNull();
-}, 240_000);
+});

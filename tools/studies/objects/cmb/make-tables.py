@@ -1,4 +1,4 @@
-"""What the old solver finds, as the small table that the page reads (src/kinds/cosmos/early-universe/tables.bin).
+"""What the old solver finds, as the small table that the page reads (src/kinds/cosmos/primordial/tables.bin).
 
 The solver uses numpy, scipy and numba and gets its background from the engine.
 usage: python3 tools/studies/objects/cmb/make-tables.py [out]      about a minute; the solver's own answers are kept in cache/
@@ -12,7 +12,7 @@ import boltzmann as bz
 import field as f
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "../../../../src/kinds/cosmos/early-universe/tables.bin")
+OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "../../../../src/kinds/cosmos/primordial/tables.bin")
 rows = []
 
 
@@ -100,4 +100,4 @@ if len(sys.argv) < 2 or len(sys.argv) > 2:
     import json
     text = lambda a: base64.b64encode(np.ascontiguousarray(a, "<f4").tobytes()).decode()
     json.dump({"from": float(rr[0]), "step": float(rr[1] - rr[0]), "lnKappa": text(np.log(bg.NH0 * bg.x_relic(zr) * bg.SIGT * bg.MPC * (1 + zr) ** 2))},
-              open(sys.argv[2] if len(sys.argv) > 2 else os.path.join(HERE, "../../../../src/kinds/cosmos/early-universe/background/far.json"), "w"))
+              open(sys.argv[2] if len(sys.argv) > 2 else os.path.join(HERE, "../../../../src/kinds/cosmos/primordial/background/far.json"), "w"))

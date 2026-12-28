@@ -12,7 +12,7 @@ import { filmMoment, moment, phase, rate, SECOND, steps, turns, UniverseClock, w
 import { makeSystem } from '../../../src/universe/systems/make';
 import { places, turnOf } from '../../../src/universe/systems/orbits/orbit';
 import { SKIN, Space } from '../../../src/engine/simulate/solid/space';
-import { CELLS, direction } from '../../../src/core/math/cube';
+import { CELLS, direction } from '../../../src/core/math/geometry/cube';
 import { advance, STILL, visitor, type Wish, type World } from '../../../src/engine/simulate/solid/visitor';
 
 import { mulberry32 } from '../../../src/makers/cosmos/galaxy/presets/from-votes-photometric';
@@ -86,7 +86,7 @@ describe('R1: one endless universe from one seed, order-independent, one clock',
     expect(recA).toEqual(recB);
     expect(recA.galaxy.name).toEqual({ hi: forward[0]!.name[0], lo: forward[0]!.name[1] });
     expect(Math.fround(recA.galaxy.seen.r)).toBe(forward[0]!.light[4]);
-  }, 180_000);
+  });
 
   it('produces bit-identical catalogue entries across 1 worker vs 4 sharded workers', async () => {
     const place: Place = { cell: [-1024, -2048, 3072], offset: [250000, -500000, 125000] };
@@ -107,7 +107,7 @@ describe('R1: one endless universe from one seed, order-independent, one clock',
       p1.close();
       p4.close();
     }
-  }, 180_000);
+  });
 
   it('recovers exact star addresses and 53-bit seeds across 32-bit float cell-border rounding', () => {
     const gSeed = galaxySeed(1, { level: 10, cell: [-4096, 8192, -16384], path: [3, 1] });

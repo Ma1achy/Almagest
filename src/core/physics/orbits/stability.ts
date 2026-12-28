@@ -1,3 +1,4 @@
+import { hillFraction } from './roche';
 import { pow, cos } from '../../math/det';
 import type { Metres, Radians } from '../../units';
 
@@ -6,7 +7,7 @@ export const roundOne = (mu: number, e: number) => Math.max(0, .464 - .38 * mu -
 export const roundBoth = (mu: number, e: number) => 1.6 + 5.1 * e - 2.22 * e * e + 4.12 * mu - 4.27 * e * mu - 5.09 * mu * mu + 4.61 * e * e * mu * mu;
 export const threeStars = (q: number, e: number) => 2.8 / (1 - e) * pow((1 + q) * (1 + e) / Math.sqrt(1 - e), .4);
 
-export const hill = (m1: number, m2: number, a1: number, a2: number, host: number) => (a1 + a2) / 2 * pow((m1 + m2) / (3 * host), 1 / 3);
+export const hill = (m1: number, m2: number, a1: number, a2: number, host: number) => (a1 + a2) / 2 * hillFraction((m1 + m2) / host);
 
 const momentum = (m: number, a: number) => m * Math.sqrt(a);
 export function touching(a: number, g: number): number {

@@ -1,6 +1,8 @@
+#[path = "../../../../../../../core/random/lattice.twin.rs"]
+mod lattice;
 use ::body::{
     body::Body,
-    m::*,
+    vector::*,
     record::{matches, parse, Line},
     Skin,
 };
@@ -56,11 +58,7 @@ pub struct Hide {
 fn cells(p: V, dir: V, long: f32) -> (f32, f32, V) {
     let (i, j, k) = (p.0.floor() as i32, p.1.floor() as i32, p.2.floor() as i32);
     let h = |a: i32, b: i32, c: i32| {
-        let mut h =
-            (a as u32).wrapping_mul(0x8da6b343) ^ (b as u32).wrapping_mul(0xd8163841) ^ (c as u32).wrapping_mul(0xcb1ab31f);
-        h = (h ^ (h >> 15)).wrapping_mul(0x2c1b3c6d);
-        h = (h ^ (h >> 12)).wrapping_mul(0x297a2d39);
-        h ^ (h >> 15)
+        lattice::lattice_star(a as u32, b as u32, c as u32, 0)
     };
     let mut q = [(V::default(), 0u32); 27];
     let mut n = 0;

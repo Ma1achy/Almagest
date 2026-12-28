@@ -1,6 +1,6 @@
 import type { HuntRequest, Progress } from './hunt/request';
 import type { scan } from './hunt/ranking';
-import { noteFault } from '../core/workers/spawn';
+import { spawn } from '../core/workers/spawn';
 import { nextTurn } from '../core/workers/turn';
 import { openCatalogue } from '../universe/catalogue';
 import type { Where } from '../names/place/where';
@@ -15,12 +15,15 @@ import { Finder, SEARCH_BATCH, type AskOptions, type Far, type Count, type Hit, 
 export type ToSearch = { do: 'hunt'; id: number; request?: HuntRequest } | { do: 'field'; id: number; request: FieldRequest } | { do: 'open'; seed?: number } | { do: 'scenes'; list: SceneEntry[] } | { do: 'move'; to: Look } | { do: 'ask'; id: number; text: string; options?: Omit<AskOptions, 'signal'> } | { do: 'count'; id: number; texts: string[] } | { do: 'stop' } | { do: 'find'; id: number; question: Asked; max?: number } | { do: 'tags'; id: number; question: Asked } | { do: 'about'; id: number; where: Where };
 export type FromSearch = { hunt?: Progress; page?: FieldPage; id: number; hits: (Hit | Told)[]; count?: Count | null; found?: Found[]; reach?: Reach; open?: Open; done: boolean; error?: string };
 
-let helper: Worker | undefined, before: Promise<unknown> = Promise.resolve();
+let helper: Worker | undefined, failFar: (() => void) | undefined, before: Promise<unknown> = Promise.resolve();
 const askFar = <T>(q: AskFar): Promise<T | null> => {
   const mine = before.then(() => new Promise<T | null>(yes => {
-    helper ??= new Worker(new URL('./distance/far.worker.ts', import.meta.url), { type: 'module' });
-    const w = helper, end = (s: T | null) => { w.onmessage = w.onerror = null; yes(s); };
-    w.onmessage = (e: MessageEvent<T | null>) => end(e.data); w.onerror = event => { noteFault('Could not search distant stars', event.message); helper = undefined; w.terminate(); end(null); };
+    helper ??= spawn('distant stars', () => new Worker(new URL('./distance/far.worker.ts', import.meta.url), { type: 'module' }), () => {
+      helper?.terminate(); helper = undefined; const fail = failFar; failFar = undefined; fail?.();
+    });
+    const w = helper, end = (s: T | null) => { w.onmessage = null; failFar = undefined; yes(s); };
+    failFar = () => end(null);
+    w.onmessage = (e: MessageEvent<T | null>) => end(e.data);
     w.postMessage(q);
   }));
   before = mine; return mine;

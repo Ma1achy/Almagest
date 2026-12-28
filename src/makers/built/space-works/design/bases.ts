@@ -1,6 +1,6 @@
 import { failed, succeeded, type Result } from '../../../../core/result';
 import alienMachinesRaw from '../../../life/alien/machines/records.json';
-import baseKindsRaw from '../../made/rust/records/base/kinds.json';
+import baseKindsRaw from '../../made/records/base/kinds.json';
 import type { Recipe } from '../../../shared/records/form';
 import type { SpaceWorkFault } from '../faults';
 import { asRecord, asString } from './body-path';
@@ -74,31 +74,35 @@ export interface SpaceDesignBase {
 }
 
 const baseJsonModules = import.meta.glob<Record<string, unknown>>(
-  '../../made/rust/records/base/*.json',
+  ['../../made/records/base/**/*.json', '!../../made/records/base/peoples/*.json'],
   { eager: true, import: 'default' },
 );
 const craftJsonModules = import.meta.glob<Record<string, unknown>>(
-  '../../made/rust/records/craft/*.json',
+  ['../../made/records/craft/**/*.json', '!../../made/records/craft/peoples/*.json'],
   { eager: true, import: 'default' },
 );
 const instrumentJsonModules = import.meta.glob<Record<string, unknown>>(
-  '../../made/rust/records/instruments/*.json',
+  ['../../made/records/instruments/**/*.json', '!../../made/records/instruments/peoples/*.json'],
   { eager: true, import: 'default' },
 );
 const greenTextModules = import.meta.glob<string>(
-  '../../made/rust/records/green/*.txt',
+  '../../made/records/green/*.txt',
   { query: '?raw', eager: true, import: 'default' },
 );
 const littleTextModules = import.meta.glob<string>(
-  '../../made/rust/records/little/f*.txt',
+  '../../made/records/little/f*.txt',
   { query: '?raw', eager: true, import: 'default' },
 );
+
+function byFileName(files: Record<string, Record<string, unknown>>) {
+  return Object.entries(files).map(([path, raw]) => [path.slice(path.lastIndexOf('/') + 1), raw] as const)
+    .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+}
 
 function buildAllSpaceBases(): ReadonlyMap<string, SpaceDesignBase> {
   const map = new Map<string, SpaceDesignBase>();
 
-  for (const [path, raw] of Object.entries(baseJsonModules)) {
-    const file = path.split('/').pop() ?? '';
+  for (const [file, raw] of byFileName(baseJsonModules)) {
     if (file === 'index.json' || file === 'kinds.json') continue;
     const id = asString(raw.id, file.replace(/\.json$/, ''));
     map.set(id, wrapBaseJsonRecord(id, raw));
@@ -111,15 +115,13 @@ function buildAllSpaceBases(): ReadonlyMap<string, SpaceDesignBase> {
     map.set(kindId, wrapBaseKindEntry(kindId, specRec));
   }
 
-  for (const [path, raw] of Object.entries(craftJsonModules)) {
-    const file = path.split('/').pop() ?? '';
+  for (const [file, raw] of byFileName(craftJsonModules)) {
     if (file === 'index.json') continue;
     const id = asString(raw.id, file.replace(/\.json$/, ''));
     map.set(id, wrapCraftRecord(id, raw));
   }
 
-  for (const [path, raw] of Object.entries(instrumentJsonModules)) {
-    const file = path.split('/').pop() ?? '';
+  for (const [file, raw] of byFileName(instrumentJsonModules)) {
     if (file === 'index.json') continue;
     const id = asString(raw.id, file.replace(/\.json$/, ''));
     map.set(id, wrapInstrumentRecord(id, raw));

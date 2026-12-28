@@ -1,3 +1,4 @@
+import { parsecCm, solarMassG } from '../../../../../core/physics/constants';
 import { rbAround, rbBlast, rbBlend, rbColumn, rbDensity, rbLayer, rbStepsR, rbTarget, rbWeight } from '../remnant/front.twin';
 import { balmerHalpha, blastSpeed, blastRadius } from '../../../../../core/physics/dynamics/remnant';
 import { shockLines } from '../remnant/shock';
@@ -45,7 +46,7 @@ export interface Front { radius: number; speed: number; r: Float64Array; ln: Flo
 export function carryFront(e: Surroundings, t: number, n: number, E: number, M: number, dirs = SECTORS): Front {
   const rows = vectors(e, n, 0);
   const k = dirs.length, r = new Float64Array(k), v = new Float64Array(k), ln = new Float64Array(k), col = new Float64Array(k), cool = new Float64Array(k), f = dirs.map(d => exp(rbBlast(d, rows)));
-  const mean = f.reduce((s, x) => s + x, 0) / k, free = 1.0227e-3 * sqrt(10 * E * 1e51 / (3 * M * 1.989e33)) / 1e5;
+  const mean = f.reduce((s, x) => s + x, 0) / k, free = 1.0227e-3 * sqrt(10 * E * 1e51 / (3 * M * solarMassG)) / 1e5;
   const weights = f.map(x => sqrt(x / mean)), contrast = layerContrast(e);
   const p: Vector3 = [0, 0, 0];
   r.fill(max(1e-3, free * min(t, 0.02)));
@@ -118,7 +119,7 @@ export function paces(e: Surroundings, R: number, steps: number, stretch = 0, ax
 }
 
 export function sectorLight(e: Surroundings, R: number, V: number, n: number, soft: number, steps = 32, dirs = SECTORS, nitrogen = 1) {
-  const s = paces(e, R, steps, 0, [0, 0, 1], dirs), mean = s.v.reduce((a, x) => a + x, 0) / dirs.length, area = 4 * PI * 3.0857e18 ** 2;
+  const s = paces(e, R, steps, 0, [0, 0, 1], dirs), mean = s.v.reduce((a, x) => a + x, 0) / dirs.length, area = 4 * PI * parsecCm ** 2;
   let ha = 0, o3 = 0, n2 = 0, s2 = 0, share = 0, fast = 0;
   for (const [z, w] of [[-1.732, 1 / 6], [0, 2 / 3], [1.732, 1 / 6]] as const) for (let i = 0; i < dirs.length; i++) {
     const g = min(6, s.ln[i]! + 1.1 * soft * z), v = V / mean * s.v[i]! * exp(-0.55 * soft * z), v7 = v / 100, N = n * exp(g), a = w / dirs.length * area * s.r[i]! ** 2;

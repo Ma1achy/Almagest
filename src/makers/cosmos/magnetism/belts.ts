@@ -1,3 +1,4 @@
+import { dot as dot3 } from '../../../core/math/vec';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import type {
   FieldModel,
@@ -12,9 +13,6 @@ import { traceFieldLine } from './trace';
 
 const MU0 = 4e-7 * Math.PI;
 
-function dot3(a: Vector3, b: Vector3): number {
-  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-}
 
 // source: Goldreich & Lynden-Bell 1969 ApJ 156, 59; Saur et al. 2004; Clarke et al. 2002 Io-Jupiter electrodynamic footprint & plasma torus
 export function computeMoonFootprints(

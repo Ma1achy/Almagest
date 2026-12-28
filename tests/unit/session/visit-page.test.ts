@@ -4,7 +4,7 @@ import { defaultCamera } from '../../../src/engine/render/camera/flight/state';
 import { simulated } from './device';
 import { FlatHost, FlatScene } from '../../../src/engine/render/debug-picture/pass.gpu';
 import { runFrameLoop } from '../../../src/session/flight/frame-loop';
-import { GLYPHS } from '../../../src/engine/render/drawing/dots';
+import { GLYPHS } from '../../../src/engine/render/glyphs/dots';
 import { flightFrames } from '../../../src/universe/time/scene-frames';
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });

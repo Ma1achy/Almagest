@@ -1,4 +1,4 @@
-use crate::{kinds::*, life::Cover, m::*, pattern::gather, place::*, rule::*, shape::*};
+use crate::{kinds::*, life::Cover, almagest_math::*, pattern::gather, place::*, rule::*, shape::*};
 pub type Top = [(u16, f32); 3];
 #[derive(Clone)]
 pub struct Cell {
@@ -74,6 +74,8 @@ impl Field {
         let mut hum = vec![0f32; nn];
         let ks = all();
         for pass in 0..passes.max(1) {
+            let last = pass + 1 == passes.max(1);
+            let only = (!last).then_some(Layer::Tree);
             let mut out = Vec::with_capacity(nn);
             for j in 0..n {
                 for i in 0..n {
@@ -88,8 +90,7 @@ impl Field {
                         p.f = if hum[k] > 0.0 { p.f - 3.4 * hum[k] } else { p.f.max(9.6 + 2.2 * -hum[k]) };
                         p.pond = p.pond.max(-hum[k] * 0.45)
                     }
-                    let m = grow(site, &p, &v, 1.0, &|z| clump(z, x, y, seed, dx));
-                    let mut m = m;
+                    let mut m = compete(site, &p, &v, 1.0, &|z| clump(z, x, y, seed, dx), only);
                     if let Some(f) = outer {
                         let own = |r: f32| smooth(r * 0.28, r * 0.10, dx);
                         let (wt, ws) = (own(3.0), own(1.2));
@@ -159,7 +160,7 @@ impl Field {
                 }
             }
             cells = out;
-            if pass + 1 == passes.max(1) {
+            if last {
                 break;
             }
             let get = |f: &dyn Fn(&Cell) -> f32| shape.h.like(cells.iter().map(f).collect());

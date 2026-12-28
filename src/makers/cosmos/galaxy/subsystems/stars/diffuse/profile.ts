@@ -1,9 +1,11 @@
+import { BoundedMap } from '../../../../../../core/memory/cache';
+
 export interface MgeShell15 {
   sigma: number;
   lumFrac: number;
 }
 
-const MGE_CACHE = new Map<string, MgeShell15[]>();
+const MGE_CACHE = new BoundedMap<string, MgeShell15[]>(64);
 
 /** Ciotti & Bertin (1999) asymptotic Sersic b_n constant. */
 export function ciottiSersicBn(n: number): number {
@@ -108,10 +110,6 @@ export function solveSersicMge15(
   const out: MgeShell15[] = [];
   for (let k = 0; k < K; k++) {
     out.push({ sigma: sigmas[k]!, lumFrac: L[k]! * invLSum });
-  }
-  if (MGE_CACHE.size > 64) {
-    const first = MGE_CACHE.keys().next().value;
-    if (first !== undefined) MGE_CACHE.delete(first);
   }
   MGE_CACHE.set(key, out);
   return out;

@@ -1,4 +1,6 @@
+import { frequencyWeight as planck } from '../../../../core/physics/light/planck';
 import { REGISTERED_BANDS } from './bands.gen';
+import { REC709_LUMA, linearToSrgbScalar, srgbToLinearScalar } from '../../../../core/physics/light/srgb.twin';
 import type { SurveyPresetId } from './instrument-ids.gen';
 import { SURVEY_PRESETS as RAW } from './survey-presets.gen';
 
@@ -15,7 +17,7 @@ export type ChannelMix = [Term[], Term[], Term[]];
 export const MAX_BANDS = 12;
 export const BAND_LAYERS = 3;
 const info = new Map(REGISTERED_BANDS.map(b => [b.id, b]));
-const linear = (x: number) => { const v = Math.min(1, Math.max(0, x)); return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; };
+const linear = srgbToLinearScalar;
 
 export function paletteProblems(bands: readonly BandColour[]): string[] {
   const out: string[] = [], seen = new Set<string>();
@@ -47,10 +49,10 @@ export function channelMixFor(o: { bandPalette?: readonly BandColour[]; surveyPr
   if (key !== made.key) made = { key, mix: paletteProblems(o.bandPalette).length ? undefined : mixOf(o.bandPalette) };
   return made.mix;
 }
-const planck = (um: number, kelvin: number) => { const x = 14387.77 / (um * kelvin); return um ** -3 / Math.expm1(x); };
+
 const WHITE_KELVIN = 5900;
 export function whiteOf(bands: readonly BandColour[]): [number, number, number] {
-  const light = mixOf(bands).map(t => t.reduce((s, x) => s + x.weight * planck(info.get(x.bandId)!.effectiveWavelengthUm, WHITE_KELVIN), 0)), share = [.2126, .7152, .0722];
+  const light = mixOf(bands).map(t => t.reduce((s, x) => s + x.weight * planck(info.get(x.bandId)!.effectiveWavelengthUm, WHITE_KELVIN), 0)), share = REC709_LUMA;
   const sum = light.reduce((s, l, c) => s + share[c]! * l, 0), all = share.reduce((s, x, c) => s + (light[c] ? x : 0), 0);
   return light.map(l => l > 0 ? sum / all / l : 1) as [number, number, number];
 }
@@ -85,7 +87,7 @@ export function paletteOfSurvey(id: SurveyPresetId): BandPalette | null {
   if (!s) return null;
   const rows = s.channelMix ?? s.bandIds.map(bandId => [{ bandId, weight: 1 }]);
   const ids = [...new Set(rows.flat().filter(t => !('nebularDeltaOnly' in t && t.nebularDeltaOnly)).map(t => t.bandId))].filter(b => info.has(b));
-  const encode = (x: number) => x <= .0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - .055;
+  const encode = linearToSrgbScalar;
   return { name: s.label, source: `the survey preset ${id}`, bands: ids.map(band => {
     const l = rows.map(r => r.filter(t => t.bandId === band).reduce((a, t) => a + t.weight, 0)), top = Math.max(...l);
     return { band, colour: channels(c => encode(l[c]! / top)), weight: top };

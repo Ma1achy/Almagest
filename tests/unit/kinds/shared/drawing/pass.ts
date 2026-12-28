@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { Bands } from '../../../../../src/core/physics/light/bands';
+import type { Bands } from '../../../../../src/core/physics/light/emission/bands';
 import { matterAt } from '../../../../../src/engine/render/matter/compose';
 import { KINDS, type KindOfMatter } from '../../../../../src/engine/simulate/matter/kinds';
 import * as L from '../../../../../src/engine/simulate/matter/laws';
-import { matterSkin } from '../../../../../src/engine/render/matter/light';
+import { matterSkins } from '../../../engine/render/matter/skin';
 import { readMaterial } from '../../../engine/render/matter/read';
 import { packMaterial } from '../../../../../src/engine/render/matter/row';
-import { SUBSTANCES } from '../../../../../src/makers/shared/stuffs/substances';
+import { SUBSTANCES } from '../../../../../src/core/physics/matter/substances/index';
 import { NONE, type Cause, type MaterialRow, type Vector3 } from '../../../../../src/core/physics/matter/types';
 
 let state = 11;
@@ -17,11 +17,16 @@ export const row = (k: KindOfMatter, seed = 1) => readMaterial(packMaterial(KIND
 const lying: ReadonlySet<KindOfMatter> = new Set<KindOfMatter>(['shingle', 'scree', 'seabed sand', 'soil', 'snow', 'ice', 'leaf', 'gravel', 'dune sand', 'lava rubble', 'asphalt', 'salt crust', 'dry mud', 'old snow', 'blue ice', 'cobbles', 'dark floor']);
 export const steep: ReadonlySet<KindOfMatter> = new Set(names.filter(k => !lying.has(k)));
 export function means(r: MaterialRow, wall: boolean, fp: number, wide: number, N: number, c: Cause) {
-  const out = [0, 0, 0, 0, 0], n: Vector3 = wall ? [0, 1, 0] : [0, 0, 1];
+  const out = [0, 0, 0, 0, 0], n: Vector3 = wall ? [0, 1, 0] : [0, 0, 1], matters = [];
   for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) {
-    const u = (a + random()) * wide / N, v = (b + random()) * wide / N, m = matterAt(r, wall ? [u, 0, v] : [u, v, 0], n, fp, c), s = matterSkin(m, EYE), z = Math.max(L.dot(m.n, n), .05);
-    [s.sent[0] + s.mirror[0], s.sent[1] + s.mirror[1], s.sent[2] + s.mirror[2], m.open, m.rough ** 2 + 1 / z ** 2 - 1].forEach((x, i) => { out[i]! += x / N / N; });
+    const u = (a + random()) * wide / N, v = (b + random()) * wide / N;
+    matters.push(matterAt(r, wall ? [u, 0, v] : [u, v, 0], n, fp, c));
   }
+  const skins = matterSkins(matters, EYE);
+  matters.forEach((m, k) => {
+    const s = skins[k]!, z = Math.max(L.dot(m.n, n), .05);
+    [s.sent[0] + s.mirror[0], s.sent[1] + s.mirror[1], s.sent[2] + s.mirror[2], m.open, m.rough ** 2 + 1 / z ** 2 - 1].forEach((x, i) => { out[i]! += x / N / N; });
+  });
   return out;
 }
 

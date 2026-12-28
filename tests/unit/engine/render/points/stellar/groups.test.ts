@@ -47,7 +47,7 @@ it('gives the points the light the field gives up, from any place', () => {
   console.log('field keeps, knots / skirt:', Array.from({ length: NEAR_ROWS }, (_, i) => `${k[4 * i + 1]!.toFixed(2)}/${k[4 * i + 2]!.toFixed(2)}`).join(' '));
   errors.forEach(e => expect(Math.abs(e)).toBeLessThan(.1));
   expect(Math.abs(sum[0]! / sum[1]! - 1)).toBeLessThan(.03);
-}, 60000);
+});
 
 it('keeps stars and glow in step while a list is on its way', () => {
   const posted: (NearInput | NearRequest)[] = [];
@@ -111,7 +111,7 @@ it('hands stars over smoothly on the way to a group', () => {
   expect(newcomers.length).toBeGreaterThan(1000);
   expect(Math.max(...newcomers)).toBeLessThan(1);
   expect(bright / newcomers.length).toBeLessThan(1 / 500);
-}, 60000);
+});
 
 it('places members in clumps of unit scatter that wash out with age', () => {
   const at: [number, number, number] = [0, 0, 0];
@@ -152,7 +152,7 @@ it('has the measured starlight near the Sun', () => {
   for (const g of near.near) if (Math.hypot(g.x - sun[0], g.y) * pc < 1000 && Math.abs(g.z - sun[2]) * pc < 50) young += g.light * 1e6 * toV(g.logAge, 0) / (Math.PI * 1e6 * 100);
   console.log('V light at the Sun, Lsun / pc^3: over 1 Gyr, .1-1 Gyr, younger', older[0]!.toFixed(4), older[1]!.toFixed(4), young.toFixed(4));
   expect(Math.abs((older[0]! + older[1]! + young) / .054 - 1)).toBeLessThan(.2);
-}, 60000);
+});
 
 it('draws the older stars the field gives up, at three limits', async () => {
   const input = field, kpc = input.kpcPerUnit, none = { ...input, rows: new Float32Array(0) };
@@ -192,7 +192,7 @@ it('draws the older stars the field gives up, at three limits', async () => {
     expect(over / draws, `limit ${limit}`).toBeLessThan(2e-4);
     expect(Math.abs(sum / want - 1), `limit ${limit}`).toBeLessThan(.01 + 3 * Math.sqrt(bright) / want);
   }
-}, 120000);
+});
 
 it('takes the light by rows as by the rule', () => {
   for (const limit of [8, 11, 15]) {
@@ -241,7 +241,7 @@ it('shows the same star from anywhere, and lets none pop', () => {
   console.log(`telescope: limit ${deep.limit}, ${deep.count} stars`);
   expect(near.lost).toBe(0);
   expect(pictureLimit(4.76 ** 2, 1e-20)).toBeCloseTo(wholeSky(sun).limit + 5, 5);
-}, 120000);
+});
 
 it('takes from the glow what the points bring, band by band', async () => {
   const none = { ...field, rows: new Float32Array(0) }, limit = 8.5;
@@ -280,7 +280,7 @@ it('takes from the glow what the points bring, band by band', async () => {
   const luck = spread.map((v, n) => v.map((x, c) => Math.sqrt(x) / glow[n]![c]!));
   console.log('luck of that draw:', luck.map(v => v.map(x => x.toFixed(3)).join(' ')).join(' / '));
   ratio.forEach((v, n) => v.forEach((x, c) => expect(Math.abs(x - 1)).toBeLessThan((n + c ? .01 : .05) + 3 * luck[n]![c]!)));
-}, 120000);
+});
 it('keeps a copy of its stars for a sky read by direction, and asks once also where there are none', () => {
   let answer: (e: object) => void = () => {}; let asked = 0;
   vi.stubGlobal('Worker', class { postMessage(m: { view?: unknown }) { if (m.view) asked++; } terminate() {} set onmessage(f: (e: object) => void) { answer = f; } });

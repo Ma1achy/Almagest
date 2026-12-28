@@ -1,5 +1,5 @@
 import { positionAt } from '../../../../../src/core/physics/frames/coordinates';
-import { direction, nodeAt } from '../../../../../src/core/math/cube';
+import { direction, nodeAt } from '../../../../../src/core/math/geometry/cube';
 import { bandsOf } from '../../../../../src/makers/shared/sound/wave/bands';
 import type { Ears, Source } from '../../../../../src/engine/sound/room/faces';
 import type { GasPlace } from '../../../../../src/engine/sound/medium/index';

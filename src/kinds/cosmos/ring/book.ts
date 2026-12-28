@@ -1,7 +1,7 @@
 import { heard } from '../../../core/workers/spawn';
 import type { Ring } from '../../../universe/systems/record';
 import type { Sphere } from '../../../engine/simulate/worlds/scene';
-import type { Bands } from '../../../core/physics/light/bands';
+import type { Bands } from '../../../core/physics/light/emission/bands';
 import { ringsLaid, type RingWork } from './jobs/work';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { sumsOf, type Sends, type Sums } from '../../../engine/simulate/light/visible-bands';

@@ -36,4 +36,4 @@ it('lets the worker go many times over a long cell, and places the same things',
     expect(items.length, kind.id).toBeGreaterThan(0);
     expect(JSON.stringify(items), kind.id).toBe(JSON.stringify((source.jobs!.cell!.run(ask) as Placed).items));
   }
-}, 120000);
+});

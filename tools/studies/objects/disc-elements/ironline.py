@@ -1,9 +1,9 @@
 """Lines from a disc close to a hole, carried by the same frequency ratio g as all other light.
-EXACT for a thin equatorial disc on circular orbits in Kerr space-time (rays and g from ../compact-objects).
+EXACT for a thin equatorial disc on circular orbits in Kerr space-time (rays and g from ../compact).
 APPROXIMATE: emission falling as r^-q, isotropic or a chosen limb law, nothing from inside the last stable orbit."""
 import os, sys
 import numpy as np
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'compact-objects'))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'compact'))
 import disc as D, rays as R
 
 FE = {'Fe I-XVII K alpha': 6.40, 'Fe XXV': 6.70, 'Fe XXVI': 6.97, 'Fe K beta': 7.06, 'O VIII Ly alpha': .654, 'N VII Ly alpha': .500, 'C VI Ly alpha': .367, 'Fe XVII L': .826}

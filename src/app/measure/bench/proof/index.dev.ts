@@ -43,10 +43,10 @@ export async function proof(ask: PageAsk): Answer {
     if (ask.session.gpu.adapter?.info.vendor === 'twin') rows.push({ name: 'picture', verdict: 'not in yet', elapsedMs: 0, evidence: { reason: 'The twin draws no pixels' } });
     else await check('picture', () => picture(ask));
   }
-  if (chosen.includes('catalogue')) await check('catalogue', async () => (await import('../../../../../tools/measure/proof/tour')).catalogue());
+  if (chosen.includes('catalogue')) await check('catalogue', async () => (await import('./tour.dev')).catalogue());
   const targets = visits.filter(name => chosen.includes(name) || chosen.includes('tables') && ['HOME', 'CONE'].includes(name));
   if (targets.length) {
-    const setup = await attemptAsync(async () => (await import('../../../../../tools/measure/proof/tour')).tour(), failure);
+    const setup = await attemptAsync(async () => (await import('./tour.dev')).tour(), failure);
     if (!setup.ok) {
       for (const name of chosen.filter(n => targets.includes(n) || n === 'tables')) {
         rows.push({ name, verdict: 'fails', elapsedMs: profileMs() - began, evidence: { reason: setup.error.reason } });

@@ -4,12 +4,12 @@ import { LAKE, eastOf, readAt, CLIMATE_SIDE } from '../../../../../../../src/mak
 import { globeOf, livingSheet } from '../../../../../../../src/makers/land/planet-sites/living/ground/relief';
 import { LandUnder } from '../../../../../../../src/kinds/land/planet/living/ground/under';
 import { WORLDS } from '../../../../../../../src/makers/land/planet-sites/living/record';
-import { faceOf } from '../../../../../../../src/core/math/cube';
+import { faceOf } from '../../../../../../../src/core/math/geometry/cube';
 import { livingScene } from '../../../../../../../src/kinds/land/planet/living/example';
 import { systemFrames } from '../../../../../../../src/engine/simulate/worlds/scene';
 import { dayOf } from '../../../../../../../src/engine/simulate/worlds/frame';
 import { convertVector } from '../../../../../../../src/core/physics/frames/coordinates';
-import { add, cross, scale, unit } from '../../../../../../../src/makers/land/terrain-processes/noise';
+import { add, cross, scale, unit } from '../../../../../../../src/makers/land/terrain/noise';
 import { steps } from '../../../../../../../src/universe/time/clock';
 import type { Vector3 } from '../../../../../../../src/core/physics/light/sunlight';
 
@@ -24,7 +24,7 @@ it('two sheets of ground side by side agree on their seam, near lakes too', () =
     const a = livingSheet({ planet: P, radiusM: R, globe: g }, face, level, i * 32, j * 32, 33, 33), b = livingSheet({ planet: P, radiusM: R, globe: g }, face, level, (i + 1) * 32, j * 32, 33, 33);
     for (let r = 0; r < 33; r++) expect(Math.abs(a.h[r * 33 + 32]! - b.h[r * 33]!)).toBeLessThan(0.01);
   }
-}, 120000);
+});
 it('a living planet turns about the pole its climate goes by, and the sun crosses its sky as the fog has it', () => {
   for (const make of [() => livingScene('wet'), () => livingScene('dry')]) {
     const seen = [0, 5, 11].map(h => { const s = make(); s.time = steps(3600 * h); const w = s.spheres.find(x => x.id === 'world')!, f = systemFrames(s).solid.find(x => x.frame.id.endsWith('/world'))!, z = convertVector([...w.spin!.pole] as Vector3, s.frame, f.ground), q = convertVector(w.position.map((x, i) => s.spheres[0]!.position[i]! - x) as Vector3, s.frame, f.ground), l = Math.hypot(...q); expect(z[2]!).toBeCloseTo(1, 9); return { lon: Math.atan2(q[1]!, q[0]!), high: q[2]! / l, turn: -3600 * dayOf(s, w, [s.spheres[0]!]).spin }; });

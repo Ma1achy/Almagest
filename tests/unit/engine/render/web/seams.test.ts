@@ -42,4 +42,4 @@ it('shows no step at 0 and no excess jump at tile walls on both uncut and multi-
     expect(row.drawnStepAtZero, `drawn ${row.periodMpc} Mpc`).toBeLessThan(0.04);
     expect(row.drawnWallJumpMean, `wall jump ${row.periodMpc} Mpc`).toBeLessThanOrEqual(row.drawnInteriorJumpMean * 1.5 + 0.02);
   }
-}, 120_000);
+});

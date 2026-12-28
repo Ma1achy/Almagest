@@ -1,4 +1,4 @@
-use super::{det::Same, m::*, mass::*, noise::*, relief::*};
+use super::{det::Same, vector::*, mass::*, noise::*, relief::*};
 use crate::core::{par, Page};
 #[derive(Clone, Copy, Debug)]
 pub struct Bed {

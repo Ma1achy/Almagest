@@ -1,11 +1,12 @@
+import { exitanceWm2 } from '../../../../core/physics/light/stellar';
 import type { Result } from '../../../../core/result';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import type { Moment } from '../../../../universe/time/clock';
 import { gravityM3KgS2 as G } from '../../../../core/physics/orbits/period';
-import { STEFAN, SUN_M } from '../../../../universe/systems/record';
+import { SUN_M } from '../../../../universe/systems/record';
 import type { InsideProfile } from '../../interiors/records';
 import { buildFieldModel } from '../dynamo';
-import { rotateZ } from '../harmonics';
+import { rotateZ } from '../../../../core/physics/dynamics/harmonics';
 import type { FieldFault, FieldLine, FieldModel, StarActivitySummary, StarSpotReading, StarSurfaceReading } from '../records';
 import { fieldAtPoint, fieldOnGround } from '../sample';
 import { traceFieldLine } from '../trace';
@@ -111,7 +112,7 @@ export function starSurfaceAt(
     feature,
     temperatureK,
     photospherePressurePa: profile.surfacePressurePa,
-    bolometricFluxWm2: STEFAN * temperatureK ** 4,
+    bolometricFluxWm2: exitanceWm2(temperatureK),
     magneticVectorT,
     radialFieldT: sample.ok ? sample.value.radialT : 0,
     // source: 1 T = 1e4 G

@@ -1,4 +1,4 @@
-import { HOMES } from '../../../life/alien/site-catalogue/homes';
+import { HOMES } from '../../../life/alien/sites/homes';
 import { boils, climate, unfit, type World } from '../../../life/alien/island-ecology/world';
 import { kinds } from '../../../life/alien/island-ecology/sow';
 import type { Genome } from '../../../life/alien/genomes/genome';

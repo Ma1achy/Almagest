@@ -1,4 +1,4 @@
-import { HAIRS, HAIR_AT, sentByHair } from '../../shared/stuffs/hair';
+import { HAIRS, HAIR_AT, sentByHair } from '../../../core/physics/matter/substances/hair';
 
 const STEPS = 32, SPLIT = 24;
 let table: Uint32Array | undefined;

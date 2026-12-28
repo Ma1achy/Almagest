@@ -1,7 +1,7 @@
 import { onSite, type KindScene } from '../../../engine/run/things/scene';
 import { ROCK_PLACES, ROUND_S, rockLamps, rockScene, type RockPlace } from '../../../makers/life/alien/rock-world';
 import { filmBy, item, moving, type Thing } from '../../../engine/simulate/things/laid-kind';
-import type { Copy } from '../../../makers/built/craft/laid/shapes';
+import type { Copy } from '../../../makers/shared/laid/shapes';
 import { rockGoing, rockLaid } from './index';
 
 const LIKE: Readonly<Record<RockPlace, string>> = { basin: '10-basin-floor', plain: '02-plain', three: '03-boulders-at-rest', person: '04-one-near', build: '05-builders', vent: '06-vent-forest', cliff: '07-living-cliff', hill: '08-hill-of-the-dead', wake: 'clips/a-boulder-is-somebody.mp4' };

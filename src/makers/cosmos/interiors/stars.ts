@@ -1,3 +1,4 @@
+import { protonKg, solarLuminosityW } from '../../../core/physics/constants';
 import { SUN_KG } from '../../../universe/systems/record';
 import type { DynamoRegion, HeatBudget, InsideBodyInput, InsideProfile } from './records';
 import { BOLTZMANN } from './stars/cooling';
@@ -7,7 +8,7 @@ import { blackHoleInside } from './stars/black-hole';
 import { neutronStarInside } from './stars/neutron';
 import { whiteDwarfInside } from './stars/white-dwarf';
 
-const PROTON_KG = 1.67262192e-27;
+const PROTON_KG = protonKg;
 
 function solveRemnantInside(input: InsideBodyInput): InsideProfile {
   const rem = input.remnant!;
@@ -82,7 +83,7 @@ export function solveStarInside(input: InsideBodyInput): InsideProfile {
     ? 0.45 * Math.cbrt((lumW / (4 * Math.PI * meanRadiusM * meanRadiusM)) / Math.max(1e-4, dynamoRho))
     : 0;
   // source: Reiners et al. 2022 A&A 662, A41 convective turnover time tau_c = 12.3 d / sqrt(L/L_sun) on dwarfs, ~60 d on giants
-  const lumSun = lumW / 3.828e26;
+  const lumSun = lumW / solarLuminosityW;
   const turnoverS = (isEvolvedGiant ? 60 : 12.3 / Math.sqrt(Math.max(1e-5, lumSun))) * 86400;
   const rossbyNumber = Math.abs(input.spinPeriodS) / Math.max(1, turnoverS);
 

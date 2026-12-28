@@ -1,5 +1,5 @@
 import { randF32 } from '../../../core/random/rng';
-import { direction } from '../../../core/math/cube';
+import { direction } from '../../../core/math/geometry/cube';
 import type { Cell } from './kind';
 
 export type Chance = (n: number, question: number) => number;

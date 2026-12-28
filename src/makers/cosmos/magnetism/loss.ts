@@ -1,10 +1,12 @@
+import { dot as dot3 } from '../../../core/math/vec';
+import { protonKg } from '../../../core/physics/constants';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { YEAR_S } from '../../../universe/time/clock';
 import { escapedShare } from '../../../universe/systems/air/escape';
 import { EARTH_KG, EARTH_M } from '../../../universe/systems/record';
 import { gravityM3KgS2 as G } from '../../../core/physics/orbits/period';
 import type { InsideBodyInput } from '../interiors/records';
-import { rotateZ } from './harmonics';
+import { rotateZ } from '../../../core/physics/dynamics/harmonics';
 import type {
   AtmosphericWindLoss,
   FieldModel,
@@ -14,16 +16,13 @@ import type {
 } from './records';
 import { fieldOnGround } from './sample';
 
-const PROTON_KG = 1.67262192e-27;
+const PROTON_KG = protonKg;
 
 function unit3(v: Vector3): Vector3 {
   const len = Math.hypot(v[0], v[1], v[2]);
   return len > 1e-12 ? [v[0] / len, v[1] / len, v[2] / len] : [1, 0, 0];
 }
 
-function dot3(a: Vector3, b: Vector3): number {
-  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-}
 
 // source: Watson et al. 1981 (src/universe/systems/air/escape.ts) XUV energy-limited loss + Gunell et al. 2018 A&A 614, L3 & Jakosky et al. 2018 MAVEN wind stripping
 export function airLossToWind(

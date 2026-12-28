@@ -1,9 +1,9 @@
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
-import { add, clamp, dot, sat, scale, unit } from '../../../../../makers/land/terrain-processes/noise';
-import { HEIGHT_CHANNELS } from '../../../../../makers/land/terrain-processes/planet-surfaces/relief/height.ts';
-import { crustT } from '../../../../../makers/land/terrain-processes/planet-surfaces/heat.ts';
-import { exposure } from '../../../../../makers/land/terrain-processes/planet-surfaces/relief/craters.ts';
-import { STEFAN } from '../../../../../universe/systems/record';
+import { add, clamp, dot, sat, scale, unit } from '../../../../../makers/land/terrain/noise';
+import { HEIGHT_CHANNELS } from '../../../../../makers/land/surfaces/relief/height.ts';
+import { crustT } from '../../../../../makers/land/surfaces/heat.ts';
+import { exposure } from '../../../../../makers/land/surfaces/relief/craters.ts';
+import { exitanceWm2, temperatureKFromFlux } from '../../../../../core/physics/light/stellar';
 import { heatOf } from '../../../../../makers/land/planet-sites/living/crust';
 import { REACH, cellOf, daylight, readAt, type Globe } from '../../../../../makers/land/planet-sites/living/globe';
 import { DEEP_M, LIVE } from '../../../../../makers/land/planet-sites/living/ground/relief';
@@ -59,7 +59,7 @@ export function madeWarmthK(m: MadeWorld, d: Vector3, ch: ArrayLike<number>, off
   // source: Stefan-Boltzmann radiative balance with latitude cosine scaling (default 1361 W/m² at 1 AU)
   const flux = m.old.star?.flux ?? 1361;
   const bond = k === 'ice' ? 0.5 : 0.12;
-  const meanK = (flux * (1 - bond) / (4 * STEFAN)) ** 0.25;
+  const meanK = temperatureKFromFlux(flux * (1 - bond) / 4);
   const cosLat = Math.sqrt(Math.max(0, 1 - d[2] * d[2]));
   return Math.max(20, meanK * (0.65 + 0.5 * cosLat ** 0.5));
 }
@@ -71,7 +71,7 @@ export function volcanicHeatAt(w: World, d: Vector3, ch?: ArrayLike<number>, off
     if (k === 'lava' || k === 'io' || k === 'magma' || lawOf({ made: w.made.kind }).hot > 0) {
       const melt = ch ? sat(ch[offset + HEIGHT_CHANNELS.b]!) : 0;
       const T = ch ? madeWarmthK(w.made, d, ch, offset) : 900;
-      return STEFAN * T ** 4 * (0.05 + 0.95 * melt);
+      return exitanceWm2(T) * (0.05 + 0.95 * melt);
     }
     return undefined;
   }

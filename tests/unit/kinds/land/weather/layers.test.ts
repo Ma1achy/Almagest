@@ -1,5 +1,7 @@
-import { existsSync, readFileSync } from 'node:fs';
+import latticeWgsl from '../../../../../src/core/random/lattice.wgsl?raw';
+import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
+import { loadWasm } from '../../../helpers/wasm';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import field from '../../../../../src/kinds/land/weather/march/field.wgsl?raw';
 import layers from '../../../../../src/kinds/land/weather/march/layers.wgsl?raw';
@@ -7,7 +9,7 @@ import { LAYER_FLOATS, layerWords, MOST_LAYERS } from '../../../../../src/kinds/
 
 const read = (n: string) => readFileSync(new URL(`../../../../${n}`, import.meta.url)), N = 1152, HALF = [11, 46, 175];
 interface Core { memory: WebAssembly.Memory; at(): number; size(): number; room(n: number): number; lumps(): void; whole_sky(w: number, s: number): void; whole_plans(w: number, s: number): void; whole_page(w: number, s: number, layer: number, ring: number, from: number, to: number): void }
-const c = new WebAssembly.Instance(new WebAssembly.Module(read('../src/kinds/land/weather/weather.wasm')), {}).exports as unknown as Core, out = () => new Float32Array(c.memory.buffer, c.at(), c.size()).slice();
+const c = loadWasm<Core>(new URL('../../../../../src/kinds/land/weather/weather.wasm', import.meta.url)), out = () => new Float32Array(c.memory.buffer, c.at(), c.size()).slice();
 const skies = read('fixtures/weather/kinds.txt').toString().trim().split('\n').slice(0, 40).map(l => { const p = l.split('|'); return { name: p[0]!, site: p[2]!.split(' ').map(Number), t: Number(p[3]) }; });
 const put = (site: number[]) => { const at = c.room(12); new Float32Array(c.memory.buffer, at, 12).set(site); };
 const cut = (s: string, from: string, to: string) => { const i = s.indexOf(from), j = s.indexOf(to, i); expect(i, from).toBeGreaterThanOrEqual(0); expect(j, to).toBeGreaterThan(i); return s.slice(i, j); };
@@ -35,9 +37,10 @@ function apart(code: string): string {
 it('has the numbers of its struct in the same order', () => {
   const body = cut(layers, 'struct Layer {', '\n}'), rows = [...body.matchAll(/(\w+): (?:array<vec4f, (\d+)>|vec4[fi])/g)].map(m => Number(m[2] ?? 1)); expect(4 * rows.reduce((a, b) => a + b, 0)).toBe(LAYER_FLOATS); expect(layers).toContain(`const LAYERS = ${MOST_LAYERS}u;`);
 });
-it.runIf(existsSync(new URL('../../../../fixtures/weather/reads-old.bin', import.meta.url)))('reads a layer as the old program read its own pages', () => {
+// source: reads-old.bin from Sheet::at with Plan2::read over uncompressed Sheet::plan samples.
+it('reads each packed layer as the Rust reader reads the uncompressed pages', () => {
   c.lumps(); const block = out(), b = read('fixtures/weather/reads-old.bin'), old = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)), n = old.length / 9, off: Record<string, number[]> = {};
-  const noise = `${cut(field, 'fn sm(', '\n')}\n${cut(field, 'fn hash(', '\n')}\n${cut(field, 'fn billow_at(', '\n')}\n${cut(field, 'fn billow(', '\n}')}\n}`;
+  const noise = `${latticeWgsl}${cut(field, 'fn sm(', '\n')}\n${cut(field, 'fn hash(', '\n')}\n${cut(field, 'fn billow_at(', '\n')}\n${cut(field, 'fn billow(', '\n}')}\n}`;
   const text = layers.replace(/@group\(0\) @binding\(1[456]\)[^\n]*\n/g, '').replace(/let a = textureLoad\(t_plan, [^;]*;/, 'let a = told(ring, i).xy;').replace(/let b = textureLoad\(t_plan_rest, [^;]*;/, 'let b = told(ring, i).z;'); expect(text).not.toMatch(/textureLoad|t_plan/);
   const turned = 'vec2f(0.8 * q.x + 0.6 * q.y, 0.8 * q.y - 0.6 * q.x)', middle = '- 0.4 * vec2f(h[2], h[3])) * 34.0'; expect(text.split(turned).length).toBe(2); expect(text.split(middle).length).toBe(2); const rounded = text.replace(turned, `(${turned} + asked[2].xy)`).replace(middle, `${middle} + asked[2].zw`).replace('f32(hash(i.x, i.y, slot + k, seed) & 0xffffu) / 65536.0', 'asked[3 + k / 4][k % 4]'); expect(rounded).toContain('= asked[3 + k / 4][k % 4]');
   const exec = new WgslExec(new WgslParser().parse(apart(`${noise}
@@ -59,5 +62,7 @@ ${rounded}
     const d = Math.abs(asked[0]! + asked[1]! - drops! - ice!), most = sky[74 + 28 * g! + 4]! * 1.45 + 3.2; if (d > 0.02 * most) { bad++; if (process.env.SHOW) console.log('OFF', name, g, 'size', foot, 'ours', asked[0], asked[1], 'old', drops, ice); } const o = off[`${name} ${g}`] ??= [0, 0, 0, 0]; o[0]!++; o[1] = Math.max(o[1]!, d / most); if (d > 0.02 * most) o[2]!++; o[3] = Math.max(o[3]!, asked[2]! - way!);
   }
   if (process.env.SHOW) { console.log('LAYERS', all, 'places,', bad, 'off by more than 2 %'); for (const [k, v] of Object.entries(off)) console.log('LAYER', k.padEnd(12), 'worst', v[1]!.toFixed(4), 'over', v[2], 'clear way', v[3]!.toFixed(4)); }
-  expect(bad / all).toBeLessThan(0.01); expect(Math.max(...Object.values(off).map(v => v[3]!)), 'a clear way longer than the old one, km').toBeLessThan(0.005);
-}, 600000);
+  expect(all).toBe(1200);
+  expect(bad, 'Keep the noise lengths at Rust precision before applying wind drift').toBe(0);
+  expect(Math.max(...Object.values(off).map(v => v[3]!)), 'a clear way longer than the old one, km').toBeLessThan(0.005);
+});

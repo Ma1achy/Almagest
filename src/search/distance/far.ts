@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../core/memory/cache';
 import { noteFault } from '../../core/workers/spawn';
 import { galaxyScene, tiered } from '../../session/galaxy/scene';
 import { generateProceduralSplats } from '../../makers/cosmos/galaxy/presets/procedural/index';
@@ -52,18 +53,16 @@ export class StarField {
 }
 const SINGLE = 6, SMALLEST = 15;
 export class FarStars {
-  private readonly fields = new Map<string, StarField | null>();
+  private readonly fields = new BoundedMap<string, StarField | null>(3);
   constructor(private readonly sky: Pick<Sky, 'recordNow'>, private readonly universe: number, private readonly how: Common = NONE, private readonly now = nowIn(how)) {}
   field(g: GalaxyAt, params?: ProceduralGalaxyParams): StarField | null {
-    const key = JSON.stringify([g, params ?? null]); let f = this.fields.get(key);
-    if (f === undefined) {
-      const record = isAddress(g) ? this.sky.recordNow(g, this.now.eta) : undefined;
-      if (record && !record.ok) { noteFault(record.error.message, key); return null; }
-      const p = record ? galaxyScene(record.value.galaxy as Galaxy, drawnSeed(this.universe, record.value.address), undefined, this.now.eta) : params ? tiered(params, 'desktop_96k') : null;
-      f = !p || isComposed(p) ? null : new StarField(p, galaxySeed(this.universe, g), oldestStar(lawsAt(this.how, this.now)));
-      if (this.fields.size > 2) this.fields.delete(this.fields.keys().next().value!);
-      this.fields.set(key, f);
-    }
+    const key = JSON.stringify([g, params ?? null]);
+    if (this.fields.has(key)) return this.fields.get(key) ?? null;
+    const record = isAddress(g) ? this.sky.recordNow(g, this.now.eta) : undefined;
+    if (record && !record.ok) { noteFault(record.error.message, key); return null; }
+    const p = record ? galaxyScene(record.value.galaxy as Galaxy, drawnSeed(this.universe, record.value.address), undefined, this.now.eta) : params ? tiered(params, 'desktop_96k') : null;
+    const f = !p || isComposed(p) ? null : new StarField(p, galaxySeed(this.universe, g), oldestStar(lawsAt(this.how, this.now)));
+    this.fields.set(key, f);
     return f;
   }
   ring(g: GalaxyAt, at: Vector3, k: number, params?: ProceduralGalaxyParams): StarAt[] | null { return this.field(g, params)?.ring(at, k) ?? null; }

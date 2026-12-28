@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'vite';
+import { pngBytes, readPng, writePng } from '../png.mjs';
 import { profileTimes } from '../profile/index.mjs';
 import { settings } from '../session/driver.mjs';
 import { usage } from '../../../src/ui/verbs.mjs';
@@ -15,7 +16,6 @@ export function changes(a,b,path='') {
 export async function pictures(work) {
   const server = await createServer({...settings, server:{...settings.server,middlewareMode:true}});
   try {
-    const { readPng, writePng, pngBytes } = await server.ssrLoadModule('/tools/studies/drawn/files.ts');
     const {median}=await server.ssrLoadModule('/src/app/measure/frame/stats.dev.ts');
     const { difference, differencePicture, linear, LUMA } = await server.ssrLoadModule('/src/app/measure/capture/picture.dev.ts');
     const read = file => {

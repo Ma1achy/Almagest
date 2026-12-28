@@ -1,4 +1,5 @@
 
+import { BoundedMap } from '../../../../core/memory/cache';
 import { SCENE_RD } from '../../../../core/physics/dynamics/units';
 import { evaluateDynamicalMerger, isDynamicalMergerEnabled } from '../sim/merger/sim';
 import { mergerProgenitorInputs } from '../sim/merger/inputs';
@@ -196,13 +197,12 @@ export function groupMembers(p: ProceduralGalaxyParams): GroupMember[] {
 }
 const groupTime = (p: ProceduralGalaxyParams) => Math.min(GROUP_LAST_MYR, Math.max(0, p.groupTimeMyr ?? GROUP_MYR)) / MERGER_TIME_UNIT_MYR;
 export interface GroupTides { key: string; flows: (MergerFlowLattice | null)[] }
-const TIDES = new Map<string, GroupTides['flows']>();
+const TIDES = new BoundedMap<string, GroupTides['flows']>(6);
 const tidesKey = (p: ProceduralGalaxyParams) => JSON.stringify([groupMembers(p), p.seed, groupTime(p)]);
 export const groupTides = (p: ProceduralGalaxyParams): GroupTides | undefined => { const key = isGroup(p) ? tidesKey(p) : '', flows = TIDES.get(key); return flows && { key, flows }; };
 export function takeTides(t: GroupTides | undefined): void {
   if (!t) return;
-  TIDES.delete(t.key); TIDES.set(t.key, t.flows);
-  if (TIDES.size > 6) TIDES.delete(TIDES.keys().next().value!);
+  TIDES.set(t.key, t.flows);
 }
 export const isComposed = (p: ProceduralGalaxyParams) => isDynamicalMergerEnabled(p) || !!p.placements?.length || isGroup(p) || isDisplaced(p);
 
@@ -238,17 +238,12 @@ function groupScene(params: ProceduralGalaxyParams): GalaxyScene {
   return { galaxies, starburstGain: 1, dynamics: null };
 }
 
-const SCENE_CACHE = new Map<string, GalaxyScene>();
 const SCENE_CACHE_MAX = 8;
+const SCENE_CACHE = new BoundedMap<string, GalaxyScene>(SCENE_CACHE_MAX);
 
 export function buildGalaxyScene(params: ProceduralGalaxyParams): GalaxyScene {
   if (isGroup(params)) {
-    const id = JSON.stringify(params), held = SCENE_CACHE.get(id);
-    if (held) return held;
-    const scene = groupScene(params);
-    if (SCENE_CACHE.size >= SCENE_CACHE_MAX) SCENE_CACHE.delete(SCENE_CACHE.keys().next().value!);
-    SCENE_CACHE.set(id, scene);
-    return scene;
+    return SCENE_CACHE.getOrMake(JSON.stringify(params), () => groupScene(params));
   }
   if (!isDynamicalMergerEnabled(params)) {
     if (isDisplaced(params) && !params.placements?.length) {
@@ -291,10 +286,6 @@ export function buildGalaxyScene(params: ProceduralGalaxyParams): GalaxyScene {
     return { spec: { key: g, params: specParams }, map: progenitorMap(state, g, specParams) };
   });
   const scene: GalaxyScene = { galaxies, starburstGain: state.starburstGain, dynamics: state };
-  if (SCENE_CACHE.size >= SCENE_CACHE_MAX) {
-    const oldest = SCENE_CACHE.keys().next().value;
-    if (oldest !== undefined) SCENE_CACHE.delete(oldest);
-  }
   SCENE_CACHE.set(key, scene);
   return scene;
 }

@@ -1,8 +1,13 @@
+import { unitOr, dot as dot3, cross as cross3 } from '../../../core/math/vec';
+export { dot3, cross3 };
+import { smoothstep01 } from '../../../core/math/smooth';
+import { gasScaleM } from '../../../core/physics/matter/gas-scale';
+import { saturationVapourPressurePa, saturationTemperatureK } from '../../../core/physics/matter/vapour';
 import { stream, streamId, streamOf } from '../../../core/stream';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { steps, window, words, type Moment } from '../../../universe/time/clock';
-import { gradientNoise3D } from '../terrain-processes/noise';
-import { specificGasConstant, type VapourRecord, type WeatherWorld } from './records';
+import { gradientNoise3D } from '../terrain/noise';
+import { specificGasConstant, type WeatherWorld } from './records';
 
 export function clampValue(value: number, low: number, high: number): number {
   return value < low ? low : value > high ? high : value;
@@ -16,29 +21,9 @@ export function lerpValue(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
-export function smoothRange(edge0: number, edge1: number, x: number): number {
-  const span = edge1 - edge0;
-  if (Math.abs(span) < 1e-12) return x >= edge1 ? 1 : 0;
-  const t = clamp01((x - edge0) / span);
-  return t * t * (3 - 2 * t);
-}
+export const smoothRange = (edge0: number, edge1: number, x: number) => smoothstep01(Math.abs(edge1 - edge0) < 1e-12 ? edge1 : edge0, edge1, x);
 
-export function dot3(a: Vector3, b: Vector3): number {
-  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-}
-
-export function cross3(a: Vector3, b: Vector3): Vector3 {
-  return [
-    a[1] * b[2] - a[2] * b[1],
-    a[2] * b[0] - a[0] * b[2],
-    a[0] * b[1] - a[1] * b[0],
-  ];
-}
-
-export function unit3(v: Vector3): Vector3 {
-  const length = Math.hypot(v[0], v[1], v[2]);
-  return length > 1e-12 ? [v[0] / length, v[1] / length, v[2] / length] : [0, 0, 1];
-}
+export const unit3 = (v: Vector3): Vector3 => unitOr(v, [0, 0, 1], 1e-12);
 
 export function tangentProject(vec: Vector3, normal: Vector3): Vector3 {
   const radial = dot3(vec, normal);
@@ -206,19 +191,7 @@ export function advectedStreamCurl(
   return { value: totalValue, curl: [cx, cy, cz] };
 }
 
-export function saturationVapourPressurePa(vapour: VapourRecord, temperatureK: number): number {
-  // source: Clausius-Clapeyron equation with constant latent heat
-  const safeT = Math.max(temperatureK, 20);
-  const exponent = (vapour.latentHeatJKg / vapour.gasConstantJKgK) * (1 / vapour.triplePointK - 1 / safeT);
-  return vapour.triplePressurePa * Math.exp(clampValue(exponent, -60, 25));
-}
-
-export function iceSaturationVapourPressurePa(vapour: VapourRecord, temperatureK: number): number {
-  // source: Clausius-Clapeyron over ice with sublimation heat 1.133 * Lv (whole-weather state.rs)
-  const safeT = Math.max(temperatureK, 20);
-  const exponent = (1.133 * vapour.latentHeatJKg / vapour.gasConstantJKgK) * (1 / vapour.triplePointK - 1 / safeT);
-  return vapour.triplePressurePa * Math.exp(clampValue(exponent, -60, 25));
-}
+export { saturationVapourPressurePa, iceSaturationVapourPressurePa } from '../../../core/physics/matter/vapour';
 
 export function saturationMixingRatio(world: WeatherWorld, temperatureK: number, pressurePa: number): number {
   const safeP = Math.max(pressurePa, 1);
@@ -245,7 +218,7 @@ export function moistLapseRateKM(world: WeatherWorld, temperatureK: number, pres
 }
 
 export function scaleHeightM(world: WeatherWorld, temperatureK: number): number {
-  return (specificGasConstant(world) * Math.max(temperatureK, 30)) / world.gravityMS2;
+  return gasScaleM({ temperatureK: Math.max(temperatureK, 30), molarKg: world.molarMassKg }, world.gravityMS2);
 }
 
 export function depthScaleRatio(world: WeatherWorld): number {
@@ -265,7 +238,5 @@ export function tropopauseHeightM(world: WeatherWorld, sinLat: number): number {
 export function dewPointK(world: WeatherWorld, mixingRatio: number, pressurePa: number): number {
   const ratio = specificGasConstant(world) / world.vapour.gasConstantJKgK;
   const vapourPa = Math.max((mixingRatio * pressurePa) / (ratio + mixingRatio), 1e-12);
-  const invT = 1 / world.vapour.triplePointK
-    - (world.vapour.gasConstantJKgK / world.vapour.latentHeatJKg) * Math.log(vapourPa / world.vapour.triplePressurePa);
-  return 1 / Math.max(invT, 1e-4);
+  return saturationTemperatureK(world.vapour, vapourPa);
 }

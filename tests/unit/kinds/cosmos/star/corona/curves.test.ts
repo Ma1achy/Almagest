@@ -16,7 +16,7 @@ it('grows the study\'s kind of jets: as many, as high, as wide, leaning as much'
   });
   // Study: jets, height in Mm at the middle and at 95 %, half width in km, lean in degrees; within three times its own spread, or 5 %.
   ([[4296, 200], [3.225, .026], [7.563, .12], [123.4, .62], [16.52, .78]] as const).forEach(([want, spread], k) => expect(Math.abs(mean(all.map(a => a[k]!)) - want), `number ${k}`).toBeLessThan(Math.max(3 * spread, .05 * want)));
-}, 30000);
+});
 it('stands the same for the same chance, and its feet are on the star', () => { const a = made(0); expect(made(0).data).toEqual(a.data); for (let j = 0; j < a.data.length; j += 6 * a.points) expect(Math.abs(Math.hypot(a.data[j]!, a.data[j + 1]!, a.data[j + 2]!) - 1)).toBeLessThan(1e-5); });
 const chance = (a: number, b: number) => { const r = new Chance(a, b); let i = 0; return { u: () => r.u(1, i++), n: () => r.n(2, i++) }; };
 const place = (v: Curves, j: number, k: number) => [...v.data.subarray(6 * (j * v.points + k), 6 * (j * v.points + k) + 3)] as Vector3;
@@ -27,9 +27,9 @@ it('roots as many fibrils as the study, as long and as wide', () => {
   for (let j = 0; j < n; j += 7) { let l = 0; for (let k = 1; k < v.points; k++) { const p = place(v, j, k - 1); l += Math.hypot(...place(v, j, k).map((x, i) => x - p[i]!)); } long.push(l * a.mm); wide.push(v.data[6 * j * v.points + 3]! * a.mm * 1e3); }
   for (let i = 0; i < v.data.length; i += 6) { gas += v.data[i + 4]! * v.data[i + 3]!; light += v.data[i + 5]! * v.data[i + 3]!; }
   expect(v.data.every(Number.isFinite)).toBe(true); expect(Math.abs(n / 34190 - 1)).toBeLessThan(.06); expect(Math.abs(middle(long) / 5.969 - 1)).toBeLessThan(.03); expect(Math.abs(middle(wide) / 170.3 - 1)).toBeLessThan(.02); expect(Math.abs(light / gas / .0739 - 1)).toBeLessThan(.02);
-}, 60000);
+});
 it('hangs a curtain on the star, no higher than its crest may be, with threads as wide as the study has them', () => {
   const v = curtain(star, { mid: [1, 0, 0], along: [0, 1, 0], length: 150, height: 52, threads: 520 }, chance(300, 9)), n = v.data.length / 6 / v.points, wide: number[] = []; let low = 9, top = 0;
   for (let j = 0; j < n; j++) { wide.push(v.data[6 * j * v.points + 3]! * star.mm * 1e3); for (let k = 0; k < v.points; k++) { const z = (Math.hypot(...place(v, j, k)) - 1) * star.mm; low = Math.min(low, z); if (v.data[6 * (j * v.points + k) + 4]! > 0) top = Math.max(top, z); } }
   expect(n).toBe(522); expect(v.data.every(Number.isFinite)).toBe(true); expect(low).toBeGreaterThan(-.1); expect(top).toBeLessThan(52 * 1.12 * 1.1); expect(top).toBeGreaterThan(20); expect(Math.abs(middle(wide) / 200 - 1)).toBeLessThan(.12);
-}, 60000);
+});

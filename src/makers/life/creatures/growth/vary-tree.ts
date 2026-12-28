@@ -1,3 +1,5 @@
+import { latticeFinish } from '../../../../core/random/lattice.twin';
+import { smoothstep01 as smoothStep } from '../../../../core/math/smooth';
 import { cos, sin } from '../../../../core/math/det';
 import type { Vec3 } from './types';
 
@@ -8,10 +10,6 @@ export interface TreeVaryFrame {
 
 export type TreeLean = readonly [number, number];
 
-function smoothStep(edge0: number, edge1: number, x: number): number {
-  const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
-  return t * t * (3 - 2 * t);
-}
 
 // source: exp/grown-worlds 7b83c1389 src/flora/vary.ts — 24-bit integer hash matching WGSL vary.wgsl
 export function treeChance(treeNumber: number, index: number): number {
@@ -19,12 +17,7 @@ export function treeChance(treeNumber: number, index: number): number {
 }
 
 // source: Murmur3-style 32-bit avalanche mixer mapping any individual seed to stem number 1..65535 (0 reserved for unvaried original)
-export function treeNumberOf(id: number): number {
-  let x = id >>> 0;
-  x = Math.imul(x ^ (x >>> 15), 0x2c1b3c6d);
-  x = Math.imul(x ^ (x >>> 12), 0x297a2d39);
-  return ((x ^ (x >>> 15)) >>> 0) % 65535 + 1;
-}
+export function treeNumberOf(id: number): number { return latticeFinish(id) % 65535 + 1; }
 
 export function treeLeafDensity(treeNumber: number): number {
   return treeNumber ? 0.76 + 0.24 * treeChance(treeNumber, 1) : 1;

@@ -1,3 +1,5 @@
+import { BoundedMap } from '../../../core/memory/cache';
+import { relativeFrequencyWeight } from '../../../core/physics/light/planck';
 import { broken } from '../../../core/result';
 import referencePSF from '../../../../data/halation-reference.json';
 import {layerBasis,type Medium} from '../../../makers/cosmos/galaxy/spectrum/film-device';
@@ -25,7 +27,7 @@ async function fetchTable(id:string,quiet:boolean) {
   await ahead.fetch?.('halation/'+id,quiet);
   tables.set(id,await get());
 }
-const decoded=new Map<string,Float64Array[][][]>();
+const decoded=new BoundedMap<string,Float64Array[][][]>(4);
 
 const empty=new Float64Array(bins);
 function unpack(encoded:string) {
@@ -57,16 +59,10 @@ export function projectKernels(stock:Medium,sources?:Spectrum[],lineNm?:number,s
   const id=tableId(stock,options.plate,options.supportEra);
   const table=tables.get(id);
   if (!table) broken('The scattering table of the film '+id+' is not loaded');
-  let data=decoded.get(id);
-  if (!data) {
-    data=table.data.map(byBand=>byBand.map(()=>[]));
-    if (decoded.size>=4) decoded.delete(decoded.keys().next().value!);
-    decoded.set(id,data);
-  }
+  const data=decoded.getOrMake(id,()=>table.data.map(byBand=>byBand.map(()=>[])));
   const count=stock.logSensitivity.length;
   const nm=Array.from({length:701},(_,i)=>300+i);
-  const a=14387769/stock.params.kelvin;
-  const reference={nm,fnu:nm.map(n=>(555/n)**3*Math.expm1(a/555)/Math.expm1(a/n))};
+  const reference={nm,fnu:nm.map(n=>relativeFrequencyWeight(n / 1000, stock.params.kelvin))};
   const out=data.map(()=>Array.from({length:16},()=>new Float64Array(bins)));
   const flat=new Float32Array(12);
   for(let j=0;j<3;j++) {
@@ -201,7 +197,7 @@ function continuum(speed:number) {
 }
 
 let geometry:ReturnType<typeof quadrature>|undefined;
-const recent=new Map<string,{flat:Float32Array<ArrayBuffer>;levels:Float32Array<ArrayBuffer>[]}>();
+const recent=new BoundedMap<string,{flat:Float32Array<ArrayBuffer>;levels:Float32Array<ArrayBuffer>[]}>(8);
 export function stencils(stock:Medium,pitch:number,sources?:Spectrum[],lineNm?:number,speed=0,field=false,options:HalationOptions={}) {
   const key=tableId(stock,options.plate,options.supportEra)+':'+pitch+':'+lineNm+':'+speed+':'+field;
   const cached=!sources && recent.get(key);
@@ -239,9 +235,6 @@ export function stencils(stock:Medium,pitch:number,sources?:Spectrum[],lineNm?:n
     }
     return taps.slice(0,p);
   });
-  if (!sources) {
-    if (recent.size>=8) recent.delete(recent.keys().next().value!);
-    recent.set(key,{flat,levels});
-  }
+  if (!sources) recent.set(key,{flat,levels});
   return {flat,levels};
 }

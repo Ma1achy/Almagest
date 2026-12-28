@@ -131,5 +131,5 @@ describe('1,000 generated systems beside published astronomical surveys', () => 
     const perMDwarf = mDwarfSmallWithin200d / redDwarfs.length;
     expect(perMDwarf).toBeGreaterThan(1.5);
     expect(perMDwarf).toBeLessThan(3.2);
-  }, 120000);
+  });
 });

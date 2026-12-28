@@ -1,3 +1,4 @@
+import { solarLuminosityErgS } from '../../../../../core/physics/constants';
 import type { Kiloparsecs, Gauss } from '../../laws/types';
 import sed from '../../../../../generated/default_sed_v2.json';
 import dustIr from '../data/light/dust-ir.json';
@@ -11,10 +12,10 @@ import { ABSORBED_PER_SFR } from '../gas/light/ionisation';
 import { SCENE_RD } from '../../../../../core/physics/dynamics/units';
 import {
   bremsEmissivity, electronLIS, gevOfNu, inverseComptonEmissivity, pionEmissivity, synchrotronEmissivity,
-} from './cosmic-rays';
-import { C, EV, H, KPC, MP, MSUN, PC, integrateLog, nuOfUm, umOfNu } from '../../../../../core/physics/light/spectrum-domain';
+} from '../../../../../core/physics/light/spectrum/cosmic-rays';
+import { C, EV, H, KPC, MP, MSUN, PC, integrateLog, nuOfUm, umOfNu } from '../../../../../core/physics/light/spectrum/domain';
 import { freeFreeEmissivity, freeFreeOpacity } from '../../../../../core/physics/light/gas/freefree';
-import { CMB, DUST_BETA, dustOptics, gasCrossSection, photonPairOpacity, type PhotonField } from './opacity';
+import { CMB, DUST_BETA, dustOptics, gasCrossSection, photonPairOpacity, type PhotonField } from '../../../../../core/physics/light/spectrum/opacity';
 import { HALO_GAS, XRB, dustTail, hotGasContinuum, spinningDust, xrayBinarySpectrum } from './sources';
 
 export interface CosmicRayDisc {
@@ -35,7 +36,7 @@ export interface CosmicRayDisc {
 export const MW_COSMIC_RAYS: CosmicRayDisc = { rScale: 6, rScaleOuter: Infinity, halo: 4, rMax: 20, bRandom: 5e-6, bRegular: 3e-6, bR: 30, bZ: 4 };
 
 const R0 = MILKY_WAY.r0Kpc;
-const L_SUN = 3.828e33;
+const L_SUN = solarLuminosityErgS;
 const SOLAR_LNU = 4 * Math.PI * (10 * PC) ** 2 * 3.631e-20 * 10 ** (-0.4 * 4.65);
 const Z_SUN = sed.grids.log10_z_solar.indexOf(0);
 const lnUm = sed.scrubber.wavelength_um.map(Math.log);

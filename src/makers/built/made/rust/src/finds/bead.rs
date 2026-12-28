@@ -202,8 +202,7 @@ impl Far for Breath {
             for s in suns {
                 let (sd, _, e) = s.see(o, b);
                 let c = d.dot(sd);
-                let g: f64 = 0.5;
-                l += e * (t * sg * dt * (1.0 - g * g) / (4.0 * PI * (1.0 + g * g - 2.0 * g * c).powf(1.5)))
+                l += e * (t * sg * dt * phase_hg(c, 0.5))
             }
             t *= (-sg * dt).exp()
         }

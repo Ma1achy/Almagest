@@ -4,7 +4,7 @@ import type { Vector3 } from '../../../core/physics/light/sunlight';
 import type { Moment } from '../../../universe/time/clock';
 import type { StarSystem } from '../../../universe/systems/record';
 import type { Gases } from '../../../universe/systems/air/sea';
-import { unit } from '../terrain-processes/noise';
+import { unit } from '../terrain/noise';
 import { floatOnWaters, worldAnnualBudget } from './budget';
 import type { DepthColumnReading } from './depth';
 import type {

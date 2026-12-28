@@ -1,4 +1,4 @@
-use crate::{body::tube, coat::Pal, g::*, mesh::*};
+use crate::{body::tube, coat::Pal, geometry::*, mesh::*};
 #[derive(Clone, Debug)]
 pub struct Rec {
     pub h: f32,

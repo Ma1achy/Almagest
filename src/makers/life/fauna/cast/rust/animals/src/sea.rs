@@ -1,4 +1,4 @@
-use crate::{body::ID, cast::four, m::*, out::*};
+use crate::{body::ID, cast::four, vector::*, out::*};
 fn opts(a: &[String]) -> impl Fn(&str, f32) -> f32 + '_ {
     move |n: &str, d: f32| {
         a.iter()

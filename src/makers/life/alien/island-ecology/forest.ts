@@ -4,7 +4,7 @@ import { type Site, type Stem, draw, floor, ground, limbsOf, lying, shade, thick
 import { leafColour, starColour } from '../living-ground/light.ts';
 import { SPECIES } from '../living-ground/plants/species.ts';
 import type { Genome } from '../genomes/genome.ts';
-import { type Hangers, sling } from './hang.ts';
+import { type Hangers, sling } from '../living-ground/plants/hang.ts';
 import { type Flora, hangers } from './isle.ts';
 import { light as lampsOf, planted, sow, type Sown } from './sow.ts';
 import { type Glow, type World } from './world.ts';

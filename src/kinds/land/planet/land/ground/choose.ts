@@ -1,7 +1,7 @@
 import { patchOf, reads, texelKm, type GroundView } from './ask';
 import type { Page } from '../page/index';
-import { finestLevel } from '../../../../../core/math/cube';
-import { cross, dot, unit } from '../../../../../makers/land/terrain-processes/noise';
+import { finestLevel } from '../../../../../core/math/geometry/cube';
+import { cross, dot, unit } from '../../../../../makers/land/terrain/noise';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import type { PageName, PageTable } from '../page/table';
 

@@ -15,7 +15,7 @@ const { herb } = await import('../../../src/kinds/life/herb');
 const { worldFor } = await import('../../../src/engine/run/fields/near');
 const { growthOf } = await import('../../../src/makers/life/flora/sites/grown');
 const { whyAt } = await import('../../../src/makers/life/flora/sites/why.dev');
-const { faceOf } = await import('../../../src/core/math/cube');
+const { faceOf } = await import('../../../src/core/math/geometry/cube');
 
 const { ground } = filmGround(), kinds = [tree, farWood, herb], source = placing(kinds);
 const growth = growthOf(worldFor(ground.land!, ground.radiusM).living!), f = faceOf(ground.eyeM), [x, y] = growth.causes.onFace(f.face, f.u, f.v);
@@ -31,7 +31,7 @@ it('grows no tree to place one, living or dead', () => {
   expect(trees).toBeGreaterThan(50);
   expect(dead).toBeGreaterThan(0);
   expect(grown.filter(k => !k.log)).toEqual([]);
-}, 120000);
+});
 
 it('says of a place what each plant lacks there, by the laws that sow it', () => {
   const stems = growth.stand(f.face).in(x - 60, y - 60, x + 60, y + 60).filter(s => !s.bush);
@@ -48,4 +48,4 @@ it('says of a place what each plant lacks there, by the laws that sow it', () =>
   }
   expect(new Set(why.trees.map(t => t.least)).size).toBeGreaterThan(1);
   console.log(JSON.stringify({ ...why, trees: why.trees.slice(0, 3), plants: why.plants.slice(0, 2) }));
-}, 120000);
+});

@@ -3,7 +3,7 @@ import { unevenArms, unevenParams } from '../../physics/gas/flow/uneven';
 import { galaxyInput, USE_D1_DUST, USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from '../../physics/galaxy-model';
 import { GalaxyPotential } from '../../physics/potential';
 import { SCENE_RD } from '../../../../../core/physics/dynamics/units';
-import { smoothstep01 } from '../../../../../core/math/smooth';
+import { risingRamp as smoothstep01 } from '../../../../../core/math/smooth';
 import { randF32 } from '../../../../../core/random/rng';
 import { STREAM_PHOTO_VARIATION } from '../../../../../universe/stream/names';
 import { params as gasPriors } from '../../physics/data/params';

@@ -38,12 +38,12 @@ it('lays its patches where the old reader has them: the same height at the same 
   const c = seaCore.own(); c.sea(9.81, 9, 0.6, 5e5, 48, 1e9, 7, 128, 2, 12); c.fill(0); const p = planOf(c); expect(p.bands[0]!.patches.length).toBe(4 * 65536);
   const off = ([[3, 5], [-140, 260], [811, -77], [-402, -333], [95, 640], [-1270, 48]] as const).map(([x, y]) => { c.waves(x, y, 0, 0, 1, 0.01); return Math.abs(height(p.bands, 0.6, x, y) - answer(c)[0]!) / p.height; });
   for (const x of off) expect(x).toBeLessThan(1e-3);
-}, 60000);
+});
 it('breaks its waves into the same foam, and opens it into the same lace', () => {
   const c = seaCore.own(); c.sea(9.81, 11, 0.6, 5e5, 48, 1e9, 7, 128, 4, 0.05); c.foam(60, 11, 11, 0.6, 30, 400, 0, 0, 0, 0, 96, 0.6); expect(apart(answer(c), native[13]!)).toBeLessThan(1e-4);
   c.froth(-20, 9, 1.3, 0.4, 30, 0.1); expect(apart(answer(c), native[14]!)).toBeLessThan(2e-3); c.froth(-300, 90, 31, -7, 30, 3); expect(apart(answer(c), native[15]!)).toBeLessThan(2e-3);
   c.foam_page(0); expect(answer(c).length).toBe(2 * 96 * 96); c.cover(3, -8, 0.21, 0.13, 40, 0.4, 0.05); expect(apart(answer(c), native[16]!)).toBeLessThan(1e-4);
-}, 60000);
+});
 it('lights the same water through the old eye, and a flat channel through any other', () => {
   const c = seaCore.own(); c.water(0.12, 0, 0, 0, 1); const old = answer(c); expect(apart(old, native[17]!)).toBeLessThan(1e-5); expect(old.length).toBe(3 * (2 + 16 + 32));
   const one = new Float32Array(93); [20, 15, 5].forEach((band, q) => { one[31 * q + band] = 1; }); new Float32Array(c.memory.buffer, c.room(93), 93).set(one); c.water(0.12, 0, 0, 0, 0); const o = answer(c), through = (k: number, q: number) => o[54 + 3 * k + q]!;
@@ -57,4 +57,4 @@ it('solves the living coast and moves its surf as the native build does', () => 
     c.land_surf(-30, -20, 2.3, 1.1, 40, 4000, 0.05); expect(apart(answer(c), native[19 + 2 * k]!), name).toBeLessThan(1e-3); c.land_map(); expect(answer(c).length).toBe(29 * 48 * 48);
   });
   c.land_surf(-30, -20, 2.3, 1.1, 40, 4000, 0.05); const now = answer(c); c.land_surf(-30, -20, 2.3, 1.1, 40, 4711.3, 0.05); expect(apart(answer(c), now)).toBeGreaterThan(0.05); c.land_surf(-30, -20, 2.3, 1.1, 40, 4000, 0.05); expect(apart(answer(c), now)).toBe(0);
-}, 120000);
+});

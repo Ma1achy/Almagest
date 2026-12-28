@@ -1,3 +1,4 @@
+import { gasSoundMS, pressurePerDensityM2S2 } from '../../../core/physics/matter/gas-scale';
 import { broken } from '../../../core/result';
 import * as det from '../../../core/math/det';
 import { solarPerH } from '../../time/solar';
@@ -33,7 +34,7 @@ export function discAt(disc: BirthDisc, radiusAu: number) {
   const surfaceKgM2 = disc.massKg * det.exp(-radiusAu / scaleAu) / (2 * Math.PI * scaleAu * radiusAu * (AU * AU));
   // source: isothermal hydrostatic disc, P0 = gas column * sound speed * orbital frequency / sqrt(2π).
   const particlesMolKg = 1000 * (gas.H / 2.016 + gas.He / 4.0026);
-  const soundMs = Math.sqrt(8.314462618 * temperatureK * particlesMolKg / totalMass(gas));
+  const soundMs = gasSoundMS(1, pressurePerDensityM2S2(temperatureK, totalMass(gas) / particlesMolKg));
   const frequency = Math.sqrt(G * hostKg / det.whole(radiusAu * AU, 3));
   const pressurePa = surfaceKgM2 * totalMass(gas) * soundMs * frequency / Math.sqrt(2 * Math.PI);
   return { surfaceKgM2, temperatureK, pressurePa, solid, gas };

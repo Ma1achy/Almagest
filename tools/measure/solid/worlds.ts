@@ -1,5 +1,5 @@
-import { direction, faceOf, nodeAt } from '../../../src/core/math/cube';
-import { hash4 } from '../../../src/makers/land/terrain-processes/noise';
+import { direction, faceOf, nodeAt } from '../../../src/core/math/geometry/cube';
+import { hash4 } from '../../../src/makers/land/terrain/noise';
 import { Ground, type Matter, type Relief } from '../../../src/engine/simulate/solid/ground';
 import { upright, type Shape } from '../../../src/engine/simulate/solid/geometry/shapes';
 import { group, type Contents, type Group, type Strewn } from '../../../src/engine/simulate/solid/space';

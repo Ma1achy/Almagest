@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SUBSTANCES, substance } from '../../../../../src/makers/shared/stuffs/substances';
+import { SUBSTANCES, substance } from '../../../../../src/core/physics/matter/substances/index';
 import type { RingingShape, SoundSolid } from '../../../../../src/makers/shared/sound/making';
 import { listed } from '../../../../../src/makers/shared/sound/events';
 import { bubbleDecay, bubbleHz } from '../../../../../src/makers/shared/sound/laws/bubbles';

@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../../core/memory/cache';
 import { byName, childOf, draw } from '../../../core/random/chain';
 import type { Moment } from '../../../universe/time/clock';
 import type { BarrierGraph, RegionInfo } from './habitat/barriers';
@@ -178,14 +179,12 @@ const PRESENT: Moment = 0n;
 interface Tables { readonly listed: readonly SpeciesRecord[]; readonly natives: Map<number, SpeciesRecord[]>; readonly regions: Map<number, readonly RegionKind[]> }
 
 export function kindsListedByEra(world: LifeWorld, barriers: BarrierGraph, conditions: ConditionsDoor): (date: Moment) => EraList {
-  const kept = new Map<string, Tables>(), earthSimilarity = earthLikeness(world);
+  const kept = new BoundedMap<string, Tables>(6), earthSimilarity = earthLikeness(world);
   let last: { readonly since: Moment; readonly list: EraList } | undefined;
   const listAt = (ageGyr: number): EraList => {
     const { stage, timeline, why: stageWhy } = lifeStageAt(world, ageGyr);
     const listed = stage === 'lifeless' ? [] : listedAt(world, barriers, stage, ageGyr), key = `${stage} ${listed.map(sp => sp.id).join()}`;
-    const tables = kept.get(key) ?? { listed, natives: new Map<number, SpeciesRecord[]>(), regions: new Map<number, readonly RegionKind[]>() };
-    kept.set(key, tables);
-    if (kept.size > 6) kept.delete(kept.keys().next().value!);
+    const tables = kept.getOrMake(key, () => ({ listed, natives: new Map<number, SpeciesRecord[]>(), regions: new Map<number, readonly RegionKind[]>() }));
     const nativesHere = (region: RegionInfo): SpeciesRecord[] => {
       if (stage === 'lifeless') return [];
       const had = tables.natives.get(region.id) ?? nativesOf(world, barriers, conditions, stage, timeline, region);

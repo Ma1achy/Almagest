@@ -1,5 +1,5 @@
 import { byName, draw } from '../../../../core/random/chain';
-import { clamp, smooth } from '../../../land/terrain-processes/noise';
+import { clamp, smooth } from '../../../land/terrain/noise';
 import type { BarrierCost, BarrierGraph, RegionInfo } from './barriers';
 import { lightUnder, PATCH_M, type Place, type PlaceConditions } from './conditions';
 import { breathOf, livesIn, realmOf, REALMS, usedMedia, type Realm } from './media';

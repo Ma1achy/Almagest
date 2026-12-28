@@ -1,6 +1,6 @@
 import { onSite, type KindScene } from '../../../engine/run/things/scene';
 import { type Thing, item } from '../../../engine/simulate/things/laid-kind';
-import type { Copy } from '../../../makers/built/craft/laid/shapes';
+import type { Copy } from '../../../makers/shared/laid/shapes';
 import { livingPlace } from '../../../makers/life/flora/sites/all';
 import { laidBetween } from './index';
 

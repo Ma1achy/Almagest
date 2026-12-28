@@ -1,4 +1,6 @@
 // source: cloud/disc-volume-4 model.py (Disc); GM/c^2, GM/c^3
+#[path = "../../../../../core/math/integration/erf.gen.rs"]
+mod erf;
 use crate::light::SIGMA;
 use crate::swirl::{self, Pattern};
 use std::f64::consts::PI;
@@ -6,7 +8,7 @@ use std::f64::consts::PI;
 pub const ROWS: usize = 512;
 // source: model.py (NC, NT); 300 K to 3e8 K
 pub const LAW_R: usize = 24; pub const LAW_T: usize = 160;
-const G: f64 = 6.67430e-8; const C: f64 = 2.99792458e10; const MSUN: f64 = 1.98841e33;
+const G: f64 = crate::constants::GRAVITY_CM3_G_S2; const C: f64 = crate::constants::LIGHT_SPEED_CM_S; const MSUN: f64 = crate::constants::SOLAR_MASS_G;
 const EDD: f64 = 1.257e38; // erg/s a solar mass, hydrogen
 pub fn rg_cm(m: f64) -> f64 { G * MSUN * m / (C * C) }
 /// GM/c^3 in seconds.
@@ -95,11 +97,7 @@ fn legendre(n: usize) -> Vec<(f64, f64)> {
     }).collect()
 }
 
-fn erfc(x: f64) -> f64 {
-    if x < 0.0 { return 2.0 - erfc(-x); }
-    if x < 2.5 { let (mut s, mut t, mut n) = (x, x, 0.0); loop { n += 1.0; t *= -x * x / n; let d = t / (2.0 * n + 1.0); s += d; if d.abs() < 1e-17 { break; } } return 1.0 - 2.0 / PI.sqrt() * s; }
-    let mut f = 0.0; for k in (1..80).rev() { f = 0.5 * k as f64 / (x + f); } (-x * x).exp() / PI.sqrt() / (x + f)
-}
+use self::erf::erfc;
 pub fn lnprof(p: f64, sk: f64) -> f64 { if p < 1.0 { -p * p } else { -1.0 - (p - 1.0) / sk - if p > 2.0 { 0.6 * (p - 2.0).powi(2) } else { 0.0 } } }
 pub fn column(p: f64, sk: f64) -> f64 {
     let q = (p - 2.0).max(0.0); let k = 0.6f64.sqrt(); let c = 1.0 / (2.0 * sk * k); let u = k * q + c;

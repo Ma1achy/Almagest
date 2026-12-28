@@ -25,15 +25,15 @@ it('draws the regions of the 23 December showcase', () => {
     expect(Math.abs(by.get(id)!.q / q - 1)).toBeLessThan(.05); expect(by.get(id)!.ageMyr).toBeCloseTo(age, 1);
   }
   for (const [id, x, y, z] of [['754.0.0', .8646, .0239, -.0035], ['754.0.5', .8827, .0296, -.0226]] as const) by.get(id)!.centre.forEach((v, i) => expect(v).toBeCloseTo([x, y, z][i]!, 4));
-}, 120000);
+});
 
 it('reads the dust pattern above the galaxy\'s plane, wherever the layer lies', () => {
   const ctx = made('milky_way').structureCtx, dust = sceneDust(ctx), f = sceneField(dust), lifted = sceneField({ ...dust, plane: () => .03 });
   for (const p of [[.5, .3, .01], [1.2, -.4, -.02]] as [number, number, number][]) expect(lifted(p, .002)).toBe(f(p, .002));
-}, 120000);
+});
 
 it('leaves the discs of a merger whole', () => {
   const g = made('antennae_merger').galaxies!;
   expect(g).toHaveLength(2);
   for (const one of g) { expect(one.carried).toBeUndefined(); expect(one.place.tidal).toBe(true); }
-}, 120000);
+});

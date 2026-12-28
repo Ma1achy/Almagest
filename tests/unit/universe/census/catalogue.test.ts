@@ -130,7 +130,7 @@ describe('two ways to ask', () => {
     expect(median(s.map(g => g.stars))).toBeGreaterThan(5 * median(t.map(g => g.stars)));
     const g = valueOf(showcase(5, { back: 10, logStars: [10, 11] }));
     expect(g.t).toBeCloseTo(cosmos.ageGyr(0) - 10, 6); expect(g.stars).toBeGreaterThan(1e10);
-  }, 60000);
+  });
   it('satellites come with their hosts', () => {
     const all = sampleSpace(0, 150, 3, 10.5), sat = all.filter(x => x.galaxy.satellite);
     expect(sat.length).toBeGreaterThan(50); expect(sat.every(x => x.galaxy.host > x.galaxy.halo * 0.9)).toBe(true);
@@ -151,7 +151,7 @@ describe('what the renderer draws', () => {
     const rng = () => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; };
     expect(valueOf(generateSurpriseGalaxy(rng()))).toEqual(valueOf(generateSurpriseGalaxy(rng(), false)));
     expect(valueOf(generateSurpriseGalaxy(rng(), true))).toHaveProperty('galaxy');
-  }, 30000);
+  });
 });
 
 it('gives the seed and the wish that the census could not meet', () => {

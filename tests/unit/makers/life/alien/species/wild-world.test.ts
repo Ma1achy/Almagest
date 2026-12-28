@@ -7,10 +7,10 @@ import { makeSystem } from '../../../../../../src/universe/systems/make';
 import { livingPlanet } from '../../../../../../src/makers/land/planet-sites/living/of-body';
 import { globeOf } from '../../../../../../src/makers/land/planet-sites/living/ground/relief';
 import { landOf as groundLand } from '../../../../../../src/makers/land/planet-sites/living/record';
-import { faceOf } from '../../../../../../src/core/math/cube';
+import { faceOf } from '../../../../../../src/core/math/geometry/cube';
 import { growthOf } from '../../../../../../src/makers/life/flora/sites/grown';
 import { holdsAt, landOf, taken } from '../../../../../../src/makers/life/alien/vegetation/claim';
-import { alienWild, BANDS } from '../../../../../../src/kinds/life/alien-vegetation/index';
+import { alienWild, BANDS } from '../../../../../../src/kinds/life/alien-plants/index';
 
 type V3 = [number, number, number];
 function worldOf(seed: number, mass: number, id: string) {
@@ -28,7 +28,7 @@ describe.runIf(process.env.WILD_FIND)('looks', () => {
     const w = worldOf(Number(seed), Number(mass), id!), { all, ground, held } = best(w, 3000), deg = 180 / Math.PI, p = w.planet;
     console.log(`WILD ${seed} ${mass} ${id}: ${w.land.name}, star ${p.past!.star.toFixed(0)} K, ${(p.warmth - 273.15).toFixed(0)} C, ${(p.gravity / 9.81).toFixed(2)} g, ${(p.pressure / 1e5).toFixed(1)} bar, still ${!!p.still}, day ${p.day.toFixed(0)} s | land ${(100 * ground).toFixed(0)} %, held of it ${(100 * held).toFixed(0)} %`);
     for (const { k, d, h } of all.slice(0, 6)) console.log(`WILD   ${k.toFixed(2)} at ${(Math.asin(d[2]) * deg).toFixed(4)}, ${(Math.atan2(d[1], d[0]) * deg).toFixed(4)}: ${h.T.toFixed(0)} C, wet ${h.wet.toFixed(2)}, ${h.h.toFixed(0)} m, slope ${Math.hypot(h.gx, h.gy).toFixed(2)}, water ${h.bank.toFixed(0)} m off`);
-  }, 600_000);
+  });
 });
 describe.runIf(!process.env.WILD_FIND)('on a generated world', () => {
   it('stand on dry ground of the cell that asks, the same twice, and light the ground where they glow', () => {
@@ -42,5 +42,5 @@ describe.runIf(!process.env.WILD_FIND)('on a generated world', () => {
       for (const i of items) for (const { m } of i.pieces! as readonly { m: readonly number[] }[]) { count++; expect(m.every(Number.isFinite)).toBe(true); expect(Math.hypot(m[3]!, m[7]!)).toBeLessThan(b.cellM * 2.5); expect(m[10]!).toBeGreaterThan(0); }
     });
     expect(count).toBeGreaterThan(5);
-  }, 600_000);
+  });
 });

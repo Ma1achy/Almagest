@@ -1,3 +1,4 @@
+import { protonKg } from '../../../core/physics/constants';
 import { childOf, draw } from '../../../core/random/chain';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { phase, rate, steps, window, words, type Moment } from '../../../universe/time/clock';
@@ -6,7 +7,7 @@ import type { FieldModel, StellarWindSample, WorldBubble } from './records';
 import { reachRadii, stormDrive, windDensityCm3, windRadialNt, windSpeedKmS, windYouth } from './scaling';
 
 const MU0 = 4e-7 * Math.PI;
-const PROTON_KG = 1.67262192e-27;
+const PROTON_KG = protonKg;
 
 function unit3(v: Vector3): Vector3 {
   const len = Math.hypot(v[0], v[1], v[2]);

@@ -1,4 +1,4 @@
-use crate::{m::*, pat::*};
+use crate::{vector::*, pat::*};
 use std::collections::HashMap;
 #[derive(Clone, Copy)]
 pub enum Law {

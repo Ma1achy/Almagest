@@ -1,3 +1,4 @@
+// #import ../../../../../core/math/integration/erf.wgsl
 // #import ./common.wgsl
 // #import ./read.wgsl
 @group(2) @binding(0) var t_rest: texture_2d<f32>;
@@ -7,10 +8,10 @@
 @group(2) @binding(4) var t_haze: texture_2d_array<f32>;
 @group(2) @binding(5) var t_share: texture_2d<f32>;
 @group(2) @binding(6) var o_sea: texture_storage_2d<rgba16float, write>;
-fn fresnel(c0: f32) -> f32 { let n = W.sky.w; let c = clamp(c0, 0.0, 1.0); let g = sqrt(n * n - 1.0 + c * c); let a = (g - c) / (g + c); let b = (c * (g + c) - 1.0) / (c * (g - c) + 1.0); return 0.5 * a * a * (1.0 + b * b); }
+// #import ../../../../../core/physics/light/fresnel.wgsl
+fn sea_mirror(c: f32) -> f32 { return fresnel(c, W.sky.w); }
 fn dome(d: vec3f, wide: f32) -> vec3f { let h = length(d.xy); let v = sqrt(atan2(max(d.z, 0.0), h) / (0.5 * PI)); let size = vec2f(textureDimensions(t_dome)); let tex = max(2.0 * PI * h / size.x, PI * max(v, 0.06) / size.y); let lod = clamp(log2(max(wide / tex, 1.0)), 0.0, 5.0); let half_ = 0.5 * exp2(ceil(lod)) / size.y; return textureSampleLevel(t_dome, s_tile, vec2f(atan2(d.y, d.x) / (2.0 * PI) + 1.0, clamp(v, half_, 1.0 - half_)), lod).rgb; }
-fn erfc_(x: f32) -> f32 { let t = 1.0 / (1.0 + 0.3275911 * x); return ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * exp(-x * x); }
-fn smith(c: f32, s2: f32) -> f32 { let v = max(c / sqrt(2.0 * s2 * max(1.0 - c * c, 1e-9)), 0.02); return select(0.5 * (exp(-v * v) / (v * 1.7724539) - erfc_(v)), 0.0, v > 2.5); }
+fn smith(c: f32, s2: f32) -> f32 { let v = max(c / sqrt(2.0 * s2 * max(1.0 - c * c, 1e-9)), 0.02); return select(0.5 * (exp(-v * v) / (v * 1.7724539) - erfc(v)), 0.0, v > 2.5); }
 fn lace(x: vec2f, fp: f32, s: u32) -> f32 { var v = 0.0; let L = array(1.7, 0.55, 0.17, 0.05); let w = array(0.5, 0.38, 0.3, 0.2); for (var k = 0; k < 4; k++) { let g = smoothstep(1.0, 2.5, L[k] / fp); if (g <= 0.0) { break; } let q = 0.35 * noise2(x / (1.4 * L[k]), s + 7u); v += w[k] * g * (1.0 - abs(noise2(x / L[k] + vec2f(q, -q), s + u32(k))) * 1.25); } return v; }
 struct Foam { cover: f32, deep: f32, fresh: f32, tex: f32, lit: f32 }
 fn foam_at(x: vec2f, U: f32, fp: f32) -> Foam {
@@ -31,10 +32,10 @@ fn foam_at(x: vec2f, U: f32, fp: f32) -> Foam {
   let v1 = o.v.x * e.x * e.x + 2.0 * o.v.z * e.x * e.y + o.v.y * e.y * e.y + 1e-6; let v2 = o.v.x * e.y * e.y - 2.0 * o.v.z * e.x * e.y + o.v.y * e.x * e.x + 1e-6; let s1 = dot(s, e); let s2 = s.y * e.x - s.x * e.y; let sd = sqrt(v1); let hv = -length(v.xy); let wide = 2.0 * sqrt(v2) * (v.z + 0.12);
   var refl = vec3f(0.0); var Fr = 0.0; var sw = 0.0; let one = sd < 0.004;
   for (var q = -1; q < 2; q++) { if (one && q != 0) { continue; } let m1 = s1 + select(f32(q) * 1.7320508 * sd, 0.0, one); let wq = select(select(1.0 / 6.0, 2.0 / 3.0, q == 0), 1.0, one); let il = 1.0 / sqrt(1.0 + m1 * m1 + s2 * s2); let ch = (v.z - hv * m1) * il; if (ch <= 0.001) { continue; }
-    let F0 = fresnel(ch); let k = 2.0 * ch * il; let n = -(m1 * e + s2 * vec2f(-e.y, e.x)); var r = vec3f(k * n - v.xy, k - v.z); var dim = 1.0; let wt = wq * ch / il; if (r.z < 0.01) { dim = 1.0 - 0.55 * smoothstep(0.01, -0.35, r.z); r.z = abs(r.z) + 0.02; } refl += wt * F0 * dim * dome(r, wide + select(0.9 * sd, 0.0, one)); Fr += wt * F0; sw += wt; }
+    let F0 = sea_mirror(ch); let k = 2.0 * ch * il; let n = -(m1 * e + s2 * vec2f(-e.y, e.x)); var r = vec3f(k * n - v.xy, k - v.z); var dim = 1.0; let wt = wq * ch / il; if (r.z < 0.01) { dim = 1.0 - 0.55 * smoothstep(0.01, -0.35, r.z); r.z = abs(r.z) + 0.02; } refl += wt * F0 * dim * dome(r, wide + select(0.9 * sd, 0.0, one)); Fr += wt * F0; sw += wt; }
   if (sw > 0.0) { refl /= sw; Fr /= sw; }
   let near = abs(X) / 16000.0; var sun = W.sun.w; if (max(near.x, near.y) < 0.996) { sun = textureSampleLevel(t_share, s_clamp, X / 32000.0 + 0.5, 0.0).x; }
-  var gl = 0.0; if (sun > 0.002 && S.z > -0.02) { let h = S + v; if (h.z > 1e-3) { let q = -h.xy / h.z - s; let w = W.star.w * W.star.w / 14.0 + 1.5e-5; let A = o.v.x + w; let D = o.v.y + w; let B = o.v.z; let dt = max(A * D - B * B, 1e-12); let x = (D * q.x * q.x - 2.0 * B * q.x * q.y + A * q.y * q.y) / (2.0 * dt); if (x < 14.0) { let hl = length(h); let c2 = (h.z / hl) * (h.z / hl); let mv = max(v.z - dot(v.xy, s), 0.03); gl = fresnel(dot(h, v) / hl) * exp(-x) / (2.0 * PI * sqrt(dt)) / (4.0 * mv * c2 * c2) * sun / (1.0 + smith(clamp(S.z, 0.0, 1.0), 0.5 * (A + D)) + smith(clamp(v.z, 0.0, 1.0), 0.5 * (A + D))); } } }
+  var gl = 0.0; if (sun > 0.002 && S.z > -0.02) { let h = S + v; if (h.z > 1e-3) { let q = -h.xy / h.z - s; let w = W.star.w * W.star.w / 14.0 + 1.5e-5; let A = o.v.x + w; let D = o.v.y + w; let B = o.v.z; let dt = max(A * D - B * B, 1e-12); let x = (D * q.x * q.x - 2.0 * B * q.x * q.y + A * q.y * q.y) / (2.0 * dt); if (x < 14.0) { let hl = length(h); let c2 = (h.z / hl) * (h.z / hl); let mv = max(v.z - dot(v.xy, s), 0.03); gl = sea_mirror(dot(h, v) / hl) * exp(-x) / (2.0 * PI * sqrt(dt)) / (4.0 * mv * c2 * c2) * sun / (1.0 + smith(clamp(S.z, 0.0, 1.0), 0.5 * (A + D)) + smith(clamp(v.z, 0.0, 1.0), 0.5 * (A + D))); } } }
   let mu = max((S.z - dot(S.xy, s)) / sqrt(1.0 + dot(s, s)), 0.0); let dn = 1.0 - Fr; let h = m.x / max(W.water.w, 0.05); let back = clamp(-dot(S.xy, v.xy), 0.0, 1.0); let wedge = clamp(s1 * 1.6, 0.0, 1.0) * smoothstep(-0.1, 0.75, h) * back * back * clamp(1.0 - S.z, 0.0, 1.0); let th = 0.35 * W.water.w * (1.2 - h) + 0.15;
   let f = foam_at(rest, o.w.G, max(fp, long / 6.0) * 0.85); let fo = f.cover * 0.97; let bu = clamp(f.deep, 0.0, 1.0) * 0.55; let E = W.sun.rgb; let K = W.sky.rgb; let Rw = mix(W.water.rgb, W.bubble.rgb, bu); let Ed = E * sun * max(S.z, 0.0) + K;
   let water = Ed / PI * Rw * dn / 0.95 + E * sun * 0.075 * wedge * exp(-W.soak.rgb * th * 1.6 - 0.12 * th) * dn * (0.25 + 3.0 * W.water.rgb); let froth = (0.3 + 0.42 * f.fresh) * f.tex / PI * (E * sun * (0.25 * max(S.z, 0.0) + 0.75 * mu * f.lit) + K);

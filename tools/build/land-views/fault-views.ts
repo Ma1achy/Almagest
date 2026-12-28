@@ -1,10 +1,10 @@
-/** Writes the old pictures' cameras of cloud/faults-and-fire into src/makers/land/terrain-processes/views/faults.json. One to three minutes a scene. node --max-old-space-size=6000 --experimental-strip-types tools/build/land-views/fault-views.ts [names] */
+/** Writes the old pictures' cameras of cloud/faults-and-fire into src/makers/land/terrain/views/faults.json. One to three minutes a scene. node --max-old-space-size=6000 --experimental-strip-types tools/build/land-views/fault-views.ts [names] */
 import { readFileSync, writeFileSync } from 'node:fs';
-import type { Vector3 } from '../../../src/makers/land/terrain-processes/planet-surfaces/core.ts';
-import { EAST, NORTH, PLACE } from '../../../src/makers/land/terrain-processes/landforms/scene.ts';
-import { FAULTS, faultScene, type Fault } from '../../../src/makers/land/terrain-processes/faults/index.ts';
+import type { Vector3 } from '../../../src/makers/land/surfaces/core.ts';
+import { EAST, NORTH, PLACE } from '../../../src/makers/land/terrain/landforms/scene.ts';
+import { FAULTS, faultScene, type Fault } from '../../../src/makers/land/terrain/faults/index.ts';
 
-const file = new URL('../../../src/makers/land/terrain-processes/views/faults.json', import.meta.url), only = process.argv.slice(2), round = (v: readonly number[], n: number) => v.map(x => +x.toFixed(n));
+const file = new URL('../../../src/makers/land/terrain/views/faults.json', import.meta.url), only = process.argv.slice(2), round = (v: readonly number[], n: number) => v.map(x => +x.toFixed(n));
 const NAMES: Record<string, string> = { 'ridge-air': 'Spreading ridge above the sea', 'ridge-high': 'Spreading ridge above the sea', 'ridge-stand': 'Open crack in lava', 'ridge-down': 'Open crack in lava, looking in', columns: 'Cliff of columns', rope: 'Ropy lava', 'rope-close': 'Ropy lava, close', lake: 'Lake of melt', 'rift-air': 'Rift valley', scarp: 'Fault scarp', slip: 'Sideways fault', 'slip-stand': 'Sideways fault, on foot', cone: 'Steep volcano', ash: 'Volcano in eruption', neck: 'Volcanic neck', folds: 'Folded country', 'shield-rim': 'Rim of a giant shield', 'shield-space': 'Giant shield', ice: 'Crack in an ice shell', 'ice-air': 'Ridges on an ice shell', io: 'Plain on a sulphur moon', mud: 'Cracked mud', maar: 'Maar', skylight: 'Opening over a lava tube', wrinkle: 'Wrinkle ridge' };
 const views = new Map((JSON.parse(readFileSync(file, 'utf8')) as { id: string }[]).map(v => [v.id, v]));
 const WORLDS: Record<number, { gravity: number; air?: 'earth' | 'mars' }> = { 6371000: { gravity: 9.81, air: 'earth' }, 3390000: { gravity: 3.71, air: 'mars' }, 1820000: { gravity: 1.8 }, 1560000: { gravity: 1.31 }, 2100000: { gravity: 2.6 } };

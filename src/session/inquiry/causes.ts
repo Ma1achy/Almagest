@@ -1,4 +1,5 @@
-import { faceOf } from '../../core/math/cube';
+import { solarLuminosityW } from '../../core/physics/constants';
+import { faceOf } from '../../core/math/geometry/cube';
 import type { Vector3 } from '../../core/physics/light/sunlight';
 import type { CauseChain, CauseStep } from '../../engine/render/frame/choice';
 import { worldFor } from '../../engine/run/fields/near';
@@ -11,13 +12,13 @@ import { hasPlants } from '../../makers/land/planet-sites/living/of-body';
 import { nitrogen, wet, type Gases } from '../../makers/land/planet-sites/living/record';
 import { samplePatch } from '../../kinds/land/planet/land/ground/patch';
 import { BIOMES, LIFE_LEVELS } from '../../kinds/land/planet/land/ground/surface-fields';
-import { crustOf } from '../../makers/land/terrain-processes/history/crust';
+import { crustOf } from '../../makers/land/terrain/history/crust';
 import { worldKind } from '../../names/place/where';
 import { AU, luminosity, stars, type Body, type StarSystem } from '../../universe/systems/record';
 
 export type { CauseChain, CauseStep };
 
-const SUN_W = 3.828e26;
+const SUN_W = solarLuminosityW;
 const fmt = (x: number, digits = 3) => Number(x.toPrecision(digits)).toString();
 const pct = (x: number) => `${Math.round(Math.max(0, Math.min(1, x)) * 100)}%`;
 

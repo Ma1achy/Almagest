@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { findScenario, withGenerator } from '../../../../../src/makers/cosmos/galaxy/presets/index';
 import { generateProceduralSplats } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
-import { gasMaps } from '../../../makers/cosmos/galaxy/physics/dust/gas/maps';
-import { GAS_TABLE, hydrogenPerDust, prepareGasMaps } from '../../../../../src/makers/cosmos/galaxy/physics/dust/gas/maps';
-import { TAU_V_PER_H } from '../../../../../src/core/physics/light/spectrum-domain';
+import { gasMaps } from '../../../makers/cosmos/galaxy/physics/dust/gas/grid/maps';
+import { GAS_TABLE, hydrogenPerDust, prepareGasMaps } from '../../../../../src/makers/cosmos/galaxy/physics/dust/gas/grid/maps';
+import { TAU_V_PER_H } from '../../../../../src/core/physics/light/spectrum/domain';
 import type { NumberRamp, NumbersObs } from '../../../../../src/makers/cosmos/galaxy/obs';
 import { NM_PHASES, NUMBERS, NUMBER_RAMPS, gasWeights, numbersSettings, scaleMarks, scalePlace, shownValue, starMasses, starWeights } from '../../../../../src/engine/render/camera/observe/numbers/read';
 import { oklabLightness } from '../../../../../src/engine/render/camera/observe/dark-matter-look';

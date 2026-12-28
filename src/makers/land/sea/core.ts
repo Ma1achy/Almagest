@@ -38,7 +38,7 @@ export interface Core {
   land_surf(x: number, y: number, dx: number, dy: number, count: number, seconds: number, overM: number): number;
 }
 
-export const seaCore = wasmCore<Core>('sea', () => new URL('./core.wasm', import.meta.url), '1609c3d46849');
+export const seaCore = wasmCore<Core>('sea', () => new URL('./core.wasm', import.meta.url), '652468dbe402');
 export const COASTS = ['beach', 'cove', 'islands', 'rocks', 'lagoon'] as const;
 export const answer = (c: Core): Float32Array<ArrayBuffer> =>
   new Float32Array(c.memory.buffer, c.at(), c.size()).slice();

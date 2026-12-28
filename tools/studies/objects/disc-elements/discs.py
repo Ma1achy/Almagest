@@ -2,7 +2,7 @@
 One interface for all feeds: `light(name, e, t, gcoord, mu)`."""
 import functools, os, sys
 import numpy as np
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'compact-objects'))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'compact'))
 import units as U, disc as D, rays as R
 import ironline as L, plasma as P
 from grid import Surface

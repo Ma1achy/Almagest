@@ -1,6 +1,6 @@
 use super::{math::*, record::J};
-pub const C: f64 = 2.99792458e8;
-pub const KB: f64 = 1.380649e-23;
+pub const C: f64 = crate::constants::LIGHT_SPEED_M_S;
+pub const KB: f64 = crate::constants::BOLTZMANN_J_K;
 pub const ARC: f64 = PI / 648000.0;
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Sig {

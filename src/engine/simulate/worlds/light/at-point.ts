@@ -1,4 +1,4 @@
-import { each } from '../../../../core/math/components';
+import { each } from '../../../../core/math/geometry/components';
 import { lightAt, type CoverSeen, type Lit, type SourceSeen, type Vector3 } from '../../../../core/physics/light/sunlight';
 import type { BodyFrame } from '../frame';
 import { SourceRows, SOURCE_FLOATS } from '../ball-rows';

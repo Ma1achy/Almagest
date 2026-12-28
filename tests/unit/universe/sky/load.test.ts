@@ -3,24 +3,34 @@ import { decodeStateFromHash, encodeStateToHash, snapshotViewportState } from '.
 import { openUniverse, prepareOpening } from '../../../../src/session/flight/arrival';
 import type { Host } from '../../../../src/session/universe';
 import { NONE } from '../../../../src/universe/common';
-import type { Call, Post } from '../../../../src/universe/web/pool';
+import type { Call } from '../../../../src/universe/web/pool';
 import { keyOf } from '../../../../src/universe/sky/index';
 import { scenarioState } from '../../engine/run/config/scenario-state';
 import { fake, KEPT } from '../fake';
+import { fakeWorkerClass } from '../../helpers/worker';
 import { succeeded } from '../../../../src/core/result';
 
 let picks: (seed: number) => Promise<unknown>, workers: { seed: number; ended: boolean }[] = [];
-class FakeWorker {
-  onmessage: Post['onmessage'] = null; onerror = null; onmessageerror = null;
-  private readonly inner = fake(); private readonly me = { seed: 1, ended: false };
-  constructor() { workers.push(this.me); this.inner.onmessage = m => { if (!this.me.ended) this.onmessage?.(m); }; }
-  postMessage(m: Call) {
-    if (m.method === 'open') this.me.seed = (m.args[0] as { seed?: number }).seed ?? 1;
-    if (m.method !== 'pick') return this.inner.postMessage(m);
-    picks(this.me.seed).then(value => { if (!this.me.ended) this.onmessage?.({ data: { id: m.id, value: succeeded(value) } } as never); }, (e: Error) => { if (!this.me.ended) this.onmessage?.({ data: { id: m.id, error: e.message } } as never); });
-  }
-  terminate() { this.me.ended = true; }
-}
+const stateOf = new WeakMap<object, { inner: ReturnType<typeof fake>; me: { seed: number; ended: boolean } }>();
+const FakeWorker = fakeWorkerClass<Call, unknown>(
+  (m, worker) => {
+    const { inner, me } = stateOf.get(worker)!;
+    if (m.method === 'open') me.seed = (m.args[0] as { seed?: number }).seed ?? 1;
+    if (m.method !== 'pick') return inner.postMessage(m);
+    picks(me.seed).then(
+      value => { if (!me.ended) worker.onmessage?.({ data: { id: m.id, value: succeeded(value) } }); },
+      (e: Error) => { if (!me.ended) worker.onmessage?.({ data: { id: m.id, error: e.message } }); },
+    );
+  },
+  (worker) => {
+    const inner = fake(), me = { seed: 1, ended: false };
+    workers.push(me);
+    inner.onmessage = m => { if (!me.ended) worker.onmessage?.(m as { data: unknown }); };
+    const orig = worker.terminate;
+    worker.terminate = () => { me.ended = true; orig(); };
+    stateOf.set(worker, { inner, me });
+  },
+);
 const wait = (ms = 5) => new Promise(done => setTimeout(done, ms));
 function hostOf(): Host {
   const { params, camera, obs } = scenarioState(800, 500, 'spiral');

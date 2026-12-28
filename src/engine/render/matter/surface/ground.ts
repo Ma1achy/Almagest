@@ -1,12 +1,11 @@
 import { broken } from '../../../../core/result';
-import type { Bands } from '../../../../core/physics/light/bands';
-import { matterAt, matterCode } from '../compose';
+import type { Bands } from '../../../../core/physics/light/emission/bands';
+import { matterCode } from '../compose';
 import { FAMILIES } from '../../../simulate/matter/families/index';
 import { KINDS } from '../../../simulate/matter/kinds';
 import { made } from '../../../simulate/matter/mixture';
 import { materialRandom, materialHash } from '../../../simulate/matter/laws';
-import { matterSkin } from '../light/index';
-import { SUBSTANCES } from '../../../../makers/shared/stuffs/substances';
+import { SUBSTANCES } from '../../../../core/physics/matter/substances/index';
 import { MatterTable } from '../table';
 import { NONE, NO_ANSWERS, materialRow, type MaterialRow } from '../../../../core/physics/matter/types';
 
@@ -18,10 +17,48 @@ export const NEAR_BYTES = 4 * (HEAD_NUMBERS + 4 * GROUND_WORDS);
 export const GROUND_CELL_M = CELL;
 export const WIDEST_M = 24;
 
-export const groundMatterCode = (own: string): string => `const GROUND_WORDS = ${GROUND_WORDS}u;\n${matterCode(FAMILIES, USED).replaceAll('matter_table[', 'near_ground.words[').replace(
+export const groundMatterCode = (own: string): string => `const GROUND_WORDS = ${GROUND_WORDS}u;\nconst GROUND_CELL = ${GROUND_CELL_M}.0;\n${matterCode(FAMILIES, USED).replaceAll('matter_table[', 'near_ground.words[').replace(
   /\bplanck\b/g,
   'matter_planck'
 )}\n${own}`;
+
+export const groundStatsCode = (): string => groundMatterCode(`
+struct NearGround {
+  head: array<vec4f, 3>,
+  mean: array<vec4f, 10>,
+  spread: array<vec4f, 10>,
+  words: array<vec4u, GROUND_WORDS>,
+}
+@group(0) @binding(0) var<storage, read_write> near_ground: NearGround;
+
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let i = id.x;
+  if (i >= 10u || near_ground.mean[i].w <= 0.0) { return; }
+  let cause = Cause(0.0, 0.5, 1.0, near_ground.head[2].x);
+  var mean = mat_at(i, vec3f(0.0), vec3f(0.0, 0.0, 1.0), 30.0, cause);
+  if (i == 8u) {
+    let keep = 1.0 - mean.share.w;
+    mean.share = vec4f(mean.share.xyz / keep, 0.0);
+  }
+  let whole = matter_skin(mean).sent;
+  var sum = vec3f(0.0);
+  var all = 0.0;
+  for (var k = 0u; k < 800u; k++) {
+    // source: Roberts R2 sequence, 2^32 times the inverse plastic constant and its square, rounded to integers.
+    let phase = k * vec2u(3242174889u, 2447445414u);
+    let p = vec3f(vec2f(phase) * (GROUND_CELL / 4294967296.0) - 0.5 * GROUND_CELL, 0.0);
+    var m = mat_at(i, p, vec3f(0.0, 0.0, 1.0), 0.001, cause);
+    let part = select(1.0, 1.0 - m.share.w, i == 8u);
+    if (part < 1e-3) { continue; }
+    if (i == 8u) { m.share = vec4f(m.share.xyz / part, 0.0); }
+    let sent = matter_skin(m).sent;
+    sum += part * sent / max(whole, vec3f(1e-3)) * (1.0 + 0.7 * (m.open / mean.open - 1.0));
+    all += part;
+  }
+  near_ground.mean[i] = vec4f(whole, mean.open);
+  near_ground.spread[i] = vec4f(mean.rough * mean.rough, select(vec3f(1.0), sum / all, all > 0.0));
+}
+`);
 
 function varied(r: MaterialRow, id: number): MaterialRow {
   const by = (k: number, most = 1.35) => most ** (2 * materialRandom(id, k) - 1);
@@ -91,29 +128,12 @@ export function groundWords(soils: readonly string[], w: GroundPlace, bands: Ban
     f = new Float32Array(out.buffer);
   const last = Math.max(...all.flatMap(r => r ? [...r.sub, r.film].filter(s => s !== NONE) : [])), table = new MatterTable(SUBSTANCES.slice(0, last + 1));
   all.forEach((r, i) => { const at = table.add(r ?? materialRow({ seed: 0x7fffff00 + i })); if (at !== i) broken(`Two soils have one material: ${i} and ${at}`); });
-  all.forEach((r, i) => {
-    if (!r) return;
-    const mean = matterAt(r, [0, 0, 0], [0, 0, 1], 30, { edge: 0, own: 0.5, up: 1, age: ageOf(w) });
-    if (i === 8) { const all = 1 - mean.share[3]; mean.share = [mean.share[0] / all, mean.share[1] / all, mean.share[2] / all, 0]; }
-    const whole = matterSkin(mean, bands).sent;
-    f.set([...whole, mean.open], 12 + 4 * i);
-    f.set([mean.rough ** 2, ...nearMean(r, i === 8, w, bands, whole, mean.open)], 12 + 40 + 4 * i);
-  });
+  f[8] = ageOf(w);
+  all.forEach((r, i) => { if (r) f[12 + 4 * i + 3] = 1; });
   const words = table.words(bands);
   if (words.length > 4 * GROUND_WORDS) broken(`Matter's table has ${words.length / 4} rows of four, and the ground has room for ${GROUND_WORDS}`, RangeError);
   out.set(words, HEAD_NUMBERS);
   return out;
-}
-function nearMean(r: MaterialRow, pieces: boolean, w: GroundPlace, bands: Bands, whole: readonly number[], open: number): [number, number, number] {
-  const sum = [0, 0, 0]; let all = 0;
-  for (let k = 0; k < 800; k++) {
-    const m = matterAt(r, [(k * 0.7548777 % 1) * 20, (k * 0.5698403 % 1) * 20, 0], [0, 0, 1], 0.001, { edge: 0, own: 0.5, up: 1, age: ageOf(w) }),
-      part = pieces ? 1 - m.share[3] : 1;
-    if (part < 1e-3) continue;
-    if (pieces) m.share = [m.share[0] / part, m.share[1] / part, m.share[2] / part, 0];
-    matterSkin(m, bands).sent.forEach((s, c) => { sum[c]! += part * s / Math.max(whole[c]!, 1e-3) * (1 + 0.7 * (m.open / open - 1)); }); all += part;
-  }
-  return all ? sum.map(s => s / all) as [number, number, number] : [1, 1, 1];
 }
 export const ageOf = (w: GroundPlace): number => Math.min(Math.max(w.ageGyr / 4, 0), 1);
 

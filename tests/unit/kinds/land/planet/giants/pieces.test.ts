@@ -19,7 +19,7 @@ it.each([[300, 9000, 6000, 0], [30, 900, 600, 1]])('a piece at %i km a texel has
 it.each(['puffy', 'helium', 'spinner', 'dwarf'] as const)('%s has the old cloud and noise', k => {
   const o = old.pieces[k], m = whole(giantMap(FLOWS[k](o.ny, 5, { spinup: 2 }), KINDS[k], 64));
   o.v.forEach((row, j) => row.forEach(([c, n], i) => { const p = (10 * j * 128 + 21 * i) * FIELDS; expect(Math.abs(m.data[p]! * 4 - 1.5 - Math.min(Math.max(c!, -1.5), 2.5)), `${j} ${i}`).toBeLessThan(.004); expect(Math.abs(m.data[p + 1]! * 8 - 4 - Math.min(Math.max(n!, -4), 4))).toBeLessThan(1e-3); }));
-}, 120000);
+});
 it('the waves of a plane give it back to within their step, whatever its size', () => {
   for (const [w, h] of [[37, 22], [64, 64], [5, 131]] as const) {
     const x = Float32Array.from({ length: w * h }, (_, i) => 120 + 90 * Math.sin(i % w / 5) * Math.cos(Math.floor(i / w) / 7) + (i * 7919 % 13)), b = valueOf(waves(x, w, h, .2)), back = unwaved(b, 0, w, h, .2); expect(back.used).toBe(b.length); x.forEach((v, i) => expect(Math.abs(back.plane[i]! - v)).toBeLessThan(1));

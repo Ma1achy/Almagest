@@ -1,4 +1,4 @@
-import type { Pigment } from '../../../../core/physics/light/pigment';
+import type { Pigment } from '../../../../core/physics/light/colour/pigment';
 type Share = readonly [number, number, number];
 
 export interface Paint { kind: number; refl: Share; tran?: Share; rough?: number; f0?: number; vein?: number; nv?: number; spot?: number; bump?: number; moss?: number }

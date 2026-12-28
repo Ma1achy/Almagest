@@ -1,19 +1,21 @@
+import latticeWgsl from '../../../../core/random/lattice.wgsl?raw';
 import { broken } from '../../../../core/result';
 import type { FeedingLook } from '../../../../universe/systems/stars/feeding-look';
 // source: cloud/compact-look-4 compact-look/feed2.py, scenes3.py
 import { Table } from '../../../../core/memory/table';
 import type { Jobs, JobSource } from '../../../../engine/run/jobs/queue';
-import noiseWgsl from '../../../../engine/render/study/shaders/star-noise.wgsl?raw';
+import noiseWgsl from '../../../../engine/render/shaders/star-noise.wgsl?raw';
+import srgbWgsl from '../../../../engine/render/shaders/srgb.wgsl?raw';
 import feedingWgsl from './index.wgsl?raw';
 import fedStarWgsl from './fed-star.wgsl?raw';
 import { draw } from '../../../../core/random/chain';
 import { phase, rate, seconds, type Moment } from '../../../../universe/time/clock';
 import type { Vector3 } from '../../../../core/physics/orbits/roche';
-import type { Bands } from '../../../../core/physics/light/bands';
+import type { Bands } from '../../../../core/physics/light/emission/bands';
 import type { BodyFrame } from '../../../../engine/simulate/worlds/frame';
 import { FLOW_TEXELS, makeFlow, SPAN, FLOW, type FlowAsk, type FlowMade } from './flow';
 import { makeStar, type StarAsk, type StarMaps } from './star';
-import { HYDROGEN, lineShare } from '../../../../core/physics/light/lines';
+import { HYDROGEN, lineShare } from '../../../../core/physics/light/emission/lines';
 import { glowRows } from '../neutron/index';
 import type { PartLayer, TracePart } from '../../../../engine/render/worlds/trace-part.gpu';
 import type { BodyScene } from '../../../../engine/simulate/worlds/scene';
@@ -55,7 +57,7 @@ export function feedingRows(p: Pair, look: FeedingLook, rowOf: [number, number],
   }
   out.set(rows, FeedingRows.float('ring')); const lines = lineShare(bands, HYDROGEN); head.forEach((h, i) => out.set([h[0]!, h[1]!, h[2]!, 2.9 * lines[i]!], FeedingRows.float('level') + 4 * i)); out.set(p.heats, FeedingRows.float('heatOf')); out.set(p.way, FeedingRows.float('way')); return out;
 }
-export const feedingPart: TracePart = { id: 'feeding', shares: [noiseWgsl], module: `${feedingWgsl}\n${fedStarWgsl}`, tables: FEED_OFFSETS.all, at: { begin: 'fd_drawn = false;',
+export const feedingPart: TracePart = { id: 'feeding', shares: [latticeWgsl, noiseWgsl, srgbWgsl], module: `${feedingWgsl}\n${fedStarWgsl}`, tables: FEED_OFFSETS.all, at: { begin: 'fd_drawn = false;',
   ball: `if (b.star > 0.5 && fd_here(b)) {
   if (fd_drawn) { continue; }
   fd_drawn = true;

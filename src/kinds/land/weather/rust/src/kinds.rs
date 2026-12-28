@@ -1,5 +1,5 @@
 use crate::{
-    m::{exp, ln, mix, smooth},
+    math::{exp, ln, mix, smooth},
     state::*,
 };
 
@@ -166,7 +166,7 @@ fn layer(w: &World, a: &Air, damp: f32, z0: f32, z1: f32, lifted: f32, key: u32)
     let deep = w.deep();
     let zm = 0.5 * (z0 + z1);
     let (t, p) = (a.read(&a.t, zm), a.read(&a.p, zm));
-    let tc = t - w.vap.t0;
+    let tc = t - w.vap.t0 as f32;
     let ice = smooth(-19.0, -33.0, tc);
     let thick = (z1 - z0).max(0.05);
     let n2 = a.stiff(w, zm, 0.3 * deep);
@@ -394,7 +394,7 @@ pub fn read(w: &World, a: &Air) -> Sky {
         let (z0, z1) = (c.mass[1], c.mass[2]);
         let mut s = layer(w, a, 0.80 + 0.26 * c.mass[0], z0, z1, 1.0, 5);
         let thick = z1 - z0;
-        let tm = a.read(&a.t, z0) - w.vap.t0;
+        let tm = a.read(&a.t, z0) - w.vap.t0 as f32;
         let wet = 1.0 - smooth(-10.0, -28.0, tm);
         s.ext = mix(
             crystals(w, a.read(&a.t, z0), a.read(&a.p, z0)),
@@ -459,7 +459,7 @@ pub fn read(w: &World, a: &Air) -> Sky {
             }
             let zm = q[1] + 0.5 * q[2].min(0.6 * deep);
             let t = a.read(&a.t, zm);
-            let ice = smooth(-30.0, -40.0, t - w.vap.t0);
+            let ice = smooth(-30.0, -40.0, t - w.vap.t0 as f32);
             seen += 1;
             o.sheets.push(Sheet {
                 base: q[1],
@@ -508,7 +508,7 @@ pub fn read(w: &World, a: &Air) -> Sky {
         }
     }
     if o.rain.lands > 0.0 && o.rain.kind != Fall::Hail {
-        let f = w.vap.t0;
+        let f = w.vap.t0 as f32;
         let (mut melt, mut froze) = (0f32, 0f32);
         let top = o.rain.from;
         for k in 1..N {
@@ -565,7 +565,7 @@ pub fn read(w: &World, a: &Air) -> Sky {
     };
     let f = night.max(sea).max(steam).max(slope);
     if f > 0.03 {
-        let ice = smooth(-14.0, -30.0, c.t - w.vap.t0);
+        let ice = smooth(-14.0, -30.0, c.t - w.vap.t0 as f32);
         o.fog = Fog {
             deep: mix(
                 mix((0.018 + 0.75 * c.pool) * night.max(0.3), 0.32 * deep, sea),
@@ -599,7 +599,7 @@ pub fn read(w: &World, a: &Air) -> Sky {
     } else {
         0.0
     };
-    if c.ground < w.vap.t0 {
+    if c.ground < w.vap.t0 as f32 {
         o.low.frost = cool
     } else {
         o.low.dew = cool
@@ -619,7 +619,7 @@ pub fn read(w: &World, a: &Air) -> Sky {
     let zc = 0.93 * c.tropo;
     let t = a.read(&a.t, zc);
     let ri = a.read(&a.rh, zc) * w.sat(t) / w.sat_ice(t);
-    if t < w.vap.t0 - 39.0 {
+    if t < w.vap.t0 as f32 - 39.0 {
         o.trail = 0.02 + smooth(0.93, 1.12, ri)
     }
     if c.fire > 0.0 {

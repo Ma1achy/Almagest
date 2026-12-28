@@ -7,7 +7,7 @@ import type { Pigment } from '../living-ground/light.ts';
 import { people } from '../living-ground/plants/invent.ts';
 import { from } from '../living-ground/flora.ts';
 import { bake } from './bake.ts';
-import { Hangers } from './hang.ts';
+import { Hangers } from '../living-ground/plants/hang.ts';
 import { type Body, type Isle, bedOf, body, frameOf, site, supply } from './islands.ts';
 import { type World, climate, grows } from './world.ts';
 type Pixels = number;

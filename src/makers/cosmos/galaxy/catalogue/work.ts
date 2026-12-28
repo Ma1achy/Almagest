@@ -3,7 +3,7 @@ import { attempt, type Result } from '../../../../core/result';
 import { nextTurn } from '../../../../core/workers/turn';
 import { startTimes } from '../../../../core/tape/start';
 import { catalogueKey, quickGalaxy } from './key';
-import { answering, heard, noteFault } from '../../../../core/workers/spawn';
+import { answering, heard, noteFault, spawn } from '../../../../core/workers/spawn';
 import { TidalMap } from '../scene/deformation';
 import { type TidalMapInputs } from '../scene/tides/sheet';
 import { buildGalaxyScene, groupTides, isComposed, type GroupTides } from '../scene/galaxy-spec';
@@ -142,18 +142,15 @@ export function startCatalogue(initial: (scenario: string | null) => ProceduralG
     const run = async () => {
       if (times) times.start = profileMs();
       if (!companion && navigator.hardwareConcurrency >= 4 && self.name !== 'sketch') {
-        const started = attempt(() => new Worker(self.location.href, { type: 'module', name: childName }),
-          (cause): CompanionFault => ({ kind: 'companion', cause }));
-        if (!started.ok) noteFault('Could not start the galaxy worker. Making its part here.', String(started.error.cause));
-        else {
-          companion = started.value;
-          companion.onerror = e => {
-            e.preventDefault();
-            noteFault('The galaxy worker stopped.', e.message);
-            started.value.terminate();
+        const started = attempt(
+          () => spawn('galaxy companion', () => new Worker(self.location.href, { type: 'module', name: childName }), () => {
+            companion?.terminate();
             companion = undefined;
-          };
-        }
+          }),
+          (cause): CompanionFault => ({ kind: 'companion', cause }),
+        );
+        if (!started.ok) noteFault('Could not start the galaxy worker. Making its part here.', String(started.error.cause));
+        else companion = started.value;
       }
       const result = await make(job, times);
       if (times) times.stars = profileMs();

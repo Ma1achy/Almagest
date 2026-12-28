@@ -1,4 +1,4 @@
-use body::m::V;
+use body::vector::V;
 
 pub struct Tree<'a> {
     p: &'a [V],

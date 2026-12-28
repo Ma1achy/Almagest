@@ -66,4 +66,4 @@ it('small worlds have none, heavy ones low mountains, and all stay in the shell 
     const w = world({ ...land, seed: 100 + i, inside: childOf(7, 'world', i) }, 3.39e6);
     for (let f = 0; f < 6; f++) for (const h of sheet(w, f, 1, 0, 0, 129, 129).h) { expect(h).toBeLessThan(TOP_M); expect(h).toBeGreaterThan(BOTTOM_M); }
   }
-}, 120000);
+});

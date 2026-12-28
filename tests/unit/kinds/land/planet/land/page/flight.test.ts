@@ -27,4 +27,4 @@ it('changes no more than a twentieth of the picture at once, coming down and goi
   console.log('Most of the picture changed at once', worst);
   expect(worst).toBeLessThan(.05);
   ground.close();
-}, 600000);
+});

@@ -1,16 +1,16 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { broken } from '../../../src/core/result';
-import { SUBSTANCES } from '../../../src/makers/shared/stuffs/substances';
+import { SUBSTANCES } from '../../../src/core/physics/matter/substances/index';
 import { NONE } from '../../../src/universe/common';
-import { formulaElements, parseChemicalFormula } from '../../../src/makers/shared/stuffs/tables/elements';
-import { EXPANSION_PER_K } from '../../../src/makers/shared/stuffs/expansion';
-import { allStuffs, stuffById, stuffNumbers } from '../../../src/makers/shared/stuffs/face';
-import { bedOf, type Stuff } from '../../../src/makers/shared/stuffs/tables/numbers';
-import plug from '../../../src/makers/shared/stuffs/plug';
-import { stuffAsked } from '../../../src/makers/shared/stuffs/verb';
-import { MINERALS } from '../../../src/makers/land/terrain-processes/minerals/catalogue';
-import { STONES } from '../../../src/makers/land/terrain-processes/history/stone';
+import { formulaElements, parseChemicalFormula } from '../../../src/core/physics/matter/substances/tables/elements';
+import { EXPANSION_PER_K } from '../../../src/core/physics/matter/substances/expansion';
+import { allStuffs, stuffById, stuffNumbers } from '../../../src/core/physics/matter/substances/face';
+import { bedOf, type Stuff } from '../../../src/core/physics/matter/substances/tables/numbers';
+import plug from '../../../src/session/substances/plug';
+import { stuffAsked } from '../../../src/session/substances/verb';
+import { MINERALS } from '../../../src/makers/land/minerals/catalogue';
+import { STONES } from '../../../src/makers/land/terrain/history/stone';
 
 const stuff = (id: string): Stuff => { const s = stuffById(id); if (!s.ok) throw new Error(s.error.id); return s.value; };
 const LIGHT_ROWS_BEFORE = 2341;

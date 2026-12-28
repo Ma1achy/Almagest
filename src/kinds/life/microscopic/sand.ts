@@ -1,9 +1,9 @@
 import { noteFault } from '../../../core/workers/spawn';
 import { broken, failed, succeeded, type Result } from '../../../core/result';
 // source: cloud/inner-zoom draw/grain.h, draw/sand.cpp; um
-import { direction, faceOf } from '../../../core/math/cube';
-import type { Bed } from '../../../makers/built/made/small/ladder';
-import type { SmallThing } from '../../../makers/built/made/small/thing';
+import { direction, faceOf } from '../../../core/math/geometry/cube';
+import type { Bed } from '../../../makers/shared/small/ladder';
+import type { SmallThing } from '../../../makers/shared/small/thing';
 import { hash } from './noise';
 import { add, ball, basis, cross, dot, fbm, len, noise, scale, smax, smooth, turn, u01, unit, type Vector3 } from './view/geometry';
 

@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../../../core/memory/cache';
 import { type Affine, Rand, type Scene, type Vector3, cross, unit } from '../plans/kit';
 import { type Form, hipOf } from './form';
 import type { Home } from '../../alien/genomes/genome';
@@ -7,8 +8,8 @@ import { type Hull, hull } from './body';
 import { carry, coat, meshOf } from './carry';
 import { aloft, moment, plan, stroll } from './move';
 import { pigment, tones } from './paint';
-const mem = new Map<string, Hull>();
-export function grown(f: Form, seed: number, cell: number): Hull { const key = JSON.stringify([f, seed, cell.toFixed(6)]), h = mem.get(key) ?? hull(f, seed, cell); mem.delete(key); mem.set(key, h); if (mem.size > 2) mem.delete(mem.keys().next().value!); return h; }
+const mem = new BoundedMap<string, Hull>(2);
+export function grown(f: Form, seed: number, cell: number): Hull { return mem.getOrMake(JSON.stringify([f, seed, cell.toFixed(6)]), () => hull(f, seed, cell)); }
 export interface Beast { f: Form; seed: number; size: number }
 export function hides(sc: Scene, b: Beast, glow: Vector3 | null = null): number[] {
   const f = b.f, k = f.hide, t = tones(f), id = `${b.seed}/${b.size.toFixed(3)}/${k.dark.toFixed(3)}/${k.warm.toFixed(3)}/${k.gloss.toFixed(2)}`, thin = pigment(0.05 + 0.35 * k.dark, 0.25 + 0.6 * k.warm, 0.5 * k.cool, 0.6), R = new Rand(b.seed + 19); for (let i = 0; i < 4; i++) R.u(); const hue = f.face.iris, iris: Vector3 = hue < 0.3 ? [0.36, 0.19, 0.05] : hue < 0.5 ? [0.30, 0.26, 0.09] : hue < 0.7 ? [0.10, 0.18, 0.14] : hue < 0.85 ? [0.14, 0.078, 0.045] : [0.24, 0.075, 0.045];

@@ -1,4 +1,7 @@
-import { clamp, sat, smooth } from '../../terrain-processes/noise';
+import { luminance as blackbodyLuminanceCdM2 } from '../../../../core/physics/light/colour/luminance';
+import { fresnel as fresnelMirrorShare } from '../../../../core/physics/light/fresnel.twin';
+import { planckWeight } from '../../../../core/physics/light/planck';
+import { clamp, sat, smooth } from '../../terrain/noise';
 import type { LiquidRecord } from '../liquids';
 
 export const VISIBLE_BAND_COUNT = 31;
@@ -46,32 +49,9 @@ export function bandWavelengthNm(index: number): number {
   return 400 + 10 * index;
 }
 
-// source: Fresnel unpolarized reflectance at dielectric interface, src/makers/land/sea/rust/water/src/lib.rs mirror
-export function fresnelMirrorShare(cosIncident: number, relativeIndex: number): number {
-  const c = clamp(cosIncident, 0, 1);
-  const g2 = relativeIndex * relativeIndex - 1 + c * c;
-  if (g2 <= 0) return 1;
-  const g = Math.sqrt(g2);
-  const a = (g - c) / (g + c);
-  const b = (c * (g + c) - 1) / (c * (g - c) + 1);
-  return 0.5 * a * a * (1 + b * b);
-}
+export { fresnelMirrorShare };
 
-// source: Planck blackbody luminance fit over photopic response, src/makers/land/sea/rust/water/src/lib.rs body_light
-export function blackbodyLuminanceCdM2(warmthK: number): number {
-  if (warmthK < 650) return 0;
-  let sum = 0;
-  for (let i = 0; i < VISIBLE_BAND_COUNT; i++) {
-    const nm = 400 + 10 * i;
-    const m = nm * 1e-9;
-    const photopic = Math.exp(-0.5 * Math.pow((nm - 556) / 42, 2));
-    const denom = Math.exp(0.01438777 / (m * warmthK)) - 1;
-    if (denom > 0 && Number.isFinite(denom)) {
-      sum += (1.191043e-16 / Math.pow(m, 5) / denom) * photopic * 1e-8;
-    }
-  }
-  return 683 * sum;
-}
+export { blackbodyLuminanceCdM2 };
 
 // source: open-sea and coastal bio-optical constituents, src/makers/land/planet-sites/living/water.ts waterOf & byShore
 export function openWaterMatter(
@@ -193,7 +173,7 @@ export function opticsAtDepth(
   const effStarK = clamp(starWarmthK, 1800, 40000);
   for (let i = 0; i < VISIBLE_BAND_COUNT; i++) {
     const um = (400 + 10 * i) * 1e-3;
-    const planck = Math.pow(um, -5) / Math.max(Math.exp(14.38777 / (um * (effStarK / 1000))) - 1, 1e-9);
+    const planck = planckWeight(um, effStarK);
     starWeights[i] = planck;
     weightSum += planck;
   }

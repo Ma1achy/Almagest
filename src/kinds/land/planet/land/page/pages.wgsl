@@ -22,10 +22,7 @@ fn face_spot(off: vec3f) -> FaceSpot {
 }
 struct PageSpot { page: u32, node: vec2f, corner: vec2f, layer: i32, scale: f32, level: u32 }
 fn find_page(name: u32, ij: vec2u) -> u32 {
-  var h = (name * 0x9e3779b1u) ^ (ij.x * 0x85ebca6bu) ^ (ij.y * 0xc2b2ae35u);
-  h = (h ^ (h >> 15u)) * 0x2c1b3c6du;
-  h = (h ^ (h >> 12u)) * 0x297a2d39u;
-  h ^= h >> 15u;
+  let h = lattice_page(name, ij.x, ij.y, 0u);
   for (var k = 0u; k < LAND_PROBES; k++) {
     let e = pages.table[(h + k) & lands.mask];
     if (e == 0u) { break; }

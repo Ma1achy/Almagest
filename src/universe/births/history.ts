@@ -1,9 +1,13 @@
+import { radiusMFromPower } from '../../core/physics/light/stellar';
+import { hillFraction } from '../../core/physics/orbits/roche';
+import { gasSoundMS, pressurePerDensityM2S2 } from '../../core/physics/matter/gas-scale';
+import { solarLuminosityW } from '../../core/physics/constants';
 import { byName, childOf, draw } from '../../core/random/chain';
 import { SECOND, YEAR_S, moment as checkMoment, type Moment } from '../time/clock';
 import * as det from '../../core/math/det';
 import { balance, solid } from '../systems/bodies';
 import { clamp, smooth } from '../systems/chance';
-import { AU, EARTH_KG, EARTH_M, SUN_KG, luminosity, periodOf, starsUnder, STEFAN, type Belt, type Body, type Orbit, type StarSystem } from '../systems/record';
+import { AU, EARTH_KG, EARTH_M, SUN_KG, luminosity, periodOf, starsUnder, type Belt, type Body, type Orbit, type StarSystem } from '../systems/record';
 import { gravityM3KgS2 as G, kepler3 } from '../../core/physics/orbits/period';
 import { starTrackAtAge } from './disc';
 import { midplaneTemperatureK } from './grains';
@@ -19,7 +23,7 @@ import type {
   ThrownOutWorld,
 } from './types';
 
-const SUN_W = 3.828e26;
+const SUN_W = solarLuminosityW;
 const YEAR_STEPS = BigInt(YEAR_S) * SECOND;
 
 export function ageStepsOfMyr(ageMyr: number): bigint {
@@ -81,7 +85,7 @@ export function growingWorldsAt(
     const g = growthOf(matureSystem, p, hostDisc, ageMyr);
     const sort: GrowingWorld['sort'] = g.isGiant && g.finalAu < 0.2 ? 'hot' : g.isGiant ? (p.make === 'giant' ? 'giant' : 'icy') : g.finalAu < 0.5 ? 'tight' : 'rocky';
     // source: Lambrechts, Johansen & Morbidelli 2014, A&A 572, A35, pebble isolation mass about 20 Earths * (H / 0.05 r)^3 * (M_star / M_sun).
-    const soundMs = Math.sqrt(8.314462618 * midplaneTemperatureK(hostDisc.iceLinesAu.water, Math.max(g.formedAu, 0.05)) / 0.00234);
+    const soundMs = gasSoundMS(1, pressurePerDensityM2S2(midplaneTemperatureK(hostDisc.iceLinesAu.water, Math.max(g.formedAu, 0.05)), 0.00234));
     const omega = Math.sqrt(G * hostMassKg / det.whole(g.formedAu * AU, 3));
     const aspect = clamp((soundMs / omega) / (g.formedAu * AU), 0.02, 0.14);
     const twin = matureSystem.bodies.find(m => m.about === p.id && m.twin);
@@ -90,7 +94,7 @@ export function growingWorldsAt(
     const done = ageMyr >= g.discLife;
     const swollen = done ? 1 : 1 + 0.55 * (1 - ageMyr / g.discLife) * (g.envelopeMassKg > 0.05 * g.massKg ? 1.4 : 0.25);
     // source: Benisty et al. 2021 (arXiv:2108.07123, PDS 70c), a disc round a planet reaches about 0.33 Hill radii while gas feeds it.
-    const hillAu = g.currentAu * det.pow(g.massKg / (3 * hostMassKg), 1 / 3);
+    const hillAu = g.currentAu * hillFraction(g.massKg / hostMassKg);
     return {
       bodyId: p.id,
       hostId,
@@ -422,7 +426,7 @@ export function systemBodiesAtEarlyAge(
       const disc = discByHost.get(b.id);
       if (disc && ageMyr < STARS_SETTLED_MYR) {
         const tempK = Math.max(disc.effectiveTemperatureK, 2500);
-        const radiusM = Math.sqrt(disc.totalLuminosityWatts / (4 * Math.PI * STEFAN * det.whole(tempK, 4)));
+        const radiusM = radiusMFromPower(disc.totalLuminosityWatts, tempK);
         bodies.push({ ...b, mass: disc.hostMassKg, radius: radiusM, temperature: tempK, warmth: tempK });
       } else {
         bodies.push(b);
@@ -470,7 +474,7 @@ export function systemBodiesAtEarlyAge(
     const b = matureSystem.bodies.find(x => x.id === id)!;
     if (b.kind === 'star') {
       const disc = discByHost.get(b.id);
-      return disc && age < STARS_SETTLED_MYR ? Math.max(starTrackAtAge(disc.targetHostMassKg / SUN_KG, age).currentMassSuns, 0.02) * SUN_KG : b.mass;
+      return disc && age < STARS_SETTLED_MYR ? Math.max(starTrackAtAge(disc.targetHostMassKg / SUN_KG, age, matureSystem.spec.metals).currentMassSuns, 0.02) * SUN_KG : b.mass;
     }
     const disc = b.about ? discByHost.get(b.about) : undefined;
     if (b.kind === 'planet' && b.orbit && disc) return growthOf(matureSystem, b, disc, age).massKg;

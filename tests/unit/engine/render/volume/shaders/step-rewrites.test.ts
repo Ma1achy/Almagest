@@ -97,5 +97,5 @@ describe('step-rewrites verification', () => {
       expect(Math.abs(mean - 1)).toBeLessThan(tol);
       expect(Math.abs(mLut / pts.length - 1)).toBeLessThan(tol);
     }
-  }, 60000);
+  });
 });

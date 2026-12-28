@@ -1,14 +1,13 @@
+import { observer, xyzToRgb } from '../core/physics/light/cie';
 import { SUNLIGHT, WAVES, clamp, dex } from './light';
+import { linearToSrgbScalar } from '../core/physics/light/srgb.twin';
 import { answer, type Gear } from './gear';
 import { darkRate } from './gear';
 import type { Raw } from './expose';
 
 export interface Picture { width: number; height: number;   rgb: Uint8Array }
-const lobe = (x: number, at: number, a: number, b: number) => Math.exp(-.5 * ((x - at) / (x < at ? a : b)) ** 2);
-/** The eye's three curves (Wyman, Sloan and Shirley 2013), for photons. */
-const XYZ = WAVES.map(n => { const k = 550 / n; return [k * (1.056 * lobe(n, 599.8, 37.9, 31) + .362 * lobe(n, 442, 16, 26.7) - .065 * lobe(n, 501.1, 20.4, 26.2)), k * (.821 * lobe(n, 568.8, 46.9, 40.5) + .286 * lobe(n, 530.9, 16.3, 31.1)), k * (1.217 * lobe(n, 437, 11.8, 36) + .681 * lobe(n, 459, 26, 13.8))] as const; });
-const SRGB = [[3.2406, -1.5372, -.4986], [-.9689, 1.8758, .0415], [.0557, -.204, 1.057]] as const;
-const toScreen = (s: ArrayLike<number>) => { const xyz = [0, 1, 2].map(k => XYZ.reduce((a, c, i) => a + c[k]! * s[i]!, 0)); return SRGB.map(r => r[0] * xyz[0]! + r[1] * xyz[1]! + r[2] * xyz[2]!); };
+const XYZ = WAVES.map(nm => observer(nm).map(v => v * (550 / nm)));
+const toScreen = (s: ArrayLike<number>) => xyzToRgb([0, 1, 2].map(k => XYZ.reduce((a, c, i) => a + c[k]! * s[i]!, 0)));
 function solve3(a: number[][], b: number[]) {
   const m = a.map((r, i) => [...r, b[i]!]);
   for (let i = 0; i < 3; i++) { let p = i; for (let j = i + 1; j < 3; j++) if (Math.abs(m[j]![i]!) > Math.abs(m[p]![i]!)) p = j; [m[i], m[p]] = [m[p]!, m[i]!]; for (let j = 0; j < 3; j++) if (j !== i) { const k = m[j]![i]! / m[i]![i]!; for (let q = i; q < 4; q++) m[j]![q]! -= k * m[i]![q]!; } }
@@ -24,7 +23,7 @@ export function colourMatrix(g: Gear): { white: number[]; matrix: number[][] } {
   });
   return { white, matrix };
 }
-const gamma = (x: number) => x <= .0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - .055;
+const gamma = linearToSrgbScalar;
 
 type Share = number;
 export interface DevelopOptions {

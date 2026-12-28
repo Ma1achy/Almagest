@@ -1,7 +1,7 @@
 export * from './world';
 import { groundPieces as world } from './world';
 import { drawnKind } from '../../../engine/run/things/kind';
-import { substance } from '../../../makers/shared/stuffs/substances';
+import { substance } from '../../../core/physics/matter/substances/index';
 import wgsl from './draw.wgsl?raw';
 import { ROUGH, FAR } from './world';
 

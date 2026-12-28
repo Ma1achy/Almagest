@@ -4,7 +4,7 @@ import path from 'node:path';
 import { generateProceduralSplats } from '../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { scenarioState } from '../../../../tests/unit/engine/run/config/scenario-state';
 import { sceneDust } from '../../../../src/makers/cosmos/galaxy/physics/gas/birthplace';
-import { GAS_MAP_PHI, GAS_MAP_R, prepareGasMaps, TAU_PER_H } from '../../../../src/makers/cosmos/galaxy/physics/dust/gas/maps';
+import { GAS_MAP_PHI, GAS_MAP_R, prepareGasMaps, TAU_PER_H } from '../../../../src/makers/cosmos/galaxy/physics/dust/gas/grid/maps';
 import { HA_PER_PHOTON } from '../../../../src/makers/cosmos/galaxy/physics/gas/light/ionisation';
 import { buildFrontMap, octEncode, type FrontMap } from '../../../../src/makers/cosmos/galaxy/physics/nebular/front';
 import { channelGrainOptics, haPerMillionLsunR, NEBULA_LOG_AGE, nebularGroupLight, resolveBandWavelengthsUm } from '../../../../src/makers/cosmos/galaxy/spectrum/spectra';

@@ -1,3 +1,5 @@
+#[path = "../../../../../core/math/integration/erf.gen.rs"]
+mod erf;
 use crate::{core::*, foam::*, sky::*, tiles::*};
 use planet_water::{foam::Lace, mirror, phase, Optics};
 pub struct Scene {
@@ -172,11 +174,8 @@ fn lam(c: f32, s2: f32) -> f32 {
     } else if v < 0.02 {
         14.1
     } else {
-        let t = 1.0 / (1.0 + 0.327_591_1 * v);
         let x = (-v * v).exp();
-        let er = ((((1.061_405_4 * t - 1.453_152) * t + 1.421_413_8) * t - 0.284_496_74) * t + 0.254_829_6)
-            * t
-            * x;
+        let er = erf::erfc(v as f64) as f32;
         (x / (v * 1.772_453_9) - er) / 2.0
     }
 }

@@ -1,7 +1,7 @@
 use crate::land::*;
 use crate::life::*;
 use crate::light::*;
-use crate::m::*;
+use crate::vector::*;
 use crate::net::*;
 use crate::people::*;
 use crate::scene::*;
@@ -105,41 +105,41 @@ impl Shot {
     }
 }
 
-#[path = "rock_ground.rs"]
+#[path = "places/rock_ground.rs"]
 mod rock_ground;
 pub use rock_ground::grown;
 pub use rock_ground::lamps;
 pub use rock_ground::strew;
 pub use rock_ground::ground;
 pub use rock_ground::quarry;
-#[path = "basin.rs"]
+#[path = "places/basin.rs"]
 mod basin;
 pub use basin::basin;
-#[path = "pose.rs"]
+#[path = "places/pose.rs"]
 mod pose;
 pub use pose::body;
 pub use pose::dress;
-#[path = "three.rs"]
+#[path = "places/three.rs"]
 mod three;
 pub use three::three;
-#[path = "person.rs"]
+#[path = "places/person.rs"]
 mod person;
 pub use person::person;
-#[path = "vent.rs"]
+#[path = "places/vent.rs"]
 mod vent;
 pub use vent::vent;
-#[path = "cliff.rs"]
+#[path = "places/cliff.rs"]
 mod cliff;
 pub use cliff::cliff;
-#[path = "hill.rs"]
+#[path = "places/hill.rs"]
 mod hill;
 pub use hill::hill;
-#[path = "build.rs"]
+#[path = "places/build.rs"]
 mod build;
 pub use build::build;
-#[path = "plain.rs"]
+#[path = "places/plain.rs"]
 mod plain;
 pub use plain::plain;
-#[path = "wake.rs"]
+#[path = "places/wake.rs"]
 mod wake;
 pub use wake::wake;

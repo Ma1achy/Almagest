@@ -1,4 +1,4 @@
-import { direction, faceOf } from '../../../../core/math/cube';
+import { direction, faceOf } from '../../../../core/math/geometry/cube';
 
 export type Dir3 = readonly [number, number, number];
 

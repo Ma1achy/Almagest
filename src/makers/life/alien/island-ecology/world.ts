@@ -1,5 +1,8 @@
+import { boilingK, solvents } from '../../../../core/physics/matter/solvents';
+import { xyzToRgb } from '../../../../core/physics/light/cie';
 // source: cloud/wild-worlds a1f5b459d alien-lands/world.ts
 import { type Vector3, sat, smooth } from '../living-ground/kit.ts';
+import { rec709Luma } from '../../../../core/physics/light/srgb.twin';
 import { eye } from '../living-ground/light.ts';
 import type { World as Climate } from '../living-ground/plants/invent.ts';
 export type Solvent = 'water' | 'ammonia' | 'methane';
@@ -19,12 +22,9 @@ export interface World {
   p0: Pascals; air: number; T: Celsius; swing: Celsius; wet: UnitShare; wind: UnitShare; solvent: Solvent;
   field: number; imaginedLife?: boolean; imaginedLand?: boolean;
 }
-// source: ESTIMATE, melt/boil at 1 bar (K) and Hv (J/mol)
-const LIQUID: Record<Solvent, [number, number, number]> = { water: [273.15, 373.12, 40660], ammonia: [195.4, 239.8, 23350], methane: [90.7, 111.6, 8190] };
-// source: Clausius-Clapeyron with constant Hv (K)
-export const boils = (s: Solvent, p: number): number => 1 / (1 / LIQUID[s][1] - 8.314 * Math.log(Math.max(p, 1) / 101325) / LIQUID[s][2]);
+export const boils = (s: Solvent, p: number): number => boilingK(solvents[s], p);
 export function unfit(w: World): string | null {
-  const K = w.T + 273.15, l = LIQUID[w.solvent]; if (w.p0 < 700) return 'no air to speak of'; if (K < l[0] - 12) return `${w.solvent} is frozen`; if (K > boils(w.solvent, w.p0)) return `${w.solvent} has boiled away`; if (w.T > 122) return 'hotter than any growth known'; if (w.wet < 0.03) return 'no liquid at the ground'; if (w.stars.reduce((a, s) => a + s.flux, 0) < 5) return 'too little light'; return null;
+  const K = w.T + 273.15, l = solvents[w.solvent]; if (w.p0 < 700) return 'no air to speak of'; if (K < l.melt - 12) return `${w.solvent} is frozen`; if (K > boils(w.solvent, w.p0)) return `${w.solvent} has boiled away`; if (w.T > 122) return 'hotter than any growth known'; if (w.wet < 0.03) return 'no liquid at the ground'; if (w.stars.reduce((a, s) => a + s.flux, 0) < 5) return 'too little light'; return null;
 }
 export const grows = (w: World): boolean => !!w.imaginedLife && unfit(w) === null;
 export const lifts = (w: World): boolean => !!w.imaginedLand && w.field > 0.05;
@@ -45,8 +45,8 @@ export const world = (n: string, o: Partial<World> = {}): World => ({ ...WORLDS[
 export interface Glow { photons: PhotonsPerM2SSr; peak: Nanometres; width: Nanometres }
 export const LUX = 1.28e5 / 19.6;
 export function shine(q: Glow): Vector3 { const x: Vector3 = [0, 0, 0], s = q.width / 1.1774; let n = 0; for (let l = 395; l <= 720; l += 5) n += Math.exp(-0.5 * ((l - q.peak) / s) ** 2) * 5; for (let l = 395; l <= 720; l += 5) { const e = q.photons * Math.exp(-0.5 * ((l - q.peak) / s) ** 2) / n * 1.98645e-16 / l * 5, c = eye(l); for (let i = 0; i < 3; i++) x[i]! += 683 * e * c[i]!; }
-  const c: Vector3 = [3.2406 * x[0] - 1.5372 * x[1] - 0.4986 * x[2], -0.9689 * x[0] + 1.8758 * x[1] + 0.0415 * x[2], 0.0557 * x[0] - 0.2040 * x[1] + 1.0570 * x[2]], y = x[1], low = Math.min(...c), t = low < 0 ? y / (y - low) : 1; return c.map(v => (y + (v - y) * t * 0.94) / LUX) as Vector3; }
-export const candela = (q: Glow): CandelaPerM2 => { const c = shine(q); return (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) * LUX; };
+  const c = xyzToRgb(x), y = x[1], low = Math.min(...c), t = low < 0 ? y / (y - low) : 1; return c.map(v => (y + (v - y) * t * 0.94) / LUX) as Vector3; }
+export const candela = (q: Glow): CandelaPerM2 => rec709Luma(shine(q)) * LUX;
 // source: Oliveira et al. 2015 (peaks), ESTIMATE (strengths)
 export const GLOWS = { fungus: { photons: 1.6e14, peak: 526, width: 36 }, moss: { photons: 5e13, peak: 497, width: 30 }, vein: { photons: 1.1e14, peak: 478, width: 26 }, lure: { photons: 2.2e14, peak: 562, width: 34 }, ember: { photons: 1.4e14, peak: 598, width: 32 } } satisfies Record<string, Glow>;
 export const flash = (t: number, rise = 0.12, fall = 1.6): number => (t < 0 ? 0 : (1 - Math.exp(-t / rise)) * Math.exp(-t / fall));

@@ -1,5 +1,6 @@
+import { slowerFraction } from '../../../../../core/physics/dynamics/friction';
 import { MERGER_DT, MERGER_MAX_STEPS, MERGER_FUTURE_TIME, SAT_HALO_EXCESS, MINOR_RATIO } from './settings';
-import { clamp, circularSpeed3D, localHaloBaryonDensity, erfApprox } from './dynamics/gravity';
+import { clamp, circularSpeed3D, localHaloBaryonDensity } from './dynamics/gravity';
 import { mergerInputs } from './inputs';
 import { initialOrbit } from './dynamics/orbit';
 
@@ -88,7 +89,7 @@ export function traceCores(inputs: ReturnType<typeof mergerInputs>, orbit: Retur
         const sigEff = Math.max(0.7071 * Math.hypot(vc0, vc1) * 0.75, 0.22);
         const xMax = vRel / (1.41421356 * sigEff);
         const fChand = Math.max(
-          erfApprox(xMax) - 1.12837917 * xMax * Math.exp(-xMax * xMax),
+          slowerFraction(xMax),
           0.02,
         );
         const lnLambda = Math.log(1.0 + r / Math.max(0.30 * gals[0].rd, 0.08));

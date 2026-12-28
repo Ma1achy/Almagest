@@ -149,7 +149,7 @@ fn walk(o: vec3f, d0: vec3f, px: f32, spread: f32, reach: f32, skip: i32) -> Met
   return best;
 }
 fn sky(d: vec3f) -> vec3f { let t = clamp(d.z, -0.2, 1.0); let c = select(mix(vec3f(0.95, 0.92, 0.9), vec3f(0.30, 0.48, 0.85), pow(max(t, 0.0), 0.45)), vec3f(0.22, 0.19, 0.15), t < 0.0); return c * 0.55 + vec3f(1.0, 0.75, 0.5) * (0.9 * pow(max(dot(d, sand.sun), 0.0), 24.0)); }
-fn fres(c: f32, n: f32) -> f32 { let s2 = (1.0 - c * c) / (n * n); if (s2 >= 1.0) { return 1.0; } let ct = sqrt(1.0 - s2); let a = (c - n * ct) / (c + n * ct); let b = (n * c - ct) / (n * c + ct); return 0.5 * (a * a + b * b); }
+// #import ../../../../core/physics/light/fresnel.wgsl
 fn rough(n: vec3f, s: f32) -> vec3f { let x = beside(n); let u = max(chance(), 1e-7); let a = 6.2831853 * chance(); let m = s * sqrt(-log(u)); return normalize(n + x.t * (m * cos(a)) + x.b * (m * sin(a))); }
 fn path(o0: vec3f, d0: vec3f, px: f32, spread: f32) -> vec3f {
   var o = o0; var d = d0; var L = vec3f(0.0); var T = vec3f(1.0); var inn = false; var g = -2;
@@ -170,11 +170,11 @@ fn path(o0: vec3f, d0: vec3f, px: f32, spread: f32) -> vec3f {
     let G = stone(); if (dot(n, d) > -1e-3) { n = normalize(n - d * (dot(n, d) + 0.02)); }
     var m = rough(n, G.rough + select(0.0, 0.05, k > 0)); if (dot(m, d) > -1e-3) { m = n; } let c = -dot(m, d);
     if (G.clear) {
-      if (chance() < fres(c, select(G.n, 1.0 / G.n, inn))) { d += m * (2.0 * c); if (dot(d, n) < 0.0) { d -= n * (2.0 * dot(d, n)); } }
+      if (chance() < fresnel(c, select(G.n, 1.0 / G.n, inn))) { d += m * (2.0 * c); if (dot(d, n) < 0.0) { d -= n * (2.0 * dot(d, n)); } }
       else { let e = select(1.0 / G.n, G.n, inn); let q = max(0.0, 1.0 - e * e * (1.0 - c * c)); d = normalize(d * e + m * (e * c - sqrt(q))); if (dot(d, n) > 0.0) { d -= n * (2.0 * dot(d, n) + 0.01); } inn = !inn; }
       T *= G.stain;
     } else {
-      if (chance() < fres(c, 1.6)) { d += m * (2.0 * c); } else { let x = beside(n); let u = chance(); let a = 6.2831853 * chance(); d = sqrt(u) * (x.t * cos(a) + x.b * sin(a)) + n * sqrt(1.0 - u); T *= G.ab; }
+      if (chance() < fresnel(c, 1.6)) { d += m * (2.0 * c); } else { let x = beside(n); let u = chance(); let a = 6.2831853 * chance(); d = sqrt(u) * (x.t * cos(a) + x.b * sin(a)) + n * sqrt(1.0 - u); T *= G.ab; }
       if (dot(d, n) < 0.0) { d -= n * (2.0 * dot(d, n)); }
     }
     o = p; d = normalize(d); if (k > 5) { let q = min(0.97, max(T.x, max(T.y, T.z))); if (chance() > q) { break; } T /= q; }

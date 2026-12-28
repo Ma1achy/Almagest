@@ -1,13 +1,13 @@
 import { expect, it } from 'vitest';
 import { localCavity } from '../../../../../../src/makers/cosmos/galaxy/subsystems/local-ism';
-import { findScenario } from '../../../../engine/render/views/measured';
+import { findScenario } from '../../../../helpers/presets';
 import { buildGalaxyStructureContext } from '../../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
 import { discDustRatio } from '../../../../../../src/makers/cosmos/galaxy/physics/gas/field';
 import { dispersionHI, dispersionH2 } from '../../../../../../src/makers/cosmos/galaxy/physics/gas/flow/vertical';
 import { atomicColumn } from '../../../../../../src/makers/cosmos/galaxy/physics/gas/profiles';
-import { KPC, M_H, MSUN, TAU_V_PER_H } from '../../../../../../src/core/physics/light/spectrum-domain';
-import { gasMaps } from '../physics/dust/gas/maps';
-import { GAS_PARAM_VEC4, GAS_TABLE, hydrogenPerDust, HALPHA_PER_SFR, HALPHA_UNIT } from '../../../../../../src/makers/cosmos/galaxy/physics/dust/gas/maps';
+import { KPC, M_H, MSUN, TAU_V_PER_H } from '../../../../../../src/core/physics/light/spectrum/domain';
+import { gasMaps } from '../physics/dust/gas/grid/maps';
+import { GAS_PARAM_VEC4, GAS_TABLE, hydrogenPerDust, HALPHA_PER_SFR, HALPHA_UNIT } from '../../../../../../src/makers/cosmos/galaxy/physics/dust/gas/grid/maps';
 import { bubble, cloudDensity, dustSmooth, solarLayer } from '../../../../../../src/makers/cosmos/galaxy/physics/dust/density';
 import { radialSummary } from '../../../../../../tools/measure/dust/dust-metrics';
 

@@ -71,7 +71,7 @@ describe('one address from the universe to a moon', () => {
     const cells = Array.from({ length: 3000 }, (_, i): Address => ({ level: 10, cell: [i, 5, 7], path: [0] })), seeds = cells.map(a => drawnSeed(1, a)); expect(new Set(seeds.map(x => x % 4294967296)).size).toBe(3000); expect(Math.max(...seeds)).toBeGreaterThan(2 ** 52);
     seeds.forEach((x, i) => { expect(Number.isSafeInteger(x)).toBe(true); expect(x % 4294967296).toBe(galaxySeed(1, cells[i]!)); });
     const far = { ...HOME, path: [...HOME.path, 16777216] }; expect(drawnSeed(1, far) % 4294967296).toBe(galaxySeed(1, far)); expect(drawnSeed(2, HOME)).not.toBe(drawnSeed(1, HOME));
-  }, 400000);
+  });
   it('a galaxy with so long a seed is made whole, and its stars are found again', () => {
     const at: Address = { level: 10, cell: [219, 449, 222], path: [0] }, own = drawnSeed(1, at); expect(own).toBeGreaterThan(2 ** 32); const g = galaxySeed(1, at), f = new StarField(galaxyScene(record, own), g), b = (f as unknown as { bright: Float32Array }).bright; expect(b.length / N).toBeGreaterThan(10000); expect(b.every(Number.isFinite)).toBe(true);
     const s = f.star([0, 0, 0, 0, 77])!; expect(s.seed).toBe(starSeed(g, s.in!)); expect(s.at).not.toEqual(all.desktop.star([0, 0, 0, 0, 77])!.at);

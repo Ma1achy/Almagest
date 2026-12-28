@@ -1,4 +1,4 @@
-use crate::{g::*, mesh::*};
+use crate::{geometry::*, mesh::*};
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Under {
     Gills { full: usize, gap: f32, thick: f32, deep: f32, down: f32, free: f32 },
@@ -317,8 +317,8 @@ pub fn growth(rec: &Rec, age: f32) -> (f32, f32, f32, f32) {
     };
     (l, h, w, t)
 }
-include!("fruit.rs");
-include!("spores.rs");
-include!("veil.rs");
-include!("stem.rs");
-include!("coral.rs");
+include!("fruit/fruit.rs");
+include!("fruit/spores.rs");
+include!("fruit/veil.rs");
+include!("fruit/stem.rs");
+include!("fruit/coral.rs");

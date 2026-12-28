@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
 import { childFrame, universeFrame } from '../../../src/core/physics/frames/coordinates';
-import { assertInDomain, SpectralDomainError } from '../../../src/core/physics/light/spectrum-domain';
+import { assertInDomain, SpectralDomainError } from '../../../src/core/physics/light/spectrum/domain';
 import { streamId } from '../../../src/core/stream';
 import { Table } from '../../../src/core/memory/table';
-import { atlasDirection } from '../../../src/engine/render/surface/impostor';
+import { atlasDirection } from '../../../src/engine/render/matter/surface/impostor';
 import { moment } from '../../../src/universe/time/clock';
 
 it.each([

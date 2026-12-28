@@ -1,5 +1,5 @@
 import type { Metres, MetresPerSecond2 } from '../../../core/units';
-import { CELLS, direction } from '../../../core/math/cube';
+import { CELLS, direction } from '../../../core/math/geometry/cube';
 import { NOT_MADE, type Matter, type Relief } from './ground';
 import { Space, type Put } from './space';
 import { along, cross, dot, len, mul, sub, unit, type Vector3 } from './geometry/vec';

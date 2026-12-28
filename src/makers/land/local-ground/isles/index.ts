@@ -1,5 +1,5 @@
 // source: cloud/alien-lands acf744467 makers/life/alien/island-ecology/islands.ts
-import { hash4 } from '../../terrain-processes/noise';
+import { hash4 } from '../../terrain/noise';
 import { type Vector3, Rand, TAU, clamp, cross, dot, mix, noise, sat, scale, smooth, sub, unit } from '../../../life/flora/kit';
 import type { Site, Spot } from '../../../life/flora/sites/site';
 import type { Solid } from './net';

@@ -1,7 +1,7 @@
 import '../../../makers/life/alien/ossar/code';
 import { onSite, type KindScene } from '../../../engine/run/things/scene';
 import { type Thing, item } from '../../../engine/simulate/things/laid-kind';
-import type { Copy } from '../../../makers/built/craft/laid/shapes';
+import type { Copy } from '../../../makers/shared/laid/shapes';
 import { CAST_PLACES } from '../../../makers/life/flora/forest/elsewhere';
 import { heightAt } from '../../../makers/life/fauna/cast/land';
 import type { OssarView } from '../../../makers/life/alien/ossar';

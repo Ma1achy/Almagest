@@ -1,25 +1,15 @@
+// source: tools/studies/planetary/pn.cpp
+import { latticeMix as mix, latticeGas } from '../../../../../core/random/lattice.twin';
+import { smoothstep01 as sstep } from '../../../../../core/math/smooth';
 import type { Fraction } from '../../laws/types';
-/**
- * One planetary nebula: gas on a star-centred grid and the light it gives, and the globules too small for that grid.
- * The gas is the twin of tools/studies/planetary/pn.cpp (same hash, noise, draws and formulas; tests/unit/makers/cosmos/galaxy/physics/planetary/index.test.ts
- * holds the two together), without its small globules, thin jets and dust.
- *
- * Shells are star-shaped surfaces from the slow wind's density
- * (g = 1 - a (1 - e^(-2b cos^2)) / (1 - e^(-2b)), radius ~ g^(-1/5)) and pairs of lobes. Every direction spends the
- * star's photons on the gas it meets, so the order of the layers is an outcome, not an input.
- */
 type V3 = readonly [number, number, number];
 const { exp, sin, cos, sqrt, abs, floor, min, max, PI } = Math;
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const mad = (a: V3, b: V3, s: number): V3 => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
 export const unit = (a: V3): V3 => { const l = 1 / max(sqrt(dot(a, a)), 1e-30); return [a[0] * l, a[1] * l, a[2] * l]; };
-const sstep = (a: number, b: number, x: number) => { const t = min(1, max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-export function mix(h: number): number {
-  h ^= h >>> 16; h = Math.imul(h, 0x7feb352d); h ^= h >>> 15; h = Math.imul(h, 0x846ca68b);
-  return (h ^ (h >>> 16)) >>> 0;
-}
+export { mix };
 export const rnd = (seed: number, k: number) => (mix(mix((seed + 0x9e3779b9) >>> 0) ^ Math.imul(k, 0x85ebca6b)) + 0.5) / 4294967296;
 const GX = [1, -1, 1, -1, 1, -1, 1, -1, 0, 0, 0, 0, 1, 0, -1, 0], GY = [1, 1, -1, -1, 0, 0, 0, 0, 1, -1, 1, -1, 1, -1, 1, -1];
 const GZ = [0, 0, 0, 0, 1, 1, -1, -1, 1, 1, -1, -1, 0, 1, 0, -1];
@@ -27,11 +17,10 @@ const fade = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
 
 export function noise(px: number, py: number, pz: number, s: number): number {
   const fx = floor(px), fy = floor(py), fz = floor(pz), x = px - fx, y = py - fy, z = pz - fz, u = fade(x), v = fade(y), w = fade(z);
-  const sh = Math.imul(s, 0x9e3779b9);
   let t = 0;
   for (let c = 0; c < 8; c++) {
     const a = c & 1, b = c >> 1 & 1, d = c >> 2;
-    const h = mix(Math.imul(fx + a, 0x8da6b343) ^ Math.imul(fy + b, 0xd8163841) ^ Math.imul(fz + d, 0xcb1ab31f) ^ sh) & 15;
+    const h = latticeGas(fx + a, fy + b, fz + d, s) & 15;
     t += (a ? u : 1 - u) * (b ? v : 1 - v) * (d ? w : 1 - w) * (GX[h]! * (x - a) + GY[h]! * (y - b) + GZ[h]! * (z - d));
   }
   return t;

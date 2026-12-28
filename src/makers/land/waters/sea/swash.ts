@@ -1,5 +1,5 @@
 import { moment, phase, rate, steps, type Moment } from '../../../../universe/time/clock';
-import { clamp, sat, smooth } from '../../terrain-processes/noise';
+import { clamp, sat, smooth } from '../../terrain/noise';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { streakShare, whitecapShare } from '../light/spectrum';
 import { evaluate3DLatticeModes, type CornerWaveEval, type WaveMode } from './wave-modes';
@@ -95,7 +95,7 @@ export function evaluateSwash(spec: {
   return { swashDepthM, shoreWetnessShare, swashFoamShare, swashFreshShare };
 }
 
-// source: open-sea whitecap + fold-history window G = max_a (compression(t - a) - a * RATE * sg) over 11 s, src/makers/land/sea/rust/src/foam.rs
+// source: open-sea whitecap + fold-history window G = max_a (compression(t - a) - a * RATE * sg) over 11 s, src/makers/land/sea/rust/src/waves/foam.rs
 export function evaluateWaveFoam(spec: {
   readonly lod: WaveLodLevel;
   readonly windSpeed: number;

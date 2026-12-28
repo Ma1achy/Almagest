@@ -1,15 +1,19 @@
+#[path = "../../../../../core/physics/light/planck.rs"]
+mod planck;
+#[path = "../../../../../core/physics/light/cie.gen.rs"]
+mod cie;
 use std::f64::consts::PI;
-pub const C: f64 = 2.99792458e10;
-pub const H: f64 = 6.62607015e-27;
-pub const KB: f64 = 1.380649e-16;
-pub const SIGMA: f64 = 5.670374e-5;
+pub const C: f64 = crate::constants::LIGHT_SPEED_CM_S;
+pub const H: f64 = crate::constants::PLANCK_ERG_S;
+pub const KB: f64 = crate::constants::BOLTZMANN_ERG_K;
+pub const SIGMA: f64 = crate::constants::STEFAN_ERG_CM2_S_K4;
 pub const KEV: f64 = 1.602177e-9;
 pub const ROWS: usize = 2048;
 /// Range of the table in ln T (300 K to 300 million K).
 pub fn range() -> (f64, f64) { (300f64.ln(), 3e8f64.ln()) }
 
 /// Brightness a unit of frequency, erg/s/cm2/Hz/sr.
-pub fn planck(nu: f64, t: f64) -> f64 { let x = H * nu / (KB * t); if x < 700.0 { 2.0 * H * nu.powi(3) / (C * C) / x.max(1e-12).exp_m1() } else { 0.0 } }
+pub use self::planck::cgs as planck;
 
 /// ln of each channel's light against ln T. A channel is a list of (wavelength in um, weight) at the place of the gas's own rest light;
 /// the shift is made by reading at g T. Units: erg/s/cm2/Hz/sr times `scale`.
@@ -30,19 +34,13 @@ pub fn eye() -> Vec<[f32; 4]> {
         [c[0].max(1e-86).ln() as f32, c[1].max(1e-86).ln() as f32, c[2].max(1e-86).ln() as f32, 0.0]
     }).collect()
 }
-/// CIE 1931 colour matching, the fit of Wyman, Sloan and Shirley (2013).
-fn cie(um: f64) -> [f64; 3] {
-    let w = um * 1000.0; let g = |m: f64, a: f64, b: f64| (-0.5 * ((w - m) * if w < m { a } else { b }).powi(2)).exp();
-    [1.056 * g(599.8, 0.0264, 0.0323) + 0.362 * g(442.0, 0.0624, 0.0374) - 0.065 * g(501.1, 0.0490, 0.0382),
-     0.821 * g(568.8, 0.0213, 0.0247) + 0.286 * g(530.9, 0.0613, 0.0322), 1.217 * g(437.0, 0.0845, 0.0278) + 0.681 * g(459.0, 0.0385, 0.0725)]
-}
 pub fn xyz(t: f64) -> [f64; 3] {
     let mut o = [0.0; 3]; if t <= 500.0 { return o; }
-    for i in 0..37 { let um = 0.38 + 0.01 * i as f64; let nu = C / (um * 1e-4); let b = planck(nu, t) * nu / um * 0.01 * 683e-3; let c = cie(um); for k in 0..3 { o[k] += b * c[k]; } }
+    for i in 0..37 { let um = 0.38 + 0.01 * i as f64; let nu = C / (um * 1e-4); let b = planck(nu, t) * nu / um * 0.01 * 683e-3; let c = cie::XYZ[i]; for k in 0..3 { o[k] += b * c[k]; } }
     o
 }
 type M3 = [[f64; 3]; 3];
-const RGB: M3 = [[3.2406, -1.5372, -0.4986], [-0.9689, 1.8758, 0.0415], [0.0557, -0.2040, 1.0570]];
+use cie::RGB;
 const M1: M3 = [[0.4122214708, 0.5363325363, 0.0514459929], [0.2119034982, 0.6806995451, 0.1073969566], [0.0883024619, 0.2817188376, 0.6299787005]];
 const M2: M3 = [[0.2104542553, 0.7936177850, -0.0040720468], [1.9779984951, -2.4285922050, 0.4505937099], [0.0259040371, 0.7827717662, -0.8086757660]];
 fn mul(m: &M3, v: [f64; 3]) -> [f64; 3] { let mut o = [0.0; 3]; for i in 0..3 { for j in 0..3 { o[i] += m[i][j] * v[j]; } } o }

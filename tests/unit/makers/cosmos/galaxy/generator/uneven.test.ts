@@ -44,7 +44,7 @@ describe('uneven discs', () => {
     expect(amps[12]!).toBeLessThan(.16);
     expect(amps[22]!).toBeGreaterThan(.1);
     expect(amps[23]!).toBeLessThan(.6);
-  }, 60000);
+  });
   it('reads the table as it was written', () => {
     const t = disc(1).uneven!, i = 60, j = 100, r = (i + .5) / UNEVEN_R * UNEVEN_REACH, f = 2 * Math.PI * (j + .5) / UNEVEN_PHI, at = unevenAt(t, r * Math.cos(f), r * Math.sin(f));
     expect(at.gas).toBeCloseTo(t.cells[4 * (i * UNEVEN_PHI + j)]!, 4);

@@ -71,6 +71,7 @@ export function resolveWorldLimits(partial?: Partial<WorldLimitsInput>): WorldLi
   return {
     gravityMS2: partial.gravityMS2 ?? EARTH_LIMITS_WORLD.gravityMS2,
     airDensityKgM3: partial.airDensityKgM3 ?? EARTH_LIMITS_WORLD.airDensityKgM3,
+    heatRatio: partial.heatRatio,
     pressurePa: partial.pressurePa ?? EARTH_LIMITS_WORLD.pressurePa,
     oxygenShare: partial.oxygenShare ?? EARTH_LIMITS_WORLD.oxygenShare,
     waterShare: partial.waterShare ?? EARTH_LIMITS_WORLD.waterShare,

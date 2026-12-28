@@ -1,5 +1,5 @@
 import { phase, rate, type Moment } from '../../../../universe/time/clock';
-import { clamp, noise, sat, smooth } from '../../terrain-processes/noise';
+import { clamp, noise, sat, smooth } from '../../terrain/noise';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { boilingWarmthK, freezingWarmthK, type LiquidRecord } from '../liquids';
 import type { WildSeaZone } from '../depth';
@@ -49,7 +49,7 @@ export interface VentReading {
   readonly plumeWarmingK: number;
 }
 
-// source: daily vertical migration tracking isolume keep = 3e-6 at max swim speed 0.055 m/s, src/makers/life/alien-seas/rust/planet-ocean/src/alien/daily.rs
+// source: daily vertical migration tracking isolume keep = 3e-6 at max swim speed 0.055 m/s, src/makers/life/alien-seas/rust/planet-ocean/src/alien/fauna/daily.rs
 export function dailyClimbingLayerDepthM(
   dayS: number,
   lockedToStar: boolean,

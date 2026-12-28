@@ -64,7 +64,7 @@ describe('bursts of star formation', () => {
 describe('the census of a small spiral', () => {
   const { ctx } = generateProceduralSplatsOf('flocculent'), gas = ctx.gas!, activity = 1;
   let c: Census;
-  beforeAll(() => { c = drawCensus(ctx, gas, activity); }, 60000);
+  beforeAll(() => { c = drawCensus(ctx, gas, activity); });
   it('is the same every time, and another seed gives another galaxy', () => {
     const again = drawCensus(ctx, gas, activity);
     expect(again).toEqual(c);

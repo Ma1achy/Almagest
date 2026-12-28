@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { expect, test } from 'vitest';
+import { loadWasm } from '../../helpers/wasm';
 import { destination } from '../../../../tools/build/wasm.mjs';
 import { failurePlaces } from '../../../../tools/checks/code/failures.mjs';
 import { slopCounts } from '../../../../tools/checks/slop/index.mjs';
@@ -39,17 +40,17 @@ function checkCore(folder) {
   });
 }
 
-checkCore('src/makers/land/terrain-processes/geology/rust');
+checkCore('src/makers/land/terrain/geology/rust');
 
 test('only the WebAssembly build exports the geology opener under the system file function name', () => {
-  const door = readFileSync('src/makers/land/terrain-processes/geology/rust/src/door.rs', 'utf8');
+  const door = readFileSync('src/makers/land/terrain/geology/rust/src/door/mod.rs', 'utf8');
   expect(door).toMatch(/#\[cfg_attr\(target_arch = "wasm32", no_mangle\)\]\s*pub extern "C" fn open\(/);
 });
 
 checkCore('src/makers/land/local-ground/rivers');
 
 function maker(path) {
-  return new WebAssembly.Instance(new WebAssembly.Module(readFileSync(path))).exports;
+  return loadWasm(path);
 }
 
 test('river records require a known site, complete points, a real shape and the right formation', () => {
@@ -66,7 +67,7 @@ test('river records require a known site, complete points, a real shape and the 
   expect(c.size()).toBe(8);
 });
 
-checkCore('src/kinds/cosmos/planet-forming-disc/rust');
+checkCore('src/kinds/cosmos/birth-disc/rust');
 
 test('src/makers/life/alien/rock-world keeps offline rendering out of the maker', () => {
   for (const file of ['bvh']) {
@@ -177,9 +178,9 @@ test('sea requests require a plan, the selected band, a map and whole records', 
 
 checkCore('src/makers/land/sea/rust');
 
-test('src/makers/life/alien/sky-islands keeps offline rendering out of the maker', () => {
+test('src/makers/life/alien/sky keeps offline rendering out of the maker', () => {
   for (const file of ['living/sky', 'living/calm', 'alone']) {
-    expect(existsSync('src/makers/life/alien/sky-islands/rust/src/' + file + '.rs'), 'Keep the records and remove the unused renderer').toBe(false);
+    expect(existsSync('src/makers/life/alien/sky/rust/src/' + file + '.rs'), 'Keep the records and remove the unused renderer').toBe(false);
   }
 });
 
@@ -193,11 +194,16 @@ test('island records require a known view, complete settings and plant names', (
   expect(c.camera(sendName(c, 'wide'))).toBe(0);
 });
 
-checkCore('src/makers/life/alien/sky-islands/rust');
+checkCore('src/makers/life/alien/sky/rust');
 
 test('island motion keeps only the modules used to place plants and flocks', () => {
-  const sources = readdirSync('src/makers/life/alien/sky-islands/rust/motion/src').filter(name => name.endsWith('.rs'));
-  expect(sources.sort(), 'Keep the other movement models in fauna').toEqual(['group.rs', 'lib.rs', 'math.rs', 'plant.rs', 'wind.rs']);
+  const base = 'src/makers/life/alien/sky/';
+  expect(existsSync(base + 'rust/motion')).toBe(false);
+  expect(readFileSync(base + 'rust/Cargo.toml', 'utf8')).toContain('rosse-motion = { path = "../../../fauna/motion/rust", default-features = false }');
+  const modules = readdirSync(base + 'rust/src', { recursive: true }).filter(name => name.endsWith('.rs'))
+    .flatMap(name => [...readFileSync(base + 'rust/src/' + name, 'utf8').matchAll(/rosse_motion::(\w+|\{[^}]+\})/g)]
+      .flatMap(([, group]) => group.replace(/[{}]/g, '').split(',').map(item => item.trim().split('::')[0])));
+  expect([...new Set(modules)].sort(), 'Keep the other movement models in fauna').toEqual(['group', 'math', 'plant', 'wind']);
 });
 
 test('the weather light check uses the same grid for every ray', () => {
@@ -208,7 +214,7 @@ test('the weather light check uses the same grid for every ray', () => {
 test('river rows use no simulated thread or timer and the options are numbers', () => {
   const path = 'src/makers/land/local-ground/rivers/src/';
   expect(existsSync(path + 'alone.rs'), 'Visit each row directly in WASM').toBe(false);
-  const options = readFileSync(path + 'scenes2.rs', 'utf8');
+  const options = readFileSync(path + 'surface/scenes2.rs', 'utf8');
   expect(options, 'Pass numeric settings to the river maker').not.toMatch(/\.parse\(\)\.ok\(\)/);
 });
 

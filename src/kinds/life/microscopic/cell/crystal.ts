@@ -2,7 +2,7 @@
 import { deep, deepInk, ink, project, scale01, trace, warm, type Atoms, type Element } from './dense';
 import { blur, clip, percentiles } from '../numpy';
 import { crystal, grain, heights, lay, sight, type Sand } from '../sand';
-import type { Bed } from '../../../../makers/built/made/small/ladder';
+import type { Bed } from '../../../../makers/shared/small/ladder';
 import type { Picture, Window } from '../view/scope';
 import { add, dot, scale, unit, type Vector3 } from '../view/geometry';
 

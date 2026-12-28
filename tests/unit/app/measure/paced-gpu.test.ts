@@ -295,7 +295,7 @@ describe('capture jobs on a shared graphics chip', () => {
       { cwd: new URL('../../../..', import.meta.url), env: { ...process.env, GPU_WHOLE_FRAMES: '1', GPU_STOP_FILE: join(dir, 'stopped') }, encoding: 'utf8', timeout: 60000 });
     expect(r.status, r.stderr).toBe(86); expect(r.stdout).not.toContain('went on'); expect(r.stdout).toContain('GPU STOP'); expect(r.stdout).not.toContain('handled after loss');
     expect(spawnSync('ps', ['-axww', '-o', 'command='], { encoding: 'utf8', maxBuffer: 1e8 }).stdout.split('\n').filter(l => l.includes(dir) && !l.startsWith('ps '))).toEqual([]);
-  }, 90000);
+  });
 
   const guardUrl = new URL('../../../../tools/cli/gpu-safe/guard.mjs', import.meta.url).href;
   const job = (env: Record<string, string>, says = '', opt: object = { probing: true }, after = '', stats: object = { marches: 1 }) => { const clean = { ...process.env }; for (const n of ['GPU_STOP_FILE', 'GPU_JOB_STOP', 'GPU_LANE', 'GPU_WHOLE_FRAMES']) delete clean[n];
@@ -340,7 +340,7 @@ describe('capture jobs on a shared graphics chip', () => {
     expect(near(0.25, is)).toBe(0); expect(near(0.5, '')).toBe(0); expect(whole({ ...o, allow: [] })).toBe('ran'); expect(whole(o)).toContain('did not run in the probe at 0.5');
     expect(near(0.5, is)).toBe(0); expect(whole(o)).toBe('ran'); expect(whole({ ...o, allow: ['closure march/cl_fill'] })).toContain('cl_fill did not run');
     expect(whole({}, { ...env, GIT_DIR: join(tmpdir(), 'no-such-repository') })).toContain('no probe');
-  }, 60000);
+  });
 
   it('writes who, what and when into the shared file on a loss, and then lets no guarded job start', async () => {
     const guard: any = await import('../../../../tools/cli/gpu-safe/guard.mjs' as string), dir = mkdtempSync(join(tmpdir(), 'stop-')), file = join(dir, 'stopped'), jobFile = join(dir, 'job');

@@ -1,13 +1,14 @@
+import { lightSpeedMS } from '../../../../core/physics/constants';
 // source: cloud/planet-giants bands.py (night), beyond.py (tail_light)
-import type { Bands } from '../../../../core/physics/light/bands';
-import { linesIn } from '../../../../core/physics/light/lines';
+import type { Bands } from '../../../../core/physics/light/emission/bands';
+import { linesIn } from '../../../../core/physics/light/emission/lines';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { radiance } from '../../../../core/physics/light/planck';
 import { Dice } from '../../../../core/random/dice';
 
 export const H_ALPHA = .6563, H_BETA = .4861;
 /** How well the eye sees them (CIE 1931), and lumens a watt at its best. */
-const NMGY = 3.631e-32, C = 299792458, LUMENS = 683;
+const NMGY = 3.631e-32, C = lightSpeedMS, LUMENS = 683;
 /** The eye's curve in daylight (CIE 1931, every 20 nm from .40), and the light a black body gives by it, cd m-2. */
 const SEEN = [.0004, .004, .023, .06, .13902, .323, .71, .954, .995, .87, .631, .381, .175, .061, .017, .0041];
 export const candelas = (kelvin: number) => LUMENS * SEEN.reduce((a, v, i) => { const um = .4 + .02 * i; return a + v * radiance(kelvin, um) * NMGY * C / (um * 1e-6) ** 2 * 2e-8; }, 0);

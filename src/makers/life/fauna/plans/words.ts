@@ -1,8 +1,9 @@
+import { BoundedMap } from '../../../../core/memory/cache';
 import { broken } from '../../../../core/result';
 import type { Made } from '../../../shared/records/things';
-import { OLD_MAT, packOld } from '../../../built/craft/laid/dress/pass';
-import { substance } from '../../../shared/stuffs/substances';
-import { packNormal } from '../../../../core/math/normal';
+import { OLD_MAT, packOld } from '../../../shared/laid/dress/pass';
+import { substance } from '../../../../core/physics/matter/substances/index';
+import { packNormal } from '../../../../core/math/geometry/normal';
 import { type Form, formed } from '../beasts/form';
 import { stagedBeast } from '../../alien/beasts/stages';
 import type { Home } from '../../alien/genomes/genome';
@@ -74,7 +75,7 @@ export function movement(rest: readonly Axes[], now: readonly Axes[], to: Affine
   });
 }
 interface Dressed { scene: Scene; plates: Plate[]; clip: Uint32Array; frames: number; bones: number }
-const kept = new Map<string, Dressed>();
+const kept = new BoundedMap<string, Dressed>(1);
 type OwnBeast = NonNullable<Being['beast']>;
 export interface Standing { f: Form; seed: number; size: number; ask: Parameters<typeof show>[2] }
 const formOf = new Map<string, Standing>();
@@ -134,7 +135,7 @@ export function dressed(b: Being, f: Fine): Dressed {
     for (let i = 0; i < frames; i++) { const q = film.pose(i / FPS) as { s: Parameters<typeof strike>[2]; at?: Affine }; all.push(...movement(R.B, bonesOf(strike(P, rest, q.s)), q.at)); }
     clip = Uint32Array.from(all);
   }
-  const made: Dressed = { scene, plates: f.plain ? [] : plates, clip, frames, bones: R.B.length }; kept.set(key, made); if (kept.size > 1) kept.delete(kept.keys().next().value!);
+  const made: Dressed = { scene, plates: f.plain ? [] : plates, clip, frames, bones: R.B.length }; kept.set(key, made);
   return made;
 }
 function begun(d: Dressed, count: number, pieces: number, each: number, lists: readonly number[]): { words: Uint32Array<ArrayBuffer>; f: Float32Array; at: number[]; corners: number } {

@@ -1,5 +1,5 @@
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
-import { add, clamp, dot, noise, sat, scale, shown, smooth, unit } from '../../terrain-processes/noise';
+import { add, clamp, dot, noise, sat, scale, shown, smooth, unit } from '../../terrain/noise';
 import type { InlandWaterHit } from './level';
 
 export const RIVER_STRIDE = 10;

@@ -1,4 +1,4 @@
-import { noteFault } from '../../../core/workers/spawn';
+import { noteFault, spawn } from '../../../core/workers/spawn';
 import { attempt } from '../../../core/result';
 import { frameAction } from '../../../core/workers/frame-action';
 import { profileMs } from '../../../core/tape/profile';
@@ -87,7 +87,9 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
     });
   };
   const start = (): Hand => {
-    const h: Hand = { number: ++started, worker: make(), deadline: frameAction(), paused: new Map(), calls: new Map(), holds: new Set() };
+    let h!: Hand;
+    const worker = spawn('maker worker', make, why => lose(h, why));
+    h = { number: ++started, worker, deadline: frameAction(), paused: new Map(), calls: new Map(), holds: new Set() };
     h.worker.onmessage = ({ data: r }: MessageEvent<CrewMessage>) => {
       const first = !h.ready;
       h.ready = true;
@@ -114,8 +116,6 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
       }
       else c.no(new Error('error' in r ? r.error : 'Unexpected pause'));
     };
-    h.worker.onerror = e => lose(h, e.message || 'the worker did not start');
-    h.worker.onmessageerror = () => lose(h, 'the answer could not be read');
     all.push(h); watch(h);
     for (const { topic, value } of news) h.worker.postMessage({ topic, value } satisfies CrewNews);
     return h;

@@ -11,4 +11,4 @@ it('grows an animal of a cast as the old program did: skin, eyes and claws, weig
     const sum = [0, 1, 2].map(k => { let a = 0; for (let v = 0; v < m.nv; v++) a += m.p.a[3 * v + k]!; return a; }), turn = [0, 1, 2].map(k => { let a = 0; for (let v = 0; v < m.nv; v++) a += m.q.a[3 * v + k]!; return a; }), colour = [0, 1, 2].map(k => { let a = 0; for (let v = 0; v < m.nv; v++) a += 128 * m.c.a[3 * v + k]!; return a; });
     sum.forEach((v, k) => expect(Math.abs(v - o.sum[k]!) / m.nv, `mesh ${i} place`).toBeLessThan(1e-4)); turn.forEach((v, k) => expect(Math.abs(v - o.turn[k]!) / m.nv, `mesh ${i} way`).toBeLessThan(2e-3)); colour.forEach((v, k) => expect(Math.abs(v - o.colour[k]!) / m.nv, `mesh ${i} colour`).toBeLessThan(0.5));
   });
-}, 300_000);
+});

@@ -1,5 +1,5 @@
 //! source: Matloff et al. 2020 feather-coupling tendon
-use crate::{lie::*, m::*, plume::*, vane::*};
+use crate::{lie::*, vector::*, plume::*, vane::*};
 
 pub const PRIMARY: u16 = 1;
 pub const SECONDARY: u16 = 2;

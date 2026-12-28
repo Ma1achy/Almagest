@@ -1,10 +1,9 @@
+import { temperatureKFromFlux } from '../../../core/physics/light/stellar';
 import type { Moment } from '../../../universe/time/clock';
 import { findMaterialById } from './design/materials';
 import type { SpaceWorkRecord, WorkPart } from './design/parts';
 import {
   FULL_TURN_RAD,
-  SOLAR_LUMINOSITY_W,
-  STEFAN_BOLTZMANN,
   clampRange,
   clampRatio,
   elapsedYearsBetweenMoments,
@@ -62,9 +61,9 @@ export function orbitalDecayLifetimeYears(work: SpaceWorkRecord): Years {
   return Math.min(decaySeconds / 31557600, 1.0e10);
 }
 
+// source: space-works passive solar model, 65% absorption over projected area, emission over the sphere.
 function passiveSolarTemperatureK(starFluxWm2: number): Kelvin {
-  const effectiveFlux = Math.max(1, starFluxWm2 * 0.65);
-  return clampRange(Math.pow(effectiveFlux / (4 * STEFAN_BOLTZMANN), 0.25), 35, 950);
+  return temperatureKFromFlux(starFluxWm2 * 0.65 / 4);
 }
 
 // source: OURS, how long seals, cells, spin and joints last unkept; nobody has left a town in space so long
@@ -91,9 +90,7 @@ export function evaluateWorkLifecycleAt(
 ): WorkLifecycleSnapshot {
   const ageYears = elapsedYearsBetweenMoments(work.foundedMoment, atMoment);
   const decayLifetimeYears = orbitalDecayLifetimeYears(work);
-  const passiveTempK = passiveSolarTemperatureK(
-    work.thermal.starFluxWm2 > 0 ? work.thermal.starFluxWm2 : SOLAR_LUMINOSITY_W / (4 * Math.PI * 1.5e11 ** 2),
-  );
+  const passiveTempK = Math.max(work.thermal.sinkTempK, passiveSolarTemperatureK(work.thermal.starFluxWm2));
   const hostBodyRadiusM = Math.max(0, work.placement.orbitalRadiusM - work.placement.altitudeM);
 
   if (ageYears < 0) {

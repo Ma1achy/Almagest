@@ -12,7 +12,7 @@ const bend = compute(`${cluster}
   result[0] = arcsec.x;
   result[1] = arcsec.y;`, 2);
 
-// source: tools/studies/objects/lensing-system/cluster.py, Cluster and ZS.
+// source: tools/studies/objects/lensing/cluster.py, Cluster and ZS.
 it('keeps the lens and source planes on the same light cone', () => {
   const law = defaultCosmology();
   for (const id of ['cluster', 'dark', 'ring'] as const) {
@@ -23,7 +23,7 @@ it('keeps the lens and source planes on the same light cone', () => {
   }
 });
 
-// source: tools/studies/objects/lensing-system/masses.py, cse_bend at (1, 2) arcseconds.
+// source: tools/studies/objects/lensing/masses.py, cse_bend at (1, 2) arcseconds.
 it.each([
   ['cluster', -11.196777007435884, 1.1366611840724072],
   ['dark', -11.438302652373709, .3836928485355996],

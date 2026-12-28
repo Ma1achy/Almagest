@@ -1,13 +1,5 @@
-export type Vector3 = [number, number, number];
-export const add = (a: Vector3, b: Vector3, k = 1): Vector3 => [a[0] + k * b[0], a[1] + k * b[1], a[2] + k * b[2]];
-export const dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-export const len = (a: Vector3) => Math.hypot(a[0], a[1], a[2]);
-export const unit = (a: Vector3): Vector3 => { const n = len(a) || 1; return [a[0] / n, a[1] / n, a[2] / n]; };
-export const cross = (a: Vector3, b: Vector3): Vector3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-export function turned(v: Vector3, k: Vector3, angle: number): Vector3 {
-  const c = Math.cos(angle), s = Math.sin(angle), x = cross(k, v), d = dot(k, v) * (1 - c);
-  return [v[0] * c + x[0] * s + k[0] * d, v[1] * c + x[1] * s + k[1] * d, v[2] * c + x[2] * s + k[2] * d];
-}
+import { type Vector3, add, dot, magnitude as len, unit, cross, spin as turned } from '../../core/math/vec';
+export { type Vector3, add, dot, len, unit, cross, turned };
 export type Rows = [Vector3, Vector3, Vector3];
 export interface Pose { at: Vector3; rows: Rows }
 export function facing(look: Vector3, up: Vector3): Rows {

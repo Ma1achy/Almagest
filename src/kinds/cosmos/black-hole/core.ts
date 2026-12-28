@@ -1,6 +1,7 @@
+import { instantiateWasmAsync } from '../../../core/loading/wasm';
 import { broken } from '../../../core/result';
 import type { Moment as Time } from '../../../universe/time/clock';
-import type { Bands } from '../../../core/physics/light/bands';
+import type { Bands } from '../../../core/physics/light/emission/bands';
 
 interface Exports {
   memory: WebAssembly.Memory;
@@ -14,10 +15,9 @@ interface Exports {
   disc_law(d: number): number;
   disc_clocks(d: number, hi: bigint, lo: bigint): number;
   disc_bands(d: number, p: number, n0: number, n1: number, n2: number, scale: number): number;
-  disc_look(d: number, p: number, n: number, step: number, dtau: number, frozen: number, pixel: number): number;
 }
 const W_PER_ERG_CM2 = 1e-3;
-const EXPORT_FNS = ['room', 'free_room', 'out_len', 'disc_make', 'disc_free', 'disc_unit', 'disc_rows', 'disc_law', 'disc_clocks', 'disc_bands', 'disc_look'] as const;
+const EXPORT_FNS = ['room', 'free_room', 'out_len', 'disc_make', 'disc_free', 'disc_unit', 'disc_rows', 'disc_law', 'disc_clocks', 'disc_bands'] as const;
 const isExports = (raw: unknown): raw is Exports => {
   if (typeof raw !== 'object' || raw === null) return false;
   const r = raw as Record<string, unknown>;
@@ -27,9 +27,10 @@ const isExports = (raw: unknown): raw is Exports => {
 export class DiscTables {
   private constructor(private readonly x: Exports, private readonly d: number) {}
   static async make(wasm: BufferSource, numbers: readonly number[]): Promise<DiscTables> {
-    const { instance } = await WebAssembly.instantiate(wasm);
-    if (!isExports(instance.exports)) broken('disc core wasm exports missing');
-    const x = instance.exports;
+    const loaded = await instantiateWasmAsync<Exports>('disc core', wasm);
+    if (!loaded.ok) broken(loaded.error.message);
+    if (!isExports(loaded.value)) broken('disc core wasm exports missing');
+    const x = loaded.value;
     const p = x.room(13); new Float64Array(x.memory.buffer, p, 13).set(numbers);
     const d = x.disc_make(p); x.free_room(p, 13);
     return new DiscTables(x, d);
@@ -47,7 +48,5 @@ export class DiscTables {
     const c = b ? [0, 1, 2].map(k => b.channels[k]!) : [[], [], []];
     return this.with(c.flat().flatMap(([um, w]) => [um / (1 + b!.z), w]), p => this.x.disc_bands(this.d, p, c[0]!.length, c[1]!.length, c[2]!.length, b ? W_PER_ERG_CM2 / (1 + b.z) ** 3 : 1));
   }
-  /** Twin of the march: (eye, direction, time) in sevens, light and share let through in fours. Ask for `bands` first. `frozen`: one moment for all gas, as in the store. `pixel`: its angle, to leave out strands finer than it. */
-  look(rays: ArrayLike<number>, step = 0.5, depth = 0.3, frozen = false, pixel = 0): Float32Array { return this.with(rays, p => this.x.disc_look(this.d, p, rays.length / 7, step, depth, +frozen, pixel)); }
   free(): void { this.x.disc_free(this.d); }
 }

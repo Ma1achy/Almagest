@@ -1,4 +1,4 @@
-use crate::{field::*, kinds::*, lands::*, m::*, noise::*, place::*, rule::*, shape::*, tint};
+use crate::{field::*, kinds::*, lands::*, almagest_math::*, terrain_noise::*, place::*, rule::*, shape::*, tint};
 pub struct Out {
     pub lv: Vec<Field>,
     pub water: Vec<Vec<f32>>,
@@ -7,8 +7,8 @@ pub struct Out {
     pub shade: Vec<Map>,
 }
 /// source: ESTIMATE, hc 40-100 W/m2/K with evaporation
-include!("springs.rs");
-include!("rings.rs");
+include!("scene/springs.rs");
+include!("scene/rings.rs");
 pub fn keep(s: &Site) -> f32 {
     let c = &s.clim;
     let p: f32 = c.p.iter().sum();
@@ -162,5 +162,5 @@ pub fn built(l: &dyn Land, size: f32, slow: bool) -> Out {
     plants.append(&mut low);
     Out { lv, water, plants, site, shade }
 }
-include!("stand.rs");
-include!("encode.rs");
+include!("scene/stand.rs");
+include!("scene/encode.rs");

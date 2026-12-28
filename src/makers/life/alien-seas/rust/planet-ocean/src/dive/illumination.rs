@@ -17,20 +17,28 @@ pub fn lighting(v: &Shot, water: &Water, mean: S) -> Lighting {
         air: v.air.clone(),
         el: v.el,
         az: v.sun,
-        faces: String::new(),
         bearing: 0.0,
         base: 1000.0,
         range: 40.0,
         lid: v.lid,
         gain: v.gain,
         mirror: false,
-        moons: v.moons.clone(),
     };
+    let moons = v.moons.clone();
     let (sunless, pass) = (v.sunless, v.pass);
     let (lid, depth, kind, under) = (v.place.lid, v.place.depth, v.place.kind, v.place.under);
     let water = water.clone();
     LazyLock::new(Box::new(move || {
-        let sky = Sky::new(&spec);
+        let sky = Sky::lit(&spec, Some(Box::new(move |d, sun, r| {
+            for m in &moons {
+                if let Some(l) = m.see(d, sun, 2e-4) {
+                    let up = d[2].max(0.02);
+                    for c in 0..3 {
+                        r[c] += l * r[3] * [1.04, 1.0, 0.92][c] * (-[0.06, 0.11, 0.24][c] / up).exp();
+                    }
+                }
+            }
+        })));
         let bands = &water.bands;
         let day = !sunless;
         let sz = (1.0 - (1.0 - sky.sun[2].powi(2)) / (water.n * water.n)).sqrt();

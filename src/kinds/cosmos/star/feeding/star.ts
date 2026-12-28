@@ -1,3 +1,4 @@
+import { snCellAt } from '../../../../makers/cosmos/magnetism/star/noise.twin';
 // source: cloud/compact-look-4 donor.h, spots.h, feed2.py, feed2.cpp
 import { Chance } from '../../../../universe/systems/chance';
 import { gradient, innerPoint, potential, type Vector3 } from '../../../../core/physics/orbits/roche';
@@ -22,15 +23,9 @@ export const skinPotential = (q: number, xl = innerPoint(q)) => potential(xl, 0,
 const toward = (j: number, i: number): Vector3 => { const z = (j + .5) / WARM.rows * 2 - 1, f = ((i + .5) / WARM.cells - .5) * 2 * Math.PI, s = Math.sqrt(1 - z * z); return [s * Math.cos(f), s * Math.sin(f), z]; };
 export function meanPull(q: number): number { const xl = innerPoint(q), p0 = skinPotential(q, xl); let a = 0; for (let j = 0; j < 64; j++) for (let i = 0; i < 128; i++) { const z = (j + .5) / 32 - 1, f = ((i + .5) / 128 - .5) * 2 * Math.PI, s = Math.sqrt(1 - z * z), n: Vector3 = [s * Math.cos(f), s * Math.sin(f), z], r = skinRadius(q, xl, p0, n); a += Math.hypot(...gradient(1 + n[0] * r, n[1] * r, n[2] * r, q)); } return a / 8192; }
 
-const hash = (i: number, j: number, k: number, s: number) => { let h = Math.imul(i, 0x8da6b343) ^ Math.imul(j, 0xd8163841) ^ Math.imul(k, 0xcb1ab31f) ^ Math.imul(s, 0x9e3779b1); h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; h = Math.imul(h, 0x297a2d39); return (h ^ h >>> 15) >>> 0; }, share = (h: number) => (h >>> 8) / 16777216;
 function cells(x: number, y: number, z: number, s: number): [wall: number, own: number] {
-  const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z); let a = 9, b = 9, own = 0;
-  for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (let k = -1; k < 2; k++) {
-    const age = share(hash(X + i, Y + j, Z + k, s)), h = hash(X + i, Y + j, Z + k, s + 31), h2 = (Math.imul(h, 0x9e3779b1) ^ h >>> 13) >>> 0;
-    const d = Math.hypot(X + i + share(h) - x, Y + j + share(Math.imul(h, 0x2c1b3c6d) >>> 0) - y, Z + k + share(Math.imul(h2, 0x297a2d39) >>> 0) - z) - .42 * Math.max(Math.sin(Math.PI * age), 0) ** .6 * (.45 + .75 * share(h2)) + .3;
-    if (d < a) { b = a; a = d; own = share(Math.imul(h2, 0x8da6b343) >>> 0); } else if (d < b) b = d;
-  }
-  return [b - a, own];
+  const cell = snCellAt([x, y, z], s, 0, Math.PI);
+  return [cell[0]!, cell[2]!];
 }
 /** Umbra and penumbra over the quiet heat: the difference grows with heat (Berdyugina 2005, from the study's memory). */
 const contrast = (T: number): [number, number] => { const at = [2800, 3500, 4300, 5000, 5800, 6500], d = [250, 480, 950, 1400, 1700, 1900]; let i = 0; while (i < 4 && T > at[i + 1]!) i++; const v = d[i]! + (d[i + 1]! - d[i]!) * clamp((T - at[i]!) / (at[i + 1]! - at[i]!), 0, 1); return [1 - v / T, 1 - .26 * v / T]; };

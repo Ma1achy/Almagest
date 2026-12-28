@@ -1,3 +1,5 @@
+import type { TidalOrbitInput } from '../../../core/physics/orbits/tides';
+import type { RadialGrid, ShapeSolution } from '../../../core/physics/dynamics/hydrostatic';
 import type { Kept } from '../magnetism/star/poles';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import type { Moment } from '../../../universe/time/clock';
@@ -75,11 +77,7 @@ export type TectonicRegime =
   | 'pipe-heat'
   | 'none';
 
-export interface TidalOrbitInput {
-  readonly hostMassKg: number;
-  readonly semiMajorAxisM: number;
-  readonly eccentricity: number;
-}
+export type { TidalOrbitInput };
 
 export interface RemnantInput {
   readonly kind: 'white dwarf' | 'neutron star' | 'black hole';
@@ -149,15 +147,6 @@ export interface HeatBudget {
   readonly volcanicFluxKm3Yr: number;
 }
 
-export interface ShapeSolution {
-  readonly meanRadiusM: number;
-  readonly equatorialRadiusM: number;
-  readonly polarRadiusM: number;
-  readonly flattening: number;
-  readonly momentOfInertiaFactor: number;
-  readonly rotationalParameterQ: number;
-}
-
 export interface DynamoRegion {
   readonly active: boolean;
   readonly ancientActive: boolean;
@@ -175,19 +164,6 @@ export interface DynamoRegion {
   readonly convectivePowerW: number;
   readonly convectiveVelocityMs: number;
   readonly rossbyNumber: number;
-}
-
-export interface RadialGrid {
-  readonly count: number;
-  readonly radiusM: Float64Array;
-  readonly densityKgM3: Float64Array;
-  readonly enclosedMassKg: Float64Array;
-  readonly gravityMs2: Float64Array;
-  readonly pressurePa: Float64Array;
-  readonly warmthK: Float64Array;
-  readonly flowMs: Float64Array;
-  readonly nuclearPowerWKg: Float64Array;
-  readonly zoneIndex: Uint8Array;
 }
 
 export interface InsideProfile {

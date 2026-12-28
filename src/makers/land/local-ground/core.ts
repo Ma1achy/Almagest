@@ -38,16 +38,16 @@ export const PIECE = 22;
 export const SKIN = 12;
 export const classM = (l: number) => 8 * 0.5 ** l;
 export const EACH = 48;
-// source: makers/land/local-ground/rust/src/lay.rs
+// source: makers/land/local-ground/rust/src/surface/lay.rs
 export const VARIANTS = 12;
 export const USED = [6, 8, 12, 12] as const;
 
-const riversCore = () => wasmCore<Core>('rivers', () => new URL('./rivers.wasm', import.meta.url), '538982dee3fb');
+const riversCore = () => wasmCore<Core>('rivers', () => new URL('./rivers.wasm', import.meta.url), '6c557ce618dc');
 const CORES = {
-  ground: wasmCore<Core>('ground', () => new URL('./ground.wasm', import.meta.url), '014168e03c5e'),
+  ground: wasmCore<Core>('ground', () => new URL('./ground.wasm', import.meta.url), 'c2d7b50560e6'),
   rivers: riversCore(),
   planet: withLand(riversCore()),
-  valley: wasmCore<Core>('valley', () => new URL('./valley.wasm', import.meta.url), '997f555fd9bb'),
+  valley: wasmCore<Core>('valley', () => new URL('./valley.wasm', import.meta.url), '173b8815cd96'),
 };
 export const GROUND_MAKER = `${CORES.ground.version}.${CORES.rivers.version}`;
 export const VALLEY_MAKER = CORES.valley.version;
@@ -217,7 +217,7 @@ export function wavesOf(m: Maker): Waves {
   };
 }
 
-// source: makers/land/local-ground/rivers/src/waters.rs
+// source: makers/land/local-ground/rivers/src/water/waters.rs
 export interface Drop {
   lip: V3;
   half: number;

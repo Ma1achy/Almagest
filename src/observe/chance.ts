@@ -1,3 +1,4 @@
+import { MULBERRY_STEP } from '../core/random/mulberry';
 import { cos, exp, log } from '../core/math/det';
 
 const mix = (h: number) => { h = Math.imul(h ^ h >>> 16, 0x85ebca6b); h = Math.imul(h ^ h >>> 13, 0xc2b2ae35); return (h ^ h >>> 16) >>> 0; };
@@ -6,7 +7,7 @@ export const seedOf = (...words: number[]) => { let h = 0x9e3779b9; for (const w
 export class Chance {
   private n = 0;
   constructor(private key: number) {}
-  uniform() { return (mix(this.key + Math.imul(++this.n, 0x6d2b79f5) | 0) + .5) / 4294967296; }
+  uniform() { return (mix(this.key + Math.imul(++this.n, MULBERRY_STEP) | 0) + .5) / 4294967296; }
   normal() { return Math.sqrt(-2 * log(this.uniform())) * cos(2 * Math.PI * this.uniform()); }
   poisson(mean: number): number {
     if (!(mean > 0)) return 0;

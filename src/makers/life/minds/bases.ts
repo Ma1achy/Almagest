@@ -474,7 +474,7 @@ export const OSSAR_MIND: MindRecord = {
   },
 };
 
-// source: kiln-folk silicate high-temperature people (src/makers/built/made/rust/records/craft/peoples/kiln-folk.json: height 2.6 m, mass 2400 kg, T 380..520 K, age 32 yr)
+// source: kiln-folk silicate high-temperature people (src/makers/built/made/records/craft/peoples/kiln-folk.json: height 2.6 m, mass 2400 kg, T 380..520 K, age 32 yr)
 export const KILN_FOLK_MIND: MindRecord = {
   id: 'kiln-folk',
   baseId: 'kiln-folk',

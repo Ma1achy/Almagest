@@ -1,5 +1,5 @@
 import { readPage, type PageData } from '../../data';
-import { add, clamp, cross, dot, hash4, mix, noise, sat, scale, smooth, unit } from '../../../../../makers/land/terrain-processes/noise';
+import { add, clamp, cross, dot, hash4, mix, noise, sat, scale, smooth, unit } from '../../../../../makers/land/terrain/noise';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import { CLIMATE_SIDE, GLOBE_SIDE, broad, eastOf, large, lapse, readAt, cellEdge, type Globe } from '../../../../../makers/land/planet-sites/living/globe';
 import { wet, type Planet } from '../../../../../makers/land/planet-sites/living/record';

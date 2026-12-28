@@ -1,4 +1,5 @@
-import { galaxyRecordOf } from '../../../makers/shared/emission-reflection/resolve';
+import { gravityM3KgS2 } from '../../../core/physics/constants';
+import { galaxyRecordOf } from '../../../makers/shared/light/resolve';
 import { AU, SUN_K, SUN_M } from '../../../universe/systems/record';
 import {
   TWELVE_BANDS,
@@ -9,17 +10,17 @@ import {
   type DirectionClass,
   type SpectralBand,
   type PhysicalLightRecord,
-} from '../../../makers/shared/emission-reflection/index';
+} from '../../../makers/shared/light/index';
 import { entries, log, share as unit, type Field } from '../../field.ts';
 import type { FieldSite } from '../site';
 import { broken } from '../../../core/result';
 import type { Moment } from '../../../universe/time/clock';
 
-const universeEntry = entries('universe', 'epoch', 'whole sky', 'one Planck integral', 'makers/shared/emission-reflection/adapters/sky/first-light.ts');
-const galaxyEntry = entries('galaxy', 'halo', 'one galaxy', 'one cached spectrum', 'makers/shared/emission-reflection/adapters/sky/web.ts');
-const starEntry = entries('star', 'sun', 'one star', 'one photosphere+corona integral', 'makers/shared/emission-reflection/adapters/sky/stars.ts');
-const planetEntry = entries('planet', 'body', 'one world', 'one day-night+magnetosphere integral', 'makers/shared/emission-reflection/adapters/worlds.ts');
-const groundEntry = entries('ground', 'ground', 'local column', 'one atmospheric window integral', 'makers/shared/emission-reflection/adapters/air.ts');
+const universeEntry = entries('universe', 'epoch', 'whole sky', 'one Planck integral', 'makers/shared/light/adapters/sky/first-light.ts');
+const galaxyEntry = entries('galaxy', 'halo', 'one galaxy', 'one cached spectrum', 'makers/shared/light/adapters/sky/web.ts');
+const starEntry = entries('star', 'sun', 'one star', 'one photosphere+corona integral', 'makers/shared/light/adapters/sky/stars.ts');
+const planetEntry = entries('planet', 'body', 'one world', 'one day-night+magnetosphere integral', 'makers/shared/light/adapters/worlds.ts');
+const groundEntry = entries('ground', 'ground', 'local column', 'one atmospheric window integral', 'makers/shared/light/adapters/air.ts');
 
 const bandOf = (id: BandId12) => TWELVE_BANDS.find(b => b.id === id) ?? broken(`no band ${id}`);
 
@@ -87,7 +88,7 @@ function worldRecordFromSite(s: FieldSite): PhysicalLightRecord | null {
 function airRecordFromSite(s: FieldSite): PhysicalLightRecord | null {
   const b = s.body(), planet = s.planet();
   if (!b || !planet) return null;
-  const grav = (6.6743e-11 * b.mass) / (b.radius * b.radius);
+  const grav = (gravityM3KgS2 * b.mass) / (b.radius * b.radius);
   return {
     kind: 'air-windows',
     address: `site:air:${b.id}`,

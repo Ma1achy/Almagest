@@ -1,3 +1,4 @@
+import { MATH_SAYS, mathPlaces } from './architecture/math.mjs';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
@@ -12,11 +13,16 @@ import { COMMAND_SAYS, commandPlaces } from './code/commands.mjs';
 import { PRIVATE_SAYS, privatePlaces } from './code/private.mjs';
 import { SWITCH_SAYS, openSwitches, programOf } from './code/switches.mjs';
 import { kindOf, groupFaults, makerPlaces } from './architecture/groups.mjs';
-import { trackedFiles } from './tracked.mjs';
+import { trackedFiles, trackedPaths } from './tracked.mjs';
+import { rustModulePlaces } from './moves/modules.mjs';
+import { STRUCTURE_SAYS, structurePlaces, toolImports } from './moves/structure.mjs';
 import { writeCounts, writeRules } from './lists.mjs';
 import { searchedTexts } from './slop/comments.mjs';
 import { treeOf } from './parsed.mjs';
+import { LIMIT_SAYS, limitPlaces } from './architecture/limits.mjs';
 import { COSMOLOGY_SAYS, cosmologyPlaces } from './architecture/cosmology.mjs';
+import { MACHINERY_SAYS, machineryPlaces } from './architecture/machinery.mjs';
+import { LIGHT_LAW_SAYS, lightLawPlaces } from './architecture/light-laws.mjs';
 import { PHYSICS_SAYS, physicsPlaces } from './architecture/physics-layers.mjs';
 import { ENGINE_SAYS, enginePlaces } from './architecture/engine-layers.mjs';
 import { resolveRuntime as resolved, triageRules } from './architecture/triage.mjs';
@@ -31,9 +37,9 @@ const GLOBALS = new Set(['globalThis', 'window', 'self']);
 
 export const PHYSICS = {
   'src/core/physics/dynamics/units.ts': new Set(['G', 'H0']),
-  'src/core/physics/light/spectrum-domain.ts': new Set(['C', 'H', 'KB', 'ME', 'MP', 'QE', 'EV', 'PC']),
+  'src/core/physics/light/spectrum/domain.ts': new Set(['C', 'H', 'KB', 'ME', 'MP', 'QE', 'EV', 'PC']),
   'src/universe/systems/record.ts': new Set(['AU']),
-  'src/kinds/cosmos/early-universe/background/sky.ts': new Set(['T0']),
+  'src/kinds/cosmos/primordial/background/sky.ts': new Set(['T0']),
   'src/kinds/life/microscopic/motion.ts': new Set(['KB']),
   'src/engine/sound/medium/air.ts': new Set(['R', 'KB', 'M']),
   'src/engine/simulate/light/lens/mass/fields.ts': new Set(['C']),
@@ -41,7 +47,7 @@ export const PHYSICS = {
   'src/guide/atlas/laws.ts': new Set(['G', 'SB', 'ME', 'RE', 'MS', 'RS', 'AU', 'KB', 'MU', 'mu']),
   'src/makers/life/fauna/aloft/air.ts': new Set(['R', 'KB']),
   'src/makers/life/alien/rock-world/air.ts': new Set(['R', 'KB', 'M']),
-  'src/makers/life/alien/planetary-habitats/laws.ts': new Set(['G', 'SB', 'AU']),
+  'src/makers/life/alien/habitats/laws.ts': new Set(['G', 'SB', 'AU']),
 };
 
 export const TIMERS = new Set(['src/ui/picture/download.ts', 'src/ui/drawing/glass.ts']);
@@ -55,6 +61,8 @@ const part = (file, n = 1) => file.split('/')[n];
 
 /** What each rule says to whoever breaks it. */
 export const SAYS = {
+  ...STRUCTURE_SAYS,
+  'rust-mod-name': 'A Rust module uses the name of its file. Use the filename in mod and in every reference to it.',
   layer: `Each folder of src imports only from those before it: ${LAYERS.map(l => l.filter(n => !n.includes('.')).join(' ')).join(', ')}. Hand the value in, or move the shared part down.`,
   place: 'This folder is not part of the layout. Put the file into one of the folders AGENTS.md names.',
   cosmos: 'Cosmos makers cannot import life or built. Put common inputs in shared or pass them in from the caller.',
@@ -72,6 +80,10 @@ export const SAYS = {
   timer: 'A timer hides a missing event or polls for work. Answer on the completion promise, message or animation frame instead.',
   ...ENGINE_SAYS,
   ...COSMOLOGY_SAYS,
+  ...LIMIT_SAYS,
+  ...MACHINERY_SAYS,
+  ...MATH_SAYS,
+  ...LIGHT_LAW_SAYS,
   ...PHYSICS_SAYS,
   ...SUFFIX_SAYS, ...STUFF_SAYS,
   ...FAILURE_SAYS,
@@ -205,7 +217,7 @@ export function places(files, bare = barePage(files), tables = files) {
       if (rule === 'chance' || rule === 'frame' || rule === 'timer' || !page) put(rule, node, what);
     }
   }
-  return out.concat(cosmologyPlaces(files), physicsPlaces(files), makerPlaces(files), enginePlaces(files), suffixPlaces(files, resolved), failurePlaces(files), stuffPlaces(files), plugPlaces(tables, imports, resolved), bare.violations, worldOfKinds(files).violations);
+  return out.concat(limitPlaces(files), lightLawPlaces(files), mathPlaces(files), cosmologyPlaces(files), machineryPlaces(files), physicsPlaces(files), makerPlaces(files), enginePlaces(files), suffixPlaces(files, resolved), failurePlaces(files), stuffPlaces(files), plugPlaces(tables, imports, resolved), bare.violations, worldOfKinds(files).violations);
 }
 
 /** New places, and entries of the list that no place answers to any more. */
@@ -213,6 +225,10 @@ export function against(list, found) {
   const left = [...list], fresh = [];
   for (const f of found) { const i = left.findIndex(l => l.rule === f.rule && l.key === f.key); if (i < 0) fresh.push(f); else left.splice(i, 1); }
   return { fresh, mended: left };
+}
+
+export function folderPlaces(files, paths = new Set(files.keys()), tree = files) {
+  return [...structurePlaces(paths), ...rustModulePlaces(tree), ...toolImports(files, paths)];
 }
 
 export function hiddenSources(root) {
@@ -239,7 +255,8 @@ export function read(root) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..'), path = join(root, 'tools/checks/rules.json'), less = process.argv.includes('--less');
   const files = read(root), bare = barePage(files);
-  const tree = trackedFiles(root), found = [...places(files, bare, new Map([...files, ...TABLES.map(t => [t, readFileSync(join(root, t), 'utf8')])])), ...openSwitches(programOf(root), root), ...cosmologyPlaces(new Map([...tree].filter(([path]) => !files.has(path)))), ...privatePlaces(tree), ...commandPlaces(tree), ...stopwatchPlaces(tree)], entry = ({ rule, key }) => ({ rule, key });
+  const paths = trackedPaths(root), tree = trackedFiles(root, undefined, paths), nonSrc = new Map([...tree].filter(([path]) => !files.has(path)));
+  const found = [...folderPlaces(files, paths, tree), ...places(files, bare, new Map([...files, ...TABLES.map(t => [t, readFileSync(join(root, t), 'utf8')])])), ...openSwitches(programOf(root), root), ...cosmologyPlaces(nonSrc), ...machineryPlaces(nonSrc), ...privatePlaces(tree), ...commandPlaces(tree), ...stopwatchPlaces(tree)], entry = ({ rule, key }) => ({ rule, key });
   const write = l => writeFileSync(path, writeRules(l));
   if (process.argv.includes('--list')) {
     const list = JSON.parse(readFileSync(path, 'utf8'));
@@ -279,7 +296,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   if (less && !worse.length) keep();
   if (!less && better.length) console.error(`${better.length} counts are lower than allowed. Keep them so with npm run rules -- --less`);
   console.log(`${sloppy.length} places of slop, ${worse.length} counts too high`);
-  const groups = ['makers', 'kinds'].flatMap(layer => groupFaults(layer, readdirSync(join(root, 'src', layer), { withFileTypes: true })));
+  const groups = [
+    ...groupFaults('makers', readdirSync(join(root, 'src/makers'), { withFileTypes: true })),
+    ...groupFaults('kinds', readdirSync(join(root, 'src/kinds'), { withFileTypes: true })),
+  ];
   for (const fault of groups) console.error(fault);
   const hidden = hiddenSources(root);
   for (const file of hidden) console.error(`${file}: git ignores this source, so it is in no commit. Narrow the ignore line (git check-ignore -v ${file}) and add the file.`);

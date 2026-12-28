@@ -1,9 +1,10 @@
+import { ISM_OFFSET } from '../../../../core/physics/light/spectrum/abundances';
 import { bellDraw, inSpace } from '../../../../core/random/chain';
 import { MYR_PER_KPC_PER_KMS } from '../../../../core/physics/dynamics/units';
 import type { Formation } from '../../../../universe/census/formation';
 import type { Galaxy } from '../../../../universe/census/galaxy';
 import type { Inventory } from '../../../../universe/elements';
-import { ISM_OFFSET, alphaFePrior } from '../physics/abundances';
+import { alphaFePrior } from '../physics/abundances';
 import { birthGas } from '../physics/birth-gas';
 import { galaxyInput } from '../physics/galaxy-model';
 import { oh12 } from '../physics/gas/light/metallicity';

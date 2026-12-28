@@ -24,12 +24,7 @@ fn star_slot(ball: u32) -> u32 {
   return STARS;
 }
 fn star_hash(p: vec3i, seed: u32) -> u32 {
-  var h = (u32(p.x) * 0x8da6b343u) ^ (u32(p.y) * 0xd8163841u) ^ (u32(p.z) * 0xcb1ab31fu) ^ (seed * 0x9e3779b1u);
-  h ^= h >> 15u;
-  h *= 0x2c1b3c6du;
-  h ^= h >> 12u;
-  h *= 0x297a2d39u;
-  return h ^ (h >> 15u);
+  return lattice_star(u32(p.x), u32(p.y), u32(p.z), seed);
 }
 fn star_01(h: u32) -> f32 { return f32(h >> 8u) / 16777216.0; }
 fn star_noise(p: vec3f, seed: u32) -> f32 {

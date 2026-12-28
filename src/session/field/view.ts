@@ -1,4 +1,4 @@
-import { faceOf } from '../../core/math/cube';
+import { faceOf } from '../../core/math/geometry/cube';
 import { universeFrame, type Frame, type Vec3 } from '../../core/physics/frames/coordinates';
 import type { BareRequest } from '../../engine/render/frame/choice';
 import type { BodyScene } from '../../engine/simulate/worlds/scene';

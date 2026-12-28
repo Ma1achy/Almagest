@@ -16,7 +16,7 @@ it('a world without imagined life claims nothing', () => { expect(plain.alien).t
 it('where that land has no ground everything ordinary stands as it stood, colour and all', () => {
   const s = spot(0, 0), was = list(plain, s); expect(was.size).toBeGreaterThan(10); expect(list(other, s)).toEqual(was);
   for (let k = 0; k < 40; k++) expect(new Ground(other, s.face, level).ground(s.x + k, s.y, 0.2)).toEqual(new Ground(plain, s.face, level).ground(s.x + k, s.y, 0.2));
-}, 240000);
+});
 it('where it has ground the ordinary plants thin out, and no tree moves or is new', () => {
   const s = spot(0.7, 1), was = list(plain, s), now = list(other, s); expect(was.size).toBeGreaterThan(10); expect(now.size).toBeLessThan(0.6 * was.size);   for (const p of now) if (!HERBS.includes(p.split(' ')[0]!)) expect(was.has(p), p).toBe(true);
-}, 240000);
+});

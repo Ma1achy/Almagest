@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { onFace } from '../../../../../../../src/core/math/cube';
+import { onFace } from '../../../../../../../src/core/math/geometry/cube';
 import type { Vec3 } from '../../../../../../../src/core/physics/frames/coordinates';
 import { FlatScene } from '../../../../../../../src/engine/render/debug-picture/scene';
 import type { PageMaker } from '../../../../../../../src/kinds/land/planet/land/page/maker';
@@ -54,7 +54,7 @@ it('has the ball itself stand, lowered, for a face that is not made: no hole wit
       ground.close();
     }
   }
-}, 600000);
+});
 
 it('closes the joint between levels on either side of an edge of the cube', () => {
   const R = 1e5;
@@ -75,4 +75,4 @@ it('closes the joint between levels on either side of an edge of the cube', () =
     ground.close();
   }
   expect(cracks).toBeGreaterThan(0);
-}, 600000);
+});

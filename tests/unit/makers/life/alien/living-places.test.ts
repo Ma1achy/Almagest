@@ -9,7 +9,7 @@ import { LivingPlace } from '../../../../../src/makers/life/flora/sites/places';
 import { fern } from '../../../../../src/kinds/life/fern/index';
 import { herb } from '../../../../../src/kinds/life/herb/index';
 import { tree } from '../../../../../src/kinds/life/tree/index';
-import { STORE, faceOf } from '../../../../../src/core/math/cube';
+import { STORE, faceOf } from '../../../../../src/core/math/geometry/cube';
 import { waterCode } from '../../../../../src/makers/land/planet-sites/made/placed';
 import { onPlace } from '../../../../../src/makers/land/planet-sites/site-place';
 import { world, type Land } from '../../../../../src/makers/land/planet-sites/land/ground/relief';
@@ -19,7 +19,7 @@ import mangrove from '../flora/mangrove.reference.json';
 import old from '../flora/meadow.reference.json';
 import { makePage } from '../../../../../src/kinds/land/planet/land/page/index';
 import { WORLDS, type Planet } from '../../../../../src/makers/land/planet-sites/living/record';
-import { SUBSTANCES } from '../../../../../src/makers/shared/stuffs/substances';
+import { SUBSTANCES } from '../../../../../src/core/physics/matter/substances/index';
 import { formOf, leaves, timber, type FormKey } from '../../../../../src/engine/simulate/life/tree/form';
 import { PLANT, type PlantId } from '../../../../../src/makers/life/flora/herbs/records';
 
@@ -33,7 +33,7 @@ it('grows the old maker\'s trees and bushes, each in its place, whatever box is 
   for (const [name, x, y, age, id] of old.stems) if (now.some(t => t.stem.id === id && t.stem.S.name === name && Math.hypot(t.x + EYE[0] - (x as number), t.y + EYE[1] - (y as number)) < 1e-3 && Math.abs(t.stem.age - (age as number)) < 1e-4)) same++;
   expect(same).toBe(old.stems.length);
   const near = now.reduce((a, b) => Math.hypot(b.x, b.y) < Math.hypot(a.x, a.y) ? b : a); expect(near.stem.S.name).toBe('hazel'); expect(Math.hypot(near.x, near.y)).toBeCloseTo(3.426, 2); expect(near.E.seed).toBe(4060446055 % 100003); expect(near.size).toBe(1);
-}, 60000);
+});
 it('has the old ground, height and colour', () => {
   let same = 0;
   for (const [x, y, z, r, g, b] of old.ground as number[][]) { const X = x! - EYE[0], Y = y! - EYE[1], q = meadow.ground(X, Y, 0.01), off = Math.max(...[r, g, b].map((c, i) => Math.abs(q.sent[i]! - c!))); if (Math.hypot(X, Y) < 25) expect(q.z).toBeCloseTo(z!, 3); else expect(Math.abs(q.z - z!)).toBeLessThan(0.1); expect(off).toBeLessThan(0.02); if (off < 0.001) same++; }
@@ -46,7 +46,7 @@ it('sows the old small plants, one by one', () => {
     let n = 0; for (const p of meadow.plants(q, band, -to!, -to!, to!, to!)) { const r = Math.hypot(p.x, p.y); if (r >= from! && r < to!) n++; }
     const was = (old.counts as Record<string, number[]>)[id]![band]!; expect(Math.abs(n - was), `${id} ${band}: ${n} for ${was}`).toBeLessThanOrEqual(2 + 0.01 * was);
   }));
-}, 120000);
+});
 
 const lie = worldFor(land, R).placed!.lie, zero = worldFor(land, R).placed!.level;
 const ground = { body: 'b', frame: 'f', radiusM: R, gravity: 9.8, seed: 4, land, eyeM: lie.mid.map(x => x * (R + 1)) as [number, number, number] };
@@ -59,13 +59,13 @@ it('puts them down once in the engine, on the ground, and none of the engine\'s 
   for (const p of mine.slice(0, 200)) expect(Math.abs(p.z - meadow.base(p.x, p.y))).toBeLessThan(0.01);
   for (const b of beds.slice(0, 5)) for (const h of b.pieces!.slice(0, 20)) expect(turnBy(h.turn, [0, 0, 1])[2]).toBeGreaterThan(0.9);
   expect(itemsOf(herb, 0, 10, { amount: 1 })).toEqual([]); expect(itemsOf(fern, 0, 10)).toEqual([]);
-}, 120000);
+});
 it('stands its trees in the engine where the maker has them', () => {
   const trees = itemsOf<{ form: { species: string } }>(tree, 0, 20), at = trees.map(t => ({ ...onIt(t.place.offset), t })), theirs = [...meadow.trees(-20, -20, 20, 20)];
   expect(theirs.length).toBeGreaterThan(3);
   for (const s of theirs) { const f = at.filter(p => Math.hypot(p.x - s.x, p.y - s.y) < 0.01); expect(f.length).toBe(1); expect(f[0]!.t.data.form.species).toBe(s.stem.S.name); expect(Math.abs(f[0]!.z - s.z)).toBeLessThan(0.01); }
   expect(faceOf([...lie.mid]).face).toBe(0);
-}, 200000);
+});
 
 const wood = livingPlace('autumn wood');
 it('grows the old autumn wood, with its colours, litter and logs', () => {
@@ -75,7 +75,7 @@ it('grows the old autumn wood, with its colours, litter and logs', () => {
   for (const id of [...wood.herbs, ...wood.sheds.map(t => `fallen-${t}`)]) for (const s of PLANT[id as PlantId].slots) for (const of of [s.of, s.gone, s.autumn, s.autumnGone]) if (of) expect(names.has(of), of).toBe(true);
   expect(PLANT.bracken.slots[0]!.autumn).toBeDefined();
   const parts = [[-10, -10, 0, 10], [0, -10, 10, 10]].flatMap(b => [...wood.litter(...b as [number, number, number, number])]); expect(parts.length).toBe([...wood.litter(-10, -10, 10, 10)].length); expect(parts.length).toBeGreaterThan(150);
-}, 60000);
+});
 it('makes logs that lie on the ground and are whole, dead trees, and crowns with some leaves gone', () => {
   const g = [...wood.logs(-40, -40, 40, 40)].reduce((a, b) => b.log.r > a.log.r ? b : a), key: FormKey = { species: g.species, stand: 0, g: 10, log: g.log }, f = formOf(key), { index, words } = timber(key, 5), at = new Float32Array(words.buffer); expect(f.bunches.length).toBe(0);
   const p = (i: number) => [0, 1, 2].map(k => at[5 * index[i]! + k]!) as [number, number, number]; let V = 0; const sides = new Map<string, number>(), name = (q: number[]) => q.map(x => Math.round(x * 2e4)).join();
@@ -83,7 +83,7 @@ it('makes logs that lie on the ground and are whole, dead trees, and crowns with
   expect([...sides.values()].filter(n => n).length).toBeLessThan(0.01 * sides.size); expect(V / (Math.PI * g.log.r ** 2 * g.log.L * 0.73)).toBeGreaterThan(0.85); expect(V / (Math.PI * g.log.r ** 2 * g.log.L * 0.73)).toBeLessThan(1.2);
   const oak: FormKey = { species: 'oak', stand: 0, g: 10, as: { age: 0.45, seed: 7, crowd: 0.8 } }; expect(leaves({ ...oak, bare: 0.5 }, 6).words.length).toBeLessThan(leaves(oak, 6).words.length);
   const dead = formOf({ ...oak, as: { ...oak.as!, snag: true } }); expect(dead.bunches.length).toBe(0); expect(dead.reachM).toBeGreaterThan(2);
-}, 60000);
+});
 
 it('grows the old mangrove, whose creek the pages of a living planet hold as water and a dry world as a bed', () => {
   const place = livingPlace('mangrove'), all = [...place.trees(-60, -60, 60, 60)];
@@ -96,7 +96,7 @@ it('grows the old mangrove, whose creek the pages of a living planet hold as wat
   expect(covered.length).toBeGreaterThan(100); for (const [, k] of covered) expect(Math.abs(wet!.page.midM + wet!.page.height[2 * k!]! - wet!.zero)).toBeLessThan(0.02);
   expect(Math.max(...Array.from({ length: STORE * STORE }, (_, k) => dry!.page.state[4 * k + 2]!))).toBe(0); expect(Math.min(...Array.from({ length: STORE * STORE }, (_, k) => dry!.page.midM + dry!.page.height[2 * k]! - dry!.zero))).toBeLessThan(-0.8);
   expect(waterCode(0)).toBe(0); expect(waterCode(1)).toBeGreaterThan(0.5); expect(waterCode(1)).toBeLessThan(waterCode(3));
-}, 120000);
+});
 
 it('grows the old bog: its pools, its few thin trees, and cotton grass round them', () => {
   const place = livingPlace('bog'), all = [...place.trees(-60, -60, 60, 60)];
@@ -107,4 +107,4 @@ it('grows the old bog: its pools, its few thin trees, and cotton grass round the
   expect(count('cottongrass')).toBeGreaterThan(100); expect(count('sphagnum')).toBeGreaterThan(300);
   const wet = Array.from({ length: 900 }, (_, i) => place.deep(-15 + i % 30, -15 + Math.floor(i / 30))).filter(d => d > 0).length / 900;
   expect(wet).toBeGreaterThan(0.1); expect(wet).toBeLessThan(0.6);
-}, 120000);
+});

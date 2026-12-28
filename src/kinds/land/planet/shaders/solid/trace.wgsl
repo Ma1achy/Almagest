@@ -10,16 +10,18 @@ struct Ask { count: atomic<u32>, lost: atomic<u32>, steps: atomic<u32>, looks: a
 override AIR: bool = false; override COUNT: bool = false;
 fn request(w: Want) { let i = atomicAdd(&ask.count, 1u); if (i < arrayLength(&ask.keys)) { ask.keys[i] = vec2u(u32(w.page.x) | (w.face << 25u), u32(w.page.y) | (u32(w.level) << 25u)); } }
 fn hapke_w(r: vec3f) -> vec3f { let x = min(r, vec3f(0.98)); return 4.0 * x / ((1.0 + x) * (1.0 + x)); }
-fn soil(w: vec3f, g3: vec3f, mu0: f32, mu: f32) -> vec3f { let y = sqrt(1.0 - w); let a = (1.0 + 2.0 * mu0) / (1.0 + 2.0 * mu0 * y); let b = (1.0 + 2.0 * mu) / (1.0 + 2.0 * mu * y); return w * 0.25 * mu0 / (mu0 + mu + 1e-6) * (g3 + a * b - 1.0); }
-fn smith(c: f32, s: f32) -> f32 { let a = max(c, 1e-4) / (s * 1.41421356 * sqrt(1.0 - min(c * c, 0.99999))); return select((1.0 - 1.259 * a + 0.396 * a * a) / (3.535 * a + 2.181 * a * a), 0.0, a > 1.6 || c >= 0.9999); }
+// #import ../../../../../core/physics/matter/hapke.wgsl
+fn soil(w: vec3f, g3: vec3f, mu0: f32, mu: f32) -> vec3f {
+  return vec3f(hapkePart(w.x, mu0, mu, g3.x), hapkePart(w.y, mu0, mu, g3.y), hapkePart(w.z, mu0, mu, g3.z));
+}
 fn rough(n: vec3f, l: vec3f, v: vec3f, s2: f32, alb: vec3f) -> vec3f {
-  let ml = dot(n, l); let mv = max(dot(n, v), 0.02); let is = S.law.x > 0.5; let cg = clamp(dot(l, v), -1.0, 1.0); let b = 0.24; let c = 0.45; let phase = (1.0 + c) * 0.5 * (1.0 - b * b) / pow(1.0 - 2.0 * b * cg + b * b, 1.5) + (1.0 - c) * 0.5 * (1.0 - b * b) / pow(1.0 + 2.0 * b * cg + b * b, 1.5);
+  let ml = dot(n, l); let mv = max(dot(n, v), 0.02); let is = S.law.x > 0.5; let cg = clamp(dot(l, v), -1.0, 1.0); let phase = hapkeLobes(cg, 0.24, 0.45);
   let g = vec3f((1.0 + S.shell.w / (1.0 + sqrt(max(1.0 - cg, 0.0) / max(1.0 + cg, 1e-3)) / S.law.y)) * phase); var w = alb; if (is) { w = hapke_w(alb); }
   if (s2 < 4e-4) { if (ml <= 0.0) { return vec3f(0.0); } if (is) { return soil(w, g, ml, mv); } return alb * ml; }
   let s = sqrt(min(s2, 0.6)); let t = normalize(select(cross(n, vec3f(0.0, 0.0, 1.0)), cross(n, vec3f(1.0, 0.0, 0.0)), abs(n.z) > 0.9)); let u = cross(n, t); let a = vec4f(dot(t, l), dot(u, l), dot(t, v), dot(u, v)); var sum = vec3f(0.0); var seen = 0.0;
   for (var i = -1; i < 2; i++) { for (var j = -1; j < 2; j++) { let x = f32(i) * 1.7320508 * s; let y = f32(j) * 1.7320508 * s; let k = 1.0 / sqrt(1.0 + x * x + y * y); let fl = (ml - x * a.x - y * a.y) * k; let fv = (mv - x * a.z - y * a.w) * k; if (fv <= 0.0) { continue; }
     let q = select(1.0 / 6.0, 2.0 / 3.0, i == 0) * select(1.0 / 6.0, 2.0 / 3.0, j == 0) * fv / k; seen += q; if (fl > 0.0) { if (is) { sum += q * soil(w, g, fl, fv); } else { sum += q * alb * fl; } } } }
-  if (seen <= 0.0) { return vec3f(0.0); } return sum / seen / (1.0 + smith(max(ml, 0.01), s));
+  if (seen <= 0.0) { return vec3f(0.0); } return sum / seen / (1.0 + slopesHide(max(ml, 0.01), s));
 }
 @compute @workgroup_size(8, 8) fn trace(@builtin(global_invocation_id) id: vec3u) {
   if (any(vec2f(id.xy) >= P.size.xy)) { return; } let d = to_body(ray_dir(vec2f(id.xy) + 0.5 + P.sub.xy)); let o = to_body(P.eye.xyz); let R = S.n.w; let rate = P.up.w * S.shell.y; let e = span_to(o, d, S.shell.x);

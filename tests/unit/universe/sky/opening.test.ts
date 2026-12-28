@@ -26,11 +26,11 @@ it('has room for the extreme galaxies: the most and the least light in each band
   e.address.set([12, 90000, -90000, 77000, 7, 2 ** 31 - 1, -1], 0); e.rank.set([-27, 30, 14, 0]);
   const back = valueOf(unpackSky(packSky({ from, looks: [], entries: e }))).entries; expect([...back.address]).toEqual([...e.address]); expect([...back.rank]).toEqual([...e.rank]);
   e.light.forEach((x, i) => { const y = back.light[i]!; if (x >= .1) expect(Math.abs(y / x - 1)).toBeLessThan(3e-4); else if (x > 0) expect(y).toBeCloseTo(.1, 6); else expect(y).toBe(0); });
-}, 120000);
+});
 it.runIf(existsSync(FILE))('ships what the catalogue finds today: any change of its laws asks for a new file', () => {
   const sky = openCatalogue(), { from, looks, entries: e } = valueOf(unpackSky(new Uint8Array(readFileSync(FILE)))); expect(e.count).toBeGreaterThan(3000); expect(looks[0]!.half).toBe(Math.PI);
   expect(valueOf(sky.recordNow(HOME, cosmos.etaNowMpc)).place).toEqual(from);
   const near = [...sky.stream({ etaNow: cosmos.etaNowMpc, s: 1, origin: from, apex: from, axis: [1, .2, .1], cosHalf: Math.cos(.3), chi: [0, 9600], cut: { magnitude: 11.5 } })], have = new Map(readEntries(e, from, Infinity).map(s => [s.key, s])); let n = 0;
   for (const part of near) for (const s of readEntries(part, from, Infinity)) { const q = have.get(s.key); expect(q, s.key).toBeDefined(); expect(q!.name).toEqual(s.name); expect(q!.light[4]! / s.light[4]!).toBeCloseTo(1, 3); n++; }
   expect(n).toBeGreaterThan(0);
-}, 180000);
+});

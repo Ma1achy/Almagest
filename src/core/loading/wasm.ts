@@ -1,5 +1,5 @@
 import { heldFile, unreadable, type FileFault, type Loading } from './held-file';
-import { attempt, broken, failed, succeeded, unhandled, type Result } from '../result';
+import { attempt, attemptAsync, broken, failed, succeeded, unhandled, type Result } from '../result';
 import { noteFault } from '../workers/spawn';
 
 type MakerFileFault =
@@ -41,17 +41,50 @@ export interface WasmCore<E extends Exports> {
   drop(): void;
 }
 
+export function compileWasm(name: string, bytes: BufferSource): Result<WebAssembly.Module, FileFault> {
+  return attempt(() => new WebAssembly.Module(bytes), unreadable(name, 'program'));
+}
+
+export function instantiateWasmModule<E extends Exports>(
+  name: string,
+  module: WebAssembly.Module,
+  imports: WebAssembly.Imports = {},
+): Result<E, FileFault> {
+  const instance = attempt(() => new WebAssembly.Instance(module, imports), unreadable(name, 'program'));
+  if (!instance.ok) return instance;
+  const api = instance.value.exports;
+  if (!(api.memory instanceof WebAssembly.Memory)) return failed(unreadable(name, 'program')('missing memory export'));
+  return succeeded(api as WebAssembly.Exports & E);
+}
+
+export function instantiateWasm<E extends Exports>(
+  name: string,
+  bytes: BufferSource,
+  imports: WebAssembly.Imports = {},
+): Result<E, FileFault> {
+  const compiled = compileWasm(name, bytes);
+  return compiled.ok ? instantiateWasmModule<E>(name, compiled.value, imports) : compiled;
+}
+
+export async function instantiateWasmAsync<E extends Exports>(
+  name: string,
+  bytes: BufferSource,
+  imports: WebAssembly.Imports = {},
+): Promise<Result<E, FileFault>> {
+  const made = await attemptAsync(() => WebAssembly.instantiate(bytes, imports), unreadable(name, 'program'));
+  if (!made.ok) return made;
+  const api = made.value.instance.exports;
+  if (!(api.memory instanceof WebAssembly.Memory)) return failed(unreadable(name, 'program')('missing memory export'));
+  return succeeded(api as WebAssembly.Exports & E);
+}
+
 export function wasmCore<E extends Exports>(name: string, url: () => URL, version: string, imports: WebAssembly.Imports = {}): WasmCore<E> {
   let core: E | undefined;
   const file = heldFile(name, url);
   const create = (): Result<E, FileFault> => {
     const bytes = file.bytes();
     if (!bytes.ok) return bytes;
-    const instance = attempt(() => new WebAssembly.Instance(new WebAssembly.Module(bytes.value), imports), unreadable(name, 'program'));
-    if (!instance.ok) return instance;
-    const api = instance.value.exports;
-    if (!(api.memory instanceof WebAssembly.Memory)) return failed(unreadable(name, 'program')('missing memory export'));
-    return succeeded(api as WebAssembly.Exports & E);
+    return instantiateWasm<E>(name, bytes.value, imports);
   };
   const own = () => {
     const made = create();

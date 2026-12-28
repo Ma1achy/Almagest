@@ -75,6 +75,7 @@ export function log1p(x: number) {
   return log(sum) + lost / sum;
 }
 export const pow = (x: number, y: number): number => x === 0 ? 0 : exp(y * log(x));
+export const positivePower = (x: number, y: number) => x <= 0 ? 0 : pow(x, y);
 // source: linear interpolation of the base-two exponent, Halley's method twice, then Newton's method.
 export function cbrt(x: number): number {
   if (x === 0 || !Number.isFinite(x)) return x;
@@ -106,6 +107,12 @@ export function whole(x: number, n: number) {
   for (let i = Math.abs(n); i > 0; i--) product *= x;
   return n < 0 ? 1 / product : product;
 }
+// source: tanh(x) = (1 - exp(-2x)) / (1 + exp(-2x)), evaluated without cancellation.
+export function tanh(x: number) {
+  const delta = -expm1(-2 * Math.abs(x));
+  return Math.sign(x) * delta / (2 - delta);
+}
+
 export const cosh = (x: number) => (exp(x) + exp(-x)) / 2;
 export function sinh(x: number) {
   const a = Math.abs(x);

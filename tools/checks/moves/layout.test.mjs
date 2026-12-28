@@ -1,8 +1,8 @@
 import { afterEach, expect, it } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { layoutFaults } from './folders.mjs';
+import { designNames, layoutFaults } from './folders.mjs';
 import { layout } from './layout.mjs';
 
 let root;
@@ -238,6 +238,16 @@ it('preserves full and short allowances, and the files covered by stage rules', 
   expect(current.test('src/app/flight/fly.ts')).toBe(true);
   expect(current.test('src/app/boot.ts')).toBe(false);
   expect(stage.test('src/session/stars/system.ts')).toBe(true);
+});
+
+it('keeps literal design filenames tied to the keys read by Rust', () => {
+  for (const path of designNames) {
+    const [home, file] = path.split('/records/');
+    const reader = readFileSync(join(home, 'rust/src/files.rs'), 'utf8');
+    const key = file.endsWith('.cast') ? basename(file) : join(file.split('/')[0], basename(file));
+    expect(reader.split('\n').some(line => line.includes('"' + key + '"') && line.includes('include_str!("../../records/' + file + '")'))).toBe(true);
+    expect(layoutFaults([join(dirname(path), 'old-copy.json')], new Map(), () => '')).toContainEqual(expect.stringContaining('Name the subject'));
+  }
 });
 
 it('leaves the inside of each crate to Rust, including folders of more than twelve files', () => {

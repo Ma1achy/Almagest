@@ -19,4 +19,4 @@ it('knows in the page\'s own workers what the ground of a world with weather nee
     const reply = await ask(job, null);
     if ('error' in reply) expect(reply.error).not.toMatch(/No job/);
   }
-}, 120000);
+});

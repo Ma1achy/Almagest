@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import type { Bands } from '../../../../../src/core/physics/light/bands';
+import type { Bands } from '../../../../../src/core/physics/light/emission/bands';
 import { SUN_RADIUS_M, type Sphere } from '../../../../../src/engine/simulate/worlds/scene';
 import { H_ALPHA, LINE_WIDTH, lineShare } from '../../../../../src/kinds/cosmos/star/sun/hydrogen';
 import { prominences, PROMS } from '../../../../../src/kinds/cosmos/star/corona/prominences';

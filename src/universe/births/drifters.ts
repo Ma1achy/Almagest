@@ -1,3 +1,4 @@
+import { tidalFluxWm2 } from '../../core/physics/orbits/tides';
 import { childOf, draw } from '../../core/random/chain';
 import { failed, succeeded, type Result } from '../../core/result';
 import { galaxySeed, isPlace, starSeed, type StarPlace } from '../address';
@@ -8,7 +9,7 @@ import { keyOf } from '../rows';
 import { solid } from '../systems/bodies';
 import { clamp, ten } from '../systems/chance';
 import { DAY, EARTH_KG, EARTH_M, STEFAN, type Body, type Vector3 } from '../systems/record';
-import { gravityM3KgS2 as G, kepler3 } from '../../core/physics/orbits/period';
+import { kepler3 } from '../../core/physics/orbits/period';
 import type { DrifterWorldRecord, SystemBirthFault } from './types';
 
 // source: disjoint rank block in galaxy star cells (address.ts: RANKS = 228, companionRank, DEAD = 4096)
@@ -147,8 +148,9 @@ export function drifterAtCell(
       const mMassKg = primary.mass * (isGas ? 2e-4 : 0.012) * (0.3 + 1.4 * draw(mSeed, 'dm.m'));
       const mRadiusM = solid(Math.max(mMassKg / EARTH_KG, 1e-5), 0.15, 0.4) * EARTH_M;
       const e = 0.02 + 0.12 * draw(mSeed, 'dm.e');
-      const nOrb = Math.sqrt(G * primary.mass / det.whole(aM, 3));
-      const tideWm2 = (10.5 * 0.015 * G * det.whole(primary.mass, 2) * det.whole(mRadiusM, 5) * nOrb * e * e) / (det.whole(aM, 6) * 4 * Math.PI * (mRadiusM * mRadiusM));
+      const tideWm2 = tidalFluxWm2({
+        massKg: mMassKg, radiusM: mRadiusM, ironShare: 0.15, waterShare: 0.4, surfaceWarmthK: 15,
+      }, { hostMassKg: primary.mass, semiMajorAxisM: aM, eccentricity: e });
       const mWarmthK = Math.max(15, det.pow(tideWm2 / STEFAN, 0.25));
       moons.push({
         id: `D-${'ab'[k]}`,
@@ -174,7 +176,7 @@ export function drifterAtCell(
         locked: true,
         warmth: Number(mWarmthK.toPrecision(4)),
         air: 0,
-        ...(tideWm2 > 0.01 ? { tide: Number(tideWm2.toPrecision(3)) } : {}),
+        tide: tideWm2,
         seed: mSeed,
       });
       aM *= 1.85;

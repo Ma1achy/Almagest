@@ -2,7 +2,7 @@ import { broken } from '../../../core/result';
 import type { SurfaceError } from '../../../makers/shared/records/things';
 import type { Faces } from '../../run/things/solid';
 import type { Vector3 } from '../solid/geometry/vec';
-import { distance } from '../../../makers/land/terrain-processes/relief/shape';
+import { distance } from '../../../makers/land/terrain/relief/shape';
 import { distanceTo } from './partition';
 
 export interface Surface extends Faces { light?: Float32Array }

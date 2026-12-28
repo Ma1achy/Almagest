@@ -1,6 +1,6 @@
 import type { showcaseGas } from '../generator/gas/hii-nebulae';
 import { MILKY_WAY } from '../catalogue/milky-way';
-import { DIG_FRACTION, DIG_HEIGHT_KPC } from '../physics/dust/gas/maps';
+import { DIG_FRACTION, DIG_HEIGHT_KPC } from '../physics/dust/gas/grid/maps';
 import { reynoldsLayer } from '../physics/gas/flow/reynolds';
 import { ALPHA_B, PC_CM, absorbedRate, nebularFraction, recombination, stromgrenPc, ionisingSite } from '../physics/gas/light/ionisation';
 import { randF32 } from '../../../../core/random/rng';

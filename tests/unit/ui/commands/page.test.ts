@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cameraEye, cameraFocalPx, cameraRotationMatrix } from '../../../../src/engine/render/camera/flight/state';
 import { convertVector, type Vec3 } from '../../../../src/core/physics/frames/coordinates';
-import { faceOf } from '../../../../src/core/math/cube';
+import { faceOf } from '../../../../src/core/math/geometry/cube';
 import type { Cell, PlaceContext } from '../../../../src/engine/run/things/kind';
 import { makePage } from '../../../../src/kinds/land/planet/land/page/index';
 import { world as landWorld } from '../../../../src/makers/land/planet-sites/land/ground/relief';
@@ -160,4 +160,4 @@ it('goes from the web of galaxies to the ground by hand, with the web and the st
   hands({}, 17);
   expect(session.travel).toBeUndefined();
   expect(steer.mode).toBe('orbit');
-}, 600000);
+});

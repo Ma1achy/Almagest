@@ -197,12 +197,12 @@ pub extern "C" fn room(n: usize) -> *mut f32 {
     s.input = vec![0.0; n];
     s.input.as_mut_ptr()
 }
-#[path = "coast_request.rs"]
+#[path = "requests/coast_request.rs"]
 mod coast_request;
 pub use coast_request::*;
-#[path = "light_request.rs"]
+#[path = "requests/light_request.rs"]
 mod light_request;
 pub use light_request::*;
-#[path = "foam_request.rs"]
+#[path = "requests/foam_request.rs"]
 mod foam_request;
 pub use foam_request::*;

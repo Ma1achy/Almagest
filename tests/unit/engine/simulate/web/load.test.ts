@@ -33,4 +33,4 @@ it('delivers the uncut catalogue once in tile order, each address once', () => {
   expect(streamed.light).toEqual(whole.light);
   const all = pieces.flatMap(part => readEntries(part, origin, Infinity));
   expect(new Set(all.map(r => r.key)).size).toBe(whole.count);
-}, 120000);
+});

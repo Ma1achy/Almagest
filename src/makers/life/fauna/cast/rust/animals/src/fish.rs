@@ -1,4 +1,4 @@
-use crate::{body::*, loft::*, m::*, out::*, skin::*};
+use crate::{body::*, loft::*, vector::*, out::*, skin::*};
 #[derive(Clone, Debug)]
 pub struct Fish {
     pub len: f32,

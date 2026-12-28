@@ -1,3 +1,4 @@
+// #import ./srgb.wgsl
 // source: cloud/aliens-2 (beast.rs, cover.rs, m.rs); coords m, bands 610/550/465 nm
 
 fn bh_side(n: vec3f) -> vec3f { return old_basis(n).a; }
@@ -12,10 +13,7 @@ fn bh_crowd(p: vec3f, jit: f32, dir: vec3f, kx: f32) -> Crowd {
   var n = 0u;
   for (var c = -1; c < 2; c++) { for (var b = -1; b < 2; b++) { for (var a = -1; a < 2; a++) {
     let i = base + vec3i(a, b, c);
-    var h = (bitcast<u32>(i.x) * 0x8da6b343u) ^ (bitcast<u32>(i.y) * 0xd8163841u) ^ (bitcast<u32>(i.z) * 0xcb1ab31fu);
-    h = (h ^ (h >> 15u)) * 0x2c1b3c6du;
-    h = (h ^ (h >> 12u)) * 0x297a2d39u;
-    h ^= h >> 15u;
+    let h = lattice_star(u32(i.x), u32(i.y), u32(i.z), 0u);
     let g = (h * 0x9E3779B1u) ^ (h >> 13u);
     let r = vec3f(f32(h & 1023u), f32((h >> 10u) & 1023u), f32((h >> 20u) & 1023u)) / 1023.0;
     var q = vec3f(i) + 0.5 + (r - 0.5) * jit - p;
@@ -225,7 +223,7 @@ fn bh_hide(h: Hide, m: Stuff, n0: vec3f, foot: f32) -> Covered {
     let at = select(vec2f(h.q.x * 5.0, h.q.z * 3.0 + abs(h.q.y) * 2.0), h.uv, m.vein > 0.5);
     let ves = bh_vessels(at.x * 2.3 + 7.0, at.y * 3.1);
     tran = m.tran * h.tone * ((0.75 + 0.25 * old_noise(h.q * 30.0)) * (1.0 - 0.62 * ves));
-    if (m.vein < 0.5) { let l = max(dot(c, vec3f(0.2126, 0.7152, 0.0722)), 0.02); tran = min(c / l, vec3f(1.6)) * tran * clamp(0.35 + 2.2 * l, 0.0, 1.0); }
+    if (m.vein < 0.5) { let l = max(rec709_luma(c), 0.02); tran = min(c / l, vec3f(1.6)) * tran * clamp(0.35 + 2.2 * l, 0.0, 1.0); }
     c *= (1.0 - 0.30 * ves) * (1.0 + 0.12 * old_noise(h.q * 70.0));
     rough = 0.55 - 0.25 * m.gl;
   }
@@ -287,12 +285,9 @@ fn bh_nail(s: Hide, m: OldMat, n0: vec3f) -> Covered {
   return Covered(normalize(n0 + e * (0.10 * m.bump)), clamp(m.rough + 0.2 * g * m.bump + 0.4 * dirt, 0.12, 1.0), refl, m.f0, m.tran * s.tone, vec3f(0.0));
 }
 
-// source: makers/life/fauna/cast/rust/creature-generator/src/pic.rs relief (m)
+// source: makers/life/fauna/cast/rust/creatures/src/appearance/pic.rs relief (m)
 fn bh_rnd(i: vec3i) -> vec4f {
-  var h = (bitcast<u32>(i.x) * 0x8da6b343u) ^ (bitcast<u32>(i.y) * 0xd8163841u) ^ (bitcast<u32>(i.z) * 0xcb1ab31fu);
-  h = (h ^ (h >> 15u)) * 0x2c1b3c6du;
-  h = (h ^ (h >> 12u)) * 0x297a2d39u;
-  h ^= h >> 15u;
+  let h = lattice_star(u32(i.x), u32(i.y), u32(i.z), 0u);
   let g = (h * 0x9E3779B1u) ^ (h >> 13u);
   return vec4f(f32(h & 1023u) / 1023.0, f32((h >> 10u) & 1023u) / 1023.0, f32((h >> 20u) & 1023u) / 1023.0, f32(g & 0xffffu) / 65535.0);
 }
@@ -374,10 +369,7 @@ fn bh_bred(s: Hide, m: OldMat, d: vec3f, n0: vec3f, fp: f32) -> Covered {
 }
 
 fn bh_scale_luck(x: f32, y: f32, s: u32) -> f32 {
-  var h = (bitcast<u32>(i32(x)) * 0x8da6b343u) ^ (bitcast<u32>(i32(y)) * 0xd8163841u) ^ 0xcb1ab31fu ^ (s * 0x9E3779B1u);
-  h = (h ^ (h >> 15u)) * 0x2c1b3c6du;
-  h = (h ^ (h >> 12u)) * 0x297a2d39u;
-  return f32((h ^ (h >> 15u)) >> 8u) / 16777216.0;
+  return f32(lattice_star(u32(i32(x)), u32(i32(y)), 1u, s) >> 8u) / 16777216.0;
 }
 fn bh_swims(s: Hide, o: u32, n0: vec3f, fp0: f32) -> Covered {
   let fp = fp0 * being_size;

@@ -97,7 +97,7 @@ describe('night vision', () => {
       expect(Math.abs(m - mean)).toBeLessThanOrEqual(5 * Math.sqrt(mean / N));
       expect(Math.abs(v - mean)).toBeLessThanOrEqual(.15 * mean);
       expect(x.every(k => k >= 0 && Number.isInteger(k))).toBe(true); }
-  }, 60000);
+  });
   it('sets its gain by itself, up to a limit, and lets a lamp dim the rest without putting it out', () => {
     const made = new WgslParser().parse(
       `${night}\n@group(0) @binding(0) var<uniform> night: Night; @group(0) @binding(2) var<storage, read> metered: array<f32>; @group(0) @binding(3) var<storage, read_write> out: array<f32>;

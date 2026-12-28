@@ -3,7 +3,7 @@ use crate::{
     cast::four,
     gait::{dot3, hang, turn_x, turn_y, turn_z},
     loft::*,
-    m::*,
+    vector::*,
     out::*,
     skin::*,
 };

@@ -1,8 +1,9 @@
+import { parsecCm } from '../constants';
 // source: docs/objects/dying-stars.md §1.
 import { HA_PER_PHOTON, KMS, blastRadius, shellTime } from './blast';
 
 export { HA_PER_PHOTON, blastRadius, shellTime };
-const PC_CM = 3.0857e18;
+const PC_CM = parsecCm;
 // source: Kroupa IMF 8-100 Msun (pop.py)
 export const CC_PER_MSUN = 0.0105;
 // source: Lifetimes of 8–100 solar mass stars in Myr [U].

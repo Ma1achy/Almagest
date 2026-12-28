@@ -2,7 +2,7 @@ use small_animals::{
     build::{self, *},
     json::J,
     life::*,
-    m::*,
+    math::*,
     motion::*,
     trace::Scene,
 };
@@ -239,7 +239,7 @@ fn a_wing_is_told_scale_by_scale() {
 }
 #[test]
 fn the_plants_they_visit_exist() {
-    let t = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../ground/niches/kinds.tsv")).unwrap();
+    let t = include_str!("../../../../../land/local-ground/niches/kinds.tsv");
     for k in KINDS {
         if let Food::Flowers(l) = k.food {
             for f in l {

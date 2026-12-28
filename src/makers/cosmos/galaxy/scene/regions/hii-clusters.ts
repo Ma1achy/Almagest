@@ -1,3 +1,4 @@
+import { lightSpeedCmS, parsecM } from '../../../../../core/physics/constants';
 import { lineAbundance } from '../../physics/gas/light/line-abundance';
 import { clusterGas } from '../../physics/cluster-gas';
 import { clump, type SceneDust } from '../../physics/gas/birthplace';
@@ -60,7 +61,7 @@ export const regionOxygen = (logZ: number) => gasParams.solarOH + logZ;
 export function lineMix(c: Pick<HiiCluster, 'key' | 'centre' | 'drawn' | 'q' | 'ageMyr' | 'logZ' | 'massMsun' | 'others' | 'lines' | 'elements'>): LineMix {
   if (c.lines) return c.lines;
   const q = leftByDust(c.q), R = 1.4 * spitzer(c.q, CLOUD_N, c.ageMyr);
-  const n = ionisedDensity(q, R) / Math.sqrt(filling(R)), edgeU = Math.log10(q / (4 * Math.PI * (R * PC_CM) ** 2 * n * 2.998e10)), u = gridLogU(edgeU);
+  const n = ionisedDensity(q, R) / Math.sqrt(filling(R)), edgeU = Math.log10(q / (4 * Math.PI * (R * PC_CM) ** 2 * n * lightSpeedCmS)), u = gridLogU(edgeU);
   const ownGas = c.elements && lineAbundance(regionOxygen(c.logZ), c.elements);
   const at = (log10U: number, ageMyr: number, logZ: number | null, neCm3 = 100) => {
     const l = nebularLines({ q: 1, log10U, oh: regionOxygen(logZ ?? 0), abundance: logZ === null ? undefined : ownGas, ageYr: 1e6 * Math.max(ageMyr, 0.1), neCm3 });
@@ -312,7 +313,7 @@ export function birthGas(c: HiiCluster, pcPerUnit: number, field: SceneField, me
 }
 
 // source: P/k = density times speed squared divided by the Boltzmann constant, from Msun pc^-3 (km/s)^2 to K cm^-3.
-const PRESSURE_K = 1.98847e36 / 3.0856776e16 ** 3 / 1.380649e-17;
+const PRESSURE_K = 1.98847e36 / parsecM ** 3 / 1.380649e-17;
 // source: Phase pressure from density times velocity dispersion squared.
 export function discLayers(gas: AnalyticDiscGas, plane: (x: number, y: number) => number) {
   const g = gas.tables.profiles;

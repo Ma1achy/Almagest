@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { PRESETS } from '../../../../engine/render/views/measured';
+import { PRESETS } from '../../../../helpers/presets';
 import { emitFractalDustSubsystem } from '../../../../../../src/makers/cosmos/galaxy/subsystems/dust/fractal';
 import { buildGalaxyStructureContext } from '../../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
 import { SplatBufferWriter } from '../../../../../../src/makers/cosmos/galaxy/subsystems/writer';

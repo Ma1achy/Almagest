@@ -1,10 +1,10 @@
-import type { ClimateSky } from '../../terrain-processes/climate';
+import type { ClimateSky } from '../../climate';
 import { nitrogen, seaAir, type Gases } from '../../../../universe/systems/air/sea';
 export { nitrogen, seaAir, type Gases };
 import { gravity } from '../../../../universe/systems/record';
 import { whole } from '../../../../core/math/det';
 import { childOf, draw } from '../../../../core/random/chain';
-import type { Pigment } from '../../../../core/physics/light/pigment';
+import type { Pigment } from '../../../../core/physics/light/colour/pigment';
 import type { Water } from './water';
 import type { Air } from '../air';
 import type { StandJob, Sun, Ground } from '../standing';

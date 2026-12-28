@@ -1,3 +1,4 @@
+import { lightSpeedUmS } from '../../../../../core/physics/constants';
 import { raw } from './stellar-spectra';
 import { caseBPerPhoton, lineRestUm } from '../../../../../core/physics/light/gas/recombination';
 import {
@@ -25,7 +26,7 @@ const RAW_GRID = raw.scrubber.wavelength_um;
 const TABLE_FROM_UM = 2.25, TABLE_TO_UM = 220, BRA_UM = [3.75, 4.35] as const;
 const fromTable = (um: number) => um > TABLE_FROM_UM && um < TABLE_TO_UM && !(um > BRA_UM[0] && um < BRA_UM[1]);
 export const NEB_CONT = raw.grids.log10_z_solar.map((logZ, iz) => raw.grids.log10_age_yr.map((age, ia) => {
-  const ha = (HA_E[iz]?.[ia] ?? 0) * 2.99792458e14 / lineRestUm('Ha');
+  const ha = (HA_E[iz]?.[ia] ?? 0) * lightSpeedUmS / lineRestUm('Ha');
   const table = raw.scrubber.star_neb_delta[iz]![ia]!;
   return continuumOverHa(gasParams.solarOH + logZ, 10 ** age).map((v, i) => fromTable(RAW_GRID[i]!) ? table[i]! : v * ha);
 }));

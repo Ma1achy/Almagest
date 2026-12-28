@@ -484,13 +484,13 @@ fn particle_evaluate(
   var emission_w: f32 = cfg[42u] * stands_for;
 
   if ((flags & 128u) != 0u && cfg[40u] > 0.0) {
-    // source: Lumped thermal capacity C = rho_p * c_p * (d / 6) cooling by Stefan-Boltzmann sigma = 5.6704e-8 W m-2 K-4 and convection h = 60 W m-2 K-1
+    // source: Lumped thermal capacity C = rho_p * c_p * (d / 6) cooling by Stefan-Boltzmann sigma = 5.670374419184432e-8 W m-2 K-4 and convection h = 60 W m-2 K-1
     kelvin_k = cfg[40u];
     let cool_dt: f32 = age_s / 8.0;
     let heat_cap: f32 = max(rho_p * 950.0 * (single_diam_m / 6.0), 0.05);
     for (var c: u32 = 0u; c < 8u; c = c + 1u) {
       let tk: f32 = kelvin_k * 0.001;
-      let rad_loss: f32 = 5.6704e4 * 0.88 * (tk * tk * tk * tk - 0.00707);
+      let rad_loss: f32 = 5.670374419184432e4 * 0.88 * (tk * tk * tk * tk - 0.00707);
       let conv_loss: f32 = 60.0 * max(kelvin_k - 290.0, 0.0);
       kelvin_k = max(kelvin_k - ((rad_loss + conv_loss) * cool_dt) / heat_cap, 290.0);
     }

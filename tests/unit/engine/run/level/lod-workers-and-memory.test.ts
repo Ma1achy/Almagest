@@ -268,7 +268,7 @@ describe('R5 and R6 · detail, work queues and residency', () => {
     expect(tracker.textures).toBe(1);
     slotPool.destroy();
     expect(tracker.liveBytes).toBe(0);
-  }, 30000);
+  });
 
   it('keeps only the cells requested on a 500 km traverse and releases them on departure', async () => {
     const index = new ItemIndex();

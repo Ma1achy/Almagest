@@ -1,4 +1,4 @@
-import { CELLS, faceOf } from '../../../core/math/cube';
+import { CELLS, faceOf } from '../../../core/math/geometry/cube';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import { groundSourceFromPlanet, type WayGroundSource } from '../../../makers/built/ways/ground-sample';
 import { groundOfCell } from '../../run/fields/near';

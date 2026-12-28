@@ -1,6 +1,6 @@
 import { eastNorthAt } from '../compass';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
-import { clamp, smooth } from '../../terrain-processes/noise';
+import { clamp, smooth } from '../../terrain/noise';
 import type { LiquidRecord } from '../liquids';
 import type { SwellTrain } from '../light/spectrum';
 

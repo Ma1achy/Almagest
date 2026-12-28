@@ -1,3 +1,4 @@
+import { solarLuminosityW } from '../../../core/physics/constants';
 import { childOf } from '../../../core/random/chain';
 import * as det from '../../../core/math/det';
 import { balance, radiusOf } from '../bodies';
@@ -8,7 +9,7 @@ import { AU, EARTH_KG, EARTH_M, SUN_KG, type Body, type Make, type Orbit, type S
 import { gravityM3KgS2 as G, kepler3 } from '../../../core/physics/orbits/period';
 import type { Seedling } from '../orbits/seeds';
 
-const TAU = 2 * Math.PI, SUN_W = 3.828e26, pow = det.pow;
+const TAU = 2 * Math.PI, SUN_W = solarLuminosityW, pow = det.pow;
 const roundTo = (x: number, digits = 6) => Number(x.toPrecision(digits));
 
 export function ground(chance: number, m: number, radius: number, water: number, flux: number, bare: number, suns: number, cold: boolean): { air: number; make: Make } {

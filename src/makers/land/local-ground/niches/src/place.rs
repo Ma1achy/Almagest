@@ -1,6 +1,6 @@
 use crate::{
     life::{self, Clim, Cover},
-    m::*,
+    almagest_math::*,
     rock::Rock,
     shape::Shape,
 };
@@ -203,7 +203,7 @@ pub fn place(site: &Site, s: &Spot, b: &Back) -> (Place, Cover) {
     let sl0 = sl.max(0.02);
     let shade = turned * (1.0 + sl0 * sl0).sqrt() / sl0;
     // source: TOPMODEL, ESTIMATE carrying power 2600 m2/yr
-    let extra: f32 = (0..12).map(|i| crate::climate::above(c.p[i] - c.e[i], 0.25 * c.e[i].min(1.6 * c.p[i]))).sum::<f32>() * 1e-3;
+    let extra: f32 = (0..12).map(|i| crate::temperature::above(c.p[i] - c.e[i], 0.25 * c.e[i].min(1.6 * c.p[i]))).sum::<f32>() * 1e-3;
     let holds = 1.0 - 0.985 * s.rock.sinks * (1.0 - s.loose * 0.6);
     let fall = if s.fall < 0.0 { sl } else { s.fall };
     let over = extra * s.area / (2600.0 * (fall.max(0.3 * sl) + 0.03)) * holds * holds;

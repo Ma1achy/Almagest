@@ -1,6 +1,6 @@
 import type { Vector3 } from '../kit';
 import { ALIEN_TREES } from '../../alien/species/trees';
-import { COUSIN_TREES } from '../../alien/site-catalogue/cousins';
+import { COUSIN_TREES } from '../../alien/sites/cousins';
 import { HOLM_TREES } from './invent';
 import { isWild, wildNamed } from './wild';
 import '../growth/flora';

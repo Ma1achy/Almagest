@@ -1,4 +1,4 @@
-import { hash4 } from '../../../../land/terrain-processes/noise';
+import { hash4 } from '../../../../land/terrain/noise';
 import { TAU, type Vector3, noise, smooth, unit } from '../../kit';
 import { SHEDS } from '../../herbs/litter';
 import { WANTS } from '../../places/place';

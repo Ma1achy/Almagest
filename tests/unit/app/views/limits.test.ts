@@ -40,7 +40,7 @@ it('shows a planted wall in its slice, which the whole hides', () => {
   expect(contrast(whole)).toBeLessThan(2);
   expect(contrast(cut)).toBeGreaterThan(4.5);
   expect(census(left, slice).inside).toBe(1260);
-}, 60000);
+});
 
 it('holds from a metre to 12 Gpc, and leaves what is behind the eye uncounted', () => {
   const places = [1 / MPC, 1e6 / MPC, 1, 12000].map(z => [0, 0, z] as const), all = census([...places, [0, 0, -5]]);

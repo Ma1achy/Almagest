@@ -1,4 +1,5 @@
 import { type CameraState } from '../../camera/flight/state';
+import { rec709Luma } from '../../../../core/physics/light/srgb.twin';
 import type { ProceduralGalaxyParams } from '../../../../makers/cosmos/galaxy/types';
 import type { Art } from '../paint/textures.gpu';
 import type { SvgJob } from './export';
@@ -25,7 +26,7 @@ export function svgJob(
   const light = new Float32Array(t.width * t.height);
   for (let i = 0; i < light.length; i++) light[i] = Math.min(
     1,
-    Math.max(0, (.2126 * halfToFloat(half[4 * i]!) + .7152 * halfToFloat(half[4 * i + 1]!) + .0722 * halfToFloat(half[4 * i + 2]!) - .036) / .964)
+    Math.max(0, (rec709Luma([halfToFloat(half[4 * i]!), halfToFloat(half[4 * i + 1]!), halfToFloat(half[4 * i + 2]!)]) - .036) / .964)
   );
   return {
     params: structuredClone(params),

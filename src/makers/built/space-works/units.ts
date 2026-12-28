@@ -1,3 +1,5 @@
+import { kardashev } from '../../shared/kardashev';
+import { astronomicalUnitM, gravityM3KgS2, lightSpeedMS, solarLuminosityW } from '../../../core/physics/constants';
 import { SECOND, YEAR_S, moment, type Moment } from '../../../universe/time/clock';
 
 export type Metres = number;
@@ -16,22 +18,16 @@ export type RadiansPerSecond = number;
 export type Ratio = number;
 
 // source: CODATA 2018 / SI exact definitions, matching src/universe/systems/record.ts and src/makers/built/craft/budget.ts
-export const GRAVITATIONAL_CONSTANT = 6.6743e-11;
-// source: CODATA 2018 Stefan-Boltzmann constant W m^-2 K^-4
-export const STEFAN_BOLTZMANN = 5.670374419e-8;
+export const GRAVITATIONAL_CONSTANT = gravityM3KgS2;
 // source: SI exact speed of light in vacuum m s^-1
-export const LIGHT_SPEED_MS = 299792458;
+export const LIGHT_SPEED_MS = lightSpeedMS;
 // source: CGPM 1901 standard acceleration of gravity m s^-2
 export const STANDARD_GRAVITY_MS2 = 9.80665;
-// source: SI exact Boltzmann constant J K^-1 and unified atomic mass unit kg
-export const BOLTZMANN_JK = 1.380649e-23;
-export const ATOMIC_MASS_KG = 1.6605390666e-27;
 // source: IAU 2012 exact astronomical unit m and nominal solar luminosity W
-export const ASTRONOMICAL_UNIT_M: Metres = 149597870700;
-export const SOLAR_LUMINOSITY_W: Watts = 3.828e26;
+export const ASTRONOMICAL_UNIT_M: Metres = astronomicalUnitM;
+export const SOLAR_LUMINOSITY_W: Watts = solarLuminosityW;
 export const FULL_TURN_RAD: Radians = 2 * Math.PI;
-// source: src/makers/built/craft/budget.ts radiator gray-body emissivity
-export const RADIATOR_EMISSIVITY: Ratio = 0.9;
+export { radiatorEmissivity as RADIATOR_EMISSIVITY } from '../../../core/physics/light/panels';
 
 const TICKS_PER_YEAR: bigint = BigInt(YEAR_S) * SECOND;
 
@@ -65,5 +61,5 @@ export function momentAfterYears(originMoment: Moment, offsetYears: Years): Mome
 
 // source: Sagan 1973 continuous Kardashev index K = (log10(P / W) - 6) / 10, matching CIVILISATION.md section 3
 export function wattsToKardashev(powerW: Watts): number {
-  return powerW > 1 ? (Math.log10(powerW) - 6) / 10 : 0;
+  return powerW > 0 ? kardashev(powerW) : 0;
 }

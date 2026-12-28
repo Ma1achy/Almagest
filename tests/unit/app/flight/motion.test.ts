@@ -5,7 +5,7 @@ import type { BareAnswer, BareRequest } from '../../../../src/engine/render/fram
 import { DEBUG } from '../../../../src/engine/run/config/debug-overlay';
 import { FlatHost } from '../../../../src/engine/render/debug-picture/pass.gpu';
 import { FlatScene } from '../../../../src/engine/render/debug-picture/scene';
-import { GLYPHS } from '../../../../src/engine/render/drawing/dots';
+import { GLYPHS } from '../../../../src/engine/render/glyphs/dots';
 import { simulated } from '../../session/device';
 import { pageWorker } from '../../session/workers/worker';
 
@@ -69,4 +69,4 @@ it('sends the galaxies as marks before any stars, and on a turn no row that the 
   expect(page.lines.count).toBeGreaterThan(0);
   debug.octreeChannel = 'stars';
   expect((await ask(next)).tree!.bounds).toBeUndefined();
-}, 300000);
+});

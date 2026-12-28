@@ -1,5 +1,5 @@
 // source: cloud/other-peoples (band.py)
-import { radiance } from '../../../../core/physics/light/planck';
+import { radiationUmK, radiance } from '../../../../core/physics/light/planck';
 import type { ObsState } from '../../../../makers/cosmos/galaxy/obs';
 import type { SenseObs } from '../../../../makers/cosmos/galaxy/obs';
 import type { Vector3 } from './sense';
@@ -21,7 +21,7 @@ export function heatColour(t: number): Vector3 {
   return HEAT_RAMP[i]!.map((v, c) => (v + (HEAT_RAMP[i + 1]![c]! - v) * (x - i)) / 255) as Vector3;
 }
 export function heatRow(width: number, height: number, focal: number, [low, high]: readonly [number, number]): Float32Array<ArrayBuffer> {
-  const c = 14387.77 / HEAT_UM;
+  const c = radiationUmK / HEAT_UM;
   return new Float32Array([
     width,
     height,

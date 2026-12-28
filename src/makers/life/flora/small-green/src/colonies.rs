@@ -23,19 +23,14 @@ pub struct Hold {
 const CELL: f32 = 60.0;
 const SLOTS: i32 = 3;
 const WINDOW: f64 = 5.0;
+#[path = "../../../../../core/random/lattice.twin.rs"]
+mod lattice;
 pub fn chance(a: i32, b: i32, d: i32, c: i64, s: u32, k: u32) -> u32 {
-    let mut h = (a as u32).wrapping_mul(0x8da6b343)
-        ^ (b as u32).wrapping_mul(0xd8163841)
+    let cell = lattice::lattice_star_word(a as u32, b as u32, c as u32, s);
+    lattice::lattice_finish(cell
         ^ (d as u32).wrapping_mul(0xf1a2c3b5)
-        ^ (c as u32).wrapping_mul(0xcb1ab31f)
         ^ ((c >> 32) as u32).wrapping_mul(0x165667b1)
-        ^ s.wrapping_mul(0x9e3779b1)
-        ^ k.wrapping_mul(0x85ebca6b);
-    h ^= h >> 15;
-    h = h.wrapping_mul(0x2c1b3c6d);
-    h ^= h >> 12;
-    h = h.wrapping_mul(0x297a2d39);
-    h ^ (h >> 15)
+        ^ k.wrapping_mul(0x85ebca6b))
 }
 pub fn unit(h: u32) -> f32 {
     (h >> 8) as f32 / 16777216.0

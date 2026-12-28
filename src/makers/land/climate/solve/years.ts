@@ -1,0 +1,284 @@
+import { temperatureKFromFlux } from '../../../../core/physics/light/stellar';
+import { EARTH_YEAR_S, PI, clamp, mix, pressureOpticalScale, shareBelow, smooth } from '../math';
+import { redness, spanS } from '../record';
+import { solveCurrents, spreadHeat } from './currents';
+import {
+  MONTHS,
+  cellAlbedo,
+  emptyBudget,
+  evalLostRadiation,
+  monthlySun,
+  sinkWeight,
+  sunsOfMonth,
+  updateWarmMax,
+  vapourFullKgM2,
+  type SolverState,
+} from './state';
+import { waterMonth } from './water';
+import { blowMonth } from './wind';
+
+const GREENHOUSE_MOST = 40;
+const GREENHOUSE_HALVINGS = 24;
+
+function fitGreenhouse(st: SolverState, sl: Float32Array, pScale: number, balanceWm2: number, meanSeaLevelK: number): void {
+  const g = st.grid, lift = st.record.lapseKM * 0.4;
+  let mean = 0;
+  for (const month of st.slMonth) mean += g.mean(month) / MONTHS;
+  const warmer = clamp(meanSeaLevelK - mean, -40, 40);
+  const lost = (greenhouse: number, shiftK: number) => {
+    let sum = 0;
+    for (let i = 0; i < g.c; i++) {
+      evalLostRadiation(st, greenhouse, pScale, sl[i]! + shiftK - lift * st.h[i]!);
+      sum += st.olrVal * g.area[i]!;
+    }
+    return sum / (4 * PI);
+  };
+  const absorbed = balanceWm2 + lost(st.greenhouse, 0);
+  let lo = 0, hi = GREENHOUSE_MOST;
+  for (let k = 0; k < GREENHOUSE_HALVINGS; k++) {
+    const mid = (lo + hi) / 2;
+    if (lost(mid, warmer) > absorbed) lo = mid;
+    else hi = mid;
+  }
+  st.greenhouse = hi === GREENHOUSE_MOST ? hi : lo;
+  for (let i = 0; i < g.c; i++) sl[i] = clamp(sl[i]! + warmer, 40, 2000);
+}
+
+export function* runYears(st: SolverState, years: number, fresh: boolean): Generator<void, void> {
+  const g = st.grid, r = st.record, c = g.c;
+  const red = redness(r), a2 = r.radiusM * r.radiusM, lapse = r.lapseKM;
+  const span = spanS(r), dt = span / MONTHS;
+  const pScale = pressureOpticalScale(r.pressurePa);
+  let hasSea = false;
+  for (let i = 0; i < c; i++) if (st.sea[i]! > 0.5) { hasSea = true; break; }
+
+  for (let m = 0; m < MONTHS; m++) {
+    const sf = st.sunF[m]!, sm = st.sunMu[m]!, places = sunsOfMonth(r.sky, m);
+    for (let i = 0; i < c; i++) {
+      const [flux, mu] = monthlySun(r.sky, g.dir[3 * i]!, g.dir[3 * i + 2]!, places);
+      sf[i] = flux; sm[i] = mu;
+    }
+  }
+  yield;
+
+  const dif = new Float32Array(4 * c), carry = new Float32Array(c);
+  const airHold = r.pressurePa / Math.max(r.gravityMS2, 0.2) * r.heatCapacityJKgK;
+  const hold = new Float32Array(c);
+  for (let i = 0; i < c; i++) {
+    hold[i] = airHold + mix(4.0e6, r.hasWater ? 4.1e6 * 60 : 4.0e6, st.sea[i]!);
+  }
+
+  const nil = new Float32Array(4 * c);
+  const sl = fresh ? new Float32Array(c) : st.low.slice();
+  if (fresh) {
+    for (let i = 0; i < c; i++) {
+      let sMean = 0;
+      for (let m = 0; m < MONTHS; m++) sMean += st.sunF[m]![i]! / MONTHS;
+      const eqT = Math.max(Math.sqrt(1000), temperatureKFromFlux(Math.max(0, sMean) * 0.72));
+      sl[i] = clamp(eqT * (1 + 0.12 * Math.min(st.greenhouse * pScale, 3)), 70, 900);
+    }
+    for (let m = 0; m < MONTHS; m++) {
+      const tm = st.t[m]!, sm = st.soil[m]!;
+      for (let i = 0; i < c; i++) {
+        tm[i] = Math.max(40, sl[i]! - lapse * st.h[i]!);
+        sm[i] = r.hasWater ? 0.4 : 0;
+      }
+    }
+  }
+
+  const b = new Float32Array(c), own = new Float32Array(c), sk = new Float32Array(c), b2 = new Float32Array(c);
+  if (fresh) {
+    for (let iter = 0; iter < 5; iter++) {
+      for (let i = 0; i < c; i++) {
+        let sAbs = 0;
+        for (let m = 0; m < MONTHS; m++) {
+          sAbs += st.sunF[m]![i]! * (1 - cellAlbedo(st, i, m, st.sunMu[m]![i]!, red)) / MONTHS;
+        }
+        evalLostRadiation(st, st.greenhouse, pScale, sl[i]! - 0.4 * lapse * st.h[i]!);
+        own[i] = st.olrSlope * g.area[i]!;
+        b[i] = (sAbs - st.olrVal + st.olrSlope * sl[i]!) * g.area[i]!;
+      }
+      spreadHeat(st, sl, carry, dif);
+      st.tower.prepare(dif, nil, own);
+      for (let rep = 0; rep < 3; rep++) {
+        g.skewInto(sl, dif, sk);
+        for (let i = 0; i < c; i++) b2[i] = b[i]! + sk[i]!;
+        st.tower.run(b2, sl, 2);
+      }
+      for (let i = 0; i < c; i++) sl[i] = clamp(sl[i]!, 40, 2000);
+      for (let m = 0; m < MONTHS; m++) {
+        const tm = st.t[m]!;
+        for (let i = 0; i < c; i++) tm[i] = Math.max(40, sl[i]! - lapse * st.h[i]!);
+      }
+      updateWarmMax(st);
+    }
+    yield;
+  } else {
+    updateWarmMax(st);
+  }
+
+  const holdSoil = fresh ? new Float32Array(c).fill(r.hasWater ? 75 : 0) : st.store.slice();
+  const snow = fresh ? new Float32Array(c) : st.snow[MONTHS - 1]!.slice();
+  const vap = fresh ? new Float32Array(c) : st.vap[MONTHS - 1]!.slice();
+  if (fresh && r.hasWater) {
+    for (let i = 0; i < c; i++) vap[i] = 0.5 * vapourFullKgM2(r, st.t[0]![i]!);
+  }
+  const adv = new Float32Array(4 * c);
+  const advScaled = new Float32Array(4 * c);
+  const cool = new Float32Array(c);
+  const deep = new Float32Array(c);
+  let tame = 1, back = st.back;
+  if (!fresh) solveCurrents(st, adv, cool, deep, sl, hasSea);
+
+  const parch = fresh ? new Float32Array(c).fill(r.hasWater ? 0.4 : 1.0) : st.parch.slice();
+  const nearRounds = Math.max(1, Math.round(12 * (g.n / 32) * (g.n / 32)));
+  const nearWide = g.wide(st.sea, nearRounds);
+  const near = new Float32Array(c);
+  for (let i = 0; i < c; i++) near[i] = 0.05 + smooth(0.95, 0.4, nearWide[i]!);
+
+  const hs = g.blur(st.h, Math.max(1, Math.round(2 * Math.max(1, g.n / 64))));
+  const before = new Float32Array(c), low = new Float32Array(c);
+  const left = new Float32Array(c), held = new Float32Array(c);
+
+  for (let yr = 0; yr < years; yr++) {
+    const last = yr + 1 === years;
+    const snow0 = snow.slice(), soil0 = holdSoil.slice(), vap0 = vap.slice(), ground0 = st.ground.slice();
+    const bud = emptyBudget();
+    let gain = 0;
+    left.fill(0); held.fill(0);
+    spreadHeat(st, sl, carry, dif);
+
+    for (let m = 0; m < MONTHS; m++) {
+      const sf = st.sunF[m]!, sm = st.sunMu[m]!;
+      for (let i = 0; i < c; i++) {
+        const up = st.sea[i]!;
+        const q = sf[i]! * (1 - cellAlbedo(st, i, m, sm[i]!, red));
+        evalLostRadiation(st, st.greenhouse, pScale, sl[i]! - 0.4 * lapse * st.h[i]!);
+        const l = st.olrVal, k = st.olrSlope;
+        const frozen = r.hasWater ? up * shareBelow(sl[i]! - 270.6, 2.2) : 0;
+        const hCap = mix(hold[i]!, airHold + 3.0e7, frozen) / dt;
+        const w = tame * cool[i]! * (1 - frozen);
+        const o4 = 4 * i;
+        const carried = tame * (adv[o4]! + adv[o4 + 1]! + adv[o4 + 2]! + adv[o4 + 3]!);
+        b[i] = (q - l + k * sl[i]! + hCap * sl[i]! + w * deep[i]! + back * up * sinkWeight(sl[i]!) * near[i]!) * g.area[i]!;
+        own[i] = (k + hCap + w) * g.area[i]! + carried;
+      }
+      before.set(sl);
+      let advUse = adv;
+      if (tame < 1) {
+        for (let k = 0; k < adv.length; k++) advScaled[k] = adv[k]! * tame;
+        advUse = advScaled;
+      }
+      st.tower.prepare(dif, advUse, own);
+      for (let rep = 0; rep < 2; rep++) {
+        g.skewInto(sl, dif, sk);
+        for (let i = 0; i < c; i++) b2[i] = b[i]! + sk[i]!;
+        st.tower.run(b2, sl, 1);
+      }
+      for (let i = 0; i < c; i++) sl[i] = clamp(sl[i]!, 40, 2000);
+
+      const pm = (m + MONTHS - 1) % MONTHS;
+      for (let i = 0; i < c; i++) {
+        const land = 1 - st.sea[i]!;
+        const hot = r.hasWater ? 9 * parch[i]! * smooth(120, 420, sf[i]!) : 0;
+        const chill = r.hasWater ? 5 * smooth(5, 40, st.snow[pm]![i]!) * smooth(160, 20, sf[i]!) : 0;
+        low[i] = sl[i]! + land * (hot - chill);
+        st.slMonth[m]![i] = low[i]!;
+        const tVal = Math.max(40, low[i]! - lapse * st.h[i]!);
+        st.t[m]![i] = tVal;
+        if (tVal > st.warmMax[i]!) st.warmMax[i] = tVal;
+      }
+
+      if (hasSea && r.hasWater) {
+        let took = 0, wSink = 0;
+        for (let i = 0; i < c; i++) {
+          if (st.sea[i]! < 0.5) continue;
+          const fr = shareBelow(before[i]! - 270.6, 2.2);
+          let q = cool[i]! * (1 - fr) * (sl[i]! - deep[i]!) * g.area[i]!;
+          const o4 = 4 * i;
+          for (let z = 0; z < 4; z++) q += adv[o4 + z]! * (sl[i]! - sl[g.nb[o4 + z]!]!);
+          took += q;
+          wSink += sinkWeight(sl[i]!) * near[i]! * g.area[i]!;
+        }
+        const need = took * tame / Math.max(wSink, 1e-6);
+        back = clamp(need, -60, 160);
+        if (need > 160) tame = Math.max(tame * (160 / need), 0.02);
+        else tame = Math.min(tame * 1.15, 1);
+      } else {
+        back = 0;
+      }
+
+      blowMonth(st, m, low, hs);
+      waterMonth(st, m, dt, vap, holdSoil, snow, bud, a2, hasSea);
+
+      for (let i = 0; i < c; i++) {
+        const icy = r.hasWater ? st.sea[i]! * shareBelow(before[i]! - 270.6, 2.2) : 0;
+        left[i] = left[i]! + (sl[i]! - before[i]!) * mix(hold[i]!, airHold + 3.0e7, icy) * g.area[i]! / span;
+        evalLostRadiation(st, st.greenhouse, pScale, sl[i]!);
+        held[i] = held[i]! + st.olrSlope / MONTHS;
+      }
+      for (let i = 0; i < c; i++) {
+        evalLostRadiation(st, st.greenhouse, pScale, sl[i]! - 0.4 * lapse * st.h[i]!);
+        gain += g.area[i]! * (sf[i]! * (1 - cellAlbedo(st, i, m, sm[i]!, red)) - st.olrVal);
+      }
+      yield;
+    }
+
+    const annScale = EARTH_YEAR_S / span;
+    for (let i = 0; i < c; i++) {
+      const gained = Math.min(snow[i]!, Math.max(0, snow[i]! - snow0[i]!));
+      st.ice[i] = yr === 0 && fresh ? 0 : gained * annScale;
+      if (snow[i]! > 300) {
+        const excess = snow[i]! - 300;
+        snow[i] = 300;
+        bud.iceGrowth += excess * g.area[i]! * a2;
+      }
+    }
+
+    let groundDiff = 0, airDiff = 0;
+    for (let i = 0; i < c; i++) {
+      const land = 1 - st.sea[i]!;
+      const areaM2 = g.area[i]! * a2;
+      groundDiff += ((holdSoil[i]! - soil0[i]!) + (st.ground[i]! - ground0[i]!)) * areaM2 * land + (snow[i]! - snow0[i]!) * areaM2;
+      airDiff += (vap[i]! - vap0[i]!) * areaM2;
+    }
+    bud.groundChange = groundDiff;
+    bud.airChange = airDiff;
+    const kYr = EARTH_YEAR_S / span * 1e-15;
+    bud.seaEvap *= kYr; bud.seaRain *= kYr; bud.landEvap *= kYr; bud.landRain *= kYr;
+    bud.runoff *= kYr; bud.iceGrowth *= kYr; bud.groundChange *= kYr; bud.airChange *= kYr; bud.clipped *= kYr;
+    st.bud = bud;
+    st.balance = gain / MONTHS / (4 * PI);
+
+    if (r.hasWater) {
+      const nowDry = new Float32Array(c);
+      for (let i = 0; i < c; i++) {
+        let sMean = 0;
+        for (let m = 0; m < MONTHS; m++) sMean += st.soil[m]![i]! / MONTHS;
+        nowDry[i] = 1 - smooth(0.05, 0.6, sMean);
+      }
+      const wideDry = g.wide(nowDry, Math.max(1, Math.round(4 * (g.n / 32) * (g.n / 32))));
+      for (let i = 0; i < c; i++) parch[i] = 0.5 * (parch[i]! + wideDry[i]!);
+    }
+
+    if (fresh && yr + 3 < years) {
+      for (let i = 0; i < c; i++) {
+        const o4 = 4 * i;
+        own[i] = held[i]! * g.area[i]! + adv[o4]! + adv[o4 + 1]! + adv[o4 + 2]! + adv[o4 + 3]!;
+      }
+      const up = new Float32Array(c);
+      st.tower.solve(dif, adv, own, left, up, 5);
+      for (let i = 0; i < c; i++) sl[i] = clamp(sl[i]! + clamp(up[i]!, -12, 12) * 0.9, 40, 2000);
+    }
+    if (!last) {
+      if ('meanSeaLevelK' in r.warmth) fitGreenhouse(st, sl, pScale, st.balance, r.warmth.meanSeaLevelK);
+      updateWarmMax(st);
+      solveCurrents(st, adv, cool, deep, sl, hasSea);
+    }
+  }
+
+  st.low = sl;
+  st.parch = parch;
+  st.back = back;
+  st.store = holdSoil;
+}

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { OLD, room, seats } from '../../../../../../src/kinds/life/microscopic/cell';
-import { runNative, runReference } from '../../../../makers/built/made/rust/native';
+import { runNative, runReference } from '../../../../helpers/native';
 import z from '../../../../../../src/kinds/life/microscopic/tissues/geometry.wgsl?raw';
 import cell from '../../../../../../src/kinds/life/microscopic/cell.wgsl?raw';
 import gold from './index.json';

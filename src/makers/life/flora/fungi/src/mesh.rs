@@ -1,4 +1,4 @@
-use crate::{bvh::*, g::*};
+use crate::{bvh::*, geometry::*};
 
 pub type B5 = [f32; 5];
 pub const WAVES: [f32; 5] = [365.0, 450.0, 540.0, 620.0, 850.0];

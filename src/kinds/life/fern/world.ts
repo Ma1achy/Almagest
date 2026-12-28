@@ -2,7 +2,7 @@ import { worldKind } from '../../../engine/run/things/kind';
 import type { Item, PieceGroup } from '../../../makers/shared/records/things';
 import type { Quat } from '../../../core/physics/matter/types';
 import { NONE, materialRow, type MaterialRow, type Vector3 } from '../../../core/physics/matter/types';
-import { LEAF_M, substance } from '../../../makers/shared/stuffs/substances';
+import { LEAF_M, substance } from '../../../core/physics/matter/substances/index';
 import { madeShare } from '../../../engine/run/things/made-land';
 import { cellMiddle, inCell } from '../../../engine/run/things/place';
 import { inFrame, standing } from '../../../core/physics/frames/stand';

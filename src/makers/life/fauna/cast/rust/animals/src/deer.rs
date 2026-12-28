@@ -1,5 +1,5 @@
 //! source: ESTIMATE, medium deer build checked in animals.md
-use crate::{loft::*, m::*};
+use crate::{loft::*, vector::*};
 pub const PEL: u8 = 0;
 pub const LUM: u8 = 1;
 pub const THO: u8 = 2;
@@ -10,7 +10,8 @@ pub const FORE: u8 = 9;
 pub const HIND: u8 = 21;
 pub const EAR: u8 = 31;
 pub const TAIL: u8 = 33;
-pub const BONES: usize = 35;
+pub const MID: u8 = 35;
+pub const BONES: usize = MID as usize + 10;
 #[derive(Clone, Copy, Debug)]
 pub struct Build {
     pub leg: f32,
@@ -70,6 +71,7 @@ impl Build {
 }
 #[derive(Clone, Debug)]
 pub struct Plan {
+    pub anatomy: &'static crate::anatomy::Anatomy,
     pub scap: V,
     pub shoulder: V,
     pub elbow: V,
@@ -94,6 +96,7 @@ pub struct Plan {
     pub bone: f32,
     pub dents: Vec<(V, V, f32, u8)>,
     pub ribs: f32,
+    pub mid: Option<V>,
     pub b: Build,
 }
 pub fn flip(p: V, side: usize) -> V {
@@ -124,7 +127,20 @@ impl Plan {
         let q = (p - self.poll) * (1.0 / self.head);
         V(c * q.0 - s * q.2, q.1, s * q.0 + c * q.2)
     }
+    pub fn feet(&self) -> impl Iterator<Item = (usize, V)> {
+        let pairs = [(FORE, 6, self.fet_f), (HIND, 5, self.fet_h)];
+        pairs.into_iter().chain(self.mid.map(|foot| (MID, 5, foot))).flat_map(|(first, stride, joint)| {
+            let foot = V(joint.0 + 0.030, joint.1, 0.0);
+            (0..2).map(move |side| (first as usize + stride * (side + 1) - 1, flip(foot, side)))
+        })
+    }
+    pub fn bone_count(&self) -> usize {
+        if self.mid.is_some() { BONES } else { MID as usize }
+    }
     pub fn deer(b: &Build) -> Plan {
+        Plan::hoofed(b, &crate::anatomy::DEER)
+    }
+    pub fn hoofed(b: &Build, anatomy: &'static crate::anatomy::Anatomy) -> Plan {
         let bendz = |z: f32| {
             let (k, f) = (0.335 * b.cannon, 0.10 * b.ankle);
             if z < 0.10 {
@@ -229,6 +245,7 @@ impl Plan {
         let neck = [nk(0), nk(1), nk(2), nk(3), nk(4)];
         let poll = nk(5) + V(0.0, 0.0, -0.005);
         let mut pl = Plan {
+            anatomy,
             scap: P(-0.03, 0.055, 0.93),
             shoulder: P(0.15, 0.092, 0.70),
             elbow: P(0.02, 0.088, 0.585),
@@ -253,6 +270,7 @@ impl Plan {
             bone: bn,
             dents: vec![],
             ribs: 0.0,
+            mid: None,
             b: *b,
         };
         pl.eye = V(0.122, 0.0412 * b.skull * (1.0 - 0.16 * b.front), 0.020 + 0.004 * b.front);
@@ -414,10 +432,13 @@ impl Plan {
             more.push(m(P(0.010, 0.092, 0.565), ra, P(0.030, 0.080, 0.390), ra, 0.013, 0.014, 0.012));
             more.push(m(P(-0.600, 0.080, 0.900), PEL, P(-0.570, 0.096, 0.660), ti, 0.011, 0.045, 0.040));
             more.push(m(P(-0.700, 0.078, 0.945), PEL, P(-0.760, 0.094, 0.770), fe, 0.022, 0.070, 0.045));
-            more.push(m(P(-0.830, 0.070, 0.870), PEL, P(-0.715, 0.100, 0.550), ti, 0.028, 0.058, 0.036));
-            more.push(m(P(-0.880, 0.052, 0.830), PEL, P(-0.775, 0.079, 0.505), ti, 0.040, 0.034, 0.040));
+            let thigh = |a, bone, (end, radii): (V, V)| {
+                m(a, bone, P(end.0, end.1, end.2), ti, radii.0, radii.1, radii.2)
+            };
+            more.push(thigh(P(-0.830, 0.070, 0.870), PEL, anatomy.thigh[0]));
+            more.push(thigh(P(-0.880, 0.052, 0.830), PEL, anatomy.thigh[1]));
             more.push(m(P(-0.440, 0.085, 0.655), LUM, P(-0.600, 0.094, 0.625), ti, 0.022, 0.042, 0.030));
-            more.push(m(P(-0.680, 0.088, 0.610), fe, P(-0.800, 0.079, 0.490), ti, 0.025, 0.025, 0.026));
+            more.push(thigh(P(-0.680, 0.088, 0.610), fe, anatomy.thigh[2]));
             more.push(m(pl.neck[3] + V(-0.02, 0.022, 0.0), N1 + 2, P(0.125, 0.070, 0.760), hu, 0.012, 0.034, 0.045));
         }
         more.push(Loft::new(

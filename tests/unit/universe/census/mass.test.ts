@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { drawnParams } from '../../../../src/makers/cosmos/galaxy/catalogue/census-drawn';
 import { galaxy } from '../../../../src/universe/census/galaxy';
 import { pathOf } from '../../../../src/universe/census/population';
-import { PRESETS } from '../../engine/render/views/measured';
+import { PRESETS } from '../../helpers/presets';
 import { galaxyInput, lightOfMass, stellarBudget } from '../../../../src/makers/cosmos/galaxy/physics/galaxy-model';
 
 const eight = JSON.parse(readFileSync('tools/studies/objects/galaxy-census/eight.json', 'utf8')) as { what: string; hi: number; lo: number; halo: number; z: number; t: number; infall: number | null }[];

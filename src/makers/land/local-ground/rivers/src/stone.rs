@@ -1,4 +1,4 @@
-use crate::{kinds::*, m::*, pat::*};
+use crate::{kinds::*, vector::*, pat::*};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Past {

@@ -1,4 +1,4 @@
-use crate::{kit::Beast, m::*};
+use crate::{kit::Beast, vector::*};
 pub struct Leap {
     pub angle: f32,
     pub speed: f32,

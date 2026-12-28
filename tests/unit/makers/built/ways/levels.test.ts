@@ -13,23 +13,23 @@ describe('what is found coarse and what is found fine agree', () => {
     const source = walled(`gap-${up}`, (gx, gy) => gx === 131 && gy > 60 && gy !== 171);
     const whole = way(who, from, to, 0n, source, { fineLevel: FINE, coarseLevel: FINE }), stepped = way(who, from, to, 0n, source, { fineLevel: FINE, coarseLevel: FINE - up });
     expect(stepped.totalCostS / whole.totalCostS).toBeLessThan(1.35);
-  }, 60_000);
+  });
   it.each([2, 3])('a causeway too narrow for the coarse level is still found, %i levels up', up => {
     const source = walled(`causeway-${up}`, (gx, gy) => gx > 118 && gx < 140 && gy !== 129), whole = way(who, from, to, 0n, source, { fineLevel: FINE, coarseLevel: FINE }), stepped = way(who, from, to, 0n, source, { fineLevel: FINE, coarseLevel: FINE - up });
     expect(stepped.totalCostS / whole.totalCostS).toBeLessThan(up < 3 ? 1.35 : 5);
-  }, 60_000);
+  });
   it('somebody who walks is where they are, whoever looks and however near', () => {
     const source = walled('hedges', (gx, gy) => gx % 9 === 5 && gy % 5 !== 2), options = { fineLevel: FINE, coarseLevel: FINE - 2 }, whole = way(who, from, to, 0n, source, options), unseen = way(who, from, to, 0n, source, { ...options, refine: { windowIndices: [] } });
     expect(whole.stats.windowsTotal).toBeGreaterThan(1); expect(whole.arriveMoment).toBe(unseen.arriveMoment);
     for (let w = 0; w < whole.stats.windowsTotal; w++) { const part = wayPart(who, from, to, 0n, source, w, options), fine = part.knots.filter(k => k.level === FINE); expect(fine.length).toBeGreaterThan(2); for (const k of fine.slice(1)) expect(whole.knots.some(x => x.arriveMoment === k.arriveMoment && x.dir.every((d, i) => d === k.dir[i]))).toBe(true); }
-  }, 60_000);
+  });
 });
 
 describe('what the search leans on', () => {
   it('finds the one narrow passage into a court the coarse level holds for shut', () => {
     const source = walled('court', (gx, gy) => { const off = Math.max(Math.abs(gx - 156), Math.abs(gy - 128)); return off > 10 && off < 25 && !(gy === 129 && gx < 156); });
     expect(way(who, from, to, 0n, source, { fineLevel: FINE, coarseLevel: FINE - 3 }).stats.coarseLevel).toBeGreaterThan(FINE - 3);
-  }, 60_000);
+  });
   it('never holds the way left for dearer than the best road could make it', () => {
     const flat = groundSourceFromPlanet({ worldAddress: 'test:road', radiusM: RADIUS_M, heightM: () => 0, roadUse: () => 1e9 }).sample([1, 0, 0], 1, 0n);
     for (const name of ['walker', 'ant', 'grazer', 'wheeled'] as const) for (const slope of [0, -0.05]) {
@@ -50,7 +50,7 @@ describe('one store for many searches', () => {
     const source = walled('shared', (gx, gy) => gx === 131 && gy > 60 && gy !== 171), store = new WayTileStore(4096), fine = { fineLevel: FINE, coarseLevel: FINE - 2 };
     way(who, from, to, 0n, source, { fineLevel: FINE - 1, store });
     expect(way(who, from, to, 0n, source, { ...fine, store }).knots).toEqual(way(who, from, to, 0n, source, fine).knots);
-  }, 60_000);
+  });
 });
 describe('wear', () => {
   it('leaves no gap along a line however far apart its points are', () => {
@@ -65,6 +65,6 @@ describe('a boat', () => {
     const shoal = sea((gx, gy) => gx > 124 && gx < 132 && gy > 110 && gy < 150 ? 0.3 : 6), found = way(wayBase('boat'), at(100, 128), at(156, 128), 0n, shoal, options);
     expect(found.knots.every(k => k.mode === 'swim' && k.offsetFromSurfaceM > -0.06)).toBe(true);
     expect(found.knots.some(k => { const c = directionToCell(k.dir, FINE); return c.gy <= 110 || c.gy >= 150; })).toBe(true);
-  }, 60_000);
-  it('does not leave the water for land it is sent to', () => { expect(findWay(wayBase('boat'), at(100, 128), at(128, 128), 0n, sea(gx => gx > 124 && gx < 132 ? -2 : 6), options)).toMatchObject({ ok: false, error: { kind: 'no-way' } }); }, 60_000);
+  });
+  it('does not leave the water for land it is sent to', () => { expect(findWay(wayBase('boat'), at(100, 128), at(128, 128), 0n, sea(gx => gx > 124 && gx < 132 ? -2 : 6), options)).toMatchObject({ ok: false, error: { kind: 'no-way' } }); });
 });

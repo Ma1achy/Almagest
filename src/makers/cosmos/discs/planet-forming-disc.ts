@@ -1,3 +1,4 @@
+import { hillFraction } from '../../../core/physics/orbits/roche';
 // source: photoreal/tools/objects/planet-discs-3, planet-discs-2/volume.py; au
 export const NAMES = ('sig_s sig_m rs gam rd rin h100 flare rmap contrast turb corr wind rbreak tiltin tiltnode warp env cavw cavp cloud edgew seed time '
   + 'hm_ratio tau_in hin inner_rag inner_tilt inner_node env_rag halo gapmin rot tail fallr billow bsize snow1 snow2 snow3 snowd dcrop cutr cutw rag cell').split(' ');
@@ -54,7 +55,7 @@ export const birthParameter = (b: Birth, name: string): number => b.params[name]
 export interface Young { pos: [number, number, number]; disc: number; hill: number }
 export function bodies(b: Birth, f: Flow, disc = .33): Young[] {
   const rmap = birthParameter(b, 'rmap'), rot = birthParameter(b, 'rot');
-  return f.planets.map(([a, q, p]) => ({ pos: [a * rmap * Math.cos(p + rot), a * rmap * Math.sin(p + rot), 0], disc: disc * a * rmap * Math.cbrt(q / 3), hill: a * rmap * Math.cbrt(q / 3) }));
+  return f.planets.map(([a, q, p]) => ({ pos: [a * rmap * Math.cos(p + rot), a * rmap * Math.sin(p + rot), 0], disc: disc * a * rmap * hillFraction(q), hill: a * rmap * hillFraction(q) }));
 }
 // source: planet-discs-3/views.py (FULL)
 export interface Cells { shape: [number, number, number]; octaves: number; by: [number, number, number] }

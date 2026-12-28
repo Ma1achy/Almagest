@@ -1,3 +1,4 @@
+import { solarLuminosityW } from '../../../core/physics/constants';
 import { failed, succeeded, unhandled, type Result } from '../../../core/result';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { moment, seconds, steps, type Moment } from '../../../universe/time/clock';
@@ -292,7 +293,7 @@ export function askDeepField(
     const wind = stellarWindAt(
       {
         seed: sunInput.seed,
-        luminosityW: 3.828e26,
+        luminosityW: solarLuminosityW,
         ageGyr: profile.ageGyr,
         rotationPeriodS: sunInput.spinPeriodS,
         radiusM: sunInput.radiusM!,

@@ -1,9 +1,9 @@
 /** Species that no list holds (makers/life/flora/trees/wild.ts): drawn from an address, of one family, fit to stand. */
 import { expect, it } from 'vitest';
 import { childOf } from '../../../../../src/core/random/chain';
-import { SUBSTANCES } from '../../../../../src/makers/shared/stuffs/substances';
-import { leafMix, paintMix } from '../../../../../src/makers/shared/stuffs/wild';
-import { leafColour } from '../../../../../src/core/physics/light/pigment';
+import { SUBSTANCES } from '../../../../../src/core/physics/matter/substances/index';
+import { leafMix, paintMix } from '../../../../../src/core/physics/matter/substances/wild';
+import { leafColour } from '../../../../../src/core/physics/light/colour/pigment';
 import { half } from '../../../../../src/makers/life/flora/growth/leaf';
 import { TREES } from '../../../../../src/makers/life/flora/trees/all';
 import { LINEAGES, addressOf, climateOf, homeOf, kindsNear, lineageOf, nameFor, wildNamed } from '../../../../../src/makers/life/flora/trees/wild';
@@ -33,4 +33,4 @@ it('its colours are mixed from what the table holds, near to what its pigments s
 });
 it('grows: wood, leaves and a far crown for one of each layer', () => {
   for (const l of [0, 1, 2]) { const n = kindsNear(home(3), 12, 0.6, l)[0]!, key = { species: n, stand: 0, g: 10, as: { age: 0.8, seed: 5, crowd: 0.2 } }, f = formOf(key); expect(f.K.H).toBeGreaterThan(0.2); for (const m of [timber(key, 5), leaves(key, 5), crown(key, 2)]) expect(m.words.length, n).toBeGreaterThan(20); }
-}, 120000);
+});

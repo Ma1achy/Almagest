@@ -46,8 +46,7 @@ fn meet(o: vec3f, d: vec3f, h: f32) -> vec2f {
 fn ray_dir(px: vec2f) -> vec3f { return normalize(P.fwd.xyz + P.right.xyz * (px.x - 0.5 * P.size.x) - P.up.xyz * (px.y - 0.5 * P.size.y)); }
 
 fn hash3(c: vec3i, s: u32) -> u32 {
-  var h = (bitcast<u32>(c.x) * 0x8da6b343u) ^ (bitcast<u32>(c.y) * 0xd8163841u) ^ (bitcast<u32>(c.z) * 0xcb1ab31fu) ^ (s * 0x9e3779b9u);
-  h ^= h >> 15u; h *= 0x2c1b3c6du; h ^= h >> 12u; h *= 0x297a2d39u; return h ^ (h >> 15u);
+  return lattice_weather(u32(c.x), u32(c.y), u32(c.z), s);
 }
 fn hash01(a: vec2u, s: u32) -> f32 { return f32(hash3(vec3i(vec2i(a), 0), s) >> 8u) / 16777216.0; }
 fn corner(c: vec3i, s: u32, f: vec3f) -> f32 { let h = hash3(c, s); return dot(vec3f(vec3u(h, h >> 10u, h >> 20u) & vec3u(1023u)) * (2.0 / 1023.0) - 1.0, f); }

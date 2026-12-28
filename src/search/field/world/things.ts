@@ -1,5 +1,5 @@
 import { BLOCKS, BODIES, CELL, WIDTHS, cellLevel, chanceOf, covered } from '../../../engine/run/things/strewn';
-import { faceOf } from '../../../core/math/cube';
+import { faceOf } from '../../../core/math/geometry/cube';
 import { inCell } from '../../../engine/run/things/place';
 import { causeOf } from '../../../makers/land/planet-sites/living/ground/causes';
 import { closure } from '../../../makers/life/flora/sites/causes/cause';
