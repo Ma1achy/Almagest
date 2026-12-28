@@ -22,6 +22,6 @@ export const form = (w: Who, f: Fine): Form => once(JSON.stringify(['form', w, f
 export const clip = (w: Who, gravity: number, day: number, hz: number): Clip => once(JSON.stringify(['clip', w, gravity, day, hz]), () => asked((c, list) => {
   madeRecord(c.clip(...who(w), gravity, day, hz), `animal kind ${w.kind}`); const n = list(1); return { words: list(0), frames: n[0]!, bones: n[1]!, reachM: new Float32Array(n.buffer)[2]! };
 }));
-export const BUILDER = core.version.slice(0, 8) + '-ec465e37';
+export const BUILDER = core.version.slice(0, 8) + '-fa702942';
 /** Seconds of a clip. Twin: SECONDS in makers/fauna/core/src/clip.rs. */
 export const CLIP_S = 52;

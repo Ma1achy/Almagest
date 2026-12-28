@@ -1,4 +1,4 @@
-import { noteFault } from '../../../core/spawn';
+import { heard, noteFault } from '../../../core/spawn';
 import { retire } from '../../gpu/memory/retired.gpu';
 import { compiled, computePipeline } from '../../gpu/pipelines.gpu';
 import type { BodyFrame } from '../../worlds/frame';
@@ -37,12 +37,12 @@ export class SensePass {
     if (!this.asked) {
       this.asked = true;
       const module = this.device.createShaderModule({ code: answerWgsl, label: 'senses' });
-      void compiled(ENTRIES.map(entryPoint => computePipeline(this.device, `senses, ${entryPoint}`, { label: entryPoint, layout: 'auto', compute: { module, entryPoint } })))
+      heard(compiled(ENTRIES.map(entryPoint => computePipeline(this.device, `senses, ${entryPoint}`, { label: entryPoint, layout: 'auto', compute: { module, entryPoint } })))
         .then(result => {
           if (result.ok) ENTRIES.forEach((name, i) => this.pipes.set(name, result.value[i]!));
           else { this.failed = true; noteFault(result.error.message); }
           this.onReady();
-        });
+        }), 'The senses could not start');
     }
     return this.pipes.size === ENTRIES.length;
   }

@@ -1,5 +1,5 @@
 import { attempt, attemptAsync, broken, failed, succeeded, type Result } from './result';
-import { noteFault } from './spawn';
+import { heard, noteFault } from './spawn';
 
 export type FileFault =
   | { kind: 'pending'; name: string; message: string }
@@ -67,10 +67,10 @@ export function heldFile(name: string, url: () => URL): HeldFile {
       if (!file.ok) noteFault(`Could not load the maker "${name}"`, file.error.message);
       return file.ok;
     }
-    void soon().then(result => {
+    heard(soon().then(result => {
       if (result.ok) onHere?.();
       else noteFault(`Could not load the maker "${name}"`, result.error.message);
-    });
+    }), `Could not load the maker "${name}"`);
     return false;
   };
   return { bytes, loaded, here, soon };

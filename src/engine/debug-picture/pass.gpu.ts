@@ -1,4 +1,4 @@
-import { noteFault } from '../../core/spawn';
+import { heard, noteFault } from '../../core/spawn';
 import { attemptAsync, attempt, failed, type Result } from '../../core/result';
 import { profileMs } from '../../core/profile';
 import type { CameraState, FlightFrames } from '../../core/camera/state';
@@ -38,7 +38,7 @@ export function flatPipelines(device: GPUDevice, format: GPUTextureFormat) {
     depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'greater-equal' },
   })));
   formats.set(format, made);
-  void made.then(result => { if (!result.ok) formats.delete(format); });
+  heard(made.then(result => { if (!result.ok) formats.delete(format); }), 'The marks could not start');
   return made;
 }
 

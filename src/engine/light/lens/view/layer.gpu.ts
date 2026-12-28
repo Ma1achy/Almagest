@@ -1,4 +1,4 @@
-import { noteFault } from '../../../../core/spawn';
+import { heard, noteFault } from '../../../../core/spawn';
 import { computePipeline } from '../../../gpu/pipelines.gpu';
 import { retire } from '../../../gpu/memory/retired.gpu';
 import { seconds } from '../../../../universe/time/clock';
@@ -51,11 +51,11 @@ export class BentLayer implements PartLayer {
     const sky = kind === 'cluster' ? '' : this.sky?.code; if (sky === undefined) return null;
     const key = `${kind}|${sky.length}`, had = this.pipes.get(key); if (had !== undefined) return had;
     this.pipes.set(key, null); this.making++; const label = `bent sky, ${kind}`;
-    void computePipeline(this.device, label, { label, layout: 'auto', compute: { module: this.device.createShaderModule({ label, code: viewCode(kind, sky) }), entryPoint: 'bent_main' } })
+    heard(computePipeline(this.device, label, { label, layout: 'auto', compute: { module: this.device.createShaderModule({ label, code: viewCode(kind, sky) }), entryPoint: 'bent_main' } })
       .then(result => {
         if (result.ok) this.pipes.set(key, result.value);
-        else noteFault(result.error.message);
-      }).finally(() => { this.making--; this.ready(); });
+        else noteFault('The sky through bent space cannot be drawn', result.error.message);
+      }).finally(() => { this.making--; this.ready(); }), 'The sky through bent space cannot be drawn');
     return null;
   }
 

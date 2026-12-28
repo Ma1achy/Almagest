@@ -1,4 +1,4 @@
-import { noteFault } from '../../../core/spawn';
+import { heard, noteFault } from '../../../core/spawn';
 // source: cloud/compact-look-4 compact-look/web.py (nova_shell)
 import type { Jobs } from '../../../engine/jobs/queue';
 import curvesWgsl from './curves.wgsl?raw';
@@ -32,11 +32,11 @@ export class NovaShellLayer implements PartLayer {
     this.pending = true;
     this.failed = undefined;
     const d = this.device, module = d.createShaderModule({ label: 'shell threads', code: `${curvesWgsl}\n${threadsWgsl}` }), add: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one' };
-    void compiled([renderPipeline(d, 'shell threads', { label: 'shell threads', layout: 'auto', vertex: { module, entryPoint: 'thread_corner' }, fragment: { module, entryPoint: 'thread_pixel', targets: [{ format: 'rgba16float', blend: { color: add, alpha: add } }] }, primitive: { topology: 'triangle-strip' } }),
+    heard(compiled([renderPipeline(d, 'shell threads', { label: 'shell threads', layout: 'auto', vertex: { module, entryPoint: 'thread_corner' }, fragment: { module, entryPoint: 'thread_pixel', targets: [{ format: 'rgba16float', blend: { color: add, alpha: add } }] }, primitive: { topology: 'triangle-strip' } }),
       computePipeline(d, 'shell kept', { label: 'shell kept', layout: 'auto', compute: { module: d.createShaderModule({ label: 'shell kept', code: keepWgsl }), entryPoint: 'keep' } })]).then(result => {
         if (result.ok) [this.draw, this.keep] = result.value;
         else { this.failed = system; noteFault(result.error.message); }
-      }).finally(() => { this.pending = false; this.ready(); });
+      }).finally(() => { this.pending = false; this.ready(); }), 'The shell of a nova cannot be drawn');
   }
   static wanted(scene: BodyScene) { return scene.spheres.some(s => s.shell); }
   wanted(scene: BodyScene) { return NovaShellLayer.wanted(scene); }

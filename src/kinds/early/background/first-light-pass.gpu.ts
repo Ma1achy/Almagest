@@ -6,7 +6,7 @@ import type { FirstLightSettings } from './settings';
 import type { Jobs } from '../../../engine/jobs/queue';
 import { f32ToF16Bits } from '../../../makers/galaxy/types';
 import wgsl from './first-light.wgsl?raw';
-import { noteFault } from '../../../core/spawn';
+import { heard, noteFault } from '../../../core/spawn';
 import { computePipeline } from '../../../engine/gpu/pipelines.gpu';
 import { retire } from '../../../engine/gpu/memory/retired.gpu';
 import { RINGS, type Eye, piecesInView } from './pieces';
@@ -155,11 +155,11 @@ export class FirstLight {
     if (s.sheet) return this.unplane();
     if (!this.asked) {
       this.asked = true;
-      void computePipeline(this.device, 'first light', { label: 'first light', layout: 'auto', compute: { module: this.module, entryPoint: 'cs_plane' } }).then(result => {
+      heard(computePipeline(this.device, 'first light', { label: 'first light', layout: 'auto', compute: { module: this.module, entryPoint: 'cs_plane' } }).then(result => {
         if (result.ok) this.pipe = result.value;
         else { this.refused = true; noteFault(result.error.message); }
         this.renew();
-      });
+      }), 'The first light cannot be drawn');
     }
     if (!this.pipe) { this.pending = !this.refused; return false; }
     const names = [...waves, s.matched].join();
