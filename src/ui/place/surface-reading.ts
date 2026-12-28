@@ -1,5 +1,5 @@
-import { convertVector } from '../../core/camera/frames';
-import type { FlightFrames } from '../../core/camera/state';
+import { convertVector } from '../../core/physics/frames/frames';
+import type { FlightFrames } from '../../core/physics/frames/flight';
 import { lightAtPoint } from '../../engine/simulate/worlds/light/at-point';
 import type { BodyFrame } from '../../engine/simulate/worlds/frame';
 import { drawnOf, type Sphere } from '../../engine/simulate/worlds/scene';

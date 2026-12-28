@@ -1,6 +1,6 @@
 import { waterBalance } from './balance';
 import { failed, succeeded, unhandled, type Result } from '../../core/result';
-import type { Vector3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/physics/light/sunlight';
 import { steps, type Moment } from '../../universe/time/clock';
 import { cutThroughSea, type SeaCutColourMode } from './debug';
 import { debugWaterPicture, type WaterDebugMode } from './debug-map';

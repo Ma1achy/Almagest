@@ -1,4 +1,4 @@
-import { draw } from '../../../core/chain';
+import { draw } from '../../../core/random/chain';
 import type { CivilisationSnapshot, WorldPeopleRecord } from '../people';
 import type { SettlementSite } from '../sites';
 import { traceDownhillPath, type RegionGrid } from '../terrain';

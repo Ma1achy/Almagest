@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import { chipOptions } from './tools/soft-browser.mjs';
+import { chipOptions } from './tools/cli/browser/soft-browser.mjs';
 
 export default defineConfig({
   testDir: './tests',
@@ -18,5 +18,5 @@ export default defineConfig({
     { name: 'desktop WebKit', testMatch: ['page.spec.ts'], grep: /@page-start/, use: { browserName: 'webkit' } },
     { name: 'iPhone WebKit', testMatch: ['page.spec.ts'], grep: /@page-start/, use: { ...devices['iPhone 13'], browserName: 'webkit' } },
   ],
-  globalSetup: './tools/test-preview.mjs',
+  globalSetup: './tools/cli/browser/test-preview.mjs',
 });

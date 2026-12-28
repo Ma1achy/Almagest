@@ -1,5 +1,5 @@
-import * as det from '../../det';
-import { childOf, draw } from '../../../core/chain';
+import * as det from '../../../core/math/det';
+import { childOf, draw } from '../../../core/random/chain';
 
 // source: hasPlants in living/of-body and homely in craft/round.
 export const LEAF_OXYGEN = .02, PEOPLE_AGE_GYR = 3;

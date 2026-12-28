@@ -1,4 +1,4 @@
-import * as det from '../det';
+import * as det from '../../core/math/det';
 import { AGE_EDGES, TIMES, type Past } from './galaxy';
 import { FURTHEST_GYR } from './cosmos';
 
@@ -18,7 +18,7 @@ export const births = (past: Past, nowGyr: number, stretch: number) =>
 // source: formation.arrange, older stars have wandered farther
 export const gradientShare = (i: number) => [1, 1, .8, .45][i]!;
 
-// source: tools/objects/elements/galaxy.py, cumulative delay kernels, 25 Myr midpoint quadrature.
+// source: tools/studies/objects/elements/galaxy.py, cumulative delay kernels, 25 Myr midpoint quadrature.
 function cumulative(rate: (delayGyr: number) => number) {
   const step = .025, integral = [0];
   for (let i = 0; i * step < FURTHEST_GYR; i++) integral.push(integral[i]! + rate((i + .5) * step));

@@ -1,8 +1,8 @@
-import { draw } from '../../../core/chain';
+import { draw } from '../../../core/random/chain';
 import type { Vector3 } from '../../simulate/solid/geometry/vec';
 
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
-// source: Hannay & Nye 2004 Fibonacci lattice on S^2 with seeded SO(3) rotation from core/chain.ts.
+// source: Hannay & Nye 2004 Fibonacci lattice on S^2 with seeded SO(3) rotation from core/random/chain.ts.
 export function cellRayDirections(cellSeed: number, count: number): Vector3[] {
   const rotAz = 2 * Math.PI * draw(cellSeed, 'sound.rot-az', 0);
   const rotCos = 2 * draw(cellSeed, 'sound.rot-z', 0) - 1, rotSin = Math.sqrt(Math.max(0, 1 - rotCos * rotCos));

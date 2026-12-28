@@ -1,4 +1,4 @@
-import { draw, inCell as cellChainSeed } from '../../../core/chain';
+import { draw, inCell as cellChainSeed } from '../../../core/random/chain';
 import { direction } from '../../../core/math/cube';
 import { succeeded, type Result } from '../../../core/result';
 import type { Moment } from '../../../universe/time/clock';
@@ -6,7 +6,7 @@ import { cubeCellAreaM2, evaluateNeeds, homeRealm, isAnimal, isTall, movedTo, ty
 import type { Fields } from '../../run/fields/index';
 import type { Cell } from '../../run/things/kind';
 import type { Item, Place } from '../../../makers/records/things';
-import { standing } from '../../../core/camera/stand';
+import { standing } from '../../../core/physics/frames/stand';
 
 export const LIFE_PLACE_LAYERS = [
   { name: 'canopy', cellM: 130, reachM: 1600 },

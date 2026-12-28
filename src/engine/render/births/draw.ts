@@ -1,5 +1,5 @@
-import type { Frame } from '../../../core/camera/frames';
-import * as det from '../../../universe/det';
+import type { Frame } from '../../../core/physics/frames/frames';
+import * as det from '../../../core/math/det';
 import { places } from '../../../universe/systems/orbits/orbit';
 import { AU, type Vector3 } from '../../../universe/systems/record';
 import type { SystemAtMoment } from '../../../universe/births/types';

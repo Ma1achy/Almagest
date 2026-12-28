@@ -1,6 +1,6 @@
 import { attemptAsync, broken, succeeded } from '../../../core/result';
-import { unreadable, type Loading } from '../../../core/held-file';
-import { heard, noteFault } from '../../../core/spawn';
+import { unreadable, type Loading } from '../../../core/loading/held-file';
+import { heard, noteFault } from '../../../core/workers/spawn';
 
 type Code = typeof import('../../alien/ossar/code');
 let code: Code | undefined, coming: Loading | undefined;

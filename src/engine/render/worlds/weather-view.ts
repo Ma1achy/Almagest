@@ -1,5 +1,5 @@
 import { each } from '../../../core/math/components';
-import type { Vector3 } from '../../../core/matter/types';
+import type { Vector3 } from '../../../core/physics/matter/types';
 
 export interface Eye {
   at: Vector3;

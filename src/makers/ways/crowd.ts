@@ -1,4 +1,4 @@
-import type { Vec3 } from '../../core/camera/frames';
+import type { Vec3 } from '../../core/physics/frames/frames';
 import { SECOND, type Moment } from '../../universe/time/clock';
 import {
   sampleCorridorGeometry,

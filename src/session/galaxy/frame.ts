@@ -1,5 +1,5 @@
 import { succeeded } from '../../core/result';
-import { childFrame, PC_PER_KPC, type Frame } from '../../core/camera/frames';
+import { childFrame, PC_PER_KPC, type Frame } from '../../core/physics/frames/frames';
 import { galaxyScale } from '../../makers/galaxy/scene/units';
 import { drawnSeed } from '../../universe/address/index';
 import { keyOf, NOW, type Sky } from '../../universe/catalogue/index';

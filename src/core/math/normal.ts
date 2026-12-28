@@ -1,6 +1,6 @@
-import type { Vector3 } from '../matter/types';
+import type { Vector3 } from './vec';
 
-export function packNormal(n: Vector3): number {
+export function packNormal(n: Readonly<Vector3>): number {
   const l = Math.abs(n[0]) + Math.abs(n[1]) + Math.abs(n[2]), x = n[0] / l, y = n[1] / l, s = (v: number) => v >= 0 ? 1 : -1;
   const [a, b] = n[2] < 0 ? [(1 - Math.abs(y)) * s(x), (1 - Math.abs(x)) * s(y)] : [x, y], w = (v: number) => Math.round(Math.min(Math.max(v, -1), 1) * 32767) & 0xffff;
   return (w(b) << 16 | w(a)) >>> 0;

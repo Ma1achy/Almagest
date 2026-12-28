@@ -3,7 +3,7 @@ import { WEB_KEYS } from '../../../src/kinds/early/web/view';
 import {filmCamera} from '../../../src/engine/render/film/camera';
 import {filmDevice} from '../../../src/makers/galaxy/spectrum/film-device';
 import {choices} from '../../../src/ui/device-picker';
-import {cameraEye,cameraFocalPx} from '../../../src/core/camera/state';
+import {cameraEye,cameraFocalPx} from '../../../src/engine/render/camera/flight/state';
 import {bindCamera,migrateCameraV1,restoreCamera} from '../../../src/engine/render/camera/state';
 import {hardware} from '../../../src/engine/render/camera/graph/hardware';
 import {expect,it} from 'vitest';

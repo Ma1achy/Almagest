@@ -1,9 +1,9 @@
-import { cameraFocalPx, type CameraState } from '../../../core/camera/state';
-import type { Frame } from '../../../core/camera/frames';
+import { cameraFocalPx, type CameraState } from '../camera/flight/state';
+import type { Frame } from '../../../core/physics/frames/frames';
 import type { GalaxyMade } from '../web/galaxy-work';
 import { USE_GAS_FIELD } from '../../../makers/galaxy/physics/galaxy-model';
 import { StellarField } from '../points/stellar/footprint.gpu';
-import { projectedFraction } from '../../../makers/galaxy/scene/stellar/projection';
+import { projectedFraction, stellarView } from '../camera/flight/stellar';
 import { resolvedStarFracOf } from '../../../makers/galaxy/scene/stellar/populations';
 import { CameraStarfieldRefiner } from '../../../makers/galaxy/subsystems/stars/camera-starfield';
 import { tierBudgets } from '../../../makers/galaxy/subsystems/disc-pattern';
@@ -71,7 +71,7 @@ export class FlatStars {
 
   select(camera: CameraState, boxes: boolean) {
     const { weights, dynamic } = this;
-    const stats = this.stars.updateDynamicOctree(camera, dynamic, weights, 0, weights.length, boxes, undefined,
+    const stats = this.stars.updateDynamicOctree(stellarView(camera), dynamic, weights, 0, weights.length, boxes, undefined,
       USE_GAS_FIELD ? projectedFraction(camera) : 0, view => this.tree.gather(view));
     this.visited = this.tree.select(camera, 2 / Math.fround(cameraFocalPx(camera)));
     return stats;

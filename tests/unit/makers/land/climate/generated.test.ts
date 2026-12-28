@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildWorldClimate, gridOf, seasonStateAt, skyOf, type WorldClimate } from '../../../../../src/makers/land/climate';
 import { atan2, dot3, unit3 } from '../../../../../src/makers/land/climate/math';
-import type { Vector3 } from '../../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 import { steps } from '../../../../../src/universe/time/clock';
 import { places, turnOf } from '../../../../../src/universe/systems/orbits/orbit';
 import { makeSystem } from '../../../../../src/universe/systems/make';

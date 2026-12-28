@@ -1,4 +1,4 @@
-import * as det from '../det';
+import * as det from '../../core/math/det';
 import table from './bounds.json';
 import { BAND_COUNT } from '../census/starlight';
 

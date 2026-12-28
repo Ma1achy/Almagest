@@ -1,4 +1,4 @@
-import { mark } from '../../../../../core/start';
+import { mark } from '../../../../../core/tape/start';
 import source from '../data/roberts-table.txt?raw';
 import { type ResponseTable, unpack } from './arm-table';
 

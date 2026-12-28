@@ -1,11 +1,13 @@
-import { PC_PER_KM, childFrame, type Frame } from '../../core/camera/frames';
+import { PC_PER_KM, childFrame, type Frame } from '../../core/physics/frames/frames';
 import type { Moment } from '../time/clock';
-import * as det from '../det';
+import * as det from '../../core/math/det';
 import { balance } from '../systems/bodies';
 import { clamp } from '../systems/chance';
-import { along, anomaly, orbitAxes, phaseOf, places } from '../systems/orbits/orbit';
-import { AU, EARTH_KG, G, SUN_KG, kepler3, luminosity, massOf, starsUnder, type StarSystem, type Vector3 } from '../systems/record';
-import { roundBoth, roundOne } from '../systems/orbits/stable';
+import { along, eccentricAnomaly } from '../../core/physics/orbits/ellipse';
+import { orbitAxes, phaseOf, places } from '../systems/orbits/orbit';
+import { AU, EARTH_KG, SUN_KG, luminosity, massOf, starsUnder, type StarSystem, type Vector3 } from '../systems/record';
+import { gravityM3KgS2 as G, kepler3 } from '../../core/physics/orbits/period';
+import { roundBoth, roundOne } from '../../core/physics/orbits/stability';
 import type { DoublePlanetEvaluation, NestedWorldPairFrames, WorldPairRecord } from './types';
 
 const SUN_W = 3.828e26;
@@ -175,7 +177,7 @@ export function worldPairsAt(system: StarSystem, moment: Moment): readonly World
     const hostCenterM = where.get(primary.about) ?? [0, 0, 0];
     const baryAxes = orbitAxes(system, primary.about, primary.orbit);
     const baryTurn = phaseOf(system, primary.id, primary.orbit, moment);
-    const baryRel = along(primary.orbit, anomaly(baryTurn, primary.orbit.e), baryAxes);
+    const baryRel = along(primary.orbit, eccentricAnomaly(baryTurn, primary.orbit.e), baryAxes);
     const barycentrePositionM: Vector3 = [
       hostCenterM[0] + baryRel[0],
       hostCenterM[1] + baryRel[1],
@@ -185,7 +187,7 @@ export function worldPairsAt(system: StarSystem, moment: Moment): readonly World
     // source: exact two-body barycentric displacement r_1 = -m_2/(m_1+m_2) r_rel, r_2 = +m_1/(m_1+m_2) r_rel on rails at any 96-bit Moment
     const relAxes = orbitAxes(system, primary.id, twin.orbit);
     const relTurn = phaseOf(system, twin.id, twin.orbit, moment);
-    const relVec = along(twin.orbit, anomaly(relTurn, twin.orbit.e), relAxes);
+    const relVec = along(twin.orbit, eccentricAnomaly(relTurn, twin.orbit.e), relAxes);
     const totalMass = primary.mass + twin.mass;
     const s1 = -twin.mass / totalMass;
     const s2 = primary.mass / totalMass;

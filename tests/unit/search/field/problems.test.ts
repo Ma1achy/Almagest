@@ -3,7 +3,7 @@ import { fieldService } from '../../../../src/search/field/service';
 import { colourSamples } from '../../../../src/search/field/colours';
 import { fieldOf } from '../../../../src/search/fields';
 import { SearchClient, type Port } from '../../../../src/search/client';
-import { workerFaults } from '../../../../src/core/spawn';
+import { workerFaults } from '../../../../src/core/workers/spawn';
 
 const address = { seed: 1, ticks: '0' };
 const field = 'universe.initial';

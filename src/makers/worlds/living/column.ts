@@ -1,4 +1,4 @@
-import { gasScaleM } from '../../../core/matter/gas-scale';
+import { gasScaleM } from '../../../core/physics/matter/gas-scale';
 import { airOf, molar, nitrogen, wet, type Planet } from './record';
 
 // source: gas.takenAt, vapour column in kg/m² and scale height relative to well mixed dry air

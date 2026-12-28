@@ -1,8 +1,9 @@
-import * as det from '../../det';
+import * as det from '../../../core/math/det';
 import { atomicMassU as atom, emptyInventory, totalMass } from '../../elements';
 import type { Gathered } from './gather';
 import { molecularIce } from '../discs/grains';
-import { G, EARTH_KG, EARTH_M } from '../record';
+import { gravityM3KgS2 as G } from '../../../core/physics/orbits/period';
+import { EARTH_KG, EARTH_M } from '../record';
 import { freezeK } from './condensation';
 
 // source: Goldschmidt affinities, rounded terrestrial metal fractions and crustal enrichment

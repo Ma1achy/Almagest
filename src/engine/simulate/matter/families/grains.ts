@@ -1,5 +1,5 @@
 import { bend, bumps, cells2, ease, flatOf, lose, matterOf, mix, materialRandom, mul, add, oneOf, own, pastLine, seen, slot, sum4, wave3, type Vector4 } from '../laws';
-import type { Family, Vector3 } from '../../../../core/matter/types';
+import type { Family, Vector3 } from '../../../../core/physics/matter/types';
 
 export const grains: Family = {
   id: 'grains',

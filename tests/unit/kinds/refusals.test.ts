@@ -7,7 +7,7 @@ import { work } from '../../../src/kinds/space-ship/work';
 import { readAir } from '../../../src/kinds/planet/data';
 import { waves } from '../../../src/kinds/planet/giants/wave';
 import { packWaves } from '../../../src/kinds/planet/giants/pack';
-import { workerFaults } from '../../../src/core/spawn';
+import { workerFaults } from '../../../src/core/workers/spawn';
 
 it('declines a missing shoot or quartz grain without inventing an address', () => {
   expect(branch({ highM: 1000 })).toEqual({ ok: false, error: { kind: 'shoot', highM: 1000 } });

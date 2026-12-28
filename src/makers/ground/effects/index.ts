@@ -1,5 +1,5 @@
 // source: cloud/planet-effects (state.rs, shots.rs)
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import type { CurtainName } from '../../worlds/aurora';
 import type { Maker } from '../makers';
 

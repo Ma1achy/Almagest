@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import source from '../../../../../../../src/makers/galaxy/physics/dust/gas/maps.wgsl?raw';
 import { barWeight, gaussian, hash, measuredShare } from '../../../../../../../src/makers/galaxy/physics/gas/flow/profile.twin';
-import { declaration } from '../../../../../../../tools/twin.mjs';
+import { declaration } from '../../../../../../../tools/build/twin.mjs';
 import { able, runNative } from '../../../../made/core/native';
 
 const names = ['TURN', 'gaussian', 'hash', 'barWeight', 'measured_share'];

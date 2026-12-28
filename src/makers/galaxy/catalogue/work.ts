@@ -1,9 +1,9 @@
-import { profileMs } from '../../../core/profile';
+import { profileMs } from '../../../core/tape/profile';
 import { attempt, type Result } from '../../../core/result';
-import { nextTurn } from '../../../core/turn';
-import { startTimes } from '../../../core/start';
+import { nextTurn } from '../../../core/workers/turn';
+import { startTimes } from '../../../core/tape/start';
 import { catalogueKey, quickGalaxy } from './key';
-import { answering, heard, noteFault } from '../../../core/spawn';
+import { answering, heard, noteFault } from '../../../core/workers/spawn';
 import { TidalMap } from '../scene/deformation';
 import { type TidalMapInputs } from '../scene/tides/sheet';
 import { buildGalaxyScene, groupTides, isComposed, type GroupTides } from '../scene/galaxy-spec';

@@ -1,5 +1,5 @@
 import { failed, succeeded, type Result } from '../../../core/result';
-import { pow } from '../../../universe/det';
+import { pow } from '../../../core/math/det';
 import type { BodyBuildFault, LawNote, WorldLimitsInput } from './types';
 import type { RawBodyPlanMetrics } from './limits';
 import { floatSkinKgM2, maxFoodMassForWorldKg, mostFlierKg } from './mass';

@@ -1,5 +1,5 @@
 import { failed, succeeded, type Result } from '../../../core/result';
-import { cos, sin } from '../../../universe/det';
+import { cos, sin } from '../../../core/math/det';
 import type { BodyBuildFault, BuilderKind, GrownBody, Turn3, Vec3 } from './types';
 
 export interface ContactKindTag {

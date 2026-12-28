@@ -1,5 +1,5 @@
 import { direction, texelM } from '../../../../core/math/cube';
-import type { Vector3 } from '../../../../core/light/sunlight';
+import type { Vector3 } from '../../../../core/physics/light/sunlight';
 
 export interface GroundView { eye: Vector3; axes: readonly [right: Vector3, down: Vector3, back: Vector3]; focalPx: number; widthPx: number; heightPx: number }
 export const TEXEL_PX = 1.2;

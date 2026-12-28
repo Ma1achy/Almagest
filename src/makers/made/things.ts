@@ -1,10 +1,10 @@
 import { succeeded, type Result } from '../../core/result';
-import { interpolateAt as along, mean3 } from '../../core/light/bands';
+import { interpolateAt as along, mean3 } from '../../core/physics/light/bands';
 import type { Item, PieceGroup, Place } from '../records/things';
-import type { Fume } from '../../core/matter/fume';
-import type { Lamp } from '../../core/light/lamp';
-import type { Vector3 } from '../../core/matter/types';
-import type { Bands } from '../../core/light/bands';
+import type { Fume } from '../../core/physics/matter/fume';
+import type { Lamp } from '../../core/physics/light/lamp';
+import type { Vector3 } from '../../core/physics/matter/types';
+import type { Bands } from '../../core/physics/light/bands';
 import { sunIn } from './sunlight';
 import { firesIn, lampsIn } from './fire';
 import { packNormal } from '../../core/math/normal';

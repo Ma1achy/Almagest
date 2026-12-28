@@ -1,5 +1,5 @@
 import type { PressureKPerCm3, KmPerSecond, HydrogenPerCm3, HydrogenPc3PerCm3, MillionSolarLuminosities } from '../../laws/types';
-import type { Vec3 as V3 } from '../../../../core/camera/frames';
+import type { Vec3 as V3 } from '../../../../core/physics/frames/frames';
 import type { Gather } from '../../physics/gas/gather';
 
 export interface Cluster { elements?: import('../../../../universe/elements').Inventory; centre: V3; massMsun: number; ageMyr: number; key: number;   drawn?: number }

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { start } from '../../../../tools/look/driver.mjs';
-import { answerFor } from '../../../../tools/look/answer.mjs';
+import { start } from '../../../../tools/cli/session/driver.mjs';
+import { answerFor } from '../../../../tools/cli/answer.mjs';
 import { notOnBare, onBare, parse, verbs, wordsOf } from '../../../../src/ui/verbs.mjs';
 
 let engine;

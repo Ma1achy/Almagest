@@ -1,4 +1,4 @@
-// source: tools/objects/cmb/make-tables.py
+// source: tools/studies/objects/cmb/make-tables.py
 import raw from './far.json';
 const floats = (t: string): Float32Array<ArrayBuffer> => new Float32Array(Uint8Array.from(atob(t), c => c.charCodeAt(0)).buffer);
 const lnZ = floats(raw.lnZ);

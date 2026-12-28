@@ -1,4 +1,4 @@
-import { noteFault } from '../../core/spawn';
+import { noteFault } from '../../core/workers/spawn';
 // source: living-ground/draw main.rs (beam)
 import { worldKind } from '../../engine/run/things/kind';
 import type { Item } from '../../makers/records/things';
@@ -8,9 +8,9 @@ import type { OldSky } from '../../makers/flora/sites/places';
 import { keptOf } from '../../makers/ground/kept';
 import works from '../../makers/made/works/views.json';
 import { substance } from '../../makers/stuffs/substances';
-import { materialRow } from '../../core/matter/types';
-import type { Vector3 } from '../../core/matter/types';
-import type { Mist } from '../../core/matter/mist';
+import { materialRow } from '../../core/physics/matter/types';
+import type { Vector3 } from '../../core/physics/matter/types';
+import type { Mist } from '../../core/physics/matter/mist';
 
 type PerMetre = number;
 type UnitInterval = number;

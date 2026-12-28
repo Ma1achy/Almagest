@@ -1,4 +1,4 @@
-import { cameraFocalPx, TOO_SHORT, type CameraState } from '../../../core/camera/state';
+import { cameraFocalPx, TOO_SHORT, type CameraState } from '../camera/flight/state';
 import { filmDevice, viewExtentMm, type FilmId, type Presentation } from '../../../makers/galaxy/spectrum/film-device';
 
 export function viewCamera(camera: CameraState, obs: { filmDevice?: FilmId | 'telescope'; filmCrop?: number; filmPresentation?: Presentation; shaderDebugMode?: number }): CameraState {

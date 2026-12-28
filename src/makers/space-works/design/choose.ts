@@ -1,4 +1,4 @@
-import { byName, draw } from '../../../core/chain';
+import { byName, draw } from '../../../core/random/chain';
 import { failed, succeeded, type Result } from '../../../core/result';
 import { blend } from '../../records/design/blend';
 import { designs } from '../../records/design/designs';

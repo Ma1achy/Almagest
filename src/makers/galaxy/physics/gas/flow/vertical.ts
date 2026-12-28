@@ -1,6 +1,6 @@
 import { params as p } from '../../data/params';
 import type { GalaxyPotential } from '../../potential';
-import { G } from '../../../../../core/math/dynamics-units';
+import { G } from '../../../../../core/physics/dynamics/dynamics-units';
 import type { GasProfiles } from '../profiles';
 
 export const dispersionHI = (u: number) =>

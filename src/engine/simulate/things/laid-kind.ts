@@ -1,12 +1,12 @@
 import { each } from '../../../core/math/components';
 import { worldKind, type Kind, type PlaceContext, type Cell, type SettingsSpec, type SettingsOf } from '../../run/things/kind';
 import type { Item, PieceGroup } from '../../../makers/records/things';
-import type { Quat } from '../../../core/matter/types';
+import type { Quat } from '../../../core/physics/matter/types';
 import { type Moment, phase, rate } from '../../../universe/time/clock';
-import { mat3ToQuat } from '../../../core/camera/state';
+import { mat3ToQuat } from '../../../core/physics/frames/rotation';
 import type { Faces } from '../../run/things/solid';
-import type { Lamp } from '../../../core/light/lamp';
-import type { Mist } from '../../../core/matter/mist';
+import type { Lamp } from '../../../core/physics/light/lamp';
+import type { Mist } from '../../../core/physics/matter/mist';
 import { OLD_MAT } from '../../../makers/craft/laid/dress/pass';
 import { MOST_MATS, coarser, gather, pack, placeOn, spanOf } from '../../../makers/craft/laid/mesh';
 import type { LaidCopy, LaidMaker, LaidMesh, Rows, Vector3 } from '../../../makers/craft/laid/scene';

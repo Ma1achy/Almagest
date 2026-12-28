@@ -1,4 +1,4 @@
-import * as det from '../det';
+import * as det from '../../core/math/det';
 import { broken, failed, succeeded, type Result } from '../../core/result';
 export type Moment = bigint;
 

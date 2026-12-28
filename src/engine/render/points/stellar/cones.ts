@@ -1,12 +1,13 @@
-import { cameraFocalPx, cameraFrame, cameraRotationMatrix, type CameraState } from '../../../../core/camera/state';
-import { MIN_VOLUME_SIGMA, SCENE_RD } from '../../../../core/math/dynamics-units';
+import { cameraFocalPx, cameraFrame, cameraRotationMatrix, type CameraState } from '../../camera/flight/state';
+import { MIN_VOLUME_SIGMA, SCENE_RD } from '../../../../core/physics/dynamics/dynamics-units';
 import { stellarBudget } from '../../../../makers/galaxy/physics/galaxy-model';
 import { f16BitsToF32 } from '../../../../makers/galaxy/presets/procedural/index';
 import { metaArchetype, metaFlags, VolumeKind, SplatArchetype, withArchetype, Word, RADIATIVE_SPLAT_3D_FLOATS as stride } from '../../../../makers/galaxy/types';
 import { fieldLF, stellarBins } from '../../../../makers/galaxy/scene/stellar/luminosity';
 import { galaxyScale } from '../../../../makers/galaxy/scene/units';
 import { hash } from '../../../../makers/galaxy/scene/stellar/tree';
-import { smooth, projectedFraction, FIELD_CAP } from '../../../../makers/galaxy/scene/stellar/projection';
+import { smooth, FIELD_CAP } from '../../../../makers/galaxy/scene/stellar/projection';
+import { projectedFraction } from '../../camera/flight/stellar';
 import { type StellarPackets } from './footprint.gpu';
 
 export const REUSE_MARGIN = 0.15;

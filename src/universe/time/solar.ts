@@ -1,4 +1,4 @@
-import * as det from '../det';
+import * as det from '../../core/math/det';
 import { atomicMassU, fromMetalsPerH, inventory, type Atom } from '../elements';
 
 /** Asplund, Amarsi & Grevesse 2021 (A&A 653, A141) photosphere, 12 + log(X/H), H to Zn. */

@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { ask, choose, make } from '../../../../../src/engine/render/level/choice';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import { emptyReading, makeTestEye } from './sample';
-import { universeFrame } from '../../../../../src/core/camera/frames';
+import { universeFrame } from '../../../../../src/core/physics/frames/frames';
 import type { World } from '../../../../../src/engine/render/level/world';
 
 it.each([false, true])('keeps the parent when a child repeats it, using slots %s', slots => {

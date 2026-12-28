@@ -1,4 +1,4 @@
-import { noteFault } from '../core/spawn';
+import { noteFault } from '../core/workers/spawn';
 import { galaxyScene, tiered } from '../session/galaxy/scene';
 import { generateProceduralSplats } from '../makers/galaxy/presets/procedural/index';
 import { isComposed } from '../makers/galaxy/scene/galaxy-spec';

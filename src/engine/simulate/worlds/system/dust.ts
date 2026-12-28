@@ -1,4 +1,4 @@
-import type { Vector3 } from '../../../../core/light/sunlight';
+import type { Vector3 } from '../../../../core/physics/light/sunlight';
 
 export interface SystemDust {
   star: string;

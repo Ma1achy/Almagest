@@ -1,4 +1,4 @@
-import type { Vector3 } from '../light/sunlight';
+import { len, unit, type Vector3 } from './vec';
 
 export const CELLS = 64, STORE = CELLS + 4;
 export const axisOf = (face: number) => face >> 1;
@@ -9,8 +9,8 @@ export function onFace(face: number, u: number, v: number): Vector3 {
   return d;
 }
 export function direction(face: number, u: number, v: number): Vector3 {
-  const d = onFace(face, u, v), l = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
-  return [d[0] / l, d[1] / l, d[2] / l];
+  const d = onFace(face, u, v);
+  return unit(d, len(d));
 }
 export function faceOf(d: Vector3): { face: number; u: number; v: number } {
   const m = d.map(Math.abs), a = m[0]! >= m[1]! && m[0]! >= m[2]! ? 0 : m[1]! >= m[2]! ? 1 : 2;

@@ -1,4 +1,4 @@
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { cometNow } from '../../../makers/small-bodies/comet-now';
 import { patches, sampleEquirect } from '../../../makers/small-bodies/comet';
 import { longOver, reach } from '../../../makers/small-bodies/form';

@@ -1,4 +1,4 @@
-import { noteFault } from '../../../core/spawn';
+import { noteFault } from '../../../core/workers/spawn';
 import { attempt, broken } from '../../../core/result';
 import type { Made } from '../../../makers/records/things';
 import { jobKey, type JobSource } from '../jobs/queue';

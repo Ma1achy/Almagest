@@ -1,6 +1,6 @@
 import { attemptAsync, failed, succeeded, type Result } from '../../../core/result';
-import { fetchBytes, unreadable, type FileFault } from '../../../core/held-file';
-// source: planet-discs-3/light.py (jet), tools/birth/pack-jet.py
+import { fetchBytes, unreadable, type FileFault } from '../../../core/loading/held-file';
+// source: planet-discs-3/light.py (jet), tools/studies/birth/pack-jet.py
 export interface JetPiece {
     cells: [number, number, number];   dx: number; half: Uint16Array<ArrayBuffer>;
     lightOf(lum: number, unit: number): number;

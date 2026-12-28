@@ -1,5 +1,5 @@
 import { attempt } from '../../core/result';
-import { heard } from '../../core/spawn';
+import { heard } from '../../core/workers/spawn';
 import type { BareRequest } from '../../engine/render/frame/choice';
 import type { FlatScene, FlatSpace } from '../../engine/render/debug-picture/scene';
 import type { HostLevel, OpenWorld, WorldAsk, WorldHost } from '../../engine/render/level/open-world';

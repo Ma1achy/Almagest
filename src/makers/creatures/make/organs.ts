@@ -1,5 +1,5 @@
-import { draw } from '../../../core/chain';
-import { pow } from '../../../universe/det';
+import { draw } from '../../../core/random/chain';
+import { pow } from '../../../core/math/det';
 import { eyes as anatomyEyes, limbs as growAnatomyLimbs } from '../../fauna/plans/anatomy';
 import type { BaseBodyDesign } from '../growth/bases';
 import type { EvaluatedIndividual } from '../growth/individual';

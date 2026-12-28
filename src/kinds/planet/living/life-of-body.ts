@@ -1,5 +1,5 @@
 import { broken, failed, succeeded, type Result } from '../../../core/result';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import type { Common } from '../../../universe/common';
 import { conditionsDoor, UPPER_M, worldLife, type LifeChange, type LifeWorld, type WaterHere, type WorldLife } from '../../../makers/life';
 import { buildWorldProfile, placeMatter } from '../../../makers/land/minerals';

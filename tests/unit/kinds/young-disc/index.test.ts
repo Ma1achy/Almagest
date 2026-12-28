@@ -4,7 +4,7 @@ import { coarseNumbers, finishOf, flyOf, mapOf, readFlow, rowOf, sceneNumbers, S
 import { optics, planetLight, sizes, starSpec } from '../../../../src/kinds/young-disc/optics';
 import { bodies, birthOf, type BirthKind, type Cells, type Flow } from '../../../../src/makers/worlds/young-disc';
 
-/** Discs in which planets form, held against the old program (tools/birth/reference.py on cloud/planet-discs-3). */
+/** Discs in which planets form, held against the old program (tools/studies/birth/reference.py on cloud/planet-discs-3). */
 interface Ref { cells: number[]; values: number[]; filled: number; sum: number[]; star: number[]; planets: number[][]; at?: number[]; gas?: number[]; sand?: number[]; jshape: number[]; jat: number[]; j: number[] }
 const ref = JSON.parse(readFileSync(new URL('./reference.json', import.meta.url), 'utf8')) as { shape: Cells['shape']; octaves: number; um: number[]; packets: number; optics: Record<string, number[]>; sand: number[]; planet: number[]; planet2: number[]; kinds: Record<BirthKind, Ref> };
 const flow = (n?: string): Flow | null => { if (!n) return null; const b = readFileSync(new URL(`../../../../src/kinds/young-disc/flow/${n}.flow`, import.meta.url)); return readFlow(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer); };

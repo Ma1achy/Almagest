@@ -1,6 +1,6 @@
 // source: cloud/ocean-2
-import { madeRecord } from '../../core/maker-request';
-import { wasmCore } from '../../core/wasm';
+import { madeRecord } from '../../core/loading/maker-request';
+import { wasmCore } from '../../core/loading/wasm';
 
 export interface Core {
   memory: WebAssembly.Memory;

@@ -1,7 +1,7 @@
 import { starElements } from './star-systems/elements';
 import { atomsPerH } from '../universe/elements';
 import { solarPerH } from '../universe/time/solar';
-import { draw } from '../core/chain';
+import { draw } from '../core/random/chain';
 import type { StarAt } from '../names/place/where';
 import { crowdAt } from '../makers/galaxy/scene/crowd';
 import type { GalaxyStructureContext } from '../makers/galaxy/subsystems/galaxy-field';

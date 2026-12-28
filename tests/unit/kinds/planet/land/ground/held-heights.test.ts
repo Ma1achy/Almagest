@@ -5,7 +5,7 @@ import { drawnHeight, heldHeight, heldWhole, holdPage } from '../../../../../../
 import { onOld } from '../../../../../../src/makers/worlds/site-place';
 import { makePage } from '../../../../../../src/kinds/planet/land/page/index';
 import { world } from '../../../../../../src/makers/worlds/land/ground/relief';
-import type { Vector3 } from '../../../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../../../src/core/physics/light/sunlight';
 
 it('are the ground itself, finer as pages come', () => {
   const made = { geology: 'anvil', cells: 64 } as const, R = 2.1e6, land = { seed: 33, gravity: 2.6, oldestGyr: 4.3, made }, w = world(land, R), H = heldHeight(land, R), l = Math.hypot(.8, .5, .33), d: Vector3 = [.8 / l, .5 / l, .33 / l];

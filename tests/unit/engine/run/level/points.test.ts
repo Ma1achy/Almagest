@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { cameraFocalPx, defaultCamera, type CameraState } from '../../../../../src/core/camera/state';
-import { convertVector } from '../../../../../src/core/camera/frames';
+import { cameraFocalPx, defaultCamera, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
+import { convertVector } from '../../../../../src/core/physics/frames/frames';
 import { systemFrames, twoSuns } from '../../../../../src/engine/simulate/worlds/scene';
 import { asPoint } from '../../../../../src/engine/run/level/choose';
-import { FramesNow, seen, type Seen } from '../../../../../src/engine/run/things/items';
+import { FramesNow } from '../../../../../src/engine/render/camera/flight/frames-now';
+import { seen, type Seen } from '../../../../../src/engine/run/things/items';
 import type { AnyKind, Cell } from '../../../../../src/engine/run/things/kind';
 import type { Item } from '../../../../../src/makers/records/things';
-import { standing } from '../../../../../src/core/camera/stand';
+import { standing } from '../../../../../src/core/physics/frames/stand';
 import { Things } from '../../../../../src/engine/run/things/index';
 import { greyBall, template } from '../../../../../src/kinds/template/index';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';

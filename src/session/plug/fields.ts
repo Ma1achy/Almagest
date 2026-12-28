@@ -1,5 +1,5 @@
 import { attemptAsync } from '../../core/result';
-import { noteFault } from '../../core/spawn';
+import { noteFault } from '../../core/workers/spawn';
 import { scales, type Field } from '../../search/field';
 import { plugs } from './cards';
 import type { Plug } from './contract';

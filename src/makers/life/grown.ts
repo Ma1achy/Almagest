@@ -1,4 +1,4 @@
-import { draw } from '../../core/chain';
+import { draw } from '../../core/random/chain';
 import { LAWS } from '../alien/life-core/genome';
 import { DRIVES } from '../alien/life-core/sea';
 import { leafFor } from '../land/patterns/biomes';

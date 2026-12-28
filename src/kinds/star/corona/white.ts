@@ -1,8 +1,8 @@
 // source: cloud/stars-look-3 others.h, scenes.py, threads.py
-import { draw } from '../../../core/chain';
+import { draw } from '../../../core/random/chain';
 import type { JobSource } from '../../../engine/run/jobs/queue';
 import { steps, window, words, type Moment } from '../../../universe/time/clock';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { dice, POINTS, wave } from './threads/lines';
 import type { BodyFrame } from '../../../engine/simulate/worlds/frame';
 import { LAYER_TEXELS } from '../../../engine/render/worlds/layers';

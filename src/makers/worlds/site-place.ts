@@ -1,8 +1,8 @@
-import type { Vector3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/physics/light/sunlight';
 import type { HangingRock } from '../../makers/land/hanging';
 import { EAST, NORTH, PLACE } from '../../makers/land/landforms/scene';
 import { smooth } from '../../makers/land/noise';
-import { standing } from '../../core/camera/stand';
+import { standing } from '../../core/physics/frames/stand';
 
 export interface SiteWorld {
   site: string;

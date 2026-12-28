@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { projectPoint3DToScreen } from '../../../../src/core/camera/state';
-import { cameraIn } from '../../../../src/core/camera/view-axes';
+import { projectPoint3DToScreen } from '../../../../src/engine/render/camera/flight/state';
+import { cameraIn } from '../../../../src/engine/render/camera/flight/view-axes';
 import { systemOfFrame, SystemRecords } from '../../../../src/engine/run/worlds/records';
 import { systemFrame } from '../../../../src/session/star-systems/scene';
 import { systemMap } from '../../../../src/session/map/system';

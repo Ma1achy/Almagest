@@ -7,7 +7,7 @@ import { redDeer, living, someDeer } from '../../../../src/kinds/red-deer/world'
 import { skin, tufts } from '../../../../src/makers/fauna/mesh';
 import { build, laidBuilding, cottage } from '../../../../src/kinds/laid-building/world';
 import { madeBytes } from '../../../../src/engine/run/jobs/queue';
-import { pictures, switchSize } from '../../../../tools/kinds/mesh-pictures';
+import { pictures, switchSize } from '../../../../tools/measure/kinds/mesh-pictures';
 import type { AnyKind } from '../../../../src/engine/run/things/kind';
 import type { Made } from '../../../../src/makers/records/things';
 import { onSite } from '../../../../src/engine/run/things/scene';

@@ -1,4 +1,4 @@
-import { universeFrame } from '../../../../../src/core/camera/frames';
+import { universeFrame } from '../../../../../src/core/physics/frames/frames';
 import { WebTree } from '../../../../../src/engine/render/web/tree';
 import { OpenGalaxies } from '../../../../../src/session/galaxy/galaxies';
 import { OpenUniverse } from '../../../../../src/session/world';

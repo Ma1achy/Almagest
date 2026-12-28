@@ -1,7 +1,8 @@
 import type { Result } from '../../../core/result';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import type { Moment } from '../../../universe/time/clock';
-import { G, STEFAN, SUN_M } from '../../../universe/systems/record';
+import { gravityM3KgS2 as G } from '../../../core/physics/orbits/period';
+import { STEFAN, SUN_M } from '../../../universe/systems/record';
 import type { InsideProfile } from '../../inside/records';
 import { buildFieldModel } from '../dynamo';
 import { rotateZ } from '../harmonics';

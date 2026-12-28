@@ -7,7 +7,7 @@ import { LIVE, type LivingSheet } from '../../../../makers/worlds/living/ground/
 import { Ground, growthOf } from '../../../../makers/flora/sites/grown';
 import { CROWNS_M } from '../../../../makers/flora/sites/places';
 import { COLOUR_M, strewnPaint } from '../../../../makers/worlds/made/strewn';
-import type { Vector3 } from '../../../../core/light/sunlight';
+import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { madePage } from '../../../../makers/worlds/made/page';
 import { DIRECTIONS, HALF, bounds, packShares, type Page } from '../../../../makers/worlds/land/pack';
 

@@ -1,21 +1,21 @@
 import type { UnitInterval } from '../../../core/units';
 import { broken } from '../../../core/result';
 import type { Item, Made, MadeParts } from '../../../makers/records/things';
-import type { Lamp } from '../../../core/light/lamp';
-import type { Mist } from '../../../core/matter/mist';
-import type { Fume } from '../../../core/matter/fume';
+import type { Lamp } from '../../../core/physics/light/lamp';
+import type { Mist } from '../../../core/physics/matter/mist';
+import type { Fume } from '../../../core/physics/matter/fume';
 import type { Land } from '../../../makers/worlds/land/ground/relief';
-import type { FrameKind } from '../../../core/camera/frames';
+import type { FrameKind } from '../../../core/physics/frames/frames';
 import type { WorldSites } from '../worlds/sites';
-import type { Bands } from '../../../core/light/bands';
+import type { Bands } from '../../../core/physics/light/bands';
 import type { Moment } from '../../../universe/time/clock';
 import type { ChangeOf, FieldId, Fields, OwnerOf } from '../fields/index';
 import type { Job } from '../jobs/queue';
 import type { Growing } from './skeleton';
 import type { Joints } from './joints';
-import type { MaterialRow } from '../../../core/matter/types';
+import type { MaterialRow } from '../../../core/physics/matter/types';
 import type { Solid } from './solid';
-import type { BlockValues, RowSpec } from '../../../core/row-spec';
+import type { BlockValues, RowSpec } from './row-spec';
 import { type Build } from '../jobs/build.gpu';
 
 export interface Cell { frame: string; level: number; at: readonly [number, number, number];   layer?: number }

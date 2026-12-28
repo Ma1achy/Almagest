@@ -1,6 +1,6 @@
 import { simulateFrames } from '../engine/render/gpu/frames';
 import { expect, it, vi } from 'vitest';
-import { workerFaults } from '../../../src/core/spawn';
+import { workerFaults } from '../../../src/core/workers/spawn';
 import { untilLoaded } from '../../../src/session/until-loaded';
 
 it('tells of what did not load and loads it again, later each time', async () => {

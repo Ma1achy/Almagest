@@ -10,7 +10,7 @@ struct Row {
 @group(0) @binding(3) var gas: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(4) var aux: texture_storage_2d<rgba32float, write>;
 
-// rows of GAS_PROFILE: written by tools/rows/write.mjs, do not edit
+// rows of GAS_PROFILE: written by tools/build/rows/write.mjs, do not edit
 const TURN = 6.28318530718;
 fn wrap(x: f32) -> f32 { return x - TURN * round(x / TURN); }
 fn gaussian(x: f32) -> f32 { return exp(-.5 * x * x); }

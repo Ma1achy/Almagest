@@ -1,5 +1,5 @@
 import nlr from '../../data/gas/agn-nlr.json';
-import { caseBPerPhoton, lineFilterWeight } from './lines';
+import { caseBPerPhoton, lineFilterWeight } from '../../../../../core/physics/light/gas/recombination';
 
 // AGN narrow-line region spectrum from physical state: Groves, Dopita &
 // Sutherland (2004) dusty, radiation-pressure-dominated photoionisation

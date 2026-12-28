@@ -1,4 +1,4 @@
-// source: tools/objects/elements/march.cpp
+// source: tools/studies/objects/elements/march.cpp
 import data from './map.json';
 import type { ChannelSpec, StudyBuild, Vector3 } from '../types';
 

@@ -1,4 +1,4 @@
-import { NU_MAX, NU_MIN, type Basis } from '../../../../core/light/spectrum-domain';
+import { NU_MAX, NU_MIN, type Basis } from '../../../../core/physics/light/spectrum-domain';
 import { MILKY_WAY } from '../../../galaxy/catalogue/milky-way';
 import { findScenario } from '../../../galaxy/presets/index';
 import { broken } from '../../../../core/result';

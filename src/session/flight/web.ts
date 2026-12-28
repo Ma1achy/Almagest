@@ -1,6 +1,6 @@
-import { noteFault } from '../../core/spawn';
+import { noteFault } from '../../core/workers/spawn';
 import { failed, succeeded, type Result } from '../../core/result';
-import { add, dot, len, scale, sub, unit, type Vector3 } from '../../journey/orbits/vec';
+import { add, dot, len, scale, sub, unit, type Vector3 } from '../../core/math/vec';
 import { addressRow, keyOf, mpcOf, NOW, placeOf, type Sky } from '../../universe/catalogue/index';
 import { r200 } from '../../universe/census/cosmos';
 import { spacing, TIDE } from '../../universe/address/field';

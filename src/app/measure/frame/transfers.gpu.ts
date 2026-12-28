@@ -1,5 +1,5 @@
 import { attempt, succeeded } from '../../../core/result';
-import { profileMs } from '../../../core/profile';
+import { profileMs } from '../../../core/tape/profile';
 import { textureBytes } from '../../../engine/render/gpu/memory/size';
 
 type Operation = 'made buffer' | 'made texture' | 'sent buffer' | 'sent texture' | 'built pipeline';

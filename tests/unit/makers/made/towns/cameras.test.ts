@@ -1,6 +1,6 @@
 import { valueOf } from '../../../names/value';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { Vector3 } from '../../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 import { ALIENS, alienSoon, oldView, type AlienId } from '../../../../../src/makers/alien/places/index';
 import { deepAt } from '../../../../../src/makers/ground/makers';
 import '../../../../../src/makers/alien/ossar/code';
@@ -11,7 +11,7 @@ import { workNamed, workStage } from '../../../../../src/session/worlds/works-st
 import { finestLevel } from '../../../../../src/core/math/cube';
 import { groundHeight, world } from '../../../../../src/makers/worlds/land/ground/relief';
 import { livingSphere, systemFrames, type BodyScene } from '../../../../../src/engine/simulate/worlds/scene';
-import { convertVector } from '../../../../../src/core/camera/frames';
+import { convertVector } from '../../../../../src/core/physics/frames/frames';
 
 const ALL = !!process.env.OLD_CAMERAS, page = <T>(f: () => T): T => { vi.stubGlobal('Worker', class {}); try { return f(); } finally { vi.unstubAllGlobals(); } };
 afterEach(() => { vi.unstubAllGlobals(); });

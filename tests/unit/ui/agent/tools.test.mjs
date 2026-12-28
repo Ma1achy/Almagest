@@ -1,13 +1,13 @@
 import { existsSync, unlinkSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { parse } from '../../../../src/ui/verbs.mjs';
-import { readPng } from '../../../../tools/drawn/files';
-import { filmPath, softwareCommands } from '../../../../tools/look/batch.mjs';
-import { changes, compare, mapPicture, strip } from '../../../../tools/look/compare.mjs';
-import { permitted } from '../../../../tools/look/guard.mjs';
-import { byMaker, functionsOf, heapCollections, intervals, profileTimes } from '../../../../tools/look/profile.mjs';
-import { watchPipelines } from '../../../../tools/look/record.mjs';
-import { describe, dispatchInput, runShader } from '../../../../tools/look/shader.mjs';
+import { readPng } from '../../../../tools/studies/drawn/files';
+import { filmPath, softwareCommands } from '../../../../tools/cli/batch.mjs';
+import { changes, compare, mapPicture, strip } from '../../../../tools/cli/inspect/compare.mjs';
+import { permitted } from '../../../../tools/cli/session/guard.mjs';
+import { byMaker, functionsOf, heapCollections, intervals, profileTimes } from '../../../../tools/cli/profile/index.mjs';
+import { watchPipelines } from '../../../../tools/cli/inspect/record.mjs';
+import { describe, dispatchInput, runShader } from '../../../../tools/cli/inspect/shader.mjs';
 
 const shader = `
 struct Row { point: vec3f, id: u32 }

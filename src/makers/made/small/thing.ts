@@ -1,4 +1,4 @@
-import { childFrame, type Frame, type Vec3 } from '../../../core/camera/frames';
+import { childFrame, type Frame, type Vec3 } from '../../../core/physics/frames/frames';
 import { LADDERS, type Bed, type ThingId } from './ladder';
 
 type V3 = readonly [number, number, number];

@@ -1,5 +1,5 @@
 import { StellarUpload } from './upload.gpu';
-import { cameraViewKey, type CameraState } from '../../../../core/camera/state';
+import { cameraViewKey, type CameraState } from '../../camera/flight/state';
 import { type GeneratedSplatBuffers } from '../../../../makers/galaxy/presets/procedural/index';
 import { Word, RADIATIVE_SPLAT_3D_FLOATS as stride } from '../../../../makers/galaxy/types';
 import { fieldLF, stellarSample } from '../../../../makers/galaxy/scene/stellar/luminosity';

@@ -9,7 +9,7 @@ import { laplaceTilt, reflects, SATURN, streamLife, TILT_ROWS, TILTED, tiltRows,
 import { neptune, rock, saturn, uranus, wide, young, type Rings } from '../../../../src/kinds/ring/systems';
 import { common, COMMON, look, LOOK, ready, rung, rungOf } from '../../../../src/kinds/ring/table';
 import { atOnce } from '../../../../src/makers/galaxy/slices';
-import type { Vector3 } from '../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../src/core/physics/light/sunlight';
 import XYZ from '../../../giants/xyz.json';
 
 interface Old { r0: number; dr: number; n: number; sum: number[]; i: number[]; tau: number[]; dust: number[]; w: number[][]; wake: number[] | null }

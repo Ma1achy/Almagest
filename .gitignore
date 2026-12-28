@@ -37,7 +37,7 @@ __pycache__/
 
 # Build output
 dist/
-build/
+/build/
 coverage/
 
 # Archives
@@ -62,5 +62,5 @@ tmp-scratch/
 
 # Rust makers' own build folder
 src/photometric/lens/metric/core/target/
-tools/proof/*.tsv
-tools/proof/*.svg
+tools/measure/proof/*.tsv
+tools/measure/proof/*.svg

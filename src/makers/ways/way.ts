@@ -1,10 +1,13 @@
 import { broken } from '../../core/result';
 import { phase, rate, type Moment, type Rate } from '../../universe/time/clock';
-import { along, anomaly, orbitAxes } from '../../universe/systems/orbits/orbit';
-import { kepler3, massOf, type Orbit, type StarSystem } from '../../universe/systems/record';
+import { add, cross, dot, unit } from '../../core/math/vec';
+import { stateAtTurn } from '../../core/physics/orbits/ellipse';
+import { orbitAxes } from '../../universe/systems/orbits/orbit';
+import { kepler3 } from '../../core/physics/orbits/period';
+import { massOf, type Orbit, type StarSystem } from '../../universe/systems/record';
 import type { LandWay, OrbitWay, Place, Way } from '../../makers/records/things';
-import type { Vector3 } from '../../core/matter/types';
-import { inFrame, turnBy } from '../../core/camera/stand';
+import type { Vector3 } from '../../core/physics/matter/types';
+import { inFrame, turnBy } from '../../core/physics/frames/stand';
 
 type UnitShare = number;
 type Metres3 = Vector3;
@@ -31,17 +34,6 @@ export function orbitWay(
   };
 }
 
-const add = (a: Vector3, b: Vector3, k = 1): Vector3 => [a[0] + k * b[0], a[1] + k * b[1], a[2] + k * b[2]];
-const dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const unit = (v: Vector3): Vector3 => {
-  const l = Math.hypot(...v);
-  return [v[0] / l, v[1] / l, v[2] / l];
-};
-const cross = (a: Vector3, b: Vector3): Vector3 => [
-  a[1] * b[2] - a[2] * b[1],
-  a[2] * b[0] - a[0] * b[2],
-  a[0] * b[1] - a[1] * b[0],
-];
 const rates = new WeakMap<Way, Rate>();
 
 export function roundOf(w: Way, t: Moment): UnitShare {
@@ -161,15 +153,9 @@ export function placeAt(p: Place, t: Moment, metres: number): { offset: Vector3;
       own: [lies([c, s, 0]), lies([-s, c, 0]), lies([0, 0, 1])],
     };
   }
-  const x = anomaly(roundOf(w, t), w.e);
-  const at = along({ a: w.a, e: w.e, inc: 0, node: 0, peri: 0, phase: 0 }, x, [[...w.near], [...w.on]]) as Vector3;
+  const { r: at, v: go } = stateAtTurn(w, roundOf(w, t), w.periodS, [w.near, w.on]);
   const offset = add(p.offset, at, 1 / metres);
   if (w.keeps === 'stars') return { offset, own: each(lies) };
-  const go = add(
-    [w.near[0] * -Math.sin(x), w.near[1] * -Math.sin(x), w.near[2] * -Math.sin(x)],
-    w.on,
-    Math.sqrt(1 - w.e * w.e) * Math.cos(x)
-  );
   const [fixed, free] = w.keeps === 'world' ? [unit(at), go] : [unit(go), at];
   const beside = unit(add(free, fixed, -dot(free, fixed)));
   const y = cross(beside, fixed);

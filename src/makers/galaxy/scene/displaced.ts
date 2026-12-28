@@ -1,7 +1,7 @@
 // source: Cartwheel collisional ring, polar disc and ram-pressure stripping models. Canonical disc scale length 0.55.
 import type { ProceduralGalaxyParams } from '../types';
 import type { VtPlace } from './placement';
-import { SCENE_RD } from '../../../core/math/dynamics-units';
+import { SCENE_RD } from '../../../core/physics/dynamics/dynamics-units';
 import { randF32 } from '../../../core/random/rng';
 import { STREAM_PHOTO_VARIATION } from '../../../universe/stream/names';
 import type { DeformationMap, MapSample, Vec3 } from './deformation';

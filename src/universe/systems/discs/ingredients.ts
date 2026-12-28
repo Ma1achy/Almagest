@@ -1,4 +1,4 @@
-import { pow, whole } from '../../det';
+import { pow, whole } from '../../../core/math/det';
 export { retain } from '../air/retain';
 import { solid } from '../bodies';
 import { type BirthDisc } from '../orbits/birth-disc';

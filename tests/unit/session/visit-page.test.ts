@@ -1,10 +1,10 @@
 import { valueOf } from '../names/value';
 import { afterEach, expect, it, vi } from 'vitest';
-import { defaultCamera } from '../../../src/core/camera/state';
+import { defaultCamera } from '../../../src/engine/render/camera/flight/state';
 import { simulated } from './device';
 import { FlatHost, FlatScene } from '../../../src/engine/render/debug-picture/pass.gpu';
 import { runFrameLoop } from '../../../src/session/flight/frame-loop';
-import { GLYPHS } from '../../../src/core/drawing/dots';
+import { GLYPHS } from '../../../src/engine/render/drawing/dots';
 import { flightFrames } from '../../../src/universe/time/scene-frames';
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { abundanceMatch, concentration, Halo, spin, stellarMass } from '../../../../src/makers/galaxy/physics/halo';
 import { GalaxyPotential, swingTanPitch } from '../../../../src/makers/galaxy/physics/potential';
-import { G, H0, KPC_METRES, MYR_PER_KPC_PER_KMS } from '../../../../src/core/math/dynamics-units';
+import { G, H0, KPC_METRES, MYR_PER_KPC_PER_KMS } from '../../../../src/core/physics/dynamics/dynamics-units';
 import { btfr, flatSpeed, milkyWay, sequence } from '../../engine/render/volume/g1-sample';
 
 const mw = new GalaxyPotential(milkyWay);

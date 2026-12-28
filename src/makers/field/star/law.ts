@@ -1,5 +1,5 @@
 // source: cloud/stars-look-3 stars-look/look.py `Look` and solar.h `Bfield`: a dipole inside a source surface, and poles; star-hydrogen.wgsl and star-sun.wgsl hold its twin on the chip
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 
 export interface StarField { m: Vector3; rss: number; poles: readonly { at: Vector3; q: number }[] }
 

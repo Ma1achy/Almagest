@@ -1,7 +1,7 @@
 import { type Space, type Body, type Touch, SKIN, TOO_LONG } from './space';
 import type { MetresPerSecond2, KgPerM3, Metres, SignedUnit, Radians, MetresPerSecond, UnitInterval } from '../../../core/units';
 import { type Vector3, unit, flat, len, along, add, sub, mul, dot, cross, outOf, into, clamp } from './geometry/vec';
-import { exp, cos, sin } from '../../../universe/det';
+import { exp, cos, sin } from '../../../core/math/det';
 import { look, wishWay, turnWith, near } from './steering';
 import type { Matter } from './ground';
 

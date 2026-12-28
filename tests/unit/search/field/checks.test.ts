@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { CELLS, direction, nodeAt } from '../../../../src/core/math/cube';
-import type { Vec3 } from '../../../../src/core/camera/frames';
+import type { Vec3 } from '../../../../src/core/physics/frames/frames';
 import { causeLevel } from '../../../../src/makers/worlds/living/ground/causes';
 import type { Field, FieldValue } from '../../../../src/search/field';
 import { fields, readField } from '../../../../src/search/fields';

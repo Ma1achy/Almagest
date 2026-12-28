@@ -7,7 +7,7 @@ export const BASE: Numbers = { sig_s: 4e-4, sig_m: 3.5e-3, rs: 50, gam: 1.0, rd:
 // source: planet-discs-2/light.py (Scene.__init__)
 export const BASE_2: Numbers = { sig_s: 1.5e-3, sig_m: 4e-3, rs: 50, gam: 1.0, rd: 130, rin: 0.1, h100: 9.5, flare: 0.18, rmap: 50, contrast: 1, turb: 0.32, corr: 0.28, wind: 5e-4, cavw: 0.9, cavp: 0.62, edgew: 0.35, seed: 1, time: 0, hm_ratio: 0.7, tau_in: 3e-3, hin: 0.10, inner_rag: 0.35, env_rag: 0.8, halo: 0.006, gapmin: 0.03, tail: 3.3, fallr: 250 };
 export type FlowName = 'trio' | 'cavity' | 'heavy' | 'fed' | 'giants' | 'companion' | 'vortex';
-// source: tools/birth/pack-flows.py
+// source: tools/studies/birth/pack-flows.py
 export interface Flow { nr: number; nf: number; nt: number; nq: number; edge: number; cavity: boolean; planets: [number, number, number][]; rc: Float64Array; s: Float32Array; d: Float32Array; t: Float32Array }
 export interface Birth { kind: BirthKind; params: Numbers; flow?: FlowName; blur?: number; streams: readonly (readonly (readonly number[])[])[]; planets: boolean; other?: { lum: number; teff: number };
   lum: number; teff: number; rim: number; r0: number; rmax: number; wind: number;   jet?: { lum: number; unit: number };

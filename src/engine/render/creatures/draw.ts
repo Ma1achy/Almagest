@@ -1,4 +1,4 @@
-import type { Frame } from '../../../core/camera/frames';
+import type { Frame } from '../../../core/physics/frames/frames';
 import { FlatScene, Shape as MarkShape } from '../debug-picture/scene';
 import { gap as solidGap, type Shape as EngineContactShape } from '../../simulate/solid/geometry/shapes';
 import type {

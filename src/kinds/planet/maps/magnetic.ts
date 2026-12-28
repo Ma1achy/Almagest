@@ -1,4 +1,4 @@
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import {
   auroralOvalOf,
   buildFieldModel,
@@ -8,7 +8,8 @@ import {
 } from '../../../makers/field/face';
 import { rotateZ } from '../../../makers/field/harmonics';
 import { solveInside, type InsideBodyInput } from '../../../makers/inside/face';
-import { AU, EARTH_KG, G, SUN_KG } from '../../../universe/systems/record';
+import { AU, EARTH_KG, SUN_KG } from '../../../universe/systems/record';
+import { gravityM3KgS2 as G } from '../../../core/physics/orbits/period';
 import type { Known, Spot, WorldMap } from './record';
 
 function eastNorthMagneticAt(vectorT: Vector3, dir: Vector3, scaleFactor: number): readonly [number, number] {

@@ -1,4 +1,4 @@
-import type { Vector3 } from '../../../../core/light/sunlight';
+import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { smoothAt } from '../../../../makers/worlds/living/crust';
 import { GLOBE_SIDE, broad, large, readAt, shape, type Globe } from '../../../../makers/worlds/living/globe';
 import type { Planet } from '../../../../makers/worlds/living/record';

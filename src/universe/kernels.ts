@@ -1,7 +1,7 @@
 import { broken } from '../core/result';
-// Hands memory to the WebAssembly loops of kernels.wasm.gen.ts (source: tools/objects/universe/kernels.as.ts).
+// Hands memory to the WebAssembly loops of kernels.wasm.gen.ts (source: tools/studies/objects/universe/kernels.as.ts).
 import bytes from './kernels.wasm.gen';
-import { log, turn, whole } from './det';
+import { log, turn, whole } from '../core/math/det';
 
 interface Exports {
   memory: WebAssembly.Memory;

@@ -1,6 +1,6 @@
 import type { Result } from '../../../../core/result';
-import { freeFreeOpacity, plasmaFrequency, plasmaPropagation } from '../../../galaxy/physics/spectrum/freefree';
-import { H21, gaussianProfile, h21OpacityPerColumn } from '../../../galaxy/physics/spectrum/lines';
+import { freeFreeOpacity, plasmaFrequency, plasmaPropagation } from '../../../../core/physics/light/gas/freefree';
+import { H21, gaussianProfile, h21OpacityPerColumn } from '../../../../core/physics/light/gas/lines';
 import { gasCrossSection, type GasState } from '../../../galaxy/physics/spectrum/opacity';
 import { integrateBandMean, type SpectralBand } from '../../bands';
 import type { LightFault } from '../../faults';
@@ -47,7 +47,7 @@ export function gasTakes(
       spread: 0,
       opticalDepth: prop.cutoffPerCm * thickCm,
       basis: 'theory',
-      source: 'makers/galaxy/physics/spectrum/freefree.ts plasmaPropagation',
+      source: 'core/physics/light/gas/freefree.ts plasmaPropagation',
       reason: `Evanescent total reflection below plasma frequency (${plasmaFrequency(nE).toExponential(2)} Hz)`,
     });
   }

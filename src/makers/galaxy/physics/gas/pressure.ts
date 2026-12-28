@@ -1,6 +1,6 @@
 import { params as p } from '../data/params';
 import type { GalaxyPotential } from '../potential';
-import { G, KPC_METRES } from '../../../../core/math/dynamics-units';
+import { G, KPC_METRES } from '../../../../core/physics/dynamics/dynamics-units';
 import type { GasProfiles } from './profiles';
 
 // source: IAU nominal Msun and exact SI k_B (P/k K cm^-3)

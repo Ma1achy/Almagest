@@ -1,5 +1,5 @@
-import type { Vec3 } from '../../core/camera/frames';
-import type { Quat, Vector3 } from '../../core/matter/types';
+import type { Vec3 } from '../../core/physics/frames/frames';
+import type { Quat, Vector3 } from '../../core/physics/matter/types';
 
 interface Round {
   periodS: number;

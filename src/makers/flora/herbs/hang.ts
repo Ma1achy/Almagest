@@ -1,5 +1,5 @@
 // source: cloud/alien-lands acf744467 hang.ts, rope.ts
-import { leafColour } from '../../../core/light/pigment';
+import { leafColour } from '../../../core/physics/light/pigment';
 import { type Vector3, Mesh, Rand, TAU, along, basis, mad, mix, noise, sat, scale, sub, tube, unit } from '../kit';
 import { type LeafSpec, leaf } from '../leaf';
 import { HOLM_TREES } from '../trees/invent';

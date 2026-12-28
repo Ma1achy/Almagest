@@ -1,5 +1,5 @@
 import type { Result } from '../../../core/result';
-import { evOfNu, umOfNu } from '../../../core/light/spectrum-domain';
+import { evOfNu, umOfNu } from '../../../core/physics/light/spectrum-domain';
 import type { Moment } from '../../../universe/time/clock';
 import { kleinNishina } from '../../galaxy/physics/spectrum/opacity';
 import {

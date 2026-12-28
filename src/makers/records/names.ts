@@ -1,4 +1,4 @@
-import { byName, childOf } from '../../core/chain';
+import { byName, childOf } from '../../core/random/chain';
 import type { Recipe, RecordKind } from './form';
 
 const inOrder = <T>(x: Readonly<Record<string, T>>): [string, T][] => Object.entries(x).sort(([a], [b]) => a < b ? -1 : 1);

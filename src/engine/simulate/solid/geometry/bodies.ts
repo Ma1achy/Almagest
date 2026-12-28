@@ -1,7 +1,7 @@
 import type { Faces, Rows } from '../../../run/things/solid';
 import type { Made } from '../../../../makers/records/things';
-import type { Quat } from '../../../../core/matter/types';
-import { turnBy } from '../../../../core/camera/stand';
+import type { Quat } from '../../../../core/physics/matter/types';
+import { turnBy } from '../../../../core/physics/frames/stand';
 import type { Turn, Vector3 } from './vec';
 
 export interface Bodies extends Faces { box: Float64Array; begin: Uint32Array; first: Uint32Array; list: Uint32Array }

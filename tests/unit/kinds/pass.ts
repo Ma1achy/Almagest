@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Bands } from '../../../src/core/light/bands';
+import type { Bands } from '../../../src/core/physics/light/bands';
 import { matterAt } from '../../../src/engine/render/matter/compose';
 import { KINDS, type KindOfMatter } from '../../../src/engine/simulate/matter/kinds';
 import * as L from '../../../src/engine/simulate/matter/laws';
@@ -7,7 +7,7 @@ import { matterSkin } from '../../../src/engine/render/matter/light';
 import { readMaterial } from '../engine/render/matter/read';
 import { packMaterial } from '../../../src/engine/render/matter/row';
 import { SUBSTANCES } from '../../../src/makers/stuffs/substances';
-import { NONE, type Cause, type MaterialRow, type Vector3 } from '../../../src/core/matter/types';
+import { NONE, type Cause, type MaterialRow, type Vector3 } from '../../../src/core/physics/matter/types';
 
 let state = 11;
 export const random = () => (state = (state * 48271) % 2147483647) / 2147483647;

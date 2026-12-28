@@ -1,6 +1,6 @@
 import { rainShareAt } from './rain-share';
 import { sunElevationRad, summerAt } from '../sun';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import type { Moment } from '../../../universe/time/clock';
 import { giantColumnWeatherAt } from '../giant-column';
 import {

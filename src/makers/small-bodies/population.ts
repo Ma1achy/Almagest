@@ -1,10 +1,8 @@
-import { byName, childOf, draw, bellDraw } from '../../core/chain';
+import { byName, childOf, draw, bellDraw } from '../../core/random/chain';
 import { failed, succeeded, type Result } from '../../core/result';
 import type { Moment } from '../../universe/time/clock';
-import {
-  AU, kepler3, luminosity, shortestDay, starsUnder, worldSeed,
-  type Belt, type Body, type Orbit, type StarSystem, type Vector3,
-} from '../../universe/systems/record';
+import { AU, luminosity, shortestDay, starsUnder, worldSeed, type Belt, type Body, type Orbit, type StarSystem, type Vector3 } from '../../universe/systems/record';
+import { kepler3 } from '../../core/physics/orbits/period';
 import { balance } from '../../universe/systems/bodies';
 import { formOf, type Form, type SmallBody } from './form';
 import { roundHost, type Moving } from './moving';

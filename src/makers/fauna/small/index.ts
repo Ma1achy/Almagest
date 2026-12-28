@@ -1,7 +1,7 @@
 // source: cloud/small-animals (core/)
 import type { LaidCopy, LaidMaker, LaidMaterial, LaidMesh, LaidScene, Vector3 } from '../../craft/laid/scene';
-import { madeRecord } from '../../../core/maker-request';
-import { wasmCore } from '../../../core/wasm';
+import { madeRecord } from '../../../core/loading/maker-request';
+import { wasmCore } from '../../../core/loading/wasm';
 import { OLD_NAME, type SmallPicture } from './pictures';
 
 interface Core { memory: WebAssembly.Memory; room(n: number): number; at(): number; made(n: number): number }

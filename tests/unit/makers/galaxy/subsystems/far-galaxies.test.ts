@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { viewKey } from '../../../../../src/app/views/key';
-import { defaultCamera } from '../../../../../src/core/camera/state';
-import { childFrame, universeFrame } from '../../../../../src/core/camera/frames';
+import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
+import { childFrame, universeFrame } from '../../../../../src/core/physics/frames/frames';
 import { inGalaxy, NEAR_M } from '../../../../../src/engine/render/debug-picture/view';
 import { lightBits } from '../../../../../src/engine/run/level/growth';
 import code from '../../../../../src/engine/render/debug-picture/pass.wgsl?raw';

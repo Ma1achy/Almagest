@@ -1,7 +1,7 @@
 import { searchWork, stepsPerFrame } from './work';
 import { scheduler } from 'node:timers/promises';
 import { assert, expect, it } from 'vitest';
-import { cameraFocalPx, defaultCamera } from '../../../src/core/camera/state';
+import { cameraFocalPx, defaultCamera } from '../../../src/engine/render/camera/flight/state';
 import { PRESETS } from '../../../src/makers/galaxy/presets/galaxies';
 import type { ProceduralGalaxyParams } from '../../../src/makers/galaxy/types';
 import { ensureParamDefaults, makeDefaultObs } from '../../../src/engine/render/camera/defaults';

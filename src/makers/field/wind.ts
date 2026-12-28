@@ -1,5 +1,5 @@
-import { childOf, draw } from '../../core/chain';
-import type { Vector3 } from '../../core/light/sunlight';
+import { childOf, draw } from '../../core/random/chain';
+import type { Vector3 } from '../../core/physics/light/sunlight';
 import { phase, rate, steps, window, words, type Moment } from '../../universe/time/clock';
 import { AU } from '../../universe/systems/record';
 import type { FieldModel, StellarWindSample, WorldBubble } from './records';

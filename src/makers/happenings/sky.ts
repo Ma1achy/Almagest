@@ -1,6 +1,6 @@
-import type { Vector3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/physics/light/sunlight';
 import { rate, seconds, window, type Moment } from '../../universe/time/clock';
-import { sin } from '../../universe/det';
+import { sin } from '../../core/math/det';
 import { places, turnOf } from '../../universe/systems/orbits/orbit';
 import { periodOf, stars, type Body, type StarSystem } from '../../universe/systems/record';
 import { MOST_TOLD, overlaps, type Happening, type HappeningLaw, type Span, type Told } from './record';

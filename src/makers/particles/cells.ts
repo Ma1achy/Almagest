@@ -1,4 +1,4 @@
-import { byName, inSpace } from '../../core/chain';
+import { byName, inSpace } from '../../core/random/chain';
 import type { Moment } from '../../universe/time/clock';
 import { meanParticleMassKg } from './settled';
 import type {

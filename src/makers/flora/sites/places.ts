@@ -1,5 +1,5 @@
 import { treeDistanceM } from '../places/place';
-import { leafColour, season } from '../../../core/light/pigment';
+import { leafColour, season } from '../../../core/physics/light/pigment';
 import { type Vector3, mix, noise, sat, scale, smooth } from '../kit';
 import { TREES } from '../trees/all';
 import { closeWood } from './wood/close';

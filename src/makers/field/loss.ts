@@ -1,7 +1,8 @@
-import type { Vector3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/physics/light/sunlight';
 import { YEAR_S } from '../../universe/time/clock';
 import { escapedShare } from '../../universe/systems/air/escape';
-import { EARTH_KG, EARTH_M, G } from '../../universe/systems/record';
+import { EARTH_KG, EARTH_M } from '../../universe/systems/record';
+import { gravityM3KgS2 as G } from '../../core/physics/orbits/period';
 import type { InsideBodyInput } from '../inside/records';
 import { rotateZ } from './harmonics';
 import type {

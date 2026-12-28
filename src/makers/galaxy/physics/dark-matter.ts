@@ -1,5 +1,5 @@
 // source: docs/objects/lensing-system.md §3.1, ellipsoidal density (w/π)(s² + m²)⁻² and mass πw/s.
-import { G, H0 } from '../../../core/math/dynamics-units';
+import { G, H0 } from '../../../core/physics/dynamics/dynamics-units';
 import { params } from './data/params';
 
 export interface Term { w: number; s: number }

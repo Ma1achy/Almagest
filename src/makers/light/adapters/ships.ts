@@ -1,8 +1,8 @@
 import type { Result } from '../../../core/result';
-import { H, evOfNu } from '../../../core/light/spectrum-domain';
+import { H, evOfNu } from '../../../core/physics/light/spectrum-domain';
 import type { Moment } from '../../../universe/time/clock';
-import { freeFreeEmissivity } from '../../galaxy/physics/spectrum/freefree';
-import { E511 } from '../../galaxy/physics/spectrum/lines';
+import { freeFreeEmissivity } from '../../../core/physics/light/gas/freefree';
+import { E511 } from '../../../core/physics/light/gas/lines';
 import {
   STEFAN_BOLTZMANN_W_M2_K4,
   WATTS_PER_ERG_S,
@@ -143,7 +143,7 @@ export function shipGives(
           halfAngleRad: 0.35,
           bipolar: false,
           basis: 'theory',
-          source: 'makers/galaxy/physics/spectrum/freefree.ts thermal bremsstrahlung',
+          source: 'core/physics/light/gas/freefree.ts thermal bremsstrahlung',
         });
       }
     } else if (drive === 'pion') {
@@ -174,7 +174,7 @@ export function shipGives(
           halfAngleRad: 0.5,
           bipolar: false,
           basis: 'theory',
-          source: 'Kelner et al. 2006 pi0 decay + makers/galaxy/physics/spectrum/lines.ts E511',
+          source: 'Kelner et al. 2006 pi0 decay + core/physics/light/gas/lines.ts E511',
         });
       }
     }

@@ -1,6 +1,6 @@
 // source: cloud/planet-clouds-4
-import { madeRecord } from '../../core/maker-request';
-import { wasmCore } from '../../core/wasm';
+import { madeRecord } from '../../core/loading/maker-request';
+import { wasmCore } from '../../core/loading/wasm';
 import type { Vector3 } from './march/sky';
 
 export const CELLS = 192, DAYS = 26, FINE_WIDE = 2048;

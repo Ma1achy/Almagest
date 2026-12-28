@@ -3,7 +3,7 @@ import { beside, draft, lookOf, reliefAbout, stand, type Ground, type Sun } from
 import { heightsOf, groundHeight, world } from '../../../../../src/makers/worlds/land/ground/relief';
 import { twoSuns } from '../../../../../src/engine/simulate/worlds/scene';
 import { texelM } from '../../../../../src/core/math/cube';
-import type { Vector3 } from '../../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 
 const unit = (v: Vector3): Vector3 => { const l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; }, dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], DEG = 180 / Math.PI;
 const hills = (d: Vector3) => { const x = Math.atan2(d[1], d[0]) * 3.39e6, y = Math.asin(d[2]) * 3.39e6; return 420 * Math.exp(-(((x - 2600) / 500) ** 2)) + 700 * Math.exp(-((x + 2500) ** 2 + (y - 2200) ** 2) / 6e5) + 45 * Math.sin(x / 310) * Math.sin(y / 270) + 260 * Math.exp(-(((x - 9000) / 2600) ** 2 + ((y + 5000) / 4000) ** 2)); };

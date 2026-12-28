@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { circle } from '../../../../src/journey/orbits/conic';
-import { along, type Piece } from '../../../../src/journey/record';
-import { System } from '../../../../src/journey/system';
-import { add, cross, dot, len, scale, sub, type Vector3 } from '../../../../src/journey/orbits/vec';
+import { circle } from '../../../../src/core/physics/orbits/conic';
+import { along, type Piece } from '../../../../src/journey/ship/record';
+import { System } from '../../../../src/journey/worlds/system';
+import { add, cross, dot, len, scale, sub, type Vector3 } from '../../../../src/core/math/vec';
 import { airPass, meet, meetPush, meetSoonest, sailShape, sailTime, spiral, spiralCost, spiralTurns, type Hook, type Repel, type Sail } from '../../../../src/journey/ways/moves';
 
 const EARTH = 3.986004418e14, SUN = 1.32712440018e20, AU = 1.495978707e11, DAY = 86400, sys = new System([]);

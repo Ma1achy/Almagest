@@ -2,8 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
-import { fileList } from './tools/page/file-list';
-import { workersOnce } from './tools/page/workers-once';
+import { fileList } from './tools/build/page/file-list';
+import { workersOnce } from './tools/build/page/workers-once';
 
 function buildSource(): { commit: string | null; dirty: boolean | null } {
   const git = (...args: string[]) => execFileSync('git', args, {

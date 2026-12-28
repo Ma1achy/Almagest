@@ -1,9 +1,9 @@
 import { CELLS, direction, nodeAt, texelM } from '../../../../core/math/cube';
-import { tape } from '../../../../core/tape';
+import { tape } from '../../../../core/tape/tape';
 import { add, clamp, dot, fbm, len, lost, mix, noise, ridges, sat, scale, shown, smooth, unit } from '../../../../makers/land/noise';
 import type { Sheet } from '../../land/ground/relief';
 import { bentPlaceM, lakeEdgeM, lakeSeed, riverDepthM, riverHalfWidthM } from '../../../../makers/waters/sea/inland';
-import type { Vector3 } from '../../../../core/light/sunlight';
+import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { daylight, CLIMATE_SIDE, LAKE, GLOBE_SIDE, REACH, VALLEY_M, lakeReachM, BIN_SIDE, broad, cellOf, globe, lapse, large, readAt, shape, type Globe } from '../globe';
 import { smoothAt, ventsNear, volcano } from '../crust';
 import type { Planet } from '../record';

@@ -8,7 +8,7 @@ import { SplatBufferWriter } from '../../../../../src/makers/galaxy/subsystems/w
 import { packHalf2x16AsU32 } from '../../../../../src/makers/galaxy/types';
 import {
   buildCanonicalObDonorCatalogue,
-} from '../../../../../tools/ob-donor-catalogue';
+} from '../../../../../tools/build/tables/ob-donor-catalogue';
 
 const digest = (values: ArrayBufferView) => createHash('sha256')
   .update(new Uint8Array(values.buffer, values.byteOffset, values.byteLength))

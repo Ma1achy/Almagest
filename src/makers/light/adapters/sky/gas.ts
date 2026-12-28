@@ -1,9 +1,9 @@
 import type { Result } from '../../../../core/result';
-import { H, evOfNu, planck } from '../../../../core/light/spectrum-domain';
+import { H, evOfNu, planck } from '../../../../core/physics/light/spectrum-domain';
 import type { Moment } from '../../../../universe/time/clock';
 import { bremsEmissivity, gevOfNu, pionEmissivity } from '../../../galaxy/physics/spectrum/cosmic-rays';
-import { freeFreeEmissivity, freeFreeOpacity, plasmaFrequency } from '../../../galaxy/physics/spectrum/freefree';
-import { H21, X_CO, coFrequency, coOpacityPerColumn, gaussianProfile, h21OpacityPerColumn } from '../../../galaxy/physics/spectrum/lines';
+import { freeFreeEmissivity, freeFreeOpacity, plasmaFrequency } from '../../../../core/physics/light/gas/freefree';
+import { H21, X_CO, coFrequency, coOpacityPerColumn, gaussianProfile, h21OpacityPerColumn } from '../../../../core/physics/light/gas/lines';
 import { hotGasContinuum, lineDeficit } from '../../../galaxy/physics/spectrum/sources';
 import { SI_RADIANCE_PER_CGS, WATTS_PER_ERG_S, integrateBandWatts, type SpectralBand, type SpectralLine } from '../../bands';
 import type { LightFault } from '../../faults';
@@ -50,7 +50,7 @@ export function gasGives(
         watts: hiBand.watts,
         temperatureK: r.temperatureK,
         basis: 'theory',
-        source: 'makers/galaxy/physics/spectrum/lines.ts H21 + h21OpacityPerColumn',
+        source: 'core/physics/light/gas/lines.ts H21 + h21OpacityPerColumn',
       });
     }
   }
@@ -90,7 +90,7 @@ export function gasGives(
         watts: coBand.watts,
         temperatureK: tEx,
         basis: 'measured',
-        source: 'makers/galaxy/physics/spectrum/lines.ts coFrequency + coOpacityPerColumn',
+        source: 'core/physics/light/gas/lines.ts coFrequency + coOpacityPerColumn',
       });
     }
   }
@@ -113,7 +113,7 @@ export function gasGives(
         watts: ff.watts,
         temperatureK: tClamped,
         basis: 'theory',
-        source: 'makers/galaxy/physics/spectrum/freefree.ts van Hoof et al. 2014',
+        source: 'core/physics/light/gas/freefree.ts van Hoof et al. 2014',
       });
     }
     // source: Case B recombination & forbidden metal lines scaled to emission measure, Storey & Hummer 1995.

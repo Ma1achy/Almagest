@@ -2,7 +2,7 @@ import { keepWork } from '../engine/run/jobs/index';
 import { workStore } from './work-store';
 import { recovery } from './recovery';
 import { bareControls } from './views/controls';
-import { heard, noteFault } from '../core/spawn';
+import { heard, noteFault } from '../core/workers/spawn';
 import { viewByName } from '../engine/render/views/debug/views';
 import { selectedView } from '../engine/render/views/view-choice';
 import { limiting } from '../engine/render/views/limits';

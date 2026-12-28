@@ -9,11 +9,11 @@ import { Ground, growthOf } from '../../../makers/flora/sites/grown';
 import type { Fields } from '../fields/index';
 import { worldFor } from '../fields/near';
 import type { Cell, PlaceContext } from './kind';
-import type { Quat } from '../../../core/matter/types';
-import type { Vector3 } from '../../../core/matter/types';
+import type { Quat } from '../../../core/physics/matter/types';
+import type { Vector3 } from '../../../core/physics/matter/types';
 import { grows, onOld, onPlace, siteOf, type Lie } from '../../../makers/worlds/site-place';
 import { cellMiddle, inCell } from './place';
-import { inFrame, standing } from '../../../core/camera/stand';
+import { inFrame, standing } from '../../../core/physics/frames/stand';
 
 const dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
 type Body = NonNullable<PlaceContext['body']>;

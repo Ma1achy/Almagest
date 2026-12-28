@@ -1,6 +1,6 @@
 // source: cloud/compact-look-4 donor.h, spots.h, feed2.py, feed2.cpp
 import { Chance } from '../../../universe/systems/chance';
-import { gradient, innerPoint, potential, type Vector3 } from '../../../universe/systems/orbits/roche';
+import { gradient, innerPoint, potential, type Vector3 } from '../../../core/physics/orbits/roche';
 import { starNoise } from '../noise';
 import { spotSet, type Draw } from '../../../makers/field/star/sun-groups';
 

@@ -3,7 +3,7 @@ import sed from '../../../../../src/generated/default_sed_v2.json';
 import { BAND_LUT_HEADER_VEC4S as H, BAND_LUT_N_AGE as A } from '../../../../../src/makers/galaxy/spectrum/band-table';
 import { compileBandLut } from '../../../../../src/makers/galaxy/spectrum/spectra';
 import { observationAt } from '../../../../../src/makers/galaxy/spectrum/photometry';
-import { bandGrainOptics } from '../../../../../src/makers/galaxy/physics/dust/grain';
+import { bandGrainOptics } from '../../../../../src/core/physics/light/dust/grain';
 import { makeDefaultObs } from '../../../../../src/engine/render/camera/defaults';
 
 const um = sed.scrubber.wavelength_um;

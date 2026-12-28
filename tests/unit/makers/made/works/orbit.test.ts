@@ -8,7 +8,7 @@ import { outward } from '../../../../../src/session/star-systems/scene';
 import { twoSuns } from '../../../../../src/engine/simulate/worlds/scene';
 import { steps } from '../../../../../src/universe/time/clock';
 import { makeSystem } from '../../../../../src/universe/systems/make';
-import { onRound } from '../../../../../tools/kinds/site';
+import { onRound } from '../../../../../tools/measure/kinds/site';
 
 const s = makeSystem({ seed: 11, mass: 1, age: 4.5, metals: 0 }), world = s.bodies.find(b => b.kind !== 'star' && b.kind !== 'moon')!, dot = (a: readonly number[], b: readonly number[]) => a.reduce((x, v, i) => x + v * b[i]!, 0);
 describe('a craft on its orbit', () => {

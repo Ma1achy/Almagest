@@ -1,5 +1,5 @@
 import { broken } from '../../core/result';
-import { log } from '../../universe/det';
+import { log } from '../../core/math/det';
 import { SECOND, YEAR_S, moment, type Moment } from '../../universe/time/clock';
 
 export { YEAR_S, type Moment };

@@ -1,10 +1,10 @@
-import { G } from '../../../core/math/dynamics-units';
+import { G } from '../../../core/physics/dynamics/dynamics-units';
 import { failed, succeeded, type Result } from '../../../core/result';
 import { smoothstep01 } from '../../../core/math/smooth';
 import { YEAR_S, seconds, type Moment } from '../../../universe/time/clock';
 import { type Atom } from '../../../universe/elements';
 import { ELEMENTS, composition } from '../physics/abundances';
-import { qPAH, rVFromDensity } from '../physics/dust/composition';
+import { qPAH, rVFromDensity } from '../../../core/physics/light/dust/composition';
 import { coldFraction, coldNormalisation } from '../physics/gas/structure/mixture';
 import { nebularTemperature } from '../physics/gas/light/nebula';
 import { unevenAt } from '../physics/gas/flow/uneven';

@@ -1,24 +1,24 @@
 // source: makers/galaxy/physics/nebular/crafted/index.ts (craftDensity)
-// rows of CRF_BLOCK: written by tools/rows/write.mjs, do not edit
+// rows of CRF_BLOCK: written by tools/build/rows/write.mjs, do not edit
 const CRF_BLOCK_ROWS: u32 = 505u;
 const CRF_BLOCK_HEAD: u32 = 0u;  // pieces, bodies
 const CRF_BLOCK_PIECES: u32 = 1u;  // 72 rows
 const CRF_BLOCK_CAPS: u32 = 73u;  // 288 rows
 const CRF_BLOCK_BODIES: u32 = 361u;  // 144 rows
 // end of the rows of CRF_BLOCK
-// rows of CRF_PIECE: written by tools/rows/write.mjs, do not edit
+// rows of CRF_PIECE: written by tools/build/rows/write.mjs, do not edit
 const CRF_PIECE_ROWS: u32 = 3u;
 const CRF_PIECE_BALL: u32 = 0u;  // x, y, z, reach
 const CRF_PIECE_PLACE: u32 = 1u;  // x, y, z, period
 const CRF_PIECE_FORM: u32 = 2u;  // fold, rough, first, count
 // end of the rows of CRF_PIECE
-// rows of CRF_CAP: written by tools/rows/write.mjs, do not edit
+// rows of CRF_CAP: written by tools/build/rows/write.mjs, do not edit
 const CRF_CAP_ROWS: u32 = 3u;
 const CRF_CAP_A: u32 = 0u;  // x, y, z, radius
 const CRF_CAP_B: u32 = 1u;  // x, y, z, radius
 const CRF_CAP_GAS: u32 = 2u;  // a, b
 // end of the rows of CRF_CAP
-// rows of CRF_BODY: written by tools/rows/write.mjs, do not edit
+// rows of CRF_BODY: written by tools/build/rows/write.mjs, do not edit
 const CRF_BODY_ROWS: u32 = 3u;
 const CRF_BODY_PLACE: u32 = 0u;  // x, y, z, size
 const CRF_BODY_AXIS: u32 = 1u;  // x, y, z, kind

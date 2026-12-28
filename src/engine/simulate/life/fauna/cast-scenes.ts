@@ -4,7 +4,7 @@ import { after, sizeTurn, type Animal, type Part } from './kind';
 import { BRED, BRED_VIEWS } from '../../../../makers/fauna/cast/bred';
 import { CAST_PLACES as AGES } from '../../../../makers/flora/forest/elsewhere';
 import { CAUSED, CausedPlace } from '../../../../makers/flora/sites/caused';
-import type { Quat } from '../../../../core/matter/types';
+import type { Quat } from '../../../../core/physics/matter/types';
 import type { Vector3 } from '../../../../makers/fauna/plans/kit';
 import type { Being } from '../../../../makers/fauna/plans/words';
 import { bodiesOf, bredKey, linesOf } from '../../../../makers/fauna/cast/index';

@@ -1,4 +1,4 @@
-import * as det from '../det';
+import * as det from '../../core/math/det';
 import type { Vec3 } from '../interface';
 import { SUN } from '../time/light';
 import type { Seen } from '../sky/index';

@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { NONE, type Matter } from '../../../../../src/core/matter/types';
+import { NONE, type Matter } from '../../../../../src/core/physics/matter/types';
 import source from '../../../../../src/engine/render/matter/base.wgsl?raw';
 import { runReference } from '../../../makers/made/core/native';
 

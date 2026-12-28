@@ -1,5 +1,5 @@
 import { succeeded, failed, type Result } from '../../core/result';
-import * as det from '../det';
+import * as det from '../../core/math/det';
 import { ageAt, haloDensity, redshiftAt } from './cosmos';
 import { child, uniform, type Name } from './chance';
 import { arrivals, galaxy, growthSpeed, haloPath, type Galaxy, type Path } from './galaxy';

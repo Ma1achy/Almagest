@@ -1,4 +1,4 @@
-import { noteFault } from '../../core/spawn';
+import { noteFault } from '../../core/workers/spawn';
 import { attempt, attemptAsync, failed, succeeded, type Result } from '../../core/result';
 const TABLE = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ n >>> 1 : n >>> 1; return n >>> 0; });
 export function crcPng(b: Uint8Array): number { let c = 0xffffffff; for (const v of b) c = TABLE[(c ^ v) & 255]! ^ c >>> 8; return (c ^ 0xffffffff) >>> 0; }

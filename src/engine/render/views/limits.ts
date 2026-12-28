@@ -1,7 +1,8 @@
-import type { CameraState, FlightFrames } from '../../../core/camera/state';
-import { cameraPlace } from '../../../core/camera/state';
-import { convert, PC_PER_KM, universeFrame, type FramePosition, type Vec3 } from '../../../core/camera/frames';
-import { viewAxes } from '../../../core/camera/view-axes';
+import type { CameraState } from '../camera/flight/state';
+import type { FlightFrames } from '../../../core/physics/frames/flight';
+import { cameraPlace } from '../camera/flight/state';
+import { convert, PC_PER_KM, universeFrame, type FramePosition, type Vec3 } from '../../../core/physics/frames/frames';
+import { viewAxes } from '../camera/flight/view-axes';
 
 export interface Slab { readonly thickM: number; readonly aheadM: number; readonly tiltDeg: number; readonly turnDeg: number; at?: FramePosition }
 export interface LimitsAsked { fromM?: number; toM?: number; slab?: Slab; fade?: boolean }

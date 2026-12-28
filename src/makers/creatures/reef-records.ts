@@ -1,5 +1,5 @@
-import { draw } from '../../core/chain';
-import { cos, exp, log, pow, sin } from '../../universe/det';
+import { draw } from '../../core/random/chain';
+import { cos, exp, log, pow, sin } from '../../core/math/det';
 import type { Vec3 } from './growth/types';
 
 export type ReefGrowthForm =

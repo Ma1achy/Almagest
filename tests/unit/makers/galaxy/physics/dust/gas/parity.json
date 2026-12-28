@@ -1,5 +1,5 @@
 {
- "source": "tools/ism-distill/parity.py",
+ "source": "tools/measure/ism/parity.py",
  "cases": [
   {
    "case": {

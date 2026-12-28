@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import kind from '../../../../src/engine/render/shaders/kind.wgsl?raw';
 import * as ball from '../../../../src/engine/simulate/surface/ball.twin';
-import { TWINS, translate, write } from '../../../../tools/twin.mjs';
+import { TWINS, translate, write } from '../../../../tools/build/twin.mjs';
 
 const root = join(import.meta.dirname, '../../../..');
 

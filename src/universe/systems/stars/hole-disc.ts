@@ -1,4 +1,4 @@
-import * as det from '../../det';
+import * as det from '../../../core/math/det';
 import { DISCS, gravityRadius, type DiscState } from './hole';
 import { SUN_KG } from '../record';
 export { SHADOW_RG } from './hole';

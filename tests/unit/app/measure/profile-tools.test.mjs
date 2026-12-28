@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
-import { bareTwin } from '../../../../tools/look/bare-twin.mjs';
-import { byFunction, byPlace, differences, threadsOfTrace } from '../../../../tools/look/by-function.mjs';
-import { settings } from '../../../../tools/look/driver.mjs';
-import { hotFiles, hotOf } from '../../../../tools/look/hot-files.mjs';
-import { twinSampler } from '../../../../tools/look/profile-bare.mjs';
-import { bundle } from '../../../../tools/look/twin.mjs';
+import { bareTwin } from '../../../../tools/cli/twin/page.mjs';
+import { byFunction, byPlace, differences, threadsOfTrace } from '../../../../tools/cli/profile/by-function.mjs';
+import { settings } from '../../../../tools/cli/session/driver.mjs';
+import { hotFiles, hotOf } from '../../../../tools/cli/profile/hot-files.mjs';
+import { twinSampler } from '../../../../tools/cli/profile/cpu.mjs';
+import { bundle } from '../../../../tools/cli/twin/bundle.mjs';
 
 const call = (functionName, url = 'a') => ({ functionName, url, lineNumber: 0, columnNumber: 0 });
 const locate = ({ url }) => ({ file: url, line: 1 });

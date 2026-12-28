@@ -1,7 +1,7 @@
-import { noteFault } from '../../core/spawn';
+import { noteFault } from '../../core/workers/spawn';
 import { restoreTiles } from './restore';
 import { broken, failed, succeeded, type Result } from '../../core/result';
-import { acos, asin, cbrt, cos as cosine, exp, hypot, log, log10, pow10, two, whole } from '../det';
+import { acos, asin, cbrt, cos as cosine, exp, hypot, log, log10, pow10, two, whole } from '../../core/math/det';
 import { blank, pickRows, slice } from './entries';
 export { pickRows } from './entries';
 import { addressRow, cellIndex, type CellFault, checkTile, compareAddress, keyOf } from '../rows';

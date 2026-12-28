@@ -1,4 +1,4 @@
-import { workerFaults } from '../../../../../src/core/spawn';
+import { workerFaults } from '../../../../../src/core/workers/spawn';
 import { expect, it, vi } from 'vitest';
 import { Shelf, type Note, type Room } from '../../../../../src/engine/run/memory/shelf';
 import { Jobs, type Crew } from '../../../../../src/engine/run/jobs/queue';

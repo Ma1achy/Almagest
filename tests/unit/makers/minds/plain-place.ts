@@ -1,6 +1,6 @@
 import type { Moment } from '../../../../src/universe/time/clock';
 import { SECOND } from '../../../../src/universe/time/clock';
-import { cos, sin } from '../../../../src/universe/det';
+import { cos, sin } from '../../../../src/core/math/det';
 import { MindRegion, type MindRegionOptions, type PlaceFaces, type PlaceHappening, type PlaceWays } from '../../../../src/makers/minds';
 import { lengthVec3, mixVec3, subVec3, unitFlatVec3 } from '../../../../src/makers/minds/math';
 

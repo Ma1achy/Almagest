@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import type { Fault, Result } from '../../../../../src/core/result';
-import { universeFrame } from '../../../../../src/core/camera/frames';
+import { universeFrame } from '../../../../../src/core/physics/frames/frames';
 import { viewByName } from '../../../../../src/engine/render/views/debug/views';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import { JOINT_WORDS } from '../../../../../src/engine/run/things/joints';

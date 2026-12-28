@@ -1,7 +1,7 @@
-import { cameraEye, type CameraState } from '../../core/camera/state';
-import type { Frame, Vec3 } from '../../core/camera/frames';
+import { cameraEye, type CameraState } from '../../engine/render/camera/flight/state';
+import type { Frame, Vec3 } from '../../core/physics/frames/frames';
 import { smoothstep01 } from '../../core/math/smooth';
-import { cameraIn } from '../../core/camera/view-axes';
+import { cameraIn } from '../../engine/render/camera/flight/view-axes';
 import type { BareRequest } from '../../engine/render/frame/choice';
 import { systemReachM } from '../../engine/simulate/worlds/system/reach';
 import { faded } from '../../engine/render/debug-picture/cells';

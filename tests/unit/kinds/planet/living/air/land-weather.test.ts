@@ -4,7 +4,7 @@ import { globeOf } from '../../../../../../src/makers/worlds/living/ground/relie
 import { WORLDS } from '../../../../../../src/makers/worlds/living/record';
 import { broad, large } from '../../../../../../src/makers/worlds/living/globe';
 import { add, cross, scale, unit } from '../../../../../../src/makers/land/noise';
-import type { Vector3 } from '../../../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../../../src/core/physics/light/sunlight';
 
 const P = WORLDS.wet, mean = (x: number[]) => x.reduce((a, b) => a + b, 0) / x.length;
 it('more rain and cloud on slopes that face the wind than behind them', () => {

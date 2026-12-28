@@ -1,5 +1,6 @@
+import { stellarView } from '../../../../../../src/engine/render/camera/flight/stellar';
 import { expect, it } from 'vitest';
-import type { CameraState } from '../../../../../../src/core/camera/state';
+import type { CameraState } from '../../../../../../src/engine/render/camera/flight/state';
 import { f16BitsToF32, generateProceduralSplats, PRESETS } from '../../../../../../src/makers/galaxy/presets/procedural/index';
 import { CameraStarfieldRefiner } from '../../../../../../src/makers/galaxy/subsystems/stars/camera-starfield';
 import { encodeCellKey53, hashCellKey } from '../../../../../../src/universe/web/lattice';
@@ -17,7 +18,7 @@ it('packs independent coarse and binary cells when reusing the point writer', as
   };
   const worker = new CameraStarfieldRefiner(true);
   worker.setWorkerContext('centre', model.structureCtx);
-  const sample = () => worker.generatePrefetchCellsForPoses([camera], new Set(), 1500);
+  const sample = () => worker.generatePrefetchCellsForPoses([stellarView(camera)], new Set(), 1500);
   const first = sample(), cached = sample();
   let binaries = 0;
   for (const level of [2, 8]) {
@@ -63,7 +64,7 @@ it('uploads every changed record when the flux cut moves inside a cell', () => {
     starfield.setModel('partial-copy', model.structureCtx, model.resolvedStarLum1e6LsunR);
   }
 
-  const cell = donor.generatePrefetchCellsForPoses([camera], new Set(), 1500).find(
+  const cell = donor.generatePrefetchCellsForPoses([stellarView(camera)], new Set(), 1500).find(
     entry => entry.buffer.byteLength > 0,
   )!;
   const stride = RADIATIVE_SPLAT_3D_FLOATS;
@@ -77,7 +78,7 @@ it('uploads every changed record when the flux cut moves inside a cell', () => {
 
   const packed = new Float32Array((initialCount + 1) * stride);
   const weights = new Float32Array(initialCount + 1);
-  const capture = (count: number) => refiner.updateDynamicOctree(camera, packed, weights, 0, count);
+  const capture = (count: number) => refiner.updateDynamicOctree(stellarView(camera), packed, weights, 0, count);
   const shadow = new Uint32Array(packed.length);
   const words = new Uint32Array(packed.buffer);
   for (const limit of [initialCount, 1024, 1025, initialCount + 1, initialCount]) {
@@ -129,7 +130,7 @@ it('reuses gas-backed stars across dust edits only with identical luminosity and
     const weights = new Float32Array(capacity);
     const owners = new Int32Array(capacity);
     const {dynamicPrimCount: n, cellHits} = refiner.updateDynamicOctree(
-      camera, dynamic, weights, 0, capacity, false, owners);
+      stellarView(camera), dynamic, weights, 0, capacity, false, owners);
     expect(n).toBeGreaterThan(0);
     return {baseStars, cellHits, records: Buffer.concat([bytes(baseStars, baseStars.length),
       bytes(dynamic, n * RADIATIVE_SPLAT_3D_FLOATS), bytes(weights, n), bytes(owners, n)])};
@@ -167,7 +168,7 @@ it('publishes the same disc cut on a cold jump, a prefetched flight and a revisi
   const packed = new Float32Array(capacity * RADIATIVE_SPLAT_3D_FLOATS);
   const weights = new Float32Array(capacity);
   const take = (refiner: CameraStarfieldRefiner, pose: CameraState) => {
-    const { dynamicPrimCount: n } = refiner.updateDynamicOctree(pose, packed, weights, 0, capacity);
+    const { dynamicPrimCount: n } = refiner.updateDynamicOctree(stellarView(pose), packed, weights, 0, capacity);
     expect(n).toBeGreaterThan(0);
     expect(n).toBeLessThan(capacity);
     return Buffer.concat([Buffer.from(packed.buffer, 0, 4*n*RADIATIVE_SPLAT_3D_FLOATS),
@@ -177,7 +178,7 @@ it('publishes the same disc cut on a cold jump, a prefetched flight and a revisi
   for (const r of [cold, warm]) r.setModel('disc', model.structureCtx, model.resolvedStarLum1e6LsunR);
   const worker = new CameraStarfieldRefiner();
   worker.setWorkerContext('disc', model.structureCtx);
-  const cells = worker.generatePrefetchCellsForPoses([target], new Set(), 200);
+  const cells = worker.generatePrefetchCellsForPoses([stellarView(target)], new Set(), 200);
   expect(warm.ingestPrefetchedCells('disc', cells)).toBeGreaterThan(0);
   const expected = take(cold, target);
   for (const i of [80, 90]) {
@@ -188,7 +189,7 @@ it('publishes the same disc cut on a cold jump, a prefetched flight and a revisi
   for (const limit of [capacity, 2000]) {
     const cut = (x: number) => {
       const pose: CameraState = { ...target, flyPos: [x, 0, .0044] };
-      const { dynamicPrimCount: n } = warm.updateDynamicOctree(pose, packed, weights, 0, limit);
+      const { dynamicPrimCount: n } = warm.updateDynamicOctree(stellarView(pose), packed, weights, 0, limit);
       const values = new Map<string, number>();
       for (let i = 0; i < n; i++) {
         const o = i * RADIATIVE_SPLAT_3D_FLOATS;

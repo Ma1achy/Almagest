@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { createServer } from 'vite';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain JavaScript
-import { KEPT_PORTS, freePort } from '../../../tools/free-port.mjs';
+import { KEPT_PORTS, freePort } from '../../../tools/cli/browser/free-port.mjs';
 
 const root = resolve(__dirname, '../../..');
 

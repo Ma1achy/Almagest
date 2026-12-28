@@ -1,4 +1,4 @@
-import { profileMs } from '../../core/profile';
+import { profileMs } from '../../core/tape/profile';
 import type { Shelf } from '../../engine/run/memory/shelf';
 import { breath } from '../../makers/galaxy/slices';
 import { cut, type Box } from './columns/windows';

@@ -1,5 +1,5 @@
 import type { Result } from '../../../../core/result';
-import { KB, T_CMB } from '../../../../core/light/spectrum-domain';
+import { KB, T_CMB } from '../../../../core/physics/light/spectrum-domain';
 import type { Moment } from '../../../../universe/time/clock';
 import {
   integrateBandWatts,

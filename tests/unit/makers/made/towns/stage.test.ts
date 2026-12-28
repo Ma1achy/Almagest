@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { groundOf } from '../../../../../src/engine/simulate/surface/frame';
 import { Things } from '../../../../../src/engine/run/things/index';
 import { cellsRound } from '../../../../../src/engine/run/things/place';
-import { turnBy, inFrame } from '../../../../../src/core/camera/stand';
+import { turnBy, inFrame } from '../../../../../src/core/physics/frames/stand';
 import { madeThing } from '../../../../../src/kinds/made-thing/world';
 import { PICTURES } from '../../../../../src/makers/made/pictures';
 import { LISTED, VIEWS, madeStage } from '../../../../../src/session/worlds/made-stage';

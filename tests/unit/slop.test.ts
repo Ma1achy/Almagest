@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SLOP_SAYS, slopAgainst, slopCounts, slopPlaces, repeatedPlaces } from '../../tools/slop.mjs';
+import { SLOP_SAYS, slopAgainst, slopCounts, slopPlaces, repeatedPlaces } from '../../tools/checks/slop/index.mjs';
 
 const rules = (text: string) => slopPlaces('src/engine/a.ts', text).map(p => p.rule);
 const block = Array.from({ length: 7 }, (_, i) => `  const partNumber${i} = measure(world, ${i});`).join('\n');

@@ -1,7 +1,7 @@
 import { broken } from '../../core/result';
 // source: cloud/space-stations 1352827d9 (scenes.rs bolted)
 import type { Made } from '../../makers/records/things';
-import type { Vector3 } from '../../core/matter/types';
+import type { Vector3 } from '../../core/physics/matter/types';
 import { cells, plate } from '../../makers/craft/budget';
 import { arm, box, cooler, coolerLong, dish, hull, rail, tank, visitor, wing, wingLong } from '../../makers/craft/parts';
 import { assembled, body, madeAt, type Part, type Piece } from '../../makers/craft/pieces';

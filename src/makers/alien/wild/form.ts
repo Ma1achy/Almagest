@@ -6,7 +6,7 @@ import { matsOf } from '../../craft/laid/mesh';
 import { packOld } from '../../craft/laid/dress/pass';
 import { Mesh, Rand, Scene, TAU, mix, scale, unit } from '../living-ground/kit.ts';
 import { shine } from '../lands/world.ts';
-import { draw } from '../../../core/chain';
+import { draw } from '../../../core/random/chain';
 import { spar } from '../lands/worlds.ts';
 import { grow, materials } from '../life-core/plant.ts';
 import { type LandKey, type Sort, landFrom } from './claim';

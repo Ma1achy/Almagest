@@ -1,5 +1,5 @@
 import type { SoundScene } from '../../engine/sound/room/faces';
-import { heard } from '../../core/spawn';
+import { heard } from '../../core/workers/spawn';
 import { heardNow } from '../../engine/sound/heard-now';
 import { SoundStage } from '../../engine/sound/stage';
 import { UniverseClock, type Moment } from '../../universe/time/clock';

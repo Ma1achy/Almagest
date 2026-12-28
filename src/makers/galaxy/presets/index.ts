@@ -15,7 +15,6 @@ import { realGalaxyScenarios } from '../catalogue/observations';
 import { tierBudgets } from '../subsystems/galaxy-field';
 import type { ProceduralGalaxyParams, QualityTierId } from '../types';
 import type { ObsState } from '../obs';
-import type { CameraState } from '../../../core/camera/state';
 import { lightFor, stellarBudget } from '../physics/galaxy-model';
 import type { Generator } from '../generator';
 import { ACCEPTED_MILKY_WAY } from '../generator/milky-way';
@@ -44,7 +43,7 @@ export interface GalaxyScenarioSpec {
     azDeg: number;
     paDeg: number;
     zoom: number;
-    pose?: Partial<CameraState>;
+    pose?: ReturnType<typeof sunPose>;
   };
   obsPatch?: Partial<ObsState>;
 }

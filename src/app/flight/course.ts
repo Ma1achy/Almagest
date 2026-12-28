@@ -1,5 +1,5 @@
-import { enterFlyFromOrbit } from '../../core/camera/state';
-import { positionAt, convert } from '../../core/camera/frames';
+import { enterFlyFromOrbit } from '../../engine/render/camera/flight/state';
+import { positionAt, convert } from '../../core/physics/frames/frames';
 import type { GalaxyAxes } from '../../engine/render/frame/choice';
 import { galaxyDistance } from '../../session/flight/galaxy-eye';
 import type { BareSession } from '../../session/index';

@@ -1,6 +1,6 @@
 import { each } from '../../../core/math/components';
 import { bend, ease, mixRough, mul, patchesOf, sat, seen, wave3 } from './laws';
-import { NONE, type Cause, type Matter, type MaterialRow, type Vector3 } from '../../../core/matter/types';
+import { NONE, type Cause, type Matter, type MaterialRow, type Vector3 } from '../../../core/physics/matter/types';
 
 export const GROWS = 1;
 

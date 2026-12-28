@@ -1,7 +1,7 @@
-import { log } from '../../universe/det';
+import { log } from '../../core/math/det';
 import { failed, succeeded, type Result } from '../../core/result';
 import { type ParticleFault } from './faults';
-import { draw } from '../../core/chain';
+import { draw } from '../../core/random/chain';
 import { PARTICLE_DESIGNS } from './designs';
 import type { ParticleCauses, ParticleDesign, ParticleParts, ParticlePlaceCauses, RangePair } from './types';
 import { validateParticleDesign } from './validate';

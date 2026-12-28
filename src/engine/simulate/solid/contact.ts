@@ -1,5 +1,5 @@
-import type { Stuff } from '../../../core/matter/types';
-import { positionAt, convert, convertVector, PC_PER_KM, type Frame, type FramePosition } from '../../../core/camera/frames';
+import type { Stuff } from '../../../core/physics/matter/types';
+import { positionAt, convert, convertVector, PC_PER_KM, type Frame, type FramePosition } from '../../../core/physics/frames/frames';
 import { failed, succeeded, type Result } from '../../../core/result';
 import type { Moment } from '../../../universe/time/clock';
 import { NOT_MADE, type Matter } from './ground';

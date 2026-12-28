@@ -1,5 +1,5 @@
 import { broken } from '../../../../../src/core/result';
-import { NONE, type MaterialRow } from '../../../../../src/core/matter/types';
+import { NONE, type MaterialRow } from '../../../../../src/core/physics/matter/types';
 import { MATERIAL_WORDS } from '../../../../../src/engine/render/matter/row';
 import { materialProbe } from './probe';
 

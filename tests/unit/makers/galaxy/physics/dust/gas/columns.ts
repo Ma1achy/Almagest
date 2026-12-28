@@ -10,7 +10,7 @@ import { emitGasFieldDust } from '../../../../../../../src/makers/galaxy/subsyst
 import { SplatBufferWriter } from '../../../../../../../src/makers/galaxy/subsystems/writer';
 import { recombination } from '../../../../../../../src/makers/galaxy/physics/gas/light/ionisation';
 import { attenuationKLambda } from '../../../../../../../src/makers/galaxy/spectrum/spectra';
-import { lineRestUm } from '../../../../../../../src/makers/galaxy/physics/gas/light/lines';
+import { lineRestUm } from '../../../../../../../src/core/physics/light/gas/recombination';
 import { p, draw, change } from './samples';
 
 export function checkColumns() {

@@ -1,4 +1,4 @@
-import type { Vec3 } from '../../core/camera/frames';
+import type { Vec3 } from '../../core/physics/frames/frames';
 import type { Moment } from '../../universe/time/clock';
 import {
   greatCircleDistanceM,
@@ -16,8 +16,8 @@ import {
   stepCubeCell,
   wayCellWidthM,
 } from '../../makers/ways/tiles';
-import type { System } from '../system';
-import { dot, scale, sub, unit } from '../orbits/vec';
+import type { System } from '../worlds/system';
+import { dot, scale, sub, unit } from '../../core/math/vec';
 
 export interface LandingSite {
   worldId: string;

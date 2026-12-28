@@ -22,7 +22,7 @@ struct Sand {
 @group(0) @binding(5) var shown: texture_storage_2d<rgba8unorm, write>;
 @group(0) @binding(6) var<storage, read_write> levels: vec4f;
 
-// rows of GRAIN: written by tools/rows/write.mjs, do not edit
+// rows of GRAIN: written by tools/build/rows/write.mjs, do not edit
 const PLANES = 13;
 // end of the rows of GRAIN
 var<private> held: i32 = -1;

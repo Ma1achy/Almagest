@@ -2,7 +2,7 @@ import type { DiscWarp } from '../disc/warp';
 import { isAccepted } from '../../generator';
 import { pcg4d } from '../../../../core/random/rng';
 import { metaArchetype, metaComponent, RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatArchetype, SplatComponent, VolumeKind, Word } from '../../types';
-import { SCENE_RD } from '../../../../core/math/dynamics-units';
+import { SCENE_RD } from '../../../../core/physics/dynamics/dynamics-units';
 import { attenuationKLambda } from '../../spectrum/stellar-spectra';
 import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, BAND_LUT_N_Z, LUT_AGE } from '../../spectrum/band-table';
 import { youngHeight } from '../../physics/stellar/layers';

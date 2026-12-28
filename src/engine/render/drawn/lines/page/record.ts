@@ -1,5 +1,5 @@
-import { noteFault } from '../../../../../core/spawn';
-import { nextTurn } from '../../../../../core/turn';
+import { noteFault } from '../../../../../core/workers/spawn';
+import { nextTurn } from '../../../../../core/workers/turn';
 import { attemptAsync, broken, failed, type Result } from '../../../../../core/result';
 import {
   checkSpec,

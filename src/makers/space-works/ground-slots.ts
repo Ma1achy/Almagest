@@ -1,4 +1,4 @@
-import { byName, draw } from '../../core/chain';
+import { byName, draw } from '../../core/random/chain';
 import type { Moment } from '../../universe/time/clock';
 import type { Body, StarSystem, Vector3 } from '../../universe/systems/record';
 import type { GreatWorkRecord } from './great';

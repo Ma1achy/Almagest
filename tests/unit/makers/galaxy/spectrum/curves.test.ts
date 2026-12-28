@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 // @ts-expect-error The offline generator runs in plain Node.
-import { registry, integrate } from '../../../../../tools/instruments.mjs';
+import { registry, integrate } from '../../../../../tools/build/instruments/instruments.mjs';
 
 it('conserves SVO pivots and absolute AB photon integrals on the SED grid', () => {
   expect(registry.filters).toHaveLength(201);

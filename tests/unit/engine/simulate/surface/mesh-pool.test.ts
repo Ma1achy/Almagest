@@ -4,7 +4,7 @@ import { answer, type CrewCall } from '../../../../../src/engine/run/jobs/crew';
 import { identical } from '../../../../../src/engine/simulate/surface/measure';
 import { atlasDirection, atlasPlan } from '../../../../../src/engine/render/surface/impostor';
 import { meshFile, meshKey, packLevel, prebuilt, unpackLevel } from '../../../../../src/engine/run/surface/prebuilt';
-import { preparePool } from '../../../../../tools/kinds/mesh-pool';
+import { preparePool } from '../../../../../tools/measure/kinds/mesh-pool';
 import type { AnyKind } from '../../../../../src/engine/run/things/kind';
 
 it('uses a prepared worker result only for the matching version and record, including after transfer', () => {

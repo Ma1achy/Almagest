@@ -1,4 +1,4 @@
-import type { Bed } from '../../../core/matter/types';
+import type { Bed } from '../../../core/physics/matter/types';
 import type { SoundEventKind } from '../events';
 import { highestHz, type Making, type SoundSolid } from '../making';
 import { joulesPerPa2S, loadInN } from '../wave/power';

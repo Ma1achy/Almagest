@@ -1,19 +1,10 @@
-import { draw } from '../../core/chain';
+import { draw } from '../../core/random/chain';
 import { failed, succeeded, type Result } from '../../core/result';
 import { phase, rate, type Moment } from '../../universe/time/clock';
-import { along, anomaly, orbitAxes, places } from '../../universe/systems/orbits/orbit';
-import {
-  bodyOf,
-  gravity,
-  kepler3,
-  luminosity,
-  massOf,
-  stars,
-  type Body,
-  type Orbit,
-  type StarSystem,
-  type Vector3,
-} from '../../universe/systems/record';
+import { stateAtTurn } from '../../core/physics/orbits/ellipse';
+import { orbitAxes, places } from '../../universe/systems/orbits/orbit';
+import { bodyOf, gravity, luminosity, massOf, stars, type Body, type Orbit, type StarSystem, type Vector3 } from '../../universe/systems/record';
+import { kepler3 } from '../../core/physics/orbits/period';
 import type { SpaceWorkFault } from './faults';
 import type { OrbitalPlacement, StationOrbitUse } from './design/parts';
 import {
@@ -362,23 +353,7 @@ export function evaluatePlacementAtMoment(
   const turnPhase = rawPhase - Math.floor(rawPhase);
   const activeOrbit: Orbit = { ...placement.orbit, a: semiMajorM };
   const ax = orbitAxes(system, placement.hostBodyId, activeOrbit);
-  const eccAnom = anomaly(turnPhase, activeOrbit.e);
-  const hostOffsetM = along(activeOrbit, eccAnom, ax);
-
-  const sinE = Math.sin(eccAnom);
-  const cosE = Math.cos(eccAnom);
-  const denom = Math.max(1e-6, 1 - activeOrbit.e * cosE);
-  const meanMotion = FULL_TURN_RAD / Math.max(1, periodS);
-  const speedScale = (meanMotion * semiMajorM) / denom;
-  const vxLocal = -sinE * speedScale;
-  const vyLocal = Math.sqrt(Math.max(0, 1 - activeOrbit.e * activeOrbit.e)) * cosE * speedScale;
-  const pAxis = ax[0];
-  const qAxis = ax[1];
-  const velocityMs: Vector3 = [
-    pAxis[0] * vxLocal + qAxis[0] * vyLocal,
-    pAxis[1] * vxLocal + qAxis[1] * vyLocal,
-    pAxis[2] * vxLocal + qAxis[2] * vyLocal,
-  ];
+  const { r: hostOffsetM, v: velocityMs } = stateAtTurn(activeOrbit, turnPhase, periodS, ax);
 
   return {
     systemPositionM: [

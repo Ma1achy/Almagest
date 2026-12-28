@@ -1,4 +1,4 @@
-import * as det from '../det';
+import * as det from '../../core/math/det';
 import { normal, type Name } from './chance';
 
 const notAfterToday = (z: number) => z < -1e-9 ? 0 : z;

@@ -1,7 +1,8 @@
-import { heard, noteFault } from '../../../core/spawn';
+import { heard, noteFault } from '../../../core/workers/spawn';
 import { attemptAsync, attempt, failed, type Result } from '../../../core/result';
-import { profileMs } from '../../../core/profile';
-import type { CameraState, FlightFrames } from '../../../core/camera/state';
+import { profileMs } from '../../../core/tape/profile';
+import type { CameraState } from '../camera/flight/state';
+import type { FlightFrames } from '../../../core/physics/frames/flight';
 import type { FlatFrame, Host } from '../frame/hosts';
 import { compiled, type Compiled, renderPipeline } from '../gpu/pipelines.gpu';
 import { WebMarks } from '../web/marks.gpu';

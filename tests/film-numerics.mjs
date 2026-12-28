@@ -1,7 +1,7 @@
 // Start npm run dev, then node tests/film-numerics.mjs [chromium webkit metal].
 // Compile the production functions and exercise the complete FilmPass separately.
 import {chromium,webkit,devices} from 'playwright';
-import { chipBrowser, openBrowser } from '../tools/soft-browser.mjs';
+import { chipBrowser, openBrowser } from '../tools/cli/browser/soft-browser.mjs';
 
 async function probe() {
   const {FilmPass,source:code}=await import('/src/engine/render/film/pass.gpu.ts');

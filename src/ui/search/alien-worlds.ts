@@ -1,15 +1,16 @@
 // source: wild-worlds/airs.py, alien-lands
-import { mat3ToQuat, type CameraState } from '../../core/camera/state';
-import { PC_PER_KM, childFrame, convert, convertVector } from '../../core/camera/frames';
+import { mat3ToQuat } from '../../core/physics/frames/rotation';
+import { type CameraState } from '../../engine/render/camera/flight/state';
+import { PC_PER_KM, childFrame, convert, convertVector } from '../../core/physics/frames/frames';
 import { galacticDirection, MILKY_WAY_KPC_PER_UNIT, SUN_POSITION } from '../../makers/galaxy/catalogue/milky-way';
 import { direction, faceOf } from '../../core/math/cube';
-import type { Vector3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/physics/light/sunlight';
 import { airOf, rayleigh, type Planet } from '../../makers/worlds/living/record';
-import { gasScaleM } from '../../core/matter/gas-scale';
+import { gasScaleM } from '../../core/physics/matter/gas-scale';
 import { livingSphere, AU_M, SUN_RADIUS_M, systemFrames, type BodyScene, type Sphere } from '../../engine/simulate/worlds/scene';
 import { flightFrames, sceneFrame } from '../../universe/time/scene-frames';
 import { spotOf } from '../../makers/ground/kept';
-import { inFrame, standing } from '../../core/camera/stand';
+import { inFrame, standing } from '../../core/physics/frames/stand';
 import { type AlienId, type AlienView, type LifeId, type StudioId, LIFE_RADIUS_M, isLife, isStudio, oldView, stageOf, isWild, homeWorld, sameWorld, folkOf, folkRadius, isFolk, type FolkPlace, cousinRadius, DARK_RADIUS_M } from '../../makers/alien/places/index';
 import { HOMES } from '../../makers/alien/places/homes';
 import { readPlace } from '../../makers/alien/studio-life/place.ts';

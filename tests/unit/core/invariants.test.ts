@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { childFrame, universeFrame } from '../../../src/core/camera/frames';
-import { assertInDomain, SpectralDomainError } from '../../../src/core/light/spectrum-domain';
+import { childFrame, universeFrame } from '../../../src/core/physics/frames/frames';
+import { assertInDomain, SpectralDomainError } from '../../../src/core/physics/light/spectrum-domain';
 import { streamId } from '../../../src/core/stream';
 import { Table } from '../../../src/core/memory/table';
 import { atlasDirection } from '../../../src/engine/render/surface/impostor';

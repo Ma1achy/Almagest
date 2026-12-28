@@ -9,7 +9,7 @@ vi.mock('@playwright/test', () => ({
   test: { extend: () => register },
   expect: vi.fn(),
 }));
-vi.mock('../../../../tools/soft-browser.mjs', () => ({ chipOptions: () => ({}) }));
+vi.mock('../../../../tools/cli/browser/soft-browser.mjs', () => ({ chipOptions: () => ({}) }));
 
 it('registers all page visits on desktop and the startup visit on both WebKit projects', () => {
   const visits = register.mock.calls.map(([name, options]) => [name, options.tag].join(' '));

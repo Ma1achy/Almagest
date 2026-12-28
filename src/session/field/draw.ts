@@ -1,4 +1,4 @@
-import { positionAt, convert, type Frame, type Vec3 } from '../../core/camera/frames';
+import { positionAt, convert, type Frame, type Vec3 } from '../../core/physics/frames/frames';
 import { outward } from '../star-systems/scene';
 import { groundColour } from '../../engine/render/debug-picture/cells';
 import { SCREEN, Shape, type FlatScene } from '../../engine/render/debug-picture/scene';

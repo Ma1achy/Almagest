@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { workerFaults } from '../../../../../src/core/spawn';
+import { workerFaults } from '../../../../../src/core/workers/spawn';
 import { answer, workerCrew } from '../../../../../src/engine/run/jobs/crew';
 import { Setbacks } from '../../../../../src/engine/run/jobs/setbacks';
 

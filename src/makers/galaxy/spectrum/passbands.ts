@@ -10,10 +10,10 @@ import {
   weightedGrid,
   type BakedBandEntry,
 } from './stellar-spectra';
-import { bandGrainOptics, type BandOptics } from '../physics/dust/grain';
-import { lineFilterWeight } from '../physics/gas/light/lines';
+import { bandGrainOptics, type BandOptics } from '../../../core/physics/light/dust/grain';
+import { lineFilterWeight } from '../../../core/physics/light/gas/recombination';
 import { channelTransport, type Passband } from '../physics/spectrum/band';
-import { TAU_V_PER_H, umOfNu } from '../../../core/light/spectrum-domain';
+import { TAU_V_PER_H, umOfNu } from '../../../core/physics/light/spectrum-domain';
 import { channelNote, type ChannelNote, channelBand, inTable, longWave } from '../physics/spectrum/passband';
 import { type BandObservation, bands } from './observation';
 import { RED_GLOW_SED } from './red-glow';

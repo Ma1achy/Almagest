@@ -1,4 +1,4 @@
-// source: tools/objects/molecules/scene.py run()
+// source: tools/studies/objects/molecules/scene.py run()
 // t_study: six runs of slices, each with its end slices twice, since a sampler is only true to a 256th of a slice, and of three lights over their level: eleven bands, six radio lines, dust (A_V per pc). Unit: 1 pc; x right, y down, z away.
 const EDGE_RUNS: u32 = 6u;
 fn st_look(o: vec3f, d: vec3f, a0: f32, b0: f32, px: f32, jitter: f32) {

@@ -3,7 +3,7 @@ import { GROWS } from './age';
 import { FAMILIES, family } from './families/index';
 import { materialRandom, materialHash } from './laws';
 import { SUBSTANCES, substance } from '../../../makers/stuffs/substances';
-import { NONE, NO_ANSWERS, materialRow, type MaterialRow, type PlaceFacts } from '../../../core/matter/types';
+import { NONE, NO_ANSWERS, materialRow, type MaterialRow, type PlaceFacts } from '../../../core/physics/matter/types';
 
 const isWater = (row: number) => /snow|ice/.test(SUBSTANCES[row]?.id ?? '');
 

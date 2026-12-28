@@ -1,5 +1,5 @@
 import { broken } from '../../../../../core/result';
-import { wasmCore } from '../../../../../core/wasm';
+import { wasmCore } from '../../../../../core/loading/wasm';
 import type { Vector3 } from '../path';
 
 interface Core { memory: WebAssembly.Memory; room(n: number): number; at(): number; size(): number; view_make(): number; view_rays(): number }

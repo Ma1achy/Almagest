@@ -1,7 +1,7 @@
 // source: cloud/ground-close bf3e85e17 (stone.rs Parts::Block)
 import { vnoise3d } from '../../universe/stream/noise';
 import { randF32 } from '../../core/random/rng';
-import type { Vector3 } from '../../core/matter/types';
+import type { Vector3 } from '../../core/physics/matter/types';
 import { ballMesh } from '../../engine/simulate/surface/ball';
 import { packNormal } from '../../core/math/normal';
 

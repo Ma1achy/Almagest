@@ -1,6 +1,6 @@
 import { failed } from '../../core/result';
 import { fieldReply, type FieldReply } from '../../search/field/reply';
-import { spawn } from '../../core/spawn';
+import { spawn } from '../../core/workers/spawn';
 import type { FieldPage } from '../../search/field/page';
 import type { FieldRequest } from '../../search/field/service';
 

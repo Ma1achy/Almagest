@@ -1,5 +1,5 @@
 // source: cloud/stars-look-3 core.py, field.py, star.py (radii, G, days)
-import * as det from '../../../universe/det';
+import * as det from '../../../core/math/det';
 
 type V3 = [number, number, number];
 

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { rows } from '../../../tools/observe/checks';
+import { rows } from '../../../tools/measure/observe/checks';
 
 /** What cloud/observe printed for its own checks (b27636171), in the order of the list. */
 const WAS = [

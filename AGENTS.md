@@ -14,9 +14,9 @@ The general rules are adapted from Lauren Tan's talk "All Code Is Slop (Except M
 ## Fixing
 
 - Mend the cause. No timer, special case or fallback that hides a fault.
-- A rule, a correction or a bad habit seen once becomes a check in the same change: a rule in `tools/rules.mjs`, a type, a lint rule or a test, with a planted fault that proves it bites. Only what no tool can judge stays as words here, and says so.
+- A rule, a correction or a bad habit seen once becomes a check in the same change: a rule in `tools/checks/rules.mjs`, a type, a lint rule or a test, with a planted fault that proves it bites. Only what no tool can judge stays as words here, and says so.
 - Do not copy a workaround you find in the code. Point it out.
-- A new check lists the places that break it today and fails new ones, as `tools/promises.mjs` and `tools/rules.mjs` do. The list only shrinks. Never weaken a check to pass it.
+- A new check lists the places that break it today and fails new ones, as `tools/checks/slop/promises.mjs` and `tools/checks/rules.mjs` do. The list only shrinks. Never weaken a check to pass it.
 - A check's message says what to do instead.
 - Tell the plan before a large change.
 
@@ -69,8 +69,8 @@ A path is isolation and context. It tells what a file does before anyone opens i
 - A kernel holds only what its own pixels need. What no pixel of a tile uses does not stand in the kernel that draws the tile.
 - Joining things for speed needs a measurement on the chip, named beside it.
 - Put new code in the folder it fits. Ask before adding a folder. No README to explain one.
-- A move is a commit of its own and changes no behaviour. After it run `tools/moves/check.mjs` and every check below. Keep no old copy beside the new one.
-- A suffix is a promise about the file, one suffix to a file (checked). `.gpu` talks to the graphics device and `.worker` is started as a worker, and no other file does either; `.gen` is written by the tool its first line names; `.dev` is a tool on the published page, loaded only by `import()` when asked for; `.twin` is the processor's side of a shader's law that the running page needs, written by `tools/twin.mjs`; `.hot` runs every frame and its functions not named `make...` allocate nothing, added only after profiling.
+- A move is a commit of its own and changes no behaviour. After it run `tools/checks/bindings/check.mjs` and every check below. Keep no old copy beside the new one.
+- A suffix is a promise about the file, one suffix to a file (checked). `.gpu` talks to the graphics device and `.worker` is started as a worker, and no other file does either; `.gen` is written by the tool its first line names; `.dev` is a tool on the published page, loaded only by `import()` when asked for; `.twin` is the processor's side of a shader's law that the running page needs, written by `tools/build/twin.mjs`; `.hot` runs every frame and its functions not named `make...` allocate nothing, added only after profiling.
 
 ## Joining
 
@@ -106,8 +106,8 @@ npm run rules
 
 - Run the checks that apply, and say which could not run.
 - For a change that can be seen, compare before and after at the same seed, view and time. A passing test does not prove the picture.
-- Open a browser or a graphics device only through `tools/gpu-safe`.
+- Open a browser or a graphics device only through `tools/cli/gpu-safe`.
 - Nothing merges without review until the checks have proved that they catch problems.
-- Run `node tools/almagest.mjs help --json` for verbs, units, examples and devices.
+- Run `node tools/cli/almagest.mjs help --json` for verbs, units, examples and devices.
 - Use `npm run almagest -- look two-suns --on soft --view patches --out a.png` for a software picture.
 - Use `open --on twin`, pass `--session NAME` to each command, then `close NAME` for a visit without graphics.

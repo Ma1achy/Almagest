@@ -1,10 +1,10 @@
 import { broken } from '../../../../core/result';
-import table from '../data/light/grain-optics.json';
+import table from '../../../../core/physics/light/dust/grain-optics.json';
 import { ISM_OFFSET } from '../abundances';
-import { grainAlbedo, grainG, grainK } from '../dust/grain';
+import { grainAlbedo, grainG, grainK } from '../../../../core/physics/light/dust/grain';
 import {
   ALPHA, C, EV, H, KB, MEC2, MEC2_EV, R_E, SIGMA_T, T_CMB, assertInDomain, evOfNu, umOfNu, type Basis,
-} from '../../../../core/light/spectrum-domain';
+} from '../../../../core/physics/light/spectrum-domain';
 
 type Fit = readonly [eTh: number, e0: number, s0: number, ya: number, p: number, yw: number, y0: number, y1: number];
 /** Verner et al. 1996 (ApJ 465, 487; arXiv:astro-ph/9601009) Table 1, Eq. 1; fitted to 50 keV. */

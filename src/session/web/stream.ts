@@ -1,5 +1,6 @@
-import { cameraFocalPx, type CameraState, type FlightFrames } from '../../core/camera/state';
-import { convert, universeFrame, type FramePosition } from '../../core/camera/frames';
+import { cameraFocalPx, type CameraState } from '../../engine/render/camera/flight/state';
+import { type FlightFrames } from '../../core/physics/frames/flight';
+import { convert, universeFrame, type FramePosition } from '../../core/physics/frames/frames';
 import type { FlatSpace } from '../../engine/render/debug-picture/scene';
 import type { Jobs } from '../../engine/run/jobs/queue';
 import { Setbacks } from '../../engine/run/jobs/setbacks';

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SCENARIO_BY_ID } from '../../../../../../src/makers/galaxy/presets/index';
 import { generateProceduralSplats } from '../../../../../../src/makers/galaxy/presets/procedural/index';
 import { sunPose } from '../../../../../../src/makers/galaxy/catalogue/milky-way';
-import { defaultCamera, toUnifiedPinholeCamera } from '../../../../../../src/core/camera/state';
+import { defaultCamera, toUnifiedPinholeCamera } from '../../../../../../src/engine/render/camera/flight/state';
 import { populationWeights } from '../../../../../../src/makers/galaxy/scene/stellar/partition';
 import { Word } from '../../../../../../src/makers/galaxy/types';
 import { ClusterFrame } from '../../../../../../src/engine/render/points/stellar/cluster-frame.gpu';

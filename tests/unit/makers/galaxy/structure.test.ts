@@ -2,9 +2,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import ts from 'typescript';
-import { treeOf } from '../../../../tools/parsed.mjs';
-import { isWrittenFile, searchedTexts } from '../../../../tools/comments.mjs';
-import { repeatedPlaces, slopPlaces } from '../../../../tools/slop.mjs';
+import { treeOf } from '../../../../tools/checks/parsed.mjs';
+import { isWrittenFile, searchedTexts } from '../../../../tools/checks/slop/comments.mjs';
+import { repeatedPlaces, slopPlaces } from '../../../../tools/checks/slop/index.mjs';
 
 const searched = searchedTexts();
 const files = ['src/makers/galaxy', 'tests/unit/makers/galaxy'].flatMap(root =>

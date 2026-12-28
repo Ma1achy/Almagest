@@ -1,8 +1,8 @@
 // source: cloud/rock-world (old/rock-world/core)
 import type { LaidCopy, LaidMaker, LaidMaterial, LaidMesh, LaidScene, Vector3 } from '../../craft/laid/scene';
-import type { Lamp } from '../../../core/light/lamp';
-import { madeRecord } from '../../../core/maker-request';
-import { wasmCore } from '../../../core/wasm';
+import type { Lamp } from '../../../core/physics/light/lamp';
+import { madeRecord } from '../../../core/loading/maker-request';
+import { wasmCore } from '../../../core/loading/wasm';
 
 interface Core { memory: WebAssembly.Memory; room(n: number): number; at(): number; stand(name: number, fine: number): number; land(name: number): number; high(x: number, y: number, fine: number): number; moves(frames: number, fps: number): number; tone(x: number, y: number, z: number, gx: number, gy: number, fine: number): number }
 const core = wasmCore<Core>('rock', () => new URL('./core.wasm', import.meta.url), 'b9f28b7a3212');

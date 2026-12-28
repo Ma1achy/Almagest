@@ -165,7 +165,7 @@ export interface Dab {
 const lift = (r: number, g: number, b: number) => { const l = .3 * r + .59 * g + .11 * b;
 return [r - l, g - l, b - l] as const; }, WARM = lift(.6, .1, -.75), ROSE = lift(.5, -.32, .4);
 export const LEAN = [WARM, ROSE, WARM.map(v => -v), ROSE.map(v => -v)] as readonly (readonly number[])[];
-// source: tools/drawn/intake/dabs.py (measured on eight paintings)
+// source: tools/studies/drawn/intake/dabs.py (measured on eight paintings)
 export const DARKEST = [.1, .105, .14] as const;
 export const DARKEST_SPACE = [.05, .065, .15] as const;
 export const raised = (c: number, k: number, space = false) => { const d = (space ? DARKEST_SPACE : DARKEST)[k]!; return d + (1 - d) * c; };

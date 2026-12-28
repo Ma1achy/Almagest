@@ -1,5 +1,5 @@
-import { bellDraw, inSpace } from '../../../core/chain';
-import { MYR_PER_KPC_PER_KMS } from '../../../core/math/dynamics-units';
+import { bellDraw, inSpace } from '../../../core/random/chain';
+import { MYR_PER_KPC_PER_KMS } from '../../../core/physics/dynamics/dynamics-units';
 import type { Formation } from '../../../universe/census/formation';
 import type { Galaxy } from '../../../universe/census/galaxy';
 import type { Inventory } from '../../../universe/elements';

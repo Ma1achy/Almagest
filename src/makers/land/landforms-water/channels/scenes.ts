@@ -1,4 +1,4 @@
-import { noteFault } from '../../../../core/spawn';
+import { noteFault } from '../../../../core/workers/spawn';
 import type { Scene } from '../view.ts';
 import { type RGB, albedo, earthLook } from '../view.ts';
 import { type Region, clamp, cover, fractalNoise2D, mix, noise2D, region, distance, smooth, spread, timed } from '../region.ts';

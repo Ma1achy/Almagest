@@ -1,8 +1,8 @@
-import { fetchBytes } from '../../../../core/held-file';
-import type { Bands } from '../../../../core/light/bands';
-import type { Vector3 } from '../../../../core/light/sunlight';
+import { fetchBytes } from '../../../../core/loading/held-file';
+import type { Bands } from '../../../../core/physics/light/bands';
+import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { BANDS_UM, bandShares, type Files } from '../../../../engine/render/worlds/weather-files';
-import { EYE_BANDS, EYE_WAVELENGTHS_UM, NATIVE_CURVES } from '../../../../makers/galaxy/physics/cones';
+import { EYE_BANDS, EYE_WAVELENGTHS_UM, NATIVE_CURVES } from '../../../../core/physics/light/filters/cones';
 
 export type OldWorld = 'first-earth';
 // source: export_air.py, core.ts (packState)

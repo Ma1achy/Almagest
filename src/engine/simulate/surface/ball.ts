@@ -1,6 +1,6 @@
 import type { Vector3 as Way } from '../solid/geometry/vec';
 import { ballCorner as cornerOf, unfolded as unfoldedOf } from './ball.twin';
-import type { Vector3 } from '../../../core/matter/types';
+import type { Vector3 } from '../../../core/physics/matter/types';
 
 export const ballCorner = (v: number, n: number) => cornerOf(v, n) as Vector3;
 export const unfolded = (x: number, y: number) => unfoldedOf([x, y]) as Way;

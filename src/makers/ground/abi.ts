@@ -1,4 +1,4 @@
-import { heldFile, loadMakerFile, type WasmCore } from '../../core/wasm';
+import { heldFile, loadMakerFile, type WasmCore } from '../../core/loading/wasm';
 
 // source: cloud/ground-close door
 export const OTHERS = {

@@ -1,4 +1,4 @@
-import type { Vector3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/physics/light/sunlight';
 
 export const tableDistance = (r: number) => Math.exp(Math.round(Math.log(r) / .02) * .02);
 export function turned(fwd: Vector3, eye: Vector3, k: number): Vector3 {

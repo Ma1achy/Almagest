@@ -1,4 +1,4 @@
-import type { Bed } from '../../../core/matter/types';
+import type { Bed } from '../../../core/physics/matter/types';
 import { EXPANSION_SOURCE } from '../expansion';
 import { type StuffBed, type Stuff, known, span, unknown, type StuffSeed, heatOf, expansionOf, poresOf, BED_SOURCE, bedOf } from './numbers';
 

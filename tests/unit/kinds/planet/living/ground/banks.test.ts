@@ -3,7 +3,7 @@ import { globeOf, livingSheet } from '../../../../../../src/makers/worlds/living
 import { faceOf, texelM } from '../../../../../../src/core/math/cube';
 import { REACH, LAKE } from '../../../../../../src/makers/worlds/living/globe';
 import { WORLDS } from '../../../../../../src/makers/worlds/living/record';
-import type { Vector3 } from '../../../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../../../src/core/physics/light/sunlight';
 
 it('no river or lake stands on a wall: the ground beside them has no cliff of its own making', () => {
   const R = 6.2e6, g = globeOf(WORLDS.wet, R), w = { planet: WORLDS.wet, radiusM: R, globe: g }, level = 11, texel = texelM(R, level), steepest: number[] = [];

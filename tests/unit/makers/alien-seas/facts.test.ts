@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import kept from '../../../../src/makers/alien-seas/places.json';
 import { ALL_SEA_PLACES, SEA_PLACES, seaCamera, seaOf, seaSeen, type SeaId } from '../../../../src/makers/alien-seas/places';
 import { oldView } from '../../../../src/makers/alien/places/index';
-import { factsOf } from '../../../../tools/alien-seas/places';
+import { factsOf } from '../../../../tools/build/alien/seas-places';
 import { differs } from '../alien/places/check';
 
 const all = [...SEA_PLACES.map(n => [n, n, false] as const), ...ALL_SEA_PLACES.map(n => [`all-sea-${n}`, n, true] as const)];

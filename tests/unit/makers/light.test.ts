@@ -1,4 +1,4 @@
-import { NU_MIN, nuOfUm } from '../../../src/core/light/spectrum-domain';
+import { NU_MIN, nuOfUm } from '../../../src/core/physics/light/spectrum-domain';
 import { gives, takes } from '../../../src/makers/light/face';
 import { assert, expect, it } from 'vitest';
 import { steps } from '../../../src/universe/time/clock';

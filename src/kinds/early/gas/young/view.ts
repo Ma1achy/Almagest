@@ -1,4 +1,4 @@
-// source: cloud/early-universe scenes.py, tools/early/young-numbers.py
+// source: cloud/early-universe scenes.py, tools/studies/early/young-numbers.py
 import PAIR from '../pair.json';
 import OLD from './stars.json';
 import { HOME } from '../../web/flight';

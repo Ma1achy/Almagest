@@ -4,11 +4,11 @@ import { SOLAR } from '../../../../universe/time/solar';
 export { SOLAR };
 import meta from '../data/light/element-emissivity.json';
 import { ELEMENTS, type Composition } from '../abundances';
-import { EV, H, evOfNu } from '../../../../core/light/spectrum-domain';
+import { EV, H, evOfNu } from '../../../../core/physics/light/spectrum-domain';
 import type { Passband } from './band';
 import { hotGasContinuum } from './sources';
 
-// source: AtomDB 3.1.3 via tools/spectrum/bake_emissivity.py
+// source: AtomDB 3.1.3 via tools/build/spectrum/bake_emissivity.py
 
 export function elementWeights(c: Composition, phase: 'total' | 'gas' = 'total', inherited?: Inventory) {
   const fe = c[phase].Fe / 10 ** (SOLAR[25] - 12);

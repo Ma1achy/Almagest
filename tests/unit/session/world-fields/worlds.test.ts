@@ -1,7 +1,7 @@
 import { valueOf } from '../../names/value';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { CELLS, direction, nodeAt } from '../../../../src/core/math/cube';
-import type { Vector3 } from '../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../src/core/physics/light/sunlight';
 import { FlatScene } from '../../../../src/engine/render/debug-picture/scene';
 import { worldFor } from '../../../../src/engine/run/fields/near';
 import { surfaceOf } from '../../../../src/session/star-systems/scene';
@@ -17,7 +17,7 @@ import { FieldPointer } from '../../../../src/session/field/pointer';
 import { FieldScale } from '../../../../src/session/field/scale';
 import { SIDE } from '../../../../src/session/things/ground';
 import { faceOf } from '../../../../src/core/math/cube';
-import { defaultCamera } from '../../../../src/core/camera/state';
+import { defaultCamera } from '../../../../src/engine/render/camera/flight/state';
 import { fieldsWith, groundOfCell } from '../../../../src/engine/run/fields/near';
 import { causeLevel } from '../../../../src/makers/worlds/living/ground/causes';
 import { growthOf } from '../../../../src/makers/flora/sites/grown';
@@ -25,7 +25,7 @@ import { fieldOf, readField } from '../../../../src/search/fields';
 import { fieldPage } from '../../../../src/search/field/page';
 import { fieldSite, type FieldHost } from '../../../../src/search/field/site';
 import { sceneFrame } from '../../../../src/universe/time/scene-frames';
-import { GLYPHS } from '../../../../src/core/drawing/dots';
+import { GLYPHS } from '../../../../src/engine/render/drawing/dots';
 import { makeSystem } from '../../../../src/universe/systems/make';
 import { AU, EARTH_KG, EARTH_M, type Body, type StarSystem } from '../../../../src/universe/systems/record';
 

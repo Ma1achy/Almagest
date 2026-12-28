@@ -5,7 +5,7 @@ import { lend as lendThing } from '../../../../src/makers/alien/studio-peoples/r
 import { view } from '../../../../src/makers/alien/wild-worlds/views';
 import { wild } from '../../../../src/makers/alien/wild-worlds/record';
 import { placedScene } from '../../../../src/makers/alien/places/placement';
-import { workerFaults } from '../../../../src/core/spawn';
+import { workerFaults } from '../../../../src/core/workers/spawn';
 import { LOOK, Scene } from '../../../../src/makers/alien/living-ground/kit';
 import { water } from '../../../../src/makers/alien/living-ground/place';
 

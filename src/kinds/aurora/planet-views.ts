@@ -4,12 +4,13 @@ import type { Globe, GlobeName } from '../../makers/worlds/aurora';
 import { GLOBES } from './index';
 import type { Moment } from '../../universe/time/clock';
 import { galacticDirection, MILKY_WAY_KPC_PER_UNIT, SUN_POSITION } from '../../makers/galaxy/catalogue/milky-way';
-import type { Vector3 } from '../../core/light/sunlight';
-import { childFrame, PC_PER_KM, convertVector, convert } from '../../core/camera/frames';
+import type { Vector3 } from '../../core/physics/light/sunlight';
+import { childFrame, PC_PER_KM, convertVector, convert } from '../../core/physics/frames/frames';
 import { sceneFrame, flightFrames } from '../../universe/time/scene-frames';
 import { each } from '../../core/math/components';
 import { unit, cross } from '../../engine/simulate/worlds/light/eclipse';
-import { type CameraState, mat3ToQuat } from '../../core/camera/state';
+import { type CameraState } from '../../engine/render/camera/flight/state';
+import { mat3ToQuat } from '../../core/physics/frames/rotation';
 
 type Planet = Parameters<typeof livingSphere>[0];
 export function auroraWorlds(WORLDS: Record<'wet' | 'dry' | 'giant', Planet>) {

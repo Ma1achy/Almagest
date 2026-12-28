@@ -1,4 +1,4 @@
-import { cos, exp, sin } from '../../universe/det';
+import { cos, exp, sin } from '../../core/math/det';
 import { streamOf } from '../../core/stream';
 
 export type Vec2M = readonly [number, number];

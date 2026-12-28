@@ -1,4 +1,4 @@
-import { childOf, draw as chance } from '../../core/chain';
+import { childOf, draw as chance } from '../../core/random/chain';
 import { failed, succeeded, type Result } from '../../core/result';
 import type { Bases } from './design/bases';
 import { blend } from './design/blend';

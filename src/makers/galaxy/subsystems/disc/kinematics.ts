@@ -1,5 +1,5 @@
 import { sampleTable } from '../../physics/potential';
-import { MYR_PER_KPC_PER_KMS } from '../../../../core/math/dynamics-units';
+import { MYR_PER_KPC_PER_KMS } from '../../../../core/physics/dynamics/dynamics-units';
 import type { GalaxyStructureContext } from '../disc-pattern';
 
 /**

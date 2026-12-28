@@ -1,6 +1,6 @@
 // source: planet-clouds fog.rs
 import { add, clamp, cross, sat, scale, smooth, unit } from '../../../../makers/land/noise';
-import type { Vector3 } from '../../../../core/light/sunlight';
+import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { CLIMATE_SIDE, eastOf, readAt, type Globe } from '../../../../makers/worlds/living/globe';
 import type { LandUnder } from '../ground/under';
 

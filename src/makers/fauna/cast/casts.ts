@@ -1,4 +1,4 @@
-// source: cloud/dinosaurs, cloud/animals-2 via tools/fauna/casts.mjs (pull m/s2)
+// source: cloud/dinosaurs, cloud/animals-2 via tools/build/fauna/casts.mjs (pull m/s2)
 export interface Cast { pull: number; imagined?: true; pelts?: true; text: string }
 export const CASTS: Readonly<Record<string, Cast>> = {
  "fern-coast": {

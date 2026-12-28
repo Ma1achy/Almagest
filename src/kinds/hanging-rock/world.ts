@@ -1,4 +1,4 @@
-import { noteFault } from '../../core/spawn';
+import { noteFault } from '../../core/workers/spawn';
 import { failed, succeeded, type Result } from '../../core/result';
 import { hasHanging, type HangingRock } from '../../makers/land/hanging';
 import { recordedSite, siteMaker, type SiteFault, type Painting, type SiteMaker } from '../../makers/land/site';
@@ -6,7 +6,7 @@ import { EAST, NORTH, PLACE } from '../../makers/land/landforms/scene';
 import { facesOf } from '../../engine/simulate/solid/geometry/bodies';
 import { worldKind } from '../../engine/run/things/kind';
 import type { Made } from '../../makers/records/things';
-import type { Vector3 } from '../../core/matter/types';
+import type { Vector3 } from '../../core/physics/matter/types';
 import { cellMiddle, inCell } from '../../engine/run/things/place';
 import { around } from '../../engine/simulate/light/around';
 import { packNormal } from '../../core/math/normal';

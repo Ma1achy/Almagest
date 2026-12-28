@@ -1,6 +1,6 @@
 // source: cloud/sky-islands (old/sky-islands/core)
-import { madeRecord } from '../../../core/maker-request';
-import { wasmCore } from '../../../core/wasm';
+import { madeRecord } from '../../../core/loading/maker-request';
+import { wasmCore } from '../../../core/loading/wasm';
 import { flora } from '../lands/isle.ts';
 import { world } from '../lands/world.ts';
 import { Mesh, Scene, type Affine, type Vector3 } from '../living-ground/kit.ts';

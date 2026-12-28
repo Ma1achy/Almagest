@@ -1,9 +1,9 @@
 import { failed, type Result } from '../../../core/result';
-import type { Substance } from '../../../core/matter/types';
-import { evOfNu, umOfNu } from '../../../core/light/spectrum-domain';
+import type { Substance } from '../../../core/physics/matter/types';
+import { evOfNu, umOfNu } from '../../../core/physics/light/spectrum-domain';
 import type { Moment } from '../../../universe/time/clock';
 import { SUBSTANCES, hasSubstance, substance } from '../../../makers/stuffs/substances';
-import type { Torch } from '../../../core/light/torch';
+import type { Torch } from '../../../core/physics/light/torch';
 import { FLASH } from './flash';
 import { kleinNishina, pairOnAtom } from '../../../makers/galaxy/physics/spectrum/opacity';
 import {

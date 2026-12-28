@@ -1,5 +1,5 @@
 import { broken } from '../../../core/result';
-import type { Vector3 } from '../../../core/matter/types';
+import type { Vector3 } from '../../../core/physics/matter/types';
 import type { Moment } from '../../../universe/time/clock';
 import type { WaterReading, WatersFace } from '../../../makers/waters/face';
 import { sayWatersFault } from '../../../makers/waters/verb';

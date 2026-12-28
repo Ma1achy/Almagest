@@ -1,6 +1,6 @@
 import type { Kelvin } from '../../../../core/units';
 import type { ObsState } from '../../../../makers/galaxy/obs';
-import { CONE_XYZ, type Hydrogen } from '../../../../makers/galaxy/physics/cones';
+import { CONE_XYZ, type Hydrogen } from '../../../../core/physics/light/filters/cones';
 import { FILM, GREY, filmK, type FilmUse } from './film-curve';
 import { hardware } from './hardware';
 import { OLD_FILMS, type OldFilm, type OldFilmId } from '../../../run/config/films';

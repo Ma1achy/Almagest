@@ -1,4 +1,4 @@
-import { byName, draw } from '../../../core/chain';
+import { byName, draw } from '../../../core/random/chain';
 import { LAWS } from '../../alien/life-core/genome';
 import { NEEDS, type LandName, type Needs as AlienNeeds } from '../../alien/wild/needs';
 import { IDEAS } from '../../fauna/plans/records/ideas';

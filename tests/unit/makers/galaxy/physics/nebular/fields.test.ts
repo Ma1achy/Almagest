@@ -5,7 +5,7 @@ import probe from './probe.wgsl?raw';
 import grid from '../../../../../../src/makers/galaxy/physics/data/gas/nebular-lines.json';
 import { alphaFePrior, composition, depletionStrength } from '../../../../../../src/makers/galaxy/physics/abundances';
 import { gridLogU, lineBandFlux, nebularLines, nebularRestUm } from '../../../../../../src/makers/galaxy/physics/gas/light/nebula';
-import { caseBPerPhoton } from '../../../../../../src/makers/galaxy/physics/gas/light/lines';
+import { caseBPerPhoton } from '../../../../../../src/core/physics/light/gas/recombination';
 import {
   COMP_NF, COMP_NOH, DIG_AGE_YR, ION_FATE, compDust, recombinationFromQ, DIG_LOG_U, NEB_LOG_AGE, NEB_LOG_U, NEB_LOG_Z, compSample, compositionTable,
   gasPhaseOH, meanLogU, nebBandTable, nebEmit3, nebWeight, type NebSystem,

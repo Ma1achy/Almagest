@@ -1,16 +1,17 @@
 import { failed, succeeded, type Result } from '../../core/result';
 import { systemAt } from '../births/face';
 import { phase, rate, type Moment } from '../time/clock';
-import * as det from '../det';
+import * as det from '../../core/math/det';
 import { elapsedGyr } from '../time/now';
 import { balance, life } from '../systems/bodies';
 import { acos } from '../systems/chance';
 import { makeSystem } from '../systems/make';
-import { anomaly } from '../systems/orbits/orbit';
+import { eccentricAnomaly, meanTurnFromEccentric } from '../../core/physics/orbits/ellipse';
 import { BACK, surfaceAt } from '../systems/air/planet';
-import { AU, bodyOf, G, kepler3, luminosity, massOf, ownSeed, stars, starsUnder, STEFAN, SUN_KG, SUN_M, type Body, type Orbit, type Spec, type StarSystem } from '../systems/record';
+import { AU, bodyOf, luminosity, massOf, ownSeed, stars, starsUnder, STEFAN, SUN_KG, SUN_M, type Body, type Orbit, type Spec, type StarSystem } from '../systems/record';
+import { gravityM3KgS2 as G, kepler3 } from '../../core/physics/orbits/period';
 import { leavings } from '../systems/stars/remnant';
-import { lobe } from '../systems/orbits/roche';
+import { lobe } from '../../core/physics/orbits/roche';
 import { momentFromDeltaGyr, STELLAR_LAW_END_GYR } from './cosmic-time';
 import { chanceLeft, starBodyAtAge, stageEdgesGyr, SUN_WATTS, type StellarPoint } from './stellar-track';
 
@@ -47,15 +48,14 @@ const solve = (lo: number, hi: number, above: (x: number) => boolean) => { let a
 
 // source: two bodies whose middle grows lighter all at once (Hills 1983): place and speed stay, the orbit is a new one.
 function kicked(o: Orbit, before: number, after: number, done: number): { orbit: Orbit; done: number } | { awayMS: number } {
-  const TAU = 2 * Math.PI, E = anomaly(done, o.e), sc = { s: 0, c: 0 };
+  const TAU = 2 * Math.PI, E = eccentricAnomaly(done, o.e), sc = { s: 0, c: 0 };
   det.turn(E / TAU, sc);
   const flat = Math.sqrt(1 - o.e * o.e), r = o.a * (1 - o.e * sc.c), cosF = (sc.c - o.e) / (1 - o.e * sc.c), sinF = flat * sc.s / (1 - o.e * sc.c);
   const h = Math.sqrt(G * before * o.a) * flat, out = G * before / h * o.e * sinF, p = h * h / (G * after), energy = (out * out + h * h / (r * r)) / 2 - G * after / r;
   if (energy >= 0) return { awayMS: Math.sqrt(2 * energy) };
   const x = p / r - 1, y = out * h / (G * after), e = Math.sqrt(x * x + y * y), angle = (c: number, s: number) => { const t = acos(Math.max(-1, Math.min(1, c))); return s < 0 ? TAU - t : t; };
   const f = angle(cosF, sinF), g = e > 0 ? angle(x / e, y) : 0, cosG = e > 0 ? x / e : 1, E2 = angle((e + cosG) / (1 + e * cosG), y);
-  det.turn(E2 / TAU, sc);
-  return { orbit: { ...o, a: -G * after / (2 * energy), e, peri: share((o.peri + f - g) / TAU) * TAU }, done: share((E2 - e * sc.s) / TAU) };
+  return { orbit: { ...o, a: -G * after / (2 * energy), e, peri: share((o.peri + f - g) / TAU) * TAU }, done: share(meanTurnFromEccentric(E2, e)) };
 }
 
 export class SystemLife {

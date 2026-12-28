@@ -1,5 +1,6 @@
-import * as det from '../../det';
-import { G, STEFAN, SUN_KG, type Body, type StarSystem, type Spec } from '../record';
+import * as det from '../../../core/math/det';
+import { gravityM3KgS2 as G } from '../../../core/physics/orbits/period';
+import { STEFAN, SUN_KG, type Body, type StarSystem, type Spec } from '../record';
 
 // source: cloud/disc-volume-4 (shots.py HERO)
 export const FEEDING = 1e-4;

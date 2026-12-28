@@ -1,4 +1,4 @@
-import type { Vector3 } from '../../../../core/light/sunlight';
+import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { type Planet, wet } from '../../../../makers/worlds/living/record';
 import { large, broad } from '../../../../makers/worlds/living/globe';
 

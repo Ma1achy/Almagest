@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bodyColumn, bodyDensity, body, enclosedOf, galaxyHalo, haloDensity, haloPotential, haloSpeedSquared, massOf, termColumn,
   termPotential, termSpeedSquared, type Vec3 } from '../../../../../src/makers/galaxy/physics/dark-matter';
-import { G } from '../../../../../src/core/math/dynamics-units';
+import { G } from '../../../../../src/core/physics/dynamics/dynamics-units';
 import { ContractedHalo, GalaxyPotential } from '../../../../../src/makers/galaxy/physics/potential';
 import { galaxyInput } from '../../../../../src/makers/galaxy/physics/galaxy-model';
 import { findScenario } from '../../../engine/render/views/measured';

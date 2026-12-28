@@ -1,5 +1,5 @@
 import { faceOf } from '../../core/math/cube';
-import type { Vec3 } from '../../core/camera/frames';
+import type { Vec3 } from '../../core/physics/frames/frames';
 import type { Moment } from '../../universe/time/clock';
 
 export type WayLayer = 'burrow' | 'ground' | 'water' | 'canopy' | 'inside' | 'air';

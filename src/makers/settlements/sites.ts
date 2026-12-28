@@ -1,4 +1,4 @@
-import { childOf } from '../../core/chain';
+import { childOf } from '../../core/random/chain';
 import type { CivilisationSnapshot, WorldPeopleRecord } from './people';
 import {
   describeSuitability,

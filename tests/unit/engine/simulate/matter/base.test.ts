@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { matterOf } from '../../../../../src/core/matter/base.twin';
-import { materialRow, NONE } from '../../../../../src/core/matter/types';
+import { matterOf } from '../../../../../src/core/physics/matter/base.twin';
+import { materialRow, NONE } from '../../../../../src/core/physics/matter/types';
 
 it('starts a surface with its own mixture and the decoded physical thickness', () => {
   const row = materialRow({ sub: [4, 3, 2, 1], share: [.1, .2, .3, .4], thickM: .0003, film: 5, filmUm: .4 });

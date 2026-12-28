@@ -3,7 +3,7 @@ import {
   Chance, Solid, TAU, add, frameAt, between, face, moved, transformPoint, round, spun, sub, joined, times, unit, way,
   type Frame3, type Profile,
 } from './solid';
-import type { Vector3 } from '../../core/matter/types';
+import type { Vector3 } from '../../core/physics/matter/types';
 import { STUFF_INDEX, type Stuff } from './stuff';
 
 // source: crew body stature 1.7 m

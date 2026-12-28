@@ -3,7 +3,7 @@ import { vtLevel } from '../../../../universe/web/lattice';
 import type { Vector3 } from '../tree/residency';
 import type { VtDebugNode, VtScene } from './index';
 import type { OctreeChannel } from '../../../../makers/galaxy/types';
-import type { Frame } from '../../../../core/camera/frames';
+import type { Frame } from '../../../../core/physics/frames/frames';
 import { vtCellSize } from '../../../../universe/web/lattice';
 import type { TreeCell } from '../../../../universe/web/octree';
 import { treeUse, type TreeUse } from '../tree/budget';

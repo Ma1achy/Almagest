@@ -1,10 +1,10 @@
 import { broken } from '../../../core/result';
-import { interpolateAt, mean3, type Bands } from '../../../core/light/bands';
-import { radiance } from '../../../core/light/planck';
+import { interpolateAt, mean3, type Bands } from '../../../core/physics/light/bands';
+import { radiance } from '../../../core/physics/light/planck';
 import { mirrorFront } from '../../simulate/matter/light/front';
 import { MATERIAL_WORDS, packMaterial } from './row';
 import { SUBSTANCES } from '../../../makers/stuffs/substances';
-import type { MaterialRow, Substance } from '../../../core/matter/types';
+import type { MaterialRow, Substance } from '../../../core/physics/matter/types';
 
 export const SUBSTANCE_FLOATS = 16;
 export const PLANCK = { steps: 256, from: 2, to: 3e8 } as const;

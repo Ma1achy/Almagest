@@ -1,7 +1,7 @@
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { expect, it } from 'vitest';
-import { newKind } from '../../../../tools/kinds/new.mjs';
+import { newKind } from '../../../../tools/build/new-kind.mjs';
 
 import.meta.glob('../../../../src/kinds/*/example.test.ts', { eager: true });
 

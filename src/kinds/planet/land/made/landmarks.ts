@@ -3,7 +3,7 @@ import { dot, unit } from '../../../../makers/land/noise';
 import { sheet, world, type Land } from '../../../../makers/worlds/land/ground/relief';
 import { LAKE, REACH } from '../../../../makers/worlds/living/globe';
 import { wet } from '../../../../makers/worlds/living/record';
-import type { Vector3 } from '../../../../core/light/sunlight';
+import type { Vector3 } from '../../../../core/physics/light/sunlight';
 
 export type MarkKind = 'peak' | 'sea' | 'land' | 'island' | 'crater' | 'lake' | 'river';
 export interface Landmark { kind: MarkKind; lat: number; lon: number; size: number }

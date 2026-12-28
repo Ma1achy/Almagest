@@ -1,6 +1,6 @@
 import { stream } from '../../core/stream';
 import { steps, window, words, type Moment } from '../../universe/time/clock';
-import { cos as dcos, exp as dexp, log as dlog, pow as dpow, sin as dsin } from '../../universe/det';
+import { cos as dcos, exp as dexp, log as dlog, pow as dpow, sin as dsin } from '../../core/math/det';
 
 export { dcos, dexp, dlog, dpow, dsin };
 export const PI = 3.141592653589793;

@@ -1,4 +1,4 @@
-import type { CameraState } from '../../../../../core/camera/state';
+import type { CameraState } from '../../../camera/flight/state';
 import { ensureParamDefaults, makeDefaultObs } from '../../../camera/defaults';
 import { SCENARIO_BY_ID } from '../../../../../makers/galaxy/presets/index';
 import { isDynamicalMergerEnabled } from '../../../../../makers/galaxy/sim/merger/sim';

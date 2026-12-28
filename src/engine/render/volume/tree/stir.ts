@@ -1,7 +1,7 @@
 import { STIR_N, stirFlowSteps, stirTileSteps } from '../../../../makers/galaxy/physics/nebular/stir';
 import { f32ToF16Bits } from '../../../../makers/galaxy/types';
 import { atOnce, inSlices } from '../../../../makers/galaxy/slices';
-import { recordBuild } from '../../../../core/build';
+import { recordBuild } from '../../../../core/runtime/build';
 import { hasWorkers, work } from '../../../run/jobs/index';
 
 // source: turbulence.ts (Alfven Mach 1.5 -> 1.33)

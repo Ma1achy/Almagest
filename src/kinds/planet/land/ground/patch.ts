@@ -1,5 +1,5 @@
 import { CELLS, direction, nodeAt, texelM } from '../../../../core/math/cube';
-import type { Vector3 } from '../../../../core/light/sunlight';
+import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { len } from '../../../../makers/land/noise';
 import { STEFAN } from '../../../../universe/systems/record';
 import { DEFAULT_DEPTH_BAR, gasAt } from '../../giants/profile';

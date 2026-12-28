@@ -1,4 +1,4 @@
-import { GLYPHS } from '../../core/drawing/dots';
+import { GLYPHS } from '../../engine/render/drawing/dots';
 import { dotsIntoPicture } from './screen-stamp.gpu';
 
 const DOT = 4, COLUMNS = 6, ROWS = 11;

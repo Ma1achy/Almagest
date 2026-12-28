@@ -1,4 +1,4 @@
-import { nextTurn } from '../core/turn';
+import { nextTurn } from '../core/workers/turn';
 import { openCatalogue, type Options, type Sky } from './catalogue';
 import type { Cone, FarEntries, Place } from './interface';
 import { firstSky } from './sky/opening';

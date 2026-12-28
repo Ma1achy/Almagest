@@ -1,4 +1,4 @@
-import type { Step } from '../../core/tape';
+import type { Step } from '../../core/tape/tape';
 
 const isArray = (v: unknown): v is ArrayLike<number> => ArrayBuffer.isView(v) || Array.isArray(v) && v.length > 0 && v.every(x => typeof x === 'number');
 

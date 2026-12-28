@@ -1,5 +1,5 @@
 import type { BareSteer } from '../../app/flight/steer';
-import { cameraRotationMatrix } from '../../core/camera/state';
+import { cameraRotationMatrix } from '../../engine/render/camera/flight/state';
 import { numberOf, readNumber, isNumber } from '../../names/number';
 import { keyOf } from '../../universe/catalogue/index';
 import { addressOf, galaxyOf } from '../../session/galaxy/scene';

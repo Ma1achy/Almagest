@@ -3,7 +3,7 @@ import { findScenario } from '../../../../engine/render/views/measured';
 import { generateProceduralSplats } from '../../../../../../src/makers/galaxy/presets/procedural/index';
 import { armDepth, spheroidFit, stellarPattern } from '../../../../../../src/makers/galaxy/subsystems/stars/stellar-pattern';
 import { buildGalaxyStructureContext, spiralArmAngleAtR } from '../../../../../../src/makers/galaxy/subsystems/galaxy-field';
-import { SCENE_RD } from '../../../../../../src/core/math/dynamics-units';
+import { SCENE_RD } from '../../../../../../src/core/physics/dynamics/dynamics-units';
 
 it('normalizes the spheroid luminosity independently of its Sérsic index', () => {
   for (const n of [.7, 1, 2, 4, 8]) {

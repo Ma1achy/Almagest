@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 
 export async function client() {
-  const child = spawn(process.execPath, ['tools/almagest.mjs', 'mcp'], { stdio: ['pipe', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, ['tools/cli/almagest.mjs', 'mcp'], { stdio: ['pipe', 'pipe', 'pipe'] });
   const waiting = new Map();
   let said = '', id = 0;
   child.stderr.on('data', d => { said = (said + d).slice(-4000); });

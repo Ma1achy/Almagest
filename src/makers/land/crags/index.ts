@@ -1,6 +1,6 @@
 // source: cloud/crags
-import { madeRecord } from '../../../core/maker-request.ts';
-import { wasmCore, type Exports } from '../../../core/wasm.ts';
+import { madeRecord } from '../../../core/loading/maker-request.ts';
+import { wasmCore, type Exports } from '../../../core/loading/wasm.ts';
 
 export const CRAGS = ['lake', 'limestone', 'granite', 'sandstone', 'schist', 'basalt', 'valley'] as const;
 export type CragPlace = (typeof CRAGS)[number];

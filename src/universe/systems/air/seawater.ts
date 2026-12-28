@@ -1,4 +1,4 @@
-import * as det from '../../det';
+import * as det from '../../../core/math/det';
 import { atomicMassU as mass, totalMass, type Inventory } from '../../elements';
 import type { Gases } from './sea';
 

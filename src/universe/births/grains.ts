@@ -1,9 +1,10 @@
-import * as det from '../det';
+import * as det from '../../core/math/det';
 import { totalMass, type Inventory } from '../elements';
 import type { BirthDisc } from '../systems/orbits/birth-disc';
 import { clamp } from '../systems/chance';
 import { condensation, condensates, freezeK, type Condensate } from '../systems/orbits/condensation';
-import { AU, G, SUN_KG } from '../systems/record';
+import { AU, SUN_KG } from '../systems/record';
+import { gravityM3KgS2 as G } from '../../core/physics/orbits/period';
 import type { GrainProfileAtRadius } from './types';
 
 // source: Birnstiel, Klahr & Ercolano 2012, A&A 539, A148, turbulent viscosity and monomer radius

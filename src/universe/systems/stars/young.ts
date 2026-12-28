@@ -1,4 +1,4 @@
-import * as det from '../../det';
+import * as det from '../../../core/math/det';
 import { SUN_K, SUN_KG, SUN_M, type Body, type Spec, type StarSystem } from '../record';
 
 /** What it is called, then of its star: light (suns), heat (K), mass (suns, a round number). */

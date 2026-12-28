@@ -1,4 +1,4 @@
-import type { Vec3 } from '../../core/camera/frames';
+import type { Vec3 } from '../../core/physics/frames/frames';
 import { moment, steps as clockSteps, type Moment } from '../../universe/time/clock';
 import { cellTraversalSummary } from './cost';
 import {

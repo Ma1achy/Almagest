@@ -1,16 +1,17 @@
 import type { Seconds } from '../../../core/units';
 import { broken } from '../../../core/result';
-import { cameraPlace, type CameraState, type FlightFrames } from '../../../core/camera/state';
-import { convert, type Frame, type Vec3 } from '../../../core/camera/frames';
-import { PC_PER_KM } from '../../../core/camera/frames';
-import { viewAxes } from '../../../core/camera/view-axes';
+import type { Vec3 } from '../../../core/physics/frames/frames';
 import { cellKey, type AnyKind, type Cell } from './kind';
 import type { Item } from '../../../makers/records/things';
-import type { Vector3 } from '../../../core/matter/types';
+import type { Vector3 } from '../../../core/physics/matter/types';
 import { placeAt } from '../../../makers/ways/way';
 import type { Moment } from '../../../universe/time/clock';
 
-const PC_PER_M = PC_PER_KM / 1e3;
+export interface ItemFrames {
+  readonly time: Moment;
+  in(id: string): { eye: Vec3; axes: Vector3[]; metres: number } | null;
+}
+
 export interface Entry { groundSeed?: number; kind: AnyKind; cell: Cell; item: Item<any, any>;   key: string; reachM: number; came: Seconds }
 
 export class ItemIndex {
@@ -48,23 +49,6 @@ export class ItemIndex {
   }
 }
 
-export class FramesNow {
-  private readonly frames = new Map<string, Frame>();
-  private readonly made = new Map<string, { eye: Vec3; axes: Vector3[]; metres: number }>();
-  constructor(private readonly camera: CameraState, private readonly flight: FlightFrames, readonly time: Moment = 0n) {
-    for (const f of [flight.scene, ...flight.known]) for (let g: Frame | null = f; g; g = g.parent) if (!this.frames.has(g.id)) this.frames.set(g.id, g);
-  }
-  frame(id: string): Frame | undefined { return this.frames.get(id); }
-  in(id: string): { eye: Vec3; axes: Vector3[]; metres: number } | null {
-    let v = this.made.get(id);
-    if (v) return v;
-    const f = this.frames.get(id);
-    if (!f || f.cellSize) return null;
-    this.made.set(id, v = { eye: convert(cameraPlace(this.camera, this.flight), f).offset, axes: viewAxes(this.camera, this.flight, f), metres: f.unitPc / PC_PER_M });
-    return v;
-  }
-}
-
 const dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 export interface Seen {
@@ -74,7 +58,7 @@ export interface Seen {
   distM: number;
   originM: number;
 }
-export function seen(entry: Entry, now: FramesNow): Seen | null {
+export function seen(entry: Entry, now: ItemFrames): Seen | null {
   const { place } = entry.item, f = now.in(place.frame);
   if (!f) return null;
   const { offset, own } = placeAt(place, now.time, f.metres),

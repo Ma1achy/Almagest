@@ -1,6 +1,6 @@
 // source: kinds/weather/core/src/clouds.rs; km
 const K = 24u;
-// rows of SHEET: written by tools/rows/write.mjs, do not edit
+// rows of SHEET: written by tools/build/rows/write.mjs, do not edit
 const PAGES = 2u;
 const WORDS = 8u;
 // end of the rows of SHEET

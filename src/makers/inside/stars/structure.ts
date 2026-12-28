@@ -1,7 +1,8 @@
 import { enrich, inventory, totalMass, type Inventory } from '../../../universe/elements';
 import { solar } from '../../../universe/time/solar';
 import { dwarf, life } from '../../../universe/systems/bodies';
-import { G, STEFAN, SUN_K, SUN_KG, SUN_M } from '../../../universe/systems/record';
+import { gravityM3KgS2 as G } from '../../../core/physics/orbits/period';
+import { STEFAN, SUN_K, SUN_KG, SUN_M } from '../../../universe/systems/record';
 import { integrateHydrostaticGrid, shellMetricsOf } from '../hydrostatic';
 import type { BodyClass, InsideBodyInput } from '../records';
 

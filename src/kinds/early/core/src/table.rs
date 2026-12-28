@@ -1,4 +1,4 @@
-//! What the old solver found (tools/objects/cmb/make-tables.py), as named rows of numbers. Little-endian: count, then name of 8 signs, number of axes, axes, and the numbers in 32 or 64 bits.
+//! What the old solver found (tools/studies/objects/cmb/make-tables.py), as named rows of numbers. Little-endian: count, then name of 8 signs, number of axes, axes, and the numbers in 32 or 64 bits.
 use std::collections::HashMap;
 
 pub struct Row { pub dims: Vec<usize>, pub v: Vec<f64> }

@@ -1,11 +1,11 @@
-import { turnBy } from '../core/camera/stand';
+import { turnBy } from '../core/physics/frames/stand';
 import type { FlatScene } from '../engine/render/debug-picture/scene';
 import type { Jobs } from '../engine/run/jobs/queue';
 import type { AnyKind } from '../engine/run/things/kind';
-import type { Quat } from '../core/matter/types';
+import type { Quat } from '../core/physics/matter/types';
 import { growAsk, growing, growKey, type GrowAsk } from '../engine/run/things/skeleton';
 import type { Lines, Skeleton } from '../makers/skeleton';
-import type { Vec3 } from '../core/camera/frames';
+import type { Vec3 } from '../core/physics/frames/frames';
 
 export interface Plant { by?: string; kind: AnyKind; from: object; size: number; turn: Quat; at: Vec3; heightM: number;   pxPerM: number; frame: number; offset: Readonly<Vec3>; axes: readonly Readonly<Vec3>[]; metres: number }
 

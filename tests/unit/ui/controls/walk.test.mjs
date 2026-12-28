@@ -9,7 +9,7 @@ import { expect, it } from 'vitest';
 
 /** The server as another program would start it. */
 function server() {
-  const child = spawn(process.execPath, ['tools/almagest.mjs', 'mcp'], { stdio: ['pipe', 'pipe', 'ignore'] });
+  const child = spawn(process.execPath, ['tools/cli/almagest.mjs', 'mcp'], { stdio: ['pipe', 'pipe', 'ignore'] });
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator](), files = new Set();
   let id = 0;
   const rpc = async (method, params) => {

@@ -1,4 +1,4 @@
-import { heard } from '../../core/spawn';
+import { heard } from '../../core/workers/spawn';
 import { viewByName } from '../../engine/render/views/debug/views';
 import { selectedView, selectView } from '../../engine/render/views/view-choice';
 import { bareView, findViews, notInYet, viewOptions } from './cards';

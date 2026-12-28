@@ -1,6 +1,7 @@
 import { moment, seconds } from '../../universe/time/clock';
 import { places, turnOf } from '../../universe/systems/orbits/orbit';
-import { G, type StarSystem } from '../../universe/systems/record';
+import { gravityM3KgS2 as G } from '../../core/physics/orbits/period';
+import { type StarSystem } from '../../universe/systems/record';
 import { add, type Vector3 } from './travel';
 
 export function orbits(system: StarSystem, clock: bigint) {

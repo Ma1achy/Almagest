@@ -1,7 +1,7 @@
 import { initialHelium, heliumYield } from '../../../universe/elements';
 import data from './data/light/elements.json';
 
-// source: tools/objects/elements/export.py
+// source: tools/studies/objects/elements/export.py
 
 export type ElementName = 'H' | 'He' | 'C' | 'N' | 'O' | 'F' | 'Ne' | 'Na' | 'Mg' | 'Al' | 'Si' | 'P' | 'S' | 'Cl' | 'Ar' | 'K' | 'Ca' | 'Sc' | 'Ti' | 'V'
   | 'Cr' | 'Mn' | 'Fe' | 'Co' | 'Ni' | 'Cu' | 'Zn' | 'Se' | 'Kr' | 'Sr' | 'Ba' | 'Eu';

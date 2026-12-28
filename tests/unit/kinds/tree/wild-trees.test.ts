@@ -1,9 +1,9 @@
 /** Species that no list holds (makers/flora/trees/wild.ts): drawn from an address, of one family, fit to stand. */
 import { expect, it } from 'vitest';
-import { childOf } from '../../../../src/core/chain';
+import { childOf } from '../../../../src/core/random/chain';
 import { SUBSTANCES } from '../../../../src/makers/stuffs/substances';
 import { leafMix, paintMix } from '../../../../src/makers/stuffs/wild';
-import { leafColour } from '../../../../src/core/light/pigment';
+import { leafColour } from '../../../../src/core/physics/light/pigment';
 import { half } from '../../../../src/makers/flora/growth/leaf';
 import { TREES } from '../../../../src/makers/flora/trees/all';
 import { LINEAGES, addressOf, climateOf, homeOf, kindsNear, lineageOf, nameFor, wildNamed } from '../../../../src/makers/flora/trees/wild';

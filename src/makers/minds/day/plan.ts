@@ -1,4 +1,4 @@
-import { cos, sin } from '../../../universe/det';
+import { cos, sin } from '../../../core/math/det';
 import { SECOND, type Moment } from '../../../universe/time/clock';
 import { streamOf } from '../../../core/stream/index';
 import {

@@ -1,5 +1,6 @@
 import { emptyInventory } from '../../../universe/elements';
-import { G, STEFAN } from '../../../universe/systems/record';
+import { gravityM3KgS2 as G } from '../../../core/physics/orbits/period';
+import { STEFAN } from '../../../universe/systems/record';
 import type { InsideBodyInput, InsideProfile } from '../records';
 import { BOLTZMANN } from './cooling';
 

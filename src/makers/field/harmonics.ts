@@ -1,4 +1,4 @@
-import type { Vector3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/physics/light/sunlight';
 import type { SubsurfaceDipole } from './records';
 
 const SQRT3 = Math.sqrt(3);

@@ -47,7 +47,7 @@ it('uses the ground level and direction requested and the actual surface mixture
 });
 
 it('closes a one-shot dump without starting late workers on the closed page', () => {
-  const reply = spawnSync(process.execPath, ['tools/almagest.mjs', 'dump', 'web', '--grid', '2', '--region', 'line:15,12,10,2', '--json'], { encoding: 'utf8' });
+  const reply = spawnSync(process.execPath, ['tools/cli/almagest.mjs', 'dump', 'web', '--grid', '2', '--region', 'line:15,12,10,2', '--json'], { encoding: 'utf8' });
   expect(reply.status, reply.stderr.slice(-200)).toBe(0);
   expect(JSON.parse(reply.stdout)).toMatchObject({ ok: true, units: { density: 'ratio' }, summary: { samples: 2 } });
 });

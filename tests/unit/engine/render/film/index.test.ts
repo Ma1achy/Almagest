@@ -1,6 +1,6 @@
 import {layerFailure,reciprocityWarning,stockOptions, type FilmId} from '../../../../../src/makers/galaxy/spectrum/film-device';
 import {filmCamera} from '../../../../../src/engine/render/film/camera';
-import {cameraFocalPx, defaultCamera} from '../../../../../src/core/camera/state';
+import {cameraFocalPx, defaultCamera} from '../../../../../src/engine/render/camera/flight/state';
 
 import {it, expect} from 'vitest';
 import documents from '../../../../../data/devices/film.json';

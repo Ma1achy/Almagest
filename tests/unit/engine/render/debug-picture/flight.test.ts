@@ -1,6 +1,6 @@
 import { valueOf } from '../../../names/value';
 import { expect, it } from 'vitest';
-import { defaultCamera } from '../../../../../src/core/camera/state';
+import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 import { FlatHost, FlatScene } from '../../../../../src/engine/render/debug-picture/pass.gpu';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';
 import { simulated } from '../../../session/device';

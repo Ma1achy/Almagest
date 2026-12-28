@@ -1,5 +1,5 @@
 import type { CandelaPerM2, MagnitudesPerArcsec2 } from '../../../core/units';
-import { onTurningGround, type CameraState } from '../../../core/camera/state';
+import { onTurningGround, type CameraState } from '../camera/flight/state';
 import type { Sphere } from '../../simulate/worlds/scene';
 
 const DARK_MAG_ARCSEC2 = 21.8;

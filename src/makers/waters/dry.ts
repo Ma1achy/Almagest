@@ -1,5 +1,5 @@
 import { eastNorthAt } from './compass';
-import type { Vector3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/physics/light/sunlight';
 import type { Moment } from '../../universe/time/clock';
 import { NO_PARTS, currentAt, type CurrentReading } from './sea/currents';
 import { depthColumnAt } from './depth';

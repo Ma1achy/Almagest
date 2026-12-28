@@ -1,4 +1,4 @@
-import { byName, inSpace } from '../../../core/chain';
+import { byName, inSpace } from '../../../core/random/chain';
 import { bandsOf } from '../../../makers/sound/wave/bands';
 import { mul, sub, len, along, type Vector3 } from '../../simulate/solid/geometry/vec';
 import type { Metres, Tail, UnitVec3 } from './faces';

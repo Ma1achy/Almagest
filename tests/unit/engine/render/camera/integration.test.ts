@@ -3,8 +3,8 @@ import { compileLensAndSkyUniforms } from '../../../../../src/engine/render/ligh
 import { detectorUniforms } from '../../../../../src/engine/render/camera/observe/detector';
 import { bandKernel } from '../../../../../src/engine/render/camera/telescope/optics/psf';
 import { findScenario } from '../../../../../src/makers/galaxy/presets/index';
-import { renderGrid } from '../../../../../src/makers/galaxy/scene/units';
-import { cameraFocalPx, cameraRotationMatrix, cameraScalePx } from '../../../../../src/core/camera/state';
+import { renderGrid } from '../../../../../src/engine/render/camera/grid';
+import { cameraFocalPx, cameraRotationMatrix, cameraScalePx } from '../../../../../src/engine/render/camera/flight/state';
 import { bindCamera } from '../../../../../src/engine/render/camera/state';
 import { scenarioState } from '../../run/config/scenario-state';
 import { expect, it } from 'vitest';

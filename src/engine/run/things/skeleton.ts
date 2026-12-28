@@ -1,6 +1,6 @@
 import { jobKey, type JobSource } from '../jobs/queue';
 import type { AnyKind } from './kind';
-import type { Quat } from '../../../core/matter/types';
+import type { Quat } from '../../../core/physics/matter/types';
 import type { Skeleton } from '../../../makers/skeleton';
 
 export interface Growing<R, P> { of(r: R, piece?: P): { from: object; size: number; turn: Quat } | null; grow(from: object): Skeleton }

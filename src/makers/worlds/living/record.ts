@@ -2,13 +2,13 @@ import type { ClimateSky } from '../../../makers/land/climate';
 import { nitrogen, seaAir, type Gases } from '../../../universe/systems/air/sea';
 export { nitrogen, seaAir, type Gases };
 import { gravity } from '../../../universe/systems/record';
-import { whole } from '../../../universe/det';
-import { childOf, draw } from '../../../core/chain';
-import type { Pigment } from '../../../core/light/pigment';
+import { whole } from '../../../core/math/det';
+import { childOf, draw } from '../../../core/random/chain';
+import type { Pigment } from '../../../core/physics/light/pigment';
 import type { Water } from './water';
 import type { Air } from '../air';
 import type { StandJob, Sun, Ground } from '../standing';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 
 export interface Planet {
   crust?: import('../../../universe/elements').Inventory;

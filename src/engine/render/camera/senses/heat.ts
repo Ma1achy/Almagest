@@ -1,5 +1,5 @@
 // source: cloud/other-peoples (band.py)
-import { radiance } from '../../../../core/light/planck';
+import { radiance } from '../../../../core/physics/light/planck';
 import type { ObsState } from '../../../../makers/galaxy/obs';
 import type { SenseObs } from '../../../../makers/galaxy/obs';
 import type { Vector3 } from './sense';

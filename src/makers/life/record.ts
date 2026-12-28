@@ -1,4 +1,4 @@
-import { childOf, draw } from '../../core/chain';
+import { childOf, draw } from '../../core/random/chain';
 import type { MediaUse } from './habitat/media';
 
 export interface Quantity {

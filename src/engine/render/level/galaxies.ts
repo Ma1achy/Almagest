@@ -1,6 +1,6 @@
-import type { CameraState } from '../../../core/camera/state';
-import { convert, PC_PER_KM, type Frame, type Vec3 } from '../../../core/camera/frames';
-import { viewAxes } from '../../../core/camera/view-axes';
+import type { CameraState } from '../camera/flight/state';
+import { convert, PC_PER_KM, type Frame, type Vec3 } from '../../../core/physics/frames/frames';
+import { viewAxes } from '../camera/flight/view-axes';
 import type { FlatFirstStars, FlatStars } from '../debug-picture/stars';
 import type { FlatSpace } from '../debug-picture/scene';
 import { mpcToMetres } from '../../simulate/web/entries';
@@ -8,7 +8,7 @@ import { type WebCell, type WebTree } from '../web/tree';
 import type { Eye, WorldLevel } from './world';
 import type { StarHome } from '../star-life/level';
 
-/** Radius on the picture from which a galaxy is more than its mark, px. source: tools/perf, some tens of galaxies in a filament's picture are as wide, and hundreds from 3 px */
+/** Radius on the picture from which a galaxy is more than its mark, px. source: tools/measure/perf, some tens of galaxies in a filament's picture are as wide, and hundreds from 3 px */
 const OPEN_PX = 8;
 export const marksFor = (radiusPx: number, perPx2: number) => perPx2 * Math.max(0, radiusPx ** 2 - OPEN_PX ** 2);
 const metresOf = (unitPc: number) => unitPc * 1000 / PC_PER_KM;

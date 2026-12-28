@@ -1,6 +1,6 @@
 import { eastNorthAt } from '../compass';
 import { clamp, noise, sat, smooth } from '../../land/noise';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import type { LiquidRecord } from '../liquids';
 import type { InlandWaterHit } from './level';
 import type { TideReading } from './tides';

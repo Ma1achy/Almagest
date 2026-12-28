@@ -1,8 +1,8 @@
-import type { FlightFrames } from '../../../../core/camera/state';
+import type { FlightFrames } from '../../../../core/physics/frames/flight';
 import { mapNote, waitsForMap } from '../../../../makers/worlds/living/ground/relief';
 import type { BodyScene } from '../../worlds/scene';
 import { GROUND_MAP } from '../../../run/fields/near';
-import type { FramesNow } from '../../../run/things/items';
+import type { ItemFrames } from '../../../run/things/items';
 import type { Jobs } from '../../../run/jobs/queue';
 import type { AnyKind } from '../../../run/things/kind';
 import { carriedWords } from '../../../run/surface/carried';
@@ -10,7 +10,7 @@ import { cellLevel, closestGround, type NearGround, type Placer } from '../../..
 import type { Chosen } from '../../../run/things/index';
 import { groundOf } from '../frame';
 
-export function nearGrounds(scene: BodyScene, now: FramesNow, flight: FlightFrames, kinds: readonly AnyKind[], chosen: Chosen, jobs: () => Jobs) {
+export function nearGrounds(scene: BodyScene, now: ItemFrames, flight: FlightFrames, kinds: readonly AnyKind[], chosen: Chosen, jobs: () => Jobs) {
   const on = kinds.filter(k => chosen[k.with ?? k.id]), most = Math.max(0, ...on.flatMap(k => k.place?.layers.map(l => l.reachM) ?? []));
   const grounds = scene.spheres.flatMap((b): NearGround[] => {
     const frame = groundOf(scene, b.id), at = now.in(frame);

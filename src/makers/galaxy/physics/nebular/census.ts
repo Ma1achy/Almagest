@@ -11,7 +11,7 @@ import { molecularSite } from '../gas/clouds';
 import type { AnalyticDiscGas } from '../gas/field';
 import { ABSORBED_PER_SFR, absorbedRate } from '../gas/light/ionisation';
 import { MILKY_WAY } from '../../catalogue/milky-way';
-import { MYR_PER_KPC_PER_KMS } from '../../../../core/math/dynamics-units';
+import { MYR_PER_KPC_PER_KMS } from '../../../../core/physics/dynamics/dynamics-units';
 import { oh12 } from '../gas/light/metallicity';
 import { verticalAt } from '../gas/flow/vertical';
 import { smoothstep01, type GalaxyStructureContext } from '../../subsystems/galaxy-field';

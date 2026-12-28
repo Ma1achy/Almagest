@@ -1,7 +1,7 @@
 import { type BodyScene, type Sphere, AU_M } from '../scene';
-import type { Bands } from '../../../../core/light/bands';
+import type { Bands } from '../../../../core/physics/light/bands';
 import { each } from '../../../../core/math/components';
-import { radiance } from '../../../../core/light/planck';
+import { radiance } from '../../../../core/physics/light/planck';
 import { dayOf } from '../frame';
 export { dayOf } from '../frame';
 

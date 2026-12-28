@@ -1,5 +1,5 @@
 import { rbAround, rbBlast, rbBlend, rbColumn, rbDensity, rbLayer, rbStepsR, rbTarget, rbWeight } from '../remnant/front.twin';
-import { balmerHalpha, blastSpeed, blastRadius } from '../remnant/laws';
+import { balmerHalpha, blastSpeed, blastRadius } from '../../../../core/physics/dynamics/remnant';
 import { shockLines } from '../remnant/shock';
 
 export type Vector3 = [number, number, number];

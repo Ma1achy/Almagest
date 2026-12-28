@@ -1,10 +1,10 @@
 import { existsSync, writeFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { verbs } from '../../../../src/ui/verbs.mjs';
-import { examples, judged } from '../../../../tools/look/every-verb.mjs';
-import { effects } from '../../../../tools/look/verb-effects.mjs';
-import { verbVisit } from '../../../../tools/look/verb-visit.mjs';
-import { mcp } from '../../../../tools/look/mcp.mjs';
+import { examples, judged } from '../../../../tools/cli/inspect/every-verb.mjs';
+import { effects } from '../../../../tools/cli/inspect/verb-effects.mjs';
+import { verbVisit } from '../../../../tools/cli/inspect/verb-visit.mjs';
+import { mcp } from '../../../../tools/cli/mcp.mjs';
 
 it('has one example and a specific effect test for every registered verb', () => {
   const names = verbs.map(v => v.name).sort();

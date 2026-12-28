@@ -1,5 +1,5 @@
 // source: cloud/stars-look-3 stars-look/threads.py
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { starCanopy, starNetwork, type StarField } from '../noise';
 import type { Draw } from '../../../makers/field/star/sun-groups';
 

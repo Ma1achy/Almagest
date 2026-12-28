@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { workerFaults } from '../../../../src/core/spawn';
+import { workerFaults } from '../../../../src/core/workers/spawn';
 import { readBits, BitReader } from '../../../../src/names/picture/bits';
 import { decodePng, encodePng } from '../../../../src/names/picture/png';
 import { answer } from '../../../../src/names/picture/worker';

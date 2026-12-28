@@ -1,6 +1,6 @@
 import type { Result } from '../../../core/result';
 import type { Moment } from '../../../universe/time/clock';
-import { H21 } from '../../galaxy/physics/spectrum/lines';
+import { H21 } from '../../../core/physics/light/gas/lines';
 import {
   STEFAN_BOLTZMANN_W_M2_K4,
   blackBodySurfaceWatts,

@@ -9,7 +9,7 @@ import { sunNow } from '../../../../../src/kinds/star/sun/sunspots';
 import { starField } from '../../../../../src/makers/field/star/law';
 import { Lines } from '../../../../../src/makers/star-life/flight/field-lines';
 import { KEPT_ARC_FIELD, surfaceMagneticFieldAt, keptSurfaceField } from '../../../../../src/makers/star-life/growth/surface-noise';
-import type { Vector3 } from '../../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 
 const hashOf = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 16);
 

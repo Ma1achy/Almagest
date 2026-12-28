@@ -1,8 +1,8 @@
-import { PC_PER_KM, childFrame, convertVector } from '../../core/camera/frames';
-import { inFrame, standing } from '../../core/camera/stand';
+import { PC_PER_KM, childFrame, convertVector } from '../../core/physics/frames/frames';
+import { inFrame, standing } from '../../core/physics/frames/stand';
 import { MILKY_WAY_KPC_PER_UNIT, SUN_POSITION, galacticDirection } from '../../makers/galaxy/catalogue/milky-way';
 import { direction } from '../../core/math/cube';
-import type { Vector3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/physics/light/sunlight';
 import { WORLDS, type Planet } from '../../makers/worlds/living/record';
 import { AU_M, SUN_RADIUS_M, systemFrames, type BodyScene, type Sphere } from '../../engine/simulate/worlds/scene';
 import { sceneFrame } from '../../universe/time/scene-frames';

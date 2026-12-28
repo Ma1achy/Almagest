@@ -1,5 +1,5 @@
 import { faceOf } from '../../core/math/cube';
-import type { Vector3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/physics/light/sunlight';
 import type { CauseChain, CauseStep } from '../../engine/render/frame/choice';
 import { worldFor } from '../../engine/run/fields/near';
 import { sunOver, tide } from '../../engine/simulate/worlds/grown';

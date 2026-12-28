@@ -1,4 +1,4 @@
-import { noteFault } from '../../../core/spawn';
+import { noteFault } from '../../../core/workers/spawn';
 import { attempt, attemptAsync } from '../../../core/result';
 import { madeBytes } from './buffers';
 

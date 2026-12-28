@@ -1,10 +1,10 @@
 import { nmgyOfMagnitude } from '../../../../universe/units';
 import { PHYSICAL_CAMERA_PRESETS } from '../../../run/config/physical-cameras.gen';
 import { REGISTERED_BANDS } from '../../../../makers/galaxy/spectrum/bands.gen';
-import {cameraEye,cameraRotationMatrix,type CameraState} from '../../../../core/camera/state';
+import {cameraEye,cameraRotationMatrix,type CameraState} from '../flight/state';
 import type { ObsState } from '../../../../makers/galaxy/obs';
 import {bandCamera} from '../telescope/pass';
-import { nuOfUm, thermal } from '../../../../core/light/spectrum-domain';
+import { nuOfUm, thermal } from '../../../../core/physics/light/spectrum-domain';
 import { computeCameraPixelScaleArcsec, evaluateDetectorElectronsAndSnr } from '../optics';
 import type { PhysicalCameraConfig } from '../../../run/config/camera';
 // Driver et al. 2016, Table 2, extrapolated integrated galaxy light.

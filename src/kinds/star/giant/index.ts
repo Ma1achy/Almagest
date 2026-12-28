@@ -6,7 +6,7 @@ import rayWgsl from './ray.wgsl?raw';
 import cellsWgsl from '../cells.wgsl?raw';
 import noiseWgsl from '../../../engine/render/study/shaders/star-noise.wgsl?raw';
 import { steps, window } from '../../../universe/time/clock';
-import type { Bands } from '../../../core/light/bands';
+import type { Bands } from '../../../core/physics/light/bands';
 import type { BodyFrame } from '../../../engine/simulate/worlds/frame';
 import type { PartLayer, TracePart } from '../../../engine/render/worlds/trace-part.gpu';
 import type { BodyScene, Sphere } from '../../../engine/simulate/worlds/scene';

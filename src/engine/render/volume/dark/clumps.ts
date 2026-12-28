@@ -1,6 +1,6 @@
 import { succeeded, type Result } from '../../../../core/result';
 import { body, bodyReach, CLUMP_COLUMN, coreAndSkirt, drawnShare, fitTerms, massOf, enclosedOf, type DarkBody, type GalaxyHalo, type Term, type Vec3 } from '../../../../makers/galaxy/physics/dark-matter';
-import { G, H0 } from '../../../../core/math/dynamics-units';
+import { G, H0 } from '../../../../core/physics/dynamics/dynamics-units';
 import { hashCellKey, vtRootLevel } from '../../../../universe/web/lattice';
 import type { RootFault, VtTree } from '../tree/index';
 import { random } from '../../../../core/random/scene';

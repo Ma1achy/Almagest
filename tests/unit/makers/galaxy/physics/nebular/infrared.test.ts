@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { compileBandLut } from '../../../../../../src/makers/galaxy/spectrum/spectra';
 import { REGISTERED_BANDS } from '../../../../../../src/makers/galaxy/spectrum/bands.gen';
-import { caseBPerPhoton, lineFilterWeight, lineRestUm } from '../../../../../../src/makers/galaxy/physics/gas/light/lines';
+import { caseBPerPhoton, lineFilterWeight, lineRestUm } from '../../../../../../src/core/physics/light/gas/recombination';
 import { makeDefaultObs } from '../../../../../../src/engine/render/camera/defaults';
 import raw from '../../../../../../src/generated/default_sed_v2.json';
 import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, BAND_LUT_N_STAR } from '../../../../../../src/makers/galaxy/spectrum/band-table';

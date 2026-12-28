@@ -1,4 +1,4 @@
-// rows of FLARES: written by tools/rows/write.mjs, do not edit
+// rows of FLARES: written by tools/build/rows/write.mjs, do not edit
 const STARS = 2u;
 const STAR_SPOTS = 1536u;
 const STAR_FLARES = 4u;

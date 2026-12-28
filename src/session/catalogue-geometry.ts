@@ -1,4 +1,4 @@
-import { PC_PER_KM } from '../core/camera/frames';
+import { PC_PER_KM } from '../core/physics/frames/frames';
 import { C } from '../universe/time/cosmology';
 import { YEAR_S } from '../universe/time/clock';
 import type { View } from '../universe/sky';

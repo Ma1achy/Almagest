@@ -1,6 +1,6 @@
 import { valueOf } from '../../names/value';
 import { expect, it } from 'vitest';
-import { inFrame } from '../../../../src/core/camera/stand';
+import { inFrame } from '../../../../src/core/physics/frames/stand';
 import { PAINT_UM } from '../../../../src/makers/worlds/land/paint';
 import { onOld, TURN, there } from '../../../../src/makers/worlds/site-place';
 import { EAST, NORTH, PLACE } from '../../../../src/makers/land/landforms/scene';

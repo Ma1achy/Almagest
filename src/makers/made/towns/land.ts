@@ -1,7 +1,7 @@
-import { unreadable, type FileFault } from '../../../core/held-file';
+import { unreadable, type FileFault } from '../../../core/loading/held-file';
 import { attempt, failed, type Result } from '../../../core/result';
-// source: cloud/planet-climate site.ts (packed by tools/made/pack-land.ts)
-import { heldFile, type HeldFile } from '../../../core/held-file';
+// source: cloud/planet-climate site.ts (packed by tools/build/tables/pack-land.ts)
+import { heldFile, type HeldFile } from '../../../core/loading/held-file';
 import { unpackGrid } from './grid';
 
 export const GRID_SIDE = 768;

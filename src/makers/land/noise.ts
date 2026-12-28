@@ -1,6 +1,6 @@
 // source: cloud/planet-land-2 planet-surfaces/core.ts
-import { tape } from '../../core/tape';
-import type { Vector3 } from '../../core/light/sunlight';
+import { tape } from '../../core/tape/tape';
+import type { Vector3 } from '../../core/physics/light/sunlight';
 
 export const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 export const sat = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);

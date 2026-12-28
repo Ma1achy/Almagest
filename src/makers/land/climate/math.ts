@@ -1,5 +1,5 @@
-import { cos, log, sin } from '../../../universe/det';
-import type { Vector3 } from '../../../core/light/sunlight';
+import { cos, log, sin } from '../../../core/math/det';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 
 export { cos, log, sin };
 

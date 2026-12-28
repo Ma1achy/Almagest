@@ -1,5 +1,5 @@
 import { STELLAR_RADIUS } from '../../engine/render/debug-picture/view';
-import { cameraFocalPx, cameraScalePx, defaultCamera, type CameraState } from '../../core/camera/state';
+import { cameraFocalPx, cameraScalePx, defaultCamera, type CameraState } from '../../engine/render/camera/flight/state';
 
 
 // source: bare page framing, the stellar diameter spans half the short side

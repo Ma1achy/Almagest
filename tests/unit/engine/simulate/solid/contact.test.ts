@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CELLS, direction, faceOf, nodeAt } from '../../../../../src/core/math/cube';
-import { PC_PER_KM, positionAt, childFrame, universeFrame } from '../../../../../src/core/camera/frames';
+import { PC_PER_KM, positionAt, childFrame, universeFrame } from '../../../../../src/core/physics/frames/frames';
 import { grid } from '../../../../../src/engine/render/debug-picture/sphere';
 import { solidFrom } from '../../../../../src/engine/simulate/matter/surface/solid';
 import { Contact, type Cast, type ContactWorld } from '../../../../../src/engine/simulate/solid/contact';
@@ -9,8 +9,8 @@ import { gap, type Cone } from '../../../../../src/engine/simulate/solid/geometr
 import { NO_WIDTH, Space, group, type Body, type Contents, type Mover } from '../../../../../src/engine/simulate/solid/space';
 import { add, along, cross, dot, len, mul, sub, unit, type Turn, type Vector3 } from '../../../../../src/engine/simulate/solid/geometry/vec';
 import { SECOND, type Moment } from '../../../../../src/universe/time/clock';
-import { chances } from '../../../../../tools/solid/paths';
-import { MadeRelief, compass, forest, roll } from '../../../../../tools/solid/worlds';
+import { chances } from '../../../../../tools/measure/solid/paths';
+import { MadeRelief, compass, forest, roll } from '../../../../../tools/measure/solid/worlds';
 
 const METRE_PC = PC_PER_KM / 1000, LEVEL: Turn = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 const system = childFrame(universeFrame(), { id: 'system', kind: 'system', unitPc: METRE_PC, radius: 1e14 });
@@ -133,7 +133,7 @@ describe('how sure it is', () => {
       const { face, u, v } = faceOf(d), n = CELLS / 2 * 2 ** level, x = (u + 1) * n, y = (v + 1) * n, i = Math.floor(x), j = Math.floor(y), s = x - i, t = y - j, g = (a: number, b: number) => fine.at(direction(face, (i + a) / n - 1, (j + b) / n - 1));
       return (g(0, 0) * (1 - s) + g(1, 0) * s) * (1 - t) + (g(0, 1) * (1 - s) + g(1, 1) * s) * t;
     };
-    // source: no slope of values() is steeper than STEEP a / l, summed over the waves (tools/solid/worlds.ts), over the cell's diagonal and its stretch by the cube
+    // source: no slope of values() is steeper than STEEP a / l, summed over the waves (tools/measure/solid/worlds.ts), over the cell's diagonal and its stretch by the cube
     const cellM = Math.PI / 2 * R / (CELLS * 2 ** level), uncertainM = 2 * cellM * fine.w.waves.reduce((sum, { a, l }) => sum + 6.5 * a / l, 0);
     return { ...flat(() => 0), most: fine.most, least: fine.least, top: () => fine.most, uncertainM: () => uncertainM, matter: undefined,
       heights: (face, at_, x0, y0, n) => Float64Array.from({ length: (n + 1) ** 2 }, (_, k) => heightAt(direction(face, nodeAt(at_, x0 + k % (n + 1)), nodeAt(at_, y0 + Math.floor(k / (n + 1)))))) };

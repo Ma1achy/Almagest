@@ -1,4 +1,4 @@
-import { noteFault } from '../core/spawn';
+import { noteFault } from '../core/workers/spawn';
 import { fieldReply, type FieldReply } from './field/reply';
 import type { Where } from '../names/place/where';
 import type { FieldRequest } from './field/service';

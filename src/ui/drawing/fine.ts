@@ -1,4 +1,4 @@
-import type { Inset } from '../../core/drawing/screen';
+import type { Inset } from '../../engine/render/drawing/screen';
 
 export class Fine {
   private readonly made: HTMLCanvasElement[] = []; private keys: string[] = []; private images: CanvasImageSource[] = [];

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { workerFaults } from '../../../src/core/spawn';
+import { workerFaults } from '../../../src/core/workers/spawn';
 import { Book } from '../../../src/guide/keep';
 import { listenKeys } from '../../../src/ui/controls/browser';
 import { Pads, type PadLike } from '../../../src/ui/controls/pads';

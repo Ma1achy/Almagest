@@ -1,9 +1,9 @@
 import type { Cause } from '../../../../makers/flora/sites/causes/cause';
 import { stream } from '../../../../core/stream/index';
-import { inFrame, standing } from '../../../../core/camera/stand';
+import { inFrame, standing } from '../../../../core/physics/frames/stand';
 import { CELLS, direction, nodeAt, texelM } from '../../../../core/math/cube';
 import { add, clamp, dot, noise, sat, scale, smooth, unit } from '../../../../makers/land/noise';
-import type { Vector3 } from '../../../../core/light/sunlight';
+import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { CLIMATE_SIDE, daylight, readAt } from '../globe';
 import { DEEP_M, growing, livingPlaces, type Living, type LivingSheet } from './relief';
 import { atOnce } from '../../../../makers/galaxy/slices';

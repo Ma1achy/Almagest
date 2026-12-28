@@ -1,6 +1,6 @@
 // source: discs-systems/dust.py, planet-discs-3/light.py (Draine R_V 5.5, Mie)
-import table from '../../makers/galaxy/physics/data/light/grain-optics.json';
-import { radiance } from '../../core/light/planck';
+import table from '../../core/physics/light/dust/grain-optics.json';
+import { radiance } from '../../core/physics/light/planck';
 
 const ROW = 2, LAM = table.lambdaUm as number[];
 const KV_SMALL = (table.cExtVPerH as number[])[ROW]! * (table.gasToDust as number[])[ROW]! / (1.4 * 1.6735e-24);

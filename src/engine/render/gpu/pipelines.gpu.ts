@@ -1,5 +1,5 @@
 import { attemptAsync, succeeded, type Result } from '../../../core/result';
-import { mark } from '../../../core/start';
+import { mark } from '../../../core/tape/start';
 import { lastWords, noteRefused } from './recovery/last-words';
 
 const AT_ONCE = 2;

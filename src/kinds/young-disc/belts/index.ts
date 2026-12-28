@@ -4,7 +4,7 @@ import noiseWgsl from '../noise.wgsl?raw';
 import layerWgsl from '../layer.wgsl?raw';
 import beltsWgsl from './index.wgsl?raw';
 import { resolveWgslModule } from '../../../engine/render/gpu/wgsl-modules';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { starSpec } from '../optics';
 import type { Belts } from '../../../universe/systems/discs/belts';
 

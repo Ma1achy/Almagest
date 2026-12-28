@@ -1,6 +1,6 @@
 import { recording } from '../recording';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { workerFaults } from '../../../../../../src/core/spawn';
+import { workerFaults } from '../../../../../../src/core/workers/spawn';
 import { allowReload, safeArea, takeState } from '../../../../../../src/engine/render/gpu/recovery/restore';
 import { GpuMemoryTracker } from '../../../../../../src/engine/render/gpu/memory/tracker.gpu';
 import { GpuClock } from '../../../../../../src/engine/render/gpu/memory/march';

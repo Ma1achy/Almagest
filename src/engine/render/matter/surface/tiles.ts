@@ -1,7 +1,7 @@
 // source: docs/objects/materials.md, two words per texel
 import { matterCode } from '../compose';
 import { FAMILIES } from '../../../simulate/matter/families/index';
-import type { MaterialRow, Matter } from '../../../../core/matter/types';
+import type { MaterialRow, Matter } from '../../../../core/physics/matter/types';
 
 export const TILE = 128;
 export const TILE_BYTES = TILE * TILE * 8;

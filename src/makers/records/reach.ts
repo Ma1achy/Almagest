@@ -1,4 +1,4 @@
-import { childOf, draw } from '../../core/chain';
+import { childOf, draw } from '../../core/random/chain';
 import { formSystem } from '../../universe/systems/make';
 import { bodyOf, gravity, stars, luminosity, starsUnder, type Body, type StarSystem } from '../../universe/systems/record';
 import type { Bases } from './design/bases';

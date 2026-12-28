@@ -1,4 +1,4 @@
-import { spawn } from '../../../../../core/spawn';
+import { spawn } from '../../../../../core/workers/spawn';
 import { kerr, SPACES, STUDIES, type SpaceView } from '../../../../simulate/light/lens/metric';
 import type { Vector3 } from '../../../../simulate/light/lens/path';
 import type { Bent } from '../../../../simulate/light/lens/scene';

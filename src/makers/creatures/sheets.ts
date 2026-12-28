@@ -1,7 +1,7 @@
-import { childOf, draw } from '../../core/chain';
+import { childOf, draw } from '../../core/random/chain';
 import { failed, succeeded, type Result } from '../../core/result';
 import type { Moment } from '../../universe/time/clock';
-import { pow } from '../../universe/det';
+import { pow } from '../../core/math/det';
 import { bodyOf } from './face';
 import { mediaDrawn } from './growth/grown-base';
 import { MEDIA } from './media';

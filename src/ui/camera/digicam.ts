@@ -1,5 +1,5 @@
 import { attempt } from '../../core/result';
-import { heard } from '../../core/spawn';
+import { heard } from '../../core/workers/spawn';
 import type { ActionId, Context } from '../controls/actions';
 import { Hands } from '../controls/hands';
 import { Layout, hintFor, words } from '../controls/names';

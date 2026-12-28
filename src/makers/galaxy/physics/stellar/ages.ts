@@ -1,6 +1,6 @@
 import type { GalaxyStructureContext } from '../../subsystems/galaxy-field';
 import { birthFactor } from '../../subsystems/stars/associations';
-import { SCENE_RD } from '../../../../core/math/dynamics-units';
+import { SCENE_RD } from '../../../../core/physics/dynamics/dynamics-units';
 import { historyOf } from '../galaxy-model';
 import { shapeAt } from '../stars/star-history';
 import { BAR_AREA, BAR_Q, barShape, barShare } from './bar';

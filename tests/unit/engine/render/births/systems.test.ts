@@ -4,9 +4,9 @@ import { systemAt, momentAtAgeMyr } from '../../../../../src/universe/births/fac
 import { makeSystem } from '../../../../../src/universe/systems/make';
 import { steps, YEAR_S, UniverseClock } from '../../../../../src/universe/time/clock';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
-import { GLYPHS } from '../../../../../src/core/drawing/dots';
+import { GLYPHS } from '../../../../../src/engine/render/drawing/dots';
 import { systemFrame } from '../../../../../src/session/star-systems/scene';
-import { universeFrame } from '../../../../../src/core/camera/frames';
+import { universeFrame } from '../../../../../src/core/physics/frames/frames';
 import { drawSystemBirth, drawBirthTimeline } from '../../../../../src/engine/render/births/draw';
 import { answerBirths } from '../../../../../src/engine/simulate/births/verb';
 import { fieldOf, readField } from '../../../../../src/search/fields';

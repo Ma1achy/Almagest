@@ -1,4 +1,4 @@
-import { noteFault } from '../../../../core/spawn';
+import { noteFault } from '../../../../core/workers/spawn';
 import { unhandled } from '../../../../core/result';
 import { animalAt } from './kind';
 import type { AnimalFault } from '../../../../makers/fauna/request';

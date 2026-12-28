@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   alphaB, alphaEff, caseBEmissivity, caseBPerPhoton, hasNativeCurve, lineFilterWeight, lineRestUm, throughputAt,
-} from '../../../../../../src/makers/galaxy/physics/gas/light/lines';
+} from '../../../../../../src/core/physics/light/gas/recombination';
 import { REGISTERED_BANDS } from '../../../../../../src/makers/galaxy/spectrum/bands.gen';
 
 describe('Case-B hydrogen lines (Storey & Hummer 1995)', () => {

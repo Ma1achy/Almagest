@@ -1,4 +1,4 @@
-import { unreadable, type FileFault } from '../../../core/held-file';
+import { unreadable, type FileFault } from '../../../core/loading/held-file';
 import { attemptAsync, failed, succeeded, type Result } from '../../../core/result';
 import type { GiantMap, PieceMap } from './paint';
 import { unwaved, waves, type WaveFault } from './wave';
@@ -44,7 +44,7 @@ export async function unpack(file: ArrayBuffer): Promise<Result<PackedMap, FileF
   const data = through(body.value, 2 * rows, rows, planes, true);
   return succeeded({ rows, planes, cloud, dye, low, high, data });
 }
-// source: tools/planetary/giant-pieces.py
+// source: tools/studies/planetary/giant-pieces.py
 export const STEPS = [11, 10, 8, 12] as const;
 export interface PieceHead { nx: number; ny: number; planes: number; cloud: number; dye: number; low: number; high: number; km: number; radiusKm: number;   steps: number; axes: Float32Array }
 export interface PackedPiece extends PieceHead { data: Uint8Array<ArrayBuffer> }

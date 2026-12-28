@@ -10,7 +10,7 @@ import {
   allNetsInWorld,
 } from '../../../../../src/makers/infrastructure';
 import { filmMoment, YEAR_S } from '../../../../../src/universe/time/clock';
-import { universeFrame, childFrame } from '../../../../../src/core/camera/frames';
+import { universeFrame, childFrame } from '../../../../../src/core/physics/frames/frames';
 import {
   colourForNetLink,
   colourForNetNode,

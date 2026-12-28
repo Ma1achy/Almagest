@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Bands } from '../../../../../src/core/light/bands';
+import type { Bands } from '../../../../../src/core/physics/light/bands';
 import { matterAt } from '../../../../../src/engine/render/matter/compose';
 import { between, material } from '../../../../../src/engine/simulate/matter/endless';
 import { FAMILIES } from '../../../../../src/engine/simulate/matter/families/index';
@@ -9,7 +9,7 @@ import { readMaterial } from '../../render/matter/read';
 import { packMaterial } from '../../../../../src/engine/render/matter/row';
 import { SUBSTANCES, substance } from '../../../../../src/makers/stuffs/substances';
 import { TileStore, bakeCode, levelOf, mayTile, packTexel, texelM, tilesWgsl, unpackTexel, type TileAddress } from '../../../../../src/engine/render/matter/surface/tiles';
-import { NO_CAUSE, NONE, type MaterialRow, type PlaceFacts } from '../../../../../src/core/matter/types';
+import { NO_CAUSE, NONE, type MaterialRow, type PlaceFacts } from '../../../../../src/core/physics/matter/types';
 
 const EYE: Bands = { channels: [[[.61, 1]], [[.55, 1]], [[.465, 1]]], z: 0 };
 const place = (more: Partial<PlaceFacts> = {}): PlaceFacts => ({ kelvin: 285, rainMm: 2, gravity: 9.8, ground: ['quartz', 'orthoclase', 'biotite', 'illite'].map(substance), imagined: false, ...more });

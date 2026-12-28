@@ -1,6 +1,6 @@
 import { phase, rate, type Moment } from '../../../universe/time/clock';
 import { clamp, hash4, smooth } from '../../land/noise';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import {
   curvatureSpectrumB,
   directionalSpread,

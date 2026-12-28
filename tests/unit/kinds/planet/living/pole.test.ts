@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { convertVector } from '../../../../../src/core/camera/frames';
-import type { Vector3 } from '../../../../../src/core/light/sunlight';
+import { convertVector } from '../../../../../src/core/physics/frames/frames';
+import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 import { livingScene } from '../../../../../src/kinds/planet/living/example';
 import { systemFrames, twoSuns } from '../../../../../src/engine/simulate/worlds/scene';
 import { steps } from '../../../../../src/universe/time/clock';

@@ -4,7 +4,7 @@ import { readFile, type Made } from './list';
 import { copySave, deleteSave, fileOfSave, renameSave, takeSave } from '../saving/saves';
 import { saysOfSave, type SaveFault } from '../../names/saving/fault';
 import { attemptAsync, type Result } from '../../core/result';
-import { heard, noteFault } from '../../core/spawn';
+import { heard, noteFault } from '../../core/workers/spawn';
 import { hasCode, readCode, universeCode } from './code';
 import { barren, commonIn, setCommon, type Settings } from '../../universe/common';
 

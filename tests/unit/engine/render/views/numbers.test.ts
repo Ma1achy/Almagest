@@ -3,7 +3,7 @@ import { findScenario, withGenerator } from '../../../../../src/makers/galaxy/pr
 import { generateProceduralSplats } from '../../../../../src/makers/galaxy/presets/procedural/index';
 import { gasMaps } from '../../../makers/galaxy/physics/dust/gas/maps';
 import { GAS_TABLE, hydrogenPerDust, prepareGasMaps } from '../../../../../src/makers/galaxy/physics/dust/gas/maps';
-import { TAU_V_PER_H } from '../../../../../src/core/light/spectrum-domain';
+import { TAU_V_PER_H } from '../../../../../src/core/physics/light/spectrum-domain';
 import type { NumberRamp, NumbersObs } from '../../../../../src/makers/galaxy/obs';
 import { NM_PHASES, NUMBERS, NUMBER_RAMPS, gasWeights, numbersSettings, scaleMarks, scalePlace, shownValue, starMasses, starWeights } from '../../../../../src/engine/render/camera/observe/numbers/read';
 import { oklabLightness } from '../../../../../src/engine/render/camera/observe/dark-matter-look';

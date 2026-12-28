@@ -5,7 +5,7 @@ import { KINDS } from '../../../../../src/engine/simulate/matter/kinds';
 import { readMaterial } from './read';
 import { packMaterial } from '../../../../../src/engine/render/matter/row';
 import { MatterTable } from '../../../../../src/engine/render/matter/table';
-import { NONE, materialRow, type Cause, type Matter, type MaterialRow, type Vector3 } from '../../../../../src/core/matter/types';
+import { NONE, materialRow, type Cause, type Matter, type MaterialRow, type Vector3 } from '../../../../../src/core/physics/matter/types';
 
 export const flat = (m: Matter) => [...m.sub, ...m.share, ...m.n, m.rough, m.kelvin, m.shade, m.open, m.wet, m.film, m.filmUm, m.thickM, m.below];
 export const LOOK = `for (var k = 0u; k < 4u; k++) { out[o + k] = select(f32(m.sub[k]), -1.0, m.sub[k] == NO_ROW); out[o + 4u + k] = m.share[k]; }

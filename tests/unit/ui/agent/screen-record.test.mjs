@@ -1,8 +1,8 @@
 import { expect, it, vi } from 'vitest';
 import { readFileSync, writeFileSync, unlinkSync, rmdirSync } from 'node:fs';
 import { parse } from '../../../../src/ui/verbs.mjs';
-import { recordVisit, routeOf, verifyFilm } from '../../../../tools/look/screen-record.mjs';
-import { readPart } from '../../../../tools/look/part.mjs';
+import { recordVisit, routeOf, verifyFilm } from '../../../../tools/cli/inspect/screen-record.mjs';
+import { readPart } from '../../../../tools/cli/part.mjs';
 
 const available = { leave: true, onConsole: true, rate: 60 };
 const report = { film_agrees_with_log: true, film_pictures: 2, pictures: [{ film: 0 }, { film: 40 }], seconds: .04, faults: {} };

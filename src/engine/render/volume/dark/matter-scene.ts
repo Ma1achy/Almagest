@@ -1,7 +1,7 @@
-import { noteFault } from '../../../../core/spawn';
+import { noteFault } from '../../../../core/workers/spawn';
 import { body, coreAndSkirt, densityOf, enclosedOf, galaxyHalo, massOf, type DarkBody, type GalaxyHalo, type Term, type Vec3 } from '../../../../makers/galaxy/physics/dark-matter';
 import { concentration } from '../../../../makers/galaxy/physics/halo';
-import { G } from '../../../../core/math/dynamics-units';
+import { G } from '../../../../core/physics/dynamics/dynamics-units';
 import { galaxyInput, MILKY_WAY_HALO } from '../../../../makers/galaxy/physics/galaxy-model';
 import { ContractedHalo, GalaxyPotential } from '../../../../makers/galaxy/physics/potential';
 import { evaluateMergerCores, isDynamicalMergerEnabled } from '../../../../makers/galaxy/sim/merger/sim';

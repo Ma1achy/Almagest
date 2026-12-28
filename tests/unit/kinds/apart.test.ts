@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { WORLD_KINDS } from '../../../src/kinds/world';
-import { barePage, read, worldOfKinds } from '../../../tools/rules.mjs';
+import { barePage, read, worldOfKinds } from '../../../tools/checks/rules.mjs';
 
 it('keeps each kind once and its drawing out of the world', () => {
   expect(new Set(WORLD_KINDS.map(k => k.id)).size).toBe(WORLD_KINDS.length);

@@ -1,5 +1,5 @@
-import { radiance } from '../../core/light/planck';
-import type { Bands } from '../../core/light/bands';
+import { radiance } from '../../core/physics/light/planck';
+import type { Bands } from '../../core/physics/light/bands';
 import type { HoleDisc } from './index';
 import { LOW, TABLE } from '../../generated/hole-far-table.gen';
 

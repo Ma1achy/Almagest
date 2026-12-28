@@ -1,8 +1,9 @@
-import { universeFrame } from '../../../../../src/core/camera/frames';
+import { universeFrame } from '../../../../../src/core/physics/frames/frames';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import { template } from '../../../../../src/kinds/template/world';
 import { expect, it } from 'vitest';
-import { FramesNow, ItemIndex } from '../../../../../src/engine/run/things/items';
+import { FramesNow } from '../../../../../src/engine/render/camera/flight/frames-now';
+import { ItemIndex } from '../../../../../src/engine/run/things/items';
 import { Jobs, type Crew } from '../../../../../src/engine/run/jobs/queue';
 import type { AnyKind, Cell } from '../../../../../src/engine/run/things/kind';
 import { cellsRound, inCell, placeContext, Placer, placing, settingsOf, type NearGround, type PlaceAsk } from '../../../../../src/engine/run/things/place';
@@ -13,7 +14,7 @@ import { herb } from '../../../../../src/kinds/herb';
 import { treesIn, treeTally } from '../../../../../src/engine/simulate/life/tree/sown';
 import { atOnce } from '../../../../../src/makers/galaxy/slices';
 import { filmGround } from '../../simulate/life/film-ground';
-import { defaultCamera } from '../../../../../src/core/camera/state';
+import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 import { FlatThings } from '../../../../../src/session/things/index';
 import type { ByKind } from '../../../../../src/engine/render/level/open-world';
 

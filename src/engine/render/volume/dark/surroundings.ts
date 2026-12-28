@@ -1,6 +1,6 @@
 import { abundanceMatch } from '../../../../makers/galaxy/physics/halo';
 import { body, enclosedOf, galaxyHalo, type DarkBody, type GalaxyHalo, type Term, type Vec3 } from '../../../../makers/galaxy/physics/dark-matter';
-import { G } from '../../../../core/math/dynamics-units';
+import { G } from '../../../../core/physics/dynamics/dynamics-units';
 import { params as physics } from '../../../../makers/galaxy/physics/data/params';
 import type { DarkPlace } from '../../../../makers/galaxy/obs';
 import { concentration } from '../../../../makers/galaxy/physics/halo';

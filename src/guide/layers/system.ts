@@ -1,5 +1,6 @@
+import { orbitalPeriodS } from '../../core/physics/orbits/period';
 import { child, uniform, type Name } from '../../universe/census/chance';
-import { log, pow } from '../../universe/det';
+import { log, pow } from '../../core/math/det';
 import type { System, World } from '../shapes';
 import { fact, type Fact, type Guide, type Page, VERSION } from '../record';
 import { solid, stateOf } from '../standin/world';
@@ -63,11 +64,11 @@ export function systemGuide(o: SystemInput): Guide {
     if (st.fire > 0.55 && ground) f.push(fact('fires', {}, 0.45, 'infrared'));
     pages.push({ id: pid, layer: 'system', kind: KIND[w.kind], group: 'Planets', name, truth: 'made', facts: f, rule: { across: 0.03 }, moment: { doing: 'transit', say: 'crossing its sun' }, hints: ['Something goes round out there.', ground ? 'One with ground to stand on.' : 'One with no ground at all.'], size: 2 * w.radius * EARTH_R, seed: child(w.name, 9000) });
     if (w.rings) {
-      const R = 2.1 * w.radius * EARTH_R, hours = 2 * Math.PI * Math.sqrt(R ** 3 / (3.986e14 * w.mass)) / 3600;
+      const R = 2.1 * w.radius * EARTH_R, hours = orbitalPeriodS(R, 3.986e14 * w.mass) / 3600;
       pages.push({ id: `${pid}/r`, layer: 'system', kind: 'rings', group: 'Rings and belts', name: `Rings of ${name}`, truth: 'made', facts: [fact('ring-owner', { world: name }, 0.3), fact('ring-round', { hours }, 0.5, 'motion', { key: 'too-close', v: {} }), fact('ring-wide', { km: 2 * R / 1000 * 1.15 }, 0.4, 'measure')], rule: { across: 0.12 }, moment: { doing: 'edge-on', say: 'seen edge-on' }, hints: ['A line of light where there should be none.'], size: 2.3 * R, seed: child(w.name, 9001) });
     }
     w.moons.forEach((m, j) => {
-      const R = m.far * 1e6, moonDays = 2 * Math.PI * Math.sqrt(R ** 3 / (3.986e14 * w.mass)) / 86400, q = stateOf(m, s.suns, o.age, { days: moonDays, au: w.far }), wide = 2 * w.radius * EARTH_R / R * DEG, g: Fact[] = [];
+      const R = m.far * 1e6, moonDays = orbitalPeriodS(R, 3.986e14 * w.mass) / 86400, q = stateOf(m, s.suns, o.age, { days: moonDays, au: w.far }), wide = 2 * w.radius * EARTH_R / R * DEG, g: Fact[] = [];
       g.push(fact('moon-of', { world: name, n: w.moons.length, nth: ORDER[j]! }, 0.15)); g.push(fact('moon-size', { km: 2 * m.radius * 6371, share: m.radius / w.radius }, off(m.radius, 0.2, 6), 'scale'));
       g.push(fact('moon-round', { days: moonDays, hours: moonDays * 24 }, off(moonDays, 4, 20), 'motion')); g.push(fact('same-face', { world: name }, 0.25, 'motion', j ? undefined : { key: 'near-tide', v: { world: name } }));
       g.push(fact('world-in-sky', { world: name, times: wide / 0.533, deg: wide }, off(wide, 4, 8), 'near')); g.push(fact('warmth', { c: q.t }, off(m.kelvin, 150, 4), 'infrared')); g.push(fact('pull', { g: q.g }, off(q.g, 1.2, 8), 'measure'));

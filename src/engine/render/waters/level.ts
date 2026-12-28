@@ -1,5 +1,5 @@
-import type { CameraState } from '../../../core/camera/state';
-import { UNIVERSE_CELL_PC } from '../../../core/camera/frames';
+import type { CameraState } from '../camera/flight/state';
+import { UNIVERSE_CELL_PC } from '../../../core/physics/frames/frames';
 import type { FlatSpace } from '../debug-picture/scene';
 import { classifyFrustum, webFrustum, type Frustum, type WebSelection } from '../level/web';
 import type { SeaTile, WebSea } from '../web/sea';

@@ -1,4 +1,4 @@
-import type { FramePosition } from '../../../core/camera/frames';
+import type { FramePosition } from '../../../core/physics/frames/frames';
 import type { Bands8 } from '../../../makers/sound/wave/bands';
 import type { Numbers } from '../../../makers/sound/making';
 import type { SoundMedium } from '../../../makers/sound/wave/medium';

@@ -1,6 +1,6 @@
-import * as det from '../det';
+import * as det from '../../core/math/det';
 import { broken } from '../../core/result';
-import { draw, inSpace } from '../../core/chain';
+import { draw, inSpace } from '../../core/random/chain';
 import { seconds, steps, window, words, type Moment } from '../time/clock';
 import { share, type Common } from '../common';
 import { streamOf } from '../../core/stream/index';

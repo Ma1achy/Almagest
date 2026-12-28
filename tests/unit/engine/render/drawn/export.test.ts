@@ -8,7 +8,7 @@ import { encodeGif, encodeIndexed, type GifSpec } from '../../../../../src/engin
 import { buildSvg, type ExportLayer } from '../../../../../src/engine/render/drawn/lines/page/svg';
 import { halfToFloat } from '../../../../../src/engine/render/drawn/records';
 import { defaultParams, generateProceduralSplats } from '../../../../../src/makers/galaxy/presets/procedural/index';
-import { defaultCamera } from '../../../../../src/core/camera/state';
+import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 
 const hash = (b: ArrayLike<number>) => { let h = 2166136261; for (let i = 0; i < b.length; i++) h = Math.imul(h ^ b[i]!, 16777619) >>> 0; return h; }, read = (n: string) => JSON.parse(readFileSync(new URL(`../../../../../public/drawn/${n}.json`, import.meta.url), 'utf8'));
 const frames = [0, 1, 2].map(f => Uint8ClampedArray.from({ length: 4 * 60 * 40 }, (_, i) => (i * 7 + f * 31 + (i >> 5)) % 256)), spec: Omit<GifSpec, 'mode'> = { width: 60, height: 40, paper: [230, 222, 206], ink: [29, 27, 25], delayCs: 8 };

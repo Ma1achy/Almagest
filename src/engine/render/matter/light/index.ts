@@ -9,8 +9,8 @@
 import { optics } from '../../../simulate/matter/light/front';
 import { SUBSTANCES } from '../../../../makers/stuffs/substances';
 import { substanceFloats } from '../table';
-import { NONE, type Matter, type Substance, type Vector3 } from '../../../../core/matter/types';
-import type { Bands } from '../../../../core/light/bands';
+import { NONE, type Matter, type Substance, type Vector3 } from '../../../../core/physics/matter/types';
+import type { Bands } from '../../../../core/physics/light/bands';
 
 type Light = [number, number, number];
 export interface Skin { n: Vector3; rough: number; sent: Light; front: number; mirror: Light; open: number; warm: Light; clear: number; through: Light }

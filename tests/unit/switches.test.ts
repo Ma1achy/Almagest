@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { openSwitches, programOf } from '../../tools/switches.mjs';
+import { openSwitches, programOf } from '../../tools/checks/code/switches.mjs';
 
 function found(body: string) {
   const root = mkdtempSync(join(tmpdir(), 'switches-'));

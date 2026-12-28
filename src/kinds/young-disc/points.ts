@@ -1,6 +1,6 @@
 import { type Birth, bodies } from '../../makers/worlds/young-disc';
 import type { BirthTables } from './made.gpu';
-import type { Vector3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/physics/light/sunlight';
 import { starSpec, planetLight, otherStar } from './optics';
 
 const STAR_SHOWN = .02;

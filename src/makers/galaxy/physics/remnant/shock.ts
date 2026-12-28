@@ -1,4 +1,4 @@
-// source: tools/shocks/shock.py
+// source: tools/build/tables/shock-lines.py
 import { rbLines } from './front.twin';
 import table from '../data/gas/shock-lines.json';
 

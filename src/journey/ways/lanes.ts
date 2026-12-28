@@ -1,18 +1,19 @@
-import type { Vec3 } from '../../core/camera/frames';
+import { orbitalPeriodS } from '../../core/physics/orbits/period';
+import type { Vec3 } from '../../core/physics/frames/frames';
 import { failed, succeeded, type Result } from '../../core/result';
 import { SECOND, moment, steps, type Moment } from '../../universe/time/clock';
 import type { StarSystem } from '../../universe/systems/record';
 import type { WayGroundSource } from '../../makers/ways/ground-sample';
 import type { WayBodyRecord } from '../../makers/ways/record';
-import { obstacles } from '../clear';
-import { circle, period } from '../orbits/conic';
-import { above, land, pieces as routePieces, rise, type Ship } from '../fly';
-import { pieceAt, seenFrom, span, stateAt, type AnyPiece, type Coast, type Piece } from '../record';
-import type { System } from '../system';
-import { arrivalOrbit, choose, MANNERS, orbitNear } from '../choice';
-import { raise, type Route } from '../orbits/transfer';
-import { add, clamp, len, PI, unit, type Vector3 } from '../orbits/vec';
-import { rootOf, systemOf } from '../worlds';
+import { obstacles } from '../route/clear';
+import { circle, period } from '../../core/physics/orbits/conic';
+import { above, land, pieces as routePieces, rise, type Ship } from '../ship/fly';
+import { pieceAt, seenFrom, span, stateAt, type AnyPiece, type Coast, type Piece } from '../ship/record';
+import type { System } from '../worlds/system';
+import { arrivalOrbit, choose, MANNERS, orbitNear } from '../route/choice';
+import { raise, type Route } from '../route/transfer';
+import { add, clamp, len, unit, type Vector3 } from '../../core/math/vec';
+import { rootOf, systemOf } from '../worlds/worlds';
 import { planApproachAndDock, type DockingPlan, type DockingTarget } from './docking';
 import { chooseLandingSites, type LandingSite } from './landing-sites';
 
@@ -67,7 +68,7 @@ const orbitOf = (sys: System, worldId: string, altitudeM?: number): number => al
 interface OrbitChange { readonly route: Route; readonly waitS: number }
 function changeOrbit(sys: System, fromId: string, qFrom: number, toId: string, qTo: number, startS: number): OrbitChange | null {
   if (fromId === toId) {
-    const pole = sys.get(fromId).pole, waitS = 0.12 * 2 * PI * Math.sqrt(qFrom ** 3 / sys.get(fromId).mu);
+    const pole = sys.get(fromId).pole, waitS = 0.12 * orbitalPeriodS(qFrom, sys.get(fromId).mu);
     const route = raise(sys, { from: { world: fromId, q: qFrom, pole }, to: { world: toId, q: qTo, pole }, leave: startS + waitS, arrive: startS + waitS + 3600, pole });
     return route && { route, waitS };
   }
@@ -125,7 +126,7 @@ export function planShipWay(ship: WayBodyRecord, from: ShipEndpoint, to: ShipEnd
     const change = changeOrbit(sys, from.worldId, leavesM, to.worldId, goalM, atS);
     if (!change) return none(`no transfer found from ${from.worldId} to ${to.worldId}`);
     ({ route } = change);
-    const stayS = STAY_TURNS * 2 * PI * Math.sqrt(goalM ** 3 / sys.get(to.worldId).mu), flown = routePieces(sys, route, change.waitS, stayS, engineOf(ship)), own = from.kind === 'ground' ? [from.worldId] : [];
+    const stayS = STAY_TURNS * orbitalPeriodS(goalM, sys.get(to.worldId).mu), flown = routePieces(sys, route, change.waitS, stayS, engineOf(ship)), own = from.kind === 'ground' ? [from.worldId] : [];
     const struck = obstacles(sys, flown, { air: own, ground: own, rings: true }).find(hit => hit.room < 0);
     if (struck) return none(`the transfer meets ${struck.what} of ${struck.world}`);
     take(flown, route.dv, `patched-conic transfer (${route.dv.toFixed(0)} m/s)`);

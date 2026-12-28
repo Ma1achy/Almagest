@@ -1,3 +1,4 @@
+import { stellarView } from '../../../../../src/engine/render/camera/flight/stellar';
 import { describe, expect, it } from 'vitest';
 import {
   cameraRotationMatrix,
@@ -11,7 +12,7 @@ import {
   startGoToPoint3D,
   stepFlyCamera,
   toUnifiedPinholeCamera,
-} from '../../../../../src/core/camera/state';
+} from '../../../../../src/engine/render/camera/flight/state';
 import { compileLensAndSkyUniforms } from '../../../../../src/engine/render/light/lens/lensing';
 import { defaultParams, generateProceduralSplats, PRESETS } from '../../../../../src/makers/galaxy/presets/procedural/index';
 import { CameraStarfieldRefiner } from '../../../../../src/makers/galaxy/subsystems/stars/camera-starfield';
@@ -200,8 +201,8 @@ export function checkContinuity() {
         const wO = new Float32Array(16000);
         const wF = new Float32Array(16000);
 
-        const stO = refOrbit.updateDynamicOctree(uOrbit, dynO, wO, 0, 12000, false);
-        const stF = refFly.updateDynamicOctree(uFly, dynF, wF, 0, 12000, false);
+        const stO = refOrbit.updateDynamicOctree(stellarView(uOrbit), dynO, wO, 0, 12000, false);
+        const stF = refFly.updateDynamicOctree(stellarView(uFly), dynF, wF, 0, 12000, false);
         expect(stO.dynamicPrimCount).toBe(stF.dynamicPrimCount);
         expect(stO.activeOctreeLevels).toBe(stF.activeOctreeLevels);
         for (let i = 0; i < stO.dynamicPrimCount; i++) {

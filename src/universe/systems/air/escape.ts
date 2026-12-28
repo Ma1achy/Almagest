@@ -1,5 +1,6 @@
-import * as det from '../../det';
-import { EARTH_KG, EARTH_M, G } from '../record';
+import * as det from '../../../core/math/det';
+import { EARTH_KG, EARTH_M } from '../record';
+import { gravityM3KgS2 as G } from '../../../core/physics/orbits/period';
 
 // source: Watson et al. energy-limited escape, 10% efficiency prior.
 // XUV saturation 10^-3 for 0.1 Gyr, then t^-1.23 after Ribas et al. (2005), from memory.

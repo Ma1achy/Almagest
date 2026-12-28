@@ -1,10 +1,10 @@
-// rows of PN: written by tools/rows/write.mjs, do not edit
+// rows of PN: written by tools/build/rows/write.mjs, do not edit
 const PN_ROWS: u32 = 3u;
 const PN_LIGHT: u32 = 0u;  // high, hydrogen, low, star
 const PN_MAP: u32 = 1u;  // x, y, n, m
 const PN_SIZE: u32 = 2u;  // grid, rms, outer, globules
 // end of the rows of PN
-// rows of PN_GLOBS: written by tools/rows/write.mjs, do not edit
+// rows of PN_GLOBS: written by tools/build/rows/write.mjs, do not edit
 const PN_GLOBS_ROWS: u32 = 3090u;
 const PN_GLOBS_FIRST: u32 = 0u;  // x, y, z, share
 const PN_GLOBS_SECOND: u32 = 1u;  // x, y, z, half
@@ -12,13 +12,13 @@ const PN_GLOBS_CELLS: u32 = 2u;  // 400 rows
 const PN_GLOBS_LIST: u32 = 402u;  // 1536 rows
 const PN_GLOBS_KNOTS: u32 = 1938u;  // 1152 rows
 // end of the rows of PN_GLOBS
-// rows of PN_KNOT: written by tools/rows/write.mjs, do not edit
+// rows of PN_KNOT: written by tools/build/rows/write.mjs, do not edit
 const PN_KNOT_ROWS: u32 = 3u;
 const PN_KNOT_PLACE: u32 = 0u;  // x, y, z, size
 const PN_KNOT_TAIL: u32 = 1u;  // x, y, z, long
 const PN_KNOT_LOOK: u32 = 2u;  // light, stretch, bend, seed
 // end of the rows of PN_KNOT
-// rows of PN_ATLAS: written by tools/rows/write.mjs, do not edit
+// rows of PN_ATLAS: written by tools/build/rows/write.mjs, do not edit
 const PN_UNIT: f32 = 64.;
 const PN_POWER = 1.3;
 // end of the rows of PN_ATLAS

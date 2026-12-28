@@ -9,7 +9,7 @@ import { barFront } from '../../gas/structure/lanes';
 import { coldNormalisation } from '../../gas/structure/mixture';
 import { logSigma } from '../../gas/flow/disc-structure';
 import { leroyPressure } from '../../gas/pressure';
-import { MYR_PER_KPC_PER_KMS } from '../../../../../core/math/dynamics-units';
+import { MYR_PER_KPC_PER_KMS } from '../../../../../core/physics/dynamics/dynamics-units';
 import { smoothstep01, type GalaxyStructureContext } from '../../../subsystems/galaxy-field';
 import { evalYoungMidplaneZ, LOCAL_DISC_KPC } from '../../../subsystems/disc/warp';
 import { DIG_REACH_KPC, prepareGasMaps } from './maps';

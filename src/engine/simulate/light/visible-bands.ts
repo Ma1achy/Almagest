@@ -1,6 +1,6 @@
-import type { Bands } from '../../../core/light/bands';
-import { radiance } from '../../../core/light/planck';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Bands } from '../../../core/physics/light/bands';
+import { radiance } from '../../../core/physics/light/planck';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 
 // source: cloud/ringed-giants ringmodel.py (PDS/Cassini tables)
 export const LAM = [.40, .44, .48, .52, .56, .60, .64, .69] as const;

@@ -1,5 +1,5 @@
 import type { Result } from '../../../../core/result';
-import { EV, H, KB, evOfNu } from '../../../../core/light/spectrum-domain';
+import { EV, H, KB, evOfNu } from '../../../../core/physics/light/spectrum-domain';
 import type { Moment } from '../../../../universe/time/clock';
 import { DISC_RG, SHADOW_RG, gravityRadius } from '../../../../universe/systems/stars/hole';
 import { SUN_KG } from '../../../../universe/systems/record';

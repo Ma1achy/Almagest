@@ -1,4 +1,4 @@
-import { cos, exp, sin } from '../../../universe/det';
+import { cos, exp, sin } from '../../../core/math/det';
 import { SECOND, type Moment } from '../../../universe/time/clock';
 import type { BeingId } from './lives';
 import type { OpenGround } from '../open-ground';

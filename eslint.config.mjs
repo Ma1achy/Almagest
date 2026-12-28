@@ -1,4 +1,4 @@
-// One job: no promise may fail unheard. Style is not this file's business. tools/promises.mjs runs it against the list of today's places.
+// One job: no promise may fail unheard. Style is not this file's business. tools/checks/slop/promises.mjs runs it against the list of today's places.
 import { parser, plugin } from 'typescript-eslint';
 
 export default [{

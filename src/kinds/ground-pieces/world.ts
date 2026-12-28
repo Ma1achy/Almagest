@@ -1,12 +1,12 @@
 import { facesOf, turnedRows } from '../../engine/simulate/solid/geometry/bodies';
 import { worldKind } from '../../engine/run/things/kind';
 import type { PieceGroup } from '../../makers/records/things';
-import type { Quat } from '../../core/matter/types';
-import type { Vector3 } from '../../core/matter/types';
+import type { Quat } from '../../core/physics/matter/types';
+import type { Vector3 } from '../../core/physics/matter/types';
 import { hasLoad, madeCell } from '../../engine/run/things/made-land';
 import { ballMesh } from '../../engine/simulate/surface/ball';
 import { packNormal } from '../../core/math/normal';
-import { mat3ToQuat } from '../../core/camera/state';
+import { mat3ToQuat } from '../../core/physics/frames/rotation';
 import { EACH, GROUND_MAKER, LOADS, MAKERS, PIECE, SKIN, USED, VALLEY_MAKER, VARIANTS, aboutPlace, castOf, classM, handLaid, isRiver, levelAt, piecesIn, skinOf, type Maker } from '../../makers/ground/core';
 import { isStony } from '../../makers/ground/makers';
 

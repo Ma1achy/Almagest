@@ -1,4 +1,4 @@
-import * as det from '../det';
+import * as det from '../../core/math/det';
 import { AU, DAY, EARTH_KG, EARTH_M, SUN_KG, SUN_M, bodyOf, pairOf, periodOf, massOf, starsUnder, luminosity, type Body, type StarSystem } from './record';
 import { balance, dwarf } from './bodies';
 import { DISCS, settleHole } from './stars/hole';

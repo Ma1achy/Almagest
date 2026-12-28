@@ -1,6 +1,6 @@
 import { phase, rate, type Moment, type Rate } from '../../../universe/time/clock';
 import { EARTH_DAY_S, EARTH_YEAR_S, TAU, atan2, clamp, cos, cross3, eastOf, mix, pow, sat } from './math';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { gridOf } from './grid';
 import type { ClimateRecord } from './record';
 import { riverSwellAt, routeRivers, type RiverNetwork } from './rivers';

@@ -3,10 +3,10 @@ import { filmMoment, SECOND, type Moment } from '../../../../../src/universe/tim
 import { createMindLevels, inspectMindsAt } from '../../../../../src/engine/render/minds';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import { makeFrame } from '../../../../../src/engine/render/frame/world';
-import { defaultCamera, type CameraState } from '../../../../../src/core/camera/state';
-import { childFrame, PC_PER_KM, universeFrame } from '../../../../../src/core/camera/frames';
+import { defaultCamera, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
+import { childFrame, PC_PER_KM, universeFrame } from '../../../../../src/core/physics/frames/frames';
 import { DayGrid, deserializeMindChanges, MindRegion, selectMindRecords, type MindChange, type MindRecord } from '../../../../../src/makers/minds';
-import { GLYPHS } from '../../../../../src/core/drawing/dots';
+import { GLYPHS } from '../../../../../src/engine/render/drawing/dots';
 import { openPlace, plainPlace } from '../../../makers/minds/plain-place';
 
 const EARTHS_YEAR = BigInt(Math.round(86400 * 365.2422)) * SECOND;

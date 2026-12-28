@@ -1,4 +1,4 @@
-import { SCENE_RD } from '../../../core/math/dynamics-units';
+import { SCENE_RD } from '../../../core/physics/dynamics/dynamics-units';
 import { uniform } from '../../../universe/census/chance';
 import { ageAt } from '../../../universe/census/cosmos';
 import type { Formation } from '../../../universe/census/formation';

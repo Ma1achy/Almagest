@@ -1,4 +1,4 @@
-import * as det from '../det';
+import * as det from '../../core/math/det';
 import type { GalaxyMark, SkyListing } from '../catalogue/listing';
 import type { Vec3 } from '../interface';
 import type { Seen } from '../sky/index';

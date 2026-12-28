@@ -1,7 +1,7 @@
 import { failed, succeeded, type Result } from '../../core/result';
 import type { Item } from '../records/things';
-import type { Quat } from '../../core/matter/types';
-import type { Vector3 } from '../../core/matter/types';
+import type { Quat } from '../../core/physics/matter/types';
+import type { Vector3 } from '../../core/physics/matter/types';
 import { orbitWay } from '../ways/way';
 import type { StarSystem } from '../../universe/systems/record';
 

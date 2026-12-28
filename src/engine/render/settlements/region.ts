@@ -1,5 +1,5 @@
 import type { Eye } from '../level/world';
-import { type Frame, type Vec3, convert } from '../../../core/camera/frames';
+import { type Frame, type Vec3, convert } from '../../../core/physics/frames/frames';
 import { SETTLEMENT_COLOURS } from './draw';
 
 export function eyeInBodyFrame(eye: Eye, bodyFrame: Frame): Vec3 {

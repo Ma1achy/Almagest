@@ -1,5 +1,5 @@
 import { params as p } from '../data/params';
-import { SCENE_RD } from '../../../../core/math/dynamics-units';
+import { SCENE_RD } from '../../../../core/physics/dynamics/dynamics-units';
 
 export function interpolate(rows: number[][], x: number) {
   let a = rows[0]!;

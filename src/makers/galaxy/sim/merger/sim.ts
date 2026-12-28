@@ -1,4 +1,4 @@
-import { profileMs } from '../../../../core/profile';
+import { profileMs } from '../../../../core/tape/profile';
 import {
   MERGER_DT,
   GAS_COLL_EVERY,

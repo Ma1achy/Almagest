@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { direction, faceOf } from '../../../../src/core/math/cube';
-import { convertVector, universeFrame, type Vec3 } from '../../../../src/core/camera/frames';
-import type { Vector3 } from '../../../../src/core/light/sunlight';
+import { convertVector, universeFrame, type Vec3 } from '../../../../src/core/physics/frames/frames';
+import type { Vector3 } from '../../../../src/core/physics/light/sunlight';
 import { systemFrames } from '../../../../src/engine/simulate/worlds/scene';
 import { placed, systemFrame } from '../../../../src/session/star-systems/scene';
 import { HappeningCalendar, NOBODY } from '../../../../src/makers/happenings/calendar';

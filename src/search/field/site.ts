@@ -1,5 +1,5 @@
 import { broken } from '../../core/result';
-import { noteFault } from '../../core/spawn';
+import { noteFault } from '../../core/workers/spawn';
 import { livingPlanet } from '../../makers/worlds/living/of-body';
 import { lapse } from '../../makers/worlds/living/globe';
 import { wet, type Planet } from '../../makers/worlds/living/record';

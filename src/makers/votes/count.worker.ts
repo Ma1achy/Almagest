@@ -1,4 +1,4 @@
-import { answering } from '../../core/spawn';
+import { answering } from '../../core/workers/spawn';
 import { VoteService, type Ask, type VotedGalaxy } from './service';
 
 export type ToVotes = { id: number; ask: Ask; url: string };

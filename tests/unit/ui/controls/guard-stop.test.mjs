@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { guardPage } from '../../../../tools/gpu-safe/guard.mjs';
+import { guardPage } from '../../../../tools/cli/gpu-safe/guard.mjs';
 
 vi.mock('node:child_process', () => ({ spawnSync: () => ({ stdout: 'fixture' }) }));
 vi.mock('node:fs', async load => ({ ...await load(), existsSync: () => false, appendFileSync: vi.fn() }));

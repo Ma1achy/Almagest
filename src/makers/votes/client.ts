@@ -1,4 +1,4 @@
-import { spawn } from '../../core/spawn';
+import { spawn } from '../../core/workers/spawn';
 import type { Ask, VotedGalaxy } from './service';
 import type { FromVotes, ToVotes } from './count.worker';
 

@@ -1,4 +1,4 @@
-import { cameraFocalPx } from '../../core/camera/state';
+import { cameraFocalPx } from '../../engine/render/camera/flight/state';
 import { attemptAsync, succeeded } from '../../core/result';
 import { SCREEN } from '../../engine/render/debug-picture/scene';
 import { kinds } from '../../engine/render/debug-picture/draws';

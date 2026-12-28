@@ -12,10 +12,10 @@ import {
   edge,
   radialSummary,
   renderMetrics,
-} from '../../../../../../tools/dust/dust-metrics';
+} from '../../../../../../tools/measure/dust/dust-metrics';
 import { generateProceduralSplats, PRESETS } from '../../../../../../src/makers/galaxy/presets/procedural/index';
-import { kpcPerUnit } from '../../../../../../src/core/math/dynamics-units';
-import { defaultCamera } from '../../../../../../src/core/camera/state';
+import { kpcPerUnit } from '../../../../../../src/core/physics/dynamics/dynamics-units';
+import { defaultCamera } from '../../../../../../src/engine/render/camera/flight/state';
 
 it('keeps scene geometry fixed as the physical disc size varies', () => {
   expect(kpcPerUnit(3.85)).toBeCloseTo(7);

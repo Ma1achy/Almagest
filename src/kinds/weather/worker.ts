@@ -1,4 +1,4 @@
-import { answering } from '../../core/spawn';
+import { answering } from '../../core/workers/spawn';
 import { browserShelf } from '../../engine/run/memory/shelf';
 import { Desk, type Ask, type Tell } from './desk';
 

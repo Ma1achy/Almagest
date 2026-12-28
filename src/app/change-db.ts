@@ -1,7 +1,7 @@
 import { keepStore, type ChangeDb, type Keeper, type Kept } from '../names/change/keeper';
 import type { ChangeShelf } from '../names/change/shelf';
 import { attemptAsync, failed } from '../core/result';
-import { heard } from '../core/spawn';
+import { heard } from '../core/workers/spawn';
 import { saysOfSave, storageFault } from '../names/saving/fault';
 
 const NAME = 'almagest.changes', LOG = 'log', FOLD = 'fold', META = 'meta';

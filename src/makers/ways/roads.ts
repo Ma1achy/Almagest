@@ -1,4 +1,4 @@
-import type { Vec3 } from '../../core/camera/frames';
+import type { Vec3 } from '../../core/physics/frames/frames';
 import { succeeded, type Result } from '../../core/result';
 import { seconds, YEAR_S, steps, type Moment } from '../../universe/time/clock';
 import {

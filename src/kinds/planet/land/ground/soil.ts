@@ -1,5 +1,5 @@
 import type { Soil } from '../../../../makers/stuffs/land-light';
-import type { Vector3 } from '../../../../core/light/sunlight';
+import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { CELLS, STORE, faceOf, texelM } from '../../../../core/math/cube';
 import { heldSoil, soilOf } from '../../../../makers/worlds/land/ground/held';
 import { inWorker } from '../../../../makers/worlds/made/index';

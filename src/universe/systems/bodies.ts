@@ -2,9 +2,10 @@
  * Sizes and temperatures from masses. Stars: rough powers of the main sequence, good to some 10 % (PRIOR), and giants from their light. Planets: the solid
  * laws of Seager et al. 2007 and an envelope after Lopez and Fortney 2014, as cloud/planet-discs-3 has them (interior.py), without its slow cooling.
  */
-import * as det from '../det';
+import * as det from '../../core/math/det';
 import { clamp, log10Deterministic, smooth, ten } from './chance';
-import { G, EARTH_KG, EARTH_M, SUN_K } from './record';
+import { gravityM3KgS2 as G } from '../../core/physics/orbits/period';
+import { EARTH_KG, EARTH_M, SUN_K } from './record';
 
 const pow = det.pow;
 /** Radius (suns), temperature (K) of an ordinary star of this mass (suns). */

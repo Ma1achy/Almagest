@@ -1,9 +1,9 @@
-import { heldFile } from '../../../core/wasm';
+import { heldFile } from '../../../core/loading/wasm';
 import { GLOW_STEPS } from '../../land/cloud';
 import { lampOf } from '../../land/lava-places/heat';
 import { isLavaPlace, lavaPlace } from '../../land/lava-places/place';
 import { bit, skinAt } from '../../land/lava-places/skin';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { recordedPlace } from '../kept';
 import { fullAt, type Maker } from '../makers';
 import { GROUND, isRiver, levelAt } from '../core';

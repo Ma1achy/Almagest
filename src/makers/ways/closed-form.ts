@@ -1,4 +1,4 @@
-import type { Vec3 } from '../../core/camera/frames';
+import type { Vec3 } from '../../core/physics/frames/frames';
 import { SECOND, moment, seconds, steps, window as clockWindow, type Moment } from '../../universe/time/clock';
 import { cellTraversalSummary, type WayMode } from './cost';
 import { cross3, dot3, tangentAxes, unitDir, type WayGroundSource, type WayLayer } from './ground-sample';

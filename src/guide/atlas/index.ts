@@ -1,4 +1,4 @@
-import type { CameraState } from '../../core/camera/state';
+import type { CameraState } from '../../engine/render/camera/flight/state';
 import type { BodyScene } from '../../engine/simulate/worlds/scene';
 import type { Moment } from '../../universe/time/clock';
 import bodies from './data/bodies.json';

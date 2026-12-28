@@ -1,6 +1,6 @@
 // source: cloud/inner-zoom clip.py; m
 import type { Eye } from './eyes';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 
 export interface Bed { seed: number; share: readonly [number, number, number, number, number, number] }
 

@@ -1,4 +1,4 @@
-import { byName } from '../../../../core/chain';
+import { byName } from '../../../../core/random/chain';
 import { IN_THE_SEA } from '../../home-air';
 import { growCoralBranches, type ReefSpeciesBase } from '../../reef-records';
 import { DEFAULT_LIMITS_BY_ROLE, type BaseBodyDesign, type BasePartSpec } from './design';

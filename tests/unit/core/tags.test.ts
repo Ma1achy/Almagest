@@ -1,6 +1,6 @@
 import { valueOf } from '../names/value';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { draw } from '../../../src/core/chain';
+import { draw } from '../../../src/core/random/chain';
 import { sights } from '../../../src/names/place/sights';
 import { galaxyKey, starKey, type StarAt, type Vector3 } from '../../../src/names/place/where';
 import type { Galaxy } from '../../../src/universe/census/galaxy';

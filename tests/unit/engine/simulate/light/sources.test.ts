@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { nuOfUm, nuOfEv, NU_MIN, NU_MAX } from '../../../../../src/core/light/spectrum-domain';
+import { nuOfUm, nuOfEv, NU_MIN, NU_MAX } from '../../../../../src/core/physics/light/spectrum-domain';
 import { defaultParams } from '../../../../../src/makers/galaxy/presets/procedural/index';
 import { lightFor } from '../../../../../src/makers/galaxy/physics/galaxy-model';
 import { galaxySpectrum, bandPower } from '../../../../../src/makers/galaxy/physics/spectrum/galaxy';

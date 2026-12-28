@@ -1,7 +1,7 @@
 import { interp } from '../../../core/math/table';
 import { FLOWS, KINDS } from '../giants/kinds';
 import { dot } from '../../../makers/land/noise';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { spotLight } from '../../../makers/field/star/look';
 import { spotsSeen, spotted } from '../../../makers/field/star/spots';
 import { sunny } from './derived';

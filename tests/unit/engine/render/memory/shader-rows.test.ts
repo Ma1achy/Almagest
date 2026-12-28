@@ -2,9 +2,9 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { Table, withRows } from '../../../../../src/core/memory/table';
 import { HiiRows } from '../../../../../src/engine/render/volume/layout';
-import { blocks } from '../../../../../tools/rows/blocks';
+import { blocks } from '../../../../../tools/build/rows/blocks';
 
-test('the shaders hold the row constants of today\'s declarations (else: node tools/rows/write.mjs)', () => {
+test('the shaders hold the row constants of today\'s declarations (else: node tools/build/rows/write.mjs)', () => {
   for (const [file, ...tables] of blocks) { const text = readFileSync(file, 'utf8'); expect(tables.reduce(withRows, text), file).toBe(text); }
 });
 

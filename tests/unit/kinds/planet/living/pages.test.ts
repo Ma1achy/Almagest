@@ -4,14 +4,14 @@ import { PageTable } from '../../../../../src/kinds/planet/land/page/table';
 import { groundHeight, sheet, world } from '../../../../../src/makers/worlds/land/ground/relief';
 import { DROWNED_KM, WORLDS, landOf, wetGround } from '../../../../../src/makers/worlds/living/record';
 import { livingScene } from '../../../../../src/kinds/planet/living/example';
-import { viewAxes } from '../../../../../src/core/camera/view-axes';
+import { viewAxes } from '../../../../../src/engine/render/camera/flight/view-axes';
 import { systemFrames } from '../../../../../src/engine/simulate/worlds/scene';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';
-import { cameraFocalPx, cameraPlace, defaultCamera, type CameraState } from '../../../../../src/core/camera/state';
-import { convert, convertVector } from '../../../../../src/core/camera/frames';
+import { cameraFocalPx, cameraPlace, defaultCamera, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
+import { convert, convertVector } from '../../../../../src/core/physics/frames/frames';
 import { MILKY_WAY_KPC_PER_UNIT as k } from '../../../../../src/makers/galaxy/catalogue/milky-way';
 import type { GroundView } from '../../../../../src/kinds/planet/land/ground/ask';
-import type { Vector3 } from '../../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 import { place, unit } from '../../../../body/poses';
 
 describe('pages under a deep sea', () => {

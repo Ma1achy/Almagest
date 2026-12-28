@@ -1,4 +1,4 @@
-import type { Vector3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/physics/light/sunlight';
 
 export interface Relief { cells: number; halves: readonly [number, number]; h: readonly [Float32Array, Float32Array]; high: number }
 export type LocalRelief = Relief & { up: Vector3; east: Vector3; north: Vector3; zero: number };

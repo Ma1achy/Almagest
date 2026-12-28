@@ -3,7 +3,7 @@ import code from '../../engine/render/debug-picture/pass.wgsl?raw';
 import type { BareSession } from '../../session/index';
 import { WgslReflect } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { lateness, settledOrFail, turnOf, type Waits } from './settled';
-import { noteFault } from '../../core/spawn';
+import { noteFault } from '../../core/workers/spawn';
 import { until } from '../flight/moves';
 import { base64Of, pngOf } from '../picture/png';
 import { usage } from '../verbs.mjs';

@@ -1,5 +1,5 @@
 import { stream, streamId, streamOf } from '../../core/stream';
-import type { Vector3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/physics/light/sunlight';
 import { steps, window, words, type Moment } from '../../universe/time/clock';
 import { gradientNoise3D } from '../land/noise';
 import { specificGasConstant, type VapourRecord, type WeatherWorld } from './records';

@@ -1,5 +1,5 @@
-import { cameraPlace } from '../../core/camera/state';
-import { answering } from '../../core/spawn';
+import { cameraPlace } from '../../engine/render/camera/flight/state';
+import { answering } from '../../core/workers/spawn';
 import type { BareMessage, BareRequest } from '../../engine/render/frame/choice';
 import type { Jobs } from '../../engine/run/jobs/queue';
 import { NONE } from '../../universe/common';

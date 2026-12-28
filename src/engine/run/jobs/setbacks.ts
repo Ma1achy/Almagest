@@ -1,5 +1,5 @@
-import { frameAction } from '../../../core/frame-action';
-import { profileMs } from '../../../core/profile';
+import { frameAction } from '../../../core/workers/frame-action';
+import { profileMs } from '../../../core/tape/profile';
 const FIRST_MS = 1000, LONGEST_MS = 30000;
 const TOLD = 3;
 const LEFT_MS = 60000;

@@ -1,5 +1,5 @@
 import type { InfrastructureCostReport } from '../../run/level/cost';
-import { convert, type Frame, type Vec3 } from '../../../core/camera/frames';
+import { convert, type Frame, type Vec3 } from '../../../core/physics/frames/frames';
 import { Shape } from '../debug-picture/scene';
 import type { Cell, Eye, WorldLevel } from '../level/world';
 import type {

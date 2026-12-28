@@ -13,7 +13,7 @@ import { arrivalAt, arrivals, type Arrival, type Path } from '../census/galaxy';
 import { pathOf } from '../census/population';
 import type { Vec3 } from '../interface';
 import { growth, radiusOf } from '../time/cosmology';
-import { exp, hypot, log, log10, turn } from '../det';
+import { exp, hypot, log, log10, turn } from '../../core/math/det';
 
 export const T_NOW = censusAge(0);
 export interface Moment { z: number; t: number; a: number; D: number }

@@ -1,9 +1,9 @@
 import { valueOf } from '../../../names/value';
 import { openWeb } from '../web/open';
 import { afterEach, expect, it, vi } from 'vitest';
-import { cameraFocalPx, cameraFrame, cameraRotationMatrix, defaultCamera, widened, type CameraState } from '../../../../../src/core/camera/state';
+import { cameraFocalPx, cameraFrame, cameraRotationMatrix, defaultCamera, widened, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
 import { STORE } from '../../../../../src/core/math/cube';
-import { positionAt, childFrame, PC_PER_KM } from '../../../../../src/core/camera/frames';
+import { positionAt, childFrame, PC_PER_KM } from '../../../../../src/core/physics/frames/frames';
 import { TURN_ROOM, type BareAnswer, type BareRequest } from '../../../../../src/engine/render/frame/choice';
 import { DEBUG } from '../../../../../src/engine/run/config/debug-overlay';
 import { Jobs } from '../../../../../src/engine/run/jobs/queue';
@@ -18,7 +18,7 @@ import { keyOf } from '../../../../../src/universe/catalogue/index';
 import { SECOND } from '../../../../../src/universe/time/clock';
 import { HOME } from '../../../../../src/universe/address/home';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';
-import { GLYPHS } from '../../../../../src/core/drawing/dots';
+import { GLYPHS } from '../../../../../src/engine/render/drawing/dots';
 import { WebTree } from '../../../../../src/engine/render/web/tree';
 import { pageWorker } from '../../../session/workers/worker';
 

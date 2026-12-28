@@ -1,4 +1,4 @@
-import { profileMs } from '../../../core/profile';
+import { profileMs } from '../../../core/tape/profile';
 // source: cloud/buildings 18d744f11 buildings/scene.ts
 import { Mesh, type Scene, UNIT, type Vector3, noise, smooth, scale } from '../living-ground/kit.ts';
 import { build as plant, type Placed } from '../living-places/build.ts';

@@ -1,4 +1,4 @@
-import { spawn } from '../../core/spawn';
+import { spawn } from '../../core/workers/spawn';
 
 export interface Slow<T> {   here(id: string, onHere?: () => void): boolean;   got(id: string): T | undefined }
 const page = () => typeof document !== 'undefined';

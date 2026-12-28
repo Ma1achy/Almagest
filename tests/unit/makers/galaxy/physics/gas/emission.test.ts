@@ -2,10 +2,10 @@ import { KAPPA_D } from '../../../../../../src/makers/galaxy/physics/gas/light/m
 import { emitFractalDustSubsystem } from '../../../../../../src/makers/galaxy/subsystems/fractal-dust';
 import { buildGalaxyStructureContext } from '../../../../../../src/makers/galaxy/subsystems/galaxy-field';
 import { SplatBufferWriter } from '../../../../../../src/makers/galaxy/subsystems/writer';
-import { MIN_VOLUME_SIGMA } from '../../../../../../src/core/math/dynamics-units';
+import { MIN_VOLUME_SIGMA } from '../../../../../../src/core/physics/dynamics/dynamics-units';
 import { afterEach, expect, it, vi } from 'vitest';
 import { generateProceduralSplats, PRESETS, f16BitsToF32 } from '../../../../../../src/makers/galaxy/presets/procedural/index';
-import { catalogueMetrics } from '../../../../../../tools/dust/dust-metrics';
+import { catalogueMetrics } from '../../../../../../tools/measure/dust/dust-metrics';
 import { columnArea } from '../../../../../../src/makers/galaxy/physics/dust-budget';
 import { RADIATIVE_SPLAT_3D_FLOATS as stride, Word, SplatArchetype, metaArchetype } from '../../../../../../src/makers/galaxy/types';
 

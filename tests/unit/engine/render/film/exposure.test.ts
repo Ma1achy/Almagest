@@ -7,7 +7,7 @@ import { filmDevice, presetDocuments, automaticSeconds, type FilmId } from '../.
 import { filmParameters, steep } from '../../../../../src/engine/render/film/parameters';
 import { skyGlow, underAir } from '../../../../../src/engine/render/film/night';
 import { filmCamera } from '../../../../../src/engine/render/film/camera';
-import { renderGrid } from '../../../../../src/makers/galaxy/scene/units';
+import { renderGrid } from '../../../../../src/engine/render/camera/grid';
 import { compile, graph } from '../../../../../src/engine/render/camera/graph/observe';
 import { cameraSettings } from '../camera/settings';
 import { scenarioState } from '../../run/config/scenario-state';

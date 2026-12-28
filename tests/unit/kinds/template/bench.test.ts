@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { changeAtPx, edges, lineup } from '../../../../tools/kinds/levels';
-import { benchWorld, sample } from '../../../../tools/kinds/example';
+import { changeAtPx, edges, lineup } from '../../../../tools/measure/kinds/levels';
+import { benchWorld, sample } from '../../../../tools/measure/kinds/example';
 import { template } from '../../../../src/kinds/template';
 import { scenes } from '../../../../src/kinds/template/scenes';
 import { tree } from '../../../../src/kinds/tree';
@@ -8,7 +8,7 @@ import { treeAt } from '../../../../src/engine/simulate/life/tree/record';
 import { treeErrorM } from '../../../../src/engine/simulate/life/tree/detail';
 import { choose, inPixels } from '../../../../src/engine/run/level/choose';
 import { ballMesh } from '../../../../src/engine/simulate/surface/ball';
-import { onWorld } from '../../../../tools/kinds/site';
+import { onWorld } from '../../../../tools/measure/kinds/site';
 import { Things } from '../../../../src/engine/run/things/index';
 import { groundOf } from '../../../../src/engine/simulate/surface/frame';
 

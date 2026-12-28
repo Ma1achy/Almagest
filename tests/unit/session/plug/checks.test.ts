@@ -1,12 +1,12 @@
 import { openWeb } from '../../engine/render/web/open';
 import { expect, it, vi } from 'vitest';
-import { defaultCamera } from '../../../../src/core/camera/state';
+import { defaultCamera } from '../../../../src/engine/render/camera/flight/state';
 import { DEBUG } from '../../../../src/engine/run/config/debug-overlay';
 import { StarSelection } from '../../../../src/engine/render/star-life/level';
 import { emptyWebSelection } from '../../../../src/engine/render/level/web';
 import { worldLevels } from '../../../../src/session/levels';
 import { flightFrames } from '../../../../src/universe/time/scene-frames';
-import { readPlugs } from '../../../../tools/plug-cards.mjs';
+import { readPlugs } from '../../../../tools/build/plug-cards.mjs';
 import type { BareRequest } from '../../../../src/engine/render/frame/choice';
 import type { FlatScene } from '../../../../src/engine/render/debug-picture/scene';
 import type { OpenWorld, WorldAsk } from '../../../../src/engine/render/level/open-world';

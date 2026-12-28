@@ -1,4 +1,4 @@
-import { NONE, type Bed, type MaterialRow, type Solid, type SolidBody, type SolidHeat, type Stuff } from '../../../../core/matter/types';
+import { NONE, type Bed, type MaterialRow, type Solid, type SolidBody, type SolidHeat, type Stuff } from '../../../../core/physics/matter/types';
 import { failed, succeeded, type Result } from '../../../../core/result';
 import { FAMILIES } from '../families/index';
 import { KINDS, type KindOfMatter } from '../kinds';

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { childOf, draw } from '../../../../src/core/chain';
+import { childOf, draw } from '../../../../src/core/random/chain';
 import { direction } from '../../../../src/core/math/cube';
-import type { Vector3 } from '../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../src/core/physics/light/sunlight';
 import {
   boundsOf, explainForm, formOf, longOver, reach, waysRound,
   type SmallBody, type Sort,

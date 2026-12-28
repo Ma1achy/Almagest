@@ -1,5 +1,5 @@
 import { axisOf } from '../../../../core/math/cube';
-import type { Vec3 } from '../../../../core/camera/frames';
+import type { Vec3 } from '../../../../core/physics/frames/frames';
 import type { FlatScene } from '../../../../engine/render/debug-picture/scene';
 
 export const SIDE = 4;

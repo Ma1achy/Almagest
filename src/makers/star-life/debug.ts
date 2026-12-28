@@ -1,3 +1,4 @@
+import { kepler3 } from '../../core/physics/orbits/period';
 import { failed, succeeded, type Result } from '../../core/result';
 import type { Common } from '../../universe/common';
 import { PHYSICS } from './constants';
@@ -94,7 +95,7 @@ export function buildStarLifeDebugOverlay(options: {
       inM.slice(1).forEach((toM, i) => arcSegments.push({ fromM: inM[i]!, toM, kind, petrovaPowerW }));
     };
     const { arc } = face;
-    const yearDays = 2 * Math.PI * Math.sqrt(orbitM ** 3 / (PHYSICS.gravitationM3KgS2 * host.massKg)) / PHYSICS.dayS;
+    const yearDays = kepler3(orbitM, host.massKg) / PHYSICS.dayS;
     const straightS = straightFlightS(orbitM);
     const place = {
       field: KEPT_ARC_FIELD,

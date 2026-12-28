@@ -1,4 +1,4 @@
-import { noteFault } from '../core/spawn';
+import { noteFault } from '../core/workers/spawn';
 import type { Galaxy } from '../universe/census/galaxy';
 import { whiteOf } from '../engine/simulate/worlds/light/reflect';
 import type { LandName } from '../makers/alien/wild/needs';

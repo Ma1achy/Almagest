@@ -1,4 +1,4 @@
-import { draw } from '../../core/chain';
+import { draw } from '../../core/random/chain';
 import { SECOND, window, words, type Moment } from '../../universe/time/clock';
 import { clampUnit, smoothStep, type Ratio, type Years } from '../settlements/units';
 import type { AgedElementState, KeeperKind, LifecycleState, NetPartSpec } from './types';

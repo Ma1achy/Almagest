@@ -1,4 +1,4 @@
-import { draw } from '../../../core/chain';
+import { draw } from '../../../core/random/chain';
 
 export type Shares = readonly [red: number, green: number, blue: number];
 export interface Kin {

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { AGES, FoamClock, foamRows, levelsOf, WINDOW_S, type FoamStep, type FoamWant } from '../../../../../../src/kinds/planet/living/sea/levels';
 import { waterShares } from '../../../../../../src/kinds/planet/living/air/earth';
-import { EYE_WAVELENGTHS_UM } from '../../../../../../src/makers/galaxy/physics/cones';
+import { EYE_WAVELENGTHS_UM } from '../../../../../../src/core/physics/light/filters/cones';
 import { half, whole } from '../../../../../../src/kinds/planet/data';
 import { answer, seaCore } from '../../../../../../src/makers/sea/core';
 import { sheet, SHEET_SQUARES } from '../../../../../../src/kinds/planet/living/sea/plan';

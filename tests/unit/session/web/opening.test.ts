@@ -1,7 +1,7 @@
 import { valueOf } from '../../names/value';
 import { recovery } from '../../../../src/app/recovery';
 import { expect, it } from 'vitest';
-import { defaultCamera, type CameraState } from '../../../../src/core/camera/state';
+import { defaultCamera, type CameraState } from '../../../../src/engine/render/camera/flight/state';
 import { FlatView } from '../../../../src/engine/render/debug-picture/view';
 import { WebTree } from '../../../../src/engine/render/web/tree';
 import { webMarkAddress } from '../../../../src/engine/render/web/mark-address';

@@ -1,7 +1,7 @@
 import {lookFor} from '../graph/looks';
 import type { ObsState } from '../../../../makers/galaxy/obs';
-import {EYE_BANDS, type Hydrogen} from '../../../../makers/galaxy/physics/cones';
-import {bandMean, lineFilterWeight} from '../../../../makers/galaxy/physics/gas/light/lines';
+import {EYE_BANDS, type Hydrogen} from '../../../../core/physics/light/filters/cones';
+import {bandMean, lineFilterWeight} from '../../../../core/physics/light/gas/recombination';
 
 export type ToneFamily = 'survey' | 'press' | 'photo';
 
@@ -55,5 +55,5 @@ export function meterWeights(obs: ObsState): readonly [number, number, number] {
   return weights;
 }
 
-// source: fitted to ESA/Hubble releases (tools/tone/metrics.py)
+// source: fitted to ESA/Hubble releases (tools/measure/tone/metrics.py)
 export const PRESS_STRETCH = 12;

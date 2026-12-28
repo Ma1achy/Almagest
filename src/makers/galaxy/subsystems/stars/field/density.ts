@@ -1,5 +1,5 @@
 import { BAR_Q, barShape } from '../../../physics/stellar/bar';
-import { LOCAL_DUST_RD_RATIO, SCENE_RD } from '../../../../../core/math/dynamics-units';
+import { LOCAL_DUST_RD_RATIO, SCENE_RD } from '../../../../../core/physics/dynamics/dynamics-units';
 import { evalBarSweptGap, smoothstep01, type GalaxyStructureContext } from '../../galaxy-field';
 import { evalSpiralResponse } from '../../disc/stellar-response';
 import { evalDiscWarpZ } from '../../disc/warp';

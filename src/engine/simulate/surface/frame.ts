@@ -1,11 +1,11 @@
 import type { Box } from '../../run/surface/draw';
 import { each } from '../../../core/math/components';
-import type { CameraState, FlightFrames } from '../../../core/camera/state';
+import type { FlightFrames } from '../../../core/physics/frames/flight';
 import type { BodyFrame } from '../worlds/frame';
 import type { BodyScene } from '../worlds/scene';
 import type { Fields } from '../../run/fields/index';
 import type { Seen } from '../../run/things/items';
-import type { Vector3 } from '../../../core/matter/types';
+import type { Vector3 } from '../../../core/physics/matter/types';
 
 const dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 export const groundOf = (scene: BodyScene, sphere: string): string => `${scene.frame.id}/${sphere}/ground`;
@@ -46,7 +46,7 @@ export function headOf(s: Seen, row: number, f: BodyFrame, fields: Fields, fligh
   return { soil, at: s.at, x: s.axes[0], y: s.axes[1], z: s.axes[2], up, body: row, sun, wind, kelvin, rise_km: rise, shown: 1 };
 }
 
-export function boxOf(s: Seen, camera: Pick<CameraState, 'width' | 'height'>, focalPx: number, nearM: number): Box | null {
+export function boxOf(s: Seen, camera: { width: number; height: number }, focalPx: number, nearM: number): Box | null {
   const r = s.entry.reachM, [x, y, z] = s.at, near = -z - r, far = -z + r, w = camera.width, h = camera.height;
   if (far <= nearM) return null;
   if (near <= Math.max(nearM, 0.05 * r)) return { x0: 0, y0: 0, x1: w, y1: h };

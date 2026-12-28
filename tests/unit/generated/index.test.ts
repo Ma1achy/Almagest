@@ -2,7 +2,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { expect, it } from 'vitest';
 
 const root = join(import.meta.dirname, '../../..');
@@ -12,12 +12,12 @@ const CANNOT: Record<string, string> = {
   'src/generated/abi.gen.ts': ELSEWHERE,
   'src/generated/shaders/abi.gen.wgsl': ELSEWHERE,
   'src/generated/shaders/constants.gen.wgsl': ELSEWHERE,
-  'src/generated/hipparcos-data.gen.ts': 'tools/stars/hipparcos.py reads a table fetched from the ESA Gaia archive, which is not kept here',
+  'src/generated/hipparcos-data.gen.ts': 'tools/build/tables/hipparcos.py reads a table fetched from the ESA Gaia archive, which is not kept here',
   'src/generated/hole-far-table.gen.ts': 'kinds/black-hole/core/examples/far.rs traces its rays for a long while in Rust before pack.py packs them',
-  'src/universe/kernels.wasm.gen.ts': 'tools/objects/universe/build-kernels.mjs needs AssemblyScript, which is not a dependency',
+  'src/universe/kernels.wasm.gen.ts': 'tools/studies/objects/universe/build-kernels.mjs needs AssemblyScript, which is not a dependency',
 };
 /** The tool writes beside itself: it is run from a tree of its own. */
-const RUNS: Record<string, { tool: string; with: string }> = { 'src/generated/blue-noise.gen.ts': { tool: 'tools/bake-blue-noise.py', with: 'numpy' } };
+const RUNS: Record<string, { tool: string; with: string }> = { 'src/generated/blue-noise.gen.ts': { tool: 'tools/build/tables/blue-noise.py', with: 'numpy' } };
 
 /** Held to their data by instrument-tables.test.ts. */
 const INSTRUMENTS = ['src/engine/run/config/physical-cameras.gen.ts', ...['bands', 'instrument-ids', 'survey-presets'].map(name => `src/makers/galaxy/spectrum/${name}.gen.ts`)];
@@ -33,7 +33,7 @@ for (const [path, { tool, with: needs }] of Object.entries(RUNS)) {
   it.skipIf(!can)(`${path} is what ${tool} writes`, () => {
     const dir = mkdtempSync(join(tmpdir(), 'gen-'));
     try {
-      mkdirSync(join(dir, 'tools')); mkdirSync(join(dir, 'src/generated'), { recursive: true });
+      mkdirSync(dirname(join(dir, tool)), { recursive: true }); mkdirSync(join(dir, 'src/generated'), { recursive: true });
       copyFileSync(join(root, tool), join(dir, tool));
       execFileSync('python3', [join(dir, tool)]);
       expect(readFileSync(join(dir, path), 'utf8')).toBe(read(path));

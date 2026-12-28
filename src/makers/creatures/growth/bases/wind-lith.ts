@@ -1,4 +1,4 @@
-import { draw } from '../../../../core/chain';
+import { draw } from '../../../../core/random/chain';
 import { broken } from '../../../../core/result';
 import { stuffById } from '../../../stuffs/face';
 import { DEFAULT_LIMITS_BY_ROLE, type BaseBodyDesign, type BasePartSpec } from './design';

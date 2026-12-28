@@ -1,4 +1,4 @@
-// source: tools/lens/truth_micro.py, microlensing and galaxy map
+// source: tools/measure/lens/truth/truth_micro.py, microlensing and galaxy map
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { brighter, einstein, evenDisc, excess, limbDisc } from '../../../../../../../src/engine/simulate/light/lens/micro/single';

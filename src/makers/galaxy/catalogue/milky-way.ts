@@ -1,8 +1,8 @@
 // Primary review: Bland-Hawthorn & Gerhard 2016, ARA&A 54, 529,
 // arXiv:1602.07702 (BHG16 below).
 // source: canonicalToDiscBasis in scene/deformation.ts, winding -1 for rotation toward Galactic longitude 90 degrees at the Sun.
-import { mat3ToQuat, type CameraState } from '../../../core/camera/state';
-import { SCENE_RD } from '../../../core/math/dynamics-units';
+import { mat3ToQuat } from '../../../core/physics/frames/rotation';
+import { SCENE_RD } from '../../../core/physics/dynamics/dynamics-units';
 import type { ProceduralGalaxyParams } from '../types';
 import type { ObsState } from '../obs';
 
@@ -101,7 +101,10 @@ export function galacticQuat(lDeg: number, bDeg: number): [number, number, numbe
   return mat3ToQuat(new Float32Array([...right, ...up.map(x => -x), ...f.map(x => -x)]));
 }
 
-export function sunPose(lDeg: number, bDeg: number, fovYDeg: number = MILKY_WAY.panoramaFovYDeg): Partial<CameraState> {
+export function sunPose(lDeg: number, bDeg: number, fovYDeg: number = MILKY_WAY.panoramaFovYDeg): {
+  mode: 'fly'; flyPos: [number, number, number]; flyQuat: [number, number, number, number];
+  flyBankRad: number; fovYDeg: number; flyVel: [number, number, number];
+} {
   return {
     mode: 'fly', flyPos: [...SUN_POSITION], flyQuat: galacticQuat(lDeg, bDeg),
     flyBankRad: 0, fovYDeg, flyVel: [0, 0, 0],

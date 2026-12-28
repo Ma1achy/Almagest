@@ -1,4 +1,4 @@
-import { noteFault } from '../../../core/spawn';
+import { noteFault } from '../../../core/workers/spawn';
 import { failed, succeeded, type Result } from '../../../core/result';
 import type { DebugOverlayConfig } from '../../../makers/galaxy/types';
 import type { ObsState } from '../../../makers/galaxy/obs';

@@ -1,4 +1,4 @@
-import * as det from '../det';
+import * as det from '../../core/math/det';
 import { sample, spacing, TIDE, type Packed } from '../address/field';
 import { TILE, type Vec3 } from '../interface';
 

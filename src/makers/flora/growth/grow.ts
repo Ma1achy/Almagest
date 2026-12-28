@@ -2,7 +2,7 @@
 // A tree's skeleton from species, age, seed, light and wind history. Crowns fill the lit space their neighbours leave (space colonisation, Runions 2007);
 // conifers add a whorl a year; palms, joshua trees and columns have rules of their own. Thickness follows the pipe law. No state is kept: same input, same tree.
 import { atOnce } from '../../galaxy/slices';
-import { tape } from '../../../core/tape';
+import { tape } from '../../../core/tape/tape';
 import { type Vector3, type Affine, Mesh, Rand, GOLD, TAU, UNIT, add, along, basis, clamp, cross, dot, len, mad, mix, noise, rot, sat, scale, smooth, sub, tube, unit } from './kit';
 import type { ShootSpec, LeafSpec } from './leaf';
 import type { Pigment } from '../places/light';

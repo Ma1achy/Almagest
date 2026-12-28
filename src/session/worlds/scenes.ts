@@ -1,4 +1,4 @@
-import { noteFault } from '../../core/spawn';
+import { noteFault } from '../../core/workers/spawn';
 import { livingSphere, twoSuns, type BodyScene } from '../../engine/simulate/worlds/scene';
 import { PICTURED, madeStage } from './made-stage';
 import { workNamed, workStage } from './works-stage';

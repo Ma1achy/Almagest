@@ -1,6 +1,6 @@
 import { direction, faceOf, onFace } from '../../core/math/cube';
-import type { Vector3 } from '../../core/light/sunlight';
-import { G } from '../../universe/systems/record';
+import type { Vector3 } from '../../core/physics/light/sunlight';
+import { gravityM3KgS2 as G } from '../../core/physics/orbits/period';
 import { add, cross, dot, len, scale, unit } from '../land/noise';
 import { formOf, reach, type Form, type SmallBody } from './form';
 

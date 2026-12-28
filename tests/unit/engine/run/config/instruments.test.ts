@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { makeDefaultObs } from '../../../../../src/engine/render/camera/defaults';
-import { defaultCamera } from '../../../../../src/core/camera/state';
+import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 import { PHYSICAL_CAMERA_PRESETS as devices } from '../../../../../src/engine/run/config/physical-cameras.gen';
 import { REGISTERED_BANDS as bands } from '../../../../../src/makers/galaxy/spectrum/bands.gen';
 import { SURVEY_PRESETS as surveys } from '../../../../../src/makers/galaxy/spectrum/survey-presets.gen';

@@ -12,8 +12,8 @@ import { spectrumAt as lawAt } from './stuff';
 import { isWarm, warmed } from './life/warm';
 import { type AlienScene, type AlienView, type OldView, alienScene, isLife } from './places';
 import { isOther } from './life/others';
-import type { Lamp } from '../../core/light/lamp';
-import type { Mist } from '../../core/matter/mist';
+import type { Lamp } from '../../core/physics/light/lamp';
+import type { Mist } from '../../core/physics/matter/mist';
 import type { Fog } from './living-ground/kit.ts';
 
 const laid = new WeakMap<Scene, LaidScene>();

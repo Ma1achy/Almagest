@@ -1,4 +1,4 @@
-// source: tools/planetary/pn.cpp main()
+// source: tools/studies/planetary/pn.cpp main()
 const PNS_DEPTHS: u32 = 24u;
 var<private> pns_tau: array<f32, PNS_DEPTHS>;
 fn pns_uv(d: vec3f) -> vec2f {

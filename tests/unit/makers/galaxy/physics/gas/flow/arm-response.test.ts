@@ -4,7 +4,9 @@ import { expect, it } from 'vitest';
 import { armResponse, responseTable } from '../../../../../../../src/makers/galaxy/physics/gas/flow/arm-response';
 import { pack } from '../../../../../../../src/makers/galaxy/physics/gas/flow/arm-table';
 
-const whole = JSON.parse(readFileSync('tools/gas/roberts-table.json', 'utf8')) as { axes: number[][]; rows: number[][]; sha256: string; massError: number; unconverged: number; limited: number };
+const whole = JSON.parse(readFileSync('tools/build/gas-table/roberts-table.json', 'utf8')) as {
+  axes: number[][]; rows: number[][]; sha256: string; massError: number; unconverged: number; limited: number
+};
 
 it('carries the whole table in single precision, and small', () => {
   const t = responseTable(), text = readFileSync('src/makers/galaxy/physics/gas/data/roberts-table.txt', 'utf8');
@@ -19,8 +21,8 @@ it('carries the whole table in single precision, and small', () => {
 
 it('registers the HLL kernel and conserves the periodic column', () => {
   const t = whole;
-  expect(t.sha256).toBe(createHash('sha256').update(readFileSync('tools/gas/roberts-table.ts', 'utf8').replace(/^(?:import |\s*\/\/).*\n/gm, ''))
-    .update(readFileSync('tools/gas/hll.cpp')).digest('hex'));
+  expect(t.sha256).toBe(createHash('sha256').update(readFileSync('tools/build/gas-table/roberts-table.ts', 'utf8').replace(/^(?:import |\s*\/\/).*\n/gm, ''))
+    .update(readFileSync('tools/build/gas-table/hll.cpp')).digest('hex'));
   expect(t.rows.length).toBe(24 * 12 * 3 * 3 * 6);
   expect(t.massError).toBeLessThan(1e-10);
   expect(t.unconverged).toBe(0);

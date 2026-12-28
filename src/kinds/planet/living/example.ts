@@ -1,8 +1,8 @@
 import { type WorldName, WORLDS, type Planet } from '../../../makers/worlds/living/record';
 import { type BodyScene, AU_M, livingSphere, SUN_RADIUS_M } from '../../../engine/simulate/worlds/scene';
 import { galacticDirection, MILKY_WAY_KPC_PER_UNIT, SUN_POSITION } from '../../../makers/galaxy/catalogue/milky-way';
-import type { Vector3 } from '../../../core/light/sunlight';
-import { childFrame, PC_PER_KM } from '../../../core/camera/frames';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
+import { childFrame, PC_PER_KM } from '../../../core/physics/frames/frames';
 import { sceneFrame } from '../../../universe/time/scene-frames';
 
 const SIZES: Record<WorldName, { radiusM: number; au: number }> = { wet: { radiusM: 6.2e6, au: 1 }, dry: { radiusM: 3.39e6, au: 1.5 }, thick: { radiusM: 7.4e6, au: 0.9 }, giant: { radiusM: 6.0268e7, au: 9.58 } };

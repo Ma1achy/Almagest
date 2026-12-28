@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import paints from '../../../../src/core/light/paints.json';
+import paints from '../../../../src/core/physics/light/paints.json';
 import { back, slabOf } from '../../../../src/makers/stuffs/leaves';
 import { fieldsWith } from '../../../../src/engine/run/fields/near';
 import { cellsRound, placeContext, settingsOf } from '../../../../src/engine/run/things/place';

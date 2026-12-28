@@ -1,8 +1,8 @@
 import { present } from '../present';
 import { beforeEach, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { convertVector } from '../../../../src/core/camera/frames';
-import { inFrame, standing } from '../../../../src/core/camera/stand';
+import { convertVector } from '../../../../src/core/physics/frames/frames';
+import { inFrame, standing } from '../../../../src/core/physics/frames/stand';
 import { LIVING_ALONE, livingPlace, livingSky } from '../../../../src/makers/flora/sites/all';
 import { MAKERS as STONY, aboutPlace, groundSoon } from '../../../../src/makers/ground/core';
 import { LAND_SUNS } from '../../../../src/makers/ground/niches';

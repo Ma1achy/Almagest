@@ -1,4 +1,4 @@
-import { noteFault } from '../../core/spawn';
+import { noteFault } from '../../core/workers/spawn';
 import { attempt } from '../../core/result';
 import { SLOTS, meet, slot, type ActionId, type Slot } from './actions';
 import { DEFAULTS, FIXED, SETS, type Bindings } from './defaults';

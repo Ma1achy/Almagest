@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
-import { defaultCamera, type CameraState } from '../../../../../src/core/camera/state';
-import { convertVector } from '../../../../../src/core/camera/frames';
-import { viewAxes } from '../../../../../src/core/camera/view-axes';
+import { defaultCamera, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
+import { convertVector } from '../../../../../src/core/physics/frames/frames';
+import { viewAxes } from '../../../../../src/engine/render/camera/flight/view-axes';
 import { systemFrames, twoSuns } from '../../../../../src/engine/simulate/worlds/scene';
-import { inFrame, standing } from '../../../../../src/core/camera/stand';
+import { inFrame, standing } from '../../../../../src/core/physics/frames/stand';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';
 import { place } from '../../../../body/poses';
 

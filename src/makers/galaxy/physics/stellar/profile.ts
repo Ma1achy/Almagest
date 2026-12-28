@@ -1,4 +1,4 @@
-import { SCENE_RD } from '../../../../core/math/dynamics-units';
+import { SCENE_RD } from '../../../../core/physics/dynamics/dynamics-units';
 import type { ProceduralGalaxyParams } from '../../types';
 
 export function stellarProfile(p: ProceduralGalaxyParams) {

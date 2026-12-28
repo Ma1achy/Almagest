@@ -8,9 +8,10 @@ import { migrateCameraV1, restoreCamera, type CameraStateV2 } from '../camera/st
 import { luminosityDistanceMpc } from '../../../universe/time/scene-cosmology';
 import { galaxyScale } from '../../../makers/galaxy/scene/units';
 import { USUAL_UNIVERSE, isUniverse } from '../../../core/random/universe';
-import type { CameraState, GoToFlightState } from '../../../core/camera/state';
+import type { CameraState, GoToFlightState } from '../camera/flight/state';
 import type { DebugOverlayConfig, ProceduralGalaxyParams } from '../../../makers/galaxy/types';
-import type { ObsState, PersistentGalaxyState } from '../../../makers/galaxy/obs';
+import type { ObsState } from '../../../makers/galaxy/obs';
+import type { PersistentGalaxyState } from '../camera/persistent';
 
 export function serializeGalaxyState(state: PersistentGalaxyState): string {
   return JSON.stringify(persistent(state), null, 2);

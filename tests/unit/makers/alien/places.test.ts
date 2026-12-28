@@ -2,7 +2,7 @@ import { valueOf } from '../../names/value';
 // source: cloud/wild-worlds a1f5b459d
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { convertVector } from '../../../../src/core/camera/frames';
+import { convertVector } from '../../../../src/core/physics/frames/frames';
 import { alienGround } from '../../../../src/makers/alien/places/ground';
 import { alienLaid, alienMaker, laidScene } from '../../../../src/makers/alien/maker';
 import { type AlienId, LIFE, STUDIO, alienScene, stageOf } from '../../../../src/makers/alien/places/index';
@@ -19,7 +19,7 @@ import { planet } from '../../../../src/makers/alien/living-ground/sites.ts';
 import { PLACES } from '../../../../src/makers/alien/wild-worlds/places.ts';
 import { LEVELS, item, wordsOf } from '../../../../src/engine/simulate/things/laid-kind';
 import { WORDS } from '../../../../src/makers/craft/laid/mesh';
-import { inFrame, standing } from '../../../../src/core/camera/stand';
+import { inFrame, standing } from '../../../../src/core/physics/frames/stand';
 import { direction } from '../../../../src/core/math/cube';
 import { systemFrames } from '../../../../src/engine/simulate/worlds/scene';
 

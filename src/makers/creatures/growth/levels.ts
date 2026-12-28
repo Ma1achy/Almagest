@@ -1,4 +1,4 @@
-import { cos, sin } from '../../../universe/det';
+import { cos, sin } from '../../../core/math/det';
 import type { Skeleton } from '../../skeleton';
 import type { BoneSegment, FleshMass, GrownBody, Vec3 } from './types';
 

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { stuffPlaces } from '../../../../tools/stuffs.mjs';
+import { stuffPlaces } from '../../../../tools/checks/code/stuffs.mjs';
 
 const found = (file: string, text: string) => stuffPlaces(new Map([[file, text]])).map(p => p.key);
 

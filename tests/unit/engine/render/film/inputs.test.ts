@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { InputSnapshot } from '../../../../../src/core/camera/input-snapshot';
+import { InputSnapshot } from '../../../../../src/session/views/input-snapshot';
 import { filmSceneKey } from '../../../../../src/engine/render/film/scene-key';
 import { twoSuns } from '../../../../../src/engine/simulate/worlds/scene';
 

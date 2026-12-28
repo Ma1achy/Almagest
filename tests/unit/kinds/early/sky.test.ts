@@ -1,4 +1,4 @@
-// The first light and the web of matter against the old programs (cloud/cmb, cloud/early-universe): tools/early/fixtures.py made the numbers there.
+// The first light and the web of matter against the old programs (cloud/cmb, cloud/early-universe): tools/studies/early/fixtures.py made the numbers there.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -98,7 +98,7 @@ const solver = (() => { try { execFileSync('python3', ['-c', 'import numpy, scip
 test.skipIf(!solver)('the table is what the old solver makes again', () => {
   const dir = mkdtempSync(join(tmpdir(), 'first-light-'));
   try {
-    execFileSync('python3', [new URL('../../../../tools/objects/cmb/make-tables.py', import.meta.url).pathname, join(dir, 'a'), join(dir, 'far')], { stdio: 'ignore' });
+    execFileSync('python3', [new URL('../../../../tools/studies/objects/cmb/make-tables.py', import.meta.url).pathname, join(dir, 'a'), join(dir, 'far')], { stdio: 'ignore' });
     const read = (f: string | URL) => { const b = readFileSync(f), v = new DataView(b.buffer, b.byteOffset, b.byteLength), out = new Map<string, { dims: number[]; v: number[] }>(); let at = 4; for (let i = 0; i < v.getUint32(0, true); i++) { const name = b.toString('latin1', at, at + 8).replace(/\0+$/, ''), w = v.getUint32(at + 8, true), a = v.getUint32(at + 12, true), dims = Array.from({ length: a }, (_, q) => v.getUint32(at + 16 + 4 * q, true)); at += 16 + 4 * a; const n = dims.reduce((p, q) => p * q, 1); out.set(name, { dims, v: Array.from({ length: n }, (_, q) => w === 8 ? v.getFloat64(at + 8 * q, true) : v.getFloat32(at + 4 * q, true)) }); at += n * w; } return out; };
     const a = read(join(dir, 'a')), b = read(new URL('../../../../src/kinds/early/tables.bin', import.meta.url)); expect([...a.keys()]).toEqual([...b.keys()]);
     for (const [k, t] of b) {

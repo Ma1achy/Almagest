@@ -1,4 +1,4 @@
-import { noteFault } from '../../core/spawn';
+import { noteFault } from '../../core/workers/spawn';
 import { onSite, type KindScene } from '../../engine/run/things/scene';
 import { columnsIn, item, type Column } from './index';
 

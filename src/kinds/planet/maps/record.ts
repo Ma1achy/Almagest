@@ -1,7 +1,7 @@
 import { broken } from '../../../core/result';
 import type { NumberRamp } from '../../../makers/galaxy/obs';
 import type { Land } from '../../../makers/worlds/land/ground/relief';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import type { Globe } from '../../../makers/worlds/living/globe';
 import type { Planet } from '../../../makers/worlds/living/record';
 import type { Moment } from '../../../universe/time/clock';

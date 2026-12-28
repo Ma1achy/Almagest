@@ -1,5 +1,5 @@
 import { FURTHEST_GYR } from './cosmos';
-import * as det from '../det';
+import * as det from '../../core/math/det';
 import sed from '../../generated/default_sed_v2.json';
 
 /** Bands kept for every galaxy, micron. K stands at 2.0 um, Webb's F200W. True filter integrals, but u and z single wavelengths. */

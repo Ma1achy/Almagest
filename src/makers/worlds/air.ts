@@ -6,9 +6,9 @@
  */
 import { WATER_ROWS } from './living/water';
 import { Table } from '../../core/memory/table';
-import type { Bands } from '../../core/light/bands';
-import { gasScaleM } from '../../core/matter/gas-scale';
-import type { Vector3 } from '../../core/light/sunlight';
+import type { Bands } from '../../core/physics/light/bands';
+import { gasScaleM } from '../../core/physics/matter/gas-scale';
+import type { Vector3 } from '../../core/physics/light/sunlight';
 import { atOnce } from '../../makers/galaxy/slices';
 
 export interface Air {

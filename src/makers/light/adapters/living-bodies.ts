@@ -1,6 +1,6 @@
 import type { Result } from '../../../core/result';
-import { slab, type Pigment } from '../../../core/light/pigment';
-import { evOfNu, umOfNu } from '../../../core/light/spectrum-domain';
+import { slab, type Pigment } from '../../../core/physics/light/pigment';
+import { evOfNu, umOfNu } from '../../../core/physics/light/spectrum-domain';
 import type { Moment } from '../../../universe/time/clock';
 import { kleinNishina } from '../../galaxy/physics/spectrum/opacity';
 import {
@@ -17,7 +17,7 @@ import type { LivingBodyRecord } from '../records';
 
 const DEFAULT_GREEN_LEAF: Pigment = { chl: 42, car: 10, ant: 1, brown: 0.02, body: 0.6 };
 
-// source: Leaf water NIR absorption (makers/stuffs/substances.ts WATER) + Kubelka-Munk pigment slab (core/light/pigment.ts).
+// source: Leaf water NIR absorption (makers/stuffs/substances.ts WATER) + Kubelka-Munk pigment slab (core/physics/light/pigment.ts).
 function leafPartitionAtNu(
   nuHz: number,
   pigment: Pigment,
@@ -170,7 +170,7 @@ export function livingBodyGives(
       watts: thermal.watts,
       temperatureK: surfaceTempK,
       basis: 'measured',
-      source: 'Hammel 1956 fur IR emissivity + Kleiber 1932 + core/light/spectrum-domain.ts planck',
+      source: 'Hammel 1956 fur IR emissivity + Kleiber 1932 + core/physics/light/spectrum-domain.ts planck',
     });
   }
 
@@ -193,7 +193,7 @@ export function livingBodyGives(
         direction,
         watts: scattered.watts,
         basis: 'measured',
-        source: isPlant ? 'core/light/pigment.ts PROSPECT + Jacquemoud & Baret 1990' : 'makers/stuffs/substances.ts',
+        source: isPlant ? 'core/physics/light/pigment.ts PROSPECT + Jacquemoud & Baret 1990' : 'makers/stuffs/substances.ts',
       });
     }
 
@@ -273,7 +273,7 @@ export function livingBodyTakes(
       spread,
       opticalDepth: totTrans > 0 ? -Math.log(Math.min(1, totTrans)) : 50,
       basis: 'measured',
-      source: 'core/light/pigment.ts Kubelka-Munk leaf slab + leaf water bands',
+      source: 'core/physics/light/pigment.ts Kubelka-Munk leaf slab + leaf water bands',
       reason: `Leaf canopy (${layers} layers) reflects ${(reflected * 100).toFixed(1)}%, `
         + `transmits/scatters ${(totTrans * 100).toFixed(1)}% and absorbs ${(swallowed * 100).toFixed(1)}% in '${band.id}'`,
     });

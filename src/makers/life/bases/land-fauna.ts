@@ -1,4 +1,4 @@
-import { byName } from '../../../core/chain';
+import { byName } from '../../../core/random/chain';
 import { LAWS } from '../../alien/life-core/genome';
 import { KINDS as OLD_AGE_KINDS } from '../../flora/growth/clock';
 import { GUTS, quantity, tolerance, type BaseSource, type LifeStage, type Role, type SpeciesRecord, type SpeciesWays } from '../record';

@@ -3,8 +3,8 @@ import sky from '../../simulate/light/sky.json';
 import { describe, expect, it } from 'vitest';
 import { LOOK, flat } from './twin';
 import { run } from './probe';
-import type { Bands } from '../../../../../src/core/light/bands';
-import { radiance } from '../../../../../src/core/light/planck';
+import type { Bands } from '../../../../../src/core/physics/light/bands';
+import { radiance } from '../../../../../src/core/physics/light/planck';
 import { matterAt } from '../../../../../src/engine/render/matter/compose';
 // source: matterSun and matterOver at 1fd772e27 with the seeded inputs in these tests.
 import mixes from './over.json';
@@ -15,7 +15,7 @@ import { readMaterial } from './read';
 import { packMaterial } from '../../../../../src/engine/render/matter/row';
 import { SUBSTANCES } from '../../../../../src/makers/stuffs/substances';
 import { MatterTable, PLANCK, substanceFloats } from '../../../../../src/engine/render/matter/table';
-import { NONE, NO_CAUSE, materialRow, type Matter, type MaterialRow, type Substance, type Vector3 } from '../../../../../src/core/matter/types';
+import { NONE, NO_CAUSE, materialRow, type Matter, type MaterialRow, type Substance, type Vector3 } from '../../../../../src/core/physics/matter/types';
 
 let state = 7;
 const random = () => (state = (state * 48271) % 2147483647) / 2147483647;

@@ -1,5 +1,6 @@
-import { cameraFocalPx, cameraPlace, cameraRotationMatrix, type CameraState, type FlightFrames } from '../core/camera/state';
-import { convert, convertVector, type Frame } from '../core/camera/frames';
+import { cameraFocalPx, cameraPlace, cameraRotationMatrix, type CameraState } from '../engine/render/camera/flight/state';
+import { type FlightFrames } from '../core/physics/frames/flight';
+import { convert, convertVector, type Frame } from '../core/physics/frames/frames';
 import type { BodyScene } from '../engine/simulate/worlds/scene';
 import { EYES } from '../makers/made/small/eyes';
 import { ladderOf, aimAt, words, type Ladder } from '../makers/made/small/ladder';

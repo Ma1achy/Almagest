@@ -1,4 +1,4 @@
-// source: tools/lens/truth_path.py, double precision reference rays
+// source: tools/measure/lens/truth/truth_path.py, double precision reference rays
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { FAST, pathGroup, pathHole, trace, type Vector3 } from '../../../../../../../src/engine/simulate/light/lens/path';

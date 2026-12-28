@@ -1,10 +1,10 @@
 import { broken } from '../../../core/result';
-import type { Frame, Vec3 } from '../../../core/camera/frames';
-import { radiance } from '../../../core/light/planck';
+import type { Frame, Vec3 } from '../../../core/physics/frames/frames';
+import { radiance } from '../../../core/physics/light/planck';
 import type { BodyScene, Sphere } from '../../simulate/worlds/scene';
 import { ball, ring } from '../debug-picture/sphere';
 import { Shape } from '../debug-picture/scene';
-import { FramesNow } from '../../run/things/items';
+import { FramesNow } from '../camera/flight/frames-now';
 import { groundOf } from '../../simulate/surface/frame';
 import type { Cell, WorldLevel } from './world';
 

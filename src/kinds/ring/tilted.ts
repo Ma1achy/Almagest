@@ -1,7 +1,8 @@
 // source: cloud/rings-ice-2 ringrecord.py; planet radii
 import { Dice } from '../../core/random/dice';
 import { LAM, type Sums } from '../../engine/simulate/light/visible-bands';
-import { AU, G, SUN_KG, type Host, type TiltedRing } from '../../universe/systems/record';
+import { AU, SUN_KG, type Host, type TiltedRing } from '../../universe/systems/record';
+import { gravityM3KgS2 as G } from '../../core/physics/orbits/period';
 import { interp } from '../../core/math/table';
 import { noise, step } from './systems';
 

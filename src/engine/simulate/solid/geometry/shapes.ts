@@ -1,4 +1,4 @@
-import type { Stuff } from '../../../../core/matter/types';
+import type { Stuff } from '../../../../core/physics/matter/types';
 import { add, along, aside, clamp, dot, len, mul, sub, type Turn, type Vector3 } from './vec';
 
 export interface Kind { what: string;   grip?: number;  stuff?: Stuff }

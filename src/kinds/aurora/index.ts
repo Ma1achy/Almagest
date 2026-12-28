@@ -1,12 +1,12 @@
 // source: cloud/planet-aurora
 import type { JobSource } from '../../engine/run/jobs/queue';
-import { wasmCore, type Exports } from '../../core/wasm';
-import type { Bands } from '../../core/light/bands';
-import type { Vector3 } from '../../core/light/sunlight';
+import { wasmCore, type Exports } from '../../core/loading/wasm';
+import type { Bands } from '../../core/physics/light/bands';
+import type { Vector3 } from '../../core/physics/light/sunlight';
 import type { CurtainName, Curtains, Globe, GlobeName, OwnGlobe } from '../../makers/worlds/aurora';
-import { linesIn } from '../../core/light/lines';
+import { linesIn } from '../../core/physics/light/lines';
 import type { Sphere } from '../../engine/simulate/worlds/scene';
-import { standing, inFrame } from '../../core/camera/stand';
+import { standing, inFrame } from '../../core/physics/frames/stand';
 import { direction } from '../../core/math/cube';
 
 interface Core extends Exports { room(n: number): number; at(): number; size(): number; level(k: number): void; veil(): void; lines(): void; globe(which: number): void }

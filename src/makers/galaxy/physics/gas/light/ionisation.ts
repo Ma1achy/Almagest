@@ -1,5 +1,5 @@
 import { attenuationKLambda, haPerMillionLsunR } from '../../../spectrum/stellar-spectra';
-import { alphaB, caseBPerPhoton, lineRestUm } from './lines';
+import { alphaB, caseBPerPhoton, lineRestUm } from '../../../../../core/physics/light/gas/recombination';
 import type { ObRootDonor } from '../../../subsystems/stars/star-clusters';
 import { smoothstep01 } from '../../../subsystems/galaxy-field';
 import { molecularSite } from '../clouds';

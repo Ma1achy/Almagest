@@ -1,5 +1,5 @@
 // source: cloud/wild-worlds a1f5b459d living-ground/sites.ts (holm-site.bin)
-import { heldFile } from '../../../core/wasm';
+import { heldFile } from '../../../core/loading/wasm';
 import { noise, sat, smooth } from './kit.ts';
 import type { Site, Spot } from './place.ts';
 export { gentle } from '../../flora/places/sites';

@@ -1,6 +1,6 @@
 import { it, expect, describe } from 'vitest';
 import { type WorldLimitsInput, type BodyKind, type Medium, bodyOf, REFERENCE_ADULT_INDIVIDUAL, MEDIA, getBaseBodyDesign } from '../../../../../src/makers/creatures';
-import { childOf, draw } from '../../../../../src/core/chain';
+import { childOf, draw } from '../../../../../src/core/random/chain';
 import { compileBody } from '../../../../../src/makers/motion/record';
 import { SECOND } from '../../../../../src/universe/time/clock';
 import { posed } from './walk';

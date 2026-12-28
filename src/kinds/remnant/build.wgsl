@@ -1,4 +1,4 @@
-// source: tools/remnants/remnant.cpp, physics/nebular/remnant.ts
+// source: tools/studies/remnants/remnant.cpp, physics/nebular/remnant.ts
 struct RbJob {
   centre: vec3f, pc: f32,
   axis: vec3f, stretch: f32,

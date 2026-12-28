@@ -5,7 +5,7 @@ import { sceneFrame } from '../../../../src/universe/time/scene-frames';
 import { makeSystem } from '../../../../src/universe/systems/make';
 import { places } from '../../../../src/universe/systems/orbits/orbit';
 import { BORN, feeding, left, lone, oldest, remnant, spunUp, steady, widowed } from '../../../../src/universe/systems/stars/remnant';
-import { lobe } from '../../../../src/universe/systems/orbits/roche';
+import { lobe } from '../../../../src/core/physics/orbits/roche';
 import { trouble } from '../../../../src/universe/systems/orbits/stable';
 import { AU, EARTH_KG, SUN_KG, SUN_M, gravity, periodOf, shortestDay, stars } from '../../../../src/universe/systems/record';
 

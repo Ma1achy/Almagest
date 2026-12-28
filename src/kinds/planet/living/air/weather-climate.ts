@@ -1,4 +1,4 @@
-import type { Vector3 } from '../../../../core/light/sunlight';
+import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { sampleClimateAt, type ClimateSky, type WorldClimate } from '../../../../makers/land/climate';
 import { airProperties } from '../../../../makers/land/climate/record';
 import { add, cross, scale, smooth, unit } from '../../../../makers/land/noise';

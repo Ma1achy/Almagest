@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { workerFaults } from '../../../../../src/core/spawn';
+import { workerFaults } from '../../../../../src/core/workers/spawn';
 import { normaliseFilm } from '../../../../../src/engine/render/film/rig';
 import { embedViewportMetadata } from '../../../../../src/engine/render/frame/export';
 import { gamutTable } from '../../../../../src/engine/render/gpu/gamut';

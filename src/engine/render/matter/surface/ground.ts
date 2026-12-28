@@ -1,5 +1,5 @@
 import { broken } from '../../../../core/result';
-import type { Bands } from '../../../../core/light/bands';
+import type { Bands } from '../../../../core/physics/light/bands';
 import { matterAt, matterCode } from '../compose';
 import { FAMILIES } from '../../../simulate/matter/families/index';
 import { KINDS } from '../../../simulate/matter/kinds';
@@ -8,7 +8,7 @@ import { materialRandom, materialHash } from '../../../simulate/matter/laws';
 import { matterSkin } from '../light/index';
 import { SUBSTANCES } from '../../../../makers/stuffs/substances';
 import { MatterTable } from '../table';
-import { NONE, NO_ANSWERS, materialRow, type MaterialRow } from '../../../../core/matter/types';
+import { NONE, NO_ANSWERS, materialRow, type MaterialRow } from '../../../../core/physics/matter/types';
 
 export interface GroundPlace { seed: number; gravity: number; ageGyr: number; air: boolean; rainMm: number }
 export const GROUND_WORDS = 1024;

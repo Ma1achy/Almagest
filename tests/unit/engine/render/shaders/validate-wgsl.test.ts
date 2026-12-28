@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-const validator = fileURLToPath(new URL('../../../../../tools/validate-wgsl.mjs', import.meta.url));
+const validator = fileURLToPath(new URL('../../../../../tools/checks/wgsl/validate.mjs', import.meta.url));
 
 function validate(source: string) {
   const dir = mkdtempSync(join(tmpdir(), 'validate-wgsl-'));

@@ -1,4 +1,4 @@
-import { exp, pow } from '../../universe/det';
+import { exp, pow } from '../../core/math/det';
 import type { BodyKind, CoatWord, WorldLimitsInput } from './growth/types';
 
 export const MEDIA = ['land', 'water', 'climb', 'air', 'burrow'] as const;

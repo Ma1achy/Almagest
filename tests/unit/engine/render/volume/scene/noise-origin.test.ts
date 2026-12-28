@@ -8,7 +8,7 @@ import { VT_SYSTEM_FLOATS, VT_SYSTEM_ROWS, VtSysRow, VtSystemFloat } from '../..
 import { CELL_BIAS, originIn, placedFrame, splitCell, systemAnchor, viewSystems } from '../../../../../../src/engine/render/volume/scene/origin';
 import { sceneFrame } from '../../../../../../src/universe/time/scene-frames';
 import { VtTree } from '../../../../../../src/engine/render/volume/tree/index';
-import { cameraFrame, defaultCamera, type CameraState } from '../../../../../../src/core/camera/state';
+import { cameraFrame, defaultCamera, type CameraState } from '../../../../../../src/engine/render/camera/flight/state';
 
 type V3 = [number, number, number];
 const KPC = 3.6, PC = 1 / (1000 * KPC);

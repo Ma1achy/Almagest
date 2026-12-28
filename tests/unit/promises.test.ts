@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 // @ts-expect-error plain JavaScript, without types
-import { against } from '../../tools/promises.mjs';
+import { against } from '../../tools/checks/slop/promises.mjs';
 
 const a = { file: 'a.ts', text: 'void one();' }, b = { file: 'b.ts', text: 'void two();' };
 it('knows a place by its text, in whatever file', () => { expect(against([a, b], [b, { ...a, file: 'c.ts' }])).toEqual({ fresh: [], mended: [] }); });

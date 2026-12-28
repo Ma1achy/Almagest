@@ -1,7 +1,7 @@
 // source: early-universe/web.py
 import { TILE, type Vec3 } from '../interface';
 import { power } from '../time/cosmology';
-import { cos, log2, two, whole } from '../det';
+import { cos, log2, two, whole } from '../../core/math/det';
 import { sphericalBessel } from './bessel';
 import { addField, clear, fastLength, floats, kernels, noise, room, wavesOf, waveRoom, mark, back } from '../kernels';
 

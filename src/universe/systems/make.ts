@@ -4,9 +4,9 @@ import { solar } from '../time/solar';
 import { birthDisc } from './orbits/birth-disc';
 import { BACK, ground, planet } from './air/planet';
 import { feedSeeds, type Seedling } from './orbits/seeds';
-import * as det from '../det';
-import { tape } from '../../core/tape';
-import { childOf } from '../../core/chain';
+import * as det from '../../core/math/det';
+import { tape } from '../../core/tape/tape';
+import { childOf } from '../../core/random/chain';
 import { balance, dwarf, redLight, solid, starOf } from './bodies';
 import { planetChances, satelliteChances, type SystemBirth } from './discs/ingredients';
 import { variableSystem } from './frequency';
@@ -19,8 +19,10 @@ import { compactSystem } from './stars/compact';
 import { isSun, sunSystem } from './stars/suns';
 import { isPair, pairSystem } from './stars/feeding';
 import { gassySystem, isGassy } from './air/gassy';
-import { crowded, hill, room, threeStars } from './orbits/stable';
-import { AU, DAY, EARTH_KG, EARTH_M, G, SUN_KG, SUN_M, kepler3, luminosity, massOf, shortestDay, starsUnder, STEFAN, type Belt, type Body, type Orbit, type Pair, type Spec, type StarSystem } from './record';
+import { crowded, hill, threeStars } from '../../core/physics/orbits/stability';
+import { room } from './orbits/stable';
+import { AU, DAY, EARTH_KG, EARTH_M, SUN_KG, SUN_M, luminosity, massOf, shortestDay, starsUnder, STEFAN, type Belt, type Body, type Orbit, type Pair, type Spec, type StarSystem } from './record';
+import { gravityM3KgS2 as G, kepler3 } from '../../core/physics/orbits/period';
 
 const TAU = 2 * Math.PI, SUN_W = 3.828e26, EARTHS = SUN_KG / EARTH_KG, JUP = 317.83, pow = det.pow;
 const OWN = { hot: 0, giant: 8, tight: 16, rocky: 32, icy: 48, twin: 64 } as const, WORLDS = 64, SMALL = 2048, COMETS = 4096;
@@ -84,7 +86,7 @@ function makeStars(c: Chance, spec: Spec, birth?: SystemBirth): { bodies: Body[]
       if (fed === 'merged' || !eater && a * (1 - e) < 3 * sizes || a > wide * AU || lean && !close && a * (1 - e) < 3 * grown * AU) fine = false;
       for (const [q, other] of [[x, y], [y, x]] as const) { const p = pairs.find(p => p.id === q.id); if (p && a / p.orbit.a < 1.1 * threeStars(other.mass / q.mass, e)) fine = false; }
       if (fine && eater && giver && fed && fed !== 'merged') {
-        giver.feeds = { to: eater.id, rate: fed.rate }; giver.day = TAU * Math.sqrt(a * a * a / (G * all)); giver.tilt = 0; giver.locked = true;
+        giver.feeds = { to: eater.id, rate: fed.rate }; giver.day = kepler3(a, all); giver.tilt = 0; giver.locked = true;
         if (eater.compact?.kind === 'white dwarf') { const T = Math.max(eater.temperature, fedHeat(fed.rate, eater.mass / SUN_KG)); eater.temperature = eater.warmth = eater.compact.pole = eater.compact.belt = T; }
       }
       pairs.push({ id, members: [x.id, y.id], about: null, orbit });

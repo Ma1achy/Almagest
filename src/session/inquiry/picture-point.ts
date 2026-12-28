@@ -1,4 +1,4 @@
-import { cameraFocalPx } from '../../core/camera/state';
+import { cameraFocalPx } from '../../engine/render/camera/flight/state';
 import type { BareRequest } from '../../engine/render/frame/choice';
 import { SCREEN, type FlatScene } from '../../engine/render/debug-picture/scene';
 import { FlatView, NEAR_M } from '../../engine/render/debug-picture/view';

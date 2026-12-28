@@ -1,4 +1,4 @@
-import * as det from '../det';
+import * as det from '../../core/math/det';
 import { AU, bodyOf, luminosity, massOf, pairOf, stars, starsUnder, type StarSystem } from './record';
 import { edited, type Edits } from './edit';
 import { room, trouble } from './orbits/stable';

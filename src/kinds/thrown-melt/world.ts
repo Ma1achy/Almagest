@@ -5,7 +5,7 @@ import { cool, glowTable } from '../../makers/land/planet-lava/thermal';
 import { throwing } from '../../makers/land/lava-places/throwing';
 import { worldKind } from '../../engine/run/things/kind';
 import type { Made } from '../../makers/records/things';
-import type { Vector3 } from '../../core/matter/types';
+import type { Vector3 } from '../../core/physics/matter/types';
 import { faceOf } from '../../core/math/cube';
 import { siteOf, TURN, there } from '../../makers/worlds/site-place';
 

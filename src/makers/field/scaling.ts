@@ -1,5 +1,5 @@
 // source: cloud/planet-aurora field.py and wind.py, scaling laws
-import { bellDraw } from '../../core/chain';
+import { bellDraw } from '../../core/random/chain';
 
 const MU0 = 4e-7 * Math.PI, PROTON_KG = 1.6726e-27, SUN_W = 3.828e26, SUN_KG = 1.989e30, SUN_M = 6.957e8;
 

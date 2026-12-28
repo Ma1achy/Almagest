@@ -1,6 +1,6 @@
 import type { DrawnScene } from '../placement/anchors';
 import { allRibbons, beadKey, beadRows, beads } from '../marks/ribbon';
-import { spawn } from '../../../../core/spawn';
+import { spawn } from '../../../../core/workers/spawn';
 import type { ProceduralGalaxyParams } from '../../../../makers/galaxy/types';
 import { penRows, stampRows, type Rows } from '../lines/galaxy/placed';
 import { FirstSky } from '../lines/galaxy/scene';

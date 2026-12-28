@@ -1,4 +1,4 @@
-import { byName, childOf, draw } from '../../../core/chain';
+import { byName, childOf, draw } from '../../../core/random/chain';
 import { failed, succeeded, type Result } from '../../../core/result';
 import type { Moment } from '../../../universe/time/clock';
 import { bodyOf, type Body, type StarSystem } from '../../../universe/systems/record';

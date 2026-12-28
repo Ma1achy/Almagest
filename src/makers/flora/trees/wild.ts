@@ -1,5 +1,5 @@
-import { byName, childOf, draw } from '../../../core/chain';
-import type { Pigment } from '../../../core/light/pigment';
+import { byName, childOf, draw } from '../../../core/random/chain';
+import type { Pigment } from '../../../core/physics/light/pigment';
 import { type Past, leafOf } from '../../worlds/living/record';
 import { type Vector3, clamp, mix, smooth } from '../kit';
 import type { LeafSpec, Outline } from '../growth/leaf';

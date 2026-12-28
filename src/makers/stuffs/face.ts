@@ -1,4 +1,4 @@
-import type { SolidBody, Substance } from '../../core/matter/types';
+import type { SolidBody, Substance } from '../../core/physics/matter/types';
 import { broken, failed, succeeded, type Result } from '../../core/result';
 import { BASE_STUFF_SEEDS } from './tables/base';
 import { EXTRA_STUFF_SEEDS } from './tables/extra';

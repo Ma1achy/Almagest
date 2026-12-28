@@ -1,4 +1,4 @@
-import { byName, childOf, draw } from '../../../core/chain';
+import { byName, childOf, draw } from '../../../core/random/chain';
 import { stream } from '../../../core/stream';
 import { claim, groundOf, landOf, type Land as AlienLand } from '../../alien/wild/claim';
 import { inTheWay } from '../../alien/wild/stand';

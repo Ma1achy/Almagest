@@ -1,6 +1,6 @@
 import { params as p } from '../../data/params';
 import type { GalaxyPotential } from '../../potential';
-import { MYR_PER_KPC_PER_KMS } from '../../../../../core/math/dynamics-units';
+import { MYR_PER_KPC_PER_KMS } from '../../../../../core/physics/dynamics/dynamics-units';
 import { armResponse } from '../flow/arm-response';
 import { type GasProfiles } from '../profiles';
 import { evalSpiralKinematics, smoothstep01, spiralArmAngleAtR, type GalaxyStructureContext } from '../../../subsystems/disc-pattern';

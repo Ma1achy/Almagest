@@ -1,6 +1,6 @@
 // source: integral of mixed slab (1-exp(-t))/t at t = central depth * exp(-R/gasScale) / cos(i),
 // weighted by R exp(-R/discScale) dR and uniform cos(i). Substituting cos(i) = u² resolves edge-on rays.
-import * as det from '../det';
+import * as det from '../../core/math/det';
 export const GAS_TO_DISC = 1.25;
 const STEPS = 128, LOG_RANGE = 24;
 const transmission = new Float64Array(2 * LOG_RANGE * STEPS + 1);

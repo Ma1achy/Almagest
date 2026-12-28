@@ -1,5 +1,5 @@
 import { regionMembers } from '../../makers/galaxy/scene/regions/region-members';
-import { inSpace } from '../../core/chain';
+import { inSpace } from '../../core/random/chain';
 import { clusterGas } from '../../makers/galaxy/physics/cluster-gas';
 import type { GalaxyStructureContext } from '../../makers/galaxy/subsystems/galaxy-field';
 import type { StarPlace } from '../../universe/address/index';

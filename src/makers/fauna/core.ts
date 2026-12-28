@@ -1,5 +1,5 @@
-import { madeRecord } from '../../core/maker-request';
-import { wasmCore } from '../../core/wasm';
+import { madeRecord } from '../../core/loading/maker-request';
+import { wasmCore } from '../../core/loading/wasm';
 
 type UnitShare = number;
 type MetresPerS2 = number;

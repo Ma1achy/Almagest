@@ -3,7 +3,7 @@ import { facesOf } from '../../engine/simulate/solid/geometry/bodies';
 import { worldKind } from '../../engine/run/things/kind';
 import type { Item, Made } from '../../makers/records/things';
 import { madeCell } from '../../engine/run/things/made-land';
-import type { Vector3 } from '../../core/matter/types';
+import type { Vector3 } from '../../core/physics/matter/types';
 import { around } from '../../engine/simulate/light/around';
 import { packNormal } from '../../core/math/normal';
 import { livingPlace } from '../../makers/flora/sites/all';

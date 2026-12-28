@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { createContext, runInContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 
-const code = readFileSync(new URL('../../../../tools/gpu-safe/paced.js', import.meta.url), 'utf8');
+const code = readFileSync(new URL('../../../../tools/cli/gpu-safe/paced.js', import.meta.url), 'utf8');
 
 function page(o: { cost?: (p: any, a: any[]) => number;   lose?: number; options?: object;   others?: number;   copied?: (from: any, to: any) => void;   compile?: number;   clock?: 'right' | 'absent' | 'zero' | 'backwards' | 'equal' | 'mute' | 'slow' } = {}) {
   const { cost = () => 1, lose = Infinity, options = {}, clock = 'right' } = o, features = new Set(clock === 'absent' ? [] : ['timestamp-query']), asked: any[] = [];
@@ -219,7 +219,7 @@ describe('capture jobs on a shared graphics chip', () => {
   });
 
   it('probes a new picture small, and refuses the size at which one piece of work would hold the chip too long', async () => {
-    const { probe } = await import('../../../../tools/gpu-safe/guard.mjs' as string);
+    const { probe } = await import('../../../../tools/cli/gpu-safe/guard.mjs' as string);
     const run = async (perPixel: number, label: string) => {
       let scale = 1; const drawn: number[] = [], { g, open } = page({ cost: () => 5 + perPixel * 1000 * scale ** 2 }), d = await open();
       const draw = async (s: number) => { scale = s; drawn.push(s); const e = d.createCommandEncoder(), p = e.beginComputePass({ label }); p.setPipeline({ label: 'work' }); p.dispatchWorkgroups(1); p.end(); d.queue.submit([e.finish()]); await g.paced.idle(); };
@@ -232,7 +232,7 @@ describe('capture jobs on a shared graphics chip', () => {
   });
 
   it('judges each kernel of a march by its smallest piece, and by four times the dearest where none was timed', async () => {
-    const { judge } = await import('../../../../tools/gpu-safe/guard.mjs' as string), says = (costs: any) => { try { judge(costs, 0.25); return 'may start'; } catch (e) { return (e as Error).message; } };
+    const { judge } = await import('../../../../tools/cli/gpu-safe/guard.mjs' as string), says = (costs: any) => { try { judge(costs, 0.25); return 'may start'; } catch (e) { return (e as Error).message; } };
     const drawn = async (row: number, slow = 0) => {
       const { g, open } = page({ cost: (p: any, a: any[]) => p.other ? slow : row * a[1] }), d = await open(), kernels = ['a', 'b', 'c'].map(label => ({ label }));
       const draw = async (extra: boolean) => { const e = d.createCommandEncoder(), p = e.beginComputePass({ label: 'dust march' }); g.paced.march(p, kernels, 1, 0, 200, (q: any, y: number, n: number) => { for (const k of kernels) { q.setPipeline(k); q.dispatchWorkgroups(y, n); } }); if (extra) { p.setPipeline({ other: true, label: 'froxels' }); p.dispatchWorkgroups(1); } p.end(); d.queue.submit([e.finish()]); await g.paced.idle(); };
@@ -253,7 +253,7 @@ describe('capture jobs on a shared graphics chip', () => {
   });
 
   it("writes the chip's own times beside each piece, and decides the same whatever they say as long as nothing is over the limit on the wall", async () => {
-    const { judge } = await import('../../../../tools/gpu-safe/guard.mjs' as string), clocks = ['right', 'absent', 'zero', 'backwards', 'mute'] as const;
+    const { judge } = await import('../../../../tools/cli/gpu-safe/guard.mjs' as string), clocks = ['right', 'absent', 'zero', 'backwards', 'mute'] as const;
     const says = { right: /^chip began \d+\.\d, ended \d+\.\d: \d+\.\d ms of \d+\.\d on the wall$/, absent: /^no timestamp-query here$/, zero: /^stamp missing \(zero\)$/, backwards: /^stamps run backwards: begin /, mute: /^stamps not read: cannot map$/ };
     const draw = async (clock: typeof clocks[number], row: number) => {
       const x = page({ clock, cost: (p, [y, n]) => p.other ? 7 : n * (y > 60 && y < 80 ? row + y / 100 : 0.3 + y / 1e4), others: 4 }), d = await x.open();
@@ -281,14 +281,14 @@ describe('capture jobs on a shared graphics chip', () => {
   });
 
   it('goes on after a device lost only where the page destroyed it and the job says it does so', () => {
-    const src = readFileSync(new URL('../../../../tools/gpu-safe/guard.mjs', import.meta.url), 'utf8'), re = (n: string) => { const m = new RegExp(`^const ${n} = /(.*)/(i?)$`, 'm').exec(src)!; return new RegExp(m[1]!, m[2]); }, own = re('OWN'), lost = re('LOST');
+    const src = readFileSync(new URL('../../../../tools/cli/gpu-safe/guard.mjs', import.meta.url), 'utf8'), re = (n: string) => { const m = new RegExp(`^const ${n} = /(.*)/(i?)$`, 'm').exec(src)!; return new RegExp(m[1]!, m[2]); }, own = re('OWN'), lost = re('LOST');
     const mine = '[Almagest GPU] Recovery #1: Graphics device lost (destroyed): Device was destroyed.'; expect(lost.test(mine)).toBe(true); expect(own.test(mine)).toBe(true);
     for (const s of ['[Almagest GPU] Recovery #1: Graphics device lost (unknown): Caused GPU Hang Error', '[Almagest GPU] Graphics device lost (destroyed): Device was destroyed. GPU Hang', 'Graphics device lost (unknown): Device was destroyed.', 'GPUCommandBufferErrorTimeout']) expect(own.test(s), s).toBe(false);
     expect(src).toContain('own = false,'); expect(src).toContain('LOST.test(s) && !(own && OWN.test(s))');
   });
   it('ends the process and its browser at once', async () => {
-    const guard = new URL('../../../../tools/gpu-safe/guard.mjs', import.meta.url).href, dir = mkdtempSync(join(tmpdir(), 'stop-'));
-    const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import { chromium } from 'playwright'; import { guardPage } from ${JSON.stringify(guard)}; import { softBrowser } from ${JSON.stringify(new URL('../../../../tools/soft-browser.mjs', import.meta.url).href)};
+    const guard = new URL('../../../../tools/cli/gpu-safe/guard.mjs', import.meta.url).href, dir = mkdtempSync(join(tmpdir(), 'stop-'));
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import { chromium } from 'playwright'; import { guardPage } from ${JSON.stringify(guard)}; import { softBrowser } from ${JSON.stringify(new URL('../../../../tools/cli/browser/soft-browser.mjs', import.meta.url).href)};
       const b = await softBrowser(chromium, { args: ['--user-agent=' + ${JSON.stringify(dir)}] }), p = await b.newPage(); await guardPage(p, { pace: false, lane: 'test', job: 'blank', build: 'none', probing: true }); await p.goto('about:blank');
       p.on('console', message => { if (message.text().includes('GPU Hang')) console.log('handled after loss'); });
       await p.evaluate(() => { console.error('Graphics device lost (unknown): Caused GPU Hang Error'); return new Promise(() => {}) }); console.log('went on')`],
@@ -297,7 +297,7 @@ describe('capture jobs on a shared graphics chip', () => {
     expect(spawnSync('ps', ['-axww', '-o', 'command='], { encoding: 'utf8', maxBuffer: 1e8 }).stdout.split('\n').filter(l => l.includes(dir) && !l.startsWith('ps '))).toEqual([]);
   }, 90000);
 
-  const guardUrl = new URL('../../../../tools/gpu-safe/guard.mjs', import.meta.url).href;
+  const guardUrl = new URL('../../../../tools/cli/gpu-safe/guard.mjs', import.meta.url).href;
   const job = (env: Record<string, string>, says = '', opt: object = { probing: true }, after = '', stats: object = { marches: 1 }) => { const clean = { ...process.env }; for (const n of ['GPU_STOP_FILE', 'GPU_JOB_STOP', 'GPU_LANE', 'GPU_WHOLE_FRAMES']) delete clean[n];
     return spawnSync(process.execPath, ['--input-type=module', '-e', `import { guardPage, mayStart } from ${JSON.stringify(guardUrl)}; const on = {}; mayStart(); console.log('starts');
       const s = await guardPage({ exposeFunction: async () => {}, on: (n, f) => { on[n] = f }, addInitScript: async () => {}, evaluate: async () => (${JSON.stringify(stats)}) }, { lane: 'a', job: 'disc', build: 'b1', ...${JSON.stringify(opt)} }); if (${JSON.stringify(says)}) on.console({ text: () => ${JSON.stringify(says)} }); console.log('ran'); ${after || 'await s.finish()'}`], { env: { ...clean, ...env }, encoding: 'utf8' }); };
@@ -343,7 +343,7 @@ describe('capture jobs on a shared graphics chip', () => {
   }, 60000);
 
   it('writes who, what and when into the shared file on a loss, and then lets no guarded job start', async () => {
-    const guard: any = await import('../../../../tools/gpu-safe/guard.mjs' as string), dir = mkdtempSync(join(tmpdir(), 'stop-')), file = join(dir, 'stopped'), jobFile = join(dir, 'job');
+    const guard: any = await import('../../../../tools/cli/gpu-safe/guard.mjs' as string), dir = mkdtempSync(join(tmpdir(), 'stop-')), file = join(dir, 'stopped'), jobFile = join(dir, 'job');
     const names = ['GPU_STOP_FILE', 'GPU_JOB_STOP', 'GPU_WHOLE_FRAMES', 'GPU_LANE'], was = names.map(n => process.env[n]); names.forEach(n => delete process.env[n]); process.env.GPU_STOP_FILE = file; process.env.GPU_JOB_STOP = jobFile;
     const open = async (opt = {}) => { const heard: Record<string, (x: any) => void> = {}, p: any = { heard, script: '', left: 0 };
       p.state = await guard.guardPage({ exposeFunction: async (_: string, f: any) => { p.tell = f; }, on: (n: string, f: any) => { heard[n] = f; }, addInitScript: async (x: any) => { p.script = x.content; } }, { lane: 'inside-shells', job: 'disc still', build: 'b1', probing: true, end: () => { p.left++; }, ...opt }); return p; };

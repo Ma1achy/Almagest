@@ -1,4 +1,4 @@
-import { pow } from '../../universe/det';
+import { pow } from '../../core/math/det';
 import { clampScalar, PI_RAD, smoothStep } from './math';
 import type { MindRecord } from './record';
 

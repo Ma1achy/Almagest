@@ -1,11 +1,11 @@
 import { type Vector3, len, sub, type Turn, mul, into, dot, along, outOf, aside } from './geometry/vec';
-import type { Stuff } from '../../../core/matter/types';
+import type { Stuff } from '../../../core/physics/matter/types';
 import { type Shape, boundOf, type Cone, gap, out, type Kind, gapLine } from './geometry/shapes';
 import { type Bodies, boxed, backOf, crossed } from './geometry/bodies';
 import { type Relief, Ground, gapTriangle, off, NOT_MADE, ROCK, type Matter } from './ground';
 import type { Metres } from '../../../core/units';
 import { cellsOf } from './cells';
-import { ballEntry } from '../../../core/camera/ground-contact';
+import { ballEntry } from './ground-contact';
 
 export interface Body { r: number; tall: number; up: Vector3 }
 export interface Touch {

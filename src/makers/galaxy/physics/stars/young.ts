@@ -28,7 +28,7 @@
  */
 import { gathered, molecularSite, random } from '../gas/clouds';
 import { KNOT_LIFE, lightPerFormed, youngPlace, YOUNG_LIFE } from '../galaxy-model';
-import { MYR_PER_KPC_PER_KMS } from '../../../../core/math/dynamics-units';
+import { MYR_PER_KPC_PER_KMS } from '../../../../core/physics/dynamics/dynamics-units';
 import { evalSpiralKinematics, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
 import { evalYoungMidplaneZ } from '../../subsystems/disc/warp';
 import { birthFactor } from '../../subsystems/stars/associations';

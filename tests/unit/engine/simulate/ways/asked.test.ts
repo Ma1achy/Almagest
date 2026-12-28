@@ -1,4 +1,4 @@
-import { defaultCamera } from '../../../../../src/core/camera/state';
+import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 import { BareTravel } from '../../../../../src/session/flight/travel';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';
 import { expect, it, vi } from 'vitest';

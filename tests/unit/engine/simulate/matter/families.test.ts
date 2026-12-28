@@ -5,7 +5,7 @@ import type { KindOfMatter } from '../../../../../src/engine/simulate/matter/kin
 import { EYE, means, names, random, row, steep } from '../../../kinds/pass';
 import * as L from '../../../../../src/engine/simulate/matter/laws';
 import { matterSkin } from '../../../../../src/engine/render/matter/light/index';
-import { NONE, type Cause, type Vector3 } from '../../../../../src/core/matter/types';
+import { NONE, type Cause, type Vector3 } from '../../../../../src/core/physics/matter/types';
 
 describe('the laws', () => {
   it('know their own spread', () => {

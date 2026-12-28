@@ -1,9 +1,9 @@
-import { byName, childOf, draw } from '../../../core/chain';
+import { byName, childOf, draw } from '../../../core/random/chain';
 import type { Here } from '../../worlds/living/ground/causes';
 import type { Planet } from '../../worlds/living/record';
 import { levelAt } from '../../worlds/living/globe';
 import { clamp, mix, noise, sat, smooth } from '../../land/noise';
-import { leafColour } from '../../../core/light/pigment';
+import { leafColour } from '../../../core/physics/light/pigment';
 import { type Kin, kinOf } from '../life/kin';
 import { Rand } from '../living-ground/kit.ts';
 import { type Genome, type Home, kin, limits, pigments } from '../life-core/genome.ts';

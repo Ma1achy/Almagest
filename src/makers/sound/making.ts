@@ -1,4 +1,4 @@
-import type { Solid } from '../../core/matter/types';
+import type { Solid } from '../../core/physics/matter/types';
 import type { EventStream } from './events';
 import type { SoundMedium } from './wave/medium';
 

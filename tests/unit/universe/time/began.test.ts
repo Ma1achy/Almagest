@@ -1,6 +1,7 @@
 import { valueOf } from '../../names/value';
 import { describe, expect, it } from 'vitest';
-import { defaultCamera, mat3ToQuat } from '../../../../src/core/camera/state';
+import { defaultCamera } from '../../../../src/engine/render/camera/flight/state';
+import { mat3ToQuat } from '../../../../src/core/physics/frames/rotation';
 import type { Galaxy } from '../../../../src/universe/census/galaxy';
 import { PRESETS } from '../../../../src/makers/galaxy/presets/galaxies';
 import { galaxyScale } from '../../../../src/makers/galaxy/scene/units';

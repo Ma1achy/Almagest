@@ -1,5 +1,5 @@
 import type { Result } from '../../../core/result';
-import { evOfNu, umOfNu } from '../../../core/light/spectrum-domain';
+import { evOfNu, umOfNu } from '../../../core/physics/light/spectrum-domain';
 import type { Moment } from '../../../universe/time/clock';
 import type { Material } from '../../land/planet-surfaces/materials';
 import {
@@ -199,7 +199,7 @@ export function worldGives(
       watts: dayThermal.watts,
       temperatureK: dayK,
       basis: 'theory',
-      source: 'kinds/planet/living/ground/heat.ts + core/light/spectrum-domain.ts planck',
+      source: 'kinds/planet/living/ground/heat.ts + core/physics/light/spectrum-domain.ts planck',
     });
   }
 

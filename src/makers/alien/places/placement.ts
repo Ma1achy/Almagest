@@ -1,4 +1,4 @@
-import { noteFault } from '../../../core/spawn';
+import { noteFault } from '../../../core/workers/spawn';
 import { unhandled } from '../../../core/result';
 import { requestScene, type AlienView } from './index';
 import type { ViewFault } from '../wild-worlds/views';

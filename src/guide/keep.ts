@@ -1,4 +1,4 @@
-import { noteFault } from '../core/spawn';
+import { noteFault } from '../core/workers/spawn';
 import { attempt, failed, succeeded, type Result } from '../core/result';
 import { READINGS, VERSION, type Guide, type Page, type Reading } from './record';
 import { learned, quality, type Before, type Picture } from './seen';

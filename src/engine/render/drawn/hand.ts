@@ -1,7 +1,7 @@
 import { noise1, unit } from './placement/chance';
 import type { Hand } from './placement/grow';
 
-// source: tools/drawn/measure.py (docs/drawn-modes.md part 7)
+// source: tools/studies/drawn/measure.py (docs/drawn-modes.md part 7)
 export const HAND = {
   start: 1.04, end: .62,
   vary: .27,

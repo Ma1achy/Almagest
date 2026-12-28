@@ -3,7 +3,7 @@ import {
   cameraRotationMatrix,
   cameraEye,
   type CameraState,
-} from '../../../../core/camera/state';
+} from '../../camera/flight/state';
 import type { TreePicture } from '../../volume/scene/look';
 
 export interface OctreeDebug extends TreePicture {

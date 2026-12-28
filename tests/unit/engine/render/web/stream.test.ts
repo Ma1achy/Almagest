@@ -1,13 +1,14 @@
 import { recording } from '../gpu/recording';
 import { valueOf } from '../../../names/value';
 import { describe, expect, it, vi } from 'vitest';
-import { universeFrame, type FramePosition } from '../../../../../src/core/camera/frames';
+import { universeFrame, type FramePosition } from '../../../../../src/core/physics/frames/frames';
 import { WebMarks } from '../../../../../src/engine/render/web/marks.gpu';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import { emptyWebSelection, webLevel } from '../../../../../src/engine/render/level/web';
 import type { WebTile } from '../../../../../src/engine/simulate/web/work';
 import { WebTree } from '../../../../../src/engine/render/web/tree';
-import { cameraPlace, defaultCamera, type CameraState, type FlightFrames } from '../../../../../src/core/camera/state';
+import { cameraPlace, defaultCamera, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
+import { type FlightFrames } from '../../../../../src/core/physics/frames/flight';
 import { openAddress } from '../../../../../src/session/workers/address';
 import { awayMpc, REACH, reachMpc, tileName, tilesRound, widthMpc } from '../../../../../src/session/web/reach';
 import { EndlessWeb, type WebRule } from '../../../../../src/session/web/stream';

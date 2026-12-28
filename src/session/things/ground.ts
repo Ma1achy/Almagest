@@ -1,5 +1,5 @@
 import { CELLS, STORE, direction, nodeAt } from '../../core/math/cube';
-import type { Vec3 } from '../../core/camera/frames';
+import type { Vec3 } from '../../core/physics/frames/frames';
 import { TEXEL_PX, fitted, patchOf, texelKm, type GroundView } from '../../kinds/planet/land/ground/ask';
 import { UNMADE_KM, boundsKm, choose, type Read } from '../../kinds/planet/land/ground/choose';
 import type { Page } from '../../makers/worlds/land/pack';

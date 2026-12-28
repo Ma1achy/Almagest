@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { composition } from '../../../../../src/makers/galaxy/physics/abundances';
 import { params } from '../../../../../src/makers/galaxy/physics/data/params';
 import { topHat } from '../../../../../src/makers/galaxy/physics/spectrum/band';
-import { EV, H, evOfNu, integrateLog, nuOfEv, umOfNu } from '../../../../../src/core/light/spectrum-domain';
+import { EV, H, evOfNu, integrateLog, nuOfEv, umOfNu } from '../../../../../src/core/physics/light/spectrum-domain';
 import { ElementEmissivity, SOLAR, elementWeights } from '../../../../../src/makers/galaxy/physics/spectrum/element-emissivity';
-import { freeFreeEmissivity } from '../../../../../src/makers/galaxy/physics/spectrum/freefree';
+import { freeFreeEmissivity } from '../../../../../src/core/physics/light/gas/freefree';
 
 const b = readFileSync(new URL('../../../../../src/makers/galaxy/physics/data/light/element-emissivity.u16', import.meta.url));
 const raw = new Uint16Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));

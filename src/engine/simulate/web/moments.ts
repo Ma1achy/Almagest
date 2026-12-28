@@ -1,5 +1,5 @@
 import { DEEPEST } from '../../../universe/catalogue/hosts';
-import type { Vec3 } from '../../../core/camera/frames';
+import type { Vec3 } from '../../../core/physics/frames/frames';
 import { KINDS } from '../../../universe/census/galaxy';
 
 export const KIND_COUNT = KINDS.length;

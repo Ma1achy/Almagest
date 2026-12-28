@@ -1,4 +1,4 @@
-import type { CameraState } from '../../../../../src/core/camera/state';
+import type { CameraState } from '../../../../../src/engine/render/camera/flight/state';
 import type { ChannelChoice } from '../../../../../src/engine/render/camera/channel-choice';
 import type { BandColour } from '../../../../../src/makers/galaxy/spectrum/band-colours';
 import { applyBandPalette, applyContinuousWavelength, applySurveyPreset, observeBands, syncInstrument } from '../../../../../src/engine/render/camera/settings';

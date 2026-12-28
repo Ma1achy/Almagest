@@ -1,6 +1,6 @@
-import { profileMs } from '../../core/profile';
+import { profileMs } from '../../core/tape/profile';
 import { attemptAsync, succeeded } from '../../core/result';
-import type { CameraState } from '../../core/camera/state';
+import type { CameraState } from '../../engine/render/camera/flight/state';
 import { frameRing } from '../../engine/run/profile/frame-ring';
 import { unusable } from '../../session/agent-tools/answer';
 import type { BareSession } from '../../session/index';

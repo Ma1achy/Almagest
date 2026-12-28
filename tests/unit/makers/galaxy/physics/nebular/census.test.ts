@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { absorbedRate } from '../../../../../../src/makers/galaxy/physics/gas/light/ionisation';
 import { drawCensus, eachHeavyStar, galaxyCensus, Q_LIMIT, type Census } from '../../../../../../src/makers/galaxy/physics/nebular/census';
 import { burst, PATCH_VAR, PATCHES, stream } from '../../../../../../src/makers/galaxy/physics/nebular/bunch';
-import { MYR_PER_KPC_PER_KMS } from '../../../../../../src/core/math/dynamics-units';
+import { MYR_PER_KPC_PER_KMS } from '../../../../../../src/core/physics/dynamics/dynamics-units';
 import * as L from '../../../../../../src/makers/galaxy/physics/nebular/chain';
 import { findScenario } from '../../../../../../src/makers/galaxy/presets/index';
 import { generateProceduralSplats } from '../../../../../../src/makers/galaxy/presets/procedural/index';

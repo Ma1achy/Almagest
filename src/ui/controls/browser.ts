@@ -1,5 +1,5 @@
-import { heard } from '../../core/spawn';
-import { frameAction } from '../../core/frame-action';
+import { heard } from '../../core/workers/spawn';
+import { frameAction } from '../../core/workers/frame-action';
 import type { Context } from './actions';
 import type { Event, Hands } from './hands';
 import { keyInput } from './inputs';

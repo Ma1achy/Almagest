@@ -1,6 +1,6 @@
 // source: cloud/niches
-import { madeRecord } from '../../core/maker-request';
-import { wasmCore } from '../../core/wasm';
+import { madeRecord } from '../../core/loading/maker-request';
+import { wasmCore } from '../../core/loading/wasm';
 import { slow } from './slow';
 
 export const LANDS = [

@@ -7,7 +7,7 @@ import { flightLabel } from '../../../../src/engine/render/views/debug/overlay';
 import { galaxyInput, lightOfMass, MASS_NORMALIZATION } from '../../../../src/makers/galaxy/physics/galaxy-model';
 import { abundanceMatch, spiralHaloMass } from '../../../../src/makers/galaxy/physics/halo';
 import { swingTanPitch } from '../../../../src/makers/galaxy/physics/potential';
-import { MYR_PER_KPC_PER_KMS, SCENE_RD } from '../../../../src/core/math/dynamics-units';
+import { MYR_PER_KPC_PER_KMS, SCENE_RD } from '../../../../src/core/physics/dynamics/dynamics-units';
 import { ALL_SCENARIOS } from '../../../../src/makers/galaxy/presets/index';
 import { defaultParams, generateProceduralSplats } from '../../../../src/makers/galaxy/presets/procedural/index';
 import { buildGalaxyScene } from '../../../../src/makers/galaxy/scene/galaxy-spec';

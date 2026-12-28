@@ -1,4 +1,4 @@
-import { byName, draw } from '../../../core/chain';
+import { byName, draw } from '../../../core/random/chain';
 import { phase, rate, YEAR_S } from '../../../universe/time/clock';
 import type { PlaceSpecies, PlaceWeb } from '../web';
 import { growthByMonth } from '../web';

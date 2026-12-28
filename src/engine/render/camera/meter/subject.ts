@@ -1,5 +1,5 @@
 import { each } from '../../../../core/math/components';
-import { cameraEye, cameraFocalPx, cameraRotationMatrix, type CameraState } from '../../../../core/camera/state';
+import { cameraEye, cameraFocalPx, cameraRotationMatrix, type CameraState } from '../flight/state';
 
 type V3 = readonly [number, number, number];
 export interface Thing {

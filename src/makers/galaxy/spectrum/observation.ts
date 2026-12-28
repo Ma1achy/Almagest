@@ -1,5 +1,5 @@
 import type { ObsState } from '../obs';
-import { coneBands } from '../physics/cones';
+import { coneBands } from '../../../core/physics/light/filters/cones';
 import { REGISTERED_BANDS } from './bands.gen';
 import { SURVEY_PRESETS } from './survey-presets.gen';
 import { wavelengths } from './stellar-spectra';

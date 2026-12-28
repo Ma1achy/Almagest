@@ -1,4 +1,4 @@
-import type { CameraState } from '../../../core/camera/state';
+import type { CameraState } from './flight/state';
 import type { ChannelChoice } from './channel-choice';
 import type { LinearReadback, LinearReadbackOptions } from './readback';
 import { bindCamera, instrumentFor } from './state';

@@ -3,8 +3,8 @@ import { facesOf } from '../../engine/simulate/solid/geometry/bodies';
 import { worldKind } from '../../engine/run/things/kind';
 import type { Item, Made, PieceGroup } from '../../makers/records/things';
 import { madeCell } from '../../engine/run/things/made-land';
-import type { Vector3 } from '../../core/matter/types';
-import { standing } from '../../core/camera/stand';
+import type { Vector3 } from '../../core/physics/matter/types';
+import { standing } from '../../core/physics/frames/stand';
 import { ROW, VALLEY_MAKER, woodBunches, woodMesh, woodThings } from '../../makers/ground/core';
 
 export const WHAT = ['stem', 'shared stem', 'young stem', 'limbs', 'boughs', 'sprays', 'young sprays', 'log', 'moss', 'litter', 'broad litter', 'twigs', 'fern'] as const;

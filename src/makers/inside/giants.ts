@@ -1,4 +1,4 @@
-import { G } from '../../universe/systems/record';
+import { gravityM3KgS2 as G } from '../../core/physics/orbits/period';
 import type { DynamoRegion, HeatBudget, InsideBodyInput, InsideProfile } from './records';
 import { giantStructure } from './envelope';
 import { giantZones } from './giant-zones';

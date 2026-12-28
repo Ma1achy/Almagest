@@ -1,5 +1,5 @@
 import { attempt } from '../../../core/result';
-import { noteFault } from '../../../core/spawn';
+import { noteFault } from '../../../core/workers/spawn';
 export const chipTimes: { onChipTime?: (frame: number, ms: number) => void } = {};
 export class FlatTime {
   private query!: GPUQuerySet;

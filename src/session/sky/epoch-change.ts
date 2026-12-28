@@ -1,4 +1,4 @@
-import { mark } from '../../core/start';
+import { mark } from '../../core/tape/start';
 import type { Shelf } from '../../engine/run/memory/shelf';
 import type { ObsState } from '../../makers/galaxy/obs';
 import type { ProceduralGalaxyParams } from '../../makers/galaxy/types';

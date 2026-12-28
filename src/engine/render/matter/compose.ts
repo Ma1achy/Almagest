@@ -4,7 +4,7 @@ import airlessWgsl from './airless-law.wgsl?raw';
 import { ageWgsl, aged } from '../../simulate/matter/age';
 import { lawsWgsl } from '../../simulate/matter/laws';
 import { FAMILIES } from '../../simulate/matter/families/index';
-import { type Cause, type Family, type Matter, type MaterialRow, type Vector3 } from '../../../core/matter/types';
+import { type Cause, type Family, type Matter, type MaterialRow, type Vector3 } from '../../../core/physics/matter/types';
 
 export function matterCode(families: readonly Family[] = FAMILIES, only?: ReadonlySet<string>): string {
   const takes = (f: Family, i: number) => !i || !only || only.has(f.id);

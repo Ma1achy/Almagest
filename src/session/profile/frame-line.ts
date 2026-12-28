@@ -21,7 +21,7 @@ function rowsFor(frame: number | undefined): FrameRow[] {
 }
 
 export function frameLine([action, at]: readonly string[]): Result<object, VerbFault> {
-  if (action !== 'frame') return refused('profile ' + (action ?? '') + ' is taken by the tool: node tools/almagest.mjs profile ' + (action ?? 'cpu'));
+  if (action !== 'frame') return refused('profile ' + (action ?? '') + ' is taken by the tool: node tools/cli/almagest.mjs profile ' + (action ?? 'cpu'));
   const rows = rowsFor(at === undefined ? undefined : Number(at));
   if (!rows.length) return refused(at === undefined ? 'No frame has been made yet. Ask again' : 'No frame ' + at + ' is kept. Run spikes for those that are');
   const lanes = linesOf(rows, spanLog.since(0).spans), worst = rows.reduce((a, b) => costOf(b) > costOf(a) ? b : a);

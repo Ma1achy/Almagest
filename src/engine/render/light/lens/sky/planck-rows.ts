@@ -1,5 +1,5 @@
-import type { Bands } from '../../../../../core/light/bands';
-import { radiance } from '../../../../../core/light/planck';
+import type { Bands } from '../../../../../core/physics/light/bands';
+import { radiance } from '../../../../../core/physics/light/planck';
 
 export const HEATS = 2048, HEAT_FROM = 300, HEAT_SPAN = 1e6;
 export const sum = (bands: Bands, c: number, T: number) => bands.channels[c]!.reduce((a, [um, w]) => a + w * radiance(T, um, bands.z), 0);

@@ -1,10 +1,10 @@
 import { unhandled } from '../../../core/result';
-import type { Lines } from '../../../core/light/lines';
+import type { Lines } from '../../../core/physics/light/lines';
 import type { Gassy } from '../../../universe/systems/air/gassy';
-import type { Bands } from '../../../core/light/bands';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Bands } from '../../../core/physics/light/bands';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { leaves } from '../flares';
-import { radiance } from '../../../core/light/planck';
+import { radiance } from '../../../core/physics/light/planck';
 import type { Sphere } from '../../../engine/simulate/worlds/scene';
 import type { GasStarLook } from '../../../universe/systems/stars/gas-star-look';
 import { METRES_PER_PC as PC } from '../../../makers/settlements/units';

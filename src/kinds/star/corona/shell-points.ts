@@ -1,6 +1,6 @@
 // source: cloud/compact-look-4 compact-look/web.py (cells, ropes, nova_points)
 import type { JobSource } from '../../../engine/run/jobs/queue';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { starNoise } from '../noise';
 import { dice, wave } from './threads/lines';
 

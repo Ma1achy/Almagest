@@ -1,5 +1,5 @@
 import { broken } from '../../core/result';
-import { draw } from '../../core/chain';
+import { draw } from '../../core/random/chain';
 import humanRaw from '../made/settlements/records.json';
 import otherRaw from '../alien/other-peoples/records.json';
 import type { Kelvin, Metres, Ratio } from './units';

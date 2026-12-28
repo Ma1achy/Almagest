@@ -1,4 +1,4 @@
-import { exp, pow } from '../../universe/det';
+import { exp, pow } from '../../core/math/det';
 import { ACTIONS, SLOTS, isAmount, type Action, type ActionId, type Context, type Slot } from './actions';
 import { nature, deviceOf, touches, type Binding, type Device } from './inputs';
 import type { Profile } from './profile';

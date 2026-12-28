@@ -1,9 +1,9 @@
-import { heard } from '../../core/spawn';
+import { heard } from '../../core/workers/spawn';
 import {
   cameraEye, cameraPlace, cameraRotationMatrix, enterFlyFromOrbit, enterOrbitFromFly,
   orbitDragScreenDelta, panOrbitScreenDelta, stepFlyCamera, zoomOrbitAtScreenPoint,
-} from '../../core/camera/state';
-import { convert, convertVector, PC_PER_KM, type Frame } from '../../core/camera/frames';
+} from '../../engine/render/camera/flight/state';
+import { convert, convertVector, PC_PER_KM, type Frame } from '../../core/physics/frames/frames';
 import { drawnOf, type Sphere } from '../../engine/simulate/worlds/scene';
 import { Feet } from '../../engine/simulate/solid/feet';
 import { NOT_MADE } from '../../engine/simulate/solid/ground';

@@ -1,6 +1,6 @@
 import { valueOf } from '../../names/value';
 import { expect, it, vi } from 'vitest';
-import { cameraEye, cameraFocalPx, cameraRotationMatrix, defaultCamera } from '../../../../src/core/camera/state';
+import { cameraEye, cameraFocalPx, cameraRotationMatrix, defaultCamera } from '../../../../src/engine/render/camera/flight/state';
 import { PRESETS } from '../../../../src/makers/galaxy/presets/galaxies';
 import { galaxyScale } from '../../../../src/makers/galaxy/scene/units';
 import type { ProceduralGalaxyParams } from '../../../../src/makers/galaxy/types';

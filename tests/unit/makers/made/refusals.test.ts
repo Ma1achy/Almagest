@@ -5,7 +5,7 @@ import { madeScene } from '../../../../src/kinds/made-thing/presets';
 import { madeStage } from '../../../../src/session/worlds/made-stage';
 import { landIn } from '../../../../src/makers/made/towns/land';
 import { Store } from '../../../../src/makers/made/relief/store';
-import { workerFaults } from '../../../../src/core/spawn';
+import { workerFaults } from '../../../../src/core/workers/spawn';
 
 it('identifies a missing picture, view and land', () => {
   expect(madeScene('absent')).toEqual({ ok: false, error: { kind: 'picture', name: 'absent' } });

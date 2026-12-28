@@ -1,4 +1,4 @@
-import { byName, draw } from '../../../core/chain';
+import { byName, draw } from '../../../core/random/chain';
 import { clamp, smooth } from '../../land/noise';
 import type { BarrierCost, BarrierGraph, RegionInfo } from './barriers';
 import { lightUnder, PATCH_M, type Place, type PlaceConditions } from './conditions';

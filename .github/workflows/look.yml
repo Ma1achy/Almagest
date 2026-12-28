@@ -27,7 +27,7 @@ jobs:
       - name: Take views in software
         env:
           COMMANDS: ${{ inputs.commands }}
-        run: node --input-type=module -e "import {runSoftware} from './tools/look/batch.mjs'; runSoftware()"
+        run: node --input-type=module -e "import {runSoftware} from './tools/cli/batch.mjs'; runSoftware()"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

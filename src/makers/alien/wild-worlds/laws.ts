@@ -1,10 +1,11 @@
+import { orbitalPeriodS } from '../../../core/physics/orbits/period';
 // source: cloud/wild-worlds a1f5b459d wild-worlds/laws.ts
 export const G = 6.674e-11, SB = 5.670e-8, RGAS = 8.314, AU = 1.496e11, LSUN = 3.828e26, MSUN = 1.989e30, RSUN = 6.957e8, EARTH_MASS_KG = 5.972e24, EARTH_RADIUS_M = 6.371e6, JUPITER_MASS_KG = 1.898e27, JUPITER_RADIUS_M = 6.991e7, C2K = 273.15;
 // source: Stefan-Boltzmann law (W)
 export const shineOf = (teff: number, rsun: number): number => 4 * Math.PI * (rsun * RSUN) ** 2 * SB * teff ** 4;
 export const orbitFor = (L: number, flux: number): number => Math.sqrt(L / (4 * Math.PI * flux));
 // source: Kepler's third law (s)
-export const year = (a: number, mass: number): number => 2 * Math.PI * Math.sqrt(a ** 3 / (G * mass));
+export const year = (a: number, mass: number): number => orbitalPeriodS(a, G * mass);
 export const halfWidth = (r: number, d: number): number => Math.asin(Math.min(1, r / d)) * 180 / Math.PI;
 // source: ideal gas law (kg/m3)
 export const density = (p: number, T: number, mu: number): number => p * mu / (RGAS * T);

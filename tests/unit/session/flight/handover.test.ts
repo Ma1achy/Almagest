@@ -1,6 +1,6 @@
 import { valueOf } from '../../names/value';
 import { afterEach, expect, it, vi } from 'vitest';
-import { defaultCamera } from '../../../../src/core/camera/state';
+import { defaultCamera } from '../../../../src/engine/render/camera/flight/state';
 import { BareSelection } from '../../../../src/session/selection';
 import { DEBUG } from '../../../../src/engine/run/config/debug-overlay';
 import { FlatHost } from '../../../../src/engine/render/debug-picture/pass.gpu';
@@ -8,7 +8,7 @@ import type { GpuContext } from '../../../../src/engine/render/gpu/context.gpu';
 import { Hosts, type FlatFrame } from '../../../../src/engine/render/frame/hosts';
 import { BareRenderer } from '../../../../src/engine/render/frame/render.gpu';
 import { openWeb } from '../../engine/render/web/open';
-import { GLYPHS } from '../../../../src/core/drawing/dots';
+import { GLYPHS } from '../../../../src/engine/render/drawing/dots';
 import { flightFrames } from '../../../../src/universe/time/scene-frames';
 import { simulated } from '../device';
 

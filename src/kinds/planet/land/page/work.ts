@@ -1,4 +1,4 @@
-import { profileMs } from '../../../../core/profile';
+import { profileMs } from '../../../../core/tape/profile';
 import '../../../../makers/alien/ossar/code';
 import { sampleGasPatch, samplePatch } from '../ground/patch';
 import { makePage } from './index';

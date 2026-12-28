@@ -1,4 +1,4 @@
-import { cos, sin } from '../../../universe/det';
+import { cos, sin } from '../../../core/math/det';
 import type { Vec3 } from './types';
 
 export interface TreeVaryFrame {

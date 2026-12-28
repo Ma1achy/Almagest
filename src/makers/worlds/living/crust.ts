@@ -1,6 +1,6 @@
-import { bellDraw, childOf, draw } from '../../../core/chain';
+import { bellDraw, childOf, draw } from '../../../core/random/chain';
 import { direction } from '../../../core/math/cube';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { CRUST, EDGE_ROW, PLATE_ROW, VENT_ROW, crustMaps } from '../../../makers/land/geology/index';
 import { clamp, cross, dot, noise, sat, smooth } from '../../../makers/land/noise';
 import type { Planet } from './record';

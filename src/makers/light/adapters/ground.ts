@@ -1,5 +1,5 @@
 import type { Result } from '../../../core/result';
-import { EV, H } from '../../../core/light/spectrum-domain';
+import { EV, H } from '../../../core/physics/light/spectrum-domain';
 import type { Moment } from '../../../universe/time/clock';
 import {
   integrateBandMean,

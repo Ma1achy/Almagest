@@ -1,5 +1,5 @@
 import { child, uniform } from '../../universe/census/chance';
-import { log } from '../../universe/det';
+import { log } from '../../core/math/det';
 import type { World } from '../shapes';
 import { fact, type Fact, type Guide, type Page, VERSION } from '../record';
 import { folkOf, mainOf, type Deed, type Folk, type Past } from '../standin/folk';

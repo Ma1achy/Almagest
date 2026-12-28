@@ -1,4 +1,4 @@
-import { workerFaults } from '../../core/spawn';
+import { workerFaults } from '../../core/workers/spawn';
 import { seconds } from '../../universe/time/clock';
 import { commonIn } from '../../universe/common';
 import type { BareSession } from '../../session/index';

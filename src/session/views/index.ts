@@ -1,4 +1,4 @@
-import { heard, noteFault } from '../../core/spawn';
+import { heard, noteFault } from '../../core/workers/spawn';
 import type { BareRenderer } from '../../engine/render/frame/render.gpu';
 import { viewByName, type View } from '../../engine/render/views/debug/views';
 import { cellLevel, itemTable, keepSince, type ItemTable } from '../../engine/render/views/items';

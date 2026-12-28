@@ -1,4 +1,4 @@
-import { byName } from '../../../../core/chain';
+import { byName } from '../../../../core/random/chain';
 import type { CivilisationSnapshot, WorldCauses, WorldPeopleRecord } from '../../../settlements/people/index';
 import type { SettlementSite } from '../../../settlements/sites';
 import { sampleGridField, type RegionGrid } from '../../../settlements/terrain';

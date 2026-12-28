@@ -1,5 +1,5 @@
 // source: early-universe/web.py (shared with cloud/cmb)
-import { log, turn } from './det';
+import { log, turn } from '../core/math/det';
 
 const A_HI = 0x9e3779b9, A_LO = 0x7f4a7c15, M1_HI = 0xbf58476d, M1_LO = 0x1ce4e5b9, M2_HI = 0x94d049bb, M2_LO = 0x133111eb;
 function mulHigh(a: number, b: number) {

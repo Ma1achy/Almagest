@@ -1,5 +1,5 @@
 import { onSite, type KindScene } from '../../engine/run/things/scene';
-import { materialRow, type Vector3 } from '../../core/matter/types';
+import { materialRow, type Vector3 } from '../../core/physics/matter/types';
 import { randF32 } from '../../core/random/rng';
 import { patch, type Patch, type Stone } from './index';
 

@@ -6,7 +6,7 @@
  * arch/dust-volume-noise (a6b15438, 1543e1b3: dust-bricks.ts dbCellSize,
  * dbVoxel, dbRootLevel, DB_LEVEL_BIAS) and camera-starfield.ts (keys).
  */
-import * as det from '../det';
+import * as det from '../../core/math/det';
 import { CLIPMAP_CELL, CLIPMAP_DEPTH } from './clipmap';
 
 export const latticeLayout = { VT_INTERIOR: 16, VT_LEVEL_BIAS: 32, VT_ANCHOR_LEVEL: 20 } as const;

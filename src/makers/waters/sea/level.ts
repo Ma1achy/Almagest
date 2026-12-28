@@ -1,6 +1,6 @@
 import { phase, rate, seconds, YEAR_S, type Moment } from '../../../universe/time/clock';
 import { clamp, noise, sat, smooth } from '../../land/noise';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { periodOf, type StarSystem } from '../../../universe/systems/record';
 import { tideAt, type TideReading } from './tides';
 

@@ -1,7 +1,7 @@
 // source: cloud/stars-look-3 (stars-look/scenes.py `cepheid`)
-import * as det from '../../det';
+import * as det from '../../../core/math/det';
 import { phase, rate, type Moment } from '../../time/clock';
-import { draw } from '../../../core/chain';
+import { draw } from '../../../core/random/chain';
 import { DAY, luminosity, SUN_K, SUN_M, type Body } from '../record';
 
 const AT = [0, .08, .18, .3, .45, .6, .72, .82, .9, .96, 1], HEAT = [6650, 6480, 6180, 5900, 5680, 5540, 5500, 5580, 5950, 6480, 6650], WIDE = [.968, .985, 1.012, 1.036, 1.048, 1.036, 1.008, .975, .953, .955, .968];

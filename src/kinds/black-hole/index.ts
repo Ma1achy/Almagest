@@ -1,5 +1,5 @@
 import { attemptAsync, succeeded } from '../../core/result';
-import { fetchBytes, unreadable } from '../../core/held-file';
+import { fetchBytes, unreadable } from '../../core/loading/held-file';
 // source: exp/hole-disc, cloud/disc-volume-4
 import { DISCS } from '../../universe/systems/stars/hole';
 import { DiscTables } from './core';

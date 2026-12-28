@@ -1,4 +1,4 @@
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import type { FlatPoint } from '../debug-picture/scene';
 
 export function addOffset(center: Vector3, x: number, y: number, z: number): FlatPoint {

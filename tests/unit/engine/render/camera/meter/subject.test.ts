@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { discArea, meterSubject, SUBJECT_SHARE, subjectOf, type Thing } from '../../../../../../src/engine/render/camera/meter/subject';
-import { defaultCamera, mat3ToQuat } from '../../../../../../src/core/camera/state';
+import { defaultCamera } from '../../../../../../src/engine/render/camera/flight/state';
+import { mat3ToQuat } from '../../../../../../src/core/physics/frames/rotation';
 
 const W = 3024, H = 1890, F = 1600;
 const share = (s: ReturnType<typeof meterSubject>) => { const a = discArea(s[0], s[1], s[2], W, H), on = a * s[3]; return on / (W * H - a + on); };

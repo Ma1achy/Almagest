@@ -1,9 +1,10 @@
-import { byName, draw } from '../../../core/chain';
+import { byName, draw } from '../../../core/random/chain';
 import type { Moment } from '../../time/clock';
-import * as det from '../../det';
+import * as det from '../../../core/math/det';
 import { clamp } from '../../systems/chance';
 import { equator, places } from '../../systems/orbits/orbit';
-import { AU, G, SUN_KG, massOf, starsUnder, type Body, type StarSystem } from '../../systems/record';
+import { AU, SUN_KG, massOf, starsUnder, type Body, type StarSystem } from '../../systems/record';
+import { gravityM3KgS2 as G } from '../../../core/physics/orbits/period';
 import type { RingCause, RingOriginRecord, RingResonanceFeature } from '../types';
 
 const RAD_DEG = 180 / Math.PI;

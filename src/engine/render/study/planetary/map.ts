@@ -1,4 +1,4 @@
-// source: tools/planetary/pn.cpp
+// source: tools/studies/planetary/pn.cpp
 import { drawNebula, fbm, rnd, rotate, surface as shellSurface, unit, type Nebula } from '../../../../makers/galaxy/physics/planetary/shape';
 import { haLum } from '../../../../makers/galaxy/physics/planetary/population';
 import measured from './map.json';

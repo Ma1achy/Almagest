@@ -1,4 +1,4 @@
-import type { Vector3 } from '../../../../core/light/sunlight';
+import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { add, clamp, dot, sat, scale, unit } from '../../../../makers/land/noise';
 import { HEIGHT_CHANNELS } from '../../../../makers/land/planet-surfaces/height.ts';
 import { crustT } from '../../../../makers/land/planet-surfaces/heat.ts';

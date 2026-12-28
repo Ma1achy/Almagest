@@ -1,5 +1,5 @@
 // source: cloud/aliens-2 (core/src/skin.rs)
-import { wasmCore } from '../../../core/wasm';
+import { wasmCore } from '../../../core/loading/wasm';
 
 interface Core { memory: WebAssembly.Memory; room(n: number): number; skin(): number; at(): number }
 const core = wasmCore<Core>('flesh', () => new URL('./core.wasm', import.meta.url), '71559c9153c4');

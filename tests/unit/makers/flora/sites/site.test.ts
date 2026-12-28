@@ -1,15 +1,16 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { hold } from '../../../../../src/makers/worlds/living/ground/relief';
 import { livingScene } from '../../../../../src/kinds/planet/living/example';
-import { defaultCamera, type CameraState } from '../../../../../src/core/camera/state';
+import { defaultCamera, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
 import { systemFrames, twoSuns } from '../../../../../src/engine/simulate/worlds/scene';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';
-import { FramesNow, seen } from '../../../../../src/engine/run/things/items';
+import { FramesNow } from '../../../../../src/engine/render/camera/flight/frames-now';
+import { seen } from '../../../../../src/engine/run/things/items';
 import { onSite, type KindScene } from '../../../../../src/engine/run/things/scene';
 import { Things } from '../../../../../src/engine/run/things/index';
 import { greyBall, template } from '../../../../../src/kinds/template/world';
-import { onWorld } from '../../../../../tools/kinds/site';
-import { spotOn } from '../../../../../tools/ground/spots';
+import { onWorld } from '../../../../../tools/measure/kinds/site';
+import { spotOn } from '../../../../../tools/studies/ground/spots';
 import { direction, finestLevel } from '../../../../../src/core/math/cube';
 import { groundHeight, world } from '../../../../../src/makers/worlds/land/ground/relief';
 

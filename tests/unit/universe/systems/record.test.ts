@@ -3,8 +3,10 @@ import { steps, YEAR_S } from '../../../../src/universe/time/clock';
 import { makeSystem } from '../../../../src/universe/systems/make';
 import { redLight } from '../../../../src/universe/systems/bodies';
 import { trouble } from '../../../../src/universe/systems/orbits/stable';
-import { anomaly, orbitAxes, places, turnOf } from '../../../../src/universe/systems/orbits/orbit';
-import { AU, G, massOf, periodOf, stars, type Vector3 } from '../../../../src/universe/systems/record';
+import { eccentricAnomaly } from '../../../../src/core/physics/orbits/ellipse';
+import { orbitAxes, places, turnOf } from '../../../../src/universe/systems/orbits/orbit';
+import { AU, massOf, periodOf, stars, type Vector3 } from '../../../../src/universe/systems/record';
+import { gravityM3KgS2 as G } from '../../../../src/core/physics/orbits/period';
 
 const make = (seed: number, more = {}) => makeSystem({ seed, mass: 1, age: 4.6, metals: 0, ...more });
 const sub = (a: Vector3, b: Vector3): Vector3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], len = (v: Vector3) => Math.hypot(...v), dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -30,7 +32,7 @@ describe('systems from seeds', () => {
   });
 });
 describe('orbits', () => {
-  it('solve Kepler for every oval', () => { for (const e of [0, .1, .5, .9, .99, .999]) for (let i = 0; i < 200; i++) { const x = anomaly(i / 200, e); expect(Math.abs(x - e * Math.sin(x) - 2 * Math.PI * i / 200)).toBeLessThan(1e-13); } });
+  it('solve Kepler for every oval', () => { for (const e of [0, .1, .5, .9, .99, .999]) for (let i = 0; i < 200; i++) { const x = eccentricAnomaly(i / 200, e); expect(Math.abs(x - e * Math.sin(x) - 2 * Math.PI * i / 200)).toBeLessThan(1e-13); } });
   const s = many.find(x => stars(x).length === 1 && x.bodies.some(b => b.kind === 'moon' && b.locked) && x.bodies.filter(b => b.kind === 'planet').length > 3)!;
   it('keep energy and the pole of the orbit, near today and a billion years off', () => {
     for (const from of [0n, steps(YEAR_S) * 1000000000n, -steps(YEAR_S) * 1000000000n]) for (const b of s.bodies.filter(b => b.orbit)) {

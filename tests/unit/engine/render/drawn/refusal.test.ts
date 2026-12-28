@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { workerFaults } from '../../../../../src/core/spawn';
+import { workerFaults } from '../../../../../src/core/workers/spawn';
 import { drawings } from '../../../../../src/engine/render/drawn/paint/resources';
 import { recordGif, type GifRecording } from '../../../../../src/engine/render/drawn/lines/page/record';
 import { gifFile } from '../../../../../src/engine/render/drawn/page/export';

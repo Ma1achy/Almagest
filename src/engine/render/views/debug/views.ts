@@ -1,5 +1,5 @@
-import type { OctreeChannel, ShaderDebugMode, ViewCard } from '../../../../core/drawing/views';
-import { plugCards } from '../../../../core/plugs';
+import type { OctreeChannel, ShaderDebugMode, ViewCard } from '../../../../core/plugs/views';
+import { plugCards } from '../../../../core/plugs/cards';
 import { freshViews, onBareOf, type OnBare } from '../view-forms';
 
 const hosts = ['universe', 'galaxies', 'ground', 'sea', 'clouds', 'air', 'volume', 'march',

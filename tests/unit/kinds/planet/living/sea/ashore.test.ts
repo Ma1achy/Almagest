@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { LOW_SUN, ashore, roughly } from '../../../../../../src/kinds/planet/living/sea/shore';
 import { groundHeight, world } from '../../../../../../src/makers/worlds/land/ground/relief';
 import { finestLevel } from '../../../../../../src/core/math/cube';
-import type { Vector3 } from '../../../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../../../src/core/physics/light/sunlight';
 import { WORLDS, landOf, wet, type Planet } from '../../../../../../src/makers/worlds/living/record';
 import { livingPlanet } from '../../../../../../src/makers/worlds/living/of-body';
 import { makeSystem } from '../../../../../../src/universe/systems/make';

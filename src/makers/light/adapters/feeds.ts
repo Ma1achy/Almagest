@@ -1,11 +1,11 @@
-import { eye as cieCurve } from '../../../core/light/pigment';
+import { eye as cieCurve } from '../../../core/physics/light/pigment';
 import { succeeded, type Result } from '../../../core/result';
-import { H, umOfNu } from '../../../core/light/spectrum-domain';
+import { H, umOfNu } from '../../../core/physics/light/spectrum-domain';
 import { steps, type Moment } from '../../../universe/time/clock';
 import { hydrogen } from '../../../universe/time/light';
 import { magnitudeOfNmgy } from '../../../universe/units';
 import { apertureFor } from '../../galaxy/physics/spectrum/band';
-import { H21 } from '../../galaxy/physics/spectrum/lines';
+import { H21 } from '../../../core/physics/light/gas/lines';
 import {
   LIGHT_SPEED_M_S,
   TWELVE_BANDS,
@@ -35,7 +35,7 @@ import type {
 import { sourcesForPlace } from '../sources/place';
 import type { PlaceSourcesQuery } from '../sources/records';
 
-// source: 1 nanomaggy = 3.631e-32 W m^-2 Hz^-1 (core/light/planck.ts); 1 Jansky = 1e-26 W m^-2 Hz^-1.
+// source: 1 nanomaggy = 3.631e-32 W m^-2 Hz^-1 (core/physics/light/planck.ts); 1 Jansky = 1e-26 W m^-2 Hz^-1.
 const WM2_HZ_PER_NMGY = 3.631e-32;
 const WM2_HZ_PER_JY = 1e-26;
 const AVOGADRO = 6.02214076e23;
@@ -211,7 +211,7 @@ export function sensesFeed(
   const visSources = sourcesForPlace({ ...baseQuery, band: visBand.value });
   if (!visSources.ok) return visSources;
 
-  // source: CIE 1931 photopic luminous efficacy K_m = 683 lm/W weighted across 5 visible sub-bands via core/light/pigment.ts Wyman-Sloan-Shirley V(lambda).
+  // source: CIE 1931 photopic luminous efficacy K_m = 683 lm/W weighted across 5 visible sub-bands via core/physics/light/pigment.ts Wyman-Sloan-Shirley V(lambda).
   let photopicLux = 0;
   const slices = [0.41, 0.48, 0.555, 0.62, 0.69];
   for (const um of slices) {

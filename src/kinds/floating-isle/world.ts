@@ -2,9 +2,9 @@
 import { facesOf } from '../../engine/simulate/solid/geometry/bodies';
 import { worldKind } from '../../engine/run/things/kind';
 import type { Made } from '../../makers/records/things';
-import type { Quat } from '../../core/matter/types';
+import type { Quat } from '../../core/physics/matter/types';
 import { islesOver, ISLE_CELL } from '../../engine/run/things/isles-over';
-import type { Mist } from '../../core/matter/mist';
+import type { Mist } from '../../core/physics/matter/mist';
 import { packNormal } from '../../core/math/normal';
 import { hash4 } from '../../makers/land/noise';
 import { type Vector3, mix, noise, sat, smooth } from '../../makers/flora/kit';

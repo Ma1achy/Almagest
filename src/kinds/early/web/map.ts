@@ -1,4 +1,4 @@
-import { noteFault } from '../../../core/spawn';
+import { noteFault } from '../../../core/workers/spawn';
 // source: cloud/early-universe web_view.py (Region, matter)
 import { openCatalogue, placeOf, type Sky } from '../../../universe/catalogue/index';
 import { RHO, growth, growth2, radiusOf } from '../../../universe/time/cosmology';
