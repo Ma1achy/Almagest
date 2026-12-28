@@ -84,7 +84,7 @@ describe('marks hang from the scene', () => {
   it('puts down the tone the light asks for', () => {
     const own = scene, all: number[] = [];
     try {
-      for (const seed of [11, 1, 2, 3]) {
+      for (const seed of [11, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12]) {
         scene = seed === 11 ? own : drawnScene(generateProceduralSplats(defaultParams({ seed })), 60000, dots.count, stars.count);
         for (const share of [0, .35, 1]) {
           const v = eye(1.1), L = picture(v), page = new InkPage(W, H), r = drawPoints(page, v, 14, dotsOnly(), L, D, { ...ask, own: share });

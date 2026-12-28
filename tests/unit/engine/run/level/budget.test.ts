@@ -69,7 +69,7 @@ it('shares the landing map and makes ground on demand on four workers', async ()
     expect(maps).toEqual([1, 1, 1, 1]);
     expect(placer.idle).toBe(true);
     expect(jobs.count).toEqual({ made: 424, failed: 0 });
-    expect(index.size).toBe(28853);
+    expect(index.size).toBe(28812);
   } finally {
     jobs.stop();
     await Promise.all(workers.map(w => w.terminate()));

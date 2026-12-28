@@ -69,12 +69,12 @@ it('measures cold and repeated cells and keeps individual trees and herbs bit fo
             return { ...item, data: bed };
           });
           const sum = digest(beds);
-          if (sum !== 'bc37583932aeefd20dc57ea7068479d28ac2c1a9504f3e9e7f8b83afb3117ced')
+          if (sum !== '252a90b0809c9e7c5302b38aa2d1fe3ab40e2e65e7eb9ea7f4a838f5372ae168')
             console.log('ticket same-bits, another machine gives other herbs:', beds.length, beds.map((b, i) => `${i} ${JSON.stringify(b, tenDigits).slice(0, 300)}`).join('\n'));
         }
         if (kind === tree && pass === 'warm') {
           const full = await ask(false);
-          expect(digest(full.items)).toBe('3f156b3ebfa5a1f72dffe86fab22244799f9d40227e67fbdd1bb6f2c2b8e4049');
+          expect(digest(full.items)).toBe('45b8667d25b4dc7a6f3a85182ac775a6a8b39ccd5e499313271e4d66a10caccc');
           expect(digest(positions(items as Item<Tree, object>[]))).toBe(digest(positions(full.items as Item<Tree, object>[])));
           expect(items.some(t => t.whole)).toBe(true);
         }

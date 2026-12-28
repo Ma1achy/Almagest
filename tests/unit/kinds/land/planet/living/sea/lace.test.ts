@@ -2,6 +2,7 @@ import latticeWgsl from '../../../../../../../src/core/random/lattice.wgsl?raw';
 // The interpreter loses the top bit of whole numbers: the hash is worked out here in halves of 16 bits, and held to the shader's own text by its numbers.
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
+import phaseWgsl from '../../../../../../../src/engine/render/shaders/phase.wgsl?raw';
 import text from '../../../../../../../src/kinds/land/planet/living/sea/lace.wgsl?raw';
 import { answer, seaCore } from '../../../../../../../src/makers/land/sea/core';
 
@@ -17,7 +18,7 @@ fn foam_top(hx: i32, hy: i32, hz: i32, hs: u32) -> u32 {
 }`;
 const from = text.indexOf('fn foam_hash('), own = text.slice(from, text.indexOf('\n}', from) + 2);
 const body = text.replace(own, halves).replace(/foam_hash\((.*?)\) >> 28u/g, 'foam_top($1)');
-const NO_WATER = 'fn sea_row(rk: u32) -> vec3f { return vec3f(0.0); }', at = (main: string, foam: string, water = NO_WATER) => `@group(0) @binding(0) var<storage, read> page_: array<f32>; @group(0) @binding(1) var<storage, read> level_: array<f32>; @group(0) @binding(2) var<storage, read_write> out: array<f32>;\n${water}\n${body.replace('const FOAM_RATE', `${foam}\nconst FOAM_RATE`)}\n${main}`;
+const NO_WATER = 'fn sea_row(rk: u32) -> vec3f { return vec3f(0.0); }', at = (main: string, foam: string, water = NO_WATER) => `@group(0) @binding(0) var<storage, read> page_: array<f32>; @group(0) @binding(1) var<storage, read> level_: array<f32>; @group(0) @binding(2) var<storage, read_write> out: array<f32>;\n${phaseWgsl}\n${water}\n${body.replace('const FOAM_RATE', `${foam}\nconst FOAM_RATE`)}\n${main}`;
 
 it('has the hash of the core', () => {
   for (const c of ['0x9E3779B1u', '0x85EBCA77u', '0xC2B2AE3Du', '0x27D4EB2Fu', '0x2C1B3C6Du', '0x297A2D39u', '(b << 13u) | (b >> 19u)', '(c << 7u) | (c >> 25u)']) expect(latticeWgsl).toContain(c);

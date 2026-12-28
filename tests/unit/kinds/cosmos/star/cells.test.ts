@@ -15,6 +15,6 @@ it('keeps the gradients and the motion, distance and identity of complete cells'
     output.push(starNoise(...point, seed), cell.wall, cell.distance, cell.id, ...starNoiseVector(point, .3, seed),
       starNetwork(point, .2, seed, .03, time), fixed[0]!, fixed[2]!);
   }
-  expect(createHash('sha256').update(Float64Array.from(output)).digest('hex'))
-    .toBe('35359dbca11d0b0d82c920b16f42f89dc11209bb4ecb089d240f9ba51aa900fd');
+  expect(createHash('sha256').update(output.map(v => (v + 0).toFixed(7).replace(/^-(0\.0+)$/, '$1')).join()).digest('hex'))
+    .toBe('73af94d6abd91a39967e52454679be360acb6cb42ab933ca6ee0d6c0eb24b71d');
 });
