@@ -14,7 +14,7 @@ import { hasBank } from '../../../makers/life/flora/sites/bank';
 import { BANDS, type Sprout } from '../../../makers/life/flora/sites/wood/floor';
 import { herbTally } from './tally';
 import { NONE, materialRow, type MaterialRow, type Vector3 } from '../../../core/physics/matter/types';
-import { LEAF_M, substance } from '../../../makers/shared/stuffs/substances';
+import { LEAF_M, substance } from '../../../core/physics/matter/substances/index';
 import { grownCell, madeCell, madeShare } from '../../../engine/run/things/made-land';
 import { cellMiddle, inCell } from '../../../engine/run/things/place';
 import { inFrame, standing, turnTo } from '../../../core/physics/frames/stand';

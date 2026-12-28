@@ -4,7 +4,7 @@ import { SOLAR } from '../../../../../universe/time/solar';
 export { SOLAR };
 import meta from '../data/light/element-emissivity.json';
 import { ELEMENTS, type Composition } from '../abundances';
-import { EV, H, evOfNu } from '../../../../../core/physics/light/spectrum-domain';
+import { EV, H, evOfNu } from '../../../../../core/physics/light/spectrum/domain';
 import type { Passband } from './band';
 import { hotGasContinuum } from './sources';
 

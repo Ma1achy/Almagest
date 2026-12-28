@@ -5,6 +5,8 @@ import type { BodyFrame } from '../../../simulate/worlds/frame';
 import { type Moment } from '../../../../universe/time/clock';
 import answerWgsl from '../shaders/senses.wgsl?raw';
 import toneWgsl from '../shaders/senses-tone.wgsl?raw';
+import srgbWgsl from '../../shaders/srgb.wgsl?raw';
+import { resolveWgslModule } from '../../gpu/wgsl-modules';
 import { HEAT_FLOATS, heatRow, heatScale } from './heat';
 import { keyPicture, keyZoom } from '../meter/key';
 import { senseKey, type Told } from './legend';
@@ -36,7 +38,7 @@ export class SensePass {
       device.queue.writeBuffer(b, 0, new Float32Array(v));
       return b;
     });
-    this.tone = device.createShaderModule({ code: toneWgsl, label: 'senses key' });
+    this.tone = device.createShaderModule({ code: resolveWgslModule('engine/render/camera/shaders/senses-tone.wgsl', { 'engine/render/camera/shaders/senses-tone.wgsl': toneWgsl, 'engine/render/shaders/srgb.wgsl': srgbWgsl }), label: 'senses key' });
   }
 
   private ready(): boolean {

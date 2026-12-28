@@ -1,7 +1,7 @@
 import { broken } from '../../../../../core/result';
-import { nuOfUm, NU_MAX, NU_MIN, type Basis } from '../../../../../core/physics/light/spectrum-domain';
+import { nuOfUm, NU_MAX, NU_MIN, type Basis } from '../../../../../core/physics/light/spectrum/domain';
 import { freeFreeOpacity } from '../../../../../core/physics/light/gas/freefree';
-import { CMB, dustOptics, gasCrossSection, photonPairOpacity, type GasState } from './opacity';
+import { CMB, dustOptics, gasCrossSection, photonPairOpacity, type GasState } from '../../../../../core/physics/light/spectrum/opacity';
 
 export interface Passband { nu: number[]; weight: number[] }
 

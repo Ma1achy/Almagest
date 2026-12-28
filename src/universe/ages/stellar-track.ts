@@ -1,17 +1,20 @@
+import { smoothstep01 as smooth } from '../../core/math/smooth';
+import { luminositySunsFromRT, radiusSunsFromLT, temperatureKFromLR } from '../../core/physics/light/stellar';
+import { lightSpeedMS, solarLuminosityW } from '../../core/physics/constants';
 import { draw } from '../../core/random/chain';
 import * as det from '../../core/math/det';
 import { dwarf, life, redLight } from '../systems/bodies';
 import { crustHeat } from '../systems/stars/compact';
 import { gravityM3KgS2 as G } from '../../core/physics/orbits/period';
-import { luminosity, SUN_K, SUN_KG, SUN_M, type Body } from '../systems/record';
+import { luminosity, SUN_KG, SUN_M, type Body } from '../systems/record';
 import { kindLeft, left, type Gone } from '../systems/stars/remnant';
 
 // source: IAU 2015 nominal solar luminosity (Prsa et al. 2016, AJ 152, 41).
-export const SUN_WATTS = 3.828e26;
+export const SUN_WATTS = solarLuminosityW;
 // source: hydrogen-burning minimum mass (Chabrier & Baraffe 2000, ARA&A 38, 337) and upper IMF cut.
 export const MIN_STAR_MASS_SUNS = 0.075;
 export const MAX_STAR_MASS_SUNS = 300;
-const SPEED_OF_LIGHT_M_S = 299792458;
+const SPEED_OF_LIGHT_M_S = lightSpeedMS;
 
 export type StellarLifeKind = 'not-yet' | 'being-born' | 'living' | 'dying' | 'what-is-left';
 
@@ -60,10 +63,6 @@ export interface StellarPoint {
 }
 
 const clamp = (x: number, lo: number, hi: number) => (x < lo ? lo : x > hi ? hi : x);
-const smooth = (a: number, b: number, x: number) => {
-  const f = clamp((x - a) / (b - a), 0, 1);
-  return f * f * (3 - 2 * f);
-};
 
 // source: Shenar et al. (2020, A&A 639, L6), metallicity-dependent Wolf-Rayet minimum initial mass.
 export function wolfRayetMinMassSuns(metalsDex: number): number {
@@ -100,22 +99,11 @@ export function stageEdgesGyr({ initialMassSuns: m, metalsDex, dates }: StellarP
   return shares.map(x => dates.turnoffGyr + x * postGyr);
 }
 
-function temperatureFromLR(luminositySuns: number, radiusSuns: number): number {
-  if (luminositySuns <= 0 || radiusSuns <= 0) return 0;
-  return SUN_K * det.pow(luminositySuns / (radiusSuns * radiusSuns), 0.25);
-}
-
-function radiusFromLT(luminositySuns: number, temperatureK: number): number {
-  if (luminositySuns <= 0 || temperatureK <= 0) return 0;
-  const ratio = temperatureK / SUN_K;
-  return Math.sqrt(luminositySuns) / (ratio * ratio);
-}
-
 // source: Tout et al. (1996, MNRAS 281, 257) ZAMS metallicity scaling anchored on bodies.ts dwarf(m).
 function zamsBaseline(massSuns: number, metalsDex: number): { luminositySuns: number; radiusSuns: number } {
   const z = clamp(metalsDex, -3, 0.5);
   const d = dwarf(massSuns);
-  const baseL = d.radius * d.radius * det.whole(d.temperature / SUN_K, 4);
+  const baseL = luminositySunsFromRT(d.radius, d.temperature);
   return {
     luminositySuns: baseL * det.pow10(-0.08 * z),
     radiusSuns: d.radius * det.pow10(0.04 * z),
@@ -204,7 +192,7 @@ export function stellarTrack(
     // source: Hayashi track contraction at ~3200-4500 K followed by Henyey radiative rise to ZAMS.
     const radiusSuns = zamsRad * (1 + 4.2 * det.pow(1 - u, 1.8));
     const luminositySuns = zamsLum * (0.45 + 0.55 * u + 2.4 * det.pow(1 - u, 2.4) * smooth(0.05, 0.3, u));
-    const temperatureK = Math.min(50000, temperatureFromLR(luminositySuns, radiusSuns));
+    const temperatureK = Math.min(50000, temperatureKFromLR(luminositySuns, radiusSuns));
     const lossRate = 1e-9 * m0 * (1 - u);
     const lost = Math.min(0.002 * m0, lossRate * ageGyr * 1e9 * 0.5);
     return makePoint(frame, 'being-born', stage, m0 - lost, lossRate, luminositySuns, radiusSuns, temperatureK);
@@ -221,7 +209,7 @@ export function stellarTrack(
     const u = clamp((ageGyr - dates.mainSequenceGyr) / msSpanGyr, 0, 1);
     const luminositySuns = zams.luminositySuns * (0.72 + 0.44 * u + (tamsLum / Math.max(zams.luminositySuns, 1e-12) - 1.16) * u * u);
     const radiusSuns = zams.radiusSuns * (0.89 + 0.22 * u + (tamsRad / Math.max(zams.radiusSuns, 1e-12) - 1.11) * u * u);
-    const temperatureK = Math.min(55000, temperatureFromLR(luminositySuns, radiusSuns));
+    const temperatureK = Math.min(55000, temperatureKFromLR(luminositySuns, radiusSuns));
     const lost = (m0 - tamsMassSuns) * (0.6 * u + 0.4 * u * u);
     const lossRate = (m0 - tamsMassSuns) * (0.6 + 0.8 * u) / (msSpanGyr * 1e9);
     return makePoint(frame, 'living', 'main-sequence', m0 - lost, lossRate, luminositySuns, radiusSuns, temperatureK);
@@ -240,7 +228,7 @@ export function stellarTrack(
       const massSuns = tamsMassSuns - (tamsMassSuns - finalRemnantMassSuns) * u * u;
       const luminositySuns = tamsLum * (1 + 1.8 * u * (1 - 0.5 * u));
       const radiusSuns = tamsRad * (1 - 0.75 * u * u);
-      const temperatureK = Math.min(40000, temperatureFromLR(luminositySuns, radiusSuns));
+      const temperatureK = Math.min(40000, temperatureKFromLR(luminositySuns, radiusSuns));
       const lossRate = 2 * (tamsMassSuns - finalRemnantMassSuns) * u / (span * 1e9);
       return makePoint(frame, 'dying', 'blue-dwarf', massSuns, lossRate, luminositySuns, radiusSuns, temperatureK);
     }
@@ -266,10 +254,10 @@ export function stellarTrack(
         const u = w / 0.30;
         massSuns = tamsMassSuns - 0.02 * (tamsMassSuns - finalRemnantMassSuns) * u;
         luminositySuns = tamsLum * (1 + 1.1 * u * u);
-        const tamsTemp = temperatureFromLR(tamsLum, tamsRad);
+        const tamsTemp = temperatureKFromLR(tamsLum, tamsRad);
         const baseGiantTemp = hayashiTemperatureK(tamsLum * 2.1, massSuns, z);
         temperatureK = tamsTemp + (baseGiantTemp - tamsTemp) * smooth(0, 1, u);
-        radiusSuns = radiusFromLT(luminositySuns, temperatureK);
+        radiusSuns = radiusSunsFromLT(luminositySuns, temperatureK);
         lossRate = 0.02 * (tamsMassSuns - finalRemnantMassSuns) / (0.30 * postSpan * 1e9);
       } else if (w < 0.73) {
         stage = 'red-giant';
@@ -279,7 +267,7 @@ export function stellarTrack(
         massSuns = startMass - (startMass - rgbMassEnd) * det.whole(u, 4);
         luminositySuns = giantClimb(tamsLum * 2.1, rgbTipLum, u);
         temperatureK = hayashiTemperatureK(luminositySuns, massSuns, z);
-        radiusSuns = radiusFromLT(luminositySuns, temperatureK);
+        radiusSuns = radiusSunsFromLT(luminositySuns, temperatureK);
         lossRate = 4 * (startMass - rgbMassEnd) * det.whole(u, 3) / (0.43 * postSpan * 1e9);
       } else if (w < 0.91) {
         stage = 'helium-burning';
@@ -288,7 +276,7 @@ export function stellarTrack(
         massSuns = rgbMassEnd - (rgbMassEnd - endMass) * u;
         luminositySuns = hebLum * (1 + 0.35 * u * u);
         temperatureK = clumpTemperatureK(massSuns);
-        radiusSuns = radiusFromLT(luminositySuns, temperatureK);
+        radiusSuns = radiusSunsFromLT(luminositySuns, temperatureK);
         lossRate = (rgbMassEnd - endMass) / (0.18 * postSpan * 1e9);
       } else if (w < 0.996) {
         stage = 'asymptotic-giant';
@@ -300,7 +288,7 @@ export function stellarTrack(
         luminositySuns = giantClimb(hebLum * 1.35, agbTipLum, u);
         const apart = clumpTemperatureK(startMass) - agbTemperatureK(hebLum * 1.35, startMass, 0);
         temperatureK = agbTemperatureK(luminositySuns, massSuns, u) + apart * (1 - smooth(0, 0.3, u));
-        radiusSuns = radiusFromLT(luminositySuns, temperatureK);
+        radiusSuns = radiusSunsFromLT(luminositySuns, temperatureK);
         lossRate = 5 * (startMass - pnStartMass) * det.whole(u, 4) / (0.086 * postSpan * 1e9);
       } else {
         stage = 'planetary-nebula';
@@ -310,7 +298,7 @@ export function stellarTrack(
         luminositySuns = agbTipLum * (1 - 0.75 * u * u);
         const coolestK = agbTemperatureK(agbTipLum, startMass, 1);
         temperatureK = coolestK * det.exp(det.log(110000 / coolestK) * smooth(0, 1, u));
-        radiusSuns = radiusFromLT(luminositySuns, temperatureK);
+        radiusSuns = radiusSunsFromLT(luminositySuns, temperatureK);
         lossRate = (startMass - finalRemnantMassSuns) / Math.max(1e-3, 0.004 * postSpan * 1e9);
       }
 
@@ -334,7 +322,7 @@ export function stellarTrack(
       // source: Type II / Ib / Ic core-collapse bolometric peak ~10^9 Lsun with 56Ni/56Co decay tail.
       const luminositySuns = 1.2e9 * det.exp(-4.5 * u) + supergiantLum * (1 - u);
       const temperatureK = 18000 * det.exp(-1.1 * u) + 5000;
-      const radiusSuns = radiusFromLT(luminositySuns, temperatureK);
+      const radiusSuns = radiusSunsFromLT(luminositySuns, temperatureK);
       const lossRate = (preSnMassSuns - finalRemnantMassSuns) / Math.max(1, snWindowShare * postSpan * 1e9);
       return makePoint(frame, 'dying', 'supernova', massSuns, lossRate, luminositySuns, radiusSuns, temperatureK);
     }
@@ -346,7 +334,7 @@ export function stellarTrack(
       // source: Nugis & Lamers (2000, A&A 360, 227) Wolf-Rayet mass-luminosity and hot compact core temperatures.
       const luminositySuns = supergiantLum * (0.95 + 0.2 * u);
       const temperatureK = 48000 + 48000 * u;
-      const radiusSuns = radiusFromLT(luminositySuns, temperatureK);
+      const radiusSuns = radiusSunsFromLT(luminositySuns, temperatureK);
       const lossRate = (sgEndMass - preSnMassSuns) / ((snStart - wrStart) * postSpan * 1e9);
       return makePoint(frame, 'dying', 'wolf-rayet', massSuns, lossRate, luminositySuns, radiusSuns, temperatureK);
     }
@@ -355,10 +343,10 @@ export function stellarTrack(
     const sgEndMass = hasWolfRayet ? tamsMassSuns - 0.55 * (tamsMassSuns - preSnMassSuns) : preSnMassSuns;
     const massSuns = tamsMassSuns - (tamsMassSuns - sgEndMass) * u * u;
     const luminositySuns = tamsLum + (supergiantLum - tamsLum) * smooth(0, 1, u);
-    const tamsTemp = temperatureFromLR(tamsLum, tamsRad);
+    const tamsTemp = temperatureKFromLR(tamsLum, tamsRad);
     const rsgTemp = clamp(3600 + 250 * z, 3200, 4400);
     const temperatureK = tamsTemp * det.exp(det.log(rsgTemp / Math.max(tamsTemp, 3200)) * smooth(0, 1, u));
-    const radiusSuns = radiusFromLT(luminositySuns, temperatureK);
+    const radiusSuns = radiusSunsFromLT(luminositySuns, temperatureK);
     const lossRate = 2 * (tamsMassSuns - sgEndMass) * u / (wrStart * postSpan * 1e9);
     return makePoint(frame, 'dying', 'supergiant', massSuns, lossRate, luminositySuns, radiusSuns, temperatureK);
   }
@@ -373,14 +361,14 @@ export function stellarTrack(
   if (remnantKind === 'neutron star') {
     const radiusSuns = 12000 / SUN_M;
     const temperatureK = crustHeat(sinceGyr * 1e9);
-    const luminositySuns = radiusSuns * radiusSuns * det.whole(temperatureK / SUN_K, 4);
+    const luminositySuns = luminositySunsFromRT(radiusSuns, temperatureK);
     return makePoint(frame, 'what-is-left', 'neutron-star', finalRemnantMassSuns, 0, luminositySuns, radiusSuns, temperatureK);
   }
   // source: Nauenberg (1972) white-dwarf mass-radius law and Mestel (1952) cooling law, matching remnant.ts.
   const x = det.pow(finalRemnantMassSuns / 1.454, 2 / 3);
   const radiusSuns = 0.01125 * Math.sqrt(Math.max(1e-6, 1 / x - x));
   const luminositySuns = det.pow(0.0088 * det.pow(finalRemnantMassSuns, 5 / 7) / sinceGyr, 1.4);
-  const temperatureK = Math.min(1e5, temperatureFromLR(luminositySuns, radiusSuns));
+  const temperatureK = Math.min(1e5, temperatureKFromLR(luminositySuns, radiusSuns));
   return makePoint(frame, 'what-is-left', 'white-dwarf', finalRemnantMassSuns, 0, luminositySuns, radiusSuns, temperatureK);
 }
 
@@ -452,7 +440,7 @@ export function starBodyAtAge(
   const massSuns = Math.min(initialMassSuns, point.massSuns * kM);
   const radiusSuns = point.radiusSuns * kR;
   const temperatureK = point.temperatureK * kT;
-  const luminositySuns = temperatureK > 0 ? radiusSuns * radiusSuns * det.whole(temperatureK / SUN_K, 4) : 0;
+  const luminositySuns = temperatureK > 0 ? luminositySunsFromRT(radiusSuns, temperatureK) : 0;
 
   return {
     ...point,

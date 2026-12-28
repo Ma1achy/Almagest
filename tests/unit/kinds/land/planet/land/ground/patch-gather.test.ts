@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { CELLS } from '../../../../../../../src/core/math/cube';
+import { CELLS } from '../../../../../../../src/core/math/geometry/cube';
 import { gatherFor, sheet, world, type Sheet } from '../../../../../../../src/makers/land/planet-sites/land/ground/relief';
 
 it('gathers craters once for the small sheets of a patch, and each stays as it is by itself', () => {

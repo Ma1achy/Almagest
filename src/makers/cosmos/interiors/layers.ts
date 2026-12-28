@@ -1,5 +1,6 @@
+import { crustDepthM } from '../../../core/physics/matter/lid';
 import { emptyInventory, inventory, totalMass, type Inventory } from '../../../universe/elements';
-import { integrateHydrostaticGrid } from './hydrostatic';
+import { integrateHydrostaticGrid } from '../../../core/physics/dynamics/hydrostatic';
 import type { InsideBodyInput } from './records';
 import { surfaceHeat } from './heat';
 
@@ -67,12 +68,8 @@ export function rockyLayers(input: InsideBodyInput, surface: ReturnType<typeof s
     ? normalizedInventory(input.layerInventories.sea, defaultWaterInventory)
     : defaultWaterInventory();
 
-  const crustThickM = waterShare >= 0.15
-    ? 0
-    : Math.min(
-        0.18 * (rRockTopShare - rCoreShare) * meanRadiusM,
-        Math.max(4000, 35000 * (9.81 / Math.max(0.5, surfaceG)) * ((0.09 / Math.max(0.015, surfaceFluxWm2)) ** 0.35)),
-      );
+  const mantleM = (rRockTopShare - rCoreShare) * meanRadiusM;
+  const crustThickM = crustDepthM(waterShare, mantleM, surfaceG, surfaceFluxWm2);
   const rCrustBottomShare = Math.max(rCoreShare + 0.005, rRockTopShare - crustThickM / meanRadiusM);
 
   const { grid, shape } = integrateHydrostaticGrid({

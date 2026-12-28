@@ -7,6 +7,10 @@ description = "Made things: stations, cities in space, craft, instruments and wh
 [lib]
 crate-type = ["rlib", "cdylib"]
 
+[dependencies]
+body = { path = "../../../life/fauna/cast/rust/body", default-features = false }
+sea = { path = "../../../land/sea/rust", default-features = false }
+
 [profile.release]
 opt-level = 3
 lto = true

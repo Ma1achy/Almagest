@@ -1,4 +1,4 @@
-import { each } from '../../../core/math/components';
+import { each } from '../../../core/math/geometry/components';
 import { HOLM, isles, type Isle, type World } from '../../../makers/land/local-ground/isles/index';
 import { wetness } from '../../../makers/life/flora/wet';
 import type { Cell, PlaceContext } from './kind';

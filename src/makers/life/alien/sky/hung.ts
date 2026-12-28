@@ -1,6 +1,7 @@
 import { Mesh, type Scene, UNIT, type Vector3, cross, unit } from '../living-ground/kit.ts';
-import { dome, paint } from '../scene-composition/sky.ts';
-import type { Stage } from '../scene-composition/stage.ts';
+import { rec709Luma } from '../../../../core/physics/light/srgb.twin';
+import { dome, paint } from '../stage/sky.ts';
+import type { Stage } from '../stage/index.ts';
 
 const RAD = Math.PI / 180;
 const FAR_M = 60000;
@@ -18,7 +19,7 @@ function sheet(sc: Scene, name: string, eye: Vector3, mid: Vector3, loRad: numbe
 export function rim(sc: Scene, { eye, orb, star, sun }: { eye: Vector3; orb: readonly number[]; star: readonly number[]; sun: readonly number[] }): void {
   const C = way(orb[0]!, orb[1]!), S = way(sun[0]!, sun[1]!), r = orb[2]! * RAD, dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   if (dot(C, S) <= Math.cos(r)) return;
-  const to = unit(S.map((x, i) => x - C[i]! * dot(C, S)) as Vector3), lum = 0.2126 * star[0]! + 0.7152 * star[1]! + 0.0722 * star[2]!;
+  const to = unit(S.map((x, i) => x - C[i]! * dot(C, S)) as Vector3), lum = rec709Luma(star);
   sheet(sc, 'rim of light', eye, C, 0.955 * r, r, 24, 720, d => {
     const near = dot(unit(d.map((x, i) => x - C[i]!) as Vector3), to), t = Math.min(1, Math.max(0, (near + 0.6) / 1.6)), k = t * t * (3 - 2 * t), q = Math.sin(Math.acos(Math.min(1, dot(d, C)))) / Math.sin(r), g = lum * (0.12 + k * k) * 70 * Math.exp(-(1 - Math.min(q, 1)) / 0.006);
     return [1.25 * g, 0.62 * g, 0.27 * g];

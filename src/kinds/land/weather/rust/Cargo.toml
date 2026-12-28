@@ -7,6 +7,10 @@ description = "Climate, weather and cloud columns of a planet. The makers of clo
 [lib]
 crate-type = ["rlib", "cdylib"]
 
+[dependencies]
+almagest-math = { path = "../../../../core" }
+terrain-noise = { path = "../../../../makers/land/local-ground/climate" }
+
 [profile.release]
 opt-level = 3
 lto = true

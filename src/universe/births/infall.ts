@@ -1,3 +1,4 @@
+import { solarLuminosityW } from '../../core/physics/constants';
 import { draw } from '../../core/random/chain';
 import { SECOND, YEAR_S, window, words, type Moment } from '../time/clock';
 import * as det from '../../core/math/det';
@@ -6,7 +7,7 @@ import { AU, SUN_KG, SUN_M } from '../systems/record';
 import { gravityM3KgS2 as G } from '../../core/physics/orbits/period';
 import type { CloudCoreState, InfallState, JetKnot, ProtostellarJetState, YsoClass } from './types';
 
-const SUN_W = 3.828e26;
+const SUN_W = solarLuminosityW;
 const DEG_RAD = Math.PI / 180;
 // source: Konyves et al. 2015, A&A 584, A91 (arXiv:1507.05926), star-to-core mass efficiency ~0.40
 export const CORE_TO_STAR_EFFICIENCY = 0.40;

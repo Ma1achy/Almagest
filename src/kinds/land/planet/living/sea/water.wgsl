@@ -15,7 +15,7 @@ fn deep_light(f: Fall, up: vec3f) -> DeepLight {
     let down = max(-dot(into, up), W_STEEP);
     o.ways[k] = -into;
     o.high[k] = down;
-    o.suns[k] = f.beams[k] * max(c, 0.0) * (1.0 - deep_mirror(c, WATER_N)) / down;
+    o.suns[k] = f.beams[k] * max(c, 0.0) * (1.0 - fresnel(c, WATER_N)) / down;
   }
   return o;
 }
@@ -67,7 +67,7 @@ fn deep_face(D: Dive, d: vec3f, i: u32) -> DeepFace {
   let c = -dot(d, m);
   var o = DeepFace(1.0, d, up, false);
   if (c > 0.0) {
-    o.back = deep_mirror(c, 1.0 / WATER_N);
+    o.back = fresnel(c, 1.0 / WATER_N);
     o.bounced = d + 2.0 * c * m;
     if (o.back < 1.0) {
       var q = normalize(refract(d, m, WATER_N));

@@ -1,4 +1,6 @@
 //! source: cloud/planet-climate record.rs
+#[path = "../../../../../../../core/physics/matter/vapour.gen.rs"]
+mod vapour;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Star {
     pub flux: f32,
@@ -19,12 +21,15 @@ pub enum Solvent {
     Methane,
 }
 impl Solvent {
-    /// source: Clausius-Clapeyron (H2O); ESTIMATE for 30% NH3-H2O & CH4 (K, Pa)
+    // source: saline water freezes at 271.3 K, mixture and methane data from the solvent table.
     pub fn liquid(self, p: f32) -> (f32, f32) {
         match self {
-            Solvent::Water => (271.3, 1.0 / (1.0 / 373.15 - (p / 101325.0).max(1e-6).ln() * 8.314 / 40660.0)),
-            Solvent::WaterAmmonia => (190.0, 330.0),
-            Solvent::Methane => (90.7, 1.0 / (1.0 / 111.7 - (p / 101325.0).max(1e-6).ln() * 8.314 / 8170.0)),
+            Solvent::Water => (271.3, vapour::water_k(p as f64) as f32),
+            Solvent::WaterAmmonia => vapour::ammonia_water(p as f64),
+            Solvent::Methane => {
+                let gas = vapour::METHANE;
+                (90.7, vapour::constantHeatK(p as f64, gas.e0, gas.t0, gas.slope) as f32)
+            }
         }
     }
 }
@@ -54,7 +59,7 @@ pub struct World {
     pub imagined_land: bool,
 }
 pub const EARTH_MASS: f32 = 5.972e24;
-pub const G: f64 = 6.674e-11;
+pub const G: f64 = crate::constants::GRAVITY_M3_KG_S2;
 impl World {
     pub fn mass(&self) -> f32 {
         (self.g as f64 * (self.radius as f64).powi(2) / G) as f32
@@ -288,6 +293,12 @@ mod tests {
         assert!(w.warm_at(-0.04) == w.warm_at(0.0), "an eye above the water");
         assert!((w.warm_at(0.0) - 20.85).abs() < 0.1 && w.warm_at(900.0) < 4.5 && w.warm_at(100.0) > 15.0);
         assert!(world("lidded").warm_at(5.0) < -1.0);
+    }
+    #[test]
+    fn methane_density_and_boiling_point() {
+        let sea = World { solvent: Solvent::Methane, ..world("earth") };
+        assert_eq!(sea.density(), 550.0);
+        assert_eq!(sea.solvent.liquid(sea.p0).1, 111.7);
     }
     #[test]
     fn water_boils_where_it_should() {

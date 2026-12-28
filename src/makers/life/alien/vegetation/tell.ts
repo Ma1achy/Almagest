@@ -3,7 +3,7 @@ import type { Body, StarSystem } from '../../../../universe/systems/record';
 import { hasPlants, livingPlanet } from '../../../land/planet-sites/living/of-body';
 import { globeOf } from '../../../land/planet-sites/living/ground/relief';
 import type { Here } from '../../../land/planet-sites/living/ground/causes';
-import { faceOf } from '../../../../core/math/cube';
+import { faceOf } from '../../../../core/math/geometry/cube';
 import { growthOf } from '../../flora/sites/grown';
 import { type Land, landOf, taken } from './claim';
 import type { LandName } from './needs';

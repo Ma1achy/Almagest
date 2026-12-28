@@ -1,3 +1,6 @@
+import latticeWgsl from '../../../../core/random/lattice.wgsl?raw';
+import fresnelWgsl from '../../../../core/physics/light/fresnel.wgsl?raw';
+import erfWgsl from '../../../../core/math/integration/erf.wgsl?raw';
 import { broken } from '../../../../core/result';
 import { resolveWgslModule } from '../../../../engine/render/gpu/wgsl-modules';
 import type { TracePart } from '../../../../engine/render/worlds/trace-part.gpu';
@@ -10,6 +13,7 @@ import shadeWgsl from './shade.wgsl?raw';
 import oldWeatherWgsl from './air/earth.wgsl?raw';
 import oldWaterWgsl from './sea/reflection.wgsl?raw';
 import oldFoamWgsl from './sea/lace.wgsl?raw';
+import phaseWgsl from '../../../../engine/render/shaders/phase.wgsl?raw';
 import cloudReadWgsl from './air/cloud-read.wgsl?raw';
 import seaLightWgsl from './sea/surface.wgsl?raw';
 import waterWgsl from './sea/water.wgsl?raw';
@@ -22,6 +26,8 @@ import rimsWgsl from './air/rims.wgsl?raw';
 import giantWgsl from './giants/model.wgsl?raw';
 
 export const LIVING_SOURCES = {
+  'core/physics/light/fresnel.wgsl': fresnelWgsl,
+  'core/math/integration/erf.wgsl': erfWgsl,
   'kinds/land/planet/living/air/rims.wgsl': rimsWgsl,
   'kinds/land/planet/living/air/light.wgsl': airLightWgsl,
   'kinds/land/planet/living/air/puffs.wgsl': puffsWgsl,
@@ -40,7 +46,7 @@ export const LIVING_SOURCES = {
 };
 export const WIND_ROWS = 564;
 export const FOAM_ROWS = { state: 244, levels: 250, water: 290, lace: 340 } as const;
-const foamText = () => `${oldFoamWgsl}
+const foamText = () => `${phaseWgsl}\n${oldFoamWgsl}
 var<private> foam: FoamState;
 fn foam_load() { let a = tab[${FOAM_ROWS.state}]; let b = tab[${FOAM_ROWS.state + 1}]; foam = FoamState(a.x, a.y, a.z, a.w, b.xy, b.z, b.w, tab[${FOAM_ROWS.state + 2}], tab[${FOAM_ROWS.state + 3}], tab[${FOAM_ROWS.state + 4}], tab[${FOAM_ROWS.state + 5}]); }
 fn foam_level(k: u32) -> f32 { return tab[${FOAM_ROWS.levels}u + (k >> 2u)][k & 3u]; }
@@ -65,7 +71,7 @@ function seaText(): string {
   r = put(r, 'textureSampleGrad(t_slope, s_tile, uv, i,', 'textureSampleGrad(t_waves, s_tile, uv, i + u32(W.num.x),'); r = put(r, 'textureSampleGrad(t_spread, s_tile, uv, i,', 'textureSampleGrad(t_waves, s_tile, uv, i + 2u * u32(W.num.x),');
   return `${c}\n${r}`;
 }
-export const livingPart: TracePart = { id: 'living', module: `${resolveWgslModule('kinds/land/planet/living/world.wgsl', LIVING_SOURCES)}\n${seaLightWgsl}\n${seaText()}\n${foamText()}`, at: { surface: `if (b.id == living.body && r_px > LAND_PX) {
+export const livingPart: TracePart = { id: 'living', shares: [latticeWgsl], module: `${resolveWgslModule('kinds/land/planet/living/world.wgsl', LIVING_SOURCES)}\n${seaLightWgsl}\n${seaText()}\n${foamText()}`, at: { surface: `if (b.id == living.body && r_px > LAND_PX) {
   let alive = life(b, id.xy, d, cos_t, select((cos_t - b.cos_a) * (cos_t + b.cos_a), (b.sin_a - sin_t) * (b.sin_a + sin_t), narrow), inside, r_px, pixel);
   light += through * alive.light;
   if (dist == 0.0) { dist = alive.dist; }

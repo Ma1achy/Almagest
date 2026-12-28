@@ -1,18 +1,19 @@
+import latticeWgsl from '../../../core/random/lattice.wgsl?raw';
 import { broken } from '../../../core/result';
 // source: cloud/stars-look-3
 import { Table } from '../../../core/memory/table';
 import type { Jobs } from '../../../engine/run/jobs/queue';
-import noiseWgsl from '../../../engine/render/study/shaders/star-noise.wgsl?raw';
+import noiseWgsl from '../../../engine/render/shaders/star-noise.wgsl?raw';
 import hydrogenWgsl from './sun/hydrogen.wgsl?raw';
 import surfaceWgsl from './sun/surface.wgsl?raw';
 import sunWgsl from './sun/index.wgsl?raw';
 import { steps, window, type Moment } from '../../../universe/time/clock';
-import type { Bands } from '../../../core/physics/light/bands';
+import type { Bands } from '../../../core/physics/light/emission/bands';
 import type { BodyFrame } from '../../../engine/simulate/worlds/frame';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import type { PartLayer, TracePart } from '../../../engine/render/worlds/trace-part.gpu';
 import type { BodyScene, Sphere } from '../../../engine/simulate/worlds/scene';
-import { ANGLES, readLight, starLight, SURFACES, surfacesOf, type SurfaceAsk, type SurfaceLight, overDisc } from './sun/light';
+import { ANGLES, atAngle, starLight, SURFACES, surfacesOf, type SurfaceAsk, type SurfaceLight, overDisc } from './sun/light';
 import { FlareRows, FLARES, leaves } from './flares';
 import { LAID, sunLike, sunStar, SUN_POLES, sunNow } from './sun/sunspots';
 export { sunLike, sunSpots, sunStar } from './sun/sunspots';
@@ -39,13 +40,13 @@ export function sunRows(s: Sphere, now: SunNow, t: Moment, row: number, view: (v
   const share = each(c => lineShare(bands, c)), any = Math.max(...share);
   if (any > 0) {
     const spic = Math.min(Math.max(10 ** (4.44 - Math.log10(100 * s.star!.gravity)) * s.temperatureK / 5772, .05), 50), all = prominences(s, t);
-    SunRows.writeSome({ line: { fib: .18 / w.mm, spic, proms: all.length, curves: Number(combed) }, share: { r: share[0], g: share[1], b: share[2], any }, middle: { r: Math.exp(readLight(light, asks, s.temperatureK, 1, 0)), g: Math.exp(readLight(light, asks, s.temperatureK, 1, 1)), b: Math.exp(readLight(light, asks, s.temperatureK, 1, 2)), pad4: 0 } }, out);
+    SunRows.writeSome({ line: { fib: .18 / w.mm, spic, proms: all.length, curves: Number(combed) }, share: { r: share[0], g: share[1], b: share[2], any }, middle: { r: Math.exp(atAngle(light, asks, s.temperatureK, ANGLES - 1, 0)), g: Math.exp(atAngle(light, asks, s.temperatureK, ANGLES - 1, 1)), b: Math.exp(atAngle(light, asks, s.temperatureK, ANGLES - 1, 2)), pad4: 0 } }, out);
     all.forEach((p, i) => out.set([...p.mid, p.long, ...p.ax, p.high, p.wide, p.tilt, p.seed, 0], SunRows.float('prom') + 12 * i));
   }
   return out;
 }
 const own = (text: string) => text.replace(/\bsun_poles\[(\w+)\]/g, 'sun_row(SUN_FIRST + $1)');
-export const sunPart: TracePart = { id: 'sun', shares: [noiseWgsl], module: `${own(surfaceWgsl)}\n${hydrogenWgsl.replace(/\bsun_proms\[i\]/g, 'sun_prom(i)')}\n${sunWgsl}`, tables: 1, at: { surface: 'if (b.star > 0.5 && sun_here(b) && sun_row(SUN_LINE + 1u).w > 0.0) { let g = sun_in_line(b, d, m, sin_t, cos_t, pixel); light += through * g.xyz; if (g.w > 0.5) { if (dist == 0.0) { dist = b.dist - b.radius; } through = vec3f(0.0); } continue; }', leaving: 'if (b.star > 0.5 && sun_here(b)) { return sun_light(b, normal, mu); }' } };
+export const sunPart: TracePart = { id: 'sun', shares: [latticeWgsl, noiseWgsl], module: `${own(surfaceWgsl)}\n${hydrogenWgsl.replace(/\bsun_proms\[i\]/g, 'sun_prom(i)')}\n${sunWgsl}`, tables: 1, at: { surface: 'if (b.star > 0.5 && sun_here(b) && sun_row(SUN_LINE + 1u).w > 0.0) { let g = sun_in_line(b, d, m, sin_t, cos_t, pixel); light += through * g.xyz; if (g.w > 0.5) { if (dist == 0.0) { dist = b.dist - b.radius; } through = vec3f(0.0); } continue; }', leaving: 'if (b.star > 0.5 && sun_here(b)) { return sun_light(b, normal, mu); }' } };
 export class SunLayer implements PartLayer {
   count = 0;
   get holding() { return this.waits; }

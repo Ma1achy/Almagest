@@ -1,4 +1,5 @@
-import { fft } from '../fourier';
+import { latticeSum as gamerCellHash, latticeDebris } from '../../../../../core/random/lattice.twin';
+import { fft } from '../../../../../core/math/fft';
 // GAMER dust structure (Groeneboom & Dahle 2014, ApJ 783, 138, eq. 3).
 
 import { randF32 } from '../../../../../core/random/rng';
@@ -44,15 +45,8 @@ export const GAMER_PAIR: readonly (readonly number[])[] = [[0, 1, 2, 3]];
 export const GAMER_BAND = 4;
 export const GAMER_BANDS = 4;
 
-export const gamerCellHash = (x: number, y: number, z: number) =>
-  (Math.imul(x, 0x8da6b343) + Math.imul(y, 0xd8163841) + Math.imul(z, 0xcb1ab31f)) >>> 0;
-
-export function gamerHash(x: number, y: number, z: number) {
-  let h = gamerCellHash(x, y, z);
-  h = Math.imul(h ^ (h >>> 16), 0x7feb352d) >>> 0;
-  h = Math.imul(h ^ (h >>> 15), 0x846ca68b) >>> 0;
-  return (h ^ (h >>> 16)) >>> 0;
-}
+export { gamerCellHash };
+export const gamerHash = (x: number, y: number, z: number) => latticeDebris(x, y, z, 0);
 
 export function gamerNoise(px: number, py: number, pz: number) {
   const ix = Math.floor(px), iy = Math.floor(py), iz = Math.floor(pz);

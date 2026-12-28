@@ -40,10 +40,7 @@ fn black(kelvin: f32) -> vec3f { return exp(tab_at(2, (kelvin - 100.0) / 320.0))
 fn high_x(h: f32) -> f32 { return sqrt(max(h, 0.0) / living.veil.w); }
 fn weather(p: vec3f, layer: i32) -> vec4f { return textureSampleLevel(t_weather, smooth_wrap, vec2f(atan2(p.y, p.x) / (2.0 * PI_L) + 0.5, 0.5 + 0.5 * p.z), layer, 0.0); }
 
-fn fresnel_(c0: f32, n: f32) -> f32 {
-  let c = clamp(c0, 0.0, 1.0); let g = sqrt(max(n * n - 1.0 + c * c, 0.0)); let a = (g - c) / (g + c);
-  let e = (c * (g + c) - 1.0) / (c * (g - c) + 1.0); return 0.5 * a * a * (1.0 + e * e);
-}
+// #import ../../../../core/physics/light/fresnel.wgsl
 
 // #import ./shade.wgsl
 // #import ./air/rims.wgsl

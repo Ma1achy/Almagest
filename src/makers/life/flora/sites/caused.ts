@@ -1,5 +1,6 @@
 // source: cloud/living-places
-import { leafColour, season } from '../../../../core/physics/light/pigment';
+import { leafColour, season } from '../../../../core/physics/light/colour/pigment';
+import { rec709Luma } from '../../../../core/physics/light/srgb.twin';
 import { TAU, type Vector3, mix, noise, sat, scale, smooth, unit } from '../kit';
 import { SHEDS } from '../herbs/litter';
 import '../forest/more';
@@ -9,7 +10,7 @@ import { WANTS } from '../places/place';
 import { traces, underTrees } from '../places/between';
 import { Scene } from '../../alien/living-ground/kit';
 import { type Placed, standpoint } from '../places/placed';
-import { hash4 } from '../../../land/terrain-processes/noise';
+import { hash4 } from '../../../land/terrain/noise';
 import { litterMass } from './causes/cause';
 import { country, earth, rockTone, type Country } from './causes/land';
 import { clumps, even } from './causes/points';
@@ -79,7 +80,7 @@ export class CausedPlace implements Living {
     if (rock > 0 && P.rock !== null) v = lerp(v, rockTone(X, Y, z, sample, P.rock), rock);
     if (P.tint) v = P.tint(X, Y, z, sl, v, sample);
     const { wet = 0, snow = 0 } = (P.view ?? {}) as { wet?: number; snow?: number };
-    if (wet) v = scale(v, 1 - wet * (0.52 - 0.35 * (0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2])));
+    if (wet) v = scale(v, 1 - wet * (0.52 - 0.35 * rec709Luma(v)));
     if (snow) v = lerp(v, [0.84, 0.86, 0.885], smooth(0.92 - 0.75 * snow, 1.08 - 0.75 * snow, 1 / Math.hypot(1, sl) + 0.22 * noise(X * 3, Y * 3, 0, 1) * smooth(0.3, 0.1, sample) + 0.6));
     return { z, sent: v };
   }

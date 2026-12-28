@@ -16,7 +16,7 @@ it.each([86400, 88775.244, 53123.7])('has both sides at every meeting, on a worl
   });
   expect(some.length).toBeGreaterThan(10);
   expect(missed.map(m => m.id)).toEqual([]);
-}, 120_000);
+});
 
 it('brings hunter and prey to one spot at the moment both name, and ends the prey there', () => {
   const region = openPlace(), caught = meetingsOf(region, [1n, 2n, 3n]).filter(m => m.outcome === 'caught').slice(0, 6);
@@ -27,7 +27,7 @@ it('brings hunter and prey to one spot at the moment both name, and ends the pre
     expect(Math.hypot(hunter.positionM[0] - prey.positionM[0], hunter.positionM[1] - prey.positionM[1])).toBeLessThan(3);
     expect(region.beingAt(m.sideB.beingId, decisionAt + 1n)).toBeNull();
   }
-}, 60_000);
+});
 
 function fastest(region: MindRegion, speciesId: string, group: number, from: Moment, until: Moment, step = SECOND / 4n) {
   let most = 0, before = new Map<string, readonly number[]>();
@@ -55,4 +55,4 @@ it('never moves anybody faster than its kind can go, through meetings and over t
     note(`${m.id} ${species} next part`, fastest(region, species, group, next - 9n * SECOND, next + 20n * SECOND));
   }
   expect(over).toEqual([]);
-}, 170_000);
+});

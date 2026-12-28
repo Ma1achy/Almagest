@@ -9,8 +9,8 @@ import {
   secondaries,
   type Crater,
   type CraterLaw,
-} from '../../terrain-processes/craters-law';
-import { lostCraterSlope, stampDetailed } from '../../terrain-processes/craters-stamp';
+} from '../../terrain/craters-law';
+import { lostCraterSlope, stampDetailed } from '../../terrain/craters-stamp';
 
 export {
   REACH,

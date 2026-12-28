@@ -1,6 +1,6 @@
 //! From falling electrons to light (cloud/planet-aurora, light.py and render.py `tables`, number for number). Heights km, energies keV, energy flux mW/m2, brightness in kilorayleighs: 1e13 photons /m2/s over all ways.
 // source: Fang et al. 2010
-const KB: f64 = 1.380649e-23; const AMU: f64 = 1.66054e-27;
+const KB: f64 = crate::constants::BOLTZMANN_J_K; const AMU: f64 = crate::constants::ATOMIC_MASS_KG;
 const FANG: [[f64; 4]; 8] = [[1.24616, 1.45903, -2.42269e-1, 5.95459e-2], [2.23976, -4.22918e-7, 1.36458e-2, 2.53332e-3], [1.41754, 1.44597e-1, 1.70433e-2, 6.39717e-4], [2.48775e-1, -1.50890e-1, 6.30894e-9, 1.23707e-3], [-4.65119e-1, -1.05081e-1, -8.95701e-2, 1.22450e-2], [3.86019e-1, 1.75430e-3, -7.42960e-4, 4.60881e-4], [-6.45454e-1, 8.49555e-4, -4.28581e-2, -2.99302e-3], [9.48930e-1, 1.97385e-1, -2.50660e-3, -2.06938e-3]];
 fn heights() -> Vec<f64> { (0..180).map(|i| 70.0 + 0.5 * i as f64).chain((0..130).map(|i| 160.0 + 2.0 * i as f64)).chain((0..39).map(|i| 420.0 + 10.0 * i as f64)).collect() }
 pub fn interp(x: f64, xs: &[f64], ys: &[f64]) -> f64 { let n = xs.len(); if x <= xs[0] { return ys[0]; } if x >= xs[n - 1] { return ys[n - 1]; } let i = xs.partition_point(|v| *v <= x) - 1; ys[i] + (ys[i + 1] - ys[i]) * (x - xs[i]) / (xs[i + 1] - xs[i]) }

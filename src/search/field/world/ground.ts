@@ -1,7 +1,7 @@
 import { crustFields } from './crust';
-import { CELLS, direction, faceOf, FINEST_TEXEL_M, nodeAt, texelM } from '../../../core/math/cube';
-import { len } from '../../../makers/land/terrain-processes/noise';
-import { STEFAN } from '../../../universe/systems/record';
+import { CELLS, direction, faceOf, FINEST_TEXEL_M, nodeAt, texelM } from '../../../core/math/geometry/cube';
+import { len } from '../../../makers/land/terrain/noise';
+import { exitanceWm2 } from '../../../core/physics/light/stellar';
 import { density } from '../../../makers/land/planet-sites/land/craters';
 import { dryRockWarmthK, madeMatter } from '../../../kinds/land/planet/land/made/matter';
 import { steep } from '../../../kinds/land/planet/land/page/index';
@@ -50,7 +50,7 @@ function material(s: FieldSite) {
     const made = madeMatter(w, w.made, page, d, h, tan, texel, names, result);
     ({ warmthK: T, lavaShare, ch, chOff } = made);
     result.exposure = craterAgeAt(w, page, 4, ch, chOff);
-    result.volcanicHeat = volcanicHeatAt(w, d, ch, chOff) ?? (made.lava ? STEFAN * T ** 4 : undefined);
+    result.volcanicHeat = volcanicHeatAt(w, d, ch, chOff) ?? (made.lava ? exitanceWm2(T) : undefined);
   } else {
     matter(w, d, page, 4, rise, texel, result);
     if (!w.living) {

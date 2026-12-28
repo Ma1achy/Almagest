@@ -1,7 +1,7 @@
 import { succeeded, type Result } from '../../../core/result';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import type { Moment } from '../../../universe/time/clock';
-import { clamp } from '../terrain-processes/noise';
+import { clamp } from '../terrain/noise';
 import type { DepthZone } from './depth';
 import type { WatersFace, WatersFault } from './face';
 

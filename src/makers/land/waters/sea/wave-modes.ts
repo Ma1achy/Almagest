@@ -1,5 +1,5 @@
 import { phase, rate, type Moment } from '../../../../universe/time/clock';
-import { clamp, hash4, smooth } from '../../terrain-processes/noise';
+import { clamp, hash4, smooth } from '../../terrain/noise';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import {
   curvatureSpectrumB,

@@ -1,7 +1,8 @@
+import { latticeStar } from '../../../../core/random/lattice.twin';
 import type { Vector3 } from '../living-ground/kit.ts';
-const hash = (x: number, y: number, z: number): number => { let h = Math.imul(x, 0x8da6b343) ^ Math.imul(y, 0xd8163841) ^ Math.imul(z, 0xcb1ab31f); h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); h = Math.imul(h ^ (h >>> 12), 0x297a2d39); return ((h ^ (h >>> 15)) & 0xffffff) / 8388608 - 1; };
-const h1 = (i: number, s: number): number => { let h = Math.imul(i, 0x8da6b343) ^ Math.imul(s, 0xd8163841); h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); h = Math.imul(h ^ (h >>> 12), 0x297a2d39); return ((h ^ (h >>> 15)) & 0xffffff) / 16777216; };
-// source: makers/life/fauna/cast/rust/living-ground/draw/src/math.rs (-1..1)
+const hash = (x: number, y: number, z: number): number => { return (latticeStar(x, y, z, 0) & 0xffffff) / 8388608 - 1; };
+const h1 = (i: number, s: number): number => { return (latticeStar(i, s, 0, 0) & 0xffffff) / 16777216; };
+// source: makers/life/fauna/cast/rust/draw/math.rs (-1..1)
 export function drawNoise(x: number, y: number, z: number): number {
   const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), q = (t: number) => t * t * t * (t * (t * 6 - 15) + 10), u = q(x - i), v = q(y - j), w = q(z - k), l = (a: number, b: number, t: number) => a + (b - a) * t;
   const f = (m: number) => l(l(hash(i, j, m), hash(i + 1, j, m), u), l(hash(i, j + 1, m), hash(i + 1, j + 1, m), u), v);

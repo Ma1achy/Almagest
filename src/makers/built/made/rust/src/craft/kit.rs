@@ -108,8 +108,8 @@ pub fn loft(m: &mut Mesh, t: &T, g: &[Vec<V>], closed: bool, soft: f64, k: &dyn 
         }
     }
 }
-include!("engine.rs");
-include!("fuel_tank.rs");
-include!("fins.rs");
-include!("legs.rs");
-include!("capsule.rs");
+include!("engines/engine.rs");
+include!("engines/fuel_tank.rs");
+include!("flight/fins.rs");
+include!("flight/legs.rs");
+include!("ships/capsule.rs");

@@ -3,7 +3,7 @@ import { visitCells, type FrameWalk } from '../../../../../universe/web/octree';
 import { starCells } from './star-cells';
 import { copySplatRecords, RADIATIVE_SPLAT_3D_FLOATS } from '../../types';
 import type { StellarView } from '../../scene/stellar/view';
-import { pixelFootprint } from '../../../../../core/math/projection';
+import { pixelFootprint } from '../../../../../core/math/geometry/projection';
 import { CORE_CELLS } from '../../scene/stellar/focus';
 import { galaxyScale } from '../../scene/units';
 import { smoothstep01 } from '../galaxy-field';

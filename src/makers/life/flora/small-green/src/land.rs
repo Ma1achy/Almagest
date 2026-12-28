@@ -1,7 +1,7 @@
 use crate::{
     body::tube,
     coat::*,
-    g::*,
+    geometry::*,
     law::*,
     light::Sky,
     mesh::{Mat, Mesh, Scene, B5},
@@ -202,7 +202,7 @@ pub fn desert(o: &Opt, w: usize, h: usize) -> View {
 }
 pub fn red(melt: f32, dish: f32, drift: f32) -> f32 {
     let start = smooth(0.35, 0.75, melt);
-    let grow = rules::m::exp(3.4 * (melt - 0.9)).min(1.0);
+    let grow = rules::almagest_math::exp(3.4 * (melt - 0.9)).min(1.0);
     start * grow * (0.35 + 0.9 * dish) * smooth(-0.12, 0.38, drift)
 }
 pub fn snow(o: &Opt, w: usize, h: usize) -> View {

@@ -16,6 +16,17 @@ function move(rows, files) {
 }
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
+it('keeps the cast family when only a group within it moves', () => {
+  const family = 'src/makers/life/fauna/cast/records/posed-animals';
+  const reader = 'tools/build/fauna/casts.mjs';
+  const text = "const source = 'posed-animals/casts/';";
+  const cast = family + '/casts/wolf.cast';
+  expect(move([[cast, family + '/casts/pack/wolf.cast']], {
+    [reader]: text, [cast]: '', [family + '/poses/run.pose']: '',
+  }).ok).toBe(true);
+  expect(read(reader)).toBe(text);
+});
+
 it('keeps directory slashes, helper arguments and fixture URLs based at their own folder', () => {
   const before = [
     'const src = new URL("../../src/", import.meta.url);',

@@ -1,6 +1,7 @@
 // #import ../common.wgsl
 // #import ../air/common.wgsl
 // #import ./common.wgsl
+// #import ../../../../../engine/render/shaders/phase.wgsl
 @group(2) @binding(0) var o_cloud: texture_storage_2d<rgba16float, write>;
 @group(2) @binding(1) var o_where: texture_storage_2d<r32float, write>;
 @group(2) @binding(2) var t_ground: texture_2d<f32>;
@@ -10,7 +11,6 @@ fn count(i: u32, n: u32) { if (COUNT) { atomicAdd(&tally[i], n); } }
 // source: planet-atmospheres/clouds.py
 const F = array<f32, 8>(0.738, 0.841, 0.996, 0.481, 0.674, 0.064, 0.970, 1.177);
 const Q0 = 1.0 - 0.738; const Q2 = 1.0 - 0.841; const Q1 = 0.20410;
-fn hg(mu: f32, g: f32) -> f32 { return (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5); }
 fn eddington(t: f32, tt: f32, m: f32) -> f32 { let e = exp(-tt / m); let b = -m * (m * (1.0 - e) + 2.0 / 3.0 * (1.0 + e)) / (tt + 4.0 / 3.0); let a = m * m + 2.0 / 3.0 * (b + m); return max(a + b * t - m * m * exp(-t / m), 0.0); }
 struct Lit { sw: vec3f, si: vec3f }
 var<private> lit: Lit; var<private> gone: vec3f; var<private> tc: f32; var<private> acc: vec3f; var<private> far_w: vec2f;
@@ -28,8 +28,8 @@ fn middle(d: f32) -> f32 { let x = Q2 * d; return select(0.5 * d - x * d / 12.0,
   acc = vec3f(0.0); tc = 0.0; gone = vec3f(1.0); far_w = vec2f(0.0); let e = meet(o, d, top); let g = meet(o, d, 0.0); let cs = dot(d, P.star.xyz); count(0u, 1u);
   let none = e.x > e.y || e.y <= 0.0; var t = max(e.x, 0.0); var t1 = select(e.y, max(g.x, 0.0), g.x <= g.y && g.y > 0.0 && (g.x > 0.0)); let gd = textureLoad(t_ground, vec2i(cellp), 0).x; if (gd > 0.0) { t1 = min(t1, gd); }
   if (none || t >= t1) { textureStore(o_cloud, id.xy, vec4f(0.0, 0.0, 0.0, 1.0)); textureStore(o_where, id.xy, vec4f(max(t1, 1.0), 0.0, 0.0, 0.0)); return; }
-  let ph = textureSampleLevel(t_phase, s_lin, vec2f(sqrt(acos(clamp(cs, -1.0, 1.0)) / PI), 0.75), 0.0).xy; let k4 = 1.0 / (4.0 * PI);
-  lit.sw = vec3f(F[4] * ph.x, F[5] * hg(cs, F[6]), F[2] * hg(cs, F[3])) * k4; lit.si = vec3f(F[4] * ph.y, F[5] * hg(cs, F[6]), F[2] * hg(cs, F[3])) * k4;
+  let ph = textureSampleLevel(t_phase, s_lin, vec2f(sqrt(acos(clamp(cs, -1.0, 1.0)) / PI), 0.75), 0.0).xy;
+  lit.sw = vec3f(F[4] * ph.x * INV_FOUR_PI, F[5] * phase_hg(cs, F[6]), F[2] * phase_hg(cs, F[3])); lit.si = vec3f(F[4] * ph.y * INV_FOUR_PI, F[5] * phase_hg(cs, F[6]), F[2] * phase_hg(cs, F[3]));
   let px = P.up.w; let q = P.jitter.z; var hz = fract(hash01(id.xy, 77u) + f32(P.frame.x % 64u) * 0.61803399); var close = 0; var n = 0u; var nin = 0u; let edge = P.tune.w; let limit = u32(160.0 * q); var held = vec2f(0.0); var since = 1e9; var from_ = -1e9;
   for (; n < limit && t < t1 && tc * Q2 < 5.5; n++) {
     let foot = max(t * px, 0.004); if (foot >= edge) { break; } let p = o + d * t; let z = height_of(p); if (z > top + 0.02 && dot(p, d) + d.z * R > 0.0) { break; } let up = up_at(p); let mv = dot(up, d); let am = max(abs(mv), 0.012);

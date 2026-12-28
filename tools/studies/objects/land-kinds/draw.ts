@@ -1,7 +1,7 @@
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { resolve } from 'node:path'; import { pathToFileURL } from 'node:url';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { writePng } from '../planet-surfaces/png.ts';
+import { writePng } from '../surfaces/png.ts';
 import { glare } from '../landforms/camera.ts';
 import { print, whiteCard } from '../terrain/exposure.ts';
 import { COST } from './lib.ts'; import { sky } from './light.ts'; import { type Tiles, bake, makeTiles } from './tiles.ts'; import { type Fog, type Land, Renderer, fogGrid, fogSlab, fogSun } from './render.ts'; 

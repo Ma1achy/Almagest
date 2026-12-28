@@ -1,4 +1,5 @@
 import { broken } from '../../core/result';
+import { srgbToLinearScalar } from '../../core/physics/light/srgb.twin';
 import type { CameraState } from '../../engine/render/camera/flight/state';
 import { mat3ToQuat } from '../../core/physics/frames/rotation';
 import { PC_PER_KM, childFrame, convert, convertVector } from '../../core/physics/frames/coordinates';
@@ -22,7 +23,7 @@ export function planetOf(w: Bodies): Planet {
   const { body: b, air } = w, has = (t: string) => w.look.sky.includes(t), sea = ['water', 'brine', 'ammonia-water'].includes(w.liquid.what), giant = b.kind === 'giant';
   const gases: Gases = {}; for (const [k, v] of Object.entries(air.mix)) if (GASES[k]) gases[GASES[k]] = v;
   const pressure = giant ? 1e5 : air.p * 1e5, tar = (air.mix.CH4 ?? 0) > .002, dust = has('dust') || !sea || w.liquid.cover < .15;
-  const named = GROUND[w.look.ground], ground = named && named.map(c => { const v = c / 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }) as [number, number, number] | undefined;
+  const named = GROUND[w.look.ground], ground = named && named.map(c => srgbToLinearScalar(c / 255)) as [number, number, number] | undefined;
   return { ...!giant && ground ? { ground } : {}, seed: w.seed, gravity: gravity(b.mass, b.radius), age: b.age, water: giant || !sea ? 0 : w.liquid.cover, warmth: w.T + 273.15, pressure, gases,
     haze: giant || pressure < 50 ? 0 : tar || has('haze') ? .4 : has('dust') ? .5 : has('mist') ? .25 : .1, hazeKind: tar ? 'tar' : dust ? 'dust' : 'salt', day: b.day * 3600, tilt: b.tilt * Math.PI / 180, ...giant ? { giant: true } : {}, ...b.locked ? { still: true } : {} };
 }

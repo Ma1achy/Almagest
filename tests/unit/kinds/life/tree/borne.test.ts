@@ -10,7 +10,7 @@ it('puts on the trees what the old maker put there', () => {
   const all = wood(site, 0, 0, 60, 60, { trees: ['oak', 'birch', 'maple'], bushes: ['hazel'], about: [0, 0, 60] }), on = all.map(s => onTree(s.S, grownFor(s, undefined, false).E)).filter(b => b.length);
   expect(all.length).toBe(236); expect(on.length).toBeLessThanOrEqual(13); expect(on.reduce((n, b) => n + b.length, 0)).toBe(1702); expect(on.flat().reduce((z, b) => z + b.at[2], 0)).toBeCloseTo(7937.265, 1);
   for (const b of on.flat()) { expect(Math.hypot(...b.turn)).toBeCloseTo(1, 5); expect(b.size).toBeGreaterThan(0); }
-}, 200000);
+});
 it('lays the stones where the old maker laid them, whatever box asks', () => {
   const big = stones(site, 0.3, 6, 6, 30, 30).filter(s => s.size > 0.088);
   expect(big.length).toBe(9); expect(big.reduce((a, s) => a + s.at[0] * s.size, 0)).toBeCloseTo(20.38131, 4);
@@ -19,4 +19,4 @@ it('lays the stones where the old maker laid them, whatever box asks', () => {
 it('has brackets and moss on a log', () => {
   const b = onLog(site, TREES.oak!, 10, 10, 0.7, 0.3, 5, 4321); expect(b.filter(x => x.plant === 'bracket').length).toBeGreaterThan(3); expect(b.filter(x => x.plant.includes('moss')).length).toBe(7);
   for (const x of b) expect(Math.hypot(x.at[0] - 10, x.at[1] - 10)).toBeLessThan(3);
-}, 60000);
+});

@@ -1,6 +1,6 @@
 use crate::{
     coat::{self, *},
-    g::*,
+    geometry::*,
     law::{Kind, *},
     light::Sky,
     mesh::{Mesh, Scene, Vert},

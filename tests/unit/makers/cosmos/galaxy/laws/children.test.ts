@@ -21,7 +21,7 @@ describe('nebulae as children of a galaxy', () => {
     const r = nebulaeAt(laws, 0n, ['hii-region', 'wind-bubble', 'supernova-remnant', 'dark-cloud']);
     if (!r.ok) throw new Error(r.error.kind);
     all = r.value;
-  }, 120000);
+  });
   const of = (kind: string) => all.filter(x => x.kind === kind);
 
   it('has an address and a parent for each, none twice', () => {
@@ -52,7 +52,7 @@ describe('nebulae as children of a galaxy', () => {
     const again = nebulaeAt(openGalaxyLaws(USUAL_SPIRAL_RECORD), myr(2), ['supernova-remnant']);
     expect(again).toEqual(later);
     expect(later.value.map(x => x.address)).not.toEqual(of('supernova-remnant').map(x => x.address));
-  }, 120000);
+  });
   it('gives planetary nebulae by the old stars\' mass', () => {
     const r = nebulaeAt(laws, 0n, ['planetary-nebula']);
     if (!r.ok) throw new Error(r.error.kind);
@@ -101,7 +101,7 @@ describe('clusters, satellites, streams and shells', () => {
     if (!clusters.ok || !regions.ok) throw new Error('no census');
     const known = new Set(clusters.value.map(x => x.address));
     for (const r of regions.value) expect(known.has(r.parentAddress)).toBe(true);
-  }, 120000);
+  });
   it('has streams of small meetings and shells of plunges into spheroids, and none without', () => {
     const met = (record: GalaxyLawRecord, massRatio: number, radiality: number): GalaxyLawRecord => ({ ...record,
       causes: { ...record.causes, lastMeeting: { timeOffsetGyr: -1, massRatio, gasShare: 0.1, radiality, tiltDeg: 30 } } });

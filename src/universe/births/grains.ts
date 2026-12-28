@@ -1,3 +1,4 @@
+import { gasSoundMS, pressurePerDensityM2S2 } from '../../core/physics/matter/gas-scale';
 import * as det from '../../core/math/det';
 import { totalMass, type Inventory } from '../elements';
 import type { BirthDisc } from '../systems/orbits/birth-disc';
@@ -101,7 +102,7 @@ export function grainProfileAt(ctx: GrainContext, radiusAu: number): GrainProfil
   const dustSurfaceKgM2 = ctx.dustMassKg * dustBase * innerTaper * outerTaper * gap.dustFactor * gap.trapBoost * condenseFactor;
 
   // source: isothermal sound speed c_s = sqrt(R T / mu), mean molecular weight mu = 2.34 g/mol for H2+He
-  const soundMs = Math.sqrt(8.314462618 * temperatureK / 0.00234);
+  const soundMs = gasSoundMS(1, pressurePerDensityM2S2(temperatureK, 0.00234));
   const omega = Math.sqrt(G * Math.max(ctx.hostKg, 0.05 * SUN_KG) / (rM * rM * rM));
   const gasScaleHeightM = soundMs / omega;
   const gasScaleHeightAu = gasScaleHeightM / AU;

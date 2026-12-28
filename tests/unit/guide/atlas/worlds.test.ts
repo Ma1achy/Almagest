@@ -31,4 +31,4 @@ test('draws the same sketches and marks and makes the same mixes as the old prog
   const sha = (l: string[]) => createHash('sha256').update(l.join('\n')).digest('hex');
   assert.equal(sha(ws.map(w => panel(w))), '310717bec951d877dc106843c62864da6d1e4b1d5920e666887cbfd9655c813e'); assert.equal(sha(ws.map(w => mark(w))), '0f005e28b00fe1eb511e9b2e4755143b05f250e06fd8458d707a437faecdce8e');
   assert.equal(sha([sheet(ws.slice(0, 32), 'x')]), '6890d6b4aee92a2ba0c139f71fe16e9c7251094522b50694435348e5600efb43'); assert.equal(drawn(ws, 2000, 7).filter(x => !x.out.left.length).length, 1495);
-}, 60000);
+});

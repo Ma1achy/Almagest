@@ -1,4 +1,4 @@
-"""Numbers of the lit-gas pictures at half their size: draws, places, light of points, exposures; and the block of the first star, thinned, for a test. Run in the folder of cloud/early-universe photoreal/tools/objects/early-universe: python lit-numbers.py numbers.json PICTURES. src/kinds/cosmos/early-universe/gas/lit.json and tests/fixtures/lit-gas.json hold what the engine takes of them."""
+"""Numbers of the lit-gas pictures at half their size: draws, places, light of points, exposures; and the block of the first star, thinned, for a test. Run in the folder of cloud/early-universe photoreal/tools/objects/early-universe: python lit-numbers.py numbers.json PICTURES. src/kinds/cosmos/primordial/gas/lit.json and tests/fixtures/lit-gas.json hold what the engine takes of them."""
 import sys, json, time, numpy as np
 import cosmology as co, film, scenes as S, web, web_view as wv, galaxy_view as gv, galaxies as ga, light
 S.W, S.H, S.STEP = 800, 450, .5

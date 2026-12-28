@@ -1,3 +1,4 @@
+import { erf } from '../src/core/math/integration/erf';
 // Spatial term: residual = frame - smooth background - PSF-model fits of the
 // detected point sources. Each peak is fitted with the frame's empirical PSF,
 // solving for flux and a sub-pixel position. What
@@ -59,11 +60,7 @@ export function medianBackground(lum: Float32Array, w: number, h: number, r = 3)
   return out;
 }
 
-export function erf(x: number) {
-  const s = Math.sign(x), a = Math.abs(x), t = 1 / (1 + .3275911 * a);
-  const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - .284496736) * t + .254829592) * t * Math.exp(-a * a);
-  return s * y;
-}
+export { erf };
 
 /** Pixel-integrated Gaussian, 1-D: flux fraction in the pixel at offset d. */
 export function pixelGaussian(d: number, sigma: number) {

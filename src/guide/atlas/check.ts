@@ -1,3 +1,4 @@
+import { solarLuminosityW } from '../../core/physics/constants';
 import chem from './data/chem.json';
 import sources from './data/sources.json';
 import { type World, VERSION } from './record';
@@ -30,7 +31,7 @@ export interface Facts {
 const NOPLACE = new Set(['cloud', 'ring', 'built', 'star', 'compact']);
 
 export function facts(w: World): Facts {
-  const s = L.span(w.liquid.what, w.air.p);
+  const s = L.surfaceSpanK(w);
   const c = w.life ? CHEMS.get(w.life.chem) : undefined;
   const sup = w.life ? (w.life.gets ?? L.supply(w, w.life.feeds)) : null;
   return {
@@ -170,7 +171,7 @@ export function faults(w: World): Fault[] {
   if (w.people && w.people.power > 0) {
     const R = b.radius * L.RE;
     const sun = f.light * L.SUN * 3.14159 * R * R;
-    const star = w.stars.reduce((s, a) => s + a.lum * 3.828e26, 0);
+    const star = w.stars.reduce((s, a) => s + a.lum * solarLuminosityW, 0);
     if (
       solid && b.kind !== 'giant' && w.people.power < star && w.people.power < sun
       && w.people.power > 0.03 * sun + b.inner * 12.57 * R * R && w.people.power > 1e15

@@ -1,4 +1,4 @@
-use crate::{fly::*, group::*, m::*, plant, walk::*, wind::Wind};
+use crate::{fly::*, group::*, math::*, plant, walk::*, wind::Wind};
 use std::cell::RefCell;
 #[link(wasm_import_module = "env")]
 extern "C" {

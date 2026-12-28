@@ -70,7 +70,7 @@ export async function pageVerb(name: string, ask: PageAsk): Answer {
   if (action) return succeeded(await action(ask.session, ask.ask, ask.waits, ask.steer));
   if (name === 'proof') return import('../../app/measure/bench/proof/index.dev').then(m => m.proof(ask));
   if (name === 'watch') return import('../../app/measure/frame/watch.dev').then(m => m.watch(ask));
-  if (name === 'bench') return import('../../app/bench/file.dev').then(m => m.benchFile(ask));
+  if (name === 'bench') return import('../../app/measure/routes/file.dev').then(m => m.benchFile(ask));
   if (name === 'pixel') return import('../inspect/pixel.dev').then(m => m.inspectPixel(ask));
   if (name === 'record') return import('../../app/measure/record.dev').then(m => m.recordScreen(ask));
   if (name === 'dump') return import('../field/dump.dev').then(m => m.dumpAsked(ask));

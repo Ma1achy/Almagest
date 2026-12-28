@@ -40,4 +40,4 @@ const centres = (s: ReturnType<typeof scene>) => new Map([...s.clusters].map(([k
   }
   const spread = (s: typeof usual) => Math.sqrt([...s.clusters.values()].reduce((t, c) => t + c.centre[2] ** 2, 0) / s.clusters.size);
   expect(spread(thick)).toBeGreaterThan(1.05 * spread(usual));
-}, 200000);
+});

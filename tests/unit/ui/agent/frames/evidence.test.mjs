@@ -32,6 +32,8 @@ it('spots a black region, clipped white pixel, unexplained edge and change since
   expect(result.summary).toEqual({black:3,burnt:1,pixels:4,strongest:255});
   expect(result.cells[0]).toMatchObject({level:3,changed:1,stops:-2});
   expect(result.marks.some(m=>m.delta===255)).toBe(true);
+  const scaled=describePixels(image,previous,regions,{linear,LUMA:LUMA.map(w=>w*2)});
+  expect(scaled.cells[0].stops).toBe(-2);
   const invalid=structuredClone(image);
   invalid.data[1]=0;
   const mask=describePixels(invalid,null,regions,{linear,LUMA},'invalid');

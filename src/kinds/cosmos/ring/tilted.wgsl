@@ -1,3 +1,4 @@
+// #import ../../../engine/render/shaders/phase.wgsl
 // source: cloud/rings-ice-2 wide.rs, src/kinds/cosmos/ring/tilted.ts
 struct TiltRow { n: vec3f, tau: f32, colour: vec3f, dust: f32, more: vec4f }
 fn tilt_axes(T: Tilt, v: vec3f) -> vec3f { return vec3f(dot(v, T.east), dot(v, cross(T.east, T.pole)), dot(v, T.pole)); }
@@ -22,11 +23,7 @@ fn tilt_turn(n: vec3f, p: vec3f) -> f32 {
   return atan2(dot(p, cross(n, u)), dot(p, u));
 }
 fn tilt_hash(i: vec3i, s: u32) -> vec3f {
-  let k = bitcast<vec3u>(i) * vec3u(0x8da6b343u, 0xd8163841u, 0xcb1ab31fu);
-  var h = k.x ^ k.y ^ k.z ^ (s * 0x9e3779b1u);
-  h = (h ^ (h >> 16u)) * 0x7feb352du;
-  h = (h ^ (h >> 15u)) * 0x846ca68bu;
-  h ^= h >> 16u;
+  let h = lattice_ring(u32(i.x), u32(i.y), u32(i.z), s);
   return (vec3f(f32(h & 1023u), f32((h >> 10u) & 1023u), f32((h >> 20u) & 1023u)) - 511.5) / 511.5;
 }
 fn tilt_noise(p: vec3f, s: u32) -> f32 {
@@ -122,7 +119,7 @@ fn tilt_shade(p: vec3f, s: vec3f, inv: f32, width: f32) -> f32 {
   let e = length(q - b * d) - 1.0;
   return smoothstep(-1.0, 1.0, e / (max(-b * width, 1e-4) + 0.0015));
 }
-fn tilt_lobe(g: f32, c: f32) -> f32 { return (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * c, 1.5); }
+fn tilt_lobe(g: f32, c: f32) -> f32 { return phase_hg(c, g) / INV_FOUR_PI; }
 fn tilt_dust(ca: f32) -> f32 { return 0.45 * tilt_lobe(0.75, -ca) + 0.55 * tilt_lobe(0.1, -ca); }
 fn tilt_light(g: TiltRow, n: vec3f, d: vec3f, s: vec3f, tau: f32) -> vec3f {
   let mu = max(abs(dot(n, d)), 0.01);

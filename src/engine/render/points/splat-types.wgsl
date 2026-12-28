@@ -141,14 +141,6 @@ fn conic_row_tile_span_i32(
   return vec2<i32>(c0, c1);
 }
 
-fn erf_approx_f32(x: f32) -> f32 {
-  let ax = abs(x);
-  let t = 1.0 / (1.0 + 0.3275911 * ax);
-  let poly = (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t;
-  let y = 1.0 - poly * exp(-min(ax * ax, 80.0));
-  return select(-y, y, x >= 0.0);
-}
-
 fn wide_tile_indices(slots: u32) -> bool {
   return slots > (1u << TILE_PRIM_INDEX_BITS);
 }

@@ -1,5 +1,6 @@
+import { latticePage } from '../../core/random/lattice.twin';
 import { child, uniform, type Name } from '../../universe/census/chance';
-import { cos, exp, log, pow, sin } from '../../core/math/det';
+import { asin, cos, exp, log, pow, sin } from '../../core/math/det';
 import type { State } from './world';
 
 type Degrees = number;
@@ -44,13 +45,12 @@ export const cellAt = (g: Ground, s: Spot) => Math.min(g.h - 1, Math.max(0, Math
 const dir = (lat: number, lon: number): [number, number, number] => { const c = cos(lat * RAD); return [c * cos(lon * RAD), c * sin(lon * RAD), sin(lat * RAD)]; };
 const apart2 = (a: readonly number[], b: readonly number[]) => (a[0]! - b[0]!) ** 2 + (a[1]! - b[1]!) ** 2 + (a[2]! - b[2]!) ** 2;
 
-function hash(k: number, x: number, y: number, z: number) { let h = k ^ Math.imul(x, 0x9e3779b1) ^ Math.imul(y, 0x85ebca6b) ^ Math.imul(z, 0xc2b2ae35); h = Math.imul(h ^ h >>> 15, 0x2c1b3c6d); h = Math.imul(h ^ h >>> 12, 0x297a2d39); return ((h ^ h >>> 15) >>> 0) / 4294967296; }
+function hash(k: number, x: number, y: number, z: number) { return latticePage(x, y, z, k) / 4294967296; }
 function noise(k: number, x: number, y: number, z: number) {
   const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z), f = (t: number) => t * t * (3 - 2 * t), a = f(x - X), b = f(y - Y), c = f(z - Z), at = (i: number, j: number, l: number) => hash(k, X + i, Y + j, Z + l), m = (p: number, q: number, t: number) => p + (q - p) * t;
   return m(m(m(at(0, 0, 0), at(1, 0, 0), a), m(at(0, 1, 0), at(1, 1, 0), a), b), m(m(at(0, 0, 1), at(1, 0, 1), a), m(at(0, 1, 1), at(1, 1, 1), a), b), c) * 2 - 1;
 }
 const spread = (n: Name): Spot => { const z = 2 * uniform(n, 1) - 1; return { lat: asin(z) / RAD, lon: 360 * uniform(n, 2) - 180 }; };
-function asin(z: number) { let a = -Math.PI / 2, b = Math.PI / 2; for (let i = 0; i < 40; i++) { const m = (a + b) / 2; if (sin(m) < z) a = m; else b = m; } return (a + b) / 2; }
 
 export function groundOf(s: State): Ground {
   const w = 160, h = 80, N = w * h, n = child(s.name, 7100), u = (l: number) => uniform(n, l), key = n.lo | 0, cell = 2 * Math.PI * s.radius / w;

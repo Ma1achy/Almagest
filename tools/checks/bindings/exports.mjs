@@ -10,9 +10,24 @@ export function exportsOf(root) {
   const program = ts.createProgram(fileNames, options), check = program.getTypeChecker(), out = new Map();
   const flags = ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.WriteArrowStyleSignature | ts.TypeFormatFlags.InTypeAlias;
   const print = ts.createPrinter({ removeComments: true });
+  const printedType = ts.createPrinter({ removeComments: true }, {
+    substituteNode(_, node) {
+      const byText = (a, b) => a.text < b.text ? -1 : a.text > b.text ? 1 : 0;
+      if (ts.isUnionTypeNode(node) && node.types.every(t => ts.isLiteralTypeNode(t) && ts.isStringLiteral(t.literal))) {
+        return ts.factory.updateUnionTypeNode(node, [...node.types].sort((a, b) => byText(a.literal, b.literal)));
+      }
+      if (ts.isTypeLiteralNode(node) && node.members.every(m => ts.isPropertySignature(m) && ts.isIdentifier(m.name))) {
+        return ts.factory.updateTypeLiteralNode(node, [...node.members].sort((a, b) => byText(a.name, b.name)));
+      }
+      return node;
+    },
+  });
   const member = (symbol, declaration) => {
     const type = check.getTypeOfSymbolAtLocation(symbol, declaration);
-    if (!type.symbol?.declarations?.some(ts.isSourceFile)) return check.typeToString(type, declaration, flags);
+    if (!type.symbol?.declarations?.some(ts.isSourceFile)) {
+      const node = check.typeToTypeNode(type, declaration, flags);
+      return printedType.printNode(ts.EmitHint.Unspecified, node, declaration.getSourceFile());
+    }
     const fields = check.getPropertiesOfType(type).map(field => {
       const value = check.getTypeOfSymbolAtLocation(field, declaration);
       return `${field.name}: ${check.typeToString(value, declaration, flags)}`;
@@ -28,7 +43,7 @@ export function exportsOf(root) {
       if (!d || d.getSourceFile() !== file) continue;
       // Interfaces, types and classes by their members; the rest by its type. The bodies of functions are the tests' business.
       const type = s.flags & ts.SymbolFlags.Value ? check.getTypeOfSymbolAtLocation(s, d) : check.getDeclaredTypeOfSymbol(s);
-      const members = ts.isClassDeclaration(d) ? check.getPropertiesOfType(check.getDeclaredTypeOfSymbol(s)).map(m => `${m.name}: ${member(m, d)}`).sort().join('; ')
+      const members = ts.isClassDeclaration(d) ? check.getPropertiesOfType(check.getDeclaredTypeOfSymbol(s)).map(m => `${check.symbolToString(m, d)}: ${member(m, d)}`).sort().join('; ')
         : ts.isInterfaceDeclaration(d) || ts.isTypeAliasDeclaration(d) || ts.isEnumDeclaration(d) ? print.printNode(ts.EmitHint.Unspecified, d, file).replace(/\s+/g, ' ') : '';
       const text = `${members || check.typeToString(type, d, flags)}`.replace(/import\((["'])[^"']*\1\)\./g, '');
       out.set(given.name, [...out.get(given.name) ?? [], { path, text }]);

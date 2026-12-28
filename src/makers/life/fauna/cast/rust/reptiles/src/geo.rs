@@ -1,4 +1,4 @@
-use crate::m::*;
+use crate::vector::*;
 #[derive(Clone, Copy, Debug)]
 pub struct Stuff {
     pub mel: f32,

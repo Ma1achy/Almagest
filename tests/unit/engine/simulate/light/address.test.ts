@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { gives, TWELVE_BANDS, bandFromUm, telescopeFeed, type ContactOcclusionFace, sourcesForPlace } from '../../../../../src/makers/shared/emission-reflection/index';
+import { gives, TWELVE_BANDS, bandFromUm, telescopeFeed, type ContactOcclusionFace, sourcesForPlace } from '../../../../../src/makers/shared/light/index';
 import { contactShade } from '../../../../../src/engine/simulate/light/contact-shade';
 import type { Frame } from '../../../../../src/core/physics/frames/coordinates';
 import { AU, SUN_M } from '../../../../../src/universe/systems/record';

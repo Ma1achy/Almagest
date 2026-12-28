@@ -39,7 +39,7 @@ it('does not hang where a worker starts one that stands behind it in the line of
 it('names the workers that start each other in place of waiting for ever', async () => {
   const files = { page: "import './left'; import './right';", left: start('a'), right: start('b'), a: start('b'), b: start('c'), c: start('a') };
   await expect(bundled(files, true)).rejects.toThrow(/start each other.*(a\.ts|b\.ts|c\.ts) -> .*\.ts -> .*\.ts -> /);
-}, 20000);
+});
 
 it('lets a worker start another of itself', async () => {
   expect((await bundled({ page: start('a'), a: start('a') }, true)).begun).toEqual(['a.ts']);

@@ -1,3 +1,4 @@
+import { astronomicalUnitM } from '../../core/physics/constants';
 import { PC_PER_KM } from '../../core/physics/frames/coordinates';
 import { failed, succeeded, type Result } from '../../core/result';
 import type { LimitsAsked } from '../../engine/render/views/limits.dev';
@@ -7,7 +8,7 @@ export interface WordsFault { readonly kind: 'words'; readonly say: string }
 
 const PC_M = 1000 / PC_PER_KM;
 // source: IAU 2012 resolution B2, the astronomical unit
-const UNITS_M: Readonly<Record<string, number>> = { m: 1, km: 1e3, au: 149597870700, pc: PC_M, kpc: 1e3 * PC_M, mpc: 1e6 * PC_M, gpc: 1e9 * PC_M };
+const UNITS_M: Readonly<Record<string, number>> = { m: 1, km: 1e3, au: astronomicalUnitM, pc: PC_M, kpc: 1e3 * PC_M, mpc: 1e6 * PC_M, gpc: 1e9 * PC_M };
 export function lengthM(word: string | undefined): number | undefined {
   const found = /^(\d*\.?\d+(?:e[+-]?\d+)?)([a-z]+)$/i.exec(word ?? ''), unit = found && UNITS_M[found[2]!.toLowerCase()];
   return unit ? Number(found[1]) * unit : undefined;

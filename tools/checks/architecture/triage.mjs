@@ -10,7 +10,7 @@ const DEVICE_TEXT = /\bGPU(?:Device|Queue|Buffer|Texture|CommandEncoder|ComputeP
 
 export function resolveRuntime(files, from, spec) {
   const clean = spec.split('?')[0];
-  if (clean.startsWith('@engine/') || clean.startsWith('/src/')) {
+  if (clean.startsWith('@engine/') || clean.startsWith('/src/') || clean.startsWith('/tools/')) {
     const local = clean.replace(/^@engine\//, 'src/').replace(/^\//, '');
     return resolveRuntime(files, from, './' + posix.relative(posix.dirname(from), local));
   }
@@ -29,7 +29,25 @@ const typeOnlyClause = node => ts.isImportTypeNode(node) || node.isTypeOnly || n
   || (!node.importClause?.name && !!(node.importClause?.namedBindings ?? node.exportClause)?.elements?.length
     && (node.importClause?.namedBindings ?? node.exportClause).elements.every(e => e.isTypeOnly));
 
-export function runtimeGraph(files, includeTypes = false) {
+function literalPath(arg) {
+  if (ts.isStringLiteralLike(arg)) return arg.text;
+  if (!ts.isIdentifier(arg)) return;
+  for (let scope = arg.parent; scope; scope = scope.parent) {
+    if (ts.isFunctionLike(scope) && scope.parameters.some(p => p.name.text === arg.text)) return;
+    if (!ts.isBlock(scope) && !ts.isSourceFile(scope)) continue;
+    for (const statement of scope.statements) {
+      if (!ts.isVariableStatement(statement)) continue;
+      const list = statement.declarationList;
+      for (const { name, initializer } of list.declarations) {
+        if (name.text !== arg.text) continue;
+        if ((list.flags & ts.NodeFlags.Const) && initializer && ts.isStringLiteralLike(initializer)) return initializer.text;
+        return;
+      }
+    }
+  }
+}
+
+export function runtimeGraph(files, includeTypes = false, available = files) {
   const edges = new Map(), valueImporters = new Map(), lines = new Map();
   const shRe = /\/\/\s*#import\s+["']?([^\s"']+)/g;
   for (const [file, text] of files) {
@@ -44,7 +62,7 @@ export function runtimeGraph(files, includeTypes = false) {
     };
     if (file.endsWith('.wgsl')) {
       for (const m of text.matchAll(shRe)) {
-        const to = resolveRuntime(files, file, m[1]);
+        const to = resolveRuntime(available, file, m[1]);
         add(to, m.index);
       }
       edges.set(file, out);
@@ -53,21 +71,22 @@ export function runtimeGraph(files, includeTypes = false) {
     const sf = treeOf(file, text);
     const visit = n => {
       if (includeTypes && ts.isImportTypeNode(n) && ts.isLiteralTypeNode(n.argument) && ts.isStringLiteral(n.argument.literal)) {
-        const to = resolveRuntime(files, file, n.argument.literal.text);
+        const to = resolveRuntime(available, file, n.argument.literal.text);
         add(to, n);
       }
-      const glob = globFiles(files, file, n);
+      const glob = globFiles(available, file, n);
       if (glob) for (const path of glob.paths) add(path, n);
       if (!ts.isTypeNode(n)) {
         if ((ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) && n.moduleSpecifier && ts.isStringLiteralLike(n.moduleSpecifier) && (includeTypes || !typeOnlyClause(n))) {
-          const to = resolveRuntime(files, file, n.moduleSpecifier.text);
+          const to = resolveRuntime(available, file, n.moduleSpecifier.text);
           if (to) { add(to, n); valueImporters.set(to, (valueImporters.get(to) ?? 0) + 1); }
-        } else if (ts.isCallExpression(n) && n.expression.kind === ts.SyntaxKind.ImportKeyword && n.arguments[0] && ts.isStringLiteralLike(n.arguments[0])) {
-          const to = resolveRuntime(files, file, n.arguments[0].text);
+        } else if (ts.isCallExpression(n) && n.expression.kind === ts.SyntaxKind.ImportKeyword && n.arguments[0]) {
+          const spec = literalPath(n.arguments[0]);
+          const to = spec && resolveRuntime(available, file, spec);
           if (to) { add(to, n); valueImporters.set(to, (valueImporters.get(to) ?? 0) + 1); }
-        } else if (ts.isNewExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'URL' && n.arguments?.[0] && ts.isStringLiteralLike(n.arguments[0])) {
-          const to = resolveRuntime(files, file, n.arguments[0].text);
-          add(to, n);
+        } else if (ts.isNewExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'URL' && n.arguments?.[0]) {
+          const spec = literalPath(n.arguments[0]);
+          if (spec) add(resolveRuntime(available, file, spec), n);
         }
       }
       ts.forEachChild(n, visit);

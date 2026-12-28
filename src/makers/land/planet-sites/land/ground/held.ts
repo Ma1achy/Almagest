@@ -1,10 +1,11 @@
+import { BoundedMap } from '../../../../../core/memory/cache';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
-import { CELLS, STORE, direction, faceOf, nodeAt, texelM } from '../../../../../core/math/cube';
+import { CELLS, STORE, direction, faceOf, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
 import type { Page } from '../pack';
 export interface GroundPatch { heightM: Float64Array; shares: Float32Array; waters: Float32Array }
 import { PAINTED } from '../paint';
 import { listOf, type Land } from './relief';
-import type { Soil } from '../../../../shared/stuffs/land-light';
+import type { Soil } from '../../../../../core/physics/matter/substances/land-light';
 
 const MOST = 600 * STORE * STORE, ROOMY = .9 * MOST, DEEP = 21;
 interface Held {
@@ -19,7 +20,7 @@ interface Held {
   soilAt(x: number, y: number): Soil;
 }
 interface At { face: number; level: number; i: number; j: number }
-const grounds = new Map<string, Map<number, Held>>(), samples = new WeakMap<Map<number, Held>, number>(), feet = new WeakMap<Map<number, Held>, Vector3>();
+const grounds = new BoundedMap<string, Map<number, Held>>(12), samples = new WeakMap<Map<number, Held>, number>(), feet = new WeakMap<Map<number, Held>, Vector3>();
 export const heldGrounds = () => grounds as ReadonlyMap<string, ReadonlyMap<number, Held>>;
 export let heldCount = 0;
 const keyOf = (land: Land, radiusM: number) => JSON.stringify([land, radiusM]);
@@ -47,8 +48,8 @@ function makeRoom(all: Map<number, Held>, much: number) {
 
 export function holdPage(land: Land, radiusM: number, at: At, page: Page | GroundPatch): void {
   if (at.level > DEEP) return;
-  const key = keyOf(land, radiusM), name = place(at), one = 'heightM' in page ? ofPatch(land, radiusM, at, page) : ofPage(land, radiusM, at, page); let all = grounds.get(key);
-  if (!all) { if (grounds.size > 11) grounds.delete(grounds.keys().next().value!); grounds.set(key, all = new Map()); }
+  const key = keyOf(land, radiusM), name = place(at), one = 'heightM' in page ? ofPatch(land, radiusM, at, page) : ofPage(land, radiusM, at, page);
+  const all = grounds.getOrMake(key, () => new Map());
   const had = all.get(name);
   if (had && had.h.length > one.h.length) return;
   heldCount++;

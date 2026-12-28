@@ -1,4 +1,4 @@
-import { MEASURED as PRESETS } from './measured';
+import { MEASURED as PRESETS } from '../../../helpers/presets';
 import { galaxyScale } from '../../../../../src/makers/cosmos/galaxy/scene/units';
 import { expect, it, vi } from 'vitest';
 import { scenarioState } from '../../../engine/run/config/scenario-state';

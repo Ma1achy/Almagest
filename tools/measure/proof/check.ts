@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { matching } from './bits';
+import { matching } from '../../../src/app/measure/bench/proof/bits.dev';
 
-export { floatBits } from './bits';
+export { floatBits } from '../../../src/app/measure/bench/proof/bits.dev';
 
 export function compare<T extends object>(label: string, first: T, second: T) {
   const hash = createHash('sha256');

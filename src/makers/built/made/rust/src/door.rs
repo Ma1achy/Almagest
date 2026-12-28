@@ -30,7 +30,6 @@ pub struct Stuff {
     craft: bool,
     wear: [f64; 13],
 }
-macro_rules! pats { ($p:expr, $t:path, $($n:ident = $i:expr),*) => { { use $t as P; match $p { $(P::$n => $i),* } } } }
 macro_rules! both {
     ($s:expr, $q:ident, $c:ident => $e:expr) => {
         match $s {

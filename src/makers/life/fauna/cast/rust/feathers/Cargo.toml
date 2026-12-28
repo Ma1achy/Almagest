@@ -6,3 +6,4 @@ description = "Feathers as things: vane, shaft, barbs, down; laid on a skin with
 [lib]
 path = "src/lib.rs"
 [dependencies]
+almagest-math = { path = "../../../../../../core" }

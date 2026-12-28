@@ -1,5 +1,5 @@
 // Shared part: leaves, fronds, moss, bark and simple trees, each a real shape. Lengths in metres. What it makes at the finest is what made the old pictures; `every`, `rows` and `Limb` leave out or simplify parts for a look from afar, with the same area of leaf.
-use crate::{m::*, noise::*, scene::*};
+use crate::{vector::*, noise::*, scene::*};
 #[derive(Clone, Copy, PartialEq)] pub enum Shape { Oak, Beech }
 fn half(k: Shape, t: f32, s: u32) -> f32 { match k { Shape::Beech => 0.31 * (3.14159 * t.powf(0.85)).sin().max(0.0).powf(0.8) * (1.0 + 0.02 * (t * 60.0).sin()), Shape::Oak => { let e = 0.30 * (t * 0.98 + 0.02).powf(0.75) * (1.0 - t.powi(5)).max(0.0).powf(0.5) * 1.35; let n = 4.2 + bit(s, 60); let l = 0.5 + 0.5 * ((t * 1.04 + 0.02 * bit(s, 61)) * n * 6.2832 - 1.2).cos(); e * (0.42 + 0.62 * l.powf(0.55)) } } }
 /// One leaf, long axis x from 0 to 1, stalk at 0. curl 0 fresh .. 1 dry. The fourth byte of colour is the share of light it lets through.

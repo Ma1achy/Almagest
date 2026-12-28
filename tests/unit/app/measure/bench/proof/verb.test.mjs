@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { proof } from '../../../../../../src/app/measure/bench/proof/index.dev';
-import { matchedDigest } from '../../../../../../tools/measure/proof/tour';
-import { deepEqual } from '../../../../../../tools/measure/proof/bits';
+import { matchedDigest } from '../../../../../../src/app/measure/bench/proof/tour.dev';
+import { deepEqual } from '../../../../../../src/app/measure/bench/proof/bits.dev';
 import { compare } from '../../../../../../tools/measure/proof/check';
 import { parse, verbs } from '../../../../../../src/ui/verbs.mjs';
 import { answerFor } from '../../../../../../tools/cli/answer.mjs';
@@ -72,4 +72,4 @@ it('cancels an answered worker deadline even during the same turn of a twin proo
     await host.turn();
     expect(seen).toEqual(['next']);
   } finally { await host.close(); }
-}, 180000);
+});

@@ -34,8 +34,8 @@ impl Far for Plain {
 }
 pub fn sun(d: V, k: f64) -> Sun {
     Sun {
-        at: d.norm() * (1.495978707e11 / k.sqrt()),
-        rad: 6.957e8 * 2.2 / k.sqrt(),
+        at: d.norm() * (crate::constants::ASTRONOMICAL_UNIT_M / k.sqrt()),
+        rad: crate::constants::SOLAR_RADIUS_M * 2.2 / k.sqrt(),
         temp: 5772.0,
         share: 1.0 / (2.2 * 2.2),
         via: None,

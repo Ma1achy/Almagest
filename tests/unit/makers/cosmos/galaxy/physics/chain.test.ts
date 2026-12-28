@@ -1,6 +1,6 @@
+import { ISM_OFFSET } from '../../../../../../src/core/physics/light/spectrum/abundances';
 import { expect, it } from 'vitest';
 import { birthGas } from '../../../../../../src/makers/cosmos/galaxy/physics/birth-gas';
-import { ISM_OFFSET } from '../../../../../../src/makers/cosmos/galaxy/physics/abundances';
 import { clusterGas } from '../../../../../../src/makers/cosmos/galaxy/physics/cluster-gas';
 import { galaxyInput } from '../../../../../../src/makers/cosmos/galaxy/physics/galaxy-model';
 import { GalaxyPotential } from '../../../../../../src/makers/cosmos/galaxy/physics/potential';
@@ -58,7 +58,7 @@ it('keeps current oxygen and stellar metals and integrates only births before th
       expect(cloud).toEqual(clusterGas(profiles, 8.2, 4.6, 42));
     }
   }
-}, 120000);
+});
 
 it('freezes rock, then water, then CO and preserves every atom in each annulus', () => {
   const disc = birthDisc(1, 4.6, solar);

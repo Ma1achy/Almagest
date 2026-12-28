@@ -1,11 +1,10 @@
+import { faceFluxWm2, radiatorAreaM2 } from '../../../../../core/physics/light/panels';
 import { failed, succeeded, type Result } from '../../../../../core/result';
 import type { SpaceWorkFault } from '../../faults';
 import type { DriveKind, DriveSpec } from './drives';
 import {
   LIGHT_SPEED_MS,
-  RADIATOR_EMISSIVITY,
   STANDARD_GRAVITY_MS2,
-  STEFAN_BOLTZMANN,
   type CubicMetres,
   type Kelvin,
   type Kilograms,
@@ -84,7 +83,7 @@ export function solveRocketBudget(
   }
 
   const radiatorK = Math.max(drive.radiatorTempK, ask.sinkTempK + 45);
-  const oneFaceFluxWm2 = RADIATOR_EMISSIVITY * STEFAN_BOLTZMANN * (radiatorK ** 4 - ask.sinkTempK ** 4);
+  const oneFaceFluxWm2 = faceFluxWm2(radiatorK, ask.sinkTempK);
   if (oneFaceFluxWm2 <= 0) {
     return failed({ kind: 'sink-too-warm', radiatorK, sinkK: ask.sinkTempK });
   }
@@ -177,7 +176,7 @@ export function solveRocketBudget(
         stageThrustN / (drive.engineThrustToWeight * STANDARD_GRAVITY_MS2),
       );
       stageHeatW = stageJetW * drive.wasteHeatShareOfJet;
-      stageRadM2 = stageHeatW / (2 * oneFaceFluxWm2);
+      stageRadM2 = radiatorAreaM2(stageHeatW, radiatorK, ask.sinkTempK);
       stageTankKg = stagePropKg * tankFactor;
       const frameKg = 0.02 * (upperMassKg + stagePropKg) * ask.hullTechFactor;
       const wantedDryKg = stageTankKg + stageEngineKg * 1.35 + stageRadM2 * ask.radiatorKgPerM2 + frameKg;

@@ -1,3 +1,4 @@
+import { lightSpeedKmS } from '../constants';
 export interface CosmicNumbers {
   readonly hubbleOver100: number;
   readonly matterShare: number;
@@ -17,7 +18,7 @@ export const today: CosmicNumbers = Object.freeze({
 });
 
 // source: SI, speed of light in vacuum
-export const lightSpeedKmS = 299792.458;
+export { lightSpeedKmS };
 
 export const { hubbleOver100, matterShare, ordinaryMatterShare, firstLightKelvin } = today;
 export const hubbleKmSPerMpc = 100 * hubbleOver100;

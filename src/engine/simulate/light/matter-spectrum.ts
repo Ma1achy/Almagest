@@ -1,11 +1,15 @@
+import { normalShare } from '../../../core/physics/light/front.twin';
+import { atomicMassG } from '../../../core/physics/constants';
+import { lightSpeedUmS } from '../../../core/physics/constants';
+import type { LightFault } from '../../../core/physics/light/spectrum/fault';
 import { failed, type Result } from '../../../core/result';
 import type { Substance } from '../../../core/physics/matter/types';
-import { evOfNu, umOfNu } from '../../../core/physics/light/spectrum-domain';
+import { evOfNu, umOfNu } from '../../../core/physics/light/spectrum/domain';
 import type { Moment } from '../../../universe/time/clock';
-import { SUBSTANCES, hasSubstance, substance } from '../../../makers/shared/stuffs/substances';
+import { SUBSTANCES, hasSubstance, substance } from '../../../core/physics/matter/substances/index';
 import type { Torch } from '../../../core/physics/light/torch';
 import { FLASH } from './flash';
-import { kleinNishina, pairOnAtom } from '../../../makers/cosmos/galaxy/physics/spectrum/opacity';
+import { kleinNishina, pairOnAtom } from '../../../core/physics/light/spectrum/opacity';
 import {
   STEFAN_BOLTZMANN_W_M2_K4,
   blackBodySurfaceWatts,
@@ -16,11 +20,10 @@ import {
   planckRadianceSiWPerM2SrHz,
   type EmissionPart,
   type GivesReading,
-  type LightFault,
   type SpectralBand,
   type SpectralLine,
   type TakesReading,
-} from '../../../makers/shared/emission-reflection/index';
+} from '../../../makers/shared/light/index';
 
 function interpLogTable(ums: readonly number[], vals: readonly number[], um: number): number {
   if (vals.length === 0) return 0;
@@ -36,7 +39,7 @@ function interpLogTable(ums: readonly number[], vals: readonly number[], um: num
   return vals[i]! + (vals[i + 1]! - vals[i]!) * f;
 }
 
-// source: Full gamma-to-radio reflectance & thin-slab transmittance of any engine Substance (makers/shared/stuffs/substances.ts + Hagen-Rubens metals + Kramers/Compton X-ray).
+// source: Full gamma-to-radio reflectance & thin-slab transmittance of any engine Substance (core/physics/matter/substances/index.ts + Hagen-Rubens metals + Kramers/Compton X-ray).
 export function substancePartitionAtNu(
   sub: Substance,
   nuHz: number,
@@ -54,7 +57,7 @@ export function substancePartitionAtNu(
     const sigmaPair = eV > 1.022e6 ? zEff * zEff * pairOnAtom(eV, 'H') : 0;
     const sigmaTot = sigmaPe + sigmaKn + sigmaPair;
     if (thicknessM > 0) {
-      const atomsPerCm3 = (sub.body.densityKgM3 * 1e-3) / (2 * zEff * 1.66054e-24);
+      const atomsPerCm3 = (sub.body.densityKgM3 * 1e-3) / (2 * zEff * atomicMassG);
       const tau = atomsPerCm3 * (thicknessM * 100) * sigmaTot;
       const letThrough = tau > 700 ? 0 : Math.exp(-tau);
       const interacted = 1 - letThrough;
@@ -84,7 +87,7 @@ export function substancePartitionAtNu(
   if (um < (sub.um[0] ?? 0.35)) {
     thickRefl = Math.max(0.015, thickRefl * Math.max(0.25, um / (sub.um[0] ?? 0.35)));
   } else if (um > maxTableUm) {
-    const fresnelRadio = ((sub.index - 1) / (sub.index + 1)) ** 2;
+    const fresnelRadio = normalShare(sub.index);
     if (um > 500) {
       thickRefl = Math.max(fresnelRadio, 0.5 * thickRefl + 0.5 * fresnelRadio);
     }
@@ -195,7 +198,7 @@ export function carriedLampGives(
     const edge = Math.min(1.26, 1.9 * hot + 0.09);
 
     if ('um' in lamp.torch) {
-      const nu0 = 2.99792458e14 / lamp.torch.um;
+      const nu0 = lightSpeedUmS / lamp.torch.um;
       const lineTorch: SpectralLine[] = [
         { name: `Monochromatic torch (${lamp.torch.um} um)`, nuCenterHz: nu0, sigmaHz: nu0 * 1e-4, totalWatts: lamp.torch.watts },
       ];

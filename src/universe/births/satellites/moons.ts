@@ -1,3 +1,4 @@
+import { solarLuminosityW } from '../../../core/physics/constants';
 import { childOf } from '../../../core/random/chain';
 import type { Moment } from '../../time/clock';
 import * as det from '../../../core/math/det';
@@ -12,7 +13,7 @@ import { BACK } from '../../systems/air/planet';
 import { AU, EARTH_KG, STEFAN, SUN_KG, luminosity, massOf, starsUnder, worldSeed, type StarSystem } from '../../systems/record';
 import type { LivingMoonRecord } from '../types';
 
-const SUN_W = 3.828e26;
+const SUN_W = solarLuminosityW;
 
 export function livingMoonsAt(system: StarSystem, moment: Moment): readonly LivingMoonRecord[] {
   const where = places(system, moment);

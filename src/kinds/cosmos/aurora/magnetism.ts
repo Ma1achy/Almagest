@@ -1,3 +1,4 @@
+import { gravityM3KgS2, protonKg } from '../../../core/physics/constants';
 // source: cloud/planet-aurora field.py, wind.py
 import { bellDraw, childOf, draw } from '../../../core/random/chain';
 import { coreFieldT, giantFieldT, ovalBand, ovalPowerW, poleCoefficients, reachRadii, stormDrive, windDensityCm3, windRadialNt, windSpeedKmS, windYouth } from '../../../makers/cosmos/magnetism/scaling';
@@ -5,7 +6,7 @@ import type { Vector3 } from '../../../core/physics/light/sunlight';
 import type { Magnet } from '../../../makers/cosmos/magnetism/records';
 import type { Globe, Own } from '../../../makers/cosmos/aurora/curtains';
 
-const PROTON = 1.6726e-27, EARTH_KG = 5.972e24;
+const PROTON = protonKg, EARTH_KG = 5.972e24;
 // source: field.py, residual rocky core heat used by the dynamo
 export const coreHeatWm2 = (w: Magnet) => 0.03 * (w.massKg / EARTH_KG) ** 0.5 * (4.5 / Math.max(w.ageGyr, 0.3)) ** 1.2 - 0.012;
 
@@ -37,6 +38,6 @@ export function ovalOf(w: Magnet, star: Vector3): (Globe & { own: Own }) | null 
   const reach = reachRadii(f.surfaceT, wind); if (reach <= 1.05) return null;
   const drive = stormDrive(v, field), { open, outer, colat } = ovalBand(reach, drive);
   const power = ovalPowerW(reach, w.radiusM, n, v, drive), width = (outer - open) * (w.make === 'rock' ? 0.8 : 0.4), area = 2 * 2 * Math.PI * Math.sin(colat * Math.PI / 180) * w.radiusM ** 2 * width * Math.PI / 180;
-  const flux = Math.min(900, 20 * 1e3 * power / area), g = 6.674e-11 * w.massKg / w.radiusM ** 2, low = 24.8 / g, tops = w.air === 'hydrogen' ? { z: [Math.max(20, 70 * low), 1330 * low] as const, peak: 250 * low, fades: [60 * low, 180 * low] as const } : w.air === 'air' ? { z: [80, 480] as const } : { z: [90, 300] as const };
+  const flux = Math.min(900, 20 * 1e3 * power / area), g = gravityM3KgS2 * w.massKg / w.radiusM ** 2, low = 24.8 / g, tops = w.air === 'hydrogen' ? { z: [Math.max(20, 70 * low), 1330 * low] as const, peak: 250 * low, fades: [60 * low, 180 * low] as const } : w.air === 'air' ? { z: [80, 480] as const } : { z: [90, 300] as const };
   return { which: 5, radiusKm: w.radiusM / 1e3, star, cam: [0, 0, 0], look: [0, 0, 0], fov: 0, sends: w.air, ...tops, back: 0.3, thick: 0.14, own: { ...f, seed: w.seed % 1000, colat, width, flux, energy: Math.min(30, Math.max(3, 5 * (f.surfaceT / 3e-5) ** 0.3)), noon: w.make === 'rock' ? 0.12 : 0.5, broad: w.make === 'rock' ? 1 : 1.7, stormS: 300 + 1500 * draw(s, 'aurora.storm') } };
 }

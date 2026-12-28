@@ -2,7 +2,7 @@ import type { Digicam, PageId } from '../camera/digicam';
 import type { Row } from '../drawing/rows/index';
 import { cap, meter, METER, room, type Frame, type Laid } from '../drawing/paint';
 import { follow, scrollBar } from '../signs/scroll-bar';
-import { BLACK, DIM, GREEN, GREY, WHITE, fit, measure, type Dots } from '../../engine/render/drawing/screen';
+import { BLACK, DIM, GREEN, GREY, WHITE, fit, measure, type Dots } from '../../engine/render/glyphs/screen';
 
 export class MenuPage {
   shown = false;

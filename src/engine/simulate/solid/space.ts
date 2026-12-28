@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../../core/memory/cache';
 import { type Vector3, len, sub, type Turn, mul, into, dot, along, outOf, aside } from './geometry/vec';
 import type { Stuff } from '../../../core/physics/matter/types';
 import { type Shape, boundOf, type Cone, gap, out, type Kind, gapLine } from './geometry/shapes';
@@ -46,7 +47,7 @@ export class Space {
   private readonly groups: (Group & { cell: Cell })[];
   private readonly movers: (Mover & { cell: Cell })[];
   private poses: { at: Vector3; turn: Turn }[] = [];
-  private readonly rules: { rule: Strewn; n: number; cells: Map<number, Cell> }[];
+  private readonly rules: { rule: Strewn; n: number; cells: BoundedMap<number, Cell> }[];
   private readonly tall: number; private readonly bare: boolean;
   readonly count = { balls: 0, pieces: 0, triangles: 0, shapes: 0 };
   step = 0; tops = 0;
@@ -59,7 +60,7 @@ export class Space {
     this.movers = [...contents.movers ?? []].sort((a, b) => a.address < b.address ? -1 : 1).map(m => ({ address: m.address, r: m.r, shapes: m.shapes, pose: s => m.pose(s), cell: cellOf(m.shapes) }));
     this.rules = (contents.strewn ?? []).map(rule => { let n = 1;
     while (Math.PI / 2 * contents.relief.radiusM / (2 * n) >= rule.cellM) n *= 2;
-    return { rule, n, cells: new Map() }; });
+    return { rule, n, cells: new BoundedMap(4096) }; });
     this.tall = Math.max(0, ...this.rules.map(r => r.rule.tall)); this.bare = !this.rules.length;
     this.at(0);
   }
@@ -67,10 +68,10 @@ export class Space {
   pose(address: string, step: number) { return this.movers.find(m => m.address === address)?.pose(step); }
 
   private strewnIn(k: number, face: number, i: number, j: number): Cell {
-    const { rule, n, cells } = this.rules[k]!, key = (face * n + j) * n + i, old = cells.get(key);
+    const { rule, n, cells } = this.rules[k]!, key = (face * n + j) * n + i;
+    const old = cells.peek(key);
     if (old) return old;
     const made = cellOf(rule.in(face, n, i, j));
-    if (cells.size >= 4096) cells.delete(cells.keys().next().value!);
     cells.set(key, made);
     return made;
   }

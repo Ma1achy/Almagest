@@ -1,9 +1,9 @@
 import { valueOf } from '../../../names/value';
 import { expect, it } from 'vitest';
-import { findPlace } from '../../../../../src/app/bench/places.dev';
+import { findPlace } from '../../../../../src/app/measure/routes/places.dev';
 import { resolveStar } from '../../../../../src/search/distance/far';
 import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
-import { faceOf } from '../../../../../src/core/math/cube';
+import { faceOf } from '../../../../../src/core/math/geometry/cube';
 import type { Vec3 } from '../../../../../src/core/physics/frames/coordinates';
 import { drawnOf } from '../../../../../src/engine/simulate/worlds/scene';
 import { PRESETS } from '../../../../../src/makers/cosmos/galaxy/presets/galaxies';
@@ -39,4 +39,4 @@ it('tells an agent on the bare page what is under the eye and ahead, and what is
   expect(met.distanceM).toBeCloseTo(30000 - drawn.high, 0);
   expect(['hit', 'free', 'unmade', 'cut short']).toContain((await ask('ray')).state);
   await expect(ask('ray', '3', '4')).rejects.toThrow('not in yet');
-}, 120000);
+});

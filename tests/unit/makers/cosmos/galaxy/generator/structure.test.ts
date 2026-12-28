@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/galaxies';
 import { barFront } from '../../../../../../src/makers/cosmos/galaxy/physics/gas/structure/lanes';
-import shader from '../../../../../../src/makers/cosmos/galaxy/physics/dust/gas/maps.wgsl?raw';
+import shader from '../../../../../../src/makers/cosmos/galaxy/physics/dust/gas/grid/maps.wgsl?raw';
 import { findScenario } from '../../../../../../src/makers/cosmos/galaxy/presets/index';
 import { buildGalaxyStructureContext } from '../../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
 import {

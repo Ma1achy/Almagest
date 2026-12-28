@@ -1,3 +1,4 @@
+import { parsecCm } from '../../../../../core/physics/constants';
 import { stellarBudget } from '../galaxy-model';
 import { SCENE_RD } from '../../../../../core/physics/dynamics/units';
 import { type GalaxyStructureContext } from '../../subsystems/galaxy-field';
@@ -15,7 +16,7 @@ export const PN_CUTOFF = PN_M31.apparent - PN_M31.modulus - PN_M31.dimming;
 export const PNLF_SLOPE = 0.307;
 // source: ESTIMATE, 8 mag span for 2300 in top 2.5 mag
 export const PNLF_SPAN = 8;
-const TEN_PC = 4 * Math.PI * (10 * 3.0856776e18) ** 2;
+const TEN_PC = 4 * Math.PI * (10 * parsecCm) ** 2;
 // source: 5007 magnitude definition m = −2.5 log F − 13.74.
 export const o3Lum = (M: number) => TEN_PC * 10 ** (-(M + 13.74) / 2.5);
 
@@ -29,7 +30,7 @@ export function pnlfMag(u: number) {
 // source: Frew+2016 (erg/s, r pc); ESTIMATE 0.03 pc opaque cutoff
 export function haLum(r: number, scatterDex = 0) {
   const x = Math.max(r, 0.03);
-  return 4 * Math.PI ** 2 * (x * 3.0856776e18) ** 2 * 10 ** (-3.63 * Math.log10(x) - 5.34 + scatterDex);
+  return 4 * Math.PI ** 2 * (x * parsecCm) ** 2 * 10 ** (-3.63 * Math.log10(x) - 5.34 + scatterDex);
 }
 const HA_SCATTER = 3.63 * Math.log10(1.28) / 2;
 

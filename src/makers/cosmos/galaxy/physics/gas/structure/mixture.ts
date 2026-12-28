@@ -1,4 +1,4 @@
-import { fft } from '../../fourier';
+import { fft } from '../../../../../../core/math/fft';
 import { params as p } from '../../data/params';
 import type { GalaxyPotential } from '../../potential';
 import { MYR_PER_KPC_PER_KMS } from '../../../../../../core/physics/dynamics/units';

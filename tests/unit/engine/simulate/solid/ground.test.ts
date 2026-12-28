@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nodeAt, direction } from '../../../../../src/core/math/cube';
+import { nodeAt, direction } from '../../../../../src/core/math/geometry/cube';
 import { fromKeys, Hands } from '../../../../../tools/measure/solid/controls';
 import { Ground, type Matter, type Relief } from '../../../../../src/engine/simulate/solid/ground';
 import { gap, gapLine, out, upright, type Shape } from '../../../../../src/engine/simulate/solid/geometry/shapes';
@@ -174,7 +174,7 @@ describe('walking', () => {
       }
     );
     expect(poles).toBeGreaterThan(10); expect(far).toBeGreaterThan(230); expect(back).toBeLessThan(3); expect(jolt).toBeLessThan(0.002); expect(tilt).toBeLessThan(1e-6);
-  }, 120000);
+  });
   it('weighs as the world says: paces and jumps on five worlds, and one that a jump leaves', () => {
     const flatland = (R = 6.371e6) => place(() => 0, 0, 0, { R }),
       high = (g: number) => {
@@ -202,7 +202,7 @@ describe('walking', () => {
     const a = alt(w, v);
     go(w, v, 300);
     expect(alt(w, v)).toBeGreaterThan(a + 900);
-  }, 60000);
+  });
   it('lands from any height and goes on', () => {
     const w = world({ relief: place(() => 0, 0, 0) }, 9.81, { air: 1.2 }), v = stand(w, mid, undefined, 2000);
     let fast = 0;

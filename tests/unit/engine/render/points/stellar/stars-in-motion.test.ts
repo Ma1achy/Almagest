@@ -50,7 +50,7 @@ it.each([[1, 3], [1, 10], [5, 10], [1, 60], [5, 60]])('keeps the stars near the 
     ` stars near the eye; ${lists} lists of at most ${most}, at most ${longest.toFixed(0)} ms`
   );
   expect(least).toBeGreaterThan(.99);
-}, 200000);
+});
 
 it('hands the light over in flight and drops no star at once, with lists a second late', () => {
   const due: { at: number; run: () => void }[] = []; let now = 0;
@@ -71,7 +71,7 @@ it('hands the light over in flight and drops no star at once, with lists a secon
   }
   console.log(`in flight the stars near the eye keep at least ${least.toFixed(2)} of their light; the most they lose from one picture to the next is ${down.toFixed(2)}`);
   expect(down).toBeLessThan(.6);
-}, 200000);
+});
 
 it('makes the other stars for the very picture that asks, whatever was drawn before', () => {
   const camera = (deg: number): CameraState => {
@@ -90,4 +90,4 @@ it('makes the other stars for the very picture that asks, whatever was drawn bef
     const alone = stars(made(), i * step); expect(now.size).toBe(alone.size); expect([...alone].every(s => now.has(s))).toBe(true); expect(n).toBe(field(new StellarField(), i * step));
     if (i === 6) console.log(`turned by ${i * step} degrees: ${now.size} stars of the octree, ${n} of the field from outside`);
   }
-}, 200000);
+});

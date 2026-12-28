@@ -5,7 +5,7 @@ import { faded } from '../../engine/render/debug-picture/cells';
 import type { FlatScene } from '../../engine/render/debug-picture/scene';
 import { systemMarkPx } from '../../engine/render/level/system';
 
-// source: engine/render/drawing/dots.ts, seven rows of capitals and two for tails. flight-label.ts writes two pixels per dot.
+// source: engine/render/glyphs/dots.ts, seven rows of capitals and two for tails. flight-label.ts writes two pixels per dot.
 const DOT_PX = 2, HEIGHT_PX = 9 * DOT_PX;
 
 interface Box { left: number; top: number; right: number; bottom: number }

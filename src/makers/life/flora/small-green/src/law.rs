@@ -1,7 +1,7 @@
 //! source: Johnson-Mehl-Avrami-Kolmogorov (JMAK) colony growth
 //! source: ESTIMATE, species environmental preferences
-use crate::g::{par, V};
-use rules::m::{exp, ln, mix, smooth};
+use crate::geometry::{par, V};
+use rules::almagest_math::{exp, ln, mix, smooth};
 use std::collections::HashMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

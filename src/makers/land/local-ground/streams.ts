@@ -1,4 +1,4 @@
-// source: core.ts (aboutPlace, streamOf; verified by tests/unit/makers/land/terrain-processes/rivers.test.ts)
+// source: core.ts (aboutPlace, streamOf; verified by tests/unit/makers/land/terrain/rivers.test.ts)
 export const STREAMS: Readonly<Record<string, { sun: readonly number[]; index: number; takes: readonly number[]; deep: readonly number[] }>> = {
   'river gravel': { sun: [-0.1082, 0.7352, 0.6691], index: 1.333, takes: [0.3022, 0.07867, 0.1002], deep: [0.001295, 0.01117, 0.01229] },
   'river torrent': { sun: [-0.1778, 0.7216, 0.6691], index: 1.333, takes: [0.3022, 0.07867, 0.1002], deep: [0.001295, 0.01117, 0.01229] },

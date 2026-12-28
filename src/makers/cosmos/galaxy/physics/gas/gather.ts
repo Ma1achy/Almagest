@@ -1,3 +1,4 @@
+import { boltzmannJK, parsecM, solarMassKg } from '../../../../../core/physics/constants';
 import type { Parsecs, SolarMasses, SolarMassesPerPc2 } from '../../laws/types';
 /**
  * How a star-forming cloud gathers its gas. No mass is added: the scene's own gas, mean x dust field, is drawn together
@@ -25,7 +26,7 @@ import { MSUN_PC3_PER_H } from '../nebular/front';
 
 type V3 = readonly [number, number, number];
 // source: P/k in K cm⁻³ converted to solar masses pc⁻³ (km/s)² and divided by G in pc (km/s)² per solar mass.
-const P_OVER_G = 1.380649e-23 * 1e6 * (3.0856776e16 ** 3) / 1.98847e30 / 1e6 / (G * 1000);
+const P_OVER_G = boltzmannJK * 1e6 * (parsecM ** 3) / solarMassKg / 1e6 / (G * 1000);
 export const boundColumn = (pressure: number) => Math.sqrt(20 / (3 * Math.PI) * pressure * P_OVER_G);
 // source: arXiv 2403.19746 (M31); Miville-Deschenes+2017 Table 2 (MW)
 const COLUMN_LN = 0.28 * Math.LN10;

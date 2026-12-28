@@ -12,7 +12,7 @@ import { buildGalaxyStructureContext } from '../../../../../../../../src/makers/
 import { evalCorrugationZ } from '../../../../../../../../src/makers/cosmos/galaxy/subsystems/disc/warp';
 import { shearShape } from '../../../../../../../../src/makers/cosmos/galaxy/subsystems/dust/gas';
 import type { ProceduralGalaxyParams } from '../../../../../../../../src/makers/cosmos/galaxy/types';
-import { powerStats, std } from './sampling/stats';
+import { powerStats, std } from './stats';
 
 const half = (h: number) => {
   const s = h & 0x8000 ? -1 : 1, e = (h >> 10) & 0x1f, f = h & 0x3ff;

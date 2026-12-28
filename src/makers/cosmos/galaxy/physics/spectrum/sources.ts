@@ -1,4 +1,5 @@
-import { C, EV, H, KB, MP, MSUN, assertInDomain, evOfNu, integrateLog, planck } from '../../../../../core/physics/light/spectrum-domain';
+import { parsecCm } from '../../../../../core/physics/constants';
+import { C, EV, H, KB, MP, MSUN, assertInDomain, evOfNu, integrateLog, planck } from '../../../../../core/physics/light/spectrum/domain';
 import { freeFreeEmissivity } from '../../../../../core/physics/light/gas/freefree';
 
 /**
@@ -9,7 +10,7 @@ import { freeFreeEmissivity } from '../../../../../core/physics/light/gas/freefr
  */
 export const HALO_GAS = { T: 2.22e6, em: 1.9e-3, brightness: 1.5e-12 } as const;
 export const haloSoftEmissivity = () =>
-  4 * Math.PI * HALO_GAS.brightness * (180 / Math.PI) ** 2 / (HALO_GAS.em * 3.0856775814913673e18);
+  4 * Math.PI * HALO_GAS.brightness * (180 / Math.PI) ** 2 / (HALO_GAS.em * parsecCm);
 
 // source: Free-free continuum on H and He, lineDeficit compares with AtomDB in the 0.5–2 keV band.
 export const hotGasContinuum = (nu: number, T: number) =>

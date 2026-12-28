@@ -1,3 +1,4 @@
+import { nfwIntegral } from '../../../../core/physics/dynamics/nfw';
 import { broken } from '../../../../core/result';
 import { params } from './data/params';
 import { G, H0 } from '../../../../core/physics/dynamics/units';
@@ -56,9 +57,6 @@ export function flattening(seed?: number, physical = false): number {
   return Math.min(1, Math.max(0.75, 0.85 + 0.05 * normal(seed, 3)));
 }
 
-function nfwIntegral(x: number): number {
-  return x < 1e-4 ? x * x * (0.5 - x * (2 / 3 - 0.75 * x)) : Math.log1p(x) - x / (1 + x);
-}
 
 export class Hernquist {
   readonly mass: number;

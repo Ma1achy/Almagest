@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
 import { readScene } from '../../../../../src/makers/built/made/core';
 import { madeItems } from '../../../../../src/makers/built/made/things';
-import { madeScene } from '../../../../../src/kinds/built/constructed-models/presets';
+import { madeScene } from '../../../../../src/kinds/built/models/presets';
 import { madeStage } from '../../../../../src/session/worlds/made-stage';
-import { landIn } from '../../../../../src/makers/built/made/towns/land';
-import { Store } from '../../../../../src/makers/built/made/relief/store';
+import { landIn } from '../../../../../src/makers/built/towns/land/index';
+import { Store } from '../../../../../src/makers/land/terrain/relief/store';
 import { workerFaults } from '../../../../../src/core/workers/spawn';
 
 it('identifies a missing picture, view and land', () => {

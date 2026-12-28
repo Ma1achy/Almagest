@@ -1,4 +1,4 @@
-import { CELLS, direction, nodeAt } from '../../core/math/cube';
+import { CELLS, direction, nodeAt } from '../../core/math/geometry/cube';
 import type { Vec3 } from '../../core/physics/frames/coordinates';
 import type { ChangeMark } from '../../engine/render/frame/choice';
 import type { BodyScene, Sphere } from '../../engine/simulate/worlds/scene';

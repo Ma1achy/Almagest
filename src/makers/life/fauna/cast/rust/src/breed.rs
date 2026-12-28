@@ -17,7 +17,7 @@ pub fn bred(ask: &str) -> Response {
         let k = unpicked(&w, seed);
         let s = Grown::new(&k, &w, 1.0 / fine as f64).sheets(
             &motion::wind::Wind::new(w.wind * 0.7, 0.3, 0.25, 10.0, w.seed),
-            motion::m::O,
+            motion::math::O,
             3.0 + h.or("t", 0.0) as f64,
         );
         return Ok(sheets(&s, 0.0, 0, None));
@@ -63,7 +63,7 @@ pub fn bred(ask: &str) -> Response {
     let t = if go.is_some() { 0.0 } else { sheet::still(&b.a) } + h.or("t", 0.0) as f64;
     let last = film.as_ref().map_or(0.0, |f| f[0] as f64);
     let way = b.a.rig.way(
-        vec![creature_generator::rig::Act { t: 0.0, speed: go.unwrap_or(b.a.rig.stroll()), yaw: 0.0, over: 1.0 }],
+        vec![creature_generator::rig::Act { t: 0.0, speed: go.unwrap_or(b.a.rig.stroll()), yaw: 0.0, over: 1.0, bow: 0.0 }],
         h.or("x", 0.0) as f64,
         h.or("y", 0.0) as f64,
         if go.is_some() { h.or("secs", 8.0) as f64 } else { t + last + 1.0 },
@@ -160,7 +160,7 @@ fn grouped(
 }
 pub fn spot(ask: &str) -> Response {
     use creature_generator::{dress, kin::*, place::*, rig::Act, sheet::dressed, world::World, Animal};
-    use motion::m::hash;
+    use motion::math::hash;
     inputs::options(ask)?;
     let h = &parse(&format!("ask x {ask}"), &|_| String::new())[0];
     let num = |k: &str, d: f64| h.num(k).map_or(d, |x| x as f64);
@@ -234,7 +234,7 @@ pub fn spot(ask: &str) -> Response {
                 q
             };
             let way = aa.rig.way(
-                vec![Act { t: 0.0, speed: if still { 0.0 } else { speed }, yaw, over: 1.0 }],
+                vec![Act { t: 0.0, speed: if still { 0.0 } else { speed }, yaw, over: 1.0, bow: 0.0 }],
                 x - mid * yaw.cos(),
                 y - mid * yaw.sin(),
                 secs + 1.0,

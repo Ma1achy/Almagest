@@ -1,15 +1,23 @@
 import { basename, dirname, join } from 'node:path';
 import { crateOf } from './crates.mjs';
 
+export const designNames = [
+  'src/makers/built/made/records/craft/launch/two-step-dart.json',
+  'src/makers/built/made/records/craft/orbital/first-moonlet.json',
+  'src/makers/built/made/records/craft/orbital/first-round.json',
+  'src/makers/built/made/records/instruments/orbit/flat-swarmer.json',
+  'src/makers/life/fauna/cast/records/dinosaurs/casts/old-rock.cast',
+];
 const literalNames = new Set([
-  ...['first-light-pass.gpu.ts', 'first-light.wgsl'].map(name => join('src/kinds/cosmos/early-universe/background', name)),
-  join('src/makers/shared/emission-reflection/adapters/sky', 'first-light.ts'),
+  ...designNames,
+  ...['first-light-pass.gpu.ts', 'first-light.wgsl'].map(name => join('src/kinds/cosmos/primordial/background', name)),
+  join('src/makers/shared/light/adapters/sky', 'first-light.ts'),
 ]);
 const fixedNames = new Set([
   'src/kinds/shared/template/template.wgsl', 'src/engine/render/matter/base.wgsl',
-  'src/kinds/cosmos/aurora/aurora.wasm', 'src/kinds/cosmos/early-universe/early.wasm', 'src/kinds/land/weather/weather.wasm',
+  'src/kinds/cosmos/aurora/aurora.wasm', 'src/kinds/cosmos/primordial/early.wasm', 'src/kinds/land/weather/weather.wasm',
   'src/makers/life/fauna/small/small.wasm', 'src/makers/land/local-ground/ground.wasm', 'src/makers/built/made/made.wasm',
-  ...['crags', 'faults', 'geology'].map(name => `src/makers/land/terrain-processes/${name}/${name}.wasm`),
+  ...['crags', 'faults', 'geology'].map(name => `src/makers/land/terrain/${name}/${name}.wasm`),
 ]);
 
 const wholeNames = new Set(['star-life', 'sea-life']);
@@ -54,7 +62,7 @@ export function layoutFaults(files, moves, read) {
     if (!crateOf(projected, path)) names.add(path);
   }
   for (const dir of mirrors) {
-    if (!folders.has(dir.replace(/^tests\/unit/, 'src')))
+    if (!/^tests\/unit\/helpers(\/|$)/.test(dir) && !folders.has(dir.replace(/^tests\/unit/, 'src')))
       faults.push('Mirror the source folder in tests/unit: ' + dir);
   }
   for (const path of names) {
@@ -64,7 +72,8 @@ export function layoutFaults(files, moves, read) {
     if (!fixedNames.has(path) && parts.some((part, i) => i && !wholeNames.has(part) && part.split('-').includes(parts[i - 1])))
       faults.push('Drop the repeated folder name: ' + path);
   }
-  for (const [dir, all] of Map.groupBy(paths, dirname)) {
+  const written = paths.filter(path => !/\.(gen|twin)\.\w+$|\.d\.mts$/.test(path));
+  for (const [dir, all] of Map.groupBy(written, dirname)) {
     if (!caseFolders.has(dir) && crateOf(projected, all[0])) continue;
     if (all.length > 12) faults.push('Split by subject to keep at most twelve files in ' + dir);
     if (caseFolders.has(dir)) continue;

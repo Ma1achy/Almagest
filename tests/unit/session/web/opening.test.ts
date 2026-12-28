@@ -55,7 +55,7 @@ it('projects neighbours of the opening galaxy on the very first frame, before mo
   console.log('Opening tile, visible web marks at the same inclination, old and live', old, live);
   expect(live.visible).toBeGreaterThan(old.visible);
   expect(live.picked).toBeGreaterThan(0);
-}, 90000);
+});
 
 it('keys individual rows and leaves marks representing a group without a galaxy address', async () => {
   const { near } = valueOf(await openAddress(destination));
@@ -79,4 +79,4 @@ it('keys individual rows and leaves marks representing a group without a galaxy 
   }
   expect(groups).toBeGreaterThan(0);
   expect(singles).toBeGreaterThan(0);
-}, 90000);
+});

@@ -1,10 +1,11 @@
+import { smoothstep01 } from '../../../../core/math/smooth';
 // source: cloud/ringed-giants giants.py, saturnmap.py, globe.py
 import { interp } from '../../../../core/math/table';
 import { drift, run, unit, type Flow, type Vector3 } from './flow';
 import type { Kind } from './kinds';
 import { fbm, FOUND, Weather } from './trace';
 
-const smooth = (x: number, a: number, b: number) => { x = Math.min(Math.max((x - a) / (b - a), 0), 1); return x * x * (3 - 2 * x); }, clip = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b), sq = (x: number) => x * x, DEG = 180 / Math.PI;
+const smooth = (x: number, a: number, b: number) => smoothstep01(a, b, x), clip = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b), sq = (x: number) => x * x, DEG = 180 / Math.PI;
 export type Paint = [cloud: number, dye: number, km: number, open: number];
 export function painter(W: Weather): ((P: Vector3, found: ArrayLike<number>, at: number, n: Float64Array) => Paint) & { r: Float64Array } {
   const K = W.K, spots = W.spots(), V = W.F.vortices, r = new Float64Array(V.length), g = new Float64Array(V.length), lats = K.bands.map(b => b[0]), rough = K.bands.map(b => b[3]);

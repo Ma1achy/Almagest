@@ -1,5 +1,5 @@
 // source: cloud/other-peoples f08aa4ddc orbit.py draw
-import type { Globe, Spot } from '../planetary-habitats/globe.ts';
+import type { Globe, Spot } from '../habitats/globe.ts';
 import { Scene, type Vector3 } from '../living-ground/kit.ts';
 import { settle } from '../town-plans/grow.ts';
 import { other } from '../town-plans/population.ts';

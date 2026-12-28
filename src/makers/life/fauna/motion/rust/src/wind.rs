@@ -1,4 +1,4 @@
-use crate::m::*;
+use crate::math::*;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Wave {

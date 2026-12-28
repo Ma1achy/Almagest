@@ -3,7 +3,7 @@
 //! lobes at every size, and dry out from the edge when they stop. A cloud is therefore a list of puffs that depends only on its seed and age.
 // source: Bouthors & Neyret 2004, Schneider 2023; shapes ESTIMATE; km
 use crate::{
-    m::*,
+    math::*,
     noise::*,
     weather::{dot, frame, V},
 };

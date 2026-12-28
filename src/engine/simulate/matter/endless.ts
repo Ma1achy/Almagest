@@ -2,7 +2,7 @@ import { broken } from '../../../core/result';
 import { GROWS } from './age';
 import { FAMILIES, family } from './families/index';
 import { materialRandom, materialHash } from './laws';
-import { SUBSTANCES, substance } from '../../../makers/shared/stuffs/substances';
+import { SUBSTANCES, substance } from '../../../core/physics/matter/substances/index';
 import { NONE, NO_ANSWERS, materialRow, type MaterialRow, type PlaceFacts } from '../../../core/physics/matter/types';
 
 const isWater = (row: number) => /snow|ice/.test(SUBSTANCES[row]?.id ?? '');

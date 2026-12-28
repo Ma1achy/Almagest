@@ -12,4 +12,4 @@ it('begins in a galaxy of its own in every universe', async () => {
     expect(Math.hypot(...scene.cell.map((x, i) => x - webCentreMpc[i]!)), 'seed ' + seed).toBeLessThan(webRadiusMpc);
     await new Promise(done => setImmediate(done));
   }
-}, 600000);
+});

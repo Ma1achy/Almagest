@@ -1,5 +1,5 @@
-import { alienGround, alienReach } from '../../life/alien/site-catalogue/ground';
-import { ALIENS, alienHere, type AlienId } from '../../life/alien/site-catalogue';
+import { alienGround, alienReach } from '../../life/alien/sites/ground';
+import { ALIENS, alienHere, type AlienId } from '../../life/alien/sites';
 import { FUNGI_IDS, FUNGI_REACH, type FungiId, fungiGround, fungiHere, fungiView } from '../../life/flora/fungi';
 import { ofTown, townHere } from '../../life/flora/forest/town';
 import { SMALL_FLOOR, SMALL_IDS, SMALL_REACH, type SmallId, isSmall } from '../../life/fauna/small/pictures';

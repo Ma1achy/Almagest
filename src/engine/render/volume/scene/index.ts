@@ -4,7 +4,7 @@ import type { Frame } from '../../../../core/physics/frames/coordinates';
 import type { GalaxyStructureContext } from '../../../../makers/cosmos/galaxy/subsystems/galaxy-field';
 import type { CarriedField } from '../../../../makers/cosmos/galaxy/scene/carried';
 import type { CarriedBricks } from '../carried.gpu';
-import type { VtIsm } from '../../../../makers/cosmos/galaxy/physics/dust/gas/sampling/eddy';
+import type { VtIsm } from '../../../../makers/cosmos/galaxy/physics/dust/gas/eddy';
 import type { GasMaps } from '../light/gas-maps.gpu';
 import type { HiiScene } from './hii';
 import type { VtPlace } from '../../../../makers/cosmos/galaxy/scene/placement';
@@ -35,7 +35,7 @@ export interface VtSceneInput {
   key: string;
   galaxies: VtGalaxy[];
   gasMapPx?: number;
-  catalogue?: { splats: Float32Array; count: number; gasLayers?: import('../gas-inputs').GasLayerInputs[] };
+  catalogue?: { splats: Float32Array; count: number; gasLayers?: import('../gas/inputs').GasLayerInputs[] };
   kpcPerUnit: number;
   vol: Float32Array;
   ism: VtIsm;

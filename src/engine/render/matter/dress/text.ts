@@ -1,13 +1,18 @@
-import { substance } from '../../../../makers/shared/stuffs/substances';
+import latticeWgsl from '../../../../core/random/lattice.wgsl?raw';
+import frontWgsl from '../../../../core/physics/light/front.wgsl?raw';
+import { substance } from '../../../../core/physics/matter/substances/index';
 import wgsl from './pass.wgsl?raw';
 import builtWgsl from './built.wgsl?raw';
+import srgbWgsl from '../../shaders/srgb.wgsl?raw';
 import stuffWgsl from './stuff.wgsl?raw';
 import seaWgsl from './sea.wgsl?raw';
 import isleWgsl from './isle.wgsl?raw';
 import seabedWgsl from './seabed.wgsl?raw';
 import smallWgsl from './small.wgsl?raw';
 
-export const oldWgsl = `const OLD_COLOURS = vec4u(${[1, 2, 3].map(k => `${substance(`maker colour ${k}`)}u`).join(', ')}, ${substance('maker dark')}u);
+export const oldWgsl = `${srgbWgsl}
+const OLD_COLOURS = vec4u(${[1, 2, 3].map(k => `${substance(`maker colour ${k}`)}u`).join(', ')}, ${substance('maker dark')}u);
+${latticeWgsl}
 ${wgsl}
 fn old_f(o: u32) -> f32 { return bitcast<f32>(pool[o]); }
 fn old_v(o: u32) -> vec3f { return vec3f(old_f(o), old_f(o + 1u), old_f(o + 2u)); }
@@ -22,5 +27,5 @@ ${stuffWgsl}
 ${seaWgsl}
 ${isleWgsl}
 ${seabedWgsl}
-${smallWgsl}
+${frontWgsl}\n${smallWgsl}
 ${builtWgsl}`;

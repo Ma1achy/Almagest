@@ -1,4 +1,4 @@
-import { hash4, noise, sat, smooth } from '../../terrain-processes/noise';
+import { hash4, noise, sat, smooth } from '../../terrain/noise';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { freezingWarmthK, type LiquidRecord } from '../liquids';
 

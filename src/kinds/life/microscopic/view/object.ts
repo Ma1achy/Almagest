@@ -1,6 +1,6 @@
 import { broken } from '../../../../core/result';
-import type { ThingId } from '../../../../makers/built/made/small/ladder';
-import type { SmallThing } from '../../../../makers/built/made/small/thing';
+import type { ThingId } from '../../../../makers/shared/small/ladder';
+import type { SmallThing } from '../../../../makers/shared/small/thing';
 import { sandAt } from '../sand';
 
 type V3 = readonly [number, number, number];

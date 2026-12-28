@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lineIn } from '../../../../../src/core/physics/light/lamp-line';
+import { lineIn } from '../../../../../src/core/physics/light/emission/lamp-line';
 
 describe('a lamp of one wavelength', () => {
   const eye = { channels: [[[.61, .5], [.65, .5]], [[.55, 1]], [[.44, .3], [.465, .4], [.49, .3]]] as [number, number][][], z: 0 }, near = { channels: [[[.75, .2], [.85, .6], [.95, .2]], [[.85, 1]], [[1.6, 1]]] as [number, number][][], z: 0, widths: [null, .1, null] };

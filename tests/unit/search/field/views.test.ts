@@ -5,7 +5,7 @@ import { totalMass } from '../../../../src/universe/elements';
 import { beforeAll, expect, it } from 'vitest';
 import { sheet } from '../../../../src/makers/land/planet-sites/land/ground/relief';
 import { scales } from '../../../../src/search/field';
-import { CELLS, direction, texelM } from '../../../../src/core/math/cube';
+import { CELLS, direction, texelM } from '../../../../src/core/math/geometry/cube';
 import { causeLevel } from '../../../../src/makers/land/planet-sites/living/ground/causes';
 import { leftByDust } from '../../../../src/makers/cosmos/galaxy/physics/nebular/leaks';
 import { mpcOf } from '../../../../src/universe/catalogue/index';
@@ -48,7 +48,7 @@ it('returns the same shared nodes across detail, borders and independent worker 
     expect(left.values[j * 5 + 4]).toBe(right.values[j * 5]);
     for (let i = 0; i < 5; i++) expect(left.values[j * 5 + i]).toBe(fine.values[2 * j * 9 + 2 * i]);
   }
-}, 120000);
+});
 
 function fixture() {
   const host = woodland();
@@ -92,7 +92,7 @@ function fixture() {
   return { host, point, face, u, v, level, step, read, pages };
 }
 let sample: ReturnType<typeof fixture>;
-beforeAll(() => { sample = fixture(); }, 180000);
+beforeAll(() => { sample = fixture(); });
 
 it.each(scales)('samples the %s fields into finite colour and position buffers', async scale => {
   const { read } = sample;
@@ -102,7 +102,7 @@ it.each(scales)('samples the %s fields into finite colour and position buffers',
     read(field.id);
     if (field.id === 'universe.pull0' || field.id === 'universe.shape') expect(web.made).toBe(before);
   }
-}, 180000);
+});
 
 it('checks the budgets, clock and terrain against their makers and exports the sample', () => {
   const { host, point, face, u, v, level, step, read, pages } = sample;
@@ -164,4 +164,4 @@ it('checks the budgets, clock and terrain against their makers and exports the s
     for (const field of fields) read(field.id);
     writeFieldSheet(pages, host);
   }
-}, 180000);
+});

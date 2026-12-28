@@ -16,7 +16,7 @@ it('the mountain in the pages stands behind the face, never before it, and is ab
     expect(Math.max(...baseAt('valley', Array.from({ length: 80 }, (_, i) => [foot[0]! + way[0]! / l * i * 12, foot[1]! + way[1]! / l * i * 12]).flat()))).toBeGreaterThan(0.75 * top);
   }
   expect(w.long).toBeGreaterThan(5000); expect(higher / n).toBeLessThan(0.05);
-}, 60000);
+});
 it('stones lie on the ground, sunk a little, the same whichever box asks', () => {
   const read = (b: [number, number, number, number], l: number) => { const w = piecesIn('valley', l, b), f = new Float32Array(w.buffer); return Array.from({ length: w.length / PIECE }, (_, i) => [...f.subarray(i * PIECE, i * PIECE + 4)] as [number, number, number, number]); };
   for (const l of [3, 5]) { const r = 200 * 0.5 ** l * 4, whole = read([-r, 20, r, 20 + 2 * r], l), halves = [...read([-r, 20, 0, 20 + 2 * r], l), ...read([0, 20, r, 20 + 2 * r], l)], key = (q: number[]) => q.join(); expect(whole.length).toBeGreaterThan(20); expect(halves.map(key).sort()).toEqual(whole.map(key).sort());
@@ -35,4 +35,4 @@ it('tufts of grass stand on the ground, the same whichever box asks, and the thi
   all.forEach((t, i) => { expect(Math.abs(t.z - near[8 * i]!)).toBeLessThan(0.08); expect(t.high).toBeGreaterThan(0.05); expect(t.high).toBeLessThan(0.3); });
   const had = new Set(all.map(key)), thin = tuftsIn('valley', [-12, 6, 12, 30], 4);
   expect(thin.length).toBeGreaterThan(all.length / 8); expect(thin.every(t => had.has(key(t)))).toBe(true);
-}, 60000);
+});

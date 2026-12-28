@@ -1,11 +1,12 @@
-import { CELLS, faceOf, texelM } from '../../../../../core/math/cube';
-import { clamp } from '../../../../../makers/land/terrain-processes/noise';
+import { BoundedMap } from '../../../../../core/memory/cache';
+import { CELLS, faceOf, texelM } from '../../../../../core/math/geometry/cube';
+import { clamp } from '../../../../../makers/land/terrain/noise';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import { livingSheet, type Living } from '../../../../../makers/land/planet-sites/living/ground/relief';
 
 const SIDE = 32, MOST = 3000;
 export class LandUnder {
-  private readonly tiles = new Map<string, Float32Array>();
+  private readonly tiles = new BoundedMap<string, Float32Array>(MOST);
   made = 0;
   get radiusKm() { return this.w.radiusM / 1e3; }
   constructor(private readonly w: Living) {}
@@ -17,7 +18,7 @@ export class LandUnder {
   private tile(face: number, level: number, i: number, j: number): Float32Array {
     const key = `${face}/${level}/${i}/${j}`, had = this.tiles.get(key); if (had) return had;
     const n = SIDE + 1, h = Float32Array.from(livingSheet(this.w, face, level, i * SIDE, j * SIDE, n, n).h); this.made += n * n;
-    this.tiles.set(key, h); if (this.tiles.size > MOST) this.tiles.delete(this.tiles.keys().next().value!);
+    this.tiles.set(key, h);
     return h;
   }
 }

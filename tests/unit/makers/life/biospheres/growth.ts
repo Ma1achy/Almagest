@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { taken } from '../../../../../src/makers/life/alien/vegetation/claim';
 import { closure } from '../../../../../src/makers/life/flora/sites/causes/cause';
 import { causeFor, companyOf, growthOf } from '../../../../../src/makers/life/flora/sites/grown';
-import { faceOf } from '../../../../../src/core/math/cube';
+import { faceOf } from '../../../../../src/core/math/geometry/cube';
 import { livingPlanet } from '../../../../../src/makers/land/planet-sites/living/of-body';
 import { globeOf } from '../../../../../src/makers/land/planet-sites/living/ground/relief';
 import { withLife } from '../../../../../src/universe/common';

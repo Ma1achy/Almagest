@@ -65,4 +65,4 @@ it('delivers paths and letters through the page worker, then moves the discs wit
   session.leave();
   await settle();
   expect(scene.letters.count + scene.lines.count).toBe(0);
-}, 120000);
+});

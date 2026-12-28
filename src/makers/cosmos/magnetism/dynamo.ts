@@ -1,11 +1,12 @@
+import type { SubsurfaceDipole } from '../../../core/physics/dynamics/harmonics';
 import { bellDraw, childOf, draw } from '../../../core/random/chain';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { phase, rate, type Moment } from '../../../universe/time/clock';
 import { DAY } from '../../../universe/systems/record';
 import type { InsideProfile } from '../interiors/records';
 import { crustalFieldModel, planetaryReversalAt, unmagnetizedFieldModel } from './crust';
-import { evaluateGaussHarmonicsT, rotateZ } from './harmonics';
-import type { FieldContext, FieldModel, SubsurfaceDipole } from './records';
+import { evaluateGaussHarmonicsT, rotateZ } from '../../../core/physics/dynamics/harmonics';
+import type { FieldContext, FieldModel } from './records';
 import { coreFieldT, giantFieldT, poleCoefficients } from './scaling';
 import { compactStarFieldModel, magneticStarModel, radiativeStarFieldModel } from './star/model';
 

@@ -1,13 +1,13 @@
 import { succeeded, type Result } from '../../../core/result';
-import { interpolateAt as along, mean3 } from '../../../core/physics/light/bands';
+import { interpolateAt as along, mean3 } from '../../../core/physics/light/emission/bands';
 import type { Item, PieceGroup, Place } from '../../shared/records/things';
-import type { Fume } from '../../../core/physics/matter/fume';
-import type { Lamp } from '../../../core/physics/light/lamp';
+import type { Fume } from '../../shared/records/air/fume';
+import type { Lamp } from '../../../core/physics/light/emission/lamp';
 import type { Vector3 } from '../../../core/physics/matter/types';
-import type { Bands } from '../../../core/physics/light/bands';
+import type { Bands } from '../../../core/physics/light/emission/bands';
 import { sunIn } from './sunlight';
 import { firesIn, lampsIn } from './fire';
-import { packNormal } from '../../../core/math/normal';
+import { packNormal } from '../../../core/math/geometry/normal';
 import { readScene, type SceneFault, TRIANGLE, type Murk, openScene, placesOf, runsOf, stuffOf, turnsOf, type Turning, type Line, type Placed, type Run, type Stuff } from './core';
 
 export const STUFFS = 24, EACH = 12000;
@@ -133,7 +133,7 @@ export function madeItems(line: Line, place: Place, first = 0, only: (shape: num
   return succeeded(out);
 }
 
-// source: skin.rs, wavelengths in um and pattern dyes ordered as src/kinds/built/constructed-models/skin.wgsl
+// source: skin.rs, wavelengths in um and pattern dyes ordered as src/kinds/built/models/skin.wgsl
 const KNOTS = [0.35, 0.47, 0.55, 0.64, 0.85, 1.65, 2.2, 10.6];
 export const DYES: readonly (readonly number[])[] = [
   [0.3, 0.55, 0.72, 0.85, 0.95, 1, 1, 1], [0.35, 0.60, 0.76, 0.88, 0.96, 1, 1, 1],

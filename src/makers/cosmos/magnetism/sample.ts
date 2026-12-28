@@ -1,18 +1,13 @@
+import { dot as dot3, add as add3 } from '../../../core/math/vec';
 import { failed, succeeded, type Result } from '../../../core/result';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
-import { evaluateGaussHarmonicsT, evaluatePointDipoleT, rotateZ } from './harmonics';
+import { evaluateGaussHarmonicsT, evaluatePointDipoleT, rotateZ } from '../../../core/physics/dynamics/harmonics';
 import { starField, type StarField } from './star/law';
 import type { FieldFault, FieldLevel, FieldModel, FieldSample } from './records';
 
 const NO_POLES: StarField['poles'] = [];
 
-function add3(a: Vector3, b: Vector3): Vector3 {
-  return [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-}
 
-function dot3(a: Vector3, b: Vector3): number {
-  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-}
 
 // source: Parker 1958 ApJ 128, 664 divergence-free interplanetary spiral continuation beyond R_ss: B_r = B_ss*(R_ss/r)^2, B_phi = -B_r * Omega * (r - R_ss) * sin(theta) / v_w
 function evaluateWindSpiralOutsideSourceSurfaceT(model: FieldModel, pointM: Vector3, level: FieldLevel): Vector3 {

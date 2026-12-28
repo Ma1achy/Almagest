@@ -1,24 +1,25 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
+import { loadWasm } from '../../helpers/wasm';
 
 test('each crust row gives a complete position and moment for one dipole', () => {
   const folder = 'src/kinds/cosmos/aurora/rust/src/';
-  const rows = readFileSync(folder + 'crust.txt', 'utf8').trimEnd().split('\n');
+  const rows = readFileSync(folder + '../../crust.txt', 'utf8').trimEnd().split('\n');
   for (const row of rows) {
     const values = row.trim().split(/\s+/).map(Number);
     expect(values).toHaveLength(6);
     expect(values.every(Number.isFinite)).toBe(true);
   }
-  expect(readFileSync(folder + 'globe.rs', 'utf8')).toContain('include_str!("crust.txt").lines()');
+  expect(readFileSync(folder + 'globe.rs', 'utf8')).toContain('include_str!("../../crust.txt").lines()');
 });
 
 function maker(path) {
-  return new WebAssembly.Instance(new WebAssembly.Module(readFileSync(path))).exports;
+  return loadWasm(path);
 }
 
 test('geology rejects unknown designs, incomplete records and queries without a crust or surface', () => {
-  const c = maker('src/makers/land/terrain-processes/geology/geology.wasm');
+  const c = maker('src/makers/land/terrain/geology/geology.wasm');
   expect(c.open(6, 32)).toBe(-1);
   expect(c.open(0, 0)).toBe(-4);
   expect(c.crust_part(0)).toBe(-2);
@@ -122,7 +123,7 @@ test('cast still supplies the two soil meshes through the same compiled body cat
 });
 
 test('the young disc refuses unprepared grids, short records and missing heat', () => {
-  const c = maker('src/kinds/cosmos/planet-forming-disc/planet-disc.wasm');
+  const c = maker('src/kinds/cosmos/birth-disc/planet-disc.wasm');
   expect(c.scene_row(0, 1, 1, 1, 1, 1)).toBe(-2);
   expect(c.scene_map(0)).toBe(-2);
   expect(c.field_at()).toBe(-2);
@@ -145,14 +146,14 @@ test('the young disc refuses unprepared grids, short records and missing heat', 
 });
 
 test('a disc can have radial flow and just one height sample', async () => {
-  const { readFlow, sceneNumbers } = await import('../../../../src/kinds/cosmos/planet-forming-disc/core');
+  const { readFlow, sceneNumbers } = await import('../../../../src/kinds/cosmos/birth-disc/core');
   const { birthOf } = await import('../../../../src/makers/cosmos/discs/planet-forming-disc');
   const birth = birthOf('giants');
-  const bytes = readFileSync(`src/kinds/cosmos/planet-forming-disc/flow/${birth.flow}.flow`);
+  const bytes = readFileSync(`src/kinds/cosmos/birth-disc/flow/${birth.flow}.flow`);
   const flow = readFlow(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
   expect([flow.nt, flow.nq]).toEqual([1, 1]);
   const numbers = sceneNumbers(birth, { shape: [8, 8, 4], octaves: 2, by: [2, 2, 2] }, flow);
-  const c = maker('src/kinds/cosmos/planet-forming-disc/planet-disc.wasm');
+  const c = maker('src/kinds/cosmos/birth-disc/planet-disc.wasm');
   const scene = record => {
     const p = c.room(record.length);
     new Float64Array(c.memory.buffer, p, record.length).set(record);

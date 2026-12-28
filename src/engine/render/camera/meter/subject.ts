@@ -1,4 +1,5 @@
-import { each } from '../../../../core/math/components';
+import { smoothstep01 as smooth } from '../../../../core/math/smooth';
+import { each } from '../../../../core/math/geometry/components';
 import { cameraEye, cameraFocalPx, cameraRotationMatrix, type CameraState } from '../flight/state';
 
 type V3 = readonly [number, number, number];
@@ -12,7 +13,6 @@ export interface Thing {
 export type Subject = [xPx: number, yPx: number, radiusPx: number, weight: number];
 
 export const SUBJECT_SHARE = 0.5;
-const smooth = (a: number, b: number, x: number) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
 
 export function discArea(x: number, y: number, r: number, width: number, height: number): number {
   const rows = 64, from = Math.max(y - r, 0), to = Math.min(y + r, height);

@@ -1,6 +1,6 @@
 import { draw } from '../../../../../core/random/chain';
 import { broken } from '../../../../../core/result';
-import { stuffById } from '../../../../shared/stuffs/face';
+import { stuffById } from '../../../../../core/physics/matter/substances/face';
 import { DEFAULT_LIMITS_BY_ROLE, type BaseBodyDesign, type BasePartSpec } from './design';
 import type { BuilderKind } from '../types';
 

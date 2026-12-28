@@ -1,7 +1,10 @@
+import latticeWgsl from '../../../../core/random/lattice.wgsl?raw';
 import { broken } from '../../../../core/result';
-// source: kinds/land/weather/rust/src/clouds.rs; km
-import field from './field.wgsl?raw';
+// source: kinds/land/weather/rust/src/clouds/mod.rs; km
+import fieldSource from './field.wgsl?raw';
+const field = latticeWgsl + fieldSource;
 import march from './integrate.wgsl?raw';
+import phaseWgsl from '../../../../engine/render/shaders/phase.wgsl?raw';
 import picture from './picture.wgsl?raw';
 import points from './points.wgsl?raw';
 import layers from './layers.wgsl?raw';
@@ -12,7 +15,7 @@ import sweep from './sweep.wgsl?raw';
 export type Vector3 = readonly [number, number, number];
 export const skyLayout = { SKY_BYTES: 416, SHEETS: 2, WORDS: 8 } as const;
 export const { SKY_BYTES, SHEETS, WORDS } = skyLayout;
-export const fieldCode = () => field, marchCode = () => `${field}\n${march}`, pointsCode = () => `${field}\n${points}`, layersCode = () => `${field}\n${layers}\n${layerPoints}`, raysCode = () => `${field}\n${march}\n${rays}`, pictureCode = () => `${field}\n${march}\n${picture}`, sweepCode = () => sweep;
+export const fieldCode = () => field, marchCode = () => `${phaseWgsl}\n${field}\n${march}`, pointsCode = () => `${field}\n${points}`, layersCode = () => `${field}\n${layers}\n${layerPoints}`, raysCode = () => `${phaseWgsl}\n${field}\n${march}\n${rays}`, pictureCode = () => `${phaseWgsl}\n${field}\n${march}\n${picture}`, sweepCode = () => sweep;
 const dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a: Vector3, b: Vector3): Vector3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 export const frameAt = (d: Vector3): [Vector3, Vector3] => { const r = Math.max(Math.hypot(d[0], d[1]), 1e-9), e: Vector3 = [-d[1] / r, d[0] / r, 0]; return [e, cross(d, e)]; };
 export interface SheetAt { c: Vector3; half: number; size: number }

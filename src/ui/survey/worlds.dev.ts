@@ -1,3 +1,4 @@
+import { astronomicalUnitM, solarLuminosityW } from '../../core/physics/constants';
 import { quantile } from '../../app/measure/frame/stats.dev';
 import { sunOver } from '../../engine/simulate/worlds/grown';
 import { surfaceOf } from '../../session/star-systems/scene';
@@ -32,7 +33,7 @@ export interface ImpossibleWorld {
 
 // source: Triple point of water 611.657 Pa; Clausius-Clapeyron boiling law in living/record.ts
 const WATER_TRIPLE_PA = 611.657;
-const SUN_W = 3.828e26;
+const SUN_W = solarLuminosityW;
 const boilingK = (pressurePa: number) => 372 + 28 * Math.log10(Math.max(pressurePa, 1) / 101325);
 
 function rangeOf(values: number[]): RangeStats {
@@ -57,7 +58,7 @@ function checkAirRetention(s: StarSystem, b: Body): string | null {
   const columnKg = 4 * Math.PI * b.radius * b.radius * b.air / Math.max(g, 1e-12);
   if (columnKg > b.mass) return `air column ${columnKg.toExponential(2)} kg exceeds body mass ${b.mass.toExponential(2)} kg`;
   const over = sunOver(s, b);
-  const fluxEarth = over.flux / (SUN_W / (4 * Math.PI * 149597870700 ** 2));
+  const fluxEarth = over.flux / (SUN_W / (4 * Math.PI * astronomicalUnitM ** 2));
   const mEarth = b.mass / EARTH_KG, rEarth = b.radius / EARTH_M;
   const hostId = b.kind === 'moon' && b.about ? s.bodies.find(x => x.id === b.about)?.about : b.about;
   const suns = hostId ? massOf(s, hostId) / SUN_KG : 1;

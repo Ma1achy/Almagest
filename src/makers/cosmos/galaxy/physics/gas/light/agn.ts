@@ -1,3 +1,4 @@
+import { lightSpeedCmS } from '../../../../../../core/physics/constants';
 import nlr from '../../data/gas/agn-nlr.json';
 import { caseBPerPhoton, lineFilterWeight } from '../../../../../../core/physics/light/gas/recombination';
 
@@ -58,7 +59,7 @@ export function nlrBandTable(bandIds: readonly [string, string, string], redshif
       let s = 0;
       for (const l of NLR_LINES) {
         const um = nlrRestUm(l);
-        s += nlr.ratioToHb[l][i]![j]![k]! * um * 1e-4 / 2.99792458e10 * lineFilterWeight(b, um, redshiftZ);
+        s += nlr.ratioToHb[l][i]![j]![k]! * um * 1e-4 / lightSpeedCmS * lineFilterWeight(b, um, redshiftZ);
       }
       out[o + c] = s;
     });

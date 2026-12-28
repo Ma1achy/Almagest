@@ -1,17 +1,17 @@
 import { broken } from '../../../../core/result';
-// source: cloud/planet-land-2 (src/makers/land/terrain-processes)
-import { CHANNELS, Patch } from '../../terrain-processes/planet-surfaces/relief/height.ts';
-import { Colour } from '../../terrain-processes/planet-surfaces/colour.ts';
-import { SPECTRA, sample, type Material } from '../../terrain-processes/planet-surfaces/materials.ts';
-import { waterColour } from '../../terrain-processes/planet-surfaces/sea.ts';
+// source: cloud/planet-land-2 (src/makers/land/terrain)
+import { CHANNELS, Patch } from '../../surfaces/relief/height.ts';
+import { Colour } from '../../surfaces/colour.ts';
+import { SPECTRA, sample, type Material } from '../../surfaces/materials.ts';
+import { waterColour } from '../../surfaces/sea.ts';
 import { PAINT_UM } from '../land/paint';
-import { FIELDS as BROAD, WORLDS, macro, prepare, type Kind } from '../../terrain-processes/planet-surfaces/worlds.ts';
-import { CHANNELS as FIRST_CHANNELS, Patch as FirstPatch } from '../../terrain-processes/cloud-ground/height.ts';
-import { FirstColour } from '../../terrain-processes/cloud-ground/colour.ts';
-import { WORLDS as FIRST, macro as firstMacro, prepare as firstPrepare } from '../../terrain-processes/cloud-ground/worlds.ts';
-import { GEOLOGY, type GeoWorld } from '../../terrain-processes/geology';
-import { LAVA_WORLDS, type WorldKind } from '../../terrain-processes/planet-lava/globe.ts';
-import { CELLS, direction, nodeAt, texelM } from '../../../../core/math/cube';
+import { FIELDS as BROAD, WORLDS, macro, prepare, type Kind } from '../../surfaces/worlds.ts';
+import { CHANNELS as FIRST_CHANNELS, Patch as FirstPatch } from '../../terrain/cloud-ground/height.ts';
+import { FirstColour } from '../../terrain/cloud-ground/colour.ts';
+import { WORLDS as FIRST, macro as firstMacro, prepare as firstPrepare } from '../../terrain/cloud-ground/worlds.ts';
+import { GEOLOGY, type GeoWorld } from '../../terrain/geology';
+import { LAVA_WORLDS, type WorldKind } from '../../terrain/planet-lava/globe.ts';
+import { CELLS, direction, nodeAt, texelM } from '../../../../core/math/geometry/cube';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import type { Sheet } from '../land/ground/relief';
 import type { Substance } from '../land/spectra';
@@ -95,7 +95,7 @@ export function madeWorld(kind: MadeKind, radiusM: number, seed = oldWorld(kind)
   return w;
 }
 
-// source: makers/land/terrain-processes/planet-surfaces/relief/height.ts (C)
+// source: makers/land/surfaces/relief/height.ts (C)
 export interface MadeSheet extends Sheet { c: Float64Array; map: Float32Array }
 const BLOCK = 9, COARSE = 8;
 const cubic = (t: number) => [((-0.5 * t + 1) * t - 0.5) * t, (1.5 * t - 2.5) * t * t + 1, ((-1.5 * t + 2) * t + 0.5) * t, (0.5 * t - 0.5) * t * t];

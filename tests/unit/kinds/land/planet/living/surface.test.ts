@@ -4,8 +4,8 @@ import { atmosphere } from '../../../../../../src/universe/systems/air/atmospher
 import { expect, it } from 'vitest';
 import { columnAt } from '../../../../../../src/makers/land/planet-sites/living/column';
 import { livingPlanet } from '../../../../../../src/makers/land/planet-sites/living/of-body';
-import { crustOf, nutrients } from '../../../../../../src/makers/land/terrain-processes/history/crust';
-import { parentRock } from '../../../../../../src/makers/land/terrain-processes/history/minerals';
+import { crustOf, nutrients } from '../../../../../../src/makers/land/terrain/history/crust';
+import { parentRock } from '../../../../../../src/makers/land/terrain/history/minerals';
 import { atomicMassU, elements, inventory, totalMass } from '../../../../../../src/universe/elements';
 import { makeSystem } from '../../../../../../src/universe/systems/make';
 import { seawater } from '../../../../../../src/universe/systems/air/seawater';

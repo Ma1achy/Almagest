@@ -1,3 +1,4 @@
+import type { SubsurfaceDipole } from '../../../core/physics/dynamics/harmonics';
 import type { StarField } from './star/law';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import type { Moment } from '../../../universe/time/clock';
@@ -19,12 +20,6 @@ export type MagneticRegime =
   | 'stellar-cycle'
   | 'fossil-compact'
   | 'pulsar-magnetar';
-
-export interface SubsurfaceDipole {
-  readonly positionM: Vector3;
-  readonly momentTm3: Vector3;
-  readonly label: string;
-}
 
 export interface ReversalState {
   readonly polaritySign: -1 | 1;

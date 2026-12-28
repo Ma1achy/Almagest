@@ -25,5 +25,5 @@ describe('idle-time prewarm of the merger timeline', () => {
     while (!sim.prewarmMerger({ ...params, mTime: 1 }, 0.05)) slices++;
     expect(slices).toBeGreaterThan(20);
     expect(digest(sim.evaluateDynamicalMerger(late))).toEqual(reference);
-  }, 120000);
+  });
 });

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { findScenario } from '../../../../../engine/render/views/measured';
+import { findScenario } from '../../../../../helpers/presets';
 import { MILKY_WAY } from '../../../../../../../src/makers/cosmos/galaxy/catalogue/milky-way';
-import { gasMaps } from '../../physics/dust/gas/maps';
+import { gasMaps } from '../../physics/dust/gas/grid/maps';
 import { mapColumn, dustSmooth, dustPhases, cloudDensity } from '../../../../../../../src/makers/cosmos/galaxy/physics/dust/density';
 import { buildGalaxyStructureContext } from '../../../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
 
@@ -36,4 +36,4 @@ it('stand for the local layer: same mean column out to the seam, broken up in th
   const inside = columns.slice(0, 5).reduce((a, b) => a + b) / 5, outside = columns.slice(8).reduce((a, b) => a + b) / 3;
   expect(inside / outside).toBeGreaterThan(.7);
   expect(inside / outside).toBeLessThan(1.5);
-}, 60000);
+});

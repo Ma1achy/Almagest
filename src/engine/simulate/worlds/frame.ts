@@ -1,10 +1,10 @@
 import { type BodyScene, type Sphere, systemFrames } from './scene';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
-import type { Heater } from '../../../core/physics/light/heater';
-import { unit, dot, cross } from '../../../makers/land/terrain-processes/noise';
+import type { Heater } from './light/heater';
+import { unit, dot, cross } from '../../../makers/land/terrain/noise';
 import { type Moment, steps } from '../../../universe/time/clock';
 import { convertVector } from '../../../core/physics/frames/coordinates';
-import { SIGMA as STEFAN } from '../../../makers/land/terrain-processes/planet-surfaces/materials';
+import { starIrradianceWm2 } from '../../../core/physics/light/stellar';
 
 export interface BodyFrame {
   order: Sphere[];
@@ -37,11 +37,12 @@ export function dayOf(scene: BodyScene, s: Sphere, suns: readonly Sphere[]): Day
     spin = Math.sign(dot(moved, side)) * 2 * Math.PI / s.spin.periodS;
   }
   return { pole, noon, side, spin, suns: suns.map((x, k) => {
-    const l = Math.hypot(...to[k]!), v = unit(to[k]!);
+    const flux = starIrradianceWm2(x.radiusM, x.temperatureK, Math.hypot(...to[k]!));
+    const v = unit(to[k]!);
     return {
       sinLatitude: round(dot(v, pole)),
       longitude: round(Math.atan2(dot(v, side), dot(v, noon))),
-      watts: scene.calm ? Math.exp(Math.round(Math.log(STEFAN * x.temperatureK ** 4 * (x.radiusM / l) ** 2) / scene.calm) * scene.calm)
-        : Math.round(STEFAN * x.temperatureK ** 4 * (x.radiusM / l) ** 2) };
+      watts: scene.calm ? Math.exp(Math.round(Math.log(flux) / scene.calm) * scene.calm)
+        : Math.round(flux) };
   }) };
 }

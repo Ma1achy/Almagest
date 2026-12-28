@@ -1,4 +1,4 @@
-// source: kinds/land/weather/rust/src/clouds.rs; km
+// source: kinds/land/weather/rust/src/clouds/mod.rs; km
 const K = 24u;
 // rows of SHEET: written by tools/build/rows/write.mjs, do not edit
 const PAGES = 2u;
@@ -28,7 +28,7 @@ fn on_body(v: vec3f) -> vec3f { return sky.body[0].xyz * v.x + sky.body[1].xyz *
 fn off_body(v: vec3f) -> vec3f { return vec3f(dot(sky.body[0].xyz, v), dot(sky.body[1].xyz, v), dot(sky.body[2].xyz, v)); }
 fn cdf(x: f32) -> f32 { return 1.0 / (1.0 + exp(-1.5976 * x - 0.07056 * x * x * x)); }
 
-fn hash(x: i32, y: i32, z: i32, s: u32) -> u32 { var h = (bitcast<u32>(x) * 0x8da6b343u) ^ (bitcast<u32>(y) * 0xd8163841u) ^ (bitcast<u32>(z) * 0xcb1ab31fu) ^ (s * 0x9e3779b9u); h ^= h >> 15u; h *= 0x2c1b3c6du; h ^= h >> 12u; h *= 0x297a2d39u; return h ^ (h >> 15u); }
+fn hash(x: i32, y: i32, z: i32, s: u32) -> u32 { return lattice_weather(u32(x), u32(y), u32(z), s); }
 fn g3(h: u32, v: vec3f) -> f32 { return dot(vec3f(f32(h & 1023u), f32((h >> 10u) & 1023u), f32((h >> 20u) & 1023u)) * (2.0 / 1023.0) - 1.0, v); }
 fn corner(i: vec3i, o: vec3i, v: vec3f, s: u32) -> f32 { let c = i + o; return g3(hash(c.x, c.y, c.z, s), v - vec3f(o)); }
 fn noise(p: vec3f, s: u32) -> f32 {

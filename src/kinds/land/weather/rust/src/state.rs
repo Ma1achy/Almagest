@@ -1,6 +1,8 @@
 // source: photoreal/docs/clock.md (class B), textbook laws
+#[path = "../../../../../core/physics/matter/vapour.gen.rs"]
+pub(crate) mod vapour;
 use crate::{
-    m::{cos, exp, ln, mix, pow, sin, smooth},
+    math::{cos, exp, mix, pow, sin, smooth},
     noise::hash,
 };
 
@@ -22,20 +24,7 @@ fn h01(n: i64, a: i32, b: i32, seed: u32) -> f32 {
     (h & 0xffffff) as f32 / 16777216.0
 }
 
-#[derive(Clone, Copy, Debug)]
-pub struct Vapour {
-    pub t0: f32,
-    pub e0: f32,
-    pub l: f32,
-    pub rv: f32,
-    pub rho: f32,
-    pub name: &'static str,
-}
-pub const WATER: Vapour = Vapour { t0: 273.15, e0: 611.0, l: 2.5e6, rv: 461.5, rho: 1000.0, name: "water" };
-pub const METHANE: Vapour =
-    Vapour { t0: 90.7, e0: 11700.0, l: 5.1e5, rv: 518.3, rho: 450.0, name: "methane" };
-pub const AMMONIA: Vapour =
-    Vapour { t0: 195.4, e0: 6060.0, l: 1.37e6, rv: 488.2, rho: 680.0, name: "ammonia" };
+pub use self::vapour::{Vapour, WATER, METHANE, AMMONIA};
 #[derive(Clone, Copy, Debug)]
 pub struct World {
     pub name: &'static str,
@@ -173,13 +162,12 @@ pub const COLD: World = World {
 };
 pub const WORLDS: [World; 7] = [EARTH, THIN, THICK, HOT, MARS, TITAN, COLD];
 impl World {
-    // source: Clausius-Clapeyron (constant L); Pa
-    pub fn sat(&self, t: f32) -> f32 {
-        self.vap.e0 * exp(self.vap.l / self.vap.rv * (1.0 / self.vap.t0 - 1.0 / t.max(20.0)))
+    fn pressure(&self, t: f32, ice: bool) -> f32 {
+        if self.vap.name == WATER.name { return vapour::water_pa(t as f64, ice) as f32; }
+        vapour::constantHeatPa(t as f64, self.vap.e0, self.vap.t0, self.vap.slope, ice) as f32
     }
-    pub fn sat_ice(&self, t: f32) -> f32 {
-        self.vap.e0 * exp(1.133 * self.vap.l / self.vap.rv * (1.0 / self.vap.t0 - 1.0 / t.max(20.0)))
-    }
+    pub fn sat(&self, t: f32) -> f32 { self.pressure(t, false) }
+    pub fn sat_ice(&self, t: f32) -> f32 { self.pressure(t, true) }
     pub fn qs(&self, t: f32, p: f32) -> f32 {
         let e = self.sat(t).min(0.5 * p);
         let r = self.gas / self.vap.rv;
@@ -514,7 +502,7 @@ pub fn air(w: &World, s: &Site, t: Tick) -> Air {
         - 0.75 * lk * (ahead * smooth(700.0, 200.0, low.warm) + smooth(120.0, 30.0, low.cold.abs())).min(1.0);
     let t0 = w.warm - w.fall * sl * sl * sl + swing * summer + mass - s.high * 1e-3 * 0.65 * w.dry()
         + 1.5 * patch(w, s, t, 900.0, 60.0, jet, 1);
-    let sst = (w.warm - w.fall * 0.74 * sl * sl * sl + 2.5 * summer).max(w.vap.t0 - 1.8) + s.current;
+    let sst = (w.warm - w.fall * 0.74 * sl * sl * sl + 2.5 * summer).max(w.vap.t0 as f32 - 1.8) + s.current;
     c.t_dawn = if s.sea { mix(t0, sst, mix(0.12, 0.62, smooth(0.0, 130.0, -s.coast))) } else { t0 };
     let damp0 = (if s.sea { 0.80 } else { mix(0.45, 0.88, s.wet) }
         + 0.10 * low.sector * lk
@@ -764,11 +752,11 @@ pub fn air(w: &World, s: &Site, t: Tick) -> Air {
         rh = mix(rh, c.mid[0], b5);
         let b9 = bump(c.high);
         let ri = w.sat_ice(tt) / w.sat(tt);
-        rh = mix(rh, c.high[0] * if tt < w.vap.t0 - 15.0 { ri * 1.12 } else { 1.0 }, b9);
+        rh = mix(rh, c.high[0] * if tt < w.vap.t0 as f32 - 15.0 { ri * 1.12 } else { 1.0 }, b9);
         let bm = smooth(c.mass[1] - 0.25, c.mass[1] + 0.1, z)
             * smooth(c.mass[2] + 0.4, c.mass[2] - 0.1, z)
             * c.mass[0];
-        rh = mix(rh, if tt < w.vap.t0 - 20.0 { 1.06 * ri } else { 1.02 }, bm);
+        rh = mix(rh, if tt < w.vap.t0 as f32 - 20.0 { 1.06 * ri } else { 1.02 }, bm);
         let fade = smooth(c.mixed, c.mixed + 0.30 * deep, z);
         let q = if z <= c.mixed { lowq } else { mix((q0 * 0.93).min(qsat), rh.max(0.03) * qsat, fade) };
         let q = if z > c.tropo { q.min(0.12 * qsat) } else { q };
@@ -790,8 +778,9 @@ pub fn air(w: &World, s: &Site, t: Tick) -> Air {
     .min(1.5);
     let td = {
         let e = q0 * press / (w.gas / w.vap.rv + q0);
-        let x = 1.0 / w.vap.t0 - w.vap.rv / w.vap.l * ln((e / w.vap.e0).max(1e-20));
-        1.0 / x.max(1e-4)
+        if w.vap.name == WATER.name { vapour::water_k(e as f64) as f32 } else {
+            vapour::constantHeatK(e as f64, w.vap.e0, w.vap.t0, w.vap.slope) as f32
+        }
     };
     c.dew = td;
     if s.ridge > 0.0 {
@@ -868,10 +857,10 @@ pub fn lift(w: &World, a: &Air, from: f32, extra: f32) -> Lift {
         let tv = t * (1.0 + 0.61 * q_ * w.vap.rv / w.gas / 1.608);
         let ev = a.t[k] * (1.0 + 0.61 * a.q[k] * w.vap.rv / w.gas / 1.608);
         let b = w.g * (tv - ev) / ev * dz * 1e3;
-        if t < w.vap.t0 && o.freeze < 0.0 {
+        if t < w.vap.t0 as f32 && o.freeze < 0.0 {
             o.freeze = a.z[k]
         }
-        if t < w.vap.t0 - 38.0 && o.glaze < 0.0 {
+        if t < w.vap.t0 as f32 - 38.0 && o.glaze < 0.0 {
             o.glaze = a.z[k]
         }
         if wet {

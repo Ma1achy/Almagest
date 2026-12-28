@@ -1,5 +1,5 @@
 //! The solve is ours; keeping length by one pass from the root, with the speed given back, follows the idea of Mueller, Kim and Chentanez 2012 (PRIOR).
-use crate::m::*;
+use crate::math::*;
 #[derive(Clone, Debug)]
 pub struct Chain {
     pub l: Vec<f64>,

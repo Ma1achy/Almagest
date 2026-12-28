@@ -10,7 +10,7 @@ import { SIZES, type Size } from './sizes';
 
 interface Core { memory: WebAssembly.Memory; room(n: number): number; at(): number; grow(text: number, numbers: number): number; furred(text: number, numbers: number): number; read(name: number): number; breed(text: number): number; stand(text: number): number; aloft(text: number): number; swims(text: number): number; cousin(text: number, numbers: number): number; seats(of: number, n: number, seed: number, lo: number, hi: number): number }
 export type Seat = Float32Array
-const core = wasmCore<Core>('cast', () => new URL('./core.wasm', import.meta.url), '7bf88487835b');
+const core = wasmCore<Core>('cast', () => new URL('./core.wasm', import.meta.url), 'f223bf05d5b0');
 export const FPS = 24;
 export const CAST = core.version, castCore = core;
 

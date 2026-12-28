@@ -1,68 +1,27 @@
+export { vDot, vCross, vLen };
+export { add as vAdd, sub as vSub, scale as vScale } from '../../../core/math/vec';
+export { smoothstep01 as smoothStep } from '../../../core/math/smooth';
 import { stream } from '../../../core/stream';
 import { steps, window, words, type Moment } from '../../../universe/time/clock';
-import { cos as dcos, exp as dexp, log as dlog, pow as dpow, sin as dsin } from '../../../core/math/det';
+import { acos as dacos, asin as dasin, qmul as qMul, qunit as qUnit, rotate, unitOr, dot as vDot, cross as vCross, len as vLen } from '../../../core/math/vec';
+import { atan2 as datan2, cos as dcos, exp as dexp, log as dlog, pow as dpow, sin as dsin } from '../../../core/math/det';
 
 export { dcos, dexp, dlog, dpow, dsin };
 export const PI = 3.141592653589793;
 export const TAU = 6.283185307179586;
-export const HALF_PI = 1.5707963267948966;
 
 export type Vec3 = readonly [number, number, number];
 export type Quat = readonly [number, number, number, number];
 
-// source: OLD-exact-minds det.rs — half-angle reduction three times then 9-term odd Taylor series (< 5e-15 rad).
-export function datan(x: number): number {
-  const a = Math.abs(x);
-  const over = a > 1;
-  let y = over ? 1 / a : a;
-  for (let i = 0; i < 3; i++) y = y / (1 + Math.sqrt(1 + y * y));
-  const z = y * y;
-  let p = 1 / 17;
-  for (let k = 15; k >= 1; k -= 2) p = ((((k - 1) >> 1) & 1) ? -1 / k : 1 / k) + p * z;
-  const r = over ? HALF_PI - 8 * y * p : 8 * y * p;
-  return x < 0 ? -r : r;
-}
-
-export function datan2(y: number, x: number): number {
-  if (x === 0 && y === 0) return 0;
-  if (Math.abs(x) >= Math.abs(y)) {
-    const r = datan(y / x);
-    return x > 0 ? r : y >= 0 ? r + PI : r - PI;
-  }
-  const r = datan(x / y);
-  return y > 0 ? HALF_PI - r : -HALF_PI - r;
-}
-
-export function dasin(x: number): number {
-  const c = Math.max(-1, Math.min(1, x));
-  return datan2(c, Math.sqrt(Math.max(0, 1 - c * c)));
-}
-
-export function dacos(x: number): number {
-  const c = Math.max(-1, Math.min(1, x));
-  return datan2(Math.sqrt(Math.max(0, 1 - c * c)), c);
-}
-
-export function dtanh(x: number): number {
-  if (Math.abs(x) < 1e-3) {
-    const z = x * x;
-    return x * (1 - z / 3 + (2 * z * z) / 15);
-  }
-  const a = Math.min(350, Math.abs(x));
-  const e = dexp(-2 * a);
-  const r = (1 - e) / (1 + e);
-  return x < 0 ? -r : r;
-}
+export { datan2, dasin };
+export { atan as datan, tanh as dtanh } from '../../../core/math/det';
+export { dacos };
 
 export const clamp = (x: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, x));
 export const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
 export const frac = (x: number): number => x - Math.floor(x);
 export const wrapRad = (a: number): number => a - TAU * Math.floor((a + PI) / TAU);
 
-export function smoothStep(lo: number, hi: number, x: number): number {
-  const t = clamp((x - lo) / Math.max(hi - lo, 1e-12), 0, 1);
-  return t * t * (3 - 2 * t);
-}
 
 export function ease5(x: number): number {
   const t = clamp(x, 0, 1);
@@ -87,47 +46,13 @@ export function hermiteVec3(a: Vec3, va: Vec3, b: Vec3, vb: Vec3, spanS: number,
   ];
 }
 
-export const vAdd = (a: Vec3, b: Vec3, k = 1): [number, number, number] => [a[0] + k * b[0], a[1] + k * b[1], a[2] + k * b[2]];
-export const vSub = (a: Vec3, b: Vec3): [number, number, number] => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-export const vScale = (a: Vec3, k: number): [number, number, number] => [a[0] * k, a[1] * k, a[2] * k];
-export const vDot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-export const vCross = (a: Vec3, b: Vec3): [number, number, number] => [
-  a[1] * b[2] - a[2] * b[1],
-  a[2] * b[0] - a[0] * b[2],
-  a[0] * b[1] - a[1] * b[0],
-];
-export const vLen = (a: Vec3): number => Math.sqrt(vDot(a, a));
 export function vUnit(a: Vec3, fallback: Vec3 = [1, 0, 0]): [number, number, number] {
-  const l = vLen(a);
-  return l > 1e-12 ? [a[0] / l, a[1] / l, a[2] / l] : [fallback[0], fallback[1], fallback[2]];
+  return unitOr(a, fallback, 1e-12);
 }
 
-export function qMul(a: Quat, b: Quat): [number, number, number, number] {
-  return [
-    a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
-    a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
-    a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
-    a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
-  ];
-}
-
-export const qConj = (q: Quat): [number, number, number, number] => [-q[0], -q[1], -q[2], q[3]];
-
-export function qUnit(q: Quat): [number, number, number, number] {
-  const l = Math.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
-  return l > 1e-12 ? [q[0] / l, q[1] / l, q[2] / l, q[3] / l] : [0, 0, 0, 1];
-}
-
-export function qTurn(v: Vec3, q: Quat): [number, number, number] {
-  const tx = 2 * (q[1] * v[2] - q[2] * v[1]);
-  const ty = 2 * (q[2] * v[0] - q[0] * v[2]);
-  const tz = 2 * (q[0] * v[1] - q[1] * v[0]);
-  return [
-    v[0] + q[3] * tx + (q[1] * tz - q[2] * ty),
-    v[1] + q[3] * ty + (q[2] * tx - q[0] * tz),
-    v[2] + q[3] * tz + (q[0] * ty - q[1] * tx),
-  ];
-}
+export { qMul, qUnit };
+export { qinv as qConj, clampedSlerp as qSlerp } from '../../../core/math/vec';
+export const qTurn = (v: Vec3, q: Quat) => rotate(q, v);
 
 export function qAxisAngle(axis: Vec3, angleRad: number): [number, number, number, number] {
   const l = vLen(axis);
@@ -164,24 +89,6 @@ export function qArc(fromDir: Vec3, toDir: Vec3): [number, number, number, numbe
     return qAxisAngle(ortho, PI);
   }
   return qAxisAngle(cr, datan2(s, d));
-}
-
-export function qSlerp(a0: Quat, b0: Quat, t: number): [number, number, number, number] {
-  const u = clamp(t, 0, 1);
-  let bx = b0[0], by = b0[1], bz = b0[2], bw = b0[3];
-  let dot = a0[0] * bx + a0[1] * by + a0[2] * bz + a0[3] * bw;
-  if (dot < 0) {
-    dot = -dot;
-    bx = -bx; by = -by; bz = -bz; bw = -bw;
-  }
-  if (dot > 0.9995) {
-    return qUnit([mix(a0[0], bx, u), mix(a0[1], by, u), mix(a0[2], bz, u), mix(a0[3], bw, u)]);
-  }
-  const theta = dacos(dot);
-  const sinTheta = dsin(theta);
-  const wa = dsin((1 - u) * theta) / sinTheta;
-  const wb = dsin(u * theta) / sinTheta;
-  return [a0[0] * wa + bx * wb, a0[1] * wa + by * wb, a0[2] * wa + bz * wb, a0[3] * wa + bw * wb];
 }
 
 export function chance01(seed: number, channel: string, index: number, highWord = 0): number {

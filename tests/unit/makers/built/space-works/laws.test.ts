@@ -1,10 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 import {
   airDensityAtAltitudeKgM3, ASTRONOMICAL_UNIT_M, auditSpaceBase, availableDrivesFor, checkRigidDysonShellLaw, driveForSpeed, evaluateWorkLifecycleAt, findDriveSpec, findMaterialById, LIGHT_SPEED_MS, listAllSpaceBases, makersAt, momentAfterYears,
   orbitalDecayLifetimeYears, solveOrbitalLift, solveRadiatorBalance, solveRingWorld, solveRocketBudget, solveShadeOrMirror, solveSpinHabitatLaw, solveStarEngine, solveWorldRing, synchronousOrbitRadiusM, type PeopleSmallFace, type RocketTaskAsk, type SpaceWorkRecord,
 } from '../../../../../src/makers/built/space-works';
 import { SUN_KG, type Body } from '../../../../../src/universe/systems/record';
-import { stuffById } from '../../../../../src/makers/shared/stuffs/face';
+import { stuffById } from '../../../../../src/core/physics/matter/substances/face';
 import { peopleOf, sunlikeSystem } from './home';
 
 const { system, home, moon } = sunlikeSystem(), record = peopleOf(system, home), { plan } = record;
@@ -128,4 +128,12 @@ describe('great works', () => {
     expect(Number(/([\d.]+) g/.exec(r.value.standing.note)![1]) * system.bodies[0]!.mass / SUN_KG).toBeCloseTo(1.53, 1);
     expect(r.value.starThrustN! / (3.828e26 * 0.21 / LIGHT_SPEED_MS)).toBeCloseTo(1, 2);
   });
+});
+
+it('leaves an unlit station at the temperature of its surroundings', () => {
+  const station = auditSpaceBase(listAllSpaceBases().find(b => b.id === 'station-now')!, false).result;
+  assert(station.ok);
+  const thermal = { ...station.value.thermal, starFluxWm2: 0, sinkTempK: 80 };
+  const state = evaluateWorkLifecycleAt({ ...station.value, thermal }, station.value.foundedMoment);
+  expect(state.passiveEquilibriumTempK).toBe(80);
 });

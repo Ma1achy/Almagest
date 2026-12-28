@@ -3,8 +3,8 @@ import { dotSheet } from '../../../../src/engine/render/drawn/paint/dots';
 import dots from '../../../../public/drawn/dots.json';
 import { all } from '../../../../src/engine/simulate/nods/rule';
 import { nodRecords } from '../../../../src/engine/simulate/nods/records';
-import debris from '../../../../src/engine/render/study/debris/shells.json';
-import { shellRows } from '../../../../src/engine/render/study/debris/vectors';
+import debris from '../../../../src/engine/render/nebulae/debris/shells.json';
+import { shellRows } from '../../../../src/engine/render/nebulae/debris/vectors';
 
 it('identifies a broken schedule, host or interval in a bundled record', () => {
   const row = all()[0]!;

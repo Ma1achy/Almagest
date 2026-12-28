@@ -61,6 +61,6 @@ tmp-scratch/
 /node_modules
 
 # Rust makers' own build folder
-src/photometric/lens/metric/core/target/
+src/engine/simulate/light/lens/metric/core/target/
 tools/measure/proof/*.tsv
 tools/measure/proof/*.svg

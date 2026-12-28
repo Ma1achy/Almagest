@@ -1,6 +1,6 @@
 import type { StellarView } from '../../scene/stellar/view';
-import { pixelFootprint } from '../../../../../core/math/projection';
-import { smoothstep01 } from '../../../../../core/math/smooth';
+import { pixelFootprint } from '../../../../../core/math/geometry/projection';
+import { risingRamp as smoothstep01 } from '../../../../../core/math/smooth';
 import { binaryLevel, cellReach, vtCellSize, VT_LEVEL_MAX } from '../../../../../universe/web/lattice';
 import { twoRings, type Neighbourhood } from '../../../../../universe/web/octree';
 import { stellarFocus } from '../../scene/stellar/focus';

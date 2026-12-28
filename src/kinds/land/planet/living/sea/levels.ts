@@ -1,10 +1,11 @@
+import latticeWgsl from '../../../../../core/random/lattice.wgsl?raw';
 import froth from '../../shaders/sea/froth.wgsl?raw';
 import common from '../../shaders/sea/common.wgsl?raw';
 import read from '../../shaders/sea/read.wgsl?raw';
 import { resolveWgslModule } from '../../../../../engine/render/gpu/wgsl-modules';
 
 export const FOAM_CELLS = 512, FOAM_PAGES = 4, WINDOW_S = 11;
-export const frothCode = () => resolveWgslModule('froth.wgsl', { 'froth.wgsl': froth, 'common.wgsl': common, 'read.wgsl': read });
+export const frothCode = () => resolveWgslModule('froth.wgsl', { 'froth.wgsl': froth, 'common.wgsl': latticeWgsl + common, 'read.wgsl': read });
 const LOW_M = [30, 150, 700, 3000], HIGH_M = [400, 1600, 6400];
 export const AGES: readonly number[] = (() => { const a: number[] = []; for (let t = 0; t < WINDOW_S; t += t < 3 ? 0.15 : 0.45) a.push(t); return a.reverse(); })();
 export const AT_ONCE = 3;

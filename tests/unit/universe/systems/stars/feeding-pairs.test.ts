@@ -31,11 +31,11 @@ describe('feeding pairs', () => {
     expect(jump(7, 0)).toBeLessThan(1.5 * jump(3, 4));
     // Farther out the pattern lags: trailing.
     let lag = 0; for (let k = 0; k < 8; k++) for (let j = 4; j < nu - 8; j++) { let best = -1e18, by = 0; for (let s = -10; s <= 10; s++) { let c = 0; for (let i = 0; i < np; i++) c += at(k, j, i) * at(k, j + 3, i + s); if (c > best) { best = c; by = s; } } lag += by; } expect(lag).toBeLessThan(0);
-  }, 60000);
+  });
   it('the kept loop unpacks to what was put in', () => { const maps = new Uint8Array(FLOW.frames * FLOW.solved * FLOW.cells * 2).map((_, i) => 112 + (i * 7919 % 57) - 28), out = packFlow(maps), byte = (k: number, j: number, i: number, c: number) => { const at = (j % 2) * 6 + (i % 3) * 2 + c; return out[4 * ((k * 40 + (j >> 1)) * 342 + Math.floor(i / 3)) + Math.floor(at / 3)]! / 256 ** (at % 3) & 255; }; for (const [k, j, i] of [[0, 0, 0], [3, 7, 500], [19, 79, 1023]] as const) for (const c of [0, 1]) { const v = byte(k, j, i, c);   expect(v).toBeGreaterThan(112 - 2.2 * 28); expect(v).toBeLessThan(112 + 2.2 * 28); } });
   it('the giver is lit on the side that faces the disc, but for the disc\'s shadow, and spotted by its share', () => {
     const p = pairOf(feeds('dwarf-nova'), 1), w = warmMap(p.ask, 32, 64), sum = (from: number, to: number) => { let s = 0; for (let j = 0; j < 32; j++) for (let i = from; i < to; i++) s += w[j * 64 + i]!; return s; }; expect(sum(0, 16) + sum(48, 64)).toBeGreaterThan(20 * sum(24, 40));
     expect(w[16 * 64]!).toBeLessThan(.5 * Math.max(...w));
     const k = skinMap(p.ask, 64, 128); let dark = 0, all = 0; for (let j = 0; j < 64; j++) for (let i = 0; i < 128; i++) { const a = Math.cos(((j + .5) / 64 - .5) * Math.PI); all += a; dark += a * (k[j * 128 + i]! / 65536 | 0) / 255; } expect(dark / all).toBeGreaterThan(.05); expect(dark / all).toBeLessThan(.3);
-  }, 60000);
+  });
 });

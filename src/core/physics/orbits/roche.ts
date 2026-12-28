@@ -18,3 +18,12 @@ export function fall(q: number, stop: number): [number, number, number, number][
   }
   return way as [number, number, number, number][];
 }
+
+// source: Hill sphere at periapsis, Murray & Dermott, Solar System Dynamics.
+export const hillFraction = (massRatio: number, eccentricity = 0): number =>
+  (1 - eccentricity) * det.cbrt(massRatio / 3);
+
+// source: Chandrasekhar 1969, fluid Roche limit. Rigid body from differential gravity 2GM R/d³.
+export function rocheLimitM(hostRadiusM: number, densityRatio: number, response: 'fluid' | 'rigid'): number {
+  return hostRadiusM * (response === 'fluid' ? 2.456 * det.cbrt(densityRatio) : det.cbrt(2 * densityRatio));
+}

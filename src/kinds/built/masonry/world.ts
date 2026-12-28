@@ -3,7 +3,7 @@ import { facesOf } from '../../../engine/simulate/solid/geometry/bodies';
 import { worldKind } from '../../../engine/run/things/kind';
 import type { Made } from '../../../makers/shared/records/things';
 import { NONE, materialRow, type MaterialRow, type Vector3 } from '../../../core/physics/matter/types';
-import { substance } from '../../../makers/shared/stuffs/substances';
+import { substance } from '../../../core/physics/matter/substances/index';
 import { BRICK, COURSE, Mason, PART, facePoint, face, type Face, type Hole } from './mason';
 
 type Metres = number;

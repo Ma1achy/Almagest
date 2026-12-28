@@ -1,5 +1,5 @@
 import { eastNorthAt } from '../compass';
-import { clamp, noise, sat, smooth } from '../../terrain-processes/noise';
+import { clamp, noise, sat, smooth } from '../../terrain/noise';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import type { LiquidRecord } from '../liquids';
 import type { InlandWaterHit } from './level';

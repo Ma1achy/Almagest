@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../../../../core/memory/cache';
 import { profileMs } from '../../../../../core/tape/profile';
 import {
   MERGER_DT,
@@ -22,7 +23,7 @@ import { tracerSteps } from './dynamics/integration';
 
 export { MERGER_DEFAULT_MTIME, MERGER_MAX_MTIME, MERGER_SFR_ENHANCEMENT_CAP, GAS_DEPLETION_TIME_MYR };
 
-const SIM_CACHE = new Map<string, CachedMergerSim>();
+const SIM_CACHE = new BoundedMap<string, CachedMergerSim>(MAX_CACHE);
 
 export function isDynamicalMergerEnabled(p: ProceduralGalaxyParams): boolean {
   return Boolean(p.mergerActive);
@@ -136,10 +137,6 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
     remnantR,
     remnantVc,
   };
-  if (SIM_CACHE.size >= MAX_CACHE) {
-    const oldest = SIM_CACHE.keys().next().value;
-    if (oldest !== undefined) SIM_CACHE.delete(oldest);
-  }
   SIM_CACHE.set(cacheKey, sim);
   return sim;
 }

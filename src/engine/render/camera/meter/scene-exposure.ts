@@ -3,8 +3,8 @@ import type { CandelaPerM2, NanomaggiesPerArcsec2 } from '../../../../core/units
 import { DEFAULT_LOOK, LUMA, filmOf, lookFor, lookMatrix, LOOKS, whiteAsked, type Look, type LookId, type White } from '../graph/looks';
 import { OLD_FILMS, type OldFilm } from '../../../run/config/films';
 import type { ObsState } from '../../../../makers/cosmos/galaxy/obs';
-import { observer } from '../../../../core/physics/light/filters/cones';
-import type { Bands } from '../../../../core/physics/light/bands';
+import { luminance } from '../../../../core/physics/light/colour/luminance';
+import type { Bands } from '../../../../core/physics/light/emission/bands';
 import { radiance } from '../../../../core/physics/light/planck';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import type { BodyScene } from '../../../simulate/worlds/scene';
@@ -52,8 +52,8 @@ export function worldMeter(scene: BodyScene | null, look: Look | undefined, band
 }
 export function cardLight(scene: BodyScene): CandelaPerM2 {
   const world = scene.spheres.find(s => s.albedo !== undefined)!; let t = 0;
-  for (const s of scene.spheres) if (s.albedo === undefined && s.temperatureK > 0) for (let nm = 380; nm < 780; nm += 5)
-    t += 683 * 5e-3 * observer(nm)[1] * 1.191043e8 / ((nm / 1e3) ** 5 * Math.expm1(14387.77 / (nm / 1e3 * s.temperatureK)))
+  for (const s of scene.spheres) if (s.albedo === undefined && s.temperatureK > 0)
+    t += luminance(s.temperatureK)
     * (s.radiusM / Math.hypot(...s.position.map((x, i) => x - world.position[i]!))) ** 2;
   return t;
 }

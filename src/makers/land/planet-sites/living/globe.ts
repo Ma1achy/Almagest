@@ -1,9 +1,10 @@
+import { hadleyEdgeRad } from '../../../../core/physics/matter/circulation';
 import { profileMs } from '../../../../core/tape/profile';
 import { tape } from '../../../../core/tape/record';
 import { atOnce } from '../../../cosmos/galaxy/slices';
-import { direction } from '../../../../core/math/cube';
-import { clamp, cross, dot, hash4, mix, noise, sat, scale, add, smooth, unit, slope } from '../../terrain-processes/noise';
-import { warmthAcross, warmthFromAfar, type WarmthFromAfar, buildWorldClimateSteps, gridOf, climateRecordFromPlanet, type FinerMaps, type WorldClimate } from '../../terrain-processes/climate';
+import { direction } from '../../../../core/math/geometry/cube';
+import { clamp, cross, dot, hash4, mix, noise, sat, scale, add, smooth, unit, slope } from '../../terrain/noise';
+import { warmthAcross, warmthFromAfar, type WarmthFromAfar, buildWorldClimateSteps, gridOf, climateRecordFromPlanet, type FinerMaps, type WorldClimate } from '../../climate';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { wet, type Planet } from './record';
 import { crustOf, smoothAt, ventsNear, volcano, type Crust } from './crust';
@@ -55,7 +56,7 @@ export function broad(l: Large, shore: number, p: Planet): number {
 
 export function shape(c: Crust, p: Planet, d: Vector3): { h: number; range: number; rough: number } {
   const h = smoothAt(c.h, c.n, d, readAt), range = sat(smoothAt(c.range, c.n, d, readAt)), land = smooth(-1500, -100, h);
-  // source: makers/land/terrain-processes/geology/rust/src/globe.rs Struct::base, height by 0.8 power of wavelength
+  // source: makers/land/terrain/geology/rust/src/globe/mod.rs Struct::base, height by 0.8 power of wavelength
   let wave = 0; for (const [l, k] of [[150, 0], [71, 1], [34, 2]] as const) wave += (l / 220) ** .8 * noise(d[0] * 6371 / l, d[1] * 6371 / l, d[2] * 6371 / l, p.seed + 640 + k);
   return { h: h + wave * (210 - 148 * land + 300 * range * land), range, rough: sat(.22 + .9 * range + .18 * noise(d[0] * 9, d[1] * 9, d[2] * 9, p.seed + 270)) };
 }
@@ -90,7 +91,7 @@ export const daylight = (p: Planet, d: Vector3): number => p.still ? smooth(-0.0
 export const levelAt = (p: Planet, d: Vector3): number => level(p, p.still ? starUp(d) : d[2]);
 export const levelOver = (p: Planet, u: number): number => level(p, p.still ? 2 * u - 1 : u);
 export const lapse = (p: Planet) => 0.0065 * p.gravity / 9.81 * (p.gases.h2 ? 0.3 : 1);
-export const cellEdge = (p: Planet) => clamp(30 * (86164 / p.day) ** -0.4, 14, 80) * Math.PI / 180;
+export const cellEdge = (p: Planet) => hadleyEdgeRad(2 * Math.PI / p.day);
 
 export const eastOf = (d: Vector3): Vector3 => { const l = Math.hypot(d[0], d[1]); return l > 1e-6 ? [-d[1] / l, d[0] / l, 0] : [0, 1, 0]; };
 

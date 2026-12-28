@@ -1,5 +1,5 @@
 use fauna::{
-    body::{m::V, Who},
+    body::{vector::V, Who},
     clip::*,
     form::{form, middle},
     *,

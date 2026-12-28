@@ -21,7 +21,7 @@ it('stops a browser that nobody asks, and wakes it for the next question', async
     rest.end();
     expect(await until(() => stateOf(browser.pid).startsWith('R'))).toBe(true);
   } finally { rest.end(); browser.kill('SIGKILL'); }
-}, 60_000);
+});
 
 it('leaves no stopped browser behind when its owner is killed', async () => {
   const owner = spawn(process.execPath, ['--input-type=module', '-e', `
@@ -35,7 +35,7 @@ it('leaves no stopped browser behind when its owner is killed', async () => {
   expect(await until(() => stateOf(pid).startsWith('T'))).toBe(true);
   owner.kill('SIGKILL');
   expect(await until(() => ['', 'Z'].includes(stateOf(pid).slice(0, 1)), 12_000)).toBe(true);
-}, 60_000);
+});
 
 it('allows one session at a time, and takes over from a dead one', () => {
   const folder = mkdtempSync(join(tmpdir(), 'rest-'));

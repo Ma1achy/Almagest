@@ -2,7 +2,7 @@ use crate::{
     field::*,
     kinds::*,
     life::{self, Clim},
-    m::*,
+    almagest_math::*,
     pattern::*,
     place::*,
     rock::{Rock, STONES},
@@ -141,10 +141,10 @@ fn has(m: &Mix, n: &str) -> f32 {
 fn oak() -> Clim {
     clim(10.0, 7.0, 750.0, 650.0, 0.77, 0.1, 3.0)
 }
-include!("biome_tests.rs");
-include!("scale_tests.rs");
-include!("rock_tests.rs");
-include!("habitat_tests.rs");
+include!("tests/biome_tests.rs");
+include!("tests/scale_tests.rs");
+include!("tests/rock_tests.rs");
+include!("tests/habitat_tests.rs");
 #[test]
 fn same_seed_same_place() {
     let (a, b) = (small("tufa", 0.25), small("tufa", 0.25));

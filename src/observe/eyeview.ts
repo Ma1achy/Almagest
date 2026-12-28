@@ -1,4 +1,5 @@
 import { ARCSEC2_PER_SR, BANDS, clamp, dex, log10, luminance } from './light';
+import { linearToSrgbScalar } from '../core/physics/light/srgb.twin';
 import { gather, type View } from './expose';
 import type { Gear } from './gear';
 import { eyeLimit } from './eye';
@@ -28,7 +29,7 @@ export function eyePicture(v: View): Picture {
   const mid = vOf(wide[(h >> 1) * w + (w >> 1)]!), limit = eyeLimit(mid), some = gather({ ...v, stars: v.stars.filter(s => s.v < limit), glows: [], horizon: undefined, exposure: { seconds: .1, count: 1 } }), none = gather({ ...v, stars: [], glows: [], horizon: undefined, exposure: { seconds: .1, count: 1 } });
   const faint = dex(-.4 * limit), oneStar = some.spread.peak, area = quiet.sky[0]! / dex(-.4 * vSky(v)) / ((g.sensor.pixelUm * 1e-6 / g.optics.focalM) ** 2 * ARCSEC2_PER_SR);
   for (let i = 0; i < w * h; i++) {
-    const d = quiet.hidden?.[i] ? 0 : Math.max(0, some.rate[i]! - none.rate[i]!) / (area * faint * oneStar), y = clamp(screen[i]! + .05 * d ** .6, 0, 1), s = 255 * (y <= .0031308 ? 12.92 * y : 1.055 * y ** (1 / 2.4) - .055);
+    const d = quiet.hidden?.[i] ? 0 : Math.max(0, some.rate[i]! - none.rate[i]!) / (area * faint * oneStar), y = clamp(screen[i]! + .05 * d ** .6, 0, 1), s = 255 * linearToSrgbScalar(y);
     rgb[3 * i] = Math.round(s * .95); rgb[3 * i + 1] = Math.round(s * .98); rgb[3 * i + 2] = Math.round(s);
   }
   return { width: w, height: h, rgb };

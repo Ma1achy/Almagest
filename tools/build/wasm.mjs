@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const names = new Map([
-  ['alien-seas', 'core'], ['rock-place', 'core'], ['sky-isles', '../sky/isles'],
+  ['alien-seas', 'core'], ['rock-place', 'core'], ['sky-isles', 'isles'],
   ['cast', 'core'], ['fauna', 'core'], ['flesh', 'core'], ['rosse-motion', 'core'],
   ['small-animals', 'small'], ['sea', 'core'],
 ]);
@@ -33,6 +33,10 @@ export function destination(folder, name) {
   } };
 }
 
+export function targetFlags(name) {
+  return ['early', 'cast', 'fauna'].includes(name) ? ['-Ctarget-feature=+simd128'] : [];
+}
+
 function build(folder) {
   const target = 'wasm32-unknown-unknown';
   const cargo = args => execFileSync('cargo', args, { cwd: folder, encoding: 'utf8' });
@@ -42,7 +46,7 @@ function build(folder) {
   if (!lib) throw Error('Give the folder of the cdylib that exports the maker to WebAssembly');
   const out = destination(folder, pkg.name);
   const flags = [`--remap-path-prefix=${homedir()}=/build`, `--remap-path-prefix=${resolve(root)}=/src`];
-  if (pkg.name === 'early') flags.push('-Ctarget-feature=+simd128');
+  flags.push(...targetFlags(pkg.name));
   const { directory } = out;
   execFileSync('cargo', ['build', '--offline', '--locked', '--release', '--lib', '--target', target, '--target-dir', directory], {
     cwd: folder, stdio: 'inherit', env: { ...process.env, CARGO_ENCODED_RUSTFLAGS: flags.join('\x1f') },

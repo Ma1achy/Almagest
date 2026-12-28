@@ -1,3 +1,4 @@
+import { smoothstep01 as smooth } from '../../../../core/math/smooth';
 // source: cloud/stars-look-3 stars-look/threads.py
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { starCanopy, starNetwork, type StarField } from '../noise';
@@ -31,7 +32,6 @@ export function spicules(star: SpiculeStar, cam: CurveEye, d: Draw, reach = .17,
   return { points, data: Float32Array.from(out) };
 }
 
-const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 function field2(d: Draw, sx: number, sz: number, k = 22) {
   const a = Array.from({ length: k }, () => [d.n() / sx, d.n() / sz, d.u() * 2 * Math.PI] as const), w = Math.sqrt(2 / k);
   return (x: number, z: number) => { let s = 0; for (const [p, q, r] of a) s += Math.cos(p * x + q * z + r); return w * s; };

@@ -1,4 +1,4 @@
-use crate::{life::Clim, m::*, noise::*, place::*, rock::Rock};
+use crate::{life::Clim, almagest_math::*, terrain_noise::*, place::*, rock::Rock};
 pub struct Level {
     pub n: usize,
     pub dx: f32,

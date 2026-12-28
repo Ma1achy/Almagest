@@ -1,3 +1,4 @@
+import { smoothstep01 as smooth } from '../../../../core/math/smooth';
 /** The processor's own pen: marks into an ink page. Twin of the drawn stage's raster. */
 import { edgeOf, type Blot } from '../placement/grow';
 import type { Stroke } from '../hand';
@@ -7,7 +8,6 @@ export interface Sheet { cellW: number; cellH: number; count: number; levels: { 
 
 export type Bite = (cover: number, x: number, y: number) => number;
 
-const smooth = (a: number, b: number, x: number) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
 
 export class InkPage {
   readonly ink: Float32Array;

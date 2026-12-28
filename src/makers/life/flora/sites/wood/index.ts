@@ -1,3 +1,4 @@
+import { putBounded } from '../../../../../core/memory/cache';
 import type { Place } from '../../growth/grow';
 import type { Species as TreeSpecies } from '../../growth/grow';
 import { type Stem, life, shade, sharedForm, wood as stems } from '../../places/place';
@@ -82,4 +83,4 @@ export class Stems<L extends { x: number; y: number } = never> {
     return read(x, y);
   }
 }
-function keep<T>(m: Map<string, T>, k: string, v: T): T { m.delete(k); m.set(k, v); if (m.size > KEPT) m.delete(m.keys().next().value!); return v; }
+function keep<T>(m: Map<string, T>, k: string, v: T): T { return putBounded(m, k, v, KEPT); }

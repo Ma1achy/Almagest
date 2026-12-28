@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../../core/memory/cache';
 import { broken } from '../../../core/result';
 import type { Vector3 } from '../../../core/physics/matter/types';
 import { onLand } from '../../built/ways/way';
@@ -48,10 +49,10 @@ export function onWay(c: Clip, path: Path): Clip {
   }
   return { ...c, words, reachM: 0 };
 }
-const kept = new Map<string, { path: Path; clip: Clip }>();
+const kept = new BoundedMap<string, { path: Path; clip: Clip }>(8);
 export function roundFor(a: Living): { path: Path; clip: Clip } {
-  const key = JSON.stringify(a), had = kept.get(key); if (had) return had;
-  const c = clip(a.who, a.gravity, a.day, HZ), path = pathOf(c), made = { path, clip: onWay(c, path) };
-  kept.set(key, made); if (kept.size > 8) kept.delete(kept.keys().next().value!);
-  return made;
+  return kept.getOrMake(JSON.stringify(a), () => {
+    const c = clip(a.who, a.gravity, a.day, HZ), path = pathOf(c);
+    return { path, clip: onWay(c, path) };
+  });
 }

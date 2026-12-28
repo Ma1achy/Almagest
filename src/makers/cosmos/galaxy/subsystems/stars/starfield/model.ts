@@ -1,3 +1,4 @@
+import { putBounded } from '../../../../../../core/memory/cache';
 import { encodeCellKey53 } from '../../../../../../universe/web/lattice';
 import { type TreeCell } from '../../../../../../universe/web/octree';
 import { EditCache } from '../../../scene/edit-cache';
@@ -180,20 +181,10 @@ export class StarfieldModel {
   }
 
   protected insertCache(key53: number, block: Float32Array, sourceAnchors?: Int32Array): void {
-    if (this.cellCache.size >= this.maxCachedCells) {
-      const oldest = this.cellCache.keys().next();
-      if (!oldest.done) {
-        this.cellCache.delete(oldest.value);
-      }
-    }
     const entry = { block, sourceAnchors };
-    this.cellCache.set(key53, entry);
+    putBounded(this.cellCache, key53, entry, this.maxCachedCells);
     if (this.stellarKey && this.ctx?.gas && this.ctx.useDustColumn && block.length) {
-      this.stellarCells.delete(key53);
-      this.stellarCells.set(key53, entry);
-      if (this.stellarCells.size > this.maxCachedCells) {
-        this.stellarCells.delete(this.stellarCells.keys().next().value!);
-      }
+      putBounded(this.stellarCells, key53, entry, this.maxCachedCells);
     }
   }
 

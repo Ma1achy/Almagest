@@ -36,7 +36,7 @@ fn to_view(v: vec3f) -> vec3f { return vec3f(dot(lands.bodies[ground].axes[0].xy
 // #import ./pages.wgsl
 // #import ./hit.wgsl
 
-// source: makers/land/terrain-processes/lava-places/heat.ts
+// source: makers/land/terrain/lava-places/heat.ts
 struct Lie { slope: vec3f, spread: f32, sent: vec3f, high: f32, strewn: vec4f, soils: array<f32, 8>, grain: vec3f, sand: vec3f,
   lamp: vec2f, gloss: vec2f, closed: f32, melt: vec2f }
 // source: makers/land/planet-sites/made/placed.ts (way), makers/life/flora/sites/grown.ts (LIES)
@@ -229,7 +229,7 @@ fn land_light(hit: LandHit, body: u32, d: vec3f) -> vec3f {
     let flat_heat = level_heat(place, i);
     var lost = 0.0;
     for (var k = 0u; k < min(view.sources, 8u); k++) { lost += lands.bodies[ground].soils[i].takes[k / 4u][k % 4u] * max(watts[k].y - watts[k].x, 0.0); }
-    let gives = glow_at(i, flat_heat).a * 5.670374e-8;
+    let gives = glow_at(i, flat_heat).a * 5.670374419184432e-8;
     let lead = 0.886227 * lands.bodies[ground].soils[i].inertia / sqrt(lands.bodies[ground].shade);
     var warm = flat_heat;
     let whole = gives * warm * warm * warm * warm + lead * warm - lost;

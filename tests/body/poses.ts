@@ -5,7 +5,7 @@ import { type FlightFrames } from '../../src/core/physics/frames/flight';
 import { convert, convertVector, settle, type Frame, type FramePosition } from '../../src/core/physics/frames/coordinates';
 import { flightFrames } from '../../src/universe/time/scene-frames';
 import { AU_M, systemFrames, type BodyScene } from '../../src/engine/simulate/worlds/scene';
-import { finestLevel } from '../../src/core/math/cube';
+import { finestLevel } from '../../src/core/math/geometry/cube';
 import { groundHeight, world as landOf } from '../../src/makers/land/planet-sites/land/ground/relief';
 import type { Vector3 } from '../../src/core/physics/light/sunlight';
 

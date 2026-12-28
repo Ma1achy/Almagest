@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../../../core/memory/cache';
 import { DAY, SUN_K } from '../../../../universe/systems/record';
 import { Chance, clamp, smooth } from '../../../../universe/systems/chance';
 import { seconds, steps, window, type Moment } from '../../../../universe/time/clock';
@@ -35,12 +36,8 @@ export function spotsAt(look: StarLook, kelvin: number, t: Moment): { spots: Spo
   return { spots, poles: poles.slice(0, POLES), size: law.size };
 }
 export function kept<T>(most: number) {
-  const all = new Map<string, T>();
-  return (key: string, make: () => T): T => {
-    let v = all.get(key);
-    if (v === undefined) { v = make(); if (all.size >= most) all.delete(all.keys().next().value!); all.set(key, v); }
-    return v;
-  };
+  const all = new BoundedMap<string, T>(most);
+  return (key: string, make: () => T): T => all.getOrMake(key, make);
 }
 const spotsKept = kept<ReturnType<typeof spotsAt>>(8);
 export function spotsSeen(look: StarLook, kelvin: number, t: Moment): ReturnType<typeof spotsAt> {

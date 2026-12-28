@@ -1,7 +1,7 @@
 import { placedAnimal } from '../../../engine/simulate/life/fauna/placement';
 import { animalsOf } from '../../../makers/life/alien/species/animals';
-import { drop } from '../../../makers/life/alien/planetary-habitats/land.ts';
-import { placedScene } from '../../../makers/life/alien/site-catalogue/placement';
+import { drop } from '../../../makers/life/alien/habitats/land.ts';
+import { placedScene } from '../../../makers/life/alien/sites/placement';
 import { bodyWarmth } from '../../../makers/life/alien/species/warm';
 import { madeCell } from '../../../engine/run/things/made-land';
 import { placedCasts } from '../../../engine/simulate/life/fauna/cast-placed';

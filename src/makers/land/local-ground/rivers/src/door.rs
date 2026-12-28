@@ -1,4 +1,4 @@
-use crate::{lay::*, m::*, place::Stone, scenes2::*, stretch::*};
+use crate::{lay::*, vector::*, place::Stone, scenes2::*, stretch::*};
 pub const PLACES: [&str; 22] = [
     "gravel-bank",
     "torrent-bank",
@@ -222,9 +222,9 @@ mod tests {
     }
 }
 
-#[path = "banks.rs"]
+#[path = "water/banks.rs"]
 mod banks;
-#[path = "spray.rs"]
+#[path = "waves/spray.rs"]
 mod spray;
-#[path = "surface.rs"]
+#[path = "surface/surface.rs"]
 mod surface;

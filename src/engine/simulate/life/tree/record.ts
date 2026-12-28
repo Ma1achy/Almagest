@@ -1,10 +1,10 @@
 import type { Item } from '../../../../makers/shared/records/things';
 import { NONE, materialRow, type MaterialRow, type Vector3 } from '../../../../core/physics/matter/types';
-import { TURNED } from '../../../../makers/shared/stuffs/leaves';
-import { season } from '../../../../core/physics/light/pigment';
-import { leafMix, paintMix, type Mixed } from '../../../../makers/shared/stuffs/wild';
+import { TURNED } from '../../../../core/physics/matter/substances/leaves';
+import { season } from '../../../../core/physics/light/colour/pigment';
+import { leafMix, paintMix, type Mixed } from '../../../../core/physics/matter/substances/wild';
 import { isWild } from '../../../../makers/life/flora/trees/wild';
-import { LEAF_M, hasSubstance, substance } from '../../../../makers/shared/stuffs/substances';
+import { LEAF_M, hasSubstance, substance } from '../../../../core/physics/matter/substances/index';
 import { TREES, tipPaint } from '../../../../makers/life/flora/trees/all';
 import type { FormKey } from './form';
 import { partsOf, wholeOf, type Part } from './parts';

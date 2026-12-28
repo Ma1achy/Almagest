@@ -1,4 +1,4 @@
-import { CELLS, faceOf, texelM } from '../../../src/core/math/cube';
+import { CELLS, faceOf, texelM } from '../../../src/core/math/geometry/cube';
 import { groundHeight, sheet, world, type Land } from '../../../src/makers/land/planet-sites/land/ground/relief';
 import type { LivingSheet } from '../../../src/makers/land/planet-sites/living/ground/relief';
 import type { Vector3 } from '../../../src/core/physics/light/sunlight';

@@ -1,4 +1,4 @@
-use super::{m::*, noise::*};
+use super::{vector::*, noise::*};
 #[derive(Clone, Copy, Debug)]
 pub struct Unit {
     pub z: f32,

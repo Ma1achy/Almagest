@@ -1,6 +1,7 @@
+import { boltzmannJK } from '../../../../core/physics/constants';
 import type { HeatBudget } from '../records';
 
-export const BOLTZMANN = 1.380649e-23;
+export const BOLTZMANN = boltzmannJK;
 
 export function coolingHeatBudget(lumW: number, meanRadiusM: number, coreOutflowW = lumW): HeatBudget {
   return {

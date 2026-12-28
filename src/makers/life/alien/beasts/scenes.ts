@@ -15,7 +15,7 @@ import { flock } from '../../fauna/beasts/mind';
 import { carry } from '../../fauna/beasts/carry';
 import { type Beast, grown, place } from '../../fauna/beasts/cast';
 import { show } from '../species/animals';
-import type { Opt, View } from '../site-catalogue/inhabitants.ts';
+import type { Opt, View } from '../sites/inhabitants.ts';
 export const num = (o: Opt, k: string, d: number) => o[k] === undefined ? d : +o[k]!, live = (n: string, o: Partial<World> = {}): World => world(n, { imaginedLife: true, ...o });
 export type Kind = Genome & { form: Form; mass: number };
 export function find(w: World, want: (f: Form) => boolean, size: number, nth = 0, from = 1): Kind { const h = homeOf(w); for (let s = from, k = 0; s < 4000; s++) { const g = formed(h, w.seed * 100 + s, size); if (want(g.form) && k++ === nth) return g; } broken('no such body'); }

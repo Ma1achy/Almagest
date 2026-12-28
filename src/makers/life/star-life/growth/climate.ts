@@ -1,4 +1,4 @@
-import { balance, zonalT, type Climate, type ClimateIn } from '../../../land/terrain-processes/planet-surfaces/climate';
+import { balance, zonalT, type Climate, type ClimateIn } from '../../../land/surfaces/climate';
 import type { StarLifeFace } from '../face';
 import type { Vec3 } from './surface-noise';
 

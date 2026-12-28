@@ -14,7 +14,7 @@ const ask = async <T = { summary: string }>(words: string) =>
 
 interface Told { summary: string; holds: boolean; hit: { level: string; address: string; pixel: number[] }; law: { at: string }[]; jobs: unknown[] }
 
-beforeAll(async () => { page = await visit(); }, 120_000);
+beforeAll(async () => { page = await visit(); });
 afterAll(() => { vi.unstubAllGlobals(); });
 
 describe('tools for agents on the bare page', () => {
@@ -25,24 +25,24 @@ describe('tools for agents on the bare page', () => {
     page.session.markDirty();
     await page.turn();
     expect((await ask<Told>('why-late')).summary).not.toMatch(/^Nothing/);
-  }, 60_000);
+  });
   it('waits until the state holds', async () => {
     await page.settle();
     expect((await ask<Told>('until late=0 --within 60')).holds).toBe(true);
-  }, 120_000);
+  });
   it('says that nothing is late in a finished picture', async () => {
     expect((await ask('why-late')).summary).toBe('Nothing is late in this picture and no job is under way');
-  }, 60_000);
+  });
   it('names what is at a pixel and finds it there again', async () => {
     const first = await ask<Told>('what');
     const [x, y] = first.hit.pixel;
     expect((await ask<Told>(`what ${x} ${y}`)).hit.address).toBe(first.hit.address);
-  }, 60_000);
+  });
   it('gives the line of code that drew it', async () => {
     const [law] = (await ask<Told>('what')).law;
     const [file, line] = law!.at.split(':');
     expect(readFileSync(file!, 'utf8').split('\n')[Number(line) - 1]).toContain('flat(');
-  }, 60_000);
+  });
   it('tells the thing that a mark, a line or a triangle belongs to', async () => {
     const { camera } = page.session, frames = page.session.flightFrames(), out = new FlatScene(), space = out.space(frames.scene);
     out.owners = new Map();

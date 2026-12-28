@@ -1,14 +1,15 @@
+import { BoundedMap } from '../../../core/memory/cache';
 import type { Metres, UnitInterval } from '../../../core/units';
-import { CELLS, faceOf } from '../../../core/math/cube';
+import { CELLS, faceOf } from '../../../core/math/geometry/cube';
 import { groundHeight, sheetPlaces, world, type Land, type Sheet, type World } from '../../../makers/land/planet-sites/land/ground/relief';
 import { finerClimate } from '../../../makers/land/planet-sites/living/globe';
-import { sampleClimateMonths, type ClimateMonthEntry } from '../../../makers/land/terrain-processes/climate';
+import { sampleClimateMonths, type ClimateMonthEntry } from '../../../makers/land/climate';
 import { DEEP_M, type LivingSheet } from '../../../makers/land/planet-sites/living/ground/relief';
 import { wet } from '../../../makers/land/planet-sites/living/record';
 import type { AnyKind, Cell } from '../things/kind';
 import type { Fields } from './index';
 import { materialRow, type Vector3 } from '../../../core/physics/matter/types';
-import { substance } from '../../../makers/shared/stuffs/substances';
+import { substance } from '../../../core/physics/matter/substances/index';
 import { newFields } from './stubs';
 
 export interface GroundNow {
@@ -33,27 +34,21 @@ export function fieldsWith(on: readonly AnyKind[], ground: GroundNow): Fields {
   return f.seal();
 }
 
-const worlds = new Map<string, World>();
+const worlds = new BoundedMap<string, World>(4);
 export const heldWorlds = (): ReadonlyMap<string, World> => worlds;
 export function worldFor(land: Land, radiusM: number): World {
-  const key = JSON.stringify([land, radiusM]), w = worlds.get(key) ?? world(land, radiusM);
-  worlds.delete(key); worlds.set(key, w);
-  if (worlds.size > 4) worlds.delete(worlds.keys().next().value!);
-  return w;
+  const key = JSON.stringify([land, radiusM]);
+  return worlds.getOrMake(key, () => world(land, radiusM));
 }
-const pages = new WeakMap<World, Map<string, GroundNow>>();
+const pages = new WeakMap<World, BoundedMap<string, GroundNow>>();
 
 export function groundOfCell(land: Land | undefined, radiusM: number, cell: Cell): GroundNow {
   if (!land) return LEVEL_GROUND;
   const w = worldFor(land, radiusM);
   let cache = pages.get(w);
-  if (!cache) pages.set(w, cache = new Map());
+  if (!cache) pages.set(w, cache = new BoundedMap(64));
   const key = `${cell.level},${cell.at.join()}`;
-  const page = cache.get(key) ?? groundPage(w, cell);
-  cache.delete(key);
-  cache.set(key, page);
-  if (cache.size > 64) cache.delete(cache.keys().next().value!);
-  return page;
+  return cache.getOrMake(key, () => groundPage(w, cell));
 }
 
 function groundPage(w: World, cell: Cell): GroundNow {

@@ -20,6 +20,6 @@ export let look: Look, finder: Finder, tagged: Tagged;
 beforeAll(() => {
   const { place, galaxy } = valueOf(sky.recordNow(HOME, nowIn(ALL).eta)), data = generateProceduralSplats(galaxyScene(galaxy as Galaxy, drawnSeed(1, HOME), 'laptop_32k'));
   look = { galaxy: HOME, place, at: [0, 0, 0], unitPc: 4700, stars, how: ALL, sights: sights(data.structureCtx, 4700) }; finder = new Finder(sky); finder.move(look); tagged = new Tagged(finder);
-}, 240000);
+});
 export const run = (q: Asked, most = Infinity) => { const found: Found[] = []; let reach: Reach | undefined; for (const x of tagged.find(q)) { if (x && 'id' in x) { found.push(x); if (found.length >= most) break; } else if (x) reach = x; } return { found, reach }; };
 export const on = (...ids: string[]): Asked => ({ tags: ids.map(id => id[0] === '!' ? { id: id.slice(1), not: true } : { id }) });

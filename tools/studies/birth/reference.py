@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Numbers of the old program for tests/unit/kinds/cosmos/planet-forming-disc/index.test.ts. Run in photoreal/tools/objects/planet-discs-3 of cloud/planet-discs-3, with flow/*.npz of the picture branches in cache/:
+"""Numbers of the old program for tests/unit/kinds/cosmos/birth-disc/index.test.ts. Run in photoreal/tools/objects/planet-discs-3 of cloud/planet-discs-3, with flow/*.npz of the picture branches in cache/:
 PYTHONPATH=. python3 .../reference.py OUT.json"""
 import json, sys
 from light import *

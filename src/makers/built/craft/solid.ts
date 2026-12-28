@@ -1,18 +1,15 @@
+import { scaledUnit, add as plus, sub, scale as times, dot, cross, magnitude as long } from '../../../core/math/vec';
+export const add: (a: Vector3, b: Vector3, k?: number) => Vector3 = plus;
+export { sub, times, dot, cross, long };
 // source: cloud/space-stations 1352827d9 space-builders/src/mesh.rs (metres)
 import { randF32 } from '../../../core/random/rng';
 import type { Made } from '../../shared/records/things';
 import type { Vector3 } from '../../../core/physics/matter/types';
-import { packNormal } from '../../../core/math/normal';
+import { packNormal } from '../../../core/math/geometry/normal';
 import type { Stuff } from './stuff';
 
 export const TAU = 2 * Math.PI;
-export const add = (a: Vector3, b: Vector3, k = 1): Vector3 => [a[0] + k * b[0], a[1] + k * b[1], a[2] + k * b[2]];
-export const sub = (a: Vector3, b: Vector3): Vector3 => add(a, b, -1);
-export const times = (a: Vector3, k: number): Vector3 => [a[0] * k, a[1] * k, a[2] * k];
-export const dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-export const cross = (a: Vector3, b: Vector3): Vector3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-export const long = (a: Vector3) => Math.hypot(a[0], a[1], a[2]);
-export const unit = (a: Vector3): Vector3 => times(a, 1 / Math.max(long(a), 1e-300));
+export const unit = (a: Vector3): Vector3 => scaledUnit(a, Math.max(long(a), 1e-300));
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 export const between = (a: Vector3, b: Vector3, t: number): Vector3 => add(times(a, 1 - t), b, t);
 export const round = (a: number): Vector3 => [Math.cos(a), Math.sin(a), 0];

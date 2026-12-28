@@ -1,5 +1,5 @@
 pub use crate::request::{Fault, Opt};
-use crate::{alien, body::*, earth, g::*, ground::*, light::Sky, mesh::*, trace::*};
+use crate::{alien, body::*, earth, geometry::*, ground::*, light::Sky, mesh::*, trace::*};
 use std::collections::HashMap;
 pub struct View {
     pub sc: Scene,
@@ -114,16 +114,16 @@ impl Default for Floor {
     }
 }
 pub type Stand = (f32, f32, f32);
-include!("forest_floor.rs");
-include!("wood.rs");
-include!("agaric.rs");
-include!("shelf.rs");
-include!("tuft.rs");
-include!("woodland.rs");
-include!("near.rs");
-include!("vaults.rs");
-include!("imagined.rs");
-include!("coated.rs");
+include!("wood/forest_floor.rs");
+include!("wood/wood.rs");
+include!("fruit/agaric.rs");
+include!("fruit/shelf.rs");
+include!("fruit/tuft.rs");
+include!("wood/woodland.rs");
+include!("sites/near.rs");
+include!("sites/vaults.rs");
+include!("sites/imagined.rs");
+include!("fruit/coated.rs");
 /// source: ESTIMATE, 30000 spores/s over 85 cm^2 (t in s)
 pub fn spore_cloud(zc: f32, t: f32, burst: f32) -> Cloud {
     Cloud {

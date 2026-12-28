@@ -25,7 +25,7 @@ it('one place answers for climate, weather, minerals and life with one warmth an
     expect(fuels.fuels.ok).toBe(true);
     if (web.kinds[0]) for (const word of ['why', 'gone']) expect(lifeAsked(ask(word, web.kinds[0].id, ...at)).ok, word).toBe(true);
   }
-}, 120000);
+});
 
 it('says what it lacks', () => {
   expect(lifeAsked({ ...ask('web', '1', '2'), system: undefined })).toEqual({ ok: false, error: { kind: 'usage', say: 'Visit a star first with go star' } });

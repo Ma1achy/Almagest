@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { nuOfUm, nuOfEv, NU_MIN, NU_MAX } from '../../../../../src/core/physics/light/spectrum-domain';
+import { nuOfUm, nuOfEv, NU_MIN, NU_MAX } from '../../../../../src/core/physics/light/spectrum/domain';
 import { defaultParams } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { lightFor } from '../../../../../src/makers/cosmos/galaxy/physics/galaxy-model';
 import { galaxySpectrum, bandPower } from '../../../../../src/makers/cosmos/galaxy/physics/spectrum/galaxy';
@@ -18,7 +18,7 @@ import {
   directionalIntensityWPerSr,
   gives,
   takes,
-} from '../../../../../src/makers/shared/emission-reflection/index';
+} from '../../../../../src/makers/shared/light/index';
 import { steps } from '../../../../../src/universe/time/clock';
 import { integrateOverSphere } from './radiation';
 

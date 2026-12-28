@@ -1,5 +1,5 @@
 import type { Vector3 } from './geometry/vec';
-import { faceOf } from '../../../core/math/cube';
+import { faceOf } from '../../../core/math/geometry/cube';
 
 export function cellsOf(d: Vector3, reach: number, R: number, n: number, each: (face: number, i: number, j: number) => void): void {
   const { face, u, v } = faceOf(d), l2 = 1 + u * u + v * v, du = reach * l2 / (R * Math.sqrt(1 + v * v)) * n / 2 * 1.02, dv = reach * l2 / (R * Math.sqrt(1 + u * u)) * n / 2 * 1.02;

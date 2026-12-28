@@ -60,7 +60,7 @@ it('finds a clickable star and reads the marks of the requested address through 
   const back = await ask(['frame']);
   expect(back.host.lines).toBe(frame.host.lines);
   expect(back.host.letters).toBe(0);
-}, 120_000);
+});
 
 it('compares the data of every local mark even if other galaxies arrive in a different order', async () => {
   const rows = [{ row: 0, point: { frame: 2, high: [1, 2, 3] } }, { row: 1, point: { frame: 1, high: [4, 5, 6] } }];

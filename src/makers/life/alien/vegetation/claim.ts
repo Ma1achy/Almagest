@@ -2,8 +2,8 @@ import { byName, childOf, draw } from '../../../../core/random/chain';
 import type { Here } from '../../../land/planet-sites/living/ground/causes';
 import type { Planet } from '../../../land/planet-sites/living/record';
 import { levelAt } from '../../../land/planet-sites/living/globe';
-import { clamp, mix, noise, sat, smooth } from '../../../land/terrain-processes/noise';
-import { leafColour } from '../../../../core/physics/light/pigment';
+import { clamp, mix, noise, sat, smooth } from '../../../land/terrain/noise';
+import { leafColour } from '../../../../core/physics/light/colour/pigment';
 import { type Kin, kinOf } from '../species/kin';
 import { Rand } from '../living-ground/kit.ts';
 import { type Genome, type Home, kin, limits, pigments } from '../genomes/genome.ts';
@@ -110,7 +110,7 @@ export function holdsAt(land: Land, q: number, h: Here, dir: readonly number[]):
   const side = noise(dir[0]! * f + s.of * 7.1, dir[1]! * f, dir[2]! * f, (childOf(land.seed, 'community') >>> 8) + s.of) + 0.35 * noise(dir[0]! * 9 * f, dir[1]! * 9 * f + s.of, dir[2]! * 9 * f, 5), share = smooth(-0.3, 0.3, side);
   return like * (s.sister ? share : 1 - share);
 }
-// source: makers/life/alien/planetary-habitats/grow.ts strew
+// source: makers/life/alien/habitats/grow.ts strew
 export function clump(s: Sort, x: number, y: number): number { const p = s.patch, k = (s.seed >>> 8) & 0xffff; return mix(1, smooth(-0.25, 0.45, noise(x / p + s.of * 5.1, y / p, s.of * 2.3, k) + 0.5 * noise(x / p * 2.7, y / p * 2.7, s.of, k)), s.gather ?? 0.9); }
 
 const LEAF = 0.22, looks = new WeakMap<Sort, V3>();

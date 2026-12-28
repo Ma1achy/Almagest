@@ -24,7 +24,7 @@ describe('the table', () => {
     for (const sight of look.sights!) see({ of: 'nebula', sight });
     for (const how of [ALL, commonIn({ began: 2 })]) { const eta = nowIn(how).eta; for (const at of sky.search({ eta, logStars: [7, 12.5], reach: 90 }, look.place!, 1500)) see({ of: 'galaxy', galaxy: valueOf(sky.recordNow(at, eta)).galaxy as Galaxy }); }
     expect(TAGS.filter(t => !had.has(t.id)).map(t => t.id)).toEqual([]);
-  }, 600000);
+  });
   it('has one name for each, in a family that is told, and says what waits for a setting', () => {
     expect(new Set(TAGS.map(t => t.id)).size).toBe(TAGS.length); expect(new Set(TAGS.map(t => t.word)).size).toBe(TAGS.length); for (const t of TAGS) { expect(FAMILIES.some(x => x.id === t.family)).toBe(true); expect(t.of.length).toBeGreaterThan(0); expect(tagOf(t.id)).toBe(t); }
     const none = commonIn({}); expect(TAGS.filter(t => !openIn(t, none)).map(t => t.need)).toEqual(TAGS.filter(t => t.need).map(t => t.need)); for (const s of f.atHand().slice(0, 400)) for (const x of thingsIn(f.system(s), none)) for (const t of tagsOf(x)) expect(tagOf(t.id)!.need).toBeUndefined();
@@ -49,13 +49,13 @@ describe('the search', () => {
     const go = (q: Asked) => { const o = g.open(q); let v = o.next(); while (!v.done) v = o.next(); return v.value; }, near = f.atHand().slice(0, 300).flatMap(star => thingsIn(f.system(star), ALL)), a = go(on('planet')); expect(a.more).toBe(true); expect(a.total).toBe(near.filter(x => answers(on('planet'), x)).length);
     for (const id of ['rings', 'moons', 'hot', 'two-suns', 'moon']) expect(a.tags.find(t => t.id === id)?.count ?? 0, id).toBe(near.filter(x => tagsOf(x).some(t => t.id === id) && answers(on('planet', id), x)).length);
     const none = go(on('comet', 'rings')); expect(none.total).toBe(0); expect(none.without.map(w => w.id)).toEqual(['comet', 'rings']); expect(none.without.every(w => w.count > 0)).toBe(true);
-  }, 240000);
+  });
   it('goes through the worker, the first at once, and ends when told', async () => {
     let answer: ((m: ToSearch) => Promise<void>) | undefined; const port: Port = { onmessage: null, postMessage: m => { queueMicrotask(() => { answer!(m as ToSearch).catch(() => undefined); }); } }; const sent: FromSearch[] = []; answer = serveSearch(m => { sent.push(m); port.onmessage?.({ data: m }); });
     const c = new SearchClient(port, 1); c.move({ ...look, stars: stars.slice(0, 600) }); const got: Found[] = []; let reach: Reach | undefined; for await (const x of c.find(on('planet', 'rings'), { max: 30 })) if ('reach' in x) reach = x.reach; else got.push(x);
     expect(got).toHaveLength(30); expect(new Set(got.map(x => x.id)).size).toBe(30); expect(sent.find(m => m.found?.length)!.found).toHaveLength(1); void reach; expect((await c.open(on('planet')))!.total).toBeGreaterThan(100);
     let n = 0; for await (const x of c.find(on('comet'), { max: 1e4 })) if (!('reach' in x) && ++n >= 3) break; expect(n).toBe(3); expect((await c.open(on('moon')))!.total).toBeGreaterThan(10); c.close();
-  }, 120000);
+  });
 });
 describe('what is typed', () => {
   it('becomes tags where words are known, in the order they were said, and keeps the rest', () => {
@@ -72,5 +72,5 @@ describe('beyond the picture', () => {
     const c = new SearchClient(port, 1), near = rings[0]!.slice(0, 50); c.move({ ...look, at, stars: near }); const got: Found[] = []; let reach: Reach | undefined; for await (const x of c.find(on('planet', 'seas'), { max: 1e4 })) if ('reach' in x) reach = x.reach; else got.push(x);
     expect(new Set(got.map(x => x.id)).size).toBe(got.length); expect(got.length).toBeGreaterThan(20); expect(reach!.done).toBe(true); expect(reach!.whole).toBeGreaterThan(0); expect(reach!.stars).toBe(new Set(rings.slice(0, 3).flat().map(s => s.seed)).size); expect(got.some(x => !near.some(s => s.seed === x.where!.star!.seed))).toBe(true);
     for await (const x of c.find({ ...on('planet'), ranges: { distance: [0, .6] } }, { max: 1e4 })) if (!('reach' in x)) expect(x.distance!).toBeLessThanOrEqual(.6); else reach = x.reach; expect(reach!.done).toBe(true); c.close();
-  }, 400000);
+  });
 });

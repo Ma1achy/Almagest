@@ -38,6 +38,6 @@ export function answersFor(queries: string[][]): void {
       expect(run(q).found).toEqual(found);
       const distances = found.filter(x => x.of !== 'galaxy' && !x.sight).map(x => x.distance!);
       expect(distances).toEqual([...distances].sort((a, b) => a - b));
-    }, 240000);
+    });
   });
 }

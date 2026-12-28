@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { beside, draft, lookOf, reliefAbout, stand, type Ground, type Sun } from '../../../../../src/makers/land/planet-sites/standing';
 import { heightsOf, groundHeight, world } from '../../../../../src/makers/land/planet-sites/land/ground/relief';
 import { twoSuns } from '../../../../../src/engine/simulate/worlds/scene';
-import { texelM } from '../../../../../src/core/math/cube';
+import { texelM } from '../../../../../src/core/math/geometry/cube';
 import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 
 const unit = (v: Vector3): Vector3 => { const l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; }, dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], DEG = 180 / Math.PI;
@@ -47,5 +47,5 @@ describe('the chooser of view, hour and place', () => {
     for (let i = 0; i < 6; i++) { const d = unit([-.5 + .01 * i, .6 + .013 * i, -.5]); expect(Math.abs(h(d, 1000) - one(d))).toBeLessThan(1e-6); }
     const a = stand(ground({ radiusM: w.radiusM, height: h, near, reachM: 8000, dayS: 86164, lifts: [1.7, 60, 600], suns: t => { const q = 2 - 2 * Math.PI * t / 86164; return [{ way: unit([Math.cos(q), Math.sin(q), .1]), light: 1 }, { way: unit([Math.cos(q + .4), Math.sin(q + .4), .05]), light: .3 }]; } }), 2);
     expect(a[0]!.draft.score).toBeGreaterThan(.4);
-  }, 60000);
+  });
 });

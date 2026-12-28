@@ -1,5 +1,5 @@
 // source: cloud/stars-look-3, docs/ports/port-stars-holes.md
-import type { Bands } from '../../../core/physics/light/bands';
+import type { Bands } from '../../../core/physics/light/emission/bands';
 import type { BodyFrame } from '../../../engine/simulate/worlds/frame';
 import type { PartLayer } from '../../../engine/render/worlds/trace-part.gpu';
 import { type BodyScene } from '../../../engine/simulate/worlds/scene';

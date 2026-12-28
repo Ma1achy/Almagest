@@ -21,8 +21,8 @@ pub fn unit(a: V3) -> V3 {
     mul(a, 1.0 / dot(a, a).sqrt().max(1e-20))
 }
 #[inline]
-pub fn mix(a: f32, b: f32, t: f32) -> f32 {
-    a + (b - a) * t
+pub fn cross(a: V3, b: V3) -> V3 {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 #[inline]
 pub fn mix3(a: V3, b: V3, t: f32) -> V3 {
@@ -32,10 +32,9 @@ pub fn mix3(a: V3, b: V3, t: f32) -> V3 {
 pub fn sat(x: f32) -> f32 {
     x.clamp(0.0, 1.0)
 }
-#[inline]
-pub fn smooth(a: f32, b: f32, x: f32) -> f32 {
-    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
+pub use almagest_math::{mix, smooth};
+pub fn lum(c: V3) -> f32 {
+    0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
 }
 pub fn threads() -> usize {
     if cfg!(target_arch = "wasm32") {

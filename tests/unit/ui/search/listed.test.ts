@@ -1,19 +1,19 @@
 import { WORLD_KINDS } from '../../../../src/kinds/shared/registry/world';
 import { expect, it } from 'vitest';
-import { ALIENS, UNLISTED } from '../../../../src/makers/life/alien/site-catalogue/index';
+import { ALIENS, UNLISTED } from '../../../../src/makers/life/alien/sites/index';
 import { LIVING_ALONE } from '../../../../src/makers/life/flora/sites/all';
 import { MAKERS as STONY } from '../../../../src/makers/land/local-ground/core';
 import { LAND_VIEWS } from '../../../../src/kinds/land/planet/land/views';
 import { SYSTEMS, systemOf } from '../../../../src/session/worlds/scenes';
 import { PICTURES } from '../../../../src/makers/built/made/pictures';
-import { WORKS } from '../../../../src/makers/built/made/townscapes/index';
+import { WORKS } from '../../../../src/makers/built/towns/scenes/index';
 import { ALL_SCENARIOS } from '../../../../src/makers/cosmos/galaxy/presets/index';
 import accepted from '../../../../src/ui/universe/accepted.json';
 import waits from '../../../../src/ui/time/waits.json';
 import { LIST, listed } from '../../../../src/ui/search/listed';
 import { NAMED, namedPlace } from '../../../../src/ui/search/by-name';
 import { JETS, PLACES } from '../../../../src/ui/place/index';
-import { NEBULAE, REGIONS } from '../../../../src/engine/render/study/scenes';
+import { NEBULAE, REGIONS } from '../../../../src/engine/render/nebulae/scenes';
 import { GALAXY_TO_ATOM, SMALL_SCENES } from '../../../../src/kinds/life/microscopic/view/scene-list';
 
 const MORE = [...NEBULAE, ...REGIONS, ...SMALL_SCENES, { id: GALAXY_TO_ATOM }].map(x => x.id);

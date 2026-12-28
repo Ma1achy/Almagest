@@ -1,8 +1,9 @@
+import { gravityM3KgS2 } from '../constants';
 import { TAU } from '../../math/vec';
 import type { Metres, Seconds } from '../../units';
 
 // source: CODATA 2018, gravitational constant in m³ kg⁻¹ s⁻².
-export const gravityM3KgS2 = 6.6743e-11;
+export { gravityM3KgS2 };
 
 // source: Kepler's third law for the relative two-body orbit.
 export function orbitalPeriodS(axisM: Metres, gravityM3S2: number): Seconds {

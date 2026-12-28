@@ -1,4 +1,5 @@
-import { each } from '../../../core/math/components';
+import { each } from '../../../core/math/geometry/components';
+import { rec709Luma } from '../../../core/physics/light/srgb.twin';
 /** The drawn stage on the processor: the twin of stage.ts and its shaders, step for step. Tests and offline pictures use it. */
 import type { DrawnScene } from './placement/anchors';
 import { unit } from './placement/chance';
@@ -60,7 +61,7 @@ const standMark = (id: number, near: number, pen: number): ReturnType<typeof mar
 };
 export const keyedLight = (p: Picture): Float32Array => Float32Array.from(
   { length: p.w * p.h },
-  (_, i) => Math.min(1, Math.max(0, (.2126 * p.rgb[3 * i]! + .7152 * p.rgb[3 * i + 1]! + .0722 * p.rgb[3 * i + 2]! - .036) / .964))
+  (_, i) => Math.min(1, Math.max(0, (rec709Luma([p.rgb[3 * i]!, p.rgb[3 * i + 1]!, p.rgb[3 * i + 2]!]) - .036) / .964))
 );
 export const nearness = (home: number, depth: number) => Math.min(1.35, Math.max(.75, home / depth));
 
@@ -259,7 +260,7 @@ export function drawPoints(page: InkPage, see: See, home: number, scene: DrawnSc
         const o = 3 * (Math.min(h - 1, Math.max(0, Math.trunc(y + (Math.floor(k / 3) - 1) * 4 * ask.pen))) * w + Math.min(w - 1, Math.max(0, Math.trunc(x + (k % 3 - 1) * 4 * ask.pen))));
         for (let j = 0; j < 3; j++) c[j]! += q.rgb[o + j]! / 9;
       }
-      const warm = Math.min(1, Math.max(0, (.2126 * c[0]! + .7152 * c[1]! + .0722 * c[2]! - .036) / .964)) + .8 * (c[0]! - c[2]!) + .1 * (unit(A.id[i]!, 45) - .5),
+      const warm = Math.min(1, Math.max(0, (rec709Luma(c) - .036) / .964)) + .8 * (c[0]! - c[2]!) + .1 * (unit(A.id[i]!, 45) - .5),
         u = Math.min(1, Math.max(0, (warm - .42) / .14)),
         t = u * u * (3 - 2 * u);
       return each(j => { const v = ask.mode.inks[7]![j]!; return v + (ask.mode.inks[0]![j]! - v) * t; });

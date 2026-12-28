@@ -139,7 +139,7 @@ describe('one law on chip and processor', () => {
       }
       expect(alive, id).toBeGreaterThan(0);
     }
-  }, 120_000);
+  });
 
   it('ends a thrown one where it met the ground, whenever one asks', () => {
     const source = makeSource('ejecta', { peakRatePerS: 20 }), window = good(activeParticleWindow(source, steps(100)));

@@ -3,7 +3,7 @@ import { randF32 } from '../../../../../../core/random/rng';
 import { STREAM_PHOTO_VARIATION } from '../../../../../../universe/stream/names';
 import { gamerNoise } from '../../dust/gamer';
 import { SCENE_RD } from '../../../../../../core/physics/dynamics/units';
-import { smoothstep01 } from '../../../../../../core/math/smooth';
+import { risingRamp as smoothstep01 } from '../../../../../../core/math/smooth';
 import type { ArmVariation, GalaxyStructureContext } from '../../../subsystems/galaxy-field';
 import type { ProceduralGalaxyParams } from '../../../types';
 

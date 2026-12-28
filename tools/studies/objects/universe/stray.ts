@@ -1,4 +1,4 @@
-import { checked } from './checked';
+import { checked } from '../../../../src/app/measure/bench/proof/checked.dev';
 import { SUBS, STRAY } from '../../../../src/universe/catalogue/hosts';
 import { openCatalogue } from '../../../../src/universe/catalogue';
 import type { Vec3 } from '../../../../src/universe/interface';

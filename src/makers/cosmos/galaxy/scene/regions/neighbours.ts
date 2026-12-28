@@ -1,3 +1,4 @@
+import { smoothstep01 as smooth } from '../../../../../core/math/smooth';
 import { gatherEffect, clumpColumn, type Gather } from '../../physics/gas/gather';
 import { random } from '../../physics/gas/clouds';
 import { T_ASSEMBLE } from '../../physics/nebular/front';
@@ -8,7 +9,6 @@ import type { HiiCluster, HiiPopulation } from './population';
 import { frontReach, apart, farthest } from './reach';
 import { undrawnShares } from './undrawn';
 
-const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 // source: GK_MAX in gather.wgsl.
 export const MOST_CLOUDS = 8;
 const nearest = (g: Gather[], at: readonly number[], pcs: number) => {

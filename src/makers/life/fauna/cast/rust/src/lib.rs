@@ -5,7 +5,7 @@ mod near;
 use animals_2::write::Animal;
 use body::{
     body::Who,
-    m::V,
+    vector::V,
     record::{parse, Line},
 };
 use dinosaurs::cast::{aimed, dress, height, mats, stands, Eye, One};
@@ -369,7 +369,7 @@ fn sheets(s: &[creature_generator::pic::Sheet], mass: f64, points: usize, seen: 
 pub fn grazer(ask: &str, net: &[f32]) -> Response {
     let (head, line) = ask.split_once('\n').ok_or(Fault::InvalidRecord)?;
     let h = numbers::<5>(head)?;
-    let k = cousins::one(line, net, cousins::m::V(h[0], h[1], h[2]), h[3], 0.0).map_err(|_| Fault::InvalidRecord)?;
+    let k = cousins::one(line, net, cousins::vector::V(h[0], h[1], h[2]), h[3], 0.0).map_err(|_| Fault::InvalidRecord)?;
     let mut o = Out(vec![]);
     for _ in 0..13 {
         o.f(0.0);

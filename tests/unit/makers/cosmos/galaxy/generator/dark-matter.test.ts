@@ -4,7 +4,7 @@ import { bodyColumn, bodyDensity, body, enclosedOf, galaxyHalo, haloDensity, hal
 import { G } from '../../../../../../src/core/physics/dynamics/units';
 import { ContractedHalo, GalaxyPotential } from '../../../../../../src/makers/cosmos/galaxy/physics/potential';
 import { galaxyInput } from '../../../../../../src/makers/cosmos/galaxy/physics/galaxy-model';
-import { findScenario } from '../../../../engine/render/views/measured';
+import { findScenario } from '../../../../helpers/presets';
 
 const mwBaryons = (r: number) => {
   const x = r/2.6, g = r/6;

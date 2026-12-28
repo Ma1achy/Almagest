@@ -9,10 +9,15 @@ export function noteFault(what: string, detail = ''): void {
   console.error(text);
   logMessage(what, 'error');
 }
-export function spawn(name: string, make: () => Worker, failed: (why: string) => void): Worker {
+export interface WorkerErrors {
+  onerror?: ((e: ErrorEvent) => void) | null;
+  onmessageerror?: ((e: MessageEvent) => void) | null;
+}
+
+export function spawn<W extends WorkerErrors = Worker>(name: string, make: () => W, failed: (why: string) => void): W {
   const worker = make();
   worker.onerror = worker.onmessageerror = (e: Event) => {
-    e.preventDefault();
+    e.preventDefault?.();
     const why = (e as Partial<ErrorEvent>).message || (e.type === 'messageerror' ? 'an answer that cannot be read' : 'the script did not start');
     noteFault(`Worker '${name}': ${why}`); failed(why);
   };

@@ -1,3 +1,4 @@
+import { astronomicalUnitM } from '../../core/physics/constants';
 import { broken } from '../../core/result';
 import { uniform, type Name } from '../../universe/census/chance';
 import type { Fact, Guide, Page, Reading, Value } from '../record';
@@ -20,7 +21,7 @@ const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1), plural = (w: string
 const MARKS: Record<string, string> = { bars: 'dark bars', spots: 'spots', net: 'a net of thin lines', saddle: 'a dark saddle over the back', bands: 'bands right round', plain: 'no pattern' };
 const FORM: Record<string, (x: number, v: Fact['v']) => string> = {
   num: N.num, len: N.len, km: x => N.len(x * 1000), mass: N.mass, tonnes: x => N.mass(x * 1000), time: N.time, days: x => N.time(x * 24), years: N.years, gyr: x => N.years(x * 1e9), secs: x => x < 90 ? `${N.num(x < 10 ? Math.round(x * 2) / 2 || 0.5 : Math.round(x))} ${x < 1.25 && x >= 0.75 ? 'second' : 'seconds'}` : N.time(x / 3600), degrees: N.degrees, times: N.times, share: N.share, pct: x => `${Math.round(x * 100)} %`, speed: N.speed, flow: N.flow, area: N.area, you: N.you, compass: N.compass,
-  lat: x => N.place(x, 'north', 'south'), lon: x => N.place(x, 'east', 'west'), au: x => N.len(x * 1.495978707e11), mm: x => x >= 1000 ? N.len(x / 1000) : `${N.num(N.two(x))} millimetres`, heavyLike: x => N.heavyLike(x) ?? '', highLike: x => N.highLike(x) ?? '', less: x => x === 1 ? 'once' : `${N.num(x)} times`, over: x => x < 1.5 ? 'once' : x < 2.5 ? 'twice' : `${N.num(Math.floor(x))} times over`,
+  lat: x => N.place(x, 'north', 'south'), lon: x => N.place(x, 'east', 'west'), au: x => N.len(x * astronomicalUnitM), mm: x => x >= 1000 ? N.len(x / 1000) : `${N.num(N.two(x))} millimetres`, heavyLike: x => N.heavyLike(x) ?? '', highLike: x => N.highLike(x) ?? '', less: x => x === 1 ? 'once' : `${N.num(x)} times`, over: x => x < 1.5 ? 'once' : x < 2.5 ? 'twice' : `${N.num(Math.floor(x))} times over`,
   beats: x => x < 0.67 ? `once in ${N.num(Math.round(1 / x))} seconds` : x < 1.25 ? 'once a second' : x < 1.75 ? 'three times in two seconds' : `${N.num(Math.round(x))} times a second`, others: x => x === 1 ? 'one other' : `${N.num(x)} others`,
 };
 function more(v: Fact['v']): Record<string, Value> {

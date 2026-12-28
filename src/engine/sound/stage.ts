@@ -1,4 +1,5 @@
 import { attemptAsync, failed, succeeded, type Result } from '../../core/result';
+import { spawn } from '../../core/workers/spawn';
 import type { Moment } from '../../universe/time/clock';
 import { stripsFor, type Wanted } from './emit';
 import type { Facing, Hertz, SoundScene } from './room/faces';
@@ -34,7 +35,7 @@ export const pageDoors: Doors = {
     });
   },
   maker(done) {
-    const worker = new Worker(new URL('./mix/strips.worker.ts', import.meta.url), { type: 'module' });
+    const worker = spawn('sound strips', () => new Worker(new URL('./mix/strips.worker.ts', import.meta.url), { type: 'module' }), () => { worker.terminate(); });
     worker.onmessage = ({ data }: MessageEvent<StripAnswer>) => { done(data); };
     return { ask: asked => { worker.postMessage(asked); }, stop: () => { worker.terminate(); } };
   },

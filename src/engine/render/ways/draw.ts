@@ -1,4 +1,4 @@
-import { direction } from '../../../core/math/cube';
+import { direction } from '../../../core/math/geometry/cube';
 import { positionAt, convert, type Frame, type Vec3 } from '../../../core/physics/frames/coordinates';
 import type { Moment } from '../../../universe/time/clock';
 import { cellTraversalSummary, type WayMode } from '../../../makers/built/ways/routes/cost';

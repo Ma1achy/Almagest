@@ -1,3 +1,4 @@
+import { irradianceWm2, temperatureKFromFlux } from '../../../core/physics/light/stellar';
 import { byName, draw } from '../../../core/random/chain';
 import { failed, succeeded, type Result } from '../../../core/result';
 import { phase, rate, type Moment } from '../../../universe/time/clock';
@@ -13,7 +14,7 @@ import { bestMaterialForTension, findMaterialById, type StructuralMaterial } fro
 import { atmosphericScaleHeightM, distanceFromPrimaryStarM, hillRadiusM, rocheLimitRigidM, synchronousOrbitRadiusM, systemTotalStarLuminosityW } from './orbits';
 import { makersAt, type PeopleSmallFace } from './design/people-face';
 import {
-  ASTRONOMICAL_UNIT_M, FULL_TURN_RAD, GRAVITATIONAL_CONSTANT, LIGHT_SPEED_MS, RADIATOR_EMISSIVITY, SOLAR_LUMINOSITY_W, STEFAN_BOLTZMANN, clampRatio, elapsedYearsBetweenMoments, momentAfterYears, yearsToSeconds,
+  ASTRONOMICAL_UNIT_M, FULL_TURN_RAD, GRAVITATIONAL_CONSTANT, LIGHT_SPEED_MS, RADIATOR_EMISSIVITY, SOLAR_LUMINOSITY_W, clampRatio, elapsedYearsBetweenMoments, momentAfterYears, yearsToSeconds,
   type Kelvin, type Kilograms, type Metres, type Newtons, type Pascals, type Ratio, type SquareMetres, type Watts, type Years,
 } from './units';
 
@@ -198,11 +199,11 @@ export function solveShadeOrMirror(system: StarSystem, body: Body, site: Site): 
   if (body.warmth >= coldK && body.warmth <= warmK || !(body.warmth > 0)) return null;
   const shade = body.warmth > warmK, change = Math.abs(1 - ((shade ? warmK : coldK) / body.warmth) ** 4), areaM2 = Math.PI * body.radius * body.radius * change, awayM = distanceFromPrimaryStarM(system, body);
   // source: OURS, a film of 10 g/m2 with its frame, a tenth of the light stays in it
-  const filmKgM2 = 0.01, keeps = 0.1, massNeededKg = areaM2 * filmKgM2, takenW = areaM2 * systemTotalStarLuminosityW(system) / (4 * Math.PI * awayM * awayM), material = bestMaterialForTension(techLevel, elements, allowImagined, 'spun');
+  const filmKgM2 = 0.01, keeps = 0.1, massNeededKg = areaM2 * filmKgM2, takenW = areaM2 * irradianceWm2(systemTotalStarLuminosityW(system), awayM), material = bestMaterialForTension(techLevel, elements, allowImagined, 'spun');
   const placeM = shade ? Math.min(hillRadiusM(system, body), awayM) : synchronousOrbitRadiusM(body), wideM = Math.sqrt(areaM2 / Math.PI);
   return built(system, site, material, massNeededKg * BUILD_J_KG, {
     kind: shade ? 'sun-shade' : 'orbital-mirror', name: `${body.name} ${shade ? 'shade' : 'mirror'}`, hostBodyId: body.id, massNeededKg, radiusM: placeM, topRadiusM: placeM + wideM, spanM: 2 * wideM, fullDimmedStarlightW: takenW, fullHeatOutW: keeps * takenW,
-    wasteHeatTempK: Math.pow(keeps * takenW / (2 * RADIATOR_EMISSIVITY * STEFAN_BOLTZMANN * areaM2), 0.25), lightChange: shade ? -change : change,
+    wasteHeatTempK: temperatureKFromFlux(keeps * takenW / (2 * areaM2), RADIATOR_EMISSIVITY), lightChange: shade ? -change : change,
     standing: { stands: true, materialId: material.id, materialLimitPa: material.workingStressPa, note: 'spun flat and steered by light' }, why: `${Math.round(body.warmth)} K is ${shade ? 'too warm' : 'too cold'} for them: ${(100 * change).toFixed(1)} % ${shade ? 'less' : 'more'} light`,
   });
 }
@@ -213,9 +214,9 @@ export function solveRingWorld(system: StarSystem, site: Site, radiusM: Metres, 
   const material = allowImagined && bears(best) < radiusM ? findMaterialById('hoopstuff') ?? best : best, stressPa = material.densityKgM3 * gravityMs2 * radiusM;
   if (stressPa > 0.9 * material.workingStressPa) return failed({ kind: 'material-tears-under-spin', radiusM, limitRadiusM: 0.9 * bears(material), materialId: material.id, neededStrengthPa: stressPa / 0.9 });
   const star = stars(system)[0] ?? system.bodies[0]!, lightW = systemTotalStarLuminosityW(system), wideM = 0.06 * radiusM, areaM2 = FULL_TURN_RAD * radiusM * wideM, loadKgM2 = 4500, hoopM = loadKgM2 * gravityMs2 * radiusM / (material.workingStressPa - stressPa);
-  const massNeededKg = areaM2 * (loadKgM2 + hoopM * material.densityKgM3), fluxWm2 = SOLAR_LUMINOSITY_W / (4 * Math.PI * ASTRONOMICAL_UNIT_M ** 2), takenW = 2 * radiusM * wideM * fluxWm2;
+  const massNeededKg = areaM2 * (loadKgM2 + hoopM * material.densityKgM3), fluxWm2 = irradianceWm2(SOLAR_LUMINOSITY_W, ASTRONOMICAL_UNIT_M), takenW = 2 * radiusM * wideM * fluxWm2;
   return built(system, site, material, massNeededKg * BUILD_J_KG, {
-    kind: 'ring-world', name: `${star.name} ring`, hostBodyId: star.id, massNeededKg, radiusM, topRadiusM: radiusM, spanM: 2 * radiusM, fullDimmedStarlightW: Math.min(lightW, takenW), fullHeatOutW: Math.min(lightW, takenW), wasteHeatTempK: Math.pow(takenW / (2 * STEFAN_BOLTZMANN * areaM2), 0.25),
+    kind: 'ring-world', name: `${star.name} ring`, hostBodyId: star.id, massNeededKg, radiusM, topRadiusM: radiusM, spanM: 2 * radiusM, fullDimmedStarlightW: Math.min(lightW, takenW), fullHeatOutW: Math.min(lightW, takenW), wasteHeatTempK: temperatureKFromFlux(takenW / (2 * areaM2)),
     standing: { stands: true, materialId: material.id, workingStressPa: stressPa, materialLimitPa: material.workingStressPa, note: `${(stressPa / 1e9).toFixed(1)} GPa from its own turning, ${hoopM.toFixed(1)} m of hoop for its ground` }, why: `ground for them inside a turning hoop of ${Math.round(radiusM / 1000)} km`,
   });
 }
@@ -261,7 +262,7 @@ export function solveStarEngine(system: StarSystem, site: Site, share: Ratio): R
   if (hangsKgM2 < MIN_METALLIC_FILM_KGM2) return failed({ kind: 'statite-too-heavy', neededArealKgM2: hangsKgM2, minFilmKgM2: MIN_METALLIC_FILM_KGM2 });
   const awayM = Math.max(18 * star.radius, 0.18 * ASTRONOMICAL_UNIT_M * Math.sqrt(lightW / SOLAR_LUMINOSITY_W)), areaM2 = 4 * Math.PI * awayM * awayM * share, keeps = 0.015, massNeededKg = areaM2 * hangsKgM2, starThrustN = lightW * share * (1 - share) / LIGHT_SPEED_MS, material = bestMaterialForTension(people.techLevel, people.elements, allowImagined, 'spun');
   return built(system, site, material, massNeededKg * BUILD_J_KG, {
-    kind: 'star-engine', name: `${star.name} engine`, hostBodyId: star.id, massNeededKg, radiusM: awayM, topRadiusM: awayM, spanM: 2 * Math.sqrt(areaM2 / Math.PI), fullDimmedStarlightW: keeps * lightW * share, fullHeatOutW: keeps * lightW * share, wasteHeatTempK: Math.pow(keeps * lightW * share / (2 * RADIATOR_EMISSIVITY * STEFAN_BOLTZMANN * areaM2), 0.25), starThrustN,
+    kind: 'star-engine', name: `${star.name} engine`, hostBodyId: star.id, massNeededKg, radiusM: awayM, topRadiusM: awayM, spanM: 2 * Math.sqrt(areaM2 / Math.PI), fullDimmedStarlightW: keeps * lightW * share, fullHeatOutW: keeps * lightW * share, wasteHeatTempK: temperatureKFromFlux(keeps * lightW * share / (2 * areaM2), RADIATOR_EMISSIVITY), starThrustN,
     standing: { stands: true, materialId: material.id, materialLimitPa: material.workingStressPa, note: `hangs on light at ${(1000 * hangsKgM2).toFixed(2)} g/m2` }, why: `pushes ${star.name} with ${(starThrustN / star.mass).toExponential(1)} m/s2`,
   });
 }

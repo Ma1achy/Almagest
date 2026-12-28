@@ -4,7 +4,7 @@ import { FAMILIES } from '../../../../../src/engine/simulate/matter/families/ind
 import type { KindOfMatter } from '../../../../../src/engine/simulate/matter/kinds';
 import { EYE, means, names, random, row, steep } from '../../../kinds/shared/drawing/pass';
 import * as L from '../../../../../src/engine/simulate/matter/laws';
-import { matterSkin } from '../../../../../src/engine/render/matter/light/index';
+import { matterSkins } from '../../render/matter/skin';
 import { NONE, type Cause, type Vector3 } from '../../../../../src/core/physics/matter/types';
 
 describe('the laws', () => {
@@ -22,7 +22,13 @@ describe('the laws', () => {
 describe('years', () => {
   const at = (k: KindOfMatter, c: Partial<Cause>) => means(row(k), steep.has(k), .002, 3, 50, { edge: 0, own: .5, up: 0, age: 0, ...c });
   it('are one cause for colour and roughness: a touched edge is lighter and smoother', () => {
-    const stone = row('laid stone'), r = { ...stone, answers: { ...stone.answers, life: 0 } }, of = (edge: number) => { let sent = 0, rough = 0; for (let i = 0; i < 900; i++) { const m = matterAt(r, [i % 30 * .1, 0, Math.floor(i / 30) * .1], [0, 1, 0], .01, { edge, own: .5, up: 0, age: .8 }); sent += matterSkin(m, EYE).sent[1]; rough += m.rough; } return [sent, rough] as const; };
+    const stone = row('laid stone'), r = { ...stone, answers: { ...stone.answers, life: 0 } }, of = (edge: number) => {
+      const matters = Array.from({ length: 900 }, (_, i) => matterAt(r, [i % 30 * .1, 0, Math.floor(i / 30) * .1], [0, 1, 0], .01, { edge, own: .5, up: 0, age: .8 }));
+      const skins = matterSkins(matters, EYE);
+      let sent = 0, rough = 0;
+      matters.forEach((m, i) => { sent += skins[i]!.sent[1]; rough += m.rough; });
+      return [sent, rough] as const;
+    };
     expect(of(1)[0]).toBeGreaterThan(1.05 * of(0)[0]); expect(of(1)[1]).toBeLessThan(.95 * of(0)[1]);
   });
   it('rust steel, grey wood, dirty plaster; and leave new things clean', () => {

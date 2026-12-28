@@ -16,8 +16,8 @@ it('grows trees on turf and reeds in the shallows, and nothing under deep water'
     const logs = [...p.logs(...box(35))]; console.log(m, trees.length, 'trees,', all, 'small plants,', wet, 'of them in water;', logs.length, 'logs;', Object.entries(count).filter(x => x[1]).map(x => x.join(' ')).join(', '));
     expect(trees.length, m).toBeGreaterThan(5); if (m !== 'river flood') expect(all, m).toBeGreaterThan(20);
   }
-}, 600000);
+});
 it('is the same bank whoever asks, box by box', () => {
   const p = grownAt('river gravel')!, [x, y] = aboutPlace('river gravel').eye, name = (s: { x: number; y: number }) => `${s.x.toFixed(4)},${s.y.toFixed(4)}`, whole = [...p.plants(0, 0, x - 6, y - 6, x + 6, y + 6)].map(name).sort(), halves = [...p.plants(0, 0, x - 6, y - 6, x, y + 6), ...p.plants(0, 0, x, y - 6, x + 6, y + 6)].map(name).sort();
   expect(whole.length).toBeGreaterThan(0); expect(halves).toEqual(whole); expect(grownAt('falls plunge')).toBeNull();
-}, 120000);
+});

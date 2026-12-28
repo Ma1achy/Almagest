@@ -5,7 +5,7 @@ const K = 24u; const C = 37u; const PI = 3.14159265;
 @group(0) @binding(2) var<storage, read> land: array<vec2f>;
 @group(0) @binding(3) var<storage, read_write> page: array<f32>;
 
-fn hash(x: i32, y: i32, z: i32, s: u32) -> u32 { var h = (bitcast<u32>(x) * 0x8da6b343u) ^ (bitcast<u32>(y) * 0xd8163841u) ^ (bitcast<u32>(z) * 0xcb1ab31fu) ^ (s * 0x9e3779b9u); h ^= h >> 15u; h *= 0x2c1b3c6du; h ^= h >> 12u; h *= 0x297a2d39u; return h ^ (h >> 15u); }
+fn hash(x: i32, y: i32, z: i32, s: u32) -> u32 { return lattice_weather(u32(x), u32(y), u32(z), s); }
 fn sm(a: f32, b: f32, x: f32) -> f32 { let t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 fn pw(x: f32, y: f32) -> f32 { return select(pow(max(x, 1e-30), y), 0.0, x <= 0.0); }
 fn g3(h: u32, v: vec3f) -> f32 { return dot(vec3f(f32(h & 1023u), f32((h >> 10u) & 1023u), f32((h >> 20u) & 1023u)) * (2.0 / 1023.0) - 1.0, v); }

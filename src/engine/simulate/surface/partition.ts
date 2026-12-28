@@ -7,25 +7,45 @@ interface Node {
   left?: Node; right?: Node;
 }
 
-export function partition({ p, f }: Faces, limit: number) {
-  const order = Uint32Array.from({ length: f.length / 3 }, (_, i) => i);
+export function partition(faces: Faces, limit: number) {
+  const { root, order } = build(faces, limit);
+  return { root, order };
+}
+
+function build({ p, f }: Faces, limit: number) {
+  const order = new Uint32Array(f.length / 3);
   const centres = new Float64Array(f.length);
-  for (let i = 0; i < f.length; i += 3) for (let k = 0; k < 3; k++) {
-    centres[i + k] = p[3 * f[i]! + k]! + p[3 * f[i + 1]! + k]! + p[3 * f[i + 2]! + k]!;
+  const triangles = new Float32Array(3 * f.length);
+  for (let i = 0; i < order.length; i++) {
+    order[i] = i;
+    const a = 3 * f[3 * i]!, b = 3 * f[3 * i + 1]!, c = 3 * f[3 * i + 2]!;
+    for (let k = 0; k < 3; k++) {
+      const x = p[a + k]!, y = p[b + k]!, z = p[c + k]!;
+      centres[3 * i + k] = x + y + z;
+      triangles[9 * i + k] = x;
+      triangles[9 * i + k + 3] = y;
+      triangles[9 * i + k + 6] = z;
+    }
   }
   function split(from: number, until: number): Node {
-    const low: Vector3 = [Infinity, Infinity, Infinity], high: Vector3 = [-Infinity, -Infinity, -Infinity];
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
     for (let i = from; i < until; i++) {
-      const at = 3 * order[i]!;
-      for (let j = at; j < at + 3; j++) for (let k = 0; k < 3; k++) {
-        const value = p[3 * f[j]! + k]!;
-        if (value < low[k]!) low[k] = value;
-        if (value > high[k]!) high[k] = value;
+      const at = 9 * order[i]!;
+      for (let j = at; j < at + 9; j += 3) {
+        const x = triangles[j]!, y = triangles[j + 1]!, z = triangles[j + 2]!;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+        if (z < z0) z0 = z;
+        if (z > z1) z1 = z;
       }
     }
+    const low: Vector3 = [x0, y0, z0], high: Vector3 = [x1, y1, z1];
     const node: Node = { from, until, low, high };
     if (until - from <= limit) return node;
-    const span = high.map((x, i) => x - low[i]!), axis = span.indexOf(Math.max(...span));
+    const x = x1 - x0, y = y1 - y0, z = z1 - z0;
+    const axis = x >= y && x >= z ? 0 : y >= z ? 1 : 2;
     const mid = (from + until) >>> 1;
     let start = from, end = until - 1;
     while (start < end) {
@@ -48,21 +68,18 @@ export function partition({ p, f }: Faces, limit: number) {
     node.right = split(mid, until);
     return node;
   }
-  return { root: split(0, order.length), order };
+  return { root: split(0, order.length), order, triangles };
 }
 
 function outside(p: Vector3, box: Node): number {
-  let sum = 0;
-  for (let k = 0; k < 3; k++) {
-    const gap = Math.max(0, box.low[k]! - p[k]!, p[k]! - box.high[k]!);
-    sum += gap * gap;
-  }
-  return sum;
+  const x = Math.max(0, box.low[0] - p[0], p[0] - box.high[0]);
+  const y = Math.max(0, box.low[1] - p[1], p[1] - box.high[1]);
+  const z = Math.max(0, box.low[2] - p[2], p[2] - box.high[2]);
+  return x * x + y * y + z * z;
 }
 
 export function distanceTo(faces: Faces): (p: Vector3) => number {
-  const { root, order } = partition(faces, 8), { p, f } = faces;
-  const tri = new Float32Array(9);
+  const { root, order, triangles } = build(faces, 8);
   function visit(node: Node, point: Vector3, best: number): number {
     if (node.left && node.right) {
       const a = outside(point, node.left), b = outside(point, node.right);
@@ -71,12 +88,7 @@ export function distanceTo(faces: Faces): (p: Vector3) => number {
       return best;
     }
     for (let i = node.from; i < node.until && best > 0; i++) {
-      const at = 3 * order[i]!;
-      for (let j = 0; j < 3; j++) {
-        const v = 3 * f[at + j]!;
-        tri[3 * j] = p[v]!; tri[3 * j + 1] = p[v + 1]!; tri[3 * j + 2] = p[v + 2]!;
-      }
-      best = Math.min(best, pointGapSquaredM2(tri, 0, point));
+      best = Math.min(best, pointGapSquaredM2(triangles, 9 * order[i]!, point));
     }
     return best;
   }

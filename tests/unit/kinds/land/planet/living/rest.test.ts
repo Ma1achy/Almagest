@@ -36,7 +36,7 @@ it('clouds at rest are one picture for one place and moment, however one came th
   expect(await walk([...Array.from({ length: 60 }, (_, i): [CloudView, number] => [view(40, 900, 6.4 + i / 75), 1]), [end, 1]])).toEqual(straight);
   expect(await walk([...Array.from({ length: 60 }, (_, i): [CloudView, number] => [view(40, 900, 8.1 - i / 75), 1]), [end, 1]])).toEqual(straight);
   expect(await walk([[view(40, 900, 7.3), 1]])).not.toEqual(straight);
-}, 60000);
+});
 it('the weather passes from one state to the next without a jump: at the step the later state has all the weight, and is there before it', async () => {
   const { seen, asked, clouds, frame } = stand(20);
   for (let i = 0; i < 200 && !clouds.ready; i++) await frame(view(40, 900, 6.9), 2);
@@ -48,7 +48,7 @@ it('the weather passes from one state to the next without a jump: at the step th
     if (last < 14 && moment >= 14) crossed++; last = moment;
   }
   expect(crossed).toBe(1); expect(asked.flat().filter(s => s === 13)).toHaveLength(4); expect(asked.flat().filter(s => s === 15)).toHaveLength(4);
-}, 30000);
+});
 it('a fast clock mixes states farther apart, so that two are always there; when it stands it is the half hours again', async () => {
   expect([1, 60, 600, 3600, 21600, 86400].map(r => strideFor(r / 3600))).toEqual([1, 1, 1, 6, 48, 192]);
   expect(strideFor(-6)).toBe(strideFor(6)); expect(strideFor(0)).toBe(1); expect(strideFor(1e9)).toBe(STRIDES.at(-1));
@@ -77,4 +77,4 @@ it('a fast clock mixes states farther apart, so that two are always there; when 
   expect(held / n).toBeLessThan(.02);
   for (let i = 0; i < 1500 && (i < 3 || clouds.settling); i++) await frame(at(hours), 1);
   expect(clouds.settling).toBe(false); expect(seen.states.map(s => (s[0] as { step: number }).step)).toEqual([Math.floor(hours * 2), Math.floor(hours * 2) + 1]);
-}, 60000);
+});

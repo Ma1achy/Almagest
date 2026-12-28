@@ -1,3 +1,5 @@
+import { smoothstep01 as smoothStep } from '../../../core/math/smooth';
+export { smoothStep };
 import { cos, exp, sin } from '../../../core/math/det';
 import { streamOf } from '../../../core/stream';
 
@@ -20,11 +22,6 @@ export const mixScalar = (from: number, to: number, share: number): number =>
   from + (to - from) * share;
 
 // source: cubic Hermite smoothstep 3x^2 - 2x^3
-export function smoothStep(edge0: number, edge1: number, value: number): number {
-  if (edge0 === edge1) return value >= edge1 ? 1 : 0;
-  const x = saturate((value - edge0) / (edge1 - edge0));
-  return x * x * (3 - 2 * x);
-}
 
 // source: Perlin quintic C2 interpolant 6x^5 - 15x^4 + 10x^3
 export function easeQuintic(value: number): number {

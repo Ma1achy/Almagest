@@ -1,3 +1,4 @@
+import { scheduler } from 'node:timers/promises';
 import { present } from '../present';
 import { beforeEach, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -8,11 +9,11 @@ import { MAKERS as STONY, aboutPlace, groundSoon } from '../../../../src/makers/
 import { LAND_SUNS } from '../../../../src/makers/land/local-ground/niches';
 import { FUNGI_IDS, FUNGI_LIGHT, fungiView } from '../../../../src/makers/life/flora/fungi';
 import type { Maker } from '../../../../src/makers/land/local-ground/makers';
-import { direction } from '../../../../src/core/math/cube';
+import { direction } from '../../../../src/core/math/geometry/cube';
 import { systemFrames, type BodyScene } from '../../../../src/engine/simulate/worlds/scene';
 import { STONY_SUNS, namedPlace, oldLight } from '../../../../src/ui/search/by-name';
 
-beforeEach(() => new Promise<void>(done => { setTimeout(done, 400); }));
+beforeEach(() => scheduler.yield());
 
 type V3 = [number, number, number];
 const unit = (v: readonly number[]) => { const l = Math.hypot(...v); return v.map(x => x / l); }, dot = (a: readonly number[], b: readonly number[]) => a.reduce((s, x, i) => s + x * b[i]!, 0);
@@ -27,11 +28,11 @@ it('has every living place under the sun, haze and air of its record, at any mom
     for (const t of [0n, 123456789012345n]) { const s = present(namedPlace(id)!.make(t as BodyScene['time'])), on = seen(s); [Math.cos(az) * Math.cos(el), Math.sin(az) * Math.cos(el), Math.sin(el)].forEach((x, i) => expect(on[i], `${m} ${i}`).toBeCloseTo(x, 4)); }
     const { planet } = oldLight(m); expect(planet.haze, m).toBe(haze ?? 0.12); expect(planet.pressure, m).toBeCloseTo(101325 * (thick ?? 1), 3);
   }
-}, 300000);
+});
 it('has every stony place under the sun its maker says, and has one for all', async () => {
   for (const m of STONY) { await groundSoon(m); const a = aboutPlace(m).sun, b = STONY_SUNS[m]; expect(b, m).toBeDefined(); expect(Math.hypot(...b!), m).toBeCloseTo(1, 2); if (a) a.forEach((x, i) => expect(Math.abs(x - b![i]!), m).toBeLessThan(0.001)); const on = seen(present(namedPlace('ground-' + m.replaceAll(' ', '-'))!.make(0n as BodyScene['time']))); unit(b!).forEach((x, i) => expect(on[i], m).toBeCloseTo(x, 3)); }
   expect(STONY_SUNS.valley![2]).toBeCloseTo(Math.sin(31 * Math.PI / 180), 6); expect(STONY_SUNS.valley![0]).toBeCloseTo(Math.sin(218 * Math.PI / 180) * Math.cos(31 * Math.PI / 180), 6); expect(STONY_SUNS['beech wood']![0]).toBeCloseTo(Math.sin(292 * Math.PI / 180) * Math.cos(43 * Math.PI / 180), 6);
-}, 300000);
+});
 it('lights the autumn wood from the left, as its picture shows', () => { const [az] = livingPlace('autumn wood').sky.sun!, v = livingPlace('autumn wood').view, look = Math.atan2(v.look[1] - v.eye[1], v.look[0] - v.eye[0]) * 180 / Math.PI; expect(az - look).toBeCloseTo(75, 0); });
 it('has air only where there is some', () => { const air = (m: Maker) => present(namedPlace('ground-' + m)!.make(0n as BodyScene['time'])).spheres.find(s => s.id === 'world')!.air; for (const m of ['moon', 'europa', 'io'] as const) expect(air(m), m).toBeUndefined(); for (const m of ['mars', 'titan', 'valley'] as const) expect(air(m), m).toBeDefined(); });
 it('has the suns of the solved lands as their own source says', () => {
@@ -39,4 +40,4 @@ it('has the suns of the solved lands as their own source says', () => {
   let n = 0; for (const [, name, type, wet] of /fn named.*/.exec(src)![0].matchAll(/"(\w+)" => Box::new\((\w+)(?: \{ wet: (\w+) \})?/g)) { const v = view.get(type!)!; expect([...LAND_SUNS[name as keyof typeof LAND_SUNS]], name).toEqual((wet === 'false' ? wetOff(src) : v[0]!).slice(6)); n++; } expect(n).toBe(18);
 });
 const wetOff = (src: string): number[] => /if self\.wet \{ \[[^\]]*\] \} else \{ \[([^\]]*)\]/.exec(src)![1]!.split(',').map(Number);
-it('has the suns of the fungi as their maker says', async () => { for (const id of FUNGI_IDS) { if (id === 'm-desert' || id === 'm-band') continue;   await new Promise(r => setTimeout(r, 20)); const { sun } = fungiView(id), [az, el] = FUNGI_LIGHT[id]!; expect(Math.cos((az - sun.fromXDeg) * Math.PI / 180), id).toBeCloseTo(1, 5); expect(el, id).toBeCloseTo(sun.heightDeg, 1); } }, 590000);
+it('has the suns of the fungi as their maker says', async () => { for (const id of FUNGI_IDS) { if (id === 'm-desert' || id === 'm-band') continue;   await scheduler.yield(); const { sun } = fungiView(id), [az, el] = FUNGI_LIGHT[id]!; expect(Math.cos((az - sun.fromXDeg) * Math.PI / 180), id).toBeCloseTo(1, 5); expect(el, id).toBeCloseTo(sun.heightDeg, 1); } });

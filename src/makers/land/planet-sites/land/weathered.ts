@@ -1,11 +1,11 @@
-import { crustOf } from '../../terrain-processes/history/crust';
-import { SPOT } from '../../terrain-processes/history/conditions.ts';
-import { historyOf, live } from '../../terrain-processes/history/index.ts';
-import { palette } from '../../terrain-processes/history/operators.ts';
-import { get } from '../../terrain-processes/history/state.ts';
-import { STONES } from '../../terrain-processes/history/stone.ts';
-import { WORLDS, type World as Climate } from '../../terrain-processes/history/world.ts';
-import { clamp } from '../../terrain-processes/noise';
+import { crustOf } from '../../terrain/history/crust';
+import { SPOT } from '../../terrain/history/conditions.ts';
+import { historyOf, live } from '../../terrain/history/index.ts';
+import { palette } from '../../terrain/history/operators.ts';
+import { get } from '../../terrain/history/state.ts';
+import { STONES } from '../../terrain/history/stone.ts';
+import { WORLDS, type World as Climate } from '../../terrain/history/world.ts';
+import { clamp } from '../../terrain/noise';
 
 export const ROCKS = ['basalt', 'sandstone'] as const;
 const SLOPE = [0, 0.1, 0.2, 0.35, 0.5, 0.7, 1, 1.5];

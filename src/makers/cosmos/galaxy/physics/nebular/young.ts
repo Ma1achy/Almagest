@@ -1,3 +1,4 @@
+import { smoothstep01 as smooth } from '../../../../../core/math/smooth';
 import type { Fraction } from '../../laws/types';
 // source: Orion proplyds, HH 34 and HH 46/47. [R] read, [M] recalled, [A] assumed.
 import { random } from '../gas/clouds';
@@ -14,7 +15,7 @@ export const YOUNG_MAX = 48;
 export const YOUNG_REACH = [6.5, 1.12, 1.35] as const;
 
 const fract = (x: number) => x - Math.floor(x);
-const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
 const KNOTS = 7;
 export const knotNoise = (seed: number, k: number) => { let p = fract((k + 1 + 57 * seed) * 0.1031); p *= p + 33.33; return fract(p * 2 * p); };
 

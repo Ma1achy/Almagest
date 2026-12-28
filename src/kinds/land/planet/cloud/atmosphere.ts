@@ -1,3 +1,4 @@
+import latticeWgsl from '../../../../core/random/lattice.wgsl?raw';
 import cloudLight from '../shaders/cloud/light.wgsl?raw';
 import cloudMarch from '../shaders/cloud/march.wgsl?raw';
 import cloudResolve from '../shaders/cloud/resolve.wgsl?raw';
@@ -5,6 +6,8 @@ import common from '../shaders/common.wgsl?raw';
 import airCommon from '../shaders/air/common.wgsl?raw';
 import cloudBlend from '../shaders/cloud/interpolation.wgsl?raw';
 import cloudCommon from '../shaders/cloud/common.wgsl?raw';
+import phaseWgsl from '../../../../engine/render/shaders/phase.wgsl?raw';
+import { phaseHg } from '../../../../core/physics/light/phase.twin';
 import { resolveWgslModule } from '../../../../engine/render/gpu/wgsl-modules';
 import { CHEAP, DEFAULT, type Settings, type Sources } from '../settings';
 import { MEAN, PHASE, SUN, airless, half, type AirData } from '../data';
@@ -17,8 +20,16 @@ export const COSTS: Record<'cheap' | 'usual' | 'fine' | 'still', { scale: number
   fine: { scale: 1, side: 512, settle: 64, set: { ...DEFAULT, quality: 1.2, lightPerFrame: 6, part: true } },
   still: { scale: 1, side: 512, settle: 3, set: { ...DEFAULT, block: 1, quality: 1.2, lightPerFrame: 96, part: true } },
 };
-const files = { 'common.wgsl': common, 'air/common.wgsl': airCommon, 'cloud/common.wgsl': cloudCommon, 'cloud/light.wgsl': cloudLight, 'cloud/march.wgsl': cloudMarch, 'cloud/resolve.wgsl': cloudResolve };
-export const cloudSources = (): Sources => ({ 'cloud-light': resolveWgslModule('cloud/light.wgsl', files), 'cloud-march': resolveWgslModule('cloud/march.wgsl', files), 'cloud-resolve': resolveWgslModule('cloud/resolve.wgsl', files), 'air-view': '', 'planet-frame': '', 'cloud-blend': cloudBlend });
+const files = {
+  'engine/render/shaders/phase.wgsl': phaseWgsl,
+  'kinds/land/planet/shaders/common.wgsl': latticeWgsl + common,
+  'kinds/land/planet/shaders/air/common.wgsl': airCommon,
+  'kinds/land/planet/shaders/cloud/common.wgsl': cloudCommon,
+  'kinds/land/planet/shaders/cloud/light.wgsl': cloudLight,
+  'kinds/land/planet/shaders/cloud/march.wgsl': cloudMarch,
+  'kinds/land/planet/shaders/cloud/resolve.wgsl': cloudResolve,
+};
+export const cloudSources = (): Sources => ({ 'cloud-light': resolveWgslModule('kinds/land/planet/shaders/cloud/light.wgsl', files), 'cloud-march': resolveWgslModule('kinds/land/planet/shaders/cloud/march.wgsl', files), 'cloud-resolve': resolveWgslModule('kinds/land/planet/shaders/cloud/resolve.wgsl', files), 'air-view': '', 'planet-frame': '', 'cloud-blend': cloudBlend });
 
 export function cloudAir(t: Float32Array, radiusKm: number, ground: Vector3): AirData {
   const out = airless(radiusKm), top = t[1]!, scale = t[2]!, low = radiusKm + t[3]!, clamp = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b);
@@ -36,7 +47,7 @@ export function cloudAir(t: Float32Array, radiusKm: number, ground: Vector3): Ai
   }
   const drop = dropPhase();
   for (let i = 0; i < PHASE; i++) {
-    const at = Math.PI * ((i + 0.5) / PHASE) ** 2, x = Math.sqrt(at / Math.PI) * (ANGLES - 1), a = Math.min(Math.floor(x), ANGLES - 2), hg = (g: number) => (1 - g * g) / (1 + g * g - 2 * g * Math.cos(at)) ** 1.5;
+    const at = Math.PI * ((i + 0.5) / PHASE) ** 2, x = Math.sqrt(at / Math.PI) * (ANGLES - 1), a = Math.min(Math.floor(x), ANGLES - 2), hg = (g: number) => 4 * Math.PI * phaseHg(Math.cos(at), g);
     const ice = 0.55 * hg(0.92) + 0.44 * hg(0.45) + 0.9 * Math.exp(-(((at * 180 / Math.PI - 22.4) / (at * 180 / Math.PI < 22.4 ? 0.5 : 2.2)) ** 2));
     put(out.phase, i, [1, 1, 1]); put(out.phase, PHASE + i, [drop[a]! * (1 - x + a) + drop[a + 1]! * (x - a), ice, 0]);
   }

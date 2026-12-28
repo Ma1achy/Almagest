@@ -1,4 +1,4 @@
-// Runs the first light's own shader and store (kinds/cosmos/early-universe/background/first-light-pass.gpu.ts) in the software browser, with answers of the makers taken from files, and hands back numbers.
+// Runs the first light's own shader and store (kinds/cosmos/primordial/background/first-light-pass.gpu.ts) in the software browser, with answers of the makers taken from files, and hands back numbers.
 //   node tools/studies/early/look.mjs <folder with cases.json> <out folder>
 // cases.json: [{ name, width, height, focal, rows, at, settings, waves, table?, sheet? }], table: file of 4096 x 4 floats in place of the bands' own light.
 // Answers: <folder>/<job>-<fields of the question joined by _>.bin, 32-bit floats; what has no file is told as missing.
@@ -10,7 +10,7 @@ import { chromium } from 'playwright';
 import { softBrowser } from '../../cli/browser/soft-browser.mjs';
 const [, , from, to] = process.argv, cases = JSON.parse(readFileSync(join(from, 'cases.json'), 'utf8'));
 const raw = { name: 'raw', setup(b) { b.onResolve({ filter: /\?raw$/ }, a => ({ path: join(a.resolveDir, a.path.slice(0, -4)), namespace: 'raw' })); b.onLoad({ filter: /.*/, namespace: 'raw' }, a => ({ contents: readFileSync(a.path, 'utf8'), loader: 'text' })); } };
-const code = (await build({ stdin: { contents: `export { FirstLight } from './src/kinds/cosmos/early-universe/background/first-light-pass.gpu'; export * as sky from './src/kinds/cosmos/early-universe/background/sky';`, resolveDir: process.cwd() }, bundle: true, write: false, format: 'esm', plugins: [raw], loader: { '.json': 'json' }, define: { 'import.meta.url': '"http://localhost/"' }, logLevel: 'error' })).outputFiles[0].text;
+const code = (await build({ stdin: { contents: `export { FirstLight } from './src/kinds/cosmos/primordial/background/first-light-pass.gpu'; export * as sky from './src/kinds/cosmos/primordial/background/sky';`, resolveDir: process.cwd() }, bundle: true, write: false, format: 'esm', plugins: [raw], loader: { '.json': 'json' }, define: { 'import.meta.url': '"http://localhost/"' }, logLevel: 'error' })).outputFiles[0].text;
 const server = createServer((q, r) => {
   const p = new URL(q.url, 'http://x').pathname;
   if (p === '/') { r.setHeader('content-type', 'text/html'); r.end('<!doctype html>'); }

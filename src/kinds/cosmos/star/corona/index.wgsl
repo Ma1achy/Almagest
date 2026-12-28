@@ -1,3 +1,4 @@
+// #import ../../../../core/math/integration/erf.wgsl
 // source: cloud/stars-look-3 corona.h (quiet_corona), look.cpp (euv)
 @group(0) @binding(21) var hole_seen: texture_2d<u32>;
 struct Corona { mm: f32, seed: u32, t: f32, sort: f32, super_: f32, heat: f32, poles: u32, unit: f32 }
@@ -64,8 +65,7 @@ fn co_front(e: u32, p: vec3f) -> CoFront {
   let q = vec3f(x, dot(p, a) / (r1.w * slim), dot(p, cross(k, a)) / (r2.x * slim)); let l = length(q); let u = q / max(l, 1e-4); if (l > 1.6) { return CoFront(l / 1.1, l / r2.z, u); }
   let big = 0.085 * sn_noise(u * 1.25, s + 1u); let d = big + 0.040 * sn_noise(u * 2.9, s + 2u) + 0.013 * sn_noise(u * 7.0 + sn_noise3(u * 3.0, s + 4u) * 0.3, s + 3u); return CoFront(l / (1.0 + d), l / (r2.z * (1.0 + 0.45 * big)), u);
 }
-fn co_erf(x: f32) -> f32 { let t = 1.0 / (1.0 + 0.3275911 * abs(x)); return sign(x) * (1.0 - t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429)))) * exp(-min(x * x, 80.0))); }
-fn co_slab(f0: f32, f1: f32, c: f32, w: f32) -> f32 { let a = (f0 - c) / w; let b = (f1 - c) / w; if (abs(b - a) < 0.02) { return exp(-min(sn_sq(0.5 * (a + b)), 80.0)); } if ((a > 4.0 && b > 4.0) || (a < -4.0 && b < -4.0)) { return 0.0; } return 0.8862269 * (co_erf(b) - co_erf(a)) / (b - a); }
+fn co_slab(f0: f32, f1: f32, c: f32, w: f32) -> f32 { let a = (f0 - c) / w; let b = (f1 - c) / w; if (abs(b - a) < 0.02) { return exp(-min(sn_sq(0.5 * (a + b)), 80.0)); } if ((a > 4.0 && b > 4.0) || (a < -4.0 && b < -4.0)) { return 0.0; } return 0.8862269 * (erf(b) - erf(a)) / (b - a); }
 fn co_front_mean(e: u32, A: CoFront, B: CoFront, r: f32) -> f32 {
   let s = u32(co_row(e + 2u).w); let u = normalize(A.u + B.u + vec3f(1e-6)); let fm = 0.5 * (A.f + B.f); let sm = 0.5 * (A.sh + B.sh); if (sm > 1.03 || fm < 0.60 || r < 1.05) { return 0.0; }
   let ahead = sn_smooth(-1.0, 0.55, u.x + 0.25 * sn_noise(u * 1.1, s + 5u)); let w = u + sn_noise3(u * 2.2, s + 6u) * 0.10; let lum = exp(0.75 * sn_noise(w * 1.7, s + 7u) + 0.55 * sn_noise(w * 4.3, s + 8u) + 0.30 * sn_noise(w * 11.0, s + 9u) - 0.5);

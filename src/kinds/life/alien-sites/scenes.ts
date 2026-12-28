@@ -1,9 +1,9 @@
 import type { KindScene } from '../../../engine/run/things/scene';
 import { onSite } from '../../../engine/run/things/scene';
-import type { AlienId } from '../../../makers/life/alien/site-catalogue';
-import { alienScene } from '../../../makers/life/alien/site-catalogue';
+import type { AlienId } from '../../../makers/life/alien/sites';
+import { alienScene } from '../../../makers/life/alien/sites';
 import { type Thing, item } from '../../../engine/simulate/things/laid-kind';
-import type { Copy } from '../../../makers/built/craft/laid/shapes';
+import type { Copy } from '../../../makers/shared/laid/shapes';
 import { alienLaid } from '../../../makers/life/alien/maker';
 
 function of(id: AlienId, cam: string | undefined, name: string, sun: KindScene['sun'], like: string): KindScene<Thing, Copy> {

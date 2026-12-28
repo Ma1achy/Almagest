@@ -1,3 +1,4 @@
+import { add as add3, scale as scale3, dot as dot3, unitOr } from '../../../core/math/vec';
 import { failed, succeeded, type Result } from '../../../core/result';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import type {
@@ -10,22 +11,7 @@ import type {
 } from './records';
 import { rawFieldVectorT } from './sample';
 
-function add3(a: Vector3, b: Vector3): Vector3 {
-  return [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-}
-
-function scale3(v: Vector3, s: number): Vector3 {
-  return [v[0] * s, v[1] * s, v[2] * s];
-}
-
-function dot3(a: Vector3, b: Vector3): number {
-  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-}
-
-function unit3(v: Vector3): Vector3 {
-  const len = Math.hypot(v[0], v[1], v[2]);
-  return len > 1e-30 ? [v[0] / len, v[1] / len, v[2] / len] : [0, 0, 1];
-}
+const unit3 = (v: Vector3): Vector3 => unitOr(v, [0, 0, 1], 1e-30);
 
 function resamplePolyline(points: readonly Vector3[], strengths: readonly number[], targetCount: number): {
   readonly pointsM: readonly Vector3[];

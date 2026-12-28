@@ -1,5 +1,5 @@
 import type { Missing } from '../../missing.dev';
-import { CELLS, direction, faceOf, texelM } from '../../../../core/math/cube';
+import { CELLS, direction, faceOf, texelM } from '../../../../core/math/geometry/cube';
 import type { AnyKind, Cell } from '../../../../engine/run/things/kind';
 import { Feet, type Footing } from '../../../../engine/simulate/solid/feet';
 import { STAND, STEPS } from '../../../../engine/simulate/solid/visitor';

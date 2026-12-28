@@ -1,5 +1,5 @@
 import { byName, draw, inCell } from '../../../core/random/chain';
-import { direction } from '../../../core/math/cube';
+import { direction } from '../../../core/math/geometry/cube';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { YEAR_S, seconds, steps } from '../../../universe/time/clock';
 import { exp, log, pow } from '../../../core/math/det';
@@ -38,7 +38,7 @@ function placeInCell(map: QuakeMap, cell: QuakeCell, mostPer10000Km2: number) {
   };
 }
 
-// source: Gutenberg and Richter 1944, a tenth as many for each step of magnitude; the map counts those of 5 and more (makers/land/terrain-processes/geology `quakes`).
+// source: Gutenberg and Richter 1944, a tenth as many for each step of magnitude; the map counts those of 5 and more (makers/land/terrain/geology `quakes`).
 const MAP_MAGNITUDE = 5, FALL = 1, GREATEST = 9.5;
 const BANDS = [[3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, GREATEST]] as const;
 const atLeast = (m: number) => pow(10, -FALL * (m - MAP_MAGNITUDE));

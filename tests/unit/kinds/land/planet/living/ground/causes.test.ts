@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { faceOf } from '../../../../../../../src/core/math/cube';
+import { faceOf } from '../../../../../../../src/core/math/geometry/cube';
 import { atOnce } from '../../../../../../../src/makers/cosmos/galaxy/slices';
 import { Causes, type Steps } from '../../../../../../../src/makers/land/planet-sites/living/ground/causes';
 import { globeOf } from '../../../../../../../src/makers/land/planet-sites/living/ground/relief';

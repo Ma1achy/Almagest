@@ -11,7 +11,7 @@ it('reads patterns as Vite does', () => {
   expect(patternOf('./*/x.ts').test('./a/b/x.ts')).toBe(false);
   expect(patternOf('../**/plug.ts').test('../a/b/plug.ts')).toBe(true);
   const folder = join(src, 'makers/built/space-works/design');
-  const people = filesOf(folder, '../../made/rust/records/{base,craft,instruments}/peoples/*.json');
+  const people = filesOf(folder, '../../made/records/{base,craft,instruments}/peoples/*.json');
   expect(people.length).toBeGreaterThan(0);
   expect(people.every(file => existsSync(join(folder, file)))).toBe(true);
   expect(new Set(people.map(file => file.split('/').at(-3)))).toEqual(new Set(['base', 'craft', 'instruments']));
@@ -40,4 +40,4 @@ it('gives the twin the designs themselves, not the film\'s tables', async () => 
   const held = [designs()], seen = new Set(), late = [];
   while (held.length) { const x = held.pop(); if (typeof x === 'function' && /readTable/.test(String(x))) late.push(String(x)); if (x && typeof x === 'object' && !seen.has(x)) { seen.add(x); held.push(...x instanceof Map ? x.values() : Object.values(x)); } }
   expect(late).toEqual([]);
-}, 120000);
+});

@@ -85,7 +85,7 @@ fn markPosition(m: Mark) -> vec4f {
 // source: absolute V magnitude of the sun 4.81, Willmer 2018, ApJS 236, 47; faintest star of a dark sky to the bare eye 6.5
 const SUN_MAG: f32 = 4.81;
 const EYE_MAG: f32 = 6.5;
-const TEN_PC_M: f32 = 3.0857e17;
+const TEN_PC_M: f32 = 3.085677581491367e17;
 fn farShare(m: Mark, distanceM: f32) -> f32 {
   let light = (m.shape >> 16u) & 0xffffu;
   let inGalaxy = views[0].inGalaxy;

@@ -1,16 +1,17 @@
+import { lightSpeedMS, planckJs } from '../../../core/physics/constants';
 // source: cloud/planet-aurora
 import type { JobSource } from '../../../engine/run/jobs/queue';
 import { wasmCore, type Exports } from '../../../core/loading/wasm';
-import type { Bands } from '../../../core/physics/light/bands';
+import type { Bands } from '../../../core/physics/light/emission/bands';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import type { CurtainName, Curtains, Globe, GlobeName, OwnGlobe } from '../../../makers/cosmos/aurora/curtains';
-import { linesIn } from '../../../core/physics/light/lines';
+import { linesIn } from '../../../core/physics/light/emission/lines';
 import type { Sphere } from '../../../engine/simulate/worlds/scene';
 import { standing, inFrame } from '../../../core/physics/frames/stand';
-import { direction } from '../../../core/math/cube';
+import { direction } from '../../../core/math/geometry/cube';
 
 interface Core extends Exports { room(n: number): number; at(): number; size(): number; level(k: number): void; veil(): void; lines(): void; globe(which: number): void }
-const core = wasmCore<Core>('aurora', () => new URL('./aurora.wasm', import.meta.url), '3a4bf8f33055');
+const core = wasmCore<Core>('aurora', () => new URL('./aurora.wasm', import.meta.url), '63cc98dbb6dc');
 
 // source: cloud/planet-aurora scenes.py (VIEWS), planet-effects shots.rs
 export const CURTAINS = {
@@ -112,7 +113,7 @@ export const auroraSource: JobSource & { jobs: { globe: { estimateMs: number; ke
 } } } };
 
 const LINES_UM = [.5577, .4278, .3914, .4709, .6450], RED_UM = .6300, GLOW_UM = [.5577, .6300, .5893, .68, .52];
-const kiloR = (um: number): WattsPerSqMSr => 1e13 / (4 * Math.PI) * 6.62607015e-34 * 299792458 / (um * 1e-6);
+const kiloR = (um: number): WattsPerSqMSr => 1e13 / (4 * Math.PI) * planckJs * lightSpeedMS / (um * 1e-6);
 export const auroraHere = (onHere?: () => void): boolean => core.here(onHere);
 export function auroraTables(bands: Bands, of = (um: number): Vector3 => linesIn(bands, [[um, kiloR(um)]])): { rows: Float32Array; sums: Float32Array } {
   const raw = core.ask(c => { c.lines(); const o = c.at(); return new Float32Array(c.memory.buffer.slice(o, o + 4 * c.size())); }), fast = LINES_UM.map(of), red = of(RED_UM), glow = GLOW_UM.map(of), rows = new Float32Array(3 * SORTS * ROWS), sums = new Float32Array(3 * SORTS), n = 5 * ROWS, redAt = (BEAMS + 2) * n, glowAt = redAt + ROWS;

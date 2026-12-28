@@ -1,6 +1,6 @@
-import type { LaidMaker } from '../../../makers/built/craft/laid/scene';
+import type { LaidMaker } from '../../../makers/shared/laid/scene';
 import { item, laidKind } from '../../../engine/simulate/things/laid-kind';
-import { type Copy, type Laid, shapesOf } from '../../../makers/built/craft/laid/shapes';
+import { type Copy, type Laid, shapesOf } from '../../../makers/shared/laid/shapes';
 import { madeCell } from '../../../engine/run/things/made-land';
 import { allSeaMaker, allSeaScene, type AllSeaView } from '../../../makers/life/alien-seas/all-sea';
 import { type AllSeaPlace, isAllSea, seaSeen } from '../../../makers/life/alien-seas/places';

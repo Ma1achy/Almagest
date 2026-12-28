@@ -1,3 +1,4 @@
+import { equilibriumRangeM } from '../../../../core/physics/orbits/tides';
 import { eastNorthAt } from '../compass';
 import { moment, seconds, steps, type Moment } from '../../../../universe/time/clock';
 import { places } from '../../../../universe/systems/orbits/orbit';
@@ -49,7 +50,7 @@ function contributorsAt({ system, world }: Pull, at: Moment): TideContributor[] 
   const all = places(system, at), here = all.get(world.id)!;
   return system.bodies.filter(b => pullsOn(world, b) && b.mass > 0).map(b => {
     const there = all.get(b.id)!, away = Math.hypot(there[0] - here[0], there[1] - here[1], there[2] - here[2]);
-    const whole = 1.5 * (b.mass / world.mass) * (world.radius / away) ** 3 * world.radius;
+    const whole = equilibriumRangeM(b.mass, world.mass, world.radius, away);
     const moved = world.locked && world.orbit && world.about === b.id ? Math.min(1, 3 * world.orbit.e + Math.abs(Math.sin(world.tilt))) : 1;
     return { id: b.id, name: b.name, kind: b.kind, rangeM: whole * moved };
   });

@@ -70,7 +70,7 @@ describe('the accepted look', () => {
         "preset tidal_shells": "b0d16d837df3fb04",
       }
     `);
-  }, 120000);
+  });
   it('is what the laws hand on for a preset', () => {
     for (const [name, params] of Object.entries(PRESETS)) expect(proceduralParamsFromRecord(recordFromProceduralParams(params)), name).toEqual(params);
   });

@@ -1,6 +1,6 @@
 import accepted from '../universe/accepted.json';
 import groundWaits from '../time/waits.json';
-import { hasAnimals, type AlienId } from '../../makers/life/alien/site-catalogue/index';
+import { hasAnimals, type AlienId } from '../../makers/life/alien/sites/index';
 import { LAND_VIEWS } from '../../kinds/land/planet/land/views';
 import { oldWorld } from '../../makers/land/planet-sites/made/index';
 import { SYSTEM_LIST } from '../../kinds/land/planet/living/systems';
@@ -8,7 +8,7 @@ import { LISTED, stageId } from '../../session/worlds/made-stage';
 import { WORK_LIST, workId } from '../../session/worlds/works-stage';
 import { PICTURES } from '../../makers/built/made/pictures';
 import { ALL_SCENARIOS } from '../../makers/cosmos/galaxy/presets/index';
-import { NEBULAE, REGIONS } from '../../engine/render/study/scenes';
+import { NEBULAE, REGIONS } from '../../engine/render/nebulae/scenes';
 import { GALAXY_TO_ATOM, SMALL_SCENES } from '../../kinds/life/microscopic/view/scene-list';
 import { NAMED } from './by-name';
 import { JETS, PLACES } from '../place/index';

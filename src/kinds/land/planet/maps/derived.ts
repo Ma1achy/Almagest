@@ -1,5 +1,6 @@
+import { CLIMATE_ZONES, classifyClimateZone, drynessIndex } from '../../../../makers/land/climate/zones';
 import { exposure } from '../../../../makers/land/planet-sites/land/craters';
-import { add, cross, dot, scale, unit } from '../../../../makers/land/terrain-processes/noise';
+import { add, cross, dot, scale, unit } from '../../../../makers/land/terrain/noise';
 import { world } from '../../../../makers/land/planet-sites/land/ground/relief';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { CLIMATE_SIDE, REACH, eastOf, lapse, readAt } from '../../../../makers/land/planet-sites/living/globe';
@@ -16,21 +17,16 @@ export function yearly(lat: number, tilt: number): number {
   return Math.max(0, all / n);
 }
 
-/**
- * Zones of life by Holdridge (1967, Life Zone Ecology): by the warmth that plants use (the mean held between 0 and 30 C), the rain of a year, and the share of it that the air could
- * take back, 58.93 mm for each of those degrees. His thirty-odd zones are put together by belt and dampness to ten. The engine has no months yet, so the mean of the year stands for theirs.
- */
-export const ZONES = ['Ice', 'Tundra', 'Cold desert', 'Boreal forest', 'Steppe', 'Temperate forest', 'Temperate rainforest', 'Desert', 'Dry tropical forest', 'Tropical rainforest'] as const;
-const ZONE_COLOURS = [[.92, .95, .97], [.62, .7, .72], [.72, .66, .58], [.2, .42, .42], [.82, .76, .42], [.38, .62, .28], [.12, .46, .3], [.93, .62, .3], [.6, .55, .12], [.04, .32, .12]] as const;
-const used = (kelvin: number) => Math.max(0, Math.min(30, kelvin - 273.15));
-export const takes = (kelvin: number) => 58.93 * used(kelvin);
-export function zoneOf(kelvin: number, rainMm: number): number {
-  const t = used(kelvin), dry = takes(kelvin) / Math.max(rainMm, 1);
-  if (t < 1.5) return 0;
-  if (t < 3) return 1;
-  if (t < 6) return dry > 2 ? 2 : 3;
-  if (t < 18) return dry > 4 ? 2 : dry > 1 ? 4 : dry > .5 ? 5 : 6;
-  return dry > 4 ? 7 : dry > 1 ? 8 : 9;
+export const ZONES = CLIMATE_ZONES.slice(0, CLIMATE_ZONES.indexOf('Ocean'));
+const ZONE_COLOURS = [[.92, .95, .97], [.62, .7, .72], [.72, .66, .58], [.2, .42, .42], [.82, .76, .42], [.38, .62, .28], [.12, .46, .3], [.93, .62, .3], [.765, .585, .21], [.6, .55, .12], [.04, .32, .12]] as const;
+// source: annual globe fields supply only the annual mean for the warmest month.
+export function zoneOf(meanTempK: number, rainMm: number): number {
+  const annualRainMYr = rainMm / 1000;
+  return classifyClimateZone({
+    isSea: false, seaIceCover: 0, glacierIceCover: 0, hasWater: true,
+    meanTempK, warmestMonthK: meanTempK, annualRainMYr,
+    dryness: drynessIndex(0, annualRainMYr, meanTempK),
+  });
 }
 
 function basins(R: Float32Array, high: (d: Vector3) => number): WorldMap | null {
@@ -63,7 +59,7 @@ export function derived(w: Known, high: (d: Vector3) => number, sea: boolean, he
   }
   if (!p || !g || !sea) return out;
   const warm = (d: Vector3) => readAt(g.warmth, CLIMATE_SIDE, d), land = (f: (d: Vector3) => number) => (d: Vector3) => high(d) < 0 ? NaN : f(d), water = (f: (d: Vector3) => number) => (d: Vector3) => high(d) < 0 ? f(d) : NaN, air = (d: Vector3) => warm(d) - lapse(p) * Math.max(high(d), 0), rain = (d: Vector3) => 1000 * readAt(g.rain, CLIMATE_SIDE, d);
-  out.push({ id: 'dryness', name: 'Dryness', group: 'Climate', unit: 'times the rain', read: land(d => takes(air(d)) / Math.max(rain(d), 1)), scale: { of: 'amount', low: .2, high: 10, log: true, ramp: 'embers' } });
+  out.push({ id: 'dryness', name: 'Dryness', group: 'Climate', unit: 'times the rain', read: land(d => drynessIndex(0, rain(d) / 1000, air(d))), scale: { of: 'amount', low: .2, high: 10, log: true, ramp: 'embers' } });
   out.push({ id: 'zones', name: 'Climate zones', group: 'Climate', unit: '', read: land(d => zoneOf(air(d), rain(d))), scale: { of: 'kinds', names: ZONES, colours: ZONE_COLOURS } });
   const deep = w.ground!.heights.reduce((a, b) => Math.min(a, b), 0); if (deep < 0) out.push({ id: 'depth', name: 'Depth', group: 'Water', unit: 'm', read: water(d => -high(d)), scale: { of: 'amount', low: 0, high: -deep, ramp: 'sea' } });
   const top = g.warmth.reduce((a, b) => Math.max(a, b), 0), foot = g.warmth.reduce((a, b) => Math.min(a, b), Infinity); if (top > FREEZES + 1) out.push({ id: 'sea-warmth', name: 'Sea temperature', group: 'Water', unit: 'K', read: water(d => Math.max(FREEZES, warm(d))), scale: { of: 'amount', low: Math.max(FREEZES, Math.floor(foot)), high: Math.ceil(top) } });

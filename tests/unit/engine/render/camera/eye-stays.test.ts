@@ -36,7 +36,7 @@ describe.each(scenes)('%s', (_, begin) => {
       const k = reach(seen(s)) / was; if (!(k > 1 / 8.001)) wrong.push(`${d.name} sees ${(1 / k).toFixed(0)} times too wide`);
     }
     expect(wrong).toEqual([]);
-  }, 60000);
+  });
   it('is back as it was once the first camera is taken again', () => {
     const wrong: string[] = [], list = all(begin()), hubble = list.find(d => d.name === 'Hubble ACS')!;
     for (const startDevice of [hubble, list.find(d => d.name === 'Ideal space camera')!]) for (const d of list) {
@@ -49,7 +49,7 @@ describe.each(scenes)('%s', (_, begin) => {
       if (!nearly(reach(s.camera), before[0]!) || (s.camera.digitalZoom ?? 1) !== before[1]) wrong.push(`${startDevice.name}, ${d.name}: lens ${before[0]} to ${reach(s.camera)}`);
     }
     expect(wrong).toEqual([]);
-  }, 120000);
+  });
   it('stays so through all of them one after another', () => {
     const s = begin(), list = all(s), eye = JSON.stringify(cameraEye(s.camera)), hubble = list.find(d => d.name === 'Hubble ACS')!;
     film.useDevice(s, hubble);
@@ -58,7 +58,7 @@ describe.each(scenes)('%s', (_, begin) => {
     film.useDevice(s, hubble);
     expect(JSON.stringify(cameraEye(s.camera))).toBe(eye);
     expect(reach(s.camera) / was).toBeCloseTo(1, 7);
-  }, 60000);
+  });
 });
 it('says which lens a film camera needs for a far galaxy, and keeps its own near by', () => {
   const s = start('spiral'); film.useFilm(s, 'portra'); expect(s.camera.filmFocalMm).toBeGreaterThan(8 * 50); expect(reach(seen(s))).toBeCloseTo(reach(s.camera), 6);

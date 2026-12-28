@@ -1,5 +1,5 @@
-import { FIRST_LIGHT_KEYS } from '../../../src/kinds/cosmos/early-universe/background/settings';
-import { WEB_KEYS } from '../../../src/kinds/cosmos/early-universe/web/view';
+import { FIRST_LIGHT_KEYS } from '../../../src/kinds/cosmos/primordial/background/settings';
+import { WEB_KEYS } from '../../../src/kinds/cosmos/primordial/web/view';
 import {filmCamera} from '../../../src/engine/render/film/camera';
 import {filmDevice} from '../../../src/makers/cosmos/galaxy/spectrum/film-device';
 import {choices} from '../../../src/ui/device-picker';

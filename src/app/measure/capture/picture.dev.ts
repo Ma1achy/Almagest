@@ -1,9 +1,10 @@
 import { failed, succeeded, type Result } from '../../../core/result';
+import { REC709_LUMA, srgbToLinearScalar } from '../../../core/physics/light/srgb.twin';
 import type { Picture, EyeError, Difference, Flicker, Ghost } from './picture-data.dev';
 import { quantile, median, round } from '../frame/stats.dev';
 
 type Plane = Float32Array;
-export const LUMA = [.2126, .7152, .0722] as const;
+export const LUMA: readonly [number, number, number] = [REC709_LUMA[0]!, REC709_LUMA[1]!, REC709_LUMA[2]!];
 function luma(p: Picture): Plane {
   const n = p.width * p.height, out = new Float32Array(n);
   for (let i = 0, k = 0; i < n; i++, k += 4) out[i] = LUMA[0] * p.data[k]! + LUMA[1] * p.data[k + 1]! + LUMA[2] * p.data[k + 2]!;
@@ -60,7 +61,7 @@ export function eyeError(reference: Picture, shown: Picture, pixelsPerDegree = 6
   let seen = 0; for (const x of total) if (x > 1) seen++;
   return succeeded({ seen: round(seen / n, 5), strong: round(quantile(total, .99), 2) });
 }
-export const linear = Float64Array.from({ length: 256 }, (_, i) => { const x = i / 255; return x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; });
+export const linear = Float64Array.from({ length: 256 }, (_, i) => srgbToLinearScalar(i / 255));
 
 // source: tools/universe/compare.py
 function detail(a: Plane, b: Plane, w: number, h: number): [number | null, number | null] {

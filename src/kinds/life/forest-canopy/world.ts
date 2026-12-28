@@ -7,7 +7,7 @@ import { partsOfBox, type Box } from '../../../makers/life/flora/sites/box';
 import { crowns } from '../../../makers/life/flora/sites/wood/canopy';
 import { cellMiddle } from '../../../engine/run/things/place';
 import { inFrame, standing } from '../../../core/physics/frames/stand';
-import { packNormal } from '../../../core/math/normal';
+import { packNormal } from '../../../core/math/geometry/normal';
 import { grownFor, type Stem, type Turn } from '../../../makers/life/flora/sites/wood';
 import { TREES } from '../../../makers/life/flora/trees/all';
 import { matterOf } from '../../../engine/simulate/life/tree/record';

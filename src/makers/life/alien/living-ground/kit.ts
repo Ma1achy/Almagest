@@ -1,8 +1,8 @@
 // source: cloud/wild-worlds living-ground/kit.ts
 import { type Affine, type Material as Plain, Scene as PlainScene, type Vector3, mul } from '../../flora/growth/kit';
 import type { Bare, Trees } from './place.ts';
-import type { Land } from '../planetary-habitats/land.ts';
-import type { Rock } from '../planetary-habitats/solids.ts';
+import type { Land } from '../habitats/land.ts';
+import type { Rock } from '../habitats/solids.ts';
 export * from '../../flora/growth/kit';
 export interface Material extends Plain { kind: number; emit?: Vector3; held?: boolean }
 export interface Lamp { p: Vector3; r: number; i: Vector3 }

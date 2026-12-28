@@ -14,7 +14,7 @@ fn put_word(at: u32, v: u32) { let o = at % EACH; switch at / EACH { case 0u: { 
 @group(0) @binding(5) var<storage, read_write> spans: array<f32>;
 var<private> LAY: array<u32, 4> = array<u32, 4>(0u, 3u, 12u, 6u);
 fn sm(a: f32, b: f32, x: f32) -> f32 { let t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
-fn hash(x: i32, y: i32, z: i32, s: u32) -> u32 { var h = (bitcast<u32>(x) * 0x8da6b343u) ^ (bitcast<u32>(y) * 0xd8163841u) ^ (bitcast<u32>(z) * 0xcb1ab31fu) ^ (s * 0x9e3779b9u); h ^= h >> 15u; h *= 0x2c1b3c6du; h ^= h >> 12u; h *= 0x297a2d39u; return h ^ (h >> 15u); }
+fn hash(x: i32, y: i32, z: i32, s: u32) -> u32 { return lattice_weather(u32(x), u32(y), u32(z), s); }
 fn on_page(g: vec2u) -> vec2i { return vec2i(g + tile.from_) - i32(RIM); }
 fn within(p: vec2i, rim: i32) -> bool { return all(p >= vec2i(rim)) && all(p < vec2i(i32(P.size) - rim)); }
 fn outside(g: vec3u) -> bool { return g.x >= tile.wide || g.y >= tile.wide; }

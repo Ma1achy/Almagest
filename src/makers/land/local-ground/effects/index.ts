@@ -1,3 +1,5 @@
+import { smoothstep01 as smooth } from '../../../../core/math/smooth';
+import { saturatedWaterKgM3 } from '../../../../core/physics/matter/vapour';
 // source: cloud/planet-effects (state.rs, shots.rs)
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import type { CurtainName } from '../../../cosmos/aurora/curtains';
@@ -29,15 +31,11 @@ export const MILD: State = {
   cirrus: 0, nightCloud: 0, pollen: 0, seeds: 0, fall: 0, fireflies: 0, lava: 0, rockfall: 0, geyser: 0,
 };
 
-const smooth = (a: number, b: number, x: number) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
 
 export const movesSnow = (s: State) => 0.16 + 0.30 * (1 - Math.exp(-s.snowAge / 30)) + 0.1 * smooth(-5, 0, s.t);
 // source: Magnus form (kg/m3)
-const full = (t: number) => 611.2 * Math.exp(17.62 * t / (243.12 + t)) / (461.5 * (t + 273.15));
-const fullIce = (t: number) => 611.2 * Math.exp(22.46 * t / (272.62 + t)) / (461.5 * (t + 273.15));
+const full = (t: number) => saturatedWaterKgM3(t + 273.15);
+const fullIce = (t: number) => saturatedWaterKgM3(t + 273.15, true);
 
 export const damp = (s: State) =>
   s.haze * 1e-3 * Math.max(1 - Math.min(s.rh, 0.985), 0.015) ** -0.5

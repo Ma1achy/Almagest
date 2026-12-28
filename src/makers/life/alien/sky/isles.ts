@@ -10,7 +10,7 @@ import { BUSHES, SPECIES } from '../living-ground/plants/species.ts';
 import type { Stem } from '../living-ground/place.ts';
 
 interface Core { memory: WebAssembly.Memory; room(n: number): number; at(): number; plant_names(n: number): number; stand(n: number): number; camera(n: number): number; high(x: number, y: number): number; tone(x: number, y: number, z: number, gx: number, gy: number, fine: number): void }
-const core = wasmCore<Core>('sky isles', () => new URL('./isles.wasm', import.meta.url), 'e74a5d9ed437');
+const core = wasmCore<Core>('sky isles', () => new URL('./isles.wasm', import.meta.url), 'a1c873db65a3');
 export const tableHere = (onHere?: () => void): boolean => core.here(onHere);
 export const tableSoon = () => core.soon();
 export const TABLE = ['wide', 'bridge', 'ledge', 'close', 'below', 'evening', 'life'] as const;

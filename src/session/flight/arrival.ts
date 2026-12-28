@@ -81,7 +81,7 @@ function workerPost(worker: Worker): Post {
 function createUniverse(host: Host, seed: number, how: Common) {
   const cores = globalThis.navigator?.hardwareConcurrency ?? 4;
   const make = (failed: (why: string) => void): Post => workerPost(
-    spawn('universe', () => new Worker(new URL('../../universe/catalogue.worker.ts', import.meta.url), { type: 'module' }), failed),
+    spawn('universe', () => new Worker(new URL('../../universe/catalogue/query.worker.ts', import.meta.url), { type: 'module' }), failed),
   );
   return new Universe(host, make, Math.max(1, Math.min(4, cores - 2)), seed, how);
 }

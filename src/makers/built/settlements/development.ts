@@ -1,3 +1,5 @@
+import { powerAtKardashevW } from '../../shared/kardashev';
+import { irradianceWm2 } from '../../../core/physics/light/stellar';
 import { draw } from '../../../core/random/chain';
 import { exp, log } from '../../../core/math/det';
 import { LEAF_OXYGEN } from '../../../universe/systems/air/oxygen';
@@ -212,7 +214,7 @@ export function developmentOf(peopleSeed: number, people: PeopleBaseRecord, caus
   const { gravityMs2, radiusM, temperatureK, pressurePa, waterShare, rainMYr, oxygenFraction, starLuminosityW, orbitRadiusM } = causes;
   const gives = causes.gives ?? UNKNOWN, unknown = causes.gives ? [] : ['fuel laid down by life', 'uranium', 'heat from inside', 'relief', 'bodies of the system'];
   const brings = options.brings ?? new Set<DevelopmentStepId>(), mostKardashev = options.mostKardashev ?? 4;
-  const area = 4 * Math.PI * radiusM * radiusM, land = area * clampUnit(1 - waterShare), sea = area - land, fluxWm2 = starLuminosityW / (4 * Math.PI * orbitRadiusM * orbitRadiusM);
+  const area = 4 * Math.PI * radiusM * radiusM, land = area * clampUnit(1 - waterShare), sea = area - land, fluxWm2 = irradianceWm2(starLuminosityW, orbitRadiusM);
   const groundLightWm2 = fluxWm2 / 4 * GROUND_LIGHT, leafy = oxygenFraction >= LEAF_OXYGEN;
   const plantsWm2 = leafy ? Math.min(miamiWm2(temperatureK, rainMYr * 1000), LEAF_MOST * groundLightWm2) : 0;
   const lit = Math.min(1, LEAF_MOST * groundLightWm2 / EARTH_PLANTS_WM2), needPerHeadW = needOf(people.body.massKg), inWater = people.environment.medium === 'water';
@@ -306,7 +308,7 @@ export function developmentOf(peopleSeed: number, people: PeopleBaseRecord, caus
     yes('system', from + log(1 + FIRST_TOWN_KG * POWER_PER_YEAR / liftedKgYear) / POWER_PER_YEAR, `${gives.neighbours} bodies to mine, once ${said(FIRST_TOWN_KG)} kg are lifted`);
   }
 
-  const shellM2 = 4 * Math.PI * orbitRadiusM * orbitRadiusM, collects = Math.min(SWARM_MOST, gives.feedstockKg / COLLECTOR_KG_M2 / shellM2, exp((10 * mostKardashev + 6) * Math.LN10) / starLuminosityW), swarmMostW = collects * starLuminosityW;
+  const shellM2 = 4 * Math.PI * orbitRadiusM * orbitRadiusM, collects = Math.min(SWARM_MOST, gives.feedstockKg / COLLECTOR_KG_M2 / shellM2, powerAtKardashevW(mostKardashev) / starLuminosityW), swarmMostW = collects * starLuminosityW;
   const whenW = (watts: Watts, from: Years) => from + Math.max(0, (log(swarmMostW / FIRST_STATION_W - 1) - log(swarmMostW / watts - 1)) / POWER_PER_YEAR);
   const noSwarm = why([has('system'), 'no works in space'], [swarmMostW > heatMostW, `${said(gives.feedstockKg)} kg of loose rock and ${said(starLuminosityW)} W of starlight give less than their world`]);
   if (has('system') && swarmMostW > FIRST_STATION_W) sources.push({ id: 'swarmW', from: steps.system.firstReachedYears!, startW: FIRST_STATION_W, mostW: swarmMostW, stockJ: Infinity });

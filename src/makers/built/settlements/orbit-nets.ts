@@ -1,5 +1,5 @@
+import { irradianceWm2, temperatureKFromFlux } from '../../../core/physics/light/stellar';
 import type { Moment } from '../../../universe/time/clock';
-import { STEFAN } from '../../../universe/systems/record';
 import type { CivilisationSnapshot, WorldCauses } from './people';
 import {
   clampUnit,
@@ -80,7 +80,7 @@ export function computeCivilisationEmissions(
     thermalExcessW,
     radioFluxWm2At(distanceM: Metres): WattsPerSquareMetre {
       if (radioPowerW <= 0 || !(distanceM > 0)) return 0;
-      return radioPowerW / (4 * Math.PI * distanceM * distanceM);
+      return irradianceWm2(radioPowerW, distanceM);
     },
   };
 }
@@ -88,7 +88,7 @@ export function computeCivilisationEmissions(
 // source: Stefan-Boltzmann; thin mirrors shine from both sides, those behind hidden by the share in front
 export function swarmKelvin(powerW: Watts, share: Ratio, shellRadiusM: Metres): Kelvin {
   const area = share * (2 - share) * 4 * Math.PI * shellRadiusM * shellRadiusM;
-  return powerW > 0 && area > 0 ? Math.sqrt(Math.sqrt(powerW / (area * STEFAN))) : 0;
+  return powerW > 0 && area > 0 ? temperatureKFromFlux(powerW / area) : 0;
 }
 
 export function buildOrbitalNets(causes: WorldCauses, snapshot: CivilisationSnapshot): OrbitalCivilisationNets {

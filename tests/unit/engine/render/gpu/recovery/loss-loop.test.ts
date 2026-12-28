@@ -99,7 +99,7 @@ it('gives back one level after three good minutes, before the eyes of the visito
   await b.draw(110); expect(tier()).toBe(1); expect(b.gpu.safeArea! / (full / 2.25)).toBeCloseTo(1, 4); expect(submitBudgetMs()).toBe(40);
   await b.draw(190); expect(tier()).toBe(0); expect(b.gpu.safeArea).toBeNull(); expect(b.gpu.smaller).toBe(false); expect(submitBudgetMs()).toBe(120);
   expect(b.gpu.lease!.device).toBe(device); expect(b.gpu.rebuilds).toBe(rebuilds); expect(b.gpu.lease!.active).toBe(true);
-}, 30_000);
+});
 it('stays down for the visit when a loss follows soon after it went up, and not when it follows late', async () => {
   for (const [lives, stays] of [[400, true], [1000, false]] as const) {
     localStorage.removeItem('almagest.gpu.losses'); localStorage.removeItem('almagest.gpu.heldArea');
@@ -111,7 +111,7 @@ it('stays down for the visit when a loss follows soon after it went up, and not 
     await b.draw(lives - 180); expect(b.deaths).toHaveLength(2); expect(tier()).toBe(1);
     await b.draw(200); expect(tier(), `after ${lives} s`).toBe(stays ? 1 : 0); b.gpu.close();
   }
-}, 30_000);
+});
 it('gives back what went for want of memory once half of it is free, and at once when asked', async () => {
   const b = browser(CHROME, () => Infinity);
   await b.gpu.connect();
@@ -124,7 +124,7 @@ it('gives back what went for want of memory once half of it is free, and at once
   b.gpu.mostBytes = most; await b.draw(3); expect(b.gpu.telemetry.gpuTier).toBe(0);
   b.gpu.fail(new MemoryPressure('no room')); await b.draw(220); expect(b.gpu.telemetry.gpuTier).toBe(1);
   b.gpu.fullAgain(); expect(b.gpu.telemetry.gpuTier).toBe(0); expect(b.gpu.smaller).toBe(false);
-}, 30_000);
+});
 it('waits after the second loss for nothing but the rest of the 125 seconds', async () => {
   // source: bench losses 55 s apart with 70 s of rest
   const b = browser(CHROME, n => n === 1 ? 32 : n === 2 ? 16 * 52 : Infinity); await b.gpu.connect(); await b.draw(62); expect(b.deaths).toHaveLength(2);

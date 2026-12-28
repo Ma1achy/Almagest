@@ -1,5 +1,6 @@
+import { frequencyWeight } from '../../../../../core/physics/light/planck';
 import { fetchBytes } from '../../../../../core/loading/held-file';
-import type { Bands } from '../../../../../core/physics/light/bands';
+import type { Bands } from '../../../../../core/physics/light/emission/bands';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import { BANDS_UM, bandShares, type Files } from '../../../../../engine/render/worlds/weather-files';
 import { EYE_BANDS, EYE_WAVELENGTHS_UM, NATIVE_CURVES } from '../../../../../core/physics/light/filters/cones';
@@ -20,7 +21,7 @@ export const waterShares = (b: Bands, kelvin = 5772): number[][] => listOf(b, ke
 });
 function coneOf(i: number, kelvin: number): [number, number][] {
   const { um, t } = NATIVE_CURVES[EYE_BANDS[i]!]!;
-  return um.slice(1).map((u, k) => { const m = 0.5 * (u + um[k]!); return [m, 0.5 * (t[k + 1]! + t[k]!) * Math.log(u / um[k]!) / (m ** 3 * Math.expm1(14387.769 / (m * kelvin)))]; });
+  return um.slice(1).map((u, k) => { const m = 0.5 * (u + um[k]!); return [m, 0.5 * (t[k + 1]! + t[k]!) * Math.log(u / um[k]!) * frequencyWeight(m, kelvin)]; });
 }
 // source: cloud/planet-clouds-4 render.rs (lerp)
 const at = (x: readonly [number, number, number, number], l: number) => { const i = l < 0.5 ? 0 : l < 0.6 ? 1 : 2; return x[i]! + (x[i + 1]! - x[i]!) * Math.min(Math.max((l - [0.4, 0.5, 0.6, 0.7][i]!) / 0.1, -0.2), 1); };

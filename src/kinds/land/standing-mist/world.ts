@@ -6,11 +6,11 @@ import { madeCell } from '../../../engine/run/things/made-land';
 import { isLiving } from '../../../makers/land/local-ground/makers';
 import type { OldSky } from '../../../makers/life/flora/sites/places';
 import { keptOf } from '../../../makers/land/local-ground/kept';
-import works from '../../../makers/built/made/townscapes/views.json';
-import { substance } from '../../../makers/shared/stuffs/substances';
+import works from '../../../makers/built/towns/scenes/views.json';
+import { substance } from '../../../core/physics/matter/substances/index';
 import { materialRow } from '../../../core/physics/matter/types';
 import type { Vector3 } from '../../../core/physics/matter/types';
-import type { Mist } from '../../../core/physics/matter/mist';
+import type { Mist } from '../../../makers/shared/records/air/mist';
 
 type PerMetre = number;
 type UnitInterval = number;

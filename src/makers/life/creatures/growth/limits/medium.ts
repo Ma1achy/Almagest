@@ -1,3 +1,4 @@
+import { buoyantRadiusM } from '../../../../../core/physics/dynamics/buoyancy';
 import { failed, succeeded, type Result } from '../../../../../core/result';
 import { pow } from '../../../../../core/math/det';
 import type { BodyBuildFault, LawNote, WorldLimitsInput } from '../types';
@@ -188,8 +189,7 @@ export function checkMediumLimits(
   if (raw.gas && world.medium !== 'water') {
     // source: Archimedes buoyancy of H2 / warm gas envelope: liftKgM3 = max(0, rho_air * 0.86) for non-H2 atmospheres or 0.08 * rho_air for H2 sieved/warmed envelopes (aloft/air.ts)
     const liftKgM3 = world.airDensityKgM3 * 0.35;
-    // source: aloft/air.ts floatRadius: (4/3)*pi*r^3 * lift = 4*pi*r^2 * skin*(1+load) => r_min = 3 * skin * 1.8 / lift
-    const minFloatRadiusM = liftKgM3 > 1e-4 ? (3 * floatSkinKgM2(state.massKg)) / liftKgM3 : Infinity;
+    const minFloatRadiusM = buoyantRadiusM(floatSkinKgM2(state.massKg), liftKgM3);
     if (!Number.isFinite(minFloatRadiusM) || minFloatRadiusM > 2500) {
       return failed({
         kind: 'float-cannot-lift',

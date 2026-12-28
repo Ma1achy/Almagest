@@ -51,7 +51,7 @@ it('reads file and line back through a named bundle of the twin', async () => {
   const spin = byFunction(sampled.parts, sampled.locate).functions.find(f => f.name === 'spinHere');
   expect(spin).toMatchObject({ file: '<stdin>', line: 3, thread: 'worker 7 a.ts' });
   expect(JSON.stringify(sampled.raw)).toContain('almagest-twin:worker 7 a.ts');
-}, 120_000);
+});
 
 it('lists the files of every frame, with what each allocates, and keeps the makers apart', () => {
   const at = (file, thread, name = 'f') => ({ file, name, line: 3, thread, calls: 2 });
@@ -73,4 +73,4 @@ it('counts which files ran in each frame of the running page in the twin', async
     expect(every).toContain('src/engine/render/level/choice.ts');
     expect(every).not.toContain('src/ui/agent/serve.dev.ts');
   } finally { await host.close(); }
-}, 280_000);
+});

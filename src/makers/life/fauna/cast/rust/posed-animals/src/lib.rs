@@ -4,4 +4,4 @@ pub mod gait;
 pub mod hair;
 pub mod stage;
 pub mod write;
-pub use ::body::m;
+pub use ::body::vector;

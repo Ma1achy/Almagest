@@ -1,5 +1,5 @@
 //! source: ESTIMATE, flora host sizes (mm)
-use crate::{geo::*, look::*, m::*, trace::Scene};
+use crate::{geo::*, look::*, math::*, trace::Scene};
 pub struct Skins {
     pub petal: u32,
     pub leaf: u32,
@@ -183,10 +183,10 @@ fn floret(g: &mut Geo, k: &Skins, m: &M, l: f32, lobe: f32, spread: f32, c0: V, 
         g.ball(q, V::all(0.024), 4, V(1.15, 1.6, 9.0), k.pollen);
     }
 }
-include!("knapweed.rs");
-include!("rose.rs");
-include!("grass.rs");
-include!("meadow.rs");
+include!("garden/knapweed.rs");
+include!("garden/rose.rs");
+include!("garden/grass.rs");
+include!("garden/meadow.rs");
 pub fn dandelion(g: &mut Geo, k: &Skins, seed: u64) {
     let mut r = Rng::new(seed, 29);
     let n = 172;

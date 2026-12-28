@@ -104,7 +104,7 @@ describe('automatic exposure', () => {
     }
     if (process.env.FILM_TABLE) writeFileSync(process.env.FILM_TABLE, `| film | ${Object.keys(SCENES).join(' | ')} |\n|---|${'---|'.repeat(6)}\n${rows.join('\n')}\n`);
     expect(bad).toEqual([]);
-  }, 600000);
+  });
   it('calls a black print dark and a burnt one burnt', () => {
     const scene = SCENES['spiral outside']!, by = (stops: number) => take('portra', scene, { index: 400 * 2 ** -stops });
     expect(fault(by(0))).toBe(''); expect(fault(by(-6))).toBe('dark'); expect(fault(by(6))).toMatch(/bright|burnt/);

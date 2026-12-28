@@ -1,3 +1,4 @@
+// #import ../../../shaders/srgb.wgsl
 struct Drawn {
   r0: vec4f, r1: vec4f, r2: vec4f,
   orig: vec4f,
@@ -25,7 +26,7 @@ fn mark_of(d: Drawn, id: u32, big: bool, depth: f32, at: vec2f) -> Mark {
   if ((big && v < 0.035) || v > 0.988) { m = Mark(2u, 11.0 + 9.0 * u * u, 0.16); } else if (big && v < 0.12) { m = Mark(1u, 7.0 + 6.0 * u, 0.32); }
   m.size = max(1.6, m.size * d.page.w * closer); m.ink *= m.size * m.size; return m;
 }
-fn keyed_light(c: vec3f) -> f32 { return clamp((dot(c, vec3f(0.2126, 0.7152, 0.0722)) - 0.036) / 0.964, 0.0, 1.0); }
+fn keyed_light(c: vec3f) -> f32 { return clamp((rec709_luma(c) - 0.036) / 0.964, 0.0, 1.0); }
 fn grown(rank: f32, least: f32, ease: f32) -> f32 { return clamp((least * (1.0 + ease / 2.0) - rank) / (ease * max(least, 1e-6)), 0.0, 1.0); }
 struct Anchor { at: vec3f, rank: f32, id: u32, bits: u32, first: vec2f }
 fn mark_at(d: Drawn, a: Anchor, depth: f32) -> Mark {

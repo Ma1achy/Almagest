@@ -26,6 +26,13 @@ describe('comets', () => {
   const state: CometState = { address: 'c', seed: 777, form, radiusM: R, dayS: 2e4, way: 1, starWatts: 3.828e26, starKg: SUN_KG, fromStarM: [AU, 0, 0], velocityMs: [0, 35000, 0], sunOnBody: [-1, 0, 0] };
   const near = cometActivity(state);
 
+  it('has no sublimation or escaping gas without absorbed light', () => {
+    const dark = cometActivity({ ...state, starWatts: 0 });
+    expect(dark.iceK).toBe(0);
+    expect(dark.gasKgS).toBe(0);
+    expect(dark.gasDensityAt([2 * R, 0, 0])).toBe(0);
+  });
+
   it('give water by the balance of their ice with the sun, steeply less past three au', () => {
     const at = (au: number) => iceGives(0.96 * S0 / au ** 2);
     expect(at(1).kelvin).toBeGreaterThan(190);

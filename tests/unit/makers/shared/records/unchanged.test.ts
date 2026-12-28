@@ -4,8 +4,8 @@ import { climate, WORLDS } from '../../../../../src/makers/life/alien/island-eco
 import { airAt, daylight, HOME, pull } from '../../../../../src/makers/life/alien/rock-world/globe';
 import { bonesOf, cloths, limbs } from '../../../../../src/makers/life/fauna/plans/anatomy';
 import { DESIGNS } from '../../../../../src/makers/life/fauna/plans/bodies';
-import { build } from '../../../../../src/makers/built/made/architecture/build';
-import { fit, way, ways } from '../../../../../src/makers/built/made/architecture/way';
+import { build } from '../../../../../src/makers/built/towns/architecture/build';
+import { fit, way, ways } from '../../../../../src/makers/built/towns/architecture/way';
 import { untouched } from '../../../../../src/makers/shared/records/design/bases';
 import { designs } from '../../../../../src/makers/shared/records/design/designs';
 import type { DesignRecord, Tint } from '../../../../../src/makers/shared/records/form';

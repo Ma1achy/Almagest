@@ -1,4 +1,4 @@
-import { aimAt, LADDERS, type Ladder, type ThingId } from '../../../makers/built/made/small/ladder';
+import { aimAt, LADDERS, type Ladder, type ThingId } from '../../../makers/shared/small/ladder';
 
 type V3 = [number, number, number];
 export interface SheetPose { at: V3; rows: [V3, V3, V3] }

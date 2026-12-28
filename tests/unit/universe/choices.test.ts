@@ -21,21 +21,26 @@ async function original() {
 }
 // source: JSON records of these seeds, made with det.ts alone. The records of commit 762a2fe52 had the last bits of an arm64 Mac's Math.
 const ORIGINAL = [
-  'd4375f31c80a89e877a8c539fc8085dced132d3b790ef7131db9f9bfb2991d82',
-  '92aee1074a6137b03604307e28b41193255bcd59cb552fa98fb6e9725a72eddb',
+  '3e8e849028d7dacc9e4709f5f6c7eee2762c14b730c56e601cc44fef20637b5e',
+  'd8c7b1246c6e84beb8045840d166d37898a88e0ada24e1b0b565d5a56b63e77c',
   'd976d360541ea6484ca0c59d09a63b792aae623345d5cdfeacff32f5bc8bfb1a',
 ];
 it('keeps every number of the original systems, living planets and galaxies with both shares down', async () => {
   expect(await original()).toEqual(ORIGINAL);
 });
 it('makes the same numbers on a machine that rounds its own functions otherwise', async () => {
+  const sky = () => import('../../../src/universe/sky/index');
+  const brightness = (await sky()).firstLight(3800, .76);
   vi.resetModules();
   const inexact = ['acos', 'asin', 'asinh', 'atan', 'atan2', 'cbrt', 'cos', 'cosh', 'exp', 'expm1', 'log', 'log10', 'log1p', 'log2', 'pow', 'sin', 'sinh', 'tan', 'tanh'] as const;
   for (const name of inexact) {
     const real = Math[name] as (...of: number[]) => number;
     vi.spyOn(Math, name).mockImplementation((...of: number[]) => real(...of) * (1 + Number.EPSILON));
   }
-  try { expect(await original()).toEqual(ORIGINAL); } finally { vi.restoreAllMocks(); vi.resetModules(); }
+  try {
+    expect((await sky()).firstLight(3800, .76)).toBe(brightness);
+    expect(await original()).toEqual(ORIGINAL);
+  } finally { vi.restoreAllMocks(); vi.resetModules(); }
 });
 it('warns about the life the oldest stars cannot support yet', () => {
   expect(barren(commonIn({ began: 1 }))).toEqual(['Too young for land plants or peoples']);

@@ -20,7 +20,7 @@ it('its boxes hold the whole skin, meet with no gap, and lie within their reach'
     const open = [...edges.values()].filter(n => n < 2).length; console.log('R', Math.round(i.R), 'boxes', boxes.length, 'triangles', seen.size, 'open edges', open, 'of', edges.size, 'reach', worst.toFixed(2));
     expect(open / edges.size).toBeLessThan(0.01); expect(worst).toBeLessThanOrEqual(1);
   }
-}, 60000);
+});
 it('is turf where its upper side is level, and rock below', () => {
   for (const i of [large, small]) {
     const B = body(i), mean = (pick: (x: number, y: number) => [number, number]) => { let n = 0; const sum = [0, 0, 0]; for (let k = 0; k < 900; k++) { const x = ((k * 0.618) % 1 - 0.5) * 1.4 * i.R, y = ((k * 0.7549) % 1 - 0.5) * 1.4 * i.R; if (Math.hypot(x, y) > 0.75 * B.rim(Math.atan2(y, x))) continue; const [z, up] = pick(x, y); colourAt(i, B, [x, y, z], up, 1).forEach((c, q) => { sum[q]! += c; }); n++; } return sum.map(x => x / n); };

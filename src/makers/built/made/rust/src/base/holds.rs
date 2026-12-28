@@ -37,11 +37,11 @@ impl Spun {
         if own >= s {
             return None;
         }
-        Some((self.air + self.load * self.g) * self.r / (s - own))
+        Some(hoopForceNPerM(self.air + self.load * self.g, self.r, 1.0) / (s - own))
     }
     pub fn limit(&self) -> f64 {
         let (_, _, s, d) = STUFFS[self.stuff];
-        s / (d * self.g)
+        ringLimitM(s, d, self.g)
     }
     pub fn steady(&self) -> f64 {
         let (r, l) = (self.r, self.len);
@@ -49,11 +49,7 @@ impl Spun {
             let t = 0.5 * l;
             return (r * r + 0.75 * t * t) / (0.5 * r * r + 0.625 * t * t);
         }
-        let side = TAU * r * l;
-        let end = PI * r * r;
-        let iz = side * r * r + 2.0 * end * r * r / 2.0;
-        let ix = side * (r * r / 2.0 + l * l / 12.0) + 2.0 * end * (r * r / 4.0 + l * l / 4.0);
-        iz / ix
+        inertiaRatio(r, l, r / l)
     }
     pub fn holds_spin(&self) -> bool {
         self.paired || self.steady() > 1.0
@@ -142,15 +138,15 @@ pub fn rain(r: f64, w: f64, h: f64, vt0: f64, g0: f64) -> (f64, f64, f64) {
 }
 
 pub fn sail_load(lum: f64, mass: f64) -> f64 {
-    2.0 * lum / (4.0 * PI * 2.99792458e8 * G * mass)
+    2.0 * lum / (4.0 * PI * crate::constants::LIGHT_SPEED_M_S * G * mass)
 }
 
 pub fn star_push(lum: f64, mass: f64, a: f64) -> f64 {
-    lum / (4.0 * 2.99792458e8) * a.sin().powi(2) * 2.0 / 2.0 / mass * 3.156e13
+    lum / (4.0 * crate::constants::LIGHT_SPEED_M_S) * a.sin().powi(2) * 2.0 / 2.0 / mass * 3.156e13
 }
 
 pub fn bag_lift(p: f64, t: f64) -> f64 {
-    p / (8.314 * t) * (0.0434 - 0.0288)
+    p / (crate::constants::GAS_CONSTANT_J_MOL_K * t) * (0.0434 - 0.0288)
 }
 pub fn roof(thick: f64, density: f64, g: f64, air: f64) -> f64 {
     thick * density * g / air
@@ -217,8 +213,8 @@ mod tests {
     }
     #[test]
     fn sail_and_star() {
-        near(sail_load(LSUN, 1.989e30), 1.53e-3, 0.02);
-        let v = star_push(LSUN, 1.989e30, PI * 0.5);
+        near(sail_load(LSUN, crate::constants::SOLAR_MASS_KG), 1.53e-3, 0.02);
+        let v = star_push(LSUN, crate::constants::SOLAR_MASS_KG, PI * 0.5);
         assert!(v > 3.0 && v < 10.0, "{v}")
     }
     #[test]

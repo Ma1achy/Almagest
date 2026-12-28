@@ -1,4 +1,4 @@
-use crate::{m::*, noise::*};
+use crate::{vector::*, noise::*};
 /// A stretch of like beds. slope: angle its face keeps, radians. bed: median thickness, m. Thicknesses are lognormal with spread `vary`.
 #[derive(Clone, Copy, Debug)] pub struct Unit { pub z: f32, pub thick: f32, pub slope: f32, pub bed: f32, pub vary: f32, pub hard: f32, pub kind: u8 }
 #[derive(Clone, Copy, Debug)] pub struct Bed { pub z: f32, pub thick: f32, pub unit: u32, pub id: u32 }

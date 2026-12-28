@@ -1,5 +1,9 @@
-use crate::m::*;
-#[inline(always)] pub fn hash(x: i32, y: i32, z: i32, s: u32) -> u32 { let mut h = (x as u32).wrapping_mul(0x8da6b343) ^ (y as u32).wrapping_mul(0xd8163841) ^ (z as u32).wrapping_mul(0xcb1ab31f) ^ s.wrapping_mul(0x9e3779b1); h = (h ^ (h >> 15)).wrapping_mul(0x2c1b3c6d); h = (h ^ (h >> 12)).wrapping_mul(0x297a2d39); h ^ (h >> 15) }
+use crate::vector::*;
+#[path = "../../../../../core/random/lattice.twin.rs"]
+mod lattice;
+#[inline(always)] pub fn hash(x: i32, y: i32, z: i32, s: u32) -> u32 {
+    lattice::lattice_star(x as u32, y as u32, z as u32, s)
+}
 /// The k-th free number in 0..1 that belongs to a hash.
 #[inline(always)] pub fn bit(h: u32, k: u32) -> f32 { let q = h.wrapping_add(k.wrapping_mul(0x9e3779b9)); let q = (q ^ (q >> 16)).wrapping_mul(0x85ebca6b); let q = (q ^ (q >> 13)).wrapping_mul(0xc2b2ae35); ((q ^ (q >> 16)) >> 8) as f32 * (1.0 / 16777216.0) }
 #[inline(always)] fn grad(h: u32, x: f32, y: f32, z: f32) -> f32 { let (u, v) = match h & 3 { 0 => (x, y), 1 => (y, z), 2 => (z, x), _ => (x + 0.3 * z, y - 0.3 * z) }; (if h & 4 > 0 { u } else { -u }) + (if h & 8 > 0 { v } else { -v }) }

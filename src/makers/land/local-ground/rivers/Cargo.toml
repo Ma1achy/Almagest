@@ -7,6 +7,10 @@ description = "Rivers, falls and lakes: courses, banks, beds, the current and it
 [lib]
 crate-type = ["rlib", "cdylib"]
 
+[dependencies]
+almagest-math = { path = "../../../../core" }
+planet-water = { path = "../../sea/rust/water" }
+
 [profile.release]
 opt-level = 3
 lto = true

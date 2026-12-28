@@ -1,6 +1,6 @@
 import { template } from '../../../../../src/kinds/shared/template/world';
 import { expect, it, vi } from 'vitest';
-import { CELLS, direction, faceOf, nodeAt } from '../../../../../src/core/math/cube';
+import { CELLS, direction, faceOf, nodeAt } from '../../../../../src/core/math/geometry/cube';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import { ItemIndex } from '../../../../../src/engine/run/things/items';
 import { Jobs, PERHAPS_PX, type JobSource } from '../../../../../src/engine/run/jobs/queue';

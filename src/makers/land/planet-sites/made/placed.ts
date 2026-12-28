@@ -1,21 +1,21 @@
 // source: cloud/ground-close, living-ground (src/makers/land/local-ground)
 import { GROUND, isRiver } from '../../local-ground/core';
 import { broadAt, deepAt, fullAt, hiddenAt, makerHere, reachOf, type Maker } from '../../local-ground/makers';
-import type { AlienView } from '../../../life/alien/site-catalogue/index';
-import { alienGlobe } from '../../../life/alien/site-catalogue/globe';
+import type { AlienView } from '../../../life/alien/sites/index';
+import { alienGlobe } from '../../../life/alien/sites/globe';
 import type { RockPlace } from '../../../life/alien/rock-world/index';
 import type { IsleView } from '../../../life/alien-seas/isles';
 import type { SeaView } from '../../../life/alien-seas/places';
 import { inFrame, standing } from '../../../../core/physics/frames/stand';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
-import { mix, smooth } from '../../terrain-processes/noise';
-import { gradientNoise2D } from '../../terrain-processes/lava-places/noise';
+import { mix, smooth } from '../../terrain/noise';
+import { gradientNoise2D } from '../../terrain/lava-places/noise';
 import { PAINTED, PAINT_UM } from '../land/paint';
 import { wideOf, type Strewn } from './strewn';
 import { onPlace, type Lie } from '../site-place';
 
 export { PAINTED, PAINT_UM };
-export { paintIn } from '../../../shared/stuffs/paint';
+export { paintIn } from '../../../../core/physics/matter/substances/paint';
 
 export interface PlacedLand {
   maker: Maker;

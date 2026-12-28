@@ -1,5 +1,6 @@
+import { kardashev as scaleOfPower } from '../../../shared/kardashev';
 // source: cloud/other-peoples f08aa4ddc settlements/people.ts
-import { readFileSync, readdirSync } from '../../../built/made/node.ts';
+import { readFileSync, readdirSync } from '../../../built/towns/node.ts';
 
 type Metres = number;
 type Metres2 = number;
@@ -57,7 +58,7 @@ export const habits = (p: People): Habits => ({
   avenue: p.habits?.avenue ?? HASH(p.seed, 7),
   open: p.habits?.open ?? HASH(p.seed, 8),
 });
-export const kardashev = (p: People, bodies: number): number => (Math.log10(Math.max(1, p.power * bodies)) - 6) / 10;
+export const kardashev = (p: People, bodies: number): number => scaleOfPower(Math.max(1, p.power * bodies));
 export function faults(p: People): string[] {
   const e: string[] = [], one = (n: string, v: number, a: number, b: number) => { if (!(v >= a && v <= b)) e.push(`${n} = ${v}, wanted ${a}..${b}`); }, f = p.food;
   if (p.v !== VERSION) e.push(`version ${p.v}`); one('food shares', f.grain + f.paddy + f.herd + f.garden + f.orchard + f.fish + f.brought, 0.99, 1.01); one('senses', p.senses.sight + p.senses.smell + p.senses.sound + p.senses.touch, 0.99, 1.01);

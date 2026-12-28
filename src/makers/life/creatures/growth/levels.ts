@@ -1,3 +1,4 @@
+import { sub as sub3, cross as cross3, unitOr } from '../../../../core/math/vec';
 import { cos, sin } from '../../../../core/math/det';
 import type { Skeleton } from '../../../shared/skeleton/index';
 import type { BoneSegment, FleshMass, GrownBody, Vec3 } from './types';
@@ -51,22 +52,7 @@ export interface BodyLevelsBundle {
   readonly fine: BodyMeshLevel;
 }
 
-function sub3(a: Vec3, b: Vec3): Vec3 {
-  return [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-}
-
-function cross3(a: Vec3, b: Vec3): Vec3 {
-  return [
-    a[1] * b[2] - a[2] * b[1],
-    a[2] * b[0] - a[0] * b[2],
-    a[0] * b[1] - a[1] * b[0],
-  ];
-}
-
-function norm3(a: Vec3): Vec3 {
-  const l = Math.hypot(a[0], a[1], a[2]);
-  return l > 1e-9 ? [a[0] / l, a[1] / l, a[2] / l] : [0, 0, 1];
-}
+const norm3 = (a: Vec3): Vec3 => unitOr(a, [0, 0, 1], 1e-9);
 
 function basisAround(axisDir: Vec3): readonly [Vec3, Vec3] {
   const upRef: Vec3 = Math.abs(axisDir[2]) < 0.88 ? [0, 0, 1] : [1, 0, 0];

@@ -1,7 +1,7 @@
 pub use crate::request::{Fault, Opt};
 use crate::{
     coat::{self, *},
-    g::*,
+    geometry::*,
     law::{Kind, *},
     light::Sky,
     mesh::{Inst, Mesh, Scene, Vert},

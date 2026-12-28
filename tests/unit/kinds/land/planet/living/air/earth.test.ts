@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import text from '../../../../../../../src/kinds/land/planet/living/air/earth.wgsl?raw';
 import field from '../../../../../../../src/kinds/land/weather/march/field.wgsl?raw';
-import { grains } from '../../../../../../../src/makers/land/terrain-processes/cloud-ground/index';
+import { grains } from '../../../../../../../src/makers/land/terrain/cloud-ground/index';
 import { sharesOf, seenBy } from '../../../../../../../src/kinds/land/planet/living/air/earth';
 import { CONE_XYZ, EYE_BANDS, EYE_WAVELENGTHS_UM, NATIVE_CURVES } from '../../../../../../../src/core/physics/light/filters/cones';
 import { BANDS_UM } from '../../../../../../../src/engine/render/worlds/weather-files';
@@ -44,4 +44,4 @@ fn hashed(x: i32, y: i32, z: i32, s: u32) -> vec2u { var h = both(both(mul(part(
 @group(0) @binding(0) var<storage, read> given: array<vec4f>; @group(0) @binding(1) var<storage, read_write> out: array<f32>;
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { let q = given[id.x].xyz; out[id.x * 2u] = old_grain(q, 60.0, 0.05, 2.0, 0.55, 301u); out[id.x * 2u + 1u] = old_grain(q, 9.0, 0.05, 2.0, 0.4, 311u); }`)).dispatchWorkgroups('main', [40, 1, 1], { 0: { 0: given, 1: out } });
   let far = 0, size = 0; at.forEach((d, i) => grains(d, R, 2).forEach((x, k) => { far = Math.max(far, Math.abs(out[2 * i + k]! - x)); size = Math.max(size, Math.abs(x)); })); expect(size).toBeGreaterThan(0.5); expect(far).toBeLessThan(0.02);
-}, 60000);
+});

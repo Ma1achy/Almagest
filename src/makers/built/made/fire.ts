@@ -1,7 +1,8 @@
-import type { Fume } from '../../../core/physics/matter/fume';
-import type { Lamp } from '../../../core/physics/light/lamp';
+import type { Fume } from '../../shared/records/air/fume';
+import type { Lamp } from '../../../core/physics/light/emission/lamp';
 import type { Vector3 } from '../../../core/physics/matter/types';
 import { radiance } from '../../../core/physics/light/planck';
+import { rec709Luma } from '../../../core/physics/light/srgb.twin';
 import { fumesOf, lampsOf, type Line } from './core';
 
 export function firesIn(line: Line): Fume[] {
@@ -18,7 +19,7 @@ export function firesIn(line: Line): Fume[] {
     return { words, mid: on(f[7]! / 2), reachM: Math.hypot(f[7]! / 2 + f[6]!, 4 * (f[6]! + 0.1 * f[7]!)) };
   });
 }
-const COLOURS = [0.61, 0.55, 0.465] as const, SHARE = [0.2126, 0.7152, 0.0722] as const;
+const COLOURS = [0.61, 0.55, 0.465] as const;
 const warm = new Map<number, Vector3>();
 function colourOf(kelvin: number): Vector3 {
   let c = warm.get(kelvin);
@@ -26,7 +27,7 @@ function colourOf(kelvin: number): Vector3 {
     const l0 = radiance(kelvin, COLOURS[0]) / radiance(5772, COLOURS[0]);
     const l1 = radiance(kelvin, COLOURS[1]) / radiance(5772, COLOURS[1]);
     const l2 = radiance(kelvin, COLOURS[2]) / radiance(5772, COLOURS[2]);
-    const all = SHARE[0] * l0 + SHARE[1] * l1 + SHARE[2] * l2;
+    const all = rec709Luma([l0, l1, l2]);
     warm.set(kelvin, c = [l0 / all, l1 / all, l2 / all]);
   }
   return c;

@@ -1,12 +1,12 @@
-import type { Mist } from '../../../core/physics/matter/mist';
+import type { Mist } from '../../../makers/shared/records/air/mist';
 import { madeCell } from '../../../engine/run/things/made-land';
 import { item, laidKind } from '../../../engine/simulate/things/laid-kind';
-import type { Copy } from '../../../makers/built/craft/laid/shapes';
+import type { Copy } from '../../../makers/shared/laid/shapes';
 import { alienLaid, alienMaker, decksOf, hazeOf, lampsIn, lifeMist, mistOf } from '../../../makers/life/alien/maker';
-import { placedScene } from '../../../makers/life/alien/site-catalogue/placement';
+import { placedScene } from '../../../makers/life/alien/sites/placement';
 import { isFlat } from '../../../makers/life/alien/species/stems';
-import type { Vector3 } from '../../../makers/built/craft/laid/scene';
-import { drop } from '../../../makers/life/alien/planetary-habitats/land.ts';
+import type { Vector3 } from '../../../makers/shared/laid/scene';
+import { drop } from '../../../makers/life/alien/habitats/land.ts';
 
 export const alienThings = laidKind('alien-things', alienMaker, {
   under: ['body'], imagined: true, sceneMs: 15000,

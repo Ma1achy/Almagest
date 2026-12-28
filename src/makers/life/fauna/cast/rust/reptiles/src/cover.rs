@@ -1,4 +1,4 @@
-use crate::{bvh::*, geo::*, kit::*, m::*, scales::*};
+use crate::{bvh::*, geo::*, kit::*, vector::*, scales::*};
 pub struct Hull {
     pub pos: Vec<V>,
     pub nrm: Vec<V>,
@@ -342,7 +342,7 @@ pub fn carry_long(b: &Beast, ids: &[usize], fr: Vec<body::bones::Fr>, rigid: usi
         let turn = (a1.at(t + e).1 - a1.at(t - e).1).dot(l1) / (8.0f32).min(2.0 * e * a0.len);
         let pull = -turn * v;
         let (h0, h1) = (&r[rigid], &n[rigid]);
-        let g = |v: V| body::m::V(v.0, v.1, v.2);
+        let g = |v: V| body::vector::V(v.0, v.1, v.2);
         let l = h0.local(g(p) - h0.p);
         let hp = h1.p + h1.dir(l);
         let hp = V(hp.0, hp.1, hp.2);

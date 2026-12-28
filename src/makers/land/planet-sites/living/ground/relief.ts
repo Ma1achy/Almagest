@@ -1,6 +1,7 @@
-import { CELLS, direction, nodeAt, texelM } from '../../../../../core/math/cube';
+import { BoundedMap } from '../../../../../core/memory/cache';
+import { CELLS, direction, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
 import { tape } from '../../../../../core/tape/record';
-import { add, clamp, dot, fbm, len, lost, mix, noise, ridges, sat, scale, shown, smooth, unit } from '../../../terrain-processes/noise';
+import { add, clamp, dot, fbm, len, lost, mix, noise, ridges, sat, scale, shown, smooth, unit } from '../../../terrain/noise';
 import type { Sheet } from '../../land/ground/relief';
 import { bentPlaceM, lakeEdgeM, lakeSeed, riverDepthM, riverHalfWidthM } from '../../../waters/sea/inland';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
@@ -9,15 +10,13 @@ import { smoothAt, ventsNear, volcano } from '../crust';
 import type { Planet } from '../record';
 
 export interface Living { planet: Planet; radiusM: number; globe: Globe;   grown?: boolean }
-const made = new Map<string, Globe>();
+const made = new BoundedMap<string, Globe>(2);
 export const heldGlobes = () => made as ReadonlyMap<string, Globe>;
 export function globeOf(p: Planet, radiusM: number): Globe {
-  const k = keyOf(p, radiusM), g = made.get(k) ?? globe(p, radiusM);
-  hold(k, g);
-  return g;
+  return made.getOrMake(keyOf(p, radiusM), () => globe(p, radiusM));
 }
 export const keyOf = (p: Planet, radiusM: number) => JSON.stringify([radiusM, p.seed, p.gravity, p.water, p.warmth, p.pressure, p.gases, p.day, p.tilt, p.sky, p.giant, p.rivers, ...p.solution ? [p.solution.saltGKg] : [], ...p.outlines ? [p.outlines] : [], ...p.tectonics ? [p.tectonics] : [], ...p.still ? ['still'] : []]);
-export function hold(k: string, g: Globe): void { made.delete(k); made.set(k, g); if (made.size > 2) made.delete(made.keys().next().value!); }
+export function hold(k: string, g: Globe): void { made.set(k, g); }
 export const held = (p: Planet, radiusM: number): Globe | undefined => made.get(keyOf(p, radiusM));
 const without = new Set<string>();
 export const giveUp = (k: string) => { without.add(k); };
@@ -148,7 +147,7 @@ function near(w: Living, at: (x: number, y: number) => Vector3, x0: number, y0: 
 export const LIVE = ['basalt', 'sandstone', 'dust', 'stained soil', 'dark sand', 'shale', 'leaves', 'snow'] as const;
 export interface LivingMatter { share: Float64Array; loose: number; cover: [number, number, number, number]; wet?: number; water?: number }
 
-// source: makers/land/terrain-processes/history/conditions.ts; m/yr
+// source: makers/land/terrain/history/conditions.ts; m/yr
 export const takes = (T: number) => 1.0 * Math.exp(0.07 * clamp(T - 288, -60, 25));
 export function grows(T: number, moist: number, tan: number, alive: boolean): { wood: number; grass: number; snow: number } {
   const steep = smooth(1.15, 0.55, tan), warm = smooth(269, 279, T), snow = smooth(271, 263, T) * smooth(1.6, 0.8, tan) * smooth(0.02, 0.3, moist + 0.2);

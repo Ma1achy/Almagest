@@ -1,9 +1,9 @@
+import { solvents, liquidSpanK, type Solvent as PhysicalSolvent } from '../../../../core/physics/matter/solvents';
 import { broken } from '../../../../core/result';
 // source: cloud/other-life 6fc4f4dc8 other-life/chem.ts
 export type Energy = 'light' | 'redox' | 'heat' | 'field' | 'charge' | 'brine';
 type Kelvin = number;
 type Bar = number;
-type JoulesPerMol = number;
 type Pascals = number;
 type KgPerM3 = number;
 type ElectronVolts = number;
@@ -11,9 +11,10 @@ type PerM3 = number;
 type UnitShare = number;
 type WattsPerM2 = number;
 type Kilograms = number;
-export interface Solvent { id: string; melt: Kelvin; boil: Kelvin; vap: JoulesPerMol; critT: Kelvin; critP: Bar; tar?: (T: Kelvin) => number }
+export interface Solvent extends PhysicalSolvent { tar?: (T: Kelvin) => number }
 export const SOLVENTS: Record<string, Solvent> = {
-  water: { id: 'water', melt: 273, boil: 373, vap: 40700, critT: 647, critP: 221 }, ammonia: { id: 'ammonia', melt: 195, boil: 240, vap: 23300, critT: 405, critP: 113 }, methane: { id: 'methane', melt: 91, boil: 112, vap: 8200, critT: 191, critP: 46 }, silicone: { id: 'silicone', melt: 223, boil: 760, vap: 75000, critT: 900, critP: 12 }, sulphur: { id: 'sulphur', melt: 388, boil: 718, vap: 45000, critT: 1314, critP: 207, tar: T => tar(T) }, brine: { id: 'brine', melt: 252, boil: 382, vap: 41000, critT: 670, critP: 250 }, carbonic: { id: 'carbonic', melt: 217, boil: 195, vap: 15300, critT: 304, critP: 74 }, none: { id: 'none', melt: 0, boil: 1e9, vap: 1e5, critT: 1e9, critP: 1e9 },
+  ...solvents, sulphur: { ...solvents.sulphur, tar: T => tar(T) },
+  none: { id: 'none', melt: 0, boil: 1e9, vap: 1e5, critT: 1e9, critP: 1e9 },
 };
 export interface Chem {
   id: string; solvent: string; from: Kelvin; best: Kelvin; to: Kelvin; low: Bar; high: Bar; eats: Energy[];
@@ -34,7 +35,7 @@ export const CHEMS: Chem[] = [
 export const chem = (id: string): Chem => { const c = CHEMS.find(c => c.id === id); if (!c) broken('no chemistry ' + id); return c; };
 export interface Site { T: Kelvin; swing: Kelvin; p: Bar; has: Record<string, UnitShare>; feeds: Partial<Record<Energy, WattsPerM2>>; steam?: Bar; oxygen?: Bar; ions?: PerM3; g: number }
 // source: Clausius-Clapeyron
-export function span(s: Solvent, p: number): [number, number] | null { if (s.id === 'none') return [0, 1e9]; if (s.id === 'carbonic') return p >= s.critP ? [s.critT, 1e3] : null; const b = 1 / (1 / s.boil - 8.314 * Math.log(Math.max(1e-12, p)) / s.vap), top = p >= s.critP ? s.critT : Math.min(b, s.critT); return top > s.melt ? [s.melt, top] : null; }
+export function span(s: Solvent, p: number): [number, number] | null { if (s.id === 'none') return [0, 1e9]; if (s.id === 'carbonic') return p >= s.critP ? [s.critT, 1e3] : null; return liquidSpanK(s, p); }
 export interface Fit { ok: boolean; why: string;   awake: number;   pace: number;   T: number }
 export function fit(c: Chem, s: Site): Fit {
   const no = (why: string): Fit => ({ ok: false, why, awake: 0, pace: 0, T: s.T }), v = SOLVENTS[c.solvent]!; if (s.p < c.low) return no('the air is too thin'); if (s.p > c.high) return no('the pressure is too great'); if (c.ions !== undefined && (s.ions ?? 0) < c.ions) return no('too few ions to charge its dust');

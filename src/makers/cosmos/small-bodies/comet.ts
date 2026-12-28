@@ -1,52 +1,32 @@
+import { carbonMonoxideIce, sublimation, waterIce } from '../../../core/physics/matter/sublimation';
+import { irradianceWm2 } from '../../../core/physics/light/stellar';
+import { boltzmannJK, lightSpeedMS } from '../../../core/physics/constants';
 import { bellDraw } from '../../../core/random/chain';
-import { direction, faceOf } from '../../../core/math/cube';
+import { direction, faceOf } from '../../../core/math/geometry/cube';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
-import { add, cross, dot, fbm, len, scale, smooth, unit } from '../../land/terrain-processes/noise';
+import { add, cross, dot, fbm, len, scale, smooth, unit } from '../../land/terrain/noise';
 import { AU } from '../../../universe/systems/record';
 import { gravityM3KgS2 as G } from '../../../core/physics/orbits/period';
 import { reach, waysRound, type Form } from './form';
 
-// source: CODATA 2018 & Fanale and Salvail (1984) water ice sublimation constants
-const STEFAN = 5.670374e-8;
-const BOLTZMANN = 1.380649e-23;
-const WATER_KG = 2.9915e-26;
-const LATENT_WATER = 2.83e6;
 // source: Rosetta 67P dust-to-gas mass ratio (0.7 to 4; midpoint 2) and Halley grain law a^-3.5 (0.5 um to 1 mm)
 const PER_GAS = 2;
 const SPEED_MS = 80;
 const DUST_DENSITY = 800;
-const C_LIGHT = 299792458;
+const C_LIGHT = lightSpeedMS;
 // source: typical quiet solar wind speed, m s^-1, and H2O photodissociation lifetime at 1 AU, s (Huebner et al. 1992)
 const SOLAR_WIND_MS = 4e5;
 const ION_LIFETIME_1AU_S = 8.6e4;
 
 export const THIN = 3 / (4 * DUST_DENSITY * Math.sqrt(0.5e-6 * 1e-3));
 export function iceGives(watts: number): { kg: number; kelvin: number } {
-  if (!(watts > 0)) return { kg: 0, kelvin: 5 };
-  const vapour = (T: number) =>
-    3.56e12 * Math.exp(-6141.667 / T) * Math.sqrt(WATER_KG / (2 * Math.PI * BOLTZMANN * T));
-  let lo = 5, hi = 420;
-  for (let i = 0; i < 50; i++) {
-    const T = (lo + hi) / 2;
-    if (0.95 * STEFAN * T ** 4 + LATENT_WATER * vapour(T) > watts) hi = T;
-    else lo = T;
-  }
-  return { kg: vapour(lo), kelvin: lo };
+  const flow = sublimation(waterIce, watts, 0.95);
+  return { kg: flow.kgM2S, kelvin: flow.temperatureK };
 }
 
+// source: comet volatile budget, 5% CO ice area.
 export function coGives(watts: number): number {
-  if (!(watts > 0)) return 0;
-  // source: CO vapour pressure p ~ 1.26e9 exp(-764 / T) Pa, latent heat 2.13e5 J/kg (Fray & Schmitt 2009), 5% volatile share
-  const coKg = 4.6517e-26;
-  const vapour = (T: number) =>
-    1.26e9 * Math.exp(-764 / T) * Math.sqrt(coKg / (2 * Math.PI * BOLTZMANN * T));
-  let lo = 5, hi = 120;
-  for (let i = 0; i < 40; i++) {
-    const T = (lo + hi) / 2;
-    if (0.95 * STEFAN * T ** 4 + 2.13e5 * vapour(T) > watts) hi = T;
-    else lo = T;
-  }
-  return 0.05 * vapour(lo);
+  return 0.05 * sublimation(carbonMonoxideIce, watts, 0.95).kgM2S;
 }
 
 export const depthOver = (kg: number, radiusM: number) => PER_GAS * kg / SPEED_MS * THIN * radiusM;
@@ -270,11 +250,11 @@ const SPREAD_DIRS = waysRound(600);
 
 export function cometActivity(state: CometState): CometActivity {
   const { address, seed, form, radiusM, dayS, way, starWatts, fromStarM } = state, sun = unit(state.sunOnBody);
-  const distanceM = len(fromStarM), watts = starWatts / (4 * Math.PI * distanceM ** 2), share = openIce(seed);
+  const distanceM = len(fromStarM), watts = irradianceWm2(starWatts, distanceM), share = openIce(seed);
   const { kg: waterKgM2S, kelvin: iceK } = iceGives(0.96 * watts), areaM2 = Math.PI * radiusM ** 2 * share;
   const waterKgS = waterKgM2S * areaM2, coKgS = coGives(0.96 * watts) * areaM2, gasKgS = waterKgS + coKgS, dustKgS = PER_GAS * gasKgS;
   // source: mean speed of a gas let out into nothing, sqrt(8 k T / (pi m))
-  const gasMs = Math.sqrt(8 * BOLTZMANN * iceK / (Math.PI * WATER_KG));
+  const gasMs = Math.sqrt(8 * boltzmannJK * iceK / (Math.PI * waterIce.moleculeKg));
   const gasLivesM = gasMs * ION_LIFETIME_1AU_S * (distanceM / AU) ** 2, tails = tailsOf(state, watts);
   const turn = way * 2 * Math.PI * radiusM / (Math.abs(dayS) * SPEED_MS);
 
@@ -291,11 +271,12 @@ export function cometActivity(state: CometState): CometActivity {
     };
   };
   // source: Haser 1957, what is given goes straight out: rate / (4 pi v r^2), of which light breaks up a share on the way
-  const densityAt = (offsetM: Vector3, kgS: number, speedMs: number, windsUp: number, livesM: number) => {
+  const densityAt = (offsetM: Vector3, kgS: number, speedMs: number, livesM: number) => {
     const r = len(offsetM);
     if (!(kgS > 0) || r < 0.05 * radiusM) return 0;
     const d = scale(offsetM, 1 / r), groundM = radiusM * reach(form, d);
     if (r < groundM) return 0;
+    const windsUp = turn * SPEED_MS / speedMs;
     const back = windsUp * (r / radiusM - 1), c = Math.cos(back), s = Math.sin(back);
     const left: Vector3 = [c * d[0] - s * d[1], s * d[0] + c * d[1], d[2]];
     return kgS / (4 * Math.PI * speedMs * r * r) * Math.exp(-(r - groundM) / livesM) * givenTo()(left, r / radiusM);
@@ -305,11 +286,11 @@ export function cometActivity(state: CometState): CometActivity {
     address, distanceAu: distanceM / AU, wattsWm2: watts, iceK, openIceShare: share, waterKgM2S, gasKgS, dustKgS,
     composition: { h2o: gasKgS > 0 ? waterKgS / gasKgS : 0, co: gasKgS > 0 ? coKgS / gasKgS : 0 },
     gasMs, dustMs: SPEED_MS, gasLivesM, opticalDepth: depthOver(waterKgM2S, radiusM), tails,
-    gasDensityAt: offsetM => densityAt(offsetM, gasKgS, gasMs, turn * SPEED_MS / gasMs, gasLivesM),
+    gasDensityAt: offsetM => densityAt(offsetM, gasKgS, gasMs, gasLivesM),
     dustDensityAt: offsetM => {
       const sunward = dot(offsetM, sun), beside = dot(offsetM, offsetM) - sunward ** 2, turned = tails.standoffM;
       // source: Eddington 1910, grains thrown at one speed against an even push fill a paraboloid
-      return sunward > turned - beside / (4 * turned) ? 0 : densityAt(offsetM, dustKgS, SPEED_MS, turn, Infinity);
+      return sunward > turned - beside / (4 * turned) ? 0 : densityAt(offsetM, dustKgS, SPEED_MS, Infinity);
     },
     dustTailAt: (grainM, ageS) => dustTail(state, grainM, ageS),
   };

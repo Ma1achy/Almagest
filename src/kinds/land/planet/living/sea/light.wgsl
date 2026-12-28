@@ -50,7 +50,7 @@ fn water_way(up: vec3f, n: vec3f, d: vec3f, rough: f32) -> WaterWay {
   let v = max(-dot(n, d), 0.02);
   let sd = sqrt(0.5 * rough);
   // source: after Bruneton et al. 2010
-  let fr = clamp(fresnel_(max(v, 0.0) + 0.7 * sd * (1.0 - v), living.soak.w), 0.0, 1.0);
+  let fr = clamp(fresnel(max(v, 0.0) + 0.7 * sd * (1.0 - v), living.soak.w), 0.0, 1.0);
   var r = reflect(d, normalize(n - 0.7 * sd * (1.0 - v) * normalize(d + up * 1e-4)));
   let ru = dot(r, up);
   if (ru < 0.02) { r = normalize(r + up * (0.04 - ru)); }
@@ -103,7 +103,7 @@ fn water_light(b: Ball, up: vec3f, wet: Wet, d: vec3f, f: Fall, h: f32, way: Wat
     let l = f.ways[k];
     if (all(f.beams[k] <= vec3f(0.0))) { continue; }
     let c = max(dot(n, l), 0.0);
-    down += f.beams[k] * c * (1.0 - fresnel_(c, ior));
+    down += f.beams[k] * c * (1.0 - fresnel(c, ior));
     // The sun on the slopes that mirror it: their share is a normal spread of slopes (Cox and Munk 1954), widened by the sun's own disc.
     if (old && k == 0u) { continue; }
     let half_ = normalize(l - d);
@@ -113,12 +113,12 @@ fn water_light(b: Ball, up: vec3f, wet: Wet, d: vec3f, f: Fall, h: f32, way: Wat
       let t2 = (1.0 - hn * hn) / (hn * hn);
       let shape = exp(-min(t2 / var2, 60.0)) / (PI_L * var2 * hn * hn * hn * hn);
       let hid = 1.0 / (1.0 + sd * (0.5 / max(v, 0.03) * 0.2 + 0.1 / max(c, 0.03)));
-      o += f.beams[k] * fresnel_(dot(half_, l), ior) * shape * hid / (4.0 * max(v, 0.03 + 0.6 * sd));
+      o += f.beams[k] * fresnel(dot(half_, l), ior) * shape * hid / (4.0 * max(v, 0.03 + 0.6 * sd));
     }
   }
   o += (1.0 - fr) * down / PI_L * seen * 0.55;
   mirrored.within = mix(mirrored.lets * down / PI_L * seen, deep_within, deep_water.a);
-  if (living.seconds.z > 0.0) { let c = max(dot(n, f.ways[0]), 0.0); o += (1.0 - fr) * f.beams[0] * c * (1.0 - fresnel_(c, ior)) / PI_L * lit * 0.55; }
+  if (living.seconds.z > 0.0) { let c = max(dot(n, f.ways[0]), 0.0); o += (1.0 - fr) * f.beams[0] * c * (1.0 - fresnel(c, ior)) / PI_L * lit * 0.55; }
   o += (1.0 - fr) * black(warm);
   let white = 0.55 * exp(-min(living.soak.rgb * 0.002, vec3f(30.0)));
   var on = f.sky;

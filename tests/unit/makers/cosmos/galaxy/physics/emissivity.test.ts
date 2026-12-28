@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { composition } from '../../../../../../src/makers/cosmos/galaxy/physics/abundances';
 import { params } from '../../../../../../src/makers/cosmos/galaxy/physics/data/params';
 import { topHat } from '../../../../../../src/makers/cosmos/galaxy/physics/spectrum/band';
-import { EV, H, evOfNu, integrateLog, nuOfEv, umOfNu } from '../../../../../../src/core/physics/light/spectrum-domain';
+import { EV, H, evOfNu, integrateLog, nuOfEv, umOfNu } from '../../../../../../src/core/physics/light/spectrum/domain';
 import { ElementEmissivity, SOLAR, elementWeights } from '../../../../../../src/makers/cosmos/galaxy/physics/spectrum/element-emissivity';
 import { freeFreeEmissivity } from '../../../../../../src/core/physics/light/gas/freefree';
 

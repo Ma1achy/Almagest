@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { findScenario } from '../../../../../engine/render/views/measured';
-import { PRESETS } from '../../../../../engine/render/views/measured';
+import { findScenario } from '../../../../../helpers/presets';
+import { PRESETS } from '../../../../../helpers/presets';
 import { molecularSite } from '../../../../../../../src/makers/cosmos/galaxy/physics/gas/clouds';
 import { gasMasses } from '../../../../../../../src/makers/cosmos/galaxy/physics/gas/masses';
 import { GasProfiles } from '../../../../../../../src/makers/cosmos/galaxy/physics/gas/profiles';

@@ -22,7 +22,7 @@ import { fallingLeafAt } from '../../../../../src/makers/shared/motion/leaf';
 import { compileBody, type BodyRecord, type CompiledBody, type EnvironmentSpec } from '../../../../../src/makers/shared/motion/record';
 import { evaluateWayAt, type LoopWay, type MotionWay, type PiecesWay } from '../../../../../src/makers/shared/motion/way';
 import { makeWindField } from '../../../../../src/makers/shared/motion/wind';
-import { stuffById } from '../../../../../src/makers/shared/stuffs/face';
+import { stuffById } from '../../../../../src/core/physics/matter/substances/face';
 import { motionOf } from '../../../../../src/ui/inspect/motion.dev';
 import { SECOND, UniverseClock, YEAR_S, filmMoment, steps } from '../../../../../src/universe/time/clock';
 
@@ -167,7 +167,7 @@ describe('motion as a function of the clock', () => {
       expect(bearing).toBeGreaterThan(500);
       expect(strained / bearing, `${walker.record.id} ${way.kind} ${name}`).toBeLessThan(0.01);
     }
-  }, 300_000);
+  });
 
   it('stands on all its feet when it stops', () => {
     const early = poseBodyAt(quadruped, stopAndGo(), env(), steps(15)), late = poseBodyAt(quadruped, stopAndGo(), env(), steps(4000));

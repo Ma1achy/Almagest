@@ -1,4 +1,4 @@
-use crate::{bones::*, flesh::*, m::*, mesh::*, par, parts::*, record::*, skin::*};
+use crate::{bones::*, flesh::*, vector::*, mesh::*, parts::*, record::*, skin::*};
 use std::collections::HashMap;
 
 #[derive(Clone, Copy, Debug)]
@@ -74,6 +74,7 @@ pub struct Body {
     pub veins: Vec<Vein>,
     pub extras: Vec<Extra>,
     pub fat: f32,
+    pub size: f32,
     pub cell: f32,
     pub unit: f32,
 }
@@ -177,6 +178,7 @@ impl Body {
             extras,
             fat,
             cell,
+            size: one("body").map(|l| l.or("size", 1.0)).unwrap_or(1.0),
             unit: cell / 0.0045,
             lines,
         }
@@ -226,7 +228,7 @@ impl Body {
     pub fn mark(&self, name: &str, fr: &[Fr]) -> Option<(V, Fr)> {
         self.marks.iter().find(|m| m.name == name).map(|m| (m.at.at(&self.bones, fr), fr[m.at.b]))
     }
-    fn hides(&self) -> Vec<(Hide, f32, V)> {
+    pub(crate) fn hides(&self) -> Vec<(Hide, f32, V)> {
         let mut o: Vec<(Hide, f32, V)> = self
             .bones
             .b
@@ -266,113 +268,11 @@ impl Body {
     }
 
     pub fn skin(&self, fine: f32) -> Skin {
-        let rest = self.bones.rest();
-        let f = self.field(&rest, &[]);
-        let hs = self.hides();
-        let (mut lo, mut hi) = (V::all(1e9), V::all(-1e9));
-        for t in &f.tubes {
-            lo = lo.min(t.lo);
-            hi = hi.max(t.hi);
-        }
-        let pad = V::all(0.05 * self.unit);
-        let g = |p: V| f.at(p) - 0.0015 * self.unit;
-        let mut m = net(&g, lo - pad, hi + pad, self.cell * fine.max(0.7));
-        main_piece(&mut m);
-        m.normals();
-        let eyes: Vec<EyeAt> = self.eyes.iter().map(|e| self.eye_at(e, &rest)).collect();
-        let detail: Vec<(V, f32, f32)> = self
-            .lines
-            .iter()
-            .filter(|l| l.kind == "fine")
-            .flat_map(|l| {
-                let s: Vec<f32> = if l.pair() { vec![1.0, -1.0] } else { vec![0.0] };
-                s.into_iter()
-                    .map(|s| {
-                        (tie_of(&self.bones, &l.words, s, l.no).at(&self.bones, &rest), l.or("r", 0.05), l.or("edge", 0.002))
-                    })
-                    .collect::<Vec<_>>()
-            })
-            .collect();
-        let size = |p: V| {
-            let (w, _, _) = f.owners(p, 0.02 * self.unit);
-            let s: f32 = w.iter().map(|x| x.1).sum();
-            let mut e: f32 = if s > 0.0 { w.iter().map(|x| x.1 * hs[x.0].1).sum::<f32>() / s } else { 0.006 };
-            for y in &eyes {
-                let l = (p - y.c).len();
-                e = e.min(0.07 * y.r + 0.10 * (l - y.r * 1.35).max(0.0));
-            }
-            for d in &detail {
-                let l = (p - d.0).len();
-                e = e.min(d.2 + 0.12 * (l - d.1).max(0.0));
-            }
-            (e * fine).max(0.0006 * self.unit)
-        };
-        even(&mut m, &g, &size, if fine >= 2.5 { 2 } else { 5 }, self.unit);
-        let b0 = bind(&m, &f, 4);
-        let blend = |m: &Mesh, w: &[[(u16, f32); 4]]| -> Vec<Hide> {
-            par(m.p.len(), |i| {
-                let mut h = Hide { thick: 0.0, gap: 0.0, slide: 0.0 };
-                for &(b, k) in &w[i] {
-                    let q = hs[b as usize].0;
-                    h.thick += q.thick * k;
-                    h.gap += q.gap * k;
-                    h.slide += q.slide * k;
-                }
-                for y in &eyes {
-                    let l = (m.p[i] - y.c).len();
-                    let s = smooth(1.3 * y.r, 2.4 * y.r, l);
-                    h.gap *= s;
-                    h.thick = h.thick * s + 0.0006 * self.unit * (1.0 - s);
-                }
-                for d in &detail {
-                    let s = smooth(0.6 * d.1, 1.6 * d.1, (m.p[i] - d.0).len());
-                    h.gap = h.gap.min(0.0004 * self.unit + h.gap * s);
-                }
-                h
-            })
-        };
-        let hide = blend(&m, &b0.w);
-        tighten(&mut m, &f, &hide, if fine >= 2.5 { 30 } else { 130 });
-        mend(&mut m, 40);
-        let b = bind(&m, &f, 4);
-        let hide = blend(&m, &b.w);
-        let off: Vec<f32> = hide.iter().map(|h| h.thick).collect();
-        let (s, r) = (&b.start, &b.ring);
-        let mut flow: Vec<V> = par(m.p.len(), |i| {
-            let mut v = V::default();
-            for &(k, w) in &b.w[i] {
-                v += rest[k as usize].dir(hs[k as usize].2) * w;
-            }
-            let n = m.n[i];
-            (v - n * v.dot(n)).unit()
-        });
-        for _ in 0..90 {
-            flow = par(flow.len(), |i| {
-                let mut v = flow[i] * 2.0;
-                for k in s[i]..s[i + 1] {
-                    v += flow[r[k as usize] as usize];
-                }
-                let n = m.n[i];
-                (v - n * v.dot(n)).unit()
-            });
-        }
-        let part = par(m.p.len(), |i| f.owners(m.p[i], 0.01 * self.unit).1 as u32);
-        let bone = b.w.iter().map(|w| w[0].0).collect();
-        let fat = par(m.p.len(), |i| {
-            let mut a = self.fat;
-            for (g, q) in f.push.iter().zip(&self.push) {
-                if q.fat {
-                    let q = m.p[i] - g.c;
-                    let (x, y, z) = (q.dot(g.a) / g.r[0], q.dot(g.f) / g.r[1], q.dot(g.o) / g.r[2]);
-                    a += g.amp * (-(x * x + y * y + z * z)).exp();
-                }
-            }
-            a
-        });
-        let vein = self.vein_map(&m, &rest);
-        Skin { b, hide, off, flow, part, bone, fat, vein, m }
+        let fit = crate::fitting::Fit::new(self);
+        let mesh = fit.mesh(fine, 0.0);
+        fit.finish(mesh, 0)
     }
-    fn vein_map(&self, m: &Mesh, rest: &[Fr]) -> Vec<f32> {
+    pub(crate) fn vein_map(&self, m: &Mesh, rest: &[Fr]) -> Vec<f32> {
         let mut h = vec![0f32; m.p.len()];
         let lean = (0.65 - 0.65 * self.who.cond).max(0.0).min(1.3);
         for (vi, v) in self.veins.iter().enumerate() {
@@ -422,9 +322,11 @@ impl Body {
         }
         h
     }
+    #[cfg(feature = "posed")]
     pub fn posed(&self, s: &Skin, fr: &[Fr], tone: &[f32]) -> Moved {
         self.posed_with(s, fr, tone, 26, 1.0)
     }
+    #[cfg(feature = "posed")]
     pub fn posed_with(&self, s: &Skin, fr: &[Fr], tone: &[f32], turns: usize, folds: f32) -> Moved {
         let rest = self.bones.rest();
         let f = self.field(fr, tone);
@@ -445,8 +347,11 @@ impl Body {
         mv
     }
     pub fn hard(&self, fr: &[Fr], fine: f32) -> Vec<Thing> {
+        self.hard_with_eyes(fr, fine, 1.0)
+    }
+    pub fn hard_with_eyes(&self, fr: &[Fr], fine: f32, eye_fine: f32) -> Vec<Thing> {
         let rest = self.bones.rest();
-        let mut o: Vec<Thing> = self.eyes.iter().map(|e| eyeball(e, &self.eye_at(e, fr))).collect();
+        let mut o: Vec<Thing> = self.eyes.iter().map(|e| eyeball(e, &self.eye_at(e, fr), eye_fine)).collect();
         for x in &self.extras {
             o.push(x.make(self, &rest, fr, fine));
         }

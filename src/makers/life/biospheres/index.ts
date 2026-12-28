@@ -1,5 +1,5 @@
 import { succeeded, type Result } from '../../../core/result';
-import { direction } from '../../../core/math/cube';
+import { direction } from '../../../core/math/geometry/cube';
 import { YEAR_S, type Moment, seconds } from '../../../universe/time/clock';
 import { BARRIER_GRID, buildBarrierGraph, type BarrierGraph, type Dir3, type RegionInfo } from './habitat/barriers';
 import type { ConditionsDoor, ConditionsFault, Place } from './habitat/conditions';

@@ -9,7 +9,7 @@ import { type Track, Track as Tr, aloft, moment, plan, stroll, wheel } from '../
 import { type Actor, type Count, outside, type Kind, type Land, type Shot, camera, find, headsOf, herd, land, legsOf, live, num, open, perches, pixOf, poseOf, put, walks } from './scenes.ts';
 import { nest, prints } from './marks.ts';
 import { water } from '../living-ground/place.ts';
-import type { Opt, View } from '../site-catalogue/inhabitants.ts';
+import type { Opt, View } from '../sites/inhabitants.ts';
 type Metres = number;
 export interface Case { w: World; site: Site; land: Partial<Land>; cast: Actor[]; main: number; t: number; place: (c: Case) => { eye: Vector3; look: Vector3; fov: number }; body?: Parameters<typeof camera>[4]; face?: Parameters<typeof camera>[4]; clear?: Metres; soil?: Vector3; more?: (sc: Scene, c: Case, eye: Vector3) => void; view: Record<string, number | number[]>; sunAz: number; note: string; pan?: number }
 export const WANT: Record<string, { w: string; want: (f: Form) => boolean }> = {

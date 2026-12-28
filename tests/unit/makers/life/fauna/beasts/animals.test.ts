@@ -15,7 +15,7 @@ it.each([1, 4, 9] as const)('grows the beast of seed %i as the old program did, 
   const g = beastOf({ home: { seed, g: 1, air: 1.2, T: 14, wet: 0.65, wind: 0.2, star: 5600, light: 1 } as never, seed }), sc = new Scene(), was = old[`beast ${seed}`]; show(sc, g, g.ask, { cell: 0.02, hairs: 9000, wide: 0.32 / 800 });
   expect(g.size).toBeCloseTo(was.size, 9); same(told(sc.mesh[0]! as never, g.size), was.skin, 'skin');
   const r = sc.rods[0]; expect(r?.n ?? 0).toBe(was.hair?.n ?? 0); if (r && was.hair) { let p = 0, w = 0; for (let i = 0; i < 12 * r.n; i++) p += r.p[i]! * g.size; for (let i = 0; i < r.n; i++) w += r.w[i]! * g.size; expect(p / r.n).toBeCloseTo(was.hair.p, 4); expect(w / r.n).toBeCloseTo(was.hair.w, 6); }
-}, 300_000);
+});
 it('has every swimmer of the reef', () => { expect(Object.keys(old).filter(k => !k.startsWith('beast ')).sort()).toEqual([...REEF].sort()); });
 it.each([...REEF])('shapes the %s as the old program did', kind => {
   const was = old[kind as keyof typeof old];

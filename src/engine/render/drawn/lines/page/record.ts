@@ -1,4 +1,4 @@
-import { noteFault } from '../../../../../core/workers/spawn';
+import { noteFault, spawn } from '../../../../../core/workers/spawn';
 import { nextTurn } from '../../../../../core/workers/turn';
 import { attemptAsync, broken, failed, type Result } from '../../../../../core/result';
 import {
@@ -83,17 +83,12 @@ export async function recordGif(
 
 export function encodeInWorker(frames: readonly Uint8Array[], spec: GifSpec): Promise<Uint8Array> {
   checkSpec(spec);
-  const worker = new Worker(new URL('./gif.worker.ts', import.meta.url), { type: 'module' });
+  let worker: Worker | undefined;
   return new Promise<Uint8Array>((ok, fail) => {
+    worker = spawn('GIF', () => new Worker(new URL('./gif.worker.ts', import.meta.url), { type: 'module' }), why => fail(new Error(why)));
     worker.onmessage = (e: MessageEvent<{ bytes?: Uint8Array; error?: string }>) => {
       if (e.data.bytes) ok(e.data.bytes);
       else fail(new Error(e.data.error ?? 'the GIF worker failed'));
-    };
-    worker.onerror = (e) => {
-      fail(new Error(e.message));
-    };
-    worker.onmessageerror = () => {
-      fail(new Error('the GIF worker sent a message that could not be read'));
     };
     try {
       const buffers = frames.map((f) => f.buffer as ArrayBuffer);
@@ -102,7 +97,7 @@ export function encodeInWorker(frames: readonly Uint8Array[], spec: GifSpec): Pr
       fail(e instanceof Error ? e : new Error(String(e)));
     }
   }).finally(() => {
-    worker.terminate();
+    worker?.terminate();
   });
 }
 

@@ -1,10 +1,14 @@
+import latticeWgsl from '../../../core/random/lattice.wgsl?raw';
+import { luminosityW } from '../../../core/physics/light/stellar';
+import { planckKelvinS } from '../../../core/physics/light/planck';
+import { lightSpeedMS } from '../../../core/physics/constants';
 import { Table } from '../../../core/memory/table';
 import starWgsl from './shaders/star.wgsl?raw';
 import { SUN_K, SUN_M } from '../../../universe/systems/record';
 import { Chance, clamp, smooth } from '../../../universe/systems/chance';
 import * as det from '../../../core/math/det';
 import { steps, window, words, type Moment } from '../../../universe/time/clock';
-import type { Bands } from '../../../core/physics/light/bands';
+import type { Bands } from '../../../core/physics/light/emission/bands';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { boil, boilS, granule, kept, POLES, spotsSeen, spotted, SUN_G, type Spot } from '../../../makers/cosmos/magnetism/star/spots';
 import type { TracePart } from '../../../engine/render/worlds/trace-part.gpu';
@@ -59,9 +63,9 @@ export const heatRow = (kelvin: number, bands: Bands, i: number): Vector3 => {
 
 // source: ESTIMATE, 1e-3 (active) to 1e-6 (Sun) L_star; nMgy/sr
 export function hotGas(kelvin: number, cover: number, radiusM: number, bands: Bands): Vector3 {
-  const x = Math.min(1, cover / .3), T = 1.5e6 * (1 + 6 * Math.sqrt(x)), watts = 4 * Math.PI * radiusM ** 2 * 5.670374e-8 * kelvin ** 4 * 1e-3 * x ** 1.25;
+  const x = Math.min(1, cover / .3), T = 1.5e6 * (1 + 6 * Math.sqrt(x)), watts = luminosityW(radiusM, kelvin) * 1e-3 * x ** 1.25;
   const each = watts / (16 * Math.PI ** 2 * radiusM ** 2 * .1);
-  return [0, 1, 2].map(c => bands.channels[c]!.reduce((a, [um, w]) => { const nu = 299792458 / (um * 1e-6) * (1 + bands.z), y = 4.799243e-11 * nu / T; return a + w * each * y / nu * Math.exp(-Math.min(y, 700)) / 3.631e-32 / (1 + bands.z) ** 3; }, 0)) as Vector3;
+  return [0, 1, 2].map(c => bands.channels[c]!.reduce((a, [um, w]) => { const nu = lightSpeedMS / (um * 1e-6) * (1 + bands.z), y = planckKelvinS * nu / T; return a + w * each * y / nu * Math.exp(-Math.min(y, 700)) / 3.631e-32 / (1 + bands.z) ** 3; }, 0)) as Vector3;
 }
 
 const heatsKept = kept<Float32Array>(16);
@@ -91,7 +95,7 @@ export function starRows(s: Sphere, look: StarLook, row: number, view: (v: reado
   return out;
 }
 
-export const starPart: TracePart = { id: 'star', module: starWgsl, at: {
+export const starPart: TracePart = { id: 'star', shares: [latticeWgsl], module: starWgsl, at: {
   begin: 'star_lane = (id.y % 8u) * 8u + id.x % 8u;',
   leaving: 'if (b.star > 0.5) { let k = star_slot(b.id); if (k < STARS) { return star_light(b, k, normal, mu); } }',
   over: 'if (b.star > 0.5 && r_px > STAR_PX) { let k = star_slot(b.id); if (k < STARS) { light += through * star_corona(b, k, d, sin_t, cos_t); } }',

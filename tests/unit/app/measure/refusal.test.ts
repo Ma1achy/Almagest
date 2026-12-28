@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { findPlace } from '../../../../src/app/bench/places.dev';
+import { findPlace } from '../../../../src/app/measure/routes/places.dev';
 import { Toy } from '../../../../src/app/measure/bench/toy.gpu';
 import { footsteps } from '../../../../src/app/measure/bench/proof/feet.dev';
 import { read } from '../../../../src/app/measure/schema.dev';

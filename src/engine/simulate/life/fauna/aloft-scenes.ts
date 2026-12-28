@@ -1,4 +1,4 @@
-import { each } from '../../../../core/math/components';
+import { each } from '../../../../core/math/geometry/components';
 import { placedAnimal } from './placement';
 import { onSite, type KindScene } from '../../../run/things/scene';
 import type { Vector3 } from '../../../../makers/life/fauna/plans/kit';

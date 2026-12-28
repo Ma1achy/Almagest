@@ -8,8 +8,8 @@ import { build } from 'esbuild';
 const [, me, out, w, h, obs, sub, part] = process.argv, width = +w, height = +h, dir = resolve(out), made = join(dir, 'made'); mkdirSync(made, { recursive: true });
 const raw = { name: 'raw', setup(b) { b.onResolve({ filter: /\?raw$/ }, a => ({ path: join(a.resolveDir, a.path.slice(0, -4)), namespace: 'raw' })); b.onLoad({ filter: /.*/, namespace: 'raw' }, a => ({ contents: readFileSync(a.path, 'utf8'), loader: 'text' })); } };
 const bundle = async (contents, platform) => (await build({ stdin: { contents, resolveDir: process.cwd(), loader: 'ts' }, bundle: true, write: false, format: 'esm', platform, plugins: [raw], loader: { '.json': 'json' }, define: { 'import.meta.url': '"file:///x"' }, logLevel: 'error' })).outputFiles[0].text;
-const common = `export { webViewOf } from './src/kinds/cosmos/early-universe/web/view'; export { blocksInView } from './src/kinds/cosmos/early-universe/view-blocks';`, code = join(dir, 'node.mjs');
-if (part === undefined) writeFileSync(code, await bundle(`${common} export { blockOf, peopleOf } from './src/kinds/cosmos/early-universe/web/map';`, 'node'));
+const common = `export { webViewOf } from './src/kinds/cosmos/primordial/web/view'; export { blocksInView } from './src/kinds/cosmos/primordial/view-blocks';`, code = join(dir, 'node.mjs');
+if (part === undefined) writeFileSync(code, await bundle(`${common} export { blockOf, peopleOf } from './src/kinds/cosmos/primordial/web/map';`, 'node'));
 const m = await import(code), view = m.webViewOf(JSON.parse(obs), 1, { eye: [136.5, 224, 123.5], rows: [[1, 0, 0], [0, -1, 0], [0, 0, 1]], tan: 1 });
 const list = m.blocksInView(view.eye, view.rows, [view.tan, view.tan * height / width], view.near, view.far), name = c => `${view.redshift(c)}_${c.join('_')}`;
 if (part !== undefined) {
@@ -20,7 +20,7 @@ if (part !== undefined) {
   process.exit(0);
 }
 let t = Date.now(); await Promise.all([0, 1, 2, 3].map(i => new Promise((y, n) => fork(me, [out, w, h, obs, sub ?? '2', String(i)]).on('exit', c => c ? n(Error(`part ${i}`)) : y())))); console.log(list.length, 'blocks', (Date.now() - t) / 1000, 's');
-const { chromium } = await import('playwright'), { softBrowser } = await import('../../cli/browser/soft-browser.mjs'), page_ = await bundle(`${common} export { EarlyWeb } from './src/kinds/cosmos/early-universe/web/pass.gpu';`, 'browser');
+const { chromium } = await import('playwright'), { softBrowser } = await import('../../cli/browser/soft-browser.mjs'), page_ = await bundle(`${common} export { EarlyWeb } from './src/kinds/cosmos/primordial/web/pass.gpu';`, 'browser');
 const server = createServer((q, r) => { const p = decodeURIComponent(new URL(q.url, 'http://x').pathname); if (p === '/') { r.setHeader('content-type', 'text/html'); r.end('<!doctype html>'); } else if (p === '/code.js') { r.setHeader('content-type', 'text/javascript'); r.end(page_); } else r.end(readFileSync(join(dir, p.slice(1)))); }).listen(0);
 await new Promise(y => server.once('listening', y));
 const browser = await softBrowser(chromium), page = await browser.newPage(); page.on('console', x => console.log('page:', x.text()));

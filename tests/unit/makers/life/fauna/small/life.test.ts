@@ -1,10 +1,10 @@
 import { valueOf } from '../../../../names/value';
 import { expect, it } from 'vitest';
-import { shapesOf } from '../../../../../../src/makers/built/craft/laid/shapes';
-import { coarser, gather, pack } from '../../../../../../src/makers/built/craft/laid/mesh';
+import { shapesOf } from '../../../../../../src/makers/shared/laid/shapes';
+import { coarser, gather, pack } from '../../../../../../src/makers/shared/laid/mesh';
 import { SMALL_IDS, SMALL_PICTURES, pictureOf, smallSky } from '../../../../../../src/makers/life/fauna/small/pictures';
 import { smallScene } from '../../../../../../src/makers/life/fauna/small/index';
-import { isWork } from '../../../../../../src/makers/built/made/townscapes/index';
+import { isWork } from '../../../../../../src/makers/built/towns/scenes/index';
 import { isLiving } from '../../../../../../src/makers/land/local-ground/makers';
 import { keptOf } from '../../../../../../src/makers/land/local-ground/kept';
 
@@ -25,5 +25,5 @@ it('hands one animal over: six materials a shape, scales of its wings before its
     const c = whole.words[own + 5]!, v = M.f[0]!; for (const b of [0, 1, 2]) expect(c >>> 8 * b & 255).toBe(Math.round(255 * M.c[3 * v + b]! / 2));
   }
   expect(wings).toBeGreaterThan(0);
-}, 120_000);
-it('gives the same picture for the same name', () => { expect(pictureOf('b-bee')).toBe('bee'); const a = smallScene({ alone: 'ant', words: 'seed=7' }), b = smallScene({ alone: 'ant', words: 'seed=8' }); expect(a.meshes.map(m => m.corners)).not.toEqual([]); expect(a.meshes[0]!.p[0]).not.toBe(undefined); expect(b.view).toEqual(a.view); }, 60_000);
+});
+it('gives the same picture for the same name', () => { expect(pictureOf('b-bee')).toBe('bee'); const a = smallScene({ alone: 'ant', words: 'seed=7' }), b = smallScene({ alone: 'ant', words: 'seed=8' }); expect(a.meshes.map(m => m.corners)).not.toEqual([]); expect(a.meshes[0]!.p[0]).not.toBe(undefined); expect(b.view).toEqual(a.view); });

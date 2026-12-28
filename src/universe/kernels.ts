@@ -1,3 +1,4 @@
+import { compileWasm, instantiateWasmModule } from '../core/loading/wasm';
 import { broken } from '../core/result';
 // Hands memory to the WebAssembly loops of kernels.wasm.gen.ts (source: tools/studies/objects/universe/kernels.as.ts).
 import bytes from './kernels.wasm.gen';
@@ -32,8 +33,14 @@ function tables(out: Float64Array) {
 let table: Float64Array | undefined;
 export function kernels(): Exports {
   if (live) return live;
-  module ??= new WebAssembly.Module(Uint8Array.from(atob(bytes), c => c.charCodeAt(0)));
-  live = new WebAssembly.Instance(module, { env: { abort() { broken('kernel'); } } }).exports as unknown as Exports;
+  if (!module) {
+    const compiled = compileWasm('universe kernels', Uint8Array.from(atob(bytes), c => c.charCodeAt(0)));
+    if (!compiled.ok) broken(compiled.error.message);
+    module = compiled.value;
+  }
+  const made = instantiateWasmModule<Exports>('universe kernels', module, { env: { abort() { broken('kernel'); } } });
+  if (!made.ok) broken(made.error.message);
+  live = made.value;
   if (!table) tables(table = new Float64Array(3 * (NU + NV)));
   FIXED = 1024; live.reserve(FIXED + table.byteLength + MAX_N * 8 + 64 + MAX_N * 64 + 1024);
   new Float64Array(live.memory.buffer, FIXED, table.length).set(table);

@@ -63,7 +63,7 @@ it('cannot pick a star from old axes while the destination only has its first do
   const arrived = base.slice();
   answer({ base: arrived, structure: { ...structure!, params: PRESETS.barred } });
   expect([...travel.renderer.heldStars()][0]).toBe(arrived);
-}, 30000);
+});
 
 it('returns a galaxy answer to the click that asked for it during another inquiry', async () => {
   const { flat, requests, render, answer } = page();

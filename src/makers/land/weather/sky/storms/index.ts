@@ -1,4 +1,5 @@
-import { sunHeightAt } from '../../../terrain-processes/climate';
+import { gasSoundMS } from '../../../../../core/physics/matter/gas-scale';
+import { sunHeightAt } from '../../../climate';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import { phase, rate, steps, window, type Moment } from '../../../../../universe/time/clock';
 import { giantVortexRecordsAt } from './vortices';
@@ -41,7 +42,7 @@ export function rossbyRadiusM(world: WeatherWorld): number {
   // source: Rossby deformation radius L_d = sqrt(R_d T) / f_45 (Holton; planet-wind weather.ts)
   const omega = (2 * Math.PI) / Math.max(spinDayS(world), 3600);
   const f45 = 2 * omega * Math.SQRT1_2;
-  const cWave = Math.sqrt(specificGasConstant(world) * world.meanTemperatureK);
+  const cWave = gasSoundMS(1, specificGasConstant(world) * world.meanTemperatureK);
   return clampValue((cWave / Math.max(f45, 1e-6)) * 1.4, 2.5e5, 0.32 * world.radiusM);
 }
 

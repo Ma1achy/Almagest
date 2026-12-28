@@ -1,6 +1,7 @@
-import * as det from '../../../core/math/det';
+import { temperatureKFromPower } from '../../../core/physics/light/stellar';
+import { lightSpeedMS } from '../../../core/physics/constants';
 import { gravityM3KgS2 as G } from '../../../core/physics/orbits/period';
-import { STEFAN, SUN_KG, type Body, type StarSystem, type Spec } from '../record';
+import { SUN_KG, type Body, type StarSystem, type Spec } from '../record';
 
 // source: cloud/disc-volume-4 (shots.py HERO)
 export const FEEDING = 1e-4;
@@ -14,12 +15,12 @@ export const DISCS = {
   hot: { name: 'Small and hot, of a hole of ten suns', eddington: .1, massSun: 10, outerRg: 66 },
 } as const;
 export type DiscState = keyof typeof DISCS;
-const C = 299792458, LIMIT_W = 1.257e31;
+const C = lightSpeedMS, LIMIT_W = 1.257e31;
 /** GM/c^2 in m. */
 export const gravityRadius = (mass: number) => G * mass / (C * C);
 export function settleHole(b: Body): Body {
   b.radius = SHADOW_RG * gravityRadius(b.mass);
-  b.temperature = b.warmth = det.pow(b.fed!.eddington * LIMIT_W * b.mass / SUN_KG / (4 * Math.PI * det.whole(b.radius, 2) * STEFAN), .25);
+  b.temperature = b.warmth = temperatureKFromPower(b.fed!.eddington * LIMIT_W * b.mass / SUN_KG, b.radius);
   return b;
 }
 export const holeSystem = (spec: Spec): StarSystem => ({ spec, pairs: [], belts: [], bodies: [settleHole({ id: 'A', name: 'Black hole', kind: 'star', make: 'hole', about: null, orbit: null, mass: spec.mass * SUN_KG, radius: 1, temperature: 1,

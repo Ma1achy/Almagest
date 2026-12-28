@@ -1,5 +1,5 @@
 import { draw, inCell as cellChainSeed } from '../../../core/random/chain';
-import { direction } from '../../../core/math/cube';
+import { direction } from '../../../core/math/geometry/cube';
 import { succeeded, type Result } from '../../../core/result';
 import type { Moment } from '../../../universe/time/clock';
 import { cubeCellAreaM2, evaluateNeeds, homeRealm, isAnimal, isTall, movedTo, type ConditionsFault, type Dir3, type Place as LifePlace, type PlaceSpecies, type PlaceWeb, type Role, type SpeciesRecord, type WorldLife } from '../../../makers/life/biospheres';

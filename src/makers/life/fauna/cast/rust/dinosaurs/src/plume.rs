@@ -1,7 +1,7 @@
 use crate::cast::One;
 use ::body::{
     bones::Fr,
-    m::{Rng, V},
+    vector::{Rng, V},
     mesh::Mesh,
     record::{matches, Line},
     skin::carry_dir,
@@ -9,7 +9,7 @@ use ::body::{
 use animals_2::write::Sheet as Out;
 use feathers::{
     lie::{lay, Set, Sheet, Skin, LONG, NY},
-    m::V as F,
+    vector::V as F,
     pigment::{look, Dose, VISIBLE},
     plume::{Feather, Plume},
     vane::{grow, Make},

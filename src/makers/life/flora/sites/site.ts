@@ -1,5 +1,5 @@
 // source: makers/life/flora/places/sites.ts, makers/life/flora/places/place.ts, makers/life/flora/forest/index.ts
-import { hash4 } from '../../../land/terrain-processes/noise';
+import { hash4 } from '../../../land/terrain/noise';
 import { smooth } from '../kit';
 import { stand } from '../forest/index';
 import type { Site, Spot } from '../places/place';

@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import type { Spec } from '../../../../../src/universe/systems/record';
 import { systemAt, momentAtAgeMyr, bareHistoryEpochs } from '../../../../../src/universe/births/face';
-import { birthRecordFromHostDisc, fieldDiscFromHostDisc, boiledRowFromHostDisc, beltsRecordFromSnapshot } from '../../../../../src/kinds/cosmos/planet-forming-disc/from-birth';
+import { birthRecordFromHostDisc, fieldDiscFromHostDisc, boiledRowFromHostDisc, beltsRecordFromSnapshot } from '../../../../../src/kinds/cosmos/birth-disc/from-birth';
 import { recordOf } from '../../../../../src/makers/cosmos/discs/planet-forming-disc';
-import { fieldNumbers } from '../../../../../src/kinds/cosmos/planet-forming-disc/belts/rows';
+import { fieldNumbers } from '../../../../../src/kinds/cosmos/birth-disc/belts/rows';
 import { formationHappenings } from '../../../../../src/makers/shared/happenings/births';
 
 describe('young discs, <5 Myr rule, published disc fractions, grains, boiled proplyds, and young-disc bridge', () => {

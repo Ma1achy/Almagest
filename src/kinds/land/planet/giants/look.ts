@@ -1,8 +1,9 @@
+import { BoundedMap } from '../../../../core/memory/cache';
 import { heldFile, fetchBytes, unreadable, type FileFault } from '../../../../core/loading/held-file';
 import { attempt, attemptAsync, failed, succeeded, type Result } from '../../../../core/result';
 import type { Reason } from '../../../../engine/run/jobs/queue';
 import { work } from '../../../../engine/run/jobs/index';
-import type { Bands } from '../../../../core/physics/light/bands';
+import type { Bands } from '../../../../core/physics/light/emission/bands';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { reflectAt, tops } from '../living/giants/model';
 import type { Planet } from '../../../../makers/land/planet-sites/living/record';
@@ -35,7 +36,7 @@ export const columnsSoon = () => coming ??= readWeather().then(result => {
 });
 export const columnsHere = () => columns;
 export const STEEP = .35;
-const maps = new Map<string, MapWork>();
+const maps = new BoundedMap<string, MapWork>(3);
 const asked = new Map<string, { file: ReturnType<typeof file>; here?: Promise<Result<MapWork, FileFault>>; users: number }>();
 const mapKey = (k: KindName, radiusM: number) => `${k} ${radiusM}`;
 export const mapHere = (k: KindName, radiusM: number) => maps.get(mapKey(k, radiusM));
@@ -56,7 +57,6 @@ export async function mapSoon(k: KindName, radiusM: number, reason: Reason = 'sc
     const made = result.value;
     if (!made.ok) return made;
     maps.set(key, made.value);
-    if (maps.size > 3) maps.delete(maps.keys().next().value!);
     return made;
   } finally {
     if (!--pending.users) asked.delete(key);

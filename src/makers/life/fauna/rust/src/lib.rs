@@ -1,20 +1,19 @@
 #![allow(clippy::all)]
-pub mod body;
+pub use ::body;
 pub mod clip;
 mod coat;
 pub mod form;
-mod go;
 #[path = "../../../../../core/stream/seed.rs"]
-mod stream;
+mod seed;
 fn record(name: &str) -> &'static str {
-    [("red-deer", include_str!("../records/red-deer.body")), ("hoofed", include_str!("../records/hoofed.body"))]
+    [("red-deer", include_str!("../../records/red-deer.body")), ("hoofed", include_str!("../../records/hoofed.body"))]
         .into_iter()
         .find(|r| r.0 == name)
         .expect("the embedded red deer uses only the hoofed base")
         .1
 }
 pub fn coat_of(name: &str) -> &'static str {
-    let coats = [include_str!("../records/red-deer.coat")];
+    let coats = [include_str!("../../records/red-deer.coat")];
     coats[KINDS.iter().position(|&k| k == name).expect("the coat is selected with the registered deer kind")]
 }
 pub const KINDS: [&str; 1] = ["red-deer"];

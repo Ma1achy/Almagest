@@ -1,3 +1,4 @@
+import latticeWgsl from '../../../core/random/lattice.wgsl?raw';
 import matterWgsl from './base.wgsl?raw';
 import lightWgsl from './light/pass.wgsl?raw';
 import airlessWgsl from './airless-law.wgsl?raw';
@@ -9,6 +10,7 @@ import { type Cause, type Family, type Matter, type MaterialRow, type Vector3 } 
 export function matterCode(families: readonly Family[] = FAMILIES, only?: ReadonlySet<string>): string {
   const takes = (f: Family, i: number) => !i || !only || only.has(f.id);
   return `${matterWgsl}
+${latticeWgsl}
 ${lawsWgsl}
 ${families.filter(takes).map(f => f.wgsl.trim()).join('\n')}
 ${ageWgsl}

@@ -1,5 +1,5 @@
 import { item, laidKind } from '../../../engine/simulate/things/laid-kind';
-import { type Copy, shapesOf } from '../../../makers/built/craft/laid/shapes';
+import { type Copy, shapesOf } from '../../../makers/shared/laid/shapes';
 import { madeCell } from '../../../engine/run/things/made-land';
 import { isleLamps, isleMaker, isleScene, type IsleView } from '../../../makers/life/alien-seas/isles';
 

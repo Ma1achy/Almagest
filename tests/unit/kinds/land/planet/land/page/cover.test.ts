@@ -29,7 +29,7 @@ it('keeps every coarser patch under the finer ones, on rough land, all six faces
   expect(faces.size).toBe(6);
   expect(apart).toBeGreaterThan(4);
   expect(joints).toBeGreaterThan(0);
-}, 600000);
+});
 
 it('keeps the coarser under the finer on the land of a world', async () => {
   const R = 1.7e6;
@@ -47,4 +47,4 @@ it('keeps the coarser under the finer on the land of a world', async () => {
     expect(seen.most).toBeLessThan(1e-6);
     ground.close();
   }
-}, 600000);
+});

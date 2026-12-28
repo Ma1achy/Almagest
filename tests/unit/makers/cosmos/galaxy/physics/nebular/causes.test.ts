@@ -76,8 +76,8 @@ describe('births', () => {
     expect(Math.max(...off)).toBeLessThan(0.3);
     for (const c of young.slice(0, 50)) expect(Math.log(quick(...c.centre, pc) / field(c.centre, pc))).toBeCloseTo(0, 1);
   };
-  it('stand in dense gas of the pattern that is drawn', standInGas('measured'), 120000);
-  it.fails('stand in dense gas of the pattern that is drawn (accepted look)', standInGas('accepted'), 120000);
+  it('stand in dense gas of the pattern that is drawn', standInGas('measured'));
+  it.fails('stand in dense gas of the pattern that is drawn (accepted look)', standInGas('accepted'));
 });
 describe('eddies', () => {
   it('tear slow fronts in dense gas and spare fast ones in thin gas', () => {

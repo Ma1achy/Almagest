@@ -1,5 +1,5 @@
 import type { Atom, Inventory } from '../../../../universe/elements';
-import { densityOf } from '../../../shared/stuffs/face';
+import { densityOf } from '../../../../core/physics/matter/substances/face';
 import type { Kelvin, Pascals, Ratio } from '../units';
 
 export type MaterialTier = 'known' | 'near' | 'imagined';
@@ -19,7 +19,7 @@ export interface StructuralMaterial {
   readonly brokenRule?: string;
 }
 
-// source: src/makers/built/made/rust/src/base/holds.rs STUFFS working stresses (<= 0.5 ultimate tensile); densities from src/makers/shared/stuffs/face.ts
+// source: src/makers/built/made/rust/src/base/holds.rs STUFFS working stresses (<= 0.5 ultimate tensile); densities from src/core/physics/matter/substances/face.ts
 export const STRUCTURAL_MATERIALS: readonly StructuralMaterial[] = [
   {
     id: 'basalt-slag-glass',

@@ -1,3 +1,6 @@
+import { hillFraction, rocheLimitM } from '../../core/physics/orbits/roche';
+import { tidalFluxWm2 } from '../../core/physics/orbits/tides';
+import { solarLuminosityW } from '../../core/physics/constants';
 // source: cloud/planet-discs-3 (system.py) and cloud/many-suns (orbit.rs)
 import { enrich } from '../elements';
 import { solar } from '../time/solar';
@@ -24,7 +27,7 @@ import { room } from './orbits/stable';
 import { AU, DAY, EARTH_KG, EARTH_M, SUN_KG, SUN_M, luminosity, massOf, shortestDay, starsUnder, STEFAN, type Belt, type Body, type Orbit, type Pair, type Spec, type StarSystem } from './record';
 import { gravityM3KgS2 as G, kepler3 } from '../../core/physics/orbits/period';
 
-const TAU = 2 * Math.PI, SUN_W = 3.828e26, EARTHS = SUN_KG / EARTH_KG, JUP = 317.83, pow = det.pow;
+const TAU = 2 * Math.PI, SUN_W = solarLuminosityW, EARTHS = SUN_KG / EARTH_KG, JUP = 317.83, pow = det.pow;
 const OWN = { hot: 0, giant: 8, tight: 16, rocky: 32, icy: 48, twin: 64 } as const, WORLDS = 64, SMALL = 2048, COMETS = 4096;
 // source: ESTIMATE, tuned to ~1300 fed holes per Milky Way (Corral-Santana et al. 2016)
 const CLOSE = 6e-5;
@@ -120,7 +123,7 @@ function plan(c: Chance, massSuns: number, chances: ReturnType<typeof planetChan
     let last = 0;
     for (let k = 0; k < count; k++) {
       const mass = ten(clamp(size + wide * c.n(STREAM_IDS.inner, from + k, 0), -2, most));
-      if (k) { const x = Math.min(Math.max(gap * det.exp(.3 * c.n(STREAM_IDS.inner, from + k, 1)), least) * pow((last + mass) / (3 * massSuns * EARTHS), 1 / 3) / 2, .45); a *= (1 + x) / (1 - x); }
+      if (k) { const x = Math.min(Math.max(gap * det.exp(.3 * c.n(STREAM_IDS.inner, from + k, 1)), least) * hillFraction((last + mass) / (massSuns * EARTHS)) / 2, .45); a *= (1 + x) / (1 - x); }
       if (a > end) break;
       last = mass; out.push({ a, m: mass, e: null, sort, own: OWN[sort] + k });
     }
@@ -155,20 +158,30 @@ function settle<T extends { mass: number; orbit: Orbit }>(all: T[], host: number
 
 const roundTo = (x: number, digits = 6) => Number(x.toPrecision(digits));
 
-const kneadedWM2 = (planet: number, radius: number, a: number, e: number) => 10.5 * .015 * G * planet * planet * det.whole(radius, 5) * Math.sqrt(G * planet / (a * a * a)) * e * e / det.whole(a, 6) / (4 * Math.PI * radius * radius);
-
 function company(c: Chance, p: Body, j: number, host: number, watts: number, spec: Spec, birth?: SystemBirth): Body[] {
-  const sub = c.child(STREAM_IDS.moon, j), hold = p.orbit!.a * (1 - p.orbit!.e) * pow(p.mass / (3 * host), 1 / 3), out: Body[] = [], chances = satelliteChances(p), au = p.orbit!.a / AU, flux = watts / SUN_W / (au * au), sun = balance(watts / SUN_W, au, 0, p.orbit!.e);
+  const sub = c.child(STREAM_IDS.moon, j), hold = p.orbit!.a * hillFraction(p.mass / host, p.orbit!.e), out: Body[] = [], chances = satelliteChances(p), au = p.orbit!.a / AU, flux = watts / SUN_W / (au * au), sun = balance(watts / SUN_W, au, 0, p.orbit!.e);
   const add = (mass: number, a: number, e: number, inc: number, stuff: 'rock' | 'ice' | 'soot', k: number) => {
     const rho = stuff === 'rock' ? 3300 : 1900;
-    if (!(a * (1 + e) < .42 * hold && a > 2.456 * p.radius * pow(3 * p.mass / (4 * Math.PI * det.whole(p.radius, 3)) / rho, 1 / 3)) || !(mass > 1e13)) return;
+    if (!(a * (1 + e) < .42 * hold && a > rocheLimitM(p.radius, 3 * p.mass / (4 * Math.PI * det.whole(p.radius, 3)) / rho, 'fluid')) || !(mass > 1e13)) return;
     const orbit = { a: roundTo(a), e: roundTo(e), inc: roundTo(inc), node: roundTo(TAU * sub.u(2, k, 2)), peri: roundTo(TAU * sub.u(2, k, 3)), phase: roundTo(sub.u(2, k, 4)) }, m = mass / EARTH_KG;
     const base = { id: '', name: '', kind: 'moon' as const, about: p.id, orbit, mass: roundTo(mass), temperature: 0, day: kepler3(orbit.a, p.mass + mass), tilt: 0, lean: 0, turn: 0, locked: true, seed: childOf(p.seed!, 'body', k) };
     if (stuff === 'soot' || mass < 5e18) { out.push({ ...base, make: stuff, radius: roundTo(pow(3 * mass / (4 * Math.PI * 1600), 1 / 3)), warmth: p.warmth, air: 0 }); return; }
-    let water = stuff === 'ice' ? .45 : .0003 * ten(.8 * sub.n(STREAM_IDS.planet, k, 1)) * (spec.wet ?? 1); const iron = stuff === 'ice' ? .1 : .15, size = solid(m, iron, water), tide = kneadedWM2(p.mass, size * EARTH_M, orbit.a, orbit.e), warm = (T: number) => pow(T * T * T * T + tide / STEFAN, .25), bare = warm(sun);
+    let water = stuff === 'ice' ? .45 : .0003 * ten(.8 * sub.n(STREAM_IDS.planet, k, 1)) * (spec.wet ?? 1);
+    const iron = stuff === 'ice' ? .1 : .15;
+    const size = solid(m, iron, water);
+    const heat = (radiusM: number) => tidalFluxWm2({
+      massKg: base.mass, radiusM, ironShare: iron, waterShare: water, surfaceWarmthK: sun,
+    }, { hostMassKg: p.mass, semiMajorAxisM: orbit.a, eccentricity: orbit.e });
+    let radius = roundTo(size * EARTH_M), tide = heat(radius);
+    const warm = (T: number) => pow(T * T * T * T + tide / STEFAN, .25), bare = warm(sun);
     let w = ground(sub.n(STREAM_IDS.air, k, 1), m, size, water, flux, bare, host / SUN_KG, stuff === 'ice');
-    if (w.air < 2e4 && bare > 200 && water > .05) { water = 0; w = { air: w.air, make: 'rock' }; }
-    out.push({ ...base, make: w.make, radius: roundTo(solid(m, iron, water) * EARTH_M), warmth: roundTo(warm(sun * pow(1 - BACK[w.make], .25)), 4), air: roundTo(w.air, 3), ...(tide > .01 ? { tide: roundTo(tide, 3) } : {}) });
+    if (w.air < 2e4 && bare > 200 && water > .05) {
+      water = 0;
+      radius = roundTo(solid(m, iron, water) * EARTH_M);
+      tide = heat(radius);
+      w = { air: 0, make: 'rock' };
+    }
+    out.push({ ...base, make: w.make, radius, warmth: roundTo(warm(sun * pow(1 - BACK[w.make], .25)), 4), air: roundTo(w.air, 3), tide });
   };
   birth?.satellites.set(p.id, chances);
   if (chances.disc) {
@@ -184,7 +197,7 @@ function company(c: Chance, p: Body, j: number, host: number, watts: number, spe
     add(mass, pow(pow(3.5 * p.radius, 6.5) + grow, 1 / 6.5), rayleigh(sub.u(2, 0, 0), .03), rayleigh(sub.u(2, 0, 1), .06), 'rock', 0);
   } else if (sub.u(1, 0, 7) < chances.capture) for (let k = 0; k < 2; k++) add(ten(16 + .6 * sub.n(1, 40 + k, 0)), p.radius * (2.8 + 5 * sub.u(1, 40 + k, 1)), rayleigh(sub.u(2, k, 0), .008), rayleigh(sub.u(2, k, 1), .02), 'soot', k);
   if (chances.rings) {
-    const icy = p.warmth < 150, rho = icy ? 540 : 1500, outer = Math.min(2.456 * p.radius * pow(3 * p.mass / (4 * Math.PI * det.whole(p.radius, 3)) / rho, 1 / 3), 2.4 * p.radius), inner = p.radius * (1.15 + .3 * sub.u(1, 0, 11)), bright = sub.u(1, 0, 8) < chances.bright;
+    const icy = p.warmth < 150, rho = icy ? 540 : 1500, outer = Math.min(rocheLimitM(p.radius, 3 * p.mass / (4 * Math.PI * det.whole(p.radius, 3)) / rho, 'fluid'), 2.4 * p.radius), inner = p.radius * (1.15 + .3 * sub.u(1, 0, 11)), bright = sub.u(1, 0, 8) < chances.bright;
     if (outer > 1.1 * inner) p.ring = { inner: roundTo(inner), outer: roundTo(outer), depth: roundTo(ten(bright ? -.1 + .3 * sub.n(1, 0, 9) : -4.5 + 1.8 * sub.u(1, 0, 10)), 3), ice: icy ? bright ? .95 : .25 : 0, seed: Math.floor(sub.u(1, 0, 12) * 65536) };
   }
   out.sort((a, b) => a.orbit!.a - b.orbit!.a);
@@ -244,7 +257,7 @@ export function formSystem(spec: Spec, birth?: SystemBirth): StarSystem {
 }
 
 function pair(c: Chance, p: Body, q: Body, j: number, host: number): boolean {
-  const hold = p.orbit!.a * (1 - p.orbit!.e) * pow((p.mass + q.mass) / (3 * host), 1 / 3), lo = 2.6 * (p.radius + q.radius), hi = Math.min(.25 * hold, 12 * (p.radius + q.radius));
+  const hold = p.orbit!.a * hillFraction((p.mass + q.mass) / host, p.orbit!.e), lo = 2.6 * (p.radius + q.radius), hi = Math.min(.25 * hold, 12 * (p.radius + q.radius));
   if (!(hi > lo)) return false;
   const a = lo * pow(hi / lo, c.u(STREAM_IDS.twin, j, 2)); q.kind = 'moon'; q.twin = true; q.locked = true; q.tilt = q.lean = q.turn = 0;
   q.orbit = { a: roundTo(a), e: 0, inc: 0, node: roundTo(TAU * c.u(STREAM_IDS.twin, j, 3)), peri: 0, phase: roundTo(c.u(STREAM_IDS.twin, j, 4)) }; p.day = roundTo(q.day = kepler3(q.orbit.a, p.mass + q.mass)); return true;

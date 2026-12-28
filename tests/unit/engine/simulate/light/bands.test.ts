@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { nuOfUm, planck } from '../../../../../src/core/physics/light/spectrum-domain';
+import { nuOfUm, planck } from '../../../../../src/core/physics/light/spectrum/domain';
 import {
   planckRadianceSiWPerM2SrHz,
   TWELVE_BANDS,
@@ -18,7 +18,7 @@ import {
   takes,
   bandFromUm,
   type LivingBodyRecord,
-} from '../../../../../src/makers/shared/emission-reflection/index';
+} from '../../../../../src/makers/shared/light/index';
 import { SUN_KG, SUN_M, SUN_K, AU } from '../../../../../src/universe/systems/record';
 
 describe('Planck law, Stefan-Boltzmann and Kirchhoff energy conservation', () => {

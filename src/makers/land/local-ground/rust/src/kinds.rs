@@ -1,4 +1,4 @@
-use crate::m::*;
+use crate::vector::*;
 /// source: ../land-kinds/light.ts and ESTIMATE, 400-700 nm step 50 nm
 pub const MINERAL: &[(&str, [f32; 7])] = &[
     ("quartz", [0.40, 0.42, 0.43, 0.44, 0.45, 0.45, 0.46]), ("orthoclase", [0.36, 0.42, 0.47, 0.52, 0.58, 0.60, 0.61]), ("albite", [0.56, 0.60, 0.62, 0.64, 0.65, 0.65, 0.66]), ("biotite", [0.035, 0.037, 0.040, 0.044, 0.048, 0.050, 0.052]), ("muscovite", [0.42, 0.48, 0.52, 0.55, 0.56, 0.56, 0.56]),

@@ -1,5 +1,5 @@
 use crate::{
-    g::*,
+    geometry::*,
     law::{Form, Hold, Kind},
     mesh::*,
     skin::Dab,

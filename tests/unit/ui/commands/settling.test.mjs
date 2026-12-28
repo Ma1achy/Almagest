@@ -12,4 +12,4 @@ it('settles at a star and at the galaxy while the far web goes on coming', async
     expect((await agent.tool('do', { verb: 'frame', args: [] })).data).toMatchObject({ late: 0, coming: data.coming });
   }
   expect((await agent.tool('close')).ok).toBe(true);
-}, 420_000);
+});

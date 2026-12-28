@@ -1,11 +1,11 @@
-// What a stuff is stands in one table, src/makers/shared/stuffs. Read by the syntax tree, for tools/checks/rules.mjs.
+// What a stuff is stands in one table, src/core/physics/matter/substances. Read by the syntax tree, for tools/checks/rules.mjs.
 import ts from 'typescript';
 import { treeOf } from '../parsed.mjs';
 
 export const STUFF_SAYS = {
-  stuff: 'What a stuff weighs, how stiff it is and how it holds and leads heat stand once, in src/makers/shared/stuffs. Read them from there (SUBSTANCES, stuffById), or add the stuff to that table.',
+  stuff: 'What a stuff weighs, how stiff it is and how it holds and leads heat stand once, in src/core/physics/matter/substances. Read them from there (SUBSTANCES, stuffById), or add the stuff to that table.',
 };
-const HOME = 'src/makers/shared/stuffs/';
+const HOME = 'src/core/physics/matter/substances/';
 const PROPERTIES = new Set(['densityKgM3', 'youngPa', 'poisson', 'lossFactor', 'heatHeldJKgK', 'heatLedWMK', 'heldJKgK', 'ledWMK', 'expansionPerK', 'inertiaJm2Ks05']);
 const OF_A_FLUID = 'soundMps';
 const isNumber = n => ts.isNumericLiteral(n) && Number(n.text) !== 0 || ts.isPrefixUnaryExpression(n) && ts.isNumericLiteral(n.operand);

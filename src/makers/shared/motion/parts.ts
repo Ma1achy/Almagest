@@ -1,4 +1,4 @@
-import { densityOf } from '../stuffs/face';
+import { densityOf } from '../../../core/physics/matter/substances/face';
 import type { ChainRecord, JointLimitsRad, JointRecord, MaterialRecord } from './record';
 
 // source: Wainwright et al. 1976, Mechanical Design in Organisms; Ashby 2011, Materials Selection in Mechanical Design.

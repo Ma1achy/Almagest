@@ -1,10 +1,10 @@
+import { hillFraction } from '../../../core/physics/orbits/roche';
 /**
  * Which layouts last. Asked once, while a system is made or edited; afterwards every orbit is a fixed ellipse. Stars and planets by the fits of
  * Holman and Wiegert 1999 and Mardling and Aarseth 2001; planets among themselves by their spacing and by Laskar and Petit 2017: the swings a system can
  * ever get (its angular momentum deficit) must not be enough to bring two neighbours together.
  */
 import { roundBoth, roundOne, threeStars, crowded } from '../../../core/physics/orbits/stability';
-import { pow } from '../../../core/math/det';
 import { bodyOf, massOf, pairOf, type Body, type StarSystem } from '../record';
 
 /** The inner and outer ends of what lasts round a star or pair, m. */
@@ -30,7 +30,7 @@ export function trouble(s: StarSystem): string[] {
     const near = s.bodies.filter(b => b.about === host && b.orbit && (b.kind === 'planet' || b.kind === 'moon')).sort((a, b) => a.orbit!.a - b.orbit!.a);
     if (!near.length) continue;
     const h = bodyOf(s, host), planet = h && h.kind !== 'star';
-    const [lo, hi] = planet ? [h.radius * 1.5, .45 * h.orbit!.a * (1 - h.orbit!.e) * pow(h.mass / (3 * massOf(s, h.about!)), 1 / 3)] : room(s, host);
+    const [lo, hi] = planet ? [h.radius * 1.5, .45 * h.orbit!.a * hillFraction(h.mass / massOf(s, h.about!), h.orbit!.e)] : room(s, host);
     for (const b of near) {
       if (b.orbit!.a * (1 - b.orbit!.e) < lo) out.push(`${name(b)} comes too close to what it goes round`);
       if (b.orbit!.a * (1 + b.orbit!.e) > hi) out.push(`${name(b)} goes out too far to be held`);

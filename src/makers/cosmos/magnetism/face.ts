@@ -1,3 +1,4 @@
+import { gravityM3KgS2, solarLuminosityW, solarRadiusM } from '../../../core/physics/constants';
 import { failed, succeeded, type Result } from '../../../core/result';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import type { Moment } from '../../../universe/time/clock';
@@ -118,7 +119,7 @@ export function fieldSystemContextOf(
       ? [mPos[0] - bodyPos[0], mPos[1] - bodyPos[1], mPos[2] - bodyPos[2]]
       : [m.orbit?.a ?? body.radius * 6, 0, 0];
     const orbR = Math.max(body.radius * 1.2, Math.hypot(relPos[0], relPos[1], relPos[2]));
-    const orbSpeed = Math.sqrt((6.6743e-11 * (body.mass + m.mass)) / orbR);
+    const orbSpeed = Math.sqrt((gravityM3KgS2 * (body.mass + m.mass)) / orbR);
     const mInside = solveInside(insideInputFromBody(system, m));
     const volcanicOutgassingKgS = mInside.ok ? mInside.value.heat.volcanicFluxKm3Yr * 2.5 : 0;
     const subsurfaceOcean = mInside.ok ? mInside.value.zones.some(z => z.matter === 'water-ocean') : false;
@@ -189,7 +190,7 @@ export function solveBodyEnvironment(
   const wind = ctx.windStar
     ? stellarWindAt(ctx.windStar, ctx.vectorFromStarM, moment)
     : stellarWindAt(
-        { seed: system.spec.seed, luminosityW: 3.828e26, ageGyr: system.spec.age, rotationPeriodS: 25.4 * 86400, radiusM: 6.957e8 },
+        { seed: system.spec.seed, luminosityW: solarLuminosityW, ageGyr: system.spec.age, rotationPeriodS: 25.4 * 86400, radiusM: solarRadiusM },
         [AU, 0, 0],
         moment,
       );

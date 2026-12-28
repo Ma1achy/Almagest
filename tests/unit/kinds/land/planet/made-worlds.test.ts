@@ -1,14 +1,15 @@
+import hapkeWgsl from '../../../../../src/core/physics/matter/hapke.wgsl?raw';
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import lawsWgsl from '../../../../../src/kinds/land/planet/land/page/laws.wgsl?raw';
-import { cloudLand, grains, groundSent } from '../../../../../src/makers/land/terrain-processes/cloud-ground/index';
-import { WORLDS } from '../../../../../src/makers/land/terrain-processes/planet-surfaces/worlds';
-import { CELLS, STORE, direction, nodeAt, texelM } from '../../../../../src/core/math/cube';
+import { cloudLand, grains, groundSent } from '../../../../../src/makers/land/terrain/cloud-ground/index';
+import { WORLDS } from '../../../../../src/makers/land/surfaces/worlds';
+import { CELLS, STORE, direction, nodeAt, texelM } from '../../../../../src/core/math/geometry/cube';
 import { BRIGHT, lawOf, type MadeKind, madeList, madeSheet, madeWorld, oldWorld } from '../../../../../src/makers/land/planet-sites/made/index';
 import { onOld } from '../../../../../src/makers/land/planet-sites/site-place';
 import { madePage } from '../../../../../src/makers/land/planet-sites/made/page';
-import { scale } from '../../../../../src/makers/land/terrain-processes/noise';
+import { scale } from '../../../../../src/makers/land/terrain/noise';
 import { makePage, shareOf } from '../../../../../src/kinds/land/planet/land/page/index';
 import { world } from '../../../../../src/makers/land/planet-sites/land/ground/relief';
 import { SUBSTANCES } from '../../../../../src/makers/land/planet-sites/land/spectra';
@@ -37,13 +38,13 @@ it.each(['mars', 'moon', 'ice', 'lava', 'first-mars', 'first-moon', 'first-ice',
   }
   console.log(kind, 'height off by at most', worst.toPrecision(2), 'texels', bad.slice(0, 12));
   expect(bad).toEqual([]);
-}, 120000);
+});
 
 it('sees as much of the sky from a slope', () => {
   const off = old.sky.map(p => { const w = madeWorld(p.kind, oldWorld(p.kind).R), i = Math.floor(p.x / CELLS), j = Math.floor(p.y / CELLS), page = madePage(w, p.face, p.level, i, j); return 1 - page.state[4 * ((p.y - j * CELLS + 1) * STORE + p.x - i * CELLS + 1) + 1]! / 255 - p.open; });
   console.log('open sky, ours less the old', off.map(x => x.toFixed(3)).join(' '));
   for (const kind of ['mars', 'moon', 'ice']) { const of = off.filter((_, k) => old.sky[k]!.kind === kind); expect(Math.abs(of.reduce((a, x) => a + x / of.length, 0)), kind).toBeLessThan(kind === 'ice' ? 0.05 : 0.005); }
-}, 240000);
+});
 
 it('keeps in a page what its soils send back, and meets the next page', () => {
   for (const kind of ['mars', 'lava'] as const) {
@@ -53,10 +54,10 @@ it('keeps in a page what its soils send back, and meets the next page', () => {
     for (let y = 0; y <= CELLS; y++) { const p = (y + 1) * STORE + 65, q = (y + 1) * STORE + 1; h = Math.max(h, Math.abs(a.midM + a.height[2 * p]! - b.midM - b.height[2 * q]!)); c = Math.max(c, Math.abs(seen(a, p) - seen(b, q))); }
     expect(h).toBeLessThan(0.01); expect(c).toBeLessThan(0.01);
   }
-}, 120000);
+});
 
 it('sends light back by the old law, from the shader\'s own text', () => {
-  const at = lawsWgsl.indexOf('fn land_law('), code = lawsWgsl.slice(at, lawsWgsl.indexOf('fn glow_at(', at));
+  const at = lawsWgsl.indexOf('fn land_law('), code = hapkeWgsl + lawsWgsl.slice(at, lawsWgsl.indexOf('fn glow_at(', at));
   const given = old.light.flatMap(q => [...q.n, q.s2, ...q.l, q.alb, ...q.v, 0, q.surge, q.width, 0, 0]), out = new Float32Array(4 * old.light.length);
   new WgslExec(new WgslParser().parse(`${code}
 @group(0) @binding(0) var<storage, read> given: array<vec4f>;
@@ -73,7 +74,7 @@ it('sends light back by the old law, from the shader\'s own text', () => {
 });
 it('makes pages in like time at every depth', () => {
   for (const kind of ['mars', 'moon', 'ice', 'lava'] as const) { const w = world({ seed: WORLDS[kind].seed, gravity: 1, oldestGyr: 1, made: kind }, WORLDS[kind].R), all: string[] = []; for (const l of [0, 3, 6, 10, 14, 18, 21]) { const n = 2 ** l; makePage(w, 2, l, Math.floor(.53 * n), Math.floor(.41 * n)); const t = performance.now(); makePage(w, 2, l, Math.floor(.55 * n), Math.floor(.4 * n)); all.push(`${l}: ${Math.round(performance.now() - t)}`); } console.log(kind, 'ms a page by level', all.join(' ')); }
-}, 240000);
+});
 it('is the land under the old clouds, to the bit, and its ground without light', () => {
   const map = cloudLand(64), at = [...old.cloud.map].map(([i, x]) => [x, map[i!]!]);
   for (const [want, got] of at) expect(got).toBe(want);
@@ -81,5 +82,5 @@ it('is the land under the old clouds, to the bit, and its ground without light',
   const w = madeWorld('first-earth', oldWorld('first-earth').R), p = madePage(w, 1, 5, 14, 17), r = madePage(w, 1, 5, 15, 17);
   let off = 0; for (let y = 0; y <= CELLS; y++) off = Math.max(off, Math.abs(p.midM + p.height[2 * ((y + 1) * STORE + 65)]! - r.midM - r.height[2 * ((y + 1) * STORE + 1)]!));
   expect(off).toBeLessThan(0.01);
-}, 120000);
+});
 it('has a law for its own worlds only', () => { expect(lawOf({})).toEqual({ surge: 0, width: 0, hot: 0 }); expect(lawOf({ made: 'lava' }).hot).toBeCloseTo(1514, 0); });

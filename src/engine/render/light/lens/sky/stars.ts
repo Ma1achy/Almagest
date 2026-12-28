@@ -1,5 +1,5 @@
 import starsWgsl from './stars.wgsl?raw';
-import { withPart, type MarkedPart } from '../../../things/shader-part';
+import { withPart, type MarkedPart } from '../../../volume/shader-part';
 
 export const STAR_BEND_BINDING = 10, STAR_BEND_BYTES = 560;
 const part: MarkedPart = {

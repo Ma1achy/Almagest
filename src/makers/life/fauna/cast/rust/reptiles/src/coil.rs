@@ -1,4 +1,4 @@
-use crate::m::*;
+use crate::vector::*;
 pub fn settle(
     mut p: Vec<V>,
     rad: &[f32],

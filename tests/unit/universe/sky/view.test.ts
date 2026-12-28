@@ -10,7 +10,7 @@ import { flatGround } from '../../../../src/engine/render/debug-picture/cells';
 import { FlatScene, SCREEN } from '../../../../src/engine/render/debug-picture/scene';
 import { treeBudget } from '../../../../src/engine/render/volume/tree/budget';
 import { sceneFrame } from '../../../../src/universe/time/scene-frames';
-import { GLYPHS } from '../../../../src/engine/render/drawing/dots';
+import { GLYPHS } from '../../../../src/engine/render/glyphs/dots';
 import type { ProceduralGalaxyParams } from '../../../../src/makers/cosmos/galaxy/types';
 import { Pool, type Call, type Post } from '../../../../src/universe/web/pool';
 import { serve } from '../../../../src/universe/serve';
@@ -109,7 +109,7 @@ describe('the universe view', () => {
     expect(again.survey.cells.reduce((n, c) => n + c.bytes, 0)).toBe(sky.cost().bytes);
     expect(new Namer(sky).name({ galaxy: HOME })!.name.length).toBeGreaterThan(0);
     expect(again.gpu).toEqual(sky.look(cone).gpu);
-  }, 120000);
+  });
   it('takes the flight direction and the search shape from the same supplied tide tiles', () => {
     const sky = openCatalogue(), point = placeOf([136, 219, 110]).cell;
     let reads = 0;

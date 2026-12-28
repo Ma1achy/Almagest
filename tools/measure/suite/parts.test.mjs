@@ -1,8 +1,15 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { coverage, deal } from './parts.mjs';
 import { measured } from './measure.mjs';
 import seconds from './seconds.json';
+
+it('assigns measured time to every case file when a test is split', () => {
+  const files = readdirSync('tests/unit', { recursive: true }).map(path => 'tests/unit/' + path.replaceAll('\\', '/'));
+  const parts = files.filter(path => path.includes('/parts/') && /\.test\.(ts|mjs)$/.test(path));
+  const missing = parts.filter(path => !Object.hasOwn(seconds, path));
+  expect(missing, 'Divide the original seconds among the parts by full case count in seconds.json').toEqual([]);
+});
 
 it('deals the heaviest first, using the median for a new file, independent of discovery order', () => {
   const files = ['new', 'short', 'long', 'other', 'last'];

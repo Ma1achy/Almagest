@@ -1,3 +1,5 @@
+import { hillFraction, rocheLimitM } from '../../core/physics/orbits/roche';
+import { solarLuminosityW } from '../../core/physics/constants';
 import { PC_PER_KM, childFrame, type Frame } from '../../core/physics/frames/coordinates';
 import type { Moment } from '../time/clock';
 import * as det from '../../core/math/det';
@@ -10,7 +12,7 @@ import { gravityM3KgS2 as G, kepler3 } from '../../core/physics/orbits/period';
 import { roundBoth, roundOne } from '../../core/physics/orbits/stability';
 import type { DoublePlanetEvaluation, NestedWorldPairFrames, WorldPairRecord } from './types';
 
-const SUN_W = 3.828e26;
+const SUN_W = solarLuminosityW;
 const RAD_DEG = 180 / Math.PI;
 const YEAR_S = 31557600;
 
@@ -43,13 +45,13 @@ export function evaluateDoublePlanet(q: DoublePlanetQuery): DoublePlanetEvaluati
   const rho1 = q.primaryMassKg / ((4 / 3) * Math.PI * det.whole(q.primaryRadiusM, 3));
   const rho2 = q.secondaryMassKg / ((4 / 3) * Math.PI * det.whole(q.secondaryRadiusM, 3));
   // source: Chandrasekhar 1969 fluid Roche limit d_R = 2.456 R_1 (rho_1 / rho_2)^(1/3)
-  const roche1 = 2.456 * q.primaryRadiusM * det.pow(rho1 / Math.max(rho2, 100), 1 / 3);
-  const roche2 = 2.456 * q.secondaryRadiusM * det.pow(rho2 / Math.max(rho1, 100), 1 / 3);
-  const rocheLimitM = Math.max(roche1, roche2, 2.2 * (q.primaryRadiusM + q.secondaryRadiusM));
+  const roche1 = rocheLimitM(q.primaryRadiusM, rho1 / Math.max(rho2, 100), 'fluid');
+  const roche2 = rocheLimitM(q.secondaryRadiusM, rho2 / Math.max(rho1, 100), 'fluid');
+  const minimumSeparationM = Math.max(roche1, roche2, 2.2 * (q.primaryRadiusM + q.secondaryRadiusM));
 
   const ecc = q.heliocentricEccentricity ?? 0;
   const centralKg = q.hostStarMassKg + (q.binaryStarMode === 'circumbinary' ? q.binaryStarSecondaryMassKg ?? 0 : 0);
-  const hillRadiusM = q.heliocentricOrbitM * (1 - ecc) * det.pow(totalMassKg / (3 * Math.max(centralKg, 0.05 * SUN_KG)), 1 / 3);
+  const hillRadiusM = q.heliocentricOrbitM * hillFraction(totalMassKg / Math.max(centralKg, 0.05 * SUN_KG), ecc);
   // source: Domingos, Winter & Yokoyama 2006, MNRAS 373, 1227, long-term prograde satellite/binary stability ~0.40 R_H (conservative 0.35 R_H)
   const stableOuterM = 0.35 * hillRadiusM;
   const mutualDayS = kepler3(q.separationM, totalMassKg);
@@ -107,7 +109,7 @@ export function evaluateDoublePlanet(q: DoublePlanetQuery): DoublePlanetEvaluati
     }
   }
 
-  const dynamicallyStable = q.separationM > rocheLimitM && q.separationM < stableOuterM && stellarTideLifetimeGyr > 1.0 && starOrbitStable;
+  const dynamicallyStable = q.separationM > minimumSeparationM && q.separationM < stableOuterM && stellarTideLifetimeGyr > 1.0 && starOrbitStable;
 
   const checkWorldHabitable = (massKg: number, albedo: number, pressurePa: number, waterShare: number, warmthK?: number) => {
     const massEarths = massKg / EARTH_KG;
@@ -142,7 +144,7 @@ export function evaluateDoublePlanet(q: DoublePlanetQuery): DoublePlanetEvaluati
 
   return {
     separationM: q.separationM,
-    rocheLimitM,
+    rocheLimitM: minimumSeparationM,
     hillRadiusM,
     stableOuterM,
     mutualDayS,

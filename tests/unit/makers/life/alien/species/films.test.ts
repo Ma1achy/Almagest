@@ -17,5 +17,5 @@ describe('the movements of the sixteen designs', () => {
       near(L.flatMap(l => l.st[l.st.length - 1]!.p), w.ends, 2e-5, 'ends of limbs'); near([0, 1, 2].map(k => L.reduce((s, l, j) => s + (1 + j % 7) * l.st.reduce((a, x) => a + x.p[k]!, 0), 0)), w.all, 2e-2, 'all stations');
       near(q.eye, w.eye, 2e-5, 'eye'); near(q.look, w.look, 2e-5, 'look'); near([q.fov, ...q.at ?? [], q.glow ?? 0], [w.fov, ...at, glow], 2e-5, 'camera and place');
     }
-  }, 300_000);
+  });
 });

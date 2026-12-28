@@ -1,3 +1,4 @@
+import { gasScaleM, pressurePerDensityM2S2 } from '../../core/physics/matter/gas-scale';
 import { atan2 } from '../../core/math/det';
 import type { Moment } from '../../universe/time/clock';
 import { bodyOf, gravity, luminosity, massOf, periodOf, type Body, type Orbit as Way, type StarSystem } from '../../universe/systems/record';
@@ -14,7 +15,8 @@ function elements(o: Way, [P, Q, N]: [Vector3, Vector3, Vector3], period: number
 const reach = (o: Way, m: number, M: number) => o.a * (1 - o.e) * Math.pow(m / M, .4);
 function airOf(b: Body): Air | undefined {
   const giant = b.make === 'giant' || b.make === 'neptune', pressure = giant ? 1e5 : b.air; if (b.kind === 'star' || !(pressure > 1)) return undefined;
-  const gas = 8.314 / (giant ? .0023 : b.make === 'sea' ? .029 : .044) * Math.max(30, b.warmth), scale = gas / gravity(b), density = pressure / gas;
+  const molarKg = giant ? .0023 : b.make === 'sea' ? .029 : .044, temperatureK = Math.max(30, b.warmth);
+  const scale = gasScaleM({ molarKg, temperatureK }, gravity(b)), density = pressure / pressurePerDensityM2S2(temperatureK, molarKg);
   return { density, scale, top: scale * Math.max(1, Math.log(density / 1e-7)) };
 }
 export function worldsOf(s: StarSystem): World[] {

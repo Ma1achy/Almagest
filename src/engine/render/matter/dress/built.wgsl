@@ -1,3 +1,4 @@
+// #import ../../shaders/srgb.wgsl
 // source: cloud/buildings 18d744f11 built.rs (kinds 20-22; vein 0-7, wood uv.y in m)
 // nv: width of its largest marks, m; spot: how strong they are. p: metres on the building's axes; ng: the face; px: metres a pixel covers.
 fn built_seen(l: f32, px: f32) -> f32 { return old_smooth(0.7, 0.25, px / l); }
@@ -112,7 +113,7 @@ fn built_weathered(m: OldMat, d: Dressed, p: vec3f, ng: vec3f) -> Dressed {
   let wet = m.emit.x;
   let snow = m.emit.y;
   if (wet > 0.0) {
-    let l = dot(o.refl, vec3f(0.2126, 0.7152, 0.0722));
+    let l = rec709_luma(o.refl);
     o.refl *= 1.0 - wet * (0.52 - 0.35 * l);
     o.rough *= 1.0 - 0.52 * wet;
   }

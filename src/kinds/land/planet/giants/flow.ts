@@ -1,3 +1,4 @@
+import { fft1 } from '../../../../core/math/fft';
 // source: cloud/planet-giants flow.py; m, s, deg
 import { Dice } from '../../../../core/random/dice';
 import { interp } from '../../../../core/math/table';
@@ -24,15 +25,6 @@ export function pad(A: Float64Array | Float32Array, ny: number, nx: number, laye
   for (let j = -2; j < ny + 2; j++) { const over = j < 0 || j >= ny, y = j < 0 ? -1 - j : j >= ny ? 2 * ny - 1 - j : j; for (let i = -2; i < nx + 2; i++) { const x = mod(i + (over ? h : 0), nx); for (let c = 0; c < layers; c++) out[((j + 2) * W + i + 2) * layers + c] = A[(y * nx + x) * layers + c]!; } }
   return out;
 }
-function fourier(n: number) {
-  const cos = new Float64Array(n / 2), sin = new Float64Array(n / 2), turn = new Uint32Array(n), bits = Math.log2(n);
-  for (let i = 0; i < n / 2; i++) { cos[i] = Math.cos(2 * Math.PI * i / n); sin[i] = Math.sin(2 * Math.PI * i / n); }
-  for (let i = 0; i < n; i++) { let r = 0; for (let b = 0; b < bits; b++) r |= (i >> b & 1) << (bits - 1 - b); turn[i] = r; }
-  return (re: Float64Array, im: Float64Array, sign: number) => {
-    for (let i = 0; i < n; i++) { const j = turn[i]!; if (j > i) { let t = re[i]!; re[i] = re[j]!; re[j] = t; t = im[i]!; im[i] = im[j]!; im[j] = t; } }
-    for (let s = 1; s < n; s *= 2) { const step = n / (2 * s); for (let k = 0; k < s; k++) { const c = cos[k * step]!, d = sign * sin[k * step]!; for (let i = k; i < n; i += 2 * s) { const j = i + s, x = re[j]! * c - im[j]! * d, y = re[j]! * d + im[j]! * c; re[j] = re[i]! - x; im[j] = im[i]! - y; re[i]! += x; im[i]! += y; } } }
-  };
-}
 export function drift(F: Flow, k: number, t: number): number {
   const [, la] = F.vortices[k]!, a = Math.abs(la), u = a > 80 ? 0 : a < 25 ? -3.5 : table(F.jets)(la) * .25;
   return (la < -80 ? -.12 : la > 80 ? .05 : 0) * t / DAY + deg(u * t / (F.R * Math.cos(rad(Math.min(a, 80)))));
@@ -52,11 +44,11 @@ type Row = [x: number, y: number, z: number, a: number, long: number, much: numb
 
 export class Solver {
   readonly ny: number; readonly nx: number; readonly dl: number; readonly lat: Float64Array; readonly u: Float64Array; readonly k2: Float64Array; readonly f: Float64Array; readonly psid: Float64Array; readonly q0: Float64Array; readonly births: Birth[];
-  q: Float64Array; t = 0; private V: Float32Array | null = null; private readonly rows: Row[]; private readonly held: number[]; private readonly f45: number; private readonly fft: ReturnType<typeof fourier>;
+  q: Float64Array; t = 0; private V: Float32Array | null = null; private readonly rows: Row[]; private readonly held: number[]; private readonly f45: number;
   private readonly cosLon: Float64Array; private readonly sinLon: Float64Array; private readonly uAt: (lat: number) => number;
   constructor(readonly F: Flow) {
     const ny = this.ny = F.ny, nx = this.nx = 2 * ny, dl = this.dl = Math.PI / ny, lat = this.lat = Float64Array.from({ length: ny }, (_, j) => -Math.PI / 2 + (j + .5) * dl), R = F.R;
-    this.fft = fourier(nx); this.cosLon = Float64Array.from({ length: nx }, (_, i) => Math.cos((i + .5) * dl)); this.sinLon = Float64Array.from({ length: nx }, (_, i) => Math.sin((i + .5) * dl));
+    this.cosLon = Float64Array.from({ length: nx }, (_, i) => Math.cos((i + .5) * dl)); this.sinLon = Float64Array.from({ length: nx }, (_, i) => Math.sin((i + .5) * dl));
     this.f = lat.map(l => 2 * F.spin * Math.sin(l)); this.k2 = lat.map(l => { const S = Math.sin(l) ** 2; return (S + .025) / (S + .15) / F.Ld ** 2; });
     const jet = table(F.jets), raw = lat.map(l => jet(deg(l))), w = F.smooth / deg(dl), m = Math.trunc(4 * w), kernel = Array.from({ length: 2 * m + 1 }, (_, i) => Math.exp(-.5 * ((i - m) / w) ** 2)), sum = kernel.reduce((a, b) => a + b, 0);
     this.u = lat.map((l, j) => { let s = 0; for (let i = -m; i <= m; i++) s += raw[Math.min(Math.max(j - i, 0), ny - 1)]! * kernel[i + m]! / sum; return s * Math.min(1, Math.cos(l) / Math.cos(rad(86))); });
@@ -104,11 +96,11 @@ export class Solver {
     }
   }
   psi(): Float64Array {
-    const { ny, nx, dl, lat, k2, fft } = this, nm = ny + 1, R2 = (this.F.R * dl) ** 2, Re = new Float64Array(ny * nm), Im = new Float64Array(ny * nm), re = new Float64Array(nx), im = new Float64Array(nx), out = new Float64Array(ny * nx);
+    const { ny, nx, dl, lat, k2 } = this, nm = ny + 1, R2 = (this.F.R * dl) ** 2, Re = new Float64Array(ny * nm), Im = new Float64Array(ny * nm), re = new Float64Array(nx), im = new Float64Array(nx), out = new Float64Array(ny * nx);
     for (let j = 0; j < ny; j += 2) {
       const a = this.f[j]! + this.psid[j]! * k2[j]!, b = this.f[j + 1]! + this.psid[j + 1]! * k2[j + 1]!;
       for (let i = 0; i < nx; i++) { re[i] = this.q[j * nx + i]! - a; im[i] = this.q[(j + 1) * nx + i]! - b; }
-      fft(re, im, -1);
+      fft1(re, im, -1);
       for (let m = 0; m < nm; m++) { const c = (nx - m) % nx; Re[j * nm + m] = .5 * (re[m]! + re[c]!); Im[j * nm + m] = .5 * (im[m]! - im[c]!); Re[(j + 1) * nm + m] = .5 * (im[m]! + im[c]!); Im[(j + 1) * nm + m] = .5 * (re[c]! - re[m]!); }
     }
     const s = Float64Array.from({ length: nm }, (_, m) => (2 * Math.sin(Math.PI * m / (2 * ny)) / (Math.PI / ny)) ** 2 * dl * dl), cp = new Float64Array(ny * nm);
@@ -124,7 +116,7 @@ export class Solver {
     for (let j = 0; j < ny; j += 2) {
       const o = j * nm, p = o + nm;
       for (let m = 0; m < nm; m++) { const ends = m === 0 || m === ny, a = Re[o + m]!, b = ends ? 0 : Im[o + m]!, c = Re[p + m]!, d = ends ? 0 : Im[p + m]!; re[m] = a - d; im[m] = b + c; if (!ends) { re[nx - m] = a + d; im[nx - m] = c - b; } }
-      fft(re, im, 1);
+      fft1(re, im, 1);
       for (let i = 0; i < nx; i++) { out[j * nx + i] = re[i]! / nx; out[(j + 1) * nx + i] = im[i]! / nx; }
     }
     return out;

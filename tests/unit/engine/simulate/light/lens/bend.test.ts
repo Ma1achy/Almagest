@@ -106,7 +106,7 @@ describe('one lensing', () => {
       sum += valueOf(lens.images(at((u + x) * ring, y * ring, D))).reduce((a, b) => a + b.gain, 0);
     }
     expect(hits * (2 * wide / n) ** 2 / (Math.PI * size * size) / (sum / all)).toBeCloseTo(1, 1);
-  }, 20_000);
+  });
   it('takes wide masses by their fields, and several one behind the other', () => {
     const far = 1e6 * KPC,
       D = 2e6 * KPC,

@@ -1,6 +1,6 @@
 import { broken } from '../../../core/result';
 import { draw } from '../../../core/random/chain';
-import humanRaw from '../made/settlements/records.json';
+import humanRaw from '../towns/settlements/records.json';
 import otherRaw from '../../life/alien/town-plans/records.json';
 import type { Kelvin, Metres, Ratio } from './units';
 
@@ -56,7 +56,7 @@ export interface MoverSpec {
   readonly medium: 'land' | 'water' | 'air' | 'space';
 }
 
-// source: src/makers/built/made/settlements/growth/people.ts MOVERS, extended with orbital launch rocket.
+// source: src/makers/built/towns/settlements/growth/people.ts MOVERS, extended with orbital launch rocket.
 export const MOVER_SPECS: Readonly<Record<MoverKey, MoverSpec>> = {
   foot: { key: 'foot', gradePreferred: 0.12, gradeMax: 0.6, minTurnRadiusM: 0.5, widthM: 0.9, speedMs: 1.4, costPerTonneKm: 1.0, medium: 'land' },
   pack: { key: 'pack', gradePreferred: 0.12, gradeMax: 0.35, minTurnRadiusM: 2, widthM: 1.6, speedMs: 1.2, costPerTonneKm: 0.55, medium: 'land' },

@@ -3,6 +3,10 @@
 version = 4
 
 [[package]]
+name = "almagest-math"
+version = "0.1.0"
+
+[[package]]
 name = "fungi"
 version = "0.1.0"
 dependencies = [
@@ -11,4 +15,12 @@ dependencies = [
 
 [[package]]
 name = "niches"
+version = "0.1.0"
+dependencies = [
+ "almagest-math",
+ "terrain-noise",
+]
+
+[[package]]
+name = "terrain-noise"
 version = "0.1.0"

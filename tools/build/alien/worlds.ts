@@ -8,7 +8,7 @@ import { makeSystem } from '../../../src/universe/systems/make';
 import { livingPlanet } from '../../../src/makers/land/planet-sites/living/of-body';
 import { wet } from '../../../src/makers/land/planet-sites/living/record';
 import { globeOf } from '../../../src/makers/land/planet-sites/living/ground/relief';
-import { faceOf } from '../../../src/core/math/cube';
+import { faceOf } from '../../../src/core/math/geometry/cube';
 import { growthOf } from '../../../src/makers/life/flora/sites/grown';
 import { fitting, holdsAt, landOf, taken } from '../../../src/makers/life/alien/vegetation/claim';
 

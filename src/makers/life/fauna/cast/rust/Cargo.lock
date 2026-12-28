@@ -3,8 +3,15 @@
 version = 4
 
 [[package]]
+name = "almagest-math"
+version = "0.1.0"
+
+[[package]]
 name = "animals"
 version = "0.1.0"
+dependencies = [
+ "almagest-math",
+]
 
 [[package]]
 name = "animals-2"
@@ -17,6 +24,9 @@ dependencies = [
 [[package]]
 name = "body"
 version = "0.1.0"
+dependencies = [
+ "almagest-math",
+]
 
 [[package]]
 name = "cast"
@@ -43,7 +53,7 @@ dependencies = [
 name = "cousins"
 version = "0.1.0"
 dependencies = [
- "rosse-animals",
+ "animals",
 ]
 
 [[package]]
@@ -70,17 +80,17 @@ dependencies = [
 name = "reptiles"
 version = "0.1.0"
 dependencies = [
+ "almagest-math",
  "body",
  "rosse-motion",
 ]
 
 [[package]]
-name = "rosse-animals"
-version = "0.1.0"
-
-[[package]]
 name = "rosse-feathers"
 version = "0.1.0"
+dependencies = [
+ "almagest-math",
+]
 
 [[package]]
 name = "rosse-motion"

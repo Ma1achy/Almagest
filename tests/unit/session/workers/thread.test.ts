@@ -3,13 +3,13 @@ import { valueOf } from '../../names/value';
 import { expect, it, vi } from 'vitest';
 
 vi.mock('../../../../src/makers/life/alien/living-ground/kit.ts', async whole => { const k = await whole<typeof import('../../../../src/makers/life/alien/living-ground/kit.ts')>(); return { ...k, Scene: class { constructor() { throw new Error('A maker was asked on the page'); } } }; });
-vi.mock('../../../../src/makers/built/made/living-ground/kit.ts', async whole => { const k = await whole<typeof import('../../../../src/makers/built/made/living-ground/kit.ts')>(); return { ...k, Scene: class { constructor() { throw new Error('A maker was asked on the page'); } } }; });
+vi.mock('../../../../src/makers/built/towns/ground/kit.ts', async whole => { const k = await whole<typeof import('../../../../src/makers/built/towns/ground/kit.ts')>(); return { ...k, Scene: class { constructor() { throw new Error('A maker was asked on the page'); } } }; });
 vi.mock('../../../../src/core/loading/wasm', async whole => { const w = await whole<typeof import('../../../../src/core/loading/wasm')>(); return { ...w, wasmCore: (name: string, _: unknown, version: string) => ({ version, here: () => true, soon: async () => {}, drop: () => {}, ask: () => { throw new Error(`The core '${name}' was asked on the page`); } }) }; });
 
 vi.mock('../../../../src/makers/life/flora/sites/all', async whole => { const a = await whole<typeof import('../../../../src/makers/life/flora/sites/all')>(); return { ...a, livingPlace: (id: string) => { throw new Error(`The maker of '${id}' was asked on the page`); } }; });
 
 const { NAMED } = await import('../../../../src/ui/search/by-name'), { standingMist } = await import('../../../../src/kinds/land/standing-mist/world');
-const { ALIENS } = await import('../../../../src/makers/life/alien/site-catalogue/index');
+const { ALIENS } = await import('../../../../src/makers/life/alien/sites/index');
 const { alienCamera, alienWorld } = await import('../../../../src/ui/search/alien-worlds');
 const { MADE, WORKS, systems, openNamed } = await (async () => {
   const { livingSphere, systemFrames } = await import('../../../../src/engine/simulate/worlds/scene');
@@ -18,7 +18,7 @@ const { MADE, WORKS, systems, openNamed } = await (async () => {
   const { workNamed, workStage } = await import('../../../../src/session/worlds/works-stage');
   return {
     MADE: await import('../../../../src/makers/built/made/pictures').then(m => m.PICTURES.filter(p => !m.TOO_LARGE.includes(p[0]))),
-    WORKS: (await import('../../../../src/makers/built/made/townscapes/index')).WORKS,
+    WORKS: (await import('../../../../src/makers/built/towns/scenes/index')).WORKS,
     systems: systemFrames,
     openNamed: (id: string) => id.startsWith('made ') && PICTURED(id.slice(5)) ? valueOf(madeStage(id.slice(5), (sid, at, radiusM) => livingSphere(WORLDS.wet, sid, at, radiusM))) : workNamed(id) ? workStage(workNamed(id)!, livingSphere) : null,
   };

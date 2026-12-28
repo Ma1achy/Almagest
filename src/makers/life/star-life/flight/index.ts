@@ -1,4 +1,4 @@
-import { ASTROPHAGE_CELL, DRIVE_GRIP, PHYSICS, cellMassKg, coatMassKg, type CellKind } from '../constants';
+import { ASTROPHAGE_CELL, DRIVE_GRIP, PHYSICS, cellMassKg, coatMassKg, shellHeatW, type CellKind } from '../constants';
 import { expExact, lnExact, sqrtExact } from '../random';
 
 // source: free: the port's push, over and above the star's pull. Four times it halves the days under way, a hundredth part of a round
@@ -25,6 +25,6 @@ export function voyage(distanceM: number, cell: CellKind = ASTROPHAGE_CELL): Voy
   const c = PHYSICS.speedOfLightMps, rapidity = rapidityOf(cell), pushedM = 2 * c * c / CRUISE_PUSH_MPS2 * (cosh(rapidity) - 1);
   const short = distanceM < pushedM, peak = short ? lnExact(1 + distanceM * CRUISE_PUSH_MPS2 / (2 * c * c) + sqrtExact((1 + distanceM * CRUISE_PUSH_MPS2 / (2 * c * c)) ** 2 - 1)) : rapidity;
   const cruise = sinh(peak) / cosh(peak), coastM = short ? 0 : distanceM - pushedM, durationS = 2 * c / CRUISE_PUSH_MPS2 * sinh(peak) + coastM / (cruise * c);
-  return { cruiseOverC: cruise, peakRapidity: peak, durationS, warmedJ: 4 * Math.PI * cell.radiusM ** 2 * PHYSICS.stefanBoltzmannWm2K4 * cell.shellTemperatureK ** 4 * durationS };
+  return { cruiseOverC: cruise, peakRapidity: peak, durationS, warmedJ: shellHeatW(cell) * durationS };
 }
 export const shellShareOfFull = (cell: CellKind = ASTROPHAGE_CELL): number => coatMassKg(cell) / cellMassKg(1, cell);

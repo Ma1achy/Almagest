@@ -1,6 +1,6 @@
 import { radiusOf } from '../../../../universe/systems/bodies';
 import { EARTH_KG, EARTH_M } from '../../../../universe/systems/record';
-import { integrateHydrostaticGrid } from '../hydrostatic';
+import { integrateHydrostaticGrid } from '../../../../core/physics/dynamics/hydrostatic';
 import { radiogenicDecayFactor } from '../heat';
 import type { BodyClass, InsideBodyInput } from '../records';
 

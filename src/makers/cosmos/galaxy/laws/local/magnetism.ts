@@ -1,4 +1,4 @@
-import { protonLIS, electronLIS } from '../../physics/spectrum/cosmic-rays';
+import { protonLIS, electronLIS } from '../../../../../core/physics/light/spectrum/cosmic-rays';
 import type { GalaxyLaws } from '../face';
 import { clamp } from './inventory';
 import type { CosmicRayPlaceState, GasPhaseState, MagneticFieldPlaceState } from '../types';

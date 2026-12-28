@@ -1,0 +1,12 @@
+[package]
+name = "creature-generator"
+version = "0.1.0"
+edition = "2021"
+description = "A world in, its animals and plants out, moving. Bodies from ../body, laws of movement from ../motion. No packages."
+[features]
+default = ["models"]
+models = ["body/posed"]
+
+[dependencies]
+body = { path = "../body", default-features = false }
+motion = { package = "rosse-motion", path = "../../../motion/rust", default-features = false }

@@ -1,12 +1,13 @@
+import { planckUm as planck } from '../../../../core/physics/light/planck';
 import { rockMeshes, ROUGH, TONES } from './triangles';
 // source: cloud/rock-world (old/rock-world/core)
-import type { LaidCopy, LaidMaker, LaidMaterial, LaidMesh, LaidScene, Vector3 } from '../../../built/craft/laid/scene';
-import type { Lamp } from '../../../../core/physics/light/lamp';
+import type { LaidCopy, LaidMaker, LaidMaterial, LaidMesh, LaidScene, Vector3 } from '../../../shared/laid/scene';
+import type { Lamp } from '../../../../core/physics/light/emission/lamp';
 import { madeRecord } from '../../../../core/loading/maker-request';
 import { wasmCore } from '../../../../core/loading/wasm';
 
 interface Core { memory: WebAssembly.Memory; room(n: number): number; at(): number; stand(name: number, fine: number): number; land(name: number): number; high(x: number, y: number, fine: number): number; moves(frames: number, fps: number): number; tone(x: number, y: number, z: number, gx: number, gy: number, fine: number): number }
-const core = wasmCore<Core>('rock', () => new URL('./core.wasm', import.meta.url), 'b9f28b7a3212');
+const core = wasmCore<Core>('rock', () => new URL('./core.wasm', import.meta.url), '7374234fc7dd');
 export const ROCK_PLACES = ['basin', 'plain', 'three', 'person', 'build', 'vent', 'cliff', 'hill', 'wake'] as const;
 export type RockPlace = typeof ROCK_PLACES[number];
 export const DARK = ['dark-1', 'dark-2', 'dark-3', 'dark-4', 'dark-5', 'dark-6', 'dark-7', 'dark-8', 'dark-9'] as const;
@@ -23,7 +24,7 @@ export interface RockScene extends LaidScene { eye: Vector3; to: Vector3; fov: D
 export const ROUND_S = 11.5; const FPS = 24;
 
 const WATTS = 95;
-const planck = (um: number, t: number) => 1.19104e8 / um ** 5 / (Math.exp(14387.8 / (um * t)) - 1);
+
 const materials: LaidMaterial[] = [0, 1, 2, 3, 4].flatMap(tex => TONES.flatMap(c => ROUGH.map((rough): LaidMaterial => ({ kind: tex === 4 ? 4 : 70, tex, refl: [c, c, c], rough: tex === 2 ? 0.25 * rough : rough, f0: tex === 2 ? 0.055 : 0.045 }))));
 const MELT = materials.length;
 materials.push({ kind: 4, refl: [0.05, 0.05, 0.05], rough: 0.35 });

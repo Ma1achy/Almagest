@@ -1,5 +1,5 @@
 import { item, type Thing } from '../../../engine/simulate/things/laid-kind';
-import type { Copy, Laid } from '../../../makers/built/craft/laid/shapes';
+import type { Copy, Laid } from '../../../makers/shared/laid/shapes';
 import { onSite, type KindScene } from '../../../engine/run/things/scene';
 import type { SmallAsk } from '../../../makers/life/fauna/small/index';
 import { smallLaid } from './index';

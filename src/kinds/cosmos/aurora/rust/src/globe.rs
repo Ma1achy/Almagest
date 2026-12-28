@@ -18,7 +18,7 @@ impl Field {
     fn dead() -> Field {
         let mut field = Field::of(&[]);
         field.n = 1;
-        field.crust = include_str!("crust.txt").lines().map(|row| {
+        field.crust = include_str!("../../crust.txt").lines().map(|row| {
             let mut words = row.split_whitespace();
             let dipole = std::array::from_fn(|_| {
                 let word = words.next().expect("each embedded dipole gives a position and a moment");

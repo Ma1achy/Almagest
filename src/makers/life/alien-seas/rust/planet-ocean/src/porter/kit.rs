@@ -12,7 +12,7 @@ use crate::{
     dive::{light::*, scenes::Opts, trace::Dive},
 };
 use planet_water::noise::{grad2, hash, unit as frac};
-pub const BEASTS: &str = include_str!("../../records/beasts.txt");
+pub const BEASTS: &str = include_str!("../../../../records/beasts.txt");
 pub struct Beast {
     pub name: &'static str,
     pub place: &'static str,

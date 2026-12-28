@@ -1,3 +1,4 @@
+// #import ../../../../engine/render/shaders/phase.wgsl
 // source: cloud/planet-clouds-4 render.rs (ray_)
 struct Bands { a: vec4f, b: vec4f, c: vec2f }
 fn all_(x: f32) -> Bands { return Bands(vec4f(x), vec4f(x), vec2f(x)); }
@@ -94,7 +95,6 @@ fn star_depth(p: vec3f, foot: f32, n: u32, first: f32, jit: f32, ns: u32) -> f32
 fn star_soft(p: vec3f, foot: f32, n: u32, first: f32, jit: f32) -> f32 { for (var v = 0u; v < way.vols; v++) { let t = vol_read(v, p); if (t >= 0.0) { return t; } } return depth_along(p, way.star.xyz, foot, n, first, jit); }
 
 var<private> FIT: array<f32, 8> = array<f32, 8>(0.738, 0.841, 0.996, 0.481, 0.674, 0.064, 0.970, 1.177);   // source: planet-atmospheres/clouds.py
-fn hg(mu: f32, g: f32) -> f32 { return (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5); }
 fn eddington(t: f32, tt: f32, m: f32) -> f32 { let e = exp(-tt / m); let b = -m * (m * (1.0 - e) + 2.0 / 3.0 * (1.0 + e)) / (tt + 4.0 / 3.0); let a = m * m + 2.0 / 3.0 * (b + m); return max(a + b * t - m * m * exp(-t / m), 0.0); }
 fn keeps(al: vec4f, bd: f32) -> vec4f { let k = sqrt(3.0 * (1.0 - al) * (1.0 - al * 0.8)); return select(exp(-k * bd - 2.6 * sqrt((1.0 - al) / (1.0 - 0.8 * al))), vec4f(1.0), al >= vec4f(0.99995)); }
 fn face_of(p: vec3f, slope: vec2f) -> vec3f { for (var s = 0u; s < sky.sheets; s++) { if (on_sheet(s, p).x >= 0.0) { return normalize(up_at(p) - sky.sheet[s].e.xyz * slope.x - sky.sheet[s].n.xyz * slope.y); } } return up_at(p); }
@@ -107,7 +107,7 @@ fn ray(o: vec3f, d: vec3f, px: f32, jit: f32) -> Seen { return ray_to(o, d, px, 
 fn ray_to(o: vec3f, d: vec3f, px: f32, jit: f32, far: f32) -> Seen {
   var out: Seen; out.light = all_(0.0); out.left = all_(1.0); let atop = shell_z(n_shell() - 1u); let end = crosses(o, d, atop, true); if (end <= 0.0) { return out; }
   let down = crosses(o, d, 0.0, false); let hit = down > 0.0 || far < end; let t1 = select(end, min(far, select(1e30, down, down > 0.0)), hit); let s = way.star.xyz; let q = way.q; let cs = dot(d, s); let ang = loc(at_angle(), n_angle(), acos(clamp(cs, -1.0, 1.0))); let qp = 1.0 / (4.0 * PI); let nw = n_shell() - 1u;
-  let drop_ph = FIT[4] * qp * mix(air[at_drop() + ang.i], air[at_drop() + ang.i + 1u], ang.f); let ice_ph = FIT[4] * qp * mix(air[at_ice() + ang.i], air[at_ice() + ang.i + 1u], ang.f); let s1 = FIT[5] * hg(cs, FIT[6]) * qp; let s2 = FIT[2] * hg(cs, FIT[3]) * qp;
+  let drop_ph = FIT[4] * qp * mix(air[at_drop() + ang.i], air[at_drop() + ang.i + 1u], ang.f); let ice_ph = FIT[4] * qp * mix(air[at_ice() + ang.i], air[at_ice() + ang.i + 1u], ang.f); let s1 = FIT[5] * phase_hg(cs, FIT[6]); let s2 = FIT[2] * phase_hg(cs, FIT[3]);
   let hue = arrayLength(&air) >= at_hue() + 2u * NB * n_angle(); var tint: array<Bands, 2>;
   if (hue) { for (var m = 0u; m < 2u; m++) { var v: array<f32, 10>; for (var l = 0u; l < NB; l++) { let a = at_hue() + (m * NB + l) * n_angle() + ang.i; v[l] = FIT[4] * qp * mix(air[a], air[a + 1u], ang.f); } tint[m] = Bands(vec4f(v[0], v[1], v[2], v[3]), vec4f(v[4], v[5], v[6], v[7]), vec2f(v[8], v[9])); } }
   let q0 = 1.0 - FIT[0]; let q2 = 1.0 - FIT[1]; let qv = vec3f(q0, sqrt(q0 * q2), q2); let swap = 1.2 / (0.45 + 1.1 * jit);

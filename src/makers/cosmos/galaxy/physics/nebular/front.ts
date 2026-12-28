@@ -1,13 +1,15 @@
+import { smoothstep01 as smooth } from '../../../../../core/math/smooth';
+import { boltzmannErgK, lightSpeedCmS, solarMassG } from '../../../../../core/physics/constants';
 import * as octa from './octa';
 import type { HydrogenPerCm3, Parsecs, KmPerSecond, PressureKPerCm3 } from '../../laws/types';
 // source: gaps/ism-objects/1-hii.md §3, common warm-gas pressure across sectors. [R] read, [D] derived, [A] assumed.
 import { ALPHA_B, PC_CM } from '../gas/light/ionisation';
 
 export const MYR_S = 3.15576e13;
-const KB = 1.380649e-16;
+const KB = boltzmannErgK;
 // source: Isothermal sound speed of 10⁴ K ionised gas, cm/s [D].
 export const C_II = 11.4e5;
-export const MSUN_PC3_PER_H = 1.4 * 1.67356e-24 * PC_CM ** 3 / 1.98847e33;
+export const MSUN_PC3_PER_H = 1.4 * 1.67356e-24 * PC_CM ** 3 / solarMassG;
 
 // source: ESTIMATE, cluster assembly time (Myr)
 export const T_ASSEMBLE = 0.3;
@@ -20,7 +22,7 @@ const T_FLAT = 3, T_FADE = 1;
 /** Photons/s per Msun/yr of steady star formation (Kennicutt & Evans 2012), as ABSORBED_PER_SFR uses. */
 export const Q_PER_SFR = 1.36e53;
 export const Q_PER_MSUN = Q_PER_SFR / ((T_FLAT + T_FADE - T_ASSEMBLE / 2) * 1e6);
-const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
 export function clusterQ(massMsun: number, ageMyr: number) {
   if (ageMyr <= 0) return 0;
   return massMsun * Q_PER_MSUN * smooth(0, T_ASSEMBLE, ageMyr) * Math.exp(-Math.max(0, ageMyr - T_FLAT) / T_FADE);
@@ -53,7 +55,7 @@ export const WIND_FORCE_PER_Q = 5.7e-22;
  * (Krumholz & Matzner 2009, eq. 1 with f_trap 1 [R]), L / c Q = (1 + beta) <h nu> / c with the beta 3 and 18 eV that
  * ionisedShare uses. Infrared light trapped in the wall is left out.
  */
-export const LIGHT_FORCE_PER_Q = 4 * 18 * 1.602e-12 / 2.998e10;
+export const LIGHT_FORCE_PER_Q = 4 * 18 * 1.602e-12 / lightSpeedCmS;
 // source: ESTIMATE, hot gas leak time (Myr)
 export const T_WIND_LEAK = 0.5;
 // source: Energy-driven wind bubble 28 (Q49/n)^0.2 t^0.6, then wind thrust against warm gas pressure 2 n k T.

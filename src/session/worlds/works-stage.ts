@@ -1,13 +1,13 @@
 import { PC_PER_KM, childFrame, convertVector } from '../../core/physics/frames/coordinates';
 import { inFrame, standing } from '../../core/physics/frames/stand';
 import { MILKY_WAY_KPC_PER_UNIT, SUN_POSITION, galacticDirection } from '../../makers/cosmos/galaxy/catalogue/milky-way';
-import { direction } from '../../core/math/cube';
+import { direction } from '../../core/math/geometry/cube';
 import type { Vector3 } from '../../core/physics/light/sunlight';
 import { WORLDS, type Planet } from '../../makers/land/planet-sites/living/record';
 import { AU_M, SUN_RADIUS_M, systemFrames, type BodyScene, type Sphere } from '../../engine/simulate/worlds/scene';
 import { sceneFrame } from '../../universe/time/scene-frames';
-import { WORKS, type WorkId } from '../../makers/built/made/townscapes/index';
-import kept from '../../makers/built/made/townscapes/views.json';
+import { WORKS, type WorkId } from '../../makers/built/towns/scenes/index';
+import kept from '../../makers/built/towns/scenes/views.json';
 
 export interface WorkView {
   level: number;

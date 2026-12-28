@@ -1,4 +1,4 @@
-import { axisOf } from '../../../../../core/math/cube';
+import { axisOf } from '../../../../../core/math/geometry/cube';
 import type { Vec3 } from '../../../../../core/physics/frames/coordinates';
 import type { FlatScene } from '../../../../../engine/render/debug-picture/scene';
 

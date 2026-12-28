@@ -52,7 +52,7 @@ it('lets the marks and galaxies of a finer tile come out of the mark that stood 
   sea.grow(child, -200);
   marks().forEach((words, k) => drawn(words, 200).forEach((p, i) => expect(nearest(p, [own[k]![i]!])).toBeLessThan(.001)));
   for (const words of marks()) for (const p of drawn(words, 200 + GROW_S)) expect(nearest(p, before)).toBeLessThan(.01);
-}, 120000);
+});
 
 it('has at every place the marks of one level, whatever tiles have come: number and volume are whole at every step', async () => {
   const held: (() => void)[] = [], sky = openCatalogue({ seed: 1 });
@@ -77,7 +77,7 @@ it('has at every place the marks of one level, whatever tiles have come: number 
   }
   expect(web.coming).toBe(0);
   web.destroy();
-}, 120000);
+});
 
 it('stands for a tile’s finer galaxies with their number and light', () => {
   const sky = openCatalogue({ seed: 1, fieldRoom: 90e6 }), { number, lightSun } = stoodFor(10);
@@ -94,4 +94,4 @@ it('stands for a tile’s finer galaxies with their number and light', () => {
   expect(galaxies / volume / number).toBeLessThan(1.3);
   expect(light / volume / lightSun).toBeGreaterThan(.75);
   expect(light / volume / lightSun).toBeLessThan(1.3);
-}, 200000);
+});

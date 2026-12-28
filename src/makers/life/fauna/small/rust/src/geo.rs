@@ -1,4 +1,4 @@
-use crate::{bvh::*, m::*};
+use crate::{bvh::*, math::*};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Vert {

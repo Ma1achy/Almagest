@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import build from '../../../../../../../src/kinds/cosmos/remnant/build.wgsl?raw';
 import { rbBlend, rbColumn, rbDensity, rbLayer, rbStepsR, rbTarget, rbWeight } from '../../../../../../../src/makers/cosmos/galaxy/physics/remnant/front.twin';
 import { declaration } from '../../../../../../../tools/build/twin.mjs';
-import { able, runNative } from '../../../../built/made/rust/native';
+import { able, runNative } from '../../../../../helpers/native';
 
 const names = ['RB_DEPTH', 'RB_FORGET', 'rb_steps_r', 'rb_density', 'rb_target', 'rb_weight', 'rb_layer', 'rb_column', 'rb_blend'];
 const probe = `

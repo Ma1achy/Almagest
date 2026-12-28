@@ -2,7 +2,7 @@ import { eastNorthAt } from './compass';
 import { succeeded, type Result } from '../../../core/result';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import type { Moment } from '../../../universe/time/clock';
-import { add, clamp, sat, scale, smooth, unit } from '../terrain-processes/noise';
+import { add, clamp, sat, scale, smooth, unit } from '../terrain/noise';
 import { currentAt, measureStrait } from './sea/currents';
 import { depthColumnAt } from './depth';
 import { dryWaterReading, groundFlowAt, STILL_CURRENT } from './dry';

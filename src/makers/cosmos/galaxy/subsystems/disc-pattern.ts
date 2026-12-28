@@ -4,7 +4,7 @@ import type { AnalyticDiscGas } from '../physics/gas/field';
 import { type UnevenTable } from '../physics/gas/flow/uneven';
 import type { GalaxyPotential } from '../physics/potential';
 import { TIERS } from '../quality-tiers';
-import { smoothstep01 } from '../../../../core/math/smooth';
+import { risingRamp as smoothstep01 } from '../../../../core/math/smooth';
 import type { ProceduralGalaxyParams, QualityTierId } from '../types';
 import { barTipRadius } from './disc/bar';
 import { spiralArmAngleAtR } from './disc/arms';

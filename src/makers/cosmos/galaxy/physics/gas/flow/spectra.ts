@@ -1,3 +1,4 @@
+import { lightSpeedKmS } from '../../../../../../core/physics/constants';
 // source: ESTIMATE, Case B 10^4 K + Herbig-Haro ratios from memory (+-50%)
 type Groups = readonly (readonly (readonly [number, number])[])[];
 const SHOCK: Groups = [
@@ -8,7 +9,7 @@ const SHOCK: Groups = [
 ];
 // source: tools/studies/objects/jets-2/radio.py; ESTIMATE past stored range
 export const RADIO = { ghz: [.15, 1.4, 8], slope: .65, shortestUm: 3000 } as const;
-const um = (ghz: number) => 299792.458 / ghz;
+const um = (ghz: number) => lightSpeedKmS / ghz;
 export function radioWeights(restUm: number): [number, number, number] {
   if (!(restUm >= RADIO.shortestUm)) return [0, 0, 0];
   const nu = um(restUm),

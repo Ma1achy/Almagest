@@ -1,4 +1,4 @@
-use crate::{contact::*, m::*, noise::*, stone::*, things, valley::*, wood::Wood};
+use crate::{contact::*, vector::*, noise::*, stone::*, things, valley::*, wood::Wood};
 use std::collections::HashMap;
 /// Shapes for each kind of rock and variants of each size, as ../../core.ts counts them; sizes by width: over 1.2 m, 0.25 m, 5 cm, and finer.
 const EACH: u32 = 48; const VARIANTS: u32 = 12; const USED: [u32; 4] = [6, 8, 12, 12]; const FINE: [usize; 4] = [120, 40, 14, 6]; const EDGE: [f32; 4] = [0.25, 0.6, 1.0, 1.0];

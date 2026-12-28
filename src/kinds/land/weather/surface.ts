@@ -1,6 +1,7 @@
+import { smoothstep01 as smooth } from '../../../core/math/smooth';
 import { onOld } from '../../../makers/land/planet-sites/site-place';
 import { MAP } from '../../../engine/render/worlds/weather-files';
-import { grains } from '../../../makers/land/terrain-processes/cloud-ground/index';
+import { grains } from '../../../makers/land/terrain/cloud-ground/index';
 import { FINE } from './columns/pages';
 import type { Vector3 } from './march/sky';
 
@@ -11,7 +12,7 @@ export function fineAt(fine: Float32Array, wide: number, d: Vector3, channel: nu
   const at = (a: number, b: number) => fine[(Math.min(Math.max(b, 0), high - 1) * wide + ((a % wide) + wide) % wide) * FINE + channel]!;
   return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
 }
-const smooth = (a: number, b: number, x: number) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
+
 export function surfaceMap(fine: Float32Array, wide: number, radiusKm: number): Uint8Array<ArrayBuffer> {
   const [W, H] = MAP, out = new Uint8Array(W * H * 8), c = (x: number) => Math.round(255 * Math.min(Math.max(x, 0), 1)), foot = 2 * Math.PI * radiusKm / W;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {

@@ -19,5 +19,5 @@ describe('living ground', () => {
     }
     console.log(rows.join('\n')); expect(Math.max(...most), rows.join('\n')).toBeLessThan(.12); expect(seen[0]).toBeGreaterThan(.3); for (const s of seen.slice(0, 7)) expect(s).toBeGreaterThan(.08); expect(seen.at(-1)).toBeLessThan(.02);
     for (let i = 1; i < seen.length; i++) expect(seen[i]!).toBeLessThan(1.25 * seen[i - 1]! + .02);
-  }, 600000);
+  });
 });

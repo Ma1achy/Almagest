@@ -36,8 +36,7 @@ beforeAll(
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.stubGlobal('fetch', () => new Promise(() => {}));
     scene = drawnScene(generateProceduralSplats(defaultParams({ seed: 11 })), ANCHORS, 256, 160, sheets);
-  },
-  300000
+  }
 );
 function stage() {
   const r = recorder(),
@@ -252,7 +251,7 @@ describe('the stage on a device that only writes things down', () => {
       const r = stage();
       await frame(r, m, 3024, 1890);
       console.info(m, 'at 3024 x 1890:', JSON.stringify(r.work.map(x => [x.pass, x.groups ?? [x.vertices, x.instances]])), Math.round(r.bytes() / 1e6), 'MB');
-    } }, 60000);
+    } });
 });
 
 describe('pencil illustrations', () => {

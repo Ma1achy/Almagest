@@ -1,7 +1,9 @@
+import latticeWgsl from '../../../../core/random/lattice.wgsl?raw';
+import { gravityM3KgS2, lightSpeedMS } from '../../../../core/physics/constants';
 import { broken } from '../../../../core/result';
 // source: cloud/compact-look-4 compact-look/star3.cpp
 import { Table } from '../../../../core/memory/table';
-import noiseWgsl from '../../../../engine/render/study/shaders/star-noise.wgsl?raw';
+import noiseWgsl from '../../../../engine/render/shaders/star-noise.wgsl?raw';
 import windWgsl from './pulsar-wind.wgsl?raw';
 import neutronWgsl from './index.wgsl?raw';
 import { bellDraw, draw } from '../../../../core/random/chain';
@@ -10,7 +12,7 @@ import { phase, rate, turns } from '../../../../universe/time/clock';
 import { flareAt, spinPower, plasmaAt, slipAt, slipHeat, type Compact, type CompactLook, type Plasma } from '../../../../universe/systems/stars/compact';
 import type { Jobs } from '../../../../engine/run/jobs/queue';
 import { CRUST, crustJobs, type CrustAsk, type CrustMade } from './crust';
-import type { Bands } from '../../../../core/physics/light/bands';
+import type { Bands } from '../../../../core/physics/light/emission/bands';
 import type { BodyFrame } from '../../../../engine/simulate/worlds/frame';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import type { PartLayer, TracePart } from '../../../../engine/render/worlds/trace-part.gpu';
@@ -26,7 +28,7 @@ export const NeutronRows = new Table('NEUTRON', {
 } as const);
 // source: cloud/compact-look-4 (H atmosphere limb-darkening fit)
 const EDGE = [.35, .55, .8] as const;
-const G_C2 = 6.6743e-11 / 299792458 ** 2;
+const G_C2 = gravityM3KgS2 / lightSpeedMS ** 2;
 export const compactness = (s: Sphere) => G_C2 * s.compact!.mass / s.radiusM;
 const on = (colat: number, lon: number): Vector3 => [Math.sin(colat) * Math.cos(lon), Math.sin(colat) * Math.sin(lon), Math.cos(colat)];
 export const keV = (bands: Bands, c: number) => { let a = 0, b = 0; for (const [um, w] of bands.channels[c]!) { a += w * 1.239842e-3 / um; b += w; } return a / Math.max(b, 1e-30) * (1 + bands.z); };
@@ -54,13 +56,13 @@ export function neutronRows(s: Sphere, row: number, view: (v: readonly number[])
   // source: ESTIMATE, cyclotron resonance (11.6 keV at 1e12 G, 0.73x)
   const ring = E.map(x => Math.min(40, .73 * Math.cbrt(5.8 * G / Math.max(x, 1e-6))));
   NeutronRows.writeSome({
-    x: { ...axis(0), ball: row }, y: { ...axis(1), m }, z: { ...axis(2), turn: Math.min(.9, 2 * Math.PI * s.radiusM / (c.day * 299792458) / Math.sqrt(1 - 2 * m)) }, axis: { x: a[0], y: a[1], z: a[2], pole4: star.pole ** 4 },
+    x: { ...axis(0), ball: row }, y: { ...axis(1), m }, z: { ...axis(2), turn: Math.min(.9, 2 * Math.PI * s.radiusM / (c.day * lightSpeedMS) / Math.sqrt(1 - 2 * m)) }, axis: { x: a[0], y: a[1], z: a[2], pole4: star.pole ** 4 },
     heat: { belt4: star.belt ** 4, smear, caps: Math.min(CAPS, star.caps.length), grid: 0 }, edge: { r: EDGE[rank[0]!]!, g: EDGE[rank[1]!]!, b: EDGE[rank[2]!]!, fire: Number(!!fire) },
     ...fire ? { plasma: { size: fire.size, span: fire.span, core: fire.core, load: fire.load }, skin: { soft: fire.soft, halo: fire.halo, wide: fire.wide, thread: fire.thread }, reach: { reach: 1.15 * Math.max(...ring) + 6, field: G, twist: fire.twist, step: 1 } } : {},
     ring: { r: ring[0]!, g: ring[1]!, b: ring[2]!, back: fire?.back ?? 0 }, energy: { r: E[0]!, g: E[1]!, b: E[2]!, drift: fire ? .15 * (fire.age - (star.plasma?.age ?? 8)) : 0 }, count: { points: skin.length, rays: 2, crust: Number(crust), pad1: 0 },
   }, out);
   // source: cloud/compact-look-4 wind.py (wind_unit)
-  const cylinder = 299792458 * c.day / (2 * Math.PI); if (eye && star.kind === 'neutron star' && star.field / c.day ** 2 > 1.7e11 && !fire && 6 * cylinder / Math.hypot(...eye) > least) {
+  const cylinder = lightSpeedMS * c.day / (2 * Math.PI); if (eye && star.kind === 'neutron star' && star.field / c.day ** 2 > 1.7e11 && !fire && 6 * cylinder / Math.hypot(...eye) > least) {
     const own = (v: readonly number[]) => [0, 1, 2].map(i => { const a = view(c.axes.slice(3 * i, 3 * i + 3)); return a[0] * v[0]! + a[1] * v[1]! + a[2] * v[2]!; }), e = own(eye.map(x => -x / cylinder));
     NeutronRows.writeSome({ wind: { x: e[0]!, y: e[1]!, z: e[2]!, light: 1.3e-5 * spinPower(c.day, star.field) / 3.2e14 / (4 * Math.PI) / (1.6 * cylinder * cylinder) / 3.631e-32 }, lean: { sin: Math.sin(star.lean), cos: Math.cos(star.lean), at: star.leanAt, ball: s.radiusM / cylinder }, turns: { t: 2 * Math.PI * (Number(BigInt.asUintN(5, turns(t, rate(c.day)))) + phase(t, rate(c.day))) } }, out);
   }
@@ -70,7 +72,7 @@ export function neutronRows(s: Sphere, row: number, view: (v: readonly number[])
 }
 const CRUST_LAYERS = Math.ceil(CRUST.rows * CRUST.columns / 4 / LAYER_TEXELS);
 export const crustAsk = (c: CompactLook, t: Moment): CrustAsk | null => c.star.buried ? { seed: c.seed, buried: c.star.buried, fault: Math.round(20 * (c.star.slipped === undefined ? slipAt(c.star, c.seed, c.day, t) : slipHeat(c.star.slipped + seconds(t - c.since) / 86400))) / 20, rows: CRUST.rows } : null;
-export const neutronPart: TracePart = { id: 'neutron', shares: [noiseWgsl], module: `${neutronWgsl}\n${windWgsl}`, tables: 2 + CRUST_LAYERS, at: {
+export const neutronPart: TracePart = { id: 'neutron', shares: [latticeWgsl, noiseWgsl], module: `${neutronWgsl}\n${windWgsl}`, tables: 2 + CRUST_LAYERS, at: {
   ball: `if (b.star > 0.5 && ns_here(b)) {
   let seen = ns_look(b, p, d, ahead, id.xy);
   light += through * seen.light;

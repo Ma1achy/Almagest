@@ -49,8 +49,12 @@ fn scene(p: vec3f) -> Met {
   return s;
 }
 fn normal_at(p: vec3f, e: f32) -> vec3f { let x = vec3f(e, 0.0, 0.0); return normalize(vec3f(scene(p + x).d - scene(p - x).d, scene(p + x.yxy).d - scene(p - x.yxy).d, scene(p + x.yyx).d - scene(p - x.yyx).d)); }
-fn glow(T: f32) -> vec3f { let l = vec3f(0.61, 0.55, 0.465); return pow(l / 0.6, vec3f(-5.0)) * (exp(14388.0 / (0.6 * 1500.0)) - 1.0) / (exp(14388.0 / (l * T)) - 1.0); }
-fn mirror(c: f32, n: f32) -> f32 { let s2 = (1.0 - c * c) / (n * n); if (s2 >= 1.0) { return 1.0; } let t = sqrt(1.0 - s2); let a = (c - n * t) / (c + n * t); let b = (n * c - t) / (n * c + t); return 0.5 * (a * a + b * b); }
+// #import ../../../../core/physics/light/ratio.wgsl
+fn glow(T: f32) -> vec3f {
+  let l = vec3f(0.61, 0.55, 0.465);
+  return pow(l / 0.6, vec3f(-5.0)) * radiation_ratio(vec3f(RADIATION_UM_K / (0.6 * 1500.0)), RADIATION_UM_K / (l * T));
+}
+// #import ../../../../core/physics/light/fresnel.wgsl
 fn dusk(d: vec3f) -> vec3f { let c = mix(vec3f(0.50, 0.23, 0.10), vec3f(0.045, 0.06, 0.12), pow(max(d.z, 0.0), 0.38)); let s = max(0.0, dot(d, hide.sun)); return c * 0.55 + vec3f(1.0, 0.42, 0.14) * (2.6 * pow(s, 60.0) + 0.5 * pow(s, 8.0)); }
 fn path(o0: vec3f, d0: vec3f) -> vec3f {
   var o = o0; var d = d0; var L = vec3f(0.0); var T = vec3f(1.0); var inn = false; let FP = hide.px; let reach = 6.0 * hide.field;
@@ -64,12 +68,12 @@ fn path(o0: vec3f, d0: vec3f) -> vec3f {
     let p = o + d * t; if (inn) { T *= exp(vec3f(0.05, 0.035, 0.06) * -t); } var n = normal_at(p, FP * 0.8); if (inn) { n = -n; } if (dot(n, d) > 0.0) { n = normalize(n - d * (dot(n, d) * 1.02)); } let c = -dot(n, d);
     if (s.m == 1) {
       let u = clamp(s.u, 0.0, 1.0); L += T * glow(640.0 + 720.0 * exp(-u * 5.0) + select(0.0, 480.0 * exp(-(1.0 - u) * 16.0), s.hot > 0.35)) * 0.55;
-      if (chance() < mirror(c, select(1.46, 1.0 / 1.46, inn))) { d += n * (2.0 * c); } else { let e = select(1.0 / 1.46, 1.46, inn); let q = 1.0 - e * e * (1.0 - c * c); d = normalize(d * e + n * (e * c - sqrt(max(q, 0.0)))); inn = !inn; }
+      if (chance() < fresnel(c, select(1.46, 1.0 / 1.46, inn))) { d += n * (2.0 * c); } else { let e = select(1.0 / 1.46, 1.46, inn); let q = 1.0 - e * e * (1.0 - c * c); d = normalize(d * e + n * (e * c - sqrt(max(q, 0.0)))); inn = !inn; }
       o = p + d * (FP * 1.2); continue;
     }
     if (s.m == 2) { L += T * glow(760.0 + 700.0 * clamp(-s.u / 2.2, 0.0, 1.0)) * 0.8; }
     let x = beside(n);
-    if (chance() < mirror(c, 1.41)) { let a = 6.2831853 * chance(); let q = 0.10 * sqrt(-log(max(chance(), 1e-7))); let m = normalize(n + x.t * (q * cos(a)) + x.b * (q * sin(a))); d -= m * (2.0 * dot(d, m)); if (dot(d, n) < 0.0) { d = normalize(d - n * (2.0 * dot(d, n))); } }
+    if (chance() < fresnel(c, 1.41)) { let a = 6.2831853 * chance(); let q = 0.10 * sqrt(-log(max(chance(), 1e-7))); let m = normalize(n + x.t * (q * cos(a)) + x.b * (q * sin(a))); d -= m * (2.0 * dot(d, m)); if (dot(d, n) < 0.0) { d = normalize(d - n * (2.0 * dot(d, n))); } }
     else { let u = chance(); let a = 6.2831853 * chance(); d = sqrt(u) * (x.t * cos(a) + x.b * sin(a)) + n * sqrt(1.0 - u); let w = 0.5 + 0.5 * octaves(p, 6.0, 0.3, 0.8, FP, 21); let v = 0.5 + 0.5 * noise(p / 1.1, 22); T *= mix(vec3f(0.05, 0.032, 0.028), vec3f(0.38, 0.20, 0.09), clamp(w * 0.9 + 0.25 * v - 0.3, 0.0, 1.0)); }
     o = p + n * (FP * 1.5); inn = false; if (k > 3) { let q = max(T.x, max(T.y, T.z)); if (chance() > q) { break; } T /= q; }
   }

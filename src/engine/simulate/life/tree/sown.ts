@@ -1,4 +1,4 @@
-import { each } from '../../../../core/math/components';
+import { each } from '../../../../core/math/geometry/components';
 import type { Cell, PlaceContext, Tally } from '../../../run/things/kind';
 import type { OwnerOf } from '../../../run/fields/index';
 import type { Vector3 } from '../../../../core/physics/matter/types';
@@ -19,7 +19,7 @@ import { INVENTED, TREES } from '../../../../makers/life/flora/trees/all';
 import { wetness } from '../../../../makers/life/flora/wet';
 import { alienTrees } from '../../../../makers/life/alien/species/stems';
 import { isAlien } from '../../../../makers/land/local-ground/makers';
-import { faceOf } from '../../../../core/math/cube';
+import { faceOf } from '../../../../core/math/geometry/cube';
 import { STANDS, type FormKey } from './form';
 
 export const CELL = 130, ROOM = 13;

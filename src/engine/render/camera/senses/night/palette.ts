@@ -1,3 +1,4 @@
+import { planckJs } from '../../../../../core/physics/constants';
 import type { Hertz, Millimetres, Seconds } from '../../../../../core/units';
 import type { Moment } from '../../../../../universe/time/clock';
 import { SECOND } from '../../../../../universe/time/clock';
@@ -39,7 +40,7 @@ export function nightObs<T extends NightObs & { sense?: string }>(o: T): T {
     stackCount: undefined, apertureDiameterM: undefined, exposureTimeSec: undefined, iso: undefined };
 }
 
-export const PHOTONS = 3.631e-32 / 6.62607015e-34;
+export const PHOTONS = 3.631e-32 / planckJs;
 export const fieldPx = (kind: NightKind, w: number, h: number) => kind === 'goggles' ? Math.min(1.12 * h, w) : w;
 export const cellPx = (kind: NightKind, w: number, h: number) => Math.max(1, Math.round((kind === 'goggles' ? fieldPx(kind, w, h) : h * 4 / 3) / EYES[kind].across));
 export function electrons(kind: NightKind, w: number, h: number, focalPx: number): V3 {

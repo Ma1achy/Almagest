@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../../../core/memory/cache';
 import { byName, childOf } from '../../../../core/random/chain';
 import { failed, succeeded, type Result } from '../../../../core/result';
 import { HA_PER_PHOTON, blastRadius } from '../../../../core/physics/dynamics/blast';
@@ -12,18 +13,17 @@ import type { GalaxyLawsError, NebulaChildKind, NebulaChildRecord, Vec3Kpc } fro
 const ACTIVITY = 1;
 const MYR_S = 1e6 * YEAR_S;
 
-const KEPT = new WeakMap<GalaxyLaws, Map<Moment, Census | null>>();
+const KEPT = new WeakMap<GalaxyLaws, BoundedMap<Moment, Census | null>>();
 
 export function censusAt(laws: GalaxyLaws, moment: Moment): Result<Census | null, GalaxyLawsError> {
   if (laws.meeting) return failed({ kind: 'not-in-yet', what: 'nebulae of galaxies that are meeting' });
   let kept = KEPT.get(laws);
-  if (!kept) KEPT.set(laws, kept = new Map());
+  if (!kept) KEPT.set(laws, kept = new BoundedMap(2));
   const had = kept.get(moment);
   if (had !== undefined) return succeeded(had);
   const gas = laws.structure.gas;
   const stellarTimeMyr = (laws.structure.params.stellarTimeMyr ?? 0) + seconds(moment - laws.record.referenceMoment) / MYR_S;
   const made = gas ? drawCensus({ ...laws.structure, params: { ...laws.structure.params, stellarTimeMyr } }, gas, ACTIVITY) : null;
-  if (kept.size >= 2) kept.delete(kept.keys().next().value!);
   kept.set(moment, made);
   return succeeded(made);
 }

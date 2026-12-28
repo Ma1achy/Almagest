@@ -1,12 +1,10 @@
 use crate::{
-    body::{bones::Fr, m::V as F, Body},
+    body::{bones::Fr, vector::V as F, Body},
     form::{joint, middle},
-    go::{
-        m::{PI, V},
-        rig::{Act, Rig},
-    },
-    stream::stream,
+    seed::stream,
 };
+use creature_generator::rig::{Act, Rig};
+use motion::math::{PI, V};
 pub struct Clip {
     pub words: Vec<u32>,
     pub frames: usize,

@@ -1,4 +1,4 @@
-import { direction, faceOf, onFace } from '../../../core/math/cube';
+import { direction, faceOf, onFace } from '../../../core/math/geometry/cube';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import type { Moment } from '../../../universe/time/clock';
 import type { BuildingSample, GroundSample, WayGroundSource } from './ground-sample';

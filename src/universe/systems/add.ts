@@ -1,3 +1,5 @@
+import { hillFraction } from '../../core/physics/orbits/roche';
+import { solarLuminosityW } from '../../core/physics/constants';
 import * as det from '../../core/math/det';
 import { AU, bodyOf, luminosity, massOf, pairOf, stars, starsUnder, type StarSystem } from './record';
 import { edited, type Edits } from './edit';
@@ -6,7 +8,7 @@ import { room, trouble } from './orbits/stable';
 export type Added = 'planet' | 'moon' | 'twin' | 'ring' | 'belt' | 'star';
 export interface Place { id: string; about: string; range: [number, number] | null; at(a: number): Edits }
 
-const mildM = (s: StarSystem, about: string) => AU * Math.sqrt(Math.max(1e-6, starsUnder(s, about).reduce((a, b) => a + luminosity(b), 0) / 3.828e26));
+const mildM = (s: StarSystem, about: string) => AU * Math.sqrt(Math.max(1e-6, starsUnder(s, about).reduce((a, b) => a + luminosity(b), 0) / solarLuminosityW));
 
 export function placeFor(s: StarSystem, kind: Added, near: string): Place | null {
   let up = bodyOf(s, near);
@@ -16,7 +18,7 @@ export function placeFor(s: StarSystem, kind: Added, near: string): Place | null
   if (kind === 'moon' || kind === 'twin') {
     const letter = planet && [...'abcdefghijklmnop'].find(c => !bodyOf(s, `${planet.id}-${c}`));
     if (!planet || !letter) return null;
-    const id = `${planet.id}-${letter}`, hold = planet.orbit!.a * (1 - planet.orbit!.e) * det.cbrt(planet.mass / (3 * massOf(s, planet.about!)));
+    const id = `${planet.id}-${letter}`, hold = planet.orbit!.a * hillFraction(planet.mass / massOf(s, planet.about!), planet.orbit!.e);
     return { id, about: planet.id, range: [1.6 * planet.radius, .9 * hold], at: a => ({ ['+' + id]: kind, [id + '.orbit.a']: a }) };
   }
   if (kind === 'star') return s.spec.fed || stars(s).length > 1 ? null : { id: 'B', about: 'AB', range: [.02 * AU, 5000 * AU], at: a => ({ '+B': 'star', 'AB.orbit.a': a }) };

@@ -4,7 +4,7 @@ import { lightAtPoint } from '../../engine/simulate/worlds/light/at-point';
 import type { BodyFrame } from '../../engine/simulate/worlds/frame';
 import { drawnOf, type Sphere } from '../../engine/simulate/worlds/scene';
 import { heldSoil } from '../../makers/land/planet-sites/land/ground/held';
-import { faceOf } from '../../core/math/cube';
+import { faceOf } from '../../core/math/geometry/cube';
 import type { PageTable } from '../../kinds/land/planet/land/page/table';
 import { add, cross, dot, unit, type Vector3 } from '../flight/travel';
 

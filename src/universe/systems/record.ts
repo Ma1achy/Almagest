@@ -1,3 +1,5 @@
+import { luminosityW } from '../../core/physics/light/stellar';
+import { astronomicalUnitM, solarMassKg, solarRadiusM, solarTemperatureK, stefanWm2K4 } from '../../core/physics/constants';
 /**
  * The record of a star system: stars, planets, moons, rings, belts and comets as plain numbers. It is made once from a seed (make.ts),
  * may be edited (edit.ts), and says where everything is at any moment (orbit.ts). Metres, kilograms, seconds, radians, kelvins.
@@ -5,7 +7,6 @@
  */
 import { kepler3, gravityM3KgS2 as G } from '../../core/physics/orbits/period';
 import type { Vector3 as Triple } from '../../core/math/vec';
-import * as det from '../../core/math/det';
 import { byName, childOf } from '../../core/random/chain';
 import type { Gone } from './stars/remnant';
 import type { Compact } from './stars/compact';
@@ -78,7 +79,7 @@ export interface Spec { elements?: import('../elements').Inventory; seed: number
     birth?: string; since?: string;   compact?: string }
 export interface StarSystem { discs?: Record<string, import('./orbits/birth-disc').BirthDisc>; spec: Spec; bodies: Body[]; pairs: Pair[]; belts: Belt[] }
 
-export const AU = 149597870700, SUN_KG = 1.98847e30, SUN_M = 6.957e8, SUN_K = 5772, EARTH_KG = 5.9722e24, EARTH_M = 6.371e6, DAY = 86400, STEFAN = 5.670374419e-8;
+export const AU = astronomicalUnitM, SUN_KG = solarMassKg, SUN_M = solarRadiusM, SUN_K = solarTemperatureK, EARTH_KG = 5.9722e24, EARTH_M = 6.371e6, DAY = 86400, STEFAN = stefanWm2K4;
 
 export const ownSeed = (s: StarSystem, b: Body): number => b.seed ?? byName(s.spec.seed, 'body', b.id);
 export const faceSeed = (s: StarSystem, b: Body): number => (s.spec.seed ^ Math.imul(b.id.charCodeAt(0), 0x9e3779b1)) >>> 0;
@@ -99,7 +100,7 @@ export function periodOf(s: StarSystem, id: string): number {
 }
 /** The shortest day of a heap held by its own pull alone, s: a round over its equator. Faster, it flies apart: some 2.2 h for rock, 4.7 for light ice. Bodies under 200 m can be one piece and turn faster. */
 export const shortestDay = (mass: number, radius: number) => kepler3(radius, mass);
-export const luminosity = (b: Body) => 4 * Math.PI * b.radius * b.radius * STEFAN * det.whole(b.temperature, 4);
+export const luminosity = (b: Body) => luminosityW(b.radius, b.temperature);
 export const stars = (s: StarSystem) => s.bodies.filter(b => b.kind === 'star');
 export const gravity = (b: Pick<Body, 'mass' | 'radius'>) => G * b.mass / (b.radius * b.radius);
 export const starsUnder = (s: StarSystem, id: string): Body[] => { const b = bodyOf(s, id); return b ? b.kind === 'star' ? [b] : [] : pairOf(s, id)?.members.flatMap(m => starsUnder(s, m)) ?? []; };

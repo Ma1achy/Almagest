@@ -1,4 +1,4 @@
-import { CELLS, nodeAt } from '../../../../../core/math/cube';
+import { CELLS, nodeAt } from '../../../../../core/math/geometry/cube';
 
 export const BANK_M = 30, BORDER = 12;
 const SIDE = CELLS + 1, WIDTH = SIDE + 2 * BORDER;

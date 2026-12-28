@@ -1,3 +1,4 @@
+import { diatomicHeatRatio, gasSoundMS } from '../../../../core/physics/matter/gas-scale';
 import { draw } from '../../../../core/random/chain';
 import { pow } from '../../../../core/math/det';
 import { eyes as anatomyEyes, limbs as growAnatomyLimbs } from '../../fauna/plans/anatomy';
@@ -113,9 +114,11 @@ export function buildOrgans(params: {
   }
 
   // source: Fletcher 1992 Acoustic Systems in Biology — vocal tract length L ~ 0.14 * M^(1/3), quarter-wave resonance f0 ~ c / (4 * L), lung volume ~ 0.055 * M / rho_tissue
-  const soundSpeedMS = norm.world.medium === 'water' ? 1480 : 343 * Math.sqrt(Math.max(120, norm.world.temperatureK) / 293);
+  const { pressurePa, airDensityKgM3, heatRatio, medium } = norm.world;
+  const soundSpeedMS = medium === 'water' ? 1480
+    : airDensityKgM3 > 0 ? gasSoundMS(heatRatio ?? diatomicHeatRatio, pressurePa / airDensityKgM3) : 0;
   const tractLengthM = kind === 'animal' ? Math.max(0.015, 0.14 * pow(totalMassKg, 1 / 3)) : Math.max(0.08, checked.heightM * 0.35);
-  const vocalActive = base.voiceKind !== 'silent' && (kind === 'animal' || base.voiceKind === 'reed-flute');
+  const vocalActive = soundSpeedMS > 0 && base.voiceKind !== 'silent' && (kind === 'animal' || base.voiceKind === 'reed-flute');
   const fundamentalHz = vocalActive
     ? Math.max(14, Math.min(9000, (soundSpeedMS / (4 * tractLengthM)) * 0.52 * ind.voicePitchScale))
     : 0;

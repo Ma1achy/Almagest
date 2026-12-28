@@ -1,12 +1,13 @@
 import { Pipes, compute, render, sheet } from '../pipes.gpu';
 import { run, type KeyPart, type Pass, type Softener } from '../key/pass.gpu';
 import common from './shaders/common.wgsl?raw';
+import srgbWgsl from '../../shaders/srgb.wgsl?raw';
 import wet from './shaders/wet.wgsl?raw';
 import pencilWgsl from './shaders/pencil.wgsl?raw';
 import { resolveWgslModule } from '../../gpu/wgsl-modules';
 import { PATH_WORDS, type PencilPaths, type NearBall, BALLS, ballPaths, pencilSeats } from '../marks/paths';
 
-export const pencilShader = () => resolveWgslModule('pencil.wgsl', { 'common.wgsl': common, 'wet.wgsl': wet, 'pencil.wgsl': pencilWgsl });
+export const pencilShader = () => resolveWgslModule('engine/render/drawn/paint/shaders/pencil.wgsl', { 'engine/render/shaders/srgb.wgsl': srgbWgsl, 'engine/render/drawn/paint/shaders/common.wgsl': common, 'engine/render/drawn/paint/shaders/wet.wgsl': wet, 'engine/render/drawn/paint/shaders/pencil.wgsl': pencilWgsl });
 const HATCH = 26, LINE = 50;
 export class PencilPart {
   readonly pipes: Pipes<Record<'shapes' | 'shades' | 'pour', GPUComputePipeline> & Record<'hatch' | 'path' | 'mark', GPURenderPipeline>>; private readonly module: GPUShaderModule; private sheets: Partial<Record<string, Pipes<{ sheet: GPURenderPipeline }>>> = {}; private readonly linear: GPUSampler; private paths?: GPUBuffer; private rims?: GPUBuffer; private readonly balls: GPUBuffer; private seats?: GPUBuffer; private of?: PencilPaths; private made: (GPUTexture | GPUBuffer)[] = []; private passes: { form: Pass[]; halo: Pass[]; tone: Pass[]; pour: Pass[] } = { form: [], halo: [], tone: [], pour: [] }; private last?: GPUTexture; private tones?: GPUTexture; private amounts?: GPUTexture; private lead?: GPUTexture; private groups: Partial<Record<string, GPUBindGroup>> = {};

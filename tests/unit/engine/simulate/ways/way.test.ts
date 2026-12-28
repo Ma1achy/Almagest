@@ -1,4 +1,4 @@
-import { each } from '../../../../../src/core/math/components';
+import { each } from '../../../../../src/core/math/geometry/components';
 import { describe, expect, it } from 'vitest';
 import { onLand, orbitWay, placeAt } from '../../../../../src/makers/built/ways/way';
 import type { LandWay } from '../../../../../src/makers/shared/records/things';

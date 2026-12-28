@@ -1,4 +1,6 @@
-use crate::m::*;
+#[path = "../../../../../../../core/random/lattice.twin.rs"]
+mod lattice;
+use crate::vector::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub enum Part {
@@ -40,10 +42,7 @@ impl Default for Feather {
 }
 impl Feather {
     pub fn own(&self, k: u32) -> f32 {
-        let mut h = self.seed.wrapping_mul(0x9E3779B1) ^ k.wrapping_mul(0x85EBCA77);
-        h = (h ^ (h >> 15)).wrapping_mul(0x2c1b3c6d);
-        h = (h ^ (h >> 12)).wrapping_mul(0x297a2d39);
-        ((h ^ (h >> 15)) & 0xffffff) as f32 / 16777216.0
+        (lattice::lattice_flight(self.seed, k, 0) & 0xffffff) as f32 / 16777216.0
     }
 }
 

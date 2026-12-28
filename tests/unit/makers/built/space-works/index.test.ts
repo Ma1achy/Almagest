@@ -81,7 +81,7 @@ describe('the designs', () => {
     }
     const machine = findSpaceBaseById('drip-count'), built = machine.ok ? askAlienMachineBuild(machine.value) : machine;
     expect(built.ok && built.value.issues).toEqual([]);
-  }, 60_000);
+  });
 });
 
 describe('what a people builds follows from what it can', () => {

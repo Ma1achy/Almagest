@@ -1,6 +1,6 @@
 import { valueOf } from '../../names/value';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { CELLS, direction, nodeAt } from '../../../../src/core/math/cube';
+import { CELLS, direction, nodeAt } from '../../../../src/core/math/geometry/cube';
 import type { Vector3 } from '../../../../src/core/physics/light/sunlight';
 import { FlatScene } from '../../../../src/engine/render/debug-picture/scene';
 import { worldFor } from '../../../../src/engine/run/fields/near';
@@ -16,7 +16,7 @@ import * as draw from '../../../../src/session/field/draw';
 import { FieldPointer } from '../../../../src/session/field/pointer';
 import { FieldScale } from '../../../../src/session/field/scale';
 import { SIDE } from '../../../../src/session/things/ground';
-import { faceOf } from '../../../../src/core/math/cube';
+import { faceOf } from '../../../../src/core/math/geometry/cube';
 import { defaultCamera } from '../../../../src/engine/render/camera/flight/state';
 import { fieldsWith, groundOfCell } from '../../../../src/engine/run/fields/near';
 import { causeLevel } from '../../../../src/makers/land/planet-sites/living/ground/causes';
@@ -25,7 +25,7 @@ import { fieldOf, readField } from '../../../../src/search/fields';
 import { fieldPage } from '../../../../src/search/field/page';
 import { fieldSite, type FieldHost } from '../../../../src/search/field/site';
 import { sceneFrame } from '../../../../src/universe/time/scene-frames';
-import { GLYPHS } from '../../../../src/engine/render/drawing/dots';
+import { GLYPHS } from '../../../../src/engine/render/glyphs/dots';
 import { makeSystem } from '../../../../src/universe/systems/make';
 import { AU, EARTH_KG, EARTH_M, type Body, type StarSystem } from '../../../../src/universe/systems/record';
 
@@ -143,7 +143,7 @@ describe('all world kinds through the one register and patch sampler', () => {
     crustedPlanet = { ...base, tectonics: crustCause(base) };
     const land: Land = { seed: crustedPlanet.seed, gravity: crustedPlanet.gravity, oldestGyr: 3.9, close: true, planet: crustedPlanet };
     crustedWorld = worldFor(land, EARTH_M);
-  }, 120000);
+  });
 
   it('produces order-independent, seam-free patches across all 6 faces, levels, and poles for solid worlds', () => {
     const solidCases: { name: string; world: World; body: Body; has: string[]; lacks: string[] }[] = [
@@ -229,7 +229,7 @@ describe('all world kinds through the one register and patch sampler', () => {
         expect(drawn(host, 'planet.age').scene.lines.count).toBe(0);
       }
     }
-  }, 60000);
+  });
 
   it('produces order-independent, seam-free depth-selectable patches for gas giants and ice giants', () => {
     for (const id of ['giant', 'neptune'] as const) {

@@ -8,7 +8,7 @@ import { declaration } from '../twin.mjs';
 export const gasProfile = {
   prefix: 'GAS_PROFILE',
   wgsl() {
-    const source = readFileSync('src/makers/cosmos/galaxy/physics/dust/gas/maps.wgsl', 'utf8');
+    const source = readFileSync('src/makers/cosmos/galaxy/physics/dust/gas/grid/maps.wgsl', 'utf8');
     return ['TURN', 'wrap', 'gaussian', 'phiAt', 'barWeight'].map(name =>
       declaration(source, name) ?? broken(`Declare ${name} in the gas map shader`)).join('\n');
   },

@@ -1,3 +1,4 @@
+import { gasConstantJMolK } from '../../../../core/physics/constants';
 import { byName } from '../../../../core/random/chain';
 import { failed, succeeded, type Result } from '../../../../core/result';
 import { pow } from '../../../../core/math/det';
@@ -66,7 +67,7 @@ export function normalizeSpecies(input: AnySpeciesInput): NormalizedSpecies {
     const medium: WorldLimitsInput['medium'] = kind === 'lith' ? 'stone' : inWhole(input.media).water > 0.99 ? 'water' : 'air';
     const airDensityKgM3 = medium === 'water'
       ? 1025
-      : Math.max(0.01, (pressurePa * 0.029) / (8.314 * Math.max(80, tempC + 273.15)));
+      : Math.max(0.01, (pressurePa * 0.029) / (gasConstantJMolK * Math.max(80, tempC + 273.15)));
 
     return {
       id: input.id,

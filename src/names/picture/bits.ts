@@ -1,3 +1,5 @@
+import { crc32Msb } from '../../core/math/crc32';
+import { mulberryWords as chance } from '../../core/random/mulberry';
 import { broken, failed, succeeded, type Result } from '../../core/result';
 export class BitWriter {
   private readonly bits: number[] = [];
@@ -39,26 +41,19 @@ export class BitReader {
   *flag(): Reading<boolean> { return (yield* this.get(1)) === 1; }
 }
 
-// source: CRC-32 & GSM 40-bit CRC polynomials
+// source: GSM 40-bit CRC polynomial; 32-bit uses shared IEEE 802.3 MSB-first CRC-32
 export function crc(data: Uint8Array, width: 32 | 40, start: bigint): bigint {
-  const poly = width === 32 ? 0x04c11db7n : 0x0004820009n, top = 1n << BigInt(width - 1), mask = (1n << BigInt(width)) - 1n;
+  if (width === 32) return BigInt(crc32Msb(data, Number(start & 0xffffffffn)));
+  const poly = 0x0004820009n, top = 1n << 39n, mask = (1n << 40n) - 1n;
   let c = start & mask;
   for (const byte of data) {
-    c ^= BigInt(byte) << BigInt(width - 8);
+    c ^= BigInt(byte) << 32n;
     for (let i = 0; i < 8; i++) c = (c & top ? c << 1n ^ poly : c << 1n) & mask;
   }
   return c ^ mask;
 }
 
-export function chance(seed: number) {
-  let s = seed >>> 0;
-  return () => {
-    s = s + 0x6d2b79f5 >>> 0;
-    let t = Math.imul(s ^ s >>> 15, 1 | s);
-    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
-    return (t ^ t >>> 14) >>> 0;
-  };
-}
+export { chance };
 export function shuffled(n: number, seed: number): Uint32Array {
   const next = chance(seed), out = Uint32Array.from({ length: n }, (_, i) => i);
   for (let i = n - 1; i > 0; i--) {

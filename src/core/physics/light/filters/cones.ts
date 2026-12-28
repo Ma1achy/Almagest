@@ -1,3 +1,4 @@
+import { observer } from '../cie';
 import curves from './filter-curves.json';
 
 // The eye's three cone classes as transport bands. Any light through them,
@@ -8,13 +9,7 @@ import curves from './filter-curves.json';
 export type Curve = { response: string; lnNorm: number; nuNorm: number; um: number[]; t: number[]; ha?: number };
 type Mat3 = readonly (readonly number[])[];
 
-// Colour-matching functions: the multi-lobe fit of Wyman, Sloan & Shirley (2013).
-export function observer(nm: number): [number, number, number] {
-  const g = (m: number, a: number, b: number) => Math.exp(-.5*((nm-m)*(nm < m ? a : b))**2);
-  return [.362*g(442, .0624, .0374) + 1.056*g(599.8, .0264, .0323) - .065*g(501.1, .049, .0382),
-    .821*g(568.8, .0213, .0247) + .286*g(530.9, .0613, .0322),
-    1.217*g(437, .0845, .0278) + .681*g(459, .0385, .0725)];
-}
+export { observer };
 export const CONES: Mat3 = [[.38971, .68898, -.07868], [-.22981, 1.1834, .04641], [0, 0, 1]];
 const CONES_XYZ: Mat3 = [[1.9101968, -1.1121239, .2019080], [.3709501, .6290543, -.0000081], [0, 0, 1]];
 

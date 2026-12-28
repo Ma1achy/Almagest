@@ -29,8 +29,8 @@ it('finds a cart its way over the ground that is drawn, and reads where it is la
   expect(found.totalDistanceM).toBeGreaterThan(37_000);
   const then = await ask('way at wheeled 10 20 10.4 20.5 --at 1800') as { latitude: number; longitude: number; mode: string };
   expect(then.latitude > 9.9 && then.latitude < 10.6 && then.longitude > 19.8 && then.longitude < 20.7).toBe(true);
-}, 60_000);
-it('says that nobody can breathe there', async () => { await expect(ask('way find walker 10 20 10.4 20.5')).rejects.toThrow(/pressure 610 Pa/); }, 60_000);
+});
+it('says that nobody can breathe there', async () => { await expect(ask('way find walker 10 20 10.4 20.5')).rejects.toThrow(/pressure 610 Pa/); });
 it('stands on the same ground at every width of cell, to its bumps', () => {
   const source = sourceOfWorld({ address: 'w', radiusM: RADIUS_M, land: LAND, pressurePa: 610,
     warmthK: 220 }), heights = [2000, 200, 20].map(cellM => source.sample([0.8, 0.5, 0.33], cellM, 0n).heightM);
@@ -42,5 +42,5 @@ it('flies between two worlds of the star, and lists the lanes', async () => {
   expect(way.durationS).toBeGreaterThan(86400);
   expect(way.pieces.length).toBeGreaterThan(2);
   expect((await ask(`way lanes ${first!.id} ${second!.id}`) as { lanes: object[] }).lanes).toHaveLength(2);
-}, 60_000);
-it('refuses a flight that would pass through a world\'s air', async () => { await expect(ask('way ship Ac1 A2')).rejects.toThrow('No way for a ship: the transfer meets air of A'); }, 60_000);
+});
+it('refuses a flight that would pass through a world\'s air', async () => { await expect(ask('way ship Ac1 A2')).rejects.toThrow('No way for a ship: the transfer meets air of A'); });

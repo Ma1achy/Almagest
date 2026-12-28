@@ -19,4 +19,4 @@ it('shows no ripple of the climate that its points stand too far apart to follow
   };
   const at = [8, 9, 10, 11].map(roughK);
   for (const v of at) expect(v).toBeLessThan(.25);
-}, 120000);
+});

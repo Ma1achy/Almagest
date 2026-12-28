@@ -1,3 +1,4 @@
+import { astronomicalUnitM } from '../../../../core/physics/constants';
 import { HUNTER_DESIGNS, HUNTER_PARTS, HUNTER_RANGES, placed, type HunterRecord, type PlacedHunter } from '../../../life/star-life/cell/hunter';
 import { SHELL_DESIGNS, SHELL_PARTS, SHELL_RANGES, whole, type Mesh, type ShellRecord } from '../../../life/star-life/cell/shell';
 import { ANCESTOR_DESIGNS, ANCESTOR_PARTS, ANCESTOR_RANGES, evaluateThermalVoyage, growAncestorHelix, SHELLED_PARTS, SHELLED_RANGES, THERMAL_DRIFTER_DESIGN, TWO_CORE_CARRIER_DESIGN, type Measured, type NumberRange } from '../../../life/star-life/designs';
@@ -36,7 +37,7 @@ function measured<D extends Measured, Built>({ name, kind, designs, ranges, part
 const OLD_STARS = { where: 'star', causes: { time: [1, 1.5, 20, 40] } } as const;
 
 export const ancestors = measured({ name: 'naked ancestor', kind: 'creature', designs: ANCESTOR_DESIGNS, ranges: ANCESTOR_RANGES, parts: ANCESTOR_PARTS, of: OLD_STARS, build: d => growAncestorHelix(d), rough: d => helixSketch(growAncestorHelix(d)) });
-const TRIP_M = 0.72 * 1.495978707e11;
+const TRIP_M = 0.72 * astronomicalUnitM;
 export const shelled = measured({
   name: 'life in a shell', kind: 'creature', designs: [TWO_CORE_CARRIER_DESIGN, THERMAL_DRIFTER_DESIGN], ranges: SHELLED_RANGES, parts: SHELLED_PARTS, of: OLD_STARS,
   build: d => evaluateThermalVoyage(d, TRIP_M), rough: ({ numbers }) => shellSketch(numbers.shellRadiusUm, numbers.coatThicknessNm / 1000, numbers.coresInShell),

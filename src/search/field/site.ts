@@ -1,11 +1,12 @@
+import { BoundedMap } from '../../core/memory/cache';
 import { broken } from '../../core/result';
 import { noteFault } from '../../core/workers/spawn';
 import { livingPlanet } from '../../makers/land/planet-sites/living/of-body';
 import { lapse } from '../../makers/land/planet-sites/living/globe';
 import { wet, type Planet } from '../../makers/land/planet-sites/living/record';
 import { groundHeight, type World } from '../../makers/land/planet-sites/land/ground/relief';
-import { buildWorldClimate, climateRecordFromPlanet, type WorldClimate } from '../../makers/land/terrain-processes/climate';
-import { faceOf } from '../../core/math/cube';
+import { buildWorldClimate, climateRecordFromPlanet, type WorldClimate } from '../../makers/land/climate';
+import { faceOf } from '../../core/math/geometry/cube';
 import { fieldsWith, groundOfCell, worldFor } from '../../engine/run/fields/near';
 import { landOf, lives } from '../../session/star-systems/scene';
 import { causeLevel } from '../../makers/land/planet-sites/living/ground/causes';
@@ -66,16 +67,9 @@ function once<T>(make: () => T) {
 export class FieldSource {
   readonly sky;
   readonly far;
-  private readonly tiles = new Map<string, Packed>();
-  readonly pullTile = (cell: Vec3) => {
-    const key = cell.join('/');
-    const packed = this.tiles.get(key) ?? this.sky.web.knot(TIDE, cell).total;
-    this.tiles.delete(key);
-    this.tiles.set(key, packed);
-    // source: a slice near a corner can touch two cells along each of three axes
-    if (this.tiles.size > 2 ** 3) this.tiles.delete(this.tiles.keys().next().value!);
-    return packed;
-  };
+  // source: a slice near a corner can touch two cells along each of three axes
+  private readonly tiles = new BoundedMap<string, Packed>(2 ** 3);
+  readonly pullTile = (cell: Vec3) => this.tiles.getOrMake(cell.join('/'), () => this.sky.web.knot(TIDE, cell).total);
   readonly etaMpc;
   readonly growth;
   readonly how: Common;
@@ -144,18 +138,14 @@ export class FieldSource {
       return w && climateOver(w, livingPlanet(sys, b));
     });
     const plants = once(() => living()?.grown ? growthOf(living()!) : undefined);
-    const cells = new Map<string, ReturnType<typeof fieldsWith>>();
+    const cells = new BoundedMap<string, ReturnType<typeof fieldsWith>>(8);
     function ground(dir: Vec3, level = causeLevel(body()!.radius)) {
       const { face, u, v } = faceOf(dir), side = 2 ** level;
       const cell = (x: number) => Math.min(side - 1, Math.floor((x + 1) * side / 2));
       const at = [face, cell(u), cell(v)] as const, frame = body()!.id, radiusM = body()!.radius;
       const key = [level, ...at].join('/');
-      if (!cells.has(key)) {
-        const ground = groundOfCell(land(), radiusM, { frame, level, at });
-        cells.set(key, fieldsWith([], ground));
-        if (cells.size > 8) cells.delete(cells.keys().next().value!);
-      }
-      return { fields: cells.get(key)!, point: { body: frame, radiusM, dir } };
+      const fields = cells.getOrMake(key, () => fieldsWith([], groundOfCell(land(), radiusM, { frame, level, at })));
+      return { fields, point: { body: frame, radiusM, dir } };
     }
     return { address, time, source: this, record, history, disc, regions, star, birth, system, where,
       sun, suns, body, orbitHost, mix, planet, land, world, living, climate, plants, ground };

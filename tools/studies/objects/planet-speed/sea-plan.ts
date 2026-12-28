@@ -1,5 +1,5 @@
 export async function seaScene(SRC: string, view: string, k: number, n: number) {
-  const { VIEWS } = await import(`${SRC}/views.ts`), { prepare } = await import(`${SRC}/scene.ts`), sp = await import(`${SRC}/spectrum.ts`), { Rand } = await import(`${SRC}/../planet-surfaces/core.ts`), pool = await import(`${SRC}/pool.ts`), sk = await import(`${SRC}/sky.ts`);
+  const { VIEWS } = await import(`${SRC}/views.ts`), { prepare } = await import(`${SRC}/scene.ts`), sp = await import(`${SRC}/spectrum.ts`), { Rand } = await import(`${SRC}/../surfaces/core.ts`), pool = await import(`${SRC}/pool.ts`), sk = await import(`${SRC}/sky.ts`);
   const F = new Float32Array(1), U = new Uint32Array(F.buffer), half = (x: number) => { F[0] = x; const b = U[0]!, s = b >>> 16 & 0x8000, e = (b >>> 23 & 255) - 112, m = b & 0x7fffff; if (e >= 31) return s | 0x7bff; if (e <= 0) return e < -10 ? s : s | (m | 0x800000) >> (14 - e); return (s | e << 10 | m >> 13) + (m >> 12 & 1); };
   const v = VIEWS[view], s = await prepare(v, { k, ss: 1, n }), sea = s.sea, sky = s.sky, N = sea.bands.length, amp = new Float32Array(N * n * n * 2), q = sp.shape(sea.state), table = new Float32Array(141 * (N + 1));
   const bands = sea.bands.map((b: any, i: number) => {

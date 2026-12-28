@@ -1,5 +1,5 @@
 // source: cloud/other-peoples f08aa4ddc settlements/plot.ts
-import { readFileSync, writeFileSync } from '../../../built/made/node.ts';
+import { readFileSync, writeFileSync } from '../../../built/towns/node.ts';
 type Metres = number;
 type Metres2 = number;
 type Kilometres = number;

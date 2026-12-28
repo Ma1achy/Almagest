@@ -1,6 +1,6 @@
 import { bellDraw, draw } from '../../../../../core/random/chain';
 import { SCENE_RD } from '../../../../../core/physics/dynamics/units';
-import { smoothstep01 } from '../../../../../core/math/smooth';
+import { risingRamp, smoothstep01 } from '../../../../../core/math/smooth';
 import type { GalaxyCausesRecord, GalaxyShapeRecord, NeighbourCause } from '../types';
 
 function clamp(value: number, low: number, high: number): number {
@@ -60,7 +60,7 @@ export function shapeFromCauses(
   // source: Kravtsov 2013 ApJL 764 L31 & Mo, Mao & White 1998 MNRAS 295 319 — R_d ~ (lambda / 0.035) * 0.015 * R_200
   const r200Kpc = 206 * Math.cbrt(haloMass / 1e12) / (1 + 0.65 * Math.max(0, causes.redshiftZ));
   const discScaleKpc = clamp(
-    0.0135 * r200Kpc * (spinLambda / 0.035) ** 0.85 * (1 - 0.18 * smoothstep01(9.4, 8.0, logStars)),
+    0.0135 * r200Kpc * (spinLambda / 0.035) ** 0.85 * (1 - 0.18 * risingRamp(9.4, 8.0, logStars)),
     0.25,
     18,
   );
@@ -69,7 +69,7 @@ export function shapeFromCauses(
 
   // source: Yu et al. 2026 edge-on disc thickness h_z / R_d vs V/sigma order and minor-merger heating
   const heightOverScale = clamp(
-    (0.11 + 0.26 * (1 - settled) + 0.08 * smoothstep01(10, 8.4, logStars) + 0.12 * disturbed) *
+    (0.11 + 0.26 * (1 - settled) + 0.08 * risingRamp(10, 8.4, logStars) + 0.12 * disturbed) *
       10 ** (0.06 * clamp(bellDraw(seed, 'shape.thick'), -2.5, 2.5)),
     0.08,
     0.58,
@@ -98,7 +98,7 @@ export function shapeFromCauses(
       0.2 * causes.cosmicTimeGyr +
       (logStars < 8.5 ? logStars - 8.5 : 0));
   const msOffsetDex = Math.log10(Math.max(1e-6, causes.sfrMsunPerYr)) - Math.log10(Math.max(1e-6, mainSeqSfr));
-  const quenched = smoothstep01(-0.7, -1.4, msOffsetDex);
+  const quenched = risingRamp(-0.7, -1.4, msOffsetDex);
   const clumpy = (1 - quenched) * (1 - 0.5 * settled) * Math.min(1, 1.5 * h2ShareOfBaryons);
 
   // source: Erwin 2018 MNRAS 474 5372 & Lokas et al. 2016 — bar fraction peaks in massive settled discs and moderate prograde tides, destroyed by violent mergers

@@ -10,6 +10,6 @@ export function checkBodies(first: number): void {
     if (first === 1) it('has all thirty-six, and the twenty-two that were drawn out, six of them settlers', () => { expect(Object.keys(DESIGNS).filter(n => n.startsWith('first ')).length).toBe(36); expect(Object.keys(DESIGNS).filter(n => DESIGNS[n]!.coat).length).toBe(22); expect(entries.length).toBe(52); });
     it.each(slices.filter(([start]) => start === first))('grows them as the old programs did (%i to %i of 52): the same points, triangles, room and volume', async (_, __, part) => {
       for (const [id, o] of part) { await breath(); const S = body(id, o.cell).S, B = bulk(S); expect([S.n, S.nt], id).toEqual([o.n, o.nt]); expect(Math.abs(B.V / o.V - 1), id).toBeLessThan(1e-6); for (const [a, b] of [[B.c, o.c], [B.lo, o.lo], [B.hi, o.hi]] as const) a.forEach((v, k) => expect(Math.abs(v - b[k]!), id).toBeLessThan(1e-5 * Math.max(1, o.cell))); }
-    }, 600_000);
+    });
   });
 }

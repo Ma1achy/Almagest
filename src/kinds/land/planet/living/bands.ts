@@ -1,4 +1,4 @@
-import type { Bands } from '../../../../core/physics/light/bands';
+import type { Bands } from '../../../../core/physics/light/emission/bands';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 
 // source: Light sent back by pale sand of beaches and deserts, round numbers (PRIOR).

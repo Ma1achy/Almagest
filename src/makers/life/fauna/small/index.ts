@@ -1,11 +1,12 @@
 // source: cloud/small-animals (core/)
-import type { LaidCopy, LaidMaker, LaidMaterial, LaidMesh, LaidScene, Vector3 } from '../../../built/craft/laid/scene';
+import { BoundedMap } from '../../../../core/memory/cache';
+import type { LaidCopy, LaidMaker, LaidMaterial, LaidMesh, LaidScene, Vector3 } from '../../../shared/laid/scene';
 import { madeRecord } from '../../../../core/loading/maker-request';
 import { wasmCore } from '../../../../core/loading/wasm';
 import { OLD_NAME, type SmallPicture } from './pictures';
 
 interface Core { memory: WebAssembly.Memory; room(n: number): number; at(): number; made(n: number): number }
-export const smallCore = wasmCore<Core>('small animals', () => new URL('./small.wasm', import.meta.url), '91bf76ce5545');
+export const smallCore = wasmCore<Core>('small animals', () => new URL('./small.wasm', import.meta.url), '7c5cb590a757');
 const RAW = 19;
 export interface SmallView { eye: Vector3; look: Vector3; fovDeg: number;   lensM: number; focusM: number; sun: readonly [azDeg: number, elDeg: number]; haze: number; cloud: number; star: Vector3; gas: number; mist: number; lean: number }
 export type SmallScene = LaidScene & { view: SmallView };
@@ -23,10 +24,12 @@ export function read(w: Uint32Array<ArrayBuffer>): SmallScene {
   const copies = Array.from({ length: w[i++]! }, (): LaidCopy => ({ mesh: w[i++]!, m: Array.from(f.subarray(i, i += 12)), tint: three() }));
   return { view, materials, meshes, copies };
 }
-const made = new Map<string, SmallScene>();
+const made = new BoundedMap<string, SmallScene>(2);
 export function smallScene(a: SmallAsk): SmallScene {
-  const text = 'picture' in a ? `picture ${OLD_NAME[a.picture] ?? a.picture} ${a.words ?? ''}` : `alone ${a.alone} ${a.words ?? ''}`, had = made.get(text); if (had) return had;
-  const w = smallCore.ask(c => { const b = new TextEncoder().encode(text), to = c.room(b.length); new Uint8Array(c.memory.buffer, to, b.length).set(b); const n = madeRecord(c.made(b.length), text); return new Uint32Array(c.memory.buffer, c.at(), n).slice(); }), s = read(w);
-  if (made.size > 1) made.delete(made.keys().next().value!); made.set(text, s); return s;
+  const text = 'picture' in a ? `picture ${OLD_NAME[a.picture] ?? a.picture} ${a.words ?? ''}` : `alone ${a.alone} ${a.words ?? ''}`;
+  return made.getOrMake(text, () => {
+    const w = smallCore.ask(c => { const b = new TextEncoder().encode(text), to = c.room(b.length); new Uint8Array(c.memory.buffer, to, b.length).set(b); const n = madeRecord(c.made(b.length), text); return new Uint32Array(c.memory.buffer, c.at(), n).slice(); });
+    return read(w);
+  });
 }
 export const smallMaker: LaidMaker<SmallAsk> = { version: `small-${smallCore.version}`, scene: smallScene };

@@ -1,10 +1,11 @@
+import { lightSpeedUmS } from '../../../../core/physics/constants';
 import { nmgyOfMagnitude } from '../../../../universe/units';
 import { PHYSICAL_CAMERA_PRESETS } from '../../../run/config/physical-cameras.gen';
 import { REGISTERED_BANDS } from '../../../../makers/cosmos/galaxy/spectrum/bands.gen';
 import {cameraEye,cameraRotationMatrix,type CameraState} from '../flight/state';
 import type { ObsState } from '../../../../makers/cosmos/galaxy/obs';
 import {bandCamera} from '../telescope/pass';
-import { nuOfUm, thermal } from '../../../../core/physics/light/spectrum-domain';
+import { nuOfUm, thermal } from '../../../../core/physics/light/spectrum/domain';
 import { computeCameraPixelScaleArcsec, evaluateDetectorElectronsAndSnr } from '../optics';
 import type { PhysicalCameraConfig } from '../../../run/config/camera';
 // Driver et al. 2016, Table 2, extrapolated integrated galaxy light.
@@ -21,7 +22,7 @@ export function extragalactic(um: number) {
     if (um <= a) break;
     intensity = lo + (hi - lo) * Math.min(1, (um - a) / (b - a));
   }
-  return intensity * 1e-9 * um / 2.99792458e14 * srPerArcsec2 / 3.631e-32;
+  return intensity * 1e-9 * um / lightSpeedUmS * srPerArcsec2 / 3.631e-32;
 }
 
 // source: ESTIMATE, illustrative Planck backgrounds (nMgy/arcsec²)

@@ -1,36 +1,12 @@
 import { broken } from '../../../core/result';
-
-function normalisePath(path: string): string {
-  const out: string[] = [];
-  for (const part of path.split('/')) {
-    if (part === '' || part === '.') continue;
-    if (part === '..') {
-      if (out.length === 0 || out[out.length - 1] === '..') out.push('..');
-      else out.pop();
-    } else {
-      out.push(part);
-    }
-  }
-  return out.join('/');
-}
-
-function dirname(path: string): string {
-  const i = path.lastIndexOf('/');
-  return i < 0 ? '' : path.slice(0, i);
-}
+import { resolveWgslImports } from './wgsl-imports.mjs';
 
 export function resolveWgslModule(entry: string, sources: Readonly<Record<string, string>>): string {
-  const seen = new Set<string>();
-  const visit = (path: string): string => {
-    if (seen.has(path)) return '';
-    seen.add(path);
+  return resolveWgslImports(entry, (path) => {
     const src = sources[path];
     if (src === undefined) broken(`WGSL import not found: ${path}`);
-    return src.replace(/^\/\/\s*#import\s+(.+)$/gm, (_line, rel: string) =>
-      visit(normalisePath(`${dirname(path)}/${rel.trim()}`)),
-    );
-  };
-  return visit(normalisePath(entry));
+    return src;
+  });
 }
 
 function linesOf(code: string, mark: string): { start: number; end: number } {

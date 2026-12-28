@@ -1,6 +1,7 @@
+import { conductiveIceM } from '../../../core/physics/matter/lid';
 import { EARTH_M } from '../../../universe/systems/record';
 import type { InsideBodyInput } from './records';
-import { ICE_CONDUCTIVITY_WK, surfaceHeat } from './heat';
+import { surfaceHeat } from './heat';
 import { rockyLayers } from './layers';
 
 // source: Ito & Takahashi 1989 JGR 94, 10637 ringwoodite to perovskite+ferropericlase transition at ~24 GPa
@@ -71,8 +72,7 @@ export function coreState(input: InsideBodyInput, surface: ReturnType<typeof sur
   if (waterShare > 0.001 && meanRadiusM > rockTopM + 10) {
     const totalWaterDepthM = meanRadiusM - rockTopM;
     if (input.surfaceWarmthK < 273.15) {
-      // source: Hussmann et al. 2002 conductive ice shell thickness d = k0 * ln(273.15 / Ts) / q_surf
-      const condIceM = (ICE_CONDUCTIVITY_WK * Math.log(273.15 / Math.max(30, input.surfaceWarmthK))) / Math.max(1e-5, surfaceFluxWm2);
+      const condIceM = conductiveIceM(Math.max(30, input.surfaceWarmthK), surfaceFluxWm2);
       iceShellThicknessM = Math.min(totalWaterDepthM, Math.max(100, condIceM));
     }
     const oceanTopR = meanRadiusM - iceShellThicknessM;

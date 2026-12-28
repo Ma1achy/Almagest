@@ -6,11 +6,11 @@ import { defaultCosmology } from '../../../src/core/physics/cosmology';
 import { AU } from '../../../src/universe/systems/record';
 import {
   distanceMpc, homeOf, lightYears, newSky, randomStop, route, sighting, type Stop,
-} from '../../../tools/measure/proof/catalogue';
+} from '../../../src/app/measure/bench/proof/catalogue.dev';
 import { compare, floatBits } from '../../../tools/measure/proof/check';
-import { figures } from '../../../tools/measure/proof/figures';
-import { tables } from '../../../tools/measure/proof/tables';
-import { visit, type Visit } from '../../../tools/measure/proof/visit';
+import { figures } from '../../../src/app/measure/bench/proof/figures.dev';
+import { tables } from '../../../src/app/measure/bench/proof/tables.dev';
+import { visit, type Visit } from '../../../src/app/measure/bench/proof/visit.dev';
 
 const cosmos = defaultCosmology();
 
@@ -51,7 +51,7 @@ describe('Catalogue visits from HOME', () => {
         randomStop(home, 12_000_000, 0),
         cone.stop,
       ];
-    }, 60000);
+    });
 
     function initial(i: number) {
       const stop = stops[i]!;

@@ -1,12 +1,12 @@
-import { kelvinOf, LAMP, lampOf } from '../../../makers/land/terrain-processes/lava-places/heat';
-import { lavaPlace } from '../../../makers/land/terrain-processes/lava-places/place';
-import { clots } from '../../../makers/land/terrain-processes/lava-places/fountain';
-import { cool, glowTable } from '../../../makers/land/terrain-processes/planet-lava/thermal';
-import { throwing } from '../../../makers/land/terrain-processes/lava-places/throwing';
+import { kelvinOf, LAMP, lampOf } from '../../../makers/land/terrain/lava-places/heat';
+import { lavaPlace } from '../../../makers/land/terrain/lava-places/place';
+import { clots } from '../../../makers/land/terrain/lava-places/fountain';
+import { cool, glowTable } from '../../../makers/land/terrain/planet-lava/thermal';
+import { throwing } from '../../../makers/land/terrain/lava-places/throwing';
 import { worldKind } from '../../../engine/run/things/kind';
 import type { Made } from '../../../makers/shared/records/things';
 import type { Vector3 } from '../../../core/physics/matter/types';
-import { faceOf } from '../../../core/math/cube';
+import { faceOf } from '../../../core/math/geometry/cube';
 import { siteOf, TURN, there } from '../../../makers/land/planet-sites/site-place';
 
 type Kelvin = number;

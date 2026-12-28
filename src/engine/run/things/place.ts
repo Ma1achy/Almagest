@@ -1,8 +1,8 @@
 import type { UnitInterval } from '../../../core/units';
-import { each } from '../../../core/math/components';
+import { each } from '../../../core/math/geometry/components';
 import { profileMs } from '../../../core/tape/profile';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
-import { direction, faceOf } from '../../../core/math/cube';
+import { direction, faceOf } from '../../../core/math/geometry/cube';
 import type { Land } from '../../../makers/land/planet-sites/land/ground/relief';
 import type { Fields } from '../fields/index';
 import { fieldsWith, groundOfCell } from '../fields/near';

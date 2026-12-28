@@ -1,3 +1,4 @@
+import { astronomicalUnitKm } from '../constants';
 import type { Vector3 as Triple } from '../../math/vec';
 import { broken } from '../../result';
 export type Vec3 = Triple;
@@ -6,7 +7,7 @@ export type FrameKind = 'universe' | 'galaxy' | 'system' | 'body';
 
 export const PC_PER_KPC = 1e3;
 export const PC_PER_AU = Math.PI / 648000;
-export const PC_PER_KM = PC_PER_AU / 149597870.7;
+export const PC_PER_KM = PC_PER_AU / astronomicalUnitKm;
 export const UNIVERSE_CELL_PC = 1e6;
 
 type ParentToFrameRowMajor = number[];

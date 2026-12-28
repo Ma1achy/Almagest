@@ -1,7 +1,8 @@
+import { smoothstep01 as smooth } from '../../../../../core/math/smooth';
+import { gravityCm3GS2, lightSpeedCmS, solarMassG } from '../../../../../core/physics/constants';
 // source: docs/objects/nebula-census.md. ABS denotes abstract or search extract, D derived, A assumed, P memory.
 import { ALPHA_B, PC_CM } from '../gas/light/ionisation';
 
-const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const table = (rows: readonly (readonly [number, number])[], x: number) => {
   if (x <= rows[0]![0]) return rows[0]![1];
   for (let i = 1; i < rows.length; i++) if (x <= rows[i]![0]) {
@@ -19,7 +20,7 @@ export const CLOUD_WAIT = 4, CLOUD_ALL = 14;
 export const CLOUD_SHARE = 0.7;
 // source: ESTIMATE, 100-200 Msun/pc^2 in inner MW
 export const CLOUD_COLUMN = 100;
-export const H_PER_MSUN_PC3 = 1.98847e33 / (1.36 * 1.67356e-24 * PC_CM ** 3);
+export const H_PER_MSUN_PC3 = solarMassG / (1.36 * 1.67356e-24 * PC_CM ** 3);
 // source: ESTIMATE (Msun)
 export const COMPLEX_MIN = 100, CLUSTER_MIN = 50;
 // source: Johnson+2017; Wainer+2022 (power 1.1; const set on M31/M33)
@@ -91,12 +92,12 @@ export const stromgren = (q: number, n: number) => Math.cbrt(3 * q / (4 * Math.P
 export const ionisedN = (q: number, r: number) => Math.sqrt(3 * q / (4 * Math.PI * ALPHA_B * (r * PC_CM) ** 3));
 
 // source: Derived cloud pressure (π/2) G Σ², 4.6e-11 dyn/cm² at 100 solar masses per pc².
-const G_CGS = 6.674e-8, GRAM_CM2 = 1.98847e33 / PC_CM ** 2;
+const G_CGS = gravityCm3GS2, GRAM_CM2 = solarMassG / PC_CM ** 2;
 export const CLOUD_PRESSURE = Math.PI / 2 * G_CGS * (CLOUD_COLUMN * GRAM_CM2) ** 2;
 // source: ESTIMATE, Hunt & Hirashita 2009 (n_e D = 630 at 37 pc)
 const HOLD_PC = 18.5, HOLD_POWER = 0.7;
 // source: Twice the photon momentum, 6e-11 erg per ionising photon for a 40,000 K star.
-const PUSH_PER_Q = 2 * 6e-11 / 2.998e10;
+const PUSH_PER_Q = 2 * 6e-11 / lightSpeedCmS;
 // source: Corbelli+2017 (M33, 10 Myr cloud clearing)
 const CLEAR = [3, CLOUD_ALL - CLOUD_WAIT] as const;
 export function regionRadius(q: number, t: number, cloudPc: number, nCloud: number, nDisc: number) {
@@ -125,7 +126,7 @@ function frontIn(q: number, t: number, cloudPc: number, nCloud: number, nDisc: n
 
 // source: ESTIMATE, Martins+2005 (K)
 export const starKelvin = (m: number) => table([[8, 21000], [12, 27000], [15, 30500], [20, 34000], [26, 37000], [37, 41000], [58, 44600], [120, 48000]], m);
-export const ionParameter = (q: number, rPc: number, n: number) => Math.log10(q / (4 * Math.PI * (rPc * PC_CM) ** 2 * n * 2.998e10));
+export const ionParameter = (q: number, rPc: number, n: number) => Math.log10(q / (4 * Math.PI * (rPc * PC_CM) ** 2 * n * lightSpeedCmS));
 export const o3Edge = (kelvin: number, logU: number) =>
   Math.min(1, Math.max(0.03, table([[30000, 1], [32000, 0.62], [36000, 0.42], [40000, 0.24], [45000, 0.11], [50000, 0.05]], kelvin) * 10 ** (-0.45 * (logU + 2.3))));
 

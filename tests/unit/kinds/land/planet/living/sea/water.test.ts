@@ -1,3 +1,4 @@
+import fresnel from '../../../../../../../src/core/physics/light/fresnel.wgsl?raw';
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import waterWgsl from '../../../../../../../src/kinds/land/planet/living/sea/surface.wgsl?raw';
@@ -45,8 +46,8 @@ it('the shader reads back what was solved, and the surface from below is a brigh
 @group(0) @binding(0) var<storage, read> air: AirData;
 @group(0) @binding(1) var<storage, read> at: array<vec4f>;
 @group(0) @binding(2) var<storage, read_write> out: array<vec4f>;
-${text}
-@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { let p = at[id.x]; out[2u * id.x] = vec4f(deep_read(u32(p.x), 0u, p.y, p.z), deep_mirror(0.9, 1.0 / WATER_N)); out[2u * id.x + 1u] = vec4f(deep_level(u32(p.x), p.y, true), deep_grains(cos(0.5))); }`)).dispatchWorkgroups('main', [pts.length, 1, 1], { 0: { 0: table, 1: new Float32Array(pts.flatMap(p => [...p, 0])), 2: out } });
+${fresnel}\n${text}
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { let p = at[id.x]; out[2u * id.x] = vec4f(deep_read(u32(p.x), 0u, p.y, p.z), fresnel(0.9, 1.0 / WATER_N)); out[2u * id.x + 1u] = vec4f(deep_level(u32(p.x), p.y, true), deep_grains(cos(0.5))); }`)).dispatchWorkgroups('main', [pts.length, 1, 1], { 0: { 0: table, 1: new Float32Array(pts.flatMap(p => [...p, 0])), 2: out } });
   const deepest = table[7]!;
   pts.forEach(([s, layer, slope], i) => {
     const l = solve(optics(SEA, 0.45), s! < HEIGHTS ? STEEPEST + (1 - STEEPEST) * s! / (HEIGHTS - 1) : 0, s! < HEIGHTS ? () => 0 : c => (1 - mirror(c, 1 / INDEX)) * INDEX ** 2, deepest, 0.1), u = Math.min(Math.max((slope! + 1) / 2 * UPS - 0.5, 0), UPS - 1.001), a = Math.floor(u), k = Math.floor(layer!), v = (kk: number) => l.along[kk * UPS + a]! * (1 - u + a) + l.along[kk * UPS + a + 1]! * (u - a), f = layer! - k;

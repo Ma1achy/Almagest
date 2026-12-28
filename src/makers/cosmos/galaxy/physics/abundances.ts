@@ -1,3 +1,5 @@
+import HD21_ISM from '../../../../core/physics/light/spectrum/ism-ppm.json';
+import { ISM_OFFSET } from '../../../../core/physics/light/spectrum/abundances';
 import { atomicMassU, atomsPerH, type Inventory } from '../../../../universe/elements';
 import { params as p } from './data/params';
 
@@ -22,10 +24,6 @@ export type Element = typeof ELEMENTS[number];
 export const CONCORDANCE: Record<Element, number> = {
   He: 10.990, C: 8.423, N: 7.790, O: 8.760, Ne: 8.090, Mg: 7.560, Si: 7.500, S: 7.120, Ar: 6.400, Fe: 7.520,
 };
-
-/** Hensley & Draine (2021) Table 2 ISM totals, ppm of H. */
-const HD21_ISM = { O: 682, Mg: 52.9, Si: 44.6, S: 17.2, Fe: 43.7 };
-export const ISM_OFFSET = 12 + Math.log10(HD21_ISM.O * 1e-6) - p.solarOH;
 
 export const MASS = atomicMassU;
 

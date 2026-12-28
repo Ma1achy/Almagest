@@ -1,9 +1,10 @@
+import { planckWeight } from '../../../../core/physics/light/planck';
 // source: cloud/other-peoples f08aa4ddc other-peoples/bands.ts
 import type { Scene } from '../living-ground/kit.ts';
 import type { View } from './views.ts';
 type Kelvin = number;
 // source: Planck radiance at um relative to 300 K
-export const glow = (T: Kelvin, um = 10): number => (Math.exp(14387.8 / (um * 300)) - 1) / (Math.exp(14387.8 / (um * T)) - 1);
+export const glow = (T: Kelvin, um = 10): number => planckWeight(um, T) / planckWeight(um, 300);
 // source: other-peoples table "Heat"
 export const WARM: Record<string, Record<string, Kelvin>> = {
   latch: { ground: 255, clay: 268, straw: 277, spar: 262, body: 291, bare: 303, far: 255, plant: 254 },

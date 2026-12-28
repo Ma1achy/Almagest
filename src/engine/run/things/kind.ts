@@ -1,13 +1,13 @@
 import type { UnitInterval } from '../../../core/units';
 import { broken } from '../../../core/result';
 import type { Item, Made, MadeParts } from '../../../makers/shared/records/things';
-import type { Lamp } from '../../../core/physics/light/lamp';
-import type { Mist } from '../../../core/physics/matter/mist';
-import type { Fume } from '../../../core/physics/matter/fume';
+import type { Lamp } from '../../../core/physics/light/emission/lamp';
+import type { Mist } from '../../../makers/shared/records/air/mist';
+import type { Fume } from '../../../makers/shared/records/air/fume';
 import type { Land } from '../../../makers/land/planet-sites/land/ground/relief';
 import type { FrameKind } from '../../../core/physics/frames/coordinates';
 import type { WorldSites } from '../worlds/sites';
-import type { Bands } from '../../../core/physics/light/bands';
+import type { Bands } from '../../../core/physics/light/emission/bands';
 import type { Moment } from '../../../universe/time/clock';
 import type { ChangeOf, FieldId, Fields, OwnerOf } from '../fields/index';
 import type { Job } from '../jobs/queue';

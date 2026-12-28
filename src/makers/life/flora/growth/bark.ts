@@ -1,3 +1,4 @@
+import { latticeBark } from '../../../../core/random/lattice.twin';
 // source: cloud/living-places adea8756b living-ground/bark.ts
 import { type Vector3, mix, sat, smooth } from './kit';
 import type { Skin } from './kit';
@@ -14,12 +15,7 @@ export interface BarkSpec {
   lichen?: UnitShare;
   rough?: number;
 }
-const h2 = (x: number, y: number, s: number) => {
-  let h = (Math.imul(x, 0x8da6b343) ^ Math.imul(y, 0xd8163841) ^ Math.imul(s, 0x165667b1)) | 0;
-  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
-  h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
-  return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
-};
+const h2 = (x: number, y: number, s: number) => { return latticeBark(x, y, s) / 4294967296; };
 const md = (a: number, n: number) => ((a % n) + n) % n;
 function periodicNoise(x: number, y: number, nx: number, ny: number, s: number): number {
   x *= nx;

@@ -1,3 +1,4 @@
+// #import ../../../shaders/srgb.wgsl
 struct Night {
   size: vec2f, shrink: f32, packs: f32,
   frees: vec3f, read: f32,
@@ -70,7 +71,7 @@ fn counted(mean: f32, u: vec2f) -> f32 {
   while (u.x > sum && n < 64.0) { n += 1.0; p *= mean / n; sum += p; }
   return n;
 }
-fn srgb_of(x: vec3f) -> vec3f { let v = saturate(x); return select(1.055 * pow(v, vec3f(1.0 / 2.4)) - 0.055, 12.92 * v, v < vec3f(0.0031308)); }
+fn srgb_of(x: vec3f) -> vec3f { return linear_to_srgb(x); }
 
 @fragment fn night_tone(v: Seen) -> @location(0) vec4f {
   let cell = vec2u(v.at.xy / night.cell);

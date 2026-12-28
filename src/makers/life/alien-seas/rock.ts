@@ -1,6 +1,6 @@
 import { madeRecord } from '../../../core/loading/maker-request';
 // source: cloud/alien-seas-2 alien/land.rs, dive/floor.rs
-import type { LaidCopy, LaidMaterial, LaidMesh, LaidScene, Vector3 } from '../../built/craft/laid/scene';
+import type { LaidCopy, LaidMaterial, LaidMesh, LaidScene, Vector3 } from '../../shared/laid/scene';
 import { type SeaPlace, type SeaView, isAllSea, seaSeen } from './places';
 import { put, reader, seasCore } from './core';
 

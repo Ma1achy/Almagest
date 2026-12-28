@@ -1,7 +1,7 @@
 import { madeCell } from '../../../engine/run/things/made-land';
 import { item, laidKind } from '../../../engine/simulate/things/laid-kind';
-import { type Copy, shapesOf } from '../../../makers/built/craft/laid/shapes';
-import type { Vector3 } from '../../../makers/built/craft/laid/scene';
+import { type Copy, shapesOf } from '../../../makers/shared/laid/shapes';
+import type { Vector3 } from '../../../makers/shared/laid/scene';
 import { middleOf } from '../../../makers/life/fauna/cast/land';
 import { OSSAR, type OssarView, ossarMaker, ossarScene } from '../../../makers/life/alien/ossar';
 

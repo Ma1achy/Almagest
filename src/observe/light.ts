@@ -1,4 +1,6 @@
-import { exp, pow, log } from '../core/math/det';
+import { occupation, radiationUmK } from '../core/physics/light/planck';
+import { planckJs } from '../core/physics/constants';
+import { pow, log } from '../core/math/det';
 
 type Nanometres = number;
 export const WAVES: readonly Nanometres[] = Array.from({ length: 79 }, (_, i) => 320 + 10 * i);
@@ -6,7 +8,7 @@ export const STEP_NM = 10;
 export type Spectrum = Float64Array;
 export const spectrum = (f: (nm: number, i: number) => number): Spectrum => Float64Array.from(WAVES, f);
 
-export const PLANCK_JS = 6.62607015e-34, LIGHT_MS = 299792458, BOLTZMANN = 1.380649e-23;
+export const PLANCK_JS = planckJs;
 export const ARCSEC = Math.PI / 648000, DEG = Math.PI / 180;
 export const ARCSEC2_PER_SR = 1 / (ARCSEC * ARCSEC);
 export const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
@@ -54,10 +56,8 @@ export const scaled = (s: Spectrum, k: number): Spectrum => s.map(x => x * k);
 export const times = (s: Spectrum, t: ArrayLike<number>): Spectrum => s.map((x, i) => x * t[i]!);
 export function add(into: Spectrum, s: Spectrum, k = 1): Spectrum { for (let i = 0; i < into.length; i++) into[i]! += k * s[i]!; return into; }
 
-export const blackBody = (kelvin: number): Spectrum => spectrum(nm => {
-  const x = PLANCK_JS * LIGHT_MS / (nm * 1e-9 * BOLTZMANN * kelvin);
-  return pow(550 / nm, 4) / (exp(x) - 1);
-});
+export const blackBody = (kelvin: number): Spectrum => spectrum(nm =>
+  pow(550 / nm, 4) * occupation(radiationUmK / (nm * 1e-3 * kelvin)));
 export const SUNLIGHT = blackBody(5772);
 const colours = Array.from({ length: 60 }, (_, i) => { const kelvin = 1800 * pow(25, i / 59), s = blackBody(kelvin); return { kelvin, bv: magnitude(s, 'B') - magnitude(s) }; });
 export function kelvinOf(bv: number) {

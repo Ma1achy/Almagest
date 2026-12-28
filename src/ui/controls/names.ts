@@ -1,4 +1,4 @@
-import { GLYPHS } from '../../engine/render/drawing/dots';
+import { GLYPHS } from '../../engine/render/glyphs/dots';
 import { deviceOf, type Binding, type Device } from './inputs';
 import type { Family } from './pads';
 

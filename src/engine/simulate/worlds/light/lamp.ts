@@ -1,15 +1,12 @@
+import { luminance } from '../../../../core/physics/light/colour/luminance';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
-import type { Bands } from '../../../../core/physics/light/bands';
+import type { Bands } from '../../../../core/physics/light/emission/bands';
 import { radiance } from '../../../../core/physics/light/planck';
 
 export interface Lamp { at: Vector3; lumens: number; kelvin: number; radiusM: number }
 
 export const LAMPS_MOST = 256;
-/** Luminance of a black body, cd/m2: the eye's answer by day as a sum of two bells (Wyman, Sloan and Shirley 2013, PRIOR), 683 lm/W. */
-export function luminance(kelvin: number): number {
-  let s = 0; for (let nm = 380; nm < 780; nm += 5) { const um = nm / 1e3, y = .821 * Math.exp(-.5 * ((nm - 568.8) * (nm < 568.8 ? .0213 : .0247)) ** 2) + .286 * Math.exp(-.5 * ((nm - 530.9) * (nm < 530.9 ? .0613 : .0322)) ** 2); s += y * 1.191042972e-16 / (um * 1e-6) ** 5 / Math.expm1(14387.769 / (um * kelvin)) * 5e-9; }
-  return 683 * s;
-}
+export { luminance };
 const heat = new Map<number, number>();
 export function perLumen(kelvin: number, bands: Bands): Vector3 {
   let l = heat.get(kelvin); if (l === undefined) heat.set(kelvin, l = luminance(kelvin));

@@ -1,5 +1,17 @@
 use crate::nums::Nums;
-use rosse_animals::{body::*, cast::*, coat::*, deer::*, gait::*, loft::*, m::*, out::*, skin::*};
+use crate::cast::*;
+use animals::{body::*, cast::four, coat::*, deer::*, gait::*, loft::*, vector::*, out::*, skin::*};
+const GRAZER: animals::anatomy::Anatomy = animals::anatomy::Anatomy {
+    thigh: [
+        (V(-0.690, 0.104, 0.575), V(0.024, 0.050, 0.024)),
+        (V(-0.755, 0.080, 0.545), V(0.030, 0.026, 0.022)),
+        (V(-0.800, 0.079, 0.505), V(0.020, 0.022, 0.018)),
+    ],
+    bridge: false,
+    nose: V(0.0150, 0.0118, 0.0135),
+    eye_patch: 0.62,
+    muzzle_patch: (0.256, 0.266),
+};
 pub const SPIKE: u8 = 9;
 #[derive(Clone)]
 pub struct Beast {
@@ -65,7 +77,7 @@ impl Beast {
         Beast { h: g("h", 0.90), b, c, n: n.clone(), seed }
     }
     pub fn plan(&self, cell: f32) -> (Plan, Option<Plan>) {
-        let mut p = Plan::deer(&self.b);
+        let mut p = Plan::hoofed(&self.b, &GRAZER);
         let n = &self.n;
         let top = p.lofts[0].n.clone();
         let near = |x: f32| -> &Node {
@@ -159,7 +171,7 @@ impl Beast {
         }
         p.lofts.append(&mut add);
         let mid = if n.get("mid", 0.0) > 0.5 {
-            let mut q = Plan::deer(&self.b);
+            let mut q = Plan::hoofed(&self.b, &GRAZER);
             let D = 0.405 * l;
             let sh = |v: V| V(v.0 + D, v.1 * 1.04, v.2);
             let old: Vec<Loft> = q.lofts.clone();

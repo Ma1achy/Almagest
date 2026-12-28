@@ -1,6 +1,6 @@
 import { woodland } from './woodland';
 import { expect, it } from 'vitest';
-import { CELLS, direction, nodeAt } from '../../../../src/core/math/cube';
+import { CELLS, direction, nodeAt } from '../../../../src/core/math/geometry/cube';
 import type { Vec3 } from '../../../../src/core/physics/frames/coordinates';
 import { causeLevel } from '../../../../src/makers/land/planet-sites/living/ground/causes';
 import type { Field, FieldValue } from '../../../../src/search/field';

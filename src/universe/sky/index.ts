@@ -1,3 +1,5 @@
+import { radiationUmK as HC_UM_K, planckHz, occupation } from '../../core/physics/light/planck';
+import { lightSpeedUmS, solarLuminosityW } from '../../core/physics/constants';
 import * as det from '../../core/math/det';
 import { keyOf, addressRow } from '../rows';
 import { addLight } from '../census/starlight';
@@ -76,9 +78,8 @@ export function plainLight(suns: number, recent: number): Float32Array {
 }
 export const ballShare = (ball: number, recent: number) => Float32Array.from(YOUNG, y => Math.min(1, ball / (1 - recent + recent * y)));
 
-const HC_UM_K = 14387.77;
-const body = (um: number, T: number) => { const x = HC_UM_K / (um * T); return x > 600 ? 0 : 15 / det.whole(Math.PI, 4) * det.whole(x, 4) / det.expm1(Math.max(1e-9, x)); };
-const SUN_R_LSUN = 0.71, R_UM = 0.6166, R_HZ = 2.99792458e14 / R_UM, LSUN_W = 3.828e26;
+const body = (um: number, T: number) => { const x = HC_UM_K / (um * T); return x > 600 ? 0 : 15 / det.whole(Math.PI, 4) * det.whole(x, 4) * occupation(x); };
+const SUN_R_LSUN = 0.71, R_UM = 0.6166, R_HZ = lightSpeedUmS / R_UM, LSUN_W = solarLuminosityW;
 // source: docs/universe-catalogue.md section 4
 export function spectrumAt(s: Pick<Seen, 'light' | 'dustPower' | 'dustK' | 'radio' | 'xray'>, um: number): number {
   let sum = um > 0.0912 && um < 60 ? lightAt(s.light, 0, um) : 0;
@@ -102,7 +103,7 @@ export const dimming = (mpc: number, z: number) => NMGY / (mpc * mpc * (1 + z));
 export function firstLight(um: number, zEye = 0): number {
   const T = T0 * (1 + zEye), x = HC_UM_K / (um * T);
   if (!(um > 0) || x > 600) return 0;
-  const nu = 2.99792458e14 / um, B = 2 * 6.62607015e-34 * det.whole(nu, 3) / det.whole(2.99792458e8, 2) / det.expm1(x);
+  const nu = lightSpeedUmS / um, B = planckHz(nu, T);
   return B / (ARCSEC * ARCSEC) / 3.6307805e-32;
 }
 

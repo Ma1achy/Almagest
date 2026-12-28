@@ -1,3 +1,6 @@
+import { irradianceWm2 } from '../../../../core/physics/light/stellar';
+import { hoopForceNPerM, inertiaRatio as shellRatio, openLengthM, ringLimitM, ringStressPa, spinRadS } from '../../../../core/physics/dynamics/shell';
+import { collectorAreaM2, faceFluxWm2, radiatorAreaM2 } from '../../../../core/physics/light/panels';
 import { failed, succeeded, type Result } from '../../../../core/result';
 import type { Inventory } from '../../../../universe/elements';
 import type { SpaceWorkFault } from '../faults';
@@ -8,8 +11,6 @@ import {
 } from './materials';
 import type { SpinState } from './parts';
 import {
-  RADIATOR_EMISSIVITY,
-  STEFAN_BOLTZMANN,
   clampRange,
   type Kelvin,
   type Kilograms,
@@ -23,7 +24,7 @@ import {
 // source: inverse-square stellar irradiance F = L / (4 * pi * r^2)
 export function starFluxAtDistanceWm2(starLuminosityW: Watts, distanceM: Metres): number {
   const safeDistM = Math.max(1e6, distanceM);
-  return starLuminosityW / (4 * Math.PI * safeDistM * safeDistM);
+  return irradianceWm2(starLuminosityW, safeDistM);
 }
 
 // source: src/makers/built/made/rust/src/base/budget.rs two-sided Stefan-Boltzmann radiator flux 2 * eps * sigma * (Trad^4 - Tsink^4)
@@ -36,12 +37,11 @@ export function solveRadiatorBalance(
     return failed({ kind: 'invalid-parameter', name: 'totalHeatInW', value: totalHeatInW });
   }
   const radiatorTempK = Math.max(preferredRadiatorK, sinkTempK + 28);
-  const twoSidedFluxWm2 =
-    2 * RADIATOR_EMISSIVITY * STEFAN_BOLTZMANN * (radiatorTempK ** 4 - sinkTempK ** 4);
+  const twoSidedFluxWm2 = 2 * faceFluxWm2(radiatorTempK, sinkTempK);
   if (twoSidedFluxWm2 <= 0) {
     return failed({ kind: 'sink-too-warm', radiatorK: radiatorTempK, sinkK: sinkTempK });
   }
-  const areaM2 = totalHeatInW / twoSidedFluxWm2;
+  const areaM2 = radiatorAreaM2(totalHeatInW, radiatorTempK, sinkTempK);
   const heatOutW = areaM2 * twoSidedFluxWm2;
   return succeeded({ areaM2, radiatorTempK, heatOutW });
 }
@@ -59,9 +59,9 @@ export function solvePowerSupply(
   readonly reactorMassKg: Kilograms;
   readonly reactorThermalWasteW: Watts;
 } {
-  const sunlitShare = clampRange(1 - eclipseShare, 0.05, 1);
-  const effectiveCellFluxWm2 =
-    starFluxWm2 * clampRange(cellEfficiency, 0.08, 0.6) * sunlitShare * (eclipseShare > 0 ? 0.85 : 1) * 0.88;
+  const shade = clampRange(eclipseShare, 0, 1);
+  const efficiency = clampRange(cellEfficiency, 0.08, 0.6);
+  const effectiveCellFluxWm2 = shade === 1 || starFluxWm2 <= 0 ? 0 : 1 / collectorAreaM2(1, starFluxWm2, shade, efficiency);
   if (effectiveCellFluxWm2 < 22) {
     const reactorThermalW = electricalLoadW * 3.0;
     const reactorWasteW = reactorThermalW - electricalLoadW;
@@ -74,10 +74,10 @@ export function solvePowerSupply(
       reactorThermalWasteW: reactorWasteW,
     };
   }
-  const collectorAreaM2 = electricalLoadW / effectiveCellFluxWm2;
+  const areaM2 = collectorAreaM2(electricalLoadW, starFluxWm2, shade, efficiency);
   return {
     useNuclearReactor: false,
-    collectorAreaM2,
+    collectorAreaM2: areaM2,
     powerOutW: electricalLoadW,
     reactorMassKg: 0,
     reactorThermalWasteW: 0,
@@ -91,8 +91,8 @@ export function solvePressureHullWallM(
   spherical: boolean,
   material: StructuralMaterial,
 ): Metres {
-  const factor = spherical ? 0.5 : 1.0;
-  const stressWallM = (factor * Math.max(0, pressurePa) * Math.max(0.5, radiusM)) / material.workingStressPa;
+  const tensionNPerM = hoopForceNPerM(Math.max(0, pressurePa), Math.max(0.5, radiusM), spherical ? 2 : 1);
+  const stressWallM = tensionNPerM / material.workingStressPa;
   return Math.max(0.0025, stressWallM);
 }
 
@@ -151,7 +151,7 @@ export function solveSpinHabitatLaw(
   }
 
   let material = preferredMaterial;
-  let ownWeightStressPa = material.densityKgM3 * targetGravityMs2 * radiusM;
+  let ownWeightStressPa = ringStressPa(material.densityKgM3, targetGravityMs2, radiusM);
   if (ownWeightStressPa >= 0.88 * material.workingStressPa) {
     const stronger = materialForWorkingStress(
       ownWeightStressPa * 1.35,
@@ -163,11 +163,11 @@ export function solveSpinHabitatLaw(
     if (stronger.id !== material.id && stronger.workingStressPa > material.workingStressPa) {
       mended.push(`upgraded spin-ring material from ${material.id} to ${stronger.id} for hoop stress`);
       material = stronger;
-      ownWeightStressPa = material.densityKgM3 * targetGravityMs2 * radiusM;
+      ownWeightStressPa = ringStressPa(material.densityKgM3, targetGravityMs2, radiusM);
     }
   }
 
-  const limitRadiusM = (0.88 * material.workingStressPa) / (material.densityKgM3 * targetGravityMs2);
+  const limitRadiusM = ringLimitM(0.88 * material.workingStressPa, material.densityKgM3, targetGravityMs2);
   if (ownWeightStressPa >= 0.92 * material.workingStressPa) {
     return failed({
       kind: 'material-tears-under-spin',
@@ -180,14 +180,14 @@ export function solveSpinHabitatLaw(
 
   let lengthM = Math.max(4, requestedLengthM);
   // source: thin cylindrical shell principal moments Iz = M R^2, Ix = M (R^2 / 2 + L^2 / 12) -> Iz / Ix = 1 / (0.5 + (L/R)^2 / 12)
-  let inertiaRatio = 1 / (0.5 + (lengthM * lengthM) / (12 * radiusM * radiusM));
+  let inertiaRatio = shellRatio(radiusM, lengthM, 0);
   let paired = pairedCounterRotating;
   if (!paired && inertiaRatio < 1.05) {
     if (lengthM <= 3.2 * radiusM) {
-      const safeLengthM = Math.sqrt(12 * radiusM * radiusM * (1 / 1.08 - 0.5));
+      const safeLengthM = openLengthM(radiusM, 1.08);
       mended.push(`shortened single spin drum from ${Math.round(lengthM)} m to ${Math.round(safeLengthM)} m so Iz/Ix >= 1.08`);
       lengthM = safeLengthM;
-      inertiaRatio = 1 / (0.5 + (lengthM * lengthM) / (12 * radiusM * radiusM));
+      inertiaRatio = shellRatio(radiusM, lengthM, 0);
     } else {
       paired = true;
       mended.push('paired long cylinder with counter-rotating twin so net angular momentum stays stable');
@@ -199,13 +199,14 @@ export function solveSpinHabitatLaw(
 
   const remainingStressPa = Math.max(1e5, 0.98 * material.workingStressPa - ownWeightStressPa);
   const radialPressurePa = pressurePa + floorLoadKgM2 * targetGravityMs2;
-  const wallThicknessM = Math.max(0.004, (radialPressurePa * radiusM) / remainingStressPa);
-  const hoopStressPa = ownWeightStressPa + (radialPressurePa * radiusM) / wallThicknessM;
+  const tensionNPerM = hoopForceNPerM(radialPressurePa, radiusM, 1);
+  const wallThicknessM = Math.max(0.004, tensionNPerM / remainingStressPa);
+  const hoopStressPa = ownWeightStressPa + tensionNPerM / wallThicknessM;
   const drumCount = paired ? 2 : 1;
   const lateralAreaM2 = 2 * Math.PI * radiusM * lengthM;
   const endCapAreaM2 = 2 * Math.PI * radiusM * radiusM;
   const shellMassKg = drumCount * (lateralAreaM2 + 0.65 * endCapAreaM2) * wallThicknessM * material.densityKgM3;
-  const omegaRadS = Math.sqrt(targetGravityMs2 / radiusM);
+  const omegaRadS = spinRadS(targetGravityMs2, radiusM);
 
   return succeeded({
     state: {

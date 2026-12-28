@@ -1,4 +1,4 @@
-use crate::m::*;
+use crate::math::*;
 #[derive(Clone, Debug)]
 pub struct Limb {
     pub l: Vec<f64>,

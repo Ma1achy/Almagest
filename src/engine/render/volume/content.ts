@@ -1,5 +1,5 @@
 import { GasParams } from '../../../makers/cosmos/galaxy/physics/dust/gas/rows';
-import { GAS_MAP_R, GAS_MAP_PHI } from '../../../makers/cosmos/galaxy/physics/dust/gas/map-parts';
+import { GAS_MAP_R, GAS_MAP_PHI } from '../../../makers/cosmos/galaxy/physics/dust/gas/grid/map-parts';
 import { discContent, type Vector3, type VtContent } from './tree/residency';
 
 export const GAS_OFFSETS = { rMin: GasParams.float('geom', 'rMin'), lnSpan: GasParams.float('geom', 'lnSpan'), lifted: GasParams.float('misc', 'lifted'), warm: GasParams.float('profile') + 2,

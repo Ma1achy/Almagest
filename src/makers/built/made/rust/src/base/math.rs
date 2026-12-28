@@ -110,6 +110,24 @@ pub fn step(a: f64, b: f64, x: f64) -> f64 {
     let t = clamp((x - a) / (b - a), 0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
+// source: Henyey & Greenstein (1941), ApJ 93, 70; Cornette & Shanks (1992), Appl. Opt. 31, 3152
+#[inline]
+fn phase_span(cos_theta: f64, g: f64) -> f64 {
+    let least = 1.0 - g.abs();
+    ((1.0 - g) * (1.0 - g) + 2.0 * g * (1.0 - cos_theta)).max((least * least).max(1e-12))
+}
+#[inline]
+pub fn phase_hg(cos_theta: f64, g: f64) -> f64 {
+    let g2 = g * g;
+    let d = phase_span(cos_theta, g);
+    (1.0 - g2) / (4.0 * core::f64::consts::PI * d * d.sqrt())
+}
+#[inline]
+pub fn phase_cs(cos_theta: f64, g: f64) -> f64 {
+    let g2 = g * g;
+    let d = phase_span(cos_theta, g);
+    3.0 * (1.0 - g2) * (1.0 + cos_theta * cos_theta) / (8.0 * core::f64::consts::PI * (2.0 + g2) * d * d.sqrt())
+}
 #[inline]
 pub fn frame(n: V) -> (V, V) {
     let s = if n.2 >= 0.0 { 1.0 } else { -1.0 };
@@ -218,17 +236,11 @@ impl R {
         v(s * a.cos(), s * a.sin(), z)
     }
 }
+#[path = "../../../../../../core/random/lattice.twin.rs"]
+mod lattice;
 #[inline]
 fn grad(i: i64, j: i64, k: i64, s: u32) -> u32 {
-    let mut h = (i as u32).wrapping_mul(0x8da6b343)
-        ^ (j as u32).wrapping_mul(0xd8163841)
-        ^ (k as u32).wrapping_mul(0xcb1ab31f)
-        ^ s.wrapping_mul(0x9e3779b1);
-    h ^= h >> 15;
-    h = h.wrapping_mul(0x85ebca6b);
-    h ^= h >> 13;
-    h = h.wrapping_mul(0xc2b2ae35);
-    h ^ (h >> 16)
+    lattice::lattice_skin(i as u32, j as u32, k as u32, s)
 }
 
 pub fn noise(p: V, s: u32) -> f64 {

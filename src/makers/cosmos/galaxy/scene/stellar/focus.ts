@@ -1,5 +1,5 @@
 import type { StellarView } from './view';
-import { smoothstep01 } from '../../../../../core/math/smooth';
+import { risingRamp as smoothstep01 } from '../../../../../core/math/smooth';
 
 // source: the untapered radial support of a camera-starfield level, in cell widths.
 export const CORE_CELLS = 1.16;

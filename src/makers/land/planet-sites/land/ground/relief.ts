@@ -1,11 +1,11 @@
 // source: cloud/planet-land-2 planet-surfaces/worlds.ts, height.ts
-import { CELLS, direction, faceOf, nodeAt, texelM } from '../../../../../core/math/cube';
+import { CELLS, direction, faceOf, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
 import { tape } from '../../../../../core/tape/record';
 import { REACH, basins, exposure, gather, lostCraterSlope, secondaries, stamp, type Crater, type CraterLaw, type Ground } from '../craters';
-import { add, clamp, cross, dot, fbm, hash4, len, lost, mix, noise, ridges, sat, scale, shown, smooth, unit } from '../../../terrain-processes/noise';
+import { add, clamp, cross, dot, fbm, hash4, len, lost, mix, noise, ridges, sat, scale, shown, smooth, unit } from '../../../terrain/noise';
 import type { Substance } from '../spectra';
 import { climateOf, lies, weathered, type Weathered } from '../weathered';
-import { globeLevel } from '../../../../life/alien/site-catalogue/globe';
+import { globeLevel } from '../../../../life/alien/sites/globe';
 import { broaden, lieOf, type PlacedLand } from '../../made/placed';
 import { grows, type Lie } from '../../site-place';
 import { FIRST, insideOf, type Inside } from '../inside';

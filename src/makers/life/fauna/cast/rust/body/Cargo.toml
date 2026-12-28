@@ -2,4 +2,9 @@
 name = "body"
 version = "0.1.0"
 edition = "2021"
+[features]
+default = ["posed"]
+posed = []
+
 [dependencies]
+almagest-math = { path = "../../../../../../core" }

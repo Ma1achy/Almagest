@@ -1,3 +1,4 @@
+import { equilibriumRangeM } from '../../../core/physics/orbits/tides';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { rate, seconds, window, type Moment } from '../../../universe/time/clock';
 import { sin } from '../../../core/math/det';
@@ -110,7 +111,7 @@ export function balancedTideM({ system, world }: SkyOf, onGround: Vector3, t: Mo
   }, 0);
 }
 // source: the ground of a world that keeps one face to another has settled into the standing part of that one's pull, so the sea does not stand above it there; the other stays over the ground's first axis (orbit.ts turnOf).
-const raisedM = (world: Body, b: Body, awayM: number, cosine: number): number => b.mass / world.mass * world.radius * (world.radius / awayM) ** 3 * (3 * cosine * cosine - 1) / 2;
+const raisedM = (world: Body, b: Body, awayM: number, cosine: number): number => equilibriumRangeM(b.mass, world.mass, world.radius, awayM) * (cosine * cosine - 1 / 3);
 const LEAST_TIDE_M = 0.01;
 export function tides(of: SkyOf): HappeningLaw {
   const dayS = of.world.locked ? periodOf(of.system, of.world.id) : Math.abs(of.world.day), every = everyStep(dayS);

@@ -146,7 +146,7 @@ it('flies to a catalogue dot, changes axes without a cut, opens its stars and vi
   expect(star.frame!.parent!.id).toBe(target.frame.id);
   expect(star.address!.galaxy).toEqual(address);
   expect(star.system!.spec.seed).toBe(starSeed(galaxySeed(destination.seed, address), star.saved!.in!));
-}, 120000);
+});
 
 it('flies to the pointed galaxy through the bare command while the caller advances the clock', async () => {
   const { session, camera, opened, target, steer, flat } = await skyPage();
@@ -162,7 +162,7 @@ it('flies to the pointed galaxy through the bare command while the caller advanc
   expect(answer.before.address).toBe(opened.address);
   expect(answer.after.address).toBe(target.frame.id);
   expect(session.travel).toBeUndefined();
-}, 60000);
+});
 
 it('picks a nearby galaxy by one of its resolved marks away from the middle', async () => {
   const { session, camera, opened, target, steer, galaxies, draw } = await skyPage();
@@ -186,7 +186,7 @@ it('picks a nearby galaxy by one of its resolved marks away from the middle', as
   expect(steer.flying).toBe(true);
   track(session, steer, target.frame);
   expect(session.address).toBe(target.frame.id);
-}, 120000);
+});
 
 it('goes on flying while a released key fades, and stops at a new press', async () => {
   const { camera, opened, target, steer } = await skyPage();
@@ -199,7 +199,7 @@ it('goes on flying while a released key fades, and stops at a new press', async 
   steer.step(STILL, 1 / 120);
   steer.step({ ...STILL, forward: .1 }, 1 / 120);
   expect(steer.flying).toBe(false);
-}, 60000);
+});
 
 it('chooses the widest other galaxy in the picture when no place is given, and says when there is none', async () => {
   const { session, camera, opened, target, steer, galaxies, draw } = await skyPage();
@@ -217,7 +217,7 @@ it('chooses the widest other galaxy in the picture when no place is given, and s
   expect(await steer.pick(undefined, undefined, 'galaxy')).toBe(true);
   track(session, steer, target.frame);
   expect(session.address).toBe(target.frame.id);
-}, 120000);
+});
 
 it('keeps the same stars and tiles and follows the flight pace through the final step out of a system', async () => {
   const { session, camera, opened, steer, galaxies, web, draw } = await skyPage();
@@ -255,7 +255,7 @@ it('keeps the same stars and tiles and follows the flight pace through the final
   expect(home().galaxy.stars).toBe(stars);
   expect([...web.tilesHeld]).toContain(tile);
   expect(draw().galaxies).toBeGreaterThan(0);
-}, 120000);
+});
 
 it('finds ground well inside the galaxy when asked from outside it, and arrives with the galaxy behind the world', async () => {
   const { session, camera, opened, steer, flat } = await skyPage();
@@ -277,4 +277,4 @@ it('finds ground well inside the galaxy when asked from outside it, and arrives 
 
   const rim = [0, 1, 2].map(a => stars[RADIATIVE_SPLAT_3D_FLOATS * farthest(stars) + a]!), next = travel.nearestGroundedStar(rim)!;
   expect(Math.hypot(...next.at)).toBeGreaterThan(far[Math.floor(.95 * far.length)]!);
-}, 120000);
+});

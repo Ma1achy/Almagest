@@ -4,6 +4,8 @@ import { compiled, renderPipeline, computePipeline } from '../../../gpu/pipeline
 import { retire } from '../../../gpu/memory/retired.gpu';
 import type { Moment } from '../../../../../universe/time/clock';
 import nightWgsl from './pass.wgsl?raw';
+import srgbWgsl from '../../../shaders/srgb.wgsl?raw';
+import { resolveWgslModule } from '../../../gpu/wgsl-modules';
 import type { NightObs } from '../../../../../makers/cosmos/galaxy/obs';
 import { NIGHT_BYTES, nightRow } from './palette';
 
@@ -17,7 +19,7 @@ export class NightPass {
   private shrink?: GPUComputePipeline; private coarse?: GPUTexture; private asked = ''; private failed = false;
   pending = false;
   constructor(private readonly device: GPUDevice, private readonly onReady: () => void) {
-    this.module = device.createShaderModule({ code: nightWgsl, label: 'night vision' });
+    this.module = device.createShaderModule({ code: resolveWgslModule('engine/render/camera/senses/night/pass.wgsl', { 'engine/render/camera/senses/night/pass.wgsl': nightWgsl, 'engine/render/shaders/srgb.wgsl': srgbWgsl }), label: 'night vision' });
     this.row = device.createBuffer({ label: 'night vision', size: NIGHT_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.smooth = device.createSampler({ label: 'night vision', magFilter: 'linear', minFilter: 'linear' });
   }

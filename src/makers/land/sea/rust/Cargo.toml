@@ -4,7 +4,12 @@ version = "0.2.0"
 edition = "2021"
 [lib]
 crate-type = ["cdylib", "rlib"]
+[features]
+default = ["bindings"]
+bindings = ["surface"]
+surface = []
 [dependencies]
+almagest-math = { path = "../../../../core" }
 planet-water = { path = "water" }
 [profile.release]
 opt-level = 3

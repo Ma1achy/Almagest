@@ -1,6 +1,6 @@
 import { byName } from '../../../../core/random/chain';
 import { BUSHES, SPECIES } from '../../flora/growth/species';
-import { leafFor } from '../../../land/terrain-processes/patterns/biomes';
+import { leafFor } from '../../../land/terrain/patterns/biomes';
 import { GUTS, quantity, tolerance, type SpeciesNeeds, type SpeciesRecord } from '../record';
 import {
   AT_HOME,

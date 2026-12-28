@@ -1,5 +1,5 @@
 import { type Land, world, groundHeight, listOf, sheet, type Matter, matter } from '../../makers/land/planet-sites/land/ground/relief';
-import { finestLevel, texelM, CELLS, direction, nodeAt } from '../../core/math/cube';
+import { finestLevel, texelM, CELLS, direction, nodeAt } from '../../core/math/geometry/cube';
 import { type Vector3, len } from '../../core/math/vec';
 import { steep } from '../../kinds/land/planet/land/page';
 import { growing, type LivingSheet } from '../../makers/land/planet-sites/living/ground/relief';

@@ -1,5 +1,5 @@
-// source: makers/built/made/living-places/stand.ts
-import { hash4 } from '../../../../land/terrain-processes/noise';
+// source: makers/built/towns/places/stand.ts
+import { hash4 } from '../../../../land/terrain/noise';
 import { TAU, mix, sat, smooth } from '../../kit';
 import { TREES } from '../../trees/all';
 import type { Species } from '../../growth/grow';

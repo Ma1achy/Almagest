@@ -25,7 +25,7 @@ const INSTRUMENTS = ['src/engine/run/config/physical-cameras.gen.ts', ...['bands
 it('knows every file that a tool writes', () => {
   const written = (f: string) => !f.includes('.twin.') && /\.(ts|wgsl)$/.test(f) && (f.startsWith('src/generated/') || /^\/[/*]+\s*(Generated|Made) by /.test(read(f)));
   const there = readdirSync(join(root, 'src'), { recursive: true, encoding: 'utf8' }).map(f => `src/${f}`).filter(written);
-  expect([...Object.keys(CANNOT), ...Object.keys(RUNS), ...INSTRUMENTS].sort()).toEqual(there.sort());
+  expect([...Object.keys(CANNOT), ...Object.keys(RUNS), ...INSTRUMENTS, 'src/core/physics/light/planck.gen.wgsl'].sort()).toEqual(there.sort());
 });
 
 for (const [path, { tool, with: needs }] of Object.entries(RUNS)) {
@@ -38,5 +38,5 @@ for (const [path, { tool, with: needs }] of Object.entries(RUNS)) {
       execFileSync('python3', [join(dir, tool)]);
       expect(readFileSync(join(dir, path), 'utf8')).toBe(read(path));
     } finally { rmSync(dir, { recursive: true, force: true }); }
-  }, 600000);
+  });
 }

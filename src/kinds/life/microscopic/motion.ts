@@ -1,10 +1,11 @@
+import { boltzmannJK } from '../../../core/physics/constants';
 // source: cloud/inner-zoom motion.ts; m, s
 import { steps, window, type Moment } from '../../../universe/time/clock';
 import { u01 } from './noise';
 
 const { sin, cos, sqrt, floor, min, PI } = Math;
 export const bell = (...w: number[]): number => { let s = -6; for (let i = 0; i < 12; i++) s += u01(...w, 7000 + i); return s; };
-export const KB = 1.380649e-23;
+export const KB = boltzmannJK;
 // source: Stokes-Einstein; m, m2/s
 export const diffusion = (r: number, T = 293, eta = 1e-3): number => KB * T / (6 * PI * eta * r);
 export const coast = (r: number, v: number, rho = 1050, eta = 1e-3): number => v * 2 * rho * r * r / (9 * eta);

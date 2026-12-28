@@ -42,6 +42,7 @@ fn white_y(@builtin(global_invocation_id) g: vec3u) {
   dst[idx(p)] = vec4f(rgb,1);
 }
 
+// #import ../../shaders/srgb.wgsl
 @vertex
 fn fullscreen(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
   return vec4f(vec2f(f32((i<<1u)&2u),f32(i&2u))*2.0-1.0,0,1);
@@ -58,8 +59,7 @@ fn printRatio(x: vec3f, black: vec3f, scale: f32) -> vec3f {
 }
 
 fn encodeRGB(rgb: vec3f) -> vec3f {
-  let threshold = vec3f(0.0031308);
-  return select(12.92*rgb,1.055*pow(max(rgb,threshold),vec3f(1.0/2.4))-0.055,rgb>threshold);
+  return linear_to_srgb(rgb);
 }
 
 fn readDyes(dyes:vec3f) -> vec3f {

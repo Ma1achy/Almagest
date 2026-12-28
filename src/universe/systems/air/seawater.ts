@@ -1,3 +1,4 @@
+import { gasConstantJMolK } from '../../../core/physics/constants';
 import * as det from '../../../core/math/det';
 import { atomicMassU as mass, totalMass, type Inventory } from '../../elements';
 import type { Gases } from './sea';
@@ -27,7 +28,7 @@ export function seawater(water: Inventory, rock: Inventory, deep: Inventory, gas
   const sea = { ...water }, crust = { ...rock }, mantle = { ...deep };
   // source: White & Blum weathering activation energy (land/history/laws), chloride residence ~100 Myr
   // (from memory, leaching timescale prior), halite saturation about 0.36 kg/kg water at 25 C.
-  const rate = det.exp(-60000 / 8.314462618 * (1 / temperatureK - 1 / 283));
+  const rate = det.exp(-60000 / gasConstantJMolK * (1 / temperatureK - 1 / 283));
   const exposed = -det.expm1(-ageGyr * rate / .1);
   const salt = Math.min(exposed * crust.Na / mass.Na, exposed * crust.Cl / mass.Cl, .36 * waterKg / (mass.Na + mass.Cl));
   for (const e of ['Na', 'Cl'] as const) {

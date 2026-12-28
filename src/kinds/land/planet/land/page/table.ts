@@ -1,5 +1,6 @@
+import { latticePage } from '../../../../../core/random/lattice.twin';
 import { broken } from '../../../../../core/result';
-import { DEEPEST } from '../../../../../core/math/cube';
+import { DEEPEST } from '../../../../../core/math/geometry/cube';
 
 export interface PageName { ball: number; face: number; level: number; i: number; j: number }
 export const BALLS = 256;
@@ -8,11 +9,7 @@ export const PROBES = 16, FADE = 0.4;
 const NONE = -1;
 
 export const nameWord = (n: PageName) => n.ball | n.face << 8 | n.level << 11;
-export function hashName(word: number, i: number, j: number): number {
-  let h = Math.imul(word, 0x9e3779b1) ^ Math.imul(i, 0x85ebca6b) ^ Math.imul(j, 0xc2b2ae35);
-  h = Math.imul(h ^ h >>> 15, 0x2c1b3c6d); h = Math.imul(h ^ h >>> 12, 0x297a2d39);
-  return (h ^ h >>> 15) >>> 0;
-}
+export function hashName(word: number, i: number, j: number): number { return latticePage(word, i, j, 0); }
 
 export class PageTable {
   readonly entries: Uint32Array<ArrayBuffer>;

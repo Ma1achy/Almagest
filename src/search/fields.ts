@@ -1,4 +1,4 @@
-import { finestLevel } from '../core/math/cube';
+import { finestLevel } from '../core/math/geometry/cube';
 import { type Field, type FieldValue } from './field';
 import { type FieldPoint, type FieldSite, type FieldHost, fieldSite } from './field/site';
 import { broken, failed, succeeded, type Result } from '../core/result';

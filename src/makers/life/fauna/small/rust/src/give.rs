@@ -3,7 +3,7 @@ use crate::{
     cast,
     geo::*,
     look::*,
-    m::*,
+    math::*,
     trace::Scene,
     Args,
 };

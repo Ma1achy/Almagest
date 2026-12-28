@@ -1,4 +1,4 @@
-import type { LaidCopy, LaidMaterial, LaidMesh, LaidScene } from '../../../built/craft/laid/scene';
+import type { LaidCopy, LaidMaterial, LaidMesh, LaidScene } from '../../../shared/laid/scene';
 import type { Scene } from '../living-ground/kit.ts';
 import { WARM } from '../town-plans/bands.ts';
 

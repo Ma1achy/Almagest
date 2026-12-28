@@ -33,7 +33,7 @@ async function ends({ parent, pid }) {
 
 it('ends with its children when the caller is killed during a long call', async () => {
   await ends(await caller(['tools/cli/almagest.mjs', 'mcp'], opening));
-}, 60_000);
+});
 
 it('ends when its input ends or its output breaks', async () => {
   for (const how of ['stdin', 'stdout']) {
@@ -49,9 +49,9 @@ it('ends when its input ends or its output breaks', async () => {
     child.kill('SIGKILL');
     expect(left, how).toEqual([]);
   }
-}, 60_000);
+});
 
 it('ends a long run that never yields once its caller is gone', async () => {
   const run = `import('./tools/cli/owner.mjs').then(o => { o.endWithCaller(() => {}); setTimeout(() => { for (;;); }, 500); })`;
   await ends(await caller(['-e', run], ''));
-}, 60_000);
+});

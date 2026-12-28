@@ -1,10 +1,6 @@
 //! source: cloud/ocean-2, cloud/buildings sea-list
 #![allow(dead_code)]
-pub mod core;
-pub mod spectrum;
-pub mod water;
-use self::water::SEA;
-use spectrum::*;
+use ::sea::{spectrum::*, planet_water::SEA};
 fn chance(s: &mut u64) -> f32 {
     *s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
     let x = ((*s >> 18) ^ *s) >> 27;

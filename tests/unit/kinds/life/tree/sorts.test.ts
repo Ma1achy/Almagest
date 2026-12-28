@@ -20,8 +20,8 @@ it('a river has its own trees, alder and willow nearest the water', () => {
   const m = sorts({ sorts: 'river' }); console.log([...m].map(([k, v]) => `${k} ${v.length} at ${mean(v).toFixed(0)} m`).join(', '));
   for (const id of m.keys()) expect(['willow', 'alder', 'ash', 'elder', 'hawthorn']).toContain(id);
   expect(m.get('willow')!.length).toBeGreaterThan(5); expect(mean(m.get('alder')!)).toBeLessThan(mean(m.get('ash')!));
-}, 120000);
+});
 it('with all sorts a mild place has many, and none of the desert', () => {
   const m = sorts({ sorts: 'all' }); console.log([...m].sort((a, b) => b[1].length - a[1].length).map(([k, v]) => `${k} ${v.length}`).join(', '));
   expect(m.size).toBeGreaterThan(6); for (const id of ['creosote', 'ocotillo', 'baobab', 'kapok']) expect(m.has(id)).toBe(false);
-}, 120000);
+});

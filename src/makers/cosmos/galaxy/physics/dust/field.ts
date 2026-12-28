@@ -1,4 +1,4 @@
-import { bitReversal } from '../fourier';
+export { fft3 } from '../../../../../core/math/fft';
 import { randF32 } from '../../../../../core/random/rng';
 import { STREAM_PHOTO_DUST } from '../../../../../universe/stream/names';
 import type { DustFieldParams, ShearFn } from './frame';
@@ -19,32 +19,6 @@ export const DUST_OCTAVES = [1, 1.5, 2, 2.25, 2.5, 2.75, 3, 3.2, 3.4, 3.6, 3.8, 
   sigma: sigma0 * gain ** k,
 }));
 
-
-export function fft3(re: Float64Array, im: Float64Array, n: number, inverse: boolean) {
-  const swaps = bitReversal(n);
-  const sign = inverse ? 1 : -1;
-  for (const stride of [1, n, n * n]) {
-    for (let line = 0; line < n * n; line++) {
-      const start = line % stride + Math.floor(line / stride) * n * stride;
-      for (let k = 0; k < swaps.length; k += 2) {
-        const x = start + swaps[k]! * stride, y = start + swaps[k + 1]! * stride;
-        const r = re[x]!, m = im[x]!;
-        re[x] = re[y]!; im[x] = im[y]!; re[y] = r; im[y] = m;
-      }
-      for (let half = 1; half < n; half *= 2) {
-        for (let j = 0; j < half; j++) {
-          const a = sign * Math.PI * j / half, c = Math.cos(a), s = Math.sin(a);
-          for (let k = j; k < n; k += 2 * half) {
-            const x = start + k * stride, y = x + half * stride;
-            const r = re[y]! * c - im[y]! * s, m = im[y]! * c + re[y]! * s;
-            re[y] = re[x]! - r; im[y] = im[x]! - m;
-            re[x]! += r; im[x]! += m;
-          }
-        }
-      }
-    }
-  }
-}
 
 function standardise(f: Float64Array) {
   let m = 0, v = 0;

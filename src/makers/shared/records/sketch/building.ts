@@ -1,6 +1,6 @@
-import type { Colour } from '../../../built/made/architecture/way';
-import { frameOf, heightOf, type Wing } from '../../../built/made/architecture/buildings/house/index';
-import type { Kind } from '../../../built/made/architecture/buildings/kinds';
+import type { Colour } from '../../../built/towns/architecture/way';
+import { frameOf, heightOf, type Wing } from '../../../built/towns/architecture/buildings/house/index';
+import type { Kind } from '../../../built/towns/architecture/buildings/kinds';
 import { linear, onto } from './svg';
 
 const GREY = [0.3, 0.3, 0.3];

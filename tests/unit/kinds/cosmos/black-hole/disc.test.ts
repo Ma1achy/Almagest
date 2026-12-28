@@ -1,7 +1,7 @@
 import { valueOf } from '../../../names/value';
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { Bands } from '../../../../../src/core/physics/light/bands';
+import type { Bands } from '../../../../../src/core/physics/light/emission/bands';
 import { radiance } from '../../../../../src/core/physics/light/planck';
 import { fedHole } from '../../../../../src/engine/simulate/worlds/scene';
 import { hottest, makeTables, useCore } from '../../../../../src/kinds/cosmos/black-hole/index';
@@ -14,13 +14,14 @@ import { planckRows } from '../../../../../src/engine/render/light/lens/sky/plan
 import { compute } from '../../../engine/render/shaders/compute';
 import disc from '../../../../../src/kinds/cosmos/black-hole/disc.wgsl?raw';
 import { HEAD, ROW, rowsWgsl } from '../../../../../src/kinds/cosmos/black-hole/rows';
+import { marchDisc } from './march';
 import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 import { unit } from '../../../../body/poses';
 
 const SECOND = 1n << 32n, scene = fedHole(), hole = scene.spheres[0]!.hole!, bands: Bands = { channels: [[[.62, 1]], [[.55, 1]], [[.45, 1]]], z: 0 };
 const dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
 let made: DiscTables, core: ArrayBuffer;
-beforeAll(async () => { const b = readFileSync(new URL('../../../../../src/kinds/cosmos/black-hole/hole-disc.wasm', import.meta.url)); core = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; useCore(core); made = valueOf(await makeTables(hole.disc)); }, 60_000);
+beforeAll(async () => { const b = readFileSync(new URL('../../../../../src/kinds/cosmos/black-hole/hole-disc.wasm', import.meta.url)); core = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; useCore(core); made = valueOf(await makeTables(hole.disc)); });
 
 it('leaves gas and whole-disc readings out of the shipped bindings', () => {
   const names = WebAssembly.Module.exports(new WebAssembly.Module(core)).map(entry => entry.name);
@@ -54,12 +55,13 @@ describe('a black hole with a disc', () => {
   });
   it('takes its colour from the Planck law at its own heat, shifted by its motion and the hole, and from nothing else', () => {
     const rows = planckRows(bands), i = 700, T = 300 * 1e6 ** (i / 2047); [.62, .55, .45].forEach((um, c) => expect(Math.exp(rows[4 * i + c]!) / radiance(T, um)).toBeCloseTo(1, 4));
-    made.bands(bands); const l = 60, a = 5 * Math.PI / 180, eye = [0, l * Math.cos(a), l * Math.sin(a)], ray = (x: number, y: number) => { const f = [0, -Math.cos(a), -Math.sin(a)], u = [0, -Math.sin(a), Math.cos(a)], d = unit([0, 1, 2].map(k => f[k]! + (k ? 0 : -x) + y * u[k]!) as Vector3); return [...eye, ...d, 1e5]; };
-    const side = (s: number) => { const o = made.look(Array.from({ length: 64 }, (_, k) => ray(s * (.14 + .1 * (k % 8) / 8), .004 * (Math.floor(k / 8) - 4))).flat()), t = [0, 0, 0]; for (let k = 0; k < 64; k++) for (let c = 0; c < 3; c++) t[c]! += o[4 * k + c]!; return t; };
+    const l = 60, a = 5 * Math.PI / 180, eye: [number, number, number] = [0, l * Math.cos(a), l * Math.sin(a)];
+    const dir = (x: number, y: number): Vector3 => { const f = [0, -Math.cos(a), -Math.sin(a)], u = [0, -Math.sin(a), Math.cos(a)]; return unit([0, 1, 2].map(k => f[k]! + (k ? 0 : -x) + y * u[k]!) as Vector3); };
+    const side = (s: number) => { const o = marchDisc(made, hole.disc.outerRg, eye, Array.from({ length: 64 }, (_, k) => dir(s * (.14 + .1 * (k % 8) / 8), .004 * (Math.floor(k / 8) - 4))), rows), t = [0, 0, 0]; for (let k = 0; k < 64; k++) for (let c = 0; c < 3; c++) t[c]! += o[4 * k + c]!; return t; };
     const left = side(-1), right = side(1), near = left[1]! > right[1]! ? left : right, away = near === left ? right : left;
     expect(near[1]! / away[1]!).toBeGreaterThan(3); expect(near[2]! / near[0]!).toBeGreaterThan(1.2 * away[2]! / away[0]!);
   });
-  it('is dark in the middle and lets nothing through it', () => { made.bands(bands); const o = made.look([0, 40, 63, 0, -40 / Math.hypot(40, 63), -63 / Math.hypot(40, 63), 1e5]); expect(o[3]).toBe(0); expect(o[0]).toBe(0); });
+  it('is dark in the middle and lets nothing through it', () => { const rows = planckRows(bands), o = marchDisc(made, hole.disc.outerRg, [0, 40, 63], [[0, -40 / Math.hypot(40, 63), -63 / Math.hypot(40, 63)]], rows); expect(o[3]).toBe(0); expect(o[0]).toBe(0); });
   it('shows the same moment however it was reached, also at the age of the universe', () => {
     const year = 31_557_600n * SECOND;
     for (const t of [0n, 13_787_000_000n * year]) { const first = made.clocks(t); made.clocks(t - 977n * SECOND); expect(made.clocks(t)).toEqual(first); }

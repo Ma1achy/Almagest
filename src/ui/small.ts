@@ -2,10 +2,10 @@ import { cameraFocalPx, cameraPlace, cameraRotationMatrix, type CameraState } fr
 import { type FlightFrames } from '../core/physics/frames/flight';
 import { convert, convertVector, type Frame } from '../core/physics/frames/coordinates';
 import type { BodyScene } from '../engine/simulate/worlds/scene';
-import { EYES } from '../makers/built/made/small/eyes';
-import { ladderOf, aimAt, words, type Ladder } from '../makers/built/made/small/ladder';
+import { EYES } from '../makers/shared/small/eyes';
+import { ladderOf, aimAt, words, type Ladder } from '../makers/shared/small/ladder';
 import { frameOf } from '../kinds/life/microscopic/view/scene-frame';
-import { onSheet, type SmallThing } from '../makers/built/made/small/thing';
+import { onSheet, type SmallThing } from '../makers/shared/small/thing';
 import { wayOff, type SheetPose } from '../kinds/life/microscopic/way';
 import { turned, unit, type Rows, type Vector3 } from './flight/travel';
 

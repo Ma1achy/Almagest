@@ -1,4 +1,4 @@
-use crate::{lay::*, m::V, place::Stone, scenes::place};
+use crate::{lay::*, vector::V, place::Stone, scenes::place};
 pub const PLACES: [&str; 2] = ["mars", "moon"];
 pub const OTHERS: [&str; 22] = ["titan", "europa", "io", "river-bed", "shingle", "pavement", "clay", "salt", "karst", "honeycomb", "columns", "tor", "glacier", "snow", "obsidian", "slate", "cinder", "scree-middle", "kinds-a", "kinds-b", "minerals", "lava cinder"];
 fn named(i: usize) -> &'static str { if i < 4 { PLACES[i % 2] } else { OTHERS[i - 4] } }

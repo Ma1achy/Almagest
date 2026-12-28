@@ -80,7 +80,7 @@ it('answers no turn with ok when the eye did not turn', async () => {
   await expect(turn(session, turns, waits, 0, 0)).rejects.toThrow('Nothing to turn by');
   const answer = await turn(session, turns, waits, 10, 0);
   expect(answer.after.azimuthDeg - answer.before.azimuthDeg).toBe(10);
-}, 20_000);
+});
 
 it('films the bare engine with its own verbs and pictures', async () => {
   const { writeFileSync, unlinkSync } = await import('node:fs');

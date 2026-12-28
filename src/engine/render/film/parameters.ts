@@ -1,3 +1,4 @@
+import { gasConstantJMolK } from '../../../core/physics/constants';
 import { broken } from '../../../core/result';
 import type {HalationOptions,Spectrum} from './halation';
 import {cineSeconds} from '../../../../data/devices/imax';
@@ -72,7 +73,7 @@ export interface Development {
   tau: number[]; t: number; kd: number; a: number; delay: number;
   norm: number[]; yieldT: number[]; veil: number[]; veilK: number; halfS: number[]; fast: number; fastS: number;
 }
-const arrhenius = (ea: number, temperatureC: number) => Math.exp(ea/8.314*(1/294.15-1/(temperatureC+273.15)));
+const arrhenius = (ea: number, temperatureC: number) => Math.exp(ea/gasConstantJMolK*(1/294.15-1/(temperatureC+273.15)));
 export function development(temperatureC: number, minutes: number | undefined, id: FilmId = 'instant'): Development {
   const k = filmDevice(id).stock.instant;
   if (!k) broken('Not an instant medium');
@@ -134,7 +135,7 @@ export function aged(stock: Medium, hd: number[][], frame: Pick<FilmFrame,'ageYe
   const years = frame.ageYears ?? 0;
   const rates = (ageing as Record<string,unknown>)[stock.impl] as {kJPerMol:number;fog:number[];speedStops:number[];gamma:number[]} | undefined;
   if (!(years > 0) || stock.instant || !rates) return (x: number) => [0,1,2].map(c => curve(c)(x));
-  const thermal = years*Math.exp((stock.ageing?.kJPerMol ?? rates.kJPerMol)*1000/8.314*(1/(ageing.referenceC+273.15)-1/((frame.storageC ?? ageing.defaultStorageC)+273.15)));
+  const thermal = years*Math.exp((stock.ageing?.kJPerMol ?? rates.kJPerMol)*1000/gasConstantJMolK*(1/(ageing.referenceC+273.15)-1/((frame.storageC ?? ageing.defaultStorageC)+273.15)));
   const speed = .8/stock.params.iso, r = ageing.radiation;
   const radiation = r.flash*(stock.params.iso/400)**r.isoPower*((frame.doseMRPerYear ?? r.doseMRPerYear)/r.doseMRPerYear)*years*speed;
   const layers = [0,1,2].map(c => {

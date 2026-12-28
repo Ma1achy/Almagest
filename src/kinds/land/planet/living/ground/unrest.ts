@@ -2,7 +2,7 @@ import type { QuakeMap, Volcano } from '../../../../../makers/shared/happenings/
 import type { Crust } from '../../../../../makers/land/planet-sites/living/crust';
 import { VENT_ROW } from '../../../../../makers/land/planet-sites/living/crust';
 
-// source: PRIOR: a vent of the last million years can erupt again; the ages are the maker's, in millions of years (makers/land/terrain-processes/geology/rust/src/plates.rs, Vent).
+// source: PRIOR: a vent of the last million years can erupt again; the ages are the maker's, in millions of years (makers/land/terrain/geology/rust/src/landforms/plates.rs, Vent).
 const STILL_HOT_MYR = 1;
 export const quakeMapOf = (crust: Pick<Crust, 'n' | 'quakes'>): QuakeMap => ({ nodesAcross: crust.n, yearlyPer10000Km2: crust.quakes });
 export function volcanoesOf({ vents }: Pick<Crust, 'vents'>): Volcano[] {

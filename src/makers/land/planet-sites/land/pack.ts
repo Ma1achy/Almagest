@@ -1,5 +1,5 @@
-import { CELLS, STORE, direction, nodeAt } from '../../../../core/math/cube';
-import { add, len, scale } from '../../terrain-processes/noise';
+import { CELLS, STORE, direction, nodeAt } from '../../../../core/math/geometry/cube';
+import { add, len, scale } from '../../terrain/noise';
 
 export const HALF = CELLS / 2 + 2, DIRECTIONS = 8;
 export interface Page {

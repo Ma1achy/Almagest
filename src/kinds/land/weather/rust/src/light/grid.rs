@@ -321,13 +321,13 @@ impl Scene {
     }
 }
 
-#[path = "coarse.rs"]
+#[path = "grid/coarse.rs"]
 mod coarse;
-#[path = "outside.rs"]
+#[path = "grid/outside.rs"]
 mod outside;
-#[path = "sample.rs"]
+#[path = "grid/sample.rs"]
 mod sample;
-#[path = "shade.rs"]
+#[path = "grid/shade.rs"]
 mod shade;
-#[path = "sweep.rs"]
+#[path = "grid/sweep.rs"]
 mod sweep;

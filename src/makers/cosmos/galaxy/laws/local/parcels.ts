@@ -1,3 +1,4 @@
+import { putBounded } from '../../../../../core/memory/cache';
 import type { GalaxyLaws } from '../face';
 import { seconds, YEAR_S, type Moment } from '../../../../../universe/time/clock';
 import { newMapSample } from '../../scene/deformation';
@@ -186,12 +187,8 @@ export function meetingGridAt(laws: GalaxyLaws, moment: Moment): MeetingParcelGr
   const key = String(elapsedRounded);
   let grid = laws.meetingGrids.get(key);
   if (!grid) {
-    if (laws.meetingGrids.size >= 6) {
-      const oldest = laws.meetingGrids.keys().next().value;
-      if (oldest !== undefined) laws.meetingGrids.delete(oldest);
-    }
     grid = buildMeetingParcelGrid(laws.meeting, moment);
-    laws.meetingGrids.set(key, grid);
+    putBounded(laws.meetingGrids, key, grid, 6);
   }
   return grid;
 }

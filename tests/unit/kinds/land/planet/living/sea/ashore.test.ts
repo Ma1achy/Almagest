@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { LOW_SUN, ashore, roughly } from '../../../../../../../src/kinds/land/planet/living/sea/shore';
 import { groundHeight, world } from '../../../../../../../src/makers/land/planet-sites/land/ground/relief';
-import { finestLevel } from '../../../../../../../src/core/math/cube';
+import { finestLevel } from '../../../../../../../src/core/math/geometry/cube';
 import type { Vector3 } from '../../../../../../../src/core/physics/light/sunlight';
 import { WORLDS, landOf, wet, type Planet } from '../../../../../../../src/makers/land/planet-sites/living/record';
 import { livingPlanet } from '../../../../../../../src/makers/land/planet-sites/living/of-body';
@@ -19,8 +19,8 @@ it('on every world with land one stands over the sea, in low sun, from wherever 
     console.log(`ASHORE ${name} water ${planet.water.toFixed(2)}: ${told.join('; ')}`);
   }
   expect(easy / all).toBeGreaterThan(.8);
-}, 240000);
+});
 it('a world that is all sea has none, and a guess before the map is there is mostly right', () => {
   expect(ashore({ near: [1, 0, 0], sun: [0, 1, 0], radiusM: 6e6, planet: { ...WORLDS.wet, water: 1 } })).toBeNull();
   const p = WORLDS.wet, height = groundHeight(world(landOf(p)!, 6.2e6), 4), rough = roughly(p); let same = 0; for (let i = 0; i < 300; i++) { const z = 1 - 2 * (i + .5) / 300, r = Math.sqrt(1 - z * z), d: Vector3 = [r * Math.cos(2.4 * i), r * Math.sin(2.4 * i), z]; if (rough(d) > 0 === height(d) > 0) same++; } expect(same).toBeGreaterThan(270);
-}, 120000);
+});

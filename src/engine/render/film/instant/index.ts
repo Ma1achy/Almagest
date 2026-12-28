@@ -1,3 +1,4 @@
+import { relativeFrequencyWeight } from '../../../../core/physics/light/planck';
 import { broken } from '../../../../core/result';
 import { filmDevice, layerBasis, type FilmId } from '../../../../makers/cosmos/galaxy/spectrum/film-device';
 import { clockExponent, developC, development, effectiveAge, type Defect, type FilmFrame } from '../parameters';
@@ -10,9 +11,8 @@ export type LeakFamily = typeof leakFamilies[number];
 export function leakColour(id: FilmId, kelvin: number) {
   const {stock} = filmDevice(id);
   const grid = Array.from({length:451},(_,i)=>(300+i)/1000);
-  const a = 14387769/kelvin;
   const h = [0,1,2].map(c => layerBasis(stock,c,grid,0).weights
-    .reduce((s,w,i)=>s+w*(.555/grid[i]!)**3*Math.expm1(a/555)/Math.expm1(a/(1000*grid[i]!)),0));
+    .reduce((s,w,i)=>s+w*relativeFrequencyWeight(grid[i]!, kelvin),0));
   return h.map(v=>v/h[1]!);
 }
 

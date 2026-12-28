@@ -1,5 +1,5 @@
 import { broken } from '../../../../core/result';
-import { C, H, KB, ME, QE, RYDBERG, assertInDomain, planck } from '../spectrum-domain';
+import { C, H, KB, ME, QE, RYDBERG, assertInDomain, planck } from '../spectrum/domain';
 
 /**
  * Thermally averaged non-relativistic Gaunt factor <g_ff>(gamma^2, u), van

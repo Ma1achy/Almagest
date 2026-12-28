@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { CELLS, STORE, direction, faceOf, nodeAt, onFace } from '../../../../../../src/core/math/cube';
+import { CELLS, STORE, direction, faceOf, nodeAt, onFace } from '../../../../../../src/core/math/geometry/cube';
 import { DIRECTIONS, HALF, makePage, shareOf, type Page } from '../../../../../../src/kinds/land/planet/land/page/index';
 import { DRY, world } from '../../../../../../src/makers/land/planet-sites/land/ground/relief';
 
@@ -39,7 +39,7 @@ it.each([[1, 0, 0], [3, 2, 5], [9, 300, 211], [15, 20000, 14021]])('meets its ne
   let far = 0;
   for (let n = 1; n < HALF - 1; n++) for (let q = 0; q < DIRECTIONS; q++) far = Math.max(far, Math.abs(p.horizon[(n * HALF + 33) * DIRECTIONS + q]! - right.horizon[(n * HALF + 1) * DIRECTIONS + q]!));
   expect(far).toBeLessThanOrEqual(1);
-}, 60000);
+});
 
 it('meets the next face on all twelve edges and at the corners', () => {
   const level = 1, pages = new Map<string, Page>(), key = (d: number[]) => d.map(x => Math.round(x * 1e9)).join();
@@ -59,7 +59,7 @@ it('meets the next face on all twelve edges and at the corners', () => {
     for (const [p, k] of all.slice(1)) { const g = gap(all[0]![0], p, [[all[0]![1], k]]); h = Math.max(h, g.h); share = Math.max(share, g.share); }
   }
   expect(corners).toBe(8); expect(h).toBeLessThan(1e-3); expect(share).toBeLessThan(0.03);
-}, 60000);
+});
 
 it('agrees on an edge between pages that name different substances', () => {
   let mixed = 0, share = 0;
@@ -69,17 +69,17 @@ it('agrees on an edge between pages that name different substances', () => {
     mixed++; share = Math.max(share, gap(a, b, nodes.map(n => [at(64, n), at(0, n)])).share);
   }
   expect(mixed).toBeGreaterThan(2); expect(share).toBeLessThan(0.01);
-}, 120000);
+});
 
 it('is the same alone and after fifty others', () => {
   const alone = makePage(world({ seed: 4, gravity: 3.71, oldestGyr: 3.85 }, 3.3895e6), 1, 7, 90, 31);
   for (let k = 0; k < 50; k++) makePage(w, k % 6, 3 + k % 9, k % 8, (3 * k) % 8);
   expect(makePage(w, 1, 7, 90, 31)).toEqual(alone);
-}, 60000);
+});
 
 it('holds the parent\'s ground, less what the parent cannot show', () => {
   const p = makePage(w, 4, 5, 13, 9), up = makePage(w, 4, 4, 6, 4);
   let sum = 0, relief = 0;
   for (let y = 0; y <= 64; y += 2) for (let x = 0; x <= 64; x += 2) { const a = height(p, at(x, y)); sum += (a - height(up, at(32 + x / 2, 32 + y / 2))) ** 2; relief += (a - p.midM) ** 2; }
   expect(Math.sqrt(sum / relief)).toBeLessThan(0.5);
-}, 60000);
+});

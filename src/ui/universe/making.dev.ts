@@ -1,5 +1,5 @@
 import { record, tape, type StatePicture, type Step } from '../../core/tape/record';
-import { CELLS, direction, nodeAt, texelM } from '../../core/math/cube';
+import { CELLS, direction, nodeAt, texelM } from '../../core/math/geometry/cube';
 import { formSystem } from '../../universe/systems/make';
 import type { Body, Spec, StarSystem } from '../../universe/systems/record';
 import { surfaceOf } from '../../session/star-systems/scene';

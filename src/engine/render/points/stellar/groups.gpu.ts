@@ -1,3 +1,4 @@
+import { spawn } from '../../../../core/workers/spawn';
 import { inReach, nearThreshold, NEAR_REACH_KPC as REACH, shownToKpc } from '../../../../makers/cosmos/galaxy/scene/stellar/near-light';
 import { nearMotion, nearWeight } from '../../../../makers/cosmos/galaxy/subsystems/near/view';
 import { NEAR_ROWS } from '../../../../makers/cosmos/galaxy/subsystems/stars/stellar-pattern';
@@ -122,18 +123,19 @@ export class NearGroups {
     if (this.worker) return true;
     if (typeof Worker === 'undefined' || this.here) return false;
     try {
-      const worker = this.worker = new Worker(new URL('../../../../makers/cosmos/galaxy/subsystems/near/groups.worker.ts', import.meta.url), { type: 'module' });
+      const worker = this.worker = spawn(
+        'nearby stars',
+        () => new Worker(new URL('../../../../makers/cosmos/galaxy/subsystems/near/groups.worker.ts', import.meta.url), { type: 'module' }),
+        () => {
+          if (this.worker !== worker) return;
+          this.stop(); this.here = new NearStars(this.input!);
+          this.again?.();
+        },
+      );
       worker.onmessage = ({ data }: MessageEvent<NearList>) => {
         if (this.worker !== worker || !this.asked) return;
         this.receive(this.asked, data);
         this.asked = undefined;
-        this.again?.();
-      };
-      worker.onerror = worker.onmessageerror = (e: Event) => {
-        if (this.worker !== worker) return;
-        e.preventDefault();
-        console.error('Cannot list nearby stars in the worker.', e);
-        this.stop(); this.here = new NearStars(this.input!);
         this.again?.();
       };
       worker.postMessage(this.input);

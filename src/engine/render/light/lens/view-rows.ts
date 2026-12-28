@@ -1,3 +1,4 @@
+import latticeWgsl from '../../../../core/random/lattice.wgsl?raw';
 import { Table } from '../../../../core/memory/table';
 import { resolveWgslModule } from '../../gpu/wgsl-modules';
 import viewWgsl from './view/project.wgsl?raw';
@@ -32,7 +33,7 @@ export const BentViewRows = new Table(
 // source: BentLook and Observer uniform layouts
 export const BentLookRows = new Table(
   'BENT_LOOK',
-  { head: ['on', 'hide:u32', 'moves', 'kelvin'], um: ['r', 'g', 'b'], axis: ['x', 'y', 'z', 'w'], boost: ['x', 'y', 'z', 'w'], shown: ['x', 'y', 'z', 'w'], own: ['x', 'y', 'z', 'w'] } as const
+  { head: ['on', 'hide:u32', 'moves', 'kelvin'], exponent: ['r', 'g', 'b'], axis: ['x', 'y', 'z', 'w'], boost: ['x', 'y', 'z', 'w'], shown: ['x', 'y', 'z', 'w'], own: ['x', 'y', 'z', 'w'] } as const
 );
 // source: SkyReader binding layout
 export const OWN = 6, SKY = 14;
@@ -99,7 +100,7 @@ const files = {
   'engine/render/light/lens/cluster.wgsl': clusterWgsl,
   'engine/render/light/lens/view/observer.wgsl': observerWgsl,
   'engine/render/light/lens/view/round.wgsl': roundWgsl,
-  'engine/render/light/lens/view/station.wgsl': stationWgsl,
+  'engine/render/light/lens/view/station.wgsl': latticeWgsl + stationWgsl,
   'engine/render/light/lens/view/fall.wgsl': fallWgsl };
 export const viewCode = (kind: Kind, sky = '') => resolveWgslModule(
   'engine/render/light/lens/shaders/whole.wgsl',

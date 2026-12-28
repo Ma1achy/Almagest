@@ -1,6 +1,6 @@
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { interp } from '../../../core/math/table';
-import { clamp, noise, sat } from '../terrain-processes/noise';
+import { clamp, noise, sat } from '../terrain/noise';
 import { GAS_CONSTANT_J_MOL_K } from './records';
 import type { GiantRecord } from './records';
 

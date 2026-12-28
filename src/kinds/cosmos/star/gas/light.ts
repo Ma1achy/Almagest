@@ -1,7 +1,8 @@
+import { gravityM3KgS2 } from '../../../../core/physics/constants';
 import { unhandled } from '../../../../core/result';
-import type { Lines } from '../../../../core/physics/light/lines';
+import type { Lines } from '../../../../core/physics/light/emission/lines';
 import type { Gassy } from '../../../../universe/systems/air/gassy';
-import type { Bands } from '../../../../core/physics/light/bands';
+import type { Bands } from '../../../../core/physics/light/emission/bands';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { leaves } from '../flares';
 import { radiance } from '../../../../core/physics/light/planck';
@@ -10,7 +11,7 @@ import type { GasStarLook } from '../../../../universe/systems/stars/gas-star-lo
 import { METRES_PER_PC as PC } from '../../../../makers/built/settlements/units';
 
 // source: cloud/stars-look-3
-const G = 6.6743e-11;
+const G = gravityM3KgS2;
 export const WOLF: Lines = [[.4650, 1], [.4686, .6], [.5696, .55], [.5808, .55]];
 export const RUBBLE_GAS = 4.9e-4;
 // source: Share of a black body's light that the molecules and metals of a cool star leave in a band, by the study's pictures: a carbon star's (1, .62, .36), a brown dwarf's dull magenta, from the broad line of sodium.

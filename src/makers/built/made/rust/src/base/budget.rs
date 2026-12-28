@@ -1,7 +1,11 @@
+#[path = "../../../../../../core/physics/dynamics/shell.gen.rs"]
+mod shell;
+#[path = "../../../../../../core/physics/light/panels.gen.rs"]
+mod panels;
 use super::{math::*, mats::SIGMA, record::Rec};
-pub const G: f64 = 6.6743e-11;
-pub const AU: f64 = 1.495978707e11;
-pub const LSUN: f64 = 3.828e26;
+pub const G: f64 = crate::constants::GRAVITY_M3_KG_S2;
+pub const AU: f64 = crate::constants::ASTRONOMICAL_UNIT_M;
+pub const LSUN: f64 = crate::constants::SOLAR_LUMINOSITY_W;
 #[derive(Clone, Debug)]
 pub struct Budget {
     pub power: f64,
@@ -15,18 +19,11 @@ pub struct Budget {
     pub mass: f64,
     pub supply: f64,
 }
-pub fn collector(power: f64, sun: f64, shade: f64, cell: f64) -> f64 {
-    power * (1.0 + (shade / (1.0 - shade)) / 0.85) / (sun * cell * 0.88)
-}
-pub fn face(t: f64, sink: f64) -> f64 {
-    0.90 * SIGMA * (t.powi(4) - sink.powi(4))
-}
+pub use self::panels::{collectorAreaM2 as collector, faceFluxWm2 as face};
 pub fn hoop(density: f64, omega: f64, r: f64) -> f64 {
-    density * (omega * r).powi(2)
+    ringStressPa(density, omega * omega * r, r)
 }
-pub fn spin(g: f64, r: f64) -> f64 {
-    (g / r).sqrt()
-}
+pub use self::shell::{spinRadS as spin, hoopForceNPerM, ringStressPa, ringLimitM, inertiaRatio};
 pub fn plate(lum: f64, d: f64, faces: f64, away: f64) -> f64 {
     (lum * (1.0 - away) / (4.0 * PI * d * d) / (faces * SIGMA)).powf(0.25)
 }
@@ -43,8 +40,9 @@ pub fn budget(r: &Rec) -> Budget {
     let om = if r.gravity > 0.0 { spin(r.gravity, rad) } else { 0.0 };
     let own = hoop(r.density, om, rad);
     let load = if r.gravity > 0.0 { r.raw.n("need.ground", 0.0) * r.gravity } else { 0.0 };
-    let hull = ((r.pressure + load) * rad / (r.strength - own).max(1.0)).max(0.0032);
-    let stress = own + (r.pressure + load) * rad / hull;
+    let tension = hoopForceNPerM(r.pressure + load, rad, 1.0);
+    let hull = (tension / (r.strength - own).max(1.0)).max(0.0032);
+    let stress = own + tension / hull;
     let len = if r.length > 0.0 { r.length } else { 60.0 };
     let shell = TAU * rad * len + TAU * rad * rad;
     let mass = shell * (hull * r.density * 1.3 + r.raw.n("need.ground", 0.0))

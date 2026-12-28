@@ -1,19 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import type { Bands } from '../../../../../src/core/physics/light/bands';
+import type { Bands } from '../../../../../src/core/physics/light/emission/bands';
 import { matterAt } from '../../../../../src/engine/render/matter/compose';
 import { between, material } from '../../../../../src/engine/simulate/matter/endless';
 import { FAMILIES } from '../../../../../src/engine/simulate/matter/families/index';
 import { KINDS } from '../../../../../src/engine/simulate/matter/kinds';
-import { matterSkin } from '../../../../../src/engine/render/matter/light/index';
+import { matterSkins } from '../../render/matter/skin';
 import { readMaterial } from '../../render/matter/read';
 import { packMaterial } from '../../../../../src/engine/render/matter/row';
-import { SUBSTANCES, substance } from '../../../../../src/makers/shared/stuffs/substances';
+import { SUBSTANCES, substance } from '../../../../../src/core/physics/matter/substances/index';
 import { TileStore, bakeCode, levelOf, mayTile, packTexel, texelM, tilesWgsl, unpackTexel, type TileAddress } from '../../../../../src/engine/render/matter/surface/tiles';
 import { NO_CAUSE, NONE, type MaterialRow, type PlaceFacts } from '../../../../../src/core/physics/matter/types';
 
 const EYE: Bands = { channels: [[[.61, 1]], [[.55, 1]], [[.465, 1]]], z: 0 };
 const place = (more: Partial<PlaceFacts> = {}): PlaceFacts => ({ kelvin: 285, rainMm: 2, gravity: 9.8, ground: ['quartz', 'orthoclase', 'biotite', 'illite'].map(substance), imagined: false, ...more });
-const mean = (r: MaterialRow) => { const s = [0, 0, 0]; for (let i = 0; i < 144; i++) matterSkin(matterAt(r, [i % 12 * .31, Math.floor(i / 12) * .31, 0], [0, 0, 1], .3, { ...NO_CAUSE, age: .5 }), EYE).sent.forEach((x, c) => { s[c]! += x / 144; }); return s; };
+const mean = (r: MaterialRow) => { const s = [0, 0, 0], matters = Array.from({ length: 144 }, (_, i) => matterAt(r, [i % 12 * .31, Math.floor(i / 12) * .31, 0], [0, 0, 1], .3, { ...NO_CAUSE, age: .5 })); matterSkins(matters, EYE).forEach(k => k.sent.forEach((x, c) => { s[c]! += x / 144; })); return s; };
 
 describe('endless materials', () => {
   it('are the same for the same address, in any order, and others for another', () => {

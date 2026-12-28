@@ -1,5 +1,5 @@
 import type { PlaceWeb } from './web';
-import { smooth, sat } from '../../land/terrain-processes/noise';
+import { smooth, sat } from '../../land/terrain/noise';
 
 export interface SphereCell { readonly face: number; readonly level: number; readonly i: number; readonly j: number }
 

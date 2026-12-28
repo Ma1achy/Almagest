@@ -1,3 +1,4 @@
+import { lightSpeedUmS, solarLuminosityErgS } from '../../../../../core/physics/constants';
 import { dLog, solarLnu, wavelengths } from './stellar-spectra';
 
 /**
@@ -10,6 +11,6 @@ import { dLog, solarLnu, wavelengths } from './stellar-spectra';
 export const RED_GLOW = { um: .6441, width: .0968, yield: .07, below: .55 } as const;
 export const RED_GLOW_SED = (() => {
   const v = wavelengths.map((um) => Math.exp(-Math.PI * ((um - RED_GLOW.um) / RED_GLOW.width) ** 2) * um * um);
-  const sum = v.reduce((t, x, i) => t + x * 2.99792458e14 * dLog / wavelengths[i]!, 0);
-  return v.map((x) => x * 3.828e33 / (solarLnu * sum));
+  const sum = v.reduce((t, x, i) => t + x * lightSpeedUmS * dLog / wavelengths[i]!, 0);
+  return v.map((x) => x * solarLuminosityErgS / (solarLnu * sum));
 })();

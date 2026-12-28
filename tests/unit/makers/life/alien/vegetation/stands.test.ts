@@ -7,7 +7,7 @@ import type { Here } from '../../../../../../src/makers/land/planet-sites/living
 import { claim, fitting, groundOf, holdsAt, landFrom, landOf, meets, plansOf, suits, taken } from '../../../../../../src/makers/life/alien/vegetation/claim';
 import { LANDS, NEEDS, within } from '../../../../../../src/makers/life/alien/vegetation/needs';
 import { FORMS, formOf, wildMaker } from '../../../../../../src/makers/life/alien/vegetation/form';
-import { alienWild, wildOn } from '../../../../../../src/kinds/life/alien-vegetation/index';
+import { alienWild, wildOn } from '../../../../../../src/kinds/life/alien-plants/index';
 import { plants } from '../../../../../../src/makers/life/alien/vegetation/stand';
 import { wordsOf } from '../../../../../../src/engine/simulate/things/laid-kind';
 import kept from '../../../../../../src/makers/life/alien/vegetation/lands.json';
@@ -85,7 +85,7 @@ describe('a plant', () => {
         expect(of.cut.mats.length).toBeLessThan(7);
       }
     }
-  }, 300_000);
+  });
   it('bounds multi-stem and gilled plants across all six forms and all four fineness levels', () => {
     for (const want of ['salina', 'fungus'] as const) {
       const { l } = landed.find(x => x.l.name === want)!;
@@ -103,5 +103,5 @@ describe('a plant', () => {
         }
       }
     }
-  }, 180_000);
+  });
 });

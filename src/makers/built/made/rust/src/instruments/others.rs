@@ -226,8 +226,8 @@ pub fn wall(m: &mut Mesh, g: &G, r: &Rec, p: &Plan, q: &Pose) {
         m.beam(e(i), e(i + 1), h * 0.3, 0.3, Z, s.main)
     }
 }
-include!("horn_array.rs");
-include!("trough.rs");
-include!("kite.rs");
-include!("electrodes.rs");
-include!("basin.rs");
+include!("dishes/horn_array.rs");
+include!("dishes/trough.rs");
+include!("flight/kite.rs");
+include!("dishes/electrodes.rs");
+include!("dishes/basin.rs");

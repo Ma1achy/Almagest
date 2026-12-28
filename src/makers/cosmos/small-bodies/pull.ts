@@ -1,7 +1,7 @@
-import { direction, faceOf, onFace } from '../../../core/math/cube';
+import { direction, faceOf, onFace } from '../../../core/math/geometry/cube';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { gravityM3KgS2 as G } from '../../../core/physics/orbits/period';
-import { add, cross, dot, len, scale, unit } from '../../land/terrain-processes/noise';
+import { add, cross, dot, len, scale, unit } from '../../land/terrain/noise';
 import { formOf, reach, type Form, type SmallBody } from './form';
 
 const SHAPE = 12;

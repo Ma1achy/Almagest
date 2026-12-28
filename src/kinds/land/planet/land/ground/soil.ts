@@ -1,6 +1,6 @@
-import type { Soil } from '../../../../../makers/shared/stuffs/land-light';
+import type { Soil } from '../../../../../core/physics/matter/substances/land-light';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
-import { CELLS, STORE, faceOf, texelM } from '../../../../../core/math/cube';
+import { CELLS, STORE, faceOf, texelM } from '../../../../../core/math/geometry/cube';
 import { heldSoil, soilOf } from '../../../../../makers/land/planet-sites/land/ground/held';
 import { inWorker } from '../../../../../makers/land/planet-sites/made/index';
 import { makePage } from '../page/index';

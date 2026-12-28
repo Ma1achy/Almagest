@@ -1,6 +1,6 @@
-import { sampleClimateMonth } from '../../../../../makers/land/terrain-processes/climate';
-import type { GroundCauses } from '../../../../../makers/land/terrain-processes/minerals/world-profile';
-import { smooth } from '../../../../../makers/land/terrain-processes/noise';
+import { sampleClimateMonth } from '../../../../../makers/land/climate';
+import type { GroundCauses } from '../../../../../makers/land/minerals/world-profile';
+import { smooth } from '../../../../../makers/land/terrain/noise';
 import { broadGroundM, mountainsAt } from './broad';
 import { finerClimate, type Globe } from '../../../../../makers/land/planet-sites/living/globe';
 import type { Planet } from '../../../../../makers/land/planet-sites/living/record';

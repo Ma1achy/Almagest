@@ -1,3 +1,5 @@
+import { dot, unit } from '../../../core/math/vec';
+export { dot, unit };
 import { rungOf, RUNGS, LOW } from './table';
 import type { BodyFrame } from '../../../engine/simulate/worlds/frame';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
@@ -27,6 +29,5 @@ export function nearest(f: Pick<BodyFrame, 'width' | 'height' | 'focal'>, pole: 
   }
   return width < Infinity ? { from: a, to: b, best, width } : null;
 }
-export const dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], unit = (v: Vector3): Vector3 => { const l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; };
 export const across = (pole: Vector3): Vector3 => { const p = unit(pole), a: Vector3 = Math.abs(p[0]) < .9 ? [1, 0, 0] : [0, 1, 0], k = dot(a, p); return unit([a[0] - k * p[0], a[1] - k * p[1], a[2] - k * p[2]]); };
 export const orbitS = (s: Sphere, r: number) => 2 * Math.PI * Math.sqrt(r ** 3 * s.radiusM / (s.gravity ?? 9.8));

@@ -1,12 +1,13 @@
+import latticeWgsl from '../../../../core/random/lattice.wgsl?raw';
 import { computePass } from '../dispatch.gpu';
 import { succeeded, broken } from '../../../../core/result';
 import { isAccepted } from '../../../../makers/cosmos/galaxy/generator';
 import { acceptedGasPasses } from './profile.gpu';
 import { compiled, computePipeline, perDevice } from '../../gpu/pipelines.gpu';
-import source from '../../../../makers/cosmos/galaxy/physics/dust/gas/maps.wgsl?raw';
+import source from '../../../../makers/cosmos/galaxy/physics/dust/gas/grid/maps.wgsl?raw';
 import { type AnalyticDiscGas } from '../../../../makers/cosmos/galaxy/physics/gas/field';
-import { DIG_GRID, GAS_MAP_R } from '../../../../makers/cosmos/galaxy/physics/dust/gas/maps';
-import { gasInputs } from '../../../../makers/cosmos/galaxy/physics/dust/gas/inputs';
+import { DIG_GRID, GAS_MAP_R } from '../../../../makers/cosmos/galaxy/physics/dust/gas/grid/maps';
+import { gasInputs } from '../../../../makers/cosmos/galaxy/physics/dust/gas/grid/inputs';
 
 export interface GasTextures {
   map: GPUTexture;
@@ -34,7 +35,7 @@ function outputs(device: GPUDevice, n: number, params: Float32Array, clouds: Flo
 }
 
 export const createGasMapBuilder = perDevice(async (device: GPUDevice) => {
-  const module = device.createShaderModule({ code: source, label: 'Gas map rasteriser' });
+  const module = device.createShaderModule({ code: latticeWgsl + source, label: 'Gas map rasteriser' });
   const pipeline = (entryPoint: string) => computePipeline(device, `gas ${entryPoint}`, {
     layout: 'auto', compute: { module, entryPoint }, label: entryPoint,
   });

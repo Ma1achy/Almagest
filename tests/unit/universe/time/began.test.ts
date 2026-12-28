@@ -40,7 +40,7 @@ describe('the galaxies', () => {
     const sky = openCatalogue({ seed: 1 }), look = async (began: number) => { const eta = nowIn(young(began)).eta, at = sky.search({ eta, logStars: [9.5, 12], satellite: false, reach: 60 }, { cell: [0, 0, 0], offset: [0, 0, 0] }, 40), g = at.map(a => valueOf(sky.recordNow(a as Address, eta)).galaxy as Galaxy), mid = (f: (x: Galaxy) => number) => g.map(f).sort((x, y) => x - y)[g.length >> 1]!; return { n: g.length, gas: mid(x => (x.hi + x.h2) / x.stars), pace: mid(x => x.sfr / x.stars), oldest: Math.max(...g.map(x => x.age)), kinds: [...new Set(g.map(x => x.kind))] }; };
     const [now, then, first] = [await look(13.8), await look(4), await look(1.4)]; console.log('YOUNG', JSON.stringify([now, then, first]));
     for (const x of [now, then]) expect(x.n).toBeGreaterThan(20); expect(then.gas).toBeGreaterThan(1.5 * now.gas); expect(then.pace).toBeGreaterThan(2 * now.pace); expect(then.oldest).toBeLessThan(4); expect(first.oldest).toBeLessThan(1.4);
-  }, 120000);
+  });
 });
 it('one flies the true way between them, which was shorter', async () => {
   const how = young(6), a = nowIn(how).a, params = ensureParamDefaults(structuredClone(PRESETS.spiral) as ProceduralGalaxyParams), obs = { ...makeDefaultObs(), redshiftZ: 0, began: 6, universeAt: keyOf(HOME) };

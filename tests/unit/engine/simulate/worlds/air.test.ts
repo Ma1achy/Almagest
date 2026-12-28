@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { atOnce } from '../../../../../src/makers/cosmos/galaxy/slices';
 import { ANGLES, AIR_FLOATS, DEPTH, DEPTHS, LATERS, SKIES, SKY, airOver, airSteps, airTables, channelsOf, grains, mie, thinAir } from '../../../../../src/makers/land/planet-sites/air';
 import { gasScaleM } from '../../../../../src/core/physics/matter/gas-scale';
-import type { Bands } from '../../../../../src/core/physics/light/bands';
+import type { Bands } from '../../../../../src/core/physics/light/emission/bands';
 
 const bands: Bands = { channels: [[[0.63, 1]], [[0.53, 1]], [[0.45, 1]]], z: 0 };
 

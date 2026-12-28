@@ -1,5 +1,5 @@
 //! source: cloud/fungi (lengths in mm)
-use crate::{g::*, ground::*, mesh::*, scenes::*};
+use crate::{geometry::*, ground::*, mesh::*, scenes::*};
 use std::collections::HashMap;
 const PART: usize = 60_000;
 const CELLS: [f32; 3] = [12.0, 40.0, 130.0];
@@ -113,7 +113,7 @@ pub fn light_(key: &str) -> Result<(), Fault> {
 fn lit() -> Result<&'static (String, View, f32), Fault> {
     unsafe { (*std::ptr::addr_of!(LIGHT)).as_ref().ok_or(Fault::MissingInput) }
 }
-include!("open.rs");
+include!("fruit/open.rs");
 fn f(o: &mut Vec<u32>, x: &[f32]) {
     o.extend(x.iter().map(|x| x.to_bits()))
 }
@@ -235,5 +235,5 @@ pub extern "C" fn ground(n: usize) -> i32 {
     })
 }
 
-include!("skies.rs");
+include!("sites/skies.rs");
 include!("part.rs");

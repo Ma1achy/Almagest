@@ -1,15 +1,17 @@
+import { lightSpeedMS } from '../../../../core/physics/constants';
+import type { SubsurfaceDipole } from '../../../../core/physics/dynamics/harmonics';
 import { childOf, draw } from '../../../../core/random/chain';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { seconds, type Moment } from '../../../../universe/time/clock';
 import { spinOf } from '../../../../universe/systems/stars/compact';
 import { DAY, gravity, SUN_K, SUN_KG, SUN_M } from '../../../../universe/systems/record';
 import type { InsideProfile } from '../../interiors/records';
-import { rotateZ } from '../harmonics';
-import type { FieldContext, FieldModel, MagneticRegime, SubsurfaceDipole } from '../records';
+import { rotateZ } from '../../../../core/physics/dynamics/harmonics';
+import type { FieldContext, FieldModel, MagneticRegime } from '../records';
 import { groupsClock, starNow } from './poles';
 import { SOURCE, sunLaws, type SunNow, type SunStar } from './sun-rows';
 
-const LIGHT_C = 299792458;
+const LIGHT_C = lightSpeedMS;
 
 function unit3(v: Vector3): Vector3 {
   const len = Math.hypot(v[0], v[1], v[2]);

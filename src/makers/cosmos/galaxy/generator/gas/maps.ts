@@ -1,5 +1,5 @@
 // source: commit f69cebb74
-import { GAS_MAP_PHI, GAS_MAP_R, prepareGasMaps, rasterRows, type GasMaps } from '../../physics/dust/gas/maps';
+import { GAS_MAP_PHI, GAS_MAP_R, prepareGasMaps, rasterRows, type GasMaps } from '../../physics/dust/gas/grid/maps';
 import type { AnalyticDiscGas } from '../../physics/gas/field';
 import type { GalaxyStructureContext } from '../../subsystems/galaxy-field';
 

@@ -5,7 +5,7 @@ import type { Quat } from '../../../core/physics/matter/types';
 import type { Vector3 } from '../../../core/physics/matter/types';
 import { hasLoad, madeCell } from '../../../engine/run/things/made-land';
 import { ballMesh } from '../../../engine/simulate/surface/ball';
-import { packNormal } from '../../../core/math/normal';
+import { packNormal } from '../../../core/math/geometry/normal';
 import { mat3ToQuat } from '../../../core/physics/frames/rotation';
 import { EACH, GROUND_MAKER, LOADS, MAKERS, PIECE, SKIN, USED, VALLEY_MAKER, VARIANTS, aboutPlace, castOf, classM, handLaid, isRiver, levelAt, piecesIn, skinOf, type Maker } from '../../../makers/land/local-ground/core';
 import { isStony } from '../../../makers/land/local-ground/makers';

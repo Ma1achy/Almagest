@@ -1,10 +1,11 @@
+import { parsecCm, solarMassG } from '../../../../../core/physics/constants';
 import { type GalaxyStructureContext } from '../../subsystems/galaxy-field';
 import { evalYoungMidplaneZ } from '../../subsystems/disc/warp';
 import type { AnalyticDiscGas } from './field';
 import { verticalAt } from './flow/vertical';
 
 // source: One hydrogen atom per cm³ with helium included, in solar masses per pc³.
-const MSUN_PC3_PER_H = 1.4 * 1.67356e-24 * 3.0856776e18 ** 3 / 1.98847e33;
+const MSUN_PC3_PER_H = 1.4 * 1.67356e-24 * parsecCm ** 3 / solarMassG;
 export type SceneMean = (p: readonly [number, number, number]) => number;
 
 export function discMean(ctx: GalaxyStructureContext, gas: AnalyticDiscGas): SceneMean {

@@ -1,3 +1,5 @@
+import erfWgsl from '../../../../core/math/integration/erf.wgsl?raw';
+import { lightSpeedMS } from '../../../../core/physics/constants';
 import { heard, noteFault } from '../../../../core/workers/spawn';
 // source: cloud/compact-look-4 compact-look/web.py (nova_shell)
 import type { Jobs } from '../../../../engine/run/jobs/queue';
@@ -6,10 +8,10 @@ import keepWgsl from './threads/keep.wgsl?raw';
 import threadsWgsl from './threads/pass.wgsl?raw';
 import { compiled, computePipeline, renderPipeline } from '../../../../engine/render/gpu/pipelines.gpu';
 import { retire } from '../../../../engine/render/gpu/memory/retired.gpu';
-import type { Bands } from '../../../../core/physics/light/bands';
+import type { Bands } from '../../../../core/physics/light/emission/bands';
 import type { BodyFrame } from '../../../../engine/simulate/worlds/frame';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
-import { lineShare, NEBULA_RED, OXYGEN } from '../../../../core/physics/light/lines';
+import { lineShare, NEBULA_RED, OXYGEN } from '../../../../core/physics/light/emission/lines';
 import type { PartLayer } from '../../../../engine/render/worlds/trace-part.gpu';
 import type { BodyScene } from '../../../../engine/simulate/worlds/scene';
 import { ALONG, shellJobs, SIX, type ShellMade } from './shell-points';
@@ -31,7 +33,7 @@ export class NovaShellLayer implements PartLayer {
     if (this.draw || this.pending || this.failed === system) return;
     this.pending = true;
     this.failed = undefined;
-    const d = this.device, module = d.createShaderModule({ label: 'shell threads', code: `${curvesWgsl}\n${threadsWgsl}` }), add: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one' };
+    const d = this.device, module = d.createShaderModule({ label: 'shell threads', code: `${erfWgsl}\n${curvesWgsl}\n${threadsWgsl}` }), add: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one' };
     heard(compiled([renderPipeline(d, 'shell threads', { label: 'shell threads', layout: 'auto', vertex: { module, entryPoint: 'thread_corner' }, fragment: { module, entryPoint: 'thread_pixel', targets: [{ format: 'rgba16float', blend: { color: add, alpha: add } }] }, primitive: { topology: 'triangle-strip' } }),
       computePipeline(d, 'shell kept', { label: 'shell kept', layout: 'auto', compute: { module: d.createShaderModule({ label: 'shell kept', code: keepWgsl }), entryPoint: 'keep' } })]).then(result => {
         if (result.ok) [this.draw, this.keep] = result.value;
@@ -53,7 +55,7 @@ export class NovaShellLayer implements PartLayer {
     for (const d of jobs.take<ShellMade>(shellJobs, 2e8)) if (d.key === key) { for (const x of this.drawn?.sets ?? []) retire(this.device, x.buffer); this.drawn = { key, sets: [this.set(d.made.threads, ALONG), this.set(d.made.dots, 2)] }; }
     if (this.drawn?.key !== key) { jobs.ask(shellJobs, 'points', ask, 35); this.waits = !jobs.hopeless(key); } jobs.begin(shellJobs); if (this.drawn?.key !== key) return fresh;
     const R = shellRadius(s), axes = [0, 1, 2].map(i => f.view(s.axes.slice(3 * i, 3 * i + 3))), own = (v: readonly number[]) => axes.map(a => a[0] * v[0]! + a[1] * v[1]! + a[2] * v[2]!) as Vector3, xyz = (v: Vector3) => ({ x: v[0], y: v[1], z: v[2] }), eye = own(f.eyeKm[row]!.map(x => -x * 1e3 / R));
-    const column = s.power / (4 * Math.PI * R * R) / (299792458 / .6563e-6 * .14) / 3.631e-32, red = lineShare(bands, NEBULA_RED), green = lineShare(bands, OXYGEN); this.unit = Math.max(1, Math.round(Math.log2(column)));
+    const column = s.power / (4 * Math.PI * R * R) / (lightSpeedMS / .6563e-6 * .14) / 3.631e-32, red = lineShare(bands, NEBULA_RED), green = lineShare(bands, OXYGEN); this.unit = Math.max(1, Math.round(Math.log2(column)));
     const k = column / 2 ** this.unit, rows = new Float32Array(4 * ThreadRows.rows); ThreadRows.writeSome({ right: { ...xyz(own([1, 0, 0])), focal: f.focal }, up: { ...xyz(own([0, -1, 0])), points: 0 }, ahead: { ...xyz(own([0, 0, -1])), hot: 3 }, eye: xyz(eye), size: { width: f.width, height: f.height, blur: .72 } }, rows);
     rows.set([...red.map(x => x * k), 0, ...green.map(x => x * k), 0], ThreadRows.float('line')); this.rows = rows; return fresh;
   }

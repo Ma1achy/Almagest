@@ -1,3 +1,4 @@
+import { solarLuminosityW, solarRadiusM } from '../../../../core/physics/constants';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import {
   auroralOvalOf,
@@ -6,7 +7,7 @@ import {
   stellarWindAt,
   worldBubbleOf,
 } from '../../../../makers/cosmos/magnetism/face';
-import { rotateZ } from '../../../../makers/cosmos/magnetism/harmonics';
+import { rotateZ } from '../../../../core/physics/dynamics/harmonics';
 import { solveInside, type InsideBodyInput } from '../../../../makers/cosmos/interiors/face';
 import { AU, EARTH_KG, SUN_KG } from '../../../../universe/systems/record';
 import { gravityM3KgS2 as G } from '../../../../core/physics/orbits/period';
@@ -103,10 +104,10 @@ export function magneticWorldMaps(known: Known): WorldMap[] {
   const wind = stellarWindAt(
     {
       seed: p.seed,
-      luminosityW: 3.828e26,
+      luminosityW: solarLuminosityW,
       ageGyr: p.age,
       rotationPeriodS: 25.4 * 86400,
-      radiusM: 6.957e8,
+      radiusM: solarRadiusM,
     },
     [AU * Math.sqrt(1361 / Math.max(1e-3, insolationWm2)), 0, 0],
     0n,

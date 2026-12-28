@@ -1,3 +1,4 @@
+import { solarLuminosityW } from '../../../core/physics/constants';
 import { byName, childOf, draw } from '../../../core/random/chain';
 import { phase, rate, type Moment } from '../../time/clock';
 import * as det from '../../../core/math/det';
@@ -10,7 +11,7 @@ import { AU, DAY, EARTH_KG, EARTH_M, SUN_KG, luminosity, massOf, starsUnder, typ
 import { kepler3 } from '../../../core/physics/orbits/period';
 import type { DeadSunWorldRecord, TrojanWorldRecord } from '../types';
 
-const SUN_W = 3.828e26;
+const SUN_W = solarLuminosityW;
 const TAU = 2 * Math.PI;
 // source: Gascheau 1843 & Routh 1875, L4/L5 equilateral linear stability limit mu < (1 - sqrt(23/27))/2 ≈ 0.03852
 const ROUTH_MU_LIMIT = 0.03852;

@@ -1,4 +1,4 @@
-import { skyOf } from '../../terrain-processes/climate';
+import { skyOf } from '../../climate';
 import { LEAF_OXYGEN } from '../../../../universe/systems/air/oxygen';
 import { draw } from '../../../../core/random/chain';
 import type { Magnet } from '../../../cosmos/magnetism/records';
@@ -13,7 +13,8 @@ export const OLD_LANDS: ReadonlySet<string> = new Set(['594 E2', '498 A1']);
 export const landSeed = (s: StarSystem, b: Body): number => b.land ?? 1 + Math.floor(draw(worldSeed(s, b), 'world.land') * 65535);
 export const hasPlants = (p: Planet): boolean => wet(p) && (p.gases.o2 ?? 0) > LEAF_OXYGEN;
 export type Stands = boolean | 'may';
-const SURE_WARM_LAND = 0.05;
+// source: 144 generated locked worlds grown out: two below 0.07 had no forest or one grove, all above had forests
+const SURE_WARM_LAND = 0.08;
 export function plantsOn(p: Planet): { green: Stands; woods: Stands } {
   if (!hasPlants(p)) return { green: false, woods: false };
   const at = p.still ? [levelAt(p, [1, 0, 0]), levelAt(p, [.3, 0, 0])] : [0, .25, .5, .75, 1].map(z => level(p, z)), most = (f: (T: number) => number) => Math.max(...at.map(f)), top = most(T => T) - 273.15, grass = most(T => grows(T, .8, 0, true).grass), wood = most(T => grows(T, 1.5, 0, true).wood);

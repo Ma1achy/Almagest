@@ -1,14 +1,14 @@
-import hostSrc from '../../../src/engine/render/study/host.wgsl?raw';
-import { studyBuild, studySource, type StudyId } from '../../../src/engine/render/study/index';
-import { studyUniform } from '../../../src/engine/render/study/uniform';
-import { knotList, LIST_ROWS } from '../../../src/engine/render/study/planetary/map';
-import { makeNet } from '../../../src/engine/render/study/net/map.gpu';
-import { DEPTH_PC, edgePlane, edgeShape } from '../../../src/engine/render/study/edge-gas';
-import { putPlane } from '../../../src/engine/render/study/edge/map.gpu';
-import { edgeTexels } from '../../../src/engine/render/study/edge/planes';
-import { makePlanetary } from '../../../src/engine/render/study/planetary/make.gpu';
-import edgeData from '../../../src/engine/render/study/edge/map.json';
-import data from '../../../src/engine/render/study/debris/map.json';
+import hostSrc from '../../../src/engine/render/nebulae/host.wgsl?raw';
+import { studyBuild, studySource, type StudyId } from '../../../src/engine/render/nebulae/index';
+import { studyUniform } from '../../../src/engine/render/nebulae/uniform';
+import { knotList, LIST_ROWS } from '../../../src/engine/render/nebulae/planetary/map';
+import { makeNet } from '../../../src/engine/render/nebulae/net/map.gpu';
+import { DEPTH_PC, edgePlane, edgeShape } from '../../../src/engine/render/nebulae/edge-gas';
+import { putPlane } from '../../../src/engine/render/nebulae/edge/map.gpu';
+import { edgeTexels } from '../../../src/engine/render/nebulae/edge/planes';
+import { makePlanetary } from '../../../src/engine/render/nebulae/planetary/make.gpu';
+import edgeData from '../../../src/engine/render/nebulae/edge/map.json';
+import data from '../../../src/engine/render/nebulae/debris/map.json';
 
 function edgeMap(d: GPUDevice, W: number, planes: number): GPUTexture {
   const { H } = edgeShape(W), texture = d.createTexture({ size: [W, H, 6 * (planes + 2)], dimension: '3d', format: 'rgb9e5ufloat', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });

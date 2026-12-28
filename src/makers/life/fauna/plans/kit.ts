@@ -1,7 +1,7 @@
 // source: cloud/aliens-2 living-ground/kit.ts
 import { Mesh as Plain, type Affine, type Vector3 } from '../../flora/kit';
 export { type Affine, type Vector3, Rand, TAU, UNIT, add, basis, clamp, cross, dot, len, mad, mix, noise, rot, sat, scale, smooth, sub, unit } from '../../flora/kit';
-export { hash4 } from '../../../land/terrain-processes/noise';
+export { hash4 } from '../../../land/terrain/noise';
 
 export type Hold = readonly number[];
 export class Mesh extends Plain {

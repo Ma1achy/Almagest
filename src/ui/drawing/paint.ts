@@ -1,4 +1,4 @@
-import { BLACK, DIM, GREEN, WHITE, measure, type Box, type Dots } from '../../engine/render/drawing/screen';
+import { BLACK, DIM, GREEN, WHITE, measure, type Box, type Dots } from '../../engine/render/glyphs/screen';
 import type { Digicam } from '../camera/digicam';
 import { paintConsole } from '../commands/console';
 import { frameOf, type Frame } from '../signs/form';

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { cellLevel } from '../../../../../../../src/engine/run/things/strewn';
-import { faceOf } from '../../../../../../../src/core/math/cube';
+import { faceOf } from '../../../../../../../src/core/math/geometry/cube';
 import { sheet, world } from '../../../../../../../src/makers/land/planet-sites/land/ground/relief';
 import { REACH } from '../../../../../../../src/makers/land/planet-sites/living/globe';
 import { globeOf, type LivingSheet } from '../../../../../../../src/makers/land/planet-sites/living/ground/relief';
@@ -16,4 +16,4 @@ it('every river of the map runs over the ground: a line across it meets its wate
     if (!met) dry.push(id);
   }
   expect(dry).toEqual([]);
-}, 60000);
+});

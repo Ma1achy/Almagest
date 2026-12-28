@@ -1,8 +1,9 @@
+import { BoundedMap } from '../../../core/memory/cache';
 import { madeRecord } from '../../../core/loading/maker-request';
 // source: cloud/alien-seas-2 planet-ocean/src/alien
 import { asked, type Sea } from '../alien/genomes/sea.ts';
-import type { LaidCopy, LaidMaker, LaidMaterial, LaidMesh, LaidScene, Vector3 } from '../../built/craft/laid/scene';
-import type { Lamp } from '../../../core/physics/light/lamp';
+import type { LaidCopy, LaidMaker, LaidMaterial, LaidMesh, LaidScene, Vector3 } from '../../shared/laid/scene';
+import type { Lamp } from '../../../core/physics/light/emission/lamp';
 import { wasmCore } from '../../../core/loading/wasm';
 import { SEA_PLACES, type SeaPlace, type SeaView, lampStands, seaSeen } from './places';
 
@@ -24,10 +25,10 @@ interface Core {
   sea_rock(n: number): number;
   all_sea_facts(n: number): number;
 }
-export const seasCore = wasmCore<Core>('alien seas', () => new URL('./core.wasm', import.meta.url), '2e8f1a205b97');
+export const seasCore = wasmCore<Core>('alien seas', () => new URL('./core.wasm', import.meta.url), '86a4bddeecce');
 export const SEAS = SEA_PLACES;
 export type { SeaPlace };
-// source: makers/life/alien-seas/rust/planet-ocean/src/alien/life.rs
+// source: makers/life/alien-seas/rust/planet-ocean/src/alien/growth/life.rs
 export interface Skin {
   a: Vector3;
   b: Vector3;
@@ -176,16 +177,13 @@ const skin = (h: Skin, light: number): LaidMaterial => {
   };
 };
 
-const made = new Map<string, LaidScene & { life: SeaLife }>();
+const made = new BoundedMap<string, LaidScene & { life: SeaLife }>(2);
 
 export function seaScene(name: SeaPlace): LaidScene & { life: SeaLife } {
-  const had = made.get(name);
-  if (had) return had;
-  const life = seaLife(name);
-  const scene = { life, ...dressed(life) };
-  if (made.size > 1) made.delete(made.keys().next().value!);
-  made.set(name, scene);
-  return scene;
+  return made.getOrMake(name, () => {
+    const life = seaLife(name);
+    return { life, ...dressed(life) };
+  });
 }
 
 export function dressed(life: SeaLife): LaidScene {

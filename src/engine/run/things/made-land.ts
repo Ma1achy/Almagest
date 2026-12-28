@@ -1,8 +1,8 @@
 import type { Metres, Radians, UnitInterval } from '../../../core/units';
-import { each } from '../../../core/math/components';
-import { faceOf } from '../../../core/math/cube';
+import { each } from '../../../core/math/geometry/components';
+import { faceOf } from '../../../core/math/geometry/cube';
 import type { MadeKind } from '../../../makers/land/planet-sites/made/index';
-import { EAST, NORTH, PLACE } from '../../../makers/land/terrain-processes/landforms/scene';
+import { EAST, NORTH, PLACE } from '../../../makers/land/terrain/landforms/scene';
 import { blockLevel, blockOf, onBlock, wideOf, type Strewn } from '../../../makers/land/planet-sites/made/strewn';
 import { broadAt, reachOf, type Maker } from '../../../makers/land/local-ground/makers';
 import { Ground, growthOf } from '../../../makers/life/flora/sites/grown';

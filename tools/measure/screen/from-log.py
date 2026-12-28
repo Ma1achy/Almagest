@@ -2,7 +2,7 @@
 import json, os, re, subprocess, sys
 import numpy as np
 log = json.load(open(sys.argv[1])); L = log['layout']; W, H, dot = 2048, 480, L['dot']
-G = dict(re.findall(r"'(.)': '([^']*)'", open(os.path.dirname(os.path.abspath(__file__)) + '/../../../src/engine/render/drawing/dots.ts').read()))
+G = dict(re.findall(r"'(.)': '([^']*)'", open(os.path.dirname(os.path.abspath(__file__)) + '/../../../src/engine/render/glyphs/dots.ts').read()))
 def line(text):
     out = np.zeros((L['rows'], len(L['finder']) + len(text) * L['columns'] + 1), np.uint8)
     out[2:9, :len(L['finder'])] = L['finder']

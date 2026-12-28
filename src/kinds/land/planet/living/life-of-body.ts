@@ -2,7 +2,7 @@ import { broken, failed, succeeded, type Result } from '../../../../core/result'
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import type { Common } from '../../../../universe/common';
 import { conditionsDoor, UPPER_M, worldLife, type LifeChange, type LifeWorld, type WaterHere, type WorldLife } from '../../../../makers/life/biospheres';
-import { buildWorldProfile, placeMatter } from '../../../../makers/land/terrain-processes/minerals';
+import { buildWorldProfile, placeMatter } from '../../../../makers/land/minerals';
 import { illuminationAt } from '../../../../makers/land/waters/light/daylight';
 import { openWaters } from '../../../../makers/land/waters/face';
 import { freezingWarmthK } from '../../../../makers/land/waters/liquids';

@@ -1,4 +1,5 @@
 import type { Decibels, Metres, MetresPerSecond, Pixels, Seconds } from '../../../../core/units';
+import { linearToSrgbScalar } from '../../../../core/physics/light/srgb.twin';
 import type { Air as BodyAir } from '../../../../makers/land/planet-sites/air';
 import { gasLaw } from '../../../sound/medium';
 import { STUFF, type Stuff } from '../../../sound/medium/echo';
@@ -45,7 +46,7 @@ export function stands(at: number, t: number, late: number, running: boolean): n
 export const SPAN: Decibels = 48;
 export const KEY: Vector3[] = [[.80, .30, .12], [.34, .50, .30], [.08, .30, .72]];
 export const WEIGH: Vector3 = [.55, 1, 1.7];
-export const srgb = (x: number) => { const v = Math.min(1, Math.max(0, x)); return v < .0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - .055; };
+export const srgb = linearToSrgbScalar;
 export function keyed(heard: Vector3, span = SPAN): Vector3 {
   const e = heard.map((v, b) => v * WEIGH[b]!), L = e[0]! + e[1]! + e[2]!, db = 10 * Math.log10(Math.max(L, 1e-12)), y = Math.min(1.15, Math.max(0, (db + span) / span)) ** 2.2;
   const hue = [0, 1, 2].map(c => e.reduce((a, v, b) => a + v * KEY[b]![c]!, 0) / Math.max(L, 1e-20)), most = Math.max(...hue, 1e-20), wash = .55 * Math.min(1, Math.max(0, y - .55));

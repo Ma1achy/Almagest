@@ -1,3 +1,4 @@
+import { lightSpeedCmS } from '../../../../../core/physics/constants';
 import { starTeff } from '../../scene/regions/hii-clusters';
 import { clusterSources } from '../../scene/regions/sources';
 import { lineAbundance } from '../../physics/gas/light/line-abundance';
@@ -31,7 +32,7 @@ const FILLING = 0.03;
 const hottest = (massMsun: number, ageMyr: number) => Math.min(starMass(massMsun, 0.5), oldestMass(ageMyr));
 function linesOf(c: HiiCluster): LineMix {
   const q = leftByDust(c.q), R = 1.4 * spitzer(c.q, CLOUD_N, c.ageMyr), n = ionisedDensity(q, R) / Math.sqrt(FILLING);
-  const u = Math.log10(q / (4 * Math.PI * (R * PC_CM) ** 2 * n * 2.998e10));
+  const u = Math.log10(q / (4 * Math.PI * (R * PC_CM) ** 2 * n * lightSpeedCmS));
   const ownGas = c.elements && lineAbundance(regionOxygen(c.logZ), c.elements);
   const at = (log10U: number, ageMyr: number, logZ: number | null) => {
     const l = nebularLines({ q: 1, log10U, oh: regionOxygen(logZ ?? 0), abundance: logZ === null ? undefined : ownGas, ageYr: 1e6 * Math.max(ageMyr, 0.1), neCm3: 10 });

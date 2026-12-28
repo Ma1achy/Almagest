@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { geoHeights } from '../../../../../../../src/makers/land/terrain-processes/geology';
-import { CELLS, direction, faceOf, nodeAt } from '../../../../../../../src/core/math/cube';
+import { geoHeights } from '../../../../../../../src/makers/land/terrain/geology';
+import { CELLS, direction, faceOf, nodeAt } from '../../../../../../../src/core/math/geometry/cube';
 import { drawnHeight, heldHeight, heldWhole, holdPage } from '../../../../../../../src/makers/land/planet-sites/land/ground/held';
 import { onOld } from '../../../../../../../src/makers/land/planet-sites/site-place';
 import { makePage } from '../../../../../../../src/kinds/land/planet/land/page/index';
@@ -21,7 +21,7 @@ it('are the ground itself, finer as pages come', () => {
   }
   const page = makePage(w, face, 3, 0, 0); for (let k = 0; k < 700; k++) holdPage(land, R, { face, level: 12, i: k, j: 1 }, page);
   expect(heldWhole(land, R)).toBe(true);
-}, 300000);
+});
 
 it('keep every level round the feet when more ground comes than there is room for', () => {
   const R = 451732, land = { seed: 55751, gravity: .2336, oldestGyr: 1.95 }, w = world(land, R), l = Math.hypot(.2, .9, .385);

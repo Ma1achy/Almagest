@@ -1,3 +1,5 @@
+#[path = "../../../../../../core/physics/light/fresnel.gen.rs"]
+mod fresnel;
 use crate::base::*;
 pub fn glint(v: V, i: V, n: V, m2: f32) -> f32 {
     let h = unit([v[0] + i[0], v[1] + i[1], v[2] + i[2]]);
@@ -11,10 +13,5 @@ pub fn glint(v: V, i: V, n: V, m2: f32) -> f32 {
 }
 #[inline]
 pub fn fresnel(c: f32) -> f32 {
-    let c = c.clamp(0.0, 1.0);
-    let s2 = (1.0 - c * c) / (1.334 * 1.334);
-    let t = (1.0 - s2).sqrt();
-    let a = (c - 1.334 * t) / (c + 1.334 * t);
-    let b = (1.334 * c - t) / (1.334 * c + t);
-    0.5 * (a * a + b * b)
+    fresnel::fresnel(c, 1.334)
 }

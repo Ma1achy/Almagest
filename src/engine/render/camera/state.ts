@@ -1,6 +1,6 @@
 import { broken } from '../../../core/result';
 import { filmCamera } from '../film/camera';
-import { finite3 } from '../../../core/math/finite3';
+import { finite3 } from '../../../core/math/geometry/finite3';
 import type { FilmId } from '../../../makers/cosmos/galaxy/spectrum/film-device';
 import { makeDefaultObs } from './defaults';
 import { cameraEye, cameraFocalPx, cameraFrame, cameraRotationMatrix, defaultCamera, orbitRotationMatrix, TOO_SHORT, type CameraState } from './flight/state';

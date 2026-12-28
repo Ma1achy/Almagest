@@ -1,4 +1,4 @@
-import { farOf, isWork, recordOf, type WorkId } from '../../../built/made/townscapes/index';
+import { farOf, isWork, recordOf, type WorkId } from '../../../built/towns/scenes/index';
 import { CAUSED, CausedPlace, OF_CASTS } from './caused';
 import type { Maker } from '../../../land/local-ground/makers';
 import { bankPlace, hasBank } from './bank';

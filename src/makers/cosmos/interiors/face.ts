@@ -193,7 +193,7 @@ export function insideInputFromBody(system: StarSystem, body: Body): InsideBodyI
           ? 0.001
           : 0;
 
-  const tidalPowerW = body.tide !== undefined && body.tide > 0
+  const tidalPowerW = body.tide !== undefined && body.tide >= 0
     ? body.tide * 4 * Math.PI * body.radius * body.radius
     : undefined;
   const tidalOrbit = body.kind === 'moon' && body.orbit && body.about

@@ -1,3 +1,4 @@
+import { smoothstep01 as smoothstep } from '../../../../core/math/smooth';
 // source: cloud/stars-look-3 core.py, field.py, star.py (radii, G, days)
 import * as det from '../../../../core/math/det';
 
@@ -44,10 +45,6 @@ const len = (v: V3) => Math.hypot(...v);
 const unit = (v: V3): V3 => {
   const l = len(v);
   return [v[0] / l, v[1] / l, v[2] / l];
-};
-const smoothstep = (a: number, b: number, x: number) => {
-  const t = clamp((x - a) / (b - a), 0, 1);
-  return t * t * (3 - 2 * t);
 };
 
 export interface Belts {

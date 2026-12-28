@@ -1,3 +1,4 @@
+import { parsecM } from '../../../core/physics/constants';
 import { type Frame, type Vec3, convert } from '../../../core/physics/frames/coordinates';
 import type { Vector3 } from '../../../universe/systems/record';
 import type { FlatPoint, FlatScene } from '../debug-picture/scene';
@@ -5,7 +6,7 @@ import type { Eye } from '../level/world';
 
 export function metresPerFrameUnit(frame: Frame): number {
   // source: IAU 2012 parsec in metres 3.0856775814913673e16
-  return frame.unitPc * 3.0856775814913673e16;
+  return frame.unitPc * parsecM;
 }
 
 export function toFramePoint(posM: Vector3, scaleM: number): FlatPoint {

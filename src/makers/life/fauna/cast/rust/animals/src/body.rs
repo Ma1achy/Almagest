@@ -1,4 +1,4 @@
-use crate::{deer::*, head, loft::*, m::*};
+use crate::{deer::*, head, loft::*, vector::*};
 pub struct Body {
     pub quad: Option<Plan>,
     pub flesh: Vec<Loft>,
@@ -6,8 +6,8 @@ pub struct Body {
     pub bones: Vec<M>,
     inv: Vec<M>,
 }
-pub const ID: M = M([1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
-fn egg(p: V, r: V) -> f32 {
+pub const ID: M = M::ONE;
+pub(crate) fn egg(p: V, r: V) -> f32 {
     let a = V(p.0 / r.0, p.1 / r.1, p.2 / r.2);
     let k = a.len();
     let g = V(a.0 / r.0, a.1 / r.1, a.2 / r.2).len();
@@ -33,7 +33,7 @@ impl Body {
         }
     }
     pub fn rest(plan: &Plan) -> Body {
-        Body::new(plan, vec![ID; BONES])
+        Body::new(plan, vec![ID; plan.bone_count()])
     }
     pub fn at(&self, p: V) -> (f32, u8) {
         let mut d = 9.0f32;
@@ -59,10 +59,7 @@ impl Body {
             d = melt(d, e, q.k.max(1e-4));
         }
         let Some(pl) = &self.quad else { return (d, who) };
-        for leg in 0..4 {
-            let b = if leg < 2 { FORE as usize + 6 * leg + 5 } else { HIND as usize + 5 * (leg - 2) + 4 };
-            let c = if leg < 2 { V(pl.fet_f.0 + 0.030, pl.fet_f.1, 0.0) } else { V(pl.fet_h.0 + 0.030, pl.fet_h.1, 0.0) };
-            let c = flip(c, leg & 1);
+        for (b, c) in pl.feet() {
             let q = self.inv[b].pt(p) - c;
             if q.dot(q) > 0.02 {
                 continue;

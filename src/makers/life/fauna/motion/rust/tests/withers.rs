@@ -1,4 +1,4 @@
-use rosse_motion::{m::*, sample::*, walk::*};
+use rosse_motion::{math::*, sample::*, walk::*};
 #[test]
 fn ends_of_the_body_rise_in_turn() {
     let flat = |_: f64, _: f64| 0.0;

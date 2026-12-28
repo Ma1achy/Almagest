@@ -1,5 +1,6 @@
+import { gravityCm3GS2, lightSpeedCmS, solarMassG, stefanErgCm2SK4 } from '../../../core/physics/constants';
 import { radiance } from '../../../core/physics/light/planck';
-import type { Bands } from '../../../core/physics/light/bands';
+import type { Bands } from '../../../core/physics/light/emission/bands';
 import type { HoleDisc } from './index';
 import { LOW, TABLE } from '../../../generated/hole-far-table.gen';
 
@@ -9,8 +10,8 @@ const raw = new Uint16Array(Uint8Array.from(atob(TABLE), c => c.charCodeAt(0)).b
 const share = (rate: number, angle: number, bin: number) => { const q = raw[(rate * ABOVE.length + angle) * BINS + bin]!; return q ? LOW * 2 ** ((q - 1) / 65534 * 24) : 0; };
 
 export function lnStar(r: HoleDisc): number {
-  const rgCm = 6.67430e-8 * 1.98841e33 * r.massSun / 2.99792458e10 ** 2;
-  return Math.log(r.eddington * 1.257e38 * r.massSun / (1 - Math.sqrt(8 / 9) + r.stress) / (4 * Math.PI * rgCm ** 2) / 5.670374e-5) / 4;
+  const rgCm = gravityCm3GS2 * solarMassG * r.massSun / lightSpeedCmS ** 2;
+  return Math.log(r.eddington * 1.257e38 * r.massSun / (1 - Math.sqrt(8 / 9) + r.stress) / (4 * Math.PI * rgCm ** 2) / stefanErgCm2SK4) / 4;
 }
 export function farLight(r: HoleDisc, bands: Bands): Float32Array {
   const x = Math.min(Math.max((Math.log10(r.eddington) + 6) / STEP, 0), RATES - 1.0001), i = Math.floor(x), f = x - i, star = lnStar(r), out = new Float32Array(3 * ABOVE.length);

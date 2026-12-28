@@ -1,7 +1,8 @@
+import { BoundedMap } from '../../../core/memory/cache';
 import { broken, unhandled } from '../../../core/result';
 import { groundHeight } from '../../../makers/land/planet-sites/land/ground/relief';
 import { climateFromGlobe, climateOverDryGround, weatherWorldFromPlanet } from '../../../kinds/land/planet/living/air/weather-climate';
-import { skyOf } from '../../../makers/land/terrain-processes/climate';
+import { skyOf } from '../../../makers/land/climate';
 import { activeStormsAt, weatherAt, type ClimateMean, type StormRecord, type WeatherError, type WeatherSample, type WeatherWorld } from '../../../makers/land/weather';
 import { entries, log, share } from '../../../search/field';
 import type { FieldSite } from '../../../search/field/site';
@@ -12,7 +13,7 @@ interface WeatherSiteCache {
   readonly storms: readonly StormRecord[];
 }
 
-const cacheByTime = new WeakMap<object, Map<string, WeatherSiteCache>>();
+const cacheByTime = new WeakMap<object, BoundedMap<string, WeatherSiteCache>>();
 const lastSampleBySite = new WeakMap<FieldSite, WeatherSample | null>();
 
 function resolveCache(site: FieldSite): WeatherSiteCache | null {
@@ -22,7 +23,7 @@ function resolveCache(site: FieldSite): WeatherSiteCache | null {
   const keyObj: object = site.living() ?? body;
   let timeMap = cacheByTime.get(keyObj);
   if (!timeMap) {
-    timeMap = new Map();
+    timeMap = new BoundedMap(16);
     cacheByTime.set(keyObj, timeMap);
   }
   const timeKey = `${body.id}:${site.time.toString()}`;
@@ -34,7 +35,6 @@ function resolveCache(site: FieldSite): WeatherSiteCache | null {
   const storms = activeStormsAt(world, climate, site.time);
   if (!storms.ok) return noWeather(storms.error);
   const entry: WeatherSiteCache = { world, climate, storms: storms.value };
-  if (timeMap.size > 16) timeMap.delete(timeMap.keys().next().value!);
   timeMap.set(timeKey, entry);
   return entry;
 }

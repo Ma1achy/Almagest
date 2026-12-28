@@ -106,7 +106,7 @@ describe('GAMER dust field', () => {
     }
     expect(worst).toBeLessThan(2e-3);
     expect(gamerFormula({ ...GAMER_DEFAULTS, floor: .11 })).not.toBe(gamerFormula());
-  }, 60000);
+  });
 
   test('each octave matrix is a rotation', () => {
     for (const M of GAMER_ROTATIONS) {
@@ -126,4 +126,4 @@ test('ships the means of the filter as they are measured, and makes a row as gam
     table.measured().forEach((m, j) => { expect(baked.mean[b]![j]! / m).toBeCloseTo(1, 9); expect(table.lnMean[j]).toBe(Math.log(baked.mean[b]![j]!)); });
     for (const su of [0, .1, .6, 1]) { const row = gamerRow(g, su); for (const i of [0, 9, 80, 300, 600]) expect(row[i]).toBeCloseTo(Math.log(gamerG(i * i * RADIAL_SCALE, su, g)), 10); }
   }
-}, 60_000);
+});

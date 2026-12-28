@@ -1,9 +1,9 @@
 import { broken } from '../../../core/result';
-import { interpolateAt, mean3, type Bands } from '../../../core/physics/light/bands';
-import { radiance } from '../../../core/physics/light/planck';
+import { interpolateAt, mean3, type Bands } from '../../../core/physics/light/emission/bands';
+import { planckTable } from '../light/planck-table';
 import { mirrorFront } from '../../simulate/matter/light/front';
 import { MATERIAL_WORDS, packMaterial } from './row';
-import { SUBSTANCES } from '../../../makers/shared/stuffs/substances';
+import { SUBSTANCES } from '../../../core/physics/matter/substances/index';
 import type { MaterialRow, Substance } from '../../../core/physics/matter/types';
 
 export const SUBSTANCE_FLOATS = 16;
@@ -20,12 +20,7 @@ export function substanceFloats(s: Substance, bands: Bands): number[] {
 }
 
 export function planckFloats(bands: Bands): Float32Array {
-  const { steps, from, to } = PLANCK, out = new Float32Array(steps * 4);
-  for (let i = 0; i < steps; i++) {
-    const T = from * (to / from) ** (i / (steps - 1));
-    for (let c = 0; c < 3; c++) out[4 * i + c] = Math.max(DARK, Math.log(bands.channels[c]!.reduce((a, [um, w]) => a + w * radiance(T, um, bands.z), 0)));
-  }
-  return out;
+  return planckTable(bands, PLANCK.steps, PLANCK.from, PLANCK.to / PLANCK.from, DARK);
 }
 
 export class MatterTable {

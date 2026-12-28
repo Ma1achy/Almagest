@@ -1,5 +1,7 @@
+export { smoothstep01 as smoothStep } from '../../../core/math/smooth';
+import { lightSpeedMS, parsecM } from '../../../core/physics/constants';
 import { broken } from '../../../core/result';
-import { log } from '../../../core/math/det';
+import { kardashev } from '../../shared/kardashev';
 import { SECOND, YEAR_S, moment, type Moment } from '../../../universe/time/clock';
 
 export { YEAR_S, type Moment };
@@ -56,12 +58,6 @@ export function clampUnit(value: number): Ratio {
   return value <= 0 ? 0 : value >= 1 ? 1 : value;
 }
 
-export function smoothStep(edgeLow: number, edgeHigh: number, value: number): Ratio {
-  const span = edgeHigh - edgeLow;
-  if (span === 0) return value >= edgeHigh ? 1 : 0;
-  const t = clampUnit((value - edgeLow) / span);
-  return t * t * (3 - 2 * t);
-}
 
 export function distance2M(pointA: LocalPoint2, pointB: LocalPoint2): Metres {
   return Math.hypot(pointB[0] - pointA[0], pointB[1] - pointA[1]);
@@ -89,8 +85,8 @@ export function polygonCentroid(ring: readonly LocalPoint2[]): LocalPoint2 {
 }
 
 // source: IAU 2015 Resolution B2, the parsec; SI, the speed of light.
-export const SPEED_OF_LIGHT_MS = 299792458;
-export const METRES_PER_PC: Metres = 3.0856775814913673e16;
+export const SPEED_OF_LIGHT_MS = lightSpeedMS;
+export const METRES_PER_PC: Metres = parsecM;
 export const PC_PER_YEAR_AT_C: Parsec = (SPEED_OF_LIGHT_MS * YEAR_S) / METRES_PER_PC;
 export const LIGHT_YEARS_PER_PC: LightYears = 1 / PC_PER_YEAR_AT_C;
 
@@ -104,5 +100,5 @@ export function lightTravelTicksForPc(distancePc: Parsec): Moment {
 
 // source: Sagan 1973, K = (log10(P in W) - 6) / 10.
 export function saganKardashevOfWatts(powerW: Watts): number {
-  return powerW > 0 ? (log(powerW) / Math.LN10 - 6) / 10 : 0;
+  return powerW > 0 ? kardashev(powerW) : 0;
 }

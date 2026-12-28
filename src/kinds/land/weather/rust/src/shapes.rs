@@ -1,6 +1,6 @@
 use crate::{
     kinds::*,
-    m::{mix, smooth},
+    math::{mix, smooth},
     noise::{noise, quantile, worley, Block},
 };
 

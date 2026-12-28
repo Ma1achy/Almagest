@@ -6,8 +6,8 @@ import { finerClimate } from '../../../makers/land/planet-sites/living/globe';
 import { groundCauses } from '../../../kinds/land/planet/living/ground/changes';
 import { magnetOf } from '../../../makers/land/planet-sites/living/of-body';
 import { groundHeight, type World } from '../../../makers/land/planet-sites/land/ground/relief';
-import { sampleClimateMonth } from '../../../makers/land/terrain-processes/climate';
-import { smooth } from '../../../makers/land/terrain-processes/noise';
+import { sampleClimateMonth } from '../../../makers/land/climate';
+import { smooth } from '../../../makers/land/terrain/noise';
 import type { Moment } from '../../../universe/time/clock';
 import {
   BODY_REGIMES,
@@ -19,7 +19,7 @@ import {
   type GroundCauses,
   type PlaceMatterRecord,
   type WorldMineralProfile,
-} from '../../../makers/land/terrain-processes/minerals';
+} from '../../../makers/land/minerals';
 import { AU, luminosity, type Body } from '../../../universe/systems/record';
 import { entries, log, share, withScience, type Limits } from '../../../search/field';
 import type { FieldSite } from '../../../search/field/site';

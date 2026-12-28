@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { FAR, FORMS, made, plain, slotsOf } from '../../../src/makers/life/flora/herbs/slots';
 import { PLANTS } from '../../../src/makers/life/flora/herbs/plants';
 import { TREES, tipPaint } from '../../../src/makers/life/flora/trees/all';
-import { colour, slab } from '../../../src/core/physics/light/pigment';
+import { colour, slab } from '../../../src/core/physics/light/colour/pigment';
 
 /** How far the year has gone in the autumn places (living-ground/scenes.ts `wood-autumn`). */
 const AUTUMN = 0.42;

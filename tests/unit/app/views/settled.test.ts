@@ -27,7 +27,7 @@ it('is settled only when nothing is under way and nothing is late', async () => 
   expect(await settled(session, { turn: () => new Promise(done => setTimeout(done, 5)) }, 30))
     .toEqual({ ok: false, error: { kind: 'late', late: ['web', 'ground 3'], seconds: 0.03 } });
   expect((await ask(session, 'view volume')).value).toMatchObject({ after: 'volume', late: ['web', 'ground 3'] });
-}, 60_000);
+});
 
 it('names what is late when the crew never ends', async () => {
   vi.stubGlobal('__ALMAGEST_VERSION__', '0');
@@ -39,7 +39,7 @@ it('names what is late when the crew never ends', async () => {
   if (!done.ok) expect(done.error.late.join(' ')).toMatch(/web|galaxies/);
   session.gpu.close();
   vi.unstubAllGlobals();
-}, 60_000);
+});
 
 it('gives one answer for every view on the page and to the tool', async () => {
   vi.stubGlobal('__ALMAGEST_VERSION__', '0');

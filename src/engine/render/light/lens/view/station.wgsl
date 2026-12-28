@@ -2,8 +2,7 @@
 // It is lit by a star, S.sun, with the share S.light of the Sun's light at the Earth, and by its own warmth. The caller declares  heat(T), light of a black body in the bands in use, and gives their wavelengths, um.
 struct Station { eye: vec3f, light: f32, right: vec4f, up: vec4f, back: vec4f, sun: vec4f, um: vec4f }
 fn sn_h(i: i32, j: i32, k: i32, s: i32) -> u32 {
-  var h = (bitcast<u32>(i) * 0x8da6b343u) ^ (bitcast<u32>(j) * 0xd8163841u) ^ (bitcast<u32>(k) * 0xcb1ab31fu) ^ (bitcast<u32>(s) * 0x9e3779b1u);
-  h = (h ^ (h >> 15u)) * 0x2c1b3c6du; h = (h ^ (h >> 12u)) * 0x297a2d39u; return h ^ (h >> 15u);
+  return lattice_star(u32(i), u32(j), u32(k), u32(s));
 }
 fn sn_u(i: i32, j: i32, k: i32, s: i32) -> f32 { return f32(sn_h(i, j, k, s)) * 2.3283064365386963e-10; }
 fn sn_g(h: u32, p: vec3f) -> f32 { return dot(vec3f(f32(h & 1023u), f32((h >> 10u) & 1023u), f32((h >> 20u) & 1023u)) / 511.5 - 1.0, p); }

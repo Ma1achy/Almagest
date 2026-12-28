@@ -98,7 +98,7 @@ it('keeps the ordered stars, weights and brick words of four moving views', () =
     return first;
   });
   expect(cuts).toEqual(['898e74e2', '63bb4893', '44385820', 'e1a0ae85']);
-}, 60000);
+});
 
 it('assigns each signed cell once, even across the root edge, a full tree and a gap over 32 levels', () => {
   for (const level of [-31, -1]) {
@@ -226,4 +226,4 @@ it('gives the bare picture the bricks and stars of the photograph, and a box rou
     expect(lo[k]).toBeGreaterThanOrEqual(low[k]!);
     expect(lo[k]! + edge).toBeLessThanOrEqual(high[k]!);
   }
-}, 60000);
+});

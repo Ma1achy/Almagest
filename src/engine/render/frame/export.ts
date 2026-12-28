@@ -1,3 +1,4 @@
+import { crc32 } from '../../../core/math/crc32';
 import { attempt, attemptAsync, failed, type Result } from '../../../core/result';
 import { commonIn, KINDS, LAW_KEYS, setCommon } from '../../../universe/common';
 import { defects } from '../film/parameters';
@@ -150,14 +151,7 @@ export async function embedViewportMetadata(png: Blob, json: string): Promise<Re
   view.setUint32(0, data.length);
   chunk.set([105, 84, 88, 116], 4);
   chunk.set(data, 8);
-  let crc = 0xffffffff;
-  for (const byte of chunk.subarray(4, -4)) {
-    crc ^= byte;
-    for (let i = 0; i < 8; i++) {
-      crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
-    }
-  }
-  view.setUint32(chunk.length - 4, (crc ^ 0xffffffff) >>> 0);
+  view.setUint32(chunk.length - 4, crc32(chunk.subarray(4, -4)));
   return attempt(() => new Blob([png.slice(0, endStart), chunk, end], { type: 'image/png' }), cause => ({ kind: 'write', cause } as const));
 }
 

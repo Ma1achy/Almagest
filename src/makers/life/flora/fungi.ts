@@ -29,8 +29,8 @@ export const fungiSky = (id: FungiId): OldSky => { const [az, el, haze] = FUNGI_
 export const FUNGI_REACH: Metres = 40;
 
 interface Core { memory: WebAssembly.Memory; at(): number; size(): number; room(n: number): number; scene(): number; light(): number; about(): number; parts(): number; copies(): number; ground(n: number): number; made(part: number, level: number): number }
-const core = wasmCore<Core>('fungi', () => new URL('./fungi.wasm', import.meta.url), 'e448cd31c2b0');
-const green = wasmCore<Core>('small-green', () => new URL('./small-green.wasm', import.meta.url), '30fd6407d5bc');
+const core = wasmCore<Core>('fungi', () => new URL('./fungi.wasm', import.meta.url), 'c9022f903684');
+const green = wasmCore<Core>('small-green', () => new URL('./small-green.wasm', import.meta.url), 'dddac199f257');
 export const FUNGI_MAKER = `${core.version}.${green.version}`;
 const apart = slow<FungiTable>('fungi');
 export const fungiHere = (id: FungiId, onHere?: () => void): boolean => apart.here(id, onHere);

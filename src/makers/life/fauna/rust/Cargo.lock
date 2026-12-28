@@ -3,5 +3,33 @@
 version = 4
 
 [[package]]
+name = "almagest-math"
+version = "0.1.0"
+
+[[package]]
+name = "body"
+version = "0.1.0"
+dependencies = [
+ "almagest-math",
+]
+
+[[package]]
+name = "creature-generator"
+version = "0.1.0"
+dependencies = [
+ "body",
+ "rosse-motion",
+]
+
+[[package]]
 name = "fauna"
+version = "0.1.0"
+dependencies = [
+ "body",
+ "creature-generator",
+ "rosse-motion",
+]
+
+[[package]]
+name = "rosse-motion"
 version = "0.1.0"

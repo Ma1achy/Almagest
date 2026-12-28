@@ -8,8 +8,8 @@ mod coat;
 #[path = "../../fungi/src/door.rs"]
 pub mod door;
 #[path = "../../fungi/src/geometry.rs"]
-mod g;
-#[path = "../../fungi/src/ground.rs"]
+mod geometry;
+#[path = "../../fungi/src/sites/ground.rs"]
 mod ground;
 mod land;
 mod law;

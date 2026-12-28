@@ -27,7 +27,7 @@ pub fn halves(d: f32, e: f32) -> (f32, f32) {
     let all = if d < 2e-2 { 1. - 0.5 * d + d * d / 6. } else { (1. - e) / d };
     (all - far, far)
 }
-pub use crate::m::par;
+pub use crate::math::par;
 pub struct Out<T>(*mut T);
 unsafe impl<T> Sync for Out<T> {}
 impl<T> Out<T> {

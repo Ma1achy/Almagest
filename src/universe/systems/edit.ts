@@ -1,3 +1,4 @@
+import { solarLuminosityW } from '../../core/physics/constants';
 import * as det from '../../core/math/det';
 import { AU, DAY, EARTH_KG, EARTH_M, SUN_KG, SUN_M, bodyOf, pairOf, periodOf, massOf, starsUnder, luminosity, type Body, type StarSystem } from './record';
 import { balance, dwarf } from './bodies';
@@ -160,7 +161,7 @@ export function applyEdits(from: StarSystem, edits: Edits): { system: StarSystem
     let up: Body = b;
     for (let k = 0; k < 8 && up.about && bodyOf(s, up.about) && bodyOf(s, up.about)!.kind !== 'star'; k++) up = bodyOf(s, up.about)!;
     if (warmthChanged) {
-      const lit = (of: StarSystem, world: Body, sun: Body) => balance(starsUnder(of, sun.about!).reduce((a, x) => a + luminosity(x), 0) / 3.828e26, sun.orbit!.a / AU, REFLECTS[world.make], sun.orbit!.e);
+      const lit = (of: StarSystem, world: Body, sun: Body) => balance(starsUnder(of, sun.about!).reduce((a, x) => a + luminosity(x), 0) / solarLuminosityW, sun.orbit!.a / AU, REFLECTS[world.make], sun.orbit!.e);
       const seeded = bodyOf(from, b.id);
       let top = seeded;
       for (let k = 0; k < 8 && top?.about && bodyOf(from, top.about) && bodyOf(from, top.about)!.kind !== 'star'; k++) top = bodyOf(from, top.about);

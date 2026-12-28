@@ -3,7 +3,8 @@ name = "planet-ocean"
 version = "0.2.0"
 edition = "2021"
 [dependencies]
-planet-water = { path = "../planet-water" }
+sea = { path = "../../../../land/sea/rust", default-features = false, features = ["surface"] }
+planet-water = { path = "../../../../land/sea/rust/water" }
 # flesh, skin and nothing else of it: one system for animals
 animals = { path = "../../../fauna/cast/rust/animals" }
 [profile.release]

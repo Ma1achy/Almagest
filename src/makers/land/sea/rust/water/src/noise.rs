@@ -1,14 +1,8 @@
+#[path = "../../../../../../core/random/lattice.twin.rs"]
+mod lattice;
 #[inline]
 pub fn hash(x: i32, y: i32, z: i32, s: u32) -> u32 {
-    let mut h = (x as u32).wrapping_mul(0x9E3779B1)
-        ^ (y as u32).wrapping_mul(0x85EBCA77).rotate_left(13)
-        ^ (z as u32).wrapping_mul(0xC2B2AE3D).rotate_left(7)
-        ^ s.wrapping_mul(0x27D4EB2F);
-    h ^= h >> 15;
-    h = h.wrapping_mul(0x2C1B3C6D);
-    h ^= h >> 12;
-    h = h.wrapping_mul(0x297A2D39);
-    h ^ (h >> 15)
+    lattice::lattice_water(x as u32, y as u32, z as u32, s)
 }
 #[inline]
 pub fn unit(h: u32) -> f32 {

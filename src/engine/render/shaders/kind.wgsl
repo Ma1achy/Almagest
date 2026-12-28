@@ -11,7 +11,7 @@ struct Hit { p: vec3f, n: vec3f, uv: vec2f, part: u32, edge: f32, own: f32 }
 
 fn turned(v: vec3f, q: vec4f) -> vec3f { let t = 2.0 * cross(q.xyz, v); return v + q.w * t + cross(q.xyz, t); }
 
-// A unit vector and a share, in one word: 12 bits each way and 8. Twin: `pack` in src/makers/built/craft/laid/mesh.ts.
+// A unit vector and a share, in one word: 12 bits each way and 8. Twin: `pack` in src/makers/shared/laid/mesh.ts.
 fn short_way(w: u32) -> vec3f { let q = vec2f(f32(w & 4095u), f32((w >> 12u) & 4095u)); return unfolded(max((q - select(vec2f(0.0), vec2f(4096.0), q >= vec2f(2048.0))) / 2047.0, vec2f(-1.0))); }
 fn short_word(n: vec3f, share: f32) -> u32 {
   let q = vec2i(round(folded(n) * 2047.0));

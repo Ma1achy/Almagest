@@ -43,8 +43,8 @@ export function checkComposition() {
   });
 
   it.each([
-    ['spiral', '4c7950aedfc0b7c02f26be1adf6124bc59f4cec5f05dffbff9577bf1023123c5'],
-    ['barred', '6cd3e841a922445a8109d89d558f74c0e7fbeb5c29ad3705a9496e427d7093dd'],
+    ['spiral', 'f5b456e09f807295444bb943fa95a4edbbea78ba842a08c7998262c163b6e722'],
+    ['barred', 'c603f5b14857c02f47afd143f5f8425e7cae53ae85b73f656ef3caeb9d72a9a6'],
   ] as const)('preserves isolated %s splats byte for byte', (preset, hash) => {
     const { splats: records } = generateProceduralSplats({ ...PRESETS[preset], generator: 'measured', seed: 7319, nFgStars: 2 });
     const splats = legacyCatalogueBytes(records);

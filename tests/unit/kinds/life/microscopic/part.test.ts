@@ -5,12 +5,12 @@ import { systemFrames } from '../../../../../src/engine/simulate/worlds/scene';
 import { MILKY_WAY_KPC_PER_UNIT } from '../../../../../src/makers/cosmos/galaxy/catalogue/milky-way';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';
 import { livingScene } from '../../../../../src/kinds/land/planet/living/example';
-import { LADDERS, aimAt } from '../../../../../src/makers/built/made/small/ladder';
+import { LADDERS, aimAt } from '../../../../../src/makers/shared/small/ladder';
 import { LEAF_HIGH_M, thingAt } from '../../../../../src/kinds/life/microscopic/view/object';
 import { cameraAt, halfOf } from '../../../../../src/kinds/life/microscopic/view/camera';
 import { SMALL_SCENES } from '../../../../../src/kinds/life/microscopic/view/scene-list';
 import { frameOf } from '../../../../../src/kinds/life/microscopic/view/scene-frame';
-import { onSheet } from '../../../../../src/makers/built/made/small/thing';
+import { onSheet } from '../../../../../src/makers/shared/small/thing';
 import { poseAt } from '../../../../../src/kinds/life/microscopic/way';
 import { moved, smallNow, told } from '../../../../../src/ui/small';
 

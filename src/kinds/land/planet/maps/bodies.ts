@@ -1,6 +1,6 @@
 import { interp } from '../../../../core/math/table';
 import { FLOWS, KINDS } from '../giants/kinds';
-import { dot } from '../../../../makers/land/terrain-processes/noise';
+import { dot } from '../../../../makers/land/terrain/noise';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { spotLight } from '../../../../makers/cosmos/magnetism/star/look';
 import { spotsSeen, spotted } from '../../../../makers/cosmos/magnetism/star/spots';

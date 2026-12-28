@@ -1,4 +1,4 @@
-import { smoothstep01 } from '../../../../../core/math/smooth';
+import { risingRamp as smoothstep01 } from '../../../../../core/math/smooth';
 import { inReach, nearThreshold } from '../../scene/stellar/near-light';
 import { ownedByCatalogue, proceduralShare } from '../../scene/stellar/solar-neighbourhood';
 import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, Word } from '../../types';

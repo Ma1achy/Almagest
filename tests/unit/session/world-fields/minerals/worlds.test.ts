@@ -1,12 +1,12 @@
 import { woodland } from '../../../search/field/woodland';
 import { describe, expect, it } from 'vitest';
-import { direction } from '../../../../../src/core/math/cube';
-import { placeMatter } from '../../../../../src/makers/land/terrain-processes/minerals/place';
-import { radiationAtPlace } from '../../../../../src/makers/land/terrain-processes/minerals/radiation';
-import { resourcesAt } from '../../../../../src/makers/land/terrain-processes/minerals/resources';
-import { stableIceShares } from '../../../../../src/makers/land/terrain-processes/minerals/soil-ores';
-import { rawProvinceWeights } from '../../../../../src/makers/land/terrain-processes/minerals/profile/provinces';
-import { type GroundCauses, buildWorldProfile } from '../../../../../src/makers/land/terrain-processes/minerals/world-profile';
+import { direction } from '../../../../../src/core/math/geometry/cube';
+import { placeMatter } from '../../../../../src/makers/land/minerals/place';
+import { radiationAtPlace } from '../../../../../src/makers/land/minerals/radiation';
+import { resourcesAt } from '../../../../../src/makers/land/minerals/resources';
+import { stableIceShares } from '../../../../../src/makers/land/minerals/soil-ores';
+import { rawProvinceWeights } from '../../../../../src/makers/land/minerals/profile/provinces';
+import { type GroundCauses, buildWorldProfile } from '../../../../../src/makers/land/minerals/world-profile';
 import { fieldList } from '../../../../../src/search/field/list.dev';
 import { fieldOf, fields, readField } from '../../../../../src/search/fields';
 import { fieldSite } from '../../../../../src/search/field/site';
@@ -265,5 +265,5 @@ describe('field register integration', () => {
       expect(Math.abs(a - b), id).toBeLessThan(1e-5);
     }
     expect(readField(fieldOf('ground.rock'), left)).toEqual(readField(fieldOf('ground.rock'), right));
-  }, 240000);
+  });
 });

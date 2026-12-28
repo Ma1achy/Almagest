@@ -1,4 +1,4 @@
-use ::body::{film::*, m::*, mesh::Mesh, *};
+use ::body::{film::*, vector::*, mesh::Mesh, *};
 pub struct Shape {
     pub m: Mesh,
     pub q: Vec<V>,

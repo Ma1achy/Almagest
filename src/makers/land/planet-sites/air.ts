@@ -1,3 +1,4 @@
+import { boltzmannJK } from '../../../core/physics/constants';
 /**
  * The air of a sphere: gas and dust in still shells, per unit of starlight, so that no table holds a star's size, strength or
  * direction (docs/planet-architecture.md 2.9). Single scattering is marched in engine/body/shaders/air.wgsl; what is scattered more often is
@@ -6,7 +7,7 @@
  */
 import { WATER_ROWS } from './living/water';
 import { Table } from '../../../core/memory/table';
-import type { Bands } from '../../../core/physics/light/bands';
+import type { Bands } from '../../../core/physics/light/emission/bands';
 import { gasScaleM } from '../../../core/physics/matter/gas-scale';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { atOnce } from '../../cosmos/galaxy/slices';
@@ -82,7 +83,7 @@ export const dustAt = (h: number, scale: number) => Math.exp(-h / scale + 0.03 *
 
 export const channelsOf = (a: Air, gravity: number, bands: Bands, longest?: number): Channel[] => atOnce(channelSteps(a, gravity, bands, longest));
 function* channelSteps(a: Air, gravity: number, bands: Bands, longest = LONGEST_UM): Generator<void, Channel[]> {
-  const H = gasScaleM(a, gravity), base = grains(a.dust, 0.55).extinction, n = a.pressurePa / (1.380649e-23 * a.temperatureK);
+  const H = gasScaleM(a, gravity), base = grains(a.dust, 0.55).extinction, n = a.pressurePa / (boltzmannJK * a.temperatureK);
   let column = 0;
   for (let h = 50; h < 12 * H; h += 100) column += 100 * dustAt(h, H);
   const made: Channel[] = [];

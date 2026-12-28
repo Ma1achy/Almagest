@@ -46,7 +46,7 @@ it('keeps ten commands in order, isolates sessions, closes, times out and report
   } finally {
     for (const s of [first,second]) if (existsSync('.almagest-' + s.session + '.sock')) run('close',s.session);
   }
-}, 240000);
+});
 it('reports usage errors before opening any device', () => {
   expect(run('lokk').error).toContain('look');
   expect(run('look','--size','0x30').error).toContain('--size');

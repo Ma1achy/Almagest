@@ -1,4 +1,4 @@
-use crate::m::*;
+use crate::vector::*;
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
 use std::sync::{

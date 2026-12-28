@@ -3,7 +3,7 @@
   "comment-unsure": 1
  },
  "all of src": {
-  "repeated": 48
+  "repeated": 21
  },
  "aurora/door.rs": {
   "comment-unsure": 4
@@ -47,6 +47,9 @@
  "catalogue/members.ts": {
   "comment-unsure": 3
  },
+ "catalogue/query.worker.ts": {
+  "unsafe-type": 1
+ },
  "census/formation.ts": {
   "comment-unsure": 6
  },
@@ -63,52 +66,16 @@
   "comment-unsure": 3,
   "unsafe-type": 1
  },
- "crags/contact.rs": {
-  "comment-unsure": 3
- },
  "crags/crag.rs": {
   "comment-unsure": 2
  },
  "crags/door.rs": {
   "comment-unsure": 3
  },
- "crags/lake.rs": {
-  "comment-unsure": 2
- },
  "crags/mass.rs": {
   "comment-unsure": 10
  },
- "crags/noise.rs": {
-  "comment-unsure": 6
- },
- "crags/places.rs": {
-  "comment-unsure": 1
- },
- "crags/relief.rs": {
-  "comment-unsure": 6
- },
- "crags/rock.rs": {
-  "comment-unsure": 1
- },
  "crags/stone.rs": {
-  "comment-unsure": 1
- },
- "crags/valley.rs": {
-  "comment-unsure": 5
- },
- "early-universe/cluster.rs": {
-  "comment-unsure": 1
- },
- "early-universe/door.rs": {
-  "comment-unsure": 1
- },
- "early-universe/gas.rs": {
-  "comment-unsure": 1
- },
- "early-universe/noise.rs": {
-  "comment-unsure": 1
- },
- "early-universe/table.rs": {
   "comment-unsure": 1
  },
  "faults/blocks.rs": {
@@ -119,9 +86,6 @@
  },
  "faults/door.rs": {
   "comment-unsure": 5
- },
- "faults/draw.rs": {
-  "comment-unsure": 4
  },
  "faults/faults.rs": {
   "comment-unsure": 2
@@ -135,9 +99,6 @@
  "faults/sheet.rs": {
   "comment-unsure": 3
  },
- "faults/shots.rs": {
-  "comment-unsure": 1
- },
  "faults/work.rs": {
   "comment-unsure": 3
  },
@@ -146,6 +107,18 @@
  },
  "ground/held.ts": {
   "shared-variable": 1
+ },
+ "land/lake.rs": {
+  "comment-unsure": 2
+ },
+ "land/places.rs": {
+  "comment-unsure": 1
+ },
+ "land/relief.rs": {
+  "comment-unsure": 6
+ },
+ "land/valley.rs": {
+  "comment-unsure": 1
  },
  "local-ground/cinders.rs": {
   "comment-unsure": 1
@@ -159,34 +132,31 @@
  "local-ground/land.rs": {
   "comment-unsure": 2
  },
- "local-ground/lay.rs": {
-  "comment-unsure": 1
- },
- "local-ground/math.rs": {
-  "comment-unsure": 1
- },
- "local-ground/paint.rs": {
-  "comment-unsure": 3
- },
  "local-ground/pat.rs": {
   "comment-unsure": 3
- },
- "local-ground/place.rs": {
-  "comment-unsure": 4
- },
- "local-ground/places2.rs": {
-  "comment-unsure": 1
  },
  "local-ground/sky.rs": {
   "comment-unsure": 1
  },
- "local-ground/soil.rs": {
+ "orbits/stable.ts": {
   "comment-unsure": 1
  },
- "local-ground/stone.rs": {
-  "comment-unsure": 3
+ "places/place.rs": {
+  "comment-unsure": 4
  },
- "orbits/stable.ts": {
+ "places/places2.rs": {
+  "comment-unsure": 1
+ },
+ "primordial/cluster.rs": {
+  "comment-unsure": 1
+ },
+ "primordial/door.rs": {
+  "comment-unsure": 1
+ },
+ "primordial/gas.rs": {
+  "comment-unsure": 1
+ },
+ "primordial/table.rs": {
   "comment-unsure": 1
  },
  "sky/index.ts": {
@@ -219,6 +189,18 @@
  "stars/young.ts": {
   "comment-unsure": 1
  },
+ "surface/lay.rs": {
+  "comment-unsure": 1
+ },
+ "surface/paint.rs": {
+  "comment-unsure": 3
+ },
+ "surface/soil.rs": {
+  "comment-unsure": 1
+ },
+ "surface/stone.rs": {
+  "comment-unsure": 3
+ },
  "systems/bodies.ts": {
   "comment-unsure": 5
  },
@@ -247,14 +229,8 @@
  "time/now.ts": {
   "comment-unsure": 1
  },
- "universe/catalogue.worker.ts": {
-  "unsafe-type": 1
- },
  "universe/interface.ts": {
   "comment-unsure": 19
- },
- "universe/kernels.ts": {
-  "unsafe-type": 1
  },
  "universe/serve.ts": {
   "unsafe-type": 1
@@ -287,6 +263,12 @@
   "comment-unsure": 4
  },
  "valley/wood.rs": {
+  "comment-unsure": 1
+ },
+ "views/draw.rs": {
+  "comment-unsure": 4
+ },
+ "views/shots.rs": {
   "comment-unsure": 1
  },
  "web/origins.ts": {

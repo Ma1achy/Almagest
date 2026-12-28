@@ -1,22 +1,24 @@
+import latticeWgsl from '../../../../core/random/lattice.wgsl?raw';
+import { parsecM } from '../../../../core/physics/constants';
 import { broken } from '../../../../core/result';
 // source: cloud/stars-look-3
 import { Table } from '../../../../core/memory/table';
 import gasWgsl from './star.wgsl?raw';
 import cellsWgsl from '../cells.wgsl?raw';
-import noiseWgsl from '../../../../engine/render/study/shaders/star-noise.wgsl?raw';
+import noiseWgsl from '../../../../engine/render/shaders/star-noise.wgsl?raw';
 import { seconds, type Moment } from '../../../../universe/time/clock';
 import { flattened, turning } from '../../../../universe/systems/air/gassy';
-import type { Bands } from '../../../../core/physics/light/bands';
+import type { Bands } from '../../../../core/physics/light/emission/bands';
 import type { BodyFrame } from '../../../../engine/simulate/worlds/frame';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
-import { HELIUM_II, HYDROGEN, lineShare, NEBULA_RED, OXYGEN, type Lines } from '../../../../core/physics/light/lines';
+import { HELIUM_II, HYDROGEN, lineShare, NEBULA_RED, OXYGEN, type Lines } from '../../../../core/physics/light/emission/lines';
 import { glowRows } from '../neutron/index';
 import type { PartLayer, TracePart } from '../../../../engine/render/worlds/trace-part.gpu';
 import { radiance } from '../../../../core/physics/light/planck';
 import type { BodyScene, Sphere } from '../../../../engine/simulate/worlds/scene';
 import { LAYER_TEXELS, type TableRoom } from '../../../../engine/render/worlds/layers';
 import { unitS, hueOf, WOLF, RUBBLE_GAS, gasReach } from './light';
-const KINDS = { wind: 0, 'wolf-rayet': 0, fast: 0, dust: 1, brown: 2, rubble: 3, nebula: 4 } as const, PC = 3.0856775814913673e16;
+const KINDS = { wind: 0, 'wolf-rayet': 0, fast: 0, dust: 1, brown: 2, rubble: 3, nebula: 4 } as const, PC = parsecM;
 export const GasRows = new Table('GAS', { x: ['x', 'y', 'z', 'ball'], y: ['x', 'y', 'z', 't'], z: ['x', 'y', 'z'], own: ['kind', 'kelvin', 'seed', 'reach'], a: ['x', 'y', 'z', 'w'], b: ['x', 'y', 'z', 'w'], c: ['x', 'y', 'z', 'w'], d: ['x', 'y', 'z', 'w'], red: ['r', 'g', 'b'], blue: ['r', 'g', 'b'], hue: ['r', 'g', 'b'] } as const);
 export function gasRows(s: Sphere, row: number, view: (v: readonly number[]) => Vector3, bands: Bands, now: Moment): Float32Array<ArrayBuffer> {
   const g = s.gassy!, k = g.gas, out = new Float32Array(4 * LAYER_TEXELS), ax = (i: number) => { const v = view(g.axes.slice(3 * i, 3 * i + 3)); return { x: v[0], y: v[1], z: v[2] }; }, lines = (l: Lines, by: number) => { const v = lineShare(bands, l); return { r: v[0] * by, g: v[1] * by, b: v[2] * by }; }, four = (x = 0, y = 0, z = 0, w = 0) => ({ x, y, z, w });
@@ -31,7 +33,7 @@ export function gasRows(s: Sphere, row: number, view: (v: readonly number[]) => 
   GasRows.writeSome({ x: { ...ax(0), ball: row }, y: { ...ax(1), t }, z: ax(2), own: { kind: KINDS[k.kind], kelvin: s.temperatureK, seed: g.seed % 65536, reach: gasReach(s, k) }, hue: { r: hue[0], g: hue[1], b: hue[2] }, ...said }, out);
   return out;
 }
-export const gasPart: TracePart = { id: 'gassy', shares: [noiseWgsl, cellsWgsl], module: gasWgsl, tables: 2, at: { ball: `if (b.star > 0.5 && gs_here(b)) {
+export const gasPart: TracePart = { id: 'gassy', shares: [latticeWgsl, noiseWgsl, cellsWgsl], module: gasWgsl, tables: 2, at: { ball: `if (b.star > 0.5 && gs_here(b)) {
   let seen = gs_look(b, p, d, ahead, id.xy);
   light += through * seen.light;
   if (dist == 0.0 && (seen.hit > 0.5 || seen.through.y < 0.98)) { dist = b.dist; }

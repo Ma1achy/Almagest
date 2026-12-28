@@ -1,5 +1,5 @@
 import { materialRow } from '../../../core/physics/matter/types';
-import { substance } from '../../../makers/shared/stuffs/substances';
+import { substance } from '../../../core/physics/matter/substances/index';
 import { Fields, type FieldId, type Owner } from './index';
 
 const STILL = [0, 0, 0] as const, GREY = { material: materialRow({ sub: [substance('grey'), 0xffffffff, 0xffffffff, 0xffffffff] }), wet: 0, broken: 0.3 };

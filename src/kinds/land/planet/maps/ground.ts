@@ -1,6 +1,6 @@
 import { atOnce } from '../../../../makers/cosmos/galaxy/slices';
 import { worldFor } from '../../../../engine/run/fields/near';
-import { CELLS, STORE, direction, nodeAt, texelM } from '../../../../core/math/cube';
+import { CELLS, STORE, direction, nodeAt, texelM } from '../../../../core/math/geometry/cube';
 import { inWorker, painted } from '../../../../makers/land/planet-sites/made';
 import { makePage, shareOf, steep } from '../land/page';
 import { listOf, matter, sheet, type Land, type Matter } from '../../../../makers/land/planet-sites/land/ground/relief';

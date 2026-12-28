@@ -3,7 +3,7 @@ import { CLIMATE_SIDE, eastOf, readAt } from '../../../../../../../src/makers/la
 import { globeOf } from '../../../../../../../src/makers/land/planet-sites/living/ground/relief';
 import { WORLDS } from '../../../../../../../src/makers/land/planet-sites/living/record';
 import { broad, large } from '../../../../../../../src/makers/land/planet-sites/living/globe';
-import { add, cross, scale, unit } from '../../../../../../../src/makers/land/terrain-processes/noise';
+import { add, cross, scale, unit } from '../../../../../../../src/makers/land/terrain/noise';
 import type { Vector3 } from '../../../../../../../src/core/physics/light/sunlight';
 
 const P = WORLDS.wet, mean = (x: number[]) => x.reduce((a, b) => a + b, 0) / x.length;

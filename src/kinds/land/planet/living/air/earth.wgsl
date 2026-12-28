@@ -1,6 +1,6 @@
 // source: cloud/planet-clouds-4 render.rs (Scene::ground)
 // source: noise.rs (noise, fbm); p in km
-fn old_hash(x: i32, y: i32, z: i32, s: u32) -> u32 { var h = (bitcast<u32>(x) * 0x8da6b343u) ^ (bitcast<u32>(y) * 0xd8163841u) ^ (bitcast<u32>(z) * 0xcb1ab31fu) ^ (s * 0x9e3779b9u); h ^= h >> 15u; h *= 0x2c1b3c6du; h ^= h >> 12u; h *= 0x297a2d39u; return h ^ (h >> 15u); }
+fn old_hash(x: i32, y: i32, z: i32, s: u32) -> u32 { return lattice_weather(u32(x), u32(y), u32(z), s); }
 fn old_corner(cell: vec3i, f: vec3f, at: vec3i, s: u32) -> f32 { let w = old_hash(cell.x + at.x, cell.y + at.y, cell.z + at.z, s); let g = vec3f(vec3u(w & 1023u, (w >> 10u) & 1023u, (w >> 20u) & 1023u)) * (2.0 / 1023.0) - 1.0; return dot(g, f - vec3f(at)); }
 fn old_noise(p: vec3f, s: u32) -> f32 {
   let i = floor(p); let f = p - i; let n = vec3i(i); let w = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);

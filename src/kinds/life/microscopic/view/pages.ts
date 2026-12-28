@@ -2,7 +2,7 @@ import type { JobSource } from '../../../../engine/run/jobs/queue';
 import { branch } from '../branch';
 import { inIce } from '../cell/bacterium';
 import { seats } from '../cell';
-import { LADDERS, STEP, type Bed, type Page } from '../../../../makers/built/made/small/ladder';
+import { LADDERS, STEP, type Bed, type Page } from '../../../../makers/shared/small/ladder';
 import { againstLight, frozen, membrane, metal, plastid, leafEpidermis } from '../tissues/leaf';
 import { charge, felt } from '../cell/crystal';
 import { pond } from '../ground/pond';

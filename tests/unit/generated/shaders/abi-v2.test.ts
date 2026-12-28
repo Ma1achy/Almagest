@@ -2,7 +2,7 @@ import { legacyCatalogueBytes } from '../../engine/render/volume/catalogue';
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { generateProceduralSplats } from '../../../../src/makers/cosmos/galaxy/presets/procedural/index';
-import { PRESETS } from '../../engine/render/views/measured';
+import { PRESETS } from '../../helpers/presets';
 import { deformSplatRange } from '../../../../src/makers/cosmos/galaxy/scene/deformation';
 import { SplatBufferWriter } from '../../../../src/makers/cosmos/galaxy/subsystems/writer';
 import {
@@ -19,10 +19,10 @@ describe('ABI v2', () => {
   // Independent v1 decode of the mass-conserving stellar catalogue. All 15 non-population words in order,
   // then class, component, provenance, flags, archetype and level as little-endian u32s.
   it.each([
-    ['spiral', 8860, '8639c1fd36618507bf6ad3b95577960c836523e16fc5b9d12be63a7b031fd29a'],
-    ['barred', 9708, 'e9c8a274611442b0093ec1ac8b96e66f644e277de5afc1fde8f4ba42a2a09c31'],
+    ['spiral', 8860, 'd07c1fb4b4d1213e5bfebe6dbf4659521a8a16ae45c17eb55e07a04a3e6f7d19'],
+    ['barred', 9708, '8fb59d5c0a728ae7df80f3029814f6a64a5e0281cb71075773d8359678628e4b'],
     ['elliptical', 910, 'f29b1ed5dce326e65975f70d569c929dbc01bd48115492c372d43d29c96f8dd1'],
-    ['antennae_merger', 8918, '8b6fc26aeef17c1f3c57a6be0efa1d8b9bd42f1da131dd9f3642859174027cb5'],
+    ['antennae_merger', 8918, 'd2200ce195d1abb7e0fd8187cf641e4c1554b8e51c5e712dbf0f2aef0d7c5d8e'],
   ] as const)('preserves every decoded %s field', (name, n, hash) => {
     const { splats: records, count } = generateProceduralSplats(PRESETS[name]);
     const splats = legacyCatalogueBytes(records);

@@ -94,7 +94,7 @@ describe('the late part from shape and stuff alone', () => {
   it('one room in five stuffs rings in their order', () => {
     const rings = (walls: string, wet = 0) => { const { solved } = sure(hearRoom({ longM: 10, wideM: 7, highM: 4, walls, floor: walls, ceiling: walls }, AIR, 3, { loadPa: 3e4, wet, frozen: false })); return ringsFor(solved.tail)[3]; }, [steel, brick, bark, soil, snow] = ['iron', 'brick', 'oak bark', 'soil', 'snow'].map(w => rings(w));
     expect(steel).toBeGreaterThan(brick!); expect(brick).toBeGreaterThan(bark!); expect(bark).toBeGreaterThan(soil!); expect(soil).toBeGreaterThan(snow!); expect(rings('soil', 0.9)).toBeGreaterThan(soil!);
-  }, 60_000);
+  });
 });
 
 describe('the same for all', () => {

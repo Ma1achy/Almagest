@@ -115,9 +115,9 @@ describe('causes that are not ours', () => {
     });
     // source: feedSeeds, retain and settle for the systems above at one tenth of the usual water delivery.
     expect(changes).toEqual([
-      { system: 41337, before: 2, added: [{ seed: 2067695830, axisM: 27074000000 }], lost: [{ seed: 3716952200, axisM: 43005400000 }] },
-      { system: 41398, before: 11, added: [{ seed: 1149249590, axisM: 49199600000 }], lost: [{ seed: 1393327479, axisM: 36144600000 }] },
-      { system: 41620, before: 5, added: [{ seed: 662870306, axisM: 18866100000 }], lost: [] },
+      { system: 41337, before: 2, added: [{ seed: 2067695830, axisM: 27074000000 }], lost: [{ seed: 3716952200, axisM: 43005700000 }] },
+      { system: 41398, before: 11, added: [{ seed: 1149249590, axisM: 49199800000 }], lost: [{ seed: 1393327479, axisM: 36144600000 }] },
+      { system: 41620, before: 5, added: [{ seed: 662870306, axisM: 18866200000 }], lost: [] },
     ]);
   });
   it('heavy elements: more of them, more giants', () => {

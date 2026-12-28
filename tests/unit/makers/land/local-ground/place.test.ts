@@ -10,7 +10,7 @@ import { inFrame } from '../../../../../src/core/physics/frames/stand';
 import { ballMesh } from '../../../../../src/engine/simulate/surface/ball';
 import { groundPieces, CLASSES, lumpOf } from '../../../../../src/kinds/land/ground-pieces/index';
 import { looseStones } from '../../../../../src/kinds/land/loose-stones/index';
-import { CELLS, STORE, faceOf, direction, nodeAt, texelM } from '../../../../../src/core/math/cube';
+import { CELLS, STORE, faceOf, direction, nodeAt, texelM } from '../../../../../src/core/math/geometry/cube';
 import { makePage, type Page } from '../../../../../src/kinds/land/planet/land/page/index';
 import { PAINTED, paintIn } from '../../../../../src/makers/land/planet-sites/made/placed';
 import { onPlace } from '../../../../../src/makers/land/planet-sites/site-place';
@@ -34,13 +34,13 @@ it('lays the same pieces whoever asks, and none twice', () => {
     const mine = own(all), theirs = parts.flatMap(own); expect(new Set(mine).size).toBe(mine.length); expect(theirs.filter(h => mine.includes(h)).length / mine.length).toBeGreaterThan(0.97);
     for (let i = 0; i < all.length; i += PIECE) { expect(f[i + 3]!).toBeLessThanOrEqual(classM(l)); expect(f[i + 3]!).toBeGreaterThanOrEqual(classM(l) / 2); }
   }
-}, 60000);
+});
 it('gives a shape along any ways: closed, faces outward, a colour everywhere', () => {
   const n = 600, ways = Array.from({ length: n }, (_, k) => { const z = 1 - 2 * (k + 0.5) / n, r = Math.sqrt(1 - z * z), t = k * 2.39996; return [r * Math.cos(t), r * Math.sin(t), z]; }).flat();
   for (const shape of [0, 17, 48 + 30, 96 + 14]) { const s = skinOf('mars', shape, ways, 0.05); expect(s.length).toBe(n * SKIN); let out = 0;
     for (let i = 0; i < n; i++) { const q = s.subarray(i * SKIN, (i + 1) * SKIN), r = Math.hypot(q[0]!, q[1]!, q[2]!); expect(r).toBeGreaterThan(0.03); expect(r).toBeLessThan(0.8); if (q[0]! * q[3]! + q[1]! * q[4]! + q[2]! * q[5]! > 0) out++; expect(q[6]!).toBeGreaterThan(0.005); expect(q[6]!).toBeLessThan(0.93); }
     expect(out / n).toBeGreaterThan(0.97); }
-}, 60000);
+});
 it('stands in the pages of the ground as the maker gives it, height and colour', () => {
   for (const level of [18, 21, 24]) {
     const [i, j] = name(level), p = makePage(W, 0, level, i, j), lie = W.placed!.lie, texel = texelM(R, level); expect(p.names[0]).toBe(PAINTED);
@@ -50,18 +50,18 @@ it('stands in the pages of the ground as the maker gives it, height and colour',
     nodes.forEach((k, n) => { off = Math.max(off, Math.abs(height(p, k) - W.placed!.level - g[GROUND * n]!)); for (let c = 0; c < 3; c++) colour = Math.max(colour, Math.abs((p.share[4 * k + c]! / 255) ** 2 - g[GROUND * n + 1 + c]!)); });
     expect(off).toBeLessThan(0.02); expect(colour).toBeLessThan(0.05);
   }
-}, 60000);
+});
 it('goes over into the land about it: no step at its edge, nothing beyond', () => {
   const level = 13, H = groundHeight(W, level), H0 = groundHeight(WILD, level), lie = W.placed!.lie, d = (r: number) => { const q = lie.mid.map((m, k) => m + lie.x[k]! * r / R) as [number, number, number], l = Math.hypot(...q); return q.map(x => x / l) as [number, number, number]; };
   expect(H(d(6000))).toBeCloseTo(H0(d(6000)), 6); let step = 0; for (let r = 3000; r < 5200; r += 20) step = Math.max(step, Math.abs(H(d(r + 20)) - H(d(r)))); expect(step).toBeLessThan(40);   // the maker's own hills rise 330 m there
   const [i, j] = name(level + 4, SITE[1] + 0.02); expect(makePage(W, 0, level + 4, i, j)).toEqual(makePage(WILD, 0, level + 4, i, j));
-}, 60000);
+});
 it('meets its neighbours', () => {
   for (const level of [16, 20, 23]) { const [i, j] = name(level), p = makePage(W, 0, level, i, j), q = makePage(W, 0, level, i + 1, j); let h = 0, c = 0;
     for (let n = 0; n <= CELLS; n++) { h = Math.max(h, Math.abs(height(p, at(64, n)) - height(q, at(0, n)))); for (let k = 0; k < 3; k++) c = Math.max(c, Math.abs(p.share[4 * at(64, n) + k]! - q.share[4 * at(0, n) + k]!)); }
     expect(h).toBeLessThan(0.005); expect(c).toBeLessThan(6); }
-}, 60000);
-it('changes nothing of a world without a place', () => { const [i, j] = name(20); expect(makePage(WILD, 0, 20, i, j)).toEqual(makePage(world({ seed: 4, gravity: 3.71, oldestGyr: 3.85 }, R), 0, 20, i, j)); }, 60000);
+});
+it('changes nothing of a world without a place', () => { const [i, j] = name(20); expect(makePage(WILD, 0, 20, i, j)).toEqual(makePage(world({ seed: 4, gravity: 3.71, oldestGyr: 3.85 }, R), 0, 20, i, j)); });
 it('gives each band its share of the three colours', () => { for (const um of [0.4, 0.465, 0.5, 0.55, 0.58, 0.61, 0.8]) expect(paintIn(um).reduce((a, b) => a + b)).toBeCloseTo(1, 9); expect(paintIn(0.61)).toEqual([1, 0, 0]); expect(paintIn(0.465)[2]).toBeCloseTo(1, 9); });
 it('puts every piece of the maker down once, where the maker has it, and no loose stones among them', () => {
   const lie = W.placed!.lie, seen = new Map<string, number>(), layer = 4, d = classM(CLASSES[layer]!), level = cellLevel(R, 128 * d), n = 2 ** level, middle = faceOf([...lie.mid]), ci = Math.floor((middle.u + 1) / 2 * n), cj = Math.floor((middle.v + 1) / 2 * n);
@@ -79,7 +79,7 @@ it('puts every piece of the maker down once, where the maker has it, and no loos
   const w = piecesIn('mars', CLASSES[layer]!, [-8, -8, 8, 8]), f = new Float32Array(w.buffer); let found = 0;
   for (let o = 0; o < w.length; o += PIECE) if ([-0.01, 0, 0.01].some(a => [-0.01, 0, 0.01].some(b => seen.has(`${(f[o]! + a).toFixed(2)},${(f[o + 1]! + b).toFixed(2)}`)))) found++;
   expect(found / (w.length / PIECE)).toBeGreaterThan(0.97);
-}, 100000);
+});
 it('says which maker made what is kept between visits', () => {
   const made = ['ground', 'rivers'].map(f => createHash('sha256').update(readFileSync(new URL(`../../../../../src/makers/land/local-ground/${f}.wasm`, import.meta.url))).digest('hex').slice(0, 12)).join('.');
   expect(GROUND_MAKER, 'a core has changed: write its new name into src/makers/land/local-ground/core.ts (tools/build/wasm.mjs does)').toBe(made);

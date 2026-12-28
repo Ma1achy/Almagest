@@ -11,8 +11,8 @@ import {
   TWELVE_BANDS,
   LIGHT_SPEED_M_S,
   bandByName,
-} from '../../../../../src/makers/shared/emission-reflection/index';
-import { umOfNu, NU_MAX, NU_MIN } from '../../../../../src/core/physics/light/spectrum-domain';
+} from '../../../../../src/makers/shared/light/index';
+import { umOfNu, NU_MAX, NU_MIN } from '../../../../../src/core/physics/light/spectrum/domain';
 import { SUN_KG, SUN_M, SUN_K, AU } from '../../../../../src/universe/systems/record';
 import { steps, seconds } from '../../../../../src/universe/time/clock';
 

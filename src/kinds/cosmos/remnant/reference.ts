@@ -1,3 +1,4 @@
+import { erf } from '../../../core/math/integration/erf';
 import { octDecode, octEncode, octWrap } from '../../../makers/cosmos/galaxy/physics/nebular/octa';
 
 type V3 = readonly [number, number, number];
@@ -66,11 +67,6 @@ export function sampleShell(m: ShellMap, d: V3, angle: number, whole = true) {
   read(m, l, u, v, f > 0.01 ? 1 - f : 1, out);
   if (f > 0.01) read(m, l + 1, u, v, f, out);
   return { m: out, fetches: f > 0.01 ? 2 : 1, lod };
-}
-// source: Abramowitz and Stegun 7.1.26
-function erf(x: number) {
-  const t = 1 / (1 + 0.3275911 * Math.abs(x)), y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
-  return x < 0 ? -y : y;
 }
 export function layerMean(a: number, b: number, d: number) {
   if (Math.abs(b - a) < 0.02 * d) return 0.39894228 / d * Math.exp(-0.5 * ((a + b) / 2 / d) ** 2);

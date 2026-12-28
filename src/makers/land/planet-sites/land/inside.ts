@@ -1,7 +1,7 @@
 // source: cloud/planet-land-2
 import { bellDraw, childOf, draw } from '../../../../core/random/chain';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
-import { add, cross, dot, scale, unit } from '../../terrain-processes/noise';
+import { add, cross, dot, scale, unit } from '../../terrain/noise';
 
 export interface Shield { at: Vector3; height: number; radius: number }
 export interface Swell { at: Vector3; high: number; wide: number }

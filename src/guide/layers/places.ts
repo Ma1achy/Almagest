@@ -1,3 +1,4 @@
+import { gasSoundMS, pressurePerDensityM2S2 } from '../../core/physics/matter/gas-scale';
 import { child, uniform, type Name } from '../../universe/census/chance';
 import { log } from '../../core/math/det';
 import { THEMES, SIDES } from '../../names/words';
@@ -138,7 +139,7 @@ export function events(s: State): Omit<Page, 'id' | 'name' | 'seed' | 'layer' | 
   if (!s.locked && s.tilt > 14 && ground) ev('polar night', 0.2, [fact('dark-winter', { days: s.year / 2, lat: 90 - s.tilt }, s.tilt > 40 ? 0.7 : 0.3, 'plain', { key: 'leans', v: { tilt: s.tilt } }), fact('light-summer', {}, 0.3, 'motion')], ['Go to a pole in its winter.'], 'polar night');
   if (s.suns > 1 && ground) ev('double dusk', 0.05, [fact('two-suns-set', {}, 0.7), fact('two-shadows', {}, 0.6, 'near')], ['Stay for the evening.'], 'sunset');
   else if (s.p > 0.02 && ground && !s.locked) ev('sunset', 0.05, [fact('sunset-long', { min: s.day * 60 * 0.533 / 360 * Math.sqrt(s.flux / 1361) * (5772 / s.star) ** 2 }, 0.35, 'motion', { key: 'turns-in', v: { hours: s.day } }), fact('sunset-colour', { bar: s.p }, 0.2)], ['Stay for the evening.'], 'sunset');
-  if (s.rain > 0.8 && s.t > 8) ev('thunderstorm', 0.1, [fact('thunder', {}, 0.3), fact('thunder-far', { ms: Math.sqrt(1.4 * 8.314 / 0.029 * (s.t + 273)) }, 0.4, 'sound')], ['Listen.'], 'lightning');
+  if (s.rain > 0.8 && s.t > 8) ev('thunderstorm', 0.1, [fact('thunder', {}, 0.3), fact('thunder-far', { ms: gasSoundMS(1.4, pressurePerDensityM2S2(s.t + 273, 0.029)) }, 0.4, 'sound')], ['Listen.'], 'lightning');
   if (s.rain < 0.12 && s.p > 0.05 && s.wind > 5.5 && ground) ev('dust storm', 0.15, [fact('dust-wall', { ms: s.wind * 3.2 }, 0.45, 'plain', { key: 'dry', v: {} }), fact('dust-clear', {}, 0.4, 'infrared')], ['Wait for wind.'], 'dust storm');
   if (s.rain > 0 && s.t < 8 && s.t > -40 && s.p > 0.05 && ground) ev('snowfall', 0.1, [fact('snow', { c: s.t }, 0.25), fact('snow-slow', { g: s.g }, 0.3, 'motion')], ['Go where it is colder.'], 'snow');
   if (s.rings && ground) ev('rings overhead', 0.15, [fact('rings-sky', {}, 0.8), fact('rings-shadow', {}, 0.5, 'motion')], ['Look up.']);

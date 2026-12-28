@@ -1,0 +1,3 @@
+/rust/planet-ocean/**/target/
+/rust/planet-ocean/**/out/
+/rust/planet-ocean/**/Cargo.lock

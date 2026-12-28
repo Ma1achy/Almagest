@@ -1,3 +1,4 @@
+// #import ../shaders/srgb.wgsl
 struct LookUniform {
   m0: vec4f,
   m1: vec4f,
@@ -25,7 +26,7 @@ fn look_even(p: vec2f, size: vec2f, area: f32, look: LookUniform) -> f32 {
 }
 
 fn look_luma(c: vec3f, look: LookUniform) -> f32 {
-  return dot(vec3f(.212639,.715169,.072192),vec3f(dot(look.m0.xyz,c),dot(look.m1.xyz,c),dot(look.m2.xyz,c)));
+  return rec709_luma(vec3f(dot(look.m0.xyz,c),dot(look.m1.xyz,c),dot(look.m2.xyz,c)));
 }
 
 fn look_log(c: vec3f, black: f32, look: LookUniform) -> f32 {

@@ -22,4 +22,4 @@ it('gives a galaxy its budget of light in a scene, and the lines of its mapped r
   expect(alone.all).toBeGreaterThan(L);
   expect(alone.all - L).toBeLessThan(alone.lines);
   expect(alone.all / L - 1).toBeLessThan(.005);
-}, 60000);
+});

@@ -1,6 +1,6 @@
 import { rowSpectrum } from '../drawing/rows/spectrum.dev';
 import { failed, succeeded, type Result } from '../../core/result';
-import { direction } from '../../core/math/cube';
+import { direction } from '../../core/math/geometry/cube';
 import type { Vec3 as Vector3 } from '../../universe/interface';
 import type { Finding } from '../inspect/body-faults.dev';
 import { usage } from '../verbs.mjs';

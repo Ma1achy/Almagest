@@ -1,4 +1,5 @@
 import common from './paint/shaders/common.wgsl?raw';
+import srgbWgsl from '../shaders/srgb.wgsl?raw';
 import cellsWgsl from './paint/shaders/cells.wgsl?raw';
 import marksWgsl from './paint/shaders/marks.wgsl?raw';
 import pageWgsl from './paint/shaders/page.wgsl?raw';
@@ -17,8 +18,14 @@ import type { DrawnObs } from '../../../makers/cosmos/galaxy/obs';
 export type DrawnSettings = DrawnObs<PageAsk>;
 export const DRAWN = { pen: 1, own: .35, wobble: 1, anchors: 160000, layers: 256, stars: 160 } as const;
 export const drawnShader = (file: 'cells' | 'marks' | 'page') => resolveWgslModule(
-  file + '.wgsl',
-  { 'common.wgsl': common, 'cells.wgsl': cellsWgsl, 'marks.wgsl': marksWgsl, 'page.wgsl': pageWgsl }
+  `engine/render/drawn/paint/shaders/${file}.wgsl`,
+  {
+    'engine/render/shaders/srgb.wgsl': srgbWgsl,
+    'engine/render/drawn/paint/shaders/common.wgsl': common,
+    'engine/render/drawn/paint/shaders/cells.wgsl': cellsWgsl,
+    'engine/render/drawn/paint/shaders/marks.wgsl': marksWgsl,
+    'engine/render/drawn/paint/shaders/page.wgsl': pageWgsl,
+  }
 );
 export const NEAR = 6;
 export const FLOATS = 48 + 60;

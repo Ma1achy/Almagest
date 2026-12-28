@@ -1,3 +1,4 @@
+import { hillFraction, rocheLimitM } from '../../core/physics/orbits/roche';
 import { failed, succeeded, type Result } from '../../core/result';
 import { systemAt } from '../births/face';
 import { phase, rate, type Moment } from '../time/clock';
@@ -181,8 +182,8 @@ export class SystemLife {
     if (inOrbit) {
       const gas = planet.make === 'giant' || planet.make === 'neptune', inward = planet.locked || o.inc > Math.PI / 2 || planet.day > kepler3(o.a, planet.mass + m.mass);
       const law = 19.5 * (gas ? GIVES.gas : GIVES.ground) * m.mass * Math.sqrt(G / planet.mass) * det.whole(planet.radius, 5) * SECONDS_A_GYR;
-      const grains = 3 * m.mass / (4 * Math.PI * det.whole(m.radius, 3)), tears = 2.456 * planet.radius * det.pow(3 * planet.mass / (4 * Math.PI * det.whole(planet.radius, 3)) / grains, 1 / 3), p65 = (x: number) => det.pow(x, 6.5);
-      const widest = (gyr: number) => { const r = this.railAt(planet.id, this.momentOf(gyr)); return WIDEST_MOON * r.orbit.a * (1 - r.orbit.e) * det.pow(planet.mass / (3 * r.hostKg), 1 / 3) / (1 + o.e); };
+      const grains = 3 * m.mass / (4 * Math.PI * det.whole(m.radius, 3)), tears = rocheLimitM(planet.radius, 3 * planet.mass / (4 * Math.PI * det.whole(planet.radius, 3)) / grains, 'fluid'), p65 = (x: number) => det.pow(x, 6.5);
+      const widest = (gyr: number) => { const r = this.railAt(planet.id, this.momentOf(gyr)); return WIDEST_MOON * r.orbit.a * hillFraction(planet.mass / r.hostKg, r.orbit.e) / (1 + o.e); };
       // source: a moon of one great impact began at 3.5 radii (systems/make.ts); the others no nearer than they hold together, no wider than they are held.
       const impact = !gas && !inward && m.make !== 'soot', began = impact ? p65(3.5 * planet.radius) : inward ? p65(widest(now)) : p65(tears), most = Math.max(0, (inward ? began - still.a65 : still.a65 - began) / Math.max(now, YOUNGEST_GYR));
       way = { ...still, perGyr: (inward ? -1 : 1) * (impact ? most : Math.min(law, most)) };
@@ -261,7 +262,7 @@ function warmed(b: Body, before: number, was: Orbit, after: number, is: Orbit): 
 }
 // source: grains of a torn moon lie inside the distance that tore it; a layer of 100 kg on a square metre hides what is behind it, PRIOR.
 function ringOf(planet: Body, moon: Body): Body['ring'] {
-  const grains = 3 * moon.mass / (4 * Math.PI * det.whole(moon.radius, 3)), outer = Math.min(2.456 * planet.radius * det.pow(3 * planet.mass / (4 * Math.PI * det.whole(planet.radius, 3)) / grains, 1 / 3), 2.4 * planet.radius), inner = 1.15 * planet.radius;
+  const grains = 3 * moon.mass / (4 * Math.PI * det.whole(moon.radius, 3)), outer = Math.min(rocheLimitM(planet.radius, 3 * planet.mass / (4 * Math.PI * det.whole(planet.radius, 3)) / grains, 'fluid'), 2.4 * planet.radius), inner = 1.15 * planet.radius;
   return { inner, outer, depth: Math.min(3, moon.mass / (Math.PI * (outer * outer - inner * inner)) / 100), ice: moon.make === 'ice' ? .9 : .05, seed: (moon.seed ?? 0) & 65535 };
 }
 

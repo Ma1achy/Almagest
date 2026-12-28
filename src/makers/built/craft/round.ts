@@ -1,10 +1,14 @@
+import { irradianceWm2 } from '../../../core/physics/light/stellar';
+import { hillFraction } from '../../../core/physics/orbits/roche';
+import { gasScaleM } from '../../../core/physics/matter/gas-scale';
+import { surfaceGas } from '../../../universe/systems/air/surface';
 import { noteFault } from '../../../core/workers/spawn';
 import { LEAF_OXYGEN, oxygenHistory, PEOPLE_AGE_GYR } from '../../../universe/systems/air/oxygen';
 import { byName, childOf, draw } from '../../../core/random/chain';
 import type { LaidRecord } from '../../shared/records/things';
 import type { Vector3 } from '../../../core/physics/matter/types';
 import { onOrbit } from '../made/orbit';
-import { luminosity, massOf, worldSeed, type Body, type StarSystem } from '../../../universe/systems/record';
+import { gravity, luminosity, massOf, worldSeed, type Body, type StarSystem } from '../../../universe/systems/record';
 
 // source: ESTIMATE, share of neighbours visited by ships
 export const VISITED = 0.35;
@@ -19,10 +23,9 @@ const starOf = (s: StarSystem, b: Body): { light: number; away: number; mass: nu
   for (let i = 0; i < 6 && x.orbit && x.about; i++) { away = x.orbit.a; mass = massOf(s, x.about); const next = s.bodies.find(q => q.id === x.about); if (!next || next.kind === 'star') break; x = next; }
   return { light: s.bodies.filter(q => q.kind === 'star').reduce((a, q) => a + luminosity(q), 0), away, mass };
 };
-const K_B = 1.380649e-23, U = 1.66054e-27, G = 6.6743e-11;
 export function room(s: StarSystem, b: Body): [low: number, high: number] | null {
-  const g = G * b.mass / b.radius ** 2, scale = b.air > 1 ? K_B * Math.max(b.warmth, 60) / ((b.make === 'giant' || b.make === 'neptune' ? 2.3 : 30) * U * g) : 0;
-  const around = b.about && b.orbit ? b.orbit.a * (1 - b.orbit.e) * Math.cbrt(b.mass / (3 * massOf(s, b.about))) : Infinity;
+  const scale = b.air > 1 ? gasScaleM(surfaceGas(b), gravity(b)) : 0;
+  const around = b.about && b.orbit ? b.orbit.a * hillFraction(b.mass / massOf(s, b.about), b.orbit.e) : Infinity;
   const low = Math.max(45 * scale, 0.015 * b.radius, 2e4), high = Math.min(0.2 * around - b.radius, (b.ring ? 0.95 * b.ring.inner : Infinity) - b.radius, 6 * low);
   return high > 1.05 * low ? [low, high] : null;
 }
@@ -32,7 +35,7 @@ export function roundsOf(s: StarSystem, b: Body): readonly Round[] {
   if (!s.bodies.some(x => lives(s, x))) { own.set(b, NONE); return NONE; }
   const at = b.kind === 'star' || b.kind === 'comet' ? null : room(s, b), out: Round[] = [];
   if (at) {
-    const makers = childOf(worldSeed(s, b), 'community'), { light, away } = starOf(s, b), sunWm2 = away ? light / (4 * Math.PI * away * away) : 0;
+    const makers = childOf(worldSeed(s, b), 'community'), { light, away } = starOf(s, b), sunWm2 = away ? irradianceWm2(light, away) : 0;
     const put = (kind: Round['kind'], n: number) => {
       const seed = childOf(byName(makers, 'species', kind), 'individual', n), u = (q: string) => draw(seed, `craft.${q}`), heightM = at[0] * (at[1] / at[0]) ** u('height');
       out.push({ kind, seed, heightM, incRad: 1.1 * u('tilt') ** 0.7, node: 2 * Math.PI * u('node'), phase: u('phase'), sunWm2, shade: Math.asin(b.radius / (b.radius + heightM)) / Math.PI });

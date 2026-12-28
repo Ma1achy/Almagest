@@ -1,15 +1,18 @@
+import lattice from '../../../../../../../src/core/random/lattice.wgsl?raw';
+import { translate } from '../../../../../../../tools/build/twin.mjs';
+import { mulberry32 as dice } from '../../../../../../../src/core/random/mulberry';
 import { expect, it } from 'vitest';
 import { TEXEL_PX, fitted, type GroundView } from '../../../../../../../src/kinds/land/planet/land/ground/ask';
 import { choose } from '../../../../../../../src/kinds/land/planet/land/ground/choose';
-import { CELLS, DEEPEST, STORE, direction, texelM } from '../../../../../../../src/core/math/cube';
-import { cross, unit } from '../../../../../../../src/makers/land/terrain-processes/noise';
+import { CELLS, DEEPEST, STORE, direction, texelM } from '../../../../../../../src/core/math/geometry/cube';
+import { cross, unit } from '../../../../../../../src/makers/land/terrain/noise';
 import { makePage } from '../../../../../../../src/kinds/land/planet/land/page/index';
 import { groundHeight, world } from '../../../../../../../src/makers/land/planet-sites/land/ground/relief';
 import { ENTRIES, FADE, PROBES, PageTable, hashName, nameWord, type PageName } from '../../../../../../../src/kinds/land/planet/land/page/table';
 import type { Vector3 } from '../../../../../../../src/core/physics/light/sunlight';
 import landWgsl from '../../../../../../../src/kinds/land/planet/land/page/pages.wgsl?raw';
 
-const MARS = 3389.5, dice = (seed: number) => () => { seed = seed + 0x6d2b79f5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 2 ** 32; };
+const MARS = 3389.5;
 const up = (n: PageName): PageName => ({ ...n, level: n.level - 1, i: n.i >> 1, j: n.j >> 1 }), text = (n: PageName) => Object.values(n).join('/');
 function sound(t: PageTable) {
   const slots = t.slots();
@@ -112,8 +115,10 @@ it('holds what a picture reads at any depth in the same store, on a world and it
 it('has the shader read the table as it is written', () => {
   const number = (name: string) => Number(new RegExp(`const ${name} = ([\\d.]+)u?;`).exec(landWgsl)![1]);
   expect([number('LAND_TABLE'), number('LAND_PROBES'), number('LAND_FADE')]).toEqual([ENTRIES, PROBES, FADE]);
-  const lines = /  var h = \(name[\s\S]*?h \^= h >> 15u;\n/.exec(landWgsl)![0].replace('ij.x', 'x').replace('ij.y', 'y').replace(/(\w+|\(h \^ \(h >> \d+u\)\)) \* (0x[0-9a-f]+u)/g, 'Math.imul($1, $2)').replace(/>>/g, '>>>').replace(/(\d|[a-f])u\b/g, '$1');
-  const hash = new Function('name', 'x', 'y', `${lines} return h >>> 0;`) as (name: number, x: number, y: number) => number, r = dice(2);
+  const call = /fn find_page\([^{}]+\{\s*let h = (.+?);/.exec(landWgsl)![1];
+  const lines = translate(lattice + '\nfn lookup(name: u32, ij: vec2u) -> u32 { return ' + call + '; }', ['lookup']);
+  const run = new Function(lines.replace('export ', '').replace(/: (?:readonly number\[\]|number)|!/g, '') + '\nreturn lookup;')() as (name: number, ij: readonly number[]) => number;
+  const hash = (name: number, x: number, y: number) => run(name, [x, y]), r = dice(2);
   for (let n = 0; n < 1000; n++) { const a = [Math.floor(r() * 65536), Math.floor(r() * 2 ** 25), Math.floor(r() * 2 ** 25)] as const; expect(hash(...a)).toBe(hashName(...a)); }
 });
 
@@ -135,4 +140,4 @@ it('makes pages of every depth in like time, each the ground of its coarser one 
   }
   const t = performance.now(), h = H(at);
   console.log(rows.join('\n'), `\nheight under a camera at the deepest level: ${h.toFixed(3)} m in ${(performance.now() - t).toFixed(0)} ms`);
-}, 60000);
+});

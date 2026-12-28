@@ -166,3 +166,16 @@ it('finds both stages of the bare pipelines and the field survey used by the sky
     expect(field.from).toEqual(tools);
   }
 });
+
+it('resolves a Rust path inside its inline module without reaching a namesake at the root', () => {
+  const found = run({
+    'src/kind/Cargo.toml': '',
+    'src/kind/src/lib.rs': 'pub mod craft { #[path = "lift/bag.rs"] pub mod bag; }',
+    'src/kind/src/craft/lift/bag.rs': '',
+    'src/kind/src/lift/bag.rs': '',
+    'src/kind/src/craft/bag.rs': '',
+  });
+  expect(found.filter(r => r.id.endsWith('bag.rs') && !r.dead).map(r => r.id)).toEqual([
+    'file src/kind/src/craft/lift/bag.rs',
+  ]);
+});

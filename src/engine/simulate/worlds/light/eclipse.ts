@@ -1,9 +1,10 @@
+import { cross } from '../../../../core/math/vec';
+export { cross };
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import type { Sphere } from '../scene';
-import { each } from '../../../../core/math/components';
+import { each } from '../../../../core/math/geometry/components';
 
 export const unit = (v: readonly number[]): Vector3 => { const l = Math.hypot(...v); return [v[0]! / l, v[1]! / l, v[2]! / l]; };
-export const cross = (a: Vector3, b: Vector3): Vector3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 export const dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
 export function moonBefore(eye: Vector3, sun: Sphere, up: Vector3, [size, r, u]: readonly [size: number, right: number, up: number], farM = 3.8e8): Sphere {
   const to = sun.position.map((x, i) => x - eye[i]!), l = Math.hypot(...to), z = each(i => to[i]! / l), half = Math.asin(sun.radiusM / l), high = unit(up.map((x, i) => x - z[i]! * dot(up, z))), right = cross(z, high), w = unit(z.map((x, i) => x + Math.tan(half) * (r * right[i]! + u * high[i]!)));

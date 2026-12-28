@@ -25,4 +25,4 @@ it('a world that lives quakes along its plates, erupts at its volcanoes and tell
   expect(expected).toBeGreaterThan(20); expect(Math.abs(list.length - expected)).toBeLessThan(5 * Math.sqrt(expected) + 0.1 * expected);
   const there = list.reduce((sum, h) => sum + smoothAt(crust.quakes, crust.n, h.onGround!, readAt), 0) / list.length;
   expect(there).toBeGreaterThan(1.5 * mean);
-}, 120_000);
+});

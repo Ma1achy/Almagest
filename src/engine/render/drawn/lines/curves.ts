@@ -1,3 +1,4 @@
+import { smoothstep01 as smoothstep } from '../../../../core/math/smooth';
 // source: app23.js L768–800, curves (ADR 0003).
 import {
   BAR_TIP_PHASE,
@@ -24,10 +25,6 @@ export type Vec3 = [number, number, number];
 const DEG = Math.PI / 180;
 const TAU = 2 * Math.PI;
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
-const smoothstep = (e0: number, e1: number, x: number) => {
-  const t = clamp((x - e0) / (e1 - e0), 0, 1);
-  return t * t * (3 - 2 * t);
-};
 
 export const CurveIndex = {
   ring: 1,

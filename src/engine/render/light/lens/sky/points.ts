@@ -1,3 +1,4 @@
+import { smoothstep01 as smooth } from '../../../../../core/math/smooth';
 import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, BAND_LUT_N_Z, LUT_AGE, LUT_FLUX } from '../../../../../makers/cosmos/galaxy/spectrum/band-table';
 import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../../../../makers/cosmos/galaxy/types';
 import { SplatArchetype, SplatFlags, SplatProvenance, metaArchetype, metaFlags, metaProvenance } from '../../../../../generated/abi.gen';
@@ -30,7 +31,7 @@ export function starLight(s: Float32Array, u: Uint32Array, o: number, lut: Float
 }
 // source: tile-cull-count.wgsl, share drawn as a point
 export interface Detector { optics: Float32Array; pixel: number }
-const smooth = (a: number, b: number, x: number) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
+
 export function resolvedShare(flux: readonly number[], { optics: o, pixel }: Detector): number {
   const reads = o[27]!,
     signal = (flux[0]! * o[16]! + flux[1]! * o[17]! + flux[2]! * o[18]!) * reads,

@@ -1,4 +1,4 @@
-import { Rand, hash4 } from '../../../../land/terrain-processes/noise';
+import { Rand, hash4 } from '../../../../land/terrain/noise';
 export function count(R: Rand, m: number): number { if (m <= 0) return 0; if (m > 40) return Math.max(0, Math.round(m + Math.sqrt(m) * gauss(R))); const L = Math.exp(-m); let k = 0, p = R.u(); while (p > L) { k++; p *= R.u(); } return k; }
 const normal = (a: number, b: number): number => Math.sqrt(-2 * Math.log(1 - a)) * Math.cos(6.2831853 * b);
 export const gauss = (R: Rand): number => normal(R.u(), R.u());

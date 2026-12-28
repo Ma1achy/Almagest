@@ -1,5 +1,5 @@
 import type { Box } from '../../run/surface/draw';
-import { each } from '../../../core/math/components';
+import { each } from '../../../core/math/geometry/components';
 import type { FlightFrames } from '../../../core/physics/frames/flight';
 import type { BodyFrame } from '../worlds/frame';
 import type { BodyScene } from '../worlds/scene';

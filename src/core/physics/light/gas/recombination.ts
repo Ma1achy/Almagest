@@ -1,3 +1,4 @@
+import { lightSpeedKmS, lightSpeedUmS, planckErgS } from '../../constants';
 import { broken } from '../../../result';
 import caseB from './case-b.json';
 import { NATIVE_CURVES as BANDS } from '../filters/cones';
@@ -6,9 +7,9 @@ import { NATIVE_CURVES as BANDS } from '../filters/cones';
 // tools/build/nebular/bake_caseb.py. A line is a delta in wavelength, so it enters
 // a filter at the throughput where it is observed: T(lambda_rest (1+z)(1+v/c)).
 
-export const C_KMS = 299792.458;
-const H_ERG_S = 6.62607015e-27;
-const C_UM_S = 2.99792458e14;
+export const C_KMS = lightSpeedKmS;
+const H_ERG_S = planckErgS;
+const C_UM_S = lightSpeedUmS;
 
 type CaseBLine = keyof typeof caseB.lines;
 export const CASE_B_LINES = Object.keys(caseB.lines) as CaseBLine[];

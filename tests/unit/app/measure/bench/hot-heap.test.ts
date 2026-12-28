@@ -18,7 +18,7 @@ const run = (which: string): Record<string, number> => {
 beforeAll(async () => {
   await build({ entryPoints: [join(import.meta.dirname, 'run.ts')], outfile: child, bundle: true, format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent',
     loader: { '.wgsl': 'text' }, alias: { '@engine': join(root, 'src') } });
-}, 120000);
+});
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 it('has a driver for every .hot file, and no other', () => {
@@ -35,4 +35,4 @@ it('catches a planted leak and planted garbage, and passes a frame that makes no
 
 it('finds every .hot frame making nothing', () => {
   for (const [file, bytes] of Object.entries(run('drivers'))) expect(bytes ?? Infinity, `${file}: bytes a frame`).toBeLessThan(MOST);
-}, 300000);
+});

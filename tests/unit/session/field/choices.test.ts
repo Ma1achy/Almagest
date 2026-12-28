@@ -1,7 +1,7 @@
 import { valueOf } from '../../names/value';
 import { UniverseChanges } from '../../../../src/names/change/updates';
 import { beforeAll, expect, it } from 'vitest';
-import { findPlace } from '../../../../src/app/bench/places.dev';
+import { findPlace } from '../../../../src/app/measure/routes/places.dev';
 import { resolveStar } from '../../../../src/search/distance/far';
 import { defaultCamera } from '../../../../src/engine/render/camera/flight/state';
 import { DEBUG } from '../../../../src/engine/run/config/debug-overlay';
@@ -33,7 +33,7 @@ import { keyOf, NOW, openCatalogue } from '../../../../src/universe/catalogue/in
 import { UniverseClock } from '../../../../src/universe/time/clock';
 import { NONE } from '../../../../src/universe/common';
 import { fieldCommand } from '../../../../src/ui/commands/fields.dev';
-import { GLYPHS } from '../../../../src/engine/render/drawing/dots';
+import { GLYPHS } from '../../../../src/engine/render/glyphs/dots';
 
 it('lists every field once, by scale and science, and takes a choice of up to six', () => {
   expect(fieldList.map(f => f.id)).toEqual(fields.map(f => f.id));
@@ -119,7 +119,7 @@ beforeAll(() => {
   at.frame(undefined);
   plain = at.triangles();
   bare = at.letters();
-}, 600000);
+});
 
 it('asks and draws nothing while no field is chosen', () => {
   expect(asked).toHaveLength(0);
@@ -140,7 +140,7 @@ it('draws a field of the disc on the galaxy node, coarse first, and lets it go w
   expect(at.triangles()).toBe(plain);
   expect(at.letters()).toBe(0);
   expect(asked).toHaveLength(n);
-}, 120000);
+});
 
 it('says of a field not in yet that it is not, and asks nothing for it', async () => {
   const n = asked.length;
@@ -167,7 +167,7 @@ it('hangs numbers, orbits and a ball\'s own field on the nodes of an opened syst
   const screen = at.selection.out.letters;
   expect(screen.words.slice(0, screen.count * 16).some((word, i) => i % 16 === 7 && word !== SCREEN)).toBe(true);
   at.frame(undefined, true);
-}, 300000);
+});
 
 it('colours the ground\'s own patches by a field of the ground, and by a second one as height', async () => {
   const flat = await at.settle('planet.radius', true);

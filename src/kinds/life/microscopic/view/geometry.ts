@@ -1,10 +1,15 @@
+export { dot } from '../../../../core/math/vec';
+import { add, cross, len, scale } from '../../../../core/math/vec';
+export { add, cross, len, scale };
+import { scaledUnit } from '../../../../core/math/vec';
+export const unit = (a: Vector3) => scaledUnit(a, len(a));
+import { smoothstep01 as smooth } from '../../../../core/math/smooth';
+export { smooth };
 // source: cloud/inner-zoom draw/z.h
 import { hash } from '../noise';
 
 export type Vector3 = [number, number, number];
 const { sqrt, sin, cos, abs, max, floor, PI } = Math;
-export const add = (a: Vector3, b: Vector3, k = 1): Vector3 => [a[0] + k * b[0], a[1] + k * b[1], a[2] + k * b[2]], dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len = (a: Vector3) => sqrt(dot(a, a)), scale = (a: Vector3, k: number): Vector3 => [a[0] * k, a[1] * k, a[2] * k], unit = (a: Vector3): Vector3 => scale(a, 1 / len(a));
-export const cross = (a: Vector3, b: Vector3): Vector3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 export const u01 = (h: number) => (h + 0.5) / 4294967296;
 export const ball = (u: number, v: number): Vector3 => { const z = 2 * u - 1, r = sqrt(1 - z * z), a = 2 * PI * v; return [r * cos(a), r * sin(a), z]; };
 export const basis = (n: Vector3): [Vector3, Vector3] => { const t = unit(abs(n[2]) < 0.9 ? cross([0, 0, 1], n) : cross([1, 0, 0], n)); return [t, cross(n, t)]; };
@@ -18,7 +23,7 @@ export function noiseAt(px: number, py: number, pz: number, s: number): number {
   return (u + (v - u) * z) / 2147483648 - 1;
 }
 export const noise = (p: Vector3, s: number): number => noiseAt(p[0], p[1], p[2], s);
-export const smooth = (a: number, b: number, x: number): number => { const t = Math.min(1, max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
 export function fbm(p: Vector3, L: number, low: number, H: number, fp: number, s: number): number {
   let a = 1, v = 0; const fall = 0.5 ** H;
   for (let o = 0; L > low; o++, L *= 0.5, a *= fall) { const w = smooth(1.5, 4, L / fp); if (w <= 0) break; v += w * a * noiseAt(p[0] / L + 17.3 * o, p[1] / L + 5.1 * o, p[2] / L + 9.7 * o, s + o); }

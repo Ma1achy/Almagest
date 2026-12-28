@@ -60,12 +60,12 @@ it('walks a living patch stage by stage: plates, wear, water', () => {
   const names = make('ground:3/B6/0/5/8/8').steps.map(s => s.name);
   expect(names).toEqual(expect.arrayContaining(['stars', 'planets of B', 'globe: plates and shore', 'plates', 'wear: ranges, hills and coast', 'water: rivers and lakes', 'biome at the middle', 'material at the middle']));
   expect(names.indexOf('plates')).toBeLessThan(names.indexOf('water: rivers and lakes'));
-}, 60_000);
+});
 
 it('walks a grown plant', () => {
   const run = make('plant:oak/5');
   expect(run.steps.map(s => s.name)).toEqual(expect.arrayContaining(['size', 'axes', 'view: axes up to order 0']));
-}, 60_000);
+});
 
 it('refuses an invalid galaxy key before consulting the catalogue', () => {
   expect(() => make('galaxy:9/4294967296/0/0/0')).toThrow('Choose a galaxy in the catalogue');

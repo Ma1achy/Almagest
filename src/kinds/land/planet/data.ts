@@ -1,7 +1,9 @@
+import { latticeWeather } from '../../../core/random/lattice.twin';
+import { dot, cross } from '../../../core/math/vec';
+export { dot, cross };
 import { failed, succeeded, type Result } from '../../../core/result';
+import { rec709Luma } from '../../../core/physics/light/srgb.twin';
 export type Vector3 = [number, number, number];
-export const dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-export const cross = (a: Vector3, b: Vector3): Vector3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 export const unit = (a: Vector3): Vector3 => { const n = Math.hypot(...a); return [a[0] / n, a[1] / n, a[2] / n]; };
 export const lin = (...t: [number, Vector3][]): Vector3 => { const o: Vector3 = [0, 0, 0]; for (const [k, v] of t) for (let i = 0; i < 3; i++) o[i]! += k * v[i]!; return o; };
 export const lonlat = (lo: number, la: number): Vector3 => { const o = lo * Math.PI / 180, a = la * Math.PI / 180; return [Math.cos(a) * Math.cos(o), Math.cos(a) * Math.sin(o), Math.sin(a)]; };
@@ -32,7 +34,7 @@ export function readAir(file: ArrayBuffer): Result<AirData, AirFault> {
   const DROP = first + nl * stride, ICE = DROP + nth; const r0 = f[R]!, top = (f[R + nr - 1]! - r0) / 1000;
   if (ICE + nth > f.length) return incomplete();
   const E = Array.from({ length: nl }, (_, l) => f[first + l * stride]!), w = [0, 0, 0]; for (let l = 0; l < nl; l++) for (let k = 0; k < 3; k++) w[k]! += E[l]! * f[MAT + l * 3 + k]!;
-  const y = 0.2126 * w[0]! + 0.7152 * w[1]! + 0.0722 * w[2]!, rgb = Array.from({ length: nl }, (_, l) => [0, 1, 2].map(k => f[MAT + l * 3 + k]! * y / w[k]! * E[l]! * LIGHT));
+  const y = rec709Luma(w), rgb = Array.from({ length: nl }, (_, l) => [0, 1, 2].map(k => f[MAT + l * 3 + k]! * y / w[k]! * E[l]! * LIGHT));
   for (let l = 0; l < nl; l++) for (let k = 0; k < 3; k++) f[MAT + l * 3 + k] = rgb[l]![k]!;
   const seek = (b: number, n: number, x: number): [number, number] => { let a = 0, z = n - 1; while (z - a > 1) { const m = a + z >> 1; if (f[b + m]! <= x) a = m; else z = m; } return [a, Math.min(1, Math.max(0, (x - f[b + a]!) / (f[b + z]! - f[b + a]!)))]; };
   const put = (o: Uint16Array, i: number, v: number[]) => { for (let k = 0; k < 4; k++) o[i * 4 + k] = half(v[k] ?? 1); };
@@ -86,7 +88,7 @@ export function skipMaps(pages: PageData[], R: number): void {
     p.span.push(o); l = l2; t = t2; } }
 }
 
-const hash = (x: number, y: number, z: number, s: number) => { let h = Math.imul(x, 0x8da6b343) ^ Math.imul(y, 0xd8163841) ^ Math.imul(z, 0xcb1ab31f) ^ Math.imul(s, 0x9e3779b9); h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; h = Math.imul(h, 0x297a2d39); return (h ^ h >>> 15) >>> 0; };
+const hash = (x: number, y: number, z: number, s: number) => { return latticeWeather(x, y, z, s); };
 export const BLOCK = 128;
 // source: planet-clouds/noise.rs
 export function billowBlock(): Int8Array {

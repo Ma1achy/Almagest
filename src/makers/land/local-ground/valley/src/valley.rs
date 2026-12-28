@@ -1,7 +1,7 @@
 // Scene A: a glacial valley in layered limestone, late spring. Metres; the eye stands at x = y = 0, y runs up the valley.
-use crate::{m::*, noise::*, rock::*, tint::*};
+use crate::{vector::*, noise::*, rock::*, tint::*};
 pub struct Couloir {   pub at: (f32, f32), pub s: f32, pub w: f32, pub a: f32, pub cone: f32 }
-pub struct Wall { part: Vec<((f32, f32), f32, usize)>, p: Vec<(f32, f32)>, at: Vec<f32>, pub len: f32, pub st: Strata, pub top: f32, pub cut: Vec<Couloir>, seed: u32, apron: f32, pub base: f32, snow: f32,   spur: f32 }
+pub struct Wall { part: Vec<((f32, f32), f32, usize)>, p: Vec<(f32, f32)>, at: Vec<f32>, pub len: f32, pub st: Strata, pub top: f32, pub cut: Vec<Couloir>, pub seed: u32, apron: f32, pub base: f32, pub snow: f32,   spur: f32 }
 #[inline] pub fn smax(a: f32, b: f32, k: f32) -> f32 { let h = (k - (a - b).abs()).max(0.0) / k; a.max(b) + h * h * k * 0.25 }
 impl Wall {
     pub fn new(foot: &[(f32, f32)], seed: u32, top: f32, dip: f32, apron: f32, base: f32, snow: f32, spur: f32, lean: f32) -> Wall { Self::rare(foot, seed, top, dip, apron, base, snow, spur, lean, 1.0) }

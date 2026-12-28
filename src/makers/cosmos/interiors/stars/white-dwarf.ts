@@ -1,6 +1,8 @@
+import { luminosityW } from '../../../../core/physics/light/stellar';
+import { solarLuminosityW } from '../../../../core/physics/constants';
 import { emptyInventory, type Inventory } from '../../../../universe/elements';
-import { STEFAN, SUN_K, SUN_M } from '../../../../universe/systems/record';
-import { integrateHydrostaticGrid, shellMetricsOf } from '../hydrostatic';
+import { SUN_K, SUN_M } from '../../../../universe/systems/record';
+import { integrateHydrostaticGrid, shellMetricsOf } from '../../../../core/physics/dynamics/hydrostatic';
 import type { InsideBodyInput, InsideProfile } from '../records';
 import { coolingHeatBudget } from './cooling';
 
@@ -35,7 +37,7 @@ export function whiteDwarfInside(input: InsideBodyInput, massSun: number, coolin
   const surfK = input.starTemperatureK && input.starTemperatureK > 0
     ? input.starTemperatureK
     : Math.min(1e5, SUN_K * ((wdLumSun / (wdRadiusSun * wdRadiusSun)) ** 0.25));
-  const lumW = 4 * Math.PI * meanRadiusM * meanRadiusM * STEFAN * (surfK ** 4);
+  const lumW = luminosityW(meanRadiusM, surfK);
 
   const { grid, shape } = integrateHydrostaticGrid({
     massKg: input.massKg,
@@ -62,7 +64,7 @@ export function whiteDwarfInside(input: InsideBodyInput, massSun: number, coolin
   envElements.He = 0.25;
   const rDeg = 0.985 * meanRadiusM;
   // source: Mestel 1952 isothermal degenerate core temperature T_c ~ 1.5e7 K * (L / L_sun)^(2/7)
-  const coreK = Math.max(surfK * 2, 7e7 * ((lumW / 3.828e26) ** (2 / 7)));
+  const coreK = Math.max(surfK * 2, 7e7 * ((lumW / solarLuminosityW) ** (2 / 7)));
   // source: Van Horn 1968 ApJ 151, 227 Coulomb crystallization parameter Gamma > 175 in cool old white dwarfs
   const crystallized = coreK < 3.2e6 * ((massSun / 0.6) ** 0.6);
   const { massBetween, rhoBetween } = shellMetricsOf(grid, meanRadiusM, input.massKg);

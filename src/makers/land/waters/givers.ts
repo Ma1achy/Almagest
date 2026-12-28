@@ -1,4 +1,4 @@
-import { clamp, sat, smooth } from '../terrain-processes/noise';
+import { clamp, sat, smooth } from '../terrain/noise';
 import type { LiquidRecord } from './liquids';
 import type { WaveReading } from './sea/waves';
 import type { TideSchedule } from './sea/tides';

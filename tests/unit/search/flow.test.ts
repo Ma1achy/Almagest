@@ -184,4 +184,4 @@ it('bounds page work across 2,000 real replies, including publication and the by
   // source: makeRoom reads three coordinates twice per candidate. Limiting also checks the local grid.
   expect(peaks.get('retain')).toBeLessThanOrEqual(stepsPerFrame * 6);
   expect(peaks.get('limit')).toBeLessThanOrEqual(local + stepsPerFrame * 6);
-}, 600000);
+});

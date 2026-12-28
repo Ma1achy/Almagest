@@ -1,8 +1,8 @@
 use super::{det::*, record::J};
 pub const G0: f64 = 9.80665;
 const PI: f64 = std::f64::consts::PI;
-pub const C: f64 = 2.998e8;
-pub const SIG: f64 = 5.670374419e-8;
+pub const C: f64 = crate::constants::LIGHT_SPEED_M_S;
+pub const SIG: f64 = crate::constants::STEFAN_WM2_K4;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Burn {
     Alcohol,
@@ -249,6 +249,6 @@ pub struct Need {
     pub more: f64,
     pub lift: f64,
 }
-include!("stages.rs");
-include!("stage_sizing.rs");
-include!("flight.rs");
+include!("launch/stages.rs");
+include!("launch/stage_sizing.rs");
+include!("flight/flight.rs");

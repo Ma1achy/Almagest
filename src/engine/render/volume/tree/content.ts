@@ -1,7 +1,7 @@
 import { noteFault } from '../../../../core/workers/spawn';
 import { cameraEye, type CameraState } from '../../camera/flight/state';
 import type { Frame } from '../../../../core/physics/frames/coordinates';
-import { GAS_MAP_R, GAS_MAP_PHI, prepareGasMaps } from '../../../../makers/cosmos/galaxy/physics/dust/gas/maps';
+import { GAS_MAP_R, GAS_MAP_PHI, prepareGasMaps } from '../../../../makers/cosmos/galaxy/physics/dust/gas/grid/maps';
 import type { GeneratedSplatBuffers } from '../../../../makers/cosmos/galaxy/presets/procedural/index';
 import { VT_IDENTITY, type VtPlace } from '../../../../makers/cosmos/galaxy/scene/placement';
 import type { CellView } from '../../../../universe/web/octree';

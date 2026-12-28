@@ -218,7 +218,7 @@ describe('what is late', () => {
     expect(web.late).toBe(0);
     expect(web.coming).toBeGreaterThan(5000);
     web.destroy();
-  }, 60000);
+  });
 
   it('asks for what would be widest in the picture first, a parent before its children, and counts the tile one is in as late', async () => {
     const { camera, frames } = wide(), { web, order, first } = await looks(camera, frames, false);
@@ -229,7 +229,7 @@ describe('what is late', () => {
     const ahead = order.slice(20).filter(t => (t.cell[2] + .5) * widthMpc(t.level) < 70 + widthMpc(t.level));
     expect(ahead.length).toBe(order.length - 20);
     web.destroy();
-  }, 60000);
+  });
 });
 
 describe('the web flown through', () => {
@@ -257,7 +257,7 @@ describe('the web flown through', () => {
     for (const t of [...web.tilesHeld]) if (!wanted.has(tileName(t))) web.tree.dropTile(t);
     web.tree.rebase([0, 0, 0]);
     expect(places(web.tree)).toEqual(start);
-  }, 600_000);
+  });
 
   it('jumps to 100 million Mpc and holds only the web there', async () => {
     const { web, settle, make } = rig(SMALL);
@@ -305,7 +305,7 @@ describe('the web flown through', () => {
     for (const key of ['galaxies', 'numbers', 'capacity', 'tiles', 'leaves', 'nodes', 'indices', 'sent'] as const)
       expect(most[key], key).toBeLessThanOrEqual(1.6 * early![key] + 16);
     expect(most.retired).toBeLessThanOrEqual(4 * most.indices + 2048);
-  }, 600_000);
+  });
 
   it('asks again for what failed, and says why when it goes on failing', async () => {
     let calls = 0;
@@ -337,7 +337,7 @@ describe('a tile of the catalogue', () => {
     const out = tile(12, 12_500_000, 0, 0), far = a.tileRows(out);
     expect(far.count).toBeGreaterThan(0);
     for (let i = 0; i < far.count; i++) expect(Math.abs(new DataView(far.gpu).getInt32(64 * i, true) - 1e8 - 4)).toBeLessThan(100);
-  }, 300_000);
+  });
 
   it('has every galaxy of a region in one tile alone, the one its address and the mass of its halo name', () => {
     const sky = openCatalogue({ seed: 1 }), at = { cell: [150, 150, 150] as Vec3, offset: [0, 0, 0] as Vec3 };
@@ -354,5 +354,5 @@ describe('a tile of the catalogue', () => {
       expect(tiles.get(key)!.has(name(all, i)), `${name(all, i)} in ${key}`).toBe(true);
     }
     expect(Math.max(...held.values())).toBe(1);
-  }, 300_000);
+  });
 });

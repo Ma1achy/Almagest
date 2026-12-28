@@ -38,4 +38,4 @@ it('measures the recipe outputs of both craft, the stone library and flowering h
     expect(m.error?.lengthM, kind.id).toBeGreaterThan(0);
     expect(Number.isFinite(m.error?.light), kind.id).toBe(true);
   }
-}, 180_000);
+});

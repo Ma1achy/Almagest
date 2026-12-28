@@ -1,4 +1,4 @@
-"""What the old lensing study's own program gives, for tests/unit/engine/simulate/light/lens/path. python3 tools/measure/lens/truth/truth_path.py STUDY OUT, where STUDY is tools/studies/objects/lensing-system. Writes path.json (rays: eye, direction, the last leg or null) and cluster.json (the two lens scenes of sheets 05 and 06, whole)."""
+"""What the old lensing study's own program gives, for tests/unit/engine/simulate/light/lens/path. python3 tools/measure/lens/truth/truth_path.py STUDY OUT, where STUDY is tools/studies/objects/lensing. Writes path.json (rays: eye, direction, the last leg or null) and cluster.json (the two lens scenes of sheets 05 and 06, whole)."""
 import json, math, os, sys
 import numpy as np
 OLD, OUT = sys.argv[1], sys.argv[2]; sys.path.insert(0, OLD)

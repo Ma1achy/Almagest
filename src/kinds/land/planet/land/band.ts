@@ -1,4 +1,4 @@
-import type { Bands } from '../../../../core/physics/light/bands';
+import type { Bands } from '../../../../core/physics/light/emission/bands';
 
 export const inBand = (b: Bands, c: number, f: (um: number) => number) => {
   let sum = 0, all = 0;

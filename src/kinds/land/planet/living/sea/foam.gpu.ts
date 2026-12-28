@@ -1,5 +1,5 @@
 import { heard, noteFault } from '../../../../../core/workers/spawn';
-// source: makers/land/sea/rust/src/foam.rs
+// source: makers/land/sea/rust/src/waves/foam.rs
 import { computePipeline } from '../../../../../engine/render/gpu/pipelines.gpu';
 import type { SeaRender } from '../../sea/pass.gpu';
 import { FOAM_CELLS, FOAM_PAGES, frothCode, AT_ONCE, FoamClock } from './levels';

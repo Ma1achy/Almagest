@@ -1,3 +1,5 @@
+import { crc32 } from '../../core/math/crc32';
+
 export async function pngOf(rgba: ArrayLike<number>, width: number, height: number): Promise<Uint8Array> {
   const raw = new Uint8Array((width * 4 + 1) * height);
   for (let y = 0; y < height; y++) for (let i = 0; i < width * 4; i++) raw[y * (width * 4 + 1) + 1 + i] = rgba[y * width * 4 + i]!;
@@ -10,18 +12,13 @@ export async function pngOf(rgba: ArrayLike<number>, width: number, height: numb
   for (const p of parts) { file.set(p, end); end += p.length; }
   return file;
 }
-// source: PNG specification, annex D, CRC of chunk type and data
+
 function chunk(type: string, data: Uint8Array) {
   const out = new Uint8Array(12 + data.length), view = new DataView(out.buffer);
   view.setUint32(0, data.length);
   for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
   out.set(data, 8);
-  let c = ~0;
-  for (let i = 4; i < 8 + data.length; i++) {
-    c ^= out[i]!;
-    for (let k = 0; k < 8; k++) c = c >>> 1 ^ (c & 1 ? 0xedb88320 : 0);
-  }
-  view.setUint32(8 + data.length, ~c >>> 0);
+  view.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)));
   return out;
 }
 

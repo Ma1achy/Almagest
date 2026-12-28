@@ -1,4 +1,11 @@
-export function smoothstep01(e0: number, e1: number, x: number): number {
-  const t = Math.min(Math.max((x - e0) / Math.max(e1 - e0, 1e-6), 0.0), 1.0);
-  return t * t * (3.0 - 2.0 * t);
+// source: cubic Hermite interpolation with zero endpoint derivatives.
+export function smoothstep01(start: number, end: number, value: number): number {
+  if (start === end) return value >= end ? 1 : 0;
+  const t = Math.min(Math.max((value - start) / (end - start), 0), 1);
+  return t * t * (3 - 2 * t);
+}
+
+// source: minimum transition width of the galaxy generator, formerly smoothstep01.
+export function risingRamp(start: number, end: number, value: number) {
+  return smoothstep01(0, Math.max(end - start, 1e-6), value - start);
 }

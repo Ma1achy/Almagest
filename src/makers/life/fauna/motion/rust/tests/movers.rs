@@ -1,4 +1,4 @@
-use rosse_motion::{detail, fly::*, group::*, loose, m::*, plant, swim, wind::Wind};
+use rosse_motion::{detail, fly::*, group::*, loose, math::*, plant, swim, wind::Wind};
 const AIR: Air = Air { g: 9.81, rho: 1.225 };
 fn crow() -> Flier {
     Flier { mass: 0.5, span: 0.95, area: 0.14, leg: 0.14, glide: 0.35, bounds: false, soft: 0.08, skin: false }

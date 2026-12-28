@@ -22,6 +22,7 @@ export function describePixels(image,previous,regions,{linear,LUMA},view) {
   const {data,width,height}=image;
   if (previous && (previous.width!==width || previous.height!==height)) usage('Use a previous picture of the same size');
   const {columns,rows,samples}=regions;
+  const white=LUMA.reduce((sum,weight)=>sum+weight,0)*linear[255];
   const invalidLight=['invalid','exposure','stops'].includes(view);
   const cells=samples.map(({thing,level})=>({thing,level,pixels:0,black:0,burnt:0,changed:0,rgb:[0,0,0],light:0}));
   const events=new Map(), byThing=new Map();
@@ -63,7 +64,7 @@ export function describePixels(image,previous,regions,{linear,LUMA},view) {
   }
   for (const cell of cells) {
     cell.rgb=cell.rgb.map(x=>x/cell.pixels);
-    cell.stops=cell.light>0?Math.log2(cell.light/cell.pixels):null;
+    cell.stops=cell.light>0?Math.log2(cell.light/(cell.pixels*white)):null;
     delete cell.light;
     if (!previous) delete cell.changed;
   }

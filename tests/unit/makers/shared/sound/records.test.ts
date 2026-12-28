@@ -26,7 +26,7 @@ describe('far off, many are one with the power of all, band by band', () => {
     const all = spectrum(near), far = spectrum(renderFarSum(sum, 5, 0n, count, RATE).pressurePa);
     expect(Math.abs(10 * Math.log10(far.powerPa2 / all.powerPa2))).toBeLessThan(2);
     all.bandsPa2.forEach((power, b) => { if (power > 0.003 * all.powerPa2) expect(Math.abs(10 * Math.log10(far.bandsPa2[b]! / power)), `band ${b}`).toBeLessThan(4); });
-  }, 60_000);
+  });
 });
 
 describe('records', () => {
@@ -60,13 +60,13 @@ describe('what the made things already say', () => {
     for (const metal of ['copper', 'worn steel']) { const x = heard(bell, { count: 9 * RATE, stuffs: { bell: metal } }), s = spectrum(x), at = 440 / s.stepHz; expect(Math.max(...s.binsPa2.slice(at - 2, at + 3))).toBeGreaterThan(20 * s.binsPa2[Math.round(at * 1.5)]!); }
   });
   it('peoples, rockets and horns, or why not', () => {
-    const people = 'src/makers/built/made/rust/records/base/peoples/', city = json(`${people}harbour-city-now.json`);
+    const people = 'src/makers/built/made/records/base/peoples/', city = json(`${people}harbour-city-now.json`);
     expect(db(heard(sure(peopleVoice(city)), { count: 4 * RATE }))).toBeGreaterThan(30);
-    expect(why(peopleVoice(json('src/makers/built/made/rust/records/instruments/peoples/toll.json')))).toBe('no-voice-known');
-    const craft = 'src/makers/built/made/rust/records/craft/', load = (name: string) => json(craft + name);
-    expect(db(heard(sure(rocketSound(load('methane-seven.json')))))).toBeGreaterThan(db(heard(sure(rocketSound(load('stone-boat.json'))))) + 20);
-    expect(why(rocketSound(load('kiln-barge.json')))).toBe('no-thrust-said'); expect(readdirSync(craft).length).toBeGreaterThan(10);
-    expect(why(hornInWind(json('src/makers/built/made/rust/records/instruments/stone-conch.json')))).toBe('fine');
+    expect(why(peopleVoice(json('src/makers/built/made/records/instruments/peoples/toll.json')))).toBe('no-voice-known');
+    const craft = 'src/makers/built/made/records/craft/', load = (name: string) => json(craft + name);
+    expect(db(heard(sure(rocketSound(load('reuse/methane-seven.json')))))).toBeGreaterThan(db(heard(sure(rocketSound(load('launch/stone-boat.json'))))) + 20);
+    expect(why(rocketSound(load('planets/kiln-barge.json')))).toBe('no-thrust-said'); expect(readdirSync(craft, { recursive: true, encoding: 'utf8' }).filter(name => name.endsWith('.json') && !name.startsWith('peoples/')).length).toBeGreaterThan(10);
+    expect(why(hornInWind(json('src/makers/built/made/records/instruments/sound/stone-conch.json')))).toBe('fine');
   });
 });
 

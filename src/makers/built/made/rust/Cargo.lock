@@ -3,5 +3,32 @@
 version = 4
 
 [[package]]
+name = "almagest-math"
+version = "0.1.0"
+
+[[package]]
+name = "body"
+version = "0.1.0"
+dependencies = [
+ "almagest-math",
+]
+
+[[package]]
 name = "made"
 version = "0.1.0"
+dependencies = [
+ "body",
+ "sea",
+]
+
+[[package]]
+name = "planet-water"
+version = "0.1.0"
+
+[[package]]
+name = "sea"
+version = "0.2.0"
+dependencies = [
+ "almagest-math",
+ "planet-water",
+]

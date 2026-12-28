@@ -1,5 +1,5 @@
 import type { Moment } from '../../../universe/time/clock';
-import { clamp, sat, smooth } from '../../land/terrain-processes/noise';
+import { clamp, sat, smooth } from '../../land/terrain/noise';
 import type { BarrierGraph, RegionInfo } from './habitat/barriers';
 import type { Place, PlaceConditions } from './habitat/conditions';
 import type { EraList, RegionKind } from './era-list';

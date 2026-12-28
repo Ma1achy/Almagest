@@ -1,3 +1,5 @@
+import { METHANE_VAPOUR, WATER_VAPOUR } from '../../../core/physics/matter/vapour';
+import { boilingK, solvents } from '../../../core/physics/matter/solvents';
 import type { Gases } from '../../../universe/systems/air/sea';
 
 export type LiquidKind = 'water' | 'brine' | 'methane' | 'lava' | 'ammonia-water';
@@ -34,10 +36,10 @@ export const LIQUID_RECORDS: Readonly<Record<LiquidKind, LiquidRecord>> = {
     refractiveIndex: 1.338,
     tensionOverDensityM3S2: 7.3e-5,
     kinematicViscosityM2S: 1.05e-6,
-    freezingAt1AtmK: 273.15,
-    boilingAt1AtmK: 373.15,
-    latentHeatVaporisationJPerMol: 40660,
-    triplePressurePa: 611.657,
+    freezingAt1AtmK: solvents['water'].melt,
+    boilingAt1AtmK: solvents['water'].boil,
+    latentHeatVaporisationJPerMol: solvents['water'].vap,
+    triplePressurePa: WATER_VAPOUR.triplePressurePa,
     bulkModulusPa: 2.2e9,
     thermalExpansionPerK: 2.1e-4,
     halineContractionPerGKg: 7.7e-4,
@@ -55,10 +57,10 @@ export const LIQUID_RECORDS: Readonly<Record<LiquidKind, LiquidRecord>> = {
     refractiveIndex: 1.368,
     tensionOverDensityM3S2: 7.6e-5,
     kinematicViscosityM2S: 1.45e-6,
-    freezingAt1AtmK: 252.0,
-    boilingAt1AtmK: 381.0,
-    latentHeatVaporisationJPerMol: 40660,
-    triplePressurePa: 611.657,
+    freezingAt1AtmK: solvents['brine'].melt,
+    boilingAt1AtmK: solvents['brine'].boil,
+    latentHeatVaporisationJPerMol: solvents['brine'].vap,
+    triplePressurePa: WATER_VAPOUR.triplePressurePa,
     bulkModulusPa: 2.4e9,
     thermalExpansionPerK: 2.4e-4,
     halineContractionPerGKg: 7.7e-4,
@@ -76,9 +78,9 @@ export const LIQUID_RECORDS: Readonly<Record<LiquidKind, LiquidRecord>> = {
     refractiveIndex: 1.35,
     tensionOverDensityM3S2: 5.8e-5,
     kinematicViscosityM2S: 1.8e-6,
-    freezingAt1AtmK: 190.0,
-    boilingAt1AtmK: 330.0,
-    latentHeatVaporisationJPerMol: 31000,
+    freezingAt1AtmK: solvents['ammonia-water'].melt,
+    boilingAt1AtmK: solvents['ammonia-water'].boil,
+    latentHeatVaporisationJPerMol: solvents['ammonia-water'].vap,
     triplePressurePa: 400,
     bulkModulusPa: 1.9e9,
     thermalExpansionPerK: 3.0e-4,
@@ -97,10 +99,10 @@ export const LIQUID_RECORDS: Readonly<Record<LiquidKind, LiquidRecord>> = {
     refractiveIndex: 1.28,
     tensionOverDensityM3S2: 3.3e-5,
     kinematicViscosityM2S: 4.0e-7,
-    freezingAt1AtmK: 90.7,
-    boilingAt1AtmK: 111.7,
-    latentHeatVaporisationJPerMol: 8170,
-    triplePressurePa: 11700,
+    freezingAt1AtmK: solvents['methane'].melt,
+    boilingAt1AtmK: solvents['methane'].boil,
+    latentHeatVaporisationJPerMol: solvents['methane'].vap,
+    triplePressurePa: METHANE_VAPOUR.triplePressurePa,
     bulkModulusPa: 0.9e9,
     thermalExpansionPerK: 2.0e-3,
     halineContractionPerGKg: 0,
@@ -118,9 +120,9 @@ export const LIQUID_RECORDS: Readonly<Record<LiquidKind, LiquidRecord>> = {
     refractiveIndex: 1.6,
     tensionOverDensityM3S2: 1.35e-4,
     kinematicViscosityM2S: 0.03,
-    freezingAt1AtmK: 1400.0,
-    boilingAt1AtmK: 2950.0,
-    latentHeatVaporisationJPerMol: 320000,
+    freezingAt1AtmK: solvents.rock.melt,
+    boilingAt1AtmK: solvents.rock.boil,
+    latentHeatVaporisationJPerMol: solvents.rock.vap,
     triplePressurePa: 0,
     bulkModulusPa: 1.8e10,
     thermalExpansionPerK: 5.0e-5,
@@ -134,9 +136,7 @@ export const LIQUID_RECORDS: Readonly<Record<LiquidKind, LiquidRecord>> = {
   },
 };
 
-// source: universal gas constant 8.314462618 J/(mol K) and freezing point depression of NaCl brine ~0.058 K per (g/kg)
-const GAS_CONSTANT_J_MOL_K = 8.314462618;
-
+// source: Freezing point depression of NaCl brine ~0.058 K per (g/kg).
 export function freezingWarmthK(record: LiquidRecord, saltGKg: number): number {
   if (record.kind === 'water' || record.kind === 'brine') {
     return Math.max(251.9, 273.15 - 0.058 * Math.max(0, saltGKg));
@@ -144,12 +144,8 @@ export function freezingWarmthK(record: LiquidRecord, saltGKg: number): number {
   return record.freezingAt1AtmK;
 }
 
-// source: Clausius-Clapeyron relation 1/T_b = 1/T_b0 - (R / L_vap) ln(P / 101325), src/makers/life/alien-seas/rust/planet-ocean/src/alien/world.rs
 export function boilingWarmthK(record: LiquidRecord, pressurePa: number): number {
-  if (record.kind === 'lava') return record.boilingAt1AtmK;
-  const clampedAtm = Math.max(1e-6, pressurePa / 101325);
-  const invT = 1 / record.boilingAt1AtmK - Math.log(clampedAtm) * GAS_CONSTANT_J_MOL_K / record.latentHeatVaporisationJPerMol;
-  return invT > 1e-5 ? 1 / invT : record.boilingAt1AtmK * 4;
+  return boilingK({ id: record.kind, boil: record.boilingAt1AtmK, vap: record.latentHeatVaporisationJPerMol }, pressurePa);
 }
 
 // source: linearised UNESCO seawater & fluid equation of state with secant bulk modulus compressibility
@@ -176,7 +172,7 @@ export interface LiquidCauses {
 // source: basalt solidus 1400 K (src/engine/simulate/worlds/grown.ts MELTS), Titan methane liquid span ~85-135 K under CH4/N2 air
 export function chooseWorldLiquid(causes: LiquidCauses): LiquidRecord | null {
   if (causes.override) return causes.override;
-  if (causes.localWarmthK >= 1400 || causes.warmthK >= 1400) return LIQUID_RECORDS.lava;
+  if (Math.max(causes.localWarmthK, causes.warmthK) >= solvents.rock.melt) return LIQUID_RECORDS.lava;
   const methaneShare = causes.gases?.ch4 ?? 0;
   const hasTarHaze = causes.hazeKind === 'tar';
   if (causes.pressurePa >= LIQUID_RECORDS.methane.triplePressurePa && (methaneShare >= 0.005 || hasTarHaze)) {

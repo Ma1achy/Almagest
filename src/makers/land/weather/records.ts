@@ -1,62 +1,13 @@
-import type { ClimateSky } from '../terrain-processes/climate';
+import { hadleyEdgeRad as edge } from '../../../core/physics/matter/circulation';
+import { gasConstantJMolK } from '../../../core/physics/constants';
+import type { ClimateSky } from '../climate';
 import type { Moment } from '../../../universe/time/clock';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { failed, succeeded, type Result } from '../../../core/result';
 import type { WeatherError } from './faults';
 
-export interface VapourRecord {
-  readonly name: string;
-  readonly triplePointK: number;
-  readonly triplePressurePa: number;
-  readonly latentHeatJKg: number;
-  readonly gasConstantJKgK: number;
-  readonly liquidDensityKgM3: number;
-  readonly refractiveIndex: number;
-}
-
-// source: CRC Handbook of Chemistry and Physics; whole-weather state.rs
-export const WATER_VAPOUR: VapourRecord = {
-  name: 'water',
-  triplePointK: 273.15,
-  triplePressurePa: 611.657,
-  latentHeatJKg: 2.501e6,
-  gasConstantJKgK: 461.5,
-  liquidDensityKgM3: 1000,
-  refractiveIndex: 1.333,
-};
-
-// source: NIST WebBook; whole-weather state.rs (Titan methane)
-export const METHANE_VAPOUR: VapourRecord = {
-  name: 'methane',
-  triplePointK: 90.69,
-  triplePressurePa: 11696,
-  latentHeatJKg: 5.1e5,
-  gasConstantJKgK: 518.3,
-  liquidDensityKgM3: 450,
-  refractiveIndex: 1.29,
-};
-
-// source: NIST WebBook; whole-weather state.rs
-export const AMMONIA_VAPOUR: VapourRecord = {
-  name: 'ammonia',
-  triplePointK: 195.4,
-  triplePressurePa: 6060,
-  latentHeatJKg: 1.37e6,
-  gasConstantJKgK: 488.2,
-  liquidDensityKgM3: 680,
-  refractiveIndex: 1.33,
-};
-
-// source: Visscher, Lodders & Fegley (2010) silicate condensation on hot giants
-export const SILICATE_VAPOUR: VapourRecord = {
-  name: 'silicate',
-  triplePointK: 1650,
-  triplePressurePa: 100,
-  latentHeatJKg: 5.2e6,
-  gasConstantJKgK: 138,
-  liquidDensityKgM3: 2800,
-  refractiveIndex: 1.65,
-};
+import type { VapourRecord } from '../../../core/physics/matter/vapour';
+export { type VapourRecord, WATER_VAPOUR, METHANE_VAPOUR, AMMONIA_VAPOUR, SILICATE_VAPOUR } from '../../../core/physics/matter/vapour';
 
 export interface GiantVortexRecord {
   readonly lonDeg: number;
@@ -131,7 +82,7 @@ export interface ClimateMean {
 }
 
 // source: universal gas constant CODATA 2018, J / (mol K)
-export const GAS_CONSTANT_J_MOL_K = 8.314462618;
+export const GAS_CONSTANT_J_MOL_K = gasConstantJMolK;
 
 export function specificGasConstant(world: WeatherWorld): number {
   return GAS_CONSTANT_J_MOL_K / world.molarMassKg;
@@ -164,9 +115,7 @@ export function validateAltitude(altitudeM: number): Result<number, WeatherError
 }
 
 export function hadleyEdgeRad(world: WeatherWorld): number {
-  // source: Kaspi & Showman (2015) Hadley cell edge scaling with rotation rate^-0.4
-  const deg = Math.min(80, Math.max(14, 30 * (86164 / spinDayS(world)) ** -0.4));
-  return deg * Math.PI / 180;
+  return edge(2 * Math.PI / spinDayS(world));
 }
 
 export function properPlace(world: WeatherWorld, dir: Vector3, altitudeM: number): Result<Vector3, WeatherError> {

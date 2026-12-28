@@ -1,5 +1,5 @@
 import { positionAt, type FramePosition } from '../../../core/physics/frames/coordinates';
-import { defaultContactOcclusion, type ContactOcclusionFace } from '../../../makers/shared/emission-reflection/sources';
+import { defaultContactOcclusion, type ContactOcclusionFace } from '../../../makers/shared/light/sources';
 import type { Cast, CastAsk, Hit } from '../solid/contact';
 
 type Obstruction = Pick<Hit, 'state' | 'what'> | Pick<Exclude<Cast, Hit>, 'state'>;

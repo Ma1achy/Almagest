@@ -1,3 +1,4 @@
+import { solarMassKg } from '../../../core/physics/constants';
 import * as det from '../../../core/math/det';
 import { seconds, steps, window, words, YEAR_S, type Moment } from '../../time/clock';
 import { draw } from '../../../core/random/chain';
@@ -8,7 +9,7 @@ export const shellRadius = (s: ShellLook) => s.years * YEAR_S * s.speed;
 // source: ESTIMATE, century-old novae 1e31-1e33 erg/s (from memory), W
 export const shellPower = (years: number) => 1e25 * Math.min(1, det.whole(100 / Math.max(years, 20), 2));
 // source: PRIOR: one each time 3e-5 suns have fallen on it.
-const BETWEEN_KG = 3e-5 * 1.98847e30, LONGEST_S = 1e6 * YEAR_S;
+const BETWEEN_KG = 3e-5 * solarMassKg, LONGEST_S = 1e6 * YEAR_S;
 export const betweenNovaeS = (rateKgS: number): number => { const everyS = BETWEEN_KG / rateKgS; return everyS < LONGEST_S ? everyS : Infinity; };
 export interface Nova { number: bigint; at: Moment }
 const novaIn = (number: bigint, every: bigint, seed: number): Nova => ({ number, at: number * every + (BigInt(Math.floor(draw(seed, 'nova.at', words(number)[0] | 0) * det.two(32))) * every >> 32n) });

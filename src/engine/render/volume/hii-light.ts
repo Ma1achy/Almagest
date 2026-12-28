@@ -6,7 +6,7 @@ import type { GalaxyStructureContext } from '../../../makers/cosmos/galaxy/subsy
 import { sceneDust, sceneField } from '../../../makers/cosmos/galaxy/physics/gas/birthplace';
 import { discMean, clusterStars, frontReach, birthCloud, sourceSpread, birthGas, leakedPhotons, lineMix, CLUSTER_PC } from '../../../makers/cosmos/galaxy/scene/regions/hii-clusters';
 import { spitzer } from '../../../makers/cosmos/galaxy/physics/nebular/front';
-import { DIG_REACH_KPC, digKernel, DIG_HEIGHT_KPC } from '../../../makers/cosmos/galaxy/physics/dust/gas/maps';
+import { DIG_REACH_KPC, digKernel, DIG_HEIGHT_KPC } from '../../../makers/cosmos/galaxy/physics/dust/gas/grid/maps';
 
 export const VT_HII_ALL = 32768;
 export const ABSORBED = 0.75;

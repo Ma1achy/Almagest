@@ -2,10 +2,10 @@ import { valueOf } from '../../names/value';
 import { openWeb } from '../../engine/render/web/open';
 import { UniverseChanges } from '../../../../src/names/change/updates';
 import { expect, it, vi } from 'vitest';
-import { findPlace } from '../../../../src/app/bench/places.dev';
+import { findPlace } from '../../../../src/app/measure/routes/places.dev';
 import { resolveStar } from '../../../../src/search/distance/far';
 import { cameraPlace, defaultCamera } from '../../../../src/engine/render/camera/flight/state';
-import { faceOf } from '../../../../src/core/math/cube';
+import { faceOf } from '../../../../src/core/math/geometry/cube';
 import { convert, type Vec3 } from '../../../../src/core/physics/frames/coordinates';
 import { drawnOf } from '../../../../src/engine/simulate/worlds/scene';
 import { DEBUG } from '../../../../src/engine/run/config/debug-overlay';
@@ -94,7 +94,7 @@ it('uses the benchmark star with its own age and light, enters a turning ground 
   expect(trip.target).toBe('');
   expect(camera.place!.at.frame.id).toBe(trip.stars.frame!.id);
   trip.leave();
-}, 120000);
+});
 
 it('refuses an unknown body before changing target or moving the camera', () => {
   const { trip, session } = visit();

@@ -2,7 +2,7 @@ import { bellDraw, draw } from '../../../core/random/chain';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { gravityM3KgS2 as G } from '../../../core/physics/orbits/period';
 import { shortestDay } from '../../../universe/systems/record';
-import { add, dot, fbm, len, noise, scale, smooth } from '../../land/terrain-processes/noise';
+import { add, dot, fbm, len, noise, scale, smooth } from '../../land/terrain/noise';
 
 // source: default rock rubble cohesive scale yielding ~200 m monolith limit and ~10 m/s lobe crush speed
 export const DEFAULT_STRENGTH_PA = 1e4;

@@ -3,8 +3,8 @@ import { birthScene, isDisc, starOf, starRadius, youngDisc } from '../../../../s
 import { placed, systemFrame } from '../../../../src/session/star-systems/scene';
 import { systemOf } from '../../../../src/engine/run/worlds/work';
 import { birthAt, cellsOf, birthOf } from '../../../../src/makers/cosmos/discs/planet-forming-disc';
-import { waves, white } from '../../../../src/kinds/cosmos/planet-forming-disc/bands';
-import { keptOf } from '../../../../src/kinds/cosmos/planet-forming-disc/belts/packets';
+import { waves, white } from '../../../../src/kinds/cosmos/birth-disc/bands';
+import { keptOf } from '../../../../src/kinds/cosmos/birth-disc/belts/packets';
 import { MILKY_WAY_KPC_PER_UNIT } from '../../../../src/makers/cosmos/galaxy/catalogue/milky-way';
 import { readSystem } from '../../../../src/session/star-systems/system';
 import { written } from '../../../../src/universe/time/clock';

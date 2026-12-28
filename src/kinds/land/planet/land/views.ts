@@ -1,13 +1,14 @@
+import { gasConstantJMolK } from '../../../../core/physics/constants';
 // source: cloud/planet-land-2 planet-surfaces/sheets.ts
-import views from '../../../../makers/land/terrain-processes/views/index.json';
-import dry from '../../../../makers/land/terrain-processes/views/dry.json';
-import fire from '../../../../makers/land/terrain-processes/views/fire.json';
-import kinds from '../../../../makers/land/terrain-processes/views/kinds.json';
-import lava from '../../../../makers/land/terrain-processes/views/lava.json';
-import faults from '../../../../makers/land/terrain-processes/views/faults.json';
-import crags from '../../../../makers/land/terrain-processes/views/crags.json';
-import earth from '../../../../makers/land/terrain-processes/views/earth.json';
-import water from '../../../../makers/land/terrain-processes/views/water.json';
+import views from '../../../../makers/land/terrain/views/index.json';
+import dry from '../../../../makers/land/terrain/views/dry.json';
+import fire from '../../../../makers/land/terrain/views/fire.json';
+import kinds from '../../../../makers/land/terrain/views/kinds.json';
+import lava from '../../../../makers/land/terrain/views/lava.json';
+import faults from '../../../../makers/land/terrain/views/faults.json';
+import crags from '../../../../makers/land/terrain/views/crags.json';
+import earth from '../../../../makers/land/terrain/views/earth.json';
+import water from '../../../../makers/land/terrain/views/water.json';
 import { PC_PER_KM, childFrame } from '../../../../core/physics/frames/coordinates';
 import { SUN_POSITION, MILKY_WAY_KPC_PER_UNIT, galacticDirection } from '../../../../makers/cosmos/galaxy/catalogue/milky-way';
 import { sceneFrame } from '../../../../universe/time/scene-frames';
@@ -15,7 +16,7 @@ import { thinAir } from '../../../../makers/land/planet-sites/air';
 import { AU_M, SUN_RADIUS_M, type BodyScene } from '../../../../engine/simulate/worlds/scene';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { WORLDS as LIVING, airOf } from '../../../../makers/land/planet-sites/living/record';
-import { hasCloud } from '../../../../makers/land/terrain-processes/cloud';
+import { hasCloud } from '../../../../makers/land/terrain/cloud';
 import { geologyOf, oldWorld, sortOf, type MadeKind } from '../../../../makers/land/planet-sites/made';
 import { broken } from '../../../../core/result';
 import { onOld, siteOf } from '../../../../makers/land/planet-sites/site-place';
@@ -72,7 +73,7 @@ const OPEN = { ...LIVING.wet, gravity: 9.81, rivers: false } as const;
 const SEA = { ...LIVING.wet, gravity: 9.81, clouds: 'off', rivers: false } as const;
 const TAR = { ...LIVING.thick, gravity: 1.352, warmth: 94, pressure: 1.5e5, gases: { ch4: 0.05 }, haze: 0.76 } as const;
 const DIM = { ...LIVING.thick, gravity: 8.87, warmth: 330, pressure: 1.9e5, gases: { co2: 0.96 }, haze: 1.8, hazeKind: 'tar' } as const;
-// source: makers/land/terrain-processes/landforms-water/channels/scenes.ts (ior); K
+// source: makers/land/terrain/landforms/water/channels/scenes.ts (ior); K
 const METHANE = { index: 1.28, freezes: 90.7 };
 export function landScene(v: LandView): BodyScene {
   const w = oldWorld(v.made), far = Math.sin(w.star.radius), dir = galacticDirection(75, 18), k = 4.1 / (1e3 * MILKY_WAY_KPC_PER_UNIT), radiusM = SUN_RADIUS_M * (w.star.T < 5000 ? 0.72 : w.star.T < 5500 ? 0.86 : 1), at: Vector3 = [radiusM / far, 0, 0];
@@ -80,7 +81,7 @@ export function landScene(v: LandView): BodyScene {
   const from = (p: Vector3, s = 1) => { const q = onOld(p); return at.map((x, i) => x + s * q[i]!) as Vector3; };
   const site = siteOf(v.made), lakes = site?.wet && site.air === 'titan' ? { planet: { ...TAR, gravity: w.g, clouds: 'off' as const, rivers: false, water: 0, liquid: METHANE } } : null, sea = !lakes && ( geologyOf(v.made)?.geology === 'terra' || v.made === 'earth' || site?.wet);
   const siteAir = site?.air === 'earth' ? airOf(SEA)! : site?.air === 'dusty' ? airOf({ ...SEA, haze: 0.1, hazeKind: 'dust' })! : site?.air === 'titan' ? airOf(TAR)! : site?.air === 'thick' ? airOf(DIM)! : site?.air === 'mars' ? thinAir : undefined;
-  const trace = site && !siteAir && hasCloud(site.site) ? { pressurePa: 1e-7, temperatureK: 15000 * 0.04 * w.g / 8.314, molarKg: 0.04, rayleighM2: 1e-31, dust: { ...thinAir.dust, depth: 0 } } : undefined;
+  const trace = site && !siteAir && hasCloud(site.site) ? { pressurePa: 1e-7, temperatureK: 15000 * 0.04 * w.g / gasConstantJMolK, molarKg: 0.04, rayleighM2: 1e-31, dust: { ...thinAir.dust, depth: 0 } } : undefined;
   const giant = v.id === 'io-day' ? [{ id: 'giant', position: from(v.fwd, 4.217e8), radiusM: 7.15e7, temperatureK: 0, albedo: 0.45, gravity: 24.8, inertia: 20000, planet: LIVING.giant, spin: { pole: [-0.03, 0.02, 1] as Vector3, periodS: 35730 } }] : [];
   const b = v.behind, FAR_OFF = 3e8, behind = b ? [{ id: 'behind', position: from(b.way, FAR_OFF), radiusM: FAR_OFF * Math.sin(b.rad), temperatureK: 0, albedo: 0.4, gravity: 10, inertia: 20000, ...(b.giant ? { planet: LIVING.giant, spin: { pole: [-0.03, 0.02, 1] as Vector3, periodS: 35730 } } : {}) }] : [];
   const s2 = v.second, twin = s2 ? [{ id: 'sun b', position: from(s2.way, 2 * radiusM / Math.sin(s2.rad)), radiusM: 2 * radiusM, temperatureK: w.star.T * (s2.share * (far / Math.sin(s2.rad)) ** 2) ** .25 }] : [];

@@ -1,3 +1,4 @@
+import { lightSpeedMS } from '../../../../../core/physics/constants';
 import { seconds, type Moment } from '../../../../../universe/time/clock';
 import type { BodyScene, Sphere } from '../../../../simulate/worlds/scene';
 import { CLUSTERS, ARCSEC, type ClusterId } from '../../../../simulate/light/lens/mass/cluster';
@@ -103,7 +104,7 @@ export function bentScene(own: BodyScene, bent: Bent, now: Moment): BodyScene {
     case 'path': {
       const all = bent.holes.reduce((a, h) => a + h.suns, 0), m = M(all), first = bent.holes[0]!;
       if (bent.balls.length) {
-        const gone = bent.at ? seconds(now - BigInt(bent.at)) : 0, speed = 2.99792458e8 / Math.sqrt(STAR.x) / m;
+        const gone = bent.at ? seconds(now - BigInt(bent.at)) : 0, speed = lightSpeedMS / Math.sqrt(STAR.x) / m;
         return {
           ...own,
           bent,

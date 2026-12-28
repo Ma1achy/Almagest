@@ -1,4 +1,4 @@
-import { CELLS, axisOf, direction, faceOf, nodeAt, onFace } from '../../../../../../../src/core/math/cube';
+import { CELLS, axisOf, direction, faceOf, nodeAt, onFace } from '../../../../../../../src/core/math/geometry/cube';
 import type { Vec3 } from '../../../../../../../src/core/physics/frames/coordinates';
 import { FlatScene } from '../../../../../../../src/engine/render/debug-picture/scene';
 import type { GroundView } from '../../../../../../../src/kinds/land/planet/land/ground/ask';

@@ -1,5 +1,9 @@
-use crate::m::*;
-#[inline(always)] pub fn hash(a: i32, b: i32, c: i32, s: u32) -> u32 { let mut h = (a as u32).wrapping_mul(0x8da6b343) ^ (b as u32).wrapping_mul(0xd8163841) ^ (c as u32).wrapping_mul(0xcb1ab31f) ^ s.wrapping_mul(0x9e3779b9); h = (h ^ (h >> 15)).wrapping_mul(0x2c1b3c6d); h = (h ^ (h >> 12)).wrapping_mul(0x297a2d39); h ^ (h >> 15) }
+use crate::vector::*;
+#[path = "../../../../../core/random/lattice.twin.rs"]
+mod lattice;
+#[inline(always)] pub fn hash(a: i32, b: i32, c: i32, s: u32) -> u32 {
+    lattice::lattice_weather(a as u32, b as u32, c as u32, s)
+}
 /// The k-th even random number, 0..1, of a hash.
 #[inline(always)] pub fn bit(h: u32, k: u32) -> f32 { let mut x = h ^ k.wrapping_mul(0x9e3779b9).wrapping_add(0x7f4a7c15); x = (x ^ (x >> 16)).wrapping_mul(0x45d9f3b); x = (x ^ (x >> 16)).wrapping_mul(0x45d9f3b); ((x ^ (x >> 16)) >> 8) as f32 * (1.0 / 16777216.0) }
 #[inline(always)] pub fn bell(h: u32, k: u32) -> f32 { (bit(h, k) + bit(h, k + 101) + bit(h, k + 202) + bit(h, k + 303) - 2.0) * 1.732 }

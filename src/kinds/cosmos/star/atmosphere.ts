@@ -1,9 +1,11 @@
+import { planckCgs as planck } from '../../../core/physics/light/planck';
+import { boltzmannErgK, lightSpeedCmS, planckErgS, protonG, stefanErgCm2SK4 } from '../../../core/physics/constants';
 import { photosphere, type Photosphere } from './sun/photosphere';
 import type { Inventory } from '../../../universe/elements';
 // source: cloud/stars-look-3 stars-close/atmosphere.py; cgs, um
 import { atOnce } from '../../../makers/cosmos/galaxy/slices';
 
-const H = 6.62607015e-27, C = 2.99792458e10, KB = 1.380649e-16, SB = 5.670374e-5, MP = 1.67262192e-24, SIGMA_T = 6.6524587e-25;
+const H = planckErgS, C = lightSpeedCmS, KB = boltzmannErgK, SB = stefanErgCm2SK4, MP = protonG, SIGMA_T = 6.6524587e-25;
 const { exp, log, sqrt, min, max, abs, expm1, PI } = Math, clamp = (x: number, a: number, b: number) => min(max(x, a), b);
 const geom = (a: number, b: number, n: number) => Array.from({ length: n }, (_, i) => i === 0 ? a : i === n - 1 ? b : 10 ** (Math.log10(a) + (Math.log10(b) - Math.log10(a)) * i / (n - 1)));
 export const LAM: readonly number[] = [...geom(.03, .09, 14), ...geom(.0911, .36, 50), ...geom(.365, 1, 90), ...geom(1, 5.5, 70).slice(1), ...geom(5.6, 40, 26)];
@@ -13,7 +15,7 @@ const FF_LONG = [[0, 0, 0, 0, 0, 0], [2483.3460, 285.8270, -2054.2910, 2827.7760
   [2200.0400, 2427.7190, -13651.1050, 16755.5240, -7510.4940, 1132.7380], [-696.2710, -1841.4000, 8624.9700, -10051.5300, 4400.0670, -655.0200], [88.2830, 444.5170, -1863.8640, 2095.2880, -901.7880, 132.9850]];
 const FF_SHORT = [[518.1021, -734.8666, 1021.1775, -479.0721, 93.1373, -6.4285], [473.2636, 1443.4137, -1977.3395, 922.3575, -178.9275, 12.3600], [-482.2089, -737.1616, 1096.8827, -521.1341, 101.7963, -7.0571], [115.5291, 169.6374, -245.6490, 114.2430, -21.9972, 1.5097]];
 const BF = [152.519, 49.534, -118.858, 92.536, -34.194, 4.982];
-const planck = (nu: number, t: number) => 2 * H * nu ** 3 / C ** 2 / expm1(min(H * nu / (KB * t), 700));
+
 
 /** H-, cm2 per neutral hydrogen atom per unit electron pressure (John 1988). */
 function hMinus(lam: number, t: number): number {

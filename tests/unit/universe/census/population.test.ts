@@ -56,7 +56,7 @@ it('closes each phase and light budget for 100 seeded census galaxies', () => {
     }
   }
   console.log('Gas budgets reaching the maker’s .95 gas fraction limit', capped);
-}, 120000);
+});
 
 it('keeps formation evidence without changing 200 catalogue systems and checks their planets', () => {
   const { source, galaxy, stars } = catalogueSample();
@@ -118,4 +118,4 @@ it('keeps formation evidence without changing 200 catalogue systems and checks t
     const again = source.host({ galaxy, star: star.in!, ticks: '0' });
     expect(again.system()).toEqual(makeSystem(specOf(star)));
   }
-}, 120000);
+});

@@ -1,4 +1,4 @@
-use super::{m::V, map::*, site::*};
+use super::{vector::V, map::*, site::*};
 use crate::core::*;
 #[derive(Clone, Debug)]
 pub struct Shot {

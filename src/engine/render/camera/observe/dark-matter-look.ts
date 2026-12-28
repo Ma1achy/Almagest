@@ -1,4 +1,5 @@
 import type { SolarMassPerPc2 } from '../../../../core/units';
+import { linearToSrgbScalar, srgbToLinearScalar } from '../../../../core/physics/light/srgb.twin';
 import { keyLength, type Key } from '../meter/key';
 import type { DarkObs, DarkRange } from '../../../../makers/cosmos/galaxy/obs';
 
@@ -19,7 +20,7 @@ export const darkOnly = (o: DarkObs) => !!o.darkMatter && (o.darkMatterMix ?? .5
 
 export const RAMP_SIZE = 1024;
 export type RGB = [number, number, number];
-export const encode = (x: number) => x <= .0031308 ? 12.92*x : 1.055*x**(1/2.4)-.055;
+export const encode = linearToSrgbScalar;
 function oklch(L: number, C: number, h: number): RGB {
   const a = C*Math.cos(h*Math.PI/180), b = C*Math.sin(h*Math.PI/180);
   const l = (L+.3963377774*a+.2158037573*b)**3, m = (L-.1055613458*a-.0638541728*b)**3, s = (L-.0894841775*a-1.291485548*b)**3;
@@ -33,7 +34,7 @@ export function shown(L: number, C: number, h: number): RGB {
 }
 // source: Ottosson, Oklab, 2020 (2021 matrices)
 export const oklab = ([r, g, b]: RGB): RGB => {
-  const [x, y, z] = [r, g, b].map(v => v <= .04045 ? v/12.92 : ((v+.055)/1.055)**2.4) as RGB;
+  const [x, y, z] = [r, g, b].map(srgbToLinearScalar) as RGB;
   const l = Math.cbrt(.4122214708*x+.5363325363*y+.0514459929*z);
   const m = Math.cbrt(.2119034982*x+.6806995451*y+.1073969566*z);
   const s = Math.cbrt(.0883024619*x+.2817188376*y+.6299787005*z);

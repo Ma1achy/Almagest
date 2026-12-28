@@ -2,20 +2,20 @@
 mod land;
 mod life;
 mod light;
-#[path = "math.rs"] mod m;
+use almagest_math::vector;
 mod net;
 mod people;
 mod places;
 mod scene;
 mod stone;
 mod trace;
-use m::*;
+use vector::*;
 use places::*;
 use scene::*;
 use std::cell::RefCell;
 use trace::*;
 
-const NUMS: &str = include_str!("../nums.txt");
+const NUMS: &str = include_str!("../../nums.txt");
 #[repr(i32)]
 enum Fault {
     UnknownDesign = -1,

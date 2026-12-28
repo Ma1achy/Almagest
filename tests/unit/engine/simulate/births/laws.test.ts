@@ -57,7 +57,7 @@ describe('worlds keep one unbroken place while the system forms', () => {
       }
     }
     expect(checked).toBeGreaterThan(60);
-  }, 60000);
+  });
 
   it('ends on the finished lanes to the bit', () => {
     const today = snap(spec, 0n), later = atAge(spec, 4000);
@@ -107,7 +107,7 @@ describe('pairs, jets, light and what people ask', () => {
       before = now;
     }
     expect(rolls).toBeGreaterThan(0);
-  }, 60000);
+  });
 
   it('gives a disc no more light to scatter and reradiate than its star sheds', () => {
     for (const d of atAge(spec, 0.2).levels.filter(l => l.kind === 'disc')) {
@@ -142,5 +142,5 @@ describe('pairs, jets, light and what people ask', () => {
     }
     expect(hosts / dead).toBeGreaterThan(0.002);
     expect(hosts / dead).toBeLessThan(0.025);
-  }, 60000);
+  });
 });

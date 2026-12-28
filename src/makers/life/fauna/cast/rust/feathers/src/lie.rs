@@ -1,4 +1,4 @@
-use crate::m::*;
+use crate::vector::*;
 
 pub trait Skin: Sync {
     fn dist(&self, p: V) -> f32;

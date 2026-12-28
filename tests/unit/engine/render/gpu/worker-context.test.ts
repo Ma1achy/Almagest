@@ -13,4 +13,4 @@ it.each(['star_bright', 'artefact_trail', 'gz2_merger', 'layered_lensed_merger',
     expect(starLayerFace(copy, 4)).toEqual(starLayerFace(ctx, 4));
     new NearGroups(copy);
   }
-}, 60000);
+});

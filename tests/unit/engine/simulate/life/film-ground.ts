@@ -1,4 +1,4 @@
-import { faceOf, finestLevel } from '../../../../../src/core/math/cube';
+import { faceOf, finestLevel } from '../../../../../src/core/math/geometry/cube';
 import { fieldsWith, groundOfCell, worldFor } from '../../../../../src/engine/run/fields/near';
 import { cellsRound, placeContext, settingsOf, type NearGround } from '../../../../../src/engine/run/things/place';
 import { groundHeight, type Land } from '../../../../../src/makers/land/planet-sites/land/ground/relief';

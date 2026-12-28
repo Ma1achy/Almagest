@@ -4,9 +4,9 @@ pub type O = BTreeMap<String, String>;
 pub fn g(o: &O, k: &str, d: f64) -> f64 {
     o.get(k).map_or(d, |v| v.parse().expect("request parsing checks numeric options before growth"))
 }
-pub const AU: f64 = 1.495978707e11;
+pub const AU: f64 = crate::constants::ASTRONOMICAL_UNIT_M;
 pub fn sun(d: V, au: f64) -> Sun {
-    Sun { at: d.norm() * (AU * au), rad: 6.957e8, temp: 5750.0, share: 1.0, via: None }
+    Sun { at: d.norm() * (AU * au), rad: crate::constants::SOLAR_RADIUS_M, temp: 5750.0, share: 1.0, via: None }
 }
 pub fn scene(name: &str, o: &O, k: BandKind) -> Result<(Scene, Cam), crate::request::Fault> {
     Ok(match name {

@@ -25,7 +25,7 @@ import { withLife } from '../../../src/universe/common';
 import { sceneFrame } from '../../../src/universe/time/scene-frames';
 import { makeSystem } from '../../../src/universe/systems/make';
 import { AU } from '../../../src/universe/systems/record';
-import { GLYPHS } from '../../../src/engine/render/drawing/dots';
+import { GLYPHS } from '../../../src/engine/render/glyphs/dots';
 
 const system = withLife(makeSystem({ seed: 33, mass: 1, age: 4.6, metals: 0, stars: 1 }), { imagined: 0, peoples: 1 });
 const scene = sceneFrame(1), frame = systemFrame(system, scene, [1, 2, .1]);

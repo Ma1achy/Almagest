@@ -1,3 +1,4 @@
+import { latticeFlight } from '../../../../core/random/lattice.twin';
 import { broken, failed, succeeded, type Result } from '../../../../core/result';
 import { turn } from '../../../../core/math/det.ts';
 import { mixInk, LAMPS } from './worlds.ts';
@@ -29,7 +30,7 @@ export interface Kind {
 
 const TAU = 0.017453292519943295, sc = { s: 0, c: 0 };
 export const sin = (x: number): number => { turn(x, sc); return sc.s; }, cos = (x: number): number => { turn(x, sc); return sc.c; };
-export function rnd(a: number, b = 0, c = 0): UnitShare { let h = Math.imul(a | 0, 0x9E3779B1) ^ Math.imul(b | 0, 0x85EBCA77) ^ Math.imul(c | 0, 0xC2B2AE3D); h ^= h >>> 15; h = Math.imul(h, 0x2C1B3C6D); h ^= h >>> 12; h = Math.imul(h, 0x297A2D39); h ^= h >>> 15; return (h >>> 0) / 4294967296; }
+export function rnd(a: number, b = 0, c = 0): UnitShare { return latticeFlight(a, b, c) / 4294967296; }
 const f = (x: number): string => (Math.round(x * 1e4) / 1e4).toString(), L = (a: number[]) => a.map(f).join(',');
 const RAD = 57.29577951308232;
 export function way(az: number, el: number): [number, number] { const x = Math.cos(el * TAU) * Math.cos(az * TAU), y = Math.cos(el * TAU) * Math.sin(az * TAU), z = Math.sin(el * TAU); return [Math.atan2(z, Math.abs(x) < 1e-9 ? 0 : x) * RAD, Math.asin(Math.max(-1, Math.min(1, y))) * RAD]; }

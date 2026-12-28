@@ -1,3 +1,4 @@
+import { lightSpeedCmS } from '../../../../../core/physics/constants';
 import grid from '../data/gas/nebular-lines.json';
 import sedTable from '../../../../../generated/default_sed_v2.json';
 import dustIr from '../data/light/dust-ir.json';
@@ -106,7 +107,7 @@ export function nebBandTable(bandIds: readonly [string, string, string], redshif
         let s = 0;
         for (const [name, lum] of Object.entries(l)) {
           const um = nebularRestUm(name as never);
-          s += lum * um * 1e-4 / 2.99792458e10 * lineFilterWeight(b, um, redshiftZ);
+          s += lum * um * 1e-4 / lightSpeedCmS * lineFilterWeight(b, um, redshiftZ);
         }
         out[o + c] = s / l.Ha + contBands[c]!;
       });

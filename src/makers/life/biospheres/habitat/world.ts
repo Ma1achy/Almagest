@@ -1,8 +1,8 @@
 import { draw } from '../../../../core/random/chain';
 import { phase, rate, seconds, steps, YEAR_S, type Moment } from '../../../../universe/time/clock';
 import { LEAF_OXYGEN, oxygenHistory } from '../../../../universe/systems/air/oxygen';
-import { leafFor } from '../../../land/terrain-processes/patterns/biomes';
-import { sat, smooth } from '../../../land/terrain-processes/noise';
+import { leafFor } from '../../../land/terrain/patterns/biomes';
+import { sat, smooth } from '../../../land/terrain/noise';
 import type { Dir3 } from './barriers';
 import type { LifeStage } from '../record';
 

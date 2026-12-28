@@ -133,4 +133,4 @@ it('routes tools to index.html and opens the page in twin mode', async () => {
   } finally {
     host.close();
   }
-}, 60000);
+});

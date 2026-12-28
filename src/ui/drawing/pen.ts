@@ -1,5 +1,5 @@
 import { SCREEN, Shape, type FlatPoint, type FlatScene } from '../../engine/render/debug-picture/scene';
-import { measure, plain } from '../../engine/render/drawing/screen';
+import { measure, plain } from '../../engine/render/glyphs/screen';
 
 const MIDDLE = .5, BACK = 1;
 

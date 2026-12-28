@@ -1,5 +1,5 @@
 //! source: Kubelka-Munk finite layer
-use crate::m::*;
+use crate::vector::*;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Bands(pub [f32; 3]);

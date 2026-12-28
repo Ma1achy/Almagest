@@ -1,7 +1,7 @@
 import type { Vector3 } from '../../../core/physics/light/sunlight';
-import type { HangingRock } from '../terrain-processes/hanging';
-import { EAST, NORTH, PLACE } from '../terrain-processes/landforms/scene';
-import { smooth } from '../terrain-processes/noise';
+import type { HangingRock } from '../terrain/hanging';
+import { EAST, NORTH, PLACE } from '../terrain/landforms/scene';
+import { smooth } from '../terrain/noise';
 import { standing } from '../../../core/physics/frames/stand';
 
 export interface SiteWorld {

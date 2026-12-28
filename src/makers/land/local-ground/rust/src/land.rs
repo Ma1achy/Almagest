@@ -1,4 +1,4 @@
-use crate::{bvh::Box3, m::*};
+use crate::{bvh::Box3, vector::*};
 #[derive(Clone, Copy, Debug)] pub struct G { pub z: f32,   pub dx: f32, pub dy: f32, pub c: V, pub a: f32, pub way: u8, /** 0..1, by way: share of flakes, wetness */ pub q: f32, /** how far light spreads inside, m */ pub deep: f32 }
 impl Default for G { fn default() -> G { G { z: 0.0, dx: 0.0, dy: 0.0, c: V::all(0.2), a: 0.95, way: 0, q: 0.0, deep: 0.0 } } }
 #[derive(Clone, Copy)] pub struct Look { pub c: V, pub a: f32, pub q: f32, pub deep: f32, pub way: u8 }

@@ -180,7 +180,7 @@ it('keeps the light on opening the map and restores the whole procedural galaxy 
   expect(far.visible).toBe(reference.visible);
   expect(far.flux).toBe(reference.flux);
   expect(draw(ground).flux).toBeCloseTo(before.flux, 3);
-}, 60000);
+});
 
 it('resolves distant cells only when they cover the picture, including prefetched cells', () => {
   const refiner = new CameraStarfieldRefiner();

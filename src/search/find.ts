@@ -1,3 +1,4 @@
+import { BoundedMap } from '../core/memory/cache';
 import { noteFault } from '../core/workers/spawn';
 import { attempt, attemptAsync } from '../core/result';
 import { nextTurn } from '../core/workers/turn';
@@ -72,7 +73,7 @@ export type Far = (g: Address, p: StarPlace, how: Common, now: Now) => Promise<S
 export class Finder {
   readonly namer: Namer;
   look: Look | null = null; private scenes: SceneEntry[] = [];
-  private readonly made = new Map<string, StarSystem>();
+  private readonly made = new BoundedMap<string, StarSystem>(300);
   private far: { key: string; star: StarAt | null } | null = null;
   constructor(readonly sky: Pick<Sky, 'hosts' | 'around' | 'recordNow'> | null, readonly seed = 1, private readonly farther?: Far, private readonly nowMs = profileMs) { this.namer = new Namer(sky, seed); }
   get now() { return this.look?.now ?? nowIn(this.look?.how ?? NONE); }
@@ -85,9 +86,7 @@ export class Finder {
   system(s: StarAt, galaxy = this.look?.galaxy): StarSystem {
     const spec = specIn(specOf(s), lawsAt(this.look?.how ?? NONE, this.now));
     const key = JSON.stringify([galaxy && galaxyKey(galaxy), starKey(s), spec]);
-    let v = this.made.get(key);
-    if (!v) { if (this.made.size > 300) this.made.delete(this.made.keys().next().value!); this.made.set(key, v = makeSystem(spec)); }
-    return v;
+    return this.made.getOrMake(key, () => makeSystem(spec));
   }
   away(s: StarAt) { const l = this.look!; return len(s.at.map((x, i) => x - l.at[i]!)) * l.unitPc; }
 

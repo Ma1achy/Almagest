@@ -1,6 +1,6 @@
-import { CELLS, STORE, direction, nodeAt, texelM } from '../../../../../core/math/cube';
+import { CELLS, STORE, direction, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
 import { FIELDS, listOf, matter, sheet, type Matter, type Sheet, type World } from '../../../../../makers/land/planet-sites/land/ground/relief';
-import { add, cross, len, mix, scale, smooth, unit } from '../../../../../makers/land/terrain-processes/noise';
+import { add, cross, len, mix, scale, smooth, unit } from '../../../../../makers/land/terrain/noise';
 import { PAINTED, PAINT_UM, paint, paints } from '../../../../../makers/land/planet-sites/made/placed';
 import { reflectance, type Substance } from '../../../../../makers/land/planet-sites/land/spectra';
 import { LIVE, type LivingSheet } from '../../../../../makers/land/planet-sites/living/ground/relief';

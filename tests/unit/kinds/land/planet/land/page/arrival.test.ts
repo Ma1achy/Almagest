@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { faceOf } from '../../../../../../../src/core/math/cube';
+import { faceOf } from '../../../../../../../src/core/math/geometry/cube';
 import type { Vec3 } from '../../../../../../../src/core/physics/frames/coordinates';
 import type { PageMaker } from '../../../../../../../src/kinds/land/planet/land/page/maker';
 import type { PageName } from '../../../../../../../src/kinds/land/planet/land/page/table';
@@ -43,7 +43,7 @@ it('shows each finer patch as soon as it is there: one that is late holds back i
   console.log('Held back', held, 'and at most this much of the picture changed as they came', worst);
   expect(held).toBeGreaterThan(2);
   expect(worst).toBeLessThan(.05);
-}, 600000);
+});
 
 it('asks for the ground under the feet before any that only has its middle nearer', () => {
   const R = 1e6, height = rough(R), view = over([1, .9, .2], 3000, R), { ground: whole, drawn } = settled(height, R, view, () => false);
@@ -60,7 +60,7 @@ it('asks for the ground under the feet before any that only has its middle neare
   const n = 2 ** level;
   expect(asked[0]).toMatchObject({ face: under.face, i: Math.floor((under.u + 1) / 2 * n), j: Math.floor((under.v + 1) / 2 * n) });
   ground.close();
-}, 600000);
+});
 
 it('leaves the true heights to whoever stands on them, and sinks nothing that stands alone', () => {
   const R = 1e5, height = rough(R);
@@ -74,4 +74,4 @@ it('leaves the true heights to whoever stands on them, and sinks nothing that st
     points.forEach((p, n) => expect(Math.hypot(...p)).toBeCloseTo(R + patch.heightM[n]!, 3));
   }
   ground.close();
-}, 600000);
+});
