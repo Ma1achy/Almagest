@@ -1,3 +1,4 @@
+import { broken } from '../../../../core/result';
 import { C, EV, H, NU_MAX, NU_MIN, nuOfUm, umOfNu } from '../../../../core/light/spectrum-domain';
 import { freeFreeEmissivity } from './freefree';
 import { H21, coFrequency } from './lines';
@@ -21,10 +22,10 @@ export function gaussianBand(centreUm: number, sigma = DEFAULT_BAND_SIGMA, n = 4
 export function channelBand(centreUm: number, width?: number | null): Passband {
   if (width == null) {
     const b = gaussianBand(centreUm);
-    if (!(b.nu[b.nu.length - 1]! >= NU_MIN && b.nu[0]! <= NU_MAX)) throw new RangeError(`the filter at ${centreUm} um leaves 100 Hz to 1e20 eV; give it a width`);
+    if (!(b.nu[b.nu.length - 1]! >= NU_MIN && b.nu[0]! <= NU_MAX)) broken(`the filter at ${centreUm} um leaves 100 Hz to 1e20 eV; give it a width`, RangeError);
     return b;
   }
-  if (!(width >= 0 && width <= 60)) throw new RangeError(`band width ${width} is not a width in ln(wavelength)`);
+  if (!(width >= 0 && width <= 60)) broken(`band width ${width} is not a width in ln(wavelength)`, RangeError);
   return topHat(centreUm, width, width < 0.3 ? 48 : Math.ceil(width * 160));
 }
 export const CENTRE_UM = [umOfNu(NU_MAX) * 4, umOfNu(NU_MIN) / 1.8] as const;

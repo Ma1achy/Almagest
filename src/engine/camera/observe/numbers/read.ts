@@ -12,10 +12,9 @@ import { half, youngClass } from '../../../../makers/galaxy/scene/regions/young-
 import { darkRamp, shown, type RGB } from '../dark-matter-look';
 import { keyLength, type Key } from '../../meter/key';
 
+import type { NumberElement, NumberId, NumberPart, NumberPhase, NumberRamp, NumbersObs } from '../../../../makers/galaxy/obs';
 export const NUMBER_PHASES = ['all', 'molecular', 'atomic', 'cold', 'warm'] as const;
-export type NumberPhase = typeof NUMBER_PHASES[number];
 export const NUMBER_ELEMENTS = ['H', ...ELEMENTS] as const;
-export type NumberElement = typeof NUMBER_ELEMENTS[number];
 
 export const NUMBERS = {
   gas: { label: 'Gas', unit: 'suns per pc²', low: .1, high: 300, note: 'hydrogen, helium and metals' },
@@ -30,24 +29,7 @@ export const NUMBERS = {
   mass: { label: 'Stars and gas', unit: 'suns per pc²', low: 1, high: 1e4, note: 'mass; without dark matter' },
   starAge: { label: 'Age of the stars', unit: 'billion years', low: .3, high: 13, mean: true, note: 'mean by mass' },
   starMetals: { label: 'Metals of the stars', unit: 'log over solar', low: -1, high: .4, linear: true, mean: true, note: 'mean by mass' },
-} as const satisfies Record<string, { label: string; unit: string; low: number; high: number; note: string; linear?: boolean; mean?: boolean }>;
-export type NumberId = keyof typeof NUMBERS;
-export interface NumberPart { of: NumberId; element?: NumberElement; phase?: NumberPhase; low?: number; high?: number; colour?: RGB }
-export type NumberRamp = 'embers' | 'sea' | 'violet' | 'grey' | 'rainbow' | 'two-sided';
-
-export interface NumbersObs {
-  numbers?: NumberId | 'mix';
-  numbersElement?: NumberElement;
-  numbersPhase?: NumberPhase;
-  numbersForm?: 'all' | 'gas' | 'dust';
-  numbersMix?: NumberPart[];
-  numbersRamp?: NumberRamp;
-  numbersLow?: number; numbersHigh?: number;
-  numbersLight?: number;
-  numbersLegend?: boolean;
-  /** Pixels a ray is wide, 1 to 8. This bounds the cost: rays go as 1 / its square. */
-  numbersDetail?: number;
-}
+} as const satisfies Record<NumberId, { label: string; unit: string; low: number; high: number; note: string; linear?: boolean; mean?: boolean }>;
 
 export interface NumberChannel { of: NumberId; element: NumberElement; phase: NumberPhase; form: 'all' | 'gas' | 'dust'; low: number; high: number; colour: RGB; linear: boolean; mean: boolean; label: string; unit: string }
 const MIX_COLOURS: RGB[] = [[1, .32, .2], [.25, .9, .45], [.3, .5, 1]];

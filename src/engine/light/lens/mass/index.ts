@@ -1,3 +1,4 @@
+import { broken } from '../../../../core/result';
 import type { GalaxyPotential } from '../../../../makers/galaxy/physics/potential';
 import type { Disc } from '../../../../makers/galaxy/physics/disc';
 import { G } from '../../../../core/math/dynamics-units';
@@ -71,7 +72,7 @@ export function galaxyMass(model: GalaxyPotential, options: {
   const { id: parent = 'host', centre = [0,0], inclination = 0, angle = 0,
     sceneKpcPerUnit = model.kpcPerUnit } = options;
   if (Math.abs(positive(sceneKpcPerUnit) / positive(model.kpcPerUnit) - 1) > 1e-10) {
-    throw new RangeError('Resolve the scene anchor before projecting the potential');
+    broken('Resolve the scene anchor before projecting the potential', RangeError);
   }
   const pose = { parent, centre: Object.freeze([...centre] as const), inclination, angle };
   const components: Component[] = [];
@@ -108,7 +109,7 @@ function kernel(profile: Readonly<Profile>, inclination: number): Lens {
 }
 
 export function composite(components: readonly Component[]): Lens {
-  if (new Set(components.map(c => c.id)).size !== components.length) throw new Error('Duplicate lens ID');
+  if (new Set(components.map(c => c.id)).size !== components.length) broken('Duplicate lens ID');
   const lenses = components.map(({ profile, centre, angle, inclination }) => ({
     field: kernel(profile, inclination), centre, s: Math.sin(angle), c: Math.cos(angle),
   }));
@@ -131,10 +132,10 @@ export function clusterMass(total: number, smooth: Omit<Component, 'profile'> & 
   members: readonly Component[]) {
   let remaining = positive(total);
   for (const { profile } of members) {
-    if (!('mass' in profile)) throw new RangeError('Unbounded member mass');
+    if (!('mass' in profile)) broken('Unbounded member mass', RangeError);
     remaining -= positive(profile.mass);
   }
-  if (remaining < 0) throw new RangeError('Members exceed cluster budget');
+  if (remaining < 0) broken('Members exceed cluster budget', RangeError);
   const { a, ...pose } = smooth;
   return [{ ...pose, profile: { kind: 'hernquist' as const, a: positive(a), mass: remaining } }, ...members];
 }

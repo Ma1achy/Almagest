@@ -1,3 +1,5 @@
+import { noteFault } from '../../core/spawn';
+import { attempt } from '../../core/result';
 import { SLOTS, meet, slot, type ActionId, type Slot } from './actions';
 import { DEFAULTS, FIXED, SETS, type Bindings } from './defaults';
 import { DEVICES, binding, deviceOf, kept, text, touches, unfit, type Binding, type Device } from './inputs';
@@ -91,9 +93,12 @@ export class Profile {
     return JSON.stringify({ almagest: 'controls', version: 1, ...(this.set ? { set: this.set } : {}), bindings: this.own, feel, pads: this.pads }, null, 1);
   }
   static read(source: string | null | undefined): { profile: Profile; dropped: number; broken: boolean } {
-    const profile = new Profile(); let dropped = 0, data: unknown;
+    const profile = new Profile(); let dropped = 0;
     if (source === null || source === undefined) return { profile, dropped, broken: false };
-    try { data = source.length <= MOST ? JSON.parse(source) : undefined; } catch { data = undefined; }
+    if (source.length > MOST) return { profile, dropped, broken: true };
+    const parsed = attempt(() => JSON.parse(source) as unknown, cause => ({ kind: 'json', cause } as const));
+    if (!parsed.ok) return { profile, dropped, broken: true };
+    const data = parsed.value;
     if (!isRecord(data) || data.almagest !== 'controls' || data.version !== 1) return { profile, dropped, broken: true };
     if (data.set === 'left' || data.set === 'right') profile.set = data.set;
     const later: [string, Device, Binding][] = [];
@@ -141,9 +146,13 @@ function readMap(m: unknown): PadMap | undefined {
 export const PLACE = 'almagest.controls';
 export interface Shelf { getItem(k: string): string | null; setItem(k: string, v: string): void }
 export function load(shelf: () => Shelf): { profile: Profile; note?: string } {
-  try {
-    const got = Profile.read(shelf().getItem(PLACE));
-    return { profile: got.profile, ...(got.broken ? { note: 'Your controls could not be read. The usual ones are back.' } : got.dropped ? { note: `${got.dropped} of your bindings could not be read.` } : {}) };
-  } catch { return { profile: new Profile(), note: 'This browser keeps no settings. Changes last until the page closes.' }; }
+  const saved = attempt(() => shelf().getItem(PLACE), cause => ({ kind: 'read', cause } as const));
+  if (!saved.ok) return { profile: new Profile(), note: 'This browser keeps no settings. Changes last until the page closes.' };
+  const got = Profile.read(saved.value);
+  return { profile: got.profile, ...(got.broken ? { note: 'Your controls could not be read. The usual ones are back.' } : got.dropped ? { note: `${got.dropped} of your bindings could not be read.` } : {}) };
 }
-export function save(shelf: () => Shelf, p: Profile): boolean { try { shelf().setItem(PLACE, p.file()); return true; } catch { return false; } }
+export function save(shelf: () => Shelf, p: Profile): boolean {
+  const written = attempt(() => shelf().setItem(PLACE, p.file()), cause => ({ kind: 'save', cause } as const));
+  if (!written.ok) noteFault('Could not save your controls', String(written.error.cause));
+  return written.ok;
+}

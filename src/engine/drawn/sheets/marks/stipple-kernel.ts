@@ -1,27 +1,4 @@
-/**
- * Stipple sampling, CPU twin of src/shaders/compute/stipple.wgsl (ADR 0011, 0014): one call per
- * candidate sample, the same per-element function, the same random draws (Stream.stipple, index =
- * sample, draw = a counter local to the sample), f32 arithmetic through `Math.fround`.
- *
- * Reference: the proposal loop of `generate` (app23.js:L221–273). Each sample picks a component by
- * weight (bulge, halo, bar, ring, disc, or the Sérsic profile of a smooth galaxy), runs its bounded
- * rejection loop on its own draws, and is classified as a dot (old, disc or young population), a
- * knot, a sparkle star or a drawn star (`rstar`: its drawing, size and spin are drawn here, on the
- * sample's own counter; the view tier scales it with the zoom, compute/project.wgsl). A sample the
- * model rejects is class NONE. Nothing here depends on the camera: the dust
- * optical depth is a view cull (./project.ts), which reads the uniform stored here in `u_tau`, so
- * orbiting never re-rolls the stipple (ADR 0004, 0010).
- *
- * The dust lanes and the dust-carving pen lines (app23.js:L264–265) are view culls too: a sample
- * carries flags saying which apply to it (`lane` for the disc, `carve` for the disc, bar and ring),
- * and ./project.ts filters it on per-sample uniforms of the `stippleCull` stream.
- *
- * After the proposals come the marks of the ring knots and clumps (app23.js:L282–297, groups
- * described in src/model/clumps.ts): `sampleExtra`, the twin of stipple.wgsl's `extra` entry point.
- *
- * The breathing room round the bright drawn stars (app23.js:L275–281) is a pure view filter on
- * these samples (./breathe.ts).
- */
+// source: app23.js L221–273, generate (ADR 0004, 0010, 0011, 0014).
 import { cosF, randGaussF, sinF, tanF } from '../../lines/f32math';
 import { BAR_HOOK_U, BAR_TIP_PHASE, BAR_TIP_Y } from '../../lines/params';
 import { randF32 } from '../../../../core/random/rng';
@@ -213,7 +190,6 @@ export function armProfile(G: GalaxyDesc, R: number, th: number): number {
   return fv;
 }
 
-/** smoothstep as the polynomial on f32 steps, the twin of `ss` in stipple.wgsl */
 function ss(e0: number, e1: number, x: number): number {
   const t = Math.min(1, Math.max(0, f(f(x - e0) / f(e1 - e0))));
   return f(f(t * t) * f(3 - f(2 * t)));

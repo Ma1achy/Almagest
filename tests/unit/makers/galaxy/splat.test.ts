@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 import { VolumeKind } from '../../../../src/makers/galaxy/types';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -19,9 +20,9 @@ import {
   screenPointToGalaxyTarget3D,
 } from '../../../../src/core/camera/state';
 import { computeSharedViewDepthSlabs } from '../../../../src/core/math/depth-slabs';
-import { fbm3d, vnoise2d } from '../../../../src/core/random/noise';
+import { fbm3d, vnoise2d } from '../../../../src/universe/stream/noise';
 import { pcg4d, randF32 } from '../../../../src/core/random/rng';
-import { PhotoStream, RESERVED_STREAM_LIMIT } from '../../../../src/core/stream/names';
+import { PhotoStream, RESERVED_STREAM_LIMIT } from '../../../../src/universe/stream/names';
 import {
   decodeStateFromHash,
   encodeStateToHash,
@@ -89,13 +90,8 @@ import {
   displaySupplements,
   SURVEY_PRESETS,
 } from '../../../../src/makers/galaxy/spectrum/spectra';
-import {
-  PROJECTED_SPLAT_2D_FLOATS,
-  RADIATIVE_SPLAT_3D_FLOATS,
-  SPLAT_RESIDUAL_FLOATS,
-  type ObsState,
-  type PersistentGalaxyState,
-} from '../../../../src/makers/galaxy/types';
+import { PROJECTED_SPLAT_2D_FLOATS, RADIATIVE_SPLAT_3D_FLOATS, SPLAT_RESIDUAL_FLOATS } from '../../../../src/makers/galaxy/types';
+import type { ObsState, PersistentGalaxyState } from '../../../../src/makers/galaxy/obs';
 
 function makeTestObs(): ObsState {
   const s = SURVEY_PRESETS.sdss_opt;
@@ -418,7 +414,7 @@ describe('Stage S0 v4 Horizon-Stabilized Fly Camera, 15-Shell MGE, C1 Bar Join, 
     let state = 1354;
     const rng = () => ((state = (state * 1664525 + 1013904223) >>> 0) / 4294967296);
     for (let i = 0; i < 200; i++) {
-      expect(generateSurpriseGalaxy(rng).obsPatch.artefactMode).toBe('none');
+      expect(valueOf(generateSurpriseGalaxy(rng)).obsPatch.artefactMode).toBe('none');
     }
   });
 
@@ -429,7 +425,7 @@ describe('Stage S0 v4 Horizon-Stabilized Fly Camera, 15-Shell MGE, C1 Bar Join, 
       return rngState / 4294967296;
     };
     const samples = Array.from({ length: 4 }, () => {
-      const { baseScenario, params, camera, obsPatch } = generateSurpriseGalaxy(rng);
+      const { baseScenario, params, camera, obsPatch } = valueOf(generateSurpriseGalaxy(rng));
       return { scenario: baseScenario.id, seed: params.seed, camera, artefact: obsPatch.artefactMode, rngState };
     });
 
@@ -517,7 +513,7 @@ describe('Stage S0 v4 Horizon-Stabilized Fly Camera, 15-Shell MGE, C1 Bar Join, 
       rngState = (rngState * 1664525 + 1013904223) >>> 0;
       return rngState / 4294967296;
     };
-    const surprise = generateSurpriseGalaxy(rng);
+    const surprise = valueOf(generateSurpriseGalaxy(rng));
     const gSurprise = generateProceduralSplats({ ...surprise.params, nStellar: 96, nDustEmit: 24 });
     expect(gSurprise.count).toBeGreaterThan(0);
 

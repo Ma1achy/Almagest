@@ -1,3 +1,4 @@
+import { broken } from '../result';
 const nodes = [
   [.1834346424956498, .362683783378362],
   [.525532409916329, .3137066458778873],
@@ -25,7 +26,7 @@ export function integrate(f: (x: number) => number[], lo: number, hi: number, to
     const sum = left.sum.map((v,i) => v + right.sum[i]!);
     if (sum.every((v,i) => Math.abs(v - whole[i]!) <= tolerance *
       (left.norm[i]! + right.norm[i]! + initial.norm[i]! * (b-a)/(hi-lo)))) return sum;
-    if (!depth) throw new RangeError('Lens quadrature failed to converge');
+    if (!depth) broken('Lens quadrature failed to converge', RangeError);
     const l = refine(a, mid, left.sum, depth-1), r = refine(mid, b, right.sum, depth-1);
     return l.map((v,i) => v + r[i]!);
   }

@@ -1,20 +1,4 @@
-/**
- * Value noise on an integer lattice (ADR 0004, architecture "deliberate divergences" item 5),
- * the CPU twin of `vnoise` in src/shaders/common/math.wgsl.
- *
- * The reference's `vnoise` (app23.js:L74) interpolates `hash2` corners, a `sin` hash that is not
- * the same on every machine (reference notes 20.4). Here a lattice corner (ix, iy) takes its value
- * from pcg4d(ix, iy, seed, noise stream | salt << 8), so it is the same everywhere; the smoothstep
- * interpolation is the reference's. The reference offsets its coordinates by the seed to vary the
- * pattern per galaxy (`vnoise(x + P.seed, …)`); here the seed keys the lattice instead, and `salt`
- * separates the uses (flocculence, patchiness, irregularity, the clumpy ring).
- *
- * A noise field (`NoiseField`) may replace the hashed corners of some salts with a table over a
- * window of the lattice (wrapping outside it). The golden runner gives the engine v21's own corner
- * values this way (tests/golden/compare/v21-noise.ts), so a comparison draws v21's flocculence and
- * wobble pattern, as it draws v21's variation; the engine itself never uses one. The WGSL twin is
- * `vnoise_t` in src/shaders/common/noise-table.wgsl.
- */
+// source: ADR 0004, deliberate divergence 5 from app23.js L74.
 import { pcg4d, u32ToUnit } from '../../../core/random/rng';
 import { Stream } from './galaxy/streams';
 

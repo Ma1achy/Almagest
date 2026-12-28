@@ -1,4 +1,5 @@
-import { USUAL_UNIVERSE } from '../../names/universe';
+import { broken, failed, succeeded, type Result } from '../../core/result';
+import { USUAL_UNIVERSE } from '../../core/random/universe';
 import { numberOf, readNumber } from '../../names/number';
 import type { Where } from '../../names/place/where';
 import { galaxySeed, starSeed, type StarPlace } from '../../universe/address';
@@ -40,7 +41,7 @@ const MERGER_GALAXY: Address = { level: 10, cell: [203, 436, 210], path: [0] };
 
 function worldAt(number: string) {
   const target = readNumber(number);
-  if ('wrong' in target || !target.star || !target.body) throw new Error('No world at ' + number);
+  if ('wrong' in target || !target.star || !target.body) broken('No world at ' + number);
   const { galaxy, star, body } = target;
   const seed = starSeed(galaxySeed(USUAL_UNIVERSE, galaxy), star);
   return { galaxy, star: { in: star, seed }, body };
@@ -55,7 +56,7 @@ const TREES = standing(SURFACE.plants), GROUND = standing(SURFACE.ground);
 
 function place(spec: Omit<UniversePlace, 'seed' | 'number' | 'moment'> & { moment?: bigint }): UniversePlace {
   const num = numberOf(spec.where);
-  if (!num) throw new Error(`Benchmark place '${spec.id}' has no universe address number`);
+  if (!num) broken(`Benchmark place '${spec.id}' has no universe address number`);
   return { ...spec, seed: USUAL_UNIVERSE, number: num, moment: spec.moment ?? 0n };
 }
 
@@ -146,10 +147,10 @@ export const UNIVERSE_PLACES: readonly UniversePlace[] = [
   }),
 ];
 
-export function findPlace(id: string): UniversePlace {
+export function findPlace(id: string): Result<UniversePlace, { kind: 'place'; id: string; message: string }> {
   const found = UNIVERSE_PLACES.find(p => p.id === id);
-  if (!found) throw new Error(`Unknown benchmark place '${id}'; valid places are ${UNIVERSE_PLACES.map(p => p.id).join(', ')}`);
-  return found;
+  if (!found) return failed({ kind: 'place', id, message: `Unknown benchmark place '${id}'; valid places are ${UNIVERSE_PLACES.map(p => p.id).join(', ')}` });
+  return succeeded(found);
 }
 
 

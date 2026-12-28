@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { sourceOfWorld } from '../../../../src/engine/ways/world-source';
 import { worldFor } from '../../../../src/engine/fields/near';
-import { groundHeight } from '../../../../src/kinds/planet/land/ground/relief';
+import { groundHeight } from '../../../../src/makers/worlds/land/ground/relief';
 import { unitDir } from '../../../../src/makers/ways';
 import type { BareSession } from '../../../../src/session/index';
 import { askBare } from '../../../../src/ui/agent/serve';

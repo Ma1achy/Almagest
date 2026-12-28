@@ -1,19 +1,6 @@
 import { AXIS, LAYER, OLD_SEED, T0, shows, unit, type Vector3 } from './sky';
 import type { Triple } from '../core';
-
-export interface FirstLightObs {
-    firstLight?: boolean;
-    firstLightGain?: number;
-    firstLightToGo?: number;
-  /** Wavelengths scaled so that the mean sky looks like this, K; absent: the bands as they are. */ firstLightMatched?: number;
-    firstLightSheet?: 'camera' | 'oval';
-    firstLightLimit?: number;
-  firstLightPolarised?: boolean; firstLightCluster?: boolean;
-    firstLightPatch?: boolean;
-    firstLightSeed?: number;
-    firstLightMotion?: boolean;
-  firstLightQuality?: 'reference' | 'default' | 'cheap';
-}
+import type { FirstLightObs } from '../../../makers/galaxy/obs';
 export interface FirstLightSettings { gain: number; matched: number; sheet: 'camera' | 'oval' | null; limit: number; polarised: boolean; cluster: boolean; patch: boolean; seed: number; motion: boolean; quality: 'reference' | 'default' | 'cheap'; axis: Triple }
 export const FIRST_LIGHT_KEYS = ['firstLight', 'firstLightGain', 'firstLightToGo', 'firstLightMatched', 'firstLightSheet', 'firstLightLimit', 'firstLightPolarised', 'firstLightCluster', 'firstLightPatch', 'firstLightSeed', 'firstLightMotion', 'firstLightQuality'] as const satisfies readonly (keyof FirstLightObs)[];
 

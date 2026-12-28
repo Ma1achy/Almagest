@@ -1,9 +1,10 @@
+import { succeeded, type Result } from '../../../core/result';
 import { projectPoint3DToScreen, cameraEye, type CameraState } from '../../../core/camera/state';
 import { spawn } from '../../../core/spawn';
 import type { ProceduralGalaxyParams } from '../../../makers/galaxy/types';
 import type { DrawnScene } from '../placement/anchors';
 import { drawPoints, penOf, type Drawings } from '../draw';
-import { recordGif, encodeInWorker, type GifEncoder } from '../lines/page/record';
+import { recordGif, encodeInWorker, type GifEncoder, type GifFault } from '../lines/page/record';
 import type { Rgb as Rgb8 } from '../lines/page/gif';
 import { CAPSULE_WORDS, RIBBON_SEG_WORDS, buildSvg, type ExportLayer, type Instance, type SvgResult } from '../lines/page/svg';
 import { Hand, type Blot, type HandData } from '../placement/grow';
@@ -47,7 +48,8 @@ export function svgFile(job: SvgJob): Promise<Blob> {
 }
 
 export interface GifAsk { settings: DrawnSettings; width: number; height: number; frames: number;   seconds: number; /** Draws the page at a share of the loop, 0 to 1, and leaves it at rest. */ at: (share: number) => Promise<void>;   ink: () => Promise<Uint8ClampedArray>; progress?: (done: number, all: number) => void; encode?: GifEncoder }
-export async function gifFile(ask: GifAsk): Promise<Blob> {
+export async function gifFile(ask: GifAsk): Promise<Result<Blob, GifFault>> {
   const m = MODES[ask.settings.mode], to8 = (c: readonly number[]) => c.map(v => Math.round(255 * v)) as unknown as Rgb8, bytes = await recordGif({ width: ask.width, height: ask.height, frame: async t => { await ask.at(t); return ask.ink(); } }, { frames: ask.frames, end: 1, speed: 6 / ask.seconds, paper: to8(m.field), ink: to8(m.ink), mode: ask.settings.colour ?? m.colour ? 'cube' : 'ramp' }, ask.encode ?? encodeInWorker, ask.progress);
-  return new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'image/gif' });
+  if (!bytes.ok) return bytes;
+  return succeeded(new Blob([bytes.value as Uint8Array<ArrayBuffer>], { type: 'image/gif' }));
 }

@@ -1,11 +1,12 @@
 import type { CameraState } from '../../../../core/camera/state';
-import { ensureParamDefaults, makeDefaultObs } from '../../../../session/defaults';
+import { ensureParamDefaults, makeDefaultObs } from '../../../camera/defaults';
 import { SCENARIO_BY_ID } from '../../../../makers/galaxy/presets/index';
 import { isDynamicalMergerEnabled } from '../../../../makers/galaxy/sim/merger/sim';
-import type { ObsState, ProceduralGalaxyParams } from '../../../../makers/galaxy/types';
+import type { DrawnObs } from '../../../../makers/galaxy/obs';
+import type { ObsState } from '../../../../makers/galaxy/obs';
+import type { ProceduralGalaxyParams } from '../../../../makers/galaxy/types';
 import { linesOf } from '../../marks/ribbon';
 import { MODES } from '../../marks/paper';
-import type { DrawnSettings } from '../../records';
 import { UNIT_SCALE } from '../camera';
 import { lensAsk } from '../sky/lens-ask';
 import { withDefaults, type Params } from '../params';
@@ -15,8 +16,8 @@ import { PRESETS } from '../../sheets/presets';
 export interface PageAsk { P: Params;   k: number;   home?: { incl: number; az: number; pa: number };   inks?: 'light' | 'dark' }
 const NAMES: Readonly<Record<string, string>> = { merger_parallel_tails: 'Merger: the Mice', layered_star_beside: 'Layered: spiral beside a bright star', layered_edge_star: 'Layered: edge-on, star on top' };
 export function presetOf(id: string | undefined): string | undefined { const s = id === undefined ? undefined : SCENARIO_BY_ID.get(id), n = s && !s.camera.pose ? NAMES[s.id] ?? s.originName : undefined; return n !== undefined && PRESETS[n] ? n : undefined; }
-export function openedAs(s: DrawnSettings, id: string | undefined): DrawnSettings { const { scene: _, dots, ...rest } = s, known = presetOf(id) !== undefined; return { ...rest, ...(known && { scene: id }), ...(dots === 'light' ? { dots } : known ? { dots: 'first' as const } : {}) }; }
-export function settled(s: DrawnSettings): DrawnSettings { const n = presetOf(s.scene), p: Partial<Params> = n === undefined ? {} : PRESETS[n]!; return { ...s, slip: s.slip ?? p.plates === 'slip', colour: s.colour ?? (p.plates === 'colour' || undefined), sketch: s.sketch ?? (p.armStyle === 'drawn' ? 'arms' : undefined) }; }
+export function openedAs<P>(s: DrawnObs<P>, id: string | undefined): DrawnObs<P> { const { scene: _, dots, ...rest } = s, known = presetOf(id) !== undefined; return { ...rest, ...(known && { scene: id }), ...(dots === 'light' ? { dots } : known ? { dots: 'first' as const } : {}) }; }
+export function settled<P>(s: DrawnObs<P>): DrawnObs<P> { const n = presetOf(s.scene), p: Partial<Params> = n === undefined ? {} : PRESETS[n]!; return { ...s, slip: s.slip ?? p.plates === 'slip', colour: s.colour ?? (p.plates === 'colour' || undefined), sketch: s.sketch ?? (p.armStyle === 'drawn' ? 'arms' : undefined) }; }
 
 const share = (v: number | undefined) => Math.min(1, Math.max(0, v ?? 0)), armless = (p: ProceduralGalaxyParams) => p.armStrength < .05 || !!p.irregularMode;
 const TOLD: readonly [readonly (keyof ProceduralGalaxyParams)[], (p: ProceduralGalaxyParams) => Partial<Params>][] = [

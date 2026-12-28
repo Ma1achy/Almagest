@@ -1,3 +1,4 @@
+import { noteFault } from '../../core/spawn';
 import type { CameraState } from '../../core/camera/state';
 import { attempt } from '../../core/result';
 import type { BareSession } from '../../session/index';
@@ -47,7 +48,10 @@ export async function visitEye(session: BareSession, eye: Eye): Promise<void> {
   if (!eye.star) return;
   const travel = await session.visit(), { system, body, at, rows } = eye.star;
   if (!travel.visitSaved(system)) return;
-  if (body && travel.stars.ball(body)) travel.choose(body);
+  if (body) {
+    const choice = travel.choose(body);
+    if (!choice.ok) { noteFault(choice.error.message, body); return; }
+  }
   Object.assign(session.camera, structuredClone(eye.camera), { place: undefined });
   travel.put({ at, rows });
 }

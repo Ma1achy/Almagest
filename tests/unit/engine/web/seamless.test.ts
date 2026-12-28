@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 import { createHash } from 'node:crypto';
 import { expect, it } from 'vitest';
 import { defaultCamera, type CameraState } from '../../../../src/core/camera/state';
@@ -13,11 +14,11 @@ import { webRoute } from '../../../../src/session/flight/web';
 import { keyOf, NOW, openCatalogue } from '../../../../src/universe/catalogue/index';
 import { LEAST } from '../../../../src/universe/catalogue/hosts';
 
-const sky = openCatalogue(), { group } = webRoute(sky), root = universeFrame(), REACH_MPC = 24;
+const sky = openCatalogue(), { group } = valueOf(webRoute(sky)), root = universeFrame(), REACH_MPC = 24;
 const tree = new WebTree(group.galaxy.place.cell as Vec3);
 sky.around(group.galaxy.place, REACH_MPC, NOW, LEAST[2]!, (key, rows) => { tree.addTile(key, rows); });
 tree.ensureBuilt();
-const goal = galaxyIn(sky, root, group.galaxy.address), WIDTH = 1512, HEIGHT = 945;
+const goal = valueOf(galaxyIn(sky, root, group.galaxy.address)), WIDTH = 1512, HEIGHT = 945;
 
 /** Looks along -z of the universe from so far before the middle of the galaxy, Mpc. */
 function eyeAt(mpc: number): CameraState {
@@ -42,7 +43,7 @@ const STEP = 1.08, way: number[] = [];
 for (let d = 20; d > .002; d /= STEP) way.push(d);
 
 it('names every galaxy by its address, so that no two are one', () => {
-  const frames = group.members.map(a => galaxyIn(sky, root, a).frame);
+  const frames = group.members.map(a => valueOf(galaxyIn(sky, root, a)).frame);
   for (const [i, a] of frames.entries()) for (const [j, b] of frames.entries()) expect(sameFrame(a, b)).toBe(i === j);
   expect(goal.frame.id).toBe(keyOf(group.galaxy.address));
 });

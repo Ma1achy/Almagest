@@ -1,8 +1,4 @@
-/**
- * The deep field's lens as the CPU reads it (ADR 0097, 0101): the primary image of a plate point.
- * Twin of `lens_image` and `lens_pos` in common/lens-sky.wgsl; its own file so the vector kernel
- * (a lensed drawing's every vertex) and the sky kernel (the dots and rows) share it.
- */
+// source: ADR 0097, 0101, primary image of a plate point.
 import { PLATE } from '../../lines/camera';
 import { CAM_D, FAR_Z, lensDepthK, type SkyLens } from './index';
 import { deflectF } from './kernel';
@@ -36,7 +32,6 @@ interface Solved {
 
 function lensSetup(L: SkyLens, px: number, py: number, kz: number) {
   const d = L.desc;
-  // the deflection, scaled for the object's depth (`lensDepthK`); twin of `sky_deflect`'s `* kz`
   const d2 = L.desc2;
   const db = L.db ?? 0;
   const defl = (x: number, y: number): [number, number] => {
@@ -75,7 +70,6 @@ function lensSetup(L: SkyLens, px: number, py: number, kz: number) {
   return { b, defl, jac };
 }
 
-/** Damped Newton steps on θ − α(θ) = β from `start` (twin of `lens_newton`). */
 function newton(
   S: Pick<Solved, 'b' | 'jac'>,
   start: [number, number],
@@ -174,14 +168,7 @@ export function lensCounter(
   return imageAt(L, S, t, withMap);
 }
 
-/**
- * The side images of the plate point (`lensAuto`, ADR 0120): a source inside the caustic of a lens
- * with shear or ellipticity has four images, two on the cross at right angles to the primary and
- * counter pair. `which` 0 and 1 are the roots found by the same Newton steps from the two points
- * `±rot90(α(β))` (a quarter turn round the ring), kept when the lens equation holds to `LENS_CONV`
- * and the root is `LENS_SEP` from the primary image, from the counter-image when it has one, and
- * (for `which` 1) from the first side image. null otherwise. Twin of `lens_side`.
- */
+// source: ADR 0120, side images.
 export function lensSide(
   L: SkyLens,
   px: number,
@@ -197,15 +184,7 @@ export function lensSide(
   return r ? imageAt(L, S, r, withMap) : null;
 }
 
-/**
- * The roots of the lens equation other than the primary image, in a fixed order (`lensAuto`, ADR
- * 0120/0126): Newton from v21's counter seed β − α(β), straight across the ring from the primary
- * image (−θp), and a quarter turn either way round it (±rot90 θp); a root is kept when the lens
- * equation holds to `LENS_CONV` and it is `LENS_SEP` from the primary image and the roots kept
- * before it. Index 0 is the counter-image, 1 and 2 the side images. Stops once `need` + 1 roots are
- * kept. A source near the centre has β and α(β) small, so v21's seed alone missed the ring's far side
- * and a quad's cross: the primary image sits on the ring and seeds the rest. Twin of `lens_roots`.
- */
+// source: ADR 0120, 0126, roots of the lens equation.
 function otherRoots(
   S: Pick<Solved, 'b' | 'jac' | 'defl'>,
   a0: [number, number],
@@ -232,12 +211,7 @@ function otherRoots(
   return out;
 }
 
-/**
- * The central image of the plate point (`lensAuto`, ADR 0128): a lens with a core has an odd image
- * at its centre, strongly demagnified (|mu| much below 1). Newton from the lens centre; kept when the
- * lens equation holds to `LENS_CONV` and it is `LENS_SEP` from the primary image and from the other
- * roots. null otherwise. Twin of `lens_central`.
- */
+// source: ADR 0128, central image.
 export function lensCentral(
   L: SkyLens,
   px: number,

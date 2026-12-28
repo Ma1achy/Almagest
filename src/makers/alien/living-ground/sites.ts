@@ -6,7 +6,7 @@ export { gentle } from '../../flora/places/sites';
 const file = heldFile('land of the floating islands', () => new URL('../places/holm-site.bin', import.meta.url)), SIZES = [560, 420] as const;
 export const siteHere = file.here, siteSoon = file.soon;
 function grid(k: 0 | 1): Float32Array[] {
-  const b = file.bytes(), head = new Float64Array(b, 0, 8), N = SIZES[k] ** 2, at = 64 + (k ? 4 * SIZES[0] ** 2 : 0), [lo, hi, al, ah] = [0, 1, 2, 3].map(i => head[4 * k + i]!) as [number, number, number, number];
+  const b = file.loaded(), head = new Float64Array(b, 0, 8), N = SIZES[k] ** 2, at = 64 + (k ? 4 * SIZES[0] ** 2 : 0), [lo, hi, al, ah] = [0, 1, 2, 3].map(i => head[4 * k + i]!) as [number, number, number, number];
   return [Float32Array.from(new Uint16Array(b, at, N), v => lo + v / 65535 * (hi - lo)), Float32Array.from(new Uint8Array(b, at + 2 * N, N), v => al + v / 255 * (ah - al)), Float32Array.from(new Uint8Array(b, at + 3 * N, N), v => v / 255)];
 }
 let kept: Site | undefined;

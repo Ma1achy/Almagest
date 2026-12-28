@@ -5,7 +5,6 @@ import { childOf, draw } from '../../../core/chain';
 export const LEAF_OXYGEN = .02, PEOPLE_AGE_GYR = 3;
 // source: seaAir, the oxygen rise starts this long before its midpoint.
 const FIRST_RISE_GYR = 1.1, LEAD_GYR = .3;
-export const FIRST_OXYGEN_GYR = FIRST_RISE_GYR - LEAD_GYR;
 
 // source: seaAir, the original spread in the time of oxygenation and share by number.
 export function oxygenHistory(world: number, ageGyr: number) {

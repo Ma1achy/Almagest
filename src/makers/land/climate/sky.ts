@@ -99,7 +99,7 @@ export function skyOf(system: StarSystem, body: Body): ClimateSky | undefined {
   return {
     yearS: periodOf(system, host.id),
     spinS: body.locked && body.orbit ? periodOf(system, body.id) : body.day,
-    // source: rows of engine/worlds/system/index.ts `placed`: the ground's middle axis is turned about, so a world that turns forward turns towards the ground's west
+    // source: rows of session/star-systems/scene.ts `placed`: the ground's middle axis is turned about, so a world that turns forward turns towards the ground's west
     spinWay: body.day < 0 ? 1 : -1,
     locked,
     tiltRad,

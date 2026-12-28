@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
 import { cellLevel } from '../../../../../../src/engine/things/strewn';
 import { faceOf } from '../../../../../../src/core/math/cube';
-import { sheet, world } from '../../../../../../src/kinds/planet/land/ground/relief';
-import { REACH } from '../../../../../../src/engine/worlds/living/globe';
-import { globeOf, type LivingSheet } from '../../../../../../src/kinds/planet/living/ground/relief';
+import { sheet, world } from '../../../../../../src/makers/worlds/land/ground/relief';
+import { REACH } from '../../../../../../src/makers/worlds/living/globe';
+import { globeOf, type LivingSheet } from '../../../../../../src/makers/worlds/living/ground/relief';
 import { livingScene } from '../../../../../../src/kinds/planet/living/example';
 
 it('every river of the map runs over the ground: a line across it meets its water', () => {

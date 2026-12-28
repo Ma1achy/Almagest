@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 import { afterEach, expect, it, vi } from 'vitest';
 import { bareCamera } from '../../../../src/session/flight/galaxy-eye';
 import { askBare } from '../../../../src/ui/agent/serve';
@@ -18,7 +19,7 @@ it('finds a clickable star and reads the marks of the requested address through 
   const page = await visit({ at: visitQuery.get('at'), seed: Number(visitQuery.get('seed')) }, width, height);
   const { session } = page;
   Object.assign(session.camera, bareCamera(), { width, height });
-  session.clock.now = read(visitQuery.get('time')!);
+  session.clock.now = valueOf(read(visitQuery.get('time')!));
   const ask = async (words: string[]) => (await askBare(session, words, undefined, { turn: page.turn })).value;
   await page.settle();
   const frame = await ask(['frame']);

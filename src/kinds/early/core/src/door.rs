@@ -10,7 +10,15 @@ fn hall<T>(f: impl FnOnce(&mut Hall) -> T) -> T { HALL.with(|h| f(&mut h.borrow_
 #[no_mangle] pub extern "C" fn size() -> usize { hall(|h| h.out.len()) }
 #[no_mangle] pub extern "C" fn room(n: usize) -> *mut f64 { hall(|h| { h.given = vec![0.0; n]; h.given.as_mut_ptr() }) }
 #[no_mangle] pub extern "C" fn file(n: usize) -> *mut u8 { hall(|h| { h.bytes = vec![0; n]; h.bytes.as_mut_ptr() }) }
-#[no_mangle] pub extern "C" fn load() { hall(|h| { h.tables = Tables::read(&h.bytes); h.bytes = vec![]; }) }
+#[no_mangle] pub extern "C" fn load() -> i32 {
+    hall(|h| {
+        let bytes = std::mem::take(&mut h.bytes);
+        match Tables::read(&bytes) {
+            Ok(tables) => { h.tables = tables; h.sky = None; 0 }
+            Err(fault) => fault as i32,
+        }
+    })
+}
 #[no_mangle] pub extern "C" fn clear() { hall(|h| { h.out = vec![]; h.given = vec![]; h.sky = None; }) }
 
 const TILE: usize = 72;
@@ -21,7 +29,7 @@ const TILE: usize = 72;
     hall(|h| {
         let key = (seed as u64, nlat, random != 0);
         if h.sky.as_ref().is_none_or(|s| s.0 != key) { h.sky = None; h.sky = Some((key, sphere::Sky::new(&h.tables, nlat, key.0, key.2, (rings > 0).then_some((&h.given[..], rings))))); }
-        let (t, sky) = (&h.tables, &h.sky.as_ref().unwrap().1);
+        let (t, sky) = (&h.tables, &h.sky.as_ref().expect("a missing or mismatched sky was built above").1);
         h.out = sky.piece(row, rows, col, cols, |d| field::project(t, field::Source::T, d, 0, top, key.0, [x, y, z], TILE));
     })
 }

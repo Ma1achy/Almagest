@@ -7,7 +7,8 @@ import { galaxyAddrKey, type ChangeAddress, type ChangeScope, type GroundTileId 
 import { isTile, type ChangeRecord } from '../../names/change/record';
 import type { UniverseChanges } from '../../names/change/updates';
 import type { GroundTileDiff } from '../../names/place/ground-tile';
-import type { GalaxyAt, StarAt } from '../../names/place/where';
+import type { GalaxyAt } from '../../universe/address/index';
+import type { StarAt } from '../../names/place/where';
 
 export interface BareChangeEntry {
   key: string;
@@ -45,6 +46,7 @@ export class ChangeMarks {
   private store?: UniverseChanges;
   private version = -1;
   private of = '';
+  private frameId = '';
   private star?: StarAt;
   private galaxy?: GalaxyAt;
   private stars: ChangeMark[] = [];
@@ -55,8 +57,8 @@ export class ChangeMarks {
 
   private gather(changes: UniverseChanges, galaxy: GalaxyAt, star: StarAt | undefined) {
     this.stars = [];
-    if (changes.hasGalaxyEdits(galaxy)) this.stars.push({ frame: 'scene', position: [0, 0, 0], scope: 'galaxy' });
-    for (const s of changes.changedStars(galaxy)) this.stars.push({ frame: 'scene', position: [s.at[0], s.at[1], s.at[2]], scope: 'star' });
+    if (changes.hasGalaxyEdits(galaxy)) this.stars.push({ frame: this.frameId, position: [0, 0, 0], scope: 'galaxy' });
+    for (const s of changes.changedStars(galaxy)) this.stars.push({ frame: this.frameId, position: [s.at[0], s.at[1], s.at[2]], scope: 'star' });
     this.bodies = [];
     if (!star) return;
     for (const body of changes.changedBodies(galaxy, star)) {
@@ -66,11 +68,11 @@ export class ChangeMarks {
     for (const { address: a } of changes.thingsOf(galaxy, star)) this.bodies.push({ body: a.body!, scope: 'thing', ...a.ground ? { ground: groundTileDirection(a.ground) } : {} });
   }
 
-  update(changes: UniverseChanges, of: string, at: () => GalaxyAt, system?: BareSystemContext | null): ChangeMark[] {
+  update(changes: UniverseChanges, of: string, frameId: string, at: () => GalaxyAt, system?: BareSystemContext | null): ChangeMark[] {
     const star = system?.star;
     let moved = false;
-    if (changes !== this.store || changes.version !== this.version || of !== this.of || star !== this.star) {
-      this.store = changes; this.version = changes.version; this.of = of; this.star = star; this.galaxy = at();
+    if (changes !== this.store || changes.version !== this.version || of !== this.of || frameId !== this.frameId || star !== this.star) {
+      this.store = changes; this.version = changes.version; this.of = of; this.frameId = frameId; this.star = star; this.galaxy = at();
       this.gather(changes, this.galaxy, star); moved = true;
     }
     const balls = system?.balls();

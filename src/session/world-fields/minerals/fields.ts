@@ -1,11 +1,11 @@
-import { sub3 } from '../../../engine/worlds/system/index';
+import { sub3 } from '../../star-systems/scene';
 import { fieldOf, windAt } from '../../../kinds/aurora/field';
 import { broken, unhandled } from '../../../core/result';
 import { broadGroundM } from '../../../kinds/planet/living/ground/broad';
-import { finerClimate } from '../../../engine/worlds/living/globe';
+import { finerClimate } from '../../../makers/worlds/living/globe';
 import { groundCauses } from '../../../kinds/planet/living/ground/changes';
-import { magnetOf } from '../../../kinds/planet/living/of-body';
-import { groundHeight, type World } from '../../../kinds/planet/land/ground/relief';
+import { magnetOf } from '../../../makers/worlds/living/of-body';
+import { groundHeight, type World } from '../../../makers/worlds/land/ground/relief';
 import { sampleClimateMonth } from '../../../makers/land/climate';
 import { smooth } from '../../../makers/land/noise';
 import type { Moment } from '../../../universe/time/clock';
@@ -21,7 +21,7 @@ import {
   type WorldMineralProfile,
 } from '../../../makers/land/minerals';
 import { AU, luminosity, type Body } from '../../../universe/systems/record';
-import { entries, log, share, type Limits } from '../../../search/field';
+import { entries, log, share, withScience, type Limits } from '../../../search/field';
 import type { FieldSite } from '../../../search/field/site';
 
 const profiles = new WeakMap<Body, { time: Moment; profile: WorldMineralProfile | undefined }>();
@@ -112,7 +112,7 @@ const TRACE_ELEMENTS = [
   ['K', 'Potassium'], ['Ti', 'Titanium'], ['P', 'Phosphorus'], ['Th', 'Thorium'], ['U', 'Uranium'],
 ] as const;
 
-export const planetMineralFields = [
+export const planetMineralFields = withScience([
   bodyChem('generation', 'bodyRegime', 'Surface compositional regime', 'kind',
     s => profileFor(s)?.regime, ['planet.mass', 'planet.mean', 'planet.pressure'], null, false, BODY_REGIMES),
   bodyChem('chemistry', 'chemistryStage', 'Air and sea chemical stage', 'kind',
@@ -129,9 +129,9 @@ export const planetMineralFields = [
     s => profileFor(s)?.airSea.sea?.solution.ironMgKg, ['planet.crust', 'planet.o2', 'system.age'], log),
   bodyChem('physics', 'seaFreezing', 'Sea freezing temperature', 'K',
     s => profileFor(s)?.airSea.sea?.solution.freezesK, ['planet.salt', 'planet.seaMagnesium']),
-];
+], { geology: 'bodyRegime' });
 
-export const groundMineralFields = [
+export const groundMineralFields = withScience([
   groundChem('generation', 'rock', 'Primary rock kind', 'kind',
     s => placeFor(s)?.rock, ['planet.crust', 'planet.bodyRegime']),
   ...LOCAL_ELEMENTS.map(([symbol, label]) =>
@@ -180,4 +180,4 @@ export const groundMineralFields = [
     s => placeFor(s)?.properties.radar.permittivity, ['ground.rock']),
   groundChem('physics', 'albedo750', 'Laboratory reflectance at 750 nm', 'ratio',
     s => placeFor(s)?.properties.albedo750, ['ground.rock'], share),
-];
+], { geology: 'rock oreKind oreGrade iceKind iceShare density strength christiansen radarPermittivity' });

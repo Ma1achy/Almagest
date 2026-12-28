@@ -1,8 +1,9 @@
-import type { NumberRamp } from '../../../engine/camera/observe/numbers/read';
-import type { Land } from '../land/ground/relief';
+import { broken } from '../../../core/result';
+import type { NumberRamp } from '../../../makers/galaxy/obs';
+import type { Land } from '../../../makers/worlds/land/ground/relief';
 import type { Vector3 } from '../../../core/light/sunlight';
-import type { Globe } from '../../../engine/worlds/living/globe';
-import type { Planet } from '../../../engine/worlds/living/record';
+import type { Globe } from '../../../makers/worlds/living/globe';
+import type { Planet } from '../../../makers/worlds/living/record';
 import type { Moment } from '../../../universe/time/clock';
 import type { KindName } from '../giants/kinds';
 import type { MapWork } from '../giants/jobs/work';
@@ -40,7 +41,7 @@ const makers: MapMaker[] = [];
 export function addMaps(m: MapMaker): void { if (!makers.includes(m)) makers.push(m); }
 export function mapsOf(w: Known): WorldMap[] {
   const out: WorldMap[] = [], ids = new Set<string>();
-  for (const m of makers) for (const x of m(w)) { if (ids.has(x.id)) throw new Error(`Two maps are called ${x.id}`); ids.add(x.id); out.push(x); }
+  for (const m of makers) for (const x of m(w)) { if (ids.has(x.id)) broken(`Two maps are called ${x.id}`); ids.add(x.id); out.push(x); }
   return grouped(out);
 }
 export const grouped = (l: WorldMap[]) => l.sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group));

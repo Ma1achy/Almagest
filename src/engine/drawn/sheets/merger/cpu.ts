@@ -1,10 +1,4 @@
-/**
- * A merger on the CPU engine (ADR 0011): the twin of src/render/merger.ts, with the same tiers.
- * The model tier runs the test stars (./kernels/merger.ts), reads the framing from them, bins the
- * tidal map and builds each galaxy as a single galaxy; the view tier blends the state at `mTime`,
- * makes the debris's marks and the tidal grids, then runs each galaxy's own view tier with its tides
- * (./stipple.ts `CpuStipple`), and `mWarp`'s drawings.
- */
+// source: ADR 0011, merger.
 import { cameraOf } from '../../lines/camera';
 import type { Params } from '../../lines/params';
 import type { Instance } from '../../lines/galaxy/instance';

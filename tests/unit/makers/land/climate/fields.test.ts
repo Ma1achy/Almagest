@@ -1,3 +1,4 @@
+import { valueOf } from '../../../names/value';
 import { describe, expect, it } from 'vitest';
 import { CLIMATE_ZONES } from '../../../../../src/makers/land/climate';
 import { unit3 } from '../../../../../src/makers/land/climate/math';
@@ -23,18 +24,18 @@ describe('climate fields', () => {
     const host = findWorld();
     const dir = unit3([0.6, 0.2, 0.77]);
     const year = periodOf(host.system()!, host.body()!.id);
-    const read = (turn: number, id: string) => fieldAnswer(host.source.host({ ...host.address, ticks: String(steps(turn * year)) }), id, { dir }).value;
+    const read = (turn: number, id: string) => valueOf(fieldAnswer(host.source.host({ ...host.address, ticks: String(steps(turn * year)) }), id, { dir })).value;
     expect(read(0, 'planet.sunlight')).not.toBe(read(0.5, 'planet.sunlight'));
     expect(read(0, 'planet.warmestMonth')).toBeCloseTo(read(0.5, 'planet.warmestMonth') as number, 9);
     const months = Array.from({ length: 24 }, (_, k) => read(k / 24, 'planet.seasonRain') as number);
     expect(months.reduce((a, b) => a + b, 0) / 24 * 0.36525).toBeCloseTo(read(0, 'planet.rain') as number, 2);
 
-    const zonePage = fieldPage(host, 'planet.climateZone', { side: 5, face: 0 });
+    const zonePage = valueOf(fieldPage(host, 'planet.climateZone', { side: 5, face: 0 }));
     expect(zonePage.labels.length).toBeGreaterThan(0);
     expect(zonePage.key.length).toBe(zonePage.labels.length);
     for (const label of zonePage.labels) expect(CLIMATE_ZONES).toContain(label);
 
-    const flowPage = fieldPage(host, 'planet.riverFlow', { side: 5, face: 0 });
+    const flowPage = valueOf(fieldPage(host, 'planet.riverFlow', { side: 5, face: 0 }));
     expect(flowPage.log).toBe(true);
     expect(flowPage.unit).toBe('m³/s');
 

@@ -7,7 +7,7 @@ import { strandsOf, treesOn } from '../../../../src/makers/ground/isles/growth';
 import type { Cell } from '../../../../src/engine/things/kind';
 import { islesOver } from '../../../../src/engine/things/isles-over';
 import { hanging } from '../../../../src/makers/ground/isles/strands';
-import { PLANT, type PlantId } from '../../../../src/kinds/herb/plants';
+import { PLANT, type PlantId } from '../../../../src/makers/flora/herbs/records';
 
 const all = isles(HOLM, -6000, -6000, 6000, 6000, 12);
 it('grows the old maker\'s woods on the pieces, and nothing on a splinter', () => {

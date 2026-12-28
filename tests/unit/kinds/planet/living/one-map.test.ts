@@ -4,7 +4,7 @@ import { GROUND_MAP, fieldsWith, groundOfCell } from '../../../../../src/engine/
 import { cellMiddle } from '../../../../../src/engine/things/place';
 import type { Cell } from '../../../../../src/engine/things/kind';
 import { livingScene } from '../../../../../src/kinds/planet/living/example';
-import { giveUp, globeOf, held, hold, keyOf, mapNote, takeMap, waitsForMap } from '../../../../../src/kinds/planet/living/ground/relief';
+import { giveUp, globeOf, held, hold, keyOf, mapNote, takeMap, waitsForMap } from '../../../../../src/makers/worlds/living/ground/relief';
 import { systemFrames } from '../../../../../src/engine/worlds/scene';
 
 afterEach(() => { vi.unstubAllGlobals(); });

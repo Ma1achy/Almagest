@@ -4,7 +4,7 @@ import { help, schema } from './forms.mjs';
 
 const version=JSON.parse(readFileSync(new URL('../../package.json',import.meta.url))).version;
 export const localBuild='local '+version;
-const next={doctor:['frame','dump','lod'],dump:['gen','survey'],survey:['doctor','dump'],look:['pixel','frame'],frame:['lod','record'],watch:['stats'],record:['stats','diff'],stats:['diff'],open:['doctor','state'],help:['doctor','open']};
+const next={doctor:['frame','dump','lod'],dump:['gen','survey'],survey:['doctor','dump'],look:['pixel','frame'],frame:['lod','record'],watch:['stats'],record:['read','stamp'],stats:['diff'],open:['doctor','state'],help:['doctor','open']};
 const weight={error:0,warning:1,info:2};
 export function findingsOf(value) {
   const findings=Array.isArray(value?.findings)?[...value.findings]:[];
@@ -44,7 +44,7 @@ export async function answerFor(ask,argv,engine,register,provided) {
   const at=location(await engine?.context?.());
   const on=engine?.on;
   if (on) at.settings={...at.settings,on};
-  const structured=value!==null && ['dump','survey','doctor','watch','record','diff','look','sheet','stats','compare','see','hand','faults'].includes(name) && typeof value==='object' && !Array.isArray(value) && !special;
+  const structured=value!==null && ['hunt','pixel','bench','proof','dump','survey','doctor','watch','record','diff','look','sheet','stats','compare','see','hand','faults'].includes(name) && typeof value==='object' && !Array.isArray(value) && !special;
   const findings=special ? [] : findingsOf(value);
   const numbers=Object.entries(value?.counts ?? value?.numbers ?? (typeof value==='object' && !Array.isArray(value) ? value ?? {} : {})).filter(([,n])=>typeof n==='number' && Number.isFinite(n));
   const summary=structured && value?.summary ? {...value.summary} : Array.isArray(value) ? {count:value.length} :
@@ -57,15 +57,15 @@ export async function answerFor(ask,argv,engine,register,provided) {
   if (findings.length || name==='doctor') summary.findings=findings.length;
   const full=structured ? {...value} : value;
   if (structured) { delete full.findings; delete full.summary; delete full.pictures; }
-  const details=structured && (flags.out && ['doctor','survey','record','watch','stats','diff'].includes(name) || findings.length>12)
+  const details=structured && (flags.out && ['proof','doctor','survey','record','watch','stats','diff'].includes(name) || findings.length>12)
     ? {at,units,summary:{...summary},findings} : undefined;
   const packed=await compact(special ? {name:'schema',flags:{}} : ask,full,register,details);
   const pictures=packed.pictures ?? value?.pictures ?? (value?.out?.endsWith?.('.png') ? [{file:value.out,legend:value.colours ?? value.unit ?? name}] : []);
-  const failed=structured && value?.failed;
+  const failed=structured && (value?.failed || name==='proof' && summary.fails>0);
   const result={ok:!failed,what:name,at,units,summary,data:packed.data,findings:findings.slice(0,12),pictures,
     next:[...new Set([...findings.slice(0,3).map(f=>f.next),...next[name] ?? ['doctor']])],asked:argv,on};
   if (findings.length>12) result.summary.findingsOmitted=findings.length-12;
-  if (failed) Object.assign(result,{status:4,error:'Condition met: '+flags['fail-if']});
+  if (failed) Object.assign(result,{status:4,error:value.error ? value.error : name==='proof' ? 'Proof failed. See the evidence in rows' : 'Condition met: '+flags['fail-if']});
   if (!structured && !flags.schema && !(name==='read' && value?.base64!==undefined)) result.result=packed.data;
   return JSON.parse(encode(result));
 }
@@ -74,7 +74,8 @@ function unitsFor(name) {
   switch (name) {
     case 'state': case 'frame': case 'doctor': case 'lod': return {frameMs:'ms',cpuMs:'ms',liveBytes:'bytes',late:'pages',coarser:'levels'};
     case 'where': case 'go': case 'orbit': case 'walk': return {seconds:'s',heightM:'m',latitudeDeg:'degrees',longitudeDeg:'degrees',unitPc:'pc'};
-    case 'pixel': return {x:'px',y:'px',distanceM:'m',pointM:'m',bandsUm:'µm'};
+    case 'hunt': return {checked:'candidates',seedsDone:'seeds',distancePc:'pc',radiusM:'m',massKg:'kg',temperatureK:'K',hostK:'K',ringInnerM:'m',ringOuterM:'m',discScaleKpc:'kpc',tiltDeg:'deg',beforeSun:'r-band Suns',afterSun:'r-band Suns',changeSun:'r-band Suns',worstRatio:'density ratio',atMpc:'Mpc',widthMpc:'Mpc'};
+    case 'pixel': return {x:'px',y:'px',distanceM:'m',depthM:'m',sent:'RGB code values',heldBack:'RGB code values',screenRgb8:'RGB8',differenceRgb8:'RGB code values'};
     case 'physics': return {seconds:'s',positionM:'m',accelerationMps2:'m/s²',heightM:'m',gravityMps2:'m/s²'};
     case 'look': return {width:'px',height:'px',seconds:'s',bandWavelengthsUm:'µm'};
     case 'near': return {distanceM:'m'};

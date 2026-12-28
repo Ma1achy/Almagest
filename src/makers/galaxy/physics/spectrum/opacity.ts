@@ -1,3 +1,4 @@
+import { broken } from '../../../../core/result';
 import table from '../data/light/grain-optics.json';
 import { ISM_OFFSET } from '../abundances';
 import { grainAlbedo, grainG, grainK } from '../dust/grain';
@@ -53,7 +54,7 @@ const BB_OH = 8.69;
 
 /** Published fit, eV in 30 eV - 10 keV. Column 0 H2 + He, 1 gas, 2 dust. */
 export function bethellBergin(eV: number, column: 0 | 1 | 2) {
-  if (!(eV >= BB_LO && eV <= BB_HI)) throw new RangeError('Bethell & Bergin 2011 covers 30 eV to 10 keV');
+  if (!(eV >= BB_LO && eV <= BB_HI)) broken('Bethell & Bergin 2011 covers 30 eV to 10 keV', RangeError);
   const e = eV / 1e3;
   let r: (typeof BB11)[number] = BB11[0];
   for (const q of BB11) if (e >= q[0]) r = q;

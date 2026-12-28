@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { skied, type OpenMesh } from '../../../../src/engine/light/open';
+import { skied, type OpenMesh } from '../../../../src/core/light/open';
 
 type P = readonly [number, number, number];
 function faces(all: readonly { at: P; u: P; v: P; n: P; mat?: number }[]): OpenMesh {

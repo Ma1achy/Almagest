@@ -1,3 +1,4 @@
+import { broken } from '../../../../core/result';
 import { G } from '../../../../core/math/dynamics-units';
 import type { Halo } from '../../../../makers/galaxy/physics/halo';
 
@@ -15,7 +16,7 @@ export type Lens = (position: Vec) => Field;
 export const empty = (): Field => ({ alpha: [0, 0], derivative: [0, 0, 0, 0], sigma: 0 });
 
 export function positive(x: number) {
-  if (!Number.isFinite(x) || x <= 0) throw new RangeError('Expected a finite positive lens parameter');
+  if (!Number.isFinite(x) || x <= 0) broken('Expected a finite positive lens parameter', RangeError);
   return x;
 }
 

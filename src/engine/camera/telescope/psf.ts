@@ -1,3 +1,4 @@
+import { broken } from '../../../core/result';
 import { erf } from '../../../core/math/erf';
 export { erf };
 import { applyEffective, effectiveProfile } from '../observe/effective';
@@ -50,7 +51,7 @@ export function integratePixels(
 
 function normalise(k: Kernel) {
   const sum = k.flux.reduce((a, b) => a + b, 0);
-  if (!(sum > 0)) throw new Error('Empty optical pupil');
+  if (!(sum > 0)) broken('Empty optical pupil');
   for (let i = 0; i < k.flux.length; i++) k.flux[i]! /= sum;
   return k;
 }
@@ -381,7 +382,7 @@ export function bandKernel(
   minimumSupport = 0,
 ): Kernel {
   if (!(wavelengthUm > 0 && camera.apertureDiameterM > 0 && pixelScale > 0))
-    throw new RangeError('Invalid wavelength, aperture or pixel scale');
+    broken('Invalid wavelength, aperture or pixel scale', RangeError);
   const registered = registeredFwhm(camera, wavelengthUm);
   const blur = registered ?? camera.seeingFwhmArcsec;
   const diffractionPx = (um:number) => rayleighArcsec(um,camera.apertureDiameterM) / (1.22*pixelScale);
@@ -656,7 +657,7 @@ export function* kernelBlocks(k: Kernel, width: number, height: number, packedSi
   const partitioned = packedSize !== undefined;
   const n = packedSize ?? transformSize(Math.max(rx, ry));
 
-  if (single && 2*r >= n) throw new RangeError('Kernel exceeds the transform');
+  if (single && 2*r >= n) broken('Kernel exceeds the transform', RangeError);
   const halo = single ? r : n / 4;
 
   function centres(extent: number) {

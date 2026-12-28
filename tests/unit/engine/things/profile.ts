@@ -3,15 +3,15 @@ import ts from 'typescript';
 type Stages = Record<string, Record<string, string>>;
 
 const counts: Stages = {
-  'planet/land/ground/relief.ts': { world: 'world', sheetPlaces: 'sheet' },
-  'planet/living/ground/relief.ts': { fill: 'point' },
+  'worlds/land/ground/relief.ts': { world: 'world', sheetPlaces: 'sheet' },
+  'worlds/living/ground/relief.ts': { fill: 'point' },
   'fields/near.ts': { groundPage: 'page' },
 };
 
 const timers: Stages = {
-  'planet/living/ground/relief.ts': { livingSheet: 'ground', livingPlaces: 'ground' },
+  'worlds/living/ground/relief.ts': { livingSheet: 'ground', livingPlaces: 'ground' },
   'fields/near.ts': { worldFor: 'map' },
-  'planet/living/ground/causes.ts': { read: 'climate', making: 'climate' },
+  'worlds/living/ground/causes.ts': { read: 'climate', making: 'climate' },
   'sites/grown.ts': { mixing: 'wood', thrive: 'herbs', loadAt: 'herbs' },
   'sites/wood/canopy.ts': { canopyOf: 'wood' },
   'sites/borne.ts': { onTree: 'borne', freeing: 'stones' },

@@ -1,10 +1,6 @@
 import type { Moment } from '../../../../universe/time/clock';
 import { SECOND } from '../../../../universe/time/clock';
-
-export type NightKind = 'goggles' | 'camcorder';
-export interface NightObs {
-  night?: { kind: NightKind; white?: true;   lamp?: true };
-}
+import type { NightKind, NightObs } from '../../../../makers/galaxy/obs';
 type V3 = [number, number, number];
 export interface NightEye {
   /** Ends of the three filters, longest first, um, and electrons a photon frees in each. */

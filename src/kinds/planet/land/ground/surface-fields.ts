@@ -4,13 +4,13 @@ import { HEIGHT_CHANNELS } from '../../../../makers/land/planet-surfaces/height.
 import { crustT } from '../../../../makers/land/planet-surfaces/heat.ts';
 import { exposure } from '../../../../makers/land/planet-surfaces/craters.ts';
 import { STEFAN } from '../../../../universe/systems/record';
-import { heatOf } from '../../../../engine/worlds/living/crust';
-import { REACH, cellOf, daylight, readAt, type Globe } from '../../../../engine/worlds/living/globe';
-import { DEEP_M, LIVE } from '../../living/ground/relief';
-import { wet, type Planet } from '../../../../engine/worlds/living/record';
-import { hasPlants } from '../../living/of-body';
-import { lawOf, sortOf, type MadeWorld } from '../made/index';
-import type { Matter, Sheet, World } from './relief';
+import { heatOf } from '../../../../makers/worlds/living/crust';
+import { REACH, cellOf, daylight, readAt, type Globe } from '../../../../makers/worlds/living/globe';
+import { DEEP_M, LIVE } from '../../../../makers/worlds/living/ground/relief';
+import { wet, type Planet } from '../../../../makers/worlds/living/record';
+import { hasPlants } from '../../../../makers/worlds/living/of-body';
+import { lawOf, sortOf, type MadeWorld } from '../../../../makers/worlds/made/index';
+import type { Matter, Sheet, World } from '../../../../makers/worlds/land/ground/relief';
 
 export const BIOMES = ['Sea', 'Ice', 'Bare rock', 'Desert', 'Tundra', 'Steppe', 'Woodland', 'Forest', 'Lava', 'Ash'] as const;
 export const LIFE_LEVELS = ['None', 'Microbial', 'Grass', 'Forest'] as const;

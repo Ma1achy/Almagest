@@ -1,6 +1,6 @@
 import { jointPositionM } from '../../../engine/motion/joint-position';
 import { expect, it } from 'vitest';
-import { filmBy } from '../../../../../src/makers/craft/laid/kind';
+import { filmBy } from '../../../../../src/engine/things/laid-kind';
 import { turned } from '../../../../../src/engine/things/joints';
 
 type V3 = [number, number, number];

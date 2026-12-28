@@ -1,3 +1,4 @@
+import { recovery } from '../../../src/app/recovery';
 import { vi } from 'vitest';
 import { defaultCamera } from '../../../src/core/camera/state';
 import { answer, type CrewCall } from '../../../src/engine/jobs/crew';
@@ -9,7 +10,7 @@ import { groundJobs } from '../../../src/kinds/planet/land/page/work';
 import { planetPlan } from '../../../src/kinds/planet/requests';
 import type { Destination } from '../../../src/session/workers/address';
 import type { BareSession } from '../../../src/session/index';
-import { GLYPHS } from '../../../src/ui/drawing/dots';
+import { GLYPHS } from '../../../src/core/drawing/dots';
 import { simulated } from './device';
 import { markPositions } from '../engine/debug-picture/mark-positions';
 
@@ -81,8 +82,12 @@ export async function visit(destination: Destination = { at: null, seed: 1 }, wi
   vi.stubGlobal('Worker', TestWorker);
 
   const { BareSession } = await import('../../../src/session/index');
-  const session: BareSession = new BareSession(base.canvas, destination, GLYPHS, () => {});
+  const session: BareSession = new BareSession(base.canvas, destination, GLYPHS, () => {}, recovery(undefined));
   Object.assign(session.camera, defaultCamera(width, height));
+  if (!globalThis.requestAnimationFrame) {
+    vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1));
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+  }
   await session.gpu.connect();
 
   const tick = () => new Promise(done => setTimeout(done, 0));

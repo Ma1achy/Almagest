@@ -1,3 +1,4 @@
+import { broken } from '../../../core/result';
 import { type Affine, type Scene, type Vector3, UNIT } from '../living-ground/kit.ts';
 import type { Beast } from '../../fauna/beasts/cast';
 import { type Ask, type Skel, stand } from '../../fauna/beasts/bones';
@@ -32,13 +33,13 @@ function told(design: string, s: Stance): Pick<Being, 'pose' | 'stance'> {
   const poses = DESIGNS[design]!.poses, { ground: _, joints, ...stance } = s; if (!joints) {
     const pose = Object.keys(poses)[0]!, none = Object.fromEntries(Object.keys(poses[pose]!).filter(k => !(k in s)).map(k => [k, null])); return { pose, stance: { ...none, ...stance } as typeof stance };
   }
-  const pose = Object.keys(poses).find(n => poses[n]!.joints === joints); if (!pose) throw new Error(`A stance of ${design} that nobody named`);
+  const pose = Object.keys(poses).find(n => poses[n]!.joints === joints); if (!pose) broken(`A stance of ${design} that nobody named`);
   return { pose, stance };
 }
 export function note(sc: Scene, being: Being, m: Affine): void { const obj = sc.object([]), own = OBJECTS.get(sc) ?? new Map<number, Being>(); OBJECTS.set(sc, own); own.set(obj, being); sc.put(obj, m); }
 export interface Worn { obj: number; limbs: Limb[] }
 function dress(sc: Scene, P: Plan, L: Limb[], o: Wear): Worn {
-  const of = OF.get(P), how = HOW.get(L); if (!of || !how) throw new Error('An animal whose plan or stance is not known');
+  const of = OF.get(P), how = HOW.get(L); if (!of || !how) broken('An animal whose plan or stance is not known');
   const being: Being = { design: of.design, ...of.who && { who: of.who }, ...told(of.design, how.stance), heights: how.heights, ...o.wet && { wet: o.wet }, ...o.dust && { dust: o.dust }, ...o.soil && { soil: o.soil }, ...o.seed && { coatSeed: o.seed } }, obj = sc.object([]), own = OBJECTS.get(sc) ?? new Map<number, Being>(); OBJECTS.set(sc, own); own.set(obj, being); return { obj, limbs: L };
 }
 export const wear = (sc: Scene, R: Body, _: Coat | undefined, L: Limb[], o: Wear = {}): Worn => dress(sc, R.P, L, o);

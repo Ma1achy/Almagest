@@ -1,5 +1,5 @@
 import type { FlightFrames } from '../../../core/camera/state';
-import { mapNote, waitsForMap } from '../../../kinds/planet/living/ground/relief';
+import { mapNote, waitsForMap } from '../../../makers/worlds/living/ground/relief';
 import type { BodyScene } from '../../worlds/scene';
 import { GROUND_MAP } from '../../fields/near';
 import type { FramesNow } from '../../things/items';

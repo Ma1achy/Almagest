@@ -1,3 +1,4 @@
+import { broken } from '../../core/result';
 import type { Frame, Vec3 } from '../../core/camera/frames';
 import { radiance } from '../../core/light/planck';
 import type { BodyScene, Sphere } from '../worlds/scene';
@@ -45,7 +46,7 @@ export function systems(scene: BodyScene | null, leastPx?: (sun: boolean) => num
       const { camera, frames, focalPx } = eye;
       const now = new FramesNow(camera, frames, scene.time);
       const local = now.in(scene.frame.id);
-      if (!local) throw Error('Supply the system frame');
+      if (!local) broken('Supply the system frame');
       for (const sphere of scene.spheres) {
         const own = now.frame(groundOf(scene, sphere.id)), ground = own && now.in(own.id);
         const distanceM = ground ? Math.hypot(...ground.eye) : Math.hypot(...local.eye.map((x, i) => x - sphere.position[i]!));

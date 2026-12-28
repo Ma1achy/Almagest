@@ -1,3 +1,4 @@
+import { failed, succeeded, unhandled, type Result } from '../../core/result';
 /**
  * Byte to value, field by field, as `decode_gz2_catalogue.py` documents and v21 (`catVotes`,
  * `catExtra`, `showCat`, app23.js:L1784–1792) uses:
@@ -83,8 +84,13 @@ export function fieldValue(cat: Catalogue, field: Field, i: number): number | un
       return b ? b / 170 - 0.3 : undefined;
     case 'z':
       return b ? b / 800 : undefined;
-    default:
+    case 'smooth': case 'feat': case 'star': case 'edge': case 'bar': case 'spiral':
+    case 'b0': case 'b1': case 'b2': case 'b3': case 'odd': case 'ring':
+    case 'lens': case 'disturbed': case 'irregular': case 'other': case 'merger': case 'dust':
+    case 'bround': case 'bboxy': case 'bnone': case 'tight': case 'medium': case 'loose':
+    case 'a1': case 'a2': case 'a3': case 'a4': case 'amore': case 'acant':
       return b / 15;
+    default: return unhandled(field);
   }
 }
 
@@ -122,13 +128,14 @@ export interface CatalogueGalaxy {
 }
 
 // source: app23.js:L1788–1790
-export function galaxyAt(cat: Catalogue, i: number): CatalogueGalaxy {
-  if (!(i >= 0 && i < cat.n && Number.isInteger(i))) throw new RangeError(`no galaxy ${String(i)}`);
+export type RowFault = { kind: 'row'; index: number; message: string };
+export function galaxyAt(cat: Catalogue, i: number): Result<CatalogueGalaxy, RowFault> {
+  if (!(i >= 0 && i < cat.n && Number.isInteger(i))) return failed({ kind: 'row', index: i, message: `No galaxy ${i}` });
   const qb = (cat.cols.q as Uint8Array)[i] as number;
   const w = ((((cat.cols.wind as Uint8Array)[i] as number) << 24) >> 24) / 127;
   const strong = Math.abs(w) > 0.25;
   const id = cat.objid[i] as bigint;
-  return {
+  return succeeded({
     index: i,
     objid: id.toString(),
     ra: cat.ra[i] as number,
@@ -141,5 +148,5 @@ export function galaxyAt(cat: Catalogue, i: number): CatalogueGalaxy {
     windSign: strong ? Math.sign(w) : 0,
     extras: extrasAt(cat, i),
     seed: catalogueSeed(id),
-  };
+  });
 }

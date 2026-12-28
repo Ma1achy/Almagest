@@ -11,3 +11,4 @@ export function asText(value: unknown): string;
 export function usage(message: string): never;
 export function parse(argv: string[]): Request;
 export const onBare: Record<string, string[]>;
+export const notOnBare: Record<string, string>;

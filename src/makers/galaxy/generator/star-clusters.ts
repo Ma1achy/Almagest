@@ -8,7 +8,7 @@ import { carried, placeContext } from '../physics/gas/flow/place-disc';
 import { oh12 } from '../physics/gas/light/metallicity';
 import { CLOUD_LIFE, T_ASSEMBLE } from '../physics/nebular/front';
 import { randF32 } from '../../../core/random/rng';
-import { STREAM_PHOTO_KNOTS } from '../../../core/stream/names';
+import { STREAM_PHOTO_KNOTS } from '../../../universe/stream/names';
 import { SplatArchetype, SplatComponent } from '../types';
 import {
   barHook,

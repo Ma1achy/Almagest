@@ -1,8 +1,9 @@
+import { broken } from '../../../core/result';
 import type { FeedingLook } from '../../../universe/systems/stars/feeding-look';
 // source: cloud/compact-look-4 compact-look/feed2.py, scenes3.py
-import { Table } from '../../../engine/memory/table';
+import { Table } from '../../../core/memory/table';
 import type { Jobs, JobSource } from '../../../engine/jobs/queue';
-import noiseWgsl from '../noise.wgsl?raw';
+import noiseWgsl from '../../../engine/study/shaders/star-noise.wgsl?raw';
 import feedingWgsl from './index.wgsl?raw';
 import fedStarWgsl from './fed-star.wgsl?raw';
 import { draw } from '../../../core/chain';
@@ -31,7 +32,7 @@ export function ringTable(p: Pair, seed: number, orbits: number): { head: number
     for (let id = first; id < first + count; id++) { const turns = om * Math.exp(-1.5 * id * w) * orbits + 32 * share(seed, id, mul, 0, level), loop = turns / SPAN, F = (loop - Math.floor(loop)) * FLOW.frames, x = share(seed, id, mul, 1, level) - ((mul - 1) * turns) % 1; out.push(F, x - Math.floor(x)); }
     if (out.length % 4) out.push(0, 0);
   }
-  if (out.length / 4 > 484) throw new RangeError('The disc has more rings than its table');
+  if (out.length / 4 > 484) broken('The disc has more rings than its table', RangeError);
   return { head, rows: Float32Array.from(out) };
 }
 export const feedingJobs: JobSource & { jobs: { flow: { estimateMs: number; keep: string; run(r: FlowAsk): FlowMade }; star: { estimateMs: number; keep: string; run(r: StarAsk): StarMaps } } } = {
@@ -75,7 +76,7 @@ export class FeedingLayer implements PartLayer {
   wanted(scene: BodyScene) { return FeedingLayer.wanted(scene); }
   entries(): GPUBindGroupEntry[] { return []; }
   write(f: BodyFrame, bands: Bands, scene: BodyScene, _from?: unknown, _air?: unknown, room?: TableRoom): void {
-    if (!room) throw new Error('A feeding pair needs its place among the tables');
+    if (!room) broken('A feeding pair needs its place among the tables');
     if (room.fresh) for (const k of Object.keys(this.in)) delete this.in[k];
     const row = f.order.findIndex(s => s.eats), eats = f.order[row]?.eats, giver = eats ? f.order.findIndex(s => s.id === eats.giver) : -1, jobs = this.jobs?.(); this.waits = false; this.count = 0;
     if (!eats || giver < 0 || !jobs) { room.put(0, this.none); return; }

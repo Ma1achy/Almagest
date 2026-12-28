@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { animalsOf } from '../../../../../src/makers/alien/life/animals';
 import { FOLK_PLACES, PEOPLE_PLACES, alienScene, type AlienId } from '../../../../../src/makers/alien/places/index';
-import { ALIEN_SYSTEMS } from '../../../../../src/makers/alien/systems';
-import { alienWorld } from '../../../../../src/makers/alien/places/worlds';
+import { ALIEN_SYSTEMS } from '../../../../../src/ui/search/alien-systems';
+import { alienWorld } from '../../../../../src/ui/search/alien-worlds';
 import type { Scene } from '../../../../../src/makers/alien/living-ground/kit.ts';
 
 const old = JSON.parse(readFileSync(new URL('./peoples.json', import.meta.url), 'utf8')) as Record<string, { eye: number[]; by: Record<string, number> }>;

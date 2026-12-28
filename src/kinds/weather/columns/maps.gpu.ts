@@ -1,4 +1,5 @@
-import { computePipeline } from '../../../engine/gpu/pipelines.gpu';
+import { succeeded } from '../../../core/result';
+import { compiled, computePipeline } from '../../../engine/gpu/pipelines.gpu';
 import { spanCount, type SheetAt } from '../march/sky';
 import { COLUMN, FINE, pageWords, TILE } from './pages';
 import { INNER, RIM, ACROSS, type Source, windowOf, reaches, mapCodes } from './windows';
@@ -7,10 +8,12 @@ type Step = 'inputs' | 'tiles' | 'seen' | 'keep' | 'spread' | 'finish' | 'blocks
 const FROM: Record<Step, keyof ReturnType<typeof mapCodes>> = { inputs: 'cloud-window', tiles: 'cloud-columns', seen: 'cloud-finish', keep: 'cloud-finish', spread: 'cloud-finish', finish: 'cloud-finish', blocks: 'cloud-finish', empty: 'cloud-wide', wider: 'cloud-wide', join: 'cloud-wide' };
 export class MapMaker {
   private constructor(private readonly d: GPUDevice, private readonly pipes: Record<Step, GPUComputePipeline>) {}
-  static async make(d: GPUDevice): Promise<MapMaker> {
+  static async make(d: GPUDevice) {
     const codes = mapCodes(), modules = new Map(Object.entries(codes).map(([label, code]) => [label, d.createShaderModule({ label, code })]));
-    const all = await Promise.all((Object.keys(FROM) as Step[]).map(async entryPoint => [entryPoint, await computePipeline(d, `cloud maps ${entryPoint}`, { label: `cloud maps ${entryPoint}`, layout: 'auto', compute: { module: modules.get(FROM[entryPoint])!, entryPoint } })] as const));
-    return new MapMaker(d, Object.fromEntries(all) as Record<Step, GPUComputePipeline>);
+    const keys = Object.keys(FROM) as Step[];
+    const all = await compiled(keys.map(entryPoint => computePipeline(d, `cloud maps ${entryPoint}`, { label: `cloud maps ${entryPoint}`, layout: 'auto', compute: { module: modules.get(FROM[entryPoint])!, entryPoint } })));
+    if (!all.ok) return all;
+    return succeeded(new MapMaker(d, Object.fromEntries(keys.map((key, i) => [key, all.value[i]!])) as Record<Step, GPUComputePipeline>));
   }
   async lay(m: Source, s: SheetAt, words: readonly GPUBuffer[], firstWord: number, spans: GPUBuffer, firstSpan: number, rest: () => Promise<void> = async () => {}): Promise<void> {
     const d = this.d, U = GPUBufferUsage, own: GPUBuffer[] = [], room = (size: number, usage: number) => { const b = d.createBuffer({ label: 'cloud maps', size, usage }); own.push(b); return b; };

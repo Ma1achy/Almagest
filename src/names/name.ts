@@ -1,3 +1,5 @@
+import { noteFault } from '../core/spawn';
+import { unhandled } from '../core/result';
 import type { Address, Vec3 } from '../universe/interface';
 import { TILE } from '../universe/interface';
 import type { Sky } from '../universe/catalogue';
@@ -5,8 +7,9 @@ import type { Body, StarSystem } from '../universe/systems/record';
 import { cellOf, shellOf } from './saving/pack';
 import { realOf } from './saving/real';
 import { Lexicon, shuffle, TONGUES } from './place/sounds';
-import { mix } from './mix';
-import { isAddress, worldKind, type GalaxyAt, type StarAt, type Where } from './place/where';
+import { mix } from '../core/random/mix';
+import type { GalaxyAt } from '../universe/address/index';
+import { isAddress, worldKind, type StarAt, type Where } from './place/where';
 import { MOON, RINGED, WORLD } from './words';
 
 /** Side of a region, Mpc. */
@@ -56,7 +59,9 @@ export class Namer {
   regionOfGalaxy(at: Address): Vec3 { return this.tileOf(at).region; }
   private words(at: Address): { words: (string | null)[]; region: Vec3 } | null {
     if (!this.sky) return null;
-    const { tile } = this.tileOf(at), t = this.sky.hosts(at.level, tile);
+    const { tile } = this.tileOf(at), result = this.sky.hosts(at.level, tile);
+    if (!result.ok) { noteFault(result.error.message, String(result.error.index)); return null; }
+    const t = result.value;
     let rank = -1;
     for (let i = 0; i < t.count; i++) if (t.slot[i] === at.path[0] && at.cell.every((c, a) => t.lattice[3 * i + a] === c)) { rank = i; break; }
     return rank < 0 ? null : this.wordsAtRank(at, rank);
@@ -78,7 +83,9 @@ export class Namer {
     if (rank > 2000) return null;
     const w = 2 ** Math.max(0, level - 7);
     if (level === 6 && region.some(v => v & 1)) return null;
-    const tile = level === 6 ? region.map(v => v / 2) as Vec3 : [region[0] * w + Math.floor(s / w / w), region[1] * w + Math.floor(s / w) % w, region[2] * w + s % w] as Vec3, t = this.sky.hosts(level, tile);
+    const tile = level === 6 ? region.map(v => v / 2) as Vec3 : [region[0] * w + Math.floor(s / w / w), region[1] * w + Math.floor(s / w) % w, region[2] * w + s % w] as Vec3, result = this.sky.hosts(level, tile);
+    if (!result.ok) { noteFault(result.error.message, String(result.error.index)); return null; }
+    const t = result.value;
     return rank < t.count ? { level, cell: [t.lattice[3 * rank]!, t.lattice[3 * rank + 1]!, t.lattice[3 * rank + 2]!], path: [t.slot[rank]!] } : null;
   }
   satelliteOf(word: string, host: Address): Address | null {
@@ -111,7 +118,8 @@ export class Namer {
         case 'star': return suns > 1 ? `${word} ${x.id}` : word;
         case 'comet': return `Comet ${made()}`;
         case 'moon': return plain ? pick(MOON, i) : made();
-        default: return plain ? pick(x.ring && u(3, i) < .6 ? RINGED : WORLD[worldKind(x)], i) : made();
+        case 'planet': case 'dwarf': return plain ? pick(x.ring && u(3, i) < .6 ? RINGED : WORLD[worldKind(x)], i) : made();
+        default: return unhandled(x.kind);
       }
     };
     s.bodies.forEach((x, i) => out.set(x.id, name(x, i)));

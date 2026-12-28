@@ -1,5 +1,5 @@
 import { lensingDistanceRatioEta } from '../../../light/lens/lensing';
-import type { ObsState } from '../../../../makers/galaxy/types';
+import type { ObsState } from '../../../../makers/galaxy/obs';
 
 export interface LensAsk { radius: number; q: number; angle: number; core: number; shear: number; shearAngle: number; x: number; y: number; size: number; source: 'galaxy' | 'quasar' | 'drawing'; cluster: boolean; double: boolean  }
 export function lensAsk(obs: ObsState, sketch: boolean): LensAsk | undefined {

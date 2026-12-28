@@ -1,5 +1,5 @@
 /** Where the eye stands on the way inward, and the one flight from a galaxy to an atom. Places in metres on the thing's sheet (thing.ts). */
-import { aimAt, LADDERS, type Ladder, type ThingId } from './ladder';
+import { aimAt, LADDERS, type Ladder, type ThingId } from '../../makers/made/small/ladder';
 
 type V3 = [number, number, number];
 export interface SheetPose { at: V3; rows: [V3, V3, V3] }

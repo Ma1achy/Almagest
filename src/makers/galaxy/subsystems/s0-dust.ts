@@ -1,5 +1,5 @@
 import { randF32 } from '../../../core/random/rng';
-import { STREAM_PHOTO_DUST, STREAM_PHOTO_VARIATION } from '../../../core/stream/names';
+import { STREAM_PHOTO_DUST, STREAM_PHOTO_VARIATION } from '../../../universe/stream/names';
 import { SplatArchetype, SplatComponent } from '../types';
 import {
   barHook,

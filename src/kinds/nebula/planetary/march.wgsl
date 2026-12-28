@@ -1,6 +1,3 @@
-// Planetary nebulae in the march (physics/planetary/, kinds/nebula/pn-gpu.ts; CPU twin kinds/nebula/planetary/map.ts). A nebula is a
-// prim on the octree's nodes (VT_PRIM_PN). It is far smaller than any structure of the disc's dust, so its light joins
-// the ray at one depth and costs the main march no steps. Its rows sit in vt_tables:
 //   0  light of the high ions, hydrogen, the low ions (l_nebula's units), its star (1e6 Lsun r)
 //   1  corner of its map in the atlas (x, y), directions n (0: no map), slices m along z
 //   2  grid radius (pc), rms radius (pc), outer radius of its plain shell (pc), first row of its globules (0: none)
@@ -30,7 +27,10 @@ const PN_KNOT_PLACE: u32 = 0u;  // x, y, z, size
 const PN_KNOT_TAIL: u32 = 1u;  // x, y, z, long
 const PN_KNOT_LOOK: u32 = 2u;  // light, stretch, bend, seed
 // end of the rows of PN_KNOT
-const PN_UNIT: f32 = 64.0;
+// rows of PN_ATLAS: written by tools/rows/write.mjs, do not edit
+const PN_UNIT: f32 = 64.;
+const PN_POWER = 1.3;
+// end of the rows of PN_ATLAS
 const PN_STEP: f32 = 0.04;
 const PN_STEPS: f32 = 32.0;
 const PN_INNER: f32 = 0.62;
@@ -45,10 +45,14 @@ fn vt_oct(d: vec3f) -> vec2f {
   return 0.5 * select((1.0 - abs(q.yx)) * s, q, d.z >= 0.0) + 0.5;
 }
 
+fn pn_steps(chord: f32, px: f32, rms_pc: f32, radius_pc: f32) -> f32 {
+  return clamp(ceil(chord / max(min(1.5 * px, 0.4 * rms_pc / radius_pc), PN_STEP)), 8.0, PN_STEPS);
+}
+
 fn pn_light(m: vec4f, z0: f32, p: vec3f) -> vec3f {
   let r = length(p);
   if (r >= 1.0) { return vec3f(0.0); }
-  let z = z0 + clamp(pow(r, 1.0 / 1.3) * m.w, 0.5, m.w - 0.5);
+  let z = z0 + clamp(pow(r, 1.0 / PN_POWER) * m.w, 0.5, m.w - 0.5);
   let uv = m.xy + 1.0 + vt_oct(p / max(r, 1e-9)) * m.z;
   return textureSampleLevel(t_tiles, s_vt, vec3f(uv.x, uv.y + VT_TILES_NEBULAE, z) / vec3f(textureDimensions(t_tiles)), 0.0).xyz * PN_UNIT;
 }
@@ -159,7 +163,7 @@ fn pn_glow(hits: ptr<function, VtMarchHits>, s: VtSpan, q: VtPrim, oc: vec3f, dl
   if (map.z > 0.0) {
     let chord = (t1 - t0) * speed / R;
     let px = fp / R;
-    let n = clamp(ceil(chord / max(min(1.5 * px, 0.4 * g.y / g.x), PN_STEP)), 8.0, PN_STEPS);
+    let n = pn_steps(chord, px, g.y, g.x);
     let dt = (t1 - t0) / n;
     let size = 6.0 / map.z;
     let show_eddy = 1.0 - smoothstep(0.05, 0.25, px / size);

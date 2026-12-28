@@ -1,12 +1,14 @@
 import { meshLevels } from '../../engine/surface/level/mesh';
 import { measure, worst } from '../../engine/surface/measure';
-import { worldKind, type Item, type PieceGroup, type Quat } from '../../engine/things/kind';
+import { worldKind } from '../../engine/things/kind';
+import type { Item, PieceGroup } from '../../makers/records/things';
+import type { Quat } from '../../core/matter/types';
 import type { MaterialRow, Vector3 } from '../../core/matter/types';
 import { worldFor } from '../../engine/fields/near';
 import { cellMiddle, inCell } from '../../engine/things/place';
-import { onPlace } from '../../engine/things/site-place';
+import { onPlace } from '../../makers/worlds/site-place';
 import { facesOf, turnedRows } from '../../engine/solid/bodies';
-import { inFrame, standing, turnTo } from '../../engine/level/stand';
+import { inFrame, standing, turnTo } from '../../core/camera/stand';
 import { BLOCKS, BODIES, CELL, STONES, WIDTHS as ALL, chanceOf, covered, lattice, lying } from '../../engine/things/strewn';
 import { POINT_WORDS, REACH, SHAPES, cut, pointsOf } from './shape';
 

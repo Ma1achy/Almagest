@@ -1,9 +1,10 @@
 import type { CameraState } from '../../../../src/core/camera/state';
 import type { ChannelChoice } from '../../../../src/engine/camera/channel-choice';
-import type { BandColour } from '../../../../src/engine/camera/observe/band-colours';
+import type { BandColour } from '../../../../src/makers/galaxy/spectrum/band-colours';
 import { applyBandPalette, applyContinuousWavelength, applySurveyPreset, observeBands, syncInstrument } from '../../../../src/engine/camera/settings';
 import type { SurveyPresetId } from '../../../../src/makers/galaxy/spectrum/instrument-ids.gen';
-import type { ObsState, ProceduralGalaxyParams } from '../../../../src/makers/galaxy/types';
+import type { ProceduralGalaxyParams } from '../../../../src/makers/galaxy/types';
+import type { ObsState } from '../../../../src/makers/galaxy/obs';
 
 export function cameraSettings(state: { params: ProceduralGalaxyParams; camera: CameraState; obs: ObsState; customBands?: [string, string, string] }) {
   const self = {

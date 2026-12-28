@@ -1,4 +1,5 @@
-import type { ObsState, SurveyPresetId } from '../../../makers/galaxy/types';
+import type { SurveyPresetId } from '../../../makers/galaxy/types';
+import type { ObsState } from '../../../makers/galaxy/obs';
 
 interface Release {
   name: string;

@@ -1,6 +1,7 @@
+import { broken } from '../../../core/result';
 import type { LaidMaterial, LaidMesh, LaidMaker, Vector3 } from '../../craft/laid/scene';
 import { laidMesh } from '../../craft/laid/kit';
-import { type Shape } from '../../craft/laid/kind';
+import type { Shape } from '../../craft/laid/shapes';
 import { matsOf } from '../../craft/laid/mesh';
 import { packOld } from '../../craft/laid/dress/pass';
 import { Mesh, Rand, Scene, TAU, mix, scale, unit } from '../living-ground/kit.ts';
@@ -50,4 +51,4 @@ export function formOf(land: LandKey, sort: number, form: number): Form {
   };
   if (forms.size > 600) forms.clear(); forms.set(key, made); return made;
 }
-export const wildMaker: LaidMaker<never> = { version: 'wild-1', most: 200_000, scene: () => { throw new Error('A wild land has no scene: each plant is grown by itself'); }, cut: (c, level) => { const { land, sort, form } = c as FormKey; return grown(landFrom(land).sorts[sort]!, land.home.star, form, FINE[level]!).mesh; } };
+export const wildMaker: LaidMaker<never> = { version: 'wild-1', most: 200_000, scene: () => { broken('A wild land has no scene: each plant is grown by itself'); }, cut: (c, level) => { const { land, sort, form } = c as FormKey; return grown(landFrom(land).sorts[sort]!, land.home.star, form, FINE[level]!).mesh; } };

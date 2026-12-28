@@ -1,9 +1,10 @@
+import { valueOf } from '../../../names/value';
 import { gasAt } from '../../../../../src/kinds/planet/giants/profile';
 import { describe, expect, it } from 'vitest';
 import { direction } from '../../../../../src/core/math/cube';
 import type { Vector3 } from '../../../../../src/core/light/sunlight';
-import { globe } from '../../../../../src/engine/worlds/living/globe';
-import { WORLDS } from '../../../../../src/engine/worlds/living/record';
+import { globe } from '../../../../../src/makers/worlds/living/globe';
+import { WORLDS } from '../../../../../src/makers/worlds/living/record';
 import { climateFromGlobe, weatherWorldFromPlanet } from '../../../../../src/kinds/planet/living/air/weather-climate';
 import {
   activeStormsAt,
@@ -485,8 +486,8 @@ describe('world weather: field register by height and moment', () => {
     const host0 = findWorld();
     const dir = direction(0, 0.25, 0.25);
 
-    const lowNow = fieldAnswer(host0, 'planet.weatherPressure', { dir, altitudeM: 10 });
-    const highNow = fieldAnswer(host0, 'planet.weatherPressure', { dir, altitudeM: 6000 });
+    const lowNow = valueOf(fieldAnswer(host0, 'planet.weatherPressure', { dir, altitudeM: 10 }));
+    const highNow = valueOf(fieldAnswer(host0, 'planet.weatherPressure', { dir, altitudeM: 6000 }));
     expect(typeof lowNow.value).toBe('number');
     expect(typeof highNow.value).toBe('number');
     expect(highNow.value as number).toBeLessThan(lowNow.value as number);

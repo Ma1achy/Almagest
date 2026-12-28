@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { LAST_UNIVERSE, isUniverse, universeOf } from '../../../src/names/universe';
+import { LAST_UNIVERSE, isUniverse, universeOf } from '../../../src/core/random/universe';
 
 it('a whole number stays itself, and one that no universe has is refused', () => {
   for (const [text, n] of [['1', 1], [' 42 ', 42], ['+7', 7], ['007', 7], ['2147483647', LAST_UNIVERSE]] as const) expect(universeOf(text), text).toBe(n);

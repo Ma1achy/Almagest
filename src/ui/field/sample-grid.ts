@@ -1,5 +1,7 @@
 import { rowSpectrum } from '../drawing/rows/spectrum';
-import type { Vector3 } from '../flight/travel';
+import { failed, succeeded, type Result } from '../../core/result';
+import { direction } from '../../core/math/cube';
+import type { Vec3 as Vector3 } from '../../universe/interface';
 import type { Finding } from '../inspect/body-faults';
 import { usage } from '../verbs.mjs';
 
@@ -8,7 +10,7 @@ export interface FieldSource {
   coordinateUnit: string;
   radius: number;
   ceiling?:Record<string,number>;
-  read(point: Vector3): Record<string,number>;
+  read(point: Vector3): Record<string,number | undefined>;
   source: string;
   edge?: ReturnType<typeof import('../place/ground-edge').groundEdge>;
 }
@@ -50,11 +52,16 @@ export function measureColumn(values: number[], width: number) {
 }
 
 export function sampleGrid(source: FieldSource, flags: Record<string,string>) {
+  const grid = gridResult(source, flags);
+  return grid.ok ? grid.value : usage(grid.error.say);
+}
+
+export function gridResult(source: FieldSource, flags: Record<string,string>): Result<ReturnType<typeof summarize>, { kind: 'usage'; say: string }> {
   const [region,place] = (flags.region ?? 'plane').split(':');
   const [x,y,z,r] = (place ? place.split(',').map(Number) : [0,0,0,source.radius]) as [number,number,number,number];
   const grid=Number(flags.grid ?? 64), width=grid, height=region==='line' ? 1 : grid, depth=region==='box' ? grid : 1;
   const fields=flags.fields?.split(',') ?? Object.keys(source.units);
-  for (const key of fields) if (!Object.hasOwn(source.units,key)) usage(key+' not in yet. Choose '+Object.keys(source.units).join(', '));
+  for (const key of fields) if (!Object.hasOwn(source.units,key)) return failed({ kind: 'usage', say: key+' not in yet. Choose '+Object.keys(source.units).join(', ') });
   const units=Object.fromEntries(fields.map(k=>[k,source.units[k]]));
   const rows: number[][] = [], points: Vector3[] = [];
   const axis = (i:number,n:number) => n===1 ? 0 : 2*i/(n-1)-1;
@@ -65,13 +72,18 @@ export function sampleGrid(source: FieldSource, flags: Record<string,string>) {
       ? [x+r*Math.cos(longitude)*Math.cos(latitude),y+r*Math.sin(longitude)*Math.cos(latitude),z+r*Math.sin(latitude)]
       : [x+r*east,y+r*north,z+r*axis(k,depth)];
     if (source.coordinateUnit==='unit direction' && region!=='sphere') {
-      const length = Math.hypot(1,east,north);
-      p.splice(0,3,1/length,east/length,north/length);
+      p.splice(0,3,...direction(0,y+r*east,z+r*north));
     }
     const values=source.read(p);
+    for (const key of fields) if (values[key] === undefined) return failed({ kind: 'usage', say: key+' not in yet at '+p.join(', ')+' '+source.coordinateUnit });
     rows.push(fields.map(key=>values[key]!));
     points.push(p);
   }
+  return succeeded(summarize(source, fields, units, rows, points, region!, [x,y,z], r, width, height, depth));
+}
+
+function summarize(source: FieldSource, fields: string[], units: Record<string,string | undefined>, rows: number[][], points: Vector3[],
+  region: string, centre: Vector3, r: number, width: number, height: number, depth: number) {
   const findings: Finding[]=[];
   const measures=Object.fromEntries(fields.map((field,c)=>{
     const values=rows.map(row=>row[c]!);
@@ -101,9 +113,9 @@ export function sampleGrid(source: FieldSource, flags: Record<string,string>) {
     if (nonFinite) findings.push({severity:'error',value:nonFinite,next,text:nonFinite+' shared ground nodes have non-finite height.'});
   }
   const order=region==='sphere'?'Latitude 90 to -90 degrees, longitude -180 to 180 degrees, field. Inclusive ends.'
-    :source.coordinateUnit==='unit direction'?'Normalised (1, east, north), north 1 to -1, east -1 to 1, field. A line uses north 0.'
+    :source.coordinateUnit==='unit direction'?'Normalised (1, y + east, z + north), north r to -r, east -r to r. A line uses north 0.'
     :'z, y (north first), x (west first), field. Inclusive ends.';
-  return {source:source.source,region,centre:[x,y,z],radius:r,coordinateUnit:source.coordinateUnit,edge,order,
+  return {source:source.source,region,centre,radius:r,coordinateUnit:source.coordinateUnit,edge,order,
     units,fields,shape:[depth,height,width,fields.length],rows,measures,findings,summary:{samples:rows.length,fields:fields.length,
       nonFinite:Object.values(measures).reduce((sum,m)=>sum+m.nonFinite,0)}};
 }

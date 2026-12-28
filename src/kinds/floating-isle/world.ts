@@ -1,9 +1,11 @@
 // source: cloud/alien-lands
 import { facesOf } from '../../engine/solid/bodies';
-import { worldKind, type Made, type Quat } from '../../engine/things/kind';
+import { worldKind } from '../../engine/things/kind';
+import type { Made } from '../../makers/records/things';
+import type { Quat } from '../../core/matter/types';
 import { islesOver, ISLE_CELL } from '../../engine/things/isles-over';
 import type { Mist } from '../../core/matter/mist';
-import { packNormal } from '../../engine/surface/ball';
+import { packNormal } from '../../core/math/normal';
 import { hash4 } from '../../makers/land/noise';
 import { type Vector3, mix, noise, sat, smooth } from '../../makers/flora/kit';
 import { fallsOf, puffsOf } from '../../makers/ground/isles/growth';

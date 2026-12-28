@@ -1,12 +1,13 @@
-import { unrested, worldKind, type Cell, type Item, type Made, type PieceGroup, type PlaceContext, type Share } from '../../engine/things/kind';
+import { unrested, worldKind, type Cell, type PlaceContext, type Share } from '../../engine/things/kind';
+import type { Item, Made, PieceGroup } from '../../makers/records/things';
 import type { MaterialRow, Vector3 } from '../../core/matter/types';
 import { grownCell, madeCell } from '../../engine/things/made-land';
 import { standTileM } from '../../makers/flora/sites/grown';
 import { partsOfBox, type Box } from '../../makers/flora/sites/box';
 import { crowns } from '../../makers/flora/sites/wood/canopy';
 import { cellMiddle } from '../../engine/things/place';
-import { inFrame, standing } from '../../engine/level/stand';
-import { packNormal } from '../../engine/surface/ball';
+import { inFrame, standing } from '../../core/camera/stand';
+import { packNormal } from '../../core/math/normal';
 import { grownFor, type Stem, type Turn } from '../../makers/flora/sites/wood';
 import { TREES } from '../../makers/flora/trees/all';
 import { matterOf } from '../../engine/life/tree/record';

@@ -6,8 +6,12 @@ export default {
   ticket: 'system-births',
   fields: {
     open: async () => {
-      const [{ systemFields }, { discFields }] = await Promise.all([import('../../search/field/space/system'), import('../../search/field/space/disc')]);
-      return [...systemFields, ...discFields];
+      const [{ systemFields }, { discFields }, { starFields }] = await Promise.all([
+        import('../../search/field/space/system'),
+        import('../../search/field/space/disc'),
+        import('../../search/field/space/star'),
+      ]);
+      return [...systemFields, ...discFields, ...starFields];
     },
   },
   verbs: [{

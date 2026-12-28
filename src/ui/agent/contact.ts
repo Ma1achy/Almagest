@@ -7,7 +7,7 @@ import { reliefOf } from '../../engine/solid/feet';
 import { NOT_MADE, ROCK } from '../../engine/solid/ground';
 import { Space } from '../../engine/solid/space';
 import { len, type Vector3 } from '../../engine/solid/vec';
-import { heldCount, heldSoil } from '../../kinds/planet/land/ground/held';
+import { heldCount, heldSoil } from '../../makers/worlds/land/ground/held';
 import type { BareSession } from '../../session/index';
 import { footing } from '../flight/walk';
 

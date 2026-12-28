@@ -2,7 +2,7 @@ import { VERSION, type Guide, type Page } from '../record';
 import { nameOf } from '../designed';
 import { PICTURES } from '../../makers/made/pictures';
 import { credited } from './credits';
-import { all } from './rule';
+import { all } from '../../engine/nods/rule';
 
 const LITTLE: readonly (readonly [id: string, name: string, text: string])[] = [
   ['little', 'The little system', 'Seven worlds and nine moons, all within reach of people who cannot say how they reached them.'],

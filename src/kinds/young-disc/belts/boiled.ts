@@ -1,5 +1,5 @@
 // source: photoreal/tools/objects/planet-discs-3/proplyd.py; au, unit ESTIMATE
-import { Table } from '../../../engine/memory/table';
+import { Table } from '../../../core/memory/table';
 import noiseWgsl from '../noise.wgsl?raw';
 import layerWgsl from '../layer.wgsl?raw';
 import boiledWgsl from './boiled.wgsl?raw';

@@ -19,7 +19,7 @@ fn inverse_at(m: &Metric, x: [f64; 3], t: f64) -> M4 {
 }
 fn invert(m: &M4) -> M4 {
     let mut a = *m; let mut o = [[0.; 4]; 4]; for i in 0..4 { o[i][i] = 1.; }
-    for c in 0..4 { let p = (c..4).max_by(|&i, &j| a[i][c].abs().total_cmp(&a[j][c].abs())).unwrap(); a.swap(c, p); o.swap(c, p); let q = a[c][c]; for j in 0..4 { a[c][j] /= q; o[c][j] /= q; } for i in 0..4 { if i != c { let q = a[i][c]; for j in 0..4 { a[i][j] -= q * a[c][j]; o[i][j] -= q * o[c][j]; } } } } o
+    for c in 0..4 { let p = (c..4).max_by(|&i, &j| a[i][c].abs().total_cmp(&a[j][c].abs())).expect("the pivot range includes column c"); a.swap(c, p); o.swap(c, p); let q = a[c][c]; for j in 0..4 { a[c][j] /= q; o[c][j] /= q; } for i in 0..4 { if i != c { let q = a[i][c]; for j in 0..4 { a[i][j] -= q * a[c][j]; o[i][j] -= q * o[c][j]; } } } } o
 }
 pub fn times(g: &M4, v: &V4) -> V4 { let mut o = [0.; 4]; for i in 0..4 { for j in 0..4 { o[i] += g[i][j] * v[j]; } } o }
 pub fn dot4(a: &V4, b: &V4) -> f64 { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] }
@@ -44,7 +44,7 @@ impl Eye {
         let er = times(&gi, &[0., dr[0], dr[1], dr[2]]); let (ph, th) = if s > 1e-12 { ([0., -x[1], x[0], 0.], [0., n[2] * n[0] / s, n[2] * n[1] / s, -s]) } else { ([0., 0., 1., 0.], [0., 1., 0., 0.]) }; let tt = [1., 0., 0., 0.]; let dot = |a: &V4, b: &V4| dot4(a, &times(&g, b)); let mut u;
         if frame == Frame::Fall {
             let p = [-energy, 0., 0., 0.]; let q = [0., n[0], n[1], n[2]]; let (a, b, c) = (dot4(&q, &times(&gi, &q)), 2. * dot4(&p, &times(&gi, &q)), dot4(&p, &times(&gi, &p)) + 1.); let rt = (b * b - 4. * a * c).max(0.).sqrt(); let mut best: Option<V4> = None; let along = |v: &V4| v[1] * n[0] + v[2] * n[1] + v[3] * n[2];
-            for sn in [1., -1.] { let q0 = if a.abs() > 1e-12 { (-b + sn * rt) / (2. * a) } else { -c / b }; let v = times(&gi, &on(&p, &q, q0)); if best.map_or(true, |o| along(&v) < along(&o)) { best = Some(v); } } u = best.unwrap();
+            for sn in [1., -1.] { let q0 = if a.abs() > 1e-12 { (-b + sn * rt) / (2. * a) } else { -c / b }; let v = times(&gi, &on(&p, &q, q0)); if best.map_or(true, |o| along(&v) < along(&o)) { best = Some(v); } } u = best?;
         } else { let w = if frame == Frame::Carried { -dot(&tt, &ph) / dot(&ph, &ph) } else { omega }; u = on(&tt, &ph, w); let q = -dot(&u, &u); if !(q > 0.) { return None; } u = u.map(|v| v / q.sqrt()); }
         let mut bs: Vec<V4> = vec![]; for v in [er, th, ph] { let mut v = on(&v, &u, dot(&u, &v)); for b in &bs { v = on(&v, b, -dot(b, &v)); } let l = dot(&v, &v).sqrt(); bs.push(v.map(|q| q / l)); } let mut b = [bs[0], bs[1], bs[2]];
         let v2 = boost.iter().map(|v| v * v).sum::<f64>(); if v2 > 0. { let ga = 1. / (1. - v2).sqrt(); let mut along = [0.; 4]; for i in 0..3 { along = on(&along, &b[i], boost[i]); } for i in 0..3 { b[i] = on(&on(&b[i], &u, ga * boost[i]), &along, (ga - 1.) * boost[i] / v2); } u = on(&u, &along, 1.).map(|v| v * ga); }

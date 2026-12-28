@@ -8,8 +8,9 @@ import { slotsOf } from '../../../../src/makers/flora/herbs/slots';
 import { RIVER, WANTS } from '../../../../src/makers/flora/herbs/wants';
 import { wetness } from '../../../../src/makers/flora/wet';
 import { herb, type Bed, type Herb } from '../../../../src/kinds/herb/index';
-import { PLANT, type PlantId } from '../../../../src/kinds/herb/plants';
-import type { AnyKind, Item } from '../../../../src/engine/things/kind';
+import { PLANT, type PlantId } from '../../../../src/makers/flora/herbs/records';
+import type { AnyKind } from '../../../../src/engine/things/kind';
+import type { Item } from '../../../../src/makers/records/things';
 
 const R = 6e6;
 const across = (d: readonly number[]) => Math.atan2(d[1]!, d[0]!) * R, bank = { height: (d: readonly number[]) => 90 + Math.max(0, 0.1 * across(d)), broken: () => 0, water: (d: readonly number[]) => across(d) < 0 ? 90 : null, depth: (d: readonly number[]) => Math.max(0, -0.1 * across(d)) };

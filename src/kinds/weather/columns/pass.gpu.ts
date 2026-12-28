@@ -1,10 +1,14 @@
+import { succeeded } from '../../../core/result';
 // source: cloud/planet-clouds-4 (column.wgsl)
 import { computePipeline } from '../../../engine/gpu/pipelines.gpu';
 import { COLUMN, TILE, columnCode, type PageAt, pageWords, parted } from './pages';
 
 export class ColumnPass {
   private constructor(private readonly device: GPUDevice, private readonly pipe: GPUComputePipeline) {}
-  static async make(device: GPUDevice): Promise<ColumnPass> { return new ColumnPass(device, await computePipeline(device, 'cloud columns', { label: 'cloud columns', layout: 'auto', compute: { module: device.createShaderModule({ label: 'cloud columns', code: columnCode() }), entryPoint: 'tiles' } })); }
+  static async make(device: GPUDevice) {
+    const result = await computePipeline(device, 'cloud columns', { label: 'cloud columns', layout: 'auto', compute: { module: device.createShaderModule({ label: 'cloud columns', code: columnCode() }), entryPoint: 'tiles' } });
+    return result.ok ? succeeded(new ColumnPass(device, result.value)) : result;
+  }
   async tile(p: PageAt, x: number, y: number, inputs: Float32Array): Promise<Float32Array<ArrayBuffer>> {
     const d = this.device, U = GPUBufferUsage, own: GPUBuffer[] = [], put = (data: ArrayBuffer | Float32Array<ArrayBuffer>, usage: number) => { const b = d.createBuffer({ label: 'cloud columns', size: data.byteLength, usage: usage | U.COPY_DST }); d.queue.writeBuffer(b, 0, data); own.push(b); return b; };
     const { fine, land } = parted(inputs), size = TILE * TILE * COLUMN * 4, out = d.createBuffer({ label: 'cloud columns', size, usage: U.STORAGE | U.COPY_SRC }), back = d.createBuffer({ label: 'cloud columns back', size, usage: U.COPY_DST | U.MAP_READ }); own.push(out, back);

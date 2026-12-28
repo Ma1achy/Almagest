@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { PRESETS } from '../../src/makers/galaxy/presets/procedural/index';
 import { buildGalaxyScene } from '../../src/makers/galaxy/scene/galaxy-spec';
 import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
-import { CARRY_CELLS, CARRY_MOST, CARRY_STORED, carriedGas, type CarriedField } from '../../src/engine/volume/carried';
+import { CARRY_CELLS, CARRY_MOST, CARRY_STORED, carriedGas, type CarriedField } from '../../src/makers/galaxy/scene/carried';
 import { vtPlace, type VtPlace } from '../../src/makers/galaxy/scene/placement';
 import type { ProceduralGalaxyParams } from '../../src/makers/galaxy/types';
 

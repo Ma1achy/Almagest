@@ -14,9 +14,12 @@ struct Block {
 @group(0) @binding(3) var<storage, read_write> moved: array<vec4f>;
 @group(0) @binding(4) var<storage, read_write> sums: array<atomic<u32>>;
 
+// rows of BLOCK: written by tools/rows/write.mjs, do not edit
 const SIDE = 39;
+const MARGIN = 3;
+// end of the rows of BLOCK
 fn coarse(p: vec3i) -> vec3f {
-  let q = stored[u32(((p.x + 3) * SIDE + p.y + 3) * SIDE + p.z + 3)];
+  let q = stored[u32(((p.x + MARGIN) * SIDE + p.y + MARGIN) * SIDE + p.z + MARGIN)];
   return b.mean.xyz + b.most.xyz * vec3f(unpack2x16snorm(q.x), unpack2x16snorm(q.y).x);
 }
 const SIX = array<f32, 6>(3. / 256., -25. / 256., 150. / 256., 150. / 256., -25. / 256., 3. / 256.);

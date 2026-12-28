@@ -9,7 +9,7 @@ import { spaceShip, marsSpin } from '../../../../src/kinds/space-ship';
 import { spaceStation, stationNow } from '../../../../src/kinds/space-station';
 import { looseStones } from '../../../../src/kinds/loose-stones';
 import { herb } from '../../../../src/kinds/herb';
-import { PLANT } from '../../../../src/kinds/herb/plants';
+import { PLANT } from '../../../../src/makers/flora/herbs/records';
 import { SPECIES } from '../../../../src/makers/flora/species';
 import { meshKey } from '../../../../src/engine/surface/prebuilt';
 

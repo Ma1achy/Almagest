@@ -1,10 +1,11 @@
+import { broken } from '../../../../core/result';
 import { thinDisc, HEIGHT_STARS } from '../../scene/disc-height';
 import { carriedClusters, clusterStarLum, hiiClusters, type HiiPopulation } from '../../scene/regions/hii-clusters';
 import { sceneDust } from '../../physics/gas/birthplace';
 import { placeContext, placeParams, setPlaceContext } from '../../physics/gas/flow/place-disc';
 import { f16BitsToF32 } from './half';
 export { f16BitsToF32 };
-import { remnants } from '../../../../kinds/remnant/population';
+import { remnants } from '../../physics/remnant/population';
 import { discMean } from '../../physics/gas/scene';
 import { VolumeKind } from '../../types';
 import { emitFractalDustSubsystem as emitS0Dust } from '../../subsystems/s0-dust';
@@ -15,7 +16,7 @@ import { metaArchetype, metaComponent } from '../../types';
 import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from '../../physics/galaxy-model';
 import { DUST_RD_RATIO, SCENE_RD } from '../../../../core/math/dynamics-units';
 import { randF32 } from '../../../../core/random/rng';
-import { STREAM_PHOTO_FGSTARS } from '../../../../core/stream/names';
+import { STREAM_PHOTO_FGSTARS } from '../../../../universe/stream/names';
 import { fromVotesPhotometricFull, type Gz2CatalogExtras } from '../from-votes-photometric';
 import { collideDust, deformSplatRange, mapPoint, newMapSample } from '../../scene/deformation';
 import { buildGalaxyScene, sceneDustBudget } from '../../scene/galaxy-spec';
@@ -31,7 +32,7 @@ import { groupsPlaced, isAccepted, showcaseRegions } from '../../generator';
 import * as accepted from '../../generator/catalogue';
 import { emitFractalDustSubsystem } from '../../subsystems/fractal-dust';
 import { VT_IDENTITY, vtPlace, type VtPlace } from '../../scene/placement';
-import { CARRY_MOST, carriedGas, moveBirths, type CarriedField } from '../../../../engine/volume/carried';
+import { CARRY_MOST, carriedGas, moveBirths, type CarriedField } from '../../scene/carried';
 import { youngSources } from '../../scene/regions/young-map';
 import { lightByAge } from '../../physics/stellar/ages';
 import {
@@ -286,7 +287,7 @@ export function generateGalaxySplats(
   overrides: GalaxyEmitOverrides = {},
 ): GeneratedSplatBuffers {
   const result = galaxySteps(params, options, overrides).next();
-  if (!result.done) throw new Error('Supply a worker to schedule remnants');
+  if (!result.done) broken('Supply a worker to schedule remnants');
   return result.value;
 }
 
@@ -299,7 +300,7 @@ export function* galaxySteps(params: ProceduralGalaxyParams, options: Procedural
   overrides: GalaxyEmitOverrides, send?: (job: Blasts) => Promise<Shells>): Generator<Promise<Shells>, GeneratedSplatBuffers, Shells> {
   const sceneRevision = options?.obRootDonorSceneRevision;
   if (sceneRevision !== undefined && sceneRevision.trim() === '') {
-    throw new Error('OB root donor capture requires a nonempty canonical scene revision');
+    broken('OB root donor capture requires a nonempty canonical scene revision');
   }
   const donorCapture: ObRootDonorCapture | undefined = sceneRevision === undefined
     ? undefined

@@ -1,12 +1,11 @@
-/** A nebula's light as atlas tiles, and how the march reads them (CPU twin of pn-march.wgsl). */
-import { drawNebula, nebulaMap, octUv, PN_POWER, sliceVolumes, texelShare, type Nebula } from '../../../makers/galaxy/physics/planetary/shape';
-import { f16BitsToF32 } from '../../../makers/galaxy/presets/procedural/half';
+import { broken } from '../../../core/result';
+import { drawNebula, nebulaMap, sliceVolumes, texelShare, type Nebula } from '../../../makers/galaxy/physics/planetary/shape';
 import { f32ToF16Bits } from '../../../makers/galaxy/types';
 
 export interface PnTexels { n: number; m: number; rOutPc: number; rmsPc: number; texels: Uint16Array<ArrayBuffer>;
   coarse: Uint16Array<ArrayBuffer> }
-export const PN_UNIT = 64;
-export const PN_COARSE = { n: 32, m: 20 } as const;
+export const atlasLayout = { PN_UNIT: 64, PN_COARSE: { n: 32, m: 20 } } as const;
+export const { PN_UNIT, PN_COARSE } = atlasLayout;
 export const shapePc = (N: Nebula) => N.radiusPc / N.edge;
 
 function pack(light: Float32Array, n: number, m: number) {
@@ -22,7 +21,7 @@ function pack(light: Float32Array, n: number, m: number) {
 }
 function shrink(light: Float32Array, n0: number, m0: number, n: number, m: number) {
   const f = n0 / n, g = m0 / m, out = new Float32Array(4 * n * n * m), from = sliceVolumes(m0), to = sliceVolumes(m), before = [0, 0, 0, 0], after = [0, 0, 0, 0];
-  if (f % 1 || g % 1) throw new RangeError(`${n0} x ${m0} does not fold into ${n} x ${m}`);
+  if (f % 1 || g % 1) broken(`${n0} x ${m0} does not fold into ${n} x ${m}`, RangeError);
   for (let k = 0; k < m; k++) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const o = 4 * ((k * n + j) * n + i), s = [0, 0, 0, 0]; let w = 0;
     for (let c = 0; c < g; c++) for (let b = 0; b < f; b++) for (let a = 0; a < f; a++) {
@@ -38,25 +37,4 @@ function shrink(light: Float32Array, n0: number, m0: number, n: number, m: numbe
 export function pnTexels(id: number, n: number, m: number): PnTexels {
   const N = drawNebula(id), map = nebulaMap(N, n, m), pc = shapePc(N), C = PN_COARSE, folds = n % C.n === 0 && m % C.m === 0;
   return { n, m, rOutPc: N.rOut * pc, rmsPc: map.rms * N.rOut * pc, texels: pack(map.light, n, m), coarse: folds ? pack(shrink(map.light, n, m, C.n, C.m), C.n, C.m) : new Uint16Array(0) };
-}
-
-type V3 = [number, number, number];
-export function pnRead(t: PnTexels, p: V3): V3 {
-  const r = Math.hypot(...p); if (r >= 1) return [0, 0, 0];
-  const uv = octUv(r > 1e-9 ? [p[0] / r, p[1] / r, p[2] / r] : [0, 0, 1]), q = Math.min(t.m - 1, Math.max(0, r ** (1 / PN_POWER) * t.m - 0.5)), k0 = Math.floor(q), out: V3 = [0, 0, 0];
-  const x = uv[0] * t.n + 0.5, y = uv[1] * t.n + 0.5, i = Math.floor(x), j = Math.floor(y), w = t.n + 2;
-  for (const [k, wk] of [[k0, 1 - q + k0], [Math.min(t.m - 1, k0 + 1), q - k0]] as const) if (wk > 0) for (let b = 0; b < 2; b++) for (let a = 0; a < 2; a++) {
-    const g = wk * (a ? x - i : 1 - x + i) * (b ? y - j : 1 - y + j), o = 4 * ((k * w + j + b) * w + i + a);
-    for (let c = 0; c < 3; c++) out[c]! += g * PN_UNIT * f16BitsToF32(t.texels[o + c]!);
-  }
-  return out;
-}
-/** Steps the march takes through a chord (both in pc) at pixel px; PN_STEP and PN_STEPS in the shader. */
-export const pnSteps = (chord: number, rOutPc: number, px: number, rmsPc = Infinity) => Math.min(32, Math.max(8, Math.ceil(chord / Math.max(Math.min(1.5 * px, 0.4 * rmsPc), 0.04 * rOutPc))));
-/** Light of a line of sight at offset (x, y) pc along z, per pc^2 for unit luminosity in each group. */
-export function pnChord(t: PnTexels, x: number, y: number, px: number, jitter = 0.5): V3 {
-  const R = t.rOutPc, h2 = R * R - x * x - y * y, out: V3 = [0, 0, 0]; if (h2 <= 0) return out;
-  const h = Math.sqrt(h2), n = pnSteps(2 * h, R, px, t.rmsPc), ds = 2 * h / n;
-  for (let i = 0; i < n; i++) { const e = pnRead(t, [x / R, y / R, (-h + (i + jitter) * ds) / R]); for (let c = 0; c < 3; c++) out[c]! += e[c]! * ds / R ** 3; }
-  return out;
 }

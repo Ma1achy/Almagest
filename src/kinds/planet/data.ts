@@ -1,3 +1,4 @@
+import { failed, succeeded, type Result } from '../../core/result';
 export type Vector3 = [number, number, number];
 export const dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 export const cross = (a: Vector3, b: Vector3): Vector3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -19,13 +20,18 @@ export interface AirData { raw: Float32Array; radius: number; top: number; offse
 export const LIGHT = 1 / 16;
 export const SUN = [256, 64] as const, MEAN = [128, 32] as const, PHASE = 512;
 // source: planet-clouds/export_air.py
-export function readAir(file: ArrayBuffer): AirData {
+type AirFault = { kind: 'wavelengths'; count: number; message: string } | { kind: 'air-table'; bytes: number; message: string };
+export function readAir(file: ArrayBuffer): Result<AirData, AirFault> {
+  const incomplete = (): Result<never, AirFault> => failed({ kind: 'air-table', bytes: file.byteLength, message: 'Incomplete air table' });
+  if (file.byteLength < 7 * 4 || file.byteLength % 4) return incomplete();
   const f = new Float32Array(file.slice(0)); const [nl, nr, nat, nax, nc, nth] = [0, 1, 2, 3, 4, 5].map(i => f[i]!) as [number, number, number, number, number, number];
-  if (nl !== 10) throw new Error('air tables need ten wavelengths');
+  if (nl !== 10) return failed({ kind: 'wavelengths', count: nl, message: 'Air tables need ten wavelengths' });
+  if (![nr, nat, nax, nc, nth].every(n => Number.isInteger(n) && n > 0) || nr < 2 || nat < 2 || nax < 2) return incomplete();
   let o = 7; const take = (n: number) => { o += n; return o - n; };
   const R = take(nr), AT = take(nat), AX = take(nax), TH = take(nth), LAM = take(nl), MAT = take(nl * 3), first = o;
   const EXT = 2, SCA = EXT + nr - 1, G3 = SCA + nr - 1, COMP = G3 + nr - 1, TAU = COMP + nc * (nr - 1), M = TAU + nr * nat, GD = M + nr * nax * 3, PH = GD + nax, stride = PH + nc * nth;
   const DROP = first + nl * stride, ICE = DROP + nth; const r0 = f[R]!, top = (f[R + nr - 1]! - r0) / 1000;
+  if (ICE + nth > f.length) return incomplete();
   const E = Array.from({ length: nl }, (_, l) => f[first + l * stride]!), w = [0, 0, 0]; for (let l = 0; l < nl; l++) for (let k = 0; k < 3; k++) w[k]! += E[l]! * f[MAT + l * 3 + k]!;
   const y = 0.2126 * w[0]! + 0.7152 * w[1]! + 0.0722 * w[2]!, rgb = Array.from({ length: nl }, (_, l) => [0, 1, 2].map(k => f[MAT + l * 3 + k]! * y / w[k]! * E[l]! * LIGHT));
   for (let l = 0; l < nl; l++) for (let k = 0; k < 3; k++) f[MAT + l * 3 + k] = rgb[l]![k]!;
@@ -51,7 +57,7 @@ export function readAir(file: ArrayBuffer): AirData {
   const look = new Float32Array(4 * 4 + 64 * 4), node = [0.4, 0.5, 0.6, 0.7];
   for (let l = 0; l < nl; l++) { const x = f[LAM + l]!, i = x < 0.5 ? 0 : x < 0.6 ? 1 : 2, t = Math.min(1, Math.max(-0.2, (x - node[i]!) / 0.1)); for (let k = 0; k < 3; k++) { const c = rgb[l]![k]! / white[k]!; look[k * 4 + i]! += c * (1 - t); look[k * 4 + i + 1]! += c * t; look[12 + k]! += c * Math.exp(-(((x - 0.552) / 0.03) ** 2)); } }
   for (let i = 0; i < 64; i++) { const [b, t] = seek(AX, nax, i / 63 * 2 - 1); const c = colour(l => f[first + l * stride + GD + b]! * (1 - t) + f[first + l * stride + GD + b + 1]! * t); look.set(c.map(v => Math.max(v, 0)), 16 + i * 4); }
-  return { raw: f, radius: rk, top, offsets: Uint32Array.of(nr, nat, nax, nc, nth, first, stride, MAT, R, AT, AX, TH, EXT, SCA, G3, COMP, TAU, M, GD, PH), sun, mean, phase, look };
+  return succeeded({ raw: f, radius: rk, top, offsets: Uint32Array.of(nr, nat, nax, nc, nth, first, stride, MAT, R, AT, AX, TH, EXT, SCA, G3, COMP, TAU, M, GD, PH), sun, mean, phase, look });
 }
 
 export interface PageData { c: Vector3; e: Vector3; n: Vector3; texel: number; size: number; heights: Uint16Array; ext: Uint16Array; kind: Uint8Array;   lo: Float32Array; hi: Float32Array; span: Uint16Array[]; land: Uint16Array; landSize: number }

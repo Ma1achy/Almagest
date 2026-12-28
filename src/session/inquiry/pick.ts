@@ -1,3 +1,4 @@
+import { addressRow, keyOf } from '../../universe/rows';
 import type { BareRequest, Inquiry } from '../../engine/frame/choice';
 import type { FlatScene } from '../../engine/debug-picture/scene';
 import { picturePoint, pixelOf, type Point } from './picture-point';
@@ -12,7 +13,7 @@ const GROUPS = ['triangle', 'line', 'mark'] as const;
 const VERTICES = { triangle: 3, line: 2, mark: 1 };
 const ORDER = { mark: 0, 'catalogue mark': 1, line: 2, triangle: 3 };
 
-interface Hit { drawnAs: keyof typeof ORDER; offPx: number; depthM: number; pixel: readonly [number, number]; level: string; address: string; thing: string }
+interface Hit { row: number; slot?: number; words?: number[]; drawnAs: keyof typeof ORDER; offPx: number; depthM: number; pixel: readonly [number, number]; level: string; address: string; thing: string }
 
 function toSegment([x, y]: readonly [number, number], a: Point, b: Point) {
   const dx = b.x - a.x, dy = b.y - a.y, long = dx * dx + dy * dy;
@@ -26,7 +27,7 @@ function toTriangle(at: readonly [number, number], [a, b, c]: Point[]) {
   return Math.min(toSegment(at, a!, b!), toSegment(at, b!, c!), toSegment(at, c!, a!));
 }
 
-function hitsIn(out: FlatScene, reading: FrameReading, request: BareRequest, at: readonly [number, number]) {
+function hitsIn(out: FlatScene, reading: FrameReading, request: BareRequest, at: readonly [number, number], reachPx = Infinity) {
   const { project, marked } = picturePoint(out, request, at);
   const made = reading.made ?? [], hits: Hit[] = [];
   const itemOf = (group: number, row: number) => {
@@ -44,20 +45,29 @@ function hitsIn(out: FlatScene, reading: FrameReading, request: BareRequest, at:
         const points = Array.from({ length: size }, (_, k) => project(rows.floats, rows.words, i + k * rows.stride, false));
         if (points.every(p => p !== undefined)) found = { offPx: size === 2 ? toSegment(at, points[0]!, points[1]!) : toTriangle(at, points), depthM: points[0]!.depthM, pixel: pixelOf(points[0]!) };
       }
-      if (!found) continue;
+      if (!found || found.offPx > reachPx) continue;
       const item = itemOf(group, row);
-      hits.push({ drawnAs, ...found, level: item?.level ?? 'overlay', address: item?.address ?? '', thing: owners?.[row] ?? '' });
+      hits.push({ row, drawnAs, ...found, level: item?.level ?? 'overlay', address: item?.address ?? '', thing: owners?.[row] ?? '' });
     }
   });
-  for (const { address, words, inline } of out.beside ?? []) {
-    if (inline) continue;
+  for (const { slot, level, address, words, inline, galaxy } of out.beside ?? []) {
+    const pixel = reachPx !== Infinity;
+    if (inline || !pixel && level === 'sea') continue;
     const floats = new Float32Array(words.buffer, words.byteOffset, words.length);
     for (let i = 0; i < words.length; i += out.marks.stride) {
       const found = marked(floats, words, i);
-      if (found) hits.push({ drawnAs: 'catalogue mark', ...found, level: reading.choices.find(c => c.address === address)?.level ?? 'web', address, thing: '' });
+      if (!found || found.offPx > reachPx) continue;
+      const row = i / out.marks.stride, entry = pixel && galaxy?.(row);
+      hits.push({ row, ...pixel && { slot, words: Array.from(words.subarray(i, i + out.marks.stride)) },
+        drawnAs: 'catalogue mark', ...found, level: reading.choices.find(c => c.address === address)?.level ?? level,
+        address: entry ? keyOf(addressRow({ address: entry }, 0)) : address, thing: '' });
     }
   }
   return hits.sort((a, b) => a.offPx - b.offPx || ORDER[a.drawnAs] - ORDER[b.drawnAs] || a.depthM - b.depthM);
+}
+
+export function pixelCandidates(out: FlatScene, reading: FrameReading, request: BareRequest, at: readonly [number, number]) {
+  return hitsIn(out, reading, request, at, Math.SQRT1_2).sort((a, b) => a.depthM - b.depthM);
 }
 
 function brief(value: unknown, depth = 0): unknown {
@@ -84,7 +94,7 @@ export async function picked(selection: BareSelection, request: BareRequest, rea
   const chosen = wanted === undefined ? undefined :
     sized.find(c => c.address.toLowerCase() === wanted) ?? sized.find(c => `${c.level} ${c.address}`.toLowerCase().includes(wanted));
   const hit: Hit | undefined = wanted === undefined ? all.find(h => h.offPx <= REACH_PX) : all.find(h => nameOf(h).includes(wanted)) ??
-    (chosen && { drawnAs: 'mark', offPx: 0, depthM: chosen.distanceM, pixel: [-1, -1], level: chosen.level, address: chosen.address, thing: '' });
+    (chosen && { row: -1, drawnAs: 'mark', offPx: 0, depthM: chosen.distanceM, pixel: [-1, -1], level: chosen.level, address: chosen.address, thing: '' });
   if (!hit) return {
     at, hit: null,
     nearest: all[0] && { level: all[0].level, address: all[0].address, pixel: all[0].pixel, awayPx: Math.round(all[0].offPx) },

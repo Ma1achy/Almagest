@@ -2,7 +2,7 @@ import { shown } from '../../../engine/camera/observe/dark-matter-look';
 import { NUMBER_RAMPS } from '../../../engine/camera/observe/numbers/read';
 import { cross, unit } from '../../../makers/land/noise';
 import type { Vector3 } from '../../../core/light/sunlight';
-import { eastOf } from '../../../engine/worlds/living/globe';
+import { eastOf } from '../../../makers/worlds/living/globe';
 import { atOnce } from '../../../makers/galaxy/slices';
 import type { Scale, WorldMap } from './record';
 

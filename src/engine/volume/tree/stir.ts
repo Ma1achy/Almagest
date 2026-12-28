@@ -30,8 +30,9 @@ export const stirring = { id: 'stir', jobs: { tile: {
 let stir: Stir | undefined, making: Promise<Stir> | undefined;
 export function stirReady() {
   if (making) return making;
+  if (stir) return Promise.resolve(stir);
   const next = hasWorkers() ? work().request<Stir>(stirring, 'tile', STIR_STRETCH, 'screen') : inSlices(stirSteps());
-  return making = next.then(s => stir = s, error => { making = undefined; throw error; });
+  return making = next.then(s => stir = s).finally(() => { making = undefined; });
 }
 export function stirNow(): Float32Array { return (stir ??= atOnce(stirSteps())).tile; }
 

@@ -1,5 +1,5 @@
 import { randF32 } from '../../../core/random/rng';
-import { STREAM_PHOTO_VARIATION } from '../../../core/stream/names';
+import { STREAM_PHOTO_VARIATION } from '../../../universe/stream/names';
 import { accelFromGalaxy3D, circularSpeed3D, MERGER_TIME_UNIT_MYR, type MergerFlowLattice, type MergerGalFrame } from './merger/sim';
 
 type V3 = [number, number, number];

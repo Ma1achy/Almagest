@@ -11,13 +11,13 @@ import water from '../../../makers/land/views/water.json';
 import { PC_PER_KM, childFrame } from '../../../core/camera/frames';
 import { SUN_POSITION, MILKY_WAY_KPC_PER_UNIT, galacticDirection } from '../../../makers/galaxy/catalogue/milky-way';
 import { sceneFrame } from '../../../universe/time/scene-frames';
-import { thinAir } from '../../../engine/worlds/air';
+import { thinAir } from '../../../makers/worlds/air';
 import { AU_M, SUN_RADIUS_M, type BodyScene } from '../../../engine/worlds/scene';
 import type { Vector3 } from '../../../core/light/sunlight';
-import { WORLDS as LIVING, airOf } from '../../../engine/worlds/living/record';
+import { WORLDS as LIVING, airOf } from '../../../makers/worlds/living/record';
 import { hasCloud } from '../../../makers/land/cloud';
-import { geologyOf, oldWorld, sortOf, type MadeKind } from './made';
-import { onOld, siteOf } from '../../../engine/things/site-place';
+import { geologyOf, oldWorld, sortOf, type MadeKind } from '../../../makers/worlds/made';
+import { onOld, siteOf } from '../../../makers/worlds/site-place';
 
 /** `eye`, `fwd`, `up`, `sun`: on the world's own old axes, m from its middle; `fov`: degrees from the picture's bottom to its top. */
 export interface LandView { id: string; name: string; made: MadeKind; eye: Vector3; fwd: Vector3; up: Vector3; sun: Vector3; fov: number;   hours?: number;   ev?: number; /** A world in its sky: the way to it, how wide half of it stands there (radians), and whether it has bands of cloud. */ behind?: { way: Vector3; rad: number; giant?: true }; /** A second sun: the way to it, half its width, radians, and its light as a share of the first one's. */ second?: { way: Vector3; rad: number; share: number } }

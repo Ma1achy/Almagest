@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 import { expect, it } from 'vitest';
 import { galaxy, haloPath, growthSpeed, arrivals, arrivalAt } from '../../../../src/universe/census/galaxy';
 import { family, memberAt, momentAt, T_NOW } from '../../../../src/universe/catalogue/members';
@@ -14,9 +15,9 @@ it('uses the same merger rate to grow history, place companions and find them ag
   const p = path({ mergers: 2, gas: 1.5 }), group = family(n, p, now, 4e9);
   expect(group.length).toBeGreaterThan(1);
   for (const member of group) {
-    expect(memberAt(n, p, member.slots, now)?.at).toEqual(member.at);
+    expect(valueOf(memberAt(n, p, member.slots, now))?.at).toEqual(member.at);
     expect(member.path.causes).toEqual(p.causes);
-    if (member.from) expect(arrivalAt(member.slots.length === 1 ? n : memberAt(n, p, member.slots.slice(0, 1), now)!.name, member.into!, member.from.slot)).toEqual(member.from);
+    if (member.from) expect(arrivalAt(member.slots.length === 1 ? n : valueOf(memberAt(n, p, member.slots.slice(0, 1), now))!.name, member.into!, member.from.slot)).toEqual(member.from);
   }
   expect(census({ mergers: 0 }).every(g => !g.last && !g.next)).toBe(true);
   expect(census({ mergers: 2 }).some(g => g.last)).toBe(true);

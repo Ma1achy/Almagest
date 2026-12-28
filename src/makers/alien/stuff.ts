@@ -1,3 +1,4 @@
+import { unhandled } from '../../core/result';
 import type { Material } from './living-ground/kit.ts';
 import type { Law, Stuff } from './other-life/matter.ts';
 
@@ -17,6 +18,6 @@ export function stuffMaterial(s: Stuff): Material {
     case 2: return { kind: 12, refl: spectrumAt(s.n, 2.9), tran: spectrumAt(s.k, 3), rough, f0: s.filmN ?? 2.3, ...lines, emit: spectrumAt(s.filmK, 0) };
     case 3: { const lose = spectrumAt(s.lose, 0), scat = spectrumAt(s.scat, 0); return { kind: 13, refl: scat, tran: lose, rough: 1, f0: 0, ...lines, vein: s.lines ?? 1, tex: s.flow ?? 0, emit: spectrumAt(s.line, 0) }; }
     case 4: return { kind: 14, refl: spectrumAt(s.tran, 1), tran: [0, 0, 0], rough, f0: s.ior ?? 1.5, ...lines };
-    default: return { kind: 10, refl, tran: refl2, rough, f0: 0.035, ...lines, vein: s.plate ?? 0, tex: s.inside ?? 0, emit: spectrumAt(s.tran, 0) };
+    case 0: return { kind: 10, refl, tran: refl2, rough, f0: 0.035, ...lines, vein: s.plate ?? 0, tex: s.inside ?? 0, emit: spectrumAt(s.tran, 0) }; default: return unhandled(s.skin);
   }
 }

@@ -1,3 +1,4 @@
+import type { ViewCard } from '../../core/drawing/views';
 import type { Result } from '../../core/result';
 import type { Inquiry } from '../../engine/frame/choice';
 import type { PictureReply } from '../../engine/frame/questions';
@@ -5,7 +6,7 @@ import type { JobSource } from '../../engine/jobs/queue';
 import type { HostLevel, OpenWorld, WorldHost } from '../../engine/level/open-world';
 import type { Field, Science } from '../../search/field';
 import type { Moment } from '../../universe/time/clock';
-import type { Common, Law } from '../../universe/common';
+import type { Common, Law, OrderedLaw } from '../../universe/common';
 import type { FaceFault, FaceName, Faces, Take } from '../../universe/address/faces';
 import type { Body, StarSystem } from '../../universe/systems/record';
 
@@ -15,14 +16,11 @@ export interface Giving<F extends FaceName> {
   readonly from?: readonly FaceName[];
   open(take: Take): Promise<Faces[F]>;
 }
-export interface ViewCard {
-  readonly id: string;
-  readonly label: string;
-  readonly sentence: string;
-  readonly scale: string;
-}
+export type { ViewCard };
 export type VerbFault = FaceFault | { readonly kind: 'usage'; readonly say: string };
 export interface Live {
+  readonly build?: string;
+  measureHeap?(): () => { heapChangeBytes: number; allocatedHeapBytes: number | null; reclaimedHeapBytes: number };
   numbers(): Readonly<Record<string, number>>;
   failure(): string;
   ms(): number;
@@ -44,14 +42,19 @@ export interface VerbAsk {
 }
 export interface VerbCard {
   readonly name: string;
+  readonly order?: number;
   readonly words?: string;
   readonly help: string;
   readonly example: string;
   readonly needs?: string;
+  readonly notOnBare?: string;
+  readonly byTool?: true;
+  readonly on?: readonly string[];
   readonly options?: readonly string[];
   readonly flags?: Readonly<Record<string, string>>;
   readonly inputs?: string;
   readonly actions?: Readonly<Record<string, readonly [least: number, most?: number]>>;
+  readonly devices?: Readonly<Record<string, readonly string[]>>;
   readonly photographExample?: string;
   answer(ask: VerbAsk): Promise<Result<unknown, VerbFault>>;
 }
@@ -61,18 +64,26 @@ export interface Change {
   readonly unit: string;
   readonly range?: readonly [number, number];
 }
+export interface JobPlug {
+  readonly fallback?: boolean;
+  readonly topics?: readonly string[];
+  readonly eager?: readonly string[];
+  open(group?: 'eager' | 'rest'): Promise<readonly JobSource[]>;
+  news?(topic: string, value: unknown): Promise<void> | void;
+}
 export interface Plug {
   readonly id: string;
   readonly name: string;
   readonly ticket: string;
   readonly onlyWith?: string;
+  readonly laws?: Readonly<Record<string, OrderedLaw>>;
   readonly causes?: Readonly<Record<string, Cause>>;
   readonly reads?: readonly FaceName[];
   readonly gives?: { readonly [F in FaceName]?: Giving<F> };
   readonly world?: { readonly under?: readonly HostLevel[]; open(host: WorldHost): Promise<OpenWorld> };
-  readonly fields?: { readonly science?: Science; open(take: Take): Promise<readonly Field[]> };
+  readonly fields?: { readonly science?: Science; readonly order?: number; open(take: Take): Promise<readonly Field[]> };
   readonly views?: readonly ViewCard[];
   readonly verbs?: readonly VerbCard[];
   readonly changes?: Readonly<Record<string, Change>>;
-  jobs?(): Promise<readonly JobSource[]>;
+  readonly jobs?: (() => Promise<readonly JobSource[]>) | JobPlug;
 }

@@ -1,15 +1,26 @@
 import { succeeded, type Result } from '../../core/result';
+import type { BareSteer } from '../../app/flight/steer';
 import { saysOfSave } from '../../names/saving/fault';
 import type { BareSession } from '../../session/index';
-import type { VerbFault } from '../../session/plug/contract';
+import type { VerbAsk, VerbFault } from '../../session/plug/contract';
 import { values } from '../../universe/systems/edit';
+import type { Waits } from '../agent/settled';
 import { changeVerb } from '../saving/changes-verbs';
-import { universesVerb } from '../universe/verb';
-import { usage } from '../verbs.mjs';
 import { savesOf } from '../saving/door';
+import { universesVerb } from '../universe/verb';
+import { usage, type Request } from '../verbs.mjs';
+import { pageVerbs, type PageHost } from './actions-verbs';
 
 type Answer = Promise<Result<unknown, VerbFault>>;
-export interface PageAsk { readonly session: BareSession; readonly args: readonly string[]; settle(): Promise<void> }
+export interface PageAsk {
+  readonly session: BareSession;
+  readonly request: VerbAsk;
+  readonly ask: Request;
+  readonly waits: Waits;
+  readonly host: PageHost;
+  steer(): Promise<BareSteer>;
+  settle(): Promise<void>;
+}
 
 async function keptOf(session: BareSession) {
   const kept = await session.keeping();
@@ -24,14 +35,14 @@ async function written(session: BareSession) {
 
 async function history(name: string, ask: PageAsk): Answer {
   const { session, settle } = ask, kept = await keptOf(session);
-  const said = await changeVerb({ changes: kept.store, moved: () => session.changesMoved(), undo: () => kept.undo(), redo: () => kept.redo(), fly: key => kept.flyTo(key) }, name, [...ask.args]);
+  const said = await changeVerb({ changes: kept.store, moved: () => session.changesMoved(), undo: () => kept.undo(), redo: () => kept.redo(), fly: key => kept.flyTo(key) }, name, [...ask.ask.args]);
   const saved = await written(session);
   await settle();
   return succeeded({ ...said, ...saved });
 }
 
 async function change(ask: PageAsk): Answer {
-  const { session, settle } = ask, [path = '', ...words] = ask.args;
+  const { session, settle } = ask, [path = '', ...words] = ask.ask.args;
   const system = session.travel?.stars.system, [, id = ''] = /^([A-Za-z0-9~#-]+)\./.exec(path) ?? [];
   if (!system) usage('Visit a star first with go star, then change its bodies, as change A.name Home');
   const value = values(system, id).find(v => v.path === path);
@@ -48,12 +59,20 @@ async function change(ask: PageAsk): Answer {
 
 async function universes(ask: PageAsk): Answer {
   const { session, settle } = ask, world = savesOf.get(session) ?? usage('The title screen is not loaded yet. Ask again');
-  const said = await universesVerb(world, [...ask.args]);
+  const said = await universesVerb(world, [...ask.ask.args]);
   session.changesMoved();
-  if (ask.args[0] !== 'open') await settle();
+  if (ask.ask.args[0] !== 'open') await settle();
   return succeeded(said);
 }
 
-export function pageVerb(name: string, ask: PageAsk): Answer {
+export async function pageVerb(name: string, ask: PageAsk): Answer {
+  const actions = pageVerbs(ask.host), action = actions[name];
+  if (action) return succeeded(await action(ask.session, ask.ask, ask.waits, ask.steer));
+  if (name === 'proof') return import('../../app/measure/bench/proof').then(m => m.proof(ask));
+  if (name === 'watch') return import('../../app/measure/frame/watch').then(m => m.watch(ask));
+  if (name === 'bench') return import('../../app/bench/file').then(m => m.benchFile(ask));
+  if (name === 'pixel') return import('../inspect/pixel').then(m => m.inspectPixel(ask));
+  if (name === 'record') return import('../../app/measure/record').then(m => m.recordScreen(ask));
+  if (name === 'dump') return import('../field/dump').then(m => m.dumpAsked(ask));
   return name === 'change' ? change(ask) : name === 'universes' ? universes(ask) : history(name, ask);
 }

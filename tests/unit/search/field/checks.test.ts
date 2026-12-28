@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { CELLS, direction, nodeAt } from '../../../../src/core/math/cube';
 import type { Vec3 } from '../../../../src/core/camera/frames';
-import { causeLevel } from '../../../../src/kinds/planet/living/ground/causes';
+import { causeLevel } from '../../../../src/makers/worlds/living/ground/causes';
 import type { Field, FieldValue } from '../../../../src/search/field';
 import { fields, readField } from '../../../../src/search/fields';
 import { FieldSource, fieldSite, type FieldPoint } from '../../../../src/search/field/site';

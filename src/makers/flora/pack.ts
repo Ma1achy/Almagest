@@ -1,5 +1,5 @@
-import { packNormal } from '../../engine/surface/ball';
-import type { Made } from '../../engine/things/kind';
+import { packNormal } from '../../core/math/normal';
+import type { Made } from '../records/things';
 import type { Mesh, Vector3 } from './kit';
 
 /** Words a corner: place, normal, four numbers of 8 bits. */

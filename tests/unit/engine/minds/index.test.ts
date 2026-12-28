@@ -6,7 +6,7 @@ import { makeFrame } from '../../../../src/engine/frame/world';
 import { defaultCamera, type CameraState } from '../../../../src/core/camera/state';
 import { childFrame, PC_PER_KM, universeFrame } from '../../../../src/core/camera/frames';
 import { DayGrid, deserializeMindChanges, MindRegion, selectMindRecords, type MindChange, type MindRecord } from '../../../../src/makers/minds';
-import { GLYPHS } from '../../../../src/ui/drawing/dots';
+import { GLYPHS } from '../../../../src/core/drawing/dots';
 import { openPlace, plainPlace } from '../../makers/minds/plain-place';
 
 const EARTHS_YEAR = BigInt(Math.round(86400 * 365.2422)) * SECOND;
@@ -74,6 +74,7 @@ it('says what a saved list of changes lacks, and gives back a whole one', () => 
   for (const change of list) region.recordChange(change);
   same(deserializeMindChanges(region.store.toJSON()), { ok: true, value: list });
   expect(deserializeMindChanges('[{"id":"a","kind":"scare","at":"5"}]')).toMatchObject({ ok: false, error: { kind: 'unreadable', why: expect.stringContaining('place') as string } });
+  expect(deserializeMindChanges('[{"id":"late","at":"1e3"}]')).toMatchObject({ ok: false, error: { kind: 'unreadable', why: 'late: Choose a time on the universe clock' } });
   expect(deserializeMindChanges('{')).toMatchObject({ ok: false });
 });
 

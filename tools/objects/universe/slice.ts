@@ -1,3 +1,4 @@
+import { checked } from './checked';
 // Bundle with esbuild and run as: node slice.mjs X Y Z NX NY NZ (tiles of level 9, 64 Mpc) REDSHIFT LEAST_HALO OUT.f64
 import { writeFileSync } from 'node:fs';
 import { BAND_NAMES } from '../../../src/universe/census/starlight';
@@ -21,13 +22,13 @@ const add = (t: HostTile, i: number) => {
   }
 };
 const tops = [1.6e13, 3e11, 3.3e10], go = (level: number, c: Vec3) => {
-  const t = s.hosts(level, c);
+  const t = checked(s.hosts(level, c));
   for (let i = 0; i < t.count && 10 ** t.logM[i]! >= least; i++) add(t, i);
   if (level < 12 && tops[level - 9]! > least) for (let o = 0; o < 8; o++) go(level + 1, [2 * c[0] + (o >> 2 & 1), 2 * c[1] + (o >> 1 & 1), 2 * c[2] + (o & 1)]);
 };
 for (const level of [6, 7, 8]) {
   const w = 512 / 2 ** (level - 6), h = spacing(level), a = lo.map(v => Math.floor(v / w)), b = hi.map(v => Math.ceil(v / w));
-  for (let i = a[0]!; i < b[0]!; i++) for (let j = a[1]!; j < b[1]!; j++) for (let k = a[2]!; k < b[2]!; k++) { const t = s.hosts(level, [i, j, k]); for (let q = 0; q < t.count; q++) if ([0, 1, 2].every(e => { const v = t.lattice[3 * q + e]! * h; return v >= lo[e]! && v < hi[e]!; })) add(t, q); }
+  for (let i = a[0]!; i < b[0]!; i++) for (let j = a[1]!; j < b[1]!; j++) for (let k = a[2]!; k < b[2]!; k++) { const t = checked(s.hosts(level, [i, j, k])); for (let q = 0; q < t.count; q++) if ([0, 1, 2].every(e => { const v = t.lattice[3 * q + e]! * h; return v >= lo[e]! && v < hi[e]!; })) add(t, q); }
 }
 for (let i = X; i < X + nx; i++) for (let j = Y; j < Y + ny; j++) for (let k = Z; k < Z + nz; k++) go(9, [i, j, k]);
 writeFileSync(process.argv[10]!, new Uint8Array(Float64Array.from(rows).buffer));

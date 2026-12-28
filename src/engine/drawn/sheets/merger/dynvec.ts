@@ -1,14 +1,4 @@
-/**
- * Dynamic vector sets (M7): placed drawings whose count is only known on the GPU after the view's
- * culls, such as the stipple's drawn stars (`sstars`, one per compacted `rstar`) and the deep
- * field's drawings. They use the same expansion as the placed parts (compute/vector-expand.wgsl,
- * ADR 0006) but their instance rows are written by a compute pass of the view tier
- * (compute/dyn-rows.wgsl, CPU twin `rstarRows` here) into an instance table of fixed capacity, at
- * fixed strides of slots: row k owns capsule slots `k · strideCaps …`, dot slots `k · strideDots …`
- * and blob slots `k · strideBlobs …`. A slot beyond its drawing's segments, dots or blobs, and
- * every slot of an inactive row, expands to nothing (the capsule is dropped by its key, the dot or
- * blob has a zero matrix), so no count has to come back to the CPU (ADR 0003).
- */
+// source: ADR 0003, 0006, instance rows.
 import type { Params } from '../../lines/params';
 import { DRAWING_WORDS, type PackedVectors, type VectorAtlas } from '../../lines/vector';
 import { penWeights } from '../../lines/variation';
@@ -140,7 +130,6 @@ export function rstarRows(
   return buf;
 }
 
-/** A VectorView over a dynamic set's rows, for the CPU twin of the expansion. */
 export function dynView(
   P: Params,
   spec: DynSpec,

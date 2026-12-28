@@ -1,15 +1,4 @@
-/**
- * The line-work of one galaxy as the GPU reads it (ADR 0003): curves (./curves.ts), dust lanes,
- * carving lines and hatches (./lanes.ts), packed into small buffers in the model tier, f32 once.
- * compute/ribbons.wgsl and its CPU twin (src/fallback/kernels/ribbons.ts) project, measure and
- * expand them in the view tier.
- *
- * Every 3D point the view tier projects is in one array (`points3`), in this order: the curves'
- * control points, the lane points, the carving lines' points, then each hatch's two anchors. One
- * projection pass serves the ribbons, the pieces, the hatches and the stipple's dust culls. A
- * point whose fourth float is 1 is a screen-space offset (the edge-on midplane's lines, ADR 0073):
- * the projection only mirrors it by the winding, rolls it by `pa` and scales it.
- */
+// source: ADR 0003, 0073, ribbon control points and offsets.
 import type { Params } from '../../lines/params';
 import { packNoise, type NoiseField } from '../../lines/noise';
 import type { StructLayout } from '../../lines/galaxy/instance';

@@ -1,3 +1,4 @@
+import { broken } from '../../core/result';
 import { uniform, type Name } from '../../universe/census/chance';
 import type { Fact, Guide, Page, Reading, Value } from '../record';
 import { READINGS } from '../record';
@@ -29,15 +30,15 @@ function more(v: Fact['v']): Record<string, Value> {
   return o;
 }
 function holds(cond: string, v: Record<string, Value>): boolean {
-  return cond.split(',').every(c => { const q = /^(\w+)(>=|<=|=|!|<|>)(.+)$/.exec(c); if (!q) throw new Error(`Not a condition: ${c}`); const a = v[q[1]!], b = q[3]!; if (a === undefined) return false; if (typeof a === 'string') return q[2] === '=' ? a === b : q[2] === '!' ? a !== b : false; const n = Number(b); return Number.isNaN(n) ? q[2] === '!' : q[2] === '=' ? a === n : q[2] === '!' ? a !== n : q[2] === '<' ? a < n : q[2] === '>' ? a > n : q[2] === '<=' ? a <= n : a >= n; });
+  return cond.split(',').every(c => { const q = /^(\w+)(>=|<=|=|!|<|>)(.+)$/.exec(c); if (!q) broken(`Not a condition: ${c}`); const a = v[q[1]!], b = q[3]!; if (a === undefined) return false; if (typeof a === 'string') return q[2] === '=' ? a === b : q[2] === '!' ? a !== b : false; const n = Number(b); return Number.isNaN(n) ? q[2] === '!' : q[2] === '=' ? a === n : q[2] === '!' ? a !== n : q[2] === '<' ? a < n : q[2] === '>' ? a > n : q[2] === '<=' ? a <= n : a >= n; });
 }
 export function fill(shape: string, v0: Fact['v']): string | null {
   const v = more(v0), c = /^\[([^\]]+)\] /.exec(shape); if (c) { if (!holds(c[1]!, v)) return null; shape = shape.slice(c[0].length); }
   const out = shape.replace(/\{(\w+)(?:([|#])([\w ]+))?\}/g, (all, k: string, op?: string, f?: string) => {
-    if (k === 'it' || k === 'It' || k === 'its') return all; const x = v[k]; if (x === undefined) throw new Error(`${shape}: no ${k}`);
+    if (k === 'it' || k === 'It' || k === 'its') return all; const x = v[k]; if (x === undefined) broken(`${shape}: no ${k}`);
     if (op === '#') return `${N.num(Number(x))} ${Number(x) === 1 ? f : plural(f!)}`; if (!op) return String(x);
     if (f === 'Cap') return cap(String(x)); if (f === 'marks' || f === 'Marks') { const t = MARKS[String(x)] ?? String(x); return f === 'Marks' ? cap(t) : t; }
-    if (typeof x === 'string') return x; const low = f![0]!.toLowerCase() + f!.slice(1), form = FORM[f!] ?? FORM[low]; if (!form) throw new Error(`${shape}: no form ${f}`); const s = form(x, v0); return FORM[f!] ? s : cap(s);
+    if (typeof x === 'string') return x; const low = f![0]!.toLowerCase() + f!.slice(1), form = FORM[f!] ?? FORM[low]; if (!form) broken(`${shape}: no form ${f}`); const s = form(x, v0); return FORM[f!] ? s : cap(s);
   });
   return out.replace(/ {2,}/g, ' ').replace(/\b([Aa]) (?=[aeio]|eight|1[18]\b|8\d*\b)(?!one)/g, '$1n ');
 }
@@ -57,7 +58,7 @@ export function writer(g: Guide, voice: VoiceId = 'naturalist'): Writer {
   const choose = <T>(list: readonly T[], key: (t: T) => string[], n: Name, lane: number, weight: (t: T) => number = () => 1): T | undefined => { let best: T | undefined, low = Infinity; list.forEach((t, i) => { const w = weight(t); if (!(w > 0)) return; const s = key(t).reduce((a, k) => a + mem.rank(k), 0) + (0.05 + 0.5 * uniform(n, lane + i)) / w; if (s < low) { low = s; best = t; } }); return best; };
   const shapes = (list: readonly string[] | undefined, f: Fact) => (list ?? []).map((s, i) => ({ id: `${f.key}/${s.slice(0, 24)}/${i}`, text: fill(s, f.v) })).filter((s): s is { id: string; text: string } => s.text !== null);
   const clause = (f: Fact): Clause => {
-    const say = BANK[f.key]; if (!say) throw new Error(`The bank has no word for ${f.key}`); if (!f.why || V.notes) return { fact: f, say, why: null };
+    const say = BANK[f.key]; if (!say) broken(`The bank has no word for ${f.key}`); if (!f.why || V.notes) return { fact: f, say, why: null };
     const pair = `${f.key}+${f.why.key}`, told = causes.get(pair) ?? 0, list = shapes(CAUSED[pair], { ...f, key: pair, v: { ...f.v, ...f.why.v } }); if (told >= 3 || !list.length) return { fact: f, say, why: null };
     causes.set(pair, told + 1); return { fact: f, say, why: list };
   };

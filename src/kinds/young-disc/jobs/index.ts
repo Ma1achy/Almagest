@@ -1,12 +1,13 @@
+import { broken } from '../../../core/result';
 import type { JobSource } from '../../../engine/jobs/queue';
 import { fieldColumns, fieldFly, fieldLight, fieldRow, fieldSoft, fieldWarm, fieldWarmed, finishOf, flyOf, mapOf, rowOf, type Room } from '../core';
-import type { Cells } from '../record';
+import type { Cells } from '../../../makers/worlds/young-disc';
 
 export const SCALE = 65536;
 type Topic = 'system' | 'copy' | 'field' | 'cells' | 'star';
 const held: Partial<Record<Topic, Float64Array>> = {}, TOPICS: readonly string[] = ['system', 'copy', 'field', 'cells', 'star'];
 export const tell = (topic: string, value: unknown): void => { if (TOPICS.includes(topic)) held[topic as Topic] = value as Float64Array; };
-const the = (what: Topic) => { const v = held[what]; if (!v) throw new Error(`A young disc's ${what} was not told`); return v; };
+const the = (what: Topic) => { const v = held[what]; if (!v) broken(`A young disc's ${what} was not told`); return v; };
 export interface RowAsk { j: number; kept: number; by: Cells['by']; wide: number }
 export const BIRTH_JOBS: JobSource = { id: 'birth', jobs: {
   row: { estimateMs: 3000, run: (a: RowAsk) => rowOf(the('system'), a.j, a.kept, SCALE, a.by, a.wide) },

@@ -1,10 +1,11 @@
+import { broken } from '../../../core/result';
 import type { Bands } from '../../../core/light/bands';
 import { matterAt, matterCode } from '../compose';
 import { FAMILIES } from '../families/index';
 import { KINDS, made } from '../kinds';
 import { materialRandom, materialHash } from '../laws';
 import { matterSkin } from '../light/index';
-import { SUBSTANCES } from './substances';
+import { SUBSTANCES } from '../../../makers/stuffs/substances';
 import { MatterTable } from '../table';
 import { NONE, NO_ANSWERS, materialRow, type MaterialRow } from '../../../core/matter/types';
 
@@ -48,10 +49,10 @@ export function groundRows(soils: readonly string[], w: GroundPlace): (MaterialR
 }
 
 export function groundWords(soils: readonly string[], w: GroundPlace, bands: Bands): Uint32Array<ArrayBuffer> {
-  if (soils.length > 8) throw new RangeError('The pages of the ground name eight soils at most');
+  if (soils.length > 8) broken('The pages of the ground name eight soils at most', RangeError);
   const rows = groundRows(soils, w), all = [...rows.slice(0, soils.length), ...Array<null>(8 - soils.length).fill(null), rows[soils.length]!, rows[soils.length + 1]!], out = new Uint32Array(HEAD_NUMBERS + 4 * GROUND_WORDS), f = new Float32Array(out.buffer);
   const last = Math.max(...all.flatMap(r => r ? [...r.sub, r.film].filter(s => s !== NONE) : [])), table = new MatterTable(SUBSTANCES.slice(0, last + 1));
-  all.forEach((r, i) => { const at = table.add(r ?? materialRow({ seed: 0x7fffff00 + i })); if (at !== i) throw new Error(`Two soils have one material: ${i} and ${at}`); });
+  all.forEach((r, i) => { const at = table.add(r ?? materialRow({ seed: 0x7fffff00 + i })); if (at !== i) broken(`Two soils have one material: ${i} and ${at}`); });
   all.forEach((r, i) => {
     if (!r) return;
     const mean = matterAt(r, [0, 0, 0], [0, 0, 1], 30, { edge: 0, own: 0.5, up: 1, age: ageOf(w) });
@@ -59,7 +60,7 @@ export function groundWords(soils: readonly string[], w: GroundPlace, bands: Ban
     const whole = matterSkin(mean, bands).sent; f.set([...whole, mean.open], 12 + 4 * i); f.set([mean.rough ** 2, ...nearMean(r, i === 8, w, bands, whole, mean.open)], 12 + 40 + 4 * i);
   });
   const words = table.words(bands);
-  if (words.length > 4 * GROUND_WORDS) throw new RangeError(`Matter's table has ${words.length / 4} rows of four, and the ground has room for ${GROUND_WORDS}`);
+  if (words.length > 4 * GROUND_WORDS) broken(`Matter's table has ${words.length / 4} rows of four, and the ground has room for ${GROUND_WORDS}`, RangeError);
   out.set(words, HEAD_NUMBERS);
   return out;
 }

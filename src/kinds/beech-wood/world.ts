@@ -1,9 +1,10 @@
 // source: cloud/photo-real
 import { facesOf } from '../../engine/solid/bodies';
-import { worldKind, type Item, type Made, type PieceGroup } from '../../engine/things/kind';
+import { worldKind } from '../../engine/things/kind';
+import type { Item, Made, PieceGroup } from '../../makers/records/things';
 import { madeCell } from '../../engine/things/made-land';
 import type { Vector3 } from '../../core/matter/types';
-import { standing } from '../../engine/level/stand';
+import { standing } from '../../core/camera/stand';
 import { ROW, VALLEY_MAKER, woodBunches, woodMesh, woodThings } from '../../makers/ground/core';
 
 export const WHAT = ['stem', 'shared stem', 'young stem', 'limbs', 'boughs', 'sprays', 'young sprays', 'log', 'moss', 'litter', 'broad litter', 'twigs', 'fern'] as const;

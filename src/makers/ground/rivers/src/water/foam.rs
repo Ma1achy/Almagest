@@ -21,7 +21,7 @@ impl Lace {
         let mut lv = vec![]; let mut n = N; loop { lv.push((n, a.clone())); if n <= 4 { break; } let m = n / 2; let mut b = vec![[0f32; 3]; m * m]; for j in 0..m { for i in 0..m { for c in 0..3 { b[j * m + i][c] = 0.25 * (a[2 * j * n + 2 * i][c] + a[2 * j * n + 2 * i + 1][c] + a[(2 * j + 1) * n + 2 * i][c] + a[(2 * j + 1) * n + 2 * i + 1][c]); } } } a = b; n = m; }
         Lace { lv }
     }
-    pub fn level(&self, n: usize) -> &[[f32; 3]] { &self.lv.iter().find(|l| l.0 == n).unwrap().1 }
+    pub fn level(&self, n: usize) -> &[[f32; 3]] { &self.lv.iter().find(|l| l.0 == n).expect("the requested full foam level is built before its reductions").1 }
     fn read(&self, x: f32, y: f32, tx: f32) -> [f32; 3] {
         let lod = (tx * N as f32).max(1.0).log2().min((self.lv.len() - 1) as f32 - 0.001); let l0 = lod as usize; let f = lod - l0 as f32; let mut r = [0.0; 3];
         for z in 0..2 { let w = if z == 0 { 1.0 - f } else { f }; if w <= 0.0 { continue; } let (n, a) = &self.lv[l0 + z]; let (n, m) = (*n as i32, *n - 1); let (px, py) = (x * n as f32 - 0.5, y * n as f32 - 0.5); let (i, j) = (floor(px), floor(py)); let (p, q) = (px - i as f32, py - j as f32); let at = |a_: i32, b: i32| ((b & m as i32) as usize) * n as usize + (a_ & m as i32) as usize;

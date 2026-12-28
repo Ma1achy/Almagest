@@ -1,5 +1,6 @@
 import { mat3ToQuat } from '../../core/camera/state';
-import type { PieceGroup, Quat } from '../../engine/things/kind';
+import type { PieceGroup } from '../records/things';
+import type { Quat } from '../../core/matter/types';
 import type { Vector3 } from '../../core/matter/types';
 import { long, type Frame3 } from './solid';
 import type { Stuff } from './stuff';

@@ -1,5 +1,7 @@
+import { unreadable, type FileFault } from '../../../core/held-file';
+import { attempt, failed, type Result } from '../../../core/result';
 // source: cloud/planet-climate site.ts (packed by tools/made/pack-land.ts)
-import { heldFile, type HeldFile } from '../../../core/wasm';
+import { heldFile, type HeldFile } from '../../../core/held-file';
 import { unpackGrid } from './grid';
 
 /** Cells along a square; the three squares, the widest first: half width and step, m. Beyond the middle one only hills are seen, to 31 km; of the drained area only what comes in at the edges counts. */
@@ -15,4 +17,9 @@ export function landOf(b: ArrayBuffer): { n: number; p: Square[] } {
   const field = (k: number, step: number) => { const v = unpackGrid(new Uint8Array(b, at, long[k]!), GRID_SIDE, GRID_SIDE); at += long[k]!; return Float32Array.from(v, x => x * step); }, h = SQUARES.map((s, k) => field(k, s.step)), a = field(3, AREA_STEP);
   return { n: GRID_SIDE, p: SQUARES.map(({ half }, k) => ({ half, h: h[k]!, a: k === 1 ? a : none, w: none, ice: none })) };
 }
-export function landIn(name: string): { n: number; p: Square[] } { const file = FILES[name]; if (!file) throw new Error(`No land '${name}' is kept`); return landOf(file.bytes()); }
+export function landIn(name: string): Result<ReturnType<typeof landOf>, FileFault | { kind: 'land'; name: string; message: string }> {
+  const file = Object.hasOwn(FILES, name) && FILES[name];
+  if (!file) return failed({ kind: 'land', name, message: `No land '${name}' is kept` });
+  const bytes = file.bytes();
+  return bytes.ok ? attempt(() => landOf(bytes.value), unreadable(name)) : bytes;
+}

@@ -1,3 +1,4 @@
+import { present } from '../../names/present';
 /** The look of worlds (engine/camera/graph/looks.ts `world`, engine/camera/meter/scene-exposure.ts): the developing of cloud/planet-surfaces by its own numbers, and where it holds. */
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
@@ -12,7 +13,7 @@ import { twoSuns, type BodyScene } from '../../../../src/engine/worlds/scene';
 import { besideLook, cardLight, lookIn, seenIn, worldMeter, worldShare } from '../../../../src/engine/camera/meter/scene-exposure';
 import { lookLevel } from '../../../../src/engine/camera/observe/tone';
 import { channelBands } from '../../../../src/makers/galaxy/spectrum/spectra';
-import type { ObsState } from '../../../../src/makers/galaxy/types';
+import type { ObsState } from '../../../../src/makers/galaxy/obs';
 import { NAMED } from '../../../../src/ui/search/by-name';
 import { lookOf } from '../../../../src/ui/drawing/scene-look';
 import { scenarioState } from '../config/scenario-state';
@@ -48,7 +49,7 @@ it('opens no scene of a world in the look for galaxies', () => {
   expect(DEFAULT_LOOK).toBe('gallery'); const all = worlds(); expect(all.length).toBeGreaterThan(90);
   for (const { id, scene } of all) expect(['world', 'eye'], id).toContain(opened(scene));
   for (const [id, look] of [['mars-globe', 'world'], ['two-suns', 'world'], ['io-night', 'world'], ['orbit-terra', 'world'], ['water-coast-low', 'world'], ['low-orbit', 'eye'], ['wet-world', 'eye'], ['giant-world', 'eye']] as const) expect(opened(worldOf(id)), id).toBe(look);
-  for (const n of NAMED.filter(n => /valley|bog|vesper|meadow/.test(n.id)).slice(0, 6)) expect(opened(n.make(0n)), n.id).toBe('eye');
+  for (const n of NAMED.filter(n => /valley|bog|vesper|meadow/.test(n.id)).slice(0, 6)) expect(opened(present(n.make(0n))), n.id).toBe('eye');
 });
 it('gives each old picture its own film and exposure', () => {
   const o = first(), bands = bandsOf(o), of = (id: string) => { const s = worldOf(id), look = besideLook(s, o, bands)!; return { look, meter: worldMeter(s, look, bands), s }; };

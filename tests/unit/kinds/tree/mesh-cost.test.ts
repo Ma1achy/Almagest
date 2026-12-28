@@ -8,7 +8,8 @@ import { skin, tufts } from '../../../../src/makers/fauna/mesh';
 import { build, laidBuilding, cottage } from '../../../../src/kinds/laid-building/world';
 import { madeBytes } from '../../../../src/engine/jobs/queue';
 import { pictures, switchSize } from '../../../../tools/kinds/mesh-pictures';
-import type { AnyKind, Made } from '../../../../src/engine/things/kind';
+import type { AnyKind } from '../../../../src/engine/things/kind';
+import type { Made } from '../../../../src/makers/records/things';
 import { onSite } from '../../../../src/engine/things/scene';
 
 const form = { species: 'oak', stand: 1, g: 10 };

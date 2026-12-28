@@ -17,10 +17,11 @@ var<private> maker_way: vec3f;
 var<private> maker_mirror: vec3f;
 var<private> maker_airless: bool;
 
+// rows of OPTICS: written by tools/rows/write.mjs, do not edit
 const WATER_INDEX = 1.33;
+const WATER_FRONT = 0.020059317350387573;
 const LEAST_ROUGH = 0.02;
-
-fn mirror_front(index: f32) -> f32 { let a = (index - 1.0) / (index + 1.0); return a * a; }
+// end of the rows of OPTICS
 
 // What a layer of a substance sends back and lets through: two streams of light in it (Kubelka and Munk 1931). By e^-x, so that a thick one stays finite.
 struct Layer { back: vec3f, through: vec3f }
@@ -39,7 +40,7 @@ fn told_skin(m: Matter) -> Skin {
   let metal = maker_way.x;
   let sent = maker_told.xyz * (1.0 - metal);
   let front = (maker_front.x + maker_front.y + maker_front.z) / 3.0;
-  return Skin(m.n, clamp(m.rough, 0.02, 1.0), sent * (1.0 - maker_way.y), front * (1.0 - metal), maker_told.xyz * metal, clamp(m.open, 0.0, 1.0), clamp(vec3f(1.0) - maker_told.xyz, vec3f(0.0), vec3f(1.0)),
+  return Skin(m.n, clamp(m.rough, LEAST_ROUGH, 1.0), sent * (1.0 - maker_way.y), front * (1.0 - metal), maker_told.xyz * metal, clamp(m.open, 0.0, 1.0), clamp(vec3f(1.0) - maker_told.xyz, vec3f(0.0), vec3f(1.0)),
     1.0 - metal, sent * maker_way.y, vec2f(1.0, maker_way.z), mix(maker_front, maker_told.xyz, metal));
 }
 fn told_grow(s: Skin, c: f32) -> vec3f { return s.told_front + (vec3f(1.0) - s.told_front) * (pow(max(1.0 - c, 0.0), 5.0) * (1.0 - s.rough * 0.7)); }
@@ -86,7 +87,7 @@ fn matter_skin(m: Matter) -> Skin {
     }
     mirror += w * s.mirror;
     metal += w * s.metal;
-    front += w * (1.0 - s.metal) * mirror_front(s.index);
+    front += w * (1.0 - s.metal) * s.front;
   }
   if (m.film != NO_ROW && m.film_um > 0.0) {
     let f = substance_row(m.film);
@@ -97,7 +98,7 @@ fn matter_skin(m: Matter) -> Skin {
     through *= past;
     warm = mix(f.warm, warm, past);
     metal *= bare;
-    front = mix(mirror_front(f.index), front, bare);
+    front = mix(f.front, front, bare);
   }
   through += maker_through;
   if (any(maker_mirror > vec3f(0.0))) { mirror = maker_mirror; metal = 1.0; front = 0.0; }
@@ -107,7 +108,7 @@ fn matter_skin(m: Matter) -> Skin {
   let under = sent / (WATER_INDEX * WATER_INDEX * (1.0 - sent) + sent);
   let seen = mix(sent, under, wet) * max(m.shade, 0.0);
   warm += sent - seen;
-  front = mix(front, clear * mirror_front(WATER_INDEX), wet);
+  front = mix(front, clear * WATER_FRONT, wet);
   return Skin(m.n, clamp(m.rough * (1.0 - 0.7 * wet), LEAST_ROUGH, 1.0), clamp(seen, vec3f(0.0), vec3f(1.0)), front,
     clamp(mirror, vec3f(0.0), vec3f(metal)), clamp(m.open, 0.0, 1.0), clamp(warm, vec3f(0.0), vec3f(1.0)), clear, clamp(through, vec3f(0.0), max(vec3f(1.0) - seen, vec3f(0.0))), vec2f(0.0), vec3f(0.0));
 }

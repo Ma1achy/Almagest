@@ -1,10 +1,12 @@
-import type { Made } from '../things/kind';
+import { noteFault } from '../../core/spawn';
+import { attempt, broken } from '../../core/result';
+import type { Made } from '../../makers/records/things';
 import { jobKey, type JobSource } from '../jobs/queue';
-import type { SurfaceError } from './measure';
+import type { SurfaceError } from '../../makers/records/things';
 
 export function meshKey(source: JobSource, job: string, data: unknown): string {
   const version = source.jobs?.[job]?.keep;
-  if (!version) throw new Error('Version the mesh job before preparing it for release');
+  if (!version) broken('Version the mesh job before preparing it for release');
   return version + '|' + jobKey(source, job, data);
 }
 export function meshId(key: string) {
@@ -18,7 +20,7 @@ export function meshFile(key: string) {
 
 const fields = ['omittedM', 'forwardM', 'reverseM', 'lengthM', 'rmsM', 'light', 'coverage', 'appearanceM', 'projectedM'] as const;
 export function packLevel(key: string, made: Made) {
-  if (!made.error) throw new Error('Measure this mesh before packing it');
+  if (!made.error) broken('Measure this mesh before packing it');
   const name = new TextEncoder().encode(JSON.stringify([key, made.regions, ...made.parts ? [made.parts] : []]));
   const start = 16 + fields.length * 8 + Math.ceil(name.length / 4) * 4;
   const buffer = new ArrayBuffer(start + made.index.byteLength + made.words.byteLength);
@@ -40,9 +42,13 @@ export function unpackLevel(key: string, buffer: ArrayBuffer): Made | undefined 
   const n = view.getUint32(0, true), indices = view.getUint32(4, true), words = view.getUint32(8, true), corners = view.getUint32(12, true);
   let at = head + Math.ceil(n / 4) * 4;
   if (at + (indices + words) * 4 !== buffer.byteLength) return;
-  let stored: string, regions: Made['regions'], parts: Made['parts'];
-  try { [stored, regions, parts] = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, head, n))); }
-  catch { return; }
+  const record = attempt(() => JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, head, n))) as unknown,
+    cause => ({ kind: 'mesh', cause } as const));
+  if (!record.ok || !Array.isArray(record.value)) {
+    noteFault('The saved mesh is damaged. Making it again.', key + (record.ok ? '' : ' ' + String(record.error.cause)));
+    return;
+  }
+  const [stored, regions, parts] = record.value as [string, Made['regions'], Made['parts']];
   if (stored !== key) return;
   const error = {} as SurfaceError;
   fields.forEach((field, i) => error[field] = view.getFloat64(16 + i * 8, true));

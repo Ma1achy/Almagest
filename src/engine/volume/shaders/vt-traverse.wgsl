@@ -8,10 +8,13 @@ const VT_HI:    u32 = 32u;
 const VT_MAX_OVERLAP: u32 = 4u;
 
 const VT_CELL0: f32 = 0.8;          // universe/web/clipmap.ts CLIPMAP_CELL (unit test asserts)
-const VT_INTERIOR: f32 = 16.0;
-const VT_STORED: u32 = 18u;
-const VT_FLAT_STORED_Z: u32 = 6u;
+// rows of VT_GRID: written by tools/rows/write.mjs, do not edit
+const VT_INTERIOR: f32 = 16.;
+const VT_STORED = 18u;
+const VT_FLAT_STORED_Z = 6u;
 const VT_LEVEL_BIAS: i32 = 32;
+const VT_ANCHOR_LEVEL: i32 = 20;
+// end of the rows of VT_GRID
 const VT_NO_PARENT: u32 = 0xFFFFFFu;
 const VT_NO_SLOT: u32 = 0xFFFFFu;
 const VT_SLOT_MASK: u32 = 0xFFFFFu;
@@ -88,9 +91,7 @@ const VT_EYE_AXIS: u32 = 0u;  // x, y, packing, far
 const VT_EYE_TOWARD: u32 = 1u;  // x, y, packing, gasMass
 const VT_EYE_EYE: u32 = 2u;  // x, y, z
 // end of the rows of VT_EYE
-const VT_MAX_COMP: u32 = 4u;
 const VT_GAS_TABLE: i32 = 64;
-const VT_ANCHOR_LEVEL: i32 = 20;
 const VT_CELL_BIAS: i32 = 0x40000000;
 // rows of HII: written by tools/rows/write.mjs, do not edit
 const HII_ROWS: u32 = 12u;
@@ -214,13 +215,6 @@ fn vt_box_rel(sys: u32, n: VtNode) -> vec3f {
   let up = cell >> shift;
   let rest = vec3f(cell - (up << shift)) * vt_edge(VT_ANCHOR_LEVEL) + vt_tables[r + 1u].xyz;
   return vec3f(n.cell.xyz - up) * vt_edge(level) - rest;
-}
-fn vt_max_level(sys: u32) -> i32 { return i32(vt_systems[sys].tables.w & 0xFFu) - VT_LEVEL_BIAS; }
-
-fn vt_level(fp: f32, sys: u32) -> f32 {
-  let root = vt_systems[sys].root_lo.w;
-  let l = f32(root) + log2(vt_edge(root) / (VT_INTERIOR * max(fp, 1e-30)));
-  return clamp(l, f32(root), f32(vt_max_level(sys)));
 }
 
 fn vt_contains(n: VtNode, p: vec3f) -> bool {

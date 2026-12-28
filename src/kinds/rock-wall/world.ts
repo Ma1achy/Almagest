@@ -1,8 +1,10 @@
 import { facesOf } from '../../engine/solid/bodies';
-import { worldKind, type Made, type Quat } from '../../engine/things/kind';
+import { worldKind } from '../../engine/things/kind';
+import type { Made } from '../../makers/records/things';
+import type { Quat } from '../../core/matter/types';
 import type { Vector3 } from '../../core/matter/types';
 import { madeCell } from '../../engine/things/made-land';
-import { packNormal } from '../../engine/surface/ball';
+import { packNormal } from '../../core/math/normal';
 import { GROUND_MAKER, VALLEY_MAKER, WALL_POINT, dropsOf, isRiver, wallAt, wallsOf, type Drop, type Maker } from '../../makers/ground/core';
 import type { Mist } from '../../core/matter/mist';
 import { isStony } from '../../makers/ground/makers';

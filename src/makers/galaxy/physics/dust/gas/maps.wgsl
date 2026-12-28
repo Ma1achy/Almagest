@@ -20,15 +20,15 @@ fn wrap(x: f32) -> f32 { return x - TURN * round(x / TURN); }
 fn gaussian(x: f32) -> f32 { return exp(-.5 * x * x); }
 fn phiAt(q: Row, j: u32) -> f32 { return TURN * (f32(j) + .5) / q.geom.w + q.geom.z; }
 
-fn barWeight(q: Row, theta: f32) -> f32 {
-  if (q.bar.x == 0.) { return 1.; }
-  let nt = i32(q.bar.z);
-  let v = fract(theta * q.bar.w / (TURN * .5)) * q.bar.z - .5;
-  let a = i32(q.bar.y) * nt;
+fn barWeight(bar: vec4f, theta_rad: f32) -> f32 {
+  if (bar.x == 0.) { return 1.; }
+  let nt = i32(bar.z);
+  let v = fract(theta_rad * bar.w / (TURN * .5)) * bar.z - .5;
+  let a = i32(bar.y) * nt;
   let i = a + (i32(floor(v)) + nt) % nt;
   let j = a + (i32(floor(v)) + 1) % nt;
-  let d = mix(mix(data[i], data[j], fract(v)), mix(data[i + nt], data[j + nt], fract(v)), fract(q.bar.y));
-  return mix(1., d, q.bar.x);
+  let d = mix(mix(data[i], data[j], fract(v)), mix(data[i + nt], data[j + nt], fract(v)), fract(bar.y));
+  return mix(1., d, bar.x);
 }
 
 fn lattice(c: vec3i, d: vec3f) -> f32 {
@@ -85,8 +85,23 @@ fn structure(q: Row, phi: f32) -> vec3f {
 }
 
 const HOLE_SIZE = array<f32, 3>(1., .5, .25);
+// rows of DISC: written by tools/rows/write.mjs, do not edit
+const LANE_SIGMA = 0.65;
 const HOLE_CELL = 1.5;
-const LANE_SIGMA = .65;
+const COMPLEX_PEAK = 3.;
+const NEAR_WARM = 0.3;
+const SUN_RADIUS_KPC = 8.2;
+const SECTOR_START_DEG = 0.;
+const SECTOR_IN_DEG = 10.;
+const SECTOR_OUT_DEG = 230.;
+const SECTOR_END_DEG = 240.;
+const NEAR_FULL_KPC = 0.32;
+const NEAR_EDGE_KPC = 0.43;
+const FAR_FULL_KPC = 1.;
+const FAR_EDGE_KPC = 1.25;
+const SHIELD_INDEX = 1.3;
+const SHIELD_STEPS = 8u;
+// end of the rows of DISC
 const SUN_COLUMN = vec2f(1., .43);
 const HOLE_THROUGH = 0.666667;
 const HOLE_RIM = 0.558873;
@@ -131,7 +146,6 @@ fn holes(q: Row, phi: f32, local: f32, gate: f32) -> f32 {
 const COMPLEX_SIZE = array<f32, 3>(1.6, .8, .4);
 const COMPLEX_TWIST = array<f32, 3>(1., .8, .6);
 const COMPLEX_SHARE = array<f32, 3>(0.386221, 0.221826, 0.127405);
-const COMPLEX_PEAK = 3.;
 fn complexes(q: Row, phi: f32, gate: f32) -> f32 {
   let r = q.geom.x;
   var sum = 0.;
@@ -180,7 +194,7 @@ fn response(q: Row, angle: f32, j: u32) -> vec4f {
   var feather = 0.;
   for (var i = u32(q.fleece.y); i < min(u32(q.spurs.x), arrayLength(&data)); i += 3u) {
     let x = wrap(arm - data[i]) * data[i+2u];
-    if (x * x < 20.) { feather += data[i+1u] * exp(-.5 * x * x); }
+    if (x * x < 20.) { feather += data[i+1u] * gaussian(x); }
   }
   hole[j] = vec2f(field.z, holes(q, angle, 1. + q.spiral.z * (1.5 * born - .5), field.z * q.spurs.y) * complexes(q, angle, field.z * q.spurs.y) * (1. + feather * patchy));
   var fl = 0.;
@@ -198,7 +212,7 @@ fn response(q: Row, angle: f32, j: u32) -> vec4f {
   let theta = angle - q.oval.w;
   let radius = q.geom.y * (1. - q.oval.y * cos(2. * theta));
   let crowd = 1. + q.oval.z * gaussian((radius - q.oval.x) / (.08 * q.oval.x));
-  let w = (1. + q.spiral.z * excess) * (1. + q.fleece.z * fl) * nuclear * crowd * barWeight(q, theta);
+  let w = (1. + q.spiral.z * excess) * (1. + q.fleece.z * fl) * nuclear * crowd * barWeight(q.bar, theta);
   return vec4f(w, lane * q.spiral.y * patchy, 1. + q.fleece.w * fl * fl, field.y);
 }
 
@@ -222,8 +236,7 @@ fn reduce(t: u32, v: vec4f, peak: bool) -> vec4f {
   return s;
 }
 
-// Dense part of a cell whose column is x over the column of equal parts. Twin: molecular in gas-field.ts.
-const SHIELD_INDEX = 1.3;
+// source: Gnedin & Draine 2014, eq. 9, shielding exponent from gas/field.ts.
 fn dense(x: f32) -> f32 { let a = pow(max(x, 0.), SHIELD_INDEX); return a / (1. + a); }
 var<workgroup> cells: array<f32, 512>;
 // Log of that column for a ring of `cells`, solved by Newton's method. Twin: equalColumn.
@@ -231,7 +244,7 @@ fn equalColumn(t: u32, n: u32, ratio: f32) -> f32 {
   var sums = vec4f(0.);
   for (var j = t; j < n; j += 128u) { sums.x += cells[j]; }
   var level = log(max(reduce(t, sums, false).x, 1e-30) / f32(n)) - log(ratio) / SHIELD_INDEX;
-  for (var k = 0u; k < 8u; k++) {
+  for (var k = 0u; k < SHIELD_STEPS; k++) {
     sums = vec4f(0.);
     for (var j = t; j < n; j += 128u) {
       let f = dense(cells[j] * exp(-level));
@@ -433,16 +446,13 @@ fn digLayer(q: Row, id: vec2u, n: u32) -> f32 {
   return mix(mix(dig[o + j0], dig[o + j1], y - floor(y)), mix(dig[o + m + j0], dig[o + m + j1], y - floor(y)), x - f32(i));
 }
 
-// Gas the map leaves out round the Sun, where measured clouds stand for it: all of the cold gas and
-// most of the warm. Twin: measuredShare and NEAR_WARM in local-ism.ts, from near-clouds.json and far-clouds.json.
-const NEAR_WARM = .3;
-fn measured_share(q: Row, at: vec2f) -> f32 {
-  if (q.wander.z == 0.) { return 0.; }
-  let to = vec2f(8.2 - at.x, at.y);
+// source: near-clouds.json and far-clouds.json
+fn measured_share(x_kpc: f32, y_kpc: f32) -> f32 {
+  let to = vec2f(SUN_RADIUS_KPC - x_kpc, y_kpc);
   let d = length(to);
   let l = (atan2(to.y, to.x) / TURN - floor(atan2(to.y, to.x) / TURN)) * 360.;
-  let side = smoothstep(0., 10., l) * (1. - smoothstep(230., 240., l));
-  return max(1. - smoothstep(.32, .43, d), side * (1. - smoothstep(1., 1.25, d)));
+  let side = smoothstep(SECTOR_START_DEG, SECTOR_IN_DEG, l) * (1. - smoothstep(SECTOR_OUT_DEG, SECTOR_END_DEG, l));
+  return max(1. - smoothstep(NEAR_FULL_KPC, NEAR_EDGE_KPC, d), side * (1. - smoothstep(FAR_FULL_KPC, FAR_EDGE_KPC, d)));
 }
 
 @compute @workgroup_size(8, 8)
@@ -463,7 +473,8 @@ fn finish(@builtin(global_invocation_id) id: vec3u) {
   z = q.warp.x * sin(phi - q.warp.y) + q.corr.x * z;
   if (q.corr.y > 0.) { z = data[u32(q.corr.y) - 1u + id.y]; }
   let hi = w.x * q.column.x;
-  let left = 1. - measured_share(q, xy);
+  var left = 1.;
+  if (q.wander.z != 0.) { left -= measured_share(xy.x, xy.y); }
   textureStore(gas, id.xy, vec4f(left*q.column.y*max(0., (w.y - (1. - DIFFUSE)*w.w) / DIFFUSE), left*hi*w.z, mix(NEAR_WARM, 1., left)*hi*(1.-w.z)*q.emission.z, q.column.z*w.y));
   textureStore(aux, id.xy, vec4f(z, digLayer(q, id.xy, n), q.emission.y*w.y, left*q.column.w*w.w));
 }

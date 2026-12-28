@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { groundSent, reflectance } from '../../../../../../src/kinds/planet/land/page/spectra';
+import { groundSent, reflectance } from '../../../../../../src/makers/worlds/land/spectra';
 
 const RUST = [0.35, 0.084, 0.032] as const;
 it('has that colour, and darker soils stay darker', () => {

@@ -7,7 +7,7 @@ import { Feet } from '../../../../src/engine/solid/feet';
 import { Near, solidsOf } from '../../../../src/engine/solid/near';
 import type { Put } from '../../../../src/engine/solid/space';
 import { add, along, cross, dot, len, mul, sub, unit, type Turn, type Vector3 } from '../../../../src/engine/solid/vec';
-import { standing } from '../../../../src/engine/level/stand';
+import { standing } from '../../../../src/core/camera/stand';
 import { WORLD_KINDS } from '../../../../src/kinds/world';
 import { cottage, laidBuilding } from '../../../../src/kinds/laid-building/world';
 import { LIBRARY, way } from '../../../../src/kinds/loose-stones/shape';

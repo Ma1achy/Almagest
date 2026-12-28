@@ -1,7 +1,8 @@
 import { DEEPEST } from '../../core/math/cube';
 import { isPlace } from '../../universe/address/index';
 import { BORN } from '../../universe/systems/stars/remnant';
-import { galaxyKey, isAddress, isCrowd, type GalaxyAt, type StarAt } from '../place/where';
+import type { GalaxyAt } from '../../universe/address/index';
+import { galaxyKey, isAddress, isCrowd, type StarAt } from '../place/where';
 import { broken } from '../../core/result';
 
 export type ChangeScope = 'galaxy' | 'star' | 'body' | 'ground' | 'thing';

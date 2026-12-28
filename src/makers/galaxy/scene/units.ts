@@ -1,3 +1,4 @@
+import { broken } from '../../../core/result';
 import { kpcPerUnit } from '../../../core/math/dynamics-units';
 import { galaxyInput, USE_GAS_FIELD } from '../physics/galaxy-model';
 import { params } from '../physics/data/params';
@@ -6,12 +7,10 @@ import { Halo, concentration, spin, spiralHaloMass, abundanceMatch } from '../ph
 import { luminosityDistanceMpc } from '../../../universe/time/scene-cosmology';
 import defaults from '../presets/procedural/defaults.json';
 import { cameraEye, cameraFocalPx, type CameraState } from '../../../core/camera/state';
-import { heatObs } from '../../../engine/camera/senses/heat';
-import { nightObs } from '../../../engine/camera/senses/night/palette';
-import type { ObsState, ProceduralGalaxyParams } from '../types';
+import type { ProceduralGalaxyParams } from '../types';
+import type { ObsState } from '../obs';
 
 export const ARCSEC_PER_RAD = 648000 / Math.PI;
-export { SCENE_RD } from '../../../core/math/dynamics-units';
 
 // Use the supplied dynamical scale when available. For legacy scenes infer
 // the median late-type r-band R50 (Shen et al. 2003, eq. 15, Table 1,
@@ -19,7 +18,7 @@ export { SCENE_RD } from '../../../core/math/dynamics-units';
 // equivalent size prior, including for spheroids without a measured radius.
 export function galaxyScale(p: ProceduralGalaxyParams): number {
   if (p.kpcPerUnit !== undefined) {
-    if (!(p.kpcPerUnit > 0 && Number.isFinite(p.kpcPerUnit))) throw new RangeError('Invalid kpcPerUnit');
+    if (!(p.kpcPerUnit > 0 && Number.isFinite(p.kpcPerUnit))) broken('Invalid kpcPerUnit', RangeError);
     return p.kpcPerUnit;
   }
   if (!p.intrinsicLum1e6LsunR) return 1;
@@ -40,9 +39,6 @@ export function eyeNearby(p: ProceduralGalaxyParams, c: CameraState, o: ObsState
   const eye = Math.hypot(...cameraEye(c));
   return eye < 8.4 || eye * galaxyScale(p) < 10 * o.distanceMpc / (1 + o.redshiftZ) ** 2;
 }
-
-export const seenObs = (p: ProceduralGalaxyParams, c: CameraState, o: ObsState): ObsState =>
-  nightObs(heatObs(o.redshiftZ && eyeNearby(p, c, o) ? { ...o, redshiftZ: 0 } : o));
 
 // Hogg (1999), eqs. 18, 21 and 22. LUT flux is already at d_L. A ray
 // samples (D_A / f_px)^2 of the source plane, in squared scene units.

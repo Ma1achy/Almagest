@@ -1,3 +1,4 @@
+import { succeeded, failed, type Result } from '../../core/result';
 import * as det from '../det';
 import { ageAt, haloDensity, redshiftAt } from './cosmos';
 import { child, uniform, type Name } from './chance';
@@ -38,7 +39,8 @@ export function interest(g: Galaxy) {
   const m = det.log10(g.stars);
   return Math.min(1, det.pow(10, 0.75 * (Math.min(m, 10.8) - 10.8))) * (0.25 + 0.5 * Math.min(1, g.arms) * g.armStrength + 0.35 * g.bar + 0.3 * g.ring + 0.8 * g.disturbed + 0.4 * g.clumpy + 0.25 * Math.min(1, (g.hi + g.h2) / g.stars));
 }
-function pick(seed: number, wish: Wish, weight: (g: Galaxy) => number): Galaxy {
+export type DrawFault = { kind: 'no-galaxy'; seed: number; wish: Wish; message: string };
+function pick(seed: number, wish: Wish, weight: (g: Galaxy) => number): Result<Galaxy, DrawFault> {
   const z = wish.back ? redshiftAt(ageAt(0) - wish.back) : 0, low = wish.logHost && wish.logHost[0] > 12 ? 10.3 : 10;
   for (let round = 0; round < 12; round++) {
     const all = sampleSpace(z, 240, (seed ^ Math.imul(round, 0x9e3779b1)) >>> 0, low).filter(x => fits(x.galaxy, wish));
@@ -46,10 +48,10 @@ function pick(seed: number, wish: Wish, weight: (g: Galaxy) => number): Galaxy {
     for (const x of all) total += x.weight * weight(x.galaxy);
     if (!(total > 0)) continue;
     let u = uniform({ hi: seed >>> 0, lo: round }, 42) * total;
-    for (const x of all) if ((u -= x.weight * weight(x.galaxy)) <= 0) return x.galaxy;
-    return all[all.length - 1]!.galaxy;
+    for (const x of all) if ((u -= x.weight * weight(x.galaxy)) <= 0) return succeeded(x.galaxy);
+    return succeeded(all[all.length - 1]!.galaxy);
   }
-  throw new RangeError('No such galaxy at that age');
+  return failed({ kind: 'no-galaxy', seed, wish, message: 'No such galaxy at that age' });
 }
 export const trueDraw = (seed: number, wish: Wish = {}) => pick(seed, { logStars: [8, 13], ...wish }, () => 1);
 export const showcase = (seed: number, wish: Wish = {}) => pick(seed, { logStars: [8, 13], ...wish }, interest);

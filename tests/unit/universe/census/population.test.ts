@@ -16,8 +16,8 @@ import { specOf } from '../../../../src/search/find';
 import { fieldSite } from '../../../../src/search/field/site';
 import { fieldOf, readField } from '../../../../src/search/fields';
 import { abundances } from '../../../../src/search/field/world/elements';
-import { nitrogen } from '../../../../src/engine/worlds/living/record';
-import { livingPlanet } from '../../../../src/kinds/planet/living/of-body';
+import { nitrogen } from '../../../../src/makers/worlds/living/record';
+import { livingPlanet } from '../../../../src/makers/worlds/living/of-body';
 import { catalogueSample } from '../../search/field/catalogue';
 
 it('closes each phase and light budget for 100 seeded census galaxies', () => {

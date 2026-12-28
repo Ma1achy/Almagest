@@ -3,8 +3,8 @@ import { MONTHS, buildWorldClimate, buildWorldClimateSteps, gridOf, monthlySun, 
 import { EARTH_YEAR_S, atan2, dot3, len3, unit3 } from '../../../../../src/makers/land/climate/math';
 import type { Vector3 } from '../../../../../src/core/light/sunlight';
 import { filmMoment, moment, steps } from '../../../../../src/universe/time/clock';
-import { CLIMATE_SIDE, broad, eastOf, finerClimate, globe, large, readAt } from '../../../../../src/engine/worlds/living/globe';
-import { WORLDS, landOf } from '../../../../../src/engine/worlds/living/record';
+import { CLIMATE_SIDE, broad, eastOf, finerClimate, globe, large, readAt } from '../../../../../src/makers/worlds/living/globe';
+import { WORLDS, landOf } from '../../../../../src/makers/worlds/living/record';
 import { fieldsWith, groundOfCell, worldFor } from '../../../../../src/engine/fields/near';
 import type { Cell } from '../../../../../src/engine/things/kind';
 import { add, cross, scale, unit } from '../../../../../src/makers/land/noise';

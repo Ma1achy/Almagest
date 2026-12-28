@@ -1,41 +1,77 @@
+import { heldFile, unreadable, type FileFault, type Loading } from './held-file';
+import { attempt, broken, failed, succeeded, unhandled, type Result } from './result';
+import { noteFault } from './spawn';
+
+type MakerFileFault =
+  | { kind: 'truncated-maker-file'; name: string; bytes: number }
+  | { kind: 'malformed-maker-file'; name: string; bytes: number }
+  | { kind: 'duplicate-maker-file'; name: string };
+
+export function makerFileResult(name: string, bytes: number, status: number): Result<void, MakerFileFault> {
+  switch (status) {
+    case 0: return succeeded(undefined);
+    case -1: return failed({ kind: 'truncated-maker-file', name, bytes });
+    case -2: return failed({ kind: 'malformed-maker-file', name, bytes });
+    case -3: return failed({ kind: 'duplicate-maker-file', name });
+    default: return broken(`Unknown file status ${status} from ${name}`);
+  }
+}
+
+export function loadMakerFile(name: string, bytes: number, status: number): void {
+  const loaded = makerFileResult(name, bytes, status);
+  if (!loaded.ok) {
+    const fault = loaded.error;
+    switch (fault.kind) {
+      case 'truncated-maker-file': return broken(`The bundled ${fault.name} ends early at ${fault.bytes} bytes`);
+      case 'malformed-maker-file': return broken(`The bundled ${fault.name} has invalid data in its ${fault.bytes} bytes`);
+      case 'duplicate-maker-file': return broken(`The loader supplied ${fault.name} twice`);
+      default: return unhandled(fault);
+    }
+  }
+}
+
+export { heldFile } from './held-file';
 export interface Exports { memory: WebAssembly.Memory }
 export interface WasmCore<E extends Exports> {
   readonly version: string;
   here(onHere?: () => void): boolean;
-  soon(): Promise<void>;
+  soon(): Loading;
   ask<T>(f: (c: E) => T): T;
   own(): E;
   drop(): void;
 }
-const waits = () => typeof document !== 'undefined';
 
-export interface HeldFile {   bytes(): ArrayBuffer; here(onHere?: () => void): boolean; soon(): Promise<void> }
-export function heldFile(name: string, url: () => URL): HeldFile {
-  let code: ArrayBuffer | undefined, coming: Promise<void> | undefined;
-  const lost = (why: number) => new Error(`The maker "${name}" did not come: ${why}`);
-  const bytes = (): ArrayBuffer => {
-    if (code) return code;
-    if (waits()) throw new Error(`The maker "${name}" is not here yet`);
-    if (typeof XMLHttpRequest === 'undefined') {
-      const fs = (globalThis as unknown as { process: { getBuiltinModule(n: string): { readFileSync(u: URL): Uint8Array } } }).process.getBuiltinModule('fs'), b = fs.readFileSync(url());
-      return code = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
-    }
-    const ask = new XMLHttpRequest(); ask.open('GET', url(), false); ask.responseType = 'arraybuffer'; ask.send();
-    if (ask.status !== 200) throw lost(ask.status);
-    return code = ask.response as ArrayBuffer;
-  };
-  const here = (onHere: () => void = () => {}): boolean => {
-    if (code || !waits()) return true;
-    coming ??= fetch(url()).then(r => { if (!r.ok) throw lost(r.status); return r.arrayBuffer(); }).then(b => { code = b; }, e => { coming = undefined; throw e; });
-    coming.then(onHere, (e: unknown) => console.error(e));
-    return false;
-  };
-  return { bytes, here, soon: async () => { if (!here()) await coming; } };
-}
 export function wasmCore<E extends Exports>(name: string, url: () => URL, version: string, imports: WebAssembly.Imports = {}): WasmCore<E> {
   let core: E | undefined;
-  const { bytes, here, soon } = heldFile(name, url), own = () => new WebAssembly.Instance(new WebAssembly.Module(bytes()), imports).exports as unknown as E;
-  return { version, here, soon, own, drop: () => { core = undefined; },
+  const file = heldFile(name, url);
+  const create = (): Result<E, FileFault> => {
+    const bytes = file.bytes();
+    if (!bytes.ok) return bytes;
+    return attempt(() => new WebAssembly.Instance(new WebAssembly.Module(bytes.value), imports).exports as unknown as E, unreadable(name, 'program'));
+  };
+  const own = () => {
+    const made = create();
+    return made.ok ? made.value : broken(made.error.message);
+  };
+  const prepare = () => {
+    if (!core) {
+      const made = create();
+      if (!made.ok) return made;
+      core = made.value;
+    }
+    return succeeded(undefined);
+  };
+  const ready = () => {
+    const result = prepare();
+    if (!result.ok) noteFault(`Could not start the maker "${name}"`, result.error.message);
+    return result.ok;
+  };
+  return { version, own, drop: () => { core = undefined; },
+    here: onHere => !!core || (file.here(() => { if (ready()) onHere?.(); }) && ready()),
+    soon: async () => {
+      const loaded = await file.soon();
+      return loaded.ok ? prepare() : loaded;
+    },
     ask: f => {
       const c = core ?? own(); core = undefined;
       const made = f(c); core = c;

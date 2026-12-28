@@ -1,0 +1,31 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { expect, test } from 'vitest';
+import { destination } from '../../../tools/build-wasm.mjs';
+
+test('each cdylib builds into the one file its caller loads', () => {
+  const files = readdirSync('src', { recursive: true });
+  const outputs = [];
+  for (const file of files.filter(f => f.endsWith('/Cargo.toml'))) {
+    const manifest = readFileSync(join('src', file), 'utf8');
+    if (!manifest.includes('"cdylib"')) continue;
+    const name = /^name\s*=\s*"([^"]+)"/m.exec(manifest)[1];
+    outputs.push(destination(resolve('src', dirname(file)), name).wasm);
+  }
+  expect(outputs.sort()).toEqual(files.filter(f => f.endsWith('.wasm')).map(f => resolve('src', f)).sort());
+});
+
+test('a crate with no matching loader cannot overwrite another maker', () => {
+  expect(() => destination(resolve('src/makers/ground/core'), 'missing')).toThrow(/Declare .*missing.wasm once with wasmCore/);
+});
+
+test('the engineer maker can use every shared deer body method in a release build', () => {
+  const body = readFileSync('src/makers/fauna/core/src/body/body.rs', 'utf8');
+  const engineer = readFileSync('src/makers/made/core/src/green/figure.rs', 'utf8');
+  for (const method of ['pose_text', 'skin']) {
+    expect(engineer).toContain('.' + method + '(');
+    const declaration = 'pub fn ' + method + '(';
+    expect(body).toContain(declaration);
+    expect(body.split(declaration)[0].trimEnd()).not.toMatch(/#\[cfg\(test\)\]$/);
+  }
+});

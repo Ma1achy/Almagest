@@ -1,7 +1,9 @@
+import { broken } from '../../../core/result';
 import { lightFor } from '../physics/galaxy-model';
 import { SCENE_RD } from '../../../core/math/dynamics-units';
 import type { GalaxyScenarioSpec } from '../presets/index';
-import type { ObsState, ProceduralGalaxyParams } from '../types';
+import type { ProceduralGalaxyParams } from '../types';
+import type { ObsState } from '../obs';
 
 const DEG = Math.PI / 180;
 const ARCSEC = DEG / 3600;
@@ -435,7 +437,7 @@ export function discOrientation(g: MeasuredGalaxy): { winding: 1 | -1; paDeg: nu
   const wrap = (a: number) => ((a % 360) + 360) % 360;
   const plus = Math.abs(wrap(g.nearSidePaDeg - (g.recedingPaDeg - 90))) < 1e-6;
   if (!plus && Math.abs(wrap(g.nearSidePaDeg - (g.recedingPaDeg + 90))) > 1e-6) {
-    throw new RangeError(`${g.id}: near side must lie on the minor axis`);
+    broken(`${g.id}: near side must lie on the minor axis`, RangeError);
   }
   return plus ? { winding: 1, paDeg: wrap(270 - g.recedingPaDeg) } : { winding: -1, paDeg: wrap(90 - g.recedingPaDeg) };
 }

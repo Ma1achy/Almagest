@@ -1,6 +1,9 @@
+import { profileMs } from '../../../core/profile';
+import { attempt, type Result } from '../../../core/result';
+import { nextTurn } from '../../../core/turn';
 import { startTimes } from '../../../core/start';
 import { catalogueKey, quickGalaxy } from './key';
-import { answering } from '../../../core/spawn';
+import { answering, heard, noteFault } from '../../../core/spawn';
 import { TidalMap, type TidalMapInputs } from '../scene/deformation';
 import { buildGalaxyScene, groupTides, isComposed, type GroupTides } from '../scene/galaxy-spec';
 import { galaxySteps, isolated, makeRemnants, type Blasts, assembleScene, emissionSettings, emitPlacedGalaxy, generateProceduralSplats, type GalaxyEmitOverrides, type GeneratedSplatBuffers } from '../presets/procedural/index';
@@ -39,17 +42,20 @@ function progenitor(params: ProceduralGalaxyParams, map: Parameters<typeof emitP
   return { data, stars };
 }
 
+type CompanionFault = { kind: 'companion'; cause: unknown };
 function dispatch<T>(worker: Worker, job: CompanionJob | StarJob | Blasts) {
   return new Promise<T | null>(resolve => {
-    const failed = (e?: Event) => {
-      e?.preventDefault();
+    const lost = (cause: unknown) => {
+      noteFault('The galaxy worker could not help. Making its part here.', String(cause));
       worker.terminate();
       companion = undefined;
       resolve(null);
     };
     worker.onmessage = (e: MessageEvent<T>) => resolve(e.data);
-    worker.onerror = worker.onmessageerror = failed;
-    try { worker.postMessage(job); } catch { failed(); }
+    worker.onerror = e => { e.preventDefault(); lost(e.message); };
+    worker.onmessageerror = e => lost(e.type);
+    const sent: Result<void, CompanionFault> = attempt(() => worker.postMessage(job), cause => ({ kind: 'companion', cause }));
+    if (!sent.ok) lost(sent.error.cause);
   });
 }
 
@@ -58,9 +64,9 @@ function progress(times?: Record<string, number>) {
   return (share: number) => {
     if (times) {
       const phase = share === .02 ? 'gas' : share === .03 ? 'disc' : share === .28 ? 'groups' : share === .96 ? 'remnants' : share === .97 ? 'regions emitted' : '';
-      if (phase) times[phase] = performance.now();
+      if (phase) times[phase] = profileMs();
     }
-    const now = performance.now();
+    const now = profileMs();
     if (self.name !== 'sketch' && now - said > 60) { said = now; self.postMessage({ share }); }
   };
 }
@@ -83,7 +89,7 @@ async function build(params: ProceduralGalaxyParams, reuse: boolean, times?: Rec
       },
     }, {}, job => dispatch<ReturnType<typeof makeRemnants>>(worker, job));
     let part = steps.next();
-    if (times) times.regions = performance.now();
+    if (times) times.regions = profileMs();
     while (!part.done) part = steps.next(await part.value);
     const data = isolated(part.value, params);
     const field = await pending;
@@ -129,24 +135,32 @@ export function startCatalogue(initial: (scenario: string | null) => ProceduralG
       job = { key: catalogueKey(params), params, reuseStars: false };
       self.postMessage({ starting: job.key });
     } else job = event.data;
-    const times: Record<string, number> | undefined = event.data.trace ? { request: performance.now() } : undefined;
+    const times: Record<string, number> | undefined = event.data.trace ? { request: profileMs() } : undefined;
     const run = async () => {
-      if (times) times.start = performance.now();
+      if (times) times.start = profileMs();
       if (!companion && navigator.hardwareConcurrency >= 4 && self.name !== 'sketch') {
-        try {
-          companion = new Worker(self.location.href, { type: 'module', name: childName });
-          companion.onerror = e => { e.preventDefault(); companion?.terminate(); companion = undefined; };
-        } catch {   }
+        const started = attempt(() => new Worker(self.location.href, { type: 'module', name: childName }),
+          (cause): CompanionFault => ({ kind: 'companion', cause }));
+        if (!started.ok) noteFault('Could not start the galaxy worker. Making its part here.', String(started.error.cause));
+        else {
+          companion = started.value;
+          companion.onerror = e => {
+            e.preventDefault();
+            noteFault('The galaxy worker stopped.', e.message);
+            started.value.terminate();
+            companion = undefined;
+          };
+        }
       }
       const result = await make(job, times);
-      if (times) times.stars = performance.now();
+      if (times) times.stars = profileMs();
       prepareMaps(result.data);
-      if (times) times.maps = performance.now();
+      if (times) times.maps = profileMs();
       return result;
     };
     const result = store && version && !job.reuseStars && self.name !== 'sketch'
       ? await store.through(version + '|galaxy|' + job.key, run) as PreparedScene : await run();
-    if (times) self.postMessage({ times: { ...startTimes(), ...times, sent: performance.now() }, originMs: performance.timeOrigin });
+    if (times) self.postMessage({ times: { ...startTimes(), ...times, sent: profileMs() }, originMs: performance.timeOrigin });
     const { data, stars } = result;
     const transfer = [data.splats.buffer, data.residuals.buffer];
     if (stars) transfer.push(stars.buffer);
@@ -159,16 +173,14 @@ export function startCatalogue(initial: (scenario: string | null) => ProceduralG
     const first = !prewarming;
     prewarming = params;
     if (!first) return;
-    const slice = () => {
-      const p = prewarming;
-      if (!p) return;
-      if (prewarmMerger(p)) {
-        prewarming = undefined;
-        return;
+    const warm = async () => {
+      while (prewarming) {
+        await nextTurn();
+        if (prewarmMerger(prewarming)) prewarming = undefined;
       }
-      setTimeout(slice, 0);
     };
-    setTimeout(slice, 0);
+    heard(warm().finally(() => { prewarming = undefined; }), 'Could not prepare the merger');
+
   }
 
   const childName = 'almagest-companion';

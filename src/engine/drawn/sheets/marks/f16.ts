@@ -1,7 +1,4 @@
-/**
- * IEEE half-precision floats, round to nearest even: the CPU twin of WGSL's `pack2x16float` and
- * `unpack2x16float`, for the merger's f16 timeline snapshots (ADR 0009, 0011).
- */
+// source: IEEE 754 binary16, round to nearest even (ADR 0009, 0011).
 const view = new DataView(new ArrayBuffer(4));
 
 export function toHalf(x: number): number {

@@ -1,3 +1,4 @@
+import { type FieldReply } from '../../search/field/reply';
 import type { Jobs, Plan } from '../../engine/jobs/queue';
 import type { FieldPage } from '../../search/field/page';
 import type { FieldRequest } from '../../search/field/service';
@@ -43,9 +44,10 @@ export class FieldQueue {
       const stop = new AbortController();
       this.asked.set(slot, stop);
       const mine = () => { if (this.asked.get(slot) !== stop) return false; this.asked.delete(slot); return true; };
-      void this.jobs().request<FieldPage>(this.plan, 'page', request, 'screen', stop.signal, () => this.wants.get(slot)?.errorPx ?? errorPx).then(page => {
+      void this.jobs().request<FieldReply>(this.plan, 'page', request, 'screen', stop.signal, () => this.wants.get(slot)?.errorPx ?? errorPx).then(reply => {
         if (!mine()) return;
-        this.held.set(slot, { side, ticks: request.address.ticks, page });
+        if (reply.ok) this.held.set(slot, { side, ticks: request.address.ticks, page: reply.value });
+        else this.failed.set(slot, reply.error.message);
         this.fill();
         this.wake();
       }, (error: unknown) => {

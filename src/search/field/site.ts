@@ -1,12 +1,14 @@
-import { livingPlanet } from '../../kinds/planet/living/of-body';
-import { lapse } from '../../engine/worlds/living/globe';
-import { wet, type Planet } from '../../engine/worlds/living/record';
-import { groundHeight, type World } from '../../kinds/planet/land/ground/relief';
+import { broken } from '../../core/result';
+import { noteFault } from '../../core/spawn';
+import { livingPlanet } from '../../makers/worlds/living/of-body';
+import { lapse } from '../../makers/worlds/living/globe';
+import { wet, type Planet } from '../../makers/worlds/living/record';
+import { groundHeight, type World } from '../../makers/worlds/land/ground/relief';
 import { buildWorldClimate, climateRecordFromPlanet, type WorldClimate } from '../../makers/land/climate';
 import { faceOf } from '../../core/math/cube';
 import { fieldsWith, groundOfCell, worldFor } from '../../engine/fields/near';
-import { landOf, lives } from '../../engine/worlds/system/index';
-import { causeLevel } from '../../kinds/planet/living/ground/causes';
+import { landOf, lives } from '../../session/star-systems/scene';
+import { causeLevel } from '../../makers/worlds/living/ground/causes';
 import { growthOf } from '../../makers/flora/sites/grown';
 import { recall } from '../../universe/census/formation';
 import { openCatalogue } from '../../universe/catalogue/index';
@@ -86,15 +88,22 @@ export class FieldSource {
   }
 
   host(at: Omit<FieldAddress, 'seed' | 'how'>) {
-    const time = read(at.ticks), now = nowIn(this.initial, time);
+    const checked = read(at.ticks);
+    if (!checked.ok) broken('Field addresses have checked times');
+    const time = checked.value, now = nowIn(this.initial, time);
     const source = now === this.now ? this : new FieldSource(this.seed, this.initial, now);
     return source.atMoment(at, time);
   }
 
   private atMoment(at: Omit<FieldAddress, 'seed' | 'how'>, time: Moment) {
     const address = { ...at, seed: this.seed, how: this.initial };
-    const record = once(() => at.galaxy && this.sky.recordNow(at.galaxy, this.etaMpc));
-    const history = once(() => at.galaxy && recall(record()!.galaxy));
+    const record = once(() => {
+      if (!at.galaxy) return;
+      const result = this.sky.recordNow(at.galaxy, this.etaMpc);
+      if (!result.ok) { noteFault(result.error.message, JSON.stringify(at.galaxy)); return; }
+      return result.value;
+    });
+    const history = once(() => { const r = record(); return r && recall(r.galaxy); });
     const field = once(() => at.galaxy && this.far.field(at.galaxy));
     const disc = () => field()?.ctx;
     const regions = once(() => new Map(disc()?.hii?.clusters.map(c => [c.id, c])));

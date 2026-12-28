@@ -1,17 +1,9 @@
-import type { Settings as UniverseSettings } from '../../universe/common';
-import type { FirstLightObs } from '../../kinds/early/background/settings';
-import type { WebObs } from '../../kinds/early/web/view';
-import type { CameraState } from '../../core/camera/state';
-import type { LookId } from '../../engine/camera/graph/looks';
-
+import { broken } from '../../core/result';
 import {
   RADIATIVE_SPLAT_3D_FLOATS, SHIFT_FLAGS, SplatFlags, SplatEmitterFamily, withClassId, withComponent, withProvenance,
   withLevel, withArchetype, withFamily, withFrame,
 } from '../../generated/abi.gen';
 
-import type { DarkObs } from '../../engine/camera/observe/dark-matter-look';
-import type { NumbersObs } from '../../engine/camera/observe/numbers/read';
-import type { SenseObs } from '../../engine/camera/senses/sense';
 export * from '../../generated/abi.gen';
 
 export const VolumeKind = { STELLAR: 6, CLUSTER: 7 } as const;
@@ -66,25 +58,8 @@ export type ModeATelescopeOpticsId = 'off' | 'hst' | 'jwst' | 'roman';
 
 export type CameraPresetSelectionId = import('./spectrum/instrument-ids.gen').PhysicalCameraPresetId;
 
-/**
- * GPU shader inspection modes:
- * 0 = Photometric Radiative Composite (+ Lensing & Deep Field)
- * 1 = 3D Dust Optical Depth tau_V Heatmap (Inferno)
- * 2 = 3D Foreground Transmittance T_fg RGB Map
- * 3 = Multi-Scale Hierarchy / Octree Cell Level False-Colour
- * 4 = Compositional Archetype & Component ID False-Colour
- * 5 = Tile Primitive Overdraw Heatmap (Turbo)
- * 6 = Pure 3D Volumetric Dust/Gas In-Scattering & Crepuscular God-Ray Field
- */
-export type ShaderDebugMode = 0 | 1 | 2 | 3 | 4 | 5 | 6;
-
-export type OctreeChannel = 'dust' | 'gas' | 'ionised' | 'stars' | 'whole';
-
-export interface FieldChoice {
-  layout: 'side' | 'height';
-  list: readonly { id: string; name: string; unit: string; shape: string; why?: string }[];
-  pointer?: [number, number];
-}
+import type { FieldChoice, OctreeChannel, ShaderDebugMode } from '../../core/drawing/views';
+export type { FieldChoice, OctreeChannel, ShaderDebugMode };
 export interface DebugOverlayConfig {
   fields?: FieldChoice;
   system?: string;
@@ -280,164 +255,6 @@ export interface ProceduralGalaxyParams {
   starSubjectBright?: number;
 }
 
-export interface WorldMapObs { id: string; over?: string[]; at?: number }
-export interface ObsState extends UniverseSettings, DarkObs, NumbersObs, FirstLightObs, WebObs, SenseObs {
-  worldMap?: WorldMapObs;
-  surveyPreset: SurveyPresetId;
-  bandIds: [string, string, string];
-  bandPalette?: import('../../engine/camera/observe/band-colours').BandColour[];
-  bandWavelengthsUm: [number, number, number];
-  bandWidths?: [number | null, number | null, number | null];
-  bandWhiteK?: number;
-  bandTint?: [number, number, number];
-  bandLabels: [string, string, string];
-  distanceMpc: number;
-  redshiftZ: number;
-  enableDust: boolean;
-  presentMode: 0 | 1 | 2;
-  viewSurveyMode?: ViewSurveyModeId;
-  telescopeOptics?: ModeATelescopeOpticsId;
-  provenanceFilter: -1 | 0 | 1 | 2;
-  dustShafts?: number;
-  displayGainMult?: number;
-  exposeForGalaxy?: boolean;
-    lookChosen?: boolean;
-  ownCamera?: string;
-  exposureGlide?: boolean; meterByArea?: boolean; farWings?: boolean;
-  hazeShadows?: boolean; litExposure?: boolean; litFilm?: boolean;
-  halphaNarrowbandWeight?: number;
-  shaderDebugMode?: ShaderDebugMode;
-
-  // --- Stage S0 v3 Cosmological Deep Field & Keeton (2001) Lensing ---
-  enableDeepField?: boolean; skyBudgetBytes?: number; skyBudgetMs?: number;
-  universeSeed?: number;
-  universeAt?: string;
-  farSky?: boolean;
-  enableForegroundStars?: boolean;
-  spikeMode?: DiffractionSpikeMode;
-
-  enableLensing?: boolean;
-  /** Einstein radius theta_E in galaxy angular units (h_R equivalent on sky, 0..3.5). */
-  einsteinRadius?: number;
-  /** Lens projected minor-to-major axis ratio q_L in [0.2, 0.999]. */
-  lensAxisRatioQ?: number;
-  /** Non-singular isothermal core radius s_c in [0.0, 0.8]. */
-  lensCoreRadius?: number;
-  lensPaDeg?: number;
-  /** External tidal shear magnitude gamma_ext in [0.0, 0.35]. */
-  shearGamma?: number;
-  shearPhiDeg?: number;
-  enableLensedSource?: boolean;
-  sourceOffsetX?: number;
-  sourceOffsetY?: number;
-  sourceScale?: number;
-  sourceRedshiftZ?: number;
-  lensMode?: StrongLensMode;
-  lensedDrawing?: boolean;
-  lensLock?: boolean;
-  /** Foreground Milky Way Integrated Flux Nebula (IFN) galactic dust cirrus intensity in [0, 1.5] (default 0.15). */
-  cirrusStrength?: number;
-  artefactMode?: ArtefactOverlayMode;
-  /** Vertical CCD saturation bleed column intensity on extreme bright stars in [0, 1]. */
-  ccdBleed?: number;
-  pressProcessing?: boolean;
-  pressShoulder?: number;
-  pressDetail?: number;
-  pressSaturation?: number;
-  luptonQ?: number;
-
-  /** Tier-A 3D dust/PDR forward Mie + reflection-nebula in-scattering strength in [0, 2.5] (default 1.0). */
-  volumetricScattering?: number;
-  /** Wrenninge 3-octave multiple-scattering internal cloud glow multiplier in [0.2, 1.6] (default 1.0). */
-  multiScatterBoost?: number;
-
-  filmDevice?: import('../../engine/film/device').FilmId | 'telescope';
-  directRadiance?: boolean;
-  surveyReplay?: boolean;
-  surveyStretch?: boolean;
-  exposureProgram?: 'Auto'|'P'|'Av'|'Tv'|'M';
-  flash?: 'auto' | 'on' | 'slow';
-  torch?: import('../../core/light/torch').Torch;
-  iso?: number;
-  filmProgram?: 'Av'|'Tv'|'P'|'Auto';
-  filmIndex?: number;
-  filmSeconds?: number;
-  filmAperture?: number;
-  filmAutomatic?: boolean;
-  filmTracking?: boolean;
-  filmHandHeld?: boolean;
-  filmCrop?: number;
-  filmSkyMag?: number;
-  filmTemperatureC?: number;
-  filmDevelopmentMin?: number;
-  filmLeak?: number;
-  filmLeakStyle?: string;
-  filmAgeYears?: number;
-  filmStorageC?: number;
-  filmDefects?: Partial<Record<import('../../engine/film/parameters').Defect, number>>;
-  filmPullSpeed?: number;
-  filmShield?: number;
-  filmPocket?: boolean;
-  filmSpread?: number;
-  filmPresentation?: 'image' | 'print' | 'table';
-  filmFrameEdition?: string;
-  filmDoseMRPerYear?: number;
-  filmDust?: number;
-  filmHair?: number;
-  filmScratches?: number;
-  filmLightPiping?: number;
-  filmBackingFog?: number;
-  filmPressureMarks?: number;
-  filmFrameNumber?: number;
-  filmExposureIndex?: number;
-  filmGrainPerExposure?: boolean;
-  rotatorDeg?: number;
-  pulseFuv?: number;
-  pulseNuv?: number;
-  cameraPreset?: CameraPresetSelectionId;
-  apertureDiameterM?: number;
-  unlockOptics?: boolean;
-  zoomLens?: boolean;
-  focalLengthM?: number;
-  exposureTimeSec?: number;
-  gainEPerAdu?: number;
-  stackCount?: number;
-  fullWellElectrons?: number;
-  readNoiseElectrons?: number;
-  skyMagArcsec2?: number;
-  observerLocation?: 'auto' | 'earth' | 'in_situ';
-  eclipticLatitudeDeg?: number;
-  freezeDetectorNoise?: boolean;
-  detectorFrame?: number;
-  enableSaturationBleed?: boolean;
-  displayGamut?: 'srgb' | 'display-p3';
-  look?: LookId;
-  whiteBalance?: 'auto' | 'sunlight' | 'starlight' | 'kelvin';
-  whiteKelvin?: number;
-  drawn?: import('../../engine/drawn/records').DrawnSettings;
-  overlays?: ('DarkMatter' | 'Numbers' | 'WorldMap' | 'Senses' | 'Drawing')[];
-  showAtRest?: boolean;
-  tonemapMode?: 'cinematic_asinh' | 'lupton_asinh' | 'filmic_aces';
-  autoExposure?: boolean;
-  meteringMode?: 'matrix' | 'centre' | 'spot' | 'highlight';
-  preferHdrDisplay?: boolean;
-  displayHeadroom?: number;
-  /** Optional camera-velocity flight motion blur strength in [0, 1] (off = 0 by default). */
-  motionBlurStrength?: number;
-}
-
-export interface PersistentGalaxyState {
-  whole?: 1;
-  version:
-    | 'galaxy-jepa-s0-v2'
-    | 'galaxy-jepa-s0-v3'
-    | 'galaxy-jepa-s0-v4'
-    | 'galaxy-jepa-s0-v5';
-  params: ProceduralGalaxyParams;
-  camera: CameraState;
-  obs: ObsState;
-}
-
 const _CONV_BUF = new ArrayBuffer(4);
 const _CONV_F32 = new Float32Array(_CONV_BUF);
 const _CONV_U32 = new Uint32Array(_CONV_BUF);
@@ -482,14 +299,14 @@ export function packPopulationBits(
   flags = 0,
 ): number {
   if (!Number.isInteger(flags) || flags < 0 || flags > (0xffffffff >>> SHIFT_FLAGS)) {
-    throw new RangeError('Invalid extended splat flags');
+    broken('Invalid extended splat flags', RangeError);
   }
   return withProvenance(withComponent(withClassId(flags << SHIFT_FLAGS, clsId), component), provenance);
 }
 
 export function copySplatRecords(dst: Float32Array, start: number, src: Float32Array, count: number): void {
   const n = count * RADIATIVE_SPLAT_3D_FLOATS;
-  if (!Number.isInteger(count) || count < 0 || n > src.length) throw new RangeError('Invalid splat count');
+  if (!Number.isInteger(count) || count < 0 || n > src.length) broken('Invalid splat count', RangeError);
   new Uint32Array(dst.buffer, dst.byteOffset, dst.length).set(
     new Uint32Array(src.buffer, src.byteOffset, n), start * RADIATIVE_SPLAT_3D_FLOATS,
   );

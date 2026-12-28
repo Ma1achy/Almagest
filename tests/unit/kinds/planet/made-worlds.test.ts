@@ -6,14 +6,14 @@ import landWgsl from '../../../../src/kinds/planet/land/page/land.wgsl?raw';
 import { cloudLand, grains, groundSent } from '../../../../src/makers/land/cloud-ground/index';
 import { WORLDS } from '../../../../src/makers/land/planet-surfaces/worlds';
 import { CELLS, STORE, direction, finestLevel, nodeAt, texelM } from '../../../../src/core/math/cube';
-import { BRIGHT, geologyOf, inWorker, lawOf, type MadeKind, madeList, madeSheet, madeWorld, oldWorld } from '../../../../src/kinds/planet/land/made/index';
-import { onOld } from '../../../../src/engine/things/site-place';
-import { madePage } from '../../../../src/kinds/planet/land/made/page';
+import { BRIGHT, geologyOf, inWorker, lawOf, type MadeKind, madeList, madeSheet, madeWorld, oldWorld } from '../../../../src/makers/worlds/made/index';
+import { onOld } from '../../../../src/makers/worlds/site-place';
+import { madePage } from '../../../../src/makers/worlds/made/page';
 import { scale } from '../../../../src/makers/land/noise';
 import { makePage, shareOf } from '../../../../src/kinds/planet/land/page/index';
-import { groundHeight, world } from '../../../../src/kinds/planet/land/ground/relief';
+import { groundHeight, world } from '../../../../src/makers/worlds/land/ground/relief';
 import { LAND_VIEWS, landScene } from '../../../../src/kinds/planet/land/views';
-import { SUBSTANCES } from '../../../../src/kinds/planet/land/page/spectra';
+import { SUBSTANCES } from '../../../../src/makers/worlds/land/spectra';
 import type { Vector3 } from '../../../../src/core/light/sunlight';
 
 interface Spot { kind: MadeKind; level: number; face: number; x: number; y: number }

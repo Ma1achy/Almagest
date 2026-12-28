@@ -2,8 +2,10 @@
 // circle, broad like the wave they answer to: x over 1 Gyr, y 100 Myr-1 Gyr. The rows hold
 // their depths (stellar-volume.ts armDepth, stellar-ages.ts middleDepth); von Mises across the arm, ARM_K sharp, as arms
 // are more peaked than a sinusoid and narrower than the gaps (Rix & Rieke 1993).
+// rows of ARMS: written by tools/rows/write.mjs, do not edit
 const ARM_K: f32 = 1.5;
-const ARM_MEAN: f32 = .367425;
+const ARM_MEAN: f32 = 0.367425;
+// end of the rows of ARMS
 fn arms(xy: vec2f, depths: vec2f) -> vec2f {
   let r = length(xy);
   let u = min(254.999, r * 64.);

@@ -13,7 +13,7 @@ animals = { path = "animals" }
 animals-2 = { path = "posed-animals" }
 creature-generator = { path = "creature-generator" }
 cloud-life = { path = "cloud-life" }
-motion = { package = "rosse-motion", path = "../../motion/core" }
+motion = { package = "rosse-motion", path = "../../motion/core", default-features = false }
 [profile.release]
 opt-level = 3
 lto = true

@@ -1,12 +1,13 @@
+import { failed, succeeded, type Result } from '../../core/result';
 export interface Grey { w: number; h: number; v: Uint8Array }
 export interface Target { x: number; y: number; /** Pixels a module. */ m: number }
 export const MAX_PIXELS = 40_000_000;
 
-export function grey(data: ArrayLike<number>, w: number, h: number): Grey {
-  if (!(w > 0 && h > 0 && w * h <= MAX_PIXELS && data.length >= 4 * w * h)) throw new RangeError('Picture size out of range');
+export function grey(data: ArrayLike<number>, w: number, h: number): Result<Grey, { kind: 'size'; width: number; height: number }> {
+  if (!(w > 0 && h > 0 && w * h <= MAX_PIXELS && data.length >= 4 * w * h)) return failed({ kind: 'size', width: w, height: h });
   const v = new Uint8Array(w * h);
   for (let i = 0; i < v.length; i++) v[i] = (data[4 * i]! * 77 + data[4 * i + 1]! * 150 + data[4 * i + 2]! * 29) >> 8;
-  return { w, h, v };
+  return succeeded({ w, h, v });
 }
 export function sizes(g: Grey): Grey[] {
   const out = [g];

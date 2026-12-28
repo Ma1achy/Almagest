@@ -1,5 +1,5 @@
 import type { CraftedRegion } from '../../../makers/galaxy/physics/nebular/crafted/region';
-import { Table } from '../../../engine/memory/table';
+import { Table } from '../../../core/memory/table';
 import { craftGas, CRAFT_PIECES, CRAFT_SEGMENTS, hasCrafted, sweptGas, type CraftedGas, type TileRead, type Vector3 } from '../../../makers/galaxy/physics/nebular/crafted/index';
 import { buildCraftMap } from '../../../makers/galaxy/physics/nebular/crafted/front';
 import { buildFrontMap, octEncode, type FrontSource, type GasDensity } from '../../../makers/galaxy/physics/nebular/front';

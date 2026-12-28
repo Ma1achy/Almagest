@@ -1,17 +1,6 @@
-import type { Air as BodyAir } from '../../worlds/air';
+import type { Air as BodyAir } from '../../../makers/worlds/air';
 import { gasLaw } from '../../sound/medium';
-import type { NightObs } from './night/palette';
 import { STUFF, type Stuff } from './sound';
-
-export type SenseId = 'sound' | 'laser' | 'heat' | 'night';
-export interface SenseObs extends NightObs {
-  sense?: SenseId;
-  /** Seconds after the first knock, while the clock stands. */
-  senseAt?: number;
-  /** Ends of the scale of warmth, C; -12 and 30 without them. */
-  senseCold?: number; senseWarm?: number;
-  senseLegend?: boolean;
-}
 export type Vector3 = [number, number, number];
 
 export const PITCH: Vector3 = [400, 3000, 20000];

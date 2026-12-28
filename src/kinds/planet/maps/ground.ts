@@ -1,10 +1,10 @@
 import { atOnce } from '../../../makers/galaxy/slices';
 import { worldFor } from '../../../engine/fields/near';
 import { CELLS, STORE, direction, nodeAt, texelM } from '../../../core/math/cube';
-import { inWorker, painted } from '../land/made';
+import { inWorker, painted } from '../../../makers/worlds/made';
 import { makePage, shareOf, steep } from '../land/page';
-import { listOf, matter, sheet, type Land, type Matter } from '../land/ground/relief';
-import type { Globe } from '../../../engine/worlds/living/globe';
+import { listOf, matter, sheet, type Land, type Matter } from '../../../makers/worlds/land/ground/relief';
+import type { Globe } from '../../../makers/worlds/living/globe';
 
 const LEVEL = 1;
 export const FINE = CELLS * 2 ** LEVEL;

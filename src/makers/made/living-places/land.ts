@@ -1,6 +1,7 @@
 // @ts-nocheck
 // source: cloud/buildings 18d744f11 living-places/land.ts
 import { existsSync } from '../node.ts';
+import { broken } from '../../../core/result';
 import { landIn } from '../towns/land';
 import { mix, noise, sat, smooth, type Vector3 } from '../living-ground/kit.ts';
 import type { Spot } from '../living-ground/place.ts';
@@ -9,7 +10,7 @@ import type { Land } from './stand.ts';
 const HOME = `${import.meta.dirname}/../planet-climate/out/terra`;
 export class Solved {
   n: number; p: { half: number; h: Float32Array; a: Float32Array; w: Float32Array; ice: Float32Array }[] = [];
-  constructor(name: string) { const { n, p } = landIn(name); this.n = n; this.p = p; }
+  constructor(name: string) { const read = landIn(name); if (!read.ok) broken(read.error.message); const { n, p } = read.value; this.n = n; this.p = p; }
   static has(name: string): boolean { return existsSync(`${HOME}/${name}.site`); }
   private read(a: Float32Array, half: number, x: number, y: number): number { const n = this.n, c = n / (2 * half), u = Math.min(Math.max((x + half) * c - 0.5, 1), n - 3.001), v = Math.min(Math.max((y + half) * c - 0.5, 1), n - 3.001), i = u | 0, j = v | 0, f = u - i, g = v - j, w = (t: number): [number, number, number, number] => [(1 - t) ** 3 / 6, (3 * t * t * t - 6 * t * t + 4) / 6, (-3 * t * t * t + 3 * t * t + 3 * t + 1) / 6, t * t * t / 6], X = w(f), Y = w(g); let s = 0; for (let q = 0; q < 4; q++) { const o = (j + q - 1) * n + i - 1; s += Y[q]! * (X[0] * a[o]! + X[1] * a[o + 1]! + X[2] * a[o + 2]! + X[3] * a[o + 3]!); } return s; }
   get(k: 'h' | 'a' | 'w' | 'ice', x: number, y: number): number { const m = Math.max(Math.abs(x), Math.abs(y)); let v = 0; for (let q = 0; q < this.p.length; q++) { const p = this.p[q]!, t = 1 - smooth(0.80, 0.97, m / p.half); if (q && t <= 0) break; if (t >= 1 && q + 1 < this.p.length && m < this.p[q + 1]!.half * 0.8) continue; v = q ? mix(v, this.read(p[k], p.half, x, y), t) : this.read(p[k], p.half, x, y); } return v; }

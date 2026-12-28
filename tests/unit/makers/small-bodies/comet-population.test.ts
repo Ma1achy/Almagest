@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 import { describe, expect, it } from 'vitest';
 import type { Vector3 } from '../../../../src/core/light/sunlight';
 import { filmMoment, moment, steps } from '../../../../src/universe/time/clock';
@@ -5,7 +6,7 @@ import { makeSystem } from '../../../../src/universe/systems/make';
 import { places } from '../../../../src/universe/systems/orbits/orbit';
 import { AU, G, massOf, SUN_KG, type Body, type StarSystem } from '../../../../src/universe/systems/record';
 import { sceneFrame } from '../../../../src/universe/time/scene-frames';
-import { outward, placed, systemFrame } from '../../../../src/engine/worlds/system/index';
+import { outward, placed, systemFrame } from '../../../../src/session/star-systems/scene';
 import { cometActivity, iceGives, openIce, patches, sunlit, TALL, turnsBack, WIDE, type CometState } from '../../../../src/makers/small-bodies/comet';
 import { cometNow } from '../../../../src/makers/small-bodies/comet-now';
 import { formOf, waysRound } from '../../../../src/makers/small-bodies/form';
@@ -153,7 +154,7 @@ describe('small bodies of generated systems', () => {
   it('answer the register on their own shape', () => {
     const { s, b } = smalls.find(x => x.b.kind === 'comet')!, belt = s.belts[0];
     const host = { ...new FieldSource(1).host({ ticks: '0' }), system: () => s as StarSystem, where: () => places(s, 0n), body: () => b as Body, planet: () => undefined, land: () => ({}), mix: () => undefined };
-    const read = (id: string, dir?: Vector3) => fieldAnswer({ ...host, address: { seed: 1, ticks: '0', body: b.id, belt: belt?.id } } as never, id, dir ? { dir } : {}).value;
+    const read = (id: string, dir?: Vector3) => valueOf(fieldAnswer({ ...host, address: { seed: 1, ticks: '0', body: b.id, belt: belt?.id } } as never, id, dir ? { dir } : {})).value;
     expect(read('planet.smallSort')).toBe(smallBodyOf(s, b).form.sort);
     expect(read('ground.pull', [1, 0, 0])).toBeGreaterThan(0);
     expect(read('planet.comaRate')).toBeCloseTo(cometNow(s, b, 0n)!.gasKgS, 9);

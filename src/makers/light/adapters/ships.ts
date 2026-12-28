@@ -56,7 +56,7 @@ export function shipGives(
         watts: hullThermal.watts,
         temperatureK: r.hullTemperatureK,
         basis: 'theory',
-        source: 'engine/matter/surface/substances.ts CRAFT + makers/light/material-law.ts',
+        source: 'makers/stuffs/substances.ts CRAFT + makers/light/material-law.ts',
       });
     }
   }
@@ -77,7 +77,7 @@ export function shipGives(
         direction: 'dayside',
         watts: hullRefl.watts,
         basis: 'extrapolated',
-        source: 'engine/matter/surface/substances.ts CRAFT',
+        source: 'makers/stuffs/substances.ts CRAFT',
       });
     }
   }

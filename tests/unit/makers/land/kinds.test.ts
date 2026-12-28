@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 /** The lands of cloud/land-kinds and the rock of cloud/rock-look as made ground, against what the old picture maker's tiles held (fixture: nodes of its bake, every width). */
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
@@ -8,7 +9,7 @@ import type { Painting } from '../../../../src/makers/land/site';
 import { SIDE, WORDS, columnsIn, mesh } from '../../../../src/kinds/hanging-rock/index';
 import { CELLS, STORE } from '../../../../src/core/math/cube';
 import { makePage } from '../../../../src/kinds/planet/land/page/index';
-import { world } from '../../../../src/kinds/planet/land/ground/relief';
+import { world } from '../../../../src/makers/worlds/land/ground/relief';
 import { LAND_VIEWS } from '../../../../src/kinds/planet/land/views';
 
 const old = JSON.parse(readFileSync(new URL('../../../fixtures/land-makers/kinds.json', import.meta.url), 'utf8')) as { id: string; at: [number, number, number, number][] }[];
@@ -27,7 +28,7 @@ it('makes pages that meet', () => {
 }, 60000);
 it('close rock stands as columns cut small, and only where the old scene had bodies', () => {
   expect(LAND_KINDS.filter(hasHanging).length).toBeGreaterThan(15); expect(hasHanging('kind-spring-ground')).toBe(false); expect(hasHanging('rock-balls')).toBe(false);
-  const all = columnsIn('rock-granite', [-6, 2, 6, 14]), side = all[0]!.side, t = performance.now(), made = all.map(c => mesh(c, 20)), full = made.filter(m => m.index.length > 0).length, one = performance.now(), fine = mesh(all[all.length >> 1]!, 128);
+  const all = valueOf(columnsIn('rock-granite', [-6, 2, 6, 14])), side = all[0]!.side, t = performance.now(), made = all.map(c => mesh(c, 20)), full = made.filter(m => m.index.length > 0).length, one = performance.now(), fine = mesh(all[all.length >> 1]!, 128);
   console.log('granite:', all.length, 'columns of', side, 'm,', full, 'with a face,', (one - t).toFixed(0), 'ms; one cut fine', (performance.now() - one).toFixed(0), 'ms,', fine.words.length / WORDS, 'corners'); expect(side).toBeLessThan(SIDE); expect(full).toBeGreaterThan(8);
 }, 300000);
-it('steams where its land did', () => { const c = makeCloud({ site: 'kind-geyser', sun: [0.6, 0.5, 0.62] }); console.log('geyser', [...c.words.slice(0, 3)].join('x'), 'thickest', c.most.toPrecision(3), 'at', c.at.map(x => x.toFixed(1)).join(' ')); expect(c.most).toBeGreaterThan(0.01); expect(c.at[2]).toBeGreaterThan(0); }, 120000);
+it('steams where its land did', () => { const c = valueOf(makeCloud({ site: 'kind-geyser', sun: [0.6, 0.5, 0.62] })); console.log('geyser', [...c.words.slice(0, 3)].join('x'), 'thickest', c.most.toPrecision(3), 'at', c.at.map(x => x.toFixed(1)).join(' ')); expect(c.most).toBeGreaterThan(0.01); expect(c.at[2]).toBeGreaterThan(0); }, 120000);

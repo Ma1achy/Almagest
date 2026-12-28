@@ -5,7 +5,7 @@ fn named(i: usize) -> &'static str { if i < 4 { PLACES[i % 2] } else { OTHERS[i 
 static mut SITE: Option<(usize, Site)> = None; static mut HELD: Vec<u32> = vec![]; static mut ROOM: Vec<f32> = vec![];
 fn hold(v: Vec<u32>) { unsafe { *std::ptr::addr_of_mut!(HELD) = v } }
 fn room_() -> &'static mut Vec<f32> { unsafe { &mut *std::ptr::addr_of_mut!(ROOM) } }
-fn site(i: usize) -> &'static mut Site { crate::scenes::WIDE.store(i == 2 || i == 3, std::sync::atomic::Ordering::Relaxed); let s = unsafe { &mut *std::ptr::addr_of_mut!(SITE) }; if s.as_ref().map_or(true, |q| q.0 != i) { *s = Some((i, Site::new(place(named(i), 1.0).unwrap()))); } &mut s.as_mut().unwrap().1 }
+fn site(i: usize) -> &'static mut Site { crate::scenes::WIDE.store(i == 2 || i == 3, std::sync::atomic::Ordering::Relaxed); let s = unsafe { &mut *std::ptr::addr_of_mut!(SITE) }; if s.as_ref().map_or(true, |q| q.0 != i) { *s = Some((i, Site::new(place(named(i), 1.0).expect("every name in PLACES and OTHERS has a ground design")))); } &mut s.as_mut().expect("the site was retained or just made").1 }
 #[no_mangle] pub extern "C" fn at() -> *const u32 { unsafe { (*std::ptr::addr_of!(HELD)).as_ptr() } }
 #[no_mangle] pub extern "C" fn size() -> usize { unsafe { (*std::ptr::addr_of!(HELD)).len() } }
 #[no_mangle] pub extern "C" fn room(n: usize) -> *mut f32 { let r = room_(); r.resize(n, 0.0); r.as_mut_ptr() }

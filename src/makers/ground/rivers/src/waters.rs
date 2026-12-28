@@ -1,5 +1,5 @@
-use crate::{course::*, draw::*, heaven::*, hydro::*, land::G, m::*, paint::*, pat::*, scenes::Put, scenes2::*, stone::*, stretch::*};
-use crate::planet_water::{Base, Record};
+use crate::{course::*, draw::*, heaven::*, hydro::*, land::G, m::*, paint::*, pat::*, scenes::Put, scenes2::*, stretch::*};
+use crate::planet_water::Record;
 type F2 = Box<dyn Fn(f32, f32) -> f32 + Sync>;
 fn dull(q: f32, s: f32) -> Course { let p: Vec<[f32; 4]> = (0..60).map(|i| [(i as f32 - 30.0) * 4.0, 0.0, -s * (i as f32 - 30.0) * 4.0, q]).collect(); Course::new(&p, &|q, s| Hydro::new(q, s, 0.05, 9.81)) }
 fn free(st: Stuff, seed: u32, c: Course, still: bool, level: F2, ground: F2) -> &'static Stretch { Box::leak(Box::new(Stretch { c, st, seed, g: 9.81, land: Box::new(|_, _| 0.0), plain: 3.0, lakes: vec![], r: 1e6, free: Some(Free { level, ground, still }), stage: 0.0 })) }
@@ -24,7 +24,7 @@ pub fn kind(name: &str, a: &Args, k: Kind) -> Kind {
         "lake" | "tarn" | "salt" | "crater" | "pond" | "bog" => lake(name, a, k),
         "plunge" | "curtain" | "cascade" | "stepped" => falls(name, a, k),
         "titan" | "mars" | "hot" | "canyon" | "delta" | "marsh" => worlds(name, a, k),
-        _ => panic!("no water {name}"),
+        _ => unreachable!("every water in the river site table has a design: {name}"),
     }
 }
 fn lake(name: &str, a: &Args, k: Kind) -> Kind {

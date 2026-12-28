@@ -1,3 +1,4 @@
+import { broken } from '../../../../../core/result';
 import caseB from '../../data/gas/case-b.json';
 import { NATIVE_CURVES as BANDS } from '../../cones';
 
@@ -49,7 +50,7 @@ export function alphaEff(line: CaseBLine, teK = 1e4, neCm3 = 100) {
 
 export function throughputAt(bandId: string, um: number) {
   const c = BANDS[bandId];
-  if (!c) throw new Error('No native curve for ' + bandId);
+  if (!c) broken('No native curve for ' + bandId);
   const { um: x, t } = c;
   if (um <= x[0]! || um >= x[x.length - 1]!) return 0;
   let lo = 0, hi = x.length - 1;
@@ -63,7 +64,7 @@ export function throughputAt(bandId: string, um: number) {
 
 export function lineFilterWeight(bandId: string, restUm: number, z = 0, vKms = 0) {
   const c = BANDS[bandId];
-  if (!c) throw new Error('No native curve for ' + bandId);
+  if (!c) broken('No native curve for ' + bandId);
   const um = restUm * (1 + z) * (1 + vKms / C_KMS);
   const t = throughputAt(bandId, um) * (c.ha && restUm > .6545 && restUm < .659 ? c.ha : 1);
   return c.response === 'energy' ? t / (um * c.nuNorm) : t / c.lnNorm;
@@ -75,7 +76,7 @@ export function hasNativeCurve(bandId: string) {
 
 export function bandMean(bandId: string, f: (restUm: number) => number, z = 0) {
   const c = BANDS[bandId];
-  if (!c) throw new Error('No native curve for ' + bandId);
+  if (!c) broken('No native curve for ' + bandId);
   const { um: x, t } = c;
   const energy = c.response === 'energy';
   const w = (i: number) => t[i]! * f(x[i]! / (1 + z)) / (energy ? x[i]! * x[i]! : x[i]!);

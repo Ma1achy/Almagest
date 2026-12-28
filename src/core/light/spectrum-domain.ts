@@ -1,3 +1,4 @@
+import { broken } from '../result';
 export const C = 2.99792458e10;
 export const H = 6.62607015e-27;
 export const KB = 1.380649e-16;
@@ -33,8 +34,8 @@ export class SpectralDomainError extends RangeError {
 }
 
 export function assertInDomain(nu: number, quantity: string) {
-  if (!(nu >= NU_MIN)) throw new SpectralDomainError(quantity, nu, 'below 100 Hz a wave follows the magnetic field and is not light');
-  if (!(nu <= NU_MAX)) throw new SpectralDomainError(quantity, nu, 'above 1e20 eV no parent particle is measured');
+  if (!(nu >= NU_MIN)) broken('below 100 Hz a wave follows the magnetic field and is not light', reason => new SpectralDomainError(quantity, nu, reason));
+  if (!(nu <= NU_MAX)) broken('above 1e20 eV no parent particle is measured', reason => new SpectralDomainError(quantity, nu, reason));
 }
 
 export type Basis = 'measured' | 'theory' | 'extrapolated';

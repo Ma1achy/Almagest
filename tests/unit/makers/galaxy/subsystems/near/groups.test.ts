@@ -9,7 +9,7 @@ import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, Word } from '../../../../../../src
 import { half } from '../../../../../../src/makers/galaxy/scene/regions/young-map';
 import { bandLight, drawnShares, K_R } from '../../../../../../src/makers/galaxy/subsystems/near/field';
 import { compileBandLut } from '../../../../../../src/makers/galaxy/spectrum/spectra';
-import { makeDefaultObs } from '../../../../../../src/session/defaults';
+import { makeDefaultObs } from '../../../../../../src/engine/camera/defaults';
 
 const { structureCtx: ctx, splats, count: catalogueCount } = generateProceduralSplats(withGenerator(SCENARIO_BY_ID.get('milky_way')!.params, 'measured'));
 const field = { ...nearInput(ctx, splats, catalogueCount)!, real: false };

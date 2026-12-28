@@ -1,3 +1,4 @@
+import { failed, succeeded, type Result } from '../../core/result';
 import type { Catalogue } from './decode';
 import { fieldValue, type Field } from './fields';
 
@@ -24,31 +25,40 @@ export const GALAXY_TYPES = {
 export type GalaxyType = keyof typeof GALAXY_TYPES;
 export const GALAXY_TYPE_NAMES = Object.keys(GALAXY_TYPES) as GalaxyType[];
 
-function testOf(type: string): Test {
-  if (!Object.hasOwn(GALAXY_TYPES, type))
-    throw new RangeError(`unknown type ${JSON.stringify(type)}`);
-  return GALAXY_TYPES[type as GalaxyType];
+export type QueryFault =
+  | { kind: 'type'; type: string; message: string }
+  | { kind: 'number'; name: string; message: string }
+  | { kind: 'field'; field: string; message: string }
+  | { kind: 'cone'; dec: number; radiusArcsec: number; message: string };
+
+function testOf(type: string): Result<Test, QueryFault> {
+  if (!Object.hasOwn(GALAXY_TYPES, type)) return failed({ kind: 'type', type, message: `Unknown galaxy type ${type}` });
+  return succeeded(GALAXY_TYPES[type as GalaxyType]);
 }
 
-export function ofType(cat: Catalogue, type: GalaxyType, limit = Infinity): number[] {
-  const f = testOf(type);
+export function ofType(cat: Catalogue, type: GalaxyType, limit = Infinity): Result<number[], QueryFault> {
+  const test = testOf(type);
+  if (!test.ok) return test;
+  const f = test.value;
   const out: number[] = [];
   for (let i = 0; i < cat.n && out.length < limit; i++) if (f(i, cat.cols)) out.push(i);
-  return out;
+  return succeeded(out);
 }
 
 /**
  * A galaxy of a type, uniformly among its matches (null if there are none).
  * @param rand a uniform [0, 1) source, e.g. `Math.random`
  */
-export function randomOf(cat: Catalogue, type: GalaxyType, rand: () => number): number | null {
-  const f = testOf(type);
+export function randomOf(cat: Catalogue, type: GalaxyType, rand: () => number): Result<number | null, QueryFault> {
+  const test = testOf(type);
+  if (!test.ok) return test;
+  const f = test.value;
   let count = 0;
   for (let i = 0; i < cat.n; i++) if (f(i, cat.cols)) count++;
-  if (!count) return null;
+  if (!count) return succeeded(null);
   let k = Math.min(count - 1, Math.floor(rand() * count));
-  for (let i = 0; i < cat.n; i++) if (f(i, cat.cols) && k-- === 0) return i;
-  return null;
+  for (let i = 0; i < cat.n; i++) if (f(i, cat.cols) && k-- === 0) return succeeded(i);
+  return succeeded(null);
 }
 
 export function indexOfObjid(cat: Catalogue, id: bigint): number {
@@ -140,9 +150,9 @@ export interface QueryResult {
   total: number;
 }
 
-export function filter(cat: Catalogue, q: Query): QueryResult {
-  if (q.type !== undefined && !Object.hasOwn(GALAXY_TYPES, q.type))
-    throw new RangeError(`unknown type ${JSON.stringify(q.type)}`);
+export function filter(cat: Catalogue, q: Query): Result<QueryResult, QueryFault> {
+  const type = q.type === undefined ? undefined : testOf(q.type);
+  if (type && !type.ok) return type;
   const numbers: [string, number | undefined][] = [
     ['offset', q.offset],
     ['limit', q.limit],
@@ -155,15 +165,12 @@ export function filter(cat: Catalogue, q: Query): QueryResult {
     ]),
   ];
   for (const [name, v] of numbers)
-    if (v !== undefined && Number.isNaN(v)) throw new RangeError(`${name} is not a number`);
+    if (v !== undefined && !Number.isFinite(v)) return failed({ kind: 'number', name, message: `${name} must be a finite number` });
   for (const c of q.where ?? [])
-    if (!Object.hasOwn(cat.cols, c.field))
-      throw new RangeError(`unknown field ${JSON.stringify(c.field)}`);
+    if (!Object.hasOwn(cat.cols, c.field)) return failed({ kind: 'field', field: c.field, message: `Unknown field ${c.field}` });
   if (q.cone && !(q.cone.radiusArcsec >= 0 && Math.abs(q.cone.dec) <= 90))
-    throw new RangeError(
-      'the cone needs a radius of at least 0 and a declination within 90 degrees',
-    );
-  const test: Test | null = q.type ? GALAXY_TYPES[q.type] : null;
+    return failed({ kind: 'cone', ...q.cone, message: 'The cone needs a radius of at least 0 and a declination within 90 degrees' });
+  const test = type?.value;
   const where = q.where ?? [];
   const cone = q.cone;
   const cd = cone ? Math.cos((cone.dec * Math.PI) / 180) : 1;
@@ -191,5 +198,5 @@ export function filter(cat: Catalogue, q: Query): QueryResult {
     if (total >= offset && page.length < limit) page.push(i);
     total++;
   }
-  return { indices: Uint32Array.from(page), total };
+  return succeeded({ indices: Uint32Array.from(page), total });
 }

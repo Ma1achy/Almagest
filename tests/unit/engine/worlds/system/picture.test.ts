@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { briskHeat, groundHeat } from '../../../../../src/kinds/planet/land/heat';
+import { briskHeat, groundHeat } from '../../../../../src/engine/worlds/light/heat';
 import { dayOf } from '../../../../../src/engine/worlds/light/day';
 import { ringsOf } from '../../../../../src/kinds/ring/record';
-import { MOST_EVER, outward, placed, systemFrame } from '../../../../../src/engine/worlds/system/index';
+import { MOST_EVER, outward, placed, systemFrame } from '../../../../../src/session/star-systems/scene';
 import { systemFrames, type BodyScene } from '../../../../../src/engine/worlds/scene';
 import { convertVector } from '../../../../../src/core/camera/frames';
 import { sceneFrame } from '../../../../../src/universe/time/scene-frames';

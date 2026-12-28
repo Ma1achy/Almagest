@@ -6,21 +6,78 @@ fn ground(x: f64, y: f64) -> f64 { unsafe { land(x, y) } }
 thread_local! { static S: RefCell<Store> = RefCell::new(Store { io: vec![0.0; 1 << 14], ..Default::default() }); }
 #[no_mangle] pub extern "C" fn io() -> *mut f64 { S.with(|s| s.borrow_mut().io.as_mut_ptr()) }
 struct In<'a>(&'a [f64], usize);
-impl In<'_> { fn f(&mut self) -> f64 { self.1 += 1; self.0[self.1 - 1] } fn v(&mut self) -> V { V(self.f(), self.f(), self.f()) } fn vs(&mut self) -> Vec<V> { let n = self.f() as usize; (0..n).map(|_| self.v()).collect() } }
-#[no_mangle] pub extern "C" fn walker_new(seed: f64, g: f64, x: f64, y: f64, yaw: f64) -> usize {
-    let io = S.with(|s| s.borrow().io.clone()); let mut i = In(&io, 0);
-    let (mass, half, belly, wide, com, flex, side_bend, slide, gallops) = (i.f(), i.f(), i.f(), i.f(), i.f(), i.f(), i.f(), i.f(), i.f() > 0.5);
-    let neck_root = i.v(); let neck = i.vs(); let (head, face) = (i.f(), i.f()); let tail_root = i.v(); let tail = i.vs(); let tail_stiff = (i.f(), i.f()); let flesh_hz = i.f();
-    let n = i.f() as usize; let legs = (0..n).map(|_| { let (side, pair) = (i.f(), i.f() as usize); Leg { side, pair, hip: i.v(), joints: i.vs() } }).collect(); let n = i.f() as usize; let order = (0..n).map(|_| i.f()).collect();
-    let w = Walker::new(Build { mass, legs, half, belly, wide, com, flex, side_bend, slide, gallops, neck_root, neck, head, face, tail_root, tail, tail_stiff, flesh_hz, order }, seed as u64, g, x, y, yaw, &ground);
-    S.with(|s| { let mut s = s.borrow_mut(); s.walkers.push(Some(w)); s.walkers.len() - 1 })
+impl In<'_> { fn f(&mut self) -> f64 { self.1 += 1; self.0[self.1 - 1] } fn v(&mut self) -> V { V(self.f(), self.f(), self.f()) } }
+#[no_mangle] pub extern "C" fn walker_new(seed: f64, g: f64, x: f64, y: f64, yaw: f64, count: usize) -> i32 {
+    let build = match S.with(|s| build(&s.borrow().io, count)) {
+        Ok(build) => build,
+        Err(fault) => return fault as i32,
+    };
+    let w = Walker::new(build, seed as u64, g, x, y, yaw, &ground);
+    S.with(|s| { let mut s = s.borrow_mut(); s.walkers.push(Some(w)); (s.walkers.len() - 1) as i32 })
 }
-#[no_mangle] pub extern "C" fn walker_run(k: usize, t: f64, speed: f64, yaw: f64, hurry: f64, graze: f64, lie: f64, alert: f64) { let mut w = S.with(|s| s.borrow_mut().walkers[k].take()).unwrap(); let o = Order { speed, yaw, hurry, graze, lie: lie > 0.5, alert, watch: None }; w.run(t, &ground, &|_| o); S.with(|s| s.borrow_mut().walkers[k] = Some(w)); }
+
+#[derive(Clone, Copy)]
+enum WalkerFault { InvalidIndex = -3, InvalidRecord = -4 }
+
+fn build(io: &[f64], count: usize) -> Result<Build, WalkerFault> {
+    use WalkerFault::InvalidRecord;
+    let data = io.get(..count).ok_or(InvalidRecord)?;
+    if !data.iter().all(|x| x.is_finite()) { return Err(InvalidRecord); }
+    let mut words = data.iter().copied();
+    let mut number = || words.next().ok_or(InvalidRecord);
+    let size = |n: f64| {
+        if n >= 0.0 && n <= count as f64 && n.fract() == 0.0 { Ok(n as usize) } else { Err(InvalidRecord) }
+    };
+    let (mass, half, belly, wide, com) = (number()?, number()?, number()?, number()?, number()?);
+    let (flex, side_bend, slide, gallops) = (number()?, number()?, number()?, number()? > 0.5);
+    let vector = |f: &mut dyn FnMut() -> Result<f64, WalkerFault>| Ok::<_, WalkerFault>(V(f()?, f()?, f()?));
+    let vectors = |f: &mut dyn FnMut() -> Result<f64, WalkerFault>| {
+        (0..size(f()?)?).map(|_| vector(f)).collect::<Result<Vec<_>, WalkerFault>>()
+    };
+    let neck_root = vector(&mut number)?;
+    let neck = vectors(&mut number)?;
+    let (head, face) = (number()?, number()?);
+    let tail_root = vector(&mut number)?;
+    let tail = vectors(&mut number)?;
+    let tail_stiff = (number()?, number()?);
+    let flesh_hz = number()?;
+    let n = size(number()?)?;
+    if n == 0 { return Err(InvalidRecord); }
+    let mut legs = Vec::new();
+    for _ in 0..n {
+        let side = number()?;
+        let pair = size(number()?)?;
+        let hip = vector(&mut number)?;
+        let joints = vectors(&mut number)?;
+        if joints.len() < 2 || pair >= n { return Err(InvalidRecord); }
+        legs.push(Leg { side, pair, hip, joints });
+    }
+    let length = size(number()?)?;
+    if length != 0 && length != n { return Err(InvalidRecord); }
+    let order = (0..length).map(|_| number()).collect::<Result<Vec<_>, _>>()?;
+    if words.next().is_some() { return Err(InvalidRecord); }
+    Ok(Build { mass, legs, half, belly, wide, com, flex, side_bend, slide, gallops, neck_root, neck, head, face, tail_root, tail, tail_stiff, flesh_hz, order })
+}
+
+fn take_walker(k: usize) -> Result<Walker, WalkerFault> {
+    S.with(|s| s.borrow_mut().walkers.get_mut(k).and_then(Option::take).ok_or(WalkerFault::InvalidIndex))
+}
+#[no_mangle] pub extern "C" fn walker_run(k: usize, t: f64, speed: f64, yaw: f64, hurry: f64, graze: f64, lie: f64, alert: f64) -> i32 {
+    let mut w = match take_walker(k) {
+        Ok(walker) => walker,
+        Err(fault) => return fault as i32,
+    };
+    let o = Order { speed, yaw, hurry, graze, lie: lie > 0.5, alert, watch: None }; w.run(t, &ground, &|_| o); S.with(|s| s.borrow_mut().walkers[k] = Some(w)); 0 }
 fn put(o: &mut Vec<f64>, v: V) { o.extend([v.0, v.1, v.2]); }
 fn puts(o: &mut Vec<f64>, v: &[V]) { o.push(v.len() as f64); for p in v { put(o, *p); } }
 fn give(o: Vec<f64>) -> usize { S.with(|s| { let mut s = s.borrow_mut(); let n = o.len(); s.io[..n].copy_from_slice(&o); n }) }
-#[no_mangle] pub extern "C" fn walker_frame(k: usize, t: f64) -> usize { let f = S.with(|s| s.borrow().walkers[k].as_ref().unwrap().frame(t)); let mut o = vec![]; put(&mut o, f.trunk); for a in [f.axes.0, f.axes.1, f.axes.2] { put(&mut o, a); } o.extend([f.arch, f.bend, f.half, f.breath, f.lid, f.ears[0], f.ears[1], f.short]); put(&mut o, f.soft); put(&mut o, f.head); for a in [f.face.0, f.face.1, f.face.2] { put(&mut o, a); } puts(&mut o, &f.neck); puts(&mut o, &f.tail); o.push(f.legs.len() as f64); for (l, q) in f.legs.iter().zip(&f.feet) { o.extend([q.down as u8 as f64, q.load, q.heel, q.air]); put(&mut o, q.p); puts(&mut o, l); } give(o) }
-#[no_mangle] pub extern "C" fn walker_free(k: usize) { S.with(|s| s.borrow_mut().walkers[k] = None) }
+#[no_mangle] pub extern "C" fn walker_frame(k: usize, t: f64) -> i32 {
+    let result = S.with(|s| s.borrow().walkers.get(k).and_then(Option::as_ref).map(|w| w.frame(t)).ok_or(WalkerFault::InvalidIndex));
+    let f = match result { Ok(frame) => frame, Err(fault) => return fault as i32 };
+    let mut o = vec![]; put(&mut o, f.trunk); for a in [f.axes.0, f.axes.1, f.axes.2] { put(&mut o, a); } o.extend([f.arch, f.bend, f.half, f.breath, f.lid, f.ears[0], f.ears[1], f.short]); put(&mut o, f.soft); put(&mut o, f.head); for a in [f.face.0, f.face.1, f.face.2] { put(&mut o, a); } puts(&mut o, &f.neck); puts(&mut o, &f.tail); o.push(f.legs.len() as f64); for (l, q) in f.legs.iter().zip(&f.feet) { o.extend([q.down as u8 as f64, q.load, q.heel, q.air]); put(&mut o, q.p); puts(&mut o, l); } give(o) as i32 }
+#[no_mangle] pub extern "C" fn walker_free(k: usize) -> i32 {
+    match take_walker(k) { Ok(_) => 0, Err(fault) => fault as i32 }
+}
 #[no_mangle] pub extern "C" fn wind_new(speed: f64, yaw: f64, rough: f64, tall: f64, seed: f64) -> usize { S.with(|s| { let mut s = s.borrow_mut(); s.winds.push(Wind::new(speed, yaw, rough, tall, seed as u64)); s.winds.len() - 1 }) }
 fn wind<T>(k: usize, f: impl Fn(&Wind) -> T) -> T { S.with(|s| f(&s.borrow().winds[k])) }
 fn out(v: V) { give(vec![v.0, v.1, v.2]); }

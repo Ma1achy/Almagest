@@ -5,7 +5,8 @@ import { stellarBudget } from '../../../../../../src/makers/galaxy/physics/galax
 import { haLum, o3Lum, planetaryNebulae, pnlfCount, pnlfMag, PN_CUTOFF, PN_FLOATS, PNLF_SLOPE, PNLF_SPAN, type PnPopulation } from '../../../../../../src/makers/galaxy/physics/planetary/population';
 import { drawNebula, globules, nebulaClass, nebulaGas, nebulaMap, octDir, octUv, rnd, sliceVolumes, texelShare } from '../../../../../../src/makers/galaxy/physics/planetary/shape';
 import { f16BitsToF32 } from '../../../../../../src/makers/galaxy/presets/procedural/half';
-import { PN_COARSE, PN_UNIT, pnChord, pnSteps, pnTexels } from '../../../../../../src/kinds/nebula/planetary/map';
+import { chords, pnSteps } from './chords';
+import { PN_COARSE, PN_UNIT, pnTexels } from '../../../../../../src/kinds/nebula/planetary/map';
 import { evalDiscWarpZ, type GalaxyStructureContext } from '../../../../../../src/makers/galaxy/subsystems/galaxy-field';
 
 describe('one nebula', () => {
@@ -62,9 +63,13 @@ describe('one nebula', () => {
       for (const pixels of [24, 60]) {
         const px = 2 * t.rOutPc / pixels, sum = [0, 0, 0];
         const q = pixels < 30 ? 24 : 4;
-        for (let j = 0; j < q * pixels; j++) for (let i = 0; i < q * pixels; i++) {
-          const I = pnChord(t, -t.rOutPc + (i + 0.5) * px / q, -t.rOutPc + (j + 0.5) * px / q, px, rnd(id, i * 977 + j));
-          for (let c = 0; c < 3; c++) sum[c]! += I[c]! * px * px / (q * q);
+        const side = q * pixels, rays = new Float32Array(4 * side * side);
+        for (let j = 0; j < side; j++) for (let i = 0; i < side; i++) {
+          rays.set([-t.rOutPc + (i + 0.5) * px / q, -t.rOutPc + (j + 0.5) * px / q, px, rnd(id, i * 977 + j)], 4 * (j * side + i));
+        }
+        const light = chords(t, rays);
+        for (let i = 0; i < rays.length; i += 4) {
+          for (let c = 0; c < 3; c++) sum[c]! += light[i + c]! * px * px / (q * q);
         }
         totals.push(sum);
       }

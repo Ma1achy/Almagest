@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 import { describe, expect, it } from 'vitest';
 import { HappeningCalendar } from '../../../../src/makers/happenings/calendar';
 import { joinings, lives } from '../../../../src/makers/happenings/lives';
@@ -160,7 +161,7 @@ describe('systems', () => {
 });
 
 describe('galaxies', () => {
-  const at = (i: number, gyr: number) => sky.recordNow(around[i]!, snap(etaOf(zAtAge(gyr)))).galaxy, today = censusAge(0);
+  const at = (i: number, gyr: number) => valueOf(sky.recordNow(around[i]!, snap(etaOf(zAtAge(gyr))))).galaxy, today = censusAge(0);
   it('pass today without a step in any band, by one law', () => {
     const name = { hi: 5, lo: 9 };
     for (const mass of [1e11, 1e12, 1e13, 1e14]) for (let lo = 1; lo < 9; lo++) {

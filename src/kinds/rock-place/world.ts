@@ -1,4 +1,5 @@
-import { type Copy, filmBy, item, type Laid, laidKind, moving, shapesOf } from '../../makers/craft/laid/kind';
+import { filmBy, item, laidKind, moving } from '../../engine/things/laid-kind';
+import { type Copy, type Laid, shapesOf } from '../../makers/craft/laid/shapes';
 import { madeCell } from '../../engine/things/made-land';
 import { ROUND_S, rockLamps, rockMaker, rockScene, type RockPlace } from '../../makers/alien/rock-world';
 

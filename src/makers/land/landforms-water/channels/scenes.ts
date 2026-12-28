@@ -1,3 +1,4 @@
+import { noteFault } from '../../../../core/spawn';
 import type { Scene } from '../view.ts';
 import { type RGB, albedo, earthLook } from '../view.ts';
 import { type Region, clamp, cover, fractalNoise2D, mix, noise2D, region, distance, smooth, spread, timed } from '../region.ts';
@@ -15,7 +16,7 @@ import { fans } from './fan.ts';
 import { lowCoast } from '../coast/lowcoast.ts';
 import { falls } from './falls.ts';
 import { till } from '../ice/till.ts';
-import { arch } from '../coast/arch.ts';
+import { coastalArch } from '../coast/arch.ts';
 import { cutDown, dressCut, travertine } from './terraces.ts';
 import { iceFront } from '../ice/icefront.ts';
 import { scabland } from './flood.ts';
@@ -67,7 +68,10 @@ export const WATER: Record<string, Scene> = {
     views: [{ name: 'orbit', eye: [13500, 8800, 9000], at: [13500, 12300, 0], fov: 70, sun: [140, 48] }, { name: 'air', eye: [9000, 7000, 1500], at: [12500, 12500, 0], fov: 60, sun: [130, 36] }],
   },
   arch: {
-    build() { const r = WATER.coast!.build(); r.name = 'arch'; const a = timed(r, 'arch', () => arch(r, 900, 640, 0)); void a; return r; },
+    build() { const r = WATER.coast!.build(); const a = timed(r, 'arch', () => coastalArch(r, 900, 640, 0));
+      if (a.ok) r.name = 'arch';
+      else noteFault(`No two supports for an arch on ${a.error.region}. Keeping the coast.`);
+      return r; },
     look: () => WATER.coast!.look(null as never), views: [{ name: 'low', eye: [928, 625, 9], at: [977, 703, 24], fov: 60, sun: [240, 34], wind: 6 }],
   },
   terraces: {

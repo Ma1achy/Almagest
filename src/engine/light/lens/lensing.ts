@@ -7,14 +7,8 @@ import {
 import { evaluateMergerCores, isDynamicalMergerEnabled } from '../../../makers/galaxy/sim/merger/sim';
 import { resolveBandWavelengthsUm } from '../../../makers/galaxy/spectrum/spectra';
 import { SURVEY_PRESETS } from '../../../makers/galaxy/spectrum/survey-presets.gen';
-import type {
-  ArtefactOverlayMode,
-  DiffractionSpikeMode,
-  ObsState,
-  ProceduralGalaxyParams,
-  StrongLensMode,
-  ViewSurveyModeId,
-} from '../../../makers/galaxy/types';
+import type { ArtefactOverlayMode, DiffractionSpikeMode, ProceduralGalaxyParams, StrongLensMode, ViewSurveyModeId } from '../../../makers/galaxy/types';
+import type { ObsState } from '../../../makers/galaxy/obs';
 
 export function viewSurveyModeToIndex(mode: ViewSurveyModeId | undefined): number {
   switch (mode ?? 'mode_a') {

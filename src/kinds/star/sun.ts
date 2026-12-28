@@ -1,7 +1,8 @@
+import { broken } from '../../core/result';
 // source: cloud/stars-look-3
-import { Table } from '../../engine/memory/table';
+import { Table } from '../../core/memory/table';
 import type { Jobs } from '../../engine/jobs/queue';
-import noiseWgsl from './noise.wgsl?raw';
+import noiseWgsl from '../../engine/study/shaders/star-noise.wgsl?raw';
 import hydrogenWgsl from './sun/hydrogen.wgsl?raw';
 import surfaceWgsl from './sun/surface.wgsl?raw';
 import sunWgsl from './sun/index.wgsl?raw';
@@ -64,7 +65,7 @@ export class SunLayer implements PartLayer {
     return all.every(l => l) ? all as SurfaceLight[] : null;
   }
   write(f: BodyFrame, bands: Bands, scene: BodyScene, _from?: unknown, _air?: unknown, room?: TableRoom): void {
-    if (!room) throw new Error('The Sun needs its place among the tables');
+    if (!room) broken('The Sun needs its place among the tables');
     const wide = f.order.map((s, row) => ({ s, row, a: s.radiusM / Math.hypot(...f.eyeKm[row]!) })).filter(x => sunLike(x.s)).sort((x, y) => y.a - x.a || (x.s.id < y.s.id ? -1 : 1))[0]; this.waits = false;
     this.count = 0;
     if (!wide) { room.put(0, this.none); return; }

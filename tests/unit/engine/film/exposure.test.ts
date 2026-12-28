@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { source } from '../../../../src/engine/film/pass.gpu';
 import { exposureText, steadySeconds } from '../../../../src/engine/film/exposure';
-import { filmDevice, presetDocuments, automaticSeconds, type FilmId } from '../../../../src/engine/film/device';
+import { filmDevice, presetDocuments, automaticSeconds, type FilmId } from '../../../../src/makers/galaxy/spectrum/film-device';
 import { filmParameters, steep } from '../../../../src/engine/film/parameters';
 import { skyGlow, underAir } from '../../../../src/engine/film/night';
 import { filmCamera } from '../../../../src/engine/film/camera';

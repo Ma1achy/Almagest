@@ -1,16 +1,7 @@
-import type { Made } from '../../things/kind';
+import type { Made, Region } from '../../../makers/records/things';
 import { facesOf } from '../../solid/bodies';
-import { bounds, identical, measure, worst, type SurfaceError } from '../measure';
+import { bounds, identical, measure, worst } from '../measure';
 import { clusterIndices, compact, reduce, triangleTarget, type MeshRows } from '../reduce';
-import type { Vector3 } from '../../solid/vec';
-
-export interface Region {
-  at: Vector3;
-  reachM: number;
-  first: number;
-  count: number;
-  error: SurfaceError;
-}
 
 export function clusterLevel(near: Made, rows: MeshRows, radiusPx: number): Made {
   const { stride, head = 0 } = rows;

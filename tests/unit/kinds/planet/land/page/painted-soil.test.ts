@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import landWgsl from '../../../../../../src/kinds/planet/land/page/land.wgsl?raw';
-import { DRY } from '../../../../../../src/kinds/planet/land/ground/relief';
-import { LIVE } from '../../../../../../src/kinds/planet/living/ground/relief';
+import { DRY } from '../../../../../../src/makers/worlds/land/ground/relief';
+import { LIVE } from '../../../../../../src/makers/worlds/living/ground/relief';
 
 const fn = landWgsl.slice(landWgsl.indexOf('fn painted_soil('), landWgsl.indexOf('fn lie_on('));
 const asked = (many: number) => {

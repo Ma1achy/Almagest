@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Made } from '../../src/engine/things/kind';
+import type { Made } from '../../src/makers/records/things';
 import { drawBunches } from '../../src/engine/surface/bunches';
 import { measuredM, projection, type Surface } from '../../src/engine/surface/measure';
 import { facesOf } from '../../src/engine/solid/bodies';

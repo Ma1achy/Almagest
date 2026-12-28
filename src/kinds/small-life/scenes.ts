@@ -1,4 +1,5 @@
-import { item, type Copy, type Laid, type Thing } from '../../makers/craft/laid/kind';
+import { item, type Thing } from '../../engine/things/laid-kind';
+import type { Copy, Laid } from '../../makers/craft/laid/shapes';
 import { onSite, type KindScene } from '../../engine/things/scene';
 import type { SmallAsk } from '../../makers/fauna/small/index';
 import { smallLaid } from './index';

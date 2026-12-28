@@ -1,3 +1,4 @@
+import { broken, failed, succeeded, type Result } from '../../core/result';
 export type Moment = bigint;
 
 const PART = 32;
@@ -7,11 +8,11 @@ export const YEAR_S = 31557600;
 const MOST = (1n << 95n) - 1n;
 
 export function moment(steps: bigint): Moment {
-  if (steps > MOST || steps < -MOST - 1n) throw new RangeError('A moment outside the 96 bits of the clock');
+  if (steps > MOST || steps < -MOST - 1n) broken('A moment outside the 96 bits of the clock', RangeError);
   return steps;
 }
 function whole(x: number): [m: bigint, e: number] {
-  if (!Number.isFinite(x)) throw new RangeError(`Not a time: ${x}`);
+  if (!Number.isFinite(x)) broken(`Not a time: ${x}`, RangeError);
   let e = 0;
   while (!Number.isInteger(x)) { x *= 2; e--; }
   return [BigInt(x), e];
@@ -33,7 +34,7 @@ const TURN = 160, MASK = (1n << 160n) - 1n;
 export function rate(periodS: number): Rate {
   if (periodS === Infinity) return 0n;
   const [m, e] = whole(Math.abs(periodS));
-  if (m === 0n) throw new RangeError('A period of nothing');
+  if (m === 0n) broken('A period of nothing', RangeError);
   const r = shifted(1n, TURN - PART - e) / m;
   return periodS < 0 ? -r : r;
 }
@@ -42,21 +43,21 @@ export const turns = (t: Moment, r: Rate): bigint => (t * r) >> 160n;
 
 export interface Window { number: bigint; share: number }
 export function window(t: Moment, length: bigint, offset: bigint = 0n): Window {
-  if (length <= 0n) throw new RangeError('A window without a length');
+  if (length <= 0n) broken('A window without a length', RangeError);
   const number = floorDiv(t - offset, length), rest = t - offset - number * length;
   return { number, share: Number((rest << 53n) / length) / 2 ** 53 };
 }
 export const words = (n: bigint): [low: number, high: number] => [Number(BigInt.asUintN(32, n)), Number(BigInt.asUintN(32, n >> 32n))];
 
 export function filmMoment(start: Moment, n: number, secondsAFrame: number, pace = 1): Moment {
-  if (!Number.isSafeInteger(n)) throw new RangeError('A frame needs a whole number');
+  if (!Number.isSafeInteger(n)) broken('A frame needs a whole number', RangeError);
   return moment(start + rounded(scaled(n * secondsAFrame, pace)));
 }
 
 export const written = (t: Moment) => String(t);
-export function read(text: string): Moment {
-  if (!/^-?\d+$/.test(text)) throw new RangeError('Not a moment');
-  return moment(BigInt(text));
+export function read(text: string): Result<Moment, { kind: 'time'; ticks: string; message: string }> {
+  if (!validMoment(text)) return failed({ kind: 'time', ticks: text, message: 'Choose a time on the universe clock' });
+  return succeeded(BigInt(text));
 }
 
 export function validMoment(text: unknown): text is string {

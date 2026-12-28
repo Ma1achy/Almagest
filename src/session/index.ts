@@ -1,3 +1,5 @@
+import { type Recovery } from '../engine/gpu/recovery';
+import { profileMs } from '../core/profile';
 import { bareCamera } from './flight/galaxy-eye';
 import { cameraIn } from '../core/camera/view-axes';
 import { enterOrbitFromFly } from '../core/camera/state';
@@ -90,8 +92,8 @@ export class BareSession {
   get flat(): BareRenderer | undefined { return this.hosts.flat; }
   get ready() { return this.gpu.phase === 'ready' && !this.gpu.paused; }
 
-  constructor(canvas: HTMLCanvasElement, private readonly destination: Destination, font: BitmapFont, notice: (why: string) => void) {
-    const start = performance.now();
+  constructor(canvas: HTMLCanvasElement, private readonly destination: Destination, font: BitmapFont, notice: (why: string) => void, recovery: Recovery) {
+    const start = profileMs();
     this.obs.universeSeed = destination.seed;
     Object.assign(this.obs, destination.how);
     this.hosts = new PictureHosts({
@@ -105,7 +107,11 @@ export class BareSession {
       buffers: () => this.travel?.buffers() ?? {},
     });
     this.gpu = new GpuContext(async lease => {
-      await this.hosts.open(lease, this.gpu, canvas);
+      const opened = await this.hosts.open(lease, this.gpu, canvas);
+      if (!opened.ok) {
+        if (lease.active) this.gpu.fail(opened.error.cause ?? Error(opened.error.message));
+        return;
+      }
       if (lease.active && this.flat) {
         this.flat.openedAt(start);
         this.flat.onOpen = data => { this.opening = data; };
@@ -115,7 +121,7 @@ export class BareSession {
       this.leave();
       this.hosts.destroy();
       this.opening = undefined;
-    }, notice, notice);
+    }, notice, notice, recovery);
     this.gpu.onOpticsReady = behind => {
       if (!behind) { this.markDirty(); return; }
       this.later = true;
@@ -130,7 +136,7 @@ export class BareSession {
   wantsFrame() { return !this.held && (this.dirty || this.later || this.uncapped && !!this.flat?.ready); }
 
   frame(width: number, height: number) {
-    const began = performance.now(), { flat, camera, opening } = this;
+    const began = profileMs(), { flat, camera, opening } = this;
     if (width !== camera.width || height !== camera.height) {
       camera.width = width;
       camera.height = height;

@@ -1,3 +1,4 @@
+import { valueOf } from '../../../names/value';
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { drawnParams } from '../../../../../src/makers/galaxy/catalogue/census-drawn';
@@ -10,7 +11,7 @@ import { MERGER_TIME_UNIT_MYR } from '../../../../../src/makers/galaxy/sim/merge
 import { showcase } from '../../../../../src/universe/census/population';
 
 const print = (value: unknown) => createHash('sha256').update(JSON.stringify(value, (_, v) => (typeof v === 'bigint' ? String(v) : ArrayBuffer.isView(v) ? Array.from(v as unknown as ArrayLike<number>) : v))).digest('hex').slice(0, 16);
-const DISCS = Array.from({ length: 80 }, (_, i) => showcase(i)).filter(g => g.bulge < 0.5).slice(0, 10);
+const DISCS = Array.from({ length: 80 }, (_, i) => valueOf(showcase(i))).filter(g => g.bulge < 0.5).slice(0, 10);
 const GROUPS = [[3, 5], [4, 1234], [3, 77]] as const;
 
 function group(members: number, seed: number) {

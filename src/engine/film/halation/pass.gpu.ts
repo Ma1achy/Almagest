@@ -1,8 +1,10 @@
-import { computePipeline } from '../../gpu/pipelines.gpu';
+import { succeeded } from '../../../core/result';
+import { broken } from '../../../core/result';
+import { compiled, computePipeline } from '../../gpu/pipelines.gpu';
 import {edgeSlope} from './mc';
 import code from './pass.wgsl?raw';
 import {stencils,type HalationOptions,type Spectrum} from '../halation';
-import type {Medium} from '../device';
+import type {Medium} from '../../../makers/galaxy/spectrum/film-device';
 import { truncateTaps } from './taps';
 
 interface Level {
@@ -32,11 +34,14 @@ export class HalationPass {
   static ready(device:GPUDevice) { return this.cache.has(device); }
 
   static async warmup(device:GPUDevice,urgent=false) {
-    if (this.cache.has(device)) return;
+    if (this.cache.has(device)) return succeeded(undefined);
     const module=device.createShaderModule({code,label:'Film transport'});
     const pipeline=(entryPoint:string)=>computePipeline(device,`film ${entryPoint}`,{layout:'auto',compute:{module,entryPoint}},urgent);
-    const [reduce,convolve,layered]=await Promise.all([pipeline('reduceField'),pipeline('convolve'),pipeline('convolveLayers')]);
+    const result = await compiled([pipeline('reduceField'),pipeline('convolve'),pipeline('convolveLayers')]);
+    if (!result.ok) return result;
+    const [reduce, convolve, layered] = result.value;
     if (!this.cache.has(device)) this.cache.set(device,{reduce,convolve,layered});
+    return succeeded(undefined);
   }
 
   static prepare(device:GPUDevice) {
@@ -92,7 +97,7 @@ export class HalationPass {
         this.device.queue.writeBuffer(info,32,new Float32Array([scale,params[0]!/2**i,params[1]!/2**i,0]));
         plans.forEach((plan,speed)=>{
           const row=plan.levels[i]!;
-          if(row.length!==values.length) throw Error('Inconsistent film stencil layout');
+          if(row.length!==values.length) broken('Inconsistent film stencil layout');
           if(row.length) this.device.queue.writeBuffer(taps,speed*row.byteLength,row);
         });
         const incident=i===1 ? result[0] : i===2 ? rows : undefined;

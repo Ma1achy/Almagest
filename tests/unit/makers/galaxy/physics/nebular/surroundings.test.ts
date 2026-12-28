@@ -35,7 +35,7 @@ describe('a front in its surroundings', () => {
       neighbour: { at: [-14, 8, 2], radius: 10 }, lopsided: [0.3, -0.4, 0.1], jets: { axis: [0, 0, 1], ln: 2 } };
     const take = (n: string) => new RegExp(`fn ${n}\\([\\s\\S]*?\\n}\\n`).exec(buildSrc)![0], points = SECTORS.slice(0, 96).map((d, i) => d.map(x => x * (0.5 + 0.25 * i)) as [number, number, number]);
     const code = `struct J { around: array<vec4f, 9> }\n@group(0) @binding(0) var<storage, read> job: J;\n@group(0) @binding(1) var<storage, read_write> at: array<vec4f>;\n${take('rb_around')}${take('rb_blast')}
-@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { let p = at[id.x].xyz; at[id.x] = vec4f(rb_around(p), rb_blast(normalize(p)), 0.0, 0.0); }`;
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { let p = at[id.x].xyz; at[id.x] = vec4f(rb_around(p, job.around), rb_blast(normalize(p), job.around), 0.0, 0.0); }`;
     const at = Float32Array.from(points.flatMap(p => [...p, 0]));
     new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', points.length, { 0: [Float32Array.from(aroundRows(e, 1, 1)), at] });
     points.forEach((p, i) => { const r = Math.hypot(...p); expect(at[4 * i]).toBeCloseTo(lnAround(e, p), 3); expect(at[4 * i + 1]).toBeCloseTo(lnBlast(e, p.map(x => x / r) as [number, number, number]), 3); });

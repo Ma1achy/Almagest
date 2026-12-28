@@ -1,6 +1,7 @@
 import { onSite, type KindScene } from '../../engine/things/scene';
 import { ISLES, isleLamps, isleScene, isleSky, type IsleView } from '../../makers/alien-seas/isles';
-import { item, type Copy, type Thing } from '../../makers/craft/laid/kind';
+import { item, type Thing } from '../../engine/things/laid-kind';
+import type { Copy } from '../../makers/craft/laid/shapes';
 import { isleLaid } from './index';
 
 const lookAt = (isle: IsleView) => { const { life } = isleScene(isle), a = life.azimuthDeg * Math.PI / 180, p = life.pitchDeg * Math.PI / 180; return { eye: life.eye, to: [life.eye[0] + 10 * Math.cos(a) * Math.cos(p), life.eye[1] + 10 * Math.sin(a) * Math.cos(p), life.eye[2] + 10 * Math.sin(p)] as const, fov: life.fovDeg }; };

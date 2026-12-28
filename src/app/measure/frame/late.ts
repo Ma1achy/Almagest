@@ -7,6 +7,8 @@ import type { BareSession } from '../../../session/index';
 // source: W3C Long Tasks API (longtask, Chrome) and Node's perf_hooks (gc): what this thread can see of itself
 const SEEN = { longtask: ['long tasks', 'longTaskMs'], gc: ['collection', 'collectionMs'] } as const;
 
+export const frameReports: { observed?(row: number, drew: boolean): void } = {};
+
 export function watchFrames(session: BareSession) {
   const since = { replies: 0, frame: 0, compiled: 0, spans: 0, atMs: 0, heap: 0, wanted: false, waited: false };
   const stalled = { longTaskMs: 0, collectionMs: 0 };
@@ -83,5 +85,6 @@ export function watchFrames(session: BareSession) {
     since.wanted = numbers.late > 0;
     since.waited = false;
     stalled.longTaskMs = stalled.collectionMs = 0;
+    frameReports.observed?.(row, drew);
   };
 }

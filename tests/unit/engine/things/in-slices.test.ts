@@ -3,8 +3,8 @@ import { cellsRound, fieldSources, placing, settingsOf, type NearGround, type Pl
 import { herb } from '../../../../src/kinds/herb';
 import { tree } from '../../../../src/kinds/tree';
 import { farWood } from '../../../../src/kinds/far-wood';
-import { sheet, sheetPlaces, world } from '../../../../src/kinds/planet/land/ground/relief';
-import type { LivingSheet } from '../../../../src/kinds/planet/living/ground/relief';
+import { sheet, sheetPlaces, world } from '../../../../src/makers/worlds/land/ground/relief';
+import type { LivingSheet } from '../../../../src/makers/worlds/living/ground/relief';
 import { filmGround } from '../film-ground';
 
 const kinds = [tree, herb, farWood];

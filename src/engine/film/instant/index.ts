@@ -1,6 +1,7 @@
-import { filmDevice, layerBasis, type FilmId } from '../device';
+import { broken } from '../../../core/result';
+import { filmDevice, layerBasis, type FilmId } from '../../../makers/galaxy/spectrum/film-device';
 import { clockExponent, developC, development, effectiveAge, type Defect, type FilmFrame } from '../parameters';
-import type { Spread } from '../device';
+import type { Spread } from '../../../makers/galaxy/spectrum/film-device';
 
 export const leakFamilies = ['door_seal','advance','end_of_roll','red_window','toy','bellows',
   'ejection','xray','expired'] as const;
@@ -25,7 +26,7 @@ export function instantParameters(frame: FilmFrame) {
   const userLeak = frame.leak ?? (leak ? 1 : 0);
   const family = frame.leakStyle ?? leak?.family ?? 'door_seal';
   const code = leakFamilies.indexOf(family as LeakFamily);
-  if (code < 0) throw Error('Unknown light-leak style');
+  if (code < 0) broken('Unknown light-leak style');
   const ageYears = k ? effectiveAge(frame,k) : 0;
   const opacity = family === 'ejection' && k ? ejectionTransmission(frame) : 1;
   const own = leak && family === leak.family ? leak.strength : family==='ejection' || code >= 7 ? 1 : 1e-4;
@@ -84,7 +85,7 @@ export function instantParameters(frame: FilmFrame) {
   const mode = ['image','print','table'].indexOf(frame.presentation ?? 'image');
   if (sheet && mode > 0) {
     const edition = sheet.frames[frame.frameEdition ?? Object.keys(sheet.frames)[0]!];
-    if (!edition) throw Error('Unknown frame edition');
+    if (!edition) broken('Unknown frame edition');
     put(18, ...sheet.sizeMm.map(v=>v*500), ...sheet.offsetMm.map(v=>v*1000));
     put(19, ...edition, sheet.texture ?? .015);
     put(20, .30, .29, .27, mode);

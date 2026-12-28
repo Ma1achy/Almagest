@@ -100,7 +100,7 @@ fn field_em1(ex: vec3f) -> vec3f { return select(exp(ex) - 1.0, ex * (1.0 + 0.5 
 fn field_glow(gt: f32) -> vec3f { let gx = m.warm.xyz * 5772.0 / gt; return field_em1(min(m.warm.xyz, vec3f(80.0))) / field_em1(min(gx, vec3f(80.0))) * select(vec3f(1.0), vec3f(0.0), gx >= vec3f(80.0)); }
 // Mean light over its own glow at a depth inside an even slab that also scatters (Miyake & Nakagawa 1993).
 fn slab_j(jt: vec3f, ja: vec3f, jw: vec3f) -> vec3f { let je = sqrt(max(1.0 - jw, vec3f(1e-9))); let js = 1.7320508 * je; return 1.0 - (exp(-js * jt) + exp(-js * max(ja - jt, vec3f(0.0)))) / (exp(-js * ja) * (1.0 - je) + 1.0 + je); }
-fn above(cx: f32) -> f32 { let ct = 1.0 / (1.0 + 0.3275911 * cx); return ((((1.061405429 * ct - 1.453152027) * ct + 1.421413741) * ct - 0.284496736) * ct + 0.254829592) * ct * exp(-cx * cx); }
+fn erfc_approx(cx: f32) -> f32 { let ct = 1.0 / (1.0 + 0.3275911 * cx); return ((((1.061405429 * ct - 1.453152027) * ct + 1.421413741) * ct - 0.284496736) * ct + 0.254829592) * ct * exp(-cx * cx); }
 struct Told { light: vec3f, clear: vec3f }
 fn along(q0: vec3f, d: vec3f, s0: f32, s1: f32) -> Told {
   let ka = vec3f(m.optics[0].x, m.optics[1].x, m.optics[2].x); let ks = vec3f(m.optics[0].y, m.optics[1].y, m.optics[2].y); let kg = vec3f(m.optics[0].z, m.optics[1].z, m.optics[2].z);
@@ -123,7 +123,7 @@ fn along(q0: vec3f, d: vec3f, s0: f32, s1: f32) -> Told {
     let T = textureSampleLevel(heat_t, smooth_, vec3f(0.5, (among(r, th, m.heat).yx + 0.5) / m.heat.yx), 0.0).x; let B = field_glow(max(T, 3.0)); let take = sl.x * ka + sl.y * la;
     if (sand && sl.y > 0.0) {
       let col = surface(R); var w = sb * (1.0 - lg) + ss * (1.0 - kg); w = w / (w + take); let tv = col.y * (la + ls * (1.0 - lg)) + col.x * ka; let hl = m.tall.x * pow(R / 100.0, m.tall.y) * m.tall.z;
-      src += B * (take + select(vec3f(0.0), (ss + sb) * slab_j(0.5 * tv * above(abs(p.z) / (1.41421356 * hl)), tv, w), ls > 0.5 * la));
+      src += B * (take + select(vec3f(0.0), (ss + sb) * slab_j(0.5 * tv * erfc_approx(abs(p.z) / (1.41421356 * hl)), tv, w), ls > 0.5 * la));
     } else { src += B * take; }
     let share = select(vec3f(1.0), (1.0 - exp(-kt)) / max(kt, vec3f(1e-30)), kt > vec3f(1e-3)); sum += exp(-tau) * src * ds * share; tau += kt;
     if (min(tau.x, min(tau.y, tau.z)) >= 14.0) { break; }

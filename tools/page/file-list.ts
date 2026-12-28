@@ -26,7 +26,9 @@ export function fileList(): Plugin {
     buildStart() {
       this.emitFile({ type: 'asset', fileName: 'assets/' + name, source: arms });
       for (const [name, path] of Object.entries({ srgb: 'public/aces/srgb.bin', p3: 'public/aces/p3.bin' })) {
-        const source = gamutTable(readFileSync(path));
+        const table = gamutTable(readFileSync(path));
+        if (!table.ok) return this.error(`Invalid ACES LUT length for ${name}. Expected ${table.error.required} bytes, got ${table.error.bytes}.`);
+        const source = table.value;
         this.emitFile({ type: 'asset', fileName: `aces/${name}-table.bin`, source });
       }
     },

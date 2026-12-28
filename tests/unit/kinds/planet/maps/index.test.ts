@@ -1,11 +1,12 @@
+import { valueOf } from '../../../names/value';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import { beforeAll, expect, it } from 'vitest';
 import { oklabLightness } from '../../../../../src/engine/camera/observe/dark-matter-look';
-import { groundHeight, world, type Land } from '../../../../../src/kinds/planet/land/ground/relief';
-import { CLIMATE_SIDE, lapse, readAt } from '../../../../../src/engine/worlds/living/globe';
-import { globeOf } from '../../../../../src/kinds/planet/living/ground/relief';
-import { WORLDS, landOf } from '../../../../../src/engine/worlds/living/record';
+import { groundHeight, world, type Land } from '../../../../../src/makers/worlds/land/ground/relief';
+import { CLIMATE_SIDE, lapse, readAt } from '../../../../../src/makers/worlds/living/globe';
+import { globeOf } from '../../../../../src/makers/worlds/living/ground/relief';
+import { WORLDS, landOf } from '../../../../../src/makers/worlds/living/record';
 import { arrows, coloursOf, flat, placeOf, pointOf, stepOf, stepsOf, toward, underPoint, valueAt } from '../../../../../src/kinds/planet/maps/projection';
 import { FINE, canMap, groundOf } from '../../../../../src/kinds/planet/maps/ground';
 import { addMaps, mapsOf, type Known, type WorldMap } from '../../../../../src/kinds/planet/maps/record';
@@ -15,7 +16,7 @@ import '../../../../../src/kinds/planet/maps/worlds';
 import { mapSoon } from '../../../../../src/kinds/planet/giants/look';
 import { spotsSeen } from '../../../../../src/kinds/star/flares';
 import { spotLight } from '../../../../../src/makers/field/star/look';
-import { REACH } from '../../../../../src/engine/worlds/living/globe';
+import { REACH } from '../../../../../src/makers/worlds/living/globe';
 
 const known = (land: Land, radiusM: number, more: Partial<Known> = {}): Known => ({ land, planet: land.planet, radiusM, ...groundOf(land, radiusM), ...more });
 let wet: Known, dry: Known, icy: Known;
@@ -96,7 +97,7 @@ it('maps a star by its spots, and a quiet one not at all', () => {
   picture('star', m!, { radiusM: 3e8 });
 });
 it('maps a ball of gas from the weather it is drawn with', async () => {
-  const p = WORLDS.giant, map = await mapSoon('saturn', 5.8e7), l = gasMaps({ planet: p, radiusM: 5.8e7, gas: { kind: 'saturn', map } }); expect(l.map(m => m.id)).toEqual(['bands', 'gas-cloud', 'stain']); expect(l[0]!.read(toward(0, 77))).toBeCloseTo(420, 6);
+  const p = WORLDS.giant, map = valueOf(await mapSoon('saturn', 5.8e7)), l = gasMaps({ planet: p, radiusM: 5.8e7, gas: { kind: 'saturn', map } }); expect(l.map(m => m.id)).toEqual(['bands', 'gas-cloud', 'stain']); expect(l[0]!.read(toward(0, 77))).toBeCloseTo(420, 6);
   // The mean of a latitude is the one its light is worked out from.
   const row = 30, lat = ((row + .5) / 45 - .5) * 180; let a = 0; for (let i = 0; i < 360; i++) for (const o of [-1.5, -.5, .5, 1.5]) a += l[1]!.read(toward(lat + o, i - 180)) / 1440; const most = Math.max(...map.mean.filter((_, i) => i % 2 === 0)); expect(most).toBeGreaterThan(0); expect(a).toBeGreaterThan(5); expect(a).toBeLessThan(100);
   for (const m of l) picture('giant', m, { radiusM: 5.8e7 });

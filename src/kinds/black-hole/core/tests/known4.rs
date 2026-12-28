@@ -1,6 +1,6 @@
 // source: cloud/disc-volume-4 tests/known4.txt
 use hole_disc::{model::{Disc, Record}, swirl};
-fn lines(key: &str) -> Vec<Vec<f64>> { include_str!("known4.txt").lines().filter_map(|l| l.strip_prefix(key)?.strip_prefix(' ')).map(|l| l.split(' ').map(|x| x.parse().unwrap()).collect()).collect() }
+fn lines(key: &str) -> Vec<Vec<f64>> { include_str!("known4.txt").lines().filter_map(|l| l.strip_prefix(key)?.strip_prefix(' ')).map(|l| l.split(' ').map(|x| x.parse().expect("the numerical columns of the study fixture are floats")).collect()).collect() }
 #[test] fn the_noise_is_the_studys() {
     let k = lines("noise"); assert_eq!(k.len(), 24);
     for v in k { let n = swirl::noise(v[0], v[1], v[2], v[3] as i64, v[4] as i64); assert!((n - v[5]).abs() < 1e-9, "{n} for {}", v[5]); }

@@ -26,10 +26,13 @@ export async function open(name: string, v: ViewSpec, set: string, over: Partial
   const adapter = await navigator.gpu.requestAdapter(); if (!adapter) throw new Error('no WebGPU');
   const ts = adapter.features.has('timestamp-query'); const dev = await adapter.requestDevice({ requiredFeatures: ts ? ['timestamp-query'] : [] }); const errors: string[] = []; dev.addEventListener('uncapturederror', e => { if (errors.length < 4) errors.push((e as GPUUncapturedErrorEvent).error.message); });
   const pages: PageData[] = []; for (let i = 0; i < v.gpu.split(',').length; i++) pages.push(readPage(await get(`/work/${name}-${i}.page`)));
-  const air = readAir(await get('/work/air_earth.bin')); skipMaps(pages, air.radius);
   const src = Object.fromEntries(['air-view', 'cloud-light', 'cloud-march', 'cloud-resolve', 'planet-frame'].map(k => [k, resolveWgslModule(`${k}.wgsl`, WGSL)])) as Sources, w = Math.round(v.w * scale), h = Math.round(v.h * scale);
-  const planet = await Planet.create(dev, src, air, pages, billowBlock(), w, h, { ...SETS[set]!, ...over });
-  return { dev, planet, w, h, errors, ts };
+  const air = readAir(await get('/work/air_earth.bin'));
+  if (!air.ok) return { dev, w, h, errors: [...errors, air.error.message], ts };
+  skipMaps(pages, air.value.radius);
+  const built = await Planet.create(dev, src, air.value, pages, billowBlock(), w, h, { ...SETS[set]!, ...over });
+  if (!built.ok) return { dev, w, h, errors: [...errors, built.error.message], ts };
+  return { dev, planet: built.value, w, h, errors, ts };
 }
 const read = async (dev: GPUDevice, t: GPUTexture) => {
   const row = Math.ceil(t.width * 8 / 256) * 256, b = dev.createBuffer({ size: row * t.height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), e = dev.createCommandEncoder(); e.copyTextureToBuffer({ texture: t }, { buffer: b, bytesPerRow: row }, [t.width, t.height]); dev.queue.submit([e.finish()]);
@@ -39,7 +42,7 @@ const read = async (dev: GPUDevice, t: GPUTexture) => {
 const counts = async (dev: GPUDevice, b: GPUBuffer) => { const r = dev.createBuffer({ size: 32, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), e = dev.createCommandEncoder(); e.copyBufferToBuffer(b, 0, r, 0, 32); dev.queue.submit([e.finish()]); await r.mapAsync(GPUMapMode.READ); return [...new Uint32Array(r.getMappedRange())]; };
 const post = (n: string, w: number, h: number, d: Float32Array) => { const b = new Uint8Array(8 + d.byteLength); new Uint32Array(b.buffer, 0, 2).set([w, h]); b.set(new Uint8Array(d.buffer), 8); return fetch(`/out/${n}`, { method: 'POST', body: b }); };
 export async function shot(o: { name: string; view: ViewSpec; set: string; over: Partial<Settings>; scale: number; frames: number; mean: number; out: string; to?: Partial<ViewSpec>; keep?: number[]; ground?: Ground }) {
-  const t0 = performance.now(), { dev, planet, w, h, errors } = await open(o.name, o.view, o.set, o.over, o.scale), t1 = performance.now(), sum = new Float32Array(w * h * 4); const sol = o.ground ? await ground(dev, planet, o.ground, true) : null, first = sol ? await settle(dev, planet, sol, o.view, o.ground!.per) : undefined; if (errors.length) return { errors };
+  const t0 = performance.now(), { dev, planet, w, h, errors } = await open(o.name, o.view, o.set, o.over, o.scale), t1 = performance.now(), sum = new Float32Array(w * h * 4); if (!planet) return { errors }; const sol = o.ground ? await ground(dev, planet, o.ground, true) : null, first = sol ? await settle(dev, planet, sol, o.view, o.ground!.per) : undefined; if (errors.length) return { errors };
   for (let n = 0; n < o.frames; n++) {
     const x = o.frames > 1 ? n / (o.frames - 1) : 0, v = { ...o.view }; if (o.to) for (const k of Object.keys(o.to) as (keyof ViewSpec)[]) (v as Record<string, unknown>)[k] = k === 'alt' ? (o.view.alt) * ((o.to.alt!) / o.view.alt) ** x : (o.view[k] as number) + ((o.to[k] as number) - (o.view[k] as number)) * x;
     const { cam, star } = camera(v), e = dev.createCommandEncoder(); planet.frame(e, cam, star, n, !o.to, false, undefined, false); sol?.frame(e, cam.at, star); planet.passes(e, n, o.to ? !o.keep || o.keep.includes(n) : n >= o.frames - o.mean); dev.queue.submit([e.finish()]); await dev.queue.onSubmittedWorkDone(); if (errors.length) return { errors };

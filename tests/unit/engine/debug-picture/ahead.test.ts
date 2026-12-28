@@ -5,12 +5,12 @@ import { ItemIndex } from '../../../../src/engine/things/items';
 import { Jobs, PERHAPS_PX, type JobSource } from '../../../../src/engine/jobs/queue';
 import type { AnyKind } from '../../../../src/engine/things/kind';
 import { inCell, placing, Placer, type NearGround } from '../../../../src/engine/things/place';
-import { drawnHeight, holdPage } from '../../../../src/kinds/planet/land/ground/held';
+import { drawnHeight, holdPage } from '../../../../src/makers/worlds/land/ground/held';
 import type { GroundView } from '../../../../src/kinds/planet/land/ground/ask';
 import type { PageMaker } from '../../../../src/kinds/planet/land/page/maker';
 import { samplePatch, type Patch } from '../../../../src/kinds/planet/land/ground/patch';
 import { makePage } from '../../../../src/kinds/planet/land/page/index';
-import { world } from '../../../../src/kinds/planet/land/ground/relief';
+import { world } from '../../../../src/makers/worlds/land/ground/relief';
 import { clumps, within, type SitePoint } from '../../../../src/makers/flora/sites/causes/points';
 import { FlatGround, SIDE } from '../../../../src/session/things/ground';
 

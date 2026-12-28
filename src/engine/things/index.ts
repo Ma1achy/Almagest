@@ -1,5 +1,6 @@
 import { ItemIndex } from './items';
-import type { AnyKind, Cell, Item } from './kind';
+import type { AnyKind, Cell } from './kind';
+import type { Item } from '../../makers/records/things';
 import { Placer } from './place';
 import type { BodyScene } from '../worlds/scene';
 import type { Draw } from '../surface/draw';

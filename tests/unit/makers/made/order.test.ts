@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { expect, it } from 'vitest';
 import { aboutScene, fumesOf, lampsOf, placesOf, pointsOf, runsOf, shapesOf, stuffOf, sunsOf, trianglesOf, turnsOf, worldsOf } from '../../../../src/makers/made/core';
-import { PICTURES } from '../../../../src/makers/made/scenes';
+import { PICTURES } from '../../../../src/kinds/made-thing/presets';
 
 const line = (n: string) => PICTURES.find(p => p[0] === n)![1];
 const LINES = [line('coast'), line('water'), line('conch'), line('bead'), line('small-station'), `${line('crew-outside')} fine=3`];

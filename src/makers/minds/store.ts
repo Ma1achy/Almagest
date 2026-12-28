@@ -1,4 +1,4 @@
-import { attempt, broken, unhandled, type Result } from '../../core/result';
+import { attempt, failed, succeeded, type Result } from '../../core/result';
 import { moment, read, steps, written, type Moment } from '../../universe/time/clock';
 import type { Vec2M } from './math';
 
@@ -88,23 +88,36 @@ export function serializeMindChanges(changes: readonly MindChange[]): string {
 }
 
 export type SavedFault = { kind: 'unreadable'; why: string };
-export const deserializeMindChanges = (text: string): Result<MindChange[], SavedFault> =>
-  attempt(() => (JSON.parse(text) as SerializedMindChange[]).map(changeOf), thrown => ({ kind: 'unreadable', why: String(thrown) }));
+export function deserializeMindChanges(text: string): Result<MindChange[], SavedFault> {
+  const parsed = attempt((): unknown => JSON.parse(text), (cause): SavedFault => ({ kind: 'unreadable', why: String(cause) }));
+  if (!parsed.ok) return parsed;
+  if (!Array.isArray(parsed.value)) return failed({ kind: 'unreadable', why: 'Expected a list of changes' });
+  const changes: MindChange[] = [];
+  for (const row of parsed.value) {
+    const change = changeOf(row);
+    if (!change.ok) return change;
+    changes.push(change.value);
+  }
+  return succeeded(changes);
+}
 
-const needed = <T>(value: T | undefined, name: string): T => value ?? broken(`a saved change has its ${name}`);
-
-function changeOf(row: SerializedMindChange): MindChange {
-    const at = read(row.at), label = row.label ? { label: row.label } : {};
-    const spot = () => ({ id: row.id, at, placeM: needed(row.placeM, 'place'), radiusM: needed(row.radiusM, 'radius'), ...label });
-    switch (row.kind) {
-      case 'block': return { ...spot(), kind: 'block' };
-      case 'lure': return { ...spot(), kind: 'lure', yieldBoost: needed(row.yieldBoost, 'boost') };
-      case 'shelter': return { ...spot(), kind: 'shelter' };
-      case 'market': return { ...spot(), kind: 'market', ...row.goods && { goods: row.goods } };
-      case 'scare': return { ...spot(), kind: 'scare', durationS: needed(row.durationS, 'duration') };
-      case 'remove': return { id: row.id, kind: 'remove', at, beingKey: needed(row.beingKey, 'being'), ...label };
-      default: return unhandled(row.kind);
-    }
+function changeOf(row: SerializedMindChange): Result<MindChange, SavedFault> {
+  if (!row || typeof row.id !== 'string') return failed({ kind: 'unreadable', why: 'A change needs an identifier' });
+  const time = read(row.at);
+  if (!time.ok) return failed({ kind: 'unreadable', why: row.id + ': ' + time.error.message });
+  const base = { id: row.id, at: time.value, ...row.label && { label: row.label } };
+  const missing = (name: string): Result<never, SavedFault> => failed({ kind: 'unreadable', why: row.id + ' needs ' + name });
+  if (row.kind === 'remove') return typeof row.beingKey === 'string' ? succeeded({ ...base, kind: row.kind, beingKey: row.beingKey }) : missing('a being');
+  if (!Array.isArray(row.placeM) || row.placeM.length !== 2 || !row.placeM.every(Number.isFinite)) return missing('a place');
+  if (typeof row.radiusM !== 'number' || !Number.isFinite(row.radiusM)) return missing('a radius');
+  const spot = { ...base, placeM: row.placeM, radiusM: row.radiusM };
+  switch (row.kind) {
+    case 'block': case 'shelter': return succeeded({ ...spot, kind: row.kind });
+    case 'lure': return typeof row.yieldBoost === 'number' ? succeeded({ ...spot, kind: row.kind, yieldBoost: row.yieldBoost }) : missing('a boost');
+    case 'market': return succeeded({ ...spot, kind: row.kind, ...row.goods && { goods: row.goods } });
+    case 'scare': return typeof row.durationS === 'number' ? succeeded({ ...spot, kind: row.kind, durationS: row.durationS }) : missing('a duration');
+    default: return missing('a known kind');
+  }
 }
 
 function compareChanges(a: MindChange, b: MindChange): number {

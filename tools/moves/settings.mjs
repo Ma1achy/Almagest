@@ -8,7 +8,7 @@ export const settings = {
     await flatPipelines(t.device(), F);
   },
   'gas maps': async t => {
-    const gas = await t.load('makers/galaxy/physics/dust/gas/compute.gpu.ts'); await gas.createGasMapBuilder(t.device());
+    const gas = await t.load('engine/volume/dust/gas/compute.gpu.ts'); await gas.createGasMapBuilder(t.device());
   },
   film: async t => { const { FilmPass } = await t.load('engine/film/pass.gpu.ts'); for (const f of [F, HDR]) await FilmPass.warmup(t.device(), f); },
   'film, on the spot': async t => { const { HalationPass } = await t.load('engine/film/halation/pass.gpu.ts'); HalationPass.prepare(t.device()); const { FilmPass } = await t.load('engine/film/pass.gpu.ts'); new FilmPass(t.device(), 64, 64, F, { input: t.thing(), result: t.thing() }); },

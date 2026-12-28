@@ -4,6 +4,7 @@ import { COUSIN_TREES } from '../../alien/places/cousins';
 import { HOLM_TREES } from './invent';
 import { isWild, wildNamed } from './wild';
 import '../growth/flora';
+import '../growth/varieties';
 import { people } from '../growth/invent';
 import { AGE_PLANTS } from '../growth/ages';
 import '../forest/elsewhere';

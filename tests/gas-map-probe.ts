@@ -2,7 +2,7 @@ import { PRESETS } from '../src/makers/galaxy/presets/galaxies';
 import { findScenario } from '../src/makers/galaxy/presets';
 import { buildGalaxyStructureContext } from '../src/makers/galaxy/subsystems/galaxy-field';
 import { buildGasMaps } from '../src/makers/galaxy/generator/gas/maps';
-import { createGasMapBuilder } from '../src/makers/galaxy/physics/dust/gas/compute.gpu';
+import { createGasMapBuilder } from '../src/engine/volume/dust/gas/compute.gpu';
 
 // Relative L1 error separately for every channel. H-alpha alone would
 // otherwise dominate the auxiliary plane by ~40 orders of magnitude.
@@ -34,7 +34,9 @@ export async function measure() {
   const device = await adapter.requestDevice();
   const initial = buildGalaxyStructureContext(PRESETS.spiral);
   const start = performance.now();
-  const build = await createGasMapBuilder(device);
+  const ready = await createGasMapBuilder(device);
+  if (!ready.ok) return ready.error;
+  const build = ready.value;
   const compileMs = performance.now() - start;
   const preview = build(initial.gas!, initial, 64);
   await device.queue.onSubmittedWorkDone();

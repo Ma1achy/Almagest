@@ -1,7 +1,8 @@
-import type { Made } from '../../../engine/things/kind';
+import { broken } from '../../../core/result';
+import type { Made } from '../../records/things';
 import { OLD_MAT, packOld } from '../../craft/laid/dress/pass';
-import { substance } from '../../../engine/matter/surface/substances';
-import { packNormal } from '../../../engine/surface/ball';
+import { substance } from '../../stuffs/substances';
+import { packNormal } from '../../../core/math/normal';
 import { type Form, formed } from '../beasts/form';
 import { stagedBeast } from '../../alien/beasts/stages';
 import type { Home } from '../../alien/life-core/genome';
@@ -9,9 +10,9 @@ import { living, show } from '../beasts/cast';
 import { swims, type Swims } from '../reef/index';
 import { aloftOn, type Aloft } from '../aloft/index';
 import { CASTS } from '../cast/casts';
-import { bred, grown as castGrown, seaBody, sizeOf, type Bred, type InCast, type OfSea, type Cousin, cousinBody } from '../cast/index';
+import { bred, grown as castGrown, seaBody, placedSize, sizeOf, type Bred, type InCast, type OfSea, type Cousin, cousinBody } from '../cast/index';
 import { bonesOf, limbs, type Bone, type Limb, type Plan } from './anatomy';
-import { body, design } from './bodies';
+import { body, recordedDesign as design } from './bodies';
 import { wear, type Plate, type Rest, type Wear } from './cover';
 import { Scene, UNIT, cross, dot, mad, sub, unit, type Affine, type Hold, type Vector3 } from './kit';
 import { type Stance, strike } from './stance';
@@ -51,7 +52,7 @@ function f16(x: number): number {
   whole[0] = x; const b = bits[0]!, s = b >>> 16 & 0x8000, e = (b >>> 23 & 255) - 112, m = b & 0x7fffff;
   half[0] = e >= 31 ? s | 0x7bff : e <= 0 ? e < -10 ? s : s | (m | 0x800000) + (1 << (13 - e)) >> (14 - e) : (s | e << 10 | m >> 13) + (m >> 12 & 1); return half[0]!;
 }
-const bones8 = (h: Hold) => { for (let j = 0; j < 4; j++) if (h[2 * j]! > 255) throw new Error('More than 256 bones'); return (h[0]! | h[2]! << 8 | h[4]! << 16 | h[6]! << 24) >>> 0; };
+const bones8 = (h: Hold) => { for (let j = 0; j < 4; j++) if (h[2 * j]! > 255) broken('More than 256 bones'); return (h[0]! | h[2]! << 8 | h[4]! << 16 | h[6]! << 24) >>> 0; };
 function parts(h: Hold, all: number): [number, number, number, number] { const s = [1, 3, 5, 7].map(j => Math.round(h[j]! * all)); s[0]! += all - s[0]! - s[1]! - s[2]! - s[3]!; return s as [number, number, number, number]; }
 
 type Axes = Pick<Bone, 'a' | 'b' | 'up'>;
@@ -85,7 +86,9 @@ function dressedBeast(b: OwnBeast, f: Fine): Dressed {
 }
 const PELT_CELL_M = 0.008;
 function dressedCast(b: InCast, f: Fine): Dressed {
-  const { scene, film } = castGrown(b, CASTS[b.file]?.pelts ? { px: 1e-5, fine: Math.max(1, sizeOf(b).px * f.cell / PELT_CELL_M), hairs: f.hairs } : { px: sizeOf(b).px * f.cell }), still = [0, 1, 0, 0, 0, 0, 0, 0];
+  const grown = castGrown(b, CASTS[b.file]?.pelts ? { px: 1e-5, fine: Math.max(1, placedSize(sizeOf(b)).px * f.cell / PELT_CELL_M), hairs: f.hairs } : { px: placedSize(sizeOf(b)).px * f.cell });
+  if (!grown.ok) return broken(grown.error.message);
+  const { scene, film } = grown.value, still = [0, 1, 0, 0, 0, 0, 0, 0];
   if (!film) { for (const m of scene.mesh) for (let i = 0; i < m.nv; i++) m.hold.push(...still); return { scene, plates: [], clip: new Uint32Array(0), frames: 0, bones: 1 }; }
   return filmOfCast(scene, film);
 }
@@ -116,11 +119,11 @@ export function dressed(b: Being, f: Fine): Dressed {
   if (b.bred) { const made = dressedBred(b.bred, f); kept.clear(); kept.set(key, made); return made; }
   const d = design(b.design), P0 = planOf(b), P: Plan = { ...P0, cell: P0.cell * f.cell, fine: f.plain ? [] : P0.fine }, R: Rest = body(JSON.stringify([b.design, b.far, b.seed, b.who, f.cell, !!f.plain]), undefined, P), moves = b.pose === 'clip';
   const coat = b.far && d.coat ? dye(d.coat, b.seed ?? 1, b.far) : d.coat ?? {}, scene = new Scene(), plates: Plate[] = [], o: Wear = { seed: b.coatSeed ?? b.seed ?? 1, wet: b.wet ?? 0, dust: b.dust ?? 0, soil: b.soil ?? d.soil, hairs: f.hairs, glow: d.glow, plates };
-  if (!moves && !d.poses[b.pose]) throw new Error(`'${b.design}' has no pose '${b.pose}'`);
+  if (!moves && !d.poses[b.pose]) broken(`'${b.design}' has no pose '${b.pose}'`);
   const still = moves ? undefined : standing(b, P); if (still && b.heights) o.ground = under(b.heights, still); wear(scene, R, coat, still, o);
   let clip = new Uint32Array(0), frames = 0;
   if (moves) {
-    const film = filmOf(b.design); if (!film) throw new Error(`'${b.design}' has no movement`);
+    const film = filmOf(b.design); if (!film) broken(`'${b.design}' has no movement`);
     const rest = limbs(P), all: number[] = []; frames = Math.round(film.secs * FPS);
     for (let i = 0; i < frames; i++) { const q = film.pose(i / FPS) as { s: Parameters<typeof strike>[2]; at?: Affine }; all.push(...movement(R.B, bonesOf(strike(P, rest, q.s)), q.at)); }
     clip = Uint32Array.from(all);

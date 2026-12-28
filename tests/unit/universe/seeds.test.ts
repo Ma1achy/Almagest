@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { universeOf } from '../../../src/names/universe';
+import { universeOf } from '../../../src/core/random/universe';
 import { hashCell } from '../../../src/universe/noise';
 
 /** Seeds next to one another, a thousand apart (which repeated each other's draws before 24 December 2026), at the ends, and from words. */

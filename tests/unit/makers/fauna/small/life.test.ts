@@ -1,5 +1,6 @@
+import { valueOf } from '../../../names/value';
 import { expect, it } from 'vitest';
-import { shapesOf } from '../../../../../src/makers/craft/laid/kind';
+import { shapesOf } from '../../../../../src/makers/craft/laid/shapes';
 import { coarser, gather, pack } from '../../../../../src/makers/craft/laid/mesh';
 import { SMALL_IDS, SMALL_PICTURES, pictureOf, smallSky } from '../../../../../src/makers/fauna/small/pictures';
 import { smallScene } from '../../../../../src/makers/fauna/small/index';
@@ -10,7 +11,7 @@ import { keptOf } from '../../../../../src/makers/ground/kept';
 it('is taken for nobody else\'s place', () => { for (const id of SMALL_IDS) { expect(isWork(id), id).toBe(false); expect(isLiving(id), id).toBe(false); } });
 it('keeps the camera and light of every old picture', () => {
   expect(SMALL_PICTURES).toHaveLength(25);
-  for (const id of SMALL_IDS) { const k = keptOf(id); expect(k.sky, id).toEqual(smallSky(id)); expect(Math.hypot(...k.eye.map((x, i) => x - k.look[i]!)), id).toBeGreaterThan(0.03); }
+  for (const id of SMALL_IDS) { const k = valueOf(keptOf(id)); expect(k.sky, id).toEqual(smallSky(id)); expect(Math.hypot(...k.eye.map((x, i) => x - k.look[i]!)), id).toBeGreaterThan(0.03); }
 });
 it('hands one animal over: six materials a shape, scales of its wings before its corners, one code a triangle', () => {
   const s = smallScene({ alone: 'peacock', words: 'e=0.1 hair=0.1' }), shapes = shapesOf({ alone: 'peacock' }, s); let wings = 0, span = 0;

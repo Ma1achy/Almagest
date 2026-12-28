@@ -1,3 +1,4 @@
+import { checked } from '../objects/universe/checked';
 import { writeFileSync } from 'node:fs';
 import { bodiesOf, grown, textOf } from '../../src/makers/fauna/cast/index';
 import { CASTS } from '../../src/makers/fauna/cast/casts';
@@ -19,18 +20,18 @@ for (const c of want.length ? want : ORDER) for (const l of bodiesOf(CASTS[c]?.t
   const t = Date.now();
   try {
     if (CASTS[c]?.pelts) {
-      const g = grown({ file: c, name: l.name }, { px: 1e-5, hairs: 0.4 }), lo = [9e9, 9e9, 9e9], hi = [-9e9, -9e9, -9e9], sum = [0, 0, 0]; let n = 0, nt = 0;
+      const g = checked(grown({ file: c, name: l.name }, { px: 1e-5, hairs: 0.4 })), lo = [9e9, 9e9, 9e9], hi = [-9e9, -9e9, -9e9], sum = [0, 0, 0]; let n = 0, nt = 0;
       for (const m of g.scene.mesh) { nt += m.nt; for (let i = 0; i < m.nv; i++) { n++; for (let k = 0; k < 3; k++) { const v = m.p.a[3 * i + k]!; lo[k] = Math.min(lo[k]!, v); hi[k] = Math.max(hi[k]!, v); sum[k]! += m.c.a[3 * i + k]!; } } }
       const pad = 0.05 * Math.max(...hi.map((v, k) => v - lo[k]!));
       sizes[`${c} ${l.name}`] = { lo: lo.map(v => r(v - pad)) as never, hi: hi.map(v => r(v + pad)) as never, px: 0.008, triangles: nt, mean: sum.map(v => r(v / n)) as never, kg: 0, hairs: g.scene.rods.reduce((s, x) => s + x.n, 0) };
       if (g.seen) views[c] = g.seen.map(v => v.map(x => r(x))) as never;
       console.log(c, l.name, JSON.stringify(sizes[`${c} ${l.name}`]), `${Math.round((Date.now() - t) / 1000)} s`); write(); continue;
     }
-    const ask = { file: c, name: l.name, pull: pullOf(c) }, count = (g: ReturnType<typeof grown>) => g.scene.mesh.reduce((s, m) => s + m.nt, 0), bare = grown(ask, { px: 1 }), lo = [9e9, 9e9, 9e9], hi = [-9e9, -9e9, -9e9], sum = [0, 0, 0]; let n = 0;
+    const ask = { file: c, name: l.name, pull: pullOf(c) }, count = (g: import('../../src/makers/fauna/cast/index').Grown) => g.scene.mesh.reduce((s, m) => s + m.nt, 0), bare = checked(grown(ask, { px: 1 })), lo = [9e9, 9e9, 9e9], hi = [-9e9, -9e9, -9e9], sum = [0, 0, 0]; let n = 0;
     for (const m of bare.scene.mesh) for (let i = 0; i < m.nv; i++) { n++; for (let k = 0; k < 3; k++) { const v = m.p.a[3 * i + k]!; lo[k] = Math.min(lo[k]!, v); hi[k] = Math.max(hi[k]!, v); sum[k]! += m.c.a[3 * i + k]! * 0.3; } }
     const long = Math.max(...hi.map((v, k) => v - lo[k]!)), first = count(bare); let px = long / 400, now = first;
     const like = JSON.stringify([l.opt.kind ?? l.name, l.opt.size, l.opt.age, l.opt.fine, l.opt.coarse, l.opt.bones, l.kind]);
-    if (cuts.has(like)) [px, now] = cuts.get(like)!; else if (first < GOAL) { now = count(grown(ask, { px })); px = Math.max(px * Math.sqrt(now / GOAL), long / 4000); now = Math.max(first, Math.min(1.15 * GOAL, 1.15 * now * (long / 400 / px) ** 2)); }
+    if (cuts.has(like)) [px, now] = cuts.get(like)!; else if (first < GOAL) { now = count(checked(grown(ask, { px }))); px = Math.max(px * Math.sqrt(now / GOAL), long / 4000); now = Math.max(first, Math.min(1.15 * GOAL, 1.15 * now * (long / 400 / px) ** 2)); }
     cuts.set(like, [px, now]);
     sizes[`${c} ${l.name}`] = { lo: lo.map(v => r(v - 0.02 * long)) as never, hi: hi.map(v => r(v + 0.02 * long)) as never, px: r(px, 1e6), triangles: Math.round(now), mean: sum.map(v => r(v / n)) as never, kg: r(bare.mass, 10) };
     if (bare.seen) views[c] = bare.seen.map(v => v.map(x => r(x))) as never;

@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 import { openWeb } from '../../engine/web/open';
 import { UniverseChanges } from '../../../../src/names/change/updates';
 import { expect, it, vi } from 'vitest';
@@ -11,7 +12,7 @@ import { DEBUG } from '../../../../src/engine/config/debug-overlay';
 import { PRESETS } from '../../../../src/makers/galaxy/presets/galaxies';
 import { ownerBytes } from '../../../../src/engine/memory/owner-bytes';
 import { makePage } from '../../../../src/kinds/planet/land/page/index';
-import { world as landWorld } from '../../../../src/kinds/planet/land/ground/relief';
+import { world as landWorld } from '../../../../src/makers/worlds/land/ground/relief';
 import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../../../src/makers/galaxy/types';
 import { FlatBodies } from '../../../../src/session/bodies';
 import { BareSelection } from '../../../../src/session/selection';
@@ -29,7 +30,7 @@ function visit() {
   const camera = defaultCamera(320, 240);
   const record = new Float32Array(RADIATIVE_SPLAT_3D_FLOATS);
   const words = new Uint32Array(record.buffer);
-  const place = findPlace('ground');
+  const place = valueOf(findPlace('ground'));
   const star = resolveStar(place, openCatalogue({ seed: place.seed }), NONE)!;
   record.set(star.at);
   words[Word.seed_id] = wordOf(star.in!);
@@ -57,7 +58,7 @@ it('picks a field word at the eye and uses the catalogue address to open its sys
 it('uses the benchmark star with its own age and light, enters a turning ground and asks for pages', () => {
   const { trip, star, session } = visit(), { camera, clock } = session;
   trip.stars.open({ ...star, star: true, mass: 1 });
-  trip.go(findPlace('ground').where.body!);
+  trip.go(valueOf(findPlace('ground')).where.body!);
   expect(trip.land).toBeDefined();
   const steer = new BareSteer(session as unknown as BareSession);
   const wait = (seconds: number) => { for (let i = 0; i < seconds * 120; i++) steer.step(STILL, 1 / 120); };
@@ -94,3 +95,16 @@ it('uses the benchmark star with its own age and light, enters a turning ground 
   expect(camera.place!.at.frame.id).toBe(trip.stars.frame!.id);
   trip.leave();
 }, 120000);
+
+it('refuses an unknown body before changing target or moving the camera', () => {
+  const { trip, session } = visit();
+  expect(trip.pick(160, 120)).toBe(true);
+  const before = structuredClone(session.camera), target = trip.target;
+  const failure = { ok: false, error: { kind: 'body', id: 'absent' } };
+  expect(trip.berth('absent')).toMatchObject(failure);
+  expect(trip.choose('absent')).toMatchObject(failure);
+  expect(trip.go('absent')).toBe(false);
+  expect(trip.target).toEqual(target);
+  expect(session.camera).toEqual(before);
+  trip.leave();
+});

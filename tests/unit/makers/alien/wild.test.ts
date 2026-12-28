@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { withLife } from '../../../../src/universe/common';
 import { makeSystem } from '../../../../src/universe/systems/make';
-import { livingPlanet } from '../../../../src/kinds/planet/living/of-body';
-import type { Planet } from '../../../../src/engine/worlds/living/record';
-import type { Here } from '../../../../src/kinds/planet/living/ground/causes';
+import { livingPlanet } from '../../../../src/makers/worlds/living/of-body';
+import type { Planet } from '../../../../src/makers/worlds/living/record';
+import type { Here } from '../../../../src/makers/worlds/living/ground/causes';
 import { claim, fitting, groundOf, holdsAt, landFrom, landOf, meets, plansOf, suits, taken } from '../../../../src/makers/alien/wild/claim';
 import { LANDS, NEEDS, within } from '../../../../src/makers/alien/wild/needs';
 import { FORMS, formOf, wildMaker } from '../../../../src/makers/alien/wild/form';
 import { alienWild, wildOn } from '../../../../src/kinds/alien-wild/index';
 import { plants } from '../../../../src/makers/alien/wild/stand';
-import { wordsOf } from '../../../../src/makers/craft/laid/kind';
+import { wordsOf } from '../../../../src/engine/things/laid-kind';
 import kept from '../../../../src/makers/alien/wild/lands.json';
 
 const ALL = { imagined: 1, peoples: 0 };

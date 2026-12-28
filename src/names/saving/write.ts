@@ -9,9 +9,10 @@ import { cloneGroundTile, deserializeGroundTile, isZeroTile, serializeGroundTile
 import { packSave, readSaveHash, saveHash, unpackSave } from './archive';
 import { WORLD } from '../place/text';
 import type { PlaceCamera, PlaceRecord } from '../place/index';
-import { isUniverse } from '../universe';
+import { isUniverse } from '../../core/random/universe';
 import { describe, MOST_CHANGES, MOST_JSON, MOST_POINTS, MOST_TILES, refusal, type Refused } from './check';
-import type { GalaxyAt, StarAt } from '../place/where';
+import type { GalaxyAt } from '../../universe/address/index';
+import type { StarAt } from '../place/where';
 import { attempt } from '../../core/result';
 import type { SaveFault } from './fault';
 

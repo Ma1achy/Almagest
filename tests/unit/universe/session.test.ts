@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cameraEye, cameraFocalPx, cameraRotationMatrix, defaultCamera, mat3ToQuat } from '../../../src/core/camera/state';
-import { ensureParamDefaults, makeDefaultObs } from '../../../src/session/defaults';
+import { ensureParamDefaults, makeDefaultObs } from '../../../src/engine/camera/defaults';
 import { FULL_PX, HOME, Universe, firstDepth, type Host } from '../../../src/session/universe';
 import { PRESETS } from '../../../src/makers/galaxy/presets/galaxies';
 import type { ProceduralGalaxyParams } from '../../../src/makers/galaxy/types';
@@ -209,7 +209,11 @@ describe('the scene among the galaxies of the catalogue', () => {
     const h = host(), u = new Universe(h, () => fake(), 1);
     await u.open(keyOf(HOME));
     expect(u.stage.own).toBe(false); expect(u.stage.axes[2]).not.toEqual([0, 0, 1]);
-    await expect(new Universe(host(), () => fake(), 1).open('9/1/2')).rejects.toThrow(RangeError);
+    const asked: Call[] = [], invalid = new Universe(host(), () => fake(asked), 1);
+    await invalid.open('9/1/2');
+    expect(invalid.trouble).toBe('Choose a galaxy in the catalogue');
+    expect(asked.some(call => call.method === 'record')).toBe(false);
+    invalid.close();
     u.close();
   }, 60000);
   it('finds its tiles again at the next visit, on the one shelf and under the name of the build', async () => {
@@ -278,7 +282,7 @@ it('reuses the preview pick and record without replacing a guest on an implicit 
       const call = message as Call;
       if (call.method !== 'pick') return post(message);
       asked.push(call);
-      worker.onmessage?.({ data: { id: call.id, value: chosen } });
+      worker.onmessage?.({ data: { id: call.id, value: { ok: true, value: chosen } } });
     };
     const u = new Universe(h, () => worker, 1, 7);
     await u.remember('same', shelf);
@@ -356,4 +360,33 @@ it.each(clocks)('keys shelf records, companions and first cones by epoch and pub
   expect(await visit(past)).toEqual(['look', 'record', 'stream']);
   expect(await visit(past)).toEqual([]);
   expect(await visit(past, 0n)).toEqual([]);
+});
+
+it('keeps a successful record after a worker refusal and never caches the refusal', async () => {
+  const asked: Call[] = [], worker = fake(asked), send = worker.postMessage.bind(worker);
+  const stored = new Map<string, object>();
+  const shelf = new Shelf({
+    get: async key => stored.get(key), put: async (note, value) => { stored.set(note.name, value); },
+    async touch() {}, async drop() {}, async notes() { return []; },
+  });
+  let refused = false;
+  worker.postMessage = message => {
+    const call = message as Call;
+    if (call.method !== 'record' || refused) return send(message);
+    refused = true;
+    worker.onmessage?.({ data: { id: call.id, error: 'lost worker' } });
+  };
+  const u = new Universe(host(), () => worker, 1);
+  try {
+    await u.remember('one', shelf);
+    await u.open();
+    expect(u.trouble).toBe('The catalogue worker could not return this galaxy');
+    await shelf.settled();
+    expect(stored.size).toBe(0);
+    const next = await u.record({ galaxy: HOME });
+    expect(next).toEqual({ ok: true, value: record(HOME) });
+    await shelf.settled();
+    expect(await u.record({ galaxy: HOME })).toEqual(next);
+    expect(asked.filter(call => call.method === 'record')).toHaveLength(1);
+  } finally { u.close(); }
 });

@@ -25,6 +25,7 @@ inline float atan2(float y, float x) { return std::atan2(y, x); }
 using ::float2; using ::float3; using ::float4; using ::int2; using ::int3; using ::int4; using ::uint2; using ::uint3; using ::uint4; using ::bool2; using ::bool3; using ::bool4;
 #define EACH template <class V, int n = N<V>, class = std::enable_if_t<(n > 0)>>
 #define ONE(f, e) static inline float f(float x) { return e; } EACH static inline V f(V v) { V o; for (int i = 0; i < n; i++) { float x = v[i]; o[i] = e; } return o; }
+ONE(ceil, std::ceil(x))
 ONE(floor, std::floor(x)) ONE(rint, std::nearbyint(x)) ONE(exp, std::exp(x)) ONE(log, std::log(x)) ONE(sqrt, std::sqrt(x)) ONE(tan, std::tan(x)) ONE(exp2, std::exp2(x)) ONE(cos, std::cos(x)) ONE(sin, std::sin(x)) ONE(acos, std::acos(x)) ONE(fract, x - std::floor(x)) ONE(tanh, std::tanh(x))
 ONE(sinh, std::sinh(x)) ONE(cosh, std::cosh(x)) ONE(asin, std::asin(x)) ONE(asinh, std::asinh(x)) ONE(sign, float((x > 0) - (x < 0)))
 template <class T> static inline T abs(T x) { if constexpr (std::is_arithmetic_v<T>) return x < 0 ? -x : x; else { T o; for (int i = 0; i < N<T>; i++) o[i] = x[i] < 0 ? -x[i] : x[i]; return o; } }

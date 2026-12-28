@@ -10,7 +10,6 @@ export interface Lamp { p: Vector3; r: number; i: Vector3 }
 export interface Fog { kind: number; c: Vector3; r: Vector3; dens: number; size: number; seed: number; q?: number[] }
 export interface Sheet { z: number; loss: Vector3; rip: number }
 export const LOOK: { around: boolean; last?: 'ground' | 'water' } = { around: false };
-export class Enough extends Error { constructor(readonly scene: Scene) { super('enough'); } }
 export class Scene extends PlainScene {
   declare mat: Material[]; lamps: Lamp[] = []; fog: Fog[] = []; lampCell = 3;
     trees: (Trees & { base?: Affine })[] = []; bare?: Bare; land?: Land; waters: Sheet[] = []; pools?: (x: number, y: number, fp: number) => { z: number; water: number } | null;

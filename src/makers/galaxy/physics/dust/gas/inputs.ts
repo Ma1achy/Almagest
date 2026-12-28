@@ -1,7 +1,8 @@
+import { barRow } from '../../gas/flow/bar-row';
 import { isAccepted } from '../../../generator';
 import { acceptedInputs } from '../../../generator/gas/inputs';
 import { params as p } from '../../data/params';
-import { ARM_SHARE, armPatterns, barCalm, barFront, barSense, coldNormalisation, ringParameters, type AnalyticDiscGas } from '../../gas/field';
+import { ARM_SHARE, armPatterns, barCalm, barFront, coldNormalisation, ringParameters, type AnalyticDiscGas } from '../../gas/field';
 import { logSigma } from '../../gas/flow/disc-structure';
 import { leroyPressure } from '../../gas/pressure';
 import { MYR_PER_KPC_PER_KMS } from '../../../../../core/math/dynamics-units';
@@ -32,10 +33,6 @@ export function gasInputs(gas: AnalyticDiscGas, ctx: GalaxyStructureContext, n: 
     }
     const spurs = list.length;
     for (const f of feathers) list.push(f.phi, f.gain, 1 / f.width);
-    const length = Math.max(c.params.barLen, p.barMinimum);
-    const fade = bar && sceneR < length ? c.wBar * (1 - smoothstep01(.88, 1, sceneR / length)) : 0;
-    const u = bar ? Math.max(0, Math.min(bar.radii.length - 1.001,
-      sceneR * bar.length / length / (bar.radii[1]! - bar.radii[0]!) - .5)) : 0;
     const [laneA, laneB] = barFront(c, bar, sceneR, !!g.ring), laneShare = laneA.front + laneB.front;
     const hi = g.sigmaHI(r), h2 = g.sigmaH2(r), stars = model.stars.surfaceDensity(r) / 1e6;
     const pressure = leroyPressure(hi + h2, stars, g.rd);
@@ -64,7 +61,7 @@ export function gasInputs(gas: AnalyticDiscGas, ctx: GalaxyStructureContext, n: 
       smoothstep01(p.nuclearInner, 2 * p.nuclearInner, sceneR) * (1 - smoothstep01(.8 * p.nuclearOuter, p.nuclearOuter, sceneR)),
       Math.max(p.nuclearArms, arms) / 2, c.barAngleRad + c.winding * Math.log(sceneR / p.nuclearInner) / p.nuclearTangent, p.nuclearWidth,
       ring, oval, 2 * Math.max(0, c.params.ring), c.barAngleRad,
-      fade, u, bar?.thetaBins ?? 0, barSense(c),
+      ...barRow(c, bar, sceneR, p.barMinimum),
       laneA.centre, n > 64 ? laneShare : 0, hi, h2,
       pressure, self, p.pressureIndex, p.cnmPressure,
       coldNormalisation(g, r, pressure, capture), p.cnmMax, p.cnmIndex, patterns.length,

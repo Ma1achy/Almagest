@@ -220,12 +220,7 @@ export function shellCurves(
   return out;
 }
 
-/**
- * The rung detection (`dynAuto`, ADR 0128), the twin of `detect_rungs` in shells.wgsl: each rung, on
- * its side, is a shell if the stars that started within SUPPLY_W of its radius (kept in the fourth
- * word of each position) are at least SUPPLY_PCT per cent of the n; its opening is the 95th
- * percentile of the polar angles of the stars within RUNG_OPEN_WIN of the rung's radius on that side.
- */
+// source: ADR 0128, dynAuto rung detection.
 export function detectRungsCpu(xs: ArrayLike<number>, n: number, rungs: ShellRungs): ShellArc[] {
   const rr = new Float32Array(n);
   const th = new Float32Array(n);

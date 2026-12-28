@@ -1,25 +1,26 @@
 // source: cloud/niches (dress.ts)
 import { facesOf } from '../../engine/solid/bodies';
-import { type Item, type Made, worldKind } from '../../engine/things/kind';
+import { worldKind } from '../../engine/things/kind';
+import type { Item, Made } from '../../makers/records/things';
 import { madeCell } from '../../engine/things/made-land';
 import type { Vector3 } from '../../core/matter/types';
 import { around } from '../../engine/light/around';
-import { packNormal } from '../../engine/surface/ball';
+import { packNormal } from '../../core/math/normal';
 import { livingPlace } from '../../makers/flora/sites/all';
 import { NICHE_MAKER, nicheOf, solved, type LandName } from '../../makers/ground/niches';
 import { noise } from '../../makers/flora/kit';
 
-/** A square of `SIDE` cells of the land's finest map from cell `i`, `j`; its middle on the place's axes, m. */
+/** A square of `ROOF_TILE_CELLS` cells of the land's finest map from cell `i`, `j`; its middle on the place's axes, m. */
 export interface Tile { land: LandName; i: number; j: number; mid: Vector3; reachM: number; cellM: number }
-const SIDE = 64, STEPS = [8, 2, 1] as const, WORDS = 5, OVER_M = 9;
+const ROOF_TILE_CELLS = 64, STEPS = [8, 2, 1] as const, WORDS = 5, OVER_M = 9;
 const byLand = new Map<LandName, readonly Tile[]>();
 export function tilesOf(land: LandName): readonly Tile[] {
   let all = byLand.get(land); if (all) return all;
   const { levels, roof } = solved(land), l = levels[levels.length - 1]!, out: Tile[] = [], [ex, ey] = livingPlace(`n-${land}`).foot!;
-  for (let j = 0; j < l.n - 1; j += SIDE) for (let i = 0; i < l.n - 1; i += SIDE) {
-    let lo = Infinity, hi = -Infinity; for (let b = j; b <= Math.min(l.n - 1, j + SIDE); b++) for (let a = i; a <= Math.min(l.n - 1, i + SIDE); a++) { const z = roof[b * l.n + a]!; if (!Number.isNaN(z)) { lo = Math.min(lo, z); hi = Math.max(hi, z); } }
+  for (let j = 0; j < l.n - 1; j += ROOF_TILE_CELLS) for (let i = 0; i < l.n - 1; i += ROOF_TILE_CELLS) {
+    let lo = Infinity, hi = -Infinity; for (let b = j; b <= Math.min(l.n - 1, j + ROOF_TILE_CELLS); b++) for (let a = i; a <= Math.min(l.n - 1, i + ROOF_TILE_CELLS); a++) { const z = roof[b * l.n + a]!; if (!Number.isNaN(z)) { lo = Math.min(lo, z); hi = Math.max(hi, z); } }
     if (hi < lo) continue;
-    const w = SIDE * l.dx, mid: Vector3 = [l.x0 + (i + 0.5) * l.dx + w / 2 - ex, l.y0 + (j + 0.5) * l.dx + w / 2 - ey, (lo + hi) / 2]; out.push({ land, i, j, mid, reachM: Math.hypot(w / 2 + l.dx, w / 2 + l.dx, (hi - lo) / 2 + OVER_M), cellM: l.dx });
+    const w = ROOF_TILE_CELLS * l.dx, mid: Vector3 = [l.x0 + (i + 0.5) * l.dx + w / 2 - ex, l.y0 + (j + 0.5) * l.dx + w / 2 - ey, (lo + hi) / 2]; out.push({ land, i, j, mid, reachM: Math.hypot(w / 2 + l.dx, w / 2 + l.dx, (hi - lo) / 2 + OVER_M), cellM: l.dx });
   }
   byLand.set(land, all = out); return all;
 }
@@ -32,7 +33,7 @@ export function mesh(t: Tile, step: number): Made {
     const x = l.x0 + (i + 0.5) * l.dx, y = l.y0 + (j + 0.5) * l.dx, d = 1 + 0.25 * noise(x / 2.1, y / 2.1, 5, 3), v: Vector3 = up ? [0, -1, 0.15] : [g(Z(i + 1, j), Z(i - 1, j)), g(Z(i, j + 1), Z(i, j - 1)), -1], e = Math.hypot(...v), id = words.length / WORDS;
     words.push(bits(x - ex - t.mid[0]), bits(y - ey - t.mid[1]), bits(Z(i, j) + up - t.mid[2]), packNormal([v[0] / e, v[1] / e, v[2] / e]), (byte(0.30 * d) | byte(0.29 * d) << 8 | byte(0.255 * d) << 16 | Math.round(255 * sky([x, y, Z(i, j) + up], [v[0] / e, v[1] / e, v[2] / e])) << 24) >>> 0); had.set(k, id); return id;
   };
-  for (let j = t.j; j < Math.min(n - 1, t.j + SIDE); j += step) for (let i = t.i; i < Math.min(n - 1, t.i + SIDE); i += step) {
+  for (let j = t.j; j < Math.min(n - 1, t.j + ROOF_TILE_CELLS); j += step) for (let i = t.i; i < Math.min(n - 1, t.i + ROOF_TILE_CELLS); i += step) {
     const a = Math.min(n - 1, i + step), b = Math.min(n - 1, j + step), q = [Z(i, j), Z(a, j), Z(a, b), Z(i, b)];
     if (q.some(Number.isNaN)) { if (!Number.isNaN(q[2]!) && !Number.isNaN(q[3]!)) { const p = vert(i, b, 0), r = vert(a, b, 0), s = vert(a, b, OVER_M), v = vert(i, b, OVER_M); index.push(p, r, s, p, s, v); } continue; }
     const p = vert(i, j, 0), r = vert(a, j, 0), s = vert(a, b, 0), v = vert(i, b, 0); index.push(p, s, r, p, v, s);
@@ -53,7 +54,7 @@ export const rockRoof = worldKind({
   reachM: i => i.data.reachM,
   levels: [
     { error: (t: Tile) => ({ lengthM: t.reachM, light: 0.2 }), corners: 3, bytes: () => 0 },
-    ...STEPS.map((s, i) => ({ error: (t: Tile) => ({ lengthM: 0.3 * s * t.cellM, light: 0.01 }), needs: { job: `roof${i}` }, bytes: () => 44 * (SIDE / s) ** 2 })),
+    ...STEPS.map((s, i) => ({ error: (t: Tile) => ({ lengthM: 0.3 * s * t.cellM, light: 0.01 }), needs: { job: `roof${i}` }, bytes: () => 44 * (ROOF_TILE_CELLS / s) ** 2 })),
   ],
   row: { fixed: { side: 'f32' } },
   fixed: (t: Tile) => ({ side: t.cellM }),

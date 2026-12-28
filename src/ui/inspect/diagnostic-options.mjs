@@ -6,24 +6,13 @@ export const diagnosticOptions = {
   a:'live|local|URL', b:'live|local|URL', verb:'quoted command', attach:'flag',
 };
 
-export const diagnostics = [
-  ['dump','chosen|queue|spaces|bodies|system','Read what the engine holds: the pieces chosen for a held frame, the queue of jobs, the spaces of the scene, or the bodies and record of the visited star','dump bodies --fields id,radius,mass','fields region level grid as out'],
-  ['watch','','Read consecutive engine frames, optionally selecting named metrics','watch --n 10 --fields counts.bodies','n fields out'],
-  ['record','','Save consecutive frames and their named metrics','record --n 60 --out frames.json','n fields out'],
-  ['diff','first second','Compare recorded medians against measured variation','diff before.json after.json','out'],
-  ['survey','KIND','Measure generated systems, worlds or cosmic web tile seams','survey worlds --n 500 --fail-if impossible>0','n seeds fail-if out'],
-  ['sheet','files...','Put PNGs or saved answers and their keys on a printable page','sheet a.png b.png --out sheet.html','out'],
-  ['doctor','[address]','Check the frame, camera and generated bodies. Start here.','doctor system:42','out'],
-  ['mcp','','Serve JSON-RPC on standard input and output. Add --attach to accept a code from the engine menu.','mcp','attach'],
-];
-
 export function validateDiagnostics(name,args,flags,usage) {
   for (const [key,min,max] of [['grid',2,512],['n',1,10000],['level',0,30]]) {
     if (key in flags && (!/^\d+$/.test(flags[key]) || +flags[key]<min || +flags[key]>max))
       usage('Use --'+key+' from '+min+' to '+max);
   }
   if (name==='read' && (flags.file && args.length || !flags.file && (flags.offset || flags.count))) usage('Use read --file FILE [--offset BYTE --count BYTES]');
-  if (flags.fields && (flags.fields.split(',').some(x=>['watch','record'].includes(name) ? !x.trim() : !/^[\w.-]+$/.test(x)) || new Set(flags.fields.split(',')).size!==flags.fields.split(',').length))
+  if (flags.fields && (flags.fields.split(',').some(x=>name==='watch' ? !x.trim() : !/^[\w.-]+$/.test(x)) || new Set(flags.fields.split(',')).size!==flags.fields.split(',').length))
     usage('Use --fields with distinct names separated by commas');
   if (flags.seeds && !/^\d{1,15}:\d{1,15}$/.test(flags.seeds)) usage('Use --seeds FIRST:LAST inclusive');
   if (flags.region) {

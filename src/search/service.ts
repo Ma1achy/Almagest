@@ -1,3 +1,7 @@
+import type { HuntRequest, Progress } from './hunt-request';
+import type { scan } from './hunt-scan';
+import { noteFault } from '../core/spawn';
+import { nextTurn } from '../core/turn';
 import { openCatalogue } from '../universe/catalogue';
 import type { Where } from '../names/place/where';
 import type { StarAt } from '../names/place/where';
@@ -6,17 +10,17 @@ import type { FieldPage } from './field/page';
 import type { AskFar } from './far.worker';
 import { galaxiesOf, sameSky, NONE } from '../universe/common';
 import { Tagged, type Asked, type Found, type Open, type Reach, type Rings } from './tagged';
-import { Finder, type AskOptions, type Far, type Count, type Hit, type Look, type SceneEntry, type Told } from './find';
+import { Finder, SEARCH_BATCH, type AskOptions, type Far, type Count, type Hit, type Look, type SceneEntry, type Told } from './find';
 
-export type ToSearch = { do: 'field'; id: number; request: FieldRequest } | { do: 'open'; seed?: number } | { do: 'scenes'; list: SceneEntry[] } | { do: 'move'; to: Look } | { do: 'ask'; id: number; text: string; options?: Omit<AskOptions, 'signal'> } | { do: 'count'; id: number; texts: string[] } | { do: 'stop' } | { do: 'find'; id: number; question: Asked; max?: number } | { do: 'tags'; id: number; question: Asked } | { do: 'about'; id: number; where: Where };
-export type FromSearch = { page?: FieldPage; id: number; hits: (Hit | Told)[]; count?: Count | null; found?: Found[]; reach?: Reach; open?: Open; done: boolean; error?: string };
+export type ToSearch = { do: 'hunt'; id: number; request?: HuntRequest } | { do: 'field'; id: number; request: FieldRequest } | { do: 'open'; seed?: number } | { do: 'scenes'; list: SceneEntry[] } | { do: 'move'; to: Look } | { do: 'ask'; id: number; text: string; options?: Omit<AskOptions, 'signal'> } | { do: 'count'; id: number; texts: string[] } | { do: 'stop' } | { do: 'find'; id: number; question: Asked; max?: number } | { do: 'tags'; id: number; question: Asked } | { do: 'about'; id: number; where: Where };
+export type FromSearch = { hunt?: Progress; page?: FieldPage; id: number; hits: (Hit | Told)[]; count?: Count | null; found?: Found[]; reach?: Reach; open?: Open; done: boolean; error?: string };
 
 let helper: Worker | undefined, before: Promise<unknown> = Promise.resolve();
 const askFar = <T>(q: AskFar): Promise<T | null> => {
   const mine = before.then(() => new Promise<T | null>(yes => {
     helper ??= new Worker(new URL('./far.worker.ts', import.meta.url), { type: 'module' });
     const w = helper, end = (s: T | null) => { w.onmessage = w.onerror = null; yes(s); };
-    w.onmessage = (e: MessageEvent<T | null>) => end(e.data); w.onerror = () => { helper = undefined; w.terminate(); end(null); };
+    w.onmessage = (e: MessageEvent<T | null>) => end(e.data); w.onerror = event => { noteFault('Could not search distant stars', event.message); helper = undefined; w.terminate(); end(null); };
     w.postMessage(q);
   }));
   before = mine; return mine;
@@ -24,6 +28,7 @@ const askFar = <T>(q: AskFar): Promise<T | null> => {
 const far = (universe: number): Far | undefined => typeof Worker === 'undefined' ? undefined : (galaxy, star, how, now) => askFar<StarAt>({ universe, how, now, galaxy, star });
 const rings = (universe: number): Rings | undefined => typeof Worker === 'undefined' ? undefined : (l, k) => askFar<StarAt[]>({ universe, how: l.how ?? NONE, now: l.now, galaxy: l.galaxy, ring: { at: l.at, k, ...l.params && { params: l.params } } });
 export function serveSearch(post: (m: FromSearch) => void, outside?: Rings) {
+  let hunt: ReturnType<typeof scan> | undefined;
   let pages: Promise<ReturnType<typeof fieldService>> | undefined;
   let finder = new Finder(null), more = outside, stop: AbortController | undefined, counting: AbortController | undefined;
   let scenes: SceneEntry[] = [];
@@ -31,10 +36,18 @@ export function serveSearch(post: (m: FromSearch) => void, outside?: Rings) {
     const id = 'id' in m ? m.id : 0;
     try {
       switch (m.do) {
+        case 'hunt': {
+          if (m.request) hunt = (await import('./hunt-scan')).scan(m.request);
+          if (!hunt) return post({ id, hits: [], error: 'Start a hunt first', done: true });
+          const step = hunt.next();
+          if (!step.done) return post({ id, hits: [], hunt: step.value, done: false });
+          hunt = undefined;
+          return post({ id, hits: [], ...step.value.ok ? { hunt: step.value.value } : { error: step.value.error.say }, done: true });
+        }
         case 'field': {
           pages ??= import('./field/service').then(m => m.fieldService());
           const page = (await pages)(m.request);
-          post({ id, hits: [], page, done: true });
+          post({ id, hits: [], ...page.ok ? { page: page.value } : { error: page.error.message }, done: true });
           return;
         }
         case 'open': finder = new Finder(openCatalogue({ seed: m.seed }), m.seed, far(m.seed ?? 1)); more = outside ?? rings(m.seed ?? 1); return;
@@ -53,12 +66,12 @@ export function serveSearch(post: (m: FromSearch) => void, outside?: Rings) {
         case 'count': { counting?.abort(); const mine = counting = new AbortController(); post({ id, hits: [], count: await finder.count(m.texts, mine.signal), done: true }); return; }
         case 'find': {
           stop?.abort(); counting?.abort();
-          const mine = stop = new AbortController(), most = Math.min(1e4, Math.max(1, m.max ?? 100)), tagged = new Tagged(finder), look = finder.look, on = !!more && !!look && tagged.inside(m.question); let found: Found[] = [], n = 0, rested = performance.now(), reach: Reach | undefined;
+          const mine = stop = new AbortController(), most = Math.min(1e4, Math.max(1, m.max ?? 100)), tagged = new Tagged(finder), look = finder.look, on = !!more && !!look && tagged.inside(m.question); let found: Found[] = [], n = 0, work = 0, reach: Reach | undefined;
           const tell = (done: boolean) => { post({ id, hits: [], found, ...reach && { reach }, done }); found = []; };
           const go = async (all: Iterable<Found | Reach | null>): Promise<boolean> => {
             for (const x of all) {
               if (x && 'id' in x) { found.push(x); if (!n++ || n >= most) tell(false); if (n >= most) return false; } else if (x) reach = x;
-              if (performance.now() - rested > 30) { if (found.length || reach) tell(false); await new Promise(r => setTimeout(r, 0)); rested = performance.now(); if (mine.signal.aborted) return false; }
+              if (++work % SEARCH_BATCH === 0) { if (found.length || reach) tell(false); await nextTurn(); if (mine.signal.aborted) return false; }
             }
             return true;
           };
@@ -66,8 +79,8 @@ export function serveSearch(post: (m: FromSearch) => void, outside?: Rings) {
           tell(true); return;
         }
         case 'tags': {
-          counting?.abort(); const mine = counting = new AbortController(), g = new Tagged(finder).open(m.question); let rested = performance.now();
-          for (;;) { const x = g.next(); if (x.done) { post({ id, hits: [], open: x.value, done: true }); return; } if (performance.now() - rested > 8) { await new Promise(r => setTimeout(r, 0)); rested = performance.now(); if (mine.signal.aborted) { post({ id, hits: [], done: true }); return; } } }
+          counting?.abort(); const mine = counting = new AbortController(), g = new Tagged(finder).open(m.question); let work = 0;
+          for (;;) { const x = g.next(); if (x.done) { post({ id, hits: [], open: x.value, done: true }); return; } if (++work % SEARCH_BATCH === 0) { await nextTurn(); if (mine.signal.aborted) { post({ id, hits: [], done: true }); return; } } }
         }
         case 'about': { const h = finder.about(m.where); post({ id, hits: h ? [h] : [], done: true }); return; }
         case 'ask': {

@@ -1,13 +1,13 @@
-import {layerFailure,reciprocityWarning,stockOptions, type FilmId} from '../../../../src/engine/film/device';
+import {layerFailure,reciprocityWarning,stockOptions, type FilmId} from '../../../../src/makers/galaxy/spectrum/film-device';
 import {filmCamera} from '../../../../src/engine/film/camera';
 import {cameraFocalPx, defaultCamera} from '../../../../src/core/camera/state';
 
 import {it, expect} from 'vitest';
 import documents from '../../../../data/devices/film.json';
-import {compileDevice, filmDevice, sample, effectiveSeconds, grainTable, layerBasis} from '../../../../src/engine/film/device';
+import {compileDevice, filmDevice, sample, effectiveSeconds, grainTable, layerBasis} from '../../../../src/makers/galaxy/spectrum/film-device';
 import {filmParameters,grainKernel,transfer} from '../../../../src/engine/film/parameters';
 import {compileBandLut} from '../../../../src/makers/galaxy/spectrum/spectra';
-import {makeDefaultObs} from '../../../../src/session/defaults';
+import {makeDefaultObs} from '../../../../src/engine/camera/defaults';
 
 it('requires a complete, ordered transmission or reflection chain', () => {
   const doc = structuredClone(documents[0]!);

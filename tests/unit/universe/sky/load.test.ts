@@ -7,6 +7,7 @@ import type { Call, Post } from '../../../../src/universe/web/pool';
 import { keyOf } from '../../../../src/universe/sky/index';
 import { scenarioState } from '../../engine/config/scenario-state';
 import { fake, KEPT } from '../fake';
+import { succeeded } from '../../../../src/core/result';
 
 let picks: (seed: number) => Promise<unknown>, workers: { seed: number; ended: boolean }[] = [];
 class FakeWorker {
@@ -16,7 +17,7 @@ class FakeWorker {
   postMessage(m: Call) {
     if (m.method === 'open') this.me.seed = (m.args[0] as { seed?: number }).seed ?? 1;
     if (m.method !== 'pick') return this.inner.postMessage(m);
-    picks(this.me.seed).then(value => { if (!this.me.ended) this.onmessage?.({ data: { id: m.id, value } } as never); }, (e: Error) => { if (!this.me.ended) this.onmessage?.({ data: { id: m.id, error: e.message } } as never); });
+    picks(this.me.seed).then(value => { if (!this.me.ended) this.onmessage?.({ data: { id: m.id, value: succeeded(value) } } as never); }, (e: Error) => { if (!this.me.ended) this.onmessage?.({ data: { id: m.id, error: e.message } } as never); });
   }
   terminate() { this.me.ended = true; }
 }

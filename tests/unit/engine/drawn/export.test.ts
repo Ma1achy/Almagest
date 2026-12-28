@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 import { readFileSync } from 'node:fs';
 import { firstDots } from '../../../../src/engine/drawn/lines/dots';
 import { describe, expect, it } from 'vitest';
@@ -27,6 +28,6 @@ describe('a drawing of ours as a file', () => {
     const job = (more: Partial<SvgJob['settings']>): SvgJob => ({ params, camera: { ...defaultCamera(w, h), inclDeg: 30 }, settings: { mode: 'ink', ...more }, w, h, light, sheets, hand: read('hand'), fill: (dots.extent as number[]).map(() => .8), count: [256, 160] }), a = drawnSvg(job({}), scene, sheets.strokes), b = drawnSvg(job({ lines: 'grown' }), scene, sheets.strokes);
     expect(a.svg).toMatch(/^<\?xml/); expect(a.svg).not.toContain('NaN'); expect(a.counts.dots).toBeGreaterThan(300); expect(a.counts.arms).toBeGreaterThan(3); expect(a.counts.dust).toBeGreaterThan(10); expect(a.counts.cores).toBe(1); expect(drawnSvg(job({ sketch: 'whole' }), scene, sheets.strokes).counts.drawings).toBeGreaterThan(a.counts.drawings); expect(b.counts.arms).toBeGreaterThan(0); expect(b.svg).not.toBe(a.svg); expect(drawnSvg(job({}), scene, sheets.strokes).svg).toBe(a.svg);
   }, 60000);
-  it('films the ink on the plate\'s own colour, for the asked time', async () => { const at: number[] = [], f = await gifFile({ settings: { mode: 'chalk' }, width: 60, height: 40, frames: 3, seconds: 1.5, at: async t => { at.push(t); }, ink: async () => frames[at.length - 1]!, encode: encodeIndexed }), b = new Uint8Array(await f.arrayBuffer()); expect(at).toEqual([0, 1 / 3, 2 / 3]); expect(String.fromCharCode(...b.subarray(0, 6))).toBe('GIF89a'); const i = b.findIndex((v, k) => v === 0x21 && b[k + 1] === 0xf9); expect(b[i + 4]! + 256 * b[i + 5]!).toBe(50); });
+  it('films the ink on the plate\'s own colour, for the asked time', async () => { const at: number[] = [], f = await gifFile({ settings: { mode: 'chalk' }, width: 60, height: 40, frames: 3, seconds: 1.5, at: async t => { at.push(t); }, ink: async () => frames[at.length - 1]!, encode: encodeIndexed }), b = new Uint8Array(await valueOf(f).arrayBuffer()); expect(at).toEqual([0, 1 / 3, 2 / 3]); expect(String.fromCharCode(...b.subarray(0, 6))).toBe('GIF89a'); const i = b.findIndex((v, k) => v === 0x21 && b[k + 1] === 0xf9); expect(b[i + 4]! + 256 * b[i + 5]!).toBe(50); });
   it('reads half floats', () => { expect([0x3c00, 0x3800, 0xc000, 0].map(halfToFloat)).toEqual([1, .5, -2, 0]); });
 });

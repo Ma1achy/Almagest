@@ -1,18 +1,4 @@
-/**
- * The breathing room round bright drawn stars (app23.js:L275–281): a pure view filter, the CPU twin
- * of compute/breathe.wgsl (ADR 0004, 0010, 0014).
- *
- * v21 pushes every bright drawn star of the proposal loop into `RSP` as (x, y, 0.4 · size), then,
- * before the ring knots and clumps are made, removes every old, disc and young dot of the loop that
- * lies within a star's radius (a 24-px cell grid is only a search structure: the 3 × 3 cells hold
- * every star whose radius is below 24 px). So the filter is a function of the projected samples and
- * nothing else: no random numbers, and the extras (ring knots, clumps, which v21 makes after the
- * clearing) are not touched.
- *
- * `brightKeys` marks the kept bright stars of the proposals for the compaction (scan.wgsl, class
- * 0); `clearRoom` then drops each proposal dot that lies within any listed star's radius.
- * Distances are compared squared, so the test is exact in f32 on both engines.
- */
+// source: app23.js L275–281, spacing around bright stars (ADR 0004, 0010, 0014).
 import { Cls, SampleFlag } from '../../lines/classes';
 import { INSTANCE_WORDS } from './project-kernel';
 import { SAMPLE_WORDS } from './stipple-kernel';

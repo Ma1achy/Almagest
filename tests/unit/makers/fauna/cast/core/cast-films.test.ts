@@ -1,12 +1,13 @@
+import { valueOf } from '../../../../names/value';
 import { expect, it } from 'vitest';
 import { FPS, grown } from '../../../../../../src/makers/fauna/cast/index';
-import { castItems } from '../../../../../../src/makers/fauna/cast/scenes';
+import { castItems } from '../../../../../../src/engine/life/fauna/cast-scenes';
 import type { InCast } from '../../../../../../src/makers/fauna/cast/index';
 
 it.each(['run', 'glide', 'walk', 'herd', 'nest-film'])('%s moves as the makers move it', file => {
-  const cast = castItems(file).map(i => i.being.cast!).find(c => c.film)!; expect(cast, file).toBeDefined(); const g = grown(cast, { px: 1 }), film = g.film!; expect(film.frames).toBe(Math.round(cast.film! * FPS));
+  const cast = castItems(file).map(i => i.being.cast!).find(c => c.film)!; expect(cast, file).toBeDefined(); const g = valueOf(grown(cast, { px: 1 })), film = g.film!; expect(film.frames).toBe(Math.round(cast.film! * FPS));
   for (const share of [0.3, 0.8]) {
-    const i = Math.round(share * film.frames), { film: _, ...still } = cast as InCast, now = grown({ ...still, t: i / FPS }, { px: 1 }); let worst = 0, all = 0, n = 0, long = 0;
+    const i = Math.round(share * film.frames), { film: _, ...still } = cast as InCast, now = valueOf(grown({ ...still, t: i / FPS }, { px: 1 })); let worst = 0, all = 0, n = 0, long = 0;
     const cos = g.m[0]!, sin = g.m[4]!, way = [now.m[3]! - g.m[3]!, now.m[7]! - g.m[7]!, now.m[11]! - g.m[11]!], shift = g.seen ? [0, 0, 0] : [cos * way[0]! + sin * way[1]!, cos * way[1]! - sin * way[0]!, way[2]!];
     g.scene.mesh.slice(0, 4).forEach((M, q) => {
       const N = now.scene.mesh[q]!; expect(N.nv).toBe(M.nv); let lo = 1e9, hi = -1e9;

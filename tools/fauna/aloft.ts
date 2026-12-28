@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { aloft, aloftSize } from '../../src/makers/fauna/aloft/index';
 import { KINDS } from '../../src/makers/fauna/aloft/kinds.ts';
-import { inPicture } from '../../src/makers/fauna/aloft/scenes';
+import { inPicture } from '../../src/engine/life/fauna/aloft-scenes';
 import { ALOFT, SEATS } from '../../src/makers/fauna/aloft/sizes';
 import { castCore, type Seat } from '../../src/makers/fauna/cast/index';
 import type { Size } from '../../src/makers/fauna/cast/sizes';

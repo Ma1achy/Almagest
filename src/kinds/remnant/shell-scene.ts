@@ -1,5 +1,5 @@
 import type { ShellScene as Scene } from '../../engine/volume/scene/shell';
-import type { Shell } from './population';
+import type { Shell } from '../../makers/galaxy/physics/remnant/population';
 
 export type ShellScene = Scene<Shell>;
 export type Placed = ShellScene['shells'][number];

@@ -34,6 +34,7 @@ export function seaLevel(sea: WebSea, space: FlatSpace, camera: CameraState, sel
       for (const octant of octants) {
         const block = sea.block(tile, octant, at);
         stands.push(block);
+        out.beside?.push({ slot: block.slot, level: 'sea', address: `sea/${tile.name}/${octant}`, words: block.words });
         selection.drawnMarks += block.count;
         selection.standsFor += Math.round(block.number);
       }

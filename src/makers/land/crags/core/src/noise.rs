@@ -32,4 +32,3 @@ pub fn facet(p: V, tilt: f32, s: u32) -> f32 {
     let (i, j, k) = (p.0.floor() as i32, p.1.floor() as i32, p.2.floor() as i32); let (mut b, mut o) = (9.0f32, 0.0f32);
     for c in -1..=1 { for q in -1..=1 { for a in -1..=1 { let h = hash(i + a, j + q, k + c, s); let d = V(p.0 - (i + a) as f32 - 0.1 - 0.8 * bit(h, 1), p.1 - (j + q) as f32 - 0.1 - 0.8 * bit(h, 2), p.2 - (k + c) as f32 - 0.1 - 0.8 * bit(h, 3)); let l = d.dot(d); if l < b { b = l; o = (bit(h, 4) - 0.5) + tilt * (d.0 * (bit(h, 5) - 0.5) + d.1 * (bit(h, 6) - 0.5) + d.2 * (bit(h, 7) - 0.5)) * 2.0; } } } } o
 }
-pub fn crest2(x: f32, y: f32, s: u32) -> f32 { let (i, j) = (x.floor() as i32, y.floor() as i32); let mut b = 9.0f32; for q in -2..=2 { for a in -2..=2 { let h = hash(i + a, j + q, 3, s); let (dx, dy) = ((i + a) as f32 + bit(h, 1) - x, (j + q) as f32 + bit(h, 2) - y); b = b.min(dx * dx + dy * dy + 0.45 * bit(h, 3)); } } (b - 0.2).max(0.0).min(1.2) }

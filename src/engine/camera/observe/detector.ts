@@ -1,21 +1,13 @@
-import { ARCSEC_PER_RAD, galaxyScale, renderGrid, SCENE_RD } from '../../../makers/galaxy/scene/units';
+import { ARCSEC_PER_RAD, galaxyScale, renderGrid } from '../../../makers/galaxy/scene/units';
+import { stellarProfile } from '../../../makers/galaxy/physics/stellar/profile';
 import { cameraEye, cameraRotationMatrix, type CameraState } from '../../../core/camera/state';
-import type { ObsState, ProceduralGalaxyParams } from '../../../makers/galaxy/types';
+import type { ProceduralGalaxyParams } from '../../../makers/galaxy/types';
+import type { ObsState } from '../../../makers/galaxy/obs';
 import { computeCameraPixelScaleArcsec, type PhysicalCameraConfig } from '../optics';
 
-import {nanomaggies,photonBudget} from './budget';
+import { photonBudget } from './budget';
+import { nmgyOfMagnitude } from '../../../universe/units';
 export {skyComponents,extragalactic} from './budget';
-
-export function stellarProfile(p: ProceduralGalaxyParams) {
-  const h = Math.max(.01, p.thick), q = Math.max(.1, p.bulgeFlat);
-  const s = Math.max(.06, p.bulgeSize) / Math.sqrt(2 * Math.LN2);
-  const discVolume = 4*Math.PI*h*SCENE_RD**2, bulgeVolume = (2*Math.PI)**1.5 * q*s**3;
-  return (x: number, y: number, z: number, radius = Math.hypot(x,y)) => {
-    const disc = Math.exp(-radius/SCENE_RD - Math.abs(z)/h) / discVolume;
-    const bulge = Math.exp(-.5*(x*x+y*y+(z/q)**2)/s**2) / bulgeVolume;
-    return (1-p.bulge)*disc + p.bulge*bulge;
-  };
-}
 
 export function localForeground(p: ProceduralGalaxyParams, camera: CameraState) {
   if (p.subjectMode === 'star' || p.subjectMode === 'artefact') return 0;
@@ -28,7 +20,7 @@ export function localForeground(p: ProceduralGalaxyParams, camera: CameraState) 
     const x = eye[0] - d * r[6]!, y = eye[1] - d * r[7]!, z = eye[2] - d * r[8]!;
     column += dz * density(x,y,z);
   }
-  return column * p.intrinsicLum1e6LsunR * 1e6 / (1000*galaxyScale(p))**2 * nanomaggies(4.65 + 21.572);
+  return column * p.intrinsicLum1e6LsunR * 1e6 / (1000*galaxyScale(p))**2 * nmgyOfMagnitude(4.65 + 21.572);
 }
 
 // source: ACS F555W AB zeropoint 25.704

@@ -1,13 +1,4 @@
-/**
- * Vector drawings (ADR 0006): records of lines (`l`), dots (`d`) and blobs (`b`) in a unit tile
- * from −0.5 to 0.5 (assets/README.md).
- *
- * M4 read one sheet, `penlines`: its pen lines hatch the dust lanes (src/model/ribbons.ts
- * `packPen`) and their longest polylines carve the stipple (`dustLines`). From M5 every sheet (12,
- * 429 drawings) is packed once into shared segment, dot and blob buffers with a per-drawing range
- * table (`packVectors`), which compute/vector-expand.wgsl and its CPU twin
- * (src/fallback/kernels/vector.ts) expand into capsules and sprites.
- */
+// source: ADR 0006, vector drawings.
 
 export interface VectorRecord {
   l: number[][];

@@ -1,3 +1,7 @@
+import { GalaxyRecords, reportRecord } from './galaxy/records';
+import { type StartFault } from './galaxy/start';
+import { attemptAsync, succeeded, type Result } from '../core/result';
+import { heard, noteFault } from '../core/spawn';
 import { gone } from '../journey/gone';
 import { KINDS } from '../universe/census/galaxy';
 import { skyMean } from './sky/mean';
@@ -9,8 +13,9 @@ import type { Galaxy } from '../universe/census/galaxy';
 import { stellarBudget } from '../makers/galaxy/physics/galaxy-model';
 import { galaxyScale } from '../makers/galaxy/scene/units';
 import { SCENE_RD } from '../core/math/dynamics-units';
-import type { ObsState, ProceduralGalaxyParams } from '../makers/galaxy/types';
-import { USUAL_UNIVERSE, seedOf } from '../names/universe';
+import type { ProceduralGalaxyParams } from '../makers/galaxy/types';
+import type { ObsState } from '../makers/galaxy/obs';
+import { USUAL_UNIVERSE, seedOf } from '../core/random/universe';
 import type { GalaxyChanges } from './galaxy/changes';
 import type { UniverseClock } from '../universe/time/clock';
 import { drawnSeed } from '../universe/address';
@@ -30,7 +35,7 @@ import { SkyFlow } from './sky/flow';
 export { firstDepth } from './sky/search';
 import { divideSky } from './sky/picture';
 import type { SkyWatch } from './sky/search';
-import { addressOf, galaxyScene } from './galaxy/scene';
+import { addressOf, catalogueAddress, galaxyScene } from './galaxy/scene';
 export { addressOf } from './galaxy/scene';
 
 export interface Host {
@@ -81,7 +86,7 @@ export class Universe implements SkySource {
   private get requested() { return nowIn(this.how, this.host.clock?.now); }
   get now() { return this.epoch.now; }
   private origin = '';
-  private shipped?: (pool: Pool) => Promise<FirstSky>;
+  private shipped?: (pool: Pool) => Promise<FirstSky | undefined>;
   stage!: Stage;
   private kept = new Map<string, Stage>();
   private get store() { return this.epoch.store; }
@@ -143,10 +148,15 @@ export class Universe implements SkySource {
     const change: Change = { sky: this.skyAt(now), kept: new Map() };
     this.changing = change;
     const keys = [...new Set([this.origin, ...this.kept.keys()])];
-    Promise.all(keys.map(key => this.askRecord(addressOf(key), now.eta))).then(records => {
+    Promise.all(keys.map(key => this.askRecord(addressOf(key), now.eta))).then(answers => {
       if (this.stopped || this.changing !== change) return;
       if (this.requested !== now) {
         change.sky.close(); this.changing = undefined; this.host.markDirty(); return;
+      }
+      const records: GalaxyRecord[] = [];
+      for (const answer of answers) {
+        if (!answer.ok) { change.failed = true; this.trouble = reportRecord(answer.error); this.host.markDirty(); return; }
+        records.push(answer.value);
       }
       for (const [i, key] of keys.entries()) {
         const old = this.kept.get(key);
@@ -182,20 +192,28 @@ export class Universe implements SkySource {
     this.hidden = new Set(this.empty ? [] : [stage.key]);
     this.shared = null; this.version++; this.host.markDirty();
   }
-  async open(at?: string, start?: Start, shipped?: (pool: Pool) => Promise<FirstSky>): Promise<void> {
+  async open(at?: string, start?: Start, shipped?: (pool: Pool) => Promise<FirstSky | undefined>): Promise<void> {
     this.shipped = this.seed === USUAL_UNIVERSE && !galaxiesOf(this.how) ? shipped : undefined;
     if (this.now !== this.requested) {
       this.epoch.close();
       this.epoch = this.skyAt(this.requested);
     }
     const sky = this.now === TODAY ? this.shipped?.(this.pool) : undefined;
-    sky?.catch(() => {});
+    if (sky) heard(sky, 'The first sky could not be loaded');
     const found = !at && (start || this.seed !== USUAL_UNIVERSE || this.how.began !== undefined || galaxiesOf(this.how) || this.now !== TODAY) ? await this.startAt(start ?? 'spiral', this.now) : null;
     if (this.stopped) return;
     if (this.now !== this.requested) return this.open(at, start, shipped);
-    const address = at ? addressOf(at) : found ?? HOME, r = await this.askRecord(address, this.now.eta);
+    const destination = at ? catalogueAddress(at) : found ?? succeeded(HOME);
+    if (!destination.ok) {
+      this.trouble = 'message' in destination.error ? destination.error.message : 'Choose a galaxy in the catalogue';
+      noteFault(this.trouble);
+      return;
+    }
+    const address = destination.value, answer = await this.askRecord(address, this.now.eta);
     if (this.stopped) return;
     if (this.now !== this.requested) return this.open(at, start, shipped);
+    if (!answer.ok) { this.trouble = reportRecord(answer.error); return; }
+    const r = answer.value;
     mark('home record');
     this.origin = keyOf(address);
     const key = keyOf(r.address);
@@ -221,12 +239,20 @@ export class Universe implements SkySource {
     const centre = between(this.store.from, this.stage.place);
     return companions(this.store.nearby(centre, NEAR_MPC / this.now.a), this.stage.key, centre, this.stage.axes, this.now.a);
   }
-  private starting?: { key: string; address: Promise<Address> };
+  private starting?: { key: string; address: Promise<Result<Address, StartFault>> };
+  private async findStart(start: Start, now: Now): Promise<Result<Address, StartFault>> {
+    const key = JSON.stringify([this.build + this.causesKey, this.seed, ['start', now.eta, start]]);
+    const saved = this.build && await this.shelf?.take(key) as Address | undefined;
+    if (saved) return succeeded(saved);
+    const result = await firstGalaxy(start, now, wish => this.pool.to(0).pick(wish), () => this.stopped);
+    if (result.ok && this.build) this.shelf?.give(key, result.value);
+    return result;
+  }
   private startAt(start: Start, now = this.now) {
     const key = `${now.eta}|${start}`;
     if (this.starting?.key !== key) this.starting = {
       key,
-      address: this.keptAnswer(['start', now.eta, start], () => firstGalaxy(start, now, wish => this.pool.to(0).pick(wish), () => this.stopped)),
+      address: this.findStart(start, now),
     };
     return this.starting.address;
   }
@@ -235,10 +261,12 @@ export class Universe implements SkySource {
     const now = this.requested, galaxy = await this.startAt(start, now);
     mark('picked');
     if (this.stopped) return;
-    const r = await this.askRecord(galaxy, now.eta);
+    if (!galaxy.ok) { noteFault(galaxy.error.message); return; }
+    const answer = await this.askRecord(galaxy.value, now.eta);
     mark('galaxy record');
     if (this.stopped || this.stage || !this.host.renderer.canPrepare) return;
-    this.host.renderer.prefetchScenario?.(this.fromRecord(r).params);
+    if (!answer.ok) { this.trouble = reportRecord(answer.error); return; }
+    this.host.renderer.prefetchScenario?.(this.fromRecord(answer.value).params);
   }
   private keptAnswer = <T extends object>(key: unknown, make: () => Promise<T>): Promise<T> => {
     if (!this.shelf || !this.build) return make();
@@ -267,7 +295,13 @@ export class Universe implements SkySource {
   async remember(build: string, shelf: Shelf): Promise<void> {
     this.build = build; this.shelf = shelf;
     if (build) this.survey.keepFirst(shelf, build + this.causesKey, this.seed);
-    await Promise.all(Array.from({ length: this.pool.size }, async (_, i) => { const t = await shelf?.take(this.nameOf(i)) as { tiles: Uint8Array<ArrayBuffer> } | undefined; if (t && !this.stopped) await this.pool.to(i).load(t.tiles.buffer).catch(() => {}); }));
+    await Promise.all(Array.from({ length: this.pool.size }, async (_, i) => {
+      const saved = await shelf.take(this.nameOf(i)) as { tiles: Uint8Array<ArrayBuffer> } | undefined;
+      if (!saved || this.stopped) return;
+      const reply = await attemptAsync(() => this.pool.to(i).load(saved.tiles.buffer), cause => ({ kind: 'worker', cause }));
+      if (!reply.ok) noteFault('Could not restore saved galaxies', String(reply.error.cause));
+      else if (!reply.value.ok) noteFault(reply.value.error.message);
+    }));
   }
   private nameOf(i: number) { return `${this.build}${this.causesKey}|universe|${this.seed}|${i} of ${this.pool.size}`; }
   private async keepTiles() {
@@ -355,7 +389,7 @@ export class Universe implements SkySource {
   private shared: (ReturnType<typeof divideSky> & { key: string; at: number }) | null = null;
   private turn = 0;
   private share(eye: Vec3, focal: number, points: boolean) {
-    const list = this.galaxies(), own = this.seen!.own, of = [this.seed, this.now.eta, this.version, this.seen!.version, ...eye, focal, this.shownTo, points].join('/'), old = this.shared, now = performance.now();
+    const list = this.galaxies(), own = this.seen!.own, of = [this.seed, this.now.eta, this.version, this.seen!.version, ...eye, focal, this.shownTo, points].join('/'), old = this.shared, now = this.flow.nowMs();
     if (old && old.key.startsWith(of + '#') && (!old.coming || now - old.at < 8)) return old;
     const split = divideSky(list, this.store, own, this.seen!.held, this.hidden, eye, focal, this.shownTo, points);
     return this.shared = { key: `${of}#${split.coming ? this.turn++ : 'settled'}`, at: now, ...split };
@@ -406,7 +440,7 @@ export class Universe implements SkySource {
       this.publish(change, stage);
     }
     if (this.shared?.coming) {
-      if (performance.now() >= this.shared.fadeUntilMs) this.shared = null;
+      if (this.flow.nowMs() >= this.shared.fadeUntilMs) this.shared = null;
       this.host.markDirty();
     }
     if (this.surveyDepth === undefined) this.handOver();
@@ -450,10 +484,11 @@ export class Universe implements SkySource {
     if (before) { this.fetching = ''; this.next = before; this.prepare(); return; }
     this.fetching = key;
     const survey = this.survey;
-    this.record({ galaxy: addressOf(key) }).then(r => {
+    this.record({ galaxy: addressOf(key) }).then(answer => {
       if (this.stopped || this.fetching !== key || survey !== this.survey || this.now !== this.requested) return;
       this.fetching = '';
-      this.next = this.fromRecord(r);
+      if (!answer.ok) { this.trouble = reportRecord(answer.error); this.host.markDirty(); return; }
+      this.next = this.fromRecord(answer.value);
       this.prepare();
     }).catch((e: unknown) => { if (this.stopped || survey !== this.survey || this.now !== this.requested || this.fetching !== key) return; this.fetching = ''; this.trouble = `${key} was not made: ${e instanceof Error ? e.message : e}`; });
   }
@@ -492,19 +527,11 @@ export class Universe implements SkySource {
     const z = c.digitalZoom ?? 1, from = this.store.from;
     return spots(this.view(c), this.drawn()).sort((a, b) => b.size - a.size).slice(0, most).map(s => ({ ...this.found(s), sceneAt: this.scenePosition(moved(from, s.seen.at)), x: c.width / 2 + (s.x - c.width / 2) * z, y: c.height / 2 + (s.y - c.height / 2) * z, size: s.size * z }));
   }
-  private lastRecord?: { key: string; made: Promise<GalaxyRecord> };
-  private askRecord(galaxy: Address, eta: number, packedFrom?: Place): Promise<GalaxyRecord> {
-    const key = JSON.stringify([keyOf(galaxy), eta, packedFrom]);
-    if (key === this.lastRecord?.key) return this.lastRecord.made;
-    const made = this.keptAnswer(['record', eta, keyOf(galaxy), packedFrom], () => packedFrom
-      ? this.pool.to(0).record(galaxy, eta, true, packedFrom)
-      : this.pool.to(0).record(galaxy, eta, true));
-    this.lastRecord = { key, made };
-    const over = () => { if (this.lastRecord?.made === made) this.lastRecord = undefined; };
-    made.then(over, over);
-    return made;
+  private readonly records = new GalaxyRecords();
+  private askRecord(galaxy: Address, eta: number, packedFrom?: Place) {
+    return this.records.ask(this.pool, this.build ? this.shelf : undefined, this.build + this.causesKey, this.seed, galaxy, eta, packedFrom);
   }
-  record(where: Where, eta?: number): Promise<GalaxyRecord> {
+  record(where: Where, eta?: number) {
     const key = keyOf(where.galaxy), now = nowIn(this.how, this.host.clock?.now);
     const row = now === this.now ? this.store?.get(key) : undefined;
     if (eta === undefined && typeof row?.source === 'object')
@@ -512,17 +539,20 @@ export class Universe implements SkySource {
     return this.askRecord(where.galaxy, eta ?? row?.eta ?? now.eta);
   }
   async prepareVisit(galaxy: Address, signal: AbortSignal): Promise<void> {
-    const r = await this.record({ galaxy });
+    const answer = await this.record({ galaxy });
     if (this.stopped || signal.aborted || !this.host.renderer.canPrepare || this.kept.has(keyOf(galaxy))) return;
-    this.host.renderer.prefetchScenario?.(this.fromRecord(r).params);
+    if (!answer.ok) { this.trouble = reportRecord(answer.error); return; }
+    this.host.renderer.prefetchScenario?.(this.fromRecord(answer.value).params);
   }
   get travelling() { return !!this.voyage; }
   halt() { this.destination++; this.voyage = null; }
   async flyTo(where: Where, share = 0): Promise<Vec3 | null> {
     this.halt();
     const destination = this.destination, now = this.requested;
-    const r = await this.askRecord(where.galaxy, now.eta);
+    const answer = await this.askRecord(where.galaxy, now.eta);
     if (this.stopped || destination !== this.destination || now !== this.requested || now !== this.now) return null;
+    if (!answer.ok) { this.trouble = reportRecord(answer.error); return null; }
+    const r = answer.value;
     const g = r.galaxy as Galaxy, from = this.eye(), c = this.host.camera, d = Math.hypot(...between(from, r.place)), size = Math.max(1.678 * g.discScale * (1 - g.bulge), g.bulgeRadius) / 1000 / this.now.a;
     const stop = Math.max(5 * size, size * cameraFocalPx(c) / (0.15 * c.height)), near = Math.max(0.005, Math.min(d, Math.hypot(...between(this.stage.place, from))));
     if (!(d > stop)) { const way = between(from, r.place); return this.stage.axes.map(a => dot(way, a)) as Vec3; }

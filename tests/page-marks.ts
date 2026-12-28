@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { USUAL_UNIVERSE } from '../src/names/universe';
+import { USUAL_UNIVERSE } from '../src/core/random/universe';
 import { written, steps } from '../src/universe/time/clock';
 import { HOME } from '../src/universe/address/home';
 import { keyOf } from '../src/universe/rows';

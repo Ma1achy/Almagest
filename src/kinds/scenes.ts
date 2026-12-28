@@ -19,7 +19,7 @@ import { scenes as herb } from './herb/scenes';
 import { scenes as laidBuilding } from './laid-building/scenes';
 import { scenes as looseStones } from './loose-stones/scenes';
 import { scenes as madeThing } from './made-thing/scenes';
-import { madeScenes } from '../makers/made/scenes';
+import { madeScenes } from './made-thing/presets';
 import { scenes as works } from './works/scenes';
 import { scenes as ossar } from './ossar/scenes';
 import { scenes as rockPlace } from './rock-place/scenes';

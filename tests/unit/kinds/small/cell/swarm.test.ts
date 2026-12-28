@@ -1,6 +1,6 @@
 // Those that swim in the drop: the old formulas of motion (motion.json, by motion.ts of cloud/inner-zoom), and their pictures over the pages against the old drop at the clock's zero.
 import { describe, expect, it } from 'vitest';
-import { ROD } from '../../../../../src/kinds/small/ladder';
+import { ROD } from '../../../../../src/makers/made/small/ladder';
 import { Swimmer, coast, diffusion, jostle, nowOf, swim } from '../../../../../src/kinds/small/motion';
 import { POND_VIEW, pond } from '../../../../../src/kinds/small/ground/pond';
 import { ONE, Swarm, poolFor, poolOf } from '../../../../../src/kinds/small/cell/swarm';

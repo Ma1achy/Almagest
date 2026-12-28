@@ -3,9 +3,9 @@ import type { WatersWorld } from '../../../../makers/waters/face';
 import type { StarSystem } from '../../../../universe/systems/record';
 import { FINE } from '../../maps/ground';
 import { broadGroundM } from '../ground/broad';
-import { plateNode } from '../../../../engine/worlds/living/crust';
-import { CLIMATE_SIDE, GLOBE_SIDE, lapse, readAt, type Globe } from '../../../../engine/worlds/living/globe';
-import type { Planet } from '../../../../engine/worlds/living/record';
+import { plateNode } from '../../../../makers/worlds/living/crust';
+import { CLIMATE_SIDE, GLOBE_SIDE, lapse, readAt, type Globe } from '../../../../makers/worlds/living/globe';
+import type { Planet } from '../../../../makers/worlds/living/record';
 
 const BOUNDARY_KINDS = ['none', 'parting', 'meeting', 'sliding'] as const;
 

@@ -27,8 +27,13 @@ function join(all: FarEntries[], ranks = true): FarEntries {
   return out;
 }
 const say = (e: FarEntries, bytes: number) => console.log('galaxies', e.count, 'to 12', e.rank.filter(r => r < 12).length, 'to 13', e.rank.filter(r => r < 13).length, 'to 14', e.rank.filter(r => r < 14).length, 'bytes', bytes);
+function readSky(bytes: Uint8Array) {
+  const result = unpackSky(bytes);
+  if (!result.ok) { console.error(result.error.message); process.exit(1); }
+  return result.value;
+}
 if (process.env.JOIN) {
-  const parts = Array.from({ length: Number(process.env.JOIN) }, (_, i) => unpackSky(new Uint8Array(readFileSync(`${OUT}/part-${i}.bin`))));
+  const parts = Array.from({ length: Number(process.env.JOIN) }, (_, i) => readSky(new Uint8Array(readFileSync(`${OUT}/part-${i}.bin`))));
   const { from, looks } = parts[0]!;
   const all = parts.map(p => p.entries);
   if (process.env.DEEP && !looks.some(l => l.magnitude >= FIELD_SEARCH_R && l.axis.join() === FIELD_AXIS.join() && l.half >= FIELD_HALF_RAD)) {
@@ -41,9 +46,11 @@ if (process.env.JOIN) {
   const entries = join(all), bytes = packSky({ from, looks, entries });
   writeFileSync(`${OUT}/first-sky.bin`, bytes); say(entries, bytes.length); console.log(JSON.stringify(looks));
 } else {
-  const [part, of] = (process.env.PART ?? '0/1').split('/').map(Number) as [number, number], sky = openCatalogue({ hostRoom: 4e8, fieldRoom: 3e8 }), from: Place = (await sky.record(HOME, ETA_NOW)).place, found: FarEntries[] = [];
+  const [part, of] = (process.env.PART ?? '0/1').split('/').map(Number) as [number, number], sky = openCatalogue({ hostRoom: 4e8, fieldRoom: 3e8 }), home = await sky.record(HOME, ETA_NOW);
+  if (!home.ok) { console.error(home.error.message); process.exit(1); }
+  const from: Place = home.value.place, found: FarEntries[] = [];
   const keep = (e: FarEntries, had: FirstLook[]) => {
-    const bytes = packSky({ from, looks: had, entries: e }), back = unpackSky(bytes);
+    const bytes = packSky({ from, looks: had, entries: e }), back = readSky(bytes);
     if (back.entries.count !== e.count || back.entries.address.some((a, i) => a !== e.address[i])) throw new Error('What was packed does not come back the same');
     writeFileSync(`${OUT}/part-${part}.bin`, bytes); say(e, bytes.length);
   };

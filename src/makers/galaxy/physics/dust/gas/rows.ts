@@ -1,4 +1,4 @@
-import { Table } from '../../../../../engine/memory/table';
+import { Table } from '../../../../../core/memory/table';
 
 export const GAS_TABLE = 64;
 export const GasParams = new Table('GAS_PARAM', {

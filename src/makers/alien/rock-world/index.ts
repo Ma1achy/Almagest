@@ -12,7 +12,7 @@ export type DarkId = typeof DARK[number];
 export const isDark = (id: string): id is DarkId => (DARK as readonly string[]).includes(id);
 export const rockPlaceOf = (id: DarkId): RockPlace => ROCK_PLACES[DARK.indexOf(id)]!;
 export const rockHere = (onHere?: () => void): boolean => core.here(onHere);
-export const rockSoon = (): Promise<void> => core.soon();
+export const rockSoon = () => core.soon();
 /** Melt that shines: place, the way it faces, half its side, m; light of three colours. */
 export interface Glow { at: Vector3; way: Vector3; halfM: number; light: Vector3 }
 export interface RockScene extends LaidScene { eye: Vector3; to: Vector3; /** Width of the view, degrees. */ fov: number; glows: readonly Glow[];   goes: readonly { copies: readonly LaidCopy[]; m: readonly (readonly number[])[] }[] }

@@ -1,8 +1,11 @@
-import { computePipeline } from '../../../gpu/pipelines.gpu';
+import { succeeded } from '../../../../core/result';
+import { heard, noteFault } from '../../../../core/spawn';
+import { compiled, renderPipeline, computePipeline } from '../../../gpu/pipelines.gpu';
 import { retire } from '../../../gpu/memory/retired.gpu';
 import type { Moment } from '../../../../universe/time/clock';
 import nightWgsl from './pass.wgsl?raw';
-import { NIGHT_BYTES, nightRow, type NightObs } from './palette';
+import type { NightObs } from '../../../../makers/galaxy/obs';
+import { NIGHT_BYTES, nightRow } from './palette';
 
 export interface NightLight {
   obs: NightObs; width: number; height: number; focalPx: number; arcsec2: number; clock: Moment;
@@ -22,9 +25,13 @@ export class NightPass {
     const tone = this.tones.get(format);
     if ((!this.shrink || !tone) && this.asked !== format) {
       this.asked = format; const { module, device } = this;
-      void Promise.all([this.shrink ?? computePipeline(device, 'night vision, coarse', { label: 'night_shrink', layout: 'auto', compute: { module, entryPoint: 'night_shrink' } }),
-        device.createRenderPipelineAsync({ label: 'night_tone', layout: 'auto', vertex: { module, entryPoint: 'night_full' }, fragment: { module, entryPoint: 'night_tone', targets: [{ format }] } })])
-        .then(([shrink, made]) => { this.shrink = shrink; this.tones.set(format, made); this.onReady(); }, (e: unknown) => { this.failed = true; this.onReady(); console.error('Night vision did not compile.', e); });
+      heard(compiled([this.shrink ? Promise.resolve(succeeded(this.shrink)) : computePipeline(device, 'night vision, coarse', { label: 'night_shrink', layout: 'auto', compute: { module, entryPoint: 'night_shrink' } }),
+        renderPipeline(device, 'night tone', { label: 'night_tone', layout: 'auto', vertex: { module, entryPoint: 'night_full' }, fragment: { module, entryPoint: 'night_tone', targets: [{ format }] } })])
+        .then(result => {
+          if (result.ok) { this.shrink = result.value[0]; this.tones.set(format, result.value[1]); }
+          else { this.failed = true; noteFault(result.error.message); }
+          this.onReady();
+        }), 'The night eye could not start');
     }
     return this.shrink && tone ? { shrink: this.shrink, tone } : null;
   }

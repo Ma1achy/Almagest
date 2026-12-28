@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { positionAt, convert, universeFrame } from '../../../../src/core/camera/frames';
 import { drawBirthTimeline, drawSystemBirth } from '../../../../src/engine/births/draw';
-import { systemFrame } from '../../../../src/engine/worlds/system/index';
+import { systemFrame } from '../../../../src/session/star-systems/scene';
 import { FlatScene } from '../../../../src/engine/debug-picture/scene';
 import {
   beltsRecordFromSnapshot,
@@ -10,7 +10,7 @@ import {
   fieldDiscFromHostDisc,
 } from '../../../../src/kinds/young-disc/from-birth';
 import { fieldNumbers } from '../../../../src/kinds/young-disc/belts/rows';
-import { recordOf } from '../../../../src/kinds/young-disc/record';
+import { recordOf } from '../../../../src/makers/worlds/young-disc';
 import { fieldOf, readField } from '../../../../src/search/fields';
 import { fieldList } from '../../../../src/search/field/list';
 import { FieldSource, fieldSite } from '../../../../src/search/field/site';
@@ -32,7 +32,7 @@ import { HOME } from '../../../../src/universe/address/home';
 import { sceneFrame } from '../../../../src/universe/time/scene-frames';
 import { makeSystem } from '../../../../src/universe/systems/make';
 import { AU, EARTH_KG, EARTH_M, SUN_KG, type Spec } from '../../../../src/universe/systems/record';
-import { GLYPHS } from '../../../../src/ui/drawing/dots';
+import { GLYPHS } from '../../../../src/core/drawing/dots';
 
 const SUN_W = 3.828e26;
 

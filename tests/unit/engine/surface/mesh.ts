@@ -1,6 +1,6 @@
 import { expect } from 'vitest';
 import type { Entry } from '../../../../src/engine/things/items';
-import type { Made } from '../../../../src/engine/things/kind';
+import type { Made } from '../../../../src/makers/records/things';
 import { CORNER, HEAD_WORDS } from '../../../../src/makers/flora/pack';
 import { ballCorner } from '../../../../src/engine/surface/ball';
 import { cross, dot, unit, type Vector3 } from '../../../../src/ui/flight/travel';

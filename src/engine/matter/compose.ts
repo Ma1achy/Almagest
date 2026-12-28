@@ -20,7 +20,7 @@ ${families.map((f, i) => i && takes(f, i) ? `    case ${i}u: { return mat_${f.id
 }
 // p: metres, on the item at rest; fp: metres a pixel covers there.
 fn mat_at(row: u32, p: vec3f, n: vec3f, fp: f32, cause: Cause) -> Matter {
-  let r = material_row(row);
+  let r = unpack_material(row);
   return mat_aged(r, mat_young(r, p, n, fp, cause), p, fp, cause);
 }
 // Up to four materials at one point, each by its weight: 0 or more, any sum. A row of NO_ROW counts for nothing.

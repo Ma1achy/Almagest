@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { aloftOn } from '../../../../../src/makers/fauna/aloft/index';
 import { CLIPS, inClip } from '../../../../../src/makers/fauna/aloft/picture';
-import { airClip } from '../../../../../src/makers/fauna/aloft/scenes';
+import { airClip } from '../../../../../src/engine/life/fauna/aloft-scenes';
 import { FPS } from '../../../../../src/makers/fauna/cast/index';
 
 const FAR: Readonly<Record<string, number>> = { glimnet: 0.12 };

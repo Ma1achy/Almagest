@@ -1,7 +1,9 @@
 // source: kinds/weather/core/src/clouds.rs; km
 const K = 24u;
+// rows of SHEET: written by tools/rows/write.mjs, do not edit
 const PAGES = 2u;
 const WORDS = 8u;
+// end of the rows of SHEET
 struct Sheet { c: vec4f, e: vec4f, n: vec4f, k: vec4f, at: vec4u }   // the page's axes in this frame, w: the frame's origin along each, km; k: texel, half its width in texels; at: its first word, first number of its clear table
 struct Sky {
   r: f32, top: f32, gone: f32, sheets: u32,   // gone: hours since the billows lay as their block has them

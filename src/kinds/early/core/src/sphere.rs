@@ -182,7 +182,7 @@ impl Sky {
             need.sort_unstable(); need.dedup();
             let mu: Vec<f64> = need.iter().map(|&r| self.mu[r]).collect();
             let s = synthesise(a, &mu, self.nlon);
-            for (v, &(r, c)) in m.iter_mut().zip(&places) { *v += s[need.binary_search(&r).unwrap() * self.nlon + c]; }
+            for (v, &(r, c)) in m.iter_mut().zip(&places) { *v += s[need.binary_search(&r).expect("need contains the sorted unique row indices from places") * self.nlon + c]; }
         }
         if !bent { return m.iter().map(|&v| v as f32).collect(); }
         let near: Vec<usize> = (row0.max(1) - 1..(row0 + rows + 1).min(self.nlat)).collect();

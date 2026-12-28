@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compileBandLut, galaxyRedshifts, observationAt } from '../../../../../src/makers/galaxy/spectrum/spectra';
 import { LUT_FLUX } from '../../../../../src/makers/galaxy/spectrum/band-table';
-import { makeDefaultObs } from '../../../../../src/session/defaults';
+import { makeDefaultObs } from '../../../../../src/engine/camera/defaults';
 
 describe('each galaxy is seen through the picture\'s bands at its own redshift', () => {
   it('leaves a galaxy at the scene\'s redshift alone, and dims the rest by (1 + z)^-3', () => {

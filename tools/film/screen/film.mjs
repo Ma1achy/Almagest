@@ -9,8 +9,8 @@
  * such a film shows the clock's line and nothing else, and proves nothing about the engine.
  */
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { recorder, startCapture, screenState } from './capture.mjs';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 
@@ -27,15 +27,6 @@ const steps = JSON.parse(readFileSync(file, 'utf8')).map(step => step.map(scaled
 mkdirSync(out, { recursive: true });
 if (existsSync(film + '.mov')) throw Error('There is a film in ' + out + ' already');
 const save = (name, value) => writeFileSync(join(out, name), JSON.stringify(value));
-
-function recorder() {
-  const source = join(here, 'recorder.swift'), folder = join(tmpdir(), 'almagest-recorder'), made = join(folder, 'recorder');
-  if (existsSync(made) && statSync(made).mtimeMs > statSync(source).mtimeMs) return made;
-  mkdirSync(folder, { recursive: true });
-  writeFileSync(join(folder, 'main.swift'), readFileSync(source));
-  execFileSync('xcrun', ['swiftc', '-O', '-swift-version', '5', '-suppress-warnings', join(folder, 'main.swift'), '-o', made], { stdio: 'inherit' });
-  return made;
-}
 
 /** The server as any agent starts it. */
 async function visit() {
@@ -77,22 +68,6 @@ async function visit() {
   } };
 }
 
-/** The recorder at work: ready once its first word has come, ended by a file beside the film. */
-async function record(pid, most) {
-  const child = spawn(recorder(), ['record', String(pid), film, String(most)], { stdio: ['ignore', 'pipe', 'inherit'] }), told = [];
-  const ended = new Promise(done => child.once('close', done));
-  await new Promise((yes, no) => {
-    createInterface({ input: child.stdout }).on('line', line => {
-      const word = JSON.parse(line);
-      told.push(word);
-      if (word.recording) yes();
-      if (word.failed) no(Error('The recorder: ' + word.failed));
-    });
-    void ended.then(() => no(Error('The recorder ended before it began')));
-  });
-  return async () => { writeFileSync(film + '.stop', ''); await ended; return told; };
-}
-
 /** What the page says it showed; the film is asked the same by check.py. */
 function rates(rows) {
   const shown = rows.filter((r, i) => i && r.picture !== rows[i - 1].picture), first = rows[0], last = rows.at(-1), gaps = shown.slice(1).map((r, i) => r.clock - shown[i].clock);
@@ -102,7 +77,7 @@ function rates(rows) {
 
 if (on === 'screen') {
   if (!agreed) throw Error('A window opens on the screen and is recorded. Ask the owner of the Mac first, then add --owner-agreed');
-  const state = JSON.parse(execFileSync(recorder(), ['state'], { encoding: 'utf8' }));
+  const state = screenState();
   save('screen.json', state);
   if (state.asleep || state.locked || !state.leave && !alone) throw Error('The screen is ' + (state.asleep ? 'asleep' : state.locked ? 'locked' : 'not ours to record') + '. Nothing was woken or asked for');
 }
@@ -110,7 +85,7 @@ const { tool, end } = await visit(), made = [];
 let stop, told;
 try {
   const opened = await tool('open', { on, page: 'bare?stamp=1' + (at && '&at=' + at), size }), began = performance.now();
-  if (on === 'screen' && !alone) stop = await record(opened.pid, 1800);
+  if (on === 'screen' && !alone) stop = (await startCapture(opened.pid, film, 1800)).stop;
   for (const [verb, ...args] of steps) {
     const at = performance.now() - began;
     console.error((at / 1000).toFixed(1) + ' s', verb, ...args);
@@ -118,7 +93,7 @@ try {
   }
   told = await stop?.();
   stop = undefined;
-  const { build, layout, columns, rows } = await tool('do', { verb: 'stamp', args: ['--bare'] }), log = rows.map(r => Object.fromEntries(columns.map((c, i) => [c, r[i]])));
+  const { build, layout, columns, rows } = await tool('do', { verb: 'stamp' }), log = rows.map(r => Object.fromEntries(columns.map((c, i) => [c, r[i]])));
   save('log.json', { on, size, build, layout, rows: log });
   save('rates.json', rates(log));
   console.log(JSON.stringify({ on, recorder: told ?? null, page: rates(log) }));

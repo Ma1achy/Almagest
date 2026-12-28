@@ -13,7 +13,7 @@ export function headerTable() {
   return header;
 }
 export const SKY_ROOM = 16 * 1024 * 1024;
-const ARCSEC = 648000 / Math.PI, TILE = 16, MPC_PC = 1e6;
+const ARCSEC = 648000 / Math.PI, SKY_TILE_PX = 16, MPC_PC = 1e6;
 
 const cross = (p: Vec3, q: Vec3): Vec3 => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
 // source: cloud/names-and-search (search/walk.ts)
@@ -162,7 +162,7 @@ export function spots(v: View, list: readonly Seen[], um = 0.55, drawn?: Readonl
 }
 
 export function skyTable(v: View, list: readonly Seen[], waves: readonly number[], base: number, hidden: ReadonlySet<string>, most = Infinity, weight?: ArrayLike<number>, roomBytes = SKY_ROOM) {
-  const nx = Math.ceil(v.width / TILE), ny = Math.ceil(v.height / TILE), first = 1 + nx * ny, pitch = ARCSEC / v.focal;
+  const nx = Math.ceil(v.width / SKY_TILE_PX), ny = Math.ceil(v.height / SKY_TILE_PX), first = 1 + nx * ny, pitch = ARCSEC / v.focal;
   const emitted = new Map<string, number>();
   let limited = false;
   const budget = Math.min(roomBytes, SKY_ROOM);
@@ -170,7 +170,7 @@ export function skyTable(v: View, list: readonly Seen[], waves: readonly number[
   let galaxies = 0, listed = 0, sharps = 0, rows = 0;
   const box = (x: number, y: number, r: number, o: number) => {
     if (x + r < 0 || y + r < 0 || x - r >= v.width || y - r >= v.height || !(r > 0)) { boxes[o] = boxes[o + 2] = 1; boxes[o + 1] = boxes[o + 3] = 0; return 0; }
-    const x0 = boxes[o] = Math.max(0, Math.floor((x - r) / TILE)), x1 = boxes[o + 1] = Math.min(nx - 1, Math.floor((x + r) / TILE)), y0 = boxes[o + 2] = Math.max(0, Math.floor((y - r) / TILE)), y1 = boxes[o + 3] = Math.min(ny - 1, Math.floor((y + r) / TILE));
+    const x0 = boxes[o] = Math.max(0, Math.floor((x - r) / SKY_TILE_PX)), x1 = boxes[o + 1] = Math.min(nx - 1, Math.floor((x + r) / SKY_TILE_PX)), y0 = boxes[o + 2] = Math.max(0, Math.floor((y - r) / SKY_TILE_PX)), y1 = boxes[o + 3] = Math.min(ny - 1, Math.floor((y + r) / SKY_TILE_PX));
     return (x1 - x0 + 1) * (y1 - y0 + 1);
   };
   const r = v.rotation, [A, B, C] = v.axes, [r0, r1, r2, r3, r4, r5, r6, r7, r8] = r as ArrayLike<number> & number[], [ex, ey, ez] = v.eye;

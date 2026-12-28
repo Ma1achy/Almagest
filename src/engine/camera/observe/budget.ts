@@ -1,7 +1,8 @@
+import { nmgyOfMagnitude } from '../../../universe/units';
 import { PHYSICAL_CAMERA_PRESETS } from '../../config/physical-cameras.gen';
 import { REGISTERED_BANDS } from '../../../makers/galaxy/spectrum/bands.gen';
 import {cameraEye,cameraRotationMatrix,type CameraState} from '../../../core/camera/state';
-import type {ObsState} from '../../../makers/galaxy/types';
+import type { ObsState } from '../../../makers/galaxy/obs';
 import {bandCamera} from '../telescope/pass';
 import { nuOfUm, thermal } from '../../../core/light/spectrum-domain';
 import {computeCameraPixelScaleArcsec, evaluateDetectorElectronsAndSnr,type PhysicalCameraConfig} from '../optics';
@@ -13,7 +14,6 @@ const light = [
   [3.544,5.17], [4.487,3.60], [7.841,2.45], [23.675,3.01], [70.89,6.90],
 ] as const;
 const srPerArcsec2 = (Math.PI / 648000) ** 2;
-export const nanomaggies = (mag: number) => 10 ** ((22.5 - mag) / 2.5);
 export function extragalactic(um: number) {
   let intensity: number = light[0][1];
   for (let i = 1; i < light.length; i++) {
@@ -33,12 +33,12 @@ export function skyComponents(id: PhysicalCameraConfig['presetId'], um: number, 
   const ground = camera.seeingFwhmArcsec > 0;
   const earth = location === 'earth' || (location !== 'in_situ' && !camera.virtualCamera);
   // source: ACS Handbook §9.4
-  const zodiacal = earth ? nanomaggies(22.1 + 1.2 * Math.abs(Math.sin(latitude * Math.PI / 180))) *
+  const zodiacal = earth ? nmgyOfMagnitude(22.1 + 1.2 * Math.abs(Math.sin(latitude * Math.PI / 180))) *
     (planck(um, 5772) / planck(.55, 5772) + 1e-7 * planck(um, 270)) : 0;
   const ebl = extragalactic(um);
   // source: SDSS DR7 r quartiles
-  const airglow = earth && ground ? (nanomaggies(camera.skyMagArcsec2) -
-    nanomaggies(22.7) * planck(.618, 5772) / planck(.55, 5772) - extragalactic(.618)) : 0;
+  const airglow = earth && ground ? (nmgyOfMagnitude(camera.skyMagArcsec2) -
+    nmgyOfMagnitude(22.7) * planck(.618, 5772) / planck(.55, 5772) - extragalactic(.618)) : 0;
   const thermal = camera.thermal ? camera.thermal.emissivity * planck(um, camera.thermal.kelvin) : 0;
   const galactic = localR * planck(um, 4800) / planck(.618, 4800);
   return { ebl, zodiacal, airglow, thermal, galactic, total: ebl + zodiacal + airglow + thermal + galactic };
@@ -67,7 +67,7 @@ export function photonBudget(out:Float32Array,cam:PhysicalCameraConfig,obs:ObsSt
     out[52+b] = channel.detectorType === 'mcp' || channel.detectorType === 'ideal' ? 0 : channel.fullWellElectrons*area;
     out[56+b] = dark*cam.exposureTimeSec*area;
     const measured = site === 'in_situ' ? undefined : band?.skyMagArcsec2;
-    const surface = measured == null ? sky.total : nanomaggies(measured) + sky.galactic;
+    const surface = measured == null ? sky.total : nmgyOfMagnitude(measured) + sky.galactic;
     const budget = evaluateDetectorElectronsAndSnr({...channel, stackCount: 1,
       qeBands:band?.qe == null ? channel.qeBands : [band.qe,band.qe,band.qe],
       exposureTimeSec:cam.exposureTimeSec, darkCurrentEPerSec:dark,

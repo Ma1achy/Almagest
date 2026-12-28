@@ -1,8 +1,8 @@
-import type { Made } from '../../engine/things/kind';
+import type { Made } from '../../makers/records/things';
 import { bunches, type Put } from '../../makers/flora/pack';
 import { Mesh, sat } from '../../makers/flora/kit';
 import { FORMS, gone, made, plain } from '../../makers/flora/herbs/slots';
-import { PLANT, type PlantId } from './plants';
+import { PLANT, type PlantId } from '../../makers/flora/herbs/records';
 
 function split(M: Mesh, slot: (mat: number) => number): { mesh: Mesh; slots: number[] } {
   const out = new Mesh(), slots: number[] = [], seen = new Map<number, number>();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LADDERS, aimAt, fieldOf, keyPage, restPage, stepOf, weights, sheetView, KILN_AT, ROD, SODIUM, WATER, type ThingId } from '../../../../src/kinds/small/ladder';
+import { LADDERS, aimAt, fieldOf, keyPage, restPage, stepOf, weights, sheetView, KILN_AT, ROD, SODIUM, WATER, type ThingId } from '../../../../src/makers/made/small/ladder';
 import { MOLECULE, PLASTID } from '../../../../src/kinds/small/leaf';
 import { windowOf } from '../../../../src/kinds/small/view/pages';
 import { poseAt, wayIn, wayOff } from '../../../../src/kinds/small/way';

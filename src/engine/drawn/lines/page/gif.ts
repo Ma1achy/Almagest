@@ -1,3 +1,4 @@
+import { broken } from '../../../../core/result';
 /**
  * The animated GIF export (milestone M12): v21's encoder (`gifEncode`, app23.js:L1673) and its two
  * palettes, pure and DOM-free, so a worker (./gif.worker.ts) and Node tests run the same code.
@@ -71,7 +72,7 @@ export function quantiseFrame(
   spec: Pick<GifSpec, 'width' | 'height' | 'paper' | 'ink' | 'mode'>,
 ): Uint8Array {
   const n = spec.width * spec.height;
-  if (rgba.length < n * 4) throw new Error('the frame is smaller than its size says');
+  if (rgba.length < n * 4) broken('the frame is smaller than its size says');
   const px = new Uint8Array(n);
   if (spec.mode === 'ramp') {
     for (let q = 0; q < n; q++) px[q] = rgba[q * 4 + 3] as number;
@@ -149,7 +150,7 @@ export function gifEncode(
   w16(0);
   b(0);
   for (const px of frames) {
-    if (px.length !== w * h) throw new Error('a frame is not width × height pixels');
+    if (px.length !== w * h) broken('a frame is not width × height pixels');
     b(0x21);
     b(0xf9);
     b(4);
@@ -225,11 +226,9 @@ export function encodeIndexed(frames: readonly Uint8Array[], spec: GifSpec): Uin
 export function checkSpec(spec: Pick<GifSpec, 'width' | 'height' | 'delayCs'>): void {
   const ok = (v: number, lo: number) => Number.isInteger(v) && v >= lo && v <= 65535;
   if (!ok(spec.width, 1) || !ok(spec.height, 1))
-    throw new Error(
-      `a GIF is 1 to 65535 pixels each way, not ${String(spec.width)} x ${String(spec.height)}`,
-    );
+    broken(`a GIF is 1 to 65535 pixels each way, not ${String(spec.width)} x ${String(spec.height)}`);
   if (!ok(spec.delayCs, 0))
-    throw new Error(`the delay ${String(spec.delayCs)} cs does not fit a GIF`);
+    broken(`the delay ${String(spec.delayCs)} cs does not fit a GIF`);
 }
 
 export function encodeGif(

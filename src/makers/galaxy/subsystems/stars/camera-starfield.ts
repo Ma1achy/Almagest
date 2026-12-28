@@ -1,3 +1,4 @@
+import { broken } from '../../../../core/result';
 import { BAR_Q, barPoint, barShape } from '../../physics/stellar/bar';
 import { faintCeiling, sampleLocalStar } from '../../scene/stellar/star-counts';
 import { binaryLevel, binarySeparationCells, binaryVerticalScale, companionRank, encodeCellKey53, hashCellKey, vtCellSize } from '../../../../universe/web/lattice';
@@ -867,7 +868,7 @@ export class CameraStarfieldRefiner {
       if (!this.cellCache.has(e.key53)) {
         const bytes = e.bytes ?? e.buffer.byteLength;
         let sourceAnchors: Int32Array | undefined;
-        if (bytes % RADIATIVE_SPLAT_3D_BYTES !== 0) throw new Error('Truncated worker splat block');
+        if (bytes % RADIATIVE_SPLAT_3D_BYTES !== 0) broken('Truncated worker splat block');
         if (this.trackYoungAnchors && bytes !== 0) {
           const n = bytes / (RADIATIVE_SPLAT_3D_FLOATS * Float32Array.BYTES_PER_ELEMENT);
           if (!Number.isInteger(n) || e.sourceAnchors?.byteLength !== n * Int32Array.BYTES_PER_ELEMENT) continue;
@@ -1230,7 +1231,7 @@ export class CameraStarfieldRefiner {
     walk?: FrameWalk,
   ): CameraStarfieldStats {
     if (outSourceAnchors && (!this.trackYoungAnchors || outSourceAnchors.length < maxDynamicSlots)) {
-      throw new Error('Young-source ownership requires opt-in and one output slot per dynamic primitive');
+      broken('Young-source ownership requires opt-in and one output slot per dynamic primitive');
     }
     this.cells.length = 0;
     const local = 1 - projected;
@@ -1319,7 +1320,7 @@ export class CameraStarfieldRefiner {
         }
       }
       if (owners) {
-        if (!sourceAnchors) throw new Error('Missing young-anchor ownership for cached block');
+        if (!sourceAnchors) broken('Missing young-anchor ownership for cached block');
         owners.set(sourceAnchors, written);
       }
       records.set(block, written * stride);

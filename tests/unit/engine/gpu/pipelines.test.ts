@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { computePipeline } from '../../../../src/engine/gpu/pipelines.gpu';
+import { compiled, computePipeline, renderPipeline } from '../../../../src/engine/gpu/pipelines.gpu';
 
 const turn = () => new Promise(r => setTimeout(r, 0));
 function slow() {
@@ -15,5 +15,16 @@ it('makes two at a time, in the order asked, and names one that fails', async ()
   await turn(); expect(open.map(o => o.name)).toEqual(['e0{}', 'e1{}']);
   open[0]!.done(); await turn(); expect(open).toHaveLength(3); for (let i = 1; i < 5; i++) { open[i]!.done(); await turn(); } expect(await Promise.all(all)).toHaveLength(5);
   const bad = { createComputePipelineAsync: () => Promise.reject(Error('no such binding')) } as unknown as GPUDevice;
-  for (let i = 0; i < 3; i++) await expect(computePipeline(bad, 'sortTilesPipe', {} as never)).rejects.toThrow('Pipeline sortTilesPipe failed: no such binding');
+  for (let i = 0; i < 3; i++) await expect(computePipeline(bad, 'sortTilesPipe', {} as never)).resolves.toMatchObject({ ok: false, error: { kind: "pipeline", label: "sortTilesPipe", message: "Pipeline sortTilesPipe failed: no such binding" } });
+});
+
+it('passes a render refusal through a group and frees its slot', async () => {
+  const cause = Error('missing fragment');
+  const good = {} as GPURenderPipeline;
+  const device = { createRenderPipelineAsync: vi.fn().mockRejectedValueOnce(cause).mockResolvedValue(good) } as unknown as GPUDevice;
+  const build = (label: string) => renderPipeline(device, label, {} as never);
+  expect(await compiled([build('one'), build('two'), build('three')])).toEqual({
+    ok: false, error: { kind: 'pipeline', label: 'one', cause, message: 'Pipeline one failed: missing fragment' },
+  });
+  expect(await build('four')).toEqual({ ok: true, value: good });
 });

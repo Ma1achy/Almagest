@@ -1,9 +1,10 @@
+import { broken } from '../../core/result';
 interface Plan { n: number; cos: Float64Array; sin: Float64Array; flip: Uint32Array }
 const plans = new Map<number, Plan>();
 function plan(n: number): Plan {
   let p = plans.get(n);
   if (p) return p;
-  if (n < 2 || n & n - 1) throw new RangeError('Not a power of two');
+  if (n < 2 || n & n - 1) broken('Not a power of two', RangeError);
   const bits = Math.log2(n), flip = new Uint32Array(n);
   for (let i = 0; i < n; i++) { let r = 0; for (let b = 0; b < bits; b++) if (i >> b & 1) r |= 1 << bits - 1 - b; flip[i] = r; }
   p = { n, flip, cos: Float64Array.from({ length: n / 2 }, (_, i) => Math.cos(2 * Math.PI * i / n)),

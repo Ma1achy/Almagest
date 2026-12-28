@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { OLD_SKIES } from '../../../../../src/engine/worlds/light/skies';
 import { halfWidth, skyOver } from '../../../../../src/kinds/planet/land/coast-sky';
-import { systemOf } from '../../../../../src/kinds/planet/living/scenes';
+import { systemOf } from '../../../../../src/session/worlds/scenes';
 
 const unit = (v: number[]) => { const l = Math.hypot(...v); return v.map(x => x / l); }, dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!, DEG = 180 / Math.PI;
 describe.each(Object.entries(OLD_SKIES))('%s', (id, s) => {

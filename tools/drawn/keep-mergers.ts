@@ -4,8 +4,8 @@ import { runName, type KeptIndex } from '../../src/engine/drawn/sheets/kept';
 import { CpuMergerStars } from '../../src/engine/drawn/sheets/merger/kernel';
 import { describeMerger } from '../../src/engine/drawn/sheets/merger/sim';
 import { ALL_SCENARIOS } from '../../src/makers/galaxy/presets';
-import { ensureParamDefaults } from '../../src/session/defaults';
-import type { ObsState } from '../../src/makers/galaxy/types';
+import { ensureParamDefaults } from '../../src/engine/camera/defaults';
+import type { ObsState } from '../../src/makers/galaxy/obs';
 
 const index: KeptIndex = {}, all: number[] = [];
 for (const s of ALL_SCENARIOS) { if (presetOf(s.id) === undefined) continue; const { P } = pageAsk(ensureParamDefaults(structuredClone(s.params)), { redshiftZ: 0, ...s.obsPatch, drawn: openedAs({ mode: 'ink' }, s.id) } as ObsState)!; if (!P.merger || index[runName(P)]) continue;

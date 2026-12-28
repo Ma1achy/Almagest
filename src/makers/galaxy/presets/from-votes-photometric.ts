@@ -1,10 +1,8 @@
+import { broken } from '../../../core/result';
 import { absolutePitchOffset, stellarBudget, USE_GALAXY_POTENTIAL } from '../physics/galaxy-model';
 import { smoothstep01, tierBudgets } from '../subsystems/galaxy-field';
-import type {
-  ObsState,
-  ProceduralGalaxyParams,
-  QualityTierId,
-} from '../types';
+import type { ProceduralGalaxyParams, QualityTierId } from '../types';
+import type { ObsState } from '../obs';
 
 export interface Gz2CatalogExtras {
   q?: number;
@@ -87,7 +85,7 @@ export function fromVotesPhotometricFull(
 ): MappedGz2Scenario {
   for (const k of Object.keys(row)) {
     if (k.includes('_debiased') || k.includes('_flag')) {
-      throw new Error(`Disqualified GZ2 vote variant ${k}: raw '_fraction' columns only.`);
+      broken(`Disqualified GZ2 vote variant ${k}: raw '_fraction' columns only.`);
     }
   }
 

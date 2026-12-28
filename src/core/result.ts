@@ -3,7 +3,7 @@ export type Result<T, E extends Fault> = { readonly ok: true; readonly value: T 
 
 export const succeeded = <T>(value: T): { readonly ok: true; readonly value: T } => ({ ok: true, value });
 export const failed = <const E extends Fault>(error: E): { readonly ok: false; readonly error: E } => ({ ok: false, error });
-export function broken(promise: string): never { throw new Error(`Broken promise: ${promise}`); }
+export function broken(promise: string, error: (message: string) => Error = Error): never { throw error(`Broken promise: ${promise}`); }
 export function unhandled(fault: never): never { return broken(`a fault nobody handles, ${JSON.stringify(fault)}`); }
 export function attempt<T, E extends Fault>(call: () => T, fault: (thrown: unknown) => E): Result<T, E> {
   try { return succeeded(call()); } catch (thrown) { return failed(fault(thrown)); }

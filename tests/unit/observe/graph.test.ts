@@ -1,7 +1,7 @@
 import { FIRST_LIGHT_KEYS } from '../../../src/kinds/early/background/settings';
 import { WEB_KEYS } from '../../../src/kinds/early/web/view';
 import {filmCamera} from '../../../src/engine/film/camera';
-import {filmDevice} from '../../../src/engine/film/device';
+import {filmDevice} from '../../../src/makers/galaxy/spectrum/film-device';
 import {choices} from '../../../src/ui/device-picker';
 import {cameraEye,cameraFocalPx} from '../../../src/core/camera/state';
 import {bindCamera,migrateCameraV1,restoreCamera} from '../../../src/engine/camera/state';

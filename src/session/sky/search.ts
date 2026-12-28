@@ -119,7 +119,7 @@ export class SkySearch {
     const key = [...eye, ...axis, half, this.goal, bytes, ms].join('/');
     if (key !== this.stamp) {
       this.stamp = key;
-      this.startedMs = performance.now();
+      this.startedMs = this.flow.nowMs();
       this.reached = this.stopped = '';
       this.measured = undefined;
     }
@@ -128,7 +128,7 @@ export class SkySearch {
       const gone = Math.hypot(...eye.map((x, i) => x - active.look.eye[i]!));
       if (!enabled || !covers(active.look, axis, half) || stillDeep(active.look.magnitude, gone) <= active.look.magnitude - 1.5)
         this.cancel();
-      else if (performance.now() - active.startedMs >= ms) this.stop(key, 'time');
+      else if (this.flow.nowMs() - active.startedMs >= ms) this.stop(key, 'time');
     }
     this.flow.frame();
     if (store.size > capacity && !this.reducing) {
@@ -216,7 +216,7 @@ export class SkySearch {
     const { axis, half, magnitude, eye } = look, stop = new AbortController();
     const mine = this.question = { look, stop, key, startedMs: this.startedMs };
     const cone: Cone = { etaNow: this.now.eta, s: 1, origin: at, apex: at, axis, cosHalf: Math.cos(half), chi: [0, FAR_MPC], cut: { magnitude } };
-    const time = () => performance.now() - mine.startedMs;
+    const time = () => this.flow.nowMs() - mine.startedMs;
     const parts: FarEntries[] = [], { watch } = this;
     const active = () => this.question === mine && this.current();
     let surveys: Survey[] | undefined;

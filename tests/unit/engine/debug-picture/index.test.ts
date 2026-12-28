@@ -15,7 +15,7 @@ import { pageMaker } from '../../../../src/kinds/planet/land/page/maker';
 import { FlatScene, SCREEN, Shape } from '../../../../src/engine/debug-picture/scene';
 import { FlatView, NEAR_M } from '../../../../src/engine/debug-picture/view';
 import code from '../../../../src/engine/debug-picture/pass.wgsl?raw';
-import { GLYPHS } from '../../../../src/ui/drawing/dots';
+import { GLYPHS } from '../../../../src/core/drawing/dots';
 import { FlatPen } from '../../../../src/ui/drawing/pen';
 import { flightFrames } from '../../../../src/universe/time/scene-frames';
 

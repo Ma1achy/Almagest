@@ -7,9 +7,21 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { matterRecord } from './twin-matter.mjs';
 import { WgslParser } from '../node_modules/wgsl_reflect/wgsl_reflect.module.js';
 
 export const TWINS = {
+  'src/makers/galaxy/physics/remnant/front.twin.ts': {
+    from: 'src/kinds/remnant/build.wgsl',
+    functions: ['rb_around', 'rb_blast', 'rb_steps_r', 'rb_layer', 'rb_density', 'rb_target', 'rb_weight', 'rb_blend', 'rb_column', 'rb_lines'],
+    inputs: { rb_lines: 'RB_SPEEDS: u32, RB_DONES: u32, RB_SPEED: array<f32>, RB_DONE: array<f32>, RB_LINES: array<vec4f>' },
+  },
+  'src/makers/galaxy/physics/gas/flow/profile.twin.ts': {
+    from: 'src/makers/galaxy/physics/dust/gas/maps.wgsl',
+    functions: ['hash', 'gaussian', 'barWeight', 'measured_share'],
+    buffers: { barWeight: ['data'] },
+  },
+  'src/core/matter/base.twin.ts': { from: 'src/engine/matter/matter.wgsl', functions: ['matter_of'], emit: matterRecord },
   'src/engine/surface/ball.twin.ts': { from: 'src/engine/shaders/kind.wgsl', functions: ['ball_corner', 'unfolded'] },
   'src/makers/motion/law.twin.ts': {
     from: 'src/makers/motion/law.wgsl',
@@ -23,7 +35,7 @@ export const TWINS = {
 };
 
 /** The text of one top-level `fn` or `const`, with no more of the file around it. */
-function declaration(text, name) {
+export function declaration(text, name) {
   const start = new RegExp(`^(fn|const)\\s+${name}\\b`, 'm').exec(text);
   if (!start) return null;
   let depth = 0, open = false;
@@ -61,7 +73,7 @@ function op(o, t, a, b) {
   return wrap(`(${a} ${o} ${b})`);
 }
 
-export function translate(source, functions) {
+export function translate(source, functions, buffers = {}, inputs = {}) {
   const out = [], constants = new Map(), made = new Map(), wanted = new Set(functions);
   const parse = name => {
     const text = declaration(source, name);
@@ -131,7 +143,13 @@ export function translate(source, functions) {
     const widest = a.find(x => x.type.kind === 'vec')?.type ?? a[0]?.type, f = widest && scalar(widest);
     const one = { kind: f }, dot = (x, y) => `[${Array.from({ length: x.type.n }, (_, i) => op('*', f, `p[${i}]!`, `q[${i}]!`)).reduce((s, v) => op('+', f, s, v))}]`;
     if (name === 'abs') return each(a, widest, x => `Math.abs(${x})`);
-    if (['sin', 'cos', 'exp', 'log'].includes(name)) return each(a, widest, x => `Math.fround(Math.${name}(${x}))`);
+    if (name === 'atan2') return each(a, widest, (y, x) => `Math.fround(Math.atan2(${y}, ${x}))`);
+    if (name === 'mix') return each(a, widest, (x, y, t) =>
+      `((a: number, b: number, t: number) => Math.fround(a + Math.fround(Math.fround(b - a) * t)))(${x}, ${y}, ${t})`);
+    if (name === 'smoothstep') return each(a, widest, (lo, hi, x) =>
+      `((t: number) => Math.fround(Math.fround(t * t) * Math.fround(3 - Math.fround(2 * t))))(Math.min(1, Math.max(0, Math.fround(Math.fround(${x} - ${lo}) / Math.fround(${hi} - ${lo})))))`);
+    if (['sin', 'cos', 'cosh', 'exp', 'log'].includes(name)) return each(a, widest, x => `Math.fround(Math.${name}(${x}))`);
+    if (name === 'pow') return each(a, widest, (x, y) => `Math.fround(Math.pow(${x}, ${y}))`);
     if (name === 'fract') return each(a, widest, x => `Math.fround(${x} - Math.floor(${x}))`);
     if (name === 'sqrt') return each(a, widest, x => `Math.fround(Math.sqrt(${x}))`);
     if (name === 'floor') return each(a, widest, x => `Math.floor(${x})`);
@@ -146,7 +164,8 @@ export function translate(source, functions) {
     }
     if (made.has(name) || wanted.has(name) || declaration(source, name)?.startsWith('fn')) {
       const g = fn(name);
-      return { type: g.type, code: `${camel(name)}(${a.map(x => x.code).join(', ')})` };
+      const values = [...a.map(x => x.code), ...(buffers[name] ?? []).map(camel)];
+      return { type: g.type, code: `${camel(name)}(${values.join(', ')})` };
     }
     throw Error(`the builtin ${name}`);
   }
@@ -230,11 +249,18 @@ export function translate(source, functions) {
     if (made.has(name)) return made.get(name);
     const consts = needs(parse(name)).flatMap(together).map(([, t]) => t);
     const node = new WgslParser().parse([...new Set(consts), parse(name)].join('\n')).at(-1);
-    const type = typeOf(node.returnType), scope = new Map(node.args.map(a => [a.name, { type: typeOf(a.type), code: camel(a.name) }]));
+    const args = [...node.args];
+    if (inputs[name]) args.push(...new WgslParser().parse(`fn inputs_(${inputs[name]}) {}`)[0].args);
+    for (const id of buffers[name] ?? []) {
+      const storage = new RegExp(`var<storage,\\s*read>\\s+${id}:\\s*array<\\w+>;`).exec(source);
+      if (!storage) throw Error(`Give ${name} a read-only storage array named ${id}`);
+      args.push(new WgslParser().parse(storage[0])[0]);
+    }
+    const type = typeOf(node.returnType), scope = new Map(args.map(a => [a.name, { type: typeOf(a.type), code: camel(a.name) }]));
     const made_ = { type };
     made.set(name, made_);
     const body = statements(node.body, scope, 1);
-    out.push(`${wanted.has(name) ? 'export ' : ''}function ${camel(name)}(${node.args.map(a => `${camel(a.name)}: ${tsType(typeOf(a.type))}`).join(', ')}): ${tsType(type)} {\n${body}\n}`);
+    out.push(`${wanted.has(name) ? 'export ' : ''}function ${camel(name)}(${args.map(a => `${camel(a.name)}: ${tsType(typeOf(a.type))}`).join(', ')}): ${tsType(type)} {\n${body}\n}`);
     return made_;
   }
   for (const name of functions) fn(name);
@@ -242,8 +268,10 @@ export function translate(source, functions) {
 }
 
 export function write(root, path) {
-  const { from, functions } = TWINS[path];
-  return `// Generated by tools/twin.mjs from ${from} (${functions.join(', ')}). Do not edit.\n${translate(readFileSync(join(root, from), 'utf8'), functions)}\n`;
+  const { from, functions, emit, buffers, inputs } = TWINS[path];
+  const source = readFileSync(join(root, from), 'utf8');
+  const body = emit ? emit(source, functions, camel) : translate(source, functions, buffers, inputs);
+  return `// Generated by tools/twin.mjs from ${from} (${functions.join(', ')}). Do not edit.\n${body}\n`;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

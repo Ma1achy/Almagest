@@ -3,7 +3,7 @@ import { defaultCamera, type CameraState } from '../../../../src/core/camera/sta
 import { convertVector } from '../../../../src/core/camera/frames';
 import { viewAxes } from '../../../../src/core/camera/view-axes';
 import { systemFrames, twoSuns } from '../../../../src/engine/worlds/scene';
-import { inFrame, standing } from '../../../../src/engine/level/stand';
+import { inFrame, standing } from '../../../../src/core/camera/stand';
 import { flightFrames } from '../../../../src/universe/time/scene-frames';
 import { place } from '../../../body/poses';
 

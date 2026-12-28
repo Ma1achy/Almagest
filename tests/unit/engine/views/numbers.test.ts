@@ -4,10 +4,11 @@ import { generateProceduralSplats } from '../../../../src/makers/galaxy/presets/
 import { gasMaps } from '../../makers/galaxy/physics/dust/gas/maps';
 import { GAS_TABLE, hydrogenPerDust, prepareGasMaps } from '../../../../src/makers/galaxy/physics/dust/gas/maps';
 import { TAU_V_PER_H } from '../../../../src/core/light/spectrum-domain';
-import { NM_PHASES, NUMBERS, NUMBER_RAMPS, gasWeights, numbersSettings, scaleMarks, scalePlace, shownValue, starMasses, starWeights, type NumbersObs, type NumberRamp } from '../../../../src/engine/camera/observe/numbers/read';
+import type { NumberRamp, NumbersObs } from '../../../../src/makers/galaxy/obs';
+import { NM_PHASES, NUMBERS, NUMBER_RAMPS, gasWeights, numbersSettings, scaleMarks, scalePlace, shownValue, starMasses, starWeights } from '../../../../src/engine/camera/observe/numbers/read';
 import { oklabLightness } from '../../../../src/engine/camera/observe/dark-matter-look';
 import { oh12 } from '../../../../src/makers/galaxy/physics/gas/light/metallicity';
-import { makeDefaultObs } from '../../../../src/session/defaults';
+import { makeDefaultObs } from '../../../../src/engine/camera/defaults';
 import { compute } from '../shaders/compute';
 import shader from '../../../../src/engine/camera/observe/numbers/read.wgsl?raw';
 

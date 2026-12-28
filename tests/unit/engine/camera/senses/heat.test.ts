@@ -6,7 +6,7 @@ import { compute } from '../../shaders/compute';
 import { radiance } from '../../../../../src/core/light/planck';
 import { GIVES, HEAT_FLOATS, HEAT_NONE, HEAT_UM, heatColour, heatObs, heatRow, heatScale } from '../../../../../src/engine/camera/senses/heat';
 import { channelBands } from '../../../../../src/makers/galaxy/spectrum/spectra';
-import { makeDefaultObs } from '../../../../../src/session/defaults';
+import { makeDefaultObs } from '../../../../../src/engine/camera/defaults';
 import { senseOf } from '../../../../../src/ui/drawing/scene-look';
 
 const text = readFileSync('src/engine/volume/light/packed.wgsl', 'utf8') + readFileSync('src/engine/camera/senses/heat.wgsl', 'utf8');

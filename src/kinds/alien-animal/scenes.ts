@@ -1,11 +1,12 @@
+import { placedAnimal } from '../../engine/life/fauna/placement';
 import type { KindScene } from '../../engine/things/scene';
 import { onSite } from '../../engine/things/scene';
 import { PICTURES } from '../../makers/fauna/aloft/pictures.ts';
 import { CLIPS } from '../../makers/fauna/aloft/picture';
-import { airClip, airScene } from '../../makers/fauna/aloft/scenes';
+import { airClip, airScene } from '../../engine/life/fauna/aloft-scenes';
 import { CASTS } from '../../makers/fauna/cast/casts';
 import { GROUPS } from '../../makers/fauna/cast/groups';
-import { castScene, groupScene, sheetScene, spotScene } from '../../makers/fauna/cast/scenes';
+import { castScene, groupScene, sheetScene, spotScene } from '../../engine/life/fauna/cast-scenes';
 import { SPOTS } from '../../makers/fauna/cast/spots';
 import { animalsOf } from '../../makers/alien/life/animals';
 import { ANIMAL_PLACES, alienScene, type AnimalPlace } from '../../makers/alien/places';
@@ -14,7 +15,7 @@ import { DESIGNS } from '../../makers/fauna/plans/bodies';
 import type { Vector3 } from '../../makers/fauna/plans/kit';
 import type { Being } from '../../makers/fauna/plans/words';
 import { STUDIES } from '../../makers/fauna/counts';
-import { after, animalAt, sizeTurn, type Animal, type Part } from '../../makers/fauna/kind';
+import { after, sizeTurn, type Animal, type Part } from '../../engine/life/fauna/kind';
 
 const HERE = onSite(0, [0, 0, 0], 0).place, rad = Math.PI / 180, SHAPE = 10 / 16;
 const high = (wide: number, shape = SHAPE) => 2 / rad * Math.atan(Math.tan(wide * rad / 2) * shape);
@@ -22,13 +23,13 @@ const bearing = (az: number) => (((90 - az) % 360) + 360) % 360;
 function study(design: string, pose: string, name: string, more: Partial<Being> = {}): KindScene<Animal, Part> {
   const ten = design in TEN_WORLD, wall = design === 'fanhand', az = wall ? 24 : -48, el = ten ? 6 : 8, a = az * rad, e = el * rad, b = STUDIES[design] ?? [[-1, -1, 0], [1, 1, 2]], lo = b[0] as unknown as Vector3, hi = b[1] as unknown as Vector3, big = Math.max(...hi.map((v, k) => v - lo[k]!)), low = Math.max(0, lo[2]);
   const mid: Vector3 = [(lo[0] + hi[0]) / 2, ten ? (lo[1] + hi[1]) / 2 : 0, (low + hi[2]) / 2 - 0.02 * big], wide = ten ? 1.14 * Math.max(Math.abs(Math.sin(a)) * (hi[0] - lo[0]) + Math.abs(Math.cos(a)) * (hi[1] - lo[1]), 1.6 * (hi[2] - low)) : 1.12 * Math.max(Math.hypot(hi[0] - lo[0], 0.4 * (hi[1] - lo[1])), 1.6 * (hi[2] - low)), D = wide / 2 / Math.tan(11 * rad);
-  return { name, get items() { return [animalAt(1, HERE, { design, pose, ...more })]; }, eye: [mid[0] + D * Math.cos(a) * Math.cos(e), mid[1] + D * Math.sin(a) * Math.cos(e), Math.max(0.05, mid[2] + D * Math.sin(e))], to: mid, fovDeg: high(22), sun: { heightDeg: ten ? 26 : 24, azimuthDeg: bearing(az + (ten ? 62 : 75)) } };
+  return { name, get items() { return placedAnimal(1, HERE, { design, pose, ...more }); }, eye: [mid[0] + D * Math.cos(a) * Math.cos(e), mid[1] + D * Math.sin(a) * Math.cos(e), Math.max(0.05, mid[2] + D * Math.sin(e))], to: mid, fovDeg: high(22), sun: { heightDeg: ten ? 26 : 24, azimuthDeg: bearing(az + (ten ? 62 : 75)) } };
 }
 const TEN_WORLD = Object.fromEntries(Object.entries(DESIGNS).filter(([, d]) => d.soil).map(([n]) => [n, 1]));
 function placed(id: AnimalPlace | CousinId, cam?: 'body' | 'face' | 'wide' | 'eye' | 'close'): KindScene<Animal, Part> {
   const at = { id, ...cam && { cam } }, view = () => alienScene(at).view; let made: KindScene<Animal, Part>['items'] | undefined;
   return {
-    name: cam ? `${id} ${cam}` : `in ${id}`, get items() { return made ??= animalsOf(alienScene(at).scene).map(({ being, m }, n) => { const { size, turn } = sizeTurn(m); return animalAt(n, { frame: HERE.frame, offset: [m[3]!, m[7]!, m[11]!], turn: after(HERE.turn, turn) }, being, { size }); }); },
+    name: cam ? `${id} ${cam}` : `in ${id}`, get items() { return made ??= animalsOf(alienScene(at).scene).flatMap(({ being, m }, n) => { const { size, turn } = sizeTurn(m); return placedAnimal(n, { frame: HERE.frame, offset: [m[3]!, m[7]!, m[11]!], turn: after(HERE.turn, turn) }, being, { size }); }); },
     get eye() { return view().eye; }, get to() { return view().look; }, get fovDeg() { const { fov, size } = view(); return high(fov, size[1] / size[0]); }, get sun() { const [az, el] = view().sun as [number, number]; return { heightDeg: el, azimuthDeg: bearing(az) }; }, ...(id in LIKE || cam) && { like: [(LIKE as Record<string, string>)[id] ?? `earth-cousins-images/${id}-${cam}`] },
   };
 }

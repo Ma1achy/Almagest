@@ -1,23 +1,5 @@
-/**
- * Vector drawings to capsules and sprites, and the streams' marks: the CPU twin of
- * src/shaders/compute/vector-expand.wgsl (ADR 0011, 0014), entry point for entry point, in f32
- * through `Math.fround`.
- *
- * 1. `expandCap`: one capsule slot. Unwarped, one segment of the drawing; warped, one piece of a
- *    segment densified to ≤ 0.012 tile units (expandVector, app23.js:L1202). Both ends through
- *    `tf` (the warp, the matrix, the wobble), half width `PEN.line/2·ps` plate px (ADR 0006). A
- *    warped segment longer than 22 px is dropped (L1207); under the `post` hook, one stretched
- *    more than 1.8× too (L1208).
- * 2. `expandDot`: a vector dot as a `dots` sprite, its drawing from the hand by the coordinate
- *    hash, sized `dotSprite(t, clamp(2r·sc·0.42/2.6, 0.8, 1.6)·max(0.55, ps))` (L1215).
- * 3. `expandBlob`: a blob as a `knots` sprite with the matrix `M·R(θ)·S(…)` (L1217).
- * 4. `streamMark`: one slot of a stream's segment: kept with probability `0.55 + 0.45·streams`, a
- *    dot (`dotSprite(t, 0.95)`) or one time in 25 a knot, along the segment plus a gaussian of
- *    1.4 px, through the wobble (L1076–1080). Its random numbers are on the `partMarks` stream.
- * 5. The compaction (`runVectors`): kept capsules and marks in slot order, as the GPU's scan.
- *
- * v21 parity: every vertex, dot and blob has alpha 1 (reference notes 20.10).
- */
+import { broken } from '../../../../core/result';
+// source: app23.js L1076–1080 and L1202–1217, streams and expandVector (ADR 0006, 0011, 0014).
 import { cosF, randGaussF, sinF } from '../../lines/f32math';
 import { randF32 } from '../../../../core/random/rng';
 import { Stream } from '../../lines/galaxy/streams';
@@ -182,21 +164,21 @@ function tf(X: VectorInputs, I: Inst, x: number, y: number): [number, number] {
     q = place(I, r[0], r[1]);
   } else if (I.warp === WarpKind.post) q = post(I, place(I, x, y));
   else if (I.warp === WarpKind.tide) {
-    if (!X.tide) throw new Error('a tide warp needs the tidal map');
+    if (!X.tide) broken('a tide warp needs the tidal map');
     const p = place(I, x, y);
     const w = X.tide.post(I.w[0], p[0], p[1], I.w[1]);
     q = [w[0], w[1]];
   } else if (I.warp === WarpKind.tideScreen) {
-    if (!X.tide) throw new Error('a tide warp needs the tidal map');
+    if (!X.tide) broken('a tide warp needs the tidal map');
     const w = X.tide.nn(I.w[0], I.w[1] !== 0 ? -x : x, y);
     q = [w[0], w[1]];
   } else if (I.warp === WarpKind.lens) {
-    if (!X.lens) throw new Error('a lens warp needs the lens');
+    if (!X.lens) broken('a lens warp needs the lens');
     const p = place(I, x, y);
     const l = lensImage(X.lens, p[0], p[1], false, I.w[0]);
     q = [l.x, l.y];
   } else if (I.warp === WarpKind.lensCounter) {
-    if (!X.lens) throw new Error('a lens warp needs the lens');
+    if (!X.lens) broken('a lens warp needs the lens');
     const p = place(I, x, y);
     const l = lensRoot(X.lens, p[0], p[1], I.w[1], false, I.w[0]);
     tfOk = l !== null;

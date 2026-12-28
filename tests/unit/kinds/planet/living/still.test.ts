@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
 import { Ground, Growth, HERBS } from '../../../../../src/makers/flora/sites/grown';
-import { livingPlanet } from '../../../../../src/kinds/planet/living/of-body';
-import { placed, systemFrame } from '../../../../../src/engine/worlds/system/index';
-import { WORLDS, wet } from '../../../../../src/engine/worlds/living/record';
-import { globeOf, keyOf } from '../../../../../src/kinds/planet/living/ground/relief';
-import { level, levelAt } from '../../../../../src/engine/worlds/living/globe';
+import { livingPlanet } from '../../../../../src/makers/worlds/living/of-body';
+import { placed, systemFrame } from '../../../../../src/session/star-systems/scene';
+import { WORLDS, wet } from '../../../../../src/makers/worlds/living/record';
+import { globeOf, keyOf } from '../../../../../src/makers/worlds/living/ground/relief';
+import { level, levelAt } from '../../../../../src/makers/worlds/living/globe';
 import { sceneFrame } from '../../../../../src/universe/time/scene-frames';
 import { steps } from '../../../../../src/universe/time/clock';
 import { periodOf } from '../../../../../src/universe/systems/record';

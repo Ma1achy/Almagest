@@ -1,17 +1,17 @@
-import { columnAt } from '../../../engine/worlds/living/column';
-import { sub3 } from '../../../engine/worlds/system/index';
+import { columnAt } from '../../../makers/worlds/living/column';
+import { sub3 } from '../../../session/star-systems/scene';
 import { sunOver, tide } from '../../../engine/worlds/grown';
 import { coreHeatWm2, fieldOf, windAt } from '../../../kinds/aurora/field';
 import { DEFAULT_DEPTH_BAR, gasAt } from '../../../kinds/planet/giants/profile';
-import { CELLS_ACROSS, plateMotionMmYr, plateNode, plateVelocityMmYr } from '../../../engine/worlds/living/crust';
-import { CLIMATE_SIDE, GLOBE_SIDE, LAKE, REACH, readAt } from '../../../engine/worlds/living/globe';
+import { CELLS_ACROSS, plateMotionMmYr, plateNode, plateVelocityMmYr } from '../../../makers/worlds/living/crust';
+import { CLIMATE_SIDE, GLOBE_SIDE, LAKE, REACH, readAt } from '../../../makers/worlds/living/globe';
 import { broadGroundM, mountainsAt } from '../../../kinds/planet/living/ground/broad';
-import { magnetOf, hasPlants } from '../../../kinds/planet/living/of-body';
-import { molar, nitrogen, wet, type Gases } from '../../../engine/worlds/living/record';
-import { waterOf } from '../../../engine/worlds/living/water';
+import { magnetOf, hasPlants } from '../../../makers/worlds/living/of-body';
+import { molar, nitrogen, wet, type Gases } from '../../../makers/worlds/living/record';
+import { waterOf } from '../../../makers/worlds/living/water';
 import { worldKind } from '../../../names/place/where';
 import { AU, gravity, luminosity } from '../../../universe/systems/record';
-import { entries, log, missing, share } from '../../field.ts';
+import { entries, log, missing, share, withScience } from '../../field.ts';
 import type { FieldSite } from '../site';
 
 const body = entries('planet', 'body', 'one body', 'one record', 'formSystem → body scene');
@@ -61,7 +61,7 @@ const climateRows = [
   ['heaps', 'Heaped cloud', 'share'], ['decks', 'Layered cloud', 'share'], ['high', 'High cloud', 'share'],
   ['inland', 'Nearby land', 'share'],
 ] as const;
-export const planetFields = [
+export const planetFields = withScience([
   body('physics', 'mass', 'Body mass', 'kg', s => s.body()!.mass, [], log),
   body('physics', 'radius', 'Body radius', 'm', s => s.body()!.radius, ['planet.mass', 'planet.iron', 'planet.water', 'planet.gas'], log),
   body('physics', 'day', 'Spin period', 's', s => Math.abs(s.body()!.day), [], log),
@@ -214,4 +214,8 @@ export const planetFields = [
   ...missing('planet', 'globe', 'physics', 'No local catalogue reading', {
     stress: 'Crust stress',
   }),
-];
+], {
+  geology: 'volcanoes basins height range high inland plates age stress',
+  climate: 'wind windDensity windField windPressure warmth rain moist decks heaps haze column east north rivers lakes flows',
+  life: 'plants chl',
+});

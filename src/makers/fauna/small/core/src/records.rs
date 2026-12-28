@@ -46,4 +46,4 @@ pub const ALL: &[(&str, &str)] = &[
     ("imagined/wick", include_str!("../records/imagined/wick.json")),
     ("imagined/yoke", include_str!("../records/imagined/yoke.json")),
 ];
-pub fn of(name: &str) -> &'static str { ALL.iter().find(|(n, _)| *n == name).unwrap_or_else(|| panic!("no record {name}")).1 }
+pub fn of(name: &str) -> &'static str { ALL.iter().find(|(n, _)| *n == name).expect("the request and all embedded parent records are registered").1 }

@@ -8,8 +8,12 @@ const TITLE_WITHOUT_GLASS='export const bareTitle=()=>({digicam:{outside:false},
 export const URL_KEPT = 1024;
 /** Of the bundles that were given a name: their source maps, by the start of the address. Each begins with a line that holds its name. */
 export const maps = new Map();
-export async function bundle(contents,define,head='',name) {
+export function workerBundle(contents, define, head = '', name, live) {
+  return bundle(contents, define, '\nconst document = undefined, window = undefined;' + head, name, live);
+}
+export async function bundle(contents,define,head='',name,live) {
   const {code,map} = await built(contents,define,head,!!name);
+  if (live && !live()) return;
   const named = name ? Buffer.concat([Buffer.from(`// ${maps.size} ${name}\n`), Buffer.from(code)]) : Buffer.from(code);
   const url = 'data:text/javascript;base64,' + named.toString('base64');
   if (name) maps.set(url.slice(0,URL_KEPT), {name,map,code:named.toString()});
@@ -30,8 +34,10 @@ async function built(contents,define,head,mapped) {
       b.onLoad({filter:/.*/,namespace:'raw'},a=>({contents:readFileSync(a.path,'utf8'),loader:'text'}));
       b.onLoad({filter:/src\/app\/title\.ts$/},()=>({contents:TITLE_WITHOUT_GLASS,loader:'ts'}));
       b.onLoad({filter:/\/src\/.*\.ts$/},a=>{
-        const text = readFileSync(a.path,'utf8');
-        return text.includes('import.meta.glob') ? {loader:'ts',contents:withFiles(text,a.path)} : undefined;
+        const source = readFileSync(a.path,'utf8');
+        if (!source.includes('import.meta.')) return;
+        const text = source.replaceAll('import.meta.url', JSON.stringify(pathToFileURL(a.path).href));
+        return {loader:'ts', contents:text.includes('import.meta.glob') ? withFiles(text,a.path) : text};
       });
       b.onLoad({filter:/.*/,namespace:'url'},a=>({contents:pathToFileURL(a.path).href,loader:'text'}));
     },

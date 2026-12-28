@@ -1,27 +1,4 @@
-/**
- * Part placement: which drawings go where (the reference's `parts(r)`, app23.js:L987–1086).
- *
- * Two halves, by tier (ADR 0010):
- *
- * - **Model tier, `describeParts`**: every random choice of `parts()` (`PartPicks`): which
- *   envelope, whole drawing, arms, bar, ring, nuclear spiral, arcs, shells, tail, trails, arrow,
- *   bubbles, jet and streams, with their spins, sizes and screen positions, and the whole
- *   drawing's type. v21 draws all of them in a fixed order from one sequential stream
- *   (`mulberry32(P.seed * 57 + 3)`), so a change to one part shifts every later one. Here every
- *   part has its own index on the `parts` stream (`PartIndex`, ADR 0004), so turning the jet on
- *   changes the jet only. The golden runner passes v21's own picks instead (`SceneOptions`
- *   `partPicks`, replayed from v21's stream by tests/golden/compare/v21-parts.ts, ADR 0021).
- * - **View tier, `vectorRows`**: the instance rows of v21 (`[x, y, tile, alpha, m0…m3, ps, warp]`,
- *   section 15 of the reference notes) for a camera: the disc matrix `discM`, the scale, the
- *   bubbles' projected positions. A few dozen rows, expanded per segment, dot and blob on the GPU
- *   by compute/vector-expand.wgsl (or its CPU twin), in the reference's `MAGNIFIED` order.
- *
- * The drawn core (a bitmap, M2) and the nuclear spiral are `coreInstances`. The stellar streams'
- * dots and knots are marks, sampled on the GPU (`stream_marks`) along `streamPolylines`.
- *
- * Left for later milestones: the sky (`skyParts`: deep field, foreground stars, companions, M7)
- * and the parts of mergers and lensed sources (M8, M9).
- */
+// source: app23.js L987–1086, parts (ADR 0004, 0010).
 import { barLenOf, ringROf, type Params } from './params';
 import { Draws } from './rng';
 import { Stream } from './galaxy/streams';

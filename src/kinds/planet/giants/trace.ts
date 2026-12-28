@@ -1,3 +1,4 @@
+import { broken } from '../../../core/result';
 // source: cloud/planet-giants trace.py
 import { DAY, drift, pad, table, unit, type Flow, type Run, type Vector3 } from './flow';
 import type { Kind } from './kinds';
@@ -33,7 +34,7 @@ export class Weather {
   private readonly bands: Float64Array; private readonly eddies: (readonly [fr: number, v: number, life: number, k: number])[];
   constructor(readonly F: Flow, readonly K: Kind, readonly run: Run, pxKm: number) {
     const nx = 2 * run.ny; this.dl = Math.PI / run.ny; this.dt = run.t[1]! - run.t[0]!; this.t1 = run.t[run.t.length - 1]!; this.n = Math.trunc(K.window * DAY / this.dt);
-    if (this.t1 - this.n * this.dt < run.t[0]! - 1) throw new RangeError('The kept days are fewer than the air remembers');
+    if (this.t1 - this.n * this.dt < run.t[0]! - 1) broken('The kept days are fewer than the air remembers', RangeError);
     this.psi = run.psi.map(p => pad(p, run.ny, nx) as Float32Array); const made = run.psi.map((p, k) => this.sources(p, run.t[k]!)); this.fresh = made.map(m => m[0]); this.turning = made.map(m => m[1]);
     const col = [1, 2, 3].map(c => table(K.bands.map(b => [b[0], b[c]!] as const))); this.bands = new Float64Array(1441 * 3); for (let i = 0; i <= 1440; i++) for (let c = 0; c < 3; c++) this.bands[3 * i + c] = col[c]!(-90 + i / 8);
     this.eddies = K.eddies.filter(e => e[0] / 1e3 > 1.5 * pxKm).map(([a, v, l], k) => [F.R / a, v, l * DAY, k]);

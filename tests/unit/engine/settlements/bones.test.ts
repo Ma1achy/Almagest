@@ -39,7 +39,7 @@ import { designs } from '../../../../src/makers/records/design/designs';
 import { draw as drawRecord } from '../../../../src/makers/records/draw';
 import { vary } from '../../../../src/makers/records/design/vary';
 import { EARTH_GIVES } from '../../makers/settlements/civilisation-worlds';
-import { WORLDS } from '../../../../src/engine/worlds/living/record';
+import { WORLDS } from '../../../../src/makers/worlds/living/record';
 import { plainGround, wayFinderOn } from '../../makers/settlements/settlement-ground';
 
 const ground = plainGround(), LAND = { surfaceFactory: () => ground, waysFactory: () => wayFinderOn(ground) };

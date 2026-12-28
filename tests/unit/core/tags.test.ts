@@ -1,3 +1,4 @@
+import { valueOf } from '../names/value';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { draw } from '../../../src/core/chain';
 import { sights } from '../../../src/names/place/sights';
@@ -16,13 +17,13 @@ import { openCatalogue } from '../../../src/universe/catalogue/index';
 import { commonIn, LAWS } from '../../../src/universe/common';
 import { nowIn } from '../../../src/universe/time/now';
 import { BORN } from '../../../src/universe/systems/stars/remnant';
-import { FAMILIES, groupOf, MEASURES, openIn, tagOf, TAGS, tagsOf, thingsIn, type Thing } from '../../../src/universe/catalogue/tags';
+import { FAMILIES, groupOf, MEASURES, openIn, tagOf, TAGS, tagsOf, thingsIn, type Thing } from '../../../src/search/catalogue/tags';
 
 const ALL = { imagined: 1, peoples: 1 }, sky = openCatalogue({ seed: 1 });
 const stars: StarAt[] = Array.from({ length: 4000 }, (_, i) => { const u = (k: string) => draw(i + 1, `t.${k}`); return { in: [9, i, 3, 0, 5] as const, seed: 9e6 + i, at: [0, 1, 2].map(k => (draw(i, 't.at', k) - .5) * .02) as Vector3, light: 10 ** (-2.5 + 5 * u('l') ** 2), age: .3 + 10 * u('a'), metals: -.2, crowd: 8, ...i % 40 === 0 && { dead: BORN[Math.floor(255 * u('dead'))]! } }; });
 let look: Look, f: Finder, g: Tagged;
 beforeAll(() => {
-  const { place, galaxy } = sky.recordNow(HOME, nowIn(ALL).eta), data = generateProceduralSplats(galaxyScene(galaxy as Galaxy, drawnSeed(1, HOME), 'laptop_32k'));
+  const { place, galaxy } = valueOf(sky.recordNow(HOME, nowIn(ALL).eta)), data = generateProceduralSplats(galaxyScene(galaxy as Galaxy, drawnSeed(1, HOME), 'laptop_32k'));
   look = { galaxy: HOME, place, at: [0, 0, 0], unitPc: 4700, stars, how: ALL, sights: sights(data.structureCtx, 4700) }; f = new Finder(sky); f.move(look); g = new Tagged(f);
 }, 240000);
 const run = (q: Asked, most = Infinity) => { const found: Found[] = []; let reach: Reach | undefined; for (const x of g.find(q)) { if (x && 'id' in x) { found.push(x); if (found.length >= most) break; } else if (x) reach = x; } return { found, reach }; };
@@ -37,7 +38,7 @@ describe('the table', () => {
       for (const star of finder.atHand()) for (const thing of thingsIn(finder.system(star), how)) see(thing);
     }
     for (const sight of look.sights!) see({ of: 'nebula', sight });
-    for (const how of [ALL, commonIn({ began: 2 })]) { const eta = nowIn(how).eta; for (const at of sky.search({ eta, logStars: [7, 12.5], reach: 90 }, look.place!, 1500)) see({ of: 'galaxy', galaxy: sky.recordNow(at, eta).galaxy as Galaxy }); }
+    for (const how of [ALL, commonIn({ began: 2 })]) { const eta = nowIn(how).eta; for (const at of sky.search({ eta, logStars: [7, 12.5], reach: 90 }, look.place!, 1500)) see({ of: 'galaxy', galaxy: valueOf(sky.recordNow(at, eta)).galaxy as Galaxy }); }
     expect(TAGS.filter(t => !had.has(t.id)).map(t => t.id)).toEqual([]);
   }, 600000);
   it('has one name for each, in a family that is told, and says what waits for a setting', () => {

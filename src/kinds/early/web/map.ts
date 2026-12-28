@@ -1,3 +1,4 @@
+import { noteFault } from '../../../core/spawn';
 // source: cloud/early-universe web_view.py (Region, matter)
 import { openCatalogue, placeOf, type Sky } from '../../../universe/catalogue/index';
 import { RHO, growth, growth2, radiusOf } from '../../../universe/time/cosmology';
@@ -31,7 +32,9 @@ export function halosIn(sky: Pick<Sky, 'hosts'>, corner: Vec3, wide: number, z: 
   for (let level = 6; level <= LEVEL; level++) {
     const size = TILE * 512 / 2 ** level, reach = 4 * 1.6 * 512 / 2 ** level, lo = corner.map(c => Math.floor((c - reach) / size)), hi = corner.map(c => Math.floor((c + wide + reach) / size));
     for (let a = lo[0]!; a <= hi[0]!; a++) for (let b = lo[1]!; b <= hi[1]!; b++) for (let c = lo[2]!; c <= hi[2]!; c++) {
-      const t: HostTile = sky.hosts(level, [a, b, c]);
+      const tile = sky.hosts(level, [a, b, c]);
+      if (!tile.ok) { noteFault(tile.error.message, String(tile.error.index)); continue; }
+      const t: HostTile = tile.value;
       for (let i = 0; i < t.count; i++) {
         if (10 ** t.logM[i]! < LEAST_HALO) break;
         const M = z > 0 ? pathFor(t.logM[i]!, t.speed[i]!).mass(z) : 10 ** t.logM[i]!, R = radiusOf(M), first = [0, 0, 0], now = [0, 0, 0];

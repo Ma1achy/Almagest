@@ -2,8 +2,8 @@ import { CELLS, STORE, direction, nodeAt } from '../../core/math/cube';
 import type { Vec3 } from '../../core/camera/frames';
 import { TEXEL_PX, fitted, patchOf, texelKm, type GroundView } from '../../kinds/planet/land/ground/ask';
 import { UNMADE_KM, boundsKm, choose, type Read } from '../../kinds/planet/land/ground/choose';
-import type { Page } from '../../kinds/planet/land/page/pack';
-import { endsOf, unevenOf, type Land } from '../../kinds/planet/land/ground/relief';
+import type { Page } from '../../makers/worlds/land/pack';
+import { endsOf, unevenOf, type Land } from '../../makers/worlds/land/ground/relief';
 import type { PageMaker } from '../../kinds/planet/land/page/maker';
 import type { Patch } from '../../kinds/planet/land/ground/patch';
 import { ENTRIES, PageTable, type PageName } from '../../kinds/planet/land/page/table';
@@ -203,7 +203,7 @@ export class FlatGround {
       this.setback(key, why);
     }, 'screen', () => asked.errorPx);
   }
-  private setback(key: string, why: string) { setTimeout(() => this.wake(), this.setbacks.add(key, why)); }
+  private setback(key: string, why: string) { this.setbacks.add(key, why, () => this.wake()); }
 
   get faults() { return this.setbacks.told.map(text => 'ground ' + text); }
 
@@ -227,7 +227,7 @@ export class FlatGround {
     }
     if (!asks) this.turn++;
   }
-  close() { this.maker.stop(); }
+  close() { this.setbacks.clear(); this.maker.stop(); }
 }
 
 const nameKey = ({ face, level, i, j }: PageName) => [face, level, i, j].join('/');

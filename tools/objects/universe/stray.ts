@@ -1,13 +1,14 @@
+import { checked } from './checked';
 import { SUBS, STRAY } from '../../../src/universe/catalogue/hosts';
 import { openCatalogue } from '../../../src/universe/catalogue';
 import type { Vec3 } from '../../../src/universe/interface';
 const part = Number(process.argv[2]), s = openCatalogue({ hostRoom: 300e6 }), worst: Record<number, number[]> = {}, tiles: Record<number, number> = {};
 let n = 0;
 const go = (level: number, c: Vec3, deepest: number) => {
-  const t = s.hosts(level, c);
+  const t = checked(s.hosts(level, c));
   if (level === deepest) return;
   for (let o = 0; o < 8; o++) {
-    const kid: Vec3 = [2 * c[0] + (o >> 2 & 1), 2 * c[1] + (o >> 1 & 1), 2 * c[2] + (o & 1)], k = s.hosts(level + 1, kid), over = worst[level + 1] ??= [], stray = level + 1 <= 9 ? STRAY.peaks : STRAY.law;
+    const kid: Vec3 = [2 * c[0] + (o >> 2 & 1), 2 * c[1] + (o >> 1 & 1), 2 * c[2] + (o & 1)], k = checked(s.hosts(level + 1, kid)), over = worst[level + 1] ??= [], stray = level + 1 <= 9 ? STRAY.peaks : STRAY.law;
     tiles[level + 1] = (tiles[level + 1] ?? 0) + 1;
     for (let i = 0; i < k.count; i++, n++) {
       let best = Infinity;

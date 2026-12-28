@@ -5,7 +5,6 @@ pub const NODE: usize = 13;
 /// Numbers for each plate: the axis it turns about times the angle, rad/Myr (3); its middle (3); share of the round; share of it that is continent.
 pub const PLATE: usize = 8;
 /// Numbers for each volcano: place (3), age, km3 of melt, kind (0 hot spot, 1 over a sinking plate or in a rift, 2 patera, 3 broad rise), foot radius and height, m.
-pub const VENT: usize = 8;
 pub const PARTING: f32 = 1.0; pub const MEETING: f32 = 2.0; pub const SLIDING: f32 = 3.0;
 
 pub struct Below { pub nodes: Vec<f32>, pub plates: Vec<f32>, pub vents: Vec<f32>,   /** lines between plates: from (3), to (3), kind, speed in km/Myr */ pub edges: Vec<f32>,   /** for each earlier time: Myr ago, then how each plate is turned from its own frame (9 numbers, by rows), then for each node of a cube of the coarse grid's cells: plate, height without the sea's level, m */ pub ages: Vec<f32> }
@@ -37,7 +36,7 @@ pub fn below(rc: &Rec, coarse: usize, fine: usize, every: usize) -> Below {
     if s.lid.plates > 1 { for i in 0..c { s.float[i] -= 0.15 * (s.cover[i] - 900.0) * smooth(14.0, 30.0, s.thick[i]) * (1.0 - smooth(3.0, 12.0, s.strain[i])) } }
     // Rain wears land down to near its sea and no lower: old plains lie some hundred metres over it, wherever that is (the freeboard of continents, Wise 1974). Ranges stand on their roots
     for turn in 0..if s.lid.plates > 1 && rc.rain > 0.0 { 4 } else { 1 } {
-    if rc.sea > 0.0 { let mut v: Vec<(f32, f32)> = (0..c).map(|i| (s.base(s.dir[i], dx), nt.area[i])).collect(); v.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap()); let all: f64 = v.iter().map(|x| x.1 as f64).sum(); let mut run = 0f64; for x in &v { run += x.1 as f64; if run >= all * rc.sea as f64 { s.sea = -x.0 + s.sea; break } } }
+    if rc.sea > 0.0 { let mut v: Vec<(f32, f32)> = (0..c).map(|i| (s.base(s.dir[i], dx), nt.area[i])).collect(); v.sort_by(|a, b| a.0.total_cmp(&b.0)); let all: f64 = v.iter().map(|x| x.1 as f64).sum(); let mut run = 0f64; for x in &v { run += x.1 as f64; if run >= all * rc.sea as f64 { s.sea = -x.0 + s.sea; break } } }
     if turn == 3 || rc.sea <= 0.0 { break }
     let mut flat: Vec<f32> = (0..c).filter(|&i| s.thick[i] > 28.0 && s.strain[i] < 3.0).map(|i| s.float[i] + s.sea).collect(); if flat.is_empty() { break } flat.sort_by(|a, b| a.partial_cmp(b).expect("heights of cells are finite")); let over = flat[flat.len() / 2] - 320.0; if over < 20.0 { break }
     for i in 0..c { s.float[i] -= over * smooth(14.0, 30.0, s.thick[i]) * (1.0 - 0.7 * smooth(3.0, 14.0, s.strain[i])) }

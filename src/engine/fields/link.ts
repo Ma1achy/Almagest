@@ -1,4 +1,5 @@
-import type { ProceduralGalaxyParams, PersistentGalaxyState } from '../../makers/galaxy/types';
+import type { ProceduralGalaxyParams } from '../../makers/galaxy/types';
+import type { PersistentGalaxyState } from '../../makers/galaxy/obs';
 import { ALL_SCENARIOS } from '../../makers/galaxy/presets';
 import { galaxyScale } from '../../makers/galaxy/scene/units';
 

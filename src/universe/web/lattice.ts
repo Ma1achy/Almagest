@@ -8,12 +8,12 @@
  */
 import { CLIPMAP_CELL, CLIPMAP_DEPTH } from './clipmap';
 
-export const VT_INTERIOR = 16;
+export const latticeLayout = { VT_INTERIOR: 16, VT_LEVEL_BIAS: 32, VT_ANCHOR_LEVEL: 20 } as const;
+export const { VT_INTERIOR, VT_LEVEL_BIAS } = latticeLayout;
 export const VT_STORED = VT_INTERIOR + 2;
 export const VT_FLAT_Z = 4;
 export const VT_FLAT_STORED_Z = VT_FLAT_Z + 2;
 export const VT_FLAT_PER_SLOT = 3;
-export const VT_LEVEL_BIAS = 32;
 export const VT_LEVEL_MAX = CLIPMAP_DEPTH;
 
 export const binaryLevel = 8, companionRank = 1500;
@@ -37,11 +37,7 @@ export function vtRootLevel(halfXY: number, halfZ = 0): number {
 }
 export const VT_ROOT_MOST = 4096;
 
-/**
- * Fractional read level for a footprint (local units): the level whose
- * voxel equals fp, clamped to [root, maxLevel]. Reading floor() of it gives
- * a voxel in [fp, 2 fp) (section 7.2). Twin of vt_level in vt-traverse.wgsl.
- */
+// source: BRICKS.md section 7.2, voxel size at the requested footprint.
 export function vtLevel(fp: number, rootLevel: number, maxLevel: number): number {
   const eRoot = vtCellSize(rootLevel);
   const l = rootLevel + Math.log2(eRoot / (VT_INTERIOR * Math.max(fp, 1e-30)));

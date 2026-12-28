@@ -1,3 +1,4 @@
+import { broken } from '../result';
 /**
  * A seed for each use of a seed: `stream(seed, 'land.basins', 3)`. Never add a number to a seed for another set of draws: the next seed then has, one
  * step on, what this one has. The same bits in seed.rs (tests/unit/core/stream/index.test.ts, tools/streams/check.mjs); whole numbers only.
@@ -18,7 +19,7 @@ const ids = new Map<string, number>();
 export function streamId(name: string): number {
   let h = ids.get(name);
   if (h !== undefined) return h;
-  if (!/^[a-z][a-z0-9-]*(\.[a-z0-9-]+)+$/.test(name)) throw new RangeError(`Not the name of a stream: ${name}`);
+  if (!/^[a-z][a-z0-9-]*(\.[a-z0-9-]+)+$/.test(name)) broken(`Not the name of a stream: ${name}`, RangeError);
   h = 0x811c9dc5;
   for (let i = 0; i < name.length; i++) h = Math.imul(h ^ name.charCodeAt(i), 0x01000193);
   ids.set(name, h >>>= 0);

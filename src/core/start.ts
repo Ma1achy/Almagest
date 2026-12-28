@@ -1,9 +1,13 @@
+import { noteFault } from './spawn';
+import { attempt } from './result';
 const stages = new Set<string>();
 
 export function mark(what: string, startTime?: number) {
   if (stages.has(what)) return;
-  stages.add(what);
-  try { performance.mark('engine: ' + what, { startTime }); } catch {}
+  const recorded = attempt(() => performance.mark('engine: ' + what, { startTime }),
+    cause => ({ kind: 'mark', cause } as const));
+  if (recorded.ok) stages.add(what);
+  else noteFault('Could not record the start of ' + what, String(recorded.error.cause));
 }
 
 export function startTimes() {

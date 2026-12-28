@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 import { expect, it } from 'vitest';
 import { STANDS, crown, formOf, leaves, timber, placeOf, speciesOf } from '../../../../src/engine/life/tree/form';
 import { grow } from '../../../../src/makers/flora/grow';
@@ -6,7 +7,7 @@ import { library } from '../../../../src/kinds/fern/frond';
 import { fern } from '../../../../src/kinds/fern/world';
 import { SPECIES, suits } from '../../../../src/makers/flora/species';
 import { fieldsWith, LEVEL_GROUND } from '../../../../src/engine/fields/near';
-import type { Made } from '../../../../src/engine/things/kind';
+import type { Made } from '../../../../src/makers/records/things';
 
 type P = [number, number, number];
 const keys = STANDS.map((_, stand) => ({ species: 'oak', stand, g: 10 }) as const), dot = (a: P, b: P) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -30,7 +31,7 @@ function covered(m: Made, to: P): { share: number; lit: number } {
 
 it('forms are trees of a sensible size, in bunches that lie close together, and fit the pool', () => {
   for (const key of keys) {
-    const f = formOf(key); expect(f.K.H).toBeGreaterThan(10); expect(f.K.H).toBeLessThan(30); const r = f.bunches.map(b => b.reachM).sort((a, b) => a - b); expect(r[r.length >> 1]).toBeLessThan(3); expect(r[r.length - 1]).toBeLessThan(6); expect(f.puts.filter(Boolean).length).toBe(grow(speciesOf(key.species), placeOf(key)).at.length);
+    const f = formOf(key); expect(f.K.H).toBeGreaterThan(10); expect(f.K.H).toBeLessThan(30); const r = f.bunches.map(b => b.reachM).sort((a, b) => a - b); expect(r[r.length >> 1]).toBeLessThan(3); expect(r[r.length - 1]).toBeLessThan(6); expect(f.puts.filter(Boolean).length).toBe(grow(valueOf(speciesOf(key.species)), placeOf(key)).at.length);
     let bytes = 0; for (let l = 1; l <= 7; l++) for (const m of [timber(key, l), l < 4 ? crown(key, l) : leaves(key, l)]) { bytes += m.index.byteLength + m.words.byteLength; expect(m.index.length).toBeLessThan(2e6); } expect(bytes).toBeLessThan(16 * 2 ** 20);
   }
 }, 60000);

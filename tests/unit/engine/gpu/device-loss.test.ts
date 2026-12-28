@@ -1,3 +1,5 @@
+import { simulateFrames } from './frames';
+import { recovery } from '../../../../src/app/recovery';
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
 import { GpuContext, Lease, devicePlan } from '../../../../src/engine/gpu/context.gpu';
 import { MemoryPressure, viewport } from '../../../../src/engine/gpu/state';
@@ -34,12 +36,12 @@ function harness() {
   });
   vi.stubGlobal('navigator', {gpu: {requestAdapter}});
   const build = vi.fn(), discard = vi.fn(), status = vi.fn(), notice = vi.fn();
-  const owner = new GpuContext(build, discard, status, notice);
+  const owner = new GpuContext(build, discard, status, notice, recovery(globalThis.localStorage));
   return {owner, build, discard, status, notice, adapters, requestAdapter};
 }
 
 beforeEach(() => {
-  vi.useFakeTimers();
+  vi.useFakeTimers(); simulateFrames();
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.useRealTimers(); });
@@ -91,19 +93,24 @@ it('backs off a missing adapter and allows manual retry', async () => {
 
 it('selects compatible features and limits and caps canvas allocations', () => {
   const {adapter} = fakeAdapter();
+  function plan(adapter: GPUAdapter, tier: number) {
+    const result = devicePlan(adapter, tier);
+    if (!result.ok) throw Error(result.error.name);
+    return result.value;
+  }
   const a = adapter as unknown as GPUAdapter;
-  expect(devicePlan(a, 0).descriptor.requiredFeatures).toEqual(['timestamp-query']);
+  expect(plan(a, 0).descriptor.requiredFeatures).toEqual(['timestamp-query']);
   const all = { ...a, features: new Set(['timestamp-query', 'float32-blendable']) } as unknown as GPUAdapter, none = { ...a, features: new Set() } as unknown as GPUAdapter;
-  expect([0, 1, 2].map(t => devicePlan(all, t).descriptor.requiredFeatures)).toEqual([['timestamp-query', 'float32-blendable'], ['timestamp-query'], ['timestamp-query']]);
-  expect(devicePlan(none, 1).descriptor.requiredFeatures).toEqual([]);
+  expect([0, 1, 2].map(t => plan(all, t).descriptor.requiredFeatures)).toEqual([['timestamp-query', 'float32-blendable'], ['timestamp-query'], ['timestamp-query']]);
+  expect(plan(none, 1).descriptor.requiredFeatures).toEqual([]);
   Object.assign(adapter, {isFallbackAdapter:true});
-  expect(devicePlan(a, 0).tier).toBe(0);
+  expect(plan(a, 0).tier).toBe(0);
   Object.assign(adapter.limits,{maxStorageBufferBindingSize: 48 << 20});
-  expect(devicePlan(a, 0).descriptor.requiredLimits.maxStorageBufferBindingSize).toBe(48 << 20);
+  expect(plan(a, 0).descriptor.requiredLimits.maxStorageBufferBindingSize).toBe(48 << 20);
   const {width,height} = viewport(20000, 14000, a.limits, 2);
   expect(width * height * 16).toBeLessThan(48 << 20);
   Object.assign(adapter.limits, {maxStorageBuffersPerShaderStage: 7});
-  expect(() => devicePlan(a, 0)).toThrow('maxStorageBuffersPerShaderStage');
+  expect(devicePlan(a, 0)).toEqual({ ok: false, error: { kind: 'limit', name: 'maxStorageBuffersPerShaderStage', required: 8, available: 7 } });
 });
 
 it('attributes validation and OOM to their pipeline and balances scopes on throws', async () => {
@@ -111,11 +118,12 @@ it('attributes validation and OOM to their pipeline and balances scopes on throw
   const fail = vi.fn();
   const lease = new Lease(device as unknown as GPUDevice, 0, fail);
   device.popErrorScope.mockResolvedValueOnce({message:'Metal'});
-  lease.scope('Pipeline raster', () => {});
+  expect(lease.scope('Pipeline raster', () => {}).ok).toBe(true);
   await vi.runAllTimersAsync();
   expect(fail.mock.calls[0]![0].message).toContain('Pipeline raster');
   device.popErrorScope.mockResolvedValueOnce(null).mockResolvedValueOnce(null).mockResolvedValueOnce({});
-  expect(() => lease.scope('Texture', () => {throw Error('rejected');})).toThrow('Texture');
+  const cause = Error('rejected');
+  expect(lease.scope('Texture', () => { throw cause; })).toEqual({ ok: false, error: { kind: 'create', label: 'Texture', cause } });
   await vi.runAllTimersAsync();
   expect(fail.mock.calls[1]![0]).toBeInstanceOf(MemoryPressure);
   expect(device.popErrorScope).toHaveBeenCalledTimes(6);
@@ -128,8 +136,10 @@ it('destroys failed maps and ignores a stale map rejection', async () => {
   const buffer = {mapAsync: vi.fn().mockRejectedValue(Error('map')), destroy: vi.fn()};
   for (const active of [true,false]) {
     lease.active = active;
-    await expect(lease.map(buffer as unknown as GPUBuffer)).rejects.toThrow('map');
-    await vi.advanceTimersByTimeAsync(51);
+    await expect(lease.map(buffer as unknown as GPUBuffer)).resolves.toEqual({
+      ok: false, error: active ? { kind: 'mapping', cause: Error('map') } : { kind: 'changed' },
+    });
+    expect(fail).toHaveBeenCalledOnce();
   }
   expect(buffer.destroy).toHaveBeenCalledTimes(2);
   expect(fail).toHaveBeenCalledOnce();

@@ -1,4 +1,4 @@
-/** Twin of kinds/star/noise.wgsl and of `sn_network` in star-sun.wgsl, for what is laid out before it is drawn (star-curves.ts). From cloud/stars-look-3 (stars-look/base.h, solar.h). */
+/** Twin of engine/study/shaders/star-noise.wgsl and of `sn_network` in star-sun.wgsl, for what is laid out before it is drawn (star-curves.ts). From cloud/stars-look-3 (stars-look/base.h, solar.h). */
 import type { Vector3 } from '../../core/light/sunlight';
 import { starField, type StarField } from '../../makers/field/star/law';
 

@@ -1,9 +1,10 @@
+import { simulateFrames } from '../engine/gpu/frames';
 import { expect, it, vi } from 'vitest';
 import { workerFaults } from '../../../src/core/spawn';
 import { untilLoaded } from '../../../src/session/until-loaded';
 
 it('tells of what did not load and loads it again, later each time', async () => {
-  vi.useFakeTimers();
+  vi.useFakeTimers(); simulateFrames();
   vi.spyOn(console, 'error').mockImplementation(() => {});
   const load = vi.fn<() => Promise<string>>().mockRejectedValueOnce(Error('offline')).mockRejectedValueOnce(Error('offline')).mockResolvedValue('makers');
   const loaded = untilLoaded('The makers', load);
@@ -14,5 +15,5 @@ it('tells of what did not load and loads it again, later each time', async () =>
   await vi.advanceTimersByTimeAsync(2000);
   expect(await loaded).toBe('makers');
   expect(workerFaults.join()).toContain('The makers did not load');
-  vi.useRealTimers();
+  vi.unstubAllGlobals(); vi.useRealTimers();
 });

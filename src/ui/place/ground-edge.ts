@@ -1,5 +1,5 @@
 import { CELLS } from '../../core/math/cube';
-import { sheet, type World } from '../../kinds/planet/land/ground/relief';
+import { sheet, type World } from '../../makers/worlds/land/ground/relief';
 
 export function edgeDifference(first:ArrayLike<number>,second:ArrayLike<number>,stride=1) {
   let mismatches=0,nonFinite=0,worstM=0,at:number|null=null;

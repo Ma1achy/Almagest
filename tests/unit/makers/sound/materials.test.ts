@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SUBSTANCES, substance } from '../../../../src/engine/matter/surface/substances';
+import { SUBSTANCES, substance } from '../../../../src/makers/stuffs/substances';
 import { material } from '../../../../src/engine/matter/endless';
 import { KINDS } from '../../../../src/engine/matter/kinds';
 import { AS_IT_LIES, solidOf } from '../../../../src/engine/matter/surface/solid';

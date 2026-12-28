@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { groundSent } from '../../../../src/makers/land/cloud-ground/index';
 import { CONE_PARTS, CONE_XYZ, EYE_BANDS, EYE_WAVELENGTHS_UM, NATIVE_CURVES, coneSamples } from '../../../../src/makers/galaxy/physics/cones';
 import { radiance } from '../../../../src/core/light/planck';
-import { reflectance } from '../../../../src/kinds/planet/land/page/spectra';
+import { reflectance } from '../../../../src/makers/worlds/land/spectra';
 import { channelBands } from '../../../../src/makers/galaxy/spectrum/spectra';
 import before from '../../../fixtures/channels/other-ways.json';
 import { lookIds, lookState, otherStates } from './graph/channel-states';

@@ -1,7 +1,7 @@
 import type { Belts } from '../../universe/systems/discs/belts';
 import type { FieldDisc } from '../../universe/systems/discs/field';
 import type { HostDiscState, SystemAtMoment } from '../../universe/births/types';
-import { BASE, streamer, type Birth, type BirthKind } from './record';
+import { BASE, streamer, type Birth, type BirthKind } from '../../makers/worlds/young-disc';
 
 const SUN_W = 3.828e26;
 

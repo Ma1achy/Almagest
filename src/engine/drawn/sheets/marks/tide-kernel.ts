@@ -1,20 +1,4 @@
-/**
- * The tidal map of a merger on the CPU engine (ADR 0009, 0011): the twin of
- * src/shaders/common/tide.wgsl, src/shaders/compute/tide.wgsl and src/shaders/compute/tide-apply.wgsl,
- * function for function. Reference: `tidal(g, flip)` of mergerSprites (app23.js:L536–551), the grid
- * and `post` of render() (L1241–1248), the tears of buildCurves (L832–834) and expandVector (L1207–1208).
- *
- * One buffer of 32-bit words, floats stored as their bits, so the GPU binds the same words:
- *
- * | words | what |
- * | --- | --- |
- * | 0–9 | header: n, star table, bin offsets, bin ids, grids (word offsets), plate centre x and y, n0, depth scales, fade (1: strokes thin as they stretch, ADR 0093) |
- * | star table | 4 words per star: plate x, plate y (this view), initial DX, DY |
- * | bin offsets | 2 galaxies × 441 cells + 1: the first slot of each cell's stars in the ids |
- * | bin ids | the star indices, cell by cell, in index order within a cell |
- * | grids | 2 galaxies × 49 × 49 vertices × 3: the map sampled once (plate x, y and the mark scale of the depth, ADR 0088) |
- * | depth scales | 1 word per star: the perspective scale of its depth in this view (1 without `persp`) |
- */
+// source: app23.js L536–551, L832–834 and L1241–1248, tidal map (ADR 0009, 0011).
 
 
 const f = Math.fround;

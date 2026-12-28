@@ -1,3 +1,4 @@
+import { valueOf } from './value';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { openCatalogue, addressRow } from '../../../src/universe/catalogue';
 import { steps, YEAR_S } from '../../../src/universe/time/clock';
@@ -16,7 +17,7 @@ import type { Vec3 } from '../../../src/universe/interface';
 
 let q = 5; const rnd = () => (q = q * 48271 % 2147483647) / 2147483647;
 const stars: StarAt[] = Array.from({ length: 400 }, (_, i) => ({ in: [9, i, 3, 0, 5] as const, seed: Math.floor(rnd() * 2 ** 53), at: [0, 1, 2].map(() => (rnd() - .5) * .02) as Vector3, light: 10 ** (-3 + 4 * rnd()), age: .1 + 12 * rnd(), metals: rnd() - .6 }));
-const sky = openCatalogue({ seed: 1 }), place = sky.recordNow(HOME, ETA_NOW).place, look: Look = { galaxy: HOME, place, at: [0, 0, 0], unitPc: 4700, stars };
+const sky = openCatalogue({ seed: 1 }), place = valueOf(sky.recordNow(HOME, ETA_NOW)).place, look: Look = { galaxy: HOME, place, at: [0, 0, 0], unitPc: 4700, stars };
 const isHit = (x: Hit | Told): x is Hit => 'where' in x;
 const all = async (f: Finder, text: string, o = {}) => { const out: (Hit | Told)[] = []; for await (const h of f.ask(text, o)) out.push(h); return { hits: out.filter(isHit), notes: out.filter(x => !isHit(x)).map(x => (x as Told).note) }; };
 
@@ -97,4 +98,18 @@ describe('finding', () => {
     expect(f.now).toEqual(nowIn(NONE, t));
     f.move({ ...l, stars: [a, b] }); expect(f.atHand()).toEqual(first);
   });
+});
+
+it('tells a failed distant lookup apart from a missing star', async () => {
+  const finder = new Finder(sky, 1, async () => { throw Error('offline'); });
+  finder.move({ ...look, stars: [] });
+  const number = finder.about({ galaxy: HOME, star: stars[0]! })!.number!;
+  expect((await all(finder, number)).notes).toEqual([expect.stringContaining('offline')]);
+});
+
+it('reports a damaged catalogue when looking up a galaxy', async () => {
+  const { workerFaults } = await import('../../../src/core/spawn');
+  const finder = new Finder({ hosts: sky.hosts.bind(sky), around: sky.around.bind(sky), recordNow() { throw Error('bad record'); } });
+  expect(finder.about({ galaxy: HOME })).toBeNull();
+  expect(workerFaults).toContain('Could not look up this galaxy. Error: bad record');
 });

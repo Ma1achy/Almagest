@@ -1,10 +1,11 @@
+import { valueOf } from '../../names/value';
 import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
 import { defaultCamera } from '../../../../src/core/camera/state';
 import { PRESETS } from '../../../../src/makers/galaxy/presets/galaxies';
 import { detectionLimit } from '../../../../src/makers/galaxy/subsystems/stars/members';
 import type { ProceduralGalaxyParams } from '../../../../src/makers/galaxy/types';
-import { ensureParamDefaults, makeDefaultObs } from '../../../../src/session/defaults';
+import { ensureParamDefaults, makeDefaultObs } from '../../../../src/engine/camera/defaults';
 import { Universe, type Host } from '../../../../src/session/universe';
 import { divideSky, Picture } from '../../../../src/session/sky/picture';
 import { SkySearch } from '../../../../src/session/sky/search';
@@ -141,7 +142,7 @@ it('takes the surroundings of every guest from the catalogue at its address, eve
 it('does not move a galaxy across the exposure cut when packing the first sky', () => {
   const e = sample();
   e.rank.set([30.2998,30.3001,24.4999,24.5001]);
-  expect(unpackSky(packSky({ entries:e, from: at, looks: [] })).entries.rank).toEqual(e.rank);
+  expect(valueOf(unpackSky(packSky({ entries:e, from: at, looks: [] }))).entries.rank).toEqual(e.rank);
 });
 
 it('asks for a missing all-sky map at the same eye without repeating the deep cone', async () => {
@@ -165,7 +166,7 @@ it('asks for a missing all-sky map at the same eye without repeating the deep co
 });
 
 it('puts the shipped home field inside the scatter of three independent catalogue sightlines', () => {
-  const sky = unpackSky(readFileSync('src/universe/sky/opening.bin'));
+  const sky = valueOf(unpackSky(readFileSync('src/universe/sky/opening.bin')));
   const store = new Found(sky.from, () => 0);
   store.add(sky.entries, eye);
   for (const look of sky.looks) store.answered({ ...look, eye });

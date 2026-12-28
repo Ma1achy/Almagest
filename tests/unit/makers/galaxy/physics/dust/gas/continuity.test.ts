@@ -441,14 +441,14 @@ describe('gas-backed catalogue', () => {
   // packet heights. Only the Milky Way has the measured CO ring.
   // Nebular S0: alpha_B is Storey & Hummer at 10^4 K, 100 cm^-3 (Strömgren radii).
   it.each([
-    ['spiral', '6154a3920626463e78671f6ae92df17f832005d416a4e8f5f4e47a96b62d5353', 'measured'],
-    ['barred', '08ce6f26e9d20cacf089e340fd0597d8add70bff5b40487da95eb429c8f2276a', 'measured'],
+    ['spiral', 'd7032cb9d7643ec14a69e5e8f82090faddf1569ebc5d1049eaab636f2279f971', 'measured'],
+    ['barred', '9c106a299219962d5e6ffc1bed740ba87fc307c77a9946e2a14233c38688e840', 'measured'],
     // 2. Births are looked for from the gas layer's height before the stars have settled it, as that engine did (makers/galaxy/generator/birthplace.ts):
     //    every cluster but one of the spiral stands where the showcase build has it, where some stood up to 500 pc away.
-    ['spiral', '5c50a7abe5b8eae3ceb953a2ad52d7e17bdd0f4019d3cb8a1df3f77d938a2073', 'accepted', 'pattern'],
-    ['barred', '89cf1f9154780c416f21346c7023cede81c6afc24be79c68f97e8b00558109e7', 'accepted', 'pattern'],
-    ['spiral', 'a698419ab9f028a50e8328b36ce1db2cb0af1feffb48bcd04e039d1804be5364', 'accepted'],
-    ['barred', 'b27531d002a02d3d66b0f161401d26b98ef418139f608a1be7cf860efbd3a69f', 'accepted'],
+    ['spiral', 'b9c58eb38803a4363d8c288d845d3c4cfdd2bccc4d26154f5374f53d50c7c1b9', 'accepted', 'pattern'],
+    ['barred', 'b1d1268a930d87029d760b6cca2ba1a6ddfbc32498ddf2074c1fbacdb5e2d07d', 'accepted', 'pattern'],
+    ['spiral', '6a8ef6c87f82769e7c371123595b52a225e9c88f2a0c84279e059fafef1ccdac', 'accepted'],
+    ['barred', '422281af28ec5c05c21bb19690dbc3976c9d83c1c07b4ef4d7a8bc3a81d515de', 'accepted'],
   ] as [keyof typeof PRESETS, string, 'measured' | 'accepted', 'pattern'?][])('replays all packed fields of the %s gas disc', (name, digest, generator, starGroups) => {
     const { splats: records } = generateProceduralSplats({ ...PRESETS[name], generator, starGroups });
     const splats = legacyCatalogueBytes(records);

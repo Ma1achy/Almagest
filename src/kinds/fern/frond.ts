@@ -2,7 +2,7 @@
 import { GOLD, Mesh, Rand, type Vector3, along, sat, scale } from '../../makers/flora/kit';
 import { leaf } from '../../makers/flora/leaf';
 import { type Put, bunches } from '../../makers/flora/pack';
-import type { Made } from '../../engine/things/kind';
+import type { Made } from '../../makers/records/things';
 
 export const FERNS = 4;
 const BLADE = 1, STALK = 0;

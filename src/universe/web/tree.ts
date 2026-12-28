@@ -1,3 +1,4 @@
+import { profileMs } from '../../core/profile';
 import { TILE, type Vec3 } from '../interface';
 import { above, COARSEST, pack, parentBox, region, sample, secondOrder, spacing, TIDE, tileBox, type Packed } from '../address/field';
 import { findPeaks, judge, nearOf, patches, pullOn, type Chain, type Patch, type Peaks } from './peaks';
@@ -28,8 +29,8 @@ export class Web {
       return old;
     }
     const parent = level > COARSEST ? this.knot(level - 1, cell.map(c => Math.floor(c / 2)) as Vec3) : undefined;
-    const t0 = performance.now(), made = this.make(level, cell, parent);
-    this.seconds += (performance.now() - t0) / 1000; this.made++; this.byLevel[level]!++;
+    const t0 = profileMs(), made = this.make(level, cell, parent);
+    this.seconds += (profileMs() - t0) / 1000; this.made++; this.byLevel[level]!++;
     this.held.set(k, made); this.bytes += made.bytes;
     for (const [q, v] of this.held) { if (this.bytes <= this.room || v === made || v === parent) break; this.held.delete(q); this.bytes -= v.bytes; }
     return made;

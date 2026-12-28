@@ -1,15 +1,16 @@
+import { present } from '../../names/present';
 import { expect, it } from 'vitest';
 import { fieldsWith, groundOfCell, worldFor } from '../../../../src/engine/fields/near';
 import { cellsRound, placeContext, settingsOf } from '../../../../src/engine/things/place';
 import { LIVING_ALONE, livingPlace, livingSky } from '../../../../src/makers/flora/sites/all';
 import { FOG_M, MIST_M, mistOfPlace, standingMist } from '../../../../src/kinds/standing-mist/world';
 import { WORKS } from '../../../../src/makers/made/works/index';
-import { workNamed, workStage } from '../../../../src/makers/made/works/stage';
+import { workNamed, workStage } from '../../../../src/session/worlds/works-stage';
 import { livingSphere } from '../../../../src/engine/worlds/scene';
-import type { Land } from '../../../../src/kinds/planet/land/ground/relief';
+import type { Land } from '../../../../src/makers/worlds/land/ground/relief';
 import { NAMED, namedPlace } from '../../../../src/ui/search/by-name';
 
-const scene = (id: string) => namedPlace(id)!.make(0n as Named['time']);
+const scene = (id: string) => present(namedPlace(id)!.make(0n as Named['time']));
 type Named = { time: Parameters<NonNullable<ReturnType<typeof namedPlace>>['make']>[0] };
 it('takes loss and the share thrown ahead from the record, and none where it has none', () => {
   let some = 0;

@@ -1,3 +1,4 @@
+import { broken } from '../../../core/result';
 import { type Vector3 } from '../data';
 import type { Planet } from '../layer.gpu';
 import { type PageKey, type BakedPage, type SolidLook, type SolidSources, TILE, PAGE, ROW, ATLAS, JOBS, ASKS, keyOf } from './pages';
@@ -9,7 +10,7 @@ export class Solid {
   private have = new Map<string, { slot: number; key: PageKey; seen: boolean }>(); private table = new Map<string, string>(); private free: number[]; private queue: string[] = []; readonly capacity: number;
   static async create(dev: GPUDevice, base: Planet, src: SolidSources, look: SolidLook, layers = 2, air = false, count = false) { const s = new Solid(dev, base, look, layers); await s.build(src, air, count); return s; }
   private constructor(private dev: GPUDevice, private base: Planet, private look: SolidLook, layers: number) {
-    if (base.ground.width < 2) throw new Error('the planet needs the setting `solid`');
+    if (base.ground.width < 2) broken('the planet needs the setting `solid`');
     const S = GPUTextureUsage.TEXTURE_BINDING, W = GPUTextureUsage.STORAGE_BINDING, D = GPUTextureUsage.COPY_DST, w = base.width, h = base.height; this.capacity = ROW * ROW * layers; this.free = Array.from({ length: this.capacity }, (_, i) => this.capacity - 1 - i);
     const make = (label: string, format: GPUTextureFormat, size: [number, number, number], usage: number) => { const b = format === 'rgba16float' ? 8 : 4; this.bytes += size[0] * size[1] * size[2] * b; return dev.createTexture({ label, format, size, usage }); };
     this.t = { table: make('page table', 'r32uint', [128, 128, LAYERS], S | D), high: make('heights', 'rg16float', [ATLAS, ATLAS, layers], S | D), look: make('ground colour', 'rgba8unorm', [ATLAS, ATLAS, layers], S | D), seen: make('star and sky seen', 'rgba8unorm', [ATLAS, ATLAS, layers], S | W), start: make('ray starts', 'r32float', [Math.ceil(w / 8), Math.ceil(h / 8), 1], S | W) };

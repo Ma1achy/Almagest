@@ -1,4 +1,4 @@
-import { birthParameter, type Birth, type Cells } from '../record';
+import { birthParameter, type Birth, type Cells } from '../../../makers/worlds/young-disc';
 
 export const PACKETS = { whole: 3e6, first: 8e5 } as const;
 export interface Kept { radii: number; from: number; rows: number }

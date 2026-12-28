@@ -1,7 +1,7 @@
 // source: planet-clouds fog.rs
 import { add, clamp, cross, sat, scale, smooth, unit } from '../../../../makers/land/noise';
 import type { Vector3 } from '../../../../core/light/sunlight';
-import { CLIMATE_SIDE, eastOf, readAt, type Globe } from '../../../../engine/worlds/living/globe';
+import { CLIMATE_SIDE, eastOf, readAt, type Globe } from '../../../../makers/worlds/living/globe';
 import type { LandUnder } from '../ground/under';
 
 /** The sun over the ground by the clock: longitude where it stood at hour 0, and its height over the equator, radians. */

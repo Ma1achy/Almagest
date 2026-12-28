@@ -1,6 +1,7 @@
 import { isTile } from './change/record';
 import type { UniverseChanges } from './change/updates';
-import type { GalaxyAt, StarAt, Where } from './place/where';
+import type { GalaxyAt } from '../universe/address/index';
+import type { StarAt, Where } from './place/where';
 
 export interface OwnName { name: string; where: Where & { star: StarAt; body: string } }
 

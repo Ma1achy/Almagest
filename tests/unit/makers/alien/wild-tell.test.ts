@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from 'vitest';
 import { makeSystem } from '../../../../src/universe/systems/make';
 import { withLife } from '../../../../src/universe/common';
-import { livingPlanet } from '../../../../src/kinds/planet/living/of-body';
+import { livingPlanet } from '../../../../src/makers/worlds/living/of-body';
 import { WORDS, landOn, spotOn } from '../../../../src/makers/alien/wild/tell';
 import { landOf } from '../../../../src/makers/alien/wild/claim';
 import { LANDS } from '../../../../src/makers/alien/wild/needs';

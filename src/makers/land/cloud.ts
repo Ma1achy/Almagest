@@ -1,3 +1,4 @@
+import { failed, succeeded, type Result } from '../../core/result';
 import { type AshSpec, fill, puffs } from './planet-lava/scene-ash.ts';
 import { ground, lightSlab, type Vol, volume } from './planet-lava/trace.ts';
 import { shared } from './planet-lava/fast.ts';
@@ -27,7 +28,8 @@ export interface CloudMade { words: Uint32Array<ArrayBuffer>; at: [number, numbe
 export interface CloudAsk { site: string;   sun: readonly [number, number, number] }
 
 const lit = (v: Vol, gs?: Parameters<typeof ground>[0]): void => lightSlab({ v, L: new Float32Array(0), ...(gs ? { gs } : {}) }, 0, Math.ceil(v.nz / v.ls) + 1);
-export function makeCloud({ site, sun }: CloudAsk): CloudMade {
+export function makeCloud({ site, sun }: CloudAsk): Result<CloudMade, { kind: 'cloud'; site: string }> {
+  if (!hasCloud(site)) return failed({ kind: 'cloud', site });
   const light = { sun: [1, 1, 1], sunDir: [...sun] };
   if (isFire(site)) {
     const o = SHOTS[site.slice(5)]!, q = firePlace(site), { p, gs } = q.scene; let v: Vol;
@@ -40,17 +42,17 @@ export function makeCloud({ site, sun }: CloudAsk): CloudMade {
       jets(v, G.throws.map(t => ({ ...t, z: t.z + ground(gs, t.x, t.y) })), G.g, { ...G.o, ...(o.black ? {} : { ground: (x: number, y: number) => ground(gs, x, y) }) });
       const src = shared(v.rho.length); src.set(v.rho); churn({ v, src, curl: G.curl, l: G.l, t: 0 }, 0, v.nz); src.set(v.rho); churn({ v, src, curl: 0, l: 1, t: 0 }, 0, v.nz);
     }
-    lit(v, gs); return pack(v, q.lift, [0, 0], q.R);
+    lit(v, gs); return succeeded(pack(v, q.lift, [0, 0], q.R));
   }
   if (faultSmokes(site)) {
     const g = faultGas(site.slice(6) as Fault), v = volume(g.lo[0], g.lo[1], g.lo[2], g.size[0] - 1e-6, g.size[1] - 1e-6, g.size[2] - 1e-6, g.size[0] / g.n[0], 2, { alb: g.white, sunG: 0.6 }), read = (a: Float32Array, x: number, y: number, z: number) => { const at = [x, y, z].map((q, k) => Math.min(Math.max(Math.floor((q - g.lo[k]!) / g.size[k]! * g.n[k]!), 0), g.n[k]! - 1)); return a[(at[2]! * g.n[1] + at[1]!) * g.n[0] + at[0]!]!; };
     for (let k = 0, o = 0; k < v.nz; k++) for (let j = 0; j < v.ny; j++) for (let i = 0; i < v.nx; i++) v.rho[o++] = read(g.loss, v.x0 + (i + 0.5) * v.dx, v.y0 + (j + 0.5) * v.dx, v.z0 + (k + 0.5) * v.dz);
     const s = v.ls * v.dx, lx = Math.ceil(v.nx / v.ls) + 1, ly = Math.ceil(v.ny / v.ls) + 1, lz = Math.ceil(v.nz / v.ls) + 1; for (let k = 0, o = 0; k < lz; k++) for (let j = 0; j < ly; j++) for (let i = 0; i < lx; i++, o += 5) { const p = [v.x0 + i * s, v.y0 + j * s, v.z0 + k * s] as const; v.lit[o + 3] = read(g.sun, ...p); v.lit[o + 4] = read(g.sky, ...p); }
-    return pack(v, 0, [0, 0], faultPlace(site).R, g.fire[0] > 0 ? (_, z) => { const k = Math.exp(-7 * z) * 0.08; return melt(g.fire[0] * k, g.fire[2] * k, 1); } : undefined);
+    return succeeded(pack(v, 0, [0, 0], faultPlace(site).R, g.fire[0] > 0 ? (_, z) => { const k = Math.exp(-7 * z) * 0.08; return melt(g.fire[0] * k, g.fire[2] * k, 1); } : undefined));
   }
   if (isLavaPlace(site)) {
     const q = lavaPlace(site), v = q.scene.smoke!(); v.sunDir = [...sun]; if (sun[2] > 0) v.sun = [1, 1, 1];
-    lightSlab({ v, L: q.scene.lights, ...(site.startsWith('lava-ash') ? { gs: q.scene.gs } : {}) }, 0, Math.ceil(v.nz / v.ls) + 1); return pack(v, 0, [0, 0], q.R, lit => lampOf(lit, 1));
+    lightSlab({ v, L: q.scene.lights, ...(site.startsWith('lava-ash') ? { gs: q.scene.gs } : {}) }, 0, Math.ceil(v.nz / v.ls) + 1); return succeeded(pack(v, 0, [0, 0], q.R, lit => lampOf(lit, 1)));
   }
   if (isLandKind(site)) {
     const q = landKind(site), s = q.land.steam!, n = s.n ?? 128, w = 2 * s.half / n, l = (s.fine ?? 0.02) * s.half, v = volume(s.x - s.half, s.y - s.half, s.z0, 2 * s.half, 2 * s.half, s.top - s.z0, w, 2, { alb: [1, 1, 1], sunG: 0.75, ...light });
@@ -58,12 +60,12 @@ export function makeCloud({ site, sun }: CloudAsk): CloudMade {
       const x = v.x0 + (i + 0.5) * w, y = v.y0 + (j + 0.5) * w, z = v.z0 + (k + 0.5) * w, e = Math.min(1, Math.max(0, Math.min(i, j, n - 1 - i, n - 1 - j) / (0.1 * n))), d = s.dens(x, y, z, w) * e * e * (3 - 2 * e);
       if (d > 0) v.rho[(k * v.ny + j) * v.nx + i] = d * Math.max(0, 1 + 0.55 * noise3D(x / l, y / l, z / l, 61) + 0.35 * noise3D(x / l * 2.3, y / l * 2.3, z / l * 2.3, 62));
     }
-    lit(v); return pack(v, q.lift, [0, 0], q.R);
+    lit(v); return succeeded(pack(v, q.lift, [0, 0], q.R));
   }
-  if (!isWater(site)) throw new Error(`No cloud is known at ${site}`);
+  if (!isWater(site)) return failed({ kind: 'cloud', site });
   const q = waterPlace(site), M = q.region.mist!, least = Math.min(...M.map(m => m[3])), low = [0, 1, 2].map(i => Math.min(...M.map(m => m[i as 0]! - 3 * m[3]))), high = [0, 1, 2].map(i => Math.max(...M.map(m => m[i as 0]! + 3 * m[3]))), v = volume(low[0]!, low[1]!, low[2]!, high[0]! - low[0]!, high[1]! - low[1]!, high[2]! - low[2]!, Math.max(least / 3, Math.max(...high.map((h, i) => h - low[i]!)) / 200), 2, { alb: [0.98, 0.98, 0.98], sunG: 0.55, ...light });
   for (let k = 0; k < v.nz; k++) for (let j = 0; j < v.ny; j++) for (let i = 0; i < v.nx; i++) { const x = v.x0 + (i + 0.5) * v.dx, y = v.y0 + (j + 0.5) * v.dx, z = v.z0 + (k + 0.5) * v.dz; let s = 0; for (const [a, b, c, R, d] of M) { const e = ((x - a) ** 2 + (y - b) ** 2 + (z - c) ** 2) / (R * R); if (e < 9) s += d * Math.exp(-e / 2); } v.rho[(k * v.ny + j) * v.nx + i] = s; }
-  lit(v); return pack(v, q.lift, q.hangs?.from ? [...q.hangs.from] : [q.region.n * q.region.dx / 2, q.region.n * q.region.dx / 2], q.region.R);
+  lit(v); return succeeded(pack(v, q.lift, q.hangs?.from ? [...q.hangs.from] : [q.region.n * q.region.dx / 2, q.region.n * q.region.dx / 2], q.region.R));
 }
 export function pack(v: Vol, lift: number, from: [number, number], R: number, lamps?: (lit: Float32Array,   z: number) => { heat: number; much: number }): CloudMade {
   let most = 0; for (const r of v.rho) if (r > most) most = r;

@@ -16,10 +16,10 @@ describe('what a ray is made of', () => {
       [{ aabbLo: [5, -5, -2] }, /box is 5, -5, -2 to 5, 5, 2/], [{ aabbHi: [1e30, 5, 2] }, /box is/], [{ aabbHi: [1e6, 1e6, 2] }, /root grid is/]];
     for (const [patch, says] of bad) {
       const tree = new VtTree();
-      expect(() => tree.addSystem({ ...galaxy, ...patch })).toThrow(says);
+      expect(tree.addSystem({ ...galaxy, ...patch })).toMatchObject({ ok: false, error: { message: expect.stringMatching(says) } });
       expect(tree.systems.length + tree.count).toBe(0);
     }
-    expect(new VtTree().addSystem(galaxy)).toBe(0);
+    expect(new VtTree().addSystem(galaxy)).toEqual({ ok: true, value: 0 });
   });
   it('checks every number of the camera that a ray is made from', () => {
     const sound = Float32Array.from({ length: 80 }, (_, i) => i + 1);

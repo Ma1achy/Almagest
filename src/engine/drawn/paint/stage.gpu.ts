@@ -1,4 +1,5 @@
-import { spawn } from '../../../core/spawn';
+import { drawings } from './resources';
+import { spawn, noteFault } from '../../../core/spawn';
 import { type CameraState } from '../../../core/camera/state';
 import type { ProceduralGalaxyParams } from '../../../makers/galaxy/types';
 import type { DrawnScene } from '../placement/anchors';
@@ -31,7 +32,6 @@ import { type DrawnSettings, DRAWN, drawnShader, NEAR, FLOATS, drawnUniform, lin
 type Laid = Exclude<Stamp['sheet'], 'sparks' | 'pieces'>;
 interface Hung { key: string; worker: Worker; seen?: string; busy: boolean; next?: PageView & { key: string }; made?: { buffers: GPUBuffer[]; pens: [GPUBindGroup, number]; quads: [GPUBindGroup, number]; stamps: [GPUBindGroup, number][] } }
 
-async function picture(url: string): Promise<ImageData> { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); const b = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), c = new OffscreenCanvas(b.width, b.height).getContext('2d', { willReadFrequently: true })!; c.drawImage(b, 0, 0); return c.getImageData(0, 0, b.width, b.height); }
 interface SheetMeta { w: number; h: number; cols: number; n: number }
 const sheetOf = (s: DrawnSettings) => s.mode === 'graphite' ? 'pencil' as const : s.only ?? 'both';
 
@@ -42,7 +42,7 @@ export class DrawnStage {
 
   constructor(private readonly device: GPUDevice, private readonly base: string) {
     this.uniform = device.createBuffer({ label: 'drawn', size: 4 * FLOATS, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); this.linear = device.createSampler({ minFilter: 'linear', magFilter: 'linear', mipmapFilter: 'linear' });
-    this.load().catch(e => { this.failed = true; console.warn('Drawn modes: drawings failed to load.', e); });
+    this.load().catch(e => { this.failed = true; noteFault('The drawings could not be loaded', String(e)); });
   }
 
   private makeMarks(format: GPUTextureFormat) {
@@ -58,7 +58,7 @@ export class DrawnStage {
     else if (s.mode === 'watercolour') need.push((this.wash ??= new WashPart(d, this.uniform, art.paper, this.cube, soft, format)).pipes);
     else if (s.mode === 'graphite' || s.mode === 'wash') { if (!this.pencil) { this.pencil = new PencilPart(d, this.uniform, art.paper, this.cube, soft, format); this.pencil.take(scene.pencil!); } need.push(this.pencil.pipes, this.pencil.sheet(sheetOf(s))); small(); }
     else need.push(this.marks ??= this.makeMarks(format));
-    const scans = linesOf(s.mode, s.lines) === 'scans' && !art.strokes && !this.noStrokes; if (scans && !this.fetching) { this.fetching = true; this.loadStrokes().catch(e => { this.noStrokes = true; console.warn('Drawn modes: the scanned strokes failed to load; the grown lines stay.', e); }); }
+    const scans = linesOf(s.mode, s.lines) === 'scans' && !art.strokes && !this.noStrokes; if (scans && !this.fetching) { this.fetching = true; this.loadStrokes().catch(e => { this.noStrokes = true; noteFault('Could not load scanned strokes. The grown lines stay.', String(e)); }); }
     const ok = need.every(p => p.ready); this.making = (!ok || scans) && !need.some(p => p.failed !== undefined); return ok;
   }
 
@@ -67,7 +67,11 @@ export class DrawnStage {
   }
   private dropPlaced() { this.pens?.buffer.destroy(); if (this.stamps) for (const q of Object.values(this.stamps)) q.buffer.destroy(); }
   private async loadStrokes() {
-    const at = `${this.base}drawn/`, [img, beads, dots, knots, cores, sparks] = await Promise.all(['strokes', 'pieces', 'dots', 'knots', 'cores', 'sparks'].map(n => picture(`${at}${n}.png`))) as [ImageData, ImageData, ImageData, ImageData, ImageData, ImageData]; if (this.gone) return; const a = this.art!, m = a.sheets.strokes; a.strokes = this.array(img, { w: m.w, h: m.h, cols: 1, n: m.kind.length }, m.kind.length)[0];
+    const loaded = await drawings(this.base + 'drawn/', ['strokes', 'pieces', 'dots', 'knots', 'cores', 'sparks']);
+    if (!loaded.ok) { this.noStrokes = true; noteFault(loaded.error.message); return; }
+    const [img, beads, dots, knots, cores, sparks] = loaded.value.images as [ImageData, ImageData, ImageData, ImageData, ImageData, ImageData];
+    if (this.gone) return;
+    const a = this.art!, m = a.sheets.strokes; a.strokes = this.array(img, { w: m.w, h: m.h, cols: 1, n: m.kind.length }, m.kind.length)[0];
     const whole = (p: ImageData) => this.array(p, { w: p.width, h: p.height, cols: 1, n: 1 }, 1, 5)[0]; a.pieces = whole(beads); a.stamps = { dots: whole(dots), knots: whole(knots), cores: whole(cores), sparks: whole(sparks) }; this.groups = undefined;
   }
   private skyIn(u: Float32Array, w: number, h: number, field: number) {
@@ -93,7 +97,11 @@ export class DrawnStage {
     return this.bead = { key, buffer, count: rows.length / 24, group: this.device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.uniform } }, { binding: 6, resource: this.linear }, { binding: 7, resource: { buffer } }, { binding: 10, resource: this.art!.pieces!.createView() }] }) };
   }
   private async load() {
-    const at = `${this.base}drawn/`, meta = async (n: string) => (await fetch(at + n + '.json')).json(), [dots, stars, paper, dm, sm, lm, pens, cores, sketches, hand] = await Promise.all([picture(at + 'dots.png'), picture(at + 'stars.png'), picture(at + 'paper.png'), meta('dots'), meta('stars'), meta('strokes'), meta('penlines'), meta('cores'), meta('sketches'), meta('hand') as Promise<HandData>]); if (this.gone) return;
+    const loaded = await drawings(this.base + 'drawn/', ['dots', 'stars', 'paper'], ['dots', 'stars', 'strokes', 'penlines', 'cores', 'sketches', 'hand']);
+    if (!loaded.ok) { this.failed = true; noteFault(loaded.error.message); return; }
+    if (this.gone) return;
+    const [dots, stars, paper] = loaded.value.images as [ImageData, ImageData, ImageData];
+    const [dm, sm, lm, pens, cores, sketches, hand] = loaded.value.data;
     const array = (img: ImageData, m: SheetMeta, most: number) => this.array(img, m, most);
     const [dt, dn] = array(dots, dm, DRAWN.layers), [st, sn] = array(stars, sm, DRAWN.stars), tooth = toothOf(paper.width, 3); for (let i = 0; i < tooth.length; i++) paper.data[4 * i + 3] = Math.round(255 * tooth[i]!);
     const pt = this.device.createTexture({ label: 'drawn paper', size: [paper.width, paper.height], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST }); this.device.queue.writeTexture({ texture: pt }, paper.data, { bytesPerRow: 4 * paper.width }, [paper.width, paper.height]);

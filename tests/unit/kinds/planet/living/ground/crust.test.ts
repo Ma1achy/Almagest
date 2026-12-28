@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { atAge, crustCause, heatOf, type Crust } from '../../../../../../src/engine/worlds/living/crust';
-import { GLOBE_SIDE, globeSteps, readAt, type Globe } from '../../../../../../src/engine/worlds/living/globe';
-import { WORLDS, type Planet } from '../../../../../../src/engine/worlds/living/record';
-import { globeOf, livingSheet } from '../../../../../../src/kinds/planet/living/ground/relief';
-import { OLD_LANDS, livingPlanet } from '../../../../../../src/kinds/planet/living/of-body';
+import { atAge, crustCause, heatOf, type Crust } from '../../../../../../src/makers/worlds/living/crust';
+import { GLOBE_SIDE, globeSteps, readAt, type Globe } from '../../../../../../src/makers/worlds/living/globe';
+import { WORLDS, type Planet } from '../../../../../../src/makers/worlds/living/record';
+import { globeOf, livingSheet } from '../../../../../../src/makers/worlds/living/ground/relief';
+import { OLD_LANDS, livingPlanet } from '../../../../../../src/makers/worlds/living/of-body';
 import { belowMaps } from '../../../../../../src/kinds/planet/maps/below';
 import type { Vector3 } from '../../../../../../src/core/light/sunlight';
 import { makeSystem } from '../../../../../../src/universe/systems/make';

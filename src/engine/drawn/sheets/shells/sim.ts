@@ -1,17 +1,4 @@
-/**
- * Shell galaxies: a cold satellite falling radially into a logarithmic potential, phase-wrapping
- * into interleaved shells (ADR 0003, 0009). Reference: `shellSprites`, `shellArcs`
- * (app23.js:L711–760).
- *
- * The CPU half, shared by both engines: the description (steps, the key of the counter RNG), the
- * shell arcs a detection found as curves, and a reference detection in TypeScript
- * (`detectArcsCpu`, the twin of compute/shells.wgsl `polar_hist` and `detect`). The stars are
- * integrated by compute/shells.wgsl, or by src/fallback/kernels/shells.ts.
- *
- * v21 parity (Q13, reference notes 20.14): the shells are a fixed 2D image: they follow neither
- * `incl`, `az` nor `pa`, only `shellAxis`, and they ignore the zoom's centre. The truncation at
- * `RMAX + 0.4` never fires (RMAX is 240 at run time, reference notes 20.7).
- */
+// source: app23.js L711–760, shellSprites and shellArcs (ADR 0003, 0009).
 import type { Params } from '../../lines/params';
 import { Draws } from '../../lines/rng';
 import { Stream } from '../../lines/galaxy/streams';
@@ -325,12 +312,7 @@ export function detectArcsCpu(
   return arcs;
 }
 
-/**
- * The rung detection (`dynAuto`, ADR 0128), the twin of `detect_rungs` in shells.wgsl: each rung, on
- * its side, is a shell if the stars that started within SUPPLY_W of its radius (kept in the fourth
- * word of each position) are at least SUPPLY_PCT per cent of the n; its opening is the 95th
- * percentile of the polar angles of the stars within RUNG_OPEN_WIN of the rung's radius on that side.
- */
+// source: ADR 0128, dynAuto rung detection.
 export function detectRungsCpu(xs: ArrayLike<number>, n: number, rungs: ShellRungs): ShellArc[] {
   const f = Math.fround;
   const rr = new Float32Array(n);

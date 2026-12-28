@@ -1,4 +1,4 @@
-import { Table } from '../../../engine/memory/table';
+import { Table } from '../../../core/memory/table';
 import fieldWgsl from './field.wgsl?raw';
 import layerWgsl from '../layer.wgsl?raw';
 import noiseWgsl from '../noise.wgsl?raw';

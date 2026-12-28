@@ -53,7 +53,7 @@ struct Ask { row: u32, slot: u32, side: u32, spare: u32, corner: vec2i, texel: f
   if (a.side == 1u) { p = vec3f(0.0, q); n = vec3f(1.0, 0.0, 0.0); }
   if (a.side == 2u) { p = vec3f(q.x, 0.0, q.y); n = vec3f(0.0, 1.0, 0.0); }
   let at = flat_of(p, n);
-  let m = mat_young(material_row(a.row), p, n, a.texel, Cause(0.0, 0.5, n.z, 0.0));
+  let m = mat_young(unpack_material(a.row), p, n, a.texel, Cause(0.0, 0.5, n.z, 0.0));
   matter_tiles[a.slot * ${TILE * TILE}u + id.y * ${TILE}u + id.x] = texel_pack(m, dot(m.n, at.u), dot(m.n, at.v));
 }`;
 

@@ -1,7 +1,7 @@
 /** The sea of a living planet for the wave passes of kinds/planet/sea/pass.gpu.ts: the old makers' own (sea-maker/), and the wind of a place. Metres, the wind along x. */
 import { half } from '../../data';
 import type { SeaPlan } from '../../sea/plan';
-import type { Made } from '../../../../makers/sea/plan';
+import type { Made } from './plan';
 import type { Vector3 } from '../../../../core/light/sunlight';
 
 export function seaPlan(m: Made, gravity: number, tension: number, radiusM: number): SeaPlan {

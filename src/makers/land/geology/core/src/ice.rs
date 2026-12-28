@@ -22,4 +22,4 @@ pub fn ridge(k: &Crack, x: f32, a: f32, q: [f32; 2]) -> (f32, f32, f32) {
     let crest = 0.26 * w * (1.0 + 0.22 * q[1]); let run = (half * 1.5 * (1.0 + 0.35 * q[0])).max(0.3 * w); let out = if c > crest { let t = (1.0 - (c - crest) / run).max(0.0); t * (0.72 + 0.28 * t) } else { 0.42 + 0.58 * smooth(0.0, 1.0, c / crest) }; z = z.max(hi * out); let cover = smooth((n - 0.2) * w + 0.25 * w, (n - 1.0) * w + 0.35 * w, y) * end; (z, 0.8 * cover, exp(-(y / (n * w * 0.9)) * (y / (n * w * 0.9))) * end)
 }
 pub fn dir_noise(d: D3, f: f64, s: u32) -> f32 { noise([d[0] * f, d[1] * f, d[2] * f], s) }
-#[allow(dead_code)] fn _v(_: V) {}
+fn _v(_: V) {}

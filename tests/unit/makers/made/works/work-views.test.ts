@@ -1,9 +1,9 @@
 import { writeFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { WORKS, recordOf, seaOf, type WorkId } from '../../../../../src/makers/made/works/index';
-import { LAND, RADIUS_M, SHORE, WORK_VIEWS, type WorkView } from '../../../../../src/makers/made/works/stage';
-import { world } from '../../../../../src/kinds/planet/land/ground/relief';
-import { WORLDS, landOf } from '../../../../../src/engine/worlds/living/record';
+import { LAND, RADIUS_M, SHORE, WORK_VIEWS, type WorkView } from '../../../../../src/session/worlds/works-stage';
+import { world } from '../../../../../src/makers/worlds/land/ground/relief';
+import { WORLDS, landOf } from '../../../../../src/makers/worlds/living/record';
 
 const USUAL = { size: [1600, 1000], sun: [215, 40], haze: 0.12 };
 function said(id: WorkId): Omit<WorkView, 'level'> {

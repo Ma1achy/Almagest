@@ -37,7 +37,7 @@ const ABOUT_A_ROUND = 16, SAMPLED = 1n;
 const everyStep = (periodS: number): bigint => (1n << 160n) / (rate(periodS) * BigInt(ABOUT_A_ROUND)) + SAMPLED;
 const roundsOf = (span: Span, every: bigint) => Number((span.to - span.from) / every);
 
-// source: the ground's axes are the body's own with the middle one turned about (engine/worlds/system/index.ts, rows of `spheres`).
+// source: the ground's axes are the body's own with the middle one turned about (session/star-systems/scene.ts, rows of `spheres`).
 export function upAt(system: StarSystem, world: Body, onGround: Vector3, t: Moment): Vector3 {
   const [x, y, pole] = turnOf(system, world, t);
   return [0, 1, 2].map(k => x[k]! * onGround[0] - y[k]! * onGround[1] + pole[k]! * onGround[2]) as Vector3;

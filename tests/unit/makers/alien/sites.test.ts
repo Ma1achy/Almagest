@@ -1,22 +1,23 @@
+import { valueOf } from '../../names/value';
 import { readFileSync, writeFileSync } from 'node:fs';
 import '../../../../src/makers/alien/ossar/code';
 import { expect, it } from 'vitest';
 import { alienGlobe, globeLevel } from '../../../../src/makers/alien/places/globe';
 import { ALIENS, alienSoon, type AlienId } from '../../../../src/makers/alien/places/index';
-import { alienBall, firstSite, planetOf } from '../../../../src/makers/alien/places/worlds';
-import { AGE_CASTS, ELSE_CASTS, ageWorld, type AgeCast } from '../../../../src/makers/fauna/cast/worlds';
+import { alienBall, firstSite, planetOf } from '../../../../src/ui/search/alien-worlds';
+import { AGE_CASTS, ELSE_CASTS, ageWorld, type AgeCast } from '../../../../src/ui/search/cast-worlds';
 import { livingPlace, type LivingId } from '../../../../src/makers/flora/sites/all';
 import { broadAt, deepAt, reachOf, type Maker } from '../../../../src/makers/ground/makers';
 import { gasScaleM } from '../../../../src/core/matter/gas-scale';
 import { direction, faceOf, texelM } from '../../../../src/core/math/cube';
-import { groundHeight, world, type Land } from '../../../../src/kinds/planet/land/ground/relief';
+import { groundHeight, world, type Land } from '../../../../src/makers/worlds/land/ground/relief';
 import type { Vector3 } from '../../../../src/core/light/sunlight';
 import type { Sphere } from '../../../../src/engine/worlds/scene';
 
 type Site = [face: number, u: number, v: number, level: number];
 const FILE = new URL('../../../../src/makers/ground/kept.json', import.meta.url), ask = process.env.ALIEN_SITES, all = (): Record<string, { at: [number, number, number]; level: number }> => JSON.parse(readFileSync(FILE, 'utf8')), kept = (): Record<string, Site> => { const o = all(); return Object.fromEntries(IDS.filter(id => o[id]).map(id => [id, [...o[id]!.at, o[id]!.level]])); }, short = (x: number, n: number) => Math.round(x * n) / n;
 const AGES = [...AGE_CASTS, ...ELSE_CASTS], isAge = (id: string): boolean => id.startsWith('l-'), IDS: readonly string[] = [...ALIENS, ...AGES.map(c => `l-${c}`)];
-const ballOf = (id: string): Sphere => isAge(id) ? ageWorld(id.slice(2) as AgeCast).spheres.find(s => s.id === 'world')! : alienBall({ id: id as AlienId });
+const ballOf = (id: string): Sphere => isAge(id) ? valueOf(ageWorld(id.slice(2) as AgeCast)).spheres.find(s => s.id === 'world')! : alienBall({ id: id as AlienId });
 function seaOf(id: string): number | null {
   const m = id as Maker, r = 0.9 * reachOf(m), at = Array.from({ length: 8 }, (_, k) => [r * Math.cos(k * Math.PI / 4), r * Math.sin(k * Math.PI / 4)]).flat(), deep = deepAt(m, at), top = broadAt(m, at), wet = [...deep ?? []].flatMap((d, i) => d > 0.5 ? [top[i]!] : []);
   return wet.length > 4 ? wet[0]! : null;

@@ -2,7 +2,7 @@
 import { expect, it } from 'vitest';
 import { placesOf, shapesOf } from '../../../../../src/makers/made/core';
 import { PICTURES, TOO_LARGE } from '../../../../../src/makers/made/pictures';
-import { LISTED } from '../../../../../src/makers/made/stage';
+import { LISTED } from '../../../../../src/session/worlds/made-stage';
 import OLD from './finds.json';
 
 const old = OLD as Readonly<Record<string, number>>, finds = PICTURES.filter(p => p[1].startsWith('finds ')), quick = ['fair-race', 'five-worlds'];

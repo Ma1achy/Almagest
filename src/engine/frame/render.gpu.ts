@@ -1,5 +1,6 @@
+import { profileMs } from '../../core/profile';
 import { cameraViewKey, type CameraState, type FlightFrames } from '../../core/camera/state';
-import { spawn } from '../../core/spawn';
+import { spawn, noteFault } from '../../core/spawn';
 import type { DebugOverlayConfig } from '../../makers/galaxy/types';
 import { TURN_ROOM, type BareAnswer, type BareMessage, type BareParts, type BareRequest, type ChangeMark, type Inquiry, type Opening } from './choice';
 import type { BodyScene } from '../worlds/scene';
@@ -86,7 +87,7 @@ export class BareRenderer {
     }
     this.previous = now;
   }
-  private started = performance.now();
+  private started = profileMs();
   private base: Float32Array = new Float32Array(0);
   private dynamic: Float32Array = new Float32Array(0);
   structure?: BareAnswer['structure'];
@@ -115,11 +116,7 @@ export class BareRenderer {
     return this.worker;
   }
   private begin() {
-    const worker = spawn('Bare', () => this.parts.worker(), why => {
-      this.failed = true; this.busy = false; this.numbers.error = why;
-      this.questions.close(why);
-      this.gpu.onOpticsReady?.();
-    });
+    const worker = spawn('Bare', () => this.parts.worker(), why => this.refused(why));
     worker.onmessage = ({ data }: MessageEvent<BareMessage>) => this.receive(data);
     return worker;
   }
@@ -135,10 +132,16 @@ export class BareRenderer {
     yield this.dynamic;
   }
 
+  private refused(why: string) {
+    this.failed = true; this.busy = false; this.numbers.error = why;
+    this.questions.close(why);
+    this.gpu.onOpticsReady?.();
+  }
   private receive(data: BareMessage) {
     if (this.closed) return;
-    const start = performance.now(), { startup, numbers } = this;
+    const start = profileMs(), { startup, numbers } = this;
     let behind = false;
+    if ('refused' in data) { noteFault(data.refused); this.refused(data.refused); return; }
     if ('opened' in data) {
       startup.openMs = start - this.started - startup.deviceMs;
       startup.recordMs = data.opened.catalogueMs.record;
@@ -165,7 +168,7 @@ export class BareRenderer {
       }
       this.countLate();
     }
-    this.receivedMs += performance.now() - start;
+    this.receivedMs += profileMs() - start;
     this.gpu.onOpticsReady?.(behind);
   }
 
@@ -195,7 +198,7 @@ export class BareRenderer {
     telemetry.activeSplatCount = this.host.webMarks.count + scene.marks.count;
     numbers.visited = data.visited; numbers.galaxies = data.galaxies; numbers.standsFor = data.standsFor ?? data.galaxies;
     numbers.patches = data.patches; numbers.things = data.things;
-    if (numbers.firstMs === null) this.startup.firstReceiveMs += performance.now() - start;
+    if (numbers.firstMs === null) this.startup.firstReceiveMs += profileMs() - start;
   }
 
   private ask(visit: Visit, frames: FlightFrames, atMs: number, eye = cameraViewKey(visit.camera), behind = false) {
@@ -238,7 +241,7 @@ export class BareRenderer {
 
   render(visit: Visit, force: boolean, began: number, behind = false) {
     const { camera } = visit, frames = visit.flightFrames();
-    const start = performance.now(), { numbers, telemetry } = this;
+    const start = profileMs(), { numbers, telemetry } = this;
     numbers.prepareMs = start - began;
     this.nowS = began / 1000;
     this.host.view.allFar = !!visit.debug.allFar;
@@ -252,7 +255,7 @@ export class BareRenderer {
     this.lastEye = eye;
     numbers.receiveMs = this.receivedMs;
     this.receivedMs = 0;
-    numbers.chooseMs = performance.now() - start;
+    numbers.chooseMs = profileMs() - start;
     const { answer } = this, shown = !!answer;
     numbers.coming = answer?.coming ?? 0;
     this.countLate();
@@ -261,10 +264,10 @@ export class BareRenderer {
     telemetry.waiting = telemetry.unfinished = !!numbers.late;
     if (answer) {
       const done = this.draw(this.scene, camera, frames, force || !!this.onFree, start, answer.reading, !numbers.late, behind);
-      if (done && !answer.coarse) this.startup.detailMs ||= performance.now() - this.started;
+      if (done && !answer.coarse) this.startup.detailMs ||= profileMs() - this.started;
     }
     if (this.memory) for (const host of this.hosts.readings) this.memory[host.name] = host.bytes;
-    telemetry.cpuMs = telemetry.frameMs = numbers.pageMs = performance.now() - start + numbers.receiveMs + numbers.prepareMs + numbers.advanceMs;
+    telemetry.cpuMs = telemetry.frameMs = numbers.pageMs = profileMs() - start + numbers.receiveMs + numbers.prepareMs + numbers.advanceMs;
     return telemetry;
   }
 
@@ -272,7 +275,7 @@ export class BareRenderer {
     if (!showFrame(this.hosts, { scene, camera, frames, force }, reading)) return;
     this.rate(start);
     if (this.numbers.firstMs === null) {
-      this.numbers.firstMs = performance.now() - this.started;
+      this.numbers.firstMs = profileMs() - this.started;
       if (reading) this.startup.firstDrawMs = reading.ms.place + reading.ms.draw;
     }
     const done = this.gpu.lease!.device.queue.onSubmittedWorkDone();

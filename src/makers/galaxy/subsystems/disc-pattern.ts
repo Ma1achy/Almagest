@@ -1,5 +1,5 @@
 import type { HiiPopulation } from '../scene/regions/hii-clusters';
-import type { RemnantPopulation } from '../../../kinds/remnant/population';
+import type { RemnantPopulation } from '../physics/remnant/population';
 import type { AnalyticDiscGas } from '../physics/gas/field';
 import { MILKY_WAY } from '../catalogue/milky-way';
 import { unevenArms, unevenParams, type UnevenTable } from '../physics/gas/flow/uneven';
@@ -10,7 +10,7 @@ import { TIERS } from '../quality-tiers';
 import defaults from '../presets/procedural/defaults.json';
 import { smoothstep01 } from '../../../core/math/smooth';
 import { randF32 } from '../../../core/random/rng';
-import { STREAM_PHOTO_DUST, STREAM_PHOTO_VARIATION } from '../../../core/stream/names';
+import { STREAM_PHOTO_DUST, STREAM_PHOTO_VARIATION } from '../../../universe/stream/names';
 import localPlane from '../physics/data/gas/local-plane.json';
 import { params as gasPriors } from '../physics/data/params';
 import type { ProceduralGalaxyParams, QualityTierId } from '../types';

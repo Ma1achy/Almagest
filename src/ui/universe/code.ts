@@ -1,7 +1,7 @@
 import { check } from '../../names/number';
 import { digits, number, Packer, Unpacker } from '../../names/saving/pack';
 import { fromStep, lawStep, lawValues } from '../../names/law-steps';
-import { isUniverse, LAST_UNIVERSE } from '../../names/universe';
+import { isUniverse, LAST_UNIVERSE } from '../../core/random/universe';
 import { commonIn, KINDS, LAW_KEYS, setCommon, type Settings } from '../../universe/common';
 import { STARTING, type Made } from './list';
 
@@ -20,14 +20,14 @@ export function universeCode(choice: Choice) {
 export function readCode(text: string): Choice | null {
   const match = /^UN1-([A-Z0-9]{1,32})-([A-Z0-9])$/.exec(text.trim().toUpperCase());
   if (!match || check(match[1]!) !== match[2]) return null;
-  try {
-    const unpack = new Unpacker(number(match[1]!));
-    const seed = unpack.get(LAST_UNIVERSE + 1), start = STARTING[unpack.get(STARTING.length)]![0];
-    if (!isUniverse(seed)) return null;
-    const settings: Settings = {}, choice: Choice = { seed, start };
-    for (const k of KINDS) settings[k] = unpack.get(101) / 100;
-    for (const k of LAW_KEYS) settings[k] = fromStep(k, unpack.get(lawValues(k)));
-    setCommon(choice, settings);
-    return universeCode(choice).toUpperCase() === match[0] ? choice : null;
-  } catch { return null; }
+  const encoded = number(match[1]!);
+  if (!encoded.ok) return null;
+  const unpack = new Unpacker(encoded.value);
+  const seed = unpack.get(LAST_UNIVERSE + 1), start = STARTING[unpack.get(STARTING.length)]![0];
+  if (!isUniverse(seed)) return null;
+  const settings: Settings = {}, choice: Choice = { seed, start };
+  for (const k of KINDS) settings[k] = unpack.get(101) / 100;
+  for (const k of LAW_KEYS) settings[k] = fromStep(k, unpack.get(lawValues(k)));
+  setCommon(choice, settings);
+  return universeCode(choice).toUpperCase() === match[0] ? choice : null;
 }

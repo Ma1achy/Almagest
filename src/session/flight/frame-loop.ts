@@ -1,16 +1,16 @@
 import type { BareSession } from '../index';
-import { RETRY_MS } from '../../engine/gpu/faults';
+import { profileMs } from '../../core/profile';
 
 type FrameLoop = Pick<BareSession, 'markDirty' | 'wantsFrame' | 'onWake' | 'uncapped' | 'gpu' | 'ready' | 'flat'>;
 
-const AWAKE_MS = 1000, NAP_MS = 1000;
+const AWAKE_MS = 1000;
 
-export function runFrameLoop(session: FrameLoop, canvas: HTMLCanvasElement, draw: FrameRequestCallback,   most: () => number = () => 0) {
+export function runFrameLoop(session: FrameLoop, canvas: HTMLCanvasElement, draw: FrameRequestCallback, most: () => number = () => 0, nowMs: () => number = profileMs) {
   const { gpu } = session;
   let hidden = false;
   let raf = 0;
   let scale = devicePixelRatio;
-  let nap: ReturnType<typeof setTimeout> | undefined, awake = 0;
+  let awake = 0;
   let channel: MessageChannel | undefined, queued = false, present = 0;
   const uncapped = () => session.uncapped && session.flat?.ready;
   const show = () => {
@@ -19,11 +19,10 @@ export function runFrameLoop(session: FrameLoop, canvas: HTMLCanvasElement, draw
   };
   const next = () => {
     queued = false;
-    if (uncapped()) tick(performance.now());
+    if (uncapped()) tick(nowMs());
     else schedule();
   };
   const schedule = () => {
-    clearTimeout(nap);
     if (!session.ready || raf || queued) return;
     if (!uncapped()) { raf = requestAnimationFrame(tick); return; }
     if (session.flat!.saturated) return;
@@ -31,11 +30,10 @@ export function runFrameLoop(session: FrameLoop, canvas: HTMLCanvasElement, draw
     queued = true;
     channel.port2.postMessage(null);
   };
-  const stir = () => { awake = performance.now(); if (!raf) schedule(); };
+  const stir = () => { awake = nowMs(); if (!raf) schedule(); };
   let shownAt = -Infinity;
   const tick = (now: number) => {
     raf = 0;
-    clearTimeout(nap);
     if (!session.ready) return;
     const free = !!uncapped(), flat = session.flat;
     if (flat) {
@@ -55,10 +53,8 @@ export function runFrameLoop(session: FrameLoop, canvas: HTMLCanvasElement, draw
     } catch (error) {
       gpu.frameFailed(error);
     }
-    const at = performance.now();
-    if (due || session.wantsFrame()) awake = at;
-    if (gpu.faults.stopped) nap = setTimeout(schedule, RETRY_MS);
-    else if (free || at - awake < AWAKE_MS) schedule(); else nap = setTimeout(schedule, NAP_MS);
+    if (due || session.wantsFrame()) awake = now;
+    if (!gpu.faults.stopped && (free || now - awake < AWAKE_MS)) schedule();
   };
   session.onWake = () => { if (!raf) schedule(); };
   for (const e of ['keydown', 'keyup', 'pointerdown', 'pointermove', 'wheel', 'touchstart', 'focus', 'resize']) window.addEventListener(e, stir, { passive: true, capture: true });
@@ -73,7 +69,7 @@ export function runFrameLoop(session: FrameLoop, canvas: HTMLCanvasElement, draw
   window.addEventListener('pagehide', () => { hidden = true; sync(); });
   window.addEventListener('pageshow', () => { hidden = false; sync(); });
   window.addEventListener('memorypressure', () => gpu.fail(new RangeError('Memory pressure')));
-  new ResizeObserver(sync).observe(canvas);
+  new ResizeObserver(() => { sync(); session.markDirty(); }).observe(canvas);
   sync();
   schedule();
 }

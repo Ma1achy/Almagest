@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 import { openWeb } from '../web/open';
 import { afterEach, expect, it, vi } from 'vitest';
 import { cameraFocalPx, cameraFrame, cameraRotationMatrix, defaultCamera, widened, type CameraState } from '../../../../src/core/camera/state';
@@ -17,7 +18,7 @@ import { keyOf } from '../../../../src/universe/catalogue/index';
 import { SECOND } from '../../../../src/universe/time/clock';
 import { HOME } from '../../../../src/universe/address/home';
 import { flightFrames } from '../../../../src/universe/time/scene-frames';
-import { GLYPHS } from '../../../../src/ui/drawing/dots';
+import { GLYPHS } from '../../../../src/core/drawing/dots';
 import { WebTree } from '../../../../src/engine/web/tree';
 import { pageWorker } from '../../session/workers/worker';
 
@@ -33,8 +34,8 @@ it('widens a picture without a change of its detail, for every kind of camera', 
 });
 
 it('shows the galaxies about the first place at once, then their stars, and the same again from the same place', async () => {
-  await expect(openAddress({ at: null, seed: 0 })).rejects.toThrow('seed');
-  await expect(openAddress({ at: 'bad', seed: 1 })).rejects.toThrow('galaxy');
+  await expect(openAddress({ at: null, seed: 0 })).resolves.toMatchObject({ ok: false, error: { message: expect.stringContaining('seed') } });
+  await expect(openAddress({ at: 'bad', seed: 1 })).resolves.toMatchObject({ ok: false, error: { message: expect.stringContaining('galaxy') } });
   const { opened: { frames, address }, ask } = await pageWorker({ seed: 1, at: null });
   expect(address).toBe(keyOf(HOME));
   expect(frames.scene.id).toBe(address);
@@ -64,7 +65,7 @@ it('shows the galaxies about the first place at once, then their stars, and the 
 }, 300000);
 
 it('has the stars of an eye that turned on while the answer was made', async () => {
-  const { opened, sky, root, near } = await openAddress({ at: keyOf(HOME), seed: 1 });
+  const { opened, sky, root, near } = valueOf(await openAddress({ at: keyOf(HOME), seed: 1 }));
   const { scene } = opened.frames, tree = new WebTree([...scene.cell]), galaxies = new OpenGalaxies(sky, root);
   tree.addTile(near.key, near.rows);
   const world = new BareSelection(undefined, undefined, undefined, new OpenUniverse({ tree, space: { frame: root, cell: scene.cell } }, galaxies));

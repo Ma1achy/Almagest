@@ -1,13 +1,15 @@
+import { broken } from '../../core/result';
 import { filmCamera } from '../film/camera';
 import { finite3 } from '../../core/math/finite3';
-import type { FilmId } from '../film/device';
-import { makeDefaultObs } from '../../session/defaults';
+import type { FilmId } from '../../makers/galaxy/spectrum/film-device';
+import { makeDefaultObs } from './defaults';
 import { cameraEye, cameraFocalPx, cameraFrame, cameraRotationMatrix, defaultCamera, mat3ToQuat, orbitRotationMatrix, TOO_SHORT, type CameraState } from '../../core/camera/state';
 import { PHYSICAL_CAMERA_PRESETS } from '../config/physical-cameras.gen';
 import { resolveCameraPresetForState } from './optics';
 import { eyeNearby, galaxyScale } from '../../makers/galaxy/scene/units';
 import { luminosityDistanceMpc } from '../../universe/time/scene-cosmology';
-import type { ObsState, ProceduralGalaxyParams } from '../../makers/galaxy/types';
+import type { ProceduralGalaxyParams } from '../../makers/galaxy/types';
+import type { ObsState } from '../../makers/galaxy/obs';
 
 type XYZ = [number, number, number];
 type Legacy = Partial<CameraState> & {persp?: number; autoPersp?: boolean};
@@ -80,7 +82,7 @@ export function restoreCamera(v: CameraStateV2): CameraState {
   const k = v.anchor.kpcPerUnit;
   const crop = v.framingCrop ?? 1;
   const fpx = v.focalLength_mm * pxH / height_mm * crop;
-  if (![k,fpx,pxW,pxH,crop].every(x => x > 0 && Number.isFinite(x))) throw new RangeError('Invalid camera geometry');
+  if (![k,fpx,pxW,pxH,crop].every(x => x > 0 && Number.isFinite(x))) broken('Invalid camera geometry', RangeError);
   const c: CameraState = {...defaultCamera(pxW,pxH),...v.navigation,schema:2,
     sensorShortMm:Math.min(v.sensor.width_mm,height_mm),deviceId:v.device,focalLength_mm:v.focalLength_mm,
     framingCrop:crop,digitalZoom:(v.digitalCrop?.factor ?? 1)/crop};
@@ -100,7 +102,7 @@ export function restoreCamera(v: CameraStateV2): CameraState {
   const panGal = exact?.panGal ?? scale(v.pivot_kpc,1/k);
   const orbitDistance = typeof v.focusDistance_kpc === 'number' ? v.focusDistance_kpc/k :
     Math.hypot(...v.position_kpc.map((x,i) => x/k-panGal[i]!));
-  if (!(orbitDistance > 0 && Number.isFinite(orbitDistance))) throw new RangeError('Invalid orbit distance');
+  if (!(orbitDistance > 0 && Number.isFinite(orbitDistance))) broken('Invalid orbit distance', RangeError);
   return {...c,mode:'orbit',panGal,orbitDistance:exact?.orbitDistance ?? orbitDistance,
     flyPos:exact?.flyPos ?? c.flyPos, fovYDeg:exact?.fovYDeg ?? c.fovYDeg,
     sensorShortMm:exact?.sensorShortMm ?? c.sensorShortMm,digitalZoom:exact?.digitalZoom ?? c.digitalZoom,

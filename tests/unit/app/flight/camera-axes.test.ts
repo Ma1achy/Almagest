@@ -1,3 +1,4 @@
+import { recovery } from '../../../../src/app/recovery';
 import { expect, it, vi } from 'vitest';
 import { BareWorld } from '../../../../src/app/world';
 import { enterFlyFromOrbit } from '../../../../src/core/camera/state';
@@ -14,7 +15,7 @@ const first = childFrame(root, { id: '9/1/0/0/0', kind: 'galaxy', unitPc: 5000 }
 const second = childFrame(root, { id: '9/2/0/0/0', kind: 'galaxy', unitPc: 8000, cell: [0, 1, 0] });
 
 function page() {
-  const session = new BareSession({} as HTMLCanvasElement, { seed: 1, at: null }, {}, () => {});
+  const session = new BareSession({} as HTMLCanvasElement, { seed: 1, at: null }, {}, () => {}, recovery(undefined));
   const host = { view: { nowS: 0 }, webMarks: { count: 0 } } as unknown as FlatHost;
   const prepare = vi.fn(), requests: BareRequest[] = [];
   const worker = { postMessage: (data: BareRequest) => requests.push(structuredClone(data)), terminate() {} } as unknown as Worker;

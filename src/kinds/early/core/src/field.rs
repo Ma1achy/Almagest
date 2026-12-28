@@ -209,7 +209,7 @@ pub fn project(t: &Tables, s: Source, d: &[f64], bottom: usize, top: usize, seed
             let place = |p: u32, i: usize| [0, 1, 2].map(|a| (obs[a] + d[3 * p as usize + a] * r[i]) / h - lo[a] as f64);
             let owns = |g: &[f64; 3]| g.iter().all(|&g| { let f = g.floor(); f >= 0.0 && f < tile as f64 });
             let run = |p: u32| {
-                let (t0, t1) = meets(&d[3 * p as usize..], c0, size, h, first, end).unwrap();
+                let (t0, t1) = meets(&d[3 * p as usize..], c0, size, h, first, end).expect("hit contains only rays accepted by the same tile intersection above");
                 (((t0 - first) / dr) as i64 - 1).max(0) as usize..(((t1 - first) / dr) as usize + 2).min(r.len())
             };
             let (mut least, mut most) = ([i64::MAX; 3], [i64::MIN; 3]);

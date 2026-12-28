@@ -1,3 +1,4 @@
+import { broken } from '../../core/result';
 import { hubbleOver100, lightSpeedKmS } from './cosmic-numbers';
 // astropy.cosmology.Planck18 (Planck 2018 VI, Table 2, final column).
 // Reproduce FlatLambdaCDM.efunc including the two massless species and
@@ -11,7 +12,7 @@ function inverseE(a: number) {
 
 // source: Hogg (astro-ph/9905116), eqs. 15 and 21
 export function luminosityDistanceMpc(z: number): number {
-  if (!(z >= 0 && Number.isFinite(z))) throw new RangeError('Invalid redshift');
+  if (!(z >= 0 && Number.isFinite(z))) broken('Invalid redshift', RangeError);
   const n = 128;
   let sum = inverseE(1) + inverseE(1 + z);
   for (let i = 1; i < n; i++) sum += (i % 2 ? 4 : 2) * inverseE(1 + z * i / n);

@@ -1,8 +1,8 @@
+import { broken } from '../result';
 import { CAMERA } from './defaults';
 import { above, onGround } from './ground-contact';
 import { positionAt, convert, convertVector, sameFrame, separationPc, settle, type Frame, type FramePosition } from './frames';
 
-export type { CameraStateV2 } from '../../engine/camera/state';
 export const CAMERA_RESPONSE_SEC = 0.085;
 export type CameraControlMode = 'orbit' | 'fly';
 
@@ -189,7 +189,7 @@ export function resolveCameraGeometry(
     return nearClip === cam.nearClip ? cam : {...cam,nearClip};
   }
   if (policy !== 'literal') {
-    throw new RangeError(`Unknown camera geometry policy: ${policy}`);
+    broken(`Unknown camera geometry policy: ${policy}`, RangeError);
   }
   return cam;
 }

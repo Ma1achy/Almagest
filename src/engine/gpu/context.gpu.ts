@@ -1,10 +1,13 @@
+import { Lease } from './lease.gpu';
+import { frameAction } from '../../core/frame-action';
+import { broken, failed, succeeded, unhandled, type Result } from '../../core/result';
 import { browserOf } from '../../core/browser';
 import { heard } from '../../core/spawn';
 import { sanitise } from './finite';
 import { askDevice, takeDevice, mark } from './request.gpu';
 import type { BodyScene } from '../worlds/scene';
 import { GpuMemoryTracker } from './memory/tracker.gpu';
-import { deviceSignature, easeUnsafe, forgetUnsafe, markUnsafe, safeArea } from './recovery';
+import { deviceSignature, easeUnsafe, forgetUnsafe, markUnsafe, safeArea, type Recovery } from './recovery';
 import { LeftOut, Losses, type Part, type Sent, type Shown } from './losses';
 import { carefulSubmits } from './memory/march';
 import type { Things } from '../things';
@@ -17,62 +20,8 @@ export { devicePlan } from './memory/plan';
 const outOfMemory = (error: unknown, message: string) => error instanceof MemoryPressure || /out of memory/i.test(message) ||
   (error instanceof RangeError && /memory pressure|allocation|array buffer|typed array length/i.test(message));
 
-export class Lease {
-  active = true;
-  relief = 0;
-  refusals = 0;
-  private readonly pending = new Set<Promise<void>>();
+export { Lease } from './lease.gpu';
 
-  async settled() {
-    await Promise.all(this.pending);
-    this.check();
-  }
-
-  constructor(readonly device: GPUDevice, public tier: number, readonly fail: (error: unknown) => void) {}
-
-  check() {
-    if (!this.active) throw new DOMException('Graphics device changed', 'AbortError');
-  }
-
-  async map(buffer: GPUBuffer) {
-    try {
-      await buffer.mapAsync(GPUMapMode.READ);
-      this.check();
-    } catch (error) {
-      buffer.destroy();
-      if (this.active) this.mapFailed();
-      throw error;
-    }
-  }
-
-  mapFailed() {
-    setTimeout(() => { if (this.active) this.fail(new Error('Readback mapping failed')); }, 50);
-  }
-
-  scope<T>(label: string, create: () => T): T {
-    this.check();
-    const device = this.device, relief = this.relief;
-    const filters: GPUErrorFilter[] = ['out-of-memory', 'internal', 'validation'];
-    for (const filter of filters) device.pushErrorScope(filter);
-    try {
-      return create();
-    } catch (error) {
-      if (error instanceof RangeError || error instanceof MemoryPressure) throw error;
-      throw new Error(`${label} failed: ${String(error)}`, { cause: error });
-    } finally {
-      const results = filters.reverse().map(() => device.popErrorScope());
-      const validation = Promise.all(results).then(errors => {
-        if (!this.active || relief !== this.relief) return;
-        const error = errors.find(Boolean);
-        if (error) this.refusals++;
-        if (errors[2]) this.fail(new MemoryPressure(`GPU memory pressure during ${label}`));
-        else if (error) this.fail(new Refused(label, error.message));
-      }, () => {   });
-      this.pending.add(validation);
-      void validation.then(() => this.pending.delete(validation), this.fail);
-    }
-  }
-}
 /** After a loss: a graphics process that has just died is given time to start. */
 const LOSS_WAIT_MS = 3000;
 const OUR_FAULT_MS = 10_000;
@@ -83,7 +32,7 @@ export class GpuContext {
   generation = 0;
   bodies: BodyScene | null = null;
   get things() {
-    if (!this.population) throw Error('Supply the things of this session');
+    if (!this.population) broken('Supply the things of this session');
     return this.population;
   }
   universe: import('../../universe/sky').SkySource | null = null;
@@ -114,7 +63,7 @@ export class GpuContext {
   probeArea = false;
   workerRestarts = 0;
   workerReason: string | null = null;
-  readonly losses = new Losses();
+  readonly losses: Losses;
   shown: Shown = { scene: '', width: 0, height: 0, parts: [] };
   parts: ReadonlyMap<Part, string> = new Map();
   sent: Sent | null = null;
@@ -135,7 +84,8 @@ export class GpuContext {
   private pressure = 0;
   private lostLevels = 0;
   private risen = false; private stays = false;
-  private timer?: ReturnType<typeof setTimeout>;
+  private readonly wake = frameAction();
+  private readonly waiting = frameAction();
   private fault?: Fault;
   private reducedFeatures = false;
   private reason = '';
@@ -148,9 +98,13 @@ export class GpuContext {
     private readonly discard: () => void,
     private readonly status: Status,
     readonly notice: (message: string) => void,
+    private readonly recovery: Recovery,
     readonly captureMode = import.meta.env.VITE_ALMAGEST_CAPTURE === '1',
     readonly population?: Things,
-  ) { this.leaveOut(this.losses.stillOut()); }
+  ) {
+    this.losses = new Losses(recovery.store);
+    this.leaveOut(this.losses.stillOut(recovery.unixMs()));
+  }
 
   get short(): boolean { return this.pressure > this.lostLevels; }
 
@@ -184,7 +138,7 @@ export class GpuContext {
     this.paused = paused;
     if (paused) this.giveBack();
     this.goodAt = 0;
-    if (!paused && this.phase === 'reconnecting' && !this.timer) this.ask();
+    if (!paused && this.phase === 'reconnecting' && !this.wake.pending) this.ask();
     this.onChange();
   }
 
@@ -196,21 +150,21 @@ export class GpuContext {
     if (this.short) { if (!this.roomy) return; this.lease.tier = --this.pressure; this.goodMs = 0; this.risen = true; this.onChange(); return; }
     if (!this.lostLevels && this.safeArea === null) return;
     if (this.lostLevels) { this.lostLevels--; this.lease.tier = --this.pressure; }
-    if (this.lostLevels && this.safeArea !== null) this.safeArea = easeUnsafe(this.signature, this.safeArea);
-    else { forgetUnsafe(this.signature); this.safeArea = null; carefulSubmits(false); }
+    if (this.lostLevels && this.safeArea !== null) this.safeArea = easeUnsafe(this.signature, this.safeArea, this.recovery.store, this.recovery.unixMs());
+    else { forgetUnsafe(this.signature, this.recovery.store); this.safeArea = null; carefulSubmits(false); }
     this.goodMs = 0; this.risen = true;
     this.onChange();
   }
   fullAgain() {
     this.pressure = this.lostLevels = 0; if (this.lease) this.lease.tier = 0;
-    forgetUnsafe(this.signature); this.safeArea = null; carefulSubmits(false);
+    forgetUnsafe(this.signature, this.recovery.store); this.safeArea = null; carefulSubmits(false);
     this.goodMs = 0; this.risen = true; this.stays = false; this.unsaid = '';
     this.onChange();
   }
 
   private release(device: boolean): GPUDevice | undefined {
-    clearTimeout(this.timer);
-    this.timer = undefined;
+    this.wake.cancel();
+    this.waiting.cancel();
     const old = this.lease;
     this.lease = undefined;
     this.generation++;
@@ -236,13 +190,21 @@ export class GpuContext {
     const generation = ++this.generation;
     this.phase = 'starting';
     const current = () => generation === this.generation;
-    let slow: ReturnType<typeof setTimeout>, end: ReturnType<typeof setTimeout>;
+    const startMs = this.recovery.nowMs();
     const patience = new Promise<void>(resolve => {
-      slow = setTimeout(() => { if (current() && !this.lease) this.tell('starting', 'Waiting for the graphics device.'); resolve(); }, ANSWER_MS);
-      end = setTimeout(() => { if (current() && !this.lease) this.tell('stopped', 'The browser does not answer the request for a graphics device.', () => this.reload(), 'Reload'); }, GIVE_UP_MS);
+      this.waiting.at(startMs + ANSWER_MS, () => {
+        if (!current() || this.lease) return;
+        this.tell('starting', 'Waiting for the graphics device.');
+        this.waiting.at(startMs + GIVE_UP_MS, () => {
+          if (current() && !this.lease) this.tell('stopped', 'The browser does not answer the request for a graphics device.', () => this.reload(), 'Reload');
+        });
+        resolve();
+      });
     });
-    const answered = () => { clearTimeout(slow); clearTimeout(end); };
-    const run = this.acquire(current).then(lease => { answered(); return lease && this.buildOn(lease); }, error => { answered(); if (current()) this.fail(error); });
+    const run = this.acquire(current).then(lease => {
+      if (current()) this.waiting.cancel();
+      return lease && this.buildOn(lease);
+    });
     await Promise.race([run, patience]);
   }
 
@@ -255,8 +217,8 @@ export class GpuContext {
   private again(text: string) {
     this.failures = 0;
     this.phase = 'reconnecting';
-    const rest = this.losses.rest();
-    if (rest) return this.rest(performance.now() + rest);
+    const rest = this.losses.rest(this.recovery.unixMs());
+    if (rest) return this.rest(this.recovery.nowMs() + rest);
     this.tell('recovering', text);
     if (!this.paused) this.ask();
   }
@@ -272,26 +234,38 @@ export class GpuContext {
   }
 
   private async acquire(current: () => boolean): Promise<Lease | undefined> {
-    const injected = this.fault === 'adapter';
-    const request = injected ? null : takeDevice() ?? askDevice(this.pressure, this.reducedFeatures);
-    const adapter = await request?.adapter;
-    if (!current()) { request?.discard(); return; }
-    if (!adapter && !injected && this.leased) {
-      this.adapterGone = true;
-      if (this.failures >= 2 && !this.browser.chromium && this.onAdapterGone?.()) {
-        this.phase = 'closed';
-        this.tell('recovering', 'Reloading the page to get the graphics device back.');
-        return;
+    const request = this.fault === 'adapter' ? failed({ kind: 'no-adapter' }) :
+      await (takeDevice() ?? askDevice(this.pressure, this.reducedFeatures));
+    if (!current()) {
+      if (request.ok) request.value.device.destroy();
+      return;
+    }
+    this.waiting.cancel();
+    if (!request.ok) {
+      const fault = request.error;
+      switch (fault.kind) {
+        case 'no-adapter':
+          if (this.fault !== 'adapter' && this.leased) {
+            this.adapterGone = true;
+            if (this.failures >= 2 && !this.browser.chromium && this.onAdapterGone?.()) {
+              this.phase = 'closed';
+              this.tell('recovering', 'Reloading the page to get the graphics device back.');
+              return;
+            }
+          }
+          this.unconnected('No graphics adapter available');
+          return;
+        case 'limit': this.stop(`Graphics limit ${fault.name} requires ${fault.required}, this device has ${fault.available}.`); return;
+        case 'adapter': this.unconnected('Could not ask for a graphics adapter. ' + String(fault.cause)); return;
+        case 'device':
+          if (fault.features.length && /feature|timestamp|clock|float32-blendable/i.test(String(fault.cause))) this.reducedFeatures = true;
+          this.unconnected('Could not open the graphics device. ' + String(fault.cause));
+          return;
+        default: return unhandled(fault);
       }
     }
-    if (!adapter) throw new Error('No graphics adapter available');
-    if (this.fault === 'limits') { request?.discard(); throw new Error('Graphics limit maxComputeWorkgroupStorageSize'); }
-    const device = await request!.device.catch(error => {
-      if (current() && request!.asked()) this.reducedFeatures = true;
-      throw error;
-    });
-    if (!device) throw new Error('No graphics device available');
-    if (!current()) { device.destroy(); return; }
+    const { device, adapter } = request.value;
+    if (this.fault === 'limits') { device.destroy(); this.stop('Graphics limit maxComputeWorkgroupStorageSize'); return; }
     this.devices++;
     this.memory = new GpuMemoryTracker(device);
     this.adapter = adapter;
@@ -299,7 +273,7 @@ export class GpuContext {
     this.adapterGone = false;
     const screen = globalThis.screen ?? {width: 0, height: 0};
     this.signature = deviceSignature(adapter.info, screen, globalThis.devicePixelRatio ?? 1);
-    this.safeArea = safeArea(this.signature);
+    this.safeArea = safeArea(this.signature, this.recovery.store, this.recovery.unixMs(), this.recovery.tab);
     carefulSubmits(this.safeArea !== null);
     const mine = () => this.lease?.device === device;
     device.addEventListener('uncapturederror', event => {
@@ -322,8 +296,8 @@ export class GpuContext {
 
   private async buildOn(lease: Lease) {
     try {
-      if (this.fault === 'canvas') throw new Error('Canvas configuration failed');
-      if (this.fault === 'pipeline') throw new Error('Pipeline rasterTiles failed');
+      if (this.fault === 'canvas') return this.unbuilt('Canvas configuration failed');
+      if (this.fault === 'pipeline') return this.unbuilt('Pipeline rasterTiles failed');
       await this.build(lease);
       await lease.settled();
       if (this.lease !== lease) return;
@@ -338,13 +312,14 @@ export class GpuContext {
     }
   }
 
-  changePicture() {
-    if (!this.lease || this.phase !== 'ready') throw new Error('Wait for the graphics device before changing the picture');
+  changePicture(): Result<void, { kind: 'not-ready'; phase: Phase }> {
+    if (!this.lease || this.phase !== 'ready') return failed({ kind: 'not-ready', phase: this.phase });
     const device = this.release(false)!;
     this.phase = 'starting';
     this.faults.reset();
     this.onChange();
     heard(this.buildOn(this.take(device)), 'The picture could not be changed');
+    return succeeded(undefined);
   }
 
   private rebuild(why: string) {
@@ -359,7 +334,7 @@ export class GpuContext {
     const lease = this.take(device), wait = 250 * 2 ** Math.max(0, this.failures - 1);
     this.onChange();
     if (!this.failures) heard(this.buildOn(lease), 'Setting the graphics up ended in an error');
-    else this.timer = setTimeout(() => { this.timer = undefined; if (this.lease === lease) heard(this.buildOn(lease), 'Setting the graphics up ended in an error'); }, wait);
+    else this.wake.at(this.recovery.nowMs() + wait, () => { if (this.lease === lease) heard(this.buildOn(lease), 'Setting the graphics up ended in an error'); });
   }
 
 
@@ -463,12 +438,12 @@ export class GpuContext {
     console.warn('[Almagest GPU]', `Recovery #${this.recoveryCount}: ${loss.message}`);
     this.notice(`Recovery #${this.recoveryCount}: ${loss.message}`);
     if (this.risen && this.goodMs < GOOD_MS && loss.reason !== 'destroyed') this.stays = true;
-    const now = performance.now(), ours = now - this.faults.lastAt < OUR_FAULT_MS, { losses } = this;
-    losses.keep({ ...this.shown, ...(this.paused ? { parts: [] } : {}), at: Date.now(), reason: loss.reason, message: loss.detail, build: this.buildId,
+    const now = this.recovery.nowMs(), ours = now - this.faults.lastAt < OUR_FAULT_MS, { losses } = this;
+    losses.keep({ ...this.shown, ...(this.paused ? { parts: [] } : {}), at: this.recovery.unixMs(), reason: loss.reason, message: loss.detail, build: this.buildId,
       tier: this.lease?.tier ?? 0, liveBytes: this.memory?.liveBytes ?? 0, sent: this.sent });
     if (loss.reason !== 'destroyed') this.leaveOut(losses.blamed());
     if (loss.reason !== 'destroyed' && !ours && !this.paused && this.renderArea > 0 && this.signature) {
-      this.safeArea = markUnsafe(this.signature, this.renderArea);
+      this.safeArea = markUnsafe(this.signature, this.renderArea, this.recovery.store, this.recovery.unixMs(), this.recovery.tab);
       if (this.pressure < 2) { this.pressure++; this.lostLevels++; }
       this.reason = loss.message;
     }
@@ -479,7 +454,7 @@ export class GpuContext {
     this.release(true);
     this.faults.reset();
     if (++this.failures > ATTEMPTS) return this.stop(`Graphics unavailable. ${loss.message}`);
-    const rest = losses.rest();
+    const rest = losses.rest(this.recovery.unixMs());
     if (rest) return this.rest(now + rest);
     this.reconnect(loss.reason === 'destroyed' ? undefined : LOSS_WAIT_MS);
   }
@@ -495,26 +470,22 @@ export class GpuContext {
 
   private rest(until: number) {
     this.phase = 'reconnecting';
-    const left = until - performance.now();
+    const left = until - this.recovery.nowMs();
     if (left <= 0) {
-      this.timer = undefined;
       this.tell('recovering', 'Asking for a graphics device.');
       if (!this.paused) this.ask();
       return;
     }
     const act = this.browser.webkit ? () => this.reload() : undefined;
     this.tell('recovering', 'The graphics card stopped twice in two minutes.', act, 'Reload', Math.ceil(left / 1000));
-    this.timer = setTimeout(() => this.rest(until), left % 1000 || 1000);
+    this.wake.at(until - left + (left % 1000 || 1000), () => this.rest(until));
     this.onChange();
   }
 
   private reconnect(wait = 250 * 2 ** (this.failures - 1)) {
     this.phase = 'reconnecting';
     this.tell('recovering', 'The browser took the graphics device away. Asking for a new one.');
-    this.timer = setTimeout(() => {
-      this.timer = undefined;
-      if (!this.paused) this.ask();
-    }, wait);
+    this.wake.at(this.recovery.nowMs() + wait, () => { if (!this.paused) this.ask(); });
     this.onChange();
   }
 
@@ -560,7 +531,7 @@ export class GpuContext {
   private lean = false;
 
   private good(whole: boolean) {
-    const now = performance.now(), ms = this.goodAt ? Math.min(1000, now - this.goodAt) : 0;
+    const now = this.recovery.nowMs(), ms = this.goodAt ? Math.min(1000, now - this.goodAt) : 0;
     this.watchMemory();
     this.goodMs += ms;
     if (whole) this.steadyMs += ms;
@@ -577,7 +548,9 @@ export class GpuContext {
       case 'slow': return;
       case 'map': this.fail(new Error('Readback mapping failed')); return;
       case 'oom': this.fail(new MemoryPressure('GPU memory pressure')); return;
-      default: this.fault = fault; this.fail(new DeviceLoss('destroyed', 'test'));
+      case 'adapter': case 'canvas': case 'fallback': case 'limits': case 'pipeline': case 'unknown':
+        this.fault = fault; this.fail(new DeviceLoss('destroyed', 'test')); return;
+      default: return unhandled(fault);
     }
   }
 }

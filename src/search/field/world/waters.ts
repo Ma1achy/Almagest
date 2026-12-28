@@ -3,7 +3,7 @@ import { watersWorldOf } from '../../../kinds/planet/living/sea/waters-of';
 import { smooth } from '../../../makers/land/noise';
 import { openWaters, type WaterReading, type WatersFace } from '../../../makers/waters/face';
 import { sayWatersFault } from '../../../makers/waters/verb';
-import { entries, log, share, type Field } from '../../field.ts';
+import { entries, log, share, withScience, type Field } from '../../field.ts';
 import type { FieldSite } from '../site';
 
 const waterGlobe = entries(
@@ -62,7 +62,7 @@ function sampleWaters(s: FieldSite): WaterReading | null {
   return out;
 }
 
-export const waterFields: readonly Field[] = [
+export const waterFields: readonly Field[] = withScience([
   {
     ...waterGlobe(
       'physics',
@@ -166,4 +166,4 @@ export const waterFields: readonly Field[] = [
     ),
     kinds: true,
   },
-];
+], { geology: 'tides', climate: 'currents iceSheet' });

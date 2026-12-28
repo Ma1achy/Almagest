@@ -146,7 +146,7 @@ describe('nebular lines from physical state', () => {
 });
 
 import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, BAND_LUT_N_STAR, compileBandLut } from '../../../../../../src/makers/galaxy/spectrum/spectra';
-import { makeDefaultObs } from '../../../../../../src/session/defaults';
+import { makeDefaultObs } from '../../../../../../src/engine/camera/defaults';
 
 describe('band tables carry the physical line spectrum', () => {
   it('colours young nebulae by metallicity: [OIII] (g) rises against Hα+[NII] (r) at low Z', () => {

@@ -291,7 +291,7 @@ class WebWorldLevel implements WorldLevel<WebCell, Cell> {
     selection.chosenCells.push(item);
     selection.levels[item.level] = ++this.levelCounts[item.level]!;
 
-    out.beside?.push({ address: item.address, words: built.words, inline: !sent, galaxy: row => webMarkAddress(this.tree, item, row) });
+    out.beside?.push({ slot, level: 'web', address: item.address, words: built.words, inline: !sent, galaxy: row => webMarkAddress(this.tree, item, row) });
     if (!sent) {
       const dst = out.marks;
       const start = dst.count * dst.stride;

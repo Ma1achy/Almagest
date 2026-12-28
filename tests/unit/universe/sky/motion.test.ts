@@ -1,9 +1,10 @@
+import { valueOf } from '../../names/value';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cameraEye, cameraFocalPx, cameraRotationMatrix, defaultCamera } from '../../../../src/core/camera/state';
 import { PRESETS } from '../../../../src/makers/galaxy/presets/galaxies';
 import { galaxyScale } from '../../../../src/makers/galaxy/scene/units';
 import type { ProceduralGalaxyParams } from '../../../../src/makers/galaxy/types';
-import { ensureParamDefaults, makeDefaultObs } from '../../../../src/session/defaults';
+import { ensureParamDefaults, makeDefaultObs } from '../../../../src/engine/camera/defaults';
 import { HOME, moved, Universe, type Host } from '../../../../src/session/universe';
 import { steps, UniverseClock, YEAR_S } from '../../../../src/universe/time/clock';
 import { mpcOf, openCatalogue, placeOf } from '../../../../src/universe/catalogue/index';
@@ -54,7 +55,7 @@ const view = () => {
     expect(i, method).toBeGreaterThanOrEqual(0);
     const { id } = pending.splice(i, 1)[0]!;
     const more = method === 'stream';
-    worker.onmessage!({ data: { id, value, more } });
+    worker.onmessage!({ data: { id, value: method === 'record' ? { ok: true, value } : value, more } });
     if (more) worker.onmessage!({ data: { id } });
     await flush();
     ms += FADE_IN_MS;
@@ -317,7 +318,7 @@ it('includes a real galaxy grazing a narrow view from the edge of a place cell',
   // source: the former padded cell was 20 kpc on each side.
   const radiusMpc = Math.sqrt(3) * .02 / 2;
   expect(radiusMpc).toBeGreaterThan(0);
-  const sky = openCatalogue(), home = sky.recordNow(HOME, TODAY.eta);
+  const sky = openCatalogue(), home = valueOf(sky.recordNow(HOME, TODAY.eta));
   const [a, b, c] = mpcOf(home.place);
   // source: universe/catalogue/index.ts REACH_OF_LIGHT, six half-light radii in Mpc.
   const reachMpc = 6 * home.galaxy.radius / 1000;

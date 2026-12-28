@@ -1,3 +1,4 @@
+import { broken, failed, succeeded, type Result } from '../../../core/result';
 // source: cloud/wild-worlds a1f5b459d wild-worlds/record.ts
 import { type World, grows, lifts, unfit, world as base } from '../lands/world.ts';
 import * as L from './laws.ts';
@@ -53,6 +54,15 @@ export const WILD: Record<string, Wild> = {
 };
 export const unfitWild = (w: Wild): string | null => { const r = unfit({ ...w, stars: w.name === 'nox' || w.name === 'aloft' ? [{ flux: 6, teff: 5000 }] : w.stars, p0: Math.min(w.p0, 8e5) }); return r; };
 export const alive = (w: Wild): boolean => !!w.imaginedLife && unfitWild(w) === null;
-export const wild = (n: string, o: Partial<Wild> = {}): Wild => { const w = WILD[n]; if (!w) throw new Error('no world ' + n); return { ...w, ...o }; };
+export type MissingWorld = { kind: 'world'; name: string };
+export function wild(name: string, overrides: Partial<Wild> = {}): Result<Wild, MissingWorld> {
+  const world = Object.hasOwn(WILD, name) && WILD[name];
+  if (!world) return failed({ kind: 'world', name });
+  return succeeded({ ...world, ...overrides });
+}
+export function recordedWild(name: string, overrides: Partial<Wild> = {}): Wild {
+  const result = wild(name, overrides);
+  return result.ok ? result.value : broken(`No world '${result.error.name}' in the records`);
+}
 export const tell = (w: Wild): string => [`${w.name.toUpperCase()}: ${w.title}. Cause: ${w.cause}.`, ...w.reasons.map(r => `  ${r.mark.padEnd(8)} ${r.so}${r.value !== undefined ? `: ${+r.value.toPrecision(3)}${r.unit ? ' ' + r.unit : ''}` : ''}  [${r.why}]`)].join('\n');
 void grows; void lifts;

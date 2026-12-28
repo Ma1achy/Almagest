@@ -22,13 +22,13 @@ let region: { key: string; towns: Towns } | undefined;
 const GROWN = { bay: heldFile('towns of the bay', () => new URL('../towns/bay.grown.bin', import.meta.url)), dry: heldFile('towns of the dry valley', () => new URL('../towns/dryvale.grown.bin', import.meta.url)), wet: heldFile('towns of the wet hills', () => new URL('../towns/wethills.grown.bin', import.meta.url)) } as const;
 export function grown(view: string): Towns {
   const { land, people = SETTINGS[land]!.people } = views[view]!, key = `${land}|${people}`;
-  if (region?.key !== key) { region = undefined; region = { key, towns: quiet(() => revived(land, people, untold(new Uint8Array(GROWN[land as keyof typeof GROWN].bytes())))) }; }
+  if (region?.key !== key) { region = undefined; region = { key, towns: quiet(() => revived(land, people, untold(new Uint8Array(GROWN[land as keyof typeof GROWN].loaded())))) }; }
   return region.towns;
 }
 
 export const NETS = { half: [300, 2000, TOWN_REACH], cells: 97 } as const;
 const nets = heldFile('land under the towns', () => new URL('../towns/nets.bin', import.meta.url));
-function net(n: number): Int32Array { const b = nets.bytes(), long = new Uint32Array(b, 0, NAMES.length * NETS.half.length); return unpackGrid(new Uint8Array(b, long.byteLength + long.subarray(0, n).reduce((a, x) => a + x, 0), long[n]!), NETS.cells, NETS.cells); }
+function net(n: number): Int32Array { const b = nets.loaded(), long = new Uint32Array(b, 0, NAMES.length * NETS.half.length); return unpackGrid(new Uint8Array(b, long.byteLength + long.subarray(0, n).reduce((a, x) => a + x, 0), long[n]!), NETS.cells, NETS.cells); }
 function under(view: string): (x: number, y: number) => number {
   const { eye } = seen[view]!, first = NETS.half.length * NAMES.indexOf(view), have: Int32Array[] = [];
   return (x, y) => {

@@ -1,3 +1,4 @@
+import { broken } from '../../core/result';
 import { calibratedPupil } from './stpsf';
 import { PSF_OUTER_HALF_SPAN_PX } from '../config/psf';
 import { AUTO_EXPOSURE_HIST_BINS, AUTO_EXPOSURE_MIN_LOG2, AUTO_EXPOSURE_MAX_LOG2, EXPOSURE } from '../config/exposure';
@@ -554,7 +555,7 @@ export function computeMonochromaticFourierPsf(
   pupilSamples = 1,
 ): MonochromaticFourierPsfResult {
   if ((gridSize & (gridSize - 1)) !== 0 || gridSize < 32) {
-    throw new Error(`gridSize must be a power of 2 >= 32, got ${gridSize}`);
+    broken(`gridSize must be a power of 2 >= 32, got ${gridSize}`);
   }
   const lamM = Math.max(wavelengthUm, 0.08) * 1e-6;
   const d = Math.max(cam.apertureDiameterM, 1e-5);

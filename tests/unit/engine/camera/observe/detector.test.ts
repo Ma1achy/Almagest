@@ -8,7 +8,7 @@ import { exposureSeed, idealCamera, detectorUniforms, extragalactic, localForegr
 import { migrateCameraV1, restoreCamera } from '../../../../../src/engine/camera/state';
 import { PRESETS } from '../../../../../src/makers/galaxy/presets/galaxies';
 import { defaultCamera } from '../../../../../src/core/camera/state';
-import { makeDefaultObs } from '../../../../../src/session/defaults';
+import { makeDefaultObs } from '../../../../../src/engine/camera/defaults';
 
 it('counts photons and independent readouts before averaging the stack', () => {
   const cam = {...PHYSICAL_CAMERA_PRESETS.ideal_space, apertureDiameterM: 2, exposureTimeSec: 10,

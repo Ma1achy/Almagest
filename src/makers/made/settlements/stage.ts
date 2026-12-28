@@ -1,7 +1,8 @@
 // @ts-nocheck
 // source: cloud/settlements d2f53bc62 settlements/stage.ts
 import { type Affine, Mesh, Scene, UNIT, type Vector3, hash4, mix, scale } from '../living-ground/kit.ts';
-import { BUSHES, SPECIES } from '../../flora/growth/species';
+import '../../flora/growth/varieties';
+import { SPECIES } from '../../flora/growth/species';
 import '../living-ground/flora.ts';
 import { type Spot, type Stem, draw as plantTrees, water } from '../living-ground/place.ts';
 import type { Look as LeafLook } from '../living-ground/plants/tree.ts';
@@ -18,8 +19,6 @@ import type { Towns } from './towns.ts';
 import { Pen, mass, mats, rnd } from './mass.ts';
 import { boat } from './boats.ts';
 import { can, put as putBuilt } from './builder.ts';
-const as = (name: string, from: string, o: Record<string, unknown>): void => { if (!SPECIES[name]) SPECIES[name] = { ...(SPECIES[from] ?? BUSHES[from])!, name, ...o } as never; };
-as('hedge-thorn', 'hawthorn', { H: 1.75, R: 1.05, D: 0.05, base: 0.02, paint: 'hawthorn' }); as('hedge-hazel', 'hazel', { H: 1.95, R: 1.15, paint: 'hazel' }); as('hedge-holly', 'holly', { H: 1.7, R: 0.9, paint: 'holly' }); as('date', 'palm', { H: 13, D: 0.42, niche: { T: 24, dT: 7, wet: 0.7, dw: 0.35, shade: 0.1 } });
 /** Fall of the ground with distance, m. */
 const fall = (r: number): number => r * r / 1.274e7 * smooth(12000, 40000, r);
 const lerp = (a: Vector3, b: Vector3, t: number): Vector3 => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];

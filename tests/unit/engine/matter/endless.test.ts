@@ -7,7 +7,7 @@ import { KINDS } from '../../../../src/engine/matter/kinds';
 import { matterSkin } from '../../../../src/engine/matter/light/index';
 import { readMaterial } from './read';
 import { packMaterial } from '../../../../src/engine/matter/row';
-import { SUBSTANCES, substance } from '../../../../src/engine/matter/surface/substances';
+import { SUBSTANCES, substance } from '../../../../src/makers/stuffs/substances';
 import { TileStore, bakeCode, levelOf, mayTile, packTexel, texelM, tilesWgsl, unpackTexel, type TileAddress } from '../../../../src/engine/matter/surface/tiles';
 import { NO_CAUSE, NONE, type MaterialRow, type PlaceFacts } from '../../../../src/core/matter/types';
 

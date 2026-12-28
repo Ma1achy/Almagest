@@ -1,3 +1,4 @@
+import { failed, succeeded, type Result } from '../../../core/result';
 import { CONDITIONING } from './conditioning-ranges';
 import type { ProceduralGalaxyParams } from '../types';
 
@@ -19,24 +20,28 @@ function isJsonRecord(input: unknown): input is Record<string, unknown> {
   });
 }
 
-export function parseSceneConditioning(input: unknown): SceneConditioningV1['intrinsic'] {
+type ConditionFault =
+  | { kind: 'object' | 'version' | 'intrinsic'; message: string }
+  | { kind: 'control'; key: string; message: string }
+  | { kind: 'value'; key: string; value: unknown; lo: number; hi: number; message: string };
+export function parseSceneConditioning(input: unknown): Result<SceneConditioningV1['intrinsic'], ConditionFault> {
   if (!isJsonRecord(input)) {
-    throw new TypeError('Scene conditioning must be a JSON object');
+    return failed({ kind: 'object', message: 'Scene conditioning must be a JSON object' });
   }
   if (
     !Object.hasOwn(input, 'version') || input.version !== 1
     || Object.keys(input).some(key => key !== 'version' && key !== 'intrinsic')
   ) {
-    throw new TypeError('Expected scene conditioning format version 1');
+    return failed({ kind: 'version', message: 'Expected scene conditioning format version 1' });
   }
   if (!Object.hasOwn(input, 'intrinsic') || !isJsonRecord(input.intrinsic)) {
-    throw new TypeError('Scene conditioning requires an intrinsic controls object');
+    return failed({ kind: 'intrinsic', message: 'Scene conditioning requires an intrinsic controls object' });
   }
 
   const patch: SceneConditioningV1['intrinsic'] = {};
   for (const [key, value] of Object.entries(input.intrinsic)) {
     if (!Object.hasOwn(bounds, key)) {
-      throw new TypeError(`Unsupported intrinsic control: ${key}`);
+      return failed({ kind: 'control', key, message: `Unsupported intrinsic control: ${key}` });
     }
     const field = key as keyof typeof bounds;
     const [lo, hi] = bounds[field];
@@ -44,9 +49,9 @@ export function parseSceneConditioning(input: unknown): SceneConditioningV1['int
       typeof value !== 'number' || !Number.isFinite(value) || value < lo || value > hi
       || (field === 'arms' && !Number.isInteger(value))
     ) {
-      throw new RangeError(`Invalid scene conditioning value for ${key}`);
+      return failed({ kind: 'value', key, value, lo, hi, message: `Invalid scene conditioning value for ${key}` });
     }
     patch[field] = value;
   }
-  return patch;
+  return succeeded(patch);
 }

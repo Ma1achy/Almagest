@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { broken } from '../../../src/core/result';
-import { SUBSTANCES } from '../../../src/engine/matter/surface/substances';
+import { SUBSTANCES } from '../../../src/makers/stuffs/substances';
 import { NONE } from '../../../src/universe/common';
 import { formulaElements, parseChemicalFormula } from '../../../src/makers/stuffs/tables/elements';
 import { EXPANSION_PER_K } from '../../../src/makers/stuffs/expansion';

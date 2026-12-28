@@ -1,11 +1,14 @@
-import { computePipeline } from '../../../engine/gpu/pipelines.gpu';
+import { succeeded } from '../../../core/result';
+import { compiled, renderPipeline, computePipeline } from '../../../engine/gpu/pipelines.gpu';
 import { type SeaPlan, type SeaSky, type SeaCamera, type SeaSources } from './plan';
 
 const BYTES = 13 * 16 + 8 * 16 + 8 * 32 + 16, SPACING = 3;
 
 export class SeaRender {
   readonly out: GPUTexture; bytes = 0; private u: GPUBuffer; private uni = new ArrayBuffer(BYTES); private t: Record<string, GPUTexture> = {}; private b: Record<string, GPUBuffer> = {}; private pipes: Record<string, GPUComputePipeline> = {}; private mesh!: GPURenderPipeline; private bind: Record<string, GPUBindGroup[]> = {}; private mips: GPUBindGroup[] = []; private readers: GPUBindGroupLayout[] = []; private read: GPUBindGroup | null = null; private rows = 0; triangles = 0;
-  static async create(dev: GPUDevice, src: SeaSources, plan: SeaPlan, sky: SeaSky, w: number, h: number, spacing = SPACING,   part = false,   more = 0) { const s = new SeaRender(dev, plan, sky, w, h, spacing, part, more); await s.build(src); return s; }
+  static async create(dev: GPUDevice, src: SeaSources, plan: SeaPlan, sky: SeaSky, w: number, h: number, spacing = SPACING,   part = false,   more = 0) { const s = new SeaRender(dev, plan, sky, w, h, spacing, part, more); const built = await s.build(src);
+    if (!built.ok) { s.destroy(); return built; }
+    return succeeded(s); }
   private constructor(private dev: GPUDevice, readonly p: SeaPlan, private sky: SeaSky, private w: number, private h: number, private spacing: number, private part: boolean, more: number) {
     const S = GPUTextureUsage.TEXTURE_BINDING, W = GPUTextureUsage.STORAGE_BINDING, D = GPUTextureUsage.COPY_DST, B = GPUBufferUsage, N = p.bands.length, levels = Math.log2(p.n) - 2, size = (f: string) => (f === 'rgba16float' || f === 'rg32float' ? 8 : 4);
     const make = (label: string, format: GPUTextureFormat, s: [number, number, number], usage: number, mipLevelCount = 1) => { for (let m = 0; m < mipLevelCount; m++) this.bytes += (s[0] >> m) * (s[1] >> m) * s[2] * size(format); return dev.createTexture({ label, format, size: s, usage, mipLevelCount }); };
@@ -26,13 +29,23 @@ export class SeaRender {
     this.readers = [l0, lRead]; this.read = gRead;
     const lPatch = L([O(0, 'rgba16float', A), U(1, 'read-only-storage')]), lFft = L([U(0, 'read-only-storage'), U(1, 'storage'), O(2, 'rgba16float', A), O(3, 'rgba16float', A), O(4, 'rgba16float', A)]), lMips = L([T(0, A), T(1, A), T(2, A), O(3, 'rgba16float', A), O(4, 'rgba16float', A), O(5, 'rgba16float', A)]), lFoam = L([O(0, 'r32float', A, 'read-write'), U(1, 'storage'), U(2, 'storage'), U(3, 'uniform')]);
     const lLight = L([T(0, '2d', 'unfilterable-float'), T(1, A, 'unfilterable-float'), U(2, 'read-only-storage'), T(3), T(4, A), T(5), O(6, 'rgba16float')]);
-    const mod = (n: keyof SeaSources) => d.createShaderModule({ label: n, code: src[n] }), pipe = async (id: string, module: GPUShaderModule, entryPoint: string, bgl: GPUBindGroupLayout[], constants?: Record<string, number>) => { this.pipes[id] = await computePipeline(d, `sea ${id}`, { label: id, layout: d.createPipelineLayout({ bindGroupLayouts: bgl }), compute: { module, entryPoint, ...(constants ? { constants } : {}) } }); };
+    const mod = (n: keyof SeaSources) => d.createShaderModule({ label: n, code: src[n] }), pipe = async (id: string, module: GPUShaderModule, entryPoint: string, bgl: GPUBindGroupLayout[], constants?: Record<string, number>) => { const result = await computePipeline(d, `sea ${id}`, { label: id, layout: d.createPipelineLayout({ bindGroupLayouts: bgl }), compute: { module, entryPoint, ...(constants ? { constants } : {}) } });
+      if (!result.ok) return result;
+      this.pipes[id] = result.value;
+      return succeeded(undefined);
+    };
     const fft = mod('sea-fft'), foam = this.part ? fft : mod('sea-foam'), K = { N: this.p.n, BITS: Math.log2(this.p.n) }, mesh = this.part ? fft : mod('sea-mesh');
-    await Promise.all([pipe('patch', mod('sea-patch'), 'patches', [l0, lPatch]), pipe('rows', fft, 'rows', [l0, lFft], K), pipe('columns', fft, 'columns', [l0, lFft], K), pipe('mips', mod('sea-mips'), 'mips', [lMips]), ...this.part ? [] : [pipe('grow', foam, 'grow', [l0, lRead, lFoam]), pipe('rank', foam, 'rank', [l0, lRead, lFoam]), pipe('light', mod('sea-light'), 'light', [l0, lRead, lLight]),
-      d.createRenderPipelineAsync({ label: 'sea mesh', layout: d.createPipelineLayout({ bindGroupLayouts: [l0, lMesh] }), vertex: { module: mesh, entryPoint: 'vs' }, fragment: { module: mesh, entryPoint: 'fs', targets: [{ format: 'rg32float' }] }, primitive: { topology: 'triangle-strip' }, depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'greater' } }).then(p => { this.mesh = p; })]]);
+    const made = await compiled([pipe('patch', mod('sea-patch'), 'patches', [l0, lPatch]), pipe('rows', fft, 'rows', [l0, lFft], K), pipe('columns', fft, 'columns', [l0, lFft], K), pipe('mips', mod('sea-mips'), 'mips', [lMips]), ...this.part ? [] : [pipe('grow', foam, 'grow', [l0, lRead, lFoam]), pipe('rank', foam, 'rank', [l0, lRead, lFoam]), pipe('light', mod('sea-light'), 'light', [l0, lRead, lLight]),
+      renderPipeline(d, 'sea mesh', { label: 'sea mesh', layout: d.createPipelineLayout({ bindGroupLayouts: [l0, lMesh] }), vertex: { module: mesh, entryPoint: 'vs' }, fragment: { module: mesh, entryPoint: 'fs', targets: [{ format: 'rg32float' }] }, primitive: { topology: 'triangle-strip' }, depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'greater' } }).then(p => {
+        if (!p.ok) return p;
+        this.mesh = p.value;
+        return succeeded(undefined);
+      })]]);
+    if (!made.ok) return made;
     const gFft = G(lFft, [B(b.amp!), B(b.half!), plane(0, 0), plane(1, 0), plane(2, 0)]), gFoam = G(lFoam, [arr(t.fold!), B(b.bins!), B(b.level!), B(b.step!)]);
     this.bind = { patch: [g0, G(lPatch, [arr(t.patch!), B(b.lie!)])], rows: [g0, gFft], columns: [g0, gFft], grow: [g0, gRead, gFoam], rank: [g0, gRead, gFoam], mesh: [g0, gMesh], light: [g0, gRead, G(lLight, [v(t.rest!), arr(t.fold!), B(b.level!), v(t.dome!), arr(t.haze!), v(t.share!), v(this.out)])] };
     for (let m = 1; m < levels; m++) this.mips.push(G(lMips, [plane(0, m - 1), plane(1, m - 1), plane(2, m - 1), plane(0, m), plane(1, m), plane(2, m)]));
+    return succeeded(undefined);
   }
   private lay(c: SeaCamera) {
     const { w, h, p } = this, px = c.px, R = p.R, k = this.spacing, D = 0.75 * p.Hs + 0.05, He = Math.max(c.z + 0.35 * p.Hs, 0.3), th = Math.min(Math.asin(Math.min(1, Math.max(-1, -c.f[2]))) + Math.atan(Math.hypot(w, h) * px / 2) + 0.02, 1.53), end = Math.sqrt(2 * R * Math.max(c.z, 0.5)) + Math.sqrt(2 * R * p.Hs) + 50, o: number[] = []; let d = Math.max(He / Math.tan(Math.max(th, 0.05)) - D, 0.12 * He);
@@ -63,7 +76,6 @@ export class SeaRender {
   moment(enc: GPUCommandEncoder, from: GPUBuffer, offset: number) { enc.copyBufferToBuffer(from, offset, this.u, 12, 4); this.wave(enc, 0, null); }
   get spare(): number { return 3 * this.p.bands.length + 4; }
   fits(dome: GPUTexture): boolean { const n = this.p.n; return this.part && dome.height === n && dome.width === 4 * n && dome.mipLevelCount === this.t.tiles!.mipLevelCount; }
-  /** The sky that the water mirrors (kinds/weather/march/dome/index.ts), laid behind the waves as four squares, level by level. Only where it fits: tiles of 256. */
   mirror(enc: GPUCommandEncoder, dome: GPUTexture): boolean {
     const to = this.t.tiles!, n = this.p.n; if (!this.fits(dome)) return false;
     for (let m = 0; m < to.mipLevelCount; m++) for (let q = 0; q < 4; q++) enc.copyTextureToTexture({ texture: dome, mipLevel: m, origin: [q * (n >> m), 0, 0] }, { texture: to, mipLevel: m, origin: [0, 0, 3 * this.p.bands.length + q] }, [n >> m, n >> m, 1]);

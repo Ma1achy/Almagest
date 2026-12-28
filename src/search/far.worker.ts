@@ -1,4 +1,5 @@
-import { isAddress, type GalaxyAt, type StarAt, type Vector3 } from '../names/place/where';
+import type { GalaxyAt } from '../universe/address/index';
+import { isAddress, type StarAt, type Vector3 } from '../names/place/where';
 import type { ProceduralGalaxyParams } from '../makers/galaxy/types';
 import type { StarPlace } from '../universe/address';
 import type { Now } from '../universe/time/now';

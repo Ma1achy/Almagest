@@ -1,13 +1,8 @@
-/**
- * The inside of a bacterium, as crowded as it is (crowd.cpp and z.h of cloud/inner-zoom, line by line): a drawn view, for no instrument sees it so. nm. Numbers a cubic
- * micrometre from counts of E. coli; sizes from mass; seats by dart-throwing, largest first. The room is 1.5 F by 1.2 F and .55 F deep, its top at z = 0. cell.wgsl walks the
- * rays; `walk` here is its twin, for tests.
- */
+// source: cloud/inner-zoom crowd.cpp and z.h, E. coli counts per cubic micrometre and sizes in nm.
 import { hash } from './noise';
 
-import { add, ball, cross, dot, len, noise, scale, turn, u01, unit, basis, type Vector3 } from './view/z';
-const { sqrt, sin, cos, abs, max, min, floor, trunc, PI } = Math;
-const smin = (a: number, b: number, k: number) => { const h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k * 0.25; };
+import { add, ball, len, scale, turn, u01, unit, type Vector3 } from './view/z';
+const { sqrt, sin, cos, max, min, trunc, PI } = Math;
 
 interface Mol { c: Vector3; R: [Vector3, Vector3, Vector3]; r: number; kind: number; id: number; q: Vector3[]; s: number[]; col: Vector3; bump: number }
 interface Seg { a: Vector3; b: Vector3; r: number; s0: number; k: number }
@@ -56,45 +51,6 @@ export function room(F: number, seed: number): Room {
   mols.forEach((m, i) => lay(i, m.c, m.r));
   segs.forEach((g, i) => lay(mols.length + i, scale(add(g.a, g.b), 0.5), len(add(g.b, g.a, -1)) * 0.5 + g.r + 0.5));
   return { F, mols, segs, lo, n, cells };
-}
-
-function body(m: Mol, p: Vector3): number {
-  const e = add(p, m.c, -1), q: Vector3 = [dot(m.R[0], e), dot(m.R[1], e), dot(m.R[2], e)]; let d = 1e9;
-  m.q.forEach((b, i) => { d = smin(d, len(add(q, b, -1)) - m.s[i]!, m.kind === 0 ? 1.6 : 0.9); });
-  if (d < 2) d -= m.bump * (noise(scale(q, 1 / (m.kind === 0 ? 1.7 : 1.05)), m.id) + 0.55 * noise(scale(q, 1 / 0.55), m.id + 1 | 0));
-  return d * (d < 2 ? 0.42 : 0.62);
-}
-const ACROSS = unit([0.31, 0.52, 0.8]), [A0] = basis(ACROSS);
-function strand(g: Seg, p: Vector3): number {
-  const d = add(g.b, g.a, -1), t = min(max(dot(add(p, g.a, -1), d) / dot(d, d), 0), 1), e = add(add(p, g.a, -1), d, -t), r = len(e);
-  if (r > g.r + 2) return r - g.r - 0.6;
-  const L = len(d), u = scale(d, 1 / L), a = unit(add(A0, u, -dot(A0, u))), b = cross(u, a);
-  if (g.k !== 0) return (r - g.r - 0.22 * noise(scale(p, 1 / 0.7), 5)) * 0.7;
-  const f = Math.atan2(dot(e, b), dot(e, a)) - (g.s0 + t * L) * 2 * PI / 3.4;
-  return (r - g.r + 0.42 * (1 - max(cos(f), cos(f + 2.3))) - 0.10 * noise(scale(p, 1 / 0.4), 3)) * 0.6;
-}
-const far = (R: Room, i: number, p: Vector3) => i < R.mols.length ? body(R.mols[i]!, p) : strand(R.segs[i - R.mols.length]!, p);
-export function walk(R: Room, o: Vector3, d: Vector3, fp: number, tmax = 1e9): { t: number; who: number } | null {
-  let t0 = 0, t1 = tmax;
-  for (let a = 0; a < 3; a++) { let x = (R.lo[a]! - o[a]!) / d[a]!, y = (R.lo[a]! + R.n[a]! * GRID - o[a]!) / d[a]!; if (x > y) [x, y] = [y, x]; t0 = max(t0, x); t1 = min(t1, y); }
-  if (t0 >= t1) return null;
-  const c = [0, 1, 2].map(a => min(R.n[a]! - 1, max(0, floor((o[a]! + d[a]! * (t0 + 1e-6) - R.lo[a]!) / GRID)))), tm = [0, 1, 2].map(a => (R.lo[a]! + (c[a]! + (d[a]! > 0 ? 1 : 0)) * GRID - o[a]!) / d[a]!);
-  let best = tmax, who = -1;
-  for (;;) {
-    for (const i of R.cells[(c[2]! * R.n[1] + c[1]!) * R.n[0] + c[0]!]!) {
-      let C: Vector3, r: number; if (i < R.mols.length) { C = R.mols[i]!.c; r = R.mols[i]!.r; } else { const g = R.segs[i - R.mols.length]!; C = scale(add(g.a, g.b), 0.5); r = len(add(g.b, g.a, -1)) * 0.5 + g.r + 0.5; }
-      const e = add(o, C, -1), B = dot(e, d), q2 = B * B - dot(e, e) + r * r;
-      if (q2 < 0) continue;
-      const q = sqrt(q2), te = min(-B + q, best);
-      for (let k = 0, t = max(-B - q, 0); k < 90 && t < te; k++) { const f = far(R, i, add(o, d, t)); if (f < fp * 0.3) { best = t; who = i; break; } t += max(f, fp * 0.3); }
-    }
-    const a = tm[0]! < tm[1]! ? tm[0]! < tm[2]! ? 0 : 2 : tm[1]! < tm[2]! ? 1 : 2;
-    if (who >= 0 && best <= tm[a]!) break;
-    c[a]! += d[a]! > 0 ? 1 : -1;
-    if (c[a]! < 0 || c[a]! >= R.n[a]! || tm[a]! > t1) break;
-    tm[a]! += GRID / abs(d[a]!);
-  }
-  return who < 0 ? null : { t: best, who };
 }
 
 /** Eye, what it looks at and the sun of the old picture, nm; its width of view F there. */

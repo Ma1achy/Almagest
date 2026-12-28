@@ -1,3 +1,5 @@
+import { valueOf } from '../../names/value';
+import { simulateFrames } from '../gpu/frames';
 import { systemJobs, systemOf } from '../../../../src/engine/worlds/system/work';
 import { READY, handCount, workerCrew, type CrewCall } from '../../../../src/engine/jobs/crew';
 import { arraysOf, Jobs, madeBytes } from '../../../../src/engine/jobs/queue';
@@ -6,9 +8,9 @@ import { slices } from '../../../../src/engine/memory/slices';
 import { stopWork, supplyWorkers, work } from '../../../../src/engine/jobs/index';
 import { STEEP } from '../../../../src/kinds/planet/giants/look';
 import { layMap } from '../../../../src/kinds/planet/giants/jobs/work';
-import { globe } from '../../../../src/engine/worlds/living/globe';
-import { WORLDS } from '../../../../src/engine/worlds/living/record';
-import { hold, keyOf } from '../../../../src/kinds/planet/living/ground/relief';
+import { globe } from '../../../../src/makers/worlds/living/globe';
+import { WORLDS } from '../../../../src/makers/worlds/living/record';
+import { hold, keyOf } from '../../../../src/makers/worlds/living/ground/relief';
 import { askLife, climateOf, planetPlan } from '../../../../src/kinds/planet/requests';
 import { lightTable, starLight } from '../../../../src/kinds/star/sun/light';
 import { createHash } from 'node:crypto';
@@ -63,7 +65,7 @@ it('joins a frame to a preview and takes a warm result through the ordinary fram
 });
 
 it('replaces a hung hand, ignores its late reply and gives its work to another', async () => {
-  vi.useFakeTimers();
+  vi.useFakeTimers(); simulateFrames();
   try {
     const made: { sent: CrewCall[]; terminate: ReturnType<typeof vi.fn>; onmessage?: (e: unknown) => void }[] = [];
     const crew = workerCrew(() => {
@@ -91,7 +93,7 @@ it('replaces a hung hand, ignores its late reply and gives its work to another',
       expect(await (seed === 1 ? stuck : after)).toEqual({ m: 10 * seed });
     }
     jobs.stop();
-  } finally { vi.useRealTimers(); }
+  } finally { vi.unstubAllGlobals(); vi.useRealTimers(); }
 });
 
 it('counts aliased buffers once, drops by use and age, and transfers every nested result', () => {
@@ -112,7 +114,7 @@ it('counts aliased buffers once, drops by use and age, and transfers every neste
 
 it('keeps the original globe and Saturn weather bytes', async () => {
   const file = Uint8Array.from(readFileSync(new URL('../../../../src/kinds/planet/giants/maps/saturn.map', import.meta.url))).buffer;
-  const saturn = await layMap({ file, radiusKm: 60268, steep: STEEP });
+  const saturn = valueOf(await layMap({ file, radiusKm: 60268, steep: STEEP }));
   const values = [digest(globe(WORLDS.wet, 6.2e6)), digest(saturn)];
   // source: Saturn's levels before optimisation; the globe under the solved climate (9470169b3), which changed every map but `inland`; in array order
   expect(values).toEqual([

@@ -1,11 +1,12 @@
+import { broken } from '../../core/result';
 // source: cloud/spacecraft b4b2229cd (ship.rs, kit.rs, grow.rs)
-import type { Made } from '../../engine/things/kind';
+import type { Made } from '../../makers/records/things';
 import type { Vector3 } from '../../core/matter/types';
 import { box, dish, port, tank, window } from '../../makers/craft/parts';
 import { assembled, body, madeAt } from '../../makers/craft/pieces';
 import { Chance, HERE, Solid, TAU, add, frameAt, face, joined, long, mix, transformPoint, round, sub, times, way, type Frame3, type Profile } from '../../makers/craft/solid';
 import { STUFF_INDEX } from '../../makers/craft/stuff';
-import { work, type Ship } from './work';
+import { placedDrive, type Ship } from './work';
 
 const X: Vector3 = [1, 0, 0], Z: Vector3 = [0, 0, 1];
 const even = (n: number, sides: number) => (sides === 3 ? [1, 3, 6, 7, 12, 19, 37] : [1, 2, 3, 4, 5, 7, 9]).find(k => k >= n) ?? 37;
@@ -14,8 +15,8 @@ const bell = (pushN: number) => { const rt = Math.sqrt(pushN / (1.85 * 7e6) / Ma
 const packs = (n: number) => n === 1 ? 1 : n === 2 ? 2 : n === 3 ? 2.155 : n === 4 ? 2.414 : 3;
 const engineHigh = (re: number, rt: number) => { const l = 2.75 * (re - rt), top = l + rt * 3.5, rr = Math.max(1.62 * rt * 2, 0.45); return { l, top, rr, high: top + rt + rr * 3.8 }; };
 
-export function plan(s: Ship) {
-  const w = work(s), beam = 0.35 * Math.cbrt(w.startKg / 1000) * 0.55 + 0.6, bells = Math.min(even(Math.max(w.pushN / 1.1e5, 1), s.sides), 7), { re, rt } = bell(w.pushN / bells), { high } = engineHigh(re, rt), shield = re * packs(bells) * 1.15;
+export function plan(s: Ship, w = placedDrive(s)) {
+  const beam = 0.35 * Math.cbrt(w.startKg / 1000) * 0.55 + 0.6, bells = Math.min(even(Math.max(w.pushN / 1.1e5, 1), s.sides), 7), { re, rt } = bell(w.pushN / bells), { high } = engineHigh(re, rt), shield = re * packs(bells) * 1.15;
   const z1 = high + 0.45 * shield, slope = Math.min(Math.max((w.armM * 0.5 - shield) / (shield * 14), 0.02), 0.22), finR = shield * 0.85, fins = Math.max(Math.min(s.sides, 4), 2), each = w.coolerM2 / fins, finLong = (-finR + Math.sqrt(finR * finR + 2 * slope * each)) / slope, finZ = z1 + shield * 0.4;
   const zTank = z1 + Math.max(finLong + shield * 0.64, beam * 2), rTank = 4.2, whole = Math.max(w.fuelM3 / (Math.PI * rTank ** 2), 2.2 * rTank), most = 6.5 * rTank, some = Math.ceil(whole / most), tanks = some > 1 ? Math.max(even(some, s.sides), 3) : 1, tankLong = Math.max(whole / tanks, 1.6 * rTank) + rTank * 0.9;
   const tankRing = tanks % 2 === 1 && tanks > 3 ? tanks - 1 : tanks, tankOut = tanks > 1 ? Math.max(rTank / Math.sin(Math.PI / tankRing), beam * 0.75 + rTank) * 1.03 : 0;
@@ -29,8 +30,8 @@ const podFrames = (p: Plan): Frame3[] => Array.from({ length: p.pods }, (_, i) =
 
 export const MESHES = ['drive', 'stores', 'home'] as const;
 export const HOME = 3;
-export function parts(s: Ship) {
-  const p = plan(s), drum = (z0: number, z1: number, r: number, k: number) => body(frameAt([0, 0, (z0 + z1) / 2]), [2 * r, 2 * r, z1 - z0], k, true), box = (t: Frame3, size: Vector3, k: number) => body(t, size, k), wide = p.finR * 1.22 + p.slope * p.finLong, arm = p.w.armM - p.podLong * 0.85;
+export function parts(s: Ship, drive = placedDrive(s)) {
+  const p = plan(s, drive), drum = (z0: number, z1: number, r: number, k: number) => body(frameAt([0, 0, (z0 + z1) / 2]), [2 * r, 2 * r, z1 - z0], k, true), box = (t: Frame3, size: Vector3, k: number) => body(t, size, k), wide = p.finR * 1.22 + p.slope * p.finLong, arm = p.w.armM - p.podLong * 0.85;
   const still = [
     drum(0, p.high, p.shield * 0.75, STUFF_INDEX.bell), drum(p.high, p.z1, p.shield, STUFF_INDEX.dark),
     ...Array.from({ length: p.fins }, (_, i) => { const c = round(0.4 + TAU * i / p.fins); return box(face(add([0, 0, p.finZ + p.finLong / 2], c, wide / 2), Z, c), [wide * 0.8, 0.05, p.finLong], STUFF_INDEX.hot); }),
@@ -122,6 +123,6 @@ export function draw(m: Solid, s: Ship, name: string): void {
       });
       m.turned(HERE, [[w * 0.6, p.zPods - p.podR], [w, p.zPods - p.podR * 0.8], [w, p.zPods + p.podR * 0.8], [w * 0.6, p.zPods + p.podR]], 48, 0, TAU, 0.4, STUFF_INDEX.white); break;
     }
-    default: throw new Error(`No part '${name}' of a ship`);
+    default: broken(`No part '${name}' of a ship`);
   }
 }

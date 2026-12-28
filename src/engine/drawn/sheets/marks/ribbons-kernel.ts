@@ -1,29 +1,4 @@
-/**
- * Curves to ribbons, pieces and hatches: the CPU twin of src/shaders/compute/ribbons.wgsl (ADR
- * 0011, 0014), entry point for entry point, in f32 through `Math.fround`. The view tier of the
- * line-work (src/model/ribbons.ts describes the model tier's buffers):
- *
- * 1. `projectPoint`: every scene point to the plate (`project`, app23.js:L153).
- * 2. `measureCurves` (one invocation, sequential, so deterministic): per curve, the cumulative arc
- *    length L (a prefix sum), the total, the ribbon width `cw = clamp(PEN.line·w·h/thick, 6, 90)`,
- *    `kpx = cw/h`, the repeats `reps = max(1, round(tot / (1.4·512·kpx)))` (1 when stretched), and
- *    for re-spaced curves the first slot of their pieces, a running sum; it writes the pieces'
- *    indirect count (buildCurves, app23.js:L803–810).
- * 3. `expandSegment`: one textured segment (two triangles) of a ribbon: normals from the
- *    neighbouring points, half width `cw·taper/2`, `u = (L/tot)·reps`, the stroke's row as the
- *    layer, every vertex through the wobble (app23.js:L822–838).
- * 4. `placePiece`: one re-spaced piece: its curve by binary search on the slots, its repeat and
- *    piece, its arc position `(rep·512 + x)·tot/(reps·512)`, the segment holding it by binary
- *    search on L (v21's linear search finds the same one), offset across the curve by
- *    `(y − 32)·kpx·taper`, sized `size·kpx·taper`, turned to the tangent (app23.js:L811–821).
- * 5. `hatchCapsule`, `hatchDot`, `hatchBlob`: the dust hatching, one `penlines` drawing per hatch
- *    flattened to 0.28 at pen scale 0.38 (app23.js:L1047–1050), expanded as `expandVector` does
- *    (app23.js:L1190–1219): lines as capsule segments of half width `PEN.line/2·0.38` plate px
- *    (ADR 0006), dots as `dots` sprites and blobs as `knots` sprites.
- *
- * Angles are never formed: a direction is a unit vector, turned by a stored (cos, sin), so both
- * engines need no `atan2` and give the same bits.
- */
+// source: app23.js L153, L803–838, L1047–1050 and L1190–1219 (ADR 0006, 0011, 0014).
 import type { RibUniform } from './ribbons';
 import { KNOT_POOL } from '../galaxy';
 import {

@@ -18,6 +18,15 @@ export interface Compact {
     pole: number; belt: number;
   caps: Cap[]; plasma?: Plasma; buried?: Buried; /** Days since the crust last slipped, when the record was made. */ slipped?: number; /** A burst of a fed star: seconds since it began when the record was made. */ burst?: { age: number; strong: boolean };
 }
+export interface CompactLook {
+  star: Compact;
+  seed: number;
+  day: number;
+  mass: number;
+  axes: number[];
+  still: number[];
+  since: Moment;
+}
 const YR = 31557600, KEV = 1.160451812e7, C = 299792458;
 // source: pulsar.py (`spin`); returns s, gauss
 export function spinOf(seed: number, sinceGyr: number): { day: number; field: number } {

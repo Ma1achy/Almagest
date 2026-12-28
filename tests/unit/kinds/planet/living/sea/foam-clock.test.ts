@@ -5,7 +5,7 @@ import { waterShares } from '../../../../../../src/kinds/planet/living/air/earth
 import { EYE_WAVELENGTHS_UM } from '../../../../../../src/makers/galaxy/physics/cones';
 import { half, whole } from '../../../../../../src/kinds/planet/data';
 import { answer, seaCore } from '../../../../../../src/makers/sea/core';
-import { sheet, SHEET_SQUARES } from '../../../../../../src/makers/sea/plan';
+import { sheet, SHEET_SQUARES } from '../../../../../../src/kinds/planet/living/sea/plan';
 
 const want = (seconds: number, more: Partial<FoamWant> = {}): FoamWant => ({ at: [3, 4], high: 12, ahead: [1, 0], seconds, waves: 'a', ...more });
 function until(c: FoamClock, w: (frame: number) => FoamWant, most = 60) { const all: FoamStep[] = []; for (let i = 0; i < most; i++) { c.ask(w(i)); const s = c.steps(); all.push(...s); if (c.shown) return { frames: i + 1, all }; } return { frames: Infinity, all }; }

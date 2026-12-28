@@ -1,5 +1,5 @@
 //! source: cloud/ground-close (tools/objects/ground-close)
-#![allow(non_snake_case, dead_code, clippy::all)]
-pub mod bvh; pub mod draw; pub mod heaven; pub mod kinds; pub mod land; pub mod m; pub mod paint; pub mod pat; pub mod place; pub mod scene; pub mod scenes; pub mod sky; pub mod soil; pub mod stone;
-pub mod door; pub mod lay;
+#![allow(non_snake_case, clippy::all)]
+mod bvh; mod draw; mod heaven; mod kinds; mod land; mod m; mod paint; mod pat; mod place; mod scenes; mod sky; mod soil; mod stone;
+mod door; mod lay;
 #[cfg(test)] mod tests;

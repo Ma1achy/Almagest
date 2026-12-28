@@ -4,7 +4,7 @@ import { type SkyStars } from '../../src/engine/light/lens/view-rows';
 import { slideOf } from '../../src/engine/light/lens/view/slide';
 import { fedHole } from '../../src/engine/worlds/scene';
 import type { BodyFrame } from '../../src/engine/worlds/frame';
-import { makeDefaultObs } from '../../src/session/defaults';
+import { makeDefaultObs } from '../../src/engine/camera/defaults';
 import { channelBands } from '../../src/makers/galaxy/spectrum/spectra';
 import { skyStandIn } from '../../tests/unit/engine/sky-stand-in';
 import { CELLS } from '../../src/engine/light/lens/sky/points';

@@ -1,35 +1,15 @@
 import { succeeded } from '../../core/result';
 import { READY, type CrewCall, type CrewNews, type CrewStep } from '../../engine/jobs/crew';
-import { GROUND_MAP } from '../../engine/fields/near';
 import { galaxyJobs } from '../../engine/web/galaxy-work';
 import { webTileJobs } from '../../engine/web/work';
 import { slices } from '../../engine/memory/slices';
-import { takeMap, type MapNote } from '../../kinds/planet/living/ground/relief';
-import { groundJobs, loadClimateJobs } from '../../kinds/planet/land/page/work';
-import { planetPlan } from '../../kinds/planet/requests';
-import { pluggedJobs, type Run } from '../plug/jobs';
+import { pluggedJobs, pluggedNews, type Run } from '../plug/jobs';
 
-const always = [galaxyJobs, webTileJobs, { id: planetPlan.id, jobs: groundJobs }], run = slices(always);
-const ofSystems = pluggedJobs(), running = new Map<number, Run>();
-let runThing: Run | undefined, runClimate: Run | undefined;
+const always = [galaxyJobs, webTileJobs], run = slices(always);
+const ofSystems = pluggedJobs(), newsOfSystems = pluggedNews(), running = new Map<number, Run>();
 
-async function climate(): Promise<Run> {
-  if (!runClimate) {
-    const jobs = await loadClimateJobs();
-    runClimate ??= slices([{ id: planetPlan.id, jobs }]);
-  }
-  return runClimate;
-}
-
-async function things(): Promise<Run> {
-  if (!runThing) {
-    const [{ WORLD_KINDS }, { thingJobs }] = await Promise.all([import('../../kinds/world'), import('../../kinds/thing-jobs')]);
-    runThing ??= slices(thingJobs(WORLD_KINDS));
-  }
-  return runThing;
-}
-const runOf = async (source: string, job: string) => source === planetPlan.id && !(job in groundJobs) ? succeeded(await climate())
-  : always.some(s => s.id === source) ? succeeded(run) : ofSystems(source) ?? succeeded(await things());
+const runOf = (source: string, job: string) =>
+  always.some(s => s.id === source) ? succeeded(run) : ofSystems(source, job) ?? succeeded(run);
 
 async function answer(call: CrewCall | CrewStep) {
   const of = 'step' in call ? succeeded(running.get(call.id) ?? run) : await runOf(call.source, call.job);
@@ -41,7 +21,7 @@ async function answer(call: CrewCall | CrewStep) {
 }
 
 self.onmessage = async ({ data }: MessageEvent<CrewCall | CrewNews | CrewStep>) => {
-  if ('topic' in data) { if (data.topic === GROUND_MAP) takeMap(data.value as MapNote); return; }
+  if ('topic' in data) { await newsOfSystems(data.topic, data.value); return; }
   try {
     const result = await answer(data);
     if (result) self.postMessage(result.reply, { transfer: result.move });

@@ -1,13 +1,13 @@
 import { CELLS, faceOf } from '../../core/math/cube';
-import { groundHeight, sheetPlaces, world, type Land, type Sheet, type World } from '../../kinds/planet/land/ground/relief';
-import { finerClimate } from '../worlds/living/globe';
+import { groundHeight, sheetPlaces, world, type Land, type Sheet, type World } from '../../makers/worlds/land/ground/relief';
+import { finerClimate } from '../../makers/worlds/living/globe';
 import { sampleClimateMonths, type ClimateMonthEntry } from '../../makers/land/climate';
-import { DEEP_M, type LivingSheet } from '../../kinds/planet/living/ground/relief';
-import { wet } from '../worlds/living/record';
+import { DEEP_M, type LivingSheet } from '../../makers/worlds/living/ground/relief';
+import { wet } from '../../makers/worlds/living/record';
 import type { AnyKind, Cell } from '../things/kind';
 import type { Fields } from './index';
 import { materialRow, type Vector3 } from '../../core/matter/types';
-import { substance } from '../matter/surface/substances';
+import { substance } from '../../makers/stuffs/substances';
 import { newFields } from './stubs';
 
 /** What the present ground says of a place: metres over the sphere, and broken rock, 0 to 1. */

@@ -1,9 +1,10 @@
+import { succeeded } from '../../core/result';
 import { noteFault } from '../../core/spawn';
 import { type FlatHost, type FlatLook } from '../debug-picture/pass.gpu';
 import { kinds } from '../debug-picture/draws';
 import type { FlatScene } from '../debug-picture/scene';
 import { NEAR_M } from '../debug-picture/view';
-import { computePipeline, renderPipeline } from '../gpu/pipelines.gpu';
+import { compiled, computePipeline, renderPipeline } from '../gpu/pipelines.gpu';
 import type { ItemTable } from './items';
 import { GRID, moved, rangeOf, readProbe, type LookValues } from './values';
 import { cameraFocalPx, type CameraState, type FlightFrames } from '../../core/camera/state';
@@ -79,15 +80,16 @@ export class RowsLook implements FlatLook {
     });
     const blend: GPUBlendState = { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } };
     const adder = device.createShaderModule({ label: 'Look census', code: flat + rowsCode + censusCode });
-    const [rows, counts, centres, plain, census, paint, probe] = await Promise.all([
-      Promise.all(each.map(i => through('Look rows ' + i, i, vertices.rows[i]!, 'rowPixel', false, { format: 'rg32uint' }, true))),
-      Promise.all(each.map(i => through('Look counts ' + i, i, vertices.rows[i]!, 'countPixel', false, sum, false))),
-      Promise.all(each.map(i => vertices.centres[i] ? through('Look centres ' + i, i, vertices.centres[i]!, 'centrePixel', true, sum, false) : undefined)),
-      Promise.all(each.map(i => through('Look plain ' + i, i, vertices.rows[i]!, 'plainPixel', false, { format, blend }, true))),
+    const made = await compiled([
+      compiled(each.map(i => through('Look rows ' + i, i, vertices.rows[i]!, 'rowPixel', false, { format: 'rg32uint' }, true))),
+      compiled(each.map(i => through('Look counts ' + i, i, vertices.rows[i]!, 'countPixel', false, sum, false))),
+      compiled(each.map(i => vertices.centres[i] ? through('Look centres ' + i, i, vertices.centres[i]!, 'centrePixel', true, sum, false) : Promise.resolve(succeeded(undefined)))),
+      compiled(each.map(i => through('Look plain ' + i, i, vertices.rows[i]!, 'plainPixel', false, { format, blend }, true))),
       computePipeline(device, 'Look census', { label: 'Look census', layout: 'auto', compute: { module: adder, entryPoint: 'countMarks', constants: { nearM: NEAR_M } } }),
       screen('Look paint', 'paint', { format, blend }), screen('Look probe', 'probe', { format: 'r32float' }),
     ]);
-    return new RowsLook(device, host, again, rows, counts, centres, plain, census, paint, probe);
+    if (!made.ok) return made;
+    return succeeded(new RowsLook(device, host, again, ...made.value));
   }
 
   get bytes() {

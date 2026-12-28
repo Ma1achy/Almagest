@@ -10,7 +10,8 @@ import type { DebugOverlayConfig, ProceduralGalaxyParams } from '../../makers/ga
 import type { BodyScene } from '../worlds/scene';
 import type { FlatEdits } from '../debug-picture/rows.gpu';
 import type { BitmapFont, FlatSpace } from '../debug-picture/scene';
-import type { Cell, Item } from '../things/kind';
+import type { Cell } from '../things/kind';
+import type { Item } from '../../makers/records/things';
 import type { AskedJob } from '../jobs/queue';
 import type { Chosen } from '../things';
 import type { TreePicture } from '../volume/scene/look';
@@ -32,7 +33,7 @@ export interface FlatItems {
 export const TURN_ROOM = 1 / 8;
 export interface EyeThen {   inS: number; camera: CameraState; frames: FlightFrames; bodies?: BodyScene | null }
 export interface GalaxyAxes { frame: Frame; params: ProceduralGalaxyParams }
-export type Inquiry = { readonly of: 'late' } | { readonly of: 'what'; readonly at?: readonly [number, number]; readonly name?: string }
+export type Inquiry = { readonly of: 'pixel'; readonly at: readonly [number, number] } | { readonly of: 'late' } | { readonly of: 'what'; readonly at?: readonly [number, number]; readonly name?: string }
   | { readonly of: 'galaxy'; readonly at?: readonly [number, number] };
 
 export interface BareRequest {
@@ -77,6 +78,7 @@ export interface BareAnswer {
   galaxies: number;
   standsFor?: number;
   web?: WebDraw;
+  catalogue?: Map<number, { level: string; address: string }>;
   patches: number;
     groundLevels?: Record<number, number>;
   things: number;
@@ -91,6 +93,6 @@ export interface Opening {
   frames: FlightFrames;
   catalogueMs: { record: number };
 }
-export type BareMessage = BareAnswer | { opened: Opening } | { wake: true; news?: unknown; behind?: boolean };
+export type BareMessage = BareAnswer | { refused: string } | { opened: Opening } | { wake: true; news?: unknown; behind?: boolean };
 export interface BareParts { font: BitmapFont; worker(): Worker; learn(news: unknown): void;
     buffers?(): Record<string, unknown> }

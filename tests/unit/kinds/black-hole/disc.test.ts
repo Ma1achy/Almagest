@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Bands } from '../../../../src/core/light/bands';
@@ -19,7 +20,7 @@ import { unit } from '../../../body/poses';
 const SECOND = 1n << 32n, scene = fedHole(), hole = scene.spheres[0]!.hole!, bands: Bands = { channels: [[[.62, 1]], [[.55, 1]], [[.45, 1]]], z: 0 };
 const dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
 let made: DiscTables, core: ArrayBuffer;
-beforeAll(async () => { const b = readFileSync(new URL('../../../../src/kinds/black-hole/hole-disc.wasm', import.meta.url)); core = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; useCore(core); made = await makeTables(hole.disc); }, 60_000);
+beforeAll(async () => { const b = readFileSync(new URL('../../../../src/kinds/black-hole/hole-disc.wasm', import.meta.url)); core = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; useCore(core); made = valueOf(await makeTables(hole.disc)); }, 60_000);
 
 it('leaves gas and whole-disc readings out of the shipped bindings', () => {
   const names = WebAssembly.Module.exports(new WebAssembly.Module(core)).map(entry => entry.name);

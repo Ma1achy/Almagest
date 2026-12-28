@@ -1,3 +1,4 @@
+import { unhandled } from '../../../core/result';
 // source: cloud/living-places adea8756b living-ground/leaf.ts
 import { bell, bloom, globe, petal } from '../herbs/bloom';
 import { type Vector3, type Affine, Mesh, Rand, GOLD, TAU, along, transformPoint, basis, cross, dot, frame, mad, rot, scale, sub, tube, unit, mix, sat } from './kit';
@@ -12,7 +13,7 @@ export function half(s: LeafSpec, v: number): number {
   switch (s.shape) {
     case 'drawn': { const e = b(s.p ?? 0.55, s.q ?? 0.95), f = n ? 1 - d * (1 - (0.5 + 0.5 * Math.cos(TAU * (v * n - 0.3))) ** 0.55) * Math.min(1, 4 * (1 - v)) : 1, t = s.teeth ? 1 - 0.13 * (v * s.teeth % 1) : 1; return e * f * t; }
     case 'ovate': return b(0.55, 0.95) * (n ? 1 - d * (v * n * 2 % 1) : 1); case 'lance': return b(0.6, 1.1); case 'obovate': return b(1.1, 0.42); case 'round': return Math.sqrt(Math.max(0, 1 - (2 * v - 1) ** 2)); case 'triangle': return (v < 0.22 ? Math.sqrt(v / 0.22) : ((1 - v) / 0.78) ** 0.95) * (n ? 1 - d * (v * n * 2 % 1) : 1);
-    case 'lobed': { const e = b(0.95, 0.42), w = v * n - 0.25, f = 0.5 + 0.5 * Math.cos(TAU * w); return e * (1 - d * (v > 0.93 ? 0.3 : 1) * (1 - f ** 0.45)); } case 'linear': return Math.min(1, v * 8 + 0.4) * (1 - v ** 3); case 'petal': return b(1.0, 0.3); case 'heart': return b(0.30, 0.95) * (n ? 1 - d * (v * n * 2 % 1) : 1); case 'pinna': { const f = Math.abs(Math.cos(Math.PI * v * n)); return Math.min(1, 0.55 + v * 8) * (1 - v) ** 0.7 * (1 - d * (1 - f ** 0.6)); } case 'spoon': return b(1.6, 0.35); default: return b(0.5, 0.5);
+    case 'lobed': { const e = b(0.95, 0.42), w = v * n - 0.25, f = 0.5 + 0.5 * Math.cos(TAU * w); return e * (1 - d * (v > 0.93 ? 0.3 : 1) * (1 - f ** 0.45)); } case 'linear': return Math.min(1, v * 8 + 0.4) * (1 - v ** 3); case 'petal': return b(1.0, 0.3); case 'heart': return b(0.30, 0.95) * (n ? 1 - d * (v * n * 2 % 1) : 1); case 'pinna': { const f = Math.abs(Math.cos(Math.PI * v * n)); return Math.min(1, 0.55 + v * 8) * (1 - v) ** 0.7 * (1 - d * (1 - f ** 0.6)); } case 'spoon': return b(1.6, 0.35); case 'fan': case 'feather': case 'needle': case 'scale': return b(0.5, 0.5); default: return unhandled(s.shape);
   }
 }
 const ROWS = (s: LeafSpec, level: number) => level ? (level === 1 ? 2 : 1) : s.shape === 'lobed' ? 7 * (s.lobes ?? 4) : s.shape === 'drawn' ? s.lobes ? 6 * s.lobes : s.teeth ? Math.min(28, 2 * s.teeth) : 8 : s.lobes ? 2 * s.lobes : s.shape === 'linear' ? 6 : 6;

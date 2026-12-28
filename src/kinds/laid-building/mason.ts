@@ -1,7 +1,7 @@
 // source: cloud/architecture 3b760193d (buildings/solid.ts); m
 import { randF32 } from '../../core/random/rng';
 import type { Vector3 } from '../../core/matter/types';
-import { packNormal } from '../../engine/surface/ball';
+import { packNormal } from '../../core/math/normal';
 
 export const PART = { wall: 0, brick: 1, mortar: 2, tile: 3, wood: 4, glass: 5 } as const;
 export type Part = typeof PART[keyof typeof PART];

@@ -1,5 +1,6 @@
+import { heard, noteFault } from '../../../core/spawn';
 import { retire } from '../../gpu/memory/retired.gpu';
-import { computePipeline } from '../../gpu/pipelines.gpu';
+import { compiled, computePipeline } from '../../gpu/pipelines.gpu';
 import type { BodyFrame } from '../../worlds/frame';
 import { type Moment } from '../../../universe/time/clock';
 import answerWgsl from '../shaders/senses.wgsl?raw';
@@ -7,7 +8,8 @@ import toneWgsl from '../shaders/senses-tone.wgsl?raw';
 import { HEAT_FLOATS, heatRow, heatScale } from './heat';
 import { keyPicture, keyZoom } from '../meter/key';
 import { senseKey, type Told } from './legend';
-import { KEY, RAMP, SPAN, WEIGH, mediumOf, reach, type SenseObs } from './sense';
+import type { SenseObs } from '../../../makers/galaxy/obs';
+import { KEY, RAMP, SPAN, WEIGH, mediumOf, reach } from './sense';
 import { eachPx, momentOf, heatCode, SENSE_BYTES, TONE_BYTES, senseRow } from './samples';
 
 const ENTRIES = ['knock_places', 'sense_answer', 'sense_shrink', 'sense_bell'] as const;
@@ -35,8 +37,12 @@ export class SensePass {
     if (!this.asked) {
       this.asked = true;
       const module = this.device.createShaderModule({ code: answerWgsl, label: 'senses' });
-      void Promise.all(ENTRIES.map(async entryPoint => { this.pipes.set(entryPoint, await computePipeline(this.device, `senses, ${entryPoint}`, { label: entryPoint, layout: 'auto', compute: { module, entryPoint } })); }))
-        .then(() => this.onReady(), (e: unknown) => { this.failed = true; this.onReady(); console.error('The views by echo and laser did not compile.', e); });
+      heard(compiled(ENTRIES.map(entryPoint => computePipeline(this.device, `senses, ${entryPoint}`, { label: entryPoint, layout: 'auto', compute: { module, entryPoint } })))
+        .then(result => {
+          if (result.ok) ENTRIES.forEach((name, i) => this.pipes.set(name, result.value[i]!));
+          else { this.failed = true; noteFault(result.error.message); }
+          this.onReady();
+        }), 'The senses could not start');
     }
     return this.pipes.size === ENTRIES.length;
   }

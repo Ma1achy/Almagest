@@ -1,9 +1,9 @@
-import { USUAL_UNIVERSE } from '../../src/names/universe';
+import { USUAL_UNIVERSE } from '../../src/core/random/universe';
 import { keyOf, mpcOf } from '../../src/universe/catalogue';
 import { TILE, type Address } from '../../src/universe/interface';
 import { between } from '../../src/universe/sky';
 import { distanceMpc, leastHaloMsun, lightYears, radiusMpc } from './catalogue';
-import { floatBits } from './check';
+import { floatBits } from './bits';
 import type { survey } from './survey';
 import { groundDirection, groundLevel } from './visit';
 

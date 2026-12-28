@@ -1,7 +1,9 @@
+import { noteFault } from '../../core/spawn';
+import { failed, succeeded, type Result } from '../../core/result';
 import { cameraFocalPx, cameraPlace, cameraRotationMatrix, mat3ToQuat, orbitRotationMatrix, ride, type FlightFrames } from '../../core/camera/state';
 import { positionAt, convert, settle, type Frame, type Vec3 } from '../../core/camera/frames';
 import { drawnOf, systemFrames, type BodyScene } from '../../engine/worlds/scene';
-import { surfaceOf } from '../../engine/worlds/system/index';
+import { surfaceOf } from '../star-systems/scene';
 import { RADIATIVE_SPLAT_3D_FLOATS } from '../../makers/galaxy/types';
 import { systemReachM } from '../../engine/worlds/system/reach';
 import { systemOfFrame } from '../../engine/worlds/system/records';
@@ -9,12 +11,15 @@ import { groundOf } from '../../engine/surface/frame';
 import { cross, dot, len, spin, unit } from '../../journey/orbits/vec';
 import type { Body, StarSystem } from '../../universe/systems/record';
 import { commonIn } from '../../universe/common';
-import { makeDefaultObs } from '../defaults';
+import { makeDefaultObs } from '../../engine/camera/defaults';
 import { readSystem, seedSystem, StarSystemHost, type SavedSystem } from '../star-systems/system';
 import { groundHeld } from '../things/held-ground';
 import { galaxyDistance } from './galaxy-eye';
 import { causeChainAt } from '../inquiry/causes';
 import type { BareSession } from '../index';
+
+type BodyFault = { kind: 'body'; id: string; message: string };
+const missingBody = (id: string): Result<never, BodyFault> => failed({ kind: 'body', id, message: 'Choose a body in this system' });
 
 export interface Place { at: Vec3; rows: number[] }
 
@@ -105,8 +110,7 @@ export class BareTravel {
     const star = this.find(xPx, yPx);
     if (!star) return false;
     this.stars.open(star);
-    this.go('');
-    return true;
+    return this.go('');
   }
 
   private placeAmongStars(eye: readonly number[]): readonly number[] {
@@ -153,9 +157,9 @@ export class BareTravel {
     this.session.markDirty();
   }
 
-  berth(id: string, from?: readonly number[]): Place {
+  berth(id: string, from?: readonly number[]): Result<Place, BodyFault> {
     const sphere = id ? this.stars.ball(id) : undefined;
-    if (id && !sphere) throw Error('Choose a body in this system');
+    if (id && !sphere) return missingBody(id);
     const reachM = sphere ? sphere.radiusM : systemReachM(systemOfFrame(this.place().frame));
     const { camera } = this, rotation = orbitRotationMatrix(camera);
     // source: tangent cone of a sphere fitted to the short side of the canvas
@@ -170,7 +174,7 @@ export class BareTravel {
         back = to;
       }
     }
-    return { at: back.map((x, i) => centre[i]! + x * distanceM) as Vec3, rows };
+    return succeeded({ at: back.map((x, i) => centre[i]! + x * distanceM) as Vec3, rows });
   }
 
   galaxyView(): Place {
@@ -181,16 +185,20 @@ export class BareTravel {
 
   galaxyCentre() { return convert({ frame: this.outside.scene, cell: [0, 0, 0], offset: [0, 0, 0] }, this.stars.frame!).offset; }
 
-  choose(id: string) {
-    if (id && !this.stars.ball(id)) throw Error('Choose a body in this system');
+  choose(id: string): Result<void, BodyFault> {
+    if (id && !this.stars.ball(id)) return missingBody(id);
     this.body = id;
     if (id) this.stars.keep(id);
+    return succeeded(undefined);
   }
 
   go(id: string) {
     const berth = this.berth(id);
-    this.choose(id);
-    this.put(berth);
+    if (!berth.ok) { noteFault(berth.error.message, id); return false; }
+    const chosen = this.choose(id);
+    if (!chosen.ok) { noteFault(chosen.error.message, id); return false; }
+    this.put(berth.value);
+    return true;
   }
 
   leave() {

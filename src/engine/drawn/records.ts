@@ -11,9 +11,10 @@ import { Hand, type HandData } from './placement/grow';
 import type { PageAsk } from './lines/page/index';
 import { linesOf } from './marks/ribbon';
 import { unitOf } from './marks/paths';
-import { MODES, type ModeId } from './marks/paper';
+import { MODES } from './marks/paper';
+import type { DrawnObs } from '../../makers/galaxy/obs';
 
-export interface DrawnSettings { mode: ModeId;   sketch?: 'arms' | 'whole' | 'envelope';   crossing?: 'trail' | 'cosmic' | 'ghost'; /** The deep field behind a galaxy, 0 to 1 (engine/drawn/lines/galaxy/scene.ts FirstSky): the engine's own setting, handed on by the renderer. */ field?: number;   page?: PageAsk;   scene?: string; pen?: number; colour?: boolean;   slip?: boolean;   own?: number; wobble?: number;   dots?: 'light' | 'first';   lines?: 'grown' | 'scans';   only?: 'pencil' | 'colour' }
+export type DrawnSettings = DrawnObs<PageAsk>;
 export const DRAWN = { pen: 1, own: .35, wobble: 1, anchors: 160000, layers: 256, stars: 160 } as const;
 export const drawnShader = (file: 'cells' | 'marks' | 'page') => resolveWgslModule(file + '.wgsl', { 'common.wgsl': common, 'cells.wgsl': cellsWgsl, 'marks.wgsl': marksWgsl, 'page.wgsl': pageWgsl });
 /** Nearer than this, in scale lengths, one is among the stars: its page was a picture from outside. */

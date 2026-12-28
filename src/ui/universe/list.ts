@@ -7,7 +7,7 @@ import { buildSave, openSave, packSave, type OpenSaveResult, type SaveResolvers 
 import type { UniverseChanges } from '../../names/change/updates';
 import { MOST_CHANGES, MOST_JSON, refusal } from '../../names/saving/check';
 import { WORLD } from '../../names/place/text';
-import { USUAL_UNIVERSE, isUniverse } from '../../names/universe';
+import { USUAL_UNIVERSE, isUniverse } from '../../core/random/universe';
 import type { SavedWorldView as SavedView } from '../../session/world-face';
 import { SAVE_FORMAT } from '../../names/saving/write';
 import { storageFault, type SaveFault } from '../../names/saving/fault';
@@ -156,7 +156,11 @@ export const toFile = (m: Made) => {
 };
 export function fromFile(json: string): Made | null {
   if (json.length > MOST_JSON) return null;
-  try { const x = JSON.parse(json) as { almagest?: unknown; last?: object }; return x?.almagest === 'universe' ? readMade({ ...x, ...(x.last ? { last: { when: 0, name: '', ...x.last } } : {}) }) : null; } catch { return null; }
+  const data = attempt(() => JSON.parse(json) as { almagest?: unknown; last?: object } | null,
+    cause => ({ kind: 'damaged file', cause } as const));
+  if (!data.ok || data.value?.almagest !== 'universe') return null;
+  const x = data.value;
+  return readMade({ ...x, ...(x.last ? { last: { when: 0, name: '', ...x.last } } : {}) });
 }
 export function openUniverseFile(json: string, resolvers?: SaveResolvers): { made: Made; opened: OpenSaveResult } | null {
   const made = fromFile(json);

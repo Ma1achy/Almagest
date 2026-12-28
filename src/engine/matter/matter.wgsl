@@ -32,7 +32,7 @@ struct MaterialRow {
   own: array<f32, 10>,
 }
 struct SubstanceRow {
-  sent: vec3f, index: f32,
+  sent: vec3f, front: f32,
   mirror: vec3f, metal: f32,
   loss: vec3f, scatter: f32,
   warm: vec3f, inertia: f32,
@@ -40,7 +40,7 @@ struct SubstanceRow {
 
 fn wide_row(x: u32) -> u32 { return select(x, NO_ROW, x == 0xffffu); }
 
-fn material_row(row: u32) -> MaterialRow {
+fn unpack_material(row: u32) -> MaterialRow {
   let o = matter_table[0].y + 4u * row;
   let a = matter_table[o];
   let b = matter_table[o + 1u];

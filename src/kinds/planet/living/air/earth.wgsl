@@ -47,7 +47,7 @@ fn old_falls(b: Ball, up: vec3f, h: f32, edge: vec4f) -> Fall {
   o.ways[0] = l.dir; o.beams[0] = l.light * sun.rgb * sky.w; o.sky = l.soft * sky.rgb * (0.35 + 0.65 * sky.w);
   return o;
 }
-fn old_sea(b: Ball, at: vec3f, d: vec3f, far: f32, pixel: f32) -> vec3f {
+fn old_sea_light(b: Ball, at: vec3f, d: vec3f, far: f32, pixel: f32) -> vec3f {
   let p = life_ground(at); let w1 = weather(p, 1); let foot = max(far * pixel, 0.004); let km = vec3f(p.x, -p.y, p.z) * b.radius; let n1 = old_grain(km, 60.0, 0.05, foot, 0.55, 301u); let n2 = old_grain(km, 9.0, 0.05, foot, 0.4, 311u);
   let ice = 1.0 - smoothstep(259.5, 263.0, 255.0 + 13.0 * weather(p, 0).x + 1.2 * n1 + 0.8 * n2); let whole = old_whole(b, at, 0.0); let sun = old_plane(2); let sky = old_plane(3); let mean = old_plane(4).rgb;
   let s = sun_way(BodyPoint(b.id, at, 0.0, 0.0), 0u); let mu0 = dot(at, s); let v = -d; let mv = max(dot(at, v), 0.02); let thru = sky.w; let beam = sun.w; var deep = 3000.0;

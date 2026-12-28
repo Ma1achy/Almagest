@@ -1,12 +1,13 @@
+import { broken } from '../../../core/result';
 // source: cloud/compact-look-4 compact-look/star3.cpp
-import { Table } from '../../../engine/memory/table';
-import noiseWgsl from '../noise.wgsl?raw';
+import { Table } from '../../../core/memory/table';
+import noiseWgsl from '../../../engine/study/shaders/star-noise.wgsl?raw';
 import windWgsl from './pulsar-wind.wgsl?raw';
 import neutronWgsl from './index.wgsl?raw';
 import { bellDraw, draw } from '../../../core/chain';
 import { seconds, type Moment } from '../../../universe/time/clock';
 import { phase, rate, turns } from '../../../universe/time/clock';
-import { flareAt, spinPower, plasmaAt, slipAt, slipHeat, type Compact, type Plasma } from '../../../universe/systems/stars/compact';
+import { flareAt, spinPower, plasmaAt, slipAt, slipHeat, type Compact, type CompactLook, type Plasma } from '../../../universe/systems/stars/compact';
 import type { Jobs } from '../../../engine/jobs/queue';
 import { CRUST, crustJobs, type CrustAsk, type CrustMade } from './crust';
 import type { Bands } from '../../../core/light/bands';
@@ -18,12 +19,6 @@ import type { BodyScene, Sphere } from '../../../engine/worlds/scene';
 import { starNoise } from '../noise';
 import { LAYER_TEXELS, layers, type TableRoom } from '../../../engine/worlds/layers';
 
-export interface CompactLook {
-  star: Compact; seed: number; /** seconds a turn */ day: number; /** kg */ mass: number;
-    axes: number[];
-    still: number[];
-    since: Moment;
-}
 export const CAPS = 8, SKIN = 140, LIGHT = LAYER_TEXELS, LIGHT_FROM = 500, LIGHT_SPAN = 2e7;
 export const NeutronRows = new Table('NEUTRON', {
   x: ['x', 'y', 'z', 'ball'], y: ['x', 'y', 'z', 'm'], z: ['x', 'y', 'z', 'turn'], axis: ['x', 'y', 'z', 'pole4'], heat: ['belt4', 'smear', 'caps', 'grid'], edge: ['r', 'g', 'b', 'fire'], plasma: ['size', 'span', 'core', 'load'],
@@ -93,7 +88,7 @@ export class NeutronLayer implements PartLayer {
   wanted(scene: BodyScene) { return NeutronLayer.wanted(scene); }
   entries(): GPUBindGroupEntry[] { return []; }
   write(f: BodyFrame, bands: Bands, scene: BodyScene, from: { seconds?: number }, _air?: unknown, room?: TableRoom): void {
-    if (!room) throw new Error('A neutron star needs its place among the tables');
+    if (!room) broken('A neutron star needs its place among the tables');
     const wide = f.order.map((s, row) => ({ s, row, a: s.radiusM / Math.hypot(...f.eyeKm[row]!) })).filter(x => x.s.compact?.star.kind === 'neutron star').sort((x, y) => y.a - x.a || (x.s.id < y.s.id ? -1 : 1))[0];
     const key = JSON.stringify(bands), gone = this.last === null || (from.seconds ?? Infinity) > 1 ? 0 : Math.abs(seconds(scene.time - this.last)); this.last = scene.time;
     if (!wide) { room.put(0, this.none); this.bandsOf = ''; return; }

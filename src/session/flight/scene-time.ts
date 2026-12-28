@@ -9,7 +9,8 @@ import { moment, seconds, steps, YEAR_S, type Moment } from '../../universe/time
 import { ageAt } from '../../universe/time/cosmology';
 import type { UniverseClock } from '../../universe/time/clock';
 import type { GalaxyScenarioSpec } from '../../makers/galaxy/presets/index';
-import type { ObsState, ProceduralGalaxyParams } from '../../makers/galaxy/types';
+import type { ProceduralGalaxyParams } from '../../makers/galaxy/types';
+import type { ObsState } from '../../makers/galaxy/obs';
 
 interface Timeline {
   readonly clock: UniverseClock;

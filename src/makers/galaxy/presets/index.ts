@@ -13,7 +13,8 @@ import {
 import { PRESETS as CORE_PRESETS, type CorePresetId } from './procedural';
 import { realGalaxyScenarios } from '../catalogue/real-galaxies';
 import { tierBudgets } from '../subsystems/galaxy-field';
-import type { ObsState, ProceduralGalaxyParams, QualityTierId } from '../types';
+import type { ProceduralGalaxyParams, QualityTierId } from '../types';
+import type { ObsState } from '../obs';
 import type { CameraState } from '../../../core/camera/state';
 import { lightFor, stellarBudget } from '../physics/galaxy-model';
 import type { Generator } from '../generator';

@@ -1,4 +1,4 @@
-import { Table } from '../memory/table';
+import { Table } from '../../core/memory/table';
 import { DUST_ANCHOR_ROWS } from '../../makers/galaxy/physics/dust/anchor';
 import { GAS_TABLE, GasParams } from '../../makers/galaxy/physics/dust/gas/rows';
 import { VT_LEVEL_BIAS } from '../../universe/web/lattice';

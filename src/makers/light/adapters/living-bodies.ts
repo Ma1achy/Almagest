@@ -17,7 +17,7 @@ import type { LivingBodyRecord } from '../records';
 
 const DEFAULT_GREEN_LEAF: Pigment = { chl: 42, car: 10, ant: 1, brown: 0.02, body: 0.6 };
 
-// source: Leaf water NIR absorption (engine/matter/surface/substances.ts WATER) + Kubelka-Munk pigment slab (core/light/pigment.ts).
+// source: Leaf water NIR absorption (makers/stuffs/substances.ts WATER) + Kubelka-Munk pigment slab (core/light/pigment.ts).
 function leafPartitionAtNu(
   nuHz: number,
   pigment: Pigment,
@@ -193,7 +193,7 @@ export function livingBodyGives(
         direction,
         watts: scattered.watts,
         basis: 'measured',
-        source: isPlant ? 'core/light/pigment.ts PROSPECT + Jacquemoud & Baret 1990' : 'engine/matter/surface/substances.ts',
+        source: isPlant ? 'core/light/pigment.ts PROSPECT + Jacquemoud & Baret 1990' : 'makers/stuffs/substances.ts',
       });
     }
 

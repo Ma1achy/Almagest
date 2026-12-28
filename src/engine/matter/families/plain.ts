@@ -1,4 +1,4 @@
-import { matterOf } from '../base';
+import { matterOf } from '../../../core/matter/base.twin';
 import type { Family } from '../../../core/matter/types';
 
 export const plain: Family = {

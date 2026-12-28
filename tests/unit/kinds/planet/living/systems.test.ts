@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { makeSystem } from '../../../../../src/universe/systems/make';
-import { outward, placed, systemFrame } from '../../../../../src/engine/worlds/system/index';
+import { outward, placed, systemFrame } from '../../../../../src/session/star-systems/scene';
 import { places } from '../../../../../src/universe/systems/orbits/orbit';
 import { sceneFrame } from '../../../../../src/universe/time/scene-frames';
-import { wet } from '../../../../../src/engine/worlds/living/record';
+import { wet } from '../../../../../src/makers/worlds/living/record';
 import type { Vector3 } from '../../../../../src/core/light/sunlight';
 
 describe('living planets in the systems of stars', () => {

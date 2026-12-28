@@ -1,5 +1,6 @@
-import { filmDevice } from '../film/device';
-import type { ObsState } from '../../makers/galaxy/types';
+import { broken } from '../../core/result';
+import { filmDevice } from '../../makers/galaxy/spectrum/film-device';
+import type { ObsState } from '../../makers/galaxy/obs';
 import { cameraFocalPx, type CameraState } from '../../core/camera/state';
 import { instrumentFor } from './state';
 
@@ -11,7 +12,7 @@ export function lensLimits(native: number, range?: LensRange, unlocked = false) 
   return {
     min, max, adjustable: unlocked || min < max,
     resolve(value: number) {
-      if (!(value > 0 && Number.isFinite(value))) throw new RangeError('Invalid focal length');
+      if (!(value > 0 && Number.isFinite(value))) broken('Invalid focal length', RangeError);
       return unlocked ? value : Math.min(max,Math.max(min,value));
     },
     modded: (value:number) => value < min || value > max,

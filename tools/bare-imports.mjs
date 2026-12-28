@@ -7,7 +7,7 @@ const base = ['index.html', entry, 'src/engine/frame/world.ts', 'src/engine/fram
 
 function photographic(file) {
   if (file.endsWith('.wgsl')) return !/^(?:src\/engine\/debug-picture\/pass\.wgsl|src\/engine\/views\/rows\.wgsl|src\/engine\/views\/paint\.wgsl|src\/engine\/views\/census\.wgsl)$/.test(file);
-  return /^src\/engine\/(renderer(-owner)?(\.ts)?$|photograph(\.ts)?$|film\/|drawn\/|shaders\/|shader-imports|camera\/(camera-optics|stpsf|graph\/|observe\/psf))|^src\/engine\/camera\/optics|^src\/engine\/camera\/telescope\/psf/.test(file)
+  return /^src\/engine\/(renderer(-owner)?(\.ts)?$|photograph(\.ts)?$|film\/|drawn\/|shaders\/|shader-imports|camera\/(camera-optics|stpsf|graph\/|observe\/psf))|^src\/engine\/camera\/optics|^src\/engine\/camera\/telescope\/psf|^src\/makers\/galaxy\/spectrum\/film-device/.test(file)
     || /^src\/generated\/(stpsf|effective|blue-noise|hole-far-table)\./.test(file)
     || /^data\/(parts|devices|film|camera|optics)\//.test(file);
 }

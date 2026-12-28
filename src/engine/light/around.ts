@@ -1,4 +1,4 @@
-import type { Vector3 } from './open';
+import type { Vector3 } from '../../core/light/open';
 
 const MANY = 24, WAYS: readonly Vector3[] = Array.from({ length: MANY }, (_, i) => { const r = Math.sqrt((i + 0.5) / MANY), a = i * 2.399963; return [r * Math.cos(a), r * Math.sin(a), Math.sqrt(1 - r * r)]; });
 /**

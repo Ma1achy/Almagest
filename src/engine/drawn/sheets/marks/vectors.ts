@@ -1,15 +1,5 @@
-/**
- * The placed vector drawings as the GPU reads them (ADR 0003, 0006): the library's tables
- * (src/marks/vector.ts `packVectors`, built once per set of drawings), the instance table of the
- * rows `vectorRows` places for a view (./parts.ts), and the stellar streams' polylines cut into
- * slots for their marks. compute/vector-expand.wgsl and its CPU twin
- * (src/fallback/kernels/vector.ts) expand them.
- *
- * Tiers (ADR 0010): which drawings are placed, with which warp, and so how many capsule, dot and
- * blob slots each takes, is the model tier (`describeVectors`); where they are, the per-view
- * matrices and the streams' slot counts (which follow the zoom), is the view tier (`vectorView`),
- * a few dozen rows and segments packed on the CPU.
- */
+import { broken } from '../../../../core/result';
+// source: ADR 0003, 0006, 0010, vector placement.
 import type { Params } from '../../lines/params';
 import type { StructLayout } from '../../lines/galaxy/instance';
 import {
@@ -320,7 +310,7 @@ export function vectorView(
   hatches: readonly VectorRow[] = [],
 ): VectorView {
   const rows = [...vectorRows(P, V, meta, D.parts, cam, D.companions), ...hatches];
-  if (rows.length !== D.nInst) throw new Error('the placed drawings changed with the view');
+  if (rows.length !== D.nInst) broken('the placed drawings changed with the view');
   const dimA = dimsLines(P) ? f(inclKeep(f(Math.cos((cam.incl * Math.PI) / 180)), false)) : 0;
   const inst = new ArrayBuffer(Math.max(1, rows.length) * VINST_LAYOUT.size);
   const fl = new Float32Array(inst);

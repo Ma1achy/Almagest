@@ -1,8 +1,8 @@
 import { CELLS, direction, nodeAt } from '../../../../core/math/cube';
 import { dot, unit } from '../../../../makers/land/noise';
-import { sheet, world, type Land } from '../ground/relief';
-import { LAKE, REACH } from '../../../../engine/worlds/living/globe';
-import { wet } from '../../../../engine/worlds/living/record';
+import { sheet, world, type Land } from '../../../../makers/worlds/land/ground/relief';
+import { LAKE, REACH } from '../../../../makers/worlds/living/globe';
+import { wet } from '../../../../makers/worlds/living/record';
 import type { Vector3 } from '../../../../core/light/sunlight';
 
 export type MarkKind = 'peak' | 'sea' | 'land' | 'island' | 'crater' | 'lake' | 'river';

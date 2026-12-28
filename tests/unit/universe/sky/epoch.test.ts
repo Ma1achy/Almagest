@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 import { expect, it, vi } from 'vitest';
 import { cameraEye, cameraFocalPx, cameraRotationMatrix, defaultCamera } from '../../../../src/core/camera/state';
 import { PRESETS } from '../../../../src/makers/galaxy/presets/galaxies';
@@ -5,7 +6,7 @@ import { galaxyScale } from '../../../../src/makers/galaxy/scene/units';
 import type { ProceduralGalaxyParams } from '../../../../src/makers/galaxy/types';
 import { fieldService } from '../../../../src/search/field/service';
 import { FieldSource } from '../../../../src/search/field/site';
-import { ensureParamDefaults, makeDefaultObs } from '../../../../src/session/defaults';
+import { ensureParamDefaults, makeDefaultObs } from '../../../../src/engine/camera/defaults';
 import { HOME, moved, Universe, type Host } from '../../../../src/session/universe';
 import { openCatalogue, pickRows, placeOf } from '../../../../src/universe/catalogue/index';
 import { steps, UniverseClock, YEAR_S } from '../../../../src/universe/time/clock';
@@ -41,7 +42,7 @@ function session() {
     const ask = take('record');
     expect(ask.args[1]).toBe(eta);
     const result = record(ask.args[0] as Address);
-    reply(ask, { ...result, eta, place: moved(result.place, [shiftMpc, 0, 0]) });
+    reply(ask, { ok: true, value: { ...result, eta, place: moved(result.place, [shiftMpc, 0, 0]) } });
     await flush();
   };
   const cone = (method: string, eta: number) => {
@@ -210,7 +211,7 @@ it('can leave a pending seek, ignore its reply and renew a guest even with the s
 it('asks the catalogue to recover the emission time left out of the shipped rows', async () => {
   const x = session(), { u, stage } = x;
   const sky = openCatalogue();
-  const home = sky.recordNow(HOME, TODAY.eta);
+  const home = valueOf(sky.recordNow(HOME, TODAY.eta));
   const origin = placeOf([home.place.cell[0] + 25, home.place.cell[1], home.place.cell[2]]);
   const shipped = x.rows(0, 0);
   // The clock stands, so that the rows are published within the first frame's share on any machine.
@@ -221,8 +222,13 @@ it('asks the catalogue to recover the emission time left out of the shipped rows
   expect(call.args).toEqual([HOME, TODAY.eta, true, origin]);
   const answer = await sky.record(...call.args as Parameters<typeof sky.record>);
   x.reply(call, answer);
-  expect((await request).eta).toBeLessThan(TODAY.eta);
-  expect(answer).toEqual(sky.recordNow(HOME, answer.eta));
+  const received = await request;
+  expect(received).toEqual(answer);
+  expect(answer.ok).toBe(true);
+  if (answer.ok) {
+    expect(answer.value.eta).toBeLessThan(TODAY.eta);
+    expect(answer.value).toEqual(valueOf(sky.recordNow(HOME, answer.value.eta)));
+  }
   u.close(); timer.mockRestore();
 });
 
@@ -233,7 +239,7 @@ it('changes the field survey epoch with ticks and restores the original field an
     const host = source.host(address);
     const eta = nowIn(NONE, time).eta;
     expect(host.record()?.eta).toBe(eta);
-    const field = page({ address, field: 'universe.growth', view: { side: 2, pointer: {} } });
+    const field = valueOf(page({ address, field: 'universe.growth', view: { side: 2, pointer: {} } }));
     expect(field.pointer?.value).toBe(growth(zOfEta(eta)));
     return { field, record: host.record() };
   };
@@ -301,4 +307,17 @@ it('keeps an edit made while the replacement scene is waiting for its first rows
   expect(u.stage.params).toEqual(edited);
   expect(u.catalogue().list.map(s => s.key)).toEqual([keyOf(HOME), keyOf(KEPT[1]!.at)]);
   u.close();
+});
+
+it('tells why a catalogue lookup failed and asks again on a new visit', async () => {
+  const x = session();
+  try {
+    const first = x.u.open();
+    x.reply(x.take('record'), { ok: false, error: { kind: 'halo', address: HOME, message: 'No halo at that address' } });
+    await first;
+    expect(x.u.trouble).toBe('No halo at that address');
+    const next = x.u.record({ galaxy: HOME });
+    await x.stage(TODAY.eta);
+    expect((await next).ok).toBe(true);
+  } finally { x.u.close(); }
 });

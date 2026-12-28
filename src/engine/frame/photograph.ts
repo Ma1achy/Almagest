@@ -1,7 +1,8 @@
 import type { FrameTelemetry } from './telemetry';
 import type { CameraState } from '../../core/camera/state';
 import type { PointSourceBuffer } from '../points/buffer.gpu';
-import type { ObsState, ProceduralGalaxyParams } from '../../makers/galaxy/types';
+import type { ProceduralGalaxyParams } from '../../makers/galaxy/types';
+import type { ObsState } from '../../makers/galaxy/obs';
 
 export interface PhotographFrame {
   args: [params: ProceduralGalaxyParams, camera: CameraState, obs: ObsState,

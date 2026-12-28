@@ -2,19 +2,19 @@ import { crustFields } from './crust';
 import { CELLS, direction, faceOf, FINEST_TEXEL_M, nodeAt, texelM } from '../../../core/math/cube';
 import { len } from '../../../makers/land/noise';
 import { STEFAN } from '../../../universe/systems/record';
-import { density } from '../../../kinds/planet/land/craters';
+import { density } from '../../../makers/worlds/land/craters';
 import { dryRockWarmthK, madeMatter } from '../../../kinds/planet/land/made/matter';
 import { steep } from '../../../kinds/planet/land/page/index';
-import { listOf, matter, sheet, type Matter } from '../../../kinds/planet/land/ground/relief';
+import { listOf, matter, sheet, type Matter } from '../../../makers/worlds/land/ground/relief';
 import {
   BIOMES, LIFE_LEVELS, biomeIndexAt, craterAgeAt, iceShareAt, lifeIndexAt,
   riverFlowAt, volcanicHeatAt, waterDepthAt,
 } from '../../../kinds/planet/land/ground/surface-fields';
-import { growing, LIVE, type LivingSheet } from '../../../kinds/planet/living/ground/relief';
-import { wet } from '../../../engine/worlds/living/record';
-import { causeLevel } from '../../../kinds/planet/living/ground/causes';
+import { growing, LIVE, type LivingSheet } from '../../../makers/worlds/living/ground/relief';
+import { wet } from '../../../makers/worlds/living/record';
+import { causeLevel } from '../../../makers/worlds/living/ground/causes';
 import { slopeAt } from '../../../makers/flora/sites/grown';
-import { entries, log, missing, share } from '../../field.ts';
+import { entries, log, missing, share, withScience } from '../../field.ts';
 import type { FieldSite } from '../site';
 
 const finest = 'terrain level down to ' + FINEST_TEXEL_M + ' m';
@@ -77,7 +77,7 @@ function material(s: FieldSite) {
   made.set(s, result);
   return result;
 }
-export const groundFields = [
+export const groundFields = withScience([
   surface('physics', 'height', 'Ground height', 'm', s => {
     const { fields, point } = at(s);
     return fields.at('land.height', point);
@@ -128,4 +128,8 @@ export const groundFields = [
   roots('generation', 'whole', 'Unbroken wood and daylight', 'weight', s => s.forest()?.here.whole, [], share),
   ...crustFields,
   ...missing('ground', 'ground', 'physics', 'No local catalogue reading', { stress: 'Rock stress', pressure: 'Pore pressure' }),
-];
+], {
+  geology: 'height broken exposure craters fresh held grain0 grain1 grain2 grain3 loose slope bank soil stress pressure',
+  climate: 'level water warmth swing soaked wet snow rain',
+  life: 'whole',
+});

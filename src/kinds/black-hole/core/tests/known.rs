@@ -2,7 +2,7 @@
 use hole_disc::{light, model::{Disc, Record}};
 
 fn lines(kind: &str) -> Vec<Vec<f64>> {
-    include_str!("known.txt").lines().filter_map(|l| { let mut w = l.split(' '); (w.next() == Some(kind)).then(|| w.map(|x| x.parse().unwrap()).collect()) }).collect()
+    include_str!("known.txt").lines().filter_map(|l| { let mut w = l.split(' '); (w.next() == Some(kind)).then(|| w.map(|x| x.parse().expect("the numerical columns of the study fixture are floats")).collect()) }).collect()
 }
 fn broad() -> Record { let mut r = Record::thin(); r.rate = 1e-4; r.floor = 0.15; let p = &mut r.pattern; p.life = 0.35; p.cells = 10.0; p.slope = 0.3; p.warp = 0.6; p.tall = 2.0; p.born = 3.0; p.lean = 1.0; p.wide = 5.0; p.ease = 0.2; r }
 fn near(a: f64, b: f64, by: f64, what: &str) { assert!((a - b).abs() <= by, "{what}: {a} against {b}"); }

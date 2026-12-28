@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { loadTable, stencils } from '../../../../src/engine/film/halation';
-import { library } from '../../../../src/engine/film/device';
+import { library } from '../../../../src/makers/galaxy/spectrum/film-device';
 import { truncateTaps } from '../../../../src/engine/film/halation/taps';
-import type { Medium } from '../../../../src/engine/film/device';
+import type { Medium } from '../../../../src/makers/galaxy/spectrum/film-device';
 
 it('keeps the same strongest halation taps at every speed and each level sum', async () => {
   await loadTable('cinestill');

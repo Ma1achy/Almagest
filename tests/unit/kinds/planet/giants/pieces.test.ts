@@ -1,3 +1,4 @@
+import { valueOf } from '../../../names/value';
 /** Close pieces of weather, and the kinds that nobody has seen, are the old makers' (cloud/planet-giants near.py `patch`, beyond.py): numbers on small grids in tests/giants/old.json. */
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
@@ -13,7 +14,7 @@ const whole = <T>(g: Generator<number, T>): T => { for (;;) { const s = g.next()
 it.each([[300, 9000, 6000, 0], [30, 900, 600, 1]])('a piece at %i km a texel has the old cloud, dye, height and clearings, with its small heads', async (km, wide, tall, which) => {
   const m: PieceMap = whole(pieceMap(FLOWS.jupiter(64, 5, { spinup: 1, keep: 8, dt: 5400 }), KINDS.jupiter, { kind: 'jupiter', lon: -55, lat: -20, wide, tall, km, touched: false }, 1)); expect([m.nx, m.ny]).toEqual([30, 20]);
   old.pieces.far[which]!.forEach((row, j) => row.forEach(([c, d, h, open], i) => { const o = (4 * j * m.nx + 5 * i) * FIELDS, [x, y] = axes(KINDS.jupiter, c!, d!); expect(Math.abs(m.data[o]! - x)).toBeLessThan(1e-3); expect(Math.abs(m.data[o + 1]! - y)).toBeLessThan(1e-3); expect(Math.abs(m.data[o + 2]! - h!)).toBeLessThan(.02); expect(Math.abs(m.data[o + 3]! - open!)).toBeLessThan(1e-3); }));
-  const back = await unpackPiece((await packPiece(m, 3, 4, 5)).buffer); expect([back.nx, back.ny, back.km]).toEqual([30, 20, km]); let off = 0; for (let i = 0; i < 600; i++) off += (back.data[i]! / 255 * 3 - m.data[i * FIELDS]!) ** 2 / 600; expect(Math.sqrt(off)).toBeLessThan(.05); expect([...back.axes].slice(0, 3)).toEqual([...new Float32Array(m.centre)]);
+  const back = valueOf(await unpackPiece((valueOf(await packPiece(m, 3, 4, 5))).buffer)); expect([back.nx, back.ny, back.km]).toEqual([30, 20, km]); let off = 0; for (let i = 0; i < 600; i++) off += (back.data[i]! / 255 * 3 - m.data[i * FIELDS]!) ** 2 / 600; expect(Math.sqrt(off)).toBeLessThan(.05); expect([...back.axes].slice(0, 3)).toEqual([...new Float32Array(m.centre)]);
 });
 it.each(['puffy', 'helium', 'spinner', 'dwarf'] as const)('%s has the old cloud and noise', k => {
   const o = old.pieces[k], m = whole(giantMap(FLOWS[k](o.ny, 5, { spinup: 2 }), KINDS[k], 64));
@@ -21,8 +22,8 @@ it.each(['puffy', 'helium', 'spinner', 'dwarf'] as const)('%s has the old cloud 
 }, 120000);
 it('the waves of a plane give it back to within their step, whatever its size', () => {
   for (const [w, h] of [[37, 22], [64, 64], [5, 131]] as const) {
-    const x = Float32Array.from({ length: w * h }, (_, i) => 120 + 90 * Math.sin(i % w / 5) * Math.cos(Math.floor(i / w) / 7) + (i * 7919 % 13)), b = waves(x, w, h, .2), back = unwaved(b, 0, w, h, .2); expect(back.used).toBe(b.length); x.forEach((v, i) => expect(Math.abs(back.plane[i]! - v)).toBeLessThan(1));
-    const rough = unwaved(waves(x, w, h, 8), 0, w, h, 8).plane; expect(Math.sqrt(x.reduce((a, v, i) => a + (rough[i]! - v) ** 2, 0) / x.length)).toBeLessThan(4);
+    const x = Float32Array.from({ length: w * h }, (_, i) => 120 + 90 * Math.sin(i % w / 5) * Math.cos(Math.floor(i / w) / 7) + (i * 7919 % 13)), b = valueOf(waves(x, w, h, .2)), back = unwaved(b, 0, w, h, .2); expect(back.used).toBe(b.length); x.forEach((v, i) => expect(Math.abs(back.plane[i]! - v)).toBeLessThan(1));
+    const rough = unwaved(valueOf(waves(x, w, h, 8)), 0, w, h, 8).plane; expect(Math.sqrt(x.reduce((a, v, i) => a + (rough[i]! - v) ** 2, 0) / x.length)).toBeLessThan(4);
   }
 });
 it('a piece comes only near it, stays a while, and none is there for a planet seen whole', () => {

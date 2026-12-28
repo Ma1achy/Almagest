@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 import { afterEach, expect, it, vi } from 'vitest';
 import { defaultCamera } from '../../../../src/core/camera/state';
 import { BareSelection } from '../../../../src/session/selection';
@@ -7,7 +8,7 @@ import type { GpuContext } from '../../../../src/engine/gpu/context.gpu';
 import { Hosts, type FlatFrame } from '../../../../src/engine/frame/hosts';
 import { BareRenderer } from '../../../../src/engine/frame/render.gpu';
 import { openWeb } from '../../engine/web/open';
-import { GLYPHS } from '../../../../src/ui/drawing/dots';
+import { GLYPHS } from '../../../../src/core/drawing/dots';
 import { flightFrames } from '../../../../src/universe/time/scene-frames';
 import { simulated } from '../device';
 
@@ -15,7 +16,7 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 async function flight() {
   const sim = simulated();
-  const host = await FlatHost.create(sim.device, sim.canvas);
+  const host = valueOf(await FlatHost.create(sim.device, sim.canvas));
   const hosts = new Hosts<FlatFrame>();
   hosts.add(host);
   const gpu = { submitted: vi.fn(), lease: { device: sim.device } } as unknown as GpuContext;

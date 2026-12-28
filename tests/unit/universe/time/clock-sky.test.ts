@@ -1,6 +1,7 @@
+import { valueOf } from '../../names/value';
 import { expect, it, vi } from 'vitest';
 import { defaultCamera } from '../../../../src/core/camera/state';
-import { makeDefaultObs, ensureParamDefaults } from '../../../../src/session/defaults';
+import { makeDefaultObs, ensureParamDefaults } from '../../../../src/engine/camera/defaults';
 import { HOME, Universe, type Host } from '../../../../src/session/universe';
 import { PRESETS } from '../../../../src/makers/galaxy/presets/galaxies';
 import type { ProceduralGalaxyParams } from '../../../../src/makers/galaxy/types';
@@ -86,9 +87,9 @@ it('opens a row at the epoch its light left, even inside the former near cut', a
 it('refuses wraps before host generation and packing and uses the same seed rule for named addresses', () => {
   const sky = openCatalogue();
   for (const x of [2 ** 31, -(2 ** 31) - 1]) {
-    expect(() => sky.recordNow({ level: 12, cell: [x, 0, 0], path: [0] }, TODAY.eta)).toThrow(/outside/i);
-    expect(() => sky.hosts(12, [0, Math.floor(x / 64), 0])).toThrow(/outside/i);
-    expect(() => placeEntry(new DataView(new ArrayBuffer(64)), 0, [0, 0, x], [0, 0, 0], 0, 1)).toThrow(/outside/i);
+    expect(sky.recordNow({ level: 12, cell: [x, 0, 0], path: [0] }, TODAY.eta)).toMatchObject({ ok: false, error: { kind: 'cell', message: expect.stringMatching(/outside/i) } });
+    expect(sky.hosts(12, [0, Math.floor(x / 64), 0])).toMatchObject({ ok: false, error: { kind: 'cell', message: expect.stringMatching(/outside/i) } });
+    expect(placeEntry(new DataView(new ArrayBuffer(64)), 0, [0, 0, x], [0, 0, 0], 0, 1)).toMatchObject({ ok: false, error: { kind: 'cell', message: expect.stringMatching(/outside/i) } });
   }
   expect(drawnSeed(1, HOME) % 2 ** 32).toBe(galaxySeed(1, HOME));
 });
@@ -101,7 +102,7 @@ it('breaks equal light and name ties by full address across worker order', () =>
 });
 
 it('rebuilds real galaxy records by age and returns to the same bits', () => {
-  const sky = openCatalogue(), at = (t: bigint) => sky.recordNow(HOME, nowIn(commonIn({}), t).eta);
+  const sky = openCatalogue(), at = (t: bigint) => valueOf(sky.recordNow(HOME, nowIn(commonIn({}), t).eta));
   const present = at(0n), then = at(past);
   expect(then.galaxy.stars).not.toBe(present.galaxy.stars);
   expect(at(0n)).toEqual(present);
@@ -109,17 +110,17 @@ it('rebuilds real galaxy records by age and returns to the same bits', () => {
 
 it('keeps the original slot at emission and resolves its surviving host after a merger', () => {
   const sky = openCatalogue(), eta = nowIn(NONE, past * 8n).eta;
-  const origin = sky.recordNow(HOME, eta).place;
+  const origin = valueOf(sky.recordNow(HOME, eta)).place;
   const rows = sky.around(origin, 2, { etaNow: eta, s: 0, origin }, 1e10);
   for (let i = 0; i < rows.count; i++) {
     const a = addressRow(rows, i);
     if (a.path.length < 2) continue;
-    const after = sky.recordNow(a, TODAY.eta, true);
+    const after = valueOf(sky.recordNow(a, TODAY.eta, true));
     if (after.address.path.length === a.path.length) continue;
-    expect(sky.recordNow(a, eta).address).toEqual(a);
-    expect(() => sky.recordNow(a, TODAY.eta)).toThrow(/merged/);
+    expect(valueOf(sky.recordNow(a, eta)).address).toEqual(a);
+    expect(sky.recordNow(a, TODAY.eta)).toMatchObject({ ok: false, error: { kind: 'merged', address: a } });
     expect(after.address).toEqual({ ...a, path: a.path.slice(0, after.address.path.length) });
-    expect(after).toEqual(sky.recordNow(after.address, TODAY.eta));
+    expect(after).toEqual(valueOf(sky.recordNow(after.address, TODAY.eta)));
     return;
   }
   throw new Error('Expected at least one merger in the sample');

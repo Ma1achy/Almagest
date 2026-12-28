@@ -1,3 +1,4 @@
+import { valueOf } from '../names/value';
 import { expect, it, vi } from 'vitest';
 import { bareView } from '../../../src/app/views/cards';
 import { viewKey } from '../../../src/app/views/key';
@@ -6,7 +7,7 @@ import { positionAt, convert, type Vec3 } from '../../../src/core/camera/frames'
 import { cameraIn } from '../../../src/core/camera/view-axes';
 import type { BareRequest } from '../../../src/engine/frame/choice';
 import { systemFrames } from '../../../src/engine/worlds/scene';
-import { outward, placed, systemFrame } from '../../../src/engine/worlds/system/index';
+import { outward, placed, systemFrame } from '../../../src/session/star-systems/scene';
 import { DEBUG } from '../../../src/engine/config/debug-overlay';
 import { FlatScene, Shape } from '../../../src/engine/debug-picture/scene';
 import { heatColour, planetColour } from '../../../src/engine/level/system';
@@ -23,7 +24,7 @@ import { withLife } from '../../../src/universe/common';
 import { sceneFrame } from '../../../src/universe/time/scene-frames';
 import { makeSystem } from '../../../src/universe/systems/make';
 import { AU } from '../../../src/universe/systems/record';
-import { GLYPHS } from '../../../src/ui/drawing/dots';
+import { GLYPHS } from '../../../src/core/drawing/dots';
 
 const system = withLife(makeSystem({ seed: 33, mass: 1, age: 4.6, metals: 0, stars: 1 }), { imagined: 0, peoples: 1 });
 const scene = sceneFrame(1), frame = systemFrame(system, scene, [1, 2, .1]);
@@ -203,6 +204,6 @@ it('grows lines and names with projected size and retraces that growth on depart
 });
 
 it('identifies the signs and lines in the plain key', () => {
-  const labels = viewKey(bareView('bare')!).map(k => k.label).join(' ').toLowerCase();
+  const labels = viewKey(valueOf(bareView('bare'))!).map(k => k.label).join(' ').toLowerCase();
   for (const term of ['sun', 'planet', 'moon', 'ship', 'orbit', 'belt', 'cross', 'square']) expect(labels).toContain(term);
 });

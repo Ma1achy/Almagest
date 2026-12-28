@@ -20,7 +20,7 @@ export class BareChanges {
       star, frameId: travel.stars.frame.id, balls: () => travel.stars.balls(), scene: travel.stars.scene,
       knownFrameIds: travel.flightFrames().known.map(f => f.id),
     } : null;
-    return this.kept.update(this.store, address, () => addressOf(address), system);
+    return this.kept.update(this.store, address, this.session.flightFrames().scene.id, () => addressOf(address), system);
   }
 
   list(): BareChangeEntry[] {
@@ -35,8 +35,7 @@ export class BareChanges {
     if (!star) { this.session.leave(); return true; }
     const travel = await this.session.visit(), open = travel.stars.address?.star;
     if (!open || starAddrKey(galaxy, open) !== starAddrKey(galaxy, star)) travel.stars.open({ ...star, mass: 1, star: true });
-    travel.go(body && travel.stars.ball(body) ? body : '');
-    return true;
+    return travel.go(body ?? '');
   }
 
   private moved(done: boolean): boolean {

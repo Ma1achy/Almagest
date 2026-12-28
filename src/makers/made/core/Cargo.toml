@@ -14,5 +14,3 @@ panic = "abort"
 strip = true
 
 [workspace]
-
-# Build: tools/made/build.sh (the flag keeps the path of the home folder of whoever builds out of the file).

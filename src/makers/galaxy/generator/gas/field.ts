@@ -5,9 +5,11 @@ import type { AnalyticDiscGas } from '../../physics/gas/field';
 import { MYR_PER_KPC_PER_KMS } from '../../../../core/math/dynamics-units';
 import { randF32 } from '../../../../core/random/rng';
 import { MILKY_WAY } from '../../catalogue/milky-way';
-import { STREAM_PHOTO_DUST } from '../../../../core/stream/names';
+import { STREAM_PHOTO_DUST } from '../../../../universe/stream/names';
 import { armResponse } from '../../physics/gas/flow/arm-response';
-import { barDensity, barFlow, orbitPoint, type BarFlow } from '../../physics/gas/flow/bar';
+import { barRow, barSense } from '../../physics/gas/flow/bar-row';
+import { gaussian, barWeight } from '../../physics/gas/flow/profile.twin';
+import { barFlow, orbitPoint, type BarFlow } from '../../physics/gas/flow/bar';
 import { dustToGas, oh12 } from '../../physics/gas/light/metallicity';
 import { leroyPressure } from '../../physics/gas/pressure';
 import { atomicColumn, molecularColumn, type GasProfiles } from '../../physics/gas/profiles';
@@ -30,19 +32,10 @@ export interface GasField {
 
 export const bins = 64;
 const turn = 2 * Math.PI;
-const gaussian = (x: number) => Math.exp(-.5 * x * x);
 function normalise(a: Float64Array) {
   const mean = a.reduce((s, v) => s + v) / a.length;
   if (!mean) return a.fill(1);
   for (let i = 0; i < a.length; i++) a[i]! /= mean;
-}
-
-export const barSense = (ctx: GalaxyStructureContext) => ctx.winding < 0 ? 1 : -1;
-function barWeight(ctx: GalaxyStructureContext, flow: BarFlow | null, r: number, phi: number) {
-  const length = Math.max(ctx.params.barLen, p.barMinimum);
-  if (!flow || ctx.wBar === 0 || r >= length) return 1;
-  const d = barDensity(flow, r * flow.length / length, barSense(ctx) * (phi - ctx.barAngleRad));
-  return 1 + ctx.wBar * (d - 1) * (1 - smoothstep01(.88, 1, r / length));
 }
 
 function fft(re: Float64Array, im: Float64Array, inverse: boolean) {
@@ -164,6 +157,7 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
   const { sceneR, arms, sin, response, phase, drift, activity, ring, oval, barGate, local, centres, compression, capture, sheetWidth, direction } =
     ringParameters(ctx, m, g, r, n);
   const upstream = ringSpurs(ctx, sceneR, phase);
+  const barProfile = barRow(ctx, flow, sceneR, p.barMinimum);
   const W = new Float64Array(n), HI = new Float64Array(n), H2 = new Float64Array(n), lanes = new Float64Array(n), fragments = new Float64Array(n);
   const sheet = new Float64Array(n);
   for (let i = 0; i < n; i++) {
@@ -200,7 +194,7 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
     const crowding = 1 + 2 * Math.max(0, ctx.params.ring) *
       gaussian((ringRadius - ring) / (.08 * ring));
     const excess = shock - 1 + wake * Math.max(0, response.profile[0]! - 1);
-    W[i] = (1 + activity * barGate * excess) * fragmentsGain * nuclear * crowding * barWeight(ctx, flow, sceneR, phi);
+    W[i] = (1 + activity * barGate * excess) * fragmentsGain * nuclear * crowding * (flow ? barWeight(barProfile, phi - ctx.barAngleRad, flow.density) : 1);
   }
   normalise(W);
   const hi = g.sigmaHI(r), h2 = g.sigmaH2(r), stars = m.stars.surfaceDensity(r) / 1e6;

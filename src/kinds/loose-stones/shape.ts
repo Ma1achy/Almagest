@@ -1,8 +1,9 @@
 // source: cloud/ground-close bf3e85e17 (stone.rs Parts::Block)
-import { vnoise3d } from '../../core/random/noise';
+import { vnoise3d } from '../../universe/stream/noise';
 import { randF32 } from '../../core/random/rng';
 import type { Vector3 } from '../../core/matter/types';
-import { ballMesh, packNormal } from '../../engine/surface/ball';
+import { ballMesh } from '../../engine/surface/ball';
+import { packNormal } from '../../core/math/normal';
 
 export const SHAPES = 8, PLANES = 12, BITES = 6;
 const AXES = [0.72, 0.52] as const;

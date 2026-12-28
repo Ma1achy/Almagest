@@ -4,7 +4,7 @@ import { convertVector, type Vec3 } from '../../../../src/core/camera/frames';
 import { faceOf } from '../../../../src/core/math/cube';
 import type { Cell, PlaceContext } from '../../../../src/engine/things/kind';
 import { makePage } from '../../../../src/kinds/planet/land/page/index';
-import { world as landWorld } from '../../../../src/kinds/planet/land/ground/relief';
+import { world as landWorld } from '../../../../src/makers/worlds/land/ground/relief';
 import { RADIATIVE_SPLAT_3D_FLOATS } from '../../../../src/makers/galaxy/types';
 import type { BareSession } from '../../../../src/session/index';
 import { Hands, type Event } from '../../../../src/ui/controls/hands';

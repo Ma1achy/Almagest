@@ -3,7 +3,7 @@ import { DIG_HEIGHT_KPC } from '../params';
 import { reynoldsLayer } from '../../physics/gas/flow/reynolds';
 import { ALPHA_B, PC_CM, absorbedRate, nebularFraction, recombination, stromgrenPc, ionisingSite } from './ionisation';
 import { randF32 } from '../../../../core/random/rng';
-import { STREAM_PHOTO_KNOTS } from '../../../../core/stream/names';
+import { STREAM_PHOTO_KNOTS } from '../../../../universe/stream/names';
 import { SplatArchetype, SplatComponent } from '../../types';
 import {
   barHook,

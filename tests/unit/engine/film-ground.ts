@@ -1,11 +1,11 @@
 import { faceOf, finestLevel } from '../../../src/core/math/cube';
 import { fieldsWith, groundOfCell, worldFor } from '../../../src/engine/fields/near';
 import { cellsRound, placeContext, settingsOf, type NearGround } from '../../../src/engine/things/place';
-import { groundHeight, type Land } from '../../../src/kinds/planet/land/ground/relief';
-import { livingPlanet } from '../../../src/kinds/planet/living/of-body';
-import { landOf } from '../../../src/engine/worlds/living/record';
-import { CLIMATE_SIDE, lapse, readAt } from '../../../src/engine/worlds/living/globe';
-import { mapNote } from '../../../src/kinds/planet/living/ground/relief';
+import { groundHeight, type Land } from '../../../src/makers/worlds/land/ground/relief';
+import { livingPlanet } from '../../../src/makers/worlds/living/of-body';
+import { landOf } from '../../../src/makers/worlds/living/record';
+import { CLIMATE_SIDE, lapse, readAt } from '../../../src/makers/worlds/living/globe';
+import { mapNote } from '../../../src/makers/worlds/living/ground/relief';
 import { tree } from '../../../src/kinds/tree/world';
 import { treeTally } from '../../../src/engine/life/tree/sown';
 import { growthOf } from '../../../src/makers/flora/sites/grown';

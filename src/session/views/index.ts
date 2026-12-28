@@ -1,4 +1,4 @@
-import { heard } from '../../core/spawn';
+import { heard, noteFault } from '../../core/spawn';
 import type { BareRenderer } from '../../engine/frame/render.gpu';
 import { viewByName, type View } from '../../engine/views/debug/views';
 import { cellLevel, itemTable, keepSince, type ItemTable } from '../../engine/views/items';
@@ -121,7 +121,9 @@ export class BareLook {
     const { session } = this, { debug } = session;
     heard(import('../../search/field/list').then(({ chooseFields }) => {
       if (viewByName(selectedView(session))?.onBare?.field !== field) return;
-      const choice = debug.fields = chooseFields(field);
+      const result = chooseFields(field);
+      if (!result.ok) { noteFault(result.error.message); return; }
+      const choice = debug.fields = result.value;
       whenLeft(session, () => { if (debug.fields?.list === choice?.list) debug.fields = undefined; });
       session.markDirty();
     }), 'The register of fields could not be loaded');
@@ -131,7 +133,9 @@ export class BareLook {
     if (this.making) return;
     this.making = true;
     const { host } = flat, { session } = this, device = session.gpu.lease!.device;
-    heard(import('../../engine/views/rows.gpu').then(({ RowsLook }) => RowsLook.create(device, navigator.gpu.getPreferredCanvasFormat(), host, () => session.markDirty())).then(rows => {
+    heard(import('../../engine/views/rows.gpu').then(({ RowsLook }) => RowsLook.create(device, navigator.gpu.getPreferredCanvasFormat(), host, () => session.markDirty())).then(result => {
+      if (!result.ok) { noteFault(result.error.message); return; }
+      const rows = result.value;
       this.rows?.destroy();
       this.rows = rows;
       this.host = host;

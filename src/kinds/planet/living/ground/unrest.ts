@@ -1,6 +1,6 @@
 import type { QuakeMap, Volcano } from '../../../../makers/happenings/ground';
-import type { Crust } from '../../../../engine/worlds/living/crust';
-import { VENT_ROW } from '../../../../engine/worlds/living/crust';
+import type { Crust } from '../../../../makers/worlds/living/crust';
+import { VENT_ROW } from '../../../../makers/worlds/living/crust';
 
 // source: PRIOR: a vent of the last million years can erupt again; the ages are the maker's, in millions of years (makers/land/geology/core/src/plates.rs, Vent).
 const STILL_HOT_MYR = 1;

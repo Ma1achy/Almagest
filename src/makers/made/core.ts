@@ -1,4 +1,5 @@
-// source: cloud/space-builders, space-stations, spacecraft, instruments (tools/made/build.sh)
+import { attempt, type Result } from '../../core/result';
+// source: cloud/space-builders, space-stations, spacecraft, instruments
 import { wasmCore } from '../../core/wasm';
 import type { Vector3 } from '../../core/matter/types';
 
@@ -19,13 +20,15 @@ interface Core {
   about(): void; shapes(): void; places(): void; stuff(): void; turns(): void; suns(): void; lamps(): void; points(): void; worlds(): void; fumes(): void;
   runs(each: number): void; run(i: number, from: number, to: number, cell: number): void; skin(i: number, from: number, nth: number, u: number, w: number, foot: number, low: number, high: number): void;
 }
-const core = wasmCore<Core>('made', () => new URL('./made.wasm', import.meta.url), '7d5e05953e84');
+const core = wasmCore<Core>('made', () => new URL('./made.wasm', import.meta.url), '36dff1d9a7bd');
 export const MADE_MAKER = core.version;
 export const madeHere = (onHere?: () => void): boolean => core.here(onHere);
-export const madeSoon = (): Promise<void> => core.soon();
-export class NoScene extends Error { constructor(line: Line, cause: unknown) { super(`The scene '${line}' cannot be made: unknown to the makers, or too large for the browser`, { cause }); } }
-const asked = (line: Line, f: (c: Core) => void): ArrayBuffer => { try { return answer(line, f); } catch (e) { throw e instanceof WebAssembly.RuntimeError || e instanceof RangeError ? new NoScene(line, e) : e; } };
-const answer = (line: Line, f: (c: Core) => void): ArrayBuffer => core.ask(c => {
+export const madeSoon = () => core.soon();
+export interface SceneFault { kind: 'scene'; line: Line; cause: unknown }
+export function readScene<T>(line: Line, read: () => T): Result<T, SceneFault> {
+  return attempt(read, cause => ({ kind: 'scene', line, cause }));
+}
+const asked = (line: Line, f: (c: Core) => void): ArrayBuffer => core.ask(c => {
   const text = new TextEncoder().encode(line), at = c.room(text.length); new Uint8Array(c.memory.buffer, at, text.length).set(text); c.grown();
   f(c);
   const from = c.at() >>> 0; return c.memory.buffer.slice(from, from + 4 * c.size());

@@ -54,7 +54,7 @@ function passesOf(s: BareSession, draws: Draw[]): Pass[] {
   return passes;
 }
 
-function replayed(s: BareSession, upTo = Infinity) {
+export function replayed(s: BareSession, upTo = Infinity) {
   const flat = flatOf(s), device = s.gpu.lease!.device, size: [number, number] = [s.camera.width, s.camera.height];
   const texture = (label: string, format: GPUTextureFormat) => device.createTexture({ label, size, format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
   const colour = texture('Look colour', navigator.gpu.getPreferredCanvasFormat()), depth = texture('Look depth', 'depth32float');
@@ -65,9 +65,10 @@ function replayed(s: BareSession, upTo = Infinity) {
 // source: OURS, a worker that has long work in hand is not waited for: the frame is held without its passes
 const APART_MS = 20_000;
 
-async function capture(s: BareSession, waits: Waits) {
+async function capture(s: BareSession, waits: Waits, atCapture?: () => void) {
   const before = holds.get(s), flat = flatOf(s);
   await until(s, waits, () => !flat.saturated, 30_000);
+  atCapture?.();
   const was = flat.answer;
   flat.look = true;
   s.held = false;
@@ -92,9 +93,9 @@ function lateOf(s: BareSession) {
   return late.length ? { count: flatOf(s).numbers.late, what: late.slice(0, 16) } : null;
 }
 
-export async function stop(s: BareSession, waits: Waits, withinS = 0) {
+export async function stop(s: BareSession, waits: Waits, withinS = 0, atCapture?: () => void) {
   if (withinS > 0) await until(s, waits, () => !flatOf(s).waiting && !lateness(s).late.length, withinS * 1000);
-  await capture(s, waits);
+  await capture(s, waits, atCapture);
   const late = lateOf(s);
   return { held: true, late, ...!held(s).isApart && { notIn: 'The worker is busy and has not said how it made this frame: look gives its picture, the passes of making are missing' }, ...late && { next: 'Held as it stands. To wait for what is late: run, then stop --within 30' }, ...passes(s) };
 }

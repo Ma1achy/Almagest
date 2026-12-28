@@ -3,7 +3,7 @@ import { bellDraw, childOf, draw } from '../../core/chain';
 import { coreFieldT, giantFieldT, ovalBand, ovalPowerW, poleCoefficients, reachRadii, stormDrive, windDensityCm3, windRadialNt, windSpeedKmS, windYouth } from '../../makers/field/scaling';
 import type { Vector3 } from '../../core/light/sunlight';
 import type { Magnet } from '../../makers/field/records';
-import type { Globe } from './index';
+import type { Globe, Own } from '../../makers/worlds/aurora';
 
 const PROTON = 1.6726e-27, EARTH_KG = 5.972e24;
 // source: field.py, residual rocky core heat used by the dynamo
@@ -31,8 +31,6 @@ export function windAt(w: Magnet) {
   return { seed, speedKmS, densityCm3, fieldNt, pressurePa };
 }
 
-/** The oval, and the numbers of the light in it; null where the world has no field or its wind comes down to the ground. `at`: seconds, for the wind's gusts; `star`: the way to it on the ground's axes. */
-export interface Own { g: number[]; h: number[]; seed: number; colat: number; width: number; flux: number; energy: number; noon: number; broad: number; stormS: number }
 export function ovalOf(w: Magnet, star: Vector3): (Globe & { own: Own }) | null {
   const f = fieldOf(w); if (!f) return null;
   const { seed: s, speedKmS: v, densityCm3: n, fieldNt: field, pressurePa: wind } = windAt(w);

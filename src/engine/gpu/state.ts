@@ -1,3 +1,4 @@
+import { broken } from '../../core/result';
 import type { Progress } from '../../core/progress';
 
 export type Status = (message: string, act?: () => void, label?: string) => void;
@@ -10,7 +11,7 @@ export type Fault = 'unknown' | 'destroy' | 'adapter' | 'fallback' | 'limits' | 
 
 /** The render size for a canvas: device limits, the quality tier and a learned safe area (pixels). */
 export function viewport(width: number, height: number, limits: GPUSupportedLimits, tier: number, maxArea = Infinity) {
-  if (![width, height].every(Number.isFinite)) throw new Error('Invalid canvas dimensions');
+  if (![width, height].every(Number.isFinite)) broken('Invalid canvas dimensions');
   width = Math.max(64, width);
   height = Math.max(64, height);
   const side = Math.min(limits.maxTextureDimension2D, 8192);

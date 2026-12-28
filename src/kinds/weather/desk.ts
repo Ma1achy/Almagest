@@ -1,3 +1,4 @@
+import { profileMs } from '../../core/profile';
 import type { Shelf } from '../../engine/memory/shelf';
 import { breath } from '../../makers/galaxy/slices';
 import { cut, type Box } from './columns/windows';
@@ -9,14 +10,14 @@ import type { SheetAt, Vector3 } from './march/sky';
 
 export interface World {   key: string; seed: number; like: Like;   hours: number; cells?: number; days?: number; wide?: number }
 export type Ask = { id: number; world: World; land?: Float32Array<ArrayBuffer>;   made?: 'first-earth';   shipped?: ArrayBuffer } | { id: number; eye: Vector3; sheets: SheetAt[] } | { id: number; lumps: true } | { id: number; window: { fine: Box; land: Box } } | { id: number; flowAt: Vector3 } | { id: number; surface: number } | { id: number; storms: true } | { id: number; stormy: SheetAt; x: number; y: number; across: number };
-export type Tell = { id: number; ready: true } | { id: number; done: number } | { id: number; flow: Vector3; sheets: { words: Uint32Array<ArrayBuffer>; spans: Float32Array<ArrayBuffer> }[] } | { id: number; lumps: Float32Array<ArrayBuffer> } | { id: number; fine: Float32Array<ArrayBuffer>; land: Float32Array<ArrayBuffer> } | { id: number; flow: Vector3 } | { id: number; surface: Uint8Array<ArrayBuffer> } | { id: number; storms: Storm[] } | ({ id: number } & Stormy) | { id: number; none: string };
+export type Tell = { id: number; ready: true } | { id: number; done: number } | { id: number; flow: Vector3; sheets: { words: Uint32Array<ArrayBuffer>; spans: Float32Array<ArrayBuffer> }[] } | { id: number; lumps: Float32Array<ArrayBuffer> } | { id: number; fine: Float32Array<ArrayBuffer>; land: Float32Array<ArrayBuffer> } | { id: number; flow: Vector3 } | { id: number; surface: Uint8Array<ArrayBuffer> } | { id: number; storms: Storm[] } | ({ id: number } & Stormy) | { id: number; none: string; error?: { kind: 'land'; world: string } };
 
 const NOT_YET = 'its weather is still being made';
 export const LAND_COARSE = 1152, LAND_FINE = 4096;
 const PIECE_MS = 200;
 export class Desk {
   private weather: Weather | null = null; private maps: { fine: Float32Array; fineWide: number; land: Float32Array; landWide: number } | null = null; private of = ''; private turn = 0;
-  constructor(private readonly tell: (t: Tell, give?: Transferable[]) => void, private readonly shelf?: Shelf, private readonly now = () => performance.now()) {}
+  constructor(private readonly tell: (t: Tell, give?: Transferable[]) => void, private readonly shelf?: Shelf, private readonly now = profileMs) {}
 
   async ask(q: Ask): Promise<void> {
     if ('lumps' in q) { const lumps = (this.weather ?? new Weather()).lumps(); this.tell({ id: q.id, lumps }, [lumps.buffer]); return; }
@@ -35,10 +36,13 @@ export class Desk {
       if (!this.weather || !this.of) { this.tell({ id: q.id, none: NOT_YET }); return; }
       const sheets = this.weather.sheets(q.sheets), flow = this.weather.flow(q.eye); this.tell({ id: q.id, flow, sheets }, sheets.flatMap(s => [s.words.buffer, s.spans.buffer])); return;
     }
+    if (!q.land && !q.made) {
+      this.tell({ id: q.id, none: 'A world needs its land', error: { kind: 'land', world: q.world.key } });
+      return;
+    }
     const w = q.world, mine = ++this.turn; this.weather = null; this.maps = null; this.of = '';
     const name = climateName(w.key), kept = await this.shelf?.take(name) as { state?: Float32Array<ArrayBuffer> } | undefined, made = !!q.made; let land = q.land;
     let state = kept?.state ?? (q.shipped ? await openState(q.shipped) : undefined), history: Float32Array | null = null;
-    if (!land && !made) throw new Error('A world needs its land');
     if (!state) { if (made) land = await this.land(LAND_COARSE, mine) ?? undefined; if (!land) return; state = await this.work(new Weather().climate(land, w.like, w.seed, w.cells, w.days), mine, q.id, 0, 0.93) ?? undefined; if (!state) return; this.shelf?.give(name, { state }); }
     history = await this.work(new Weather().history(state, w.like, w.cells, w.days), mine, q.id, 0.93, 1); if (!history) return;
     if (made) land = await this.land(LAND_FINE, mine) ?? undefined; if (!land) return;
@@ -54,7 +58,14 @@ export class Desk {
   private async work<T>(g: Generator<number, T>, mine: number, id: number, from: number, to: number): Promise<T | null> {
     for (;;) {
       const end = this.now() + PIECE_MS; let done = 0;
-      do { const s = g.next(); if (s.done) return s.value; done = s.value; } while (this.now() < end);
+      do {
+        const s = g.next();
+        if (s.done) {
+          this.tell({ id, done: to });
+          return s.value;
+        }
+        done = s.value;
+      } while (this.now() < end);
       this.tell({ id, done: from + (to - from) * done }); await breath(); if (mine !== this.turn) return null;
     }
   }

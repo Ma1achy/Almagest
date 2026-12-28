@@ -1,3 +1,4 @@
+import { failed, succeeded, type Result } from '../../../core/result';
 /**
  * The one face of lensing. In: things with mass, each at a place, by their mass profile (fields.ts, mass.ts) or their metric. Out: for a direction, where that light comes from, how
  * much it is magnified, and whether it falls in; for a thing behind, its images with their light and how much later each arrives. Nothing here knows who asks.
@@ -56,51 +57,82 @@ export function sweep(r: number, turn: number): number | null {
 export const cheapSweep = (r: number, turn: number) => Math.PI - turn + 2 * (1 + Math.cos(turn)) / (r * Math.sin(turn));
 
 interface Ray { p: Vector3; d: Vector3 }
+type LensFault = { kind: 'metric'; id: string; message: string } | { kind: 'eye'; id: string; message: string };
 export class Lenses {
-  /** `pixel`: radians. */
-  constructor(readonly masses: readonly Mass[], readonly pixel: number) {
-    for (const m of masses) if (m.metric?.spin || m.metric?.charge) throw new RangeError(`${m.id}: turning and charged holes are not built`);
+  private constructor(readonly masses: readonly Mass[], readonly pixel: number) {}
+  static create(masses: readonly Mass[], pixel: number): Result<Lenses, LensFault> {
+    for (const m of masses) if (m.metric?.spin || m.metric?.charge) {
+      return failed({ kind: 'metric', id: m.id, message: m.id + ': turning and charged holes are not built' });
+    }
+    return succeeded(new Lenses(masses, pixel));
   }
-  private past(ray: Ray, m: Mass, way: { by: Bent['by'] }): Ray | null {
+  private past(ray: Ray, m: Mass, way: { by: Bent['by'] }): Result<Ray | null, LensFault> {
     const away = add(ray.p, m.at, -1), ahead = -dot(away, ray.d);
     if (m.field) {
-      if (ahead <= 0) return ray;
+      if (ahead <= 0) return succeeded(ray);
       const at = add(ray.p, ray.d, ahead), z = unit(m.at), y0 = m.up ?? across(z)[1], x = unit(cross(y0, z)), y = cross(z, x), off = add(at, m.at, -1), { alpha } = m.field([dot(off, x) / KPC_M, dot(off, y) / KPC_M]);
       if (alpha[0] || alpha[1]) way.by = way.by === 'exact' ? 'exact' : 'cheap';
-      return { p: at, d: unit(add(add(ray.d, x, -alpha[0]), y, -alpha[1])) };
+      return succeeded({ p: at, d: unit(add(add(ray.d, x, -alpha[0]), y, -alpha[1])) });
     }
-    if (!m.kg) return ray;
+    if (!m.kg) return succeeded(ray);
     const g = gravityRadius(m.kg), r = len(away) / g, e1 = unit(away), side = add(ray.d, e1, -dot(ray.d, e1)), s = len(side), turn = Math.atan2(s, -dot(ray.d, e1));
-    if (s < 1e-14) return m.metric?.kind === 'hole' && turn < 1 ? null : ray;
+    if (r <= 3 && m.metric?.kind === 'hole') {
+      return failed({ kind: 'eye', id: m.id, message: m.id + ': the eye must stand outside 3 GM/c^2' });
+    }
+    if (s < 1e-14) return succeeded(m.metric?.kind === 'hole' && turn < 1 ? null : ray);
     const b = r * s, near = m.metric?.kind === 'hole' && b < exactWithin(this.pixel) && (ahead > 0 || r < exactWithin(this.pixel));
-    if (r <= 3 && m.metric?.kind === 'hole') throw new RangeError(`${m.id}: the eye must stand outside 3 GM/c^2`);
     const round = near ? m.table ? m.table.round(turn, r) : sweep(r, turn) : cheapSweep(r, turn);
-    if (round === null) return null;
+    if (round === null) return succeeded(null);
     way.by = near || way.by === 'exact' ? 'exact' : 'cheap';
     const e2 = times(side, 1 / s), c = Math.cos(round), n = Math.sin(round), d: Vector3 = add(times(e1, c), e2, n), out: Vector3 = add(times(e1, n), e2, -c);
-    return { p: add(m.at, out, b * g / (near ? Math.sqrt(1 - 2 / r) : 1)), d };
+    return succeeded({ p: add(m.at, out, b * g / (near ? Math.sqrt(1 - 2 / r) : 1)), d });
   }
-  private run(d: Vector3, far: number): { ray: Ray | null; by: Bent['by'] } {
+  private run(d: Vector3, far: number): Result<{ ray: Ray | null; by: Bent['by'] }, LensFault> {
     let ray: Ray | null = { p: [0, 0, 0], d: unit(d) }; const way = { by: 'straight' as Bent['by'] };
     const row = this.masses.map(m => ({ m, s: dot(m.at, ray!.d) })).filter(x => x.s < far).sort((a, b) => a.s - b.s);
-    for (const { m } of row) { ray = this.past(ray, m, way); if (!ray) break; }
-    return { ray, by: way.by };
+    for (const { m } of row) {
+      const next = this.past(ray, m, way);
+      if (!next.ok) return next;
+      ray = next.value;
+      if (!ray) break;
+    }
+    return succeeded({ ray, by: way.by });
   }
-  from(d: Vector3): Vector3 | null { return this.run(d, Infinity).ray?.d ?? null; }
-  bend(d: Vector3): Bent {
-    const { ray, by } = this.run(d, Infinity);
-    if (by === 'straight' && ray) return { to: d, gain: 1, by };
-    return ray ? { to: ray.d, gain: this.spread(d, q => this.from(q)), by } : { to: null, gain: 0, by: 'exact' };
+  from(d: Vector3): Result<Vector3 | null, LensFault> {
+    const traced = this.run(d, Infinity);
+    return traced.ok ? succeeded(traced.value.ray?.d ?? null) : traced;
   }
-  private spread(d: Vector3, to: (d: Vector3) => Vector3 | null): number {
-    const z = unit(d), [x, y] = across(z), h = Math.min(this.pixel / 4, 1e-6), at = [x, y].map(a => [to(unit(add(z, a, h))), to(unit(add(z, a, -h)))]);
-    if (at.some(([p, q]) => !p || !q)) return 0;
+  bend(d: Vector3): Result<Bent, LensFault> {
+    const traced = this.run(d, Infinity);
+    if (!traced.ok) return traced;
+    const { ray, by } = traced.value;
+    if (!ray) return succeeded({ to: null, gain: 0, by: 'exact' });
+    if (by === 'straight') return succeeded({ to: d, gain: 1, by });
+    const gain = this.spread(d, q => this.from(q));
+    return gain.ok ? succeeded({ to: ray.d, gain: gain.value, by }) : gain;
+  }
+  private spread(d: Vector3, to: (d: Vector3) => Result<Vector3 | null, LensFault>): Result<number, LensFault> {
+    const z = unit(d), h = Math.min(this.pixel / 4, 1e-6), at: [Vector3, Vector3][] = [];
+    for (const axis of across(z)) {
+      const p = to(unit(add(z, axis, h))), q = to(unit(add(z, axis, -h)));
+      if (!p.ok) return p;
+      if (!q.ok) return q;
+      if (!p.value || !q.value) return succeeded(0);
+      at.push([p.value, q.value]);
+    }
     const [a, b] = at.map(([p, q]) => times(add(p!, q!, -1), 1 / (2 * h))) as [Vector3, Vector3], area = len(cross(a, b));
-    return Math.min(1 / Math.max(area, 1e-9), 1e9);
+    return succeeded(Math.min(1 / Math.max(area, 1e-9), 1e9));
   }
-  images(at: Vector3, least = 1e-4): Image[] {
+  images(at: Vector3, least = 1e-4): Result<Image[], LensFault> {
     const D = len(at), straight = unit(at), found: Image[] = [];
-    const miss = (d: Vector3): Vector3 | null => { const { ray } = this.run(d, dot(at, unit(d)) * (1 - 1e-12)); if (!ray) return null; const o = add(at, ray.p, -1); return times(add(o, ray.d, -dot(o, ray.d)), 1 / D); };
+    const miss = (d: Vector3): Result<Vector3 | null, LensFault> => {
+      const traced = this.run(d, dot(at, unit(d)) * (1 - 1e-12));
+      if (!traced.ok) return traced;
+      const { ray } = traced.value;
+      if (!ray) return succeeded(null);
+      const o = add(at, ray.p, -1);
+      return succeeded(times(add(o, ray.d, -dot(o, ray.d)), 1 / D));
+    };
     const behind = this.masses.filter(m => dot(m.at, straight) < D && dot(m.at, straight) > -D), starts: Vector3[] = [straight];
     for (const m of behind) {
       const z = unit(m.at), side = add(straight, z, -dot(straight, z)), x = len(side) > 1e-13 ? unit(side) : across(z)[0], beta = Math.atan2(len(side), dot(straight, z)), l = len(m.at), ring = m.kg ? Math.sqrt(4 * gravityRadius(m.kg) * Math.max(D - l, 0) / (l * D)) : 0;
@@ -109,23 +141,41 @@ export class Lenses {
       else for (const t of [-3, -1, 1, 3]) starts.push(unit(add(z, x, t * Math.max(beta, 5e-6))));
     }
     for (const start of starts) {
-      let d = start, f = miss(d), ok = false;
+      const initial = miss(start);
+      if (!initial.ok) return initial;
+      let d = start, f = initial.value, ok = false;
       for (let i = 0; i < 60 && f; i++) {
         if (len(f) < 1e-6 * this.pixel) { ok = true; break; }
-        const [x, y] = across(d), h = Math.max(1e-3 * len(f), 1e-13), a = miss(unit(add(d, x, h))), b = miss(unit(add(d, y, h)));
+        const [x, y] = across(d), h = Math.max(1e-3 * len(f), 1e-13), left = miss(unit(add(d, x, h))), right = miss(unit(add(d, y, h)));
+        if (!left.ok) return left;
+        if (!right.ok) return right;
+        const a = left.value, b = right.value;
         if (!a || !b) break;
         const A = [dot(add(a, f, -1), x) / h, dot(add(b, f, -1), x) / h, dot(add(a, f, -1), y) / h, dot(add(b, f, -1), y) / h] as const, det = A[0] * A[3] - A[1] * A[2], u = dot(f, x), v = dot(f, y);
         let dx = -(A[3] * u - A[1] * v) / det, dy = -(A[0] * v - A[2] * u) / det; if (!Number.isFinite(dx + dy)) break;
-        let next: Vector3 | null = null, g: Vector3 | null = null; for (let k = 0; k < 30; k++, dx /= 2, dy /= 2) { next = unit(add(add(d, x, dx), y, dy)); g = miss(next); if (g && len(g) < len(f)) break; g = null; }
+        let next: Vector3 | null = null, g: Vector3 | null = null;
+        for (let k = 0; k < 30; k++, dx /= 2, dy /= 2) {
+          next = unit(add(add(d, x, dx), y, dy));
+          const moved = miss(next);
+          if (!moved.ok) return moved;
+          g = moved.value;
+          if (g && len(g) < len(f)) break;
+          g = null;
+        }
         if (!g) { ok = len(f) < 1e-3 * this.pixel; break; }
         d = next!; f = g;
       }
       if (!ok || found.some(o => len(add(o.at, d, -1)) < 1e-3 * this.pixel)) continue;
-      const gain = this.masses.length ? this.spread(d, q => { const m = miss(q); return m ? add(straight, m, -1) : null; }) : 1;
+      const spread = this.masses.length ? this.spread(d, q => {
+        const m = miss(q);
+        return m.ok ? succeeded(m.value ? add(straight, m.value, -1) : null) : m;
+      }) : succeeded(1);
+      if (!spread.ok) return spread;
+      const gain = spread.value;
       if (gain >= least) found.push({ at: d, gain, later: this.travelS(d, at) });
     }
     const first = Math.min(...found.map(f => f.later ?? 0));
-    return found.map(f => ({ ...f, later: f.later === null ? null : f.later - first })).sort((a, b) => b.gain - a.gain);
+    return succeeded(found.map(f => ({ ...f, later: f.later === null ? null : f.later - first })).sort((a, b) => b.gain - a.gain));
   }
   private travelS(d: Vector3, at: Vector3): number | null {
     if (this.masses.some(m => m.field)) return null;

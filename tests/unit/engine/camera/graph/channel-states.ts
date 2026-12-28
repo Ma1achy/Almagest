@@ -1,7 +1,8 @@
 import { installIdeal, installLook, library } from '../../../../../src/engine/camera/graph/observe';
 import { LOOKS, type LookId } from '../../../../../src/engine/camera/graph/looks';
 import { SURVEY_PRESETS } from '../../../../../src/makers/galaxy/spectrum/spectra';
-import type { ObsState, SurveyPresetId } from '../../../../../src/makers/galaxy/types';
+import type { SurveyPresetId } from '../../../../../src/makers/galaxy/types';
+import type { ObsState } from '../../../../../src/makers/galaxy/obs';
 import { scenarioState } from '../../config/scenario-state';
 
 const start = () => structuredClone(scenarioState(64, 64).obs);

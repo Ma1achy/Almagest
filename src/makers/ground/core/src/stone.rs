@@ -82,9 +82,3 @@ pub fn mesh(s: &Solid, n: usize) -> Skin {
 }
 fn r_in(s: &Solid, p: V, u: V, r: f32, step: f32) -> f32 { sat((r + s.d(p - u * r, step)) / r) }
 
-pub fn kept(s: &Solid, n: usize) -> Skin {
-    if cfg!(target_arch = "wasm32") { return mesh(s, n); }
-    use std::hash::{Hash, Hasher}; let mut h = std::collections::hash_map::DefaultHasher::new(); (include_str!("stone.rs"), include_str!("pat.rs")).hash(&mut h); format!("{:?}", KINDS[s.k]).hash(&mut h); (s.seed, s.size.to_bits(), s.past.round.to_bits(), s.past.wind.to_bits(), s.past.age.to_bits(), n).hash(&mut h); for v in [s.half, s.bed] { (v.0.to_bits(), v.1.to_bits(), v.2.to_bits()).hash(&mut h); } for q in &s.planes { (q.0 .0.to_bits(), q.0 .1.to_bits(), q.1.to_bits()).hash(&mut h); } let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/out/shapes"); let _ = std::fs::create_dir_all(dir); let f = format!("{dir}/{:016x}", h.finish());
-    if let Ok(b) = std::fs::read(&f) { let u = |o: usize| u32::from_le_bytes(b[o..o + 4].try_into().unwrap()); let (nv, nt) = (u(0) as usize, u(4) as usize); if b.len() == 8 + nv * 28 + nt * 12 { let v = |o: usize| V(f32::from_bits(u(o)), f32::from_bits(u(o + 4)), f32::from_bits(u(o + 8))); return Skin { pos: (0..nv).map(|i| v(8 + 12 * i)).collect(), nrm: (0..nv).map(|i| v(8 + 12 * (nv + i))).collect(), col: (0..nv).map(|i| { let o = 8 + 24 * nv + 4 * i; [b[o], b[o + 1], b[o + 2], b[o + 3]] }).collect(), idx: (0..nt).map(|i| { let o = 8 + 28 * nv + 12 * i; [u(o), u(o + 4), u(o + 8)] }).collect() }; } }
-    let k = mesh(s, n); let mut b: Vec<u8> = vec![]; b.extend((k.pos.len() as u32).to_le_bytes()); b.extend((k.idx.len() as u32).to_le_bytes()); for q in [&k.pos, &k.nrm] { for v in q.iter() { for i in 0..3 { b.extend(v[i].to_le_bytes()); } } } for c in &k.col { b.extend(c); } for t in &k.idx { for i in t { b.extend(i.to_le_bytes()); } } let t = format!("{f}.{}", std::process::id()); if std::fs::write(&t, b).is_ok() { let _ = std::fs::rename(t, f); } k
-}

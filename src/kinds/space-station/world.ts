@@ -1,9 +1,10 @@
 import { craftLevels } from '../../engine/surface/level/craft';
-import { worldKind, type Item } from '../../engine/things/kind';
+import { worldKind } from '../../engine/things/kind';
+import type { Item } from '../../makers/records/things';
 import { randF32 } from '../../core/random/rng';
 import { PIECE_ROW, pieceValues, type Piece } from '../../makers/craft/pieces';
 import { MATTER, ROOM_K, STUFF_ROW } from '../../makers/craft/stuff';
-import { going } from '../../makers/craft/going';
+import { going } from '../../engine/ways/going';
 import { MESHES, build, parts, type Station } from './form';
 
 const cutsM = [1.5, 0.25, 0.06, 0.015, 0.003] as const;

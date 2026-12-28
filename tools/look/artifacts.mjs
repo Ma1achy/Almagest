@@ -39,8 +39,9 @@ function table(result,format) {
 
 export async function compact(ask,result,register,details) {
   const {name,flags}=ask;
+  if (name==='record' && result?.files) return { data: result };
   const format=name==='dump' ? flags.as ?? 'json' : 'json';
-  const out=['dump','survey','record','watch','doctor','stats','diff'].includes(name) ? flags.out : undefined;
+  const out=['bench','proof','dump','survey','record','watch','doctor','stats','diff'].includes(name) ? flags.out : undefined;
   if (format==='png') {
     if (!result.measures || result.fields.length!==1 || result.shape[0]!==1) usage('Use --fields with one field on a line, plane or sphere for PNG');
     const {fieldPicture}=await import('./evidence.mjs');
@@ -56,6 +57,20 @@ export async function compact(ask,result,register,details) {
   const shape=result?.shape ?? [result?.rows?.length ?? result?.length ?? Object.keys(result ?? {}).length];
   const artifact=save(format==='json' ? raw : table(result,format),format,out,shape,register);
   if (format==='f32') artifact.layout='little-endian float32, row major, fields interleaved';
+  if (name === 'proof' && result.rows) {
+    const { rows, lines, ...rest } = result;
+    return { data: { ...rest, lines, artifact, rows: rows.map(({ name, verdict, elapsedMs, evidence }, index) =>
+      ({ name, verdict, elapsedMs, evidence: encode(evidence).length < 1024 ? evidence : { at: 'rows[' + index + '].evidence' } })) } };
+  }
+  if (name === 'watch' && result.lines) {
+    const { kind, source, lines, causes, unavailable, overhead, overMs } = result;
+    return { data: { kind, source, lines, causes, unavailable, overhead, overMs, artifact, omitted: result.rows.length } };
+  }
+  if (name === 'bench' && result.readings) {
+    const { readings, comparison, rows, lines, ...meta } = result;
+    const shown = comparison?.filter(row => row.verdict === 'real');
+    return { data: { ...meta, artifact, lines: lines.slice(0, 18), ...(shown ? { real: shown.slice(0, 12), changes: comparison.length } : { rows: rows.map(({place, motion}) => ({place, motion})) }) } };
+  }
   const data=preview(result);
   if (Buffer.byteLength(encode(data))>8192) {
     const rows=result?.rows ?? result;

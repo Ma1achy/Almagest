@@ -1,7 +1,7 @@
 // GAMER dust structure (Groeneboom & Dahle 2014, ApJ 783, 138, eq. 3).
 
 import { randF32 } from '../../../../core/random/rng';
-import { STREAM_PHOTO_DUST } from '../../../../core/stream/names';
+import { STREAM_PHOTO_DUST } from '../../../../universe/stream/names';
 import { dustFrame, type DustFieldParams, type ShearFn } from './field';
 import baked from '../data/gamer/mean.json';
 

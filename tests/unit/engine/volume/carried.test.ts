@@ -5,7 +5,7 @@ import { PRESETS } from '../../../../src/makers/galaxy/presets/procedural/index'
 import { newMapSample, type DeformationMap, type Vec3 } from '../../../../src/makers/galaxy/scene/deformation';
 import { OpenMap, RingMap, WindMap } from '../../../../src/makers/galaxy/scene/displaced';
 import { buildGalaxyScene } from '../../../../src/makers/galaxy/scene/galaxy-spec';
-import { birthplaces, carry, CARRY_CELLS, CARRY_MOST, CARRY_STORED, type CarriedField } from '../../../../src/engine/volume/carried';
+import { birthplaces, carry, CARRY_CELLS, CARRY_MOST, CARRY_STORED, type CarriedField } from '../../../../src/makers/galaxy/scene/carried';
 import { CarriedBricks } from '../../../../src/engine/volume/carried.gpu';
 import { carriedContent, carriedKey, hangBricks } from '../../../../src/engine/volume/tree/bricks';
 import { VT_EMPTY, VtNodeWord } from '../../../../src/engine/volume/layout';

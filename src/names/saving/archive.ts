@@ -9,8 +9,9 @@ import { packTileData, unpackTileData, type GroundTileDiff } from '../place/grou
 import { fromText, toText } from '../place/text';
 import type { SaveView, UniverseSave } from './write';
 import { MOST_CHANGES, MOST_POINTS, MOST_TILES } from './check';
-import { isUniverse } from '../universe';
-import { isAddress, starKey, type GalaxyAt, type StarAt } from '../place/where';
+import { isUniverse } from '../../core/random/universe';
+import type { GalaxyAt } from '../../universe/address/index';
+import { isAddress, starKey, type StarAt } from '../place/where';
 import { attempt, broken } from '../../core/result';
 import type { SaveFault } from './fault';
 

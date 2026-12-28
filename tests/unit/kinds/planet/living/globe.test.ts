@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { CLIMATE_SIDE, BIN_SIDE, GLOBE_SIDE, REACH, broad, globe, large, level, readAt } from '../../../../../src/engine/worlds/living/globe';
-import { WORLDS, fromBody, molar, wet, type Planet } from '../../../../../src/engine/worlds/living/record';
-import { hold, globeOf, keyOf, livingMatter, livingSheet, type LivingMatter } from '../../../../../src/kinds/planet/living/ground/relief';
-import { world } from '../../../../../src/kinds/planet/land/ground/relief';
+import { CLIMATE_SIDE, BIN_SIDE, GLOBE_SIDE, REACH, broad, globe, large, level, readAt } from '../../../../../src/makers/worlds/living/globe';
+import { WORLDS, fromBody, molar, wet, type Planet } from '../../../../../src/makers/worlds/living/record';
+import { hold, globeOf, keyOf, livingMatter, livingSheet, type LivingMatter } from '../../../../../src/makers/worlds/living/ground/relief';
+import { world } from '../../../../../src/makers/worlds/land/ground/relief';
 import { makePage } from '../../../../../src/kinds/planet/land/page/index';
-import { landOf } from '../../../../../src/engine/worlds/living/record';
+import { landOf } from '../../../../../src/makers/worlds/living/record';
 import type { Vector3 } from '../../../../../src/core/light/sunlight';
 
 const R = 6.2e6, P: Planet = WORLDS.wet, g = globeOf(P, R);

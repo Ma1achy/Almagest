@@ -10,7 +10,7 @@ import { besideLook, worldMeter, worldShare } from '../../../../../src/engine/ca
 import { meterSubject, type Subject } from '../../../../../src/engine/camera/meter/subject';
 import { LAND_VIEWS, landScene } from '../../../../../src/kinds/planet/land/views';
 import { channelBands } from '../../../../../src/makers/galaxy/spectrum/spectra';
-import { makeDefaultObs } from '../../../../../src/session/defaults';
+import { makeDefaultObs } from '../../../../../src/engine/camera/defaults';
 
 export const W = 1600, H = 1000, F = 1072, AREA = (206264.806 / F) ** 2;
 export const cd = (l: number) => l / 1.08e-4;

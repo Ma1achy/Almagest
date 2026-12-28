@@ -1,4 +1,8 @@
+import { plugCards } from '../../core/plugs';
+import { universeSettings } from '../../universe/common';
 import type { Plug } from './contract';
 
-const found = import.meta.glob<Plug>('../../**/plug.ts', { eager: true, import: 'default' });
-export const plugs: readonly Plug[] = Object.values(found).sort((a, b) => a.id < b.id ? -1 : 1);
+export const plugs: readonly Plug[] = (plugCards as readonly Plug[]).map(card => {
+  const settings = universeSettings.find(s => s.system === card.id);
+  return settings ? { ...card, laws: settings.laws } : card;
+});

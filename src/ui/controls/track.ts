@@ -1,3 +1,4 @@
+import { attempt, failed, succeeded, type Result } from '../../core/result';
 import { filmMoment, validMoment, type Moment } from '../../universe/time/clock';
 import { STEP_SECONDS, STEPS } from './hands';
 import { STILL, moves, same, type Move, type Source } from './pilot';
@@ -62,11 +63,15 @@ export const write = (t: Track): string => JSON.stringify({ almagest: KIND, ...t
 export const isFlight = (head: string) => head.startsWith(`{"almagest":"${KIND}"`);
 const number = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x), two = (x: unknown): x is [number, number] => Array.isArray(x) && x.length === 2 && x.every(number), record = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
 const plain = (x: unknown, deep = 4): boolean => x === null || typeof x === 'string' || typeof x === 'boolean' || number(x) || deep > 0 && typeof x === 'object' && Object.values(x).every(v => plain(v, deep - 1));
-export function read(text: string): Track {
-  const d = JSON.parse(text) as Partial<Track> & { almagest?: string }, no = (): never => { throw new RangeError('Not a flight of this kind'); };
-  if (d.almagest !== KIND || d.version !== 1 || !number(d.steps) || d.steps < 0 || d.steps > 2 * MOST || !record(d.scene) || !plain(d.scene, 9) || !Array.isArray(d.said) || !Array.isArray(d.marks) || !d.marks.length) return no();
+type TrackFault = { kind: 'json'; cause: unknown } | { kind: 'flight'; field: string };
+export function read(text: string): Result<Track, TrackFault> {
+  const parsed = attempt(() => JSON.parse(text) as (Partial<Track> & { almagest?: string }) | null,
+    cause => ({ kind: 'json', cause } as const));
+  if (!parsed.ok) return parsed;
+  const d = parsed.value;
+  if (!d || d.almagest !== KIND || d.version !== 1 || !number(d.steps) || d.steps < 0 || d.steps > 2 * MOST || !record(d.scene) || !plain(d.scene, 9) || !Array.isArray(d.said) || !Array.isArray(d.marks) || !d.marks.length) return failed({ kind: 'flight', field: 'header' });
   const order = (l: readonly number[]) => l.every((n, i) => Number.isInteger(n) && n >= 0 && (!i || n >= l[i - 1]!));
-  if (!d.marks.every(m => record(m) && record(m.view) && plain(m.view) && record(m.own) && plain(m.own) && number(m.rate) && validMoment(m.moment)) || !order(d.marks.map(m => m.step)) || d.marks[0]!.step !== 0) return no();
-  if (!d.said.every(s => Array.isArray(s) && s.length === 2 && record(s[1]) && ['forward', 'right', 'up', 'roll', 'near', 'zoom'].every(k => number((s[1] as unknown as Record<string, unknown>)[k])) && two(s[1].turn) && two(s[1].pan) && (s[1].at === undefined || two(s[1].at))) || !order(d.said.map(s => s[0]))) return no();
-  return { version: 1, scene: d.scene, steps: d.steps, said: d.said.map(([n, m]) => [n, { ...STILL, ...m, fast: m.fast === true, glance: m.glance === true }]), marks: d.marks };
+  if (!d.marks.every(m => record(m) && record(m.view) && plain(m.view) && record(m.own) && plain(m.own) && number(m.rate) && validMoment(m.moment)) || !order(d.marks.map(m => m.step)) || d.marks[0]!.step !== 0) return failed({ kind: 'flight', field: 'marks' });
+  if (!d.said.every(s => Array.isArray(s) && s.length === 2 && record(s[1]) && ['forward', 'right', 'up', 'roll', 'near', 'zoom'].every(k => number((s[1] as unknown as Record<string, unknown>)[k])) && two(s[1].turn) && two(s[1].pan) && (s[1].at === undefined || two(s[1].at))) || !order(d.said.map(s => s[0]))) return failed({ kind: 'flight', field: 'moves' });
+  return succeeded<Track>({ version: 1, scene: d.scene, steps: d.steps, said: d.said.map(([n, m]) => [n, { ...STILL, ...m, fast: m.fast === true, glance: m.glance === true }]), marks: d.marks });
 }

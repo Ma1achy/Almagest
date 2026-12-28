@@ -11,7 +11,7 @@ import type { StarAt } from '../../../../src/names/place/where';
 import { bareChangeList, ChangeMarks } from '../../../../src/session/saving/changes';
 import type { BareSession } from '../../../../src/session/index';
 import { BareTravel } from '../../../../src/session/flight/travel';
-import { ensureParamDefaults, makeDefaultObs } from '../../../../src/session/defaults';
+import { ensureParamDefaults, makeDefaultObs } from '../../../../src/engine/camera/defaults';
 import { GalaxyChanges } from '../../../../src/session/galaxy/changes';
 import { galaxyOf } from '../../../../src/session/galaxy/scene';
 import { HOME, Universe, type Host } from '../../../../src/session/universe';
@@ -136,15 +136,18 @@ it('marks every change of what is in view, lists them with fly-there and undo, a
   changes.setGroundTile(makeGroundTile({ galaxy, star: travel.stars.address!.star, body: bodyId, ground: { face: 0, level: 0, i: 0, j: 0 } }, [{ x: 33, y: 33, deltaM: 250 }]));
 
   const context = () => ({ star: travel.stars.address!.star, frameId: travel.stars.frame!.id, balls: () => travel.stars.balls(), scene: travel.stars.scene, knownFrameIds: travel.flightFrames().known.map(f => f.id) });
-  const marks = new ChangeMarks(), first = marks.update(changes, session.address, () => galaxy, context());
+  const marks = new ChangeMarks(), first = marks.update(changes, session.address, travel.flightFrames().scene.id, () => galaxy, context());
   expect(first.map(m => m.scope).sort()).toEqual(['body', 'galaxy', 'ground', 'star']);
   const walked = vi.spyOn(changes, 'changedBodies');
-  expect(marks.update(changes, session.address, () => galaxy, context())).toBe(first);
+  expect(marks.update(changes, session.address, travel.flightFrames().scene.id, () => galaxy, context())).toBe(first);
   expect(walked).not.toHaveBeenCalled();
 
   const drawn = new FlatScene(), level = changeLevel(first), eye = { frames: travel.flightFrames() };
   (level.flat as (cell: unknown, eye: unknown, out: FlatScene) => void)({ address: 'changes' }, eye, drawn);
   expect(drawn.marks.count).toBe(first.length);
+  const moved = marks.update(changes, session.address, 'other-frame', () => galaxy, context());
+  expect(moved.filter(m => m.scope === 'galaxy' || m.scope === 'star').map(m => m.frame)).toEqual(['other-frame', 'other-frame']);
+  expect(first[0]!.frame).toBe(travel.flightFrames().scene.id);
 
   const list = bareChangeList({
     changes,

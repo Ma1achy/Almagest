@@ -13,7 +13,7 @@ describe('a tree with no room left', () => {
       expect(t.count, `${half} by ${up}`).toBeLessThanOrEqual(VT_ROOT_MOST);
     }
     expect(vtRootLevel(4, 2)).toBe(vtRootLevel(4));
-    expect(() => new VtTree().addSystem({ ...box(4, 1e6), rootLevel: 0 })).toThrow(/root grid is \d+ by \d+ by \d{5,}/);
+    expect(new VtTree().addSystem({ ...box(4, 1e6), rootLevel: 0 })).toMatchObject({ ok: false, error: { kind: 'room', message: expect.stringMatching(/root grid is \d+ by \d+ by \d{5,}/) } });
     expect(MAX_NODES).toBe(65536);
   });
 });

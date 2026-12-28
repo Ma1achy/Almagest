@@ -1,5 +1,5 @@
 import { library, type Device } from '../engine/camera/graph/observe';
-import { stockOptions, type FilmId } from '../engine/film/device';
+import { stockOptions, type FilmId } from '../makers/galaxy/spectrum/film-device';
 import { PHYSICAL_CAMERA_PRESETS } from '../engine/camera/optics';
 import { SURVEY_PRESETS } from '../makers/galaxy/spectrum/spectra';
 import type { SurveyPresetId, ViewSurveyModeId } from '../makers/galaxy/types';

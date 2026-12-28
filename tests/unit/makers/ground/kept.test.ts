@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { FUNGI_IDS, fungiSky } from '../../../../src/makers/flora/fungi';
@@ -7,9 +8,9 @@ import { OF_CASTS } from '../../../../src/makers/flora/sites/caused';
 import { MAKERS as STONY, groundSoon } from '../../../../src/makers/ground/core';
 import { keptOf, type Kept } from '../../../../src/makers/ground/kept';
 import { isFungi, isLiving, viewOf, type Maker } from '../../../../src/makers/ground/makers';
-import { world } from '../../../../src/kinds/planet/land/ground/relief';
-import { keyOf } from '../../../../src/kinds/planet/living/ground/relief';
-import { wet } from '../../../../src/engine/worlds/living/record';
+import { world } from '../../../../src/makers/worlds/land/ground/relief';
+import { keyOf } from '../../../../src/makers/worlds/living/ground/relief';
+import { wet } from '../../../../src/makers/worlds/living/record';
 import { spotOn, type At } from '../../../../tools/ground/spots';
 import { placeBall } from '../../../../src/ui/search/by-name';
 
@@ -20,9 +21,9 @@ async function said(m: Maker): Promise<Kept> {
   if (!isLiving(m) && !isFungi(m) && !isSmall(m)) await groundSoon(m as (typeof STONY)[number]);
   const sky = isLiving(m) ? livingSky(m) : isFungi(m) ? fungiSky(m) : isSmall(m) ? smallSky(m) : undefined, of = (at: At) => placeBall(m, { at, sky }), { land, radiusM } = of([0, 0, 0]), sea = !!land!.planet && wet(land!.planet), key = JSON.stringify([land!.planet ? keyOf(land!.planet, radiusM) : [land!.seed, land!.gravity, land!.oldestGyr, radiusM]]);
   let spot = spots.get(key);
-  if (!spot) { const { at, rise } = process.env.GROUND_KEPT ? spotOn(land!, radiusM, sea) : { at: keptOf(m).at, rise: 0 }; spots.set(key, spot = { at, rise, level: Math.round(world(of(at).land!, radiusM).placed!.level * 1000) / 1000 }); console.log('globe', m, at.join(' '), 'level', spot.level, 'steepest', spot.rise.toFixed(4)); }
+  if (!spot) { const { at, rise } = process.env.GROUND_KEPT ? spotOn(land!, radiusM, sea) : { at: valueOf(keptOf(m)).at, rise: 0 }; spots.set(key, spot = { at, rise, level: Math.round(world(of(at).land!, radiusM).placed!.level * 1000) / 1000 }); console.log('globe', m, at.join(' '), 'level', spot.level, 'steepest', spot.rise.toFixed(4)); }
   const { at, level } = spot; if (sea) expect(level, m).toBeGreaterThan(50); expect(Math.abs(level), m).toBeLessThan(800);
-  const v = SLOW(m) ? keptOf(m) : viewOf(m); return { at, level, eye: fine(v.eye), look: fine(v.look), fov: v.fov, ...sky && { sky: Object.fromEntries((['sun', 'haze', 'thick', 'mist', 'mistg', 'fog', 'star'] as const).filter(k => sky[k] !== undefined && (k !== 'star' || sky[k]!.length === 2)).map(k => [k, sky[k]])) } };
+  const v = SLOW(m) ? valueOf(keptOf(m)) : viewOf(m); return { at, level, eye: fine(v.eye), look: fine(v.look), fov: v.fov, ...sky && { sky: Object.fromEntries((['sun', 'haze', 'thick', 'mist', 'mistg', 'fog', 'star'] as const).filter(k => sky[k] !== undefined && (k !== 'star' || sky[k]!.length === 2)).map(k => [k, sky[k]])) } };
 }
 it('is what the makers say, for every place', async () => {
   const out: Record<string, Kept> = {}; for (const m of ALL) {   await new Promise(r => setTimeout(r, m === ALL[0] ? 400 : 20)); out[m] = await said(m); }

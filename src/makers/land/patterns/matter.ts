@@ -1,3 +1,4 @@
+import { broken } from '../../../core/result';
 // One record for each rock, soil, sand, ice and salt; one routine that turns a record into height, colour and gloss at any scale. Heights in metres along the ground's normal.
 import { BED_SAMPLE, CELL_SAMPLE, COST, PACK_SAMPLE, WAVE_SAMPLE, bed, bit, cell2D, cell3D, crest, fractalNoise2D, fractalNoise3D, hash, hex, mix, noise2D, noise3D, pack, sat, smooth, wave } from './lib.ts';
 import { type Mineral, type RGB, blend, coat, spectrum } from './light.ts';
@@ -33,7 +34,7 @@ interface Made { c: RGB; g: { c: RGB; upto: number }[]; k: RGB }
 const made = new Map<Rock, Made>(), RUST = coat('goethite'), RED = coat('haematite'), DARK = coat('manganese');
 export const COATS = { RUST, RED, DARK };
 export const LICHEN = [blend({ lichenGrey: 1 }), blend({ lichenBlack: 1 }), blend({ lichenOrange: 1 }), blend({ lichenGreen: 1 })];
-function make(R: Rock): Made { let m = made.get(R); if (!m) { let u = 0; const t = (R.show ?? []).reduce((a, b) => a + b[1], 0); m = { c: blend(R.of), g: (R.show ?? []).map(([n, w]) => ({ c: blend({ [n]: 1 }), upto: (u += w / t) })), k: [0, 0, 0] }; if (m.g.length) { const a: RGB = [0, 0, 0]; let p = 0; for (const g of m.g) { for (let i = 0; i < 3; i++) a[i]! += g.c[i]! * (g.upto - p); p = g.upto; } for (const g of m.g) for (let i = 0; i < 3; i++) g.c[i]! *= m.c[i]! / a[i]!; } made.set(R, m); if (made.size > 400) throw new Error('rock records are being built at every call'); } return m; }
+function make(R: Rock): Made { let m = made.get(R); if (!m) { let u = 0; const t = (R.show ?? []).reduce((a, b) => a + b[1], 0); m = { c: blend(R.of), g: (R.show ?? []).map(([n, w]) => ({ c: blend({ [n]: 1 }), upto: (u += w / t) })), k: [0, 0, 0] }; if (m.g.length) { const a: RGB = [0, 0, 0]; let p = 0; for (const g of m.g) { for (let i = 0; i < 3; i++) a[i]! += g.c[i]! * (g.upto - p); p = g.upto; } for (const g of m.g) for (let i = 0; i < 3; i++) g.c[i]! *= m.c[i]! / a[i]!; } made.set(R, m); if (made.size > 400) broken('rock records are being built at every call'); } return m; }
 export const bodyColour = (R: Rock): RGB => make(R).c;
 /** What the body of a rock knows about a point on it, when it has one (makers/land/rock-look/blocks.ts, columns.ts): the piece, how far its nearest joint is (m), its strength, and its age 0..1. */
 export interface Piece { id: number; edge: number; hard: number; bed: number; age: number }

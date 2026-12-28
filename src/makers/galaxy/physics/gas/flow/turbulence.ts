@@ -1,7 +1,7 @@
 import { f32ToF16Bits } from '../../../types';
 import { params as p } from '../../data/params';
 import { randF32 } from '../../../../../core/random/rng';
-import { STREAM_PHOTO_DUST } from '../../../../../core/stream/names';
+import { STREAM_PHOTO_DUST } from '../../../../../universe/stream/names';
 
 // Isothermal turbulence with driving parameter b (Federrath+2010,
 // 0905.1060). The magnetic factor beta / (beta + 1) of Federrath & Klessen

@@ -1,3 +1,4 @@
+import { broken } from '../../../core/result';
 import { coupledDisc, GasProfiles } from './gas/profiles';
 import type { GasMasses } from './gas/masses';
 import { params } from './data/params';
@@ -112,7 +113,7 @@ export class GalaxyPotential {
       barLengthRd = 1.5, spiralCrRd = 3, arms = 2 } = input;
     if (![stellarMass, m200, c200, q, lambda, barLengthRd, spiralCrRd, arms].every(x => x > 0 && Number.isFinite(x))
       || !(gasMass >= 0 && Number.isFinite(gasMass)) || !(bulgeFraction >= 0 && bulgeFraction <= 1)
-      || arms < 1) throw new RangeError('Invalid galaxy parameters');
+      || arms < 1) broken('Invalid galaxy parameters', RangeError);
     this.halo = new Halo(m200, c200, q);
     this.lambda = lambda;
     const components = (rd: number) => ({

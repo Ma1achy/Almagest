@@ -14,10 +14,6 @@ pub struct Model { pub r: Rec, pub nx: usize, pub ny: usize, pub nt: usize, h: V
 #[derive(Clone, Copy)] struct Tap { x: [usize; 4], y: [usize; 4], wx: [f32; 4], wy: [f32; 4] }
 impl Model {
     #[cfg(test)] pub fn empty(r: Rec) -> Model { Model { r, nx: 4, ny: 2, nt: 2, h: vec![], now: vec![], sf: [0.0; L], storms: vec![], eddy: 1.0 } }
-    pub fn load(dir: &str, r: Rec) -> Model {
-        let rd = |p: &str| -> Vec<f32> { std::fs::read(format!("{dir}/{p}")).unwrap().chunks_exact(4).map(|b| f32::from_le_bytes(b.try_into().unwrap())).collect() };
-        Model::made(rd("hist.f32"), rd("now.f32"), r)
-    }
     pub fn made(mut h: Vec<f32>, now: Vec<f32>, r: Rec) -> Model {
         let nx = now[0] as usize; let ny = nx / 2; let n2 = nx * ny; let nt = h.len() / (6 * L * n2);
         for t in 0..nt { for k in 0..L { let o = (t * 6 * L + k) * n2; for j in 0..ny { let r: Vec<f32> = h[o + j * nx..o + (j + 1) * nx].to_vec(); for i in 0..nx { h[o + j * nx + i] = 0.5 * (r[i] + r[(i + nx - 1) % nx]); } }
@@ -46,7 +42,7 @@ impl Model {
         for j in 0..self.ny / 2 { for i in 0..self.nx / 2 { let (lo, la) = (-180.0 + (i as f64 + 0.5) * 720.0 / self.nx as f64, -90.0 + (j as f64 + 0.5) * 360.0 / self.ny as f64); if la.abs() < 13.0 || la.abs() > 26.0 { continue } let d = lonlat(lo, la);
             let sea = (0..9).map(|q| { let a = q as f64 * 0.785; let (e, n) = frame(d); self.now(4, if q == 8 { d } else { unit(add(add(d, e, 0.07 * a.cos()), n, 0.07 * a.sin())) }) }).fold(1f32, f32::min); let ts = self.now(6, d); let (a, b) = (self.state(d, 0.25), self.state(d, 0.85)); let sh = ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt(); let rh = { let m = self.state(d, 0.6); m[4] / self.qsat(m[3], 6e4) };
             c.push((smooth(0.75, 0.98, sea) * smooth(297.0, 300.5, ts) * exp(-sh / 14.0) * (0.3 + rh), d)); } }
-        c.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap()); let mut n = 0; for (s, d) in c { if n >= 3 || s < 0.04 { break } if self.storms.iter().any(|q| dot(q.c, d) > 0.75) { continue } let k = [1.0, 0.6, 0.8][n]; self.storms.push(Storm { c: d, rm: 32e3 + 14e3 * n as f64, vmax: 62.0 * k, sign: d[2].signum(), size: 1.0 + 0.15 * n as f64, seed: 77 + n as u32 }); n += 1; eprintln!("storm at lon {:.1} lat {:.1} score {s:.2}", d[1].atan2(d[0]).to_degrees(), d[2].asin().to_degrees()); }
+        c.sort_by(|a, b| b.0.total_cmp(&a.0)); let mut n = 0; for (s, d) in c { if n >= 3 || s < 0.04 { break } if self.storms.iter().any(|q| dot(q.c, d) > 0.75) { continue } let k = [1.0, 0.6, 0.8][n]; self.storms.push(Storm { c: d, rm: 32e3 + 14e3 * n as f64, vmax: 62.0 * k, sign: d[2].signum(), size: 1.0 + 0.15 * n as f64, seed: 77 + n as u32 }); n += 1; eprintln!("storm at lon {:.1} lat {:.1} score {s:.2}", d[1].atan2(d[0]).to_degrees(), d[2].asin().to_degrees()); }
     }
     /// Velocity of the air, m/s as a tangent vector, with the storms' own winds; `up` turns them round (outflow).
     pub fn wind(&self, d: V, u: f32, v: f32, s: f32) -> V {

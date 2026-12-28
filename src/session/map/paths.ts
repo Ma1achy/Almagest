@@ -6,7 +6,7 @@ import type { SystemMap } from './system';
 import { beltColour, orbitColour } from './ink';
 import { SystemRows } from './rows';
 
-// source: ui/drawing/screen.ts FAINT
+// source: core/drawing/screen.ts FAINT
 const LINE_SHARE = .55;
 
 export class SystemPaths {

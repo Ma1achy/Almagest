@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 /** The old alien places in the engine: the same ground, the same things and the same sky as their makers had (wild-worlds of cloud/wild-worlds a1f5b459d, run by itself). */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -12,13 +13,13 @@ import { type IsleView, isleHigh, isleScene } from '../../../../src/makers/alien
 import { tableScene, type TableView } from '../../../../src/makers/alien/sky/isles';
 import { DARK, ROCK_PLACES, type RockPlace, rockHigh, rockScene, rockView } from '../../../../src/makers/alien/rock-world/index';
 import { rockColour } from '../../../../src/makers/alien/rock-world/surface';
-import { alienWorld, planetOf } from '../../../../src/makers/alien/places/worlds';
+import { alienWorld, planetOf } from '../../../../src/ui/search/alien-worlds';
 import { WILD, wild } from '../../../../src/makers/alien/wild-worlds/record.ts';
 import { planet } from '../../../../src/makers/alien/living-ground/sites.ts';
 import { PLACES } from '../../../../src/makers/alien/wild-worlds/places.ts';
-import { LEVELS, item, wordsOf } from '../../../../src/makers/craft/laid/kind';
+import { LEVELS, item, wordsOf } from '../../../../src/engine/things/laid-kind';
 import { WORDS } from '../../../../src/makers/craft/laid/mesh';
-import { inFrame, standing } from '../../../../src/engine/level/stand';
+import { inFrame, standing } from '../../../../src/core/camera/stand';
 import { direction } from '../../../../src/core/math/cube';
 import { systemFrames } from '../../../../src/engine/worlds/scene';
 
@@ -27,7 +28,7 @@ interface OldTable { counts: number[]; faces: number[]; falls: number[][] }
 const old = JSON.parse(readFileSync(new URL('./places.reference.json', import.meta.url), 'utf8')) as { belt: number[][]; studio?: Record<string, OldPlace>; life?: Record<string, OldPlace>; lands?: Record<string, OldLand>; isles?: unknown; dark?: Record<string, { items: number; tris: number; lamps: number; light: number; eye: number[]; land: number[][] }>; table?: OldTable; tables?: Record<string, OldTable>; land: Record<string, number[][]>; scenes: Record<string, { count: number; at: number[]; eye: number[] }> };
 describe('ground', () => {
   for (const [id, points] of Object.entries(old.land)) it(`${id} has its old heights and colours`, () => {
-    const L = PLACES[id]!.ground(wild(id, { imaginedLife: true, imaginedLand: true }), {}), g = alienGround(id as AlienId); let high = 0, hue = 0;
+    const L = PLACES[id]!.ground(valueOf(wild(id, { imaginedLife: true, imaginedLand: true })), {}), g = alienGround(id as AlienId); let high = 0, hue = 0;
     for (const [x, y, z, ...c] of points as [number, number, number, number, number, number][]) { if (Math.hypot(x, y) > 3000) continue; high = Math.max(high, Math.abs(g.bed(x, y, 0.4) - z)); L.tone(x, y, z, 0.3, 0.4).forEach((v, i) => { hue = Math.max(hue, Math.abs(v - c[i]!)); }); }
     expect(high).toBeLessThan(0.01); expect(hue).toBeLessThan(0.01);
   });

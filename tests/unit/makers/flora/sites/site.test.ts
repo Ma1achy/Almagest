@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { hold } from '../../../../../src/kinds/planet/living/ground/relief';
+import { hold } from '../../../../../src/makers/worlds/living/ground/relief';
 import { livingScene } from '../../../../../src/kinds/planet/living/example';
 import { defaultCamera, type CameraState } from '../../../../../src/core/camera/state';
 import { systemFrames, twoSuns } from '../../../../../src/engine/worlds/scene';
@@ -11,7 +11,7 @@ import { greyBall, template } from '../../../../../src/kinds/template/world';
 import { onWorld } from '../../../../../tools/kinds/site';
 import { spotOn } from '../../../../../tools/ground/spots';
 import { direction, finestLevel } from '../../../../../src/core/math/cube';
-import { groundHeight, world } from '../../../../../src/kinds/planet/land/ground/relief';
+import { groundHeight, world } from '../../../../../src/makers/worlds/land/ground/relief';
 
 
 it.each([[35, 250], [10, 40], [80, 180]])('sun %i degrees high, at %i', (heightDeg, azimuthDeg) => {

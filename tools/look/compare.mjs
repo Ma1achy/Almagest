@@ -50,9 +50,12 @@ export function compare(args, {out}) {
   if (args.length !== 2) usage('Give two JSON files or two PNGs');
   if (args.every(file => /\.png$/i.test(file))) return pictures(({read,write,difference,differencePicture})=>{
     const [first,second] = args.map(read), metrics = difference(first,second);
+    if (!metrics.ok) usage(metrics.error.message);
+    const delta = differencePicture(first,second,1);
+    if (!delta.ok) usage(delta.error.message);
     out ??= 'difference.png';
-    write(out,differencePicture(first,second,1));
-    return {out, ...metrics};
+    write(out,delta.value);
+    return {out, ...metrics.value};
   });
   const [a,b] = args.map(file => { const data = JSON.parse(readFileSync(file,'utf8')); return data.ok === true ? data.data ?? data.result : data; });
   const result = [a,b].every(p=>p?.nodes && p?.timeDeltas) ? changes(profileTimes(a),profileTimes(b)) : changes(a,b);

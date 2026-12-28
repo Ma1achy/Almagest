@@ -11,7 +11,6 @@ pub type V = [f32; 3];
 fn tan(x: f64) -> f64 { sin(x) / cos(x) }
 #[inline] pub fn atan(x: f32) -> f32 { let h = |x: f32| x / (1.0 + (1.0 + x * x).sqrt()); let y = h(h(x)); let z = y * y; 4.0 * y * (1.0 - z * (1.0 / 3.0 - z * (0.2 - z * (1.0 / 7.0 - z * (1.0 / 9.0 - z / 11.0))))) }
 pub fn asin(x: f32) -> f32 { let c = (1.0 - x * x).max(0.0).sqrt(); if x.abs() <= c { atan(x / c.max(1e-9)) } else { (std::f32::consts::FRAC_PI_2 - atan(c / x.abs())) * x.signum() } }
-pub fn atan2(y: f32, x: f32) -> f32 { let pi = std::f32::consts::PI; if x.abs() >= y.abs() { let a = atan(y / if x == 0.0 { 1e-20 } else { x }); if x >= 0.0 { a } else if y >= 0.0 { a + pi } else { a - pi } } else { let a = atan(x / y); if y > 0.0 { pi / 2.0 - a } else { -pi / 2.0 - a } } }
 /// Direction of a point of sector f, coordinates in cells (0..N).
 pub fn chart(f: usize, x: f64, y: f64, n: usize) -> V {
     let q = std::f64::consts::FRAC_PI_4; let u = tan((x / n as f64 * 2.0 - 1.0) * q); let v = tan((y / n as f64 * 2.0 - 1.0) * q); let w = if f & 1 == 1 { -1.0 } else { 1.0 }; let r = 1.0 / (u * u + v * v + 1.0).sqrt();
@@ -37,45 +36,11 @@ impl Grid {
     }
     pub fn back(&self, i: usize, j: usize) -> usize { self.nb[j].iter().position(|&k| k as usize == i).expect("neighbours know each other") }
     #[inline(always)] pub fn cell(&self, d: V) -> usize { let (f, u, v) = place(d); let n = self.n; let q = |t: f32| ((t * n as f32) as usize).min(n - 1); f * n * n + q(v) * n + q(u) }
-    /// Slope of a field, per radian: the plane that best fits the four neighbours. Exact for a plane on any skewed cell, so sector edges do not show.
-    pub fn grad(&self, a: &[f32], i: usize) -> V { let d = self.dir[i]; let e = self.nrm[i][1]; let e = unit(mad(e, d, -dot(e, d))); let f = cross(d, e); let (mut xx, mut xy, mut yy, mut x, mut y) = (0.0, 0.0, 0.0, 0.0, 0.0); for q in 0..4 { let j = self.nb[i][q] as usize; let p = sub(self.dir[j], d); let (u, v) = (dot(p, e), dot(p, f)); let w = a[j] - a[i]; xx += u * u; xy += u * v; yy += v * v; x += u * w; y += v * w; } let det = 1.0 / (xx * yy - xy * xy); mad(scale(e, (x * yy - y * xy) * det), f, (y * xx - x * xy) * det) }
-    pub fn skew(&self, a: &[f32], w: &[[f32; 4]]) -> Vec<f32> { let mut g = vec![[0f32; 3]; self.c]; let gp = P(g.as_mut_ptr() as *mut f32); let b = self.n * self.n / 4; par(self.c / b, |k| for i in k * b..(k + 1) * b { gp.slice(3 * i, 3).copy_from_slice(&self.grad(a, i)) }); let mut o = vec![0f32; self.c]; let g = &g;
-        self.each(|i, x| { let mut s = 0.0; for q in 0..4 { let j = self.nb[i][q] as usize; let (lo, hi, sg) = if i < j { (i, j, 1.0) } else { (j, i, -1.0) }; let t = unit(sub(self.dir[hi], self.dir[lo])); let n = scale(self.nrm[i][q], sg); let m = sub(n, t); s += sg * w[i][q] / self.geo[i][q] * self.el[i][q] * 0.5 * dot([g[lo][0] + g[hi][0], g[lo][1] + g[hi][1], g[lo][2] + g[hi][2]], m); } x[0] = s; }, P(o.as_mut_ptr())); o }
-    #[inline] pub fn read(&self, a: &[f32], d: V) -> f32 { let (k, w) = self.four(d); a[k[0]] * w[0] + a[k[1]] * w[1] + a[k[2]] * w[2] + a[k[3]] * w[3] }
     pub fn four(&self, d: V) -> ([usize; 4], [f32; 4]) {
         let n = self.n as i32; let (f, u, v) = place(d); let (x, y) = (u * n as f32 - 0.5, v * n as f32 - 0.5); let (i, j) = (x.floor() as i32, y.floor() as i32); let (p, q) = (x - i as f32, y - j as f32);
         let at = |a: i32, b: i32| if a >= 0 && b >= 0 && a < n && b < n { f * self.n * self.n + (b * n + a) as usize } else { self.over(f, a, b) }; ([at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1)], [(1.0 - p) * (1.0 - q), p * (1.0 - q), (1.0 - p) * q, p * q])
     }
     pub fn over(&self, f: usize, a: i32, b: i32) -> usize { let n = self.n as i32; let (ox, oy) = (a < 0 || a >= n, b < 0 || b >= n); let (a1, b1) = (a.clamp(0, n - 1), b.clamp(0, n - 1)); let c = f * self.n * self.n + (b1 * n + a1) as usize; if ox { self.nb[c][(a >= n) as usize] as usize } else if oy { self.nb[c][2 + (b >= n) as usize] as usize } else { c } }
     pub fn blur(&self, a: &[f32], k: usize) -> Vec<f32> { let mut s = a.to_vec(); let mut t = s.clone(); for _ in 0..k { let p = P(t.as_mut_ptr()); let sr = &s; self.each(|i, o| o[0] = { let b = &self.nb[i]; 0.4 * sr[i] + 0.15 * (sr[b[0] as usize] + sr[b[1] as usize] + sr[b[2] as usize] + sr[b[3] as usize]) }, p); std::mem::swap(&mut s, &mut t); } s }
-    pub fn wide(&self, a: &[f32], k: usize) -> Vec<f32> { if k < 32 || self.n < 64 { return self.blur(a, k) } static KEEP: std::sync::Mutex<Vec<std::sync::Arc<Grid>>> = std::sync::Mutex::new(vec![]); let m = self.n / 4; let q = { let mut l = KEEP.lock().unwrap(); if let Some(q) = l.iter().find(|q| q.n == m) { q.clone() } else { let q = std::sync::Arc::new(Grid::new(m)); l.push(q.clone()); q } };
-        let n = self.n; let (mut s, mut w) = (vec![0f32; q.c], vec![0f32; q.c]); for i in 0..self.c { let k = i / (n * n) * m * m + i / n % n / 4 * m + i % n / 4; s[k] += a[i] * self.area[i]; w[k] += self.area[i]; } for i in 0..q.c { s[i] /= w[i] } let s = q.blur(&s, k / 16); let mut o = vec![0f32; self.c]; self.each(|i, x| x[0] = q.read(&s, self.dir[i]), P(o.as_mut_ptr())); o }
     pub fn each<F: Fn(usize, &mut [f32]) + Sync>(&self, f: F, out: P) { let b = self.n * self.n / 4; par(self.c / b, |k| for i in k * b..(k + 1) * b { f(i, out.slice(i, 1)) }); }
-    pub fn mean(&self, a: &[f32]) -> f32 { let mut s = 0f64; for i in 0..self.c { s += (a[i] * self.area[i]) as f64 } (s / (4.0 * std::f64::consts::PI)) as f32 }
-}
-pub struct Op { pub n: usize, pub w: Vec<[f32; 4]>, pub own: Vec<f32> }
-pub struct Tower { nb: Vec<Vec<[u32; 4]>>, ns: Vec<usize> }
-impl Tower {
-    pub fn new(g: &Grid) -> Tower { let (mut nb, mut ns) = (vec![g.nb.clone()], vec![g.n]); while *ns.last().unwrap() > 4 && ns.last().unwrap() % 2 == 0 { let n = *ns.last().unwrap(); let m = n / 2; let f = nb.last().unwrap(); let par_ = |c: usize| { let (s, y, x) = (c / (n * n), c / n % n, c % n); (s * m * m + y / 2 * m + x / 2) as u32 };
-        let mut t = vec![[0u32; 4]; 6 * m * m]; for s in 0..6 { for y in 0..m { for x in 0..m { let c = |a: usize, b: usize| s * n * n + (2 * y + b) * n + 2 * x + a; t[s * m * m + y * m + x] = [par_(f[c(0, 0)][0] as usize), par_(f[c(1, 0)][1] as usize), par_(f[c(0, 0)][2] as usize), par_(f[c(0, 1)][3] as usize)]; } } } nb.push(t); ns.push(m); } Tower { nb, ns } }
-    pub fn solve(&self, dif: &[[f32; 4]], adv: &[[f32; 4]], own: &[f32], b: &[f32], x: &mut [f32], cycles: usize) {
-        let mut ops = vec![]; let (mut d, mut a, mut o) = (dif.to_vec(), adv.to_vec(), own.to_vec());
-        for l in 0..self.ns.len() { let n = self.ns[l]; ops.push(Op { n, w: d.iter().zip(&a).map(|(p, q)| [p[0] + q[0], p[1] + q[1], p[2] + q[2], p[3] + q[3]]).collect(), own: o.iter().zip(&d).map(|(p, q)| p + q[0] + q[1] + q[2] + q[3]).collect() }); if l + 1 == self.ns.len() { break }
-            let m = n / 2; let (mut d2, mut a2, mut o2) = (vec![[0f32; 4]; 6 * m * m], vec![[0f32; 4]; 6 * m * m], vec![0f32; 6 * m * m]);
-            for s in 0..6 { for y in 0..m { for q in 0..m { let k = s * m * m + y * m + q; let c = |i: usize, j: usize| s * n * n + (2 * y + j) * n + 2 * q + i; let e = [[c(0, 0), c(0, 1)], [c(1, 0), c(1, 1)], [c(0, 0), c(1, 0)], [c(0, 1), c(1, 1)]];
-                for z in 0..4 { d2[k][z] = 0.5 * (d[e[z][0]][z] + d[e[z][1]][z]); a2[k][z] = a[e[z][0]][z] + a[e[z][1]][z]; }
-                let all = [c(0, 0), c(1, 0), c(0, 1), c(1, 1)]; let inside = a[all[0]][1] + a[all[0]][3] + a[all[1]][0] + a[all[1]][3] + a[all[2]][1] + a[all[2]][2] + a[all[3]][0] + a[all[3]][2]; o2[k] = o[all[0]] + o[all[1]] + o[all[2]] + o[all[3]] - inside; } } }
-            d = d2; a = a2; o = o2; }
-        for _ in 0..cycles { self.cycle(&ops, 0, b, x) }
-    }
-    fn sweep(&self, op: &Op, l: usize, b: &[f32], x: &mut Vec<f32>, t: &mut Vec<f32>) {
-        let nb = &self.nb[l]; let p = P(t.as_mut_ptr()); let (xs, n2) = (&x[..], op.n * op.n); let go = |lo: usize, hi: usize| { let out = p.slice(lo, hi - lo); for i in lo..hi { let (k, w) = (&nb[i], &op.w[i]); let s = b[i] + w[0] * xs[k[0] as usize] + w[1] * xs[k[1] as usize] + w[2] * xs[k[2] as usize] + w[3] * xs[k[3] as usize]; out[i - lo] = xs[i] + 0.85 * (s / op.own[i].max(1e-20) - xs[i]); } };
-        if op.n >= 64 { let q = n2 / 4; par(24, |k| go(k * q, (k + 1) * q)) } else { go(0, 6 * n2) } std::mem::swap(x, t);
-    }
-    fn cycle(&self, ops: &[Op], l: usize, b: &[f32], x0: &mut [f32]) {
-        let op = &ops[l]; let mut x = x0.to_vec(); let mut t = x.clone(); let last = l + 1 == ops.len(); for _ in 0..if last { 40 } else { 2 } { self.sweep(op, l, b, &mut x, &mut t) }
-        if !last { let n = op.n; let m = n / 2; let mut r = vec![0f32; 6 * m * m]; let nb = &self.nb[l]; for i in 0..x.len() { let (k, w) = (&nb[i], &op.w[i]); let e = b[i] - op.own[i] * x[i] + w[0] * x[k[0] as usize] + w[1] * x[k[1] as usize] + w[2] * x[k[2] as usize] + w[3] * x[k[3] as usize]; r[i / (n * n) * m * m + i / n % n / 2 * m + i % n / 2] += e; }
-            let mut y = vec![0f32; r.len()]; self.cycle(ops, l + 1, &r, &mut y); if l > 0 { self.cycle(ops, l + 1, &r, &mut y) } for i in 0..x.len() { x[i] += y[i / (n * n) * m * m + i / n % n / 2 * m + i % n / 2]; } for _ in 0..2 { self.sweep(op, l, b, &mut x, &mut t) } }
-        x0.copy_from_slice(&x);
-    }
 }

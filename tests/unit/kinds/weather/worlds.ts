@@ -2,7 +2,7 @@ import type { Vector3 } from '../../../../src/core/light/sunlight';
 import { buildWorldClimate, type ClimateRecord } from '../../../../src/makers/land/climate';
 import { climateOverDryGround } from '../../../../src/kinds/planet/living/air/weather-climate';
 import { AMMONIA_VAPOUR, METHANE_VAPOUR, WATER_VAPOUR, type ClimateMean, type WeatherWorld } from '../../../../src/makers/weather';
-import { WORLDS } from '../../../../src/engine/worlds/living/record';
+import { WORLDS } from '../../../../src/makers/worlds/living/record';
 import { giantRecordOf } from '../../../../src/kinds/planet/giants/profile';
 import { CLIMATES } from '../../makers/land/climate/worlds';
 

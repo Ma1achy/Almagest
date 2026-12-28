@@ -1,3 +1,4 @@
+import { broken } from '../../core/result';
 import { PHYSICAL_CAMERA_PRESETS } from '../config/physical-cameras.gen';
 import { REGISTERED_BANDS } from '../../makers/galaxy/spectrum/bands.gen';
 import calibration from '../../generated/stpsf.json' with { type: 'json' };
@@ -24,7 +25,7 @@ function amplitude(key: keyof typeof masks) {
     grid.fill(byte >> 4, offset, offset + count);
     offset += count;
   }
-  if (offset !== grid.length) throw new Error('Invalid STPSF pupil ' + key);
+  if (offset !== grid.length) broken('Invalid STPSF pupil ' + key);
   amplitudes.set(key, grid);
   return grid;
 }
@@ -68,7 +69,7 @@ export function calibratedPupil(cam: PhysicalCameraConfig, um: number) {
   const map = maps[key];
   const roman = 'sca' in map;
   const field = roman && cam.wfiSca !== undefined ? map.sca[cam.wfiSca - 1] : undefined;
-  if (roman && cam.wfiSca !== undefined && !field) throw new RangeError('Expected WFI SCA 1..18');
+  if (roman && cam.wfiSca !== undefined && !field) broken('Expected WFI SCA 1..18', RangeError);
   const mask = amplitude(key === 'MIRI' ? 'MIRI' : !roman ? 'SW' :
     key.startsWith('GRISM') ? 'Grism' : key as keyof typeof masks);
   const n = roman ? 64 : 128;

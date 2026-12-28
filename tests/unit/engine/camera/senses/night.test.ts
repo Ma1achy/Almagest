@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import shader from '../../../../../src/engine/camera/senses/night/pass.wgsl?raw';
 import { EYES, NIGHT_BYTES, electrons, nightObs, nightRow, pictureAt, shrinkOf } from '../../../../../src/engine/camera/senses/night/palette';
-import { makeDefaultObs } from '../../../../../src/session/defaults';
+import { makeDefaultObs } from '../../../../../src/engine/camera/defaults';
 import fields from '../../../../../src/engine/frame/export.ts?raw';
 import { resolveBandWavelengthsUm } from '../../../../../src/makers/galaxy/spectrum/spectra';
 import { SECOND } from '../../../../../src/universe/time/clock';

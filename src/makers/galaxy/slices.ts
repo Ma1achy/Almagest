@@ -1,13 +1,12 @@
+import { profileMs } from '../../core/profile';
+import { nextTurn } from '../../core/turn';
 // source: 4 ms page budget, reserving half for the last step and the handoff.
 export const SLICE_MS = 2;
-export const breath = () => new Promise<void>(go => {
-  if (typeof MessageChannel === 'undefined') { setTimeout(go, 0); return; }
-  const { port1, port2 } = new MessageChannel(); port1.onmessage = () => { port1.close(); go(); }; port2.postMessage(0);
-});
+export const breath = nextTurn;
 export async function inSlices<T>(work: Generator<void, T>, ms = SLICE_MS): Promise<T> {
   for (;;) {
-    const end = performance.now() + ms;
-    do { const step = work.next(); if (step.done) return step.value; } while (performance.now() < end);
+    const end = profileMs() + ms;
+    do { const step = work.next(); if (step.done) return step.value; } while (profileMs() < end);
     await breath();
   }
 }

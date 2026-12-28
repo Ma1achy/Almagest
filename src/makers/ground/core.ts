@@ -1,5 +1,5 @@
 // source: cloud/ground-close (core/), cloud/photo-real (valley/); coords in m
-import { heldFile, wasmCore, type WasmCore } from '../../core/wasm';
+import { heldFile, loadMakerFile, wasmCore, type WasmCore } from '../../core/wasm';
 
 // source: cloud/ground-close door
 const OTHERS = { titan: 4000, europa: 4000, io: 9000, 'river-bed': 300, shingle: 500, pavement: 3000, clay: 900, salt: 6000, karst: 700, honeycomb: 400, columns: 3000, tor: 900, glacier: 900, snow: 1200, obsidian: 320, slate: 280, cinder: 120, 'scree-middle': 260, 'kinds-a': 40, 'kinds-b': 40, minerals: 10,   'lava cinder': 120 } as const;
@@ -32,7 +32,7 @@ export const VARIANTS = 12, USED = [6, 8, 12, 12] as const;
 interface Core {
   memory: WebAssembly.Memory; at(): number; size(): number; room(n: number): number;
   about(maker: number): void; base(maker: number, n: number): void; ground(maker: number, n: number, sample: number): void;
-    land?(bytes: number): void; bank?(maker: number, n: number): void; level?(maker: number, n: number): void; bed?(maker: number, n: number, sample: number): void; water?(maker: number): void; flow?(maker: number): void; wide?(maker: number, n: number, sideM: number): void; waves?(maker: number): void; lace?(): void; beaten?(maker: number): void; fall?(maker: number, n: number, seconds: number): void; look?(maker: number, n: number, sample: number, seconds: number, care: number): void; net?(maker: number, n: number, x: number, y: number, step: number, seconds: number): void;
+    land?(bytes: number): number; bank?(maker: number, n: number): void; level?(maker: number, n: number): void; bed?(maker: number, n: number, sample: number): void; water?(maker: number): void; flow?(maker: number): void; wide?(maker: number, n: number, sideM: number): void; waves?(maker: number): void; lace?(): void; beaten?(maker: number): void; fall?(maker: number, n: number, seconds: number): void; look?(maker: number, n: number, sample: number, seconds: number, care: number): void; net?(maker: number, n: number, x: number, y: number, step: number, seconds: number): void;
     hand?(maker: number): void;
   pieces(maker: number, l: number, x0: number, y0: number, x1: number, y1: number): void; skin(maker: number, shape: number, n: number, across: number): void;
     cast?(maker: number, shape: number, cells: number): void;
@@ -42,20 +42,22 @@ interface Core {
 // source: cloud/rivers-lakes course.ts via makers/ground/rivers/src/planet.rs
 const RIVER_LAND = heldFile('planet river', () => new URL('./rivers/planet.bin', import.meta.url));
 function withLand(core: WasmCore<Core>): WasmCore<Core> {
-  const fed = new WeakSet<Core>(), feed = (c: Core): Core => { if (!fed.has(c)) { const b = new Uint8Array(RIVER_LAND.bytes()), at = c.room(Math.ceil(b.length / 4)); new Uint8Array(c.memory.buffer, at, b.length).set(b); c.land!(b.length); fed.add(c); } return c; };
-  return { version: core.version, drop: core.drop, own: () => feed(core.own()), here: on => { const a = core.here(on), b = RIVER_LAND.here(on); return a && b; }, soon: async () => { await Promise.all([core.soon(), RIVER_LAND.soon()]); }, ask: f => core.ask(c => f(feed(c))) };
+  const fed = new WeakSet<Core>(), feed = (c: Core): Core => { if (!fed.has(c)) { const b = new Uint8Array(RIVER_LAND.loaded()), at = c.room(Math.ceil(b.length / 4)); new Uint8Array(c.memory.buffer, at, b.length).set(b); loadMakerFile('planet river', b.length, c.land!(b.length));
+    fed.add(c);
+  } return c; };
+  return { version: core.version, drop: core.drop, own: () => feed(core.own()), here: on => { const a = core.here(on), b = RIVER_LAND.here(on); return a && b; }, soon: async () => { const [program, land] = await Promise.all([core.soon(), RIVER_LAND.soon()]); return program.ok ? land : program; }, ask: f => core.ask(c => f(feed(c))) };
 }
-const riversCore = () => wasmCore<Core>('rivers', () => new URL('./rivers.wasm', import.meta.url), 'a0a33c7a1ce5');
+const riversCore = () => wasmCore<Core>('rivers', () => new URL('./rivers.wasm', import.meta.url), 'a3007d03f845');
 const CORES = {
-  ground: wasmCore<Core>('ground', () => new URL('./ground.wasm', import.meta.url), '098f2bff34d6'),
+  ground: wasmCore<Core>('ground', () => new URL('./ground.wasm', import.meta.url), '014168e03c5e'),
   rivers: riversCore(),
   planet: withLand(riversCore()),
-  valley: wasmCore<Core>('valley', () => new URL('./valley.wasm', import.meta.url), '7fbc0d6e162a'),
+  valley: wasmCore<Core>('valley', () => new URL('./valley.wasm', import.meta.url), '997f555fd9bb'),
 };
 export const GROUND_MAKER = `${CORES.ground.version}.${CORES.rivers.version}`, VALLEY_MAKER = CORES.valley.version;
 const coreOf = (m: Maker) => m === 'valley' || m === 'beech wood' ? CORES.valley : m.startsWith('river planet') ? CORES.planet : isRiver(m) ? CORES.rivers : CORES.ground;
 export const groundHere = (onHere: () => void = () => {}, m: Maker = 'mars'): boolean => coreOf(m).here(onHere);
-export const groundSoon = (m: Maker = 'mars'): Promise<void> => coreOf(m).soon();
+export const groundSoon = (m: Maker = 'mars') => coreOf(m).soon();
 const asked = (m: Maker, points: ArrayLike<number> | null, f: (c: Core) => void): ArrayBuffer => coreOf(m).ask(c => {
   if (points) { const at = c.room(points.length); new Float32Array(c.memory.buffer, at, points.length).set(points); }
   f(c);

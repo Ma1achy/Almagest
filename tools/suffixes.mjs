@@ -175,6 +175,7 @@ export function pageReach(files, resolved, trees, entries = PAGES) {
     seen.add(file);
     const tree = trees.get(file);
     if (!tree) continue;
+    if (/import\.meta\.glob(<\w+>)?\(\s*'[^']*plug\.ts'/.test(files.get(file))) pending.push(...[...files.keys()].filter(path => path.endsWith('/plug.ts')));
     pending.push(...started(files, file, tree));
     walk(tree, n => {
       const spec = ts.isCallExpression(n) && n.expression.kind === ts.SyntaxKind.ImportKeyword ? n.arguments[0]

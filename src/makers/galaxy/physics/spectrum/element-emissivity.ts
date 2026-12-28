@@ -1,3 +1,4 @@
+import { broken } from '../../../../core/result';
 import { atomsPerH, atomicMassU, type Atom, type Inventory } from '../../../../universe/elements';
 import { SOLAR } from '../../../../universe/time/solar';
 export { SOLAR };
@@ -21,7 +22,7 @@ export class ElementEmissivity {
   private readonly bins: Float64Array;
   constructor(raw: Uint16Array, weights: readonly number[]) {
     const { nT, nE, logLo, logHi, elements } = meta;
-    if (raw.length !== elements.length * nT * nE) throw new Error(`element emissivity table has ${raw.length} entries`);
+    if (raw.length !== elements.length * nT * nE) broken(`element emissivity table has ${raw.length} entries`);
     this.bins = new Float64Array(nT * nE);
     const k = (logHi - logLo) / 65534 * Math.LN10;
     weights.forEach((w, z) => {
@@ -32,7 +33,7 @@ export class ElementEmissivity {
   }
   private static interp(f: (j: number) => number, T: number) {
     const x = (Math.log10(T) - meta.logT0) / meta.dLogT;
-    if (!(x >= 0 && x <= meta.nT - 1)) throw new RangeError(`hot gas at ${T} K is outside the table (1e4 to 1e9 K)`);
+    if (!(x >= 0 && x <= meta.nT - 1)) broken(`hot gas at ${T} K is outside the table (1e4 to 1e9 K)`, RangeError);
     const i = Math.min(Math.floor(x), meta.nT - 2), a = f(i), b = f(i + 1);
     return a > 0 && b > 0 ? Math.exp(Math.log(a) * (1 - x + i) + Math.log(b) * (x - i)) : a * (1 - x + i) + b * (x - i);
   }

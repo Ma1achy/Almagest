@@ -1,3 +1,4 @@
+import { checked } from './checked';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { addressRow, mpcOf, openCatalogue, placeOf } from '../../../src/universe/catalogue';
 import { ageAt, ETA_NOW, zAtChi } from '../../../src/universe/time/cosmology';
@@ -11,7 +12,7 @@ const kept = process.argv[9];
 if (kept && existsSync(kept)) { const b = readFileSync(kept); s.load(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); }
 const add = (a: Vec3, b: Vec3, k = 1) => a.map((x, i) => x + k * b[i]!) as Vec3, sub = (a: Vec3, b: Vec3) => add(a, b, -1), len = (v: Vec3) => Math.hypot(...v), unit = (v: Vec3) => v.map(x => x / len(v)) as Vec3;
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], smooth = (a: number, b: number, x: number) => { const f = Math.max(0, Math.min(1, (x - a) / (b - a))); return f * f * (3 - 2 * f); };
-const A = s.recordNow(sc.at!, ETA_NOW), home = mpcOf(A.place), clock: Clock = { etaNow: ETA_NOW, s: 1, origin: A.place };
+const A = checked(s.recordNow(sc.at!, ETA_NOW)), home = mpcOf(A.place), clock: Clock = { etaNow: ETA_NOW, s: 1, origin: A.place };
 
 /** Glare: three widening box blurs of a quarter-size picture; then the film curve of develop.py. */
 function develop(img: Float32Array, light: number): Uint8Array {
@@ -37,7 +38,7 @@ function box(a: Float32Array, w: number, h: number, r: number) {
 interface Pose { p: Vec3; look: Vec3 }
 let pose: (t: number) => Pose, up: Vec3, fov = 60, cut = 14;
 if (mode === 'group') {
-  const all = s.around(placeOf(home), 1.1, clock, 1e11), B = Array.from({ length: all.count }, (_, i) => s.recordNow(addressRow(all, i), all.eta[i]!)).filter(r => len(sub(mpcOf(r.place), home)) > 0.6).sort((a, b) => b.galaxy.stars - a.galaxy.stars)[0]!;
+  const all = s.around(placeOf(home), 1.1, clock, 1e11), B = Array.from({ length: all.count }, (_, i) => checked(s.recordNow(addressRow(all, i), all.eta[i]!))).filter(r => len(sub(mpcOf(r.place), home)) > 0.6).sort((a, b) => b.galaxy.stars - a.galaxy.stars)[0]!;
   const goal = mpcOf(B.place), way = sub(goal, home), L = len(way), w = unit(way), side = unit(cross(w, Math.abs(w[2]) < 0.8 ? [0, 0, 1] : [1, 0, 0])); up = cross(side, w);
   // slow near both, quick between; passing the first at some 40 kpc
   pose = t => { const g = 0.5 * (1 + Math.tanh(2.1 * (2 * t - 1)) / Math.tanh(2.1)), at = -0.13 + g * (L + 0.13 - 0.075); return { p: add(add(add(home, w, at), side, 0.045 * (1 - g)), up, 0.02 + 0.015 * g), look: unit(sub(add(goal, side, 0.012 * (1 - g) * L), add(add(add(home, w, at), side, 0.045 * (1 - g)), up, 0.02))) }; };
@@ -62,7 +63,7 @@ for (let n = from; n < to; n++) {
     for (let i = 0; i < e.count; i++) {
       const d = p.map((x, a) => v.getInt32(i * ENTRY_BYTES + 4 * a, true) - x + e.offset[3 * i + a]!) as Vec3, a = onto(cam, d), b = onto(cam2, sub(d, sub(next.p, p)));
 
-            const r = s.recordNow(addressRow(e, i), e.eta[i]!), size = 2 * r.galaxy.radius / 1000 / (1 + r.galaxy.z) / len(d) * (1 + z) * cam.scale;
+            const r = checked(s.recordNow(addressRow(e, i), e.eta[i]!)), size = 2 * r.galaxy.radius / 1000 / (1 + r.galaxy.z) / len(d) * (1 + z) * cam.scale;
       const m: [number, number] = a && b && size < 60 ? [b[0] - a[0], b[1] - a[1]] : [0, 0], fade = single * (1 - smooth(1, 3.5, Math.hypot(...m) / (W / 25 + size))) * smooth(0, 1, 2.5 * (cut - e.rank[i]!));
       if (fade <= 0.002) continue;
       listed++;

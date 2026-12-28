@@ -1,4 +1,4 @@
-import { COLUMNS, ROWS } from '../../kinds/planet/land/heat';
+import { COLUMNS, ROWS } from './light/heat';
 export { COLUMNS, ROWS };
 
 /** Texels of a layer: four 32-bit numbers each, read whole and not between. */

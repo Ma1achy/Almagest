@@ -5,7 +5,7 @@ import { FlatScene } from '../../../../../../src/engine/debug-picture/scene';
 import type { GroundView } from '../../../../../../src/kinds/planet/land/ground/ask';
 import type { PageMaker } from '../../../../../../src/kinds/planet/land/page/maker';
 import { samplePatch } from '../../../../../../src/kinds/planet/land/ground/patch';
-import { world } from '../../../../../../src/kinds/planet/land/ground/relief';
+import { world } from '../../../../../../src/makers/worlds/land/ground/relief';
 import type { PageName } from '../../../../../../src/kinds/planet/land/page/table';
 import { FlatGround, SIDE, type Patch } from '../../../../../../src/session/things/ground';
 

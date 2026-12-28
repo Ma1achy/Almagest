@@ -1,4 +1,5 @@
-import { type Moment, moment, rate, seconds } from './clock';
+import { noteFault } from '../../core/spawn';
+import { type Moment, moment, rate, seconds, validMoment } from './clock';
 import * as det from '../det';
 import { along, anomaly, equator, orbitAxes, rateOf } from '../systems/orbits/orbit';
 import { type Body, type StarSystem, type Vector3, bodyOf, pairOf } from '../systems/record';
@@ -108,5 +109,9 @@ export function write(c: Calendar, now: Moment, part: number, value: number): Mo
   else if (!l.day) whole += by;
   else { const year = id === 'year' ? d.year + by : d.year, month = id === 'month' ? value - 1 : d.month, start = first(l, year, month), last = first(l, year, month + 1) - 1n, to = start + d.day - first(l, d.year, d.month); whole = to > last ? last : to; }
   const t = when(own, (whole << 160n) + rest);
-  try { return moment(t); } catch { return now; }
+  if (!validMoment(String(t))) {
+    noteFault('That date is outside the range of the universe clock');
+    return now;
+  }
+  return moment(t);
 }

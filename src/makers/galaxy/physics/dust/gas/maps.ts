@@ -1,3 +1,4 @@
+import { measuredShare } from '../../gas/flow/profile.twin';
 import { isAccepted } from '../../../generator';
 import * as accepted from '../../../generator/gas/maps';
 import { params as p } from '../../data/params';
@@ -10,7 +11,7 @@ export { GAS_MAP_R, GAS_MAP_PHI, CLOUD_ROWS, HALPHA_PER_SFR, HALPHA_UNIT, DIG_FR
 import { MSUN, M_H, PC, TAU_V_PER_H } from '../../../../../core/light/spectrum-domain';
 import { leakedPhotons } from '../../nebular/leaks';
 import { atomicColumn, molecularColumn } from '../../gas/profiles';
-import { cloudComponents, nearClouds, measuredShare, NEAR_WARM } from '../../../subsystems/local-ism';
+import { cloudComponents, nearClouds, NEAR_WARM } from '../../../subsystems/local-ism';
 import { namedClouds } from '../named-clouds';
 import { dispersionHI, dispersionH2, verticalAt } from '../../gas/flow/vertical';
 import { evalYoungMidplaneZ, type GalaxyStructureContext } from '../../../subsystems/galaxy-field';

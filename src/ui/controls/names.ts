@@ -1,4 +1,4 @@
-import { GLYPHS } from '../drawing/dots';
+import { GLYPHS } from '../../core/drawing/dots';
 import { deviceOf, type Binding, type Device } from './inputs';
 import type { Family } from './pads';
 

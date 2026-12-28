@@ -1,7 +1,7 @@
 import { byName, childOf, draw } from '../../../core/chain';
-import type { Here } from '../../../kinds/planet/living/ground/causes';
-import type { Planet } from '../../../engine/worlds/living/record';
-import { levelAt } from '../../../engine/worlds/living/globe';
+import type { Here } from '../../worlds/living/ground/causes';
+import type { Planet } from '../../worlds/living/record';
+import { levelAt } from '../../worlds/living/globe';
 import { clamp, mix, noise, sat, smooth } from '../../land/noise';
 import { leafColour } from '../../../core/light/pigment';
 import { type Kin, kinOf } from '../life/kin';

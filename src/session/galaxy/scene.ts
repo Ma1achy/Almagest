@@ -1,15 +1,16 @@
 import { ageAt, ETA_NOW, zOfEta } from '../../universe/time/cosmology';
-import { cellIndex } from '../../universe/rows';
+import { isCellIndex } from '../../universe/rows';
 import { COARSEST } from '../../universe/address/field';
 import { DEEPEST } from '../../universe/catalogue/hosts';
-import { failed, succeeded, type Result } from '../../core/result';
+import { broken, failed, succeeded, type Result } from '../../core/result';
 import { drawnParams } from '../../makers/galaxy/catalogue/census-drawn';
 import type { Galaxy } from '../../universe/census/galaxy';
 import { tierBudgets } from '../../makers/galaxy/subsystems/galaxy-field';
-import type { ObsState, ProceduralGalaxyParams } from '../../makers/galaxy/types';
-import type { GalaxyAt } from '../../names/place/where';
+import type { ProceduralGalaxyParams } from '../../makers/galaxy/types';
+import type { ObsState } from '../../makers/galaxy/obs';
+import type { GalaxyAt } from '../../universe/address/index';
 import type { Address } from '../../universe/interface';
-import { ensureParamDefaults } from '../defaults';
+import { ensureParamDefaults } from '../../engine/camera/defaults';
 
 export function tiered(p: ProceduralGalaxyParams, tier: ProceduralGalaxyParams['qualityTier']): ProceduralGalaxyParams {
   const b = tierBudgets(tier), q = ensureParamDefaults(p);
@@ -23,13 +24,12 @@ export const galaxyScene = (g: Galaxy, seed: number, tier: ProceduralGalaxyParam
 };
 export function catalogueAddress(key: string): Result<Address, { kind: 'not a galaxy of the catalogue'; key: string }> {
   const n = key.split('/').map(Number);
-  if (n.length < 5 || n.length > 9 || !n.every(Number.isSafeInteger) || n[0]! < COARSEST || n[0]! > DEEPEST) return failed({ kind: 'not a galaxy of the catalogue', key });
-  n.slice(1, 4).forEach(cellIndex);
+  if (!n.slice(1, 4).every(isCellIndex) || n.length < 5 || n.length > 9 || !n.every(Number.isSafeInteger) || n[0]! < COARSEST || n[0]! > DEEPEST) return failed({ kind: 'not a galaxy of the catalogue', key });
   return succeeded({ level: n[0]!, cell: [n[1]!, n[2]!, n[3]!], path: n.slice(4) });
 }
 export function addressOf(key: string): Address {
   const address = catalogueAddress(key);
-  if (!address.ok) throw new RangeError('Not a galaxy');
+  if (!address.ok) broken('The stored galaxy key comes from the catalogue: ' + key, RangeError);
   return address.value;
 }
 export const galaxyOf = (s: { obs: Pick<ObsState, 'universeAt'>; params: Pick<ProceduralGalaxyParams, 'seed'>; activeScenario: { id: string } }): GalaxyAt => s.obs.universeAt ? addressOf(s.obs.universeAt) : { scene: s.activeScenario.id, seed: s.params.seed };

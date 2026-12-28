@@ -1,10 +1,10 @@
-import { stellarProfile } from '../../../../engine/camera/observe/detector';
-import { nanomaggies } from '../../../../engine/camera/observe/budget';
+import { stellarProfile } from '../../physics/stellar/profile';
+import { nmgyOfMagnitude } from '../../../../universe/units';
 import { localBubble, localDust } from '../../physics/gas/field';
 import { KAPPA_D } from '../../physics/gas/light/metallicity';
 import type { GalaxyStructureContext } from '../galaxy-field';
 import { randF32 } from '../../../../core/random/rng';
-import { STREAM_PHOTO_KNOTS } from '../../../../core/stream/names';
+import { STREAM_PHOTO_KNOTS } from '../../../../universe/stream/names';
 import { maxPhysicalStarLum1e6LsunR } from '../../scene/stellar/luminosity';
 
 export function detectionLimit(co: Float32Array, beamPixels: number, foregroundNmgy = 0) {
@@ -49,7 +49,7 @@ export function foreground(ctx: GalaxyStructureContext) {
   const pc = 1000 * ctx.units.kpcPerUnit;
   const bubble = ctx.gas && localBubble(ctx, ctx.gas.tables.kpcPerUnit);
   const density = stellarProfile(ctx.params);
-  const unit = ctx.params.intrinsicLum1e6LsunR * 1e6 / pc**2 * nanomaggies(4.65 + 21.572);
+  const unit = ctx.params.intrinsicLum1e6LsunR * 1e6 / pc**2 * nmgyOfMagnitude(4.65 + 21.572);
   const luminance = (column: number) => column * unit;
   return (center: readonly number[], x: number, y: number, z: number, range: number, near: number,
     limit: number, cutoff: number, corrected: (limit: number, tau: number, light: number) => number) => {

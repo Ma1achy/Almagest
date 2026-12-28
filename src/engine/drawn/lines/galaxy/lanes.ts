@@ -1,3 +1,4 @@
+import { broken } from '../../../../core/result';
 import { BAR_TIP_R, barHook, barLenOf, ringROf, type Params } from '../params';
 import { NoiseSalt, vnoise, type NoiseField } from '../noise';
 import { Draws } from '../rng';
@@ -53,7 +54,7 @@ class Sequence implements StepDraws {
   constructor(private readonly xs: readonly number[]) {}
   private next(): number {
     const x = this.xs[this.i++];
-    if (x === undefined) throw new Error('dust picks: the lane sequence ran out');
+    if (x === undefined) broken('dust picks: the lane sequence ran out');
     return x;
   }
   f32(): number {
@@ -87,7 +88,7 @@ export function dustLanes(
     if (!nPen) return 0;
     if (picks) {
       const t = picks.tiles[made++];
-      if (t === undefined) throw new Error('dust picks: fewer pen lines than hatches');
+      if (t === undefined) broken('dust picks: fewer pen lines than hatches');
       return Math.min(nPen - 1, t);
     }
     return Math.min(nPen - 1, Math.floor(r.f32() * nPen));

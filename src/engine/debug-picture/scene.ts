@@ -1,3 +1,4 @@
+import { broken } from '../../core/result';
 import type { Frame, FramePosition, Vec3 } from '../../core/camera/frames';
 import { FlatRows, type FlatEdits } from './rows.gpu';
 
@@ -26,7 +27,7 @@ function glyph(art: string) {
   let width = 0;
   rows.forEach((row, y) => {
     width = Math.max(width, row.length);
-    if (width > 8 || y >= 16) throw new RangeError('Use a glyph of at most 8 by 16 dots');
+    if (width > 8 || y >= 16) broken('Use a glyph of at most 8 by 16 dots', RangeError);
     for (let x = 0; x < row.length; x++) if (row[x] === '#') bits[y >> 2]! |= 1 << ((y & 3) * 8 + x);
   });
   return { bits, width, height: rows.length };
@@ -37,7 +38,7 @@ export interface FlatSpace { frame: Frame; cell: FlatPoint }
 export class FlatScene {
   by = '';
   owners?: Map<FlatRows, string[]>;
-  beside?: { address: string; words: Uint32Array; inline?: boolean; galaxy?(row: number): Int32Array | undefined }[];
+  beside?: { slot: number; level: 'web' | 'sea'; address: string; words: Uint32Array; inline?: boolean; galaxy?(row: number): Int32Array | undefined }[];
   readonly marks = new FlatRows(12);
   readonly lines = new FlatRows(8);
   readonly patches = new FlatRows(8);
@@ -117,7 +118,7 @@ export class FlatScene {
   }
 
   mesh(frame: number, xyz: ArrayLike<number>, indices: ArrayLike<number>, colour: number, stride = 3) {
-    if (indices.length % 3) throw new RangeError('Supply three corners per triangle');
+    if (indices.length % 3) broken('Supply three corners per triangle', RangeError);
     const r = this.patches;
     r.reserve(r.count + indices.length);
     for (let k = 0; k < indices.length; k++) {
@@ -146,7 +147,7 @@ export class FlatScene {
     for (const c of text) {
       if (c === ' ') { xPx += dotPx * 4; continue; }
       const g = this.signs.get(c) ?? this.signs.get('?');
-      if (!g) throw new Error('Supply the bitmap font to FlatScene before writing letters');
+      if (!g) broken('Supply the bitmap font to FlatScene before writing letters');
       const i = r.next(), f = r.floats, u = r.words;
       if (this.owners) this.own(r, i);
       const changed = position(r, i, frame, p[0], p[1], p[2], colour);

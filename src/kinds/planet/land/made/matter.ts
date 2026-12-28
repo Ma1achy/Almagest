@@ -1,9 +1,9 @@
 import type { Vector3 } from '../../../../core/light/sunlight';
 import { sat, scale } from '../../../../makers/land/noise';
 import { HEIGHT_CHANNELS } from '../../../../makers/land/planet-surfaces/height.ts';
-import { BRIGHT, painted, sortOf, type MadeSheet } from './index';
-import { onOld } from '../../../../engine/things/site-place';
-import type { Matter, World } from '../ground/relief';
+import { BRIGHT, painted, sortOf, type MadeSheet } from '../../../../makers/worlds/made/index';
+import { onOld } from '../../../../makers/worlds/site-place';
+import type { Matter, World } from '../../../../makers/worlds/land/ground/relief';
 import { madeWarmthK } from '../ground/surface-fields';
 
 export interface MadeNode { warmthK: number; lavaShare: number; lava: boolean; ch?: Float64Array; chOff: number }

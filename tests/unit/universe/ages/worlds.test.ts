@@ -1,9 +1,10 @@
+import { valueOf } from '../../names/value';
 import '../../../../src/makers/alien/ossar/code';
 import { expect, it } from 'vitest';
 import { convert, convertVector } from '../../../../src/core/camera/frames';
-import { inFrame, standing } from '../../../../src/engine/level/stand';
-import { broad, globe, large } from '../../../../src/engine/worlds/living/globe';
-import { AGE_CASTS, ELSE_CASTS, ORBIT_MOMENTS, ageCamera, ageWorld, fallCamera, fallWorld, sunOf } from '../../../../src/makers/fauna/cast/worlds';
+import { inFrame, standing } from '../../../../src/core/camera/stand';
+import { broad, globe, large } from '../../../../src/makers/worlds/living/globe';
+import { AGE_CASTS, ELSE_CASTS, ORBIT_MOMENTS, ageCamera, ageWorld, fallCamera, fallWorld, sunOf } from '../../../../src/ui/search/cast-worlds';
 import { livingPlace, type LivingId } from '../../../../src/makers/flora/sites/all';
 import { alienAnimal } from '../../../../src/kinds/alien-animal/index';
 import { animal } from '../../../../src/kinds/animal/index';
@@ -14,7 +15,7 @@ import { flightFrames } from '../../../../src/universe/time/scene-frames';
 
 type V3 = [number, number, number];
 it.each([...AGE_CASTS, ...ELSE_CASTS])('%s is a place on its world, with its sun and its picture\'s eye', c => {
-  const s = ageWorld(c), w = s.spheres.find(x => x.id === 'world')!, sun = s.spheres.find(x => x.id === 'sun')!, { ground } = systemFrames(s).solid.find(x => x.ground.id.endsWith('/world/ground'))!, p = w.land!.place!; expect(p.maker).toBe(`l-${c}`); const mine = (ELSE_CASTS as readonly string[]).includes(c); expect([animal, alienAnimal].map(k => k.wanted!(s) !== null)).toEqual([!mine, mine]);
+  const s = valueOf(ageWorld(c)), w = s.spheres.find(x => x.id === 'world')!, sun = s.spheres.find(x => x.id === 'sun')!, { ground } = systemFrames(s).solid.find(x => x.ground.id.endsWith('/world/ground'))!, p = w.land!.place!; expect(p.maker).toBe(`l-${c}`); const mine = (ELSE_CASTS as readonly string[]).includes(c); expect([animal, alienAnimal].map(k => k.wanted!(s) !== null)).toEqual([!mine, mine]);
   const up = direction(...p.at), turn = standing(up, p.heading), foot = convertVector([...up] as V3, ground, s.frame), l = Math.hypot(...foot), d = sun.position.map((x, k) => x - w.position[k]! - foot[k]! / l * w.radiusM), far = Math.hypot(...d), on = ([[1, 0, 0], [0, 1, 0], [0, 0, 1]] as const).map(a => { const v = convertVector(inFrame(turn, a) as V3, ground, s.frame), m = Math.hypot(...v); return v.reduce((q, x, k) => q + x * d[k]!, 0) / m / far; });
   const [az, el] = sunOf(c); expect(Math.asin(on[2]!) * 180 / Math.PI).toBeCloseTo(el, 3); expect(Math.sin(Math.atan2(on[1]!, on[0]!) - az * Math.PI / 180)).toBeCloseTo(0, 5);
   const cam = ageCamera(s, c), eye = cam.place!.at.offset, seen = livingPlace(`l-${c}` as LivingId).view.eye, along = eye.reduce((q, x, k) => q + x * up[k]!, 0); expect(Math.hypot(...eye.map((x, k) => x - along * up[k]!))).toBeCloseTo(Math.hypot(seen[0], seen[1]), 2);

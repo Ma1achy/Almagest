@@ -1,3 +1,4 @@
+import { noteFault } from '../core/spawn';
 import { galaxyScene, tiered } from '../session/galaxy/scene';
 import { generateProceduralSplats } from '../makers/galaxy/presets/procedural/index';
 import { isComposed } from '../makers/galaxy/scene/galaxy-spec';
@@ -5,7 +6,8 @@ import { CameraStarfieldRefiner } from '../makers/galaxy/subsystems/stars/camera
 import type { GalaxyStructureContext } from '../makers/galaxy/subsystems/galaxy-field';
 import { RADIATIVE_SPLAT_3D_FLOATS as N, Word, type ProceduralGalaxyParams } from '../makers/galaxy/types';
 import type { Galaxy } from '../universe/census/galaxy';
-import { compareStars, isAddress, type GalaxyAt, type StarAt, type Vector3 } from '../names/place/where';
+import type { GalaxyAt } from '../universe/address/index';
+import { compareStars, isAddress, type StarAt, type Vector3 } from '../names/place/where';
 import { vtCellSize } from '../universe/web/lattice';
 import { deadBeside, held, starOf } from '../session/star';
 import { DEAD, drawnSeed, galaxySeed, wordOf, type StarPlace } from '../universe/address';
@@ -55,7 +57,9 @@ export class FarStars {
   field(g: GalaxyAt, params?: ProceduralGalaxyParams): StarField | null {
     const key = JSON.stringify([g, params ?? null]); let f = this.fields.get(key);
     if (f === undefined) {
-      const p = isAddress(g) ? galaxyScene(this.sky.recordNow(g, this.now.eta).galaxy as Galaxy, drawnSeed(this.universe, g), undefined, this.now.eta) : params ? tiered(params, 'desktop_96k') : null;
+      const record = isAddress(g) ? this.sky.recordNow(g, this.now.eta) : undefined;
+      if (record && !record.ok) { noteFault(record.error.message, key); return null; }
+      const p = record ? galaxyScene(record.value.galaxy as Galaxy, drawnSeed(this.universe, record.value.address), undefined, this.now.eta) : params ? tiered(params, 'desktop_96k') : null;
       f = !p || isComposed(p) ? null : new StarField(p, galaxySeed(this.universe, g), oldestStar(lawsAt(this.how, this.now)));
       if (this.fields.size > 2) this.fields.delete(this.fields.keys().next().value!);
       this.fields.set(key, f);

@@ -1,5 +1,7 @@
+import { broken } from '../../core/result';
 import type { Vector3 } from '../../core/matter/types';
-import { onLand, type LandWay } from '../../engine/ways/way';
+import { onLand } from '../ways/way';
+import type { LandWay } from '../records/things';
 import { steps } from '../../universe/time/clock';
 import { CLIP_S, clip, type Clip, type Who } from './core';
 
@@ -12,7 +14,7 @@ export function pathOf(c: Clip): Path {
   const f = new Float32Array(c.words.buffer, c.words.byteOffset, c.words.length), n = c.frames, hz = n / CLIP_S, root = (i: number) => { const o = ((i % n + n) % n) * c.bones * BONE; return [f[o + 2]!, f[o + 3]!] as const; };
   const half = Math.round(OVER_S * hz / 2), smooth = Array.from({ length: n }, (_, i) => { let x = 0, y = 0; for (let k = -half; k <= half; k++) { const p = root(i + k); x += p[0]; y += p[1]; } return [x / (2 * half + 1), y / (2 * half + 1)] as const; });
   const walks = smooth.map((_, i) => { const a = smooth[(i + n - half) % n]!, b = smooth[(i + half) % n]!; return Math.hypot(a[0] - b[0], a[1] - b[1]) * hz / (2 * half) > SLOW_M_S; });
-  if (walks[0] || !walks.includes(true)) throw new Error('A round begins standing, and walks at some time');
+  if (walks[0] || !walks.includes(true)) broken('A round begins standing, and walks at some time');
   const knots: (readonly [number, number])[] = [], at: number[] = [], put = (i: number) => { knots.push(smooth[i]!); at.push(i / n); };
   let stood = smooth[0]!; knots.push(stood); at.push(0);
   for (let i = 1; i < n; i++) {
@@ -23,7 +25,7 @@ export function pathOf(c: Clip): Path {
       stood = knots.at(-1)!;
     }
   }
-  const end = knots.length - 1; if (Math.hypot(knots[end]![0] - knots[0]![0], knots[end]![1] - knots[0]![1]) > 0.3) throw new Error('A round that does not come back');
+  const end = knots.length - 1; if (Math.hypot(knots[end]![0] - knots[0]![0], knots[end]![1] - knots[0]![1]) > 0.3) broken('A round that does not come back');
   knots[end] = knots[0]!;
   return { knots, at };
 }

@@ -4,7 +4,7 @@ import { ALIENS, UNLISTED } from '../../../../src/makers/alien/places/index';
 import { LIVING_ALONE } from '../../../../src/makers/flora/sites/all';
 import { MAKERS as STONY } from '../../../../src/makers/ground/core';
 import { LAND_VIEWS } from '../../../../src/kinds/planet/land/views';
-import { SYSTEMS, systemOf } from '../../../../src/kinds/planet/living/scenes';
+import { SYSTEMS, systemOf } from '../../../../src/session/worlds/scenes';
 import { PICTURES } from '../../../../src/makers/made/pictures';
 import { WORKS } from '../../../../src/makers/made/works/index';
 import { ALL_SCENARIOS } from '../../../../src/makers/galaxy/presets/index';

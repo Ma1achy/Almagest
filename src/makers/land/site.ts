@@ -1,3 +1,4 @@
+import { broken, failed, succeeded, type Result } from '../../core/result';
 import type { Vector3 } from './planet-surfaces/core.ts';
 import { SPECTRA, sample, type Material } from './planet-surfaces/materials.ts';
 import type { HangingRock } from './hanging.ts';
@@ -22,14 +23,19 @@ export interface SiteMaker {
 }
 export const paints = (um: readonly number[]): Record<string, Float64Array> => Object.fromEntries((Object.keys(SPECTRA) as Material[]).map(k => [k, Float64Array.from(um, x => sample(SPECTRA[k], x))]));
 let mats: { of: string; m: Record<string, Float64Array> } | null = null;
-export function siteMaker(id: string, um: readonly number[]): SiteMaker {
+export type SiteFault = { kind: 'site'; id: string };
+export function siteMaker(id: string, um: readonly number[]): Result<SiteMaker, SiteFault> {
   const of = um.join(); if (mats?.of !== of) mats = { of, m: paints(um) };
-  if (isFire(id)) return firePlace(id);
-  if (isLavaPlace(id)) return lavaPlace(id);
-  if (isFault(id)) return faultPlace(id);
-  if (isCrag(id)) return cragPlace(id);
-  if (isLandKind(id)) return landKind(id);
-  if (isWater(id)) return waterPlace(id);
-  if (isLandform(id)) return landform(id, mats.m, um.length);
-  throw new Error(`No maker of ground knows the place ${id}`);
+  if (isFire(id)) return succeeded(firePlace(id));
+  if (isLavaPlace(id)) return succeeded(lavaPlace(id));
+  if (isFault(id)) return succeeded(faultPlace(id));
+  if (isCrag(id)) return succeeded(cragPlace(id));
+  if (isLandKind(id)) return succeeded(landKind(id));
+  if (isWater(id)) return succeeded(waterPlace(id));
+  if (isLandform(id)) return succeeded(landform(id, mats.m, um.length));
+  return failed({ kind: 'site', id });
+}
+export function recordedSite(id: string, um: readonly number[]): SiteMaker {
+  const made = siteMaker(id, um);
+  return made.ok ? made.value : broken(`No maker of ground knows the recorded place ${id}`);
 }

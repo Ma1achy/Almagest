@@ -1,36 +1,43 @@
+import { broken, failed, succeeded, type Result } from '../../core/result';
 export class BitWriter {
   private readonly bits: number[] = [];
   get length() { return this.bits.length; }
   put(value: number | bigint, n: number): this {
     const v = BigInt(value);
-    if (v < 0n || v >> BigInt(n)) throw new RangeError(`${value} does not fit in ${n} bits`);
+    if (v < 0n || v >> BigInt(n)) broken(`${value} does not fit in ${n} bits`, RangeError);
     for (let i = n - 1; i >= 0; i--) this.bits.push(Number(v >> BigInt(i) & 1n));
     return this;
   }
   append(other: BitWriter): this { for (const b of other.bits) this.bits.push(b); return this; }
   bytes(size = Math.ceil(this.bits.length / 8)): Uint8Array {
-    if (this.bits.length > size * 8) throw new RangeError('Too many bits');
+    if (this.bits.length > size * 8) broken('Too many bits', RangeError);
     const out = new Uint8Array(size);
     this.bits.forEach((b, i) => { if (b) out[i >> 3]! |= 128 >> (i & 7); });
     return out;
   }
 }
-export class BadRecord extends Error {}
+type ReadFault = { kind: 'short'; at: number; bits: number } | { kind: 'invalid'; message: string };
+export type Reading<T> = Generator<ReadFault, T, never>;
+
+export function readBits<T>(read: Reading<T>): Result<T, ReadFault> {
+  const step = read.next();
+  return step.done ? succeeded(step.value) : failed(step.value);
+}
 
 export class BitReader {
   at = 0;
   private readonly data: Uint8Array;
   constructor(data: Uint8Array) { this.data = data; }
   get left() { return this.data.length * 8 - this.at; }
-  big(n: number): bigint {
-    if (n > this.left) throw new BadRecord('The record ends too early');
+  *big(n: number): Reading<bigint> {
+    if (n > this.left) return yield { kind: 'short', at: this.at, bits: n };
     let v = 0n;
     for (let i = 0; i < n; i++, this.at++) v = v << 1n | BigInt(this.data[this.at >> 3]! >> (7 - (this.at & 7)) & 1);
     return v;
   }
   /** Up to 53 bits. */
-  get(n: number): number { return Number(this.big(n)); }
-  flag() { return this.get(1) === 1; }
+  *get(n: number): Reading<number> { return Number(yield* this.big(n)); }
+  *flag(): Reading<boolean> { return (yield* this.get(1)) === 1; }
 }
 
 // source: CRC-32 & GSM 40-bit CRC polynomials

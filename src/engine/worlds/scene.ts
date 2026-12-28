@@ -1,22 +1,22 @@
-import type { AuroraOver } from '../../kinds/aurora/index';
-import type { OrbitWay } from '../ways/way';
+import type { AuroraOver } from '../../makers/worlds/aurora';
+import type { LaidRecord } from '../../makers/records/things';
 import type { Fell } from '../../core/matter/ejecta';
-import type { SenseObs } from '../camera/senses/sense';
+import type { SenseObs } from '../../makers/galaxy/obs';
 import type { LookId, OldFilmId } from '../camera/graph/looks';
 import { phase, rate, type Moment } from '../../universe/time/clock';
 import type { StarPlace } from '../../universe/address';
 import { PC_PER_KM, childFrame, type Frame } from '../../core/camera/frames';
-import { LADDERS } from '../../kinds/small/ladder';
-import { onSheet, smallFrame, wayTo, type SmallThing } from '../../kinds/small/thing';
+import { LADDERS } from '../../makers/made/small/ladder';
+import { onSheet, smallFrame, wayTo, type SmallThing } from '../../makers/made/small/thing';
 import type { FlightFrames } from '../../core/camera/state';
 import { galacticDirection, SUN_POSITION, MILKY_WAY_KPC_PER_UNIT } from '../../makers/galaxy/catalogue/milky-way';
 import { sceneFrame } from '../../universe/time/scene-frames';
-import { thinAir, type Air } from './air';
+import { thinAir, type Air } from '../../makers/worlds/air';
 import { radiance } from '../../core/light/planck';
 import type { Vector3 } from '../../core/light/sunlight';
 import type { Lamp } from './light/lamp';
 import type { StarLook } from '../../makers/field/star/look';
-import type { CompactLook } from '../../kinds/star/neutron';
+import type { CompactLook } from '../../universe/systems/stars/compact';
 import type { ShellLook } from '../../universe/systems/stars/nova';
 import type { FeedingLook } from '../../universe/systems/stars/feeding-look';
 import type { GasStarLook } from '../../universe/systems/stars/gas-star-look';
@@ -24,18 +24,17 @@ import { DISC_RG, FEEDING } from '../../universe/systems/stars/hole';
 import { gravityM, SHADOW_RG, thinDisc, type HoleDisc } from '../../universe/systems/stars/hole-disc';
 import { BELTS, type BeltKind } from '../../universe/systems/discs/belts';
 import { FIELDS, isField, type FieldKind } from '../../universe/systems/discs/field';
-import { BIRTH_KINDS, birthOf, type Birth, type BirthKind } from '../../kinds/young-disc/record';
+import { BIRTH_KINDS, birthOf, type Birth, type BirthKind } from '../../makers/worlds/young-disc';
 import type { SystemDust } from './system/dust';
 import type { Bent } from '../light/lens/view/scene';
-import type { Ring } from '../../universe/systems/record';
-import type { Tilted } from '../../kinds/ring/tilted';
+import type { Ring, Tilted } from '../../universe/systems/record';
 import { finestLevel } from '../../core/math/cube';
-import { waitsForPlace } from '../../kinds/planet/land/made/placed';
-import { drawnHeight, heldHeight, heldWhole, type Drawn } from '../../kinds/planet/land/ground/held';
-import { inWorker } from '../../kinds/planet/land/made';
-import { endsOf, groundHeight, unevenOf, world, type Land } from '../../kinds/planet/land/ground/relief';
-import { airOf, landOf, type Planet } from './living/record';
-import { waitsForMap } from '../../kinds/planet/living/ground/relief';
+import { waitsForPlace } from '../../makers/worlds/made/placed';
+import { drawnHeight, heldHeight, heldWhole, type Drawn } from '../../makers/worlds/land/ground/held';
+import { inWorker } from '../../makers/worlds/made';
+import { endsOf, groundHeight, unevenOf, world, type Land } from '../../makers/worlds/land/ground/relief';
+import { airOf, landOf, type Planet } from '../../makers/worlds/living/record';
+import { waitsForMap } from '../../makers/worlds/living/ground/relief';
 
 export interface Sphere {
   moon?: boolean;
@@ -66,7 +65,6 @@ export interface Sphere {
   thrown?: 'plumes' | 'disc' | Fell;
   spin?: { pole: Vector3; periodS: number;   axes?: number[];   way?: 1 | -1 };
 }
-export interface LaidRecord { kind: string;   line: string;   body: string;   offset: Vector3; turn: readonly [number, number, number, number];   poolWords?: number;   way?: OrbitWay;   alone?: true;   find?: { id: string; address: string } }
 export interface BodyScene {
   of?: StarPlace;
   omittedBalls?: number;
@@ -110,7 +108,7 @@ export function holeSphere(id: string, position: Vector3, disc: HoleDisc, axes: 
   return { id, position, radiusM, temperatureK: (watts / (4 * Math.PI * radiusM ** 2 * 5.670374e-8)) ** .25, hole: { disc, axes } };
 }
 export function fedHole(massSun = 4.5e10, eddington = FEEDING, seed = 1): BodyScene {
-  const disc = thinDisc(massSun, eddington, DISC_RG, seed), frame = childFrame(sceneFrame(MILKY_WAY_KPC_PER_UNIT), { id: 'fed-hole', kind: 'system', unitPc: PC_PER_KM / 1e3, offset: [0, 0, 0], radius: 1e4 * gravityM(massSun) });
+  const disc = thinDisc(massSun, eddington, DISC_RG, seed), frame = childFrame(sceneFrame(MILKY_WAY_KPC_PER_UNIT), { id: `fed-hole@${seed}:${massSun}:${eddington}`, kind: 'system', unitPc: PC_PER_KM / 1e3, offset: [0, 0, 0], radius: 1e4 * gravityM(massSun) });
   return { frame, time: 0n, detailed: 2, spheres: [holeSphere('hole', [0, 0, 0], disc, [1, 0, 0, 0, -1, 0, 0, 0, 1])] };
 }
 
@@ -121,7 +119,7 @@ export const isDisc = (x: unknown): x is DiscKind => x === 'boiled' || (BIRTH_KI
 export const youngDisc = (kind: DiscKind, params: Readonly<Record<string, number>> = {}) => (BIRTH_KINDS as readonly string[]).includes(kind) ? birthOf(kind as BirthKind, params) : kind as 'boiled' | BeltKind | FieldKind;
 export const starOf = (d: ReturnType<typeof youngDisc>): { lum: number; teff: number } => d === 'boiled' ? { lum: 1, teff: 4000 } : isField(d) ? FIELDS[d] : typeof d === 'string' ? BELTS[d] : d;
 export function birthScene(kind: DiscKind, params: Readonly<Record<string, number>> = {}): BodyScene {
-  const disc = youngDisc(kind, params), star = starOf(disc), k = 1 / (1e3 * MILKY_WAY_KPC_PER_UNIT), frame = childFrame(sceneFrame(MILKY_WAY_KPC_PER_UNIT), { id: 'young-disc', kind: 'system', unitPc: PC_PER_KM / 1e3, offset: [SUN_POSITION[0] + k, SUN_POSITION[1], SUN_POSITION[2] + k], radius: 2e5 * AU_M });
+  const disc = youngDisc(kind, params), star = starOf(disc), k = 1 / (1e3 * MILKY_WAY_KPC_PER_UNIT), frame = childFrame(sceneFrame(MILKY_WAY_KPC_PER_UNIT), { id: `young-disc@${kind}:${JSON.stringify(Object.keys(params).sort().map(key => [key, params[key]]))}`, kind: 'system', unitPc: PC_PER_KM / 1e3, offset: [SUN_POSITION[0] + k, SUN_POSITION[1], SUN_POSITION[2] + k], radius: 2e5 * AU_M });
   return { frame, time: 0n, detailed: 2, spheres: [{ id: 'star', position: [0, 0, 0], radiusM: starRadius(star.lum, star.teff), temperatureK: star.teff, birth: { disc, axes: [1, 0, 0, 0, -1, 0, 0, 0, 1], since: 0n } }] };
 }
 
@@ -182,9 +180,12 @@ export function systemFrames(scene: BodyScene): Required<Pick<FlightFrames, 'kno
 }
 
 export function twoSuns(): BodyScene {
-  const pc = 1.3459, dir = galacticDirection(315.734, -0.681), k = pc / (1e3 * MILKY_WAY_KPC_PER_UNIT);
-  const frame = childFrame(sceneFrame(MILKY_WAY_KPC_PER_UNIT), { id: 'two-suns', kind: 'system', unitPc: PC_PER_KM / 1e3,
-    offset: SUN_POSITION.map((x, i) => x + dir[i]! * k) as Vector3, radius: 40 * AU_M });
+  const pc = 1.3459, longitudeDeg = 315.734, latitudeDeg = -0.681;
+  const dir = galacticDirection(longitudeDeg, latitudeDeg), k = pc / (1e3 * MILKY_WAY_KPC_PER_UNIT);
+  const offset = SUN_POSITION.map((x, i) => x + dir[i]! * k) as Vector3;
+  const parent = sceneFrame(MILKY_WAY_KPC_PER_UNIT);
+  const frame = childFrame(parent, { id: `two-suns@${parent.id}:${longitudeDeg},${latitudeDeg},${pc}pc`, kind: 'system', unitPc: PC_PER_KM / 1e3,
+    offset, radius: 40 * AU_M });
   const world: Vector3 = [1.7 * AU_M, 0, 0], a: Vector3 = [0.09 * AU_M, 0.1 * AU_M, 0], b: Vector3 = [-0.18 * AU_M, -0.2 * AU_M, 0];
   const to = a.map((x, i) => x - world[i]!), d = Math.hypot(...to);
   return { frame, detailed: 2, time: 0n, spheres: [

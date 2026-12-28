@@ -1,5 +1,6 @@
 import type { GalaxyScenarioSpec } from './index';
-import type { ObsState, ProceduralGalaxyParams } from '../types';
+import type { ProceduralGalaxyParams } from '../types';
+import type { ObsState } from '../obs';
 import type { CorePresetId } from './galaxies';
 
 type ScenarioRecipe = Omit<GalaxyScenarioSpec, 'params'> & {

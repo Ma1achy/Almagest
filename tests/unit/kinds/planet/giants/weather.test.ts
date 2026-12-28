@@ -1,3 +1,4 @@
+import { valueOf } from '../../../names/value';
 /** The weather of giants is the old maker's (cloud/planet-giants flow.py, trace.py, giants.py; cloud/ringed-giants saturnmap.py, globe.py), throw for throw, on small grids whose numbers tests/giants/old.json holds. */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -28,7 +29,7 @@ describe.each(['jupiter', 'saturn', 'neptune'] as const)('%s', k => {
 });
 it('makes the cloud of a hot one, whose winds cross a step of the grid in minutes', () => { const m = map('hot'); old.maps.hot!.forEach((row, j) => row.forEach((v, i) => { const o = (10 * j * 128 + 21 * i) * FIELDS; expect(Math.abs(m.data[o]! * 4 - 1.5 - v[0]!)).toBeLessThan(.002); expect(Math.abs(m.data[o + 1]! * 8 - 4 - v[1]!)).toBeLessThan(1e-4); })); });
 it('goes into a file and comes back in steps of a 255th, with rows of halves and level slopes where the tops are level', async () => {
-  const m = map('saturn'), q = quantized(m, 3, 4, 3), f = await pack(q), back = await unpack(f.buffer); expect(back.data).toEqual(q.data); expect(back.high).toBeCloseTo(q.high, 4); expect(f.length).toBeLessThan(q.data.length);
+  const m = map('saturn'), q = quantized(m, 3, 4, 3), f = valueOf(await pack(q)), back = valueOf(await unpack(f.buffer)); expect(back.data).toEqual(q.data); expect(back.high).toBeCloseTo(q.high, 4); expect(f.length).toBeLessThan(q.data.length);
   const l = levels(back, 58200); expect(l.map(x => x.size[1])).toEqual([64, 32, 16, 8, 4, 2, 1]); expect(l[0]!.layers).toHaveLength(1); const mean = (d: Uint8Array, c: number) => { let s = 0; for (let i = c; i < d.length; i += 4) s += d[i]!; return 4 * s / d.length; };
   expect(mean(l[0]!.layers[0]!, 0)).toBeCloseTo(mean(l[3]!.layers[0]!, 0), -.5); expect(mean(l[0]!.layers[0]!, 2)).toBeCloseTo(127.5, 0);
 });

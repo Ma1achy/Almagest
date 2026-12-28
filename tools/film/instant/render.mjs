@@ -33,7 +33,7 @@ try {
     writeFileSync(join(out, name + '.png'), Buffer.from(url.split(',')[1], 'base64')));
   await page.evaluate(async ({scenes, runs}) => {
     const {FilmPass} = await import('/src/engine/film/pass.gpu.ts');
-    const {filmDevice, layerBasis} = await import('/src/engine/film/device.ts');
+    const {filmDevice, layerBasis} = await import('/src/makers/galaxy/spectrum/film-device.ts');
     const device = await (await navigator.gpu.requestAdapter()).requestDevice();
     const errors = [];
     device.onuncapturederror = e => { errors.push(e.error.message); console.error(e.error.message); };

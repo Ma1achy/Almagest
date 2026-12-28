@@ -1,5 +1,6 @@
+import { broken } from '../../core/result';
 import referencePSF from '../../../data/halation-reference.json';
-import {layerBasis,type Medium} from './device';
+import {layerBasis,type Medium} from '../../makers/galaxy/spectrum/film-device';
 import {bins,vision,tableId,type Plate,type SupportEra} from './halation/mc';
 
 type Cache = {bands:number[];data:string[][][]};
@@ -20,7 +21,7 @@ export async function loadTableQuietly(id:string) {
 async function fetchTable(id:string,quiet:boolean) {
   if (tables.has(id)) return;
   const get=files[file(id)];
-  if (!get) throw Error('There is no scattering table of the film '+id);
+  if (!get) broken('There is no scattering table of the film '+id);
   await ahead.fetch?.('halation/'+id,quiet);
   tables.set(id,await get());
 }
@@ -53,11 +54,11 @@ export interface HalationOptions {
 export interface Spectrum {nm:number[]; fnu:number[]}
 export function projectKernels(stock:Medium,sources?:Spectrum[],lineNm?:number,speed=0,options:HalationOptions={}) {
   if (sources && (sources.length>3 || sources.some(s=>s.nm.length!==s.fnu.length))) {
-    throw Error('Invalid spectral basis');
+    broken('Invalid spectral basis');
   }
   const id=tableId(stock,options.plate,options.supportEra);
   const table=tables.get(id);
-  if (!table) throw Error('The scattering table of the film '+id+' is not loaded');
+  if (!table) broken('The scattering table of the film '+id+' is not loaded');
   let data=decoded.get(id);
   if (!data) {
     data=table.data.map(byBand=>byBand.map(()=>[]));
@@ -80,7 +81,7 @@ export function projectKernels(stock:Medium,sources?:Spectrum[],lineNm?:number,s
       const medium=stock.id==='cinestill' ? {...stock,logSensitivity:vision} : stock;
       const {weights}=layerBasis(medium,c,grid,0);
       const valid=table.bands.map((_,i)=>i).filter(i=>table.data[0]![i]![record]);
-      if (!valid.length) throw Error('No MC samples for '+stock.id+' layer '+c);
+      if (!valid.length) broken('No MC samples for '+stock.id+' layer '+c);
       const band=new Float64Array(table.bands.length);
       let total=0;
       weights.forEach((w,i)=>{

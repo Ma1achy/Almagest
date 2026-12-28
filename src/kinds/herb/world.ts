@@ -1,8 +1,10 @@
 import { meshLevels } from '../../engine/surface/level/mesh';
 import { compareShoots } from '../../engine/surface/bunches';
-import { unrested, worldKind, type Cell, type Item, type PieceGroup, type PlaceContext, type Quat } from '../../engine/things/kind';
+import { unrested, worldKind, type Cell, type PlaceContext } from '../../engine/things/kind';
+import type { Item, PieceGroup } from '../../makers/records/things';
+import type { Quat } from '../../core/matter/types';
 import { tuftsIn } from '../../makers/ground/core';
-import { grows } from '../../engine/things/site-place';
+import { grows } from '../../makers/worlds/site-place';
 import { ISLE_CELL, islesOver } from '../../engine/things/isles-over';
 import { hanging } from '../../makers/ground/isles/strands';
 import { isLiving, isStony } from '../../makers/ground/makers';
@@ -12,17 +14,17 @@ import { hasBank } from '../../makers/flora/sites/bank';
 import { BANDS, type Sprout } from '../../makers/flora/sites/wood/floor';
 import { herbTally } from './tally';
 import { NONE, materialRow, type MaterialRow, type Vector3 } from '../../core/matter/types';
-import { LEAF_M, substance } from '../../engine/matter/surface/substances';
+import { LEAF_M, substance } from '../../makers/stuffs/substances';
 import { grownCell, madeCell, madeShare } from '../../engine/things/made-land';
 import { cellMiddle, inCell } from '../../engine/things/place';
-import { inFrame, standing, turnTo } from '../../engine/level/stand';
+import { inFrame, standing, turnTo } from '../../core/camera/stand';
 import { FAR, FORMS } from '../../makers/flora/herbs/slots';
 import { APART, RIVER, SALT, WANTS } from '../../makers/flora/herbs/wants';
 import { noise, smooth } from '../../makers/flora/kit';
 import { wetness } from '../../makers/flora/wet';
 import { library } from './library';
 import { skeletonOf, type HerbForm } from './skeleton';
-import { PLANT, type PlantId } from './plants';
+import { PLANT, type PlantId } from '../../makers/flora/herbs/records';
 
 export interface Bed { largest?: number; plant: PlantId;   autumn?: boolean; reachM: number;   seenM: number; fromM: number }
 export interface Herb { at: Vector3; turn: Quat; size: number; form: number; own: number;   open?: number }

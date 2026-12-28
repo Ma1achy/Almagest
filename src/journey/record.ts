@@ -1,10 +1,10 @@
+import { broken, succeeded } from '../core/result';
 // THE JOURNEY RECORD, shared by every way of moving (orbits here; BURN and WARP from fast-travel; the catalogue and the ship from
 // ship-and-manoeuvres). A journey is plain JSON: a short list of pieces with times, a pace, a gaze and named events. Anything
 // about any moment of it is asked for directly: nothing is stepped, nothing remembers. Metres, seconds, radians; right-handed.
 //   t        journey time: seconds of the worlds' clock since `start`, a double.
 //   u        watch time: seconds the person in the chair has waited, a double. pace turns u into t.
 import { cos as turnCos, sin as turnSin } from '../universe/det';
-import type { Moment } from '../universe/time/clock';
 import { moment, read, steps } from '../universe/time/clock';
 import { atTime, axes, type Elements, type State } from './orbits/conic';
 import { System } from './system';
@@ -57,7 +57,7 @@ export type Mover = (piece: never, t: number, sys: System) => State & {   aboard
 const movers = new Map<string, Mover>();
 export function mover<P extends Piece>(kind: string, f: (piece: P, t: number, sys: System) => ReturnType<Mover>) { movers.set(kind, f as unknown as Mover); }
 export function along(p: Piece, t: number, sys: System): ReturnType<Mover> {
-  const f = movers.get(p.kind); if (!f) throw new RangeError(`No way of moving called ${p.kind}`);
+  const f = movers.get(p.kind); if (!f) broken(`No way of moving called ${p.kind}`, RangeError);
   return f(p as never, t, sys);
 }
 const drawn = new WeakMap<Elements, [Vector3, Vector3, Vector3]>();
@@ -143,5 +143,9 @@ export function gazeAt(g: Gaze, u: number): { q: Quat; lens: number } {
   for (let k = 0; k < 4; k++) { const a = g.at[i + k]!, s = w[k]! * (qdot(a, ref) < 0 ? -1 : 1); for (let c = 0; c < 4; c++) q[c]! += s * a[c]!; lens += w[k]! * g.lens[i + k]!; }
   return { q: qunit(q), lens };
 }
-export const momentAt = (j: Pick<Journey, 'start' | 'worlds'>, t: number): Moment => j.worlds === 'held' ? read(j.start) : moment(read(j.start) + steps(t));
+export const momentAt = (j: Pick<Journey, 'start' | 'worlds'>, t: number) => {
+  const start = read(j.start);
+  if (!start.ok || j.worlds === 'held') return start;
+  return succeeded(moment(start.value + steps(t)));
+};
 export const closing = (s: State) => dot(s.v, unit(s.r));

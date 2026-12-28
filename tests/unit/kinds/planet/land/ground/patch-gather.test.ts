@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { CELLS } from '../../../../../../src/core/math/cube';
-import { gatherFor, sheet, world, type Sheet } from '../../../../../../src/kinds/planet/land/ground/relief';
+import { gatherFor, sheet, world, type Sheet } from '../../../../../../src/makers/worlds/land/ground/relief';
 
 it('gathers craters once for the small sheets of a patch, and each stays as it is by itself', () => {
   const land = { seed: 4, gravity: 3.71, oldestGyr: 3.85 }, radiusM = 3.3895e6;

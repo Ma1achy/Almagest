@@ -1,8 +1,8 @@
 import { carried, type Common } from '../../../universe/common';
 import type { Body, StarSystem } from '../../../universe/systems/record';
-import { hasPlants, livingPlanet } from '../../../kinds/planet/living/of-body';
-import { globeOf } from '../../../kinds/planet/living/ground/relief';
-import type { Here } from '../../../kinds/planet/living/ground/causes';
+import { hasPlants, livingPlanet } from '../../worlds/living/of-body';
+import { globeOf } from '../../worlds/living/ground/relief';
+import type { Here } from '../../worlds/living/ground/causes';
 import { faceOf } from '../../../core/math/cube';
 import { growthOf } from '../../flora/sites/grown';
 import { type Land, landOf, taken } from './claim';

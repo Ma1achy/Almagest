@@ -1,7 +1,7 @@
 import type { Vector3 } from '../../core/light/sunlight';
 import { failed, succeeded, type Result } from '../../core/result';
-import { surfaceOf } from '../../engine/worlds/system/index';
-import { held } from '../../kinds/planet/living/ground/relief';
+import { surfaceOf } from '../../session/star-systems/scene';
+import { held } from '../../makers/worlds/living/ground/relief';
 import { quakeMapOf, volcanoesOf } from '../../kinds/planet/living/ground/unrest';
 import { formations } from '../../makers/happenings/births';
 import { HappeningCalendar, type CalendarFault } from '../../makers/happenings/calendar';
@@ -13,7 +13,7 @@ import { eclipses, tides } from '../../makers/happenings/sky';
 import { galaxyAt } from '../../session/ages/verb';
 import type { BareSession } from '../../session/index';
 import { hasGround, type BareTravel } from '../../session/flight/travel';
-import { USUAL_UNIVERSE } from '../../names/universe';
+import { USUAL_UNIVERSE } from '../../core/random/universe';
 import { systemAt } from '../../universe/births/face';
 import { calendarOf } from '../../universe/time/calendar';
 import { seconds, steps, written, YEAR_S, type Moment } from '../../universe/time/clock';

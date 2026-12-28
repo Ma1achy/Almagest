@@ -1,5 +1,6 @@
 import { onSite, type KindScene } from '../../engine/things/scene';
-import { type Copy, type Thing, item, shapesOf } from '../../makers/craft/laid/kind';
+import { type Thing, item } from '../../engine/things/laid-kind';
+import { type Copy, shapesOf } from '../../makers/craft/laid/shapes';
 import { recordOf, worksMaker } from '../../makers/made/works/index';
 
 function of(view: string, name: string, like: string): KindScene<Thing, Copy> {

@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 import { UniverseChanges } from '../../../../src/names/change/updates';
 import { beforeAll, expect, it } from 'vitest';
 import { findPlace } from '../../../../src/app/bench/places';
@@ -14,9 +15,9 @@ import { chooseFields, fieldList, findFields, sciences } from '../../../../src/s
 import { fieldService, type FieldRequest } from '../../../../src/search/field/service';
 import { fields } from '../../../../src/search/fields';
 import { makePage } from '../../../../src/kinds/planet/land/page/index';
-import type { Page } from '../../../../src/kinds/planet/land/page/pack';
+import type { Page } from '../../../../src/makers/worlds/land/pack';
 import type { PageMaker } from '../../../../src/kinds/planet/land/page/maker';
-import { world as landWorld, type Land } from '../../../../src/kinds/planet/land/ground/relief';
+import { world as landWorld, type Land } from '../../../../src/makers/worlds/land/ground/relief';
 import type { PageName } from '../../../../src/kinds/planet/land/page/table';
 import { FlatBodies } from '../../../../src/session/bodies';
 import { FieldViews } from '../../../../src/session/field/view';
@@ -32,7 +33,7 @@ import { keyOf, NOW, openCatalogue } from '../../../../src/universe/catalogue/in
 import { UniverseClock } from '../../../../src/universe/time/clock';
 import { NONE } from '../../../../src/universe/common';
 import { fieldCommand } from '../../../../src/ui/commands/fields';
-import { GLYPHS } from '../../../../src/ui/drawing/dots';
+import { GLYPHS } from '../../../../src/core/drawing/dots';
 
 it('lists every field once, by scale and science, and takes a choice of up to six', () => {
   expect(fieldList.map(f => f.id)).toEqual(fields.map(f => f.id));
@@ -40,10 +41,10 @@ it('lists every field once, by scale and science, and takes a choice of up to si
   expect(fieldList.filter(f => f.why)).toHaveLength(fields.filter(f => f.state === 'not in yet').length);
   expect(findFields('climate planet wind').map(f => f.id)).toContain('planet.wind');
   expect(findFields('life things trees').map(f => f.id)).toContain('things.trees');
-  expect(chooseFields('planet.height, ground.height height')).toMatchObject({ layout: 'height', list: [{ id: 'planet.height' }, { id: 'ground.height' }] });
-  expect(chooseFields('off')).toBeUndefined();
-  expect(() => chooseFields('planet.hight')).toThrow('No field planet.hight');
-  expect(() => chooseFields(Array(7).fill('planet.height').join(' '))).toThrow('1 to 6');
+  expect(valueOf(chooseFields('planet.height, ground.height height'))).toMatchObject({ layout: 'height', list: [{ id: 'planet.height' }, { id: 'ground.height' }] });
+  expect(valueOf(chooseFields('off'))).toBeUndefined();
+  expect(chooseFields('planet.hight')).toMatchObject({ ok: false, error: { message: expect.stringContaining('No field planet.hight') } });
+  expect(chooseFields(Array(7).fill('planet.height').join(' '))).toMatchObject({ ok: false, error: { message: expect.stringContaining('1 to 6') } });
   expect(fieldList.find(f => f.id === 'galaxy.magnetic')!.why).toBe('No local catalogue reading');
 });
 
@@ -59,7 +60,7 @@ it('answers the console and the command line by one verb', () => {
   expect(shown).toHaveLength(2);
 });
 
-const place = findPlace('ground');
+const place = valueOf(findPlace('ground'));
 const sky = openCatalogue({ seed: place.seed }), star = resolveStar(place, sky, NONE)!;
 const address = keyOf(place.where.galaxy);
 
@@ -68,7 +69,7 @@ function world(asked: FieldRequest[], failures: string[] = []) {
   record.set(star.at);
   new Uint32Array(record.buffer)[Word.seed_id] = wordOf(star.in!);
   Object.assign(camera, { mode: 'fly', flyQuat: [0, 0, 0, 1], flyPos: [star.at[0], star.at[1], star.at[2] + 1] });
-  const { frame: scene, params, record: { place: stands } } = galaxyIn(sky, universeFrame(), place.where.galaxy), tree = new WebTree([...stands.cell]);
+  const { frame: scene, params, record: { place: stands } } = valueOf(galaxyIn(sky, universeFrame(), place.where.galaxy)), tree = new WebTree([...stands.cell]);
   sky.around(stands, .1, NOW, LEAST[2], (key, rows) => { tree.addTile(key, rows); });
   const galaxies = new OpenGalaxies(sky, universeFrame());
   const session = { camera, clock: new UniverseClock(), params, address, changes: new UniverseChanges({ seed: place.seed }),
@@ -78,15 +79,16 @@ function world(asked: FieldRequest[], failures: string[] = []) {
   const service = fieldService();
   const views = new FieldViews(() => jobs, async request => {
     asked.push(request);
-    try { return service(structuredClone(request)); }
-    catch (error) { failures.push(request.field + ': ' + String(error)); throw error; }
+    const reply = service(structuredClone(request));
+    if (!reply.ok) failures.push(request.field + ': ' + reply.error.message);
+    return reply;
   }, () => {});
   const maker = { stop() {}, ask: ({ land, radiusM, face, level, i, j }: PageName & { land: Land; radiusM: number }, done: (page: Page) => void) =>
     queueMicrotask(() => done(makePage(landWorld(land, radiusM), face, level, i, j))) };
   const selection = new BareSelection(new FlatBodies(() => {}, () => maker as unknown as PageMaker<Page>), undefined, views, new OpenUniverse({ tree, space: { frame: universeFrame(), cell: stands.cell } }, galaxies));
   let first = true, sent: unknown;
   const frame = (text: string | undefined, bodies = false) => {
-    const data = { camera, frames: trip.flightFrames(), debug: { ...DEBUG, fields: text ? chooseFields(text) : undefined },
+    const data = { camera, frames: trip.flightFrames(), debug: { ...DEBUG, fields: text ? valueOf(chooseFields(text)) : undefined },
       address, time: session.clock.now, viewChanged: true, seed: place.seed, ...bodies && sent !== trip.stars.scene && { bodies: trip.stars.scene },
       ...first && { font: GLYPHS } };
     first = false;

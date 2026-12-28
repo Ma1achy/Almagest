@@ -130,7 +130,7 @@ impl Scene {
             last = t; lz = z; t += st; n += 1; if t >= end || n > 4000 { return base.filter(|b| *b < far) } }
     }
     pub fn over(&self, p: V, s: V, r: f32, foot: f32) -> f32 { let Some(g) = &self.ground else { return 1.0 }; if g.hi <= 0.0 { return 1.0 } let mut t = 0.012 + 0.5 * foot; let mut m = 1f32; for _ in 0..400 { let q = self.arc(mad(p, s, t)); if q[2] > g.hi { break } let h = q[2] - g.z(q[0], q[1]); m = m.min(smooth(-1.0, 1.0, (h + 0.25 * foot) / (t * r + 0.0015 + 0.35 * foot))); if m <= 0.0 { return 0.0 } t += (0.5 * h.max(0.0)).max(0.45 * g.cell).max(0.6 * foot) } m }
-    pub fn soil(&self, p: V) -> (B, V, bool) { let q = self.arc(p); let up = self.sky.up(p); match &self.ground { Some(g) if g.colour(q[0], q[1]).is_some() => { let z = g.z(q[0], q[1]); if self.sea && z <= 0.0 { (WATER, up, true) } else { (g.colour(q[0], q[1]).unwrap(), if g.hi > 0.0 { unit(mad(g.normal(q[0], q[1]), up, 1e-4)) } else { up }, false) } } _ => if self.sea { (WATER, up, true) } else { (self.sky.albedo, up, false) } } }
+    pub fn soil(&self, p: V) -> (B, V, bool) { let q = self.arc(p); let up = self.sky.up(p); match self.ground.as_ref().and_then(|g| g.colour(q[0], q[1]).map(|c| (g, c))) { Some((g, colour)) => { let z = g.z(q[0], q[1]); if self.sea && z <= 0.0 { (WATER, up, true) } else { (colour, if g.hi > 0.0 { unit(mad(g.normal(q[0], q[1]), up, 1e-4)) } else { up }, false) } } _ => if self.sea { (WATER, up, true) } else { (self.sky.albedo, up, false) } } }
 }
 // source: ESTIMATE, planet-air clear-sea water-leaving albedo
 pub const WATER: B = [0.045, 0.034, 0.008, 0.002];

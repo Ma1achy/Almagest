@@ -1,10 +1,10 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { faceOf } from '../../src/core/math/cube';
 import { convertVector, type Vec3 } from '../../src/core/camera/frames';
-import { placed, systemFrame } from '../../src/engine/worlds/system/index';
+import { placed, systemFrame } from '../../src/session/star-systems/scene';
 import { systemFrames } from '../../src/engine/worlds/scene';
-import { livingPlanet } from '../../src/kinds/planet/living/of-body';
-import { globeOf } from '../../src/kinds/planet/living/ground/relief';
+import { livingPlanet } from '../../src/makers/worlds/living/of-body';
+import { globeOf } from '../../src/makers/worlds/living/ground/relief';
 import { taken } from '../../src/makers/alien/wild/claim';
 import { landOn, spotOn } from '../../src/makers/alien/wild/tell';
 import { inTheWay, plants } from '../../src/makers/alien/wild/stand';

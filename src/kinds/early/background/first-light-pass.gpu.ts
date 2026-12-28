@@ -6,7 +6,7 @@ import type { FirstLightSettings } from './settings';
 import type { Jobs } from '../../../engine/jobs/queue';
 import { f32ToF16Bits } from '../../../makers/galaxy/types';
 import wgsl from './first-light.wgsl?raw';
-import { logMessage } from '../../../core/messages';
+import { heard, noteFault } from '../../../core/spawn';
 import { computePipeline } from '../../../engine/gpu/pipelines.gpu';
 import { retire } from '../../../engine/gpu/memory/retired.gpu';
 import { RINGS, type Eye, piecesInView } from './pieces';
@@ -22,7 +22,7 @@ export class FirstLight {
   private plane: GPUTexture | undefined; private draft: GPUTexture | undefined; private whole: GPUTexture | undefined;
   private made?: GPUShaderModule;
   private get module(): GPUShaderModule { return this.made ??= this.device.createShaderModule({ label: 'first light', code: wgsl }); }
-  private pipe?: GPUComputePipeline; private asked = false;
+  private pipe?: GPUComputePipeline; private asked = false; private refused = false;
   private readonly sheets = new Map<GPUTextureFormat, GPURenderPipeline>();
   private grain?: { texture: GPUTexture; mean: number; spread: number };
   private readonly there = new Set<string>(); private slabName = ''; private variance = 0; private readonly ripples: number[] = [];
@@ -155,9 +155,13 @@ export class FirstLight {
     if (s.sheet) return this.unplane();
     if (!this.asked) {
       this.asked = true;
-      computePipeline(this.device, 'first light', { label: 'first light', layout: 'auto', compute: { module: this.module, entryPoint: 'cs_plane' } }).then(p => { this.pipe = p; this.renew(); }, (e: unknown) => { console.error('The first light cannot be drawn.', e); logMessage('The first light cannot be drawn.', 'error'); });
+      heard(computePipeline(this.device, 'first light', { label: 'first light', layout: 'auto', compute: { module: this.module, entryPoint: 'cs_plane' } }).then(result => {
+        if (result.ok) this.pipe = result.value;
+        else { this.refused = true; noteFault(result.error.message); }
+        this.renew();
+      }), 'The first light cannot be drawn');
     }
-    if (!this.pipe) { this.pending = true; return false; }
+    if (!this.pipe) { this.pending = !this.refused; return false; }
     const names = [...waves, s.matched].join();
     if (names !== this.waves) { this.waves = names; this.device.queue.writeBuffer(this.tables, 0, lightTable(waves, s.matched)); }
     const key = [this.version, names, JSON.stringify(s), eye.width, eye.height, eye.focal, ...eye.at, ...eye.rows.flatMap(r => Array.from(r))].join();

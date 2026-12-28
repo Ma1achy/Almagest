@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { it } from 'vitest';
-import { PICTURES } from '../../../../../src/makers/made/scenes';
+import { PICTURES } from '../../../../../src/kinds/made-thing/presets';
 import { aboutScene, sunsOf, worldsOf } from '../../../../../src/makers/made/core';
 
 const FILE = new URL('../../../../../src/makers/made/views.json', import.meta.url);

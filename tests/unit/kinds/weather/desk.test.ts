@@ -32,3 +32,19 @@ it('hands out windows of the weather it keeps, and none before', async () => {
   expect([...t.land.slice(0, 2)]).toEqual([l[(2 * 32 + 30) * 6], l[(2 * 32 + 30) * 6 + 1]]); expect([...t.land.slice(4, 6)]).toEqual([l[2 * 32 * 6], l[2 * 32 * 6 + 1]]);
 }, 120000);
 it('makes a land by rows as it makes it whole', () => { const w = 32, all = cloudLand(w); expect([...cloudLand(w, 3, 9)]).toEqual([...all.slice(3 * w * 6, 9 * w * 6)]); });
+
+it('answers a missing land request without discarding the previous weather', async () => {
+  const replies: Tell[] = [], desk = new Desk(reply => replies.push(reply));
+  await desk.ask({ id: 1, world: world('wet', 1), land: land() });
+  await desk.ask({ id: 2, world: world('bare', 2) });
+  expect(replies.at(-1)).toMatchObject({ id: 2, none: 'A world needs its land', error: { kind: 'land', world: 'bare' } });
+  await desk.ask({ id: 3, eye, sheets });
+  expect(replies.at(-1)).toHaveProperty('sheets');
+});
+
+it('reports completed stages even when they take less than one work slice', async () => {
+  const progress: number[] = [];
+  const desk = new Desk(reply => { if ('done' in reply) progress.push(reply.done); }, undefined, () => 0);
+  await desk.ask({ id: 4, world: world('quick', 1), land: land() });
+  expect(progress).toEqual([0.93, 1]);
+});

@@ -1,3 +1,5 @@
+import { simulateFrames } from './frames';
+import { recovery } from '../../../../src/app/recovery';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { GpuContext } from '../../../../src/engine/gpu/context.gpu';
 import { Faults } from '../../../../src/engine/gpu/faults';
@@ -45,7 +47,7 @@ function page(visible = { hidden: false }) {
   const rafs: Raf[] = [], on: Record<string, (() => void)[]> = {};
   const listen = (n: string, f: () => void) => { (on[n] ??= []).push(f); };
   vi.stubGlobal('devicePixelRatio', 2);
-  vi.stubGlobal('requestAnimationFrame', (f: Raf) => rafs.push(f)); vi.stubGlobal('cancelAnimationFrame', () => { rafs.length = 0; });
+  simulateFrames();
   vi.stubGlobal('document', { getElementById: () => null, createElement: () => new Proxy({ style: {} } as Record<string, unknown>, { get: (o, k) => o[k as string] ?? (() => []) }), body: { appendChild() {} }, addEventListener: listen, get hidden() { return visible.hidden; } });
   vi.stubGlobal('window', { addEventListener: listen });
   vi.stubGlobal('ResizeObserver', class { observe() {} });
@@ -61,14 +63,14 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(
 
 it('slow building is not a lost connection', async () => {
   const { devices } = world(); page();
-  const gpu = new GpuContext(() => new Promise(r => setTimeout(r, 40000)), () => {}, () => {}, () => {});
+  const gpu = new GpuContext(() => new Promise(r => setTimeout(r, 40000)), () => {}, () => {}, () => {}, recovery(globalThis.localStorage));
   const connecting = gpu.connect(); await vi.advanceTimersByTimeAsync(41000); await connecting;
   expect([devices.length, devices[0]!.destroyed, gpu.phase]).toEqual([1, 0, 'ready']);
 });
 
 it('a build that fails is tried again on the same device, and stops with a button that works', async () => {
   const { devices, requestAdapter } = world(); page(); let bad = true, builds = 0;
-  const gpu = new GpuContext(() => { builds++; if (bad) throw Error('table missing'); }, () => {}, () => {}, () => {});
+  const gpu = new GpuContext(() => { builds++; if (bad) throw Error('table missing'); }, () => {}, () => {}, () => {}, recovery(globalThis.localStorage));
   await gpu.connect(); await vi.advanceTimersByTimeAsync(10000);
   expect([builds, gpu.phase, gpu.engine.state]).toEqual([4, 'failed', 'stopped']);
   bad = false; gpu.engine.act!(); await vi.advanceTimersByTimeAsync(1);

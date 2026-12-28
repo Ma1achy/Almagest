@@ -1,3 +1,5 @@
+import { type FileFault } from '../../../../core/held-file';
+import { succeeded, type Result } from '../../../../core/result';
 import { work } from '../../../../engine/jobs/index';
 import type { Plan, Reason, Jobs } from '../../../../engine/jobs/queue';
 import { levels, pieceLevels, unpack, unpackPiece, type PieceHead } from '../pack';
@@ -7,12 +9,19 @@ export interface MapWork { rows: number; levels: ReturnType<typeof levels>; mean
 export const MEANS = 45;
 export interface PieceWork { head: PieceHead; levels: ReturnType<typeof pieceLevels> }
 
-export async function layMap(j: MapJob): Promise<MapWork> {
-  const m = await unpack(j.file), w = 2 * m.rows, mean = new Float32Array(2 * MEANS);
+export async function layMap(j: MapJob): Promise<Result<MapWork, FileFault>> {
+  const map = await unpack(j.file);
+  if (!map.ok) return map;
+  const m = map.value, w = 2 * m.rows, mean = new Float32Array(2 * MEANS);
   for (let k = 0; k < MEANS; k++) { let a = 0, b = 0, n = 0; for (let y = Math.floor(k * m.rows / MEANS); y < Math.floor((k + 1) * m.rows / MEANS); y++) for (let x = 0; x < w; x += 8) { a += m.data[y * w + x]!; b += m.data[w * m.rows + y * w + x]!; n++; } mean[2 * k] = a / n / 255 * m.cloud; mean[2 * k + 1] = b / n / 255 * m.dye; }
-  return { rows: m.rows, levels: levels(m, j.radiusKm, j.steep), mean };
+  return succeeded({ rows: m.rows, levels: levels(m, j.radiusKm, j.steep), mean });
 }
-export async function layPiece(file: ArrayBuffer): Promise<PieceWork> { const { data, ...head } = await unpackPiece(file); return { head, levels: pieceLevels({ ...head, data }) }; }
+export async function layPiece(file: ArrayBuffer): Promise<Result<PieceWork, FileFault>> {
+  const piece = await unpackPiece(file);
+  if (!piece.ok) return piece;
+  const { data, ...head } = piece.value;
+  return succeeded({ head, levels: pieceLevels({ ...head, data }) });
+}
 
 export interface NamedMap extends MapJob { name: string }
 export interface NamedPiece { file: ArrayBuffer; name: string }
@@ -24,9 +33,9 @@ export const giantPlan = { id: 'giants', jobs: {
   piece: { estimateMs: 1100, key: (j: NamedPiece) => j.name, move },
 } } satisfies Plan;
 
-export function mapLaid(j: NamedMap, reason: Reason, jobs?: Jobs, signal?: AbortSignal): Promise<MapWork> {
+export function mapLaid(j: NamedMap, reason: Reason, jobs?: Jobs, signal?: AbortSignal): Promise<Result<MapWork, FileFault>> {
   return jobs ? jobs.request(giantPlan, 'map', j, reason, signal) : layMap(j);
 }
-export function pieceLaid(j: NamedPiece): Promise<PieceWork> {
+export function pieceLaid(j: NamedPiece): Promise<Result<PieceWork, FileFault>> {
   return typeof Worker === 'undefined' ? layPiece(j.file) : work().request(giantPlan, 'piece', j, 'screen');
 }

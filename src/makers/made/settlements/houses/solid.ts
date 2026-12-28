@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { broken } from '../../../../core/result';
 // source: cloud/settlements d2f53bc62 buildings/solid.ts
 // The mason's and the carpenter's hands: faces laid piece by piece, beams, turned shapes, plain sheets. No building is named here. Metres, z up.
 import { Mesh, type Material, Rand, type Scene, UNIT, type Vector3, add, cross, mix, noise, sat, scale, smooth, sub, unit } from '../../living-ground/kit.ts';
@@ -39,7 +40,7 @@ export function solidAt(f: Face, v: number, grow = 0): Span[] { let s = f.span(v
 export class Hands {
   M = new Mesh(); sc: Scene; r: Rand; seed: number; /** size of a pixel at a point, m */ px: (p: Vector3) => number; wear: Wear = CLEAN;   bill = new Map<string, { n: number; m3: number }>();   private rows = new Map<string, number[]>(); grey = false; private swap = false;
   constructor(sc: Scene, seed: number, px: (p: Vector3) => number) { this.sc = sc; this.seed = seed | 0; this.r = new Rand(seed); this.px = px; }
-  mat(name: MatterName | string): number { if (this.grey) return MATTER[name]?.skin.kind === 7 ? this.sc.material('grey-pane', () => ({ kind: 4, refl: [0.10, 0.11, 0.12], rough: 0.25 })) : this.sc.material('grey', () => ({ kind: 4, refl: [0.46, 0.46, 0.45], rough: 0.95 })); const m = MATTER[name as MatterName]; if (!m) throw new Error('no matter ' + name); return this.sc.material('built-' + name, () => m.skin as Material); }
+  mat(name: MatterName | string): number { if (this.grey) return MATTER[name]?.skin.kind === 7 ? this.sc.material('grey-pane', () => ({ kind: 4, refl: [0.10, 0.11, 0.12], rough: 0.25 })) : this.sc.material('grey', () => ({ kind: 4, refl: [0.46, 0.46, 0.45], rough: 0.95 })); const m = MATTER[name as MatterName]; if (!m) broken('no matter ' + name); return this.sc.material('built-' + name, () => m.skin as Material); }
   put(): number { const o = this.sc.single(this.M); this.sc.put(o, UNIT); return o; }
   count(name: string, n: number, m3: number): void { const b = this.bill.get(name) ?? { n: 0, m3: 0 }; b.n += n; b.m3 += m3; this.bill.set(name, b); }
   vert(p: Vector3, n: Vector3, u = 0, v = 0, tone: Vector3 = [1, 1, 1]): number { const w = this.wear(p, n); if (this.swap) [u, v] = [v, u]; if (this.grey) return this.M.vert(p, n, u, v); return this.M.vert(p, n, u, v, [tone[0] * w.k[0], tone[1] * w.k[1], tone[2] * w.k[2]], w.moss); }

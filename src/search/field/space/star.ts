@@ -5,7 +5,7 @@ import { granule, spotted, boilS, spotsAt } from '../../../makers/field/star/spo
 import { sunLike, sunSpots } from '../../../kinds/star/sun/sunspots';
 import { surfaceFieldSampleAt } from '../../../makers/field/face';
 import { insideAtDepth, insideInputFromBody, solveInside } from '../../../makers/inside/face';
-import { placed, systemFrame } from '../../../engine/worlds/system/index';
+import { placed, systemFrame } from '../../../session/star-systems/scene';
 import { sceneFrame } from '../../../universe/time/scene-frames';
 import { starKind } from '../../../names/place/where';
 import { gravity, luminosity } from '../../../universe/systems/record';

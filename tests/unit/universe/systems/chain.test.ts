@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { childOf, inSpace, wideChild } from '../../../../src/core/chain';
@@ -19,7 +20,7 @@ import type { Galaxy } from '../../../../src/universe/census/galaxy';
 import { RADIATIVE_SPLAT_3D_FLOATS as N, Word } from '../../../../src/makers/galaxy/types';
 
 const sum = (x: unknown) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 16);
-const sky = openCatalogue({ seed: 1 }), galaxy = galaxySeed(1, HOME), record = sky.recordNow(HOME, ETA_NOW).galaxy as Galaxy;
+const sky = openCatalogue({ seed: 1 }), galaxy = galaxySeed(1, HOME), record = valueOf(sky.recordNow(HOME, ETA_NOW)).galaxy as Galaxy;
 const field = (tier: 'laptop_32k' | 'desktop_96k' | 'ultra_180k') => new StarField(galaxyScene(record, drawnSeed(1, HOME), tier), galaxy);
 const all = { laptop: field('laptop_32k'), desktop: field('desktop_96k'), ultra: field('ultra_180k') };
 const places: StarPlace[] = [[0, 0, 0, 0, 5], [0, 0, 0, 0, 77], [0, 0, 0, 0, 9000], [0, 0, 0, 0, 10999]];
@@ -37,7 +38,7 @@ describe('one address from the universe to a moon', () => {
     for (const few of lights.slice(0, 2)) for (const [id, l] of few) expect(lights[2]!.get(id)).toBe(l);
   });
   it('by its word, its seed, its number: always the same place', () => {
-    for (const p of places) { const s = all.desktop.star(p); if (!s) continue; expect(starPlace(wordOf(p), s.at)).toEqual(p); expect(placeOf(galaxy, s.seed, s.at)).toEqual(p); expect(unpackStar(packStar(p))).toEqual(p); }
+    for (const p of places) { const s = all.desktop.star(p); if (!s) continue; expect(starPlace(wordOf(p), s.at)).toEqual(p); expect(placeOf(galaxy, s.seed, s.at)).toEqual(p); expect(unpackStar(packStar(p))).toEqual({ ok: true, value: p }); }
     expect(placeOf(galaxy, 12345, [1, 0, 0])).toBeNull();
   });
   it('Find leads to a moon of a star in a galaxy nobody is in, by its number alone, whatever was asked before', async () => {
@@ -56,7 +57,7 @@ describe('one address from the universe to a moon', () => {
   });
   it('draws every galaxy from its full address, including named scenes and starting places', async () => {
     const led: Address[] = scenes.flatMap(s => 'at' in s && s.at ? [s.at as Address] : []); let begins = 0;
-    for (const w of Object.values(STARTS)) { const a = await sky.pick(structuredClone(w) as unknown as Wish); if (a) { begins++; led.push(a); } }
+    for (const w of Object.values(STARTS)) { const a = valueOf(await sky.pick(structuredClone(w) as unknown as Wish)); if (a) { begins++; led.push(a); } }
     expect(begins).toBe(5);
     for (const a of led) {
       const halo = inSpace(childOf(1, 'universe'), 'group', a.level, ...a.cell, a.path[0]);

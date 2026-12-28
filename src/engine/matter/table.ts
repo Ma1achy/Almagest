@@ -1,27 +1,14 @@
-import type { Bands } from '../../core/light/bands';
+import { broken } from '../../core/result';
+import { interpolateAt, mean3, type Bands } from '../../core/light/bands';
 import { radiance } from '../../core/light/planck';
+import { mirrorFront } from './light/front';
 import { MATERIAL_WORDS, packMaterial } from './row';
-import { SUBSTANCES } from './surface/substances';
+import { SUBSTANCES } from '../../makers/stuffs/substances';
 import type { MaterialRow, Substance } from '../../core/matter/types';
 
 export const SUBSTANCE_FLOATS = 16;
 export const PLANCK = { steps: 256, from: 2, to: 3e8 } as const;
 export const DARK = -80;
-
-export const mean3 = (bands: Bands, f: (um: number) => number): [number, number, number] => [0, 1, 2].map(c => {
-  let sum = 0, all = 0;
-  for (const [um, w] of bands.channels[c]!) { sum += w * f(um / (1 + bands.z)); all += w; }
-  return all > 0 ? sum / all : 0;
-}) as [number, number, number];
-
-export function interpolateAt(um: readonly number[], v: readonly number[], x: number): number {
-  const n = um.length - 1;
-  if (x <= um[0]!) return v[0]!;
-  if (x >= um[n]!) return v[n]!;
-  let i = 0;
-  while (x > um[i + 1]!) i++;
-  return v[i]! + (v[i + 1]! - v[i]!) * Math.log(x / um[i]!) / Math.log(um[i + 1]! / um[i]!);
-}
 
 export const mirrored = (n: number, k: number) => ((n - 1) ** 2 + k * k) / ((n + 1) ** 2 + k * k);
 
@@ -29,7 +16,7 @@ export function substanceFloats(s: Substance, bands: Bands): number[] {
   const metal = s.metal, sent = metal ? [0, 0, 0] : mean3(bands, x => interpolateAt(s.um, s.sent, x));
   const mirror = metal ? mean3(bands, x => mirrored(interpolateAt(s.um, metal.n, x), interpolateAt(s.um, metal.k, x))) : [0, 0, 0];
   const loss = s.lossPerM ? mean3(bands, x => interpolateAt(s.um, s.lossPerM!, x)) : [0, 0, 0];
-  return [...sent, s.index, ...mirror, Number(!!metal), ...loss, s.scatterPerM ?? 0, ...(metal ? mirror : sent).map(x => 1 - x), s.inertia];
+  return [...sent, mirrorFront(s.index), ...mirror, Number(!!metal), ...loss, s.scatterPerM ?? 0, ...(metal ? mirror : sent).map(x => 1 - x), s.inertia];
 }
 
 export function planckFloats(bands: Bands): Float32Array {
@@ -48,7 +35,7 @@ export class MatterTable {
   constructor(private readonly substances: readonly Substance[] = SUBSTANCES) {}
 
   add(r: MaterialRow): number {
-    for (const s of [...r.sub, r.film]) if (s !== 0xffffffff && s >= this.substances.length) throw new RangeError(`No substance row ${s}`);
+    for (const s of [...r.sub, r.film]) if (s !== 0xffffffff && s >= this.substances.length) broken(`No substance row ${s}`, RangeError);
     const key = packMaterial(r).join();
     let row = this.byWords.get(key);
     if (row === undefined) { row = this.rows.push(r) - 1; this.byWords.set(key, row); this.version++; }

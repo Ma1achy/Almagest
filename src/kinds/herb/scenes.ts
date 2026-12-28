@@ -4,7 +4,7 @@ import { RIVER } from '../../makers/flora/herbs/wants';
 import { bed, type Bed, type Herb } from './index';
 import { DAWN_VIEW, dawnIsles } from '../../makers/ground/isles/dawn';
 import { hanging } from '../../makers/ground/isles/strands';
-import type { PlantId } from './plants';
+import type { PlantId } from '../../makers/flora/herbs/records';
 
 const u = (i: number, q: number) => randF32(23, 7105, i, q);
 const some = (q: number, id: PlantId, n: number, wide: number, deep: number, y = 0) => bed(q, id, onSite(q, [0, 0, 0], 0).place, [Array.from({ length: n }, (_, i): Herb => { const k = q * 512 + i, a = Math.PI * u(k, 2); return { at: [(u(k, 0) - 0.5) * wide, y + (u(k, 1) - 0.5) * deep, 0], turn: [0, 0, Math.sin(a), Math.cos(a)], size: 0.75 + 0.5 * u(k, 3), form: Math.floor(3 * u(k, 4)), own: u(k, 5) }; })], 1e3)!;

@@ -6,7 +6,7 @@ import * as L from '../../../src/engine/matter/laws';
 import { matterSkin } from '../../../src/engine/matter/light';
 import { readMaterial } from '../engine/matter/read';
 import { packMaterial } from '../../../src/engine/matter/row';
-import { SUBSTANCES } from '../../../src/engine/matter/surface/substances';
+import { SUBSTANCES } from '../../../src/makers/stuffs/substances';
 import { NONE, type Cause, type MaterialRow, type Vector3 } from '../../../src/core/matter/types';
 
 let state = 11;

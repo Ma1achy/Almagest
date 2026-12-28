@@ -1,3 +1,4 @@
+import { broken } from '../core/result';
 // Hands memory to the WebAssembly loops of kernels.wasm.gen.ts (source: tools/objects/universe/kernels.as.ts).
 import bytes from './kernels.wasm.gen';
 import { log, turn } from './det';
@@ -32,7 +33,7 @@ let table: Float64Array | undefined;
 export function kernels(): Exports {
   if (live) return live;
   module ??= new WebAssembly.Module(Uint8Array.from(atob(bytes), c => c.charCodeAt(0)));
-  live = new WebAssembly.Instance(module, { env: { abort() { throw new Error('kernel'); } } }).exports as unknown as Exports;
+  live = new WebAssembly.Instance(module, { env: { abort() { broken('kernel'); } } }).exports as unknown as Exports;
   if (!table) tables(table = new Float64Array(3 * (NU + NV)));
   FIXED = 1024; live.reserve(FIXED + table.byteLength + MAX_N * 8 + 64 + MAX_N * 64 + 1024);
   new Float64Array(live.memory.buffer, FIXED, table.length).set(table);
@@ -56,7 +57,7 @@ export function setLength(n: number) {
   for (let i = 0; i < n; i++) { turn(i / n, sc); t[2 * i] = sc.c; t[2 * i + 1] = -sc.s; }
   let m = n;
   for (const q of [4, 2, 3, 5]) while (m % q === 0) { radices.push(q); m /= q; }
-  if (m !== 1 || n % 4 || n > MAX_N) throw new RangeError(`Length ${n}`);
+  if (m !== 1 || n % 4 || n > MAX_N) broken(`Length ${n}`, RangeError);
   new Int32Array(k.memory.buffer, r, radices.length).set(radices);
   k.plan(n, turns, r, radices.length, a, a + n * 32);
   planned = n;

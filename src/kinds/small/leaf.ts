@@ -92,7 +92,7 @@ interface Grain { s: number; u: number; q: number; R: number; z: number }
 const grains = (k: number, n = 11): Grain[] => [-1, 1].flatMap(s => Array.from({ length: n }, (_, i) => ({ s, u: -1.15 + 2.3 * (i + 0.5 + 0.7 * (u01(SEED, k, s, i, 5) - 0.5)) / n, q: u01(SEED, k, s, i, 6), R: 2 + u01(SEED, k, s, i, 7), z: (u01(SEED, k, s, i, 8) - 0.5) * 6 })));
 /** Where the chloroplast we go to lies in the guard cell of the first pore, um, and how it is turned. */
 export const PLASTID = (() => { const g = grains(0).find(g => g.s === 1 && abs(g.u) < 0.13)!, t = 0.5; return { x: -5.3 * sin(t), y: 5.3 * cos(t), turn: t + (g.q - 0.5) * 1.2 }; })();
-export function skin(p: Window, mode: 'dic' | 'glow'): Picture {
+export function leafEpidermis(p: Window, mode: 'dic' | 'glow'): Picture {
   const { field, w, h } = p, v = new View(p, field < 90 ? 1.2 : 0.75, 5, 8), n = w * h, glow = mode === 'glow', e = jigsaw(p), P = pores(field, Math.hypot(p.cx, p.cy)), near = new Float64Array(n).fill(1e9), phase = v.phase[2]!, px = v.px;
   for (const [a, b, t] of P) { const s = v.at(a, b, t, 150); if (s) v.each(s, (X, Y, i) => { near[i] = min(near[i]!, sqrt(X * X + (1.62 * Y) ** 2) - 16); }); }
   const take = glow ? null : v.three(v.take, 2), shine = glow ? v.three(v.glow, 2) : null, rough = v.phase[3]!;

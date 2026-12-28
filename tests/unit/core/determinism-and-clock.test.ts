@@ -1,3 +1,4 @@
+import { valueOf } from '../names/value';
 import { describe, expect, it } from 'vitest';
 import { addressRow, keyOf, openCatalogue } from '../../../src/universe/catalogue';
 import { ETA_NOW } from '../../../src/universe/time/cosmology';
@@ -69,7 +70,7 @@ describe('R1: one endless universe from one seed, order-independent, one clock',
     const saved = skyForward.save();
     const skyLoaded = openCatalogue({ seed: 42 });
     skyLoaded.load(saved);
-    expect(() => openCatalogue({ seed: 43 }).load(saved)).toThrow(RangeError);
+    expect(openCatalogue({ seed: 43 }).load(saved)).toMatchObject({ ok: false, error: { kind: 'universe' } });
     const order = [1, 2, 0];
     const loaded: FarEntries[] = [];
     for (const idx of order) loaded[idx] = skyLoaded.look(cones[idx]!);
@@ -78,8 +79,8 @@ describe('R1: one endless universe from one seed, order-independent, one clock',
     }
 
     const addr = addressRow(forward[0]!, 0);
-    const recA = skyForward.recordNow(addr, forward[0]!.eta[0]!);
-    const recB = skyReverse.recordNow(addr, forward[0]!.eta[0]!);
+    const recA = valueOf(skyForward.recordNow(addr, forward[0]!.eta[0]!));
+    const recB = valueOf(skyReverse.recordNow(addr, forward[0]!.eta[0]!));
     expect(recA).toEqual(recB);
     expect(recA.galaxy.name).toEqual({ hi: forward[0]!.name[0], lo: forward[0]!.name[1] });
     expect(Math.fround(recA.galaxy.seen.r)).toBe(forward[0]!.light[4]);

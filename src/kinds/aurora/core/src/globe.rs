@@ -15,7 +15,20 @@ const URANUS: &[(usize, usize, f64, f64)] = &[(1, 0, 11893.0, 0.0), (1, 1, 11579
 impl Field {
     fn of(rows: &[(usize, usize, f64, f64)]) -> Field { let mut f = Field { n: 4, g: [[0.0; 5]; 5], h: [[0.0; 5]; 5], crust: vec![] }; for &(n, m, a, b) in rows { f.g[n][m] = a; f.h[n][m] = b; } f }
     // source: cloud/planet-aurora field.py (crust, seed 4)
-    fn dead() -> Field { let mut f = Field::of(&[]); f.n = 1; let v: Vec<f64> = include_str!("crust.txt").split_whitespace().map(|x| x.parse().unwrap()).collect(); f.crust = v.chunks(6).map(|c| [c[0], c[1], c[2], c[3], c[4], c[5]]).collect(); f }
+    fn dead() -> Field {
+        let mut field = Field::of(&[]);
+        field.n = 1;
+        field.crust = include_str!("crust.txt").lines().map(|row| {
+            let mut words = row.split_whitespace();
+            let dipole = std::array::from_fn(|_| {
+                let word = words.next().expect("each embedded dipole gives a position and a moment");
+                word.parse().expect("the crust generator prints floating-point coordinates")
+            });
+            assert!(words.next().is_none(), "each dipole has two three-dimensional vectors");
+            dipole
+        }).collect();
+        field
+    }
     pub fn dipole(&self) -> V { [self.g[1][1], self.h[1][1], self.g[1][0]] }
     pub fn offset(&self) -> V { let (g, h) = (&self.g, &self.h); let (g0, g1, h1) = (g[1][0], g[1][1], h[1][1]); let b2 = g0 * g0 + g1 * g1 + h1 * h1; if b2 == 0.0 { return [0.0; 3]; } let s3 = 3f64.sqrt(); let l0 = 2.0 * g0 * g[2][0] + s3 * (g1 * g[2][1] + h1 * h[2][1]); let l1 = -g1 * g[2][0] + s3 * (g0 * g[2][1] + g1 * g[2][2] + h1 * h[2][2]); let l2 = -h1 * g[2][0] + s3 * (g0 * h[2][1] - h1 * g[2][2] + g1 * h[2][2]); let e = (l0 * g0 + l1 * g1 + l2 * h1) / (4.0 * b2); [(l1 - g1 * e) / (3.0 * b2), (l2 - h1 * e) / (3.0 * b2), (l0 - g0 * e) / (3.0 * b2)] }
     fn at(&self, [x, y, z]: V) -> V { let n_ = self.n; let ir2 = 1.0 / (x * x + y * y + z * z); let mut b = [0.0; 3]; let mut v = [[0f64; 7]; 7]; let mut w = [[0f64; 7]; 7]; v[0][0] = ir2.sqrt();

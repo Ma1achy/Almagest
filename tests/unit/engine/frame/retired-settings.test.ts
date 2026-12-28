@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { decodeStateFromHash, encodeStateToHash, parseGalaxyState, snapshotViewportState } from '../../../../src/engine/frame/export';
 import { PRESETS } from '../../../../src/makers/galaxy/presets/galaxies';
 import { SURVEY_PRESETS } from '../../../../src/makers/galaxy/spectrum/survey-presets.gen';
-import { makeDefaultDebugConfig, makeDefaultObs } from '../../../../src/session/defaults';
+import { makeDefaultDebugConfig, makeDefaultObs } from '../../../../src/engine/camera/defaults';
 import { scenarioState } from '../config/scenario-state';
 
 it('leaves retired settings out of new presets, old saves and shared links', () => {

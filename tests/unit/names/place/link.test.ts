@@ -1,3 +1,4 @@
+import { valueOf } from '../value';
 import { expect, it } from 'vitest';
 import { encodeStateToHash } from '../../../../src/engine/frame/export';
 import { fromSaved, placeHash, readHash, toText } from '../../../../src/names/place/index';
@@ -27,13 +28,13 @@ it('reads every listed system back from its own place, even at the clock limits'
   for (const { id, system } of PLACES) for (const moment of [-(1n << 95n), (1n << 95n) - 1n]) {
     const saved = { ...view, system, moment: String(moment) };
     const record = fromSaved(saved, 'spiral')!;
-    const place = readHash(placeHash(record));
+    const place = readHash(valueOf(placeHash(record)));
     expect(record.system, id).toBeDefined();
     expect(place?.record.system, id).toEqual(readSystem(system));
     expect(place?.record.moment, id).toBe(moment);
     expect(place?.record.state, id).toBe(saved.hash);
     if (system.fed) {
-      const compact = readHash(placeHash(record, 'core'));
+      const compact = readHash(valueOf(placeHash(record, 'core')));
       expect(compact?.record.system, id).toMatchObject({ mass: system.mass, fed: system.fed });
       expect(compact?.record.system, id).toHaveProperty('seed', system.seed);
       expect(typeof compact?.record.system === 'object' && compact.record.system.disc, id).toBe(system.disc);

@@ -1,15 +1,20 @@
+import { noteFault } from '../../core/spawn';
+import { broken, failed, succeeded, type Result } from '../../core/result';
 /**
  * A bed of sand, one geometry down to the last nanometres (draw/grain.h and draw/sand.cpp of cloud/inner-zoom, line by line). Every grain is a function of its cell and the bed's seed; a bed is
  * a seed and shares of minerals, so any beach has one (bed.ts). um, from the address: the top of one clear quartz grain near the middle.
  */
+import { direction, faceOf } from '../../core/math/cube';
+import type { Bed } from '../../makers/made/small/ladder';
+import type { SmallThing } from '../../makers/made/small/thing';
 import { hash } from './noise';
 import { add, ball, basis, cross, dot, fbm, len, noise, scale, smax, smooth, turn, u01, unit, type Vector3 } from './view/z';
 
 const { abs, atan, ceil, cos, exp, floor, log, max, min, PI, sin, sqrt } = Math;
-export interface Bed { seed: number; share: readonly [number, number, number, number, number, number] }
 export const OLD_BED: Bed = { seed: 11, share: [0.8, 0.09, 0.045, 0.03, 0.025, 0.01] };
 const QUARTZ = 0, SHELL = 3;
-const CELL = 400, GRID = 220, PLANES = 13;
+export const sandLayout = { CELL: 400, GRID: 220, PLANES: 13 } as const;
+const { CELL, GRID, PLANES } = sandLayout;
 type M = readonly [Vector3, Vector3, Vector3];
 const on = (R: M, p: Vector3): Vector3 => [dot(R[0], p), dot(R[1], p), dot(R[2], p)], back = (R: M, p: Vector3): Vector3 => [R[0][0] * p[0] + R[1][0] * p[1] + R[2][0] * p[2], R[0][1] * p[0] + R[1][1] * p[1] + R[2][1] * p[2], R[0][2] * p[0] + R[1][2] * p[1] + R[2][2] * p[2]];
 const over = (a: Vector3, b: Vector3): Vector3 => [a[0] / b[0], a[1] / b[1], a[2] / b[2]];
@@ -38,7 +43,7 @@ function topOf(x: number, y: number, s: number): number {
   return 3000 * w * (0.65 + 0.5 * noise([x / 36000, y / 40000, 3], s + 6)) + 420 * noise([x / 3400, y / 3400, 0], s + 7);
 }
 const word = (h: number, v: number): number => { h = Math.imul(h ^ v, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); return h ^ (h >>> 16); }, last = (h: number): number => { h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); return (h ^ (h >>> 13)) >>> 0; };
-const hash2 = (a: number, b: number) => last(word(word(0x9e3779b9 | 0, a), b)), cellHash = (a: number, b: number, c: number, d: number) => last(word(word(word(word(0x9e3779b9 | 0, a), b), c), d));
+const hashPair = (a: number, b: number) => last(word(word(0x9e3779b9 | 0, a), b)), cellHash = (a: number, b: number, c: number, d: number) => last(word(word(word(word(0x9e3779b9 | 0, a), b), c), d));
 interface Seat { x: number; y: number; z: number; w: number; on: boolean }
 class Seats {
   private readonly kept = new Map<number, Seat[]>(); private readonly s: number;
@@ -72,12 +77,12 @@ function marks(q: Vector3, n: Vector3, size: number, share: number, deep: number
   const t0 = up ? -n1 * tl : 0, t1 = up ? n0 * tl : -n2 * tl, t2 = up ? 0 : n1 * tl, w0 = n1 * t2 - n2 * t1, w1 = n2 * t0 - n0 * t2, w2 = n0 * t1 - n1 * t0;
   for (let a = 0; a <= 1; a++) for (let b = 0; b <= 1; b++) for (let d = 0; d <= 1; d++) {
     const i = cx + a, j = cy + b, k = cz + d, h = cellHash(i, j, k, s); if (u01(h) > share) continue;
-    let ex = q[0] - (i + u01(hash2(h, 1))) * size, ey = q[1] - (j + u01(hash2(h, 2))) * size, ez = q[2] - (k + u01(hash2(h, 3))) * size; const z = ex * n0 + ey * n1 + ez * n2; if (abs(z) > 0.5 * size) continue;
+    let ex = q[0] - (i + u01(hashPair(h, 1))) * size, ey = q[1] - (j + u01(hashPair(h, 2))) * size, ez = q[2] - (k + u01(hashPair(h, 3))) * size; const z = ex * n0 + ey * n1 + ez * n2; if (abs(z) > 0.5 * size) continue;
     ex -= n0 * z; ey -= n1 * z; ez -= n2 * z;
-    const x = ex * t0 + ey * t1 + ez * t2, y = ex * w0 + ey * w1 + ez * w2, r = size * (0.12 + 0.24 * u01(hash2(h, 4))), fade = smooth(0.5, 0.3, abs(z) / size), an = form === 1 ? 0 : 2 * PI * u01(hash2(h, 5)), X = x * cos(an) + y * sin(an), Y = y * cos(an) - x * sin(an);
+    const x = ex * t0 + ey * t1 + ez * t2, y = ex * w0 + ey * w1 + ez * w2, r = size * (0.12 + 0.24 * u01(hashPair(h, 4))), fade = smooth(0.5, 0.3, abs(z) / size), an = form === 1 ? 0 : 2 * PI * u01(hashPair(h, 5)), X = x * cos(an) + y * sin(an), Y = y * cos(an) - x * sin(an);
     if (form === 0) { const u = max(abs(X) * 1.9 + Y, -Y) / r; if (u < 1) out -= fade * deep * r * (1 - u) * (0.5 + 0.5 * smooth(-0.7, 0.8, Y / r)); }
     if (form === 1) { const u = max(max(X * 0.866 + Y * 0.5, -X * 0.866 + Y * 0.5), -Y) / (r * 0.6); if (u < 1) out -= fade * deep * r * min(1 - u, 0.55); }
-    if (form === 2) { let u = max(abs(X) / r, abs(Y) / (r * (0.4 + 0.6 * u01(hash2(h, 6))))); u = max(u, (abs(X) + abs(Y) * 1.2) / (r * 1.35)); if (u < 1) out += fade * deep * r * smooth(1, 0.82, u) * (1 + 0.5 * X / r); }
+    if (form === 2) { let u = max(abs(X) / r, abs(Y) / (r * (0.4 + 0.6 * u01(hashPair(h, 6))))); u = max(u, (abs(X) + abs(Y) * 1.2) / (r * 1.35)); if (u < 1) out += fade * deep * r * smooth(1, 0.82, u) * (1 + 0.5 * X / r); }
   }
   return vis * out;
 }
@@ -127,8 +132,10 @@ function climb(g: Grain, p: Vector3, n: Vector3, w: number, fp: number, steps: n
 interface Goal { axis: Vector3; T: Grain;   p: Vector3 }
 const goals = new Map<string, Goal>(), roads = new Map<string, { axis: Vector3; org: Vector3; id: number }>(), COARSE = [8, 3], FINE = [1, 0.3, 0.1, 0.03, 0.01, 0.003];
 const climbed = (T: Grain, n: Vector3, p: Vector3, fps: readonly number[]) => fps.reduce((q, fp) => climb(T, q, n, fp * 3, fp, 60, n), p);
-export function goal(bed: Bed): Goal {
-  const key = JSON.stringify(bed), had = goals.get(key); if (had) return had;
+export type SandFault = { kind: 'quartz'; seed: number };
+export function goal(bed: Bed): Result<Goal, SandFault> {
+  if (!bed.share[QUARTZ]) return failed({ kind: 'quartz', seed: bed.seed });
+  const key = JSON.stringify(bed), had = goals.get(key); if (had) return succeeded(had);
   const S = new Seats(bed.seed), done = new Set<number>();
   for (let R = 3; R <= 60; R += 3) {
     const all: { T: Grain; score: number }[] = [];
@@ -140,10 +147,10 @@ export function goal(bed: Bed): Goal {
       done.add(T.id); const X = crystal(T); let best = -2, n: Vector3 = [0, 0, 1];
       for (let s = 0; s < 6; s++) for (const sg of [-1, 1]) { const a = s * PI / 3, th = atan(5.405 / 4.913 * 2 / sqrt(3)), w = back(X, [sin(th) * cos(a), sin(th) * sin(a), sg * cos(th)]); if (w[2] > best) { best = w[2]; n = w; } }
       const p = climbed(T, n, add(add(T.c, n, T.r * 0.5), n, T.r * 0.4), COARSE); if (!seen(S, bed, T, n, p)) continue;
-      const out = { axis: n, T, p }; goals.set(key, out); return out;
+      const out = { axis: n, T, p }; goals.set(key, out); return succeeded(out);
     }
   }
-  throw new RangeError('No quartz in this sand');
+  return failed({ kind: 'quartz', seed: bed.seed });
 }
 function seen(S: Seats, bed: Bed, T: Grain, n: Vector3, p: Vector3): boolean {
   if (abs(solid(T, p, 3, n)) > 0.5 || len(add(p, T.c, -1)) > 1.13 * T.r) return false;
@@ -153,13 +160,17 @@ function seen(S: Seats, bed: Bed, T: Grain, n: Vector3, p: Vector3): boolean {
   return true;
 }
 /** The highest place of that face, um. */
-export function address(bed: Bed): { axis: Vector3; org: Vector3; id: number } {
-  const key = JSON.stringify(bed), had = roads.get(key); if (had) return had;
-  const { axis, T, p } = goal(bed), out = { axis, org: climbed(T, axis, p, FINE), id: T.id }; roads.set(key, out); return out;
+export function address(bed: Bed): Result<{ axis: Vector3; org: Vector3; id: number }, SandFault> {
+  const key = JSON.stringify(bed), had = roads.get(key); if (had) return succeeded(had);
+  const target = goal(bed);
+  if (!target.ok) return target;
+  const { axis, T, p } = target.value, out = { axis, org: climbed(T, axis, p, FINE), id: T.id }; roads.set(key, out); return succeeded(out);
 }
 /** The bed about the address, for a view `field` um wide. */
 export function lay(bed: Bed, field: number): Sand {
-  const { axis, org, id } = address(bed), S = new Seats(bed.seed), need = max(field * 0.82, 1600), R = ceil(need / CELL) + 2, I0 = floor(org[0] / CELL), J0 = floor(org[1] / CELL), ids: number[] = [], balls: number[] = []; let target = -1;
+  const location = address(bed);
+  if (!location.ok) return broken(`No quartz in placed sand ${location.error.seed}`, RangeError);
+  const { axis, org, id } = location.value, S = new Seats(bed.seed), need = max(field * 0.82, 1600), R = ceil(need / CELL) + 2, I0 = floor(org[0] / CELL), J0 = floor(org[1] / CELL), ids: number[] = [], balls: number[] = []; let target = -1;
   for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) {
     const I = I0 + i, J = J0 + j, z = floor(S.top((I + 0.5) * CELL, (J + 0.5) * CELL) / CELL);
     for (let k = z + 2; k >= z - (field > 60000 ? 3 : 6); k--) { const r = S.radius(I, J, k); if (!r) continue; const s = S.at(I, J, k), h = hash(bed.seed, I, J, k, 9) | 0; if (h === id) target = ids.length; ids.push(h); balls.push(s.x - org[0], s.y - org[1], s.z - org[2], r); }
@@ -188,4 +199,29 @@ export function heights(s: Sand, W: number, H: number, cx = 0, cy = 0, only?: re
   const w = sight(s, W), g = grain(s, s.target), px = w.px, at = (x: number, y: number) => { const q = add(scale(w.right, cx + (x + 0.5 - W * 0.5) * px), w.up, cy + (H * 0.5 - y - 0.5) * px); let m = 0; for (let i = 0; i < 14; i++) m -= lim(solid(g, add(q, w.back, m), px, s.axis), -0.3 * s.field, 0.3 * s.field); return m * 1e3; };
   if (only) return Float64Array.from(only, ([x, y]) => at(x, y));
   return Float64Array.from({ length: W * H }, (_, i) => at(i % W, Math.floor(i / W)));
+}
+
+type V3 = readonly [number, number, number];
+const unitV3 = (v: V3): Vector3 => { const l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; };
+export function sandAt(on: string, up: V3, bed: Bed = OLD_BED, aboveM = 0): Result<SmallThing, SandFault> {
+  const target = goal(bed);
+  if (!target.ok) return target;
+  const u = unitV3(up), e = unit(cross(abs(u[2]) < 0.95 ? [0, 0, 1] : [1, 0, 0], u)), n = cross(u, e), w = sight({ axis: target.value.axis, field: 1 }, 1, { film: true });
+  const at = (v: readonly number[]): V3 => [e[0] * v[0]! + n[0] * v[1]! + u[0] * v[2]!, e[1] * v[0]! + n[1] * v[1]! + u[1] * v[2]!, e[2] * v[0]! + n[2] * v[1]! + u[2] * v[2]!];
+  return succeeded<SmallThing>({ id: 'sand', on, up, aboveM, front: at(w.back), top: at(w.up), bed });
+}
+const netOf = (radiusM: number) => 2 ** Math.round(Math.log2(2 * radiusM / 0.25));
+const seedOf = (seed: number, face: number, i: number, j: number) => hash(seed, face, i, j, 41) >>> 1;
+export function sandIn(on: string, land: { seed: number }, radiusM: number, up: V3, bed: (seed: number) => Bed | null): SmallThing | null {
+  const n = netOf(radiusM), { face, u, v } = faceOf(unitV3(up)), i = min(n - 1, floor((u + 1) / 2 * n)), j = min(n - 1, floor((v + 1) / 2 * n)), made = bed(seedOf(land.seed, face, i, j));
+  return made && sandNamed(on, land, radiusM, `sand@${[face, i, j, ...made.share.map(x => Math.round(1e3 * x))].join('.')}`);
+}
+export function sandNamed(on: string, land: { seed: number }, radiusM: number, name: string): SmallThing | null {
+  const p = /^sand@(\d+(?:\.\d+){8})$/.exec(name)?.[1]!.split('.').map(Number); if (!p) return null;
+  const face = p[0]!, i = p[1]!, j = p[2]!, n = netOf(radiusM), s = p.slice(3);
+  if (face > 5 || i >= n || j >= n || s.reduce((a, x) => a + x, 0) !== 1000) return null;
+  const share: Bed['share'] = [s[0]! / 1e3, s[1]! / 1e3, s[2]! / 1e3, s[3]! / 1e3, s[4]! / 1e3, s[5]! / 1e3];
+  const sand = sandAt(on, direction(face, 2 * (i + 0.5) / n - 1, 2 * (j + 0.5) / n - 1), { seed: seedOf(land.seed, face, i, j), share });
+  if (!sand.ok) { noteFault(`No quartz in sand ${sand.error.seed}. Leaving it out.`); return null; }
+  return { ...sand.value, name };
 }

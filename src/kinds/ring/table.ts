@@ -1,3 +1,4 @@
+import { broken } from '../../core/result';
 // source: cloud/ringed-giants scene.py (RingTab)
 import { LAM, type Sums } from '../../engine/light/visible-bands';
 import type { Sheet } from './systems';
@@ -11,7 +12,7 @@ export const RUNGS = 33, LOW = .004, rung = (j: number) => LOW * (1 / LOW) ** (j
 export interface Ready { sheet: Sheet; across: number; big: Float64Array; lay: Int32Array; layF: Float64Array; hue: Int32Array; hueF: Float64Array }
 export function ready(sheet: Sheet, sums: Sums, across: number): Ready {
   const n = sheet.tau.length, big = new Float64Array(3 * n), lay = new Int32Array(n), layF = new Float64Array(n), hue = new Int32Array(n * L), hueF = new Float64Array(n * L), lt = TAUS.map(Math.log);
-  if (n % across) throw new RangeError(`${n} radii do not go into ${across}`);
+  if (n % across) broken(`${n} radii do not go into ${across}`, RangeError);
   for (let i = 0; i < n; i++) {
     const t = Math.min(Math.max(Math.log(Math.max(sheet.tau[i]!, 1e-9)), lt[0]!), lt[lt.length - 1]!); let k = 0;
     while (k < lt.length - 2 && lt[k + 1]! <= t) k++;

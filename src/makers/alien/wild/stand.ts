@@ -1,5 +1,5 @@
 import { draw, inCell } from '../../../core/chain';
-import type { Causes, Here } from '../../../kinds/planet/living/ground/causes';
+import type { Causes, Here } from '../../worlds/living/ground/causes';
 import { mix } from '../../land/noise';
 import { type Land, type Sort, clump, holdsAt, taken } from './claim';
 

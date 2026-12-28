@@ -6,9 +6,9 @@ import { STUFF, late, mirror, throws } from '../../../../../src/engine/camera/se
 import { EVERY, KNOCKS, PITCH, SKINS, GROUND, answer, due, keyed, mediumOf, reach, stands, type Medium, type Vector3 } from '../../../../../src/engine/camera/senses/sense';
 import { SENSE_BYTES, momentOf, senseRow } from '../../../../../src/engine/camera/senses/samples';
 import { senseWords } from '../../../../../src/engine/camera/senses/legend';
-import { thinAir } from '../../../../../src/engine/worlds/air';
+import { thinAir } from '../../../../../src/makers/worlds/air';
 import { SECOND } from '../../../../../src/universe/time/clock';
-import { makeDefaultObs } from '../../../../../src/session/defaults';
+import { makeDefaultObs } from '../../../../../src/engine/camera/defaults';
 import old from './tone.reference.json';
 
 const shader = readFileSync('src/engine/camera/shaders/senses.wgsl', 'utf8');

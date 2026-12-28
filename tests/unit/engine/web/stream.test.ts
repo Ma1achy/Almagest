@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 import { describe, expect, it, vi } from 'vitest';
 import { universeFrame, type FramePosition } from '../../../../src/core/camera/frames';
 import { WebMarks } from '../../../../src/engine/web/marks.gpu';
@@ -204,7 +205,7 @@ describe('what is late', () => {
   };
 
   it('settles the first picture with a fiftieth of the tiles in reach, and the rest go on coming', async () => {
-    const { opened: { frames } } = await openAddress({ seed: 1, at: null });
+    const { opened: { frames } } = valueOf(await openAddress({ seed: 1, at: null }));
     const { web, first, order } = await looks(defaultCamera(1512, 945), frames, true);
     expect(first.coming).toBeGreaterThan(5000);
     expect(first.late).toBeGreaterThan(6);

@@ -8,7 +8,7 @@ it.each([
   "import source from '../engine/shaders/scene.wgsl?raw'",
   "import data from '../generated/stpsf.json'",
   "import table from '../../data/parts/catalogue.json'",
-  "import '/src/engine/film/device'",
+  "import '/src/makers/galaxy/spectrum/film-device'",
   "import '../../data/devices/imax'",
   "void import(part)",
 ])('rejects a photographic dependency through a worker and re-export — %s', code => {

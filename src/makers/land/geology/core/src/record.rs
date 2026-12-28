@@ -22,10 +22,6 @@ pub struct Rec {
 }
 /// Yearly rain (m) and ground warmth brought down to height 0 (K), on n x n cells a sector.
 #[derive(Debug)] pub struct Clim { pub n: usize, pub rain: Vec<f32>, pub t0: Vec<f32> }
-impl Clim {
-    /// Reads planet-climate's output folder: rain.f32 (kg m-2 s-1) and t.f32 (K), twelve months each, and h.f32 (m).
-    pub fn read(dir: &str, lapse: f32) -> Clim { let f = |k: &str| -> Vec<f32> { std::fs::read(format!("{dir}/{k}.f32")).unwrap_or_else(|e| panic!("{dir}/{k}.f32: {e}")).chunks_exact(4).map(|b| f32::from_le_bytes(b.try_into().unwrap())).collect() }; let (r, t, h) = (f("rain"), f("t"), f("h")); let c = h.len(); let year = |a: &Vec<f32>| -> Vec<f32> { let mut o = vec![0f32; c]; for (i, x) in a.iter().enumerate() { o[i % c] += x * c as f32 / a.len() as f32 } o }; Clim { n: ((c / 6) as f64).sqrt().round() as usize, rain: year(&r).iter().map(|x| x * 3.156e7 * 1e-3).collect(), t0: year(&t).iter().zip(&h).map(|(t, h)| t + lapse * h.max(0.0)).collect() } }
-}
 
 #[derive(Clone, Debug)]
 pub struct Lid {
@@ -58,16 +54,16 @@ impl Rec {
     pub fn rain_at(&self, d: [f32; 3]) -> f32 { if let Some(c) = &self.climate { return crate::globe::cubic(&c.rain, c.n, d).max(0.0) } let l = d[2].abs(); let b = |c: f32, w: f32| exp(-((l - c) / w) * ((l - c) / w)); self.rain * (0.30 + 1.7 * b(0.0, 0.16) + 0.95 * b(0.74, 0.18)) }
 }
 
-pub fn world(name: &str) -> Rec {
+pub fn world(name: &str) -> Option<Rec> {
     let e = Rec { name: name.into(), seed: 21, radius: 6.371e6, g: 9.81, age: 4.4, heat: 0.09, temp: 288.0, swing: 45.0, locked: 0.0, sea: 0.70, rain: 1.0, air: 1.0, ice: 0.0, land: 0.40, grain: 1.35, pull: 0.0, sulphur: 0.0, rust: 0.12, impacts: 1.0, climate: None };
-    match name {
+    Some(match name {
         "terra" => e,
         "rust" => Rec { seed: 4, radius: 3.39e6, g: 3.71, heat: 0.022, temp: 212.0, swing: 60.0, sea: 0.0, rain: 0.0, air: 0.006, land: 0.0, rust: 0.9, ..e },
         "forge" => Rec { seed: 9, radius: 1.82e6, g: 1.80, heat: 2.4, temp: 110.0, swing: 25.0, sea: 0.0, rain: 0.0, air: 0.0, land: 0.0, sulphur: 0.85, rust: 0.05, ..e },
         "rime" => Rec { seed: 15, radius: 1.56e6, g: 1.31, age: 0.065, heat: 0.06, temp: 102.0, swing: 45.0, sea: 0.0, rain: 0.0, air: 0.0, ice: 1.0, land: 0.0, rust: 0.0, ..e },
         "anvil" => Rec { seed: 33, radius: 2.1e6, g: 2.6, age: 4.3, heat: 0.012, temp: 250.0, swing: 110.0, sea: 0.0, rain: 0.0, air: 0.0, land: 0.0, rust: 0.03, ..e },
         "ember" => Rec { seed: 5, radius: 7.6e6, g: 13.5, age: 1.0, heat: 0.25, temp: 1450.0, swing: 1500.0, locked: 1.0, sea: 0.0, rain: 0.0, air: 0.0, land: 0.0, rust: 0.02, ..e },
-        _ => panic!("no such world: {name}"),
-    }
+        _ => return None,
+    })
 }
 pub const WORLDS: [&str; 6] = ["terra", "rust", "forge", "rime", "anvil", "ember"];

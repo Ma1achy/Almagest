@@ -1,4 +1,5 @@
-import { worldKind, type Made } from '../../engine/things/kind';
+import { worldKind } from '../../engine/things/kind';
+import type { Made } from '../../makers/records/things';
 import type { Ball } from './record';
 export type { Ball } from './record';
 export { greyBall } from './maker';

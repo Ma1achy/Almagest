@@ -1,11 +1,12 @@
+import { valueOf } from '../../../names/value';
 import { expect, it } from 'vitest';
 import { livingPlace } from '../../../../../src/makers/flora/sites/all';
 import { keptOf } from '../../../../../src/makers/ground/kept';
 import { texelM } from '../../../../../src/core/math/cube';
 import { makePage } from '../../../../../src/kinds/planet/land/page/index';
-import { world } from '../../../../../src/kinds/planet/land/ground/relief';
+import { world } from '../../../../../src/makers/worlds/land/ground/relief';
 import { livingSphere } from '../../../../../src/engine/worlds/scene';
-import { WORLDS } from '../../../../../src/engine/worlds/living/record';
+import { WORLDS } from '../../../../../src/makers/worlds/living/record';
 import { herb } from '../../../../../src/kinds/herb/world';
 import { tree } from '../../../../../src/kinds/tree/world';
 import { treeAt } from '../../../../../src/engine/life/tree/record';
@@ -21,7 +22,7 @@ it('goes with each plant and each stem, and is whole where nobody says it', () =
   const place = { frame: 'site', offset: [0, 0, 0], turn: [0, 0, 0, 1] } as never, open = (o?: number) => (tree.fixed as (t: unknown) => { open: number })(treeAt(0, place, { species: 'oak', stand: 0, g: 10 }, 1, 0.5, 0, o).data).open; expect(open(0.3)).toBe(0.3); expect(open()).toBe(1);
 });
 it('stands in the pages of the ground where trees hide the sky, and fades where the page shows crowns', () => {
-  const s = livingSphere(WORLDS.wet, 'world', [0, 0, 0], 6.2e6), { at } = keptOf('l-taiga'), page = (texel: number, maker: 'l-taiga' | 'l-meadow') => {
+  const s = livingSphere(WORLDS.wet, 'world', [0, 0, 0], 6.2e6), { at } = valueOf(keptOf('l-taiga')), page = (texel: number, maker: 'l-taiga' | 'l-meadow') => {
     const w = world({ ...s.land!, grown: true, close: true, place: { maker, at, heading: 0 } }, s.radiusM); let level = 0; while (texelM(s.radiusM, level) > texel) level++; const n = 2 ** level, p = makePage(w, at[0], level, Math.floor((at[1] + 1) / 2 * n), Math.floor((at[2] + 1) / 2 * n));
     let sum = 0; for (let k = 3; k < p.state.length; k += 4) sum += p.state[k]! / 255; return sum / (p.state.length / 4);
   };

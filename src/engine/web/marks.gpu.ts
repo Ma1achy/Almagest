@@ -1,3 +1,4 @@
+import { broken } from '../../core/result';
 import type { WebDraw } from '../level/web';
 
 // source: flight bench, six million catalogue marks took up to 25 ms in one pass at quarter size
@@ -23,7 +24,7 @@ export class WebMarks {
   add(words: Uint32Array<ArrayBuffer>, stride: number) {
     const bytes = stride * Uint32Array.BYTES_PER_ELEMENT;
     const limit = Math.floor(this.device.limits.maxStorageBufferBindingSize / bytes);
-    if (!limit || words.length % stride) throw RangeError('Supply whole catalogue marks that fit the device');
+    if (!limit || words.length % stride) broken('Supply whole catalogue marks that fit the device', RangeError);
     for (let start = 0; start < words.length;) {
       const pass = Math.floor(this.loaded / MARKS_PER_PASS);
       const room = MARKS_PER_PASS - this.loaded % MARKS_PER_PASS;
@@ -67,7 +68,7 @@ export class WebMarks {
     const raw: Slice[] = [];
     for (let i = 0; i < web.drawn.length; i++) {
       const slices = this.cells.get(web.drawn[i]!);
-      if (!slices) throw Error('Wait for the requested catalogue cell');
+      if (!slices) broken('Wait for the requested catalogue cell');
       for (let j = 0; j < slices.length; j++) raw.push(slices[j]!);
     }
     raw.sort((a, b) => a.batch.start - b.batch.start || a.first - b.first);
@@ -116,7 +117,7 @@ export class WebMarks {
   }
 
   draw(pass: GPURenderPassEncoder, pipe: GPURenderPipeline, camera: GPUBuffer, index: number) {
-    if (this.count > this.loaded) throw Error('Wait for the requested catalogue marks');
+    if (this.count > this.loaded) broken('Wait for the requested catalogue marks');
     if (camera !== this.camera) {
       for (const batch of this.allBatches) batch.groups = undefined;
       this.camera = camera;
@@ -141,6 +142,17 @@ export class WebMarks {
       const n = Math.min(batch.count, left);
       pass.draw(4, n);
       left -= n;
+    }
+  }
+
+  sourceOf(buffer: GPUBuffer, instance: number) {
+    for (const [slot, slices] of this.cells) {
+      let preceding = 0;
+      for (const { batch, first, count } of slices) {
+        if (batch.buffer === buffer && instance >= first && instance < first + count)
+          return { slot, row: preceding + instance - first };
+        preceding += count;
+      }
     }
   }
 

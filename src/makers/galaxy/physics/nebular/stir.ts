@@ -1,7 +1,7 @@
 // source: ESTIMATE, Larson's law recalled (1 km/s at 1 pc); turbulence.ts
 import { fft3 } from '../dust/field';
 import { randF32 } from '../../../../core/random/rng';
-import { STREAM_PHOTO_DUST } from '../../../../core/stream/names';
+import { STREAM_PHOTO_DUST } from '../../../../universe/stream/names';
 import { G } from '../../../../core/math/dynamics-units';
 import { C_II } from './front';
 import { atOnce } from '../../slices';

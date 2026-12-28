@@ -1,23 +1,10 @@
 // source: cloud/rings-ice-2 ringrecord.py; planet radii
 import { Dice } from '../../core/random/dice';
 import { LAM, type Sums } from '../../engine/light/visible-bands';
-import { AU, G, SUN_KG } from '../../universe/systems/record';
+import { AU, G, SUN_KG, type Host, type TiltedRing } from '../../universe/systems/record';
 import { interp } from '../../core/math/table';
 import { noise, step } from './systems';
 
-/** What the laws need of the planet: pull times mass (m3 s-2), radius (m), its bulge J2, distance (m) and mass (kg) of its star, tilt of its pole to that of its orbit (deg). */
-export interface Host { gm: number; radiusM: number; j2: number; starM: number; starKg: number; tilt: number }
-export interface TiltedRing {
-    a0: number; a1: number;
-    depth: number; rough: number; seed: number; gaps?: readonly (readonly [from: number, to: number])[];
-    colour: readonly [number, number, number]; dust: number;
-    way: 1 | -1;
-    plane: 'equator' | 'laplace' | 'free'; incl?: number; node?: number;
-    ecc?: number; peri?: number;
-    thick?: number;
-    clump?: number;   shade?: number;
-}
-export interface Tilted { host: Host; rings: readonly TiltedRing[] }
 export const TILT_ROWS = 400, TILT_TEXELS = 3;
 const RAD = Math.PI / 180;
 /** Where the planet's bulge and its star pull equally hard: r_L^5 = J2 R^2 a^3 (M / M of the star) (Tremaine, Touma and Namouni 2009). Moons inside add to J2. */

@@ -119,7 +119,7 @@ export function swarmGives(
         direction: 'isotropic',
         watts: panelReflect.watts,
         basis: 'theory',
-        source: 'Solar-cell coverglass reflection (engine/matter/surface/substances.ts solar cell)',
+        source: 'Solar-cell coverglass reflection (makers/stuffs/substances.ts solar cell)',
       });
     }
   }

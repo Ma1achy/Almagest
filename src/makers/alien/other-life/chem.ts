@@ -1,3 +1,4 @@
+import { broken } from '../../../core/result';
 // source: cloud/other-life 6fc4f4dc8 other-life/chem.ts
 export type Energy = 'light' | 'redox' | 'heat' | 'field' | 'charge' | 'brine';
 /** Dissolver: melts at, and boils at 1 bar, K; heat of vaporising J/mol; critical point K and bar. `none`: the living thing needs no liquid. */
@@ -21,7 +22,7 @@ export const CHEMS: Chem[] = [
   { id: 'dust', solvent: 'none', from: 3, best: 150, to: 1500, low: 1e-18, high: 2e-6, eats: ['charge'], stiff: 1e-6, strong: 1e-6, dense: 1e-9, index: 1, quick: 0.5, barrier: 0, ions: 1e6, waste: 'grains worn too small to hold', known: 'charged dust in thin plasma forms crystals; dust stands over the Moon and Saturn has dark spokes, both laid to charge', guess: 'dust strings that wind up as helices, split and copy (Tsytovich and others 2007, by computer; a co-author would not call it life)', ours: 'ropes of such helices some hundred metres long that graze on meteor dust at the edge of the air' },
   { id: 'dense-gas', solvent: 'carbonic', from: 305, best: 350, to: 420, low: 74, high: 900, eats: ['light', 'redox', 'heat'], stiff: 3e9, strong: 6e7, dense: 1300, index: 1.5, quick: 60, barrier: 0.6, waste: 'grey tar', known: 'over 304 K and 74 bar carbon dioxide is one dense fluid that dissolves oils and carries matter some ten times faster than water; some enzymes work in it', guess: 'life in it (Budisa and Schulze-Makuch 2014, PRIOR)', ours: 'small fliers with glass-film wings that live a whole day in ten minutes' },
 ];
-export const chem = (id: string): Chem => { const c = CHEMS.find(c => c.id === id); if (!c) throw new Error('no chemistry ' + id); return c; };
+export const chem = (id: string): Chem => { const c = CHEMS.find(c => c.id === id); if (!c) broken('no chemistry ' + id); return c; };
 /** A place as life meets it. T: mean, swing: half the change from day to night, K; p bar; share of each dissolver on hand 0..1; watts per m2 of each food; gases in bar; ions per m3. */
 export interface Site { T: number; swing: number; p: number; has: Record<string, number>; feeds: Partial<Record<Energy, number>>; steam?: number; oxygen?: number; ions?: number; g: number }
 // source: Clausius-Clapeyron

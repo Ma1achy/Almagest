@@ -1,10 +1,11 @@
+import { valueOf } from '../../../names/value';
 import { describe, expect, it } from 'vitest';
 import { soilAt } from '../../../../../src/kinds/planet/land/ground/soil';
 import { bedOf } from '../../../../../src/kinds/small/ground/bed';
 import { sandUnder } from '../../../../../src/kinds/small/ground/index';
-import { address, lay, OLD_BED } from '../../../../../src/kinds/small/sand';
-import { sandIn, sandNamed, smallFrameId } from '../../../../../src/kinds/small/thing';
-import { ladderOf, keyPage } from '../../../../../src/kinds/small/ladder';
+import { address, lay, OLD_BED, sandIn, sandNamed } from '../../../../../src/kinds/small/sand';
+import { smallFrameId } from '../../../../../src/makers/made/small/thing';
+import { ladderOf, keyPage } from '../../../../../src/makers/made/small/ladder';
 import { laid } from '../../../../../src/kinds/small/view/pages';
 
 const MARS = { seed: 7, gravity: 3.71, oldestGyr: 3.9 }, R = 3.39e6;
@@ -25,7 +26,7 @@ describe('the sand of a place', () => {
     for (const bad of ['sand', 'sand@1.2.3', 'sand@9.0.0.1000.0.0.0.0.0', 'sand@1.0.0.10.0.0.0.0.0']) expect(sandNamed('mars', MARS, R, bad)).toBeNull();
   });
   it('has a way down in every sand, also where quartz is rare', () => {
-    const rare = { seed: 5, share: [0.02, 0.25, 0.43, 0, 0.28, 0.02] as const }; expect(Number.isFinite(address(rare).org[2])).toBe(true); expect(address(rare).axis[2]).toBeGreaterThan(0.5);
+    const rare = { seed: 5, share: [0.02, 0.25, 0.43, 0, 0.28, 0.02] as const }; expect(Number.isFinite(valueOf(address(rare)).org[2])).toBe(true); expect(valueOf(address(rare)).axis[2]).toBeGreaterThan(0.5);
     const l = ladderOf({ id: 'sand', bed: rare }), p = keyPage(l, l.stages[1]!, 34, { x: 0, y: 0, corners: [[-1e-7, 0], [1e-7, 0]], field: 2e-7 }); expect(p.bed).toBe(rare); expect([p.w, p.h]).toEqual([320, 240]);
     const s = lay(rare, 3000); expect(s.target).toBeGreaterThanOrEqual(0); const m = laid({ bed: OLD_BED, field: 1950 }); expect(m.grains.length).toBe(4 * m.ids.length); expect(m.shape.length).toBe(11); expect(m.grid.length).toBeGreaterThan(m.shape[7]!);
   });

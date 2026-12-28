@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import { CLIMATE_SIDE, eastOf, readAt } from '../../../../../../src/engine/worlds/living/globe';
-import { globeOf } from '../../../../../../src/kinds/planet/living/ground/relief';
-import { WORLDS } from '../../../../../../src/engine/worlds/living/record';
-import { broad, large } from '../../../../../../src/engine/worlds/living/globe';
+import { CLIMATE_SIDE, eastOf, readAt } from '../../../../../../src/makers/worlds/living/globe';
+import { globeOf } from '../../../../../../src/makers/worlds/living/ground/relief';
+import { WORLDS } from '../../../../../../src/makers/worlds/living/record';
+import { broad, large } from '../../../../../../src/makers/worlds/living/globe';
 import { add, cross, scale, unit } from '../../../../../../src/makers/land/noise';
 import type { Vector3 } from '../../../../../../src/core/light/sunlight';
 
