@@ -4,7 +4,8 @@ type Stages = Record<string, Record<string, string>>;
 
 const counts: Stages = {
   'worlds/land/ground/relief.ts': { world: 'world', sheetPlaces: 'sheet' },
-  'worlds/living/ground/relief.ts': { fill: 'point' },
+  'worlds/living/ground/relief.ts': { fill: 'point', livingSheet: 'outside' },
+  'worlds/living/ground/causes.ts': { making: 'cause' },
   'fields/near.ts': { groundPage: 'page' },
 };
 

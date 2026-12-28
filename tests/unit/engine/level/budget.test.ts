@@ -18,7 +18,7 @@ it('shares the landing map and makes ground on demand on four workers', async ()
   expect(cells.reduce((a, b) => a + b, 0)).toBe(749);
   const code = await program('count'), workers = await Promise.all(Array.from({ length: 4 }, () => start(code)));
   const maps = workers.map(() => 0), worlds = workers.map(() => 0);
-  let requested = 0, pages = 0, sheets = 0, points = 0;
+  let requested = 0, pages = 0, sheets = 0, points = 0, outside = 0, causes = 0;
   let next = 0;
   const crew = workerCrew(() => {
     const hand = next++, worker = workers[hand]!;
@@ -37,6 +37,8 @@ it('shares the landing map and makes ground on demand on four workers', async ()
       pages += data.parts.pageN ?? 0;
       sheets += data.parts.sheetN ?? 0;
       points += data.parts.pointN ?? 0;
+      outside += 4 * (data.parts.outsideN ?? 0);
+      causes += data.parts.causeN ?? 0;
       port.onmessage?.({ data });
     });
     worker.on('error', (e: Error) => port.onerror?.(e));
@@ -59,8 +61,10 @@ it('shares the landing map and makes ground on demand on four workers', async ()
     expect(pages).toBeLessThanOrEqual(requested);
     expect(sheets).toBeGreaterThan(0);
     expect(sheets).toBeLessThanOrEqual(pages);
-    expect(points).toBeGreaterThan(0);
-    expect(points).toBeLessThan(sheets * (CELLS + 1) ** 2);
+    // source: src/makers/worlds/living/ground/causes.ts, 12 cells round a page
+    const asked = points - outside - causes * (CELLS + 1 + 2 * 12) ** 2;
+    expect(asked).toBeGreaterThan(0);
+    expect(asked).toBeLessThan(.55 * sheets * (CELLS + 1) ** 2);
     expect(worlds).toEqual([1, 1, 1, 1]);
     expect(maps).toEqual([1, 1, 1, 1]);
     expect(placer.idle).toBe(true);
