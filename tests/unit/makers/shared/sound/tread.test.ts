@@ -6,7 +6,7 @@ import type { Numbers, SoundSolid } from '../../../../../src/makers/shared/sound
 import { joulesPerPa2S } from '../../../../../src/makers/shared/sound/wave/power';
 import { middleHz } from '../../../../../src/makers/shared/sound/wave/spectrum';
 import { AS_IT_LIES } from '../../../../../src/engine/simulate/matter/surface/solid';
-import { soundFor } from '../../../../../src/ui/sound/agent';
+import { soundFor } from '../../../../../src/ui/sound/agent.dev';
 import { db, heard, medium, RATE, solid, spectrum } from '../../../engine/sound/ask';
 
 const air = medium('earth-air')!, STEP: SoundEvent = { at: 0n, kind: 'step', energyOverMean: 1, seed: 5 };

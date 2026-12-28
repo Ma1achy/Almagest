@@ -71,6 +71,6 @@ it('counts which files ran in each frame of the running page in the twin', async
     const every = got.files.filter(f => f.everyFrame).map(f => f.file);
     expect(every).toContain('src/engine/render/frame/render.gpu.ts');
     expect(every).toContain('src/engine/render/level/choice.ts');
-    expect(every).not.toContain('src/ui/agent/serve.ts');
+    expect(every).not.toContain('src/ui/agent/serve.dev.ts');
   } finally { await host.close(); }
 }, 280_000);

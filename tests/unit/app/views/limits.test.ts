@@ -1,16 +1,16 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { metresOf, moveEnd, shareOf } from '../../../../src/app/views/handles';
+import { metresOf, moveEnd, shareOf } from '../../../../src/app/views/handles.dev';
 import { defaultCamera } from '../../../../src/engine/render/camera/flight/state';
 import { PC_PER_KM } from '../../../../src/core/physics/frames/coordinates';
 import { stream } from '../../../../src/core/stream/index';
 import { NEAR_M } from '../../../../src/engine/render/debug-picture/view';
-import { BINS, ENDLESS_M, limitsNow, readCensus, slabNormal, spanOf, type LimitsNow } from '../../../../src/engine/render/views/limits';
+import { BINS, ENDLESS_M, limitsNow, readCensus, slabNormal, spanOf, type LimitsNow } from '../../../../src/engine/render/views/limits.dev';
 import flat from '../../../../src/engine/render/debug-picture/pass.wgsl?raw';
 import censusCode from '../../../../src/engine/render/views/census.wgsl?raw';
 import rows from '../../../../src/engine/render/views/rows.wgsl?raw';
 import { freshViewing } from '../../../../src/session/views/words';
-import { lengthM, viewWords } from '../../../../src/session/views/view-words';
+import { lengthM, viewWords } from '../../../../src/session/views/view-words.dev';
 import { flightFrames } from '../../../../src/universe/time/scene-frames';
 
 const MPC = 1e9 / PC_PER_KM, W = 1280, H = 720, FOCAL = 700;

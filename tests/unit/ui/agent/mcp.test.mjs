@@ -3,7 +3,7 @@ import {spawn,spawnSync} from 'node:child_process';
 import {existsSync,unlinkSync,readFileSync} from 'node:fs';
 import {mcp} from '../../../../tools/cli/mcp.mjs';
 import {pairing} from '../../../../tools/cli/session/pair.mjs';
-import {pageRequest} from '../../../../src/ui/agent/verbs.mjs';
+import {pageRequest} from '../../../../src/ui/agent/verbs.dev.mjs';
 import {parse} from '../../../../src/ui/verbs.mjs';
 
 const rpc=(id,method,params)=>JSON.stringify({jsonrpc:'2.0',id,method,params});
@@ -106,7 +106,7 @@ it('pairs one requesting visitor by origin, code and secret and closes pending c
 });
 it('only invites loopback on request, keeps a visible mark and ends access on disconnect or page hide',async()=>{
   const {vi}=await import('vitest');
-  const {loopback}=await import('../../../../src/ui/agent/verbs.mjs');
+  const {loopback}=await import('../../../../src/ui/agent/verbs.dev.mjs');
   const pair=pairing();
   const events=new EventTarget(),marks=new Set(),urls=[];
   const createElement=()=>({style:{},remove(){marks.delete(this);}});
@@ -121,7 +121,7 @@ it('only invites loopback on request, keeps a visible mark and ends access on di
     if (!ok) reject(Error('Request denied'));
   }));
   try {
-    const {shareTab}=await import('../../../../src/app/agent-tab');
+    const {shareTab}=await import('../../../../src/app/agent-tab.dev');
     expect(urls).toEqual([]);
     for (const end of ['press','hide']) {
       const finished=shareTab(),[mark]=marks;

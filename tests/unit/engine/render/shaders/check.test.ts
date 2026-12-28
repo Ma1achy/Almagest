@@ -1,8 +1,10 @@
 import { expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 // @ts-expect-error plain JavaScript, without types
 import { bare, declarations, differences } from '../../../../../tools/checks/bindings/text.mjs';
 // @ts-expect-error plain JavaScript, without types
-import { exportsMoved } from '../../../../../tools/checks/bindings/exports.mjs';
+import { exportsMoved, exportsOf } from '../../../../../tools/checks/bindings/exports.mjs';
 
 const text = `enable f16;
 struct Ray { o: vec3f, d: vec3f }
@@ -34,4 +36,25 @@ it('an export may change its file and nothing else', () => {
   expect(exportsMoved(was, new Map([['a', [{ path: 'src/y.ts', text: '() => number' }]], ['b', [{ path: 'src/x.ts', text: 'string' }]]]))).toEqual([]);
   expect(exportsMoved(was, new Map([['a', [{ path: 'src/y.ts', text: '() => string' }]], ['c', [{ path: 'src/x.ts', text: 'string' }]]])))
     .toEqual(['a of src/y.ts has another type', 'b of src/x.ts is gone', 'c of src/x.ts is new']);
+});
+
+it('compares a module held by a class by its members across a move and catches a changed re-export', () => {
+  const root = mkdtempSync(join(process.cwd(), '.bindings-'));
+  try {
+    const source = join(root, 'src');
+    mkdirSync(source);
+    writeFileSync(join(root, 'tsconfig.json'), '{"compilerOptions":{"noLib":true,"types":[]}}');
+    writeFileSync(join(source, 'values.ts'), 'export const pixels = 1, name = "view";');
+    const hold = (module: string) => writeFileSync(join(source, 'page.ts'), `export class Page { private view!: typeof import('./${module}'); }`);
+    const view = join(source, 'view.ts'), moved = join(source, 'view.dev.ts');
+    writeFileSync(view, "export { pixels as value } from './values';");
+    hold('view');
+    const before = exportsOf(root);
+    renameSync(view, moved);
+    hold('view.dev');
+    const after = exportsOf(root);
+    writeFileSync(moved, "export { name as value } from './values';");
+    expect(exportsMoved(after, exportsOf(root))).toEqual(['Page of src/page.ts has another type']);
+    expect(exportsMoved(before, after)).toEqual([]);
+  } finally { rmSync(root, { recursive: true }); }
 });

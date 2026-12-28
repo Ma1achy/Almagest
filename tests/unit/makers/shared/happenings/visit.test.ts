@@ -1,13 +1,13 @@
 import { valueOf } from '../../../names/value';
 import { UniverseChanges } from '../../../../../src/names/change/updates';
 import { expect, it, vi } from 'vitest';
-import { findPlace } from '../../../../../src/app/bench/places';
+import { findPlace } from '../../../../../src/app/bench/places.dev';
 import { resolveStar } from '../../../../../src/search/distance/far';
 import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 import { PRESETS } from '../../../../../src/makers/cosmos/galaxy/presets/galaxies';
 import type { BareSession } from '../../../../../src/session/index';
 import { BareTravel } from '../../../../../src/session/flight/travel';
-import { askBare } from '../../../../../src/ui/agent/serve';
+import { askBare } from '../../../../../src/ui/agent/serve.dev';
 import { keyOf, openCatalogue } from '../../../../../src/universe/catalogue/index';
 import { UniverseClock } from '../../../../../src/universe/time/clock';
 import { NONE } from '../../../../../src/universe/common';

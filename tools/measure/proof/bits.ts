@@ -1,5 +1,5 @@
 import { broken } from '../../../src/core/result';
-import { base64Of } from '../../../src/ui/picture/png';
+import { base64Of } from '../../../src/ui/picture/png.dev';
 
 const byteHex = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'));
 const word = new DataView(new ArrayBuffer(8));

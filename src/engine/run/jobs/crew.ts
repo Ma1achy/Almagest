@@ -4,7 +4,9 @@ import { frameAction } from '../../../core/workers/frame-action';
 import { profileMs } from '../../../core/tape/profile';
 import { isMobile } from '../../../core/runtime/browser';
 import { arraysOf, SHORT_MS, type Crew, type JobSource, type Slice } from './queue';
-import { spanLog } from '../profile/span-log';
+import type { SpanLog } from '../profile/span-log.dev';
+
+export const jobTimes: { log?: SpanLog } = {};
 
 export interface CrewCall { id: number; source: string; job: string; data: unknown; slices?: boolean }
 export interface CrewStep { id: number; step: 'resume' | 'drop' }
@@ -107,7 +109,7 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
         c.pause({ ready: () => !h.calls.size, resume: () => send('resume'), drop: () => send('drop') }, r.part);
       } else if ('made' in r) {
         if (r.ms !== undefined && c.estimateMs <= SHORT_MS) took.set(c.source + '|' + c.job, (3 * costMs(c.source, c.job, c.estimateMs) + r.ms) / 4);
-        if (r.atMs !== undefined && r.ms !== undefined) spanLog.note({ lane: 'maker worker ' + h.number, name: c.source + ' ' + c.job, startMs: r.atMs, ms: r.ms });
+        if (r.atMs !== undefined && r.ms !== undefined) jobTimes.log?.note({ lane: 'maker worker ' + h.number, name: c.source + ' ' + c.job, startMs: r.atMs, ms: r.ms });
         c.yes(r.made);
       }
       else c.no(new Error('error' in r ? r.error : 'Unexpected pause'));

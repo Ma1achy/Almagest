@@ -11,7 +11,7 @@ import { heardNow } from '../../../../../src/engine/sound/heard-now';
 import { ringsFor } from '../../../../../src/engine/sound/mix/tail';
 import type { Tail } from '../../../../../src/engine/sound/room/faces';
 import { moment, SECOND, steps } from '../../../../../src/universe/time/clock';
-import { soundFor } from '../../../../../src/ui/sound/agent';
+import { soundFor } from '../../../../../src/ui/sound/agent.dev';
 import { sure } from '../ask';
 import { AIR, heard, knockAt, levelDb, POWER_W, RATE, scene, source, tone, towards, way } from './ears-kit';
 

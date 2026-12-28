@@ -5,12 +5,12 @@ import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import type { Fault, Result } from '../../../../../src/core/result';
 import { universeFrame } from '../../../../../src/core/physics/frames/coordinates';
-import { viewByName } from '../../../../../src/engine/render/views/debug/views';
+import { viewByName } from '../../../../../src/engine/render/views/debug/views.dev';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import { JOINT_WORDS } from '../../../../../src/engine/run/things/joints';
 import { packBatchTasks, poseBatchOnProcessor, type BatchPoseTask } from '../../../../../src/engine/simulate/motion/poses/batch';
 import { drawMotionPose } from '../../../../../src/engine/render/motion/draw';
-import { inspectMotionAt } from '../../../../../src/engine/simulate/motion/inspect';
+import { inspectMotionAt } from '../../../../../src/engine/simulate/motion/inspect.dev';
 import { motionJoints } from '../../../../../src/engine/simulate/motion/joints';
 import { chooseMotionLevel, poseBodyAt, type MotionPose } from '../../../../../src/engine/simulate/motion/pose';
 import { rootAccelerations, trailingBehind } from '../../../../../src/engine/simulate/motion/swing';
@@ -23,7 +23,7 @@ import { compileBody, type BodyRecord, type CompiledBody, type EnvironmentSpec }
 import { evaluateWayAt, type LoopWay, type MotionWay, type PiecesWay } from '../../../../../src/makers/shared/motion/way';
 import { makeWindField } from '../../../../../src/makers/shared/motion/wind';
 import { stuffById } from '../../../../../src/makers/shared/stuffs/face';
-import { motionOf } from '../../../../../src/ui/inspect/motion';
+import { motionOf } from '../../../../../src/ui/inspect/motion.dev';
 import { SECOND, UniverseClock, YEAR_S, filmMoment, steps } from '../../../../../src/universe/time/clock';
 
 const rootDir = join(import.meta.dirname, '../../../../..');

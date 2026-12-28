@@ -1,5 +1,5 @@
-import type { Picture } from './capture/picture-data';
-import type { Move, Scene } from './moves';
+import type { Picture } from './capture/picture-data.dev';
+import type { Move, Scene } from './moves.dev';
 
 export type Drawn = 'drawn' | 'nothing to draw' | 'busy';
 export interface Switch { name: string; what: string }
@@ -35,6 +35,6 @@ export interface Subject {
   boot(): { firstMs: number | null; settledMs: number | null };
 
   replay?(): Promise<void>;
-  heat?(): Promise<{ width: number; height: number; unit: string; values: Uint32Array; rows?: ReturnType<typeof import('../../engine/render/volume/march-work').marchWork>['rows']; time?: import('../../engine/render/views/picture').DebugPicture | null } | null>;
+  heat?(): Promise<{ width: number; height: number; unit: string; values: Uint32Array; rows?: ReturnType<typeof import('../../engine/render/volume/march-work.dev').marchWork>['rows']; time?: import('../../engine/render/views/picture.dev').DebugPicture | null } | null>;
   close(): void;
 }

@@ -11,7 +11,7 @@ import { EMERGE_SHAPE_BIT } from '../../../../../src/engine/run/level/growth';
 import { mpcToMetres } from '../../../../../src/engine/simulate/web/entries';
 import { WebTree, type WebCell } from '../../../../../src/engine/render/web/tree';
 import { makeFrame } from '../../../../../src/engine/render/frame/world';
-import { loadWeb } from '../../../../../src/session/flight/load';
+import { loadWeb } from '../../../../../src/session/flight/load.dev';
 import { webCentreMpc } from '../../../../../src/session/flight/web';
 import { openCatalogue, placeOf } from '../../../../../src/universe/catalogue/index';
 

@@ -7,3 +7,10 @@ export const DEBUG: DebugOverlayConfig = {
   "octreeChannel": "dust",
   "showCriticalCaustics": false
 };
+
+export function anyVectorOverlayActive(cfg: DebugOverlayConfig): boolean {
+  return (
+    cfg.showAxesAndDustBox ||
+    cfg.showOctree
+  );
+}

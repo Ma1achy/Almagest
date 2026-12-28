@@ -1,7 +1,7 @@
 import { valueOf } from '../../names/value';
 import { UniverseChanges } from '../../../../src/names/change/updates';
 import { beforeAll, expect, it } from 'vitest';
-import { findPlace } from '../../../../src/app/bench/places';
+import { findPlace } from '../../../../src/app/bench/places.dev';
 import { resolveStar } from '../../../../src/search/distance/far';
 import { defaultCamera } from '../../../../src/engine/render/camera/flight/state';
 import { DEBUG } from '../../../../src/engine/run/config/debug-overlay';
@@ -11,7 +11,7 @@ import { workerCrew } from '../../../../src/engine/run/jobs/crew';
 import { SCREEN } from '../../../../src/engine/render/debug-picture/scene';
 import { Jobs } from '../../../../src/engine/run/jobs/queue';
 import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../../../src/makers/cosmos/galaxy/types';
-import { chooseFields, fieldList, findFields, sciences } from '../../../../src/search/field/list';
+import { chooseFields, fieldList, findFields, sciences } from '../../../../src/search/field/list.dev';
 import { fieldService, type FieldRequest } from '../../../../src/search/field/service';
 import { fields } from '../../../../src/search/fields';
 import { makePage } from '../../../../src/kinds/land/planet/land/page/index';
@@ -32,7 +32,7 @@ import { wordOf } from '../../../../src/universe/address/index';
 import { keyOf, NOW, openCatalogue } from '../../../../src/universe/catalogue/index';
 import { UniverseClock } from '../../../../src/universe/time/clock';
 import { NONE } from '../../../../src/universe/common';
-import { fieldCommand } from '../../../../src/ui/commands/fields';
+import { fieldCommand } from '../../../../src/ui/commands/fields.dev';
 import { GLYPHS } from '../../../../src/engine/render/drawing/dots';
 
 it('lists every field once, by scale and science, and takes a choice of up to six', () => {

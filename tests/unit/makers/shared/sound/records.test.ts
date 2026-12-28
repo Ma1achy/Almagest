@@ -3,14 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { stream } from '../../../../../src/core/stream/index';
 import { hear, solidsFor, soundNamed } from '../../../../../src/engine/sound/hear';
 import { mediumNamed } from '../../../../../src/engine/sound/medium/media';
-import { soundFor } from '../../../../../src/ui/sound/agent';
+import { soundFor } from '../../../../../src/ui/sound/agent.dev';
 import { CROWDS, crowdOf } from '../../../../../src/makers/shared/sound/crowds';
 import { renderFarSum, sumOf } from '../../../../../src/makers/shared/sound/far-sum';
 import { deviceSound, hornInWind, partOfWord, peopleVoice, rocketSound, type SoundWord } from '../../../../../src/makers/shared/sound/read-records';
 import { SOUND_RECORDS } from '../../../../../src/makers/shared/sound/records/catalogue';
 import { listed } from '../../../../../src/makers/shared/sound/events';
 import { blendRecords, varyRecord } from '../../../../../src/makers/shared/sound/records/form';
-import { wavOf } from '../../../../../src/makers/shared/sound/wav';
+import { wavOf } from '../../../../../src/makers/shared/sound/wav.dev';
 import { steps } from '../../../../../src/universe/time/clock';
 import { db, heard, medium, RATE, record, spectrum, sure } from '../../../engine/sound/ask';
 

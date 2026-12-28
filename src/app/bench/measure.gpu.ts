@@ -1,15 +1,15 @@
 import { profileMs } from '../../core/tape/profile';
 import { attemptAsync, succeeded } from '../../core/result';
 import type { CameraState } from '../../engine/render/camera/flight/state';
-import { frameRing } from '../../engine/run/profile/frame-ring';
+import { frameRing } from '../../engine/run/profile/frame-ring.dev';
 import { unusable } from '../../session/agent-tools/answer';
 import type { BareSession } from '../../session/index';
 import type { Live } from '../../session/plug/contract';
-import { LIMITS } from '../measure/chip';
+import { LIMITS } from '../measure/chip.dev';
 import { referenceSum } from '../measure/bench/reference.gpu';
-import type { Trial } from '../measure/bench/repeated';
+import type { Trial } from '../measure/bench/repeated.dev';
 import { observeTransfers } from '../measure/frame/memory/transfers.gpu';
-import { measureHeap } from '../measure/frame/memory/heap';
+import { measureHeap } from '../measure/frame/memory/heap.dev';
 
 export async function meter(session: BareSession, live: Live) {
   const { flat, gpu: { lease } } = session;

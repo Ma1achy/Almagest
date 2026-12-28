@@ -1,8 +1,8 @@
 import { valueOf } from '../../../names/value';
 import { describe, expect, it } from 'vitest';
-import { difference, flicker, ghosting } from '../../../../../src/app/measure/capture/picture';
-import type { Picture } from '../../../../../src/app/measure/capture/picture-data';
-import { chance } from '../../../../../src/app/measure/frame/stats';
+import { difference, flicker, ghosting } from '../../../../../src/app/measure/capture/picture.dev';
+import type { Picture } from '../../../../../src/app/measure/capture/picture-data.dev';
+import { chance } from '../../../../../src/app/measure/frame/stats.dev';
 
 const W = 216, H = 162;
 type Field = (x: number, y: number) => number;

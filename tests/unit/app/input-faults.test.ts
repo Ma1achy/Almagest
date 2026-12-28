@@ -7,7 +7,7 @@ import { Profile, save } from '../../../src/ui/controls/profile';
 import { read } from '../../../src/ui/controls/track';
 import { UniversePage } from '../../../src/ui/universe/page';
 import { zip } from '../../../src/ui/picture/zip';
-import { shareTab } from '../../../src/app/agent-tab';
+import { shareTab } from '../../../src/app/agent-tab.dev';
 
 function denied(): never { throw Error('denied'); }
 beforeEach(() => {

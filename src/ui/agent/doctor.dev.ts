@@ -1,0 +1,75 @@
+import { workerFaults } from '../../core/workers/spawn';
+import { seconds } from '../../universe/time/clock';
+import { commonIn } from '../../universe/common';
+import type { BareSession } from '../../session/index';
+import { plugs } from '../../session/plug/cards';
+import { isOn, listPlugs, plugFaults } from '../../session/plug/register';
+import { bodyFaults } from '../inspect/body-faults.dev';
+import { poseOf } from '../flight/moves.dev';
+import { lateness } from './settled.dev';
+
+type State = 'healthy' | 'late' | 'fails';
+export interface Line { readonly of: string; readonly state: State; readonly says: string; readonly next?: string }
+
+const line = (of: string, state: State, says: string, next?: string): Line => ({ of, state, says, ...next && { next } });
+const some = (list: readonly string[], most = 3) => list.slice(0, most).join('; ') + (list.length > most ? ` and ${list.length - most} more` : '');
+const MB = 1 << 20;
+// source: OURS, a frame longer than 30 a second allow is told
+const SLOW_MS = 1000 / 30;
+
+function notFinite(value: unknown, path: string): string[] {
+  if (typeof value === 'number') return Number.isFinite(value) ? [] : [path];
+  return typeof value === 'object' && value ? Object.entries(value).flatMap(([k, v]) => notFinite(v, path ? `${path}.${k}` : k)) : [];
+}
+
+function graphics(s: BareSession): Line {
+  const { phase, adapter } = s.gpu;
+  return phase === 'ready' ? line('graphics', 'healthy', `${adapter?.info.vendor ?? 'unnamed'} ${adapter?.info.architecture ?? ''}, ${s.camera.width} by ${s.camera.height} px`) : line('graphics', 'fails', `the device is ${phase}`, 'frame');
+}
+function frames({ flat }: BareSession): Line {
+  if (!flat?.answer) return line('frames', 'late', 'no picture yet', 'frame');
+  const { framesPerSecond, worstMs } = flat.numbers;
+  return line('frames', (worstMs ?? 0) > SLOW_MS ? 'late' : 'healthy', `${Math.round(framesPerSecond ?? 0)} a second, the longest ${(worstMs ?? 0).toFixed(1)} ms, ${flat.host.stats.frame} drawn`, 'frame');
+}
+function waiting(s: BareSession): Line {
+  const { late } = lateness(s);
+  return late.length ? line('what is wanted', 'late', `${late.length} late: ${some(late)}`, 'lod') : line('what is wanted', 'healthy', 'all of it is here');
+}
+function faults({ flat }: BareSession): Line {
+  const all = [...flat?.numbers.error ? flat.numbers.error.split('\n') : [], ...(flat?.answer?.reading.faults ?? []).map(String), ...workerFaults.map(f => f.split('\n')[0]!)];
+  return all.length ? line('errors', 'fails', `${all.length}: ${some(all)}`, 'frame') : line('errors', 'healthy', 'none in the page or its workers');
+}
+function choices({ flat }: BareSession): Line {
+  const reading = flat?.answer?.reading;
+  return reading?.over ? line('levels', 'late', `${reading.over} more wanted than the budget holds, so they stay coarse`, 'lod') : line('levels', 'healthy', Object.entries(reading?.chosen ?? {}).map(([k, n]) => `${n} ${k}`).join(', ') || 'none chosen');
+}
+function eye(s: BareSession): Line {
+  const bad = notFinite(poseOf(s), '');
+  return bad.length ? line('the eye', 'fails', `no number in ${some(bad)}`, 'where') : line('the eye', 'healthy', `${s.flat?.answer?.reading.eye.address ?? 'no address yet'}, ${poseOf(s).mode}`);
+}
+const clock = (s: BareSession): Line => line('the clock', 'healthy', `${seconds(s.clock.now)} s${s.held ? ', a frame is held: run lets it go on' : ''}`);
+function bodies(s: BareSession): Line {
+  const system = s.travel?.stars.system;
+  if (!system) return line('the system', 'healthy', 'no star is visited: go star looks at one');
+  const wrong = bodyFaults(system.bodies);
+  return wrong.length ? line('the system', 'fails', `${wrong.length} wrong numbers: ${some(wrong.map(f => f.text))}`, 'dump bodies') : line('the system', 'healthy', `${system.bodies.length} bodies with sound numbers`);
+}
+function memory({ flat }: BareSession): Line {
+  const bytes = flat?.host.bytes ?? 0, rows = flat?.answer?.reading.allocatedRowBytes ?? 0;
+  return line('memory', 'healthy', `${(bytes / MB).toFixed(1)} MB on the graphics side, ${(rows / MB).toFixed(1)} MB of rows made for the last frame`);
+}
+function systems(s: BareSession): Line {
+  const how = commonIn(s.travel?.obs ?? s.obs), wrong = plugFaults(plugs), listed = listPlugs(how), off = plugs.filter(p => !isOn(p, how)).map(p => p.name);
+  const waits = listed.flatMap(p => p.reads.filter(r => r.from === 'not in yet').map(r => `${p.name} waits for ${r.face}`));
+  if (wrong.length) return line('systems', 'fails', some(wrong), 'plugs');
+  return line('systems', waits.length ? 'late' : 'healthy', [`${plugs.length} on the plug`, ...off.length ? [`off here: ${off.join(', ')}`] : [], ...waits].join('; '), waits.length ? 'plugs' : undefined);
+}
+
+export function doctor(s: BareSession) {
+  const lines = [graphics, frames, waiting, faults, choices, eye, clock, bodies, memory, systems].map(look => look(s)), of = (state: State) => lines.filter(l => l.state === state).map(l => l.of);
+  return {
+    lines: lines.map(l => `${l.state.padEnd(7)} ${l.of}: ${l.says}`), checks: lines,
+    findings: lines.filter(l => l.state !== 'healthy').map(l => ({ severity: l.state === 'fails' ? 'error' : 'warning', text: `${l.of}: ${l.says}`, value: 1, next: l.next ?? 'frame' })),
+    summary: { healthy: of('healthy').length, late: of('late').join(', ') || 'nothing', fails: of('fails').join(', ') || 'nothing' },
+  };
+}

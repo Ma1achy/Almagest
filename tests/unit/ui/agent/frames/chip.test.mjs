@@ -7,10 +7,10 @@ import { published } from '../../../../../tools/cli/remote.mjs';
 import { bareFilm } from '../../../../../tools/cli/twin/film.mjs';
 import { keepingDevice } from '../../../../../tools/cli/twin/device.mjs';
 import { mcp } from '../../../../../tools/cli/mcp.mjs';
-import { depthGrey } from '../../../../../src/ui/agent/frames/values';
-import { pngOf } from '../../../../../src/ui/picture/png';
-import { pictureOf } from '../../../../../src/ui/universe/making';
-import { turn } from '../../../../../src/ui/flight/moves';
+import { depthGrey } from '../../../../../src/ui/agent/frames/values.dev';
+import { pngOf } from '../../../../../src/ui/picture/png.dev';
+import { pictureOf } from '../../../../../src/ui/universe/making.dev';
+import { turn } from '../../../../../src/ui/flight/moves.dev';
 import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 
 const fakePage = () => {

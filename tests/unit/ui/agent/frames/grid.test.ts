@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { sceneDust, sceneField } from '../../../../../src/makers/cosmos/galaxy/physics/gas/birthplace';
 import { FieldSource, fieldSite } from '../../../../../src/search/field/site';
 import { fieldOf, readField } from '../../../../../src/search/fields';
-import { fieldGrid } from '../../../../../src/ui/field/grid';
+import { fieldGrid } from '../../../../../src/ui/field/grid.dev';
 import { parse } from '../../../../../src/ui/verbs.mjs';
 import type { Vec3 } from '../../../../../src/universe/interface';
 

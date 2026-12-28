@@ -5,7 +5,7 @@ import { fakePage } from './dom.mjs';
 import { bareQuery } from './query.mjs';
 import { bundle, workerBundle } from './bundle.mjs';
 import { pageHost } from '../remote.mjs';
-import { pageWords } from '../../../src/ui/agent/verbs.mjs';
+import { pageWords } from '../../../src/ui/agent/verbs.dev.mjs';
 
 const workers = [
   ['/search/find.worker.ts', 'src/search/find.worker.ts'],

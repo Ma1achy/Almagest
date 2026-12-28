@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { systemOf } from '../../../../../src/engine/run/worlds/work';
 import { BareSession } from '../../../../../src/session/index';
-import { askBare } from '../../../../../src/ui/agent/serve';
+import { askBare } from '../../../../../src/ui/agent/serve.dev';
 
 const spec = (seed: number) => ({ seed, mass: 1, age: 4.6, metals: 0 });
 const sessionAt = (seed: number | null, imagined = 1): BareSession => Object.assign(Object.create(BareSession.prototype), { clock: { now: 0n }, camera: { width: 1, height: 1 }, debug: {}, obs: {}, hosts: {}, travel: seed === null ? null : { obs: { imagined }, stars: { system: systemOf(spec(seed)) } } });

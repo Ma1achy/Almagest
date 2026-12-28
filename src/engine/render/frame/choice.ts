@@ -16,7 +16,7 @@ import type { Item } from '../../../makers/shared/records/things';
 import type { AskedJob } from '../../run/jobs/queue';
 import type { Chosen } from '../../run/things';
 import type { TreePicture } from '../volume/scene/look';
-import type { Span } from '../../run/profile/span-log';
+import type { Span } from '../../run/profile/span-log.dev';
 
 export interface ChangeMark {
   frame: string;
@@ -39,6 +39,7 @@ export type Inquiry = { readonly of: 'pixel'; readonly at: readonly [number, num
 
 export interface BareRequest {
   inquire?: Inquiry;
+  profile?: boolean;
     address: string;
   time: Moment;
     wake?: boolean;

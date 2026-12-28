@@ -1,16 +1,16 @@
 import { expect, it, vi } from 'vitest';
-import { watchFrames } from '../../../../src/app/measure/frame/late';
+import { watchFrames } from '../../../../src/app/measure/frame/late.dev';
 import { workerCrew } from '../../../../src/engine/run/jobs/crew';
 import { answerFrame } from '../../../../src/session/frames';
 import { FlatTime } from '../../../../src/engine/render/debug-picture/time.gpu';
-import { BEFORE, FrameRing, frameRing, KEPT_FRAMES, type FrameRow } from '../../../../src/engine/run/profile/frame-ring';
-import { linesOf } from '../../../../src/engine/run/profile/line';
-import { causeOf } from '../../../../src/engine/run/profile/spike-cause';
-import { KEPT_SPANS, SpanLog, spanLog } from '../../../../src/engine/run/profile/span-log';
-import { traceOf } from '../../../../src/engine/run/profile/trace-file';
+import { BEFORE, FrameRing, frameRing, KEPT_FRAMES, type FrameRow } from '../../../../src/engine/run/profile/frame-ring.dev';
+import { linesOf } from '../../../../src/engine/run/profile/line.dev';
+import { causeOf } from '../../../../src/engine/run/profile/spike-cause.dev';
+import { KEPT_SPANS, SpanLog, spanLog } from '../../../../src/engine/run/profile/span-log.dev';
+import { traceOf } from '../../../../src/engine/run/profile/trace-file.dev';
 import { shaders } from '../../../../src/engine/render/gpu/pipelines.gpu';
-import { frameLine } from '../../../../src/session/profile/frame-line';
-import { spikes } from '../../../../src/session/profile/spikes';
+import { frameLine } from '../../../../src/session/profile/frame-line.dev';
+import { spikes } from '../../../../src/session/profile/spikes.dev';
 
 const frame = (ring: FrameRing, number: number, values: Partial<FrameRow>) => {
   const at = ring.open();

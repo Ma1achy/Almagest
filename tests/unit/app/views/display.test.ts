@@ -1,18 +1,18 @@
 import { valueOf } from '../../names/value';
 import { afterEach, expect, it, vi } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { lookKey, rampKey, said, underKey } from '../../../../src/app/views/page';
-import { drawsOnBare, findViews, viewOptions } from '../../../../src/app/views/cards';
+import { lookKey, rampKey, said, underKey } from '../../../../src/app/views/page.dev';
+import { drawsOnBare, findViews, viewOptions } from '../../../../src/app/views/cards.dev';
 import { defaultCamera } from '../../../../src/engine/render/camera/flight/state';
-import { views } from '../../../../src/engine/render/views/debug/views';
+import { views } from '../../../../src/engine/render/views/debug/views.dev';
 import { FlatHost, FlatScene } from '../../../../src/engine/render/debug-picture/pass.gpu';
 import { NEAR_M } from '../../../../src/engine/render/debug-picture/view';
-import { cellLevel, itemTable, keepSince } from '../../../../src/engine/render/views/items';
-import { moved, rangeOf, readProbe } from '../../../../src/engine/render/views/values';
+import { cellLevel, itemTable, keepSince } from '../../../../src/engine/render/views/items.dev';
+import { moved, rangeOf, readProbe } from '../../../../src/engine/render/views/values.dev';
 import { RowsLook, type LookPlan } from '../../../../src/engine/render/views/rows.gpu';
 import code from '../../../../src/engine/render/views/paint.wgsl?raw';
 import type { FrameReading } from '../../../../src/engine/render/level/world';
-import { spikes, type Beat } from '../../../../src/session/views/panels';
+import { spikes, type Beat } from '../../../../src/session/views/panels.dev';
 import { flightFrames } from '../../../../src/universe/time/scene-frames';
 import { simulated } from '../../session/device';
 

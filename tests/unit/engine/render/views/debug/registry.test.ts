@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { makeDefaultDebugConfig } from '../../../../../../src/engine/render/camera/defaults';
-import { isSnapshot, levelViews, viewByName, views } from '../../../../../../src/engine/render/views/debug/views';
-import { liveView, selectedView, selectView, viewControl, whenLeft, type ViewHost } from '../../../../../../src/engine/render/views/view-choice';
+import { isSnapshot, levelViews, viewByName, views } from '../../../../../../src/engine/render/views/debug/views.dev';
+import { liveView, selectedView, selectView, viewControl, whenLeft, type ViewHost } from '../../../../../../src/engine/render/views/view-choice.dev';
 
 it('lists the levels of every host and kind with the other views', () => {
   expect(new Set(views.map(v => v.id)).size).toBe(views.length);

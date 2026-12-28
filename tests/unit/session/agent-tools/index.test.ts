@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { FlatScene } from '../../../../src/engine/render/debug-picture/scene';
 import { picked } from '../../../../src/session/inquiry/pick';
 import { LAWS } from '../../../../src/session/inquiry/laws';
-import { askBare } from '../../../../src/ui/agent/serve';
+import { askBare } from '../../../../src/ui/agent/serve.dev';
 import { visit } from '../visit';
 
 vi.mock('../../../../src/session/web/reach', async original => ({ ...await original<typeof import('../../../../src/session/web/reach')>(), REACH: [0, 0, 0, 0, 0, 1, 1] }));

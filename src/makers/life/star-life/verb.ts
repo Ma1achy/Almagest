@@ -55,7 +55,7 @@ export function starLifeOfStar(host: StarHost, how: Common): object {
 
 const ALLOWED_VERB_ACTIONS = ['inspect', 'why', 'timeline', 'particle'] as const;
 
-// source: MCP & bare-engine data verb handler (ui/verbs.mjs & ui/agent/serve.ts contract).
+// source: MCP & bare-engine data verb handler (ui/verbs.mjs & ui/agent/serve.dev.ts contract).
 export function runStarLifeVerb(request: {
   readonly action?: string;
   readonly galaxySeed: number;

@@ -1,6 +1,6 @@
 import { valueOf } from '../../names/value';
 import { describe, expect, it } from 'vitest';
-import { mayRun, type Ask, type StageRecord } from '../../../../src/app/measure/chip';
+import { mayRun, type Ask, type StageRecord } from '../../../../src/app/measure/chip.dev';
 
 const key = 'sun 3024x1890 build commit', rec = (stage: StageRecord['stage'], dearestPieceMs = 10, frameMs = 80, seen?: boolean): StageRecord => ({ stage, key, dearestPieceMs, frameMs, seen });
 const all = [rec('quarter', 2), rec('half', 6), rec('full', 20), rec('first-ten', 20, 80, true)];

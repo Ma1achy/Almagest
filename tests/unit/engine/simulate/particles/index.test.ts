@@ -12,7 +12,7 @@ import { inspectParticle } from '../../../../../src/engine/simulate/particles/in
 import type { Result } from '../../../../../src/core/result';
 import { type ParticleFault, describeParticleFault } from '../../../../../src/makers/shared/particles/faults';
 import { planParticleWork } from '../../../../../src/engine/simulate/particles/work';
-import { particlesOf } from '../../../../../src/ui/inspect/particles';
+import { particlesOf } from '../../../../../src/ui/inspect/particles.dev';
 
 describe('particle designs', () => {
   it('knows every design by its record, and each stands its checks', () => {

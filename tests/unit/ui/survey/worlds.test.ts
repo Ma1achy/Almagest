@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { surveySystems } from '../../../../src/ui/survey/systems';
+import { surveySystems } from '../../../../src/ui/survey/systems.dev';
 import { parse } from '../../../../src/ui/verbs.mjs';
 
 it('surveys 500 generated worlds as both table and JSON and checks physical impossibilities', () => {

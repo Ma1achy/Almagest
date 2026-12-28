@@ -16,7 +16,7 @@ import { BareSession } from '../../../../src/session/index';
 import { OpenUniverse } from '../../../../src/session/world';
 import { EndlessWeb } from '../../../../src/session/web/stream';
 import { galaxyIn } from '../../../../src/session/galaxy/frame';
-import { goToPlace } from '../../../../src/ui/flight/moves';
+import { goToPlace } from '../../../../src/ui/flight/moves.dev';
 import { STILL } from '../../../../src/ui/controls/pilot';
 import { parse } from '../../../../src/ui/verbs.mjs';
 import { add, flight, len, type Pose, type Rows } from '../../../../src/ui/flight/travel';

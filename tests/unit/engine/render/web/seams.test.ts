@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { surveySystems } from '../../../../../src/ui/survey/systems';
+import { surveySystems } from '../../../../../src/ui/survey/systems.dev';
 import { parse } from '../../../../../src/ui/verbs.mjs';
-import { webSeams } from '../../../../../src/universe/web/seams';
+import { webSeams } from '../../../../../src/universe/web/seams.dev';
 
 it('catches an artificial step at a tile wall while passing smooth coordinates', () => {
   const n = 32768;

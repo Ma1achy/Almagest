@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { pathReading } from '../../../../../../../src/engine/render/light/lens/path/view';
+import { pathReading } from '../../../../../../../src/engine/render/light/lens/path/view.dev';
 import { pathHole, trace, DENSE, TRUE, unit } from '../../../../../../../src/engine/simulate/light/lens/path';
 
 it('reports the path twin’s steps, turn and direction, and leaves captured errors unreported', () => {

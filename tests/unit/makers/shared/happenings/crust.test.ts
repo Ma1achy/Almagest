@@ -6,7 +6,7 @@ import { globeOf } from '../../../../../src/makers/land/planet-sites/living/grou
 import { quakeMapOf, volcanoesOf } from '../../../../../src/kinds/land/planet/living/ground/unrest';
 import { quakes } from '../../../../../src/makers/shared/happenings/ground';
 import type { BareSession } from '../../../../../src/session/index';
-import { happeningsAsked } from '../../../../../src/ui/agent/happenings';
+import { happeningsAsked } from '../../../../../src/ui/agent/happenings.dev';
 import { steps, YEAR_S } from '../../../../../src/universe/time/clock';
 import { makeSystem } from '../../../../../src/universe/systems/make';
 

@@ -7,7 +7,7 @@ import { VT_BUDGET, VT_CONTENT_CAP } from '../../../../../src/engine/render/volu
 import { TreeFrame, TreeMotion } from '../../../../../src/engine/render/volume/tree/frame';
 import { treeBudget } from '../../../../../src/engine/render/volume/tree/budget';
 import { debugTree, treePicture, wholeTree } from '../../../../../src/engine/render/volume/scene/look';
-import { treeUse } from '../../../../../src/engine/render/views/debug/overlay';
+import { treeUse } from '../../../../../src/engine/render/views/debug/overlay.dev';
 import { midplanesOf } from '../../../../../src/engine/render/volume/light/galaxy-midplanes';
 import { FlatTree } from '../../../../../src/engine/render/volume/tree/content';
 import { placedFrame } from '../../../../../src/engine/render/volume/scene/origin';

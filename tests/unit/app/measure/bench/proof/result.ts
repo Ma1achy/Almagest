@@ -1,5 +1,5 @@
-import { compare } from '../../../../../../src/app/measure/bench/compare';
-import { VERSION, type Result, type Run } from '../../../../../../src/app/measure/schema';
+import { compare } from '../../../../../../src/app/measure/bench/compare.dev';
+import { VERSION, type Result, type Run } from '../../../../../../src/app/measure/schema.dev';
 
 const spread = { n: 60, p50: 12, p95: 15, p99: 18, worst: 21 };
 export const run: Run = { id: 'disc/fast', scene: 'disc', address: 'UnG 4P6B EHH4-D', move: 'fast', arm: null, group: null, build: 'now', settings: {}, size: { width: 3024, height: 1890 }, drawnSize: { width: 3024, height: 1890 }, drive: 'free', pace: 'whole', status: 'ok', why: null,

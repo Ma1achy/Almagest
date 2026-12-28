@@ -4,7 +4,7 @@ import { WgslExec, WgslParser, WgslReflect } from 'wgsl_reflect/wgsl_reflect.mod
 import { nearest,usage } from '../../../src/ui/verbs.mjs';
 import { settings } from '../session/driver.mjs';
 import { dispatch } from './dispatch.mjs';
-import { scalar } from '../../../src/ui/drawing/rows/decode.mjs';
+import { scalar } from '../../../src/ui/drawing/rows/decode.dev.mjs';
 
 export function describe(code) {
   const bytes = Buffer.byteLength(code);

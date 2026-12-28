@@ -1,6 +1,6 @@
 import { attemptAsync, failed, type Result } from '../../../core/result';
-import type { Picture } from '../capture/picture-data';
-import type { Move, Scene } from '../moves';
+import type { Picture } from '../capture/picture-data.dev';
+import type { Move, Scene } from '../moves.dev';
 import type { Drawn, Subject } from '../measured.gpu';
 
 type Pixels = (canvas: HTMLCanvasElement) => Promise<Picture>;

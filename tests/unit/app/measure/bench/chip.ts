@@ -1,7 +1,7 @@
-import type { Block } from '../../../../../src/app/measure/bench/compare';
-import { turns, type Turn } from '../../../../../src/app/measure/bench/compare';
-import type { Probe } from '../../../../../src/app/measure/frame/contention';
-import { chance } from '../../../../../src/app/measure/frame/stats';
+import type { Block } from '../../../../../src/app/measure/bench/compare.dev';
+import { turns, type Turn } from '../../../../../src/app/measure/bench/compare.dev';
+import type { Probe } from '../../../../../src/app/measure/frame/contention.dev';
+import { chance } from '../../../../../src/app/measure/frame/stats.dev';
 
 export interface Machine {
     b?: number;

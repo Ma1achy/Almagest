@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { routeCosts } from '../../../../../tools/cli/profile/bench.mjs';
-import { pageWords } from '../../../../../src/ui/agent/verbs.mjs';
+import { pageWords } from '../../../../../src/ui/agent/verbs.dev.mjs';
 import { compact } from '../../../../../tools/cli/artifacts.mjs';
-import { benchFile } from '../../../../../src/app/bench/file';
+import { benchFile } from '../../../../../src/app/bench/file.dev';
 
 it('sends a large comparison a row at a time and validates the full set before measuring', async () => {
   const rows = Array.from({ length: 16 }, () => ({ place: 'galaxy', runs: Array(500).fill({ pageMs: 12 }) }));

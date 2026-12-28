@@ -10,14 +10,23 @@ it('reads patterns as Vite does', () => {
   expect(patternOf('../a/{b,c}/f*.txt').test('../a/d/f12.txt')).toBe(false);
   expect(patternOf('./*/x.ts').test('./a/b/x.ts')).toBe(false);
   expect(patternOf('../**/plug.ts').test('../a/b/plug.ts')).toBe(true);
-  const people = filesOf(join(src, 'makers/built/space-works'), '../made/rust/records/{base,craft,instruments}/peoples/*.json');
+  const folder = join(src, 'makers/built/space-works/design');
+  const people = filesOf(folder, '../../made/rust/records/{base,craft,instruments}/peoples/*.json');
   expect(people.length).toBeGreaterThan(0);
-  expect(people.every(file => existsSync(join(src, 'makers/built/space-works', file)))).toBe(true);
+  expect(people.every(file => existsSync(join(folder, file)))).toBe(true);
+  expect(new Set(people.map(file => file.split('/').at(-3)))).toEqual(new Set(['base', 'craft', 'instruments']));
 });
 it('writes each pattern as its files, at once or late', () => {
   const at = join(src, 'engine/render/film/halation.ts');
   expect(withFiles("const a = import.meta.glob<X>('../../../../data/halation/*.json', { import: 'default' });", at)).toMatch(/^const a = \(\{ "\.\.\/\.\.\/\.\.\/\.\.\/data\/halation\/.+\.json": async \(\) => JSON\.parse\(readTable\(/);
   expect(withFiles("const a = import.meta.glob('./halation.t*', { eager: true, import: 'x' });", at)).toBe('import * as file0 from "./halation.ts";const a = ({ "./halation.ts": file0["x"] });');
+});
+it('includes each world once and excludes the registry itself and omitted worlds', () => {
+  const at = join(src, 'kinds/shared/registry/world.ts');
+  const code = withFiles("const worlds = import.meta.glob(['../../*/*/world.ts', '../../life/animal/world.ts', '!./world.ts', '!../../life/red-deer/world.ts'], { eager: true });", at);
+  expect(code.match(/from "\.\.\/\.\.\/life\/animal\/world\.ts"/g)).toHaveLength(1);
+  expect(code).not.toContain('shared/registry/world.ts');
+  expect(code).not.toContain('life/red-deer/world.ts');
 });
 it('takes a list of patterns and leaves out the ones marked so', () => {
   const at = join(src, 'kinds/shared/registry/world.ts'), read = patterns => Object.keys(Function('return ' + withFiles('import.meta.glob(' + JSON.stringify(patterns) + ')', at))());

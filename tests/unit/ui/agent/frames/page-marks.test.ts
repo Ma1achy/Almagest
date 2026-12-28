@@ -1,7 +1,7 @@
 import { valueOf } from '../../../names/value';
 import { afterEach, expect, it, vi } from 'vitest';
 import { bareCamera } from '../../../../../src/session/flight/galaxy-eye';
-import { askBare } from '../../../../../src/ui/agent/serve';
+import { askBare } from '../../../../../src/ui/agent/serve.dev';
 import { STEP_SECONDS } from '../../../../../src/ui/controls/hands';
 import { STILL } from '../../../../../src/ui/controls/pilot';
 import { read } from '../../../../../src/universe/time/clock';

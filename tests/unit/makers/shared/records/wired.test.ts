@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { askBare } from '../../../../../src/ui/agent/serve';
+import { askBare } from '../../../../../src/ui/agent/serve.dev';
 import { verbs } from '../../../../../src/ui/verbs.mjs';
 
 const session = { obs: { universeSeed: 1 }, clock: { now: 0n }, camera: { width: 1, height: 1 }, debug: {} } as unknown as Parameters<typeof askBare>[0];

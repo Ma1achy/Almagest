@@ -5,7 +5,7 @@ import { defaultCamera, cameraFocalPx, cameraRotationMatrix, cameraEye } from '.
 import { PRESETS } from '../../../../src/makers/cosmos/galaxy/presets/galaxies';
 import { galaxyScale } from '../../../../src/makers/cosmos/galaxy/scene/units';
 import { ensureParamDefaults, makeDefaultDebugConfig, makeDefaultObs } from '../../../../src/engine/render/camera/defaults';
-import { debugGeometry } from '../../../../src/engine/render/views/debug/overlay';
+import { debugGeometry } from '../../../../src/engine/render/views/debug/overlay.dev';
 import { flatGround } from '../../../../src/engine/render/debug-picture/cells';
 import { FlatScene, SCREEN } from '../../../../src/engine/render/debug-picture/scene';
 import { treeBudget } from '../../../../src/engine/render/volume/tree/budget';
