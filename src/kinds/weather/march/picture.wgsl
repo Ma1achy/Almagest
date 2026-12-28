@@ -2,7 +2,7 @@ struct Picture { right: vec4f, down: vec4f, back: vec4f, eye: vec4f, rows: vec4u
 @group(0) @binding(7) var<uniform> pic: Picture;
 @group(0) @binding(8) var before: texture_2d_array<f32>;
 @group(0) @binding(9) var sheet: texture_storage_2d_array<rgba16float, write>;
-@group(0) @binding(10) var ends: texture_2d<f32>;                     // km to the ground the trace met in this view, 0: none
+@group(0) @binding(10) var ends: texture_2d<f32>;
 fn in_three(x: Bands) -> vec3f {
   return x.a.x * pic.to[0].xyz + x.a.y * pic.to[1].xyz + x.a.z * pic.to[2].xyz + x.a.w * pic.to[3].xyz + x.b.x * pic.to[4].xyz
     + x.b.y * pic.to[5].xyz + x.b.z * pic.to[6].xyz + x.b.w * pic.to[7].xyz + x.c.x * pic.to[8].xyz + x.c.y * pic.to[9].xyz;
@@ -13,8 +13,6 @@ const SHEET = 16u;
 fn hold(at: vec2u, layer: u32, x: vec4f) { var v = x; let n = pic.rows.w >> 1u; if (pic.eye.w > 0.0) { v = mix(textureLoad(before, at, layer, 0), x, 1.0 / (pic.eye.w + 1.0)); } textureStore(sheet, at - pic.rows.xy + TILE * vec2u(n % SHEET, n / SHEET), layer, v); }
 fn turn(ray_: u32) -> u32 { let order = array<u32, 16>(0u, 10u, 2u, 8u, 5u, 15u, 7u, 13u, 1u, 11u, 3u, 9u, 4u, 14u, 6u, 12u); return order[ray_ % 16u]; }
 fn spot(x: i32, y: i32, nth: u32) -> vec2f { let h = hash(x, y, i32(nth), 9u); return (vec2f(f32(nth % 4u), f32(nth / 4u)) + vec2f(f32(h & 0xffffu), f32(h >> 16u)) / 65536.0) / 4.0; }
-// Where a ray ends whose pixel has ground `h` km high. The trace met it on the ray through the pixel's middle; this one ends where it comes to that height, less from high up: near the edge of
-// a planet a kilometre of height is many of the haziest air, and the old pictures from orbit had no hills (place.ts hillsAt). One that passes over them ends where it is lowest.
 fn stops(o: vec3f, d: vec3f, h: f32, share: f32) -> f32 { let there = crosses(o, d, h * share, false); return select(max(-dot(vec3f(o.xy, o.z + sky.r), d), 0.0), there, there > 0.0); }
 @compute @workgroup_size(4, 4) fn draw(@builtin(global_invocation_id) g: vec3u) {
   let at = g.xy + pic.rows.xy; let size = vec2u(vec2f(pic.down.w, pic.back.w)); if (any(at >= size)) { return; }

@@ -4,11 +4,11 @@
 const MADE_TAN = 0u; const MADE_TAN_CLOTH = 1u; const MADE_SILVER = 2u; const MADE_TAN_COOLER = 3u; const MADE_STRAW = 4u; const MADE_BARE = 5u; const MADE_RED = 6u; const MADE_WARM = 7u;
 const MADE_SNOW = 8u; const MADE_REGO = 9u; const MADE_SALT = 10u; const MADE_TAN_WELD = 11u; const MADE_VEIN = 12u; const MADE_COAL = 13u; const MADE_BURNT = 14u; const MADE_CHAR = 15u; const MADE_FROST = 16u; const MADE_DUST = 17u;
 
-struct Big { cell: u32, part: f32 }     // a large number as a whole one, its last 32 bits, and the rest
+struct Big { cell: u32, part: f32 }
 struct Own {
   seed: vec2u, grime: array<Big, 4>, foil: array<Big, 4>, soot: array<Big, 5>, vein: array<Big, 8>,
 }
-struct MadeSkin { rho: vec3f, f0: vec3f, metal: f32, rough: f32, n: vec3f, glow: vec2f /* klm/m2/sr and the heat of its colour */, temp: f32, thru: f32, dust: f32 }
+struct MadeSkin { rho: vec3f, f0: vec3f, metal: f32, rough: f32, n: vec3f, glow: vec2f, temp: f32, thru: f32, dust: f32 }
 
 fn made_step(a: f32, b: f32, x: f32) -> f32 { let t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 fn made_mul(a: vec2u, b: vec2u) -> vec2u {
@@ -85,7 +85,6 @@ fn made_cells_in(cell: vec3u, t: vec3f, s: u32) -> Cells {
   } } }
   return o;
 }
-// With a large third number: its three layers fall on one another when it is lost, and none is near past 2^63.
 fn made_cells_big(x: f32, y: f32, z: Big, s: u32) -> Cells {
   if (z.part < -1.5) { return Cells(9.0, 9.0, 0u); }
   let cell = vec3u(made_whole(x), made_whole(y), z.cell); let t = vec3f(x - floor(x), y - floor(y), z.part);
@@ -99,7 +98,6 @@ fn made_cells_big(x: f32, y: f32, z: Big, s: u32) -> Cells {
   return o;
 }
 fn made_cells(p: vec3f, s: u32) -> Cells { return made_cells_in(vec3u(made_whole(p.x), made_whole(p.y), made_whole(p.z)), p - floor(p), s); }
-// A seed may be any number of 64 bits, and in the makers' sums what is added to such a one is lost: part -1. Past 2^63 it is no cell any more: part -2.
 fn made_big_add(z: Big, x: f32) -> Big { if (z.part < 0.0) { return z; } let t = z.part + x; let w = floor(t); return Big(z.cell + bitcast<u32>(i32(w)), t - w); }
 
 // A line of half width w at every whole number; held at its mean when finer than the footprint.
@@ -129,7 +127,6 @@ fn made_grime(g: Grime, own: ptr<function, Own>, a: f32, b: f32) -> f32 {
 fn made_near(foot: f32, x: f32) -> f32 { return 1.0 - made_step(0.2, 0.8, foot / x); }
 fn made_two(p: vec3f, k: f32, s: f32, oct: u32, gain: f32, foot: f32, seed: u32, far: f32) -> vec2f { return k * vec2f(made_fbm(p * s, oct, gain, foot * s, seed), made_fbm(p * s + far, oct, gain, foot * s, seed)); }
 
-// row: the item's row; which: its stuff there. p: place on the shape, m; uv: m along the sheet; tu, tv: where u and v run; ng: the face's own side; foot: size of the pixel there, m.
 fn made_skin(row: u32, which: u32, own_in: Own, p: vec3f, uv: vec2f, tu: vec3f, tv: vec3f, ng: vec3f, n: vec3f, foot: f32) -> MadeSkin {
   var own = own_in;
   let at = row + MADE_STUFF + 24u * which;
@@ -173,7 +170,6 @@ fn made_skin(row: u32, which: u32, own_in: Own, p: vec3f, uv: vec2f, tu: vec3f, 
       let d = clamp(select(0.25 + 0.35 * run, 0.3 + run, craft), 0.0, 1.0) * worn; rho = rho * mix(vec3f(1.0), made_dye(row, MADE_TAN_COOLER), d);
     }
     case 24u: {
-      // Its third number is the seed itself, which may be as large as 2^64: whole cells and the rest apart.
       var sag = 0.0; var qx = u / z; let qy = w / z;
       if (craft) { sag = 0.45 * made_noise(vec3f(u * 1.7, w * 1.1, 3.0), 71u) * made_near(foot, 0.5); qx += 0.8 * made_noise(vec3f(u * 6.0, w * 6.0, 2.0), 72u); }
       let push = 0.4 * made_noise_big(qx * 2.0, qy * 2.0, own.foil[1], 5u); let cx = qx * 1.7 + push; let cy = qy * 1.7 + push; let c = made_cells_big(cx, cy, made_big_add(own.foil[0], push), 11u); let k = made_near(foot, z * 0.3); let id = vec2u(c.id, 0u);

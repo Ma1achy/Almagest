@@ -21,7 +21,9 @@ const rad = Math.PI / 180;
 export const pointAt = (eye: Vector3, az: number, el: number, d = 1): Vector3 => [eye[0] + d * Math.cos(az * rad) * Math.cos(el * rad), eye[1] + d * Math.sin(az * rad) * Math.cos(el * rad), eye[2] + d * Math.sin(el * rad)];
 const w = world('vesper', { imaginedLife: true });
 export const SITE: Site = gentle(w.seed, { T: w.T, wet: 0.7, relief: 1.8, cover: 0.9, open: -0.30, patch: 80 });
-/** The bearing the sun has always stood at, degrees, and its height. */ export const SUN: [number, number] = [79, 4.2];
+type Degrees = number;
+type Metres = number;
+export const SUN: [Degrees, Degrees] = [79, 4.2];
 const plan = (i: number, want: (g: Genome) => boolean, size: number, o: Partial<NonNullable<Genome['plant']>> = {}, organ: Partial<NonNullable<Genome['plant']>['organ']> = {}, pig: Partial<NonNullable<Genome['plant']>['pigment']> = {}): Genome => { const h = homeOf(w); for (let k = 0; k < 500; k++) { const f = founders({ ...h, seed: h.seed + i * 7 + k }, 'plant', 1)[0]!; if (!want(f)) continue; return limits({ ...f, id: `${w.name}-${i}`, size, plant: { ...f.plant!, ...o, pigment: { ...f.plant!.pigment, ...pigments(h, new Rand(i + 3)), ...pig }, organ: { ...f.plant!.organ, ...organ } } }, h).g; } broken('no such plan'); };
 export interface Guest { n: string;   x: number; y: number; face: number; pose?: string; stance?: Stance; who?: Who; lift?: number; size?: number; key?: string }
 export function wood(o: Opt, e: { eye: [number, number, number]; az: number; el?: number; fov?: number; guests: Guest[]; clear?: number; herbs?: number; reach?: number; view?: Record<string, number | number[]>; more?: (sc: Scene, eye: Vector3) => void; keep?: (s: Stem) => boolean }): View {
@@ -35,8 +37,7 @@ export function wood(o: Opt, e: { eye: [number, number, number]; az: number; el?
   export const spot = (e: [number, number, number], az: number, d: number): { x: number; y: number } => ({ x: e[0] + d * Math.cos(az * rad), y: e[1] + d * Math.sin(az * rad) });
 
   const C0 = spot([0, 0, 0], 72, 13);
-/** A camera about a place: bearing it stands at as seen from there (the sun stands at 79), metres off, height. It looks at the subject, `side` metres to one side. */
-const seen = (o: Opt, p: { from: number; d: number; up: number; tall: number; fov?: number; stops?: number; clear?: number; herbs?: number; side?: number; path?: number; guests: (Omit<Guest, 'x' | 'y'> & { a?: number; d?: number })[] }): View => { const from = num(o, 'from', p.from), d = num(o, 'dist', p.d), e = spot([C0.x, C0.y, 0], from, d), az = from + 180, r = (az - 90) * rad, sd = p.side ?? 0, z = SITE.at(e.x, e.y).z + p.up, zs = SITE.at(C0.x, C0.y).z + p.tall, sx = Math.cos(SUN[0] * rad), sy = Math.sin(SUN[0] * rad), G = p.guests.map((g): Guest => ({ ...g, ...spot([C0.x, C0.y, 0], g.a ?? 0, g.d ?? 0) })); void r;
+const seen = (o: Opt, p: { from: Degrees; d: Metres; up: Metres; tall: Metres; fov?: Degrees; stops?: number; clear?: Metres; herbs?: number; side?: Metres; path?: Metres; guests: (Omit<Guest, 'x' | 'y'> & { a?: Degrees; d?: Metres })[] }): View => { const from = num(o, 'from', p.from), d = num(o, 'dist', p.d), e = spot([C0.x, C0.y, 0], from, d), az = from + 180, r = (az - 90) * rad, sd = p.side ?? 0, z = SITE.at(e.x, e.y).z + p.up, zs = SITE.at(C0.x, C0.y).z + p.tall, sx = Math.cos(SUN[0] * rad), sy = Math.sin(SUN[0] * rad), G = p.guests.map((g): Guest => ({ ...g, ...spot([C0.x, C0.y, 0], g.a ?? 0, g.d ?? 0) })); void r;
   return wood(o, { eye: [e.x, e.y, p.up], az: az + Math.atan2(sd, d) / rad, el: Math.atan2(zs - z, d) / rad, fov: p.fov ?? 40, clear: p.clear ?? 3, herbs: p.herbs, guests: G, view: { stops: p.stops ?? 0 }, keep: s => G.every(g => { const dx = s.x - g.x, dy = s.y - g.y, t = dx * sx + dy * sy; return t < 0 || t > 90 || Math.abs(dx * sy - dy * sx) > (p.path ?? 4) + s.R; }) }); };
 VIEWS['at-grove'] = o => seen(o, { from: 232, d: 21, up: 1.5, tall: 4.6, fov: 40, clear: 7, path: 7, stops: 1.5, guests: [{ n: 'grove', face: 79 }] });
 VIEWS['at-grove-front'] = o => seen(o, { from: 20, d: 24, up: 1.6, tall: 4.2, fov: 38, clear: 7, path: 7, guests: [{ n: 'grove', face: 79, pose: 'act' }] });

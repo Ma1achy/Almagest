@@ -32,7 +32,8 @@ import type {
   Vec3,
   WorldDayNightRecord,
 } from '../records';
-import { sourcesForPlace, type PlaceSourcesQuery } from '../sources';
+import { sourcesForPlace } from '../sources/place';
+import type { PlaceSourcesQuery } from '../sources/records';
 
 // source: 1 nanomaggy = 3.631e-32 W m^-2 Hz^-1 (core/light/planck.ts); 1 Jansky = 1e-26 W m^-2 Hz^-1.
 const WM2_HZ_PER_NMGY = 3.631e-32;

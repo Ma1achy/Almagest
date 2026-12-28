@@ -4,7 +4,7 @@ import { FIELDS, type World, macro, prepare } from './worlds.ts';
 
 export const SIZE = 64, STORE = SIZE + 3;
 export const HMAX = 0;
-export interface Page { h: Float32Array; c: Float32Array; hi: number; lo: number; step: number; u0: number; v0: number;   /** highest point of blocks of 1, 2, 4 .. 64 texels, made when first asked for */ max?: Float32Array[] }
+export interface Page { h: Float32Array; c: Float32Array; hi: number; lo: number; step: number; u0: number; v0: number; max?: Float32Array[] }
 export const texelAt = (w: World, level: number) => 2 * w.R / (2 ** level * SIZE);
 export const levelFor = (w: World, texel: number) => Math.log2(2 * w.R / (SIZE * texel));
 
@@ -70,26 +70,26 @@ export class Surface {
   }
   read(p: Vector3, level: number): number {
     this.reads++;
-    const r = len(p), d: Vector3 = [p[0] / r, p[1] / r, p[2] / r], f = sector(d), s = 2 ** level * SIZE / 2, x = (faceU + 1) * s, y = (faceV + 1) * s, i = Math.floor(x / SIZE), j = Math.floor(y / SIZE);
+    const r = len(p), d: Vector3 = [p[0] / r, p[1] / r, p[2] / r], f = sector(d), s = 2 ** level * SIZE / 2, x = (faceU() + 1) * s, y = (faceV() + 1) * s, i = Math.floor(x / SIZE), j = Math.floor(y / SIZE);
     const g = this.page(f, level, i, j), a = x - i * SIZE, b = y - j * SIZE, ia = Math.min(a | 0, SIZE - 1), ib = Math.min(b | 0, SIZE - 1), fa = a - ia, fb = b - ib, o = (ib + 1) * STORE + ia + 1, h = g.h;
     return (h[o]! * (1 - fa) + h[o + 1]! * fa) * (1 - fb) + (h[o + STORE]! * (1 - fa) + h[o + STORE + 1]! * fa) * fb;
   }
   span = 0;
   block(p: Vector3, r: number, dir: Vector3, level: number, k: number): number {
     let spare = 0; if (k > 6) { const up = Math.min(k - 6, level); level -= up; k = 6; spare = 0.35 * up * texelAt(this.w, level) / (1 + 0.5 * up); }
-    const d: Vector3 = [p[0] / r, p[1] / r, p[2] / r], f = sector(d), s = 2 ** level * SIZE / 2, U = faceU, V = faceV, x = (U + 1) * s, y = (V + 1) * s, i = Math.floor(x / SIZE), j = Math.floor(y / SIZE), g = this.page(f, level, i, j), a = x - i * SIZE, b = y - j * SIZE; this.reads++;
+    const d: Vector3 = [p[0] / r, p[1] / r, p[2] / r], f = sector(d), s = 2 ** level * SIZE / 2, U = faceU(), V = faceV(), x = (U + 1) * s, y = (V + 1) * s, i = Math.floor(x / SIZE), j = Math.floor(y / SIZE), g = this.page(f, level, i, j), a = x - i * SIZE, b = y - j * SIZE; this.reads++;
     let M = g.max; if (!M) { const m0 = new Float32Array(SIZE * SIZE); for (let q = 0; q < SIZE; q++) for (let e = 0; e < SIZE; e++) { const o = (q + 1) * STORE + e + 1, h = g.h; m0[q * SIZE + e] = Math.max(h[o]!, h[o + 1]!, h[o + STORE]!, h[o + STORE + 1]!); } M = g.max = [m0]; for (let n = SIZE >> 1; n >= 1; n >>= 1) { const l = M[M.length - 1]!, m = new Float32Array(n * n), w = 2 * n; for (let q = 0; q < n; q++) for (let e = 0; e < n; e++) { const o = 2 * q * w + 2 * e; m[q * n + e] = Math.max(l[o]!, l[o + 1]!, l[o + w]!, l[o + w + 1]!); } M.push(m); } }
     const S = 1 << k, n = SIZE >> k, A = Math.min((a / S) | 0, n - 1), B = Math.min((b / S) | 0, n - 1);
     const w = dir[0] * d[0] + dir[1] * d[1] + dir[2] * d[2], iu = f < 2 ? 1 : f < 4 ? 2 : 0, iv = f < 2 ? 2 : f < 4 ? 0 : 1, va = (dir[iu]! - w * U) * s / r, vb = (dir[iv]! - w * V) * s / r, ta = va > 0 ? ((A + 1) * S - a) / va : va < 0 ? (A * S - a) / va : 1e30, tb = vb > 0 ? ((B + 1) * S - b) / vb : vb < 0 ? (B * S - b) / vb : 1e30;
     this.span = Math.max(Math.min(ta, tb, r * 0.08), 0) + 0.02 / Math.max(Math.hypot(va, vb), 1e-9); return M[k]![B * n + A]! + spare;
   }
   slope(p: Vector3, level: number): number {
-    const r = len(p), d: Vector3 = [p[0] / r, p[1] / r, p[2] / r], f = sector(d), s = 2 ** level * SIZE / 2, x = (faceU + 1) * s, y = (faceV + 1) * s, i = Math.floor(x / SIZE), j = Math.floor(y / SIZE), g = this.page(f, level, i, j), h = g.h, X = x - i * SIZE + 1, Y = y - j * SIZE + 1; this.reads += 4;
+    const r = len(p), d: Vector3 = [p[0] / r, p[1] / r, p[2] / r], f = sector(d), s = 2 ** level * SIZE / 2, x = (faceU() + 1) * s, y = (faceV() + 1) * s, i = Math.floor(x / SIZE), j = Math.floor(y / SIZE), g = this.page(f, level, i, j), h = g.h, X = x - i * SIZE + 1, Y = y - j * SIZE + 1; this.reads += 4;
     const at = (a: number, b: number) => { const q = clamp(a | 0, 0, STORE - 2), e = clamp(b | 0, 0, STORE - 2), u = a - q, v = b - e, o = e * STORE + q; return (h[o]! * (1 - u) + h[o + 1]! * u) * (1 - v) + (h[o + STORE]! * (1 - u) + h[o + STORE + 1]! * u) * v; };
     return Math.hypot(at(X + 0.5, Y) - at(X - 0.5, Y), at(X, Y + 0.5) - at(X, Y - 0.5)) / texelAt(this.w, level);
   }
   channels(p: Vector3, texel: number, out: Float64Array): void {
-    const l = clamp(levelFor(this.w, texel), 0, 24), a = Math.floor(l), t = l - a, r = len(p), d: Vector3 = [p[0] / r, p[1] / r, p[2] / r], f = sector(d), U = faceU, V = faceV;
+    const l = clamp(levelFor(this.w, texel), 0, 24), a = Math.floor(l), t = l - a, r = len(p), d: Vector3 = [p[0] / r, p[1] / r, p[2] / r], f = sector(d), U = faceU(), V = faceV();
     out.fill(0);
     for (let n = 0; n < 2; n++) {
       const wt = t < 0.02 ? 1 - n : t > 0.98 ? n : n ? t : 1 - t; if (wt === 0) continue;

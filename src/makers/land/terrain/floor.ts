@@ -3,15 +3,14 @@ import { flat } from './noise.ts';
 import { COST } from './face.ts';
 
 export interface Floor {
-    /** Largest loose stone, m. */ stone: number;   cover: number;   sharp: number;
-    /** Distance between shallow washes, m; 0 none. */ wash: number;
-    /** Mud or silt that shrinks into plates: plate size, m; 0 none. */ plate?: number;
-    /** Low shrubs: height, m, and share of the area they shade in the wetter places. */ shrub: number; shrubs: number;
+     stone: number;   cover: number;   sharp: number;
+     wash: number;
+     plate?: number;
+     shrub: number; shrubs: number;
     tuft: number;
     rough: number;
   seed: number;
 }
-/** Shares of the top layer, 0..1 (stone over plant over sand over soil), a tone for each, and how much sky is hidden. */
 export const top = { h: 0, stone: 0, tone: 0, plant: 0, leaf: 0, tuft: 0, sand: 0, crack: 0, occ: 1, wash: 0 };
 const n2 = (x: number, y: number, s: number) => { COST.noise++; return flat(x, y, s); };
 export function wash(x: number, y: number, gx: number, gy: number, L: number, seed: number, fp: number): number {

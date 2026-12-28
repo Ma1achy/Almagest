@@ -30,7 +30,7 @@ describe('vt lattice', () => {
     for (const root of [-3, 0, 2]) {
       expect(vtLevel(vtVoxel(root) * 2, root, 9)).toBe(root);
       expect(vtLevel(0, root, 9)).toBe(9);
-      for (let level = root; level < 9; level += .25) expect(vtLevel(vtVoxel(level), root, 9)).toBeCloseTo(level, 12);
+      for (let level = root; level < 9; level += .25) expect(vtLevel(vtVoxel(0) * 2 ** -level, root, 9)).toBeCloseTo(level, 12);
     }
   });
   test('the chosen voxel spans one to two footprints on the shader lattice', () => {

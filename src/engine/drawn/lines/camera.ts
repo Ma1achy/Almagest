@@ -69,7 +69,7 @@ export const rotationOf = (cam: Camera): Rotation => rotation(orientationOf(cam)
 
 export type Vec3 = [number, number, number];
 export type Vec2 = [number, number];
-/** A 2 × 2 matrix, column-major as GLSL `mat2` (app23.js:L89–92). */
+// source: app23.js L89–92, GLSL mat2 column order
 export type Mat2 = [number, number, number, number];
 
 export function rotFwd(p: readonly number[], R: Rotation): Vec3 {

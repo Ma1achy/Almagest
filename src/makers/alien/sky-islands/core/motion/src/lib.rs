@@ -1,13 +1,4 @@
-pub mod m;
-pub mod alive;
-pub mod late;
-pub mod limb;
-pub mod walk;
-pub mod sample;
-pub mod wind;
-pub mod plant;
-pub mod fly;
 pub mod group;
-pub mod swim;
-pub mod loose;
-pub mod detail;
+pub mod m;
+pub mod plant;
+pub mod wind;

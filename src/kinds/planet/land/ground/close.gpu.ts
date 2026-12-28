@@ -7,7 +7,6 @@ import { listOf } from '../../../../makers/worlds/land/ground/relief';
 import type { Vector3 } from '../../../../core/light/sunlight';
 import { closePart, placeOf } from '../placement';
 
-/** Higher than this over a sphere no pixel is as small as a pebble, m: over the highest ground and what a long lens sees from there. */
 const NEAR_M = 1e5, NOWHERE: GroundPlace = { seed: 0, gravity: 1, ageGyr: 0, air: false, rainMm: 0 };
 
 export class CloseGround implements PartLayer {

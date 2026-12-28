@@ -16,7 +16,16 @@ const all: VtContent = { holds: () => true, level: () => 6, full: () => false };
 
 function bricks() {
   const held = new Set<VtSlot>(); let next = 0;
-  return { held, pool: { alloc: (_: string, flat: boolean) => { const s = { slot: next++, sub: 0, flat } as unknown as VtSlot; held.add(s); return s; }, free: (s: VtSlot) => { expect(held.delete(s)).toBe(true); } } as unknown as VtPool };
+  const pool: VtResidency['pool'] = {
+    alloc(group, flat) {
+      const slot = { group, slot: next++, sub: 0, flat };
+      held.add(slot);
+      return slot;
+    },
+    free(slot) { expect(held.delete(slot)).toBe(true); },
+    get dustUsed() { return held.size; },
+  };
+  return { held, pool };
 }
 
 it('hands runs out again, joined with their neighbours', () => {
@@ -45,7 +54,9 @@ it('never gives a dividing node the first node for a child: 0 means none', () =>
 });
 
 it('hands bricks out as a new pool does once all are free', () => {
-  const { device } = simulated(), pool = new VtPool(device, { dustSlots: 6 }), take = () => Array.from({ length: 5 }, (_, i) => { const s = pool.alloc('dust', i % 2 === 0)!; return [s.slot, s.sub]; });
+  const { device } = simulated(),
+    pool = new VtPool(device, { dustSlots: 6 }),
+    take = () => Array.from({ length: 5 }, (_, i) => { const s = pool.alloc('dust', i % 2 === 0)!; return [s.slot, s.sub]; });
   const first = take(); pool.clear();
   expect(pool.bytes().dustUsed).toBe(0); expect(take()).toEqual(first);
 });

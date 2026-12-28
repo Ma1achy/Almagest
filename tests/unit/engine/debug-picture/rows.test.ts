@@ -1,12 +1,13 @@
+import { recording } from '../gpu/recording';
 import { describe, expect, it } from 'vitest';
 import { FlatRows } from '../../../../src/engine/debug-picture/rows.gpu';
 
 function line(stride = 1) {
   const maker = new FlatRows(stride), page = new FlatRows(stride);
   let chip = new Uint32Array(0);
-  const queue = { writeBuffer(_: unknown, at: number, from: ArrayBuffer, start: number, size: number) {
+  const queue = recording<GPUQueue>({ writeBuffer(_: unknown, at: number, from: ArrayBuffer, start: number, size: number) {
     chip.set(new Uint32Array(from.slice(start, start + size)), at / 4);
-  } } as unknown as GPUQueue;
+  } });
   return {
     page,
     answer(rows: number[], taken: number[] = [], before = rows.length) {

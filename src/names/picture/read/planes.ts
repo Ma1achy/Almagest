@@ -1,4 +1,3 @@
-/** A picture as brightness, blue-yellow and, where it has any, transparency; levels of 0 to 255. */
 import { box, busyness, strengthC, strengthY } from './eye';
 
 export interface Planes { w: number; h: number; y: Float32Array; c: Float32Array; a: Float32Array | null }

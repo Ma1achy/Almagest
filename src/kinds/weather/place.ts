@@ -14,7 +14,18 @@ const dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
 export function onward(at: Vector3, fwd: Vector3): Vector3 { const k = dot(at, fwd), v: Vector3 = [fwd[0] - k * at[0], fwd[1] - k * at[1], fwd[2] - k * at[2]]; if (Math.hypot(...v) > 1e-3) return unit(v); const n: Vector3 = [-at[2] * at[0], -at[2] * at[1], 1 - at[2] * at[2]]; return Math.hypot(...n) > 1e-6 ? unit(n) : [1, 0, 0]; }
 const whole = (n: number) => Math.max(8 * Math.round(n / 8), 64);
 export function placed(at: Vector3, fwd: Vector3, altKm: number, radiusKm: number, share = 1): { name: string; sheets: SheetAt[]; vols: VolAt[] } {
-  const s = setFor(altKm), on = onward(at, fwd), ahead = (km: number): Vector3 => { const a = km / radiusKm; return unit([0, 1, 2].map(i => at[i]! * Math.cos(a) + on[i]! * Math.sin(a)) as unknown as Vector3); };
-  return { name: s.name, sheets: s.pages.map(([half, size, a]) => ({ c: ahead(a), half, size: whole(size * share) })), vols: s.vols.map(([half, cells, levels, top, a]) => ({ c: ahead(a), half, cells, levels, top })) };
+  const s = setFor(altKm);
+  const on = onward(at, fwd);
+  const ahead = (km: number): Vector3 => {
+    const a = km / radiusKm;
+    const c = Math.cos(a);
+    const sn = Math.sin(a);
+    return unit([at[0] * c + on[0] * sn, at[1] * c + on[1] * sn, at[2] * c + on[2] * sn]);
+  };
+  return {
+    name: s.name,
+    sheets: s.pages.map(([half, size, a]) => ({ c: ahead(a), half, size: whole(size * share) })),
+    vols: s.vols.map(([half, cells, levels, top, a]) => ({ c: ahead(a), half, cells, levels, top })),
+  };
 }
 export function shareFor(altKm: number, bytes: number): number { const s = setFor(altKm), all = s.pages.reduce((t, p) => t + 32 * p[1] ** 2, 0); return Math.min(1, Math.sqrt(bytes / all) * 0.995); }

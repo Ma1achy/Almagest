@@ -31,10 +31,32 @@ export const NUMBERS = {
   starMetals: { label: 'Metals of the stars', unit: 'log over solar', low: -1, high: .4, linear: true, mean: true, note: 'mean by mass' },
 } as const satisfies Record<NumberId, { label: string; unit: string; low: number; high: number; note: string; linear?: boolean; mean?: boolean }>;
 
-export interface NumberChannel { of: NumberId; element: NumberElement; phase: NumberPhase; form: 'all' | 'gas' | 'dust'; low: number; high: number; colour: RGB; linear: boolean; mean: boolean; label: string; unit: string }
+export interface NumberChannel {
+  of: NumberId;
+  element: NumberElement;
+  phase: NumberPhase;
+  form: 'all' | 'gas' | 'dust';
+  low: number;
+  high: number;
+  colour: RGB;
+  linear: boolean;
+  mean: boolean;
+  label: string;
+  unit: string }
 const MIX_COLOURS: RGB[] = [[1, .32, .2], [.25, .9, .45], [.3, .5, 1]];
 const PHASE_LABEL: Record<NumberPhase, string> = { all: '', molecular: 'molecular', atomic: 'atomic', cold: 'cold atomic', warm: 'warm atomic' };
-export const ELEMENT_NAMES: Record<NumberElement, string> = { H: 'Hydrogen', He: 'Helium', C: 'Carbon', N: 'Nitrogen', O: 'Oxygen', Ne: 'Neon', Mg: 'Magnesium', Si: 'Silicon', S: 'Sulphur', Ar: 'Argon', Fe: 'Iron' };
+export const ELEMENT_NAMES: Record<NumberElement, string> = {
+  H: 'Hydrogen',
+  He: 'Helium',
+  C: 'Carbon',
+  N: 'Nitrogen',
+  O: 'Oxygen',
+  Ne: 'Neon',
+  Mg: 'Magnesium',
+  Si: 'Silicon',
+  S: 'Sulphur',
+  Ar: 'Argon',
+  Fe: 'Iron' };
 const TYPICAL: Record<NumberElement, number> = { H: 12, He: 11, C: 8.4, N: 7.8, O: 8.8, Ne: 8.1, Mg: 7.6, Si: 7.5, S: 7.1, Ar: 6.4, Fe: 7.5 };
 const usesPhase = (of: NumberId) => !['stars', 'starAge', 'starMetals', 'ionised'].includes(of);
 
@@ -86,7 +108,8 @@ export function gasWeights(g: NumbersGas, parts: readonly NumberChannel[]): Floa
       const at = 4 * (i * NM_PHASES + f);
       const atoms = f === 4 ? 0 : g.hydrogen[i]! * (1 - g.ep) / TAU_V_PER_H * (f === 2 ? g.params[last + 2]! : 1);
       const made = f === 4 ? null : composition(oh, f < 2 ? 'cold' : 'warm', PHASE_DENSITY[f as 0]!, alphaFePrior(oh));
-      const perAtom = (c: NumberChannel) => c.element === 'H' ? c.form === 'dust' ? 0 : 1 : made ? (c.form === 'gas' ? made.gas : c.form === 'dust' ? made.solid : made.total)[c.element as Element] : 0;
+      const perAtom = (c: NumberChannel) => c.element === 'H' ? c.form === 'dust' ? 0 : 1 : made ? (c.form === 'gas'
+        ? made.gas : c.form === 'dust' ? made.solid : made.total)[c.element as Element] : 0;
       parts.forEach((c, k) => {
         const inside = f < 4 && holds(c.phase, f);
         const put = (x: number, y = 0) => { out[at + k] = x; if (c.mean) out[at + 1] = y; };
@@ -109,7 +132,7 @@ export function gasWeights(g: NumbersGas, parts: readonly NumberChannel[]): Floa
 export const IONISED_SHARES = [1 - DIG_FRACTION, DIG_FRACTION] as const;
 
 
-/** Mass (suns), mass times age (Gyr) and mass times metals (over solar) of each of the eight star populations of each galaxy, from the same records as their light (stellar-spectra.wgsl population_aged). */
+// source: stellar-spectra.wgsl population_aged, masses and mass-weighted ages and metals
 export function starMasses(splats: Float32Array, count: number, galaxies: number): { mass: Float64Array; age: Float64Array; metals: Float64Array }[] {
   const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length);
   const out = Array.from({ length: Math.max(1, galaxies) }, () => ({ mass: new Float64Array(8), age: new Float64Array(8), metals: new Float64Array(8) }));
@@ -119,7 +142,8 @@ export function starMasses(splats: Float32Array, count: number, galaxies: number
     const meta = words[o + Word.meta]!, kind = metaArchetype(meta), part = metaComponent(meta), seed = words[o + Word.seed_id]!, id = seed & 0xffffff;
     let pop = -1;
     if (kind === VolumeKind.CLUSTER && part === SplatComponent.CLUMP) pop = 5;
-    else if (kind === VolumeKind.STELLAR && id < 500000) pop = part === SplatComponent.BULGE ? 0 : part === SplatComponent.HALO ? 1 : part === SplatComponent.BAR ? 2 : part === SplatComponent.DISC ? (id % 5 === 0 ? 4 : 3) : -1;
+    else if (kind === VolumeKind.STELLAR && id < 500000) pop = part === SplatComponent.BULGE ? 0 : part === SplatComponent.HALO
+      ? 1 : part === SplatComponent.BAR ? 2 : part === SplatComponent.DISC ? (id % 5 === 0 ? 4 : 3) : -1;
     if (pop < 0 || kind === SplatArchetype.HII_NEBULA) continue;
     const spec = words[o + Word.spec01]!, age = half(spec & 0xffff), z = half(spec >>> 16);
     pop = youngClass(pop, id, age);
@@ -167,7 +191,9 @@ export function scaleMarks(c: Pick<NumberChannel, 'low' | 'high' | 'linear'>): {
     return out;
   }
   const a = Math.ceil(Math.log10(c.low) - 1e-6), b = Math.floor(Math.log10(c.high) + 1e-6), every = Math.max(1, Math.ceil((b - a) / 5)), out = [];
-  for (let e = a; e <= b; e += every) out.push({ at: scalePlace(c, 10 ** e), text: e >= -2 && e <= 3 ? String(+(10 ** e).toFixed(2)) : `10${[...String(e)].map(d => '⁻⁰¹²³⁴⁵⁶⁷⁸⁹'['-0123456789'.indexOf(d)]).join('')}` });
+  for (let e = a; e <= b; e += every) out.push({
+    at: scalePlace(c, 10 ** e),
+    text: e >= -2 && e <= 3 ? String(+(10 ** e).toFixed(2)) : `10${[...String(e)].map(d => '⁻⁰¹²³⁴⁵⁶⁷⁸⁹'['-0123456789'.indexOf(d)]).join('')}` });
   return out;
 }
 

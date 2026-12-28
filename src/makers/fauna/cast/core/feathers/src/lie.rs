@@ -6,19 +6,30 @@ pub trait Skin: Sync {
     fn normal(&self, p: V) -> V;
     fn settle(&self, mut p: V) -> (V, V) {
         let mut n = self.normal(p);
-        for _ in 0..3 { let d = self.dist(p); p = p - n * d; n = self.normal(p); }
+        for _ in 0..3 {
+            let d = self.dist(p);
+            p = p - n * d;
+            n = self.normal(p);
+        }
         (p, n)
     }
 }
 
-/// Points and normals over the feather's own measure: along 0..`LONG` (1 = end of the shaft), across -1..1.
 #[derive(Clone)]
-pub struct Sheet { pub p: Vec<V>, pub n: Vec<V>, pub na: usize }
+pub struct Sheet {
+    pub p: Vec<V>,
+    pub n: Vec<V>,
+    pub na: usize,
+}
 pub const LONG: f32 = 1.2;
 pub const NY: usize = 5;
-#[inline] fn cat(a: V, b: V, c: V, d: V, t: f32) -> V {
+#[inline]
+fn cat(a: V, b: V, c: V, d: V, t: f32) -> V {
     let (t2, t3) = (t * t, t * t * t);
-    a * (-0.5 * t + t2 - 0.5 * t3) + b * (1.0 - 2.5 * t2 + 1.5 * t3) + c * (0.5 * t + 2.0 * t2 - 1.5 * t3) + d * (0.5 * t3 - 0.5 * t2)
+    a * (-0.5 * t + t2 - 0.5 * t3)
+        + b * (1.0 - 2.5 * t2 + 1.5 * t3)
+        + c * (0.5 * t + 2.0 * t2 - 1.5 * t3)
+        + d * (0.5 * t3 - 0.5 * t2)
 }
 impl Sheet {
     pub fn at(&self, a: f32, y: f32) -> (V, V) {
@@ -30,12 +41,25 @@ impl Sheet {
         let k = |i: i32, j: i32, s: &Vec<V>| -> V {
             let g = |i: i32, j: i32| -> V {
                 let ii = i.clamp(0, self.na as i32 - 1) as usize;
-                if j < 0 { s[ii * NY] * 2.0 - s[ii * NY + 1] } else if j as usize >= NY { s[ii * NY + NY - 1] * 2.0 - s[ii * NY + NY - 2] } else { s[ii * NY + j as usize] }
+                if j < 0 {
+                    s[ii * NY] * 2.0 - s[ii * NY + 1]
+                } else if j as usize >= NY {
+                    s[ii * NY + NY - 1] * 2.0 - s[ii * NY + NY - 2]
+                } else {
+                    s[ii * NY + j as usize]
+                }
             };
-            if i < 0 { g(0, j) * 2.0 - g(1, j) } else if i as usize >= self.na { g(self.na as i32 - 1, j) * 2.0 - g(self.na as i32 - 2, j) } else { g(i, j) }
+            if i < 0 {
+                g(0, j) * 2.0 - g(1, j)
+            } else if i as usize >= self.na {
+                g(self.na as i32 - 1, j) * 2.0 - g(self.na as i32 - 2, j)
+            } else {
+                g(i, j)
+            }
         };
         let (i, j) = (i as i32, j as i32);
-        let row = |d: i32| cat(k(i + d, j - 1, &self.p), k(i + d, j, &self.p), k(i + d, j + 1, &self.p), k(i + d, j + 2, &self.p), v);
+        let row =
+            |d: i32| cat(k(i + d, j - 1, &self.p), k(i + d, j, &self.p), k(i + d, j + 1, &self.p), k(i + d, j + 2, &self.p), v);
         let p = cat(row(-1), row(0), row(1), row(2), u);
         let nn = |i: i32, j: i32| k(i, j, &self.n);
         let n = mix(mix(nn(i, j), nn(i, j + 1), v), mix(nn(i + 1, j), nn(i + 1, j + 1), v), u).unit();
@@ -47,7 +71,7 @@ impl Sheet {
 pub struct Set {
     pub len: f32,
     pub half: f32,
-    /// Height of the root end over the skin, m.
+
     pub bed: f32,
     pub lift: f32,
     pub yaw: f32,
@@ -60,7 +84,14 @@ pub fn lay(skin: &dyn Skin, root: V, s: &Set) -> Sheet {
     let na = 7;
     let ds = s.len * LONG / (na - 1) as f32;
     let (mut q, mut n) = skin.settle(root);
-    let tan = |f: V, n: V| { let t = f - n * f.dot(n); if t.len() < 1e-6 { basis(n).0 } else { t.unit() } };
+    let tan = |f: V, n: V| {
+        let t = f - n * f.dot(n);
+        if t.len() < 1e-6 {
+            basis(n).0
+        } else {
+            t.unit()
+        }
+    };
     let mut d = tan(skin.flow(q), n);
     let (sy, cy) = s.yaw.sin_cos();
     d = d * cy + n.cross(d) * sy;
@@ -78,7 +109,8 @@ pub fn lay(skin: &dyn Skin, root: V, s: &Set) -> Sheet {
         }
         let step = q + d * ds;
         let (q2, n2) = skin.settle(step);
-        q = q2; n = n2;
+        q = q2;
+        n = n2;
         d = tan(mix(tan(d, n), tan(skin.flow(q), n), s.follow), n);
     }
     sh

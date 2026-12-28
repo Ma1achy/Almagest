@@ -1,3 +1,4 @@
+import type { Parsecs, SolarMasses, SolarMassesPerPc2 } from '../../laws/types';
 /**
  * How a star-forming cloud gathers its gas. No mass is added: the scene's own gas, mean x dust field, is drawn together
  * round the birthplace. The gas now at y came from x along the same line,
@@ -23,23 +24,19 @@ import { G } from '../../../../core/math/dynamics-units';
 import { MSUN_PC3_PER_H } from '../nebular/front';
 
 type V3 = readonly [number, number, number];
-/** P/k (K cm^-3) in Msun pc^-3 (km/s)^2, over G in pc (km/s)^2 / Msun. */
+// source: P/k in K cm⁻³ converted to solar masses pc⁻³ (km/s)² and divided by G in pc (km/s)² per solar mass.
 const P_OVER_G = 1.380649e-23 * 1e6 * (3.0856776e16 ** 3) / 1.98847e30 / 1e6 / (G * 1000);
-/** Surface density (Msun/pc^2) at which a cloud under pressure P/k (K cm^-3) starts to fall together. */
 export const boundColumn = (pressure: number) => Math.sqrt(20 / (3 * Math.PI) * pressure * P_OVER_G);
 // source: arXiv 2403.19746 (M31); Miville-Deschenes+2017 Table 2 (MW)
 const COLUMN_LN = 0.28 * Math.LN10;
 export const birthColumn = (pressure: number, z: number) => boundColumn(pressure) * Math.exp(COLUMN_LN * z + 0.75 * COLUMN_LN ** 2);
-/** Mean density (H cm^-3) inside r of the middle of a cloud of that column whose density falls as 1 / r. */
+// source: Spherical cloud with density proportional to 1/r.
 export const columnDensity = (column: number, r: number) => 3 * column / (4 * r) / MSUN_PC3_PER_H;
 
 export interface Gather {
-  /** Birthplace (scene units), A and L (pc; A 0: nothing gathered). */
-  at: V3; pull: number; reach: number;
-  /** The cloud: mass (Msun), radius (pc), column (Msun/pc^2); radius its gas came from (pc). */
-  mass: number; radius: number; column: number; from: number;
-  /** Farthest another cloud may move a point before it meets this one, pc. */
-  pad?: number;
+  at: V3; pull: Parsecs; reach: Parsecs;
+  mass: SolarMasses; radius: Parsecs; column: SolarMassesPerPc2; from: Parsecs;
+  pad?: Parsecs;
 }
 export function gathered(g: { pull: number; reach: number }, r: number): { from: number; dense: number } {
   if (r >= g.reach || g.pull <= 0) return { from: r, dense: 1 };
@@ -65,7 +62,6 @@ export function drawnGas(clouds: readonly Gather[], p: V3, pcPerUnit: number) {
 
 // source: Urquhart+2014 sec. 5.2 (Msun/pc^2)
 export const clumpColumn = (mass: number) => mass / Math.PI / (mass / 2630) ** (2 / 1.67);
-/** The cloud of mass Msun and mean column (Msun/pc^2) round `at`. n(p, width): the scene's gas (H cm^-3) read at a width in scene units. share: how much of the gas has come. */
 export function gather(at: V3, mass: number, column: number, pcPerUnit: number, n: (p: V3, width: number) => number, share = 1): Gather {
   const radius = Math.sqrt(mass / Math.PI / column), u = 1 / pcPerUnit;
   const K = 24, N = 48, far = 6 * radius;

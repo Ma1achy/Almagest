@@ -1,5 +1,4 @@
 
-/** Unit direction to [0, 1)^2 and back. */
 export function octEncode(d: readonly number[]): [number, number] {
   const s = Math.abs(d[0]!) + Math.abs(d[1]!) + Math.abs(d[2]!) || 1e-30;
   let x = d[0]! / s, y = d[1]! / s;
@@ -18,4 +17,3 @@ export function octWrap(i: number, j: number, n: number): [number, number] {
   if (j < 0) { j = -1 - j; i = n - 1 - i; } else if (j >= n) { j = 2 * n - 1 - j; i = n - 1 - i; }
   return [i, j];
 }
-

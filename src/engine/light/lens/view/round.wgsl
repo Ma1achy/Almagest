@@ -1,5 +1,4 @@
-// One table a frame. Bubble: entry k at angle pi k / (n - 1). Hole: entry k at w = -ln(1 - angle / edge), w = 14 k / (n - 1),
-// which turns the endless winding at the edge of the dark into a straight line. Entries: (sky angle, g).
+// source: bubble angle πk/(n − 1), hole angle −ln(1 − angle/edge) = 14k/(n − 1)
 struct Round { axis: vec3f, edge: f32 }
 fn round_view(d: vec3f, m: Round) -> vec4f {
   let n = f32(arrayLength(&round_tab) - 1u);

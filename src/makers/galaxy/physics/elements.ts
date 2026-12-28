@@ -33,7 +33,6 @@ export function sourcesFrom(logOxygen: number, alphaFe: number): Sources {
 export const perHydrogen = (x: ArrayLike<number>, e: ElementName) => x[at[e]]! / data.mass[at[e]]! / (x[0]! / data.mass[0]!);
 
 export type Debris = 'coreCollapse' | 'chandra' | 'light';
-/** Layer masses in solar masses from outside in. Core collapse: a star of birthMass that kept its envelope (II) or not. */
 export function layerMasses(kind: Debris, birthMass = 15, envelope = true): number[] {
   if (kind !== 'coreCollapse') return [...data.typeIa[kind].mass];
   const a = data.coreCollapse.massAt['15'], b = data.coreCollapse.massAt['25'], w = Math.min(1.6, Math.max(-0.75, Math.log(birthMass / 15) / Math.log(25 / 15)));

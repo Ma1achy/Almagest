@@ -76,7 +76,6 @@ it('resolves MW atomic lanes and the solar annulus without adding gas', () => {
     }
   }
   expect(young).toBeCloseTo(1, 5);
-  // The 21 cm line's hydrogen, undone from the dust maps, is the disc's own (helium apart) where it has dust.
   const perDust = hydrogenPerDust(gas, m.rMin, m.lnSpan), warm = m.params[4 * (GAS_PARAM_VEC4 - 1) + 2]!;
   let atoms = 0;
   for (let i = 0; i < n; i++) {
@@ -94,7 +93,6 @@ it('resolves MW atomic lanes and the solar annulus without adding gas', () => {
       const o = 4 * (i * n + j);
       return m.map[o]! + m.map[o + 1]! + m.map[o + 2]! + m.map[o + 3]!;
     });
-    // Periodic +/-300 pc azimuthal box on the diffuse column.
     const width = Math.round(.3 * n / (2 * Math.PI * r));
     const box = row.map((_, j) => {
       let sum = 0;
@@ -103,9 +101,7 @@ it('resolves MW atomic lanes and the solar annulus without adding gas', () => {
     }).sort((a, b) => a - b);
     expect(box[n - 1]! / box[Math.floor(.2 * n)]!).toBeGreaterThanOrEqual(3);
   }
-  // Average over the annulus. A single ray through the Local Bubble
-  // preferentially removes low-z dust. Li+2018 h=103 pc, exponential
-  // rms=sqrt(2) h. Edenhofer+2024 local volume gives ~178 pc.
+  // source: Li+2018, h = 103 pc and exponential rms √2 h. Edenhofer+2024 local rms about 178 pc.
   let sum = 0, z2 = 0;
   for (let i = 0; i < 128; i++) {
     const a = i * Math.PI / 64;
@@ -117,9 +113,7 @@ it('resolves MW atomic lanes and the solar annulus without adding gas', () => {
   }
   expect(Math.sqrt(z2 / sum)).toBeGreaterThan(100);
   expect(Math.sqrt(z2 / sum)).toBeLessThan(200);
-  // Planck GNILC polar apertures (tools/milky-way/sky.py). Check
-  // the smooth field and the measured clouds that stand in it, against
-  // all-sky A_V.
+  // source: Planck GNILC polar apertures in tools/milky-way/sky.py.
   for (const [sign, av] of [[1, .04027], [-1, .03936]] as const) {
     let column = 0;
     for (const [tilt, n] of [[0, 1], [4, 6], [8, 12]] as const) for (let q = 0; q < n; q++) {
@@ -130,8 +124,7 @@ it('resolves MW atomic lanes and the solar annulus without adding gas', () => {
       }
     }
     console.log('pole', sign, (1.086 * column).toFixed(4), av);
-    // The 3D map itself holds only .021 mag to the north and .015 to the south within 420 pc (Edenhofer+2024); the
-    // model's layer above it adds the rest. Planck sees all of the way out, and what is nearer than 69 pc.
+    // source: Edenhofer+2024 within 420 pc, 0.021 mag north and 0.015 south.
     expect(1.086 * column / av).toBeGreaterThan(.65);
     expect(1.086 * column / av).toBeLessThan(1.25);
   }

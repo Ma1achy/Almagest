@@ -5,8 +5,7 @@ import {
   type Map2,
 } from './stats';
 
-// Python writes the expectations: tools/ism-distill/parity.py. Regenerate
-// both sides together when a definition changes.
+// source: tools/ism-distill/parity.py.
 const close = (a: number, b: number | null, rel = 1e-6) => {
   if (b === null) return expect(Number.isFinite(a)).toBe(false);
   expect(Math.abs(a - b)).toBeLessThanOrEqual(rel * Math.max(1e-6, Math.abs(b)));
@@ -44,7 +43,6 @@ describe('ISM statistics match the Python harness', () => {
 });
 
 describe('T0-ref', () => {
-  // A sum of single-mode waves, one per shell, with E(k) = k^-beta exactly.
   const n = 128, beta = 2.8;
   const field = (() => {
     const d = new Float64Array(n * n);
@@ -68,7 +66,7 @@ describe('T0-ref', () => {
     expect(Math.abs(slope + beta)).toBeLessThan(0.01 * beta);
   });
   it('recovers b from a lognormal density', () => {
-    // Exact lognormal quantiles: sigma_rho = sqrt(exp(sigma_s^2) - 1); b = sigma_rho / Ms.
+    // source: Exact lognormal quantiles: sigma_rho = sqrt(exp(sigma_s^2) - 1); b = sigma_rho / Ms.
     const m = 20000, ss = 1, ms = 5;
     const inv = (p: number): number => {
       const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239];
@@ -76,7 +74,10 @@ describe('T0-ref', () => {
       const c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
       const d = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416];
       const lo = 0.02425;
-      if (p < lo) { const q = Math.sqrt(-2 * Math.log(p)); return (((((c[0]! * q + c[1]!) * q + c[2]!) * q + c[3]!) * q + c[4]!) * q + c[5]!) / ((((d[0]! * q + d[1]!) * q + d[2]!) * q + d[3]!) * q + 1); }
+      if (p < lo) {
+        const q = Math.sqrt(-2 * Math.log(p));
+        return (((((c[0]! * q + c[1]!) * q + c[2]!) * q + c[3]!) * q + c[4]!) * q + c[5]!) / ((((d[0]! * q + d[1]!) * q + d[2]!) * q + d[3]!) * q + 1);
+      }
       if (p > 1 - lo) return -inv(1 - p);
       const q = p - 0.5, r = q * q;
       return (((((a[0]! * r + a[1]!) * r + a[2]!) * r + a[3]!) * r + a[4]!) * r + a[5]!) * q / (((((b[0]! * r + b[1]!) * r + b[2]!) * r + b[3]!) * r + b[4]!) * r + 1);

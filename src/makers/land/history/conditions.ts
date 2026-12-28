@@ -1,12 +1,12 @@
 import { type World, YEAR, airColumn, airDensity, stands } from './world.ts';
 import * as L from './laws.ts';
 export interface Spot {   z: number; slope: number; gx: number; gy: number;   hollow: number;   rise: number;
-    /** ground that drains through a metre of width here, m2/m; and distance the load has come, km */ area: number; km: number;   /** 0..1 water gathers and does not leave */ sink: number;   /** loose sand that the wind brings, 0..1 */ sand: number;   /** 0..1 struck by waves */ surf: number;   /** water that comes up here, K; 0 none */ vent: number;   off: number;
-    dT?: number; wet?: number;   /** star's height factor 0..1 */ sun?: number;   /** loose pieces that already lie here from the walls above, m */ scree?: number;   /** depth in a lava body below the face that cooled, m */ deep?: number;   wx: number; wy: number }
+     area: number; km: number;    sink: number;    sand: number;    surf: number;    vent: number;   off: number;
+    dT?: number; wet?: number;    sun?: number;    scree?: number;    deep?: number;   wx: number; wy: number }
 export const SPOT: Spot = { z: 0, slope: 0.05, gx: 0.05, gy: 0, hollow: 0, rise: 0, area: 30, km: 0.1, sink: 0, sand: 0, surf: 0, vent: 0, off: 0, wx: 1, wy: 0 };
-export interface Cond {   /** K */ T: number; dT: number; yT: number;   rain: number; runoff: number; evap: number;   moist: number;   damp: number;   liquid: boolean;
-  frost: number; crossings: number;   iced: boolean; rho: number;   u: number; ut: number; drive: number; blow: number;   /** kg/m/s */ flux: number; easy: number; column: number;
-    /** discharge per width m2/s in a flood, depth m, largest grain moved m, grain that floats m */ q: number; depth: number; moves: number; floats: number }
+export interface Cond {    T: number; dT: number; yT: number;   rain: number; runoff: number; evap: number;   moist: number;   damp: number;   liquid: boolean;
+  frost: number; crossings: number;   iced: boolean; rho: number;   u: number; ut: number; drive: number; blow: number;    flux: number; easy: number; column: number;
+     q: number; depth: number; moves: number; floats: number }
 export function conditions(w: World, s: Spot, rhoS = 2650): Cond {
   const lapse = w.p > 100 ? w.g / 1005 * 0.66 * (w.mu > 0.035 ? 1.2 : 1) : 0, T = w.T + (s.dT ?? 0) - lapse * s.z, thin = w.p > 0 ? Math.exp(-Math.max(s.z, 0) * w.mu * w.g / (8.314 * T)) : 0, rho = airDensity(w, T) * thin, liquid = stands(w, T + Math.max(w.yT, w.dT));
   // source: ESTIMATE, Clausius-Clapeyron / Thornthwaite (m/yr)

@@ -40,7 +40,6 @@ export class Solid {
   has(k: PageKey) { return this.have.has(keyOf(k)); }
   readonly refused = new Set<string>(); private stood: Vector3 = [0, 0, 0];
   wants(k: PageKey) { const id = keyOf(k); return !this.have.has(id) && !this.refused.has(id); }
-  /** Highest ground of any page seen so far, km. */
   highest = -1e9;
   get used() { return this.have.size; }
   add(p: BakedPage, worth: (k: PageKey) => number, frame = -1000): boolean {

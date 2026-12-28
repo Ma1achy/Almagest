@@ -10,7 +10,7 @@ const even = (v: readonly number[]) => { let s = 0; for (let i = 0; i < 1000; i+
 // source: ESTIMATE, L = 316 Lsun (days)^1.15 (from memory), returns s
 export function beatOf(b: Body): number | null {
   if (b.make !== 'star' || b.temperature < 5400 || b.temperature > 6700) return null;
-  const suns = luminosity(b) / (4 * Math.PI * SUN_M ** 2 * 5.670374419e-8 * det.whole(SUN_K, 4)); return suns < 400 ? null : DAY * det.pow(suns / 316, 1 / 1.15);
+  const suns = luminosity(b) / (4 * Math.PI * (SUN_M * SUN_M) * 5.670374419e-8 * det.whole(SUN_K, 4)); return suns < 400 ? null : DAY * det.pow(suns / 316, 1 / 1.15);
 }
 export function beat(b: Body, seed: number, t: Moment): { wide: number; heat: number } {
   const p = beatOf(b); if (p === null) return { wide: 1, heat: 1 }; const x = (phase(t, rate(p)) + draw(seed, 'pulse.at')) % 1; return { wide: read(WIDE, x) / MEAN_WIDE, heat: read(HEAT, x) / MEAN_HEAT };

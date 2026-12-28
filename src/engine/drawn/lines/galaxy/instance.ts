@@ -1,10 +1,8 @@
-
 export interface Instance {
   x: number;
   y: number;
   layer: number;
   alpha: number;
-  /** 2 × 2 affine, column-major (as GLSL mat2) */
   m: readonly [number, number, number, number];
 }
 

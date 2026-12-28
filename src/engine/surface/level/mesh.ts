@@ -57,7 +57,7 @@ function hand(key: string): string {
 }
 
 export function meshLevels<R extends object, Q extends object>(recipe: Recipe<R, Q>):
-  Pick<Kind<any, R>, 'jobs' | 'levels' | 'detailScale'> {
+  Pick<Kind<Kind['row'], R>, 'jobs' | 'levels' | 'detailScale'> {
   const { meshes, start, of, scale, featureM } = recipe;
   const count = start.length + meshes[0]!.names.length;
   const lastOf = meshes.map(({ names }) => names.reduce((last, name, i) => name ? i : last, -1));

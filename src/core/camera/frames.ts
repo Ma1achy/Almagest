@@ -8,6 +8,7 @@ export const PC_PER_AU = Math.PI / 648000;
 export const PC_PER_KM = PC_PER_AU / 149597870.7;
 export const UNIVERSE_CELL_PC = 1e6;
 
+type ParentToFrameRowMajor = number[];
 export interface Frame {
   id: string;
   kind: FrameKind;
@@ -16,8 +17,7 @@ export interface Frame {
   cellSize: number;
   cell: Vec3;
   offset: Vec3;
-  /** Row-major rotation, parent axes to this frame's axes. */
-  rotation: number[];
+  rotation: ParentToFrameRowMajor;
   radius: number;
 }
 export interface FramePosition { frame: Frame; cell: Vec3; offset: Vec3 }

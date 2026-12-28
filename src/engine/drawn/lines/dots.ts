@@ -7,7 +7,6 @@ const gauss = (n: number, lane: number) => Math.sqrt(-2 * Math.log(unit(n, lane)
 export const firstDots = (m: { src: string[]; size: number[] }) => ({ src: m.src, size: m.size.map(v => 2.9 * v) });
 export const dotWidth = (measured: number, k = 1) => 40 / 32 * Math.min(3.4, Math.max(1.9, 1.9 + .045 * Math.max(4, measured))) * FIRST.pen * k;
 
-/** `part`: 0 bulge, 1 halo, 2 bar, 3 ring, 4 disc; `young`: on an arm's young stars; `r`: radius in scale lengths. Size on a page of 800. `order`: its place among all, 0 to 1. */
 export function firstDot(id: number, part: number, young: boolean, r: number, measured: number, knots: number): { form: 0 | 1 | 2; size: number; order: number } {
   const order = unit(id, 75), u = (lane: number) => unit(id, lane), disc = part === 4 || young, y = part === 3 || young ? 1 : 0;
   if (part !== 1) { const kc = part === 0 ? .4 : part === 3 ? 1.6 : .85 + .5 * y, outer = (1 - .45 * ss(1.7, 2.5, r)) * (1 - ss(2.5, 3, r));

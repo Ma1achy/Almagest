@@ -2,11 +2,11 @@ import { packNormal } from '../../core/math/normal';
 import type { Made } from '../records/things';
 import type { Mesh, Vector3 } from './kit';
 
-/** Words a corner: place, normal, four numbers of 8 bits. */
+type UnitShare = number;
 export const CORNER = 5, HEAD_WORDS = 8;
-const bytes = (a: number, b: number, c: number, d: number) => [a, b, c, d].reduce((w, x, i) => w | Math.round(Math.min(Math.max(x, 0), 1) * 255) << 8 * i, 0) >>> 0;
-/** The corners of a mesh. `four`: four numbers from 0 to 1 that the kind wants back for corner i. */
-export function corners(m: Mesh, four: (i: number) => readonly [number, number, number, number]): Uint32Array<ArrayBuffer> {
+const bytes = (a: number, b: number, c: number, d: number) =>
+  [a, b, c, d].reduce((w, x, i) => w | Math.round(Math.min(Math.max(x, 0), 1) * 255) << 8 * i, 0) >>> 0;
+export function corners(m: Mesh, four: (i: number) => readonly [UnitShare, UnitShare, UnitShare, UnitShare]): Uint32Array<ArrayBuffer> {
   const w = new Uint32Array(m.nv * CORNER), f = new Float32Array(w.buffer);
   for (let i = 0; i < m.nv; i++) {
     const o = i * CORNER, n = [m.q.a[3 * i]!, m.q.a[3 * i + 1]!, m.q.a[3 * i + 2]!] as Vector3, l = Math.hypot(...n);
@@ -20,8 +20,15 @@ export function triangles(m: Mesh): Uint32Array<ArrayBuffer> {
   return Uint32Array.from(out);
 }
 
-/** A small mesh put many times: place, way it grows, its upper side, size, tone and light from 0 to 1. */
-export interface Put { at: Vector3; along: Vector3; up: Vector3; size: number; tone: number; lit: number; variant: number }
+export interface Put {
+  at: Vector3;
+  along: Vector3;
+  up: Vector3;
+  size: number;
+  tone: UnitShare;
+  lit: UnitShare;
+  variant: number;
+}
 const PUT = 6;
 export function bunches(forms: readonly { mesh: Mesh; four: (i: number) => readonly [number, number, number, number] }[], puts: readonly (Put | null)[], each: number): Made {
   const lists = forms.map(f => triangles(f.mesh)), most = Math.max(...lists.map(l => l.length)), made = forms.map(f => corners(f.mesh, f.four)), sum = made.reduce((a, m) => a + m.length, 0);

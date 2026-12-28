@@ -1,5 +1,6 @@
 import { failed, succeeded, unhandled, type Result } from '../../../core/result';
-import { galaxyAt, openGalaxyLaws, type GalaxyLaws } from './face';
+import { openGalaxyLaws, type GalaxyLaws } from './face';
+import { galaxyAt } from './place';
 import { BASE_GALAXY_RECORDS } from './records';
 import type { GalaxyLawsError, GalaxyPlaceState, Vec3Kpc } from './types';
 

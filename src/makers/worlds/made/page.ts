@@ -1,8 +1,3 @@
-/**
- * A page of a made world (made.ts). Beside height and shares of soils it holds what the old light needs of the place, in the page's free bytes:
- * state.y: how much of the sky over the slope other ground hides, 0 none to 255 all (planet-surfaces/render.ts, open); and on a world that glows by its own melt
- * state.z: root of the share that lies open, height.y: warmth of the crust, K, and cover.x: root of the slopes' spread, which stands in height.y elsewhere.
- */
 import { HEIGHT_CHANNELS } from '../../land/planet-surfaces/height.ts';
 import { crustT } from '../../land/planet-surfaces/heat.ts';
 import { grownGlobe, lavaGlobe, lavaPlace, nearBy, type WorldKind } from '../../land/planet-lava/globe.ts';
@@ -47,9 +42,7 @@ export function madePage(m: MadeWorld, face: number, level: number, i: number, j
   return page;
 }
 
-/** What a maker that gives colours has for the nodes of a sheet: heights, m; three colours; how much slopes too small to draw spread; and of the place: warmth, K, a number of
- *  its own (melt, or the depth of rock cloud, or fresh water as makers/worlds/living/ground/relief.ts codes it), and how open a crack it lies in. */
-interface Painting extends Sheet { sent: Float32Array; warm?: Float32Array; second?: Float32Array; crack?: Float32Array;   lamp?: Float32Array }
+interface Painting extends Sheet { sent: Float32Array; warm?: Float32Array; second?: Float32Array; crack?: Float32Array; lamp?: Float32Array }
 type Painter = (m: MadeWorld, face: number, level: number, x0: number, y0: number, nx: number, ny: number) => Painting;
 const each = (face: number, level: number, x0: number, y0: number, nx: number, o: number) => onOld(direction(face, nodeAt(level, x0 + o % nx), nodeAt(level, y0 + Math.floor(o / nx))));
 const plain = (x0: number, y0: number, nx: number, ny: number): Sheet => { const none = new Float32Array(0); return { x0, y0, nx, ny, h: new Float64Array(nx * ny), lost: new Float32Array(nx * ny), age: none, fresh: none, held: none, wake: none, rubble: none, m: new Float64Array(0) }; };

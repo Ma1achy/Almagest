@@ -1,10 +1,11 @@
+import type { AngularDiameterKpc, ComovingKpc } from '../../../../core/units';
 import { broken } from '../../../../core/result';
 import { luminosityDistanceMpc } from '../../../../universe/time/scene-cosmology';
 import { bend, C, positive, type Lens, type Matrix, type Vec } from './fields';
 
 export interface Depth {
-  readonly chi: number; // comoving kpc
-  readonly distance: number; // angular diameter distance in kpc
+  readonly chi: ComovingKpc;
+  readonly distance: AngularDiameterKpc;
 }
 export const local = (kpc: number): Depth => ({ chi: positive(kpc), distance: kpc });
 export function survey(z: number): Depth {

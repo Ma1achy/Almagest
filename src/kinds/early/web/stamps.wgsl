@@ -1,6 +1,6 @@
 // source: cloud/early-universe web_view.py (draw_galaxies, _stamps)
 struct View { eye: vec4f, right: vec4f, up: vec4f, ahead: vec4f, reach: vec4f, path: vec4f }
-struct One { at: vec4f, axis: vec4f, light: vec4f } // place and half-light radius, Mpc; spin axis and flatness; light
+struct One { at: vec4f, axis: vec4f, light: vec4f }
 @group(0) @binding(0) var<uniform> v: View;
 @group(0) @binding(1) var<storage, read> all: array<One>;
 struct Out { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) @interpolate(flat) light: vec3f, @location(2) @interpolate(flat) size: vec2f }

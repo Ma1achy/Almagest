@@ -9,7 +9,6 @@ export class LandUnder {
   made = 0;
   get radiusKm() { return this.w.radiusM / 1e3; }
   constructor(private readonly w: Living) {}
-  /** Height over the sea, km, as ground of this grain has it: hills smaller than a texel are not in it. */
   height(d: Vector3, texelKm: number): number {
     const level = clamp(Math.round(Math.log2(texelM(this.w.radiusM, 0) / (1e3 * texelKm))), 0, 14), { face, u, v } = faceOf(d), m = CELLS / 2 * 2 ** level, most = 2 * m - 1e-6;
     const x = clamp((u + 1) * m, 0, most), y = clamp((v + 1) * m, 0, most), i = Math.floor(x / SIDE), j = Math.floor(y / SIDE), t = this.tile(face, level, i, j), a = x - i * SIDE, b = y - j * SIDE, c = Math.floor(a), e = Math.floor(b), p = a - c, q = b - e, o = e * (SIDE + 1) + c;

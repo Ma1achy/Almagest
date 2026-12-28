@@ -2,17 +2,7 @@ import { GAMER_BANDS, GAMER_K, GAMER_OFFSETS, GAMER_ROTATIONS, gamerCellHash, ga
 
 type V = readonly [number, number, number];
 
-/**
- * Rows (vec4) of dust-field.wgsl's dust_anchor:
- *   0       origin xyz, its cylindrical radius r0
- *   1       -, -, the origin's table coordinate u0, 225 / table radius
- *   2       r0 past the table's end, segment i0, u0 - i0, i0 + 1 - u0
- *   3..6    the backtrace table's 16 knots less the origin's angle, signed by the flow
- *   7..10   octave frequencies per scene unit, a band per row
- *   11      cos and sin of the origin's backtrace
- *   12..27  per octave: remainder xyz, hash of the cell (u32 bits)
- *   28..44  rows 11..27 again for the shear of the named clouds
- */
+// source: dust_anchor layout in dust-field.wgsl, octave frequencies start at row 7.
 export const DUST_ANCHOR_FREQ = 7;
 export const DUST_ANCHOR_TURN = DUST_ANCHOR_FREQ + GAMER_BANDS;
 export const DUST_ANCHOR_OCTAVES = DUST_ANCHOR_TURN + 1;

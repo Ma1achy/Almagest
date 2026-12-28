@@ -3,7 +3,8 @@ import alienTechRaw from '../alien/technology/records.json';
 import baseKindsRaw from '../made/core/records/base/kinds.json';
 import craftIndexRaw from '../made/core/records/craft/index.json';
 import instrumentsIndexRaw from '../made/core/records/instruments/index.json';
-import { ARCHITECTURE_WAYS, type PeopleBaseRecord } from '../settlements/records';
+import type { PeopleBaseRecord } from '../settlements/records';
+import { ARCHITECTURE_WAYS } from '../settlements/architecture-ways';
 import type { Kelvin, Ratio } from './types';
 
 export interface InfrastructureDesignBase {

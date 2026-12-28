@@ -30,7 +30,7 @@ export interface CompactLook {
 const YR = 31557600, KEV = 1.160451812e7, C = 299792458;
 // source: pulsar.py (`spin`); returns s, gauss
 export function spinOf(seed: number, sinceGyr: number): { day: number; field: number } {
-  const born = Math.abs(.3 + .15 * bellDraw(seed, 'compact.turn')) + .01, field = Number(ten(clamp(12.65 + .55 * bellDraw(seed, 'compact.field'), 11, 15.2)).toPrecision(4)), k = (field / 3.2e19) ** 2;
+  const born = Math.abs(.3 + .15 * bellDraw(seed, 'compact.turn')) + .01, field = Number(ten(clamp(12.65 + .55 * bellDraw(seed, 'compact.field'), 11, 15.2)).toPrecision(4)), k = det.whole(field / 3.2e19, 2);
   return { day: Number(Math.sqrt(born * born + 2 * k * sinceGyr * 1e9 * YR).toPrecision(9)), field };
 }
 // source: neutron.py (`cooling_kt_ev`), K
@@ -38,7 +38,7 @@ export const crustHeat = (years: number) => { const t = Math.max(years, 1); retu
 // source: neutron.py (`polar_cap`), rad
 export const openCap = (radiusM: number, day: number) => { const s = Math.min(1, Math.sqrt(2 * Math.PI * radiusM / (C * day))); return Math.PI / 2 - acos(s); };
 /** Light it loses by turning, W: a magnet of 1e38 kg m2. */
-export const spinPower = (day: number, field: number) => 4 * Math.PI ** 2 * 1e38 * (field / 3.2e19) ** 2 / det.whole(day, 4);
+export const spinPower = (day: number, field: number) => 4 * det.whole(Math.PI, 2) * 1e38 * det.whole(field / 3.2e19, 2) / det.whole(day, 4);
 
 export function compactOf(b: { kind: 'neutron star' | 'white dwarf'; mass: number; radius: number; /** K, of a white dwarf */ temperature?: number; /** Gyr */ since: number; /** seconds a turn */ day: number; field?: number }, seed: number): Compact {
   const u = (use: string) => draw(seed, `compact.${use}`), lean = acos(1 - 2 * u('lean')) , leanAt = 2 * Math.PI * u('lean-at');
@@ -48,10 +48,10 @@ export function compactOf(b: { kind: 'neutron star' | 'white dwarf'; mass: numbe
     return { kind: b.kind, field, lean: Math.min(lean, Math.PI - lean), leanAt, pole: T, belt: T, caps: [] };
   }
   const field = b.field ?? spinOf(seed, b.since).field, years = b.since * 1e9, T = crustHeat(years) * (1 + .5 * clamp((det.log10(field) - 14) / .5, 0, 1)), patch = openCap(b.radius, b.day), power = spinPower(b.day, field), tilt = Math.min(lean, Math.PI - lean);
-  const cold = clamp(.65 - .16 * (det.log10(field) - 12.5), .3, .85), mean = det.pow((1 + det.pow(cold, 4) * 2) / 3, .25), caps: Cap[] = [];
+  const cold = clamp(.65 - .16 * (det.log10(field) - 12.5), .3, .85), mean = det.pow((1 + det.whole(cold, 4) * 2) / 3, .25), caps: Cap[] = [];
   // source: pulsar.py (`alive`)
-  if (field / b.day ** 2 > 1.7e11) for (let i = 0; i < 2; i++) {
-    const r = clamp(patch * ten(.18 * bellDraw(seed, 'compact.cap', i)), .012, .4), hot = clamp(det.pow(5e-4 * power / (Math.PI * (r * b.radius) ** 2 * 5.670374e-8), .25), 1.15 * T / mean, 4e6), off = .35 * bellDraw(seed, 'compact.cap-off', i);
+  if (field / det.whole(b.day, 2) > 1.7e11) for (let i = 0; i < 2; i++) {
+    const r = clamp(patch * ten(.18 * bellDraw(seed, 'compact.cap', i)), .012, .4), hot = clamp(det.pow(5e-4 * power / (Math.PI * det.whole(r * b.radius, 2) * 5.670374e-8), .25), 1.15 * T / mean, 4e6), off = .35 * bellDraw(seed, 'compact.cap-off', i);
     const at: [number, number] = i ? [Math.PI - tilt + off, leanAt + Math.PI + .5 * bellDraw(seed, 'compact.cap-at', i)] : [Math.max(.02, tilt), leanAt], edge = Math.max(.006, .2 * r);
     // source: ESTIMATE, 1/3 crescent rate on fast pulsars
     if (r > .1 && draw(seed, 'compact.crescent', i) < .33) { const wide = 2.2 * r, by = .56 * wide; caps.push({ at, radius: wide, kelvin: hot, edge: .04 * wide, cut: { at: [at[0] - by, at[1]], radius: 1.09 * wide } }); }

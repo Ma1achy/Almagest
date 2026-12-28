@@ -6,17 +6,17 @@ import { between, look, type Row } from '../view-blocks';
 import type { WebObs } from '../../../makers/galaxy/obs';
 export const WEB_KEYS = ['web', 'webRedshift', 'webGone', 'webMoment', 'webAge', 'webGrow'] as const satisfies readonly (keyof WebObs)[];
 export interface WebView {
-  seed: number; /** Mpc in the universe's axes. */ eye: Row;   rows: [Row, Row, Row];   tan: number;
+  seed: number; eye: Row; rows: [Row, Row, Row]; tan: number;
   near: number; far: number; fade: number; soft: number; sub: number; refine: 1 | 2; knots: boolean;
-    redshift(cell: Vec3): number;
-    mean: number; boost: number; lift: number; floor: number; exposure: number; /** 0 to 1. */ melt: number; grow: number; unit: number;
-    people: { seed: number; z: number; at: Row; radius: number; from?: number; to?: number }[];
-  /** Nearest a galaxy is drawn, Mpc. */ nearest: number;   sat?: number;
-    eyes?: Row[];
-    shut?: number;
-    share?: number; dark?: DarkLook;
-    neighbours?: number;
-  /** Pieces of the narrow beam of a deep field, each its own work: nearest and farthest, Mpc. */ beam?: { seed: number; from: number; to: number }[];   grain?: Grain;
+  redshift(cell: Vec3): number;
+  mean: number; boost: number; lift: number; floor: number; exposure: number; melt: number; grow: number; unit: number;
+  people: { seed: number; z: number; at: Row; radius: number; from?: number; to?: number }[];
+  nearest: number; sat?: number;
+  eyes?: Row[];
+  shut?: number;
+  share?: number; dark?: DarkLook;
+  neighbours?: number;
+  beam?: { seed: number; from: number; to: number }[]; grain?: Grain;
 }
 export const boostAt = (z: number): number => between(z, [3, 6, 12], [1, 2, 3]);
 export const PICTURE = { eye: [8, 52, 33] as Row, at: [60, 52, 31] as Row, tan: Math.tan(33 * Math.PI / 180) } as const;

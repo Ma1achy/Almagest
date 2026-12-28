@@ -3,7 +3,8 @@ import { phase, rate, type Moment } from '../../universe/time/clock';
 import { ASTROPHAGE_CELL, PHYSICS, hungerFloatHeightRadii, transmittedAtWavelength } from './constants';
 import { coverAtPlace, energyBudgetOf, seenCoverFromDirection, type StarLifeEnergyBudget } from './growth/cover';
 import { DEFAULT_HUNTER_LETHAL_N2_BAR, atmosphericCarbonKg, evaluateHostSuitability, lawsWithDose, ruleStarOf, type HostSuitability, type StarHost } from './host';
-import { infection, type Phase, type Stage } from './rules';
+import { infection } from './infection';
+import type { Phase, Stage } from './rules';
 import { spreadToStarAt, type SpreadArrival, type SpreadFault, type StarSpreadAsk } from './growth/spread';
 import type { Vec3 } from './growth/surface-noise';
 

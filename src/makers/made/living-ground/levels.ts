@@ -1,11 +1,9 @@
-// @ts-nocheck
 // source: cloud/buildings 18d744f11 living-ground/levels.ts
 import GAINS from './gains.json';
 import { type Vector3, type Volume, transformPoint, sat } from './kit.ts';
-import { type Kit, type Tree } from './plants/tree.ts';
+import { type Kit, type Tree } from '../../flora/growth/tree';
 import { leafArea } from '../../flora/growth/grow';
 import { fill } from '../../flora/growth/leaf';
-import { existsSync, readFileSync } from '../node.ts';
 
 // source: calibrated by calibrate.py (64 & 20 cells)
 const G0: Record<string, [number, number, number, number]> = GAINS as never, MID = ((v: number[][]) => v.length ? [0, 1, 2, 3].map(i => v.reduce((a, b) => a + b[i]!, 0) / v.length) : [1, 1, 1, 1])(Object.values(G0));

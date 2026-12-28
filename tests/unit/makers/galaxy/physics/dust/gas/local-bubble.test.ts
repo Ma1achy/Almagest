@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { findScenario } from '../../../../../../../src/makers/galaxy/presets/index';
 import { buildGalaxyStructureContext } from '../../../../../../../src/makers/galaxy/subsystems/galaxy-field';
 import { emitGasFieldDust } from '../../../../../../../src/makers/galaxy/subsystems/gas-dust';
-import { localBubble, localDust } from '../../../../../../../src/makers/galaxy/physics/gas/field';
+import { localBubble, localDust } from '../../../../../../../src/makers/galaxy/physics/gas/structure/layers';
 import { galacticDirection, SUN_POSITION } from '../../../../../../../src/makers/galaxy/catalogue/milky-way';
 
 // The Sun sits in the Local Bubble (Zucker+2022 arXiv:2201.05124: radius
@@ -19,7 +19,6 @@ it('carves the Local Bubble out of the Milky Way dust packets and density', () =
     expect(localDust(ctx, x, sun[1], sun[2], bubble)).toBe(gas.dustRho(x, sun[1], sun[2]));
   }
   const { splats } = emitGasFieldDust(gas, 4600, 1);
-  // Column A_V from the Sun along (l, b), integrating each Gaussian packet.
   const column = (l: number, b: number) => {
     const d = galacticDirection(l, b), step = .002 / k;
     let tau = 0;

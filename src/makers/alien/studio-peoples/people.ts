@@ -1,15 +1,19 @@
-// @ts-nocheck
 // source: cloud/studio-peoples 5d73eeda0 studio-peoples/people.ts
+import { broken } from '../../../core/result';
 import RECORDS from './records.json';
 import { type People, faults as shared, people as base } from '../other-peoples/people.ts';
 import type { Look } from './make.ts';
 export const VERSION = 1;
 export const ASKED = ['idea', 'body', 'senses', 'needs', 'fears', 'beauty', 'together', 'quarrel', 'memory', 'dead', 'streets', 'fields', 'boats', 'sky', 'leaves', 'orbit', 'door'] as const;
 export type Tale = Record<(typeof ASKED)[number], string>;
-/** How they make things: all 0..1 unless said. */
-export interface Tongue {   round: number; /** height over breadth of a usual building, 0.05..20 */ rise: number;   taper: number; /** degrees off upright, on purpose or not */ lean: number;   closed: number;   heavy: number;   even: number;   beat: number;   nest: number;   rough: number;   accent: number;   colours: { name: string; refl: [number, number, number]; why: string }[];   lamp: { K: number; high: number; each: number; why: string } }
+type UnitShare = number;
+type Degrees = number;
+export interface Tongue { round: UnitShare; rise: number; taper: UnitShare; lean: Degrees; closed: UnitShare; heavy: UnitShare; even: UnitShare; beat: number; nest: number; rough: UnitShare; accent: UnitShare; colours: { name: string; refl: [number, number, number]; why: string }[]; lamp: { K: number; high: number; each: number; why: string } }
 export interface Studio { v: number; id: string; name: string;   base: string; seed: number; scale: 'families' | 'towns' | 'planet' | 'system' | 'stars'; state: 'living' | 'fading' | 'gone' | 'asleep' | 'guests' | 'waiting'; human: boolean; honesty: 'ordinary' | 'plausible' | 'speculative' | 'invented';   broken?: string; world: { name: string; from: string; g: number; T: number; air: string; light: string; needs: string }; tale: Tale; tongue: Tongue;   numbers?: { like: string; set: Record<string, unknown> }; look?: Pick<Look, 'stuff' | 'place'>; round: 1 | 2 | 3 }
-export const people = (id: string): Studio & { look: Pick<Look, 'stuff' | 'place'> } => structuredClone(RECORDS[id]);
+export function people(id: string): Studio {
+  if (!Object.hasOwn(RECORDS, id)) broken(`no studio people ${id}`);
+  return structuredClone(RECORDS[id as keyof typeof RECORDS]) as Studio;
+}
 export const all = (): Studio[] => Object.keys(RECORDS).map(people);
 const lay = (a: unknown, b: unknown): unknown => b && typeof b === 'object' && !Array.isArray(b) && a && typeof a === 'object' ? { ...a, ...Object.fromEntries(Object.entries(b).map(([k, v]) => [k, lay((a as Record<string, unknown>)[k], v)])) } : b;
 export const settled = (s: Studio): People | null => s.numbers ? { ...(lay(base(s.numbers.like), s.numbers.set) as People), id: s.id, base: s.base, seed: s.seed } : null;

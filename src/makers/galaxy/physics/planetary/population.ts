@@ -1,11 +1,12 @@
 import { stellarBudget } from '../galaxy-model';
 import { SCENE_RD } from '../../../../core/math/dynamics-units';
-import { evalDiscWarpZ, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
+import { type GalaxyStructureContext } from '../../subsystems/galaxy-field';
+import { evalDiscWarpZ } from '../../subsystems/disc/warp';
 import { mix, nebulaClass, rnd, PN_MAX_PC, type NebulaKind } from './shape';
 
 // source: ESTIMATE, 3.4-4.8e-7 per Msun
 export const PN_PER_MSUN = 4.1e-7;
-/** Exponential heights, kpc: bipolar nebulae come from heavier, younger stars [R]. */
+// source: [R] Bipolar nebulae have heavier, younger progenitors and a smaller scale height.
 export const PN_HEIGHT: Record<NebulaKind, number> = { bipolar: 0.285, round: 0.424, elliptical: 0.424, multipolar: 0.424 };
 // source: Ciardullo+1989 (20.17); Merrett+2006 (20.2+-0.1) on M31
 export const PN_M31 = { apparent: 20.185, modulus: 24.44, dimming: 0.21 };
@@ -15,7 +16,7 @@ export const PNLF_SLOPE = 0.307;
 // source: ESTIMATE, 8 mag span for 2300 in top 2.5 mag
 export const PNLF_SPAN = 8;
 const TEN_PC = 4 * Math.PI * (10 * 3.0856776e18) ** 2;
-/** erg/s of an absolute 5007 magnitude (m = -2.5 log F - 13.74). */
+// source: 5007 magnitude definition m = −2.5 log F − 13.74.
 export const o3Lum = (M: number) => TEN_PC * 10 ** (-(M + 13.74) / 2.5);
 
 export const pnlfCount = (x: number) => Math.expm1(PNLF_SLOPE * x) / PNLF_SLOPE + Math.expm1((PNLF_SLOPE - 3) * x) / (3 - PNLF_SLOPE);
@@ -34,7 +35,6 @@ const HA_SCATTER = 3.63 * Math.log10(1.28) / 2;
 
 const normal = (s: number, k: number) => Math.sqrt(-2 * Math.log(rnd(s, k))) * Math.cos(2 * Math.PI * rnd(s, k + 1));
 
-/** Floats per nebula: x, y, z (scene units), radius (pc), L(5007), L(H-alpha), L(6584) (erg/s), star (Lsun, r band). */
 export const PN_FLOATS = 8;
 export interface PnPopulation { count: number; data: Float32Array; ids: Uint32Array; bulge: Uint8Array }
 

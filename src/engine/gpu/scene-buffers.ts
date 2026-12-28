@@ -1,11 +1,6 @@
 import type { Vec3 } from '../../makers/galaxy/scene/deformation';
 
-/**
- * U1, indexed by ABI v2 metaFrame (0–63 in the active table). Three columns of the
- * node-to-camera rotation, then the camera in node-local pc. Split each f64 coordinate
- * into hi = f32(camera), lo = f32(camera − hi). Evaluate R · ((p − hi) − lo) on local
- * f32 positions before projection. Rotation preserves distances and integrated flux.
- */
+// source: ABI v2 metaFrame, high and low camera offsets in parsecs, lo = f32(camera − f32(camera))
 export interface FrameTableEntry {
   readonly rotation: readonly [Readonly<Vec3>, Readonly<Vec3>, Readonly<Vec3>];
   readonly cameraHi: Readonly<Vec3>;

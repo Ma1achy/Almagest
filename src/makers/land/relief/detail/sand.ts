@@ -1,5 +1,3 @@
-// Sand as wind lays it: great dunes with a straight slip face, lesser dunes that ride only their long side, and ripples
-// that keep to wind and slope. X runs with the wind, Y across it, both in metres; heights in metres.
 // source: sand repose 32-34 deg (search)
 // Ripples lie across the push on the grains, which is wind less a part of the slope, so their crests turn on a dune's flank;
 // about 17 degrees on a slope of 10 (Howard 1977, SEARCH). None form on a slip face, where sand slides instead. Coarse grains
@@ -10,7 +8,6 @@ import { flat } from '../../terrain/noise.ts';
   export const REPOSE = 0.649;
   const TURN = 1.73;
   const RISE = 1 / 12.5;
-/** What the last call found. lee: 1 on a slip face; up: way up the long side, 0..1; trough: 1 between dunes; coarse: share of coarse sand. */
 export const sand = { h: 0, lee: 0, up: 0, trough: 0, coarse: 0, lost: 0 };
 export const one = { z: 0, lee: 0, up: 0, H: 0 };
 const phase = (X: number, Y: number, L: number, s: number) => X / L + 0.75 * flat(X / (8 * L), Y / (4.2 * L), s) + 0.27 * flat(X / (2.7 * L), Y / (1.25 * L), s + 1);
@@ -21,7 +18,6 @@ export function train(X: number, Y: number, L: number, tall: number, s: number):
   if (t < 1 - lee) { const u = t / (1 - lee); one.up = u; one.lee = 0; one.z = H * (0.5 * u * u * (3 - 2 * u) + 0.5 * u * u); }
   else { one.up = 1; one.lee = 1; one.z = H * (1 - (t - 1 + lee) / lee); }
 }
-/** Ripple across X of wavelength l: long side, short side. 0..1 */
 const ripple = (x: number) => { const t = x - Math.floor(x); return t < 0.68 ? smooth(0, 0.72, t) : smooth(1, 0.66, t); };
 export function sea(X: number, Y: number, L: number, turn: number, texel: number, s: number): void {
   const o = sand; o.h = o.lee = o.trough = o.coarse = o.lost = 0; o.up = 0.5; const w1 = shown(L * 0.6, texel); if (w1 <= 0) { o.lost = 0.02; return; }

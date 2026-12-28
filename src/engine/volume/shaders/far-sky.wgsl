@@ -1,4 +1,3 @@
-//   fs_map: open table of tiles, x = name, y = slot. fs_eye: a tile's eye less this frame's; w: how much the coarser one under it still shows, 0 for a tile that is whole.
 const FS_TILE: f32 = 64.0;
 const FS_EDGE: f32 = 2.0;
 const FS_SLOT: f32 = FS_TILE + 2.0 * FS_EDGE;
@@ -9,7 +8,7 @@ const FS_LAYERS: u32 = 4u;
 const FS_NONE: u32 = 0xffffffffu;
 struct FsLevel { fine: u32, floor: u32 }
 
-struct FsPlace { face: u32, uv: vec2f }    // uv over the face, 0 to 1
+struct FsPlace { face: u32, uv: vec2f }
 fn fs_place(d: vec3f) -> FsPlace {
   let m = abs(d);
   var a = 0u;
@@ -20,7 +19,7 @@ fn fs_place(d: vec3f) -> FsPlace {
 }
 fn fs_hash(k: u32) -> u32 { return ((k * 0x9e3779b1u) >> 16u) % FS_MAP; }
 
-struct FsTile { slot: u32, texels: f32, corner: vec2f, face: u32 } // texels across the whole face; the tile's first texel on it
+struct FsTile { slot: u32, texels: f32, corner: vec2f, face: u32 }
 fn fs_find(p: FsPlace, level: FsLevel) -> FsTile {
   for (var up = 0u; up <= 12u && up <= level.fine; up++) {
     let l = level.fine - up;

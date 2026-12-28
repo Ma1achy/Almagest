@@ -7,7 +7,6 @@ import { FINE } from './ground';
 import type { Known, Scale, Spot, WorldMap } from './record';
 
 const DEG = Math.PI / 180, asin = (x: number) => Math.asin(Math.max(-1, Math.min(1, x)));
-/** Water of the sea freezes at this, K. */
 export const FREEZES = 271.35;
 
 export const halfDay = (lat: number, dec: number) => Math.acos(Math.max(-1, Math.min(1, -Math.tan(lat) * Math.tan(dec))));
@@ -24,7 +23,6 @@ export function yearly(lat: number, tilt: number): number {
 export const ZONES = ['Ice', 'Tundra', 'Cold desert', 'Boreal forest', 'Steppe', 'Temperate forest', 'Temperate rainforest', 'Desert', 'Dry tropical forest', 'Tropical rainforest'] as const;
 const ZONE_COLOURS = [[.92, .95, .97], [.62, .7, .72], [.72, .66, .58], [.2, .42, .42], [.82, .76, .42], [.38, .62, .28], [.12, .46, .3], [.93, .62, .3], [.6, .55, .12], [.04, .32, .12]] as const;
 const used = (kelvin: number) => Math.max(0, Math.min(30, kelvin - 273.15));
-/** mm a year that the air could take back. */
 export const takes = (kelvin: number) => 58.93 * used(kelvin);
 export function zoneOf(kelvin: number, rainMm: number): number {
   const t = used(kelvin), dry = takes(kelvin) / Math.max(rainMm, 1);

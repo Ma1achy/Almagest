@@ -3,13 +3,18 @@ import { type Vector3, Rand, TAU, add, clamp, cross, dot, hash4, mix, noise, sat
 import type { Site, Spot } from '../living-ground/place.ts';
 import { type World, lifts } from './world.ts';
 import type { Solid } from './net.ts';
-export const LAW = { /** m */ L: 950, /** kg/m3 */ rho: 2650, /** Pa */ strength: 4.2e6,   pull: 0.135 };
-export interface Isle { c: Vector3; /** Half width, whole thickness, m. */ R: number; T: number;   ore: number; seed: number;   up: Vector3; yaw: number; peak: number }
-export const height = (w: World, ore: number): number => LAW.L * Math.log(Math.max(1e-6, LAW.pull * w.field * ore * 9.81 / w.g));
-export const thickest = (w: World): number => Math.sqrt(2 * LAW.L * LAW.strength / (LAW.rho * w.g));
-/** Beat, 1/s, and how far a wind of U m/s moves a piece, m. */
-export const spring = (w: World): number => Math.sqrt(w.g / LAW.L);
-export const drift = (w: World, i: Isle, U: number): number => 0.5 * 1.2 * w.air * 1.1 * U * U * (Math.PI * 0.5 * i.R * i.T * 0.5) / (LAW.rho * Math.PI * i.R * i.R * i.T * 0.36) / (w.g / LAW.L);
+type Metres = number;
+type KgPerM3 = number;
+type Pascals = number;
+type PerSecond = number;
+type MetresPerS = number;
+type M3PerS = number;
+export const LAW: { L: Metres; rho: KgPerM3; strength: Pascals; pull: number } = { L: 950, rho: 2650, strength: 4.2e6, pull: 0.135 };
+export interface Isle { c: Vector3; R: Metres; T: Metres; ore: number; seed: number; up: Vector3; yaw: number; peak: number }
+export const height = (w: World, ore: number): Metres => LAW.L * Math.log(Math.max(1e-6, LAW.pull * w.field * ore * 9.81 / w.g));
+export const thickest = (w: World): Metres => Math.sqrt(2 * LAW.L * LAW.strength / (LAW.rho * w.g));
+export const spring = (w: World): PerSecond => Math.sqrt(w.g / LAW.L);
+export const drift = (w: World, i: Isle, windMS: MetresPerS): Metres => 0.5 * 1.2 * w.air * 1.1 * windMS * windMS * (Math.PI * 0.5 * i.R * i.T * 0.5) / (LAW.rho * Math.PI * i.R * i.R * i.T * 0.36) / (w.g / LAW.L);
 export function belt(w: World, x: number, y: number): number { const s = w.seed, a = (hash4(1, 2, 3, s) / 4294967296) * Math.PI, u = x * Math.cos(a) + y * Math.sin(a), v = -x * Math.sin(a) + y * Math.cos(a) + 420 * noise(u / 2600, 0.3, 0.7, s), r = 1 - Math.abs(noise(v / 1500, u / 9000, 0.2, s + 1)) * 2.1; return sat(r) * (0.55 + 0.75 * sat(0.5 + noise(u / 900, v / 700, 1.4, s + 2))); }
 // source: ESTIMATE, fragment size law N(>R) ~ R^-1.6
 export function isles(w: World, x0: number, y0: number, x1: number, y1: number, least = 8, land: (x: number, y: number) => number = () => 0): Isle[] {
@@ -42,6 +47,6 @@ export function site(w: World, i: Isle, B: Body = body(i)): Site & { edge: (x: n
   const edge = (x: number, y: number) => Math.hypot(x, y) / B.rim(Math.atan2(y, x)), real = (x: number, y: number) => { let hi = B.top(x, y) + 1.5, lo = hi - 7; if (B.f(x, y, lo) <= 0) return -1e4; for (let k = 0; k < 14; k++) { const m = (hi + lo) / 2; if (B.f(x, y, m) > 0) lo = m; else hi = m; } return (hi + lo) / 2; };
   return { seed: i.seed, cover: 0.93 * smooth(0.1, 0.5, w.wet), edge, real, land: (x, y) => smooth(0.99, 0.86, edge(x, y)) * smooth(-0.45, 0.05, noise(x / 60, y / 60, 4.4, i.seed & 255) + 0.25), at(x, y): Spot { const h = 0.8, z = B.top(x, y), gx = (B.top(x + h, y) - B.top(x - h, y)) / (2 * h), gy = (B.top(x, y + h) - B.top(x, y - h)) / (2 * h), e = edge(x, y); return { z, gx, gy, T: w.T - 0.0065 * Math.max(0, i.c[2]), wet: sat(w.wet - 0.12 * smooth(0.6, 1, e) + 0.06 * noise(x / 14, y / 14, 6, i.seed & 255)), soil: e > 0.99 ? 0 : sat(1.05 - 0.55 * Math.hypot(gx, gy)) * smooth(0.995, 0.93, e) }; } };
 }
-/** Water an island can give, m3/s: rain on its top, and fog combed out by its trees (wind through the crowns times water in the air, a third caught). DERIVED. After a storm the fall is `storm` times stronger for some hours. */
-export function supply(w: World, i: Isle, cloudWater = 4e-4, U = 7): { rain: number; comb: number; storm: number } { const A = 0.8 * Math.PI * i.R * i.R, year = 5 * w.wet ** 1.5; return { rain: A * year * 0.6 / 3.156e7, comb: 0.33 * U * 2 * i.R * 22 * cloudWater / 1000, storm: A * 0.012 / 3600 }; }
+// source: DERIVED, rain on top plus 1/3 of wind-driven cloud water combed by crowns
+export function supply(w: World, i: Isle, cloudWater = 4e-4, windMS: MetresPerS = 7): { rain: M3PerS; comb: M3PerS; storm: M3PerS } { const A = 0.8 * Math.PI * i.R * i.R, year = 5 * w.wet ** 1.5; return { rain: A * year * 0.6 / 3.156e7, comb: 0.33 * windMS * 2 * i.R * 22 * cloudWater / 1000, storm: A * 0.012 / 3600 }; }
 export { add };

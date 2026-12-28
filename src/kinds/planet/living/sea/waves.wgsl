@@ -3,7 +3,7 @@
 var<private> waves_left: f32;
 const WAVE_STEPS = 9u;
 var<private> waves_ways: vec3f;
-var<private> waves_high: f32;   // m, of the surface over the mean sea
+var<private> waves_high: f32;
 var<private> waves_rest: vec2f;
 var<private> waves_over: f32;
 fn waves_at(b: Ball, at: vec3f, d: vec3f, far: f32, pixel: f32, blow: f32, deep: f32) -> vec4f {

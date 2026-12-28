@@ -2,7 +2,8 @@ import { expect, it } from 'vitest';
 import { PHYSICAL_CAMERA_PRESETS as cameras } from '../../../../../src/engine/config/physical-cameras.gen';
 import { REGISTERED_BANDS } from '../../../../../src/makers/galaxy/spectrum/bands.gen';
 import { calibratedPupil } from '../../../../../src/engine/camera/stpsf';
-import { computeMonochromaticFourierPsf, computePolychromaticBandPsf } from '../../../../../src/engine/camera/optics';
+import { computeMonochromaticFourierPsf } from '../../../../../src/engine/camera/optics';
+import { computePolychromaticBandPsf } from '../../../../../src/engine/camera/telescope/spectrum';
 
 it('selects each WFI cold pupil by filter, including the overlapping F129 and F146 bands', () => {
   for (const b of REGISTERED_BANDS.filter(b => b.instrument === cameras.roman_wfi.instrument)) {
@@ -54,7 +55,7 @@ it('keeps the STPSF F062 asymmetric lobe on the correct side of the core', () =>
   const step = .206264806247 * um / cam.apertureDiameterM / 3;
   const a = computePolychromaticBandPsf(cam, um, 512, step, 17, [], 2, b.psfWavelengthsUm);
   const centre = 256 * 513;
-  // WFI01 STPSF 2.3.1 gives 0.379 and 0.206 at −35 and +35 mas in array order.
+  // source: WFI01 STPSF 2.3.1, 0.379 and 0.206 at −35 and +35 mas in array order
   expect(a[centre - 1024]! / a[centre]!).toBeCloseTo(.38, 1);
   expect(a[centre + 1024]! / a[centre]!).toBeCloseTo(.21, 1);
 });

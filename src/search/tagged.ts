@@ -11,14 +11,54 @@ import { groupOf, measureOf, openIn, tagOf, TAGS, tagsOf, thingsIn, type ThingKi
 import type { Finder, Look } from './find';
 import { vtCellSize } from '../universe/web/lattice';
 
-export interface Asked { tags: readonly { id: string; not?: boolean }[]; /** By measure, or `distance` in pc: least and most. */ ranges?: Readonly<Record<string, readonly [number, number]>> }
+type Bounds = readonly [least: number, most: number];
+type EarthRadii = number;
+type Kelvin = number;
+type Parsec = number;
+type Megaparsec = number;
+type WhiteReflectanceRgb = readonly [number, number, number];
+
+export interface Asked {
+  tags: readonly { id: string; not?: boolean }[];
+  ranges?: Readonly<Record<string, Bounds>>;
+}
 type Marks = readonly { id: string; may?: true }[];
-/** To tell neighbours apart: size in Earths, warmth in K. `colour`: what the ball sends back of white light at 610, 550 and 465 nm, as it is drawn from afar. */
-export interface Facts { moons?: number; planets?: number; suns?: number; size?: number; warmth?: number; land?: LandName; colour?: readonly [number, number, number] }
-export interface Found { id: string; of: ThingKind; name: string; kind: string; /** pc from the eye. */ distance: number | null;   where?: Where; sight?: string; craft?: { kind: 'space-station' | 'space-ship'; seed: number }; tags: Marks;   may?: readonly string[]; facts: Facts }
-/** How far it has looked. `pc`: the farthest star; `whole`: all stars nearer than this, pc, 0 while it is among those of the picture. */
-export interface Reach { stars: number; pc: number; whole: number; galaxies: number; mpc: number; done: boolean }
-export interface Open {   total: number; tags: { id: string; count: number }[];   without: { id: string; count: number }[];   more: boolean }
+export interface Facts {
+  moons?: number;
+  planets?: number;
+  suns?: number;
+  size?: EarthRadii;
+  warmth?: Kelvin;
+  land?: LandName;
+  colour?: WhiteReflectanceRgb;
+}
+export interface Found {
+  id: string;
+  of: ThingKind;
+  name: string;
+  kind: string;
+  distance: Parsec | null;
+  where?: Where;
+  sight?: string;
+  craft?: { kind: 'space-station' | 'space-ship'; seed: number };
+  tags: Marks;
+  may?: readonly string[];
+  facts: Facts;
+}
+export interface Reach {
+  stars: number;
+  pc: Parsec;
+  whole: Parsec;
+  galaxies: number;
+  mpc: Megaparsec;
+  done: boolean;
+}
+export interface Open {
+  total: number;
+  tags: { id: string; count: number }[];
+  without: { id: string; count: number }[];
+  more: boolean;
+}
 
 function sorted(q: Asked): { on: Map<string, string[]>; off: string[] } {
   const on = new Map<string, string[]>(), off: string[] = [];

@@ -3,12 +3,15 @@ import { ARCSEC2_PER_SR, blackBody, kelvinOf, lines, log10, ofSurface, type Spec
 import type { Equatorial, PlanetName } from './ephemeris';
 
 export type Kind = 'galaxy' | 'glowing gas' | 'reflecting dust' | 'star cluster' | 'star' | 'planet' | 'moon' | 'Milky Way';
+type Degrees = number;
 export interface Target extends Equatorial {
-  name: string; kind: Kind;
-    v: number;
-  /** Degrees: long and short width. A star: none. */ size?: readonly [number, number];
-    middle?: number;
-  bv?: number; planet?: PlanetName;
+  name: string;
+  kind: Kind;
+  v: number;
+  size?: readonly [longDeg: Degrees, shortDeg: Degrees];
+  middle?: number;
+  bv?: number;
+  planet?: PlanetName;
 }
 const t = (name: string, kind: Kind, raDeg: number, decDeg: number, v: number, longMin = 0, shortMin = longMin, more: Partial<Target> = {}): Target => ({ name, kind, raDeg, decDeg, v, ...(longMin ? { size: [longMin / 60, shortMin / 60] as const } : {}), ...more });
 export const TARGETS: readonly Target[] = [

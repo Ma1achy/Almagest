@@ -1,5 +1,4 @@
 export const MOST = .92;
-/** Cover wanted, from the light the engine would show (0 to 1, as encoded for the screen). */
 export const coverOf = (shown: number, inkIsLight: boolean) => MOST * Math.min(Math.max(inkIsLight ? shown : 1 - shown, 0), 1);
 export const DOTS = { ink: [.45, .27], dry: [.3, .2] } as const;
 export const dotted = (cover: number, [from, room]: readonly [number, number]) => cover <= from ? cover : from + room * (1 - Math.exp((from - cover) / room));
@@ -26,13 +25,26 @@ export class Cells {
     const { nx, ny } = this, soft = (a: Float32Array) => {
       let q = a; for (let k = 0; k < rounds; k++) { const b = new Float32Array(q.length);
         for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { let s = 0, n = 0;
-          for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) { const a1 = i + u, b1 = j + v; if (a1 < 0 || b1 < 0 || a1 >= nx || b1 >= ny) continue; const k1 = (2 - Math.abs(u)) * (2 - Math.abs(v)); s += k1 * q[b1 * nx + a1]!; n += k1; }
+          for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) {
+            const a1 = i + u, b1 = j + v;
+            if (a1 < 0 || b1 < 0 || a1 >= nx || b1 >= ny) continue;
+            const k1 = (2 - Math.abs(u)) * (2 - Math.abs(v));
+            s += k1 * q[b1 * nx + a1]!;
+            n += k1;
+          }
           b[j * nx + i] = s / n; } q = b; } return q; };
     const w = soft(this.want), h = soft(this.have); this.cut = w.map((x, i) => x / Math.max(h[i]!, 1e-6 * this.px * this.px));
     return this;
   }
   at(x: number, y: number) {
-    const u = Math.min(Math.max(x / this.px, 0), this.nx - 1.001), t = Math.min(Math.max(y / this.px, 0), this.ny - 1.001), i = Math.floor(u), j = Math.floor(t), f = u - i, g = t - j, o = j * this.nx + i, c = this.cut;
+    const u = Math.min(Math.max(x / this.px, 0), this.nx - 1.001),
+      t = Math.min(Math.max(y / this.px, 0), this.ny - 1.001),
+      i = Math.floor(u),
+      j = Math.floor(t),
+      f = u - i,
+      g = t - j,
+      o = j * this.nx + i,
+      c = this.cut;
     return (c[o]! * (1 - f) + c[o + 1]! * f) * (1 - g) + (c[o + this.nx]! * (1 - f) + c[o + this.nx + 1]! * f) * g;
   }
 }

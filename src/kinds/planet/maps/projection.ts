@@ -28,7 +28,6 @@ export function stepOf(s: Scale, v: number): number {
   const t = s.of === 'shore' ? v < 0 ? Math.min(.5 - 1e-6, .5 - .5 * v / s.low) : .5 + .5 * v / s.high : s.of === 'signed' ? (v / s.most + 1) / 2 : s.log ? Math.log(Math.max(v, s.low) / s.low) / Math.log(s.high / s.low) : (v - s.low) / (s.high - s.low);
   const n = stepsOf(s); return Math.min(n - 1, Math.max(0, Math.floor(t * n + 1e-9)));
 }
-/** The number at a share of the scale's length, 0 to 1. */
 export const valueAt = (s: Exclude<Scale, { of: 'kinds' | 'regions' }>, t: number) => s.of === 'shore' ? t < .5 ? s.low * (1 - 2 * t) : s.high * (2 * t - 1) : s.of === 'signed' ? s.most * (2 * t - 1) : s.log ? s.low * (s.high / s.low) ** t : s.low + t * (s.high - s.low);
 
 export const toward = (lat: number, lon: number): Vector3 => { const c = Math.cos(lat * DEG); return [c * Math.cos(lon * DEG), c * Math.sin(lon * DEG), Math.sin(lat * DEG)]; };

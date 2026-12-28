@@ -1,20 +1,42 @@
 import { Rand, clamp, mix, sat, smooth } from '../plans/kit';
 import { type Genome, type Home, LAWS } from '../../alien/life-core/genome';
 
+type UnitShare = number;
 export interface Reach {
-    n: number; rows: number; from: number; to: number;
-    rise: number;
-  L: number;   r: number; taper: number;
-    segs: number;   upper: number;
-    splay: number; bend: number; way: number;
-  /** What it does, 0..1 each. */ load: number; web: number; grip: number;   head: number;
-    carry: number; hang: number;
-  toes: number; foot: number; claw: number;   meat: number }
+  n: number;
+  rows: number;
+  from: number;
+  to: number;
+  rise: number;
+  L: number;
+  r: number;
+  taper: number;
+  segs: number;
+  upper: number;
+  splay: number;
+  bend: number;
+  way: number;
+  load: UnitShare;
+  web: UnitShare;
+  grip: UnitShare;
+  head: UnitShare;
+  carry: number;
+  hang: number;
+  toes: number;
+  foot: number;
+  claw: number;
+  meat: number;
+}
 export interface Form {
   core: {   radial: number;   girth: number[]; deep: number; arch: number; pitch: number; hump: number; humpAt: number;   bands: number; band: number; keel: number; sag: number };
   reach: Reach[];
   face: { snout: number; jaw: number; beak: number; eyes: number; eye: number; stalk: number;   pupil: number; iris: number; ears: number; horn: number; hornN: number; hornBend: number; lip: number; vents: number;   palps: number; palp: number;   frill: number };
-  hide: {   scale: number; scaly: number; plate: number; crease: number; slack: number; fur: number; furL: number; gloss: number; wet: number; dark: number; warm: number; cool: number;   layer: number; pale: number; mark: number; feed: number; kill: number; stretch: number; size: number; counter: number; /** Where the dark pigment gathers beside the marks: legs, back, head; and how the tone runs from front to hind, -1..1. */ socks: number; saddle: number; mask: number; run: number };
+  hide: {
+    scale: number; scaly: number; plate: number; crease: number; slack: number;
+    fur: number; furL: number; gloss: number; wet: number; dark: number; warm: number; cool: number;
+    layer: number; pale: number; mark: number; feed: number; kill: number; stretch: number; size: number; counter: number;
+    socks: UnitShare; saddle: UnitShare; mask: UnitShare; run: number;
+  };
   ways: {   hop: number; roll: number; bag: number; wing: number;   sit: number; herd: number;   colony: number };
   back: {   h: number; n: number; skin: number; from: number; to: number; leaf: number };
   shell: { cover: number; ridge: number; spike: number }; lamps: number }

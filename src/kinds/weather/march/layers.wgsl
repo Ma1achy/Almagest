@@ -1,5 +1,4 @@
 // source: core/src/shapes.rs (Sheet::at); km
-// The patterns have drifted tens of thousands of km. Where the eye stands in each is worked out beforehand (kinds/weather/layers.ts): `*_at` are places in cells there, whole repeats left out, w: cells a km.
 const LAYERS = 5u;
 const RING = 1152;
 struct Layer {
@@ -8,7 +7,7 @@ struct Layer {
   fall: vec4f,
   span: vec4f,
   roll: vec4f,
-  roll_at: vec4f,              // x: the eye's place in them, waves; y: hours of the pattern
+  roll_at: vec4f,
   hole_at: vec4f,
   hole_in: vec4i,
   fine_at: array<vec4f, 6>,
@@ -18,7 +17,7 @@ struct Whole { layers: array<Layer, LAYERS> }
 @group(0) @binding(14) var<uniform> whole: Whole;
 @group(0) @binding(15) var t_plan: texture_2d_array<u32>;
 @group(0) @binding(16) var t_plan_rest: texture_2d_array<u32>;
-struct Seen { drops: f32, ice: f32, way: f32 }   // extinctions, 1/km; how far it is surely clear, or nothing changes
+struct Seen { drops: f32, ice: f32, way: f32 }
 fn seen_at(l: f32, foot: f32) -> f32 { return sm(1.6, 3.6, l / max(foot, 1e-5)); }
 fn blown(at: vec4f, p: vec3f) -> vec4f { return billow(at.xyz + p * at.w); }
 fn plan_texel(n: u32, ring: i32, i: vec2i) -> vec4f {

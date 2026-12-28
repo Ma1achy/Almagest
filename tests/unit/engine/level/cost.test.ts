@@ -4,17 +4,22 @@ import { once } from 'node:events';
 import { fieldsWith, groundOfCell, worldFor } from '../../../../src/engine/fields/near';
 import { growthOf } from '../../../../src/makers/flora/sites/grown';
 import { treesIn } from '../../../../src/engine/life/tree/sown';
-import { cellsRound, placeContext, settingsOf, type Placed } from '../../../../src/engine/things/place';
+import { cellsRound, placeContext, settingsOf } from '../../../../src/engine/things/place';
 import { herb } from '../../../../src/kinds/herb/world';
 import { tree } from '../../../../src/kinds/tree/world';
 import { farWood } from '../../../../src/kinds/far-wood/world';
 import { filmGround } from '../film-ground';
 import { start, program } from '../things/worker';
+import type { Item } from '../../../../src/makers/records/things';
+import type { Tree } from '../../../../src/engine/life/tree/record';
+import type { Wood, FarTree } from '../../../../src/kinds/far-wood/world';
+import type { Bed, Herb } from '../../../../src/kinds/herb/world';
+import type { AnyKind } from '../../../../src/engine/things/kind';
 
 const tenDigits = (_: string, v: unknown) =>
   typeof v === 'number' && Number.isFinite(v) ? Number(Math.abs(v) >= 1 ? v.toPrecision(10) : v.toFixed(10)) + 0 : v;
 const digest = (data: unknown) => createHash('sha256').update(JSON.stringify(data, tenDigits)).digest('hex');
-const positions = (items: Placed['items']) => items.map(({ n, place, data }) => [n, place, data.form, data.size, data.own, data.open, data.tallM]);
+const positions = (items: Item<Tree, object>[]) => items.map(({ n, place, data }) => [n, place, data.form, data.size, data.own, data.open, data.tallM]);
 
 it('compares item hashes to ten digits across machines while catching tenth-digit drift', () => {
   expect(digest([5464916.425770756, -0.0025321581334999997, -0])).toBe(
@@ -34,15 +39,16 @@ it('measures cold and repeated cells and keeps individual trees and herbs bit fo
         worker.postMessage({ source: 'place', job: 'cell', id: 1, data });
         const [r] = await once(worker, 'message');
         if (r.error) throw Error(r.error);
-        return { items: r.made.items as Placed['items'], ms: r.ms, parts: r.parts };
+        return { items: r.made.items as Item<object, object>[], ms: r.ms, parts: r.parts };
       }
       let hash: string | undefined, exact: string | undefined;
       for (const pass of ['cold', 'warm']) {
         const { items, ms, parts } = await ask(true);
         const startRows = performance.now();
+        const measured: AnyKind = kind;
         for (const item of items) {
-          kind.fixed(item.data);
-          for (const part of item.pieces!) kind.piece!.values(part);
+          measured.fixed(item.data);
+          for (const part of item.pieces!) measured.piece!.values(part);
         }
         console.log(kind.id, layer, pass, JSON.stringify({ ms, ...parts, rowsMs: performance.now() - startRows }));
         expect(items.length).toBeGreaterThan(0);
@@ -53,11 +59,11 @@ it('measures cold and repeated cells and keeps individual trees and herbs bit fo
         if (kind === farWood) {
           expect(parts.woodN).toBeGreaterThan(0);
           expect(parts.climateN).toBeLessThan(2000);
-          expect(items.every(t => t.data.gather === 2)).toBe(true);
+          expect((items as Item<Wood, FarTree>[]).every(t => t.data.gather === 2)).toBe(true);
         }
         if (kind === herb) {
           expect(parts.groundN ?? 0).toBeLessThan(10);
-          const beds = items.map(item => {
+          const beds = (items as Item<Bed, Herb>[]).map(item => {
             const { largest, ...bed } = item.data;
             expect(largest).toBe(Math.max(...item.pieces!.map(p => p.size)));
             return { ...item, data: bed };
@@ -69,7 +75,7 @@ it('measures cold and repeated cells and keeps individual trees and herbs bit fo
         if (kind === tree && pass === 'warm') {
           const full = await ask(false);
           expect(digest(full.items)).toBe('b67df4fcc6a1d0c0719009bef83c4d816c56e764757bc8fe9d28d9ad562523c2');
-          expect(digest(positions(items))).toBe(digest(positions(full.items)));
+          expect(digest(positions(items as Item<Tree, object>[]))).toBe(digest(positions(full.items as Item<Tree, object>[])));
           expect(items.some(t => t.whole)).toBe(true);
         }
       }

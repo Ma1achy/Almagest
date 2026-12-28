@@ -25,6 +25,9 @@ const HEAVY: Like = [[0.02, 'a mouse'], [0.3, 'a rat'], [1.2, 'a hedgehog'], [4.
 const find = (l: Like, x: number) => { let b: readonly [number, string] | null = null, d = 0.24; for (const e of l) { const q = Math.abs(log(x / e[0])); if (q < d) { d = q; b = e; } } return b?.[1] ?? null; };
 export const heavyLike = (kg: number) => find(HEAVY, kg);
 export const highLike = (m: number) => { const r = find(HIGH, m); return r && !/ (long|wide|high)$/.test(r) ? r : null; };
-const COMPASS = ['east', 'east by north', 'north-east', 'north by east', 'north', 'north by west', 'north-west', 'west by north', 'west', 'west by south', 'south-west', 'south by west', 'south', 'south by east', 'south-east', 'east by south'];
-/** Degrees from east, as the settlements' record has them. */
-export const compass = (deg: number) => COMPASS[Math.round(deg / 22.5) % 16]!;
+const COMPASS = [
+  'east', 'east by north', 'north-east', 'north by east', 'north', 'north by west',
+  'north-west', 'west by north', 'west', 'west by south', 'south-west', 'south by west',
+  'south', 'south by east', 'south-east', 'east by south',
+];
+export const compass = (degFromEast: number) => COMPASS[Math.round(degFromEast / 22.5) % 16]!;

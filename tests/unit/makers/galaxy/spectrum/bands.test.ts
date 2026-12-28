@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { compileBandLut, galaxyRedshifts, observationAt } from '../../../../../src/makers/galaxy/spectrum/spectra';
+import { compileBandLut } from '../../../../../src/makers/galaxy/spectrum/spectra';
+import { galaxyRedshifts, observationAt } from '../../../../../src/makers/galaxy/spectrum/photometry';
 import { LUT_FLUX } from '../../../../../src/makers/galaxy/spectrum/band-table';
 import { makeDefaultObs } from '../../../../../src/engine/camera/defaults';
 

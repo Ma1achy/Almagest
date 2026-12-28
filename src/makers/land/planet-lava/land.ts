@@ -8,7 +8,6 @@ export function newLand(n: number, size: number, base: (x: number, y: number) =>
   const L: Land = { n, size, h: shared(n * n), id: shared(n * n).fill(-1), thick: shared(n * n), s: shared(n * n), dx: shared(n * n), dy: shared(n * n), flux: shared(n * n) }, c = size / n;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) L.h[j * n + i] = base((i + 0.5) * c - size / 2, (j + 0.5) * c - size / 2); return L;
 }
-/** hold: thickness (m) kept on a slope of 0.05; it grows on flat ground. Volume in m3, fed in pulses. */
 export function erupt(L: Land, e: Eruption, pulses = 60): number {
   const n = L.n, c = L.size / n, T = new Float32Array(n * n), S = new Float32Array(n * n).fill(1e9), Q = new Float32Array(n * n), DX = new Float32Array(n * n), DY = new Float32Array(n * n), qd = new Uint8Array(n * n), O = [1, -1, n, -n, n + 1, n - 1, -n + 1, -n - 1], D = [1, 1, 1, 1, 1.414, 1.414, 1.414, 1.414], drop = new Float64Array(8); let work = 0;
   const src: number[] = []; const m = e.line ? Math.ceil(Math.hypot(...e.line) / c) + 1 : 1; for (let k = 0; k < m; k++) { const x = e.x + (e.line ? e.line[0] * k / m : 0), y = e.y + (e.line ? e.line[1] * k / m : 0); src.push(Math.floor((y + L.size / 2) / c) * n + Math.floor((x + L.size / 2) / c)); }

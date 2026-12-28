@@ -1,3 +1,4 @@
+import type { KmPerSecond, HydrogenPerCm3, ErgPerSecond, MillionSolarLuminosities } from '../../laws/types';
 import { sceneField, type SceneDust } from '../gas/birthplace';
 import { random } from '../gas/clouds';
 import type { AnalyticDiscGas } from '../gas/field';
@@ -13,10 +14,8 @@ export const ShellKind = { OLD: 0, BALMER: 1, EJECTA: 2, THREADS: 3, WIND: 4, BO
 export interface Shell {
   id: string; kind: number;
   centre: V3;
-  /** Mean radius, pc; age, kyr; mean speed, km/s; mean density met, H per cm^3. */
-  radiusPc: number; ageKyr: number; speed: number; n: number;
-  /** H-alpha, [O III] 5007, the [N II] pair, the [S II] pair with [O I], erg/s; smooth synchrotron light, 1e6 Lsun r. */
-  ha: number; o3: number; n2: number; s2: number; synchrotron: number;
+  radiusPc: number; ageKyr: number; speed: KmPerSecond; n: HydrogenPerCm3;
+  ha: ErgPerSecond; o3: ErgPerSecond; n2: ErgPerSecond; s2: ErgPerSecond; synchrotron: MillionSolarLuminosities;
   nitrogen: number;
   cover: number; soft: number;
   slope: number; along: number;
@@ -56,7 +55,7 @@ export function remnants(gas: AnalyticDiscGas, dust: SceneDust, donors: readonly
     along: 0.18 + 0.5 * random(seed, key, 44), slope: 0.035 + 0.05 * random(seed, key, 45), synchrotron: 0, o3: 0, n2: 0, s2: 0, nitrogen: nitrogenAt(centre) });
 
   /** The causes of one remnant's shape; mass: the star's at birth (0: Type Ia). Shares and sources: docs/objects/variety.md. */
-  const causes = (key: number, centre: V3, n: number, mass: number, size: number): Surroundings => {
+  const causes = (key: number, centre: V3, n: HydrogenPerCm3, mass: number, size: number): Surroundings => {
     const u = (l: number) => random(seed, key, l), e = plain(centre), field = unit(seed, key, 40);
     e.grain = 0.7 + 0.7 * u(46);
     e.slope = { dir: unit(seed, key, 50), perPc: 1 / logn(key, 52, mass ? 35 : 60, 0.6) };
@@ -78,12 +77,11 @@ export function remnants(gas: AnalyticDiscGas, dust: SceneDust, donors: readonly
     if (mass && u(82) < 0.08) e.jets = { axis: unit(seed, key, 83), ln: keep * (1.6 + 1.6 * u(85)) };
     return e;
   };
-  /** Pulsar speed, km/s: two Maxwellians, 42 % slow (128) and the rest fast (298). */
+  // source: Two Maxwellians for pulsar kicks, 42% at 128 km/s and the rest at 298 km/s.
   const kick = (key: number) => { const s = random(seed, key, 90) < 0.42 ? 128 : 298; return s * Math.hypot(normal(seed, key, 91), normal(seed, key, 93), normal(seed, key, 95)); };
 
   const hollow = (key: number, at: V3) => random(seed, key, 20) >= 1 / (1 + (1 / OUTSIDE - 1) * (0.4 / around(at)) ** 1.2);
   const ageOf = (key: number) => Math.max(0.15, WINDOW_KYR * random(seed, key, 1));
-  /** older: the group's remnants still standing when this one goes off. Returns its own radius now, pc. */
   const explode = (key: number, centre: V3, mass: number, older: readonly { at: V3; radius: number }[] = []): number => {
     const ia = !mass, age = ageOf(key), n = around(centre);
     const E = Math.exp(Math.log(0.6) + 0.6 * Math.max(-1.5, Math.min(1.5, normal(seed, key, 2)))), M = ia ? 1.4 : mass > 30 ? 6 : Math.max(5, 0.75 * mass);
@@ -99,19 +97,26 @@ export function remnants(gas: AnalyticDiscGas, dust: SceneDust, donors: readonly
     const pulsar = !ia && mass < 25, away = times(unit(seed, key, 97), kick(key) * age * 1.0227e-3), dead = (at: V3) => centre.map((x, i) => x + at[i]! * pc) as V3;
     // source: Cas A (~1.5) & N132D/G292 (~0.2) ejecta ratios
     const rich = 1.5 * Math.exp(-Math.max(0, mass - 12) / 7) + 0.15;
-    if (!ia && age <= 3) for (const l of [0, 1]) shells.push({ ...b, ...id, id: `c${key}.${l}`, key: key + 0x400000 * l, kind: ShellKind.EJECTA, radiusPc: Math.min(0.68 * f.radius, 4 * age) * (l ? 0.94 : 1), speed: 5000,
+    if (!ia && age <= 3) for (const l of [0, 1]) shells.push({ ...b, ...id, id: `c${key}.${l}`,
+      key: key + 0x400000 * l, kind: ShellKind.EJECTA, radiusPc: Math.min(0.68 * f.radius, 4 * age) * (l ? 0.94 : 1),
+      speed: 5000,
       // source: Cas A knot optical luminosity (~1e36 erg/s)
       ha: 0, o3: 0.5 * 8e35 / Math.max(0.3, age), s2: 0.5 * rich * 8e35 / Math.max(0.3, age), cover: 0.6, soft: 0.15, slope: 0.02 });
     if (pulsar && age < 12 && random(seed, key, 8) < 0.3) {
       // source: Crab Nebula at 1 kyr (5500 Lsun, ~2e36 erg/s lines)
       const r = pulsarRadius(age) * Math.min(1, 6 / age), q = 0.15 + 0.75 * random(seed, key, 9) ** 1.5, fade = (1 + age / 0.7) ** -2.5 / (1 + 0.97 / 0.7) ** -2.5;
       const pushed = times(e.slope!.dir, -0.25 * r * Math.min(1, Math.max(0, age - 4) / 4)), at = dead(away.map((x, i) => x + pushed[i]!) as V3);
-      for (const [l, w] of [[0, 0.6], [1, 0.4]] as const) shells.push({ ...b, ...id, centre: at, id: `p${key}.${l}`, key: key + 0x400000 * l, kind: ShellKind.THREADS, radiusPc: r * (l ? 0.8 : 1), speed: 1500,
+      for (const [l, w] of [[0, 0.6], [1, 0.4]] as const) shells.push({ ...b, ...id, centre: at, id: `p${key}.${l}`,
+        key: key + 0x400000 * l, kind: ShellKind.THREADS, radiusPc: r * (l ? 0.8 : 1), speed: 1500,
         ha: w * 1e36 * fade, o3: w * 3.0e36 * fade, n2: w * 1.6e36 * fade, s2: w * 1.8e36 * fade, synchrotron: l ? 0 : 5.5e-3 * fade, cover: 1, soft: 0, slope: 0, stretch: q });
     }
     if (pulsar && age > 15 && Math.hypot(...away) > 0.68 * f.radius && random(seed, key, 98) < 0.2) {
       const way = times(away, 1 / Math.hypot(...away));
-      shells.push({ ...b, ...id, centre: dead(away), axis: way, id: `k${key}`, key: key + 0x800000, kind: ShellKind.BOW, radiusPc: 0.05 + 0.15 * random(seed, key, 99), speed: 400, ha: 3e31, cover: 1, soft: 0.2, slope: 0.03 });
+      shells.push({
+        ...b, ...id, centre: dead(away), axis: way, id: `k${key}`, key: key + 0x800000,
+        kind: ShellKind.BOW, radiusPc: 0.05 + 0.15 * random(seed, key, 99), speed: 400, ha: 3e31, cover: 1, soft: 0.2,
+        slope: 0.03
+      });
     }
     if (light.ha < 2e33) { out.hidden++; return f.radius; }
     if (light.share < 0.01) {
@@ -167,7 +172,11 @@ export function remnants(gas: AnalyticDiscGas, dust: SceneDust, donors: readonly
       if (L(18) < 0.2) { const r = R * (0.6 + 1.2 * L(19)); e.cloud = { at: times(unit(seed, key, 20), r + R * (0.5 + 0.4 * L(26))), radius: r, ln: 1.5 + 2 * L(27) }; }
       const stretch = L(28) < 0.25 ? 0.4 + 0.5 * L(8) : 0.25 * L(8);
       const shell = { ...b, ageKyr: 30, speed: 80, n, stretch, soft }, o = L(29) ** 1.5;
-      shells.push({ ...shell, id: `w${key}`, kind: ShellKind.WIND, radiusPc: R, ha: 1.1 * ha, o3: (0.1 + 0.6 * o + 0.4 * o * HA_PER_HB) * ha, n2: n2Over * ha, s2: s2Over * ha, cover: [0.95, 0.35 + 0.2 * L(31), 0.65][kind]!, slope: 0.03 + 0.05 * L(32) });
+      shells.push({
+        ...shell, id: `w${key}`, kind: ShellKind.WIND, radiusPc: R, ha: 1.1 * ha,
+        o3: (0.1 + 0.6 * o + 0.4 * o * HA_PER_HB) * ha, n2: n2Over * ha, s2: s2Over * ha,
+        cover: [0.95, 0.35 + 0.2 * L(31), 0.65][kind]!, slope: 0.03 + 0.05 * L(32)
+      });
       out.windBubbles++;
     }
   }

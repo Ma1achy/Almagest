@@ -1,5 +1,4 @@
-// Follows march.wgsl, for the check against the old program. In: way 3, grain; out: ten bands on the way, what is left of each to the ground or beyond, km to the ground, steps, depth of cloud.
-struct Eye { at: vec4f }   // the eye in this frame; w: a pixel, rad
+struct Eye { at: vec4f }
 @group(0) @binding(7) var<uniform> eye: Eye;
 @group(0) @binding(8) var<storage, read_write> rays: array<vec4f>;
 @compute @workgroup_size(1) fn trace(@builtin(global_invocation_id) g: vec3u) {

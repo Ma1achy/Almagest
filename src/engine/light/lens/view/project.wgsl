@@ -1,13 +1,13 @@
 struct BentView {
   right: vec4f, up: vec4f, fwd: vec4f,
-  x: vec4f, y: vec4f, z: vec4f,             // the ray's axes on the scene's; w: how much of the shift of colour and of the beaming shows (0 to 1), first row
-  eye: vec4f, white: vec4f,                 // of the ray, its units; white: light a steradian of brightness 1 at 5800 K; w: rays a pixel's side
+  x: vec4f, y: vec4f, z: vec4f,
+  eye: vec4f, white: vec4f,
 }
-struct BentRay { dir: vec3f, g: f32, own: vec3f, state: u32 }   // g: frequency seen over sent; own: light a steradian, seen
+struct BentRay { dir: vec3f, g: f32, own: vec3f, state: u32 }
 const BENT_DARK = 0u; const BENT_SKY = 1u; const BENT_OWN = 2u;
 @group(0) @binding(0) var<uniform> view: BentView;
-@group(0) @binding(1) var bent_out: texture_storage_2d<rgba32uint, write>;   // light a steradian, the bits of 32-bit numbers; w: rays that saw nothing, a share
-@group(0) @binding(2) var<storage, read> bent_heat: array<vec4f>;             // ln of black body light by ln of temperature, 300 K to 3e8 K, in the bands in use
+@group(0) @binding(1) var bent_out: texture_storage_2d<rgba32uint, write>;
+@group(0) @binding(2) var<storage, read> bent_heat: array<vec4f>;
 // #sky @group(0) @binding(4) var<storage, read> star_cell: array<u32>;               // first star of each cell of an even net in longitude and height
 // #sky @group(0) @binding(5) var<storage, read> star_list: array<vec4f>;              // in twos: direction on the scene's axes and distance, scene units; light in each band, nMgy, and how much of the dust before it is still to be taken
 @group(0) @binding(3) var<storage, read> bent_slide: array<vec4f>;
@@ -45,7 +45,10 @@ fn slid(l: vec3f, gc: f32) -> vec3f {
 // #sky   return o / sqrt(det);
 // #sky }
 // #sky fn to_sky(v: vec3f) -> vec3f { return v.x * view.x.xyz + v.y * view.y.xyz + v.z * view.z.xyz; }
-fn way_at(at: vec2f) -> BentRay { let p = vec2f(at.x - 0.5 * view.right.w, 0.5 * view.up.w - at.y) * view.fwd.w; return bent_ray(p, normalize(view.fwd.xyz + p.x * view.right.xyz + p.y * view.up.xyz)); }
+fn way_at(at: vec2f) -> BentRay {
+  let p = vec2f(at.x - 0.5 * view.right.w, 0.5 * view.up.w - at.y) * view.fwd.w;
+  return bent_ray(p, normalize(view.fwd.xyz + p.x * view.right.xyz + p.y * view.up.xyz));
+}
 @compute @workgroup_size(8, 4)
 fn bent_main(@builtin(global_invocation_id) g: vec3u) {
   let id = vec2u(g.x, g.y + u32(view.z.w)); if (f32(id.x) >= view.right.w || f32(id.y) >= view.up.w) { return; }

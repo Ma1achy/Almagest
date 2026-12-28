@@ -1,14 +1,14 @@
 import type { AnalyticDiscGas } from '../physics/gas/field';
 import { clump, LEVELS, type SceneDust } from '../physics/gas/birthplace';
 import { solveVertical, verticalAt, type VerticalTable } from '../physics/gas/flow/vertical';
-import { evalYoungMidplaneZ, type GalaxyStructureContext } from '../subsystems/galaxy-field';
+import { type GalaxyStructureContext } from '../subsystems/galaxy-field';
+import { evalYoungMidplaneZ } from '../subsystems/disc/warp';
 
 type V3 = [number, number, number];
 interface Births { dust: string; at: Map<string, V3> }
 const cache = new WeakMap<AnalyticDiscGas, Births>();
 const first = new WeakMap<AnalyticDiscGas, VerticalTable>();
 
-/** Scene position of the birth clump. r in kpc, phi in the disc plane. Fixed per slot and generation. */
 export function birthplace(ctx: GalaxyStructureContext, gas: AnalyticDiscGas, dust: SceneDust, slot: number, generation: number, r: number, phi: number): V3 {
   const field = JSON.stringify(dust), key = `${slot}.${generation}.${r}.${phi}`;
   let births = cache.get(gas);

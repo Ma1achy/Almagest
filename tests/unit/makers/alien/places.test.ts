@@ -1,5 +1,5 @@
 import { valueOf } from '../../names/value';
-/** The old alien places in the engine: the same ground, the same things and the same sky as their makers had (wild-worlds of cloud/wild-worlds a1f5b459d, run by itself). */
+// source: cloud/wild-worlds a1f5b459d
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { convertVector } from '../../../../src/core/camera/frames';
@@ -47,7 +47,8 @@ describe('things', () => {
   it('a nearer level has more of the shape, the last all of it', () => {
     const meshes = laidScene(alienScene(view).scene).meshes, l = alienLaid(view).find(x => 'parts' in x.shape.of && x.shape.of.parts.length === 1 && meshes[x.shape.of.parts[0]!.mesh]!.triangles > 20000)!, made = Array.from({ length: LEVELS }, (_, k) => wordsOf(alienMaker, l.shape.of, k)), tris = made.map(m => m.index.length / 3);
     for (let k = 1; k < LEVELS; k++) expect(tris[k]).toBeGreaterThan(tris[k - 1]!);
-    expect(tris[LEVELS - 1]).toBe(meshes[(l.shape.of as unknown as { parts: { mesh: number }[] }).parts[0]!.mesh]!.triangles);
+    if (!('parts' in l.shape.of)) throw new Error('expected parts');
+    expect(tris[LEVELS - 1]).toBe(meshes[l.shape.of.parts[0]!.mesh]!.triangles);
     const f = new Float32Array(made[0]!.words.buffer); let out = 0; for (let v = 0; v < f.length; v += WORDS) for (let c = 0; c < 3; c++) out = Math.max(out, Math.abs(f[v + c]! - l.shape.mid[c]!) - l.shape.half[c]!); expect(out).toBeLessThan(1e-4);
     expect(item(0, { frame: 'x', offset: [0, 0, 0], turn: [0, 0, 0, 1] }, l).pieces!.length).toBe(l.copies.length);
   });
@@ -82,7 +83,7 @@ describe('places of alien-lands', () => {
     for (const [x, y, z, ...c] of was.land as [number, number, number, ...number[]][]) { const p = sc.bare!.site.at(x, y); near(p.z, z); sc.bare!.colour(x, y, p, 0.3).forEach((v, i) => near(v, c[i]!)); }
   }, key === 'lyre' ? 580000 : 120000);
 });
-/** Of the old programs in Rust: islands of cloud/sea-islands by view, their books, counts of each kind, and heights; the places of cloud/rock-world. */
+// source: cloud/sea-islands, cloud/rock-world
 interface OldIsle { name: string; n: number; tris: number; at: number[]; hides: number; meshes: number; lamps: number; tally: [string, number][]; sunk: number; lean: number[]; land: number[][] }
 describe('floating islands of the sea', () => {
   const views = (old.isles ?? {}) as Record<IsleView, { eye: number[]; isles: OldIsle[] }>;

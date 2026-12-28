@@ -4,7 +4,6 @@ import {
 import { plasmaFrequency } from './freefree';
 import type { PhotonField } from './opacity';
 
-
 const GEV = 1e9 * EV;
 const MP_GEV = 0.93827209, MPI_GEV = 0.1349768;
 const beta2 = (t: number, m: number) => t * (t + 2 * m) / (t + m) ** 2;
@@ -21,7 +20,6 @@ export function protonLIS(t: number) {
 
 /** Gaisser 2012 (arXiv:1111.6675) Table 1, Galactic populations 1 and 2: [Z, A, a1, gamma1, a2]; cutoffs 4 and 30 PV, gamma2 = 1.4. */
 const NUCLEI = [[1, 1, 7860, 1.66, 20], [2, 4, 3550, 1.58, 20], [7, 14, 2200, 1.63, 13.4], [13, 26.98, 1430, 1.67, 13.4], [26, 55.85, 2120, 1.63, 13.4]] as const;
-/** Galactic nucleons (all nuclei), m^-2 s^-1 sr^-1 GeV^-1 at energy per nucleon e (GeV). Extragalactic population 3 is left out: it does not fill the disc's gas in excess of elsewhere. */
 export function nucleonFlux(e: number) {
   let s = 0;
   for (const [z, a, a1, g1, a2] of NUCLEI) {
@@ -60,7 +58,6 @@ export function electronLIS(t: number): number {
   const s = (e: number) => e ** -3.1 * (1 + (e / 900) ** 8) ** (-0.8 / 8);
   return electronLIS(100) * s(t) / s(100);
 }
-/** Flux (per m^2 s sr GeV) to number density per GeV (cm^-3), at speed beta c. */
 const density = (flux: number, b: number) => 4 * Math.PI * flux * 1e-4 / (b * C);
 
 /** Inelastic pp cross-section, cm^2 (Kelner et al. 2006, arXiv:astro-ph/0606058, Eq. 79), at total energy e (GeV). */
@@ -78,7 +75,6 @@ export function kelnerGamma(x: number, eTeV: number) {
   const y = x ** b, D = 1 + k * y * (1 - y);
   return B * Math.log(x) / x * ((1 - y) / D) ** 4 * (1 / Math.log(x) - 4 * b * y / (1 - y) - 4 * k * b * y * (1 - 2 * y) / D);
 }
-/** Threshold proton kinetic energy for one pion, GeV. */
 const T_TH = 2 * MPI_GEV + MPI_GEV ** 2 / (2 * MP_GEV);
 /** Inclusive pi0 cross-section, cm^2, at proton kinetic energy t (GeV): Kafexhiu et al. 2014 (PRD 90, 123014; arXiv:1406.7369) Eqs. 1-7, measured data to 2 GeV and Geant 4 above. */
 export function sigmaPi0(t: number) {
@@ -126,7 +122,6 @@ export function pionEmissivity(eGev: number, flux = effectiveProtonFlux) {
   return 1e-4 * (lo + hi);
 }
 
-/** Electron bremsstrahlung per hydrogen atom, photons s^-1 sr^-1 GeV^-1, in the screened limit with helium at 10 % by number. */
 export function bremsEmissivity(eGev: number, flux = electronLIS) {
   const perH = 1.008 / (6.02214076e23 * 63.04) + 0.0977 * 4.0026 / (6.02214076e23 * 94.32);
   const me = MEC2_EV / 1e9;
@@ -144,7 +139,6 @@ function comptonKernel(g: number, eps: number, e1: number) {
   if (q <= 1 / (4 * g * g) || q > 1) return 0;
   return 3 / 4 * SIGMA_T * C / (g * g) / eps * (2 * q * Math.log(q) + (1 + 2 * q) * (1 - q) + 0.5 * (G * q) ** 2 / (1 + G * q) * (1 - q));
 }
-/** 4 pi j_nu from inverse Compton, erg s^-1 cm^-3 Hz^-1, for an electron flux on an isotropic field. */
 export function inverseComptonEmissivity(nu: number, field: PhotonField, flux = electronLIS) {
   assertInDomain(nu, 'inverse Compton');
   const e1 = H * nu, kT = KB * field.T, me = MEC2_EV / 1e9;
@@ -163,11 +157,7 @@ export function synchrotronG(x: number) {
   const c = Math.cbrt(x), c2 = c * c, c4 = c2 * c2;
   return 1.808 * c / Math.sqrt(1 + 3.4 * c2) * (1 + 2.21 * c2 + 0.347 * c4) / (1 + 1.353 * c2 + 0.217 * c4) * Math.exp(-x);
 }
-/**
- * 4 pi j_nu of the electrons in a field of b gauss, erg s^-1 cm^-3 Hz^-1.
- * ne (cm^-3) adds the Razin effect: in a plasma the beaming angle widens and
- * emission dies below about 20 n_e / B (Hz), long before the plasma cutoff.
- */
+// source: Razin suppression below about 20 nₑ/B Hz for B in gauss and nₑ in cm⁻³.
 export function synchrotronEmissivity(nu: number, b: number, ne = 0, flux = electronLIS) {
   assertInDomain(nu, 'synchrotron');
   const r = (plasmaFrequency(ne) / nu) ** 2;
@@ -182,6 +172,5 @@ export function synchrotronEmissivity(nu: number, b: number, ne = 0, flux = elec
   }, Math.max(1.001, gRef / 30), Math.max(gRef * 1e3, 1e3), 300);
 }
 
-/** Photons per s sr GeV to 4 pi nu L_nu style power: E^2 q 4 pi in erg s^-1. */
 export const powerPerLogE = (eGev: number, q: number) => 4 * Math.PI * eGev * eGev * q * GEV;
 export const gevOfNu = (nu: number) => evOfNu(nu) / 1e9;

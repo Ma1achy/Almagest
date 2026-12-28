@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import common from '../../../../../src/kinds/planet/shaders/common.wgsl?raw';
 import resolve from '../../../../../src/kinds/planet/shaders/cloud-resolve.wgsl?raw';
-import world from '../../../../../src/kinds/planet/living/world.wgsl?raw';
+import world from '../../../../../src/kinds/planet/living/air/puffs.wgsl?raw';
 
 const take = (code: string, name: string) => {
   const from = code.indexOf(`fn ${name}(`); expect(from, name).toBeGreaterThanOrEqual(0); const to = code.indexOf('\n}', from), line = code.indexOf('\n', from), one = code.slice(from, line).trimEnd().endsWith('}');

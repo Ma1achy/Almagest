@@ -1,2 +1,2 @@
-/** Small meshes and turns for growing things, by the old maker (makers/flora/growth/kit.ts). Metres, z up. */
+// source: makers/flora/growth/kit.ts
 export * from './growth/kit';

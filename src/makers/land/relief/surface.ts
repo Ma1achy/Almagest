@@ -7,16 +7,16 @@ import { dexp, dpow } from './det.ts';
 import { type Site, breach, envelope, deltas, glaciers, lakes, rivers, scree, shelf } from './shape.ts';
 import { type Cone, coneAt, coneShare } from './forms.ts';
 
-/** The sea stood lower while the rivers cut, then rose: valleys near the coast are drowned. m; 120 m on Earth, but silt has filled most. */
+// source: ESTIMATE, post-glacial sea-level rise 120 m partially silted to -35 m
 export const LOW = -35;
 export const CORE = 512, APRON = 96, SIDE = CORE + 2 * APRON, LEVELS = [3, 6, 9, 12], BLEND = 30;
 export const GIVEN = 40;
 const LEAD = 48;
 export interface Inputs { base: number; ksn: number; strain: number; along: number; run: number; T: number; crystal: number; arid: number }
-export interface Source { w: World; R: number; seed: number; sea: boolean; gscale: number;   lapse: number;   /** how much colder the ice age was, K */ cooling: number;   cones: Cone[]; at(d: Vector3, o: Inputs): void }
+export interface Source { w: World; R: number; seed: number; sea: boolean; gscale: number; lapse: number; cooling: number; cones: Cone[]; at(d: Vector3, o: Inputs): void }
 export interface Map2 {
   level: number; f: number; i: number; j: number; dx: number; n: number; step: number; u0: number; v0: number;
-  h: Float32Array; A: Float32Array; rec: Int32Array; U: Float32Array; water: Float32Array;   arm: Float32Array; ice: Float32Array; fresh: Float32Array;   /** ice carried by the drainage tree in the ice age and today, m3 a year; levels 6 and 9 */ past: Float32Array; now: Float32Array; seconds: number;
+  h: Float32Array; A: Float32Array; rec: Int32Array; U: Float32Array; water: Float32Array; arm: Float32Array; ice: Float32Array; fresh: Float32Array; past: Float32Array; now: Float32Array; seconds: number;
 }
 export type Key = [number, number, number, number];
 export const colour = (i: number, j: number) => (i & 1) | (j & 1) << 1;
@@ -59,7 +59,7 @@ export class Land {
 
   private nodes = new Map<number, Inputs>(); private out: Inputs = BLANK();
   inputs(d: Vector3): Inputs {
-    const K = Math.max(8, Math.round(this.s.R / 1500)), f = sector(d), x = (faceU + 1) * K, y = (faceV + 1) * K, i = Math.floor(x), j = Math.floor(y), p = x - i, q = y - j, o = this.out, R = this.s.R;
+    const K = Math.max(8, Math.round(this.s.R / 1500)), f = sector(d), x = (faceU() + 1) * K, y = (faceV() + 1) * K, i = Math.floor(x), j = Math.floor(y), p = x - i, q = y - j, o = this.out, R = this.s.R;
     const node = (a: number, b: number): Inputs => { const k = ((b * 65536 + a) * 8) + f; let n = this.nodes.get(k); if (!n) { n = BLANK(); let u = a / K - 1, v = b / K - 1; const r = u * u + v * v; if (r > 0.97) { const z = Math.sqrt(0.97 / r); u *= z; v *= z; } this.s.at(fromSector(f, u, v), n); if (this.nodes.size > 60000) this.nodes.clear(); this.nodes.set(k, n); } return n; };
     const A = node(i, j), B = node(i + 1, j), C = node(i, j + 1), D = node(i + 1, j + 1); void R; for (const k of KEYS) o[k] = (A[k] * (1 - p) + B[k] * p) * (1 - q) + (C[k] * (1 - p) + D[k] * p) * q; return o;
   }
@@ -229,7 +229,7 @@ export class Globe {
   chart(f: number, x: number, y: number): Vector3 { const u = Math.tan(((x + 0.5) / this.N * 2 - 1) * Math.PI / 4), v = Math.tan(((y + 0.5) / this.N * 2 - 1) * Math.PI / 4), w = f & 1 ? -1 : 1; return unit(f < 2 ? [w, u, v] : f < 4 ? [v, w, u] : [u, v, w]); }
   dir(c: number): Vector3 { const N = this.N; return this.chart((c / (N * N)) | 0, c % N, ((c / N) | 0) % N); }
   gx = 0; gy = 0;
-  private place(d: Vector3): number { const f = sector(d), w = Math.max(Math.abs(d[0]), Math.abs(d[1]), Math.abs(d[2])); this.gx = (Math.atan(faceU / w) * 4 / Math.PI + 1) / 2 * this.N - 0.5; this.gy = (Math.atan(faceV / w) * 4 / Math.PI + 1) / 2 * this.N - 0.5; return f; }
+  private place(d: Vector3): number { const f = sector(d), w = Math.max(Math.abs(d[0]), Math.abs(d[1]), Math.abs(d[2])); this.gx = (Math.atan(faceU() / w) * 4 / Math.PI + 1) / 2 * this.N - 0.5; this.gy = (Math.atan(faceV() / w) * 4 / Math.PI + 1) / 2 * this.N - 0.5; return f; }
   cell(d: Vector3): number { const f = this.place(d), N = this.N; return f * N * N + clamp(Math.round(this.gy), 0, N - 1) * N + clamp(Math.round(this.gx), 0, N - 1); }
   height(d: Vector3, a: Float32Array = this.h): number {
     const f = this.place(d), N = this.N, x = this.gx, y = this.gy, i = Math.floor(x), j = Math.floor(y), p = x - i, q = y - j, w = (t: number) => [(1 - t) ** 3 / 6, (3 * t * t * t - 6 * t * t + 4) / 6, (-3 * t * t * t + 3 * t * t + 3 * t + 1) / 6, t * t * t / 6], wx = w(p), wy = w(q); let s = 0;

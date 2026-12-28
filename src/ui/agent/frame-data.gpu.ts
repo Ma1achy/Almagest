@@ -17,12 +17,20 @@ const GROUPS = kinds.map(k => k[0]);
 const flatOf = (s: BareSession) => s.flat ?? usage('The graphics device is not open yet. Ask again');
 const held = (s: BareSession) => s.held && holds.get(s) || usage('No frame is held. Run stop first');
 
+function formatNameOf(type: unknown): string {
+  if (typeof type === 'object' && type !== null && 'format' in type) {
+    const fmt = type.format;
+    if (typeof fmt === 'object' && fmt !== null && 'name' in fmt && typeof fmt.name === 'string') return fmt.name;
+  }
+  return 'unknown';
+}
+
 function buffers(s: BareSession) {
   const flat = flatOf(s), declared = new WgslReflect(code).storage;
   return Array.from(flat.host.held(), ({ name, binding, bytes, rows }) => {
     const own = rows ?? flat.scene.groups[GROUPS.indexOf(name as typeof GROUPS[number])]!;
-    const type = declared.find(v => v.binding === binding)!.type as unknown as { format: { name: string } };
-    return { name, type: type.format.name, stride: own.stride, count: own.count, words: own.words, chipBytes: bytes, rowBytes: own.stride * 4 };
+    const formatName = formatNameOf(declared.find(v => v.binding === binding)?.type);
+    return { name, type: formatName, stride: own.stride, count: own.count, words: own.words, chipBytes: bytes, rowBytes: own.stride * 4 };
   });
 }
 

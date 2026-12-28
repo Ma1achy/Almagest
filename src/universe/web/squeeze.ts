@@ -1,3 +1,4 @@
+import * as det from '../det';
 import { sample, spacing, TIDE, type Packed } from '../address/field';
 import { TILE, type Vec3 } from '../interface';
 
@@ -33,8 +34,8 @@ export function squeeze(tile: PullTile, xMpc: Vec3, D: number) {
   const V = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
   for (let turn = 0; turn < 12; turn++) for (const [a, b] of [[0, 1], [0, 2], [1, 2]] as const) {
     if (Math.abs(A[a]![b]!) < 1e-12) continue;
-    const t = 0.5 * Math.atan2(2 * A[a]![b]!, A[b]![b]! - A[a]![a]!);
-    const c = Math.cos(t), s = Math.sin(t);
+    const t = 0.5 * det.atan2(2 * A[a]![b]!, A[b]![b]! - A[a]![a]!);
+    const { c, s } = det.turn(t / (2 * Math.PI));
     for (const row of A) {
       const p = row[a]!, r = row[b]!;
       row[a] = c * p - s * r;

@@ -1,6 +1,6 @@
 struct NearGround {
   cell: vec3i, body: u32,
-  rest: vec3f, widest: f32,      // m from that cube's corner to `under` on the sphere; pixels wider than this, m, show no pattern
+  rest: vec3f, widest: f32,
   age: f32, seed: u32, pad0: f32, pad1: f32,
   mean: array<vec4f, 10>,
   spread: array<vec4f, 10>,
@@ -9,11 +9,11 @@ struct NearGround {
 @group(0) @binding(23) var<uniform> near_ground: NearGround;
 
 const GROUND_CELL = 512.0;
-const GROUND_PATCH = 1.4;       // m: soils lie in patches this large, and these in larger ones
+const GROUND_PATCH = 1.4;
 const GROUND_GLADE = 8.0;
 const GROUND_FIELD = 32.0;
-const GROUND_GRAIN = 0.6;       // m a pixel: from there on only patches are seen, no material
-const GROUND_SEAM = 4.0;        // m: the border of a cube is ragged by as much
+const GROUND_GRAIN = 0.6;
+const GROUND_SEAM = 4.0;
 const PEBBLES = 8u;
 const SLABS = 9u;
 
@@ -42,7 +42,6 @@ fn ground_of(i: u32, p: vec3f, n: vec3f, fp: f32, seed: u32) -> Look {
   return ground_soil(i, r, p, n, fp);
 }
 
-// soils: shares of the pages; pebbles: share of the ground under loose pieces finer than a hand; p: m, z up; fp: m a pixel covers.
 fn ground_pattern(soils: array<f32, 8>, pebbles: f32, p: vec3f, n: vec3f, fp: f32, seed: u32, broad: vec2f) -> Pattern {
   var parts = soils;
   var all = 0.0;

@@ -1,3 +1,4 @@
+import type { Fraction, SolarMassesPerYear } from './laws/types';
 import { broken } from '../../core/result';
 import {
   RADIATIVE_SPLAT_3D_FLOATS, SHIFT_FLAGS, SplatFlags, SplatEmitterFamily, withClassId, withComponent, withProvenance,
@@ -5,6 +6,21 @@ import {
 } from '../../generated/abi.gen';
 
 export * from '../../generated/abi.gen';
+
+type DiscScales0To1_5 = number;
+type Variation0To2 = number;
+type Amplitude0To0_7 = number;
+type MassRatio0_1To1 = number;
+type Suppression0To0_8 = number;
+type ShellAge20To140 = number;
+type Megayears0To3000 = number;
+type StageMinus1_5To6 = number;
+type Time0To30 = number;
+type DiscScales0_5To3 = number;
+type Degrees0To180 = number;
+type Degrees0To90 = number;
+type Eccentricity0_75To1_25 = number;
+type DiscScaleLengths = number;
 
 export const VolumeKind = { STELLAR: 6, CLUSTER: 7 } as const;
 
@@ -77,11 +93,7 @@ export interface DebugOverlayConfig {
 export interface ProceduralGalaxyParams {
   haloModel?: 'hernquist' | 'contracted';
   kpcPerUnit?: number;
-  /**
-   * The Sun's neighbourhood (0..1): the Local Bubble cavity around the Sun
-   * (makers/galaxy/subsystems/local-ism.ts). The Milky Way scene sets 1.
-   */
-  localIsm?: number;
+  localIsm?: Fraction;
   flows?: import('./flow-spec').FlowSpec[];
   jets?: number;
   study?: string;
@@ -141,104 +153,77 @@ export interface ProceduralGalaxyParams {
   enablePopulationStars?: boolean;
   solarNeighbourhood?: boolean;
 
-  /** Boxy/peanut X-shaped pseudobulge strength in [0, 1] (bar buckling). */
-  bpPseudobulge?: number;
-  /** Local Bubble around the Sun (0 none, 1 measured size); Milky Way only. */
-  localBubble?: number;
+  bpPseudobulge?: Fraction;
+  localBubble?: Fraction;
   softHaloEdge?: boolean;
   barAgeGyr?: number;
-  /** Milky Way molecular profile: CMZ, inner deficit and 4-6 kpc ring (Heyer & Dame 2015), not an exponential. */
+  // source: Heyer & Dame 2015, Milky Way CMZ, inner deficit and 4–6 kpc ring.
   molecularRing?: number;
   molecularFraction?: number;
   cloudThreads?: boolean;
-  /** Share of the starlight scattered by its dust that is shown, 0 to 1; left out: makers/galaxy/generator/index.ts scatteredLight. */
-  scatteredLight?: number;
+  scatteredLight?: Fraction;
   starGroups?: 'placed' | 'pattern';
   regionMaker?: 'today' | 'showcase';
   generator?: import('./generator').Generator;
-  /** Measured star-formation rate, Msun/yr; sets the depletion time mH2 / SFR. */
-  starFormationRate?: number;
-  /** Measured gas-phase 12 + log(O/H) profile: [centre, dex/kpc] (direct method); overrides the mass-metallicity relation. */
-  gasOH?: readonly [number, number];
+  starFormationRate?: SolarMassesPerYear;
+  gasOH?: readonly [centre: number, dexPerKpc: number];
   ages?: readonly number[];
   births?: readonly import('../../universe/census/returns').BirthStep[];
-  /** Outer disc 3D integral-sign S-warp amplitude in [0, 1.5] h_R. */
-  warpStrength?: number;
+  warpStrength?: DiscScales0To1_5;
   warpAngleDeg?: number;
-  /** How far the disc departs from the even pattern of its type (makers/galaxy/physics/gas/flow/uneven.ts): 0 none, 1 like measured discs, 2 doubled. */
-  uneven?: number;
+  uneven?: Variation0To2;
   placeThick?: number; placeWarp?: number; placeWarpAngle?: number;
-  /** m=1 azimuthal lopsidedness amplitude in [0, 0.7]. */
-  lopsidedM1?: number;
-  /** TNG50 kinetic-AGN inside-out star-formation quenching radius in h_R (0 = unquenched). */
-  quenchRadius?: number;
-  /** Central AGN point luminosity & bipolar ionization/dust cone strength in [0, 1]. */
-  agnStrength?: number;
+  lopsidedM1?: Amplitude0To0_7;
+  // source: TNG50 inside-out kinetic AGN quenching.
+  quenchRadius?: DiscScaleLengths;
+  agnStrength?: Fraction;
   agnConeDeg?: number;
-  /** High-z violent disc instability (VDI) giant star-forming clumpiness in [0, 1]. */
-  clumpVdi?: number;
-  /** Phase-wrapped apocentre tidal shells (Pop+18) strength in [0, 1]. */
-  tidalShells?: number;
-  /** 3D Rosetta minor-merger stellar stream strength in [0, 1]. */
-  streamStrength?: number;
+  clumpVdi?: Fraction;
+  // source: Pop+18 phase-wrapped tidal shells.
+  tidalShells?: Fraction;
+  streamStrength?: Fraction;
   mergerSep?: number;
   mergerAngleDeg?: number;
-  /** Companion-to-primary mass ratio in [0.1, 1.0]. */
-  mergerMassRatio?: number;
-  /** Expanding collisional ring (Cartwheel) strength in [0, 1]. */
-  collisionalRing?: number;
+  mergerMassRatio?: MassRatio0_1To1;
+  // source: Cartwheel expanding collisional ring.
+  collisionalRing?: Fraction;
   encounterMyr?: number;
-  /** Orthogonal polar-ring gas/stellar disc (Smirnov+23) strength in [0, 1]. */
-  polarRing?: number;
+  // source: Smirnov+23 orthogonal polar ring.
+  polarRing?: Fraction;
   polarTiltDeg?: number;
-  /** ICM ram-pressure stripping ("Jellyfish", Yun+19) wake strength in [0, 1]. */
-  ramPressure?: number;
+  // source: Yun+19 ram-pressure wake.
+  ramPressure?: Fraction;
   ramAngleDeg?: number;
-  /** Intracluster light (ICL) cD envelope + globular cluster swarm strength in [0, 1]. */
-  gcSwarm?: number;
+  gcSwarm?: Fraction;
 
   winding?: 1 | -1;
-  /** Azimuthal & per-arm structural variation amplitude in [0, 1]. */
-  vary?: number;
+  vary?: Fraction;
   prolate?: boolean;
   isophoteTwistDeg?: number;
-  /** Core-Sérsic break suppression in [0, 0.8] for core-scoured cD ellipticals. */
-  coreBreak?: number;
-  /** Collimated relativistic synchrotron radio/optical jet strength in [0, 1] (M87 / Her A). */
-  jetStrength?: number;
+  coreBreak?: Suppression0To0_8;
+  // source: M87 and Her A synchrotron jets.
+  jetStrength?: Fraction;
   jetTiltDeg?: number;
-  /** Phase-wrapped radial-infall shell age t_shell in [20, 140] (controls rung spacing & count). */
-  shellTime?: number;
-  /** Major-axis alignment of phase-wrapped shell cones (deg). */
+  shellTime?: ShellAge20To140;
   shellAxisDeg?: number;
   streamCount?: number;
-  /** Outer asymmetric swept tidal tail strength in [0, 1]. */
-  outerTail?: number;
-  /** Pure noise-clump irregular galaxy mode in [0, 1]. */
-  irregularMode?: number;
+  outerTail?: Fraction;
+  irregularMode?: Fraction;
 
   // --- Dynamical Two-Galaxy KDK Merger Physics (ported from Rosse src/sim/merger.ts) ---
   mergerActive?: boolean;
   groupMembers?: number;
-  /** Myr since the group was set going, 0 to 3000. */
-  groupTimeMyr?: number;
+  groupTimeMyr?: Megayears0To3000;
   placements?: { centre: [number, number, number]; angleDeg: number; scale: number;   redshiftZ?: number }[];
-  /** Dynamical merger stage in [-1.5, 6.0] (-1 = first approach, 0.9 = parallel tails, 2.6 = Long Tails, 4.5 = Coalescing). */
-  mStage?: number;
-  /** Interactive timeline playback scrub coordinate in [0, 30] (modulates orbital evolution / quasar delay). */
-  mTime?: number;
-  /** Pericentre separation in h_R [0.5, 3.0]. */
-  mPeri?: number;
-  /** Spin-orbit angle of primary disc (deg, 0..180: <90 prograde long tails, >90 retrograde). */
-  mSpin1?: number;
-  /** Spin-orbit angle of companion disc (deg, 0..180). */
-  mSpin2?: number;
-  /** Mutual inclination tilt between companion orbital/disc plane and primary (deg, 0..90). */
-  mTilt?: number;
-  /** Orbital eccentricity [0.75, 1.25] (1.0 = parabolic, >1 = hyperbolic polar collision). */
-  mEcc?: number;
-  /** Chandrasekhar dynamical friction strength [0.0, 1.0]. */
-  mFriction?: number;
+  mStage?: StageMinus1_5To6;
+  mTime?: Time0To30;
+  mPeri?: DiscScales0_5To3;
+  mSpin1?: Degrees0To180;
+  mSpin2?: Degrees0To180;
+  mTilt?: Degrees0To90;
+  mEcc?: Eccentricity0_75To1_25;
+  // source: Chandrasekhar dynamical friction.
+  mFriction?: Fraction;
   mType1?: MergerGalaxyType;
   mType2?: MergerGalaxyType;
   mArms1?: number;
@@ -248,11 +233,9 @@ export interface ProceduralGalaxyParams {
   mNode1Deg?: number;
   mNode2Deg?: number;
 
-  /** Nearby 3D dwarf satellite companion density in [0, 1] (spawns 1..3 dwarf satellites at 4..9 h_R). */
-  companions?: number;
+  companions?: Fraction;
   subjectMode?: SubjectMode;
-  /** Lone star subject brightness in [0, 1]. */
-  starSubjectBright?: number;
+  starSubjectBright?: Fraction;
 }
 
 const _CONV_BUF = new ArrayBuffer(4);

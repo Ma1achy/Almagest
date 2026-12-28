@@ -6,9 +6,24 @@ import { type QueryFault, find, raDiff, randomOf, type GalaxyType } from './tool
 import { made } from './index';
 import type { MappedGz2Scenario } from '../galaxy/presets/from-votes-photometric';
 
-export interface VotedGalaxy { objid: string; ra: number; dec: number;   voters: number; made: MappedGz2Scenario }
-export type Ask = { do: 'random'; type: GalaxyType; /** 0 to 1. */ draw: number } | { do: 'find'; text: string };
-const KEPT_BACK_DEG: readonly (readonly [number, number])[] = [[24.174, 15.783], [49.92, -19.41], [35.639, 42.349], [160.99, 11.704], [185.729, 15.822], [114.214, 65.603], [228.974, 56.329], [211.257, 53.662], [191.54, 30.73], [210.802, 54.349], [148.968, 69.68], [148.888, 69.065], [198.955, 42.029], [192.721, 41.12], [204.254, -29.866], [189.998, -11.623]];
+export interface VotedGalaxy {
+  objid: string;
+  ra: number;
+  dec: number;
+  voters: number;
+  made: MappedGz2Scenario;
+}
+
+export type Ask =
+  | { do: 'random'; type: GalaxyType; draw: number }
+  | { do: 'find'; text: string };
+
+const KEPT_BACK_DEG: readonly (readonly [number, number])[] = [
+  [24.174, 15.783], [49.92, -19.41], [35.639, 42.349], [160.99, 11.704],
+  [185.729, 15.822], [114.214, 65.603], [228.974, 56.329], [211.257, 53.662],
+  [191.54, 30.73], [210.802, 54.349], [148.968, 69.68], [148.888, 69.065],
+  [198.955, 42.029], [192.721, 41.12], [204.254, -29.866], [189.998, -11.623],
+];
 export const keptBack = (ra: number, dec: number) => KEPT_BACK_DEG.some(([a, d]) => Math.hypot(raDiff(a, ra) * Math.cos(d * Math.PI / 180), d - dec) < .25);
 
 export class VoteService {

@@ -35,12 +35,6 @@ export const power = (u: number, lo: number, hi: number, slope: number) => {
   const a = det.pow(lo, slope), b = det.pow(hi, slope);
   return det.pow(a + u * (b - a), 1 / slope);
 };
-export const ten = (x: number) => det.exp(x * 2.302585092994046);
-export const log10Deterministic = (x: number) => det.log(x) / 2.302585092994046;
+export { pow10 as ten, log10 as log10Deterministic, acos } from '../det';
 export const clamp = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b);
 export const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-export function acos(c: number): number {
-  let lo = 0, hi = Math.PI;
-  for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if (det.cos(m) > c) lo = m; else hi = m; }
-  return (lo + hi) / 2;
-}

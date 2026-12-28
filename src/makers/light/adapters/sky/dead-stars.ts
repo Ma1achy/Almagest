@@ -209,7 +209,8 @@ export function deadStarGives(
   const darkBecause =
     r.remnantKind === 'white dwarf'
       ? `Dark, because a non-accreting white dwarf at ${Math.round(r.temperatureK)} K has an exponential Wien cutoff well below X-ray and gamma-ray energies`
-      : `Dark, because this neutron star (period ${r.rotationDayS.toPrecision(3)} s, B = ${compact.field.toExponential(2)} G) lies below the pair-cascade death line or outside active photon energies in '${band.id}'`;
+      : `Dark, because this neutron star (period ${r.rotationDayS.toPrecision(3)} s, B = ${compact.field.toExponential(2)} G) `
+        + `lies below the pair-cascade death line or outside active photon energies in '${band.id}'`;
 
   const midNu = Math.sqrt(band.nuLoHz * band.nuHiHz);
   const mono = Math.PI * areaM2 * planckRadianceSiWPerM2SrHz(midNu, r.temperatureK, 1, redshiftG);

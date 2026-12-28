@@ -8,20 +8,28 @@ export interface Lot extends FungiPart { scene: FungiId; part: number; spanM: nu
 const isFungi = (m: string | undefined): m is FungiId => (FUNGI_IDS as readonly (string | undefined)[]).includes(m);
 const RUN = 40;
 const size = (m: readonly number[]) => Math.max(Math.hypot(m[0]!, m[4]!, m[8]!), Math.hypot(m[1]!, m[5]!, m[9]!), Math.hypot(m[2]!, m[6]!, m[10]!));
-const on = (m: readonly number[], p: Vector3): Vector3 => [0, 4, 8].map(r => m[r]! * p[0] + m[r + 1]! * p[1] + m[r + 2]! * p[2] + m[r + 3]!) as unknown as Vector3;
+const on = (m: readonly number[], p: Vector3): Vector3 => [
+  m[0]! * p[0] + m[1]! * p[1] + m[2]! * p[2] + m[3]!,
+  m[4]! * p[0] + m[5]! * p[1] + m[6]! * p[2] + m[7]!,
+  m[8]! * p[0] + m[9]! * p[1] + m[10]! * p[2] + m[11]!,
+];
 function runs(all: readonly FungiCopy[]): (readonly FungiCopy[])[] {
   if (all.length <= RUN) return [all];
   const wide = [3, 7, 11].map(i => { let a = Infinity, b = -Infinity; for (const c of all) { a = Math.min(a, c.m[i]!); b = Math.max(b, c.m[i]!); } return b - a; }), i = 3 + 4 * wide.indexOf(Math.max(...wide)), order = [...all].sort((p, q) => p.m[i]! - q.m[i]!), half = all.length >> 1;
   return [...runs(order.slice(0, half)), ...runs(order.slice(half))];
 }
-/** Every part of a scene with its copies. `at`: from the scene's axes, m, to the item's. */
 export function* lots(scene: FungiId, place: Item<Lot>['place'], at: (p: Vector3) => Vector3): Iterable<Item<Lot, FungiCopy>> {
   const { parts, copies } = fungiThings(scene), of = new Map<number, (readonly FungiCopy[])[]>(), by = new Map<number, FungiCopy[]>();
   for (const c of copies) { const p = at([c.m[3]! / 1000, c.m[7]! / 1000, c.m[11]! / 1000]), m = c.m.map((x, i) => i % 4 === 3 ? p[i >> 2]! : x / 1000), one = { ...c, m }; (by.get(c.mesh) ?? by.set(c.mesh, []).get(c.mesh)!).push(one); }
   for (const [mesh, l] of by) of.set(mesh, runs(l));
   for (const [n, q] of parts.entries()) {
     const l = of.get(q.mesh)!, r = Math.hypot(...q.half), groups = l.map((g): PieceGroup => {
-      const mids = g.map(c => on(c.m, q.mid)), mid = [0, 1, 2].map(k => { const v = mids.map(p => p[k]!); return (Math.min(...v) + Math.max(...v)) / 2; }) as unknown as Vector3;
+      const mids = g.map(c => on(c.m, q.mid));
+      const midAt = (k: 0 | 1 | 2) => {
+        const v = mids.map(p => p[k]);
+        return (Math.min(...v) + Math.max(...v)) / 2;
+      };
+      const mid: Vector3 = [midAt(0), midAt(1), midAt(2)];
       return { count: g.length, at: mid, reachM: Math.max(...g.map((c, i) => 1.01 * r * size(c.m) + Math.hypot(mids[i]![0] - mid[0], mids[i]![1] - mid[1], mids[i]![2] - mid[2]))) };
     });
     yield { n, place, data: { ...q, scene, part: n, spanM: Math.max(...groups.map(g => Math.hypot(...g.at) + g.reachM)), grow: Math.max(...l.flat().map(c => size(c.m))) }, pieces: l.flat(), groups };

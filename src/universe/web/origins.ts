@@ -1,3 +1,4 @@
+import * as det from '../det';
 import { broken } from '../../core/result';
 import { draw, inSpace } from '../../core/chain';
 import { seconds, steps, window, words, type Moment } from '../time/clock';
@@ -22,7 +23,7 @@ export function origins(galaxy: number, law: Law, near: V3, reachPc: number, now
       for (let i = 0; i < n; i++) {
         if (draw(here, `${law.name}.is`, i) >= bar) continue;
         const at = [x, y, z].map((c, k) => (c + draw(here, `${law.name}.at`, 3 * i + k)) * cellPc) as Origin['at'], born = w * long + steps(draw(here, `${law.name}.born`, i) * windowS);
-        if (born > now || seconds(now - born) > agoS || Math.hypot(at[0] - near[0], at[1] - near[1], at[2] - near[2]) > reachPc) continue;
+        if (born > now || seconds(now - born) > agoS || det.hypot(at[0] - near[0], at[1] - near[1], at[2] - near[2]) > reachPc) continue;
         out.push({ seed: streamOf(here, SEED, i), at, born });
       }
     }

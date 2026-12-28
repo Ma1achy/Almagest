@@ -22,6 +22,29 @@ function setDown(l: LaidRecord, radiusM: number, fields: Fields): LaidRecord | n
   if (s === undefined) sites.set(address, s = site(l.find!, l.body, radiusM, { height: p => fields.at('land.height', p), water: p => fields.at('water.level', p) }));
   return s && { ...l, offset: s.dir.map(x => x * (radiusM + s.height)) as [number, number, number], turn: standing(s.dir, s.heading) };
 }
+type RowValue = number | readonly [number, number, number] | readonly [number, number, number, number];
+type Vec4 = readonly [number, number, number, number];
+const MADE_ROW: {
+  fixed: Record<string, 'u32' | 'f32' | 'vec3f' | 'vec4f'>;
+  time: { way: 'f32' };
+  band: Record<string, 'vec4f'>;
+} = ROW;
+function fixedValues(t: MadeThing): Record<string, RowValue> {
+  const out: Record<string, RowValue> = {};
+  for (const [k, v] of Object.entries(fixedOf(t))) {
+    if (typeof v === 'number') out[k] = v;
+    else if (Array.isArray(v) && v.length === 3) out[k] = [v[0]!, v[1]!, v[2]!];
+    else if (Array.isArray(v) && v.length === 4) out[k] = [v[0]!, v[1]!, v[2]!, v[3]!];
+  }
+  return out;
+}
+function bandValues(t: MadeThing, bands: Parameters<typeof bandOf>[1]): Record<string, Vec4> {
+  const out: Record<string, Vec4> = {};
+  for (const [k, v] of Object.entries(bandOf(t, bands))) {
+    if (Array.isArray(v) && v.length === 4) out[k] = [v[0]!, v[1]!, v[2]!, v[3]!];
+  }
+  return out;
+}
 const FAR_M = 6e8;
 export const madeThing = worldKind({
   id: 'made-thing',
@@ -47,10 +70,10 @@ export const madeThing = worldKind({
     { corners: 36, error: (t: MadeThing) => ({ lengthM: t.sizeM * t.spanM, light: 0.3 }), bytes: () => 0 },
     ...CELLS.map((c, l) => ({ needs: { job: `cut${l + 1}` }, error: (t: MadeThing) => ({ lengthM: offOf(t, l), light: 0.01 }), bytes: (t: MadeThing) => 4 * (TRIANGLE + 3) * Math.min(t.run.to - t.run.from, c ? 6 * c * c : Infinity) })),
   ],
-  row: ROW as unknown as { fixed: Record<string, 'vec4f'>; time: { way: 'f32' }; band: Record<string, 'vec4f'> },
+  row: MADE_ROW,
   time: (t, now) => ({ way: t.turns?.perS ? 2 * Math.PI * phase(now, rate(1 / t.turns.perS)) : 0 }),
-  fixed: t => fixedOf(t) as Record<string, [number, number, number, number]>,
-  band: (t, bands) => bandOf(t, bands) as Record<string, [number, number, number, number]>,
+  fixed: fixedValues,
+  band: bandValues,
   piece: { row: PIECE_ROW, values: spotValues },
   solid: {
     estimateMs: 2500, keep: MADE_MAKER, of: (t: MadeThing) => t.turns || t.run.shape === ROUND ? null : ofRun(t), at: ({ axes: [x, y, z], at: o }: Spot) => ({ rows: [0, 1, 2].flatMap(i => [x[i]!, y[i]!, z[i]!, o[i]!]) }),

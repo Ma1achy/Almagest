@@ -1,7 +1,6 @@
 import { C, EV, H, KB, MP, MSUN, assertInDomain, evOfNu, integrateLog, planck } from '../../../../core/light/spectrum-domain';
 import { freeFreeEmissivity } from './freefree';
 
-
 /**
  * Emission of 0.5-2 keV X-rays by the Milky Way's hot halo gas, erg cm^3 s^-1
  * per n_e n_H, from the measured brightness and emission measure themselves:
@@ -12,11 +11,7 @@ export const HALO_GAS = { T: 2.22e6, em: 1.9e-3, brightness: 1.5e-12 } as const;
 export const haloSoftEmissivity = () =>
   4 * Math.PI * HALO_GAS.brightness * (180 / Math.PI) ** 2 / (HALO_GAS.em * 3.0856775814913673e18);
 
-/**
- * 4 pi j_nu / (n_e n_H) of hot gas, continuum only (free-free on H and He).
- * Below about 1e7 K the metal lines outshine this; `lineDeficit` says by how
- * much in the 0.5-2 keV band. ElementEmissivity (AtomDB) has them.
- */
+// source: Free-free continuum on H and He, lineDeficit compares with AtomDB in the 0.5–2 keV band.
 export const hotGasContinuum = (nu: number, T: number) =>
   freeFreeEmissivity(nu, T, 1) + 0.0977 * freeFreeEmissivity(nu, T, 2);
 export function lineDeficit() {
@@ -28,14 +23,11 @@ export function lineDeficit() {
  * Milky Way X-ray binaries, 2-10 keV: 5e28 erg/s per solar mass of stars
  * (low-mass donors) and 5e37 erg/s per solar mass per year of star formation
  * (high-mass donors), Grimm, Gilfanov & Sunyaev 2002 (arXiv:astro-ph/0109239).
- * The brightest dozen sources carry the total, so a galaxy scatters by about
- * two times about this mean; the scene should draw them from the
- * luminosity function as point sources.
+ * A dozen bright sources dominate, with galaxy scatter of about a factor of two.
  */
 export const XRB = { perMsun: 5e28, perSfr: 5e37 } as const;
 // source: ESTIMATE, round bright LMXB/HMXB values (keV)
 const XRB_SHAPE = { lmxb: [1.7, 8], hmxb: [1.0, 20] } as const;
-/** L_nu of a binary population of 2-10 keV luminosity l, erg s^-1 Hz^-1. Emitted spectrum, before gas absorption; zero below 0.1 keV, where no shape is measured. */
 export function xrayBinarySpectrum(nu: number, kind: keyof typeof XRB_SHAPE, l: number) {
   assertInDomain(nu, 'X-ray binaries');
   const [g, cut] = XRB_SHAPE[kind];

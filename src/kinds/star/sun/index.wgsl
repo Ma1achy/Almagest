@@ -2,12 +2,10 @@
 const SUN_SURFACES = 14u;
 const SUN_ANGLES = 12u;
 const SUN_PX = 6.0;
-// Its rows are among the shared tables (tables.wgsl), in the layer `view.sun`: SunRows of sun.ts. Axes on the view axes (w: row of its ball, 1/T of the hottest surface, step of 1/T); SunRow; height of the
-// granules over the lanes, radii; the light, ln by surface and angle over the mean of the star's even disc; the poles, place in radii and G R^2 with its sign.
 const SUN_LIGHT = 9u;
 const SUN_FIRST = 177u;
-const SUN_FLARES = 1713u;                          // four of two rows, as StarFlare of star.wgsl; then the light of their gas over the star's, and how many burn
-const SUN_LINE = 1722u;                            // LineRow; share of each channel that shows the line, and the largest; light of the disc's middle; prominences, three rows each
+const SUN_FLARES = 1713u;
+const SUN_LINE = 1722u;
 var<private> sun: SunRow;
 var<private> sun_line: LineRow;
 fn sun_row(i: u32) -> vec4f { return table_texel(view.sun, i); }

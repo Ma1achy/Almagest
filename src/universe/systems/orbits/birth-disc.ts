@@ -17,7 +17,7 @@ export function birthDisc(massSuns: number, ageGyr: number, elements: Inventory)
   // contracting Hayashi track L proportional to t^-2/3, hence line radius proportional to t^-1/3.
   const waterLineAu = 2.7 * det.pow(massSuns, 1.2) * det.pow(3 / ageMyr, 1 / 3);
   // source: Johnson & Li (2012), dust settling before dispersal, [Fe/H]crit ~ -1.5 + log10(radius in AU).
-  const settlingAu = det.pow(10, 1.5) * atomsPerH(elements, 'Fe') / solarPerH('Fe');
+  const settlingAu = det.pow10(1.5) * atomsPerH(elements, 'Fe') / solarPerH('Fe');
   return { elements, settlingAu, ageMyr, hostKg, massKg, scaleAu,
     ...fronts({ settlingAu, scaleAu }, waterLineAu), ...condensation(elements) };
 }
@@ -29,7 +29,7 @@ export function discAt(disc: BirthDisc, radiusAu: number) {
   const { grains: solid } = grainsAt(disc, radiusAu);
   const gas = inventory(e => Math.max(0, elements[e] - solid[e]));
   const temperatureK = freezeK.water * Math.sqrt(disc.waterLineAu / radiusAu);
-  const surfaceKgM2 = disc.massKg * det.exp(-radiusAu / scaleAu) / (2 * Math.PI * scaleAu * radiusAu * AU ** 2);
+  const surfaceKgM2 = disc.massKg * det.exp(-radiusAu / scaleAu) / (2 * Math.PI * scaleAu * radiusAu * (AU * AU));
   // source: isothermal hydrostatic disc, P0 = gas column * sound speed * orbital frequency / sqrt(2π).
   const particlesMolKg = 1000 * (gas.H / 2.016 + gas.He / 4.0026);
   const soundMs = Math.sqrt(8.314462618 * temperatureK * particlesMolKg / totalMass(gas));

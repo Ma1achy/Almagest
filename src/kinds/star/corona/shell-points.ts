@@ -1,8 +1,4 @@
-/**
- * An old nova's shell as threads, folded sheets and knots: a slightly long, very thin skin with a braided belt round its waist, two fainter rings, a tangle on each pole and torn patches between. Rule by rule from cloud/compact-look-4
- * (compact-look/web.py, `cells`, `ropes`, `nova_points`), with draws of its own. Most of its light is in threads and sheets; knots gather on the threads, many faint and few bright, some with tails bent by the wind they stand in. Lengths in radii of
- * the shell; all its light adds up to 1. Each point: place, half width at 1/e, light a volume in the red and in the green lines (threads.wgsl).
- */
+// source: cloud/compact-look-4 compact-look/web.py (cells, ropes, nova_points)
 import type { JobSource } from '../../../engine/jobs/queue';
 import type { Vector3 } from '../../../core/light/sunlight';
 import { starNoise } from '../noise';

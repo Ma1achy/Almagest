@@ -1,5 +1,4 @@
-// Fungi and the wood floor they stand in, as src/makers/flora/fungi made them. A made part (door.rs `made`): how many materials; those, FUNGI_MAT words each; then its corners: place 3, normal,
-// two pigments, then the third with water, sky and thickness. Lengths in it are mm. The laws of the surfaces are those of the old tracer (trace.rs); the light is the engine's.
+// source: src/makers/flora/fungi (door.rs, trace.rs)
 fn fungi_float(o: u32) -> f32 { return bitcast<f32>(pool[o]); }
 fn fungi_three(o: u32) -> vec3f { return vec3f(fungi_float(o), fungi_float(o + 1u), fungi_float(o + 2u)); }
 fn fungi_smooth(a: f32, b: f32, x: f32) -> f32 { let t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
@@ -53,7 +52,6 @@ fn fungi_pose(it: Head, piece: u32, v: u32) -> Vertex {
     let third = f32(c & 255u) / 255.0;
     a = vec3f(two, 4.0 * third * third) * k.tint;
     open = f32((c >> 15u) & 127u) / 127.0;
-    // Material 3 bits, water on it 4, thickness of the flesh 7, whether its own light is lit 2.
     part = (c >> 29u) | (((c >> 11u) & 15u) << 3u) | (((c >> 22u) & 127u) << 7u) | (u32(clamp(k.lamp, 0.0, 1.0) * 3.0 + 0.5) << 14u);
   }
   let q = vec4f(p, 1.0);

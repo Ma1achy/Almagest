@@ -4,8 +4,6 @@ import { fbm, mix, noise3D, rnd, sat, shared, smooth } from '../planet-lava/fast
 import { MAT, NOWATER, type Patch, cellOf, each } from './page.ts';
 
 export const REPOSE = 0.65;
-/** Let water work for a time `t` in units of 1/K, K the softness of ordinary rock (about 1 Myr for lava, 0.1 Myr for loose ash; m = 0.45).
- *  soft: per cell, over ordinary rock. What is cut away is carried and dropped where the ground flattens. */
 export function rivers(p: Patch, t: number, steps: number, o: { soft?: (q: number) => number; run?: number; G?: number; limit?: number | ((q: number) => number); creep?: number; silt?: number; hold?: (q: number) => boolean; base?: number; mark?: boolean; soften?: number; rough?: number; bed?: (h: number, q: number) => number; cliff?: (h: number, q: number) => number } = {}): void {
   const n = p.n, c = p.size / n, N = n * n, h = Float64Array.from(p.h), fix = new Uint8Array(N), K = new Float32Array(N), run = new Float32Array(N).fill(c * c * (o.run ?? 1)), limit = new Float32Array(N), kappa = o.creep ? new Float32Array(N).fill(o.creep) : null;
   for (let q = 0; q < N; q++) { const i = q % n, j = (q / n) | 0; fix[q] = !i || !j || i === n - 1 || j === n - 1 || o.hold?.(q) || (o.base !== undefined && h[q]! < o.base) ? 1 : 0; K[q] = (o.soft ? o.soft(q) : 1) * Math.exp((o.rough ?? 0.5) * fbm(i, j, 3.3, 14, 4, 0.6, 1)); limit[q] = (typeof o.limit === 'function' ? o.limit(q) : o.limit ?? 0.75) * (1 + 0.25 * fbm(i, j, 9.1, 9, 3, 0.6, 1)); }
@@ -19,10 +17,7 @@ export function rivers(p: Patch, t: number, steps: number, o: { soft?: (q: numbe
   }
   if (o.soften) S.soften(o.soften, 10);
   for (let q = 0; q < N; q++) { p.h[q] = h[q]!; if (h0 && !fix[q]) { const d = h[q]! - h0[q]!; if (d > 3 && p.id[q]! < 0) p.mat[q] = MAT.gravel; } }
-  area = S.A;
 }
-/** Water gathered at each cell by the last call of `rivers`, m2. */
-export let area: Float64Array = new Float64Array(0);
 
 export interface Flow { x: number; y: number; volume: number; hold: number; line?: [number, number]; pulses?: number }
 let nextId = 1; export const resetIds = (k = 1) => { nextId = k; };

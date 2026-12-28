@@ -3,10 +3,10 @@
 import { Rand } from '../../planet-surfaces/core.ts';
 import { Fft2 } from '../fft.ts';
 
-export interface Wind {   /** direction it blows to, radians from +x */ to: number;   share: number;   force?: number }
+export interface Wind {    to: number;   share: number;   force?: number }
 export interface SandSpec {
   n: number; dx: number; winds: Wind[];
-    /** saturation length, m. */ ls: number;
+     ls: number;
     threshold: number;
     spell: number;
     rest: number;

@@ -1,7 +1,11 @@
 import { byName, childOf, draw } from '../../core/chain';
 import type { Moment } from '../../universe/time/clock';
 import type { BarrierGraph, RegionInfo } from './habitat/barriers';
-import { earthFloraBases, earthFungiBases, earthLandFaunaBases, earthMicrobeBases, earthSeaBases, imaginedBases } from './bases';
+import { earthFloraBases, earthFungiBases } from './bases/flora';
+import { imaginedBases } from './bases/imagined';
+import { earthLandFaunaBases } from './bases/land-fauna';
+import { earthMicrobeBases } from './bases/microbes';
+import { earthSeaBases } from './bases/sea';
 import type { ConditionsDoor } from './habitat/conditions';
 import { branchGrown, mediaDrawn } from './grown';
 import { alike, type MediaUse } from './habitat/media';
@@ -54,7 +58,9 @@ const LAND_BRANCHES: readonly Branch[] = [
   { key: 'rot', role: 'decomposer', minEra: 'forest', size: 0.35 }, { key: 'small-grazer', role: 'eater', minEra: 'forest', size: 0.05 },
   { key: 'grazer', role: 'eater', minEra: 'complex', size: 0.45 }, { key: 'browser', role: 'eater', minEra: 'complex', size: 0.78 },
   { key: 'small-chaser', role: 'hunter', minEra: 'forest', size: 0.2 }, { key: 'chaser', role: 'hunter', minEra: 'complex', size: 0.68 },
-  ...(['first', 'second', 'third', 'fourth', 'fifth', 'sixth'] as const).map((key, i): Branch => ({ key: `mixed-${key}`, role: i % 2 ? 'hunter' : 'eater', minEra: i < 2 ? 'forest' : 'complex', size: -1, mixed: true })),
+  ...(['first', 'second', 'third', 'fourth', 'fifth', 'sixth'] as const).map(
+    (key, i): Branch => ({ key: `mixed-${key}`, role: i % 2 ? 'hunter' : 'eater', minEra: i < 2 ? 'forest' : 'complex', size: -1, mixed: true }),
+  ),
 ];
 const SEA_BRANCHES: readonly Branch[] = [
   { key: 'weed', role: 'producer', minEra: 'reef', size: 0.4 }, { key: 'small-sifter', role: 'eater', minEra: 'reef', size: 0.1 }, { key: 'sifter', role: 'eater', minEra: 'reef', size: 0.45 },
@@ -128,7 +134,15 @@ function listedAt(world: LifeWorld, barriers: BarrierGraph, stage: LifeStage, ag
     return home ? [{ ...sp, regionHome: home.id }] : [];
   };
   const mats = earthMicrobeBases(world.worldSeed, world.starTempK);
-  const earth = earthOn ? [...mats, ...earthSeaBases(world.worldSeed, world.starTempK), ...earthFloraBases(world.worldSeed, world.starTempK), ...earthFungiBases(world.worldSeed), ...earthLandFaunaBases(world.worldSeed, world.gravityMS2)] : mats;
+  const earth = earthOn
+    ? [
+        ...mats,
+        ...earthSeaBases(world.worldSeed, world.starTempK),
+        ...earthFloraBases(world.worldSeed, world.starTempK),
+        ...earthFungiBases(world.worldSeed),
+        ...earthLandFaunaBases(world.worldSeed, world.gravityMS2),
+      ]
+    : mats;
   const known = earth.filter(alive).map((base): SpeciesRecord => {
     if (!earthOn) return { ...base, origin: 'ordinary' };
     if (similar >= 0.85 || base.minEra === 'slime') return base;
@@ -186,7 +200,10 @@ export function kindsListedByEra(world: LifeWorld, barriers: BarrierGraph, condi
         if ((homeRealm(species) === 'wet') !== region.isSea) return [];
         const { reaches, score, reason } = reachability(species, region, barriers, world.worldSeed);
         if (reaches) return [{ species, reachScore: score, reason }];
-        return listedIds.has(species.id) && region.areaShare > SMALL_LAND && draw(byName(species.seed, 'community', region.address), 'line.old') < OLD_LINES ? [{ species, reachScore: 0.6, reason: 'Its line is older than what parts these lands' }] : [];
+        const oldLine = listedIds.has(species.id)
+          && region.areaShare > SMALL_LAND
+          && draw(byName(species.seed, 'community', region.address), 'line.old') < OLD_LINES;
+        return oldLine ? [{ species, reachScore: 0.6, reason: 'Its line is older than what parts these lands' }] : [];
       });
       tables.regions.set(region.id, made);
       return made;

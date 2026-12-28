@@ -6,7 +6,6 @@ import { BLOCK, between, look, type Row } from '../view-blocks';
 import type { WebObs } from '../../../makers/galaxy/obs';
 import type { WebView } from './view';
 
-/** Redshift, Mpc a frame while there, frames there; in between the speed rises and falls. */
 export const STOPS = [[.004, .55, 110], [.5, 1.1, 80], [2, 1.1, 90], [4, 1, 70], [7, .8, 80], [11, .8, 70]] as const;
 const CROSS = 46;
 export const FPS = 24, OPENING = 84, DARK = 190, TAN = Math.tan(34 * Math.PI / 180);
@@ -22,7 +21,6 @@ export function flightWay(): { x: Float64Array; lit: number } {
   const z0 = zAtChi(x[x.length - 1]! + 60), a = Math.log(1 + z0), b = Math.log(1 + 1150);
   return { x: Float64Array.from([...x, ...Array.from({ length: DARK }, (_, i) => chiAt(Math.exp(a + (b - a) * i / (DARK - 1)) - 1))]), lit: x.length };
 }
-/** The way with its speed, Mpc a frame, and how far the gas has melted into its mean: complete before a fast stretch starts, so that the picture never jumps. */
 export interface Flight { x: Float64Array; lit: number; v: Float64Array; melt: Float64Array }
 let made: Flight | undefined;
 export function flight(): Flight {
@@ -31,7 +29,6 @@ export function flight(): Flight {
   for (let s = 1; s <= LEAD; s++) { let k = 1 - s / (LEAD + 1); k = k * k * (3 - 2 * k); for (let i = 0; i < lit; i++) melt[i] = Math.max(melt[i]!, k * (i + s < lit ? raw[i + s]! : 0), k * (i >= s ? raw[i - s]! : 0)); }
   return made = { x, lit, v, melt };
 }
-/** The film in seconds. */
 export const SPAN = [-OPENING / FPS, (STOPS.reduce((n, s) => n + s[2], 0) + CROSS * (STOPS.length - 1) + DARK - 1) / FPS] as const;
 const at = (a: ArrayLike<number>, i: number) => { const k = Math.min(a.length - 1, Math.max(0, i)), j = Math.min(a.length - 2, Math.floor(k)); return a[j]! + (a[j + 1]! - a[j]!) * (k - j); };
 const clip = (v: number) => Math.min(1, Math.max(0, v));
@@ -43,7 +40,7 @@ export function leaving(moment: number | undefined): { zoom: number; share: numb
 }
 export const HOME = { label: 'Home', words: 'A spiral of the Milky Way\'s mass in this universe, today', g: OLD.home.g, incl: 52, az: 30, width: 100, exposure: OLD.home.exposure, behind: [] as number[][] } as const;
 
-export interface DarkLook { /** Mpc gone since the last galaxies. */ gone: number;   frame: number; share: number; fog: Row; glow: Row; ripple: number }
+export interface DarkLook { gone: number; frame: number; share: number; fog: Row; glow: Row; ripple: number }
 export const skyGlow = (z: number): Row => { const T = 2.7255 * (1 + z); return filmRgb(um => um < .36 || um > .78 ? 0 : 1 / (um ** 3 * Math.expm1(Math.min(14387.8 / (um * T), 600)))); };
 const bright = (c: Row) => .21 * c[0] + .72 * c[1] + .07 * c[2];
 export function darkLook(i: number, x: number, share = 1): DarkLook {
@@ -52,7 +49,6 @@ export function darkLook(i: number, x: number, share = 1): DarkLook {
   return { gone: 230 * i / DARK, frame: i, share, fog: [.16 * fog, .55 * fog, .85 * fog], glow: glow.map(c => c * k) as Row, ripple: .03 * clip((z - 500) / 500) };
 }
 
-/** Slabs of 64 Mpc along the line, each at one redshift. */
 export const SLAB = 64;
 const slabZ = (k: number) => +zAtChi(Math.max(0, (k + .5) * SLAB)).toFixed(6);
 export const flightBoost = (z: number): number => between(z, [0, 4, 7, 11, 14], [1, 1, 1.6, 2.6, 3]);

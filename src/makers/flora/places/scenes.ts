@@ -1,6 +1,6 @@
 // source: cloud/living-places adea8756b living-ground/scenes.ts
 import '../growth/flora';
-import type { Stem } from './place';
+import type { Site, Stem } from './place';
 import { type Setup, scene } from './setup';
 import { gentle } from './sites';
 import type { Look } from '../growth/tree';
@@ -20,3 +20,20 @@ export const VIEWS2: Record<string, () => Setup> = {
   alien: () => scene({ site: gentle(91, { T: 12, wet: 0.56, relief: 4, cover: 0.62, open: -0.1, patch: 120 }), trees: ['dusk-spire', 'dusk-parasol', 'dusk-weeper'], herbs: ['dusk-fern', 'fern', 'moss', 'sedge', 'stonecrop', 'reed', 'bracken'], open: 13, eye: [0, 0], high: 1.7, to: [55, 9], reach: 330, herb: 70, fov: 68, look: { star: 3150 }, place: { g: 0.45 }, soil: [0.12, 0.075, 0.055], view: { sun: [158, 24], thick: 1.5, haze: 0.16, sunr: 0.021, adapt: 0.45, cloud: 0.3 } }),
   heavy: () => scene({ site: gentle(97, { T: 12, wet: 0.5, relief: 3, cover: 0.7, open: -0.05, patch: 60 }), trees: ['heavy-dome', 'heavy-cone'], herbs: ['moss', 'stonecrop', 'lichen', 'fescue', 'clover'], open: 3.5, eye: [0, 0], high: 1.5, to: [50, 4], reach: 300, herb: 60, look: { star: 7200 }, place: { g: 2.1 }, stones: 0.7, view: { sun: [185, 38], thick: 1.6, haze: 0.1 } }),
 };
+
+// source: cloud/buildings 18d744f11 living-ground/scenes.ts
+export function hillViews(site: () => Site) {
+  const trees = ['oak', 'birch', 'maple', 'spruce', 'pine'];
+  return {
+    hillside: () => scene({
+      site: site(), trees: [...trees], bushes: ['hazel'],
+      herbs: ['fescue', 'bracken', 'fern', 'moss', 'twigs', 'seedling', 'heather', 'toadstool', 'lawn', 'meadow'],
+      eye: [0, 0], open: 20, high: 9, to: [95, -3], reach: 1700, herb: 70, fov: 58,
+      near: [20, 50, 120], view: { sun: [200, 33], haze: 0.10 },
+    }),
+    air: () => scene({
+      site: site(), trees: [...trees], herbs: [], eye: [0, -600], high: 260, to: [95, -14], reach: 2600,
+      herb: 0, fov: 60, near: [1, 60, 240, 900], stones: 0, litter: 0, view: { sun: [200, 36], haze: 0.10 },
+    }),
+  };
+}

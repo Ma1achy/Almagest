@@ -1,3 +1,4 @@
+import * as det from '../det';
 import { broken, failed, succeeded, type Result } from '../../core/result';
 export type Moment = bigint;
 
@@ -21,13 +22,13 @@ const shifted = (m: bigint, by: number) => by >= 0 ? m << BigInt(by) : m >> BigI
 const floorDiv = (a: bigint, b: bigint) => { const q = a / b; return a < 0n && q * b !== a ? q - 1n : q; };
 
 export function steps(seconds: number): bigint { const [m, e] = whole(seconds); return shifted(m, e + PART); }
-export const seconds = (length: bigint) => Number(length) / 2 ** PART;
+export const seconds = (length: bigint) => Number(length) / det.two(PART);
 
 export const fromUnixMs = (ms: number): Moment => moment(floorDiv(steps(ms - ZERO_UNIX_MS), 1000n));
 export const toUnixMs = (t: Moment) => Number((t * 1000n + (SECOND >> 1n)) >> 32n) + ZERO_UNIX_MS;
 
 export const tick = (t: Moment) => t >> 28n;
-export const tickPart = (t: Moment) => Number(t & 0xfffffffn) / 2 ** 28;
+export const tickPart = (t: Moment) => Number(t & 0xfffffffn) / det.two(28);
 
 export type Rate = bigint;
 const TURN = 160, MASK = (1n << 160n) - 1n;
@@ -38,14 +39,14 @@ export function rate(periodS: number): Rate {
   const r = shifted(1n, TURN - PART - e) / m;
   return periodS < 0 ? -r : r;
 }
-export const phase = (t: Moment, r: Rate) => Number(((t * r) & MASK) >> 107n) / 2 ** 53;
+export const phase = (t: Moment, r: Rate) => Number(((t * r) & MASK) >> 107n) / det.two(53);
 export const turns = (t: Moment, r: Rate): bigint => (t * r) >> 160n;
 
 export interface Window { number: bigint; share: number }
 export function window(t: Moment, length: bigint, offset: bigint = 0n): Window {
   if (length <= 0n) broken('A window without a length', RangeError);
   const number = floorDiv(t - offset, length), rest = t - offset - number * length;
-  return { number, share: Number((rest << 53n) / length) / 2 ** 53 };
+  return { number, share: Number((rest << 53n) / length) / det.two(53) };
 }
 export const words = (n: bigint): [low: number, high: number] => [Number(BigInt.asUintN(32, n)), Number(BigInt.asUintN(32, n >> 32n))];
 

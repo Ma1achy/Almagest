@@ -1,8 +1,15 @@
 import { measuredShare } from '../../gas/flow/profile.twin';
 import { isAccepted } from '../../../generator';
-import * as accepted from '../../../generator/gas/maps';
+import { cloudsGoBack } from '../../../generator';
+import { DIG_HEIGHT_KPC as catalogueHeightKpc } from '../../../generator/params';
+import { ringWeights as catalogueWeights } from '../../../generator/gas/field';
+import { namedClouds as catalogueClouds } from '../../../generator/gas/named-clouds';
+import { evalSpiralKinematics, spiralArmAngleAtR } from '../../../subsystems/galaxy-field';
 import { params as p } from '../../data/params';
-import { armPatterns, localBubble, radialPair, ringWeights, type AnalyticDiscGas } from '../../gas/field';
+import { armPatterns, type AnalyticDiscGas } from '../../gas/field';
+import { localBubble } from '../../gas/structure/layers';
+import { radialPair } from '../../gas/structure/columns';
+import { ringWeights } from '../../gas/structure/rings';
 import { HOLE_TWIST, STRUCTURE_TWIST } from '../../gas/flow/disc-structure';
 import { KAPPA_D } from '../../gas/light/metallicity';
 import { GAS_TABLE, GasParams } from './rows';
@@ -14,7 +21,8 @@ import { atomicColumn, molecularColumn } from '../../gas/profiles';
 import { cloudComponents, nearClouds, NEAR_WARM } from '../../../subsystems/local-ism';
 import { namedClouds } from '../named-clouds';
 import { dispersionHI, dispersionH2, verticalAt } from '../../gas/flow/vertical';
-import { evalYoungMidplaneZ, type GalaxyStructureContext } from '../../../subsystems/galaxy-field';
+import { type GalaxyStructureContext } from '../../../subsystems/galaxy-field';
+import { evalYoungMidplaneZ } from '../../../subsystems/disc/warp';
 
 export { GAS_TABLE };
 export const GAS_PARAM_VEC4 = GasParams.rows;
@@ -22,11 +30,8 @@ export const GAS_PHASES = ['H2', 'HIcold', 'HIwarm', 'lifted'] as const;
 
 export interface GasMaps {
   params: Float32Array;
-  /** rgba per texel, row-major [r][phi - arm phase(r)]: face-on tau_V of diffuse H2, cold HI, warm HI, lifted. */
   map: Float32Array;
-  /** rgba per texel: r mid-plane z (scene units), g face-on source of the diffuse ionised layer and b young-star weight (both unit integral, per scene unit^2), a clumped molecular tau_V (face-on). */
   aux: Float32Array;
-  /** Named clouds, CLOUD_ROWS vec4s each (named-clouds.ts); the count is params[4 * (GAS_PARAM_VEC4 - 1)], and the last params[4 * GAS_PARAM_VEC4 - 1] of them are the measured clouds near the Sun (nearClouds). */
   clouds: Float32Array;
   rMin: number;
   lnSpan: number;
@@ -35,14 +40,7 @@ export interface GasMaps {
 // source: Padoan & Nordlund 2011; Federrath+2008
 const SOUND = { H2: .19, HIcold: .8, HIwarm: 7.2 } as const;
 
-/**
- * Calm share of warm atomic gas (vt-sample.wgsl VT_CALM), one less its density
- * contrast over the cold gas's, which the turbulent field has (rms 5.9; b M =
- * 6.1): isothermal turbulence has an rms of b M in both, so the contrast is
- * the ratio of their Mach numbers, taken at 0.6 R25 (0.13 to 0.22 over a disc).
- * The molecular gas is colder still (0.2 km/s), so it has none.
- * Not used by the march now: VT_CALM is 0 with the one-sum noise, so CALM_LOSS has no effect either.
- */
+// source: Isothermal turbulence rms b M, contrast from warm and cold Mach numbers at 0.6 R25.
 export const CALM = 1 - dispersionHI(.6) / SOUND.HIwarm / (p.sigmaCold / SOUND.HIcold);
 // source: fit to Edenhofer+2024 within 420 pc (disc/local.py)
 export const CALM_LOSS = 1.4;
@@ -52,7 +50,6 @@ export const DIG_HEIGHT_KPC = p.digHeight;
 export const DIG_REACH_KPC = 1;
 export const digKernel = (d2: number, z: number) => z / (2 * Math.PI * (d2 + z * z) ** 1.5);
 
-/** Hydrogen per cm^2 of 1 Msun/pc^2 of hydrogen. */
 const H_PER_SIGMA = MSUN / PC ** 2 / M_H;
 export function hydrogenPerDust(gas: AnalyticDiscGas, rMin: number, lnSpan: number) {
   const t = gas.tables;
@@ -85,8 +82,7 @@ function leakGrid(ctx: GalaxyStructureContext, layer: number, rMinKpc: number, l
   return { grid, share };
 }
 
-export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext, nR: number, nPhi: number, named: boolean) {
-  if (isAccepted(ctx.params)) return accepted.prepareGasMaps(gas, ctx, nR, nPhi, named);
+export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext, nR: number, nPhi: number, named: boolean, catalogue = isAccepted(ctx.params)) {
   const t = gas.tables, g = t.profiles, k = t.kpcPerUnit;
   const rMinKpc = .02, rMaxKpc = t.maxR;
   const lnSpan = Math.log(rMaxKpc / rMinKpc);
@@ -97,14 +93,19 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
   const shift = new Float64Array(GAS_TABLE);
   for (let row = 0; row < GAS_TABLE; row++) {
     const r = rMinKpc * Math.exp(lnSpan * (row + .5) / GAS_TABLE);
-    shift[row] = ctx.winding * (STRUCTURE_TWIST + HOLE_TWIST) / 2 * Math.log(r);
+    if (catalogue) {
+      const sceneR = r / k;
+      const angle = ctx.armsEff ? spiralArmAngleAtR(ctx, 0, sceneR, evalSpiralKinematics(ctx, sceneR).dustPhaseRad) : 0;
+      shift[row] = row ? angle - 2 * Math.PI * Math.round((angle - shift[row - 1]!) / (2 * Math.PI)) : angle;
+    } else shift[row] = ctx.winding * (STRUCTURE_TWIST + HOLE_TWIST) / 2 * Math.log(r);
   }
   const shiftAt = (u: number) => {
     const x = Math.min(Math.max(u * GAS_TABLE - .5, 0), GAS_TABLE - 1);
     const i = Math.min(Math.floor(x), GAS_TABLE - 2);
     return Math.fround(shift[i]! + (x - i) * (shift[i + 1]! - shift[i]!));
   };
-  const clouds = named ? namedClouds(gas, ctx) : [];
+  const clouds = named ? (catalogue ? catalogueClouds : namedClouds)(gas, ctx) : [];
+  const regions = catalogue ? new Float64Array(nR) : undefined;
   const rowMass = new Float64Array(nR), taken = new Float64Array(nR);
   let sfrTotal = 0;
   const rows = Array.from({ length: nR }, (_, i) => {
@@ -135,22 +136,31 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
     const at = Math.hypot(c.cloudAt[0], c.cloudAt[1]) * k;
     const w = Array.from(rowMass, (m, i) => m * Math.exp(-.5 * ((rows[i]!.r - at) / .6) ** 2));
     const sum = w.reduce((a, b) => a + b, 0), mass = c.cloudGas * TAU_PER_H * 10 ** c.logZ / (1000 * k) ** 2;
-    if (sum > 0) for (let i = 0; i < nR; i++) taken[i]! += mass * w[i]! / sum;
+    if (sum > 0) for (let i = 0; i < nR; i++) {
+      const share = mass * w[i]! / sum;
+      taken[i]! += share;
+      if (regions) regions[i]! += share;
+    }
   }
-  let removed = 0, wanted = 0;
-  const norms = digNorms(rMinKpc, lnSpan, Math.min(DIG_GRID, nR, nPhi));
-  const leaks = leakGrid(ctx, gas.ionised?.diffuse ?? 0, rMinKpc, lnSpan, norms.length, k, norms);
+  let removed = 0, wanted = 0, lent = 0, left = 0;
+  const norms = catalogue ? undefined : digNorms(rMinKpc, lnSpan, Math.min(DIG_GRID, nR, nPhi));
+  const leaks = !norms ? { grid: new Float32Array(DIG_GRID * DIG_GRID), share: 0 }
+    : leakGrid(ctx, gas.ionised?.diffuse ?? 0, rMinKpc, lnSpan, norms.length, k, norms);
   for (let i = 0; i < nR; i++) {
     const cut = Math.min(taken[i]!, rowMass[i]!);
     removed += cut;
     wanted += taken[i]!;
     rows[i]!.clumped *= rowMass[i]! > 0 ? 1 - cut / rowMass[i]! : 1;
     if (sfrTotal > 0) rows[i]!.young /= sfrTotal;
-    rows[i]!.digNorm = norms[Math.min(norms.length - 1, Math.floor(i * norms.length / nR))]! * (1 - leaks.share);
+    if (regions) {
+      left += rowMass[i]! - cut;
+      if (taken[i]! > 0) lent += cut * regions[i]! / taken[i]!;
+    }
+    if (norms) rows[i]!.digNorm = norms[Math.min(norms.length - 1, Math.floor(i * norms.length / nR))]! * (1 - leaks.share);
   }
   const kept = wanted > removed ? removed / wanted : 1;
   for (const c of clouds) c.mass *= kept;
-  const near = named && (ctx.params.localBubble ?? 0) > 0 ? nearClouds(k) : [];
+  const near = !catalogue && named && (ctx.params.localBubble ?? 0) > 0 ? nearClouds(k) : [];
   const components = [...clouds.flatMap(cloudComponents), ...near];
   const bubble = localBubble(ctx, k), profile = new Float32Array(8 * GAS_TABLE);
   for (let row = 0; row < GAS_TABLE; row++) {
@@ -167,27 +177,33 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
     geom: { rMin: rMinKpc / k, lnSpan, nR, nPhi },
     bubble0: bubble ? { x: bubble.centre[0]!, y: bubble.centre[1]!, z: bubble.centre[2]!, radius: bubble.radius } : { x: 0, y: 0, z: 0, radius: 0 },
     bubble1: bubble ? { north: bubble.north, south: bubble.south, shell: bubble.shell, on: 1 } : { north: 0, south: 0, shell: 0, on: 0 },
-    misc: { lifted: t.epHeight / k, driving: p.drivingB, digHeight: DIG_HEIGHT_KPC / k, digShare: DIG_FRACTION },
+    misc: { lifted: t.epHeight / k, driving: p.drivingB, digHeight: (catalogue ? catalogueHeightKpc : DIG_HEIGHT_KPC) / k, digShare: DIG_FRACTION },
     profile,
-    // halpha (10^41 erg/s): of the whole disc's star formation; multiplies the two unit-integral weights.
     clouds: { count: components.length, halpha: HALPHA_PER_SFR / HALPHA_UNIT * sfrTotal, warm: 1 / p.warmDust, near: near.length },
   });
-  return { rows, params, clouds: packClouds(components), rMin: rMinKpc / k, lnSpan, kept, leaks };
+  const header = { rows, params, clouds: packClouds(components), rMin: rMinKpc / k, lnSpan, kept };
+  return catalogue
+    ? { ...header, lent: cloudsGoBack(ctx.params) ? lent / Math.max(left, 1e-30) : 0, leaks }
+    : { ...header, leaks };
 }
 
 export function solarRows(gas: AnalyticDiscGas) {
-  if (isAccepted(gas.frame.params)) return accepted.solarRows(gas);
   const { rows, ...header } = prepareGasMaps(gas, gas.frame, GAS_MAP_R, GAS_MAP_PHI, false);
   const q = header.params;
-  const u = Math.log(q[4]! / q[0]!) / q[1]!;
+  const u = Math.log(q[GasParams.float('bubble0', 'x')]! / q[GasParams.float('geom', 'rMin')]!) / q[GasParams.float('geom', 'lnSpan')]!;
   const i = Math.max(0, Math.min(GAS_MAP_R - 2, Math.floor(u * GAS_MAP_R - .5)));
-  q[2] = 2;
+  q[GasParams.float('geom', 'nR')] = 2;
   return { maps: rasterRows(gas, gas.frame, rows.slice(i, i + 2), header, GAS_MAP_PHI),
     u, localU: (u * GAS_MAP_R - i) / 2 };
 }
 
+function hasClouds(w: ReturnType<typeof catalogueWeights>): w is ReturnType<typeof ringWeights> {
+  return 'clumped' in w;
+}
+
 export function rasterRows(gas: AnalyticDiscGas, ctx: GalaxyStructureContext,
-  rows: ReturnType<typeof prepareGasMaps>['rows'], header: Omit<GasMaps, 'map' | 'aux'>, nPhi: number): GasMaps {
+  rows: ReturnType<typeof prepareGasMaps>['rows'], header: Omit<GasMaps, 'map' | 'aux'>, nPhi: number, catalogue = isAccepted(ctx.params)): GasMaps {
+  const weights = catalogue ? catalogueWeights : ringWeights;
   const nR = rows.length;
   const t = gas.tables, g = t.profiles;
   const patterns = armPatterns(ctx), solar = (ctx.params.localBubble ?? 0) > 0;
@@ -195,26 +211,27 @@ export function rasterRows(gas: AnalyticDiscGas, ctx: GalaxyStructureContext,
   const aux = new Float32Array(4 * nR * nPhi);
   for (const [i, row] of rows.entries()) {
     const { r, offset } = row;
-    let w = ringWeights(patterns[0]!.ctx, gas.model, g, r, t.bar, nPhi, offset);
+    let w: ReturnType<typeof catalogueWeights> | ReturnType<typeof ringWeights> = weights(patterns[0]!.ctx, gas.model, g, r, t.bar, nPhi, offset);
     if (patterns[1]) {
-      const a = w, b = ringWeights(patterns[1].ctx, gas.model, g, r, t.bar, nPhi, offset);
+      const a = w, b = weights(patterns[1].ctx, gas.model, g, r, t.bar, nPhi, offset);
       const wa = patterns[0]!.weight, wb = patterns[1].weight;
-      w = { HI: a.HI.map((x, j) => wa * x + wb * b.HI[j]!), H2: a.H2.map((x, j) => wa * x + wb * b.H2[j]!), W: a.W,
-        cold: a.cold.map((x, j) => wa * x + wb * b.cold[j]!), clumped: a.clumped.map((x, j) => wa * x + wb * b.clumped[j]!) };
+      const blend = { HI: a.HI.map((x, j) => wa * x + wb * b.HI[j]!), H2: a.H2.map((x, j) => wa * x + wb * b.H2[j]!), W: a.W,
+        cold: a.cold.map((x, j) => wa * x + wb * b.cold[j]!) };
+      w = hasClouds(a) && hasClouds(b) ? { ...blend, clumped: a.clumped.map((x, j) => wa * x + wb * b.clumped[j]!) } : blend;
     }
+    const clumped = hasClouds(w) ? w.clumped : undefined;
     for (let j = 0; j < nPhi; j++) {
       const o = 4 * (i * nPhi + j), h2 = w.H2[j]!, hi = row.atomic * w.HI[j]!, cold = w.cold[j]!;
-      const phi = 2 * Math.PI * (j + .5) / nPhi + offset, left = solar ? 1 - measuredShare(r * Math.cos(phi), r * Math.sin(phi)) : 1;
-      map[o] = left * row.diffuse * Math.max(0, (h2 - (1 - p.diffuseH2) * w.clumped[j]!) / p.diffuseH2);
+      const phi = 2 * Math.PI * (j + .5) / nPhi + offset, left = !catalogue && solar ? 1 - measuredShare(r * Math.cos(phi), r * Math.sin(phi)) : 1;
+      map[o] = !clumped ? row.diffuse * h2 : left * row.diffuse * Math.max(0, (h2 - (1 - p.diffuseH2) * clumped[j]!) / p.diffuseH2);
       map[o + 1] = left * cold * hi;
-      map[o + 2] = (NEAR_WARM + (1 - NEAR_WARM) * left) * (1 - cold) * p.warmDust * hi;
+      map[o + 2] = (catalogue ? 1 : NEAR_WARM + (1 - NEAR_WARM) * left) * (1 - cold) * p.warmDust * hi;
       map[o + 3] = row.lifted * h2;
       aux[o] = evalYoungMidplaneZ(ctx, r / t.kpcPerUnit, 2 * Math.PI * (j + .5) / nPhi + offset);
       aux[o + 1] = row.young * h2;
       aux[o + 2] = row.young * h2;
-      aux[o + 3] = left * row.clumped * w.clumped[j]!;
+      aux[o + 3] = !clumped ? row.clumped * h2 : left * row.clumped * clumped[j]!;
     }
   }
   return { ...header, map, aux };
 }
-

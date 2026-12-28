@@ -1,4 +1,3 @@
-// @ts-nocheck
 // source: cloud/alien-technology 94dbad229 other-peoples/scene-umbrel.ts
 import { where } from '../../../fauna/plans/anatomy';
 import { stone } from '../../other-peoples/shape.ts';
@@ -14,7 +13,6 @@ import { type Town, settle } from '../../other-peoples/grow.ts';
 import { LANDS } from '../../other-peoples/lands.ts';
 import { other } from '../../other-peoples/population.ts';
 import { pave, raise, spot, used } from '../../other-peoples/raise.ts';
-import { looks } from './latch.ts';
 import { type Opt, VIEWS, num } from '../people-views.ts';
 void UNIT; void noise; void scale; void sat; void water;
 const SUN: [number, number] = [0, 14];
@@ -25,4 +23,4 @@ VIEWS['umbrel-air'] = o => { const t = town(o), g = LANDS.umbrel!, site = used(v
 VIEWS['umbrel-door'] = o => { const t = town(o), g = LANDS.umbrel!, site = used(vesperSite(g.z), t, { margin: 7 }), z = (x: number, y: number) => site.at(x, y).z, sc = new Scene(), P = palette(sc, 'vesper', PALE), open = (l: Town['lots'][0]) => !t.lots.some(q => q !== l && q.x - l.x > 0 && q.x - l.x < 45 && Math.abs(q.y - l.y) < (q.wide + l.wide) / 2), lot = t.lots.filter(l => l.form === 'faces' && l.high > 7 && l.size > 6 && open(l)).sort((a, b) => a.x - b.x)[num(o, 'lot', 0)] ?? t.lots[0]!, eye0 = spot(lot, num(o, 'eu', 5.2), -lot.wide / 2 + num(o, 'ev', -1.0)), eye: Vector3 = [eye0[0], eye0[1], z(eye0[0], eye0[1]) + num(o, 'up', 1.7)], fov = num(o, 'fov', 50), tgt = spot(lot, 0.6, 1.5), look: Vector3 = [tgt[0], tgt[1], z(tgt[0], tgt[1]) + num(o, 'lz', 2.0)], az = Math.atan2(look[1] - eye[1], look[0] - eye[0]) * 180 / Math.PI; raise(sc, t, P, { eye, pix: 2 * Math.tan(fov * Math.PI / 360) / 1600 }); pave(sc, t, P, z, { wide: 2.6, long: 1.6 });
   const who = (u: number, v: number, yaw: number, pose: string, k = {}) => { const p = spot(lot, u, v); return put(sc, 'umbrel', { at: [p[0], p[1], z(p[0], p[1])], yaw, pose, pal: P, ground: z, ...k }); }; const A = who(1.9, -lot.wide / 2 + 4.2, -28, 'work', { seed: 1 }); who(1.3, -lot.wide / 2 + 8.4, 4, 'bask', { seed: 2, size: 0.96 }); who(3.8, lot.wide / 2 + 1.5, -84, 'walk', { seed: 3, size: 1.03, cell: 0.011 }); { const R = new Rand(3), M = new Mesh(), f = A.limbs.filter(l => l.a.id === 'palm').map(l => A.world(where(l, 1).p)), d = Math.PI / 180 * -28, c: Vector3 = [(f[0]![0] + f[1]![0]) / 2 + 0.30 * Math.cos(d), (f[0]![1] + f[1]![1]) / 2 + 0.30 * Math.sin(d), 0], g = z(c[0], c[1]), top = Math.min(f[0]![2], f[1]![2]) - 0.26; stone(M, [c[0], c[1], (g + top) / 2], [Math.cos(d + 0.3), Math.sin(d + 0.3), 0], [-Math.sin(d + 0.3), Math.cos(d + 0.3), 0], [0, 0, 1], [0.34, 0.46, (top - g) / 2], P.stone, R, { off: 0.02, cut: 0.1 }); stone(M, [c[0], c[1], top + 0.07], [Math.cos(d + 0.3), Math.sin(d + 0.3), 0], [-Math.sin(d + 0.3), Math.cos(d + 0.3), 0], [0, 0, 1], [0.27, 0.36, 0.09], P.pale, R, { off: 0.05, cut: 0.35 }); for (let i = 0; i < 26; i++) { const x = c[0] + 1.2 * (R.u() - 0.5), y = c[1] + 1.4 * (R.u() - 0.5), s = 0.015 + 0.05 * R.u() ** 3; stone(M, [x, y, z(x, y) + s * 0.6], [Math.cos(i), Math.sin(i), 0], [-Math.sin(i), Math.cos(i), 0], [0, 0, 1], [s * 1.5, s, s * 0.6], P.pale, R, { off: 0.3, cut: 0.3 }); } sc.put(sc.single(M), UNIT); }
   vesper(sc, site, { eye, az, fov, reach: 300 }); return { scene: sc, view: { size: [1600, 1000], eye, look, fov, sun: SUN, star: starColour(3150), sunr: 0.016, thick: 1.2, haze: 0.07, cloud: 0.35, mist: [0.0010, 0.0010, 0.0011], mistg: 0.8, spp: 40 }, develop: { zone: 0.1, warm: 0.55, light: '1.5,0.93,0.45' } }; };
-void mix; void looks;
+void mix;

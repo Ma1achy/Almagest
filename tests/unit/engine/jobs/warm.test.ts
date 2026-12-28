@@ -70,7 +70,7 @@ it('replaces a hung hand, ignores its late reply and gives its work to another',
     const made: { sent: CrewCall[]; terminate: ReturnType<typeof vi.fn>; onmessage?: (e: unknown) => void }[] = [];
     const crew = workerCrew(() => {
       const sent: CrewCall[] = [], w = { sent, postMessage: (m: CrewCall) => sent.push(m), terminate: vi.fn() };
-      made.push(w); return w as unknown as Worker;
+      made.push(w); return w;
     }, 2);
     const jobs = new Jobs(crew);
     const stuck = jobs.request(planetPlan, 'sea', { seed: 1 }, 'going');
@@ -143,7 +143,7 @@ it('pauses for a landing, resumes in the same hand, and frees abandoned slices',
         if (result) w.onmessage({ data: result.reply });
       },
     };
-    return w as unknown as Worker;
+    return w;
   }, 1);
   const jobs = new Jobs(crew);
   const a = jobs.request(source, 'work', 1, 'preview');
@@ -187,7 +187,7 @@ it('uses a finished system job in the synchronous visit path', async () => {
     const hand = { onmessage(_: unknown) {}, terminate() {}, postMessage({ id }: CrewCall) {
       hand.onmessage({ data: { id, made: systemJobs.jobs.record.run(spec) } });
     } };
-    return hand as unknown as Worker;
+    return hand;
   });
   try {
     const made = await work().request(systemJobs, 'record', spec, 'preview');

@@ -39,7 +39,6 @@ export function project({ E, P }: Atoms, field: number, W: number, H: number, ey
   return out;
 }
 
-/** Charge number, then c, a, w of the three-parameter Fermi shape, fermi. */
 const NUC: Partial<Record<Element, readonly [number, number, number, number]>> = { O: [8, 2.608, 0.513, -0.051], Si: [14, 3.340, 0.580, -0.233], Mg: [12, 3.108, 0.607, -0.163], Na: [11, 2.90, 0.57, 0], C: [6, 2.355, 0.5224, -0.149] };
 export function nuclear(e: Element): (r: number) => number {
   if (e === 'H') { const k = Math.sqrt(12) / 0.8409; return r => k ** 3 / (8 * Math.PI) * Math.exp(-k * r); }

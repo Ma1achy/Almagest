@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { generateProceduralSplats } from '../../../../../../src/makers/galaxy/presets/procedural/index';
 import { PRESETS } from '../../../../../../src/makers/galaxy/presets/procedural/index';
 import { SECH2_RMS, youngHeight } from '../../../../../../src/makers/galaxy/physics/stellar/layers';
-import { evalYoungMidplaneZ } from '../../../../../../src/makers/galaxy/subsystems/galaxy-field';
+import { evalYoungMidplaneZ } from '../../../../../../src/makers/galaxy/subsystems/disc/warp';
 import { SCENARIO_BY_ID } from '../../../../../../src/makers/galaxy/presets/index';
 import { youngFace, youngPolar, youngSources } from '../../../../../../src/makers/galaxy/scene/regions/young-map';
 
@@ -42,11 +42,12 @@ it('stands the groups of young stars at their own heights, and together in the l
     if (i + 1 < n) { c[0]! += (z - stand[2 * i + 2]!) ** 2; c[1]! += 2 * z * z; }
   }
   const rms = Math.sqrt(sum[2]! / sum[0]!), apart = [near, far].map(c => Math.sqrt(c[0]! / c[1]!));
-  console.log(`rms height ${rms.toFixed(3)} of the layer's z0, mean ${(sum[1]! / sum[0]!).toFixed(3)}; neighbours apart ${apart.map(v => v.toFixed(2)).join(' inside 12 kpc, ')} outside, of unrelated ones`);
+  console.log(
+    `rms height ${rms.toFixed(3)} of the layer's z0, mean ${(sum[1]! / sum[0]!).toFixed(3)}; neighbours apart ${apart.map(v => v.toFixed(2)).join(' inside 12 kpc, ')} outside, of unrelated ones`
+  );
   expect(Math.abs(rms / SECH2_RMS - 1)).toBeLessThan(.05);
   expect(apart[1]).toBeLessThan(.8);
   const m = 1024, half = 4.8, t = performance.now(), { light, tall } = youngFace(rows, m, half, stand), took = performance.now() - t;
-  // How high the light of one place stands, against the layer.
   let whole = 0, own = 0; const spread: number[] = [];
   for (let i = 0; i < m * m; i++) for (const c of [0, 1]) {
     const l = light[2 * i + c]!;

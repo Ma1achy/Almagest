@@ -63,18 +63,17 @@ const smooth = (a: number, b: number, x: number) => {
   const f = clamp((x - a) / (b - a), 0, 1);
   return f * f * (3 - 2 * f);
 };
-const ten = (x: number) => det.pow(10, x);
 
 // source: Shenar et al. (2020, A&A 639, L6), metallicity-dependent Wolf-Rayet minimum initial mass.
 export function wolfRayetMinMassSuns(metalsDex: number): number {
-  return clamp(27 * ten(-0.45 * clamp(metalsDex, -2.5, 0.5)), 18, 85);
+  return clamp(27 * det.pow10(-0.45 * clamp(metalsDex, -2.5, 0.5)), 18, 85);
 }
 
 // source: Hurley, Pols & Tout (2000, MNRAS 315, 543) nuclear lifetime with massive-star Eddington floor (2.8 Myr) and metallicity opacity scaling.
 export function stellarDates(initialMassSuns: number, metalsDex: number, deathOverrideGyr?: number): StellarDates {
   const m = clamp(initialMassSuns, MIN_STAR_MASS_SUNS, MAX_STAR_MASS_SUNS);
   const z = clamp(metalsDex, -3, 0.5);
-  const baseLifeGyr = (life(m) + 0.0028 * smooth(16, 65, m)) * ten(0.05 * z);
+  const baseLifeGyr = (life(m) + 0.0028 * smooth(16, 65, m)) * det.pow10(0.05 * z);
   const deathGyr = deathOverrideGyr !== undefined ? Math.max(1e-5, deathOverrideGyr) : baseLifeGyr;
   // source: Hayashi (1961) / Palla & Stahler (1999) Kelvin-Helmholtz contraction timescale, bounded to 2% of total life.
   const preMsGyr = Math.min(0.02 * deathGyr, clamp(0.035 * det.pow(m, -1.75), 8e-5, 0.16));
@@ -115,10 +114,10 @@ function radiusFromLT(luminositySuns: number, temperatureK: number): number {
 function zamsBaseline(massSuns: number, metalsDex: number): { luminositySuns: number; radiusSuns: number } {
   const z = clamp(metalsDex, -3, 0.5);
   const d = dwarf(massSuns);
-  const baseL = d.radius * d.radius * det.pow(d.temperature / SUN_K, 4);
+  const baseL = d.radius * d.radius * det.whole(d.temperature / SUN_K, 4);
   return {
-    luminositySuns: baseL * ten(-0.08 * z),
-    radiusSuns: d.radius * ten(0.04 * z),
+    luminositySuns: baseL * det.pow10(-0.08 * z),
+    radiusSuns: d.radius * det.pow10(0.04 * z),
   };
 }
 
@@ -212,7 +211,7 @@ export function stellarTrack(
 
   // source: Vink, de Koter & Lamers (2001, A&A 369, 574) line-driven main-sequence wind scaling with Z^0.7.
   const msSpanGyr = Math.max(1e-9, dates.turnoffGyr - dates.mainSequenceGyr);
-  const msWindShare = m0 < 8 ? 0.004 * m0 : clamp(0.035 * det.pow(m0 / 10, 0.85) * ten(0.7 * z), 0, 0.45);
+  const msWindShare = m0 < 8 ? 0.004 * m0 : clamp(0.035 * det.pow(m0 / 10, 0.85) * det.pow10(0.7 * z), 0, 0.45);
   const tamsMassSuns = Math.max(finalRemnantMassSuns, m0 * (1 - msWindShare));
   const tamsLum = zams.luminositySuns * (1.42 + 0.25 * smooth(1.5, 12, m0));
   const tamsRad = zams.radiusSuns * (1.28 + 0.45 * smooth(1.5, 20, m0));
@@ -228,8 +227,8 @@ export function stellarTrack(
   }
 
   // source: Serenelli et al. (2017) TRGB ~2300 Lsun and Vassiliadis & Wood (1993) AGB tip ~3400 M^1.12 Lsun (~1-3 AU).
-  const rgbTipLum = m0 < 2 ? 2300 * ten(0.08 * z) : tamsLum * 2.2 + 160 * det.pow(m0, 2.2);
-  const agbTipLum = clamp(3400 * det.pow(m0, 1.12) * ten(0.06 * z), 2600, 48000);
+  const rgbTipLum = m0 < 2 ? 2300 * det.pow10(0.08 * z) : tamsLum * 2.2 + 160 * det.pow(m0, 2.2);
+  const agbTipLum = clamp(3400 * det.pow(m0, 1.12) * det.pow10(0.06 * z), 2600, 48000);
   const supergiantLum = Math.max(tamsLum * 1.9, 1.4e4 * det.pow(m0 / 8, 1.75));
 
   if (ageGyr <= dates.deathGyr) {
@@ -250,7 +249,7 @@ export function stellarTrack(
       const w = clamp((ageGyr - dates.turnoffGyr) / postSpan, 0, 1);
       // source: Hurley, Pols & Tout (2000) fractional post-MS durations for subgiant, RGB, core He burning, AGB, and planetary nebula.
       const rgbMassEnd = Math.max(finalRemnantMassSuns, tamsMassSuns - 0.22 * (tamsMassSuns - finalRemnantMassSuns));
-      const hebLum = Math.max(48 * ten(-0.06 * z), tamsLum * 2.6);
+      const hebLum = Math.max(48 * det.pow10(-0.06 * z), tamsLum * 2.6);
 
       const clumpTemperatureK = (suns: number) => clamp(hayashiTemperatureK(hebLum, suns, z) + 280 + 1800 * smooth(-0.8, -2.2, z) * smooth(1.6, 0.7, m0), 4200, 12000);
       const agbTemperatureK = (light: number, suns: number, u: number) => Math.max(2650, hayashiTemperatureK(light, suns, z) - 180 * u);
@@ -276,11 +275,11 @@ export function stellarTrack(
         const u = (w - 0.30) / 0.43;
         const startMass = tamsMassSuns - 0.02 * (tamsMassSuns - finalRemnantMassSuns);
         // source: Reimers (1975) mass loss concentrated near the RGB tip.
-        massSuns = startMass - (startMass - rgbMassEnd) * det.pow(u, 4);
+        massSuns = startMass - (startMass - rgbMassEnd) * det.whole(u, 4);
         luminositySuns = giantClimb(tamsLum * 2.1, rgbTipLum, u);
         temperatureK = hayashiTemperatureK(luminositySuns, massSuns, z);
         radiusSuns = radiusFromLT(luminositySuns, temperatureK);
-        lossRate = 4 * (startMass - rgbMassEnd) * det.pow(u, 3) / (0.43 * postSpan * 1e9);
+        lossRate = 4 * (startMass - rgbMassEnd) * det.whole(u, 3) / (0.43 * postSpan * 1e9);
       } else if (w < 0.91) {
         stage = 'helium-burning';
         const u = (w - 0.73) / 0.18;
@@ -296,12 +295,12 @@ export function stellarTrack(
         const startMass = rgbMassEnd - 0.04 * (rgbMassEnd - finalRemnantMassSuns);
         const pnStartMass = finalRemnantMassSuns + 0.015 * (startMass - finalRemnantMassSuns);
         // source: Vassiliadis & Wood (1993, ApJ 413, 641) AGB superwind near tip.
-        massSuns = startMass - (startMass - pnStartMass) * det.pow(u, 5);
+        massSuns = startMass - (startMass - pnStartMass) * det.whole(u, 5);
         luminositySuns = giantClimb(hebLum * 1.35, agbTipLum, u);
         const apart = clumpTemperatureK(startMass) - agbTemperatureK(hebLum * 1.35, startMass, 0);
         temperatureK = agbTemperatureK(luminositySuns, massSuns, u) + apart * (1 - smooth(0, 0.3, u));
         radiusSuns = radiusFromLT(luminositySuns, temperatureK);
-        lossRate = 5 * (startMass - pnStartMass) * det.pow(u, 4) / (0.086 * postSpan * 1e9);
+        lossRate = 5 * (startMass - pnStartMass) * det.whole(u, 4) / (0.086 * postSpan * 1e9);
       } else {
         stage = 'planetary-nebula';
         const u = (w - 0.996) / 0.004;
@@ -373,7 +372,7 @@ export function stellarTrack(
   if (remnantKind === 'neutron star') {
     const radiusSuns = 12000 / SUN_M;
     const temperatureK = crustHeat(sinceGyr * 1e9);
-    const luminositySuns = radiusSuns * radiusSuns * det.pow(temperatureK / SUN_K, 4);
+    const luminositySuns = radiusSuns * radiusSuns * det.whole(temperatureK / SUN_K, 4);
     return makePoint(frame, 'what-is-left', 'neutron-star', finalRemnantMassSuns, 0, luminositySuns, radiusSuns, temperatureK);
   }
   // source: Nauenberg (1972) white-dwarf mass-radius law and Mestel (1952) cooling law, matching remnant.ts.
@@ -452,7 +451,7 @@ export function starBodyAtAge(
   const massSuns = Math.min(initialMassSuns, point.massSuns * kM);
   const radiusSuns = point.radiusSuns * kR;
   const temperatureK = point.temperatureK * kT;
-  const luminositySuns = temperatureK > 0 ? radiusSuns * radiusSuns * det.pow(temperatureK / SUN_K, 4) : 0;
+  const luminositySuns = temperatureK > 0 ? radiusSuns * radiusSuns * det.whole(temperatureK / SUN_K, 4) : 0;
 
   return {
     ...point,

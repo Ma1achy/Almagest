@@ -181,8 +181,6 @@ export class GalaxyPotential {
       this.stars.potential(r, z) + this.gas.potential(r, z) + (this.atomic?.potential(r, z) ?? 0);
   }
 
-  // Midplane perturbations are separate so the equilibrium tables never
-  // depend on phase. Pattern frequencies are in km/s/kpc, time in Myr.
   perturbation(r: number, phi: number, myr: number): number {
     const t = myr / MYR_PER_KPC_PER_KMS;
     const { barStrength = 0, armStrength = 0, arms = 2 } = this.input;

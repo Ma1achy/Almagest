@@ -9,7 +9,6 @@ const solarML = (age: number) => stellarML(age, 0);
 
 const old = () => solarML(10), disc = () => stellarML(9.76, 0), young = () => solarML(8.1);
 
-/** r light (L_sun) of one solar mass of its stars. */
 export const acceptedLightPerMass = (p: ProceduralGalaxyParams) => { const q = { ...p, intrinsicLum1e6LsunR: 1e4 }; return 1e10 / acceptedBudget(q).stellarMass; };
 export function acceptedBudget(p: ProceduralGalaxyParams) {
   const tOld = old(), tDisc = disc(), tYoung = young();

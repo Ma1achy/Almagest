@@ -12,27 +12,38 @@ import { LANDS, NEEDS, type LandName, type Needs, within } from './needs';
 import kept from './lands.json';
 
 type V3 = [number, number, number];
-/** A kind of an old land as its maker sowed it: plants to the square metre where they thrive, width of a clump, m, how strongly clumps part, sizes over the plan's own, the light it gives. */
-export interface Plan { g: Genome; n: number; patch: number; gather?: number; size?: readonly number[];   over?: number; glow?: Glow }
+export interface Plan { g: Genome; n: number; patch: number; gather?: number; size?: readonly number[]; over?: number; glow?: Glow }
 interface Kept { home: Home; plans: readonly Plan[] }
-const KEPT = kept as unknown as Readonly<Record<LandName, Kept | undefined>>;
+type RawKept = (typeof kept)[keyof typeof kept];
+const tuple3 = (v: readonly number[]): V3 => [v[0] ?? 0, v[1] ?? 0, v[2] ?? 0];
+const readKept = (raw: RawKept): Kept => ({
+  home: raw.home,
+  plans: raw.plans.map(p => ({
+    ...p,
+    g: {
+      ...p.g,
+      kind: p.g.kind === 'beast' ? 'beast' : 'plant',
+      plant: p.g.plant ? { ...p.g.plant, flesh: tuple3(p.g.plant.flesh) } : undefined,
+    },
+  })),
+});
+const KEPT: Partial<Record<LandName, Kept>> = {};
+for (const [name, raw] of Object.entries(kept) as [LandName, RawKept][]) KEPT[name] = readKept(raw);
 const SPARS: readonly Plan[] = ([[7, 1, 3.6], [2.3, 0.5, 1.5], [0.8, 0.14, 0.55]] as const).map(([d, a, b], i) => ({ g: { id: `sel-spar-${i}`, line: 'sel-spar', seed: 77 + i, kind: 'plant', size: 1 }, n: 1 / d ** 2, patch: 38, gather: 0.95, size: [a, b], over: 2.2 }));
 const SEL_HOME: Home = { seed: 77, g: 0.826, air: 1, T: 7, wet: 0.24, wind: 0.35, star: 6600, light: 1.1 };
 const keptOf = (name: LandName): Kept | undefined => name === 'sel' ? { home: SEL_HOME, plans: SPARS } : KEPT[name];
 export const plansOf = (name: LandName): readonly Plan[] => keptOf(name)?.plans ?? [];
 
-export interface Sort extends Omit<Plan, 'g'> {   of: number; sister: 0 | 1; seed: number; g: Genome; /** Where between the land's driest and wettest ground it does best, 0 to 1. */ wet: number }
-export interface LandKey { name: LandName; seed: number; home: Home;   still?: true }
-export interface Land extends LandKey { needs: Needs; sorts: readonly Sort[];   holds: number; soil: V3; kin: Kin }
+export interface Sort extends Omit<Plan, 'g'> { of: number; sister: 0 | 1; seed: number; g: Genome; wet: number }
+export interface LandKey { name: LandName; seed: number; home: Home; still?: true }
+export interface Land extends LandKey { needs: Needs; sorts: readonly Sort[]; holds: number; soil: V3; kin: Kin }
 
 const OVER = [0, 0.12, 2, 3] as const;
 function homeFor(seed: number, p: Planet, star: number): Home {
   const r = (x: number, n: number) => Number(x.toPrecision(n));
   return { seed: seed % 1e6, g: r(p.gravity / 9.81, 2), air: r(p.pressure / 101325 * 288 / p.warmth, 2), T: Math.round(p.warmth - 273.15) + 0, wet: r(p.water, 2), wind: 0.3, star: Math.round(star / 100) * 100, light: r(p.past?.light ?? 1, 2) };
 }
-/** Ways round a world on which its climate is asked, by its latitude or the height of a star that never moves; and how much colder than the shore its uplands are, K. */
 const WAYS: readonly V3[] = Array.from({ length: 41 }, (_, i) => { const s = i / 20 - 1, r = Math.sqrt(1 - s * s); return [[s, r, 0], [s, 0, r]] as V3[]; }).flat(), UP = [0, 7] as const;
-/** How well a planet meets a land's needs, 0 to 1. Warmth and wetness are for the place to say; here only whether such places can be. */
 export function meets(n: Needs, p: Planet, star: number): number {
   if (n.still !== undefined && n.still !== !!p.still || n.suns !== undefined && n.suns > (p.suns ?? 1)) return 0;
   let has = 0; for (const d of WAYS) { const lit = p.still ? within(n.height ?? OVER, d[0]) : 1; if (lit > has) for (const up of UP) has = Math.max(has, lit * within(n.T, levelAt(p, d) - 273.15 - up)); }
@@ -49,7 +60,6 @@ export function fitting(seed: number, p: Planet, star: number): { name: LandName
 }
 
 const lands = new Map<string, Land>();
-/** The name of the land that lives on a world, or null: some draws and nothing grown. `seed`: of its imagined life; `star`: warmth of its star, K. */
 export function landNameOf(seed: number | undefined, p: Planet, star: number): LandName | null {
   if (seed === undefined) return null;
   let name: LandName | null = null, best = Infinity;
@@ -82,16 +92,13 @@ function sortOf(p: Plan, of: number, sister: 0 | 1, land: number, was: Home, hom
   return { ...p, g: limits({ ...g, id: `${g.id}~${sister}`, size: g.size * high }, home).g, of, sister, seed, n: many / high ** 2, patch, wet };
 }
 
-/** How well a place suits the land, 0 to 1: its warmth, water and soil, and dry ground under it. */
 export function suits(land: Pick<Land, 'needs'>, h: Here): number {
   if (h.bank < 0) return 0;
   const n = land.needs, k = within(n.T, h.T) * within(n.wet, h.wet) * (n.shore ? within(n.shore, h.h) : smooth(0.5, 0.15, h.salt)) * smooth(0.02, 0.14, h.soil) * smooth(1.5, 0.9, Math.hypot(h.gx, h.gy)) * (1 - h.snow);
   return Math.sqrt(k);
 }
-/** Share of a place's ordinary trees, plants and their colour that has given way to the land, 0 to 1. It asks nothing of trees, plants or light. */
 export const claim = (land: Land, h: Here, dir: readonly number[]): number => land.needs.displaces * taken(land, h, dir);
 export function lightAt(land: Pick<Land, 'still'>, dir: readonly number[]): V3 { if (land.still) return [1, 0, 0]; const r = Math.hypot(dir[0]!, dir[1]!) || 1; return [dir[0]! / r, dir[1]! / r, 0]; }
-/** How thick the land's own kinds stand at a place, 0 to 1: in broad patches that its seed lays out, no more than the place suits it. */
 export function taken(land: Land, h: Here, dir: readonly number[]): number {
   const k = suits(land, h) * (land.still ? within(land.needs.height ?? OVER, dir[0]!) : 1); if (k <= 0) return 0;
   const s = childOf(land.seed, 'land') >>> 8, at = (f: number, q: number) => noise(dir[0]! * f + q, dir[1]! * f, dir[2]! * f, s + q), v = 0.6 * at(5, 0) + 0.4 * at(90, 1) + 0.3 * at(1700, 2) + 0.15 * at(12000, 3);
@@ -103,13 +110,11 @@ export function holdsAt(land: Land, q: number, h: Here, dir: readonly number[]):
   const side = noise(dir[0]! * f + s.of * 7.1, dir[1]! * f, dir[2]! * f, (childOf(land.seed, 'community') >>> 8) + s.of) + 0.35 * noise(dir[0]! * 9 * f, dir[1]! * 9 * f + s.of, dir[2]! * 9 * f, 5), share = smooth(-0.3, 0.3, side);
   return like * (s.sister ? share : 1 - share);
 }
-/** Whether a clump of a sort is there, 0 to 1, by the lattice's metres (makers/alien/wild-worlds/grow.ts `strew`). */
+// source: makers/alien/wild-worlds/grow.ts strew
 export function clump(s: Sort, x: number, y: number): number { const p = s.patch, k = (s.seed >>> 8) & 0xffff; return mix(1, smooth(-0.25, 0.45, noise(x / p + s.of * 5.1, y / p, s.of * 2.3, k) + 0.5 * noise(x / p * 2.7, y / p * 2.7, s.of, k)), s.gather ?? 0.9); }
 
-/** Colour of a plant from afar, and the ground it hides, m2 of leaves over the square of its size. */
 const LEAF = 0.22, looks = new WeakMap<Sort, V3>();
 const lookOf = (s: Sort, star: number): V3 => { let c = looks.get(s); if (!c) { const p = s.g.plant; looks.set(s, c = !p ? [0.5, 0.52, 0.52] : p.organ.gills ? [...p.flesh] : [...leafColour(p.pigment, star).refl]); } return c; };
-/** What the ground of the land sends back at 610, 550 and 465 nm, as bare soil close by and with what stands on it where a texel, `sample` m wide, is wider than the plants. For a place that `claim` gives it. */
 export function groundOf(land: Land, h: Here, dir: readonly number[], sample: number): V3 {
   const { x, y } = h, k = childOf(land.seed, 'land', 1) >>> 8, n = 0.5 * noise(x / 75, y / 75, 1, k) + (sample < 6 ? 0.6 * noise(x / 9, y / 9, 2, k) : 0) + (sample < 0.2 ? 0.7 * noise(x / 0.4, y / 0.4, 3, k) : 0), wet = 1 - 0.35 * smooth(0.5, 1, h.wet), out = land.soil.map(v => v * wet * (1 + 0.13 * n)) as V3;
   land.sorts.forEach((s, q) => {

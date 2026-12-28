@@ -43,7 +43,7 @@ export function seawater(water: Inventory, rock: Inventory, deep: Inventory, gas
   const o2 = .0013 * det.exp(1500 * inverse) * (gases.o2 ?? 0) * atm;
   const maxCa = exposed * crust.Ca * 1000 / (mass.Ca * waterKg);
   const ions = (pH: number) => {
-    const h = det.pow(10, -pH), bicarbonate = 4.45e-7 * co2 / h, carbonate = 4.69e-11 * bicarbonate / h;
+    const h = det.pow10(-pH), bicarbonate = 4.45e-7 * co2 / h, carbonate = 4.69e-11 * bicarbonate / h;
     const calcium = Math.min(maxCa, 3.3e-9 / carbonate);
     return { calcium, carbonate, carbon: co2 + bicarbonate + carbonate, charge: h + 2 * calcium - bicarbonate - 2 * carbonate - 1e-14 / h };
   };

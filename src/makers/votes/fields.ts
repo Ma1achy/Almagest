@@ -1,16 +1,5 @@
 import { failed, succeeded, unhandled, type Result } from '../../core/result';
-/**
- * Byte to value, field by field, as `decode_gz2_catalogue.py` documents and v21 (`catVotes`,
- * `catExtra`, `showCat`, app23.js:L1784–1792) uses:
- *
- *   vote fractions (smooth ... acant):  byte / 15        (0 to 17: above 1 is rounding headroom)
- *   q (axis ratio b/a):                 (byte - 1) / 254, 0 = missing (v21 uses 0.8)
- *   pa (position angle, degrees):       byte / 255 * 180
- *   wind (Galaxy Zoo 1 winding):        signed byte / 127 (|w| > 0.25 is a winding sense)
- *   nvotes:                             byte (volunteers, capped at 255)
- *   conc: byte / 60 + 1   r90: byte / 4   gr: byte / 170 - 0.3   z: byte / 800
- *   fdev: (byte - 1) / 254                (0 = missing for conc, r90, gr, z, fdev)
- */
+// source: decode_gz2_catalogue.py, app23.js:L1784-1792
 import type { Extras, Votes } from './index';
 import { catalogueSeed } from './index';
 import type { Catalogue } from './decode';
@@ -95,9 +84,39 @@ export function fieldValue(cat: Catalogue, field: Field, i: number): number | un
 }
 
 export function votesAt(cat: Catalogue, i: number): Votes {
-  const v: Record<string, number> = {};
-  for (const f of VOTE_FIELDS) v[f] = ((cat.cols[f] as Uint8Array)[i] as number) / 15;
-  return v as unknown as Votes;
+  const vote = (field: VoteField): number => (cat.cols[field] as Uint8Array)[i]! / 15;
+  return {
+    smooth: vote('smooth'),
+    feat: vote('feat'),
+    star: vote('star'),
+    edge: vote('edge'),
+    bar: vote('bar'),
+    spiral: vote('spiral'),
+    b0: vote('b0'),
+    b1: vote('b1'),
+    b2: vote('b2'),
+    b3: vote('b3'),
+    odd: vote('odd'),
+    ring: vote('ring'),
+    lens: vote('lens'),
+    disturbed: vote('disturbed'),
+    irregular: vote('irregular'),
+    other: vote('other'),
+    merger: vote('merger'),
+    dust: vote('dust'),
+    bround: vote('bround'),
+    bboxy: vote('bboxy'),
+    bnone: vote('bnone'),
+    tight: vote('tight'),
+    medium: vote('medium'),
+    loose: vote('loose'),
+    a1: vote('a1'),
+    a2: vote('a2'),
+    a3: vote('a3'),
+    a4: vote('a4'),
+    amore: vote('amore'),
+    acant: vote('acant'),
+  };
 }
 
 export function extrasAt(cat: Catalogue, i: number): Extras {
@@ -119,7 +138,6 @@ export interface CatalogueGalaxy {
   votes: Votes;
   n: number;
   q: number;
-  /** Position angle in degrees. */
   pa: number;
   wind: number;
   windSign: number;

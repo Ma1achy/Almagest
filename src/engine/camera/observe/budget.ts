@@ -7,7 +7,6 @@ import {bandCamera} from '../telescope/pass';
 import { nuOfUm, thermal } from '../../../core/light/spectrum-domain';
 import {computeCameraPixelScaleArcsec, evaluateDetectorElectronsAndSnr,type PhysicalCameraConfig} from '../optics';
 // Driver et al. 2016, Table 2, extrapolated integrated galaxy light.
-// Wavelength (µm), νIν (nW/m²/sr). Interpolate between filters, not RGB slots.
 const light = [
   [.153,1.45], [.225,3.15], [.356,4.03], [.470,5.36], [.618,7.47], [.749,9.55],
   [.895,10.15], [1.021,10.44], [1.252,10.38], [1.643,10.12], [2.15,8.72],

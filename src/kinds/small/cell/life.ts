@@ -23,7 +23,7 @@ function horn(X: number, Y: number, x0: number, y0: number, bend: number, L: num
 }
 
 export class Things {
-  /** How far the whips have beaten, radians. */ beat = 0;
+  beat = 0;
   constructor(readonly v: View, readonly seed = 1) {}
   private r(...w: number[]): number { return u01(this.seed, ...w); }
   put(kind: Maker, x: number, y: number, a: number, size?: number | null, z = 0, k = 0): void {

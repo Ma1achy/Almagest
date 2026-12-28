@@ -19,20 +19,47 @@ import { galaxyKey, starKey, compareStars, soundStar, starKind, isAddress, world
 import { read, type Order, type Question } from './ask';
 export { starKind };
 
-export interface Hit { ringed?: true; moons?: number; earths?: number; kelvin?: number; name: string; full: string;   number: string | null; kind: string; /** pc from the eye, or null where it is not known. */ distance: number | null; where: Where }
+type Parsec = number;
+type Megaparsec = number;
+type Milliseconds = number;
+
+export interface Hit {
+  ringed?: true;
+  moons?: number;
+  earths?: number;
+  kelvin?: number;
+  name: string;
+  full: string;
+  number: string | null;
+  kind: string;
+  distance: Parsec | null;
+  where: Where;
+}
 export interface Told { note: string }
 export interface Count { counts: number[]; of: number }
 export interface SceneEntry { id: string; label: string; seed: number }
 export interface Look {
   now?: Now;
-  galaxy: GalaxyAt;   place?: Place;
-  /** Eye in the galaxy, scene units, and pc a unit. */ at: Vector3; unitPc: number;   how?: Common;
-    stars: StarAt[];
-    star?: StarAt;   sights?: readonly Sight[];   params?: ProceduralGalaxyParams;
+  galaxy: GalaxyAt;
+  place?: Place;
+  at: Vector3;
+  unitPc: Parsec;
+  how?: Common;
+  stars: StarAt[];
+  star?: StarAt;
+  sights?: readonly Sight[];
+  params?: ProceduralGalaxyParams;
 }
-export interface AskOptions {   max?: number;   time?: number; signal?: AbortSignal }
-/** What one question may cost: stars whose systems are made, galaxies looked at one by one, Mpc looked out to. */
-export const LIMITS = { results: 100, systems: 2000, galaxies: 1500, reach: 64, stars: 20000, time: 10000, scenes: 2000 } as const;
+export interface AskOptions { max?: number; time?: Milliseconds; signal?: AbortSignal }
+export const LIMITS: {
+  readonly results: number;
+  readonly systems: number;
+  readonly galaxies: number;
+  readonly reach: Megaparsec;
+  readonly stars: number;
+  readonly time: Milliseconds;
+  readonly scenes: number;
+} = { results: 100, systems: 2000, galaxies: 1500, reach: 64, stars: 20000, time: 10000, scenes: 2000 };
 
 // source: one turn per page of search results, even if every candidate misses
 export const SEARCH_BATCH = LIMITS.results;
@@ -141,11 +168,24 @@ export class Finder {
     return n && !signal?.aborted ? { counts, of: n } : null;
   }
   atHand(): StarAt[] { const l = this.look; return l ? [...l.star ? [l.star] : [], ...l.stars] : []; }
-  /** Galaxies round a place, the nearest first: out to `r` Mpc, of haloes from `least` Suns. */
-  haloes(from: Place, r: number, least: number): { address: Address; d: number }[] {
-    const clock = { etaNow: this.now.eta, s: 0, origin: { cell: [0, 0, 0] as Vec3, offset: [0, 0, 0] as Vec3 } }, e = this.sky!.around(from, r, clock, least), v = new DataView(e.gpu);
-    return Array.from({ length: e.count }, (_, i) => ({ i, d: len([0, 1, 2].map(a => (v.getInt32(i * 64 + 4 * a, true) - from.cell[a]!) + e.offset[3 * i + a]! - from.offset[a]! / 1e6)) })).filter(x => x.d <= r).sort((a, b) => a.d - b.d)
-      .map(({ i, d }) => ({ d, address: { level: e.address[7 * i]!, cell: [e.address[7 * i + 1]!, e.address[7 * i + 2]!, e.address[7 * i + 3]!], path: [...e.address.subarray(7 * i + 4, 7 * i + 7)].filter(x => x >= 0) } }));
+  haloes(from: Place, reachMpc: Megaparsec, minHaloMsun: number): { address: Address; d: Megaparsec }[] {
+    const clock = { etaNow: this.now.eta, s: 0, origin: { cell: [0, 0, 0] as Vec3, offset: [0, 0, 0] as Vec3 } };
+    const e = this.sky!.around(from, reachMpc, clock, minHaloMsun);
+    const v = new DataView(e.gpu);
+    return Array.from({ length: e.count }, (_, i) => ({
+      i,
+      d: len([0, 1, 2].map(a => (v.getInt32(i * 64 + 4 * a, true) - from.cell[a]!) + e.offset[3 * i + a]! - from.offset[a]! / 1e6)),
+    }))
+      .filter(x => x.d <= reachMpc)
+      .sort((a, b) => a.d - b.d)
+      .map(({ i, d }) => ({
+        d,
+        address: {
+          level: e.address[7 * i]!,
+          cell: [e.address[7 * i + 1]!, e.address[7 * i + 2]!, e.address[7 * i + 3]!],
+          path: [...e.address.subarray(7 * i + 4, 7 * i + 7)].filter(x => x >= 0),
+        },
+      }));
   }
   private *run(text: string): Generator<Hit | Told | null> {
     const t = text.slice(0, 200).trim();

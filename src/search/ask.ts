@@ -5,10 +5,23 @@ import { meant } from './spell';
 export type Order = 'near' | 'bright' | 'faint' | 'big' | 'small' | 'hot' | 'cold' | 'heavy' | 'light';
 export type Prop = 'kelvin' | 'mass' | 'radius' | 'moons' | 'suns' | 'distance';
 export type StarKind = 'red dwarf' | 'sunlike star' | 'white star' | 'blue star' | 'giant star' | 'white dwarf' | 'neutron star' | 'black hole';
-export type Aim = { of: 'galaxy'; kinds?: Kind[] } | { of: 'star'; kinds?: StarKind[] } | { of: 'world'; kinds?: WorldKind[]; moon?: boolean } | { of: 'comet' };
-export interface Question { aim: Aim; order: Order; /** [least, most]: K; Suns or Earths; how many; pc. */ range: Partial<Record<Prop, [number, number]>>; ringed?: boolean }
+export type Aim =
+  | { of: 'galaxy'; kinds?: Kind[] }
+  | { of: 'star'; kinds?: StarKind[] }
+  | { of: 'world'; kinds?: WorldKind[]; moon?: boolean }
+  | { of: 'comet' };
+export type Bounds = [least: number, most: number];
+export interface Question {
+  aim: Aim;
+  order: Order;
+  range: Partial<Record<Prop, Bounds>>;
+  ringed?: boolean;
+}
 
-const G = (...kinds: Kind[]): Aim => ({ of: 'galaxy', ...kinds.length ? { kinds } : {} }), S = (...kinds: StarKind[]): Aim => ({ of: 'star', ...kinds.length ? { kinds } : {} }), W = (...kinds: WorldKind[]): Aim => ({ of: 'world', ...kinds.length ? { kinds } : {} }), M = (...kinds: WorldKind[]): Aim => ({ of: 'world', moon: true, ...kinds.length ? { kinds } : {} });
+const G = (...kinds: Kind[]): Aim => ({ of: 'galaxy', ...kinds.length ? { kinds } : {} });
+const S = (...kinds: StarKind[]): Aim => ({ of: 'star', ...kinds.length ? { kinds } : {} });
+const W = (...kinds: WorldKind[]): Aim => ({ of: 'world', ...kinds.length ? { kinds } : {} });
+const M = (...kinds: WorldKind[]): Aim => ({ of: 'world', moon: true, ...kinds.length ? { kinds } : {} });
 const AIMS: Record<string, Aim> = {
   galaxy: G(), 'barred spiral': G('barred spiral'), 'barred galaxy': G('barred spiral'), 'merging galaxy': G('merger'), 'colliding galaxy': G('merger'), spiral: G('spiral', 'barred spiral'), elliptical: G('elliptical'), lenticular: G('lenticular'), irregular: G('irregular', 'clumpy'), merger: G('merger'), 'compact galaxy': G('compact'),
   star: S(), sun: S(), 'red dwarf': S('red dwarf'), 'white dwarf': S('white dwarf'), 'neutron star': S('neutron star'), 'black hole': S('black hole'), 'dead star': S('white dwarf', 'neutron star', 'black hole'), 'sunlike star': S('sunlike star'), 'white star': S('white star'), 'blue star': S('blue star'), 'red star': S('red dwarf', 'giant star'), 'yellow star': S('sunlike star'), 'giant star': S('giant star'), 'red giant': S('giant star'),
@@ -28,15 +41,25 @@ export const spelled = (text: string): string => text.toLowerCase().replace(/[a-
 
 export function read(text: string): { question: Question | null; rest: string } {
   let t = ` ${text.slice(0, 200).toLowerCase().replace(/[°,;?!]/g, ' ').replace(/-(?!\d)/g, ' ').replace(/\s+/g, ' ')} `;
-  const range: Question['range'] = {}, take = (r: RegExp, f?: (m: RegExpExecArray) => void) => { const m = r.exec(t); if (!m) return false; f?.(m); t = `${t.slice(0, m.index)} ${t.slice(m.index + m[0].length)}`.replace(/\s+/g, ' '); return true; };
-  const most = (p: Prop, v: number) => { range[p] = [range[p]?.[0] ?? -Infinity, v]; }, least = (p: Prop, v: number) => { range[p] = [v, range[p]?.[1] ?? Infinity]; }, kelvin = (v: string, u?: string) => u?.startsWith('c') ? Number(v) + 273.15 : Number(v);
+  const range: Question['range'] = {};
+  const take = (r: RegExp, f?: (m: RegExpExecArray) => void) => {
+    const m = r.exec(t);
+    if (!m) return false;
+    f?.(m);
+    t = `${t.slice(0, m.index)} ${t.slice(m.index + m[0].length)}`.replace(/\s+/g, ' ');
+    return true;
+  };
+  const most = (p: Prop, v: number) => { range[p] = [range[p]?.[0] ?? -Infinity, v]; };
+  const least = (p: Prop, v: number) => { range[p] = [v, range[p]?.[1] ?? Infinity]; };
+  const kelvin = (v: string, u?: string) => u?.startsWith('c') ? Number(v) + 273.15 : Number(v);
   let order: Order = 'near', ringed = false, aim: Aim | null = null;
   take(new RegExp(` between ${V} and ${V} ?(k|kelvin|c|celsius) `), m => { range.kelvin = [kelvin(m[1]!, m[3]), kelvin(m[2]!, m[3])]; });
   take(new RegExp(` (?:warmer|hotter|over|above) (?:than )?${V} ?(k|kelvin|c|celsius) `), m => least('kelvin', kelvin(m[1]!, m[2])));
   take(new RegExp(` (?:colder|cooler|under|below) (?:than )?${V} ?(k|kelvin|c|celsius) `), m => most('kelvin', kelvin(m[1]!, m[2])));
   take(new RegExp(` (?:within|closer than|nearer than) ${V} ?(light years?|ly|parsecs?|pc|kpc|mpc) `), m => most('distance', Number(m[1]) * UNIT[m[2]!]!));
   for (const [p, up, down] of [['mass', 'heavier|more massive', 'lighter|less massive'], ['radius', 'bigger|larger|wider', 'smaller|narrower']] as const) {
-    take(new RegExp(` (?:${up}) than (?:${V} )?(?:the )?(?:earths?|suns?) `), m => least(p, m[1] ? Number(m[1]) : 1)); take(new RegExp(` (?:${down}) than (?:${V} )?(?:the )?(?:earths?|suns?) `), m => most(p, m[1] ? Number(m[1]) : 1));
+    take(new RegExp(` (?:${up}) than (?:${V} )?(?:the )?(?:earths?|suns?) `), m => least(p, m[1] ? Number(m[1]) : 1));
+    take(new RegExp(` (?:${down}) than (?:${V} )?(?:the )?(?:earths?|suns?) `), m => most(p, m[1] ? Number(m[1]) : 1));
   }
   for (const [p, s] of [['suns', '(?:suns?|stars?)'], ['moons', 'moons?']] as const) {
     take(new RegExp(` (?:with )?(at least|more than) ${N} ${s} `), m => least(p, num(m[2]!) + (m[1] === 'more than' ? 1 : 0)));

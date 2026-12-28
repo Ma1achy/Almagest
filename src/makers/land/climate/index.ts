@@ -1,7 +1,7 @@
 export { climateRecordFromPlanet, type ClimateRecord } from './record';
 export { skyOf, sunHeightAt, type ClimateSky } from './sky';
 export { gridOf } from './grid';
-export { MONTHS, monthlySun, sunsOfMonth } from './solve';
+export { MONTHS, monthlySun, sunsOfMonth } from './solve/state';
 export { CLIMATE_ZONES } from './zones';
 export {
   buildWorldClimate,

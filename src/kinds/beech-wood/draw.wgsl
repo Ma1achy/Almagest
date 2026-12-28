@@ -51,8 +51,7 @@ fn beech_wood_pose(it: Head, piece: u32, v: u32) -> Vertex {
   return Vertex(beech_place(one) + x * p.x + y * p.y + z * p.z, x * n.x + y * n.y + z * n.z, c.rg * t.rg, 1u, c.b * t.b, c.a);
 }
 
-// Share of the sky left open at a height in the wood, m: 5.8 m2 of leaf over a square metre, from 5 to 18 m up, light that comes through leaves counted in.
-fn beech_open(high: f32) -> f32 { return exp(-2.3 * (1.0 - smoothstep(5.0, 18.0, high))); }
+fn beech_open(high_m: f32) -> f32 { return exp(-2.3 * (1.0 - smoothstep(5.0, 18.0, high_m))); }
 
 fn beech_wood_matter(it: Head, h: Hit, fp: f32) -> Matter {
   var c = vec3f(h.uv, h.edge);

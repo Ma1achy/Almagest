@@ -21,6 +21,18 @@ const aliases: Record<string,keyof typeof spectra> = {
   pro_image_100:'gold_200'
 };
 
+function dyeRow(stock: Medium, name: keyof typeof spectra, i: number) {
+  const rows = spectra[name], row = rows[i]!;
+  const k14 = name === 'kodachrome_64';
+  const [r,g,b,base,...weights] = row;
+  const support = name==='unmasked'
+    ? sample([[450,stock.hd[0]![3]!],[540,stock.hd[0]![2]!],[650,stock.hd[0]![1]!]],400+10*i)
+    : base!;
+  const cyan = k14 ? g!/rows[25]![1]! : r!;
+  const magenta = k14 ? r!/rows[14]![0]! : g!;
+  return { cyan, magenta, yellow: b!, support, weights };
+}
+
 export function scanGrey(stock:Medium, hd = analyticalHD(stock)) {
   const name = aliases[stock.id] ?? stock.id as keyof typeof spectra;
   const rows = spectra[name];
@@ -29,15 +41,9 @@ export function scanGrey(stock:Medium, hd = analyticalHD(stock)) {
   const slide = stock.impl === 'photochemical_reversal';
   const dyes = [1,2,3].map(c=>sample(hd,x,c)-(slide ? 0 : sample(hd,-5,c)));
   const clear=[0,0,0], signal=[0,0,0];
-  const k14 = name==='kodachrome_64';
-  rows.forEach((row,i)=>{
-    const [r,g,b,base,...weights] = row;
-    const support = name==='unmasked'
-      ? sample([[450,stock.hd[0]![3]!],[540,stock.hd[0]![2]!],[650,stock.hd[0]![1]!]],400+10*i)
-      : base!;
-    const cyan = k14 ? g!/rows[25]![1]! : r!;
-    const magenta = k14 ? r!/rows[14]![0]! : g!;
-    const d = support+cyan*dyes[0]!+magenta*dyes[1]!+b!*dyes[2]!;
+  rows.forEach((_, i) => {
+    const { cyan, magenta, yellow, support, weights } = dyeRow(stock, name, i);
+    const d = support+cyan*dyes[0]!+magenta*dyes[1]!+yellow*dyes[2]!;
     weights.forEach((w,k)=>{ clear[k]! += w*10**-support; signal[k]! += w*10**-d; });
   });
   return slide ? signal : clear.map((c,k)=>Math.log10(c/signal[k]!));
@@ -47,16 +53,10 @@ export function configureReader(data:Float32Array, stock:Medium, print:boolean) 
   const name = aliases[stock.id] ?? stock.id as keyof typeof spectra;
   const rows = spectra[name];
   if (!rows) broken('Missing dye basis for '+stock.id);
-  const k14 = name==='kodachrome_64';
   const clear = [0,0,0];
-  rows.forEach((row,i)=>{
-    const [r,g,b,base,...weights] = row;
-    const support = name==='unmasked'
-      ? sample([[450,stock.hd[0]![3]!],[540,stock.hd[0]![2]!],[650,stock.hd[0]![1]!]],400+10*i)
-      : base!;
-    const cyan = k14 ? g!/rows[25]![1]! : r!;
-    const magenta = k14 ? r!/rows[14]![0]! : g!;
-    data.set([cyan,magenta,b!,support],4*(273+i));
+  rows.forEach((_, i) => {
+    const { cyan, magenta, yellow, support, weights } = dyeRow(stock, name, i);
+    data.set([cyan,magenta,yellow,support],4*(273+i));
     data.set(weights,4*(304+i));
     weights.forEach((w,k)=>clear[k]! += w*10**-support);
   });
@@ -67,14 +67,15 @@ export function configureReader(data:Float32Array, stock:Medium, print:boolean) 
   }
 }
 
-// The same dye spectra configureReader loads: cyan, magenta and yellow
-// densities at 400–700 nm in 10 nm steps. Silver and instant images have none.
+// source: configureReader dye density table, 400–700 nm at 10 nm intervals
 export function dyeBasis(stock:Medium) {
   const name = aliases[stock.id] ?? stock.id as keyof typeof spectra;
   const rows = spectra[name];
   if (!rows) return undefined;
-  const k14 = name==='kodachrome_64';
-  return rows.map(([r,g,b])=>k14 ? [g!/rows[25]![1]!,r!/rows[14]![0]!,b!] : [r!,g!,b!]);
+  return rows.map((_, i) => {
+    const { cyan, magenta, yellow } = dyeRow(stock, name, i);
+    return [cyan, magenta, yellow];
+  });
 }
 
 // source: ANSI/ISO 5-3 Status A/M integral-to-analytical density

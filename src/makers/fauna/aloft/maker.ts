@@ -3,19 +3,33 @@ import { turn } from '../../../universe/det.ts';
 import { mixInk, LAMPS } from './worlds.ts';
 export interface Skin { scat: number; ink: Record<string, number>; mark?: Record<string, number>; rib?: number; gloss?: number; rough?: number; film?: number; spot?: [number, number, number]; band?: [number, number]; counter?: number; vein?: [number, number]; fold?: [number, number]; crust?: [number, number, number]; scar?: number; glow?: [string, number]; glows?: 0 | 1 | 2 | 3 }
 interface On { on?: string; t?: number }
+type Metres = number;
+type Degrees = number;
+type Hertz = number;
+type Seconds = number;
+type UnitShare = number;
 export type Part =
-  /** A gas cell or tube along its own axis. shape: [share along, radius front, radius side, shift]. lean: way of the axis, degrees up from forward; az turns it about the upright. at: metres off the axis it sits on [front, side]. */
-  | ({ kind: 'hull'; name: string; len: number; n?: number; el?: number[]; az?: number; at?: [number, number]; shape: number[][]; gores: number; lobe: number; twist?: number; skin: string; nv?: number; per?: number; beat?: number } & On)
-  /** Ribs hung in a ring, films between neighbours. flare: how far they stand out at the top, degrees; every: a film each so many gaps. */
-  | ({ kind: 'skirt'; name: string; count: number; r: number; len: number; n?: number; flare?: number[]; skin?: string; cord?: string; thick: number[]; beads?: number; scallop?: number; billow?: number; ripple?: number; every?: number; uneven?: number; sway?: number; from?: [number, number] } & On)
-  | ({ kind: 'spars'; name: string; az: number[]; el: number[]; len: number[]; bow?: number; n?: number; at?: number; thick: number[]; skin?: string; cord: string; close?: boolean; scallop?: number; billow?: number; sway?: number; along?: number[] } & On)
+  | ({ kind: 'hull'; name: string; len: Metres; n?: number; el?: Degrees[]; az?: Degrees; at?: [Metres, Metres]; shape: number[][]; gores: number; lobe: number; twist?: number; skin: string; nv?: number; per?: number; beat?: number } & On)
+  | ({ kind: 'skirt'; name: string; count: number; r: Metres; len: Metres; n?: number; flare?: Degrees[]; skin?: string; cord?: string; thick: Metres[]; beads?: number; scallop?: number; billow?: number; ripple?: number; every?: number; uneven?: number; sway?: number; from?: [number, number] } & On)
+  | ({ kind: 'spars'; name: string; az: Degrees[]; el: Degrees[]; len: Metres[]; bow?: number; n?: number; at?: Metres; thick: Metres[]; skin?: string; cord: string; close?: boolean; scallop?: number; billow?: number; sway?: number; along?: number[] } & On)
   | { kind: 'flesh'; lines: string };
-export interface Kind { name: string; world: string;   base: string; way: string; /** metres that one metre of the record stands for */ size: number; /** beats a second and how deep; sway: turns a second, degrees, lag a link */ beat: [number, number]; sway: [number, number, number]; full: number; skins: Record<string, Skin>; parts: Part[];   vary: number }
+export interface Kind {
+  name: string;
+  world: string;
+  base: string;
+  way: string;
+  size: Metres;
+  beat: [hz: Hertz, depth: number];
+  sway: [hz: Hertz, ampDeg: Degrees, linkLag: number];
+  full: number;
+  skins: Record<string, Skin>;
+  parts: Part[];
+  vary: number;
+}
 
 const TAU = 0.017453292519943295, sc = { s: 0, c: 0 };
 export const sin = (x: number): number => { turn(x, sc); return sc.s; }, cos = (x: number): number => { turn(x, sc); return sc.c; };
-/** Seeded number in 0..1 for (seed, place, slot). Whole-number mixing only. */
-export function rnd(a: number, b = 0, c = 0): number { let h = Math.imul(a | 0, 0x9E3779B1) ^ Math.imul(b | 0, 0x85EBCA77) ^ Math.imul(c | 0, 0xC2B2AE3D); h ^= h >>> 15; h = Math.imul(h, 0x2C1B3C6D); h ^= h >>> 12; h = Math.imul(h, 0x297A2D39); h ^= h >>> 15; return (h >>> 0) / 4294967296; }
+export function rnd(a: number, b = 0, c = 0): UnitShare { let h = Math.imul(a | 0, 0x9E3779B1) ^ Math.imul(b | 0, 0x85EBCA77) ^ Math.imul(c | 0, 0xC2B2AE3D); h ^= h >>> 15; h = Math.imul(h, 0x2C1B3C6D); h ^= h >>> 12; h = Math.imul(h, 0x297A2D39); h ^= h >>> 15; return (h >>> 0) / 4294967296; }
 const f = (x: number): string => (Math.round(x * 1e4) / 1e4).toString(), L = (a: number[]) => a.map(f).join(',');
 const RAD = 57.29577951308232;
 export function way(az: number, el: number): [number, number] { const x = Math.cos(el * TAU) * Math.cos(az * TAU), y = Math.cos(el * TAU) * Math.sin(az * TAU), z = Math.sin(el * TAU); return [Math.atan2(z, Math.abs(x) < 1e-9 ? 0 : x) * RAD, Math.asin(Math.max(-1, Math.min(1, y))) * RAD]; }
@@ -42,14 +56,24 @@ export function record(k: Kind): string {
     } }
   return o.join('\n') + '\n';
 }
-/** How the body stands at time t, seconds: links as `NAME flex abduct twist`, and how full and how squeezed each cell is. wind: way the shear pulls what hangs, bearing degrees and degrees a link; fold: 0 open, 1 closed for a dive; phase from the seed. */
-export function pose(k: Kind, t: number, seed: number, wind: [number, number] = [0, 0], fold = 0, gust = 1): { pose: string; puff: string; beat: number } {
-  const o: string[] = [], [bf, bd] = k.beat, ph = rnd(seed, 1); const x = bf * t * (0.93 + .14 * rnd(seed, 2)) + ph; const u = x - Math.floor(x); const squeeze = u < .3 ? .5 - .5 * cos(u / .6) : .5 + .5 * cos((u - .3) / 1.4);   const beat = bd * squeeze; const [sf, sd, lag] = k.sway; const wv = (i: number, j: number) => gust * sd * (sin(sf * t * (.9 + .2 * rnd(seed, i, 5)) - lag * j + rnd(seed, i, 6)) + .35 * sin(2.3 * sf * t - 1.6 * lag * j + rnd(seed, i, 7)));
+export function pose(
+  k: Kind,
+  tS: Seconds,
+  seed: number,
+  windDeg: [bearingDeg: Degrees, linkDeg: Degrees] = [0, 0],
+  fold01: UnitShare = 0,
+  gust = 1,
+): { pose: string; puff: string; beat: number } {
+  const o: string[] = [], [bf, bd] = k.beat, ph = rnd(seed, 1);
+  const x = bf * tS * (0.93 + .14 * rnd(seed, 2)) + ph, u = x - Math.floor(x);
+  const squeeze = u < .3 ? .5 - .5 * cos(u / .6) : .5 + .5 * cos((u - .3) / 1.4);
+  const beat = bd * squeeze, [sf, sd, lag] = k.sway;
+  const wv = (i: number, j: number) => gust * sd * (sin(sf * tS * (.9 + .2 * rnd(seed, i, 5)) - lag * j + rnd(seed, i, 6)) + .35 * sin(2.3 * sf * tS - 1.6 * lag * j + rnd(seed, i, 7)));
   const puff: string[] = [];
   for (const p of k.parts) {
     if (p.kind === 'hull') { puff.push(`${p.name}c ${f(Math.max(0, Math.min(1, k.full - .10 * (rnd(seed, 9) - .3))))} ${f(p.beat === undefined ? beat : beat * p.beat)}`); const n = p.n ?? 4; if (n > 1) for (let j = 1; j < n; j++) o.push(`${p.name}${j + 1} ${f(.35 * wv(91, j))} ${f(.35 * wv(92, j))} 0`); }
-    else if (p.kind === 'skirt') for (let i = 0; i < p.count; i++) { const a = 360 * i / p.count + 180 / p.count; const c = Math.cos(a * TAU), s = Math.sin(a * TAU); const wx = Math.cos(wind[0] * TAU) * wind[1], wy = Math.sin(wind[0] * TAU) * wind[1]; const g = c >= 0 ? 1 : -1; const rad = wx * c + wy * s, tan = g * (-wx * s + wy * c); const n = p.n ?? 6, q = p.sway ?? 1; for (let j = 0; j < n; j++) o.push(`${p.name}${tag(i)}${n > 1 ? j + 1 : ''} ${f(q * (rad * (j ? 1 : .4) + wv(i, j) * (j ? 1 : .3)) - beat * (j ? 6 : 16) - fold * (j ? 2 : 30))} ${f(q * (tan * (j ? 1 : .4) + .7 * wv(i + 40, j)))} 0`); }
-    else if (p.kind === 'spars') { const n = p.n ?? 6; p.az.forEach((a, i) => { const q = p.sway ?? 1; const l = Math.sin(a * TAU); for (let j = 0; j < n; j++) o.push(`${p.name}${tag(i)}${n > 1 ? j + 1 : ''} ${f(q * (beat * (j < 2 ? -22 : 7) + .5 * wv(3, j)) - fold * (j < 1 ? 38 : 6))} ${f(fold * (j < 1 ? 1 : .2) * 26 * Math.sign(l || 1) * (Math.cos(a * TAU) > 0 ? -1 : -.4))} 0`); }); }
+    else if (p.kind === 'skirt') for (let i = 0; i < p.count; i++) { const a = 360 * i / p.count + 180 / p.count; const c = Math.cos(a * TAU), s = Math.sin(a * TAU); const wx = Math.cos(windDeg[0] * TAU) * windDeg[1], wy = Math.sin(windDeg[0] * TAU) * windDeg[1]; const g = c >= 0 ? 1 : -1; const rad = wx * c + wy * s, tan = g * (-wx * s + wy * c); const n = p.n ?? 6, q = p.sway ?? 1; for (let j = 0; j < n; j++) o.push(`${p.name}${tag(i)}${n > 1 ? j + 1 : ''} ${f(q * (rad * (j ? 1 : .4) + wv(i, j) * (j ? 1 : .3)) - beat * (j ? 6 : 16) - fold01 * (j ? 2 : 30))} ${f(q * (tan * (j ? 1 : .4) + .7 * wv(i + 40, j)))} 0`); }
+    else if (p.kind === 'spars') { const n = p.n ?? 6; p.az.forEach((a, i) => { const q = p.sway ?? 1; const l = Math.sin(a * TAU); for (let j = 0; j < n; j++) o.push(`${p.name}${tag(i)}${n > 1 ? j + 1 : ''} ${f(q * (beat * (j < 2 ? -22 : 7) + .5 * wv(3, j)) - fold01 * (j < 1 ? 38 : 6))} ${f(fold01 * (j < 1 ? 1 : .2) * 26 * Math.sign(l || 1) * (Math.cos(a * TAU) > 0 ? -1 : -.4))} 0`); }); }
   }
   return { pose: o.join(';'), puff: puff.join(';'), beat };
 }
@@ -65,5 +89,14 @@ export function relative(k: Kind, seed: number, amount = k.vary): Kind {
 }
 export function graft(to: Kind, from: Kind, part: string, on: string, t: number, scale = 1): Result<Kind, { kind: 'part'; design: string; part: string }> {
   const p = from.parts.find(p => p.kind !== 'flesh' && p.name === part); if (!p || p.kind === 'flesh') return failed({ kind: 'part', design: from.name, part }); const q = JSON.parse(JSON.stringify(p)) as Exclude<Part, { kind: 'flesh' }>; q.name = 'x' + q.name; q.on = on; q.t = t; const k = scale; q.kind === 'spars' ? (q.len = q.len.map(x => x * k)) : (q.len *= k); if (q.kind === 'skirt') q.r *= k; if (q.kind === 'spars' && q.at) q.at *= k; if (q.kind === 'hull') q.shape = q.shape.map(s => [s[0]!, ...s.slice(1).map(x => x * k)]); else q.thick = q.thick.map(x => x * k);
-  const used = ['skin', 'cord'].map(n => (q as unknown as Record<string, unknown>)[n] as string).filter(Boolean); const skins = { ...to.skins }; for (const u of used) skins['x' + u] = from.skins[u]!; for (const n of ['skin', 'cord'] as const) if ((q as unknown as Record<string, unknown>)[n]) (q as unknown as Record<string, unknown>)[n] = 'x' + (q as unknown as Record<string, unknown>)[n]; return succeeded({ ...to, name: `${to.name}+${part}`, skins, parts: [...to.parts, q] });
+  const skins = { ...to.skins };
+  if (q.skin) {
+    skins['x' + q.skin] = from.skins[q.skin]!;
+    q.skin = 'x' + q.skin;
+  }
+  if (q.kind !== 'hull' && q.cord) {
+    skins['x' + q.cord] = from.skins[q.cord]!;
+    q.cord = 'x' + q.cord;
+  }
+  return succeeded({ ...to, name: `${to.name}+${part}`, skins, parts: [...to.parts, q] });
 }

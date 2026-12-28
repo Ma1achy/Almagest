@@ -45,8 +45,6 @@ function unpack(encoded:string) {
   return a;
 }
 
-// Columns correspond to source coefficients. Rows 0..2 are the combined
-// point responses, row 3 is the reflected red component for radiometry.
 export interface HalationOptions {
   plate?:Plate;
   supportEra?:SupportEra;

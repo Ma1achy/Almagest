@@ -1,13 +1,53 @@
 // source: cloud/living-places adea8756b living-ground/bark.ts
 import { type Vector3, mix, sat, smooth } from './kit';
 import type { Skin } from './kit';
-export interface BarkSpec { kind: 'ridge' | 'plate' | 'paper' | 'flake' | 'fibre' | 'peel' | 'ring' | 'hide' | 'rib'; /** Side of the square, m; depth of the relief, m. */ cell: number; depth: number;   top: Vector3; low: Vector3; odd: Vector3; moss?: number; /** Crusts of lichen, 0..1. */ lichen?: number; rough?: number }
-const h2 = (x: number, y: number, s: number) => { let h = (Math.imul(x, 0x8da6b343) ^ Math.imul(y, 0xd8163841) ^ Math.imul(s, 0x165667b1)) | 0; h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); h = Math.imul(h ^ (h >>> 12), 0x297a2d39); return ((h ^ (h >>> 15)) >>> 0) / 4294967296; }, md = (a: number, n: number) => ((a % n) + n) % n;
-/** Smooth noise that repeats after nx, ny cells; -1..1. */
-function per(x: number, y: number, nx: number, ny: number, s: number): number { x *= nx; y *= ny; const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g), H = (a: number, b: number) => h2(md(a, nx), md(b, ny), s); return 2 * mix(mix(H(i, j), H(i + 1, j), u), mix(H(i, j + 1), H(i + 1, j + 1), u), v) - 1; }
+type Metres = number;
+type UnitShare = number;
+export interface BarkSpec {
+  kind: 'ridge' | 'plate' | 'paper' | 'flake' | 'fibre' | 'peel' | 'ring' | 'hide' | 'rib';
+  cell: Metres;
+  depth: Metres;
+  top: Vector3;
+  low: Vector3;
+  odd: Vector3;
+  moss?: UnitShare;
+  lichen?: UnitShare;
+  rough?: number;
+}
+const h2 = (x: number, y: number, s: number) => {
+  let h = (Math.imul(x, 0x8da6b343) ^ Math.imul(y, 0xd8163841) ^ Math.imul(s, 0x165667b1)) | 0;
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+  return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
+};
+const md = (a: number, n: number) => ((a % n) + n) % n;
+function periodicNoise(x: number, y: number, nx: number, ny: number, s: number): number {
+  x *= nx;
+  y *= ny;
+  const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j;
+  const u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g);
+  const H = (a: number, b: number) => h2(md(a, nx), md(b, ny), s);
+  return 2 * mix(mix(H(i, j), H(i + 1, j), u), mix(H(i, j + 1), H(i + 1, j + 1), u), v) - 1;
+}
+const per = periodicNoise;
 const fb = (x: number, y: number, nx: number, ny: number, s: number, o = 4) => { let v = 0, a = 0.5; for (let i = 0; i < o; i++) { v += a * per(x, y, nx, ny, s + i); nx *= 2; ny *= 2; a *= 0.5; } return v; };
-const C = { e: 0, id: 0, f: 0 }; function cell(x: number, y: number, nx: number, ny: number, s: number): void { x *= nx; y *= ny; const i = Math.floor(x), j = Math.floor(y); let a = 9, b = 9; for (let q = -1; q < 2; q++) for (let p = -1; p < 2; p++) { const u = md(i + p, nx), v = md(j + q, ny), dx = i + p + 0.12 + 0.76 * h2(u, v, s) - x, dy = j + q + 0.12 + 0.76 * h2(u, v, s + 1) - y, d = Math.sqrt(dx * dx + dy * dy); if (d < a) { b = a; a = d; C.id = h2(u, v, s + 2); } else if (d < b) b = d; } C.e = b - a; C.f = a; }
-export function relief(b: BarkSpec, u: number, v: number): { h: number; c: Vector3 } {
+const C = { e: 0, id: 0, f: 0 };
+function cell(x: number, y: number, nx: number, ny: number, s: number): void {
+  x *= nx;
+  y *= ny;
+  const i = Math.floor(x), j = Math.floor(y);
+  let a = 9, b = 9;
+  for (let q = -1; q < 2; q++) for (let p = -1; p < 2; p++) {
+    const u = md(i + p, nx), v = md(j + q, ny);
+    const dx = i + p + 0.12 + 0.76 * h2(u, v, s) - x;
+    const dy = j + q + 0.12 + 0.76 * h2(u, v, s + 1) - y;
+    const d = Math.sqrt(dx * dx + dy * dy);
+    if (d < a) { b = a; a = d; C.id = h2(u, v, s + 2); } else if (d < b) b = d;
+  }
+  C.e = b - a;
+  C.f = a;
+}
+export function relief(b: BarkSpec, u: number, v: number): { h: number; c: Vector3; w: number; odd: number } {
   u = md(u, 1); v = md(v, 1); let h = 0.5, w = 0, odd = 0, t = 1; const fine = fb(u, v, 24, 24, 90, 4);
   switch (b.kind) {
     case 'ridge': {
@@ -25,7 +65,13 @@ export function relief(b: BarkSpec, u: number, v: number): { h: number; c: Vecto
     case 'hide': { const f = fb(u, v, 3, 9, 11, 5), g = fb(u, v, 5, 3, 21, 4); h = 0.5 + 0.35 * f + 0.25 * g + 0.10 * fine; w = 0.6 * smooth(-0.1, -0.45, f); t = 0.95 + 0.25 * g + 0.2 * fine; odd = smooth(0.12, 0.35, fb(u, v, 5, 5, 50, 5)); break; }
     case 'rib': { const d = Math.min(u, 1 - u), k = v * 3, z = Math.abs(k - Math.floor(k) - 0.5), a = Math.hypot(d * 2.2, z * 0.75); h = 0.5 + 0.03 * fine + 0.3 * smooth(0.12, 0.05, a); odd = smooth(0.13, 0.08, a); w = 0.7 * smooth(0.25, 0.5, d); t = 0.95 + 0.14 * fine; break; }
   }
-  const c: Vector3 = [0, 0, 0]; for (let i = 0; i < 3; i++) c[i] = Math.max(0.004, mix(mix(b.top[i]!, b.odd[i]!, sat(odd)), b.kind === 'paper' || b.kind === 'rib' ? b.low[i]! : mix(b.low[i]!, b.top[i]!, 0.30), sat(w)) * Math.max(0.25, t)); return { h: sat(h), c };
+  const c: Vector3 = [0, 0, 0];
+  for (let i = 0; i < 3; i++) {
+    const base = mix(b.top[i]!, b.odd[i]!, sat(odd));
+    const low = b.kind === 'paper' || b.kind === 'rib' ? b.low[i]! : mix(b.low[i]!, b.top[i]!, 0.30);
+    c[i] = Math.max(0.004, mix(base, low, sat(w)) * Math.max(0.25, t));
+  }
+  return { h: sat(h), c, w: sat(w), odd: sat(odd) };
 }
 const made = new Map<string, Skin>();
 export function skin(b: BarkSpec, n = 1024): Skin { const key = JSON.stringify([n, b.kind, b.top, b.low, b.odd]), old = made.get(key); if (old) return old; const s = bake(b, n); made.set(key, s); return s; }

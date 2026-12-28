@@ -9,13 +9,13 @@
 //   [4 k + 2] unit second axis, w sigma
 //   [4 k + 3] unit third axis, w sigma
 import { localParents, type Complex } from '../../subsystems/local-ism';
-import { radialPair, type AnalyticDiscGas } from '../gas/field';
+import { type AnalyticDiscGas } from '../gas/field';
+import { radialPair } from '../gas/structure/columns';
 import { KAPPA_D } from '../gas/light/metallicity';
 import type { GalaxyStructureContext } from '../../subsystems/galaxy-field';
 
 export interface NamedCloud {
   centre: [number, number, number];
-  /** Dust mass, tau_V scene unit^2. */
   mass: number;
   axes: [number[], number[], number[]];
   sigma: [number, number, number];

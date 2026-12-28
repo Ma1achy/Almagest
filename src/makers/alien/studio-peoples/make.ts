@@ -1,14 +1,14 @@
-// @ts-nocheck
 import { broken } from '../../../core/result';
 // source: cloud/studio-peoples 5d73eeda0 studio-peoples/make.ts
 import COMMON_FILE from './common.json';
+import { common } from './common';
 import { type Affine, LOOK, Scene, UNIT, transformPoint as put3, mul, spin } from '../living-ground/kit.ts';
 import { ground, water } from '../living-ground/place.ts';
 import { starColour } from '../living-ground/light.ts';
 import { Rand } from '../other-peoples/shape.ts';
 import { Lot, type Num, type Vars, chance, cosd, sind, val, word } from './say.ts';
 import { type Glow, Mesh, PARTS, type Part, type Vector3, noise } from './parts.ts';
-export const COMMON = COMMON_FILE as { stuff: Record<string, Stuff>; things: Record<string, Thing> };
+export const COMMON = common(COMMON_FILE);
 export interface Stuff { kind?: number; refl: Vector3; tran?: Vector3; rough?: number; f0?: number; bump?: number; nv?: number; vein?: number; spot?: number; moss?: number; lichen?: number; emit?: Vector3; held?: boolean }
 export interface Thing { vars?: Record<string, Num>; parts: Part[] }
 export interface Layer { thing?: string; mix?: [string, number][]; how: string; vars?: Record<string, Num>; kinds?: number; at?: Num[]; n?: Num; r?: Num; arc?: Num[]; to?: Num[]; pts?: Num[][]; step?: Num; jit?: number; rows?: Num; turns?: Num; box?: Num[]; keep?: number; yaw?: Num | 'out' | 'in' | 'along' | 'any'; size?: Num; lift?: Num; abs?: boolean; sink?: Num; clear?: number; free?: number; slope?: [number, number]; high?: [number, number]; patch?: [number, number]; vary?: number; seed?: number; tilt?: boolean }

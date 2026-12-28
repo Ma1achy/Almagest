@@ -1,8 +1,10 @@
+import type { LocalHour, Seconds, UnitInterval } from '../../core/units';
 // source: cloud/nods (photoreal/tools/objects/nods/nods.ts)
 import records from './records.json';
+import { broken } from '../../core/result';
+import { nodRecords, type HostKind } from './records';
 
 export const VERSION = 1;
-export type HostKind = 'void' | 'galaxy' | 'cluster' | 'star' | 'neutron star' | 'black hole' | 'supernova remnant' | 'system' | 'world' | 'small';
 export type When = 'always' | { hour: [number, number]; season?: [number, number] } | { every_s: number; for_s: number } | { once_s: number };
 export type Need = [number, number] | string | string[] | boolean;
 export interface Nod {
@@ -20,10 +22,11 @@ export interface Nod {
     vary: Record<string, unknown[]>;
 }
 export interface Host { address: string; kind: HostKind; facts: Record<string, number | string | boolean> }
-export interface Settings {   on: boolean;   much: number; imaginedLife?: boolean; imaginedPeople?: boolean; people?: boolean }
+export interface Settings { on: boolean; much: number; imaginedLife?: boolean; imaginedPeople?: boolean; people?: boolean }
 export const USUAL: Settings = { on: true, much: 1 };
 
-export const all = (): Nod[] => records as unknown as Nod[];
+const checked = nodRecords(records);
+export const all = (): Nod[] => checked.ok ? checked.value : broken(`Check the host, schedule, needs and variations of '${checked.error.id}'`);
 
 function mix(text: string, seed: number): [number, number] {
   let a = seed | 0, b = (seed ^ 0x5bd1e995) | 0;
@@ -36,8 +39,7 @@ function mix(text: string, seed: number): [number, number] {
   a = end(a ^ text.length); b = end(b ^ a); a = end(a ^ b);
   return [a, b];
 }
-/** 0 <= x < 1, in steps of 2^-52. */
-export function draw(seed: number, ...parts: (string | number)[]): number {
+export function draw(seed: number, ...parts: (string | number)[]): UnitInterval {
   const [a, b] = mix(parts.join('\u0001'), Math.imul(seed, 0x9e3779b1) ^ VERSION);
   return (a * 1048576 + (b >>> 12)) / 4503599627370496;
 }
@@ -92,8 +94,7 @@ export function spot(seed: number, n: Nod, address: string, good: (d: readonly [
   return null;
 }
 
-/** World seconds, and the local hour (0..24) and share of the year where it stands. */
-export interface Moment { t: number; hour?: number; season?: number }
+export interface Moment { t: Seconds; hour?: LocalHour; season?: UnitInterval }
 const inside = (x: number, [a, b]: [number, number]) => a <= b ? x >= a && x < b : x >= a || x < b;
 const phase = (seed: number, n: Nod, address: string, every: number) => Math.floor(draw(seed, 'phase', n.id, address) * every);
 export function open(seed: number, n: Nod, address: string, m: Moment): boolean {
@@ -119,7 +120,10 @@ export function relative(n: Nod, seed: number): Nod {
   const numbers: Record<string, unknown> = { ...n.numbers };
   for (const [k, v] of Object.entries(n.vary)) {
     const x = draw(seed, 'vary', n.id, k);
-    if (v.length === 2 && typeof v[0] === 'number' && typeof v[1] === 'number') { const y = v[0] + (v[1] - v[0]) * x; numbers[k] = Number.isInteger(v[0]) && Number.isInteger(v[1]) && v[1] - v[0] < 1000 ? Math.round(y) : Number(y.toPrecision(4)); }
+    if (v.length === 2 && typeof v[0] === 'number' && typeof v[1] === 'number') {
+      const y = v[0] + (v[1] - v[0]) * x;
+      numbers[k] = Number.isInteger(v[0]) && Number.isInteger(v[1]) && v[1] - v[0] < 1000 ? Math.round(y) : Number(y.toPrecision(4));
+    }
     else numbers[k] = v[Math.floor(x * v.length)];
   }
   return { ...n, id: `${n.id}~${seed}`, numbers };

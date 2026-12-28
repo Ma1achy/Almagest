@@ -9,9 +9,7 @@ const f = Math.fround;
 const sqrt = (x: number) => f(Math.sqrt(x));
 const clamp = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b);
 
-/** Words per image of a query: x, y, μ, triangle id (u32), J (4). */
 export const IMG_WORDS = 8;
-/** Words per source mark: b (2), tile (u32), alpha, m (4), class (u32), source (u32), pad (2). */
 export const LMARK_WORDS = 12;
 export const LensCls = { old: 0, disc: 1, young: 2, knot: 3, star: 4, rstar: 5, core: 6 } as const;
 export const LENS_CLASSES = 7;
@@ -20,7 +18,6 @@ export const STREAM_LENS = Stream.lens;
 export const MARK_NONE = 255;
 
 
-/** Floats per grid vertex: x, y (image plane), βx, βy (source plane). */
 export const VERT_WORDS = 4;
 
 export function deflectF(d: SolverDesc, x: number, y: number): [number, number] {
@@ -204,7 +201,6 @@ export function buildSolver(d: SolverDesc): SolverTier {
 export interface ImageSet {
   n: number;
   p: Float32Array;
-  /** J (4) per image: ∂x/∂β, row-major */
   J: Float32Array;
   mu: Float32Array;
   tri: Uint32Array;
@@ -522,7 +518,7 @@ export function trackCurve(
 }
 
 
-/** The affine of a warped drawing's image: `out = c' + S (q − a)` (L668), column-major S. */
+// source: lensMarks L668, column-major affine transform c′ + S(q − a)
 export function imageAffine(
   P: PlateMap,
   k: number,
@@ -806,11 +802,7 @@ export function gatherBranches(
   return count;
 }
 
-/**
- * The warped drawings' instances (`vec_inst`): for drawing v and image j, the affine
- * `out = c' + S (q − a)` of lensMarks (L667) in the instance's `w` (a, c' − a) and `w2` (S,
- * column-major); an image past the list, or with |μ| > 40, is switched off (`pad0` = 1).
- */
+// source: lensMarks L667, image magnification cutoff |μ| > 40
 export function lensVecInst(
   instF: Float32Array,
   instU: Uint32Array,

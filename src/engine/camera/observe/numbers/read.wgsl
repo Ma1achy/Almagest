@@ -1,6 +1,3 @@
-
-// 0: x density of the gas (the sums take the local density), y stars, z gas, w cm in a unit of length; 1: shares of the ionised light in
-// regions and in the diffuse layer; then for each galaxy VT_GAS_TABLE radii of NM_PHASES rows.
 @group(2) @binding(1) var<storage, read> nm: array<vec4f>;
 const NM_HEAD: u32 = 2u;
 const NM_EASY: u32 = 384u;

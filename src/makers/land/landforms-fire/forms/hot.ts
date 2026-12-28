@@ -2,7 +2,6 @@ import { fbm, mix, noise3D, rnd, sat, smooth } from '../../planet-lava/fast.ts';
 import { MAT, NOWATER, type Patch, each, newPatch, refine } from '../page.ts';
 import { Solver, regular } from '../../relief/solve.ts';
 void rnd;
-/** One great spring on its own low shield of silica. Water leaves over the whole rim in sheets and fingers, cooling as it spreads. heat holds water temperature, K. */
 export function spring(o: { seed: number; size: number; R: number }): Patch {
   const s = o.seed, R = o.R, rad = (x: number, y: number) => { const a = Math.atan2(y, x); return Math.hypot(x, y * 1.12) / (R * (1 + 0.10 * noise3D(Math.cos(a) * 1.2, Math.sin(a) * 1.2, s) + 0.045 * noise3D(Math.cos(a) * 3.3, Math.sin(a) * 3.3, s) + 0.012 * noise3D(Math.cos(a) * 14, Math.sin(a) * 14, s))); };
   const p = newPatch(1536, o.size, (x, y) => { const d = rad(x, y), mound = 0.055 * R * Math.exp(-(((d - 1) / 1.6) ** 2)) * (d > 1 ? 1 : 1) - 0.004 * y; if (d < 1) { const v = Math.hypot(x + 0.12 * R, y - 0.06 * R) / R, shelf = 1.1 * smooth(1, 0.86, d) + 0.75 * smooth(0.9, 0.6, d), shaft = 0.55 * R * smooth(0.50, 0.08, v + 0.05 * noise3D(x / (0.2 * R), y / (0.2 * R), s)); return 0.055 * R - 0.12 - shelf - 0.09 * R * smooth(0.8, 0.45, v) - shaft; } return mound - 0.10 * smooth(1.0, 1.02, d) * 0 + 0.06 * fbm(x, y, s, 9, 6, 0.55, 0.15) * smooth(1, 1.4, d); });

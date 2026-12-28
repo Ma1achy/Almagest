@@ -154,7 +154,6 @@ export function discContent(o: {
   heights(r: number): { warm: number; lifted: number };
   haloZ: number; haloR: number;
   midplane(r0: number, r1: number): readonly [number, number];
-  /** Solar blend ring: centre and inner radius (0 = none). */
   ring?: { centre: Vector3; radius: number };
   coarse: number;
   components?: number;

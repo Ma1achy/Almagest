@@ -1,0 +1,112 @@
+#[no_mangle]
+pub extern "C" fn run(i: usize, a: usize, b: usize, cell: f64) -> i32 {
+    status(|| {
+        if !cell.is_finite() {
+            return Err(Fault::InvalidRecord);
+        }
+        let set = &held()?.set;
+        let clear = panes(set);
+        let all: Vec<crate::less::Tri> = both!(set, s, _c => s.meshes.get(i).and_then(|m|m.t.get(a..b)).ok_or(Fault::InvalidIndex)?.iter().filter(|t| !clear[t.mat as usize]).map(|t| (t.p, t.n, t.uv, t.mat)).collect());
+        let mut l: Vec<u16> = all.iter().map(|t| t.3).collect();
+        l.sort();
+        l.dedup();
+        let all = if cell > 0.0 { crate::less::less(all, cell as f32) } else { all };
+        let o = out();
+        for t in &all {
+            for p in t.0 {
+                o.s(&p)
+            }
+            for n in t.1 {
+                o.push(packed(n))
+            }
+            for q in t.2 {
+                o.s(&q)
+            }
+            o.push(l.binary_search(&t.3).expect("each triangle retains a material from the sorted input palette") as u32)
+        }
+        Ok(())
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn skin(i: usize, from: usize, nth: usize, u: f64, w: f64, foot: f64, seed_low: u32, seed_high: u32) -> i32 {
+    status(|| {
+        if ![u, w, foot].iter().all(|v| v.is_finite()) {
+            return Err(Fault::InvalidRecord);
+        }
+        let seed = (seed_high as u64) << 32 | seed_low as u64;
+        let clear = panes(&held()?.set);
+        let k = both!(&held()?.set, s, _c => { let t = &s.meshes.get(i).ok_or(Fault::InvalidIndex)?.t; (from..t.len()).filter(|q| !clear[t[*q].mat as usize]).nth(nth).ok_or(Fault::InvalidIndex)? });
+        let o = out();
+        macro_rules! ask {
+            ($s:expr, $m:ident) => {{
+                use crate::$m::{math::*, mats::*};
+                let t = &$s.meshes[i].t[k];
+                let d = |q: [f32; 3]| v(q[0] as f64, q[1] as f64, q[2] as f64);
+                let p = t.p.map(d);
+                let n = t.n.map(d);
+                let local = p[0] * (1.0 - u - w) + p[1] * u + p[2] * w;
+                let (e1, e2) = (p[1] - p[0], p[2] - p[0]);
+                let ng = e1.cross(e2).norm();
+                let n = (n[0] * (1.0 - u - w) + n[1] * u + n[2] * w).norm();
+                let n = if n.dot(ng) < 0.0 { -n } else { n };
+                let g = |j: usize| (t.uv[j][0] as f64, t.uv[j][1] as f64);
+                let (a, b, c) = (g(0), g(1), g(2));
+                let (du1, dv1, du2, dv2) = (b.0 - a.0, b.1 - a.1, c.0 - a.0, c.1 - a.1);
+                let det = du1 * dv2 - du2 * dv1;
+                let (tu, tv) =
+                    if det.abs() > 1e-20 { ((e1 * dv2 - e2 * dv1) / det, (e2 * du1 - e1 * du2) / det) } else { frame(ng) };
+                let uv = (a.0 * (1.0 - u - w) + b.0 * u + c.0 * w, a.1 * (1.0 - u - w) + b.1 * u + c.1 * w);
+                let s = crate::$m::skin::skin(
+                    &$s.mats[t.mat as usize],
+                    &Band::new(BandKind::Visible),
+                    local,
+                    uv,
+                    tu.norm(),
+                    tv.norm(),
+                    ng,
+                    n,
+                    foot,
+                    seed,
+                );
+                for q in [s.rho, s.f0] {
+                    for j in 0..3 {
+                        o.wide(q.at(j))
+                    }
+                }
+                o.wide(s.metal as u8 as f64);
+                o.wide(s.rough);
+                for q in [s.n, s.glow] {
+                    for j in 0..3 {
+                        o.wide(q.at(j))
+                    }
+                }
+                for x in [s.temp, s.thru, s.dust as u8 as f64, s.clear as u8 as f64] {
+                    o.wide(x)
+                }
+            }};
+        }
+        match &held()?.set {
+            Set::Base(s, _) => ask!(s, base),
+            Set::Craft(s, _) => ask!(s, craft),
+        };
+        Ok(())
+    })
+}
+#[no_mangle]
+#[allow(static_mut_refs)]
+pub extern "C" fn waves() -> i32 {
+    status(|| {
+        let input = String::from_utf8(unsafe { GIVEN.clone() }).map_err(|_| Fault::InvalidRecord)?;
+        let a = input
+            .split_whitespace()
+            .map(|v| v.parse::<f32>())
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|_| Fault::InvalidRecord)?;
+        if a.len() < 6 || (a.len() - 6) % 3 != 0 || !a.iter().all(|x| x.is_finite()) {
+            return Err(Fault::InvalidRecord);
+        }
+        out().extend(crate::sea::list(&a).bytes().map(u32::from));
+        Ok(())
+    })
+}

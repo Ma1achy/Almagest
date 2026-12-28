@@ -1,3 +1,4 @@
+import * as det from '../det';
 import type { Vec3 } from '../../core/camera/frames';
 import { encodeCellKey53, vtCellIndex, vtCellSize, VT_INTERIOR } from './lattice';
 
@@ -34,10 +35,10 @@ function reads(eyes: readonly TreeEye[], x: number, y: number, z: number, edge: 
     if (!(voxel >= pix * Math.sqrt(a*a + b*b + c*c))) continue;
     if (cone) {
       const u = x * edge + edge / 2 - eye[0], v = y * edge + edge / 2 - eye[1], w = z * edge + edge / 2 - eye[2];
-      const d = Math.hypot(u, v, w), r = edge * Math.sqrt(3) / 2;
+      const d = det.hypot(u, v, w), r = edge * Math.sqrt(3) / 2;
       if (d > r) {
         const cos = (u * cone.dir[0] + v * cone.dir[1] + w * cone.dir[2]) / d;
-        if (Math.acos(Math.min(1, Math.max(-1, cos))) - Math.asin(r / d) > Math.acos(cone.cos)) continue;
+        if (det.acos(Math.min(1, Math.max(-1, cos))) - det.asin(r / d) > det.acos(cone.cos)) continue;
       }
     }
     return true;
@@ -51,7 +52,7 @@ function inside(root: RootRun, x: number, y: number, z: number) {
 }
 
 function outside(root: RootRun | undefined, w: CellWindow) {
-  const step = root ? 2 ** (w.level - root.level) : 1;
+  const step = root ? det.two(w.level - root.level) : 1;
   const [a, b, c] = w.lo, end = w.side - 1;
   if (root && step >= 1 && inside(root, a / step, b / step, c / step) &&
     inside(root, (a + end) / step, (b + end) / step, (c + end) / step)) return;
@@ -88,7 +89,7 @@ function walkBranch(branch: BrickBranch, windows?: readonly CellWindow[]) {
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
     let sameLevel = false;
     const steps = windows?.map(w => {
-      const step = 2 ** (w.level - level);
+      const step = det.two(w.level - level);
       if (step === 1) sameLevel = true;
       x0 = Math.min(x0, Math.floor(w.lo[0] / step));
       y0 = Math.min(y0, Math.floor(w.lo[1] / step));
@@ -128,7 +129,7 @@ export interface Neighbourhood extends CellWindow { owners: Int32Array }
 
 const distanceOrder = Array.from({ length: 125 }, (_, index) => {
   const x = index % 5, y = Math.floor(index / 5) % 5, z = Math.floor(index / 25);
-  return { index, x, y, z, distance: (x-2)**2 + (y-2)**2 + (z-2)**2 };
+  return { index, x, y, z, distance: det.whole(x-2, 2) + det.whole(y-2, 2) + det.whole(z-2, 2) };
 }).sort((a, b) => a.distance - b.distance);
 
 export function twoRings(level: number, fx: number, fy: number, fz: number,

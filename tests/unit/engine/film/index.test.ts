@@ -25,9 +25,7 @@ it('reaches nominal speed and the box-speed development contrast', () => {
     const x = Math.log10((mono ? .8 : Math.SQRT2)/stock.params.iso);
     const net = (x: number) => sample(stock.hd,x) - sample(stock.hd,-5);
     expect(net(x)).toBeCloseTo(mono ? .1 : .15, 3);
-    // Kodak's box-speed development (F-4017 p.7, T-MAX Developer 6 min,
-    // CI 0.56) gives 0.67 D over the ISO 6 1.3 log H interval, not the
-    // 0.80 of ISO 6 development: the curve is the datasheet's (2026 audit).
+    // source: Kodak F-4017 p.7, T-MAX Developer 6 min, CI 0.56, 0.67 D over the ISO 6 interval of 1.3 log H (2026 audit)
     if (mono) expect(net(x+1.3)-net(x)).toBeCloseTo(.67, 2);
   }
 });
@@ -135,7 +133,6 @@ it('preserves filter losses and separates near-IR, red and green', () => {
   expect(rolled.weights[250]).toBe(0);
   expect(rolled.weights.reduce((a,b)=>a+b)).toBeLessThan(.2);
   const bands = [0,1,2].map(c=>layerBasis(filmDevice('aerochrome_1443').stock,c,grid,0).restUm);
-  // The IR trace also has a visible lobe. Test an actual 800 nm stimulus.
   expect(bands[0]).toBeGreaterThan(bands[1]!);
   const response = [0,1,2].map(c=>layerBasis(filmDevice('aerochrome_1443').stock,c,grid,0).weights[500]);
   expect(response[0]).toBeGreaterThan(0);

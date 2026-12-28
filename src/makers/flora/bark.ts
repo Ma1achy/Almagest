@@ -4,8 +4,14 @@ import { noise, sat, smooth } from './kit';
 const gn = (x: number, y: number, z: number, s: number) => 0.27 * noise(x, y, z, s);
 const fbm = (x: number, y: number, z: number, h: number, s: number) => { let o = 0; for (let k = 0, a = 1, l = 1; k < 5; k++, a *= h, l *= 2) o += a * gn(x * l, y * l, z * l, s + k); return o; };
 
-/** `d`: relief, m, out of the stem; the rest 0 to 1: in a furrow, silver or crusted bark, moss. */
-export interface Skin { d: number; furrow: number; crust: number; moss: number }
+type Metres = number;
+type UnitShare = number;
+export interface Skin {
+  d: Metres;
+  furrow: UnitShare;
+  crust: UnitShare;
+  moss: UnitShare;
+}
 export function bark(t: number, l: number, w: number, deep: number, s: number): { d: number; furrow: number } {
   const c = Math.cos(t) * w, e = Math.sin(t) * w, q = (sc: number, k: number) => gn(c / sc, e / sc, l / (sc * 5.5) + 0.35 * gn(c / sc * 0.7, e / sc * 0.7, l / sc * 0.4, s + 9), s + k);
   const line = 1 - Math.min(1, Math.abs(q(0.028, 1)) * 2 + 0.5 * Math.abs(q(0.013, 2)));

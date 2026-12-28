@@ -23,7 +23,6 @@ describe('element emissivity', () => {
   });
   it('puts the helium-like and hydrogen-like oxygen lines where they belong', () => {
     const o = only(8), at = (ev: number, T: number) => o.power(ev * 0.98, ev * 1.02, T);
-    // O VII 561-574 eV near 2e6 K, O VIII 654 eV near 3e6 K; both far above the gap between them.
     expect(at(568, 2e6) / at(610, 2e6)).toBeGreaterThan(30);
     expect(at(654, 5e6) / at(568, 5e6)).toBeGreaterThan(1);
     expect(at(654, 1.5e6) / at(568, 1.5e6)).toBeLessThan(0.3);

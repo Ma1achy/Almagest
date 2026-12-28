@@ -26,7 +26,6 @@ export function fbm(x: number, y: number, z: number, s: number, octaves: number,
 }
 const generations = (t: number, life: number) => [0, 1].map(h => { const g = t / life + .5 * h, n = Math.floor(g); return [2 * n + h, (g - n) * life, Math.sin(Math.PI * (g - n))] as const; });
 const LIVES = [6, 2.5, .8] as const, SIZES = [4.5e6, 1.6e6, 5e5] as const, GAINS = [.62, .55, .5] as const;
-/** Numbers for each point: cloud and dye it remembers; fresh storm cloud, turning, clearing by waves; its own turning. */
 export const FOUND = 6;
 
 export class Weather {

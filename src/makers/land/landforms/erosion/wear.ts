@@ -6,7 +6,7 @@ import { DUSTY, type Dress, type Ground, type Look, mottle } from '../scene.ts';
 // source: Lut yardangs (3.5); Ward & Greeley (4)
 export class Yardangs implements Ground {
   air = DUSTY; steep = true; stride = 0.3; H: number; W: number; s: number; top: number; age: number; dress: Dress;
-  constructor(o: { H: number;   /** width between gaps, m */ W: number; seed: number;   age: number }) { this.H = o.H; this.W = o.W; this.s = o.seed; this.age = o.age; this.top = o.H * 1.35 + 14;
+  constructor(o: { H: number;    W: number; seed: number;   age: number }) { this.H = o.H; this.W = o.W; this.s = o.seed; this.age = o.age; this.top = o.H * 1.35 + 14;
     this.dress = { rock: { bed: o.H / 9, joint: o.H / 5, massive: 0.15, relief: 0.34, stain: 0.12, strike: 0.2, seed: o.seed + 3 }, floor: { stone: 0.5, cover: 0.34, sharp: 0.9, wash: 0, plate: 0.9, shrub: 0.3, shrubs: 0, tuft: 0, rough: 0.045, seed: o.seed + 200 }, loose: (x, y, st) => smooth(0.75, 0.3, st) * (0.15 + 0.85 * smooth(0.35, 0.12, this.body(x, y, 1))), stone: [['shale', 0.4]], sand: [['sand', 0.6]] }; }
   body(x: number, y: number, fp: number): number {
     const W = this.W, s = this.s, Lx = 3.1 * W, Ly = 1.05 * W, X = x + 0.25 * W * flat(x / (2.2 * W), y / (1.6 * W), s), Y = y + 0.24 * W * flat(x / (2.6 * W), y / (1.4 * W), s + 1), j0 = Math.floor(Y / Ly); let b = 0; void fp;

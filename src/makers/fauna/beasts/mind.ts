@@ -1,9 +1,36 @@
 // source: Ginelli et al. 2015 flocking, ESTIMATE (numbers)
 import { Rand, TAU, clamp, hash4, mix, sat, smooth } from '../plans/kit';
 import { Track } from './move';
-export interface Member { /** Body length, m; 0 newborn .. 1 grown; index of the mother, -1 none. */ size: number; age: number; mother: number }
-export interface Scare { t: number; x: number; y: number; /** How near it must be to be noticed, m. */ near: number }
-export interface Field { n: Member[]; seed: number; T: number; /** Middle and spread at the start, m. */ x: number; y: number; r: number; /** Walking and running speed, m/s. */ walk: number; run: number; scare?: Scare; /** Food 0..1 and forbidden ground. */ food?: (x: number, y: number) => number; free?: (x: number, y: number) => boolean; /** General way they drift, rad. */ drift?: number }
+type Metres = number;
+type UnitShare = number;
+type MetresPerS = number;
+type Radians = number;
+type Seconds = number;
+export interface Member {
+  size: Metres;
+  age: UnitShare;
+  mother: number;
+}
+export interface Scare {
+  t: Seconds;
+  x: Metres;
+  y: Metres;
+  near: Metres;
+}
+export interface Field {
+  n: Member[];
+  seed: number;
+  T: Seconds;
+  x: Metres;
+  y: Metres;
+  r: Metres;
+  walk: MetresPerS;
+  run: MetresPerS;
+  scare?: Scare;
+  food?: (x: Metres, y: Metres) => UnitShare;
+  free?: (x: Metres, y: Metres) => boolean;
+  drift?: Radians;
+}
 export function flock(o: Field): Track[] {
   const N = o.n.length, R = new Rand(o.seed * 91 + 7), dt = 1 / 30, X: number[] = [], Y: number[] = [], A: number[] = [], V = new Array<number>(N).fill(0), G = new Array<number>(N).fill(1), W = new Array<number>(N).fill(0), mode = new Array<number>(N).fill(0)  , until: number[] = [], aim: number[] = [], K = o.n.map(() => new Track(dt)), eaten = new Map<number, number>(), cell = (x: number, y: number) => Math.round(x / 0.7) * 100003 + Math.round(y / 0.7), d0 = o.drift ?? 0; for (let i = 0; i < 5; i++) R.u();
   for (let i = 0; i < N; i++) { const m = o.n[i]!; let k = 0, x = 0, y = 0; do { const a = R.u() * TAU, r = o.r * Math.sqrt(R.u()); if (m.mother >= 0) { x = X[m.mother]! + 1.2 * o.n[m.mother]!.size * Math.cos(a); y = Y[m.mother]! + 1.2 * o.n[m.mother]!.size * Math.sin(a); } else { x = o.x + 1.4 * r * Math.cos(a); y = o.y + r * Math.sin(a); } } while (k++ < 60 && (X.some((q, j) => Math.hypot(q - x, Y[j]! - y) < 0.75 * (m.size + o.n[j]!.size)) || !(o.free?.(x, y) ?? true))); X.push(x); Y.push(y); A.push(d0 + (R.u() - 0.5) * 2.2); until.push(R.u() * 5); aim.push(A[i]!); }

@@ -4,22 +4,33 @@ import { rate, phase, type Moment } from '../universe/time/clock';
 import { anomaly, atAnomaly, axes, type State } from './orbits/conic';
 import { add, across, cross, len, scale, TAU, unit, type Vector3 } from './orbits/vec';
 
-export interface Orbit { a: number; e: number; inc: number; node: number; peri: number;   turn: number; /** s */ period: number }
-export interface Ring { name: string; inner: number; outer: number;   tau: number }
-export interface Air { /** Height where it is thinner than anything we draw, m. */ top: number; /** m */ scale: number; /** At the ground, kg/m3. */ density: number }
+type Metres = number;
+type Seconds = number;
+type Radians = number;
+type KgPerM3 = number;
+
+export interface Orbit { a: Metres; e: number; inc: Radians; node: Radians; peri: Radians; turn: number; period: Seconds }
+export interface Ring { name: string; inner: Metres; outer: Metres; tau: number }
+export interface Air { top: Metres; scale: Metres; density: KgPerM3 }
 export interface World {
-  id: string; name: string;
+  id: string;
+  name: string;
   kind: 'star' | 'planet' | 'giant' | 'moon' | 'middle';
   parent: string | null;
   orbit?: Orbit;
   share?: number;
-  mu: number; radius: number;
-  reach: number;
-  pole: Vector3; /** s; negative turns backwards. */ day?: number; dayTurn?: number;
-  air?: Air; rings?: Ring[];
-  /** Highest ground above the radius, m. */ relief?: number;
-    light?: number;
-  aurora?: boolean; storm?: { lat: number; lon: number; size: number; name: string };
+  mu: number;
+  radius: Metres;
+  reach: Metres;
+  pole: Vector3;
+  day?: Seconds;
+  dayTurn?: number;
+  air?: Air;
+  rings?: Ring[];
+  relief?: Metres;
+  light?: number;
+  aurora?: boolean;
+  storm?: { lat: Radians; lon: Radians; size: number; name: string };
 }
 export class System {
   readonly worlds: Map<string, World>;
@@ -55,10 +66,9 @@ export class System {
     const x = add(scale(x0, c), y0, s);
     return { x, y: cross(z, x), z, w: scale(z, TAU / day) };
   }
-  /** A place on (or over) the ground, latitude and longitude in radians, height in m, in the world's own frame. */
-  spot(id: string, lat: number, lon: number, height: number, t: number): State {
-    const g = this.ground(id, t), R = this.get(id).radius + height, c = cos(lat);
-    const r = add(add(scale(g.x, R * c * cos(lon)), g.y, R * c * sin(lon)), g.z, R * sin(lat));
+  spot(id: string, latRad: Radians, lonRad: Radians, heightM: Metres, tS: Seconds): State {
+    const g = this.ground(id, tS), R = this.get(id).radius + heightM, c = cos(latRad);
+    const r = add(add(scale(g.x, R * c * cos(lonRad)), g.y, R * c * sin(lonRad)), g.z, R * sin(latRad));
     return { r, v: cross(g.w, r) };
   }
   clear(id: string, air = true) { const w = this.get(id); return w.radius + Math.max(w.relief ?? 0, air ? w.air?.top ?? 0 : 0); }

@@ -5,9 +5,8 @@ import { HOME } from '../../web/flight';
 import { clusters, fields, setUp, type Afar, type Young, type YoungRecord } from './stars';
 
 type Triple = [number, number, number];
-/** Degrees from the pole and round it; `width`: kpc across the picture, absent: 10.5 lengths of the disc. */
 export interface Close { label: string; words: string; g: YoungRecord; incl: number; az: number; width?: number; exposure: number; behind: number[][] }
-export const YOUNG = OLD as unknown as Readonly<Record<YoungName, Close>>;
+export const YOUNG: Readonly<Record<YoungName, Close>> = OLD;
 export type YoungName = keyof typeof OLD;
 export type CloseName = YoungName | 'home' | `${'eye' | 'camera'} ${PairZ}`;
 // source: cloud/early-universe scenes.py (_eye)
@@ -15,7 +14,7 @@ export type PairZ = keyof typeof PAIR;
 export const PAIRS = Object.keys(PAIR).map(Number).sort((a, b) => a - b);
 const pairOf = (name: CloseName): { afar: Afar | undefined; close: Close } | null => { const [how, z] = name.split(' ') as ['eye' | 'camera', PairZ | undefined]; if (!z) return null; const p = PAIR[z], g = p.g as YoungRecord; return { afar: how === 'eye' ? { z: g.z, neutral: p.neutral } : undefined, close: { label: '', words: '', g, incl: 40, az: 20, width: 10.5 * g.re / 1.68 * SHAPE, exposure: p.exposure, behind: [] } }; };
 export const closeOf = (name: CloseName): Close => name === 'home' ? HOME : pairOf(name)?.close ?? YOUNG[name as YoungName];
-/** The ages one and the same galaxy is seen at (one_galaxy_ten_ages.png), Gyr. */
+// source: one_galaxy_ten_ages.png; Gyr
 export const AGES = Object.keys(OLD).flatMap(k => k.startsWith('age-') ? [Number(k.slice(4))] : []).sort((a, b) => a - b);
 export const CLOSE = Object.fromEntries(Object.entries(YOUNG).filter(([k]) => !k.startsWith('age-'))) as Readonly<Record<string, Close>>;
 export function youngOf(o: { web?: unknown; webAge?: number; webMoment?: number; webRedshift?: number }): CloseName | null { if (o.web === 'by-eye' || o.web === 'by-camera') { const z = o.webRedshift ?? 1.6; return `${o.web === 'by-eye' ? 'eye' : 'camera'} ${PAIRS.reduce((a, b) => Math.abs(b - z) < Math.abs(a - z) ? b : a)}` as CloseName; } if (o.web === 'flight') return (o.webMoment ?? 0) < 0 ? 'home' : null; if (o.web === 'one-galaxy') { const t = o.webAge ?? 13.7; return `age-${AGES.reduce((a, b) => Math.abs(b - t) < Math.abs(a - t) ? b : a)}` as YoungName; } return typeof o.web === 'string' && Object.hasOwn(CLOSE, o.web) ? o.web as YoungName : null; }

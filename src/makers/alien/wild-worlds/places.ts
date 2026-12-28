@@ -14,7 +14,7 @@ import { type Light, type Wild, alive, wild } from './record.ts';
 import { type Stand, butte, raise, tower } from './solids.ts';
 import { type Stairs, fill, mat, pools } from './stairs.ts';
 import { density, kite as kiteLaw, runOff } from './laws.ts';
-export interface Cam { /** East, north, and height over the ground, m. */ at: [number, number, number]; az: number; el: number; fov: number;   seek?: { r: number; low: number; high: number; want: [number, number, number][]; fit: (x: number, y: number, z: number) => number }; size?: [number, number];   subject?: { kind: string; dist: number; up: number; aim: number;   sharp?: boolean; skip?: number; side?: number };   abs?: number; /** Where the drawn land ends and a globe takes over, m. */ reach?: number }
+export interface Cam { at: [number, number, number]; az: number; el: number; fov: number; seek?: { r: number; low: number; high: number; want: [number, number, number][]; fit: (x: number, y: number, z: number) => number }; size?: [number, number]; subject?: { kind: string; dist: number; up: number; aim: number; sharp?: boolean; skip?: number; side?: number }; abs?: number; reach?: number }
 export interface View { scene: Scene; view: Record<string, number | number[] | string> }
 export type Opt = Record<string, string>;
 export interface Place { world: string; cams: Record<string, Cam>; build(sc: Scene, w: Wild, c: Cam & { eye: Vector3; pix: number }, o: Opt): { land: Land; site: Site; view: View['view']; lights?: Light[] } ; ground(w: Wild, o: Opt): Land }

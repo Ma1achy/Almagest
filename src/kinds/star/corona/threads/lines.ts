@@ -1,8 +1,4 @@
-/**
- * The hot threads over a magnetic star: loops in bundles on its field lines, wide fans, long links between regions, the arcade after a flare. From cloud/stars-look-3 (stars-look/threads.py `bundles`, `fans`, `links`, `warm_loops`, `arcade`;
- * threads.h `line_points`; solar.h) rule by rule. The chance is ours, as the study drew from NumPy's generator, so a seed gives other loops of the same kind. Six numbers a point, as threads.wgsl reads them: place in radii, half width at 1/e, emission for
- * a length of 1, ln of the heat. Everything is a function of the star, its poles and the hour; work of seconds, done by the shared crew (corona.ts).
- */
+// source: cloud/stars-look-3 stars-look/threads.py, threads.h, solar.h
 import type { Vector3 } from '../../../../core/light/sunlight';
 import { starFieldPacked } from '../../../../makers/field/star/law';
 
@@ -10,7 +6,7 @@ export interface Region { plus: Vector3; minus: Vector3; area: number; uid: numb
 export interface ThreadAsk {
   seed: number;   mm: number;   hours: number; m: Vector3; rss: number;   poles: number[]; peak: number;
   region: Region;   others: Vector3[];   sort: 'sun' | 'steady';
-    bundles: number; per: number; storm: number; flare?: { at: Vector3; /** hours since */ age: number; size: number; strength: number };
+    bundles: number; per: number; storm: number; flare?: { at: Vector3; age: number; size: number; strength: number };
 }
 export interface ThreadsMade { points: Float32Array }
 export const POINTS = 96, NUMBERS = 8;
@@ -19,7 +15,6 @@ const go = (a: Vector3, k: number, b: Vector3): Vector3 => [a[0] + k * b[0], a[1
 const level = (m: Vector3): [Vector3, Vector3] => { const e = unit(cross(Math.abs(m[2]) < .9 ? [0, 0, 1] : [1, 0, 0], m)); return [e, cross(m, e)]; };
 export function dice(seed: number) { let s = (Math.imul(seed, 0x9e3779b1) ^ 0x5bd1e995) >>> 0; const u = () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; const n = () => Math.sqrt(-2 * Math.log(1 - u())) * Math.cos(2 * Math.PI * u()); return { u, n, even: (a: number, b: number) => a + (b - a) * u(), log: (m: number, w: number) => m * Math.exp(w * n()) }; }
 type Dice = ReturnType<typeof dice>;
-/** A smooth random curve on 0 to 1, spread 1, with about k bends. */
 export function wave(d: Dice, k: number) { const a: number[] = [], b: number[] = []; let all = 0; for (let j = 1; j <= k; j++) { a.push(d.n() / j ** .7); b.push(d.n() / j ** .7); all += j ** -1.4; } const s = 1 / Math.sqrt(all); return (x: number) => { let v = 0; for (let j = 1; j <= k; j++) v += a[j - 1]! * Math.cos(Math.PI * j * x) + b[j - 1]! * Math.sin(Math.PI * j * x); return v * s; }; }
 
 interface Twist { k: Vector3; angle: number; wide: number; high: number }

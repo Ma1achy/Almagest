@@ -9,8 +9,8 @@ export type LivingId = `${'p' | 'c' | 's' | 'l' | 'n'}-${string}` | WorkId | 'me
 export const LIVING = [...new Set([...Object.keys(PLACES), ...Object.keys(CAUSED), ...NICHES])] as readonly LivingId[];
 export const LIVING_ALONE: readonly LivingId[] = LIVING.filter(m => !OF_CASTS.includes(m));
 export { farOf, isWork };
-/** How far such a place goes, m. */
-export const LIVING_REACH = 1200;
+type Metres = number;
+export const LIVING_REACH: Metres = 1200;
 const made = new Map<LivingId, Living>();
 export function livingPlace(id: LivingId): Living { let p = made.get(id); if (!p) made.set(id, p = id.startsWith('n-') ? new NichePlace(id) : id in PLACES ? new LivingPlace(id) : new CausedPlace(isWork(id) ? recordOf(id) : CAUSED[id]!())); return p; }
 export const livingSky = (id: LivingId): OldSky => id.startsWith('n-') ? nicheSky(id) : livingPlace(id).sky;

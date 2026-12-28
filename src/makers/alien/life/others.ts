@@ -8,8 +8,8 @@ import { UNIT } from '../living-ground/kit.ts';
 export const OTHERS = ['slag', 'brim', 'clang', 'tallow', 'pan', 'moor', 'press'] as const;
 export type OtherId = typeof OTHERS[number];
 export const isOther = (id: string): id is OtherId => (OTHERS as readonly string[]).includes(id);
-/** Star of each: K, and light over that at one metre from its face, as sky.ts has them (`B`); shares of its gas and haze straight up, and what dims fastest. */
-const SKIES: Record<OtherId, { star: [number, number]; site: string; haze: number; falls: number }> = {
+type Kelvin = number;
+const SKIES: Record<OtherId, { star: [Kelvin, number]; site: string; haze: number; falls: number }> = {
   slag: { star: [4300, 1.9e-4], site: 'slag', haze: 0.30, falls: 0.9 }, brim: { star: [5600, 5.5e-5], site: 'brim', haze: 0.05, falls: 1.2 }, clang: { star: [5000, 6e-5], site: 'clang', haze: 0.22, falls: 0.5 }, tallow: { star: [5772, 7.4e-7], site: 'tallow', haze: 2.2, falls: 1.6 },
   pan: { star: [5400, 5.0e-5], site: 'pan', haze: 0.08, falls: 1 }, moor: { star: [4300, 1.9e-4], site: 'slag', haze: 0.18, falls: 0.9 }, press: { star: [4800, 4e-5], site: 'press', haze: 0.5, falls: 0.3 },
 };

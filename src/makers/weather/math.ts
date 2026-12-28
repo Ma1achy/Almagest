@@ -1,23 +1,8 @@
 import { stream, streamId, streamOf } from '../../core/stream';
 import type { Vector3 } from '../../core/light/sunlight';
 import { steps, window, words, type Moment } from '../../universe/time/clock';
+import { gradientNoise3D } from '../land/noise';
 import { specificGasConstant, type VapourRecord, type WeatherWorld } from './records';
-
-const GRAD_X = new Float64Array(256);
-const GRAD_Y = new Float64Array(256);
-const GRAD_Z = new Float64Array(256);
-// source: Fibonacci sphere lattice for isotropic 3D gradient noise
-for (let i = 0; i < 256; i++) {
-  const z = 1 - (2 * i + 1) / 256;
-  const angle = i * 2.399963229728653;
-  const r = Math.sqrt(1 - z * z);
-  GRAD_X[i] = r * Math.cos(angle);
-  GRAD_Y[i] = r * Math.sin(angle);
-  GRAD_Z[i] = z;
-}
-
-// source: empirical variance normalisation of 3D quintic gradient noise on unit lattice
-const NOISE_UNIT_SCALE = 5.2423;
 
 export function clampValue(value: number, low: number, high: number): number {
   return value < low ? low : value > high ? high : value;
@@ -131,44 +116,9 @@ export function sphereNoiseWithGrad3(
   z: number,
   seed: number,
 ): { value: number; grad: Vector3 } {
-  const ix = Math.floor(x);
-  const iy = Math.floor(y);
-  const iz = Math.floor(z);
-  const fx = x - ix;
-  const fy = y - iy;
-  const fz = z - iz;
-  const u = fx * fx * fx * (fx * (fx * 6 - 15) + 10);
-  const v = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
-  const w = fz * fz * fz * (fz * (fz * 6 - 15) + 10);
-  const du = 30 * fx * fx * (fx - 1) * (fx - 1);
-  const dv = 30 * fy * fy * (fy - 1) * (fy - 1);
-  const dw = 30 * fz * fz * (fz - 1) * (fz - 1);
-  let sum = 0;
-  let gx = 0;
-  let gy = 0;
-  let gz = 0;
-  for (let corner = 0; corner < 8; corner++) {
-    const a = corner & 1;
-    const b = (corner >> 1) & 1;
-    const c = corner >> 2;
-    const idx = latticeHash(ix + a, iy + b, iz + c, seed) & 255;
-    const rx = GRAD_X[idx]!;
-    const ry = GRAD_Y[idx]!;
-    const rz = GRAD_Z[idx]!;
-    const wx = a ? u : 1 - u;
-    const wy = b ? v : 1 - v;
-    const wz = c ? w : 1 - w;
-    const val = rx * (fx - a) + ry * (fy - b) + rz * (fz - c);
-    const weight = wx * wy * wz;
-    sum += weight * val;
-    gx += weight * rx + (a ? du : -du) * wy * wz * val;
-    gy += weight * ry + (b ? dv : -dv) * wx * wz * val;
-    gz += weight * rz + (c ? dw : -dw) * wx * wy * val;
-  }
-  return {
-    value: sum * NOISE_UNIT_SCALE,
-    grad: [gx * NOISE_UNIT_SCALE, gy * NOISE_UNIT_SCALE, gz * NOISE_UNIT_SCALE],
-  };
+  const grad: Vector3 = [0, 0, 0];
+  const value = gradientNoise3D(x, y, z, seed, latticeHash, grad);
+  return { value, grad };
 }
 
 export function windowSeed(worldSeed: number, streamName: string, windowNumber: bigint, slot: number): number {

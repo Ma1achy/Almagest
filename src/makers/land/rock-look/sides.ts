@@ -1,7 +1,7 @@
 import { BED_SAMPLE, bed, bit, noise2D, sat, smooth } from '../patterns/lib.ts'; import type { Stone } from '../history/stone.ts'; import { type Cut, blocks, facets } from './blocks.ts';
 export interface Sides { base(x: number, y: number, h: number): number; roof(x: number, y: number): number; solid(x: number, y: number, z: number, g: number, fp: number): number; cut: Cut }
 interface Spot { key: number; h: number; wall: number; top: number; back: number }
-export function sides(o: { high(x: number, y: number): number; stone: Stone;   /** log2 of the joint spacing the ground state asks for, m */ block(x: number, y: number): number; seed: number }): Sides {
+export function sides(o: { high(x: number, y: number): number; stone: Stone;    block(x: number, y: number): number; seed: number }): Sides {
   const G = 0.5, REACH = 5, N = 1 << 16, T = new Array<Spot | undefined>(N), H = new Float64Array(N), HK = new Float64Array(N).fill(NaN);
   const at = (i: number, j: number) => { const k = i * 1048576 + j, s = (Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) & (N - 1); if (HK[s] !== k) { HK[s] = k; H[s] = o.high(i * G, j * G); } return H[s]!; };
   const spot = (i: number, j: number): Spot => { const key = i * 1048576 + j, s = (Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) & (N - 1), t = T[s]; if (t && t.key === key) return t; const h = at(i, j); let steep = 0, top = h, low = h; for (let b = -REACH; b <= REACH; b++) for (let a = -REACH; a <= REACH; a++) { const v = at(i + a, j + b); if (v > top) top = v; if (v < low) low = v; const w = Math.hypot(at(i + a + 1, j + b) - v, at(i + a, j + b + 1) - v) / G; if (w > steep) steep = w; } const n = { key, h, wall: smooth(1.0, 1.7, steep) * smooth(1.2, 2.4, top - low), top, back: low }; T[s] = n; return n; };

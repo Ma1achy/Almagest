@@ -7,8 +7,12 @@ import { CLIP_S, clip, type Clip, type Who } from './core';
 
 export interface Living { who: Who; gravity: number; day: number }
 const HZ = 12, BONE = 5, SLOW_M_S = 0.12, OVER_S = 0.75, STEP_S = 0.5;
-/** Knots over level ground from the middle of its round, m, and the share of the round at each. */
-export interface Path { knots: readonly (readonly [x: number, y: number])[]; at: readonly number[] }
+type Metres = number;
+type UnitShare = number;
+export interface Path {
+  knots: readonly (readonly [xM: Metres, yM: Metres])[];
+  at: readonly UnitShare[];
+}
 
 export function pathOf(c: Clip): Path {
   const f = new Float32Array(c.words.buffer, c.words.byteOffset, c.words.length), n = c.frames, hz = n / CLIP_S, root = (i: number) => { const o = ((i % n + n) % n) * c.bones * BONE; return [f[o + 2]!, f[o + 3]!] as const; };
@@ -29,9 +33,8 @@ export function pathOf(c: Clip): Path {
   knots[end] = knots[0]!;
   return { knots, at };
 }
-/** `lift`: height of the ground at a knot over its plane, m, on the thing's own axes. */
-export const wayOf = (p: Path, size: number, ahead: number, lift: (x: number, y: number) => number = () => 0): LandWay =>
-  ({ way: 'land', periodS: CLIP_S, phase: ahead, at: p.at, knots: p.knots.map(([x, y]): Vector3 => [x * size, y * size, lift(x * size, y * size)]) });
+export const wayOf = (p: Path, size: number, ahead: number, liftM: (xM: Metres, yM: Metres) => Metres = () => 0): LandWay =>
+  ({ way: 'land', periodS: CLIP_S, phase: ahead, at: p.at, knots: p.knots.map(([x, y]): Vector3 => [x * size, y * size, liftM(x * size, y * size)]) });
 
 const unpack = (w: number, s: number) => (w << (16 - s) >> 16) / 32767, pack = (a: number, b: number) => ((Math.round(b * 32767) & 0xffff) << 16 | Math.round(a * 32767) & 0xffff) >>> 0;
 export function onWay(c: Clip, path: Path): Clip {

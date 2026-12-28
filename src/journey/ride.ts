@@ -10,8 +10,28 @@ import { rootOf, systemOf } from './worlds';
 import type { System } from './system';
 import { add, asin, clamp, cross, dot, ease, facing, len, PI, qangle, qdot, rotate, scale, slerp, sub, unit, type Quat, type Vector3 } from './orbits/vec';
 
-export interface Way { name: string; journey: Journey;   sys: System; /** Seconds one watches. */ watch: number; /** Seconds of the worlds' clock. */ lasts: number; /** Seconds until it is time to leave. */ wait: number }
-export interface Moment3 {   at: Vector3; look: Vector3; up: Vector3;   t: number; rate: number; /** m/s in the frame of its piece. */ speed: number; piece: AnyPiece; burn: { push: number; done: number } | null }
+type Seconds = number;
+type Metres = number;
+type MetresPerS = number;
+
+export interface Way {
+  name: string;
+  journey: Journey;
+  sys: System;
+  watch: Seconds;
+  lasts: Seconds;
+  wait: Seconds;
+}
+export interface Moment3 {
+  at: Vector3;
+  look: Vector3;
+  up: Vector3;
+  t: Seconds;
+  rate: number;
+  speed: MetresPerS;
+  piece: AnyPiece;
+  burn: { push: number; done: number } | null;
+}
 
 function change(sys: System, list: AnyPiece[], t: number, solid: string[]) {
   const s = sight(sys, list, t, solid); let least = Infinity;
@@ -51,10 +71,9 @@ function made(sys: System, s: StarSystem, start: Moment, list: AnyPiece[], kind:
 }
 export function told(w: Way) { if (!w.journey.events.length) w.journey.events = events(w.sys, w.journey.pieces, walk(w.sys, w.journey.pieces)); return w.journey.events; }
 
-/** The ways from an orbit round `from` to one round `to`. `high`: how far the eye is from the middle of the world it leaves, m. */
-export function ways(s: StarSystem, now: Moment, from: string, high: number, to: string): Way[] {
+export function ways(s: StarSystem, now: Moment, from: string, highM: Metres, to: string): Way[] {
   const first = systemOf(s, now); if (from === to || !first.worlds.has(from) || !first.worlds.has(to)) return [];
-  const A = first.get(from), B = first.get(to), q = orbitNear(first, from, high), Q = arrivalOrbit(first, to), out: Way[] = [];
+  const A = first.get(from), B = first.get(to), q = orbitNear(first, from, highM), Q = arrivalOrbit(first, to), out: Way[] = [];
   for (const manner of MANNERS) {
     const { name, watchS: seconds } = manner, best = choose(first, from, q, to, Q, manner);
     if (!best) continue;
@@ -83,5 +102,7 @@ export function during(w: Way, u: number): Moment3 {
   const j = w.journey, { t, rate } = paceAt(j, clamp(u, 0, watch(j))), root = rootOf(w.sys), s = seenFrom(j, root, t, w.sys), own = stateAt(j, t, w.sys), { q } = gazeAt(j.gaze, u), piece = j.pieces.find(p => t < p.t1) ?? j.pieces[j.pieces.length - 1]!;
   return { at: s.r, look: rotate(q, [0, 0, -1]), up: rotate(q, [0, 1, 0]), t, rate, speed: len(own.v), piece, burn: piece.kind === 'burn' ? thrust(piece as Burn, t) : null };
 }
-/** The whole way as places from the middle of `about`, each at its own time; or what is left of it from `from` on, s. */
-export function line(w: Way, about: string, points = 160, from = -Infinity): Vector3[] { const [start, b] = span(w.journey), a = Math.min(b, Math.max(start, from)); return Array.from({ length: points + 1 }, (_, i) => seenFrom(w.journey, about, a + (b - a) * i / points, w.sys).r); }
+export function line(w: Way, about: string, points = 160, fromS: Seconds = -Infinity): Vector3[] {
+  const [start, b] = span(w.journey), a = Math.min(b, Math.max(start, fromS));
+  return Array.from({ length: points + 1 }, (_, i) => seenFrom(w.journey, about, a + (b - a) * i / points, w.sys).r);
+}

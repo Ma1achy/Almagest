@@ -1,3 +1,4 @@
+import type { Radians } from '../../../laws/types';
 // Feathers and spurs: gas lanes that leave the arms downstream. Their shape
 // follows from the flow and has no free angle. A lump in the arm keeps the
 // gas's speed along the arm while the gas crosses it, so it slides along the
@@ -27,14 +28,13 @@ const STEPS = 512, MAX_SITES = 512, turn = 2 * Math.PI;
 
 interface Site { arm: number; at: number; r: number; reach: number; gain: number }
 interface Table { sites: Site[]; lo: number; hi: number; time: Float64Array[]; omega: Float64Array; pattern: number; corotation: number; bins: Site[][]; span: number }
+type RadiansPerKpc = number;
+
 export interface Crossing {
-  /** Azimuth in the arms' own (unwandered) frame, radians. */
-  phi: number;
+  phi: Radians;
   gain: number;
-  /** Radians of azimuth in 1 sigma. */
-  width: number;
-  /** dphi / dr (per kpc) along the feather, and its site's number. */
-  slope: number; site: number;
+  width: Radians;
+  slope: RadiansPerKpc; site: number;
 }
 
 const armAngle = (ctx: GalaxyStructureContext, arm: number, r: number) => spiralArmAngleAtR(ctx, arm, r, evalSpiralKinematics(ctx, r).dustPhaseRad);
@@ -84,7 +84,6 @@ function lagAt(t: Table, s: Site, r: number) {
   return Math.abs(read(t.omega, t, r) - t.pattern) * (read(t.time[s.arm]!, t, r) - read(t.time[s.arm]!, t, s.r));
 }
 
-/** Where the feathers cross the ring at r (kpc). `strength` is the arms' own strength there, `cell` the reader's cell in kpc. */
 export function feathersAt(ctx: GalaxyStructureContext, m: GalaxyPotential, r: number, strength: number, cell = 0): Crossing[] {
   let t = cache.get(ctx);
   if (t === undefined) cache.set(ctx, t = build(ctx, m));
@@ -114,7 +113,6 @@ export function featherSum(list: readonly Crossing[], phi: number) {
   for (const c of list) { const d = phi - c.phi, x = (d - turn * Math.round(d / turn)) / c.width; if (x * x < 20) sum += c.gain * Math.exp(-.5 * x * x); }
   return sum;
 }
-/** Each feather's path outside its arm, in the arms' frame: radius (kpc) and azimuth, from the arm outwards. */
 export function featherPaths(ctx: GalaxyStructureContext, m: GalaxyPotential, step = .05) {
   const paths = new Map<number, { arm: number; points: { r: number; phi: number; slope: number }[] }>();
   feathersAt(ctx, m, 1, 1);

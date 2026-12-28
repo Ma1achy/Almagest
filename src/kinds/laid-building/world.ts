@@ -6,8 +6,9 @@ import { NONE, materialRow, type MaterialRow, type Vector3 } from '../../core/ma
 import { substance } from '../../makers/stuffs/substances';
 import { BRICK, COURSE, Mason, PART, facePoint, face, type Face, type Hole } from './mason';
 
-/** `wall`: which of the four faces (0 front, 1 right, 2 back, 3 left); `u` from its left corner, m. Heights go by whole courses. */
-export interface Opening { wall: 0 | 1 | 2 | 3; u: number; widthM: number; fromCourse: number; courses: number; door: boolean }
+type Metres = number;
+
+export interface Opening { wall: 0 | 1 | 2 | 3; u: Metres; widthM: number; fromCourse: number; courses: number; door: boolean }
 export interface House {
   seed: number;
   longM: number; deepM: number; eavesCourses: number;

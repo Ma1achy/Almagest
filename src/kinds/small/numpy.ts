@@ -59,7 +59,6 @@ export class Generator {
     if (n >= 32) { a = l; b = h; n -= 32; }
     if (n) { this.h = (a >>> n | b << 32 - n) >>> 0; this.l = (b >>> n | a << 32 - n) >>> 0; } else { this.h = a; this.l = b; }
   }
-  /** 0 to 1. */
   random(): number { this.next(); return (this.h * 2097152 + (this.l >>> 11)) / 9007199254740992; }
   gauss(): number {
     for (;;) {

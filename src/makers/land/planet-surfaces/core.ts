@@ -1,4 +1,6 @@
 
+import { NOISE_G2, hash4, noise, shown, slope } from '../noise';
+
 export type Vector3 = [number, number, number];
 export const dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 export const add = (a: Vector3, b: Vector3): Vector3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -18,13 +20,9 @@ export function basis(n: Vector3): [Vector3, Vector3] {
   return [[1 + s * n[0] * n[0] * a, s * b, -s * n[0]], [b, s + n[1] * n[1] * a, -n[1]]];
 }
 
-export function hash4(x: number, y: number, z: number, w: number): number {
-  let h = Math.imul(x | 0, 0x8da6b343) + Math.imul(y | 0, 0xd8163841) + Math.imul(z | 0, 0xcb1ab31f) + Math.imul(w | 0, 0x165667b1) | 0;
-  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
-  h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
-  return (h ^ (h >>> 15)) >>> 0;
-}
-/** A short stream of numbers in [0, 1) from one hash. */
+export { NOISE_G2, hash4, noise, shown };
+export const noiseGradient: Vector3 = slope;
+
 export class Rand {
   s: number;
   constructor(seed: number) { this.s = seed | 0; }
@@ -44,40 +42,6 @@ export class Rand {
     return k;
   }
 }
-
-export const noiseGradient: Vector3 = [0, 0, 0];
-const NOISE_SCALE = 5.2423; // source: measured 1/rms of raw sum
-// source: measured mean square gradient of noise
-export const NOISE_G2 = 13.63;
-const GX = new Float64Array(256), GY = new Float64Array(256), GZ = new Float64Array(256);
-for (let i = 0; i < 256; i++) {
-  const z = 1 - (2 * i + 1) / 256, a = i * 2.399963229728653, r = Math.sqrt(1 - z * z);
-  GX[i] = r * Math.cos(a); GY[i] = r * Math.sin(a); GZ[i] = z;
-}
-export function noise(x: number, y: number, z: number, seed: number): number {
-  const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
-  return noiseAt(ix, iy, iz, x - ix, y - iy, z - iz, seed);
-}
-export function noiseAt(ix: number, iy: number, iz: number, fx: number, fy: number, fz: number, seed: number): number {
-  const u = fx * fx * fx * (fx * (fx * 6 - 15) + 10), v = fy * fy * fy * (fy * (fy * 6 - 15) + 10), w = fz * fz * fz * (fz * (fz * 6 - 15) + 10);
-  const du = 30 * fx * fx * (fx - 1) * (fx - 1), dv = 30 * fy * fy * (fy - 1) * (fy - 1), dw = 30 * fz * fz * (fz - 1) * (fz - 1);
-  let s = 0, gx = 0, gy = 0, gz = 0;
-  for (let c = 0; c < 8; c++) {
-    const a = c & 1, b = (c >> 1) & 1, d = c >> 2;
-    const h = hash4(ix + a, iy + b, iz + d, seed) & 255;
-    const X = GX[h]!, Y = GY[h]!, Z = GZ[h]!;
-    const wx = a ? u : 1 - u, wy = b ? v : 1 - v, wz = d ? w : 1 - w;
-    const val = X * (fx - a) + Y * (fy - b) + Z * (fz - d), k = wx * wy * wz;
-    s += k * val;
-    gx += k * X + (a ? du : -du) * wy * wz * val;
-    gy += k * Y + (b ? dv : -dv) * wx * wz * val;
-    gz += k * Z + (d ? dw : -dw) * wx * wy * val;
-  }
-  noiseGradient[0] = gx * NOISE_SCALE; noiseGradient[1] = gy * NOISE_SCALE; noiseGradient[2] = gz * NOISE_SCALE;
-  return s * NOISE_SCALE;
-}
-
-export const shown = (wavelength: number, texel: number) => smooth(2, 4, wavelength / texel);
 
 export const lost = { v: 0 };
 export function fbm(p: Vector3, l0: number, a0: number, H: number, texel: number, seed: number, lmin = 0.01): number {
@@ -115,13 +79,14 @@ export function cells(x: number, y: number, z: number, seed: number): number {
   return cell.f1;
 }
 
-/** Sector 0..5 (axis and sign) of a direction, and its two other coordinates in su, sv. */
-export let faceU = 0, faceV = 0;
+let sectorU = 0, sectorV = 0;
+export const faceU = (): number => sectorU;
+export const faceV = (): number => sectorV;
 export function sector(d: Vector3): number {
   const x = Math.abs(d[0]), y = Math.abs(d[1]), z = Math.abs(d[2]);
-  if (x >= y && x >= z) { faceU = d[1]; faceV = d[2]; return d[0] > 0 ? 0 : 1; }
-  if (y >= z) { faceU = d[2]; faceV = d[0]; return d[1] > 0 ? 2 : 3; }
-  faceU = d[0]; faceV = d[1]; return d[2] > 0 ? 4 : 5;
+  if (x >= y && x >= z) { sectorU = d[1]; sectorV = d[2]; return d[0] > 0 ? 0 : 1; }
+  if (y >= z) { sectorU = d[2]; sectorV = d[0]; return d[1] > 0 ? 2 : 3; }
+  sectorU = d[0]; sectorV = d[1]; return d[2] > 0 ? 4 : 5;
 }
 export function fromSector(f: number, u: number, v: number): Vector3 {
   const w = Math.sqrt(Math.max(0, 1 - u * u - v * v)) * (f & 1 ? -1 : 1);

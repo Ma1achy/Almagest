@@ -11,7 +11,7 @@ import {
   dissectSpaceWork,
   inspectWorkTimeline,
 } from './debug';
-import type { SpaceWorksCostReport } from './levels';
+import type { SpaceWorksCostReport } from './cells';
 
 export type SpaceWorksVerbAction =
   | 'summary'

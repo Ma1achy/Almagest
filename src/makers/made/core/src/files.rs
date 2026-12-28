@@ -155,5 +155,14 @@ const ALL: &[(&str, &str)] = &[
     ("little/f537.txt", include_str!("../records/little/f537.txt")),
     ("little/faces.txt", include_str!("../records/little/faces.txt")),
 ];
-pub fn read(name: impl AsRef<str>) -> Result<String, String> { let n = name.as_ref(); ALL.iter().find(|f| f.0 == n).map(|f| f.1.to_string()).ok_or_else(|| format!("no file {n}")) }
-pub fn names(folder: &str) -> Vec<String> { ALL.iter().filter_map(|f| f.0.strip_prefix(folder)?.strip_prefix('/')).filter(|f| !f.contains('/')).map(|f| f.to_string()).collect() }
+pub fn read(name: impl AsRef<str>) -> Result<String, String> {
+    let n = name.as_ref();
+    ALL.iter().find(|f| f.0 == n).map(|f| f.1.to_string()).ok_or_else(|| format!("no file {n}"))
+}
+pub fn names(folder: &str) -> Vec<String> {
+    ALL.iter()
+        .filter_map(|f| f.0.strip_prefix(folder)?.strip_prefix('/'))
+        .filter(|f| !f.contains('/'))
+        .map(|f| f.to_string())
+        .collect()
+}

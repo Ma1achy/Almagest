@@ -1,9 +1,8 @@
-// @ts-nocheck
 // source: cloud/architecture 3d05d7467 architecture/street.ts
 import { Mesh, Scene, UNIT, type Vector3, noise, smooth } from '../living-ground/kit.ts';
 import { SPECIES } from '../../flora/growth/species';
-import '../living-ground/flora.ts';
-import { ready, tree } from '../living-ground/plants/tree.ts';
+import '../../flora/growth/flora';
+import { ready, tree } from '../../flora/growth/tree';
 import { type Face, Hands, Rand, TAU, add, mix, scale, sub, unit } from './buildings/solid.ts';
 import { type Kind, raise } from './buildings/kinds.ts';
 import { painted } from './buildings/matter.ts';
@@ -11,8 +10,22 @@ import { bridge as arch, cloth } from './buildings/house/great.ts';
 import { planked } from './buildings/hull.ts';
 import { build, goods, setFigure, type Use } from './build.ts';
 import { type Way, way } from './way.ts';
-export interface Row {   ways: { way: string | Way; much: number; from?: number }[]; uses: [Use, number][]; wealth: [number, number]; /** years since the last mending */ years: [number, number]; /** gap between neighbours, m; 0 wall to wall */ gap: [number, number];   back: [number, number];   plots?: { way?: string | Way; use?: Use; wealth?: number; w?: number; seed?: number; years?: number; storeys?: number; gap?: number }[]; from: number; to: number; none?: boolean }
-export interface Street { seed: number; width: number; paving: string; /** raised walk each side, m; 0 none */ walk: number; walkOf: string;   water?: boolean; bend: number; slope: number; left: Row; right: Row; soil: Vector3; green: Vector3; blades: number; signs: { pots: number; goods: number; wood: number; wash: number; benches: number; lamps: number;   lampKind?: number; wires: number; shades: number; carts: number; boats: number; bikes: number }; trees: { kind: string; at: [number, number]; age: number; bare?: number; autumn?: number }[];   close?: { way: string; use: Use; y: number; x?: number }; bridges?: number[]; boats?: number; /** hills behind: height, distance, m, and what covers them */ hills?: { high: number; far: number; col: Vector3 }; eye: Vector3; look: Vector3; fov: number; view: Record<string, number | number[]>; film: string[]; extra?: (sc: Scene, S: Street, px: (p: Vector3) => number, z: (x: number, y: number) => number) => void }
+export interface Row {
+  ways: { way: string | Way; much: number; from?: number }[]; uses: [Use, number][]; wealth: [number, number];
+  years: [number, number]; gap: [number, number]; back: [number, number];
+  plots?: { way?: string | Way; use?: Use; wealth?: number; w?: number; seed?: number; years?: number; storeys?: number; gap?: number }[];
+  from: number; to: number; none?: boolean;
+}
+export interface Street {
+  seed: number; width: number; paving: string; walk: number; walkOf: string; water?: boolean;
+  bend: number; slope: number; left: Row; right: Row; soil: Vector3; green: Vector3; blades: number;
+  signs: { pots: number; goods: number; wood: number; wash: number; benches: number; lamps: number; lampKind?: number; wires: number; shades: number; carts: number; boats: number; bikes: number };
+  trees: { kind: string; at: [number, number]; age: number; bare?: number; autumn?: number }[];
+  close?: { way: string; use: Use; y: number; x?: number }; bridges?: number[]; boats?: number;
+  hills?: { high: number; far: number; col: Vector3 };
+  eye: Vector3; look: Vector3; fov: number; view: Record<string, number | number[]>; film: string[];
+  extra?: (sc: Scene, S: Street, px: (p: Vector3) => number, z: (x: number, y: number) => number) => void;
+}
 const pick = <T,>(l: [T, number][], u: number): T => { let s = l.reduce((a, b) => a + b[1], 0) * u; for (const [t, m] of l) { s -= m; if (s <= 0) return t; } return l.at(-1)![0]; };
 export function plots(S: Street, side: -1 | 1): { K: Kind; y: number; back: number; w: number; id: string; use: Use; years: number }[] { const R = side < 0 ? S.left : S.right; if (R.none) return []; const r = new Rand(S.seed * 977 + (side < 0 ? 11 : 29)), out = []; let y = R.from, i = 0; while (y < R.to && i < 60) { const g = R.plots?.[i] ?? {}, wy = g.way ?? pick(R.ways.map(q => [q.way, q.much] as [string | Way, number]), r.u()), W = typeof wy === 'string' ? way(wy) : wy, use = g.use ?? pick(R.uses, r.u()), wealth = g.wealth ?? mix(R.wealth[0], R.wealth[1], r.u()), seed = g.seed ?? S.seed * 131 + i * 17 + (side < 0 ? 0 : 7), gap = g.gap ?? mix(R.gap[0], R.gap[1], r.u()), tight = gap < 0.3, years = g.years ?? mix(R.years[0], R.years[1], r.u() * r.u()); if (r.u() < 0) break; const K = build(W, { use, seed, wealth, party: tight ? [i > 0, y < R.to - 12] : [false, false], years, ...(g.w ? { w: g.w } : {}), ...(g.storeys ? { storeys: g.storeys } : {}) }); out.push({ K, y, back: mix(R.back[0], R.back[1], r.u()), w: K.w, id: W.id, use, years }); y += K.w + gap; i++; } return out; }
 export function lay(S: Street, wide: number, only?: { grey?: boolean }): { scene: Scene; tris: number } {

@@ -128,7 +128,6 @@ export class FlatScene {
     }
   }
 
-  /** Pixels at which the letters written since `from` end on the right. */
   lettersEnd(from: number) {
     const { floats, words, count } = this.letters;
     let end = 0;

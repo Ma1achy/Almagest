@@ -12,7 +12,6 @@ export function vents(seed: number,   anywhere = false): { pats: Patera[]; mount
 }
 const sw = [0, 0, 0]; function swirl(d: number[], amp: number, f: number, s: number): number[] { let x = d[0]!, y = d[1]!, z = d[2]!, a = amp, q = f; for (let k = 0; k < 4; k++) { const u = noise3D(x * q + s, y * q, z * q + k), v = noise3D(x * q, y * q + s + 5, z * q + k), w = noise3D(x * q + 9, y * q, z * q + s + k); x += a * u; y += a * v; z += a * w; a *= 0.62; q *= 1.7; } sw[0] = x; sw[1] = y; sw[2] = z; return sw; }
 export function wide(mu: number, s: number): number { if (s < 0.02) return Math.max(0, mu); let e = 0, w = 0; const c = Math.acos(Math.max(-1, Math.min(1, mu))); for (let k = 0; k < 12; k++) { const x = -1 + (k + 0.5) / 6, q = Math.sqrt(1 - x * x); e += q * Math.max(0, Math.cos(c + x * s)); w += q; } return e / w; }
-/** Size, m, and what the old views gave each: the star's radius over its distance, the way to it on a locked world, warmth right under it. */
 export const LAVA_WORLDS: Record<WorldKind, { radiusM: number; sunR: number; axis: number[]; warmth: number; dims: number; star: { T: number; flux: number; radius: number } }> = {
   io: { radiusM: 1.8216e6, sunR: 0.001, axis: [1, 0, 0], warmth: 2850, dims: 0, star: { T: 5772, flux: 50.3, radius: 0.00089 } },
   magma: { radiusM: 9.6e6, sunR: 0.42, axis: [1, 0, 0], warmth: 2850, dims: 0.72, star: { T: 4600, flux: 3.98e6, radius: 0.42 } },

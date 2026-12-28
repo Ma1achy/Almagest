@@ -1,6 +1,5 @@
-// @ts-nocheck
 // source: cloud/buildings 18d744f11 planet-wind/terrain.ts
-import { type Vector3, basis, clamp, cross, dot, mix, sat, smooth, unit } from '../planet-surfaces/core.ts';
+import { type Vector3, basis, clamp, cross, dot, mix, sat, smooth, unit } from '../../land/planet-surfaces/core.ts';
 import type { Ground, WindBody } from './flow.ts';
 import { type Weather, weatherState } from './weather.ts';
 

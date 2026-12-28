@@ -2,14 +2,14 @@ import { Rand } from '../planet-surfaces/core.ts';
 
 export const COVERS = ['soil', 'mud', 'silt', 'sand', 'ice', 'gravel', 'debris', 'travertine', 'grass', 'reed', 'forest', 'snow', 'frost', 'dark', 'foam'] as const;
 export type Cover = typeof COVERS[number];
-export interface Volume { x0: number; y0: number; z0: number; nx: number; ny: number; nz: number; s: number; d: Float32Array } // signed distance, m, positive inside rock
+export interface Volume { x0: number; y0: number; z0: number; nx: number; ny: number; nz: number; s: number; d: Float32Array }
 export interface Bed { top: number; hard: number; rgb: [number, number, number] }
 export interface Region {
   name: string; n: number; dx: number; g: number; R: number; seed: number;
-  rock: Float32Array; soil: Float32Array; ice: Float32Array; // m: rock surface height, loose cover, ice
+  rock: Float32Array; soil: Float32Array; ice: Float32Array;
   water: Float32Array;
-  A: Float32Array; vx: Float32Array; vy: Float32Array; silt: Float32Array; // m2 upstream; m/s; suspended load 0..1
-  cover: Partial<Record<Cover, Float32Array>>; // 0..1
+  A: Float32Array; vx: Float32Array; vy: Float32Array; silt: Float32Array;
+  cover: Partial<Record<Cover, Float32Array>>;
   beds?: Bed[]; dip?: [number, number]; bedPeriod?: number;
   vol?: Volume; seconds: Record<string, number>;
   mist?: [number, number, number, number, number][];
@@ -43,7 +43,6 @@ export function blur(a: Float32Array, n: number, radius: number, times = 2): Flo
   }
   return a;
 }
-/** Distance in metres to the nearest marked cell (two sweeps, error under 4 %), and that cell's index. */
 export function distance(mark: (i: number) => boolean, n: number, dx: number, near?: Int32Array): Float32Array {
   const d = new Float32Array(n * n).fill(1e9), id = near ?? new Int32Array(n * n);
   for (let i = 0; i < n * n; i++) if (mark(i)) { d[i] = 0; id[i] = i; }

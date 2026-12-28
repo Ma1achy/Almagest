@@ -26,12 +26,11 @@ export interface MapNote { map: string; globe: Globe }
 export function mapNote(land: { planet?: Planet }, radiusM: number): MapNote | null { const globe = land.planet && held(land.planet, radiusM); return globe ? { map: keyOf(land.planet!, radiusM), globe } : null; }
 export const takeMap = (n: MapNote) => hold(n.map, n.globe);
 
-/** Beyond the sheet of makers/worlds/land/ground/relief.ts: share of the surface under fresh water and its depth in one number (0 to 0.5: share; to 1: depth, root of it over 60 m), warmth at sea level, rain. */
 export interface LivingSheet extends Sheet { water: Float32Array; warm: Float32Array; rain: Float32Array; damp: Float32Array }
 export const DEEP_M = 60;
 const SLOPE = 0.6;
 
-const F = 5, COARSE = 8;   // land, range, roughness, warmth, rain
+const F = 5, COARSE = 8;
 const cubic = (t: number) => [((-0.5 * t + 1) * t - 0.5) * t, (1.5 * t - 2.5) * t * t + 1, ((-1.5 * t + 2) * t + 0.5) * t, (0.5 * t - 0.5) * t * t];
 function fields(w: Living, d: Vector3, o: Float64Array, i: number): void {
   const c = w.globe.crust, own = c && shape(c, w.planet, d);
@@ -157,8 +156,18 @@ export function grows(T: number, moist: number, tan: number, alive: boolean): { 
   return { wood: warm * smooth(272, 280, T) * smooth(0.45, 1.1, moist) * steep, grass: warm * smooth(0.12, 0.55, moist) * steep, snow };
 }
 
-/** What grows and lies at a place, over the slopes there are in the texel: warmth, K; rain, m a year; water the ground gives over what the air takes; shares of closed wood, grass, snow and bare rock. */
-export interface Growing { T: number; R: number; moist: number; damp: number; tan: number; wood: number; grass: number; snow: number; rock: number; /** How far the wood is broken by glades here, 0 to 1. */ whole: number }
+export interface Growing {
+  T: number;
+  R: number;
+  moist: number;
+  damp: number;
+  tan: number;
+  wood: number;
+  grass: number;
+  snow: number;
+  rock: number;
+  whole: number;
+}
 export function growing(w: Living, d: Vector3, s: LivingSheet, i: number, rise: Vector3, texel: number): Growing {
   const p = w.planet, h = s.h[i]!, seed = p.seed, n = (f: number, k: number) => noise(d[0] * f, d[1] * f, d[2] * f, seed + k), tan = len(rise), q = scale(d, w.radiusM), alive = (p.gases.o2 ?? 0) > 0.02;
   const fine = (l: number, k: number) => shown(l, texel) * noise(q[0] / l, q[1] / l, q[2] / l, seed + k);

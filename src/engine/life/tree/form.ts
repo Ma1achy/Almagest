@@ -13,7 +13,7 @@ import type { Made } from '../../../makers/records/things';
 import { thin } from '../../surface/reduce';
 
 export const STANDS = [{ age: 1, crowd: 0.15 }, { age: 0.85, crowd: 0.55 }, { age: 0.6, crowd: 0.55 }, { age: 0.35, crowd: 0.4 }] as const;
-export interface FormKey { species: string; stand: number; g: number;   as?: Place;   bare?: number; /** Not a tree but a piece of one lying down: half its width at the thick end, length, the ground's height at five places along it, m, and its own number. */ log?: { r: number; L: number; ground: readonly number[]; id: number } }
+export interface FormKey { species: string; stand: number; g: number; as?: Place; bare?: number; log?: { r: number; L: number; ground: readonly number[]; id: number } }
 export const nameOf = (k: FormKey): string => JSON.stringify([k.species, k.stand, k.g, ...k.as || k.bare || k.log ? [k.as ?? 0, k.bare ?? 0, k.log ?? 0] : []]);
 export const EACH = 64;
 const { wood: WOOD, leaf: LEAF } = shootMaterial, VARIANTS = 4;
@@ -67,17 +67,38 @@ export function formOf(k: FormKey): Form {
   return f;
 }
 
-function lying(log: NonNullable<FormKey['log']>): Skel { const K = new Skel(); K.H = 2 * log.r; K.D = 2 * log.r; K.R = 0; K.base = 0; for (const [i, z] of log.ground.entries()) K.node([log.L * (i / (log.ground.length - 1) - 0.5), 0, z + 0.62 * log.r], i - 1, 0, log.r); return K; }
+function lying(log: NonNullable<FormKey['log']>): Skel {
+  const K = new Skel();
+  K.H = 2 * log.r;
+  K.D = 2 * log.r;
+  K.R = 0;
+  K.base = 0;
+  for (const [i, z] of log.ground.entries()) K.node([log.L * (i / (log.ground.length - 1) - 0.5), 0, z + 0.62 * log.r], i - 1, 0, log.r);
+  return K;
+}
 // source: living-ground/place.ts (log); size in m
 function logged(k: FormKey, size: number): { mesh: Mesh; skins: Map<number, Skin> } {
-  const { r, L, ground, id } = k.log!, M = new Mesh(), skins = new Map<number, Skin>(), b = { ...TREES[k.species]!.bark, moss: 0.62 }, skin = skinOf(b, 40 + id % 97), n = Math.max(4, Math.min(160, Math.round(L / size / 2))), sd = Math.max(6, Math.min(240, Math.round(2 * Math.PI * r / size)));
-  const at = (t: number) => { const x = t * (ground.length - 1), i = Math.min(ground.length - 2, Math.floor(x)); return ground[i]! + (ground[i + 1]! - ground[i]!) * (x - i); };
+  const { r, L, ground, id } = k.log!,
+    M = new Mesh(),
+    skins = new Map<number, Skin>(),
+    b = { ...TREES[k.species]!.bark, moss: 0.62 },
+    skin = skinOf(b, 40 + id % 97),
+    n = Math.max(4, Math.min(160, Math.round(L / size / 2))),
+    sd = Math.max(6, Math.min(240, Math.round(2 * Math.PI * r / size)));
+  const at = (t: number) => { const x = t * (ground.length - 1), i = Math.min(ground.length - 2, Math.floor(x));
+  return ground[i]! + (ground[i + 1]! - ground[i]!) * (x - i); };
   let prev = -1;
   for (let i = 0; i <= n; i++) {
     const t = i / n, x = L * (t - 0.5), z = at(t) + 0.62 * r, thin = r * (1 - 0.3 * t), base = M.nv, end = i === 0 || i === n;
-    for (let q = 0; q <= sd; q++) { const w = 2 * Math.PI * (q % sd) / sd, s = skin(w, L * t, r), y = Math.cos(w), up = Math.sin(w), g = thin * (1 + 0.05 * noise(t * 5, w, id % 97, 3)) + s.d; skins.set(M.vert([x + (end ? 0.12 * r * noise(w * 2, i, 3, 5) : 0), y * g, z + up * g], [0, y, up], 0, 0), { ...s, moss: s.moss * sat(0.55 + 0.6 * up) }); }
+    for (let q = 0; q <= sd; q++) {
+      const w = 2 * Math.PI * (q % sd) / sd, s = skin(w, L * t, r), y = Math.cos(w), up = Math.sin(w), g = thin * (1 + 0.05 * noise(t * 5, w, id % 97, 3)) + s.d;
+      skins.set(M.vert([x + (end ? 0.12 * r * noise(w * 2, i, 3, 5) : 0), y * g, z + up * g], [0, y, up], 0, 0), { ...s, moss: s.moss * sat(0.55 + 0.6 * up) });
+    }
     if (prev >= 0) for (let q = 0; q < sd; q++) { M.tri(prev + q, prev + q + 1, base + q + 1, WOOD); M.tri(prev + q, base + q + 1, base + q, WOOD); }
-    if (end) { const e = i ? 1 : -1, c = M.vert([x, 0, z], [e, 0, 0], 0, 0), rim = Array.from({ length: sd + 1 }, (_, q) => M.vert(M.at(base + q), [e, 0, 0], 0, 0)); for (let q = 0; q < sd; q++) if (i) M.tri(c, rim[q]!, rim[q + 1]!, WOOD); else M.tri(c, rim[q + 1]!, rim[q]!, WOOD); }
+    if (end) {
+      const e = i ? 1 : -1, c = M.vert([x, 0, z], [e, 0, 0], 0, 0), rim = Array.from({ length: sd + 1 }, (_, q) => M.vert(M.at(base + q), [e, 0, 0], 0, 0));
+      for (let q = 0; q < sd; q++) if (i) M.tri(c, rim[q]!, rim[q + 1]!, WOOD); else M.tri(c, rim[q + 1]!, rim[q]!, WOOD);
+    }
     prev = base;
   }
   return { mesh: M, skins };
@@ -103,14 +124,22 @@ function gather(K: Skel, radiiM: number[]): Pick<Form, 'puts' | 'bunches' | 'rea
   const chance = new Float64Array(EACH);
   let reach = 0;
   for (const [n, [from, to]] of parts.entries()) {
-    const R = new Rand(n + 5), some = Array.from(order.subarray(from, to), (_, i) => { chance[i] = R.u(); return i; }).sort((p, q) => chance[p]! - chance[q]!).map(i => K.at[order[from + i]!]!);
+    const R = new Rand(n + 5), some = Array.from(order.subarray(from, to), (_, i) => { chance[i] = R.u();
+    return i; }).sort((p, q) => chance[p]! - chance[q]!).map(i => K.at[order[from + i]!]!);
     const at: Vector3 = [0, 0, 0];
     for (const { m } of some) { at[0] += m[3]!; at[1] += m[7]!; at[2] += m[11]!; }
     for (let q = 0; q < 3; q++) at[q]! /= some.length;
     let far = 0;
     for (const a of some) {
       const m = a.m, size = Math.hypot(m[2]!, m[6]!, m[10]!), p: Vector3 = [m[3]!, m[7]!, m[11]!];
-      out.push({ at: p, along: [m[2]! / size, m[6]! / size, m[10]! / size], up: [m[0]! / size, m[4]! / size, m[8]! / size], size, tone: sat((a.tint[1] - 0.8) / 0.4), lit: a.lit, variant: a.kind % VARIANTS });
+      out.push({
+        at: p,
+        along: [m[2]! / size, m[6]! / size, m[10]! / size],
+        up: [m[0]! / size, m[4]! / size, m[8]! / size],
+        size,
+        tone: sat((a.tint[1] - 0.8) / 0.4),
+        lit: a.lit,
+        variant: a.kind % VARIANTS });
       far = Math.max(far, Math.hypot(p[0] - at[0], p[1] - at[1], p[2] - at[2]) + radiiM[a.kind % VARIANTS]! * size);
     }
     for (let i = some.length; i < EACH; i++) out.push(null);
@@ -131,14 +160,16 @@ export function leafForms(k: FormKey, level: number): Made {
   });
 }
 
-/** Light from 0 to 1 as it is kept with a place: a leaf in a clearing of the crown sees a good part of the sky, never all of it. */
 const litBy = (open: number) => sat(0.1 + 1.2 * open);
-/** How much of the sky each shoot sees through the leaves about it, 0 to 1, and which way out is the clearest. */
 function openings(f: Pick<Form, 'S' | 'K' | 'puts'>): Float64Array {
   const area = leafArea(f.S), c = f.K.R / 7, n = Math.ceil(2.6 * f.K.R / c), m = Math.ceil(1.2 * f.K.H / c), dens = new Float64Array(n * n * m);
-  const at = (x: number, y: number, z: number) => { const i = Math.floor(x / c + n / 2), j = Math.floor(y / c + n / 2), l = Math.floor(z / c); return i < 0 || j < 0 || l < 0 || i >= n || j >= n || l >= m ? -1 : (l * n + j) * n + i; };
+  const at = (x: number, y: number, z: number) => {
+    const i = Math.floor(x / c + n / 2), j = Math.floor(y / c + n / 2), l = Math.floor(z / c);
+    return i < 0 || j < 0 || l < 0 || i >= n || j >= n || l >= m ? -1 : (l * n + j) * n + i;
+  };
   for (const p of f.puts) if (p) { const q = at(...p.at); if (q >= 0) dens[q]! += 0.5 * area * p.size ** 2 / c ** 3; }
-  const ways = Array.from({ length: 26 }, (_, i): Vector3 => { const z = 1 - (2 * i + 1) / 26 * 0.85, a = GOLD * i, r = Math.sqrt(1 - z * z); return [r * Math.cos(a), r * Math.sin(a), z]; });
+  const ways = Array.from({ length: 26 }, (_, i): Vector3 => { const z = 1 - (2 * i + 1) / 26 * 0.85, a = GOLD * i, r = Math.sqrt(1 - z * z);
+  return [r * Math.cos(a), r * Math.sin(a), z]; });
   const far = c > 0 ? Math.ceil(Math.hypot(n, n, m)) + 1 : 0, along = ways.map(w => w.map(x => Float64Array.from({ length: far }, (_, s) => x * (s + 0.5) * c))), half = n / 2;
   const seen = new Float64Array(4 * f.puts.length);
   f.puts.forEach((p, i) => {
@@ -165,15 +196,21 @@ const SEEN = [2, 2.4, 2.8] as const;
 export function crown(k: FormKey, level: number): Made {
   const { puts } = gathered(k, FAR[level - 1]!, SEEN[level - 1]!), n = puts.length;
   const forms = [0, 1, 2, 3].map(v => {
-    const M = new Mesh(), w = 0.62 + 0.12 * v, h = 1 / w, ids = ([[0, 0, -h * 0.5], [0.12, w, -h * (0.12 - 0.08 * v)], [0, 0, h * 0.5], [0.12, -w, -h * (0.02 + 0.06 * v)]] as Vector3[]).map(p => M.vert(p, [1, 0, 0], 0, 0.5));
+    const M = new Mesh(),
+      w = 0.62 + 0.12 * v,
+      h = 1 / w,
+      ids = ([[0, 0, -h * 0.5], [0.12, w, -h * (0.12 - 0.08 * v)], [0, 0, h * 0.5], [0.12, -w, -h * (0.02 + 0.06 * v)]] as Vector3[]).map(p => M.vert(p, [1, 0, 0], 0, 0.5));
     M.tri(ids[0]!, ids[1]!, ids[2]!, LEAF); M.tri(ids[0]!, ids[2]!, ids[3]!, LEAF);
     return { mesh: M, four: () => [0, 0.5, 0.5, 0.5] as const };
   });
   return bunches(forms, puts, n);
 }
-/** The leaves of a crown gathered into `n` blades. `all`: their area together, m2. */
 export function gathered(k: FormKey, n: number, seen: number): { puts: Put[]; all: number } {
-  const f = formOf(k), area = leafArea(f.S) * (1 - (k.bare ?? 0)), { sky } = f, weight = f.puts.map((p, i) => p ? area * p.size ** 2 * Math.min(1, seen * sky[4 * i]!) : 0), all = weight.reduce((a, b) => a + b, 0);
+  const f = formOf(k),
+    area = leafArea(f.S) * (1 - (k.bare ?? 0)),
+    { sky } = f,
+    weight = f.puts.map((p, i) => p ? area * p.size ** 2 * Math.min(1, seen * sky[4 * i]!) : 0),
+    all = weight.reduce((a, b) => a + b, 0);
   const spread = 0.5 * f.S.shoot.len, R = new Rand(71 + k.stand), puts: Put[] = [];
   if (!(all > 0)) for (let i = 0; i < n; i++) puts.push({ at: [0, 0, 0], along: [0, 0, 1], up: [1, 0, 0], size: 0, tone: 0.5, lit: 0.5, variant: 0 });
   else {
@@ -189,10 +226,24 @@ export function gathered(k: FormKey, n: number, seen: number): { puts: Put[]; al
   }
   return { puts, all };
 }
-const WOODS = [{ level: 3, cut: 0.05, fine: 0 }, { level: 3, cut: 0.05, fine: 0 }, { level: 2, cut: 0.02, fine: 0 }, { level: 2, cut: 0.012, fine: 0 }, { level: 1, cut: 0.006, fine: 0.08 }, { level: 1, cut: 0.0035, fine: 0.03 }, { level: 1, cut: 0.0025, fine: 0.011 }] as const;
+const WOODS = [
+  { level: 3, cut: 0.05, fine: 0 },
+  { level: 3, cut: 0.05, fine: 0 },
+  { level: 2, cut: 0.02, fine: 0 },
+  { level: 2, cut: 0.012, fine: 0 },
+  { level: 1, cut: 0.006, fine: 0.08 },
+  { level: 1, cut: 0.0035, fine: 0.03 },
+  { level: 1, cut: 0.0025, fine: 0.011 }
+] as const;
 const LOGS_M = [0.3, 0.2, 0.12, 0.08, 0.05, 0.025, 0.012] as const;
 export function timber(k: FormKey, level: number): Made {
-  if (k.log) { const { mesh, skins } = logged(k, LOGS_M[level - 1]!); return { index: triangles(mesh), words: corners(mesh, i => { const s = skins.get(i); return s ? [s.furrow, s.crust, s.moss, 1] : [0, 0, 0, 1]; }) }; }
-  const f = formOf(k), o = WOODS[level - 1]!, skins = new Map<number, Skin>(), M = wood(f.S, f.K, WOOD, o.level, { fine: o.fine, top: 3.2, cut: o.cut, seed: 40 + k.stand, skin: barkOf(k.species, 40 + k.stand), note: (i, s) => skins.set(i, s) }, new Mesh());
+  if (k.log) {
+    const { mesh, skins } = logged(k, LOGS_M[level - 1]!);
+    return { index: triangles(mesh), words: corners(mesh, i => { const s = skins.get(i); return s ? [s.furrow, s.crust, s.moss, 1] : [0, 0, 0, 1]; }) };
+  }
+  const f = formOf(k),
+    o = WOODS[level - 1]!,
+    skins = new Map<number, Skin>(),
+    M = wood(f.S, f.K, WOOD, o.level, { fine: o.fine, top: 3.2, cut: o.cut, seed: 40 + k.stand, skin: barkOf(k.species, 40 + k.stand), note: (i, s) => skins.set(i, s) }, new Mesh());
   return { index: triangles(M), words: corners(M, i => { const s = skins.get(i); return s ? [s.furrow, s.crust, s.moss, 1] : [0, 0.25, 0, 0]; }) };
 }

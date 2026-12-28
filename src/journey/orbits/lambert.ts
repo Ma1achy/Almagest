@@ -1,7 +1,6 @@
 // source: Izzo (2015), "Revisiting Lambert's problem"
 import { atan2, asinh, cross, dot, len, PI, scale, sub, unit, add, type Vector3 } from './vec';
 
-/** Time in units of sqrt(s^3 / 2 mu) for a path of shape x. */
 function time(x: number, l: number, turns: number): number {
   const w = (1 - x) * (1 + x), y = Math.sqrt(1 - l * l * w);
   if (turns === 0 && Math.abs(x - 1) < 0.1) {                    // source: Battin's series

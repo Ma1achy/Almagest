@@ -5,6 +5,65 @@ import type { Material } from './materials.ts';
 
 export interface Ground { rough: number; soil: boolean; surge: number; width: number }
 const GROUND: Ground = { rough: 0, soil: false, surge: 0, width: 0 };
+
+export function groundMottle(p: Vector3, fp: number, seed: number): number {
+  let mot = 0, l = 1.44e6, a = 0.55;
+  for (let o = 0; o < 14; o++, l /= 3.1, a *= 0.92) {
+    const q = shown(l, fp);
+    if (q <= 0) break;
+    mot += q * a * noise(p[0] / l, p[1] / l, p[2] / l, seed + o);
+  }
+  return mot;
+}
+
+export function marsAlbedoMap(w: World, u: Vector3, fp: number): number {
+  const s = w.seed + 821;
+  const x = u[0] + 0.12 * noise(u[0] * 4, u[1] * 4, u[2] * 9, s + 1);
+  const y = u[1] + 0.12 * noise(u[0] * 4, u[1] * 4 + 5, u[2] * 9, s + 2);
+  const z = u[2] + 0.03 * noise(u[0] * 6, u[1] * 6, u[2] * 6, s + 3);
+  let v = 0.34 * noise(x * 1.4, y * 1.4, z * 2.6, s + 4), a = 0.085, f = 5;
+  for (let o = 0; o < 6; o++, f *= 2.6, a *= 0.62) {
+    const q = shown(w.R / f, fp);
+    if (q <= 0) break;
+    v += q * a * noise(x * f, y * f, z * f * 2, s + 5 + o);
+  }
+  return smooth(-0.6, 0.3, v) * 0.62 - 0.42;
+}
+
+export function colourCommonGround(
+  w: World,
+  m: Partial<Record<Material, Float64Array>>,
+  n: number,
+  u: Vector3,
+  tan: number,
+  ch: Float64Array,
+  mot: number,
+  s: number,
+  alb: Float64Array,
+  k: Ground,
+): boolean {
+  const put = (x: Float64Array, q: number) => { for (let i = 0; i < n; i++) alb[i] = alb[i]! + (x[i]! - alb[i]!) * q; };
+  const set = (x: Float64Array) => { for (let i = 0; i < n; i++) alb[i] = x[i]!; };
+  const mul = (q: number) => { for (let i = 0; i < n; i++) alb[i]! *= q; };
+  if (w.kind === 'moon' || w.kind === 'rock') {
+    set(m.highland!);
+    put(m.mare!, sat(ch[HEIGHT_CHANNELS.a]!));
+    mul((w.kind === 'rock' ? 0.36 : 0.5) * (1 + 0.06 * mot + 0.09 * noise(u[0] * 5, u[1] * 5, u[2] * 5, s + 30)));
+    put(m.fresh!, 0.6 * sat(ch[HEIGHT_CHANNELS.b]! * 0.65 + 0.3 * smooth(0.5, 0.75, tan) + 0.2 * sat(ch[HEIGHT_CHANNELS.c]!)));
+    k.soil = true; k.rough = 0.06;
+    return true;
+  }
+  if (w.kind === 'ice') {
+    set(m.oldIce!); mul(0.9 + 0.05 * mot);
+    put(m.stain!, sat(ch[HEIGHT_CHANNELS.a]! * 0.95));
+    put(m.blueIce!, 0.25 * smooth(0.3, 0.7, tan));
+    k.soil = true; k.surge = 0.5; k.width = 0.02; k.rough = 0.03;
+    return true;
+  }
+  if (w.kind === 'ocean') { set(m.seaIce!); return true; }
+  return false;
+}
+
 export class Colour {
     shares = false;
   w: World; n: number; mats: Partial<Record<Material, Float64Array>>; water: Float64Array[];
@@ -16,7 +75,7 @@ export class Colour {
   }
   ground(p: Vector3, u: Vector3, alt: number, tan: number, ch: Float64Array, fp: number, alb: Float64Array): Ground {
     const w = this.w, m = this.mats, n = this.n, k = GROUND, s = w.seed + 800; k.soil = false; k.rough = 0.02; k.surge = 1.6; k.width = 0.06;
-    let mot = 0; { let l = 1.44e6, a = 0.55; for (let o = 0; o < 14; o++, l /= 3.1, a *= 0.92) { const q = shown(l, fp); if (q <= 0) break; mot += q * a * noise(p[0] / l, p[1] / l, p[2] / l, s + o); } }
+    const mot = groundMottle(p, fp, s);
     const put = (x: Float64Array, q: number) => { for (let i = 0; i < n; i++) alb[i] = alb[i]! + (x[i]! - alb[i]!) * q; }, set = (x: Float64Array) => { for (let i = 0; i < n; i++) alb[i] = x[i]!; }, mul = (q: number) => { for (let i = 0; i < n; i++) alb[i]! *= q; };
     switch (w.kind) {
       case 'earth': {
@@ -36,21 +95,12 @@ export class Colour {
         set(m.marsRock!); put(m.marsDust!, dust); put(m.marsSand!, sat(ch[HEIGHT_CHANNELS.d]!) * smooth(0.95, 0.55, dust)); put(m.marsRock!, sat(ch[HEIGHT_CHANNELS.c]!) * (0.45 + 0.45 * smooth(0.25, 0.9, tan))); { const b = sat(ch[HEIGHT_CHANNELS.tint]!); const patch = shown(11, fp) * 0.5 * noise(p[0] / 11, p[1] / 11, p[2] / 11, s + 53) + shown(2.3, fp) * 0.35 * noise(p[0] / 2.3, p[1] / 2.3, p[2] / 2.3, s + 54); put(m.marsSand!, 0.55 * sat(ch[HEIGHT_CHANNELS.damp]! + 0.3 * patch * (1 - b)) * (1 - b)); put(m.shale!, 0.55 * b); put(m.redRock!, 0.3 * b); mul(1 + 0.07 * patch); } const f = sat(ch[HEIGHT_CHANNELS.b]!); mul(1.12 - 0.18 * f);
         const cap = sat(ch[HEIGHT_CHANNELS.a]! * 1.3 - 0.4 * smooth(0.12, 0.3, tan)); put(m.co2Ice!, cap); k.soil = true; k.surge = 0.9; k.width = 0.07; k.rough = 0.05; break;
       }
-      case 'moon': case 'rock': {
-        set(m.highland!); put(m.mare!, sat(ch[HEIGHT_CHANNELS.a]!)); mul((w.kind === 'rock' ? 0.36 : 0.5) * (1 + 0.06 * mot + 0.09 * noise(u[0] * 5, u[1] * 5, u[2] * 5, s + 30))); put(m.fresh!, 0.6 * sat(ch[HEIGHT_CHANNELS.b]! * 0.65 + 0.3 * smooth(0.5, 0.75, tan) + 0.2 * sat(ch[HEIGHT_CHANNELS.c]!))); k.soil = true; k.rough = 0.06; break;
-      }
-      case 'ice': {
-        set(m.oldIce!); mul(0.9 + 0.05 * mot); put(m.stain!, sat(ch[HEIGHT_CHANNELS.a]! * 0.95)); put(m.blueIce!, 0.25 * smooth(0.3, 0.7, tan)); const f = sat(ch[HEIGHT_CHANNELS.b]!); void f; k.soil = true; k.surge = 0.5; k.width = 0.02; k.rough = 0.03; break;
-      }
+      case 'moon': case 'rock': case 'ice': case 'ocean':
+        colourCommonGround(w, m, n, u, tan, ch, mot, s, alb, k); break;
       case 'lava': set(m.lavaRock!); { const old = sat(ch[HEIGHT_CHANNELS.stone]! * 1.3), glass = sat(1 - 2.2 * ch[HEIGHT_CHANNELS.stone]!) * sat(0.55 + 0.5 * shown(3, fp) * noise(p[0] / 3, p[1] / 3, p[2] / 3, s + 55) + 0.4 * shown(17, fp) * noise(p[0] / 17, p[1] / 17, p[2] / 17, s + 56)); const spot = 0.5 * shown(6, fp) * noise(p[0] / 6, p[1] / 6, p[2] / 6, s + 57) + 0.6 * noise(p[0] / 41, p[1] / 41, p[2] / 41, s + 58); put(m.redRock!, 0.015 + 0.06 * sat(0.35 + 0.5 * old + 0.7 * spot) * (0.4 + 0.6 * old)); put(m.gravel!, 0.09 * glass); } put(m.ash!, sat(ch[HEIGHT_CHANNELS.d]!) * smooth(0.5, 0.2, tan) * (1 - sat(ch[HEIGHT_CHANNELS.c]! < 4 ? 1 : 0)) * 0.55 * (1 - sat(ch[HEIGHT_CHANNELS.b]! * 20))); mul((1 + 0.12 * mot) * (1 + 0.55 * ch[HEIGHT_CHANNELS.tint]!) * (1 - 0.45 * sat(ch[HEIGHT_CHANNELS.damp]!))); k.rough = 0.08; break;
-      case 'ocean': set(m.seaIce!); break;
     }
     if (!this.shares) for (let i = 0; i < n; i++) alb[i] = clamp(alb[i]!, 0.005, 0.985);
     return k;
   }
-  albedoMap(u: Vector3, fp: number): number {
-    const s = this.w.seed + 821, x = u[0] + 0.12 * noise(u[0] * 4, u[1] * 4, u[2] * 9, s + 1), y = u[1] + 0.12 * noise(u[0] * 4, u[1] * 4 + 5, u[2] * 9, s + 2), z = u[2] + 0.03 * noise(u[0] * 6, u[1] * 6, u[2] * 6, s + 3);
-    let v = 0.34 * noise(x * 1.4, y * 1.4, z * 2.6, s + 4), a = 0.085, f = 5; for (let o = 0; o < 6; o++, f *= 2.6, a *= 0.62) { const q = shown(this.w.R / f, fp); if (q <= 0) break; v += q * a * noise(x * f, y * f, z * f * 2, s + 5 + o); }
-    return smooth(-0.6, 0.3, v) * 0.62 - 0.42;
-}
+  albedoMap(u: Vector3, fp: number): number { return marsAlbedoMap(this.w, u, fp); }
 }

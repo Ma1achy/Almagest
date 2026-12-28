@@ -1,4 +1,4 @@
-/** The ground of the places where casts stand (src/makers/flora/growth/ages.ts, elsewhere.ts), as their makers' land files had it (animals-2/place.ts): x0, y0, step, count, then rows of heights, m. */
+// source: src/makers/flora/growth/ages.ts, src/makers/flora/forest/elsewhere.ts, animals-2/place.ts
 import { CAST_PLACES as AGES } from '../../flora/forest/elsewhere';
 import { CAUSED, CausedPlace } from '../../flora/sites/caused';
 import { country, type Country } from '../../flora/sites/causes/land';

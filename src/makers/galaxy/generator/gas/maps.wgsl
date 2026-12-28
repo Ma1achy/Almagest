@@ -1,5 +1,3 @@
-// GPU twin of ringWeights (gas-field.ts). One workgroup per radius
-// per integer arm pattern. Each invocation owns up to four azimuths.
 struct Row {
   geom: vec4f, column: vec4f, emission: vec4f,
   arms: vec4f, spiral: vec4f, sheet: vec4f, fleece: vec4f,
@@ -29,7 +27,6 @@ fn barWeight(bar: vec4f, theta_rad: f32) -> f32 {
 }
 // end of the rows of GAS_PROFILE
 
-// W, molecular lane, fragments and thin cooling sheet.
 fn response(q: Row, phi: f32) -> vec4f {
   let base = u32(q.arms.x);
   var norm = 0.; var shock = 0.; var lane = 0.; var sheet = 0.;

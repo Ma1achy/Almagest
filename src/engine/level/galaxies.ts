@@ -3,7 +3,8 @@ import { convert, PC_PER_KM, type Frame, type Vec3 } from '../../core/camera/fra
 import { viewAxes } from '../../core/camera/view-axes';
 import type { FlatFirstStars, FlatStars } from '../debug-picture/stars';
 import type { FlatSpace } from '../debug-picture/scene';
-import { mpcToMetres, type WebCell, type WebTree } from '../web/tree';
+import { mpcToMetres } from '../web/entries';
+import { type WebCell, type WebTree } from '../web/tree';
 import type { Eye, WorldLevel } from './world';
 import type { StarHome } from '../star-life/level';
 

@@ -7,7 +7,6 @@ import { galaxyScale } from './units';
 const MEAN = .5, RINGS = 40, WAYS = 12, HIGH = 20;
 export const starCountOf = (ctx: GalaxyStructureContext) => stellarBudget(ctx.params).stellarMass / MEAN;
 const kept = new WeakMap<GalaxyStructureContext, number>();
-/** Stars a cubic parsec where the field's density is 1. */
 function unit(ctx: GalaxyStructureContext): number {
   let k = kept.get(ctx);
   if (k !== undefined) return k;
@@ -21,7 +20,7 @@ function unit(ctx: GalaxyStructureContext): number {
   kept.set(ctx, k); return k;
 }
 export const starsPerPc3 = (ctx: GalaxyStructureContext, at: readonly number[]) => unit(ctx) * evalLocalGalaxyDensity3D(ctx, at[0]!, at[1]!, at[2]!).totalDens;
-/** As a star's record keeps it (`Spec.crowd`): quarters of a decade over a thousandth of a star a cubic parsec. */
+// source: Spec.crowd, quarters of a decade above 0.001 stars per cubic parsec.
 export function crowdAt(ctx: GalaxyStructureContext, at: readonly number[]): number {
   const n = starsPerPc3(ctx, at);
   return n > .001 ? Math.min(31, Math.round(4 * Math.log10(n / .001))) : 0;

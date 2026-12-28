@@ -5,6 +5,8 @@ import { GpuContext } from '../../../../src/engine/gpu/context.gpu';
 import { Faults } from '../../../../src/engine/gpu/faults';
 import { lastWords, noteRefused } from '../../../../src/engine/gpu/last-words';
 
+class OutOfMemory extends Error {}
+
 type Scope = { filter: GPUErrorFilter; error: { message: string } | null };
 class Device {
   scopes: Scope[] = []; events: ((e: { error: { message: string }; preventDefault(): void }) => void)[] = [];
@@ -25,19 +27,29 @@ class Device {
   popErrorScope() { return Promise.resolve(this.scopes.pop()!.error); }
   error(filter: GPUErrorFilter, message: string) {
     const s = [...this.scopes].reverse().find(x => x.filter === filter);
-    if (s) s.error ??= { message }; else for (const f of this.events) f({ error: filter === 'out-of-memory' ? new (globalThis as never as { GPUOutOfMemoryError: new (m: string) => Error }).GPUOutOfMemoryError(message) : { message }, preventDefault() {} });
+    if (s) s.error ??= { message }; else for (const f of this.events) f({ error: filter === 'out-of-memory' ? new OutOfMemory(message) : { message }, preventDefault() {} });
   }
   createBuffer(d: { size: number }) { this.made++; if (d.size > this.bufferRoom) this.error('out-of-memory', 'no room'); return { size: d.size, destroy() {} }; }
   createTexture() { this.made++; return { destroy() {} }; }
   createCommandEncoder() {
     const c = { passes: [] as string[], bad: null as string | null };
-    return { beginComputePass: (d?: { label?: string }) => { const at = c.passes.push(d?.label ?? '') - 1; return { wrong: () => { c.bad = 'a binding of another size'; }, rename: (l: string) => { c.passes[at] = l; }, end() {} }; }, finish: () => c };
+    return {
+      beginComputePass: (d?: {
+        label?: string }) => {
+        const at = c.passes.push(d?.label ?? '') - 1;
+        return { wrong: () => { c.bad = 'a binding of another size'; }, rename: (l: string) => { c.passes[at] = l; }, end() {} };
+      },
+      finish: () => c };
   }
 }
 
 function world() {
   const devices: Device[] = [];
-  const requestAdapter = vi.fn(async (): Promise<unknown> => ({ limits: new Device().limits, features: new Set(), info: {}, requestDevice: async () => { const d = new Device(); devices.push(d); return d; } }));
+  const requestAdapter = vi.fn(async (): Promise<unknown> => ({
+    limits: new Device().limits,
+    features: new Set(),
+    info: {},
+    requestDevice: async () => { const d = new Device(); devices.push(d); return d; } }));
   vi.stubGlobal('navigator', { gpu: { requestAdapter } });
   return { devices, requestAdapter };
 }
@@ -48,7 +60,15 @@ function page(visible = { hidden: false }) {
   const listen = (n: string, f: () => void) => { (on[n] ??= []).push(f); };
   vi.stubGlobal('devicePixelRatio', 2);
   simulateFrames();
-  vi.stubGlobal('document', { getElementById: () => null, createElement: () => new Proxy({ style: {} } as Record<string, unknown>, { get: (o, k) => o[k as string] ?? (() => []) }), body: { appendChild() {} }, addEventListener: listen, get hidden() { return visible.hidden; } });
+  vi.stubGlobal(
+    'document',
+    {
+      getElementById: () => null,
+      createElement: () => new Proxy({ style: {} } as Record<string, unknown>, { get: (o, k) => o[k as string] ?? (() => []) }),
+      body: { appendChild() {} },
+      addEventListener: listen,
+      get hidden() { return visible.hidden; } }
+  );
   vi.stubGlobal('window', { addEventListener: listen });
   vi.stubGlobal('ResizeObserver', class { observe() {} });
   return { rafs, fire: (n: string) => on[n]?.forEach(f => f()) };
@@ -56,8 +76,9 @@ function page(visible = { hidden: false }) {
 
 beforeEach(() => {
   vi.useFakeTimers(); vi.spyOn(console, 'warn').mockImplementation(() => {}); vi.spyOn(console, 'error').mockImplementation(() => {});
-  vi.stubGlobal('GPUOutOfMemoryError', class extends Error {});
-  const kept = new Map<string, string>(); vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
+  vi.stubGlobal('GPUOutOfMemoryError', OutOfMemory);
+  const kept = new Map<string, string>();
+  vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 

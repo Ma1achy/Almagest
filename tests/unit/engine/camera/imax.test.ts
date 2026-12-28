@@ -36,9 +36,8 @@ it('packs Kodak density readings, physical pitch, meter region and support separ
     expect(cfg[2]).toBeCloseTo(10);
     expect(cfg[470*4]).toBe(2);
     expect(cfg[467*4]).toBeCloseTo(254);
-    // Kodak's (integral Status M) readings at log H -1.5; the uploaded
-    // table holds the analytical dye amounts that read back to them.
-    // Double-X: H-1-5222 p.3 6.5 min curve re-traced (2026 audit), 0.96.
+    // source: Kodak integral Status M readings at log H −1.5
+    // source: Double-X H-1-5222 p.3, 6.5 min curve re-traced in 2026, 0.96
     expect(sample(stock.hd,-1.5)).toBeCloseTo([.88,.796,.471,.96][i]!,2);
     expect(cfg[4*(16+112)]).toBeCloseTo(sample(analyticalHD(stock),-1.5),4);
     expect(effectiveSeconds(stock,1/48)).toBeCloseTo(1/48,8);
@@ -54,8 +53,14 @@ it('packs Kodak density readings, physical pitch, meter region and support separ
 it('matches a flat incident receptor to the A3X centre spot and opens time only on a tracked stack',async()=>{
   const {incidentStop,alexaSpot}=await import('../../../../src/engine/camera/meter/imax');
   const scene=new Float32Array(64*64*3);
-  const session={obs:{stackCount:1},readback:async()=>({width:64,height:64,pixelScaleArcsec:900,planar:scene})};
-  const meter=()=>alexaSpot(session as unknown as Parameters<typeof alexaSpot>[0]);
+  const session: Parameters<typeof alexaSpot>[0] = {
+    obs: { ...scenarioState(64, 64).obs, stackCount: 1 },
+    readback: async () => ({
+      width: 64, height: 64, pixelScaleArcsec: 900, planar: scene,
+      pixelScaleBasis: 'caller-declared', stage: 'scene', fluxUnit: 'nMgy/px',
+    }),
+  };
+  const meter = () => alexaSpot(session);
   scene.fill(100*900**2/108864e-9);
   const frame=await meter();
   expect(frame.exposureTimeSec).toBe(1/48);
@@ -63,6 +68,6 @@ it('matches a flat incident receptor to the A3X centre spot and opens time only 
   for(let c=0;c<3;c++) for(let y=30;y<34;y++) scene.fill(0,c*4096+y*64+30,c*4096+y*64+34);
   expect((await meter()).exposureTimeSec).toBe(1/48);
   session.obs.stackCount=32;
-  // Open gate at 20 fps, shutter angle 358 degrees.
+  // source: open gate at 20 fps, 358° shutter
   expect((await meter()).exposureTimeSec).toBe(358/(20*360));
 });

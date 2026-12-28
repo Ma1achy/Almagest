@@ -1,3 +1,4 @@
+import { treeDistanceM } from '../places/place';
 import { leafColour, season } from '../../../core/light/pigment';
 import { type Vector3, mix, noise, sat, scale, smooth } from '../kit';
 import { TREES } from '../trees/all';
@@ -7,7 +8,7 @@ import { Scene } from '../../alien/living-ground/kit';
 import { type Borne, onLog, onTrees, stones } from './borne';
 import { LAST, PLACES as OLD } from '../places/index';
 import { VIEWS2 } from '../places/scenes';
-import { type Setup, clearing } from '../places/setup';
+import { type Setup, clearing, grassColour } from '../places/setup';
 import { type Log, type Sprout, floor, litter, logs } from './wood/floor';
 import { type Spot, denseAt } from './site';
 import { type Stem, Stems, type Turn, grownFor, wood } from './wood';
@@ -17,22 +18,40 @@ export const PLACES: Readonly<Record<string, () => Setup>> = { meadow: RECORDS['
 export const CROWNS_M = [1.1, 2.8] as const;
 const lerp = (a: Vector3, b: Vector3, t: number): Vector3 => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
 
-/** `sun`: degrees from the place's x axis towards y, and up; `haze`: depth straight up at 0.55 um; `thick`: how many times our air; `mist`: light lost for each metre near the eye, all of it or for each colour, `mistg` how much of it goes on ahead (kinds/standing-mist). The records say more, which the engine does not take yet (docs/objects/living-places.md). */
-export interface OldSky { /** K, and its light over full sun, where it is not ours. */ star?: [number, number]; sun?: [number, number]; haze?: number; thick?: number; mist?: number | readonly number[]; mistg?: number; /** Low fog: light lost for each metre up to a level, that level on the place's own heights, m, and over how many metres more it falls to 1/e. */ fog?: readonly number[] }
+// source: kinds/standing-mist, docs/objects/living-places.md
+type Kelvin = number;
+type Degrees = number;
+type Metres = number;
+type PerMetre = number;
+export interface OldSky {
+  star?: [starK: Kelvin, lightOverSun: number];
+  sun?: [azDeg: Degrees, elDeg: Degrees];
+  haze?: number;
+  thick?: number;
+  mist?: PerMetre | readonly PerMetre[];
+  mistg?: number;
+  fog?: readonly number[];
+}
 export interface Living {
-  readonly herbs: readonly string[]; readonly autumn: number;   readonly sheds: readonly string[];
-  readonly view: { eye: Vector3; look: Vector3; fov: number };   readonly foot?: readonly [number, number];   between?(): Scene;
-    readonly sky: OldSky;
-    open?(x: number, y: number): number;
-  /** Height without its small bumps, of the water where there is any; and how deep that is, m. */ base(x: number, y: number): number; deep(x: number, y: number): number;
-  /** Height, m, and colour of the ground as samples `sample` m wide show it. */ ground(x: number, y: number, sample: number): { z: number; sent: Vector3 };
-      trees(x0: number, y0: number, x1: number, y1: number, large?: boolean): Iterable<Grown>;
-    plants(q: number, band: number, x0: number, y0: number, x1: number, y1: number, amount?: number): Iterable<Sprout>;
-    borne(x0: number, y0: number, x1: number, y1: number, fine: boolean): Iterable<Borne>;
-    litter(x0: number, y0: number, x1: number, y1: number): Iterable<Sprout & { tree: string }>; logs(x0: number, y0: number, x1: number, y1: number): Iterable<Log>;
+  readonly herbs: readonly string[];
+  readonly autumn: number;
+  readonly sheds: readonly string[];
+  readonly view: { eye: Vector3; look: Vector3; fov: Degrees };
+  readonly foot?: readonly [Metres, Metres];
+  between?(): Scene;
+  readonly sky: OldSky;
+  open?(x: Metres, y: Metres): number;
+  base(x: Metres, y: Metres): Metres;
+  deep(x: Metres, y: Metres): Metres;
+  ground(x: Metres, y: Metres, sampleM: Metres): { z: Metres; sent: Vector3 };
+  trees(x0: Metres, y0: Metres, x1: Metres, y1: Metres, large?: boolean): Iterable<Grown>;
+  plants(q: number, band: number, x0: Metres, y0: Metres, x1: Metres, y1: Metres, amount?: number): Iterable<Sprout>;
+  borne(x0: Metres, y0: Metres, x1: Metres, y1: Metres, fine: boolean): Iterable<Borne>;
+  litter(x0: Metres, y0: Metres, x1: Metres, y1: Metres): Iterable<Sprout & { tree: string }>;
+  logs(x0: Metres, y0: Metres, x1: Metres, y1: Metres): Iterable<Log>;
 }
 export type Grown = { x: number; y: number; z: number; stem: Stem; look?: Turn } & ReturnType<typeof grownFor>;
-export const ownSpot = (s: Stem, r: number): boolean => r * (s.bush ? 2.2 : sat(1 - 0.7 * s.R / Math.max(1, r)) + 0.02) * (0.86 + 0.28 * ((s.id >>> 3) & 255) / 255) < 18;
+export const ownSpot = (s: Stem, r: number): boolean => treeDistanceM(s, r, r) < 18;
 
 export const turnOf = (l: { autumn?: number; bare?: number } | undefined): Turn | undefined => l && { autumn: Math.round(8 * (l.autumn ?? 0)) / 8, bare: l.bare ?? 0 };
 
@@ -41,14 +60,24 @@ export class LivingPlace implements Living {
     readonly light: (x: number, y: number) => number;
   private readonly o: Setup; private readonly stems: Stems; private readonly big: Stems; private readonly grass: Vector3; private readonly crown: Vector3;
   constructor(id: string, record?: Setup, light?: (x: number, y: number) => number) {
-    const r = record ?? PLACES[id]!(), o: Setup = this.o = { ...r, eye: r.open ? clearing(r.site, r.eye, r.open) : r.eye }, late = o.look?.autumn ?? 0, of = (S: (typeof TREES)[string]) => { const q = leafColour(season(S.pigment, S.evergreen ? 0 : late, S.red ?? 0)); return [0, 1, 2].map(i => (q.refl[i]! + 0.45 * q.tran[i]!) * 0.52) as unknown as Vector3; };
+    const r = record ?? PLACES[id]!();
+    const o: Setup = this.o = { ...r, eye: r.open ? clearing(r.site, r.eye, r.open) : r.eye };
+    const late = o.look?.autumn ?? 0;
+    const of = (S: (typeof TREES)[string]): Vector3 => {
+      const q = leafColour(season(S.pigment, S.evergreen ? 0 : late, S.red ?? 0));
+      const band = (i: number) => (q.refl[i]! + 0.45 * q.tran[i]!) * 0.52;
+      return [band(0), band(1), band(2)];
+    };
     this.herbs = o.herbs; this.autumn = late; this.sheds = SHEDS.filter(t => o.trees.includes(t)); [this.stems, this.big] = [false, true].map(large => new Stems((x0, y0, x1, y1) => ({ stems: wood(o.site, x0, y0, x1, y1, { ...o, about: [o.eye[0], o.eye[1], 60], large }) }), large ? 288 : undefined)) as [Stems, Stems];
-    this.grass = o.grass ?? lerp(scale([...leafColour(season({ chl: 27, car: 9, ant: 0, brown: 0.05 }, Math.min(0.5, late), 0)).refl], 0.72), [0.17, 0.145, 0.075], 0.26);
+    this.grass = o.grass ?? grassColour([...leafColour(season({ chl: 27, car: 9, ant: 0, brown: 0.05 }, Math.min(0.5, late), 0)).refl]);
     this.light = light ?? ((x, y) => this.stems.light(x, y));
     this.crown = !o.trees.length ? this.grass : lerp(of(TREES[o.trees[0]!]!), of(TREES[o.trees[1] ?? o.trees[0]!]!), 0.5);
   }
-  /** Its old picture's eye and the point looked at, m, and degrees across. */
-  get view(): { eye: Vector3; look: Vector3; fov: number } { const { eye, high, to, fov = this.o.view?.fov as number | undefined ?? 62, site } = this.o, z = site.at(...eye).z + high, a = to[0] * Math.PI / 180, e = to[1] * Math.PI / 180; return { eye: [0, 0, z], look: [Math.cos(a) * Math.cos(e), Math.sin(a) * Math.cos(e), z + Math.sin(e)], fov }; }
+  get view(): { eye: Vector3; look: Vector3; fov: Degrees } {
+    const { eye, high, to, fov = this.o.view?.fov as number | undefined ?? 62, site } = this.o;
+    const z = site.at(...eye).z + high, a = to[0] * Math.PI / 180, e = to[1] * Math.PI / 180;
+    return { eye: [0, 0, z], look: [Math.cos(a) * Math.cos(e), Math.sin(a) * Math.cos(e), z + Math.sin(e)], fov };
+  }
   get foot(): readonly [number, number] { return this.o.eye; }
   between(): Scene {
     const sc = new Scene(), { eye: [x, y], high, site, extra } = this.o; LAST.eye = [x, y, site.at(x, y).z + high];
@@ -59,10 +88,12 @@ export class LivingPlace implements Living {
   private bed(x: number, y: number): number { return this.o.site.at(x + this.o.eye[0], y + this.o.eye[1]).z; }
   deep(x: number, y: number): number { return Math.max(0, (this.o.site.water ?? -Infinity) - this.bed(x, y)); }
   base(x: number, y: number): number { return Math.max(this.bed(x, y), this.o.site.water ?? -Infinity); }
-  /** Height, m, and colour of the ground as samples `sample` m wide show it. */
-  ground(x: number, y: number, sample: number): { z: number; sent: Vector3 } {
-    const { eye, site } = this.o, X = x + eye[0], Y = y + eye[1], p = site.at(X, Y), small = (m: number) => smooth(0.5 * m, 0.25 * m, sample);
-    return { z: p.z + (this.o.relief ?? 0.03) * (small(1 / 1.7) * noise(X * 1.7, Y * 1.7, 1, 5) + 0.5 * small(1 / 5.1) * noise(X * 5.1, Y * 5.1, 3, 6)), sent: this.o.tint?.(X, Y, p, this.colour(X, Y, p, Math.hypot(x, y), sample)) ?? this.colour(X, Y, p, Math.hypot(x, y), sample) };
+  ground(x: Metres, y: Metres, sampleM: Metres): { z: Metres; sent: Vector3 } {
+    const { eye, site } = this.o, X = x + eye[0], Y = y + eye[1], p = site.at(X, Y);
+    const small = (m: number) => smooth(0.5 * m, 0.25 * m, sampleM);
+    const z = p.z + (this.o.relief ?? 0.03) * (small(1 / 1.7) * noise(X * 1.7, Y * 1.7, 1, 5) + 0.5 * small(1 / 5.1) * noise(X * 5.1, Y * 5.1, 3, 6));
+    const base = this.colour(X, Y, p, Math.hypot(x, y), sampleM);
+    return { z, sent: this.o.tint?.(X, Y, p, base) ?? base };
   }
   private colour(x: number, y: number, p: Spot, r: number, sample: number): Vector3 {
     const o = this.o, l = this.stems.light(x, y), bare = lerp(o.soil ?? [0.075, 0.054, 0.037], o.litterColour ?? [0.125, 0.078, 0.045], sat(1.35 - l * 1.4) * (o.litter ?? 1)), n = noise(x / 2.3, y / 2.3, 1, 9) + noise(x / 11, y / 11, 1, 10), slope = Math.hypot(p.gx, p.gy);

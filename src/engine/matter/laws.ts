@@ -1,8 +1,4 @@
-/**
- * What every family is built from, in WGSL and as its twin: a hash, bumps, cells, patches, and how each hands itself over to its mean once
- * it falls under a pixel. A pattern never just stops: its slope goes on as roughness, its shares as their mean.
- * All of it is asked in metres, on the item's own axes, in space; `flat_of` is the one place where a surface is laid flat.
- */
+import { each } from '../../core/math/components';
 import { NONE, type MaterialRow, type Vector3 } from '../../core/matter/types';
 
 export const lawsWgsl = /* wgsl */`
@@ -66,7 +62,7 @@ fn bumps(p: vec3f, high: f32, big: f32, fp: f32, s: u32) -> vec4f {
   return sum;
 }
 
-struct Cell { id: u32, edge: f32, to: vec3f, id2: u32, to2: vec3f }   // of the nearest middle: its number, how far its border is, the way to it (of cells3 on the askew grid); id2, to2: the next nearest; in cells
+struct Cell { id: u32, edge: f32, to: vec3f, id2: u32, to2: vec3f }
 fn cells2(p: vec2f, s: u32) -> Cell {
   let i = floor(p);
   var a = vec3f(9.0);
@@ -194,7 +190,7 @@ export function bumps(p: Vector3, high: number, big: number, fp: number, s: numb
   const out: Vector4 = [0, 0, 0, 0];
   for (let i = 0, l = Math.max(big, 1e-4); i < 5; i++, l *= 0.3) {
     const steep = high * l ** -0.2, f = seen(l, fp);
-    if (f > 0 && high > 0) { const w = wave3(p.map(x => x / l + i * 17.3) as unknown as Vector3, s + i); for (let k = 0; k < 3; k++) out[k]! += w[k]! * steep * f; }
+    if (f > 0 && high > 0) { const w = wave3(each(k => p[k]! / l + i * 17.3), s + i); for (let k = 0; k < 3; k++) out[k]! += w[k]! * steep * f; }
     out[3] += (1 - f * f) * steep * steep * WAVE_SLOPE2;
   }
   return out;
@@ -203,19 +199,30 @@ export function bumps(p: Vector3, high: number, big: number, fp: number, s: numb
 export interface Cell { id: number; edge: number; to: Vector3; id2: number; to2: Vector3 }
 function nearest(all: { id: number; to: Vector3 }[]): Cell {
   let a: Vector3 = [9, 9, 9], b: Vector3 = a, da = 99, db = 99, id = 0, id2 = 0;
-  for (const c of all) { const d = dot(c.to, c.to); if (d < da) { db = da; b = a; id2 = id; da = d; a = c.to; id = c.id; } else if (d < db) { db = d; b = c.to; id2 = c.id; } }
+  for (const c of all) { const d = dot(c.to, c.to);
+  if (d < da) { db = da;
+  b = a;
+  id2 = id;
+  da = d;
+  a = c.to;
+  id = c.id; } else if (d < db) { db = d;
+  b = c.to;
+  id2 = c.id; } }
   return { id, edge: 0.5 * (db - da) / Math.max(Math.hypot(...add(b, a, -1)), 1e-4), to: a, id2, to2: b };
 }
 export function cells2(x: number, y: number, s: number): Cell {
   const ix = F(x), iy = F(y), all: { id: number; to: Vector3 }[] = [];
-  for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const h = materialHash(ix + a, iy + b, 0, s); all.push({ id: h, to: [ix + a + 0.1 + 0.8 * (h & 4095) / 4096 - x, iy + b + 0.1 + 0.8 * (h >> 12 & 4095) / 4096 - y, 0] }); }
+  for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+    const h = materialHash(ix + a, iy + b, 0, s);
+    all.push({ id: h, to: [ix + a + 0.1 + 0.8 * (h & 4095) / 4096 - x, iy + b + 0.1 + 0.8 * (h >> 12 & 4095) / 4096 - y, 0] });
+  }
   return nearest(all);
 }
 export function cells3(at: Vector3, s: number): Cell {
   const p = askew(at), i = p.map(x => F(x - 0.5)), all: { id: number; to: Vector3 }[] = [];
   for (let k = 0; k < 8; k++) {
     const o = [k & 1, k >> 1 & 1, k >> 2 & 1], h = materialHash(i[0]! + o[0]!, i[1]! + o[1]!, i[2]! + o[2]!, s);
-    all.push({ id: h, to: [0, 1, 2].map(c => i[c]! + o[c]! + 0.2 + 0.6 * (h >> 8 * c & 255) / 255 - p[c]!) as unknown as Vector3 });
+    all.push({ id: h, to: each(c => i[c]! + o[c]! + 0.2 + 0.6 * (h >> 8 * c & 255) / 255 - p[c]!) });
   }
   return nearest(all);
 }
@@ -225,13 +232,13 @@ export const patches = (p: Vector3, size: number, share: number, fp: number, s: 
 export function patchesOf(p: Vector3, size: number, share: number, soft: number, fp: number, s: number): Vector4 {
   const q = sat(share), f = seen(size, fp), l = Math.max(size, 1e-5);
   if (q < 0.004 || q > 0.996 || f <= 0) return [0, 0, 0, q];
-  const a = wave3(mul(p, 1 / l), s), b = wave3(mul(p, 3.1 / l), s + 1), d = wave3(mul(p, 9.7 / l), s + 2), g = [0, 1, 2].map(i => 0.62 * a[i]! + 0.837 * b[i]! + 1.067 * d[i]!) as unknown as Vector3;
+  const a = wave3(mul(p, 1 / l), s), b = wave3(mul(p, 3.1 / l), s + 1), d = wave3(mul(p, 9.7 / l), s + 2), g = each(i => 0.62 * a[i]! + 0.837 * b[i]! + 1.067 * d[i]!);
   const v = 0.62 * a[3] + 0.27 * b[3] + 0.11 * d[3], t = PATCH_SPREAD * Math.log((1 - q) / q), w = soft + 0.6 * fp / l, c = ease(t - w, t + w, v);
   return [...mul(g, 4 * c * (1 - c) * f * (0.03 / w) / Math.max(Math.hypot(...g), 1e-4)), mix(q, c, f)];
 }
 export interface Flat { q: [number, number]; u: Vector3; v: Vector3 }
 export function flatOf(p: Vector3, n: Vector3): Flat {
-  const [x, y, z] = n.map(Math.abs) as unknown as [number, number, number];
+  const [x, y, z] = each(i => Math.abs(n[i]!));
   if (z >= Math.max(x, y)) return { q: [p[0], p[1]], u: [1, 0, 0], v: [0, 1, 0] };
   return x > y ? { q: [p[1], p[2]], u: [0, 1, 0], v: [0, 0, 1] } : { q: [p[0], p[2]], u: [1, 0, 0], v: [0, 0, 1] };
 }
@@ -244,7 +251,8 @@ export function oneOf(share: readonly number[], k: number, x: number, f: number)
   return mix4(w, [0, 1, 2, 3].map(j => +(j === i)) as Vector4, f);
 }
 export { matterOf } from '../../core/matter/base.twin';
-export const lineOf = (d: number, wide: number, fp: number) => { const w = Math.max(fp, 1e-6); return Math.min(Math.max((0.5 * (wide + w) - d) / w, 0), Math.min(1, wide / w)); };
+export const lineOf = (d: number, wide: number, fp: number) => { const w = Math.max(fp, 1e-6);
+return Math.min(Math.max((0.5 * (wide + w) - d) / w, 0), Math.min(1, wide / w)); };
 export const slot = (r: MaterialRow, i: number): Vector4 => [0, 1, 2, 3].map(j => +(j === (r.sub[i] === NONE ? 0 : i))) as Vector4;
 export const own = (r: MaterialRow, i: number) => r.own[i] ?? 0;
 export const sum4 = (a: Vector4, b: Vector4, k: number): Vector4 => a.map((x, i) => x + k * b[i]!) as Vector4;

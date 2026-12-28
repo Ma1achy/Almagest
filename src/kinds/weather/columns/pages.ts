@@ -2,12 +2,10 @@ import law from './column.wgsl?raw';
 import entry from './tiles.wgsl?raw';
 
 export type Vector3 = readonly [number, number, number];
-/** Numbers of a column; of the fine weather page at a texel, and with the land under it as the core hands them over. */
 export const COLUMN = 24, FINE = 37, INPUTS = FINE + 4;
-/** Texels across a tile. */
 export const TILE = 32;
 export const columnCode = () => `${law}\n${entry}`;
-export interface PageAt { c: Vector3; /** half its width, km */ half: number; size: number; radiusKm: number; hours: number }
+export interface PageAt { c: Vector3; half: number; size: number; radiusKm: number; hours: number }
 
 interface Birth { age: number; w: number; id: number }
 export function generations(hours: number, life: number): [Birth, Birth] {

@@ -2,7 +2,18 @@ import { type Air, heat, rho, lift, live, larder, floatRadius, warming, heaviest
 import { exp, log, pow } from '../../../universe/det.ts';
 import { rnd } from './maker.ts';
 export type Way = 'haze' | 'great float' | 'gas float' | 'swimmer' | 'flier' | 'guest';
-export interface Niche { way: Way;   p: number; /** metres across, smallest that floats or flies and a likely largest */ size: [number, number]; /** dry g over each m2 */ mass: number;   count: number; eats: string }
+type Metres = number;
+type GramsPerM2 = number;
+type Kilometres = number;
+type UnitShare = number;
+export interface Niche {
+  way: Way;
+  p: number;
+  size: [minM: Metres, maxM: Metres];
+  mass: GramsPerM2;
+  count: number;
+  eats: string;
+}
 export interface Settings { imaginedLife: boolean }
 // source: ESTIMATE, float skin mass (kg/m2) and load share
 export const HIDE = { small: .06, great: 1.2, load: .8 };
@@ -17,8 +28,24 @@ export function niches(a: Air, set: Settings): Niche[] {
   void T; void rho; void light; void scaleHeight; void exp; return o;
 }
 const pMax = (a: Air): number => a.mu > 20 ? a.p0 : 1e3;
-/** Cells of a cloud deck, each `cell` km wide, that hold a herd, and its seed. Whole numbers decide; a coarse cell asks its own finer ones, so no level of detail can disagree. */
-export function herds(seed: number, i: number, j: number, n: Niche, cell: number, /** uplift there, 0..1, from the weather page */ rise: number): { seed: number; count: number } | null { const want = n.count * cell * cell / 1000, group = 5 + 40 * rnd(seed, 3, 9); const chance = Math.min(1, want / group * (.3 + 1.4 * rise)); const r = rnd(seed ^ Math.imul(i, 73856093), j, 17); return r < chance ? { seed: Math.floor(rnd(seed ^ Math.imul(i, 19349663), j, 5) * 2 ** 31), count: Math.max(1, Math.round(Math.min(4000, group * (.4 + 1.2 * rnd(seed, i, j) * Math.max(1, want / group))))) } : null; }
+export function herds(
+  seed: number,
+  i: number,
+  j: number,
+  n: Niche,
+  cellKm: Kilometres,
+  rise01: UnitShare,
+): { seed: number; count: number } | null {
+  const want = n.count * cellKm * cellKm / 1000, group = 5 + 40 * rnd(seed, 3, 9);
+  const chance = Math.min(1, want / group * (.3 + 1.4 * rise01));
+  const r = rnd(seed ^ Math.imul(i, 73856093), j, 17);
+  return r < chance
+    ? {
+        seed: Math.floor(rnd(seed ^ Math.imul(i, 19349663), j, 5) * 2 ** 31),
+        count: Math.max(1, Math.round(Math.min(4000, group * (.4 + 1.2 * rnd(seed, i, j) * Math.max(1, want / group))))),
+      }
+    : null;
+}
 // source: ESTIMATE, 1-3% pigment, 40 m2/g at 0.44 um
 export const bloomDepth = (gm2: number, share = .015, m2g = 40): number => gm2 * share * m2g;
 export { log };

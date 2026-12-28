@@ -97,7 +97,6 @@ function overAngles(i: ArrayLike<number>, at: number): number {
   for (let k = 0; k < ANGLE_COSINES.length - 1; k++) { const a = ANGLE_COSINES[k]!, b = ANGLE_COSINES[k + 1]!, x = i[at + k]!, sl = (i[at + k + 1]! - x) / (b - a); s += (x - sl * a) * (b * b - a * a) / 2 + sl * (b ** 3 - a ** 3) / 3; }
   return s;
 }
-/** `light[lam * MU.length + mu]`: erg s-1 cm-2 Hz-1 sr-1; `raw`: how far the sum was from sigma T^4 before it was set to it. */
 export interface Atmosphere { teff: number; light: Float64Array; raw: number }
 export function atmosphere(teff: number, logg: number, input: number | Inventory = 0): Atmosphere {
   return atOnce(atmosphereSteps(teff, logg, input));

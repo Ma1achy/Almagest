@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import landWgsl from '../../../../src/kinds/planet/land/page/land.wgsl?raw';
+import lawsWgsl from '../../../../src/kinds/planet/land/page/laws.wgsl?raw';
 import { cloudLand, grains, groundSent } from '../../../../src/makers/land/cloud-ground/index';
 import { WORLDS } from '../../../../src/makers/land/planet-surfaces/worlds';
 import { CELLS, STORE, direction, finestLevel, nodeAt, texelM } from '../../../../src/core/math/cube';
@@ -60,7 +60,7 @@ it('keeps in a page what its soils send back, and meets the next page', () => {
 }, 120000);
 
 it('sends light back by the old law, from the shader\'s own text', () => {
-  const at = landWgsl.indexOf('fn land_law('), code = landWgsl.slice(at, landWgsl.indexOf('// Light that reaches the ground from the ground about it.', at));
+  const at = lawsWgsl.indexOf('fn land_law('), code = lawsWgsl.slice(at, lawsWgsl.indexOf('fn glow_at(', at));
   const given = old.light.flatMap(q => [...q.n, q.s2, ...q.l, q.alb, ...q.v, 0, q.surge, q.width, 0, 0]), out = new Float32Array(4 * old.light.length);
   new WgslExec(new WgslParser().parse(`${code}
 @group(0) @binding(0) var<storage, read> given: array<vec4f>;

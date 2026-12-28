@@ -1,26 +1,17 @@
+import type { GravitationalRadii, Metres, Radians, Seconds } from '../../../core/units';
 import { failed, succeeded, type Result } from '../../../core/result';
-/**
- * The one face of lensing. In: things with mass, each at a place, by their mass profile (fields.ts, mass.ts) or their metric. Out: for a direction, where that light comes from, how
- * much it is magnified, and whether it falls in; for a thing behind, its images with their light and how much later each arrives. Nothing here knows who asks.
- *
- * One rule chooses the path near a compact thing: the cheap map keeps the first term of the bend in GM/c^2 over the distance passed at; where the first term it leaves out,
- * 15 pi / 4 of the square, is over SHARE of a pixel, the exact ray is taken. No switch, and no jump larger than that share.
- *
- * Metres, kilograms, seconds, radians; the axes of whoever asks, the eye at the origin. Still masses: a lens that moves is out by about its speed over that of light.
- */
+// source: second-order Schwarzschild deflection term (15π/4) × (GM/(bc²))²
 import { C as C_KMS, type Lens as Field } from './mass/fields';
 import { integrate } from '../../../core/math/quadrature';
 import type { RayTable } from './mass/table';
 
 export type Vector3 = [number, number, number];
-/** The most the cheap map may be out by, of a pixel. */
 export const SHARE = .25;
 const C = C_KMS * 1e3, G = 6.6743e-11, KPC_M = 3.0856775814913673e19, LEFT_OUT = 15 * Math.PI / 4;
 export interface Mass {
   id: string; at: Vector3;
   kg?: number;
   metric?: { kind: 'none' | 'hole'; spin?: number; charge?: number };
-  /** Of a wide one: its bend across the plane it stands in, kpc from its middle (mass.ts, composite). `up`: the way of that plane's second axis. */
   field?: Field; up?: Vector3;
   table?: RayTable;
 }
@@ -29,20 +20,21 @@ export interface Bent {
   gain: number;
   by: 'straight' | 'cheap' | 'exact';
 }
-export interface Image {   at: Vector3; gain: number; /** Seconds after the first image; for compact things only. */ later: number | null }
+export interface Image { at: Vector3; gain: number; later: Seconds | null }
 
-const add = (a: Vector3, b: Vector3, k = 1): Vector3 => [a[0] + k * b[0], a[1] + k * b[1], a[2] + k * b[2]], dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len = (a: Vector3) => Math.sqrt(dot(a, a)), times = (a: Vector3, k: number): Vector3 => [a[0] * k, a[1] * k, a[2] * k], unit = (a: Vector3) => times(a, 1 / len(a));
+const add = (a: Vector3, b: Vector3, k = 1): Vector3 => [a[0] + k * b[0], a[1] + k * b[1], a[2] + k * b[2]],
+  dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+  len = (a: Vector3) => Math.sqrt(dot(a, a)),
+  times = (a: Vector3, k: number): Vector3 => [a[0] * k, a[1] * k, a[2] * k],
+  unit = (a: Vector3) => times(a, 1 / len(a));
 const cross = (a: Vector3, b: Vector3): Vector3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const across = (d: Vector3): [Vector3, Vector3] => { const x = unit(cross(d, Math.abs(d[0]) < .7 ? [1, 0, 0] : [0, 1, 0])); return [x, cross(d, x)]; };
-/** GM/c^2, m. */
-export const gravityRadius = (kg: number) => G * kg / (C * C);
-/** Nearer than this, GM/c^2, the exact ray is taken; pixel in radians. */
-export const exactWithin = (pixel: number) => Math.sqrt(LEFT_OUT / (SHARE * pixel));
-/** Beyond this angle from a mass `r` GM/c^2 away its whole bend is under a pixel. */
-export const bentTo = (r: number, pixel: number) => 4 / (r * pixel);
+// source: gravitational radius GM/c²
+export const gravityRadius = (kg: number): Metres => G * kg / (C * C);
+export const exactWithin = (pixel: Radians): GravitationalRadii => Math.sqrt(LEFT_OUT / (SHARE * pixel));
+export const bentTo = (r: GravitationalRadii, pixel: Radians): Radians => 4 / (r * pixel);
 
-/** Angle swept round a still hole by the ray that an eye at rest `r` GM/c^2 away sees at the angle `turn` from it. Null: it falls in. Exact: the integral of the path itself. */
-export function sweep(r: number, turn: number): number | null {
+export function sweep(r: GravitationalRadii, turn: Radians): Radians | null {
   const lapse = Math.sqrt(1 - 2 / r), s = Math.sin(turn), b = r * s / lapse;
   if (b < 1e-9 * r) return turn < 1 ? null : 0;
   const q = 1 / (b * b), u0 = 1 / r;
@@ -50,7 +42,12 @@ export function sweep(r: number, turn: number): number | null {
   let lo = 0, hi = 1 / 3;
   for (let i = 0; i < 80; i++) { const m = (lo + hi) / 2; if (q - m * m + 2 * m * m * m > 0) lo = m; else hi = m; }
   const top = (lo + hi) / 2;
-  const from = (u: number) => integrate(v => { const x = top - v * v; return [2 / Math.sqrt(Math.max(top + x - 2 * (top * top + top * x + x * x), 1e-300))]; }, 0, Math.sqrt(Math.max(top - u, 0)), 1e-11)[0]!;
+  const from = (u: number) => integrate(
+    v => { const x = top - v * v; return [2 / Math.sqrt(Math.max(top + x - 2 * (top * top + top * x + x * x), 1e-300))]; },
+    0,
+    Math.sqrt(Math.max(top - u, 0)),
+    1e-11
+  )[0]!;
   const whole = from(0), part = u0 >= top ? 0 : from(u0);
   return turn < Math.PI / 2 ? whole + part : whole - part;
 }
@@ -70,7 +67,13 @@ export class Lenses {
     const away = add(ray.p, m.at, -1), ahead = -dot(away, ray.d);
     if (m.field) {
       if (ahead <= 0) return succeeded(ray);
-      const at = add(ray.p, ray.d, ahead), z = unit(m.at), y0 = m.up ?? across(z)[1], x = unit(cross(y0, z)), y = cross(z, x), off = add(at, m.at, -1), { alpha } = m.field([dot(off, x) / KPC_M, dot(off, y) / KPC_M]);
+      const at = add(ray.p, ray.d, ahead),
+        z = unit(m.at),
+        y0 = m.up ?? across(z)[1],
+        x = unit(cross(y0, z)),
+        y = cross(z, x),
+        off = add(at, m.at, -1),
+        { alpha } = m.field([dot(off, x) / KPC_M, dot(off, y) / KPC_M]);
       if (alpha[0] || alpha[1]) way.by = way.by === 'exact' ? 'exact' : 'cheap';
       return succeeded({ p: at, d: unit(add(add(ray.d, x, -alpha[0]), y, -alpha[1])) });
     }
@@ -135,7 +138,12 @@ export class Lenses {
     };
     const behind = this.masses.filter(m => dot(m.at, straight) < D && dot(m.at, straight) > -D), starts: Vector3[] = [straight];
     for (const m of behind) {
-      const z = unit(m.at), side = add(straight, z, -dot(straight, z)), x = len(side) > 1e-13 ? unit(side) : across(z)[0], beta = Math.atan2(len(side), dot(straight, z)), l = len(m.at), ring = m.kg ? Math.sqrt(4 * gravityRadius(m.kg) * Math.max(D - l, 0) / (l * D)) : 0;
+      const z = unit(m.at),
+        side = add(straight, z, -dot(straight, z)),
+        x = len(side) > 1e-13 ? unit(side) : across(z)[0],
+        beta = Math.atan2(len(side), dot(straight, z)),
+        l = len(m.at),
+        ring = m.kg ? Math.sqrt(4 * gravityRadius(m.kg) * Math.max(D - l, 0) / (l * D)) : 0;
       const q = Math.sqrt(beta * beta + 4 * ring * ring);
       if (ring) for (const t of [(beta + q) / 2, (beta - q) / 2]) starts.push(add(times(z, Math.cos(t)), x, Math.sin(t)));
       else for (const t of [-3, -1, 1, 3]) starts.push(unit(add(z, x, t * Math.max(beta, 5e-6))));
@@ -151,7 +159,10 @@ export class Lenses {
         if (!right.ok) return right;
         const a = left.value, b = right.value;
         if (!a || !b) break;
-        const A = [dot(add(a, f, -1), x) / h, dot(add(b, f, -1), x) / h, dot(add(a, f, -1), y) / h, dot(add(b, f, -1), y) / h] as const, det = A[0] * A[3] - A[1] * A[2], u = dot(f, x), v = dot(f, y);
+        const A = [dot(add(a, f, -1), x) / h, dot(add(b, f, -1), x) / h, dot(add(a, f, -1), y) / h, dot(add(b, f, -1), y) / h] as const,
+          det = A[0] * A[3] - A[1] * A[2],
+          u = dot(f, x),
+          v = dot(f, y);
         let dx = -(A[3] * u - A[1] * v) / det, dy = -(A[0] * v - A[2] * u) / det; if (!Number.isFinite(dx + dy)) break;
         let next: Vector3 | null = null, g: Vector3 | null = null;
         for (let k = 0; k < 30; k++, dx /= 2, dy /= 2) {

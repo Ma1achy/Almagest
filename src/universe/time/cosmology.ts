@@ -7,7 +7,7 @@
 // measurement: it is what the CMB branch's own Boltzmann code makes of A_s.
 import { FURTHEST_GYR } from '../census/cosmos';
 import type { Cosmology } from '../interface';
-import { cos, exp, log, pow, sin } from '../det';
+import { exp, log, pow, sin, turn, whole } from '../det';
 import { firstLightKelvin as T0, hubbleOver100 as H, lightSpeedKmS, matterShare as OM, ordinaryMatterShare as OB, rippleStrength as S8, rippleTilt as NS } from './cosmic-numbers';
 
 export { H, OM, OB, NS, S8, T0 };
@@ -136,9 +136,12 @@ export function transfer(k: number) {
 const NK = 4096, LK0 = log(1e-5), DK = (log(1e4) - LK0) / (NK - 1), LNP = new Float64Array(NK), K = new Float64Array(NK);
 for (let i = 0; i < NK; i++) { const k = K[i] = exp(LK0 + i * DK), t = transfer(k); LNP[i] = NS * log(k) + log(t * t); }
 function rms(R: number) {
+  const wave = { s: 0, c: 0 };
   let s = 0;
   for (let i = 0; i < NK; i++) {
-    const k = K[i]!, x = k * R, w = x < 0.02 ? 1 - x * x / 10 : 3 * (sin(x) - x * cos(x)) / (x * x * x);
+    const k = K[i]!, x = k * R;
+    if (x >= 0.02) turn(x / (2 * Math.PI), wave);
+    const w = x < 0.02 ? 1 - x * x / 10 : 3 * (wave.s - x * wave.c) / (x * x * x);
     s += exp(LNP[i]!) * w * w * k * k * k * DK * (i === 0 || i === NK - 1 ? 0.5 : 1);
   }
   return Math.sqrt(s / (2 * 9.869604401089358));
@@ -163,7 +166,7 @@ export function haloCount(M: number, D: number) {
 }
 /** Tinker et al. 2010 bias, 200 times the mean: checked against two published tables of the numbers (search excerpts). */
 export function haloBias(M: number, D: number) {
-  const nu = DELTA_C / (sigmaM(M) * D), y = log(200) / 2.302585092994046, x = exp(-pow(4 / y, 4)), A = 1 + 0.24 * y * x, a = 0.44 * y - 0.88;
+  const nu = DELTA_C / (sigmaM(M) * D), y = log(200) / 2.302585092994046, x = exp(-whole(4 / y, 4)), A = 1 + 0.24 * y * x, a = 0.44 * y - 0.88;
   const p = pow(nu, a);
   return 1 - A * p / (p + pow(DELTA_C, a)) + 0.183 * pow(nu, 1.5) + (0.019 + 0.107 * y + 0.19 * x) * pow(nu, 2.4);
 }

@@ -1,4 +1,4 @@
-struct Fill { c: vec4f, e: vec4f, n: vec4f, star: vec4f, k: vec4f, at: vec4u, from_: vec4u }   // the block's axes and the way to the star, in this frame; k: cell, half width, top, km; at: first number, cells a side, levels, this level; from_: the tile's first cell, its width
+struct Fill { c: vec4f, e: vec4f, n: vec4f, star: vec4f, k: vec4f, at: vec4u, from_: vec4u }
 @group(0) @binding(4) var<uniform> fill: Fill;
 @group(0) @binding(5) var<storage, read_write> toward: array<u32>;
 fn depth_of(i: u32) -> f32 { return unpack2x16float(toward[i >> 1u])[i & 1u]; }

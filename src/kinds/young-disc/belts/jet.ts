@@ -5,7 +5,6 @@ export interface JetPiece {
     cells: [number, number, number];   dx: number; half: Uint16Array<ArrayBuffer>;
     lightOf(lum: number, unit: number): number;
 }
-/** Head of a file: 64-bit numbers nx, ny, nz, dx, then for each slice along the axis the sum of all its stored light; then bytes, three for each cell with x fastest: light is (byte / 255)^4. */
 export function readJet(b: ArrayBuffer): JetPiece {
   const [nx, ny, nz, dx] = [...new Float64Array(b, 0, 4)] as [number, number, number, number], sums = new Float64Array(b, 32, nx).slice(), v = new Uint8Array(b, 32 + 8 * nx), n = nx * ny * nz, half = new Uint16Array(4 * n), of = Uint16Array.from({ length: 256 }, (_, i) => toHalf((i / 255) ** 4));
   for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) half[4 * i + k] = of[v[3 * i + k]!]!;

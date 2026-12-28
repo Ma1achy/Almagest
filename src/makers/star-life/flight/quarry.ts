@@ -1,6 +1,6 @@
 import { DEFAULT_HUNTER_LETHAL_N2_BAR } from '../host';
 import { ASTROPHAGE_CELL, PHYSICS, cellShadowM2, coatMassKg, storeCapacityJ } from '../constants';
-import type { ArcFlow } from '../rules';
+import type { ArcFlow } from '../infection';
 import { survive } from '../rules';
 import type { Vec3 } from '../growth/surface-noise';
 

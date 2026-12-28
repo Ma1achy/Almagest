@@ -23,11 +23,11 @@ const TRUNK = 12, BLOB = 24;
 export const FORMS_VERSION = '6ac2a1b5bdf3';
 const HEAD = 4, FORM = 8, BLADE = 6, LEAVES = 5;
 
-/** `far`: its form among those of the set. `leaf`: which of the patch's leaf colours. `more`: how much more leaf it bears than its own. `turn`: about z, radians. */
-export interface FarTree { at: Vector3; turn: number; size: number; far: number; own: number; leaf: number; more: number; tallM: number }
+type Radians = number;
+
+export interface FarTree { at: Vector3; turn: Radians; size: number; far: number; own: number; leaf: number; more: number; tallM: number }
 export interface Wood { set: FarSet; bare: number; turned: readonly number[]; tallM: number; fromM: number; seenM: number; gather: 0 | 1 | 2; reachM: number }
 
-/** Every tree is its own to here, m, or for the tallest to this many heights; from there on squares of ground so wide have one. */
 export const OWN_M = 300, OWN_HEIGHTS = 14, SQUARE = 10, MOST_MORE = 4;
 export const gatherM = (tallM: number): number => Math.max(OWN_M, OWN_HEIGHTS * tallM);
 const TALL = OWN_M / OWN_HEIGHTS, TALLEST = 45, FAR_M = 1400,   AFLOAT_M = 9000;
@@ -41,8 +41,13 @@ function patch(n: number, place: Item<Wood>['place'], set: FarSet, bare: number,
   for (const t of trees) { const k = `${Math.floor(t.at[0] / RUN_M)},${Math.floor(t.at[1] / RUN_M)}`, l = runs.get(k); if (l) l.push(t); else runs.set(k, [t]); }
   const reachM = (t: FarTree) => t.tallM + 0.8 * t.tallM, pieces: FarTree[] = [], groups: PieceGroup[] = [];
   for (const l of runs.values()) {
-    const at = [0, 1, 2].map(i => { const v = l.map(t => t.at[i]!); return (Math.min(...v) + Math.max(...v)) / 2; }) as unknown as Vector3;
-    groups.push({ count: l.length, at, reachM: Math.max(...l.map(t => reachM(t) + Math.hypot(t.at[0] - at[0], t.at[1] - at[1], t.at[2] - at[2]))) }); pieces.push(...l);
+    const mid = (i: 0 | 1 | 2) => {
+      const v = l.map(t => t.at[i]);
+      return (Math.min(...v) + Math.max(...v)) / 2;
+    };
+    const at: Vector3 = [mid(0), mid(1), mid(2)];
+    groups.push({ count: l.length, at, reachM: Math.max(...l.map(t => reachM(t) + Math.hypot(t.at[0] - at[0], t.at[1] - at[1], t.at[2] - at[2]))) });
+    pieces.push(...l);
   }
   const tall = trees.map(t => t.tallM), most = Math.max(...tall), least = Math.min(...tall);
   return { n, place, data: { set: setOf(set), bare, turned, tallM: most, fromM: 0.75 * (gather === 2 ? gatherM(least) : handOverM(least)), seenM, gather, reachM: Math.max(...trees.map(t => reachM(t) + Math.hypot(...t.at))) }, pieces, groups };
@@ -58,7 +63,6 @@ function patches(n: number, place: Item<Wood>['place'], trees: readonly (Omit<Fa
   }
   return [...by.values()].map((p, i) => patch(n + i, place, p.set, p.bare, p.turned, p.trees, gather, seenM));
 }
-/** Far wood for stems that somebody has (makers/flora/sites/wood/index.ts `wood`): `at` is a foot on the patch's axes, m. Near by, `treeOf` of ../tree shows the same ones. Without `seenM` it has no end. */
 export function patchesAt(n: number, place: Item<Wood>['place'], trees: readonly { stem: Stem; at: Vector3; look?: Turn }[], seenM = 0): Item<Wood, FarTree>[] {
   return patches(n, place, trees.map(({ stem, at, look }) => { const t = grownFor(stem, undefined, false), species = stem.S.name; return { at, turn: t.turn, size: t.size, far: t.far, own: (stem.id >>> 7 & 255) / 255, more: 1, tallM: tallOf({ species, stand: 0, g: 10, as: t.E }) * t.size, set: { species, style: stem.bush ? 'bush' : 'tree', g: 10 } as const, bare: look?.bare ?? 0, turned: Math.round(8 * (look?.autumn ?? 0)) }; }), 0, seenM);
 }
@@ -69,7 +73,14 @@ function* sow(ctx: PlaceContext<{ amount: number; sorts: string }>, cell: Cell):
   const body = ctx.body, layer = cell.layer ?? 0;
   if (!body || layer === 3 && !body.land?.place?.alien) return;
   const middle = cellMiddle(cell, body.radiusM).dir, turn = standing(middle), axes = [inFrame(turn, [1, 0, 0]), inFrame(turn, [0, 1, 0]), inFrame(turn, [0, 0, 1])] as const, base = body.radiusM + ctx.fields.at('land.height', { body: body.id, dir: middle, radiusM: body.radiusM }), origin: Vector3 = [middle[0] * base, middle[1] * base, middle[2] * base];
-  const own = (v: Vector3): Vector3 => { const d = [v[0] - origin[0], v[1] - origin[1], v[2] - origin[2]]; return axes.map(a => d[0]! * a[0] + d[1]! * a[1] + d[2]! * a[2]) as unknown as Vector3; };
+  const own = (v: Vector3): Vector3 => {
+    const dx = v[0] - origin[0], dy = v[1] - origin[1], dz = v[2] - origin[2];
+    return [
+      dx * axes[0][0] + dy * axes[0][1] + dz * axes[0][2],
+      dx * axes[1][0] + dy * axes[1][1] + dz * axes[1][2],
+      dx * axes[2][0] + dy * axes[2][1] + dz * axes[2][2],
+    ];
+  };
   const about = (t: Pick<Standing, 'up' | 'turn'>) => { const x = inFrame(standing(t.up, t.turn), [1, 0, 0]), a = axes[0], b = axes[1]; return Math.atan2(x[0] * b[0] + x[1] * b[1] + x[2] * b[2], x[0] * a[0] + x[1] * a[1] + x[2] * a[2]); };
   let temporary = TEMPORARY;
   const early = (trees: Parameters<typeof patches>[2], gather: 1 | 2, seenM: number) => {
@@ -121,7 +132,6 @@ function* sow(ctx: PlaceContext<{ amount: number; sorts: string }>, cell: Cell):
   yield* patches(0, { frame: cell.frame, offset: [...origin], turn }, shown.map(drawn), gather, seenM);
 }
 
-/** All forms of a set: for each its crown and trunk, m, and its blades. A pause after each tree: a set of a rich species takes many seconds, and what is near does not wait so long. */
 export function* grownForms(set: FarSet): Generator<void, Made> {
   const forms = formsOf(set), order = evenly(BLADES), words = new Uint32Array(HEAD + forms.length * (FORM + BLADES * BLADE)), f = new Float32Array(words.buffer);
   words.set([BLADES, forms.length, HEAD, HEAD + forms.length * FORM]);

@@ -6,13 +6,12 @@ import type { Vec3 } from '../../../universe/interface';
 import { FRONT, blurred, fronts, type Site } from '../core';
 import { LIT, cellsOf, type Lit, type LitName } from './view';
 
-/** Matter (mean 1) on n^3 cells of a box about a place, both comoving. */
-export function gasBlock(seed: number, centre: Readonly<Vec3>, across: number, level: number, z: number, n: number, sub = 2): Float32Array<ArrayBuffer> {
+export function gasBlock(seed: number, centreMpc: Readonly<Vec3>, acrossMpc: number, level: number, z: number, n: number, sub = 2): Float32Array<ArrayBuffer> {
   const h = spacing(level), D = growth(z), at = (lo: Vec3, m: number) => { const p = parentBox(lo, m), r = region(seed, level, lo, m, above(seed, level - 1, p.lo, p.n), false), f = pack(r.total, lo, m, lo, m); clear(); return f; };
-  const near = at(centre.map(c => Math.floor(c / h) - 2) as Vec3, 5), shift = [1, 2, 3].map(a => near.data[a]!.reduce((s, v) => s + v, 0) / near.data[a]!.length * near.scale[a]! * D);
-  const m = Math.ceil(1.7 * across / h) + 4, lo = centre.map((c, a) => Math.floor((c - shift[a]!) / h) - (m >> 1)) as Vec3, f = at(lo, m);
+  const near = at(centreMpc.map(c => Math.floor(c / h) - 2) as Vec3, 5), shift = [1, 2, 3].map(a => near.data[a]!.reduce((s, v) => s + v, 0) / near.data[a]!.length * near.scale[a]! * D);
+  const m = Math.ceil(1.7 * acrossMpc / h) + 4, lo = centreMpc.map((c, a) => Math.floor((c - shift[a]!) / h) - (m >> 1)) as Vec3, f = at(lo, m);
   const between = (f: number) => [-2, -1, 0, 1, 2, 3].map((a, _, all) => all.reduce((w, b) => b === a ? w : w * (f - b) / (a - b), 1));
-  const fine = sub * (m - 6), nodes = Array.from({ length: fine }, (_, i) => ({ c: 3 + Math.floor(i / sub), w: i % sub ? between(i % sub / sub) : null })), k = n / across, grid = new Float32Array(n ** 3), weight = (h / sub * k) ** 3;
+  const fine = sub * (m - 6), nodes = Array.from({ length: fine }, (_, i) => ({ c: 3 + Math.floor(i / sub), w: i % sub ? between(i % sub / sub) : null })), k = n / acrossMpc, grid = new Float32Array(n ** 3), weight = (h / sub * k) ** 3;
   const line = [0, 1, 2].map(() => new Float64Array(m)), plane = [0, 1, 2].map(() => new Float64Array(fine * m));
   for (let x = 0; x < fine; x++) {
     const X = nodes[x]!, from = X.w ? X.c - 2 : X.c, wx = X.w ?? [1];
@@ -24,7 +23,7 @@ export function gasBlock(seed: number, centre: Readonly<Vec3>, across: number, l
     for (let y = 0; y < fine; y++) for (let w = 0; w < fine; w++) {
       const W = nodes[w]!, p = [0, 0, 0];
       for (let a = 0; a < 3; a++) { const P = plane[a]!, o = y * m + (W.w ? W.c - 2 : W.c); if (W.w) for (let q = 0; q < 6; q++) p[a]! += W.w[q]! * P[o + q]!; else p[a] = P[o]!; }
-      const g = [x, y, w].map((i, a) => (((lo[a]! + 3) * sub + i) * h / sub + p[a]! - centre[a]! + across / 2) * k - .5), i = Math.floor(g[0]!), j = Math.floor(g[1]!), l = Math.floor(g[2]!);
+      const g = [x, y, w].map((i, a) => (((lo[a]! + 3) * sub + i) * h / sub + p[a]! - centreMpc[a]! + acrossMpc / 2) * k - .5), i = Math.floor(g[0]!), j = Math.floor(g[1]!), l = Math.floor(g[2]!);
       if (i < 0 || j < 0 || l < 0 || i >= n - 1 || j >= n - 1 || l >= n - 1) continue;
       const u = g[0]! - i, v = g[1]! - j, s = g[2]! - l, o = (i * n + j) * n + l;
       for (let q = 0; q < 8; q++) grid[o + (q & 1 ? n * n : 0) + (q & 2 ? n : 0) + (q >> 2)]! += weight * (q & 1 ? u : 1 - u) * (q & 2 ? v : 1 - v) * (q >> 2 ? s : 1 - s);

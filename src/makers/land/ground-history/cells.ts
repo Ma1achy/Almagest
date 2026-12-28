@@ -8,10 +8,8 @@ export function splits(x: number, y: number, levels: number, s: number): void {
   for (let k = 1; k <= levels; k++) { const f = 0.34 + 0.32 * bit(id, 0), sk = 0.35 * (bit(id, 10) - 0.5); let d: number; if (w >= h) { const c = f * w + sk * (v - 0.5 * h); d = u - c; if (d < 0) { w *= f; id = hash(id, 1, s); } else { u -= f * w; w *= 1 - f; id = hash(id, 2, s); } } else { const c = f * h + sk * (u - 0.5 * w); d = v - c; if (d < 0) { h *= f; id = hash(id, 3, s); } else { v -= f * h; h *= 1 - f; id = hash(id, 4, s); } } EDGE_BY_LEVEL[k] = Math.abs(d); ID_BY_LEVEL[k] = id; SIZE_BY_LEVEL[k] = Math.min(w, h); e = Math.min(e, Math.abs(d)); }
   SPLIT_SAMPLE.e = e; SPLIT_SAMPLE.id = id; SPLIT_SAMPLE.l = Math.min(w, h); SPLIT_SAMPLE.tx = u / w - 0.5; SPLIT_SAMPLE.ty = v / h - 0.5;
 }
-/** One size of stones. h: height over the ground it lies on, m (0: none). foot: height of the nearest stone's side carried on below the ground, in stone widths: 0 at its outline, falling away from it. */
 export const CLAST_SAMPLE = { h: 0, id: 0, D: 0, foot: -9, top: 0, nx: 0, ny: 0 };
 const N7 = 6, CA = Float64Array.from({ length: N7 }, (_, e) => Math.cos(e * 6.2832 / N7)), SA = Float64Array.from({ length: N7 }, (_, e) => Math.sin(e * 6.2832 / N7));
-/** D width m, share of ground under stones, rnd 0 broken .. 1 worn round, cut 0..1 planed on the side the wind (wx, wy) comes from, sunk share of the height below ground. */
 export function clast(x: number, y: number, D: number, share: number, rnd: number, cut: number, sunk: number, wx: number, wy: number, s: number): void {
   COST.stone++; CLAST_SAMPLE.h = 0; CLAST_SAMPLE.foot = -9; const g = D * 1.15, X = x / g, Y = y / g, i0 = Math.floor(X), j0 = Math.floor(Y), p = Math.min(1, share * 3.6);
   for (let q = -1; q < 2; q++) for (let k = -1; k < 2; k++) {

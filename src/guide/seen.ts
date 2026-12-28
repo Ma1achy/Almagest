@@ -1,17 +1,21 @@
 import type { Page, Reading } from './record';
 
+type Pixels = number;
+type Metres = number;
+type UnitInterval = number;
+
 export interface Sight {
-    id: string;
-    kinds?: readonly string[];
-    pixels: number;
-    across: number;
-  /** Pixels it would have with nothing before it and no edge of the picture; from its bounds. */ whole: number;
-    blur: number;
-    light: number;
-    signal: number;
-  /** Metres from the camera. */ distance: number;
-    night?: boolean;
-    doing?: readonly string[];
+  id: string;
+  kinds?: readonly string[];
+  pixels: Pixels;
+  across: Pixels;
+  whole: Pixels;
+  blur: number;
+  light: number;
+  signal: number;
+  distance: Metres;
+  night?: boolean;
+  doing?: readonly string[];
 }
 export type Measured = 'size' | 'distance' | 'light' | 'spectrum' | 'speed' | 'temperature';
 export interface Picture {
@@ -74,8 +78,10 @@ export function learned(page: Page, s: Sight, p: Picture, more: Parameters<typeo
   const got = readings(page, s, p, more);
   return !open && page.rule.proof && !page.rule.proof.some(r => got.includes(r)) ? [] : got;
 }
-/** How good a plate it is, 0 to 1: sharp, large but whole, well lit. Only used to offer a better plate; the visitor decides. */
-export function quality(s: Sight, p: Picture) {
-  const fill = Math.min(1, s.across / (0.6 * p.height)), over = Math.min(1, s.pixels / Math.max(1, s.whole)), sharp = 1 / (1 + 12 * s.blur / Math.max(1, s.across)), lit = 1 - Math.min(1, Math.abs(s.light - 0.4) * 1.6);
+export function quality(s: Sight, p: Picture): UnitInterval {
+  const fill = Math.min(1, s.across / (0.6 * p.height));
+  const over = Math.min(1, s.pixels / Math.max(1, s.whole));
+  const sharp = 1 / (1 + 12 * s.blur / Math.max(1, s.across));
+  const lit = 1 - Math.min(1, Math.abs(s.light - 0.4) * 1.6);
   return Math.sqrt(fill) * over * sharp * (0.4 + 0.6 * lit);
 }

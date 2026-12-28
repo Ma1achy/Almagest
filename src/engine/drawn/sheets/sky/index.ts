@@ -8,9 +8,7 @@ export { LENS_CENTRAL_MIN, LIT_DISC_MAX, LIT_DOT_FILL, LIT_DRAWN_MIN, LIT_SPIKE_
 
 const f = Math.fround;
 
-/** Floats per catalogue entry of a background galaxy: w (3), rad, n (3), spin, item, na, bulge, pad. */
 export const BG_WORDS = 12;
-/** Floats per foreground star: w (3), size, rot, tile, tint, pad. */
 export const FG_WORDS = 8;
 
 export function skyItems(lib: PackedVectors, meta: DrawingsMeta): number[] {

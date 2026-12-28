@@ -4,7 +4,8 @@ import type { Common } from '../../../universe/common';
 import { origins, type Law, type Origin } from '../../../universe/web/origins';
 import { LONGEST_LIFE, settleYears, type DevelopmentStepId } from '../development';
 import { buildOrbitalNets } from '../orbit-nets';
-import { deriveWorldPeople, evaluateCivilisationAt, isWorldHabitableForPeople, type CivilisationSnapshot, type WorldCauses, type WorldPeopleRecord } from './index';
+import { deriveWorldPeople, isWorldHabitableForPeople, type CivilisationSnapshot, type WorldCauses, type WorldPeopleRecord } from './index';
+import { evaluateCivilisationAt } from './evaluate';
 import { elapsedYearsBetween, LIGHT_YEARS_PER_PC, lightTravelTicksForPc, momentAtElapsedYears, spaceDistance3Pc, YEAR_S, type Parsec, type PopulationCount, type SpacePoint3Pc, type Watts, type Years } from '../units';
 
 export interface StarWorlds { readonly address: string; readonly atPc: SpacePoint3Pc; readonly worlds: readonly WorldCauses[] }

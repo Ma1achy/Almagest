@@ -1,8 +1,8 @@
 import { Rand, type Vector3, clamp, len, sub } from './kit';
 import { type Axis, type Plan, limbs } from './anatomy';
 import type { Coat, Cover } from './cover';
-/** s: .15 another of its kind, .5 a sister species, 1 a cousin. */
-export function stray(P0: Plan, seed: number, s: number): Plan {
+export function stray(P0: Plan, seed: number, divergence: number): Plan {
+  const s = divergence;
   const P = structuredClone(P0), R = new Rand((seed * 9176 + 41) >>> 0); for (let i = 0; i < 6; i++) R.u(); const g = () => { const v = R.u() + R.u() + R.u() - 1.5; return v / 0.5 * 0.55; }, k = (a: number) => Math.exp(a * s * g()), tasks = new Map<string, { L: number; w: number; p: number; y: number }>(); const slim = k(0.22), whole = k(0.10), flat = k(0.14);
   const task = (a: Axis) => { const key = a.does; let t = tasks.get(key); if (!t) tasks.set(key, t = { L: whole * k(({ bear: 0.26, neck: 0.42, head: 0.24, steer: 0.60, sail: 0.24, filter: 0.30, feel: 0.6, reach: 0.22 } as Record<string, number>)[key] ?? 0.12), w: slim * k(0.16), p: 9 * s * g(), y: 6 * s * g() }); return t; };
   const grown = new Map<string, number>(); for (const a of P.axes) { const t = task(a), up = a.on && a.does === 'none' ? grown.get(a.on) ?? 1 : 1, mL = a.does === 'none' ? up : t.L * k(0.08), mw = a.does === 'none' ? up : t.w * k(0.06); grown.set(a.id, a.does === 'none' ? up : (mL + mw) / 2); if (a.carve) { const q = grown.get(a.on!) ?? 1; a.pieces = a.pieces.map(([L, p, y = 0]) => [L * q, p, y]); a.w = a.w.map(v => v * q); continue; }

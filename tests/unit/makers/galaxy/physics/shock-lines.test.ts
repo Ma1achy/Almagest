@@ -4,7 +4,7 @@ import buildSrc from '../../../../../src/kinds/remnant/build.wgsl?raw';
 import table from '../../../../../src/makers/galaxy/physics/data/gas/shock-lines.json';
 import { shockLines, SHOCK_WGSL } from '../../../../../src/makers/galaxy/physics/remnant/shock';
 import { sectorLight, type Surroundings } from '../../../../../src/makers/galaxy/physics/nebular/surroundings';
-import { nebulaGroupRatio } from '../../../../../src/makers/galaxy/spectrum/spectra';
+import { nebulaGroupRatio } from '../../../../../src/makers/galaxy/spectrum/nebular';
 
 const whole = (v: number) => shockLines(v, 1);
 describe('lines of a cooling shock', () => {
@@ -23,7 +23,10 @@ describe('lines of a cooling shock', () => {
     expect(shockLines(110, -0.7).o3).toBe(0);
   });
   it('grow with the column: [O III] first, the red lines later', () => {
-    for (const c of ['ha', 'o3', 'n2', 's2'] as const) for (const v of [80, 100, 130, 200]) for (let x = -0.6; x < 1; x += 0.1) expect(shockLines(v, x + 0.1)[c]).toBeGreaterThanOrEqual(shockLines(v, x)[c] - 1e-9);
+    for (const c of ['ha', 'o3', 'n2', 's2'] as const)
+      for (const v of [80, 100, 130, 200])
+        for (let x = -0.6; x < 1; x += 0.1)
+          expect(shockLines(v, x + 0.1)[c]).toBeGreaterThanOrEqual(shockLines(v, x)[c] - 1e-9);
     const at = (c: 'o3' | 's2') => { for (let x = -0.6; x < 1.2; x += 0.01) if (shockLines(100, x)[c] > 0.5 * whole(100)[c]) return x; return 9; };
     expect(at('s2') - at('o3')).toBeGreaterThan(0.3);
   });
@@ -31,7 +34,8 @@ describe('lines of a cooling shock', () => {
     const take = (n: string) => new RegExp(`fn ${n}\\([\\s\\S]*?\\n}\\n`).exec(buildSrc)![0];
     const pts = [40, 66, 80, 97, 111, 155, 260, 400].flatMap(v => [-0.7, -0.4, -0.05, 0.2, 0.6, 1.4].map(x => [v, x]));
     const at = Float32Array.from(pts.flatMap(([v, x]) => [v! / 100, x!, 0, 0]));
-    const code = `${SHOCK_WGSL.replaceAll('var<private>', 'const').replace(/const (RB_\w+): array<\w+, \d+> =/g, 'const $1 =')}\n@group(0) @binding(0) var<storage, read_write> at: array<vec4f>;\n${take('rb_lines')}
+    const code = `${SHOCK_WGSL.replaceAll('var<private>', 'const').replace(/const (RB_\w+): array<\w+, \d+> =/g,
+      'const $1 =')}\n@group(0) @binding(0) var<storage, read_write> at: array<vec4f>;\n${take('rb_lines')}
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { let p = at[id.x]; at[id.x] = rb_lines(p.x, p.y); }`;
     new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', pts.length, { 0: [at] });
     pts.forEach(([v, x], i) => { const l = shockLines(v!, x!); [l.ha, l.o3, l.n2, l.s2].forEach((y, c) => expect(at[4 * i + c]).toBeCloseTo(y, 3)); });

@@ -29,20 +29,18 @@
 import { gathered, molecularSite, random } from '../gas/clouds';
 import { KNOT_LIFE, lightPerFormed, youngPlace, YOUNG_LIFE } from '../galaxy-model';
 import { MYR_PER_KPC_PER_KMS } from '../../../../core/math/dynamics-units';
-import { evalSpiralKinematics, evalYoungMidplaneZ, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
-import { birthFactor } from '../../subsystems/stars/star-clusters';
+import { evalSpiralKinematics, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
+import { evalYoungMidplaneZ } from '../../subsystems/disc/warp';
+import { birthFactor } from '../../subsystems/stars/associations';
 import { SECH2_RMS, youngHeight } from '../stellar/layers';
 import { erf } from '../../../../core/math/erf';
 
 export const GROUP_MIN = 1e3, GROUP_MAX = 1e5;
 const CLOUD_SPEED = 7.8, LEAVE_SPEED = 3;
-/** Share of the clouds' random energy that parts `s` kpc apart do not share. */
 const apart = (s: number) => Math.min(1, (1.1 / Math.sqrt(3) * (4000 * s) ** .38 / CLOUD_SPEED) ** 2);
-/** Mass of a group (Msun), and the most groups followed: a galaxy that forms more has heavier ones. */
 export const PIECE = 1500;
 const MOST = 140000;
 export const BOUND = .1;
-/** Scatter (kpc, each axis) of the parts of a complex of `mass` Msun, and the largest and least massive complex. */
 const scatter = (mass: number) => .2 * (mass / 1.25e5) ** (1 / 1.5);
 const COMPLEX_MAX = 8e5;
 
@@ -51,15 +49,12 @@ export function epicycle(omega: number, kappa: number, u: number, v: number, t: 
   return [(u * s + g * v * c) / kappa, v * t - g * u * c / kappa - g * g * v * (t - s / kappa)];
 }
 
-/** r light of the groups' stars under and over KNOT_LIFE, per Msun/yr of births: all but what stays in H II regions. */
 export const GROUP_LIGHT = (() => {
   const out: [number, number] = [0, 0];
   for (let t = .05; t < YOUNG_LIFE; t += .1) out[t < KNOT_LIFE ? 0 : 1] += 1e5 * (1 - youngPlace(t).region) * lightPerFormed(t);
   return out;
 })();
 
-/** `rows`: x, y, sigma (scene units) and the shares of the knots' and of the skirt's light (each adds to 1); `stars`: log10 yr and height (scene units) of each row; `stand`: the same height over the
- * mid-plane, and the mean square of it for the group's stars, in units of the layer's sech^2 height. */
 export function youngGroups(ctx: GalaxyStructureContext): { rows: Float32Array; stars: Float32Array; stand: Float32Array } | undefined {
   const gas = ctx.gas;
   if (!gas?.tables) return undefined;
@@ -88,7 +83,10 @@ export function youngGroups(ctx: GalaxyStructureContext): { rows: Float32Array; 
       if (levels[depth]?.own !== own) {
         const s = scatter(Math.min(4 * m, size) * piece);
         const move = Math.sqrt(Math.max(0, apart(s) - (m > 1 ? apart(scatter(m * piece)) : 0)));
-        levels[depth] = { own, s, u: move * normal(own, 26), v: move * normal(own, 28), x: s * normal(own, 20), y: s * normal(own, 22), z: normal(own, 24), t: 20 * (s / .2) ** .33 * (random(seed, own, 16) - .5) };
+        levels[depth] = {
+          own, s, u: move * normal(own, 26), v: move * normal(own, 28), x: s * normal(own, 20),
+          y: s * normal(own, 22), z: normal(own, 24), t: 20 * (s / .2) ** .33 * (random(seed, own, 16) - .5)
+        };
       }
       const part = levels[depth]!;
       dx += part.x; dy += part.y; age += part.t; du += part.u; dv += part.v;

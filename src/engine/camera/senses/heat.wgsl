@@ -1,4 +1,4 @@
-struct Heat { size: vec2f, focal: f32, per: f32, low: f32, high: f32, c: f32, at_300: f32, ramp: array<vec4f, 7>, none: vec4f }   // per: 1 over the light of a surface at 300 K; none.w: the least that counts
+struct Heat { size: vec2f, focal: f32, per: f32, low: f32, high: f32, c: f32, at_300: f32, ramp: array<vec4f, 7>, none: vec4f }   // source: radiance of a 300 K surface
 @group(0) @binding(0) var<uniform> heat: Heat;
 @group(0) @binding(1) var light: texture_2d<u32>;
 

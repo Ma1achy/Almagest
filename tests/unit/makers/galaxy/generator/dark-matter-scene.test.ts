@@ -11,7 +11,9 @@ import { keyOf, readEntries } from '../../../../../src/universe/sky/index';
 import { VtTree } from '../../../../../src/engine/volume/tree/index';
 
 const params = findScenario('milky_way').params, tree = new VtTree(), scene = buildDarkScene(params, { tree }), host = scene.groups[0]!;
-const massOfBody = (b: typeof scene.bodies[number]) => b.scale*massOf(b.terms)/Math.abs(b.map[0]!*(b.map[4]!*b.map[8]!-b.map[5]!*b.map[7]!)-b.map[1]!*(b.map[3]!*b.map[8]!-b.map[5]!*b.map[6]!)+b.map[2]!*(b.map[3]!*b.map[7]!-b.map[4]!*b.map[6]!));
+const massOfBody = (b: typeof scene.bodies[number]) => b.scale*massOf(b.terms)/Math.abs(
+  b.map[0]!*(b.map[4]!*b.map[8]!-b.map[5]!*b.map[7]!)-b.map[1]!*(b.map[3]!*b.map[8]!-b.map[5]!*b.map[6]!)+b.map[2]!*(b.map[3]!*b.map[7]!-b.map[4]!*b.map[6]!)
+);
 
 describe('clumps', () => {
   const drawn = host.band.flatMap((b, i) => {

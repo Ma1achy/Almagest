@@ -2,10 +2,11 @@ import { byName, childOf, draw } from '../../../core/chain';
 import { failed, succeeded, type Result } from '../../../core/result';
 import type { Moment } from '../../../universe/time/clock';
 import { bodyOf, type Body, type StarSystem } from '../../../universe/systems/record';
-import { readBodyPath, writeBodyPath, type SpaceDesignBase, type SpaceWantTag, type SpaceWorkFamily } from './bases';
+import type { SpaceDesignBase, SpaceWantTag, SpaceWorkFamily } from './bases';
+import { readBodyPath, writeBodyPath } from './body-path';
 import { chooseDesign } from './choose';
 import type { SpaceWorkFault } from '../faults';
-import { synthesizeSpaceWorkParts } from './laws';
+import { synthesizeSpaceWorkParts } from './synthesize';
 import {
   chooseOrbitalPlacement,
   distanceFromPrimaryStarM,

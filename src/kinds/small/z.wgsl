@@ -1,4 +1,4 @@
-// What the drawers of the small world share (draw/z.h of cloud/inner-zoom; twin: z.ts): the one hash, a path's chance, value noise, smooth joins, axes across a direction. It stands before cell.wgsl, sand.wgsl and hide.wgsl (engine/body/small.ts).
+// source: cloud/inner-zoom draw/z.h; twin: z.ts
 fn mixh(h0: u32, v: u32) -> u32 { var h = (h0 ^ v) * 0x85ebca6bu; h ^= h >> 13u; h *= 0xc2b2ae35u; h ^= h >> 16u; return h; }
 fn endh(h0: u32) -> u32 { let h = (h0 ^ (h0 >> 15u)) * 0x2c1b3c6du; return h ^ (h >> 13u); }
 fn hash4(p: vec3i, s: i32) -> f32 { return f32(endh(mixh(mixh(mixh(mixh(0x9e3779b9u, bitcast<u32>(p.x)), bitcast<u32>(p.y)), bitcast<u32>(p.z)), bitcast<u32>(s)))) / 4294967296.0; }
@@ -22,7 +22,6 @@ fn u01(h: u32) -> f32 { return f32(h) / 4294967296.0; }
 fn hash1(a: i32, b: i32) -> u32 { return endh(mixh(mixh(0x9e3779b9u, bitcast<u32>(a)), bitcast<u32>(b))); }
 fn hash2(a: i32, b: i32, c: i32) -> f32 { return u01(endh(mixh(mixh(mixh(0x9e3779b9u, bitcast<u32>(a)), bitcast<u32>(b)), bitcast<u32>(c)))); }
 fn smax(a: f32, b: f32, k: f32) -> f32 { let h = max(k - abs(a - b), 0.0) / k; return max(a, b) + h * h * k * 0.25; }
-// 0 to 1 from a to b, also where a lies over b.
 fn ramp(a: f32, b: f32, x: f32) -> f32 { let t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 fn octaves(p: vec3f, L0: f32, low: f32, H: f32, fp: f32, s: i32) -> f32 {
   var a = 1.0; var v = 0.0; var L = L0; let fall = exp2(-H);

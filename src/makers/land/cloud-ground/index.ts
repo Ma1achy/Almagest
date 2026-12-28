@@ -37,9 +37,7 @@ export function octaves(p: Vector3, long: number, short: number, cut: number, h:
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); }, mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const lerp = (x: readonly [number, number, number, number], l: number) => { const i = l < 0.5 ? 0 : l < 0.6 ? 1 : 2; return x[i]! + (x[i + 1]! - x[i]!) * Math.min(Math.max((l - [0.40, 0.50, 0.60, 0.70][i]!) / 0.1, -0.2), 1); };
 
-/** The two grains of the ground at a place of the unit sphere, seen by a pixel `foot` km wide. */
 export const grains = (d: Vector3, r: number, foot: number): [number, number] => { const pk: Vector3 = [d[0] * r, d[1] * r, d[2] * r]; return [octaves(pk, 60, 0.05, foot, 0.55, 301), octaves(pk, 9, 0.05, foot, 0.4, 311)]; };
-/** What the coast's grain adds to the map's height, m. */
 export const coastal = (mapM: number, n1: number) => Math.abs(mapM) < 700 ? 90 * n1 * (1 - Math.abs(mapM) / 700) : 0;
 export function groundSent(h: number, sea: number, wet: number, n1: number, n2: number, um: readonly number[], bare = 0): number[] {
   const tl = sea - 6.5e-3 * Math.max(h, 0), rain = wet * Math.max(1 + 0.25 * n1, 0.2);

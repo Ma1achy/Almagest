@@ -1,5 +1,5 @@
 import { Mesh, Rand, TAU, type Vector3, add, basis, clamp, cross, dot, hash4, len, mad, mix, noise, sat, scale, smooth, sub, unit } from '../plans/kit';
-import { net } from './net';
+import { net } from '../../alien/lands/net';
 import type { Form } from './form';
 import { type Frame, SPINE, girth } from './bones';
 import { type Body, flesh, threadOf } from './flesh';

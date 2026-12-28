@@ -2,13 +2,13 @@ import { childOf, draw } from '../../core/chain';
 import { buildOrbitalNets, type OrbitalCivilisationNets } from './orbit-nets';
 import {
   deriveWorldPeople,
-  evaluateCivilisationAt,
   type CivilisationSnapshot,
   type PeoplePresenceConfig,
   type PeopleWorldOverrides,
   type WorldCauses,
   type WorldPeopleRecord,
 } from './people';
+import { evaluateCivilisationAt } from './people/evaluate';
 import { buildRegionRoutes, type RouteNetwork, type WayFinder } from './routes';
 import { planRegionSettlements, type RegionSettlements, type SettlementSite } from './sites';
 import { buildRegionGrid, type RegionGrid, type SurfaceQuery } from './terrain';

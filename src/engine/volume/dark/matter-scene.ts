@@ -1,7 +1,4 @@
 import { noteFault } from '../../../core/spawn';
-// Where the dark matter of a scene is: every galaxy the renderer places
-// (the subject, a merger's two progenitors, satellites and neighbours) sits
-// in its own halo, and the haloes on threads. World frame of the scene, kpc.
 import { body, coreAndSkirt, densityOf, enclosedOf, galaxyHalo, massOf, type DarkBody, type GalaxyHalo, type Term, type Vec3 } from '../../../makers/galaxy/physics/dark-matter';
 import { concentration } from '../../../makers/galaxy/physics/halo';
 import { G } from '../../../core/math/dynamics-units';

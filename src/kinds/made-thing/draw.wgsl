@@ -33,11 +33,9 @@ fn made_still(it: Head, piece: u32, v: u32) -> Vertex {
     return Vertex(made_put(s, mix(low, high, 0.5 + 0.5 * q)) + s.at, made_side(s, n), vec2f(0.0), which, 0.0, 0.0);
   }
   let o = it.made + 19u * (v / 3u); let k = v % 3u;
-  // The word where the triangle begins, whole: 12 bits each in two half numbers, 8 in the edge. All three corners have the same.
   return Vertex(made_put(s, made_v(o + 3u * k)) + s.at, made_side(s, unfolded(unpack2x16snorm(pool[o + 9u + k]))), vec2f(f32(o & 4095u), f32((o >> 12u) & 4095u)) - 2048.0, which, f32(o >> 24u) / 255.0, 0.0);
 }
 
-// Light of a black body in the makers' units: klm/m2/sr, where sunlight at 1 au on a facing square metre is 133 klm. By the three wavelengths they saw in.
 fn made_shine(kelvin: f32) -> f32 {
   let x = 0.014387768775 / (vec3f(0.61e-6, 0.55e-6, 0.465e-6));
   return 133.0 / 6.794e-5 * dot(vec3f(0.2126, 0.7152, 0.0722), (exp(x / 5772.0) - 1.0) / (exp(x / kelvin) - 1.0));

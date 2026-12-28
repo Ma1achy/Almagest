@@ -2,7 +2,8 @@ import type { Moment } from '../../universe/time/clock';
 import type { Joints } from '../things/joints';
 import type { CompiledBody, EnvironmentSpec } from '../../makers/motion/record';
 import type { MotionWay } from '../../makers/motion/way';
-import { poseBodyAt, type MotionLevel } from './pose';
+import { poseBodyAt } from './pose';
+import type { MotionLevel } from './reach';
 
 export interface MotionSpec {
   body: CompiledBody;

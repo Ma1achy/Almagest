@@ -1,3 +1,4 @@
+import type { Kelvin, Radians, WattsPerM2 } from '../../core/units';
 import { STEFAN, bodyOf, gravity, massOf, periodOf, starsUnder, type Body, type StarSystem } from '../../universe/systems/record';
 import type { GrownWorld } from '../../makers/worlds/made';
 
@@ -10,18 +11,29 @@ export function tide(s: StarSystem, b: Body): number {
 // source: Stefan–Boltzmann law and geometric dilution
 export const sunFluxWm2 = (sun: Body, distanceM: number) => STEFAN * sun.temperature ** 4 * (sun.radius / distanceM) ** 2;
 
-/** The sun that gives it most light: temperature, W m-2 there, angular radius. */
-export function sunOver(s: StarSystem, b: Body): { T: number; flux: number; radius: number } {
-  let home = b, a = b.orbit?.a ?? 1.5e11; while (home.kind !== 'star' && home.about) { const up = bodyOf(s, home.about); if (!up || up.kind === 'star') break; home = up; a = home.orbit?.a ?? a; }
-  const suns = home.about ? starsUnder(s, home.about) : [], sun = suns.sort((x, y) => y.radius ** 2 * y.temperature ** 4 - x.radius ** 2 * x.temperature ** 4)[0] ?? s.bodies.find(x => x.kind === 'star')!;
+export function sunOver(s: StarSystem, b: Body): { T: Kelvin; flux: WattsPerM2; radius: Radians } {
+  let home = b, a = b.orbit?.a ?? 1.5e11;
+  while (home.kind !== 'star' && home.about) { const up = bodyOf(s, home.about);
+  if (!up || up.kind === 'star') break;
+  home = up;
+  a = home.orbit?.a ?? a; }
+  const suns = home.about ? starsUnder(s, home.about) : [],
+    sun = suns.sort((x, y) => y.radius ** 2 * y.temperature ** 4 - x.radius ** 2 * x.temperature ** 4)[0] ?? s.bodies.find(x => x.kind === 'star')!;
   return { T: round(sun.temperature), flux: round(sunFluxWm2(sun, a)), radius: round(Math.asin(Math.min(1, sun.radius / a))) };
 }
-/** Warmth of black ground right under the sun, K. */
-export const noon = (star: { T: number; radius: number }) => .985 * star.T * Math.sqrt(star.radius);
+export const noon = (star: { T: Kelvin; radius: Radians }): Kelvin => .985 * star.T * Math.sqrt(star.radius);
 const MELTS_K = 1400, SEA_K = 2100;
 const VENTS_W_M2 = .8, EUROPA_W_M2 = .05;
 export function groundLaw(s: StarSystem, b: Body, oldest: number): GrownWorld | null {
-  const star = sunOver(s, b), of = (grown: GrownWorld['grown'], age: number, axis?: [number, number, number]): GrownWorld => ({ grown, radiusM: b.radius, gravity: round(gravity(b)), age: round(age), star, ...axis ? { axis } : {} }), warm = tide(s, b);
+  const star = sunOver(s, b),
+    of = (grown: GrownWorld['grown'], age: number, axis?: [number, number, number]): GrownWorld => ({
+      grown,
+      radiusM: b.radius,
+      gravity: round(gravity(b)),
+      age: round(age),
+      star,
+      ...axis ? { axis } : {} }),
+    warm = tide(s, b);
   if (b.make === 'ice') return of('ice', Math.min(oldest, Math.max(.005, .06 * EUROPA_W_M2 / Math.max(warm, 1e-9))));
   if (b.make === 'cloud') return of('lava', .5);
   if (b.make !== 'rock') return null;

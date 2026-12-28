@@ -9,7 +9,9 @@ export type Paint = [cloud: number, dye: number, km: number, open: number];
 export function painter(W: Weather): ((P: Vector3, found: ArrayLike<number>, at: number, n: Float64Array) => Paint) & { r: Float64Array } {
   const K = W.K, spots = W.spots(), V = W.F.vortices, r = new Float64Array(V.length), g = new Float64Array(V.length), lats = K.bands.map(b => b[0]), rough = K.bands.map(b => b[3]);
   return Object.assign((P: Vector3, o: ArrayLike<number>, at: number, n: Float64Array): Paint => {
-    const la = Math.asin(clip(P[2], -1, 1)) * DEG, [n1, n2, n3] = n as unknown as [number, number, number], cloud = o[at]!, dye = o[at + 1]!, fresh = o[at + 2]!, turned = o[at + 3]!, clear = o[at + 4]!; spots(P, r, g);
+    const la = Math.asin(clip(P[2], -1, 1)) * DEG, n1 = n[0]!, n2 = n[1]!, n3 = n[2]!;
+    const cloud = o[at]!, dye = o[at + 1]!, fresh = o[at + 2]!, turned = o[at + 3]!, clear = o[at + 4]!;
+    spots(P, r, g);
     let c: number, d: number, h: number;
     // source: cloud/planet-giants beyond.py (globe)
     if (K.far) return [clip((cloud + K.far.streak * (.6 * n1 + .36 * n2 + .12 * n3) + 1.2 * turned + 2 * fresh + 1.5) / 4, 0, 1), clip((n1 + 4) / 8, 0, 1), 0, 0];
@@ -48,7 +50,7 @@ export function painter(W: Weather): ((P: Vector3, found: ArrayLike<number>, at:
 }
 const HEXAGON = (() => { let s = 0; for (let i = 0; i < 99; i++) s += Math.cos(Math.PI / 6 * .96) / Math.cos((-.5 + i / 98) * Math.PI / 3 * .96); return s / 99; })();
 export function touch(kind: Kind['name'], P: Vector3, [c, d, h, open]: Paint, n: Float64Array): Paint {
-  const la = Math.asin(clip(P[2], -1, 1)) * DEG, [n1, n2, n3] = n as unknown as [number, number, number];
+  const la = Math.asin(clip(P[2], -1, 1)) * DEG, n1 = n[0]!, n2 = n[1]!, n3 = n[2]!;
   if (kind === 'saturn') {
     const q = la + .5 * clip(n1, -2, 2) * .35, b = (.10 * Math.sin(q * .62) + .07 * Math.sin(q * 1.31 + 1) + .05 * Math.sin(q * 2.7 + 2.2) + .025 * Math.sin(q * 6.1)) * smooth(Math.abs(la), 3, 12), lo = Math.atan2(P[1], P[0]), third = Math.PI / 3;
     c += .55 * b; d = d * (1 + 1.2 * b) + .55 * Math.exp(-sq(la / 9));
@@ -72,10 +74,8 @@ export function axes(K: Kind, c: number, d: number): [number, number] {
   const D = K.depths, n = D.map((_, i) => i); c = clip(c, 0, 1);
   return [D[0]! > 0 ? interp(c * Math.log(30), D.map(x => Math.log(x / D[0]!)), n) : interp(c * D[D.length - 1]!, D, n), interp(d, K.dyes, K.dyes.map((_, i) => i))];
 }
-/** A map by longitude from 0 and latitude from the south pole, `rows` by twice that, FIELDS a place: cloud and dye on the axes of the columns, height km, clearing, haze in the clearing. */
 export interface GiantMap { rows: number; data: Float32Array }
 export const FIELDS = 5;
-/** Parcels are traced on a grid half as fine; where they came from is smooth, so that is read between, and the noise is made at full detail there. Where winds are too fast for that each place is traced. Yields what is done, 0 to 1. */
 export function* giantMap(F: Flow, K: Kind, rows: number, touched = true, kept?: Weather['run']): Generator<number, GiantMap> {
   let r = kept; if (!r) { const g = run(F); for (;;) { const s = g.next(); if (s.done) { r = s.value; break; } yield .6 * s.value; } }
   const dl = Math.PI / rows, px = F.R / 1e3 * dl, W = new Weather(F, K, r, px), each = K.far ? 1 : 2, hy = rows / each, hx = 2 * hy, S = W.stops.length, L = FOUND + 3 * S, half = new Float32Array(hy * hx * L), P = new Float64Array(3 * hx);

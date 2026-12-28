@@ -38,8 +38,8 @@ export interface DoublePlanetQuery {
 
 export function evaluateDoublePlanet(q: DoublePlanetQuery): DoublePlanetEvaluation {
   const totalMassKg = q.primaryMassKg + q.secondaryMassKg;
-  const rho1 = q.primaryMassKg / ((4 / 3) * Math.PI * (q.primaryRadiusM ** 3));
-  const rho2 = q.secondaryMassKg / ((4 / 3) * Math.PI * (q.secondaryRadiusM ** 3));
+  const rho1 = q.primaryMassKg / ((4 / 3) * Math.PI * det.whole(q.primaryRadiusM, 3));
+  const rho2 = q.secondaryMassKg / ((4 / 3) * Math.PI * det.whole(q.secondaryRadiusM, 3));
   // source: Chandrasekhar 1969 fluid Roche limit d_R = 2.456 R_1 (rho_1 / rho_2)^(1/3)
   const roche1 = 2.456 * q.primaryRadiusM * det.pow(rho1 / Math.max(rho2, 100), 1 / 3);
   const roche2 = 2.456 * q.secondaryRadiusM * det.pow(rho2 / Math.max(rho1, 100), 1 / 3);
@@ -54,32 +54,32 @@ export function evaluateDoublePlanet(q: DoublePlanetQuery): DoublePlanetEvaluati
   const mutualDayHours = mutualDayS / 3600;
 
   // source: angular diameter 2 * arcsin(R_partner / d) from centre to centre
-  const secondarySkyDiameterDeg = 2 * Math.asin(clamp(q.secondaryRadiusM / q.separationM, 0, 1)) * RAD_DEG;
-  const primarySkyDiameterDeg = 2 * Math.asin(clamp(q.primaryRadiusM / q.separationM, 0, 1)) * RAD_DEG;
+  const secondarySkyDiameterDeg = 2 * det.asin(clamp(q.secondaryRadiusM / q.separationM, 0, 1)) * RAD_DEG;
+  const primarySkyDiameterDeg = 2 * det.asin(clamp(q.primaryRadiusM / q.separationM, 0, 1)) * RAD_DEG;
 
   // source: Gladman et al. 1996, Icarus 122, 166, mutual tidal despinning time from initial 8h spin, k2 = 0.30, Q = 100
   const omega0 = (2 * Math.PI) / (8 * 3600);
   const k2OverQ = 0.30 / 100;
-  const lockS1 = (0.33 * q.primaryMassKg * omega0 * (q.separationM ** 6)) / (3 * G * (q.secondaryMassKg ** 2) * k2OverQ * (q.primaryRadiusM ** 3));
-  const lockS2 = (0.33 * q.secondaryMassKg * omega0 * (q.separationM ** 6)) / (3 * G * (q.primaryMassKg ** 2) * k2OverQ * (q.secondaryRadiusM ** 3));
+  const lockS1 = (0.33 * q.primaryMassKg * omega0 * det.whole(q.separationM, 6)) / (3 * G * det.whole(q.secondaryMassKg, 2) * k2OverQ * det.whole(q.primaryRadiusM, 3));
+  const lockS2 = (0.33 * q.secondaryMassKg * omega0 * det.whole(q.separationM, 6)) / (3 * G * det.whole(q.primaryMassKg, 2) * k2OverQ * det.whole(q.secondaryRadiusM, 3));
   const lockingTimeMyr = Math.max(lockS1, lockS2) / (1e6 * YEAR_S);
 
   // source: Sasaki, Barnes & O'Brien 2012, ApJ 754, 51 & Ochiai, Nagasawa & Ida 2014, ApJ 790, 92: solar tides extract binary angular momentum on tau ~ n_orb * a_hel^6 * M_pair / (3 G M_*^2 (k2/Q) R^5)
   const nPair = (2 * Math.PI) / mutualDayS;
   const reducedMass = (q.primaryMassKg * q.secondaryMassKg) / totalMassKg;
-  const pairAngMom = reducedMass * (q.separationM ** 2) * nPair;
-  const solarTorque = 1.5 * G * (centralKg ** 2) * k2OverQ * ((q.primaryRadiusM ** 5) + (q.secondaryRadiusM ** 5)) / (q.heliocentricOrbitM ** 6);
+  const pairAngMom = reducedMass * det.whole(q.separationM, 2) * nPair;
+  const solarTorque = 1.5 * G * (centralKg * centralKg) * k2OverQ * (det.whole(q.primaryRadiusM, 5) + det.whole(q.secondaryRadiusM, 5)) / det.whole(q.heliocentricOrbitM, 6);
   const stellarTideLifetimeGyr = (pairAngMom / Math.max(solarTorque, 1e-30)) / (1e9 * YEAR_S);
 
   const maxEclipseDurationS = ((q.primaryRadiusM + q.secondaryRadiusM) / (Math.PI * q.separationM)) * mutualDayS;
   const meanEclipseLossShare = clamp(maxEclipseDurationS / mutualDayS, 0, 0.5);
 
-  const stellarFluxWm2 = q.hostLuminosityWatts / (4 * Math.PI * (q.heliocentricOrbitM ** 2));
+  const stellarFluxWm2 = q.hostLuminosityWatts / (4 * Math.PI * det.whole(q.heliocentricOrbitM, 2));
   const albedo2 = q.secondaryAlbedo ?? 0.30;
   const albedo1 = q.primaryAlbedo ?? 0.30;
-  const partnerReflectedFluxWm2 = stellarFluxWm2 * albedo2 * ((q.secondaryRadiusM / q.separationM) ** 2);
+  const partnerReflectedFluxWm2 = stellarFluxWm2 * albedo2 * det.whole(q.secondaryRadiusM / q.separationM, 2);
   // source: static equilibrium tidal bulge h = 1.5 (M_2 / M_1) (R_1 / a)^3 R_1; zero time-varying tidal heat after e = 0 mutual locking
-  const permanentTidalBulgeM = 1.5 * (q.secondaryMassKg / q.primaryMassKg) * ((q.primaryRadiusM / q.separationM) ** 3) * q.primaryRadiusM;
+  const permanentTidalBulgeM = 1.5 * (q.secondaryMassKg / q.primaryMassKg) * det.whole(q.primaryRadiusM / q.separationM, 3) * q.primaryRadiusM;
   const postLockTidalHeatWm2 = 0;
 
   let starOrbitStable = true;
@@ -201,7 +201,7 @@ export function worldPairsAt(system: StarSystem, moment: Moment): readonly World
       barycentrePositionM[1] + secondaryOffsetFromBarycentreM[1],
       barycentrePositionM[2] + secondaryOffsetFromBarycentreM[2],
     ];
-    const dist = Math.max(Math.hypot(relVec[0], relVec[1], relVec[2]), 1);
+    const dist = Math.max(det.hypot(relVec[0], relVec[1], relVec[2]), 1);
     const primaryToSecondaryUnit: Vector3 = [relVec[0] / dist, relVec[1] / dist, relVec[2] / dist];
 
     const hostStars = starsUnder(system, primary.about);
@@ -284,7 +284,7 @@ export function nestedWorldPairFrames(
       ref[2] * u[0] - ref[0] * u[2],
       ref[0] * u[1] - ref[1] * u[0],
     ];
-    const yLen = Math.max(Math.hypot(yRaw[0], yRaw[1], yRaw[2]), 1e-12);
+    const yLen = Math.max(det.hypot(yRaw[0], yRaw[1], yRaw[2]), 1e-12);
     const y: Vector3 = [yRaw[0] / yLen, yRaw[1] / yLen, yRaw[2] / yLen];
     const z: Vector3 = [
       u[1] * y[2] - u[2] * y[1],

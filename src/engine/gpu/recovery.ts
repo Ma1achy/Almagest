@@ -1,3 +1,4 @@
+import type { Pixels, UnixMilliseconds } from '../../core/units';
 import { read, readRecord, write, keepHash, takeHash, type Store } from './records';
 
 const AREA_KEY = 'almagest.gpu.heldArea';
@@ -22,7 +23,7 @@ export function deviceSignature(info: Partial<GPUAdapterInfo> | undefined, scree
     `${screen.width}x${screen.height}`, dpr].map(v => String(v ?? '')).join('|');
 }
 
-interface Learned { area: number; t: number; losses?: number; visit?: string }
+interface Learned { area: Pixels; t: UnixMilliseconds; losses?: number; visit?: string }
 const VISIT_KEY = 'almagest.visit';
 const visits = new WeakMap<Store, string>();
 let serial = 0, page: string | undefined;
@@ -47,7 +48,6 @@ const learned = (store: Store | null, signature: string, now: number): Learned |
   return it && it.area > 0 && now - it.t < UNSAFE_DAYS * 86_400_000 ? it : null;
 };
 
-/** The render area (pixels) to stay under after a loss on this device, or null when none is remembered. */
 export function safeArea(signature: string, store: Store | null, now: number, tab: Store | null = null): number | null {
   const it = learned(store, signature, now);
   return it && ((it.losses ?? 1) > 1 || it.visit === visit(tab, now)) ? it.area : null;

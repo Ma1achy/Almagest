@@ -1,9 +1,8 @@
 // source: cloud/stars-look-3 stars-look/base.h, solar.h
-// The noise and the cells it is made of are in star-noise.wgsl. Lengths in radii, field in gauss, time in hours. Whoever takes this in gives `sun: SunRow`, `sun_poles: array<vec4f>`. Nothing is chosen here.
 struct SunRow {
   m: vec3f, rss: f32,
   mm: f32, gran: f32, gran_rms: f32, gran_life: f32,
-  super_: f32, t0: f32, tu: f32, tp: f32,                 // supergranule; K: quiet, umbra, penumbra
+  super_: f32, t0: f32, tu: f32, tp: f32,
   bpeak: f32, qnet: f32, t: f32, seed: f32, poles: f32, pad0: f32, pad1: f32, pad2: f32,
 }
 struct SunAt { t: f32, fac: f32, um: f32, pen: f32, bz: f32, relief: f32 }
@@ -25,7 +24,6 @@ fn sn_comb(n: vec3f, w: f32, extent: f32, s: u32, shift: f32) -> f32 {
   }
   return sum / sqrt(ww) * 0.82;
 }
-// x: brightness, mean 0, spread 1; y: height of the relief, 0 to 1
 fn sn_granules(n: vec3f, foot: f32) -> vec2f {
   let g = sun.gran; let fade = exp(-sn_sq(foot / (0.55 * g))); if (fade < 0.01) { return vec2f(0.0); }
   let p = n * (1.0 / g); let s = u32(sun.seed) + 11u; let fine = exp(-sn_sq(foot / (0.12 * g))); var w = vec3f(0.0); var q = p;

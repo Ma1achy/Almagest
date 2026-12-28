@@ -99,7 +99,7 @@ export interface CompiledLensAndSkyUniforms {
   lensCfg0: [number, number, number, number];
   lensCfg1: [number, number, number, number];
   skyCfg: [enableDeepField: number, midIrDust: number, spikeMode: number, spikeStrength: number];
-  /** 36 floats (144 bytes, 9 x vec4<f32>) matching WGSL SkyLensExtraUniform. */
+  // source: SkyLensExtraUniform in WGSL, 9 vec4f rows
   extraUniformF32: Float32Array<ArrayBuffer>;
 }
 
@@ -231,7 +231,7 @@ export function compileLensAndSkyUniforms(
 
   const effLambdas = resolveBandWavelengthsUm(obs);
   const extra = new Float32Array(new ArrayBuffer(144));
-  // vec4 0..3 (indices 0..15): backward-compatible with S0 v3 layout
+  // source: S0 v3 uniform layout, first four rows
   extra.set([lensCx, lensCy, compEnable, compEinsteinPx], 0);
   extra.set([compCx, compCy, enableSrc, srcAngScale], 4);
   extra.set([wx, wy, wz, zSrc], 8);
@@ -245,7 +245,6 @@ export function compileLensAndSkyUniforms(
     ],
     12,
   );
-  // vec4 4 (indices 16..19): all 3 active survey band wavelengths + lens topology mode
   extra.set(
     [
       effLambdas[0],
@@ -255,9 +254,7 @@ export function compileLensAndSkyUniforms(
     ],
     16,
   );
-  // vec4 5 (indices 20..23): cosmological distance ratios + dynamical mTime + lens scale px
   extra.set([etaPrimary, etaInnerRing, params.mTime ?? 10.0, sLensPx], 20);
-  // vec4 6 (indices 24..27): unused, IFN cirrus, tiled field ready, CCD bleed
   const defaultCirrus = obs.presentMode === 2 ? 0.0 : 0.04;
   extra.set(
     [
@@ -268,7 +265,6 @@ export function compileLensAndSkyUniforms(
     ],
     24,
   );
-  // vec4 7 (indices 28..31): artefact mode, calibrated lens flux scale, elliptical flag, Mode B post-process ID
   extra.set(
     [
       artefactModeToIndex(obs.artefactMode),
@@ -278,8 +274,6 @@ export function compileLensAndSkyUniforms(
     ],
     28,
   );
-  // vec4 8 (indices 32..35): Galactic foreground stars. They are not part of
-  // the extragalactic deep field, so its switch and density leave them alone.
   extra.set([obs.enableForegroundStars ? 1 : 0, 0, 0, 0], 32);
 
   const isModeA = (obs.viewSurveyMode ?? 'mode_a') === 'mode_a';

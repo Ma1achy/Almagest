@@ -13,8 +13,10 @@ import { readStrip } from '../print/strip';
 
 export type { Picture, ReadOptions };
 export interface Answer extends ReadPlace { from: 'text' | 'transparency' | 'colours' | 'print' }
-/** Most pixels, and most bytes of a file, that are looked at. */
-export const MOST_PIXELS = 4e7, MOST_FILE = 1 << 27;
+type Pixels = number;
+type Bytes = number;
+export const MOST_PIXELS: Pixels = 4e7;
+export const MOST_FILE: Bytes = 1 << 27;
 const WORD = 'Almagest place';
 const ascii = (s: string) => Uint8Array.from(s, c => c.charCodeAt(0));
 

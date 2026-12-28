@@ -11,7 +11,6 @@ const FROM: Readonly<Record<Substance, Six | null>> = {
   'first grey-red rock': BASALT, 'first dust': [.12, .30, .38, 0, .20, 0], 'first ice stain': null, shade: null,
 };
 const LEAST = .02;
-/** `shore`: 0 to 1, how near a sea with life in it. Null where there is no sand: ice, snow, open water. */
 export function bedOf(soil: Soil, seed: number, shore = 0): Bed | null {
   if (soil.water > .5) return null;
   const sum = [0, 0, 0, 0, 0, 0]; let made = 0, all = 0;
@@ -26,5 +25,5 @@ export function bedOf(soil: Soil, seed: number, shore = 0): Bed | null {
   // source: ESTIMATE, coastal shell grain fraction
   const shell = shore * (.03 + .17 * ((hash(seed, 5) >>> 0) / 4294967296) ** 3), q = sum.map((x, i) => x / made * (1 - shell) + (i === 3 ? shell : 0)); q[0] = Math.max(q[0]!, LEAST);
   const t = q.map(x => Math.round(1e3 * x / q.reduce((a, y) => a + y, 0))); t[t.indexOf(Math.max(...t))]! += 1e3 - t.reduce((a, x) => a + x, 0);
-  return { seed, share: t.map(x => x / 1e3) as unknown as Bed['share'] };
+  return { seed, share: [t[0]! / 1e3, t[1]! / 1e3, t[2]! / 1e3, t[3]! / 1e3, t[4]! / 1e3, t[5]! / 1e3] };
 }

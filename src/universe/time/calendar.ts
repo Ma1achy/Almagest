@@ -20,8 +20,8 @@ const ONE = 1n << 160n, TAU = 2 * Math.PI, LEAST_DAYS = 3, MOST_DAYS = 99, MOST_
 const SEEN_RAD = 0.002;
 const FELT = 0.02;
 const floor = (a: bigint, b: bigint): bigint => { const q = a / b; return a < 0n && q * b !== a ? q - 1n : q; }, ceil = (a: bigint, b: bigint) => -floor(-a, b);
-const fixed = (turn: number): bigint => BigInt(Math.floor(turn * 2 ** 53)) << 107n, cut = (turn: number) => Math.round(turn * 2 ** 40) / 2 ** 40, share = (x: number) => x - Math.floor(x);
-const dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], angle = (y: number, x: number) => share(cut(Math.atan2(y, x) / TAU));
+const fixed = (turn: number): bigint => BigInt(Math.floor(turn * det.two(53))) << 107n, cut = (turn: number) => Math.round(turn * det.two(40)) / det.two(40), share = (x: number) => x - Math.floor(x);
+const dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], angle = (y: number, x: number) => share(cut(det.atan2(y, x) / TAU));
 const at = (q: Round, t: Moment) => t * q.r + q.o, when = (q: Round, turns: bigint): Moment => ceil(turns - q.o, q.r);
 const abs = (q: Round): Round => q.r < 0n ? { r: -q.r, o: -q.o } : q;
 
@@ -34,8 +34,8 @@ function rounder(s: StarSystem, id: string): { id: string; orbit: NonNullable<Bo
   return null;
 }
 function mean(turn: number, e: number): number {
-  const s = det.sin(turn * TAU), c = det.cos(turn * TAU), k = 1 + e * c, sE = Math.sqrt(1 - e * e) * s / k;
-  return share(cut(Math.atan2(sE, (e + c) / k) / TAU) - e * sE / TAU);
+  const { s, c } = det.turn(turn), k = 1 + e * c, sE = Math.sqrt(1 - e * e) * s / k;
+  return share(cut(det.atan2(sE, (e + c) / k) / TAU) - e * sE / TAU);
 }
 const kept = new WeakMap<StarSystem, Map<string, Calendar | null>>();
 export function calendarOf(s: StarSystem, id: string): Calendar | null {
@@ -46,7 +46,7 @@ export function calendarOf(s: StarSystem, id: string): Calendar | null {
 function made(s: StarSystem, id: string): Calendar | null {
   const b = bodyOf(s, id), sun = b && b.kind !== 'star' ? rounder(s, id) : null; if (!b || !sun) return null;
   const { e } = sun.orbit, [p, q, n] = orbitAxes(s, sun.about, sun.orbit), [x, y, pole] = equator(s, b), Y = rateOf(s, sun.id); if (Y <= 0n) return null;
-  const way = dot(pole, n) < 0 ? -1 : 1, rise = Math.sqrt(Math.max(0, 1 - dot(pole, n) ** 2)), byTilt = 2 * rise >= 4 * e;
+  const way = dot(pole, n) < 0 ? -1 : 1, rise = Math.sqrt(Math.max(0, 1 - det.whole(dot(pole, n), 2))), byTilt = 2 * rise >= 4 * e;
   const spring = byTilt && rise > 1e-9 ? angle(dot(p, pole), -dot(q, pole)) : 0, zero = mean(spring, e), year: Round = { r: Y, o: fixed(share(sun.orbit.phase - zero)) };
   const locked = b.locked && b.orbit, spin = locked ? rateOf(s, id) : rate(b.day), over = spin - BigInt(way) * Y; let day: Round | null = null;
   if (!(locked && sun.id === id) && over !== 0n) {

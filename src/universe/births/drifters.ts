@@ -66,9 +66,9 @@ export function drifterAtCell(
   const ageGyr = Number((0.15 + 11.5 * draw(seed, 'drifter.age')).toPrecision(4));
   // source: Sumi et al. 2023 power-law dN/dlogM ~ M^-0.96 for ejected planets, plus sub-brown-dwarf tail 600-4000 M_earth
   const massEarths = origin === 'sub-brown-dwarf'
-    ? 600 + 3400 * (draw(seed, 'drifter.mass') ** 1.4)
+    ? 600 + 3400 * det.pow(draw(seed, 'drifter.mass'), 1.4)
     : draw(seed, 'drifter.giant') < 0.14
-      ? 25 + 900 * (draw(seed, 'drifter.mass') ** 1.5)
+      ? 25 + 900 * det.pow(draw(seed, 'drifter.mass'), 1.5)
       : 0.08 * det.pow(220, draw(seed, 'drifter.mass'));
   const massKg = massEarths * EARTH_KG;
   const isGas = massEarths >= 12;
@@ -93,7 +93,7 @@ export function drifterAtCell(
       : massEarths > 0.8 && draw(seed, 'drifter.thin') < 0.3
         ? 2e4 * draw(seed, 'drifter.n2')
         : 0;
-  const tauIr = retainsH2 ? (hydrogenPressurePa / 3.8e4) ** 2 : 0;
+  const tauIr = retainsH2 ? det.whole(hydrogenPressurePa / 3.8e4, 2) : 0;
   const effectiveTempK = Math.max(12, det.pow(internalHeatWm2 / STEFAN, 0.25));
   const surfaceTemperatureK = retainsH2
     ? clamp(det.pow((internalHeatWm2 / STEFAN) * (1 + 0.75 * tauIr), 0.25), effectiveTempK, 460)
@@ -127,7 +127,7 @@ export function drifterAtCell(
     radius: Number(radiusM.toPrecision(6)),
     temperature: 0,
     day: Number((DAY * (0.25 + 1.8 * draw(seed, 'drifter.day'))).toPrecision(6)),
-    tilt: Number((Math.acos(1 - 2 * draw(seed, 'drifter.tilt'))).toPrecision(6)),
+    tilt: Number((det.acos(1 - 2 * draw(seed, 'drifter.tilt'))).toPrecision(6)),
     lean: Number((TAU * draw(seed, 'drifter.lean')).toPrecision(6)),
     turn: Number(draw(seed, 'drifter.turn').toPrecision(6)),
     locked: false,
@@ -146,8 +146,8 @@ export function drifterAtCell(
       const mMassKg = primary.mass * (isGas ? 2e-4 : 0.012) * (0.3 + 1.4 * draw(mSeed, 'dm.m'));
       const mRadiusM = solid(Math.max(mMassKg / EARTH_KG, 1e-5), 0.15, 0.4) * EARTH_M;
       const e = 0.02 + 0.12 * draw(mSeed, 'dm.e');
-      const nOrb = Math.sqrt(G * primary.mass / (aM ** 3));
-      const tideWm2 = (10.5 * 0.015 * G * (primary.mass ** 2) * (mRadiusM ** 5) * nOrb * e * e) / ((aM ** 6) * 4 * Math.PI * (mRadiusM ** 2));
+      const nOrb = Math.sqrt(G * primary.mass / det.whole(aM, 3));
+      const tideWm2 = (10.5 * 0.015 * G * det.whole(primary.mass, 2) * det.whole(mRadiusM, 5) * nOrb * e * e) / (det.whole(aM, 6) * 4 * Math.PI * (mRadiusM * mRadiusM));
       const mWarmthK = Math.max(15, det.pow(tideWm2 / STEFAN, 0.25));
       moons.push({
         id: `D-${'ab'[k]}`,

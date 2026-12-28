@@ -1,5 +1,5 @@
 struct LookUniform {
-  m0: vec4f, // cone bands to display primaries, w = 1 + share of the chroma limit lost at white (0 = off; 3 = an old film)
+  m0: vec4f,
   m1: vec4f,
   m2: vec4f,
   tone: vec4f,
@@ -9,12 +9,11 @@ struct LookUniform {
   w2: vec4f,
   mix0: vec4f, mix1: vec4f, mix2: vec4f,
   curve: vec4f,
-  curve_: vec4f, // e, gain before it (0 = the power curve), 1 = its layers are the wide primaries of BT.2020, 1 = its unit is the meter's level of the lit world
-  q0: vec4f, // what develops a world beside a look for galaxies: cone bands to display primaries of the film, w = 1 by the meter's share (0 = none)
+  curve_: vec4f, // source: ITU-R BT.2020 wide primaries
+  q0: vec4f,
   q1: vec4f,
   q2: vec4f,
-  // The film curve for things lit by a sun or a lamp (src/engine/camera/graph/film-curve.ts). day: xyz a row from cone bands to display primaries with daylight white;
-  // w of the three: share of the picture that is developed so (0: none), exponent, k
+  // source: camera/graph/film-curve.ts, daylight white and film response
   day0: vec4f, day1: vec4f, day2: vec4f,
   film: vec4f,
 }

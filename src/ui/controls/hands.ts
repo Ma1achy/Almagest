@@ -4,14 +4,16 @@ import { nature, deviceOf, touches, type Binding, type Device } from './inputs';
 import type { Profile } from './profile';
 
 export const STEPS = 120, STEP_SECONDS = 1 / STEPS, STEP_MS = 1000 / STEPS;
-/** The longest part of a frame that counts, in steps: a quarter of a second. */
 export const LONGEST = 30;
 
 export type Event = { at: number } & (
-  | { kind: 'down' | 'up' | 'tap'; input: string } | { kind: 'push'; input: string; x: number } | { kind: 'step'; input: string; x: number }
+  | { kind: 'down' | 'up' | 'tap'; input: string }
+  | { kind: 'push'; input: string; x: number }
+  | { kind: 'step'; input: string; x: number }
   | { kind: 'drag' | 'stick'; input: string; x: number; y: number }
-  /** Where the pointer is, in pixels of the picture. */ | { kind: 'point'; x: number; y: number }
-    | { kind: 'gone'; device?: Device });
+  | { kind: 'point'; x: number; y: number }
+  | { kind: 'gone'; device?: Device }
+);
 
 export interface Said {
     axes: Partial<Record<ActionId, number>>;
@@ -24,7 +26,6 @@ export const axis = (s: Said, id: ActionId) => s.axes[id] ?? 0;
 export const pair = (s: Said, id: ActionId) => s.pairs[id] ?? ([0, 0] as const);
 
 const one = (x: number) => x < -1 ? -1 : x > 1 ? 1 : x;
-/** Levels to 1/1024, amounts to 2^-20 (of a radian, a pixel, a power of e). */
 export const LEVEL = 1024, AMOUNT = 1048576;
 const round = (x: number, to: number) => { const r = Math.round(x * to) / to; return r === 0 ? 0 : r; };
 export function stick(x: number, y: number, dead: number, curve: number, edge = 0.96): [number, number] {

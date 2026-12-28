@@ -1,7 +1,6 @@
 struct Living { p: vec3f, n: vec3f, coat: vec4f, last: u32, stuff: u32 }
 fn fauna_turned(v: vec3f, q: vec4f) -> vec3f { let t = 2.0 * cross(q.xyz, v); return v + q.w * t + cross(q.xyz, t); }
-// `now`: how far into the loop, 0 to 1. Each bone's turn and place are blended between two moments, then its corners between bones.
-fn fauna_corner(first: u32, v: u32, now: f32) -> Living {
+fn fauna_corner(first: u32, v: u32, loopPhase01: f32) -> Living {
   let frames = pool[first];
   let bones = pool[first + 1u];
   let o = first + pool[first + 2u] + 8u * v;
@@ -11,7 +10,7 @@ fn fauna_corner(first: u32, v: u32, now: f32) -> Living {
   let what = pool[o + 5u];
   let s = unpack4x8unorm(what);
   let share = vec4f(s.xyz, max(1.0 - s.x - s.y - s.z, 0.0));
-  let f = fract(now) * f32(frames);
+  let f = fract(loopPhase01) * f32(frames);
   let k0 = min(u32(f), frames - 1u);
   let k1 = (k0 + 1u) % frames;
   let u = f - f32(k0);

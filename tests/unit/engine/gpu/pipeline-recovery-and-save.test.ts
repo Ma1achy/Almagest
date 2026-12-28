@@ -1,7 +1,7 @@
 import { valueOf } from '../../names/value';
 import { describe, expect, it } from 'vitest';
 import { viewport } from '../../../../src/engine/gpu/state';
-import { bandRows, carefulSubmits, marchGroups, marchPlan, SUBMIT_BUDGET_MS } from '../../../../src/engine/gpu/memory/march';
+import { bandRows, carefulSubmits, marchGroups, marchPlan, submitBudgetMs } from '../../../../src/engine/gpu/memory/march';
 import { cheapSweep, exactWithin, gravityRadius, Lenses, SHARE, sweep } from '../../../../src/engine/light/lens/bend';
 import { decodeStateFromHash, encodeStateToHash, parseGalaxyState, serializeGalaxyState } from '../../../../src/engine/frame/export';
 import { fromSaved } from '../../../../src/names/place/index';
@@ -58,12 +58,12 @@ describe('R7, R8 & R9: one pipeline/wavelengths/lensing, graceful degradation, a
 
     try {
       carefulSubmits(false);
-      expect(SUBMIT_BUDGET_MS).toBe(120);
+      expect(submitBudgetMs()).toBe(120);
       const normalPlan = marchPlan(240);
       expect(normalPlan).toEqual({ perSubmit: 1, bands: 2 });
 
       carefulSubmits(true);
-      expect(SUBMIT_BUDGET_MS).toBe(40);
+      expect(submitBudgetMs()).toBe(40);
       const carefulPlan = marchPlan(240);
       expect(carefulPlan).toEqual({ perSubmit: 1, bands: 6 });
       expect(marchGroups(0, 1, carefulPlan)).toHaveLength(6);

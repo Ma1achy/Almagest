@@ -39,7 +39,6 @@ export function laid({ bed, field }: { bed: Bed; field: number }): Laid {
   const s = lay(bed, field), grid = new Uint32Array(s.from.length + s.list.length); grid.set(s.from); grid.set(s.list, s.from.length);
   return { grains: Float32Array.from(s.balls), ids: s.ids, grid, shape: Float32Array.from([...s.lo, s.cell, ...s.n, s.from.length, ...s.axis]) };
 }
-/** The bed is laid for views up to these widths, um: each reaches twice as far as the one before. */
 export const bedFor = (um: number): number => Math.min(124800, 1950 * 2 ** Math.max(0, Math.ceil(Math.log2(um / 1950))));
 export const smallWork: JobSource & { jobs: { page: { estimateMs: number; keep: string; run(p: Page): MadePage }; seats: { estimateMs: number; keep: string; run(p: { seed: number }): ReturnType<typeof seats> }; tree: { estimateMs: number; run(p: { highM: number }): ReturnType<typeof branch> }; bed: { estimateMs: number; run(p: { bed: Bed; field: number }): Laid }; hide: { estimateMs: number; run(): ReturnType<typeof laidHide> }; swarm: { estimateMs: number; keep: string; run(p: { room: RoomName; px: number }): Pool } } } = {
   id: 'small', jobs: { page: { estimateMs: 4000, keep: 'small pages 2', run: makePage }, seats: { estimateMs: 2000, keep: 'small seats 1', run: p => seats(130, p.seed) }, tree: { estimateMs: 600, run: branch }, bed: { estimateMs: 4000, run: laid }, hide: { estimateMs: 200, run: () => laidHide() }, swarm: { estimateMs: 2000, keep: 'small swarm 1', run: poolOf } },

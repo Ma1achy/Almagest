@@ -73,12 +73,16 @@ function rocksOf(view: AlienView, scene: Scene): Laid[] {
     (by.get(key) ?? by.set(key, { mat: r.mat, copies: [] }).get(key)!).copies.push({ m: [c, -e, 0, s.x, e, c, 0, s.y, 0, 0, s.R * s.tall, s.z], tint: [1, 1, 1] });
   }
   return [...by].flatMap(([key, { mat, copies }]) => boxes(view, key.slice(key.indexOf('|') + 1)).map(b => {
-    const S = b.whole ? solid(view, b.name).S : null, lo = S ? S.lo : b.lo, hi = S ? S.hi : b.lo.map(x => x + b.side) as unknown as Vector3;
-    return { shape: cutShape(b, fineOf(b).map(n => b.side / n), lo.map((x, i) => (x + hi[i]!) / 2) as unknown as Vector3, lo.map((x, i) => 0.5 * (hi[i]! - x) + (S ? 0 : 0.2 * b.side)) as unknown as Vector3, scene.mat[mat]!), copies };
+    const S = b.whole ? solid(view, b.name).S : null, lo = S ? S.lo : b.lo;
+    const hi: Vector3 = S ? S.hi : [b.lo[0] + b.side, b.lo[1] + b.side, b.lo[2] + b.side];
+    const pad = S ? 0 : 0.2 * b.side;
+    const mid: Vector3 = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2];
+    const half: Vector3 = [0.5 * (hi[0] - lo[0]) + pad, 0.5 * (hi[1] - lo[1]) + pad, 0.5 * (hi[2] - lo[2]) + pad];
+    return { shape: cutShape(b, fineOf(b).map(n => b.side / n), mid, half, scene.mat[mat]!), copies };
   }));
 }
 export function alienLaid(view: AlienView): Laid[] { const { scene, view: old } = alienScene(view); return [...shapesOf(view, laidScene(scene, old)), ...rocksOf(view, scene)]; }
-export const mistOf = (f: Fog): Mist => { const at = [...f.c] as unknown as Vector3, q = f.q ?? []; return f.kind === 1 ? { is: 'fall', at, out: [q[0]!, q[1]!, 0], half: f.r[0]!, high: f.r[2]!, flow: f.dens, speed: f.size, pull: q[2]!, wind: [q[4]!, q[5]!], seed: f.seed } : f.kind === 2 ? { is: 'layer', at, half: f.r, loss: f.dens, lumps: f.size, seed: f.seed } : { is: 'puff', at, half: f.r, loss: f.dens, lumps: f.size, seed: f.seed, under: q[0] ?? 0 }; };
+export const mistOf = (f: Fog): Mist => { const at: Vector3 = [f.c[0], f.c[1], f.c[2]], q = f.q ?? []; return f.kind === 1 ? { is: 'fall', at, out: [q[0]!, q[1]!, 0], half: f.r[0]!, high: f.r[2]!, flow: f.dens, speed: f.size, pull: q[2]!, wind: [q[4]!, q[5]!], seed: f.seed } : f.kind === 2 ? { is: 'layer', at, half: f.r, loss: f.dens, lumps: f.size, seed: f.seed } : { is: 'puff', at, half: f.r, loss: f.dens, lumps: f.size, seed: f.seed, under: q[0] ?? 0 }; };
 // source: living-ground/draw main.rs beam (160 m)
 export function hazeOf({ eye, mist, mistg }: OldView): Mist[] { const m = mist as number[] | undefined; return m ? [{ is: 'even', at: [...eye], half: [160, 160, 160], loss: (m[0]! + m[1]! + m[2]!) / 3, g: (mistg as number | undefined) ?? 0.72 }] : []; }
 export function decksOf({ eye, deck }: OldView, radiusM: number): Mist[] {
@@ -86,7 +90,7 @@ export function decksOf({ eye, deck }: OldView, radiusM: number): Mist[] {
   const [low, top, loss, lumps, seed, , , , cover] = deck.split(' ').map(Number) as [number, number, number, number, number, number, number, number, number];
   return [{ is: 'deck', at: [eye[0], eye[1], (low + top) / 2], half: [30000, 30000, (top - low) / 2], loss, lumps, seed, cover, radiusM }];
 }
-export const lampsIn = ({ scene, view }: AlienScene): Lamp[] => scene.lamps.map(l => { const a = awake(view, ...(l.p as unknown as [number, number, number])); return { p: l.p, r: l.r, i: l.i.map(x => x * a) as unknown as Vector3 }; });
+export const lampsIn = ({ scene, view }: AlienScene): Lamp[] => scene.lamps.map(l => { const a = awake(view, l.p[0], l.p[1], l.p[2]); return { p: l.p, r: l.r, i: [l.i[0] * a, l.i[1] * a, l.i[2] * a] }; });
 // source: makers/alien/other-life/land.ts smoke (max 64)
 const BALLS = 60;
 function smokeOf(s: Scene): Mist[] {

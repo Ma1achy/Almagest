@@ -16,6 +16,18 @@ export type KmPerSecond = number;
 export type MicroGauss = number;
 export type PhotonsPerSecond = number;
 
+export type Fraction = number;
+export type Radians = number;
+export type SolarMassesPerYear = number;
+export type SolarMassesPerPc2 = number;
+export type HydrogenPerCm3 = number;
+export type PressureKPerCm3 = number;
+export type ErgPerSecond = number;
+export type MillionSolarLuminosities = number;
+export type HydrogenPc3PerCm3 = number;
+export type Gauss = number;
+export type KmPerSecondPerKpc = number;
+
 export type Vec3Kpc = readonly [xKpc: Kiloparsecs, yKpc: Kiloparsecs, zKpc: Kiloparsecs];
 export type Vec3Mpc = readonly [xMpc: Megaparsecs, yMpc: Megaparsecs, zMpc: Megaparsecs];
 export type Vec3KmS = readonly [vxKmS: KmPerSecond, vyKmS: KmPerSecond, vzKmS: KmPerSecond];

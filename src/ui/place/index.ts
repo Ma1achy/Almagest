@@ -21,16 +21,37 @@ export function regionView(r: RegionView, plus: Vector3, minus: Vector3): { eye:
   if (r.tilt === undefined) { const s = r.side ?? 0; return { eye: mix([1 + (r.up ?? 0), m], [r.far * Math.cos(s), b], [r.far * Math.sin(s), ax]), look: mix([1 + (r.aim ?? 0) * (r.wide === undefined ? 1 : apart), m]), up: m, fov }; }
   const c = mix([Math.cos(r.turn ?? 0), ax], [Math.sin(r.turn ?? 0), b]), s = cross(m, c); return { eye: mix([1 + r.far * Math.cos(r.tilt), m], [-r.far * Math.sin(r.tilt), s]), look: m, up: mix([1, s], [1e-3, m]), fov };
 }
-export interface Place { id: string; name: string; kind: string; system: SavedSystem;
-  /** Of the main body: degrees above the plane it turns in, and how many of its radii away; a hole's radius is that of its shadow. */ above: number; radii: number;
-  /** Not at the main body but down on a world: a bookmark. Degrees on its ground, m over it, and the moment (universe/time/clock.ts `written`). All that is seen there follows from the system's seed. */ ground?: { world: string; lat: number; lon: number; heightM: number; moment: string };
-    flare?: true;   unlisted?: true;
-    note?: string;
-  /** From where a disc round a young star is seen: au on its own axes, the opening across a picture 1.6 times as wide as high, degrees. `above` and `radii` then say nothing. */ view?: { eye: Vector3; look: Vector3; up: Vector3; fov: number;   radii?: true;   region?: RegionView;   pair?: true;   eater?: true };
-  /** Three bands it is seen in, um, the heat of a black body that they show as white, K, the colour that white is printed in, and the width of each, e-folds. */ bands?: { um: Vector3; white: number; tint?: Vector3; width?: number } }
+type Degrees = number;
+type Kelvin = number;
+export interface Place {
+  id: string;
+  name: string;
+  kind: string;
+  system: SavedSystem;
+  above: Degrees;
+  radii: number;
+  ground?: { world: string; lat: Degrees; lon: Degrees; heightM: number; moment: string };
+  flare?: true;
+  unlisted?: true;
+  note?: string;
+  view?: {
+    eye: Vector3;
+    look: Vector3;
+    up: Vector3;
+    fov: Degrees;
+    radii?: true;
+    region?: RegionView;
+    pair?: true;
+    eater?: true;
+  };
+  bands?: { um: Vector3; white: Kelvin; tint?: Vector3; width?: number };
+}
 const beside: Vector3 = [SUN_POSITION[0] + 4e-4, SUN_POSITION[1] - 3e-4, SUN_POSITION[2] + 1e-4];
-const over: Vector3 = [8 / K, 0, 5 / K], hole = (id: string, name: string, above: number, far: number, disc: DiscState = 'thin'): Place => ({ id, name, kind: 'Black hole', above, radii: far / Math.sqrt(27), system: { seed: 1, mass: DISCS[disc].massSun, age: 10, metals: 0, fed: DISCS[disc].eddington, ...(disc === 'thin' ? {} : { disc }), at: over } });
-/** In a galaxy, beside the first of its young stars' jets: how many there are (0 is the switch: none), how far one stands, pc. */
+const over: Vector3 = [8 / K, 0, 5 / K];
+const hole = (id: string, name: string, above: Degrees, far: number, disc: DiscState = 'thin'): Place => ({
+  id, name, kind: 'Black hole', above, radii: far / Math.sqrt(27),
+  system: { seed: 1, mass: DISCS[disc].massSun, age: 10, metals: 0, fed: DISCS[disc].eddington, ...(disc === 'thin' ? {} : { disc }), at: over },
+});
 export const JETS = { id: 'young-star-jets', name: 'Jets of a young star', kind: 'Jets', galaxy: 'spiral', count: 8, farPc: 1.6 } as const;
 const down = (id: string, name: string, seed: number, world: string, lat: number, lon: number, seconds: number, heightM = 1.7): Place => ({ id, name, kind: 'Ground', above: 0, radii: 3, unlisted: true, system: { seed, mass: 1, age: 4.6, metals: 0, at: beside }, ground: { world, lat, lon, heightM, moment: written(steps(seconds)) } });
 export const LANDINGS: readonly Place[] = [

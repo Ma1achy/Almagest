@@ -68,7 +68,6 @@ it('uploads every changed record when the flux cut moves inside a cell', () => {
   )!;
   const stride = RADIATIVE_SPLAT_3D_FLOATS;
   const pattern = new Float32Array(cell.buffer);
-  // Repeated ranks exercise ties at the flux threshold.
   const initialCount = 76000;
   const oversized = new Float32Array((initialCount + 17) * stride);
   for (let i = 0; i < oversized.length; i += pattern.length) {

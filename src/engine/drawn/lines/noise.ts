@@ -24,11 +24,6 @@ export const NoiseSalt = {
 export const NOISE_SALTS = 16;
 export const NOISE_HEADER_WORDS = 8;
 
-/**
- * A packed noise field: per salt [x0, y0 (i32), w, h (0: no table), offset of the values, 0, 0, 0],
- * then the values (f32 bits) of each table, row by row: the corner (ix, iy) of a salt with a
- * table is values[offset + wrap(iy − y0, h) · w + wrap(ix − x0, w)].
- */
 export interface NoiseField {
   u: Uint32Array<ArrayBuffer>;
   f: Float32Array<ArrayBuffer>;

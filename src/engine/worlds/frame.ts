@@ -20,6 +20,8 @@ export interface BodyFrame {
 
   view: (v: readonly number[]) => Vector3;
 }
+export type LensFrame = Pick<BodyFrame, 'order' | 'eyeKm' | 'width' | 'height' | 'focal' | 'view'>;
+
 export interface Day { pole: Vector3; noon: Vector3; side: Vector3; suns: Heater[]; spin: number }
 
 const round = (x: number) => Math.round(x * 200) / 200;
@@ -36,6 +38,10 @@ export function dayOf(scene: BodyScene, s: Sphere, suns: readonly Sphere[]): Day
   }
   return { pole, noon, side, spin, suns: suns.map((x, k) => {
     const l = Math.hypot(...to[k]!), v = unit(to[k]!);
-    return { sinLatitude: round(dot(v, pole)), longitude: round(Math.atan2(dot(v, side), dot(v, noon))), watts: scene.calm ? Math.exp(Math.round(Math.log(STEFAN * x.temperatureK ** 4 * (x.radiusM / l) ** 2) / scene.calm) * scene.calm) : Math.round(STEFAN * x.temperatureK ** 4 * (x.radiusM / l) ** 2) };
+    return {
+      sinLatitude: round(dot(v, pole)),
+      longitude: round(Math.atan2(dot(v, side), dot(v, noon))),
+      watts: scene.calm ? Math.exp(Math.round(Math.log(STEFAN * x.temperatureK ** 4 * (x.radiusM / l) ** 2) / scene.calm) * scene.calm)
+        : Math.round(STEFAN * x.temperatureK ** 4 * (x.radiusM / l) ** 2) };
   }) };
 }

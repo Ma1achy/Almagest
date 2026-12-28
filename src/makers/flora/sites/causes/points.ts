@@ -4,12 +4,25 @@ const normal = (a: number, b: number): number => Math.sqrt(-2 * Math.log(1 - a))
 export const gauss = (R: Rand): number => normal(R.u(), R.u());
 export interface SitePoint { x: number; y: number;   id: number }
 const cellRand = (i: number, j: number, k: number, seed: number): Rand => { const R = new Rand(hash4(i, j, k, seed)); R.u(); return R; };
-/** Even chance: `per` points a square metre. */
-export function* even(seed: number, k: number, per: number, x0: number, y0: number, x1: number, y1: number): Generator<SitePoint> {
-  const c = Math.max(1, Math.sqrt(3 / per)); for (let j = Math.floor(y0 / c); j * c < y1; j++) for (let i = Math.floor(x0 / c); i * c < x1; i++) { const R = cellRand(i, j, k, seed), n = count(R, per * c * c); for (let q = 0; q < n; q++) { const x = (i + R.u()) * c, y = (j + R.u()) * c, id = hash4(i, j, q * 131 + k, seed + 77); if (x >= x0 && x < x1 && y >= y0 && y < y1) yield { x, y, id }; } }
+type Metres = number;
+type PerSquareMetre = number;
+type UnitShare = number;
+type Years = number;
+export function* even(seed: number, k: number, perM2: PerSquareMetre, x0: Metres, y0: Metres, x1: Metres, y1: Metres): Generator<SitePoint> {
+  const c = Math.max(1, Math.sqrt(3 / perM2));
+  for (let j = Math.floor(y0 / c); j * c < y1; j++) for (let i = Math.floor(x0 / c); i * c < x1; i++) {
+    const R = cellRand(i, j, k, seed), n = count(R, perM2 * c * c);
+    for (let q = 0; q < n; q++) {
+      const x = (i + R.u()) * c, y = (j + R.u()) * c, id = hash4(i, j, q * 131 + k, seed + 77);
+      if (x >= x0 && x < x1 && y >= y0 && y < y1) yield { x, y, id };
+    }
+  }
 }
-/** Ground outside which nobody wants a point: its box; the most of the points that are wanted at a place in it, 0 to 1; and how far such ground is at least from a place, m along the nearer axis. */
-export interface Wanted { box: readonly [number, number, number, number]; most(x: number, y: number): number; away(x: number, y: number): number }
+export interface Wanted {
+  box: readonly [Metres, Metres, Metres, Metres];
+  most(x: Metres, y: Metres): UnitShare;
+  away(x: Metres, y: Metres): Metres;
+}
 export const within = (box: Wanted['box']): Wanted => ({ box, most: () => 1, away: (x, y) => Math.max(box[0] - x, x - box[2], box[1] - y, y - box[3]) });
 const NEAR = 3, OFTEN = 0.9888;
 /** Offspring round parents (Thomas 1949; Neyman and Scott): `per` a square metre in the mean, about `kids` to a parent, within `s` metres with a long tail, since a few seeds go far. */
@@ -32,7 +45,15 @@ export function* clumps(seed: number, k: number, per: number, kids: number, s: n
       const x = px + wide * t * normal(a, b); if (!(x >= left0 && x < right0)) continue; const y = py + wide * t * normal(c, d);
       if (y >= bottom0 && y < top0 && (!wanted || wanted.most(x, y) > 0)) yield { x, y, id: hash4(i * 64 + q, j, z * 131 + k, seed + 77) }; } } }
 }
-export interface Gap { x: number; y: number; /** half axes, m */ a: number; b: number; turn: number; /** years since the tree fell */ age: number; id: number }
+export interface Gap {
+  x: Metres;
+  y: Metres;
+  a: Metres;
+  b: Metres;
+  turn: number;
+  age: Years;
+  id: number;
+}
 // source: ESTIMATE, canopy gap area^-2 power law (25–1500 m^2)
 export function* gaps(seed: number, share: number, x0: number, y0: number, x1: number, y1: number, wind = 0): Generator<Gap> {
   const lo = 25, hi = 1500, mean = Math.log(hi / lo) / (1 / lo - 1 / hi), per = -Math.log(1 - Math.min(0.6, share)) / mean; for (const p of even(seed, 9001, per, x0 - 40, y0 - 40, x1 + 40, y1 + 40)) { const u = (p.id & 65535) / 65536, A = 1 / (1 / lo - u * (1 / lo - 1 / hi)), e = 1.2 + 1.3 * ((p.id >>> 16 & 255) / 255), b = Math.sqrt(A / Math.PI / e); yield { x: p.x, y: p.y, a: b * e, b, turn: wind + 0.9 * ((p.id >>> 24) / 255 - 0.5), age: 45 * (p.id >>> 8 & 255) / 255, id: p.id }; }

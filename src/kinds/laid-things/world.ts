@@ -22,15 +22,32 @@ function lots(id: CragPlace): { mid: Vector3; lot: Lot; copies: Copy[]; groups: 
   const box = new Map<number, { low: Vector3; high: Vector3; sent: Vector3; leaf: boolean }>(), boxOf = (k: number) => {
     let b = box.get(k); if (b) return b; const m = meshOf(id, k, 1), f = new Float32Array(m.corners.buffer), low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity], sum = [0, 0, 0], n = m.corners.length / 7;
     for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) { const x = f[7 * i + a]!; low[a] = Math.min(low[a]!, x); high[a] = Math.max(high[a]!, x); sum[a]! += ((m.corners[7 * i + 6]! >> 8 * a & 255) / 255) ** 2; }
-    box.set(k, b = { low: low as unknown as Vector3, high: high as unknown as Vector3, sent: sum.map(x => x / n) as unknown as Vector3, leaf: m.leaf }); return b;
+    box.set(k, b = {
+      low: [low[0]!, low[1]!, low[2]!],
+      high: [high[0]!, high[1]!, high[2]!],
+      sent: [sum[0]! / n, sum[1]! / n, sum[2]! / n],
+      leaf: m.leaf,
+    });
+    return b;
   };
   return [...by.values()].map(list => {
     const k = rows[list[0]!]!, b = boxOf(k), run = RUN_M[Number(long(list[0]!) > 0.5)]!, reach = (o: number) => long(o) * Math.max(Math.hypot(...b.low), Math.hypot(...b.high)) * 1.01, runs = new Map<string, number[]>();
-    const middle = (l: number[]): Vector3 => [4, 8, 12].map(i => { let lo = Infinity, hi = -Infinity; for (const o of l) { lo = Math.min(lo, rows[o + i]!); hi = Math.max(hi, rows[o + i]!); } return (lo + hi) / 2; }) as unknown as Vector3, mid = middle(list), from = (o: number, m: readonly number[]) => Math.hypot(rows[o + 4]! - m[0]!, rows[o + 8]! - m[1]!, rows[o + 12]! - m[2]!);
+    const axisMid = (l: number[], i: number) => {
+      let lo = Infinity, hi = -Infinity;
+      for (const o of l) {
+        lo = Math.min(lo, rows[o + i]!);
+        hi = Math.max(hi, rows[o + i]!);
+      }
+      return (lo + hi) / 2;
+    };
+    const middle = (l: number[]): Vector3 => [axisMid(l, 4), axisMid(l, 8), axisMid(l, 12)];
+    const mid = middle(list);
+    const from = (o: number, m: readonly number[]) => Math.hypot(rows[o + 4]! - m[0]!, rows[o + 8]! - m[1]!, rows[o + 12]! - m[2]!);
     for (const o of list) { const key = `${Math.floor(rows[o + 4]! / run)} ${Math.floor(rows[o + 8]! / run)}`, l = runs.get(key); if (l) l.push(o); else runs.set(key, [o]); }
     const copies: Copy[] = [], groups: PieceGroup[] = [], longM = Math.max(...list.map(long));
     for (const l of runs.values()) {
-      const m = middle(l); groups.push({ count: l.length, at: m.map((x, a) => x - mid[a]!) as unknown as Vector3, reachM: Math.max(...l.map(o => from(o, m) + reach(o))) });
+      const m = middle(l);
+      groups.push({ count: l.length, at: [m[0] - mid[0], m[1] - mid[1], m[2] - mid[2]], reachM: Math.max(...l.map(o => from(o, m) + reach(o))) });
       for (const o of l) copies.push({ a: [rows[o + 1]!, rows[o + 2]!, rows[o + 3]!, rows[o + 4]! - mid[0]!], b: [rows[o + 5]!, rows[o + 6]!, rows[o + 7]!, rows[o + 8]! - mid[1]!], c: [rows[o + 9]!, rows[o + 10]!, rows[o + 11]!, rows[o + 12]! - mid[2]!], tint: [rows[o + 13]!, rows[o + 14]!, rows[o + 15]!] });
     }
     return { mid, copies, groups, lot: { place: id, mesh: k, leaf: b.leaf, low: b.low, high: b.high, sent: b.sent, longM, seenM: longM / PIXEL, reachM: Math.max(...list.map(o => from(o, mid) + reach(o))) } };

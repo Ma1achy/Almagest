@@ -4,7 +4,6 @@ import { radiance } from '../../core/light/planck';
 
 const ROW = 2, LAM = table.lambdaUm as number[];
 const KV_SMALL = (table.cExtVPerH as number[])[ROW]! * (table.gasToDust as number[])[ROW]! / (1.4 * 1.6735e-24);
-/** Mixture of ice, silicate, troilite and organics: wavelength um, n, k. */
 const NK = [[.10, 1.55, .25], [.30, 1.62, .09], [.55, 1.65, .06], [1, 1.66, .05], [2.2, 1.70, .045], [3.1, 1.70, .18], [5, 1.72, .06], [8, 1.52, .12], [10, 1.65, .42], [13, 1.72, .25], [20, 1.95, .45], [30, 2.10, .45], [45, 2.35, .60], [70, 2.40, .35],
   [100, 2.40, .25], [200, 2.35, .12], [500, 2.30, .045], [1000, 2.30, .020], [3000, 2.30, .010], [10000, 2.30, .006]] as const;
 const RHO = 1.675;
@@ -33,7 +32,6 @@ export function mie(x: number, n: number, k: number): [number, number, number] {
   return [qe, qs, 4 / x ** 2 * g / Math.max(qs, 1e-300)];
 }
 export type Grains = readonly [abs: number, sca: number, g: number];
-/** For n(a) ~ a^-q between a_min and a_max, um. */
 export function sizes(um: number, aMax: number, aMin = .05, q = 3.5): Grains {
   const count = Math.max(Math.trunc(26 * Math.log10(aMax / aMin)), 24), step = Math.log(aMax / aMin) / (count - 1), u = Math.log(um), x = NK.map(r => Math.log(r[0]));
   const n = interp(u, x, NK.map(r => r[1])), k = Math.exp(interp(u, x, NK.map(r => Math.log(r[2])))), sum = [0, 0, 0, 0];
@@ -61,7 +59,5 @@ export function starSpec(b: { lum: number; teff: number; rim: number }, um: read
   const radius = Math.sqrt(b.lum) * (5772 / b.teff) ** 2, o = Math.PI * (radius * RSUN_AU) ** 2 / (4 * Math.PI);
   return um.map(u => (over(b.teff, u) + [[1400, .6], [700, .25], [350, .15]].reduce((a, [T, s]) => a + over(T!, u) * b.rim * s! * (b.teff / T!) ** 4, 0)) * o);
 }
-/** Another star: flux times au^2. */
 export const otherStar = (lum: number, teff: number, um: readonly number[]): number[] => { const a = Math.PI * (Math.sqrt(lum) * (5772 / teff) ** 2 * RSUN_AU) ** 2; return um.map(u => over(teff, u) * a); };
-/** A young planet: its own heat, a hot spot where gas lands, its warm small disc, and hydrogen's red line; `second`: as the second pass had it. Flux times au^2. */
 export const planetLight = (um: readonly number[], second = false): number[] => { const a = Math.PI * (1.6 * 7.1492e7 / 1.495978707e11) ** 2; return um.map(u => (over(second ? 1400 : 1500, u) + (second ? .002 : .0001) * over(9000, u) + 60 * over(600, u) + (u > .6 && u < .68 ? second ? .006 : .0003 : 0)) * a); };

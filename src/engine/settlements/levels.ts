@@ -1,18 +1,11 @@
-import { convert, type Frame, type Vec3 } from '../../core/camera/frames';
-import { Shape } from '../debug-picture/scene';
-import type { Cell, Eye, WorldLevel } from '../level/world';
-import type { SettlementSite } from '../../makers/settlements/sites';
-import { buildTownAt, type TownBlockSummary, type TownPlan, type TownPlot } from '../../makers/settlements/town';
+import type { Frame, Vec3 } from '../../core/camera/frames';
 import type { WorldCivilisation, WorldRegionPatch } from '../../makers/settlements/world';
-import {
-  drawExtrudedBox,
-  drawFlatRing,
-  drawPolyline3,
-  drawSiteMark,
-  localPointToBody3,
-  makeBodyTangentFrame,
-  SETTLEMENT_COLOURS,
-} from './draw';
+import type { Cell, WorldLevel } from '../level/world';
+import type { SettlementSite } from '../../makers/settlements/sites';
+import { type TownPlan, type TownBlockSummary, type TownPlot, buildTownAt } from '../../makers/settlements/town';
+import { eyeInBodyFrame, distanceToPointM, routeColour, plotColour } from './region';
+import { makeBodyTangentFrame, drawSiteMark, SETTLEMENT_COLOURS, drawPolyline3, localPointToBody3, drawFlatRing, drawExtrudedBox } from './draw';
+import { Shape } from '../debug-picture/scene';
 
 export interface SettlementCostReport {
   readonly itemsByLevel: Readonly<Record<string, number>>;
@@ -66,30 +59,6 @@ export interface PeopleBuildingCell extends Cell {
 const BYTES_PER_PATCH = 3 * 8 * 4;
 const BYTES_PER_LINE = 2 * 8 * 4;
 const BYTES_PER_MARK = 12 * 4;
-
-function eyeInBodyFrame(eye: Eye, bodyFrame: Frame): Vec3 {
-  const local = convert(eye.at, bodyFrame);
-  return local.offset;
-}
-
-function distanceToPointM(eyePos: Vec3, target: readonly [number, number, number]): number {
-  return Math.max(1, Math.hypot(eyePos[0] - target[0], eyePos[1] - target[1], eyePos[2] - target[2]));
-}
-
-function routeColour(kind: string): number {
-  if (kind === 'rail') return SETTLEMENT_COLOURS.railLine;
-  if (kind === 'canal') return SETTLEMENT_COLOURS.canalLine;
-  if (kind === 'wire') return SETTLEMENT_COLOURS.wireLine;
-  if (kind === 'ship-lane') return SETTLEMENT_COLOURS.shipLaneLine;
-  if (kind === 'lane') return SETTLEMENT_COLOURS.laneLine;
-  return SETTLEMENT_COLOURS.roadLine;
-}
-
-function plotColour(use: string): number {
-  if (use === 'sacred' || use === 'rule-hall') return SETTLEMENT_COLOURS.sacredBox;
-  if (use.startsWith('work')) return SETTLEMENT_COLOURS.workBox;
-  return SETTLEMENT_COLOURS.homeBox;
-}
 
 export interface SettlementWorldLevels {
   readonly levels: {

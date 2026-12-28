@@ -11,7 +11,7 @@ export interface Step {
   name: string;
   causes: unknown;
   output: unknown;
-   draws: Record<string, Drawn>;
+  draws: Record<string, Drawn>;
   ms: number;
   bytes: number;
   picture?: StatePicture;
@@ -33,7 +33,7 @@ export class Tape {
   private readonly seen = new Set<string>();
   private readonly asked = new Map<string, number>();
   private since: number;
-   private readonly given = new Map<string, number>();
+  private readonly given = new Map<string, number>();
   constructor(private readonly changed: ReadonlyMap<string, number> = new Map(), private readonly nowMs = profileMs) { this.since = nowMs(); }
 
   draw(stream: string, address: string, value: number) {
@@ -66,15 +66,19 @@ function copy(value: unknown): unknown {
   return Object.fromEntries(Object.entries(value).filter(([, v]) => typeof v !== 'function').map(([k, v]) => [k, copy(v)]));
 }
 
-export let tape: Tape | undefined;
+type Writer = Readonly<Pick<Tape, 'draw' | 'step'>>;
+let writer: Writer | undefined;
+export { writer as tape };
 
 export function record<T>(make: () => T, changed?: ReadonlyMap<string, number>): { made: T; steps: Step[] } {
-  const before = tape, own = tape = new Tape(changed);
+  const before = writer;
+  const own = new Tape(changed);
+  writer = Object.freeze({ draw: own.draw.bind(own), step: own.step.bind(own) });
   try {
     const made = make();
     own.step('made', undefined, made);
     return { made, steps: own.steps };
   } finally {
-    tape = before;
+    writer = before;
   }
 }

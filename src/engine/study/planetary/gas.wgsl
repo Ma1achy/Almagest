@@ -42,7 +42,6 @@ fn pns_fbm(p0: vec3f, s: u32, oct: u32, gain: f32) -> f32 {
   for (var o = 0u; o < oct; o++) { t += a * pns_noise(p, s + 101u * o); p = p * 2.03 + vec3f(17.1, 9.2, 5.7); a *= gain; }
   return t;
 }
-// Folded noise: a net of thin threads, 0..1.
 fn pns_net(p0: vec3f, s: u32, oct: u32) -> f32 {
   var p = p0;
   var a = 1.0;
@@ -98,7 +97,8 @@ fn pns_gas(n: vec3f, r: f32) -> f32 {
   let g4 = st_own(4u);
   let seed = st_seed();
   let q = n * r;
-  let w = vec3f(pns_fbm(q * g1.x + vec3f(1.7, 0.0, 0.0), seed ^ 11u, 4u, 0.5), pns_fbm(q * g1.x + vec3f(0.0, 5.1, 0.0), seed ^ 12u, 4u, 0.5), pns_fbm(q * g1.x + vec3f(0.0, 0.0, 8.3), seed ^ 13u, 4u, 0.5));
+  let w = vec3f(pns_fbm(q * g1.x + vec3f(1.7, 0.0, 0.0), seed ^ 11u, 4u, 0.5), pns_fbm(q * g1.x + vec3f(0.0, 5.1, 0.0), seed ^ 12u, 4u, 0.5), pns_fbm(q
+    * g1.x + vec3f(0.0, 0.0, 8.3), seed ^ 13u, 4u, 0.5));
   let p = q + w * (g0.x * min(1.0, r * 2.5));
   let d = pns_unit(p);
   let m = dot(d, st_own(2u).xyz);
@@ -150,7 +150,8 @@ fn pns_shine(rho: f32, r: f32, s: f32, she: f32, she1: f32) -> PnsLines {
   let low = 1.0 - helium / (1.0 + pow(max(U / (0.25 * g.y), 1e-12), -1.8));
   let he = she / (she + 0.05);
   let em = rho * rho * ion;
-  return PnsLines(em * he * 1.1, em * 13.0 * hot * (1.0 - low) * (1.0 - 0.92 * he), em, em * 5.5 * pow(hot, 0.75) * g.z * low * ion, em * 1.6 * low * low * ion, g.w * rho * (0.06 + 0.94 * (1.0 - ion)));
+  return PnsLines(em * he * 1.1, em * 13.0 * hot * (1.0 - low) * (1.0 - 0.92 * he), em, em * 5.5 * pow(hot, 0.75) * g.z * low * ion, em * 1.6 * low * low
+    * ion, g.w * rho * (0.06 + 0.94 * (1.0 - ion)));
 }
 fn pns_oct(u: f32, v: f32) -> vec3f {
   let f = vec2f(2.0 * u - 1.0, 2.0 * v - 1.0);

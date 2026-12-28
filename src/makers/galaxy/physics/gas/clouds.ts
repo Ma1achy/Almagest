@@ -1,12 +1,14 @@
 import { isAccepted } from '../../generator';
-import * as accepted from '../../generator/gas/clouds';
+import { exponentialSite } from '../../generator/gas/clouds';
 import { randF32 } from '../../../../core/random/rng';
 import { STREAM_PHOTO_DUST } from '../../../../universe/stream/names';
 import { smoothstep01 } from '../../subsystems/galaxy-field';
 import { params as p } from '../data/params';
 import { G } from '../../../../core/math/dynamics-units';
 import { complexesAt, discStructure, LOG_SIGMA, patchGain, structureAt } from './flow/disc-structure';
-import { azimuth, bins, shockSite, modulation, radialPair, ringIndex, type AnalyticDiscGas } from './field';
+import { bins, type AnalyticDiscGas } from './field';
+import { azimuth, modulation, radialPair, ringIndex } from './structure/columns';
+import { shockSite } from './structure/shocks';
 import { verticalAt } from './flow/vertical';
 
 export function cloudSigma(pressure: number, e: number) {
@@ -49,15 +51,9 @@ export function gathered(field: AnalyticDiscGas, r: number, phi: number): number
   return at(.05) / at(2 * Math.PI * r / bins);
 }
 type Site = { r: number; phi: number; e: number; ridge: number; bend: number };
-const siteCache = new WeakMap<AnalyticDiscGas, Site[]>();
-export function molecularSite(field: AnalyticDiscGas, id: number, seed: number) {
-  if (isAccepted(field.frame.params)) return accepted.molecularSite(field, id, seed);
-  let cache: Site[] | undefined;
-  if (seed === (field.frame.params.seed >>> 0) && id >= 0 && id < 4096) {
-    cache = siteCache.get(field);
-    if (!cache) siteCache.set(field, cache = []);
-    if (cache[id]) return cache[id];
-  }
+const gatheredSites = new WeakMap<AnalyticDiscGas, Site[]>();
+const exponentialSites = new WeakMap<AnalyticDiscGas, Site[]>();
+function gatheredSite(field: AnalyticDiscGas, id: number, seed: number) {
   const t = field.tables;
   const x = -Math.log(Math.max(1e-10, random(seed, id, 7) * random(seed, id, 8)));
   const r = t.profiles.molecularRadius((1 + x) * Math.exp(-x), t.profiles.lH2 * x);
@@ -74,6 +70,21 @@ export function molecularSite(field: AnalyticDiscGas, id: number, seed: number) 
     }
   }
   const { phi, ridge, bend } = chosen;
+  return { r, row, phi, ridge, bend };
+}
+
+export function molecularSite(field: AnalyticDiscGas, id: number, seed: number, exponential = isAccepted(field.frame.params)) {
+  const siteCache = exponential ? exponentialSites : gatheredSites;
+  let cache: Site[] | undefined;
+  if (seed === (field.frame.params.seed >>> 0) && id >= 0 && id < 4096) {
+    cache = siteCache.get(field);
+    if (!cache) siteCache.set(field, cache = []);
+    if (cache[id]) return cache[id];
+  }
+  const t = field.tables;
+  const { r, row, phi, ridge, bend } = exponential
+    ? exponentialSite(field, id, seed, random, goldenStep)
+    : gatheredSite(field, id, seed);
   const inner = 1 - smoothstep01(p.inner, p.outer, r / t.profiles.r25);
   const e = Math.max(inner, smoothstep01(.9, 2, modulation(row, 'H2', phi)));
   const site = { r, phi, e, ridge, bend };
@@ -86,13 +97,12 @@ export function boundFraction(sigma: number, ridge: number) {
   return 1 - .5 * (1 - ridge) * (1 - smoothstep01(20, 65, sigma));
 }
 
-export function cloudCatalogue(field: AnalyticDiscGas, count: number, seed: number) {
-  if (isAccepted(field.frame.params)) return accepted.cloudCatalogue(field, count, seed);
+export function cloudCatalogue(field: AnalyticDiscGas, count: number, seed: number, exponential = isAccepted(field.frame.params)) {
   const t = field.tables;
   const arm = spectrum(1, Infinity), interarm = spectrum(0, Infinity);
   const clouds = [];
   for (let i = 0; i < count; i++) {
-    const { r, phi, e, ridge, bend } = molecularSite(field, i, seed);
+    const { r, phi, e, ridge, bend } = molecularSite(field, i, seed, exponential);
     const confinement = smoothstep01(.35, .95, ridge);
     const mf = confinement === 0 ? interarm : confinement === 1 ? arm : spectrum(confinement, Infinity);
     const sigma = cloudSigma(verticalAt(t.vertical, r).pMid, e);

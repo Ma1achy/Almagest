@@ -11,12 +11,9 @@ import type { Lamp } from './lava-places/heat.ts';
 import { isLandKind, landKind } from './patterns/place.ts';
 import { isWater, waterPlace } from './landforms-water/place.ts';
 
-/** `water`: share that is a liquid's mirror, over what `sent` shows through it; `closed`: how much of the sky things too small for the page hide; `warm`: K, where it glows by itself, and `open`: share of a black body's light over a skin's tenth (1 if absent);
- *  `lamp`: light of other melt that falls on it; `gloss`: share of a mirror's, of fresh lava glass, less than 0 where walls stand round it. */
 export interface Painting { sent: Float64Array; rough: number; soil: boolean; water?: number; closed?: number; warm?: number; open?: number; lamp?: Lamp; gloss?: number }
 export interface SiteMaker {
   hangs?: HangingRock;
-  /** Of a direction on the world's old axes: x, y, m, and whether it is on this side of the world. */
   flat(d: Vector3): [x: number, y: number, here: boolean];
   height(x: number, y: number, fp: number): number;
   paint(x: number, y: number, z: number, steep: number, fp: number, out: Painting, n?: Vector3): void;

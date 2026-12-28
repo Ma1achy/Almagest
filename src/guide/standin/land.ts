@@ -2,20 +2,40 @@ import { child, uniform, type Name } from '../../universe/census/chance';
 import { cos, exp, log, pow, sin } from '../../universe/det';
 import type { State } from './world';
 
-export interface Spot { lat: number; lon: number }
-export interface Crater extends Spot { /** km. */ size: number; /** Gyr. */ age: number; depth: number }
-export interface Vent extends Spot {   rise: number; lava: boolean; /** Years between eruptions, 0: never stops. */ every: number }
-export interface Arch extends Spot { /** m. */ span: number; high: number; by: 'sea' | 'wind' | 'river' | 'lava' }
-export interface Storm extends Spot { /** km. */ size: number;   years: number; wind: number }
+type Degrees = number;
+type Kilometres = number;
+type Gigayears = number;
+type Metres = number;
+type Years = number;
+type MetresPerS = number;
+type MetresArray = Float64Array;
+type CubicMetresPerSArray = Float64Array;
+type CelsiusArray = Float64Array;
+type UnitIntervalArray = Float64Array;
+
+export interface Spot { lat: Degrees; lon: Degrees }
+export interface Crater extends Spot { size: Kilometres; age: Gigayears; depth: Metres }
+export interface Vent extends Spot { rise: Metres; lava: boolean; every: Years }
+export interface Arch extends Spot { span: Metres; high: Metres; by: 'sea' | 'wind' | 'river' | 'lava' }
+export interface Storm extends Spot { size: Kilometres; years: Years; wind: MetresPerS }
 export interface Ground {
-  w: number; h: number; /** km from cell to cell at the equator. */ cell: number;
-  /** Metres over the sea, or over the mean ground where there is none. */ height: Float64Array;
-    water: Uint8Array; /** m3/s. */ flow: Float64Array;   down: Int32Array;
-  /** Highest single fall of water in the cell, m. */ fall: Float64Array;
-  /** Mean warmth, C; the year's half range. */ warm: Float64Array; range: Float64Array;
-    rain: Float64Array;   ice: Float64Array;
-  /** Sunlit share of a year at the ground, 0 to 1. */ sun: Float64Array;
-  craters: readonly Crater[]; vents: readonly Vent[]; arches: readonly Arch[]; storms: readonly Storm[];
+  w: number;
+  h: number;
+  cell: Kilometres;
+  height: MetresArray;
+  water: Uint8Array;
+  flow: CubicMetresPerSArray;
+  down: Int32Array;
+  fall: MetresArray;
+  warm: CelsiusArray;
+  range: CelsiusArray;
+  rain: Float64Array;
+  ice: Float64Array;
+  sun: UnitIntervalArray;
+  craters: readonly Crater[];
+  vents: readonly Vent[];
+  arches: readonly Arch[];
+  storms: readonly Storm[];
 }
 const RAD = Math.PI / 180;
 export const latOf = (g: Ground, i: number) => 90 - (Math.floor(i / g.w) + 0.5) * 180 / g.h;

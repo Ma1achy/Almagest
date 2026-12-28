@@ -13,7 +13,6 @@ import { type Out, type Site, blank, reset } from './tiles.ts';
 const entryOf = (id: string): Entry | undefined => id.startsWith('kind-') ? KINDS[id.slice(5)] : id.startsWith('rock-') ? ROCKS[id.slice(5)] : undefined;
 export const isLandKind = (id: string): boolean => !!entryOf(id);
 export const LAND_KINDS: readonly string[] = [...Object.keys(KINDS).map(k => `kind-${k}`), ...Object.keys(ROCKS).map(k => `rock-${k}`)];
-/** Finest cell of the old tiles, m, from how the camera stood (draw.ts). */
 export function finest(L: Land): number { const c = L.cam, W = L.W ?? 1600, H = L.H ?? 900, half = Math.tan(c.fov * Math.PI / 360), low = Math.min(1.5, Math.max(0.05, Math.atan(half * H / W) - c.pitch * Math.PI / 180)); return L.c0 ?? Math.max(c.up / Math.sin(low) * 2 * half / W * 1.1, 1e-4); }
 
 const BLOCK = 32, KEPT = 3000;
@@ -53,11 +52,15 @@ class Place implements Site {
   rise(R: number): number { let v = this.rises.get(R); if (v === undefined) { const z = this.broad(this.X, this.Y, R); v = 0; for (let i = 0; i < 8; i++) { const a = i * 0.7854; v = Math.max(v, (this.broad(this.X + R * Math.cos(a), this.Y + R * Math.sin(a), R) - z) / R); } this.rises.set(R, v); } return v; }
 }
 export interface LandPlace extends SiteMaker { land: Land; R: number; lift: number; c0: number }
-let held: { id: string; place: LandPlace } | null = null, made: { maps: Entry['maps']; was: unknown } | null = null;
+let held: { id: string; place: LandPlace } | null = null;
+let activeCache: { clear(): void } | null = null;
 export function landKind(id: string): LandPlace {
   if (held?.id === id) return held.place;
-  held = null; const e = entryOf(id)!; if (e.maps && made?.maps !== e.maps) { made = null; made = { maps: e.maps, was: e.maps() }; }
-  held = { id, place: placeOf(id, e.make(e.maps ? made!.was : undefined)) };
+  held = null;
+  const e = entryOf(id)!;
+  if (activeCache && activeCache !== e.cache) { activeCache.clear(); activeCache = null; }
+  if (e.cache) activeCache = e.cache;
+  held = { id, place: placeOf(id, e.make()) };
   return held.place;
 }
 const LIFT_M = 60;

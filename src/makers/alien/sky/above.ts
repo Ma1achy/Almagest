@@ -24,15 +24,17 @@ function noise(x: number, y: number, z: number, seed: number): number {
 export function fbm(x: number, y: number, z: number, s: number, n = 7, k = 0.52, fine = 0): number { let h = 0; for (let i = 0, f = 1, a = 1; i < n && f * fine < 1.4; i++, f *= 2.03, a *= k) h += noise(x * f + 7.1 * i, y * f + 7.1 * i, z * f + 7.1 * i, s + i) * a; return h; }
 const sm = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, mix = (a: Vector3, b: Vector3, t: number): Vector3 => [a[0] * (1 - t) + b[0] * t, a[1] * (1 - t) + b[1] * t, a[2] * (1 - t) + b[2] * t], times = (a: Vector3, k: number): Vector3 => [a[0] * k, a[1] * k, a[2] * k];
 
+type Kilometres = number;
+type Degrees = number;
+type UnitShare = number;
+type Metres = number;
 export type AboveId = 'latch-orbit' | 'umbrel-orbit' | 'pend-orbit' | 'thrum-orbit' | 'weft-orbit';
-/** Height of the eye, km; how far it looks down, width of the picture and the sun over the middle, degrees; how steep the relief is; plots of a full town. */
-const SEE: Record<AboveId, { h: number; down: number; fov: number; sun: [number, number]; steep: number; n: number }> = {
+const SEE: Record<AboveId, { h: Kilometres; down: Degrees; fov: Degrees; sun: [Degrees, Degrees]; steep: number; n: number }> = {
   'umbrel-orbit': { h: 16, down: 42, fov: 36, sun: [62, 14], steep: 0.045, n: 120 }, 'thrum-orbit': { h: 420, down: 24, fov: 40, sun: [48, 9], steep: 0.02, n: 24 }, 'weft-orbit': { h: 1100, down: 43, fov: 46, sun: [-52, 26], steep: 0, n: 84 },
   'pend-orbit': { h: 40, down: 38, fov: 36, sun: [74, 20], steep: 0.07, n: 64 }, 'latch-orbit': { h: 12, down: 52, fov: 34, sun: [-66, 13], steep: 0.018, n: 74 },
 };
 export const isAbove = (id: string): id is AboveId => id in SEE;
-/** Of a town of a people, the share of a sample `cell` km wide that is roof, at x, y km from its middle. */
-function townOf(who: string, n: number): (x: number, y: number, cell: number) => number {
+function townOf(who: string, n: number): (x: Kilometres, y: Kilometres, cell: Kilometres) => UnitShare {
   const p = other(who), lots = settle(p, { n, year: p.time.now }).lots, wide = Math.max(...lots.map(l => Math.hypot(l.x, l.y))) / 1000;
   return (x, y, cell) => {
     if (Math.hypot(x, y) > wide + 3 * cell + 0.1) return 0;
@@ -40,8 +42,7 @@ function townOf(who: string, n: number): (x: number, y: number, cell: number) =>
     return Math.min(o, 1);
   };
 }
-/** Colour and height, m, at x away from the eye and y to its left, km, for samples `c` km wide. */
-type Law = (x: number, y: number, c: number) => Omit<Spot, 'cloud'>;
+type Law = (x: Kilometres, y: Kilometres, c: Kilometres) => Omit<Spot, 'cloud'>;
 const LAWS: Record<AboveId, () => Law> = {
   'umbrel-orbit': () => {
     const L = 8, S = SEE['umbrel-orbit'], town = townOf('umbrel', S.n), relief = (x: number, y: number, c: number) => fbm(x / L + 3, y / L + 3, 3, 11, 9, 0.56, c / L), a = S.sun[0] * Math.PI / 180, e = S.sun[1] * Math.PI / 180, to = [Math.cos(a) * Math.cos(e), Math.sin(a) * Math.cos(e), Math.sin(e)] as const;
@@ -81,8 +82,7 @@ const LAWS: Record<AboveId, () => Law> = {
   },
 };
 export function aboveGlobe(id: AboveId, radiusM: number): Globe { const law = LAWS[id](), R = radiusM / 1000; return (u, fp) => ({ ...law(u[0] * R, u[1] * R, fp * R), cloud: 0 }); }
-/** Eye and look over a globe of this size, m, on the place's axes; the ground right there, bare. */
-export function aboveView(id: AboveId, radiusM: number): { scene: Scene; view: Record<string, unknown> } {
+export function aboveView(id: AboveId, radiusM: Metres): { scene: Scene; view: Record<string, unknown> } {
   const s = SEE[id], R = radiusM / 1000, d = s.down * Math.PI / 180, far = s.h / Math.sin(d), e = [0, R + s.h] as const, f = [Math.cos(d), -Math.sin(d)] as const, c0 = [f[0] * far, e[1] + f[1] * far] as const, l = Math.hypot(...c0), up = [c0[0] / l, c0[1] / l] as const, east = [up[1], -up[0]] as const;
   const on = (p: readonly [number, number], less = 0): Vector3 => [1000 * (p[0] * east[0] + p[1] * east[1]), 0, 1000 * (p[0] * up[0] + p[1] * up[1] - less)], eye = on(e, R), way = on(f), sc = new Scene();
   return { scene: sc, view: { size: [1600, 1000], eye, look: eye.map((x, i) => x + way[i]!) as Vector3, fov: s.fov, sun: s.sun } };

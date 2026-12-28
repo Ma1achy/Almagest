@@ -4,7 +4,8 @@ import type { Inventory } from '../../../universe/elements';
 import otherPeoplesRaw from '../../alien/other-peoples/records.json';
 import settlementPeoplesRaw from '../../made/settlements/records.json';
 import type { DevelopmentPlan, DevelopmentStepId } from '../../settlements/development';
-import { evaluateCivilisationAt, type WorldPeopleRecord } from '../../settlements/people/index';
+import type { WorldPeopleRecord } from '../../settlements/people/index';
+import { evaluateCivilisationAt } from '../../settlements/people/evaluate';
 import type { SpaceWorkFault } from '../faults';
 import {
   STANDARD_GRAVITY_MS2,

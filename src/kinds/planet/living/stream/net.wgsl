@@ -1,10 +1,10 @@
-struct NetAsk { at: vec2f, dx: f32, eta: f32, sun: vec4f }   // low corner of the grid, m; its step, m; index of the water; the way to the sun on the place's axes
+struct NetAsk { at: vec2f, dx: f32, eta: f32, sun: vec4f }
 @group(0) @binding(0) var<uniform> net: NetAsk;
 @group(0) @binding(1) var t_waves: texture_2d_array<f32>;
 @group(0) @binding(2) var s_tile: sampler;
 @group(0) @binding(3) var<uniform> tab: array<vec4f, 400>;
 @group(0) @binding(4) var<storage, read_write> fell: array<atomic<u32>>;
-@group(0) @binding(6) var<storage, read_write> high: array<f32>;   // of the surface at each point, m
+@group(0) @binding(6) var<storage, read_write> high: array<f32>;
 @group(0) @binding(5) var net_out: texture_storage_2d_array<rgba16float, write>;
 const NET = 1300u;
 const NET_ONE = 65536.0;

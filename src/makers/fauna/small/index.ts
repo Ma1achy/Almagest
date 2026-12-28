@@ -5,7 +5,7 @@ import { wasmCore } from '../../../core/wasm';
 import { OLD_NAME, type SmallPicture } from './pictures';
 
 interface Core { memory: WebAssembly.Memory; room(n: number): number; at(): number; made(n: number): number }
-export const smallCore = wasmCore<Core>('small animals', () => new URL('./small.wasm', import.meta.url), 'b301970b28a7');
+export const smallCore = wasmCore<Core>('small animals', () => new URL('./small.wasm', import.meta.url), '91bf76ce5545');
 const RAW = 19;
 export interface SmallView { eye: Vector3; look: Vector3; fovDeg: number;   lensM: number; focusM: number; sun: readonly [azDeg: number, elDeg: number]; haze: number; cloud: number; star: Vector3; gas: number; mist: number; lean: number }
 export type SmallScene = LaidScene & { view: SmallView };

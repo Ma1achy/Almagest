@@ -233,10 +233,7 @@ export function barHook(u: number): number {
   return u > BAR_HOOK_U ? BAR_TIP_Y * t * t * t * t : 0;
 }
 
-/**
- * The arms' pitch angle in degrees. v21's slider reaches 60 and a preset 38, where real late
- * spirals (Sc, Sd) are 20–30; with `discAuto` (ADR 0108) it is held to 30.
- */
+// source: ADR 0108, 30° cap on arm pitch for late spirals (Sc, Sd, 20–30°)
 export function pitchOf(
   P: Pick<Params, 'pitch' | 'discAuto'> & Partial<Pick<Params, 'spiralLit' | 'bulge' | 'bar'>>,
 ): number {

@@ -1,3 +1,4 @@
+import type { CandelaPerM2, Degrees, Kelvin, Metres, MetresPerSecond2, ThermalInertiaJPerM2KRootS } from '../../core/units';
 import type { AuroraOver } from '../../makers/worlds/aurora';
 import type { LaidRecord } from '../../makers/records/things';
 import type { Fell } from '../../core/matter/ejecta';
@@ -50,20 +51,18 @@ export interface Sphere {
   hole?: { disc: HoleDisc; axes: number[] };
   birth?: { disc: Birth | 'boiled' | BeltKind | FieldKind; axes: number[]; since: Moment };
   albedo?: number;
-  /** Thermal inertia of a lit sphere without ground, J m-2 K-1 s-1/2; as the Moon's soil when absent. */
-  inertia?: number;
-  /** Share of light sent back by wavelength (um), straight lines between; `albedo` then counts for its warmth only. */
+  // source: lunar soil for the default thermal inertia
+  inertia?: ThermalInertiaJPerM2KRootS;
   reflects?: readonly (readonly [um: number, share: number])[];
   land?: Land;
-  /** Its air, held by this gravity (m s-2). */
-  air?: Air; gravity?: number;
+  air?: Air; gravity?: MetresPerSecond2;
   lamps?: readonly Lamp[];
   planet?: Planet;
   ring?: Ring & { kelvin: number };
   tilted?: Tilted;
   aurora?: AuroraOver;
   thrown?: 'plumes' | 'disc' | Fell;
-  spin?: { pole: Vector3; periodS: number;   axes?: number[];   way?: 1 | -1 };
+  spin?: { pole: Vector3; periodS: number; axes?: number[];   way?: 1 | -1 };
 }
 export interface BodyScene {
   of?: StarPlace;
@@ -76,18 +75,16 @@ export interface BodyScene {
   spheres: Sphere[];
   detailed: number;
   dust?: SystemDust[];
-  /** From where it is first seen: m and directions on the system's axes, degrees from the picture's bottom to its top. Absent: beside its first world. */
-  look?: { eye: Vector3; fwd: Vector3; up: Vector3; fov: number };
+  look?: { eye: Vector3; fwd: Vector3; up: Vector3; fov: Degrees };
   bent?: Bent;
   small?: SmallThing[];
   seenIn?: LookId;
   sensed?: SenseObs;
   exposed?: number;
-  /** The same as the light that its first picture showed as middle grey, .18 before the film's curve, cd m-2. */
-  greyAt?: number;
+  // source: initial picture, middle grey at 0.18 before the film curve
+  greyAt?: CandelaPerM2;
   share?: number;
-  /** What its first picture showed as white, in place of the look's own: `star`, a white card in its sun; a black body, K; or the screen's own. It holds in the look `seenIn`. Absent: the look's. */
-  white?: number | 'star' | 'screen';
+  white?: Kelvin | 'star' | 'screen';
   film?: OldFilmId;
   drew?: 'brightness';
   hours?: number;
@@ -101,26 +98,58 @@ export const limbDarkening = (teffK: number, um: number, z = 0): number =>
 
 export function livingSphere(p: Planet, id: string, position: Vector3, radiusM: number): Sphere {
   const land = landOf(p), air = airOf(p);
-  return { id, position, radiusM, temperatureK: 0, albedo: p.giant ? 0.45 : 0.3, gravity: p.gravity, planet: p, spin: { pole: [-Math.sin(p.tilt) * Math.sin(p.lean ?? 0), Math.sin(p.tilt) * Math.cos(p.lean ?? 0), Math.cos(p.tilt)], periodS: p.day }, ...(land ? { land } : {}), ...(air ? { air } : {}), ...(p.giant ? { inertia: 20000 } : {}) };
+  return {
+    id,
+    position,
+    radiusM,
+    temperatureK: 0,
+    albedo: p.giant ? 0.45 : 0.3,
+    gravity: p.gravity,
+    planet: p,
+    spin: { pole: [-Math.sin(p.tilt) * Math.sin(p.lean ?? 0), Math.sin(p.tilt) * Math.cos(p.lean ?? 0), Math.cos(p.tilt)], periodS: p.day },
+    ...(land ? { land } : {}),
+    ...(air ? { air } : {}),
+    ...(p.giant ? { inertia: 20000 } : {}) };
 }
 export function holeSphere(id: string, position: Vector3, disc: HoleDisc, axes: number[]): Sphere {
   const radiusM = SHADOW_RG * gravityM(disc.massSun), watts = disc.eddington * 1.257e31 * disc.massSun;
   return { id, position, radiusM, temperatureK: (watts / (4 * Math.PI * radiusM ** 2 * 5.670374e-8)) ** .25, hole: { disc, axes } };
 }
 export function fedHole(massSun = 4.5e10, eddington = FEEDING, seed = 1): BodyScene {
-  const disc = thinDisc(massSun, eddington, DISC_RG, seed), frame = childFrame(sceneFrame(MILKY_WAY_KPC_PER_UNIT), { id: `fed-hole@${seed}:${massSun}:${eddington}`, kind: 'system', unitPc: PC_PER_KM / 1e3, offset: [0, 0, 0], radius: 1e4 * gravityM(massSun) });
+  const disc = thinDisc(massSun, eddington, DISC_RG, seed),
+    frame = childFrame(
+      sceneFrame(MILKY_WAY_KPC_PER_UNIT),
+      { id: `fed-hole@${seed}:${massSun}:${eddington}`, kind: 'system', unitPc: PC_PER_KM / 1e3, offset: [0, 0, 0], radius: 1e4 * gravityM(massSun) }
+    );
   return { frame, time: 0n, detailed: 2, spheres: [holeSphere('hole', [0, 0, 0], disc, [1, 0, 0, 0, -1, 0, 0, 0, 1])] };
 }
 
-/** Radius of a star of so many suns of light and this heat, m. */
-export const starRadius = (lum: number, kelvin: number) => Math.sqrt(lum) * (5772 / kelvin) ** 2 * SUN_RADIUS_M;
+export const starRadius = (lum: number, kelvin: Kelvin): Metres => Math.sqrt(lum) * (5772 / kelvin) ** 2 * SUN_RADIUS_M;
 export type DiscKind = BirthKind | 'boiled' | BeltKind | FieldKind;
 export const isDisc = (x: unknown): x is DiscKind => x === 'boiled' || (BIRTH_KINDS as readonly unknown[]).includes(x) || typeof x === 'string' && Object.hasOwn(BELTS, x) || isField(x);
-export const youngDisc = (kind: DiscKind, params: Readonly<Record<string, number>> = {}) => (BIRTH_KINDS as readonly string[]).includes(kind) ? birthOf(kind as BirthKind, params) : kind as 'boiled' | BeltKind | FieldKind;
-export const starOf = (d: ReturnType<typeof youngDisc>): { lum: number; teff: number } => d === 'boiled' ? { lum: 1, teff: 4000 } : isField(d) ? FIELDS[d] : typeof d === 'string' ? BELTS[d] : d;
+export const youngDisc = (kind: DiscKind, params: Readonly<Record<string, number>> = {}) => (BIRTH_KINDS as readonly string[]).includes(kind)
+  ? birthOf(kind as BirthKind, params) : kind as 'boiled' | BeltKind | FieldKind;
+export const starOf = (d: ReturnType<typeof youngDisc>): {
+  lum: number;
+  teff: number } => d === 'boiled' ? { lum: 1, teff: 4000 } : isField(d) ? FIELDS[d] : typeof d === 'string' ? BELTS[d] : d;
 export function birthScene(kind: DiscKind, params: Readonly<Record<string, number>> = {}): BodyScene {
-  const disc = youngDisc(kind, params), star = starOf(disc), k = 1 / (1e3 * MILKY_WAY_KPC_PER_UNIT), frame = childFrame(sceneFrame(MILKY_WAY_KPC_PER_UNIT), { id: `young-disc@${kind}:${JSON.stringify(Object.keys(params).sort().map(key => [key, params[key]]))}`, kind: 'system', unitPc: PC_PER_KM / 1e3, offset: [SUN_POSITION[0] + k, SUN_POSITION[1], SUN_POSITION[2] + k], radius: 2e5 * AU_M });
-  return { frame, time: 0n, detailed: 2, spheres: [{ id: 'star', position: [0, 0, 0], radiusM: starRadius(star.lum, star.teff), temperatureK: star.teff, birth: { disc, axes: [1, 0, 0, 0, -1, 0, 0, 0, 1], since: 0n } }] };
+  const disc = youngDisc(kind, params),
+    star = starOf(disc),
+    k = 1 / (1e3 * MILKY_WAY_KPC_PER_UNIT),
+    frame = childFrame(
+      sceneFrame(MILKY_WAY_KPC_PER_UNIT),
+      {
+        id: `young-disc@${kind}:${JSON.stringify(Object.keys(params).sort().map(key => [key, params[key]]))}`,
+        kind: 'system',
+        unitPc: PC_PER_KM / 1e3,
+        offset: [SUN_POSITION[0] + k, SUN_POSITION[1], SUN_POSITION[2] + k],
+        radius: 2e5 * AU_M }
+    );
+  return {
+    frame,
+    time: 0n,
+    detailed: 2,
+    spheres: [{ id: 'star', position: [0, 0, 0], radiusM: starRadius(star.lum, star.teff), temperatureK: star.teff, birth: { disc, axes: [1, 0, 0, 0, -1, 0, 0, 0, 1], since: 0n } }] };
 }
 
 export { sentAt } from './light/reflect';
@@ -144,7 +173,9 @@ function groundFrame(scene: BodyScene, s: Sphere, own: Frame): Frame {
 }
 
 function onPole(p: Vector3, turned: readonly number[]): number[] {
-  const l = Math.hypot(1 - p[0] * p[0], p[0] * p[1], p[0] * p[2]), a: Vector3 = l > 1e-6 ? [(1 - p[0] * p[0]) / l, -p[0] * p[1] / l, -p[0] * p[2] / l] : [0, 1, 0], b: Vector3 = [p[1] * a[2] - p[2] * a[1], p[2] * a[0] - p[0] * a[2], p[0] * a[1] - p[1] * a[0]];
+  const l = Math.hypot(1 - p[0] * p[0], p[0] * p[1], p[0] * p[2]),
+    a: Vector3 = l > 1e-6 ? [(1 - p[0] * p[0]) / l, -p[0] * p[1] / l, -p[0] * p[2] / l] : [0, 1, 0],
+    b: Vector3 = [p[1] * a[2] - p[2] * a[1], p[2] * a[0] - p[0] * a[2], p[0] * a[1] - p[1] * a[0]];
   return [a, b, p].flatMap(r => [0, 1, 2].map(j => r[0] * turned[j]! + r[1] * turned[3 + j]! + r[2] * turned[6 + j]!));
 }
 
@@ -176,7 +207,10 @@ export function systemFrames(scene: BodyScene): Required<Pick<FlightFrames, 'kno
     const s = solid.find(s => s.frame.id === `${scene.frame.id}/${thing.on}`), l = Math.hypot(...thing.up), up = thing.up.map(x => x / l) as Vector3;
     return s ? [{ thing, frame: smallFrame(s.ground, thing, s.radius + ('height' in s ? s.height?.(up) ?? 0 : 0)) }] : [];
   });
-  return { known: [scene.frame, ...solid.flatMap(s => [s.frame, s.ground]), ...sheets.map(s => s.frame)], solid, ...sheets.length ? { near: sheets.map(({ thing, frame }) => ({ frame, way: (p: Vector3) => wayTo(thing.id, onSheet(p)), least: LADDERS[thing.id].least * 0.2 })) } : {} };
+  return {
+    known: [scene.frame, ...solid.flatMap(s => [s.frame, s.ground]), ...sheets.map(s => s.frame)],
+    solid,
+    ...sheets.length ? { near: sheets.map(({ thing, frame }) => ({ frame, way: (p: Vector3) => wayTo(thing.id, onSheet(p)), least: LADDERS[thing.id].least * 0.2 })) } : {} };
 }
 
 export function twoSuns(): BodyScene {

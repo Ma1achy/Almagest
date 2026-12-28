@@ -1,13 +1,6 @@
 // Primary review: Bland-Hawthorn & Gerhard 2016, ARA&A 54, 529,
 // arXiv:1602.07702 (BHG16 below).
-// Frame. The scene places the Galactic Centre (Sgr A*) at the origin and
-// the Sun on +x. The renderer images (right, down, back) rows with
-// right x down = back, so seen from the Sun with the north Galactic pole
-// up, +y appears on the left. Galactic longitude increases to the left on
-// the sky, so l = 90 deg points along +y and the NGP along +z. Rotation
-// is toward l = 90 at the Sun, which is a spin about +z here; the emitter
-// spins about -winding z, hence winding -1. Arms then trail by
-// construction (makers/galaxy/scene/deformation.ts, canonicalToDiscBasis).
+// source: canonicalToDiscBasis in scene/deformation.ts, winding -1 for rotation toward Galactic longitude 90 degrees at the Sun.
 import { mat3ToQuat, type CameraState } from '../../../core/camera/state';
 import { SCENE_RD } from '../../../core/math/dynamics-units';
 import type { ProceduralGalaxyParams } from '../types';

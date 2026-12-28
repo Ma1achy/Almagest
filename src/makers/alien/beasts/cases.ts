@@ -10,7 +10,8 @@ import { type Actor, type Count, outside, type Kind, type Land, type Shot, camer
 import { nest, prints } from './marks.ts';
 import { water } from '../living-ground/place.ts';
 import type { Opt, View } from '../places/inhabitants.ts';
-export interface Case { w: World; site: Site; land: Partial<Land>; cast: Actor[];   main: number; t: number; place: (c: Case) => { eye: Vector3; look: Vector3; fov: number }; body?: Parameters<typeof camera>[4]; face?: Parameters<typeof camera>[4]; /** No trees nearer than this to the camera, m. */ clear?: number;   soil?: Vector3;   more?: (sc: Scene, c: Case, eye: Vector3) => void; view: Record<string, number | number[]>; sunAz: number; note: string; pan?: number }
+type Metres = number;
+export interface Case { w: World; site: Site; land: Partial<Land>; cast: Actor[]; main: number; t: number; place: (c: Case) => { eye: Vector3; look: Vector3; fov: number }; body?: Parameters<typeof camera>[4]; face?: Parameters<typeof camera>[4]; clear?: Metres; soil?: Vector3; more?: (sc: Scene, c: Case, eye: Vector3) => void; view: Record<string, number | number[]>; sunAz: number; note: string; pan?: number }
 export const WANT: Record<string, { w: string; want: (f: Form) => boolean }> = {
   grazers: { w: 'sel', want: f => walks(f) && legsOf(f)[0]!.rows >= 5 && f.core.radial < 2 && headsOf(f) === 1 && !f.ways.roll && !f.ways.sit && f.hide.fur > 0 },
   ringer: { w: 'holm', want: f => walks(f) && f.core.radial >= 5 && !f.shell.cover && !f.ways.sit && headsOf(f) === 0 },

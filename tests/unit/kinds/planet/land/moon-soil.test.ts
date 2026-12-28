@@ -3,5 +3,5 @@ import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { lawOf } from '../../../../../src/makers/worlds/made/index';
 
-it('has one law for the soil and its stones', () => { expect(readFileSync('src/kinds/planet/land/page/land.wgsl', 'utf8')).toContain(readFileSync('src/engine/matter/airless-law.wgsl', 'utf8').replace(/^\/\/.*\n/gm, '').replace('airless_law(', 'land_airless(')); });
+it('has one law for the soil and its stones', () => { expect(readFileSync('src/kinds/planet/land/page/laws.wgsl', 'utf8')).toContain(readFileSync('src/engine/matter/airless-law.wgsl', 'utf8').replace(/^\/\/.*\n/gm, '').replace('airless_law(', 'land_airless(')); });
 it('is asked for by the Moon\'s ground alone', () => { expect(lawOf({ place: { maker: 'moon' } }).surge).toBe(-1); expect(lawOf({ place: { maker: 'mars' } }).surge).toBe(0); expect(lawOf({}).surge).toBe(0); expect(lawOf({ made: 'mars' }).surge).toBe(0.9); });

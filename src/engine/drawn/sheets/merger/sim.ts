@@ -501,11 +501,7 @@ export function snapshotBudget(
 export interface MergerPicks {
   az?: [number, number];
   pitch?: [number, number];
-  /**
-   * `mergerGalaxyParams`' draws per galaxy: the arms' pitch in degrees of a spiral
-   * (`round(14 + 18 u)`), the Sérsic index of an elliptical (`3 + u`) and its flattening
-   * (`0.7 + 0.3 u`), from `mulberry32(seed · 97 + g · 131)`.
-   */
+  // source: mergerGalaxyParams, mulberry32(seed × 97 + g × 131), pitch round(14 + 18u), Sérsic index 3 + u and flattening 0.7 + 0.3u
   galaxy?: [GalaxyPicks, GalaxyPicks];
 }
 
@@ -571,13 +567,13 @@ export interface GalaxyIC {
   pitch: number;
   bar: boolean;
   crisp: number;
-  /** the squared circular speed of the dark halo, per unit mass (ADR 0096); 0 is v21's point mass alone */
+  // source: ADR 0096, squared circular speed per unit halo mass
   halo: number;
   haloRc2: number;
   haloOut: number;
-  /** the disc stars' velocity dispersion in units of the circular speed (ADR 0111); 0 is v21's cold disc */
+  // source: ADR 0111, dispersion as a fraction of circular speed
   warm: number;
-  /** the gas's relaxation rate in units of the local orbital rate (ADR 0098); 0 is v21's collisionless stars */
+  // source: ADR 0098, relaxation relative to local orbital rate
   gas: number;
   live: number;
   starMass: number;

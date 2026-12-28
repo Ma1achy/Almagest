@@ -41,9 +41,7 @@ fn craft_facing(it: Head, p: vec3f, n: vec3f) -> vec3f {
   let eye = -vec3f(dot(it.at, it.x), dot(it.at, it.y), dot(it.at, it.z));
   return select(n, -n, dot(n, normalize(eye - p)) < -0.15);
 }
-// `with`: what the lines of its pattern are made of. `hot`: how warm the coolers of a drive are, K; 0: as warm as the place.
-// `lit`: colour temperature of the lamps in its rooms, K; 0: dark.
-fn craft_matter(row: u32, line: u32, h: Hit, n: vec3f, up: f32, fp: f32, hot: f32, lit: f32) -> Matter {
+fn craft_matter(row: u32, line: u32, h: Hit, n: vec3f, up: f32, fp: f32, hotK: f32, litK: f32) -> Matter {
   let cause = Cause(h.edge, h.own, up, 0.3);
   if (h.part == CRAFT_CELL) {
     let thread = max(craft_lines(h.uv.x, 0.08, 0.003, fp), craft_lines(h.uv.y, 0.08, 0.003, fp));
@@ -57,7 +55,7 @@ fn craft_matter(row: u32, line: u32, h: Hit, n: vec3f, up: f32, fp: f32, hot: f3
     case CRAFT_COOLER, CRAFT_HOT: { m.shade *= (1.0 - 0.3 * craft_lines(h.uv.x, 0.22, 0.03, fp)) * (0.95 + 0.1 * h.own); }
     default: {}
   }
-  if (h.part == CRAFT_HOT) { m.kelvin = hot; }
-  if (h.part == CRAFT_GLASS && lit > 0.0) { m.lamp = vec2f(lit, 1e-5); }
+  if (h.part == CRAFT_HOT) { m.kelvin = hotK; }
+  if (h.part == CRAFT_GLASS && litK > 0.0) { m.lamp = vec2f(litK, 1e-5); }
   return m;
 }

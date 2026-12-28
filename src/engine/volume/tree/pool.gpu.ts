@@ -1,9 +1,4 @@
-/**
- * Brick pools (BRICKS.md sections 3.4 and 6.5): shared 3D atlases per
- * channel group, allocated by slot. A slot is 18^3 texels and holds one
- * full brick or three flat ones (18 x 18 x 6, stacked in z). Pool sizes are
- * parameters from the memory budget, never a device branch.
- */
+// source: BRICKS.md §§3.4 and 6.5, 18³ texels per slot or three 18 × 18 × 6 flats
 import { VT_STORED } from '../../../universe/web/lattice';
 import { VT_ATLAS_FORMAT } from '../bindings';
 import { type VtSlot, type VtPoolBudget, slotGrid, VtSlots } from './slots';

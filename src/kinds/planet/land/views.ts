@@ -17,10 +17,16 @@ import type { Vector3 } from '../../../core/light/sunlight';
 import { WORLDS as LIVING, airOf } from '../../../makers/worlds/living/record';
 import { hasCloud } from '../../../makers/land/cloud';
 import { geologyOf, oldWorld, sortOf, type MadeKind } from '../../../makers/worlds/made';
+import { broken } from '../../../core/result';
 import { onOld, siteOf } from '../../../makers/worlds/site-place';
 
-/** `eye`, `fwd`, `up`, `sun`: on the world's own old axes, m from its middle; `fov`: degrees from the picture's bottom to its top. */
-export interface LandView { id: string; name: string; made: MadeKind; eye: Vector3; fwd: Vector3; up: Vector3; sun: Vector3; fov: number;   hours?: number;   ev?: number; /** A world in its sky: the way to it, how wide half of it stands there (radians), and whether it has bands of cloud. */ behind?: { way: Vector3; rad: number; giant?: true }; /** A second sun: the way to it, half its width, radians, and its light as a share of the first one's. */ second?: { way: Vector3; rad: number; share: number } }
+export interface LandView {
+  id: string; name: string; made: MadeKind;
+  eye: Vector3; fwd: Vector3; up: Vector3; sun: Vector3; fov: number;
+  hours?: number; ev?: number;
+  behind?: { way: Vector3; rad: number; giant?: true };
+  second?: { way: Vector3; rad: number; share: number };
+}
 // source: cloud/planet-clouds-4, planet-land-2, planet-lava, planet-geology, landforms-dry/water
 const SHEETS: Readonly<Record<string, Partial<BodyScene>>> = {
   'lava-night': { exposed: Math.log2(2e5) }, 'lava-orbit': { share: .97 }, 'lava-ground': { share: .99 }, 'lava-field': { exposed: Math.log2(24.5) }, 'lava-air': { exposed: Math.log2(24.5) },
@@ -35,7 +41,32 @@ function oldPicture(v: LandView): Partial<BodyScene> {
   if (geologyOf(v.made)) return { film: 'planet-geology', exposed: 0 };
   return site ? { film: v.id.startsWith('water-') ? 'landforms-water' : 'landforms', ...own } : own;
 }
-export const LAND_VIEWS = [...views, ...dry, ...water, ...fire, ...kinds, ...lava, ...faults, ...crags, ...earth] as unknown as readonly LandView[];
+interface RawView {
+  id: string; name: string; made: unknown;
+  eye: number[]; fwd: number[]; up: number[]; sun: number[]; fov: number;
+  hours?: number; ev?: number;
+  behind?: { way: number[]; rad: number; giant?: boolean };
+  second?: { way: number[]; rad: number; share: number };
+}
+const isMadeKind = (m: unknown): m is MadeKind =>
+  typeof m === 'string' || (typeof m === 'object' && m !== null && ('geology' in m || 'site' in m || 'grown' in m));
+const vec3 = (v: readonly number[]): Vector3 => {
+  if (v.length !== 3) broken('Land view vector needs three numbers');
+  return [v[0]!, v[1]!, v[2]!];
+};
+function toLandView(v: RawView): LandView {
+  if (!isMadeKind(v.made)) broken(`Invalid land view kind for ${v.id}`);
+  return {
+    id: v.id, name: v.name, made: v.made,
+    eye: vec3(v.eye), fwd: vec3(v.fwd), up: vec3(v.up), sun: vec3(v.sun), fov: v.fov,
+    ...(v.hours === undefined ? {} : { hours: v.hours }),
+    ...(v.ev === undefined ? {} : { ev: v.ev }),
+    ...(v.behind ? { behind: { way: vec3(v.behind.way), rad: v.behind.rad, ...(v.behind.giant ? { giant: true as const } : {}) } } : {}),
+    ...(v.second ? { second: { way: vec3(v.second.way), rad: v.second.rad, share: v.second.share } } : {}),
+  };
+}
+const RAW_VIEWS: readonly RawView[] = [...views, ...dry, ...water, ...fire, ...kinds, ...lava, ...faults, ...crags, ...earth];
+export const LAND_VIEWS: readonly LandView[] = RAW_VIEWS.map(toLandView);
 export const worldName = (m: MadeKind) => typeof m === 'string' ? m : 'geology' in m ? m.geology : 'site' in m ? m.site : m.grown;
 const OPEN = { ...LIVING.wet, gravity: 9.81, rivers: false } as const;
 const SEA = { ...LIVING.wet, gravity: 9.81, clouds: 'off', rivers: false } as const;

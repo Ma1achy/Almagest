@@ -27,7 +27,7 @@ export const normal = (n: Name, lane: number) => probit(uniform(n, lane));
 export function flicker(n: Name, lane: number, tGyr: number, tauGyr: number) {
   const x = tGyr / tauGyr + uniform(n, lane), k = Math.floor(x), f = x - k;
   const w = f * f * f * (f * (6 * f - 15) + 10), at = (i: number) => normal({ hi: n.hi ^ Math.imul(i, 0x9e3779b1), lo: n.lo }, lane + 1);
-  return (at(k) * (1 - w) + at(k + 1) * w) / Math.sqrt((1 - w) ** 2 + w * w);
+  return (at(k) * (1 - w) + at(k + 1) * w) / Math.sqrt(det.whole(1 - w, 2) + w * w);
 }
 export function wave(n: Name, lane: number, tau: number) {
   const shift = uniform(n, lane), at = (i: number) => normal({ hi: n.hi ^ Math.imul(i, 0x9e3779b1), lo: n.lo }, lane + 1);
@@ -36,7 +36,7 @@ export function wave(n: Name, lane: number, tau: number) {
     const x = t / tau + shift, i = Math.floor(x), f = x - i;
     if (i !== k) { a = i === k + 1 ? b : at(i); b = at(i + 1); k = i; }
     const w = f * f * f * (f * (6 * f - 15) + 10);
-    return (a * (1 - w) + b * w) / Math.sqrt((1 - w) ** 2 + w * w);
+    return (a * (1 - w) + b * w) / Math.sqrt(det.whole(1 - w, 2) + w * w);
   };
 }
 

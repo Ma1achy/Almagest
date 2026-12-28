@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { grown } from '../../../../../src/makers/fauna/cast/index';
 import old from './index.reference.json';
 
-/** Microraptor at a run, by the old program (cloud/dinosaurs, `dinosaurs casts/run.cast OUT coarse=100000`: the bare net of its skin, then eyes, horn and feathers). */
+// source: cloud/dinosaurs
 it('grows an animal of a cast as the old program did: skin, eyes and claws, weight and place of every part', () => {
   const g = valueOf(grown({ file: 'run', name: 'a' }, { px: 1 })); expect(g.points).toBe(old.points); expect(g.mass).toBeCloseTo(old.kg, 3); expect(g.scene.mat.length).toBeGreaterThanOrEqual(old.mats.length);
   old.meshes.slice(0, 4).forEach((o, i) => {

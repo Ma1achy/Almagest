@@ -28,12 +28,11 @@ function bilinearLog(table: number[][], te: number, ne: number) {
   return 10 ** ((1 - ft) * ((1 - fn) * r0[j0]! + fn * r0[j1]!) + ft * ((1 - fn) * r1[j0]! + fn * r1[j1]!));
 }
 
-/** Case B emissivity 4 pi j / (n_e n_p), erg cm^3 s^-1 (log-interpolated, as SH95 recommend). */
+// source: SH95 Case B emissivity 4πj/(nₑ nₚ), log interpolation.
 export function caseBEmissivity(line: CaseBLine, teK = 1e4, neCm3 = 100) {
   return bilinearLog(caseB.lines[line].log10Emissivity, teK, neCm3);
 }
 
-/** Total Case B recombination coefficient, cm^3 s^-1. */
 export function alphaB(teK = 1e4, neCm3 = 100) {
   return bilinearLog(caseB.log10AlphaB, teK, neCm3);
 }
@@ -46,7 +45,6 @@ export function caseBPerPhoton(line: CaseBLine, teK = 1e4, neCm3 = 100) {
 export function alphaEff(line: CaseBLine, teK = 1e4, neCm3 = 100) {
   return caseBEmissivity(line, teK, neCm3) / (H_ERG_S * C_UM_S / lineRestUm(line));
 }
-
 
 export function throughputAt(bandId: string, um: number) {
   const c = BANDS[bandId];

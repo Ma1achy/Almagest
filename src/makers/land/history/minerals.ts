@@ -1,7 +1,7 @@
 import { crustOf } from './crust';
 import type { Inventory } from '../../../universe/elements';
 type V3 = [number, number, number];
-// Eye response: the multi-lobe fits of Wyman, Sloan and Shirley 2013 (PRIOR), and linear sRGB from XYZ.
+// source: Wyman, Sloan and Shirley 2013 (PRIOR), linear sRGB from XYZ
 const lobe = (x: number, m: number, a: number, b: number) => Math.exp(-0.5 * ((x - m) * (x < m ? a : b)) ** 2);
 export function cie(um: number): V3 {
   const x = um * 1000;

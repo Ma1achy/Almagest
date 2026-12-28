@@ -53,7 +53,6 @@ export function room(F: number, seed: number): Room {
   return { F, mols, segs, lo, n, cells };
 }
 
-/** Eye, what it looks at and the sun of the old picture, nm; its width of view F there. */
 export const OLD = { F: 130, eye: [0, -0.55 * 130, 1.9 * 130] as Vector3, to: [0, 0, -8] as Vector3, sun: unit([-0.62, 0.55, 0.52]) };
 export function seats(F: number, seed: number): { people: Float32Array<ArrayBuffer>; balls: Float32Array<ArrayBuffer>; grid: Uint32Array<ArrayBuffer>; shape: Float32Array<ArrayBuffer> } {
   const R = room(F, seed), n = R.mols.length + R.segs.length, people = new Float32Array(20 * n), whole = new Int32Array(people.buffer), balls: number[] = [], heads = new Uint32Array(R.cells.length + 1), lists: number[] = [];

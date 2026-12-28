@@ -12,7 +12,6 @@ const BLOCK_M = 2000, FAR_M = 8000, SEAM_M = 12;
 export const WIDEST_STREWN_M = 60, COLOUR_M = [30, 6] as const;
 export const blockLevel = (radiusM: number): number => Math.max(0, Math.round(Math.log2(Math.PI / 2 * radiusM / BLOCK_M)));
 
-/** One block's piece: its middle on the world, the maker's axes there, and the maker's coordinates of that middle, m. */
 export interface Block { mid: Vector3; x: Vector3; y: Vector3; at: [number, number]; heading: number; radiusM: number }
 const blocks = new Map<string, Block>(), MOST = 400;
 export function blockOf(radiusM: number, seed: number, face: number, i: number, j: number): Block {
@@ -40,7 +39,6 @@ function gathered(radiusM: number, seed: number, n: number, at: (i: number) => V
 export function strew(s: Strewn, seed: number, radiusM: number, n: number, at: (i: number) => Vector3, h: Float64Array): void {
   for (const g of gathered(radiusM, seed, n, at)) { const z = broadAt(wideOf(s), g.points); g.which.forEach((i, k) => { h[i] = h[i]! + g.share[k]! * z[k]!; }); }
 }
-/** What its full ground has over the broad lie, m, its three colours, and how much they count at texels so wide. */
 export function strewnPaint(s: Strewn, seed: number, radiusM: number, texel: number, n: number, at: (i: number) => Vector3): { more: Float32Array; sent: Float32Array; way: Uint8Array; colour: number } {
   const out = { more: new Float32Array(n), sent: new Float32Array(3 * n), way: new Uint8Array(n), colour: smooth(COLOUR_M[0], COLOUR_M[1], texel) }, best = new Float32Array(n);
   for (const g of gathered(radiusM, seed, n, at)) {

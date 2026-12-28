@@ -1,6 +1,6 @@
 import type { Item } from '../../makers/records/things';
 
-export interface KindScene<R = any, P = any> {
+export interface KindScene<R = any, P = object> {
   name: string;
   items: readonly Item<R, P>[];
   eye: readonly [number, number, number]; to: readonly [number, number, number];

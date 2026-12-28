@@ -1,16 +1,16 @@
+import type { Pixels } from '../../core/units';
 import { broken } from '../../core/result';
 import type { Progress } from '../../core/progress';
 
 export type Status = (message: string, act?: () => void, label?: string) => void;
 export type EngineState = 'starting' | 'running' | 'recovering' | 'stopped';
-export interface EngineNews { state: EngineState; text: string; act?: () => void; label?: string;   seconds?: number;   note?: string;   progress?: Progress }
+export interface EngineNews { state: EngineState; text: string; act?: () => void; label?: string; seconds?: number; note?: string; progress?: Progress }
 export const ENGINE_EVENT = 'almagest:engine';
 export type Phase = 'starting' | 'ready' | 'reconnecting' | 'failed' | 'closed';
 export type Fault = 'unknown' | 'destroy' | 'adapter' | 'fallback' | 'limits' | 'pipeline' |
   'canvas' | 'hdr' | 'oom' | 'heap' | 'map' | 'slow';
 
-/** The render size for a canvas: device limits, the quality tier and a learned safe area (pixels). */
-export function viewport(width: number, height: number, limits: GPUSupportedLimits, tier: number, maxArea = Infinity) {
+export function viewport(width: Pixels, height: Pixels, limits: GPUSupportedLimits, tier: number, maxArea = Infinity) {
   if (![width, height].every(Number.isFinite)) broken('Invalid canvas dimensions');
   width = Math.max(64, width);
   height = Math.max(64, height);
@@ -39,5 +39,4 @@ export class Refused extends Error {
 
 export const GOOD_MS = 10 * 60_000;
 export const BACK_MS = 3 * 60_000;
-/** Clean drawing of the whole scene after which the count of attempts begins anew. The first frames say nothing: the march is not in them. */
 export const STEADY_MS = 30_000;

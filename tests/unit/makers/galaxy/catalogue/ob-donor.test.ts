@@ -8,7 +8,6 @@ import { SplatBufferWriter } from '../../../../../src/makers/galaxy/subsystems/w
 import { packHalf2x16AsU32 } from '../../../../../src/makers/galaxy/types';
 import {
   buildCanonicalObDonorCatalogue,
-  type OfflineDonorRequest,
 } from '../../../../../tools/ob-donor-catalogue';
 
 const digest = (values: ArrayBufferView) => createHash('sha256')
@@ -110,6 +109,7 @@ describe('offline canonical OB donor catalogue', () => {
     { presetId: 'spiral', sceneRevision: 'caller-chosen' },
     { presetId: 'spiral', camera: { zoom: 14 } },
   ])('rejects out-of-contract or transient input %j', (recipe) => {
-    expect(() => buildCanonicalObDonorCatalogue(recipe as unknown as OfflineDonorRequest)).toThrow();
+    // @ts-expect-error
+    expect(() => buildCanonicalObDonorCatalogue(recipe)).toThrow();
   });
 });

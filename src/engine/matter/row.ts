@@ -6,7 +6,7 @@ export const MATERIAL_WORDS = 16;
 export const OWN_NUMBERS = 10;
 const ANSWERS: (keyof Answers)[] = ['heat', 'water', 'wind', 'life', 'touch', 'time', 'radiation'];
 
-/** A thickness as one byte: 0 is none, 1 to 255 run evenly in the logarithm from 1 um to 0.1 m. */
+// source: logarithmic thickness, codes 1–255 span 1 µm to 0.1 m
 const THIN = { from: 1e-6, to: 0.1 } as const, THIN_LN = Math.log(THIN.to / THIN.from);
 const thinByte = (m: number) => m > 0 ? 1 + Math.round(254 * Math.min(Math.max(Math.log(m / THIN.from) / THIN_LN, 0), 1)) : 0;
 const two16 = (a: number, b: number) => ((b & 0xffff) << 16 | (a & 0xffff)) >>> 0;

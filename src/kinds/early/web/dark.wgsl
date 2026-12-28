@@ -1,6 +1,6 @@
 // source: cloud/early-universe flight.py (dark_frame)
 struct Dark {
-  size: vec2f, tan: f32, gone: f32,   // picture; half its width at distance one; Mpc since the last galaxies
+  size: vec2f, tan: f32, gone: f32,
   fog: vec4f,
   glow: vec4f,
 }

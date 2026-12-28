@@ -1,10 +1,9 @@
 // #import ../noise.wgsl
 // #import ../layer.wgsl
-// A disc under gas that still falls in (photoreal/tools/objects/discs-systems/field.py: noise, sheared, surface, infall, dens, step_size; transfer.py: march), line by line: starlight scattered once along each
-// ray, light scattered many times and the warmth of the dust from tables (kinds/young-disc/belts/field.gpu.ts), and what all of it takes away. Lengths in au; densities in g/cm2 along an au.
+// source: photoreal/tools/objects/discs-systems/field.py, transfer.py; au, g/cm2
 struct Field {
   near: vec4f, right: vec4f, up: vec4f, fwd: vec4f,
-  star: vec4f, warm: vec4f, unit: vec4f,              // light at 1 au and how far dust goes; h nu / k over 5772 K and the inner edge; light of 1 and a step's length
+  star: vec4f, warm: vec4f, unit: vec4f,
   wide: vec4f,
   tall: vec4f,
   hole: vec4f,
@@ -37,7 +36,6 @@ fn sheared(sr: f32, sphi: f32, sz: f32, sh: f32) -> f32 {
   for (var so = 0; so < 4; so++) { st += samp * value(vec3f(slr * sn, (sphi / 6.2831853 + slr * 0.75) * f32(sm), sz / (2.5 * sh * sr) * f32(so + 1)), sm, i32(m.seed.x) + so); sn *= 2.1; sm *= 2; samp *= 0.62; }
   return st;
 }
-// Columns of small and large grains at a radius of the disc, g/cm2.
 fn surface(ur: f32) -> vec2f {
   let rin = m.warm.w; if (ur < rin * 0.75 || ur > m.star.w) { return vec2f(0.0); }
   let ux = ur / m.wide.z; let edge = exp(-pow(min(0.9 * rin / ur, 1.3), 24.0)); var us = m.wide.x * pow(ux, -m.wide.w) * exp(-pow(ux, 2.0 - m.wide.w)) * edge;

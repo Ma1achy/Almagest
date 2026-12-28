@@ -1,4 +1,3 @@
-
 const f = Math.fround;
 
 export const THETA = 0.7;
@@ -49,7 +48,6 @@ export class SelfTree {
   private ox = new Float64Array(0);
   private oy = new Float64Array(0);
   private oz = new Float64Array(0);
-  /** the eight children of a node (0 = none) and, for a leaf, its source (−1 = none) */
   private kid = new Int32Array(0);
   private leaf = new Int32Array(0);
   private count = 0;

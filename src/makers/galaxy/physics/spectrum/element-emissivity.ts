@@ -37,7 +37,6 @@ export class ElementEmissivity {
     const i = Math.min(Math.floor(x), meta.nT - 2), a = f(i), b = f(i + 1);
     return a > 0 && b > 0 ? Math.exp(Math.log(a) * (1 - x + i) + Math.log(b) * (x - i)) : a * (1 - x + i) + b * (x - i);
   }
-  /** Energy radiated between two photon energies (eV), erg cm^3 s^-1 per n_e n_H. */
   power(loEv: number, hiEv: number, T: number) {
     return ElementEmissivity.interp((j) => {
       let s = 0;
@@ -48,12 +47,6 @@ export class ElementEmissivity {
       return s;
     }, T);
   }
-  /**
-   * 4 pi j_nu / (n_e n_H) averaged over a passband, erg cm^3 s^-1 Hz^-1, at
-   * each table temperature: the row a march would read. Lines are spread
-   * over bins 2 % wide, so a narrower filter does not resolve them. Outside
-   * 1 mm to 200 keV only free-free on H and He is counted.
-   */
   channel(b: Passband): Float64Array {
     const n = b.nu.length, x = b.nu.map((v) => Math.log(evOfNu(v) / meta.eLoEv) / meta.dLnE);
     const up = x[n - 1]! >= x[0]!, xs = up ? x : [...x].reverse(), ws = up ? b.weight : [...b.weight].reverse();

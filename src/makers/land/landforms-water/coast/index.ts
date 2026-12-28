@@ -1,12 +1,11 @@
 import { type Region, blur, clamp, cover, distance, fractalNoise2D, hash2D, mix, noise2D, smooth } from '../region.ts';
 
-export interface CoastIn { shore: (x: number, y: number) => number; retreat: number; joint: number; contrast: number; cliff: (x: number, y: number) => number; tide: number; sand: number } // shore: signed distance of the old shore, m, positive on land; retreat: years x speed, m in ordinary rock
+export interface CoastIn { shore: (x: number, y: number) => number; retreat: number; joint: number; contrast: number; cliff: (x: number, y: number) => number; tide: number; sand: number }
 export function strength(X: number, Y: number, q: CoastIn, seed: number): number {
   const a = X * 0.92 + Y * 0.39 + 0.25 * q.joint * noise2D(X / q.joint / 2, Y / q.joint / 2, seed), b = Y * 0.92 - X * 0.39, u = a / q.joint, v = b / (q.joint * 0.62), h = hash2D(Math.floor(u), Math.floor(v), seed + 1), fu = Math.abs(u - Math.floor(u) - 0.5) * 2, fv = Math.abs(v - Math.floor(v) - 0.5) * 2, gap = Math.max(smooth(0.80, 0.97, fu) * (hash2D(Math.round(u), 3, seed) & 1), smooth(0.82, 0.97, fv) * (hash2D(5, Math.round(v), seed) & 1));
   const knot = (hash2D(Math.floor(u), Math.floor(v), seed + 7) & 255) < 20 ? 1.9 * smooth(1, 0.75, Math.max(fu, fv)) : 0;
   return Math.exp(knot + q.contrast * (0.75 * ((h & 255) / 127 - 1) + 0.8 * noise2D(X / q.joint / 5, Y / q.joint / 5, seed + 2) + 0.35 * noise2D(X / q.joint * 1.4, Y / q.joint * 1.4, seed + 3)) - 0.8 * gap);
 }
-/** Arrival time of the sea at every cell, in metres of ordinary rock. */
 export function front(r: Region, q: CoastIn): Float32Array {
   const { n, dx } = r, N = n * n, T = new Float32Array(N).fill(1e9), done = new Uint8Array(N), K = new Float32Array(N); let hk = new Float64Array(1 << 16), hv = new Int32Array(1 << 16), m = 0; const push = (k: number, v: number) => { if (m === hk.length) { const a = new Float64Array(m * 2); a.set(hk); hk = a; const b = new Int32Array(m * 2); b.set(hv); hv = b; } let i = m++; while (i) { const p = (i - 1) >> 1; if (hk[p]! <= k) break; hk[i] = hk[p]!; hv[i] = hv[p]!; i = p; } hk[i] = k; hv[i] = v; }, pop = () => { const v = hv[0]!, k = hk[--m]!, w = hv[m]!; let i = 0; for (;;) { let c = 2 * i + 1; if (c >= m) break; if (c + 1 < m && hk[c + 1]! < hk[c]!) c++; if (hk[c]! >= k) break; hk[i] = hk[c]!; hv[i] = hv[c]!; i = c; } hk[i] = k; hv[i] = w; return v; };
   for (let i = 0; i < N; i++) { const X = (i % n + 0.5) * dx, Y = (((i / n) | 0) + 0.5) * dx, s = q.shore(X, Y); if (s <= 0) { T[i] = s; } K[i] = s <= 0 ? 1 : strength(X, Y, q, r.seed); } for (let i = n + 1; i < N - n - 1; i++) if (T[i]! <= 0 && (T[i + 1]! > 1e8 || T[i - 1]! > 1e8 || T[i + n]! > 1e8 || T[i - n]! > 1e8)) push(0, i);

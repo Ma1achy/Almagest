@@ -1,17 +1,5 @@
-/**
- * Hand-placed dense gas near some young clusters: pillars, trunks, globules,
- * tails and lanes. Only gas is made here. The ultraviolet light then eats into
- * it, throws its shadow and lights its skin (crafted-front.ts); nothing in this
- * file knows where a rim will be.
- *
- * A piece is a chain of tapered capsules. Its surface is folded by the same
- * divergence-free turbulence tile that stirs the ionised gas (stir.ts), at two
- * scales with a phase of its own, and its density varies by the tile's fourth
- * channel, so no two pieces share an outline. The gas comes out of what the
- * front has swept up on its way (`share` of it), so the natural front stays put.
- *
- * Units: pc from the star, H per cm^3. Tags: [R] read, [M] recalled, [A] assumed.
- */
+import type { Parsecs, HydrogenPc3PerCm3 } from '../../../laws/types';
+// source: Crafted gas folds from stir.ts. [R] read, [M] recalled, [A] assumed.
 import { random } from '../../gas/clouds';
 import { PC_CM } from '../../gas/light/ionisation';
 import type { FrontMap } from '../front';
@@ -22,11 +10,10 @@ export interface Segment { a: Vector3; b: Vector3; ra: number; rb: number; na: n
 export interface Piece {
   kind: PieceKind; segments: Segment[];
   centre: Vector3; reach: number;
-  /** Its turbulence: longest period (pc), fold depth (pc) and its place in the tile. */
-  period: number; fold: number; phase: Vector3;
+  period: Parsecs; fold: Parsecs; phase: Vector3;
   rough: number;
 }
-export interface CraftedGas { pieces: Piece[]; /** Hydrogen in them, H per cm^3 x pc^3. */ hydrogen: number;   share: number }
+export interface CraftedGas { pieces: Piece[]; hydrogen: HydrogenPc3PerCm3;   share: number }
 
 export const CRAFT_SEGMENTS = 96, CRAFT_PIECES = 24;
 // source: ESTIMATE
@@ -42,10 +29,7 @@ export const craftProfile = (x: number) => x > 2.2 ? 0 : Math.exp(-1.5 * x * x *
 
 export type TileRead = (u: readonly number[]) => ArrayLike<number>;
 
-export interface CraftSample { n: number; /** Radius of the capsule that set it, pc. */ radius: number; /** Free distance to the nearest piece, pc. */ gap: number }
-/**
- * Crafted gas at p averaged over about `width` pc. `only`: the pieces to look at.
- */
+export interface CraftSample { n: number; radius: Parsecs; gap: Parsecs }
 export function craftDensity(g: CraftedGas, tile: TileRead, p: readonly number[], width: number, out: CraftSample, only?: readonly number[]) {
   out.n = 0; out.radius = 1; out.gap = 1e9;
   const count = only ? only.length : g.pieces.length;
@@ -79,8 +63,6 @@ export function craftDensity(g: CraftedGas, tile: TileRead, p: readonly number[]
 }
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-
-/** Gas a front map holds in its walls, H per cm^3 x pc^3. */
 export function sweptGas(m: FrontMap) {
   let sum = 0;
   for (let t = 0; t < m.n * m.n; t++) sum += 4 * Math.PI * m.solid[t]! * m.closed[t]! * m.swept[t]! / PC_CM * m.R[t]! ** 2;
@@ -89,9 +71,7 @@ export function sweptGas(m: FrontMap) {
 
 export interface CraftSite {
   seed: number; key: number; ageMyr: number;
-  /** Mean front radius, pc, and the front toward a unit direction. */
   meanR: number; front: (d: Vector3) => number;
-  /** Hydrogen the front has swept up, H per cm^3 x pc^3 (sweptGas). */
   swept: number;
 }
 
@@ -210,7 +190,12 @@ export function craftGas(s: CraftSite): CraftedGas {
   };
   const homes: Vector3[] = [], families = 1 + q.count(1.5);
   const size = (l: number) => l * q.ln(0.15, 0.3);
-  const near = (d: Vector3) => { const e = q.side(d), f = cross(d, e); let r = s.front(d); for (const [a, b] of [[0.1, 0], [-0.1, 0], [0, 0.1], [0, -0.1]] as const) r = Math.min(r, s.front(unit(add(add(d, e, a), f, b)))); return r; };
+  const near = (d: Vector3) => {
+    const e = q.side(d), f = cross(d, e);
+    let r = s.front(d);
+    for (const [a, b] of [[0.1, 0], [-0.1, 0], [0, 0.1], [0, -0.1]] as const) r = Math.min(r, s.front(unit(add(add(d, e, a), f, b))));
+    return r;
+  };
   for (let g = 0; g < families; g++) {
     const home = wall(), members = 1 + q.count(1.5), long = Math.min(R * q.ln(0.4, 0.4), q.ln(7.5, 0.4));
     homes.push(home);
@@ -228,7 +213,10 @@ export function craftGas(s: CraftSite): CraftedGas {
     put('hook', trunk(q, d, F, L, size(L) * 1.2, q.ln(14000, 0.4), 0.08, (q.u() < 0.5 ? -1 : 1) * q.in(0.7, 1.3), 3, 0));
   } else if (wild < 0.5) {
     const d = wall(), e = q.side(d), F = s.front(d), w = q.in(0.18, 0.4), h = F * q.in(0.15, 0.4), r = Math.min(F, 14) * q.ln(0.02, 0.3), n = q.ln(24000, 0.4), at: Vector3[] = [];
-    for (let i = 0; i <= 7; i++) { const a = Math.PI * i / 7; at.push(add(add(add([0, 0, 0], d, F * 1.05 - h * Math.sin(a) * q.in(0.85, 1.15)), e, -w * F * Math.cos(a) * q.in(0.9, 1.1)), cross(d, e), 0.05 * F * q.n())); }
+    for (let i = 0; i <= 7; i++) {
+      const a = Math.PI * i / 7;
+      at.push(add(add(add([0, 0, 0], d, F * 1.05 - h * Math.sin(a) * q.in(0.85, 1.15)), e, -w * F * Math.cos(a) * q.in(0.9, 1.1)), cross(d, e), 0.05 * F * q.n()));
+    }
     put('arch', chain(at, at.map((_, i) => r * (1 + 1.8 * Math.abs(i / 3.5 - 1) ** 3) * q.in(0.6, 1.4)), at.map(() => n * q.in(0.6, 1.4))));
   }
   for (let k = q.count(1.1); k > 0; k--) for (const g of lane(q, R, s.front)) put('lane', g);
@@ -256,15 +244,17 @@ export function craftGas(s: CraftSite): CraftedGas {
   return made;
 }
 
-/**
- * Hydrogen of one piece, H per cm^3 x pc^3, by cells of its smooth shape: the folds
- * move gas without making any and the roughness has unit mean.
- */
 export function pieceHydrogen(p: Piece, cells = 6000) {
   const smoothPiece: CraftedGas = { pieces: [{ ...p, fold: 0 }], hydrogen: 0, share: 0 }, flat = () => ZERO, out: CraftSample = { n: 0, radius: 1, gap: 0 };
   const lo: Vector3 = [1e9, 1e9, 1e9], hi: Vector3 = [-1e9, -1e9, -1e9];
   let r = 1e9;
-  for (const s of p.segments) { r = Math.min(r, s.ra, s.rb); for (let a = 0; a < 3; a++) for (const [e, w] of [[s.a, s.ra], [s.b, s.rb]] as const) { lo[a] = Math.min(lo[a]!, e[a]! - 1.6 * w); hi[a] = Math.max(hi[a]!, e[a]! + 1.6 * w); } }
+  for (const s of p.segments) {
+    r = Math.min(r, s.ra, s.rb);
+    for (let a = 0; a < 3; a++) for (const [e, w] of [[s.a, s.ra], [s.b, s.rb]] as const) {
+      lo[a] = Math.min(lo[a]!, e[a]! - 1.6 * w);
+      hi[a] = Math.max(hi[a]!, e[a]! + 1.6 * w);
+  }
+  }
   const vol = (hi[0] - lo[0]) * (hi[1] - lo[1]) * (hi[2] - lo[2]), h = Math.max(0.6 * r, Math.cbrt(vol / cells));
   const n = lo.map((l, a) => Math.max(1, Math.ceil((hi[a]! - l) / h))), cell = lo.map((l, a) => (hi[a]! - l) / n[a]!);
   const undo = Math.exp(0.5 * p.rough ** 2 * (CRAFT_ROUGH[0] ** 2 + CRAFT_ROUGH[1] ** 2));

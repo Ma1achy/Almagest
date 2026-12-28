@@ -10,7 +10,7 @@ it('uploads the field once per destination and restores CPU weights each time', 
   Object.assign(camera, { orbitDistance: 20912.27087115975, panGal: [0.95, 0.42, 0], inclDeg: 22, azDeg: 18, paDeg: 0, sensorShortMm: 6.4, framingCrop: 1, focalLength_mm: 1.28e7 });
   const reserved = resolvedStarFracOf(params, data.structureCtx), field = new StellarField(), weights = new Float32Array(65540);
   let bytes = 0;
-  const device = { queue: { writeBuffer: (_b: unknown, _o: number, _raw: ArrayBuffer, _from: number, length: number) => { bytes += length; } } } as unknown as GPUDevice;
+  const device = { queue: { writeBuffer: (_b: unknown, _o: number, _raw: ArrayBuffer, _from: number, length: number) => { bytes += length; } } };
   const buffer = {} as GPUBuffer, put = (start = 0, target = buffer) => field.upload(device, target, start, weights, data, camera, reserved);
   const n = put(); expect(n).toBeGreaterThan(0);
   weights.fill(0); put(); expect(weights[n-1]).toBe(1); expect(bytes).toBe(n*64);
@@ -21,7 +21,7 @@ it('uploads the field once per destination and restores CPU weights each time', 
 it('compares projected records bitwise and rewrites the tail after it was occupied by another list', () => {
   const records = new Float32Array(16*5), u = new Uint32Array(records.buffer);
   const rows = new StellarUpload(), writes: [number, number][] = [];
-  const queue = { writeBuffer(_b: unknown, offset: number, _src: unknown, _at: number, bytes: number) { writes.push([offset, bytes]); } } as GPUQueue;
+  const queue = { writeBuffer(_b: unknown, offset: number, _src: unknown, _at: number, bytes: number) { writes.push([offset, bytes]); } };
   const dest = {} as GPUBuffer;
   const draw = (count = 5) => rows.write(queue, dest, 2, records, count, true);
   draw(); draw(); expect(writes).toEqual([[128,320]]);

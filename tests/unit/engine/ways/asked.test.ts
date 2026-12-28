@@ -1,17 +1,27 @@
-import { expect, it } from 'vitest';
+import { defaultCamera } from '../../../../src/core/camera/state';
+import { BareTravel } from '../../../../src/session/flight/travel';
+import { flightFrames } from '../../../../src/universe/time/scene-frames';
+import { expect, it, vi } from 'vitest';
 import { sourceOfWorld } from '../../../../src/engine/ways/world-source';
 import { worldFor } from '../../../../src/engine/fields/near';
 import { groundHeight } from '../../../../src/makers/worlds/land/ground/relief';
 import { unitDir } from '../../../../src/makers/ways';
-import type { BareSession } from '../../../../src/session/index';
+import { sessionFor } from '../session';
 import { askBare } from '../../../../src/ui/agent/serve';
 import { makeSystem } from '../../../../src/universe/systems/make';
 
 // source: the world of the test scene in engine/worlds/scene.ts: Mars's size and pull, thin air.
 const LAND = { seed: 4, gravity: 3.71, oldestGyr: 3.85 }, RADIUS_M = 3.3895e6;
-const system = Array.from({ length: 25 }, (_, i) => makeSystem({ seed: i + 1, mass: 1, age: 4.6, metals: 0 })).find(s => s.bodies.filter(b => b.kind === 'planet').length > 1)!, [first, second] = system.bodies.filter(b => b.kind === 'planet');
-const world = { id: 'world', air: 610, warmth: 285 };
-const session = { clock: { now: 0n }, camera: { width: 1, height: 1 }, debug: {}, travel: { stars: { system }, target: '', grounded: [world], sphere: () => ({ land: LAND, radiusM: RADIUS_M }) } } as unknown as BareSession;
+const system = Array.from({ length: 25 }, (_, i) => makeSystem({ seed: i + 1, mass: 1, age: 4.6, metals: 0 }))
+  .find(s => s.bodies.filter(b => b.kind === 'planet').length > 1)!;
+const [first, second] = system.bodies.filter(b => b.kind === 'planet');
+const world = { ...first!, id: 'world', air: 610, warmth: 285 };
+const session = sessionFor(1, defaultCamera(1, 1));
+session.flightFrames = () => flightFrames(1);
+const travel = session.travel = new BareTravel(session, 1);
+travel.stars.system = system;
+vi.spyOn(travel, 'grounded', 'get').mockReturnValue([world]);
+travel.sphere = () => ({ id: world.id, position: [0, 0, 0], temperatureK: world.warmth, land: LAND, radiusM: RADIUS_M });
 const ask = async (words: string) => (await askBare(session, words.split(' '), () => Promise.resolve(undefined))).value;
 
 it('finds a cart its way over the ground that is drawn, and reads where it is later', async () => {
@@ -22,7 +32,8 @@ it('finds a cart its way over the ground that is drawn, and reads where it is la
 }, 60_000);
 it('says that nobody can breathe there', async () => { await expect(ask('way find walker 10 20 10.4 20.5')).rejects.toThrow(/pressure 610 Pa/); }, 60_000);
 it('stands on the same ground at every width of cell, to its bumps', () => {
-  const source = sourceOfWorld({ address: 'w', radiusM: RADIUS_M, land: LAND, pressurePa: 610, warmthK: 220 }), heights = [2000, 200, 20].map(cellM => source.sample([0.8, 0.5, 0.33], cellM, 0n).heightM);
+  const source = sourceOfWorld({ address: 'w', radiusM: RADIUS_M, land: LAND, pressurePa: 610,
+    warmthK: 220 }), heights = [2000, 200, 20].map(cellM => source.sample([0.8, 0.5, 0.33], cellM, 0n).heightM);
   const drawn = groundHeight(worldFor(LAND, RADIUS_M), 13)([...unitDir([0.8, 0.5, 0.33])]);
   heights.forEach((h, i) => { expect(Math.abs(h - drawn), `${i}`).toBeLessThan([20, 3, 0.5][i]!); });
 });

@@ -1,35 +1,72 @@
-//! `animal NAME kind=RECORD at=x,y yaw=deg seed= size= age= cond= gape= go=SPEED,SECONDS` ; `bend NAME BONES flex side twist` turns joints after the walk has set the feet; `camera eye= look=` or `camera aim=NAME,BONE off=x,y,z shift=x,y,z`, `fov= size=`; `view KEY VALUES` goes to the tracer; `land FILE` is ground written by `../animals-2/place.ts`.
 use crate::hide::Hide;
-use ::body::{body::{Body, Who}, bones::Fr, m::*, mesh::Mesh, parts::Stuff as Part, record::{matches, parse, Line}};
+use ::body::{
+    body::{Body, Who},
+    bones::Fr,
+    m::*,
+    mesh::Mesh,
+    parts::Stuff as Part,
+    record::{matches, parse, Line},
+};
 use animals_2::write::{Animal, Mat, Sheet};
 use creature_generator::rig::{middle, Act, Pose, Rig, Way};
-use reptiles::{geo::Stuff, kit::{Beast, Posed}, m::V as T, scales, shade};
+use reptiles::{
+    geo::Stuff,
+    kit::{Beast, Posed},
+    m::V as T,
+    scales, shade,
+};
 
-pub fn read(p: &str) -> String { if let Some(t) = ::body::file(p) { return t; } std::fs::read_to_string(p).unwrap_or_else(|e| panic!("{p}: {e}")) }
-fn dir() -> String { format!("{}/records", ".") }
-fn u(v: T) -> V { V(v.0, v.1, v.2) }
-fn w(v: V) -> T { T(v.0, v.1, v.2) }
+fn u(v: T) -> V {
+    V(v.0, v.1, v.2)
+}
+fn w(v: V) -> T {
+    T(v.0, v.1, v.2)
+}
 
-pub struct One { pub beast: Beast, pub hide: Hide,   pub coat: Vec<Line>, pub rig: Rig, pub mass: f64, pub over: f64, pub kind: String }
+pub struct One {
+    pub beast: Beast,
+    pub hide: Hide,
+    pub coat: Vec<Line>,
+    pub rig: Rig,
+    pub mass: f64,
+    pub over: f64,
+    pub kind: String,
+}
 impl One {
-    pub fn new(kind: &str, who: Who, fine: f32, g: f64) -> One {
+    pub fn new(kind: &str, who: Who, fine: f32, g: f64) -> Option<One> {
         let (kind, stance) = kind.split_once(':').map_or((kind, None), |(a, b)| (a, Some(b)));
-        let path = if kind.contains('/') { kind.to_string() } else { if ::body::file(&format!("{kind}.body")).is_some() || std::path::Path::new(&format!("{}/{kind}.body", dir())).exists() { format!("{}/{kind}", dir()) } else { format!("{}/elsewhere/{kind}", ".") } };
-        let beast = Beast::raise(&(read(&format!("{path}.body")) + &stance.map_or(String::new(), |s| read(&format!("{path}.{s}")))), fine, who);
-        let mut coat = read(&format!("{path}.coat"));
-        if let Some(s) = stance { if let Some(t) = ::body::file(&format!("{path}.{s}.coat")) { coat += &t; } else if let Ok(t) = std::fs::read_to_string(format!("{path}.{s}.coat")) { coat += &t; } }
+        let mut record = ::body::file(&format!("{kind}.body"))?;
+        let mut coat = ::body::file(&format!("{kind}.coat"))?;
+        if let Some(s) = stance {
+            record += &::body::file(&format!("{kind}.{s}"))?;
+            if let Some(extra) = ::body::file(&format!("{kind}.{s}.coat")) {
+                coat += &extra;
+            }
+        }
+        let beast = Beast::raise(&record, fine, who);
+
         let hide = Hide::new(&coat, &beast.body, &beast.skin);
-        let air = crate::hide::line_of(&coat, "air").map_or(0.9, |l| l.name.parse::<f64>().unwrap());
+        let air = crate::hide::line_of(&coat, "air")
+            .map_or(0.9, |l| l.name.parse::<f64>().expect("the bundled coat gives a numeric coefficient"));
         let (c, v) = middle(&beast.skin.m.p, &beast.skin.m.t);
         let mass = v * 1000.0 * air;
         let mut rig = Rig::new(&beast.body, c, mass, g, who.seed);
-        if let Some(l) = crate::hide::line_of(&coat, "straight") { rig.low *= l.name.parse::<f64>().unwrap(); }
+        if let Some(l) = crate::hide::line_of(&coat, "straight") {
+            rig.low *= l.name.parse::<f64>().expect("the bundled coat gives a numeric coefficient");
+        }
         let own = crate::hide::line_of(&coat, "gait");
-        if let Some(l) = &own { let d = l.or("duty", 1.0) as f64; for k in &mut rig.gaits.all { k.duty = (k.duty * d).max(0.2); } }
+        if let Some(l) = &own {
+            let d = l.or("duty", 1.0) as f64;
+            for k in &mut rig.gaits.all {
+                k.duty = (k.duty * d).max(0.2);
+            }
+        }
         let over = own.map_or(0.1, |l| l.or("over", 0.1) as f64);
-        One { beast, hide, rig, mass, over, kind: kind.into(), coat: parse(&coat, &|_| String::new()) }
+        Some(One { beast, hide, rig, mass, over, kind: kind.into(), coat: parse(&coat, &|_| String::new()) })
     }
-    pub fn body(&self) -> &Body { &self.beast.body }
+    pub fn body(&self) -> &Body {
+        &self.beast.body
+    }
     pub fn walk(&self, speed: f64, t: f64, land: &(dyn Fn(f64, f64) -> f64 + Sync)) -> Vec<Fr> {
         let gone = speed * t;
         let l2 = |x: f64, y: f64| land(x - gone, y);
@@ -37,7 +74,11 @@ impl One {
         let x = way.place(t).0 .0 as f32;
         self.stride(&way, t, &l2).fr.into_iter().map(|f| Fr { p: f.p - V(x, 0.0, 0.0), ..f }).collect()
     }
-    pub fn stride(&self, way: &Way, t: f64, land: &(dyn Fn(f64, f64) -> f64 + Sync)) -> Pose { let mut p = self.rig.pose(&self.beast.body, way, t, land); self.level(&mut p.fr); p }
+    pub fn stride(&self, way: &Way, t: f64, land: &(dyn Fn(f64, f64) -> f64 + Sync)) -> Pose {
+        let mut p = self.rig.pose(&self.beast.body, way, t, land);
+        self.level(&mut p.fr);
+        p
+    }
     fn level(&self, fr: &mut [Fr]) {
         let b = self.body();
         for m in b.marks.iter().filter(|m| m.name.starts_with("foot")) {
@@ -48,20 +89,27 @@ impl One {
             let mut on = vec![false; fr.len()];
             on[i] = true;
             for k in i..fr.len() {
-                if b.bones.b[k].up.is_some_and(|q| on[q]) { on[k] = true; }
-                if on[k] { let f = fr[k]; let m = |v: V| now.dir(was.local(v)); fr[k] = Fr { p: now.p + m(f.p - was.p), a: m(f.a), f: m(f.f), o: m(f.o) }; }
+                if b.bones.b[k].up.is_some_and(|q| on[q]) {
+                    on[k] = true;
+                }
+                if on[k] {
+                    let f = fr[k];
+                    let m = |v: V| now.dir(was.local(v));
+                    fr[k] = Fr { p: now.p + m(f.p - was.p), a: m(f.a), f: m(f.f), o: m(f.o) };
+                }
             }
         }
     }
 }
 
-/// Turns bones that match, and all that hangs on them, about their own axes: flex toward the front of the bone, side outward, twist; degrees, held to the record's ranges.
 pub fn bend(b: &Body, fr: &mut [Fr], glob: &str, t: V) {
     let bs = &b.bones.b;
     let mut any = false;
     for i in 0..bs.len() {
         let n = &bs[i].name;
-        if !(matches(glob, n) || matches(glob, n.trim_end_matches(".l").trim_end_matches(".r"))) { continue; }
+        if !(matches(glob, n) || matches(glob, n.trim_end_matches(".l").trim_end_matches(".r"))) {
+            continue;
+        }
         any = true;
         let c = |k: usize, x: f32| x.clamp(bs[i].range[k][0], bs[i].range[k][1]);
         let was = fr[i];
@@ -69,18 +117,33 @@ pub fn bend(b: &Body, fr: &mut [Fr], glob: &str, t: V) {
         let mut on = vec![false; bs.len()];
         on[i] = true;
         for k in i..bs.len() {
-            if bs[k].up.is_some_and(|q| on[q]) { on[k] = true; }
-            if on[k] { let f = fr[k]; let m = |v: V| now.dir(was.local(v)); fr[k] = Fr { p: now.p + m(f.p - was.p), a: m(f.a), f: m(f.f), o: m(f.o) }; }
+            if bs[k].up.is_some_and(|q| on[q]) {
+                on[k] = true;
+            }
+            if on[k] {
+                let f = fr[k];
+                let m = |v: V| now.dir(was.local(v));
+                fr[k] = Fr { p: now.p + m(f.p - was.p), a: m(f.a), f: m(f.f), o: m(f.o) };
+            }
         }
     }
     assert!(any, "bend: no bone '{glob}'");
 }
 
 #[derive(Clone, Copy, Debug)]
-pub struct Eye { pub at: V, pub to: V, pub tan: f32, pub w: f32, pub tall: f32, /** Instead: as wide everywhere, m; 0 when the eye counts. */ pub even: f32 }
+pub struct Eye {
+    pub at: V,
+    pub to: V,
+    pub tan: f32,
+    pub w: f32,
+    pub tall: f32,
+    pub even: f32,
+}
 impl Eye {
     pub fn px(&self, p: V) -> f32 {
-        if self.even > 0.0 { return self.even; }
+        if self.even > 0.0 {
+            return self.even;
+        }
         let f = (self.to - self.at).unit();
         let d = p - self.at;
         let z = d.dot(f);
@@ -116,7 +179,10 @@ pub fn cover(o: &One, p: &Posed, eye: &Eye, inv: &(dyn Fn(V) -> V + Sync), scale
         let lift = |l: &dyn Fn(usize) -> V, n: &dyn Fn(usize) -> V| {
             let x = mix3(l);
             let mut o = V::default();
-            for i in 0..3 { let (c, m) = (l(q[i]), n(q[i])); o += (x - m * (x - c).dot(m)) * k[i]; }
+            for i in 0..3 {
+                let (c, m) = (l(q[i]), n(q[i]));
+                o += (x - m * (x - c).dot(m)) * k[i];
+            }
             x * 0.4 + o * 0.6
         };
         let (r, r_n) = (lift(&rp, &rn), mix3(&rn).unit());
@@ -136,29 +202,69 @@ pub fn cover(o: &One, p: &Posed, eye: &Eye, inv: &(dyn Fn(V) -> V + Sync), scale
         let g = g * (1.0f32).min(2.2 / g.len().max(1e-6));
         (w(x + n * h), w((n - g).unit()), o.hide.stuff(r, r_n, q, k, &rg, seam, tone), [0.0, 0.0])
     });
-    let col = m.stuff.iter().enumerate().map(|(i, s)| byte(u(shade::skin3(s, &seen())), (i as f32 * 0.618_034).fract())).collect();
-    let mat = m.tri.iter().map(|t| { let r = m.stuff[t[0] as usize].rough; (0..5).min_by(|a, b| (LEVELS[*a] - r).abs().total_cmp(&(LEVELS[*b] - r).abs())).unwrap() as u32 }).collect();
+    let col =
+        m.stuff.iter().enumerate().map(|(i, s)| byte(u(shade::skin3(s, &seen())), (i as f32 * 0.618_034).fract())).collect();
+    let mat = m
+        .tri
+        .iter()
+        .map(|t| {
+            let r = m.stuff[t[0] as usize].rough;
+            (0..5).min_by(|a, b| (LEVELS[*a] - r).abs().total_cmp(&(LEVELS[*b] - r).abs())).expect("the scale table has levels")
+                as u32
+        })
+        .collect();
     let n = m.pos.len();
-    Sheet { m: Mesh { p: m.pos.iter().map(|p| u(*p) * scale).collect(), n: m.nrm.iter().map(|p| u(*p)).collect(), t: m.tri }, uv: vec![[0.0; 2]; n], col, mat }
+    Sheet {
+        m: Mesh { p: m.pos.iter().map(|p| u(*p) * scale).collect(), n: m.nrm.iter().map(|p| u(*p)).collect(), t: m.tri },
+        uv: vec![[0.0; 2]; n],
+        col,
+        mat,
+    }
 }
 
 pub fn mats(h: &Hide) -> Vec<Mat> {
-    let mut o: Vec<Mat> = LEVELS.iter().map(|r| { let mut m = Mat::new(4); m.refl = V::all(BRIGHT); m.rough = *r; m.f0 = 0.040; m }).collect();
+    let mut o: Vec<Mat> = LEVELS
+        .iter()
+        .map(|r| {
+            let mut m = Mat::new(4);
+            m.refl = V::all(BRIGHT);
+            m.rough = *r;
+            m.f0 = 0.040;
+            m
+        })
+        .collect();
     let mut e = Mat::new(41);
-    e.refl = h.iris; e.tran = h.iris2; e.nv = h.pupil;
+    e.refl = h.iris;
+    e.tran = h.iris2;
+    e.nv = h.pupil;
     let mut k = Mat::new(43);
-    k.refl = V::all(BRIGHT); k.rough = 0.40; k.bump = 0.35; k.moss = 0.5;
+    k.refl = V::all(BRIGHT);
+    k.rough = 0.40;
+    k.bump = 0.35;
+    k.moss = 0.5;
     let mut q = Mat::new(4);
-    q.refl = V::all(BRIGHT); q.rough = 0.44; q.f0 = 0.040;
+    q.refl = V::all(BRIGHT);
+    q.rough = 0.44;
+    q.f0 = 0.040;
     let mut t = Mat::new(4);
-    t.refl = V::all(BRIGHT); t.tran = V(0.22, 0.12, 0.07); t.rough = 0.5;
-    o.push(e); o.push(k); o.push(q); o.push(t);
+    t.refl = V::all(BRIGHT);
+    t.tran = V(0.22, 0.12, 0.07);
+    t.rough = 0.5;
+    o.push(e);
+    o.push(k);
+    o.push(q);
+    o.push(t);
     o
 }
 
-/// The band skins are coloured for: what eyes see, or, with `near=1`, the near infrared at 850 nm.
 pub static NEAR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-pub fn seen() -> shade::Band { if NEAR.load(std::sync::atomic::Ordering::Relaxed) { shade::Band::NEAR } else { shade::Band::SEEN } }
+pub fn seen() -> shade::Band {
+    if NEAR.load(std::sync::atomic::Ordering::Relaxed) {
+        shade::Band::NEAR
+    } else {
+        shade::Band::SEEN
+    }
+}
 
 pub fn dress(o: &One, fr: Vec<Fr>, eye: &Eye, inv: &(dyn Fn(V) -> V + Sync), scale: f32, coarse: f32) -> Animal {
     let b = o.body();
@@ -168,37 +274,74 @@ pub fn dress(o: &One, fr: Vec<Fr>, eye: &Eye, inv: &(dyn Fn(V) -> V + Sync), sca
     let rest = b.hard(&b.bones.rest(), 1.0);
     for (h, q) in b.hard(&p.fr, 1.0).into_iter().zip(rest) {
         let n = h.m.t.len();
-        let (mi, col): (u32, Vec<[u8; 4]>) = if h.stuff == Part::Eye { (5, vec![[128; 4]; h.m.p.len()]) } else {
+        let (mi, col): (u32, Vec<[u8; 4]>) = if h.stuff == Part::Eye {
+            (5, vec![[128; 4]; h.m.p.len()])
+        } else {
             let own = noise(q.m.p[0] * 3.1);
             let paint = |i: usize| {
                 let p = q.m.p[i];
-                let k = if h.stuff == Part::Plate { noise(p * 5.0) + 0.3 * noise(p * 11.0) } else { noise(p * 9.0) + 0.5 * noise(p * 31.0) };
+                let k = if h.stuff == Part::Plate {
+                    noise(p * 5.0) + 0.3 * noise(p * 11.0)
+                } else {
+                    noise(p * 9.0) + 0.5 * noise(p * 31.0)
+                };
                 let s = o.hide.horn[0].mix(&o.hide.horn[1], smooth(0.15, 0.95, h.uv[i][0] + 0.12 * k));
-                byte(u(shade::skin3(&Stuff { mel: s.mel * (1.0 + 0.30 * k + 0.25 * own), ..s }, &seen())), (i as f32 * 0.618).fract())
+                byte(
+                    u(shade::skin3(&Stuff { mel: s.mel * (1.0 + 0.30 * k + 0.25 * own), ..s }, &seen())),
+                    (i as f32 * 0.618).fract(),
+                )
             };
             (6, (0..h.m.p.len()).map(paint).collect())
         };
         let mut m = h.m;
-        for p in &mut m.p { *p = *p * scale; }
+        for p in &mut m.p {
+            *p = *p * scale;
+        }
         let uv = if h.stuff == Part::Plate { h.uv.iter().map(|q| [q[1], q[0]]).collect() } else { h.uv };
         let mi = if h.stuff == Part::Plate { 2 } else { mi };
         a.sheets.push(Sheet { uv, col, mat: vec![mi; n], m });
     }
     let far = eye.px(inv(p.fr[0].p)) / 0.0006;
-    a.sheets.extend(crate::plume::sheets(o, &o.coat, &p.fr, p.pos.iter().map(|q| u(*q)).collect(), p.nrm.iter().map(|q| u(*q)).collect(), scale, far.max(0.6), 7));
+    a.sheets.extend(crate::plume::sheets(
+        o,
+        &o.coat,
+        &p.fr,
+        p.pos.iter().map(|q| u(*q)).collect(),
+        p.nrm.iter().map(|q| u(*q)).collect(),
+        scale,
+        far.max(0.6),
+        7,
+    ));
     let web = crate::hide::line_of_list(&o.coat, "web");
     if let Some(l) = web {
         let s = Stuff { mel: l.or("mel", 0.9), yel: l.or("yel", 0.3), red: l.or("red", 0.4), blue: 0.03, ..Default::default() };
-        for q in creature_generator::web::sheets(b, &p.fr, &|x, y| u(shade::skin3(&Stuff { mel: s.mel * (0.75 + 0.35 * noise(V(x * 9.0, y * 5.0, 2.0)) + 0.5 * x * (1.0 - y)), ..s }, &seen())), 0.35) {
+        for q in creature_generator::web::sheets(
+            b,
+            &p.fr,
+            &|x, y| {
+                u(shade::skin3(
+                    &Stuff { mel: s.mel * (0.75 + 0.35 * noise(V(x * 9.0, y * 5.0, 2.0)) + 0.5 * x * (1.0 - y)), ..s },
+                    &seen(),
+                ))
+            },
+            0.35,
+        ) {
             let n = q.p.len();
-            a.sheets.push(Sheet { uv: vec![[0.0; 2]; n], col: q.c.iter().enumerate().map(|(i, c)| byte(*c, (i as f32 * 0.618).fract())).collect(), mat: vec![8; q.t.len()], m: Mesh { p: q.p.iter().map(|p| *p * scale).collect(), n: q.n, t: q.t } });
+            a.sheets.push(Sheet {
+                uv: vec![[0.0; 2]; n],
+                col: q.c.iter().enumerate().map(|(i, c)| byte(*c, (i as f32 * 0.618).fract())).collect(),
+                mat: vec![8; q.t.len()],
+                m: Mesh { p: q.p.iter().map(|p| *p * scale).collect(), n: q.n, t: q.t },
+            });
         }
     }
     a
 }
 
 pub fn height(h: &[f32], x: f32, y: f32) -> f32 {
-    if h.is_empty() { return 0.0; }
+    if h.is_empty() {
+        return 0.0;
+    }
     let n = h[3] as usize;
     let c = |v: f32, o: f32| ((v - o) / h[2]).clamp(0.0, n as f32 - 1.001);
     let (u, v) = (c(x, h[0]), c(y, h[1]));
@@ -207,7 +350,7 @@ pub fn height(h: &[f32], x: f32, y: f32) -> f32 {
     let g = |i: usize, j: usize| h[4 + j * n + i];
     (g(i, j) * (1.0 - a) + g(i + 1, j) * a) * (1.0 - b) + (g(i, j + 1) * (1.0 - a) + g(i + 1, j + 1) * a) * b
 }
-/// One animal of a cast at time `t`: its bones, place, bearing (radians) and size.
+
 pub fn stands(cast: &[Line], l: &Line, one: &One, land: &[f32], t: f32) -> (Vec<Fr>, V, f32, f32) {
     let n = |k: &str, d: f32| l.or(k, d);
     let p = l.list("at").unwrap_or(vec![0.0, 0.0]);
@@ -218,10 +361,14 @@ pub fn stands(cast: &[Line], l: &Line, one: &One, land: &[f32], t: f32) -> (Vec<
     let mv = l.list("move").unwrap_or(vec![if still { 0.0 } else { go[0] * scale }, 0.0]);
     let (x, y) = (p[0] + c * mv[0] * t, p[1] + s * mv[0] * t);
     let at = V(x, y, height(land, x, y) + p.get(2).copied().unwrap_or(0.0) + mv.get(1).copied().unwrap_or(0.0) * t);
-    let g = |x: f64, y: f64| { let (x, y) = (x as f32 * scale, y as f32 * scale); ((height(land, at.0 + c * x - s * y, at.1 + s * x + c * y) - at.2) / scale) as f64 };
-    let mut fr = if still { one.body().bones.rest() } else { one.walk(go[0] as f64, (go.get(1).copied().unwrap_or(1.0) + t) as f64, &g) };
+    let g = |x: f64, y: f64| {
+        let (x, y) = (x as f32 * scale, y as f32 * scale);
+        ((height(land, at.0 + c * x - s * y, at.1 + s * x + c * y) - at.2) / scale) as f64
+    };
+    let mut fr =
+        if still { one.body().bones.rest() } else { one.walk(go[0] as f64, (go.get(1).copied().unwrap_or(1.0) + t) as f64, &g) };
     for q in cast.iter().filter(|q| (q.kind == "bend" || q.kind == "sway") && q.name == l.name) {
-        let v = |i: usize| q.words.get(i).map_or(0.0, |x| x.parse::<f32>().unwrap());
+        let v = |i: usize| q.words.get(i).map_or(0.0, |x| x.parse::<f32>().expect("bend and sway angles were checked at input"));
         let k = if q.kind == "bend" { 1.0 } else { (6.2831853 * (t / v(4).max(0.05) + v(5))).sin() };
         bend(one.body(), &mut fr, &q.words[0], V(v(1), v(2), v(3)) * k);
     }
@@ -235,7 +382,9 @@ pub fn aimed(cam: &Line, one: &One, fr: &[Fr], at: V, yaw: f32, scale: f32) -> O
     let b = one.body();
     let i = b.bones.get(&q[1]);
     let mut t = fr[i].at(b.bones.b[i].len * 0.5, 0.0, 0.0);
-    if cam.or("steady", 0.0) > 0.0 { t = b.bones.b[i].rest.at(b.bones.b[i].len * 0.5, 0.0, 0.0); }
+    if cam.or("steady", 0.0) > 0.0 {
+        t = b.bones.b[i].rest.at(b.bones.b[i].len * 0.5, 0.0, 0.0);
+    }
     let t = t + v3(&list("shift", &[0.0; 3])) * (1.0 / scale);
     let out = |p: V| {
         let (c, s) = (yaw.cos(), yaw.sin());

@@ -2,10 +2,9 @@ import { expect, it } from 'vitest';
 import { seaBody, seaPlaces } from '../../../../src/makers/fauna/cast/index';
 import old from './sea-animals.reference.json';
 
-/** Written by the old program (cloud/earth-animals, `animals school` and `animals sea`): for every fifth shape points, triangles, middles of places, slopes and colours, and its room; and where every fourth body lies. */
-interface Then { mats: number; shapes: number; all: number; mesh: Record<string, number[]>; places: number[][] }
+// source: cloud/earth-animals
 const ASKED = { school: { n: 60, t: 1, y: 2.8, z: 0.6, r: 2.4, seed: 2, specks: 50 }, sea: { n: 1, seed: 3, cell: 0.02 } } as const;
-it.each(Object.entries(old as unknown as Record<string, Then>))('has the bodies of the old %s in their places', (name, was) => {
+it.each(Object.entries(old))('has the bodies of the old %s in their places', (name, was) => {
   const is = name as keyof typeof ASKED, words = ASKED[is], places = seaPlaces({ is, words }); expect(places.length).toBe(was.all); expect(1 + Math.max(...places.map(p => p.part))).toBeLessThanOrEqual(was.shapes);
   was.places.forEach((w, i) => { const p = places[4 * i]!; expect(p.part).toBe(w[0]); p.m.forEach((v, k) => expect(Math.abs(v - w[k + 1]!), `body ${4 * i}`).toBeLessThan(4e-5)); });
   for (const [part, w] of Object.entries(was.mesh)) {

@@ -1,4 +1,3 @@
-// Ground, cloud and air put together over whatever lies behind: light in 16 cd/m2, and the share of the background that passes.
 // #import ./common.wgsl
 // #import ./air-common.wgsl
 // #import ./air-read.wgsl

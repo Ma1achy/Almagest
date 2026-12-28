@@ -6,6 +6,8 @@ import { tree } from '../../../../src/kinds/tree/world';
 import { herb } from '../../../../src/kinds/herb/world';
 import { farWood } from '../../../../src/kinds/far-wood/world';
 
+declare global { var parts: Record<string, number> }
+
 const work = answer([placing([tree, herb, farWood])]);
 parentPort!.on('message', (data: CrewNews | CrewCall) => {
   if ('topic' in data) {
@@ -14,7 +16,7 @@ parentPort!.on('message', (data: CrewNews | CrewCall) => {
   }
   const start = performance.now();
   const { reply } = work(data);
-  parentPort!.postMessage({ ...reply, ms: performance.now() - start, parts: (globalThis as any).parts });
-  (globalThis as any).parts = {};
+  parentPort!.postMessage({ ...reply, ms: performance.now() - start, parts: globalThis.parts });
+  globalThis.parts = {};
 });
 parentPort!.postMessage('ready');

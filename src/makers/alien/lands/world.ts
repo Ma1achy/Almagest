@@ -3,10 +3,21 @@ import { type Vector3, sat, smooth } from '../living-ground/kit.ts';
 import { eye } from '../living-ground/light.ts';
 import type { World as Climate } from '../living-ground/plants/invent.ts';
 export type Solvent = 'water' | 'ammonia' | 'methane';
+type Metres = number;
+type MetresPerS2 = number;
+type WattsPerM2 = number;
+type Kelvin = number;
+type Seconds = number;
+type Pascals = number;
+type Celsius = number;
+type UnitShare = number;
+type Nanometres = number;
+type PhotonsPerM2SSr = number;
+type CandelaPerM2 = number;
 export interface World {
-  name: string; seed: number; /** m */ radius: number; /** m/s2 */ g: number; /** Light at the top of the air, W/m2, and temperature, K. */ stars: { flux: number; teff: number }[]; /** s */ day: number; locked: boolean;
-  /** Air pressure at the ground, Pa; its density over Earth's; mean warmth of the place, C; swing over the year, C; wetness 0..1; steady wind 0..1. */ p0: number; air: number; T: number; swing: number; wet: number; wind: number; solvent: Solvent;
-    field: number;   imaginedLife?: boolean;   imaginedLand?: boolean;
+  name: string; seed: number; radius: Metres; g: MetresPerS2; stars: { flux: WattsPerM2; teff: Kelvin }[]; day: Seconds; locked: boolean;
+  p0: Pascals; air: number; T: Celsius; swing: Celsius; wet: UnitShare; wind: UnitShare; solvent: Solvent;
+  field: number; imaginedLife?: boolean; imaginedLand?: boolean;
 }
 // source: ESTIMATE, melt/boil at 1 bar (K) and Hv (J/mol)
 const LIQUID: Record<Solvent, [number, number, number]> = { water: [273.15, 373.12, 40660], ammonia: [195.4, 239.8, 23350], methane: [90.7, 111.6, 8190] };
@@ -31,13 +42,11 @@ export const WORLDS: Record<string, World> = {
 };
 export const world = (n: string, o: Partial<World> = {}): World => ({ ...WORLDS[n]!, ...o });
 
-/** Living light: photons given off by a square metre each second into each steradian, where the band peaks and how wide it is (half width at half height, nm). */
-export interface Glow { photons: number; peak: number; width: number }
+export interface Glow { photons: PhotonsPerM2SSr; peak: Nanometres; width: Nanometres }
 export const LUX = 1.28e5 / 19.6;
 export function shine(q: Glow): Vector3 { const x: Vector3 = [0, 0, 0], s = q.width / 1.1774; let n = 0; for (let l = 395; l <= 720; l += 5) n += Math.exp(-0.5 * ((l - q.peak) / s) ** 2) * 5; for (let l = 395; l <= 720; l += 5) { const e = q.photons * Math.exp(-0.5 * ((l - q.peak) / s) ** 2) / n * 1.98645e-16 / l * 5, c = eye(l); for (let i = 0; i < 3; i++) x[i]! += 683 * e * c[i]!; }
   const c: Vector3 = [3.2406 * x[0] - 1.5372 * x[1] - 0.4986 * x[2], -0.9689 * x[0] + 1.8758 * x[1] + 0.0415 * x[2], 0.0557 * x[0] - 0.2040 * x[1] + 1.0570 * x[2]], y = x[1], low = Math.min(...c), t = low < 0 ? y / (y - low) : 1; return c.map(v => (y + (v - y) * t * 0.94) / LUX) as Vector3; }
-/** Brightness to the eye, candela per square metre. */
-export const candela = (q: Glow): number => { const c = shine(q); return (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) * LUX; };
+export const candela = (q: Glow): CandelaPerM2 => { const c = shine(q); return (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) * LUX; };
 // source: Oliveira et al. 2015 (peaks), ESTIMATE (strengths)
 export const GLOWS = { fungus: { photons: 1.6e14, peak: 526, width: 36 }, moss: { photons: 5e13, peak: 497, width: 30 }, vein: { photons: 1.1e14, peak: 478, width: 26 }, lure: { photons: 2.2e14, peak: 562, width: 34 }, ember: { photons: 1.4e14, peak: 598, width: 32 } } satisfies Record<string, Glow>;
 export const flash = (t: number, rise = 0.12, fall = 1.6): number => (t < 0 ? 0 : (1 - Math.exp(-t / rise)) * Math.exp(-t / fall));

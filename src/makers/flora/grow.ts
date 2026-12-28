@@ -3,8 +3,20 @@ import { type Skin, bark, blotches, flutes } from './bark';
 import { type Skel, type Species, mainKid } from './growth/grow';
 export { type Place, type ShootAt, type Species, Skel, grow, sizeAt, leafArea } from './growth/grow';
 const OAK = { deep: 1, moss: 0.32 };
-/** Wood as tubes. level 0..3 drops thin wood and sides. `fine`: size of a face on the trunk, m, up to the height `top`; 0 for coarse. `cut`: thinner wood is left out, m. */
-export function wood(S: Species, K: Skel, mat: number, level: number, o: { fine?: number;   note?: (corner: number, s: Skin) => void; /** The kind's own bark: angle round the stem, way up it and its half width, m. Left out: the oak's (bark.ts). */ skin?: (t: number, l: number, w: number) => Skin; seed?: number; cut?: number; cell?: number; P?: Vector3[]; deadMat?: number; top?: number } = {}, M = new Mesh()): Mesh {
+type Metres = number;
+type Radians = number;
+export interface WoodOptions {
+  fine?: Metres;
+  note?: (corner: number, s: Skin) => void;
+  skin?: (angleRad: Radians, heightM: Metres, halfWidthM: Metres) => Skin;
+  seed?: number;
+  cut?: Metres;
+  cell?: Metres;
+  P?: Vector3[];
+  deadMat?: number;
+  top?: Metres;
+}
+export function wood(S: Species, K: Skel, mat: number, level: number, o: WoodOptions = {}, M = new Mesh()): Mesh {
   const P = o.P ?? K.P, kid = mainKid(K), start: number[] = [], per = o.cell ?? 1, cut = o.cut ?? [0, 0.006, 0.02, 0.05][level]!; for (let i = 0; i < K.n; i++) { const u = K.up[i]!; if (u < 0 || kid[u] !== i) start.push(i); }
   const ribs = S.form === 'column' ? 16 : 0, fl = S.flare ?? 1.1, lob = 5 + (S.H % 3 | 0);
   for (const s of start) { if ((K.r[s]! < cut || K.r[s]! < 0) && K.up[s]! >= 0) continue; let pts: Vector3[] = [], rad: number[] = []; const u = K.up[s]!; let dead = K.dead[s]!; if (u >= 0) { const d = unit(sub(P[s]!, P[u]!)); pts.push(mad(P[u]!, d, Math.min(K.r[u]! * 0.3, 0.3 * len(sub(P[s]!, P[u]!))))); rad.push(Math.min(K.r[u]! * 0.94, K.r[s]! * (ribs ? 0.8 : 1.75))); } for (let i = s; i >= 0; i = kid[i]!) { if (K.r[i]! < cut * 0.6 || K.r[i]! < 0) break; pts.push(P[i]!); rad.push(K.r[i]! * (i === s && u >= 0 && !ribs ? 1.12 : 1)); } if (pts.length < 2) continue;

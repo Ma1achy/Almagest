@@ -1,8 +1,3 @@
-// Three non-negative fluxes in 32 bits: 9, 8 and 8 bits of mantissa (green
-// has the most) on a shared 7-bit exponent, from 2^-50 to 2^76. The error is
-// below 0.4% of the brightest band. The exponent sits in bits 24..30 and never
-// takes its end values, so the word also reads as an ordinary f32: no backend
-// may flush or rewrite it as a denormal or NaN.
 const PACKED_BLACK = 0x01000000u;
 
 fn pack_light(rgb: vec3f) -> u32 {

@@ -2,7 +2,8 @@ import type { SolidBody, Substance } from '../../core/matter/types';
 import { broken, failed, succeeded, type Result } from '../../core/result';
 import { BASE_STUFF_SEEDS } from './tables/base';
 import { EXTRA_STUFF_SEEDS } from './tables/extra';
-import { bedOf, buildStuff, expansionOf, heatOf, poresOf, type NamedPhysicalNumber, type Stuff, type StuffSeed } from './tables/numbers';
+import { buildStuff } from './tables/build';
+import { bedOf, expansionOf, heatOf, poresOf, type NamedPhysicalNumber, type Stuff, type StuffSeed } from './tables/numbers';
 import { PLANT_STUFF_SEEDS } from './tables/plant';
 
 export interface StuffFault { readonly kind: 'unknown-stuff'; readonly id: string }
@@ -66,9 +67,15 @@ export function stuffNumbers(stuff: Stuff): readonly NamedPhysicalNumber[] {
 }
 
 function bodyOf(seed: StuffSeed): SolidBody {
-  const { id, densityKgM3, youngPa, poisson, lossFactor, looseHeap = false, flowResistancePaSM2, heatHeldJKgK, bodySource } = seed, { grainKgM3, poresFraction } = poresOf(seed), expansionPerK = expansionOf(id);
-  return { densityKgM3, youngPa, poisson, lossFactor, looseHeap, ...((looseHeap || poresFraction > 1e-4) && { grainDensityKgM3: grainKgM3 }), ...(flowResistancePaSM2 !== undefined && { flowResistivityPaSM2: flowResistancePaSM2 }),
-    heat: { heldJKgK: heatHeldJKgK, ledWMK: heatOf(seed).heatLedWMK, ...(expansionPerK !== undefined && { expansionPerK }) }, bed: bedOf(seed), source: bodySource };
+  const { id, densityKgM3, youngPa, poisson, lossFactor, looseHeap = false, flowResistancePaSM2, heatHeldJKgK, bodySource } = seed,
+    { grainKgM3, poresFraction } = poresOf(seed),
+    expansionPerK = expansionOf(id);
+  return {
+    densityKgM3, youngPa, poisson, lossFactor, looseHeap,
+    ...((looseHeap || poresFraction > 1e-4) && { grainDensityKgM3: grainKgM3 }),
+    ...(flowResistancePaSM2 !== undefined && { flowResistivityPaSM2: flowResistancePaSM2 }),
+    heat: { heldJKgK: heatHeldJKgK, ledWMK: heatOf(seed).heatLedWMK, ...(expansionPerK !== undefined && { expansionPerK }) }, bed: bedOf(seed), source: bodySource
+  };
 }
 
 function substanceOf(seed: StuffSeed): Substance {

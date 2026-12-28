@@ -81,12 +81,7 @@ export const BAR_ROOT = 0.12;
 export const BAR_ROOT_L = 0.15;
 export const BAR_ROOT_W = 0.05;
 
-/**
- * `barEnds`: the winding of an arm of pitch `p` (radians) at ln-radius `u` past its start (ADR 0121):
- * the pitch grows from half of itself (a quarter before ADR 0129) over the first 0.5 of ln R, so the arm leaves the bar
- * square to it; the integral of cot over a linear pitch is ln sin / slope. Spurs use it too, with
- * their own pitch, so a spur winds as the arm it branches from does (ADR 0125).
- */
+// source: ADR 0121, 0129 and 0125, pitch doubles over 0.5 in ln R, integral of cotangent is log sine
 export function barWinding(p: number, u: number): number {
   const p0 = f(BAR_ARM_M * p);
   const b = f(f(p * f(1 - BAR_ARM_M)) / BAR_ARM_U);
@@ -114,7 +109,6 @@ export function armPhase(G: GalaxyDesc, R: number, k: number): number {
 }
 
 const armTaper = (flags: number) => (flags & GalaxyFlag.discAuto ? f(1) : f(0.4));
-/** `discAuto`: the disc's stars thin out smoothly between these radii (scale lengths), as real discs truncate. */
 const DISC_TRUNC0 = 3.5;
 const DISC_TRUNC1 = 5;
 
@@ -493,8 +487,7 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
       let width = f(f(0.03) + f(f(0.3) * f(t * t)));
       let R0 = f(sR * f(1 - f(f(0.25) * t)));
       if (sW > 0) {
-        // `mergerLit` (ADR 0131): both arms (t < 0 leads), a constant width from the tidal radius,
-        // the leading arm inside the orbit and the trailing arm outside. GPU twin: stipple.wgsl.
+        // source: ADR 0131 and stipple.wgsl, leading and trailing arms at the tidal radius
         t = f(f(2 * t) - 1);
         width = sW;
         R0 = f(sR + f(f(Math.sign(t) * Math.min(1, f(Math.abs(t) / f(0.1)))) * sO));

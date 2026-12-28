@@ -53,13 +53,11 @@ export function spinOf(psi: ArrayLike<number>, rows: number, cols: number, row0:
 }
 
 const HC_K = 14387.768775, ARCSEC2 = (648000 / Math.PI) ** 2;
-/** Black body, nMgy a square arcsecond, at a wavelength in um: its logarithm, which never runs out. */
-export function lnPlanck(um: number, T: number): number {
-  const x = HC_K / (um * T), nu = 2.99792458e14 / um;
+export function lnPlanck(um: number, kelvin: number): number {
+  const x = HC_K / (um * kelvin), nu = 2.99792458e14 / um;
   return Math.log(2 * 6.62607015e-34 * nu ** 3 / 2.99792458e8 ** 2 / ARCSEC2 / 3.6307805e-32) - (x > 30 ? x : Math.log(Math.expm1(x)));
 }
 export const LUT = { size: 4096, from: Math.log(.5), to: Math.log(60000) } as const;
-/** Brightness given to the mean sky when its wavelengths are scaled, nMgy a square arcsecond in the middle band: that of a galaxy's disc (20 mag). The old pictures were each developed to their own median. */
 export const SHOWN = 10;
 export function lightTable(waves: readonly number[], matched = 0): Float32Array<ArrayBuffer> {
   const out = new Float32Array(4 * LUT.size), down = matched ? lnPlanck(waves[1]!, matched) - Math.log(SHOWN) : 0;

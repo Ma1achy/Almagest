@@ -56,7 +56,8 @@ export interface SurpriseGalaxyResult {
 
 export const USE_CENSUS = new URLSearchParams(globalThis.location?.search).get('census') === '1';
 const NEAREST: Record<Galaxy['kind'], string> = {
-  spiral: 'spiral', 'barred spiral': 'barred', lenticular: 'quenched_s0', elliptical: 'elliptical', irregular: 'dwarf_irr', clumpy: 'clumpy_vdi', compact: 'clumpy_vdi', merger: 'antennae_merger', disc: 'spiral',
+  spiral: 'spiral', 'barred spiral': 'barred', lenticular: 'quenched_s0', elliptical: 'elliptical',
+  irregular: 'dwarf_irr', clumpy: 'clumpy_vdi', compact: 'clumpy_vdi', merger: 'antennae_merger', disc: 'spiral',
 };
 export function censusGalaxy(r: () => number, mode: 'showcase' | 'true' = 'showcase', wish: Wish = {}): Result<SurpriseGalaxyResult & { galaxy: Galaxy }, DrawFault> {
   const draw = (mode === 'true' ? trueDraw : showcase)(Math.floor(r() * 4294967296), wish);

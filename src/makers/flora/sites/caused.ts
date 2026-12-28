@@ -28,13 +28,20 @@ const lerp = (a: Vector3, b: Vector3, t: number): Vector3 => [mix(a[0], b[0], t)
 const TALL_M: Readonly<Record<string, number>> = { meadow: 1.5, parsley: 1.6, thistle: 1.6, reed: 1.6, cattail: 1.6, loosestrife: 1.2, fireweed: 1.2, sorrel: 1.2, campion: 0.8, feathergrass: 0.7, bracken: 1.0, foxglove: 1.4, knapweed: 0.7, meadowsweet: 1.2, nettle: 1, heliconia: 1.2, ginger: 1.2, philodendron: 0.9, yarrow: 0.6, poppy: 0.6 };
 const MAT = new Set(['sward', 'fescue', 'meadow', 'lawn', 'moss', 'feather-moss', 'haircap', 'needles', 'reindeer-lichen', 'sphagnum', 'bilberry', 'heather', 'feathergrass', 'tussock', 'sedge', 'lichen', 'reed']);
 const WET: Readonly<Record<string, number>> = { reed: 0.8, cattail: 0.6, 'water-lily': 1.6, iris: 0.12, sedge: 0.12, 'marsh-marigold': 0.08, horsetail: 0.35, samphire: 0.05 };
-/** How well a kind does at a point, 0..1; the waterline is asked at the plant's own foot. */
-function thrive(name: string, W: (typeof WANTS)[string], q: number, L: Land, p: Spot, x: number, y: number, light: number): number {
-  if (L.water !== undefined) { const deep = L.water - p.z; if (name === 'water-lily' ? deep < 0.15 : deep > (WET[name] ?? -0.03)) return 0; }
-  if (L.bank && !(name in WET) && L.bank(x, y) < 0.4 + 0.5 * U(Math.round(x * 97 + y * 31), 4)) return 0;
-  const k = bell((p.wet - W.wet[0]) / W.wet[1]) * bell((light - W.light[0]) / W.light[1]) * bell((p.T - W.T[0]) / W.T[1]) * smooth(0, 0.2, p.soil) * smooth(1.7, 0.8, Math.hypot(p.gx, p.gy));
+function thrive(name: string, W: (typeof WANTS)[string], q: number, L: Land, p: Spot, xM: number, yM: number, light01: number): number {
+  if (L.water !== undefined) {
+    const deep = L.water - p.z;
+    if (name === 'water-lily' ? deep < 0.15 : deep > (WET[name] ?? -0.03)) return 0;
+  }
+  if (L.bank && !(name in WET) && L.bank(xM, yM) < 0.4 + 0.5 * U(Math.round(xM * 97 + yM * 31), 4)) return 0;
+  const k = bell((p.wet - W.wet[0]) / W.wet[1])
+    * bell((light01 - W.light[0]) / W.light[1])
+    * bell((p.T - W.T[0]) / W.T[1])
+    * smooth(0, 0.2, p.soil)
+    * smooth(1.7, 0.8, Math.hypot(p.gx, p.gy));
   if (k < 0.01) return 0;
-  const n = noise(x / W.patch + q * 7.7, y / W.patch, q * 1.3, L.seed + 5) + 0.5 * noise(x / W.patch * 3.1, y / W.patch * 3.1 + q, q, L.seed + 6);
+  const n = noise(xM / W.patch + q * 7.7, yM / W.patch, q * 1.3, L.seed + 5)
+    + 0.5 * noise(xM / W.patch * 3.1, yM / W.patch * 3.1 + q, q, L.seed + 6);
   return k * (0.10 + 0.90 * smooth(-0.25, 0.4, n));
 }
 

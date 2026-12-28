@@ -5,8 +5,7 @@ import { cross, dot, unit } from '../../../../makers/land/noise';
 import type { Vector3 } from '../../../../core/light/sunlight';
 import type { PageName, PageTable } from '../page/table';
 
-/** Heights of the pages here, km over the ball's radius: by slot. And, where kept, their places (ask.ts patchOf). */
-export interface Heights { low: Float32Array; high: Float32Array; mid?: Float64Array; reach?: Float64Array;   drowned?: number; uneven?: boolean; unmadeKm?: number }
+export interface Heights { low: Float32Array; high: Float32Array; mid?: Float64Array; reach?: Float64Array; drowned?: number; uneven?: boolean; unmadeKm?: number }
 export const boundsKm = (p: Pick<Page, 'lowM' | 'highM'>) => ({ low: p.lowM / 1e3 - 1e-6, high: p.highM / 1e3 + 1e-6 });
 
 export interface Read { name: PageName; slot: number; when: number }

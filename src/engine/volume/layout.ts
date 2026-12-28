@@ -7,15 +7,14 @@ export const VT_NODE_WORDS = 20;
 export const VT_NODE_BYTES = 80;
 export const VtNodeWord = {
   ix: 0, iy: 1, iz: 2,
-  /** low 8 bits: level + VT_LEVEL_BIAS; high 24 bits: parent node index (VT_NO_PARENT for a root). */
   levelParent: 3,
-  child: 4, dust: 5, star: 6, /** Its brick of carried gas + 1 (carried-gpu.ts), 0: none. */ carried: 7, prims: 8, kappa: 9, emis: 10, curv: 11,
+  child: 4, dust: 5, star: 6, // source: carried-gpu.ts, one-based brick index
+  carried: 7, prims: 8, kappa: 9, emis: 10, curv: 11,
   scaleDust: 12, scaleStar: 13, stats: 14, stars: 15,
   sum: 16, sumNext: 17, sumChild: 18, sumBelow: 19,
 } as const;
 
 export const VT_NO_PARENT = 0xffffff;
-/** Slot word (dust/star/light): bits 0..19 slot, 20..21 flat sub-slot, 22 flat, 23 resident, 24 empty, 25 refine. */
 export const VT_NO_SLOT = 0xfffff;
 export const VT_SLOT_MASK = 0xfffff;
 export const VT_SUB_SHIFT = 20;
@@ -38,7 +37,6 @@ export function nodeParent(word: number): number { return word >>> 8; }
 export const VT_SYSTEM_FLOATS = 56;
 export const VT_SYSTEM_BYTES = 224;
 export const VtSystemFloat = {
-  /** mat4x3f, column-major, each column padded to 4 floats. */
   localFromView: 0, viewFromLocal: 16,
   aabbLo: 32, aabbHi: 36,
   root: 40,
@@ -52,24 +50,8 @@ export const VtKey = { born: 0, gas: 1, reach: 2, level: 3 } as const;
 export const VtPrimRows = new Table('VT_PRIM', { centre: ['x', 'y', 'z', 'kind:u32'], frame: 3, params: 1, params2: 1 } as const);
 export const VT_PRIM_FLOATS = 4 * VtPrimRows.rows;
 export const VT_PRIM_BYTES = 4 * VT_PRIM_FLOATS;
-export const VtPrimKind = { CLOUD: 1, CAVITY: 2, HII: 3, CLUSTER: 4, SUM: 5, FLOW: 6, SHELL: 7, PN: 8,   STUDY: 9 } as const;
-/**
- * Float offsets of the VtPrim slots per kind (BRICKS 4.5). rows[c] sits at
- * 4 + 4c (xyz), params at 16, params2 at 20. Lengths are local units.
- * HII: rows and params2 as SUM's rows and params, for this region alone; params x its number (vt_hii_seat finds its rows), y pc per local unit, z attach radius (local), which the march's
- *   tile sorting reads, w height of the disc's midplane there
- * SUM (light of H II regions too small to tell apart where the node is read, prims.ts regionSums): centre of that light;
- *   rows[0] and rows[1].x its line light by group (high-ion, hydrogen + continuum, [N II], [S II] and [O I]) over the second,
- *   rows[1].y its starlight, 1e6 Lsun r; params x, y squared widths of the lines and of the starlight per axis, z attach
- *   radius, w hydrogen light, 1e6 Lsun r
- * CLUSTER (compact association with H II):
- *   rows[0..2] principal axes divided by their Gaussian sigma
- *   params  1/(2 pi sx sy sz), catalogue SED index, -, -
- * FLOW (stored flow, engine/volume/flow.ts): params x = its record in the vt_flows uniform. The
- *   record holds the box's own frame; the prim only says which nodes it touches.
- * SHELL, PN: params x its first row in vt_tables (kinds/remnant/march.wgsl, pn-march.wgsl), y pc per local unit, z attach radius (local)
- * Readers go through these names, never raw offsets.
- */
+export const VtPrimKind = { CLOUD: 1, CAVITY: 2, HII: 3, CLUSTER: 4, SUM: 5, FLOW: 6, SHELL: 7, PN: 8, STUDY: 9 } as const;
+// source: BRICKS 4.5, regionSums in prims.ts, flow.ts and the remnant march and pn-march shaders
 export const VtPrimSlot = {
   cluster: { axes: VtPrimRows.float('frame'), norm: VtPrimRows.float('params'), sed: VtPrimRows.float('params') + 1 },
 } as const;
@@ -119,16 +101,12 @@ export const VtSysRows = new Table('VT_SYS', {
   misc: ['winding', 'shearRadius', 'kpcPerUnit', 'localPerWorld'],
   geom: ['rMin', 'lnSpan', 'nR', 'lifted'],
   dig: ['height', 'calmLoss', 'rootLevel', 'maxLevel'],
-  /** Halo dust: in-plane semi-axis of its ellipsoid about the local origin (0 = unbounded), plane and centre z (local),
-   *  scale height (local; 0 = no profile), vertical semi-axis (vt_halo_inside, applied analytically; below 0: its edge is cut hard). */
   halo: ['radius', 'plane', 'height', 'extent'],
-  /** Nebular state of the smooth remainder: log U and age (yr) of the unresolved H II, then of the DIG. */
   neb: ['hiiU', 'hiiAge', 'digU', 'digAge'],
   heights: 2 * GAS_TABLE,
   comp: VT_MAX_COMP * VtPartRows.rows,
   bands: VtBandRows.rows,
-  /** Band light per 1e6 Lsun r of the line groups of its H II regions (high-ion, hydrogen and continuum, [N II] and [O II]) and of
-   *  young stars; w of the first three: [S II] and [O I] (spectra.ts nebularGroupLight). */
+  // source: spectra.ts nebularGroupLight, band light per 1e6 solar r-band luminosities
   colour: VT_COLOUR_ROWS,
   hii: ['near', 'reach', 'light'],
   anchor: DUST_ANCHOR_ROWS, cell: ['x:u32', 'y:u32', 'z:u32'], cellRest: ['x', 'y', 'z'],

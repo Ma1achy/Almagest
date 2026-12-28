@@ -17,8 +17,8 @@ export const COUNTS: Readonly<Record<string, readonly [number, number, number]>>
   "shadeglider": [295452, 636073, 0],
   "lanternbell": [171662, 0, 0],
 };
-/** Room of a body as grown, m: what the makers' own study of it was framed by. */
-export const STUDIES: Readonly<Record<string, readonly [readonly number[], readonly number[]]>> = {
+type Metres = number;
+export const STUDIES: Readonly<Record<string, readonly [readonly Metres[], readonly Metres[]]>> = {
   "weir": [[-14.8931, -4.0306, -0.6562], [16.9501, 4.0306, 18.5106]],
   "moorling": [[-3.9717, -2.8819, 0.4935], [2.6922, 2.8819, 4.1117]],
   "threestep": [[-1.5065, -0.193, -0.0983], [1.7317, 0.193, 2.5837]],

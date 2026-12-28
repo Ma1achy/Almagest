@@ -1,3 +1,4 @@
+import * as det from '../det';
 import { byName, childOf, inSpace, wideChild } from '../../core/chain';
 import type { Address } from '../interface';
 import { binaryLevel, binarySeparationCells, binaryVerticalScale, companionRank, hashCellKey, vtCellSize } from '../web/lattice';
@@ -37,7 +38,7 @@ function* cells(at: readonly number[], level: number) {
   };
   const xs = axis(at[0]!, reach), ys = axis(at[1]!, reach), zs = axis(at[2]!, reach * binaryVerticalScale / 2);
   for (const x of xs) for (const y of ys) {
-    if (x.outside ** 2 + y.outside ** 2 > reach ** 2) continue;
+    if (det.whole(x.outside, 2) + det.whole(y.outside, 2) > (reach * reach)) continue;
     for (const z of zs) yield {
       cell: [x.index, y.index, z.index] as const,
       companionOnly: x.outside > 0 || y.outside > 0 || z.outside > 0,

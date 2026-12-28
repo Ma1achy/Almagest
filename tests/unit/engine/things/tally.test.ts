@@ -1,5 +1,8 @@
+import { universeFrame } from '../../../../src/core/camera/frames';
+import { FlatScene } from '../../../../src/engine/debug-picture/scene';
+import { template } from '../../../../src/kinds/template/world';
 import { expect, it } from 'vitest';
-import { ItemIndex } from '../../../../src/engine/things/items';
+import { FramesNow, ItemIndex } from '../../../../src/engine/things/items';
 import { Jobs, type Crew } from '../../../../src/engine/jobs/queue';
 import type { AnyKind, Cell } from '../../../../src/engine/things/kind';
 import { cellsRound, inCell, placeContext, Placer, placing, settingsOf, type NearGround, type PlaceAsk } from '../../../../src/engine/things/place';
@@ -16,9 +19,9 @@ import type { ByKind } from '../../../../src/engine/level/open-world';
 
 const R = 6e6, later = () => new Promise(r => setImmediate(r));
 const ground: NearGround = { body: 'a', frame: 'a/ground', radiusM: R, gravity: 9.8, seed: 1, eyeM: [0, 0, R + 2] };
-const post = { id: 'post', reachM: () => 1, place: { layers: [{ cellM: 100, reachM: 150 }],
+const post: AnyKind = { ...template, id: 'post', reachM: () => 1, place: { layers: [{ cellM: 100, reachM: 150 }],
   *tally() { yield; return { count: 7, what: 'oak', tallM: 12 }; },
-  *items(_: unknown, c: Cell) { yield { n: 0, place: { frame: c.frame, offset: inCell(c, .5, .5).map(x => x * R), turn: [0, 0, 0, 1] }, data: {} }; } } } as unknown as AnyKind;
+  *items(_: unknown, c: Cell) { yield { n: 0, place: { frame: c.frame, offset: inCell(c, .5, .5).map(x => x * R) as [number, number, number], turn: [0, 0, 0, 1] }, data: {} }; } } };
 
 it('tells a cell at once by its tally, and the true things take its place cell by cell', async () => {
   const source = placing([post]), waiting: { job: string; done: () => void }[] = [];
@@ -56,13 +59,17 @@ it('asks no tally for whoever does not show them', () => {
 
 it('marks a cell that is told on the bare page, and names it in the list of kinds', () => {
   const jobs = new Jobs({ size: 1, stop() {}, run: () => new Promise(() => {}) }), flat = new FlatThings(jobs, () => {});
-  const inner = flat as unknown as { things: { placer: Placer }; standIns(out: object, camera: object, now: object, byKind: ByKind): void };
-  expect(inner.things.placer.tallies).toBe(true);
-  const kind = { id: 'post', place: { layers: [{ cellM: 100, reachM: 1000 }] } } as unknown as AnyKind, marks: number[][] = [], lines: number[][][] = [];
-  inner.things.placer.standIns = () => [{ kind, cell: { frame: 'f', level: 1, at: [0, 0, 0] }, tally: { count: 7.4, what: 'oak', tallM: 12, at: [0, 0, -100] } }];
-  const byKind: ByKind = new Map(), out = { space: () => 0, mark: (_: number, ...p: number[]) => marks.push(p.slice(0, 3)), line: (_: number, a: number[], b: number[]) => lines.push([a, b]) };
-  const now = { frame: () => ({}), in: () => ({ eye: [0, 0, 0], axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], metres: 1 }) };
-  inner.standIns(out, defaultCamera(800, 600), now, byKind);
+  const placer = flat['things'].placer;
+  expect(placer.tallies).toBe(true);
+  const kind: AnyKind = { ...post, place: { ...post.place!, layers: [{ cellM: 100, reachM: 1000 }] } }, marks: number[][] = [], lines: number[][][] = [];
+  placer.standIns = () => [{ kind, cell: { frame: 'f', level: 1, at: [0, 0, 0] }, tally: { count: 7.4, what: 'oak', tallM: 12, at: [0, 0, -100] } }];
+  const byKind: ByKind = new Map(), out = new FlatScene();
+  out.mark = (_, x, y, z) => { marks.push([x, y, z]); };
+  out.line = (_, a, b) => { lines.push([[...a], [...b]]); };
+  const camera = defaultCamera(800, 600), frame = universeFrame('f');
+  const now = new FramesNow(camera, { scene: frame, known: [frame] });
+  now.in = () => ({ eye: [0, 0, 0], axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], metres: 1 });
+  flat['standIns'](out, camera, now, byKind);
   expect([...byKind]).toEqual([['post, not made yet, mostly oak', { count: 7, colour: expect.any(Number) }]]);
   expect(marks).toEqual([[0, 0, -100]]);
   expect(lines[0]![1]![2]).toBeCloseTo(-112, 6);

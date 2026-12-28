@@ -98,6 +98,6 @@ export const COLUMNS = ['light', 'logAge', 'metals', 'clumped', 'drift', 'spread
 export interface FormationTable { rows: number; reach: number; data: Float32Array }
 export function formationTable(f: Formation, rows = 32, reach = 6 * f.galaxy.discScale): FormationTable {
   const w = COLUMNS.length, data = new Float32Array(rows * AGE_GROUPS * w);
-  for (let j = 0; j < rows; j++) f.at(reach * (j / (rows - 1)) ** 2).forEach((p, i) => COLUMNS.forEach((c, q) => { data[(j * AGE_GROUPS + i) * w + q] = p[c]; }));
+  for (let j = 0; j < rows; j++) f.at(reach * det.whole(j / (rows - 1), 2)).forEach((p, i) => COLUMNS.forEach((c, q) => { data[(j * AGE_GROUPS + i) * w + q] = p[c]; }));
   return { rows, reach, data };
 }

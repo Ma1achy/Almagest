@@ -3,7 +3,7 @@
 @group(2) @binding(0) var fold: texture_storage_2d_array<r32float, read_write>;
 @group(2) @binding(1) var<storage, read_write> bins: array<atomic<u32>>;
 @group(2) @binding(2) var<storage, read_write> level_: array<f32>;
-@group(2) @binding(3) var<uniform> step_: vec4f;                                 // seconds since the last step, 1 at the start of a window
+@group(2) @binding(3) var<uniform> step_: vec4f;
 fn bin_of(g: f32) -> u32 { return u32(clamp((g + 1.8) / 1.8, 0.0, 0.99999) * 1024.0); }
 @compute @workgroup_size(8, 8) fn grow(@builtin(global_invocation_id) id: vec3u) {
   let l = W.froth[id.z]; let n = textureDimensions(fold).x; let x = ((vec2f(id.xy) + 0.5) / f32(n) * 2.0 - 1.0) * l.z + l.xy; let s = slopes(x, 1.1, 1.1, vec2f(1.0, 0.0), true); let J = (1.0 + s.st.x) * (1.0 + s.st.y) - s.st.z * s.st.z;

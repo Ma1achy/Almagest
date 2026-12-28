@@ -36,7 +36,6 @@ export function stoneScale(power: number): number {
 export const stones = (c: number, R: Rings, scale: number) => { const a = Math.acos(Math.min(Math.max(c, -1), 1)); return scale * (Math.PI - a) ** R.power * (1 + R.surge * Math.exp(-a / .008) + .25 * Math.exp(-a / .09)); };
 export const dustLaw = (c: number) => [[.985, .10], [.93, .16], [.70, .36], [.15, .38]].reduce((o, [g, f]) => o + f! * (1 - g! * g!) / (1 + g! * g! + 2 * g! * c) ** 1.5, 0);
 
-/** On each face of the ring, the pole's side first: `RADII` from `from` to `to`, `HOURS` from noon to midnight, a fourth number unused. */
 export const RADII = 14, HOURS = 19;
 export function* planetShine(sends: Sends, sinSun: number, inv: number, from: number, to: number, nl = 24, nh = 48): Generator<void, Float32Array<ArrayBuffer>> {
   const out = new Float32Array(2 * RADII * HOURS * 4), s: Vector3 = [Math.sqrt(Math.max(1 - sinSun * sinSun, 0)), 0, sinSun];

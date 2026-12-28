@@ -1,15 +1,5 @@
 import { attemptAsync, failed, succeeded, type Result } from '../../core/result';
-/**
- * The Galaxy Zoo 2 catalogue (`public/votes/gz2.bin`): 239,695 galaxies, packed column by column:
- *
- *   gzip -> for each field of `hdr.fields`, N bytes (one per galaxy);
- *   then RA and Dec as 24-bit planes (3 x N bytes each, high byte first);
- *   then the DR7 object ids as delta-coded unsigned LEB128 varints (id = previous id + varint).
- *
- * Unpacked it holds 11.3 MB (the columns are views of it), RA and Dec as `Float64Array` (3.8 MB)
- * and the ids as a `BigUint64Array` (1.9 MB; they exceed 2^53). The bytes are scaled when asked
- * for, by `./fields.ts`.
- */
+// source: Galaxy Zoo 2 catalogue (public/votes/gz2.bin)
 
 export interface CatalogueHeader {
   n: number;
@@ -21,9 +11,7 @@ export interface Catalogue {
   n: number;
   fields: string[];
   cols: Record<string, Uint8Array>;
-  /** Right ascension in degrees (0 to 360). */
   ra: Float64Array;
-  /** Declination in degrees (-90 to 90). */
   dec: Float64Array;
   // source: SDSS DR7
   objid: BigUint64Array;

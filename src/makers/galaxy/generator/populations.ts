@@ -1,46 +1,15 @@
 
+import { brightTail, resolvedStarFracOf, sfActivityOf } from '../scene/stellar/populations';
 import { smoothstep01, type GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { acceptedBudget as stellarBudget } from './budget';
 import type { ProceduralGalaxyParams } from '../types';
 
-export function sfActivityOf(params: ProceduralGalaxyParams): number {
-  const mergerGasSf = smoothstep01(0.0, 0.45, params.mergerSep ?? 0) * Math.max(params.knots, 0.65);
-  return params.scaffoldOnly
-    ? 0.0
-    : Math.min(
-        1.0,
-        Math.max(
-          Math.max(params.knots, 0.0),
-          (params.collisionalRing ?? 0) * 0.85,
-          (params.ramPressure ?? 0) * 0.80,
-          mergerGasSf,
-        ),
-      );
-}
-
 const OB_TOTAL = .22;
-
-const brightTail = (activity: number) => .0012 + .0022 * activity;
-
-export function resolvedStarFracOf(params: ProceduralGalaxyParams, ctx: GalaxyStructureContext): number {
-  const nStarTotal = Math.max(0, Math.round(params.nStellar));
-  const sfActivity = sfActivityOf(params);
-  const useResolvedStars =
-    params.enableCameraStars !== false && !params.scaffoldOnly && nStarTotal >= 1000;
-  const discResolved = brightTail(sfActivity);
-  return !useResolvedStars
-    ? 0.0
-    : (1 - stellarBudget(params).bulgeLight) * (ctx.wEllip * (0.0065 + 0.035 * sfActivity) + (1.0 - ctx.wEllip) * discResolved);
-}
-
-export function resolvedStarLumOf(params: ProceduralGalaxyParams, ctx: GalaxyStructureContext): number {
-  return params.intrinsicLum1e6LsunR * resolvedStarFracOf(params, ctx);
-}
 
 export function stellarLight(p: ProceduralGalaxyParams, ctx: GalaxyStructureContext) {
   const budget = stellarBudget(p);
   const disc = 1 - budget.bulgeLight;
-  const resolved = resolvedStarFracOf(p, ctx);
+  const resolved = resolvedStarFracOf(p, ctx, stellarBudget);
   const clusters = p.enableStarClusters !== false && !p.scaffoldOnly;
   const activity = sfActivityOf(p);
   // Use 5 Myr of overlap in a 20 Myr cloud cycle (Kim et al. 2022)

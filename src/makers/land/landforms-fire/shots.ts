@@ -15,9 +15,9 @@ import { type Throw, jets } from './gas.ts';
 const unit = (a: number[]) => { const l = Math.hypot(...a); return a.map(x => x / l); };
 export interface Shot {
   page: () => Patch; far: (x: number, y: number) => number; farSize?: number; clim: Clim; bare?: number; years?: number; look?: Partial<Look>;
-    /** Metres above the ground at that point. */ eye: number[]; at: number[]; fov: number; sun: number; az: number; ev?: number; W?: number; H?: number;
+     eye: number[]; at: number[]; fov: number; sun: number; az: number; ev?: number; W?: number; H?: number;
   haze?: number; air?: AirKind; flux?: number; steam?: Vent[]; wind?: number[]; steamBox?: number; steamTop?: number; night?: number; planetR?: number; mid?: number; after?: (p: Patch) => void; black?: boolean; abs?: boolean; clear?: number;   perch?: number;   sees?: boolean; lamps?: number[];   sea?: { beta: number[]; glow: number[] };
-    /** An eruption in progress: the ash column of planet-lava, and ground-hugging flows [start azimuth in degrees, run in m, height of their cloud in m]. */ ash?: { spec: Omit<AshSpec, 'vent'>; box: [number, number, number, number, number, number]; dx: number; runs: [number, number, number][] };
+     ash?: { spec: Omit<AshSpec, 'vent'>; box: [number, number, number, number, number, number]; dx: number; runs: [number, number, number][] };
   tstar?: number; add?: number; disc?: Disc; stars?: number;
     gas?: Gas | (() => Gas);
 }

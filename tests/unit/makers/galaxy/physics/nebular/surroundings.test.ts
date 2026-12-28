@@ -9,7 +9,10 @@ describe('a front in its surroundings', () => {
     const seen: string[] = [];
     for (const [t, n] of [[1, 0.05], [10, 0.3], [30, 1], [60, 1], [200, 0.1]] as const) {
       const f = carryFront(plain, t, n, 1, 1.4), w = evenGas(t, n), l = sectorLight(plain, f.radius, f.speed, n, 0.6);
-      seen.push(`${t} kyr n ${n}: R ${f.radius.toFixed(1)} (${(f.radius / w.radius).toFixed(3)}), v ${f.speed.toFixed(0)} (${(f.speed / w.speed).toFixed(3)}), Ha ${l.ha.toExponential(2)}, OIII ${l.o3.toExponential(2)}, share ${l.share.toFixed(2)}`);
+      seen.push(
+        `${t} kyr n ${n}: R ${f.radius.toFixed(1)} (${(f.radius / w.radius).toFixed(3)}), v ${f.speed.toFixed(0)} (${(f.speed / w.speed).toFixed(3)}),` +
+        ` Ha ${l.ha.toExponential(2)}, OIII ${l.o3.toExponential(2)}, share ${l.share.toFixed(2)}`
+      );
       expect(f.radius / w.radius).toBeGreaterThan(0.85); expect(f.radius / w.radius).toBeLessThan(1.15);
     }
     console.info(seen.join('\n'));
@@ -31,13 +34,22 @@ describe('a front in its surroundings', () => {
     expect(aroundRows(e, 1, 1).length).toBe(36);
   });
   it('is the shader\'s own surroundings and blast', () => {
-    const e: Surroundings = { ...plain, slope: { dir: [0.6, 0, 0.8], perPc: 0.04 }, cloud: { at: [12, 3, -4], radius: 9, ln: 4 }, cavity: { at: [-2, 1, 3], radius: 11, axis: [0, 0.6, 0.8], long: 1.5, depth: -3.5, wall: 1.7, thick: 0.09 },
+    const e: Surroundings = { ...plain, slope: { dir: [0.6, 0, 0.8], perPc: 0.04 },
+      cloud: { at: [12, 3, -4], radius: 9, ln: 4 },
+      cavity: { at: [-2, 1, 3], radius: 11, axis: [0, 0.6, 0.8], long: 1.5, depth: -3.5, wall: 1.7, thick: 0.09 },
       neighbour: { at: [-14, 8, 2], radius: 10 }, lopsided: [0.3, -0.4, 0.1], jets: { axis: [0, 0, 1], ln: 2 } };
     const take = (n: string) => new RegExp(`fn ${n}\\([\\s\\S]*?\\n}\\n`).exec(buildSrc)![0], points = SECTORS.slice(0, 96).map((d, i) => d.map(x => x * (0.5 + 0.25 * i)) as [number, number, number]);
-    const code = `struct J { around: array<vec4f, 9> }\n@group(0) @binding(0) var<storage, read> job: J;\n@group(0) @binding(1) var<storage, read_write> at: array<vec4f>;\n${take('rb_around')}${take('rb_blast')}
+    const code = `struct J { around: array<vec4f, 9> }
+@group(0) @binding(0) var<storage, read> job: J;
+@group(0) @binding(1) var<storage, read_write> at: array<vec4f>;
+${take('rb_around')}${take('rb_blast')}
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { let p = at[id.x].xyz; at[id.x] = vec4f(rb_around(p, job.around), rb_blast(normalize(p), job.around), 0.0, 0.0); }`;
     const at = Float32Array.from(points.flatMap(p => [...p, 0]));
     new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', points.length, { 0: [Float32Array.from(aroundRows(e, 1, 1)), at] });
-    points.forEach((p, i) => { const r = Math.hypot(...p); expect(at[4 * i]).toBeCloseTo(lnAround(e, p), 3); expect(at[4 * i + 1]).toBeCloseTo(lnBlast(e, p.map(x => x / r) as [number, number, number]), 3); });
+    points.forEach((p, i) => {
+      const r = Math.hypot(...p);
+      expect(at[4 * i]).toBeCloseTo(lnAround(e, p), 3);
+      expect(at[4 * i + 1]).toBeCloseTo(lnBlast(e, p.map(x => x / r) as [number, number, number]), 3);
+    });
   });
 });

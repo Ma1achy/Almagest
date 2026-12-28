@@ -1,14 +1,35 @@
 import { type Affine, type Hold, Mesh, Rand, type Rods, type Scene, TAU, UNIT, type Vector3, add, clamp, cross, dot, held, len, mad, mix, noise, sat, scale, smooth, sub, unit } from './kit';
 import { type Bone, type Cloth, type Limb, type Plan, REC, type Skin, bonesOf, cloths, eyes, grow, limbs, where, wires } from './anatomy';
+type Metres = number;
+type PerM2 = number;
+type UnitShare = number;
 export interface Cover {
-  /** Pigment on the side toward the light, on the side away from it, and how far the pale one climbs, 0..1. */ back: Vector3; belly?: Vector3; under?: number;
-    mark?: Vector3; rings?: [number, number, number]; blots?: [number, number, number];   tip?: [Vector3, number, number];
-  /** Sizes, m, and strengths 0..1. */ pebble: number; bump?: number; crease?: number; fold?: number; horn?: number; gloss?: number; wet?: number; thin?: number; silver?: number;
-  /** Dust and mud up to this height above the ground, m. */ mud?: number;   against?: boolean;
-    scales?: { w: number; long?: number; lift?: number; full?: number; gloss?: number; silver?: number; tint?: Vector3; clear?: number; ragged?: number };
-  /** Hairs: length m, number to the square metre, width m, lift from the skin 0..1, how they clump, tint at the tip. */ fur?: { L: number; n: number; w: number; lift?: number; clump?: number; tip?: Vector3 };
-    glow?: [number, number];
-    sheet?: 'web' | 'leaf' | 'mirror' | 'bristle'; tran?: Vector3; vein?: number; plate?: number }
+  back: Vector3;
+  belly?: Vector3;
+  under?: UnitShare;
+  mark?: Vector3;
+  rings?: [number, number, number];
+  blots?: [number, number, number];
+  tip?: [Vector3, number, number];
+  pebble: Metres;
+  bump?: UnitShare;
+  crease?: UnitShare;
+  fold?: Metres;
+  horn?: UnitShare;
+  gloss?: UnitShare;
+  wet?: UnitShare;
+  thin?: UnitShare;
+  silver?: UnitShare;
+  mud?: Metres;
+  against?: boolean;
+  scales?: { w: Metres; long?: number; lift?: number; full?: UnitShare; gloss?: UnitShare; silver?: UnitShare; tint?: Vector3; clear?: UnitShare; ragged?: number };
+  fur?: { L: Metres; n: PerM2; w: Metres; lift?: UnitShare; clump?: number; tip?: Vector3 };
+  glow?: [number, number];
+  sheet?: 'web' | 'leaf' | 'mirror' | 'bristle';
+  tran?: Vector3;
+  vein?: number;
+  plate?: Metres;
+}
 export type Coat = Record<string, Cover>;
 export interface Worn { obj: number; tri: number; hairs: number; limbs: Limb[]; at: (rest: Vector3) => Vector3 }
 export interface Rest { P: Plan; S: Skin; B: Bone[] }
@@ -22,10 +43,37 @@ const PLAIN: Cover = { back: [0.18, 0.18, 0.18], pebble: 0.01, gloss: 0.15 };
 function hue(c: Cover, q: Vector3, u: number, y: number, nz: number, dir: Vector3, sd: number): Vector3 { let o = c.back; if (c.belly) { const t = smooth(0.25, -0.75, 0.55 * nz + 0.45 * y - (c.under ?? 0.5) + 0.5 + 0.18 * noise(q[0] * 9, q[1] * 9, q[2] * 9, sd)); o = o.map((v, i) => mix(v, c.belly![i]!, t)) as Vector3; }
   if (c.mark) { let m = 0; if (c.rings) { const [n, share, wob] = c.rings, x = u * n + wob * noise(q[0] * 3.1 * n / 6, q[1] * 3.1 * n / 6, q[2] * 3.1 * n / 6, sd + 5), f = Math.abs(x - Math.floor(x) - 0.5) * 2; m = smooth(1 - share - 0.14, 1 - share + 0.14, f); } if (c.blots) { const [s, share, st] = c.blots, al = dot(q, dir), r = mad(q, dir, al * (1 / Math.max(st, 0.1) - 1)), v = noise(r[0] / s, r[1] / s, r[2] / s, sd + 9) + 0.5 * noise(2.1 * r[0] / s, 2.1 * r[1] / s, 2.1 * r[2] / s, sd + 10); m = Math.max(m, smooth(0.62 - share * 1.1, 0.80 - share * 1.1, v + 0.35)); } o = o.map((v, i) => mix(v, c.mark![i]!, m)) as Vector3; }
   if (c.tip) { const t = smooth(c.tip[1], c.tip[2], u + 0.06 * noise(q[0] * 14, q[1] * 14, q[2] * 14, sd + 3)); o = o.map((v, i) => mix(v, c.tip![0][i]!, t)) as Vector3; } return o; }
-/** A scale before it is drawn out (being.wgsl does that): place on the moved skin and at rest, outward side, the way it lies, m; `rags`: width of its six rows over the even one. */
-export interface Plate { p: Vector3; q: Vector3; n: Vector3; d: Vector3; w: number; long: number; lift: number; radius: number; rags: number[]; base: number[]; dust: number; gloss: number; silver: number; clear: number; hold: Hold }
-export interface Wear {   plates?: Plate[]; /** Rain or sea on the coat, 0..1, and dust, 0..1. */ wet?: number; dust?: number; soil?: Vector3; seed?: number; glow?: Vector3; hairs?: number;   far?: boolean;   grey?: boolean; eyeOpen?: number;   ground?: (x: number, y: number) => number }
-/** One dressed creature in a pose, as an object of the scene, metres, at its own origin. */
+// source: being.wgsl
+export interface Plate {
+  p: Vector3;
+  q: Vector3;
+  n: Vector3;
+  d: Vector3;
+  w: Metres;
+  long: Metres;
+  lift: Metres;
+  radius: Metres;
+  rags: number[];
+  base: number[];
+  dust: number;
+  gloss: UnitShare;
+  silver: UnitShare;
+  clear: UnitShare;
+  hold: Hold;
+}
+export interface Wear {
+  plates?: Plate[];
+  wet?: UnitShare;
+  dust?: UnitShare;
+  soil?: Vector3;
+  seed?: number;
+  glow?: Vector3;
+  hairs?: number;
+  far?: boolean;
+  grey?: boolean;
+  eyeOpen?: UnitShare;
+  ground?: (x: Metres, y: Metres) => Metres;
+}
 export function wear(sc: Scene, R: Rest, coat: Coat, L?: Limb[], o: Wear = {}): Worn {
   const { P, S } = R, sd = o.seed ?? 1, C = carry(R, L), now = L ?? S.limbs, rnd = new Rand(sd * 77 + 5), G = o.ground ?? (() => 0), soil = o.soil ?? [0.20, 0.155, 0.11], at = (A: Float32Array, i: number): Vector3 => [A[3 * i]!, A[3 * i + 1]!, A[3 * i + 2]!], cov = (name: string): Cover => o.grey ? PLAIN : coat[name] ?? coat.body ?? PLAIN, code = (v: number) => Math.round(clamp(v, 0, 1) * 255), way = (v: number) => Math.round(clamp(v * 0.5 + 0.5, 0, 1) * 255), root = (v: number) => Math.round(255 * Math.sqrt(clamp(v, 0, 1)));
   const own = (i: number): Hold => Array.from(S.rec.subarray(REC * i + 24, REC * i + 32));

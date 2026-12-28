@@ -1,10 +1,11 @@
+import * as det from '../det';
 import table from './bounds.json';
 import { BAND_COUNT } from '../census/starlight';
 
 export const MASS_FROM = 9.2, MASS_STEP = 0.2, MASSES = 32;
 export const SHIFTS = [0, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8, 11, 15, 20] as const;
 const MARGIN_DEX = 0.12;
-const n = SHIFTS.length, T = Float64Array.from(table as number[], v => 10 ** (v / 100 + MARGIN_DEX));
+const n = SHIFTS.length, T = Float64Array.from(table as number[], v => det.pow10(v / 100 + MARGIN_DEX));
 for (let q = 0; q < 2 && T.length; q++) for (let i = 1; i < MASSES; i++) for (let j = 0; j < n * BAND_COUNT; j++) { const o = (q * MASSES + i) * n * BAND_COUNT + j; T[o] = Math.max(T[o]!, T[o - n * BAND_COUNT]!); }
 
 export function mostLight(logM: number, z: number, fell: boolean, out: Float64Array) {

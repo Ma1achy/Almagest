@@ -1,4 +1,4 @@
-/** Where small plants grow: how many to a square metre at best, and the wetness, light and warmth they like with how far they bear from it (the old maker's: ../places/place.ts, herbs.ts). `patch`: width of their groups, m. */
+// source: makers/flora/places/place.ts, makers/flora/herbs/index.ts
 import type { Want } from './index';
 import { WANTS as ALL } from '../places/place';
 

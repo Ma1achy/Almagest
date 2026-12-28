@@ -86,7 +86,7 @@ export function causalRingsOf(system: StarSystem, moment: Moment, currentAgeMyr:
           if (effectiveQ >= 1e-10) {
             // source: Shu 1984 spiral density wave dispersion scale ~ 3 * pi * G * Sigma * r^4 / (G * M_p * (p + order))
             const sigmaKgM2 = ring.depth / opacityM2PerKg;
-            const waveScaleM2 = Math.max(1e6, (3 * Math.PI * sigmaKgM2 * (resRadiusM ** 4)) / (planet.mass * (p + order)));
+            const waveScaleM2 = Math.max(1e6, (3 * Math.PI * sigmaKgM2 * det.whole(resRadiusM, 4)) / (planet.mass * (p + order)));
             features.push({
               kind: 'density-wave',
               moonId: moon.id,
@@ -99,7 +99,7 @@ export function causalRingsOf(system: StarSystem, moment: Moment, currentAgeMyr:
           }
           if (moon.orbit!.inc > 0.002 && effectiveQ >= 5e-10 && p <= 4) {
             const sigmaKgM2 = ring.depth / opacityM2PerKg;
-            const waveScaleM2 = Math.max(1e6, (3 * Math.PI * sigmaKgM2 * (resRadiusM ** 4)) / (planet.mass * (p + order)));
+            const waveScaleM2 = Math.max(1e6, (3 * Math.PI * sigmaKgM2 * det.whole(resRadiusM, 4)) / (planet.mass * (p + order)));
             features.push({
               kind: 'bending-wave',
               moonId: moon.id,
@@ -123,34 +123,33 @@ export function causalRingsOf(system: StarSystem, moment: Moment, currentAgeMyr:
     const pPos = where.get(planet.id) ?? [0, 0, 0];
     const sPos = (primarySun && where.get(primarySun.id)) ?? [AU, 0, 0];
     const dx = sPos[0] - pPos[0], dy = sPos[1] - pPos[1], dz = sPos[2] - pPos[2];
-    const dist = Math.max(Math.hypot(dx, dy, dz), 1);
+    const dist = Math.max(det.hypot(dx, dy, dz), 1);
     const sinSunElev = clamp((dx * pole[0] + dy * pole[1] + dz * pole[2]) / dist, -1, 1);
-    const sunElevationRad = Math.asin(sinSunElev);
+    const sunElevationRad = det.asin(sinSunElev);
     const hasMagnetosphere = (planet.make === 'giant' || planet.make === 'neptune') && Math.abs(planet.day) < 2e5;
     const syncInRing = corotationRadiusM >= ring.inner * 0.92 && corotationRadiusM <= ring.outer * 1.08;
     const equinoxFactor = Math.max(0, 1 - Math.abs(sunElevationRad) / 0.28);
     const spokesStrength = hasMagnetosphere && syncInRing && ring.depth >= 0.05 ? clamp(equinoxFactor * 0.85, 0, 1) : 0;
 
     // source: Tremaine, Touma & Namouni 2009, AJ 137, 3706 (matched to src/kinds/ring/tilted.ts laplaceRadius)
-    const qRot = (omegaSpin * omegaSpin * (planet.radius ** 3)) / (G * Math.max(planet.mass, 1));
+    const qRot = (omegaSpin * omegaSpin * det.whole(planet.radius, 3)) / (G * Math.max(planet.mass, 1));
     const j2 = Math.max(1e-5, (planet.make === 'giant' || planet.make === 'neptune' ? 0.34 : 0.16) * qRot);
     const hostStarKg = planet.about ? (massOf(system, planet.about) || SUN_KG) : SUN_KG;
     const starDistM = planet.orbit?.a ?? AU;
-    const laplaceRadiusM = planet.radius * det.pow(j2 * ((starDistM / planet.radius) ** 3) * (planet.mass / hostStarKg), 0.2);
+    const laplaceRadiusM = planet.radius * det.pow(j2 * det.whole(starDistM / planet.radius, 3) * (planet.mass / hostStarKg), 0.2);
     const freeCaptured = cause === 'caught-comet' && ageMyr < 400 && draw(rSeed, 'ring.free') < 0.38;
     const plane: RingOriginRecord['tilt']['plane'] = freeCaptured
       ? 'free'
       : ring.outer > 0.35 * laplaceRadiusM && planet.tilt > 0.05
         ? 'laplace'
         : 'equator';
-    const inclinationDeg = plane === 'free'
-      ? 12 + 52 * draw(rSeed, 'ring.inc')
-      : plane === 'laplace'
-        ? 0.5 * Math.atan2(
-            0.5 * ((ring.outer / Math.max(laplaceRadiusM, 1)) ** 5) * det.sin(2 * planet.tilt),
-            1 + 0.5 * ((ring.outer / Math.max(laplaceRadiusM, 1)) ** 5) * det.cos(2 * planet.tilt),
-          ) * RAD_DEG
-        : 0;
+    let inclinationDeg = 0;
+    if (plane === 'free') inclinationDeg = 12 + 52 * draw(rSeed, 'ring.inc');
+    if (plane === 'laplace') {
+      const tilt = det.turn(planet.tilt / Math.PI);
+      const ratio = 0.5 * det.whole(ring.outer / Math.max(laplaceRadiusM, 1), 5);
+      inclinationDeg = 0.5 * det.atan2(ratio * tilt.s, 1 + ratio * tilt.c) * RAD_DEG;
+    }
     const nodeDeg = plane === 'free' ? 360 * draw(rSeed, 'ring.node') : 0;
     const way: 1 | -1 = freeCaptured && draw(rSeed, 'ring.retro') < 0.45 ? -1 : 1;
 

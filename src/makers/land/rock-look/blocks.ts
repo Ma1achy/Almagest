@@ -1,16 +1,16 @@
 import { bit, hash, hash3, noise3D, smooth } from '../patterns/lib.ts';
 
 export interface Cut {
-  seed: number;   /** mean bed thickness, m; for rock without beds, the spacing of its flat-lying joints */ bed: number;   uneven: number;
+  seed: number;    bed: number;   uneven: number;
     massive?: number;
-    wide: number; long: number;   /** direction of the first set, radians, and the angle between the sets */ way: number; angle: number;
+    wide: number; long: number;    way: number; angle: number;
     stand?: boolean;
     dip: number; dipWay: number;
-    /** how far soft beds stand back, m */ back: number;   /** how unevenly blocks have gone, m */ ragged: number;   /** a block stands even if its middle is this far outside the outline, m; it is then trimmed to the face. For blocks much deeper than the wall is uneven */ keep?: number;   /** joint opening, m */ open: number;   /** corners worn round to this radius, m */ worn: number;   /** roughness of the break at 1 m, m */ rough: number;   fresh?: number;
-    /** signed distance to the smooth outline, m, negative inside; about right is enough */ outline(x: number, y: number, z: number): number;
+     back: number;    ragged: number;    keep?: number;    open: number;    worn: number;    rough: number;   fresh?: number;
+     outline(x: number, y: number, z: number): number;
 }
 export const ASK = { wide: false };
-export const HIT = { id: 0, bed: 0, hard: 0,   /** 0..1 up through the bed */ up: 0,   edge: 9,   /** thickness of the bed, m */ thick: 1 };
+export const HIT = { id: 0, bed: 0, hard: 0,    up: 0,   edge: 9,    thick: 1 };
 const M = 1 << 15;
 interface Frame { ax: number; ay: number; az: number; bx: number; by: number; bz: number; cx: number; cy: number; cz: number; keys: Float64Array; on: Int8Array }
 const frames = new WeakMap<Cut, Frame>();
@@ -43,7 +43,6 @@ function here(C: Cut, F: Frame, i: number, j: number, k: number, deep: number): 
   F.keys[slot] = key; F.on[slot] = on; return on;
 }
 const halfOf = (C: Cut) => 0.62 * C.bed * Math.hypot(C.wide, C.long, 1) * (C.massive ? 1.5 : 1), reachOf = (C: Cut) => halfOf(C) + 0.6 * C.ragged + (C.keep ?? 0);
-/** Signed distance to the blocks, m. fp: pixel size; where a block is only a few pixels wide the smooth outline takes over. */
 export function blocks(C: Cut, x: number, y: number, z: number, fp: number): number {
   const O = C.outline(x, y, z), L = C.bed, reach = reachOf(C); HIT.edge = 9; if (O > reach + 0.25 * L) return O - reach; if (O < -reach - C.back - C.ragged) return Math.max(O, -L);
   const far = smooth(0.20, 0.45, fp / L); if (far >= 1) return O;
@@ -67,7 +66,6 @@ export function blocks(C: Cut, x: number, y: number, z: number, fp: number): num
   return far > 0 ? d + (O - d) * far : d * 0.8;
 }
 
-/** Joints in space for ground whose shape comes from a map: which block holds the point, how far the nearest joint is (m), and where the point lies in its block (-0.5..0.5 each way). L: block size, m. */
 export const CELL = { id: 0, e: 9, a: 0, b: 0, c: 0, near: 0 };
 export function jointed(x: number, y: number, z: number, L: number, long: number, way: number, s: number): void {
   const ca = Math.cos(way), sa = Math.sin(way), w = 0.09 * L, q = 0.5 / L, X = x + w * noise3D(x * q, y * q, z * q, s + 1), Y = y + w * noise3D(x * q, y * q, z * q, s + 2), c = z / L + 0.09 * noise3D(x * q, y * q, z * q, s + 3), a = (X * ca + Y * sa) / L, b = (Y * (ca + 0.14 * sa) - X * (sa - 0.14 * ca)) / (L * long);

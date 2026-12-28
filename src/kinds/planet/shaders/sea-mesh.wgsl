@@ -1,6 +1,6 @@
 // #import ./sea-common.wgsl
 // #import ./sea-read.wgsl
-@group(1) @binding(4) var<storage, read> rows_: array<vec2f>;   // distance, side margin in pixels
+@group(1) @binding(4) var<storage, read> rows_: array<vec2f>;
 struct V { @builtin(position) pos: vec4f, @location(0) rest: vec2f }
 @vertex fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) row: u32) -> V {
   let cols = u32(W.r.w); let r = rows_[row + (vi & 1u)]; let k = f32(vi >> 1u) / f32(cols - 1u); let w = W.f.w; let px = W.eye.y; let uc = (k - 0.5) * (w + 2.0 * r.y) * px; let sp = max(-W.f.z, -0.999); let cp = length(W.f.xy); let h = W.f.xy / cp; let He = max(W.eye.x + 0.35 * W.water.w, 0.3); let th = He / r.x; let K = sqrt(1.0 + uc * uc * cp * cp);

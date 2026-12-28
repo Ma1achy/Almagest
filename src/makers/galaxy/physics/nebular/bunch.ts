@@ -9,7 +9,6 @@
  */
 import { CYCLE } from './chain';
 
-/** Patch sizes, pc: largest first. */
 export const PATCHES = [1024, 512, 256, 128, 64] as const;
 export const PATCH_VAR = 0.55;
 export const WIDE = 2;
@@ -33,21 +32,27 @@ let kept: { seed: number; v: Float64Array } | null = null;
 function wideTable(seed: number) {
   if (kept?.seed === seed) return kept.v;
   const v = new Float64Array(WIDE * KEEP * SIDE * SIDE);
-  for (let q = 0; q < v.length; q++) { const l = Math.floor(q / (SIDE * SIDE)); v[q] = corner(seed, q % SIDE - SIDE / 2, Math.floor(q / SIDE) % SIDE - SIDE / 2, l % KEEP + 256 * Math.floor(l / KEEP)); }
+  for (let q = 0; q < v.length; q++) {
+    const l = Math.floor(q / (SIDE * SIDE));
+    v[q] = corner(seed, q % SIDE - SIDE / 2, Math.floor(q / SIDE) % SIDE - SIDE / 2, l % KEEP + 256 * Math.floor(l / KEEP));
+  }
   kept = { seed, v };
   return v;
 }
 const fade = (t: number) => t * t * (3 - 2 * t);
 
 const COS = PATCHES.map((p, o) => Math.cos(1 + 2.4 * o) * 1000 / p), SIN = PATCHES.map((p, o) => Math.sin(1 + 2.4 * o) * 1000 / p);
-/** One octave, unit variance everywhere. x, y in kpc in the disc (turning with the arms); cycle: time in cycles, 0-1. */
 function octave(seed: number, o: number, x: number, y: number, cycle: number) {
   const n = STEPS[o]!, u = COS[o]! * x - SIN[o]! * y + 19.7 * o, v = SIN[o]! * x + COS[o]! * y - 7.3 * o, w = cycle * n;
   const i = Math.floor(u), j = Math.floor(v), k = Math.floor(w) % n, m = (k + 1) % n, a = fade(u - i), b = fade(v - j), d = fade(w - Math.floor(w)), a0 = 1 - a, b0 = 1 - b, d0 = 1 - d;
   const size = Math.sqrt((a0 * a0 + a * a) * (b0 * b0 + b * b) * (d0 * d0 + d * d)), p = i + SIDE / 2, q = j + SIDE / 2;
   if (o < WIDE && p >= 0 && q >= 0 && p < SIDE - 1 && q < SIDE - 1) {
     const t = wideTable(seed), l = ((o * KEEP + k) * SIDE + q) * SIDE + p, h = ((o * KEEP + m) * SIDE + q) * SIDE + p;
-    return (d0 * (b0 * (a0 * t[l]! + a * t[l + 1]!) + b * (a0 * t[l + SIDE]! + a * t[l + SIDE + 1]!)) + d * (b0 * (a0 * t[h]! + a * t[h + 1]!) + b * (a0 * t[h + SIDE]! + a * t[h + SIDE + 1]!))) / size;
+    return (d0 *
+      (b0 * (a0 * t[l]! + a * t[l + 1]!) + b * (a0 * t[l + SIDE]! + a * t[l + SIDE + 1]!)) +
+      d *
+      (b0 * (a0 * t[h]! + a * t[h + 1]!) + b * (a0 * t[h + SIDE]! + a * t[h + SIDE + 1]!))) /
+      size;
   }
   const c = k + 256 * o, e = m + 256 * o;
   return (d0 * (b0 * (a0 * corner(seed, i, j, c) + a * corner(seed, i + 1, j, c)) + b * (a0 * corner(seed, i, j + 1, c) + a * corner(seed, i + 1, j + 1, c)))

@@ -1,7 +1,21 @@
 import { type Vector3, add, cross, dot, len, mad, rot, scale, sub, unit } from './kit';
 import { type Limb, type Plan, type Pose, limbs, list, reach, where } from './anatomy';
-export interface Stance { /** Move and turn of the trunk: metres, degrees (nose up, to the left, lean). */ trunk?: { move?: Vector3; pitch?: number; yaw?: number; roll?: number }; /** Bend shared along an axis: degrees up, to the left, and how it gathers toward the tip (1 even, 2 mostly at the tip). By id or by key. */ bend?: Record<string, [up: number, left: number, gather?: number]>;
-  /** Shift of a foot from where it rests, m; the third number lifts it. */ step?: Record<string, Vector3>; /** Points the pieces of an axis outright: degrees up and outward for each, in the frame of the trunk. */ aim?: Record<string, [number, number][]>;   to?: Record<string, Vector3>; /** The same, but only part of the way there, 0..1. */ toward?: Record<string, [Vector3, number]>; ground?: (x: number, y: number) => number;   joints?: (key: string, J: Vector3[], l: Limb) => Vector3[] | undefined; free?: boolean;   lift?: string[];   follow?: boolean }
+type Metres = number;
+type Degrees = number;
+type UnitShare = number;
+export interface Stance {
+  trunk?: { move?: Vector3; pitch?: Degrees; yaw?: Degrees; roll?: Degrees };
+  bend?: Record<string, [upDeg: Degrees, leftDeg: Degrees, gather?: number]>;
+  step?: Record<string, Vector3>;
+  aim?: Record<string, [upDeg: Degrees, outDeg: Degrees][]>;
+  to?: Record<string, Vector3>;
+  toward?: Record<string, [Vector3, UnitShare]>;
+  ground?: (x: Metres, y: Metres) => Metres;
+  joints?: (key: string, J: Vector3[], l: Limb) => Vector3[] | undefined;
+  free?: boolean;
+  lift?: string[];
+  follow?: boolean;
+}
 export const RAD = Math.PI / 180;
 export function bent(J: Vector3[], up: number, left: number, gather = 1): Vector3[] { const n = J.length - 1, d0 = unit(sub(J[1]!, J[0]!)), out: Vector3[] = [J[0]!]; let side = cross([0, 0, 1], d0); if (len(side) < 1e-3) side = [0, 1, 0]; side = unit(side); const w = Array.from({ length: n }, (_, i) => ((i + 1) / n) ** gather - (i / n) ** gather); let a = 0, b = 0; for (let i = 0; i < n; i++) { a += w[i]! * up * RAD; b += w[i]! * left * RAD; let d = sub(J[i + 1]!, J[i]!); d = rot(d, side, -a); d = rot(d, [0, 0, 1], b); out.push(add(out[i]!, d)); } return out; }
 export function strike(P: Plan, rest: Limb[], s: Stance = {}): Limb[] {

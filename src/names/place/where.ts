@@ -7,12 +7,24 @@ import { SUN_M, type Body } from '../../universe/systems/record';
 import type { StarKind } from '../../search/ask';
 
 export type Vector3 = [number, number, number];
-export interface StarAt { elements?: import('../../universe/elements').Inventory; seed: number; at: Vector3;   light: number; /** Gyr */ age: number; metals: number;
-    crowd?: number;   dead?: number;   in?: StarPlace }
+type Gyr = number;
+type Degrees = number;
+export interface StarAt {
+  elements?: import('../../universe/elements').Inventory;
+  seed: number;
+  at: Vector3;
+  light: number;
+  age: Gyr;
+  metals: number;
+  crowd?: number;
+  dead?: number;
+  in?: StarPlace;
+}
 export interface Where {
-  galaxy: GalaxyAt; star?: StarAt;
-    body?: string;
-  /** A place on that body, degrees. */ point?: { lat: number; lon: number };
+  galaxy: GalaxyAt;
+  star?: StarAt;
+  body?: string;
+  point?: { lat: Degrees; lon: Degrees };
 }
 export const isAddress = (g: GalaxyAt): g is Address => 'cell' in g;
 export const galaxyKey = (g: GalaxyAt) => isAddress(g) ? keyOf(g) : JSON.stringify([g.scene, g.seed]);

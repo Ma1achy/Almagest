@@ -20,7 +20,6 @@ function f16BitsToF32(h: number): number {
 const GRID = 1024;
 
 interface KingTable {
-  /** Cumulative 3D mass on r / r_t in [0, 1], GRID + 1 knots. */
   readonly cdf: Float64Array;
   readonly rho: Float64Array;
   readonly halfLight: number;

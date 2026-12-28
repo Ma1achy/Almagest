@@ -1,8 +1,7 @@
 // source: src/makers/made/core trace.rs (Murk)
 fn veil_v(o: u32) -> vec3f { return vec3f(bitcast<f32>(pool[o]), bitcast<f32>(pool[o + 1u]), bitcast<f32>(pool[o + 2u])); }
 fn veil_ahead(g: f32, c: f32) -> f32 { return (1.0 - g * g) / (12.5663706 * pow(1.0 + g * g - 2.0 * g * c, 1.5)); }
-// light: of the thing there; p: m from the eye on the view's axes; far: m.
-fn made_thing_veil(it: Head, m: Matter, light: vec3f, p: vec3f, d: vec3f, far: f32) -> vec3f {
+fn made_thing_veil(it: Head, m: Matter, light: vec3f, p_m: vec3f, d: vec3f, far_m: f32) -> vec3f {
   let scat = veil_v(it.row + VEIL_SCATTER);
   if (all(scat <= vec3f(0.0))) { return light; }
   let take = scat + veil_v(it.row + VEIL_LOSS);
@@ -19,16 +18,16 @@ fn made_thing_veil(it: Head, m: Matter, light: vec3f, p: vec3f, d: vec3f, far: f
   if (sea) {
     var n = normalize(it.x * m.n.x + it.y * m.n.y + it.z * m.n.z);
     if (dot(n, d) > 0.0) { n = -n; }
-    there += matter_skin(m).sent * day * exp(-fade * max(top - eye - dot(p, up), 0.0)) * ((0.55 + 0.45 * dot(n, up)) * 0.5 / 3.14159265);
+    there += matter_skin(m).sent * day * exp(-fade * max(top - eye - dot(p_m, up), 0.0)) * ((0.55 + 0.45 * dot(n, up)) * 0.5 / 3.14159265);
   }
-  var end = min(far, bitcast<f32>(pool[it.row + VEIL_REACH]));
+  var end = min(far_m, bitcast<f32>(pool[it.row + VEIL_REACH]));
   let mouth = select(1e30, max((top - eye) / rise, 0.0), rise > 1e-6);
   let out_ = mouth < end;
   end = min(end, mouth);
   let mean = dot(take, vec3f(0.2126, 0.7152, 0.0722));
   let whole = 1.0 - exp(-mean * end);
   let b = balls[it.body];
-  let b_up = normalize(p / 1000.0 - b.dir * b.dist);
+  let b_up = normalize(p_m / 1000.0 - b.dir * b.dist);
   var sent = vec3f(0.0);
   for (var i = 0u; i < 4u; i++) {
     let t = -log(1.0 - (f32(i) + 0.5) / 4.0 * whole) / mean;

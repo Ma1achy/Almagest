@@ -5,11 +5,10 @@ import { type Floor, floorAt, floorMost, top as T0 } from '../terrain/floor.ts';
 import { type Rock, face as F0, faceMost, faceOut, faceTone, solidGap } from '../terrain/face.ts';
 
 export class Look { mats: Material[] = []; share: number[] = []; mul = 1; rough = 0.03; soil = false;   loose = 1; put(m: Material, s: number) { if (s > 0.002) { this.mats.push(m); this.share.push(s > 1 ? 1 : s); } } clear() { this.mats.length = this.share.length = 0; this.mul = this.loose = 1; this.rough = 0.03; this.soil = false; } }
-export interface Dress { rock?: Rock;   /** level the beds are counted from, m */ z0?: number; floor?: Floor;   loose(x: number, y: number, steep: number): number;   tilt?(x: number, y: number): number;
+export interface Dress { rock?: Rock;    z0?: number; floor?: Floor;   loose(x: number, y: number, steep: number): number;   tilt?(x: number, y: number): number;
   sand?: [Material, number][]; stone?: [Material, number][]; shrub?: Material; tuft?: Material; pale?: Material; run?: Material }
 export { floorMost };
-/** A finished landform, in metres on its own plane: x east, y north, height over the datum. */
-export interface Ground {   air?: AirKind; top: number; low?: number;   steep?: boolean;   stride?: number;   clear?(x: number, y: number, z: number): number;   /** distance to rock that overhangs, m: never more than the true one */ solid?(x: number, y: number, z: number, fine: number): number;   stones?(x: number, y: number): number; height(x: number, y: number, fp: number): number; look(x: number, y: number, z: number, steep: number, fp: number, out: Look): void; dress?: Dress;   reach?(x: number, y: number): number;   gap?(x: number, y: number, z: number, fp: number): number }
+export interface Ground {   air?: AirKind; top: number; low?: number;   steep?: boolean;   stride?: number;   clear?(x: number, y: number, z: number): number;    solid?(x: number, y: number, z: number, fine: number): number;   stones?(x: number, y: number): number; height(x: number, y: number, fp: number): number; look(x: number, y: number, z: number, steep: number, fp: number, out: Look): void; dress?: Dress;   reach?(x: number, y: number): number;   gap?(x: number, y: number, z: number, fp: number): number }
 export interface Cam { x: number; y: number;   up: number; az: number; el: number; fov: number; sunAz: number; sunEl: number; width?: number; height?: number; time?: number }
 // source: ESTIMATE, desert dust tau 0.10 at 0.55 um
 export const DUSTY: AirKind = { ...AIR.earth!, mie: 5e-5, hm: 2000, mieSlope: 0.4, ssa: um => Math.min(0.985, 0.86 + 0.25 * (um - 0.4)), g: 0.72, ground: 0.3 };

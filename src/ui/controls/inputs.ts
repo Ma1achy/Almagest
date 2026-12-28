@@ -2,7 +2,6 @@ import { isAmount, type Slot } from './actions';
 
 export const DEVICES = ['keys', 'mouse', 'pad', 'touch'] as const;
 export type Device = typeof DEVICES[number];
-/** button: up or down. push: 0 to 1. step: comes in amounts, never held. tap: happens once. drag: a way in pixels. stick: a place, -1 to 1 on both axes. */
 export type Nature = 'button' | 'push' | 'step' | 'tap' | 'drag' | 'stick';
 
 // source: W3C Gamepad API standard mapping

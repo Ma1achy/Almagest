@@ -25,7 +25,7 @@ export function lattice(kind: string, R: number, seed: number, D: number, c: Vec
 }
 
 interface Solid { x: number; y: number; r: number; c: Vector3; id: number; ax: Vector3[]; pl: Float64Array; n: number; top: number; K: number; bed: number }
-export const NEAR = 7; // pixels across at which a stone starts to be a solid; whole at 10
+export const NEAR = 7;
 export class Rocks {
   foot: Vector3; e1: Vector3; e2: Vector3; up: Vector3; R: number; layers: { D: number; cell: number; grid: Map<number, Solid[]>; far: number }[] = []; count = 0;
   ground: (p: Vector3, texel: number) => number; hit: { t: number; n: Vector3; s: Solid | null } = { t: 0, n: [0, 0, 1], s: null };

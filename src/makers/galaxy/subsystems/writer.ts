@@ -1,3 +1,4 @@
+import type { Fraction, MillionSolarLuminosities } from '../laws/types';
 import {
   Word,
   RADIATIVE_SPLAT_3D_FLOATS,
@@ -24,12 +25,12 @@ export interface EmitPrimitiveArgs {
   qy: number;
   qz: number;
   qw: number;
-  lum1e6Lsun: number; // intrinsic 10^6 L_{sun,r} (stellar) or 10^6 L_{sun,bol} (dust), 0 for pure dark dust
+  lum1e6Lsun: MillionSolarLuminosities;
   u0: number;
   u1: number;
   tauV0: number;
   microDetail: number;
-  dustOrNeb: number; // f_neb or gamma_pdr in [0, 1]
+  dustOrNeb: Fraction;
   clsId: number;
   component: number;
   archetype: number;
@@ -48,7 +49,7 @@ export class SplatBufferWriter {
   readonly words: Uint32Array<ArrayBuffer>;
   readonly capacity: number;
   count = 0;
-  keepStar?: (x: number, y: number, z: number, lum1e6Lsun: number) => boolean;
+  keepStar?: (x: number, y: number, z: number, lum1e6Lsun: MillionSolarLuminosities) => boolean;
 
   constructor(capacity: number) {
     this.capacity = Math.max(capacity, 1);

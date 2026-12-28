@@ -1,5 +1,8 @@
 import type { SceneDust } from '../gas/birthplace';
-import { type Drawn, gamerBoth, GAMER_BAND, GAMER_BANDS, GAMER_DEFAULTS, GAMER_K, GAMER_OCTAVE_RMS, GAMER_OFFSETS, GAMER_ROTATIONS, gamerDrive, gamerLut, gamerNoise, gamerResolve, gamerSpectrum, LUT_N, LUT_ZMAX } from './gamer';
+import {
+  type Drawn, gamerBoth, GAMER_BAND, GAMER_BANDS, GAMER_DEFAULTS, GAMER_K, GAMER_OCTAVE_RMS, GAMER_OFFSETS,
+  GAMER_ROTATIONS, gamerDrive, gamerLut, gamerNoise, gamerResolve, gamerSpectrum, LUT_N, LUT_ZMAX
+} from './gamer';
 
 export const lagOut = { lag: 0, wide: 1 };
 export function fastField(p: SceneDust) {

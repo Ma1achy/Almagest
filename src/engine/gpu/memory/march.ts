@@ -1,3 +1,4 @@
+import type { Milliseconds } from '../../../core/units';
 import { heard, noteFault } from '../../../core/spawn';
 import { profileMs } from '../../../core/profile';
 
@@ -7,12 +8,13 @@ const USUAL_MS = (() => {
   return Number(query) > 0 ? Number(query) : 120;
 })();
 const CAREFUL_MS = 40;
-export let SUBMIT_BUDGET_MS = USUAL_MS;
-export function carefulSubmits(on: boolean): void { SUBMIT_BUDGET_MS = on ? Math.min(CAREFUL_MS, USUAL_MS) : USUAL_MS; }
+let budgetMs = USUAL_MS;
+export const submitBudgetMs = () => budgetMs;
+export function carefulSubmits(on: boolean): void { budgetMs = on ? Math.min(CAREFUL_MS, USUAL_MS) : USUAL_MS; }
 // source: benchmark 2026-12-19 (iPhone march 243 ms at 603 x 990)
 export const MARCH_MS_PER_PIXEL = 243 / (603 * 990);
 
-export function marchPlan(marchMs: number, budgetMs = SUBMIT_BUDGET_MS): {perSubmit: number; bands: number} {
+export function marchPlan(marchMs: number, budgetMs = submitBudgetMs()): {perSubmit: number; bands: number} {
   if (!(marchMs > 0)) return {perSubmit: Infinity, bands: 1};
   return {
     perSubmit: Math.max(1, Math.floor(budgetMs / marchMs)),
@@ -68,8 +70,8 @@ export class GpuClock {
   brickMs = .5;
   private learn(cost: number, least: number, ms: number, estimateMs: number): number {
     if (!(estimateMs > 0)) return cost;
-    if (ms > SUBMIT_BUDGET_MS && ms > estimateMs) return cost * Math.min(4, ms / estimateMs);
-    return estimateMs > .5 * SUBMIT_BUDGET_MS && ms < .5 * estimateMs ? Math.max(least, .8 * cost) : cost;
+    if (ms > submitBudgetMs() && ms > estimateMs) return cost * Math.min(4, ms / estimateMs);
+    return estimateMs > .5 * submitBudgetMs() && ms < .5 * estimateMs ? Math.max(least, .8 * cost) : cost;
   }
 
   splitRest = true;
@@ -89,13 +91,12 @@ export class GpuClock {
   private frameDone(ms: number, { set, sets, split }: Expected): void {
     const all = this.restMs + ms; this.restMs = 0;
     if (!set) return;
-    if (!split) { if (ms > SUBMIT_BUDGET_MS) { for (const s of sets.values()) s.calm = 0; set.calm = 0; if (sets === this.sets) this.splitRest = true; } return; }
-    set.calm = all < .5 * SUBMIT_BUDGET_MS ? set.calm + 1 : 0;
+    if (!split) { if (ms > submitBudgetMs()) { for (const s of sets.values()) s.calm = 0; set.calm = 0; if (sets === this.sets) this.splitRest = true; } return; }
+    set.calm = all < .5 * submitBudgetMs() ? set.calm + 1 : 0;
     if (set === this.set && set.calm >= CALM) this.splitRest = false;
   }
 
-  /** Last measured GPU ms of a submit of this kind (0 before a measurement). */
-  estimate(kind: SubmitKind): number {
+  estimate(kind: SubmitKind): Milliseconds {
     return this.ms[kind] ?? 0;
   }
 
@@ -148,7 +149,7 @@ export class GpuClock {
     }
     if (!(marchPixels > 0 && marchMs >= .5)) return;
     this.march(marchMs / marchPixels, kind === 'march');
-    if (kind !== 'march' && marchMs > SUBMIT_BUDGET_MS) this.probe = true;
+    if (kind !== 'march' && marchMs > submitBudgetMs()) this.probe = true;
   }
 
   private march(perPixel: number, exact: boolean): void {

@@ -1,11 +1,14 @@
 import { DEG } from '../light';
 import { toUnixMs, type Moment } from '../../universe/time/clock';
 
-export interface Place { latDeg: number; /** East of Greenwich is positive. */ lonDeg: number; heightM: number }
-/** Degrees, of the mean equator of date for sun, moon and planets. */
-export interface Equatorial { raDeg: number; decDeg: number }
-export interface Horizontal { altDeg: number;   azDeg: number }
-export interface Ecliptic { lonDeg: number; latDeg: number; /** Astronomical units; the moon: km. */ distance: number }
+type Degrees = number;
+type AuOrKm = number;
+type JulianCenturies = number;
+
+export interface Place { latDeg: Degrees; lonDeg: Degrees; heightM: number }
+export interface Equatorial { raDeg: Degrees; decDeg: Degrees }
+export interface Horizontal { altDeg: Degrees; azDeg: Degrees }
+export interface Ecliptic { lonDeg: Degrees; latDeg: Degrees; distance: AuOrKm }
 
 const { sin, cos, atan2, asin, hypot, sqrt, abs } = Math;
 export const wrap = (d: number) => ((d % 360) + 360) % 360;
@@ -13,8 +16,7 @@ export const half = (d: number) => wrap(d + 180) - 180;
 export const julian = (t: Moment) => toUnixMs(t) / 86400000 + 2440587.5;
 // source: IERS Delta T (2026, s)
 const DELTA_T = 69.2;
-/** Julian centuries of dynamical time since 2000. */
-export const centuries = (jd: number) => (jd + DELTA_T / 86400 - 2451545) / 36525;
+export const centuries = (jd: number): JulianCenturies => (jd + DELTA_T / 86400 - 2451545) / 36525;
 export const obliquity = (T: number) => 23.439291 - .0130042 * T;
 
 export function toEquatorial(e: { lonDeg: number; latDeg: number }, T: number): Equatorial {
@@ -39,8 +41,10 @@ export function precess(q: Equatorial, T: number): Equatorial {
   const a = q.raDeg * DEG + z0, d = q.decDeg * DEG, A = cos(d) * sin(a), B = cos(th) * cos(d) * cos(a) - sin(th) * sin(d), C = sin(th) * cos(d) * cos(a) + cos(th) * sin(d);
   return { raDeg: wrap((atan2(A, B) + z) / DEG), decDeg: asin(Math.max(-1, Math.min(1, C))) / DEG };
 }
-/** The sky's turn over Greenwich, degrees. */
-export function sidereal(jd: number) { const d = jd - 2451545, T = d / 36525; return wrap(280.46061837 + 360.98564736629 * d + .000387933 * T * T); }
+export function sidereal(jd: number): Degrees {
+  const d = jd - 2451545, T = d / 36525;
+  return wrap(280.46061837 + 360.98564736629 * d + .000387933 * T * T);
+}
 
 export function toHorizontal(q: Equatorial, place: Place, jd: number): Horizontal {
   const H = (sidereal(jd) + place.lonDeg - q.raDeg) * DEG, d = q.decDeg * DEG, f = place.latDeg * DEG;
@@ -51,8 +55,7 @@ export function fromHorizontal(h: Horizontal, place: Place, jd: number): Equator
   const d = asin(sin(f) * sin(a) + cos(f) * cos(a) * cos(A)), H = atan2(-cos(a) * sin(A), sin(a) * cos(f) - cos(a) * cos(A) * sin(f));
   return { raDeg: wrap(sidereal(jd) + place.lonDeg - H / DEG), decDeg: d / DEG };
 }
-/** Degrees between two directions. */
-export function between(a: Equatorial, b: Equatorial) {
+export function between(a: Equatorial, b: Equatorial): Degrees {
   const da = a.decDeg * DEG, db = b.decDeg * DEG, r = (b.raDeg - a.raDeg) * DEG;
   return atan2(hypot(cos(db) * sin(r), cos(da) * sin(db) - sin(da) * cos(db) * cos(r)), sin(da) * sin(db) + cos(da) * cos(db) * cos(r)) / DEG;
 }
@@ -78,7 +81,6 @@ const MOON_B: readonly (readonly number[])[] = [
   [0, 0, 0, 1, 5128122], [0, 0, 1, 1, 280602], [0, 0, 1, -1, 277693], [2, 0, 0, -1, 173237], [2, 0, -1, 1, 55413], [2, 0, -1, -1, 46271], [2, 0, 0, 1, 32573],
   [0, 0, 2, 1, 17198], [2, 0, 1, -1, 9266], [0, 0, 2, -1, 8822], [2, -1, 0, -1, 8216], [2, 0, -2, -1, 4324], [2, 0, 1, 1, 4200], [2, 1, 0, -1, -3359],
 ];
-/** The moon, seen from Earth's centre: degrees and km. */
 export function moon(T: number): Ecliptic {
   const L = 218.3164477 + 481267.88123421 * T, D = 297.8501921 + 445267.1114034 * T, M = 357.5291092 + 35999.0502909 * T, N = 134.9633964 + 477198.8675055 * T, F = 93.272095 + 483202.0175233 * T;
   const E = 1 - .002516 * T;
@@ -121,8 +123,7 @@ function around(p: keyof typeof PLANETS, T: number) {
   const [at, by] = PLANETS[p], [a, e, i, L, peri, node] = at.map((v, k) => v + by[k]! * T) as [number, number, number, number, number, number];
   return orbit(a, e, i, node, peri - node, L - peri);
 }
-/** The equinox of date runs ahead of J2000's by this, degrees. */
-export const precession = (T: number) => 1.396971 * T + .0003086 * T * T;
+export const precession = (T: number): Degrees => 1.396971 * T + .0003086 * T * T;
 export interface Seen extends Ecliptic { sunAu: number; phaseDeg: number }
 export function seen(at: (T: number) => readonly [number, number, number], T: number): Seen {
   const [ex, ey, ez] = around('earth', T);

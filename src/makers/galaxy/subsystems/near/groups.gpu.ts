@@ -9,6 +9,19 @@ import { NEAR_CAP, rowKpc, keep, type NearInput, type NearView, nearInput, type 
 
 const NONE = new Float32Array(8 * NEAR_ROWS);
 type Shown = NearList & { visibleLimit: number; view: NearView; keep: Float32Array; drawn?: { key: string; tables: Float32Array[] } };
+type StarBuffer = Pick<GPUBuffer, 'size' | 'destroy'>;
+interface StarDevice {
+  createBuffer(descriptor: GPUBufferDescriptor): StarBuffer;
+  createCommandEncoder(): {
+    copyBufferToBuffer(from: StarBuffer, start: number, to: GPUBuffer, offset: number, size: number): void;
+    finish(): GPUCommandBuffer;
+  };
+  queue: {
+    writeBuffer(target: StarBuffer, offset: number, data: ArrayBuffer, start: number, size: number): void;
+    submit(commands: GPUCommandBuffer[]): void;
+  };
+}
+
 export class NearGroups {
   private readonly input?: NearInput;
   private worker?: Worker;
@@ -18,9 +31,9 @@ export class NearGroups {
   private fresh?: Shown;
   private dirty = false;
   private shown?: Shown;
-  private buffer?: GPUBuffer;
+  private buffer?: StarBuffer;
   private slot = -1;
-  private on?: { device: GPUDevice; target: GPUBuffer };
+  private on?: { device: StarDevice; target: GPUBuffer };
 
   constructor(ctx?: GalaxyStructureContext, splats?: Float32Array, count = 0, private readonly again?: () => void) { this.input = nearInput(ctx, splats, count); }
 
@@ -28,7 +41,6 @@ export class NearGroups {
   key = '';
   get keep() { const k = this.shown?.keep, w = this.part; return !k || w === 1 ? k : k.map((x, i) => i % 4 < 3 ? 1 - w * (1 - x) : x); }
   private part = 1;
-  /** What the stars over 100 Myr take from the glow, for each table of bands (near-field.ts drawnShares). */
   drawn(luts: readonly Float32Array[], k: readonly number[], key: string): Float32Array[] {
     const field = this.input?.field, s = this.shown;
     if (!s) return [];
@@ -133,7 +145,7 @@ export class NearGroups {
     }
   }
 
-  upload(device: GPUDevice, target: GPUBuffer, start: number, weights: Float32Array): number {
+  upload(device: StarDevice, target: GPUBuffer, start: number, weights: Float32Array): number {
     const n = this.shown?.count ?? 0, bytes = STRIDE * 4;
     this.submitted = n;
     if (!n) return 0;

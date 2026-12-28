@@ -13,7 +13,10 @@ const wall = (W: Wall, rest: Omit<Land, 'base' | 'matter' | 'solid'> & Partial<L
 });
 const apron = (y: number, foot: number, h: number, t = 0.68) => { const d = foot - y; return d < 0 ? h : Math.max(0, h - t * d) + 0.12 * Math.exp(-(((d - h / t) / 0.8) ** 2)) * Math.min(1, h); };
 
-const GRAN: Rock = { ...ROCK.granite!, crack: undefined, rust: 0.14, dark: 0.3, lichen: 0.5, mottle: 0.12, rough: 0.009 } as unknown as Rock;
+const withoutCrack = (r: Rock): Rock => { const { crack: _c, ...rest } = r; return rest; };
+const withoutCrackAndPits = (r: Rock): Rock => { const { crack: _c, pits: _p, ...rest } = r; return rest; };
+
+const GRAN: Rock = { ...withoutCrack(ROCK.granite!), rust: 0.14, dark: 0.3, lichen: 0.5, mottle: 0.12, rough: 0.009 };
 const gFront = (x: number, z: number) => 9 + 1.7 * noise2D(x / 6.5, 2, 511) + 0.8 * noise2D(x / 2.4, 5, 512) + 0.13 * z + 0.5 * noise2D(x / 5, z / 4, 513), gTop = (x: number, y: number) => 9.5 + 2.2 * noise2D(x / 7, y / 9, 514) + 0.8 * noise2D(x / 2.6, y / 2.6, 515);
 const GCUT: Cut = { seed: 510, stand: true, fresh: 0.12, bed: 1.5, uneven: 1, wide: 1.1, long: 1.3, way: 0.12, angle: 1.45, dip: 0.07, dipWay: 1.2, back: 0.35, ragged: 1.9, open: 0.04, worn: 0.09, rough: 0.018, outline: (x, y, z) => Math.max((gFront(x, z) - y) * 0.97, z - gTop(x, y)) };
 const gFloor = (x: number, y: number, fp: number) => 0.20 * fractalNoise2D(x, y, 7, 0.95, fp, 516, 5) + 0.9 * smooth(1, 10, y) + 0.02 * y;
@@ -21,7 +24,13 @@ const GHEAP: Heap = { seed: 520, sizes: [1.5, 0.7, 0.32], worn: 0.06, rough: 0.0
 const heath = (Q: Site, S: Out) => { earth(SOIL.brown, 0.02, Q, S, 530, ROCK.granite!, 0.10); turf(blend({ grass: 0.55, dryGrass: 0.45 }), 0.07, Q, reset(B), 531); lay(S, B, smooth(-0.5, 0.35, fractalNoise2D(Q.x, Q.y, 2.6, 0.5, Q.fp, 532, 7) + 0.5 - 0.10 * Q.y), true); };
 const GRANITE = (cam: Partial<Cam> = {}, sky = AIR, sun: [number, number] = [27, 205]) => wall({ cut: GCUT, rock: GRAN, ground: gFloor, floor: heath, heap: GHEAP, roof: (_x, y) => (y > 5.5 ? 13.5 : -1e9) }, { sky, sun, cam: { x: 0, y: -7, up: 1.65, yaw: 88, pitch: 10, fov: 62, ...cam }, ...(sky === OVER ? { exposure: 0.9 } : {}) });
 
-const SAND: Rock = { ...ROCK.sandstone!, of: { quartz: 0.86, haematite: 0.018, goethite: 0.035, clay: 0.06, illite: 0.04 }, crack: undefined, beds: { L: 0.62, step: 0, tone: 0.17, lam: 0.016, dip: [0.05, 0.4], cross: 0.34 }, pits: { L: 0.07, deep: 0.35, share: 0.07 }, rust: 0.25, dark: 0.5, lichen: 0, mottle: 0.07, rough: 0.008 } as unknown as Rock;
+const SAND: Rock = {
+  ...withoutCrack(ROCK.sandstone!),
+  of: { quartz: 0.86, haematite: 0.018, goethite: 0.035, clay: 0.06, illite: 0.04 },
+  beds: { L: 0.62, step: 0, tone: 0.17, lam: 0.016, dip: [0.05, 0.4], cross: 0.34 },
+  pits: { L: 0.07, deep: 0.35, share: 0.07 },
+  rust: 0.25, dark: 0.5, lichen: 0, mottle: 0.07, rough: 0.008,
+};
 const sFront = (x: number, z: number) => 10 + 2.6 * noise2D(x / 9, 1, 541) + 0.7 * noise2D(x / 3, 4, 542) + 0.22 * z, sTop = (x: number, y: number) => 13 + 1.8 * noise2D(x / 12, y / 12, 543);
 const SCUT: Cut = { seed: 540, massive: 0.42, bed: 0.55, uneven: 1, wide: 2.3, long: 2.6, way: 1.5, angle: 1.35, dip: 0.064, dipWay: 0.4, back: 1.1, ragged: 1.2, open: 0.022, worn: 0.045, rough: 0.022, outline: (x, y, z) => Math.max((sFront(x, z) - y) * 0.95, z - sTop(x, y)) };
 const sFloor = (x: number, y: number, fp: number) => 0.4 * fractalNoise2D(x, y, 9, 0.9, fp, 544, 5) + apron(y, sFront(x, 0) + 0.6, 1.9 + 0.8 * noise2D(x / 5, 3, 545), 0.62);
@@ -29,13 +38,18 @@ const SHEAP: Heap = { seed: 550, sizes: [1.1, 0.5, 0.24], worn: 0.05, rough: 0.0
 const dry = (Q: Site, S: Out) => { sand(SOIL.redDune, Q, S, 551, 0.4, 0.10, 0.8); rubble(SAND, 0.16, 0.5, 0.15, 0.5, Q, reset(B), 552, SOIL.redDune); lay(S, B, smooth(-0.1, 0.6, 0.12 * (Q.y - 5) + 0.6 * fractalNoise2D(Q.x, Q.y, 3, 0.5, Q.fp, 553, 6))); };
 const SANDSTONE = (cam: Partial<Cam> = {}, sky = AIR, sun: [number, number] = [31, 215]) => wall({ cut: SCUT, rock: SAND, ground: sFloor, floor: dry, heap: SHEAP, roof: (_x, y) => (y > 4.5 ? 16 : -1e9) }, { sky, sun, cam: { x: 0, y: -7, up: 1.65, yaw: 86, pitch: 13, fov: 64, ...cam }, ...(sky === OVER ? { exposure: 0.9 } : {}) });
 
-const LIME: Rock = { ...ROCK.limestone!, crack: undefined, beds: { L: 0.5, step: 0, tone: 0.07, dip: [0.12, 2] }, pits: { L: 0.05, deep: 0.3, share: 0.08 }, dark: 0.4, lichen: 0.25, rough: 0.010 } as unknown as Rock;
+const LIME: Rock = {
+  ...withoutCrack(ROCK.limestone!),
+  beds: { L: 0.5, step: 0, tone: 0.07, dip: [0.12, 2] },
+  pits: { L: 0.05, deep: 0.3, share: 0.08 },
+  dark: 0.4, lichen: 0.25, rough: 0.010,
+};
 const cFront = (x: number) => 17 + 2.5 * noise2D(x / 11, 1, 561) + 1.1 * noise2D(x / 4, 2, 562), cFloor = (x: number, y: number, fp: number) => 0.3 * fractalNoise2D(x, y, 8, 0.9, fp, 563, 5) + apron(y, cFront(x) + 0.5, 7.4 + 1.6 * noise2D(x / 8, 1, 564), 0.67) * (1 + 0.05 * noise2D(x / 2.5, y / 5, 565));
 const CCUT: Cut = { seed: 560, massive: 0.35, bed: 0.7, uneven: 0.9, wide: 1.5, long: 1.3, way: 1.45, angle: 1.5, dip: 0.12, dipWay: 2, back: 0.6, ragged: 1.7, open: 0.03, worn: 0.03, rough: 0.03, outline: (x, y, z) => Math.max((cFront(x) + 0.12 * z - y) * 0.97, z - 25 - 2 * noise2D(x / 9, y / 9, 566)) };
 const CHEAP: Heap = { seed: 570, sizes: [1.3, 0.62, 0.3], worn: 0.03, rough: 0.012, ground: (x, y) => cFloor(x, y, 0.3), cover: (x, y, k) => { const down = sat((cFront(x) - y) / 13), on = smooth(-0.6, 1.2, cFloor(x, y, 1) - 0.1) + 0.12; return on * (k === 0 ? 0.02 + 0.30 * down ** 2 : k === 1 ? 0.10 + 0.45 * down : 0.45 + 0.1 * down); } };
 const GREY: Rock = { ...LIME, rust: 0.12 } as Rock, SCREE = (cam: Partial<Cam> = {}) => wall({ cut: CCUT, rock: LIME, heapRock: GREY, ground: cFloor, floor: (Q, S) => { rubble(GREY, 0.2, 0.93, 0.05, 0.6, Q, S, 571, SOIL.pale); const g = smooth(0.35, 0.05, Q.z) * smooth(-0.3, 0.6, fractalNoise2D(Q.x, Q.y, 3, 0.5, Q.fp, 572, 6)); if (g > 0) { turf(blend({ grass: 0.6, dryGrass: 0.4 }), 0.06, Q, reset(B), 573); lay(S, B, g, true); } }, heap: CHEAP, roof: (_x, y) => (y > 11 ? 29 : -1e9) }, { sky: AIR, sun: [38, 235], cam: { x: 0, y: -3, up: 1.65, yaw: 80, pitch: 13, fov: 62, ...cam } });
 
-const DARKR: Rock = { ...ROCK.basalt!, crack: undefined, pits: undefined, rust: 0.25, dark: 0.3, lichen: 0.25, mottle: 0.1, rough: 0.007 } as unknown as Rock;
+const DARKR: Rock = { ...withoutCrackAndPits(ROCK.basalt!), rust: 0.25, dark: 0.3, lichen: 0.25, mottle: 0.1, rough: 0.007 };
 const wTop = (x: number, y: number) => 0.20 + 0.16 * noise2D(x / 2.4, y / 2.0, 581) + 0.10 * noise2D(x / 0.8, y / 0.7, 582) + 0.05 * (y - 1) + 0.5 * smooth(5, 8, y + 0.8 * noise2D(x / 2, 1, 583)), wash = (x: number, y: number) => smooth(-0.10, 0.10, 0.30 * noise2D(x / 1.3, y / 1.1, 585) + 0.10 * noise2D(x / 0.3, y / 0.3, 586) + 0.45 * (x - 0.05) - 0.03 * y);
 const WCUT: Cut = { seed: 580, massive: 0.3, bed: 0.16, uneven: 0.9, wide: 3.6, long: 4.2, way: 0.5, angle: 1.35, dip: 0.09, dipWay: 2.2, back: 0.03, ragged: 0.16, open: 0.012, worn: 0.02, rough: 0.007, outline: (x, y, z) => z - wTop(x, y) };
 const WETDRY: Land = wall({ cut: WCUT, rock: DARKR, big: 0.5, ground: (x, y, fp) => 0.03 + 0.04 * fractalNoise2D(x, y, 1.4, 0.8, fp, 584, 5), floor: (Q, S) => { rubble(DARKR, 0.06, 0.8, 0.8, 0.55, Q, S, 588, SOIL.grey); S.wet = 1; }, roof: (x, y) => (y > -3 && y < 60 ? wTop(x, y) + 0.3 : -1e9), more: (Q, S) => { const pool = smooth(0.05, -0.02, Q.at - wTop(Q.x, Q.y) + 0.10) * smooth(0.8, 0.97, Q.nz); S.wet = wash(Q.x, Q.y) * (0.75 + 0.25 * pool); S.h *= 1 - 0.75 * S.wet * pool; } }, { sky: AIR, sun: [30, 58], exposure: 0.8, cam: { x: 0, y: 0, up: 1.35, yaw: 88, pitch: -17, fov: 60 }, c0: 0.0015, water: { milk: 0.05, fine: 1, tea: 0.3, rough: 0, wave: 0.003, flat: 0.06, level: () => 0.06 } });

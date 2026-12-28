@@ -1,10 +1,10 @@
 import { WAVES, DEG, curve, spectrum, type Spectrum } from '../light';
 import { exp, pow, sin, cos } from '../../universe/det';
 
+type OpticalDepth550 = number;
 export interface Air {
   heightM: number;
-  /** Haze: optical depth straight up at 550 nm, at this place. Clean mountain .03, clean country .1, hazy .3. */
-  haze: number;
+  haze: OpticalDepth550;
   angstrom?: number;
   cloud?: number;
 }

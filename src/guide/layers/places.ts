@@ -1,21 +1,30 @@
 import { child, uniform, type Name } from '../../universe/census/chance';
 import { log } from '../../universe/det';
-import { THEMES, SIDES } from '../text/places';
+import { THEMES, SIDES } from '../../names/words';
 import type { World } from '../shapes';
 import { fact, type Fact, type Guide, type Page, VERSION } from '../record';
 import { giantOf, groundOf, latOf, lonOf, type Ground, type Spot } from '../standin/land';
 import { solid, type State } from '../standin/world';
 import norms from './norms.json';
 
-export interface Found extends Spot { kind: PlaceKind; family: Family;   measure: number; facts: Fact[]; /** Metres. */ size: number; doing?: { doing: string; say: string } }
+type Metres = number;
+type UnitInterval = number;
+
+export interface Found extends Spot {
+  kind: PlaceKind;
+  family: Family;
+  measure: number;
+  facts: Fact[];
+  size: Metres;
+  doing?: { doing: string; say: string };
+}
 export type Family = 'falling water' | 'still water' | 'height' | 'depth' | 'scar' | 'fire' | 'ice' | 'shore' | 'sand' | 'rock' | 'air' | 'light' | 'warmth' | 'far off' | 'sky';
 export const NOUN = { fall: 'Falls', peak: 'Peak', oldcrater: 'Ring', bigcrater: 'Basin', drowned: 'Atoll', sunken: 'Deep', river: 'River', shore: 'Coast', island: 'Island', shutlake: 'Pan', icefoot: 'Ice Cliffs', dunes: 'Sands', arch: 'Arch', fire: 'Mountain', firelake: 'Cauldron', storm: 'Storm', everlit: 'Lamp', neverlit: 'Shade', noon: 'Zenith', dusk: 'Edge', wettest: 'Rains', hottest: 'Hearth', coldest: 'Ice House', meeting: 'Watersmeet', farland: 'Heartland', scarp: 'Wall', overhead: 'Watch', lake: 'Lake', half: 'Sill', lonepeak: 'Tower', neck: 'Neck', newcrater: 'Splash', nest: 'Rings', rift: 'Rift', thickice: 'Dome', thaw: 'Thaw', curtain: 'Curtain', plume: 'Fountains' } as const;
 export type PlaceKind = keyof typeof NOUN;
 export const WHAT: Record<PlaceKind, string> = { fall: 'waterfall', peak: 'highest peak', oldcrater: 'oldest crater', bigcrater: 'great basin', drowned: 'drowned crater', sunken: 'sunken land', river: 'longest river', shore: 'broken shore', island: 'lone island', shutlake: 'shut lake', icefoot: 'ice cliff', dunes: 'sand sea', arch: 'stone arch', fire: 'fire mountain', firelake: 'lava lake', storm: 'standing storm', everlit: 'sunlit peak', neverlit: 'dark hollow', noon: 'place of noon', dusk: 'line of dusk', wettest: 'rain slope', hottest: 'hottest ground', coldest: 'coldest ground', meeting: 'meeting of rivers', farland: 'inland heart', scarp: 'great wall', overhead: 'place under the planet', lake: 'great lake', half: 'place of the half planet', lonepeak: 'lone mountain', neck: 'neck of land', newcrater: 'youngest crater', nest: 'crater in a crater', rift: 'deepest rift', thickice: 'ice dome', thaw: 'only thawed ground', curtain: 'edge of the rain', plume: 'ice fountain' };
 
-type Norm = {   has: number;   at: number[] };
-/** 0 to 1: how far out this is among other worlds: half for having it at all, half for its measure. */
-export function unusual(kind: string, measure: number): number {
+type Norm = { has: number; at: number[] };
+export function unusual(kind: string, measure: number): UnitInterval {
   const n = (norms as Record<string, Norm>)[kind]; if (!n) return 0.5;
   let k = 0; while (k < n.at.length && measure > n.at[k]!) k++;
   const lo = n.at[k - 1] ?? 0, hi = n.at[k] ?? lo, part = k === n.at.length || k === 0 || hi === lo ? 0 : (measure - lo) / (hi - lo), rank = Math.min(1, Math.max(0, (k - 1 + part) / (n.at.length - 1)));

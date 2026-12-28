@@ -120,3 +120,45 @@ test('cast still supplies the two soil meshes through the same compiled body cat
   // source: the original cast WASM for this soil request
   expect(createHash('sha256').update(buffer).digest('hex')).toBe('c30e0c8d21f8663ba3baedd6e67241db4ad46b7bd99ff4be4b218c4b96c1da27');
 });
+
+test('the young disc refuses unprepared grids, short records and missing heat', () => {
+  const c = maker('src/kinds/young-disc/planet-disc.wasm');
+  expect(c.scene_row(0, 1, 1, 1, 1, 1)).toBe(-2);
+  expect(c.scene_map(0)).toBe(-2);
+  expect(c.field_at()).toBe(-2);
+  expect(c.field_row(4, 4, 4, 2, 0)).toBe(-2);
+  expect(c.field_columns(4, 4, 1, 1, 0)).toBe(-2);
+  expect(c.field_warm(1, 2)).toBe(-2);
+  expect(c.field_warmed(1, 1)).toBe(-2);
+  expect(c.scene()).toBe(-4);
+  expect(c.coarse()).toBe(-4);
+  expect(c.field()).toBe(-4);
+  expect(c.field_heat(1)).toBe(-4);
+  expect(c.field_soft(65536, 65536)).toBe(-4);
+  expect(c.finish(1, 1)).toBe(-2);
+  expect(c.field_light(1)).toBe(-2);
+  c.room(6);
+  expect(c.fly(1, 2)).toBe(-2);
+  const p = c.room(8);
+  new Float64Array(c.memory.buffer, p, 8).set([8, 8, 8, 0, 1, 1, 0.1, 0.5]);
+  expect(c.coarse()).toBe(-4);
+});
+
+test('a disc can have radial flow and just one height sample', async () => {
+  const { readFlow, sceneNumbers } = await import('../../../src/kinds/young-disc/core');
+  const { birthOf } = await import('../../../src/makers/worlds/young-disc');
+  const birth = birthOf('giants');
+  const bytes = readFileSync(`src/kinds/young-disc/flow/${birth.flow}.flow`);
+  const flow = readFlow(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+  expect([flow.nt, flow.nq]).toEqual([1, 1]);
+  const numbers = sceneNumbers(birth, { shape: [8, 8, 4], octaves: 2, by: [2, 2, 2] }, flow);
+  const c = maker('src/kinds/young-disc/planet-disc.wasm');
+  const scene = record => {
+    const p = c.room(record.length);
+    new Float64Array(c.memory.buffer, p, record.length).set(record);
+    return c.scene();
+  };
+  expect(scene(numbers.subarray(0, -1))).toBe(-4);
+  expect(scene(numbers)).toBe(0);
+  expect(c.scene_row(0, 8, 0, 2, 2, 2)).toBe(0);
+});

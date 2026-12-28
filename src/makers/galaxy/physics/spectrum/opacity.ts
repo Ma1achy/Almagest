@@ -6,8 +6,6 @@ import {
   ALPHA, C, EV, H, KB, MEC2, MEC2_EV, R_E, SIGMA_T, T_CMB, assertInDomain, evOfNu, umOfNu, type Basis,
 } from '../../../../core/light/spectrum-domain';
 
-
-
 type Fit = readonly [eTh: number, e0: number, s0: number, ya: number, p: number, yw: number, y0: number, y1: number];
 /** Verner et al. 1996 (ApJ 465, 487; arXiv:astro-ph/9601009) Table 1, Eq. 1; fitted to 50 keV. */
 const VERNER = {
@@ -16,7 +14,6 @@ const VERNER = {
   HeII: [54.42, 1.72, 1.369e4, 32.88, 2.963, 0, 0, 0],
 } as const satisfies Record<string, Fit>;
 
-/** Photoionisation cross-section, cm^2; zero below threshold. */
 export function photoionisation(ion: keyof typeof VERNER, eV: number) {
   const [eTh, e0, s0, ya, p, yw, y0, y1] = VERNER[ion];
   if (eV < eTh) return 0;
@@ -52,7 +49,7 @@ const BB_LO = 30, BB_HI = 1e4;
 /** O/H of the Bethell & Bergin mixture (Asplund et al. 2009). */
 const BB_OH = 8.69;
 
-/** Published fit, eV in 30 eV - 10 keV. Column 0 H2 + He, 1 gas, 2 dust. */
+// source: Bethell & Bergin fit from 30 eV to 10 keV.
 export function bethellBergin(eV: number, column: 0 | 1 | 2) {
   if (!(eV >= BB_LO && eV <= BB_HI)) broken('Bethell & Bergin 2011 covers 30 eV to 10 keV', RangeError);
   const e = eV / 1e3;
@@ -69,8 +66,7 @@ export function gasMetals(eV: number, oh = 8.69) {
   return s * (eV > BB_HI ? (BB_HI / eV) ** 3 : 1) * 10 ** (oh + ISM_OFFSET - BB_OH);
 }
 
-
-/** Klein-Nishina total cross-section, cm^2. */
+// source: Klein–Nishina total cross section.
 export function kleinNishina(eV: number) {
   const x = eV / MEC2_EV;
   if (x < 1e-2) return SIGMA_T * (1 - 2 * x + 5.2 * x * x - 13.3 * x ** 3 + 1144 / 35 * x ** 4);
@@ -105,7 +101,6 @@ export function pairOnAtom(eV: number, atom: keyof typeof PAIR) {
   return bare / (1 + (bare / limit) ** 4) ** 0.25;
 }
 
-
 export interface GasState {
   h2: number;
   hii: number;
@@ -117,15 +112,6 @@ export const HE_PER_H = 0.0977;
 /** H2 photoionisation per nucleus over atomic H: 2.85 / 2 (Wilms, Allen & McCray 2000 sec. 2.1), above the 15.43 eV edge. */
 const H2_OVER_H = 2.85 / 2, H2_EDGE = 15.43;
 
-/**
- * Extinction by gas, cm^2 per hydrogen nucleus. Continuum only: no Lyman or
- * Lyman-Werner lines, no carbon edge between 912 and 1101 A, so the
- * ultraviolet the renderer already draws is unchanged. Hydrogen's 13.6 eV
- * edge is a real jump. `basis` says where the number rests on a trend carried
- * past its fit: metals at 13.6-30 eV, and photoelectric absorption above
- * 10 keV while it is still over 1 % of the total. Above it every electron scatters as if free: for
- * hydrogen the coherent and incoherent parts sum to that exactly.
- */
 export function gasCrossSection(nu: number, s: GasState = ATOMIC) {
   assertInDomain(nu, 'gas cross-section');
   const eV = evOfNu(nu), edge = VERNER.HI[0];
@@ -138,7 +124,6 @@ export function gasCrossSection(nu: number, s: GasState = ATOMIC) {
   const basis: Basis = eV < edge ? 'theory' : eV < BB_LO ? 'extrapolated' : eV <= BB_HI ? 'measured' : photo > 0.01 * total ? 'extrapolated' : 'theory';
   return { photo, scatter, pair, total, basis };
 }
-
 
 const TAU_V_PER_H = table.cExtVPerH[0]!;
 const UM_LO = table.lambdaUm[0]!, UM_HI = table.lambdaUm[table.lambdaUm.length - 1]!;
@@ -178,7 +163,6 @@ export function dustOptics(nu: number, rV = 3.1): DustOptics {
   return { k, albedo: k > 0 ? sca / k : 0, g, basis: eV >= 800 && eV <= BB_HI ? 'theory' : 'extrapolated' };
 }
 
-
 export function breitWheeler(s: number) {
   if (s <= 1) return 0;
   const b2 = 1 - 1 / s, b = Math.sqrt(b2);
@@ -197,7 +181,6 @@ function phi(x: number) {
   return PHI[i]! + (u - i) * (PHI[i + 1]! - PHI[i]!);
 }
 
-/** A target photon field: a blackbody at T whose energy density is u (erg cm^-3). */
 export interface PhotonField { name: string; T: number; u: number }
 const A_RAD = 7.5657e-15;
 export const CMB: PhotonField = { name: 'CMB', T: T_CMB, u: A_RAD * T_CMB ** 4 };
@@ -205,7 +188,6 @@ export const CMB: PhotonField = { name: 'CMB', T: T_CMB, u: A_RAD * T_CMB ** 4 }
 export const EBL: PhotonField[] = [[3500, 24], [250, 5], [24, 27]].map(([T, nW]) =>
   ({ name: 'EBL', T: T!, u: 4 * Math.PI / C * nW! * 1e-6 }));
 
-/** Extinction per cm of a gamma ray by pair production on an isotropic photon field. */
 export function photonPairOpacity(nu: number, field: PhotonField) {
   assertInDomain(nu, 'photon-photon opacity');
   const e = H * nu, kT = KB * field.T;

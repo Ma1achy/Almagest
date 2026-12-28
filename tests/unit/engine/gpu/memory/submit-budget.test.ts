@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { GpuClock, MARCH_MS_PER_PIXEL, SUBMIT_BUDGET_MS, bandRows, carefulSubmits, marchGroups, marchPlan } from '../../../../../src/engine/gpu/memory/march';
+import { GpuClock, MARCH_MS_PER_PIXEL, submitBudgetMs, bandRows, carefulSubmits, marchGroups, marchPlan } from '../../../../../src/engine/gpu/memory/march';
 
 describe('submit budget', () => {
   it('fits marches per submit to the budget and bands a march that alone exceeds it', () => {
     expect(marchPlan(5)).toEqual({perSubmit: 24, bands: 1});
-    expect(marchPlan(SUBMIT_BUDGET_MS)).toEqual({perSubmit: 1, bands: 1});
-    expect(marchPlan(SUBMIT_BUDGET_MS + 1)).toEqual({perSubmit: 1, bands: 2});
-    // The iPhone native march (603 x 990 half resolution): three bands of ~81 ms.
+    expect(marchPlan(submitBudgetMs())).toEqual({perSubmit: 1, bands: 1});
+    expect(marchPlan(submitBudgetMs() + 1)).toEqual({perSubmit: 1, bands: 2});
+    // source: iPhone native march, half resolution 603 × 990 in three bands of about 81 ms
     const iphone = marchPlan(MARCH_MS_PER_PIXEL * 603 * 990);
     expect(iphone).toEqual({perSubmit: 1, bands: 3});
     expect(marchPlan(0)).toEqual({perSubmit: Infinity, bands: 1});
@@ -20,7 +20,7 @@ describe('submit budget', () => {
       const plan = marchPlan(marchMs);
       for (const group of marchGroups(0, 16, plan)) {
         const ms = group.length * marchMs / plan.bands;
-        expect(ms).toBeLessThanOrEqual(SUBMIT_BUDGET_MS + 1e-9);
+        expect(ms).toBeLessThanOrEqual(submitBudgetMs() + 1e-9);
       }
     }
   });
@@ -52,10 +52,8 @@ describe('submit budget', () => {
       expect(clock.inFlightMs).toBe(0);
     };
     clock.msPerPixel = 0.01;
-    // A whole frame of 20 ms bounds the march at 0.02 ms/px: no change upward.
     await settle(20, 'frame');
     expect(clock.msPerPixel).toBe(0.01);
-    // A march-only submit of 50 ms is exact: the estimate rises at once.
     await settle(50, 'march');
     expect(clock.msPerPixel).toBeCloseTo(0.05);
     await settle(5, 'march');
@@ -68,9 +66,8 @@ describe('submit budget', () => {
     expect(clock.msPerPixel).toBeCloseTo(0.03);
     for (let i = 0; i < 4; i++) await settle(10, 'march');
     expect(clock.msPerPixel).toBeCloseTo(0.01);
-    // A mixed submit over the budget asks for the next march to be measured alone.
     expect(clock.probe).toBe(false);
-    await settle(SUBMIT_BUDGET_MS + 10, 'frame');
+    await settle(submitBudgetMs() + 10, 'frame');
     expect(clock.probe).toBe(true);
     await settle(10, 'march');
     expect(clock.probe).toBe(false);
@@ -118,8 +115,7 @@ describe('submit budget', () => {
   it('times a banded march whole, so its band count does not feed its own estimate', async () => {
     const pixels = 1512 * 945;
     for (const late of [false, true]) {
-      // The desktop sun march at native size: 220 ms, in two or three bands
-      // (a late delivery also counts the frame's own submit after it).
+      // source: desktop sun march at native size, 220 ms
       const desktop = await overFrames(220, pixels, 40, {late});
       expect(Math.max(...desktop.slice(1).map(f => f.bands))).toBeLessThanOrEqual(3);
       expect(desktop.at(-1)!.bands).toBe(late ? 3 : 2);
@@ -128,7 +124,7 @@ describe('submit budget', () => {
       const small = await overFrames(70, 756 * 473, 40, {late});
       expect(small.at(-1)!.bands).toBe(1);
       expect(Math.min(...small.map(f => f.estimate))).toBeGreaterThanOrEqual(70);
-      // The iPhone march (243 ms, the prior) holds three bands throughout.
+      // source: iPhone march, 243 ms
       const iphone = await overFrames(243, 603 * 990, 30, {late});
       expect(iphone.every(f => f.bands === 3)).toBe(true);
     }
@@ -137,8 +133,6 @@ describe('submit budget', () => {
   });
 
   it('measures again a march that rides in a frame over the budget', async () => {
-    // The estimate fell under the cost (a short interval, a lighter view
-    // before): the march rides in the frame, which then runs long.
     let t = 0;
     const clock = new GpuClock(() => t);
     const pixels = 1000;
@@ -162,10 +156,18 @@ describe('submit budget', () => {
 
   function display(ms: (passes: string[]) => number) {
     let t = 0; const clock = new GpuClock(() => t), sent: string[][] = [];
-    const send = async (kind: 'rest' | 'frame', cost: number) => { let done!: () => void; clock.track(new Promise<void>(r => { done = r; }), kind, 0); t += cost; done(); await null; await null; };
+    const send = async (kind: 'rest' | 'frame', cost: number) => { let done!: () => void;
+    clock.track(new Promise<void>(r => { done = r; }), kind, 0);
+    t += cost;
+    done();
+    await null;
+    await null; };
     return { clock, frame: async (view: string, passes: string[], counts = true) => {
       clock.expects(view, passes, counts); const all = ms(passes), split = clock.splitRest; sent.length = 0;
-      if (split) { for (const p of passes.slice(0, -1)) { sent.push([p]); await send('rest', all / passes.length); } sent.push([passes.at(-1)!]); await send('frame', all / passes.length); }
+      if (split) { for (const p of passes.slice(0, -1)) { sent.push([p]);
+      await send('rest', all / passes.length); }
+      sent.push([passes.at(-1)!]);
+      await send('frame', all / passes.length); }
       else { sent.push(passes); await send('frame', all); }
       return sent.length;
     } };
@@ -199,18 +201,32 @@ describe('submit budget', () => {
 
   it('asks for a third of the time a submit after a loss', () => {
     expect(marchPlan(100).bands).toBe(1); carefulSubmits(true);
-    try { expect(SUBMIT_BUDGET_MS).toBe(40); expect(marchPlan(100).bands).toBe(3); } finally { carefulSubmits(false); }
-    expect(SUBMIT_BUDGET_MS).toBe(120);
+    try { expect(submitBudgetMs()).toBe(40); expect(marchPlan(100).bands).toBe(3); } finally { carefulSubmits(false); }
+    expect(submitBudgetMs()).toBe(120);
   });
 
   it('learns a dearer page from a submit over the budget, and not from short ones', async () => {
-    let t = 0; const c = new GpuClock(() => t), send = async (rays: number, ms: number) => { let done!: () => void; c.track(new Promise<void>(r => { done = r; }), 'page', c.pageMs(rays)); t += ms; done(); await null; await null; };
+    let t = 0;
+    const c = new GpuClock(() => t),
+      send = async (rays: number, ms: number) => { let done!: () => void;
+      c.track(new Promise<void>(r => { done = r; }), 'page', c.pageMs(rays));
+      t += ms;
+      done();
+      await null;
+      await null; };
     c.msPerPixel = 1e-4; const before = c.pageMs(1e5); for (let i = 0; i < 9; i++) await send(1e3, 5); expect(c.pageMs(1e5)).toBe(before);
     await send(5e5, 300); expect(c.pageMs(5e5)).toBeCloseTo(300, 6); for (let i = 0; i < 60; i++) await send(5e5, 20); expect(c.pageRays).toBeLessThan(1.3);
   });
 
   it('sends the passes of a frame one by one until they are known to be short, and again when they are not', async () => {
-    let t = 0; const c = new GpuClock(() => t), send = async (kind: 'rest' | 'frame', ms: number) => { let done!: () => void; c.track(new Promise<void>(r => { done = r; }), kind, 0); t += ms; done(); await null; await null; };
+    let t = 0;
+    const c = new GpuClock(() => t),
+      send = async (kind: 'rest' | 'frame', ms: number) => { let done!: () => void;
+      c.track(new Promise<void>(r => { done = r; }), kind, 0);
+      t += ms;
+      done();
+      await null;
+      await null; };
     const frame = async (ms: number) => { if (c.splitRest) for (let i = 0; i < 9; i++) await send('rest', ms / 10); await send('frame', c.splitRest ? ms / 10 : ms); };
     expect(c.splitRest).toBe(true); for (let i = 0; i < 20; i++) await frame(100); expect(c.splitRest).toBe(true);
     for (let i = 0; i < 9; i++) await frame(20); expect(c.splitRest).toBe(false); await frame(300); expect(c.splitRest).toBe(true);

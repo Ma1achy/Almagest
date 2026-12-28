@@ -1,13 +1,3 @@
-/**
- * One page of ground: a pure function of face, level, place and seed, made by a worker (or later on the graphics card).
- *
- * height    rg16float   height from the page's middle, m; variance of the slopes left out
- * share     rgba8unorm  shares of the first four substances the head names; what is missing to 1 with the fifth is the head's `rest`
- * state     rgba8unorm  loose cover, wetness, fresh water (both 0 on a dry world; makers/worlds/living/ground/relief.ts), share of the fifth substance; of a painted page: of the sky that trees hide
- * cover     rgba8unorm  square root of the ground under loose pieces wider than 2 m, 0.5 to 2 m, 12 cm to 0.5 m, and finer
- * horizon   2 x rgba8snorm at every second node: height of the ground's edge in eight compass directions, as root of the sine.
- *           For the light of the sky and far shadow only. Its steps are wider than a sun, so a sun half set is a march's work.
- */
 import { CELLS, STORE, direction, nodeAt, texelM } from '../../../../core/math/cube';
 import { FIELDS, listOf, matter, sheet, type Matter, type Sheet, type World } from '../../../../makers/worlds/land/ground/relief';
 import { add, cross, len, mix, scale, smooth, unit } from '../../../../makers/land/noise';

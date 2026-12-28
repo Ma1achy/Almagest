@@ -7,7 +7,6 @@ const G = new Float32Array(256 * 3); for (let i = 0; i < 256; i++) { const z = 1
 const P = new Uint8Array(1024); { let s = 12345; const p = Array.from({ length: 256 }, (_, i) => i); for (let i = 255; i > 0; i--) { s = Math.imul(s, 1103515245) + 12345 | 0; const j = (s >>> 8) % (i + 1), t = p[i]!; p[i] = p[j]!; p[j] = t; } for (let i = 0; i < 1024; i++) P[i] = p[i & 255]!; }
 export const shared = (n: number) => new Float32Array(n);
 export const NOISE_ORDER: ArrayLike<number> = P.subarray(0, 256);
-/** Gradient noise, about -1..1 (rms 0.33). Repeats after 256 cells: use for detail only. */
 export function noise3D(x: number, y: number, z: number): number {
   const fx = Math.floor(x), fy = Math.floor(y), fz = Math.floor(z); x -= fx; y -= fy; z -= fz; const X = fx & 255, Y = fy & 255, Z = fz & 255;
   const u = x * x * x * (x * (x * 6 - 15) + 10), v = y * y * y * (y * (y * 6 - 15) + 10), w = z * z * z * (z * (z * 6 - 15) + 10), A = P[X]! + Y, B = P[X + 1]! + Y, AA = P[A]! + Z, AB = P[A + 1]! + Z, BA = P[B]! + Z, BB = P[B + 1]! + Z;
@@ -18,7 +17,6 @@ export function noise3D(x: number, y: number, z: number): number {
 export function fbm(x: number, y: number, z: number, l0: number, oct: number, gain: number, fp: number): number {
   let s = 0, a = 1, l = l0; for (let i = 0; i < oct; i++) { const w = l / fp; if (w < 2) break; const k = w < 4 ? (w - 2) / 2 : 1; s += a * k * noise3D(x / l + i * 17.3, y / l - i * 9.1, z / l + i * 5.7); a *= gain; l *= 0.5; } return s;
 }
-/** Ridged: 0..1 crests. */
 export function ridge(x: number, y: number, z: number, l0: number, oct: number, gain: number, fp: number): number {
   let s = 0, a = 1, n = 0, l = l0; for (let i = 0; i < oct; i++) { const w = l / fp; if (w < 2) break; const k = w < 4 ? (w - 2) / 2 : 1, q = 1 - Math.abs(noise3D(x / l + i * 11.3, y / l + i * 7.7, z / l - i * 3.1)) * 1.6; s += a * k * q * q; n += a; a *= gain; l *= 0.5; } return n ? s / n : 0;
 }

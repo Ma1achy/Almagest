@@ -1,62 +1,230 @@
 use crate::{lay::*, m::*, place::Stone, scenes2::*, stretch::*};
-pub const PLACES: [&str; 22] = ["gravel-bank", "torrent-bank", "lowland-bank", "flood-bank", "braided-over", "peat-bank", "dry-bank", "frozen-bank", "lake-bank", "tarn-bank", "salt-bank", "crater-bank", "pond-bank", "bog-bank", "plunge-bank", "curtain-bank", "cascade-bank", "stepped-bank", "titan-bank", "mars-bank", "hot-bank", "canyon-bank"];
-pub const FAR: [&str; 9] = ["marsh-over", "delta-orbit", "planet-bank", "planet-low", "planet-hand", "planet-drone", "planet-plane", "planet-high", "planet-orbit"];
+pub const PLACES: [&str; 22] = [
+    "gravel-bank",
+    "torrent-bank",
+    "lowland-bank",
+    "flood-bank",
+    "braided-over",
+    "peat-bank",
+    "dry-bank",
+    "frozen-bank",
+    "lake-bank",
+    "tarn-bank",
+    "salt-bank",
+    "crater-bank",
+    "pond-bank",
+    "bog-bank",
+    "plunge-bank",
+    "curtain-bank",
+    "cascade-bank",
+    "stepped-bank",
+    "titan-bank",
+    "mars-bank",
+    "hot-bank",
+    "canyon-bank",
+];
+pub const FAR: [&str; 9] = [
+    "marsh-over",
+    "delta-orbit",
+    "planet-bank",
+    "planet-low",
+    "planet-hand",
+    "planet-drone",
+    "planet-plane",
+    "planet-high",
+    "planet-orbit",
+];
 const PLANTED: [&str; 4] = ["planet-bank", "planet-low", "planet-hand", "planet-drone"];
-fn named(i: usize) -> &'static str { if i < PLACES.len() { PLACES[i] } else { FAR[i - PLACES.len()] } }
-pub struct Held { pub i: usize, pub site: Site, pub wet: Wet, pub s: &'static Stretch, pub drops: Vec<crate::waters::Drop>, pub drift: V }
-static mut SITE: Option<Held> = None; static mut HELD: Vec<u32> = vec![]; static mut ROOM: Vec<f32> = vec![];
-fn hold(v: Vec<u32>) { unsafe { *std::ptr::addr_of_mut!(HELD) = v } }
-fn tell(v: impl IntoIterator<Item = f32>) { hold(v.into_iter().map(f32::to_bits).collect()) }
-fn room_() -> &'static mut Vec<f32> { unsafe { &mut *std::ptr::addr_of_mut!(ROOM) } }
-fn points(n: usize) -> Vec<(f32, f32)> { let r = room_(); (0..n).map(|k| (r[2 * k], r[2 * k + 1])).collect() }
-pub fn open(i: usize, more: &[(&str, &str)]) -> Held { let a = Args(more.iter().map(|q| (q.0.to_string(), q.1.to_string())).collect()); let q = ask(named(i), &a); let (p, wet) = plan(q.s, q.shot); Held { i, site: Site::new(p), wet, s: q.s, drops: q.drops, drift: q.drift } }
-fn held(i: usize) -> &'static mut Held { let s = unsafe { &mut *std::ptr::addr_of_mut!(SITE) }; if s.as_ref().map_or(true, |q| q.i != i) { *s = Some(open(i, if PLANTED.contains(&named(i)) { &[("own", "600")] } else { &[] })); } s.as_mut().expect("the requested river was retained or just opened") }
-fn lift(i: usize, x: f32, y: f32) -> f32 { if named(i).starts_with("planet") { (x * x + y * y) / (2.0 * crate::planet::R) } else { 0.0 } }
-#[no_mangle] pub extern "C" fn at() -> *const u32 { unsafe { (*std::ptr::addr_of!(HELD)).as_ptr() } }
-#[no_mangle] pub extern "C" fn size() -> usize { unsafe { (*std::ptr::addr_of!(HELD)).len() } }
-#[no_mangle] pub extern "C" fn room(n: usize) -> *mut f32 { let r = room_(); r.resize(n, 0.0); r.as_mut_ptr() }
+#[repr(i32)]
+enum Fault {
+    UnknownDesign = -1,
+    MissingInput = -2,
+    InvalidIndex = -3,
+    InvalidRecord = -4,
+    MissingFormation = -5,
+}
+fn request(i: usize, make: impl FnOnce(&mut Held) -> Result<(), Fault>) -> i32 {
+    let run = || {
+        if i >= PLACES.len() + FAR.len() {
+            return Err(Fault::UnknownDesign);
+        }
+        if named(i).starts_with("planet") && LAND.get().is_none() {
+            return Err(Fault::MissingInput);
+        }
+        make(held(i))
+    };
+    run().map_or_else(|e| e as i32, |()| 0)
+}
+fn samples(n: usize, width: usize) -> Result<(), Fault> {
+    if n.checked_mul(width) != Some(room_().len()) {
+        return Err(Fault::InvalidRecord);
+    }
+    Ok(())
+}
+fn grid(nx: usize, ny: usize, width: usize) -> Result<(), Fault> {
+    let words = nx.checked_mul(ny).and_then(|n| n.checked_mul(width)).ok_or(Fault::InvalidRecord)?;
+    if words == 0 || words > isize::MAX as usize / size_of::<f32>() {
+        return Err(Fault::InvalidRecord);
+    }
+    Ok(())
+}
+fn shape(h: &Held, id: u32) -> Result<(), Fault> {
+    if id as usize >= h.site.shapes() as usize + h.site.p.set.len() {
+        return Err(Fault::InvalidIndex);
+    }
+    Ok(())
+}
+fn named(i: usize) -> &'static str {
+    if i < PLACES.len() {
+        PLACES[i]
+    } else {
+        FAR[i - PLACES.len()]
+    }
+}
+pub struct Held {
+    pub i: usize,
+    pub site: Site,
+    pub wet: Wet,
+    pub s: &'static Stretch,
+    pub drops: Vec<crate::waters::Drop>,
+    pub drift: V,
+}
+static mut SITE: Option<Held> = None;
+static mut HELD: Vec<u32> = vec![];
+static mut ROOM: Vec<f32> = vec![];
+fn hold(v: Vec<u32>) {
+    unsafe { *std::ptr::addr_of_mut!(HELD) = v }
+}
+fn tell(v: impl IntoIterator<Item = f32>) {
+    hold(v.into_iter().map(f32::to_bits).collect())
+}
+fn room_() -> &'static mut Vec<f32> {
+    unsafe { &mut *std::ptr::addr_of_mut!(ROOM) }
+}
+fn points(n: usize) -> Vec<(f32, f32)> {
+    let r = room_();
+    (0..n).map(|k| (r[2 * k], r[2 * k + 1])).collect()
+}
+fn open(i: usize, a: Args) -> Held {
+    let q = ask(named(i), &a);
+    let (p, wet) = plan(q.s, q.shot);
+    Held { i, site: Site::new(p), wet, s: q.s, drops: q.drops, drift: q.drift }
+}
+fn held(i: usize) -> &'static mut Held {
+    let s = unsafe { &mut *std::ptr::addr_of_mut!(SITE) };
+    if s.as_ref().map_or(true, |q| q.i != i) {
+        *s = Some(open(i, Args(if PLANTED.contains(&named(i)) { &[("own", 600.0)] } else { &[] })));
+    }
+    s.as_mut().expect("the requested river was retained or just opened")
+}
+fn lift(i: usize, x: f32, y: f32) -> f32 {
+    if named(i).starts_with("planet") {
+        (x * x + y * y) / (2.0 * crate::planet::R)
+    } else {
+        0.0
+    }
+}
+#[no_mangle]
+pub extern "C" fn at() -> *const u32 {
+    unsafe { (*std::ptr::addr_of!(HELD)).as_ptr() }
+}
+#[no_mangle]
+pub extern "C" fn size() -> usize {
+    unsafe { (*std::ptr::addr_of!(HELD)).len() }
+}
+#[no_mangle]
+pub extern "C" fn room(n: usize) -> *mut f32 {
+    let r = room_();
+    r.resize(n, 0.0);
+    r.as_mut_ptr()
+}
 fn read_land(bytes: usize) -> Result<(), crate::packed::LandFault> {
     use crate::packed::{unpack, LandFault};
-    if LAND.get().is_some() { return Err(LandFault::AlreadyLoaded); }
+    if LAND.get().is_some() {
+        return Err(LandFault::AlreadyLoaded);
+    }
     let room = std::mem::take(room_());
-    if bytes > std::mem::size_of_val(room.as_slice()) { return Err(LandFault::Truncated); }
+    if bytes > std::mem::size_of_val(room.as_slice()) {
+        return Err(LandFault::Truncated);
+    }
     let data: Vec<_> = room.into_iter().flat_map(f32::to_le_bytes).take(bytes).collect();
     let land = unpack(&data)?;
     LAND.set(crate::planet::load(land)).map_err(|_| LandFault::AlreadyLoaded)
 }
 
-#[no_mangle] pub extern "C" fn land(bytes: usize) -> i32 {
-    match read_land(bytes) { Ok(()) => 0, Err(fault) => fault as i32 }
+#[no_mangle]
+pub extern "C" fn land(bytes: usize) -> i32 {
+    match read_land(bytes) {
+        Ok(()) => 0,
+        Err(fault) => fault as i32,
+    }
 }
-/// Numbers of a place: shapes, dust and its colour, the camera of its picture: eye, look, field of view in degrees across; the level of its water at the middle of its flow map; bodies put down by hand; how far its ground is made; the way to its sun.
-#[no_mangle] pub extern "C" fn about(i: usize) { let h = held(i); let (w, c) = (h.site.p.weather, h.wet.cam); let u = h.wet.sun; tell([h.site.shapes() as f32, w.dust, w.dust_c.0, w.dust_c.1, w.dust_c.2, c.eye.0, c.eye.1, c.eye.2 + lift(i, c.eye.0, c.eye.1), c.look.0, c.look.1, c.look.2 + lift(i, c.look.0, c.look.1), c.fov, h.s.level(h.wet.about.0, h.wet.about.1) + lift(i, h.wet.about.0, h.wet.about.1), h.site.p.set.len() as f32, h.wet.far, u.0, u.1, u.2]); }
-#[no_mangle] pub extern "C" fn base(i: usize, n: usize) { let h = held(i); tell(points(n).iter().map(|q| h.s.base(q.0, q.1) + lift(i, q.0, q.1)).collect::<Vec<_>>()); }
-#[no_mangle] pub extern "C" fn ground(i: usize, n: usize, fp: f32) { let q = points(n); let h = held(i); tell(h.site.ground(&q, fp).iter().zip(&q).flat_map(|(g, q)| [g.z + lift(i, q.0, q.1), g.c.0, g.c.1, g.c.2, g.a, g.way as f32, g.q, g.deep]).collect::<Vec<_>>()); }
-#[no_mangle] pub extern "C" fn pieces(i: usize, l: u32, x0: f32, y0: f32, x1: f32, y1: f32) { let all = held(i).site.pieces([x0, y0, x1, y1], l); stones(i, &all); }
-#[no_mangle] pub extern "C" fn hand(i: usize) { let all = held(i).site.hand(); stones(i, &all); }
-fn stones(i: usize, all: &[Stone]) { let h = held(i); let stain = h.wet.stain; hold(all.iter().flat_map(|s| { let (a, c) = h.site.plain(s.shape); let c = c * stain; let mut o: Vec<u32> = [s.p.0, s.p.1, s.p.2 + lift(i, s.p.0, s.p.1), s.d].iter().chain([s.rows[0], s.rows[1], s.rows[2]].iter().flat_map(|v| [v.0, v.1, v.2]).collect::<Vec<_>>().iter()).map(|x| x.to_bits()).collect(); o.extend([s.shape, s.h, s.tone.to_bits()]); o.extend([a.0, a.1, a.2, c.0, c.1, c.2].map(f32::to_bits)); o }).collect()); }
-fn told(q: &Point, stain: V) -> [f32; 12] { let c = q.c * stain; [q.p.0, q.p.1, q.p.2, q.n.0, q.n.1, q.n.2, c.0, c.1, c.2, q.a, q.hollow, q.edge] }
-#[no_mangle] pub extern "C" fn skin(i: usize, id: u32, n: usize, across: f32) { let w: Vec<V> = (0..n).map(|k| V(room_()[3 * k], room_()[3 * k + 1], room_()[3 * k + 2])).collect(); let h = held(i); let t = h.wet.stain; tell(h.site.skin(id, &w, across).iter().flat_map(|q| told(q, t)).collect::<Vec<_>>()); }
-#[no_mangle] pub extern "C" fn cast(i: usize, id: u32, n: usize) { let h = held(i); let first = h.site.shapes(); let n = if id >= first { (h.site.p.set[(id - first) as usize].n * n / 170).max(8) } else { n }; let (p, t) = h.site.cast(id, n); let c = h.wet.stain; let mut o = vec![p.len() as u32, t.len() as u32]; o.extend(p.iter().flat_map(|q| told(q, c).map(f32::to_bits))); o.extend(t.iter().flatten()); hold(o); }
-#[no_mangle] pub extern "C" fn bank(i: usize, n: usize) { let s = held(i).s; tell(points(n).iter().flat_map(|q| { let z = s.base(q.0, q.1); [z + lift(i, q.0, q.1), s.turf(q.0, q.1), z - s.level(q.0, q.1)] }).collect::<Vec<_>>()); }
-/// What a page holds at `n` points of samples `fp` wide (lay.rs, bed): height, water and all; three colours; depth of the water, m; share of the sample that is water.
-#[no_mangle] pub extern "C" fn bed(i: usize, n: usize, fp: f32) { let q = points(n); let h = held(i); tell(h.site.bed(&q, fp, &h.wet, h.s).into_iter().zip(&q).flat_map(|(mut b, q)| { b[0] += lift(i, q.0, q.1); b }).collect::<Vec<_>>()); }
-/// Level of the water at `n` points, m; under -1e8: none near.
-#[no_mangle] pub extern "C" fn level(i: usize, n: usize) { let h = held(i); tell(points(n).iter().map(|q| h.s.level(q.0, q.1) + lift(i, q.0, q.1)).collect::<Vec<_>>()); }
-#[no_mangle] pub extern "C" fn water(i: usize) { let h = held(i); let q = &h.wet; let o = q.water.optics(5778.0); let t = o.through(1.0).map(|x| x.max(1e-5));   let v = q.near.v; tell([o.n, -t[0].ln(), -t[1].ln(), -t[2].ln(), o.deep[0], o.deep[1], o.deep[2], q.liquid.0, q.liquid.1, q.rough, q.wind, q.paws, q.foam, v.d, v.u, q.near.ty.atan2(q.near.tx) + 0.5, q.about.0, q.about.1, v.w]); }
-/// The flow map about the eye's place: points a side, metres apart, its low corner; then seven numbers a point (flow.rs).
-#[no_mangle] pub extern "C" fn flow(i: usize) { let h = held(i); let f = flow_of(h); let mut o = vec![f.n as f32, f.dx, f.x0, f.y0]; o.extend(f.a.iter().flatten()); tell(o); }
-/// Way of the current, x and y, m/s, on `n` by `n` places over a square `side` wide about the flow map's middle: for what lies outside that map.
-#[no_mangle] pub extern "C" fn wide(i: usize, n: usize, side: f32) { let h = held(i); let (a, b) = h.wet.about; let d = side / n as f32; let at = |k: usize, m: f32| m + (k as f32 + 0.5) * d - 0.5 * side; tell((0..n * n).flat_map(|k| { let v = h.s.drift(at(k % n, a), at(k / n, b)); [v.0, v.1] }).collect::<Vec<_>>()); }
-/// The four tiles of waves: their sides, m; how long a patch of each lives, s; the seeds of the tiles and of the skin; then for each wave its tile, how often it fits along x and y, its height, m, its phase at time nought and how fast that turns, 1/s (ripple.rs, Tiles::waves).
-#[no_mangle] pub extern "C" fn waves(i: usize) { let h = held(i); let q = &h.wet; let t = crate::ripple::Tiles::waves(q.near.v.u, q.near.v.d, q.liquid.0, q.liquid.1, h.s.seed + 3); let mut o: Vec<f32> = vec![]; o.extend(t.0); o.extend(t.1); o.push((h.s.seed + 3) as f32); o.push((h.s.seed + 5) as f32); o.extend(t.2.iter().flatten()); tell(o); }
-#[no_mangle] pub extern "C" fn lace() { let l = crate::planet_water::foam::Lace::new(7); tell(l.level(1024).iter().flatten().copied().collect::<Vec<_>>()); }
-#[no_mangle] pub extern "C" fn beaten(i: usize) { let h = held(i); let o = h.wet.water.optics(5778.0); let mut v: Vec<f32> = (0..16).flat_map(|k| o.bubbles(k as f32 / 15.0)).collect(); v.extend(h.drops.iter().flat_map(|d| [d.x, d.y, d.half, d.z1, d.z0, d.u, d.q, d.g])); tell(v); }
-#[no_mangle] pub extern "C" fn walls(i: usize) { let h = held(i); let mut o = vec![]; if let Some(c) = &h.wet.cliff { o.extend([2.0 * c.half, (c.top + 2.5) / 1.75, -2.5]); for k in 0..33 { let y = c.half * (k as f32 / 16.0 - 1.0); o.extend([(c.at)(y, 0.5, 0.5).z, y]); } } tell(o); }
-#[no_mangle] pub extern "C" fn wall(i: usize, _k: usize, s0: f32, z0: f32, ds: f32, dz: f32, ns: usize, nz: usize, fp: f32) { let h = held(i); let c = h.wet.cliff.as_ref().expect("only rivers that returned a wall in walls are asked to sample it"); tell((0..ns * nz).flat_map(|q| { let y = s0 + (q % ns) as f32 * ds - c.half; let z = z0 + (q / ns) as f32 * dz - 2.5; let z = z.min(c.top); let g = (c.at)(y, z, fp); let up = (z + g.dy).max(-2.6); if z < -2.4 { [(c.at)(y, -2.4, fp).z, y, z, g.c.0, g.c.1, g.c.2, 0.0] } else { [g.z, y, up, g.c.0, g.c.1, g.c.2, 0.0] } }).collect::<Vec<_>>()); }
-#[no_mangle] pub extern "C" fn fall(i: usize, n: usize, t: f32) { let q: Vec<V> = (0..n).map(|k| V(room_()[3 * k], room_()[3 * k + 1], room_()[3 * k + 2])).collect(); let h = held(i); set_now(t); tell(q.iter().flat_map(|p| { let (a, b) = h.wet.spray.iter().fold((0.0f32, 0.0f32), |o, s| { let v = (s.f)(*p, 0.0); (o.0 + v.0, v.1) }); [a, b] }).collect::<Vec<_>>()); }
-#[no_mangle] pub extern "C" fn look(i: usize, n: usize, fp: f32, t: f32, care: u32) { let q = points(n); let h = held(i); let f = flow_of(h); h.wet.time = t; set_now(t); h.wet.care = care as u8; let s = h.s; let mut k = skin_of(s, &mut h.wet, f, s.seed); if care == 1 { k.t.trim = 0.05; } let v: Vec<f32> = q.iter().flat_map(|p| { let l = s.level(p.0, p.1); let r = k.at(s, p.0, p.1, fp, l); [r.z - l, r.foam, r.bub, r.var, r.lump, r.sx, r.sy] }).collect(); h.wet.churn = k.churn.take(); tell(v); }
-#[no_mangle] pub extern "C" fn net(i: usize, n: usize, x0: f32, y0: f32, dx: f32, t: f32) { let h = held(i); let f = flow_of(h); h.wet.time = t; set_now(t); h.wet.care = 1; let s = h.s; let (eta, sun) = (h.wet.water.optics(5778.0).n, h.wet.sun); let mut k = skin_of(s, &mut h.wet, f, s.seed); k.t.trim = 0.05; let half = 0.5 * n as f32 * dx; let v = crate::draw::Net::new((x0 + half, y0 + half), n, dx, sun, eta, &|x, y| k.at(s, x, y, dx, s.level(x, y)).z, &|x, y| (s.level(x, y) - s.base(x, y)).min(3.0)).a; h.wet.churn = k.churn.take(); tell(v); }
-pub fn flow_of(h: &Held) -> crate::flow::Flow { let q = &h.wet; let dmin = q.cell * 2.0; let r = 0.5 * q.n as f32 * q.cell + 0.5; let (sw, _) = h.site.laid([q.about.0 - r, q.about.1 - r, q.about.0 + r, q.about.1 + r], dmin); let s = h.s; crate::flow::Flow::new(&crate::flow::Ask { at: q.about, n: q.n, dx: q.cell, bed: &|x, y| sw.top(x, y, s.base(x, y), dmin), level: &|x, y| s.level(x, y), way: (q.near.tx, q.near.ty), speed: q.near.v.u, g: q.liquid.0, tension: q.liquid.1, life: q.life, waves: 1.0 }) }
-#[cfg(test)] mod tests { use super::*;
-    #[test] fn the_same_stones_and_current() { let Ok(d) = std::env::var("RIVERS_OLD") else { return }; if let Ok(f) = std::env::var("RIVER_LAND") { assert!(LAND.set(crate::planet::load(crate::packed::unpack(&std::fs::read(f).unwrap()).unwrap())).is_ok()); } for v in std::env::var("RIVERS").unwrap_or("gravel-bank".into()).split(',') { let t = std::fs::read_to_string(format!("{d}/{v}.txt")).unwrap(); let q = ask(v, &Args([("scale".to_string(), "0.4".to_string())].into())); let (_, _, sw, _, mv) = build(q.s, q.shot); let old: Vec<Vec<f32>> = t.lines().filter(|l| l.starts_with("stone ")).map(|l| l.split(' ').skip(1).map(|x| x.parse().unwrap()).collect()).collect(); assert_eq!(old.len(), sw.all.len()); let mut far = 0.0f32; for (a, b) in old.iter().zip(&sw.all) { far = far.max((a[0] - b.p.0).abs()).max((a[1] - b.p.1).abs()).max((a[2] - b.p.2).abs()); } let f = mv.flow(); let mut e = [0.0f32; 7]; for l in t.lines().filter(|l| l.starts_with("f ")) { let w: Vec<f32> = l.split(' ').skip(1).map(|x| x.parse().unwrap()).collect(); for k in 0..7 { e[k] = e[k].max((f.a[w[0] as usize][k] - w[k + 1]).abs()); } } println!("{v}: {} stones, farthest off {far:e} m; flow map off at most {e:?}", old.len()); assert!(far < 1e-4 && e.iter().all(|x| *x < 2e-3)); } } }
+
+pub fn flow_of(h: &Held) -> crate::flow::Flow {
+    current(&h.site, &h.wet, h.s).1
+}
+
+fn current(site: &Site, q: &Wet, s: &Stretch) -> (crate::place::Strewn, crate::flow::Flow) {
+    let dmin = q.cell * 2.0;
+    let r = 0.5 * q.n as f32 * q.cell + 0.5;
+    let (sw, _) = site.laid([q.about.0 - r, q.about.1 - r, q.about.0 + r, q.about.1 + r], dmin);
+    let flow = crate::flow::Flow::new(&crate::flow::Ask {
+        at: q.about,
+        n: q.n,
+        dx: q.cell,
+        bed: &|x, y| sw.top(x, y, s.base(x, y), dmin),
+        level: &|x, y| s.level(x, y),
+        way: (q.near.tx, q.near.ty),
+        speed: q.near.v.u,
+        g: q.liquid.0,
+        tension: q.liquid.1,
+        life: q.life,
+        waves: 1.0,
+    });
+    (sw, flow)
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn the_same_stones_and_current() {
+        let Ok(d) = std::env::var("RIVERS_OLD") else { return };
+        if let Ok(f) = std::env::var("RIVER_LAND") {
+            assert!(LAND
+                .set(crate::planet::load(crate::packed::unpack(&std::fs::read(f).unwrap()).unwrap()))
+                .is_ok());
+        }
+        for v in std::env::var("RIVERS").unwrap_or("gravel-bank".into()).split(',') {
+            let t = std::fs::read_to_string(format!("{d}/{v}.txt")).unwrap();
+            let q = ask(v, &Args(&[("scale", 0.4)]));
+            let (place, wet) = plan(q.s, q.shot);
+            let (sw, f) = current(&Site::new(place), &wet, q.s);
+            let old: Vec<Vec<f32>> = t
+                .lines()
+                .filter(|l| l.starts_with("stone "))
+                .map(|l| l.split(' ').skip(1).map(|x| x.parse().unwrap()).collect())
+                .collect();
+            assert_eq!(old.len(), sw.all.len());
+            let mut far = 0.0f32;
+            for (a, b) in old.iter().zip(&sw.all) {
+                far = far.max((a[0] - b.p.0).abs()).max((a[1] - b.p.1).abs()).max((a[2] - b.p.2).abs());
+            }
+            let mut e = [0.0f32; 7];
+            for l in t.lines().filter(|l| l.starts_with("f ")) {
+                let w: Vec<f32> = l.split(' ').skip(1).map(|x| x.parse().unwrap()).collect();
+                for k in 0..7 {
+                    e[k] = e[k].max((f.a[w[0] as usize][k] - w[k + 1]).abs());
+                }
+            }
+            println!("{v}: {} stones, farthest off {far:e} m; flow map off at most {e:?}", old.len());
+            assert!(far < 1e-4 && e.iter().all(|x| *x < 2e-3));
+        }
+    }
+}
+
+#[path = "banks.rs"]
+mod banks;
+#[path = "spray.rs"]
+mod spray;
+#[path = "surface.rs"]
+mod surface;

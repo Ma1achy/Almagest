@@ -4,13 +4,11 @@ import { interp } from '../../../core/math/table';
 
 export const DAY = 86400;
 export type Vector3 = [number, number, number];
-/** A spot: longitude, latitude (deg), half its height (m), how much longer than high, speed at its edge (m/s, + against the planet's turning), ring of the other sign about it. */
 export type Vortex = readonly [lon: number, lat: number, half: number, long: number, speed: number, shield: number];
 export interface Flow {
   name: string; R: number; spin: number;
   jets: readonly (readonly [lat: number, east: number])[];
-  Ld: number; /** Days in which listed spots are pulled back to their tracks. */ hold: number;
-  /** Births a day over the planet, sizes m, strength over f at 45 degrees, life in days, latitudes and their weights, share that turn the other way. */
+  Ld: number; hold: number;
   storms: number; stormR: readonly [number, number]; stormQ: number; stormLife: number; stormLat: readonly (readonly [number, number])[] | null; cyclones: number;
   vortices: Vortex[]; wakes: readonly (readonly [lon: number, spread: number, lat: number, spread: number, births: number])[];
   pull: number; drag: number; spinup: number; keep: number; seed: number; ny: number; dt: number; smooth: number;
@@ -35,7 +33,6 @@ function fourier(n: number) {
     for (let s = 1; s < n; s *= 2) { const step = n / (2 * s); for (let k = 0; k < s; k++) { const c = cos[k * step]!, d = sign * sin[k * step]!; for (let i = k; i < n; i += 2 * s) { const j = i + s, x = re[j]! * c - im[j]! * d, y = re[j]! * d + im[j]! * c; re[j] = re[i]! - x; im[j] = im[i]! - y; re[i]! += x; im[i]! += y; } } }
   };
 }
-/** Degrees that held spots have moved east by t: slow, in closed form. Ovals of middle latitudes ride on a quarter of the jet there. */
 export function drift(F: Flow, k: number, t: number): number {
   const [, la] = F.vortices[k]!, a = Math.abs(la), u = a > 80 ? 0 : a < 25 ? -3.5 : table(F.jets)(la) * .25;
   return (la < -80 ? -.12 : la > 80 ? .05 : 0) * t / DAY + deg(u * t / (F.R * Math.cos(rad(Math.min(a, 80)))));

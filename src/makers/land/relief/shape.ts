@@ -20,7 +20,7 @@ export function distance(on: (i: number) => boolean, W: number, H: number, dx: n
 
 export interface Site { W: number; H: number; dx: number; dy: number; cell: number; seed: number; h: Float64Array; place: (i: number) => Vector3; T0: (i: number) => number; water: Float32Array; ice: Float32Array; fresh: Float32Array; arm: Float32Array; lapse: number;   gx: number; gy: number;
     away: Float32Array;
-    /** ice carried, m3 a year: filled for the neighbours' cells, completed by `glaciers`; and what enters from outside */ past: Float64Array; now: Float64Array; icePast: Float64Array; iceNow: Float64Array }
+     past: Float64Array; now: Float64Array; icePast: Float64Array; iceNow: Float64Array }
 
 // source: ESTIMATE, fit to Aletsch glacier (Q m3/yr)
 export function glaciers(s: Site, S: Solver, cooling: number): void {
@@ -117,8 +117,6 @@ export function shelf(s: Site): void {
   const { W, H, h } = s; let sea = false; for (let i = 0; i < h.length; i += 7) if (h[i]! <= 0) { sea = true; break; } if (!sea) return;
   const d = distance(i => h[i]! > 0, W, H, s.dx, s.dy); for (let i = 0; i < h.length; i++) if (h[i]! < 0) h[i] = Math.max(h[i]!, -(0.6 + 0.02 * Math.min(d[i]!, 500) + 0.0035 * d[i]!) * Math.max(0.3, 1 + 0.3 * noise((i % W + s.gx) / 11, ((i / W | 0) + s.gy) / 11, 0.5, s.seed + 12)));
 }
-/** Rivers saw through small dams: from every hollow the way out is lowered until water runs, and its sides fall back.
- *  `keep` (0..1) marks ground young enough, or dry enough, to hold its hollows. */
 export function breach(s: Site, S: Solver, keep: (i: number) => number): void {
   const { W, H, h } = s, n = h.length, cut = new Float64Array(n).fill(1e16), off = S.net.off; let any = false;
   for (let k = S.count - 1; k >= 0; k--) {

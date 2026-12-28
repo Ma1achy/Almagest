@@ -1,72 +1,16 @@
 import type { Result } from '../../../../core/result';
 import { H, evOfNu, planck } from '../../../../core/light/spectrum-domain';
 import type { Moment } from '../../../../universe/time/clock';
-import { bremsEmissivity, gevOfNu, pionEmissivity, synchrotronEmissivity } from '../../../galaxy/physics/spectrum/cosmic-rays';
-import {
-  freeFreeEmissivity,
-  freeFreeOpacity,
-  plasmaFrequency,
-  plasmaPropagation,
-} from '../../../galaxy/physics/spectrum/freefree';
-import {
-  H21,
-  X_CO,
-  coFrequency,
-  coOpacityPerColumn,
-  gaussianProfile,
-  h21OpacityPerColumn,
-} from '../../../galaxy/physics/spectrum/lines';
-import { gasCrossSection, type GasState } from '../../../galaxy/physics/spectrum/opacity';
+import { bremsEmissivity, gevOfNu, pionEmissivity } from '../../../galaxy/physics/spectrum/cosmic-rays';
+import { freeFreeEmissivity, freeFreeOpacity, plasmaFrequency } from '../../../galaxy/physics/spectrum/freefree';
+import { H21, X_CO, coFrequency, coOpacityPerColumn, gaussianProfile, h21OpacityPerColumn } from '../../../galaxy/physics/spectrum/lines';
 import { hotGasContinuum, lineDeficit } from '../../../galaxy/physics/spectrum/sources';
-import { FLOW_SPECTRA } from '../../../galaxy/physics/gas/flow/spectra';
-import {
-  SI_RADIANCE_PER_CGS,
-  WATTS_PER_ERG_S,
-  integrateBandMean,
-  integrateBandWatts,
-  type SpectralBand,
-  type SpectralLine,
-} from '../../bands';
+import { SI_RADIANCE_PER_CGS, WATTS_PER_ERG_S, integrateBandWatts, type SpectralBand, type SpectralLine } from '../../bands';
 import type { LightFault } from '../../faults';
-import {
-  buildGivesReading,
-  buildTakesReading,
-  partitionVolumeSlab,
-  type EmissionPart,
-  type GivesReading,
-  type TakesReading,
-} from '../../reading';
+import { buildGivesReading, type EmissionPart, type GivesReading } from '../../reading';
 import type { GasCloudRecord } from '../../records';
-
-function gasStateOf(r: GasCloudRecord): GasState {
-  const oh = r.oxygenOh ?? 8.69;
-  switch (r.gasKind) {
-    case 'cold-atomic':
-      return { h2: 0, hii: 0, oh };
-    case 'molecular':
-      return { h2: 1, hii: 0, oh };
-    case 'ionised':
-    case 'hot-halo':
-      return { h2: 0, hii: 1, oh };
-    case 'shocked':
-      return { h2: 0, hii: 0.7, oh };
-  }
-}
-
-function electronDensityOf(r: GasCloudRecord): number {
-  if (r.electronDensityCm3 !== undefined) return Math.max(0, r.electronDensityCm3);
-  switch (r.gasKind) {
-    case 'cold-atomic':
-      return 3e-4 * r.hydrogenDensityCm3;
-    case 'molecular':
-      return 1e-6 * r.hydrogenDensityCm3;
-    case 'ionised':
-    case 'hot-halo':
-      return 1.0977 * r.hydrogenDensityCm3;
-    case 'shocked':
-      return 0.8 * r.hydrogenDensityCm3;
-  }
-}
+import { electronDensityOf } from './electrons';
+import { shockEmission } from './shocks';
 
 export function gasGives(
   r: GasCloudRecord,
@@ -172,7 +116,8 @@ export function gasGives(
         source: 'makers/galaxy/physics/spectrum/freefree.ts van Hoof et al. 2014',
       });
     }
-    // source: Case B recombination & forbidden metal lines scaled to emission measure (Storey & Hummer 1995; Osterbrock & Ferland 2006: alpha_B(8000 K) ~ 3.1e-13 cm^3/s, ~45% H-alpha + metal cooling).
+    // source: Case B recombination & forbidden metal lines scaled to emission measure, Storey & Hummer 1995.
+    // source: Osterbrock & Ferland 2006: alpha_B(8000 K) ~ 3.1e-13 cm^3/s, ~45% H-alpha + metal cooling.
     const hAlphaWatts = WATTS_PER_ERG_S * 1.37e-12 * 3.1e-13 * nE * nH * volumeCm3;
     const nebLines: readonly [string, number, number][] = [
       ['H-alpha 656.3 nm', 0.65628, 1.0],
@@ -233,69 +178,7 @@ export function gasGives(
   }
 
   if (r.gasKind === 'shocked') {
-    // source: Radiative + Sedov shock (Dopita & Sutherland 1996, makers/galaxy/physics/remnant/laws.ts shockHbeta, flow-spectra.ts SHOCK, plus post-shock T = (3/16) mu m_p v^2 / k_B X-rays & SNR synchrotron).
-    const vKmS = Math.max(40, r.shockSpeedKmS ?? 250);
-    const tShockK = Math.min(5e8, Math.max(2e4, 1.38e5 * (vKmS / 100) ** 2));
-    const hbErgSCm2 = (7.44e-6 * Math.min(vKmS / 100, 3) ** 2.41) * Math.max(0.01, nH);
-    const shockLinePowerW = WATTS_PER_ERG_S * areaM2 * 1e4 * hbErgSCm2 * 9.0;
-    const shockLines: SpectralLine[] = FLOW_SPECTRA.shock.flatMap((group, gIdx) =>
-      group.map(([um, share]) => {
-        const nu0 = 2.99792458e14 / um;
-        return {
-          name: `Shock line ${um.toFixed(3)} um`,
-          nuCenterHz: nu0,
-          sigmaHz: (nu0 * vKmS) / 299792.458,
-          totalWatts: (shockLinePowerW / 3) * share * (gIdx === 2 && vKmS < 90 ? 0.1 : 1),
-        };
-      }),
-    );
-    const shockOpt = integrateBandWatts(band, () => 0, shockLines);
-    if (shockOpt.watts > 0) {
-      parts.push({
-        name: 'Radiative shock cooling lines',
-        family: 'gas-by-kind',
-        mechanism: 'Post-shock hydrogen and forbidden [S II]/[O I]/[O III] cooling lines',
-        direction: 'isotropic',
-        watts: shockOpt.watts,
-        temperatureK: 1.5e4,
-        basis: 'measured',
-        source: 'Dopita & Sutherland 1996 + makers/galaxy/physics/gas/flow/spectra.ts FLOW_SPECTRA.shock',
-      });
-    }
-    if (tShockK >= 1e5) {
-      const shockX = integrateBandWatts(band, nuHz => {
-        if (nuHz <= nuPlasma) return 0;
-        return WATTS_PER_ERG_S * hotGasContinuum(nuHz, tShockK) * 4 * nE * nH * volumeCm3;
-      });
-      if (shockX.watts > 0) {
-        parts.push({
-          name: 'Shock-heated X-ray shell',
-          family: 'gas-by-kind',
-          mechanism: 'Adiabatic blast-wave heated X-ray thermal plasma',
-          direction: 'isotropic',
-          watts: shockX.watts,
-          temperatureK: tShockK,
-          basis: 'theory',
-          source: 'Sedov-Taylor rankine-hugoniot post-shock plasma + spectrum/sources.ts',
-        });
-      }
-    }
-    const bFieldG = Math.max(2e-5, r.magneticFieldG ?? 5e-5);
-    const syncRes = integrateBandWatts(band, nuHz => {
-      if (nuHz <= nuPlasma || nuHz > 1e18) return 0;
-      return WATTS_PER_ERG_S * synchrotronEmissivity(nuHz, bFieldG, nE) * Math.max(1, crScale * 20) * volumeCm3;
-    });
-    if (syncRes.watts > 0) {
-      parts.push({
-        name: 'Shock-accelerated synchrotron',
-        family: 'gas-by-kind',
-        mechanism: 'Diffusive shock-accelerated electrons in compressed magnetic field',
-        direction: 'isotropic',
-        watts: syncRes.watts,
-        basis: 'theory',
-        source: 'makers/galaxy/physics/spectrum/cosmic-rays.ts synchrotronEmissivity',
-      });
-    }
+    shockEmission(r, band, parts, areaM2, volumeCm3, nH, nE, nuPlasma, crScale);
   }
 
   if (crScale > 0 && totalHydrogenAtoms > 0) {
@@ -333,67 +216,5 @@ export function gasGives(
     areaM2,
     parts,
     darkBecause,
-  });
-}
-
-export function gasTakes(
-  r: GasCloudRecord,
-  band: SpectralBand,
-): Result<TakesReading, LightFault> {
-  const thickCm = Math.max(0, r.thicknessM) * 100;
-  const nH = Math.max(0, r.hydrogenDensityCm3);
-  const nE = electronDensityOf(r);
-  const columnHCm2 = nH * thickCm;
-  const state = gasStateOf(r);
-  const tClamped = Math.min(1.5e9, Math.max(20, r.temperatureK));
-
-  const nuMid = Math.sqrt(band.nuLoHz * band.nuHiHz);
-  const prop = plasmaPropagation(nuMid, nE);
-  if (prop.index === 0 && prop.cutoffPerCm * thickCm > 1) {
-    return buildTakesReading({
-      address: r.address,
-      family: 'gas-by-kind',
-      band,
-      reflected: 1,
-      letThrough: 0,
-      swallowed: 0,
-      spread: 0,
-      opticalDepth: prop.cutoffPerCm * thickCm,
-      basis: 'theory',
-      source: 'makers/galaxy/physics/spectrum/freefree.ts plasmaPropagation',
-      reason: `Evanescent total reflection below plasma frequency (${plasmaFrequency(nE).toExponential(2)} Hz)`,
-    });
-  }
-
-  const meanTau = integrateBandMean(band, nuHz => {
-    const cs = gasCrossSection(nuHz, state);
-    const ff = nE > 0 ? nE * nH * thickCm * freeFreeOpacity(nuHz, tClamped) : 0;
-    let lineTau = 0;
-    if (r.gasKind === 'cold-atomic' && Math.abs(nuHz - H21.nu) < H21.nu * 1e-3) {
-      lineTau = columnHCm2 * h21OpacityPerColumn(Math.max(10, r.temperatureK), gaussianProfile((299792.458 * (nuHz - H21.nu)) / H21.nu, 8));
-    }
-    return columnHCm2 * cs.total + ff + lineTau;
-  });
-
-  const csMid = gasCrossSection(nuMid, state);
-  const ffMid = nE > 0 ? nE * nH * thickCm * freeFreeOpacity(nuMid, tClamped) : 0;
-  const totalMid = columnHCm2 * csMid.total + ffMid;
-  const singleAlbedo = totalMid > 0 ? (columnHCm2 * csMid.scatter) / totalMid : 0;
-  const part = partitionVolumeSlab(meanTau, singleAlbedo, 0);
-
-  return buildTakesReading({
-    address: r.address,
-    family: 'gas-by-kind',
-    band,
-    ...part,
-    opticalDepth: meanTau,
-    basis: csMid.basis,
-    source: 'makers/galaxy/physics/spectrum/opacity.ts gasCrossSection + freefree.ts',
-    reason:
-      meanTau > 3
-        ? `Opaque ${r.gasKind} column (tau = ${meanTau.toExponential(2)}) via photoionisation, Compton or free-free opacity`
-        : meanTau < 1e-3
-          ? `Optically thin ${r.gasKind} gas (tau = ${meanTau.toExponential(2)}) transmits nearly all incident light`
-          : `Partially attenuating ${r.gasKind} gas (tau = ${meanTau.toFixed(3)})`,
   });
 }

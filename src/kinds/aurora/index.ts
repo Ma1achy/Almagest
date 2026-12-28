@@ -24,7 +24,16 @@ export const CURTAINS = {
 } as const satisfies Record<CurtainName, Curtains>;
 
 const DEG = Math.PI / 180, ball = (lat: number, lon: number, r = 1): Vector3 => [r * Math.cos(lat * DEG) * Math.cos(lon * DEG), r * Math.cos(lat * DEG) * Math.sin(lon * DEG), r * Math.sin(lat * DEG)];
-function behind(cam: Vector3, off: number, about: Vector3): Vector3 { const l = Math.hypot(...cam), c = cam.map(x => x / l), s = c.reduce((a, x, i) => a + x * about[i]!, 0), p = about.map((x, i) => x - c[i]! * s), q = Math.hypot(...p); return c.map((x, i) => -Math.cos(off * DEG) * x + Math.sin(off * DEG) * p[i]! / q) as unknown as Vector3; }
+function behind(cam: Vector3, off: number, about: Vector3): Vector3 {
+  const l = Math.hypot(...cam);
+  const c: Vector3 = [cam[0] / l, cam[1] / l, cam[2] / l];
+  const s = c[0] * about[0] + c[1] * about[1] + c[2] * about[2];
+  const p: Vector3 = [about[0] - c[0] * s, about[1] - c[1] * s, about[2] - c[2] * s];
+  const q = Math.hypot(...p);
+  const ca = -Math.cos(off * DEG);
+  const sa = Math.sin(off * DEG) / q;
+  return [ca * c[0] + sa * p[0], ca * c[1] + sa * p[1], ca * c[2] + sa * p[2]];
+}
 const EARTH = { radiusKm: 6371, sends: 'air', z: [80, 480], back: 0.3, thick: 0.14 } as const;
 const URANUS = { which: 3, radiusKm: 25559, look: [0, 0, 0] as Vector3, fov: 41, sends: 'hydrogen', peak: 700, fades: [160, 420], z: [220, 3220], back: 0.5, thick: 0.14 } as const;
 export const GLOBES = {
@@ -39,13 +48,20 @@ export const GLOBES = {
 export const globeNamed = (g: GlobeName | OwnGlobe): Globe => typeof g === 'string' ? GLOBES[g] : g;
 
 const asked = (c: Curtains): number[] => [c.seed, c.minutes, 0, c.near, c.size ?? 1500, ...c.centre ?? [0, 0], ...c.far ?? [-900, -500, 1800, 1300, 1], c.expose ?? 0.8, Number(!!c.crowded), ...c.even ?? [-1, 0, 0, 0], ...c.ages ?? [0, 6, 15, 30, 55, 90]];
-/** A map as it goes to the shader: points across and up, first point x and y, km a point; then words. */
-export interface AuroraMap { words: Uint32Array<ArrayBuffer>; /** What lights the ground (`LAMP_WAYS` of them): of each, the way to its middle on the axes at the eye, km, then how much light the air makes there by `SORTS`. */ lamps: Float32Array<ArrayBuffer>; /** The same light on level cloud, for each point of a net 40 km wide (`NET`), over pi. */ below: Float32Array<ArrayBuffer> }
+type Km = number;
+type WattsPerSqMSr = number;
+
+export interface AuroraMap {
+  words: Uint32Array<ArrayBuffer>;
+  lamps: Float32Array<ArrayBuffer>;
+  below: Float32Array<ArrayBuffer>;
+}
 export const NET = { nx: 81, ny: 76, x0: -1600, y0: -1500, dx: 40 };
-/** Sorts of light in a lamp: a beam by energy, then rays, diffuse, red, the air's own. */
 export const BEAMS = 25, SORTS = BEAMS + 4, LAMP_WAYS = 24, LAMP = 3 + SORTS, ROWS = 256;
-/** Heights of the rows of the tables, km. */
-export const HIGH = Array.from({ length: ROWS }, (_, i) => 60 + Math.exp(Math.log(18) + (Math.log(560) - Math.log(18)) * i / (ROWS - 1)));
+export const HIGH: Km[] = Array.from(
+  { length: ROWS },
+  (_, i) => 60 + Math.exp(Math.log(18) + (Math.log(560) - Math.log(18)) * i / (ROWS - 1)),
+);
 const RADIUS = 6371;
 // source: cloud/planet-aurora scenes.py (standing)
 export function axesAt([x, y]: readonly [number, number], R = RADIUS): Vector3[] { const a = x / R, b = y / R, s = Math.sin, c = Math.cos; return [[c(a), -s(a) * s(b), s(a) * c(b)], [0, c(b), s(b)], [-s(a), -c(a) * s(b), c(a) * c(b)]]; }
@@ -78,7 +94,6 @@ function belowOf(words: Uint32Array, k: 1 | 2): Float32Array<ArrayBuffer> {
   }
   return out;
 }
-/** A map of a whole ball: points round and from pole to pole, a half of flux and a half of log2 of keV each; the dipole's way and its middle; and its flux again, spread some 250 km, 250 by 125 points. */
 export interface GlobeMap { words: Uint32Array<ArrayBuffer>; ax: Vector3; off: Vector3; wide: Float32Array<ArrayBuffer> }
 function globeOf(name: GlobeName | OwnGlobe): GlobeMap {
   const g = globeNamed(name), o = typeof name === 'string' ? null : name.own, ask = [...g.star, ...o ? [g.radiusKm, g.z[0] / g.radiusKm, o.seed, o.colat, o.width, o.flux, o.energy, o.noon, o.stormS, o.broad, 0, ...o.g.flatMap((x, i) => [x, o.h[i]!])] : []], raw = core.ask(c => { const at = c.room(ask.length); new Float32Array(c.memory.buffer, at, ask.length).set(ask); c.globe(g.which); const o = c.at(); return new Uint32Array(c.memory.buffer.slice(o, o + 4 * c.size())); }); core.drop();
@@ -97,11 +112,9 @@ export const auroraSource: JobSource & { jobs: { globe: { estimateMs: number; ke
 } } } };
 
 const LINES_UM = [.5577, .4278, .3914, .4709, .6450], RED_UM = .6300, GLOW_UM = [.5577, .6300, .5893, .68, .52];
-/** One kilorayleigh of a line: W m-2 sr-1. */
-const kiloR = (um: number) => 1e13 / (4 * Math.PI) * 6.62607015e-34 * 299792458 / (um * 1e-6);
+const kiloR = (um: number): WattsPerSqMSr => 1e13 / (4 * Math.PI) * 6.62607015e-34 * 299792458 / (um * 1e-6);
 export const auroraHere = (onHere?: () => void): boolean => core.here(onHere);
-/** Rows of light by height in the bands of a picture, a km: 25 beams, rays, diffuse, red, the air's own; and all of each row, straight up. */
-export function auroraTables(bands: Bands,   of = (um: number): Vector3 => linesIn(bands, [[um, kiloR(um)]])): { rows: Float32Array; sums: Float32Array } {
+export function auroraTables(bands: Bands, of = (um: number): Vector3 => linesIn(bands, [[um, kiloR(um)]])): { rows: Float32Array; sums: Float32Array } {
   const raw = core.ask(c => { c.lines(); const o = c.at(); return new Float32Array(c.memory.buffer.slice(o, o + 4 * c.size())); }), fast = LINES_UM.map(of), red = of(RED_UM), glow = GLOW_UM.map(of), rows = new Float32Array(3 * SORTS * ROWS), sums = new Float32Array(3 * SORTS), n = 5 * ROWS, redAt = (BEAMS + 2) * n, glowAt = redAt + ROWS;
   for (let s = 0; s < SORTS; s++) for (let r = 0; r < ROWS; r++) for (let c = 0; c < 3; c++) {
     const lines = s === BEAMS + 3 ? glow : fast, at = s === BEAMS + 3 ? glowAt + 5 * r : s * n + 5 * r, v = s === BEAMS + 2 ? raw[redAt + r]! * red[c]! : lines.reduce((a, l, k) => a + raw[at + k]! * l[c]!, 0);
@@ -130,5 +143,9 @@ export function nines(a: number, b: number, c: number): number { const top = Mat
 export function mapAxes(a: NonNullable<Sphere['aurora']>): Vector3[] {
   if ('globe' in a) return [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
   const turn = standing(direction(...a.place), a.east), M = axesAt(CURTAINS[a.show].at), here = ([[1, 0, 0], [0, 1, 0], [0, 0, 1]] as Vector3[]).map(v => inFrame(turn, v));
-  return M.map(m => [0, 1, 2].map(k => m[0]! * here[0]![k]! + m[1]! * here[1]![k]! + m[2]! * here[2]![k]!) as unknown as Vector3);
+  return M.map((m): Vector3 => [
+    m[0] * here[0]![0] + m[1] * here[1]![0] + m[2] * here[2]![0],
+    m[0] * here[0]![1] + m[1] * here[1]![1] + m[2] * here[2]![1],
+    m[0] * here[0]![2] + m[1] * here[1]![2] + m[2] * here[2]![2],
+  ]);
 }

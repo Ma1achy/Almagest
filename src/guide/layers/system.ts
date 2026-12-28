@@ -4,7 +4,17 @@ import type { System, World } from '../shapes';
 import { fact, type Fact, type Guide, type Page, VERSION } from '../record';
 import { solid, stateOf } from '../standin/world';
 
-export interface SystemInput {   id: string; name: string; seed: Name; /** Gyr. */ age: number; family: string; system: System; names: readonly { name: string; moons: readonly string[] }[] }
+type Gigayears = number;
+
+export interface SystemInput {
+  id: string;
+  name: string;
+  seed: Name;
+  age: Gigayears;
+  family: string;
+  system: System;
+  names: readonly { name: string; moons: readonly string[] }[];
+}
 export const off = (x: number, usual: number, far: number) => x > 0 ? Math.min(1, Math.abs(log(x / usual)) / log(far)) : 0;
 const DEG = 57.29577951308232, AU = 1.495978707e11, SUN_R = 6.957e8, EARTH_R = 6.371e6;
 export const colourOf = (k: number) => k < 3700 ? 'orange-red' : k < 5000 ? 'orange' : k < 6000 ? 'yellow-white' : k < 7500 ? 'white' : 'blue-white';

@@ -1,5 +1,4 @@
 export const GAS = 8.314, DAY = 86400, YEAR = 3.156e7;
-/** A substance that can be liquid at the surface. visc Pa s, heat of vaporising J/kg, freeze and critical temperature K, triple-point pressure Pa. */
 export interface Liquid { freeze: number; crit: number; triple: number; rho: number; visc: number; Lv: number; M: number;   solvent: number }
 export const LIQUID = {
   water: { freeze: 273.15, crit: 647, triple: 611, rho: 1000, visc: 1.2e-3, Lv: 2.5e6, M: 0.018, solvent: 1 },
@@ -8,11 +7,11 @@ export const LIQUID = {
 } satisfies Record<string, Liquid>;
 export interface World {
   crust?: import('../../../universe/elements').Inventory;
-    /** m/s2 */ g: number;   p: number;   mu: number;   o2: number;
-    /** mean surface temperature K, and its swing from day to night and over the year on dry open ground (half of peak to peak), K */ T: number; dT: number; yT: number;
-    /** length of a solar day and a year, s. Infinity: one face always to the star */ day: number; year: number;   sun: number;   star: number;
+     g: number;   p: number;   mu: number;   o2: number;
+     T: number; dT: number; yT: number;
+     day: number; year: number;   sun: number;   star: number;
     liquid: Liquid | null; rain: number;   wetPast: number;
-    /** friction speed of strong winds, m/s, reached for about a hundredth of the time */ gust: number;   hits: number;   /** time since the crust was last made new, yr */ age: number;   /** heat from below, W/m2 */ heat: number;   life: number;   salts: number;
+     gust: number;   hits: number;    age: number;    heat: number;   life: number;   salts: number;
     dust: Record<string, number>;
 }
 const DUST = { illite: 0.5, clay: 0.2, quartz: 0.2, goethite: 0.08 };
@@ -26,7 +25,6 @@ export const WORLDS: Record<string, World> = {
   locked: { g: 11.5, p: 1.4e5, mu: 0.030, o2: 0.02, T: 271, dT: 2, yT: 1, day: Infinity, year: 9.6e5, sun: 0.12, star: 3050, liquid: LIQUID.water, rain: 0.35, wetPast: 1, gust: 1.0, hits: 1, age: 4e8, heat: 0.12, life: 0, salts: 1, dust: DUST },
 };
 export const airDensity = (w: World, T = w.T): number => w.p * w.mu / (GAS * T);
-/** Mass of air over a square metre, kg: what a small meteorite has to get through. */
 export const airColumn = (w: World): number => w.p / w.g;
 // source: Clausius-Clapeyron
 export function stands(w: World, T: number, l = w.liquid): boolean { if (!l || w.p <= l.triple || T < l.freeze || T > l.crit) return false; return w.p > boilP(l, T); }

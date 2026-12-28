@@ -1,5 +1,5 @@
-@group(1) @binding(6) var t_land: texture_2d_array<f32>;   // two layers a page: height km, relief, rain, temperature; slope east, north, wind, sand
-struct Look { m0: vec4f, m1: vec4f, m2: vec4f, green: vec4f, fall: array<vec4f, 64> }  // spectrum at .4 .5 .6 .7 um to rgb; skyfall by star cosine
+@group(1) @binding(6) var t_land: texture_2d_array<f32>;
+struct Look { m0: vec4f, m1: vec4f, m2: vec4f, green: vec4f, fall: array<vec4f, 64> }
 @group(1) @binding(7) var<uniform> K: Look;
 fn rgb(s: vec4f) -> vec3f { return vec3f(dot(K.m0, s), dot(K.m1, s), dot(K.m2, s)); }
 fn skyfall(mu: f32) -> vec3f { let x = clamp((mu * 0.5 + 0.5) * 63.0, 0.0, 62.999); let i = u32(x); return mix(K.fall[i].rgb, K.fall[i + 1u].rgb, x - f32(i)); }
@@ -26,7 +26,6 @@ fn ground_light(p: vec3f, d: vec3f, foot: f32) -> vec3f {
   }
   return sea_light(p, d, n0, L, h, n1, n2, sun, lit_, thru, beam, mu0, mv);
 }
-/// Sea seen from far enough that its waves are only a spread of slopes. h: metres, negative.
 fn sea_light(p: vec3f, d: vec3f, n0: vec3f, L: Land, h: f32, n1: f32, n2: f32, sun: vec3f, lit_: vec3f, thru: f32, beam: f32, mu0: f32, mv: f32) -> vec3f {
   let v = -d; let mv0 = max(mu0, 0.0);
   let ice = smoothstep(263.0, 259.5, L.a.w + 1.2 * n1 + 0.8 * n2); let shallow = exp(h / 25.0); let w = clamp(L.b.z, 1.5, 16.0) * (1.0 + 0.12 * n1); let m2 = 0.003 + 0.00512 * w; let hv = normalize(v + P.star.xyz); let cb = max(dot(hv, n0), 1e-3); let ci = clamp(dot(hv, v), 0.0, 1.0);

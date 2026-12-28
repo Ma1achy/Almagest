@@ -1,4 +1,3 @@
-// @ts-nocheck
 // source: cloud/alien-technology 94dbad229 alien-technology/places.ts
 import { Mesh, Rand, Scene, UNIT, type Vector3, hash4, mix, noise, sat, smooth } from '../living-ground/kit.ts';
 import { starColour } from '../living-ground/light.ts';
@@ -8,9 +7,11 @@ import { POSES, palette, put } from '../other-peoples/dress.ts';
 import { settle } from '../other-peoples/grow.ts';
 import { other } from '../other-peoples/population.ts';
 import { pave, raise, spot, used } from '../other-peoples/raise.ts';
-import { sel, selSite } from './scene/latch.ts';
+import { sel, selSite } from '../other-peoples/scene/sel.ts';
+import './scene/latch.ts';
 import { gorge } from './scene/pend.ts';
-import { SIMMER, below, city } from './scene/thrum.ts';
+import { SIMMER, below, city } from '../other-peoples/scene/simmer.ts';
+import './scene/thrum.ts';
 import { dark, set as rockSet } from './scene/toll.ts';
 import { vesper, vesperSite } from './scene/umbrel.ts';
 import { set as seaSet, water as seaLight } from './scene/weft.ts';
@@ -20,9 +21,9 @@ import { use } from './stuff.ts';
 import { type Ask, back, kin, mark, set, thing } from './thing.ts';
 import { type Opt, VIEWS, type View, maker, num, stand } from './views.ts';
 export type Where = 'sel' | 'vesper' | 'night' | 'lyre' | 'simmer' | 'sea' | 'rock';
-export interface Item { n: string; at: number[]; yaw?: number; size?: number;   who?: boolean; pose?: string; ask?: Ask; kin?: number; vars?: Record<string, number>; roll?: number; /** seconds later than the others */ later?: number }
+export interface Item { n: string; at: number[]; yaw?: number; size?: number; who?: boolean; pose?: string; ask?: Ask; kin?: number; vars?: Record<string, number>; roll?: number; later?: number }
 export interface Body { people: string; at: number[]; yaw: number; pose: string; size?: number; seed?: number; far?: boolean }
-export interface Shot { place: Where; things: Item[]; bodies?: Body[]; eye: Vector3; look: Vector3; fov: number; /** direction and height of the sun, deg */ sun?: [number, number]; view?: Record<string, number | number[]>; develop?: Record<string, string | number>; lamps?: { at: Vector3; r: number; i: Vector3 }[]; /** ground kept clear round the middle, m */ clear?: number; /** metres of sea overhead, for the light only */ deep?: number; /** place in its world, m */ shift?: [number, number]; words: string; extra?: (sc: Scene, z: (x: number, y: number) => number, O: Vector3) => void }
+export interface Shot { place: Where; things: Item[]; bodies?: Body[]; eye: Vector3; look: Vector3; fov: number; sun?: [number, number]; view?: Record<string, number | number[]>; develop?: Record<string, string | number>; lamps?: { at: Vector3; r: number; i: Vector3 }[]; clear?: number; deep?: number; shift?: [number, number]; words: string; extra?: (sc: Scene, z: (x: number, y: number) => number, O: Vector3) => void }
 interface Env { sc: Scene; O: Vector3; z: (x: number, y: number) => number; pal: ReturnType<typeof palette>; view: Record<string, number | number[]>; develop: Record<string, string | number>; free?: boolean }
 const PALE = { stone: [0.33, 0.255, 0.19] as Vector3, pale: [0.58, 0.47, 0.36] as Vector3, cloth: [0.38, 0.115, 0.05] as Vector3 };
 const nightSite: Site = { seed: 59, cover: 0, at: (x, y) => { const f = (a: number, b: number): number => { const d = Math.sqrt(a * a + b * b); return 0.05 * noise(a / 3, b / 3, 1, 59) + 0.35 * noise(a / 14, b / 14, 2, 59) * smooth(3, 16, d) + smooth(60, 700, d) * (70 * Math.abs(noise(a / 260, b / 260, 3, 59)) + 26 * noise(a / 70, b / 70, 4, 59)); }, e = 0.3; return { z: f(x, y), gx: (f(x + e, y) - f(x - e, y)) / (2 * e), gy: (f(x, y + e) - f(x, y - e)) / (2 * e), T: -40, wet: 0.2, soil: 0 }; } };
@@ -37,7 +38,7 @@ const ENV: Record<Where, (o: Opt, s: Shot, eye: Vector3, look: Vector3) => Env> 
   sea: (o, s, eye) => { const T0 = settle(other('weft'), { n: 84, year: 14000 }), l = T0.lots.filter(q => q.form === 'gill house').sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))[0]!, c = spot(l, l.len / 2 + (s.shift?.[0] ?? 7), s.shift?.[1] ?? -3), O: Vector3 = [c[0], c[1], 0], R = seaSet(o, (_t, z) => [c[0] + eye[0], c[1] + eye[1], z(c[0] + eye[0], c[1] + eye[1]) + eye[2]], s.fov, l => Math.hypot(l.x - O[0], l.y - O[1]) > l.wide * 0.6 + (s.clear ?? 4) && clearOf(l, O, [O[0] + eye[0], O[1] + eye[1]], 0.6 * l.wide + 1.5), q => level(q, O, s.clear ?? 4)); return { sc: R.sc, O, z: (x, y) => R.z(O[0] + x, O[1] + y), pal: R.P, view: { ...seaLight(o, num(o, 'depth', s.deep ?? 5)), scatter: [0.0035, 0.0105, 0.0135], bounces: 8 }, develop: { zone: 0.1 } }; },
   rock: (o, s, eye) => { const O: Vector3 = [s.shift?.[0] ?? 13, s.shift?.[1] ?? -15, 0], R = rockSet(o, (_t, z) => [O[0] + eye[0], O[1] + eye[1], z(O[0] + eye[0], O[1] + eye[1]) + eye[2]], s.fov, l => Math.hypot(l.x - O[0], l.y - O[1]) > l.wide * 0.5 + (s.clear ?? 4) && Math.hypot(l.x - O[0] - eye[0], l.y - O[1] - eye[1]) > l.wide * 0.6 + 1, q => level(q, O, s.clear ?? 4)); return { sc: R.sc, O, z: (x, y) => R.z(O[0] + x, O[1] + y), pal: R.P, view: dark(o), develop: { zone: 0.3, warm: 0.42, light: '1.0,0.42,0.12' } }; } };
 const mind = (t: number): void => { const s = (k: number, p = 0): number => Math.sin(6.283185307 * (t / 3.2 * k + p)); POSES.umbrel!.mind = { trunk: { pitch: -5 + 1.5 * s(1) }, step: { 'leg+': [0.10, 0.02, 0], 'leg-': [-0.10, -0.02, 0] }, bend: { neck: [-20 + 7 * s(1, 0.1), 4 + 3 * s(1), 1.2], head: [-10 + 6 * s(1, 0.02), 5 * s(1, 0.3)], ray: [-14 + 3 * s(1, -0.2), 0] }, aim: { arm: [[-52 + 5 * s(1, 0.15), 20], [-16 + 8 * s(1, 0.2), -14], [-10, -8]] } }; };
-const LAND = new Map<string, { E: Env; m: number[] }>();
+const LAND = new Map<string, { E: Env; m: ReturnType<typeof mark> }>();
 export function shoot(s: Shot, o: Opt = {}): View { const pick = (k: string, d: Vector3): Vector3 => o[k] ? o[k]!.split(',').map(Number) as Vector3 : d, eye = pick('e', s.eye), look = pick('l', s.look), S = { ...s, fov: num(o, 'f', s.fov) }, key = o.film ? JSON.stringify([s.place, eye, look, S.fov, s.shift, s.clear, o.reach]) : '', had = key ? LAND.get(key) : undefined, E = had?.E ?? ENV[s.place](o, S, eye, look), { sc, O, z } = E, w = (p: number[]): Vector3 => [O[0] + p[0]!, O[1] + p[1]!, E.free ? O[2] + (p[2] ?? 0) : z(p[0]!, p[1]!) + (p[2] ?? 0)], T = num(o, 't', 0); if (had) back(sc, had.m); else if (key) LAND.set(key, { E, m: mark(sc) });
   for (const i of s.things) { let t = thing(i.n); if (i.kin) t = kin(t, i.kin, 0.7); for (const [k, v] of Object.entries(i.vars ?? {})) t.vars[k]!.v = v; const at = w(i.at), m = stand(i.yaw ?? 0, at, i.size ?? 1), d = Math.hypot(at[0] - O[0] - eye[0], at[1] - O[1] - eye[1]); set(sc, t, m, { fine: Math.min(1.6, Math.max(0.5, 7 / (d + 1))) + (d < 3 ? 0.4 : 0), ...i.ask, t: (i.ask?.t ?? 0) + T + (i.later ?? 0) }); if (i.who) maker(sc, t, m, i.yaw ?? 0, { pal: E.pal, pose: i.pose, ground: E.free || t.hold!.at[2] !== 0 ? undefined : (x, y) => z(x - O[0], y - O[1]), cell: d > 14 ? 0.014 : undefined, hairs: d > 8 ? 0.3 : 0.8, seed: i.n.length }); }
   for (const b of s.bodies ?? []) { if (b.pose === 'mind') mind(T); put(sc, b.people, { at: w(b.at), yaw: b.yaw, pose: b.pose, size: b.size, seed: b.seed ?? 2, pal: E.pal, ground: E.free || (b.at[2] ?? 0) !== 0 ? undefined : (x, y) => z(x - O[0], y - O[1]), cell: b.far ? 0.014 : undefined, hairs: b.far ? 0.2 : 0.7 }); }

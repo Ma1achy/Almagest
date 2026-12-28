@@ -17,8 +17,20 @@ import { onPlace, type Lie } from '../site-place';
 export { PAINTED, PAINT_UM };
 export { paintIn } from '../../stuffs/paint';
 
-/** `at`: its middle, on the ground's cube (face, u, v); `heading`: radians its axes are turned (core/camera/stand.ts). */
-export interface PlacedLand { maker: Maker; /* source: cloud/planet-effects places.rs (hills) */ hillsM?: number; /* source: cloud/planet-effects places.rs (wetrock); 0..1 */ wetRock?: number;   effect?: string; at: [face: number, u: number, v: number]; heading: number; /** Of its own zero over the globe, m, where that is kept; left out: as high as the land round its middle. */ level?: number;   alien?: AlienView;   rock?: RockPlace;   isle?: IsleView;   sea?: SeaView;   bed?: true }
+export interface PlacedLand {
+  maker: Maker;
+  /* source: cloud/planet-effects places.rs (hills) */ hillsM?: number;
+  /* source: cloud/planet-effects places.rs (wetrock); 0..1 */ wetRock?: number;
+  effect?: string;
+  at: [face: number, u: number, v: number];
+  heading: number;
+  level?: number;
+  alien?: AlienView;
+  rock?: RockPlace;
+  isle?: IsleView;
+  sea?: SeaView;
+  bed?: true;
+}
 export const WIDEST_PAINT_M = 400;
 export function lieOf(p: PlacedLand, direction: (face: number, u: number, v: number) => Vector3): Lie {
   const mid = direction(...p.at), turn = standing(mid, p.heading);
@@ -27,13 +39,23 @@ export function lieOf(p: PlacedLand, direction: (face: number, u: number, v: num
 const dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 export const waitsForPlace = (land: { place?: PlacedLand; strewn?: Strewn }, onHere?: () => void): boolean => [land.place?.maker, land.strewn && wideOf(land.strewn)].filter(m => m && !makerHere(m, onHere)).length > 0;
 
-/** Depth of water, m, as the pages of a living planet keep it (makers/worlds/living/ground/relief.ts LivingSheet): to 0.5 the share of ground under it, on to 1 the root of its depth over 60 m. */
-export const waterCode = (m: number): number => m <= 0 ? 0 : m < 0.03 ? m / 0.06 : 0.5 + 0.5 * Math.sqrt(Math.min(m / 60, 1));
+export const waterCode = (depthM: number): number => depthM <= 0 ? 0 : depthM < 0.03 ? depthM / 0.06 : 0.5 + 0.5 * Math.sqrt(Math.min(depthM / 60, 1));
 
-/** The whole globe that a place stands on, where its maker told that too: height, m, and colour at a direction, for samples `fp` radii wide. */
-const globeOf = (p: PlacedLand, l: Lie) => { const g = p.alien && alienGlobe(p.alien.id); return g ? (d: Vector3, fp: number) => g([dot(d, l.x), dot(d, l.y), dot(d, l.mid)], fp) : null; };
-function hillAt(x: number, y: number): number { const k = smooth(5200, 8200, Math.hypot(x, y) + 900 * gradientNoise2D(x / 1500, y / 1500, 801)); return k <= 0 ? 0 : k * Math.max(0, 0.55 + 0.8 * gradientNoise2D(x / 1900, y / 1900, 802) + 0.4 * (1 - 2 * Math.abs(gradientNoise2D(x / 700, y / 700, 803))) + 0.16 * gradientNoise2D(x / 210, y / 210, 804) + 0.08 * gradientNoise2D(x / 70, y / 70, 805)); }
-/** Raises the broad heights `h` (m) at directions `at` to the place, whose own level is `level` m. The land's rivers and lakes (`water`) stay out of it; it has its own. */
+const globeOf = (p: PlacedLand, l: Lie) => {
+  const g = p.alien && alienGlobe(p.alien.id);
+  return g ? (d: Vector3, fp: number) => g([dot(d, l.x), dot(d, l.y), dot(d, l.mid)], fp) : null;
+};
+function hillAt(x: number, y: number): number {
+  const k = smooth(5200, 8200, Math.hypot(x, y) + 900 * gradientNoise2D(x / 1500, y / 1500, 801));
+  if (k <= 0) return 0;
+  return k * Math.max(
+    0,
+    0.55 + 0.8 * gradientNoise2D(x / 1900, y / 1900, 802)
+      + 0.4 * (1 - 2 * Math.abs(gradientNoise2D(x / 700, y / 700, 803)))
+      + 0.16 * gradientNoise2D(x / 210, y / 210, 804)
+      + 0.08 * gradientNoise2D(x / 70, y / 70, 805),
+  );
+}
 export function broaden(p: PlacedLand, l: Lie, level: number, radiusM: number, n: number, at: (i: number) => Vector3, h: Float64Array, water?: Float32Array): void {
   const globe = globeOf(p, l);
   if (globe) { const a = at(0), b = n > 1 ? at(1) : a, fp = Math.max(1e-7, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])); for (let i = 0; i < n; i++) { h[i] = globe(at(i), fp).h; if (water) water[i] = 0; } }

@@ -8,11 +8,11 @@ import { type Wood, leafTint, stand, canopy, tree as TR, treeGap } from '../terr
 import { stripes } from '../relief/detail.ts';
 import { MAT, NOWATER, type Patch } from './page.ts';
 
-export interface Water { deep: number[]; clear: number[]; rough: number;   /** longest ripple, m */ wave?: number }
+export interface Water { deep: number[]; clear: number[]; rough: number;    wave?: number }
 export interface Look {
     col: Record<number, number[]>;
     red: number[]; tree: number[]; grass: number[]; treeH: number; snow: number[];
-    /** Beds: thickness of the drawn layers in cut faces, m, and colours met in turn. */ bed: number; beds: number[][];
+     bed: number; beds: number[][];
     ropy: number; block: number; rocks: number; water: Water;
     grain?: number;   dip?: [number, number];
     face?: Partial<Rock>; wood?: Partial<Wood>;
@@ -28,7 +28,6 @@ export const EARTHLOOK: Look = {
   red: [0.135, 0.062, 0.042], tree: [0.030, 0.040, 0.019], grass: [0.105, 0.105, 0.052], treeH: 9, snow: [0.86, 0.88, 0.91], bed: 26, beds: [[0.15, 0.13, 0.11], [0.085, 0.078, 0.07], [0.19, 0.158, 0.122], [0.11, 0.1, 0.09], [0.16, 0.122, 0.096], [0.235, 0.21, 0.178]], ropy: 0.2, block: 1, rocks: 0.4, water: { deep: [0.008, 0.03, 0.05], clear: [0.45, 0.075, 0.035], rough: 0.05 },
 };
 export interface SceneArgs { p: Patch; gs: Grid[]; look: Look; eye: number[]; clim: Clim; clear?: number }
-/** dir, angular radius (rad), colour of its bands, seed, and how much light it sends back to the ground (share of sunlight). */
 export interface Disc { dir: number[]; r: number; cols: number[][]; seed: number; ring?: number }
 export interface Clim { tree: number; snow: number; lush: number;   sea?: number }
 
@@ -43,7 +42,6 @@ export function read(A: SceneArgs, x: number, y: number, full: boolean): void {
   const u = (x + p.size / 2) / c - 0.5, v = (y + p.size / 2) / c - 0.5, n = p.n; SURFACE_SAMPLE.gx = (quad(p.h, n, n, u + 0.7, v) - quad(p.h, n, n, u - 0.7, v)) / (1.4 * c); SURFACE_SAMPLE.gy = (quad(p.h, n, n, u, v + 0.7) - quad(p.h, n, n, u, v - 0.7)) / (1.4 * c); SURFACE_SAMPLE.slope = Math.hypot(SURFACE_SAMPLE.gx, SURFACE_SAMPLE.gy); SURFACE_SAMPLE.ash = bil(p.ash, n, n, u, v); SURFACE_SAMPLE.thick = bil(p.thick, n, n, u, v); SURFACE_SAMPLE.veg = bil(p.veg, n, n, u, v); SURFACE_SAMPLE.snow = bil(p.snow, n, n, u, v);
   if (full) { SURFACE_SAMPLE.tint = bil(p.tint, n, n, u, v); SURFACE_SAMPLE.open = bil(p.open, n, n, u, v); SURFACE_SAMPLE.heat = bil(p.heat, n, n, u, v); }
 }
-/** Rills down a loose slope, branching finer; m. */
 function rills(x: number, y: number, fp: number, l0: number, seed: number): number { let h = 0; const s = SURFACE_SAMPLE.slope; if (s < 0.08) return 0; const sx = -SURFACE_SAMPLE.gy / s, sy = SURFACE_SAMPLE.gx / s; for (let l = l0, k = 0; k < 3 && l > 2 * fp; l /= 2.6, k++) { const c = stripes([x, y, 0], [sx, sy, 0], l, seed + k * 7); h += 0.055 * l * Math.min(1, s * 1.5) * c * sat((l / fp - 2) / 2) * (k ? 0.7 : 1); } return h; }
 export const CELL_SAMPLE = { x: 0, y: 0, edge: 0, id: 0 };
 export function comb(x: number, y: number, d: number): void { const X = x / d, Y = y / (d * 0.866), j0 = Math.round(Y); let a = 1e9, b = 1e9, ax = 0, ay = 0, bx = 0, by = 0; for (let j = j0 - 1; j <= j0 + 1; j++) { const o = j & 1 ? 0.5 : 0, i0 = Math.round(X - o); for (let i = i0 - 1; i <= i0 + 1; i++) { const px = i + o + 0.42 * (rnd(i, j, 61) - 0.5) - X, py = (j + 0.42 * (rnd(i, j, 62) - 0.5) - Y) * 0.866, e = px * px + py * py; if (e < a) { b = a; bx = ax; by = ay; a = e; ax = px; ay = py; CELL_SAMPLE.id = (i * 7919 + j * 104729) | 0; } else if (e < b) { b = e; bx = px; by = py; } } } CELL_SAMPLE.x = x + ax * d; CELL_SAMPLE.y = y + ay * d; CELL_SAMPLE.edge = (b - a) / (2 * (Math.hypot(bx - ax, by - ay) || 1)) * d; }
@@ -69,11 +67,9 @@ export function heightAt(A: SceneArgs, x: number, y: number, fp: number): number
   return base + (stood ? h : h * sn);
 }
 export function gapAt(A: SceneArgs, x: number, y: number, z: number, fp: number): number { const c = z - heightAt(A, x, y, fp); if (stood || wet > 0) return c; const g = cutW < 0.3 ? c : solidGap(rockOf(A.look), c, SURFACE_SAMPLE.slope, x, y, z, fp); if (dens > 0.004 && c > 0) { const t = treeGap(woodOf(A.look), x, y, c, dens, fp); if (t < g) return t; } return g; }
-/** Living mats on wet silica by water temperature, K: none above 346 (white), then yellow, orange, rust, brown-green, and dry grey below 303. */
 const BIO: [number, number[]][] = [[300, [0.47, 0.43, 0.37]], [306, [0.17, 0.135, 0.075]], [314, [0.13, 0.075, 0.035]], [322, [0.25, 0.10, 0.028]], [330, [0.44, 0.17, 0.032]], [338, [0.56, 0.34, 0.06]], [344, [0.52, 0.50, 0.22]], [348, [0.66, 0.66, 0.58]]];
 function bio(T: number, o: number[]): void { let i = 0; while (i < BIO.length - 2 && T > BIO[i + 1]![0]) i++; const a = BIO[i]!, b = BIO[i + 1]!, t = sat((T - a[0]) / (b[0] - a[0])); for (let k = 0; k < 3; k++) o[k] = mix(a[1][k]!, b[1][k]!, t); }
 const LEAF = [1, 1, 1];
-/** Colour of a place met from above, `nz` how level it lies there; `closed`: how much of the sky plants and stones on it hide; `warm`: K, where it glows. */
 export interface Paint { sent: number[]; closed: number; water: number; warm: number }
 export function paintAt(A: SceneArgs, x: number, y: number, z: number, fp: number, nz: number, o: Paint): void {
     heightAt(A, x, y, fp); const water = wet, ld = laid, tree = stood; read(A, x, y, true); const seen = TR.seen, lt = TR.lit, fl = { ...T0 }; if (tree) leafTint(LEAF); o.warm = SURFACE_SAMPLE.heat; o.water = 0;

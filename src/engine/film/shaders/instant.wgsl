@@ -27,9 +27,6 @@ fn noise1(x: f32, k: u32) -> f32 {
   return mix(a,b,t*t*(3.0-2.0*t));
 }
 
-// Reagent thickness h (relative to nominal) and coverage m. The pod
-// bursts at the bottom edge (v=+1) and rollers spread it toward the
-// trap at the top (v=-1). x, y in µm; u, v in [-1,1] across the gate.
 fn reagent(p: vec2i) -> vec2f {
   let pos = um(p);
   let extent = ip[1].xy;
@@ -147,9 +144,7 @@ fn finish(p: vec2i, light: vec3f) -> vec3f {
   return rgb*ip[16].rgb;
 }
 
-// Edge notches cut into the sheet (Type 55 and 665 negatives carry a code
-// of them). Rows 24-27: edge (0 left, 1 right, 2 top, 3 bottom), centre
-// along the edge, width and depth in µm; negative depth cuts a V.
+// source: Type 55 and 665 negative edge codes
 fn notched(q: vec2f) -> bool {
   for (var k=0; k<i32(ip[23].w); k++) {
     let n = ip[24+k];

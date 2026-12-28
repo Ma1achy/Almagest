@@ -4,7 +4,8 @@ import type { Spot } from '../site';
 import type { Cause } from './cause';
 import type { Land } from './stand';
 export const given = new Map<string, ArrayBuffer>();
-/** Finer land round one place of the made world: six squares from 6 km to 3200 km wide. */
+type Metres = number;
+type Degrees = number;
 export class Solved {
   n: number; p: { half: number; h: Float32Array; a: Float32Array; w: Float32Array; ice: Float32Array }[] = [];
   constructor(name: string) { const raw = given.get(name)!, d = new DataView(raw), b = { buffer: raw, byteOffset: 0, readInt32LE: (o: number) => d.getInt32(o, true), readDoubleLE: (o: number) => d.getFloat64(o, true) }; this.n = b.readInt32LE(4); const m = b.readInt32LE(40), c = this.n * this.n; let o = 48; const take = () => { const v = new Float32Array(b.buffer.slice(b.byteOffset + o, b.byteOffset + o + 4 * c)); o += 4 * c; return v; }; for (let k = 0; k < m; k++) { const half = b.readDoubleLE(o); o += 8; this.p.push({ half, h: take(), a: take(), w: take(), ice: take() }); } }
@@ -14,10 +15,24 @@ export class Solved {
 }
 const kept = new Map<string, Solved>();
 export const solved = (n: string): Solved => { let s = kept.get(n); if (!s) { s = new Solved(n); kept.set(n, s); } return s; };
-export interface Ground { cause: Cause; seed: number; /** solved land: name and where in it the middle of the place lies, m */ far?: [string, number, number];   steep?: number; crags?: boolean;   level?: number;
-  /** near relief, m: broad swells, hummocks of frost or roots, small bumps */ swell?: number; hummock?: number; rough?: number; /** size of the swells, m */ wide?: number;
-  /** a shape laid over all, m */ shape?: (x: number, y: number) => number;   water?: number; /** metres from the waterline where a river runs */ bank?: (x: number, y: number) => number;
-    change?: (x: number, y: number, p: Spot) => void; cover?: (x: number, y: number) => number; /** degrees from east where the sun side faces */ sunny?: number }
+export interface Ground {
+  cause: Cause;
+  seed: number;
+  far?: [name: string, xM: Metres, yM: Metres];
+  steep?: number;
+  crags?: boolean;
+  level?: Metres;
+  swell?: Metres;
+  hummock?: Metres;
+  rough?: Metres;
+  wide?: Metres;
+  shape?: (x: Metres, y: Metres) => Metres;
+  water?: Metres;
+  bank?: (x: Metres, y: Metres) => Metres;
+  change?: (x: Metres, y: Metres, p: Spot) => void;
+  cover?: (x: Metres, y: Metres) => number;
+  sunny?: Degrees;
+}
 export interface Country extends Land { high(x: number, y: number, fp: number): number; base: number; ice(x: number, y: number): number }
 export function country(o: Ground): Country {
   const S = o.far && Solved.has(o.far[0]) ? solved(o.far[0]) : null, [ox, oy] = o.far ? [o.far[1], o.far[2]] : [0, 0], base = S ? S.get('h', ox, oy) : 0, c = o.cause, sd = o.seed, sw = o.swell ?? 0.8, W = o.wide ?? 60, hu = o.hummock ?? 0.05, ro = o.rough ?? 0.02;

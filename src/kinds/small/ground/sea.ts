@@ -65,7 +65,6 @@ export function plankton(p: Window, name: RoomId, still = false): Picture {
   return v.picture('dark', 520, r.gain);
 }
 
-/** The middle of the valve in the old picture of its glass, um. */
 export const VALVE = [-27, -15] as const;
 // source: diatom valve pore hierarchy (2 / 0.25 / 0.05 um); um
 export function glass(x: number, y: number, px: number): number {
@@ -79,7 +78,6 @@ export function glass(x: number, y: number, px: number): number {
   h += -9 * soft(44.8, 47, r) + 0.5 * exp(-(((r - 44.3) / 0.5) ** 2));
   const at = (th - (floor(th / (2 * PI) * 90) + 0.5) * 2 * PI / 90) * 42.6, e = hypot(at, r - 42.6); return h + soft(0.42, 0.30, e) - 0.8 * soft(0.17, 0.12, e);
 }
-/** The bacterium on the glass that the ice shows: place, um, and turn. */
 export const LODGER = [0.15, 0.1, 0.5] as const;
 export function onGlass(p: Window, seed = 3): Picture {
   const { w, h } = p, px = p.field / w, z = new Float64Array(w * h), dome = (x: number, y: number) => 1.5 * cos(hypot(x + 27, y + 15) / 52 * 1.5);
@@ -109,7 +107,6 @@ export function relief(z: Float64Array, w: number, h: number, px: number, per = 
 }
 
 const TAIL = [[-31.5, 7.5, 3.2, 0.80], [-37.5, 5.2, 3.4, 0.72], [-43.5, 3, 3.6, 0.66]] as const, ARMS = [[21, -40], [17, -49], [24, -30]] as const;
-/** One virus, stained with a heavy salt that fills what is not protein (bright on dark). Head of twenty faces, stub of a tail. nm. */
 export function phage(p: Window, seed = 9): Picture {
   const { w, h } = p, px = p.field / w, g = new Float64Array(w * h), c = cos(-0.25), s = sin(-0.25), bell = (x: number) => exp(-x * x);
   for (let j = 0, o = 0; j < h; j++) for (let i = 0; i < w; i++, o++) {

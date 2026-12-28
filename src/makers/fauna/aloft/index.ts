@@ -7,8 +7,20 @@ import { KINDS } from './kinds.ts';
 import { CLIPS, wayInClip } from './picture';
 import { graft, pose, record, relative, skinNumbers } from './maker.ts';
 
-/** `wind`: way it pulls what hangs, degrees, and how far a link; `fold`: 1 closed for a dive; `graft`: a part lent by another kind: whose, which, on what, where, size. */
-export interface Aloft { kind: string; seed?: number; t?: number; wind?: [number, number]; fold?: number; gust?: number; graft?: [string, string, string, number, number]; glow?: number;   film?: { clip: string; n?: number } }
+type Degrees = number;
+type Metres = number;
+type UnitShare = number;
+export interface Aloft {
+  kind: string;
+  seed?: number;
+  t?: number;
+  wind?: [bearingDeg: Degrees, linkDeg: Degrees];
+  fold?: UnitShare;
+  gust?: number;
+  graft?: [donor: string, part: string, on: string, at: number, size: number];
+  glow?: number;
+  film?: { clip: string; n?: number };
+}
 const momentsS = (a: Aloft): number[] => Array.from({ length: Math.round(CLIPS[a.film!.clip]!.secs * FPS) }, (_, i) => i / FPS);
 export const filmSecs = (a: Aloft): number => a.film ? CLIPS[a.film.clip]!.secs : 0;
 export function filmRoom(a: Aloft, lo: readonly number[], hi: readonly number[]): { lo: Vector3; hi: Vector3 } {
@@ -32,17 +44,15 @@ function kindOf(a: Aloft) {
   const kind = airKind(a);
   return kind.ok ? kind.value : broken(`Invalid placed animal '${kind.error.design}' (${kind.error.kind})`);
 }
-/** Metres that a metre of its record stands for. */
-export const aloftSize = (a: Aloft): number => kindOf(a).size;
+export const aloftSize = (a: Aloft): Metres => kindOf(a).size;
 const three = (v: readonly number[], o: number): Vector3 => [0.75 * v[o + 5]! + 0.25 * v[o + 6]!, 0.25 * v[o + 3]! + 0.75 * v[o + 4]!, 0.375 * v[o + 1]! + 0.625 * v[o + 2]!];
-/** Watts for each square metre, steradian and micrometre in one of the old tracer's units of light: the Sun's 1870 on a card are 19.6 of them. */
-const WATTS = 95;
+// source: cloud/cloud-life tracer irradiance unit (Sun 1870 W/m2/sr/um = 19.6 units)
+const WATTS_PER_TRACER_UNIT = 95;
 function rows(s: readonly number[], glow: number): [number[], number[]] {
-  const g = three(s, 35).map(v => v * glow / WATTS);
+  const g = three(s, 35).map(v => v * glow / WATTS_PER_TRACER_UNIT);
   return [[60, s[0]!, ...three(s, 1), ...three(s, 9), s[17]!, s[18]!, s[19]!, s[20]!, s[21]!, s[22]!, s[23]!, s[24]!, s[25]!, s[26]!, s[27]!, s[28]!], [s[29]!, s[30]!, s[31]!, s[32]!, s[33]!, s[34]!, ...g, s[43]!, s[44]!, ...new Array<number>(9).fill(0)]];
 }
-/** A body as it is at its moment, in metres. `fine`: its cells, over the makers' own. */
-export function aloft(a: Aloft, fine: number): Scene { return aloftOn(a, fine).scene; }
+export function aloft(a: Aloft, fineScale: number): Scene { return aloftOn(a, fineScale).scene; }
 export function aloftOn(a: Aloft, fine: number): Pick<Grown, 'scene' | 'film'> {
   const k = kindOf(a), seed = a.seed ?? 0, p = pose(k, a.t ?? 0, seed, a.wind, a.fold, a.gust), names = Object.keys(k.skins), moments = a.film ? momentsS(a) : [], rate = a.film ? CLIPS[a.film.clip]!.rate : 1, ask = new TextEncoder().encode([`${fine} ${seed + 1}`, record(k), p.pose, p.puff, names.join(' '), ...a.film ? [moments.map(m => { const q = pose(k, (a.t ?? 0) + m * rate, seed, a.wind, a.fold, a.gust); return `${q.pose}\u0003${q.puff}`; }).join('\u0002')] : []].join('\u0001'));
   const w = castCore.ask(c => { const to = c.room(ask.length); new Uint8Array(c.memory.buffer, to, ask.length).set(ask); const n = madeRecord(c.aloft(ask.length), 'aloft body'); return new Uint32Array(c.memory.buffer, c.at(), n).slice(); }), f = new Float32Array(w.buffer), nv = w[0]!, nt = w[1]!, S = new Scene(), M = new Mesh(), z = k.size;

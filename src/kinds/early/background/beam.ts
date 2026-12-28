@@ -8,8 +8,9 @@ import { held } from '../web/map';
 import { clumps, through } from '../gas/young/stars';
 
 const SECONDS = 206264.8, NJY = 3630.78, PX = DEEP.arcsec / DEEP.wide;
-/** nJy at a wavelength, um, as it comes in. */
-export const fluxOf = (s: Seen, mpc: number, um: number): number => spectrumAt(s, um / (1 + s.z)) * through(um, s.z, neutralAt(s.z)) * dimming(mpc, s.z) * NJY * s.fade;
+type NJy = number;
+export const fluxOf = (s: Seen, mpc: number, um: number): NJy =>
+  spectrumAt(s, um / (1 + s.z)) * through(um, s.z, neutralAt(s.z)) * dimming(mpc, s.z) * NJY * s.fade;
 const CLUMPY = [.1, .1, 0, 0, .6, .85, .3, .6, .15] as const;
 export function discsOf(s: Seen): number[][] {
   const [x, y, z] = s.at, mpc = Math.hypot(x, y, z), half = [DEEP.arcsec, DEEP.arcsec * 9 / 16], px = .5 + y / x * SECONDS / half[0]!, py = .5 - z / x * SECONDS / half[1]!; if (px < -.05 || px > 1.05 || py < -.05 || py > 1.05) return [];

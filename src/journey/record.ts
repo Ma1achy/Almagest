@@ -1,64 +1,95 @@
 import { broken, succeeded } from '../core/result';
-// THE JOURNEY RECORD, shared by every way of moving (orbits here; BURN and WARP from fast-travel; the catalogue and the ship from
-// ship-and-manoeuvres). A journey is plain JSON: a short list of pieces with times, a pace, a gaze and named events. Anything
-// about any moment of it is asked for directly: nothing is stepped, nothing remembers. Metres, seconds, radians; right-handed.
-//   t        journey time: seconds of the worlds' clock since `start`, a double.
-//   u        watch time: seconds the person in the chair has waited, a double. pace turns u into t.
 import { cos as turnCos, sin as turnSin } from '../universe/det';
 import { moment, read, steps } from '../universe/time/clock';
 import { atTime, axes, type Elements, type State } from './orbits/conic';
 import { System } from './system';
 import { add, clamp, cross, dot, ease, len, qdot, qunit, scale, sub, unit, type Quat, type Vector3 } from './orbits/vec';
 
+type Metres = number;
+type MetresPerS = number;
+type MetresPerS2 = number;
+type Radians = number;
+type Seconds = number;
+type Share = number;
+
 export interface Piece {
   kind: string;
-    frame: string;
-  t0: number; t1: number;
-    name?: string;
+  frame: string;
+  t0: Seconds;
+  t1: Seconds;
+  name?: string;
 }
 export interface Coast extends Piece { kind: 'coast'; path: Elements }
-export interface Burn extends Piece { kind: 'burn'; before: Elements; after: Elements; at: number; /** m/s */ dv: number; by: 'engine' | 'air';
-  /** What the two conics miss each other by at `at`, m, if the answer left a little: taken up smoothly. */ gap?: Vector3 }
+export interface Burn extends Piece {
+  kind: 'burn';
+  before: Elements;
+  after: Elements;
+  at: Seconds;
+  dv: MetresPerS;
+  by: 'engine' | 'air';
+  gap?: Vector3;
+}
 export interface Ground extends Piece {
   kind: 'ground';
-    from: Vector3; ahead: Vector3;
-  /** Each: value, speed, push at t0, then at t1. along and side in radians, up in m from the middle. */ along: Six; side: Six; up: Six;
+  from: Vector3;
+  ahead: Vector3;
+  along: Six;
+  side: Six;
+  up: Six;
 }
-export type Six = [number, number, number, number, number, number];
+export type Six = [v0: number, d0: number, dd0: number, v1: number, d1: number, dd1: number];
 export interface Thrust extends Piece { kind: 'thrust'; [more: string]: unknown }
 export interface Warp extends Piece { kind: 'warp'; [more: string]: unknown }
 export type AnyPiece = Coast | Burn | Ground | Thrust | Warp;
 
-export type EventKind = 'leave' | 'burn' | 'turn' | 'closest' | 'sunrise' | 'sunset' | 'eclipse' | 'rings' | 'gap' | 'crescent' | 'rise' | 'aurora' | 'storm' | 'shadows'
-  | 'enter' | 'exit' | 'air' | 'arrive' | 'land';
+export type EventKind =
+  | 'leave' | 'burn' | 'turn' | 'closest' | 'sunrise' | 'sunset' | 'eclipse' | 'rings' | 'gap'
+  | 'crescent' | 'rise' | 'aurora' | 'storm' | 'shadows' | 'enter' | 'exit' | 'air' | 'arrive' | 'land';
 export interface JourneyEvent {
-  kind: EventKind; t: number;   lasts: number;
-    at: string; with?: string;
-    says: string;
-  /** 0 to 1: how much it is worth looking at. */ worth: number;
-  /** Angle it fills, radians. */ size?: number;
+  kind: EventKind;
+  t: Seconds;
+  lasts: Seconds;
+  at: string;
+  with?: string;
+  says: string;
+  worth: Share;
+  size?: Radians;
 }
-export interface Pace { step: number; rates: number[] }
-export interface Gaze { step: number; at: Quat[]; /** Height of the picture, radians, the same way. */ lens: number[] }
-export interface Place { world: string; how: 'orbit' | 'ground' | 'pass' | 'point'; /** Lowest height, m. */ height?: number; lat?: number; lon?: number }
+export interface Pace { step: Seconds; rates: number[] }
+export interface Gaze { step: Seconds; at: Quat[]; lens: Radians[] }
+export interface Place {
+  world: string;
+  how: 'orbit' | 'ground' | 'pass' | 'point';
+  height?: Metres;
+  lat?: Radians;
+  lon?: Radians;
+}
 export interface Journey {
   version: 1;
-    system: string;
-    start: string;
-  from: Place; to: Place; via?: Place[];
-    kind: string;
-    worlds: 'true' | 'held';
-  /** Change of speed it needs, m/s, and the ship's budget (null: as much as you like). */ dv: number; budget: number | null;
-  pieces: AnyPiece[]; events: JourneyEvent[];
-  pace: Pace; gaze: Gaze;
+  system: string;
+  start: string;
+  from: Place;
+  to: Place;
+  via?: Place[];
+  kind: string;
+  worlds: 'true' | 'held';
+  dv: MetresPerS;
+  budget: MetresPerS | null;
+  pieces: AnyPiece[];
+  events: JourneyEvent[];
+  pace: Pace;
+  gaze: Gaze;
 }
 
-export type Mover = (piece: never, t: number, sys: System) => State & {   aboard?: number };
+export type Mover = (piece: Piece, t: Seconds, sys: System) => State & { aboard?: number };
 const movers = new Map<string, Mover>();
-export function mover<P extends Piece>(kind: string, f: (piece: P, t: number, sys: System) => ReturnType<Mover>) { movers.set(kind, f as unknown as Mover); }
-export function along(p: Piece, t: number, sys: System): ReturnType<Mover> {
-  const f = movers.get(p.kind); if (!f) broken(`No way of moving called ${p.kind}`, RangeError);
-  return f(p as never, t, sys);
+export function mover<P extends Piece>(kind: string, f: (piece: P, t: Seconds, sys: System) => ReturnType<Mover>) {
+  movers.set(kind, (piece, t, sys) => f(piece as P, t, sys));
+}
+export function along(p: Piece, t: Seconds, sys: System): ReturnType<Mover> {
+  const f = movers.get(p.kind);
+  if (!f) broken(`No way of moving called ${p.kind}`, RangeError);
+  return f(p, t, sys);
 }
 const drawn = new WeakMap<Elements, [Vector3, Vector3, Vector3]>();
 export function frameOf(o: Elements) { let a = drawn.get(o); if (!a) drawn.set(o, a = axes(o)); return a; }
@@ -67,8 +98,10 @@ mover<Coast>('coast', (p, t) => atTime(p.path, t, frameOf(p.path)));
 const push = (x: number) => 140 * x * x * x * (1 - x) * (1 - x) * (1 - x);
 const push1 = (x: number) => x * x * x * x * (35 + x * (-84 + x * (70 - 20 * x)));
 const push2 = (x: number) => x * x * x * x * x * (7 + x * (-14 + x * (10 - 2.5 * x)));
-/** The push of a burn at t, m/s2, and the change of speed done so far, m/s. */
-export function thrust(p: Burn, t: number) { const T = p.t1 - p.t0, x = clamp((t - p.t0) / T, 0, 1); return { push: p.dv / T * push(x), done: p.dv * push1(x) }; }
+export function thrust(p: Burn, t: Seconds): { push: MetresPerS2; done: MetresPerS } {
+  const T = p.t1 - p.t0, x = clamp((t - p.t0) / T, 0, 1);
+  return { push: p.dv / T * push(x), done: p.dv * push1(x) };
+}
 mover<Burn>('burn', (p, t) => {
   const T = p.t1 - p.t0, x = clamp((t - p.t0) / T, 0, 1), s = t - p.at, a = atTime(p.before, t, frameOf(p.before)), b = atTime(p.after, t, frameOf(p.after));
   const f = T * push2(x), f1 = push1(x), m: Vector3 = p.gap ?? [0, 0, 0], d = sub(sub(b.r, a.r), m), w = sub(b.v, a.v), k = ease(x), k1 = 30 * x * x * (1 - x) * (1 - x) / T;
@@ -101,8 +134,7 @@ export function seenFrom(j: Flown, world: string, t: number, sys: System): State
   const s = stateAt(j, t, sys), o = sys.from(world, s.frame, t); return { r: add(o.r, s.r), v: add(o.v, s.v) };
 }
 export const span = (j: Flown): [number, number] => [j.pieces[0]!.t0, j.pieces[j.pieces.length - 1]!.t1];
-/** Largest jumps in place (m) and speed (m/s) where pieces join, and where. */
-export function seams(j: Pick<Journey, 'pieces'>, sys: System) {
+export function seams(j: Pick<Journey, 'pieces'>, sys: System): { place: Metres; speed: MetresPerS; worst: number } {
   let place = 0, speed = 0, worst = 0;
   for (let i = 1; i < j.pieces.length; i++) {
     const a = j.pieces[i - 1]!, b = j.pieces[i]!, t = b.t0, x = along(a, t, sys), y = along(b, t, sys), o = sys.from(a.frame, b.frame, t);
@@ -124,8 +156,7 @@ function table(p: Pace, t0: number) {
   }
   return { T, t0 };
 }
-/** Seconds on the watch from start to end. */
-export const watch = (j: Pick<Journey, 'pace'>) => (j.pace.rates.length - 3) * j.pace.step;
+export const watch = (j: Pick<Journey, 'pace'>): Seconds => (j.pace.rates.length - 3) * j.pace.step;
 export function paceAt(j: Pick<Journey, 'pace' | 'pieces'>, u: number): { t: number; rate: number } {
   const p = j.pace, n = p.rates.length - 3, x = clamp(u / p.step, 0, n), i = Math.min(n - 1, Math.floor(x)), f = x - i, w = weights(f), s = sums(f), { T, t0 } = table(p, span(j)[0]);
   let t = t0 + T[i]!, rate = 0;

@@ -17,5 +17,8 @@ export function soundSettings(x: unknown): SoundSettings {
   for (const k of Object.keys(KINDS) as Kind[]) { const v = (o.kinds as Record<string, unknown> | undefined)?.[k]; if (Array.isArray(v)) kinds[k] = [v[0] !== false, share(v[1], 1)]; }
   return { on: o.on === true, volume: share(o.volume, SILENT.volume), output: o.output === 1 || o.output === 2 ? o.output : 0, beeps: o.beeps !== false, kinds };
 }
-/** How loud a kind is, 0 to 1; the ear hears steps of the slider as even. */
-export const level = (s: SoundSettings, k: Kind) => { const [on, v] = ofKind(s, k); return s.on && on ? (s.volume * v) ** 2 : 0; };
+type Share = number;
+export const level = (s: SoundSettings, k: Kind): Share => {
+  const [on, v] = ofKind(s, k);
+  return s.on && on ? (s.volume * v) ** 2 : 0;
+};

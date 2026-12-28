@@ -14,7 +14,7 @@ export function curvature(p: Path, W: number): Float64Array {
   const c = new Float64Array(p.n); for (let i = 1; i < p.n - 1; i++) { const ax = p.x[i]! - p.x[i - 1]!, ay = p.y[i]! - p.y[i - 1]!, bx = p.x[i + 1]! - p.x[i]!, by = p.y[i + 1]! - p.y[i]!, a = Math.hypot(ax, ay), b = Math.hypot(bx, by); c[i] = W * 2 * (ax * by - ay * bx) / (a * b * (a + b) + 1e-9); }
   for (let q = 0; q < 2; q++) { let l = c[0]!; for (let i = 1; i < p.n - 1; i++) { const t = c[i]!; c[i] = (l + 2 * t + c[i + 1]!) / 4; l = t; } } return c;
 }
-export interface MeanderIn { W: number; D: number; Cf: number; k: number; steps: number; bounds: [number, number] } // k: metres moved per step at R1 = 1; bounds: valley walls in y at x
+export interface MeanderIn { W: number; D: number; Cf: number; k: number; steps: number; bounds: [number, number] }
 export interface Loop { p: Path; t: number }
 export function migrate(p: Path, q: MeanderIn, each: (p: Path, t: number, cut: Loop[]) => void, wall?: (x: number, y: number) => [number, number, number]): Path {
   const ds = q.W * 0.45, al = 2 * q.Cf / q.D; p = resample(p, ds);

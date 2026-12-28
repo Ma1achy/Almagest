@@ -1,36 +1,133 @@
-#[derive(Clone, Debug)] pub struct Star { /** light at the planet's mean distance, W/m2 */ pub flux: f32, /** surface temperature, K */ pub teff: f32, /** angle on the sky, radians, across */ pub width: f32,   pub lag: f32, pub turns: f32 }
-#[derive(Clone, Debug)] pub struct Rec {
-    pub name: String, pub seed: u32, pub radius: f32, pub g: f32, pub stars: Vec<Star>, /** length of the year and of the solar day, s */ pub year: f32, pub day: f32, pub tilt: f32, pub ecc: f32, /** season at closest approach, 0..1 of the year from northern spring */ pub peri: f32, pub locked: bool,
-    /** surface pressure, Pa; heat capacity, J/kg/K; gas constant, J/kg/K */ pub p0: f32, pub cp: f32, pub rgas: f32,   pub green: f32,   pub sea: f32, pub life: bool,
-      pub plates: u32, pub land: f32, /** grazing pressure 0..1, and spark rate for fire against Earth's */ pub graze: f32, pub spark: f32,
+#[derive(Clone, Debug)]
+pub struct Star {
+    pub flux_w_m2: f32,
+    pub temperature_k: f32,
+    pub width_rad: f32,
+    pub lag: f32,
+    pub turns: f32,
 }
-pub const SB: f32 = 5.670_374e-8;
-impl Rec {
-    /// Turning rate against the stars, 1/s. A locked world turns once a year.
-    pub fn omega(&self) -> f32 { let t = 2.0 * std::f32::consts::PI; if self.locked { t / self.year } else { t / self.day + t / self.year } }
-    /// The stretch one round of the climate covers, s: a year, or on a locked world, which has no seasons, an Earth year for settling.
-    pub fn span(&self) -> f32 { if self.locked { 365.25 * 86400.0 } else { self.year } }
-    pub fn rho(&self) -> f32 { self.p0 / (self.rgas * 285.0) }
-    /// Cooling with height in moist air, K/m: 6.5 K/km on Earth, by g/cp.
-    pub fn lapse(&self) -> f32 { 0.0065 * (self.g / 9.81) * (1004.6 / self.cp) }
-    /// source: Planck near-IR shares (0 hot white .. 1 cool red)
-    pub fn red(&self) -> f32 { let mut s = 0.0; let mut w = 0.0; for a in &self.stars { s += a.flux * ((5772.0 - a.teff) / 2800.0).clamp(-0.3, 1.0); w += a.flux } s / w }
-    pub fn flux(&self) -> f32 { self.stars.iter().map(|s| s.flux).sum() }
+#[derive(Clone, Debug)]
+pub struct Rec {
+    pub name: String,
+    pub seed: u32,
+    pub radius_m: f32,
+    pub gravity_m_s2: f32,
+    pub stars: Vec<Star>,
+    pub year_s: f32,
+    pub day_s: f32,
+    pub tilt_deg: f32,
+    pub ecc: f32,
+    pub peri_year_share: f32,
+    pub locked: bool,
+    pub pressure_pa: f32,
+    pub heat_j_kg_k: f32,
+    pub gas_j_kg_k: f32,
+    pub green: f32,
+    pub sea: f32,
+    pub life: bool,
+    pub plates: u32,
+    pub land: f32,
+    pub graze_share: f32,
+    pub spark: f32,
 }
 const D: f32 = 86400.0;
-pub fn world(name: &str) -> Rec {
-    let sun = Star { flux: 1361.0, teff: 5772.0, width: 0.0093, lag: 0.0, turns: 0.0 };
-    let e = Rec { name: name.into(), seed: 21, radius: 6.371e6, g: 9.81, stars: vec![sun.clone()], year: 365.25 * D, day: D, tilt: 23.44, ecc: 0.0167, peri: 0.79, locked: false, p0: 1.013e5, cp: 1004.6, rgas: 287.0, green: 1.0, sea: 0.71, life: true, plates: 14, land: 0.40, graze: 0.5, spark: 1.0 };
-    match name {
-        "earth" => Rec { peri: 0.79, ..e },
+pub fn world(name: &str) -> Option<Rec> {
+    let sun = Star { flux_w_m2: 1361.0, temperature_k: 5772.0, width_rad: 0.0093, lag: 0.0, turns: 0.0 };
+    let e = Rec {
+        name: name.into(),
+        seed: 21,
+        radius_m: 6.371e6,
+        gravity_m_s2: 9.81,
+        stars: vec![sun.clone()],
+        year_s: 365.25 * D,
+        day_s: D,
+        tilt_deg: 23.44,
+        ecc: 0.0167,
+        peri_year_share: 0.79,
+        locked: false,
+        pressure_pa: 1.013e5,
+        heat_j_kg_k: 1004.6,
+        gas_j_kg_k: 287.0,
+        green: 1.0,
+        sea: 0.71,
+        life: true,
+        plates: 14,
+        land: 0.40,
+        graze_share: 0.5,
+        spark: 1.0,
+    };
+    Some(match name {
+        "earth" => Rec { peri_year_share: 0.79, ..e },
         "terra" => Rec { seed: 21, ..e },
         "terra-ice" => Rec { seed: 21, green: 0.90, sea: 0.69, ..e },
-        "swift" => Rec { seed: 58, radius: 5.6e6, g: 8.9, day: 0.29 * D, tilt: 12.0, year: 290.0 * D, stars: vec![Star { flux: 1390.0, teff: 5900.0, ..sun }], plates: 18, land: 0.36, ..e },
-        "eyeball" => Rec { seed: 35, radius: 6.9e6, g: 10.8, locked: true, day: 11.2 * D, year: 11.2 * D, tilt: 0.0, ecc: 0.0, stars: vec![Star { flux: 960.0, teff: 3050.0, width: 0.028, lag: 0.0, turns: 0.0 }], green: 0.95, plates: 11, land: 0.42, ..e },
-        "dune" => Rec { seed: 77, radius: 5.9e6, g: 8.7, tilt: 19.0, day: 1.3 * D, stars: vec![Star { flux: 1330.0, teff: 5500.0, ..sun }], green: 0.93, sea: 0.13, plates: 12, land: 0.80, ..e },
-        "twins" => Rec { seed: 91, radius: 6.1e6, g: 9.3, tilt: 48.0, day: 1.15 * D, year: 410.0 * D, stars: vec![Star { flux: 900.0, teff: 6000.0, width: 0.0080, lag: 0.0, turns: 0.0 }, Star { flux: 430.0, teff: 4300.0, width: 0.0085, lag: 0.11, turns: 0.0 }], plates: 15, land: 0.42, ..e },
-        "winter" => Rec { seed: 12, radius: 6.5e6, g: 9.9, tilt: 27.0, stars: vec![Star { flux: 1235.0, teff: 5200.0, ..sun }], green: 0.93, plates: 13, land: 0.42, sea: 0.62, ..e },
-        _ => panic!("no such world: {name}"),
-    }
+        "swift" => Rec {
+            seed: 58,
+            radius_m: 5.6e6,
+            gravity_m_s2: 8.9,
+            day_s: 0.29 * D,
+            tilt_deg: 12.0,
+            year_s: 290.0 * D,
+            stars: vec![Star { flux_w_m2: 1390.0, temperature_k: 5900.0, ..sun }],
+            plates: 18,
+            land: 0.36,
+            ..e
+        },
+        "eyeball" => Rec {
+            seed: 35,
+            radius_m: 6.9e6,
+            gravity_m_s2: 10.8,
+            locked: true,
+            day_s: 11.2 * D,
+            year_s: 11.2 * D,
+            tilt_deg: 0.0,
+            ecc: 0.0,
+            stars: vec![Star { flux_w_m2: 960.0, temperature_k: 3050.0, width_rad: 0.028, lag: 0.0, turns: 0.0 }],
+            green: 0.95,
+            plates: 11,
+            land: 0.42,
+            ..e
+        },
+        "dune" => Rec {
+            seed: 77,
+            radius_m: 5.9e6,
+            gravity_m_s2: 8.7,
+            tilt_deg: 19.0,
+            day_s: 1.3 * D,
+            stars: vec![Star { flux_w_m2: 1330.0, temperature_k: 5500.0, ..sun }],
+            green: 0.93,
+            sea: 0.13,
+            plates: 12,
+            land: 0.80,
+            ..e
+        },
+        "twins" => Rec {
+            seed: 91,
+            radius_m: 6.1e6,
+            gravity_m_s2: 9.3,
+            tilt_deg: 48.0,
+            day_s: 1.15 * D,
+            year_s: 410.0 * D,
+            stars: vec![
+                Star { flux_w_m2: 900.0, temperature_k: 6000.0, width_rad: 0.0080, lag: 0.0, turns: 0.0 },
+                Star { flux_w_m2: 430.0, temperature_k: 4300.0, width_rad: 0.0085, lag: 0.11, turns: 0.0 },
+            ],
+            plates: 15,
+            land: 0.42,
+            ..e
+        },
+        "winter" => Rec {
+            seed: 12,
+            radius_m: 6.5e6,
+            gravity_m_s2: 9.9,
+            tilt_deg: 27.0,
+            stars: vec![Star { flux_w_m2: 1235.0, temperature_k: 5200.0, ..sun }],
+            green: 0.93,
+            plates: 13,
+            land: 0.42,
+            sea: 0.62,
+            ..e
+        },
+        _ => return None,
+    })
 }
 pub const WORLDS: [&str; 6] = ["terra", "swift", "eyeball", "dune", "twins", "winter"];

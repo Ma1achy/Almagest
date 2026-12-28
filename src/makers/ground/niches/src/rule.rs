@@ -1,55 +1,152 @@
 use crate::{kinds::*, life::Cover, m::*, place::*};
-#[inline] fn sat(x: f32) -> f32 { x.clamp(0.0, 1.0) }
-#[inline] fn bell(x: f32, w: Want) -> f32 { let d = (x - w.b) / w.t; exp(-0.5 * d * d) }
-/// How well a kind could do here alone, 0..1 (its fundamental niche). `l`: share of open light that reaches it.
-pub fn fit(k: &Kind, p: &Place, l: f32) -> f32 { fits(k, p, light_figure(l)) }
-fn fits(k: &Kind, p: &Place, lf: f32) -> f32 {
-    if k.layer == Layer::Sea { return 0.0 }
-    if k.on == On::Hot { if p.heat <= 18.0 { return 0.0 } return bell(p.heat, k.heat) * smooth(75.5, 72.0, p.heat) /* source: ESTIMATE, 73-74 C */ * bell(lf, k.l) * smooth(4.0, 8.0, p.f.max(if k.layer == Layer::Film { 0.0 } else { 8.0 })) }
-    let sq = |x: f32, w: Want, z: f32| { let d = (x - w.b) / (w.t * z); d * d }; let d2 = sq(p.t, k.t, 1.0) + sq(p.f, k.f, 1.0) + sq(p.r, k.r, 1.0) + sq(p.n, k.n, 1.0) + sq(lf, k.l, if lf > k.l.b { 1.15 + 1.1 * smooth(0.55, 0.9, p.hum) } else { 1.0 }); if d2 > 26.0 || p.s > k.salt + 1.8 || p.cold < k.cold - 5.0 || p.hum < k.hum - 0.14 || p.snow > k.snow + 0.9 { return 0.0 } let mut f = exp(-0.5 * d2);
-    f *= smooth(k.cold - 5.0, k.cold + 0.5, p.cold) * smooth(k.hum - 0.14, k.hum + 0.02, p.hum) * smooth(k.salt + 1.8, k.salt - 0.2, p.s) * smooth(k.snow + 0.9, k.snow - 0.4, p.snow);
-    f *= (1.0 - 0.985 * (1.0 - k.met) * smooth(0.05, 0.6, p.metal)) * (1.0 - 0.97 * (1.0 - k.gyp) * smooth(0.1, 0.7, p.gyps)) * (1.0 - 0.85 * (1.0 - k.wind) * smooth(0.45, 1.15, p.wind)) * (1.0 - 0.9 * (1.0 - k.fire) * sat(p.fire * 4.0).max(if k.layer == Layer::Herb { smooth(0.6, 0.9, p.graze) } else { 0.0 }));
-    if k.layer == Layer::Tree && k.cold <= -7.0 { f *= smooth(13.0, 7.0, p.cold) }
-    if p.heat > 0.0 { f *= smooth(46.0, 30.0, p.heat) }
-    f * match k.on { On::Soil => smooth(0.0, 0.10 + 0.035 * k.h.min(14.0), p.soil), On::Rock => mix(if k.layer == Layer::Herb || k.layer == Layer::Shrub { 0.30 } else { 0.55 }, 1.0, p.rock), On::Water => smooth(8.6, 9.8, p.f) * smooth(2.4, 1.2, p.pond), On::Wood => sat(1.3 * p.stage - 0.2), _ => 1.0 }
+#[inline]
+fn sat(x: f32) -> f32 {
+    x.clamp(0.0, 1.0)
 }
-pub fn strength(k: &Kind) -> f32 { k.c * (1.0 - 0.42 * k.met) * (1.0 - 0.30 * k.gyp) * (1.0 - 0.52 * pow(k.salt / 9.0, 1.3)) }
+#[inline]
+fn bell(x: f32, w: Want) -> f32 {
+    let d = (x - w.b) / w.t;
+    exp(-0.5 * d * d)
+}
+
+pub fn fit(k: &Kind, p: &Place, l: f32) -> f32 {
+    fits(k, p, light_figure(l))
+}
+fn fits(k: &Kind, p: &Place, lf: f32) -> f32 {
+    if k.layer == Layer::Sea {
+        return 0.0;
+    }
+    if k.on == On::Hot {
+        if p.heat <= 18.0 {
+            return 0.0;
+        }
+        return bell(p.heat, k.heat) * smooth(75.5, 72.0, p.heat) /* source: ESTIMATE, 73-74 C */ * bell(lf, k.l) * smooth(4.0, 8.0, p.f.max(if k.layer == Layer::Film { 0.0 } else { 8.0 }));
+    }
+    let sq = |x: f32, w: Want, z: f32| {
+        let d = (x - w.b) / (w.t * z);
+        d * d
+    };
+    let d2 = sq(p.t, k.t, 1.0)
+        + sq(p.f, k.f, 1.0)
+        + sq(p.r, k.r, 1.0)
+        + sq(p.n, k.n, 1.0)
+        + sq(lf, k.l, if lf > k.l.b { 1.15 + 1.1 * smooth(0.55, 0.9, p.hum) } else { 1.0 });
+    if d2 > 26.0 || p.s > k.salt + 1.8 || p.cold < k.cold - 5.0 || p.hum < k.hum - 0.14 || p.snow > k.snow + 0.9 {
+        return 0.0;
+    }
+    let mut f = exp(-0.5 * d2);
+    f *= smooth(k.cold - 5.0, k.cold + 0.5, p.cold)
+        * smooth(k.hum - 0.14, k.hum + 0.02, p.hum)
+        * smooth(k.salt + 1.8, k.salt - 0.2, p.s)
+        * smooth(k.snow + 0.9, k.snow - 0.4, p.snow);
+    f *= (1.0 - 0.985 * (1.0 - k.met) * smooth(0.05, 0.6, p.metal))
+        * (1.0 - 0.97 * (1.0 - k.gyp) * smooth(0.1, 0.7, p.gyps))
+        * (1.0 - 0.85 * (1.0 - k.wind) * smooth(0.45, 1.15, p.wind))
+        * (1.0
+            - 0.9 * (1.0 - k.fire) * sat(p.fire * 4.0).max(if k.layer == Layer::Herb { smooth(0.6, 0.9, p.graze) } else { 0.0 }));
+    if k.layer == Layer::Tree && k.cold <= -7.0 {
+        f *= smooth(13.0, 7.0, p.cold)
+    }
+    if p.heat > 0.0 {
+        f *= smooth(46.0, 30.0, p.heat)
+    }
+    f * match k.on {
+        On::Soil => smooth(0.0, 0.10 + 0.035 * k.h.min(14.0), p.soil),
+        On::Rock => mix(if k.layer == Layer::Herb || k.layer == Layer::Shrub { 0.30 } else { 0.55 }, 1.0, p.rock),
+        On::Water => smooth(8.6, 9.8, p.f) * smooth(2.4, 1.2, p.pond),
+        On::Wood => sat(1.3 * p.stage - 0.2),
+        _ => 1.0,
+    }
+}
+pub fn strength(k: &Kind) -> f32 {
+    k.c * (1.0 - 0.42 * k.met) * (1.0 - 0.30 * k.gyp) * (1.0 - 0.52 * pow(k.salt / 9.0, 1.3))
+}
 /// source: ESTIMATE, competition exponent
 pub const PUSH: f32 = 1.7;
-pub fn weight(k: &Kind, p: &Place, l: f32) -> f32 { weigh(k, p, light_figure(l)) }
-fn weigh(k: &Kind, p: &Place, lf: f32) -> f32 { let f = fits(k, p, lf); if f <= 0.0 { return 0.0 } let d = (p.stage - k.st) / 0.42; pow(f * strength(k) * (0.12 + 0.88 * exp(-0.5 * d * d)), PUSH) }
-#[derive(Clone, Debug)] pub struct Mix { pub cov: Cover, pub share: Vec<f32>,   pub best: [f32; 9],   pub floor: f32,   pub under: [f32; 3],   pub coat: f32,   pub bloom: f32,   pub sit: f32, /** fungi: fruit bodies a square metre in their month */ pub fungi: f32 }
+pub fn weight(k: &Kind, p: &Place, l: f32) -> f32 {
+    weigh(k, p, light_figure(l))
+}
+fn weigh(k: &Kind, p: &Place, lf: f32) -> f32 {
+    let f = fits(k, p, lf);
+    if f <= 0.0 {
+        return 0.0;
+    }
+    let d = (p.stage - k.st) / 0.42;
+    pow(f * strength(k) * (0.12 + 0.88 * exp(-0.5 * d * d)), PUSH)
+}
+#[derive(Clone, Debug)]
+pub struct Mix {
+    pub cov: Cover,
+    pub share: Vec<f32>,
+    pub best: [f32; 9],
+    pub floor: f32,
+    pub under: [f32; 3],
+    pub coat: f32,
+    pub bloom: f32,
+    pub sit: f32,
+    pub fungi: f32,
+}
 pub fn limits(p: &Place, speed: f32) -> [f32; 4] {
-    let m = p.metal; let g = p.gyps; let since = |y: f32, k: f32| 1.0 - exp(-pow((p.age * speed / y).max(1e-6), k)); let slow = mix(2.4, 0.55, p.loose); let hot = if p.heat > 0.0 { smooth(46.0, 30.0, p.heat) } else { 1.0 };
+    let m = p.metal;
+    let g = p.gyps;
+    let since = |y: f32, k: f32| 1.0 - exp(-pow((p.age * speed / y).max(1e-6), k));
+    let slow = mix(2.4, 0.55, p.loose);
+    let hot = if p.heat > 0.0 { smooth(46.0, 30.0, p.heat) } else { 1.0 };
     // source: ESTIMATE, serpentine/gypsum stress and Hawaiian lava succession
-    [(1.0 - 0.86 * m) * (1.0 - 0.9 * g) * since(150.0 * slow, 1.5) * smooth(8.6, 6.9, p.snow) * smooth(0.03, 0.22, p.light) * hot * (1.0 - 0.75 * smooth(0.75, 1.25, p.wind)) * smooth(0.9, 0.2, p.pond) * (1.0 - 0.985 * smooth(0.6, 0.88, p.graze)), (1.0 - 0.45 * m) * (1.0 - 0.45 * g) * since(55.0 * slow, 1.2) * smooth(9.6, 7.8, p.snow) * smooth(0.02, 0.16, p.light) * hot * smooth(0.5, 0.05, p.pond) * (1.0 - 0.9 * smooth(0.6, 0.9, p.graze)), (1.0 - 0.60 * m) * (1.0 - 0.62 * g) * since(28.0 * slow, 1.0) * smooth(11.0, 9.4, p.snow) * smooth(0.004, 0.05, p.light) * hot * smooth(1.5, 0.5, p.pond), (1.0 - 0.45 * m) * (1.0 - 0.5 * g) * since(16.0 * slow, 1.0) * smooth(11.9, 10.8, p.snow) * smooth(0.0004, 0.006, p.light) * hot * smooth(0.6, 0.2, p.pond)]
+    [
+        (1.0 - 0.86 * m)
+            * (1.0 - 0.9 * g)
+            * since(150.0 * slow, 1.5)
+            * smooth(8.6, 6.9, p.snow)
+            * smooth(0.03, 0.22, p.light)
+            * hot
+            * (1.0 - 0.75 * smooth(0.75, 1.25, p.wind))
+            * smooth(0.9, 0.2, p.pond)
+            * (1.0 - 0.985 * smooth(0.6, 0.88, p.graze)),
+        (1.0 - 0.45 * m)
+            * (1.0 - 0.45 * g)
+            * since(55.0 * slow, 1.2)
+            * smooth(9.6, 7.8, p.snow)
+            * smooth(0.02, 0.16, p.light)
+            * hot
+            * smooth(0.5, 0.05, p.pond)
+            * (1.0 - 0.9 * smooth(0.6, 0.9, p.graze)),
+        (1.0 - 0.60 * m)
+            * (1.0 - 0.62 * g)
+            * since(28.0 * slow, 1.0)
+            * smooth(11.0, 9.4, p.snow)
+            * smooth(0.004, 0.05, p.light)
+            * hot
+            * smooth(1.5, 0.5, p.pond),
+        (1.0 - 0.45 * m)
+            * (1.0 - 0.5 * g)
+            * since(16.0 * slow, 1.0)
+            * smooth(11.9, 10.8, p.snow)
+            * smooth(0.0004, 0.006, p.light)
+            * hot
+            * smooth(0.6, 0.2, p.pond),
+    ]
 }
-pub fn grow(site: &Site, p: &Place, v: &Cover, lit: f32, patch: &dyn Fn(usize) -> f32) -> Mix {
-    let ks = all(); let mut o = Mix { cov: *v, share: vec![0.0; ks.len()], best: [0.0; 9], floor: 1.0, under: [0.0; 3], coat: 0.0, bloom: 0.0, sit: 0.0, fungi: 0.0 }; let wo = &site.world; if !wo.grows() { let z = o.cov.tree + o.cov.shrub + o.cov.herb + o.cov.moss; o.cov.tree = 0.0; o.cov.shrub = 0.0; o.cov.herb = 0.0; o.cov.moss = 0.0; o.cov.bare += z; return o }
-    let here = |i: usize| pool(site.pool, i); let g = wo.g - 1.0; let pull = |k: &Kind| if g.abs() < 0.3 { 1.0 } else if g > 0.0 { exp(-g * k.h / 14.0) } else { exp(-(-g) * (24.0 / k.h.max(2.0)).min(6.0) * 0.8) }; let can = |k: &Kind| if k.src == 'I' { wo.imagined && !wo.known() } else { wo.known() || (wo.imagined && !matches!(k.layer, Layer::Tree)) };
-    let speed = (p.npp / 1300.0).clamp(0.12, 1.7); let lim = limits(p, speed); let c = &mut o.cov;
-    let open_s = v.shrub / (1.0 - v.tree).max(0.02); let open_h = v.herb / ((1.0 - v.tree) * (1.0 - open_s)).max(0.02) * mix(1.0, 1.0 / mix(1.0, 0.45, v.tree * v.tree), 1.0 - lim[0]);   let open_h = open_h.max(0.95 * smooth(150.0, 650.0, p.npp) * smooth(0.6, 0.88, p.graze)); let open_m = v.moss / ((1.0 - v.tree) * (1.0 - open_s) * (1.0 - open_h)).max(0.02);
-    let ledge = p.rock * smooth(4.6, 8.0, p.f) * smooth(3.0, 7.0, p.season) * smooth(2.5, 0.8, p.slope * (1.0 - p.seep)); let damp = smooth(0.70, 0.90, p.hum) * smooth(3.4, 6.0, p.f) * smooth(0.5, 3.0, p.season) * smooth(10.5, 9.2, p.f); let edge = if p.pond > 0.0 { smooth(1.3, 0.3, p.pond) * smooth(4.0, 8.0, p.season) } else { 0.0 };
-    let peat = smooth(0.35, 0.75, p.peat) * smooth(0.45, 0.1, p.pond); let tree = v.tree * lim[0] * (1.0 - 0.7 * peat); let shr = open_s.max(0.55 * peat * smooth(8.4, 6.4, p.f)).min(1.0) * lim[1];
-     let hrb = open_h.max(0.55 * ledge).max(0.85 * edge).min(1.0) * lim[2] * (1.0 - 0.6 * peat);   let mos = open_m.max(0.92 * peat).max(0.80 * damp * mix(0.55, 1.0, p.rock)).min(1.0) * lim[3];
-    c.tree = tree; c.shrub = (1.0 - tree) * shr; c.herb = (1.0 - tree) * (1.0 - shr) * hrb; c.moss = (1.0 - tree) * (1.0 - shr) * (1.0 - hrb) * mos; let bare0 = (1.0 - v.tree - v.shrub - v.herb - v.moss).max(1e-4); let bare = (1.0 - c.tree - c.shrub - c.herb - c.moss).max(0.0);
-    let old = [v.rock, v.sand, v.salt, v.bare]; let keep = (bare0 / bare.max(1e-4)).min(1.0); let more = bare * (1.0 - keep); let sc = bare * keep / bare0; c.rock = old[0] * sc + more * p.rock; c.sand = old[1] * sc; c.salt = old[2] * sc; c.bare = old[3] * sc + more * (1.0 - p.rock);
-    let mut lai = 0.0; { let (lp, lt) = (light_figure(p.light), light_figure(p.light.max(0.05))); let mut s = 0.0; for &i in of(Layer::Tree) { let k = &ks[i]; if !can(k) { continue } let w = weigh(k, p, if k.l.b < 5.0 { lp } else { lt }) * here(i) * pull(k) * pow(k.h / (k.h + 5.0), 1.6 * v.tree);   if w <= 0.0 { continue } o.best[0] = o.best[0].max(w); o.share[i] = w } for &i in of(Layer::Tree) { let w = &mut o.share[i]; if *w > 0.0 { if *w > 2e-3 * o.best[0] { *w *= patch(i) } s += *w } } if s > 0.0 { for &i in of(Layer::Tree) { o.share[i] /= s; lai += o.share[i] * (7.4 - 0.72 * ks[i].l.b).max(0.7) } } }
-    o.floor = p.light * mix(1.0, exp(-0.62 * lai), smooth(0.0, 0.9, c.tree));
-    let g = p.light * lit; let lit = [0.0, g, g * (1.0 - 0.45 * shr * lit), g * (1.0 - 0.5 * shr * lit) * (1.0 - 0.6 * hrb * lit), g, g, p.light * mix(0.7, 0.25, c.tree), g, 0.0];
-    let mut wet = *p; { let d = sat(1.0 - p.beam) * smooth(7.0, 3.5, p.f); wet.f += 1.9 * d; wet.hum = (wet.hum + 0.10 * d).min(1.0) }   for l in [Layer::Shrub, Layer::Herb, Layer::Moss, Layer::Fungus, Layer::Sitter, Layer::Film] { let q = l as usize; let p = if l == Layer::Film { &wet } else { p }; let lf = light_figure(lit[q]); let mut s = 0.0; for &i in of(l) { let k = &ks[i]; if !can(k) { continue } if k.on == On::Snow { o.bloom = (2.2 * fit(k, p, p.light) * smooth(5.0, 7.5, p.snow) * smooth(0.0, 2.5, p.hot)).min(1.0); continue } let mut w = weigh(k, p, lf) * here(i); if w <= 0.0 { continue } if l == Layer::Film { w *= 1.0 - exp(-p.age / (0.35 * k.life)) } o.best[q] = o.best[q].max(w); o.share[i] = w } for &i in of(l) { let w = &mut o.share[i]; if *w > 0.0 { if *w > 2e-3 * o.best[q] { *w *= patch(i) } s += *w } } if s > 0.0 { for &i in of(l) { o.share[i] /= s } } }
-    let under = |a: f32, l0: f32, l1: f32| a * smooth(l0, l1, o.floor); let damp_f = smooth(0.66, 0.9, p.hum) * smooth(4.0, 6.5, p.f); o.under = [under(shr.max(0.16 * lim[1]), 0.015, 0.25), under((hrb).max(0.55 * smooth(3.4, 5.2, p.f) * lim[2]), 0.006, 0.12), (mos.max(0.6 * smooth(9.0, 4.0, p.t) * smooth(4.0, 5.4, p.f)).max(0.6 * damp_f) * lim[3] * smooth(0.001, 0.012, o.floor)).min(1.0)];
-    let film: f32 = o.best[Layer::Film as usize]; o.coat = (0.96 * pow(film, 1.0 / PUSH) / (pow(film, 1.0 / PUSH) + if p.heat > 18.0 { 0.025 } else { 0.10 })).min(0.95) * if film > 0.0 { 1.0 } else { 0.0 };
-    o.sit = smooth(0.62, 0.92, p.hum) * smooth(3.6, 6.0, p.f) * smooth(0.25, 0.9, p.stage) * c.tree.min(1.0).sqrt() * smooth(0.0, 5.0, p.season); o.fungi = 0.6 * smooth(4.0, 6.0, p.f) * smooth(0.1, 0.6, p.stage) * (0.25 + 0.75 * c.tree) * smooth(2.0, 7.0, p.season); o
+include!("growth.rs");
+include!("patches.rs");
+pub fn sea(t: f32, depth: f32, clear: f32, food: f32, wave: f32) -> Vec<f32> {
+    let lf = light_figure(exp(-depth / clear));
+    let mut o = vec![0f32; all().len()];
+    let mut s = 0.0;
+    for &i in of(Layer::Sea) {
+        let k = &all()[i];
+        let f = bell(t, k.t)
+            * bell(lf, k.l)
+            * bell(food, k.n)
+            * smooth(k.cold - 3.0, k.cold + 1.0, t)
+            * (1.0 - (1.0 - k.wind) * wave);
+        o[i] = pow(f * k.c, PUSH);
+        s += o[i]
+    }
+    if s > 0.0 {
+        for x in o.iter_mut() {
+            *x /= s
+        }
+    }
+    o
 }
-pub fn young(p: &Place, floor: f32, k: &Kind) -> f32 { weight(k, p, floor.max(0.01)) }
-pub fn clump(k: usize, x: f64, y: f64, seed: u32, fp: f32) -> f32 { let c = all()[k].clump.max(0.3) as f64; let f = |l: f64, s: u32| { let seen = smooth(1.2, 3.6, (l / fp.max(1e-3) as f64) as f32); (crate::noise::noise([x / l, y / l, k as f64 * 7.31], seed + 131 * k as u32 + s) * seen, seen) }; let (a, sa) = f(c, 0); let (b, sb) = f(c * 0.37, 7); let q = 1.25f32; let s2 = 0.42 * (sa * sa + 0.45 * sb * sb); exp(q * (a + 0.67 * b) - 0.5 * q * q * s2) }
-pub fn pool(province: u32, k: usize) -> f32 { if province == 0 { return 1.0 } if crate::noise::hash(k as i32, 77, 5, province) >> 16 < 22000 { 0.02 } else { 1.0 } }
-/// The answer for a footprint whose shape cannot be shown: the same question asked at twelve typical squares inside it (four ways to face, three steepnesses in the shares a rough surface has them, crest and hollow by turns) and averaged. `steep`: root mean square slope lost, `deep`: height of crest over hollow, m.
-pub fn coarse(site: &Site, s: &Spot, steep: f32, deep: f32) -> (Cover, Vec<f32>) {
-    let n = all().len(); let mut k = vec![0f32; n]; let mut c = Cover::default(); let north = if site.lat < 0.0 { -1.0 } else { 1.0 }; let mut w = 0.0;
-    for (fi, (ux, uy)) in [(0.0f32, 1.0f32), (1.0, 0.0), (0.0, -1.0), (-1.0, 0.0)].into_iter().enumerate() { for (gi, g) in [0.42f32, 0.86, 1.44].into_iter().enumerate() { let hollow = if (fi + gi) % 2 == 0 { 1.0 } else { -1.0 }; let sl = steep * g; let l = smooth(5.0, 55.0, site.lat.abs()) * 0.95 / (1.0 + 0.25 * sl); let mut q = *s; q.gx += ux * sl; q.gy += uy * sl; q.sun = ((1.0 + l * uy * north * sl) / (1.0 + 0.35 * sl * sl) * (1.0 - 0.22 * steep)).max(0.1); q.sky = 1.0 / (1.0 + 0.5 * sl * sl); q.fill = 0.12 * hollow * smooth(0.0, 0.3, sl); q.lee = 0.42 * steep + 0.10 * hollow; q.area = s.area * if hollow > 0.0 { 2.4 } else { 0.5 }; q.h += -0.4 * deep * hollow; q.cold += (0.5 * deep / 60.0 * 8.0 * hollow).max(0.0); let (p, v) = place(site, &q, &Back::default()); let b = Back { shade: v.tree, wood: v.tree, needle: v.needle * v.tree, nurse: v.tree, sponge: v.moss }; let _ = p; let (p, v) = place(site, &q, &b); let m = grow(site, &p, &v, 1.0, &|_| 1.0); w += 1.0; let o = &m.cov; c.tree += o.tree; c.shrub += o.shrub; c.herb += o.herb; c.moss += o.moss; c.rock += o.rock; c.sand += o.sand; c.salt += o.salt; c.bare += o.bare; c.snow += o.snow; c.tall += o.tall; c.npp += o.npp; for i in 0..n { k[i] += m.share[i] * match all()[i].layer { Layer::Tree => o.tree, Layer::Shrub => o.shrub, Layer::Herb => o.herb, Layer::Moss => o.moss, _ => 0.0 } } } }
-    for x in [&mut c.tree, &mut c.shrub, &mut c.herb, &mut c.moss, &mut c.rock, &mut c.sand, &mut c.salt, &mut c.bare, &mut c.snow, &mut c.tall, &mut c.npp] { *x /= w } for x in k.iter_mut() { *x /= w } (c, k)
-}
-pub fn sea(t: f32, depth: f32, clear: f32, food: f32, wave: f32) -> Vec<f32> { let lf = light_figure(exp(-depth / clear)); let mut o = vec![0f32; all().len()]; let mut s = 0.0; for &i in of(Layer::Sea) { let k = &all()[i]; let f = bell(t, k.t) * bell(lf, k.l) * bell(food, k.n) * smooth(k.cold - 3.0, k.cold + 1.0, t) * (1.0 - (1.0 - k.wind) * wave); o[i] = pow(f * k.c, PUSH); s += o[i] } if s > 0.0 { for x in o.iter_mut() { *x /= s } } o }
-pub fn told(p: &Place, site: &Site) -> (Mix, Mix) { let v = Cover { tree: 0.6, shrub: 0.1, herb: 0.25, moss: 0.03, ..Cover::default() }; let a = grow(site, p, &v, 1.0, &|_| 1.0); let b = grow(site, p, &v, (a.floor / p.light.max(1e-3)).min(0.12), &|_| 1.0); (a, b) }

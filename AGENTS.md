@@ -53,7 +53,14 @@ Each folder imports only from those above it.
 | `src/session` | the visit; `journey`, `names`, `search`, `guide`, `observe` stand beside it |
 | `src/ui`, `src/app` | the page |
 
-The code is being moved into this layout one kind at a time. Until a folder has moved, its old place stands.
+A path is isolation and context. It tells what a file does before anyone opens it.
+
+- The deepest folder does one thing. One level up stands what belongs together, and so on to the top.
+- Files side by side are related. What only one other folder uses stands in that folder.
+- One idea has one folder name, and one folder name means one idea.
+- A dozen loose files at most. Three files with the same first word get a folder. Cut by subject, never by number.
+- A name says what is inside: not where it came from, when it was made or who asked for it.
+- What would be true in an empty universe is physics and stands in `core/physics`. How a thing is made from laws stands in `makers`, how it looks in the engine's renderer or its kind, what somebody chooses in `journey`, `session` or `ui`.
 
 - `core` imports nothing higher (checked). Kinds do not import each other (checked). Only the page imports the interface or keeps things in the browser (checked).
 - Randomness comes from a seeded stream (checked). Time is an input (checked).

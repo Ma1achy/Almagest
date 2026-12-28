@@ -1,9 +1,6 @@
-// All of it is cloud/rivers-lakes (src/makers/ground/rivers/src/stretch.rs Skin::at, ripple.rs, makers/ground/rivers/src/water/foam.rs), number for number; tests/unit/river-skin.test.ts holds the two together. x: m on the place's own axes; fp: width of a pixel there, m.
-// Its numbers stand in `tab` (src/kinds/planet/living/stream.ts, TAB): 0: side of the flow map, m, its points a side, its low corner; 1: roughness, wind, foam, usual depth; 2: usual speed, the wind's way (cosine, sine), paws;
-// 3: sides of the four tiles of waves, m; 4: how long a patch of each lives, s; 5: gravity, seed of the tiles, seed of the skin, trim; 6: seconds, drops of a fall, side of the wide map, 0 the whole and 1 the usual care; 7: middle of the wide map, -, -;
-// 8 to 23: light from water with air in it, by its share in sixteenths; 24 on: the drops, two rows each: lip x, y, half its width, its height; foot, speed at the lip, flow a metre, -.
+// source: cloud/rivers-lakes (makers/ground/rivers/src/stretch.rs Skin::at, ripple.rs, water/foam.rs)
 const STREAM_DROPS = 24u;
-struct Skim { slope: vec2f, foam: f32, air: f32, spread: f32, lump: f32, rise: f32, high: f32 }   // high: height over the still level, m, ripples, boils and foam and all, from which the net of light is cast
+struct Skim { slope: vec2f, foam: f32, air: f32, spread: f32, lump: f32, rise: f32, high: f32 }
 struct Current { deep: f32, way: vec2f, rise: f32, foam: f32, air: f32, slack: f32, inside: f32, open: f32 }
 struct Piece { w: f32, at: vec2f, turn: f32, own: u32 }
 fn stream_bit(h: u32, k: u32) -> f32 { var q = stream_mul(h ^ stream_mul(k, 0x9e3779b9u), 0x85ebca6bu); q = stream_mul(q ^ (q >> 13u), 0xc2b2ae35u); return f32((q ^ (q >> 16u)) >> 8u) / 16777216.0; }

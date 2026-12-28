@@ -1,13 +1,20 @@
 import { Rand, clamp, mix } from '../living-ground/kit.ts';
 import type { Home } from './genome.ts';
-export interface LithPlan { /** Half width, height, m. */ R: number; H: number; /** Turn of each limb, rad, its half width over R, and its size against the largest. */ limbs: { a: number; w: number; s: number }[];   shoulder: number; hollow: number; inner: number;
-  /** Out-of-roundness of the block; number of flat faces; how worn its edges are, 0..1. */ odd: number; faces: number; worn: number; /** Growth: years between two layers that show, thickness of one, m. */ layer: number;   scars: number;   stone: number;   open: number }
-export interface Lith { id: string; line: string; seed: number;   age: number; plan: LithPlan; mass: number; notes: string[] }
+type Metres = number;
+type Radians = number;
+type UnitShare = number;
+type Years = number;
+type Pascals = number;
+export interface LithPlan { R: Metres; H: Metres; limbs: { a: Radians; w: number; s: number }[]; shoulder: number; hollow: number; inner: number;
+  odd: number; faces: number; worn: UnitShare; layer: Metres; scars: number; stone: number; open: number }
+export interface Lith { id: string; line: string; seed: number; age: Years; plan: LithPlan; mass: number; notes: string[] }
 export const STONE = {
-  /* source: ESTIMATE, shell accretion (m/yr; corals 1-10 mm, tortoise ~1 mm) */ grows: (age: number): number => 0.00015 + 0.0016 * Math.exp(-age / 90),
-  /** Half width at an age, m: the sum of all layers on a seed of 6 cm. */ size: (age: number): number => 0.06 + 0.00015 * age + 0.0016 * 90 * (1 - Math.exp(-age / 90)) * 2.6,
-    limbs: (age: number): number => Math.min(9, 4 + Math.floor(Math.log2(1 + age / 45))),
-  /** Pull on the silicone in a shoulder for a weight, Pa: weight on `n` limbs at an arm, over the muscle's section and its lever. Silicone rubber tears near 7e6. */ strain: (mass: number, g: number, arm: number, n: number, r: number): number => mass * g * arm / n / (Math.PI * r * r * r * 0.7),
+  /* source: ESTIMATE, shell accretion (m/yr; corals 1-10 mm, tortoise ~1 mm) */ grows: (age: Years): number => 0.00015 + 0.0016 * Math.exp(-age / 90),
+  // source: integral of STONE.grows from 0.06 m seed
+  size: (age: Years): Metres => 0.06 + 0.00015 * age + 0.0016 * 90 * (1 - Math.exp(-age / 90)) * 2.6,
+  limbs: (age: Years): number => Math.min(9, 4 + Math.floor(Math.log2(1 + age / 45))),
+  // source: ESTIMATE, shoulder lever stress; silicone rubber tears near 7 MPa
+  strain: (mass: number, g: number, arm: Metres, n: number, r: Metres): Pascals => mass * g * arm / n / (Math.PI * r * r * r * 0.7),
   /* source: ESTIMATE, 2 W/kg muscle power (s) */ heave: (mass: number, g: number, up: number): number => mass * g * up / (2 * 0.12 * mass),
 };
 export function lith(h: Home, line: number, n: number, age?: number): Lith {

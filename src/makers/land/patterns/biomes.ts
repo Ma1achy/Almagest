@@ -1,6 +1,6 @@
 // source: Thornthwaite; biome thresholds (search)
 import { sat, smooth } from './lib.ts';
-export interface Env {   /** yearly mean, C */ T: number;   /** rain or snow, mm water a year */ rain: number;   /** warmest month less coldest, K */ season: number;   /** 0 drained .. 1 standing water */ wet: number;   slope: number;   /** share of soluble salts at the top 0..1 */ salt: number;   /** thickness of loose ground, m */ soil: number;   /** loose blown sand 0..1 */ sand: number;   /** soluble rock 0..1 */ lime: number;   /** heat from below, W/m2 */ heat: number;   ice: number;   /** starlight temperature, K */ star: number; life: boolean }
+export interface Env {    T: number;    rain: number;    season: number;    wet: number;   slope: number;    salt: number;    soil: number;    sand: number;    lime: number;    heat: number;   ice: number;    star: number; life: boolean }
 type Box = readonly [number, number, number, number];
 export interface Biome { name: string;   T?: Box;   A?: Box; season?: Box; wet?: Box; slope?: Box; salt?: Box; soil?: Box; sand?: Box; lime?: Box; heat?: Box; ice?: Box;   pull: number;   cover: readonly [number, number, number, number];   land: string; ground: string }
 const up = (a: number, b: number): Box => [a, b, 1e9, 1e9], dn = (a: number, b: number): Box => [-1e9, -1e9, a, b];
@@ -31,7 +31,6 @@ export const EARTH: Biome[] = [
   { name: 'cliff and crag', slope: up(0.9, 1.25), pull: 5, cover: [0.02, 0.05, 0.05, 0.1], land: 'chalk-coast, column-coast, tepui', ground: 'the rock itself' },
   { name: 'hot-spring ground', heat: up(3, 12), pull: 9, cover: [0, 0, 0.05, 0], land: 'spring-ground, terraces-hot, geyser, mud-pots, fumaroles', ground: 'sinter, travertine, sulphur' },
 ];
-/** Worlds without weather like ours. T here is the surface in kelvin, p the pressure in Pa, then what frost and rock there are. */
 export interface Far { K: number; p: number; h2o: number; co2: number; so2: number; n2: number; ch4: number; soot: number; dust: number; slope: number; heat: number;   age: number }
 export interface FarBiome { name: string; on: Partial<Record<keyof Far, Box>>; pull: number; land: string; ground: string }
 export const FAR: FarBiome[] = [

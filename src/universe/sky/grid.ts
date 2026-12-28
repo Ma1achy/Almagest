@@ -1,3 +1,4 @@
+import * as det from '../det';
 import { COARSEST, spacing } from '../address/field';
 import { DEEPEST } from '../catalogue/hosts';
 import { FINEST } from '../web/tree';
@@ -88,7 +89,7 @@ export class SkyGrid {
 
   candidates(eye: Vec3, radiusMpc: number, focalOverPixels = 0) {
     const result: Seen[] = [];
-    const reaches = (cell: Cell) => cell.distance2(eye) <= (radiusMpc + cell.mostKpc / 1000 * focalOverPixels) ** 2;
+    const reaches = (cell: Cell) => cell.distance2(eye) <= det.whole(radiusMpc + cell.mostKpc / 1000 * focalOverPixels, 2);
     const scan = (cell: Cell) => {
       for (const fine of cell.children.values()) {
         if (!reaches(fine)) continue;

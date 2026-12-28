@@ -5,7 +5,12 @@ import type { Species } from '../living-ground/grow.ts';
 import type { Herb } from '../living-ground/plants/herbs.ts';
 import type { Kind, Numbers } from './earth.ts';
 import { type Genome, type Home, founders } from './genome.ts';
-export interface Near { name: string; seed: number; /** Star, K. */ star: number;   g: number; air: number; /** Year's mean, C, and summer less winter, C. */ T: number; swing: number;   wet: number; /** Light at noon over Earth's; day, hours. */ light: number; day: number;   iso: number; /** How hard animals are hunted, 0..1. */ hunted: number;   soil: number;   open: number;   snow: number }
+type Kelvin = number;
+type Celsius = number;
+type Hours = number;
+type UnitShare = number;
+type Metres = number;
+export interface Near { name: string; seed: number; star: Kelvin; g: number; air: number; T: Celsius; swing: Celsius; wet: UnitShare; light: number; day: Hours; iso: number; hunted: UnitShare; soil: number; open: number; snow: number }
 export const EARTH: Near = { name: 'earth', seed: 1, star: 5772, g: 1, air: 1, T: 11, swing: 14, wet: 0.5, light: 1, day: 24, iso: 0, hunted: 0.5, soil: 0.7, open: 0.5, snow: 0.1 };
 export interface Reason { what: string; from: number | string; to: number | string; cause: 'law' | 'line' | 'new use'; why: string; label: string }
 export interface Cousin<T> { name: string; of: string; sort: Kind<T>['sort']; kinship: number; seed: number; mass: number; body: T; needs: Kind<T>['needs']; why: Reason[];   strange?: Genome }
@@ -20,7 +25,8 @@ export const LAW = {
   /* source: Scholander thermal insulation */ coat: (winter: number) => clamp((37 - winter) / (37 - 2), 0.45, 3),
   /* source: Foster/Lomolino island rule, ESTIMATE (1 kg pivot) */ island: (mass: number, iso: number) => (mass < 0.02 ? 1.25 : (Math.max(mass, 0.02) / 1) ** -0.24) ** iso,
   /* source: flight power scaling (~15-21 kg Earth limit), ESTIMATE */ flyer: (g: number, air: number) => 16 * clamp((air / g ** 3) ** 0.55, 0.05, 9),
-  /** Bare shank of birds that walk for a living, m. */ walker: (m: number) => 0.078 * m ** 0.385,
+  // source: ESTIMATE, walking bird tarsometatarsus scaling
+  walker: (massKg: number): Metres => 0.078 * massKg ** 0.385,
   /** Tree height: a stem of one build buckles at H ~ g^(-1/3) d^(2/3), and with d ~ H^1.5 at g^(-1/2) or more; lifting water costs g too (Koch 2004 for the water, SEARCH; Greenhill, PRIOR). */ tree: (g: number) => g ** -0.6,
   /* source: Wright et al. 2017, ESTIMATE (numbers) */ leaf: (T: number, wet: number, air: number) => Math.exp(0.045 * (clamp(T, -8, 28) - 11) * mix(0.3, 1, wet) + 1.6 * (wet - 0.5)) * air ** 0.3,
     eye: (light: number) => clamp(light ** -0.25, 0.85, 1.6),
@@ -108,8 +114,9 @@ function strange(w: Near, kin: number, kind: 'plant' | 'beast', seed: number): {
 
 export function driftTree(k: Kind<Species>, w: Near, kin: number, seed: number): Cousin<Species> {
   const D = new Diary(), s = 1 - kin, r = taken(kin), S = k.body, R = new Rand(seed * 577 + k.name.length * 41 + 7), name = `${w.name}:${k.name}:${seed}:${kin.toFixed(2)}`; for (let i = 0; i < 4; i++) R.u(); if (s <= 0) return { name: k.name, of: k.name, sort: k.sort, kinship: 1, seed, mass: 0, body: S, needs: k.needs, why: [] };
-  const o: Species = { ...S, name, latin: '', leaf: { ...S.leaf }, shoot: { ...S.shoot }, bark: { ...S.bark }, niche: { ...S.niche }, pigment: { ...S.pigment } }, e = (a: number) => Math.exp(a * 1.25 * s * gauss(R)), T = o as unknown as Record<string, number>, mul = (n: string, f: number, why: string, label: string) => { const a = T[n]!; T[n] = a * f; D.note(n, a, T[n]!, 'law', why, label); };
-  const line: Record<string, number> = { H: 0.16, D: 0.10, R: 0.18, limbs: 0.22, clump: 0.14, lai: 0.12 }; for (const n of Object.keys(line)) { const a = T[n]!; T[n] = a * e(line[n]!); D.note(n, a, T[n]!, 'line', 'this line\'s own way', 'OURS'); }
+  type NumericKey = 'H' | 'D' | 'R' | 'limbs' | 'clump' | 'lai';
+  const o: Species = { ...S, name, latin: '', leaf: { ...S.leaf }, shoot: { ...S.shoot }, bark: { ...S.bark }, niche: { ...S.niche }, pigment: { ...S.pigment } }, e = (a: number) => Math.exp(a * 1.25 * s * gauss(R)), mul = (n: NumericKey, f: number, why: string, label: string) => { const a = o[n]; o[n] = a * f; D.note(n, a, o[n], 'law', why, label); };
+  const line: Record<NumericKey, number> = { H: 0.16, D: 0.10, R: 0.18, limbs: 0.22, clump: 0.14, lai: 0.12 }; for (const n of Object.keys(line) as NumericKey[]) { const a = o[n]; o[n] = a * e(line[n]); D.note(n, a, o[n], 'line', 'this line\'s own way', 'OURS'); }
   mul('H', LAW.tree(w.g) ** r * LAW.island(k.sort === 'bush' ? 0.3 : 1, w.iso), `pull ${said(w.g, 'stronger', 'weaker')}: water and wood climb ${w.g < 1 ? 'farther' : 'less far'}`, 'LAW, Koch SEARCH'); mul('D', (LAW.tree(w.g) ** 1.5 * w.g ** 0.5) ** (r * 0.6), 'trunk for that height and weight', 'LAW'); mul('R', w.g ** (-0.22 * r), 'boughs reach as far as they can bear', 'LAW'); o.sag = S.sag * w.g ** (0.5 * r); o.angle = [clamp(S.angle[0] * e(0.18), 0.25, 1.75), clamp(S.angle[1] * e(0.25), 0.12, 1.2)]; o.crook = clamp(S.crook * e(0.35), 0, 0.9); o.base = clamp(S.base + 0.22 * s * gauss(R), 0.05, 0.78); o.lead = clamp(S.lead + 0.30 * s * gauss(R), 0, 1); o.limbs = Math.max(S.limbs ? 5 : 0, Math.round(o.limbs)); o.hollow = clamp(S.hollow + 0.15 * s * gauss(R), 0, 0.6);
   const here = LAW.leaf(w.T, w.wet, w.air), there = LAW.leaf(S.niche.T, S.niche.wet, 1), lf = clamp(here / there, 0.35, 3.2) ** r, needle = S.leaf.shape === 'needle', L = S.leaf.L; o.leaf.L = Math.min(S.form === 'palm' ? 6 : 0.42, L * lf * e(0.22)); o.leaf.W = S.leaf.W * (o.leaf.L / L) * e(needle ? 0.1 : 0.28); D.note('leaf length', L, o.leaf.L, 'law', `mean ${w.T} C, wetness ${w.wet}, air ${w.air}: a leaf this long neither cooks nor freezes`, 'SEARCH: Wright 2017'); o.shoot.gap = S.shoot.gap * clamp(o.leaf.W / S.leaf.W, 0.4, 3) ** 0.9; o.shoot.len = S.shoot.len * clamp(o.leaf.L / L, 0.6, 2) ** 0.6; o.shoot.r = S.shoot.r * clamp(o.leaf.L / L, 0.7, 2.5) ** 0.5; o.marks = Math.round(clamp(S.marks * (o.R / S.R) ** 1.4 * clamp(L / o.leaf.L, 0.5, 1.7) ** 0.7, S.marks ? 700 : 0, 9500));
   if (!needle && S.form === 'crown') { const u = R.u(), at = smooth(0.25, 0.55, s); if (at > 0.3 && u < 0.7) { const smoothEdge = R.u() < (w.T - 1.14) / 30.6, to = u < 0.18 ? 'fan' : u < 0.34 ? 'round' : u < 0.52 ? 'lance' : 'heart'; if (to !== S.leaf.shape && S.leaf.shape !== 'feather') { o.leaf.shape = to as Species['leaf']['shape']; o.leaf.W = o.leaf.L * ({ fan: 1.0, round: 0.85, lance: 0.17, heart: 0.62 } as Record<string, number>)[to]!; o.leaf.lobes = to === 'fan' ? 3 + 2 * Math.floor(R.u() * 3) : smoothEdge ? 0 : 7; o.leaf.deep = to === 'fan' ? 0.25 + 0.4 * R.u() : 0.12; o.leaf.stalk = 0.25 + 0.4 * R.u(); o.shoot.gap = clamp(o.leaf.W * 0.55, 0.012, 0.08); D.note('leaf shape', S.leaf.shape, to, 'line', smoothEdge ? 'smooth edge, as most kinds have in warmth' : 'toothed edge, as most kinds have in cool summers', 'SEARCH: Wolfe'); } } }

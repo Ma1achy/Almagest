@@ -19,7 +19,7 @@ export function sprite(g: Galaxy, cosTilt: number): Sprite {
     const old = L[3 * BAND_COUNT + q]! * g.bulge;
     ball[q] = old * open; young[q] = buried + second * open; disc[q] = (rest - second - old) * open;
   }
-  const flat = Math.sqrt(cosTilt * cosTilt + (1 - cosTilt * cosTilt) * (1.2 * g.thickness) ** 2), s = g.spheroidAxis;
+  const flat = Math.sqrt(cosTilt * cosTilt + (1 - cosTilt * cosTilt) * det.whole(1.2 * g.thickness, 2)), s = g.spheroidAxis;
   return { parts: [
     { light: ball, half: g.bulgeRadius, axis: g.bulge > 0.5 ? Math.sqrt(s * s + (1 - s * s) * cosTilt * cosTilt) : 0.85, round: true },
     { light: disc, half: 1.678 * g.discScale, axis: flat, round: false },
@@ -32,7 +32,7 @@ export function spriteLight(s: Sprite, band: Band, x: number, y: number, blur = 
   const q = BAND_NAMES.indexOf(band);
   let sum = 0;
   for (const p of s.parts) for (const [share, width] of p.round ? VAUCOULEURS : EXPONENTIAL) {
-    const a = (width * p.half) ** 2 + blur * blur, b = (width * p.half * p.axis) ** 2 + blur * blur;
+    const a = det.whole(width * p.half, 2) + blur * blur, b = det.whole(width * p.half * p.axis, 2) + blur * blur;
     sum += p.light[q]! * share / (2 * Math.PI * Math.sqrt(a * b)) * det.exp(-0.5 * (x * x / a + y * y / b));
   }
   return sum;

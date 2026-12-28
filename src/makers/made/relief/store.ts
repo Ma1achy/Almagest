@@ -2,7 +2,7 @@
 import { attempt, type Result } from '../../../core/result';
 import { noteFault } from '../../../core/spawn';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from '../node.ts';
-import { SIDE, type Map2 } from './surface.ts';
+import { SIDE, type Map2 } from '../../land/relief/surface.ts';
 
 const PLANES = ['h', 'A', 'U', 'water', 'arm', 'ice', 'fresh', 'past', 'now'] as const;
 export const VERSION = 'v21';

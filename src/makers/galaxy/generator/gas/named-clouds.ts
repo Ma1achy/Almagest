@@ -1,13 +1,14 @@
 // source: commit f69cebb74
 import { groupsPlaced } from '../index';
 import { localParents } from '../../subsystems/local-ism';
-import { cloudCatalogue, random } from './clouds';
-import { radialPair } from './field';
+import { cloudCatalogue, random } from '../../physics/gas/clouds';
+import { radialPair } from '../../physics/gas/structure/columns';
 import type { AnalyticDiscGas } from '../../physics/gas/field';
 import type { NamedCloud } from '../../physics/dust/named-clouds';
 import { KAPPA_D } from '../../physics/gas/light/metallicity';
 import { verticalAt } from '../../physics/gas/flow/vertical';
-import { evalYoungMidplaneZ, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
+import { type GalaxyStructureContext } from '../../subsystems/galaxy-field';
+import { evalYoungMidplaneZ } from '../../subsystems/disc/warp';
 
 export const GMC_COUNT = 64;
 
@@ -22,7 +23,7 @@ function localComplexes(gas: AnalyticDiscGas, k: number): NamedCloud[] {
 export function namedClouds(gas: AnalyticDiscGas, ctx: GalaxyStructureContext = gas.frame, count = groupsPlaced(ctx.params) ? 0 : GMC_COUNT): NamedCloud[] {
   const t = gas.tables, k = t.kpcPerUnit, seed = ctx.params.seed >>> 0;
   const out: NamedCloud[] = [];
-  for (const [i, c] of cloudCatalogue(gas, count, seed).entries()) {
+  for (const [i, c] of cloudCatalogue(gas, count, seed, true).entries()) {
     const pair = radialPair(t, c.r);
     if (!pair.dg) continue;
     const s = c.radius / Math.SQRT2 / 1000 / k;

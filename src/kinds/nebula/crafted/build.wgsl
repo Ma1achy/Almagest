@@ -1,9 +1,6 @@
-// The second pair of distances of a front map, from the crafted gas alone. Physics, channels and CPU twin:
-// makers/galaxy/physics/nebular/crafted/front.ts (craftRay, buildCraftMap). Runs after hii-build.wgsl in its module, with its
-// job and buffers: the finished map gives the front, and the scratch it no longer needs holds the raw pair, then
-// the smoothed map and its mips. job._pw: first row of the region's block.
+// source: makers/galaxy/physics/nebular/crafted/front.ts (craftRay, buildCraftMap)
 const CB_STEPS: u32 = 160u;
-const CB_BARE: f32 = 0.58295;      // cII x CRAFT_BARE, pc
+const CB_BARE: f32 = 0.58295;
 
 fn cb_raw(i: vec2u) -> u32 { return HB_WORK0 + 4u * (i.x + job.n * i.y); }
 fn cb_level(l: u32) -> u32 {

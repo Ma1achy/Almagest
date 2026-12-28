@@ -1,5 +1,18 @@
 //! source: cloud/fungi tools/objects/fungi
 #![allow(dead_code, unused, clippy::all)]
-mod alien; mod body; mod bvh; mod calm; mod earth; mod g; mod ground; mod light; mod mesh; mod place; pub mod scenes; mod trace;
+mod alien;
+mod body;
+mod bvh;
 pub mod door;
-#[cfg(test)] mod tests;
+mod earth;
+mod g;
+mod ground;
+mod light;
+mod mesh;
+mod place;
+pub mod scenes;
+#[cfg(test)]
+mod tests;
+mod trace;
+
+mod request;

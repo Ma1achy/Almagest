@@ -17,7 +17,7 @@ const retainedSodium = det.pow(958 / 1391, 3.676);
 // source: Fe–FeS eutectic ~31 wt% S at low pressure, terrestrial core ~1.9% (McDonough
 // 2003, from memory). Empirical inverse concentration linear in hydrostatic pressure GM²/R⁴.
 function coreSulphur(massEarth: number, radiusEarth: number) {
-  const pressureRatio = massEarth ** 2 / det.whole(radiusEarth, 4);
+  const pressureRatio = (massEarth * massEarth) / det.whole(radiusEarth, 4);
   return 1 / (1 / .31 + pressureRatio * (1 / .019 - 1 / .31));
 }
 

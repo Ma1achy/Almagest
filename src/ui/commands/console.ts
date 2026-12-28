@@ -109,12 +109,11 @@ export class Console {
     if (changed) this.onChange?.();
   }
 
-  /** Opacity in [0, 1] at monotonic time `t`. Unseen errors always stay at 1. */
-  opacity(e: Entry, t = this.now()): number {
+  opacity(e: Entry, tMs = this.now()): number {
     if (this.open) return 1;
     if (e.kind === 'error' && !e.seen) return 1;
     if (e.kind === 'debug' && !this.debugOn) return 0;
-    const age = t - e.at;
+    const age = tMs - e.at;
     if (age < e.ms) return 1;
     if (age >= e.ms + FADE_MS) return 0;
     return Math.max(0, 1 - (age - e.ms) / FADE_MS);
@@ -148,14 +147,13 @@ export class Console {
     this.onChange?.();
   }
 
-  /** Milliseconds until the next fade step, or Infinity when idle. */
-  nextTick(t = this.now()): number {
+  nextTick(tMs = this.now()): number {
     if (this.open) return Infinity;
     let soon = Infinity;
     for (const e of this.entries) {
       if (e.kind === 'error' && !e.seen) continue;
       if (e.kind === 'debug' && !this.debugOn) continue;
-      const age = t - e.at;
+      const age = tMs - e.at;
       if (age < e.ms) soon = Math.min(soon, Math.max(1, e.ms - age));
       else if (age < e.ms + FADE_MS) soon = Math.min(soon, 50);
     }

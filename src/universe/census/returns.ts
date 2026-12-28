@@ -43,7 +43,7 @@ export function returnsAt(history: readonly BirthStep[], radiusKpc: number, ageG
     if (span <= 0) break;
     oxygen = step.oxygen;
     const delayGyr = step.oldGyr - ageGyr - span / 2;
-    const mass = span * step.rateSunsYr * det.exp(-radiusKpc / step.scaleKpc) / step.scaleKpc ** 2;
+    const mass = span * step.rateSunsYr * det.exp(-radiusKpc / step.scaleKpc) / det.whole(step.scaleKpc, 2);
     prompt += mass;
     iron += mass * ia(delayGyr);
     winds += mass * agb(delayGyr);

@@ -1,3 +1,4 @@
+import * as det from '../det';
 import { atLimit } from './found';
 import { coloursOf, dimming, project, type Seen, type View } from '../sky/index';
 import { magnitudeOfNmgy } from '../units';
@@ -19,7 +20,7 @@ export interface SkyListing {
 export function fieldAreaArcsec2(width: number, height: number, focal: number) {
   // source: solid angle of a centred rectangle, four right spherical triangles.
   const a = width / (2 * focal), b = height / (2 * focal);
-  return 4 * Math.atan(a * b / Math.hypot(1, a, b)) * (648000 / Math.PI) ** 2;
+  return 4 * det.atan(a * b / det.hypot(1, a, b)) * det.whole(648000 / Math.PI, 2);
 }
 
 export function listing(view: View, list: readonly Seen[], waves: readonly number[], full: ReadonlySet<string>,

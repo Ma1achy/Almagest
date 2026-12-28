@@ -90,7 +90,7 @@ export function discLevelBundleAt(
     const row = rawWeights[i]!;
     const dustMassKg = sumDustW > 0 ? disc.dustMassKg * (row.dustWeight / sumDustW) : 0;
     const gasMassKg = sumGasW > 0 ? disc.gasMassKg * (row.gasWeight / sumGasW) : 0;
-    const areaM2 = Math.PI * ((row.outerAu * AU) ** 2 - (row.innerAu * AU) ** 2);
+    const areaM2 = Math.PI * (det.whole(row.outerAu * AU, 2) - det.whole(row.innerAu * AU, 2));
     const opticalDepth = areaM2 > 0 ? (dustMassKg * 0.25) / areaM2 : 0;
     const interceptShare = FLARE_RAD * (1 - det.exp(-opticalDepth / FLARE_RAD)) * ((row.outerAu - row.innerAu) / row.midAu);
     const interceptedWatts = disc.totalLuminosityWatts * starlightLeft * interceptShare;
@@ -144,7 +144,7 @@ export function discLevelBundleAt(
     }
   }
 
-  const totalAreaM2 = Math.PI * ((outerAu * AU) ** 2 - (innerAu * AU) ** 2);
+  const totalAreaM2 = Math.PI * (det.whole(outerAu * AU, 2) - det.whole(innerAu * AU, 2));
   const meanOpticalDepth = totalAreaM2 > 0 ? (disc.dustMassKg * 0.25) / totalAreaM2 : 0;
   const effectiveTemperatureK = totalThermal > 0
     ? bands.reduce((sum, b) => sum + b.temperatureK * b.thermalWatts, 0) / totalThermal
@@ -205,9 +205,9 @@ export function beltLevelBundleAt(
     const mid = 0.5 * (r0 + r1);
     const w = rawW[i]! / sumW;
     const bandMassKg = eb.currentMassKg * w;
-    const areaM2 = Math.PI * ((r1 * AU) ** 2 - (r0 * AU) ** 2);
+    const areaM2 = Math.PI * (det.whole(r1 * AU, 2) - det.whole(r0 * AU, 2));
     const tau = eb.opticalDepth * (w * beltBandsCount);
-    const intercepted = hostLuminosityWatts * (areaM2 / (4 * Math.PI * ((mid * AU) ** 2))) * tau;
+    const intercepted = hostLuminosityWatts * (areaM2 / (4 * Math.PI * det.whole(mid * AU, 2))) * tau;
     const scatteredWatts = intercepted * albedo;
     const thermalWatts = intercepted * (1 - albedo);
     totalScattered += scatteredWatts;
@@ -250,7 +250,7 @@ export function beltLevelBundleAt(
         gasMassKg: 0,
         scatteredWatts: scatteredWatts * share,
         thermalWatts: thermalWatts * share,
-        largestBodyRadiusM: Math.cbrt((3 * bandMassKg * share * 0.08) / (4 * Math.PI * (icy ? 1400 : 2300))),
+        largestBodyRadiusM: det.cbrt((3 * bandMassKg * share * 0.08) / (4 * Math.PI * (icy ? 1400 : 2300))),
       });
     }
   }

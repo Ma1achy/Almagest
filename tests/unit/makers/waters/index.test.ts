@@ -11,11 +11,8 @@ import { groundOf } from '../../../../src/kinds/planet/maps/ground';
 import { cutKnownSea, waterMaps } from '../../../../src/kinds/planet/maps/waters';
 import { bentPlaceM } from '../../../../src/makers/waters/sea/inland';
 import { add, scale, unit } from '../../../../src/makers/land/noise';
-import {
-  cutThroughSea,
-  debugFlowArrows,
-  debugWaterPicture,
-} from '../../../../src/makers/waters/debug';
+import { cutThroughSea } from '../../../../src/makers/waters/debug';
+import { debugFlowArrows, debugWaterPicture } from '../../../../src/makers/waters/debug-map';
 import {
   openWaters,
   waterAt,

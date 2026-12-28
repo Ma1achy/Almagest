@@ -1,3 +1,5 @@
+import type { UnitInterval } from '../../core/units';
+import { each } from '../../core/math/components';
 import { profileMs } from '../../core/profile';
 import type { Vec3 } from '../../core/camera/frames';
 import { direction, faceOf } from '../../core/math/cube';
@@ -8,22 +10,23 @@ import type { FieldId } from '../fields/index';
 import type { ItemIndex } from './items';
 import { largest } from '../level/visible';
 import { jobKey, PERHAPS_PX, type JobSource, type Jobs } from '../jobs/queue';
-import { cellKey, type AnyKind, type Cell, type PlaceContext, type SettingsSpec, type Tally } from './kind';
+import { cellKey, type AnyKind, type Cell, type PlaceContext, type SettingsSpec, type SettingsOf, type Tally } from './kind';
 import type { Item } from '../../makers/records/things';
 import { atOnce } from '../../makers/galaxy/slices';
 import type { Vector3 } from '../../core/matter/types';
 import { cellLevel, chanceIn } from './strewn';
 
-export interface NearGround { body: string; frame: string; radiusM: number; gravity: number; seed: number; eyeM: Vec3;   highM?: number;   land?: Land }
+export interface NearGround { body: string; frame: string; radiusM: number; gravity: number; seed: number; eyeM: Vec3; highM?: number; land?: Land }
 
 export { cellLevel };
 export function cellMiddle(c: Cell, radiusM: number): { dir: Vector3; reachM: number } {
   const n = 2 ** c.level, at = (i: number) => 2 * i / n - 1, dir = direction(c.at[0], at(c.at[1] + 0.5), at(c.at[2] + 0.5));
-  const far = Math.max(...[0, 1].flatMap(i => [0, 1].map(j => { const d = direction(c.at[0], at(c.at[1] + i), at(c.at[2] + j)); return Math.hypot(d[0] - dir[0], d[1] - dir[1], d[2] - dir[2]); })));
+  const far = Math.max(...[0, 1].flatMap(i => [0, 1].map(j => { const d = direction(c.at[0], at(c.at[1] + i), at(c.at[2] + j));
+  return Math.hypot(d[0] - dir[0], d[1] - dir[1], d[2] - dir[2]); })));
   return { dir, reachM: far * radiusM };
 }
-/** A place in a cell, `u` and `v` from 0 to 1: a unit vector. */
-export const inCell = (c: Cell, u: number, v: number): Vector3 => { const n = 2 ** c.level; return direction(c.at[0], 2 * (c.at[1] + u) / n - 1, 2 * (c.at[2] + v) / n - 1); };
+export const inCell = (c: Cell, u: UnitInterval, v: UnitInterval): Vector3 => { const n = 2 ** c.level;
+return direction(c.at[0], 2 * (c.at[1] + u) / n - 1, 2 * (c.at[2] + v) / n - 1); };
 
 export function cellsRound(g: NearGround, cellM: number, reachM: number): Cell[] {
   return byDistance(g, cellM, reachM).map(x => x.cell);
@@ -34,10 +37,12 @@ function byDistance(g: NearGround, cellM: number, reachM: number) {
   if (!(wide2 > 0) || !(l > 0)) return [];
   if (cellM > 4 * g.radiusM) return [{ cell: { frame: g.frame, level: 0, at: [0, 0, 0] } as Cell, far: 0 }];
   const up = g.eyeM.map(x => x / l) as Vec3, wide = Math.min(Math.sqrt(wide2), g.radiusM), level = cellLevel(g.radiusM, cellM), n = 2 ** level;
-  const side = Math.abs(up[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], e1 = cross(side as unknown as Vector3, up), k = 1 / Math.hypot(...e1), a = e1.map(x => x * k) as unknown as Vector3, b = cross(up, a);
+  const side: Vector3 = Math.abs(up[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], e1 = cross(side, up), k = 1 / Math.hypot(...e1), a = each(i => e1[i]! * k), b = cross(up, a);
   const step = 0.3 * 2 * g.radiusM / n, most = Math.ceil((wide + 2 * g.radiusM / n) / step), found = new Map<string, { cell: Cell; far: number }>();
   for (let i = -most; i <= most; i++) for (let j = -most; j <= most; j++) {
-    const { face, u, v } = faceOf([0, 1, 2].map(x => up[x]! * g.radiusM + (a[x]! * i + b[x]! * j) * step) as unknown as Vec3), at = (x: number) => Math.min(n - 1, Math.floor((x + 1) / 2 * n)), key = `${face},${at(u)},${at(v)}`;
+    const { face, u, v } = faceOf(each(x => up[x]! * g.radiusM + (a[x]! * i + b[x]! * j) * step)),
+      at = (x: number) => Math.min(n - 1, Math.floor((x + 1) / 2 * n)),
+      key = `${face},${at(u)},${at(v)}`;
     if (found.has(key)) continue;
     const cell: Cell = { frame: g.frame, level, at: [face, at(u), at(v)] }, m = cellMiddle(cell, g.radiusM);
     found.set(key, { cell, far: Math.hypot(...m.dir.map((x, q) => (x - up[q]!) * g.radiusM)) - m.reachM });
@@ -49,13 +54,17 @@ const cross = (a: Vector3, b: Vector3): Vector3 => [a[1] * b[2] - a[2] * b[1], a
 export const settingsOf = (k: AnyKind, chosen: Readonly<Record<string, unknown>> = {}): Record<string, unknown> =>
   ({ ...Object.fromEntries(Object.entries((k.settings ?? {}) as SettingsSpec).map(([n, s]) => [n, s.default])), ...chosen });
 
-export function placeContext(k: AnyKind, cell: Cell, g: NearGround, fields: Fields, settings: Readonly<Record<string, unknown>>): PlaceContext<any> {
+export function placeContext<T extends SettingsSpec>(k: AnyKind & { settings?: T }, cell: Cell, g: NearGround,
+  fields: Fields, settings: Readonly<Record<string, unknown>>): PlaceContext<SettingsOf<T>> {
   const id = k.with ?? k.id, { seed, chance } = chanceIn(id, g.seed, cell);
-  return { seed, settings, body: { id: g.body, radiusM: g.radiusM, gravity: g.gravity, land: g.land }, fields, chance, chanceIn: c => chanceIn(id, g.seed, c).chance };
+  return { seed, settings: settings as SettingsOf<T>, body: { id: g.body, radiusM: g.radiusM, gravity: g.gravity, land: g.land }, fields, chance, chanceIn: c => chanceIn(id, g.seed, c).chance };
 }
 export function fieldSources(kind: AnyKind, on: readonly AnyKind[]): string[] {
   const read = new Set<FieldId>(kind.fields?.reads), sources = new Set<AnyKind>();
-  for (const field of read) for (const k of on) for (const maker of [...k.fields?.owns ?? [], ...k.fields?.changes ?? []]) if (maker.field === field) { sources.add(k); maker.reads?.forEach(f => read.add(f)); }
+  for (const field of read) for (const k of on) for (const maker of [...k.fields?.owns ?? [], ...k.fields?.changes ?? []]) if (maker.field === field) {
+    sources.add(k);
+    maker.reads?.forEach(f => read.add(f));
+  }
   return on.filter(k => sources.has(k)).map(k => k.id);
 }
 export interface PlaceAsk { whole?: boolean; kind: string; cell: Cell; ground: NearGround; settings: Readonly<Record<string, unknown>>;   on: readonly string[] }
@@ -65,7 +74,7 @@ const CELL_TAKES_MS = 100;
 const CELL_HUNG_MS = 300_000;
 /** source: half of the 50 ms that a slice may take; the other half is for the step in hand. */
 const REST_MS = 25;
-export interface Placed { items: Item<any, any>[] }
+export interface Placed { items: Item<object, object>[] }
 export interface Counted extends Tally { at: Vector3 }
 
 export const placing = (kinds: readonly AnyKind[], nowMs = profileMs): JobSource => {
@@ -85,7 +94,11 @@ export const placing = (kinds: readonly AnyKind[], nowMs = profileMs): JobSource
       if (nowMs() - since >= REST_MS) { yield; since = nowMs(); }
     }
   }
-  return { id: 'place', jobs: { tally: { estimateMs: CELL_TAKES_MS, hungMs: CELL_HUNG_MS, run: (a: PlaceAsk) => atOnce(count(a)), steps: count }, cell: { estimateMs: CELL_TAKES_MS, hungMs: CELL_HUNG_MS, alone: (a: PlaceAsk) => kinds.find(k => k.id === a.kind)?.alone && a.kind,
+  return { id: 'place', jobs: { tally: {
+    estimateMs: CELL_TAKES_MS,
+    hungMs: CELL_HUNG_MS,
+    run: (a: PlaceAsk) => atOnce(count(a)),
+    steps: count }, cell: { estimateMs: CELL_TAKES_MS, hungMs: CELL_HUNG_MS, alone: (a: PlaceAsk) => kinds.find(k => k.id === a.kind)?.alone && a.kind,
     run: (a: PlaceAsk): Placed => { const { place, ctx } = told(a); return { items: [...place.items(ctx, a.cell)] }; },
     *steps(a: PlaceAsk): Generator<void | Placed, Placed> {
       let since = nowMs();
@@ -106,7 +119,20 @@ export const placing = (kinds: readonly AnyKind[], nowMs = profileMs): JobSource
   } } };
 };
 
-interface Held { some?: Map<number, Placed['items'][number]>; failed?: boolean; tally?: Counted | null; sector?: number; kind: AnyKind; cell: Cell; ask: PlaceAsk; cause: string; there: boolean; stale?: boolean; made?: Item<any, any>[]; far: number; late: boolean }
+interface Held {
+  some?: Map<number, Placed['items'][number]>;
+  failed?: boolean;
+  tally?: Counted | null;
+  sector?: number;
+  kind: AnyKind;
+  cell: Cell;
+  ask: PlaceAsk;
+  cause: string;
+  there: boolean;
+  stale?: boolean;
+  made?: Item<object, object>[];
+  far: number;
+  late: boolean }
 /** source: exp/near-first (fceff68fa). */
 const NEAR_M = 60;
 const CELL_PX = 6;
@@ -136,12 +162,25 @@ export class Placer {
   get holding() { return this.first && !this.idle; }
   constructor(private readonly index: ItemIndex) {}
 
-  /** `kinds`: those switched on. `source`: from `placing`. `clock`: the host's, s: what is put now comes in from here on. `ahead`: grounds as eyes to come are over them, the nearest time first; what stands there is made and kept back until it is near. True: something was placed or taken away. */
-  update(kinds: readonly AnyKind[], grounds: readonly NearGround[], settings: (k: AnyKind) => Readonly<Record<string, unknown>>, jobs: () => Jobs, source: JobSource, clock = -Infinity, focalPx = 1, ahead = NOWHERE): boolean {
+  update(
+    kinds: readonly AnyKind[],
+    grounds: readonly NearGround[],
+    settings: (k: AnyKind) => Readonly<Record<string, unknown>>,
+    jobs: () => Pick<Jobs, 'take' | 'hopeless' | 'begin' | 'retain' | 'ask'>,
+    source: JobSource,
+    clock = -Infinity,
+    focalPx = 1,
+    ahead = NOWHERE
+  ): boolean {
     const placed = kinds.filter(k => k.place && settings(k).amount !== 0), on = kinds.map(k => k.id);
     if (!placed.length && !this.held.size) return false;
     let changed = false;
-    const least = Math.min(...placed.flatMap(k => k.place!.layers.map(l => l.cellM)), 1e9) / 10, whole = JSON.stringify([placed.map(k => [k.id, settings(k)]), on, [...new Set([...grounds, ...ahead].map(g => JSON.stringify([g.body, g.frame, g.seed, g.radiusM, g.gravity, g.land])))].sort()]);
+    const least = Math.min(...placed.flatMap(k => k.place!.layers.map(l => l.cellM)), 1e9) / 10,
+      whole = JSON.stringify([
+        placed.map(k => [k.id, settings(k)]),
+        on,
+        [...new Set([...grounds, ...ahead].map(g => JSON.stringify([g.body, g.frame, g.seed, g.radiusM, g.gravity, g.land])))].sort()
+      ]);
     const key = JSON.stringify([whole, focalPx, grounds.map(g => g.eyeM.map(x => Math.round(x / least)))]);
     if (key !== this.key || ahead !== this.ahead) {
       this.ahead = ahead;
@@ -166,7 +205,22 @@ export class Placer {
             ground: { ...g, eyeM: [0, 0, 0], highM: undefined }, settings: chosen, on: reads,
           };
           const stood = had?.there || !!had?.some && !same;
-          want.set(name, { kind, sector, cell, cause, there: stood, stale: stood && (!same || had?.stale), some: same ? had!.some : undefined, made: same ? had!.made : undefined, tally: same ? had!.tally : undefined, far: rank + Math.max(0, nth + 1 - grounds.length), late: !kind.place!.steps && (distanceM > NEAR_M || nth >= grounds.length), ask });
+          want.set(
+            name,
+            {
+              kind,
+              sector,
+              cell,
+              cause,
+              there: stood,
+              stale: stood && (!same || had?.stale),
+              some: same ? had!.some : undefined,
+              made: same ? had!.made : undefined,
+              tally: same ? had!.tally : undefined,
+              far: rank + Math.max(0, nth + 1 - grounds.length),
+              late: !kind.place!.steps && (distanceM > NEAR_M || nth >= grounds.length),
+              ask }
+          );
         }
       }); }); }
       this.omitted = Math.max(0, want.size - MOST_CELLS);
@@ -226,7 +280,9 @@ export class Placer {
     if (!coming) this.first = false;
     return changed;
   }
-  filled(kind: AnyKind, layer: number, frame: string): Cell[] { return [...this.held.values()].filter(h => h.there && h.kind === kind && h.cell.layer === layer && h.cell.frame === frame).map(h => h.cell); }
+  filled(kind: AnyKind, layer: number, frame: string): Cell[] {
+    return [...this.held.values()].filter(h => h.there && h.kind === kind && h.cell.layer === layer && h.cell.frame === frame).map(h => h.cell);
+  }
   standIns(): { kind: AnyKind; cell: Cell; tally: Counted }[] {
     return [...this.held.values()].flatMap(h => {
       if (h.there || h.far >= 1 || !h.tally) return [];

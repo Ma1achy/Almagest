@@ -2,7 +2,8 @@ import { seconds, type Moment } from '../../universe/time/clock';
 import { PI, qToEulerZyx } from '../../makers/motion/det';
 import type { CompiledBody, EnvironmentSpec } from '../../makers/motion/record';
 import type { MotionWay } from '../../makers/motion/way';
-import { poseBodyAt, type MotionCost, type MotionLevel, type PoseOptions, type Unreached } from './pose';
+import { poseBodyAt } from './pose';
+import type { MotionCost, MotionLevel, PoseOptions, Unreached } from './reach';
 
 export interface MotionInspection {
   bodyId: string;

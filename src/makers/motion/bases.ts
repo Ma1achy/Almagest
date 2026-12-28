@@ -1,68 +1,6 @@
-import type { Skeleton } from '../skeleton';
-import { failed, succeeded, type Result } from '../../core/result';
-import { densityOf } from '../stuffs/face';
-import { chance01, dcos, dsin, mix, vLen, vSub, vUnit, type Vec3 } from './det';
-import type { BodyRecord, ChainRecord, JointLimitsRad, JointRecord, MaterialRecord } from './record';
-
-// source: Wainwright et al. 1976, Mechanical Design in Organisms; Ashby 2011, Materials Selection in Mechanical Design.
-export const MATERIALS: Readonly<Record<string, MaterialRecord>> = {
-  vertebrate: { substance: 'flesh-and-bone', densityKgM3: densityOf('animal tissue'), modulusPa: 1.2e10, dampingRatio: 0.22 },
-  arthropod: { substance: 'chitin', densityKgM3: densityOf('arthropod cuticle'), modulusPa: 6.0e9, dampingRatio: 0.28 },
-  wood: { substance: 'green-wood', densityKgM3: densityOf('green wood'), modulusPa: 9.5e9, dampingRatio: 0.09 },
-  hemp: { substance: 'braided-fibre', densityKgM3: densityOf('hemp fibre'), modulusPa: 1.5e9, dampingRatio: 0.14 },
-  alloy: { substance: 'aluminium-truss', densityKgM3: densityOf('aluminium'), modulusPa: 6.9e10, dampingRatio: 0.06 },
-  steel: { substance: 'structural-steel', densityKgM3: densityOf('steel'), modulusPa: 2.0e11, dampingRatio: 0.04 },
-};
-
-const ballLimits = (rx: number, ry: number, rz: number): JointLimitsRad => ({
-  min: [-rx, -ry, -rz],
-  max: [rx, ry, rz],
-});
-
-const hingePitch = (minRad: number, maxRad: number): JointLimitsRad => ({
-  min: [-0.08, minRad, -0.08],
-  max: [0.08, maxRad, 0.08],
-});
-
-const fixedJointLimits: JointLimitsRad = { min: [0, 0, 0], max: [0, 0, 0] };
-
-function makeLegPair(
-  pair: number,
-  xM: number,
-  yAbsM: number,
-  hipZM: number,
-  thighM: number,
-  shinM: number,
-  footM: number,
-  radiusM: number,
-  canGallop = false,
-): { joints: JointRecord[]; chains: ChainRecord[] } {
-  const joints: JointRecord[] = [];
-  const chains: ChainRecord[] = [];
-  for (const side of [1, -1] as const) {
-    const tag = `${pair}.${side > 0 ? 'l' : 'r'}`;
-    const hipId = `hip.${tag}`, kneeId = `knee.${tag}`, ankleId = `ankle.${tag}`, footId = `foot.${tag}`;
-    const poleX = footM > 0 && pair === 0 ? -1 : 1;
-    const kneeLimits = poleX >= 0 ? hingePitch(-0.05, 2.35) : hingePitch(-2.35, 0.05);
-    joints.push(
-      { id: hipId, parent: 'root', restOffsetM: [xM, side * yAbsM, hipZM], restDir: [0.06 * poleX, 0, -1], lengthM: thighM, radiusM, limitsRad: ballLimits(0.85, 1.55, 0.75) },
-      { id: kneeId, parent: hipId, restOffsetM: [0.05 * poleX * thighM, 0, -0.998 * thighM], restDir: [-0.08 * poleX, 0, -1], lengthM: shinM, radiusM: 0.78 * radiusM, limitsRad: kneeLimits },
-    );
-    if (footM > 0) {
-      joints.push(
-        { id: ankleId, parent: kneeId, restOffsetM: [-0.06 * poleX * shinM, 0, -0.998 * shinM], restDir: [0.2 * poleX, 0, -1], lengthM: footM, radiusM: 0.62 * radiusM, limitsRad: ballLimits(0.65, 1.55, 0.55) },
-        { id: footId, parent: ankleId, restOffsetM: [0.05 * poleX * footM, 0, -0.998 * footM], lengthM: 0.04, radiusM: 0.7 * radiusM, limitsRad: ballLimits(0.45, 0.75, 0.35), foot: { soleRadiusM: 0.6 * radiusM, printLengthM: 2.2 * radiusM, grip: 0.85 } },
-      );
-      chains.push({ id: `leg.${tag}`, role: 'leg', joints: [hipId, kneeId, ankleId, footId], side, pair, poleDir: [poleX, 0.1 * side, 0], canGallop });
-    } else {
-      joints.push(
-        { id: footId, parent: kneeId, restOffsetM: [-0.05 * shinM, 0, -0.998 * shinM], lengthM: 0.04, radiusM: 0.7 * radiusM, limitsRad: ballLimits(0.45, 0.75, 0.35), foot: { soleRadiusM: 0.6 * radiusM, printLengthM: 2.2 * radiusM, grip: 0.85 } },
-      );
-      chains.push({ id: `leg.${tag}`, role: 'leg', joints: [hipId, kneeId, footId], side, pair, poleDir: [1, 0.15 * side, 0], canGallop });
-    }
-  }
-  return { joints, chains };
-}
+import { dcos, dsin, vUnit, type Vec3 } from './det';
+import { MATERIALS, ballLimits, fixedJointLimits, hingePitch, makeLegPair } from './parts';
+import type { BodyRecord, ChainRecord, JointRecord } from './record';
 
 export const QUADRUPED_BASE: BodyRecord = (() => {
   const hind = makeLegPair(0, -0.52, 0.18, -0.02, 0.36, 0.34, 0.16, 0.055, true);
@@ -267,13 +205,29 @@ export const ROVER_BASE: BodyRecord = {
   joints: [
     { id: 'root', parent: null, restOffsetM: [0, 0, 0.52], restDir: [1, 0, 0], lengthM: 1.4, radiusM: 0.26, massKg: 145, limitsRad: ballLimits(0.35, 0.35, 0.5) },
     { id: 'susp.fl', parent: 'root', restOffsetM: [0.58, 0.48, -0.14], restDir: [0, 0, -1], lengthM: 0.16, radiusM: 0.04, limitsRad: ballLimits(0.25, 0.25, 0.65) },
-    { id: 'wheel.fl', parent: 'susp.fl', restOffsetM: [0, 0.06, -0.14], restDir: [0, 1, 0], lengthM: 0.12, radiusM: 0.24, limitsRad: { min: [-0.1, -1e6, -0.6], max: [0.1, 1e6, 0.6], spinAxis: [0, 1, 0] }, foot: { soleRadiusM: 0.24, printLengthM: 0.18, grip: 0.9 } },
+    {
+      id: 'wheel.fl', parent: 'susp.fl', restOffsetM: [0, 0.06, -0.14], restDir: [0, 1, 0], lengthM: 0.12, radiusM: 0.24,
+      limitsRad: { min: [-0.1, -1e6, -0.6], max: [0.1, 1e6, 0.6], spinAxis: [0, 1, 0] },
+      foot: { soleRadiusM: 0.24, printLengthM: 0.18, grip: 0.9 },
+    },
     { id: 'susp.fr', parent: 'root', restOffsetM: [0.58, -0.48, -0.14], restDir: [0, 0, -1], lengthM: 0.16, radiusM: 0.04, limitsRad: ballLimits(0.25, 0.25, 0.65) },
-    { id: 'wheel.fr', parent: 'susp.fr', restOffsetM: [0, -0.06, -0.14], restDir: [0, -1, 0], lengthM: 0.12, radiusM: 0.24, limitsRad: { min: [-0.1, -1e6, -0.6], max: [0.1, 1e6, 0.6], spinAxis: [0, 1, 0] }, foot: { soleRadiusM: 0.24, printLengthM: 0.18, grip: 0.9 } },
+    {
+      id: 'wheel.fr', parent: 'susp.fr', restOffsetM: [0, -0.06, -0.14], restDir: [0, -1, 0], lengthM: 0.12, radiusM: 0.24,
+      limitsRad: { min: [-0.1, -1e6, -0.6], max: [0.1, 1e6, 0.6], spinAxis: [0, 1, 0] },
+      foot: { soleRadiusM: 0.24, printLengthM: 0.18, grip: 0.9 },
+    },
     { id: 'susp.rl', parent: 'root', restOffsetM: [-0.58, 0.48, -0.14], restDir: [0, 0, -1], lengthM: 0.16, radiusM: 0.04, limitsRad: ballLimits(0.25, 0.25, 0.1) },
-    { id: 'wheel.rl', parent: 'susp.rl', restOffsetM: [0, 0.06, -0.14], restDir: [0, 1, 0], lengthM: 0.12, radiusM: 0.24, limitsRad: { min: [-0.1, -1e6, -0.1], max: [0.1, 1e6, 0.1], spinAxis: [0, 1, 0] }, foot: { soleRadiusM: 0.24, printLengthM: 0.18, grip: 0.9 } },
+    {
+      id: 'wheel.rl', parent: 'susp.rl', restOffsetM: [0, 0.06, -0.14], restDir: [0, 1, 0], lengthM: 0.12, radiusM: 0.24,
+      limitsRad: { min: [-0.1, -1e6, -0.1], max: [0.1, 1e6, 0.1], spinAxis: [0, 1, 0] },
+      foot: { soleRadiusM: 0.24, printLengthM: 0.18, grip: 0.9 },
+    },
     { id: 'susp.rr', parent: 'root', restOffsetM: [-0.58, -0.48, -0.14], restDir: [0, 0, -1], lengthM: 0.16, radiusM: 0.04, limitsRad: ballLimits(0.25, 0.25, 0.1) },
-    { id: 'wheel.rr', parent: 'susp.rr', restOffsetM: [0, -0.06, -0.14], restDir: [0, -1, 0], lengthM: 0.12, radiusM: 0.24, limitsRad: { min: [-0.1, -1e6, -0.1], max: [0.1, 1e6, 0.1], spinAxis: [0, 1, 0] }, foot: { soleRadiusM: 0.24, printLengthM: 0.18, grip: 0.9 } },
+    {
+      id: 'wheel.rr', parent: 'susp.rr', restOffsetM: [0, -0.06, -0.14], restDir: [0, -1, 0], lengthM: 0.12, radiusM: 0.24,
+      limitsRad: { min: [-0.1, -1e6, -0.1], max: [0.1, 1e6, 0.1], spinAxis: [0, 1, 0] },
+      foot: { soleRadiusM: 0.24, printLengthM: 0.18, grip: 0.9 },
+    },
     { id: 'mast', parent: 'root', restOffsetM: [0.35, 0.18, 0.22], restDir: [0, 0, 1], lengthM: 0.48, radiusM: 0.035, limitsRad: ballLimits(0.1, 0.4, 1.5) },
     { id: 'cam', parent: 'mast', restOffsetM: [0, 0, 0.48], restDir: [1, 0, 0], lengthM: 0.16, radiusM: 0.06, limitsRad: ballLimits(0.2, 1.1, 2.4) },
   ],
@@ -324,7 +278,11 @@ export const LANDER_BASE: BodyRecord = (() => {
     joints.push(
       { id: upperId, parent: 'root', restOffsetM: [0.72 * cx, 0.72 * cy, -0.18], restDir: vUnit([0.75 * cx, 0.75 * cy, -0.66]), lengthM: 0.92, radiusM: 0.055, limitsRad: ballLimits(1.2, 1.2, 0.75) },
       { id: lowerId, parent: upperId, restOffsetM: [0.6 * cx, 0.6 * cy, -0.58], restDir: vUnit([0.35 * cx, 0.35 * cy, -0.94]), lengthM: 0.84, radiusM: 0.045, limitsRad: ballLimits(1.4, 1.4, 0.75) },
-      { id: padId, parent: lowerId, restOffsetM: [0.28 * cx, 0.28 * cy, -0.76], restDir: [0, 0, -1], lengthM: 0.08, radiusM: 0.2, limitsRad: ballLimits(0.65, 0.65, 0.4), foot: { soleRadiusM: 0.06, printLengthM: 0.4, grip: 0.95, pad: true } },
+      {
+        id: padId, parent: lowerId, restOffsetM: [0.28 * cx, 0.28 * cy, -0.76], restDir: [0, 0, -1],
+        lengthM: 0.08, radiusM: 0.2, limitsRad: ballLimits(0.65, 0.65, 0.4),
+        foot: { soleRadiusM: 0.06, printLengthM: 0.4, grip: 0.95, pad: true },
+      },
     );
     chains.push({
       id: `lander-leg.${i}`,
@@ -423,139 +381,3 @@ export const MOTION_BASES: Readonly<Record<string, BodyRecord>> = {
   rope: ROPE_BASE,
   tree: BOUGH_TREE_BASE,
 };
-
-export function varyBodyRecord(base: BodyRecord, seed: number, variantId = `${base.id}-v${seed >>> 0}`): BodyRecord {
-  const r = base.ranges ?? {};
-  const pickRange = (key: string, idx: number, fallback: readonly [number, number] = [0.85, 1.18]) => {
-    const [lo, hi] = r[key] ?? fallback;
-    return mix(lo, hi, chance01(seed, 'motion.vary', idx));
-  };
-  const overallScale = pickRange('trunkScale', 1);
-  const legScale = pickRange('legScale', 2, [0.85, 1.2]);
-  const massFactor = pickRange('massScale', 3, [0.8, 1.25]);
-  const legJointIds = new Set(base.chains.filter(c => c.role === 'leg').flatMap(c => c.joints));
-
-  const joints: JointRecord[] = base.joints.map(j => {
-    const s = legJointIds.has(j.id) ? legScale : overallScale;
-    return {
-      ...j,
-      restOffsetM: [j.restOffsetM[0] * s, j.restOffsetM[1] * s, j.restOffsetM[2] * s],
-      lengthM: j.lengthM * s,
-      radiusM: j.radiusM * Math.sqrt(s),
-      ...(j.massKg !== undefined && { massKg: j.massKg * massFactor * s * s * s }),
-      ...(j.foot && {
-        foot: {
-          ...j.foot,
-          soleRadiusM: j.foot.soleRadiusM * Math.sqrt(s),
-          printLengthM: j.foot.printLengthM * s,
-        },
-      }),
-    };
-  });
-
-  return {
-    ...base,
-    id: variantId,
-    trunkHalfLengthM: base.trunkHalfLengthM * overallScale,
-    trunkHalfWidthM: base.trunkHalfWidthM * overallScale,
-    bellyClearanceM: base.bellyClearanceM * legScale,
-    joints,
-  };
-}
-
-export function blendBodyRecords(a: BodyRecord, b: BodyRecord, share: number, blendedId = `${a.id}-blend-${b.id}`): BodyRecord {
-  const bById = new Map(b.joints.map(j => [j.id, j]));
-  const joints: JointRecord[] = a.joints.map(ja => {
-    const jb = bById.get(ja.id);
-    if (!jb) return ja;
-    return {
-      ...ja,
-      restOffsetM: [
-        mix(ja.restOffsetM[0], jb.restOffsetM[0], share),
-        mix(ja.restOffsetM[1], jb.restOffsetM[1], share),
-        mix(ja.restOffsetM[2], jb.restOffsetM[2], share),
-      ],
-      lengthM: mix(ja.lengthM, jb.lengthM, share),
-      radiusM: mix(ja.radiusM, jb.radiusM, share),
-      limitsRad: {
-        min: [
-          mix(ja.limitsRad.min[0], jb.limitsRad.min[0], share),
-          mix(ja.limitsRad.min[1], jb.limitsRad.min[1], share),
-          mix(ja.limitsRad.min[2], jb.limitsRad.min[2], share),
-        ],
-        max: [
-          mix(ja.limitsRad.max[0], jb.limitsRad.max[0], share),
-          mix(ja.limitsRad.max[1], jb.limitsRad.max[1], share),
-          mix(ja.limitsRad.max[2], jb.limitsRad.max[2], share),
-        ],
-        ...(ja.limitsRad.spinAxis && { spinAxis: ja.limitsRad.spinAxis }),
-      },
-    };
-  });
-  return {
-    ...a,
-    id: blendedId,
-    trunkHalfLengthM: mix(a.trunkHalfLengthM, b.trunkHalfLengthM, share),
-    trunkHalfWidthM: mix(a.trunkHalfWidthM, b.trunkHalfWidthM, share),
-    bellyClearanceM: mix(a.bellyClearanceM, b.bellyClearanceM, share),
-    joints,
-  };
-}
-
-export interface NoRods { kind: 'no-rods'; body: string }
-
-export function boughBodyFromSkeleton(id: string, skeleton: Skeleton, maxRods = 32): Result<BodyRecord, NoRods> {
-  const coarse = skeleton.levels[0];
-  if (!coarse?.radiiM.length) return failed({ kind: 'no-rods', body: id });
-  const ends = Array.from({ length: Math.min(maxRods, coarse.radiiM.length) }, (_, i): { a: Vec3; b: Vec3; r: number } => {
-    const end = (k: number): Vec3 => [coarse.ends[6 * i + k]!, coarse.ends[6 * i + k + 1]!, coarse.ends[6 * i + k + 2]!];
-    return { a: end(0), b: end(3), r: Math.max(0.008, coarse.radiiM[i]!) };
-  });
-  const joints: JointRecord[] = [];
-  const chains: ChainRecord[] = [];
-  for (let i = 0; i < ends.length; i++) {
-    const seg = ends[i]!;
-    let parentIdx = -1;
-    let bestDist = Infinity;
-    for (let p = 0; p < i; p++) {
-      const d = vLen(vSub(seg.a, ends[p]!.b));
-      if (d < bestDist) {
-        bestDist = d;
-        parentIdx = p;
-      }
-    }
-    const parentId = parentIdx >= 0 ? `rod.${parentIdx}` : null;
-    const parentOrigin = parentIdx >= 0 ? ends[parentIdx]!.a : ([0, 0, 0] as Vec3);
-    const span = vSub(seg.b, seg.a);
-    const len = Math.max(0.05, vLen(span));
-    const lim = parentIdx < 0 ? 0.16 : 0.42;
-    const jointId = `rod.${i}`;
-    joints.push({
-      id: jointId,
-      parent: parentId,
-      restOffsetM: vSub(seg.a, parentOrigin),
-      restDir: vUnit(span, [0, 0, 1]),
-      lengthM: len,
-      radiusM: seg.r,
-      limitsRad: ballLimits(lim, lim, 0.5 * lim),
-    });
-    chains.push({
-      id: `bough.${i}`,
-      role: 'swing',
-      kind: 'bough',
-      joints: [jointId],
-      windAreaM2: Math.max(0.1, 6 * len * seg.r),
-      dampingRatio: parentIdx < 0 ? 0.09 : 0.15,
-    });
-  }
-  return succeeded({
-    id,
-    material: MATERIALS.wood!,
-    grounded: true,
-    trunkHalfLengthM: ends[0]?.r ?? 0.2,
-    trunkHalfWidthM: ends[0]?.r ?? 0.2,
-    bellyClearanceM: 0,
-    joints,
-    chains,
-  });
-}

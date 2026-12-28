@@ -19,7 +19,7 @@ describe('solar-neighbourhood catalogue', () => {
   const stars = catalogueStars(kpc);
   it('holds the naked-eye sky', () => {
     expect(stars.length).toBeGreaterThan(8000);
-    // Sirius, V = -1.46, at 2.6 pc; r is about 0.1 mag fainter for an A1 star.
+    // source: Sirius, V = -1.46, at 2.6 pc; r is about 0.1 mag fainter for an A1 star.
     const sirius = stars.reduce((a, b) => apparent(b) < apparent(a) ? b : a);
     expect(apparent(sirius)).toBeGreaterThan(-1.8);
     expect(apparent(sirius)).toBeLessThan(-1.0);
@@ -27,14 +27,12 @@ describe('solar-neighbourhood catalogue', () => {
       .toBeCloseTo(.0026, 3);
   });
   it('owns every catalogue star and nothing the Sun sees fainter', () => {
-    // The rule is in r and the selection in V: allow V - r for the reddest stars.
     let owned = 0;
     for (const s of stars) {
       expect(apparent(s)).toBeLessThan(CATALOGUE_V + .5);
       owned += +ownedByCatalogue(s.x, s.y, s.z, s.lum1e6LsunR, kpc);
     }
     expect(owned / stars.length).toBeGreaterThan(.85);
-    // A solar-type star at 100 pc (V ~ 9.8) stays procedural; an A0 V star there is owned.
     const at = [SUN_POSITION[0] + .1 / kpc, SUN_POSITION[1], SUN_POSITION[2]] as const;
     expect(ownedByCatalogue(...at, 1e-6, kpc)).toBe(false);
     expect(ownedByCatalogue(...at, 50e-6, kpc)).toBe(true);

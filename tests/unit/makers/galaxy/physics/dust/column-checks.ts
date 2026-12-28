@@ -15,7 +15,6 @@ import {
   SplatArchetype,
 } from '../../../../../../src/makers/galaxy/types';
 
-// Read the actual packed scene, including half-precision optical depths.
 const seed = 628;
 const scene = generateProceduralSplats({ ...PRESETS.spiral, seed });
 const camera = defaultCamera(512, 512);
@@ -99,7 +98,6 @@ function cdf(x: number) {
   return x < 0 ? tail : 1 - tail;
 }
 
-// Integrate the Gaussian envelopes along the finite S5 foreground segment.
 function av(degrees: number) {
   const vertical = Math.abs(degrees) === 90;
   const [eyeX, eyeY, zCam] = camera.flyPos!;

@@ -20,7 +20,6 @@ export function packShares(page: Page, shares: Float64Array, sum: Float64Array):
   }
 }
 
-/** What holds for a whole page of these heights (m, by the page's own nodes 0 to 64). */
 export function bounds(radiusM: number, face: number, level: number, i: number, j: number, h: (x: number, y: number) => number): Pick<Page, 'midM' | 'lowM' | 'highM' | 'steepest'> {
   let lowM = Infinity, highM = -Infinity, steepest = 0;
   const at = (x: number, y: number) => direction(face, nodeAt(level, i * CELLS + x), nodeAt(level, j * CELLS + y));

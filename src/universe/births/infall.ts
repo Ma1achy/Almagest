@@ -164,7 +164,7 @@ export function jetStateAt(
   const escapeMs = Math.sqrt(2 * G * currentStarKg / Math.max(starRadiusM, 0.2 * SUN_M));
   const launchSpeedKmPerS = clamp(0.85 * escapeMs / 1000, 95, 850);
   const halfAngleRad = (ysoClass === 'class-0' ? 4.5 : 3.2) * DEG_RAD;
-  const kineticWatts = 0.5 * massFluxKgPerS * (launchSpeedKmPerS * 1000) ** 2;
+  const kineticWatts = 0.5 * massFluxKgPerS * det.whole(launchSpeedKmPerS * 1000, 2);
   const lineLuminositySuns = clamp((0.04 * kineticWatts) / SUN_W, 1e-6, 0.5);
   const emissionLines = ysoClass === 'class-0' ? 'molecular-H2-CO-SiO' : 'atomic-Halpha-SII-OI';
 
@@ -183,11 +183,11 @@ export function jetStateAt(
     const serial = Number(born & 0xffffffn) * 2 + Number(i >= 5);
     const speed = launchSpeedKmPerS * (0.92 + 0.16 * draw(seed, 'birth.jet.v', serial));
     const distanceAu = speed * ageYears * kmPerYrToAu;
-    const precPhase = 2 * Math.PI * (Number(born) * cadenceYr / precessionPeriodYr + draw(seed, 'birth.jet.p0'));
-    const radiusAu = 2.5 + distanceAu * Math.tan(halfAngleRad);
+    const precession = det.turn(Number(born) * cadenceYr / precessionPeriodYr + draw(seed, 'birth.jet.p0'));
+    const radiusAu = 2.5 + distanceAu * det.tan(halfAngleRad);
     for (const lobe of [1, -1] as const) {
-      const lateralX = lobe * distanceAu * wiggleAngle * det.cos(precPhase);
-      const lateralY = lobe * distanceAu * wiggleAngle * det.sin(precPhase);
+      const lateralX = lobe * distanceAu * wiggleAngle * precession.c;
+      const lateralY = lobe * distanceAu * wiggleAngle * precession.s;
       knots.push({
         lobe,
         index: i,

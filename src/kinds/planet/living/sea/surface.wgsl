@@ -1,5 +1,3 @@
-// Light in a sea, for whoever lights or looks through water: the planet's trace (kinds/planet/living/sea/water.wgsl) and things (engine/surface/item-light.wgsl). The table is made by
-// makers/worlds/living/water.ts and lies behind the air's. Lengths in m, light as elsewhere for a sun of one unit. Goes with body/light and body/air.
 const WATER_STEPS = 24u;
 const WATER_N = 1.34;
 const W_DEPTHS = 16u;
@@ -66,7 +64,7 @@ fn deep_past(z: f32) -> vec3f {
 fn deep_eye_m(b: Ball) -> f32 { return -1000.0 * b.power / (b.dist + b.radius); }
 fn deep_keeps() -> vec3f { return air.water[0].rgb + air.water[1].rgb + air.water[2].rgb * (1.0 - air.water[2].w); }
 struct DeepWay { light: vec3f, left: vec3f }
-// Small lamps in the water (mist.wgsl has those in air), by `lamp` and `water_ray` of makers/alien-seas/core/planet-ocean/src/dive/trace.rs. p: m from the eye on the view's axes. Shadows as there.
+// source: makers/alien-seas/core/planet-ocean/src/dive/trace.rs (lamp, water_ray)
 fn deep_lamp_at(i: u32, p: vec3f) -> LampHere {
   let a = air.lamps[2u * i];
   let q = a.xyz - p;

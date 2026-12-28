@@ -3,7 +3,10 @@ import type { LatticeCell } from '../../universe/interface';
 import { octantOf, parentOf, standNumber, standShares, standsPerOctant, standsSide, stoodFor, tileMpc, type Stood } from '../../universe/web/stands';
 import { Shape } from '../debug-picture/scene';
 import { growFrom, lightBits } from '../level/growth';
-import { lightStrength, MARK_STRIDE, packFormColour, STANDS_SLOT, type GrowsFrom } from './tree';
+import { lightStrength, packFormColour } from './colour';
+import { STANDS_SLOT } from './tree';
+import { MARK_STRIDE } from './cell-marks';
+import type { GrowsFrom } from './entries';
 
 export interface SeaBlock { slot: number; words: Uint32Array; count: number; number: number; lightSun: number; space: number; lo: Vec3; hi: Vec3 }
 export interface SeaTile extends LatticeCell {
@@ -27,7 +30,8 @@ function lookOf(level: number) {
   let look = looks.get(level);
   if (!look) {
     const stood = stoodFor(level), each = stood.number * (tileMpc(level) / 2 / standsSide(level)) ** 3;
-    looks.set(level, look = { ...stood, strength: lightStrength(stood.lightSun / stood.number), light: lightBits(stood.lightSun / stood.number * Math.max(1, each)), sizePx: 1 + .03 * Math.log2(Math.max(1, each)) });
+    looks.set(level, look = { ...stood, strength: lightStrength(stood.lightSun / stood.number),
+      light: lightBits(stood.lightSun / stood.number * Math.max(1, each)), sizePx: 1 + .03 * Math.log2(Math.max(1, each)) });
   }
   return look;
 }
@@ -49,7 +53,8 @@ export class WebSea {
   put({ level, cell }: LatticeCell, places?: Float32Array, bornS?: number) {
     const name = nameOf({ level, cell }), wide = tileMpc(level), parent = this.tiles.get(nameOf(parentOf({ level, cell })));
     let covered = standsSide(level) ? 0 : WHOLE;
-    for (let octant = 0; octant < 8; octant++) if (this.tiles.has(nameOf({ level: level + 1, cell: [2 * cell[0] + (octant >> 2), 2 * cell[1] + (octant >> 1 & 1), 2 * cell[2] + (octant & 1)] }))) covered |= 1 << octant;
+    for (let octant = 0; octant < 8; octant++) if (this.tiles.has(nameOf({ level: level + 1,
+      cell: [2 * cell[0] + (octant >> 2), 2 * cell[1] + (octant >> 1 & 1), 2 * cell[2] + (octant & 1)] }))) covered |= 1 << octant;
     this.tiles.set(name, { level, cell, name, wide, corner: cell.map(c => c * wide) as Vec3, places, covered, bornS: parent && bornS, blocks: [] });
     if (parent) parent.covered |= 1 << octantOf({ level, cell });
   }

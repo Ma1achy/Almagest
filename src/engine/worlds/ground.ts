@@ -4,9 +4,7 @@ import { viewAxes } from '../../core/camera/view-axes';
 import type { Vector3 } from '../../core/light/sunlight';
 
 export interface Ground {
-  /** On the ground's axes, metres from the centre of the sphere. */
   origin: Vector3;
-  /** Rows of the turn from ground to view axes; the fourth numbers are the origin from the eye, metres. */
   view: Float32Array;
 }
 

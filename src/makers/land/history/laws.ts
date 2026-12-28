@@ -35,7 +35,6 @@ export const heatRate = (dT: number, day: number, strength: number): number => (
 export const windThreshold = (d: number, rhoS: number, rho: number, g: number): number => 0.111 * Math.sqrt((rhoS - rho) / rho * g * d + 3e-4 / (rho * d));
 // source: Kok et al. 2012 (search; fit by density ratio)
 export const impactRatio = (rhoS: number, rho: number): number => clamp(0.8 * (2200 / (rhoS / rho)) ** 0.42, 0.1, 1.0);
-/** Grain width most easily moved, m. DERIVED: the minimum of the law above. */
 export const easyGrain = (rhoS: number, rho: number, g: number): number => Math.sqrt(3e-4 / ((rhoS - rho) * g));
 // source: Bagnold flux, constant 2.6 ESTIMATE (kg/m/s)
 export const sandFlux = (u: number, ut: number, rho: number, g: number): number => (u > ut ? 2.6 * rho / g * u ** 3 * (1 - ut / u) * (1 + ut / u) ** 2 : 0);

@@ -2,8 +2,9 @@ import { fft2 } from '../fft';
 import { clean, type Clean, type Planes } from './planes';
 import { layout, PILOTS } from '../tile';
 
-/** `period`: pixels of this picture along one tile; `turn` in radians; the score is in standard deviations of noise. */
-export interface Guess { period: number; turn: number; mirror: boolean; score: number }
+type Pixels = number;
+type Radians = number;
+export interface Guess { period: Pixels; turn: Radians; mirror: boolean; score: number }
 
 export function power(p: Planes, parts: Clean[], n: number): Float32Array {
   const hann = Float32Array.from({ length: n }, (_, i) => Math.sin(Math.PI * (i + .5) / n) ** 2);

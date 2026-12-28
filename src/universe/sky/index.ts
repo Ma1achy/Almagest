@@ -1,3 +1,4 @@
+import * as det from '../det';
 import { keyOf, addressRow } from '../rows';
 import { addLight } from '../census/starlight';
 import { ENTRY_BYTES, type FarEntries, type Place, type Vec3 } from '../interface';
@@ -18,8 +19,8 @@ const ARCSEC = 648000 / Math.PI, SKY_TILE_PX = 16, MPC_PC = 1e6;
 const cross = (p: Vec3, q: Vec3): Vec3 => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
 // source: cloud/names-and-search (search/walk.ts)
 export function axesOf(z: Vec3, turnRad: number): [Vec3, Vec3, Vec3] {
-  let x = cross(Math.abs(z[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], z); const l = Math.hypot(...x); x = x.map(v => v / l) as Vec3;
-  const y = cross(z, x), C = Math.cos(turnRad), S = Math.sin(turnRad);
+  let x = cross(Math.abs(z[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], z); const l = det.hypot(...x); x = x.map(v => v / l) as Vec3;
+  const y = cross(z, x), { c: C, s: S } = det.turn(turnRad / (2 * Math.PI));
   return [x.map((v, i) => C * v + S * y[i]!) as Vec3, y.map((v, i) => C * v - S * x[i]!) as Vec3, z];
 }
 
@@ -35,7 +36,7 @@ export interface Seen {
 const octahedral = (u: number, v: number): Vec3 => {
   let x = u, y = v; const z = 1 - Math.abs(u) - Math.abs(v);
   if (z < 0) { x = (1 - Math.abs(v)) * (u < 0 ? -1 : 1); y = (1 - Math.abs(u)) * (v < 0 ? -1 : 1); }
-  const l = Math.hypot(x, y, z); return [x / l, y / l, z / l];
+  const l = det.hypot(x, y, z); return [x / l, y / l, z / l];
 };
 const PATCHY = new Set([4, 5, 7]);
 
@@ -56,7 +57,7 @@ export function readEntries(e: FarEntries, from: Place, most = Infinity, start =
       key: keyOf(addressRow(e, i)), eta: e.eta[i],
       row: i, name: [e.name[2 * i]!, e.name[2 * i + 1]!], at, light, ball,
       axis: octahedral(v.getInt16(o + 24, true) / 32767, v.getInt16(o + 26, true) / 32767), turn: v.getUint16(o + 28, true) / 65536,
-      z: 2 ** (v.getUint16(o + 30, true) / 5000) - 1, kind: flags >> 4 & 15, satellite: !!(flags & 1), fade: (flags >> 8) / 255,
+      z: det.pow(2, v.getUint16(o + 30, true) / 5000) - 1, kind: flags >> 4 & 15, satellite: !!(flags & 1), fade: (flags >> 8) / 255,
       ballKpc: L(44) / 1000, discKpc: L(46) / 1000, flat: Math.min(1, 1.2 * v.getUint8(o + 48) / 255), round: v.getUint8(o + 49) / 255,
       dustPower: L(56), dustK: Math.max(5, v.getUint8(o + 54)), radio: L(58), xray: L(60) * 1e30,
     });
@@ -75,24 +76,24 @@ export function plainLight(suns: number, recent: number): Float32Array {
 export const ballShare = (ball: number, recent: number) => Float32Array.from(YOUNG, y => Math.min(1, ball / (1 - recent + recent * y)));
 
 const HC_UM_K = 14387.77;
-const body = (um: number, T: number) => { const x = HC_UM_K / (um * T); return x > 600 ? 0 : 15 / Math.PI ** 4 * x ** 4 / Math.expm1(Math.max(1e-9, x)); };
+const body = (um: number, T: number) => { const x = HC_UM_K / (um * T); return x > 600 ? 0 : 15 / det.whole(Math.PI, 4) * det.whole(x, 4) / det.expm1(Math.max(1e-9, x)); };
 const SUN_R_LSUN = 0.71, R_UM = 0.6166, R_HZ = 2.99792458e14 / R_UM, LSUN_W = 3.828e26;
 // source: docs/universe-catalogue.md section 4
 export function spectrumAt(s: Pick<Seen, 'light' | 'dustPower' | 'dustK' | 'radio' | 'xray'>, um: number): number {
   let sum = um > 0.0912 && um < 60 ? lightAt(s.light, 0, um) : 0;
   if (um > 3) sum += s.dustPower * grey(um, s.dustK) / SUN_R_LSUN * (um / R_UM);
   const unitWPerHz = SUN_R_LSUN * LSUN_W / R_HZ;
-  if (um > 100) sum += s.radio / unitWPerHz * (um / 214137) ** 0.75;
+  if (um > 100) sum += s.radio / unitWPerHz * det.pow(um / 214137, 0.75);
   const keV = 1.23984198e-3 / um;
-  if (keV > 0.1 && keV < 100) sum += s.xray * 1e-7 / unitWPerHz * keV ** -0.8 * XRAY_PER_HZ;
+  if (keV > 0.1 && keV < 100) sum += s.xray * 1e-7 / unitWPerHz * det.pow(keV, -0.8) * XRAY_PER_HZ;
   return sum;
 }
-const XRAY_PER_HZ = 0.2 / (10 ** 0.2 - 2 ** 0.2) / 2.41799e17;
+const XRAY_PER_HZ = 0.2 / (det.pow10(0.2) - det.pow(2, 0.2)) / 2.41799e17;
 const greys = new Map<number, number>();
 function grey(um: number, T: number) {
   let n = greys.get(T);
-  if (n === undefined) { n = 0; for (let i = 0; i < 200; i++) { const l = 3 * 10 ** (3.5 * i / 199); n += body(l, T) * (l / 100) ** -1.6 * Math.LN10 * 3.5 / 199; } greys.set(T, n); }
-  return body(um, T) * (um / 100) ** -1.6 / n;
+  if (n === undefined) { n = 0; for (let i = 0; i < 200; i++) { const l = 3 * det.pow10(3.5 * i / 199); n += body(l, T) * det.pow(l / 100, -1.6) * Math.LN10 * 3.5 / 199; } greys.set(T, n); }
+  return body(um, T) * det.pow(um / 100, -1.6) / n;
 }
 /** nMgy of one Sun's r light per frequency at a comoving distance, for a source at redshift z seen by an eye of today: 1 / d_L^2 times the band's own stretch. */
 export const dimming = (mpc: number, z: number) => NMGY / (mpc * mpc * (1 + z));
@@ -100,8 +101,8 @@ export const dimming = (mpc: number, z: number) => NMGY / (mpc * mpc * (1 + z));
 export function firstLight(um: number, zEye = 0): number {
   const T = T0 * (1 + zEye), x = HC_UM_K / (um * T);
   if (!(um > 0) || x > 600) return 0;
-  const nu = 2.99792458e14 / um, B = 2 * 6.62607015e-34 * nu ** 3 / 2.99792458e8 ** 2 / Math.expm1(x);
-  return B / ARCSEC ** 2 / 3.6307805e-32;
+  const nu = 2.99792458e14 / um, B = 2 * 6.62607015e-34 * det.whole(nu, 3) / det.whole(2.99792458e8, 2) / det.expm1(x);
+  return B / (ARCSEC * ARCSEC) / 3.6307805e-32;
 }
 
 export interface View {
@@ -117,14 +118,14 @@ export const halfLight = (s: Seen) => Math.max(s.discKpc * (1 - s.ball[4]!) + s.
 export function project(v: View, at: Vec3): { x: number; y: number; depth: number; d: Vec3; distance: number } | null {
   const u = [at[0] - v.eye[0], at[1] - v.eye[1], at[2] - v.eye[2]], r = v.rotation;
   const d = v.axes.map(a => a[0] * u[0]! + a[1] * u[1]! + a[2] * u[2]!) as Vec3;
-  const depth = -(d[0] * r[6]! + d[1] * r[7]! + d[2] * r[8]!), distance = Math.hypot(...d);
+  const depth = -(d[0] * r[6]! + d[1] * r[7]! + d[2] * r[8]!), distance = det.hypot(...d);
   if (!(depth > 1e-3 * distance)) return null;
   return { x: v.width / 2 + v.focal * (d[0] * r[0]! + d[1] * r[1]! + d[2] * r[2]!) / depth, y: v.height / 2 + v.focal * (d[0] * r[3]! + d[1] * r[4]! + d[2] * r[5]!) / depth, depth, d, distance };
 }
 type Projected = NonNullable<ReturnType<typeof project>>;
 const sizeAt = (v: View, s: Seen, distance: number) => halfLight(s) * nearer(s) / 1000 / distance * v.focal;
 /** Half-light radius in pixels by distance alone, wherever the eye looks. */
-export const sizeAround = (v: View, s: Seen, at: Vec3 = s.at) => sizeAt(v, s, Math.hypot(at[0] - v.eye[0], at[1] - v.eye[1], at[2] - v.eye[2]));
+export const sizeAround = (v: View, s: Seen, at: Vec3 = s.at) => sizeAt(v, s, det.hypot(at[0] - v.eye[0], at[1] - v.eye[1], at[2] - v.eye[2]));
 function beside(v: View, p: Projected, size: number) {
   const reach = 6 * size;
   return p.x < -reach || p.y < -reach || p.x > v.width + reach || p.y > v.height + reach;
@@ -191,7 +192,7 @@ export function skyTable(v: View, list: readonly Seen[], waves: readonly number[
     const nx3 = dy * tz - dz * ty, ny3 = dz * tx - dx * tz, nz3 = dx * ty - dy * tx;
     let ax = nx3 * r0! + ny3 * r1! + nz3 * r2!, ay = nx3 * r3! + ny3 * r4! + nz3 * r5!;
     const l = Math.sqrt(ax * ax + ay * ay); if (l > 1e-9 * distance) { ax /= l; ay /= l; } else { ax = 1; ay = 0; }
-    const arcsec = ARCSEC / distance / 1000 * nearer(s), thin = Math.sqrt(m2 + (1 - m2) * s.flat ** 2), ball = Math.sqrt(m2 + (1 - m2) * s.round ** 2), phase = s.turn * 2 * Math.PI;
+    const arcsec = ARCSEC / distance / 1000 * nearer(s), thin = Math.sqrt(m2 + (1 - m2) * det.whole(s.flat, 2)), ball = Math.sqrt(m2 + (1 - m2) * det.whole(s.round, 2)), phase = s.turn * 2 * Math.PI;
     const small = half * arcsec < 0.7 * pitch;
     const before = { rows, listed, sharps };
     for (let part = small ? 0 : 1; part <= (small ? 0 : 2); part++) {
@@ -266,7 +267,7 @@ export function unresolved(mean: Float32Array, knots: Float64Array, waves: reado
       const row = mean.subarray(8 * k, 8 * k + 8);
       if (rest > 0.0912 && rest < 60 && row[4]! > 0) sum += NMGY * lightAt(row, 0, rest) / (1 + z) * hydrogen(um, z) * d;
     }
-    return sum / ARCSEC ** 2;
+    return sum / (ARCSEC * ARCSEC);
   });
 }
 const chiOf = (z: number) => { let a = 0, b = 14200; for (let i = 0; i < 50; i++) { const m = (a + b) / 2; if (zAtChi(m) < z) a = m; else b = m; } return (a + b) / 2; };
@@ -274,8 +275,8 @@ const chiOf = (z: number) => { let a = 0, b = 14200; for (let i = 0; i < 50; i++
 export function pickSpot(all: readonly Spot[], x: number, y: number, slack = 12): Spot | null {
   let best: Spot | null = null, least = Infinity;
   for (const s of all) {
-    const d = Math.hypot(s.x - x, s.y - y) / Math.max(slack, 2 * s.size);
-    const rank = d - 0.1 * Math.log10(Math.max(1e-12, s.flux));
+    const d = det.hypot(s.x - x, s.y - y) / Math.max(slack, 2 * s.size);
+    const rank = d - 0.1 * det.log10(Math.max(1e-12, s.flux));
     if (d <= 1 && rank < least) { least = rank; best = s; }
   }
   return best;

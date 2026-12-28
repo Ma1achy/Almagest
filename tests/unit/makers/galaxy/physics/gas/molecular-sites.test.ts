@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { findScenario } from '../../../../engine/views/measured';
 import { PRESETS } from '../../../../engine/views/measured';
 import { molecularSite } from '../../../../../../src/makers/galaxy/physics/gas/clouds';
-import type { GasMasses } from '../../../../../../src/makers/galaxy/physics/gas/masses';
+import { gasMasses } from '../../../../../../src/makers/galaxy/physics/gas/masses';
 import { GasProfiles } from '../../../../../../src/makers/galaxy/physics/gas/profiles';
 import { buildGalaxyStructureContext } from '../../../../../../src/makers/galaxy/subsystems/galaxy-field';
 
@@ -25,7 +25,7 @@ it('places molecular clouds by the galaxy\'s own molecular profile', () => {
 });
 
 it('sweeps the molecular gas of any bar by its strength and age, keeping the mass', () => {
-  const masses = { mH2: 2e9, mHI: 6e9, mHIH: 4.4e9, seed: 1 } as unknown as GasMasses;
+  const masses = { ...gasMasses(1e10, 0, 0, 1), mH2: 2e9, mHI: 6e9, mHIH: 4.4e9, seed: 1 };
   const make = (strength: number, ageGyr: number, length = 4) => new GasProfiles(3, masses, 12, false, { length, strength, ageGyr });
   const none = make(0, 8), old = make(1, 8), young = make(1, .1), weak = make(.3, 1);
   for (const g of [old, young, weak]) {
@@ -41,7 +41,6 @@ it('sweeps the molecular gas of any bar by its strength and age, keeping the mas
   expect(left(old)).toBeLessThan(.1);
   expect(left(young)).toBeGreaterThan(left(old) + .5);
   expect(left(weak)).toBeGreaterThan(left(old) + .5);
-  // The Milky Way's own measured profile in bar lengths.
   const mw = new GasProfiles(3, masses, 12, true), same = make(1, 8, 5);
   for (const r of [2, 3, 4]) expect((same.sigmaH2(r) / same.sigmaH2(4.99)) / (mw.sigmaH2(r) / mw.sigmaH2(4.99))).toBeCloseTo(1, 1);
 });

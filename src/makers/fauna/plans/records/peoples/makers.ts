@@ -1,4 +1,3 @@
-// @ts-nocheck
 // source: cloud/other-peoples f08aa4ddc other-peoples/makers.ts
 // The six makers: the beings that build, each one record of the shared anatomy (life-core/anatomy.ts). Metres and degrees; x forward, z up.
 import type { Axis, Flesh, Piece, Plan } from '../../anatomy';

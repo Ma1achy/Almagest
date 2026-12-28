@@ -1,5 +1,5 @@
 import { bit, hash, noise3D } from '../patterns/lib.ts'; import { ASK } from './blocks.ts';
-export interface Heap { seed: number;   /** widths of the size classes drawn as bodies, m, large first */ sizes: readonly number[];   cover(x: number, y: number, k: number): number;   /** the ground they lie on, m */ ground(x: number, y: number): number;   worn: number; rough: number }
+export interface Heap { seed: number;    sizes: readonly number[];   cover(x: number, y: number, k: number): number;    ground(x: number, y: number): number;   worn: number; rough: number }
 export const STONE = { id: 0, size: 1 };
 interface Lump { key: number; on: boolean; x: number; y: number; z: number; r: number; m: Float64Array; e: Float64Array; cut: Float64Array; id: number }
 const NONE = new Float64Array(0), store = new WeakMap<Heap, Lump[]>();
@@ -12,7 +12,6 @@ function lump(H: Heap, k: number, i: number, j: number): Lump {
     for (let n = 0; n < 3; n++) { const w = hash(a, n, 5), p = 6.2831853 * bit(w, 0), z = 0.9 * (bit(w, 10) - 0.3), u = Math.sqrt(Math.max(0, 1 - z * z)); L.cut.set([u * Math.cos(p), u * Math.sin(p), z, 0], n * 4); L.cut[n * 4 + 3] = (Math.abs(L.cut[n * 4]!) * e[0]! + Math.abs(L.cut[n * 4 + 1]!) * e[1]! + Math.abs(z) * e[2]!) * (0.62 + 0.3 * bit(w, 20)); } }
   T[at] = L; return L;
 }
-/** Signed distance to the pieces, m; `far` when none is near. up: clearance over the ground. */
 export function boulders(H: Heap, x: number, y: number, z: number, up: number, fp: number): number {
   let best = 1e9; const w = ASK.wide ? 3 : 1; for (let k = 0; k < H.sizes.length; k++) { const D = H.sizes[k]!; if (D < 3 * fp) break; if (up > 1.3 * D) { best = Math.min(best, up - 1.1 * D); continue; } const g = D * 1.05, i0 = Math.floor(x / g), j0 = Math.floor(y / g); best = Math.min(best, (w - 0.55) * D);
     for (let j = j0 - w; j <= j0 + w; j++) for (let i = i0 - w; i <= i0 + w; i++) { const L = lump(H, k, i, j); if (!L.on) continue; const dx = x - L.x, dy = y - L.y, dz = z - L.z, r2 = dx * dx + dy * dy + dz * dz, far = Math.sqrt(r2) - L.r; if (far > best) continue; if (far > 0.3 * D) { best = Math.min(best, far); continue; }

@@ -1,3 +1,4 @@
+import type { UnixMilliseconds } from '../../core/units';
 import { type Store, read, write } from './records';
 
 const LOSSES_KEY = 'almagest.gpu.losses';
@@ -10,7 +11,7 @@ export type Part = 'living planet' | 'black hole' | 'film' | 'dark matter';
 export interface Sent { kind: string; passes: readonly string[]; joined: boolean }
 export interface Shown { scene: string; width: number; height: number; parts: readonly Part[] }
 export interface Loss extends Shown {
-  /** Milliseconds since 1970. */ at: number;
+  at: UnixMilliseconds;
   reason: string; message: string; build: string;
   tier: number; liveBytes: number;
   sent: Sent | null;
@@ -89,7 +90,10 @@ const two = (n: number) => String(n).padStart(2, '0');
 export function lossLines(losses: readonly Loss[]): string[] {
   return losses.map(l => {
     const t = new Date(l.at);
-    return [`${t.getUTCFullYear()}-${two(t.getUTCMonth() + 1)}-${two(t.getUTCDate())} ${two(t.getUTCHours())}:${two(t.getUTCMinutes())}:${two(t.getUTCSeconds())} UTC`, `${l.reason}${l.message ? ': ' + plain(l.message) : ''}`, `build ${l.build}`, `${l.width} × ${l.height}, tier ${l.tier}, ${Math.round(l.liveBytes / 1e6)} MB`,
-      `${l.scene || 'nothing drawn yet'}${l.parts.length ? ' with ' + l.parts.join(', ') : ''}`, l.sent ? `last sent: ${l.sent.kind} (${l.sent.passes.join(', ') || 'no names'}), passes ${l.sent.joined ? 'joined' : 'cut apart'}` : 'nothing sent'].join('; ');
+    return [`${t.getUTCFullYear()}-${two(t.getUTCMonth() + 1)}-${two(t.getUTCDate())} ${two(t.getUTCHours())}:${two(
+      t.getUTCMinutes())}:${two(t.getUTCSeconds())} UTC`, `${l.reason}${l.message ? ': ' + plain(l.message)
+        : ''}`, `build ${l.build}`, `${l.width} × ${l.height}, tier ${l.tier}, ${Math.round(l.liveBytes / 1e6)} MB`,
+      `${l.scene || 'nothing drawn yet'}${l.parts.length ? ' with ' + l.parts.join(', ') : ''}`, l.sent
+        ? `last sent: ${l.sent.kind} (${l.sent.passes.join(', ') || 'no names'}), passes ${l.sent.joined ? 'joined' : 'cut apart'}` : 'nothing sent'].join('; ');
   });
 }

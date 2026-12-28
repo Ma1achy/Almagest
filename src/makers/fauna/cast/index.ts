@@ -10,12 +10,22 @@ import { SIZES, type Size } from './sizes';
 
 interface Core { memory: WebAssembly.Memory; room(n: number): number; at(): number; grow(text: number, numbers: number): number; furred(text: number, numbers: number): number; read(name: number): number; breed(text: number): number; stand(text: number): number; aloft(text: number): number; swims(text: number): number; cousin(text: number, numbers: number): number; seats(of: number, n: number, seed: number, lo: number, hi: number): number }
 export type Seat = Float32Array
-const core = wasmCore<Core>('cast', () => new URL('./core.wasm', import.meta.url), '17b501d2a405');
+const core = wasmCore<Core>('cast', () => new URL('./core.wasm', import.meta.url), '07e1a22d3e94');
 export const FPS = 24;
 export const CAST = core.version, castCore = core;
 
-/** One animal of a cast. `t`: seconds since the cast's own moment; `pull`: of its world, m/s2. */
-export interface InCast { file: string; name: string; t?: number; pull?: number;   film?: number;   text?: string }
+type Seconds = number;
+type MetresPerS2 = number;
+type Metres = number;
+type MetresPerS = number;
+export interface InCast {
+  file: string;
+  name: string;
+  t?: Seconds;
+  pull?: MetresPerS2;
+  film?: number;
+  text?: string;
+}
 export interface Grown { scene: Scene;   film?: { frames: number; bones: number; at: Float32Array };   m: Affine; mass: number; points: number;   seen?: readonly [Vector3, Vector3] }
 
 export const textOf = (name: string): string | null => core.ask(c => {
@@ -23,8 +33,10 @@ export const textOf = (name: string): string | null => core.ask(c => {
   if (!madeRecord(c.read(b.length), 'cast file')) return null;
   const at = c.at(), n = new Uint32Array(c.memory.buffer, at, 1)[0]!; return new TextDecoder().decode(new Uint8Array(c.memory.buffer, at + 4, n).slice());
 });
-/** `px`: how fine its skin is cut, m; `fine`: cells of the body it is grown with, over the record's own. `land`: heights as a cast's land file has them: x0, y0, step, count, then rows; left out: those of its place, if this engine has it. */
-export function grown(a: InCast, o: { px: number; fine?: number;   hairs?: number; land?: Float32Array }): Result<Grown, { kind: 'cast'; file: string; message: string }> {
+export function grown(
+  a: InCast,
+  o: { px: Metres; fine?: number; hairs?: number; land?: Float32Array },
+): Result<Grown, { kind: 'cast'; file: string; message: string }> {
   const text = a.text ?? CASTS[a.file]?.text ?? textOf(`${a.file}.cast`); if (!text) return failed({ kind: 'cast', file: a.file, message: `No cast '${a.file}'` });
   const ask = new TextEncoder().encode(`animal=${a.name} px=${o.px} fine=${o.fine ?? 1} hairs=${o.hairs ?? 1} t=${a.t ?? 0} g=${a.pull ?? 9.81}${a.film ? ` film=${a.film},${FPS}` : ''}\n${text}`), place = a.text ? undefined : placeOf(a.file), land = o.land ?? (place ? landOf(place) : new Float32Array(0));
   const w = core.ask(c => { const at = c.room(ask.length + 4 * land.length), b = new Uint8Array(c.memory.buffer, at, ask.length + 4 * land.length); b.set(ask); b.set(new Uint8Array(land.buffer, land.byteOffset, land.byteLength), ask.length); const n = madeRecord(CASTS[a.file]?.pelts ? c.furred(ask.length, land.length) : c.grow(ask.length, land.length), 'cast animal'); return new Uint32Array(c.memory.buffer, c.at(), n).slice(); });
@@ -59,11 +71,24 @@ const askSea = (a: Omit<OfSea, 'part'>, part?: number): Uint32Array => {
   return core.ask(c => { const to = c.room(ask.length); new Uint8Array(c.memory.buffer, to, ask.length).set(ask); const n = madeRecord(c.swims(ask.length), 'cast animal'); return new Uint32Array(c.memory.buffer, c.at(), n).slice(); });
 };
 export function seaBody(a: OfSea): Scene { const { scene } = readGrown(askSea(a, a.part)); for (const m of scene.mat) m.kind = ({ 11: 62, 10: 63, 12: 64 } as Record<number, number>)[m.kind] ?? m.kind; return scene; }
-export function seaPlaces(a: Omit<OfSea, 'part'>): { part: number; m: Affine }[] { const w = askSea(a), f = new Float32Array(w.buffer); return Array.from({ length: w[1]! }, (_, i) => ({ part: w[2 + 13 * i]!, m: Array.from(f.subarray(3 + 13 * i, 15 + 13 * i)) as unknown as Affine })); }
-/** An animal that a world of the creature generator (lyre, sel, vesper, terra, or `w` with a number) has for a seed. `t`: seconds after the moment its sheets show. */
-export interface Bred { world: string; seed: number; t?: number;   scene?: Readonly<Record<string, string | number>>; part?: string;   plant?: true;
-    group?: { is: 'family' | 'worlds' | 'mix' | 'walker' | 'person'; n?: number; fam?: number; life?: string; with?: string };
-  /** Goes over rough ground from x, y, m, at so many m/s (its maker's walk of twelve). */ go?: { v: number; x: number; y: number };   film?: number }
+export function seaPlaces(a: Omit<OfSea, 'part'>): { part: number; m: Affine }[] {
+  const w = askSea(a), f = new Float32Array(w.buffer);
+  return Array.from({ length: w[1]! }, (_, i) => ({
+    part: w[2 + 13 * i]!,
+    m: Array.from(f.subarray(3 + 13 * i, 15 + 13 * i)),
+  }));
+}
+export interface Bred {
+  world: string;
+  seed: number;
+  t?: Seconds;
+  scene?: Readonly<Record<string, string | number>>;
+  part?: string;
+  plant?: true;
+  group?: { is: 'family' | 'worlds' | 'mix' | 'walker' | 'person'; n?: number; fam?: number; life?: string; with?: string };
+  go?: { v: MetresPerS; x: Metres; y: Metres };
+  film?: number;
+}
 const words = (o: Readonly<Record<string, string | number | undefined>>): string => Object.entries(o).map(([k, v]) => v === undefined ? '' : ` ${k}=${v}`).join('');
 export function bred(a: Bred, o: { fine: number; hair?: number;   rest?: true }): Grown {
   const ask = new TextEncoder().encode(a.scene ? Object.entries({ world: a.world, seed: a.seed, part: a.part ?? 0, fine: 1.5 * o.fine, ...a.film && { film: `${a.film},${FPS}` }, ...a.scene }).map(([k, v]) => `${k}=${v}`).join(' ') : `world=${a.world} seed=${a.seed} t=${a.t ?? 0} fine=${o.fine} hair=${o.hair ?? 0}${a.plant ? ' plant=1' : ''}${a.film ? ` film=${a.film},${FPS}` : ''}${words({ ...a.group && { group: a.group.is, n: a.group.n, fam: a.group.fam, life: a.group.life, with: a.group.with }, ...a.go && { go: a.go.v, x: a.go.x, y: a.go.y } })}${o.rest ? ' rest=1' : ''}`);
@@ -82,8 +107,13 @@ export function bred(a: Bred, o: { fine: number; hair?: number;   rest?: true })
   i++; const film = i < w.length ? filmed(w, i, scene) : undefined;
   return { scene, ...film && { film }, m: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], mass: f[4]!, points: w[5]!, ...w[6] && { seen: [v3(7), v3(10)] as const } };
 }
-/** One grazer. `line`: as the old maker's casts say it, at nought; `h`: height of its back, `up`: of its crown, m; `net`: heights about it, as `land` of `grown`; `eye`: what it looks at. */
-export interface Cousin { line: string; h: number; up: number; net: readonly number[]; eye: readonly number[] }
+export interface Cousin {
+  line: string;
+  h: Metres;
+  up: Metres;
+  net: readonly Metres[];
+  eye: readonly number[];
+}
 const COAT = 420000;
 export function cousinBody(a: Cousin, cell: number, hairs: number): Scene {
   const ask = new TextEncoder().encode(`${a.eye.join(' ')} ${0.0018 * a.h * cell} ${hairs > 0 ? 1 : 0}\n${a.line}`), land = Float32Array.from(a.net);
@@ -109,7 +139,6 @@ export function sizeOfBred(a: Bred): Result<Size, SizeFault> {
   const key = bredKey(a), size = BRED[key];
   return size ? succeeded(size) : failed({ kind: 'size', key });
 }
-/** Room and finest skin of an animal of a cast, without growing it: m. */
 export function sizeOf(a: InCast): Result<Size, SizeFault> {
   const key = `${a.file} ${a.name}`, size = SIZES[key];
   return size ? succeeded(size) : failed({ kind: 'size', key });

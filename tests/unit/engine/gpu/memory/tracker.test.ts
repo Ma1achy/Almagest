@@ -1,3 +1,4 @@
+import { recording } from '../recording';
 import { expect, it } from 'vitest';
 import { GpuMemoryTracker } from '../../../../../src/engine/gpu/memory/tracker.gpu';
 import { textureBytes } from '../../../../../src/engine/gpu/memory/size';
@@ -10,10 +11,10 @@ it('sizes textures with mips, layers, volumes and samples', () => {
 });
 
 it('tracks live and peak bytes through destroy', () => {
-  const device = {
+  const device = recording<GPUDevice>({
     createBuffer: (desc: GPUBufferDescriptor) => ({size: desc.size, destroy() {}}),
     createTexture: () => ({destroy() {}}),
-  } as unknown as GPUDevice;
+  });
   const memory = new GpuMemoryTracker(device);
   const a = device.createBuffer({size: 1000, usage: 0});
   const b = device.createBuffer({size: 500, usage: 0});

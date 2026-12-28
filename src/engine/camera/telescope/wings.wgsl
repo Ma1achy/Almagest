@@ -11,13 +11,13 @@ const GRID = 4u;
 
 struct WingParams {
   size: vec2u, stride: u32, rays: u32,
-  reach: f32,                                       // half-width in pixels of the square the kernels fill
+  reach: f32,
   bright: f32,
   corona: u32, pad: u32,
   round: vec4f,
   scatter: vec4f,
   share: vec4f,
-  ray: array<array<vec4f, 3>, RAYS_MAX>,            // direction; k; r0^2
+  ray: array<array<vec4f, 3>, RAYS_MAX>,
 }
 struct BrightCell { at: vec2f, spread: f32, pad: f32, flux: vec4f }
 struct BrightCells { fine: atomic<u32>, coarse: atomic<u32>, pad0: u32, pad1: u32, cells: array<BrightCell> }

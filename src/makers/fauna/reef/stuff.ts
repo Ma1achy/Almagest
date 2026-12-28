@@ -1,5 +1,4 @@
-// What living and dead surfaces under water are made of, in 16 bands of 20 nm from 400 to 700 nm. Never a colour: a base that reflects, two pigments that take light out,
-// proteins that turn blue light green or red, and a glow of its own. draw/src/sea.rs multiplies them with the light that is left at that depth.
+// source: draw/src/sea.rs
 import { Scene } from '../../alien/living-ground/kit.ts';
 export const BANDS = 16, LAM = Array.from({ length: BANDS }, (_, i) => 400 + 20 * i);
 export type Spec = number[];
@@ -27,7 +26,22 @@ export const BASE = { skeleton: pts([400, 0.70], [460, 0.78], [700, 0.86]), silv
 export const glows = (peak: number, share: number, stokes = 26, w = 13): { ex: Spec; em: Spec } => { const em = band(l => g(l, peak, w) + 0.22 * g(l, peak + 32, 22)), s = em.reduce((a, b) => a + b, 0); return { ex: band(l => g(l, peak - stokes, 26) + 0.45 * g(l, peak - 70, 32)), em: em.map(x => share * x / s) }; };
 export const FLUO = { none: { ex: flat(0), em: flat(0) }, cyan: glows(486, 0.04), green: glows(516, 0.05), orange: glows(580, 0.045, 24), red: glows(612, 0.04, 40) };
 
-export interface Stuff { base?: Spec; p1?: Spec; p2?: Spec; fluo?: { ex: Spec; em: Spec }; glow?: Spec;   thin?: number; /* source: Wangpraseurt et al. 2016 (~1 mm; m) */ mfp?: number;   mirror?: number; rough?: number;   f0?: number; bump?: number; /** Grain of the fine relief, 1/m. */ fine?: number;   skin?: number }
+type PerMetre = number;
+export interface Stuff {
+  base?: Spec;
+  p1?: Spec;
+  p2?: Spec;
+  fluo?: { ex: Spec; em: Spec };
+  glow?: Spec;
+  thin?: number;
+  /* source: Wangpraseurt et al. 2016 (~1 mm; m) */ mfp?: number;
+  mirror?: number;
+  rough?: number;
+  f0?: number;
+  bump?: number;
+  fine?: PerMetre;
+  skin?: number;
+}
 const TAB = new WeakMap<Scene, { name: string; s: Stuff }[]>();
 export function stuff(sc: Scene, name: string, s: () => Stuff): number { let t = TAB.get(sc); if (!t) TAB.set(sc, t = []); return sc.material('sea-' + name, () => { const v = s(); t!.push({ name, s: v }); return { kind: v.skin === 1 ? 11 : 10, refl: [0.3, 0.3, 0.3], nv: t!.length - 1, rough: v.rough ?? 0.8, f0: v.f0 ?? 0.001 }; }); }
 export const table = (sc: Scene) => TAB.get(sc) ?? [];

@@ -4,7 +4,6 @@ import { fbm, u01 } from '../noise';
 import { DUST, View, type Mode, type Picture, type Window } from '../view/scope';
 
 const { hypot, max, sin, cos, sqrt } = Math;
-/** Width and height of the drop that the old picture shows, um: life was placed in this room. */
 export const POND = { field: 1500, tall: 1000 } as const;
 const PUT: readonly (readonly [LifeId, number, number, number, number, number])[] = [['thread', -120, 330, 0.16, 30, 3], ['thread', 420, -390, -0.55, 26, -6], ['thread', -500, 300, 1.05, 22, 12], ['colony', -430, -60, 0, 235, 0], ['ciliate', 170, 40, 0.5, 205, 0], ['desmid', -110, -210, 0.7, 230, 0], ['desmid', 470, 210, 2.5, 175, 0], ['plate', 60, 235, 0.3, 84, 0], ['plate', 610, -40, 1.3, 62, -4], ['beads', -330, 230, 0.9, 5.2, 0], ['beads', 330, -170, 2, 4.8, 4], ['pennate', -640, 260, 1.1, 115, 0], ['pennate', 290, 300, 0.2, 86, 2], ['pennate', -270, -330, 2.2, 98, -3], ['pennate', 40, -90, 2.6, 60, 1], ['centric', -610, -330, 0, 74, 0], ['ciliate', -560, 90, 2.1, 90, -12], ['ciliate', 590, 380, 3.6, 110, 14], ['armoured', 210, -290, 1, 40, 0], ['armoured', -190, 90, 4, 36, 6]];
 export function dirt(v: View, seed: number, n: number, lo: number, hi: number, room: { field: number; tall: number } = POND): void {

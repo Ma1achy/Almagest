@@ -5,11 +5,8 @@ import { buildCraftMap } from '../../../makers/galaxy/physics/nebular/crafted/fr
 import { buildFrontMap, octEncode, type FrontSource, type GasDensity } from '../../../makers/galaxy/physics/nebular/front';
 import { youngBodies, youngUnit, YOUNG_MAX, YOUNG_SHOW, type YoungBodies } from '../../../makers/galaxy/physics/nebular/young';
 
-/** A piece: centre (pc from the star) and reach; place of its folds and their longest period (pc); fold depth (pc), contrast, first capsule, capsules. */
 export const PieceRows = new Table('CRF_PIECE', { ball: ['x', 'y', 'z', 'reach'], place: ['x', 'y', 'z', 'period'], form: ['fold', 'rough', 'first', 'count'] } as const);
-/** A capsule: its two ends with their radii, densities there (H per cm^3). */
 export const CapRows = new Table('CRF_CAP', { a: ['x', 'y', 'z', 'radius'], b: ['x', 'y', 'z', 'radius'], gas: ['a', 'b'] } as const);
-/** A small body: place (pc from the star) and size; axis and kind; light over its unit sum, number, shape, first pixel size it shows at. */
 export const BodyRows = new Table('CRF_BODY', { place: ['x', 'y', 'z', 'size'], axis: ['x', 'y', 'z', 'kind'], look: ['light', 'seed', 'shape', 'from'] } as const);
 export const CraftRows = new Table('CRF_BLOCK', { head: ['pieces', 'bodies'], pieces: PieceRows.rows * CRAFT_PIECES, caps: CapRows.rows * CRAFT_SEGMENTS, bodies: BodyRows.rows * YOUNG_MAX } as const);
 export const CRAFT_BLOCK = CraftRows.rows;

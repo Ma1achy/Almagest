@@ -2,11 +2,11 @@ import type { Mineral } from './minerals.ts';
 type Mix = Partial<Record<Mineral, number>>;
 export interface Stone {
     of: Mix; rest: Mix;
-    /** crystal or grain width, m, and which crystals show one by one */ grain: number; show?: [Mineral, number][];   flakes?: number;
-    /** tensile strength MPa */ strength: number; rho: number;   /** 0..1 */ porous: number;   soluble: number;   react: number;   iron: number;
-    /** laid down in beds: mean thickness m, how much strength differs from bed to bed 0..1, laminae m, slope of sloping laminae */ beds?: { L: number; vary: number; lam: number; cross: number; dip: readonly [number, number]; tone: number };
-    /** splits along planes this far apart, m, dipping so (rise over run, direction) */ cleave?: { t: number; dip: number; way: number };
-    /** set from melt: seconds that crystals need (glass if cooled sooner), mass share of gas */ melt?: { wait: number; gas: number };
+     grain: number; show?: [Mineral, number][];   flakes?: number;
+     strength: number; rho: number;    porous: number;   soluble: number;   react: number;   iron: number;
+     beds?: { L: number; vary: number; lam: number; cross: number; dip: readonly [number, number]; tone: number };
+     cleave?: { t: number; dip: number; way: number };
+     melt?: { wait: number; gas: number };
     loose: number;
 }
 // source: ESTIMATE, textbook tensile strengths & porosities

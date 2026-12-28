@@ -46,8 +46,12 @@ export interface Step { warm: number; wet: number; age: number; flora: number }
 const nameOf = (s: Step) => `${s.warm},${s.wet},${s.age},${s.flora}`;
 export const causeFor = (s: Step): Cause => { const T = s.warm * STEP_K - 0.32 * SWING, wet = Math.min(1, s.wet * STEP_WET), fire = fireOf(T, wet); return { T, swing: SWING, wet, soil: 0.85, age: AGES_OF_WOOD[s.age]!, graze: 0.25, ...fire && { fire } }; };
 const companies = new Map<string, Recipe>();
-/** How much a world is like the Earth to its plants, 0 to 1: so far the known kinds may be among its own. */
-export const kinOf = (h: Home): number => smooth(0.35, 0.1, Math.abs(h.g - 1)) * smooth(1600, 700, Math.abs(h.star - 5800)) * smooth(0.25, 0.6, h.light);
+type UnitShare = number;
+type Metres = number;
+export const kinOf = (h: Home): UnitShare =>
+  smooth(0.35, 0.1, Math.abs(h.g - 1))
+  * smooth(1600, 700, Math.abs(h.star - 5800))
+  * smooth(0.25, 0.6, h.light);
 export function companyOf(s: Step, home?: Home): Recipe {
   const k = `${nameOf(s)}${home ? JSON.stringify(home) : ''}`, had = companies.get(k); if (had) return had;
   const c = causeFor(s), here = (S: Species) => 0.03 + 0.97 * smooth(0.4, 0.65, draw(byName(s.flora, 'species', S.name), 'flora.reached')), old = [0, 0.5, 1][s.age]!;
@@ -73,7 +77,6 @@ const takes = SMALL.map(name => {
 });
 const SQUARE_M = 8, WOOD_PAD_M = 26, ASKED_PAST_M = 24, CAUSES_OF_LAND = ['warmth', 'water', 'years', 'floraA', 'floraB', 'floraC', 'bank'] as const;
 const unsalted = (h: Here) => 1 - 0.9 * smooth(0.1, 0.5, h.salt);
-/** What a small plant needs of its place, each met from 0 to 1. */
 const HERB_NEEDS = {
   water: (W: (typeof WANTS)[string], h: Here) => bell((h.wet - W.wet[0]) / W.wet[1]),
   light: (W: (typeof WANTS)[string], light: number) => bell((light - W.light[0]) / W.light[1]),
@@ -90,8 +93,9 @@ export class Growth {
     const { rag: s, flora: f } = this.s, rag = (x: number, y: number, k: number) => 0.3 * noise(x / 420, y / 420, k, s) + 0.1 * noise(x / 90, y / 90, k + 9, s);
     this.causes = new Causes(planet, (h, d, x, y, o) => { o[0] = (h.T + 0.32 * h.swing) / STEP_K + rag(x, y, 1); o[1] = Math.max(0, h.wet / STEP_WET + rag(x, y, 2) * smooth(0, 0.1, h.wet)); o[2] = Math.min(1.999, Math.max(0, Math.log(h.age / AGES_OF_WOOD[0]) / Math.log(3.27))); for (let k = 0; k < 3; k++) o[3 + k] = smooth(-0.05, 0.05, noise(d[0] * 5 + 40 * k, d[1] * 5, d[2] * 5, f)); }); }
   get sowing(): number { return this.s.carpet; }
-  /** How much of the ground at a place that land has, 0 to 1. */
-  claimed(face: number, x: number, y: number, h: Here = this.causes.at(face, x, y)): number { return this.alien ? claim(this.alien, h, this.causes.dir(face, x, y)) : 0; }
+  claimed(face: number, x: Metres, y: Metres, h: Here = this.causes.at(face, x, y)): UnitShare {
+    return this.alien ? claim(this.alien, h, this.causes.dir(face, x, y)) : 0;
+  }
   stays(face: number, x: number, y: number, id: number): boolean { return !this.alien || U(id, 78) >= this.claimed(face, x, y); }
   spot(face: number, x: number, y: number): Here & Spot {
     const h = this.causes.at(face, x, y), s = this.s.fine, k = 1 - Math.min(1, Math.max(0, 1 - h.bank / 14));
@@ -105,8 +109,9 @@ export class Growth {
     }
     return out;
   }
-  /** Whether trees may stand at a place, 0 to 1, whatever the climate: not in water, on ice, on a wall of rock or the open beach. */
-  open(h: Here): number { return h.whole * (1 - h.snow) * smooth(1.15, 0.6, Math.hypot(h.gx, h.gy)) * smooth(0.04, 0.2, h.soil) * unsalted(h); }
+  open(h: Here): UnitShare {
+    return h.whole * (1 - h.snow) * smooth(1.15, 0.6, Math.hypot(h.gx, h.gy)) * smooth(0.04, 0.2, h.soil) * unsalted(h);
+  }
   private land(face: number, step: Step): Country {
     const c = causeFor(step), seed = childOf(childOf(this.causes.seed, 'community', step.flora), 'stand', ((step.warm + 64) * 64 + step.wet) * 4 + step.age) >>> 8, at = (x: number, y: number) => this.spot(face, x, y);
     const part = (v: number, k: number) => {
@@ -231,8 +236,15 @@ export class Growth {
     }
     const much = all > 0 ? 1.6 * h.grass * mix(0.45, 1, l) / all : 0; return k => much && k > 0 ? Math.min(1, won(k, best) * much) : 0;
   }
-  /** Whether the small patches of a kind have a place, 0 to 1: the plants themselves stand by it, and the ground's colour from afar. */
-  patch(q: number, x: number, y: number): number { const W = WANTS[SMALL[q]!]!, s = this.s.carpet; return 0.1 + 0.9 * smooth(-0.25, 0.4, noise(x / W.patch + q * 7.7, y / W.patch, q * 1.3, s + 5) + 0.5 * noise(x / W.patch * 3.1, y / W.patch * 3.1 + q, q, s + 6)); }
+  patch(q: number, x: Metres, y: Metres): UnitShare {
+    const W = WANTS[SMALL[q]!]!, s = this.s.carpet;
+    return 0.1 + 0.9 * smooth(
+      -0.25,
+      0.4,
+      noise(x / W.patch + q * 7.7, y / W.patch, q * 1.3, s + 5)
+        + 0.5 * noise(x / W.patch * 3.1, y / W.patch * 3.1 + q, q, s + 6),
+    );
+  }
   carpet(face: number, x: number, y: number, light: number, sample: number): { cover: number; sent: Vector3 } {
     const l = sat(light), by = new Map<number, number>(), sent: Vector3 = [0, 0, 0], held = this.held(face, this.causes.at(face, x, y), light); let leaf = 0;
     for (const { i, j, w } of this.round(x, y)) for (const [o, m] of [[1, l], [0, 1 - l]] as const) if (w * m > 0.01) for (const c of this.loadAt(face, i, j, o).chief) by.set(c.q, (by.get(c.q) ?? 0) + w * m * c.k);
@@ -245,8 +257,10 @@ export const treesAt = (growth: Growth, face: number, h: Here): readonly Species
 export const treeGround = (h: Here) => ({ snow: 1 - h.snow, salt: unsalted(h), 'dry ground': h.whole });
 export const herbNeeds = (name: string, h: Here, light: number) => { const W = WANTS[name]!; return { warmth: HERB_NEEDS.warmth(W, h), water: HERB_NEEDS.water(W, h), light: HERB_NEEDS.light(W, light), slope: HERB_NEEDS.slope(h), soil: HERB_NEEDS.soil(h), salt: Number(HERB_NEEDS.salt(name, h)), snow: 1 - h.snow }; };
 
-/** Height over the world's zero at a point of the lattice, m, and depth of water there: from whoever knows it finest. */
-export interface Level { high(x: number, y: number): number; deep(x: number, y: number): number }
+export interface Level {
+  high(x: Metres, y: Metres): Metres;
+  deep(x: Metres, y: Metres): Metres;
+}
 const LOOSE = { much: 0.5 };
 export const standTileM = (large: boolean): number => large ? 288 : 96;
 export function thrown(name: string, band: number): { few: boolean; fat: number; per: number } {
@@ -322,10 +336,12 @@ export class Ground implements Living {
 }
 const EASY = 0.35, ASIDE_M = 200, FEET_M = 0.6;
 export const STEEP = 0.6;
-/** Rise over run of the ground at a place, over some 8 m, or under one's feet where that is steeper and `high` says how high the ground is, m, in texels so wide. */
-export function slopeAt(g: Growth, d: Vector3, high?: (d: Vector3, cellM: number) => number): number {
-  const c = g.causes, f = faceOf([...d]), [x, y] = c.onFace(f.face, f.u, f.v), h = c.at(f.face, x, y), wide = Math.hypot(h.gx, h.gy); if (!high) return wide;
-  const at = (a: number, b: number) => high(c.dir(f.face, x + a, y + b), FEET_M / 2); return Math.max(wide, Math.hypot(at(FEET_M, 0) - at(-FEET_M, 0), at(0, FEET_M) - at(0, -FEET_M)) / (2 * FEET_M));
+export function slopeAt(g: Growth, d: Vector3, highM?: (d: Vector3, cellM: Metres) => Metres): number {
+  const c = g.causes, f = faceOf([...d]), [x, y] = c.onFace(f.face, f.u, f.v);
+  const h = c.at(f.face, x, y), wide = Math.hypot(h.gx, h.gy);
+  if (!highM) return wide;
+  const at = (a: number, b: number) => highM(c.dir(f.face, x + a, y + b), FEET_M / 2);
+  return Math.max(wide, Math.hypot(at(FEET_M, 0) - at(-FEET_M, 0), at(0, FEET_M) - at(0, -FEET_M)) / (2 * FEET_M));
 }
 export function clearing(g: Growth, d: Vector3, high?: (d: Vector3, cellM: number) => number, roomM = 2.5, dryM = 3): Vector3 | null {
   const c = g.causes, f = faceOf([...d]); let [x, y] = c.onFace(f.face, f.u, f.v), aside = false;

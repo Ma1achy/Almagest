@@ -1,12 +1,15 @@
 // source: cloud/studio-life d31d98f8d life-core/accrete.ts
-// It stands beside plant.ts and beast.ts and feeds the same Mesh. In a vertex, uv carries what the tracer asks of a body: heat in K, and the thickness of a film in nm.
 import { Mesh, Rand, TAU, type Vector3, add, basis, clamp, cross, dot, len, mad, mix, noise, sat, scale, smooth, sub, unit } from '../living-ground/kit.ts';
-export interface Root { p: Vector3;   n: Vector3; t: Vector3; /** scale of what grows here, 0..1.3 */ s: number; /** where along the body, 0..1 */ u: number }
+type UnitShare = number;
+type Radians = number;
+type Kelvin = number;
+type Nanometres = number;
+export interface Root { p: Vector3; n: Vector3; t: Vector3; s: number; u: UnitShare }
 export interface Deposit {
-    L: number; r: number;   taper: number;   sides: number; flat: number;   hollow: number;   flare: number;
-    rings: number; ring: number;   crook: number; coil: number; loop: number; up: number;
-  /** Lean along the body, rad, and spread of angles. */ lean: number; fan: number;   n: number; angle: number; ratio: number; orders: number; log: number; flatFork: boolean;   broken: number;   point: number;
-  /** Heat at the foot and at the growing tip, K, and how far the tip's heat reaches back, share of L. */ foot: number; tip: number; reach: number; /** Film at foot and tip, nm. */ film: [number, number];
+  L: number; r: number; taper: number; sides: number; flat: number; hollow: number; flare: number;
+  rings: number; ring: number; crook: number; coil: number; loop: number; up: number;
+  lean: Radians; fan: Radians; n: number; angle: number; ratio: number; orders: number; log: number; flatFork: boolean; broken: number; point: number;
+  foot: Kelvin; tip: Kelvin; reach: UnitShare; film: [Nanometres, Nanometres];
 }
 export const DEPOSIT: Deposit = { L: 0.3, r: 0.02, taper: 0.7, sides: 0, flat: 1, hollow: 0, flare: 0, rings: 0, ring: 0, crook: 0, coil: 0, loop: 0, up: 0, lean: 0, fan: 0.2, n: 0, angle: 0.8, ratio: 0.5, orders: 1, log: 0, flatFork: false, broken: 0, point: 0, foot: 300, tip: 300, reach: 0.2, film: [0, 0] };
 export interface Grown { mat: number;   level: number; col?: Vector3;   core?: number; coreAt?: number; bubbles?: number; bubble?: number }

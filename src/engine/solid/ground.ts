@@ -1,3 +1,4 @@
+import type { Metres } from '../../core/units';
 import { CELLS, direction, faceOf, onFace, texelM } from '../../core/math/cube';
 import { cross, dot, flat, len, mul, sub, unit, type Vector3 } from './vec';
 
@@ -8,10 +9,9 @@ export interface Matter {
 }
 export const ROCK: Matter = { what: 'rock', hold: 0.9, slide: 0.6 };
 
-/** What a world's land must offer to be solid. Heights are over the sphere's radius, m; `d` is a unit vector on the ground's axes. */
 export interface Relief {
   radiusM: number;
-  most: number; least: number;
+  most: Metres; least: Metres;
   heights(face: number, level: number, x0: number, y0: number, n: number): Float64Array;
   top(d: Vector3, reach: number): number;
   matter?(d: Vector3, height: number): Matter;
@@ -69,7 +69,12 @@ export class Ground {
   private pair(face: number, i: number, j: number): Float64Array {
     const key = (face * this.n + j) * this.n + i, old = this.pairs.get(key);
     if (old) return old;
-    const a = this.corner(face, i, j), b = this.corner(face, i + 1, j), c = this.corner(face, i + 1, j + 1), e = this.corner(face, i, j + 1), t = new Float64Array(20), sag = this.cellM * this.cellM / this.relief.radiusM;
+    const a = this.corner(face, i, j),
+      b = this.corner(face, i + 1, j),
+      c = this.corner(face, i + 1, j + 1),
+      e = this.corner(face, i, j + 1),
+      t = new Float64Array(20),
+      sag = this.cellM * this.cellM / this.relief.radiusM;
     t.set(a, 0); t.set(b, 3); t.set(e, 6); t.set(e, 9); t.set(b, 12); t.set(c, 15);
     const A = len(a), B = len(b), C = len(c), E = len(e); t[18] = Math.min(A, B, C, E) - sag; t[19] = Math.max(A, B, C, E);
     if (this.pairs.size >= KEEP) this.pairs.delete(this.pairs.keys().next().value!);
@@ -109,7 +114,9 @@ export class Ground {
     const w = line && flat(line.way, d), ww = w ? dot(w, w) : 0, side = line ? line.wide + 0.75 * this.cellM : 0;
     this.cells(d, reach * 1.05 * Math.max(R / Math.max(l - reach, R / 2), 1), (face, i, j) => {
       if (line) {
-        const q = flat(sub(mul(direction(face, 2 * (i + 0.5) / this.n - 1, 2 * (j + 0.5) / this.n - 1), l), line.from), d), t = ww > 0 ? Math.max(0, Math.min(1, dot(q, w!) / ww)) : 0, e = sub(q, mul(w!, t));
+        const q = flat(sub(mul(direction(face, 2 * (i + 0.5) / this.n - 1, 2 * (j + 0.5) / this.n - 1), l), line.from), d),
+          t = ww > 0 ? Math.max(0, Math.min(1, dot(q, w!) / ww)) : 0,
+          e = sub(q, mul(w!, t));
         if (dot(e, e) > side * side) return;
       }
       const t = this.pair(face, i, j); if (t[19]! < l - reach || t[18]! > l + reach) return;
@@ -153,7 +160,18 @@ export function pointGapSquaredM2(t: ArrayLike<number>, o: number, p: Vector3): 
   return dot(delta, normal) ** 2 / dot(normal, normal);
 }
 function edge(px: number, py: number, pz: number, ux: number, uy: number, uz: number, ax: number, ay: number, az: number, cx: number, cy: number, cz: number) {
-  const vx = cx - ax, vy = cy - ay, vz = cz - az, rx = px - ax, ry = py - ay, rz = pz - az, a = ux * ux + uy * uy + uz * uz, e = vx * vx + vy * vy + vz * vz, f = vx * rx + vy * ry + vz * rz, c = ux * rx + uy * ry + uz * rz, b = ux * vx + uy * vy + uz * vz, D = a * e - b * b;
+  const vx = cx - ax,
+    vy = cy - ay,
+    vz = cz - az,
+    rx = px - ax,
+    ry = py - ay,
+    rz = pz - az,
+    a = ux * ux + uy * uy + uz * uz,
+    e = vx * vx + vy * vy + vz * vz,
+    f = vx * rx + vy * ry + vz * rz,
+    c = ux * rx + uy * ry + uz * rz,
+    b = ux * vx + uy * vy + uz * vz,
+    D = a * e - b * b;
   let s = D > 1e-12 * a * e ? (b * f - c * e) / D : 0; s = s < 0 ? 0 : s > 1 ? 1 : s;
   let t = (b * s + f) / e;
   if (t < 0) { t = 0; s = -c / a; } else if (t > 1) { t = 1; s = (b - c) / a; }
@@ -166,12 +184,14 @@ export function gapTriangle(t: ArrayLike<number>, o: number, p: Vector3, up: Vec
   if (tall > 0) {
     const ux = up[0] * tall, uy = up[1] * tall, uz = up[2] * tall;
     point(t, o, p[0] + ux, p[1] + uy, p[2] + uz);
-    for (let k = 0; k < 3; k++) { const a = o + 3 * k, b = o + 3 * ((k + 1) % 3); edge(p[0], p[1], p[2], ux, uy, uz, t[a]!, t[a + 1]!, t[a + 2]!, t[b]!, t[b + 1]!, t[b + 2]!); }
+    for (let k = 0; k < 3; k++) { const a = o + 3 * k, b = o + 3 * ((k + 1) % 3);
+    edge(p[0], p[1], p[2], ux, uy, uz, t[a]!, t[a + 1]!, t[a + 2]!, t[b]!, t[b + 1]!, t[b + 2]!); }
   }
   const d = Math.sqrt(best);
   if (inner && !sheet || d < 1e-9) {
     const ax = t[o + 3]! - t[o]!, ay = t[o + 4]! - t[o + 1]!, az = t[o + 5]! - t[o + 2]!, cx = t[o + 6]! - t[o]!, cy = t[o + 7]! - t[o + 1]!, cz = t[o + 8]! - t[o + 2]!;
-    let nx = ay * cz - az * cy, ny = az * cx - ax * cz, nz = ax * cy - ay * cx; const l = Math.sqrt(nx * nx + ny * ny + nz * nz) * (nx * sx + ny * sy + nz * sz < 0 ? -1 : 1);
+    let nx = ay * cz - az * cy, ny = az * cx - ax * cz, nz = ax * cy - ay * cx;
+    const l = Math.sqrt(nx * nx + ny * ny + nz * nz) * (nx * sx + ny * sy + nz * sz < 0 ? -1 : 1);
     nx /= l; ny /= l; nz /= l; off[0] = nx; off[1] = ny; off[2] = nz;
     return bx * nx + by * ny + bz * nz < 0 ? -d : d;
   }

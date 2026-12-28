@@ -22,7 +22,20 @@ export interface SmallLand { body: SmallBody; stuff: Stuff }
 
 export interface Land { crust?: import('../../../../universe/elements').Inventory; seed: number; gravity: number; oldestGyr: number;   inside?: number;   close?: boolean;   planet?: Planet;   place?: PlacedLand;   made?: MadeKind;   strewn?: Strewn;   grown?: boolean;   floats?: number; small?: SmallLand }
 export interface SmallWorldState { body: SmallBody; stuff: Stuff; form: Form; far: (d: Vector3) => number; fastFar: (d: Vector3) => number; topM: number; bottomM: number }
-export interface World extends Omit<Land, 'made' | 'inside' | 'small'> { inside: Inside; made?: MadeWorld; /** Where `place` lies, and its level, m. */ placed?: { lie: Lie; level: number }; radiusM: number; law: CraterLaw; low: Vector3; basins: Crater[]; weathered: Weathered; living?: Living; small?: SmallWorldState }
+export interface World extends Omit<Land, 'made' | 'inside' | 'small'> {
+  inside: Inside;
+  made?: MadeWorld;
+  placed?: { lie: Lie; level: number };
+  radiusM: number;
+  law: CraterLaw;
+  low: Vector3;
+  basins: Crater[];
+  weathered: Weathered;
+  living?: Living;
+  small?: SmallWorldState;
+}
+const EMPTY_INSIDE: Inside = { swells: [], shields: [], rift: null, low: FIRST.low };
+const EMPTY_WEATHERED: Weathered = new Float64Array(0);
 export const TOP_M = 23000, BOTTOM_M = -12000;
 export function endsOf(land: Pick<Land, 'small'> | undefined, radiusM: number): { top: number; bottom: number } {
   if (!land?.small) return { top: TOP_M, bottom: BOTTOM_M };
@@ -53,8 +66,35 @@ export function world(land: Land, radiusM: number): World {
     const law: CraterLaw = { g: Math.max(land.gravity, 1e-5), mars: false, wear: 0.6, dmin: 0 };
     return settled({ ...land, made: undefined, radiusM, law, inside: FIRST, low: FIRST.low, basins: [], weathered: weathered(climateOf(land)), small: { body, stuff, form, far, fastFar, topM: highM, bottomM: lowM } });
   }
-  if (land.made) return { ...land, radiusM, made: madeWorld(land.made, radiusM, land.seed) } as unknown as World;
-  if (land.planet) return settled({ ...land, radiusM, living: { planet: land.planet, radiusM, globe: globeOf(land.planet, radiusM), ...grows(land) && { grown: true } } } as unknown as World);
+  if (land.made) {
+    const emptyLaw: CraterLaw = { g: Math.max(land.gravity, 1e-5), mars: false, wear: 0, dmin: 0 };
+    return {
+      ...land,
+      radiusM,
+      made: madeWorld(land.made, radiusM, land.seed),
+      small: undefined,
+      inside: EMPTY_INSIDE,
+      low: FIRST.low,
+      law: emptyLaw,
+      basins: [],
+      weathered: EMPTY_WEATHERED,
+    };
+  }
+  if (land.planet) {
+    const emptyLaw: CraterLaw = { g: Math.max(land.gravity, 1e-5), mars: false, wear: 0, dmin: 0 };
+    return settled({
+      ...land,
+      radiusM,
+      made: undefined,
+      small: undefined,
+      inside: EMPTY_INSIDE,
+      low: FIRST.low,
+      law: emptyLaw,
+      basins: [],
+      weathered: EMPTY_WEATHERED,
+      living: { planet: land.planet, radiusM, globe: globeOf(land.planet, radiusM), ...grows(land) && { grown: true } },
+    });
+  }
   const law: CraterLaw = { g: land.gravity, mars: true, wear: 2, dmin: 6, wet: [exposure(3.55), exposure(3.75)] };
   const inside = land.inside === undefined ? FIRST : insideOf(land.inside, land.gravity);
   const wide = basins(radiusM, exposure(land.oldestGyr), law, land.seed + 900).filter(k => k.R < 2e5 || k.n1 > exposure(3.7));
@@ -110,14 +150,11 @@ export interface Sheet {
   x0: number; y0: number; nx: number; ny: number;
   h: Float64Array;
   lost: Float32Array; age: Float32Array; fresh: Float32Array; m: Float64Array;
-  /** Sand held on crater floors; shelter or sweep behind craters, both 0 to 1. */
   held: Float32Array; wake: Float32Array;
-  /** Broken rock about craters, 0 to 1. */
   rubble: Float32Array;
 }
 export { FIELDS, RELIEF_FIELDS };
 
-/** The way the wind blows over a long time and how steadily, 0 to 1: easterly near the equator, westerly beyond, bent by wide eddies. Nothing where it turns about. */
 function wind(d: Vector3, seed: number): Vector3 {
   const e = cross([0, 0, 1], d), n = cross(d, e), a = 0.7 * noise(d[0] * 1.9, d[1] * 1.9, d[2] * 1.9, seed + 70), b = 0.7 * noise(d[0] * 1.9, d[1] * 1.9, d[2] * 1.9, seed + 74);
   const v = add(scale(e, 1.5 * smooth(0.25, 0.6, Math.abs(d[2])) - 0.75 + 0.5 * a), scale(n, 0.35 * smooth(-0.2, 0.2, -d[2]) - 0.17 + 0.7 * b));
@@ -134,7 +171,6 @@ function drawn(p: Vector3, to: Vector3, l0: number, H: number, texel: number, se
   }
   return s;
 }
-/** Streaks behind craters reach this many radii. Smaller craters than this (m) have none worth a search. */
 const WAKE = 9, WAKES = 8000;
 
 const BLOCK = 9, COARSE = 8;
@@ -241,7 +277,6 @@ function wild(w: World, face: number, level: number, x0: number, y0: number, nx:
   return out;
 }
 
-/** Height of the ground over the sphere, m, towards `d`: the planes of the finest pages. The last cell is kept, a new one takes some 2 ms. */
 export function groundHeight(w: World, level: number): (d: Vector3) => number {
   const n = CELLS / 2 * 2 ** level, last = [-1, -1, -1];
   let h: Float64Array;
@@ -254,7 +289,13 @@ export function groundHeight(w: World, level: number): (d: Vector3) => number {
 
 export const DRY = ['basalt', 'sandstone', 'dust', 'stained soil', 'dark sand', 'shale'] as const;
 export const listOf = (land: { planet?: Planet; made?: MadeKind | MadeWorld }): readonly Substance[] => land.made && !painted(land.made) ? madeList(land.made) : land.planet || land.made ? LIVE : DRY;
-export interface Matter { share: Float64Array; loose: number; cover: [number, number, number, number]; /** Of living ground: soaked, 0 to 1; fresh water, as LivingSheet has it. */ wet?: number; water?: number }
+export interface Matter {
+  share: Float64Array;
+  loose: number;
+  cover: [number, number, number, number];
+  wet?: number;
+  water?: number;
+}
 const LIES = new Float64Array(4);
 const below = (x: number) => 1 / (1 + Math.exp(-1.7 * x));
 
@@ -327,7 +368,8 @@ export function matter(w: World, d: Vector3, s: Sheet, i: number, rise: Vector3,
   const calm = still - 1.1 * Math.tanh(still / 0.4) * s.wake[i]!, climbs = smooth(0.55, 0.3, tan), much = 0.1 * Math.exp(-1.9 * calm) + 0.5 * m[o + RELIEF_FIELDS.sand]! * rift + 0.6 * s.held[i]!, supply = climbs * much / (1 + 0.8 * much);
   LIES.fill(0);
   for (const [t, q] of [[tan, 0.5], [Math.abs(tan - 1.2 * spread), 0.25], [tan + 1.2 * spread, 0.25]] as const) { lies(w.weathered, 0, t, supply, h, q * (1 - laid), LIES); lies(w.weathered, 1, t, supply, h, q * laid, LIES); }
-  const [rock, coat, moving] = LIES as unknown as [number, number, number], bare = Math.max(rock, fresh, 0.3 * rubble), rest = (1 - bare) / Math.max(1 - rock, 1e-6);
+  const rock = LIES[0]!, coat = LIES[1]!, moving = LIES[2]!;
+  const bare = Math.max(rock, fresh, 0.3 * rubble), rest = (1 - bare) / Math.max(1 - rock, 1e-6);
   const veil = clamp(1 + 0.22 * n(5.3, 49) + 0.12 * n(26, 73) - 0.25 * local - 1.6 * clamp(dot(rise, blows), -0.25, 0.35) - 0.45 * rubble, 0.15, 1.45), dust = Math.min(coat * veil, 1 - moving - rock) * rest, sand = moving * rest, soil = Math.max(1 - bare - dust - sand, 0);
   const old = sat(0.55 + 0.4 * n(3.3, 51) + 0.2 * n(21, 52)) * smooth(1e-4, 4e-3, s.age[i]!);
   const q = out.share;

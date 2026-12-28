@@ -8,7 +8,6 @@ struct NebFrame {
 @group(0) @binding(1) var<storage, read> vt_neb: array<vec4f>;
 @group(0) @binding(2) var<uniform> u_neb: NebFrame;
 @group(0) @binding(5) var<uniform> probe_hii: vec4f;
-// x total 12 + log O/H, y F*, z age (yr), w log U.
 @group(0) @binding(3) var<storage, read> probe_in: array<vec4f>;
 @group(0) @binding(4) var<storage, read_write> probe_out: array<vec4f>;
 

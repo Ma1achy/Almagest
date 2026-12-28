@@ -33,7 +33,7 @@ export const v200 = (m: number, z: number) => Math.sqrt(4.30091e-6 * m / r200(m,
 
 // Growth factor, Carroll, Press & Turner (1992), 1 % or better.
 function shape(z: number) {
-  const e = expansion(z) ** 2, a = om * det.whole(1 + z, 3) / e, l = ol / e;
+  const e = det.whole(expansion(z), 2), a = om * det.whole(1 + z, 3) / e, l = ol / e;
   return 2.5 * a / (det.pow(a, 4 / 7) - l + (1 + a / 2) * (1 + l / 70)) / (1 + z);
 }
 export const growth = (z: number) => shape(z) / shape(0);
@@ -52,16 +52,18 @@ function sigmaTable() {
   };
   const rms = (r: number) => {
     let sum = 0;
+    const wave = { s: 0, c: 0 };
     for (let i = 0; i < 700; i++) {
-      const k = det.pow(10, -4 + 8 * (i + 0.5) / 700), x = k * r;
+      const k = det.pow10(-4 + 8 * (i + 0.5) / 700), x = k * r;
       if (x > 60) break;
-      const win = x < 1e-2 ? 1 : 3 * (det.sin(x) - x * det.cos(x)) / det.whole(x, 3);
-      sum += det.pow(k, 3 + ns) * transfer(k) ** 2 * win * win;
+      if (x >= 1e-2) det.turn(x / (2 * Math.PI), wave);
+      const win = x < 1e-2 ? 1 : 3 * (wave.s - x * wave.c) / det.whole(x, 3);
+      sum += det.pow(k, 3 + ns) * det.whole(transfer(k), 2) * win * win;
     }
     return Math.sqrt(sum);
   };
   const norm = s8 / rms(8 / h);
-  return Float64Array.from({ length: COUNT }, (_, i) => norm * rms(det.cbrt(3 * det.pow(10, LOW + i * STEP) / (4 * Math.PI * RHO))));
+  return Float64Array.from({ length: COUNT }, (_, i) => norm * rms(det.cbrt(3 * det.pow10(LOW + i * STEP) / (4 * Math.PI * RHO))));
 }
 export function sigma(logM: number) {
   const t = table ??= sigmaTable(), x = Math.max(0, Math.min(COUNT - 1.001, (logM - LOW) / STEP)), i = Math.floor(x);
@@ -71,10 +73,10 @@ export function sigma(logM: number) {
 /** Haloes per comoving Mpc^3 per dex of mass: Sheth & Tormen (1999), the same law early-universe is checked against. */
 export function haloDensity(logM: number, z: number) {
   const s = sigma(logM), slope = -det.log(sigma(logM + 0.05) / sigma(logM - 0.05)) / (0.1 * Math.LN10);
-  const nu2 = 0.707 * (1.686 / (s * growth(z))) ** 2;
-  return 0.3222 * Math.sqrt(2 * nu2 / Math.PI) * (1 + det.pow(nu2, -0.3)) * det.exp(-nu2 / 2) * RHO / det.pow(10, logM) * slope * Math.LN10;
+  const nu2 = 0.707 * det.whole(1.686 / (s * growth(z)), 2);
+  return 0.3222 * Math.sqrt(2 * nu2 / Math.PI) * (1 + det.pow(nu2, -0.3)) * det.exp(-nu2 / 2) * RHO / det.pow10(logM) * slope * Math.LN10;
 }
 export function haloBias(logM: number, z: number) {
-  const nu2 = 0.707 * (1.686 / (sigma(logM) * growth(z))) ** 2;
+  const nu2 = 0.707 * det.whole(1.686 / (sigma(logM) * growth(z)), 2);
   return 1 + (nu2 - 1) / 1.686 + 0.6 / (1.686 * (1 + det.pow(nu2, 0.3)));
 }

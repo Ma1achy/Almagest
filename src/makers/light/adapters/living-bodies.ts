@@ -138,7 +138,7 @@ export function livingBodyGives(
   const direction = isPlant ? 'hemisphere' : 'isotropic';
   const parts: EmissionPart[] = [];
 
-  // source: Kleiber's 3/4-power basal metabolic heat law P_met = 3.4 * M_kg^0.75 W elevates endothermic skin/coat above cold night air so a warm animal shines at 10 um (Kleiber 1932, Hilgardia 6, 315).
+  // source: Kleiber's 3/4-power basal metabolic heat law P_met = 3.4 * M_kg^0.75 W (Kleiber 1932, Hilgardia 6, 315).
   const massKg = Math.max(0.001, r.massKg ?? 40);
   const metabolicW = r.organism === 'warm-animal' ? 3.4 * Math.pow(massKg, 0.75) : 0;
   const surfaceTempK =
@@ -274,7 +274,8 @@ export function livingBodyTakes(
       opticalDepth: totTrans > 0 ? -Math.log(Math.min(1, totTrans)) : 50,
       basis: 'measured',
       source: 'core/light/pigment.ts Kubelka-Munk leaf slab + leaf water bands',
-      reason: `Leaf canopy (${layers} layers) reflects ${(reflected * 100).toFixed(1)}%, transmits/scatters ${(totTrans * 100).toFixed(1)}% and absorbs ${(swallowed * 100).toFixed(1)}% in '${band.id}'`,
+      reason: `Leaf canopy (${layers} layers) reflects ${(reflected * 100).toFixed(1)}%, `
+        + `transmits/scatters ${(totTrans * 100).toFixed(1)}% and absorbs ${(swallowed * 100).toFixed(1)}% in '${band.id}'`,
     });
   }
 

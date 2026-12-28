@@ -6,14 +6,14 @@ import { findScenario, withGenerator } from '../../../../../src/makers/galaxy/pr
 import { galaxyInput, stellarBudget } from '../../../../../src/makers/galaxy/physics/galaxy-model';
 import { params as physics } from '../../../../../src/makers/galaxy/physics/data/params';
 import { galaxyScale } from '../../../../../src/makers/galaxy/scene/units';
-import { buildGalaxyStructureContext, evalSpiralResponse, spiralArmAngleAtR } from '../../../../../src/makers/galaxy/subsystems/galaxy-field';
+import { buildGalaxyStructureContext, spiralArmAngleAtR } from '../../../../../src/makers/galaxy/subsystems/galaxy-field';
+import { evalSpiralResponse } from '../../../../../src/makers/galaxy/subsystems/disc/stellar-response';
 import { f16BitsToF32, generateProceduralSplats } from '../../../../../src/makers/galaxy/presets/procedural/index';
 import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, VolumeKind, Word, metaArchetype } from '../../../../../src/makers/galaxy/types';
 import sed from '../../../../../src/generated/default_sed_v2.json';
 import { scenarioState } from '../../../engine/config/scenario-state';
 
 const mw = findScenario('milky_way');
-// These tests hold the measured laws (makers/galaxy/generator/index.ts), not the accepted look's.
 const p = withGenerator(mw.params, 'measured');
 const kpc = (units: number) => units * MILKY_WAY_KPC_PER_UNIT;
 
@@ -24,7 +24,6 @@ describe('Milky Way scenario', () => {
     expect(camera.mode).toBe('fly');
     expect(camera.flyPos).toEqual(SUN_POSITION);
     expect(camera.fovYDeg).toBe(MILKY_WAY.panoramaFovYDeg);
-    // The optical axis points at the Galactic Centre, the origin.
     const centre = projectPoint3DToScreen(camera, 0, 0, 0)!;
     expect(centre[0]).toBeCloseTo(480, 6);
     expect(centre[1]).toBeCloseTo(320 + cameraFocalPx(camera) * SUN_POSITION[2] / SUN_POSITION[0], 3);
@@ -89,7 +88,7 @@ describe('Milky Way scenario', () => {
     // Heyer & Dame 2015 H2 1e9 and Kalberla & Kerp 2009 HI 8e9, with helium.
     expect(phases.mH2 / 1.36e9).toBeCloseTo(1, 2);
     expect(phases.mH2 / phases.mHI).toBeCloseTo(.125, 3);
-    // t_dep = mH2 / SFR, about 0.8 Gyr, against the 2.2 Gyr generic prior.
+    // source: t_dep = mH2 / SFR, about 0.8 Gyr, against the 2.2 Gyr generic prior.
     expect(phases.depletion / 1e9).toBeCloseTo(.82, 2);
     expect(physics.depletion).toBe(2.2e9);
   });

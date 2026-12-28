@@ -1,3 +1,4 @@
+import { bitReversal } from '../../fourier';
 import { f32ToF16Bits } from '../../../types';
 import { params as p } from '../../data/params';
 import { randF32 } from '../../../../../core/random/rng';
@@ -43,13 +44,7 @@ export function turbulentCube(slope = 11 / 3) {
     a[i] = r * Math.cos(theta);
     b[i] = r * Math.sin(theta);
   }
-  const swaps: number[] = [];
-  for (let i = 1, j = 0; i < n; i++) {
-    let bit = n >> 1;
-    while (j & bit) { j ^= bit; bit >>= 1; }
-    j ^= bit;
-    if (i < j) swaps.push(i, j);
-  }
+  const swaps = bitReversal(n);
   const cos = new Float64Array(n), sin = new Float64Array(n);
   for (let half = 1; half < n; half *= 2) for (let j = 0; j < half; j++) {
     cos[half + j] = Math.cos(Math.PI * j / half);

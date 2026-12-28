@@ -1,5 +1,3 @@
-// What clouds do to the light on its way down; rings are in light_at already (kinds/ring/pass.wgsl). Places are from the ball's centre on the view's axes, km.
-
 fn mean_cloud(p: vec3f, mu: f32) -> vec2f {
   let c = weather(life_ground(normalize(p)), 0).xyz;
   let clear = (1.0 - 0.8 * c.x) * (1.0 - 0.9 * c.y) * (1.0 - 0.35 * c.z);

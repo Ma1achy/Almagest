@@ -1,6 +1,4 @@
-// Rings of any tilt, warp, oval shape and direction about one planet, which cross and shade one another: wide.rs of cloud/rings-ice-2. A ring is the surface p . n(a) = 0, where
-// n(a) is the axis of the orbit of size a; its rows (src/kinds/ring/tilted.ts) lie among the tables, three texels each: axis, depth; colour, share of dust; half its
-// thickness, eccentricity by cosine and sine of its long axis, strength of its bunches. Places are on the planet's axes, in its radii.
+// source: cloud/rings-ice-2 wide.rs, src/kinds/ring/tilted.ts
 struct TiltRow { n: vec3f, tau: f32, colour: vec3f, dust: f32, more: vec4f }
 fn tilt_axes(T: Tilt, v: vec3f) -> vec3f { return vec3f(dot(v, T.east), dot(v, cross(T.east, T.pole)), dot(v, T.pole)); }
 fn tilt_end(T: Tilt) -> f32 { return T.a0 + T.da * f32(T.rows - 1u); }
@@ -23,7 +21,6 @@ fn tilt_turn(n: vec3f, p: vec3f) -> f32 {
   if (abs(n.z) <= 0.9999) { u = normalize(vec3f(-n.y, n.x, 0.0)); }
   return atan2(dot(p, cross(n, u)), dot(p, u));
 }
-// Noise of gradients, about -1 to 1.
 fn tilt_hash(i: vec3i, s: u32) -> vec3f {
   let k = bitcast<vec3u>(i) * vec3u(0x8da6b343u, 0xd8163841u, 0xcb1ab31fu);
   var h = k.x ^ k.y ^ k.z ^ (s * 0x9e3779b1u);
@@ -60,7 +57,6 @@ fn tilt_bunch(T: Tilt, p: vec3f, n: vec3f, a: f32, much: f32, w: f32) -> f32 {
   }
   return exp(much * s * 1.5 - 0.3 * much * much);
 }
-// Its place among the orbits: size of the orbit through a point (less than 0: none), of an oval ring too.
 fn tilt_orbit(T: Tilt, p: vec3f) -> f32 {
   let r = length(p);
   let g = tilt_row(T, r);

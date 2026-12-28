@@ -20,8 +20,8 @@ it('uses the terrain field for forests, faces and landforms', () => {
   // source: the former flora noise at these coordinates and seeds before sharing the terrain implementation
   expect(flat(-1.25, .46, 345)).toBeCloseTo(-0.4198971386252117, 14);
   expect(space(.16, -4.4, .71, 148)).toBeCloseTo(0.6330451680092448, 14);
-  for (const file of ['flora/forest/index', 'made/terrain/face', 'made/terrain/forest', 'made/relief/forms']) {
-    expect(readFileSync('src/makers/' + file + '.ts', 'utf8')).toContain('/land/terrain/noise');
+  for (const file of ['flora/forest/index', 'land/terrain/face', 'land/terrain/forest', 'land/terrain/floor', 'land/relief/forms']) {
+    expect(readFileSync('src/makers/' + file + '.ts', 'utf8')).toMatch(/import \{ flat(, space)? \} from '(\.|\.\.\/terrain|\.\.\/\.\.\/land\/terrain)\/noise(\.ts)?'/);
   }
   expect(existsSync('src/makers/flora/old/' + 'noise.ts')).toBe(false);
 });

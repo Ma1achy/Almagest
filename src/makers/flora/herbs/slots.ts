@@ -20,15 +20,30 @@ export function slotsOf(name: string): Slot[] {
   for (let form = 0; form < FORMS; form++) {
     const { mesh: M, paints } = made(name, form, 1);
     for (let i = 0; i < M.nt; i++) {
-      const id = plain(paints.names[M.m[i]!]!), s = by.get(id) ?? { name: id, paint: paints.paints[M.m[i]!]!, tint: null, area: 0, high: 0, off: 0.2 }, [a, b, c] = [0, 1, 2].map(k => M.at(M.f.a[3 * i + k]!)) as unknown as [number[], number[], number[]];
-      const u = b.map((x, k) => x - a[k]!), v = c.map((x, k) => x - a[k]!), A = Math.hypot(u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!) / 2;
-      s.high = (s.high * s.area + A * a[2]!) / (s.area + A || 1); s.area += A;
-      for (let k = 0; k < 3; k++) { const o = 3 * M.f.a[3 * i + k]!, t = evenly([M.c.a[o]!, M.c.a[o + 1]!, M.c.a[o + 2]!]), off = Math.max(...t.map(x => Math.abs(x - 1))); if (off > s.off) { s.off = off; s.tint = t; } }
+      const id = plain(paints.names[M.m[i]!]!);
+      const s = by.get(id) ?? { name: id, paint: paints.paints[M.m[i]!]!, tint: null, area: 0, high: 0, off: 0.2 };
+      const a = M.at(M.f.a[3 * i]!);
+      const b = M.at(M.f.a[3 * i + 1]!);
+      const c = M.at(M.f.a[3 * i + 2]!);
+      const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+      const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+      const A = Math.hypot(u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!) / 2;
+      s.high = (s.high * s.area + A * a[2]) / (s.area + A || 1);
+      s.area += A;
+      for (let k = 0; k < 3; k++) {
+        const o = 3 * M.f.a[3 * i + k]!;
+        const t = evenly([M.c.a[o]!, M.c.a[o + 1]!, M.c.a[o + 2]!]);
+        const off = Math.max(...t.map(x => Math.abs(x - 1)));
+        if (off > s.off) { s.off = off; s.tint = t; }
+      }
       by.set(id, s);
     }
   }
   return [...by.values()].sort((a, b) => b.area - a.area);
 }
-/** How far a corner's tint has gone from grey to the slot's own tint, 0 to 1. */
-export function gone(c: readonly number[], tint: Slot['tint']): number { if (!tint) return 0; const t = evenly(c), d = tint.map(x => x - 1), l = d.reduce((a, x) => a + x * x, 0); return Math.min(1, Math.max(0, t.reduce((a, x, i) => a + (x - 1) * d[i]!, 0) / l)); }
+export function gone(c: readonly number[], tint: Slot['tint']): number {
+  if (!tint) return 0;
+  const t = evenly(c), d = tint.map(x => x - 1), l = d.reduce((a, x) => a + x * x, 0);
+  return Math.min(1, Math.max(0, t.reduce((a, x, i) => a + (x - 1) * d[i]!, 0) / l));
+}
 export { plain };

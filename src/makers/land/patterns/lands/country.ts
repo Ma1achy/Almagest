@@ -1,4 +1,4 @@
-import { fractalNoise2D, noise2D, ridgedNoise2D, smooth, wave, crest, WAVE_SAMPLE } from '../lib.ts'; import { type Env, leafFor, takeUp } from '../biomes.ts'; import type { Entry } from '../scenes.ts'; import type { Land } from '../render.ts'; import { blank } from '../tiles.ts';
+import { fractalNoise2D, noise2D, ridgedNoise2D, smooth, wave, crest, WAVE_SAMPLE } from '../lib.ts'; import { type Env, leafFor, takeUp } from '../biomes.ts'; import { type Entry, mapCache } from '../scenes.ts'; import type { Land } from '../render.ts'; import { blank } from '../tiles.ts';
 import { lay } from '../matter.ts'; import { LEAF, bushes, fresh, forest } from './ground.ts'; import { type Carved, carve, readMap } from '../carve.ts';
 import { EARTH as EARTH_, type World } from '../../history/world.ts'; import { STONES } from '../../history/stone.ts'; import { type Page, makePage, stateAt } from '../../ground-history/page.ts'; import { body, ground } from '../../ground-history/surface.ts'; import { GROUND_FIELDS } from '../../history/state.ts';
 const B1 = blank();
@@ -15,5 +15,10 @@ const leaf = (c: readonly number[], k: readonly number[]) => c.map((v, i) => v *
 const make = (cam: Land['cam'], sun: [number, number], star = 5772) => ({ m, P }: Pages): Land => { const G = body(STONES.granite, 813), s = new Float64Array(GROUND_FIELDS), k = leafFor(star); return { sky: { kind: 'air', ...(star < 5000 ? { star: (um: number) => Math.exp(14388 / 0.55 * (1 / star - 1 / 5772)) * Math.exp(-14388 / um * (1 / star - 1 / 5772)) } : {}) }, sun, cam, base: (x, y, fp) => height(m, x, y, fp),
   matter: (Q, S) => { stateAt(P, Math.max(-12700, Math.min(12700, Q.x)), Math.max(-12700, Math.min(12700, Q.y)), s); ground(s, G, Q, S); const e = envAt(Q.x, Q.y, Q.z, Math.min(Q.slope, 1.15 * Q.rise(90)), Q.hollow(200)), [tr, sh] = woods(e), edge = 0.25 * fractalNoise2D(Q.x, Q.y, 300, 0.5, Q.fp, 825, 6); if (sh > 0.1) bushes(Q, S, 2.5, sh * 0.6, leaf(LEAF.sage, k), 823); if (tr > 0.05) { forest(Q, fresh(B1), 824, 9 + 8 * smooth(15, 22, e.T), leaf(LEAF.dark, k)); lay(S, B1, smooth(0.35, 0.6, tr + edge), true); } }, water: { milk: 0.03, fine: 1, tea: 0.2, rough: 0, wave: 0.05, flat: 8, level: x => (x < 0 ? 8 : -1e9) } }; };
 const maps = (): Pages => { const m = carve({ n: 448, size: 26000, h: (x, y) => 20 + 30 * noise2D(x / 4000, y / 4000, 800) - 60 * smooth(-7500, -10500, x), U: (x, y) => 330 * range(x, y) * (0.7 + 0.4 * noise2D(x / 6000, y / 6000, 799)), creep: 4000, limit: 0.8, steps: 45, dt: 1.6, G: 0.5 }); return { m, P: page(m) }; };
-export const COUNTRY: Record<string, Entry> = { 'biomes-wet-side': { maps, make: make({ x: -9500, y: -4200, up: 1900, yaw: 40, pitch: -10, fov: 62 }, [38, 250]) }, 'biomes-dry-side': { maps, make: make({ x: 12500, y: -3500, up: 1700, yaw: 142, pitch: -11, fov: 62 }, [33, 20]) }, 'biomes-red-star': { maps, make: make({ x: -9500, y: -4200, up: 1900, yaw: 40, pitch: -10, fov: 62 }, [38, 250], 3200) } };
+const countryCache = mapCache(maps);
+export const COUNTRY: Record<string, Entry> = {
+  'biomes-wet-side': { cache: countryCache, make: () => make({ x: -9500, y: -4200, up: 1900, yaw: 40, pitch: -10, fov: 62 }, [38, 250])(countryCache.get()) },
+  'biomes-dry-side': { cache: countryCache, make: () => make({ x: 12500, y: -3500, up: 1700, yaw: 142, pitch: -11, fov: 62 }, [33, 20])(countryCache.get()) },
+  'biomes-red-star': { cache: countryCache, make: () => make({ x: -9500, y: -4200, up: 1900, yaw: 40, pitch: -10, fov: 62 }, [38, 250], 3200)(countryCache.get()) },
+};
 

@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { PRESETS } from '../../../../../src/makers/galaxy/presets/galaxies';
-import { barFront } from '../../../../../src/makers/galaxy/physics/gas/field';
+import { barFront } from '../../../../../src/makers/galaxy/physics/gas/structure/lanes';
 import shader from '../../../../../src/makers/galaxy/physics/dust/gas/maps.wgsl?raw';
 import { findScenario } from '../../../../../src/makers/galaxy/presets/index';
 import { buildGalaxyStructureContext } from '../../../../../src/makers/galaxy/subsystems/galaxy-field';
 import {
-  COMPLEX_PEAK, COMPLEX_SHARE, COMPLEX_SIZES, COMPLEX_TWIST, armScatter, discStructure, laneWidth, LOG_GAIN, patchGain, SHIFT_GAIN, holesAt, HOLE_RIM, HOLE_FULL, HOLE_SUN, holeSetting, STRUCTURE_LOCAL, STRUCTURE_PERIODS, structureAt, wanderWidth,
+  COMPLEX_PEAK, COMPLEX_SHARE, COMPLEX_SIZES, COMPLEX_TWIST, armScatter, discStructure, laneWidth, LOG_GAIN,
+  patchGain, SHIFT_GAIN, holesAt, HOLE_RIM, HOLE_FULL, HOLE_SUN, holeSetting, STRUCTURE_LOCAL, STRUCTURE_PERIODS,
+  structureAt, wanderWidth,
 } from '../../../../../src/makers/galaxy/physics/gas/flow/disc-structure';
 
 const mw = buildGalaxyStructureContext(findScenario('milky_way')!.params);
@@ -75,7 +77,6 @@ it.each([1, -1] as const)('draws bar lanes on the leading sides, into the nuclea
   expect(mid.front).toBeGreaterThan(.03);
   expect(mid.angle).toBeGreaterThan(0);
   expect(mid.angle).toBeLessThan(Math.PI / 4);
-  // Offset from the axis more and more towards the ring.
   let last = 0;
   for (let u = .7; u > .2; u -= .05) { const { front, angle } = lead(u * length); if (!front) break; expect(angle).toBeGreaterThanOrEqual(last - .08); last = angle; }
   const [{ centre }] = barFront(ctx, flow, .5 * length), at = (phi: number) => gas.sigma('H2', .5 * length * k, phi);

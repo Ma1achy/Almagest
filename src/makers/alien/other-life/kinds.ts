@@ -13,7 +13,9 @@ export interface Plan {
   beast?: BeastPlan; hard: Deposit[];   sown: { n: number; from: number; to: number; wide: number; gap: number }[];
   girth: number; slump: number; bend: number; lobes: number; pale: number; tint: number; old: number; volts: [number, number]; bubbles: number; pore: number;
 }
-export interface State { t: number;   wake: number; /** Kelvin of the body. */ T: number; /** 0..1 of one breath. */ breath: number; move: number; level: number }
+type Kelvin = number;
+type UnitShare = number;
+export interface State { t: number; wake: number; T: Kelvin; breath: UnitShare; move: number; level: number }
 export const AWAKE: State = { t: 0, wake: 1, T: 0, breath: 0.7, move: 0, level: 1 };
 const range = (R: Rand, a: number, b: number, k = 1): number => a + (b - a) * R.u() ** k, whole = (R: Rand, a: number, b: number): number => Math.floor(range(R, a, b + 0.999));
 const dep = (o: Partial<Deposit>): Deposit => ({ ...DEPOSIT, ...o });

@@ -1,6 +1,7 @@
+import { starTeff } from '../../scene/regions/hii-clusters';
+import { clusterSources } from '../../scene/regions/sources';
 import { lineAbundance } from '../../physics/gas/light/line-abundance';
 import { clusterGas } from '../../physics/cluster-gas';
-import { random } from '../../physics/gas/clouds';
 import { clump, type SceneDust } from '../../physics/gas/birthplace';
 import type { AnalyticDiscGas } from '../../physics/gas/field';
 import { nebularLines, stromgrenLogU } from '../../physics/gas/light/nebula';
@@ -9,7 +10,19 @@ import { clusterQ, ionisedDensity, MSUN_PC3_PER_H, spitzer } from '../../physics
 import { leakedPhotons, leftByDust, regionPhotons } from '../../physics/nebular/leaks';
 import { LARSON_KMS } from '../../physics/nebular/stir';
 import type { ObRootDonor } from '../../subsystems/stars/star-clusters';
-import { balanced, BIRTH_N, BIRTH_SIGMA, CLOUD_EFFICIENCY, CLOUD_N, CLUSTER_MIN, clusterMass, COMPLEX_SIGMA, giantGas, hardShare, HII_MIN_Q, normal, oldestMass, regionOxygen, SPREAD_MYR, starMass, starTeff, type HiiCluster, type HiiPopulation, type LineMix } from '../../scene/regions/hii-clusters';
+import {
+  CLOUD_EFFICIENCY,
+  CLOUD_N,
+  COMPLEX_SIGMA,
+  giantGas,
+  HII_MIN_Q,
+  regionOxygen,
+  type HiiCluster,
+  type HiiPopulation,
+  type LineMix,
+} from '../../scene/regions/hii-clusters';
+import { hardShare, oldestMass, starMass } from '../../scene/regions/sources';
+import { balanced } from '../../scene/regions/neighbours';
 
 type V3 = [number, number, number];
 const CLUMP_EFFICIENCY = 0.2;
@@ -44,18 +57,13 @@ export function hiiRegions(gas: AnalyticDiscGas, dust: SceneDust, donors: readon
     const site = d.positionHr.map((x, a) => x - d.movedHr[a]!) as V3;
     const cloudPc = Math.cbrt(d.birthMsun / CLOUD_EFFICIENCY / (CLOUD_N * MSUN_PC3_PER_H)) / Math.sqrt(2 * Math.PI);
     const here: HiiCluster[] = [];
-    let left = d.birthMsun, drawn = 0;
-    for (let k = 0; k < 400 && left > CLUSTER_MIN; k++) {
-      const m = Math.min(left, clusterMass(d.birthMsun, k));
-      if (clusterQ(m, 1) < HII_MIN_Q) break;
-      left -= m;
-      const i = 1e6 + 512 * key + k, age = d.ageMyr - SPREAD_MYR * random(seed, i, 0), now = clusterQ(m, age);
-      drawn += now;
-      if (now < 1e-3 * HII_MIN_Q) continue;
-      const nPeak = BIRTH_N * Math.exp(BIRTH_SIGMA * Math.min(2.5, Math.max(-2.5, normal(seed, i, 1))));
+    const { left, drawn, sources } = clusterSources(d, seed, key);
+    for (const { k, m, i, age, now, nPeak } of sources) {
       const place = clump(dust, seed, i, site, pc, [{ n: 24, scatter: k ? COMPLEX_SIGMA : 4, width: 5 }, { n: 12, scatter: 4, width: 1.5 }]);
       const birth = clusterGas(gas.tables.profiles, Math.hypot(site[0], site[1]) * gas.kpcPerUnit, Math.max(0, age) / 1000, i);
-      here.push({ ...birth && { elements: birth.elements }, key: i, others: [], id: `${slot}.${d.id.generation ?? 0}.${k}`, massMsun: m, ageMyr: age, q: now, logZ: birth ? birth.oh - regionOxygen(0) : d.logZSolar,
+      here.push({ ...birth && { elements: birth.elements }, key: i, others: [],
+        id: `${slot}.${d.id.generation ?? 0}.${k}`, massMsun: m, ageMyr: age, q: now,
+        logZ: birth ? birth.oh - regionOxygen(0) : d.logZSolar,
         centre: place.map((x, a) => x + d.movedHr[a]!) as V3, cloudAt: site, cloudPc, eddy: LARSON_KMS,
         nPeak, sigmaPc: Math.cbrt(m / CLUMP_EFFICIENCY / (nPeak * MSUN_PC3_PER_H)) / Math.sqrt(2 * Math.PI) });
     }

@@ -1,7 +1,18 @@
+// source: air.ts, sky.py
 import { broken } from '../../../core/result';
-/** The skies as records: air from air.ts, and what a camera needs to see. A new world is a new record; nothing below names a creature. Run it to print them for sky.py.
- *  Deck: substance (sky.py STUFF), base in bar, optical depth, thickness as a share of the scale height, warming on condensing (K, sets how lumpy it is), drop radius um, dye amounts. */
-export interface DeckRec { stuff: string; p: number; tau: number; h: number; warm: number; r: number; /** absorption by pigment, imaginary index at .40 .52 .69 um */ ink: [number, number, number] }
+
+type Bar = number;
+type Kelvin = number;
+type Micrometre = number;
+export interface DeckRec {
+  stuff: string;
+  p: Bar;
+  tau: number;
+  h: number;
+  warm: Kelvin;
+  r: Micrometre;
+  ink: [at400nm: number, at520nm: number, at690nm: number];
+}
 export interface Sky { air: string; R: number; mix: Record<string, number>; star: [number, number, number]; decks: DeckRec[]; haze: { tau: number; red: number; p: [number, number]; r: number }; pTop: number; tMin: number; pMax: number;   bloom: Record<string, number>;   film: number; note: string }
 export const SKIES: Record<string, Sky> = {
   ambergate: { air: 'wetVenus', R: 5900, mix: { CO2: .9, N2: .1 }, star: [5600, .95, .78], pTop: 1e-4, tMin: 215, pMax: 12, haze: { tau: .55, red: 2.6, p: [.25, .01], r: .3 }, bloom: { rust: .8, sulphur: 1. }, film: .7, note: 'acid cloud thinned by water',

@@ -9,8 +9,19 @@ import { sceneFrame } from '../../universe/time/scene-frames';
 import { WORKS, type WorkId } from '../../makers/made/works/index';
 import kept from '../../makers/made/works/views.json';
 
-export interface WorkView { level: number; eye: number; to: readonly number[]; fov: number; size: readonly number[]; sun: readonly number[]; haze: number;   fog?: readonly number[]; warmth: number; shore: boolean }
-export const WORK_VIEWS = kept as unknown as Readonly<Record<WorkId, WorkView>>;
+export interface WorkView {
+  level: number;
+  eye: number;
+  to: readonly number[];
+  fov: number;
+  size: readonly number[];
+  sun: readonly number[];
+  haze: number;
+  fog?: readonly number[];
+  warmth: number;
+  shore: boolean;
+}
+export const WORK_VIEWS: Readonly<Record<WorkId, WorkView>> = kept;
 export const LAND: [number, number, number] = [1, 0.531, 0.227], SHORE: [number, number, number] = [2, 0.431, -0.573], RADIUS_M = 6.371e6;
 const RAD = Math.PI / 180;
 const unit = (v: readonly number[]): Vector3 => { const l = Math.hypot(...v); return v.map(x => x / l) as Vector3; };

@@ -14,7 +14,7 @@ const { halo } = model;
 const l = local(1e6), s = local(2e6);
 const critical = sigmaCritical(l,s);
 
-// Independent fixed Simpson rules, including both halves of the line of sight.
+// source: Simpson quadrature over both halves of the line of sight
 function integral(f: (u: number) => number, n = 65536) {
   let sum = f(0)+f(1);
   for (let i = 1; i < n; ++i) sum += (i%2 ? 4 : 2)*f(i/n);

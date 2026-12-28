@@ -1,7 +1,4 @@
-/**
- * Curves that carry gas over a star like the Sun, for kinds/star/corona/curves.wgsl. From cloud/stars-look-3 (stars-look/threads.py) rule by rule; the chance is ours, as the study drew from NumPy's generator, so a seed
- * gives other curves of the same kind. Six numbers a point: place in radii, half width at 1/e, optical depth in the red hydrogen line for each length, and that times the light it sends out.
- */
+// source: cloud/stars-look-3 stars-look/threads.py
 import type { Vector3 } from '../../../core/light/sunlight';
 import { starCanopy, starNetwork, type StarField } from '../noise';
 import type { Draw } from '../../../makers/field/star/sun-groups';
@@ -39,7 +36,6 @@ function field2(d: Draw, sx: number, sz: number, k = 22) {
   const a = Array.from({ length: k }, () => [d.n() / sx, d.n() / sz, d.u() * 2 * Math.PI] as const), w = Math.sqrt(2 / k);
   return (x: number, z: number) => { let s = 0; for (const [p, q, r] of a) s += Math.cos(p * x + q * z + r); return w * s; };
 }
-/** A smooth random curve on 0 to 1, spread 1, with about k bends. */
 function wave(d: Draw, k: number) {
   const a = Array.from({ length: k }, () => [d.n(), d.n()] as const); let all = 0; for (let j = 1; j <= k; j++) all += j ** -1.4;
   return (u: number) => { let s = 0; for (let j = 1; j <= k; j++) s += (a[j - 1]![0] * Math.cos(Math.PI * j * u) + a[j - 1]![1] * Math.sin(Math.PI * j * u)) / j ** .7; return s / Math.sqrt(all); };

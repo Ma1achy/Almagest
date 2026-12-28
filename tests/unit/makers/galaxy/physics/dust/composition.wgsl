@@ -1,7 +1,4 @@
-// Per channel c, X(R_V) = a_c + b_c (1 / R_V - 1 / 3.1) for the band
-// extinction ratio k (exact at R_V 3.1, normalised to V so tau_V does not
-// move), the single-scattering albedo and the HG asymmetry g. R_V rises from
-// the diffuse value to the grain-growth value with local hydrogen density.
+// source: Extinction interpolation X(R_V) = a + b (1/R_V − 1/3.1), normalized to V.
 
 struct DustComposition {
   k_a: vec4f,
@@ -11,7 +8,7 @@ struct DustComposition {
   g_a: vec4f,
   g_b: vec4f,
   rv: vec4f,
-  units: vec4f,   // x tau_V per scene unit per cm^-3, y 12+log(O/H) at R=0, z gradient per scene unit, w PAH break
+  units: vec4f,
   pah: vec4f,
 }
 

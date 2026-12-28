@@ -1,6 +1,3 @@
-// Its rows lie in a layer of the shared tables (engine/worlds/tables.gpu.ts), for a uniform buffer is not left (tests/unit/engine/worlds/budget.test.ts):
-// 0 light of 1, and the row of its star's ball; 1 corner of the layer, texel, km in an au; 2 texels used, 1 where it is ready, how many points; then two for each point:
-// its place on the image plane, which of the shares let through is its own (-1: that of the layer there), share of the star itself shown; its light.
 fn birth_row(i: u32) -> vec4f { return table_texel(view.birth, i); }
 @group(0) @binding(31) var birth_seen: texture_2d<u32>;
 struct BirthLook { light: vec3f, clear: vec3f, dist: f32 }

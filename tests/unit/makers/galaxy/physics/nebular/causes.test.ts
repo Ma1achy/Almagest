@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { birthColumn, boundColumn, drawnGas, gather, gathered, gatherPoint } from '../../../../../../src/makers/galaxy/physics/gas/gather';
-import { buildFrontMap, clusterQ, C_II, lightAt, MYR_S, octDecode, PAST_LIGHT, type FrontPast, type GasDensity } from '../../../../../../src/makers/galaxy/physics/nebular/front';
+import { buildFrontMap, clusterQ, C_II, lightAt, MYR_S, PAST_LIGHT, type FrontPast, type GasDensity } from '../../../../../../src/makers/galaxy/physics/nebular/front';
+import { octDecode } from '../../../../../../src/makers/galaxy/physics/nebular/octa';
 import { ALPHA_B, PC_CM } from '../../../../../../src/makers/galaxy/physics/gas/light/ionisation';
-import { discMean, regionPast, type HiiCluster } from '../../../../../../src/makers/galaxy/scene/regions/hii-clusters';
+import { discMean, regionPast } from '../../../../../../src/makers/galaxy/scene/regions/hii-clusters';
 import { fastField } from '../../../../../../src/makers/galaxy/physics/dust/fast-field';
 import { sceneDust, sceneField } from '../../../../../../src/makers/galaxy/physics/gas/birthplace';
 import { generateProceduralSplats } from '../../../../../../src/makers/galaxy/presets/procedural/index';
@@ -40,13 +41,14 @@ describe('cloud columns', () => {
 });
 describe('overlapping clouds', () => {
   it('keep the gas: what they draw in is what leaves its place, and nothing crosses the outer edge', () => {
-    // The gas now at y came from x(y): it keeps its mass if the density factor is the map's own Jacobian.
     const a = gather([0, 0, 0], 1e5, boundColumn(2e4), 1, even), b = gather([90, 40, -20], 4e4, boundColumn(3e4), 1, even), both = [a, b];
     const x = (p: number[]) => drawnGas(both, p as [number, number, number], 1).from;
     for (let i = 0; i < 200; i++) {
       const s = (k: number) => 2 * ((Math.sin(12.9898 * (3 * i + k)) * 43758.5453) % 1), p = [45 + 60 * s(0), 20 + 60 * s(1), -10 + 60 * s(2)], e = 1e-4;
       const J = [0, 1, 2].map(k => { const a = [...p], b = [...p]; a[k]! += e; b[k]! -= e; const u = x(a), v = x(b); return u.map((q, j) => (q - v[j]!) / (2 * e)); });
-      const det = J[0]![0]! * (J[1]![1]! * J[2]![2]! - J[1]![2]! * J[2]![1]!) - J[0]![1]! * (J[1]![0]! * J[2]![2]! - J[1]![2]! * J[2]![0]!) + J[0]![2]! * (J[1]![0]! * J[2]![1]! - J[1]![1]! * J[2]![0]!);
+      const det = J[0]![0]! * (J[1]![1]! * J[2]![2]! - J[1]![2]! * J[2]![1]!) -
+        J[0]![1]! * (J[1]![0]! * J[2]![2]! - J[1]![2]! * J[2]![0]!) +
+        J[0]![2]! * (J[1]![0]! * J[2]![1]! - J[1]![1]! * J[2]![0]!);
       expect(drawnGas(both, p as [number, number, number], 1).dense / det).toBeCloseTo(1, 4);
     }
     const out = [-1.0001 * a.reach, 0, 0];
@@ -57,11 +59,16 @@ describe('births', () => {
   const standInGas = (generator: 'accepted' | 'measured') => () => {
     const ctx = generateProceduralSplats(withGenerator(scenarioState(256, 256).params, generator)).structureCtx, gas = ctx.gas!, dust = sceneDust(ctx), pc = 1 / (1000 * gas.kpcPerUnit);
     const field = sceneField(dust), quick = fastField(dust), mean = discMean(ctx, gas), young = ctx.hii!.clusters.filter(c => c.ageMyr < 2.5 && c.gathers?.length);
-    const at = (p: readonly number[], c: (typeof young)[number]) => { const o = drawnGas(c.gathers!, p as [number, number, number], 1 / pc); return o.dense * mean(o.from) * field(o.from, 3 * pc, o.drawn); };
-    const finished = (c: (typeof young)[number]) => { const o = drawnGas(c.gathers!, c.centre as [number, number, number], 1 / pc), w = c.bornIn![1] * pc; return o.dense * mean(o.from) * quick(...o.from, w, undefined, o.drawn); };
+    const at = (p: readonly number[], c: (typeof young)[number]) => {
+      const o = drawnGas(c.gathers!, p as [number, number, number], 1 / pc);
+      return o.dense * mean(o.from) * field(o.from, 3 * pc, o.drawn);
+    };
+    const finished = (c: (typeof young)[number]) => {
+      const o = drawnGas(c.gathers!, c.centre as [number, number, number], 1 / pc), w = c.bornIn![1] * pc;
+      return o.dense * mean(o.from) * quick(...o.from, w, undefined, o.drawn);
+    };
     const median = (a: number[]) => a.sort((x, y) => x - y)[a.length >> 1]!;
     expect(young.length).toBeGreaterThan(100);
-    // Ten times denser than the same clouds are 40 pc away.
     expect(median(young.map(c => at(c.centre, c)))).toBeGreaterThan(10 * median(young.map(c => at([c.centre[0] + 40 * pc, c.centre[1], c.centre[2]], c))));
     const placed = young.filter(c => c.bornIn && !c.others.length), off = placed.map(c => Math.abs(Math.log(finished(c) / c.bornIn![0])));
     expect(placed.length).toBeGreaterThan(50);
@@ -85,7 +92,12 @@ describe('eddies', () => {
       let folded = 0;
       for (let i = 0; i < n ** 3; i++) {
         const x = [i % n, Math.floor(i / n) % n, Math.floor(i / n / n)];
-        const J = [0, 1, 2].map(k => { const p = [...x]; p[k] = (p[k]! + 1) % n; const q = 3 * (p[0]! + n * (p[1]! + n * p[2]!)); return [0, 1, 2].map(c => +(c === k) + share * (f[q + c]! - f[3 * i + c]!) * n / 3); });
+        const J = [0, 1, 2].map(k => {
+          const p = [...x];
+          p[k] = (p[k]! + 1) % n;
+          const q = 3 * (p[0]! + n * (p[1]! + n * p[2]!));
+          return [0, 1, 2].map(c => +(c === k) + share * (f[q + c]! - f[3 * i + c]!) * n / 3);
+        });
         const [a, b, c] = J as [number[], number[], number[]];
         if (a[0]! * (b[1]! * c[2]! - b[2]! * c[1]!) - a[1]! * (b[0]! * c[2]! - b[2]! * c[0]!) + a[2]! * (b[0]! * c[1]! - b[1]! * c[0]!) <= 0) folded++;
       }
@@ -117,11 +129,18 @@ describe('what a region has been through', () => {
     expect(m.meanR / law).toBeGreaterThan(0.93); expect(m.meanR / law).toBeLessThan(1.07);
   });
   it('is pushed on by a supernova, more on its thin side, and not before it', () => {
-    const sided: GasDensity = d => d[0] > 0 ? 150 : 600, side = (m: ReturnType<typeof at>, s: number) => { let a = 0, k = 0; m.R.forEach((r, t) => { const d = octDecode((t % 8 + 0.5) / 8, (Math.floor(t / 8) + 0.5) / 8); if (s * d[0] > 0.7) { a += r; k++; } }); return a / k; };
+    const sided: GasDensity = d => d[0] > 0 ? 150 : 600, side = (m: ReturnType<typeof at>, s: number) => {
+      let a = 0, k = 0;
+      m.R.forEach((r, t) => {
+        const d = octDecode((t % 8 + 0.5) / 8, (Math.floor(t / 8) + 0.5) / 8);
+        if (s * d[0] > 0.7) { a += r; k++; }
+      });
+      return a / k;
+    };
     const none = at({ coast: true }, 4, sided), one = at({ coast: true, blasts: [[3.2, 5]] }, 4, sided), later = at({ coast: true, blasts: [[4.5, 5]] }, 4, sided);
     expect(later.meanR).toBe(none.meanR);
     const thin = side(one, 1) - side(none, 1), thick = side(one, -1) - side(none, -1);
-    expect(thick).toBeGreaterThan(0); // Only a little more: a shell weighs n R^3 with R ~ n^(-2/7), so both sides are nearly as heavy.
+    expect(thick).toBeGreaterThan(0); // source: Only a little more: a shell weighs n R^3 with R ~ n^(-2/7), so both sides are nearly as heavy.
     expect(thin).toBeGreaterThan(thick);
   });
   it('loses its hot gas once a side opens, not before', () => {
@@ -129,7 +148,7 @@ describe('what a region has been through', () => {
     expect(Math.max(...shut.w)).toBeGreaterThan(1.2 * Math.max(...open.w));
   });
   it('draws the supernovae of each cluster: none for many small ones, a hundredth of the mass for large ones', () => {
-    const cluster = (massMsun: number, key: number, ageMyr: number) => ({ massMsun, key, ageMyr, others: [], drawn: 5, centre: [0, 0, 0] }) as unknown as HiiCluster;
+    const cluster = (massMsun: number, key: number, ageMyr: number) => ({ massMsun, key, ageMyr, others: [], drawn: 5, centre: [0, 0, 0] as [number, number, number] });
     const count = (m: number, key: number, age: number) => regionPast(cluster(m, key, age)).blasts.reduce((a, b) => a + b[1], 0);
     const small = Array.from({ length: 400 }, (_, k) => count(300, k, 8)), large = Array.from({ length: 100 }, (_, k) => count(3e4, k, 8));
     expect(small.filter(x => x === 0).length).toBeGreaterThan(40); expect(small.every(Number.isInteger)).toBe(true);

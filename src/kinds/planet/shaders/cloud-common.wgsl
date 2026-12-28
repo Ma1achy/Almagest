@@ -1,6 +1,6 @@
-@group(1) @binding(0) var t_heights: texture_2d_array<f32>;  // low base, top, deep base, top, km
-@group(1) @binding(1) var t_ext: texture_2d_array<f32>;      // extinction low, deep, ice, 1/km; rain
-@group(1) @binding(2) var t_kind: texture_2d_array<f32>;     // heaped deep, heaped low, ice base, ice top (of 20.48 km), 8 bits
+@group(1) @binding(0) var t_heights: texture_2d_array<f32>;
+@group(1) @binding(1) var t_ext: texture_2d_array<f32>;
+@group(1) @binding(2) var t_kind: texture_2d_array<f32>;
 @group(1) @binding(3) var t_span: texture_2d_array<f32>;
 @group(1) @binding(4) var t_block: texture_3d<f32>;
 @group(1) @binding(5) var t_shade: texture_3d<f32>;
@@ -23,9 +23,6 @@ fn column_at(p: vec3f, z: f32) -> Column {
   return got;
 }
 fn climb(m: f32, g: f32) -> f32 { let R = P.eye.w; let q = m * m - 2.0 * g / R; if (g < 0.0) { return select(R * (-m + sqrt(q)), -2.0 * g / (m + sqrt(q)), m > 0.0); } if (m >= 0.0 || q <= 0.0) { return 1e6; } return 2.0 * g / (-m + sqrt(q)); }
-/// How far a ray climbing at sine m may go without meeting cloud, km; zero when some may be near. Water cloud and ice have spans of their own, as clear air
-/// often lies between them. Every level of the map holds the lowest base and highest top in its block and the blocks around it, so a clear block
-/// promises its own width in every direction.
 var<private> hint: i32 = 2;
 fn clear_at(p: vec3f, z: f32, m: f32) -> f32 {
   for (var i = P.frame.w; i > 0u; i--) { let q = on_page(i - 1u, p, z); if ((q.z < 0.15 && i < P.frame.w) || q.z < 0.01) { continue; }
@@ -49,7 +46,6 @@ fn fill_(m: f32, k: f32, heap0: f32, solid: f32, u: f32, wd: f32, nw: f32) -> f3
   let heap = min(heap0, 1.0) * nw; if (heap < 0.02 || m <= 0.0) { return m; } let ks = max(solid, 1.25 * k); let f = clamp((m / ks - 0.13) * 3.4 + 0.10, 0.0, 1.15);
   return mix(m, ks * smoothstep(-wd, wd, f - u) * smoothstep(0.0, 0.12, f), heap);
 }
-/// Cloud at a point. foot: size being resolved, km. oct: how many sizes of billow.
 fn density(p: vec3f, z0: f32, c0: Column, foot: f32, oct: u32) -> Dens {
   var c = c0; var z = z0; var u = 0.0; var wd = 1.0; let near = foot < 1.2 && z0 < max(c.t.x, c.t.y) + 0.9 && c.k.x + c.k.y > 0.0;
   let h2_ = c.t.y - c.b.y; let big = smoothstep(2.5, 7.0, h2_) * max(smoothstep(0.5, 6.0, c.k.y * h2_), smoothstep(0.1, 0.7, c.heap.x));

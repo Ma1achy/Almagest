@@ -1,7 +1,7 @@
 fn stream_map(layer: u32, uv: vec2f) -> vec4f { return textureSampleLevel(t_waves, s_tile, uv, layer, 0.0); }
 fn stream_wide(uv: vec2f) -> vec4f { return textureSampleLevel(t_waves, s_tile, clamp(uv, vec2f(0.001), vec2f(0.999)), 2u, 0.0); }
 fn stream_tile(band: u32, uv: vec2f) -> vec3f { return textureSampleLevel(t_waves, s_tile, uv + 0.5 / 512.0, 3u + band, 0.0).xyz; }
-// The foam's finest level has twice the points: four of them stand in one texel of the layers 12 to 14, one for each of its three numbers (foam.rs, Lace::read).
+// source: foam.rs (Lace::read)
 fn foam_point(p: vec2u) -> vec3f { let q = (p % 1024u) >> vec2u(1u); let k = (p.y & 1u) * 2u + (p.x & 1u); return vec3f(textureLoad(t_waves, q, 12u, 0)[k], textureLoad(t_waves, q, 13u, 0)[k], textureLoad(t_waves, q, 14u, 0)[k]); }
 fn stream_foam(uv: vec2f, wide: f32) -> vec3f {
   let lod = log2(max(wide * 1024.0, 1.0));

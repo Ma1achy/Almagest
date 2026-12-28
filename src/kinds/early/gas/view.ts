@@ -4,7 +4,6 @@ import { look } from '../view-blocks';
 
 type Triple = readonly [number, number, number];
 type Five = readonly [number, number, number, number, number];
-/** Of the web's own matter, comoving Mpc, `cells` each way; `thin`: what the picture shows of it, after the light was counted: a share, of no more than so many means. Or the same gas everywhere, kpc across. */
 type Block = { centre: Triple; across: number; level: number; cells: number; sub: 2 | 3; thin?: readonly [number, number] } | { even: number; kpc: number };
 export interface March {
   steps: number; far: number; soft: number; ionised: Triple; neutral: Triple; rim: Triple; dims: Triple;
@@ -12,11 +11,30 @@ export interface March {
 }
 export interface Lit {
   z: number; block: Block; words: string; label: string;
-  source: { seed: number; threads: readonly [number, number]; core?: Five; /** Atoms a cm^3 at the mean; absent: the universe's own. */ atoms?: number; photons: number; years: number; clump: number; axis?: Triple; cosine?: number;   widen?: number;   soften?: readonly [number, number] };
-  eye: [number, number, number]; at: [number, number, number]; tan: number; marches: readonly March[]; exposure: number;   halo: number; depth: number;
+  source: {
+    seed: number;
+    threads: readonly [number, number];
+    core?: Five;
+    atoms?: number;
+    photons: number;
+    years: number;
+    clump: number;
+    axis?: Triple;
+    cosine?: number;
+    widen?: number;
+    soften?: readonly [number, number];
+  };
+  eye: [number, number, number]; at: [number, number, number]; tan: number; marches: readonly March[]; exposure: number; halo: number; depth: number;
 }
 const Z: Triple = [0, 0, 0], times = (v: Triple, k: number): Triple => [v[0] * k, v[1] * k, v[2] * k];
-const glow = OLD.glow as unknown as Record<'star' | 'near' | 'oxygen' | 'hydrogen' | 'quasar', Triple>;
+const triple = (v: readonly number[]): Triple => [v[0]!, v[1]!, v[2]!];
+const glow: Record<'star' | 'near' | 'oxygen' | 'hydrogen' | 'quasar', Triple> = {
+  star: triple(OLD.glow.star),
+  near: triple(OLD.glow.near),
+  oxygen: triple(OLD.glow.oxygen),
+  hydrogen: triple(OLD.glow.hydrogen),
+  quasar: triple(OLD.glow.quasar),
+};
 const NEAR = { z: 22, block: { even: .12, kpc: .52 }, source: { seed: 11, threads: [1.05, 5], core: [3, .16, 1.1, .17, 5], atoms: .35, photons: 1.4e50, years: 2.5e6, clump: 1, widen: .33 }, eye: [.42, .02, .58], at: [.5, .5, .5], tan: .70, halo: .05, depth: 1 } satisfies Partial<Lit>;
 const nebula: March = { steps: 260, far: 1.4, soft: .08, ionised: glow.near, neutral: Z, rim: times(glow.near, .2), dims: Z };
 const torn = (radius: number, seed: number, ionised: Triple): March => ({ steps: 300, far: 1.4, soft: .02, ionised, neutral: Z, rim: Z, dims: Z, core: [1e-6, 1, 1, radius, 9], threads: [1.5, 16], seed, reach: .9, bare: true });
@@ -29,7 +47,7 @@ export const LIT = {
     words: 'A first star clears its surroundings, redshift 22, 150 million years after the start: 120 suns, at the end of its 2.5 million years. The dim blue outside is unlit gas, a labelled view: it does not shine.' },
   'first-stars': { ...NEAR, label: 'First stars', marches: [nebula], exposure: OLD.exposure['first-stars'], words: 'Inside the nebula of the first stars: hydrogen and helium only, at 22,000 K, no dust, no metals. A small cluster, its largest star 120 suns. The picture is half a kiloparsec across.' },
   'first-explosion': { ...NEAR, label: 'First explosion', marches: [{ ...nebula, share: .22 }, torn(.088, 23, glow.oxygen), torn(.112, 41, glow.hydrogen)], exposure: OLD.exposure['first-explosion'], words: 'The first explosion, 25,000 years after a star of 200 suns tore itself apart: oxygen inside, blue-green, and swept-up hydrogen outside, red. The old nebula fades behind.' },
-  quasar: { z: 3.1, label: 'Quasar in its halo', block: { centre: OLD.quasar as unknown as Triple, across: 1.5, level: 14, cells: 200, sub: 2, thin: [.12, 25] }, source: { seed: 31, threads: [1.05, 8], core: [900, .014, .98, 0, 0], atoms: 1e-5, photons: 1e57, years: 1e6, clump: 0, axis: times([.55, -.35, .76], 1 / Math.hypot(.55, .35, .76)), cosine: .45, soften: [3, 4] },
+  quasar: { z: 3.1, label: 'Quasar in its halo', block: { centre: triple(OLD.quasar), across: 1.5, level: 14, cells: 200, sub: 2, thin: [.12, 25] }, source: { seed: 31, threads: [1.05, 8], core: [900, .014, .98, 0, 0], atoms: 1e-5, photons: 1e57, years: 1e6, clump: 0, axis: times([.55, -.35, .76], 1 / Math.hypot(.55, .35, .76)), cosine: .45, soften: [3, 4] },
     eye: [.42, .03, .60], at: [.5, .5, .5], tan: .66, marches: [{ steps: 260, far: 1.4, soft: .12, ionised: times(glow.quasar, 1 / OLD.quasarOver), neutral: Z, rim: Z, dims: Z, fall: .22 }], exposure: 1.1, halo: .03, depth: .9,
     words: 'A quasar lights its halo, redshift 3.1, 2.1 billion years after the start, in the colours that reach us: Lyman-alpha comes as blue-green light. Two cones are lit; the rest lies in the shadow of its torus.' },
 } satisfies Record<string, Lit>;

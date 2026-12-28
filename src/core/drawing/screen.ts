@@ -1,20 +1,54 @@
 import { GLYPHS, ICONS, type Icon } from './dots';
 
+type UnitInterval = number;
 export const ink = (hex: string, opacity = 1): number => {
   const n = parseInt(hex.slice(1), 16);
   return ((Math.round(opacity * 255) << 24) | ((n & 255) << 16) | (n & 0xff00) | (n >> 16)) >>> 0;
 };
 export const WHITE = ink('#ffffff'), GREEN = ink('#7dff6a'), AMBER = ink('#ffc94a'), RED = ink('#ff6b5a'), GREY = ink('#c3cbc8'), DIM = ink('#8f9a98'), BLACK = ink('#0b1013');
-/** Scales a colour's opacity by `opacity` (0 to 1). */
-export const withAlpha = (c: number, opacity: number): number => (((Math.round(((c >>> 24) * Math.max(0, Math.min(1, opacity)))) & 255) << 24) | (c & 0x00ffffff)) >>> 0;
+export const withAlpha = (c: number, opacity: UnitInterval): number => (((Math.round(((c >>> 24) * Math.max(0, Math.min(1, opacity)))) & 255) << 24) | (c & 0x00ffffff)) >>> 0;
 export const EDGE = ink('#050a0d', .98);
 const SHADE = { sigma: 2.5, most: .88, colour: [5, 10, 13] }, LIGHT = { sigma: 2 }, REACH = 7;
-const bell = (sigma: number) => { const l = Array.from({ length: 2 * REACH - 1 }, (_, i) => Math.exp(-.5 * ((i - REACH + 1) / sigma) ** 2)), all = l.reduce((a, b) => a + b, 0); return Float32Array.from(l, v => v / all); };
+const bell = (sigma: number) => {
+  const l = Array.from({ length: 2 * REACH - 1 }, (_, i) => Math.exp(-.5 * ((i - REACH + 1) / sigma) ** 2)), all = l.reduce((a, b) => a + b, 0);
+  return Float32Array.from(l, v => v / all);
+};
 const SHADED = bell(SHADE.sigma), LIT = bell(LIGHT.sigma);
 export const FAINT = ink('#c3cbc8', .55);
-const ON_PAPER = new Map([[WHITE, ink('#14181a')], [BLACK, ink('#f6f0e2')], [GREY, ink('#3a4245')], [DIM, ink('#6a7173')], [GREEN, ink('#17701a')], [AMBER, ink('#94500a')], [RED, ink('#b8241c')], [EDGE, ink('#f6f0e2', .9)], [FAINT, ink('#3a4245', .5)]]);
+const ON_PAPER = new Map([
+  [WHITE, ink('#14181a')],
+  [BLACK, ink('#f6f0e2')],
+  [GREY, ink('#3a4245')],
+  [DIM, ink('#6a7173')],
+  [GREEN, ink('#17701a')],
+  [AMBER, ink('#94500a')],
+  [RED, ink('#b8241c')],
+  [EDGE, ink('#f6f0e2', .9)],
+  [FAINT, ink('#3a4245', .5)]
+]);
 
-const PLAIN: Record<string, string> = {'’': "'", '‘': "'", '“': '"', '”': '"', '″': '"', '′': "'", '–': '-', '—': '-', '−': '−', 'ƒ': 'f', '…': '.', 'μ': 'µ', '•': '·', '⌥': '', '⌘': '', '↗': '', '₀': '0', '₁': '1', '₂': '2', '⊙': ''};
+const PLAIN: Record<string, string> = {
+  '’': "'",
+  '‘': "'",
+  '“': '"',
+  '”': '"',
+  '″': '"',
+  '′': "'",
+  '–': '-',
+  '—': '-',
+  '−': '−',
+  'ƒ': 'f',
+  '…': '.',
+  'μ': 'µ',
+  '•': '·',
+  '⌥': '',
+  '⌘': '',
+  '↗': '',
+  '₀': '0',
+  '₁': '1',
+  '₂': '2',
+  '⊙': ''
+};
 function signs(text: string): string[] {
   const out: string[] = [];
   for (const c of text) {
@@ -135,22 +169,38 @@ export class Dots {
     return at;
   }
   textMid(text: string, x: number, y: number, c = WHITE) { return this.text(text, Math.round(x - measure(text) / 2), y, c); }
-  /** How strongly the letters shine on what is round them, 0 to 1. */ glow = .6;
+  glow: UnitInterval = .6;
   finish() {
-    const { w, h, data } = this, K = REACH - 1, near = this.soft ??= { edge: new Float32Array(w * h), light: new Float32Array(w * h), r: new Float32Array(w * h), g: new Float32Array(w * h), b: new Float32Array(w * h) };
+    const { w, h, data } = this,
+      K = REACH - 1,
+      near = this.soft ??= { edge: new Float32Array(w * h), light: new Float32Array(w * h), r: new Float32Array(w * h), g: new Float32Array(w * h), b: new Float32Array(w * h) };
     const span = this.span(); if (!span) return; const [top, end] = span, glow = this.pale ? 0 : this.glow;
     for (let y = Math.max(0, top); y < end; y++) for (let k = -1; k <= 1; k++) {
       const j = y + k; if (j < 0 || j >= h || this.to[j]! < 0) continue;
-      for (let x = this.from[j]!, z = this.to[j]!; x <= z; x++) { const c = data[j * w + x]!; if (c && c !== EDGE) for (let i = Math.max(0, x - 1); i <= Math.min(w - 1, x + 1); i++) if (!data[y * w + i]) data[y * w + i] = EDGE; }
+      for (let x = this.from[j]!,
+        z = this.to[j]!; x <= z; x++) {
+        const c = data[j * w + x]!;
+        if (c && c !== EDGE) for (let i = Math.max(0, x - 1); i <= Math.min(w - 1, x + 1); i++) if (!data[y * w + i]) data[y * w + i] = EDGE;
+      }
     }
     const wide = Math.ceil(w / 16), used = new Uint8Array(wide * h);
     for (let y = top; y < end; y++) for (let x = 0, o = y * w; x < w; x++) {
       const c = data[o + x]!; if (!c) continue; used[y * wide + (Math.max(0, x - K) >> 4)] = 1; used[y * wide + (Math.min(w - 1, x + K) >> 4)] = 1;
       const lit = c !== EDGE && c !== BLACK && glow > 0, share = (c >>> 24) / 255, r = (c & 255) * share, g = (c >> 8 & 255) * share, b = (c >> 16 & 255) * share;
-      for (let k = -K; k <= K; k++) { const i = x + k; if (i < 0 || i >= w) continue; near.edge[o + i]! += SHADED[k + K]!; if (lit) { const v = LIT[k + K]!; near.light[o + i]! += v * share; near.r[o + i]! += v * r; near.g[o + i]! += v * g; near.b[o + i]! += v * b; } }
+      for (let k = -K; k <= K; k++) {
+        const i = x + k;
+        if (i < 0 || i >= w) continue;
+        near.edge[o + i]! += SHADED[k + K]!;
+        if (lit) { const v = LIT[k + K]!; near.light[o + i]! += v * share; near.r[o + i]! += v * r; near.g[o + i]! += v * g; near.b[o + i]! += v * b; }
+      }
     }
     const S = SHADE.colour, pale = [246, 240, 226];
-    for (let y = top; y < end; y++) for (let n = 0, o = y * w, from = Math.max(top, y - K), to = Math.min(end - 1, y + K); n < wide; n++) { let any = 0; for (let k = from; k <= to && !any; k++) any = used[k * wide + n]!; if (any) for (let x = 16 * n, z = Math.min(w, x + 16); x < z; x++) {
+    for (let y = top; y < end; y++) for (let n = 0,
+      o = y * w,
+      from = Math.max(top, y - K),
+      to = Math.min(end - 1, y + K); n < wide; n++) { let any = 0;
+    for (let k = from; k <= to && !any; k++) any = used[k * wide + n]!;
+    if (any) for (let x = 16 * n, z = Math.min(w, x + 16); x < z; x++) {
       if (data[o + x]) continue;
       let e = 0, l = 0, r = 0, g = 0, b = 0;
       for (let k = Math.max(-K, top - y), m = Math.min(K, end - 1 - y); k <= m; k++) {
@@ -158,11 +208,25 @@ export class Dots {
         const u = near.light[i]!; if (u) { const q = LIT[k + K]!; l += q * u; r += q * near.r[i]!; g += q * near.g[i]!; b += q * near.b[i]!; }
       }
       if (e < .02) continue;
-      const dark = Math.min(1, 1.1 * e) * SHADE.most, shine = Math.min(1, l * glow), left = dark * (1 - shine), all = shine + left, c = this.pale ? pale : S, mix = (v: number, own: number) => Math.min(255, Math.round((v * glow + own * left) / all));
+      const dark = Math.min(1, 1.1 * e) * SHADE.most,
+        shine = Math.min(1, l * glow),
+        left = dark * (1 - shine),
+        all = shine + left,
+        c = this.pale ? pale : S,
+        mix = (v: number, own: number) => Math.min(255, Math.round((v * glow + own * left) / all));
       data[o + x] = ((Math.round(255 * all) << 24) | (mix(b, c[2]!) << 16) | (mix(g, c[1]!) << 8) | mix(r, c[0]!)) >>> 0;
     } }
     for (const f of [near.edge, near.light, near.r, near.g, near.b]) f.fill(0, top * w, end * w);
-    if (this.pale) { const s = this.span(); if (s) for (let i = s[0] * w; i < s[1] * w; i++) { const c = data[i]!; if (c) { const m = ON_PAPER.get(c); if (m !== undefined) data[i] = m; else { const solid = ON_PAPER.get((c | 0xff000000) >>> 0); if (solid !== undefined) data[i] = ((c & 0xff000000) | (solid & 0x00ffffff)) >>> 0; } } } }
+    if (this.pale) {
+      const s = this.span();
+      if (s) for (let i = s[0] * w; i < s[1] * w; i++) {
+        const c = data[i]!;
+        if (c) {
+          const m = ON_PAPER.get(c);
+          if (m !== undefined) data[i] = m; else { const solid = ON_PAPER.get((c | 0xff000000) >>> 0); if (solid !== undefined) data[i] = ((c & 0xff000000) | (solid & 0x00ffffff)) >>> 0; }
+        }
+      }
+    }
   }
   span(): [number, number] | null {
     let a = 0, b = this.h;

@@ -3,7 +3,6 @@ import { attemptAsync, failed, succeeded, type Result } from '../../../core/resu
 import type { GiantMap, PieceMap } from './paint';
 import { unwaved, waves, type WaveFault } from './wave';
 
-/** Of cloud and dye the last places on their axes, of height the least and greatest km; then clearing and haze in it, 0 to 1, where `planes` is 5. */
 export interface MapHead { rows: number; planes: number; cloud: number; dye: number; low: number; high: number }
 export interface PackedMap extends MapHead { data: Uint8Array<ArrayBuffer> }
 const HEAD = 6;
@@ -37,7 +36,8 @@ const expand = (file: ArrayBuffer, head: number) =>
 export async function unpack(file: ArrayBuffer): Promise<Result<PackedMap, FileFault>> {
   const incomplete = (): Result<never, FileFault> => failed(unreadable('weather map')('A weather map is not whole'));
   if (file.byteLength < 4 * HEAD) return incomplete();
-  const [rows, planes, cloud, dye, low, high] = new Float32Array(file, 0, HEAD) as unknown as [number, number, number, number, number, number];
+  const h = new Float32Array(file, 0, HEAD);
+  const rows = h[0]!, planes = h[1]!, cloud = h[2]!, dye = h[3]!, low = h[4]!, high = h[5]!;
   const body = await expand(file, HEAD);
   if (!body.ok) return body;
   if (!size(rows) || !size(planes) || body.value.length !== 2 * rows * rows * planes) return incomplete();
@@ -70,7 +70,13 @@ export function packPiece(m: PieceMap, cloud: number, dye: number, planes: numbe
   for (let c = 0; c < planes; c++) for (let i = 0; i < n; i++) { const x = m.data[5 * i + c]!; data[c * n + i] = Math.round(255 * Math.min(Math.max(c === 0 ? x / cloud : c === 1 ? x / dye : c === 2 ? (x - low) / (high - low) : x, 0), 1)); }
   return packWaves({ nx: m.nx, ny: m.ny, planes, cloud, dye, low, high, km: m.km, radiusKm: m.radiusKm, steps: planes > 3 ? 1 : .3, axes: new Float32Array([...m.centre, ...m.east, ...m.north]), data });
 }
-function pieceHead(file: ArrayBuffer, floats: number): PieceHead { const h = new Float32Array(file.slice(0, 4 * floats)), [nx, ny, planes, cloud, dye, low, high, km, radiusKm] = h as unknown as [number, number, number, number, number, number, number, number, number]; return { nx, ny, planes, cloud, dye, low, high, km, radiusKm, steps: floats === PIECE ? h[9]! : 0, axes: h.slice(floats - 9) }; }
+function pieceHead(file: ArrayBuffer, floats: number): PieceHead {
+  const h = new Float32Array(file.slice(0, 4 * floats));
+  return {
+    nx: h[0]!, ny: h[1]!, planes: h[2]!, cloud: h[3]!, dye: h[4]!, low: h[5]!, high: h[6]!, km: h[7]!, radiusKm: h[8]!,
+    steps: floats === PIECE ? h[9]! : 0, axes: h.slice(floats - 9),
+  };
+}
 export async function unpackPiece(file: ArrayBuffer): Promise<Result<PackedPiece, FileFault>> {
   const incomplete = (): Result<never, FileFault> => failed(unreadable('piece of weather')('A piece of weather is not whole'));
   if (file.byteLength < 4 * PIECE) return incomplete();

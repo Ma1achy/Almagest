@@ -1,3 +1,4 @@
+import * as det from '../det';
 import type { FarEntries, Place, Vec3 } from '../interface';
 import type { Held } from '../catalogue/found';
 import { addressRow, keyOf } from '../rows';
@@ -34,7 +35,7 @@ export class SkyRow {
     const v = part.geometry!, o = i * STRIDE;
     this.key = keyOf(addressRow(part, i));
     this.at = [v[o]!, v[o + 1]!, v[o + 2]!];
-    this.far = Math.hypot(this.at[0] - eye[0], this.at[1] - eye[1], this.at[2] - eye[2]);
+    this.far = det.hypot(this.at[0] - eye[0], this.at[1] - eye[1], this.at[2] - eye[2]);
   }
 
   get since() { return this.arrival.ms; }

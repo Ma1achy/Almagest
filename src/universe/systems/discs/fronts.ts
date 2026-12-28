@@ -17,7 +17,7 @@ export function fronts(disc: DiscProfile, waterLineAu: number) {
   const supply = outside(disc, waterLineAu);
   for (const phase of condensates) {
     // source: birth-disc irradiation law, T proportional to inverse square root of distance.
-    const radiusAu = waterLineAu * (freezeK.water / freezeK[phase]) ** 2;
+    const radiusAu = waterLineAu * det.whole(freezeK.water / freezeK[phase], 2);
     lines[lineKey(phase)] = radiusAu;
     outer[phase] = supply ? outside(disc, Math.max(waterLineAu, radiusAu)) / supply : 0;
   }

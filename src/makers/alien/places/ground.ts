@@ -20,9 +20,10 @@ import { readPlace } from '../studio-life/place.ts';
 
 const REACH_M: Record<ReturnType<typeof sameWorld>, number> = { limn: 26000, tethra: 26000, dyad: 30000, halyard: 30000, mere: 20000, salina: 22000, ebb: 26000, flood: 26000, nox: 20000, aloft: 1000, sel: 1500, vesper: 1200, lyre: 1200, rove: 3000, pane: 3000, keel: 1200, umbra: 1500, floor: 285, fungus: 225, patch: 24, belt: 17000, table: 6900, simmer: 26000, basin: 400, stillsea: 400 };
 export const alienReach = (id: AlienId): number => isAbove(id) ? 20 : isDark(id) ? 1500 : isIsle(id) ? 3000 : isSea(id) ? 600 : isCousin(id) ? 5200 : isOther(id) ? 9000 : isLife(id) ? 17000 : isFolk(id) ? 880 : isStudio(id) ? Math.min(26000, stageOf(id).cam.far ?? 26000) : REACH_M[sameWorld(id)];
+type Metres = number;
 export interface AlienGround {
-  /** Height, m, for samples `fp` m wide: the bed, where there is water. */ bed(x: number, y: number, fp: number): number;
-  /** Level of the water there, m; null: dry. */ water(x: number, y: number, fp: number): number | null;
+  bed(x: Metres, y: Metres, fp: Metres): Metres;
+  water(x: Metres, y: Metres, fp: Metres): Metres | null;
   colour(x: number, y: number, z: number, gx: number, gy: number, fp: number): Vector3;
   readonly view: { eye: Vector3; look: Vector3; fov: number };
 }

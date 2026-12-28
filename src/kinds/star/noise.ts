@@ -21,7 +21,6 @@ export function starWall(x: number, y: number, z: number, s: number, t: number):
   }
   return b - a;
 }
-/** The bright web between supergranules, 0 to 1. `size`: a supergranule over the radius; hours. */
 export function starNetwork(n: Vector3, sharp: number, seed: number, size: number, hours: number): number {
   const p = n.map(x => x / size) as Vector3, a = noise3(p, 1.3, seed + 21), b = noise3(p, 4.1, seed + 22), q = p.map((x, i) => .8 * (x + .22 * a[i]! + .07 * b[i]!));
   return Math.exp(-((Math.max(starWall(q[0]!, q[1]!, q[2]!, seed + 23, hours / 30), 0) / sharp) ** 2)) * Math.min(Math.max(.55 + .55 * starNoise(p[0] * 3, p[1] * 3, p[2] * 3, seed + 24), 0), 1);

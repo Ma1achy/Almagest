@@ -14,7 +14,6 @@ export function* plants(land: Land, q: number, face: number, box: readonly [numb
   }
 }
 export function sizeOf(s: Sort, p: { seed: number; suits: number }): number { const [a, b] = s.size ?? [0.4, 1.2]; return mix(a!, b!, draw(p.seed, 'wild.size') ** (s.over ?? 1.2)) * mix(0.75, 1.1, Math.min(1, p.suits)); }
-/** Those in a box that would stand in the way of an eye at `overM` over the ground, each with the radius it takes, m: for whoever looks for a clear spot. */
 export function* inTheWay(land: Land, c: Causes, face: number, x0: number, y0: number, x1: number, y1: number, overM = 0.8): Iterable<{ x: number; y: number; R: number }> {
   for (const [q, s] of land.sorts.entries()) { if (s.g.size * (s.size ?? [0.4, 1.2])[1]! < overM) continue; for (const p of plants(land, q, face, [x0, y0, x1, y1], (x, y) => c.at(face, x, y), (x, y) => c.dir(face, x, y), (x, y) => c.crowds(face, x, y))) { const high = s.g.size * sizeOf(s, p); if (high > overM) yield { x: p.x, y: p.y, R: high > 5 ? Math.max(0.5, 0.12 * high) : 0.45 * high }; } }
 }

@@ -18,9 +18,9 @@ export function sfActivityOf(params: ProceduralGalaxyParams): number {
       );
 }
 
-const brightTail = (activity: number) => .0012 + .0022 * activity;
+export const brightTail = (activity: number) => .0012 + .0022 * activity;
 
-export function resolvedStarFracOf(params: ProceduralGalaxyParams, ctx: GalaxyStructureContext): number {
+export function resolvedStarFracOf(params: ProceduralGalaxyParams, ctx: GalaxyStructureContext, budget: (p: ProceduralGalaxyParams) => {bulgeLight: number} = stellarBudget): number {
   const nStarTotal = Math.max(0, Math.round(params.nStellar));
   const sfActivity = sfActivityOf(params);
   const useResolvedStars =
@@ -28,7 +28,7 @@ export function resolvedStarFracOf(params: ProceduralGalaxyParams, ctx: GalaxySt
   const discResolved = brightTail(sfActivity);
   return !useResolvedStars
     ? 0.0
-    : (1 - stellarBudget(params).bulgeLight) * (ctx.wEllip * (0.0065 + 0.035 * sfActivity) + (1.0 - ctx.wEllip) * discResolved);
+    : (1 - budget(params).bulgeLight) * (ctx.wEllip * (0.0065 + 0.035 * sfActivity) + (1.0 - ctx.wEllip) * discResolved);
 }
 
 export function resolvedStarLumOf(params: ProceduralGalaxyParams, ctx: GalaxyStructureContext): number {

@@ -55,7 +55,6 @@ struct Diffuse { j: Bands, up: Bands, to: Bands }
 fn diffuse_one(o: u32, n: u32, j: f32, k: f32) -> Bands { return mix_(mix_(pick(o), pick(o + 3u), j), mix_(pick(o + n), pick(o + n + 3u), j), k); }
 fn diffuse(z: f32, mu: f32) -> Diffuse { let k = shell(z); let j = loc(at_mean(), n_mean(), mu); let n = 3u * n_mean(); let o = of_m() + k.i * n + 3u * j.i; return Diffuse(diffuse_one(o, n, j.f, k.f), diffuse_one(o + 1u, n, j.f, k.f), diffuse_one(o + 2u, n, j.f, k.f)); }
 
-// How far from p along d the sphere at height h is crossed: the first time or the last; below 0: not ahead, or missed.
 fn crosses(p: vec3f, d: vec3f, h: f32, last: bool) -> f32 {
   let b = dot(vec3f(p.xy, p.z + sky.r), d); let z = height_of(p); let c = (z - h) * (z + h + 2.0 * sky.r); let q = b * b - c; if (q <= 0.0) { return -1.0; } let s = sqrt(q);
   if (last) { if (b < 0.0) { return -b + s; } return -c / (b + s); }
@@ -66,7 +65,6 @@ fn level_of(v: u32, z: f32) -> u32 { let n = way.vol[v].at.z; var k = 0u; while 
 fn vol_plane(v: u32, k: u32, u: vec2f) -> f32 { let n = way.vol[v].at.y; let i = vec2u(u); let f = u - vec2f(i); let a = way.vol[v].at.x + (k * n + i.y) * n + i.x;
   return mix(mix(depth_of(a), depth_of(a + 1u), f.x), mix(depth_of(a + n), depth_of(a + n + 1u), f.x), f.y);
 }
-// Below 0: outside the block.
 fn vol_read(v: u32, p: vec3f) -> f32 {
   let z = height_of(p); if (z >= way.vol[v].k.z) { return 0.0; }
   let q = vec3f(dot(way.vol[v].e.xyz, p) + way.vol[v].e.w, dot(way.vol[v].n.xyz, p) + way.vol[v].n.w, dot(way.vol[v].c.xyz, p) + way.vol[v].c.w); if (q.z <= 0.0) { return -1.0; }
@@ -104,9 +102,8 @@ fn air_step(hs: f32, z: f32, am: f32) -> f32 { return min((0.9 * hs + 0.16 * max
 struct Layer { b: f32, h: f32, k: f32 }
 var<private> LAY: array<u32, 4> = array<u32, 4>(0u, 3u, 12u, 6u);
 
-struct Seen { light: Bands, left: Bands, cloud: f32, ground: f32, steps: u32, place: f32 }   // on the way, for one unit of star in each band; what the air leaves; depth of cloud; km to the ground, 0: none; km to the cloud that is seen, 0: none
+struct Seen { light: Bands, left: Bands, cloud: f32, ground: f32, steps: u32, place: f32 }
 fn ray(o: vec3f, d: vec3f, px: f32, jit: f32) -> Seen { return ray_to(o, d, px, jit, 1e30); }
-// `far`: km to ground that stands over the round planet, where the ray ends before it.
 fn ray_to(o: vec3f, d: vec3f, px: f32, jit: f32, far: f32) -> Seen {
   var out: Seen; out.light = all_(0.0); out.left = all_(1.0); let atop = shell_z(n_shell() - 1u); let end = crosses(o, d, atop, true); if (end <= 0.0) { return out; }
   let down = crosses(o, d, 0.0, false); let hit = down > 0.0 || far < end; let t1 = select(end, min(far, select(1e30, down, down > 0.0)), hit); let s = way.star.xyz; let q = way.q; let cs = dot(d, s); let ang = loc(at_angle(), n_angle(), acos(clamp(cs, -1.0, 1.0))); let qp = 1.0 / (4.0 * PI); let nw = n_shell() - 1u;

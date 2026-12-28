@@ -21,21 +21,24 @@ export interface Rule {
     doing?: string;
     proof?: readonly Reading[];
 }
-export interface Line { text: string; needs?: Reading; voice?: string;   source?: string }
+type Metres = number;
+
+export interface Line { text: string; needs?: Reading; voice?: string; source?: string }
 export interface Page {
-    id: string;
+  id: string;
   layer: Layer;
-    kind: string;
-    group: string;
-  name: string;   own?: string;
-    truth: 'known' | 'made';
+  kind: string;
+  group: string;
+  name: string;
+  own?: string;
+  truth: 'known' | 'made';
   facts: readonly Fact[];
-    lines?: readonly Line[];
+  lines?: readonly Line[];
   rule: Rule;
-    moment?: { doing: string; say: string };
-    hides?: true;
-    hints?: readonly string[];
-  /** Metres across, when it can serve as a scale for others. */ size?: number;
+  moment?: { doing: string; say: string };
+  hides?: true;
+  hints?: readonly string[];
+  size?: Metres;
   seed: Name;
 }
 export interface Guide {

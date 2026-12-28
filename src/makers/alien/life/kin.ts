@@ -2,7 +2,6 @@ import { draw } from '../../../core/chain';
 
 export type Shares = readonly [red: number, green: number, blue: number];
 export interface Kin {
-  /** What lives on light takes it here, nm, over this half width; `lean`, -1 to 1: how far to the long side of what the star gives most of. `sent`: what thick tissue sends back at 610, 550 and 465 nm. */
   pigment: { peakNm: number; widthNm: number; lean: number; strength: number; sent: Shares };
     skin: Shares; marks: Shares;
     glowNm: number | null;
@@ -14,8 +13,13 @@ const NM = [610, 550, 465] as const;
 const PHOTONS_NM_K = 3.6697e6, FROM_NM = 430, TO_NM = 700;
 // source: cloud/alien-seas (seas.rs, life.rs), Kubelka & Munk 1931
 const SHORT = 28, LEAN = 12, WIDTH = 58, BLUE = [425, 50, 5] as const, RED = [676, 14, 1.6] as const, BASE = 0.05;
-const flesh = (dyes: readonly (readonly [number, number, number])[]): Shares => NM.map(l => { const x = BASE + dyes.reduce((s, [at, wide, k]) => s + k * Math.exp(-(((l - at) / wide) ** 2)), 0); return 0.96 * (1 + x - Math.sqrt(x * x + 2 * x)); }) as unknown as Shares;
-const hue = (turn: number, much: number, light: number): Shares => [0, 1, 2].map(k => light * (1 - much * (0.5 - 0.5 * Math.cos(2 * Math.PI * (turn - k / 3))))) as unknown as Shares;
+const fleshBand = (dyes: readonly (readonly [number, number, number])[], l: number): number => {
+  const x = BASE + dyes.reduce((s, [at, wide, k]) => s + k * Math.exp(-(((l - at) / wide) ** 2)), 0);
+  return 0.96 * (1 + x - Math.sqrt(x * x + 2 * x));
+};
+const flesh = (dyes: readonly (readonly [number, number, number])[]): Shares => [fleshBand(dyes, NM[0]), fleshBand(dyes, NM[1]), fleshBand(dyes, NM[2])];
+const hueBand = (turn: number, much: number, light: number, k: number): number => light * (1 - much * (0.5 - 0.5 * Math.cos(2 * Math.PI * (turn - k / 3))));
+const hue = (turn: number, much: number, light: number): Shares => [hueBand(turn, much, light, 0), hueBand(turn, much, light, 1), hueBand(turn, much, light, 2)];
 const pick = <T>(u: number, of: readonly (readonly [T, number])[]): T => { let s = u * of.reduce((a, [, w]) => a + w, 0); for (const [x, w] of of) if ((s -= w) < 0) return x; return of[of.length - 1]![0]; };
 
 export function kinOf(seed: number, starK: number): Kin {

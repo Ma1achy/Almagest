@@ -4,15 +4,22 @@ import { SLOTS, meet, slot, type ActionId, type Slot } from './actions';
 import { DEFAULTS, FIXED, SETS, type Bindings } from './defaults';
 import { DEVICES, binding, deviceOf, kept, text, touches, unfit, type Binding, type Device } from './inputs';
 
+type Seconds = number;
 export interface Feel {
-    padTurn: number; mouseTurn: number; touchTurn: number; keyTurn: number;
-  padInvertX: boolean; padInvertY: boolean; mouseInvertX: boolean; mouseInvertY: boolean;
-    dead: number;
-    curve: number;
-  /** Seconds a turn by stick or key takes to follow. */ smooth: number;
-    doubleMs: number;
+  padTurn: number;
+  mouseTurn: number;
+  touchTurn: number;
+  keyTurn: number;
+  padInvertX: boolean;
+  padInvertY: boolean;
+  mouseInvertX: boolean;
+  mouseInvertY: boolean;
+  dead: number;
+  curve: number;
+  smooth: Seconds;
+  doubleMs: number;
   rumble: boolean;
-    toggle: Partial<Record<ActionId, boolean>>;
+  toggle: Partial<Record<ActionId, boolean>>;
 }
 export const FEEL: Feel = { padTurn: 1, mouseTurn: 1, touchTurn: 1, keyTurn: 0.6, padInvertX: false, padInvertY: false, mouseInvertX: false, mouseInvertY: false, dead: 0.12, curve: 2, smooth: 0.06, doubleMs: 400, rumble: false, toggle: {} };
 export const LIMITS: Partial<Record<keyof Feel, readonly [least: number, most: number, step: number]>> = { padTurn: [0.2, 3, 0.1], mouseTurn: [0.2, 3, 0.1], touchTurn: [0.2, 3, 0.1], keyTurn: [0.2, 3, 0.1], dead: [0, 0.5, 0.02], curve: [1, 3, 0.25], smooth: [0, 0.3, 0.02], doubleMs: [200, 1200, 100] };

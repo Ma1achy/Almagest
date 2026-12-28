@@ -64,6 +64,7 @@ export const SAYS = {
   frame: 'The id of a frame is the address of what stands there. With a name of its own two of them would be one place.',
   storage: 'Only the page keeps things in the browser. Take a small store { get, set } as an argument.',
   short: 'The length of a name follows its reach. Give an exported name a plain or descriptive word; symbols of physics stay inside their formula.',
+  unchecked: 'The type check passes over this place, so a name that is not there stops the page and nobody says so before. Take the marker out and mend what the check then says.',
   timer: 'A timer hides a missing event or polls for work. Answer on the completion promise, message or animation frame instead.',
   ...SUFFIX_SAYS, ...STUFF_SAYS,
   ...FAILURE_SAYS,
@@ -158,15 +159,15 @@ function* uses(tree, file) {
   }
 }
 
-const INEXACT = /^(a?(sin|cos|tan)h?|atan2|exp|expm1|pow|log|log10|log1p|log2|cbrt)$/;
+const INEXACT = /^(a?(sin|cos|tan)h?|atan2|exp|expm1|pow|log|log10|log1p|log2|cbrt|hypot)$/;
 
-/** Arithmetic whose last bit the language leaves to the machine. A square is a product everywhere. */
+/** Arithmetic whose last bit the language leaves to the machine. */
 function* inexact(tree) {
   const stack = [tree];
   while (stack.length) {
     const n = stack.pop();
     if (ts.isPropertyAccessExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'Math' && INEXACT.test(n.name.text)) yield n.parent;
-    else if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.AsteriskAsteriskToken && n.right.getText(tree) !== '2') yield n;
+    else if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.AsteriskAsteriskToken) yield n;
     ts.forEachChild(n, c => { stack.push(c); });
   }
 }
@@ -194,6 +195,7 @@ export function places(files, bare = barePage(files), tables = files) {
       else if (kindOf(file) && kindOf(to) && kindOf(file) !== kindOf(to)) at('kinds', line, what);
     };
     if (!tree) { text.split('\n').forEach((l, i) => { const spec = /^\/\/\s*#import\s+(\S+)/.exec(l)?.[1]; if (spec) goes(spec, i + 1); }); continue; }
+    text.split('\n').forEach((line, i) => { const marker = /^\s*(?:\/\/|\/\*)\s*(@ts-(?:nocheck|ignore|expect-error))/.exec(line)?.[1]; if (marker) at('unchecked', i + 1, marker); });
     for (const [spec, node] of imports(tree)) goes(spec, tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1);
     for (const id of shortExports(tree, file)) put('short', id, `exports ${id.text}`);
     if (home === 'universe') for (const node of inexact(tree)) put('exact', node, node.getText(tree).slice(0, 60));

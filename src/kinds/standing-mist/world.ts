@@ -12,11 +12,19 @@ import { materialRow } from '../../core/matter/types';
 import type { Vector3 } from '../../core/matter/types';
 import type { Mist } from '../../core/matter/mist';
 
+type PerMetre = number;
+type UnitInterval = number;
+
 export const MIST_M = 160, FOG_M = 4000;
-/** `loss`: of light, for each metre; `ahead`: how much of what it throws goes on ahead, 0 to 1. */
-export interface Standing { loss: number; ahead: number;   low?: { loss: number; upTo: number; falls: number } }
+export interface Standing { loss: PerMetre; ahead: UnitInterval; low?: { loss: PerMetre; upTo: number; falls: number } }
 type Seen = { eye: readonly number[]; sky?: Pick<OldSky, 'mist' | 'mistg' | 'fog'> };
-const seenAt = (maker: string): Seen | null => { const w = (works as unknown as Readonly<Record<string, { eye: number; fog?: [number, number, number] }>>)[maker]; return w ? { eye: [0, 0, w.eye], sky: { ...w.fog && { fog: w.fog } } } : groundRecord(maker); };
+const WORKS: Readonly<Record<string, { eye: number; fog?: readonly number[] }>> = works;
+const seenAt = (maker: string): Seen | null => {
+  const w = WORKS[maker];
+  if (!w) return groundRecord(maker);
+  const fog = w.fog && w.fog.length >= 3 ? [w.fog[0]!, w.fog[1]!, w.fog[2]!] as [number, number, number] : undefined;
+  return { eye: [0, 0, w.eye], sky: { ...(fog && { fog }) } };
+};
 function groundRecord(maker: string) {
   const record = keptOf(maker);
   if (record.ok) return record.value;

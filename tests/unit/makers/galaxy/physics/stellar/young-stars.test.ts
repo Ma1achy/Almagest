@@ -5,7 +5,7 @@ import { armDepth } from '../../../../../../src/makers/galaxy/subsystems/stars/s
 
 it('follows an epicycle as its equations of motion do', () => {
   const om = 1.05, ka = 1.56, u = .3, v = -.2, end = 6.3, n = 60000, h = end / n;
-  // Hill's equations: x radial, y forward.
+  // source: Hill's equations: x radial, y forward.
   let x = 0, y = 0, a = u, b = v;
   for (let i = 0; i < n; i++) {
     const am = a + h / 2 * (2 * om * b + (4 * om * om - ka * ka) * x), bm = b - h / 2 * 2 * om * a;

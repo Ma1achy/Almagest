@@ -1,8 +1,7 @@
-
 struct Observer {
   axis: vec4f,
-  boost: vec4f,         // 1 - beta (from the CPU, in 64 bits), gamma, gamma beta, unused
-  on: vec4f,            // switches 0..1: aberration (already folded into axis and boost), colour, beaming, delay
+  boost: vec4f,
+  on: vec4f,
   own: vec4f,
 }
 

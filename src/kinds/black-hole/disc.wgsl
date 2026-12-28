@@ -1,6 +1,8 @@
-// Disc of gas round a black hole. Lengths in GM/c^2, disc axes: z is the axis, the gas turns from x to y. Twin: core/src (swirl.rs, model.rs, ray.rs).
-const HD_PI = 3.14159265358979; const HD_TP = 6.28318530717959; const HD_BAND = 0.75;
-struct HdRow { t: f32, h: f32, k: f32, spread: f32, tau: f32, skin: f32, extra: f32, contrast: f32, q: vec4f }   // ln T, ln height, ln opacity in the plane, spread of ln T | ln depth, skin, heat of thin gas, lumps | light of the layer for an even source and for one that grows with depth, what keeps the mean of T^4
+// source: core/src (swirl.rs, model.rs, ray.rs); GM/c^2
+const HD_PI = 3.14159265358979;
+const HD_TP = 6.28318530717959;
+const HD_BAND = 0.75;
+struct HdRow { t: f32, h: f32, k: f32, spread: f32, tau: f32, skin: f32, extra: f32, contrast: f32, q: vec4f }
 fn hd_row(row: u32, h: HoleDisc, lr: f32) -> HdRow {
   let x = clamp((lr - h.lr0) / h.dlr, 0.0, HD_RADII - 1.001); let i = row + HD_RADIUS + 3u * u32(x); let f = fract(x);
   let a = mix(rows[i], rows[i + 3u], f); let b = mix(rows[i + 1u], rows[i + 4u], f); return HdRow(a.x, a.y, a.z, a.w, b.x, b.y, b.z, b.w * h.contrast, mix(rows[i + 2u], rows[i + 5u], f));
@@ -148,7 +150,6 @@ fn hd_disc_most(row: u32, mid: vec3f, half: vec3f) -> vec2f {
 fn hole_disc_across(row: u32, w: Way) -> f32 {
   let h = hole_disc_head(row); let Rc = max(length(w.p.xy), h.edge); return abs(dot(w.p.xy, w.d.xy) + (w.p.x * w.d.y - w.p.y * w.d.x) / h.shear) / (Rc * Rc);
 }
-// for the study's walk: height of the disc here, how many heights up, and how fast the way climbs through them for each radian swept
 fn hole_disc_walk(row: u32, w: Way) -> vec3f {
   let h = hole_disc_head(row); let r = length(w.p); let H = exp(hd_row(row, h, log(max(length(w.p.xy), h.edge))).h); let rise = abs(w.d.z - w.p.z * dot(w.d, w.p) / (r * r)) + abs(w.p.z * dot(w.d, w.p)) / (r * r); return vec3f(H, abs(w.p.z) / H, max(rise * w.rate, 0.02 * r));
 }

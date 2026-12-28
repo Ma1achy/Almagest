@@ -17,7 +17,6 @@ const gpc = childFrame(universe, { id: 'gpc', kind: 'galaxy', unitPc: 2900, radi
 const systemIn = (g: Frame, id: string) => childFrame(g, { id, kind: 'system', unitPc: PC_PER_AU, radius: 1e5,
   offset: [8000 / g.unitPc * .6, 8000 / g.unitPc * .8, 20 / g.unitPc], rotation: rotation(.9, -.6) });
 const bodyIn = (s: Frame, id: string) => childFrame(s, { id, kind: 'body', unitPc: PC_PER_KM, radius: 1e6, offset: [.6, -.8, .01], rotation: rotation(2.2, .3) });
-// A star system 8 kpc from the centre of a galaxy that is here, 1 Mpc away and 1 Gpc away.
 const hosts: [string, Frame][] = [['8 kpc', near], ['1 Mpc', mpc], ['1 Gpc', gpc]];
 const norm = (v: readonly number[]) => Math.hypot(...v);
 const gap = (a: FramePosition, b: FramePosition) => norm(separationPc(a, b));
@@ -32,7 +31,6 @@ describe('nested frames', () => {
 
   test.each(hosts)('tiny moves beside a body are exact at %s', (_name, galaxy) => {
     const system = systemIn(galaxy, 's'), body = bodyIn(system, 'b');
-    // One millimetre at a time, 7000 km from the centre: a galaxy-frame double could not hold one step of this (28 km).
     const start = positionAt(body, [7000, -20, 3]);
     let p = start;
     for (let i = 0; i < 1000; i++) p = move(p, [1e-6, 0, -2e-6]);
@@ -55,7 +53,6 @@ describe('nested frames', () => {
     const a = positionAt(gpc, [2.2, 0, 0]), b = move(a, [1e-6, 0, 0]);
     const far = positionAt(near, [0, 0, 0]);
     expect(gap(far, a) / 1e9).toBeGreaterThan(.9);
-    // A cell's offsets are good to 1.2e-10 pc however many cells away it is.
     expect(Math.abs(gap(convert(a, universe), convert(b, universe)) - 1e-6 * gpc.unitPc)).toBeLessThan(5e-10);
   });
 

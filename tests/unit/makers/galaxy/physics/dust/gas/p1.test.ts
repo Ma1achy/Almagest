@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import mhd from '../../../../../../../tools/ism-distill/mhd256.json';
 import { params as p } from '../../../../../../../src/makers/galaxy/physics/data/params';
-import { eddyStrain, localDust, SHEAR_SAMPLES } from '../../../../../../../src/makers/galaxy/physics/gas/field';
+import { eddyStrain, SHEAR_SAMPLES } from '../../../../../../../src/makers/galaxy/physics/gas/field';
+import { localDust } from '../../../../../../../src/makers/galaxy/physics/gas/structure/layers';
 import {
   columnMips, columnSigma, columnTile, discSigma, fieldStretch, logVariance, MACH_CNM, regimeWeight, size,
 } from '../../../../../../../src/makers/galaxy/physics/gas/flow/turbulence';
 import { PRESETS } from '../../../../../../../src/makers/galaxy/presets/galaxies';
 import { generateProceduralSplats } from '../../../../../../../src/makers/galaxy/presets/procedural/index';
-import { buildGalaxyStructureContext, evalCorrugationZ } from '../../../../../../../src/makers/galaxy/subsystems/galaxy-field';
+import { buildGalaxyStructureContext } from '../../../../../../../src/makers/galaxy/subsystems/galaxy-field';
+import { evalCorrugationZ } from '../../../../../../../src/makers/galaxy/subsystems/disc/warp';
 import { shearShape } from '../../../../../../../src/makers/galaxy/subsystems/gas-dust';
 import type { ProceduralGalaxyParams } from '../../../../../../../src/makers/galaxy/types';
 import { powerStats, std } from './stats';
@@ -38,8 +40,7 @@ describe('R1 turbulence (T1-pdf)', () => {
 
   it('matches the MHD_256 projected column sigma', () => {
     expect(Math.abs(columnSigma(2) / measured(2) - 1)).toBeLessThan(.1);
-    // Ms 7: 256^3 under-resolves high-Mach variance (DESIGN.md section
-    // 2.0), so the law may lie above the boxes, by at most 20% (0.49 / 0.42).
+    // source: DESIGN.md §2.0, 256³ under-resolves variance at Mach 7, ratio 0.49/0.42.
     expect(columnSigma(7)).toBeGreaterThan(measured(7));
     expect(columnSigma(7) / measured(7)).toBeLessThan(1.2);
   });
@@ -52,8 +53,7 @@ describe('R1 turbulence (T1-pdf)', () => {
       data[x + n * y] = slice[x + n * y]! * channel(level, x + n * (y + n * (n / 2)), sigma);
     }
     expect(Math.abs(std(Float64Array.from(data, Math.log)) / columnSigma(MACH_CNM) - 1)).toBeLessThan(.15);
-    // A slice has the spectrum of a projected column, E(k) ~ k^-8/3; the
-    // stream tile's slices are shallower, k^-5/3. MHD_256: -2.64 +- 0.31.
+    // source: Projected column E(k) ∝ k^(−8/3), stream tile slices k^(−5/3), MHD_256 slope −2.64 ± 0.31.
     const disc = powerStats({ data: slice, nx: n, ny: n }).slope_N;
     const stream = columnMips()[0]!.data;
     const flat = powerStats({ data: Float64Array.from({ length: n * n }, (_, i) => channel(stream, i, sigma)), nx: n, ny: n }).slope_N;
@@ -81,7 +81,6 @@ describe('R4 shear by age', () => {
     };
     for (const r of [3, 5, 8, 12]) {
       const strain = -r * (turn(r * 1.05) - turn(r / 1.05)) / (r * 1.05 - r / 1.05);
-      // q Omega / nu_z: 0.3-0.7, a weak shear over one turnover.
       expect(eddyStrain(model, r)).toBeGreaterThan(.2);
       expect(eddyStrain(model, r)).toBeLessThan(.8);
       expect(Math.abs(strain / eddyStrain(model, r) - 1)).toBeLessThan(.2);
@@ -92,8 +91,7 @@ describe('R4 shear by age', () => {
     for (const [a0, angle, g] of [[1.5, .3, .4], [2.2, -1, -.7], [1, 0, 2]] as const) {
       const { aspect, angle: psi } = shearShape(a0, angle, g);
       expect(aspect).toBeGreaterThanOrEqual(1);
-      // An area-preserving map keeps the product of the axes: aspect
-      // alone changes. A circle sheared by g has aspect ((g + sqrt(4 + g^2)) / 2)^2.
+      // source: An area-preserving map keeps the product of the axes: aspect alone changes. A circle sheared by g has aspect ((g + sqrt(4 + g^2)) / 2)^2.
       if (a0 === 1) expect(aspect).toBeCloseTo(((g + Math.sqrt(4 + g * g)) / 2) ** 2, 10);
       expect(Math.sign(psi)).toBe(Math.sign(g));
     }
@@ -102,8 +100,7 @@ describe('R4 shear by age', () => {
   });
 
   it('aligns loose parcels with the flow only as they age (T1-aniso, catalogue)', () => {
-    // Parcels with the catalogue's random shapes and orientations; xi is
-    // the Soler+2013 parallel-minus-perpendicular fraction about the flow.
+    // source: Soler+2013 parallel-minus-perpendicular fraction relative to the flow.
     const xi = (gamma: number) => {
       let par = 0, perp = 0;
       for (let i = 0; i < 4000; i++) {

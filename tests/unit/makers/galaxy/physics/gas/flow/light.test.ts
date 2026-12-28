@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { lineFilterWeight } from '../../../../../../../src/makers/galaxy/physics/gas/light/lines';
 import { FLOW_SPECTRA } from '../../../../../../../src/makers/galaxy/physics/gas/flow/spectra';
-import { bandRedshift, flowLineRows } from '../../../../../../../src/makers/galaxy/spectrum/spectra';
+import { bandRedshift } from '../../../../../../../src/makers/galaxy/spectrum/spectra';
+import { flowLineRows } from '../../../../../../../src/makers/galaxy/spectrum/lines';
 import { scenarioState } from '../../../../../engine/config/scenario-state';
 
 describe('the light', () => {
   it('enters each filter as an independent calculation of the line flux says', () => {
-    const { obs } = scenarioState(256, 256), o = { ...obs, presentMode: 2 as const, surveyPreset: 'custom_bands' as const, bandIds: ['sdss.r', 'sdss.g', 'hst.acs.f658n'] as [string, string, string], distanceMpc: 10, redshiftZ: 0.002 };
+    const { obs } = scenarioState(256, 256),
+      o = { ...obs, presentMode: 2 as const, surveyPreset: 'custom_bands' as const, bandIds: ['sdss.r', 'sdss.g', 'hst.acs.f658n'] as [string, string, string], distanceMpc: 10, redshiftZ: 0.002 };
     const rows = flowLineRows(o), z = bandRedshift(o);
-    // 1e6 L_sun at 10 Mpc in nMgy (3.631e-29 erg/s/cm2/Hz); the (1+z) is the engine's own flux scale.
+    // source: Engine flux scale (1+z) for 1e6 solar luminosities at 10 Mpc, 1 nMgy = 3.631e-29 erg/s/cm²/Hz.
     const flux = 1e6 * 3.828e33 / (4 * Math.PI * (10 * 3.0856776e24) ** 2) * (1 + o.redshiftZ);
     o.bandIds.forEach((id, c) => FLOW_SPECTRA.shock.forEach((lines, k) => {
       const want = lines.reduce((s, [um, share]) => s + share * flux * um * 1e-4 / 2.99792458e10 * lineFilterWeight(id, um, z), 0) / 3.631e-29;
@@ -28,4 +30,3 @@ describe('the light', () => {
     expect([tap[0]! > 0, tap[1]! > 0, tap[2]! > 0, tap[4], tap[8]]).toEqual([true, true, true, 0, 0]);
   });
 });
-

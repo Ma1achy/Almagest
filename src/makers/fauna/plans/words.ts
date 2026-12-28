@@ -21,28 +21,34 @@ import { CLIPS as VESPER_CLIPS } from './records/vesper/clips';
 import { vary, type Who } from './records/vesper/vary';
 import { dye, stray } from './stray';
 
+type Seconds = number;
+type Metres = number;
 export interface Being {
   design: string;
-  /** Instead of a design (`design` is then only a name): an animal of the first makers (src/makers/fauna/beasts). Either the one that this seed gives on this world, at a moment of its own way of moving, s; or number `n` of a picture of theirs (src/makers/alien/beasts/stages.ts). */
-  beast?: { home: Home; seed: number; size?: number; t?: number } | { stage: string; words: Readonly<Record<string, string>>; n: number };
-    cast?: InCast;
-    bred?: Bred;
-    aloft?: Aloft;
-    swims?: Swims;
+  // source: src/makers/fauna/beasts, src/makers/alien/beasts/stages.ts
+  beast?: { home: Home; seed: number; size?: Metres; t?: Seconds } | { stage: string; words: Readonly<Record<string, string>>; n: number };
+  cast?: InCast;
+  bred?: Bred;
+  aloft?: Aloft;
+  swims?: Swims;
   /* source: cloud/earth-animals */ sea?: OfSea;
   /* source: cloud/earth-cousins */ cousin?: Cousin;
-  /** Its stance in numbers, over the pose's; and how high the ground lies under each foot, m. */ stance?: Omit<Stance, 'ground' | 'joints'>; heights?: Readonly<Record<string, number>>;
-    coatSeed?: number;
-    pose: string;
-    far?: number; seed?: number; who?: Who;
-  wet?: number; dust?: number; soil?: Vector3;
+  stance?: Omit<Stance, 'ground' | 'joints'>;
+  heights?: Readonly<Record<string, Metres>>;
+  coatSeed?: number;
+  pose: string;
+  far?: number;
+  seed?: number;
+  who?: Who;
+  wet?: number;
+  dust?: number;
+  soil?: Vector3;
 }
 export interface Fine { cell: number; hairs: number; plain?: boolean;   level?: number }
 export const HEAD = 16, CORNER = 17, ROW = OLD_MAT, STRAND = 9, PLATE = 17,   PLATE_TRIANGLES = 60;
 export const COLOURS = [1, 2, 3].map(k => substance(`maker colour ${k}`)).concat(substance('maker dark'));
 
 export const planOf = (b: Being): Plan => { const d = design(b.design); return b.who ? vary(d.plan, b.who) : b.far ? stray(d.plan, b.seed ?? 1, b.far) : d.plan; };
-/** Seconds of its movement, and the eye of its film at a moment; the bodies' own frame, m. */
 export const filmOf = (id: string) => { const make = CLIPS[id] ?? VESPER_CLIPS[id]; return make?.(); };
 
 const i16 = (a: number, b: number) => ((Math.round(b * 32767) & 0xffff) << 16 | Math.round(a * 32767) & 0xffff) >>> 0, u16 = (a: number, b: number) => ((Math.round(b * 65535) & 0xffff) << 16 | Math.round(a * 65535) & 0xffff) >>> 0;

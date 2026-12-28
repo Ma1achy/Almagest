@@ -5,7 +5,7 @@
 @group(2) @binding(2) var<storage, read> level_: array<f32>;
 @group(2) @binding(3) var t_dome: texture_2d<f32>;
 @group(2) @binding(4) var t_haze: texture_2d_array<f32>;
-@group(2) @binding(5) var t_share: texture_2d<f32>;       // share of the star that gets through cloud, 32 km
+@group(2) @binding(5) var t_share: texture_2d<f32>;
 @group(2) @binding(6) var o_sea: texture_storage_2d<rgba16float, write>;
 fn fresnel(c0: f32) -> f32 { let n = W.sky.w; let c = clamp(c0, 0.0, 1.0); let g = sqrt(n * n - 1.0 + c * c); let a = (g - c) / (g + c); let b = (c * (g + c) - 1.0) / (c * (g - c) + 1.0); return 0.5 * a * a * (1.0 + b * b); }
 fn dome(d: vec3f, wide: f32) -> vec3f { let h = length(d.xy); let v = sqrt(atan2(max(d.z, 0.0), h) / (0.5 * PI)); let size = vec2f(textureDimensions(t_dome)); let tex = max(2.0 * PI * h / size.x, PI * max(v, 0.06) / size.y); let lod = clamp(log2(max(wide / tex, 1.0)), 0.0, 5.0); let half_ = 0.5 * exp2(ceil(lod)) / size.y; return textureSampleLevel(t_dome, s_tile, vec2f(atan2(d.y, d.x) / (2.0 * PI) + 1.0, clamp(v, half_, 1.0 - half_)), lod).rgb; }

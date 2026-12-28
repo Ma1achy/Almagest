@@ -1,3 +1,4 @@
+import { recording } from '../gpu/recording';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { choose, inPixels, MOST_ITEMS, pick, POINT_PX } from '../../../../src/engine/level/choose';
 import { ItemIndex, type Entry, type Seen } from '../../../../src/engine/things/items';
@@ -53,11 +54,11 @@ afterEach(() => vi.unstubAllGlobals());
 function trackedDevice() {
   vi.stubGlobal('GPUBufferUsage', { STORAGE: 128, COPY_DST: 8, INDEX: 16 });
   vi.stubGlobal('GPUTextureUsage', { TEXTURE_BINDING: 4, COPY_DST: 2, COPY_SRC: 1 });
-  const device = {
+  const device = recording<GPUDevice>({
     createBuffer: ({ label, size }: GPUBufferDescriptor) => ({ label, size, destroy() {} }),
     createTexture: ({ label }: GPUTextureDescriptor) => ({ label, destroy() {} }),
     queue: { writeBuffer() {} },
-  } as unknown as GPUDevice;
+  });
   const tracker = new GpuMemoryTracker(device);
   expect(tracker.active).toBe(true);
   return { device, tracker };
@@ -193,7 +194,7 @@ describe('R5 and R6 · detail, work queues and residency', () => {
 
   it('settles both calls on a stopped worker', async () => {
     const terminate = vi.fn();
-    const make = vi.fn(() => ({ postMessage: vi.fn(), terminate } as unknown as Worker));
+    const make = vi.fn(() => ({ postMessage: vi.fn(), terminate }));
     const crew = workerCrew(make, 1);
     const ended: number[] = [];
     const replies = [1, 2].map(i => crew.run('tree', 'mesh', i, 1).catch(() => ended.push(i)));

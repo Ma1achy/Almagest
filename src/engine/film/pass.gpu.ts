@@ -14,10 +14,15 @@ import { filmParameters, type FilmFrame } from './parameters';
 import { instantParameters, instantRows } from './instant';
 import { exposureText, steadySeconds } from './exposure';
 
-import film from './pass.wgsl?raw';
+import meterShader from './pass.wgsl?raw';
+import projectionShader from './shaders/projection.wgsl?raw';
+import lensShader from './shaders/lens.wgsl?raw';
+import grainShader from './shaders/grain.wgsl?raw';
+import negativeShader from './shaders/negative.wgsl?raw';
+import scanShader from './shaders/scan.wgsl?raw';
 import reading from '../camera/meter/light-reading.wgsl?raw';
 
-export const source = reading+film;
+export const source = reading + meterShader + projectionShader + lensShader + grainShader + negativeShader + scanShader;
 
 const bindings = {
   compare_scene: [0,1,2,9], meter_tiles: [0,1,9], meter: [0,3,9,10],

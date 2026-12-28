@@ -30,7 +30,6 @@ const G_C2 = 6.6743e-11 / 299792458 ** 2;
 export const compactness = (s: Sphere) => G_C2 * s.compact!.mass / s.radiusM;
 const on = (colat: number, lon: number): Vector3 => [Math.sin(colat) * Math.cos(lon), Math.sin(colat) * Math.sin(lon), Math.cos(colat)];
 export const keV = (bands: Bands, c: number) => { let a = 0, b = 0; for (const [um, w] of bands.channels[c]!) { a += w * 1.239842e-3 / um; b += w; } return a / Math.max(b, 1e-30) * (1 + bands.z); };
-/** ln of black body light by ln of heat, 500 K to 1e10 K, nMgy per steradian. */
 export function glowRows(bands: Bands): Float32Array<ArrayBuffer> {
   const out = new Float32Array(4 * LIGHT);
   for (let i = 0; i < LIGHT; i++) { const T = LIGHT_FROM * LIGHT_SPAN ** (i / (LIGHT - 1)); for (let c = 0; c < 3; c++) out[4 * i + c] = Math.min(87, Math.log(Math.max(bands.channels[c]!.reduce((a, [um, w]) => a + w * radiance(T, um, bands.z), 0), 1e-37))); }
@@ -49,7 +48,6 @@ export function skinOf(c: Compact, p: Plasma, seed: number): Vector3[] {
   }
   return out;
 }
-/** `crust`: the map of its heat is there. `eye`: from the eye to the star on the view's axes, m; `least`: the narrowest wind drawn, radians. `smear`: share of a turn that the picture lasts; 0 while the clock stands. */
 export function neutronRows(s: Sphere, row: number, view: (v: readonly number[]) => Vector3, bands: Bands, t: Moment, smear = 0, crust = false, eye?: readonly number[], least = .002): Float32Array<ArrayBuffer> {
   const out = new Float32Array(4 * LAYER_TEXELS), c = s.compact!, star = c.star, m = compactness(s), axis = (i: number) => { const v = view(c.axes.slice(3 * i, 3 * i + 3)); return { x: v[0], y: v[1], z: v[2] }; }, a = on(star.lean, star.leanAt), fire = plasmaOf(c, t);
   const E = [0, 1, 2].map(i => keV(bands, i)), rank = E.map(x => E.filter(y => y < x).length), G = star.field / 1e12, skin = fire ? skinOf(star, fire, c.seed) : [];

@@ -1,11 +1,12 @@
-import { type Vector3, NOISE_G2, Rand, cell, cells, clamp, cross, dot, fbm, hash4, len, lost, mad, mix, noiseGradient, noise, sat, scale, shown, sector, smooth, faceU, sub, faceV, unit } from './core.ts';
-import { type Crater, type Ground, basins, exposure, gather, lostCraterSlope, secondaries, stamp } from './craters.ts';
-import { Rivers, toSegment, type Node } from './network.ts';
+import { type Vector3, Rand, cell, cells, clamp, cross, dot, fbm, hash4, len, lost, mix, noise, sat, scale, shown, sector, smooth, faceU, sub, faceV, unit } from './core.ts';
+import { type Crater, type Ground, basins, gather, lostCraterSlope, secondaries, stamp } from './craters.ts';
+import { type Node } from './network.ts';
+import { type Arc, type Bump, LEVELS, collectPatchCraters, evalLava, evalValley, focusPatch, makeRiverCache, putArc, ridges, stampPatchCraters, warpLinks } from './height-parts.ts';
 import { type Ground as MapGround, ground } from '../relief/sample.ts';
 import { Land } from '../relief/surface.ts';
 import { earthSource } from '../relief/sources.ts';
 import { windEast } from './climate.ts';
-import { gullies, lostSlope } from '../relief/detail.ts';
+import { gullies, lostGullySlope } from '../relief/detail.ts';
 import { COVER, lattice, stands } from '../relief/detail/rocks.ts';
 import { sand as SAND, sea as sandSea } from '../relief/detail/sand.ts';
 import { type Cone, coneShare, hull, volcanoes, yardangs } from '../relief/forms.ts';
@@ -17,49 +18,19 @@ import { WORLD_FIELDS, FIELDS, type World, macro, prepare, relief } from './worl
 
 export const HEIGHT_CHANNELS = { slope: 0, a: 1, b: 2, c: 3, d: 4, e: 5, tint: 6, crystal: 7, ice: 8, fresh: 9, stone: 10, damp: 11 } as const;
 export const CHANNELS = 12;
-/** slope: variance of the slopes left out. Then by world:
- *  earth, ocean: a sea-level temperature, b rain, c river water, d sand, e rock or canopy (0..1, 2 = tree)
- *  mars, moon, rock: a flood or ice cap, b fresh ejecta, c rock, d sand, e exposure of the ground
- *  ice: a stain, b chaos, c smooth band, d frost, e -
- *  lava: a base temperature, b molten share, c age of the crust in hours (log10), d ash, e - */
 export interface Out { h: number; c: Float64Array }
 
-interface Arc { c: Vector3; pole: Vector3; e: Vector3; half: number; w: number; H: number; age: number; tint: number }
-interface Bump { p: Vector3; r: number; h: number; id: number }
-const rivers = new Map<World, Rivers>();
 const big = new Map<World, Crater[]>();
-const riverOf = (w: World) => {
-  let r = rivers.get(w);
-  if (!r) { const o = new Float64Array(FIELDS); r = new Rivers(w.R, w.seed + 5, w.kind === 'earth' ? 243e3 : 162e3, d => { macro(w, d, o); return o[0]!; }); rivers.set(w, r); }
-  return r;
-};
+const riverOf = makeRiverCache(macro);
 const lands = new Map<World, Land>();
 export const landOf = (w: World): Land => {
   let l = lands.get(w); if (!l) { l = new Land(earthSource(w), 384, () => {}); lands.set(w, l); } return l;
 };
-const MG: MapGround = { h: 0, A: 0, water: 0, arm: 0, ice: 0, fresh: 0, Aw: 0, broad: 0, dx: 1, slope: 0, g: [0, 0, 0] }, MG2: MapGround = { ...MG, g: [0, 0, 0] };
-const LEVELS = 6;
-const RELIEF = [1500, 1300, 850, 520, 300, 170]; // source: ESTIMATE, valley depth m per level at 1 g
-
-function ridges(p: Vector3, l0: number, a0: number, H: number, texel: number, seed: number, lmin: number): number {
-  let s = 0, a = a0, l = l0, gx = 0, gy = 0, gz = 0;
-  const q = 2 ** -H;
-  for (let o = 0; o < 24 && l >= lmin; o++, l *= 0.49, a *= q) {
-    const w = shown(l, texel), damp = 1 / (1 + 1.6 * (gx * gx + gy * gy + gz * gz));
-    if (w > 0) {
-      const f = 1 / l, n = noise(p[0] * f + o * 0.7, p[1] * f + o * 0.3, p[2] * f, seed + o * 57), r = Math.sqrt(n * n + 0.01), sg = -n / r * a / l;
-      s += w * damp * a * (0.8 - r);
-      gx += sg * noiseGradient[0]; gy += sg * noiseGradient[1]; gz += sg * noiseGradient[2];
-    }
-    if (w < 1) lost.v += (1 - w * w) * NOISE_G2 * (a / l) ** 2 * 0.45;
-    if (w === 0 && l < texel / 8) break;
-  }
-  return s;
-}
+const MG: MapGround = { h: 0, A: 0, water: 0, arm: 0, ice: 0, fresh: 0, Aw: 0, broad: 0, dx: 1, slope: 0, g: [0, 0, 0] };
+const MG2: MapGround = { ...MG, g: [0, 0, 0] };
 
 const twin = (t: number) => { const a = (t - 0.55) / 0.34, b = t / 0.2, c = (t - 1.75) / 0.45; return Math.exp(-a * a) - 0.4 * Math.exp(-b * b) - 0.1 * Math.exp(-c * c); };
 const RIDGE_AXES: Vector3[] = Array.from({ length: 9 }, (_, i) => { const r = new Rand(3100 + i * 17); return r.dir(); });
-/** Metres along the wind and across it, from longitude and latitude, so that crests follow the zonal wind without a break. */
 const wind = { x: 0, y: 0 };
 const downwind = (d: Vector3, R: number, east: number) => { const lat = Math.asin(clamp(d[2], -1, 1)); wind.x = R * east * Math.atan2(d[1], d[0]) * Math.cos(lat); wind.y = R * lat; };
 const PEBBLES: Record<string, Floor> = { mars: { stone: 0.07, cover: 0.3, sharp: 0.75, wash: 0, shrub: 0, shrubs: 0, tuft: 0, rough: 0.012, seed: 40 }, earth: { stone: 0.09, cover: 0.3, sharp: 0.5, wash: 0, shrub: 0, shrubs: 0, tuft: 0, rough: 0.05, seed: 41 } };
@@ -68,13 +39,7 @@ export class Patch {
   constructor(w: World, centre: Vector3, rad: number, texel: number) {
     prepare(w); this.w = w; this.texel = texel;
     const c = scale(centre, w.R / len(centre));
-    if (w.craters) {
-      let b = big.get(w); if (!b) { b = basins(w.R, exposure(w.age), w.craters, w.seed + 900); big.set(w, b); }
-      for (const k of b) if (len(sub(k.c, c)) < rad + 3.1 * k.R) this.craters.push(k);
-      gather(c, rad, w.R, exposure(w.age), w.craters, w.seed + 901, 2 * texel, this.craters);
-      const many = this.craters.length; for (let i = 0; i < many; i++) secondaries(this.craters[i]!, w.craters, w.R, c, rad, 2 * texel, this.craters);
-      this.craters.sort((x, y) => y.R - x.R);
-    }
+    collectPatchCraters(w, c, rad, texel, big, basins, gather, this.craters, secondaries);
     if (w.kind === 'mars') {
       const r = riverOf(w), top = 4; void LEVELS;
       for (let n = 0; n < top; n++) this.links.push(r.spacing(n) > 2.5 * texel ? r.near(n, c, rad * 1.1 + r.spacing(n) * 0.3) : []);
@@ -86,14 +51,8 @@ export class Patch {
   }
 
   cracks(c: Vector3, rad: number): void {
-    const { w } = this, put = (p: Vector3, r: Rand, L: number, W: number, H: number) => {
-      const n = unit(p), t = unit(cross(n, r.dir()));
-      const bend = unit(mad(cross(n, t), n, 0.5 * r.n()));
-      const a: Arc = { c: p, pole: bend, e: t, half: L * (0.6 + 0.8 * r.u()) / 2, w: W * (0.5 + r.u()), H: H * (0.5 + r.u()), age: r.u(), tint: r.u() };
-      if (len(sub(p, c)) < rad + a.half + 4 * a.w) this.arcs.push(a);
-    };
-    const r = new Rand(w.seed + 300);
-    for (let i = 0; i < 150; i++) put(scale(r.dir(), w.R), r, w.R * (0.35 + 1.5 * r.u()), 350 + 2600 * r.u() ** 3, 0);
+    const { w } = this, r = new Rand(w.seed + 300);
+    for (let i = 0; i < 150; i++) putArc(scale(r.dir(), w.R), r, w.R * (0.35 + 1.5 * r.u()), 350 + 2600 * r.u() ** 3, 0, c, rad, this.arcs);
     for (const q of this.arcs) q.H = Math.min(260, 0.075 * q.w + 30) * (0.7 + 0.6 * q.age);
     this.arcs.sort((a, b) => b.w - a.w || a.age - b.age);
   }
@@ -106,11 +65,9 @@ export class Patch {
 
   all: { craters: Crater[]; links: Node[][]; arcs: Arc[]; bumps: Bump[] } | null = null;
   focus(d: Vector3, rad: number): void {
-    const a = this.all ??= { craters: this.craters, links: this.links, arcs: this.arcs, bumps: this.bumps }, w = this.w, p = scale(d, w.R), far = (q: Vector3) => Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
-    this.craters = a.craters.filter(k => far(k.c) < rad + 3 * k.R);
-    this.arcs = a.arcs.filter(k => { const l = far(k.c); if (l > rad + k.half + 5 * k.w) return false; const q0 = dot(k.c, k.pole) / w.R; return Math.abs(dot(d, k.pole) - q0) * w.R / Math.sqrt(Math.max(1 - q0 * q0, 0.05)) < rad * 3 + 5 * k.w + 0.12 * Math.min(k.half, 3e5); });
-    this.bumps = a.bumps.filter(k => far(k.p) < rad + (k.r > 0.05 ? 8 : 1.8) * k.r);
-    if (a.links.length) { const r = riverOf(w); this.links = a.links.map((L, n) => { const reach = rad + 0.45 * r.spacing(n) + 14000 * Math.min(1, r.spacing(n) / 3e4) + 0.25 * r.spacing(n); return L.filter(k => toSegment(p, k) < reach); }); }
+    const a = this.all ??= { craters: this.craters, links: this.links, arcs: this.arcs, bumps: this.bumps };
+    const f = focusPatch(this.w, a, d, rad, k => (k.r > 0.05 ? 8 : 1.8) * k.r, riverOf);
+    this.craters = f.craters; this.links = f.links; this.arcs = f.arcs; this.bumps = f.bumps;
   }
 
   known: number | null = null;
@@ -121,33 +78,12 @@ export class Patch {
   at(d: Vector3, m: Float64Array, out: Out): void {
     const { w, texel } = this, p = scale(d, w.R), s = w.seed, c = out.c, G = relief(w.g);
     let h = m[WORLD_FIELDS.h]!; const rel = m[WORLD_FIELDS.relief]!; lost.v = 0; c.fill(0);
-    const V: Vector3 = [0, 0, 0];
-    if (this.links.length) {
-      let k = 0;
-      for (let l = 9e4; l > 700; l /= 3.1, k++) { const u = shown(l, texel) * l * 0.055, f = 1 / l; if (u > 0) { V[0] += u * noise(p[0] * f, p[1] * f, p[2] * f, s + 200 + k); V[1] += u * noise(p[0] * f + 9, p[1] * f, p[2] * f, s + 220 + k); V[2] += u * noise(p[0] * f, p[1] * f + 9, p[2] * f, s + 240 + k); } }
-    }
+    const V: Vector3 = this.links.length ? warpLinks(p, texel, s) : [0, 0, 0];
     const g: Ground = { h: 0, n1: m[WORLD_FIELDS.n1]!, fresh: 0, cover: [] };
-    const plainAge = w.kind === 'moon' && m[WORLD_FIELDS.flood]! > 0.001 ? m[WORLD_FIELDS.aux]! : 0, hit = (from: number, to: number) => { for (const k of this.craters) { if (k.n1 <= from || k.n1 > to) continue;
-      const dx = p[0] - k.c[0], dy = p[1] - k.c[1], dz = p[2] - k.c[2], q = dx * dx + dy * dy + dz * dz;
-      if (q < 9 * k.R * k.R) stamp(k, Math.sqrt(q), [dx, dy, dz], texel, g, m[WORLD_FIELDS.n1]!);
-    } };
+    const plainAge = w.kind === 'moon' && m[WORLD_FIELDS.flood]! > 0.001 ? m[WORLD_FIELDS.aux]! : 0;
+    const hit = (from: number, to: number) => stampPatchCraters(this.craters, p, texel, g, m[WORLD_FIELDS.n1]!, stamp, from, to);
     hit(plainAge, 1e30);
     let stone = 0;
-    const valley = (amp: number, top: number, wet: boolean) => {
-      const r = riverOf(w), q: Vector3 = [p[0] + V[0], p[1] + V[1], p[2] + V[2]];
-      let v = 0, water = 0;
-      for (let n = 0; n < top; n++) {
-        const L = this.links[n]!, S = r.spacing(n), half = 0.42 * S, wide = 2.6 * (S / 1000) ** 1.25;
-        const A = RELIEF[n]! * G * amp; let t = 0.62;
-        if (S > 2.5 * texel) {
-          let dd = 1e30; for (const k of L) { const e = toSegment(q, k); if (e < dd) dd = e; }
-          const x = Math.max(0, dd - wide * 3) / half; t = x >= 1 ? 1 : x ** 0.85 * (1.35 - 0.35 * x);
-          if (wet && dd < wide * 1.5 + texel) water = Math.max(water, sat((wide - dd) / Math.max(texel, 0.2 * wide) + 0.5) * Math.min(1, wide / texel * 1.5));
-        } else lost.v += (A / half) ** 2 * 0.5;
-        v += A * (t - 0.62);
-      }
-      c[HEIGHT_CHANNELS.c] = water; return v;
-    };
     switch (w.kind) {
       case 'earth': {
         const land = landOf(w), g = ground(land, d, texel, MG), sand = m[WORLD_FIELDS.sand]!; let talus = 0; const buried = smooth(0.02, 0.3, sand); h = g.h;
@@ -155,7 +91,7 @@ export class Patch {
         const inp = land.inputs(d), slope = len(g.g);
         if (h > 0) {
           const icy = smooth(2, 25, g.ice); talus = smooth(0.25, 0.6, g.fresh) * smooth(0.35, 0.5, slope) * (1 - icy); const sharp = (1 - 0.85 * sand) * (1 - icy) * (1 - 0.93 * talus), wet = g.water;
-          h += gullies(p, d, g.g, Math.min(4.5 * g.dx, 260), texel, 1.2, s + 100, sharp * (1 - wet) * (1 + 0.9 * inp.arid) * smooth(0.06, 0.3, g.broad)); lost.v += lostSlope;
+          h += gullies(p, d, g.g, Math.min(4.5 * g.dx, 260), texel, 1.2, s + 100, sharp * (1 - wet) * (1 + 0.9 * inp.arid) * smooth(0.06, 0.3, g.broad)); lost.v += lostGullySlope();
           const col = column(s), y = h - fold(p, inp.along, inp.strain, s), b = col.beds[bedAt(col, y)]!, soft = 1 - inp.crystal, on = shown(30, texel) * smooth(0.45, 0.8, slope) * smooth(0.12, 0.4, g.broad) * soft * (1 - icy); if (on > 0) h += on * 9 * (b.hard - 0.6) * smooth(0, 3, Math.min(b.top - ((y % 3072) + 3072) % 3072, ((y % 3072) + 3072) % 3072 - b.top + b.thick));
           const vol = this.cones.length ? coneShare(this.cones, p) : 0; c[HEIGHT_CHANNELS.tint] = b.tint + 2 * vol * smooth(0.1, 0.3, vol); c[HEIGHT_CHANNELS.crystal] = Math.max(inp.crystal, smooth(0.1, 0.3, vol));
           h += fbm(p, 22, 0.06 * (1 - 0.97 * buried) + 1.9 * smooth(0.35, 1.0, slope) * smooth(0.05, 0.3, g.broad) * sharp, 0.8, texel, s + 130, 0.01);
@@ -173,7 +109,7 @@ export class Patch {
       case 'mars': {
         const cap = m[WORLD_FIELDS.flood]!, sand = m[WORLD_FIELDS.sand]!, cut = m[WORLD_FIELDS.aux]!;
         h += g.h;
-        if (this.links.length && rel > 0.05) h += 0.55 * valley(rel * 0.16 * (1 - cut) + 0.8 * cut * smooth(1, 0.8, cut), 4, false);
+        if (this.links.length && rel > 0.05) h += 0.55 * evalValley(p, V, this.links, riverOf(w), G, rel * 0.16 * (1 - cut) + 0.8 * cut * smooth(1, 0.8, cut), 4, false, texel, c);
         h += (this.known ?? ridges(p, 12000, 260 * Math.max(rel, 0.03), 0.9, texel, s + 100, 40)) + fbm(p, 40, 0.5 * (0.35 + rel), 0.8, texel, s + 130, 0.01);
 downwind(d, w.R, 1); let drift = 0, bare = 0, body = 0; const X = wind.x, Y = wind.y, erg = smooth(0.62, 0.86, sand); if (erg > 0) { sandSea(X, Y, 520, 0, texel, s + 140); h += erg * SAND.h; lost.v += erg * SAND.lost; }
         if (cap > 0) { const L = 260; h += cap * (L * 0.12 * Math.sin((h + 300 * noise(p[0] / 9e4, p[1] / 9e4, p[2] / 9e4, s + 61)) / L * 6.283)); }
@@ -248,26 +184,16 @@ downwind(d, w.R, 1); let drift = 0, bare = 0, body = 0; const X = wind.x, Y = wi
         lost.v += 0.004; stone = 0.24; c[HEIGHT_CHANNELS.a] = sat(stain * (0.82 + 0.18 * slow(4e4, 425))); c[HEIGHT_CHANNELS.b] = chaos; c[HEIGHT_CHANNELS.c] = band; break;
       }
       case 'lava': {
-        const T0 = m[WORLD_FIELDS.T]!; let melt = m[WORLD_FIELDS.flood]!;
-        const LS = 45e3; cells(p[0] / LS, p[1] / LS, p[2] / LS, s + 90); const lid = cell.id, lr = LS * (0.035 + 0.075 * ((lid >>> 8) & 255) / 255), ld = cell.f1 * LS * (1 + 0.13 * noise(p[0] / 5000, p[1] / 5000, p[2] / 5000, s + 91)) / lr, chance = Math.min(1, 0.15 + 0.9 * rel), sv0 = shown(lr * 1.5, texel), has = (lid & 255) / 255 < chance ? sv0 : 0;
-        const pool = has * smooth(1.03, 0.97, ld);
-        const fv = shown(6e4, texel), flow = fv * noise(p[0] / 6e4, p[1] / 6e4, p[2] / 6e4, s + 80), lobe = noise(p[0] / 2100 + flow, p[1] / 2100, p[2] / 2100, s + 81);
-        h += (1 - melt) * (ridges(p, 26000, 420 * rel, 0.85, texel, s + 100, 50) + fbm(p, 30, 0.22, 0.8, texel, s + 130, 0.01) + 6 * smooth(0, 0.35, lobe) * shown(700, texel));
-        let rubble = 0; if (melt < 0.99) { const f = sector(d), X = faceU * w.R, Y = faceV * w.R; void f; plain(X, Y, texel, s + 185); const on = 1 - melt; h += on * crust.h; lost.v += on * crust.lost; rubble = on * (crust.block + 0.3 * crust.slab + 0.012); c[HEIGHT_CHANNELS.tint] = on * (crust.tone + 0.2 * crust.ropy - 0.15 * crust.block); c[HEIGHT_CHANNELS.damp] = on * crust.crack; }
-        if (has > 0) { h += has * (1 - melt) * (ld < 1.03 ? 0 : 160 * ld ** -2.2 * smooth(6, 2, ld)); h = mix(h, m[WORLD_FIELDS.h]! - 240, pool); melt = Math.max(melt, pool); }
-        let gap = 0, old = 0, wsum = 0, mean = 0;
-        for (const [S, wd, sh] of [[2600, 0.03, 1], [240, 0.035, 0.75], [17, 0.045, 0.5]] as [number, number, number][]) {
-          const v = shown(S * 0.35, texel), whole = 1.7 * wd * sh; mean = 1 - (1 - mean) * (1 - whole);
-          if (v > 0) {
-            const j = 0.17 * noise(p[0] / S * 1.4, p[1] / S * 1.4, p[2] / S * 1.4, s + 84) + 0.03 * noise(p[0] / S * 6, p[1] / S * 6, p[2] / S * 6, s + 83); cells(p[0] / S + j, p[1] / S - j, p[2] / S, s + 85 + (S | 0));
-            const open2 = ((cell.id >>> 4) & 255) / 255 < sh ? 1 : 0.15, x = cell.edge / (wd * open2 + 1e-6), soft = Math.max(0.35, texel / (S * wd));
-            const e = smooth(1 + soft, 1 - Math.min(soft, 0.9), x); gap = Math.max(gap, mix(whole, e, v)); old += v * (cell.id & 255) / 255; wsum += v;
-            h += melt * v * Math.min(1.2, S * 0.002) * (smooth(0, 3, x) - 0.6);
-          } else gap = Math.max(gap, whole);
-        }
-        const active = Math.max(melt, smooth(0.55, 0.9, m[WORLD_FIELDS.aux]!), 0.5 * mix(0.03, smooth(1.6, 2.0, flow) * smooth(0.1, 0.5, lobe), fv * shown(4e3, texel)));
-        const hidden = (1 - melt) * (1 - sv0) * chance * 4.18879 * 4.83e-4;
-        c[HEIGHT_CHANNELS.a] = T0; c[HEIGHT_CHANNELS.b] = gap * active + hidden * mean; c[HEIGHT_CHANNELS.c] = active > 0.02 ? mix(4.5, -0.6 + 2.2 * (wsum > 0 ? old / wsum : 0.5), smooth(0, 0.35, active)) : hidden > 0 ? 5.5 : 6; c[HEIGHT_CHANNELS.d] = smooth(0.3, 2.2, 1.1 * noise(p[0] / 1.5e6, p[1] / 1.5e6, p[2] / 1.5e6, s + 87) + 0.6 * fbm(p, 4e5, 1, 0.6, texel, s + 88, 2e4)); lost.v = Math.min(lost.v, 0.3); stone = rubble; break;
+        const res = evalLava(p, m, rel, texel, s, h, c, melt => {
+          const f = sector(d), X = faceU() * w.R, Y = faceV() * w.R; void f;
+          plain(X, Y, texel, s + 185);
+          const on = 1 - melt;
+          lost.v += on * crust.lost;
+          c[HEIGHT_CHANNELS.tint] = on * (crust.tone + 0.2 * crust.ropy - 0.15 * crust.block);
+          c[HEIGHT_CHANNELS.damp] = on * crust.crack;
+          return { dh: on * crust.h, stone: on * (crust.block + 0.3 * crust.slab + 0.012) };
+        });
+        h = res.h; stone = res.stone; break;
       }
       case 'ocean': c[HEIGHT_CHANNELS.a] = m[WORLD_FIELDS.T]!; c[HEIGHT_CHANNELS.b] = m[WORLD_FIELDS.rain]!; break;
     }

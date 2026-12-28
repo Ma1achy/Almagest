@@ -16,7 +16,6 @@ it('keeps the camera and light of every old picture', () => {
 it('hands one animal over: six materials a shape, scales of its wings before its corners, one code a triangle', () => {
   const s = smallScene({ alone: 'peacock', words: 'e=0.1 hair=0.1' }), shapes = shapesOf({ alone: 'peacock' }, s); let wings = 0, span = 0;
   for (const { shape } of shapes) { expect(shape.mats.length).toBeLessThanOrEqual(120); span = Math.max(span, 2 * shape.half[0], 2 * shape.half[1]); }
-  // A peacock is some 6 cm from tip to tip.
   expect(span).toBeGreaterThan(0.03); expect(span).toBeLessThan(0.075);
   for (const [k, M] of s.meshes.entries()) {
     expect(M.data!.length % 6).toBe(0); if (!M.data!.length) continue; wings++;

@@ -1,13 +1,13 @@
 import { simulateFrames } from './frames';
 import { recovery } from '../../../../src/app/recovery';
-// A machine whose graphics process dies whenever the whole scene is drawn, in a browser that counts the deaths as Chromium does.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { GpuContext } from '../../../../src/engine/gpu/context.gpu';
 import { ENGINE_EVENT, MemoryPressure, type EngineNews } from '../../../../src/engine/gpu/state';
 import { LeftOut, Losses, lossLines, type Loss, type Part } from '../../../../src/engine/gpu/losses';
-import { SUBMIT_BUDGET_MS, carefulSubmits } from '../../../../src/engine/gpu/memory/march';
+import { submitBudgetMs, carefulSubmits } from '../../../../src/engine/gpu/memory/march';
 
-const CHROME = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36', SAFARI = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15';
+const CHROME = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36',
+  SAFARI = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15';
 const BLOCK_MS = 120_000;
 
 function browser(agent: string, dies: (n: number) => number, blocks = true) {
@@ -19,7 +19,13 @@ function browser(agent: string, dies: (n: number) => number, blocks = true) {
     return { limits: { maxTextureDimension2D: 16384, maxBufferSize: 1 << 28, maxStorageBufferBindingSize: 1 << 27 }, features: new Set(), info: { vendor: 'maker' }, requestDevice: async () => {
       let gone!: (i: unknown) => void; const lost = new Promise(r => { gone = r; });
       left = dies(++made); lose = message => { deaths.push(Date.now()); lose = null; gone({ reason: 'unknown', message }); };
-      return { lost, limits: { maxTextureDimension2D: 16384 }, addEventListener() {}, destroy() { gone({ reason: 'destroyed', message: '' }); }, pushErrorScope() {}, popErrorScope: async () => null };
+      return {
+        lost,
+        limits: { maxTextureDimension2D: 16384 },
+        addEventListener() {},
+        destroy() { gone({ reason: 'destroyed', message: '' }); },
+        pushErrorScope() {},
+        popErrorScope: async () => null };
     } };
   };
   vi.stubGlobal('navigator', { userAgent: agent, gpu: { requestAdapter } });
@@ -36,7 +42,8 @@ function browser(agent: string, dies: (n: number) => number, blocks = true) {
 }
 beforeEach(() => {
   vi.useFakeTimers(); simulateFrames(); vi.spyOn(console, 'warn').mockImplementation(() => {}); vi.spyOn(console, 'error').mockImplementation(() => {});
-  const kept = new Map<string, string>(); vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
+  const kept = new Map<string, string>();
+  vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
 });
 afterEach(() => { carefulSubmits(false); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
@@ -59,40 +66,67 @@ it('waits three seconds after the first loss, and after the second until 125 s a
   expect(counts[0]!.state).toBe('recovering'); expect(counts[0]!.act).toBeUndefined();
   for (const [i, n] of counts.entries()) if (i) expect(n.seconds).toBe(counts[i - 1]!.seconds! - 1);
   b.gpu.setPaused(true); await b.draw(5); b.gpu.setPaused(false); await b.draw(5); expect(b.asked).toHaveLength(2); expect(b.gpu.askAgain()).toBe(false);
-  await b.draw(130); expect(b.asked).toHaveLength(3); expect(b.asked[2]! - b.deaths[0]!).toBeGreaterThanOrEqual(125_000); expect(b.asked[2]! - b.deaths[0]!).toBeLessThan(127_000);
+  await b.draw(130);
+  expect(b.asked).toHaveLength(3);
+  expect(b.asked[2]! - b.deaths[0]!).toBeGreaterThanOrEqual(125_000);
+  expect(b.asked[2]! - b.deaths[0]!).toBeLessThan(127_000);
   expect(b.gpu.phase).toBe('ready'); expect(b.gpu.engine.state).toBe('running'); expect(b.gpu.engine.seconds).toBeUndefined();
 });
 it('gives a smaller picture, one tier less and shorter submits at the first loss already', async () => {
-  const b = browser(CHROME, n => n < 2 ? 32 : Infinity); await b.gpu.connect(); const usual = SUBMIT_BUDGET_MS; expect(b.gpu.telemetry.gpuTier).toBe(0);
-  await b.draw(8); expect(b.gpu.phase).toBe('ready'); expect(b.gpu.telemetry.gpuTier).toBe(1); expect(b.gpu.safeArea).toBe(Math.floor(1920 * 1080 / 2.25)); expect([usual, SUBMIT_BUDGET_MS]).toEqual([120, 40]);
-  b.gpu.close(); const next = browser(CHROME, () => Infinity); next.gpu.buildId = 'another'; await next.gpu.connect(); expect(next.gpu.safeArea).toBe(Math.floor(1920 * 1080 / 2.25)); expect(SUBMIT_BUDGET_MS).toBe(40);
+  const b = browser(CHROME, n => n < 2 ? 32 : Infinity); await b.gpu.connect(); const usual = submitBudgetMs(); expect(b.gpu.telemetry.gpuTier).toBe(0);
+  await b.draw(8);
+  expect(b.gpu.phase).toBe('ready');
+  expect(b.gpu.telemetry.gpuTier).toBe(1);
+  expect(b.gpu.safeArea).toBe(Math.floor(1920 * 1080 / 2.25));
+  expect([usual, submitBudgetMs()]).toEqual([120, 40]);
+  b.gpu.close();
+  const next = browser(CHROME, () => Infinity);
+  next.gpu.buildId = 'another';
+  await next.gpu.connect();
+  expect(next.gpu.safeArea).toBe(Math.floor(1920 * 1080 / 2.25));
+  expect(submitBudgetMs()).toBe(40);
 });
 it('gives back one level after three good minutes, before the eyes of the visitor, and all of them in time', async () => {
   const b = browser(CHROME, n => n < 3 ? 32 : Infinity), tier = () => b.gpu.telemetry.gpuTier, full = b.gpu.renderArea = 3840 * 2160;
-  await b.gpu.connect(); await b.draw(5); b.gpu.renderArea = b.gpu.safeArea!; await b.draw(135); expect(b.deaths).toHaveLength(2); expect(tier()).toBe(2); const { device } = b.gpu.lease!, { rebuilds } = b.gpu;
-  await b.draw(100); expect(tier()).toBe(2); expect(SUBMIT_BUDGET_MS).toBe(40);
-  await b.draw(110); expect(tier()).toBe(1); expect(b.gpu.safeArea! / (full / 2.25)).toBeCloseTo(1, 4); expect(SUBMIT_BUDGET_MS).toBe(40);
-  await b.draw(190); expect(tier()).toBe(0); expect(b.gpu.safeArea).toBeNull(); expect(b.gpu.smaller).toBe(false); expect(SUBMIT_BUDGET_MS).toBe(120);
+  await b.gpu.connect();
+  await b.draw(5);
+  b.gpu.renderArea = b.gpu.safeArea!;
+  await b.draw(135);
+  expect(b.deaths).toHaveLength(2);
+  expect(tier()).toBe(2);
+  const { device } = b.gpu.lease!, { rebuilds } = b.gpu;
+  await b.draw(100); expect(tier()).toBe(2); expect(submitBudgetMs()).toBe(40);
+  await b.draw(110); expect(tier()).toBe(1); expect(b.gpu.safeArea! / (full / 2.25)).toBeCloseTo(1, 4); expect(submitBudgetMs()).toBe(40);
+  await b.draw(190); expect(tier()).toBe(0); expect(b.gpu.safeArea).toBeNull(); expect(b.gpu.smaller).toBe(false); expect(submitBudgetMs()).toBe(120);
   expect(b.gpu.lease!.device).toBe(device); expect(b.gpu.rebuilds).toBe(rebuilds); expect(b.gpu.lease!.active).toBe(true);
 }, 30_000);
 it('stays down for the visit when a loss follows soon after it went up, and not when it follows late', async () => {
   for (const [lives, stays] of [[400, true], [1000, false]] as const) {
     localStorage.removeItem('almagest.gpu.losses'); localStorage.removeItem('almagest.gpu.heldArea');
-    const b = browser(CHROME, n => n === 1 ? 32 : n === 2 ? lives * 16 : Infinity), tier = () => b.gpu.telemetry.gpuTier; await b.gpu.connect(); await b.draw(6); expect(tier()).toBe(1);
+    const b = browser(CHROME, n => n === 1 ? 32 : n === 2 ? lives * 16 : Infinity), tier = () => b.gpu.telemetry.gpuTier;
+    await b.gpu.connect();
+    await b.draw(6);
+    expect(tier()).toBe(1);
     await b.draw(200); expect(tier()).toBe(0);
     await b.draw(lives - 180); expect(b.deaths).toHaveLength(2); expect(tier()).toBe(1);
     await b.draw(200); expect(tier(), `after ${lives} s`).toBe(stays ? 1 : 0); b.gpu.close();
   }
 }, 30_000);
 it('gives back what went for want of memory once half of it is free, and at once when asked', async () => {
-  const b = browser(CHROME, () => Infinity); await b.gpu.connect(); await b.draw(1); b.gpu.fail(new MemoryPressure('no room')); await b.draw(5); expect(b.gpu.telemetry.gpuTier).toBe(1); expect(b.gpu.smaller).toBe(true);
+  const b = browser(CHROME, () => Infinity);
+  await b.gpu.connect();
+  await b.draw(1);
+  b.gpu.fail(new MemoryPressure('no room'));
+  await b.draw(5);
+  expect(b.gpu.telemetry.gpuTier).toBe(1);
+  expect(b.gpu.smaller).toBe(true);
   const most = b.gpu.mostBytes; b.gpu.mostBytes = -1; await b.draw(200); expect(b.gpu.telemetry.gpuTier).toBe(1);
   b.gpu.mostBytes = most; await b.draw(3); expect(b.gpu.telemetry.gpuTier).toBe(0);
   b.gpu.fail(new MemoryPressure('no room')); await b.draw(220); expect(b.gpu.telemetry.gpuTier).toBe(1);
   b.gpu.fullAgain(); expect(b.gpu.telemetry.gpuTier).toBe(0); expect(b.gpu.smaller).toBe(false);
 }, 30_000);
 it('waits after the second loss for nothing but the rest of the 125 seconds', async () => {
-  // 55 s apart, as on the bench: 70 s of rest, and the device is asked for at once.
+  // source: bench losses 55 s apart with 70 s of rest
   const b = browser(CHROME, n => n === 1 ? 32 : n === 2 ? 16 * 52 : Infinity); await b.gpu.connect(); await b.draw(62); expect(b.deaths).toHaveLength(2);
   const apart = (b.deaths[1]! - b.deaths[0]!) / 1000; expect(apart).toBeGreaterThan(50); await b.draw(80);
   expect(b.asked).toHaveLength(3); expect((b.asked[2]! - b.deaths[1]!) / 1000 - (125 - apart)).toBeLessThan(.2); expect(b.gpu.phase).toBe('ready');
@@ -103,7 +137,7 @@ it('keeps its workers after a loss, and gives them up only for want of memory', 
   b.gpu.fail(new MemoryPressure('no room')); await b.draw(1); expect(b.gpu.telemetry.gpuTier).toBe(2); expect(b.gpu.short).toBe(true);
 });
 it('counts attempts anew only after half a minute of drawing with the march in it', async () => {
-  const failures = (g: GpuContext) => (g as unknown as { failures: number }).failures;
+  const failures = (g: GpuContext) => g['failures'];
   const b = browser(CHROME, n => n < 2 ? 32 : Infinity); await b.gpu.connect(); await b.draw(6); expect(b.gpu.phase).toBe('ready');
   await b.draw(20); expect(failures(b.gpu)).toBe(1); await b.draw(20); expect(failures(b.gpu)).toBe(0);
   localStorage.removeItem('almagest.gpu.losses');
@@ -113,23 +147,46 @@ it('counts attempts anew only after half a minute of drawing with the march in i
   expect(failures(c.gpu)).toBe(1);
 });
 it('reloads by itself in WebKit alone, and offers it there while it waits', async () => {
-  const b = browser(CHROME, () => 32); await b.gpu.connect(); await b.draw(1); vi.stubGlobal('navigator', { userAgent: CHROME, gpu: { requestAdapter: async () => null } });
-  await b.draw(60); expect(b.gpu.phase).toBe('failed'); expect(b.reload).not.toHaveBeenCalled(); expect(b.gpu.engine).toMatchObject({ text: 'Graphics unavailable. No graphics adapter available', label: 'Retry' });
-  const s = browser(SAFARI, () => 32); await s.gpu.connect(); await s.draw(1); vi.stubGlobal('navigator', { userAgent: SAFARI, gpu: { requestAdapter: async () => null } });
+  const b = browser(CHROME, () => 32);
+  await b.gpu.connect();
+  await b.draw(1);
+  vi.stubGlobal('navigator', { userAgent: CHROME, gpu: { requestAdapter: async () => null } });
+  await b.draw(60);
+  expect(b.gpu.phase).toBe('failed');
+  expect(b.reload).not.toHaveBeenCalled();
+  expect(b.gpu.engine).toMatchObject({ text: 'Graphics unavailable. No graphics adapter available', label: 'Retry' });
+  const s = browser(SAFARI, () => 32);
+  await s.gpu.connect();
+  await s.draw(1);
+  vi.stubGlobal('navigator', { userAgent: SAFARI, gpu: { requestAdapter: async () => null } });
   await s.draw(10); s.gpu.engine.act?.(); expect(s.reload).toHaveBeenCalled();
 });
 it('keeps the last five losses with what was drawn, and nothing of the person', async () => {
   const b = browser(CHROME, () => 32); b.gpu.buildId = '1.0 abc'; await b.gpu.connect();
   b.gpu.shown = { scene: 'star system', width: 1920, height: 1080, parts: ['living planet'] }; b.gpu.sent = { kind: 'rest', passes: ['body-trace'], joined: false };
   await b.draw(3);
-  const [l] = new Losses(localStorage).all(); expect(l).toMatchObject({ reason: 'unknown', message: 'GPU connection lost', build: '1.0 abc', width: 1920, height: 1080, tier: 0, scene: 'star system', parts: ['living planet'], sent: { kind: 'rest', passes: ['body-trace'], joined: false } });
+  const [l] = new Losses(localStorage).all();
+  expect(l).toMatchObject({
+    reason: 'unknown',
+    message: 'GPU connection lost',
+    build: '1.0 abc',
+    width: 1920,
+    height: 1080,
+    tier: 0,
+    scene: 'star system',
+    parts: ['living planet'],
+    sent: { kind: 'rest', passes: ['body-trace'], joined: false } });
   expect(l!.at).toBe(b.deaths[0]);
-  expect(lossLines([l!])[0]).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC; unknown: GPU connection lost; build 1\.0 abc; 1920 × 1080, tier 0, 0 MB; star system with living planet; last sent: rest \(body-trace\), passes cut apart$/);
+  expect(lossLines([l!])[0]).toMatch(
+    /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC; unknown: GPU connection lost; build 1\.0 abc; 1920 × 1080, tier 0, 0 MB; star system with living planet; last sent: rest \(body-trace\), passes cut apart$/);
   const all = new Losses(localStorage); for (let i = 0; i < 7; i++) all.keep({ ...l!, at: l!.at + i, message: 'at https://a.b/c in /Users/someone/x' });
   expect(all.all()).toHaveLength(5); expect(JSON.stringify(all.all())).not.toMatch(/someone|https/);
 });
 it('reads a damaged record as none, and keeps count in a browser that stores nothing', () => {
-  localStorage.setItem('almagest.gpu.losses', '{"a":1}'); expect(new Losses(localStorage).all()).toEqual([]); localStorage.setItem('almagest.gpu.losses', '[null,{"at":"x"}]'); expect(new Losses(localStorage).all()).toEqual([]);
+  localStorage.setItem('almagest.gpu.losses', '{"a":1}');
+  expect(new Losses(localStorage).all()).toEqual([]);
+  localStorage.setItem('almagest.gpu.losses', '[null,{"at":"x"}]');
+  expect(new Losses(localStorage).all()).toEqual([]);
   const none = new Losses(null), one = loss(0); none.keep(one); none.keep(loss(5000)); expect(none.rest(Date.now())).toBe(0); expect(none.rest(5000)).toBe(120_000);
 });
 const loss = (at: number, parts: Part[] = [], reason = 'unknown'): Loss => ({ at, parts, reason, message: '', build: '', scene: 'galaxy', width: 1, height: 1, tier: 0, liveBytes: 0, sent: null });
@@ -142,17 +199,42 @@ it('rests after two losses within two minutes, not after two further apart or a 
 });
 
 it('leaves out what was there at two losses within ten minutes, and says so once the picture is back', async () => {
-  const b = browser(CHROME, n => n < 3 ? 32 : Infinity); await b.gpu.connect(); b.gpu.shown = { scene: 'galaxy', width: 9, height: 9, parts: ['film', 'dark matter'] }; b.gpu.parts = new Map<Part, string>([['film', 'portra'], ['dark matter', 'on']]);
+  const b = browser(CHROME, n => n < 3 ? 32 : Infinity);
+  await b.gpu.connect();
+  b.gpu.shown = { scene: 'galaxy', width: 9, height: 9, parts: ['film', 'dark matter'] };
+  b.gpu.parts = new Map<Part, string>([['film', 'portra'], ['dark matter', 'on']]);
   await b.draw(4); expect(b.gpu.leftOut.parts).toEqual([]); b.gpu.shown = { ...b.gpu.shown, parts: ['film'] };
-  await b.draw(6); expect(b.deaths).toHaveLength(2); expect(b.gpu.leftOut.parts).toEqual(['film']); expect(b.news.at(-1)!.text).toBe('The graphics card stopped twice in two minutes.');
-  await b.draw(130); expect(b.news.filter(n => n.note).map(n => n.note)).toEqual(['The picture is smaller after a graphics fault. Settings, Video: Try full size.', 'Film is left out. Choose the film again to use it.']);
-  const next = new GpuContext(() => {}, () => {}, () => {}, () => {}, recovery(globalThis.localStorage)); expect(next.leftOut.parts).toEqual(['film']); next.leftOut.ask('film'); expect(next.leftOut.parts).toEqual([]);
+  await b.draw(6);
+  expect(b.deaths).toHaveLength(2);
+  expect(b.gpu.leftOut.parts).toEqual(['film']);
+  expect(b.news.at(-1)!.text).toBe('The graphics card stopped twice in two minutes.');
+  await b.draw(130);
+  expect(b.news.filter(n => n.note).map(n => n.note)).toEqual([
+    'The picture is smaller after a graphics fault. Settings, Video: Try full size.',
+    'Film is left out. Choose the film again to use it.'
+  ]);
+  const next = new GpuContext(() => {}, () => {}, () => {}, () => {}, recovery(globalThis.localStorage));
+  expect(next.leftOut.parts).toEqual(['film']);
+  next.leftOut.ask('film');
+  expect(next.leftOut.parts).toEqual([]);
   expect(new GpuContext(() => {}, () => {}, () => {}, () => {}, recovery(globalThis.localStorage)).leftOut.parts).toEqual([]);
 });
 it('takes a part back when it is chosen, switched off or changed, and not because the clock goes on', () => {
   const back = vi.fn(), out = new LeftOut(back), planet = (s: string) => new Map<Part, string>([['living planet', s]]);
-  out.leave(['living planet'], planet('sun/world')); out.follow(planet('sun/world')); expect(out.has('living planet')).toBe(true); expect(out.line).toMatch(/drawn plain/);
+  out.leave(['living planet'], planet('sun/world'));
+  out.follow(planet('sun/world'));
+  expect(out.has('living planet')).toBe(true);
+  expect(out.line).toMatch(/drawn plain/);
   out.follow(new Map()); expect(out.has('living planet')).toBe(false); expect(back).toHaveBeenCalledWith(['living planet']); expect(out.line).toBe('');
   out.leave(['living planet'], planet('sun/world')); out.follow(planet('sun/other')); expect(out.parts).toEqual([]);
-  out.leave(['living planet']); out.follow(new Map()); expect(out.parts).toEqual(['living planet']); out.follow(planet('sun/world')); out.follow(planet('sun/world')); expect(out.parts).toEqual(['living planet']); out.ask('film'); expect(out.parts).toEqual(['living planet']); out.ask('living planet'); expect(out.parts).toEqual([]);
+  out.leave(['living planet']);
+  out.follow(new Map());
+  expect(out.parts).toEqual(['living planet']);
+  out.follow(planet('sun/world'));
+  out.follow(planet('sun/world'));
+  expect(out.parts).toEqual(['living planet']);
+  out.ask('film');
+  expect(out.parts).toEqual(['living planet']);
+  out.ask('living planet');
+  expect(out.parts).toEqual([]);
 });

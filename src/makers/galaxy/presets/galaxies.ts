@@ -1,6 +1,20 @@
 import type { ProceduralGalaxyParams } from '../types';
 
-export type CorePresetId = "spiral" | "barred" | "flocculent" | "clumpy_vdi" | "edge_on" | "quenched_s0" | "elliptical" | "tidal_shells" | "antennae_merger" | "cartwheel_ring" | "polar_ring" | "jellyfish_rps" | "dwarf_irr" | "einstein_lens" | "ring12";
+export type CorePresetId = "spiral"
+  | "barred"
+  | "flocculent"
+  | "clumpy_vdi"
+  | "edge_on"
+  | "quenched_s0"
+  | "elliptical"
+  | "tidal_shells"
+  | "antennae_merger"
+  | "cartwheel_ring"
+  | "polar_ring"
+  | "jellyfish_rps"
+  | "dwarf_irr"
+  | "einstein_lens"
+  | "ring12";
 
 export const PRESETS: Record<CorePresetId, ProceduralGalaxyParams> = {
   "spiral": {

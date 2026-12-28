@@ -1,13 +1,7 @@
-// One mass formula for every dark thing: halo, subhalo, satellite trail,
-// cluster and thread between galaxies. A body is a sum of terms (w, s) in an
-// ellipsoidal radius m, each with density (w/pi) (s^2 + m^2)^-2. The same
-// list gives the rotation curve (speedSquared), the dark matter view
-// (column, and dark-matter.wgsl) and light bending (docs/objects/
-// lensing-system.md, section 3.1). Units: kpc, solar masses, km/s.
+// source: docs/objects/lensing-system.md §3.1, ellipsoidal density (w/π)(s² + m²)⁻² and mass πw/s.
 import { G, H0 } from '../../../core/math/dynamics-units';
 import { params } from './data/params';
 
-/** Density (w/pi) (s^2 + m^2)^-2. Mass pi w / s. */
 export interface Term { w: number; s: number }
 export type Vec3 = [number, number, number];
 
@@ -26,7 +20,6 @@ export function termColumn(t: Term, b: number, z0: number, z1: number): number {
 
 export interface DarkBody {
   centre: Vec3;
-  /** Row-major 3x3. Its determinant is included in `scale`. */
   map: number[];
   terms: readonly Term[];
   scale: number;
@@ -53,7 +46,6 @@ export function bodyDensity(b: DarkBody, p: Vec3): number {
   return b.scale*densityOf(b.terms, Math.hypot(...q));
 }
 
-/** Column (solar masses per kpc^2) along eye + t dir, for t from t0 to t1. */
 export function bodyColumn(b: DarkBody, eye: Vec3, dir: Vec3, t0 = 0, t1 = Infinity): number {
   const o = apply3(b.map, eye.map((x, i) => x-b.centre[i]!)), d = apply3(b.map, dir);
   const len = Math.hypot(...d), z = (o[0]*d[0]+o[1]*d[1]+o[2]*d[2])/len;
@@ -61,7 +53,7 @@ export function bodyColumn(b: DarkBody, eye: Vec3, dir: Vec3, t0 = 0, t1 = Infin
   return b.scale/len*b.terms.reduce((a, t) => a+termColumn(t, near, z+t0*len, z+t1*len), 0);
 }
 
-/** Column (solar masses per kpc^2) below which a quad ends: 0.3 % of the galaxy range's low end. */
+// source: 0.3% of the low end of the galaxy column range in solar masses per kpc².
 export const REACH_COLUMN = 1000;
 
 export const CLUMP_COLUMN = 4e3;
@@ -85,7 +77,6 @@ export function drawnShare(b: DarkBody, reach: number): number {
   return shown/all;
 }
 
-
 const nfw = (x: number) => x < 1e-4 ? x*x*(.5-x*(2/3-.75*x)) : Math.log1p(x)-x/(1+x);
 export const BARYON_FRACTION = .157; // Planck 2018
 
@@ -104,7 +95,7 @@ export function haloShape(m200: number, c200: number): HaloShape {
   return { m200, c200, r200, rs, edge: (1.9-.18*Math.min(nu, 4))*lo };
 }
 
-const RADII = 260, R0 = 1e-4, SPAN = Math.log(12/R0); // in units of the edge radius
+const RADII = 260, R0 = 1e-4, SPAN = Math.log(12/R0);
 export function haloProfile(h: HaloShape, baryons?: (r: number) => number) {
   const r = new Float64Array(RADII), dark = new Float64Array(RADII);
   const amp = (1-BARYON_FRACTION)*h.m200/nfw(h.c200);
@@ -188,7 +179,6 @@ export function haloTerms(h: HaloShape, profile: RadialMass, n = HALO_TERMS): Te
   return terms.map(t => ({ s: t.s, w: t.w*k }));
 }
 
-
 /** Circular speed squared of an oblate term in its plane: density in m^2 = (R^2 + z^2/q^2)/a^2, mass kept.
  * Binney & Tremaine (2008), eq. 2.132, whose integral closes for this density. */
 export function termSpeedSquared(t: Term, R: number, q = 1, a = 1): number {
@@ -225,7 +215,6 @@ export function termPotential(t: Term, R: number, z: number, q = 1, a = 1): numb
   }
   return -G*t.w*a*sum/(s*s);
 }
-
 
 /** Axis ratios with gas and stars, inside and outside about 30 kpc for the Milky Way (Chua et al. 2019, 1910.04045 table means). */
 export const INNER_SHAPE = [.94, .71] as const, OUTER_SHAPE = [.89, .74] as const;

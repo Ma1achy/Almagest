@@ -5,7 +5,7 @@ import { child, normal, uniform, type Name } from '../census/chance';
 import { LAW, haloPath, type Path } from '../census/galaxy';
 import { TILE, type Vec3 } from '../interface';
 import { growth2, haloBias, haloCount, massIn, radiusOf } from '../time/cosmology';
-import { exp, log, pow } from '../det';
+import { exp, log, log10, pow, pow10, two, whole } from '../det';
 import { RADII, sample, spacing } from '../address/field';
 import { hashCell } from '../noise';
 import { SURE } from '../web/peaks';
@@ -40,10 +40,10 @@ interface LawTable { rate: Float64Array; share: Float64Array; logM: Float64Array
 let laws: LawTable[] | undefined;
 function lawTables(): LawTable[] {
   return laws ??= LAW_LEVELS.map((_, q) => {
-    const lo = Math.log10(LEAST[q]!), hi = q ? Math.log10(LEAST[q - 1]!) : FOUND_FROM + 0.1 * (FOUND.length - 1), step = (hi - lo) / PARTS;
+    const lo = log10(LEAST[q]!), hi = q ? log10(LEAST[q - 1]!) : FOUND_FROM + 0.1 * (FOUND.length - 1), step = (hi - lo) / PARTS;
     const logM = Float64Array.from({ length: PARTS }, (_, i) => lo + i * step), rate = new Float64Array(D_N), share = new Float64Array(D_N * PARTS);
     logM.forEach((l, i) => {
-      const M = pow(10, l + step / 2), n = haloCount(M, 1) * step * Math.LN10 * (1 - foundAsPeaks(l + step / 2)), t = tiltFor(haloBias(M, 1) - 1);
+      const M = pow10(l + step / 2), n = haloCount(M, 1) * step * Math.LN10 * (1 - foundAsPeaks(l + step / 2)), t = tiltFor(haloBias(M, 1) - 1);
       for (let d = 0; d < D_N; d++) { const v = n / t.w * exp(t.a * (D_LO + d * D_STEP)); rate[d]! += v; share[d * PARTS + i] = rate[d]!; }
     });
     return { rate, share, logM, step };
@@ -81,18 +81,18 @@ function gather(level: number, cell: Vec3, rows: Row[]): HostTile {
     }
   });
   if (n) for (let a = 0; a < 3; a++) { box[a]! += t.corner[a]!; box[a + 3]! += t.corner[a]!; }
-  t.top = n ? pow(10, t.logM[0]!) : 0;
+  t.top = n ? pow10(t.logM[0]!) : 0;
   return t;
 }
 
 // source: measured on web halo growth
 const PACE = [-0.797, -0.595, -0.545], PACE_SPREAD = 0.342;
-export const pathFor = (logM: number, speed: number, causes?: Path['causes']): Path => haloPath(pow(10, logM), 0, speed, causes);
+export const pathFor = (logM: number, speed: number, causes?: Path['causes']): Path => haloPath(pow10(logM), 0, speed, causes);
 
 export function sampleHost(n: Name, logM: number, causes?: Path['causes']) {
-  const massSolar = 10 ** logM, spread = LAW.growthSpread;
-  const speed = Math.exp(spread * Math.max(-2.6, Math.min(2.6, normal(n, 76))) - spread ** 2 / 2);
-  const keep = Math.min(1, 30 / (0.15 * (massSolar / LEAST[2]!) ** 0.95));
+  const massSolar = pow10(logM), spread = LAW.growthSpread;
+  const speed = exp(spread * Math.max(-2.6, Math.min(2.6, normal(n, 76))) - (spread * spread) / 2);
+  const keep = Math.min(1, 30 / (0.15 * pow(massSolar / LEAST[2]!, 0.95)));
   return { path: haloPath(massSolar, 0, speed, causes), keep };
 }
 
@@ -119,7 +119,7 @@ function giantsBy(k: Knot, loMpc: Vec3, wideMpc: number) {
   for (let j = 0; j < g.length; j += 8) {
     let d2 = 0;
     for (let a = 0; a < 3; a++) { const d = Math.max(0, loMpc[a]! - g[j + a]!, g[j + a]! - loMpc[a]! - wideMpc); d2 += d * d; }
-    if (d2 < (g[j + 7]! * g[j + 3]!) ** 2) for (let a = 0; a < 8; a++) out.push(g[j + a]!);
+    if (d2 < whole(g[j + 7]! * g[j + 3]!, 2)) for (let a = 0; a < 8; a++) out.push(g[j + a]!);
   }
   return Float64Array.from(out);
 }
@@ -145,10 +145,10 @@ export function peakHosts(k: Knot, seed: number): HostTile {
     const c = [0, 1, 2].map(a => p.cell[3 * i + a]! + cell[a]! * TILE) as Vec3;
     const name = hashCell(seed, 3 * level - rung, ...c);
     const steps = log(next / D) / Math.LN2, on = Math.max(0, Math.min(1, -log(D) / log(next / D)));
-    const logM = Math.log10(massIn(RADII[rung] * h)) + Math.log10(2) * (on + uniform(name, 70) - 0.5) + 0.7 * Math.max(0, -Math.log10(next));
+    const logM = log10(massIn(RADII[rung] * h)) + log10(2) * (on + uniform(name, 70) - 0.5) + 0.7 * Math.max(0, -log10(next));
     const fast = Math.max(-2.6, Math.min(2.6, (PACE[rung]! - log(steps)) / PACE_SPREAD));
     const x: Vec3 = [p.x[i]!, p.y[i]!, p.z[i]!];
-    rows.push({ name, x, p: drawnIn(giants(k), x, [k.pull[3 * q]!, k.pull[3 * q + 1]!, k.pull[3 * q + 2]!], gatheredMpc(p, i)), p2: [k.pull2[3 * q]!, k.pull2[3 * q + 1]!, k.pull2[3 * q + 2]!], logM, speed: exp(LAW.growthSpread * fast - LAW.growthSpread ** 2 / 2), born: D, slot: rung, cell: c });
+    rows.push({ name, x, p: drawnIn(giants(k), x, [k.pull[3 * q]!, k.pull[3 * q + 1]!, k.pull[3 * q + 2]!], gatheredMpc(p, i)), p2: [k.pull2[3 * q]!, k.pull2[3 * q + 1]!, k.pull2[3 * q + 2]!], logM, speed: exp(LAW.growthSpread * fast - whole(LAW.growthSpread, 2) / 2), born: D, slot: rung, cell: c });
   });
   const t = gather(level, cell, rows);
   t.below = reachOf(k, cell.map(c => c * TILE) as Vec3, TILE, h, level === FINEST);
@@ -182,19 +182,19 @@ const masks = new WeakMap<Knot, Uint8Array>();
 function owned(k: Knot) {
   const old = masks.get(k);
   if (old) return old;
-  const m = new Uint8Array(TILE ** 3), h = spacing(FINEST), own = k.peaks.corner;
+  const m = new Uint8Array(whole(TILE, 3)), h = spacing(FINEST), own = k.peaks.corner;
   for (const { p } of k.chain) for (let i = 0; i < p.count; i++) {
     if (!p.real[i] || p.born[i]! > 1) continue;
     const R = gatheredMpc(p, i) / h;
     const x = [p.x[i]!, p.y[i]!, p.z[i]!].map((v, a) => (v + p.corner[a]! - own[a]!) / h), lo = x.map(v => Math.max(0, Math.ceil(v - R))), hi = x.map(v => Math.min(TILE - 1, Math.floor(v + R)));
-    for (let a = lo[0]!; a <= hi[0]!; a++) for (let b = lo[1]!; b <= hi[1]!; b++) for (let c = lo[2]!; c <= hi[2]!; c++) if ((a - x[0]!) ** 2 + (b - x[1]!) ** 2 + (c - x[2]!) ** 2 < R * R) m[(a * TILE + b) * TILE + c] = 1;
+    for (let a = lo[0]!; a <= hi[0]!; a++) for (let b = lo[1]!; b <= hi[1]!; b++) for (let c = lo[2]!; c <= hi[2]!; c++) if (whole(a - x[0]!, 2) + whole(b - x[1]!, 2) + whole(c - x[2]!, 2) < R * R) m[(a * TILE + b) * TILE + c] = 1;
   }
   masks.set(k, m);
   return m;
 }
 export function lawHosts(k: Knot, level: number, cell: Vec3, seed: number): HostTile {
   let expected = 0;
-  const q = level - LAW_LEVELS[0], law = lawTables()[q]!, mask = owned(k), g = k.ground!, down = 2 ** (level - FINEST), wide = TILE / down, rows: Row[] = [];
+  const q = level - LAW_LEVELS[0], law = lawTables()[q]!, mask = owned(k), g = k.ground!, down = two(level - FINEST), wide = TILE / down, rows: Row[] = [];
   const from = cell.map(c => c * wide) as Vec3, base = k.cell.map(c => c * TILE) as Vec3, fine = down;
   const big = giantsBy(k, from.map((v, a) => v - base[a]! - 0.5) as Vec3, wide);
   for (let x = from[0]; x < from[0] + wide; x++) for (let y = from[1]; y < from[1] + wide; y++) for (let z = from[2]; z < from[2] + wide; z++) {
@@ -215,7 +215,7 @@ export function lawHosts(k: Knot, level: number, cell: Vec3, seed: number): Host
       rows.push({
         name, x: at.map((w, a) => w - cell[a]! * wide) as Vec3, p: drawnIn(big, at.map((w, a) => w - base[a]!) as Vec3, calmPull(k, at[0], at[1], at[2]), 0),
         p2: [sample(k.tide, 0, at[0] * s, at[1] * s, at[2] * s), sample(k.tide, 1, at[0] * s, at[1] * s, at[2] * s), sample(k.tide, 2, at[0] * s, at[1] * s, at[2] * s)],
-        logM: law.logM[j]! + law.step * uniform(name, 75), speed: exp(LAW.growthSpread * Math.max(-2.6, Math.min(2.6, gauss(name))) - LAW.growthSpread ** 2 / 2), born: 0, slot: i,
+        logM: law.logM[j]! + law.step * uniform(name, 75), speed: exp(LAW.growthSpread * Math.max(-2.6, Math.min(2.6, gauss(name))) - whole(LAW.growthSpread, 2) / 2), born: 0, slot: i,
         cell: at.map((w, a) => { const c = [x, y, z][a]!; return c * fine + Math.max(0, Math.min(fine - 1, Math.floor((w - c + 0.5) * fine))); }) as Vec3,
       });
     }

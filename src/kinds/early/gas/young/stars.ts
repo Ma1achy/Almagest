@@ -4,7 +4,7 @@ import { filmRgb } from '../../film';
 
 const { exp, log, log10, min, max, sqrt, sin, cos, floor, abs, PI, cosh, ceil } = Math, clamp = (x: number, a: number, b: number) => min(b, max(a, x));
 type Triple = [number, number, number];
-/** What the old record tells of a galaxy at one moment (galaxies.py, record): kpc, suns, suns a year, km/s, Gyr. */
+// source: cloud/early-universe galaxies.py (record); kpc, Msun, Msun/yr, km/s, Gyr
 export interface YoungRecord { id: string; z: number; t: number; Ms: number; sfr: number; quiet: number; re: number; mu: number; vrot: number; settled: number; clumpy: number; auv: number; lagn: number; red: number; bar: number; arms: number; thick: number }
 
 const M64 = (1n << 64n) - 1n;
@@ -45,7 +45,9 @@ function ridge(x: number, y: number, z: number, s: number, octaves: number, gain
 
 export type Shape = readonly number[];
 export function fields(x: number, y: number, z: number, p: Shape, c: readonly (readonly number[])[], octaves: number, seed: number, out: Float64Array): void {
-  const [Rd, th, settled, arms, pitch, bar, bulge, rb, qb, clumpy, sg, twist, bury] = p as unknown as [number, number, number, number, number, number, number, number, number, number, number, number, number], a = .55 * (1 - settled) * Rd;
+  const Rd = p[0]!, th = p[1]!, settled = p[2]!, arms = p[3]!, pitch = p[4]!;
+  const bar = p[5]!, bulge = p[6]!, rb = p[7]!, qb = p[8]!, clumpy = p[9]!;
+  const sg = p[10]!, twist = p[11]!, bury = p[12]!, a = .55 * (1 - settled) * Rd;
   if (a > .02 * Rd) { const k = .45 / Rd, wx = perlin(x * k + 3.1, y * k, z * k, seed + 50) * a * 2, wy = perlin(x * k, y * k + 9.2, z * k, seed + 51) * a * 2, wz = perlin(x * k, y * k, 5.5, seed + 52) * a * 1.1; x += wx; y += wy; z += wz; }
   const R2 = x * x + y * y, R = sqrt(R2) + 1e-9, h = th * Rd * (.75 + .25 * R / Rd); let arm = 1, armg = 1;
   if (arms > 0) { const w = fbm(x * .55 / Rd, y * .55 / Rd, 2.2, seed + 60, 2, .6) * .5; let s = cos(arms * (Math.atan2(y, x) - log(R / Rd + .12) / pitch - twist) + w * 1.6); const amp = min(1, R / (.7 * Rd)) * exp(-((R / (4.2 * Rd)) ** 4)); s += .25 * s * abs(s); arm = 1 + .30 * amp * s; armg = exp(1.9 * amp * (1 - .8 * bury) * (s - .6)); }
@@ -77,21 +79,19 @@ const K = SED.scrubber.k_ext.map(k => k / line(.55, WAVE, SED.scrubber.k_ext)), 
 const UNIT = SED.units.lum_1e6_lsun_r_to_nmgy_mpc2 * 1e-6 * 3.631e-29 * 4 * PI * (3.0857e24) ** 2;
 type Light = Float64Array;
 const mixed = (n: number, f: (i: number) => number): Light => Float64Array.from({ length: n }, (_, i) => f(i));
-/** erg/s/Hz for each sun formed, by wavelength, for a rate that rises or falls with e-fold `tau`, Gyr, seen `age` Gyr after it began. `young`: only ages below this, years; below 0: only ages above. */
-export function population(age: number, logz: number, tau: number | null, neb = 1, young?: number): Light {
-  const T = age * 1e9, k = tau === null ? 0 : 1 / (tau * 1e9), z = clamp(logz, LOGZ[0]!, LOGZ[LOGZ.length - 1]!), j = min(max(LOGZ.findIndex((v: number) => v > z) - 1, LOGZ.some((v: number) => v > z) ? 0 : LOGZ.length - 2), LOGZ.length - 2), f = (z - LOGZ[j]!) / (LOGZ[j + 1]! - LOGZ[j]!), out = new Float64Array(W);
+export function population(ageGyr: number, logz: number, tauGyr: number | null, neb = 1, youngYr?: number): Light {
+  const T = ageGyr * 1e9, k = tauGyr === null ? 0 : 1 / (tauGyr * 1e9), z = clamp(logz, LOGZ[0]!, LOGZ[LOGZ.length - 1]!), j = min(max(LOGZ.findIndex((v: number) => v > z) - 1, LOGZ.some((v: number) => v > z) ? 0 : LOGZ.length - 2), LOGZ.length - 2), f = (z - LOGZ[j]!) / (LOGZ[j + 1]! - LOGZ[j]!), out = new Float64Array(W);
   AGES.forEach((_, a) => {
-    let lo = min(EDGE[a]!, T), hi = min(EDGE[a + 1]!, T); if (young !== undefined) { if (young > 0) hi = min(hi, young); else lo = max(lo, -young); hi = max(hi, lo); }
-    const w = tau === null ? hi - lo : (exp(k * hi) - exp(k * lo)) / k; if (!w) return;
+    let lo = min(EDGE[a]!, T), hi = min(EDGE[a + 1]!, T);
+    if (youngYr !== undefined) { if (youngYr > 0) hi = min(hi, youngYr); else lo = max(lo, -youngYr); hi = max(hi, lo); }
+    const w = tauGyr === null ? hi - lo : (exp(k * hi) - exp(k * lo)) / k; if (!w) return;
     for (const [q, share] of [[j, 1 - f], [j + 1, f]] as const) { const m = share * w * UNIT / SED.grids.mass_to_light_r_solar[q]![a]!, S = SED.scrubber.star_cont[q]![a]!, N = SED.scrubber.star_neb_delta[q]![a]!; for (let i = 0; i < W; i++) out[i]! += m * ((WAVE[i]! < .0912 ? 0 : S[i]!) + neb * N[i]!); }
   });
-  const all = tau === null ? T : (exp(k * T) - 1) / k; return out.map(v => v / all);
+  const all = tauGyr === null ? T : (exp(k * T) - 1) / k; return out.map(v => v / all);
 }
 const metals = (Ms: number, z: number): number => clamp(.10 - .30 * max(10.4 - log10(max(Ms, 1e5)), 0) - .085 * min(z, 10), -2.2, .3);
-/** Light of gas falling into a hole, for each erg/s of all its output, with broad lines. */
 function quasar(l: number): number { let f = l > .1216 ? (l / .3) ** .44 : (.1216 / .3) ** .44 * (l / .1216) ** 1.57; f += .55 * exp(-.5 * (log(l / 3) / .55) ** 2) * 6; for (const [l0, w, a] of [[.1216, .02, 3], [.1549, .018, 1.1], [.1909, .02, .5], [.2798, .015, .5], [.4861, .014, .5], [.6563, .013, 2.2]] as const) f += a * f * exp(-.5 * (log(l / l0) / w) ** 2); return f / (5 * 2.99792e14 / .3); }
 const planck = (T: number, l: number) => 1.4745e-47 * (2.99792e14 / l) ** 3 / Math.expm1(min(14387.8 / (l * T), 500));
-/** Compact red source: a dense envelope of gas near 5000 K with a deep Balmer break, a faint blue host, broad H-alpha. */
 function redDot(l: number): number { let f = planck(5000, l) / planck(5000, .55); f *= 1 - .75 / (1 + exp(min((l - .372) / .008, 300))); return f + (l > .0912 ? .05 * (l / .3) ** -.2 : 0) + 5 * exp(-.5 * (log(l / .6563) / .013) ** 2); }
 function spectrum(g: YoungRecord, auv: number): [Light, Light, Light] {
   const z0 = metals(g.Ms, g.z), start = g.z > 3 ? .25 + .55 * min(g.t / 3, 1) : .7, T = max(g.t * start, .03), formed = g.Ms / .6, s = clamp(g.sfr * T * 1e9 / formed, 1e-3, 30), f = (k: number) => (abs(k) > 1e-6 ? k / Math.expm1(k) : 1) - s;
@@ -119,7 +119,6 @@ export function setUp(g: YoungRecord, coarse = 96, afar?: Afar): Young {
   const E = [rgb(old), by(lit, 1 - share), rgb(neb), by(lit, share)], J0 = [0, 1, 2].map(a => E.reduce((s, e) => s + e[a]!, 0) / (4 * PI * Rd * Rd) * .25 / (1 + 1.5 * kap[a]! / (4 * PI * Rd * Rd))) as Triple;
   return { p, c, seed, nrm, E, kap, J0, Rd, stars: by(rgb(stars), .35), nuc: rgb(nuc, false) };
 }
-/** Young star clusters as points: place, kpc, and share of their light; numbers fall as one over the light squared. */
 export function clusters(g: YoungRecord, s: Young, n = 900): number[][] {
   const id = BigInt(g.id), share = s.c.reduce((a, q) => a + q[4]!, 0), cum: number[] = []; s.c.reduce((a, q) => { cum.push(a + q[4]!); return a + q[4]!; }, 0); const most = min(share * 1.5, .9), flat = 1 - .85 * s.p[12]!, m = s.p[3]!;
   const all = Array.from({ length: n }, (_, i) => {

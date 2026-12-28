@@ -6,5 +6,5 @@ import { EARTH_KG, EARTH_M, G } from '../record';
 export function escapedShare(massEarth: number, radiusEarth: number, fluxEarth: number, ageGyr: number) {
   const exposureGyr = Math.min(ageGyr, .1) + .1 * (1 - det.pow(Math.max(1, ageGyr / .1), -.23)) / .23;
   const energyJm2 = .1 * 1361 * fluxEarth * .001 * exposureGyr * 3.15576e16;
-  return Math.PI * det.whole(radiusEarth * EARTH_M, 3) * energyJm2 / (G * (massEarth * EARTH_KG) ** 2);
+  return Math.PI * det.whole(radiusEarth * EARTH_M, 3) * energyJm2 / (G * det.whole(massEarth * EARTH_KG, 2));
 }

@@ -1,10 +1,12 @@
 import { randF32 } from '../../../core/random/rng';
 import { STREAM_PHOTO_VARIATION } from '../../../universe/stream/names';
-import { accelFromGalaxy3D, circularSpeed3D, MERGER_TIME_UNIT_MYR, type MergerFlowLattice, type MergerGalFrame } from './merger/sim';
+import { accelFromGalaxy3D, circularSpeed3D } from './merger/gravity';
+import { MERGER_TIME_UNIT_MYR } from './merger/collisions';
+import { type MergerFlowLattice, type MergerGalFrame } from './merger/records';
 
 type V3 = [number, number, number];
 export interface GroupMember { mass: number; type: 'spiral' | 'lenticular' | 'elliptical'; bulge: number }
-/** Step of both integrations (time units of MERGER_TIME_UNIT_MYR), steps between stored cores, and the last moment, 3 Gyr. */
+// source: 3 Gyr in MERGER_TIME_UNIT_MYR time units.
 const DT = .025, EVERY = 4, LAST = Math.ceil(3000 / MERGER_TIME_UNIT_MYR);
 export const GROUP_LAST_MYR = 3000;
 const RINGS = 30, OUTER = 6, PHI = 72;
@@ -43,7 +45,10 @@ function pull(frames: readonly MergerGalFrame[], x: Float64Array, v: Float64Arra
 }
 
 export function groupPaths(members: readonly GroupMember[], seed: number, radius = 5.5, heat = .45, friction = .5): GroupPaths {
-  const n = members.length, u = (i: number, l: number) => randF32(seed >>> 0, STREAM_PHOTO_VARIATION, 15000 + i, l), way = (i: number, l: number): V3 => { const z = 2 * u(i, l) - 1, f = 2 * Math.PI * u(i, l + 1), s = Math.sqrt(1 - z * z); return [s * Math.cos(f), s * Math.sin(f), z]; };
+  const n = members.length, u = (i: number, l: number) => randF32(seed >>> 0, STREAM_PHOTO_VARIATION, 15000 + i, l), way = (i: number, l: number): V3 => {
+    const z = 2 * u(i, l) - 1, f = 2 * Math.PI * u(i, l + 1), s = Math.sqrt(1 - z * z);
+    return [s * Math.cos(f), s * Math.sin(f), z];
+  };
   const frames = members.map((m, i) => frameOf(m, way(i, 0))), x = new Float64Array(3 * n), v = new Float64Array(3 * n), a = new Float64Array(3 * n), all = frames.reduce((t, g) => t + total(g), 0);
   frames.forEach((_, i) => {
     const f = 2 * Math.PI * (i + .5 * u(i, 4)) / n, r = radius * (.55 + .45 * u(i, 5)), z = .5 * radius * (u(i, 6) - .5);
@@ -65,7 +70,8 @@ export function groupPaths(members: readonly GroupMember[], seed: number, radius
     if (s % EVERY) continue;
     store(s / EVERY);
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (i !== j && sunk[i]!.step === Infinity && (members[i]!.mass < members[j]!.mass || members[i]!.mass === members[j]!.mass && i > j)) {
-      const d = Math.hypot(x[3 * i]! - x[3 * j]!, x[3 * i + 1]! - x[3 * j + 1]!, x[3 * i + 2]! - x[3 * j + 2]!), w = Math.hypot(v[3 * i]! - v[3 * j]!, v[3 * i + 1]! - v[3 * j + 1]!, v[3 * i + 2]! - v[3 * j + 2]!);
+      const d = Math.hypot(x[3 * i]! - x[3 * j]!, x[3 * i + 1]! - x[3 * j + 1]!, x[3 * i + 2]! - x[3 * j + 2]!),
+        w = Math.hypot(v[3 * i]! - v[3 * j]!, v[3 * i + 1]! - v[3 * j + 1]!, v[3 * i + 2]! - v[3 * j + 2]!);
       if (d < .5 * (frames[i]!.rd + frames[j]!.rd) && w < .5 * Math.sqrt(total(frames[j]!) / frames[j]!.aHalo)) sunk[i] = { step: s, into: j };
     }
   }
@@ -80,15 +86,33 @@ export function groupCores(p: GroupPaths, time: number): V3[] {
   }) as V3);
 }
 
-interface TideState { step: number; x: Float64Array; v: Float64Array; own: Float64Array; speed: Float64Array; phase: Float64Array; before: Float64Array; psi: Float64Array; material: Float64Array; since: Float64Array }
-const copy = (s: TideState): TideState => ({ step: s.step, x: s.x.slice(), v: s.v.slice(), own: s.own.slice(), speed: s.speed.slice(), phase: s.phase.slice(), before: s.before.slice(), psi: s.psi.slice(), material: s.material.slice(), since: s.since.slice() });
+interface TideState {
+  step: number;
+  x: Float64Array;
+  v: Float64Array;
+  own: Float64Array;
+  speed: Float64Array;
+  phase: Float64Array;
+  before: Float64Array;
+  psi: Float64Array;
+  material: Float64Array;
+  since: Float64Array
+}
+const copy = (s: TideState): TideState => ({
+  step: s.step, x: s.x.slice(), v: s.v.slice(), own: s.own.slice(),
+  speed: s.speed.slice(), phase: s.phase.slice(), before: s.before.slice(), psi: s.psi.slice(),
+  material: s.material.slice(), since: s.since.slice()
+});
 const KEEP = Math.round(300 / MERGER_TIME_UNIT_MYR / DT / EVERY) * EVERY, KEPT = new WeakMap<GroupPaths, Map<number, TideState>[]>();
 
 export function groupFlow(p: GroupPaths, member: number, time: number): MergerFlowLattice | null {
   const G = p.frames[member]!;
   if (G.type === 'elliptical') return null;
   const nR = RINGS + OUTER, nodes = nR * PHI, steps = Math.min(Math.round(LAST / DT), Math.floor(time / DT)), n = p.frames.length;
-  const r0 = Float64Array.from({ length: nR }, (_, i) => { const f = Math.min(1, i / (RINGS - 1)); return (.06 * G.rd + (1.04 * G.rmax - .06 * G.rd) * (.34 * f + .66 * f ** 1.55)) * 1.12 ** Math.max(0, i - RINGS + 1); });
+  const r0 = Float64Array.from({ length: nR }, (_, i) => {
+    const f = Math.min(1, i / (RINGS - 1));
+    return (.06 * G.rd + (1.04 * G.rmax - .06 * G.rd) * (.34 * f + .66 * f ** 1.55)) * 1.12 ** Math.max(0, i - RINGS + 1);
+  });
   let kept = KEPT.get(p);
   if (!kept) KEPT.set(p, kept = p.frames.map(() => new Map()));
   const mine = kept[member]!, had = [...mine.keys()].filter(s => s <= steps).reduce((a, b) => Math.max(a, b), -1);
@@ -105,7 +129,11 @@ export function groupFlow(p: GroupPaths, member: number, time: number): MergerFl
   const kick = (t: number, h: number) => {
     const cores = groupCores(p, t), core = cores[member]!;
     const e = DT, a = groupCores(p, Math.max(0, t - e))[member]!, b = groupCores(p, t + e)[member]!, lead = [0, 1, 2].map(k => t < e ? 0 : (a[k]! + b[k]! - 2 * core[k]!) / (e * e));
-    for (let g = 0; g < n; g++) if (g !== member) { const c = cores[g]!; accelFromGalaxy3D(p.frames[g]!, core[0] - c[0], core[1] - c[1], core[2] - c[2], 1, acc); for (let k = 0; k < 3; k++) lead[k]! -= acc[k]!; }
+    for (let g = 0; g < n; g++) if (g !== member) {
+      const c = cores[g]!;
+      accelFromGalaxy3D(p.frames[g]!, core[0] - c[0], core[1] - c[1], core[2] - c[2], 1, acc);
+      for (let k = 0; k < 3; k++) lead[k]! -= acc[k]!;
+    }
     for (let q = 0; q < nodes; q++) {
       const o = 3 * q, d2 = (x[o]! - core[0]) ** 2 + (x[o + 1]! - core[1]) ** 2 + (x[o + 2]! - core[2]) ** 2, bound = 1 / (1 + (d2 * away) ** 2);
       let ax = bound * lead[0]!, ay = bound * lead[1]!, az = bound * lead[2]!;
@@ -148,7 +176,10 @@ export function groupFlow(p: GroupPaths, member: number, time: number): MergerFl
     let d2 = 0;
     for (let k = 0; k < 3; k++) { const at = x[o + k]! - core[k]!; disp[o + k] = at - refR[i]! * (c * G.e1[k]! + s * G.e2[k]!); d2 += at * at; }
     stretch[q] = Math.sqrt(d2) / r0[i]!;
-    if (gone > 0) { const u = Math.min(1, gone * circularSpeed3D(G, r0[i]!) / (2 * Math.PI * r0[i]!)), b = Math.min(1, Math.max(0, (8 - Math.sqrt(d2) / G.rd) / 4)); relax[q] = u * u * (3 - 2 * u) * b * b * (3 - 2 * b); }
+    if (gone > 0) {
+      const u = Math.min(1, gone * circularSpeed3D(G, r0[i]!) / (2 * Math.PI * r0[i]!)), b = Math.min(1, Math.max(0, (8 - Math.sqrt(d2) / G.rd) / 4));
+      relax[q] = u * u * (3 - 2 * u) * b * b * (3 - 2 * b);
+    }
   }
   for (let i = 1; i < nR; i++) refR[i] = Math.max(refR[i]!, refR[i - 1]! * 1.0001);
   return { gal: 0, nR, nPhi: PHI, refR, refPhase: phase, refZ: new Float64Array(nR), disp, stretch, psi, relax };

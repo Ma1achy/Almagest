@@ -1,5 +1,5 @@
 struct View {
-  size: vec4f,      // picture w, h; pixels a ray is wide; share laid over
+  size: vec4f,
   legend: vec4f,
   low: vec4f,
   span: vec4f,

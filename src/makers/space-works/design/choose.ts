@@ -5,7 +5,8 @@ import { designs } from '../../records/design/designs';
 import { sayFault } from '../../records/faults';
 import type { DesignRecord } from '../../records/form';
 import { vary } from '../../records/design/vary';
-import { listSpaceBasesByFamily, readBodyPath, type SpaceDesignBase, type SpaceWantTag, type SpaceWorkFamily } from './bases';
+import { listSpaceBasesByFamily, type SpaceDesignBase, type SpaceWantTag, type SpaceWorkFamily } from './bases';
+import { readBodyPath } from './body-path';
 import type { SpaceWorkFault } from '../faults';
 import type { PeopleSmallFace } from './people-face';
 

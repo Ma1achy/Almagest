@@ -1,3 +1,4 @@
+import { each } from '../../../core/math/components';
 import { cameraEye, cameraFocalPx, cameraRotationMatrix, type CameraState } from '../../../core/camera/state';
 
 type V3 = readonly [number, number, number];
@@ -8,8 +9,7 @@ export interface Thing {
   chosen?: boolean;
   byArea?: boolean;
 }
-/** Middle and radius in pixels, and the weight of each block on it over one beside it. */
-export type Subject = [x: number, y: number, radius: number, weight: number];
+export type Subject = [xPx: number, yPx: number, radiusPx: number, weight: number];
 
 export const SUBJECT_SHARE = 0.5;
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
@@ -45,11 +45,17 @@ export function meterSubject(things: readonly Thing[], width: number, height: nu
 const DISC = 3;
 export function thingsSeen(camera: CameraState, balls: readonly { eyeKm: V3; radiusKm: number; shines: boolean }[], kmPerUnit: number): Thing[] {
   const eye = cameraEye(camera), r = cameraRotationMatrix(camera), chosen = camera.goToFlight?.targetPos ?? camera.aim;
-  const seen = (p: V3): V3 => { const d = p.map((x, i) => x - eye[i]!); return [0, 3, 6].map(i => r[i]! * d[0]! + r[i + 1]! * d[1]! + r[i + 2]! * d[2]!) as unknown as V3; };
+  const seen = (p: V3): V3 => {
+    const d = each(i => p[i]! - eye[i]!);
+    const row = (i: number) => r[i]! * d[0] + r[i + 1]! * d[1] + r[i + 2]! * d[2];
+    return [row(0), row(3), row(6)];
+  };
+  const scenePosition = (eyeKm: V3) => each(i => eyeKm[i]! / kmPerUnit);
   const goal = chosen && seen(chosen), is = (at: V3, radius: number) => !!goal && Math.hypot(...goal.map((x, i) => x - at[i]!)) <= radius * 1.01 + 1e-9 * Math.hypot(...at);
   return [
-    { at: seen([0, 0, 0]), radius: DISC, chosen: is(seen([0, 0, 0]), DISC) && !balls.some(b => is(b.eyeKm.map(x => x / kmPerUnit) as unknown as V3, b.radiusKm / kmPerUnit)) },
-    ...balls.map(b => { const at = b.eyeKm.map(x => x / kmPerUnit) as unknown as V3, radius = b.radiusKm / kmPerUnit; return { at, radius, sun: b.shines, byArea: !b.shines, chosen: is(at, radius) }; }),
+    { at: seen([0, 0, 0]), radius: DISC, chosen: is(seen([0, 0, 0]), DISC) && !balls.some(b => is(scenePosition(b.eyeKm), b.radiusKm / kmPerUnit)) },
+    ...balls.map(b => { const at = scenePosition(b.eyeKm), radius = b.radiusKm / kmPerUnit;
+    return { at, radius, sun: b.shines, byArea: !b.shines, chosen: is(at, radius) }; }),
   ];
 }
 export const subjectOf = (camera: CameraState, balls: Parameters<typeof thingsSeen>[1], kmPerUnit: number): Subject =>

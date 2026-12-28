@@ -1,4 +1,4 @@
-struct BentLook { on: f32, hide: u32, moves: f32, kelvin: f32, um: vec4f, eye: Observer }   // hide: balls that the layer draws, a bit each; kelvin: of the light that falls on the balls; um: of the bands
+struct BentLook { on: f32, hide: u32, moves: f32, kelvin: f32, um: vec4f, eye: Observer }
 @group(0) @binding(28) var<uniform> bent: BentLook;
 @group(0) @binding(21) var hole_seen: texture_2d<u32>;
 var<private> bent_g: f32;

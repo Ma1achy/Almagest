@@ -23,7 +23,6 @@ export interface DayTable { lat: number[]; T: Float64Array[] }
 export function dayTable(flux: number, albedo: number, day: number, heat = 0.018): DayTable {
   const lat = [0, 0.5, 0.95, 1.3, 1.5]; return { lat, T: lat.map(l => dayCurve({ flux, albedo, day, lat: l, heat, steps: 3000, days: 6 })) };
 }
-/** hour angle h (rad, 0 at noon), latitude. */
 export function lookup(t: DayTable, lat: number, h: number): number {
   const a = Math.min(Math.abs(lat), 1.4999); let i = 0; while (a > t.lat[i + 1]!) i++;
   const n = t.T[0]!.length, x = ((h / (2 * Math.PI)) % 1 + 1) % 1 * n, j = Math.floor(x) % n, k = (j + 1) % n, f = x - Math.floor(x), v = (T: Float64Array) => T[j]! + (T[k]! - T[j]!) * f, w = (a - t.lat[i]!) / (t.lat[i + 1]! - t.lat[i]!);

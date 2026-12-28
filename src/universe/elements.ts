@@ -1,3 +1,4 @@
+import * as det from './det';
 // source: IUPAC standard atomic weights, rounded as in tools/objects/elements/table.py
 export const atomicMassU = {
   H: 1.008, He: 4.0026, Li: 6.94, C: 12.011, N: 14.007, O: 15.999, Ne: 20.180, Na: 22.990,
@@ -27,6 +28,6 @@ export function fromMetalsPerH(mass: Inventory): Inventory {
   return inventory(e => e === 'H' ? hydrogen : e === 'He' ? initialHelium + heliumYield * metals * hydrogen : mass[e] * hydrogen);
 }
 export function enrich(x: Inventory, changeDex: number) {
-  const scale = 10 ** changeDex / x.H;
+  const scale = det.pow10(changeDex) / x.H;
   return fromMetalsPerH(inventory(e => e === 'H' || e === 'He' ? 0 : x[e] * scale));
 }

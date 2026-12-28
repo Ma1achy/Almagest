@@ -23,9 +23,7 @@ export type FirstKind = `first-${SoilKind}`;
 export type PaintKind = 'first-earth' | 'earth' | WorldKind;
 // source: cloud/planet-geology
 export type MadeKind = SoilKind | FirstKind | PaintKind | GeoWorld | SiteWorld | GrownWorld;
-/** One of the old laws for a world that a seed made: its own size, pull, age of the ground (Gyr), star over it (T in K, W/m2, angular radius) and, on a locked world, the way to the star on the ground's axes. Which law follows from its causes (engine/worlds/grown.ts); where its craters, cracks, vents and mountains lie, from its seed. */
 export interface GrownWorld { grown: 'ice' | 'moon' | 'lava' | 'io' | 'magma'; radiusM: number; gravity: number; age: number; star: { T: number; flux: number; radius: number }; axis?: Vector3 }
-/** What a maker has for a round piece of ground: its height, m, and channels at a direction on its own axes, from the broad fields there. */
 interface Piece { focus(d: Vector3, rad: number): void; at(d: Vector3, fields: Float64Array, out: { h: number; c: Float64Array }): void; broad?(d: Vector3, fields: Float64Array, ask?: boolean): number | null; known?: number | null }
 export interface MadeWorld { kind: MadeKind; seed?: number; old: { R: number; kind: Kind; craters?: unknown; age?: number; star?: { T: number; flux: number; radius: number }; axis?: Vector3 }; channels: number; broad: (d: Vector3, out: Float64Array, at?: number) => void; piece: (mid: Vector3, rad: number, texel: number) => Piece;   colour?: Pick<Colour, 'ground'> }
 const isFirst = (k: MadeKind): k is FirstKind => typeof k === 'string' && k.startsWith('first-') && k !== 'first-earth';
@@ -53,7 +51,7 @@ export const BRIGHT = 1.6;
 const kindOf = (m: MadeKind | MadeWorld): MadeKind => typeof m === 'string' || 'geology' in m || 'site' in m || 'grown' in m ? m : m.kind;
 export const madeList = (m: MadeKind | MadeWorld): readonly Substance[] => [...LISTS[lawName(kindOf(m)) as SoilKind | FirstKind].map(x => x[1]), 'shade'];
 export const brightOf = (land: { made?: MadeKind }) => land.made && !painted(land.made) ? BRIGHT : 1;
-/** The light law of its ground (planet-surfaces/render.ts, ground): surge and width of Hapke's; a width below 0: plain matte facets. `hot`: K where the sun stands overhead. */
+// source: makers/land/planet-surfaces/render.ts (ground light law)
 export function lawOf(land: { made?: MadeKind; place?: { maker: string } }): { surge: number; width: number; hot: number } {
   const k = land.made && sortOf(land.made);
   if (!k) return { surge: land.place?.maker === 'moon' ? -1 : 0, width: 0, hot: 0 };
@@ -98,7 +96,7 @@ export function madeWorld(kind: MadeKind, radiusM: number, seed = oldWorld(kind)
 }
 
 // source: makers/land/planet-surfaces/height.ts (C)
-export interface MadeSheet extends Sheet { c: Float64Array; /** Height of the maker's broad map alone, m. */ map: Float32Array }
+export interface MadeSheet extends Sheet { c: Float64Array; map: Float32Array }
 const BLOCK = 9, COARSE = 8;
 const cubic = (t: number) => [((-0.5 * t + 1) * t - 0.5) * t, (1.5 * t - 2.5) * t * t + 1, ((-1.5 * t + 2) * t + 0.5) * t, (0.5 * t - 0.5) * t * t];
 export function madeSheet(m: MadeWorld, face: number, level: number, x0: number, y0: number, nx: number, ny: number): MadeSheet {

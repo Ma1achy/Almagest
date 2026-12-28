@@ -4,11 +4,9 @@ import { DEEPEST } from '../../../../core/math/cube';
 export interface PageName { ball: number; face: number; level: number; i: number; j: number }
 export const BALLS = 256;
 export const ENTRIES = 16384;
-/** Places looked at for one name, and seconds a page takes to come or go. The shader's PROBES and FADE. */
 export const PROBES = 16, FADE = 0.4;
 const NONE = -1;
 
-/** Ball, face and level in 16 bits; the head's upper half has the fifth substance. */
 export const nameWord = (n: PageName) => n.ball | n.face << 8 | n.level << 11;
 export function hashName(word: number, i: number, j: number): number {
   let h = Math.imul(word, 0x9e3779b1) ^ Math.imul(i, 0x85ebca6b) ^ Math.imul(j, 0xc2b2ae35);
@@ -17,10 +15,8 @@ export function hashName(word: number, i: number, j: number): number {
 }
 
 export class PageTable {
-  /** Slot + 1 in the low half and the hash's high half; 0: empty. */
   readonly entries: Uint32Array<ArrayBuffer>;
   readonly names: Uint32Array; private readonly up: Int32Array; private readonly kids: Uint8Array; readonly wanted: Float64Array;
-  /** By slot: when it began to come (above 0) or to go (below 0), s; the shader's Head.since. */
   readonly since: Float32Array;
   private readonly free: number[] = [];
   private idle: { picture: number; slots: number[] } = { picture: -1, slots: [] };
@@ -28,7 +24,6 @@ export class PageTable {
   used = 0;
   readonly byLevel = new Uint32Array(DEEPEST + 1);
   readonly faults = { taken: 0, refused: 0 };
-  /** Clock, s. It starts at 1 so that 0 is never a time. */
   now = 1;
 
   limit = 0;

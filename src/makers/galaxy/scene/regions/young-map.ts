@@ -1,8 +1,4 @@
-/**
- * Where the light of a galaxy's young stars lies in its disc, on a face-on
- * map: knots under 10 Myr and the older skirt (populations 5 and 7). A gas disc has its own groups (makers/galaxy/physics/stars/young.ts);
- * other hosts lay down their catalogue rows.
- */
+// source: physics/stars/young.ts, knots under 10 Myr and older skirt in populations 5 and 7.
 import { atOnce } from '../../slices';
 import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatComponent, Word, metaArchetype, metaComponent } from '../../../../generated/abi.gen';
 import { VolumeKind } from '../../types';
@@ -42,7 +38,6 @@ export function youngSources(splats: Float32Array, count: number, system: number
 }
 
 const KX = new Float32Array(4096), KY = new Float32Array(4096);
-/** Gaussian of unit sum about c (texels), 3 sigma each way, at most n texels: the first texel and their number. */
 function kernel(k: Float32Array, c: number, s: number, n: number): [number, number] {
   const lo = Math.ceil(c - 3 * s), m = Math.max(0, Math.min(Math.floor(c + 3 * s) - lo + 1, n));
   let sum = 0;
@@ -68,7 +63,6 @@ function lay(map: Float32Array, of: number, first: number, nx: number, ny: numbe
 export interface YoungFace { light: Float32Array<ArrayBuffer>; tall: Float32Array<ArrayBuffer> }
 export const youngFace = (rows: Float32Array, n: number, half: number, stand?: Float32Array): YoungFace => atOnce(youngFaceSteps(rows, n, half, stand));
 export function* youngFaceSteps(rows: Float32Array, n: number, half: number, stand?: Float32Array): Generator<void, YoungFace> {
-  // Six channels: light, light x height, light x height^2 of the knots, then of the skirt.
   const map = new Float32Array(6 * n * n), texel = 2 * half / n, m = n / 2, wide = new Float32Array(6 * m * m), w = [0, 0, 0];
   for (let i = 0; i < rows.length / 5; i++) {
     if (!(i & 15)) yield;

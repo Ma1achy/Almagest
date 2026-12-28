@@ -4,7 +4,6 @@ import { flowOf, type Flow, type Vortex } from './flow';
 
 type Pair = readonly [number, number];
 export type KindName = 'jupiter' | 'saturn' | 'neptune' | 'uranus' | 'hot' | 'veiled' | 'puffy' | 'helium' | 'spinner' | 'dwarf' | 'losing';
-/** East wind by latitude, m/s. */
 const JUP: Pair[] = [[-90, 0], [-79, 0], [-72, 12], [-67.5, 28], [-64, 0], [-60.5, 33], [-57, 2], [-52.5, 38], [-49, -3], [-43.5, 42], [-39.5, -10], [-36, 32], [-32, -20], [-27, 45], [-23.5, 0], [-19.5, -60], [-15, -15], [-11, 45], [-7, 140], [-3, 95], [0, 85], [3, 90], [7, 108], [10, 60], [14, -8], [17.5, -26], [20.5, 5], [23.7, 158], [27, 10], [31, -30], [35.5, 28], [39, -14], [43, 18], [47.5, 30], [52, -4], [56.5, 24], [60, 0], [65.5, 20], [71, 0], [78, 6], [90, 0]];
 const SAT: Pair[] = [[-90, 0], [-88, 120], [-84, 5], [-74, 85], [-66, 5], [-60, 105], [-53, 10], [-47, 120], [-40, 20], [-33, 200], [-22, 330], [-10, 370], [-4, 365], [0, 420], [4, 365], [10, 370], [22, 330], [33, 180], [40, 15], [47, 130], [54, 5], [61, 110], [68, 5], [76, 105], [82, 10], [87.5, 130], [90, 0]];
 const lats = Array.from({ length: 181 }, (_, i) => i - 90), NEP: Pair[] = lats.map(l => [l, (-389 + .188 * l ** 2 - 1.2e-5 * l ** 4) * (Math.abs(l) > 75 ? Math.min(1, Math.max(0, (90 - Math.abs(l)) / 15)) : 1)]), URA: Pair[] = lats.map(l => { const c = (90 - l) * Math.PI / 180; return [l, 170 * (.6 * Math.sin(c) + Math.sin(3 * c))]; });
@@ -39,22 +38,22 @@ export const FLOWS: Record<KindName, (ny?: number, seed?: number, more?: Partial
   uranus: (ny = 512, seed = 5, more = {}) => flowOf('uranus', 2.5362e7, 1.0124e-4, URA, { Ld: 1.3e6, storms: 5, stormQ: .35, stormR: [4e5, 9e5], dt: 3600, drag: 30, spinup: 20, keep: 9, seed, ny, ...more }),
 };
 
-/** Latitude, cloud 0 to 1, dye 0 to 1, strength of the eddies below the grid. */
 export type Band = readonly [lat: number, cloud: number, dye: number, rough: number];
-/** A wave in a jet: latitude, width (rad), strength m2/s, how many round the planet, drift rad/s; and how much it clears the cloud. */
 export type Wave = readonly [lat: number, wide: number, much: number, n: number, drift: number];
 export interface Kind {
-  name: KindName;   flat: number; airM: number;
-  bands: readonly Band[]; waves: readonly Wave[]; clears: readonly number[]; /** Size m, speed m/s, life in days. */ eddies: readonly (readonly [number, number, number])[];
-  /** Days that air remembers where it was, for bands and for storms; days traced back; km from belt to zone. */
+  name: KindName; flat: number; airM: number;
+  bands: readonly Band[]; waves: readonly Wave[]; clears: readonly number[];
+  eddies: readonly (readonly [number, number, number])[];
   memory: readonly [number, number]; window: number; relief: number;
   depths: readonly number[]; dyes: readonly number[];
   // source: views.py (GAIN); cast in radii
   gain?: readonly [x: number, y: number, z: number]; cast: number;
-  /** Lives of its three noises, days, and how much larger they are. */
   lives?: readonly [number, number, number]; scale?: number;
-  /** No columns: light in closed form. Share that one meeting leaves of light at .40, .55 and .70 um, of cloud and of clear air; warmth of day and night over its own mean; how far east the hottest place lies, deg; how much its noise shows in the cloud, and how far the day clears that. */
-  far?: { cloud: readonly [number, number, number]; clear: readonly [number, number, number]; day: number; night: number; shift: number; streak: number; dayClear: number; /** Of one that glows by itself: warmth of its cloud and of the gaps in it, K. */ own?: readonly [cloud: number, gap: number];   tail?: true };
+  far?: {
+    cloud: readonly [number, number, number]; clear: readonly [number, number, number];
+    day: number; night: number; shift: number; streak: number; dayClear: number;
+    own?: readonly [cloud: number, gap: number]; tail?: true;
+  };
 }
 const rad = (d: number) => d * Math.PI / 180;
 const JB: Band[] = [[-90, .30, .30, .5], [-80, .28, .34, .4], [-74, .42, .26, .6], [-68, .36, .40, .7], [-63, .56, .24, .7], [-58, .36, .46, .8], [-53, .42, .44, .8], [-49, .62, .24, .8], [-44, .62, .30, .6], [-40, .48, .46, .6], [-36.5, .70, .22, .5], [-33, .52, .42, .5], [-30, .56, .38, .5], [-27, .82, .12, .3], [-21.5, .92, .06, .3], [-19.6, .22, .86, .8], [-16.5, .30, .74, 1], [-14, .52, .46, 1], [-11.5, .28, .80, .9], [-8.5, .14, .95, .5], [-6.6, .55, .45, .3], [-5, .88, .13, .2],

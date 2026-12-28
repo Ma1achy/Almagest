@@ -13,5 +13,4 @@ export function feedRows(e: Debris, rout: number): Float32Array<ArrayBuffer> {
   for (let k = 0; k < PATH; k++) { const q = at[k]!; out.set([q.x, q.y, q.vx, q.vy, q.t, q.w, 0, 0], 4 * (FEED_HEAD + 2 * k)); }
   return out;
 }
-/** The stream's own clock, its unit the time a body takes round at its reach over 2 pi; over after 1024, where the noise has moved on by whole steps. `seconds` since the clock's zero, `unitS`: of GM/c^3. */
 export const feedTime = (e: Debris, seconds: number, unitS: number) => (seconds / unitS * e.reach ** -1.5) % 1024;

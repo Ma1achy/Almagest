@@ -9,8 +9,8 @@ import type { Placed } from '../places/placed';
 import { trail } from './clock';
 export const AGE_PLANTS: string[] = [];
 const add = (s: ReturnType<typeof from>): void => { T[s.name] = s; AGE_PLANTS.push(s.name); };
-/** Placed records here also carry `step`, metres between the heights of the land file. */
-type Wide = Placed & { step?: number; middle?: [number, number] };
+type Metres = number;
+type Wide = Placed & { step?: Metres; middle?: [Metres, Metres] };
 const flatTop = (t: number): number => (0.35 + 0.75 * smooth(0, 0.8, t)) * Math.sqrt(sat(1.06 - t * t)) + 0.05;
 add(from(T.redwood!, 'old-araucaria', 'Araucaria sp.', { H: 34, D: 0.95, R: 5.2, base: 0.58, flare: 1.3, roots: 6, profile: flatTop, whorl: { gap: 1.05, n: 6, side: 2.6, droop: -0.10, lift: 0.9, hang: 0.15 }, leaf: { shape: 'needle', L: 0.030, W: 0.010 }, shoot: { len: 0.55, r: 0.007, side: 2, angle: 0.9, set: 'spiral', gap: 0.0021, lean: 0.75, crook: 0.05 }, pigment: { chl: 62, body: 0.95 }, bark: { kind: 'plate', cell: 0.35, depth: 0.03, top: [0.19, 0.165, 0.14], low: [0.06, 0.048, 0.04], odd: [0.24, 0.22, 0.19], moss: 0.1 }, niche: { T: 20, dT: 7, wet: 0.45, dw: 0.25, shade: 0.35 } }));
 add(from(T.spruce!, 'scale-conifer', 'Brachyphyllum sp. (Cheirolepidiaceae)', { H: 17, D: 0.50, R: 3.6, base: 0.22, profile: t => egg(t) * 0.95 + 0.05, whorl: { gap: 0.42, n: 5, side: 6.5, droop: 0.02, lift: 1.0, hang: 0.25 }, leaf: { shape: 'needle', L: 0.006, W: 0.0045 }, shoot: { len: 0.26, r: 0.0034, side: 5, angle: 0.8, set: 'spiral', gap: 0.0011, lean: 0.25, extra: undefined }, pigment: { chl: 40, car: 14, body: 1 }, gloss: 0.36, bark: { ...T.pine!.bark }, niche: { T: 22, dT: 7, wet: 0.34, dw: 0.22, shade: 0.12 } }));

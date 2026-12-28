@@ -1,10 +1,10 @@
 // #import ./sea-common.wgsl
 // #import ./sea-read.wgsl
-struct Step { dt: f32, first: f32, sg: f32, cells: f32, page: vec4f }   // s since the last step; 1: nothing is remembered; rms fold; cells along a side; of the page its middle and half its side, m, and its number
+struct Step { dt: f32, first: f32, sg: f32, cells: f32, page: vec4f }
 @group(2) @binding(0) var<storage, read_write> kept: array<vec2f>;
 @group(2) @binding(1) var<storage, read_write> given: array<vec2u>;
 @group(2) @binding(2) var<uniform> step_: Step;
-const FOAM_LOSS = 0.080;   // fold lost a second, in rms folds
+const FOAM_LOSS = 0.080;
 @compute @workgroup_size(8, 8) fn grow(@builtin(global_invocation_id) id: vec3u) {
   let n = u32(step_.cells); let l = step_.page; let cell = 2.0 * l.z / step_.cells; let x = l.xy - l.z + (vec2f(id.xy) + 0.5) * cell; let fp = max(cell, 0.5);
   let s = slopes(x, fp, fp, vec2f(1.0, 0.0), true); let fold = -((1.0 + s.st.x) * (1.0 + s.st.y) - s.st.z * s.st.z); let at = (u32(l.w) * n + id.y) * n + id.x; let was = kept[at];

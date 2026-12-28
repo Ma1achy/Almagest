@@ -8,8 +8,14 @@ import { from } from '../growth/flora';
 import { invent } from '../growth/invent';
 import { BUSHES, SPECIES } from '../growth/species';
 
-/** The same on all of a world: its seed in the chain, its star, K, light over the Earth's, pull and air over the Earth's. Rounded, for they stand in names. */
-export interface Home { world: number; star: number; light: number; g: number; air: number }
+type Kelvin = number;
+export interface Home {
+  world: number;
+  star: Kelvin;
+  light: number;
+  g: number;
+  air: number;
+}
 export const homeOf = (p: Past, gravity: number, pressure: number): Home => ({ world: p.world, star: Math.round(p.star / 100) * 100, light: Math.round(p.light * 10) / 10, g: Math.round(gravity / 0.981) / 10, air: Math.round(clamp(pressure / 101325, 0.1, 30) * 10) / 10 });
 export const LINEAGES = 9, STEP_C = 5, STEP_WET = 0.2, LEAST_C = -20, LAYERS = ['canopy', 'shade', 'low'] as const;
 export interface Address { home: Home; lineage: number; warm: number; wet: number; layer: number }
@@ -18,6 +24,13 @@ export const isWild = (name: string): boolean => name.startsWith('wild:');
 export function addressOf(name: string): Address { const [, world, star, light, g, air, lineage, warm, wet, layer] = name.split(':').map(Number) as number[]; return { home: { world: world!, star: star! * 100, light: light! / 10, g: g! / 10, air: air! / 10 }, lineage: lineage!, warm: warm!, wet: wet!, layer: layer! }; }
 
 export interface Lineage { seed: number;   leaf: 'blade' | 'feather' | 'hand' | 'needle'; p: number; q: number; lobes: number; deep: number; slim: number; set: 'spiral' | 'flat' | 'pairs' | 'tuft'; habit: 'spire' | 'dome' | 'umbrella' | 'vase' | 'column'; bark: Species['bark']['kind']; tone: number; hue: number; red: number; crook: number; angle: number; sag: number; thorns: boolean; flowers: boolean; tint: Vector3; pigment: Pigment }
+const LINEAGE_TINTS: readonly Vector3[] = [
+  [0.62, 0.60, 0.56],
+  [0.62, 0.46, 0.05],
+  [0.55, 0.12, 0.16],
+  [0.36, 0.22, 0.55],
+  [0.62, 0.36, 0.42],
+];
 const lineages = new Map<string, Lineage>();
 export function lineageOf(home: Home, n: number): Lineage {
   const k = `${home.world},${home.star},${home.light},${n}`, had = lineages.get(k); if (had) return had;
@@ -26,7 +39,7 @@ export function lineageOf(home: Home, n: number): Lineage {
     seed, leaf: one('leaf', [['blade', 0.56], ['feather', 0.16], ['hand', 0.1], ['needle', 0.18]] as const), p: u('p', 0.25, 1.5), q: u('q', 0.3, 1.25), lobes: lobed ? Math.round(u('lobes', 2, 7)) : 0, deep: u('deep', 0.2, 0.75), slim: u('slim') ** 1.3 * 0.75 + 0.12,
     set: one('set', [['spiral', 0.45], ['flat', 0.25], ['pairs', 0.22], ['tuft', 0.08]] as const), habit: one('habit', [['dome', 0.42], ['vase', 0.18], ['umbrella', 0.14], ['spire', 0.18], ['column', 0.08]] as const), bark: one('bark', [['ridge', 3], ['plate', 2], ['paper', 1], ['flake', 2], ['fibre', 1.5], ['peel', 1.5], ['hide', 2.5]] as const),
     tone: u('tone', 0.09, 0.42), hue: u('hue', -0.12, 0.2), red: u('red') ** 1.6, crook: u('crook', 0.05, 0.75), angle: u('angle', 0.55, 1.4), sag: u('sag', -0.05, 0.65), thorns: u('thorns') < 0.18, flowers: u('flowers') < 0.3,
-    tint: ([[0.62, 0.60, 0.56], [0.62, 0.46, 0.05], [0.55, 0.12, 0.16], [0.36, 0.22, 0.55], [0.62, 0.36, 0.42]] as const)[Math.floor(u('tint') * 5)]! as unknown as Vector3,
+    tint: LINEAGE_TINTS[Math.floor(u('tint') * LINEAGE_TINTS.length)]!,
     pigment: { ...w, chl: w.chl * u('chl', 0.75, 1.3), car: w.car * u('car', 0.7, 1.5), ant: w.ant + (u('ant') < 0.12 ? u('much', 6, 18) : 0) },
   };
   lineages.set(k, l); return l;

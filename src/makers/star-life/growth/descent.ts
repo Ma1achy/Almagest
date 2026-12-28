@@ -1,4 +1,5 @@
-import { kinship, relation, survive, type Kinship } from '../rules';
+import { kinship, relation, type Kinship } from '../outbreak';
+import { survive } from '../rules';
 import { DEFAULT_HUNTER_LETHAL_N2_BAR, lowerAirNitrogenBar, type StarHost } from '../host';
 import { exponentialWait, unitDraw, wordHash } from '../random';
 

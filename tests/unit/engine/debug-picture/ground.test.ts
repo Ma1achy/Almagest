@@ -57,21 +57,27 @@ it('gives a cool sun and a hot one their own colours', () => {
   expect(blue[0]).toBeLessThan(blue[1]);
 });
 it('takes the colours of a field from the ground in the picture alone, and a finer level moves them little', () => {
-  // A ball with a slope of 1 in 10 along x and land far higher all round; the eye 500 m over it looks straight down, then a little lower.
   const R = 6.4e6, high = (d: readonly number[]) => Math.min(Math.abs(d[0]!) * R, 5e4) * .1 * Math.sign(d[0]!);
   const maker: PageMaker<Patch> = { stop() {}, ask: ({ face, level, i, j }, done) => {
     const heightM = new Float64Array(25);
     for (let y = 0, n = 0; y < 5; y++) for (let x = 0; x < 5; x++, n++) heightM[n] = high(direction(face, nodeAt(level, i * CELLS + x * CELLS / 4), nodeAt(level, j * CELLS + y * CELLS / 4)));
-    done({ heightM, lowM: Math.min(...heightM), highM: Math.max(...heightM), shares: new Float32Array(25), names: [''] } as unknown as Patch, 0);
+    done({ heightM, lowM: Math.min(...heightM), highM: Math.max(...heightM), shares: new Float32Array(25), names: [''], waters: new Float32Array(), warmthK: undefined, rainMYear: undefined }, 0);
   } };
   const ground = new FlatGround({} as never, R, () => {}, maker), ranges: number[][] = [];
   for (const upM of [500, 470, 440, 410, 380, 350, 320, 290, 260]) {
     const view: GroundView = { eye: [0, 0, R / 1e3 + upM / 1e3], axes: [[1, 0, 0], [0, -1, 0], [0, 0, 1]], focalPx: 1000, widthPx: 1920, heightPx: 1080 };
     let tiles: { squares: Float64Array; values: Float64Array }[] = [];
-    for (let n = 0; n < 200; n++) { tiles = []; ground.draw(new FlatScene(), 0, view, { add: (_f, _p, _l, page, squares) => { tiles.push({ squares, values: page.heightM }); } }); if (!ground.late) break; }
+    for (let n = 0; n < 200; n++) {
+      tiles = [];
+      ground.draw(new FlatScene(), 0, view, { add: (_f, _p, _l, page, squares) => { tiles.push({ squares, values: page.heightM }); } });
+      if (!ground.late) break;
+    }
     expect(ground.late).toBe(0); const [low, most] = seenRange(tiles)!; ranges.push([low / upM, most / upM]);
   }
-  for (const [low, most] of ranges) { expect(-low!).toBeLessThan(.107); expect(-low!).toBeGreaterThan(.09); expect(most).toBeLessThan(.088); expect(most).toBeGreaterThan(.074); }
+  for (const [low, most] of ranges) { expect(-low!).toBeLessThan(.107);
+  expect(-low!).toBeGreaterThan(.09);
+  expect(most).toBeLessThan(.088);
+  expect(most).toBeGreaterThan(.074); }
   ground.close();
   for (let level = 0; level < 25; level++) expect(groundColour(level)).not.toBe(groundColour(level + 1));
 });
@@ -90,7 +96,12 @@ it('lets the patch above stand where one fails, makes all others, and never stop
     const look = () => { for (let i = 0; i < 60; i++) { ground.draw(new FlatScene(), 0, view); ground.end(); } };
     look();
     expect(tries).toBe(1); expect(ground.late).toBe(1); expect(ground.count).toBeGreaterThan(20); expect(ground.faults).toEqual([]);
-    for (const [s, sofar] of [[1, 2], [2, 3], [4, 4], [8, 5], [16, 6], [30, 7], [30, 8]] as const) { vi.advanceTimersByTime(s * 1000 + 1); expect(woken).toBe(tries); look(); expect(tries).toBe(sofar); }
+    for (const [s, sofar] of [[1, 2], [2, 3], [4, 4], [8, 5], [16, 6], [30, 7], [30, 8]] as const) {
+      vi.advanceTimersByTime(s * 1000 + 1);
+      expect(woken).toBe(tries);
+      look();
+      expect(tries).toBe(sofar);
+    }
     expect(ground.faults).toEqual(['ground 4/3/4/4: no answer (8 times, tried again)']);
     broken = false;
     vi.advanceTimersByTime(30001); look(); look();

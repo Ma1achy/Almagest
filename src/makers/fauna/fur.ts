@@ -2,7 +2,6 @@ import { HAIRS, HAIR_AT, sentByHair } from '../stuffs/hair';
 
 const STEPS = 32, SPLIT = 24;
 let table: Uint32Array | undefined;
-/** Shares of pale, red and dark hair, 8 bits each, that come nearest to a hair with these doses, over their roots from 0 to 8. */
 function shares(): Uint32Array {
   if (table) return table;
   const own = (['pale', 'red', 'dark'] as const).map(h => HAIR_AT.map(um => sentByHair(HAIRS[h][0], HAIRS[h][1], um))) as [number[], number[], number[]];

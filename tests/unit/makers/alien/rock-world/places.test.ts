@@ -2,9 +2,12 @@ import { expect, it } from 'vitest';
 import { ROCK_PLACES, rockScene, type RockPlace } from '../../../../../src/makers/alien/rock-world/index';
 import old from './places.reference.json';
 
-/** Written by the old program (cloud/rock-world, rock-draw at 1600 by 1000, asked for its scene instead of a picture): shapes, their triangles, things, triangles standing, patches of shining melt; sums over all corners; over all things their place times their triangles; places and half sides of the patches; eye and width of the view. */
+// source: cloud/rock-world
 type Then = readonly [shapes: number, triangles: number, things: number, standing: number, lamps: number, corners: readonly number[], places: readonly number[], glows: readonly number[], view: readonly number[]];
-const OLD = old as unknown as Record<RockPlace, Then>;
+const num = (v: number | readonly number[] | undefined): number => typeof v === 'number' ? v : 0;
+const arr = (v: number | readonly number[] | undefined): readonly number[] => Array.isArray(v) ? v : [];
+const readThen = (r: readonly (number | readonly number[])[]): Then => [num(r[0]), num(r[1]), num(r[2]), num(r[3]), num(r[4]), arr(r[5]), arr(r[6]), arr(r[7]), arr(r[8])];
+const OLD: Record<RockPlace, Then> = Object.fromEntries(ROCK_PLACES.map(p => [p, readThen(old[p])])) as Record<RockPlace, Then>;
 const MOVES = [[3, 15543.695, -17208.572, -54536.365], [6, 53463.643, 25452.814, 153804.854], [8, 283543.89, -76922.737, 141518.777], [11, 579045.891, -171911.386, 159059.343]] as const;
 it('has all nine', () => { expect(Object.keys(OLD).sort()).toEqual([...ROCK_PLACES].sort()); });
 it.each(ROCK_PLACES.map((p, k) => [k + 1, p] as const))('place %i is set out as by the old program', (_, p) => {

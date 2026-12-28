@@ -26,13 +26,14 @@ export function colourMatrix(g: Gear): { white: number[]; matrix: number[][] } {
 }
 const gamma = (x: number) => x <= .0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - .055;
 
+type Share = number;
 export interface DevelopOptions {
-  /** Share of the plain sky taken off, 0 to 1. */ skyOff?: number;
-  /** Brightness on the screen of the median pixel, 0 to 1 in light. */ middle?: number;
-    lift?: number;
-    flat?: (x: number, y: number) => number;
-    keepColour?: boolean;
-    whiteAt?: number;
+  skyOff?: Share;
+  middle?: Share;
+  lift?: number;
+  flat?: (x: number, y: number) => number;
+  keepColour?: boolean;
+  whiteAt?: number;
   airC?: number;
 }
 export function develop(raw: Raw, o: DevelopOptions = {}): Picture {

@@ -1,10 +1,8 @@
-// @ts-nocheck
 // source: cloud/buildings 18d744f11 buildings/growth.ts
-import { type Hands, Rand, type Vector3, add, cross, mix, noise, scale, smooth, sub, unit } from './solid.ts';
-import { frameOf, heightOf, overHoles, sideFace } from './house/index.ts';
-import { half, kept } from './solid.ts';
-import type { Kind } from './kinds.ts';
-import type { Fate } from './house/age.ts';
+import { type Hands, Rand, type Vector3, add, cross, half, kept, mix, noise, scale, smooth, sub, unit } from '../architecture/buildings/solid.ts';
+import { frameOf, heightOf, overHoles, sideFace } from '../architecture/buildings/house/index.ts';
+import type { Kind } from '../architecture/buildings/kinds.ts';
+import type { Fate } from '../architecture/buildings/house/age.ts';
 export function overgrow(H: Hands, K: Kind, F?: Fate, tended = 0): void {
   const r = new Rand(K.seed * 7 + 3), years = F?.years ?? 40, amount = F ? smooth(15, 260, years) : tended; if (amount <= 0) return; const ivy = H.mat('ivy'), turf = H.mat('turf'); let budget = 260000;
   for (const W of K.wings) { const fr = frameOf(W), top = heightOf(W); for (let side = 0; side < 4; side++) { if (W.skip?.includes(side)) continue; const f = sideFace(W, fr, side, 0, top, true), N = unit(sub(f.at(1, 1, 1), f.at(1, 1, 0))), shade = 0.5 + 0.5 * N[1], X = unit(sub(f.at(1, 1, 0), f.at(0, 1, 0))), holes = W.open.filter(o => o.side === side).map(o => ({ ...o, v: o.v + fr.o[2] })); const headAt = kept(overHoles((u: number): number => { let a = f.v0, b = f.v1; for (let i = 0; i < 9; i++) { const m = (a + b) / 2; if (f.span(m).some(([p, q]) => u >= p && u <= q)) a = m; else b = m; } if (!F) return b; const q = f.at(u, f.v0, 0), e = Math.min(u, f.long - u); let wk = -0.75 * smooth(1.6, 0.2, e); for (const h of holes) wk = Math.max(wk, 0.75 * smooth(h.w * 0.9, h.w * 0.25, Math.abs(u - h.u))); return Math.min(b, fr.o[2] + F.head(q[0], q[1], b - fr.o[2], W.wall.t, wk)); }, F ? holes : []));

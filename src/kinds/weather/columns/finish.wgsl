@@ -35,7 +35,6 @@ fn outside(g: vec3u) -> bool { return g.x >= tile.wide || g.y >= tile.wide; }
   }
   has[o] = now;
 }
-// Height of the upper face: ice where it is thick enough to be the face, else deep cloud, else ice. NONE: there is none.
 const NONE = -1e9;
 fn high_face(o: u32) -> f32 {
   let ti = cols[o + 8u] * (cols[o + 7u] - cols[o + 6u]); let td = cols[o + 5u] * (cols[o + 4u] - cols[o + 3u]); if (ti + td < 0.05) { return NONE; }

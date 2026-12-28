@@ -3,8 +3,14 @@ import { filmMoment, validMoment, type Moment } from '../../universe/time/clock'
 import { STEP_SECONDS, STEPS } from './hands';
 import { STILL, moves, same, type Move, type Source } from './pilot';
 
-/** The view after a step, and the clock. `rate`: seconds of the scene in one of ours, 0 while it stands. */
-export interface Mark { step: number; view: Record<string, unknown>; own: Record<string, unknown>; moment: string; rate: number }
+type SceneSecondsPerSecond = number;
+export interface Mark {
+  step: number;
+  view: Record<string, unknown>;
+  own: Record<string, unknown>;
+  moment: string;
+  rate: SceneSecondsPerSecond;
+}
 export interface Track { version: 1;   scene: Record<string, unknown>; steps: number; said: [step: number, move: Move][]; marks: Mark[] }
 export type Noted = Omit<Mark, 'step'>;
 const EVERY = 10 * STEPS;
@@ -72,6 +78,11 @@ export function read(text: string): Result<Track, TrackFault> {
   if (!d || d.almagest !== KIND || d.version !== 1 || !number(d.steps) || d.steps < 0 || d.steps > 2 * MOST || !record(d.scene) || !plain(d.scene, 9) || !Array.isArray(d.said) || !Array.isArray(d.marks) || !d.marks.length) return failed({ kind: 'flight', field: 'header' });
   const order = (l: readonly number[]) => l.every((n, i) => Number.isInteger(n) && n >= 0 && (!i || n >= l[i - 1]!));
   if (!d.marks.every(m => record(m) && record(m.view) && plain(m.view) && record(m.own) && plain(m.own) && number(m.rate) && validMoment(m.moment)) || !order(d.marks.map(m => m.step)) || d.marks[0]!.step !== 0) return failed({ kind: 'flight', field: 'marks' });
-  if (!d.said.every(s => Array.isArray(s) && s.length === 2 && record(s[1]) && ['forward', 'right', 'up', 'roll', 'near', 'zoom'].every(k => number((s[1] as unknown as Record<string, unknown>)[k])) && two(s[1].turn) && two(s[1].pan) && (s[1].at === undefined || two(s[1].at))) || !order(d.said.map(s => s[0]))) return failed({ kind: 'flight', field: 'moves' });
+  const moveKeys = ['forward', 'right', 'up', 'roll', 'near', 'zoom'] as const;
+  const validSaid = d.said.every(s => Array.isArray(s) && s.length === 2 && record(s[1])
+    && moveKeys.every(k => number(s[1][k]))
+    && two(s[1].turn) && two(s[1].pan)
+    && (s[1].at === undefined || two(s[1].at)));
+  if (!validSaid || !order(d.said.map(s => s[0]))) return failed({ kind: 'flight', field: 'moves' });
   return succeeded<Track>({ version: 1, scene: d.scene, steps: d.steps, said: d.said.map(([n, m]) => [n, { ...STILL, ...m, fast: m.fast === true, glance: m.glance === true }]), marks: d.marks });
 }

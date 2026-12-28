@@ -1,4 +1,4 @@
-/** The target origin (docs/endless-zoom.md, section 3): where a pixel's sample lands, as the shaders compute it in f32. */
+// source: docs/endless-zoom.md §3, pixel target in f32
 import { expect, it } from 'vitest';
 import { aimCamera, cameraFocalPx, cameraFrame, cameraRotationMatrix, defaultCamera, type CameraState } from '../../../../src/core/camera/state';
 import { projectedFraction } from '../../../../src/makers/galaxy/scene/stellar/projection';
@@ -9,7 +9,7 @@ function view(at: V3, fov: number, aimed = true): CameraState {
   const c = { ...defaultCamera(W, W), mode: 'fly' as const, flyPos: [...SUN] as V3, fovYDeg: fov * 180 / Math.PI };
   aimCamera(c, at); if (!aimed) delete c.aim; return c;
 }
-/** m_aim (dust-volume-march.wgsl) in f32, then a sample at the target's depth; its distance across the view from where it should be, in pixels. */
+// source: dust-volume-march.wgsl m_aim
 function miss(c: CameraState, at: V3, x: number, y: number): number {
   const r = cameraRotationMatrix(c), { eye, origin, shift } = cameraFrame(c), focal = cameraFocalPx(c), depth = Math.hypot(...at.map((q, i) => q - eye[i]!));
   const dv = [f(x / f(focal)), f(y / f(focal)), -1], dir = [0, 1, 2].map(i => f(f(dv[0]! * f(r[i]!)) + f(dv[1]! * f(r[3 + i]!)) - f(r[6 + i]!)));
@@ -31,7 +31,8 @@ it('without the aim the same views are lost at 1e-5 rad and below', () => {
   expect(worst(1e-5)).toBeGreaterThan(1); expect(worst(1e-7)).toBeGreaterThan(100);
 });
 it('turning away from the target keeps the axis where it points', () => {
-  const at = TARGETS[1]!, r0 = cameraRotationMatrix(view(at, 1e-2)), D = Math.hypot(...at.map((x, i) => x - SUN[i]!)), c = view(at.map((x, i) => x + 1e-3 * D * r0[i]!) as V3, 1e-2); c.aim = at;
+  const at = TARGETS[1]!, r0 = cameraRotationMatrix(view(at, 1e-2)), D = Math.hypot(...at.map((x, i) => x - SUN[i]!)), c = view(at.map((x, i) => x + 1e-3 * D * r0[i]!) as V3, 1e-2);
+  c.aim = at;
   const { eye, origin, shift } = cameraFrame(c), r = cameraRotationMatrix(c);
   origin.forEach((o, i) => expect(o).toBeCloseTo(eye[i]! - shift * r[6 + i]!, 12));
   expect(Math.hypot(...origin.map((o, i) => o - at[i]!)) / D).toBeCloseTo(1e-3, 8);

@@ -8,7 +8,7 @@ import { DUSTY, type Dress, type Ground, type Look, mottle } from './scene.ts';
 import { keep } from './store.ts';
 import { Tile } from './tile.ts';
 
-export interface Fault { x: number; y: number;   L: number;   /** greatest throw, m */ D: number;   up: number; bow: number; s: number }
+export interface Fault { x: number; y: number;   L: number;    D: number;   up: number; bow: number; s: number }
 export const throwAt = (f: Fault, y: number) => { const q = (y - f.y) / f.L; return Math.abs(q) >= 1 ? 0 : f.D * (1 - q * q) ** 1.6; };
 const trace = (f: Fault, y: number) => f.x + f.bow * ((y - f.y) / f.L) ** 2 + 420 * noise(y / 5200, f.s, 0.5, 77) + 130 * noise(y / 1300, f.s, 0.5, 78);
 export function lifted(fs: Fault[], x: number, y: number, bend = 15000): number { let h = 0; for (const f of fs) { const t = throwAt(f, y); if (!t) continue; const d = (x - trace(f, y)) * f.up; h += d > 0 ? t * smooth(0, 160, d) * Math.exp(-d / bend) : -0.07 * t * Math.exp(d / (bend * 0.35)); } return h; }

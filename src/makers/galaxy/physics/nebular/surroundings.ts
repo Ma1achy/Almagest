@@ -45,7 +45,7 @@ export interface Front { radius: number; speed: number; r: Float64Array; ln: Flo
 export function carryFront(e: Surroundings, t: number, n: number, E: number, M: number, dirs = SECTORS): Front {
   const rows = vectors(e, n, 0);
   const k = dirs.length, r = new Float64Array(k), v = new Float64Array(k), ln = new Float64Array(k), col = new Float64Array(k), cool = new Float64Array(k), f = dirs.map(d => exp(rbBlast(d, rows)));
-  const mean = f.reduce((s, x) => s + x, 0) / k, free = 1.0227e-3 * sqrt(10 * E * 1e51 / (3 * M * 1.989e33)) / 1e5;   // pc per kyr
+  const mean = f.reduce((s, x) => s + x, 0) / k, free = 1.0227e-3 * sqrt(10 * E * 1e51 / (3 * M * 1.989e33)) / 1e5;
   const weights = f.map(x => sqrt(x / mean)), contrast = layerContrast(e);
   const p: Vector3 = [0, 0, 0];
   r.fill(max(1e-3, free * min(t, 0.02)));
@@ -75,13 +75,8 @@ export function carryFront(e: Surroundings, t: number, n: number, E: number, M: 
   const avg = (x: Float64Array) => x.reduce((s, y) => s + y, 0) / k;
   return { radius: avg(r), speed: avg(v) * 977.8, r, ln, v: v.map(x => x * 977.8), column: col };
 }
-/** log10 of swept column (pc x cm^-3) over what a shock of v km/s needs to cool; 0 where a shell forms in even gas. */
 export const cooled = (column: number, v: number) => log10(max(column, 1e-6)) + 0.39 - 4.2 * log10(max(v / 100, 0.05));
 
-/**
- * The build's own front, without clumps: pace of every step (pc for a front in the plain gas) that keeps the mean radius
- * on R 4^(s/steps - 1), and the state it ends in.
- */
 export function paces(e: Surroundings, R: number, steps: number, stretch = 0, axis: Vector3 = [0, 0, 1], dirs = SECTORS) {
   const k = dirs.length, r = new Float64Array(k).fill(R / 4), v = new Float64Array(k).fill(1), ln = new Float64Array(k), col = new Float64Array(k).fill(R / 12), out: number[] = [];
   const contrast = layerContrast(e);
@@ -122,10 +117,6 @@ export function paces(e: Surroundings, R: number, steps: number, stretch = 0, ax
   return { paces: out, r, v, ln, column: col };
 }
 
-/**
- * H-alpha, [O III] 5007, [N II] pair, [S II] pair with [O I], erg/s, and the share of directions that have cooled,
- * for a front of mean speed V in gas n. nitrogen: over the shock table's own.
- */
 export function sectorLight(e: Surroundings, R: number, V: number, n: number, soft: number, steps = 32, dirs = SECTORS, nitrogen = 1) {
   const s = paces(e, R, steps, 0, [0, 0, 1], dirs), mean = s.v.reduce((a, x) => a + x, 0) / dirs.length, area = 4 * PI * 3.0857e18 ** 2;
   let ha = 0, o3 = 0, n2 = 0, s2 = 0, share = 0, fast = 0;

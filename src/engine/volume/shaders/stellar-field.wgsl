@@ -31,8 +31,7 @@ fn l_peak(i: u32) -> Light { return bitcast<vec3f>(vec3u(peak[i], peak[i+1u], pe
 fn l_mul(a: Light, b: Light) -> Light { return a * b; }
 // #light-layers end
 fn spectrum(pop: u32) -> Light { return l_peak(32u*stellar_sys + 8u+3u*pop); }
-// Share of the light of the stars over 1 Gyr (0) and of .1-1 Gyr (1) that is drawn star by
-// star (makers/galaxy/subsystems/near/field.ts), by the row of dv_drawn; under 0: none is.
+// source: makers/galaxy/subsystems/near/field.ts, stellar shares by age
 var<private> dv_drawn: f32 = -1.;
 fn left_of(group: u32, light: Light) -> Light {
   if (dv_drawn < 0.) { return light; }

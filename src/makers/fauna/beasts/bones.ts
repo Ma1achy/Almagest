@@ -3,11 +3,23 @@ import { type Form, type Reach, hipOf } from './form';
 
 export interface Chain { reach: number; copy: number; row: number;   side: number; az: number; u: number;   p: Vector3[];   x: Vector3[];   l: number[] }
 export interface Skel { spine: Vector3[]; up: Vector3[]; chains: Chain[]; hip: number }
+type Radians = number;
+type UnitShare = number;
 export interface Ask {
-  /** Core: shift, turn about its middle (yaw, pitch, roll), sideways bend, and curl into a ring 0..1. */ at?: Vector3; turn?: Vector3; bend?: number; curl?: number;   wave?: (u: number) => number;
-    foot?: (i: number, c: Chain) => Vector3 | undefined;
-  /** Each head: 0 as carried .. 1 mouth at the ground; bearing and height it looks to, rad; or a point its mouth goes to. */ graze?: number | ((i: number) => number); look?: (i: number) => [number, number]; mouth?: (i: number) => Vector3 | undefined; gape?: number;
-  /** Wings: stroke angle at root and at tip, rad; folded 0..1. */ stroke?: (i: number) => [number, number, number];   lag?: (i: number, s: number) => [number, number]; fold?: number }
+  at?: Vector3;
+  turn?: [yawRad: Radians, pitchRad: Radians, rollRad: Radians];
+  bend?: number;
+  curl?: UnitShare;
+  wave?: (u: number) => number;
+  foot?: (i: number, c: Chain) => Vector3 | undefined;
+  graze?: UnitShare | ((i: number) => UnitShare);
+  look?: (i: number) => [bearingRad: Radians, heightRad: Radians];
+  mouth?: (i: number) => Vector3 | undefined;
+  gape?: number;
+  stroke?: (i: number) => [rootRad: Radians, tipRad: Radians, sweepRad: Radians];
+  lag?: (i: number, s: number) => [number, number];
+  fold?: UnitShare;
+}
 const cr = (g: number[], u: number): number => { const n = g.length - 1, x = sat(u) * n, i = Math.min(n - 1, Math.floor(x)), f = x - i, a = g[Math.max(0, i - 1)]!, p = g[i]!, q = g[i + 1]!, d = g[Math.min(n, i + 2)]!; return 0.5 * (2 * p + (q - a) * f + (2 * a - 5 * p + 4 * q - d) * f * f + (3 * p - a - 3 * q + d) * f * f * f); };
 export const girth = (f: Form, u: number): number => Math.max(0.012, cr(f.core.girth, u));
 export const SPINE = 12;

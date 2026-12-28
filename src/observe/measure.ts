@@ -1,8 +1,10 @@
 import { ARCSEC, STEP_NM, type Spectrum } from './light';
 import { answer, area, darkRate, type Gain, type Gear } from './gear';
 
-/** Electrons a second from light at the front of the lens: photons a second, m2 and nm by the answer of each colour. */
-export function electrons(g: Gear, light: Spectrum): number[] {
+type ElectronsPerSecond = number;
+type Seconds = number;
+
+export function electrons(g: Gear, light: Spectrum): ElectronsPerSecond[] {
   const m2 = area(g.optics);
   return answer(g).map(a => { let sum = 0; for (let i = 0; i < a.length; i++) sum += a[i]! * light[i]!; return sum * STEP_NM * m2; });
 }
@@ -12,8 +14,8 @@ export const shares = (g: Gear) => g.sensor.qe.length === 3 ? [.25, .5, .25] : [
 
 export interface Exposure { seconds: number; count: number; gain?: number }
 export interface Scene {
-  /** Light of the sky, a steradian. */ sky: Spectrum;
-    airC?: number;
+  sky: Spectrum;
+  airC?: number;
 }
 export const gainOf = (g: Gear, e: Exposure): Gain => g.sensor.gains[e.gain ?? 0] ?? g.sensor.gains[0];
 export function pixelNoise(g: Gear, s: Scene, e: Exposure) {
@@ -39,8 +41,7 @@ export function patchSignal(g: Gear, patch: Spectrum, pixels: number, s: Scene, 
   });
   return Math.sqrt(square);
 }
-/** Seconds after which noise of reading is a tenth of the sky's (as a variance), in the best lit colour. */
-export function skyLimited(g: Gear, s: Scene, gain?: number, times = 10) {
+export function skyLimited(g: Gear, s: Scene, gain?: number, times = 10): Seconds {
   const n = pixelNoise(g, s, { seconds: 1, count: 1, gain });
   return times * n[0]!.read / Math.max(...n.map(x => x.sky + x.dark));
 }

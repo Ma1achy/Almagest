@@ -1,10 +1,4 @@
-// R15 measured, not assumed: what baking a GAMER octave into trilinear
-// voxels costs at filament cores, as displayed 8-bit levels, versus voxels
-// per sheared period. GAMER's transform T(z) = (floor^2 + z^2)^(-alpha/2)
-// (floor 0.1, alpha 2) amplifies an interpolation error of z by up to
-// alpha / (2 floor) at the cores. BRICKS.md 4.3 derived ~32 voxels per
-// sheared period for <= 1 level; this test measures it. The S2b near-eye
-// coarse-octave cache stays in reserve; its go/no-go reads this number.
+// source: BRICKS.md §4.3 and R15, GAMER transform (floor² + z²)^(−alpha/2), floor 0.1, alpha 2
 import { describe, expect, test } from 'vitest';
 import { GAMER_DEFAULTS, GAMER_OCTAVE_RMS, gamerNoise, gamerT } from '../../../../../src/makers/galaxy/physics/dust/gamer';
 
@@ -14,7 +8,6 @@ const level = (lin: number) => Math.round(255 * srgb(Math.min(Math.max(lin, 0), 
 export function bakeError(n: number, stretch = 2) {
   const g = GAMER_DEFAULTS;
   const z = (x: number) => gamerNoise(stretch * x, 0.37, 0.71) / GAMER_OCTAVE_RMS;
-  // Mean of T over the line normalises Phi to unit mean.
   const N = 200000, L = 40;
   let mean = 0;
   for (let i = 0; i < N; i++) mean += gamerT(z((i + 0.5) * L / N), g);
@@ -41,7 +34,7 @@ describe('vt bake error (R15, decides S2b)', () => {
     console.log('vt-bake-error (voxels per sheared period -> core level error max / p99):\n' + rows.map(r => `  ${r.n}: ${r.max} / ${r.p99} (${r.cores} core samples)`).join('\n'));
     for (let i = 1; i < rows.length; i++) expect(rows[i]!.p99).toBeLessThanOrEqual(rows[i - 1]!.p99);
     const threshold = rows.find(r => r.p99 <= 1)?.n ?? Infinity;
-    // Measured 2026-12-19: 64 voxels per sheared period for <= 1 level (32 gives 2).
+    // source: measured 2026-12-19, 64 voxels per sheared period for at most one level of error, two at 32
     expect(threshold).toBe(64);
   });
 });

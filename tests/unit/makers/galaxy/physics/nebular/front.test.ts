@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { ALPHA_B, PC_CM } from '../../../../../../src/makers/galaxy/physics/gas/light/ionisation';
 import {
-  buildFrontMap, clusterQ, C_II, ionisedDensity, ionisedShare, MYR_S, octDecode, octEncode, octWrap, Q_PER_SFR,
+  buildFrontMap, clusterQ, C_II, ionisedDensity, ionisedShare, MYR_S, Q_PER_SFR,
   shellVolume, solveMean, windRadius, type FrontMap, type GasDensity,
 } from '../../../../../../src/makers/galaxy/physics/nebular/front';
+import { octDecode, octEncode, octWrap } from '../../../../../../src/makers/galaxy/physics/nebular/octa';
 import { packFrontMap, walkHii, type HiiRegion } from '../../../../../../src/kinds/nebula/hii/map';
 
 export const lumpy = (n0: number, sigma: number, scale = 1): GasDensity => {
@@ -35,7 +36,7 @@ describe('front map', () => {
   it('follows the Spitzer expansion law in even gas', () => {
     const q = 1e49, n0 = 300;
     for (const age of [0.1, 0.3, 1]) {
-      // Warm gas alone, as Spitzer has it; the light and wind of the stars push the front a little further.
+      // source: Spitzer expansion in warm gas.
       const m = buildFrontMap({ q, ageMyr: age, rMax: 40, force: 0 }, () => n0, 4, 4000, 0.005);
       const pushed = buildFrontMap({ q, ageMyr: age, rMax: 40 }, () => n0, 4, 4000, 0.005);
       expect(pushed.meanR).toBeGreaterThan(m.meanR); expect(pushed.meanR).toBeLessThan(1.2 * m.meanR);

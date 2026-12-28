@@ -25,8 +25,8 @@ test('a cloud splits an emitting step at its physical depth and leaves nearer so
 });
 
 test('midpoint transport converges for a source behind a density gradient', () => {
-  // k(s) = 2s/L², integrated tau = (s/L)². Source j(s) = 1.
-  const truth = 10 * 0.746824132812427; // integral of exp(-x²), 0..1
+  // source: k(s) = 2s/L², integrated optical depth (s/L)² for j(s) = 1
+  const truth = 10 * 0.746824132812427; // source: integral of exp(−x²) from 0 to 1
   const error = (ds: number) => Math.abs(truth - fineTransport(10, s => ({
     extinction: [s / 50, 0, 0], emission: [1, 0, 0],
   }), [], ds).light[0]!);

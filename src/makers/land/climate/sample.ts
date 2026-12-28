@@ -5,7 +5,8 @@ import { gridOf } from './grid';
 import type { ClimateRecord } from './record';
 import { riverSwellAt, routeRivers, type RiverNetwork } from './rivers';
 import { noonTurnAt, share, sunHeightAt, type ClimateSky } from './sky';
-import { MONTHS, solveClimateSteps, type ClimateSolution, type SolveOptions } from './solve';
+import { solveClimateSteps } from './solve';
+import { MONTHS, type ClimateSolution, type SolveOptions } from './solve/state';
 import { CLIMATE_ZONES, classifyClimateZone, drynessIndex, type ClimateZoneName } from './zones';
 
 export interface WorldClimate {

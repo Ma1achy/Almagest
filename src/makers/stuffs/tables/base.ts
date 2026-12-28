@@ -5,214 +5,45 @@ import { hairLight } from '../hair';
 import { LAND_LIGHT, LAND_UM as LAND_GRID_UM } from '../land-light';
 import { leafLight } from '../leaves';
 import { PAINT_UM, paintIn } from '../paint';
-
-const SRC_GRAINS = 'PRIOR: Mavko, Mukerji & Dvorkin, The Rock Physics Handbook; Deer, Howie & Zussman mineral constants';
-const SRC_ROCKS = 'PRIOR: Mavko et al. Rock Physics Handbook & Jaeger, Cook & Zimmerman, Fundamentals of Rock Mechanics';
-const SRC_EARTHS = 'PRIOR: soil dynamics small-strain shear speed tables & Embleton, Piercy & Daigle (1983), JASA 74, 1239';
-const SRC_SNOW = 'PRIOR: Mellor (1975), review of basic snow mechanics & Warren & Brandt (2008) ice constants';
-const SRC_HANDBOOK = 'PRIOR: CRC Handbook of Chemistry and Physics & Ashby Materials Selection in Mechanical Design';
-const SRC_LIVING = 'PRIOR: Niklas (1992) Plant Biomechanics & Wainwright et al. Mechanical Design in Organisms';
-const SRC_BUILDINGS = 'architecture/matter.ts (cloud/architecture 3b760193d): likely values, not measured';
-const SRC_PLANTS = 'living-ground/species.ts (cloud/living-places adea8756b): likely values, not measured';
-const SRC_LEAVES = 'core/light/pigment.ts up to 0.75 um; beyond it leaf water absorption from memory';
-const SRC_CRAFT = 'space-builders/src/mats.rs (cloud/space-stations 1352827d9): round values from memory';
-const SRC_METALS = 'PRIOR: complex index from memory of Johnson & Christy (1974) and Palik handbook tables';
-const SRC_CLOSE = 'cloud/ground-close src/kinds.rs in the visible from memory; infrared PRIOR';
-const SRC_PAINT = 'cloud/spacecraft src/mats.rs, typed from memory';
-const SRC_PRIOR = 'PRIOR: from memory of published handbook ranges';
-const SRC_LAND = 'body/land/spectra.ts (cloud/planet-land-2), typed from memory of library spectra';
-const SRC_HAIR = 'makers/stuffs/hair.ts: d Eon (2011) hair pigment absorption from memory';
-const SRC_BEASTS = 'animals-2/coats/red-deer.coat (cloud/animals-2 540087f4c): visible and wet tissue from memory';
-const SRC_MAKERS = 'cloud/ground-close bf3e85e17 (kinds.rs): three-channel maker basis, not measured';
-const SRC_RADIO = 'PRIOR: Olhoeft & Strangway (1975) & Ulaby, Moore & Fung radar dielectric tables';
-
-const EL_BASALT = mixElementShares([
-  { elements: formulaElements('Ca Al2 Si2 O8'), massShare: 0.28 },
-  { elements: formulaElements('Na Al Si3 O8'), massShare: 0.22 },
-  { elements: formulaElements('Ca Mg Si2 O6'), massShare: 0.26 },
-  { elements: formulaElements('Fe Si O3'), massShare: 0.14 },
-  { elements: formulaElements('Fe3 O4'), massShare: 0.10 },
-]);
-const EL_SANDSTONE = mixElementShares([
-  { elements: formulaElements('Si O2'), massShare: 0.84 },
-  { elements: formulaElements('K Al Si3 O8'), massShare: 0.08 },
-  { elements: formulaElements('K Al3 Si3 O12 H2'), massShare: 0.05 },
-  { elements: formulaElements('Fe2 O3'), massShare: 0.03 },
-]);
-const EL_SHALE = mixElementShares([
-  { elements: formulaElements('K Al3 Si3 O12 H2'), massShare: 0.52 },
-  { elements: formulaElements('Si O2'), massShare: 0.28 },
-  { elements: formulaElements('Mg3 Fe2 Al2 Si3 O18 H8'), massShare: 0.14 },
-  { elements: formulaElements('C50 H55 N4 O22'), massShare: 0.06 },
-]);
-const EL_SOIL = mixElementShares([
-  { elements: formulaElements('Si O2'), massShare: 0.48 },
-  { elements: formulaElements('K Al3 Si3 O12 H2'), massShare: 0.34 },
-  { elements: formulaElements('Fe O2 H'), massShare: 0.08 },
-  { elements: formulaElements('C50 H55 N4 O22'), massShare: 0.10 },
-]);
-const EL_CELLULOSE = formulaElements('C6 H10 O5');
-const EL_LEAF = mixElementShares([
-  { elements: formulaElements('H2 O'), massShare: 0.72 },
-  { elements: EL_CELLULOSE, massShare: 0.26 },
-  { elements: formulaElements('C55 H72 Mg N4 O5'), massShare: 0.02 },
-]);
-const EL_KERATIN = formulaElements('C44 H70 N12 O14 S');
-const EL_SODA_GLASS = mixElementShares([
-  { elements: formulaElements('Si O2'), massShare: 0.73 },
-  { elements: formulaElements('Na2 O'), massShare: 0.14 },
-  { elements: formulaElements('Ca O'), massShare: 0.10 },
-  { elements: formulaElements('Mg O'), massShare: 0.03 },
-]);
-const EL_FIRED_CLAY = mixElementShares([
-  { elements: formulaElements('Al2 Si2 O7'), massShare: 0.62 },
-  { elements: formulaElements('Si O2'), massShare: 0.30 },
-  { elements: formulaElements('Fe2 O3'), massShare: 0.08 },
-]);
-const EL_LIME_MORTAR = mixElementShares([
-  { elements: formulaElements('Ca C O3'), massShare: 0.35 },
-  { elements: formulaElements('Si O2'), massShare: 0.65 },
-]);
-const EL_CONCRETE = mixElementShares([
-  { elements: formulaElements('Ca3 Si2 O9 H4'), massShare: 0.32 },
-  { elements: formulaElements('Si O2'), massShare: 0.68 },
-]);
-const EL_STEEL = mixElementShares([
-  { elements: formulaElements('Fe'), massShare: 0.992 },
-  { elements: formulaElements('C'), massShare: 0.008 },
-]);
-const EL_PAINT_ZINC = mixElementShares([
-  { elements: formulaElements('Zn O'), massShare: 0.55 },
-  { elements: formulaElements('C10 H16 O4'), massShare: 0.45 },
-]);
-const EL_PAINT_LEAD = mixElementShares([
-  { elements: formulaElements('Pb3 O4'), massShare: 0.65 },
-  { elements: formulaElements('C18 H30 O2'), massShare: 0.35 },
-]);
-const EL_PAINT_ORG = formulaElements('C12 H18 O4');
-
-function landRowSeed(row: { readonly id: string; readonly rock: boolean; readonly sent: readonly number[] }): StuffSeed {
-  const inertia = row.rock ? 2200 : 350;
-  if (row.id === 'sandstone') {
-    return {
-      id: row.id, kind: 'rock', bonding: 'oxide-silicate', elements: EL_SANDSTONE, elementsSource: SRC_ROCKS,
-      densityKgM3: 2300, grainDensityKgM3: 2650, bodySource: SRC_ROCKS, youngPa: 18e9, poisson: 0.2, lossFactor: 0.02, flowResistancePaSM2: 1e9,
-      pullPa: 4e6, pushPa: 55e6, strengthSource: SRC_ROCKS, meltingK: 1870, heatHeldJKgK: 780, inertiaJm2Ks05: inertia, thermalSource: SRC_ROCKS,
-      wavelengthUm: LAND_GRID_UM, sent: row.sent, index: 1.5, christiansenUm: 7.4, opticsSource: SRC_LAND,
-      grainM: 3e-4, hardnessMohs: 6.5, permittivity: 4.8, lossTangent: 0.008, radioSource: SRC_RADIO,
-    };
-  }
-  if (row.id === 'shale') {
-    return {
-      id: row.id, kind: 'rock', bonding: 'oxide-silicate', elements: EL_SHALE, elementsSource: SRC_ROCKS,
-      densityKgM3: 2450, grainDensityKgM3: 2680, bodySource: SRC_ROCKS, youngPa: 20e9, poisson: 0.25, lossFactor: 0.02,
-      pullPa: 5e6, pushPa: 65e6, strengthSource: SRC_ROCKS, meltingK: 1450, heatHeldJKgK: 820, inertiaJm2Ks05: inertia, thermalSource: SRC_ROCKS,
-      wavelengthUm: LAND_GRID_UM, sent: row.sent, index: 1.5, christiansenUm: 7.9, opticsSource: SRC_LAND,
-      grainM: 4e-6, hardnessMohs: 3.0, permittivity: 5.6, lossTangent: 0.02, radioSource: SRC_RADIO,
-    };
-  }
-  if (row.id === 'leaves') {
-    return {
-      id: row.id, kind: 'plant', bonding: 'organic', elements: EL_LEAF, elementsSource: SRC_LIVING,
-      densityKgM3: 800, grainDensityKgM3: 1150, bodySource: SRC_LIVING, youngPa: 2e8, poisson: 0.4, lossFactor: 0.1,
-      pullPa: 6e6, pushPa: 4e6, strengthSource: SRC_LIVING, heatHeldJKgK: 2800, inertiaJm2Ks05: inertia, thermalSource: SRC_LIVING,
-      wavelengthUm: LAND_GRID_UM, sent: row.sent, index: 1.5, opticsSource: SRC_LAND,
-      grainM: 5e-5, permittivity: 18, lossTangent: 0.15, radioSource: SRC_RADIO,
-    };
-  }
-  if (row.id === 'snow') {
-    return {
-      id: row.id, kind: 'ice', bonding: 'volatile-ice', formula: 'H2 O', elements: formulaElements('H2 O'), elementsSource: SRC_SNOW,
-      densityKgM3: 400, grainDensityKgM3: 917, looseHeap: true, bodySource: SRC_SNOW, youngPa: 2e8, poisson: 0.25, lossFactor: 0.1, flowResistancePaSM2: 3e4,
-      bed: { bearingPa: 1e5, pieceM: 5e-3, frozenTogether: true }, pullPa: 8e4, pushPa: 4e5, strengthSource: SRC_SNOW, meltingK: 273.15, boilingK: 373.15, heatHeldJKgK: 2090, inertiaJm2Ks05: inertia, thermalSource: SRC_SNOW,
-      wavelengthUm: LAND_GRID_UM, sent: row.sent, index: 1.5, opticsSource: SRC_LAND,
-      grainM: 1.2e-3, hardnessMohs: 1.5, permittivity: 1.75, lossTangent: 0.0008, radioSource: SRC_RADIO,
-    };
-  }
-  if (row.id === 'dry ice') {
-    return {
-      id: row.id, kind: 'ice', bonding: 'volatile-ice', formula: 'C O2', elements: formulaElements('C O2'), elementsSource: SRC_HANDBOOK,
-      densityKgM3: 1200, grainDensityKgM3: 1560, looseHeap: true, bodySource: SRC_HANDBOOK, youngPa: 1e9, poisson: 0.3, lossFactor: 0.05, flowResistancePaSM2: 3e4,
-      bed: { bearingPa: 1e5, pieceM: 1e-3, frozenTogether: true }, pullPa: 4e5, pushPa: 2.5e6, strengthSource: SRC_HANDBOOK, meltingK: 216.58, boilingK: 194.7, heatHeldJKgK: 1350, inertiaJm2Ks05: inertia, thermalSource: SRC_HANDBOOK,
-      wavelengthUm: LAND_GRID_UM, sent: row.sent, index: 1.5, opticsSource: SRC_LAND,
-      grainM: 5e-4, hardnessMohs: 2.0, permittivity: 2.1, lossTangent: 0.0005, radioSource: SRC_RADIO,
-    };
-  }
-  if (row.id === 'old ice' || row.id === 'ice stain' || row.id === 'first ice stain') {
-    return {
-      id: row.id, kind: 'ice', bonding: 'volatile-ice', formula: 'H2 O', elements: formulaElements('H2 O'), elementsSource: SRC_SNOW,
-      densityKgM3: 880, grainDensityKgM3: 917, bodySource: SRC_SNOW, youngPa: 8e9, poisson: 0.33, lossFactor: 0.015,
-      pullPa: 1.2e6, pushPa: 8e6, strengthSource: SRC_SNOW, meltingK: 273.15, boilingK: 373.15, heatHeldJKgK: 2090, inertiaJm2Ks05: inertia, thermalSource: SRC_SNOW,
-      wavelengthUm: LAND_GRID_UM, sent: row.sent, index: 1.5, opticsSource: SRC_LAND,
-      grainM: 3e-3, hardnessMohs: 1.8, permittivity: 3.05, lossTangent: 0.001, radioSource: SRC_RADIO,
-    };
-  }
-  if (row.id === 'blue ice') {
-    return {
-      id: row.id, kind: 'ice', bonding: 'volatile-ice', formula: 'H2 O', elements: formulaElements('H2 O'), elementsSource: SRC_SNOW,
-      densityKgM3: 917, grainDensityKgM3: 917, bodySource: SRC_SNOW, youngPa: 9.3e9, poisson: 0.33, lossFactor: 0.01,
-      pullPa: 1.8e6, pushPa: 12e6, strengthSource: SRC_SNOW, meltingK: 273.15, boilingK: 373.15, heatHeldJKgK: 2090, inertiaJm2Ks05: inertia, thermalSource: SRC_SNOW,
-      wavelengthUm: LAND_GRID_UM, sent: row.sent, index: 1.5, opticsSource: SRC_LAND,
-      grainM: 8e-3, hardnessMohs: 1.8, permittivity: 3.15, lossTangent: 0.0009, radioSource: SRC_RADIO,
-    };
-  }
-  if (row.id === 'gravel') {
-    return {
-      id: row.id, kind: 'soil', bonding: 'oxide-silicate', elements: EL_BASALT, elementsSource: SRC_EARTHS,
-      densityKgM3: 1800, grainDensityKgM3: 2650, looseHeap: true, bodySource: SRC_EARTHS, youngPa: 2.8e8, poisson: 0.25, lossFactor: 0.05, flowResistancePaSM2: 1e4,
-      bed: { bearingPa: 2e5, pieceM: 2e-2 }, pullPa: 1e3, pushPa: 6e5, strengthSource: SRC_EARTHS, meltingK: 1550, heatHeldJKgK: 800, heatLedWMK: 0.5, thermalSource: SRC_EARTHS,
-      wavelengthUm: LAND_GRID_UM, sent: row.sent, index: 1.5, christiansenUm: 8.1, opticsSource: SRC_LAND,
-      grainM: 2e-2, hardnessMohs: 6.0, permittivity: 3.8, lossTangent: 0.01, radioSource: SRC_RADIO,
-    };
-  }
-  if (row.id === 'dark sand') {
-    return {
-      id: row.id, kind: 'soil', bonding: 'oxide-silicate', elements: EL_BASALT, elementsSource: SRC_EARTHS,
-      densityKgM3: 1600, grainDensityKgM3: 2650, looseHeap: true, bodySource: SRC_EARTHS, youngPa: 9e7, poisson: 0.25, lossFactor: 0.06, flowResistancePaSM2: 2e5,
-      bed: { bearingPa: 6e4, pieceM: 9e-4 }, pullPa: 5e2, pushPa: 3e5, strengthSource: SRC_EARTHS, meltingK: 1500, heatHeldJKgK: 800, inertiaJm2Ks05: inertia, thermalSource: SRC_EARTHS,
-      wavelengthUm: LAND_GRID_UM, sent: row.sent, index: 1.5, christiansenUm: 8.3, opticsSource: SRC_LAND,
-      grainM: 3e-4, hardnessMohs: 6.0, permittivity: 3.4, lossTangent: 0.012, radioSource: SRC_RADIO,
-    };
-  }
-  if (row.id === 'stained soil' || row.id === 'shade') {
-    return {
-      id: row.id, kind: row.id === 'shade' ? 'synthetic' : 'soil', bonding: 'oxide-silicate', elements: EL_SOIL, elementsSource: SRC_EARTHS,
-      densityKgM3: 1400, grainDensityKgM3: 2650, looseHeap: true, bodySource: SRC_EARTHS, youngPa: 6e7, poisson: 0.3, lossFactor: 0.1, flowResistancePaSM2: 2e5,
-      bed: { bearingPa: 1.5e5, pieceM: 4e-3 }, pullPa: 8e3, pushPa: 2e5, strengthSource: SRC_EARTHS, meltingK: 1500, heatHeldJKgK: 920, inertiaJm2Ks05: inertia, thermalSource: SRC_EARTHS,
-      wavelengthUm: LAND_GRID_UM, sent: row.sent, index: 1.5, christiansenUm: 7.9, opticsSource: SRC_LAND,
-      grainM: 8e-5, permittivity: 3.6, lossTangent: 0.025, radioSource: SRC_RADIO,
-    };
-  }
-  if (row.id === 'sulphur ash') {
-    const elS = mixElementShares([{ elements: formulaElements('S'), massShare: 0.6 }, { elements: formulaElements('S O2'), massShare: 0.4 }]);
-    return {
-      id: row.id, kind: 'soil', bonding: 'sulphide-halide', elements: elS, elementsSource: SRC_EARTHS,
-      densityKgM3: 1300, grainDensityKgM3: 2070, looseHeap: true, bodySource: SRC_EARTHS, youngPa: 3.4e7, poisson: 0.3, lossFactor: 0.12, flowResistancePaSM2: 4e5,
-      bed: { bearingPa: 2e4, pieceM: 5e-5 }, pullPa: 2e3, pushPa: 1.5e5, strengthSource: SRC_EARTHS, meltingK: 388, boilingK: 717.8, heatHeldJKgK: 710, inertiaJm2Ks05: inertia, thermalSource: SRC_HANDBOOK,
-      wavelengthUm: LAND_GRID_UM, sent: row.sent, index: 1.5, opticsSource: SRC_LAND,
-      grainM: 5e-5, hardnessMohs: 2.0, permittivity: 2.7, lossTangent: 0.004, radioSource: SRC_RADIO,
-    };
-  }
-  if (!row.rock) {
-    return {
-      id: row.id, kind: 'soil', bonding: 'oxide-silicate', elements: EL_BASALT, elementsSource: SRC_EARTHS,
-      densityKgM3: 1300, grainDensityKgM3: 2650, looseHeap: true, bodySource: SRC_EARTHS, youngPa: 3.4e7, poisson: 0.3, lossFactor: 0.12, flowResistancePaSM2: 4e5,
-      bed: { bearingPa: 2e4, pieceM: 5e-5 }, pullPa: 1e3, pushPa: 1.8e5, strengthSource: SRC_EARTHS, meltingK: 1480, heatHeldJKgK: 800, inertiaJm2Ks05: inertia, thermalSource: SRC_EARTHS,
-      wavelengthUm: LAND_GRID_UM, sent: row.sent, index: 1.5, christiansenUm: 8.3, opticsSource: SRC_LAND,
-      grainM: 4.5e-5, hardnessMohs: 6.0, permittivity: 2.8, lossTangent: 0.009, radioSource: SRC_RADIO,
-    };
-  }
-  return {
-    id: row.id, kind: 'rock', bonding: 'oxide-silicate', elements: EL_BASALT, elementsSource: SRC_ROCKS,
-    densityKgM3: 2900, grainDensityKgM3: 2980, bodySource: SRC_ROCKS, youngPa: 70e9, poisson: 0.25, lossFactor: 0.008,
-    pullPa: 11e6, pushPa: 160e6, strengthSource: SRC_ROCKS, meltingK: 1470, boilingK: 3100, heatHeldJKgK: 840, inertiaJm2Ks05: inertia, thermalSource: SRC_ROCKS,
-    wavelengthUm: LAND_GRID_UM, sent: row.sent, index: 1.5, christiansenUm: 8.4, opticsSource: SRC_LAND,
-    grainM: 1.2e-3, hardnessMohs: 6.0, permittivity: 7.5, lossTangent: 0.014, radioSource: SRC_RADIO,
-  };
-}
+import {
+  SRC_GRAINS,
+  SRC_ROCKS,
+  SRC_EARTHS,
+  SRC_SNOW,
+  SRC_HANDBOOK,
+  SRC_LIVING,
+  SRC_BUILDINGS,
+  SRC_PLANTS,
+  SRC_LEAVES,
+  SRC_CRAFT,
+  SRC_METALS,
+  SRC_CLOSE,
+  SRC_PAINT,
+  SRC_PRIOR,
+  SRC_LAND,
+  SRC_HAIR,
+  SRC_BEASTS,
+  SRC_MAKERS,
+  SRC_RADIO,
+  EL_BASALT,
+  EL_SANDSTONE,
+  EL_SHALE,
+  EL_SOIL,
+  EL_CELLULOSE,
+  EL_LEAF,
+  EL_KERATIN,
+  EL_SODA_GLASS,
+  EL_FIRED_CLAY,
+  EL_LIME_MORTAR,
+  EL_CONCRETE,
+  EL_STEEL,
+  EL_PAINT_ZINC,
+  EL_PAINT_LEAD,
+  EL_PAINT_ORG,
+} from './ingredients';
+import { landRowSeed, LAND_ROWS } from './land';
 
 const MAKER_UM = [0.35, ...[...PAINT_UM].reverse(), 5, 8], makerSent = (k: 0 | 1 | 2) => MAKER_UM.map(um => um > 5 ? 0.05 : paintIn(um)[k]);
-const LAND_ROWS = Object.entries(LAND_LIGHT).filter(([id]) => id !== 'basalt').map(([id, light]) => ({ id, ...light }));
 const OAK_LEAF = leafLight({ chl: 46, car: 11, ant: 1, brown: 0.02 });
 const FERN_LEAF = leafLight({ chl: 38, car: 10, ant: 0, brown: 0.01 });
 const MOSS_LEAF = leafLight({ chl: 34, car: 11, ant: 0, brown: 0.03 });
@@ -460,14 +291,16 @@ export const BASE_STUFF_SEEDS: readonly StuffSeed[] = [
   {
     id: 'fine snow', kind: 'ice', bonding: 'volatile-ice', formula: 'H2 O', elements: formulaElements('H2 O'), elementsSource: SRC_SNOW,
     densityKgM3: 150, grainDensityKgM3: 917, looseHeap: true, bodySource: SRC_SNOW, youngPa: 1e6, poisson: 0.2, lossFactor: 0.3, flowResistancePaSM2: 1e4,
-    bed: { bearingPa: 3e3, pieceM: 4e-3, frozenTogether: true }, pullPa: 1.2e4, pushPa: 4e4, strengthSource: SRC_SNOW, meltingK: 273.15, boilingK: 373.15, heatHeldJKgK: 2090, inertiaJm2Ks05: 300, thermalSource: SRC_SNOW,
+    bed: { bearingPa: 3e3, pieceM: 4e-3, frozenTogether: true }, pullPa: 1.2e4, pushPa: 4e4, strengthSource: SRC_SNOW,
+    meltingK: 273.15, boilingK: 373.15, heatHeldJKgK: 2090, inertiaJm2Ks05: 300, thermalSource: SRC_SNOW,
     wavelengthUm: ROCK_GRID_UM, sent: [0.96, 0.975, 0.97, 0.95, 0.88, 0.60, 0.14, 0.13, 0.01], index: 1.31, scatterPerM: 6000, opticsSource: SRC_PRIOR,
     grainM: 2e-4, hardnessMohs: 1.2, permittivity: 1.28, lossTangent: 0.0004, radioSource: SRC_RADIO,
   },
   {
     id: 'old snow', kind: 'ice', bonding: 'volatile-ice', formula: 'H2 O', elements: formulaElements('H2 O'), elementsSource: SRC_SNOW,
     densityKgM3: 400, grainDensityKgM3: 917, looseHeap: true, bodySource: SRC_SNOW, youngPa: 2e8, poisson: 0.25, lossFactor: 0.1, flowResistancePaSM2: 3e4,
-    bed: { bearingPa: 1e5, pieceM: 5e-3, frozenTogether: true }, pullPa: 8e4, pushPa: 4e5, strengthSource: SRC_SNOW, meltingK: 273.15, boilingK: 373.15, heatHeldJKgK: 2090, inertiaJm2Ks05: 600, thermalSource: SRC_SNOW,
+    bed: { bearingPa: 1e5, pieceM: 5e-3, frozenTogether: true }, pullPa: 8e4, pushPa: 4e5, strengthSource: SRC_SNOW,
+    meltingK: 273.15, boilingK: 373.15, heatHeldJKgK: 2090, inertiaJm2Ks05: 600, thermalSource: SRC_SNOW,
     wavelengthUm: ROCK_GRID_UM, sent: [0.90, 0.92, 0.90, 0.85, 0.70, 0.30, 0.04, 0.04, 0.01], index: 1.31, scatterPerM: 1500, opticsSource: SRC_PRIOR,
     grainM: 1.5e-3, hardnessMohs: 1.5, permittivity: 1.75, lossTangent: 0.0008, radioSource: SRC_RADIO,
   },
@@ -514,7 +347,9 @@ export const BASE_STUFF_SEEDS: readonly StuffSeed[] = [
     grainM: 6e-5, hardnessMohs: 2.8, permittivity: 3.8, lossTangent: 0.018, radioSource: SRC_RADIO,
   },
   {
-    id: 'ochre wash', kind: 'coat', bonding: 'oxide-silicate', elements: mixElementShares([{ elements: formulaElements('Ca C O3'), massShare: 0.85 }, { elements: formulaElements('Fe O2 H'), massShare: 0.15 }]), elementsSource: SRC_HANDBOOK,
+    id: 'ochre wash', kind: 'coat', bonding: 'oxide-silicate',
+    elements: mixElementShares([{ elements: formulaElements('Ca C O3'), massShare: 0.85 }, { elements: formulaElements('Fe O2 H'), massShare: 0.15 }]),
+    elementsSource: SRC_HANDBOOK,
     densityKgM3: 1400, grainDensityKgM3: 2850, bodySource: SRC_HANDBOOK, youngPa: 4e9, poisson: 0.2, lossFactor: 0.02, flowResistancePaSM2: 1e7,
     pullPa: 0.3e6, pushPa: 3e6, strengthSource: SRC_HANDBOOK, meltingK: 1550, heatHeldJKgK: 850, inertiaJm2Ks05: 900, thermalSource: SRC_HANDBOOK,
     wavelengthUm: ROCK_GRID_UM, sent: [0.16, 0.27, 0.50, 0.63, 0.64, 0.68, 0.68, 0.55, 0.06], index: 1.55, opticsSource: SRC_PRIOR,
@@ -584,7 +419,9 @@ export const BASE_STUFF_SEEDS: readonly StuffSeed[] = [
     grainM: 1e-5, hardnessMohs: 3.8, permittivity: 7.2, lossTangent: 0.02, radioSource: SRC_RADIO,
   },
   {
-    id: 'white paint', kind: 'coat', bonding: 'organic', elements: mixElementShares([{ elements: formulaElements('Ti O2'), massShare: 0.45 }, { elements: EL_PAINT_ORG, massShare: 0.55 }]), elementsSource: SRC_HANDBOOK,
+    id: 'white paint', kind: 'coat', bonding: 'organic',
+    elements: mixElementShares([{ elements: formulaElements('Ti O2'), massShare: 0.45 }, { elements: EL_PAINT_ORG, massShare: 0.55 }]),
+    elementsSource: SRC_HANDBOOK,
     densityKgM3: 1400, grainDensityKgM3: 1450, bodySource: SRC_HANDBOOK, youngPa: 3e9, poisson: 0.35, lossFactor: 0.04,
     pullPa: 18e6, pushPa: 45e6, strengthSource: SRC_HANDBOOK, heatHeldJKgK: 1250, inertiaJm2Ks05: 700, thermalSource: SRC_HANDBOOK,
     wavelengthUm: ROCK_GRID_UM, sent: [0.12, 0.75, 0.82, 0.84, 0.85, 0.80, 0.72, 0.50, 0.09], index: 1.5, opticsSource: SRC_PAINT,
@@ -736,7 +573,9 @@ export const BASE_STUFF_SEEDS: readonly StuffSeed[] = [
     ...DARK_HAIR, index: 1.55, opticsSource: SRC_HAIR, grainM: 6e-5, hardnessMohs: 2.5, permittivity: 3.8, lossTangent: 0.03, radioSource: SRC_RADIO,
   },
   {
-    id: 'dark hide', kind: 'animal', bonding: 'organic', elements: mixElementShares([{ elements: formulaElements('H2 O'), massShare: 0.55 }, { elements: EL_KERATIN, massShare: 0.45 }]), elementsSource: SRC_LIVING,
+    id: 'dark hide', kind: 'animal', bonding: 'organic',
+    elements: mixElementShares([{ elements: formulaElements('H2 O'), massShare: 0.55 }, { elements: EL_KERATIN, massShare: 0.45 }]),
+    elementsSource: SRC_LIVING,
     densityKgM3: 1100, grainDensityKgM3: 1200, bodySource: SRC_LIVING, youngPa: 5e7, poisson: 0.45, lossFactor: 0.15,
     pullPa: 25e6, pushPa: 15e6, strengthSource: SRC_LIVING, heatHeldJKgK: 2900, inertiaJm2Ks05: 1100, thermalSource: SRC_LIVING,
     wavelengthUm: BEAST_GRID_UM, sent: [0.02, 0.021, 0.024, 0.25, 0.05, 0.04], index: 1.42, opticsSource: SRC_BEASTS,
@@ -750,7 +589,9 @@ export const BASE_STUFF_SEEDS: readonly StuffSeed[] = [
     grainM: 5e-5, hardnessMohs: 2.5, permittivity: 4.2, lossTangent: 0.03, radioSource: SRC_RADIO,
   },
   {
-    id: 'antler', kind: 'animal', bonding: 'oxide-silicate', elements: mixElementShares([{ elements: formulaElements('Ca5 P3 O13 H'), massShare: 0.58 }, { elements: EL_KERATIN, massShare: 0.42 }]), elementsSource: SRC_LIVING,
+    id: 'antler', kind: 'animal', bonding: 'oxide-silicate',
+    elements: mixElementShares([{ elements: formulaElements('Ca5 P3 O13 H'), massShare: 0.58 }, { elements: EL_KERATIN, massShare: 0.42 }]),
+    elementsSource: SRC_LIVING,
     densityKgM3: 1800, grainDensityKgM3: 2050, bodySource: SRC_LIVING, youngPa: 15e9, poisson: 0.3, lossFactor: 0.03,
     pullPa: 135e6, pushPa: 170e6, strengthSource: SRC_LIVING, heatHeldJKgK: 1260, inertiaJm2Ks05: 900, thermalSource: SRC_LIVING,
     wavelengthUm: BEAST_GRID_UM, sent: [0.058, 0.105, 0.17, 0.4, 0.15, 0.05], index: 1.55, opticsSource: SRC_BEASTS,

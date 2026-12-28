@@ -1,7 +1,7 @@
 import {expect, it} from 'vitest';
 import {filmParameters} from '../../../../src/engine/film/parameters';
 
-// Ren Ng, CS184/284A, Camera Lenses, slide 118, double Gauss (mm).
+// source: Ren Ng, CS184/284A Camera Lenses, slide 118, double Gauss in mm
 // https://cs184.eecs.berkeley.edu/sp25/assets/lectures/15-16-camera-lenses.pdf#page=118
 const radius = [58.95,169.66,38.55,81.54,25.5,Infinity,-28.99,81.54,-40.77,874.13,-79.46];
 const index = [1.67,1,1.67,1.699,1,1,1.603,1.658,1,1.717,1];

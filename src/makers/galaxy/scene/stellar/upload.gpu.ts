@@ -1,5 +1,9 @@
 import { RADIATIVE_SPLAT_3D_FLOATS as stride } from '../../types';
 
+interface BufferWriter {
+  writeBuffer(buffer: GPUBuffer, offset: number, data: ArrayBuffer, from: number, length: number): void;
+}
+
 export class StellarUpload {
   private buffer?: GPUBuffer;
   private start = -1;
@@ -12,7 +16,7 @@ export class StellarUpload {
     this.length = 0;
   }
 
-  write(queue: GPUQueue, buffer: GPUBuffer, start: number, data: Float32Array, count: number, projected: boolean) {
+  write(queue: BufferWriter, buffer: GPUBuffer, start: number, data: Float32Array, count: number, projected: boolean) {
     if (!count) { this.invalidate(); return; }
     const moved = buffer !== this.buffer || this.start !== start;
     if (!moved && !projected) return;

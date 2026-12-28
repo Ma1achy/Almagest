@@ -4,7 +4,8 @@ import { viewAxes } from '../../core/camera/view-axes';
 import { DEEPEST } from '../../universe/catalogue/hosts';
 import type { FlatSpace } from '../debug-picture/scene';
 import { webMarkAddress } from '../web/mark-address';
-import { mpcToMetres, STANDS_SLOT, type WebCell, type WebNode, type WebTree } from '../web/tree';
+import { mpcToMetres } from '../web/entries';
+import { STANDS_SLOT, type WebCell, type WebNode, type WebTree } from '../web/tree';
 import type { Cell, Eye, WorldLevel } from './world';
 
 export interface WebDraw {

@@ -1,6 +1,6 @@
 // source: cloud/compact-look-4 wind.py (plasma); light cylinders
-const PW_ROWS = 176u;                                                       // axes' eye and light, lean and turns (neutron.ts)
-fn pw_gas(p: vec3f, r: f32, k: vec3f, t: f32, lag: f32, lean: vec3f) -> vec3f {   // light; way to the nearest bright layer; its width. t: turns done, radians; lag: how much earlier the gas is seen. lean: sine and cosine of the field's lean, its longitude
+const PW_ROWS = 176u;
+fn pw_gas(p: vec3f, r: f32, k: vec3f, t: f32, lag: f32, lean: vec3f) -> vec3f {
   let n = p / r; let a = lean.z - lag - r * sn_smooth(0.0, 0.8, r); let mu = lean.x * (cos(a) * n.x + sin(a) * n.y) + lean.y * n.z; let s2 = max(1.0 - mu * mu, 1e-5);
   var j = 0.0; var far = 9.0; var wide = 0.1;
   if (r < 1.15) {

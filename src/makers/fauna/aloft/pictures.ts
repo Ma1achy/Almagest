@@ -1,13 +1,39 @@
 // source: cloud/cloud-life views.py SCENES (km, deg)
 import type { Herd, Wind } from './herd.ts';
-/** Of the giants' own scenes: way of the sun over the horizon and round from north, degrees. */
-export const SKY_SUN: Readonly<Record<string, readonly [number, number]>> = { tarn: [9, 70], ambergate: [9, 80], rubicel: [8, 60], fairlead: [32, 78], ember: [-30, 60] };
+type Degrees = number;
+type Kilometres = number;
+export const SKY_SUN: Readonly<Record<string, readonly [elDeg: Degrees, azDeg: Degrees]>> = {
+  tarn: [9, 70], ambergate: [9, 80], rubicel: [8, 60], fairlead: [32, 78], ember: [-30, 60],
+};
 export interface Guests { kind: string; skin: string; n: number; lo: number; hi: number; size: number; seed: number }
-/** `by`: km from the eye, degrees right of its axis, km over it. */
-export type HerdBy = Omit<Herd, 'at' | 'wind' | 'spread' | 'seed'> & { by: [number, number, number]; spread?: [number, number, number]; wind?: Wind; seed?: number };
-export interface OneBy { kind: string; by: [number, number, number];   turn: number; pitch?: number; roll?: number; seed: number; size?: number; t?: number; wind?: [number, number]; fold?: number; gust?: number; glow?: number; guests?: Guests[] }
-/** `cam`: place; bearing and height it looks at, degrees; width of the view. `close`: the eye walks along a bearing (degrees round, up) to so many km before the first skin and then looks another way. */
-export interface Picture { sky: string; cam: [number, number, number, number, number, number]; herds: HerdBy[]; more?: OneBy[]; close?: [number, number, number, number, number] }
+export type HerdBy = Omit<Herd, 'at' | 'wind' | 'spread' | 'seed'> & {
+  by: [distKm: Kilometres, azRightDeg: Degrees, upKm: Kilometres];
+  spread?: [Kilometres, Kilometres, Kilometres];
+  wind?: Wind;
+  seed?: number;
+};
+export interface OneBy {
+  kind: string;
+  by: [distKm: Kilometres, azRightDeg: Degrees, upKm: Kilometres];
+  turn: Degrees;
+  pitch?: Degrees;
+  roll?: Degrees;
+  seed: number;
+  size?: number;
+  t?: number;
+  wind?: [Degrees, Degrees];
+  fold?: number;
+  gust?: number;
+  glow?: number;
+  guests?: Guests[];
+}
+export interface Picture {
+  sky: string;
+  cam: [xKm: Kilometres, yKm: Kilometres, zKm: Kilometres, azDeg: Degrees, elDeg: Degrees, fovDeg: Degrees];
+  herds: HerdBy[];
+  more?: OneBy[];
+  close?: [distKm: Kilometres, walkAzDeg: Degrees, walkElDeg: Degrees, lookAzDeg: Degrees, lookElDeg: Degrees];
+}
 export const wind = (speed = 20, to = 60, z0 = 0, shear = 1.5, wave: [number, number, number] = [12, 0, 8]): Wind => ({ speed, to, z0, shear, wave });
 const reef = (n: number, seed = 4, hi = .30, size = .5): Guests[] => [{ kind: 'reeffan', skin: 'hide', n, lo: .0, hi, size, seed }];
 export const PICTURES: Readonly<Record<string, Picture>> = {

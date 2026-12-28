@@ -1,9 +1,7 @@
 import type { Params } from '../lines/params';
 
 export interface LensHome {
-  /** inclination, degrees */
   incl: number;
-  /** azimuth (orbit about the axis), degrees */
   az: number;
   w: number;
 }

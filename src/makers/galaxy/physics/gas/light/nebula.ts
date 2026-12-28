@@ -33,7 +33,7 @@ export const nebularRestUm = (line: GridLine) => grid.vacuumAngstrom[line] * 1e-
 
 export interface NebularState {
   q: number;
-  /** log10 of the grid's ionisation parameter: at the inner face of a shell 1e19 cm from the star (gridLogU). */
+  // source: gridLogU, shell inner face at 1e19 cm.
   log10U: number;
   oh: number;
   ageYr: number;
@@ -92,7 +92,6 @@ function trilinear(table: number[][][], z: number, a: number, u: number) {
   return 10 ** s;
 }
 
-/** Line luminosities in erg/s. */
 export function nebularLines(state: NebularState): Record<GridLine, number> {
   const logZ = state.oh - GRID_SOLAR_OH;
   const te = nebularTemperature(state.oh, state.neCm3, state.phase);
@@ -105,7 +104,9 @@ export function nebularLines(state: NebularState): Record<GridLine, number> {
     }
     const element = line.startsWith('NI') ? 'N' : line.startsWith('SI') ? 'S' : line.startsWith('OI') ? 'O' : undefined;
     const abundance = element && state.abundance ? state.abundance[element] : 1;
-    out[line] = abundance * state.q * trilinear(grid.log10LperQ[line], logZ, state.ageYr, state.log10U) * LSUN_ERG_S * (line.startsWith('SI') ? SULPHUR : line.startsWith('OIII') ? denseO3(state.neCm3, state.starK) : 1);
+    out[line] = abundance * state.q * trilinear(grid.log10LperQ[line], logZ, state.ageYr, state.log10U) * LSUN_ERG_S * (line.startsWith('SI')
+      ? SULPHUR
+      : line.startsWith('OIII') ? denseO3(state.neCm3, state.starK) : 1);
   }
   return out;
 }

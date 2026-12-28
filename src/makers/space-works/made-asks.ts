@@ -7,7 +7,8 @@ import {
   type Thing as AlienThingRecord,
 } from '../alien/technology/thing';
 import { aboutScene, madeHere, placesOf, shapesOf, turnsOf, type About, type Line, type Placed, type Shape, type Turning } from '../made/core';
-import { asNumber, asRecord, asString, readBodyPath, type SpaceDesignBase } from './design/bases';
+import type { SpaceDesignBase } from './design/bases';
+import { asNumber, asRecord, asString, readBodyPath } from './design/body-path';
 import type { SpaceWorkFault } from './faults';
 
 const BASE_KIND_TO_SCENE: Readonly<Record<string, string>> = {

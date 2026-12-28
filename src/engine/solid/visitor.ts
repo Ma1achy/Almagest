@@ -1,33 +1,34 @@
-import { cos, exp, sin } from '../../universe/det';
+import { type Space, type Body, type Touch, SKIN, TOO_LONG } from './space';
+import type { MetresPerSecond2, KgPerM3, Metres, SignedUnit, Radians, MetresPerSecond, UnitInterval } from '../../core/units';
+import { type Vector3, unit, flat, len, along, add, sub, mul, dot, cross, outOf, into, clamp } from './vec';
+import { exp, cos, sin } from '../../universe/det';
+import { look, wishWay, turnWith, near } from './steering';
 import type { Matter } from './ground';
-import { SKIN, TOO_LONG, type Body, type Space, type Touch } from './space';
-import { add, along, carry, clamp, cross, dot, flat, into, len, mul, outOf, sub, unit, type Vector3 } from './vec';
 
 export const STEPS = 120, STEP_SECONDS = 1 / STEPS;
 export const stepOf = (t: bigint): number => Number((t * BigInt(STEPS)) >> 32n);
 
 export interface World {
   space: Space;
-  /** At the sphere's radius, m s-2. */ gravity: number;
-  /** Turn in radians a second about each axis of the ground. */ spin?: Vector3;
-  /** Air at the ground, kg m-3. */ air?: number;
-  /** Height of the eyes of someone standing, m; STAND when left out. */ eyes?: number;
+  gravity: MetresPerSecond2;
+  spin?: [xRadPerS: number, yRadPerS: number, zRadPerS: number];
+  air?: KgPerM3;
+  eyes?: Metres;
   veils?: { height?: number; ring?: { pole: Vector3; from: number; to: number }; m: number }[];
 }
-/** What a person asks for, one step. -1 to 1 where not said. */
 export interface Wish {
-  ahead: number; aside: number;   rise: number;
-  /** Turn of the look, radians in this step: right, and up. */ turn: number; tilt: number;
+  ahead: SignedUnit; aside: SignedUnit; rise: SignedUnit;
+  turn: Radians; tilt: Radians;
   run: boolean; jump: boolean; crouch: boolean;
     fly?: boolean; land?: boolean;
     haste?: number;
-  /** Walking pace, m/s; natural gait when absent. */ pace?: number;
+  pace?: MetresPerSecond;
 }
 export const STILL: Wish = { ahead: 0, aside: 0, rise: 0, turn: 0, tilt: 0, run: false, jump: false, crouch: false };
 
 export interface Settings {
     through: boolean;
-  /** Movement of the head with the stride, 0 to 1. */ sway: number;
+  sway: UnitInterval;
     kind: boolean;
 }
 export const SETTINGS: Settings = { through: false, sway: 1, kind: true };
@@ -37,25 +38,42 @@ export interface Visitor {
   mode: 'walk' | 'fly';
   eye: Vector3; v: Vector3;
     ahead: Vector3; top: Vector3;
-  /** Eye over the feet, m. */ high: number;
+  high: Metres;
     on: boolean; rest: boolean;
     floor: Vector3; stands?: string; mover?: string;
   swims: boolean; under: boolean;
-  /** Metres walked, for the stride; share of the sway in use. */ walked: number; pace: number;
+  walked: Metres; pace: UnitInterval;
     lag: number; dip: number; dipV: number;
     guard?: { n: Vector3; at: number }; room: number;
     tell?: string;
 }
 
-/** `FLOAT`: from the eye down to the end of the body that swims; `AFLOAT`: of the eye over the water, m. */
-export const STAND = 1.65, CROUCH = 0.95, FLOAT = 0.55, AFLOAT = 0.1, WIDE = 0.28, BALL = 0.25;
+export const STAND = 1.65, CROUCH = 0.95, FLOAT: Metres = 0.55, AFLOAT: Metres = 0.1, WIDE = 0.28, BALL = 0.25;
 const CROWN = 0.12, STEP_UP = 0.38, EARTH = 9.81;
 const ease = (seconds: number) => 1 - exp(-STEP_SECONDS / seconds);
 const QUICK = ease(0.12), SLOW = ease(0.7), FAST = ease(0.25), WATER = ease(0.35), LAG = 1 - ease(0.075), ROOM = ease(0.12);
 
 export function visitor(eye: Vector3, ahead: Vector3, mode: Visitor['mode'] = 'walk', step = 0): Visitor {
   const up = unit(eye), a = unit(ahead), f = flat(up, a);
-  return { step, mode, eye: [...eye], v: [0, 0, 0], ahead: a, top: len(f) > 1e-6 ? unit(f) : unit(flat([0.31, 0.95, 0.02], a)), high: mode === 'walk' ? STAND : BALL, on: false, rest: false, floor: up, swims: false, under: false, walked: 0, pace: 0, lag: 0, dip: 0, dipV: 0, room: 1 };
+  return {
+    step,
+    mode,
+    eye: [...eye],
+    v: [0, 0, 0],
+    ahead: a,
+    top: len(f) > 1e-6 ? unit(f) : unit(flat([0.31, 0.95, 0.02], a)),
+    high: mode === 'walk' ? STAND : BALL,
+    on: false,
+    rest: false,
+    floor: up,
+    swims: false,
+    under: false,
+    walked: 0,
+    pace: 0,
+    lag: 0,
+    dip: 0,
+    dipV: 0,
+    room: 1 };
 }
 export function bodyOf(s: Visitor, eye = s.eye, high = s.high): { p: Vector3; body: Body } {
   const up = unit(eye);
@@ -64,8 +82,7 @@ export function bodyOf(s: Visitor, eye = s.eye, high = s.high): { p: Vector3; bo
   return { p: along(eye, up, r - high), body: { r, tall: high + CROWN - 2 * r, up } };
 }
 
-/** Pace, m/s, walking and running, and the speed of a jump at this pull. */
-export function gait(g: number, kind = true) {
+export function gait(g: MetresPerSecond2, kind = true): { walk: MetresPerSecond; run: MetresPerSecond; jump: MetresPerSecond } {
   // Walking keeps the Froude number v^2 / (g leg) (Minetti 2001; Kram and others 1997). Over 1 g strength, not balance, is the limit (ours).
   const x = g / EARTH, heavy = x > 1 ? 1 / x : 1, walk = 1.4 * Math.sqrt(x) * heavy, run = 4.2 * Math.sqrt(Math.sqrt(x)) * heavy;
   // source: ESTIMATE, 2g leg push over 0.4 m (0.4 m jump on Earth)
@@ -101,7 +118,10 @@ function push(space: Space, s: Visitor, way: Vector3): Touch | undefined {
 export function freeSpot(space: Space, s: Visitor): { eye: Vector3; moved: number } {
   const fits = (eye: Vector3) => { const b = bodyOf(s, eye); return space.fits(b.p, b.body); };
   if (fits(s.eye)) return { eye: s.eye, moved: 0 };
-  const R = space.contents.relief.radiusM, up = unit(s.eye), over = (eye: Vector3): Vector3 => { const d = unit(eye), h = R + space.ground.height(d) + (s.mode === 'fly' ? 2 * BALL : s.high) + 0.05; return len(eye) < h ? mul(d, h) : eye; };
+  const R = space.contents.relief.radiusM,
+    up = unit(s.eye),
+    over = (eye: Vector3): Vector3 => { const d = unit(eye), h = R + space.ground.height(d) + (s.mode === 'fly' ? 2 * BALL : s.high) + 0.05;
+    return len(eye) < h ? mul(d, h) : eye; };
   const straight = over(s.eye); if (fits(straight)) return { eye: straight, moved: len(sub(straight, s.eye)) };
   const x = unit(flat(s.top[0] * up[0] + s.top[1] * up[1] + s.top[2] * up[2] > 0.9 ? s.ahead : s.top, up)), y = cross(up, x);
   for (let k = 0, r = 0.4; k < 18; k++, r *= 1.4) for (let j = 1; j >= -1; j--) for (let i = 0; i < 8; i++) {
@@ -123,7 +143,15 @@ export function step(w: World, s: Visitor, wish: Wish, set: Settings = SETTINGS)
     if (to !== b.p) { s.eye = add(s.eye, sub(to, b.p)); s.rest = false; }
     unstick(space, s);
   }
-  if (wish.fly && s.mode !== 'fly') { s.mode = 'fly'; if (s.on) s.v = along(s.v, unit(s.eye), 1.2); s.on = s.rest = s.swims = false; s.mover = undefined; s.high = BALL; s.room = 1; s.guard = undefined; }
+  if (wish.fly && s.mode !== 'fly') {
+    s.mode = 'fly';
+    if (s.on) s.v = along(s.v, unit(s.eye), 1.2);
+    s.on = s.rest = s.swims = false;
+    s.mover = undefined;
+    s.high = BALL;
+    s.room = 1;
+    s.guard = undefined;
+  }
   else if (wish.land && s.mode === 'fly') s.mode = 'walk';
   const up = unit(s.eye);
   look(w, s, wish, up);
@@ -151,32 +179,15 @@ function unstick(space: Space, s: Visitor): void {
     s.rest = false;
     if (g.gap < -0.4 || n === 5) {
       const f = freeSpot(space, s), up = unit(s.eye), d = sub(f.eye, s.eye), lift = dot(d, up), aside = len(flat(d, up));
-      s.eye = f.eye; if (f.moved > 0.4) { s.lag = 0; s.tell = aside < 0.1 && lift > 0 ? `This place is now under the ground: lifted ${lift.toFixed(1)} m` : `This place is taken: moved ${f.moved.toFixed(1)} m to the nearest free spot`; }
+      s.eye = f.eye;
+      if (f.moved > 0.4) {
+        s.lag = 0;
+        s.tell = aside < 0.1 && lift > 0 ? `This place is now under the ground: lifted ${lift.toFixed(1)} m` : `This place is taken: moved ${f.moved.toFixed(1)} m to the nearest free spot`;
+      }
       return;
     }
     const by = mul(g.n, -g.gap + SKIN / 2); s.lag -= dot(by, unit(s.eye)); s.eye = add(s.eye, by);
   }
-}
-
-const near = (w: World, s: Visitor) => len(s.eye) < 1.3 * w.space.contents.relief.radiusM;
-const turned = (v: Vector3, k: Vector3, a: number): Vector3 => { const c = cos(a), t = sin(a), x = cross(k, v); return add(add(mul(v, c), mul(x, t)), mul(k, dot(k, v) * (1 - c))); };
-function look(w: World, s: Visitor, wish: Wish, up: Vector3): void {
-  if (wish.turn) { const k = near(w, s) ? up : s.top; s.ahead = turned(s.ahead, k, -wish.turn); s.top = turned(s.top, k, -wish.turn); }
-  if (wish.tilt) {
-    const side = unit(cross(s.ahead, s.top)); let a = wish.tilt;
-    if (near(w, s)) { const c = clamp(dot(s.ahead, up), -1, 1), to = dot(turned(s.ahead, side, a), up); if (Math.abs(to) > 0.9998 && Math.abs(to) > Math.abs(c) || dot(turned(s.top, side, a), up) < 0.02) a = 0; }
-    s.ahead = turned(s.ahead, side, a); s.top = turned(s.top, side, a);
-  }
-  if (near(w, s)) { const f = flat(up, s.ahead), l = len(f); if (l > 0.01) { const t = mul(f, 1 / l), c = dot(t, s.top); s.top = c > 0.999999 || s.mode === 'walk' && c > 0.9 ? t : unit(add(s.top, mul(t, c < -0.9 ? 0.05 : 0.02))); } }
-  s.ahead = unit(s.ahead); s.top = unit(flat(s.top, s.ahead));
-}
-function turnWith(w: World, s: Visitor, was: Vector3): void {
-  if (!near(w, s)) return;
-  const up = unit(s.eye); s.ahead = unit(carry(s.ahead, was, up)); s.top = unit(flat(carry(s.top, was, up), s.ahead)); s.v = carry(s.v, was, up);
-}
-function wishWay(s: Visitor, wish: Wish, up: Vector3): Vector3 {
-  const side = unit(cross(s.ahead, s.top)), f = unit(cross(up, side)), v = add(mul(f, wish.ahead), mul(side, wish.aside)), l = len(v);
-  return l > 1 ? mul(v, 1 / l) : v;
 }
 
 function footing(w: World, s: Visitor, hit: Touch, up: Vector3): { m: Matter; n: Vector3; ok: boolean } {
@@ -207,7 +218,8 @@ function walk(w: World, s: Visitor, wish: Wish, set: Settings, up: Vector3): voi
     if (s.rest && !wants) return support(space, s, up);
     s.rest = false;
     const target = wants ? mul(to, speed) : to, d = sub(target, s.v), l = len(d), grip = Math.max(Math.min(f.m.hold, 0.9) * g, set.kind ? (f.m.hold < 0.3 ? 0.5 : 2.2) : 0);
-    const limit = wish.pace !== undefined && f.m.hold >= 0.3 ? Math.max(9, Math.min(speed * 2, 24)) : 9, can = Math.min(wish.pace !== undefined && f.m.hold >= 0.3 ? Math.max(grip, limit) : grip, limit) * STEP_SECONDS;
+    const limit = wish.pace !== undefined && f.m.hold >= 0.3 ? Math.max(9, Math.min(speed * 2, 24)) : 9,
+      can = Math.min(wish.pace !== undefined && f.m.hold >= 0.3 ? Math.max(grip, limit) : grip, limit) * STEP_SECONDS;
     s.v = l <= can ? target : along(s.v, d, can / l);
     if (!wants && len(s.v) < 1e-9) { s.v = [0, 0, 0]; s.rest = true; return support(space, s, up); }
     const from = s.eye, way = mul(s.v, STEP_SECONDS), touches: Touch[] = [];
@@ -219,7 +231,10 @@ function walk(w: World, s: Visitor, wish: Wish, set: Settings, up: Vector3): voi
     const g2 = footing(w, s, drop, up); s.floor = g2.n; s.stands = drop.what; s.mover = drop.mover;
     const gone = sub(s.eye, from), rose = dot(gone, up) - dot(way, up);
     if (Math.abs(rose) > 0.006) s.lag = clamp(s.lag - rose, -0.5, 0.5);
-    if (touches.length) { const h = flat(gone, up), m = len(h) / STEP_SECONDS, k = len(flat(s.v, up)); if (k > 1e-9 && m < k) s.v = mul(gone, Math.min(1 / STEP_SECONDS, k / STEP_SECONDS / Math.max(len(gone) / STEP_SECONDS, 1e-9))); }
+    if (touches.length) {
+      const h = flat(gone, up), m = len(h) / STEP_SECONDS, k = len(flat(s.v, up));
+      if (k > 1e-9 && m < k) s.v = mul(gone, Math.min(1 / STEP_SECONDS, k / STEP_SECONDS / Math.max(len(gone) / STEP_SECONDS, 1e-9)));
+    }
     if (!g2.ok) { leave(space, s); s.stands = drop.what; }
     const went = len(flat(gone, up)); s.walked += went; s.pace += (Math.min(went / STEP_SECONDS / Math.max(G.walk, 0.1), 2) - s.pace) * 0.02;
     return;
@@ -232,7 +247,10 @@ function support(space: Space, s: Visitor, up: Vector3): void {
   if (!g) { s.rest = false; const hit = push(space, s, mul(up, -STEP_UP)); if (!hit) { s.eye = along(s.eye, up, STEP_UP); leave(space, s); } }
 }
 function leave(space: Space, s: Visitor): void {
-  if (s.mover) { const a = space.pose(s.mover, s.step - 1), b = space.pose(s.mover, s.step); if (a && b) s.v = along(s.v, sub(add(b.at, outOf(b.turn, into(a.turn, sub(s.eye, a.at)))), s.eye), STEPS); }
+  if (s.mover) {
+    const a = space.pose(s.mover, s.step - 1), b = space.pose(s.mover, s.step);
+    if (a && b) s.v = along(s.v, sub(add(b.at, outOf(b.turn, into(a.turn, sub(s.eye, a.at)))), s.eye), STEPS);
+  }
   s.on = s.rest = false; s.mover = undefined; s.stands = undefined;
 }
 function stepUp(w: World, s: Visitor, from: Vector3, way: Vector3, up: Vector3): void {
@@ -257,7 +275,10 @@ function fall(w: World, s: Visitor, asked: Vector3, walkPace: number, g: number,
     const f = footing(w, s, t, up);
     if (f.ok && (dot(s.v, up) < 0.5 || into_ > 0.2)) {
       s.on = true; s.floor = f.n; s.stands = t.what; s.mover = t.mover; s.dipV -= clamp(0.55 * into_, 0, 3.2);
-      if (t.mover) { const p = space.pose(t.mover, s.step - 1), q = space.pose(t.mover, s.step); if (p && q) s.v = along(s.v, sub(add(q.at, outOf(q.turn, into(p.turn, sub(s.eye, p.at)))), s.eye), -STEPS); }
+      if (t.mover) {
+        const p = space.pose(t.mover, s.step - 1), q = space.pose(t.mover, s.step);
+        if (p && q) s.v = along(s.v, sub(add(q.at, outOf(q.turn, into(p.turn, sub(s.eye, p.at)))), s.eye), -STEPS);
+      }
       s.v = flat(s.v, f.n); return;
     }
     const l = len(s.v), rub = f.m.slide * into_; s.v = l > rub ? mul(s.v, 1 - rub / l) : [0, 0, 0];
@@ -268,7 +289,12 @@ function legs(space: Space, s: Visitor, want: number, up: Vector3, rate: number)
   if (d < 0) { s.high += d; if (s.on) s.eye = along(s.eye, up, d); return; }
   const was = s.eye, a = bodyOf(s), down = space.sweep(a.p, mul(up, -d), a.body), reach = down ? d * down.t : d;
   s.high += reach;
-  if (reach < d) { s.eye = was; const b = bodyOf(s), head = space.sweep(b.p, mul(up, d - reach), b.body), rise = head ? (d - reach) * head.t : d - reach; s.eye = along(was, up, rise); s.high += rise; }
+  if (reach < d) {
+    s.eye = was;
+    const b = bodyOf(s), head = space.sweep(b.p, mul(up, d - reach), b.body), rise = head ? (d - reach) * head.t : d - reach;
+    s.eye = along(was, up, rise);
+    s.high += rise;
+  }
 }
 function swim(w: World, s: Visitor, wish: Wish, up: Vector3, level: number | undefined): void {
   const { space } = w, R = space.contents.relief.radiusM, alt = len(s.eye) - R;
@@ -277,24 +303,43 @@ function swim(w: World, s: Visitor, wish: Wish, up: Vector3, level: number | und
   const dive = wish.crouch || wish.rise < 0 || wish.ahead > 0 && dot(s.ahead, up) < -0.35, below = alt < level - 0.25;
   let to: Vector3;
   const base = wish.pace !== undefined ? Math.min(wish.pace, 6) : 1.1, pace = wish.run ? (wish.pace !== undefined ? 2 * base : 1.9) : base;
-  if (dive || below) { const side = unit(cross(s.ahead, s.top)); to = add(add(mul(s.ahead, wish.ahead), mul(side, wish.aside)), mul(up, wish.crouch ? -1 : wish.jump ? 1 : wish.rise)); const l = len(to); if (l > 1) to = mul(to, 1 / l); to = mul(to, pace); }
+  if (dive || below) {
+    const side = unit(cross(s.ahead, s.top));
+    to = add(add(mul(s.ahead, wish.ahead), mul(side, wish.aside)), mul(up, wish.crouch ? -1 : wish.jump ? 1 : wish.rise));
+    const l = len(to);
+    if (l > 1) to = mul(to, 1 / l);
+    to = mul(to, pace);
+  }
   else to = along(mul(wishWay(s, wish, up), pace), up, clamp(3 * (level + AFLOAT - alt), -1.5, 1.5));
   if (!dive && alt > level + 0.05) to = along(flat(to, up), up, clamp(3 * (level + AFLOAT - alt), -1.5, 1.5));
   s.v = add(s.v, mul(sub(to, s.v), alt > level + 0.4 ? 0 : WATER)); if (alt > level + 0.4) s.v = along(s.v, up, -pull(w, len(s.eye)) * STEP_SECONDS);
   const touches: Touch[] = []; slide(space, s, mul(s.v, STEP_SECONDS), touches);
   for (const t of touches) { const k = -dot(s.v, t.n); if (k > 0) s.v = along(s.v, t.n, k); }
-  if (!dive && !below) { const p = along(s.eye, up, -s.high + 0.06), hit = space.sweep(p, mul(up, -1), { r: 0.05, tall: 0, up }); if (hit && level + R - (len(hit.at) - 0.05) < 1.05 && dot(hit.n, up) > 0.6) { s.swims = false; s.on = false; } }
+  if (!dive && !below) {
+    const p = along(s.eye, up, -s.high + 0.06), hit = space.sweep(p, mul(up, -1), { r: 0.05, tall: 0, up });
+    if (hit && level + R - (len(hit.at) - 0.05) < 1.05 && dot(hit.n, up) > 0.6) { s.swims = false; s.on = false; }
+  }
   s.pace *= 0.985;
 }
 
 function fly(w: World, s: Visitor, wish: Wish, set: Settings): void {
-  const { space } = w, R = space.contents.relief.radiusM, r = len(s.eye), up = mul(s.eye, 1 / r), alt = r - R, side = unit(cross(s.ahead, s.top)), level = space.contents.relief.water?.(up), wet = level !== undefined && alt < level;
+  const { space } = w,
+    R = space.contents.relief.radiusM,
+    r = len(s.eye),
+    up = mul(s.eye, 1 / r),
+    alt = r - R,
+    side = unit(cross(s.ahead, s.top)),
+    level = space.contents.relief.water?.(up),
+    wet = level !== undefined && alt < level;
   s.under = wet;
   let room = Math.max(space.clear(s.eye) - BALL, 0.3);
   if (alt < space.contents.relief.most + 2000) room = Math.max(room, Math.min(0.5 * (alt - space.contents.relief.top(up, 0)), 4 * room));
   for (const v of w.veils ?? []) {
     if (v.height !== undefined) room = Math.min(room, Math.abs(alt - v.height) + v.m);
-    if (v.ring) { const z = dot(s.eye, v.ring.pole), a = Math.sqrt(Math.max(r * r - z * z, 0)), beside = Math.max(v.ring.from - a, a - v.ring.to, 0); room = Math.min(room, Math.abs(z) + beside + v.m); }
+    if (v.ring) {
+      const z = dot(s.eye, v.ring.pole), a = Math.sqrt(Math.max(r * r - z * z, 0)), beside = Math.max(v.ring.from - a, a - v.ring.to, 0);
+      room = Math.min(room, Math.abs(z) + beside + v.m);
+    }
   }
   if (set.through) room = Math.max(room, Math.abs(alt) / 2, 2);
   s.room += (Math.max(room, 0.3) - s.room) * ROOM;
@@ -303,10 +348,16 @@ function fly(w: World, s: Visitor, wish: Wish, set: Settings): void {
   const was = len(s.v); s.v = add(s.v, mul(sub(to, s.v), len(to) >= was || wet ? QUICK : was > 60 ? FAST : l > 0 ? SLOW : 2 * SLOW));
   if (!(len(s.v) > 1e-4) && !(l > 0)) { s.v = [0, 0, 0]; if (s.rest) return; s.rest = true; } else s.rest = false;
   if (set.through) { s.eye = along(s.eye, s.v, STEP_SECONDS); return; }
-  if (s.step % 3 === 0 || !s.guard) { const q = len(s.v) > 0.5 ? space.sweep(s.eye, mul(s.v, 0.5), { r: BALL, tall: 0, up }) : undefined; s.guard = q && q.what !== TOO_LONG ? { n: q.n, at: dot(q.at, q.n) } : undefined; }
+  if (s.step % 3 === 0 || !s.guard) {
+    const q = len(s.v) > 0.5 ? space.sweep(s.eye, mul(s.v, 0.5), { r: BALL, tall: 0, up }) : undefined;
+    s.guard = q && q.what !== TOO_LONG ? { n: q.n, at: dot(q.at, q.n) } : undefined;
+  }
   if (s.guard) {
     const n = s.guard.n, left = Math.max(dot(s.eye, n) - s.guard.at - 0.3, 0), toward = -dot(s.v, n), may = left / 0.4 + 0.15;
-    if (toward > may) { const before = len(s.v), t = along(s.v, n, toward), m = len(t); s.v = along(m > 0.2 * before ? mul(t, Math.min(Math.sqrt(Math.max(before * before - may * may, 0)) / m, 1 + 0.02)) : t, n, -may); }
+    if (toward > may) {
+      const before = len(s.v), t = along(s.v, n, toward), m = len(t);
+      s.v = along(m > 0.2 * before ? mul(t, Math.min(Math.sqrt(Math.max(before * before - may * may, 0)) / m, 1 + 0.02)) : t, n, -may);
+    }
   }
   const touches: Touch[] = []; slide(space, s, mul(s.v, STEP_SECONDS), touches);
   for (const t of touches) { const k = -dot(s.v, t.n); if (k > 0) s.v = along(s.v, t.n, k); }
@@ -324,7 +375,7 @@ export function between(a: View, b: View, share: number): View {
   const mix = (x: Vector3, y: Vector3) => add(mul(x, 1 - share), mul(y, share)), ahead = unit(mix(a.ahead, b.ahead));
   return { eye: mix(a.eye, b.eye), ahead, top: unit(flat(mix(a.top, b.top), ahead)) };
 }
-/** How near the camera may begin to draw, m, so that its first plane cuts nothing: the free distance about the eye over the slant to the picture's corner. */
+// source: free distance divided by the slant to the corner of the picture
 export function nearLimit(w: World, eye: Vector3, halfTan: number, aspect: number): number {
   const g = w.space.nearest(eye, { r: 0, tall: 0, up: unit(eye) }, 2);
   return 0.9 * Math.max(g ? g.gap : 2, 0.01) / Math.sqrt(1 + halfTan * halfTan * (1 + aspect * aspect));

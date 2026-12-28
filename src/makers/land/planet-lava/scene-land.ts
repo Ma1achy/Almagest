@@ -4,7 +4,6 @@ import { type Land } from './land.ts';
 import { type Frame, type Grid, type Hit, LIGHT_WORDS, type Lights, type View, type Vol, blocked, ground, irradiance, rows, setTop } from './trace.ts';
 import { type Dome, galaxy, skyAt } from './sky.ts';
 
-/** One flow: rough 0 ropy .. 1 rubbly; age in years; hot: seconds since the skin of its slowest parts formed (0 = cold flow). */
 export interface Flow { rough: number; age: number; hot: number }
 export interface LandArgs { key: string; land: Land; flows: Flow[]; qmax: number; cool: Cooling; glow: Glow; gs: Grid[]; lights: Lights; vols: Vol[]; dome: Dome | null; night: number; cam: Pick<View, 'eye' | 'f' | 'r' | 'u' | 'tan'>; F: Frame; seed: number; t: number; haze?: { beta: number[]; H: number }; red: number[]; toes?: number }
 const P = { id: -1, thick: 0, s: 0, dx: 0, dy: 1, q: 0, h: 0, edge: 0 };
@@ -24,7 +23,6 @@ export function rubble(x: number, y: number, fp: number, id: number, k: number):
   let h = 0.75 * fbm(x, y, id, 7, 4, 0.6, fp); if (fp < 1.2) { h += 0.55 * ridge(x, y, id + 3, 1.7, 6, 0.62, fp); for (const [S, a] of [[1.15, 0.45], [0.42, 0.18], [0.15, 0.07]] as [number, number][]) if (fp < S * 0.4) { const j = 0.25 * S * noise3D(x / (0.6 * S), y / (0.6 * S), id); cell2((x + j) / S, (y - j) / S, id + (S * 90 | 0)); h += a * smooth(S * 0.4, S * 0.15, fp) * (smooth(0, 0.16, CELL_SAMPLE.edge) * (0.35 + 0.9 * rnd(CELL_SAMPLE.id | 0, 1, 1)) + 0.7 * (CELL_SAMPLE.dx * (rnd(CELL_SAMPLE.id | 0, 2, 2) - 0.5) + CELL_SAMPLE.dy * (rnd(CELL_SAMPLE.id | 0, 3, 3) - 0.5))); } } return h * k;
 }
 const cache = new Map<string, View>(); const E = new Float64Array(3), tmp = new Float32Array(3);
-/** Skin age (s) of the live flow here, and the share and age of open cracks. */
 const H = { age: 0, crack: 0, cage: 5, chan: 0 };
 export function live(A: LandArgs, f: Flow, x: number, y: number, fp: number, id: number): void {
   const L = A.land, c = L.size / L.n, ch = smooth(0.10, 0.34, P.q * (1 + 0.5 * noise3D(x / 9, y / 9, 3.3))), down = Math.exp(P.s / 420); H.chan = ch; H.crack = 0;

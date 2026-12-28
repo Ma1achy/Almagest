@@ -6,7 +6,7 @@ import { keep } from '../store.ts';
 import { Tile, own, quilt } from '../tile.ts';
 
 const D = Math.PI / 180, REST = Math.tan(33.5 * D);
-export interface Regime { winds: Wind[];   /** first grid: cells a side and their size, m */ n: number; dx: number; start: () => Float32Array; spell: number;   stages: [number, number][]; plants?: number }
+export interface Regime { winds: Wind[];    n: number; dx: number; start: () => Float32Array; spell: number;   stages: [number, number][]; plants?: number }
 const one: Wind[] = [{ to: 0, share: 1 }];
 export const REGIMES: Record<string, Regime> = {
   transverse: { winds: one, n: 256, dx: 8, start: () => scatter(256, 9, 1, 7), spell: 1, stages: [[8, 5000], [6, 500], [4, 110]] },
@@ -23,7 +23,7 @@ export function square(name: string): { h: Float32Array; veg: Float32Array | nul
 }
 export function soften(h: Float32Array, n: number): Float32Array { const m = n - 1, t = new Float32Array(n * n), o = new Float32Array(n * n); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) t[y * n + x] = 0.25 * (h[y * n + ((x - 1) & m)]! + h[y * n + ((x + 1) & m)]!) + 0.5 * h[y * n + x]!; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) o[y * n + x] = 0.25 * (t[((y - 1) & m) * n + x]! + t[((y + 1) & m) * n + x]!) + 0.5 * t[y * n + x]!; return o; }
 export const ripples = () => { const n = 512; return new Tile(keep('ripples', () => { const s = new Sand({ n, dx: 2, winds: [{ to: 0, share: 1 }], ls: 2, threshold: 0.35, spell: 1, rest: REST }, scatter(n, 6, 0.25, 3, 4)); s.run(260); return s.h; }), n, 2); };
-export interface SeaSpec { regime: string;   size?: number;   /** direction the wind blows to, degrees from east */ turn?: number; sand: [Material, number][]; mul?: number; floor: [Material, number][];   /** ripple crest spacing, m */ ripple?: number; soil?: boolean; seed?: number;   green?: [Material, number][] }
+export interface SeaSpec { regime: string;   size?: number;    turn?: number; sand: [Material, number][]; mul?: number; floor: [Material, number][];    ripple?: number; soil?: boolean; seed?: number;   green?: [Material, number][] }
 export class SandSea implements Ground {
   air?: Ground['air']; t: Tile; v: Tile | null; r: Tile; s: SeaSpec; k: number; c: number; sn: number; top: number; L: number; low = 0; rs: number; seed: number;
   constructor(s: SeaSpec) {

@@ -1,7 +1,7 @@
 struct Night {
   size: vec2f, shrink: f32, packs: f32,
   frees: vec3f, read: f32,
-  field: vec4f,                    // middle and half width of the round picture, radius of the halo, pixels
+  field: vec4f,
   tint: vec3f, most: f32,
   picture: u32, cell: f32, halo: f32, camcorder: f32,
   arcsec2: f32, stop: f32, key: f32, spare: f32,

@@ -5,17 +5,9 @@ import { ELEMENTS, MASS, composition, depletionStrength, type Element } from '..
 import { bandMean, caseBPerPhoton, lineFilterWeight } from '../gas/light/lines';
 import { continuumOverHa, gridLogU, nebularLines, nebularRestUm, stromgrenLogU } from '../gas/light/nebula';
 
-
 export const COMP_OH0 = 7.0, COMP_DOH = 0.05, COMP_NOH = 49, COMP_NF = 21;
 
-/**
- * Per (O/H, F*) cell at [alpha/Fe] = 0: x gas-phase 12 + log(O/H); y, z, w
- * log10 of the dust/gas mass in carbon grains, in silicate grains without
- * their Fe, and in Fe. [alpha/Fe] scales total Fe and nothing else, and the
- * condensed fraction does not depend on the total, so the Fe part scales by
- * 10^-[alpha/Fe] exactly (`compDust`): alpha/Fe from the chemistry module
- * needs no table axis. Row-major in O/H, F* fastest; bilinear in both.
- */
+// source: compDust, condensed iron scales by 10^−[alpha/Fe] at fixed depletion.
 export function compositionTable() {
   const out = new Float32Array(COMP_NOH * COMP_NF * 4);
   for (let i = 0; i < COMP_NOH; i++) for (let j = 0; j < COMP_NF; j++) {
@@ -43,8 +35,9 @@ export function compDust(table: Float32Array, oh: number, fStar: number, alphaFe
  */
 export const PHASE_NH = [300, 30, 0.5, 0.05] as const;
 
-export function phaseFStar() {
-  return PHASE_NH.map((n) => depletionStrength('cold', n)) as unknown as [number, number, number, number];
+export function phaseFStar(): [number, number, number, number] {
+  const strength = (i: 0 | 1 | 2 | 3) => depletionStrength('cold', PHASE_NH[i]);
+  return [strength(0), strength(1), strength(2), strength(3)];
 }
 
 export function compSample(table: Float32Array, oh: number, fStar: number): [number, number, number, number] {
@@ -69,7 +62,6 @@ export function gasPhaseOH(table: Float32Array, oh: number, rho: [number, number
   return 12 + Math.log10((1 - xIon) * neutral + xIon * ionised);
 }
 
-
 /** Nebular band table axes: the Byler et al. (2017) grid's own nodes. */
 export const NEB_LOG_Z = grid.log10ZSolar;
 export const NEB_LOG_AGE = grid.ageYr.map(Math.log10);
@@ -83,25 +75,14 @@ const GRID_SOLAR_OH = 8.69;
  */
 export const DIG_LOG_U = -3.8, DIG_AGE_YR = 5e6;
 
-/**
- * Smooth nebular state of a system (BRICKS system table row VT_SYS_NEB):
- * log U and age (yr) of the unresolved H II remainder, then of the DIG.
- */
 export type NebSystem = [hiiLogU: number, hiiAgeYr: number, digLogU: number, digAgeYr: number];
 
-/** Q-weighted mean log U of a set of regions (Q s^-1, n_e cm^-3): the smooth remainder's state. */
 export function meanLogU(regions: { q: number; neCm3: number }[]) {
   let s = 0, w = 0;
   for (const r of regions) if (r.q > 0) { s += r.q * gridLogU(stromgrenLogU(r.q, r.neCm3)); w += r.q; }
   return w > 0 ? s / w : gridLogU(stromgrenLogU(1e50, 10));
 }
 
-/**
- * Per-frame nebular band table: [Z][age][U] vec4, xyz the band-mean f_nu
- * (per Hz) of all lines plus the nebular continuum per unit Hα luminosity in
- * the three frame bands, w Hα erg per absorbed ionising photon at the cell's
- * T_e. Lines sit at the frame redshift (no line-of-sight velocity yet).
- */
 export function nebBandTable(bandIds: readonly [string, string, string], redshiftZ = 0) {
   const nz = NEB_LOG_Z.length, na = NEB_LOG_AGE.length, nu = NEB_LOG_U.length;
   const out = new Float32Array(nz * na * nu * 4);
@@ -162,7 +143,6 @@ export function nebEmit3(table: Float32Array, units: number, neb: [number, numbe
   return [0, 1, 2].map((c) => units * (neb[0] * h[c]! + neb[1] * d[c]!)) as [number, number, number];
 }
 
-
 /**
  * Fate of the ionising photons a young population emits (the split the
  * population model hands to this module, POPULATIONS.md 5.3; it replaces
@@ -178,17 +158,12 @@ export function nebEmit3(table: Float32Array, units: number, neb: [number, numbe
  */
 export const ION_FATE = { dustInHii: 0.3, escape: 0.05, dig: 0.4 } as const;
 
-/**
- * Hα luminosity (erg/s, or per volume for a Q density) of the H II and DIG
- * parts of a smooth young population's Q: j_rec,HII and j_rec,DIG for the
- * fill's C1.z,w. T_e and n_e set Hα per recombination (Case B).
- */
+// source: Case B recombination at the electron temperature and density of the gas.
 export function recombinationFromQ(q: number, teK = 1e4, neCm3 = 100) {
   const absorbed = q * (1 - ION_FATE.dustInHii) * (1 - ION_FATE.escape);
   const perPhoton = caseBPerPhoton('Ha', teK, neCm3);
   return { hii: absorbed * (1 - ION_FATE.dig) * perPhoton, dig: absorbed * ION_FATE.dig * perPhoton };
 }
-
 
 // source: WD01/D03 R_V = 3.1 table header (1.398e-26 g/H); DL07
 export const DUST_MASS_PER_H = 1.398e-26;
@@ -223,11 +198,7 @@ export function dustIrBandTable(bandIds: readonly [string, string, string], reds
   return out;
 }
 
-/**
- * Band emission per volume of dust of mass density rhoDust (g per volume)
- * absorbing pAbsPerGram (erg s^-1 g^-1) from the starlight, as
- * `dust_ir_emit3`: U = pAbs M_d/H / P(U = 1), shape bilinear in (log U, q_PAH).
- */
+// source: dust_ir_emit3, U = pAbs M_d/H / P(U = 1), bilinear in log U and q_PAH.
 export function dustIrEmit3(table: Float32Array, pAbsPerGram: number, rhoDust: number, qPah: number) {
   const nq = DUST_IR_Q_PAH.length;
   const [j0, fj] = axis(DUST_IR_Q_PAH, qPah);

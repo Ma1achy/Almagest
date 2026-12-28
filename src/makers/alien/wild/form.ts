@@ -13,9 +13,7 @@ import { type LandKey, type Sort, landFrom } from './claim';
 
 export interface FormKey { land: LandKey; sort: number; form: number;   mats: readonly number[] }
 export const FORMS = 6;
-/** Leaves that hold themselves square to one light (`face`) are grown for it as it stands over the plant's own x: at these heights, degrees. Such a kind has two plants for each. */
 export const HEIGHTS = [6, 28, 62] as const;
-/** Which form a plant of a kind has: by its own chance, 0 to 1, and by the light's height, as the sine. */
 export function formFor(s: Sort, chance: number, sine: number): number { return s.g.plant?.face ? Math.floor(2 * chance) + 2 * (sine < 0.29 ? 0 : sine < 0.71 ? 1 : 2) : Math.floor(FORMS * chance); }
 const FINE = [2, 2, 1, 0] as const;
 
@@ -31,9 +29,9 @@ function spars(s: Sort, form: number, fine: number): Grown {
 interface Grown { mesh: LaidMesh; materials: readonly LaidMaterial[]; sparks: ReturnType<typeof grow>['sparks']; H: number; emit: Vector3 | null }
 function grown(s: Sort, star: number, form: number, fine: number): Grown {
   if (!s.g.plant) return spars(s, form, fine);
-  const sc = new Scene(), lamp = s.g.plant.lamp, emit = s.glow && lamp ? scale(shine(s.glow), lamp) as unknown as Vector3 : null, mats = materials(sc, s.g, star, emit as never);
+  const sc = new Scene(), lamp = s.g.plant.lamp, emit = s.glow && lamp ? scale(shine(s.glow), lamp) : null, mats = materials(sc, s.g, star, emit);
   const faced = !!s.g.plant.face, own = faced ? form & 1 : form, e = HEIGHTS[form >> 1]! * Math.PI / 180, q = grow(own ? { ...s.g, seed: (s.g.seed + own * 7919) >>> 0 } : s.g, mats, fine, faced ? [Math.cos(e), 0, Math.sin(e)] : undefined);
-  return { mesh: laidMesh(q.M), materials: sc.mat as unknown as LaidMaterial[], sparks: q.sparks, H: q.H, emit };
+  return { mesh: laidMesh(q.M), materials: sc.mat, sparks: q.sparks, H: q.H, emit };
 }
 export interface Form { shape: Shape;   lamp: { p: Vector3; r: number; i: Vector3 } | null; triangles: number }
 const forms = new Map<string, Form>();
@@ -46,8 +44,21 @@ export function formOf(land: LandKey, sort: number, form: number): Form {
   const A = g.sparks.reduce((t, a) => t + a.area, 0), { name, seed, home, still } = land, wide = Math.max(...hi.map((v, c) => v - lo[c]!));
   const made: Form = {
     triangles: coarse.mesh.triangles,
-    shape: { of: { cut: { land: { name, seed, home, ...still && { still } }, sort, form, mats } satisfies FormKey, cellsM: [0.12, 0.1, 0.035, 0.01].map(k => k * wide) }, mid: lo.map((v, c) => (v + hi[c]!) / 2) as unknown as Vector3, half: lo.map((v, c) => 0.52 * (hi[c]! - v) + 1e-3) as unknown as Vector3, mats: mats.flatMap(n => packOld(g.materials[n]!)) },
-    lamp: g.emit && A > 0 ? { p: [0, 1, 2].map(c => g.sparks.reduce((t, a) => t + a.p[c]! * a.area, 0) / A) as unknown as Vector3, r: 0.4 * g.H, i: g.emit.map(e => e * A * 0.25) as unknown as Vector3 } : null,
+    shape: {
+      of: { cut: { land: { name, seed, home, ...still && { still } }, sort, form, mats } satisfies FormKey, cellsM: [0.12, 0.1, 0.035, 0.01].map(k => k * wide) },
+      mid: [(lo[0]! + hi[0]!) / 2, (lo[1]! + hi[1]!) / 2, (lo[2]! + hi[2]!) / 2],
+      half: [0.52 * (hi[0]! - lo[0]!) + 1e-3, 0.52 * (hi[1]! - lo[1]!) + 1e-3, 0.52 * (hi[2]! - lo[2]!) + 1e-3],
+      mats: mats.flatMap(n => packOld(g.materials[n]!)),
+    },
+    lamp: g.emit && A > 0 ? {
+      p: [
+        g.sparks.reduce((t, a) => t + a.p[0] * a.area, 0) / A,
+        g.sparks.reduce((t, a) => t + a.p[1] * a.area, 0) / A,
+        g.sparks.reduce((t, a) => t + a.p[2] * a.area, 0) / A,
+      ],
+      r: 0.4 * g.H,
+      i: [g.emit[0] * A * 0.25, g.emit[1] * A * 0.25, g.emit[2] * A * 0.25],
+    } : null,
   };
   if (forms.size > 600) forms.clear(); forms.set(key, made); return made;
 }

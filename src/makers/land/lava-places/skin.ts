@@ -19,9 +19,7 @@ const Lobe = { h: 0, id: 0, e: 0 };
 function lobe(x: number, y: number, s: number, seed: number): void { const w = gradientNoise2D(x / s * 0.8, y / s * 0.8, seed + 1), v = gradientNoise2D(x / s * 0.8, y / s * 0.8, seed + 2); cell2(x / s + 0.35 * w, y / (1.5 * s) + 0.35 * v, seed, 0.9); const e = Math.max(C.d2 - C.d1, 0); Lobe.h = Math.sqrt(Math.max(1 - (1 - Math.min(e * 1.35, 1)) ** 2, 0)); Lobe.id = C.id; Lobe.e = e * s * 0.5; }
 const ageH = (x: number, y: number, id: number): number => { const way = Math.abs(x - 1.2 - 0.9 * Math.sin(y / 5) - 0.06 * y) / (1.2 + 0.1 * Math.abs(y)); return 10 ** (-1.75 + 3.4 * smooth(0.25, 2.4, way + 0.45 * gradientNoise2D(x / 4, y / 4, 611)) + 1.1 * (bit(id, 5) - 0.5)); };
 export const base = (x: number, y: number): number => 0.3 * gradientNoise2D(x / 9, y / 9, 601) + 0.12 * gradientNoise2D(x / 3.1, y / 3.1, 602) + 0.012 * Math.max(y, 0) + 6 * smooth(60, 420, y) * (0.7 + 0.5 * gradientNoise2D(x / 90, y / 90, 603));
-/** Of a black body in the old program's red, 0.610 um, in its unit; and the heat, K, that gives a light. */
 const L610 = 1.191043e8 / 0.61 ** 5 * 20 / 1720, heat = (t: number) => t < 500 ? 0 : L610 / (Math.exp(14387.8 / (0.61 * t)) - 1), heatOf = (l: number) => 14387.8 / 0.61 / Math.log(1 + L610 / Math.max(l, 1e-9));
-/** Height, colour at 610, 550 and 465 nm, dullness, how fresh its glass is, and its heat, K, 0 where it does not glow (places.rs, the ground of `flow`). */
 export interface Skin { z: number; c: [number, number, number]; a: number; glass: number; kelvin: number }
 export function skinAt(x: number, y: number, fp: number, out: Skin): Skin {
   lobe(x, y, 1.9, 621); const h1 = Lobe.h, i1 = Lobe.id, e1 = Lobe.e; lobe(x + 0.4 * h1, y, 0.75, 631); const h2 = Lobe.h, e2 = Lobe.e, t = Math.max(ageH(x, y, i1), 1e-3), small = bit(i1, 9) > 0.35;
@@ -41,7 +39,6 @@ export function sends(kelvin: number, out: number[], gain = 1): void {
   if (!(kelvin > T0_K)) return; table ??= Float64Array.from(Array.from({ length: STEPS + 2 }, (_, i) => spectrum(l => planck(l, T0_K + i * STEP_K)).map(v => Math.log(Math.max(v, 1e-30)))).flat());
   const x = Math.min((kelvin - T0_K) / STEP_K, STEPS), i = Math.floor(x), f = x - i; for (let c = 0; c < 3; c++) out[c]! += gain * Math.exp(table[3 * i + c]! * (1 - f) + table[3 * i + 3 + c]! * f);
 }
-/** The melt round the eye as lights: tiles that grow with the way to them, each with the mean light of what shows in it. Middle, no side of its own, light times its area, and the area, m2. */
 export function skinLights(eye: readonly number[], most = 900): Float32Array {
   const all: { v: number[]; much: number }[] = [], sum = [0, 0, 0];
   for (let r = 0.2; r < 700;) { const side = Math.max(0.25, 0.1 * r), n = Math.max(6, Math.round(2 * Math.PI * (r + side / 2) / side)), area = Math.PI * ((r + side) ** 2 - r * r) / n;

@@ -11,7 +11,6 @@ export const basis = (n: Vector3): [Vector3, Vector3] => { const t = unit(abs(n[
 export const turn = (s: number): [Vector3, Vector3, Vector3] => { const n = ball(u01(hash(s, 1)), u01(hash(s, 2))), [t, b] = basis(n), a = 2 * PI * u01(hash(s, 3)), c = cos(a), q = sin(a); return [add(scale(t, c), b, q), add(scale(b, c), t, -q), n]; };
 const step = (h: number, v: number): number => { h = Math.imul(h ^ v, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); return h ^ (h >>> 16); }, end = (h: number): number => { h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); return ((h ^ (h >>> 13)) >>> 0) + 0.5; };
 const corner = (q: number, n: number, s: number): number => end(step(step(q, n), s));
-/** Value noise, -1..1, quintic. */
 export function noiseAt(px: number, py: number, pz: number, s: number): number {
   const i = floor(px), j = floor(py), k = floor(pz); let x = px - i, y = py - j, z = pz - k; x = x * x * x * (x * (x * 6 - 15) + 10); y = y * y * y * (y * (y * 6 - 15) + 10); z = z * z * z * (z * (z * 6 - 15) + 10);
   const a = step(0x9e3779b9 | 0, i), b = step(0x9e3779b9 | 0, i + 1), a0 = step(a, j), a1 = step(a, j + 1), b0 = step(b, j), b1 = step(b, j + 1);
@@ -19,7 +18,6 @@ export function noiseAt(px: number, py: number, pz: number, s: number): number {
   return (u + (v - u) * z) / 2147483648 - 1;
 }
 export const noise = (p: Vector3, s: number): number => noiseAt(p[0], p[1], p[2], s);
-/** 0 to 1 between a and b. */
 export const smooth = (a: number, b: number, x: number): number => { const t = Math.min(1, max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 export function fbm(p: Vector3, L: number, low: number, H: number, fp: number, s: number): number {
   let a = 1, v = 0; const fall = 0.5 ** H;

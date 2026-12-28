@@ -1,4 +1,3 @@
-// @ts-nocheck
 // source: cloud/alien-technology 94dbad229 other-peoples/scene-pend.ts
 import { Mesh, Rand, Scene, UNIT, type Vector3, mix } from '../../living-ground/kit.ts';
 import { type View as Land, WORLDVIEWS } from '../../lands/worlds.ts';

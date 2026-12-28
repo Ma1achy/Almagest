@@ -56,7 +56,6 @@ export interface Halo {
   y: number;
   b: number;
   q: number;
-  /** position angle, radians */
   ang: number;
   s: number;
   member?: boolean;
@@ -115,7 +114,6 @@ export function lensModel(P: Params, factor: number, picks?: LensPicks): LensMod
 }
 
 
-/** Floats per halo in the packed table: x y cos sin | q s e kk | b q_raw 0 0. */
 export const HALO_WORDS = 12;
 
 export interface SolverDesc {
@@ -125,7 +123,6 @@ export interface SolverDesc {
   cell: number;
   halos: Float32Array<ArrayBuffer>;
   nHalo: number;
-  /** g, cos 2φ, sin 2φ, f32 */
   shear: [number, number, number];
 }
 
@@ -696,7 +693,6 @@ export interface SkyLens {
   desc: SolverDesc;
   cos: number;
   sin: number;
-  /** pixels per lens unit */
   scale: number;
   desc2?: SolverDesc;
   db?: number;

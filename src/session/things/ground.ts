@@ -234,4 +234,5 @@ const nameKey = ({ face, level, i, j }: PageName) => [face, level, i, j].join('/
 
 interface Asked { picture: number; errorPx: number; ahead: boolean; drop?: (() => void) | void }
 
-export interface GroundPatch extends Extent { name: PageName; /** Where it is kept; below 0: not made yet. */ slot: number }
+type SlotOrPending = number;
+export interface GroundPatch extends Extent { name: PageName; slot: SlotOrPending }

@@ -44,6 +44,9 @@ export function cloudAir(t: Float32Array, radiusKm: number, ground: Vector3): Ai
   return out;
 }
 let phase: Float64Array | null = null;
-/** Of drops of 9 um, times 4 pi: rainbow and glory follow by themselves (Mie). */
 const dropPhase = () => phase ??= grains({ depth: 1, radiusUm: 9, variance: 0.12, index: 1.333, absorbs: [[0.3, 1e-8], [1, 1e-8]] }, 0.55).phase.map(x => 4 * Math.PI * x);
-export interface CloudView { at: Vector3; altKm: number; right: Vector3; up: Vector3; fwd: Vector3; focalPx: number; width: number; height: number;   sun: Vector3; /** Radians an hour that it moves to growing longitudes. */ turn?: number; hours: number; /** Seconds since the last picture: with the hours, the clock's speed. */ seconds?: number }
+export interface CloudView {
+  at: Vector3; altKm: number; right: Vector3; up: Vector3; fwd: Vector3;
+  focalPx: number; width: number; height: number;
+  sun: Vector3; turn?: number; hours: number; seconds?: number;
+}

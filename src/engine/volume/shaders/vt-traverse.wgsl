@@ -1,4 +1,4 @@
-// Twin: engine/volume/sample-twin.ts. Layouts: engine/volume/layout.ts.
+// source: engine/volume/layout.ts, also read by engine/volume/sample-twin.ts
 
 const VT_DUST:  u32 = 1u;
 const VT_STAR:  u32 = 2u;
@@ -7,7 +7,7 @@ const VT_GAMER: u32 = 16u;
 const VT_HI:    u32 = 32u;
 const VT_MAX_OVERLAP: u32 = 4u;
 
-const VT_CELL0: f32 = 0.8;          // universe/web/clipmap.ts CLIPMAP_CELL (unit test asserts)
+const VT_CELL0: f32 = 0.8;          // source: universe/web/clipmap.ts CLIPMAP_CELL
 // rows of VT_GRID: written by tools/rows/write.mjs, do not edit
 const VT_INTERIOR: f32 = 16.;
 const VT_STORED = 18u;
@@ -114,19 +114,19 @@ struct VtSystem {
   local_from_view: mat4x3f,
   view_from_local: mat4x3f,
   aabb_lo: vec4f,
-  aabb_hi: vec4f,            // xyz, w = kpc per local unit
+  aabb_hi: vec4f,
   root: vec4u,
   root_lo: vec4i,
-  tables: vec4u,             // x system table row, y first row of the eye's table (starlight-view.wgsl), z prim offset, w flags (x: content max level in bits 0..7)
-  key: vec4u,                // layout.ts VtKey, of its carried gas: whether its young need no weight, one over all of it (a float's bits, negative where the stars stay), reach (a float's bits), level + VT_LEVEL_BIAS (0: none)
+  tables: vec4u,
+  key: vec4u,                // source: layout.ts VtKey, carried gas weights, reach and biased level
 }
 struct VtNode {
   cell: vec4i,
   child: u32,
-  dust: u32,        // slot word: 0..19 slot (VT_NO_SLOT = inherit), 20..21 sub, 22 flat, 23 resident, 24 empty, 25 refine
+  dust: u32,        // source: layout.ts, slot bits 0–19, sub-slot 20–21 and flags 22–25
   star: u32,
-  spare: u32,       // its brick of carried gas + 1 (carried.wgsl), 0: none
-  prims: u32,       // first (20 bits) | count (12 bits) into vt_prims
+  spare: u32,       // source: carried.wgsl, one-based brick index
+  prims: u32,
   kappa: u32,
   emis: u32,
   curv: u32,
@@ -137,7 +137,7 @@ struct VtNode {
   sum: vec4u,
 }
 struct VtPrim {
-  centre: vec3f, kind_flags: u32,  // kind in bits 0..7 (layout.ts VtPrimKind)
+  centre: vec3f, kind_flags: u32,  // source: layout.ts VtPrimKind
   rows: mat3x3f,
   params: vec4f,
   params2: vec4f,
@@ -162,9 +162,7 @@ struct VtStats {
 @group(1) @binding(2) var<storage, read> vt_prims_buf: array<VtPrim>;
 @group(1) @binding(3) var<storage, read> vt_tables: array<vec4f>;
 @group(1) @binding(4) var<storage, read> vt_ssp: array<vec4f>;
-//   vt_comp  compositionTable(): (total O/H, F*) -> gas O/H, log D/G in C, silicate w/o Fe, Fe
-//   vt_neb   nebBandTable(frame bands): (Z, age, U) -> band f_nu per unit Halpha, Halpha per photon
-//   u_neb    per-frame band units; the smooth H II / DIG (log U, age) are per system (row VT_SYS_NEB)
+// source: compositionTable and nebBandTable, gas composition and nebular flux by band
 const VT_COMP_ROWS: u32 = 1029u;
 const VT_NEB_ROWS: u32 = 770u;
 struct NebFrame {
@@ -191,7 +189,6 @@ fn vt_stir(u: vec3f, layer: f32) -> vec4f {
   return textureSampleLevel(t_tiles, s_vt, (fract(u) * 64.0 + vec3f(0.5 + 65.0 * layer, 0.5, 0.5)) / vec3f(textureDimensions(t_tiles)), 0.0);
 }
 
-// Band row k of a galaxy: 0 k_ext and the dust multiplier, 1 albedo and f_ms, 2 g, 3 dust IR, 4 21 cm in yzw.
 fn vt_band(sys: u32, k: u32) -> vec4f { return vt_tables[vt_systems[sys].tables.x + VT_SYS_BANDS + k]; }
 
 fn vt_node_level(n: VtNode) -> i32 { return (n.cell.w & 0xFF) - VT_LEVEL_BIAS; }

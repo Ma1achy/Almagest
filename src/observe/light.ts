@@ -1,11 +1,7 @@
-/**
- * Light in the units of the whole observing chain (docs/observe.md): photons a second, a square metre and a nanometre, for a
- * point; the same a steradian for a surface. A spectrum is one value at each of WAVES.
- */
 import { exp, pow, log } from '../universe/det';
 
-/** Wavelengths of every spectrum here, nm. */
-export const WAVES: readonly number[] = Array.from({ length: 79 }, (_, i) => 320 + 10 * i);
+type Nanometres = number;
+export const WAVES: readonly Nanometres[] = Array.from({ length: 79 }, (_, i) => 320 + 10 * i);
 export const STEP_NM = 10;
 export type Spectrum = Float64Array;
 export const spectrum = (f: (nm: number, i: number) => number): Spectrum => Float64Array.from(WAVES, f);
@@ -39,8 +35,8 @@ export const BANDS = {
 } as const;
 export type BandName = keyof typeof BANDS;
 
-/** Photons a second and a square metre through a curve. */
-export function through(s: Spectrum, t: ArrayLike<number>) {
+type PhotonsPerSPerM2 = number;
+export function through(s: Spectrum, t: ArrayLike<number>): PhotonsPerSPerM2 {
   let sum = 0;
   for (let i = 0; i < WAVES.length; i++) sum += s[i]! * t[i]!;
   return sum * STEP_NM;

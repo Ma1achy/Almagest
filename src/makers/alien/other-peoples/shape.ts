@@ -1,4 +1,3 @@
-// @ts-nocheck
 // source: cloud/other-peoples f08aa4ddc other-peoples/shape.ts
 // Plain pieces that every building of every people is put together from: lofts and shells, single stones, walls of courses, cords, sheets. Metres, z up. No piece knows who uses it.
 import { type Vector3, Mesh, Rand, TAU, add, basis, cross, dot, len, mad, mix, noise, scale, sub, tube, unit } from '../living-ground/kit.ts';

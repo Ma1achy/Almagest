@@ -3,10 +3,14 @@ import type { Digicam } from '../camera/digicam';
 import { paintConsole } from '../commands/console';
 import { frameOf, type Frame } from '../signs/form';
 
+type Share = number;
 export interface Zone extends Box {
-  id: string; label: string; act: () => void;
-    on?: boolean;
-  /** Dragged or clicked along its length: 0 to 1 across, 0 to 1 down. */ slide?: (x: number, y: number, again: boolean) => void;   loose?: true;
+  id: string;
+  label: string;
+  act: () => void;
+  on?: boolean;
+  slide?: (xShare: Share, yShare: Share, again: boolean) => void;
+  loose?: true;
     over?: (x: number | null, y?: number) => void;   at?: (x: number, y: number, finger: boolean) => void;
     again?: true;
     hold?: (on: boolean, at: number) => void;

@@ -22,6 +22,5 @@ export async function makeTables(r: HoleDisc) {
 }
 
 export const reachRg = (r: HoleDisc) => r.state === 'torn' ? 1.02 * TORN_STAR.reach : 1.5 * r.outerRg;
-/** Kelvin that nothing in the disc passes as seen: the unit of its light in memory is made from it before anything is filled. */
-export const hottest = (r: HoleDisc) => Math.exp(lnStar(r) + 0.3);
+export const hottest = (r: HoleDisc): number => Math.exp(lnStar(r) + 0.3);
 export { SHADOW_RG } from '../../universe/systems/stars/hole';

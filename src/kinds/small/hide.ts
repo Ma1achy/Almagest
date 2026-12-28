@@ -40,7 +40,7 @@ export function scene(p: Vector3, fp: number): Met {
 }
 
 const from = (tilt: number) => { const t = tilt * PI / 180, back = unit([0.22 * sin(t), -sin(t), cos(t)]), up = unit(add(add([0, 0, 1], back, -back[2]), [0, 1e-6, 0])); return { back, up, right: cross(up, back) }; };
-export interface Stand {   at: Vector3; right: Vector3; up: Vector3; back: Vector3; /** The old pictures from there: width at the sheet and middle on it, mm, and how far the eye leans from the upright. */ far: { field: number; x: number; y: number; lean: number }; near: { field: number } }
+export interface Stand { at: Vector3; right: Vector3; up: Vector3; back: Vector3; far: { field: number; x: number; y: number; lean: number }; near: { field: number } }
 let stood: Stand | undefined;
 export function stand(): Stand {
   if (stood) return stood;

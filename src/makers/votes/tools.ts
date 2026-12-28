@@ -45,10 +45,6 @@ export function ofType(cat: Catalogue, type: GalaxyType, limit = Infinity): Resu
   return succeeded(out);
 }
 
-/**
- * A galaxy of a type, uniformly among its matches (null if there are none).
- * @param rand a uniform [0, 1) source, e.g. `Math.random`
- */
 export function randomOf(cat: Catalogue, type: GalaxyType, rand: () => number): Result<number | null, QueryFault> {
   const test = testOf(type);
   if (!test.ok) return test;
@@ -74,24 +70,23 @@ export function indexOfObjid(cat: Catalogue, id: bigint): number {
   return -1;
 }
 
-/** The difference of two right ascensions in degrees, across 0/360: in [-180, 180). */
-export function raDiff(a: number, b: number): number {
-  return ((((a - b) % 360) + 540) % 360) - 180;
+export function raDiff(raADeg: number, raBDeg: number): number {
+  return ((((raADeg - raBDeg) % 360) + 540) % 360) - 180;
 }
 
-/** The galaxy nearest a position (degrees), by v21's flat metric (RA scaled by cos Dec). */
+// source: v21 flat metric (RA scaled by cos Dec)
 export function nearest(
   cat: Catalogue,
-  ra: number,
-  dec: number,
+  raDeg: number,
+  decDeg: number,
 ): { index: number; arcsec: number } | null {
-  if (!Number.isFinite(ra) || !Number.isFinite(dec)) return null;
+  if (!Number.isFinite(raDeg) || !Number.isFinite(decDeg)) return null;
   let best = -1;
   let bd = 1e9;
-  const cd = Math.cos((dec * Math.PI) / 180);
+  const cd = Math.cos((decDeg * Math.PI) / 180);
   for (let k = 0; k < cat.n; k++) {
-    const dx = raDiff(cat.ra[k] as number, ra) * cd;
-    const dy = (cat.dec[k] as number) - dec;
+    const dx = raDiff(cat.ra[k] as number, raDeg) * cd;
+    const dy = (cat.dec[k] as number) - decDeg;
     const d = dx * dx + dy * dy;
     if (d < bd) {
       bd = d;
@@ -108,7 +103,7 @@ export type FindResult =
   | { kind: 'none'; message: string }
   | { kind: 'help'; message: string };
 
-/** v21's `findGalaxy(text)`: a DR7 object id (15 to 20 digits), or "RA, Dec" in degrees. */
+// source: v21 findGalaxy
 export function find(cat: Catalogue, text: string): FindResult {
   const t = text.trim();
   const m = t.match(/^(-?\d+(?:\.\d+)?)[\s,]+(-?\d+(?:\.\d+)?)$/);
@@ -139,7 +134,6 @@ export interface Criterion {
 export interface Query {
   type?: GalaxyType;
   where?: Criterion[];
-  /** A cone: within `radiusArcsec` of (ra, dec), degrees. */
   cone?: { ra: number; dec: number; radiusArcsec: number };
   offset?: number;
   limit?: number;

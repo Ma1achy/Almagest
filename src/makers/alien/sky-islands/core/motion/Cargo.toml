@@ -2,7 +2,7 @@
 name = "rosse-motion"
 version = "0.1.0"
 edition = "2021"
-description = "One motion system: walkers, fliers, swimmers, plants, late parts and loose things. No packages."
+description = "Flocks, wind and plant motion on the floating islands."
 [lib]
 path = "src/lib.rs"
 crate-type = ["rlib"]

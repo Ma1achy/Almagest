@@ -5,11 +5,27 @@ import { WANTS } from '../../places/place';
 import { type Site, bell, u01 } from '../site';
 import type { Stem, Stems } from './index';
 
-/** From how far to how far a band is seen, m, and how many times thinner it is than the first. The old maker's last one, from 60 m to 80 m, is left out: it alone would hold a third of all plants. */
+// source: makers/flora/places/place.ts (last band 60-80 m omitted)
+type Metres = number;
+type Radians = number;
+type UnitShare = number;
 export const BANDS = [{ from: 0, to: 9, thin: 1 }, { from: 9, to: 26, thin: 2 }, { from: 26, to: 60, thin: 4 }] as const;
-export interface Company { herbs: readonly string[];   much?: Readonly<Record<string, number>>; more?: number; /** No plants this close to the first look, m. */ clear?: number }
-/** `up`: the way it grows; `turn`: about that, radians; `own`: 0 to 1. */
-export interface Sprout { x: number; y: number; z: number; up: Vector3; turn: number; size: number; form: number; own: number }
+export interface Company {
+  herbs: readonly string[];
+  much?: Readonly<Record<string, number>>;
+  more?: number;
+  clear?: Metres;
+}
+export interface Sprout {
+  x: Metres;
+  y: Metres;
+  z: Metres;
+  up: Vector3;
+  turn: Radians;
+  size: number;
+  form: number;
+  own: UnitShare;
+}
 
 export function* floor(site: Site, o: Company, light: (x: number, y: number) => number, eye: readonly [number, number], q: number, band: number, x0: number, y0: number, x1: number, y1: number, amount = 1): Iterable<Sprout> {
   const name = o.herbs[q]!, W = WANTS[name]!, few = W.n < 1.2, f = BANDS[band]!.thin, size = few ? 1 : Math.min(2.4, f ** 0.55), much = (o.more ?? 1) * (o.much?.[name] ?? 1), n = W.n * much / (few ? 1 : size * size), d = 1 / Math.sqrt(n * 1.6), seed = site.seed;
@@ -28,7 +44,15 @@ export function* floor(site: Site, o: Company, light: (x: number, y: number) => 
 }
 
 const sheds = (s: Stem) => (SHEDS as readonly string[]).includes(s.S.name);
-export function* litter(site: Site, stems: Stems<any>, thick: number, x0: number, y0: number, x1: number, y1: number): Iterable<Sprout & { tree: string }> {
+export function* litter<L extends { x: number; y: number }>(
+  site: Site,
+  stems: Stems<L>,
+  thick: number,
+  x0: Metres,
+  y0: Metres,
+  x1: Metres,
+  y1: Metres,
+): Iterable<Sprout & { tree: string }> {
   if (thick <= 0) return;
   const seed = site.seed, around = stems.in(x0 - 24, y0 - 24, x1 + 24, y1 + 24).filter(s => !s.bush);
   for (let j = Math.floor(y0) - 1; j <= y1; j++) for (let i = Math.floor(x0) - 1; i <= x1; i++) {
@@ -41,8 +65,14 @@ export function* litter(site: Site, stems: Stems<any>, thick: number, x0: number
     yield { x, y, z: p.z, up: unit([-p.gx, -p.gy, 1]), turn: u01(i, j, 13, seed) * TAU, size: 1, form: hash4(i, j, 3, seed) % 3, own: u01(i, j, 14, seed), tree: best.S.name };
   }
 }
-/** A trunk that lies: its middle, m, its way round, and what tree/form.ts makes it from. One in nine trees has one beside it. */
-export interface Log { x: number; y: number; z: number; turn: number; species: string; log: { r: number; L: number; ground: number[]; id: number } }
+export interface Log {
+  x: Metres;
+  y: Metres;
+  z: Metres;
+  turn: Radians;
+  species: string;
+  log: { r: Metres; L: Metres; ground: Metres[]; id: number };
+}
 export function* logs(site: Site, stems: Stems, x0: number, y0: number, x1: number, y1: number): Iterable<Log> {
   for (const s of stems.in(x0 - 8, y0 - 8, x1 + 8, y1 + 8)) {
     if (s.bush || (s.id >>> 11) % 9 || s.S.form !== 'crown' && s.S.form !== 'whorl') continue;

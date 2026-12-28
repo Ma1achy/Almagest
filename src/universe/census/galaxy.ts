@@ -44,12 +44,12 @@ export function haloPath(m: number, z: number, speed = 1, causes?: GalaxyCauses)
   const root = (x: number) => 1 / Math.max(0.35, at + speed * PULL * reach(x));
   return { ...causes && { causes }, law: { at, pull: speed * PULL, speed }, mass: x => 1e12 * tenPower(root(x)), slope: x => { const y = root(x); return speed * 46.1 * tenPower(y) * y * pace(x); } };
 }
-export const growthSpeed = (n: Name) => det.exp(LAW.growthSpread * normal(n, 0) - LAW.growthSpread ** 2 / 2);
+export const growthSpeed = (n: Name) => det.exp(LAW.growthSpread * normal(n, 0) - det.whole(LAW.growthSpread, 2) / 2);
 export function tablePath(timesGyr: ArrayLike<number>, logMass: ArrayLike<number>): Path {
   const n = timesGyr.length;
   const seek = (z: number) => { const t = ageAt(z); let i = 0; while (i < n - 2 && timesGyr[i + 1]! < t) i++; return { t, i }; };
   const rate = (i: number) => n < 2 ? 0 : (logMass[i + 1]! - logMass[i]!) / det.log(timesGyr[i + 1]! / timesGyr[i]!);
-  const mass = (z: number) => { const { t, i } = seek(z); return det.pow(10, logMass[i]! + rate(i) * det.log(Math.max(t, 0.05) / timesGyr[i]!)); };
+  const mass = (z: number) => { const { t, i } = seek(z); return det.pow10(logMass[i]! + rate(i) * det.log(Math.max(t, 0.05) / timesGyr[i]!)); };
   return { mass, slope: z => { const { t, i } = seek(z); return Math.max(0, mass(z) * Math.LN10 * rate(i) / (Math.max(t, 0.05) * 1e9)); } };
 }
 
@@ -72,10 +72,10 @@ export const TIMES: ArrayLike<number> = T;
 const REACH_MID = ZM.map(reach), REACH_END = Z.map(reach), PACE_MID = ZM.map(z => quicker(z) * expansion(z)), LN1Z = ZM.map(det.log1p);
 const lnR1 = (z: number) => det.log(r200(1, z)), lnV1 = (z: number) => det.log(v200(1, z));
 const LNR1 = ZM.map(lnR1), LNV1 = ZM.map(lnV1), LNTURB = ZM.map(z => det.log(1.2 / (5 * gasSpread(z))));
-const LN12 = det.log(1e12), LN10 = Math.LN10, ten = (x: number) => det.exp(LN10 * x);
+const LN12 = det.log(1e12), LN10 = Math.LN10;
 function bend(zAsked: number) {
   const z = held(zAsked), a = z / (1 + z), rise = Math.max(0, Math.min(1, (z - 3) / 6));
-  return { e: 2 * Math.max(0, LAW.e0 + LAW.ez * a) * det.pow(10, LAW.early * rise), m: LN10 * (LAW.m1 + LAW.m1z * a + LAW.m1y * a * a), b: LAW.b0 + LAW.bz * a + LAW.by * a * a, c: LAW.c0 + LAW.cz * a };
+  return { e: 2 * Math.max(0, LAW.e0 + LAW.ez * a) * det.pow10(LAW.early * rise), m: LN10 * (LAW.m1 + LAW.m1z * a + LAW.m1y * a * a), b: LAW.b0 + LAW.bz * a + LAW.by * a * a, c: LAW.c0 + LAW.cz * a };
 }
 let bendZ = NaN, bendQ: ReturnType<typeof bend>;
 const bendAt = (z: number) => z === bendZ ? bendQ : (bendQ = bend(bendZ = z));
@@ -130,7 +130,7 @@ function meanStars(m: number, z: number) {
   if (!mean) {
     mean = new Float64Array(HM * (FALLS + 1));
     for (let i = 0; i < HM; i++) for (let k = 4; k <= FALLS; k += 4) {
-      const p = haloPath(det.pow(10, HM0 + i * HMD), FZ[k]!);
+      const p = haloPath(det.pow10(HM0 + i * HMD), FZ[k]!);
       let s = 1;
       for (let j = 0; j < k; j++) {
         const zm = (FZ[j]! + FZ[j + 1]!) / 2, h = p.mass(zm);
@@ -146,7 +146,7 @@ function meanStars(m: number, z: number) {
 }
 
 // Halo mergers per redshift (Fakhouri et al. 2010), in mass-ratio bins 0.4 dex wide.
-const EDGE = Array.from({ length: 16 }, (_, j) => det.pow(10, -0.4 * j));
+const EDGE = Array.from({ length: 16 }, (_, j) => det.pow10(-0.4 * j));
 const RATE = EDGE.slice(1).map((low, j) => {
   let s = 0;
   for (let i = 0; i < 40; i++) { const x = low * det.pow(EDGE[j]! / low, (i + 0.5) / 40); s += det.pow(x, -0.995) * det.exp(det.pow(x / 9.72e-3, 0.263)); }
@@ -320,7 +320,7 @@ function shineOf(past: Past, first: number, steps: number, now: number, sfr: num
   return { byAge, mass, ironSum, discMass, logR, discLight, logRL, ageL };
 }
 
-const COOL = det.pow(10, -0.4);
+const COOL = det.pow10(-0.4);
 function firstRung(steps: number) { let k = 0; while (k < steps - 1 && YE[k + 1]! < COOL) k++; return k; }
 function grow(n: Name, path: Path, past: Past, steps: number, now: number, z: number, infall: number, zIn: number, haloNow: number, own: number, limit: number, spinN: number, events: Arrival[], first: number) {
   const { bend: turn, limit: hot, size: sizes } = ladder();
@@ -330,7 +330,7 @@ function grow(n: Name, path: Path, past: Past, steps: number, now: number, z: nu
   let sfr = 0, rd = 0.1, oh = 7;
 
   const still = infall < now ? { y: det.pow(haloNow / 1e12, 0.1), ln: det.log(haloNow), slope: path.slope(zIn) / (quicker(zIn) * expansion(zIn)), r: lnR1(zIn), v: lnV1(zIn) } : undefined;
-  const swing = LAW.slow * LN10, lift = LN10 * own - LN10 * LAW.slow ** 2 * 1.151, slowly = wave(n, 16, LAW.slowGyr);
+  const swing = LAW.slow * LN10, lift = LN10 * own - LN10 * det.whole(LAW.slow, 2) * 1.151, slowly = wave(n, 16, LAW.slowGyr);
   const hotter = det.exp(LN10 * limit / 10), lnTop = LN10 * LAW.sizeTop, lnSpread = LN10 * LAW.sizeSpread * spinN;
   for (let k = first; k < steps; k++) {
     const t0 = T[k]!, t1 = Math.min(T[k + 1]!, now), dt = t1 - t0, cut = t1 < T[k + 1]!, tm = cut ? (t0 + t1) / 2 : TM[k]!, zm = cut ? redshiftAt(tm) : ZM[k]!, z1 = cut ? z : Z[k + 1]!;
@@ -341,7 +341,7 @@ function grow(n: Name, path: Path, past: Past, steps: number, now: number, z: nu
       if (yEnd > top) {
         const over = 10 * det.log10(yEnd / top), before = k > first ? 10 * det.log10(yLast / topLast) : -1;
         quietAt = before < 0 && over !== before ? t0 + dt * Math.min(1, -before / (over - before)) : t0;
-        quietTau = LAW.quietGyr / (1 + held(zm)) * det.pow(10, 0.2 * normal(n, 5));
+        quietTau = LAW.quietGyr / (1 + held(zm)) * det.pow10(0.2 * normal(n, 5));
       }
       yLast = yEnd; topLast = top;
       if (infall < t1) {
@@ -421,7 +421,7 @@ export function galaxy(ask: Ask): Galaxy {
   const { stars, bulge, bulgeR, quietAt, quietTau, last, ageSum, major } = grow(n, path, past, steps, now, z, infall, zIn, haloNow, own, limit, spinN, events, first);
   const base = (tt: number, zz: number, h: number) =>
     BARYONS * (tt > infall ? path.slope(zIn) * thinning(zz, zIn) : path.slope(zz)) * efficiency(h, zz) *
-    ten(own + LAW.slow * flicker(n, 16, tt, LAW.slowGyr) - LAW.slow ** 2 * 1.151);
+    det.pow10(own + LAW.slow * flicker(n, 16, tt, LAW.slowGyr) - det.whole(LAW.slow, 2) * 1.151);
   const alive = (tt: number) => tt <= quietAt ? 1 : Math.max(0.004, det.exp(-(tt - quietAt) / quietTau));
 
   let sfr = 0;
@@ -436,15 +436,15 @@ export function galaxy(ask: Ask): Galaxy {
   const flare = (tt: number) => (last && last.ratio > 0.08 ? 7 * last.ratio * Math.min(1, 2 * last.gas) * det.exp(-Math.abs(tt - last.t) / 0.12) : 0) +
     (next && next.ratio > 0.08 && quietAt > now ? 2 * next.ratio * det.exp(-Math.abs(tt - next.t) / 0.2) : 0);
   sfr = smoothSfr * burst(now) * (1 + flare(now));
-  sfr = Math.max(sfr, stars * ten(-12.6 + 0.4 * normal(n, 7)));
+  sfr = Math.max(sfr, stars * det.pow10(-12.6 + 0.4 * normal(n, 7)));
   const offset = det.log10(sfr) - mainSequence(logM, now);
-  const oh = oxygen(logM, det.log10(Math.max(sfr, ten(mainSequence(logM, now) - 0.7))), z) + 0.05 * normal(n, 8);
+  const oh = oxygen(logM, det.log10(Math.max(sfr, det.pow10(mainSequence(logM, now) - 0.7))), z) + 0.05 * normal(n, 8);
 
   const spin = v200(haloNow, zh), order = 1.2 * spin / gasSpread(z), settled = logistic(det.log(order / 5) / 0.28);
   const spread = LAW.sizeSpread;
   const { hi, h2 } = coldGas(n, stars, sfr, logM, z, offset, spinN, path.causes?.gas);
   const gas = hi + h2, share = h2 / Math.max(1, stars + h2);
-  const dg = Math.min(0.02, ten(-2.21 + oh - SOLAR_OH + 0.6 * Math.min(0, oh - 8.6)));
+  const dg = Math.min(0.02, det.pow10(-2.21 + oh - SOLAR_OH + 0.6 * Math.min(0, oh - 8.6)));
   // atomic gas of small galaxies lies far out and is poor; in big ones it shares the disc's metals (Casey et al. 2026 stacks)
   const dust = LAW.dustScale * dg * (h2 + (0.13 + 0.5 * smooth(9.6, 11.2, logM)) * hi) * (offset < -1 ? 0.5 : 1);
 
@@ -454,15 +454,15 @@ export function galaxy(ask: Ask): Galaxy {
   const { byAge, mass, ironSum, discMass, logR, discLight, logRL, ageL } = shineOf(past, first, steps, now, sfr, rich, glow(5e-3), glow(2e-2), glow(6.5e-2));
   const bt = Math.max(0.01, Math.min(0.99, bulge / stars));
   const discScale = det.exp(0.5 * logR / Math.max(1, discMass) + 0.5 * logRL / Math.max(1e-9, discLight)) * 1.12;
-  const widest = Math.min(0.04 * r200(haloNow, zh), discScale * (0.25 + 3 * Math.max(0, bt - 0.2) / (1.001 - bt))), bulgeRadius = Math.max(0.08, bulgeR / det.pow(1 + det.whole(bulgeR / widest, 3), 1 / 3) * ten(0.05 * normal(n, 10)));
+  const widest = Math.min(0.04 * r200(haloNow, zh), discScale * (0.25 + 3 * Math.max(0, bt - 0.2) / (1.001 - bt))), bulgeRadius = Math.max(0.08, bulgeR / det.pow(1 + det.whole(bulgeR / widest, 3), 1 / 3) * det.pow10(0.05 * normal(n, 10)));
   const radius = halfRadius(bt, 1.678 * discScale, bulgeRadius);
   const gasScale = discScale * GAS_TO_DISC;
   // source: dust mass integral of an exponential gas disc, KAPPA in pc² per solar mass.
-  const tau = dust * KAPPA / (2 * Math.PI * (1000 * gasScale) ** 2);
+  const tau = dust * KAPPA / (2 * Math.PI * det.whole(1000 * gasScale, 2));
   const av = -2.5 * det.log10(discTransmission(tau));
   // young light hidden, by stellar mass (Whitaker et al. 2017), later in the first two Gyr; follows this galaxy's own dust
   const hidden = 1 / (1 + 1.96e9 * det.exp(-2.277 * (logM - 0.12 * Math.max(0, z - 4))));
-  const birth = Math.min(6, -2.5 * det.log10(1 - Math.min(0.996, hidden)) * ten(0.12 * normal(n, 33))) * (1 - 0.6 * quietness) / REDDENING[0]!;
+  const birth = Math.min(6, -2.5 * det.log10(1 - Math.min(0.996, hidden)) * det.pow10(0.12 * normal(n, 33))) * (1 - 0.6 * quietness) / REDDENING[0]!;
   const light = { fuv: 0, nuv: 0, u: 0, g: 0, r: 0, i: 0, z: 0, k: 0 } as Record<Band, number>, seen = { ...light };
   for (let i = 0; i < BAND_COUNT; i++) {
     const b = BAND_NAMES[i]!;
@@ -472,8 +472,8 @@ export function galaxy(ask: Ask): Galaxy {
   }
 
   const gasRich = Math.min(1, gas / (gas + stars)), dead = quietness;
-  const clumpy = (1 - dead) * (1 - 0.5 * settled) * Math.min(1, 1.5 * share * ten(0.25 * normal(n, 32)));
-  const shaken = (m: Merger | undefined, span: number) => m && m.ratio > 0.05 ? Math.min(1, 2.2 * det.pow(m.ratio, 0.6)) * det.exp(-(((now - m.t) * det.pow(1 + held(z), 0.9) / span) ** 2)) : 0;
+  const clumpy = (1 - dead) * (1 - 0.5 * settled) * Math.min(1, 1.5 * share * det.pow10(0.25 * normal(n, 32)));
+  const shaken = (m: Merger | undefined, span: number) => m && m.ratio > 0.05 ? Math.min(1, 2.2 * det.pow(m.ratio, 0.6)) * det.exp(-det.whole((now - m.t) * det.pow(1 + held(z), 0.9) / span, 2)) : 0;
   const disturbed = Math.max(shaken(last, 0.6), shaken(next, 0.45));
   const disc = bt < 0.7, uBar = uniform(n, 11);
   const barChance = LAW.barTop * settled * det.pow(smooth(8.6, 10.6, logM), 0.7) * (1 - 0.55 * share) * (1 - 0.6 * bt) * (1 - 0.8 * disturbed) * smooth(-1, 13, now);
@@ -481,8 +481,8 @@ export function galaxy(ask: Ask): Galaxy {
   const armed = disc && dead < 0.5 && settled > 0.4 && logM > 8.8 && uniform(n, 12) < smooth(8.8, 10.1, logM) * smooth(0.35, 0.75, settled) * Math.max(0.12, 1 - 1.3 * clumpy);
   const a = uniform(n, 13), arms = !armed ? 0 : a < 0.62 + 0.1 * Number(disturbed > 0.2) ? 2 : a < 0.8 ? 3 : a < 0.92 ? 4 : a < 0.96 ? 1 : 5;
   const u = spin * 1.25;
-  const blackHole = ten(0.45 * normal(n, 14)) * (2e-4 * stars * smooth(8, 10.5, logM) + 0.0035 * bulge * smooth(9.3, 10.8, det.log10(1 + bulge))) + 100;
-  const ledd = ten(-3.1 + 0.75 * flicker(n, 28, now, 0.02) + 0.5 * normal(n, 15) + 0.35 * Math.max(-2, Math.min(1, offset)) + 0.28 * Math.min(held(z), 5));
+  const blackHole = det.pow10(0.45 * normal(n, 14)) * (2e-4 * stars * smooth(8, 10.5, logM) + 0.0035 * bulge * smooth(9.3, 10.8, det.log10(1 + bulge))) + 100;
+  const ledd = det.pow10(-3.1 + 0.75 * flicker(n, 28, now, 0.02) + 0.5 * normal(n, 15) + 0.35 * Math.max(-2, Math.min(1, offset)) + 0.28 * Math.min(held(z), 5));
   const eddington = Math.min(3, ledd);
   const kind: Kind = disturbed > 0.55 ? 'merger' : !disc ? (settled > 0.5 || logM > 10 || dead > 0.5 ? 'elliptical' : 'compact')
     : dead > 0.5 ? (settled > 0.35 ? 'lenticular' : 'elliptical') : arms === 0 ? (clumpy > 0.33 ? 'clumpy' : logM > 9.4 && settled > 0.5 ? 'disc' : 'irregular')
@@ -492,9 +492,9 @@ export function galaxy(ask: Ask): Galaxy {
     stars, sfr, smoothSfr, quietSince: Math.max(0, now - quietAt), offset, hi, h2, dust, oxygen: oh, metals: ironSum / Math.max(1, mass),
     gradient: logM < 9 ? -0.02 / discScale : -0.12 / (1.678 * discScale) * settled,
     age: now - ageSum / stars, lightAge: ageL / Math.max(1e-9, discLight), bulge: bt, discScale, bulgeRadius, radius, gasScale,
-    spin: 0.035 * ten(spread * spinN), speed: u, dispersion: gasSpread(z), settled, clumpy,
+    spin: 0.035 * det.pow10(spread * spinN), speed: u, dispersion: gasSpread(z), settled, clumpy,
     // height over length: 1/4.0 at z = 0.25 and 1/2.7 beyond z = 1.5 above 10^10 Suns (Yu et al. 2026, 2631 edge-on discs)
-    thickness: Math.max(0.09, Math.min(0.6, (3.2 / order + 0.08 * smooth(10, 8.5, logM)) * ten(0.12 * normal(n, 17)))),
+    thickness: Math.max(0.09, Math.min(0.6, (3.2 / order + 0.08 * smooth(10, 8.5, logM)) * det.pow10(0.12 * normal(n, 17)))),
     spheroidAxis: Math.max(0.35, Math.min(0.98, 0.72 + 0.12 * normal(n, 18) + 0.08 * smooth(11, 11.6, logM))),
     arms, pitch: 8 + 10 * gasRich + 9 * uniform(n, 19) + 3 * (1 - bt), armStrength: arms ? 0.45 + 0.5 * uniform(n, 20) : 0,
     flocculence: Math.min(1, 0.1 + 0.6 * gasRich + 0.3 * uniform(n, 21)),

@@ -11,9 +11,21 @@ import { EACH, GROUND_MAKER, LOADS, MAKERS, PIECE, SKIN, USED, VALLEY_MAKER, VAR
 import { isStony } from '../../makers/ground/makers';
 
 export interface Patch { maker: Maker; size: number;   shape: number;   hand?: number; widthM: number; reachM: number; seenM: number; dust: readonly [number, number, number, number] }
-export interface Lump { at: Vector3; turn: Quat; mirrored: boolean; sizeM: number; shape: number; tone: number; half: Vector3; sent: Vector3; /** Its middle over the water of a river, m; DRY where there is none. */ over: number;   rough: readonly number[] }
+type Metres = number;
+
+export interface Lump {
+  at: Vector3;
+  turn: Quat;
+  mirrored: boolean;
+  sizeM: number;
+  shape: number;
+  tone: number;
+  half: Vector3;
+  sent: Vector3;
+  over: Metres;
+  rough: readonly number[];
+}
 export const CLASSES = [1, 2, 3, 4, 5, 6, 7, 8] as const;
-/** `over` of a piece that is wet all over: so much below nothing, times its share of the wet (pieces.wgsl). */
 const WETTED = -1e5;
 const DRY = 1e6, HAND = 100000, CELL = 128, SEEN = 450, BLOCKS = 8;
 export const SPLITS = [4, 12, 24, 40] as const, POINT_WORDS = 5;
@@ -34,7 +46,10 @@ function roughOf(maker: Maker, id: number): readonly number[] {
 }
 
 export function lumpOf(maker: Maker, w: Uint32Array, f: Float32Array, o: number, at: Vector3, over = DRY): Lump {
-  const row = (k: number): Vector3 => [f[o + 4 + 3 * k]!, f[o + 5 + 3 * k]!, f[o + 6 + 3 * k]!], x = row(0), y = row(1), z = row(2), right = dot([x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]], z) > 0, v = right ? y : y.map(q => -q) as unknown as Vector3;
+  const row = (k: number): Vector3 => [f[o + 4 + 3 * k]!, f[o + 5 + 3 * k]!, f[o + 6 + 3 * k]!];
+  const x = row(0), y = row(1), z = row(2);
+  const right = dot([x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]], z) > 0;
+  const v: Vector3 = right ? y : [-y[0], -y[1], -y[2]];
   const id = w[o + 13]!;
   return { at, over, turn: mat3ToQuat([x[0], v[0], z[0], x[1], v[1], z[1], x[2], v[2], z[2]]), mirrored: !right, sizeM: f[o + 3]!, shape: Math.floor(id / EACH) * VARIANTS + id % VARIANTS, tone: f[o + 15]!, half: [f[o + 16]!, f[o + 17]!, f[o + 18]!], sent: [f[o + 19]!, f[o + 20]!, f[o + 21]!], rough: roughOf(maker, id) };
 }
@@ -145,6 +160,10 @@ function bytesOf(p: Patch): number { return MAKERS.includes(p.maker as never) ||
 export function patch(n: number, place: { frame: string; offset: [number, number, number]; turn: Quat }, data: Omit<Patch, 'reachM'>, blocks: readonly (readonly Lump[])[]) {
   const pieces = blocks.flat(), body = REACH * data.widthM;
   if (!pieces.length) return null;
-  const groups = blocks.filter(b => b.length).map((b): PieceGroup => { const at = [0, 1, 2].map(i => { const v = b.map(s => s.at[i]!); return (Math.min(...v) + Math.max(...v)) / 2; }) as unknown as Vector3; return { count: b.length, at, reachM: body + Math.max(...b.map(s => Math.hypot(...minus(s.at, at)))) }; });
+  const groups = blocks.filter(b => b.length).map((b): PieceGroup => {
+    const mid = (k: 0 | 1 | 2) => (Math.min(...b.map(s => s.at[k])) + Math.max(...b.map(s => s.at[k]))) / 2;
+    const at: Vector3 = [mid(0), mid(1), mid(2)];
+    return { count: b.length, at, reachM: body + Math.max(...b.map(s => Math.hypot(...minus(s.at, at)))) };
+  });
   return { n, place, data: { ...data, reachM: body + Math.max(...pieces.map(s => Math.hypot(...s.at))) }, pieces, groups };
 }

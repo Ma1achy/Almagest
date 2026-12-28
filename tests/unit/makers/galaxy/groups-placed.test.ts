@@ -31,7 +31,10 @@ describe('the groups of young stars of an accepted galaxy', () => {
   });
 
   it('and its regions come from the maker of every other galaxy: more of them, each fainter', () => {
-    const made = (regionMaker?: 'today' | 'showcase') => { const { hii } = generateProceduralSplats({ ...findScenario('barred')!.params, regionMaker }).structureCtx; return { n: hii!.clusters.length, each: hii!.usedQ / hii!.clusters.length }; };
+    const made = (regionMaker?: 'today' | 'showcase') => {
+      const { hii } = generateProceduralSplats({ ...findScenario('barred')!.params, regionMaker }).structureCtx;
+      return { n: hii!.clusters.length, each: hii!.usedQ / hii!.clusters.length };
+    };
     const now = made(), before = made('showcase');
     expect(now.n).toBeGreaterThan(1.8 * before.n); expect(now.each).toBeLessThan(.7 * before.each);
     const home = findScenario('milky_way')!.params;

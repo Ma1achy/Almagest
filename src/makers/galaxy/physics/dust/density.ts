@@ -54,7 +54,6 @@ export function solarLayer(gas: Parameters<typeof solarRows>[0]) {
   return Float32Array.of(...rho, ...h.map(s => 1 / s), bilinear(maps, maps.aux, localU, v, 0), 1, 0, 0);
 }
 
-/** Per-phase smooth density (tau_V per scene unit), Mach log variances and emission inputs at a point. */
 export function dustPhases(m: GasMaps, world: readonly [number, number, number]) {
   const [x, y, z] = world, q = m.params;
   const r = Math.hypot(x, y);
@@ -98,11 +97,7 @@ export function cloudCount(m: GasMaps) {
   return m.params[Q.count]!;
 }
 
-/**
- * Named-cloud dust density (tau_V per scene unit) at a point, each cloud's
- * Gaussian broadened by the footprint (the sample kernel's sigma), so an
- * unresolved cloud keeps its mass as a smooth blob.
- */
+// source: Gaussian convolution adds the variances of the cloud and sample kernel.
 export function cloudDensity(m: GasMaps, world: readonly [number, number, number], footprint: number) {
   const c = m.clouds, f2 = footprint * footprint;
   let rho = 0;
@@ -165,11 +160,6 @@ function octaveWidth(p: DustFieldParams, stretch: number, k: number, f: number, 
   return f * Math.max(stretch, p.vertical * DUST_OCTAVES[k]!.vertical) * frequency / p.topPeriod;
 }
 
-/**
- * Product of the field octaves in the band [fine, coarse) (scene units;
- * coarse = Infinity for the top), at gain `gain`. Unit mean per band, so
- * F(fp) = band(fp, l) * band(l, Infinity) for any l.
- */
 export function dustFieldBand(p: DustFieldParams, tile: TileSampler, world: readonly [number, number, number], gain: number,
   fine: number, coarse: number, shear?: ShearFn) {
   if (!(gain > 0)) return 1;
@@ -233,13 +223,6 @@ export function dustClumped(m: GasMaps, p: DustFieldParams, tile: TileSampler, w
   return [mean, mean * (f - 1), dustS2Band(p, world, gain, 0, footprint, shear) + excess];
 }
 
-/**
- * [j_gas smooth, j_gas residual, j_young smooth, j_young residual] for a footprint.
- * j_gas: H-alpha emissivity (10^41 erg/s per scene unit^3) of H II regions (in the
- * molecular layer, clumped by the field) plus diffuse ionised gas (smooth).
- * j_young: young-star weight per scene unit^3 (unit integral over the
- * galaxy), clumped by the same field. Band conversion belongs to the optics.
- */
 export function gasEmission(m: GasMaps, p: DustFieldParams, tile: TileSampler, world: readonly [number, number, number],
   footprint: number, shear?: ShearFn): [number, number, number, number] {
   const e = dustPhases(m, world);

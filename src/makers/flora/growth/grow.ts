@@ -8,21 +8,74 @@ import type { ShootSpec, LeafSpec } from './leaf';
 import type { Pigment } from '../places/light';
 import type { BarkSpec } from './bark';
 
+type Metres = number;
+type Radians = number;
+type Celsius = number;
+type UnitShare = number;
 export interface Species {
-  name: string; latin: string; form: 'crown' | 'whorl' | 'palm' | 'fork' | 'column';
-  /** Grown up in the open: height, trunk width at breast height, crown radius, m; share of height below the crown. */ H: number; D: number; R: number; base: number;
-    profile: (t: number) => number;
-  /** Main limbs, their angle from upright at the foot and top of the crown, rad; share of the crown radius reached by rule before the free growth. */ limbs: number; angle: [number, number]; reach: number;
-    lead: number; crook: number;
-    clumps: number; clump: number; marks: number; up: number; sag: number;
-  /** Leaf area over crown area; twigs' thickness, m; share of crown that is hollow inside. */ lai: number; tip: number; hollow: number;
-  /** Conifers: years between whorls in m, branches in each, side branches a metre, how flat the sprays are, droop. */ whorl?: { gap: number; n: number; side: number; droop: number; lift: number; hang: number };
-    strands?: number;   tips?: [Vector3, number];   stilts?: number;   arch?: number; roots?: number; flare?: number; bottle?: number; stems?: number; /** Share of the twigs spread evenly through the crown and not gathered in clumps, 0..1; more or fewer twigs than `marks` says. */ even?: number; fine?: number;   planks?: number;   folds?: number;
-  leaf: LeafSpec; shoot: ShootSpec; pigment: Pigment;   paint?: string;   red?: number; evergreen?: boolean; /** Coat of pale hair or wax, 0..1. */ felt?: number; bark: BarkSpec; gloss?: number;
-  /** Where it lives: mean year temperature, C, with half width; wetness 0..1 with half width; shade the young bear 0..1; space of its own among others. */ niche: { T: number; dT: number; wet: number; dw: number; shade: number; salt?: boolean };
+  name: string;
+  latin: string;
+  form: 'crown' | 'whorl' | 'palm' | 'fork' | 'column';
+  H: Metres;
+  D: Metres;
+  R: Metres;
+  base: UnitShare;
+  profile: (t: number) => number;
+  limbs: number;
+  angle: [Radians, Radians];
+  reach: UnitShare;
+  lead: number;
+  crook: number;
+  clumps: number;
+  clump: number;
+  marks: number;
+  up: number;
+  sag: number;
+  lai: number;
+  tip: Metres;
+  hollow: UnitShare;
+  whorl?: { gap: Metres; n: number; side: number; droop: number; lift: number; hang: number };
+  strands?: Metres;
+  tips?: [Vector3, number];
+  stilts?: number;
+  arch?: number;
+  roots?: number;
+  flare?: number;
+  bottle?: number;
+  stems?: number;
+  even?: UnitShare;
+  fine?: number;
+  planks?: number;
+  folds?: number;
+  leaf: LeafSpec;
+  shoot: ShootSpec;
+  pigment: Pigment;
+  paint?: string;
+  red?: number;
+  evergreen?: boolean;
+  felt?: UnitShare;
+  bark: BarkSpec;
+  gloss?: number;
+  niche: { T: Celsius; dT: Celsius; wet: UnitShare; dw: UnitShare; shade: UnitShare; salt?: boolean };
 }
-export interface Place {   age: number; seed: number;   crowd: number;   side?: Vector3; lean?: number; /** Steady wind: direction it blows to and strength 0..1. */ wind?: Vector3; gale?: number;   g?: number;
-  /** What the years did, each 0..1 unless said. storm: limbs torn off; dieback: dead boughs in the crown; browse: height to which animals have eaten it clean, m; ivy: climbers on the trunk; epi: plants sitting on the boughs; liana: ropes hanging from the crown. */ storm?: number; dieback?: number; browse?: number; ivy?: number; epi?: number; liana?: number;   snag?: boolean; /** Year's mean warmth, C: decides who sits on the boughs. */ T?: number }
+export interface Place {
+  age: number;
+  seed: number;
+  crowd: UnitShare;
+  side?: Vector3;
+  lean?: number;
+  wind?: Vector3;
+  gale?: UnitShare;
+  g?: number;
+  storm?: UnitShare;
+  dieback?: UnitShare;
+  browse?: Metres;
+  ivy?: UnitShare;
+  epi?: UnitShare;
+  liana?: UnitShare;
+  snag?: boolean;
+  T?: Celsius;
+}
 export interface ShootAt { node: number; m: Affine; kind: number; tint: Vector3;   lit: number }
 export class Skel {
   P: Vector3[] = []; up: number[] = []; r: number[] = []; ord: number[] = []; dead: boolean[] = []; at: ShootAt[] = []; H = 0; R = 0; base = 0; D = 0;
@@ -108,7 +161,6 @@ function whorls(S: Species, E: Place, K: Skel, R: Rand): void {
     } }
   const top = tr[tr.length - 1]!; for (let i = 0; i < 6; i++) K.at.push({ node: top, m: along(i ? unit([Math.cos(i * 1.26) * 0.8, Math.sin(i * 1.26) * 0.8, 1]) : [0, 0, 1], [0, 1, 0.1], K.P[top]!, 0.9), kind: i, tint: [1, 1, 1], lit: 1 });
 }
-/** One stem, no branches; leaves in a spiral at the top, the old ones low and dry. kind: 0..2 bend of the frond, 3 dead. */
 function palm(S: Species, E: Place, K: Skel, R: Rand): void { const a = R.u() * TAU, lean = 0.10 + 0.25 * R.u(), side = E.side ?? [0, 0, 0], tr = axis(K, R, K.node([0, 0, -0.2], -1, 0), [Math.cos(a) * lean, Math.sin(a) * lean, 1], K.H, 0.25, 0.10, t => [side[0] * 0.02, side[1] * 0.02, 0.05 * t + 0.02], 0); K.r[0] = K.D * 0.62; tr.forEach((i, k) => { const t = k / tr.length; K.r[i] = K.D / 2 * (1.25 - 0.3 * t) * (1 + 0.6 * Math.exp(-t * K.H / 0.5)); }); const top = tr[tr.length - 1]!, n = Math.round(S.limbs * (0.6 + 0.4 * E.age)), ax = unit(sub(K.P[top]!, K.P[K.up[top]!]!)), [b1, b2] = basis(ax); for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, q = i * GOLD, old = t > 0.90, an = 0.22 + 1.75 * t ** 1.15 + (old ? 0.6 : 0) + 0.12 * (R.u() - 0.5), x = mad(scale(b1, Math.cos(q)), b2, Math.sin(q)), d = unit(mad(scale(ax, Math.cos(an)), x, Math.sin(an))), up = unit(mad(ax, d, -dot(ax, d))), c = 0.9 + 0.2 * R.u(); K.at.push({ node: top, m: along(d, dot(up, ax) < 0 ? scale(up, -1) : up, mad(K.P[top]!, ax, -0.35 * t), (0.86 + 0.25 * R.u()) * (0.55 + 0.45 * E.age) * (t < 0.1 ? 0.6 : 1)), kind: old ? 3 : Math.min(2, Math.floor(t * 3)), tint: [c, c, c], lit: 1 }); } }
 function fork(S: Species, E: Place, K: Skel, R: Rand): void { const root = K.node([0, 0, -0.2], -1, 0), gens = Math.max(1, Math.round(S.limbs * E.age)), one = (from: number, d: Vector3, gen: number, r: number) => { const L = gen === 0 ? K.base + 0.2 : (K.H - K.base) / S.limbs * (0.75 + 0.7 * R.u()), ids = axis(K, R, from, d, L, 0.12, S.crook, () => [0, 0, 0.09 * (gen ? 1 : 0.5)], Math.min(gen, 5)); ids.forEach((j, q) => { K.r[j] = mix(r, r * 0.86, q / ids.length); }); const end = ids[ids.length - 1]!, dir = unit(sub(K.P[end]!, K.P[K.up[end]!]!)); if (gen >= gens || (gen > 1 && R.u() < 0.16)) { const c = 0.9 + 0.2 * R.u(); K.at.push({ node: end, m: along(dir, basis(dir)[0], K.P[end]!, 0.9 + 0.25 * R.u()), kind: 0, tint: [c, c, c], lit: 1 }); for (let q = ids.length - 2, k = 1; q >= 0 && k < 12; q -= 1, k++) { const i = ids[q]!, e = unit(sub(K.P[i]!, K.P[K.up[i]!]!)); K.at.push({ node: i, m: along(e, basis(e)[1], K.P[i]!, 0.95), kind: 8, tint: [1, 1, 1], lit: 0.5 }); } return; } const n = R.u() < 0.35 ? 3 : 2, a0 = R.u() * TAU, [x, y] = basis(dir); for (let k = 0; k < n; k++) { const a = a0 + TAU * k / n + 0.5 * (R.u() - 0.5), an = 0.65 + 0.45 * R.u(); one(end, unit(mad(mad(scale(dir, Math.cos(an)), x, Math.sin(an) * Math.cos(a)), y, Math.sin(an) * Math.sin(a))), gen + 1, r * 0.80); } }; K.r[root] = K.D / 2; one(root, [0.06 * R.u(), 0.06 * R.u(), 1], 0, K.D / 2); }
 function column(S: Species, E: Place, K: Skel, R: Rand): void { const root = K.node([0, 0, -0.1], -1, 0), arm = (from: number, d: Vector3, L: number, r: number, turn: number, ord: number) => { const ids = axis(K, R, from, d, L, 0.09, 0.03, t => [0, 0, turn * smooth(0.02, 0.12, t) * 0.17], ord); ids.forEach((j, q) => { const t = q / (ids.length - 1); K.r[j] = r * (0.82 + 0.18 * Math.sin(Math.PI * Math.min(1, t * 1.3))) * Math.sqrt(Math.max(0.02, 1 - ((Math.max(t, 1 - 1.2 * r / L) - (1 - 1.2 * r / L)) / (1.2 * r / L)) ** 2)) * (ord ? smooth(-0.35, 0.10, t) : 1); }); return ids; }; K.r[root] = K.D * 0.40; const tr = arm(root, [0, 0, 1], K.H, K.D / 2, 0, 0), n = E.age > 0.55 ? Math.round(S.limbs * R.u() * 1.4 + 1) : 0; for (let i = 0; i < n; i++) { const f = 0.32 + 0.3 * R.u(), a = i * GOLD + R.u(); arm(tr[Math.floor(f * tr.length)]!, [Math.cos(a), Math.sin(a), 0.05], K.H * (0.22 + 0.33 * R.u()), K.D * 0.36, 1, 1); } }
@@ -117,8 +169,22 @@ function foot(S: Species, K: Skel, R: Rand): void {
   const r0 = K.D / 2; for (let i = 0, n = S.roots ?? 0; i < n; i++) { const a = TAU * (i + 0.6 * R.u()) / n, L = Math.min(5, K.D * (1.4 + 2.4 * R.u())), kr = r0 * (S.bottle ? 0.16 : 0.24) * (0.7 + 0.7 * R.u()), p: Vector3[] = [], r: number[] = []; let b = a; for (let k = 0; k <= 12; k++) { const t = k / 12, d = r0 * 0.70 + L * t; b += 0.20 * (R.u() - 0.5) * t; const q = kr * (0.86 * (1 - t) ** 1.25 + 0.05); p.push([Math.cos(b) * d, Math.sin(b) * d, q * 0.42 - (0.10 + 1.3 * t) * q - r0 * 0.05 * t * t * 4 + 0.30 * kr * Math.exp(-t * 7)]); r.push(q); } K.roots.push({ p, r }); K.toes.push({ a, k: kr / r0 }); }
   for (let i = 0, n = S.stilts ?? 0; i < n; i++) { const a = i * GOLD + 0.4 * R.u(), h = Math.min(K.base, S.H * (S.arch ?? 0.16)) * (0.35 + 0.9 * R.u()) + 0.3, d = h * (0.55 + 0.55 * R.u()) + 0.2, p: Vector3[] = [], r: number[] = [], q = 0.5 * (R.u() - 0.5), ax = K.P.reduce((m, c, j) => K.ord[j] === 0 && Math.abs(c[2] - h) < Math.abs(m[2] - h) ? c : m, K.P[0]!); for (let k = 0; k <= 14; k++) { const t = k / 14, x = d * Math.sin(t * 1.57) ** 0.8, z = h * (1 - t ** 1.9) - 0.35 * t; p.push([Math.cos(a + q * t) * x + ax[0] * (1 - t), Math.sin(a + q * t) * x + ax[1] * (1 - t), z]); r.push((0.016 + 0.02 * K.D * 4) * (1 - 0.35 * t)); } K.roots.push({ p, r }); if (R.u() < 0.6) { const m = p[7]!, b = a + 0.9 * (R.u() < 0.5 ? 1 : -1), g: Vector3[] = [], s: number[] = []; for (let k = 0; k <= 8; k++) { const t = k / 8; g.push([m[0] + Math.cos(b) * t * m[2] * 0.5, m[1] + Math.sin(b) * t * m[2] * 0.5, m[2] * (1 - t ** 1.8) - 0.3 * t]); s.push(0.013 + 0.012 * K.D * 4); } K.roots.push({ p: g, r: s }); } }
 }
-/** Wood as tubes. level 0..3 drops thin wood and sides. `skin` gives relief at (turns, metres) for the thick parts; `fine`: size of a face on the trunk, m, 0 for coarse. */
-export function wood(S: Species, K: Skel, mat: number, level: number, o: { fine?: number; skin?: (u: number, v: number) => number; depth?: number; cell?: number; P?: Vector3[]; deadMat?: number; top?: number } = {}, M = new Mesh()): Mesh {
+export function wood(
+  S: Species,
+  K: Skel,
+  mat: number,
+  level: number,
+  o: {
+    fine?: Metres;
+    skin?: (turns: number, heightM: Metres) => number;
+    depth?: Metres;
+    cell?: Metres;
+    P?: Vector3[];
+    deadMat?: number;
+    top?: Metres;
+  } = {},
+  M = new Mesh(),
+): Mesh {
   const P = o.P ?? K.P, kid = mainKid(K), start: number[] = [], per = o.cell ?? 1, cut = [0, 0.006, 0.02, 0.05][level]!; for (let i = 0; i < K.n; i++) { const u = K.up[i]!; if (u < 0 || kid[u] !== i) start.push(i); }
   const ribs = S.form === 'column' ? 16 : 0, fl = S.flare ?? 1.1, lob = 5 + (S.H % 3 | 0);
   for (const s of start) { if ((K.r[s]! < cut || K.r[s]! < 0) && K.up[s]! >= 0) continue; let pts: Vector3[] = [], rad: number[] = []; const u = K.up[s]!; let dead = K.dead[s]!; if (u >= 0) { const d = unit(sub(P[s]!, P[u]!)); pts.push(mad(P[u]!, d, Math.min(K.r[u]! * 0.3, 0.3 * len(sub(P[s]!, P[u]!))))); rad.push(Math.min(K.r[u]! * 0.94, K.r[s]! * (ribs ? 0.8 : 1.75))); } for (let i = s; i >= 0; i = kid[i]!) { if (K.r[i]! < cut * 0.6 || K.r[i]! < 0) break; pts.push(P[i]!); rad.push(K.r[i]! * (i === s && u >= 0 && !ribs ? 1.12 : 1)); } if (pts.length < 2) continue;

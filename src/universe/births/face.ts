@@ -1,3 +1,4 @@
+import * as det from '../det';
 import { byName } from '../../core/chain';
 import { failed, succeeded, type Result } from '../../core/result';
 import { isPlace, type StarPlace } from '../address';
@@ -259,7 +260,7 @@ export function systemAt(
   const targetTotalStarsKg = matureSystem.bodies
     .filter(b => b.kind === 'star')
     .reduce((sum, b) => sum + (b.gone ? b.gone.born * SUN_KG : b.mass), 0);
-  const zDustRatio = 0.01 * (10 ** Math.max(-1.5, Math.min(0.5, specWithLaws.metals)));
+  const zDustRatio = 0.01 * det.pow10(Math.max(-1.5, Math.min(0.5, specWithLaws.metals)));
   const cloud = cloudCoreAt(Math.max(targetTotalStarsKg, 0.08 * SUN_KG), zDustRatio, ageMyr);
 
   const preliminaryDiscs: HostDiscState[] = [];

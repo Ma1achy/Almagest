@@ -1,7 +1,4 @@
-// Hand-placed dense gas of H II regions: pillars, trunks, globules, tails and lanes. CPU twin and
-// physics: makers/galaxy/physics/nebular/crafted/index.ts (craftDensity). Rows sit in vt_tables, in blocks of
-// CRF_BLOCK that belong to the front map's atlas cell (kinds/nebula/crafted/gpu.ts):
-//   its head, then the pieces, the capsules and the small bodies (crafted-march.wgsl); what each row holds stands there too
+// source: makers/galaxy/physics/nebular/crafted/index.ts (craftDensity)
 // rows of CRF_BLOCK: written by tools/rows/write.mjs, do not edit
 const CRF_BLOCK_ROWS: u32 = 505u;
 const CRF_BLOCK_HEAD: u32 = 0u;  // pieces, bodies
@@ -33,7 +30,6 @@ const CRF_FINE_FOLD: f32 = 0.3;
 
 struct CrfSample { n: f32, radius: f32, gap: f32 }
 
-// Crafted gas at p (pc from the star), averaged over about `width` pc. Bits of `ids`: the pieces to look at.
 fn crf_density(at: u32, ids: u32, p: vec3f, width: f32) -> CrfSample {
   var o = CrfSample(0.0, 1.0, 1e9);
   var left = ids;

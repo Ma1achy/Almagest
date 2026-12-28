@@ -102,7 +102,6 @@ describe('young cluster members', () => {
       frame.update(camera,params.seed,detectionLimit(co,4),4.95,4,{co,area:6311});
       return frame.sources.map(s => s.lum1e6LsunR);
     };
-    // In a fresh frame the finite detector may reject a first draw early.
     const DEPTH = 3000;
     const cached = new ClusterFrame(g.splats, g.structureCtx);
     update(cached, 1e22);
@@ -206,7 +205,7 @@ describe('young cluster members', () => {
 
   it('matches the diffuse King chord to the emissivity integral in every class', () => {
     for (const c of [0.5,1.5,1]) {
-      // Analytic King surface density, normalized to unit luminosity.
+      // source: Analytic King surface density, normalized to unit luminosity.
       const t = 10**c, w = 1 / Math.hypot(1,t);
       const rt = kingTidalPerSigma(c);
       const b = (t/rt)**2;
@@ -230,7 +229,7 @@ describe('young cluster members', () => {
   });
 
   it('places members by the King density and keeps the rest as a field', () => {
-    // Sampled radii follow the tabulated King mass profile.
+    // source: Sampled radii follow the tabulated King mass profile.
     for (const c of [0.5, 1.0, 1.5]) {
       const { cdf } = kingTable(c);
       const n = 4000;

@@ -44,7 +44,9 @@ export function between(a: MaterialRow, b: MaterialRow, t: number): MaterialRow 
   const near = t < 0.5 ? a : b, step = (x: number, y: number) => x > 0 && y > 0 ? x * (y / x) ** t : x + (y - x) * t;
   const share = near.share.map((_, i) => near.sub[i] === NONE ? 0 : a.share[i]! + (b.share[i]! - a.share[i]!) * t) as [number, number, number, number];
   const film = a.film === b.film ? { film: a.film, filmUm: step(a.filmUm, b.filmUm) } : { film: near.film, filmUm: near.filmUm };
+  const answers = { ...a.answers };
+  for (const key of Object.keys(answers) as (keyof typeof answers)[]) answers[key] = step(a.answers[key], b.answers[key]);
   return { ...near, share: share.some(x => x > 0) ? share : near.share, ...film, rough: step(a.rough, b.rough), reliefM: step(a.reliefM, b.reliefM),
     piece: { length: step(a.piece.length, b.piece.length), height: step(a.piece.height, b.piece.height), depth: step(a.piece.depth, b.piece.depth), joint: step(a.piece.joint, b.piece.joint) },
-    answers: Object.fromEntries(Object.keys(a.answers).map(k => [k, step(a.answers[k as 'heat'], b.answers[k as 'heat'])])) as unknown as MaterialRow['answers'], own: Array.from({ length: Math.max(a.own.length, b.own.length) }, (_, i) => step(a.own[i] ?? 0, b.own[i] ?? 0)) };
+    answers, own: Array.from({ length: Math.max(a.own.length, b.own.length) }, (_, i) => step(a.own[i] ?? 0, b.own[i] ?? 0)) };
 }

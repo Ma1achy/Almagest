@@ -1,3 +1,4 @@
+import type { Kiloparsecs, Gauss } from '../../laws/types';
 import sed from '../../../../generated/default_sed_v2.json';
 import dustIr from '../data/light/dust-ir.json';
 import { MILKY_WAY } from '../../catalogue/milky-way';
@@ -16,17 +17,12 @@ import { freeFreeEmissivity, freeFreeOpacity } from './freefree';
 import { CMB, DUST_BETA, dustOptics, gasCrossSection, photonPairOpacity, type PhotonField } from './opacity';
 import { HALO_GAS, XRB, dustTail, hotGasContinuum, spinningDust, xrayBinarySpectrum } from './sources';
 
-
 export interface CosmicRayDisc {
-  /** e-fold of the cosmic-ray density between 4 kpc and the Sun, kpc; flat inside 4 kpc. */
-  rScale: number;
+  rScale: Kiloparsecs;
   rScaleOuter: number;
-  /** Half-height of the halo the particles fill, kpc; density falls linearly to zero there. */
-  halo: number;
-  /** Radius at which the halo ends, kpc. */
-  rMax: number;
-  /** Local random and regular field, gauss, and their scale lengths, kpc. */
-  bRandom: number; bRegular: number; bR: number; bZ: number;
+  halo: Kiloparsecs;
+  rMax: Kiloparsecs;
+  bRandom: Gauss; bRegular: Gauss; bR: Kiloparsecs; bZ: Kiloparsecs;
 }
 /**
  * Milky Way values. Field: random 5 uG with 30 kpc radial and 4 kpc vertical
@@ -50,7 +46,7 @@ const lerpAt = (xs: number[], ys: number[], x: number) => {
   return ys[i - 1]! + f * (ys[i]! - ys[i - 1]!);
 };
 
-/** L_nu per solar r luminosity of a population of age index ia; Rayleigh-Jeans past 1 mm, zero below the table. */
+// source: Rayleigh–Jeans tail beyond 1 mm.
 function stellarLnu(nu: number, ia: number) {
   const um = umOfNu(nu), row = sed.scrubber.star_cont[Z_SUN]![ia]!;
   const last = sed.scrubber.wavelength_um.length - 1, um1 = sed.scrubber.wavelength_um[last]!;
@@ -58,7 +54,7 @@ function stellarLnu(nu: number, ia: number) {
   return SOLAR_LNU * (um > um1 ? row[last]! * (um1 / um) ** 2 : lerpAt(lnUm, row, Math.log(um)));
 }
 
-/** DL07 emission per unit absorbed power, Hz^-1, at heating U; a modified blackbody past 1 mm. */
+// source: DL07 with modified blackbody tail beyond 1 mm.
 function dustLnu(nu: number, u: number) {
   const lu = Math.min(Math.max(Math.log10(u), dustIr.log10U[0]!), 3);
   let i = 1;
@@ -89,7 +85,6 @@ export const COMPONENTS = ['stars', 'dust', 'spinning', 'ionised', 'hot', 'synch
 export type Component = typeof COMPONENTS[number];
 export interface GalaxySpectrum {
   nu: number[];
-  /** nu L_nu that leaves the galaxy, erg/s, per component. */
   power: Record<Component, number[]>;
   intrinsic: Record<Component, number[]>;
   budget: Record<string, number>;
@@ -104,7 +99,7 @@ export function galaxySpectrum(params: ProceduralGalaxyParams, nus: number[], cr
   const sfr = g && g.masses.depletion > 0 ? g.masses.mH2 / g.masses.depletion : 0;
   const dustOn = (params.dust ?? 1) > 0;
   const rings = Array.from({ length: nR }, (_, i) => {
-    const r = (i + 0.5) * dR, area = 2 * Math.PI * r * dR * 1e6;   // pc^2
+    const r = (i + 0.5) * dR, area = 2 * Math.PI * r * dR * 1e6;
     let tau = 0;
     if (gas && dustOn) for (let j = 0; j < 16; j++) tau += gas.tauFaceOn(r, 2 * Math.PI * (j + 0.5) / 16) / 16;
     const toH = MSUN / PC ** 2 / (1.36 * 1.00728 * MP);

@@ -1,5 +1,4 @@
 import type { Vector3 } from '../../kit';
-import { type Limb } from '../../anatomy';
 import type { Stance } from '../../stance';
 const deg = Math.PI / 180;
 export const wind = (k: number): Stance['joints'] => (key, J) => { if (key !== 'foot' && !key.startsWith('sole')) return undefined; const out: Vector3[] = [J[0]!]; const h0 = Math.atan2(J[1]![1] - J[0]![1], J[1]![0] - J[0]![0]); for (let i = 1; i < J.length; i++) { const d: Vector3 = [J[i]![0] - J[i - 1]![0], J[i]![1] - J[i - 1]![1], 0], L = Math.hypot(d[0], d[1]); let a = Math.atan2(d[1], d[0]) - h0; while (a < -0.1) a += 2 * Math.PI; if (i >= 8) while (a < Math.PI) a += 2 * Math.PI; const b = h0 + a * k, p = out[i - 1]!; out.push([p[0] + L * Math.cos(b), p[1] + L * Math.sin(b), J[i]![2]]); } return out; };
@@ -17,4 +16,3 @@ export const POSES: Record<string, Record<string, Stance>> = {
   fanhand: { stand: { free: true, bend: { neck: [10, -26], head: [0, -30], cord: [0, 40], 'arm~0': [14, 10], 'arm~2': [0, -14] } }, act: { free: true, bend: { 'arm~0': [44, 24], 'arm~1': [0, 34], 'arm~3': [0, -26], neck: [16, 30], cord: [0, -70] } }, rest: { free: true, bend: { arm: [-10, 66, 1.4], neck: [-30, 60], cord: [0, 160] } } },
   shadeglider: { stand: { free: true, trunk: { roll: 14, pitch: -6 }, bend: { ray: [6, 0, 1.6], 'head<neck<body+': [6, -18], tail: [8, 10] } }, act: { free: true, trunk: { roll: 38, pitch: -14 }, bend: { ray: [16, 0, 1.4], tail: [24, 30] } }, rest: { free: true, bend: { ray: [-46, 8, 0.8], tail: [-30, 0] } } },
   lanternbell: { stand: { free: true, bend: { neck: [6, -26, 1.2], head: [4, -24] } }, act: { free: true, bend: { neck: [34, 30, 1.2], head: [10, 20], ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => ['rib' + i, [i < 2 || i > 9 ? 44 : 16, 0, 0.8] as [number, number, number]])) } }, rest: { free: true, bend: { neck: [-60, 0, 0.8], head: [-60, 0] } } } };
-void deg; void (0 as unknown as Limb);

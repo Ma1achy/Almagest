@@ -109,8 +109,13 @@ function aurora(s: StarSystem, b: Body, suns: readonly Body[], to: readonly numb
   const a = turn * Math.PI / 12, r = Math.sqrt(Math.max(0, 1 - up * up)), watts = suns.reduce((q, k) => q + luminosity(k), 0), made = ovalOf(magnetOf(s, b, watts, Math.hypot(...to) / AU_M), [r * Math.cos(a), r * Math.sin(a), up]);
   ovals.set(b, { key, made }); return made ? { aurora: { globe: made } } : {};
 }
-/** From a body to the brightest sun, m. */
-export function sub3(pos: (id: string) => Vector3, b: Body, suns: readonly Body[]): Vector3 | null { const k = [...suns].sort((p, q) => luminosity(q) - luminosity(p))[0]; if (!k) return null; const p = pos(b.id), q = pos(k.id); return [q[0] - p[0], q[1] - p[1], q[2] - p[2]]; }
+type Metres3 = Vector3;
+export function sub3(pos: (id: string) => Metres3, b: Body, suns: readonly Body[]): Metres3 | null {
+  const k = [...suns].sort((p, q) => luminosity(q) - luminosity(p))[0];
+  if (!k) return null;
+  const p = pos(b.id), q = pos(k.id);
+  return [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
+}
 export function systemFrame(s: StarSystem, scene: Frame, offset: Vector3, id = `system-${s.spec.seed}`): Frame {
   return recordSystem(childFrame(scene, { id, kind: 'system', unitPc: PC_PER_KM / 1e3, offset, radius: Math.max(200 * AU_M, ...[...s.bodies, ...s.pairs].map(b => 3 * (b.orbit?.a ?? 0)), ...s.bodies.map(b => b.fed || b.compact ? 200 * b.radius : b.birth ? 1e5 * AU_M : 0)) }), s);
 }

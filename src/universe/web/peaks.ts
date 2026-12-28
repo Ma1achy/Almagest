@@ -2,7 +2,7 @@
 // (Paranjape, Sheth & Desjacques 2013, "Excursion set peaks"; numbers from memory).
 import { TILE, type Vec3 } from '../interface';
 import { DELTA_C, massIn, sigmaR } from '../time/cosmology';
-import { exp, log } from '../det';
+import { exp, log, whole } from '../det';
 import { BALLS, RADII, sample, spacing, type Packed, type Region } from '../address/field';
 import { floats, kernels } from '../kernels';
 import { oneNoise } from '../noise';
@@ -13,7 +13,7 @@ const EXCLUDE = [1, 1.15, 1.3] as const, FLANK = 2.2;
 const D_MAX = 1.02;
 export const SURE = 9.3;
 
-const VAR = log(1 + (BETA.spread / BETA.mean) ** 2);
+const VAR = log(1 + whole(BETA.spread / BETA.mean, 2));
 export const tideOf = (seed: number, level: number, x: number, y: number, z: number) => BETA.mean * exp(Math.sqrt(VAR) * oneNoise(x, y, z, 100 + level, seed) - VAR / 2);
 
 /** Peaks known to one tile. Lengths in Mpc from the tile's low corner, so nothing large is rounded. */
@@ -34,7 +34,7 @@ export function findPeaks(r: Region, level: number, tile: Vec3, seed: number): P
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) if (a || b || c) around.push(a * nn + b * n + c);
   const least = DELTA_C / D_MAX, k = kernels();
   for (let g = 0; g < 3; g++) {
-    const at = r.smooth[g]!, f = floats(at, n ** 3), up = floats(r.smooth[g + 1]!, n ** 3);
+    const at = r.smooth[g]!, f = floats(at, whole(n, 3)), up = floats(r.smooth[g + 1]!, whole(n, 3));
     for (let x = 1; x < n - 1; x++) for (let y = 1; y < n - 1; y++) {
       const o = (x * n + y) * n, e = o + n - 1;
       cells: for (let i = k.peak(at, n, o + 1, e, least); i >= 0; i = k.peak(at, n, i + 1, e, least)) {

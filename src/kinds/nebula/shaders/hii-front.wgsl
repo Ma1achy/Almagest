@@ -3,7 +3,6 @@
 // source: hii-clusters.ts (RIM_MEAN)
 const HII_RIM_MEAN: f32 = 0.100889;
 const HII_MAX: u32 = 12u;
-// alphaB x (cm per pc)^3 / 1e49.
 const HII_RECOMB: f32 = 7.61e-7;
 // source: hii-clusters.ts (escaping)
 const HII_FADE: f32 = 0.35;
@@ -17,7 +16,6 @@ fn hii_oct(d: vec3f) -> vec2f {
   return 0.5 * select((1.0 - abs(q.yx)) * s, q, d.z >= 0.0) + 0.5;
 }
 struct HiiTexel { a: vec4f, b: vec4f }
-// lean: change of ln radius per radian across the sky of the region.
 struct HiiSmooth { m: HiiTexel, lean: f32 }
 fn hii_level(cell: vec4f, uv: vec2f, l: u32) -> HiiTexel {
   let n0 = u32(cell.z);
@@ -85,8 +83,6 @@ fn hii_stir(row: u32, p: vec3f, px: f32) -> vec4f {
   if (fine > 0.0) { s += min(0.044194 * larson, 0.01) * L / push * fine * vt_stir(8.0 * u + vec3f(0.2, 0.6, 0.4), 0.0).xyz; }
   return vec4f(s * (push * ease), s.x);
 }
-// A map holds one radius a direction, so its own fine detail can only be bumps on a ball or rays from the star; read much
-// coarser than this it loses the torn sheets that shadows make. The march reads it at this angle (radians, to the nearest level) and takes what is finer from the gas itself, where it is: hii_shift.
 const HII_ANGLE: f32 = 0.028;
 fn hii_texel(row: u32) -> f32 { return 3.5449077 / vt_tables[row + HII_MAP].z; }
 fn hii_base(row: u32) -> f32 { return round(max(log2(HII_ANGLE / hii_texel(row)), 0.0)); }
@@ -94,8 +90,6 @@ fn hii_patch(row: u32) -> f32 { return hii_texel(row) * exp2(hii_base(row)); }
 var<private> hii_x: f32 = 1.0;
 var<private> hii_lag: f32 = 0.0;
 var<private> hii_dust: f32 = 1.0;
-// How far dense gas holds the front back and thin gas lets it on, pc: a clump x times as dense takes sqrt(x) ~ 1 + ln(x) / 2
-// times as long to cross as its surroundings, so the front there lags by that share of the clump's own size. lag: vt_lag, pc.
 fn hii_shift(k: HiiKnot, lag: f32) -> f32 {
   return k.front * (exp(clamp(-0.5 * lag / k.front, -0.7, 0.35)) - 1.0);
 }
@@ -198,6 +192,5 @@ fn hii_layers(row: u32, s: f32, rho: f32, x: f32) -> vec4f {
   return vec4f(hi / own.w, 1.0, (1.0 - hi) / ((1.0 + s / 0.15) * vt_tables[row + HII_RIM].y), 1.0 / (1.0 + s / 0.028));
 }
 
-// No front of a mapped region goes beyond this radius (pc; hii-build's cap with room for the stirring).
 fn hii_lit(row: u32) -> f32 { return 1.3 * min(2.6 * vt_tables[row].x, vt_tables[row].w); }
 fn hii_own(row: u32) -> f32 { return max(hii_lit(row), 5.0 * vt_tables[row + HII_CLOUD].w); }

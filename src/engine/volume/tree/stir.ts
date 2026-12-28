@@ -7,7 +7,6 @@ import { hasWorkers, work } from '../../jobs/index';
 // source: turbulence.ts (Alfven Mach 1.5 -> 1.33)
 export const STIR_STRETCH = 1.33;
 export const STIR_TEXELS = STIR_N + 1;
-/** The tile, and beside it where its flow carries a point (hii_stir). */
 export const STIR_TILES = 2;
 export const NEBULAE_AT = STIR_TEXELS, SUM_AT = STIR_TEXELS;
 export interface Stir { tile: Float32Array; texels: Uint16Array<ArrayBuffer> }

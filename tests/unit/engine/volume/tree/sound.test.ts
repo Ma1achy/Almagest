@@ -10,9 +10,9 @@ describe('what a ray is made of', () => {
     const bad: [Partial<typeof galaxy>, RegExp][] = [
       [{ rotation: [1, 0, 0, 0, NaN, 0, 0, 0, 1] }, /rotation is .*NaN/], [{ scale: 0 }, /scale .*Infinity/], [{ scale: Infinity }, /scale .*Infinity/], [{ scale: NaN }, /scale .*NaN/],
       [{ translation: [0, Infinity, 0] }, /translation is 0, Infinity, 0/], [{ aabbLo: [-Infinity, -5, -2] }, /low corner/], [{ aabbHi: [5, 5, NaN] }, /high corner/],
-      // Finite here, infinite in the 32 bits of the graphics card.
       [{ aabbHi: [5, 1e39, 2] }, /high corner is 5, 1e\+39, 2/], [{ kpcPerUnit: NaN }, /kpc per unit/],
-      [{ rootLevel: NaN }, /root level is NaN/], [{ rootLevel: 2143289344 }, /root level is 2143289344/], [{ rootLevel: .5 }, /root level is 0.5/], [{ rootLevel: -32 }, /root level is -32/], [{ maxLevel: 200 }, /finest level is 200/],
+      [{ rootLevel: NaN }, /root level is NaN/], [{ rootLevel: 2143289344 }, /root level is 2143289344/], [{
+        rootLevel: .5 }, /root level is 0.5/], [{ rootLevel: -32 }, /root level is -32/], [{ maxLevel: 200 }, /finest level is 200/],
       [{ aabbLo: [5, -5, -2] }, /box is 5, -5, -2 to 5, 5, 2/], [{ aabbHi: [1e30, 5, 2] }, /box is/], [{ aabbHi: [1e6, 1e6, 2] }, /root grid is/]];
     for (const [patch, says] of bad) {
       const tree = new VtTree();

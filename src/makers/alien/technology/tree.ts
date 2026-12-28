@@ -1,8 +1,7 @@
-// @ts-nocheck
 // source: cloud/alien-technology 94dbad229 alien-technology/tree.ts
 import { pow } from './clock.ts';
 import type { Other } from '../other-peoples/population.ts';
-export interface Place { name: string; /** m/s2 */ g: number; /** density of what they live in, kg/m3 */ rho: number; /** C, and its swing */ T: number; swing: number; /** steady flow they live in, m/s */ flow: number;   burn: number; medium: 'air' | 'water'; /** light at the ground, W/m2; does it always come from one side */ light: number; fixed: boolean; ground: boolean; /** ore and clay within reach 0..1 */ ore: number; clay: number; fibre: number; glass: number;   vent: number }
+export interface Place { name: string; g: number; rho: number; T: number; swing: number; flow: number; burn: number; medium: 'air' | 'water'; light: number; fixed: boolean; ground: boolean; ore: number; clay: number; fibre: number; glass: number; vent: number }
 // source: cloud/rock-world, other-peoples, alien-lands; flow/resources ESTIMATE
 export const PLACES: Record<string, Place> = {
   sel: { name: 'sel', g: 8.1, rho: 1.2, T: 7, swing: 25, flow: 3, burn: 1, medium: 'air', light: 1050, fixed: false, ground: true, ore: 0.05, clay: 1, fibre: 0.8, glass: 1, vent: 0 },
@@ -26,7 +25,7 @@ export const ABILITIES: Ability[] = [
   A('bend heat', 4, ['alloy', 'warm speech'], 'forbid warmth a direction', (_w, h) => h.far ? null : 'not yet'), A('smooth water', 4, ['grow'], 'take the drag out of a current', w => w.medium === 'water' ? null : 'no water'), A('grown mind', 4, ['grow'], 'keep what is known in something alive', (_w, h) => h.far ? null : 'not yet'), A('move weight', 4, ['pipe sound', 'alloy'], 'put the weight of a thing somewhere else'), A('soft stone', 4, ['pipe sound', 'alloy'], 'sing rock soft and let it set'), A('far window', 4, ['beam', 'alloy'], 'let light through from far away'), A('free cord', 4, ['weave', 'alloy', 'spin'], 'pull on a cord that is tied to nothing', w => w.flow > 8 ? null : 'nobody here lives on cords'), A('listening clay', 4, ['tame', 'dig', 'grow'], 'ask matter for a shape', w => w.clay > 0.8 ? null : 'no clay they would ask') ];
 export interface Known { open: Record<string, { level: number; from: string[] }>; shut: Record<string, string> }
 export function known(w: Place, h: Hold, level = 4): Known { const open: Known['open'] = {}, shut: Known['shut'] = {}; for (let more = true; more;) { more = false; for (const a of ABILITIES) { if (a.level > level || open[a.id]) continue; const bar = a.shut(w, h); if (bar) { shut[a.id] = bar; continue; } const miss = a.needs.filter(n => !open[n]), way = miss.length ? a.or?.find(o => open[o]) : undefined; if (miss.length && !way) { shut[a.id] = 'needs ' + miss.join(' and '); continue; } open[a.id] = { level: a.level, from: way ? [way] : a.needs }; delete shut[a.id]; more = true; } } return { open, shut }; }
-/** Drag and flow of a medium on an area, N: half density times speed squared. */
+// source: dynamic pressure drag 1/2 * rho * v^2 * A * cd
 export const push = (w: Place, area: number, cd = 1.2): number => 0.5 * w.rho * w.flow * w.flow * area * cd;
 // source: Betz limit 16/27 (W)
 export const windfall = (w: Place, area: number): number => 0.5 * w.rho * w.flow * w.flow * w.flow * area * 16 / 27;

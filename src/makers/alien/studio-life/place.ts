@@ -7,23 +7,34 @@ import { BANDS, type Band, World, Mesh2 } from './bits.ts';
 import { LOOK, UNIT } from '../living-ground/kit.ts';
 import { type Grown, grow, law, stuffOf } from './grow.ts';
 import { type LawRec, type StuffRec, type Thing, draw, hash, read } from './record.ts';
-export interface Field { kind: 'noise' | 'ridge' | 'cells' | 'cracks' | 'stripes' | 'rings' | 'mound' | 'terrace' | 'hills' | 'slope' | 'valley' | 'one' | 'moor'; size?: number; amp?: number; at?: [number, number]; r?: number; dir?: number; sharp?: number; n?: number; seed?: number; from?: number; to?: number; /** Moves the pattern along `dir`, m/s. */ run?: number; squash?: number; /** Grows from `low` to full between two moments, s. */ rise?: [number, number, number] }
+type Metres = number;
+type MetresPerS = number;
+type Seconds = number;
+type Degrees = number;
+type RadiansPerS = number;
+type TurnsPerS = number;
+type MetresPerS2 = number;
+type Pixels = number;
+export interface Field { kind: 'noise' | 'ridge' | 'cells' | 'cracks' | 'stripes' | 'rings' | 'mound' | 'terrace' | 'hills' | 'slope' | 'valley' | 'one' | 'moor'; size?: number; amp?: number; at?: [number, number]; r?: number; dir?: Degrees; sharp?: number; n?: number; seed?: number; from?: number; to?: number; run?: MetresPerS; squash?: number; rise?: [Seconds, Seconds, number] }
 export interface Cast {
-  thing: string; /** How many, or places given one by one as x, y, yaw in degrees, size, seed. */ n?: number; spots?: number[][];   box?: [number, number, number, number]; ring?: [number, number]; c?: [number, number]; /** Closest two may stand, m. */ gap?: number;
-  size?: [number, number]; forms?: number; stray?: number;   where?: Field[]; over?: number; sink?: number;   high?: [number, number]; afloat?: boolean; yaw?: [number, number]; level?: number; tilt?: number; /** Seconds apart in their own time. */ late?: number; go?: boolean; tint?: number;   lie?: number; near?: number;   sizeBy?: Field[];
-    hex?: { step: number; stray: number; seed: number; from?: [number, number]; to?: [number, number] };
-    set?: Record<string, unknown>;
-  /** Way of the whole body as a formula of time: from `after` s, eased in over `ease` s, at v m/s; `curve` turns the way (rad/s), `spin` the body (turns/s), `bob` [m, s]. */ move?: { v: [number, number, number]; after?: number; ease?: number; curve?: number; spin?: number; bob?: [number, number] };
-  /** One leap each, when a front that runs along `dir` (deg) at `speed` comes by: how far, how high, half turns, and pull in m/s2. */ leap?: { dir: number; speed: number; late: number; far: number; high: number; flips: number; g: number } }
+  thing: string; n?: number; spots?: number[][]; box?: [number, number, number, number]; ring?: [number, number]; c?: [number, number]; gap?: Metres;
+  size?: [number, number]; forms?: number; stray?: number; where?: Field[]; over?: number; sink?: number; high?: [number, number]; afloat?: boolean; yaw?: [Degrees, Degrees]; level?: number; tilt?: number; late?: Seconds; go?: boolean; tint?: number; lie?: number; near?: number; sizeBy?: Field[];
+  hex?: { step: number; stray: number; seed: number; from?: [number, number]; to?: [number, number] };
+  set?: Record<string, unknown>;
+  move?: { v: [MetresPerS, MetresPerS, MetresPerS]; after?: Seconds; ease?: Seconds; curve?: RadiansPerS; spin?: TurnsPerS; bob?: [Metres, Seconds] };
+  leap?: { dir: Degrees; speed: MetresPerS; late: Seconds; far: Metres; high: Metres; flips: number; g: MetresPerS2 } }
 export interface Place {
   v: 1; id: string; name: string; world: string; why: string; sky: { star: [number, number]; sun: [number, number]; gas: number; haze: [number, number]; white?: LawRec; hazeg?: number; scale?: number; cloud?: number; warm?: number; sunr?: number; stars?: number; orb?: number[]; night?: Vector3; dusk?: number };
   stuffs: Record<string, StuffRec>; land: { layers: Field[]; stuff: string; second?: { stuff: string; where: Field[]; over: number }; tones?: { where: Field[]; low: Vector3; high: Vector3; from: number; to: number }[]; far?: number; none?: boolean };
   liquid?: { z: number; stuff: string; wave?: [number, number] }; stones?: { stuff: string[]; cover: number; min: number; max: number; tall?: number; worn?: number }[]; mist?: { stuff: string; at: Vector3; r: Vector3; n: number; size: number }[]; cast: Cast[];
-  cams: Record<string, { eye: Vector3; look: Vector3; fov: number; lens?: number;   abs?: boolean; ev?: number; sun?: [number, number]; focus?: number; /** Sun at the end of so many seconds: azimuth, height, seconds. */ sunTo?: [number, number, number]; /** Reach of the noise filter, pixels; less for hair and straw. */ rad?: number }>; film?: { ev: number; auto?: number };
+  cams: Record<string, { eye: Vector3; look: Vector3; fov: number; lens?: number; abs?: boolean; ev?: number; sun?: [Degrees, Degrees]; focus?: number; sunTo?: [Degrees, Degrees, Seconds]; rad?: Pixels }>; film?: { ev: number; auto?: number };
 }
-export const readPlace = (id: string): Place => (places as unknown as Record<string, Place>)[id]!;
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+const isPlace = (v: unknown): v is Place => isObj(v) && 'id' in v && 'cast' in v && 'cams' in v && 'land' in v && 'stuffs' in v && 'sky' in v;
+const PLACES: Readonly<Record<string, unknown>> = places;
+export const readPlace = (id: string): Place => { const p = PLACES[id]; if (!isPlace(p)) broken('No place ' + id); return p; };
 export const moored = (i: number, j: number, step: number, stray: number, seed: number): [number, number] => { const k = (i + 4096) * 8192 + (j + 4096); return [step * (i + (j & 1) / 2 + stray * (draw(seed, 2 * k) - 0.5)), step * (0.866 * j + stray * (draw(seed, 2 * k + 1) - 0.5))]; };
-const change = (th: Thing, set: Record<string, unknown>): Thing => { const t = structuredClone(th); type L = Thing['parts']; const find = (ps: L, n: string): L[0] | undefined => { for (const q of ps) { if (q.name === n) return q; const r = find(q.kids ?? [], n); if (r) return r; } return undefined; }, cut = (ps: L, n: string): L => ps.filter(q => q.name !== n).map(q => q.kids ? { ...q, kids: cut(q.kids, n) } : q); for (const [k, v] of Object.entries(set)) { const [n, ...way] = k.split('.') as [string, ...string[]]; if (!way.length) { if (v === null) t.parts = cut(t.parts, n); continue; } let o = (n === '*' ? t : find(t.parts, n)) as unknown as Record<string, unknown> | undefined; if (!o) broken(`${t.id}: no part ${n}`); for (const w of way.slice(0, -1)) o = o[w] as Record<string, unknown>; o[way[way.length - 1]!] = v; } return t; };
+const change = (th: Thing, set: Record<string, unknown>): Thing => { const t = structuredClone(th); type L = Thing['parts']; const find = (ps: L, n: string): L[0] | undefined => { for (const q of ps) { if (q.name === n) return q; const r = find(q.kids ?? [], n); if (r) return r; } return undefined; }, cut = (ps: L, n: string): L => ps.filter(q => q.name !== n).map(q => q.kids ? { ...q, kids: cut(q.kids, n) } : q); for (const [k, v] of Object.entries(set)) { const [n, ...way] = k.split('.') as [string, ...string[]]; if (!way.length) { if (v === null) t.parts = cut(t.parts, n); continue; } const root: unknown = n === '*' ? t : find(t.parts, n); if (!isObj(root)) broken(`${t.id}: no part ${n}`); let o = root; for (const w of way.slice(0, -1)) { const next = o[w]; if (!isObj(next)) broken(`${t.id}: no path ${k}`); o = next; } o[way[way.length - 1]!] = v; } return t; };
 export function field(L: Field[], x: number, y: number, t = 0): number { let h = 0; for (const f of L) { const s = f.size ?? 10, a = (f.amp ?? 1) * (f.rise ? mix(f.rise[2], 1, smooth(f.rise[0], f.rise[1], t)) : 1), sd = f.seed ?? 1, d = (f.dir ?? 0) * Math.PI / 180, c = Math.cos(d), q = Math.sin(d), X = x * c + y * q - (f.run ?? 0) * t, Y = -x * q + y * c, [cx, cy] = f.at ?? [0, 0], sq = f.squash ?? 1;
   switch (f.kind) { case 'one': h += a; break; case 'noise': h += a * fbm(X / s, Y / s * sq, sd * 1.7, sd, f.n ?? 5, f.sharp ?? 0.5); break; case 'ridge': h += a * (1 - 2 * Math.abs(fbm(X / s, Y / s * sq, sd, sd, f.n ?? 5, f.sharp ?? 0.5))); break;
     case 'cells': { const k = cell2(X / s + 0.25 * noise(X / s * 2, Y / s * 2, 1, sd), Y / s * sq, sd); h += a * Math.sqrt(clamp(k.e * (f.sharp ?? 2.4), 0, 1)) * (0.6 + 0.8 * k.id); break; } case 'cracks': { const k = cell2(X / s + 0.25 * noise(X / s * 2, Y / s * 2, 1, sd), Y / s * sq, sd); h += a * smooth(0, f.sharp ?? 0.08, k.e); break; }

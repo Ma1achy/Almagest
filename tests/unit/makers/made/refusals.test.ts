@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { readScene } from '../../../../src/makers/made/core';
 import { madeItems } from '../../../../src/makers/made/things';
 import { madeScene } from '../../../../src/kinds/made-thing/presets';
 import { madeStage } from '../../../../src/session/worlds/made-stage';
@@ -12,10 +13,23 @@ it('identifies a missing picture, view and land', () => {
   expect(landIn('absent')).toMatchObject({ ok: false, error: { kind: 'land', name: 'absent' } });
 });
 
-it('keeps the failed request and trap when a maker refuses a scene', () => {
-  const line = 'no-such-scene';
-  const items = madeItems(line, { frame: 'f', offset: [0, 0, 0], turn: [0, 0, 0, 1] });
+it('keeps the failed request and the exact reason the maker refused it', () => {
+  for (const [line, cause] of [
+    ['no-such-scene', 'missing-input'],
+    ['base unknown', 'unknown-design'],
+    ['base station go=NaN', 'invalid-record'],
+  ] as const) {
+    const items = madeItems(line, { frame: 'f', offset: [0, 0, 0], turn: [0, 0, 0, 1] });
+    expect(items).toEqual({ ok: false, error: { kind: 'scene', line, cause } });
+  }
+});
+
+it('keeps the failed request and the original trap if WebAssembly traps', () => {
+  const line = 'base station';
+  const trap = new WebAssembly.RuntimeError('unreachable');
+  const items = readScene(line, () => { throw trap; });
   expect(items).toMatchObject({ ok: false, error: { kind: 'scene', line, cause: expect.any(WebAssembly.RuntimeError) } });
+  if (!items.ok) expect(items.error.cause).toBe(trap);
 });
 
 it('computes the requested relief and tells once when the file adapter refuses a lock', () => {

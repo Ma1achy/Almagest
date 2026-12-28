@@ -28,13 +28,20 @@ export { sceneKeys } from './format';
 export { fromLayers } from './read-layers';
 export { layersOf, placeHash, writePlace, type PlaceFault } from './write';
 
+type Degrees = number;
+
 export interface PlaceCamera {
-    frame?: string; cell?: Vector3; offset: Vector3;
-    turn: [number, number, number, number];
-  /** Degrees across the height of the picture, as drawn. */ fov: number;
-  mode: 'orbit' | 'fly'; walking?: boolean;   level?: boolean;
-    about?: string; pivot?: Vector3;
-    mirror?: boolean;
+  frame?: string;
+  cell?: Vector3;
+  offset: Vector3;
+  turn: [number, number, number, number];
+  fov: Degrees;
+  mode: 'orbit' | 'fly';
+  walking?: boolean;
+  level?: boolean;
+  about?: string;
+  pivot?: Vector3;
+  mirror?: boolean;
 }
 export interface PlaceRecord extends Settings {
   world: number;
@@ -103,8 +110,7 @@ const paramsOf = (id: string) => { const s = SCENARIO_BY_ID.get(id); return s &&
 const heightOf = (c: CameraState) => 360 / Math.PI * Math.atan(c.height / 2 / (cameraFocalPx(c) * (c.digitalZoom ?? 1)));
 function addressOf(key: string): Address | null { const n = key.split('/').map(Number); return n.length > 4 && n.length < 10 && n.every(Number.isSafeInteger) && n[0]! > 5 && n[0]! < 13 ? { level: n[0]!, cell: [n[1]!, n[2]!, n[3]!], path: n.slice(4) } : null; }
 const shares = (obs: PersistentGalaxyState['obs'], system?: SavedSystem | string) => { const out: Settings = {}, how = commonIn(obs), own = typeof system === 'object' ? commonIn(system).imagined : 0; setCommon(out, { ...how, imagined: Math.max(how.imagined, own) }); return out; };
-/** `scene`: id of the scene that is open (session.activeScenario.id). `fov`: degrees across the height as drawn, where a film crops. `about`: id of the body turned about. Null for a hash that is none. */
-export function fromSaved(v: SavedPlace, scene: string, o: { fov?: number; about?: string } = {}): PlaceRecord | null {
+export function fromSaved(v: SavedPlace, scene: string, o: { fov?: Degrees; about?: string } = {}): PlaceRecord | null {
   if (!validMoment(v.moment)) return null;
   const about = o.about ?? v.about;
   const s = decodeStateFromHash(v.hash); if (!s?.camera || !s.params) return null;

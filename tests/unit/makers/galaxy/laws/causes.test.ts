@@ -1,12 +1,15 @@
+import { join } from 'node:path';
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { extragalacticUvIonisingRatePerS, webBetweenAt, type WebPlaceInput } from '../../../../../src/makers/galaxy/laws/between';
-import { openGalaxyLaws, galaxyAt } from '../../../../../src/makers/galaxy/laws/face';
+import { openGalaxyLaws } from '../../../../../src/makers/galaxy/laws/face';
+import { galaxyAt } from '../../../../../src/makers/galaxy/laws/place';
 import { MILKY_WAY_RECORD, USUAL_SPIRAL_RECORD, proceduralParamsFromRecord, recordFromProceduralParams } from '../../../../../src/makers/galaxy/laws/records';
 import { shapeFromCauses, tidalIndexFromNeighbours, unevenStrengthFromBulge } from '../../../../../src/makers/galaxy/laws/shape';
+import { meetingGridAt } from '../../../../../src/makers/galaxy/laws/local/parcels';
 import { starAtMeetingMoment } from '../../../../../src/makers/galaxy/laws/meetings';
 import { PRESETS } from '../../../../../src/makers/galaxy/presets/procedural/index';
-import { steps } from '../../../../../src/universe/time/clock';
+import { steps, YEAR_S } from '../../../../../src/universe/time/clock';
 import { OB, OM } from '../../../../../src/universe/time/cosmology';
 
 describe('shape from causes', () => {
@@ -34,6 +37,16 @@ describe('the usual look is one record among others', () => {
 });
 
 describe('galaxies that are meeting', () => {
+  it('shares parcel samples at a moment and recomputes them when time changes', () => {
+    const laws = openGalaxyLaws(recordFromProceduralParams(PRESETS.antennae_merger, 'record/meeting'));
+    const now = laws.record.referenceMoment;
+    const grid = meetingGridAt(laws, now);
+    expect(grid).not.toBeNull();
+    expect(meetingGridAt(laws, now)).toBe(grid);
+    const later = meetingGridAt(laws, now + steps(1e6 * YEAR_S));
+    expect(later).not.toBe(grid);
+    expect(meetingGridAt(laws, now)?.totalGasMsun).toBe(grid?.totalGasMsun);
+  });
   it('has the gas where the tides have put it', () => {
     const merger = openGalaxyLaws(recordFromProceduralParams(PRESETS.antennae_merger, 'record/meeting'));
     const laws = openGalaxyLaws(recordFromProceduralParams(PRESETS.antennae_merger, 'record/meeting'));
@@ -83,7 +96,11 @@ describe('between galaxies', () => {
 describe('no held-out galaxy', () => {
   it('is named anywhere in the laws', () => {
     const folder = new URL('../../../../../src/makers/galaxy/laws/', import.meta.url);
-    const text = readdirSync(folder).map(f => readFileSync(new URL(f, folder), 'utf8')).join('\n') + JSON.stringify(MILKY_WAY_RECORD, (_, v) => (typeof v === 'bigint' ? String(v) : v));
+    const source = readdirSync(folder, { recursive: true, withFileTypes: true })
+      .filter(entry => entry.isFile())
+      .map(entry => readFileSync(join(entry.parentPath, entry.name), 'utf8'))
+      .join('\n');
+    const text = source + JSON.stringify(MILKY_WAY_RECORD, (_, v) => (typeof v === 'bigint' ? String(v) : v));
     expect(text).not.toMatch(/NGC ?(628|1300|891|3351|4321|2403|4676|5457|5907|4736|5474)\b|\bM ?(101|63|81|82|83|94|104)\b/);
   });
 });

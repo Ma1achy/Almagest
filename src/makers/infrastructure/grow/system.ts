@@ -3,7 +3,7 @@ import { elapsedYearsBetween, type Metres, type Moment, type Years } from '../..
 import type { EvaluatedStationWork, GroundSpaceSlot, SystemSpaceWorks } from '../../space-works';
 import { matchDesignBaseForWork } from '../bases';
 import type { PeopleNetChoice } from '../choice';
-import { solveCoupledNets } from '../flow';
+import { solveCoupledNets } from '../coupled-flow';
 import { NET_KIND_RECORDS, partSpecOf } from '../kinds';
 import type { InfrastructureSlot, Net, NetKindId, NetLink, NetNode, Point3M, SolvedNet } from '../types';
 

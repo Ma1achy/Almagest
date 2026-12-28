@@ -15,7 +15,7 @@ describe('resolved stars of the diffuse population', () => {
     expect(light[LF_N - 1]).toBeCloseTo(1, 2);
   });
   it('the solar-neighbourhood LF holds a few stars per Lsun of G light', () => {
-    // 10^(-0.4 (4.67 - 0)) Lsun per M = 0 star: stars per Lsun of G light.
+    // source: 10^(-0.4 (4.67 - 0)) Lsun per M = 0 star: stars per Lsun of G light.
     const perLsun = starCountTables.starsPerM0Light / 10 ** (.4 * 4.67);
     expect(perLsun).toBeGreaterThan(1);
     expect(perLsun).toBeLessThan(10);

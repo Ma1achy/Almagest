@@ -1,16 +1,25 @@
 import { broken } from '../../../core/result';
 // source: cloud/other-life 6fc4f4dc8 other-life/chem.ts
 export type Energy = 'light' | 'redox' | 'heat' | 'field' | 'charge' | 'brine';
-/** Dissolver: melts at, and boils at 1 bar, K; heat of vaporising J/mol; critical point K and bar. `none`: the living thing needs no liquid. */
-export interface Solvent { id: string; melt: number; boil: number; vap: number; critT: number; critP: number;   tar?: (T: number) => number }
+type Kelvin = number;
+type Bar = number;
+type JoulesPerMol = number;
+type Pascals = number;
+type KgPerM3 = number;
+type ElectronVolts = number;
+type PerM3 = number;
+type UnitShare = number;
+type WattsPerM2 = number;
+type Kilograms = number;
+export interface Solvent { id: string; melt: Kelvin; boil: Kelvin; vap: JoulesPerMol; critT: Kelvin; critP: Bar; tar?: (T: Kelvin) => number }
 export const SOLVENTS: Record<string, Solvent> = {
   water: { id: 'water', melt: 273, boil: 373, vap: 40700, critT: 647, critP: 221 }, ammonia: { id: 'ammonia', melt: 195, boil: 240, vap: 23300, critT: 405, critP: 113 }, methane: { id: 'methane', melt: 91, boil: 112, vap: 8200, critT: 191, critP: 46 }, silicone: { id: 'silicone', melt: 223, boil: 760, vap: 75000, critT: 900, critP: 12 }, sulphur: { id: 'sulphur', melt: 388, boil: 718, vap: 45000, critT: 1314, critP: 207, tar: T => tar(T) }, brine: { id: 'brine', melt: 252, boil: 382, vap: 41000, critT: 670, critP: 250 }, carbonic: { id: 'carbonic', melt: 217, boil: 195, vap: 15300, critT: 304, critP: 74 }, none: { id: 'none', melt: 0, boil: 1e9, vap: 1e5, critT: 1e9, critP: 1e9 },
 };
 export interface Chem {
-  id: string; solvent: string; /** Working body heat, K: holds together below `to`, moves above `from`. */ from: number; best: number; to: number;   low: number; high: number; eats: Energy[];
-  /** Building stuff: stiffness and strength Pa, density kg/m3, index of light. */ stiff: number; strong: number; dense: number; index: number;
-  /** Speed of living beside a warm animal of the same size at 310 K: `quick` at the best heat, falling by Arrhenius with `barrier` eV. */ quick: number; barrier: number;
-    spoils?: { gas: 'steam' | 'oxygen'; over: number }; /** Ions per m3 that a body of charged dust needs. */ ions?: number; waste: string; known: string; guess: string; ours: string;
+  id: string; solvent: string; from: Kelvin; best: Kelvin; to: Kelvin; low: Bar; high: Bar; eats: Energy[];
+  stiff: Pascals; strong: Pascals; dense: KgPerM3; index: number;
+  quick: number; barrier: ElectronVolts;
+  spoils?: { gas: 'steam' | 'oxygen'; over: Bar }; ions?: PerM3; waste: string; known: string; guess: string; ours: string;
 }
 export const CHEMS: Chem[] = [
   { id: 'water-carbon', solvent: 'water', from: 258, best: 310, to: 395, low: 0.006, high: 1100, eats: ['light', 'redox'], stiff: 1e8, strong: 1e7, dense: 1050, index: 1.38, quick: 1, barrier: 0.65, waste: 'carbon dioxide, dung', known: 'all life we know', guess: '-', ours: 'nothing; here so that worlds can be compared' },
@@ -23,8 +32,7 @@ export const CHEMS: Chem[] = [
   { id: 'dense-gas', solvent: 'carbonic', from: 305, best: 350, to: 420, low: 74, high: 900, eats: ['light', 'redox', 'heat'], stiff: 3e9, strong: 6e7, dense: 1300, index: 1.5, quick: 60, barrier: 0.6, waste: 'grey tar', known: 'over 304 K and 74 bar carbon dioxide is one dense fluid that dissolves oils and carries matter some ten times faster than water; some enzymes work in it', guess: 'life in it (Budisa and Schulze-Makuch 2014, PRIOR)', ours: 'small fliers with glass-film wings that live a whole day in ten minutes' },
 ];
 export const chem = (id: string): Chem => { const c = CHEMS.find(c => c.id === id); if (!c) broken('no chemistry ' + id); return c; };
-/** A place as life meets it. T: mean, swing: half the change from day to night, K; p bar; share of each dissolver on hand 0..1; watts per m2 of each food; gases in bar; ions per m3. */
-export interface Site { T: number; swing: number; p: number; has: Record<string, number>; feeds: Partial<Record<Energy, number>>; steam?: number; oxygen?: number; ions?: number; g: number }
+export interface Site { T: Kelvin; swing: Kelvin; p: Bar; has: Record<string, UnitShare>; feeds: Partial<Record<Energy, WattsPerM2>>; steam?: Bar; oxygen?: Bar; ions?: PerM3; g: number }
 // source: Clausius-Clapeyron
 export function span(s: Solvent, p: number): [number, number] | null { if (s.id === 'none') return [0, 1e9]; if (s.id === 'carbonic') return p >= s.critP ? [s.critT, 1e3] : null; const b = 1 / (1 / s.boil - 8.314 * Math.log(Math.max(1e-12, p)) / s.vap), top = p >= s.critP ? s.critT : Math.min(b, s.critT); return top > s.melt ? [s.melt, top] : null; }
 export interface Fit { ok: boolean; why: string;   awake: number;   pace: number;   T: number }
@@ -37,8 +45,8 @@ export function fit(c: Chem, s: Site): Fit {
 const kB = 8.617e-5;
 // source: Gillooly et al. 2001 (form), ESTIMATE (non-carbon barriers)
 export const speed = (c: Chem, T: number): number => c.quick * (T > c.best ? Math.max(0, 1 - ((T - c.best) / Math.max(1, c.to - c.best)) ** 2) : Math.exp(-c.barrier / kB * (1 / T - 1 / c.best))) / (1 + (SOLVENTS[c.solvent]!.tar?.(T) ?? 0));
-/** Seconds of its life in one second of ours at a size, kg: time goes as mass to the quarter. Film speed that makes it look like a dog walking is 1 over this. */
-export const pace = (c: Chem, T: number, kg: number): number => speed(c, T) * (30 / Math.max(1e-9, kg)) ** 0.25;
+// source: Kleiber 1/4-power metabolic time scaling relative to 30 kg reference
+export const pace = (c: Chem, T: Kelvin, kg: Kilograms): number => speed(c, T) * (30 / Math.max(1e-9, kg)) ** 0.25;
 export const living = (s: Site, imaginedLife = false): { chem: Chem; fit: Fit }[] => CHEMS.filter(c => imaginedLife || c.id === 'water-carbon').map(c => ({ chem: c, fit: fit(c, s) })).filter(x => x.fit.ok).sort((a, b) => b.fit.pace * b.fit.awake - a.fit.pace * a.fit.awake);
 // source: liquid sulphur viscosity 0.007 Pa s at 430 K, 92 at 460 K
 export const tar = (T: number): number => { const q: [number, number][] = [[388, -1.92], [430, -2.15], [436, 0.3], [446, 1.6], [460, 1.96], [520, 1.2], [600, 0.0], [700, -1.0]]; for (let i = 1; i < q.length; i++) if (T <= q[i]![0]) { const [a, b] = [q[i - 1]!, q[i]!], t = Math.max(0, (T - a[0]) / (b[0] - a[0])); return 10 ** (a[1] + (b[1] - a[1]) * t); } return 0.1; };

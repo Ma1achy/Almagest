@@ -1,6 +1,6 @@
 import { draw } from '../../../core/chain';
 import { pow } from '../../../universe/det';
-import { DEFAULT_LIMITS_BY_ROLE, type BaseBodyDesign, type BasePartSpec, type BaseSegmentSpec } from './bases';
+import { DEFAULT_LIMITS_BY_ROLE, type BaseBodyDesign, type BasePartSpec, type BaseSegmentSpec } from './bases/design';
 import { GILLS, LUNGS, MEDIA, usualWingM2, type Habits, type Medium, type Shares } from '../media';
 import type { SpeciesRecord, Vec3 } from './types';
 

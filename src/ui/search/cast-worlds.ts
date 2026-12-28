@@ -35,8 +35,11 @@ const LAND_THEN: readonly (readonly (readonly [number, number])[])[] = [
   [[33, -12], [35, 8], [30, 28], [12, 40], [2, 44], [-14, 38], [-30, 28], [-38, 16], [-26, 10], [-8, 8], [2, 5], [3, -9], [14, -20]], [[78, -50], [80, -25], [72, -18], [62, -38], [62, -50]], [[62, 0], [60, 20], [50, 15], [42, -8], [52, -5]],
 ];
 const cross = (a: readonly number[], b: readonly number[]): Vector3 => [a[1]! * b[2]! - a[2]! * b[1]!, a[2]! * b[0]! - a[0]! * b[2]!, a[0]! * b[1]! - a[1]! * b[0]!], unit = (v: readonly number[]): Vector3 => { const l = Math.hypot(...v); return v.map(x => x / l) as Vector3; };
-/** Azimuth from the first axis to the second and height of the sun, degrees: of the cast's own picture, else of its place's. */
-export const sunOf = (c: AgeCast): readonly [number, number] => (linesOf(CASTS[c]!.text).find(l => l.kind === 'view' && l.name === 'sun')?.words.map(Number) ?? AGES[c]!().view?.sun ?? [90, 30]) as unknown as readonly [number, number];
+export function sunOf(c: AgeCast): readonly [azimuthDeg: number, elevationDeg: number] {
+  const raw = linesOf(CASTS[c]!.text).find(l => l.kind === 'view' && l.name === 'sun')?.words.map(Number)
+    ?? AGES[c]!().view?.sun;
+  return Array.isArray(raw) && raw.length >= 2 ? [raw[0]!, raw[1]!] : [90, 30];
+}
 function earth(ma: number, haze: number, name: string, o?: { gravity?: number; warmth?: number; pressure?: number; seed?: number; outlines?: typeof LAND_THEN }): { scene: BodyScene; world: Sphere; at: Vector3 } {
   const s = sky(ma), dir = galacticDirection(118, 24), k = 5.1 / (1e3 * MILKY_WAY_KPC_PER_UNIT), at: Vector3 = [AU_M, 0, 0];
   const world = livingSphere({ seed: o?.seed ?? 4, gravity: o?.gravity ?? 9.81, age: 4.5, water: 0.7, warmth: o?.warmth ?? 273.15 + s.warmth, pressure: o?.pressure ?? 1.013e5, gases: { o2: s.oxygen / 100, co2: s.co2 * 1e-6 }, haze, hazeKind: 'damp', day: 3600 * s.day, tilt: 0, ...o?.outlines && { outlines: o.outlines } }, 'world', at, RADIUS_M * (o?.gravity ?? 9.81) / 9.81);

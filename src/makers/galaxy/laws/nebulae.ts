@@ -45,7 +45,10 @@ export function nebulaeAt(laws: GalaxyLaws, moment: Moment, kinds: readonly Nebu
   const census = censusAt(laws, moment);
   if (!census.ok) return census;
   const c = census.value;
-  const make = (complex: Complex, tail: string, kind: NebulaChildKind, parentKind: 'young-cluster' | 'star', parentTail: string, at: readonly [number, number, number], radiusPc: number, more: More) => {
+  const make = (
+    complex: Complex, tail: string, kind: NebulaChildKind, parentKind: 'young-cluster'
+      | 'star',
+    parentTail: string, at: readonly [number, number, number], radiusPc: number, more: More) => {
     const root = complexAddress(galaxy, complex);
     out.push({
       address: `${root}/${tail}`, parentAddress: `${root}/${parentTail}`, parentKind, kind,

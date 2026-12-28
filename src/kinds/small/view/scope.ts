@@ -2,13 +2,10 @@
 import { blur, counts, gradient } from '../numpy';
 
 export type RGB = readonly [number, number, number];
-/** A picture as the old programs had it: 0 to 1 as shown on a screen, three numbers a pixel, top row first. `cover`: share of each pixel that is the thing, 1 where left out. */
 export interface Picture { w: number; h: number; a: Float64Array; cover?: Float64Array }
 export interface Window { field: number; w: number; h: number; cx: number; cy: number }
 
-/** The three bands, um. */
 export const LAM: RGB = [0.610, 0.550, 0.465];
-/** Share of light one um of chloroplast takes, red green blue. */
 export const GREEN: RGB = [0.42, 0.10, 0.95];
 export const GOLD: RGB = [0.16, 0.30, 0.95], RED: RGB = [0.10, 0.75, 0.55], CYAN: RGB = [0.60, 0.22, 0.40], DUST: RGB = [0.35, 0.5, 0.75];
 
@@ -21,7 +18,6 @@ export class View {
   readonly px: number; readonly z: number[];
   readonly phase: Float32Array[]; readonly take: (Float32Array | undefined)[]; readonly glow: (Float32Array | undefined)[]; readonly haze: (Float32Array | undefined)[];
   readonly W: number; readonly H: number;
-  /** field: um across. deep: half depth in um covered by the planes. */
   constructor(readonly win: Window, readonly na = 0.8, planes = 5, deep = 20) {
     this.W = win.w; this.H = win.h; this.px = win.field / win.w;
     this.z = Array.from({ length: planes }, (_, i) => planes > 1 ? -deep + i * 2 * deep / (planes - 1) : 0);
@@ -36,14 +32,12 @@ export class View {
     let k = 0; this.z.forEach((v, i) => { if (Math.abs(v - z) < Math.abs(this.z[k]! - z)) k = i; });
     return { x0, x1, y0, y1, cx, cy, c: Math.cos(a), s: Math.sin(a), k };
   }
-  /** Every pixel of a seat, with its place on the thing's own axes, um. */
   each(w: Seat, f: (X: number, Y: number, i: number) => void): void {
     for (let j = w.y0; j < w.y1; j++) for (let i = w.x0; i < w.x1; i++) {
       const X = (i + 0.5 - w.cx) * this.px, Y = (w.cy - j - 0.5) * this.px;
       f(X * w.c + Y * w.s, Y * w.c - X * w.s, j * this.W + i);
     }
   }
-  /** t: thickness, um; dn: index over water; pig: loss by band for one um. Packed membranes throw light aside: that is `haze` when none is given. */
   add(k: number, i: number, dn: number, t: number, pig?: RGB | null, amount = 1, haze = 0): void {
     if (t === 0) return;
     this.phase[k]![i]! += dn * t;

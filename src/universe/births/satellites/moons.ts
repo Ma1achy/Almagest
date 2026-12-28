@@ -30,7 +30,7 @@ export function livingMoonsAt(system: StarSystem, moment: Moment): readonly Livi
     const watts = suns.reduce((s, st) => s + luminosity(st), 0);
     const aAu = hostPlanet.orbit.a / AU;
     const stellarFluxEarth = (watts / SUN_W) / Math.max(aAu * aAu, 1e-8);
-    const stellarFluxWm2 = watts / (4 * Math.PI * Math.max(hostPlanet.orbit.a ** 2, 1));
+    const stellarFluxWm2 = watts / (4 * Math.PI * Math.max(det.whole(hostPlanet.orbit.a, 2), 1));
 
     const disc = system.discs?.[hostStarId] ?? birthDisc(Math.min(hostStarKg / SUN_KG, 8), system.spec.age, elements);
     const mSeed = worldSeed(system, moon);
@@ -48,8 +48,8 @@ export function livingMoonsAt(system: StarSystem, moment: Moment): readonly Livi
 
     // source: Heller & Barnes 2013, Astrobiology 13, 18, reflected sunlight + thermal IR from host giant on moon at orbital distance a_m
     const hostAlbedo = BACK[hostPlanet.make] ?? 0.34;
-    const reflectedFromHostWm2 = stellarFluxWm2 * hostAlbedo * 0.5 * ((hostPlanet.radius / moon.orbit.a) ** 2);
-    const thermalFromHostWm2 = STEFAN * (Math.max(hostPlanet.warmth, 45) ** 4) * ((hostPlanet.radius / moon.orbit.a) ** 2);
+    const reflectedFromHostWm2 = stellarFluxWm2 * hostAlbedo * 0.5 * det.whole(hostPlanet.radius / moon.orbit.a, 2);
+    const thermalFromHostWm2 = STEFAN * det.whole(Math.max(hostPlanet.warmth, 45), 4) * det.whole(hostPlanet.radius / moon.orbit.a, 2);
     const hostReflectedAndThermalWm2 = reflectedFromHostWm2 + thermalFromHostWm2;
     const tidalHeatWm2 = moon.tide ?? 0;
 
@@ -59,7 +59,7 @@ export function livingMoonsAt(system: StarSystem, moment: Moment): readonly Livi
     const pPos = where.get(hostPlanet.id) ?? [hostPlanet.orbit.a, 0, 0];
     const mPos = where.get(moon.id) ?? [pPos[0] + moon.orbit.a, pPos[1], pPos[2]];
     const sx = pPos[0] - sunPos[0], sy = pPos[1] - sunPos[1], sz = pPos[2] - sunPos[2];
-    const sDist = Math.max(Math.hypot(sx, sy, sz), 1);
+    const sDist = Math.max(det.hypot(sx, sy, sz), 1);
     const ux = sx / sDist, uy = sy / sDist, uz = sz / sDist;
     const rx = mPos[0] - pPos[0], ry = mPos[1] - pPos[1], rz = mPos[2] - pPos[2];
     const alongShadow = rx * ux + ry * uy + rz * uz;
@@ -68,18 +68,18 @@ export function livingMoonsAt(system: StarSystem, moment: Moment): readonly Livi
 
     const maxEclipseShare = hostPlanet.radius / (Math.PI * moon.orbit.a);
     const effectiveTilt = hostPlanet.tilt + moon.orbit.inc;
-    const dailyEclipseShare = effectiveTilt < Math.asin(clamp(hostPlanet.radius / moon.orbit.a, 0, 1))
+    const dailyEclipseShare = effectiveTilt < det.asin(clamp(hostPlanet.radius / moon.orbit.a, 0, 1))
       ? maxEclipseShare
-      : maxEclipseShare * clamp(Math.asin(clamp(hostPlanet.radius / moon.orbit.a, 0, 1)) / Math.max(effectiveTilt, 1e-4), 0, 1);
+      : maxEclipseShare * clamp(det.asin(clamp(hostPlanet.radius / moon.orbit.a, 0, 1)) / Math.max(effectiveTilt, 1e-4), 0, 1);
 
     // source: seasonal cycle follows host planet's heliocentric year and combined obliquity (host tilt + moon inclination)
     const seasonPhase = phaseOf(system, hostPlanet.id, hostPlanet.orbit, moment);
     const pole = equator(system, moon)[2];
     const sinDeclination = clamp(-(ux * pole[0] + uy * pole[1] + uz * pole[2]), -1, 1);
     const airBuffer = clamp(Math.sqrt(moon.air / 101325), 0.25, 4);
-    const seasonalSwingK = (34 * Math.sin(Math.min(effectiveTilt, Math.PI / 2))) / airBuffer;
+    const seasonalSwingK = (34 * det.sin(Math.min(effectiveTilt, Math.PI / 2))) / airBuffer;
     const extraFluxWarmthK = det.pow(
-      moon.warmth ** 4 + hostReflectedAndThermalWm2 / (4 * STEFAN),
+      det.whole(moon.warmth, 4) + hostReflectedAndThermalWm2 / (4 * STEFAN),
       0.25,
     );
     const currentSeasonWarmthK = extraFluxWarmthK + 0.5 * seasonalSwingK * sinDeclination;

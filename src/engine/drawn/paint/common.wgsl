@@ -1,14 +1,14 @@
 struct Drawn {
   r0: vec4f, r1: vec4f, r2: vec4f,
-  orig: vec4f,                       // the camera's own origin; w: focal length in pixels
-  page: vec4f,                       // width, height, cell in pixels, pen
+  orig: vec4f,
+  page: vec4f,
   grid: vec4u,
   hold: vec4f,
   ink: vec4f,
   field: vec4f,
-  look: vec4f,                       // grain, vignette, texels of paper a pixel, wobble
+  look: vec4f,
   dry: vec4f,
-  touch: vec4f,                      // pressure of one mark; size of a stroke's unit in pixels; 1 for space, 2: three pencils that follow the light; pixels a unit of a pencil illustration
+  touch: vec4f,
   inks: array<vec4f, 15>,
 }
 fn mix32(v: u32) -> u32 { var h = v; h = (h ^ (h >> 16u)) * 0x45d9f3bu; h = (h ^ (h >> 16u)) * 0x45d9f3bu; return h ^ (h >> 16u); }
@@ -27,12 +27,16 @@ fn mark_of(d: Drawn, id: u32, big: bool, depth: f32, at: vec2f) -> Mark {
 }
 fn keyed_light(c: vec3f) -> f32 { return clamp((dot(c, vec3f(0.2126, 0.7152, 0.0722)) - 0.036) / 0.964, 0.0, 1.0); }
 fn grown(rank: f32, least: f32, ease: f32) -> f32 { return clamp((least * (1.0 + ease / 2.0) - rank) / (ease * max(least, 1e-6)), 0.0, 1.0); }
-// Place and rank; its number; bits 0-3 ink, 4 bright, 5 beside a lane, 8-17 which dot of the owner's, 18-26 which star.
 struct Anchor { at: vec3f, rank: f32, id: u32, bits: u32, first: vec2f }
 fn mark_at(d: Drawn, a: Anchor, depth: f32) -> Mark {
-  if ((d.grid.w & 4u) == 0u && a.rank < 0.0) { let size = max(1.2, (1.7 + 1.7 * pow(unit(a.id, 20u), 2.2)) * d.page.w * clamp(d.hold.x / depth, 0.75, 1.35)); return Mark(0u, size, 0.62 * size * size); }
+  if ((d.grid.w & 4u) == 0u && a.rank < 0.0) {
+    let size = max(1.2, (1.7 + 1.7 * pow(unit(a.id, 20u), 2.2)) * d.page.w * clamp(d.hold.x / depth, 0.75, 1.35));
+    return Mark(0u, size, 0.62 * size * size);
+  }
   if ((d.grid.w & 4u) == 0u) { return mark_of(d, a.id, (a.bits & 16u) != 0u, depth, a.at.xy); }
-  let sort = u32(a.first.y); let size = max(1.6, a.first.x * 0.7 * d.touch.y * clamp(d.hold.x / depth, 0.75, 1.35)); return Mark(sort, size, select(select(0.62, 0.32, sort == 1u), 0.16, sort == 2u) * size * size);
+  let sort = u32(a.first.y);
+  let size = max(1.6, a.first.x * 0.7 * d.touch.y * clamp(d.hold.x / depth, 0.75, 1.35));
+  return Mark(sort, size, select(select(0.62, 0.32, sort == 1u), 0.16, sort == 2u) * size * size);
 }
 fn stands(d: Drawn, rank: f32) -> f32 { let span = d.orig.w / d.hold.x / (105.0 * d.page.w); return select(0.0, 1.0, -1.0 - rank < span * span); }
 fn laid(d: Drawn, a: Anchor) -> f32 { return select(0.0, 1.0, fract(a.first.y) * f32(d.grid.z) < 9500.0); }

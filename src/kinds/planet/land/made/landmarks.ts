@@ -6,7 +6,6 @@ import { wet } from '../../../../makers/worlds/living/record';
 import type { Vector3 } from '../../../../core/light/sunlight';
 
 export type MarkKind = 'peak' | 'sea' | 'land' | 'island' | 'crater' | 'lake' | 'river';
-/** Degrees, as the ground's own net has them. `size`: km across; of a peak its height, km; of a river the water at its mouth, m3 a second. */
 export interface Landmark { kind: MarkKind; lat: number; lon: number; size: number }
 const MOST: Record<Exclude<MarkKind, 'land'>, number> = { sea: 5, crater: 7, peak: 6, island: 4, lake: 3, river: 3 };
 const ISLAND_KM = 1000;

@@ -1,6 +1,6 @@
 struct Block { n: vec3u, axis: u32, forward: u32, plane: u32, edge: u32, pad: u32, size: vec4f }
 @group(0) @binding(0) var<uniform> B: Block;
-@group(0) @binding(1) var<storage, read> medium: array<vec4f>;            // 3 a cell: extinction, scattering, scattering times 3 g (scaled)
+@group(0) @binding(1) var<storage, read> medium: array<vec4f>;
 @group(0) @binding(2) var<storage, read> first: array<vec4f>;
 @group(0) @binding(3) var<storage, read_write> light: array<vec4f>;
 @group(0) @binding(4) var<storage, read_write> source: array<vec4f>;

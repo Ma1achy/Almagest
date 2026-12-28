@@ -1,6 +1,6 @@
 const ABOUT_WAYS = 6u;
 const ABOUT_LOOKS = 10u;
-const ABOUT_FIRST = 1.0e-3;    // km; the next is ABOUT_GROWS times as far, the last 512 m
+const ABOUT_FIRST = 1.0e-3;
 const ABOUT_GROWS = 2.0;
 const ABOUT_SUNS = 2u;
 struct About { near: f32, sky: f32, sun: array<vec3f, ABOUT_SUNS>, back: vec3f }
@@ -29,7 +29,6 @@ fn land_colour(off: vec3f, level: f32) -> vec3f {
   // #place about_sent
   return o;
 }
-// Does sun k (unit, ground axes) reach the land at this place, h high, looked at `wide` km across? 0 to 1.
 const ABOUT_FINE = 0.15;
 fn about_lit(body: u32, k: u32, off: vec3f, h: f32, sun: vec3f, wide: f32) -> f32 {
   // #place about_sun
@@ -48,9 +47,7 @@ fn about_lit(body: u32, k: u32, off: vec3f, h: f32, sun: vec3f, wide: f32) -> f3
   }
   return open;
 }
-// Width of the ground's texels where a ray met it, km.
 fn land_texel(hit: LandHit) -> f32 { let front = face_spot(hit.off).front; return lands.bodies[ground].radius * front * sqrt(front) / (32.0 * exp2(hit.level)); }
-// p: unit, off, h: the place; n: its normal; suns: the ways to them; all on the ground's axes. texel: km across which the picture sees the ground there.
 fn land_about(body: u32, p: vec3f, off: vec3f, h: f32, n: vec3f, suns: array<vec3f, ABOUT_SUNS>, texel: f32) -> About {
   var o = About(0.0, 0.5 * (1.0 + dot(n, p)), array<vec3f, ABOUT_SUNS>(vec3f(0.0), vec3f(0.0)), vec3f(0.0));
   let last = ABOUT_FIRST * pow(ABOUT_GROWS, f32(ABOUT_LOOKS - 1u));
@@ -120,9 +117,8 @@ fn about_light(o: About, one: vec3f, two: vec3f, sky: vec3f) -> vec3f {
 }
 
 const AHEAD_STEPS = 72u;
-const AHEAD_FIRST = 2.0e-3;   // km
+const AHEAD_FIRST = 2.0e-3;
 const AHEAD_GROWS = 1.13;
-// share: of the ray that is stopped, soft at an edge as wide as a step sees; off, h: the place; far: km along the ray.
 struct LandAhead { share: f32, off: vec3f, h: f32, far: f32, level: f32 }
 fn land_ahead(p: vec3f, off: vec3f, h: f32, ray: vec3f) -> LandAhead {
   var o = LandAhead();

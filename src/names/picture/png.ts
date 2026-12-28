@@ -55,7 +55,6 @@ export async function encodePng(p: Picture, extra: Uint8Array[] = [], srgb = tru
   if (!z.ok) return z;
   return succeeded(join([Uint8Array.from(SIGN), chunk('IHDR', head), ...srgb ? [chunk('sRGB', new Uint8Array(1))] : [], ...extra, chunk('IDAT', z.value), chunk('IEND', new Uint8Array(0))]));
 }
-/** The plain kinds only (8 bits, not interlaced, no palette); null for others: let the browser decode those. */
 export async function decodePng(file: Uint8Array): Promise<Picture | null> {
   if (SIGN.some((b, i) => file[i] !== b)) return null;
   const v = new DataView(file.buffer, file.byteOffset, file.byteLength), parts: Uint8Array[] = [];

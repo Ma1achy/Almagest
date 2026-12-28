@@ -3,10 +3,12 @@ import { ARCSEC, DEG, WAVES, type Spectrum } from './light';
 import { seeingAt } from './sky/air';
 import type { Gear, Optics } from './gear';
 
+type Pixels = number;
+type Arcsec = number;
+
 export const FINE = 4;
 export interface Spread {
-  /** Pixels from the middle to the edge. */
-  radius: number;
+  radius: Pixels;
   at(x: number, y: number, fx: number, fy: number): number;
   noisePixels: number;
   peak: number;
@@ -52,12 +54,10 @@ function overlap(o: Optics) {
 export interface SpreadInput {
   gear: Gear;
   weight: Spectrum;
-  /** Seeing straight up at 500 nm, arc seconds; 0 in space. */
-  seeing: number; airMass: number;
-  /** Movement of the star over the sensor during one exposure, pixels right and down. */
-  trail?: readonly [number, number];
-  /** Pixels across, a power of 2. Wide enough for the trail. */
-  size?: number;
+  seeing: Arcsec;
+  airMass: number;
+  trail?: readonly [dxPx: Pixels, dyPx: Pixels];
+  size?: Pixels;
 }
 export function spreadOf({ gear, weight, seeing, airMass, trail = [0, 0], size = 64 }: SpreadInput): Spread {
   const o = gear.optics, p = gear.sensor.pixelUm, n = size * FINE, re = new Float64Array(n * n), im = new Float64Array(n * n), kept = overlap(o);
@@ -94,8 +94,7 @@ export function spreadOf({ gear, weight, seeing, airMass, trail = [0, 0], size =
     within(r) { let sum = 0; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (Math.hypot(i < n / 2 ? i : i - n, j < n / 2 ? j : j - n) <= r * FINE) sum += re[j * n + i]!; return sum / (FINE * FINE); },
   };
 }
-/** Full width at half height across x, pixels. */
-export function widthOf(s: Spread) {
+export function widthOf(s: Spread): Pixels {
   let last = s.at(0, 0, 0, 0);
   const half = last / 2;
   for (let i = 1; i < s.radius * FINE; i++) { const x = Math.ceil(i / FINE), v = s.at(x, 0, x * FINE - i, 0); if (v < half) return 2 * (i - 1 + (last - half) / (last - v)) / FINE; last = v; }

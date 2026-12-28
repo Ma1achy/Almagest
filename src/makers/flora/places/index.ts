@@ -37,9 +37,21 @@ export const PLACES: Record<string, () => Setup> = {
   'c-flowers': () => { const site = gentle(23, { T: 11.5, wet: 0.49, relief: 1.2, cover: 0.85, open: 0.12, patch: 170 }); return scene({ site, trees: ['oak', 'linden'], herbs: [...GRASS, 'daisy', 'poppy', 'cornflower', 'knapweed', 'buttercup', 'yarrow', 'clover'], much: { sward: 1.2, meadow: 0.5, daisy: 3, poppy: 1.5, cornflower: 2, buttercup: 2 }, clear: 1.0, open: 38, eye: [6, -4], high: 0.62, to: [100, -9], reach: 160, herb: 40, stones: 0, view: { sun: [172, 36], fov: 40, lens: 0.0055, focus: 0.62, cloud: 0.26 }, extra: sc => CLOSE(sc, site, [100, -9], [['poppy', -0.10, 0.62, 1.15], ['cornflower', 0.14, 0.66, 1.0], ['daisy', 0.02, 0.60, 1.1], ['buttercup', -0.24, 0.7, 1.1], ['knapweed', 0.27, 0.74, 1], ['yarrow', -0.34, 0.86, 1]]) }); },
   'c-fungi': () => { const site = { ...gentle(12, { T: 9.5, wet: 0.72, relief: 0.8, cover: 0.75 }), snags: 0 }; return scene({ site, trees: ['beech', 'oak'], young: 0.3, bushes: [], herbs: ['moss', 'feather-moss', 'haircap', 'fern', 'twigs', 'sorrelwood'], much: { moss: 3, 'feather-moss': 3, haircap: 2, sorrelwood: 2 }, clear: 0.42, open: 4, eye: [0, 0], high: 0.16, to: [75, -7], reach: 70, herb: 14, litter: 2, view: { sun: [150, 42], mist: 0.003, fov: 44, lens: 0.0035, focus: 0.52 }, extra: sc => CLOSE(sc, site, [75, -7], [['fly-agaric', -0.08, 0.60, 0.9], ['bonnets', 0.15, 0.52, 0.9], ['haircap', 0.0, 0.44, 0.8], ['feather-moss', 0.16, 0.44, 0.7], ['feather-moss', -0.18, 0.5, 0.8], ['chanterelle', 0.34, 0.72, 1.0], ['moss', 0.10, 0.66, 0.9]]) }); },
 };
-/** Sets plants by hand before the lens: metres to the right and ahead of the eye. */
-function CLOSE(sc: Scene, site: Site, to: [number, number], list: [string, number, number, number][]): void { const a = to[0] * Math.PI / 180, e = LAST.eye; list.forEach(([n, r, d, s], i) => { const x = e[0] + d * Math.cos(a) + r * Math.sin(a), y = e[1] + d * Math.sin(a) - r * Math.cos(a), p = site.at(x, y); sc.put(plant(sc, n, 2 + i % 3), along([0, 0, 1], [Math.cos(i * 2.1), Math.sin(i * 2.1), 0], [x, y, p.z], s)); }); }
-/** Pictures of places are metered as a camera would; `comp` is the photographer's own correction in stops. */
-for (const k in PLACES) { const f = PLACES[k]!; PLACES[k] = () => { const r = f(); return { ...r, view: { ...r.view, auto: 1, stops: (r.view?.comp as number | undefined) ?? 0 } }; }; }
+function CLOSE(sc: Scene, site: Site, toDeg: [number, number], list: [name: string, rightM: number, aheadM: number, size: number][]): void {
+  const a = toDeg[0] * Math.PI / 180, e = LAST.eye;
+  list.forEach(([n, r, d, s], i) => {
+    const x = e[0] + d * Math.cos(a) + r * Math.sin(a);
+    const y = e[1] + d * Math.sin(a) - r * Math.cos(a);
+    const p = site.at(x, y);
+    sc.put(plant(sc, n, 2 + i % 3), along([0, 0, 1], [Math.cos(i * 2.1), Math.sin(i * 2.1), 0], [x, y, p.z], s));
+  });
+}
+for (const k in PLACES) {
+  const f = PLACES[k]!;
+  PLACES[k] = () => {
+    const r = f();
+    return { ...r, view: { ...r.view, auto: 1, stops: (r.view?.comp as number | undefined) ?? 0 } };
+  };
+}
 export const LAST: { eye: Vector3 } = { eye: [0, 0, 0] };
 void GOLD; void Mesh; void UNIT; void add; void PLANTS; void stone; void HERB_WANTS; void floor; void shade;

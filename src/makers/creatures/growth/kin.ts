@@ -6,7 +6,8 @@ import type { RecordFault } from '../../records/faults';
 import type { DesignRecord } from '../../records/form';
 import { lend } from '../../records/design/lend';
 import { vary } from '../../records/design/vary';
-import { designOfPlan, isParkedDesignId, type BaseBodyDesign } from './bases';
+import { isParkedDesignId, type BaseBodyDesign } from './bases';
+import { designOfPlan } from './bases/plan';
 
 const isDesign = (body: unknown): body is BaseBodyDesign => typeof body === 'object' && body !== null && 'parts' in body && 'rootPosM' in body;
 const isAnimal = (body: unknown): body is Animal => typeof body === 'object' && body !== null && 'plan' in body && typeof body.plan === 'object' && body.plan !== null && 'axes' in body.plan;

@@ -139,7 +139,7 @@ fn built_matter(m: OldMat, col: vec3f, open: f32, uv: vec2f, p: vec3f, ng: vec3f
     return out;
   }
   if (m.kind == 21u) {
-    // Old glass bends what it mirrors, plate glass hardly. Both faces mirror (0.043 straight on); the rest goes on into the room, tinted (engine/surface/more.ts).
+    // source: engine/surface/more.ts, Fresnel reflection 0.043 at normal incidence on both faces
     let at = old_basis(ng);
     let f1 = 2.0 * 0.043 / 1.043;
     let n = normalize(ng + (at.a * built_pane_h(p) + at.b * built_pane_h(p + 3.7)) * (0.02 * m.bump));

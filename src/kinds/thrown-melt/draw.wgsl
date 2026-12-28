@@ -1,14 +1,13 @@
-// c: corner 0 to 3 of a square end to end, 8 to 13 of six corners, each with the area of the round one; travel: m; r: half its width, m.
-fn melt_corner(it: Head, p: vec3f, travel: vec3f, r: f32, c: u32) -> Vertex {
+fn melt_corner(it: Head, p: vec3f, travel_m: vec3f, half_width_m: f32, c: u32) -> Vertex {
   let eye = -vec3f(dot(it.at, it.x), dot(it.at, it.y), dot(it.at, it.z));
   let to = normalize(eye - p + vec3f(0.0, 0.0, 1e-6));
-  let way = travel - to * dot(travel, to);
+  let way = travel_m - to * dot(travel_m, to);
   let far = length(way);
   let across = normalize(cross(to, select(vec3f(0.0, 0.0, 1.0), vec3f(1.0, 0.0, 0.0), abs(to.z) > 0.9)));
-  let along = select(across, way / max(far, 1e-6), far > 0.02 * r);
+  let along = select(across, way / max(far, 1e-6), far > 0.02 * half_width_m);
   var e = vec2f(select(-0.7854, 0.7854, c == 2u || c == 3u), select(-1.0, 1.0, c == 1u || c == 2u));
   if (c >= 8u) { let a = 1.0471976 * f32(c - 8u); e = 1.0996 * vec2f(cos(a), sin(a)); }
-  return Vertex(p + along * (e.x * r + select(0.0, far, e.x > 0.0)) + cross(to, along) * (e.y * r), to, vec2f(0.0), 0u, 0.0, 0.0);
+  return Vertex(p + along * (e.x * half_width_m + select(0.0, far, e.x > 0.0)) + cross(to, along) * (e.y * half_width_m), to, vec2f(0.0), 0u, 0.0, 0.0);
 }
 fn thrown_melt_pose(it: Head, piece: u32, v: u32) -> Vertex {
   if (it.level == 0u) {

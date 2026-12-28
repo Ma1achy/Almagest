@@ -1,8 +1,5 @@
-import {
-  computeCameraPixelScaleArcsec,
-  evaluatePupilSample,
-  type PhysicalCameraConfig,
-} from '../optics';
+import { computeCameraPixelScaleArcsec, type PhysicalCameraConfig } from '../optics';
+import { evaluatePupilSample } from '../telescope/pupil';
 
 export function trailSigmaPx(camera: PhysicalCameraConfig, rangeM = 20e6) {
   const pixelRad = (computeCameraPixelScaleArcsec(camera) * Math.PI) / 648000;

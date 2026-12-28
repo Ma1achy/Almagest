@@ -1,4 +1,3 @@
-// @ts-nocheck
 // source: cloud/settlements d2f53bc62 settlements/plan.ts
 import { CELL_WIDTH_M, GRID_SIDE, WIDE, type World } from './history.ts';
 import type { Point2 } from './land/geo.ts';

@@ -1,13 +1,3 @@
-// Rows in vt_tables:
-//   0  mean, least and greatest radius (pc; the map's own once it is built), how far hydrogen lies behind [O III] (share of the radius)
-//   1  corner of the shape's map and of the light's map in their atlases
-//   2  size n of the light's map (0: no maps), wrinkle slope, size of the shape's map, strands per radius (0: drawn into the light)
-//   3  hydrogen, [O III], [N II], [S II] with [O I], each in units of its colour row
-//   4  field axis, how far wrinkles are drawn out along it
-//   5  phase of the wrinkles, smooth synchrotron light
-// Shape: ln radius over the mean in two half floats that add up. Light: hydrogen, [O III], [N II], [S II] of the plain sheet
-// per direction at level 0, with the strands in it at coarser levels; beside it, for two sets of strands, the distance to the
-// nearest one (in mean radii, its sign changes across it) and its brightness.
 // rows of SHELL: written by tools/rows/write.mjs, do not edit
 const SHELL_ROWS: u32 = 6u;
 const SHELL_RADII: u32 = 0u;  // mean, least, most, behind
@@ -99,7 +89,6 @@ fn rm_layer(a: f32, b: f32, d: f32) -> f32 {
 
 struct RmSum { sum: vec4f, mean: f32, sq: f32 }
 struct RmSide { row: u32, lag: f32, px: f32, oc: vec3f, dl: vec3f, ta: f32 }
-// Adds the piece of ray between two places ta..tb apart by len pc.
 fn rm_piece(o: ptr<function, RmSum>, e: RmSide, A: RmKnot, B: RmKnot, t0: f32, t1: f32, len: f32) {
   let w = sqrt(RM_PIXEL * e.px * e.px + 0.5 * (A.wide + B.wide));
   if (min(A.f, B.f) > 2.9 * w || max(A.f, B.f) + e.lag < -2.9 * w) { return; }
@@ -163,7 +152,6 @@ fn rm_side(hits: ptr<function, VtMarchHits>, s: VtSpan, ray: VtRay, row: u32, oc
   vt_neb_put(hits, s, tc, 1.0 / sig, (o.sum * vt_tables[row + SHELL_LIGHT]).yxzw * (show * 0.079577472 * per * per), 0.0);
 }
 
-// Radius in pixels from which shells begin to show their maps: that of the largest one there was no room for (host.ts).
 fn rm_least() -> f32 { return max(RM_MIN_PX, vt_tables[VT_FRAME_SHELLS].x); }
 fn rm_reach2(q: VtPrim, fp: f32) -> f32 {
   let row = u32(q.params.x);

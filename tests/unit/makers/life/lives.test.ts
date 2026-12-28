@@ -36,7 +36,6 @@ describe('what lives where', () => {
       expect(yes).toBeGreaterThan(10);
     }
   }, 240000);
-  // A hundred worlds, ten to a test. The same 2000 places are looked at on each, scattered, not from the ice of one pole to the other.
   const hundred = every(told(ALL).filter(x => x.life.ordinary), 100), thinAll: string[] = [];
   for (let ten = 0; ten < 10; ten++) it(`worlds that were found, grown, ${ten * 10 + 1} to ${ten * 10 + 10} of a hundred: green ground on each, and on it what was named`, async () => {
     const found = hundred.slice(ten * 10, ten * 10 + 10); expect(found).toHaveLength(10); const sure = (life: Life, w: 'plants' | 'forests') => !!life.ordinary?.includes(w) && !life.may?.includes(w), treeless: string[] = [], thin: string[] = [], bare: string[] = [];

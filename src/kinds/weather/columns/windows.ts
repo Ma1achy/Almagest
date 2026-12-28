@@ -6,7 +6,6 @@ import type { Storm, Stormy } from '../core';
 import { frameAt, WORDS, type SheetAt, type Vector3 } from '../march/sky';
 import { columnCode } from './pages';
 
-/** Texels across a tile, without the rim that its neighbours' sake asks for. */
 export const INNER = 120, RIM = 4, ACROSS = INNER + 2 * RIM;
 export interface Source { fineWide: number; landWide: number; radiusKm: number; hours: number; cut(fine: Box, land: Box): Promise<{ fine: Float32Array<ArrayBuffer>; land: Float32Array<ArrayBuffer> }>;
     storms?: readonly Storm[]; stormy?(s: SheetAt, x: number, y: number, across: number): Promise<Stormy> }
@@ -33,7 +32,6 @@ export function cut(map: Float32Array, wideMap: number, stride: number, pick: nu
 }
 export function reaches(q: Storm, s: SheetAt, radiusKm: number, x: number, y: number): boolean { const d = dirOn(s, radiusKm, x + ACROSS / 2, y + ACROSS / 2), far = Math.acos(Math.min(d[0] * q.c[0] + d[1] * q.c[1] + d[2] * q.c[2], 1)) * radiusKm; return far < q.reachKm + ACROSS * 2 * s.half / s.size; }
 export const mapCodes = () => ({ 'cloud-window': windowed, 'cloud-columns': columnCode(), 'cloud-finish': finish, 'cloud-wide': wide });
-/** Bytes in each of the three buffers of maps, for so many in all: 128 MB is the most that every device binds. An empty one keeps a texel, for the binding. */
 export const ROOM = 2 ** 27, ROOMS = 3;
 export const wordRooms = (bytes: number) => { if (bytes > ROOM * ROOMS) broken('more maps than three buffers hold'); return Array.from({ length: ROOMS }, (_, i) => Math.max(Math.min(bytes - i * ROOM, ROOM), 32)); };
 export const pageBytes = (size: number) => size * size * WORDS * 4;

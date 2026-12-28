@@ -22,9 +22,7 @@ describe('one elemental composition for gas and dust', () => {
   });
 
   it('depletes refractory elements as Jenkins (2009), matching Hensley & Draine (2021) at F* = 0.5', () => {
-    // HD21 Table 2, gas / ISM total at F* = 0.5 (ppm): C 198/324, O 434/682,
-    // Mg 7.1/52.9, Si 6.6/44.6, S 9.6/17.2, Fe 0.88/43.7. Jenkins' fits are
-    // relative to his reference totals; compare gas fractions.
+    // source: HD21 Table 2 at F* = 0.5, gas/total ppm C 198/324, O 434/682, Mg 7.1/52.9, Si 6.6/44.6, S 9.6/17.2, Fe 0.88/43.7. Jenkins fits use his reference totals.
     const c = composition(p.solarOH, 'warm', 10 ** ((0.5 - 0.772) / 0.461), 0);
     expect(c.fStar).toBeCloseTo(0.5, 6);
     const hd: Record<string, number> = { C: 198 / 324, O: 434 / 682, Mg: 7.1 / 52.9, Si: 6.6 / 44.6, S: 9.6 / 17.2, Fe: 0.88 / 43.7 };
@@ -62,7 +60,7 @@ describe('one elemental composition for gas and dust', () => {
     }
     console.log('log D/G model - RR14 (relative to solar):', rows.join(', '));
     console.log('worst |log| offset from the RR14 broken law, 7.4-9.0:', worst.toFixed(3));
-    // RR14 scatter is 0.37 dex in 0.1 dex bins; the model must sit well inside it.
+    // source: RR14, scatter of 0.37 dex in 0.1 dex bins.
     expect(worst).toBeLessThan(0.15);
   });
 

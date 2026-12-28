@@ -142,7 +142,14 @@ export function growRoadNetwork(
     const pFrom = placeById.get(d.fromPlaceId)!;
     const pTo = placeById.get(d.toPlaceId)!;
     const currentSource = overlayRoadUseSource(baseSource, cellUse, gridLevel, `${atMoment.toString()}:${idx}`);
-    const pointAt = (place: WayPlace): WorldWayPoint => ({ domain: 'world', worldAddress: baseSource.worldAddress, radiusM: baseSource.radiusM, dir: place.dir, layer: place.layer ?? 'ground', offsetFromSurfaceM: place.offsetFromSurfaceM ?? 0 });
+    const pointAt = (place: WayPlace): WorldWayPoint => ({
+      domain: 'world',
+      worldAddress: baseSource.worldAddress,
+      radiusM: baseSource.radiusM,
+      dir: place.dir,
+      layer: place.layer ?? 'ground',
+      offsetFromSurfaceM: place.offsetFromSurfaceM ?? 0,
+    });
     const found = findWay(d.who, pointAt(pFrom), pointAt(pTo), d.beganMoment, currentSource, { ...options, fineLevel: gridLevel });
     if (!found.ok) { missing.push({ demand: d.id, why: found.error.why }); continue; }
     const way = found.value;

@@ -1,6 +1,4 @@
 // source: cloud/wild-worlds a1f5b459d living-ground/draw main.rs, more.rs
-// Its three colours are the maker's own, at 610, 550 and 465 nm. OLD_COLOURS, the rows of those colours among the substances, comes from dress.ts. No kind 1: baked bark belongs to the trees.
-// p: metres, at rest; n: a unit vector; fp: metres a pixel covers there.
 struct OldMat { kind: u32, vein: u32, tex: u32, refl: vec3f, tran: vec3f, rough: f32, f0: f32, nv: f32, bump: f32, moss: f32, spot: f32, lichen: f32, emit: vec3f }
 struct Dressed { refl: vec3f, tran: vec3f, n: vec3f, rough: f32 }
 
@@ -92,7 +90,10 @@ fn old_face(p: vec3f, l: f32, fp: f32) -> OldFace {
   let open = 0.012 * l + fp;
   o.dark = min(0.75 * old_smooth(open * 1.6, 0.0, g) * (0.35 + 0.65 * old_h1(i32(gi * 4096.0), 11)) + 0.8 * old_smooth(open * 2.0, 0.0, e) * old_h1(bed, 13), 1.0) * old_sat(1.2 - fp / (0.05 * l));
   o.tone *= 0.92 + 0.16 * gi;
-  o.h += l * 0.10 * (gi - 0.5) * old_smooth(0.0, 0.06 * l, g) + 0.10 * l * (c.z * (old_h1(i32(gi * 9999.0), 1) - 0.5) + c.w * (old_h1(i32(gi * 9999.0), 2) - 0.5)) - 0.05 * l * o.dark + 0.05 * l * hard * old_smooth(0.0, 0.08 * l, e);
+  o.h += l * 0.10 * (gi - 0.5) * old_smooth(0.0, 0.06 * l, g)
+    + 0.10 * l * (c.z * (old_h1(i32(gi * 9999.0), 1) - 0.5) + c.w * (old_h1(i32(gi * 9999.0), 2) - 0.5))
+    - 0.05 * l * o.dark
+    + 0.05 * l * hard * old_smooth(0.0, 0.08 * l, e);
   let lam = old_noise(vec3f(p.x / (1.7 * l), p.y / (1.7 * l), z / (0.045 * l)));
   let s = old_sat(1.5 - fp / (0.03 * l));
   o.h += 0.010 * l * lam * s * (1.0 - 0.7 * hard);
@@ -150,10 +151,17 @@ fn old_melt(m: OldMat, c: vec3f, p: vec3f, n0: vec3f, fp: f32) -> Dressed {
   let d = old_sat(old_smooth(0.28, 0.62, lie + 1.1 * dusty - 0.45 + 0.8 * old_smooth(0.16 * l, 0.0, g) * dusty) + 0.9 * crack * dusty);
   let tilt = vec3f(a.z * (id - 0.5) + 0.5 * (b.y - 0.5), a.w * (0.5 - id) + 0.3 * (b.y - 0.5), 0.0) * 0.10;
   let chip = old_smooth(0.09 * l, 0.0, g) * (0.5 + 0.5 * old_noise(p * (9.0 / l)));
-  let wave = vec3f(old_noise(p * (2.7 / l)), old_noise(p * (2.7 / l) + vec3f(4.0, 9.0, 1.0)), 0.0) * 0.045 + vec3f(old_noise(p * (21.0 / l)), old_noise(p * (21.0 / l) + vec3f(4.0, 9.0, 1.0)), 0.0) * (0.02 + 0.25 * chip);
+  let wave = vec3f(old_noise(p * (2.7 / l)), old_noise(p * (2.7 / l) + vec3f(4.0, 9.0, 1.0)), 0.0) * 0.045
+    + vec3f(old_noise(p * (21.0 / l)), old_noise(p * (21.0 / l) + vec3f(4.0, 9.0, 1.0)), 0.0) * (0.02 + 0.25 * chip);
   let grain = vec3f(old_noise(p * 140.0), old_noise(p * 140.0 + vec3f(3.0, 1.0, 8.0)), 0.0) * (0.35 * old_sat(1.4 - fp * 90.0));
   let glass = c * (1.0 + 0.45 * band) * (1.0 - 0.7 * crack) + vec3f(0.03) * chip;
-  return Dressed(mix(glass, m.tran * (1.0 + 0.16 * old_noise(p * 3.0) + 0.14 * old_noise(p * 60.0)), d), vec3f(0.0), normalize(n0 + (tilt + wave) * (1.0 - d) + grain * d), (0.10 + 0.14 * id + 0.35 * chip) * (1.0 - d) + 0.95 * d);
+  let dust = m.tran * (1.0 + 0.16 * old_noise(p * 3.0) + 0.14 * old_noise(p * 60.0));
+  return Dressed(
+    mix(glass, dust, d),
+    vec3f(0.0),
+    normalize(n0 + (tilt + wave) * (1.0 - d) + grain * d),
+    (0.10 + 0.14 * id + 0.35 * chip) * (1.0 - d) + 0.95 * d,
+  );
 }
 struct OldEarth { tone: f32, two: f32, n: vec3f }
 fn old_earth(p: vec3f, n0: vec3f, deep: f32, fp: f32) -> OldEarth {
@@ -240,9 +248,18 @@ fn old_dress(m: OldMat, col: vec3f, open: f32, uv: vec2f, p: vec3f, n0: vec3f, f
           let x = p + vec3f(e, 0.0, 0.0);
           let y = p + vec3f(0.0, e, 0.0);
           let z = p + vec3f(0.0, 0.0, e);
-          n = normalize(n - vec3f(old_fbm(x * 14.0, 6) + 0.5 * old_fbm(x * 1.7, 3) - h, old_fbm(y * 14.0, 6) + 0.5 * old_fbm(y * 1.7, 3) - h, old_fbm(z * 14.0, 6) + 0.5 * old_fbm(z * 1.7, 3) - h) * (m.bump / e * old_sat(1.6 - fp * 40.0)));
+          let grad = vec3f(
+            old_fbm(x * 14.0, 6) + 0.5 * old_fbm(x * 1.7, 3) - h,
+            old_fbm(y * 14.0, 6) + 0.5 * old_fbm(y * 1.7, 3) - h,
+            old_fbm(z * 14.0, 6) + 0.5 * old_fbm(z * 1.7, 3) - h,
+          );
+          n = normalize(n - grad * (m.bump / e * old_sat(1.6 - fp * 40.0)));
         }
-        if (m.moss > 0.0) { let w = old_smooth(0.35, 0.5, old_fbm(p * 9.0, 5) + 0.5 * n.z - 0.5 + m.moss); refl = mix(refl, select(vec3f(0.07, 0.10, 0.025), vec3f(0.24, 0.26, 0.19), old_noise(p * 5.0) > 0.1), w * 0.85); }
+        if (m.moss > 0.0) {
+          let w = old_smooth(0.35, 0.5, old_fbm(p * 9.0, 5) + 0.5 * n.z - 0.5 + m.moss);
+          let mossCol = select(vec3f(0.07, 0.10, 0.025), vec3f(0.24, 0.26, 0.19), old_noise(p * 5.0) > 0.1);
+          refl = mix(refl, mossCol, w * 0.85);
+        }
       }
     }
     case 5u: { return old_rock(m, refl, tran, p, n, max(fp, 0.0015)); }
@@ -250,7 +267,15 @@ fn old_dress(m: OldMat, col: vec3f, open: f32, uv: vec2f, p: vec3f, n0: vec3f, f
       var by = array<vec2f, 3>(vec2f(60.0, 0.14), vec2f(190.0, 0.15), vec2f(520.0, 0.12));
       if (m.tex == 1u) {
         by = array<vec2f, 3>(vec2f(45.0, 0.13), vec2f(130.0, 0.12), vec2f(420.0, 0.09));
-        if (fp * 260.0 < 1.2) { let w = old_noise(p * 260.0); if (w > 0.55) { refl = mix(refl, vec3f(0.32, 0.31, 0.27), 0.5); rough *= 0.6; } else if (w < -0.62) { refl = mix(refl, vec3f(0.05, 0.055, 0.03), 0.6); } }
+        if (fp * 260.0 < 1.2) {
+          let w = old_noise(p * 260.0);
+          if (w > 0.55) {
+            refl = mix(refl, vec3f(0.32, 0.31, 0.27), 0.5);
+            rough *= 0.6;
+          } else if (w < -0.62) {
+            refl = mix(refl, vec3f(0.05, 0.055, 0.03), 0.6);
+          }
+        }
       } else if (m.tex == 2u) { by = array<vec2f, 3>(vec2f(90.0, 0.03), vec2f(1.0, 0.0), vec2f(1.0, 0.0)); }
       else if (m.tex == 3u) { by = array<vec2f, 3>(vec2f(38.0, 0.12), vec2f(140.0, 0.10), vec2f(1.0, 0.0)); }
       var g = vec3f(0.0);
@@ -267,19 +292,22 @@ fn old_dress(m: OldMat, col: vec3f, open: f32, uv: vec2f, p: vec3f, n0: vec3f, f
     case 9u: { let e = old_earth(p, n, m.bump, max(fp, 0.002)); refl = mix(refl, refl * m.tran, e.two) * e.tone; tran = vec3f(0.0); n = e.n; }
     case 6u: {
       let q = p * 23.0;
-      n = normalize(n + vec3f(old_noise(q), old_noise(q + vec3f(9.0, 3.0, 1.0)), old_noise(q + vec3f(2.0, 8.0, 5.0))) * (0.05 * m.bump) + vec3f(old_noise(p * 90.0), old_noise(p * 90.0 + vec3f(5.0, 5.0, 1.0)), 0.0) * (0.02 * m.bump));
+      let nCoarse = vec3f(old_noise(q), old_noise(q + vec3f(9.0, 3.0, 1.0)), old_noise(q + vec3f(2.0, 8.0, 5.0))) * (0.05 * m.bump);
+      let nFine = vec3f(old_noise(p * 90.0), old_noise(p * 90.0 + vec3f(5.0, 5.0, 1.0)), 0.0) * (0.02 * m.bump);
+      n = normalize(n + nCoarse + nFine);
       tran = exp(-m.tran * 0.12) * (1.0 - m.spot) * 0.6;
       refl *= 0.25 + 0.75 * m.spot;
     }
     case 8u: {
-      // Soft tissue: caps and stems. uv: round and along; nv: its size, m.
       let w = max(m.nv, 0.002);
       let q = p / w;
       let f = fp / w;
       let fu = select(u * 46.0, u * 34.0, m.vein == 1u);
       let fv = select(v * 3.2, v * 5.0, m.vein == 1u);
       let wob = 1.4 * old_noise(q * 1.3);
-      let f1 = old_noise(vec3f(fu + wob, fv, 1.0)) * old_sat(1.6 - 28.0 * f) + 0.6 * old_noise(vec3f(fu * 2.7 + 2.0 * wob, fv * 2.1, 5.0)) * old_sat(1.6 - 76.0 * f) + 0.4 * old_noise(vec3f(fu * 6.1, fv * 5.3, 9.0)) * old_sat(1.6 - 180.0 * f);
+      let f1 = old_noise(vec3f(fu + wob, fv, 1.0)) * old_sat(1.6 - 28.0 * f)
+        + 0.6 * old_noise(vec3f(fu * 2.7 + 2.0 * wob, fv * 2.1, 5.0)) * old_sat(1.6 - 76.0 * f)
+        + 0.4 * old_noise(vec3f(fu * 6.1, fv * 5.3, 9.0)) * old_sat(1.6 - 180.0 * f);
       let big = old_noise(q * 1.7 + vec3f(3.0, 1.0, 7.0)) + 0.55 * old_noise(q * 4.3);
       let warts = old_smooth(0.30, 0.52, old_noise(q * 9.0) + 0.45 * old_noise(q * 21.0) * old_sat(1.6 - 42.0 * f)) * m.spot * old_sat(1.6 - 18.0 * f);
       let grain = old_noise(q * 60.0) * old_sat(1.6 - 120.0 * f);

@@ -6,7 +6,8 @@ import { acos, add, asin, atan2, clamp, cross, dot, len, PI, scale, spin, sub, u
 
 export interface Leg { frame: string; path: Elements; t0: number; t1: number }
 export interface Kick { frame: string; at: number; r: Vector3; dv: number; before: Elements; after: Elements; why: 'leave' | 'arrive' | 'flyby' | 'plane' | 'change' | 'down' }
-export interface Route { legs: Leg[]; kicks: Kick[]; dv: number; /** Largest gap left at a patch, m. */ miss: number }
+type Metres = number;
+export interface Route { legs: Leg[]; kicks: Kick[]; dv: number; miss: Metres }
 
 export type Port =
   | { world: string; q: number; pole: Vector3;   far?: number }

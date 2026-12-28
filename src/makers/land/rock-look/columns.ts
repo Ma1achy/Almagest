@@ -1,7 +1,7 @@
 // Its sides carry faint level bands a few centimetres high, left as the crack grew by steps; their size goes with the width of the column (Goehring and Morris 2008, abstract).
 import { bit, hash, noise2D, noise3D } from '../patterns/lib.ts'; import { facets } from './blocks.ts';
 
-export interface Columns { seed: number;   /** mean width, m */ width: number;   uneven: number;   piece: number;   /** crack opening, m */ open: number;   /** corners worn to, m */ worn: number;   /** height the columns reach at a place, m */ reach(x: number, y: number): number }
+export interface Columns { seed: number;    width: number;   uneven: number;   piece: number;    open: number;    worn: number;    reach(x: number, y: number): number }
 interface Pillar { key: number; x: number; y: number; id: number; n: number;   s: Float64Array; top: number; bow: number;   z: Float64Array }
 const SIDES = 12, DEEP = 24, stores = new WeakMap<Columns, Pillar[]>();
 const R3 = 0.8660254, px = (i: number, j: number, C: Columns) => i + (j & 1 ? 0.5 : 0) + C.uneven * (bit(hash(i, j, C.seed), 0) - 0.5), py = (i: number, j: number, C: Columns) => (j + C.uneven * (bit(hash(i, j, C.seed), 10) - 0.5)) * R3;
@@ -12,8 +12,7 @@ function pillar(C: Columns, i: number, j: number): Pillar {
   for (let q = 0; q < SIDES; q++) { P.s[q * 3] = N[q]![1]; P.s[q * 3 + 1] = N[q]![2]; P.s[q * 3 + 2] = 0.5 * N[q]![0] * w; } P.n = SIDES;
   const g = C.reach(P.x, P.y) + 0.9 * w * (bit(id, 0) - 0.5), h = C.piece * w, k0 = Math.floor(g / h), zj = (k: number) => (k + 0.8 * (bit(hash(k, id, 5), 0) - 0.5)) * h; let k = zj(k0) > g ? k0 - 1 : k0; P.top = zj(k); P.bow = 0.10 * (bit(id, 20) - 0.35); for (let q = 0; q < DEEP; q++) P.z[q] = zj(k - q); T[at] = P; return P;
 }
-export const PILLAR = { id: 0,   side: 9,   joint: 9, piece: 0,   /** which side faces the point, 0..11 */ face: 0, top: 0, width: 1, x: 0, y: 0 };
-/** Signed distance to the columns, m. */
+export const PILLAR = { id: 0,   side: 9,   joint: 9, piece: 0,    face: 0, top: 0, width: 1, x: 0, y: 0 };
 export function columns(C: Columns, x: number, y: number, z: number, fp: number): number {
   const w = C.width, over = z - C.reach(x, y) - 1.1 * w; if (over > w) return 0.8 * over;
   const lean = 0.05 * w, X = x + lean * noise2D(z / (5 * w), y / (9 * w), C.seed + 3), Y = y + lean * noise2D(z / (5 * w), x / (9 * w) + 9, C.seed + 4), v = Y / w / R3, j0 = Math.round(v), u = X / w; let best = 9e9, bi = 0, bj = 0, near = 9e9;

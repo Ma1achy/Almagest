@@ -91,7 +91,12 @@ export function shapeFromCauses(
 
   const winding: 1 | -1 = draw(seed, 'shape.winding') < 0.5 ? -1 : 1;
 
-  const mainSeqSfr = 10 ** ((4.722 - 0.034 * causes.cosmicTimeGyr) * clamp(logStars, 8.5, 11.5) - 0.1925 * clamp(logStars, 8.5, 11.5) ** 2 - 26.134 + 0.2 * causes.cosmicTimeGyr + (logStars < 8.5 ? logStars - 8.5 : 0));
+  const mainSeqSfr = 10 **
+    ((4.722 - 0.034 * causes.cosmicTimeGyr) * clamp(logStars, 8.5, 11.5) -
+      0.1925 * clamp(logStars, 8.5, 11.5) ** 2 -
+      26.134 +
+      0.2 * causes.cosmicTimeGyr +
+      (logStars < 8.5 ? logStars - 8.5 : 0));
   const msOffsetDex = Math.log10(Math.max(1e-6, causes.sfrMsunPerYr)) - Math.log10(Math.max(1e-6, mainSeqSfr));
   const quenched = smoothstep01(-0.7, -1.4, msOffsetDex);
   const clumpy = (1 - quenched) * (1 - 0.5 * settled) * Math.min(1, 1.5 * h2ShareOfBaryons);

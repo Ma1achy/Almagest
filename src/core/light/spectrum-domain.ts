@@ -14,17 +14,18 @@ export const R_E = 2.8179403e-13;
 export const PC = 3.0856775814913673e18;
 export const KPC = 1e3 * PC;
 export const MSUN = 1.98841e33;
-/** Mass of a hydrogen atom, g. */
-export const M_H = 1.6735328e-24;
+type Grams = number;
+export const M_H: Grams = 1.6735328e-24;
 // source: engine/volume/dust-ir.ts (tau_V per H, cm^2)
 export const TAU_V_PER_H = 4.88e-22;
-/** 13.6 eV in erg (hydrogen ionisation energy). */
+// source: hydrogen ionisation energy in eV, converted to erg
 export const RYDBERG = 13.605693 * EV;
 export const T_CMB = 2.7255;
 
-/** Frequency limits, Hz: 100 Hz (3000 km) to 1e20 eV (1.24e-26 m). */
-export const NU_MIN = 100;
-export const NU_MAX = 1e20 * EV / H;
+// source: 100 Hz to the frequency of a photon of 1e20 eV
+type Hertz = number;
+export const NU_MIN: Hertz = 100;
+export const NU_MAX: Hertz = 1e20 * EV / H;
 
 export class SpectralDomainError extends RangeError {
   constructor(readonly quantity: string, readonly nu: number, why: string) {
@@ -46,8 +47,8 @@ export const umOfNu = (nu: number) => C / nu * 1e4;
 export const nuOfEv = (ev: number) => ev * EV / H;
 export const evOfNu = (nu: number) => nu * H / EV;
 
-/** Planck function B_nu(T), erg s^-1 cm^-2 sr^-1 Hz^-1. */
-export function planck(nu: number, T: number) {
+// source: Planck's law for spectral radiance per unit frequency, in CGS
+export function planck(nu: Hertz, T: number) {
   const x = H * nu / (KB * T);
   return x > 700 ? 0 : 2 * H * nu ** 3 / (C * C) / Math.expm1(x);
 }

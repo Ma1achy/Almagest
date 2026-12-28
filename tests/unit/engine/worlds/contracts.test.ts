@@ -29,8 +29,6 @@ describe('renderer contracts', () => {
     expectTypeOf<Galaxy['map']>().toEqualTypeOf<DeformationMap | null>();
     expectTypeOf<RigidMap>().toMatchTypeOf<DeformationMap>();
     expectTypeOf<TidalMap>().toMatchTypeOf<DeformationMap>();
-    // The Transport contract is declared here; the live maps still take the hot flag until the
-    // merger-rotation step (arch/g-spin) adopts it and restores the assertion on map()'s argument.
     expectTypeOf<Transport>().toEqualTypeOf<'rigid' | 'material' | 'pattern'>();
   });
 
@@ -42,7 +40,7 @@ describe('renderer contracts', () => {
   });
 
   it('references existing optics and registered filters', () => {
-    type Optics = typeof import('../../../../src/engine/camera/optics');
+    type Optics = typeof import('../../../../src/engine/camera/telescope/spectrum');
     expectTypeOf<Optics[TelescopePreset['psfModel']]>().toBeFunction();
     const ids = new Set(REGISTERED_BANDS.map((band) => band.id));
     for (const { camera, survey } of Object.values(TELESCOPE_PRESETS)) {

@@ -36,7 +36,6 @@ function smear(x: Float32Array, from: number, step: number, n: number, sigma: nu
   for (let i = 0; i < n; i++) line[i] = x[from + i * step]!;
   for (let i = 0; i < n; i++) { let t = w[0]! * line[i]!; for (let k = 1; k <= r; k++) { const a = i - k, b = i + k; t += w[k]! * (wrap ? line[(a + n) % n]! + line[b % n]! : line[Math.max(a, 0)]! + line[Math.min(b, n - 1)]!); } x[from + i * step] = t / sum; }
 }
-/** Heat leaks sideways through the outer crust: a blur over `s` radians, wider in longitude toward the poles. */
 function spread(x: Float32Array, rows: number, columns: number, s: number): Float32Array {
   const y = x.slice(), line = new Float64Array(Math.max(rows, columns));
   for (let j = 0; j < rows; j++) smear(y, j * columns, 1, columns, Math.min(s / Math.max(Math.sin(Math.PI * (j + .5) / rows), .02) * columns / (2 * Math.PI), columns / 6), true, line);
